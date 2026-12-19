@@ -217,8 +217,13 @@ def _aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", 
         [op_id, herramienta, operacion, objetivo, tipo, apoyos, limites])))
 
 
-def _mostrar(self, doc, nombre, dibujos):
-    ORILLA.pedir("mostrar", h=doc._h, nombre=nombre, d=_enviar(list(dibujos)))
+def _mostrar(self, doc, nombre, dibujos, fija=False):
+    ORILLA.pedir("mostrar", h=doc._h, nombre=nombre, d=_enviar(list(dibujos)), fija=bool(fija))
+
+
+def _rayo_contra_cuerpos(doc, rayo):
+    """`sdk.rayo_contra_cuerpos` en el plugin aislado: los cuerpos están en OmniCAD, que corta el rayo."""
+    return _recibir(ORILLA.pedir("rayo", h=doc._h, r=_enviar(rayo)))
 
 
 def _datos(self, sesion, cuerpo=None):
@@ -248,6 +253,7 @@ def _conectar(sdk):
     sdk._comprobar_dependencia = lambda nombre, minima: ORILLA.pedir("dependencia", n=nombre, v=minima)   # lo decide OmniCAD
     sdk.Plugin.mostrar, sdk.Plugin.datos, sdk.Plugin.guardar_datos = _mostrar, _datos, _guardar_datos
     sdk.aplicar_resultado = _aplicar_resultado
+    sdk.rayo_contra_cuerpos = _rayo_contra_cuerpos
     _parchar_operaciones_al_importar()
 
 
@@ -365,7 +371,7 @@ def _atender(op, m):
 
 def _pid_de_omnicad(argv):
     """El PID de OmniCAD que `sdk_proceso._argv` pone como tercer argumento, o None."""
-    return int(argv[2]) if len(argv) > 2 and argv[2].isdigit() else None
+    return int(argv[2]) if len(argv) > 2 and argv[2].isascii() and argv[2].isdigit() else None
 
 
 def _vigilar_padre(padre=None):

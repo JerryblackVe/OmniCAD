@@ -818,7 +818,11 @@ class Anfitrion:
             return self._enc(operaciones.aplicar_resultado(self._asa(m["h"]), self._asa(m["c"]), *self._dec(m["a"])))
         if op == "mostrar":
             self._exigir("lee", "mostrar un dibujo")
-            return self._enc(self.plugin.mostrar(self._asa(m["h"]), m["nombre"], self._dec(m["d"])))
+            return self._enc(self.plugin.mostrar(self._asa(m["h"]), m["nombre"], self._dec(m["d"]), bool(m.get("fija"))))
+        if op == "rayo":
+            from . import sdk
+            self._exigir("lee", "cortar un rayo con los cuerpos")
+            return self._enc(sdk.rayo_contra_cuerpos(self._asa(m["h"]), self._dec(m["r"])))
         if op in ("datos", "guardar_datos"):
             self._exigir("datos", "los datos del plugin")
             doc = self._asa(m["h"])

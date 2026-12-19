@@ -780,7 +780,8 @@ class Navegador(QFrame):
         if item is None:
             return
         tipo, clave = item.data(0, ROL_TIPO), item.data(0, ROL_CLAVE)
-        if tipo in ("raiz", "cuerpo", "grupo", "boceto", "calcomania") and self.menu_elemento is not None:
+        es_lienzo = tipo == "plano" and item.data(0, ROL_ICONO) == "lienzo"      # sus filas son del tipo «plano»
+        if (tipo in ("raiz", "cuerpo", "grupo", "boceto", "calcomania") or es_lienzo) and self.menu_elemento is not None:
             menu = self.menu_elemento(item)
             self._con_plugins(menu, "navegador")
             menu.exec(self.arbol.viewport().mapToGlobal(pos))

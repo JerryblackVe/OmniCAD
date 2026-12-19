@@ -134,7 +134,7 @@ def test_marcar_varios_documentos_los_cambia_y_los_guarda(activar, carpeta):
 
 @pytest.mark.parametrize("valor,texto", [
     (["no_existe.omnicad"], "ruta completa"),          # relativa
-    ([str(Path.cwd().anchor + "esto/no/existe.omnicad")], "no existe"),      # absoluta en esta plataforma (B-1300)
+    ([os.path.abspath("esto/no/existe.omnicad")], "no existe"),     # absoluta en cualquier sistema
     ("a.omnicad", "Valor inválido"),                   # no es una lista
     ([], "Valor inválido"),                            # sin elegir
     ([1], "lista de rutas"),

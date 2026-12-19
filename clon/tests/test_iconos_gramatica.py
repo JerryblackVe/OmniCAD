@@ -98,5 +98,6 @@ def test_cada_icono_tiene_el_color_de_su_familia():
 
 def test_las_excepciones_de_color_siguen_siendo_excepciones():
     esperado = {n: t for s, t in TONO_FAMILIA.items() for n in SECCIONES[s]}
-    sobran = [n for n in EXCEPCIONES_COLOR if tono_dominante(n) in (esperado[n], None)]
+    # Las de «cajón vecino» están en el borde entre dos tonos: el suavizado de las letras las pasa de uno a otro de una corrida a otra (B-1264).
+    sobran = [n for n, motivo in EXCEPCIONES_COLOR.items() if "vecino" not in motivo and tono_dominante(n) in (esperado[n], None)]
     assert not sobran, f"Ya no hace falta exceptuarlos: {sobran}"

@@ -480,7 +480,7 @@ def _envolver_en_cara(perfiles, cara, profundidad, tipo, *, recortar=False, ancl
             mapa = hoja_de_cara(cara, ancla)
             hoja_pl = mapa.plano_hoja()
             if abs(float((pl.origen - hoja_pl.origen) @ hoja_pl.normal)) > 1e-4 or abs(float(hoja_pl.normal @ pl.normal)) < 1 - 1e-6:
-                raise geo.ErrorGeometria("⚠ El boceto a envolver en un cono tiene que estar sobre su hoja (boceto sobre la cara).")
+                raise geo.ErrorGeometria("⚠ Dibujá el boceto sobre la cara cónica.")
 
             def a_xy(q, hoja_pl=hoja_pl):         # los ejes son los de la hoja, no los que el plano del perfil trae
                 rel = np.asarray(q, float) - hoja_pl.origen

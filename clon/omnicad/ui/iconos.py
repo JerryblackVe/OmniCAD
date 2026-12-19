@@ -494,7 +494,7 @@ def _cuerpo_malla(p):
 
 
 def _carpeta(p):
-    p.setPen(QPen(GRIS_OSCURO, 1.2))
+    p.setPen(QPen(GRIS_OSCURO, 2.0))
     p.setBrush(QColor("#ffffff"))
     p.drawPolygon(QPolygonF([QPointF(3, 9), QPointF(12, 9), QPointF(14, 12), QPointF(29, 12), QPointF(29, 26),
                              QPointF(3, 26)]))

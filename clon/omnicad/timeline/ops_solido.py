@@ -82,7 +82,7 @@ def _caras(refs, estado, que="perfiles", envuelto_ok=False):
     sirve para el Repujado (`envuelto_ok`): con los demás pasos queda en gris, con el aviso de 1 renglón."""
     ents = _resolver_todas(refs, estado)
     if not envuelto_ok and any(getattr(e.boceto, "envuelto", None) for e in ents):
-        raise ErrorOperacion("No disponible: boceto envuelto en una cara curva (solo relieve y grabado).")
+        raise ErrorOperacion("No disponible: solo relieve o grabado.")
     caras = [e.forma for e in ents if e.forma is not None and e.tipo in ("perfil", "cara")]
     if not caras:
         raise ErrorOperacion(f"Elegí {que}.")

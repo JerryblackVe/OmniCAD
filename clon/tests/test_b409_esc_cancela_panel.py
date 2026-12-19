@@ -1,7 +1,7 @@
 """B-409: Esc descarta el panel desde cualquier zona de la ventana, sin tocar el documento."""
 
 import pytest
-from PySide6.QtCore import QPoint, QSettings, Qt
+from PySide6.QtCore import QEvent, QPoint, QSettings, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QLineEdit, QVBoxLayout
 
@@ -38,6 +38,7 @@ def ventana(tmp_path):
     v.close()
     v.deleteLater()
     app.processEvents()
+    app.sendPostedEvents(None, QEvent.DeferredDelete)   # sin esto la ventana queda viva y cada caso arranca más lento (B-1260)
 
 
 def abrir(ventana, clave, tecla, modificador):

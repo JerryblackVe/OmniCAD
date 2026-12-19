@@ -528,9 +528,20 @@ def _contornos_cerrados(grupo):
     return n
 
 
-def _perfil_de_cara(cara, plano, firma):
+def _propiedades_cara(cara):
+    """GProp de área de una cara plana de perfil. La integración fija de OpenCascade se queda corta con bordes que no son
+    rectas ni círculos (B-1299: una spline de 70 puntos daba 0,6 % menos y una de cientos, 4 %): con ellos va adaptativa."""
     props = GProp_GProps()
-    BRepGProp.SurfaceProperties_s(cara, props)
+    if any(BRepAdaptor_Curve(TopoDS.Edge(e)).GetType() not in (GeomAbs_Line, GeomAbs_Circle)
+           for e in geo._explorar(cara, TopAbs_EDGE)):
+        BRepGProp.SurfaceProperties_s(cara, props, 1e-6)
+    else:
+        BRepGProp.SurfaceProperties_s(cara, props)
+    return props
+
+
+def _perfil_de_cara(cara, plano, firma):
+    props = _propiedades_cara(cara)
     c = props.CentreOfMass()
     return Perfil(cara, props.Mass(), plano.a_uv((c.X(), c.Y(), c.Z())), firma)
 
@@ -1080,8 +1091,7 @@ def _perfiles_occ(geometria, plano, aristas, tolerancia):
             if cid is not None:
                 firma.add(cid)
                 origen[h] = cid
-        props = GProp_GProps()             # cara plana: integración exacta; área y centro en una sola pasada
-        BRepGProp.SurfaceProperties_s(cara, props)
+        props = _propiedades_cara(cara)    # cara plana; área y centro en una sola pasada
         c = props.CentreOfMass()
         dx, dy, dz = c.X() - ox, c.Y() - oy, c.Z() - oz
         perfiles.append(Perfil(_sin_curvas_sueltas(cara), props.Mass(), (dx * ux + dy * uy + dz * uz, dx * vx + dy * vy + dz * vz),

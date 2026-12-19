@@ -132,6 +132,6 @@ def test_ancla_y_face_point_con_nan_o_inf_dan_error_claro_y_no_un_boceto_roto():
     sk = llamar(s, "create_sketch", plane=cara, face_point=[10, 0, 30])["sketch"]["id"]
     op = next(o for o in s.doc.operaciones if o.id == sk)
     from omnicad.timeline.operaciones import ErrorOperacion, _plano_de_cara_asociada
-    for malo in ([float("nan"), 3.0], [1.0, float("inf")], [1.0]):                  # una receta editada a mano
+    for malo in ([float("nan"), 3.0], [1.0, float("inf")], [1.0], 5):                  # una receta editada a mano
         with pytest.raises(ErrorOperacion, match="finitos"):
             _plano_de_cara_asociada(op.p["cara"], s.doc.estado_final, malo)

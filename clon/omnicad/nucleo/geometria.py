@@ -1840,12 +1840,27 @@ _PARTIDAS = {}           # forma → (hijos, copia partida), como `_CAJAS`
 _TOPE_TRAMOS_CARA, _TOPE_TRAMOS = 500, 2000
 
 
+def _tramos_borde_spline(cara):
+    """Tramos (nudos) de los bordes spline de una cara PLANA; 0 si no es plana o sus bordes son rectas y arcos."""
+    from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Line
+    if BRepAdaptor_Surface(cara).GetType() != GeomAbs_Plane:
+        return 0
+    cn = GeomAbs_Shape.GeomAbs_CN
+    total = 0
+    for e in _explorar(cara, TopAbs_EDGE):
+        arista = TopoDS.Edge(e)
+        if BRep_Tool.IsGeometric_s(arista):
+            c = BRepAdaptor_Curve(arista)
+            if c.GetType() not in (GeomAbs_Line, GeomAbs_Circle):
+                total += c.NbIntervals(cn)
+    return total if total > 1 else 0
+
+
 def _partida_en_nudos(forma):
     """`forma` lista para integrar: una copia con las caras curvas partidas en los nudos de sus splines. OpenCascade
     integra con pocos puntos por cara y, con un spline de varios tramos, erraba aunque la forma estuviera bien (B-1245:
     un prisma de spline de 8 puntos daba el centro de masa 2,7 mm corrido y una solevación vaciada, 115 mm). Sin nada
-    que partir, pasado el tope de tramos o si el kernel falla, la misma forma. No llega a caras planas sueltas con borde
-    spline."""
+    que partir, pasado el tope de tramos o si el kernel falla, la misma forma."""
     hijos = forma.NbChildren()
     guardada = _PARTIDAS.get(forma)
     if guardada is not None and guardada[0] == hijos:
@@ -1856,11 +1871,15 @@ def _partida_en_nudos(forma):
         cn = GeomAbs_Shape.GeomAbs_CN
         curvas = [a for a in map(BRepAdaptor_Surface, caras(forma)) if a.GetType() not in sin_nudos]
         tramos = [a.NbUIntervals(cn) * a.NbVIntervals(cn) for a in curvas]
-        if tramos and max(tramos) <= _TOPE_TRAMOS_CARA and sum(tramos) <= _TOPE_TRAMOS:
+        # B-1261: una cara plana con borde spline de varios tramos da el área y el centro mal; ahí también se parten
+        # las pcurvas de los bordes en sus nudos (con el criterio C0 no se parten). Solo si no hay caras curvas: con ellas
+        # el criterio CN movía el centro de una solevación vaciada (B-1245) y sus caras ya parten las pcurvas.
+        bordes = [tramo for tramo in map(_tramos_borde_spline, caras(forma)) if tramo]
+        if (tramos or bordes) and max(tramos + bordes) <= _TOPE_TRAMOS_CARA and sum(tramos + bordes) <= _TOPE_TRAMOS:
             # shortcut: parte todas las caras curvas (2,5 s en una solevación vaciada de 502 caras, una vez); P-549.
             paso = ShapeUpgrade_ShapeDivideContinuity(BRepBuilderAPI_Copy(forma).Shape())
             paso.SetBoundaryCriterion(GeomAbs_Shape.GeomAbs_C0)
-            paso.SetPCurveCriterion(GeomAbs_Shape.GeomAbs_C0)
+            paso.SetPCurveCriterion(cn if bordes and not tramos else GeomAbs_Shape.GeomAbs_C0)
             paso.SetSurfaceCriterion(cn)
             paso.SetTolerance(1e-7)
             if paso.Perform() and not paso.Result().IsNull():
@@ -1942,6 +1961,12 @@ def area(forma):
     return _propiedades(forma, BRepGProp.SurfaceProperties_s)
 
 
+def propiedades_superficie(forma):
+    """GProp del área (masa y centro de superficie) por la integración exacta sobre `_partida_en_nudos`. No modificarlo:
+    queda recordado. Para informar el área o el centro de una cara, no `BRepGProp.SurfaceProperties_s` directo (B-1261)."""
+    return _gprop_integral(_partida_en_nudos(forma), BRepGProp.SurfaceProperties_s)
+
+
 def longitud(forma):
     """Largo de las aristas de `forma` (las compartidas cuentan una vez por cara, como GProp), integrado a 1e-9 mm.
     GProp integra con puntos fijos y se queda corto en elipses: 30 × 10 medía 134,244 en vez de 133,649 (B-494)."""
@@ -1954,8 +1979,7 @@ def longitud(forma):
 def centro_masa(forma, superficie=False):
     """Centro de masa del volumen (o de la superficie)."""
     if superficie:
-        p = GProp_GProps()
-        BRepGProp.SurfaceProperties_s(forma, p)
+        p = propiedades_superficie(forma)
     else:
         p = propiedades_volumen(forma)
     c = p.CentreOfMass()

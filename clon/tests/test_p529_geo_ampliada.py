@@ -4,8 +4,11 @@ import math
 import pytest
 
 from omnicad import api, sdk
-from omnicad.nucleo import geometria as nucleo
+from omnicad.nucleo import fuentes, geometria as nucleo
 from test_sdk_ejemplos import activar  # noqa: F401  (fixture)
+
+# Los volúmenes del texto son los de Arial; con otra fuente (en Linux, DejaVu) dan otro valor con sólido válido (B-1265).
+hay_arial = pytest.mark.skipif(fuentes.buscar_fuente("Arial") is None, reason="No hay Arial instalada")
 
 
 def test_geo_publica_caja_envolvente_y_booleano_son_las_del_nucleo():
@@ -99,6 +102,7 @@ def test_solevar_une_dos_secciones_y_dice_que_falta_una():
         sdk.geo.solevar([base])
 
 
+@hay_arial
 def test_texto_a_caras_y_extrusion():
     caras = sdk.geo.texto_a_caras("OK 8", "Arial", 10)
     assert len(caras) == 3 and all(nucleo.plano_de_cara(c).normal[2] != 0 for c in caras)
@@ -110,6 +114,7 @@ def test_texto_a_caras_y_extrusion():
         sdk.geo.texto_a_caras("   ")
 
 
+@hay_arial
 def test_ejemplo_letrero(activar):  # noqa: F811
     activar("geo_ampliada")
     r = api.llamar(api.Sesion(), "plugin_geoamp__letrero", {"texto": "A", "altura": 10, "espesor": 2})

@@ -29,8 +29,8 @@ LEE = frozenset("""
     list_examples list_fonts list_graph_nodes list_icon_packs list_materials list_operation_types list_plastic_rules
     list_plugin_showcase list_plugins list_render_environments list_sheet_metal_rules list_storyboards list_themes
     list_tool_catalog map_to_face measure_angle measure_distance motion_study motion_study_pose parameter_sweep pick_appearance
-    search_help select_bodies select_by_boundary select_by_seed_and_boundary select_entities select_vector_objects
-    sketch_view suggest_auto_constraints suggest_move_axes thread_info
+    ray_hit_bodies search_help select_bodies select_by_boundary select_by_seed_and_boundary select_entities select_vector_objects
+    simplify_stroke sketch_view suggest_auto_constraints suggest_move_axes thread_info
     validate_vector_objects
 """.split())
 
@@ -41,7 +41,7 @@ CAMBIA = frozenset("""
     add_drawing_balloon add_drawing_center_mark add_drawing_centerline add_drawing_dimension add_drawing_note
     add_drawing_table add_drawing_text add_drawing_view add_text align_bodies align_vector_objects apply_recipe
     assign_plastic_rule auto_constrain auto_explode bake_graph boolean_operation break_projection_link
-    capture_position chamfer circular_pattern clean_mesh clean_sketch clear_appearance clear_plugin_overlays
+    calibrate_canvas capture_position chamfer circular_pattern clean_mesh clean_sketch clear_appearance clear_plugin_overlays
     combine_face_groups combine_meshes combine_profiles combine_vector_objects constrain_components convert_mesh
     convert_to_sheet_metal copy_sketch_entities copy_storyboard create_as_built_joint create_base_feature
     create_base_flange create_boss create_boundary_fill create_bounding_solid create_box create_clearance_test
@@ -89,7 +89,7 @@ CAMBIA = frozenset("""
 # pide «archivos» y «lee» o «cambia»
 ARCHIVOS = frozenset("""
     add_font_folder create_plastic_rule create_sheet_metal_rule create_volumetric_lattice decal_view define_material
-    delete_material delete_plastic_rule delete_sheet_metal_rule edit_appearance export export_animation_video
+    delete_material delete_plastic_rule delete_sheet_metal_rule edit_appearance edit_canvas export export_animation_video
     export_drawing export_flat_pattern_dxf export_hidden_line_svg export_mesh export_parameters export_sketch
     get_bill_of_materials get_import_report import_parameters insert_canvas insert_derive insert_dxf insert_file
     insert_svg inspect_f3d inspect_svg manage_appearance manage_carbon_materials render_image run_graph save_document set_decal

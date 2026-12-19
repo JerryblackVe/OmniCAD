@@ -146,7 +146,7 @@ def ancla_central(cara):
 
 def hoja_de_cara(cara, ancla):
     """El `MapaDeCara` de la cara con su hoja en el ancla `[u, v]` (de `ancla_de_cara`)."""
-    if len(ancla) != 2 or not np.isfinite(np.asarray(ancla, float)).all():
-        raise geo.ErrorGeometria("El ancla del boceto son dos números finitos [u, v].")
+    if not isinstance(ancla, (list, tuple)) or len(ancla) != 2 or not np.isfinite(np.asarray(ancla, float)).all():
+        raise geo.ErrorGeometria("El ancla debe ser dos números finitos.")
     p = BRepAdaptor_Surface(cara).Value(float(ancla[0]), float(ancla[1]))
     return mapa_de_cara(cara, (p.X(), p.Y(), p.Z()))

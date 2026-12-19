@@ -156,6 +156,38 @@ def get_plugin_overlays(sesion):
                        for nombre, dibujos in sdk_vista.capas(sesion.doc).items()]}
 
 
+@herramienta("ray_hit_bodies", "avanzado", "Dónde toca un rayo (origen y dirección en mm, como get_cursor_ray) el primer cuerpo "
+             "del diseño: el punto, el cuerpo y la distancia; hit=false si no toca ninguno. Es lo que hace "
+             "sdk.rayo_contra_cuerpos en un plugin para apoyar un trazo del mouse sobre el cuerpo que hay bajo el cursor. "
+             "No cambia el diseño.")
+def ray_hit_bodies(sesion, origin: list[float], direction: list[float]):
+    """
+    origin: [x, y, z] del origen del rayo en mm.
+    direction: [x, y, z] de su dirección (no hace falta que mida 1).
+    """
+    try:
+        golpe = sdk_vista.rayo_contra_cuerpos(sesion.doc, [origin, direction])
+    except ValueError as e:
+        raise error("INVALID_ARGUMENTS", str(e)) from e
+    return {"hit": False} if golpe is None else {"hit": True, "point": golpe["punto"], "body": golpe["cuerpo"],
+                                                 "distance": golpe["distancia"]}
+
+
+@herramienta("simplify_stroke", "avanzado", "Quita los puntos que sobran de un trazo (Douglas-Peucker): deja el primero, el "
+             "último y los que se apartan más de la tolerancia de la recta entre sus vecinos. Es lo que hace "
+             "sdk.simplificar_trazo en un plugin con los puntos del mouse. No cambia el diseño.")
+def simplify_stroke(sesion, points: list[list[float]], tolerance: float):
+    """
+    points: puntos [x, y] o [x, y, z] del trazo (hasta 10 000).
+    tolerance: distancia máxima que se admite entre el trazo y su versión simple, en las unidades de los puntos (0 o más).
+    """
+    try:
+        puntos = sdk_vista.simplificar_trazo(points, tolerance)
+    except ValueError as e:
+        raise error("INVALID_ARGUMENTS", str(e)) from e
+    return {"points": [list(p) for p in puntos], "before": len(points), "after": len(puntos)}
+
+
 @herramienta("show_field_mesh", "avanzado", "Dibuja sobre el modelo una malla de triángulos pintada con un campo escalar "
              "(tensiones, temperaturas…): un valor por vértice, color continuo de azul (mínimo) a rojo (máximo) y una "
              "leyenda con el rango. Queda como capa «field_mesh_<layer>» (no se guarda con el diseño; se quita con "

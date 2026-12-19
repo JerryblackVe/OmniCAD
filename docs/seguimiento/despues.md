@@ -1,12 +1,12 @@
 # Después
 
 Abierto 13 · Parcial 6 · Bloqueado 3.
-Total 135: Abierto 91 · Parcial 20 · Bloqueado 20 · Sin verificar 4 (2026-11-13: lote de E11, B-414, B-415 y P-155; 2026-11-13: creado por el cambio 3 de la reorganización).
+Total 136: Abierto 92 · Parcial 20 · Bloqueado 20 · Sin verificar 4 (2026-11-13: lote de E11, B-414, B-415 y P-155; 2026-11-13: creado por el cambio 3 de la reorganización).
 Prioridad 2, **congelada** (Gerardo, 2026-11-13): render, animación, simulación, malla, plástico, chapa, dibujo, asistente de IA, escaneo, extensiones y parecidos. No se toma ningún ítem de acá salvo que Gerardo lo descongele o lo pida por nombre. Las ideas nuevas de prioridad 2 entran directo, con ID y sin sesión. Excepción: un bug que cierra la app o rompe algo de prioridad 1 va a `bugs.md`.
 
 Mismas columnas que las otras listas ([README](README.md)); no ordena nada: la cola es [ahora.md](ahora.md). Al resolverse, la fila se borra.
 
-Total 135: Abierto 91 · Parcial 20 · Bloqueado 20 · Sin verificar 4 (2026-11-13: lote de E11, B-414, B-415 y P-155; 2026-11-13: creado por el cambio 3 de la reorganización).
+Total 136: Abierto 92 · Parcial 20 · Bloqueado 20 · Sin verificar 4 (2026-11-13: lote de E11, B-414, B-415 y P-155; 2026-11-13: creado por el cambio 3 de la reorganización).
 
 ## Bugs › Abiertos y parciales
 
@@ -18,7 +18,8 @@ Abierto 1 · Bloqueado 1 · Sin verificar 1.
 | P-480 | SDK › pincel de malla (empujar, alisar, inflar con radio y falloff) para plugins y agentes | Abierto | Alta | Hay `smooth_mesh`, `remesh`, `reduce_mesh` y `erase_and_fill_mesh` (ya expuestos, ejemplo `19_motores`), pero ninguna edición local con pincel: el motor falta, no el SDK. Parte B de P-397, revisada el 2026-12-12. Gerardo 12/12: queda pendiente para una versión nueva del SDK, no para la 3.0 | búsqueda de «pincel», «brush» y «sculpt» en `nucleo/` y `api/` (12/12): sin resultados; [plan](../plugins/SDK_3.0_plan.md) | 2026-12-12 |
 | P-481 | SDK › cargas, apoyos y resultado de elementos finitos (FEA) para plugins y agentes | Abierto | Muy alta | `nucleo/analisis.py` es análisis visual (curvatura, cebra, draft), no un solver: faltan mallado de elementos finitos, condiciones de borde y un solver. Un plugin con motor externo (SDK 1.15) ya puede traer el suyo; el motor de la app es lo que falta. Parte B de P-397, revisada el 2026-12-12. Gerardo 12/12: queda pendiente para una versión nueva del SDK, no para la 3.0 | `clon/omnicad/nucleo/analisis.py` · [plan](../plugins/SDK_3.0_plan.md) | 2026-12-12 |
 | P-190 | Malla › Guardar como malla (Tipo Exportar): la lista «Objeto» sale con un solo cuerpo tildado (INICIAL) aunque los visibles son INICIAL y CUERPO; la «Desviación de normal» se ve como «17,188733854°» | Abierto | Media | Al abrir, tildar todos los cuerpos visibles y dejar los ocultos sin tildar; mostrar la desviación con 1 decimal (UX-1 y UX-3 de `docs/protocolo_ux.md`) | Gerardo 20/11 vía maestro; prioridad 2 (malla/exportar), fuera de la cola de boceto | 2026-11-20 |
-| P-179 | Insertar › Lienzo: calibrar con dos puntos y una distancia real (Fusion «Calibrate canvas»); hoy solo se fija el ancho real | Abierto | Baja | Comando Calibrar sobre el lienzo, con su herramienta MCP y CLI | `timeline/ops_insertar.py` (solo ancho); ayuda «Calibrate canvas (image)»; análisis PhysCAD del 18/11 | 2026-11-18 |
+| P-576 | Insertar › Lienzo › «Seleccionable» (Fusion): elegir la imagen con el mouse en la vista, y la entrada «Seleccionable / No seleccionable» del menú del lienzo; hoy el visor no elige imágenes, por eso no hay casilla | Abierto | Baja | Que el visor elija un lienzo por su cuadro, con la casilla en «Más opciones» y la entrada del menú | `ui/visor3d.py` (`_dibujar_lienzos` solo dibuja); ayuda «Insert canvas (image)» | 2026-12-19 |
+| P-577 | Insertar › Lienzo › «Renderable» (Fusion): que el render pinte la imagen de referencia; hoy solo se pintan las calcomanías, por eso no hay casilla | Abierto | Baja | Pintar el lienzo en `_pintar_calcomanias` si está marcado, con su casilla | `ui/render.py::_vista` («las imágenes de referencia no se renderizan») | 2026-12-19 |
 | B-414 | Registro de uso › con poco disco se pausa sin ningún aviso en pantalla (la PC de Gerardo ya pasó de 0,26 a 7,96 GB libres) | Abierto | Baja | Avisar en pantalla cuando se pausa | evidencias/reportes_pc/2026-11-13_tanda1/06 (E11) | 2026-11-13 |
 | B-415 | Arranque › OmniCAD arrancó minimizado las 2 veces que E11 lo lanzó desde su shell; con doble clic no pasa | Sin verificar | Baja | Solo anotado; confirmar | evidencias/reportes_pc/2026-11-13_tanda1 (E11) | 2026-11-13 |
 | P-155 | Proceso aparte › si el trabajador no puede escribir (disco lleno), mostrar un error en vez de «Calculando…» para siempre (la rosca quedó colgada) | Abierto | Baja | Error claro y salida del estado «Calculando» | evidencias/reportes_pc/2026-11-13_tanda1/01, tanda2/03 (E11) | 2026-11-13 |

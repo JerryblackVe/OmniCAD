@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-522 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+526 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -16,7 +16,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [parametros](#grupo-parametros) | 7 | Medidas con nombre que gobiernan el modelo. |
 | [boceto](#grupo-boceto) | 73 | Bocetos 2D: geometría, restricciones y cotas. |
 | [vectores](#grupo-vectores) | 37 | Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas. |
-| [solido](#grupo-solido) | 92 | Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones. |
+| [solido](#grupo-solido) | 94 | Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones. |
 | [chapa](#grupo-chapa) | 18 | Chapa metálica: reglas, pestañas, dobladillo, plegar, desplegar, desgarro, patrón plano y DXF. |
 | [malla](#grupo-malla) | 22 | Mallas de triángulos: teselar, reparar, limpiar, reducir, remallar, suavizar, vaciar, cortar, combinar, separar y convertir a sólido (traer un .stl/.obj/.3mf/.ply: insert_file). |
 | [ensamble](#grupo-ensamble) | 25 | Ensamble: componentes, uniones, accionar, límites, grupos rígidos, vínculos y estudio de movimiento. |
@@ -25,7 +25,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
-| [avanzado](#grupo-avanzado) | 69 | Cualquier operación, receta, código y guía. |
+| [avanzado](#grupo-avanzado) | 71 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 9 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
 | [dev](#grupo-dev) | 5 | Desarrollo del programa (en el MCP, solo con --dev; en la CLI, `omnicad dev`). |
@@ -2760,6 +2760,8 @@ Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones.
 | [`move_body`](#move_body) | sí | Mueve (o copia) cuerpos, como Mover › Movimiento libre de Fusion: primero gira rotate = [rx, ry, rz] grados alrededor del pivote y después SUMA translate = [dx, dy, dz] mm a la posición actual (no es absoluta: centro en z = 2 y translate [0, 0, 15] queda en z = 17); para una posición absoluta usá position = [x, y, z]. type elige otro modo (translate, rotate, point_to_point, point_to_position); components mueve o copia componentes enteros. |
 | [`insert_fastener`](#insert_fastener) | sí | Inserta fijaciones normalizadas sobre agujeros o puntos existentes, con tamaño automático; no taladra los cuerpos que atraviesa: los agujeros de paso o roscados los hace create_hole (como en Fusion). |
 | [`insert_canvas`](#insert_canvas) | sí | Embebe una imagen de referencia sobre un plano o cara plana (máximo 32 MB). |
+| [`edit_canvas`](#edit_canvas) | sí | Cambia la imagen de un lienzo (queda embebida) o su opción «Mostrar a través», sin tocar el resto (menú del lienzo en el navegador: Reemplazar archivo de imagen). |
+| [`calibrate_canvas`](#calibrate_canvas) | sí | Calibra un lienzo como «Calibrar» de Fusion: dos puntos de la imagen y la medida real entre ellos; la imagen se escala sola para que esos puntos midan esa distancia. |
 | [`create_base_feature`](#create_base_feature) | sí | Congela cuerpos sólidos o superficies como B-rep en un paso del timeline. |
 | [`fillet`](#fillet) | sí | Redondea aristas: empalme de radio constante (por defecto), de longitud de cuerda (radius_type=chord) o de radio variable entre el inicio y el final de la arista (radius_type=variable, end_radius). |
 | [`chamfer`](#chamfer) | sí | Achaflana aristas: distancia igual en las dos caras (por defecto), dos distancias (type=two_distances, distance2) o distancia y ángulo (type=distance_angle, angle); flip pasa la primera distancia a la otra cara. |
@@ -3284,7 +3286,31 @@ Embebe una imagen de referencia sobre un plano o cara plana (máximo 32 MB).
   - `scale` (número o expresión; opcional, por defecto `1`): factor uniforme positivo sobre ancho y altura; 1 conserva el tamaño.
   - `body` (texto; opcional, por defecto `null`): cuerpo donde se evalúan los selectores; vacío = el único cuerpo.
   - `name` (texto; opcional, por defecto `null`): nombre del lienzo; vacío = automático.
+  - `display_through` (true/false; opcional, por defecto `false`): «Mostrar a través»: la imagen se ve aunque un cuerpo la tape.
 - CLI: `omnicad call insert_canvas --doc pieza.omnicad path=…`
+
+### `edit_canvas`
+
+Cambia la imagen de un lienzo (queda embebida) o su opción «Mostrar a través», sin tocar el resto (menú del lienzo en el navegador: Reemplazar archivo de imagen).
+
+- Modifica el documento: sí, es un paso de deshacer.
+- Parámetros:
+  - `canvas` (texto; obligatorio): id o nombre del lienzo.
+  - `image` (texto; opcional, por defecto `null`): ruta de la imagen nueva (PNG, JPG o BMP); omitida conserva la actual. La altura sigue la proporción nueva.
+  - `display_through` (true/false; opcional, por defecto `null`): «Mostrar a través»; omitido conserva el valor.
+- CLI: `omnicad call edit_canvas --doc pieza.omnicad canvas=…`
+
+### `calibrate_canvas`
+
+Calibra un lienzo como «Calibrar» de Fusion: dos puntos de la imagen y la medida real entre ellos; la imagen se escala sola para que esos puntos midan esa distancia.
+
+- Modifica el documento: sí, es un paso de deshacer.
+- Parámetros:
+  - `canvas` (texto; obligatorio): id o nombre del lienzo.
+  - `point_a` (lista de número; obligatorio): primer punto [x, y] en mm sobre el plano del lienzo (en su sistema local, como dx y dy).
+  - `point_b` (lista de número; obligatorio): segundo punto [x, y] en mm, en el mismo sistema.
+  - `distance` (número o expresión; obligatorio): medida real entre los dos puntos, en mm o expresión; positiva.
+- CLI: `omnicad call calibrate_canvas --doc pieza.omnicad canvas=… point_a=… point_b=… distance=…`
 
 ### `create_base_feature`
 
@@ -3761,12 +3787,12 @@ Asigna una regla de plástico a un componente (PLÁSTICO › Asignar regla de pl
 
 ### `rebuild_features`
 
-Find Features que rehace: reconoce los agujeros (también abocardados), empalmes y chaflanes de un cuerpo sin historial y los vuelve pasos paramétricos del timeline, uno por uno: borra las caras de la función (delete_faces, las vecinas cierran el hueco) y la crea de nuevo con create_hole, fillet o chamfer y las medidas reconocidas; después vuelve a reconocer sobre el cuerpo nuevo. Cada función rehecha se verifica: el volumen y la caja del cuerpo tienen que seguir iguales a los del original (1e-3 relativo); si no, ese cambio se deshace y la función queda en not_rebuilt con el motivo. Extrusiones, revoluciones, simetrías y patrones solo se informan (find_features). Todo es UN paso de deshacer.
+Find Features que rehace: reconoce los agujeros (también abocardados), empalmes y chaflanes de un cuerpo sin historial y los vuelve pasos paramétricos del timeline, uno por uno: borra las caras de la función (delete_faces, las vecinas cierran el hueco) y la crea de nuevo con create_hole, fillet o chamfer y las medidas reconocidas; después vuelve a reconocer sobre el cuerpo nuevo. Cada función rehecha se verifica: el volumen y la caja del cuerpo tienen que seguir iguales a los del original (1e-3 relativo); si no, ese cambio se deshace y la función queda en not_rebuilt con el motivo. Las extrusiones y revoluciones de 360° (types extrude o revolve) se rehacen como boceto + paso y reemplazan al cuerpo; las simetrías, patrones y revoluciones parciales solo se informan (find_features). Todo es UN paso de deshacer.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
   - `body` (texto; opcional, por defecto `null`): id o nombre del cuerpo sólido; vacío = el único cuerpo.
-  - `types` (lista de "hole" | "fillet" | "chamfer" | "extrude" o null; opcional, por defecto `null`): qué rehacer: hole, fillet, chamfer o extrude; vacío = hole, fillet y chamfer. extrude solo para un cuerpo prisma (agujeros pasantes en su perfil): lo rehace como boceto + extrusión y reemplaza al cuerpo; va primero.
+  - `types` (lista de "hole" | "fillet" | "chamfer" | "extrude" | "revolve" o null; opcional, por defecto `null`): qué rehacer: hole, fillet, chamfer, extrude o revolve; vacío = hole, fillet y chamfer. extrude (un prisma con agujeros pasantes en su perfil) y revolve (una revolución completa de 360°) los rehacen como boceto + extrusión o revolución y reemplazan al cuerpo; van primero.
   - `max_features` (entero; opcional, por defecto `50`): tope de funciones a intentar (cada una deja dos pasos en el timeline).
 - CLI: `omnicad call rebuild_features --doc pieza.omnicad`
 
@@ -6785,6 +6811,8 @@ Cualquier operación, receta, código y guía.
 | [`list_plugins`](#list_plugins) | no | Lista los plugins instalados o autorizados: si cargaron, el motivo si no cargaron, si viene de fábrica (`factory`), su versión, descripción e ícono propio (`icon`: formato y tamaño, null = genérico; también sin cargar), los plugins que necesita (`requires`) y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los plugins nativos (.omplugin) con sus tareas, permisos, licencias y si la persona los autorizó. |
 | [`design_plugins`](#design_plugins) | no | Los plugins que usa el diseño abierto con la versión con que se guardó, y cuáles faltan (sus pasos quedan congelados): `state` es active, error (no cargó), off (instalado, sin activar) o missing. |
 | [`get_plugin_overlays`](#get_plugin_overlays) | no | Lo que los plugins dejaron dibujado en la vista del documento abierto (Plugin.mostrar): cada capa con sus líneas, marcas, rellenos, medidas y rótulos en milímetros, fantasmas y siluetas (solo la cantidad de triángulos), mallas de campo (cantidades y rango) y lo dibujado en la pantalla («pantalla», en píxeles). |
+| [`ray_hit_bodies`](#ray_hit_bodies) | no | Dónde toca un rayo (origen y dirección en mm, como get_cursor_ray) el primer cuerpo del diseño: el punto, el cuerpo y la distancia; hit=false si no toca ninguno. |
+| [`simplify_stroke`](#simplify_stroke) | no | Quita los puntos que sobran de un trazo (Douglas-Peucker): deja el primero, el último y los que se apartan más de la tolerancia de la recta entre sus vecinos. |
 | [`show_field_mesh`](#show_field_mesh) | sí | Dibuja sobre el modelo una malla de triángulos pintada con un campo escalar (tensiones, temperaturas…): un valor por vértice, color continuo de azul (mínimo) a rojo (máximo) y una leyenda con el rango. |
 | [`clear_plugin_overlays`](#clear_plugin_overlays) | sí | Borra los dibujos que los plugins dejaron en la vista (todos o los de uno). |
 | [`drag_plugin_handle`](#drag_plugin_handle) | no | Lo que escribiría arrastrar un asa propia de un plugin (sdk.AsaPropia) hasta una medida, sin ventana: devuelve los valores de campo para run_operation o edit_feature. |
@@ -6975,6 +7003,26 @@ Lo que los plugins dejaron dibujado en la vista del documento abierto (Plugin.mo
 - Modifica el documento: no.
 - Parámetros: ninguno.
 - CLI: `omnicad call get_plugin_overlays --doc pieza.omnicad`
+
+### `ray_hit_bodies`
+
+Dónde toca un rayo (origen y dirección en mm, como get_cursor_ray) el primer cuerpo del diseño: el punto, el cuerpo y la distancia; hit=false si no toca ninguno. Es lo que hace sdk.rayo_contra_cuerpos en un plugin para apoyar un trazo del mouse sobre el cuerpo que hay bajo el cursor. No cambia el diseño.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `origin` (lista de número; obligatorio): [x, y, z] del origen del rayo en mm.
+  - `direction` (lista de número; obligatorio): [x, y, z] de su dirección (no hace falta que mida 1).
+- CLI: `omnicad call ray_hit_bodies --doc pieza.omnicad origin=… direction=…`
+
+### `simplify_stroke`
+
+Quita los puntos que sobran de un trazo (Douglas-Peucker): deja el primero, el último y los que se apartan más de la tolerancia de la recta entre sus vecinos. Es lo que hace sdk.simplificar_trazo en un plugin con los puntos del mouse. No cambia el diseño.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `points` (lista de lista de número; obligatorio): puntos [x, y] o [x, y, z] del trazo (hasta 10 000).
+  - `tolerance` (número; obligatorio): distancia máxima que se admite entre el trazo y su versión simple, en las unidades de los puntos (0 o más).
+- CLI: `omnicad call simplify_stroke --doc pieza.omnicad points=… tolerance=…`
 
 ### `show_field_mesh`
 

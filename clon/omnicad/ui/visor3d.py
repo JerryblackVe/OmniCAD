@@ -1887,7 +1887,8 @@ class Visor3D(QOpenGLWidget):
 
     def set_etiquetas(self, nombre, etiquetas):
         """Textos anclados a puntos 3D encima del modelo (el valor de una cota guía de Medir): [(punto, texto)].
-        Siguen al punto al mover la cámara; lista vacía o None las borra. Van en un QLabel hijo del visor, como las
+        Siguen al punto al mover la cámara; lista vacía o None las borra. Cada una puede traer un tercer valor, un QSS
+        que se suma al del tema (letra y fondo de un rótulo de plugin, SDK 1.81). Van en un QLabel hijo del visor, como las
         cajas de valor de los manipuladores, porque el dibujo OpenGL del visor no tiene texto."""
         for _p, etiqueta in self._etiquetas.pop(nombre, []):
             etiqueta.hide()
@@ -1896,10 +1897,11 @@ class Visor3D(QOpenGLWidget):
         if etiquetas:
             from PySide6.QtWidgets import QLabel
             lista = []
-            for punto, texto in etiquetas:
+            for punto, texto, *extra in etiquetas:
                 etiqueta = QLabel(str(texto), self, objectName="etiqueta_cota")
                 etiqueta.setAttribute(Qt.WA_TransparentForMouseEvents)
-                etiqueta.setStyleSheet(qss_etiqueta())
+                etiqueta.setProperty("qss_extra", extra[0] if extra else "")
+                etiqueta.setStyleSheet(qss_etiqueta() + etiqueta.property("qss_extra"))
                 etiqueta.adjustSize()
                 lista.append((np.asarray(punto, float).reshape(3), etiqueta))
             self._etiquetas[nombre] = lista
@@ -1914,7 +1916,7 @@ class Visor3D(QOpenGLWidget):
         self._rejilla_cache = (None, None)
         for lista in self._etiquetas.values():
             for _, etiqueta in lista:
-                etiqueta.setStyleSheet(qss_etiqueta())
+                etiqueta.setStyleSheet(qss_etiqueta() + (etiqueta.property("qss_extra") or ""))
         self._nombres_planos.update()
         self._regla_escala.update()
         self.update()
@@ -2602,6 +2604,9 @@ class Visor3D(QOpenGLWidget):
                 continue
             if not datos.get("calcomania"):
                 GL.glDepthMask(GL.GL_FALSE)
+            a_traves = bool(datos.get("a_traves"))         # «Mostrar a través»: se ve aunque algo la tape
+            if a_traves:
+                GL.glDisable(GL.GL_DEPTH_TEST)
             uvs = [(0, 0), (1, 0), (1, 1), (0, 1)]
             if datos.get("voltear"):
                 uvs = [(1, 0), (0, 0), (0, 1), (1, 1)]
@@ -2612,6 +2617,8 @@ class Visor3D(QOpenGLWidget):
                 GL.glTexCoord2f(tu, tv)
                 GL.glVertex3f(*map(float, p))
             GL.glEnd()
+            if a_traves:
+                GL.glEnable(GL.GL_DEPTH_TEST)
             GL.glDepthMask(GL.GL_TRUE)
         GL.glBindTexture(GL.GL_TEXTURE_2D, 0)
         GL.glDisable(GL.GL_TEXTURE_2D)

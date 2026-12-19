@@ -871,22 +871,22 @@ class Operacion:
             if cid in antes and antes[cid].forma is c.forma:
                 continue
             if cid not in antes and c.op_id != self.id:
-                raise ErrorOperacion(f"El plugin «{nombre}» creó un cuerpo a nombre de otro paso ({c.op_id}).")
+                raise ErrorOperacion(f"Plugin «{nombre}»: cuerpo de otro paso.")
             if c.tipo not in ("solido", "superficie", "malla"):
-                raise ErrorOperacion(f"El plugin «{nombre}» dejó un cuerpo de tipo desconocido ({c.tipo!r}).")
+                raise ErrorOperacion(f"Plugin «{nombre}»: cuerpo de tipo desconocido.")
             if c.tipo == "malla":
                 from ..nucleo.malla import Malla
                 if not isinstance(c.forma, Malla):
-                    raise ErrorOperacion(f"El plugin «{nombre}» dejó una malla que no es una malla.")
+                    raise ErrorOperacion(f"Plugin «{nombre}»: la malla no es una malla.")
             elif not es_forma(c.forma) or c.forma.IsNull():
-                raise ErrorOperacion(f"El plugin «{nombre}» dejó un cuerpo que no es una forma.")
+                raise ErrorOperacion(f"Plugin «{nombre}»: el cuerpo no es una forma.")
             elif c.tipo == "superficie" and not geo.es_valida(c.forma):
-                raise ErrorOperacion(f"El plugin «{nombre}» dejó una superficie inválida.")
+                raise ErrorOperacion(f"Plugin «{nombre}»: superficie inválida.")
             cambiados.append(cid)
         try:
             _exigir_cuerpo_con_volumen(estado, cambiados)
         except ErrorOperacion:
-            raise ErrorOperacion(f"El plugin «{nombre}» dejó un cuerpo sin volumen o inválido.") from None
+            raise ErrorOperacion(f"Plugin «{nombre}»: cuerpo vacío o inválido.") from None
 
     def _delta_activo(self, estado):
         """B-1150: el movimiento del componente activo desde que se creó el paso (None si no se movió o el paso no lo sigue)."""
@@ -955,12 +955,12 @@ def _plano_de_cara_asociada(cara, estado, ancla=None):
     plano = geo.plano_de_cara(sub)
     if plano is None and ancla:
         from ..nucleo.envolver import hoja_de_cara
-        if len(ancla) != 2 or not all(isinstance(c, (int, float)) and math.isfinite(c) for c in ancla):
-            raise ErrorOperacion("El ancla del boceto son dos números finitos [u, v].")      # receta a mano o de otro programa
+        if not isinstance(ancla, (list, tuple)) or len(ancla) != 2 or not all(isinstance(c, (int, float)) and math.isfinite(c) for c in ancla):
+            raise ErrorOperacion("El ancla debe ser dos números finitos.")      # receta a mano o de otro programa
         try:
             return hoja_de_cara(sub, ancla).plano_hoja()
         except geo.ErrorGeometria:
-            raise ErrorOperacion(f"La cara {cuerpo.nombre} del boceto dejó de ser cilíndrica o cónica.") from None
+            raise ErrorOperacion("La cara ya no es cilíndrica ni cónica.") from None
     if plano is None:
         raise ErrorOperacion(f"La cara {cuerpo.nombre} del boceto dejó de ser plana.")
     return plano
@@ -1466,7 +1466,7 @@ class _OpConPerfiles(Operacion):
                 if br is None:
                     raise ErrorOperacion("El boceto de referencia no está disponible.")
                 if br.envuelto:
-                    raise ErrorOperacion("No disponible: boceto envuelto en una cara curva (solo relieve y grabado).")
+                    raise ErrorOperacion("No disponible: solo relieve o grabado.")
                 refs = [self.p["perfiles"][i] for i in indices]
                 pares = zip(refs, buscar_perfiles(br.perfiles, refs, br.plano, br.boceto), strict=True)
                 for i, (ref, (perfil, nota)) in zip(indices, pares, strict=True):
@@ -1588,12 +1588,12 @@ class OpExtrusion(_OpConPerfiles):
         if not envueltos:
             return None
         if self.p["operacion"] not in ("unir", "cortar"):
-            raise ErrorOperacion("Sobre una cara curva elegí Unir (relieve) o Cortar (grabado).")
+            raise ErrorOperacion("Sobre una cara curva: Unir o Cortar.")
         p = self.p
         sin_conicidad = str(p.get("conicidad", "0")).split()[0] in ("0", "0.0", "-0.0", "")
         if p.get("tipo", "solida") != "solida" or p.get("direccion", "un_lado") != "un_lado" or p.get("extension", "distancia") != "distancia" \
                 or p.get("inicio", "plano") != "plano" or p.get("simetrica") or not sin_conicidad:
-            raise ErrorOperacion("No disponible: boceto envuelto con esas opciones (solo una distancia de un lado).")
+            raise ErrorOperacion("No disponible: solo una distancia, un lado.")
         from .ops_solido import OpRepujado
         return OpRepujado(self.id, self.nombre, perfiles=[dict(r, tipo="perfil", boceto=r.get("boceto") or p["boceto"]) for r in p["perfiles"]], caras=[envueltos[0]["cara"]], profundidad=p["distancia"],
                           tipo="relieve" if p["operacion"] == "unir" else "grabado", envolver=True)     # unir sale y cortar entra solo: `invertir` (que la API pone en cortar) no cuenta

@@ -20,11 +20,37 @@ _NUMEROS = ("longitud", "angulo", "escalar", "entero", "deslizador")
 _SUFIJOS = {"longitud": " mm", "angulo": " deg"}
 
 
+def _hex(color):
+    """El '#rrggbb' de un color de dibujo: un token del tema (según el tema de ahora) o el que puso el plugin."""
+    return temas.color(_TOKENS[color]) if color in _TOKENS else color
+
+
 def capas_de_visor(capas):
-    """Las capas de `sdk_vista.primitivas` como las pide `Visor3D.set_capa`, con el color del tema."""
-    return [(tipo, puntos, color, extra) if tipo == "malla_color"      # P-563: ya trae un color por vértice
-            else (tipo, np.asarray(puntos, float), temas.rgb_f(temas.color(_TOKENS[color])), extra)
-            for tipo, puntos, color, extra in capas]
+    """Las capas de `sdk_vista.primitivas` como las pide `Visor3D.set_capa`, con el color del tema (o el libre del
+    plugin); con `alfa` (resaltador), el color lleva su cuarto valor."""
+    salida = []
+    for tipo, puntos, color, extra, *alfa in capas:
+        if tipo == "malla_color":      # P-563: ya trae un color por vértice
+            salida.append((tipo, puntos, color, extra))
+        else:
+            rgb = temas.rgb_f(_hex(color))
+            salida.append((tipo, np.asarray(puntos, float), (*rgb, alfa[0]) if alfa else rgb, extra))
+    return salida
+
+
+def _qss_rotulo(estilo=None):
+    """El QSS extra de un rótulo con `letra` o `fondo` (SDK 1.81); '' si usa el del tema."""
+    if not estilo:
+        return ""
+    fondo = estilo["fondo"]
+    partes = [f"color: {_hex(estilo['color'])};"]
+    if estilo["letra"]:
+        partes.append(f"font-size: {int(estilo['letra'])}px;")
+    if fondo == "ninguno":
+        partes.append("background: transparent; border: none;")
+    elif fondo is not None:
+        partes.append(f"background: {_hex(fondo)};")
+    return "QLabel#etiqueta_cota { " + " ".join(partes) + " }"
 
 
 def pintar(visor, nombre, dibujos):
@@ -32,7 +58,7 @@ def pintar(visor, nombre, dibujos):
     dibujos = tuple(dibujos or ())
     capas, rotulos = sdk_vista.primitivas(dibujos)
     visor.set_capa(nombre, capas_de_visor(capas))
-    visor.set_etiquetas(nombre, rotulos)
+    visor.set_etiquetas(nombre, [(p, t, _qss_rotulo(*e)) for p, t, *e in rotulos])
     _poner_leyendas(visor, nombre, [d for d in dibujos if isinstance(d, sdk_vista.MallaDeCampo)])
     planas, textos = sdk_vista.primitivas(dibujos, pantalla=True)
     vidrio = getattr(visor, "_vidrio_plugins", None)
@@ -63,9 +89,9 @@ class _Vidrio(QWidget):
             rotulo.deleteLater()
         if capas or textos:
             rotulos = []
-            for punto, texto in textos:
+            for punto, texto, *estilo in textos:
                 rotulo = QLabel(str(texto), self, objectName="etiqueta_cota")
-                rotulo.setStyleSheet(qss_etiqueta())
+                rotulo.setStyleSheet(qss_etiqueta() + _qss_rotulo(*estilo))
                 rotulo.show()
                 rotulos.append((punto, rotulo))
             self.capas[nombre] = (capas, rotulos)
@@ -88,8 +114,10 @@ class _Vidrio(QWidget):
         pintor = QPainter(self)
         pintor.setRenderHint(QPainter.Antialiasing)
         for capas, _rotulos in self.capas.values():
-            for tipo, puntos, color, extra in capas:
-                tinta, pts = QColor(temas.color(_TOKENS[color])), [self.px(p) for p in puntos]
+            for tipo, puntos, color, extra, *alfa in capas:
+                tinta, pts = QColor(_hex(color)), [self.px(p) for p in puntos]
+                if alfa:
+                    tinta.setAlphaF(alfa[0])
                 if tipo == "lineas":
                     pintor.setPen(QPen(tinta, extra))
                     for a, b in zip(pts[::2], pts[1::2], strict=False):

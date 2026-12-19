@@ -97,6 +97,17 @@ def _sin_modales_entre_pruebas():
 
 
 @pytest.fixture(autouse=True)
+def _sin_ventanas_pendientes_de_borrar():
+    """B-1342: `deleteLater()` + `processEvents()` no borra nada fuera de un bucle de eventos propio: la ventana que una
+    prueba cerró seguía viva (553 widgets y sus filtros de eventos de `temas.py`) y cada prueba siguiente arrancaba más
+    lenta (`test_b409`: 776 s → 22 s). Cada prueba termina entregando los borrados pendientes."""
+    yield
+    if "PySide6.QtWidgets" in sys.modules:
+        from PySide6.QtCore import QCoreApplication, QEvent
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+
+
+@pytest.fixture(autouse=True)
 def _sdk_sin_estado_entre_pruebas():
     """B-1218: `sdk._cargar_plugins` escribe en diccionarios del módulo (plugin cargado, errores, comandos…). Una prueba que
     carga un plugin sin parchearlos dejaba «prueba» cargado y rompía las tarjetas de `test_sdk_dialogo_plugins` en la

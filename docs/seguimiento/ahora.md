@@ -11,17 +11,19 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | Sesión | Ítem | Qué |
 |---|---|---|
-| oracle-sdk | SDK pendientes + P-563 | **En main (18/12):** P-563 (SDK 1.79, malla coloreada por campo escalar), B-1295, P-536…P-541, P-544, P-545, P-548, P-562, P-540 (botones flotantes), P-568 (SDK 1.80, `por_fila`; integrado en main de la PC, **push a oracle retenido** hasta decidir P-569) y P-543 (SDK 1.78, Parcial). **Sigue:** P-564, resto de P-543. **Esperan a Gerardo:** P-542 (A acción / B `sdk.nuevo_boceto`) y P-521 (macOS); P-516 (firma de .whl) la hizo la sesión SDK el 19/12 con la opción A, le falta la pantalla (P-574) |
+| oracle-sdk | SDK pendientes + P-563 | **En main (18/12):** P-563 (SDK 1.79, malla coloreada por campo escalar), B-1295, P-536…P-541, P-544, P-545, P-548, P-562, P-540 (botones flotantes), P-568 (SDK 1.80, `por_fila`; integrado en main de la PC, **push a oracle retenido** hasta decidir P-569) y P-543 (SDK 1.78, Parcial). **Sigue:** P-564, resto de P-543. **Esperan a Gerardo:** P-542 (A acción / B `sdk.nuevo_boceto`) y P-521 (macOS); P-516 (firma de .whl) la hizo la sesión SDK el 19/12 con la opción A, le falta la pantalla (P-579) |
 | sin sesión | B-972 | Unir lento en «paleta lucia»: paso 2 en main sin cambio en la pieza real (Windows); falta descartar vecinos sin mallar la tapa entera |
 | e11-componentes | Mover, prueba con mouse real | Probar todo Mover/copiar con mouse real y vistas (sin código); Fusion + B-1072 y Solevación quedan para el final |
 | sin sesión | B-1200 + B-1201 | Tarjeta de Mover y cinta con ventana chica: escrito el 13/12, sin commitear ni verificar en `.worktrees/B-1200` (PC); faltan tests y captura de Windows |
-| sin sesión | P-268 (VM limpia), B-1119 (Ubuntu 22.04) | Esperan hardware de Gerardo |
+| sin sesión | P-268 (VM limpia) | Espera hardware de Gerardo |
 
 ## Sigue (en orden)
 
 **17/12:** B-1242, B-1245 y B-1246 + B-1247 en main. B-1257 + B-1259 en main (capturas de Windows miradas).
 
-**Idea 19 (Gerardo, 18/12): Patrones PRO de fábrica** — P-570 (A: plugins de fábrica, B: «Patrón» fuera de la cinta) integrada en `main` local el 18/12, **sin push** (espera el push). Fable la revisó el 18/12 (M1, S1, S2 en parte y S3 arreglados; B-1329 cerrado). Falta: B-1331, B-1333 y P-571.
+**19/12 (integrado en `main` local, sin push a GitHub):** P-187 (cerrada), B-1299, B-1050, SOL-24 (Parcial: quedan simetrías, patrones y parciales), B-1261, B-1265, B-1263, B-1303, B-1260, B-1292 y B-1264 (Parcial: queda el contraste de la carpeta del navegador). B-1119 cerrada (Ubuntu 22.04 real en WSL). **Segunda tanda 19/12 (también en `main` local, sin push):** B-1050 (repaso), B-1035, B-1341, B-1057 (Sin verificar), B-1264 (cerrada), B-1342 (fixture de borrados pendientes; test_b409 de 637 a 22 s), P-179 (Lienzo: calibrar, menú, «Mostrar a través»; falta verlo en Windows real), B-1204 (Parcial, causa hallada) y la pila SDK B-1310, B-1325, B-1324, B-1323 (código de seguridad: lo revisa Fable antes del push). Los gemelos de B-1035 quedaron como B-1343.
+
+**Idea 19 (Gerardo, 18/12): Patrones PRO de fábrica** — P-570 (A: plugins de fábrica, B: «Patrón» fuera de la cinta) integrada en `main` local el 18/12, **sin push** (espera el push). Fable la revisó el 18/12 (M1, S1, S2 en parte y S3 arreglados; B-1329 cerrado). Falta: B-1328 (sondeo del aislamiento en la app congelada de Linux), B-1330, B-1331, B-1332, B-1333 y P-571.
 
 **Idea 16 (Gerardo, 17/12): bocetos sobre caras curvas** (P-76, cierra P-543), fases F0 a F3 del [plan](../plan_boceto_caras_curvas.md). Entra después de los bugs, Mover y la velocidad (B-337, B-972), antes de los pedidos de SDK. Por defecto: se dibuja en hoja plana con vista en vivo sobre la pieza; esfera y forma libre (F4) al final. Dibujar directo sobre la curva (F5, P-552) va después de F0 a F3.
 

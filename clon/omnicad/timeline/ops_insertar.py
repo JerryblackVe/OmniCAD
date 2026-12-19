@@ -8,6 +8,7 @@ cara del cuerpo y se ve opaca.
 También Importar IGES (Archivo › Abrir de un .iges/.igs): como Importar STEP, el archivo va dentro de la receta.
 """
 import logging
+import math
 
 from ..nucleo import intercambio
 from . import entidades as ent
@@ -24,7 +25,7 @@ class OpLienzo(Operacion):
     PARAMS = {"plano": None, "archivo": "", "imagen": "", "proporcion": 1.0, "ancho": "100 mm", "dx": "0 mm",
               "dy": "0 mm", "angulo": "0 deg", "opacidad": 50, "calcomania": False, "voltear": False,
               "alto": "100 mm", "mantener_proporcion": True, "voltear_v": False, "encadenar": False,
-              "usar_opacidad": True, "centrada": False, "escala": "1"}
+              "usar_opacidad": True, "centrada": False, "escala": "1", "a_traves": False}
     EXPRESIONES = ("ancho", "alto", "dx", "dy", "angulo", "escala")
 
     def dependencias(self):
@@ -67,12 +68,40 @@ class OpLienzo(Operacion):
                                    # él y, si el cuerpo cambia de lugar después, se vuelve a calcular (`vigentes`)
                                    "cuerpo": cuerpo.id if cuerpo is not None else None,
                                    "forma": cuerpo.forma if cuerpo is not None else None,
-                                   "archivo": self.p["archivo"]}
+                                   "archivo": self.p["archivo"],
+                                   "a_traves": bool(self.p.get("a_traves"))}      # Fusion «Display Through»
         if malla is not None:
             from ..nucleo.calcomanias import textura
             d = estado.lienzos[self.id]
             malla["uv"] = textura(malla["coordenadas"], ancho, alto, d["dx"], d["dy"], d["angulo"],
                                   d["voltear"], d["voltear_v"])
+
+
+LADO_MIN_LIENZO, LADO_MAX_LIENZO = 0.001, 1_000_000.0      # mm: el lado mayor de un lienzo calibrado queda en este rango
+
+
+def lado_mayor_lienzo(p, ctx):
+    """El lado mayor (mm, ya con su escala) de un lienzo con parámetros `p` (los de `OpLienzo.PARAMS`)."""
+    ancho = ctx.evaluar(p["ancho"])
+    alto = ancho * float(p.get("proporcion") or 1.0) if p["mantener_proporcion"] else ctx.evaluar(p["alto"])
+    return max(ancho, alto) * ctx.evaluar(p["escala"], ESCALAR)
+
+
+def factor_de_calibracion(medida, real, lado=None):
+    """Fusion «Calibrate canvas»: por cuánto hay que multiplicar el tamaño de la imagen para que dos puntos suyos que hoy
+    miden `medida` (mm) midan `real` (mm). Con `lado` (el lado mayor actual del lienzo, mm) rechaza una calibración que lo
+    dejaría fuera de LADO_MIN_LIENZO..LADO_MAX_LIENZO (NaN, inf, 4e12 mm o 4e-300 mm)."""
+    if not (math.isfinite(medida) and math.isfinite(real)):
+        raise ErrorOperacion("Las medidas de la calibración tienen que ser números finitos.")
+    if medida <= 1e-9:
+        raise ErrorOperacion("A y B están en el mismo lugar: separalos.")
+    if real <= 0:
+        raise ErrorOperacion("La medida real tiene que ser positiva.")
+    factor = real / medida
+    if lado is not None and not LADO_MIN_LIENZO <= lado * factor <= LADO_MAX_LIENZO:
+        raise ErrorOperacion(f"Esa calibración dejaría el lienzo en {lado * factor:.3g} mm: tiene que quedar entre "
+                             f"{LADO_MIN_LIENZO:g} y {LADO_MAX_LIENZO:,.0f} mm. Revisá los puntos A y B y la medida real.")
+    return factor
 
 
 _VIGENTES = {}      # (id del dato del paso, id de la forma del cuerpo) → (dato, forma, dato recalculado o None)

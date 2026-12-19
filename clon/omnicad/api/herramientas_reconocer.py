@@ -12,8 +12,8 @@ from .errores import ErrorAPI, error
 from .registro import herramienta, llamar
 
 Tipo = Literal["hole", "fillet", "chamfer", "extrude", "revolve", "mirror", "circular_pattern", "rectangular_pattern"]
-_REHACIBLES = ("hole", "fillet", "chamfer", "extrude")
-_POR_DEFECTO = ("hole", "fillet", "chamfer")        # extrude solo si se pide: reemplaza al cuerpo entero
+_REHACIBLES = ("hole", "fillet", "chamfer", "extrude", "revolve")
+_POR_DEFECTO = ("hole", "fillet", "chamfer")        # extrude y revolve solo si se piden: reemplazan al cuerpo entero
 TOL_MEDIDAS = 1e-3                     # volumen y caja del cuerpo rehecho contra el original, relativo
 
 
@@ -143,19 +143,49 @@ def _rehacer_extrusion(sesion, cuerpo, r, f):
     return creado, previos
 
 
+def _rehacer_revolucion(sesion, cuerpo, r, f):
+    """Un cuerpo de revolución completa (360°) se rehace como boceto + revolución: un plano por el eje corta al cuerpo
+    (proyección «intersecar»), una línea sobre el eje parte el corte en sus dos mitades (si el cuerpo contiene al eje el
+    corte lo cruza y `revolve` lo rechaza) y se gira la mitad de un lado. El cuerpo nuevo reemplaza al importado."""
+    if f["angle"] < 360 - 1e-6:
+        raise error("OPERATION_FAILED", "Solo se rehacen las revoluciones de 360°; las parciales quedan como están.")
+    nombre, previos = cuerpo.nombre, set(sesion.doc.estado_final.cuerpos)
+    cara = next(i for i, c in enumerate(r["face_shapes"], 1) if (rf._ejes(c) or ("",))[0] == "eje")
+    eje = _llamar(sesion, "create_construction_axis", {"type": "cilindro", "references": _ids(sesion, cuerpo, r, [cara]),
+                                                       "body": cuerpo.id})["axis"]["id"]
+    plano = _llamar(sesion, "create_construction_plane", {"type": "angle", "references": [eje], "angle": 0})["plane"]["id"]
+    sk = _llamar(sesion, "create_sketch", {"plane": plano, "name": f"Perfil de {nombre}"})["sketch"]["id"]
+    _llamar(sesion, "project_to_sketch", {"bodies": [cuerpo.id], "mode": "intersect", "sketch": sk})
+    g = geo.caja_envolvente(cuerpo.forma)
+    largo = 2 * float(np.linalg.norm(np.array(g[1]) - np.array(g[0])))      # el eje del boceto es su eje X: pasa de lado a lado
+    _llamar(sesion, "draw_line", {"start_x": -largo, "start_y": 0, "end_x": largo, "end_y": 0, "sketch": sk})
+    mitades = [p for p in _llamar(sesion, "get_sketch", {"sketch": sk})["profiles"] if p["centroid"][1] > 0]
+    if len(mitades) != 1:
+        raise error("OPERATION_FAILED", "No se pudo aislar el perfil de un lado del eje.")
+    nuevo = _llamar(sesion, "revolve", {"sketch": sk, "profile": mitades[0]["index"], "axis": "sketch_x",
+                                        "operation": "new_body"})
+    creado = nuevo["bodies_created"][0]["id"]
+    _llamar(sesion, "remove_bodies", {"bodies": [cuerpo.id]})
+    _llamar(sesion, "rename", {"target": creado, "new_name": nombre, "kind": "body"})
+    return creado, previos
+
+
+_GLOBALES = {"extrude": _rehacer_extrusion, "revolve": _rehacer_revolucion}
+
+
 @herramienta("rebuild_features", "solido", "Find Features que rehace: reconoce los agujeros (también abocardados), "
              "empalmes y chaflanes de un cuerpo sin historial y los vuelve pasos paramétricos del timeline, uno por uno: "
              "borra las caras de la función (delete_faces, las vecinas cierran el hueco) y la crea de nuevo con "
              "create_hole, fillet o chamfer y las medidas reconocidas; después vuelve a reconocer sobre el cuerpo "
              "nuevo. Cada función rehecha se verifica: el volumen y la caja del cuerpo tienen que seguir iguales a los "
              "del original (1e-3 relativo); si no, ese cambio se deshace y la función queda en not_rebuilt con el "
-             "motivo. Extrusiones, revoluciones, simetrías y patrones solo se informan (find_features). Todo es UN paso "
+             "motivo. Las extrusiones y revoluciones de 360° (types extrude o revolve) se rehacen como boceto + paso y reemplazan al cuerpo; las simetrías, patrones y revoluciones parciales solo se informan (find_features). Todo es UN paso "
              "de deshacer.", modifica=True)
 def rebuild_features(sesion, body: str | None = None,
-                     types: list[Literal["hole", "fillet", "chamfer", "extrude"]] | None = None, max_features: int = 50):
+                     types: list[Literal["hole", "fillet", "chamfer", "extrude", "revolve"]] | None = None, max_features: int = 50):
     """
     body: id o nombre del cuerpo sólido; vacío = el único cuerpo.
-    types: qué rehacer: hole, fillet, chamfer o extrude; vacío = hole, fillet y chamfer. extrude solo para un cuerpo prisma (agujeros pasantes en su perfil): lo rehace como boceto + extrusión y reemplaza al cuerpo; va primero.
+    types: qué rehacer: hole, fillet, chamfer, extrude o revolve; vacío = hole, fillet y chamfer. extrude (un prisma con agujeros pasantes en su perfil) y revolve (una revolución completa de 360°) los rehacen como boceto + extrusión o revolución y reemplazan al cuerpo; van primero.
     max_features: tope de funciones a intentar (cada una deja dos pasos en el timeline).
     """
     if max_features < 1:
@@ -163,28 +193,32 @@ def rebuild_features(sesion, body: str | None = None,
     cuerpo = _solido(sesion, body)
     original = _medidas(cuerpo.forma)
     vistas, rehechas, no_rehechas = set(), [], []
-    if types and "extrude" in types:
-        r = _reconocer(cuerpo, ["extrude"], _REHACIBLES)
-        if r["features"]:
-            f = r["features"][0]
-            info = {k: v for k, v in f.items() if k != "faces"}
-            antes = len(sesion.doc.operaciones)
-            try:
-                with sesion.transaccion():
-                    creado, _ = _rehacer_extrusion(sesion, cuerpo, r, f)
-                    if not _coinciden(original, _medidas(sesion.cuerpo(creado).forma)):
-                        raise _NoCoincide
-            except _NoCoincide:
-                no_rehechas.append(dict(info, reason="El cuerpo rehecho no coincide con el original (volumen o caja)."))
-            except ErrorAPI as e:
-                no_rehechas.append(dict(info, reason=e.mensaje))
-            else:
-                rehechas.append(dict(info, steps=[o.id for o in sesion.doc.operaciones[antes:]]))
-                return {"body": creado, "rebuilt": rehechas, "not_rebuilt": no_rehechas,
-                        "summary": {t: sum(g["type"] == t for g in rehechas) for t in _REHACIBLES}}
-        types = [t for t in types if t != "extrude"]
+    globales = [g for g in _GLOBALES if types and g in types]
+    for tipo in globales:                                          # reemplazan al cuerpo entero: el primero que anda gana
+        r = _reconocer(cuerpo, [tipo], _REHACIBLES)
+        if not r["features"]:
+            continue
+        f = r["features"][0]
+        info = {k: v for k, v in f.items() if k != "faces"}
+        antes = len(sesion.doc.operaciones)
+        try:
+            with sesion.transaccion():
+                creado, _ = _GLOBALES[tipo](sesion, cuerpo, r, f)
+                if not _coinciden(original, _medidas(sesion.cuerpo(creado).forma)):
+                    raise _NoCoincide
+        except _NoCoincide:
+            no_rehechas.append(dict(info, reason="El cuerpo rehecho no coincide con el original (volumen o caja)."))
+        except ErrorAPI as e:
+            no_rehechas.append(dict(info, reason=e.mensaje))
+        else:
+            rehechas.append(dict(info, steps=[o.id for o in sesion.doc.operaciones[antes:]]))
+            return {"body": creado, "rebuilt": rehechas, "not_rebuilt": no_rehechas,
+                    "summary": {t: sum(g["type"] == t for g in rehechas) for t in _REHACIBLES}}
+    if globales:
+        types = [t for t in types if t not in _GLOBALES]
         if not types:
-            sesion.avisar("El cuerpo no es un prisma: no hay una extrusión que rehacer.")
+            if not no_rehechas:
+                sesion.avisar("El cuerpo no es un prisma ni una revolución: no hay una función que rehacer.")
             return {"body": cuerpo.id, "rebuilt": rehechas, "not_rebuilt": no_rehechas,
                     "summary": {t: sum(g["type"] == t for g in rehechas) for t in _REHACIBLES}}
     while len(vistas) < max_features:

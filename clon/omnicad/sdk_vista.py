@@ -5,13 +5,15 @@ también del plano (`en_plano`) o de la pantalla (`pantalla=True`: píxeles del 
 derecha o desde abajo; el texto arranca en su punto, y con negativos termina ahí). La ventana los pinta (ui/vista_plugins.py); sin ventana quedan igual en el documento y los lista
 `get_plugin_overlays`."""
 import math
+import re
 from dataclasses import asdict, dataclass, field, fields, replace
 
 import numpy as np
 
-COLORES = ("acento", "ok", "aviso", "error", "guia")     # tokens del tema, nunca códigos
+COLORES = ("acento", "ok", "aviso", "error", "guia")     # tokens del tema; SDK 1.81: también un "#RRGGBB" libre
+_HEX = re.compile(r"#[0-9a-fA-F]{6}\Z")
 TOPE_DIBUJOS = 1000
-TOPE_PUNTOS = 20000
+TOPE_PUNTOS = 50000        # SDK 1.81 (antes 20 000): trazos libres del mouse; con 100 000 puntos validar tarda ~130 ms y armar ~80 ms (medido)
 TOPE_CONTROLES = 16
 TOPE_BOTONES_DINAMICOS = 200   # SDK 1.77: los `BotonVista` que devuelve la `vista` de un comando (uno por copia, por ejemplo)
 TOPE_VERTICES = 300000     # de fantasmas y siluetas juntos (100 000 triángulos)
@@ -34,6 +36,7 @@ class Polilinea(Dibujo):
     cerrada: bool = False
     discontinua: bool = False
     ancho: float = 2.0
+    alfa: float = 1.0       # SDK 1.81: 0 (sin incluir) a 1; menos de 1 es un resaltador
 
 
 @dataclass(frozen=True)
@@ -41,6 +44,7 @@ class Marcas(Dibujo):
     """Puntos."""
     puntos: tuple
     tamano: float = 6.0
+    alfa: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -56,6 +60,7 @@ class Circunferencia(Dibujo):
     radio: float
     normal: tuple = (0.0, 0.0, 1.0)
     ancho: float = 2.0
+    alfa: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -64,6 +69,7 @@ class Vector(Dibujo):
     desde: tuple
     hasta: tuple
     ancho: float = 2.0
+    alfa: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -76,8 +82,12 @@ class Medida(Dibujo):
 
 @dataclass(frozen=True)
 class Rotulo(Dibujo):
+    """Cartel de texto. SDK 1.81: `letra` (alto de la letra en píxeles, de 8 a 96; 0 = la del tema) y `fondo` (None = el del
+    tema, "ninguno" = sin fondo ni borde, o un color). Con `letra` o `fondo`, el texto toma el `color` del cartel."""
     punto: tuple
     texto: str
+    letra: float = 0.0
+    fondo: str | None = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -184,6 +194,11 @@ def silueta(forma, deflexion=0.2, **kw):
     """`Silueta` de una forma de la geometría."""
     from .nucleo import geometria as geo
     return Silueta(geo.teselar(forma, deflexion)[0], **kw)
+
+
+def color_valido(color):
+    """SDK 1.81 · True si `color` es un token del tema (`COLORES`) o un `"#RRGGBB"` libre."""
+    return isinstance(color, str) and (color in COLORES or bool(_HEX.match(color)))
 
 
 def en_plano(plano, *dibujos):
@@ -381,14 +396,22 @@ def validar(dibujos):
     for d in dibujos:
         if not isinstance(d, Dibujo) or type(d) in (Dibujo, _DeTriangulos):
             raise ValueError(f"No es un dibujo del SDK: {d!r}")
-        if d.color not in COLORES:
-            raise ValueError(f"Color desconocido {d.color!r}; colores: {', '.join(COLORES)}")
-        for campo in ("ancho", "tamano", "alfa"):
+        if not color_valido(d.color):
+            raise ValueError(f"Color desconocido {d.color!r}; colores: {', '.join(COLORES)} o «#RRGGBB»")
+        for campo in ("ancho", "tamano"):
             x = getattr(d, campo, 1)
             if not isinstance(x, (int, float)) or not 0 < x <= 100:
                 raise ValueError(f"«{campo}» es un número mayor que 0, hasta 100: {x!r}")
-        if isinstance(d, Rotulo) and not isinstance(d.texto, str):
-            raise ValueError("sdk.Rotulo pide un texto")
+        alfa = getattr(d, "alfa", 1)
+        if not isinstance(alfa, (int, float)) or not 0 < alfa <= 1:
+            raise ValueError(f"«alfa» es un número mayor que 0, hasta 1: {alfa!r}")
+        if isinstance(d, Rotulo):
+            if not isinstance(d.texto, str):
+                raise ValueError("sdk.Rotulo pide un texto")
+            if not isinstance(d.letra, (int, float)) or not (d.letra == 0 or 8 <= d.letra <= 96):
+                raise ValueError(f"«letra» del rótulo va de 8 a 96 píxeles (0 = la del tema): {d.letra!r}")
+            if d.fondo is not None and d.fondo != "ninguno" and not color_valido(d.fondo):
+                raise ValueError(f"«fondo» del rótulo es None, \"ninguno\", un color del tema o «#RRGGBB»: {d.fondo!r}")
         if d.pantalla and isinstance(d, (_DeTriangulos, MallaDeCampo)):
             raise ValueError(f"{type(d).__name__} no va en la pantalla")
         if d.pantalla and isinstance(d, Medida) and d.texto is None:
@@ -466,19 +489,26 @@ def _flecha(desde, hasta, plana=False):
     return [desde, hasta, hasta, _suma(base, u, 0.05 * largo), hasta, _suma(base, u, -0.05 * largo)]
 
 
+def _con_alfa(capa, d):
+    """La capa de líneas o puntos de `d`, con su `alfa` al final solo si es menor que 1 (un resaltador)."""
+    return capa + (d.alfa,) if d.alfa < 1 else capa
+
+
 def primitivas(dibujos, pantalla=False):
     """(capas, rótulos) de los dibujos del modelo (o de los de la `pantalla`, con z = 0) ya validados: capas = ("lineas" |
-    "puntos" | "tris" | "silueta", puntos, color, ancho/tamaño/alfa; "malla_color": 3 puntos por triángulo, RGBA por
-    punto y alfa); rótulos = (punto, texto)."""
+    "puntos" | "tris" | "silueta", puntos, color, ancho/tamaño/alfa[, alfa de las líneas o puntos si es menor que 1];
+    "malla_color": 3 puntos por triángulo, RGBA por punto y alfa); rótulos = (punto, texto[, {"color", "letra", "fondo"}
+    si el rótulo trae `letra` o `fondo`])."""
     capas, rotulos = [], []
     uno = _en_pantalla if pantalla else _punto
     for d in validar(dibujos):
         if d.pantalla != pantalla:
             continue
         if isinstance(d, Polilinea):
-            capas.append(("lineas", _segmentos(_puntos(d.puntos, 2, uno), d.cerrada, d.discontinua), d.color, d.ancho))
+            capas.append(_con_alfa(("lineas", _segmentos(_puntos(d.puntos, 2, uno), d.cerrada, d.discontinua), d.color,
+                                    d.ancho), d))
         elif isinstance(d, Marcas):
-            capas.append(("puntos", _puntos(d.puntos, 1, uno), d.color, d.tamano))
+            capas.append(_con_alfa(("puntos", _puntos(d.puntos, 1, uno), d.color, d.tamano), d))
         elif isinstance(d, Relleno):
             v = _puntos(d.vertices, 3, uno)
             capas.append(("tris", [p for i in range(1, len(v) - 1) for p in (v[0], v[i], v[i + 1])], d.color, d.alfa))
@@ -487,9 +517,9 @@ def primitivas(dibujos, pantalla=False):
             centro = uno(d.centro)
             aro = [_suma(_suma(centro, u, d.radio * math.cos(t)), v, d.radio * math.sin(t))
                    for t in (2 * math.pi * i / 64 for i in range(64))]
-            capas.append(("lineas", _segmentos(aro, cerrada=True), d.color, d.ancho))
+            capas.append(_con_alfa(("lineas", _segmentos(aro, cerrada=True), d.color, d.ancho), d))
         elif isinstance(d, Vector):
-            capas.append(("lineas", _flecha(uno(d.desde), uno(d.hasta), plana=pantalla), d.color, d.ancho))
+            capas.append(_con_alfa(("lineas", _flecha(uno(d.desde), uno(d.hasta), plana=pantalla), d.color, d.ancho), d))
         elif isinstance(d, Medida):
             a, b = uno(d.desde), uno(d.hasta)
             capas.append(("lineas", [a, b], d.color, 1.4))
@@ -505,18 +535,23 @@ def primitivas(dibujos, pantalla=False):
             rgba = np.concatenate([rgb[t.ravel()], np.full((t.size, 1), d.alfa, np.float32)], axis=1)
             capas.append(("malla_color", v[t.ravel()].astype(np.float32), rgba, d.alfa))
         else:
-            rotulos.append((uno(d.punto), d.texto))
+            estilo = {"color": d.color, "letra": d.letra, "fondo": d.fondo} if d.letra or d.fondo else None
+            rotulos.append((uno(d.punto), d.texto) + ((estilo,) if estilo else ()))
     return capas, rotulos
 
 
-def poner_capa(doc, nombre, dibujos):
-    """Deja (o quita, con una lista vacía) la capa `nombre` en `doc` y avisa a la ventana. No se guarda en el archivo."""
+def poner_capa(doc, nombre, dibujos, fija=False):
+    """Deja (o quita, con una lista vacía) la capa `nombre` en `doc` y avisa a la ventana. No se guarda en el archivo.
+    SDK 1.81: con `fija`, la capa no se quita sola al cambiar el diseño (solo con `quitar_capas` o poniéndola vacía)."""
     dibujos = validar(dibujos)
     actuales = doc.__dict__.setdefault("capas_plugin", {})
     firmas = doc.__dict__.setdefault("firmas_capas", {})
     if dibujos:
         actuales[nombre] = dibujos
-        firmas[nombre] = _firma(doc)
+        if fija:
+            firmas.pop(nombre, None)
+        else:
+            firmas[nombre] = _firma(doc)
     elif actuales.pop(nombre, None) is None:
         return
     else:
@@ -601,3 +636,77 @@ def separar_botones(dibujos):
         if not isinstance(b.poner, dict) or not b.poner:
             raise ValueError("Un botón de la vista pide «poner», {campo de la tarjeta: valor}")
     return botones, tuple(d for d in dibujos if not isinstance(d, BotonVista))
+
+
+# ---------------------------------------------------------------- anotaciones (SDK 1.81)
+TOPE_PUNTOS_TRAZO = 10000       # `simplificar_trazo`: Douglas-Peucker es cuadrático (peor caso, una sierra, ~1,5 s con 10 000); un trazo del mouse no llega ni cerca
+
+
+def simplificar_trazo(puntos, tolerancia_px):
+    """SDK 1.81 · Los `puntos` de un trazo (de 2 o de 3 coordenadas) sin los que sobran: Douglas-Peucker. Conserva el primero,
+    el último y los que se apartan más de `tolerancia_px` (en las unidades de los puntos: píxeles si vienen de `pixel`) de
+    la recta entre sus vecinos que quedan. Devuelve una lista de tuplas de floats; un trazo de menos de 3 puntos queda igual."""
+    try:
+        p = np.asarray(puntos, float)
+        tol = float(tolerancia_px)
+    except (TypeError, ValueError) as e:
+        raise ValueError("simplificar_trazo: «puntos» es una lista de (x, y) o (x, y, z) y «tolerancia_px» un número") from e
+    if p.ndim != 2 or p.shape[1] not in (2, 3) or not len(p) or len(p) > TOPE_PUNTOS_TRAZO:
+        raise ValueError(f"simplificar_trazo: de 1 a {TOPE_PUNTOS_TRAZO} puntos de 2 o 3 coordenadas")
+    if not np.isfinite(p).all() or not math.isfinite(tol) or tol < 0:
+        raise ValueError("simplificar_trazo: puntos finitos y una tolerancia de 0 o más")
+    n = len(p)
+    queda = np.zeros(n, bool)
+    queda[0] = queda[-1] = True
+    pila = [(0, n - 1)]
+    while pila:                        # sin recursión: un trazo largo no agota la pila
+        a, b = pila.pop()
+        if b - a < 2:
+            continue
+        seg, resto = p[b] - p[a], p[a + 1:b] - p[a]
+        largo2 = float(seg @ seg)
+        if largo2 < 1e-24:
+            lejos = np.linalg.norm(resto, axis=1)
+        else:
+            t = np.clip(resto @ seg / largo2, 0.0, 1.0)
+            lejos = np.linalg.norm(resto - t[:, None] * seg, axis=1)
+        i = int(np.argmax(lejos))
+        if lejos[i] > tol:
+            k = a + 1 + i
+            queda[k] = True
+            pila += [(a, k), (k, b)]
+    return [tuple(float(c) for c in q) for q in p[queda]]
+
+
+_CORTADORES = {}        # id de la forma → (forma, cortador de rayos): se rehace solo cuando cambia el cuerpo
+
+
+def rayo_contra_cuerpos(doc, rayo):
+    """SDK 1.81 · Dónde toca el `rayo` (`detalle["rayo"]`: [origen, dirección] en mm) el primer cuerpo del diseño de `doc`:
+    `{"punto": [x, y, z], "cuerpo": id, "distancia": mm}`, o None si no toca ninguno. Sirve para poner un trazo del mouse
+    a la profundidad del cuerpo que hay bajo el cursor. Mira todos los cuerpos del diseño (también los ocultos)."""
+    from .nucleo import construccion
+    try:
+        origen, direccion = (np.asarray(v, float) for v in rayo)
+        valido = origen.shape == direccion.shape == (3,) and np.isfinite(origen).all() and np.isfinite(direccion).all()
+    except (TypeError, ValueError):
+        valido = False
+    largo = float(np.linalg.norm(direccion)) if valido else 0.0
+    if not valido or largo < 1e-12:
+        raise ValueError("rayo_contra_cuerpos: el rayo es [[x, y, z] de origen, [x, y, z] de dirección], como detalle[\"rayo\"]")
+    direccion = direccion / largo
+    mejor = None
+    for cuerpo in doc.estado_final.cuerpos.values():
+        if cuerpo.tipo == "malla" or cuerpo.forma is None:
+            continue
+        guardado = _CORTADORES.get(id(cuerpo.forma))
+        if guardado is None:
+            if len(_CORTADORES) >= 16:
+                _CORTADORES.clear()
+            guardado = _CORTADORES[id(cuerpo.forma)] = (cuerpo.forma, construccion.cortador_de_rayos(cuerpo.forma))
+        corte = construccion.primer_corte(guardado[1], origen, direccion)
+        if corte is not None and (mejor is None or corte[0] < mejor[0]):
+            mejor = (corte[0], cuerpo.id)
+    if mejor is None:
+        return None
+    return {"punto": [float(c) for c in origen + direccion * mejor[0]], "cuerpo": mejor[1], "distancia": float(mejor[0])}
