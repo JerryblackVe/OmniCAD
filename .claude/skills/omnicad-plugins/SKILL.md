@@ -47,7 +47,7 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    Pedir un archivo, un color o un número con deslizador, mostrar un campo según otro o un texto calculado
    (`sdk_minimo="1.12"`; README de plugins › «Campos de archivo, color, deslizador y calculado»; ejemplo `09_exportar`).
    Elegir una cadena tangente o por propiedad con un clic, lista de lo elegido, rango de dos topes y campo en gris con
-   motivo (`sdk_minimo="1.20"`; README de plugins › «Selectores y tarjetas avanzadas»; ejemplo `17_selectores`).
+   motivo (`sdk_minimo="1.20"`; README de plugins › «Selectores y tarjetas avanzadas»; ejemplo `17_selectores`). Que un campo arranque con una preferencia del plugin: `inicial_de` (1.84); filas repetibles: campo `repetible` (1.74); íconos por fila: `por_fila` (1.80); README de plugins › «Tarjetas: el diálogo de la operación».
    Elegir celdas de una rejilla con un clic cada una: campo `celdas` con `columnas` y `filas`, valor `[[columna, fila], …]`
    (`sdk_minimo="1.40"`; `sdk.celdas_validas` para comprobarlo; README de plugins › «Selectores y tarjetas avanzadas»; ejemplo `22_celdas`).
    Asa en la vista para un número: `{"asa": sdk.Flecha("perfiles")}`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `Triada` (SDK 1.28, también `sobre_resultado=True` y `enganche=`) o
@@ -57,7 +57,7 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    Guardar datos del plugin dentro del archivo (del diseño o de un cuerpo): `plugin.guardar_datos` / `plugin.datos`
    (`sdk_minimo="1.16"`; README de plugins › «Datos dentro del archivo»; ejemplo `12_datos`). Si cambia su forma:
    `plugin.datos_version(n)` + `@plugin.migrar_datos(desde, hasta)` migran al abrir (1.59; ejemplo `formato_de_datos`).
-   Un agente: `get_plugin_data` / `set_plugin_data` / `migrate_plugin_data`, también sin el plugin.
+   Un agente: `get_plugin_data` / `set_plugin_data` / `migrate_plugin_data`, también sin el plugin. Desde un evento `puntero` o `tecla` se guarda con `plugin.guardar_datos(doc, …)` al soltar un gesto (1.82).
    Botón sin paso en el timeline que usa cualquier herramienta (boceto, unión, color, exportar):
    `@plugin.accion` + `sdk.llamar` (`sdk_minimo="1.7"`; README de plugins › «Acciones»).
    Juntar comandos que ya existen en un solo paso editable, sin geometría propia: `sdk.Compuesta` con su método `pasos`
@@ -73,7 +73,7 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    `trazo.enganchar(punto)`; `persistente` False es solo visual (`sdk_minimo="1.19"`; README de plugins ›
    «Enganches»; ejemplo `13_enganches`). Desde la API, el parámetro `snap` (mm) engancha los puntos.
    Cámara: `sdk.llamar` con `get_camera`, `get_cursor_ray`, `fit_view` y `look_at_face` (`sdk_minimo="1.21"`;
-   README de plugins › «Cámara y navegación»; ejemplo `14_camara`).
+   README de plugins › «Cámara y navegación»; ejemplo `14_camara`). Dibujar sobre una cara curva: `sdk.geo.mapa_de_cara` la pasa a una hoja plana (cilindro y cono 1.78; esfera y forma libre 1.83; README › «Lo que existe y está escondido»).
    Mouse y teclado propios en la vista y el boceto: eventos `puntero` y `tecla` (devuelven `True` para quedarse con el gesto; Esc manda `cancelar`; `sdk_minimo="1.22"`; ejemplo `15_arrastre`). Se prueban con `send_plugin_input`.
    Tarjeta con más de 5 campos: `"paso": "Nombre"` en cada campo (5 a la vista por paso, hasta 4 pasos y 15 campos por paso) y `siguiente=OtraClase` en `plugin.comando` abre otra tarjeta al aceptar (`sdk_minimo="1.55"`; manifiesto: `step` y `next`; README › «Tarjetas con pasos»; ejemplo `pasos`). `describe_plugin_card(command="...")` dice sus pasos y su `next`.
    Asas armadas por el plugin (`sdk.AsaPropia`, varias por campo), asas de boceto (`asas=(sdk.AsaBoceto(…),)`),

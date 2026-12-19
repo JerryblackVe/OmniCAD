@@ -702,6 +702,21 @@ Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, ext
   poné primero las selecciones y lo imprescindible.
 - Los parámetros sin campo conservan su valor al editar el paso.
 - Extra `asa` (SDK 1.4): el campo también se mueve desde la vista (ver «Asas en la vista»).
+- SDK 1.80 · `por_fila` en un campo `opciones` con `iconos` (capacidad `mosaico_por_fila`): cuántos íconos van en cada fila del
+  mosaico, entero de 2 a 12 (por defecto 6; si no, error claro). Los íconos miden 49 px: en la tarjeta de 320 px entran 3 por fila con la
+  etiqueta a la izquierda y 5 con `etiqueta_arriba=True`; con más, la última columna queda cortada. No cambia lo que ven MCP y CLI (el valor
+  sigue siendo la clave).
+- SDK 1.84 · `inicial_de` en un campo `longitud`, `angulo`, `escalar`, `entero`, `casilla`, `texto` u `opciones` (capacidad
+  `valor_inicial_de_preferencia`): la clave de una preferencia del plugin (`plugin.preferencia(...)`). Al **crear** con la
+  tarjeta, el campo arranca con lo que la persona guardó en esa preferencia (la calibrada de su impresora, por ejemplo) en
+  lugar del valor de `PARAMS`; al **editar** un paso manda lo que ese paso guardó. Si el valor guardado ya no sirve (una
+  opción que no está, un entero fuera de `minimo`-`maximo`) o el plugin no está activo, queda el de `PARAMS`. Al cargar se
+  comprueba que la preferencia exista, que su valor sea del tipo del campo (número en una medida, `int` en un entero, `bool`
+  en una casilla, `str` en un texto u opciones) y que no sea de tipo «secreto» ni «carpeta». En un campo `opciones`, el valor por
+  defecto de la preferencia (y todas las `opciones` de una preferencia «lista») tienen que ser opciones del campo; en un `entero`, el valor
+  por defecto cae entre `minimo` y `maximo`. Si no, el plugin no carga y el error lo dice. Vale igual en `plugin.accion`.
+  `describe_plugin_card` muestra `initial_from` en cada campo. Solo cambia con qué valor arranca la tarjeta: MCP y CLI siguen mandando los parámetros que reciben. Un
+  campo de `PARAMS` no se llama `nombre` (choca con el de la operación).
 - `icono`: el nombre de un ícono de OmniCAD (si no existe se usa `caja`) o los bytes de un PNG cuadrado de hasta
   128 × 128 px y 64 KiB.
 - La tarjeta usa la vista previa, Aceptar/Cancelar, deshacer y la edición con doble clic del timeline de OmniCAD.
@@ -913,23 +928,6 @@ admite `pantalla=True`. Error claro en español si la malla no tiene triángulos
 valor por vértice o tiene NaN. Para los agentes: `show_field_mesh` (mismos datos; capa «field_mesh_<layer>») y
 `get_plugin_overlays` la lista con su rango. Un plugin de tensiones (Gmsh + CalculiX, salida VTU) lee el campo y lo
 pone con `MallaDeCampo`.
-
-SDK 1.80 · `por_fila` en un campo `opciones` con `iconos` (capacidad `mosaico_por_fila`): cuántos íconos van en cada fila del
-mosaico, entero de 2 a 12 (por defecto 6; si no, error claro). Los íconos miden 49 px: en la tarjeta de 320 px entran 3 por fila con la
-etiqueta a la izquierda y 5 con `etiqueta_arriba=True`; con más, la última columna queda cortada. No cambia lo que ven MCP y CLI (el valor
-sigue siendo la clave).
-
-SDK 1.84 · `inicial_de` en un campo `longitud`, `angulo`, `escalar`, `entero`, `casilla`, `texto` u `opciones` (capacidad
-`valor_inicial_de_preferencia`): la clave de una preferencia del plugin (`plugin.preferencia(...)`). Al **crear** con la
-tarjeta, el campo arranca con lo que la persona guardó en esa preferencia (la calibrada de su impresora, por ejemplo) en
-lugar del valor de `PARAMS`; al **editar** un paso manda lo que ese paso guardó. Si el valor guardado ya no sirve (una
-opción que no está, un entero fuera de `minimo`-`maximo`) o el plugin no está activo, queda el de `PARAMS`. Al cargar se
-comprueba que la preferencia exista, que su valor sea del tipo del campo (número en una medida, `int` en un entero, `bool`
-en una casilla, `str` en un texto u opciones) y que no sea de tipo «secreto» ni «carpeta». En un campo `opciones`, el valor por
-defecto de la preferencia (y todas las `opciones` de una preferencia «lista») tienen que ser opciones del campo; en un `entero`, el valor
-por defecto cae entre `minimo` y `maximo`. Si no, el plugin no carga y el error lo dice. Vale igual en `plugin.accion`.
-`describe_plugin_card` muestra `initial_from` en cada campo. Solo cambia con qué valor arranca la tarjeta: MCP y CLI siguen mandando los parámetros que reciben. Un
-campo de `PARAMS` no se llama `nombre` (choca con el de la operación).
 
 - **Mientras la tarjeta está abierta:** `plugin.comando(…, vista=funcion)` (y `plugin.accion(…, vista=funcion)`).
   `funcion(valores, estado)` devuelve los dibujos; las medidas llegan ya en mm y grados (`None` si lo tecleado no
