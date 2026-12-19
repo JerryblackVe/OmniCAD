@@ -92,15 +92,14 @@ def factor_de_calibracion(medida, real, lado=None):
     miden `medida` (mm) midan `real` (mm). Con `lado` (el lado mayor actual del lienzo, mm) rechaza una calibración que lo
     dejaría fuera de LADO_MIN_LIENZO..LADO_MAX_LIENZO (NaN, inf, 4e12 mm o 4e-300 mm)."""
     if not (math.isfinite(medida) and math.isfinite(real)):
-        raise ErrorOperacion("Las medidas de la calibración tienen que ser números finitos.")
+        raise ErrorOperacion("Las medidas de A y B tienen que ser finitas.")
     if medida <= 1e-9:
         raise ErrorOperacion("A y B están en el mismo lugar: separalos.")
     if real <= 0:
         raise ErrorOperacion("La medida real tiene que ser positiva.")
     factor = real / medida
     if lado is not None and not LADO_MIN_LIENZO <= lado * factor <= LADO_MAX_LIENZO:
-        raise ErrorOperacion(f"Esa calibración dejaría el lienzo en {lado * factor:.3g} mm: tiene que quedar entre "
-                             f"{LADO_MIN_LIENZO:g} y {LADO_MAX_LIENZO:,.0f} mm. Revisá los puntos A y B y la medida real.")
+        raise ErrorOperacion(f"Lienzo de {lado * factor:.3g} mm: va de {LADO_MIN_LIENZO:g} a {LADO_MAX_LIENZO:,.0f}.")
     return factor
 
 
