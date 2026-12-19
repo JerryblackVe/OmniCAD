@@ -177,11 +177,13 @@ def _arranque_linux(argv, confinar):
 
 
 def _argv(ruta, nombre):
+    """El último argumento es el PID de OmniCAD: en Windows el python.exe del venv es un lanzador que arranca al real, y el
+    padre del plugin sería el lanzador, no OmniCAD (B-1327)."""
     if getattr(sys, "frozen", False):
         # `sys.executable` puede ser omnicad-cli u omnicad-mcp, que no atienden `--anfitrion-plugin`: lo atiende OmniCAD.
         app = Path(sys.executable).with_name("OmniCAD.exe" if sys.platform == "win32" else "OmniCAD")
-        return [str(app), "--anfitrion-plugin", str(ruta), nombre], None
-    return [sys.executable, "-m", "omnicad.sdk_anfitrion", str(ruta), nombre], str(Path(__file__).resolve().parent.parent)
+        return [str(app), "--anfitrion-plugin", str(ruta), nombre, str(os.getpid())], None
+    return [sys.executable, "-m", "omnicad.sdk_anfitrion", str(ruta), nombre, str(os.getpid())], str(Path(__file__).resolve().parent.parent)
 
 
 class _Medido:

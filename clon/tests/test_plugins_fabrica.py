@@ -1,5 +1,6 @@
 """P-570: los plugins de fábrica vienen instalados y activos al primer arranque; después son un plugin más."""
 import hashlib
+import os
 import re
 import shutil
 import sys
@@ -93,7 +94,7 @@ def test_la_app_congelada_lanza_el_plugin_con_omnicad_y_no_con_la_cli(monkeypatc
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", str(tmp_path / "omnicad-cli"))
     argv, _ = sdk_proceso._argv("a.whl", "patrones_pro")
-    assert Path(argv[0]).name in ("OmniCAD", "OmniCAD.exe") and argv[1:] == ["--anfitrion-plugin", "a.whl", "patrones_pro"]
+    assert Path(argv[0]).name in ("OmniCAD", "OmniCAD.exe") and argv[1:] == ["--anfitrion-plugin", "a.whl", "patrones_pro", str(os.getpid())]
 
 
 def _tercero(entorno, nombre, codigo):

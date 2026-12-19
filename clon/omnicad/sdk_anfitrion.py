@@ -363,10 +363,16 @@ def _atender(op, m):
     raise ValueError(f"Pedido desconocido: {op!r}")
 
 
+def _pid_de_omnicad(argv):
+    """El PID de OmniCAD que `sdk_proceso._argv` pone como tercer argumento, o None."""
+    return int(argv[2]) if len(argv) > 2 and argv[2].isdigit() else None
+
+
 def _vigilar_padre(padre=None):
     """B-1327: el hijo se va solo si OmniCAD muere, aunque su entrada no llegue a cerrarse (un hermano que heredó la
-    tubería) y el Job Object no lo alcance. Windows: espera al proceso padre; POSIX: mira que no lo adopte otro."""
-    padre = os.getppid() if padre is None else padre
+    tubería) y el Job Object no lo alcance. Windows: espera a OmniCAD (`padre`, su PID: el padre directo puede ser el
+    lanzador del venv); POSIX: mira que no lo adopte otro (el padre directo, que ahí sí es OmniCAD)."""
+    padre = padre if padre and sys.platform == "win32" else os.getppid()
     if padre <= 1:          # dentro de un espacio de nombres propio el padre no se ve: queda lo demás
         return
 
@@ -389,7 +395,7 @@ def _vigilar_padre(padre=None):
 
 def principal(argv):
     global ORILLA
-    _vigilar_padre()
+    _vigilar_padre(_pid_de_omnicad(argv))
     ruta, nombre = argv[0], argv[1]
     entrada, salida = os.fdopen(os.dup(0), "rb"), os.fdopen(os.dup(1), "wb")
     nulo = os.open(os.devnull, os.O_RDWR)
