@@ -36,7 +36,7 @@ Dueño: Gerardo. Aplica a TODO trabajo nuevo de UI (cinta, paneles, diálogos, P
 
 **Medir**
 - **UX-19 Prueba del novato.** Cada tarjeta nueva o cambiada pasa la «tarea de 1 minuto»: una persona que nunca vio el comando lo completa sin ayuda en menos de 60 s (E11 con Computer Use, o la medición de `registro_uso`). Si no, la tarjeta se rehace.
-- **UX-20 Una fuente por regla.** Este archivo es la fuente de los números UX. CLAUDE.md, AGENTS.md y el brief solo lo enlazan. `tests/test_ux_protocolo.py` lee las constantes de un único lugar.
+- **UX-20 Una fuente por regla.** Este archivo es la fuente de los números UX. CLAUDE.md, AGENTS.md y el brief solo lo enlazan. `tests/test_ux_protocolo.py` comprueba que cada regla tenga su punto en la lista de control (o una exclusión justificada de abajo) y que los archivos y pruebas que este protocolo cita existan.
 - **UX-21 Íconos grandes, propios y claros (Gerardo, 2026-11-20).** Los íconos de la cinta son grandes como los de Fusion y se entienden sin leer, para un chico de 10 y una persona de 100 (regla 14). Diseño propio y original de OmniCAD, nunca copiado de Fusion: una imagen que muestra qué hace el comando (UX-3), sin letras sueltas ni siglas, con el mismo estilo en toda la cinta y legible en claro y oscuro. Todo ícono nuevo o cambiado lo cumple; el rediseño de los existentes es P-200. Estilos solo desde `ui/temas.py`.
   - **Referencias de estilo, SIN decidir (Gerardo, 2026-11-20: solo para cuando se modifique la UI; no es prioridad).** Propuesta de Gerardo «Sistema B» (`~/coordinador/reportes/2026-11-20_iconos/sistema_b_gerardo.webp`): isométricos con volumen, pieza en gris y la parte que actúa en color por grupo (verde boceto, azul sólido, naranja modificar, violeta construir, turquesa inspeccionar), legibles a 32 px; prueba vectorial en la PC (`evidencias/demo_iconos_sistema_b/`). Comparativa de 4 estilos: `~/coordinador/reportes/2026-11-20_iconos/comparativa_4_estilos.webp`; recomendado el 4 «Híbrida» (contorno marcado + volumen sutil, boceto plano y sólido en 3D, color por grupo; simplificar Revolución para 20 px). Gerardo elige el estilo cuando se toque la UI. Al implementar: SVG vectorial con 3 tonos planos por cara (no la imagen de IA), probado a 20, 32 y 48 px; colores de grupo en `ui/temas.py`.
 - **UX-22 Criterio visual con `impeccable` (Gerardo, 2026-11-20).** La sesión que diseña íconos o pantallas nuevas o cambiadas invoca la skill `impeccable` (herramienta Skill) para el criterio visual: jerarquía, contraste, claridad y consistencia. Su parte de código web (HTML/CSS) no aplica: OmniCAD es Qt y los estilos salen de `ui/temas.py`. Se anota en el informe que se invocó.
@@ -47,19 +47,21 @@ Dueño: Gerardo. Aplica a TODO trabajo nuevo de UI (cinta, paneles, diálogos, P
 Marcar cada punto con evidencia (captura, test o línea). Un punto sin evidencia = ítem no cerrado.
 
 1. [ ] **1 tarjeta**: la tarea abre una sola tarjeta; no se abre otra encima ni se repite un campo (UX-4).
-2. [ ] **≤ 5 campos visibles**; lo demás en «Más opciones» con resumen (UX-5).
-3. [ ] **Aceptar abajo a la derecha, Cancelar al lado**, a la vista con scroll y con letra al 150 % (UX-6).
-4. [ ] **Aceptar sin tocar nada**: da resultado válido o queda gris con motivo (UX-7).
-5. [ ] **Previa en vivo** antes de aceptar, o «No disponible» con motivo (UX-8).
+2. [ ] **≤ 5 campos visibles**; lo demás en «Más opciones» con resumen (UX-5). Visible = el que se ve al abrir la tarjeta con «Más opciones» plegado; los campos desplegados no cuentan, pero una selección que define la operación nunca va plegada.
+3. [ ] **Aceptar abajo a la derecha, Cancelar al lado**, siempre a la vista sin desplazar la tarjeta, también con letra al 150 % (UX-6); el scroll es solo para los campos.
+4. [ ] **Aceptar sin tocar nada**: da resultado válido o queda gris con motivo de 1 renglón sin jerga (UX-7, UX-11).
+5. [ ] **Previa en vivo** antes de aceptar, o «No disponible» con motivo (UX-8, UX-3: lo que se puede mostrar se muestra).
 6. [ ] **Error en rojo en el dibujo** y mensaje de 1 renglón con ícono, ≤ 60 caracteres (UX-9).
 7. [ ] **Deshacer** de la acción en un paso; lo peligroso pide confirmación (UX-10).
-8. [ ] **Tooltip con nombre y tecla** en todo ícono; sin siglas ni letras sueltas (UX-12).
+8. [ ] **Tooltip con nombre y tecla** en todo ícono; sin siglas ni letras sueltas; sin jerga ni códigos en los textos (UX-12, UX-1); íconos de la cinta grandes y propios (UX-21).
 9. [ ] **«?» de ayuda** con 1–2 frases (y clip si existe) (UX-13).
 10. [ ] **Atajo y cinta**: el comando aparece en Atajos y se puede anclar en la cinta; herramienta MCP/CLI al día (UX-14, UX-15, regla 10).
 11. [ ] **Modo simple y experto**: se ve bien en los dos (UX-16).
 12. [ ] **Tema claro, oscuro y letra 150 %**: capturas de los tres con la plataforma Qt por defecto (no `offscreen`); sin `#rrggbb` ni `border-radius` fuera de `temas.py` (UX-2, UX-17).
 13. [ ] **Animaciones < 0,2 s**, o ninguna (UX-18).
-14. [ ] **Prueba del novato** hecha o pedida a E7/E11 con el tiempo medido (UX-19).
+14. [ ] **Prueba del novato** (UX-19): *hecha* = el tiempo medido en segundos y quién la hizo; *pedida* = fila abierta a E7/E11 con su ID, y el ítem queda Parcial hasta tener el tiempo.
 15. [ ] **Sin repetir reglas**: nada de este protocolo copiado en otro archivo; solo enlaces (UX-20).
+
+Sin punto propio en la lista, a propósito: **UX-22** y **UX-23** (invocar las skills de diseño y de textos) son del proceso de la sesión, no de la pantalla; su evidencia es la línea del informe que dice que se invocaron.
 
 ---
