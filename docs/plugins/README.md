@@ -97,6 +97,16 @@ oficiales de ejemplo (la lista vive solo en `clon/omnicad/sdk_vitrina.py`; un te
 - **Conseguirlo:** `download_plugin(url=…)` o pegar el enlace en Archivo › Plugins; lo instala la persona, con sus permisos.
 - **Plugins oficiales con release:** cada uno trae su `url` en la vitrina cuando se publica su Release (hoy es `null`:
   los ejemplos se empaquetan desde el código con `pack_plugin`). Encaje y engranajes se suman cuando existan.
+## Firmar un plugin (P-516, opcional)
+Un `.whl` puede llevar al lado su firma `<paquete>.whl.sig` (Ed25519 sobre el sha256 del paquete). Sirve para que quien lo
+instala sepa que es el mismo que firmó una clave y que nadie lo tocó después; **no certifica quién es el publicador**.
+Sin firma se instala como siempre.
+1. `create_plugin_signing_key(output=…/firma.pem)` crea la clave privada (guardala **fuera** del repositorio; no se pisa un archivo) y da la pública.
+2. `sign_plugin(path=<paquete>.whl, key=…/firma.pem, publisher="Tu nombre")` escribe el `.sig`. Pasalo junto al `.whl`.
+3. Quien instala ve en `list_plugins` › `signature.state`: `trusted` (su clave está en `list_plugin_signers`; se suma con
+   `trust_plugin_signer`), `untrusted` (válida, firmante desconocido), `unsigned` o `invalid`. Una firma `invalid` (el `.whl`
+   cambió después de firmarse, o el `.sig` está roto) **frena la instalación**. `verify_plugin_signature` lo comprueba sin instalar.
+Los plugins de fábrica se firman «OmniCAD» al armar el instalador si está `OMNICAD_CLAVE_FIRMA_FABRICA` (un `.pem` que no vive en el repo).
 ## Plugins de fábrica (P-570)
 Hay plugins que **vienen con OmniCAD**, ya instalados y activados desde el primer arranque (hoy: `patrones_pro`, el
 reemplazo de la herramienta «Patrón»). Son plugins normales: la persona los actualiza, desactiva o elimina desde

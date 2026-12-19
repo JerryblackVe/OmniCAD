@@ -31,6 +31,7 @@ from . import sdk_codec as codec
 _LOG = logging.getLogger(__name__)
 TOPE_LLAMADA = 30.0          # s para una herramienta, una operación o un evento
 TOPE_PEDIDOS = 20000          # B-1307: lo que el plugin le pide a OmniCAD dentro de UNA llamada; más es un plugin que no para
+TOPE_ARRANQUES_MINUTO = 10      # B-1326 (N1): arranques de un plugin por minuto; más, y se frena aunque cada uno responda bien
 TOPE_ENVIO = 10.0            # B-1307: s que OmniCAD espera para escribirle al hijo; si no lee su entrada se lo detiene
 TOPE_ATENDER = 10 * TOPE_LLAMADA   # B-1307: s en total que una llamada puede gastar atendiendo pedidos del hijo
 TOPE_COLA = 64               # B-1308: mensajes del hijo sin recoger; más es un plugin que habla solo y se corta
@@ -161,7 +162,8 @@ def _arranque_linux(argv, confinar):
     comando = [str(exe), *argv[1:]]
     clave = (str(exe), str(codigo))
     if clave not in _SONDEOS_LINUX:
-        prueba = aislamiento.envolver_python(trabajo, [comando[0], "-c", "import omnicad.sdk_anfitrion"],
+        sondeo = [comando[0], "--sondeo-anfitrion"] if frozen else [comando[0], "-c", "import omnicad.sdk_anfitrion"]   # B-1328
+        prueba = aislamiento.envolver_python(trabajo, sondeo,
                                              [str(p) for p in lecturas], pythonpath)
         try:
             _SONDEOS_LINUX[clave] = subprocess.run(prueba, capture_output=True, timeout=30).returncode == 0
@@ -175,11 +177,13 @@ def _arranque_linux(argv, confinar):
 
 
 def _argv(ruta, nombre):
+    """El último argumento es el PID de OmniCAD: en Windows el python.exe del venv es un lanzador que arranca al real, y el
+    padre del plugin sería el lanzador, no OmniCAD (B-1327)."""
     if getattr(sys, "frozen", False):
         # `sys.executable` puede ser omnicad-cli u omnicad-mcp, que no atienden `--anfitrion-plugin`: lo atiende OmniCAD.
         app = Path(sys.executable).with_name("OmniCAD.exe" if sys.platform == "win32" else "OmniCAD")
-        return [str(app), "--anfitrion-plugin", str(ruta), nombre], None
-    return [sys.executable, "-m", "omnicad.sdk_anfitrion", str(ruta), nombre], str(Path(__file__).resolve().parent.parent)
+        return [str(app), "--anfitrion-plugin", str(ruta), nombre, str(os.getpid())], None
+    return [sys.executable, "-m", "omnicad.sdk_anfitrion", str(ruta), nombre, str(os.getpid())], str(Path(__file__).resolve().parent.parent)
 
 
 class _Medido:
@@ -385,6 +389,7 @@ class Anfitrion:
         self.tardia = None                                # B-1266: [id, clave, límite] del pedido que pasó TOPE_VISTA
         self.llegada = None                               # (clave, error, dibujo) de una vista que llegó tarde
         self.arranques = 0
+        self._arranques_t = collections.deque(maxlen=TOPE_ARRANQUES_MINUTO)     # B-1326 (N1): cuándo arrancó las últimas veces
         self.arranques_seguidos = 0                        # B-1313: desde la última llamada que respondió bien; el tope de relanzamientos
         self.manifiesto = None
         self.de_cache = False                              # P-524: el manifiesto viene de la caché y el proceso aún no lo confirmó
@@ -498,8 +503,7 @@ class Anfitrion:
     def cerrar(self):
         if self.vivo():
             with _ignorar():
-                self.proceso.stdin.write(codec.a_bytes({"id": 0, "op": "cerrar"}))
-                self.proceso.stdin.flush()
+                self._enviar({"id": 0, "op": "cerrar"})      # B-1326 (N5): con la guardia de B-1307, como todo lo que se le manda
             time.sleep(0.05)
         self.detener("cerrado")
 
@@ -525,7 +529,7 @@ class Anfitrion:
             self._escribiendo = None
 
     def _vigilar_envio(self, proceso):
-        while self.proceso is proceso and self.caido is None and proceso.poll() is None:
+        while proceso is not None and self.proceso is proceso and self.caido is None and proceso.poll() is None:
             desde = self._escribiendo
             if desde is not None and time.monotonic() - desde > TOPE_ENVIO:
                 self.detener(f"no leyó lo que OmniCAD le mandó en {TOPE_ENVIO:g} s")
@@ -569,6 +573,11 @@ class Anfitrion:
                 if self.arranques_seguidos >= 4:
                     raise ErrorPlugin(f"El plugin «{self.nombre}» se detuvo ({self.caido or 'terminó'}) y ya se "
                                       "reinició varias veces; recargalo desde Archivo › Plugins")
+                ahora = time.monotonic()
+                if len(self._arranques_t) == TOPE_ARRANQUES_MINUTO and ahora - self._arranques_t[0] < 60:
+                    raise ErrorPlugin(f"El plugin «{self.nombre}» ya arrancó {TOPE_ARRANQUES_MINUTO} veces en el último "
+                                      "minuto; esperá un rato o recargalo desde Archivo › Plugins")
+                self._arranques_t.append(ahora)
                 self.arrancar()
         except BaseException:
             self.cerrojo.release()
@@ -863,7 +872,13 @@ class Anfitrion:
             raise PermisoDenegado(f"«{nombre}» solo borra los dibujos de este plugin: pasá plugin=\"{self._id()}\"")
         if nombre == "apply_recipe":
             args = self._receta_sin_datos_ajenos(sesion, args)
-        resultado = sdk.llamar(sesion, nombre, args)
+        if nombre == "show_field_mesh":       # B-1326 (N2): la capa es de este plugin; otro con el mismo nombre no la pisa
+            args = {**args, "layer": f"{self._id()}__{args.get('layer', 'main')}"}
+        marca = sdk._DESDE_PLUGIN.set(True)        # B-1320: la ruta que pase el plugin no queda «elegida por la persona»
+        try:
+            resultado = sdk.llamar(sesion, nombre, args)
+        finally:
+            sdk._DESDE_PLUGIN.reset(marca)
         if nombre == "get_recipe" and isinstance(resultado, dict) and isinstance(resultado.get("recipe"), dict):
             self._quitar_datos_ajenos(resultado["recipe"])
         return self._enc(resultado)
@@ -928,7 +943,9 @@ class Anfitrion:
 
 def _usa_archivos(nombre, sesion, args):
     """B-1304: `run_operation`, `edit_feature` y `apply_recipe` leen un archivo de la persona si un paso con campo «archivo»
-    (la derivación, o la operación de un plugin) lo trae lleno: ahí piden «archivos» como `insert_derive`."""
+    (la derivación, o la operación de un plugin) lo trae lleno: ahí piden «archivos» como `insert_derive`. B-1320: también
+    si la derivación va dentro de un `insertar_diseno` (`sdk.paso_lee_archivo`) y si es la acción de otro plugin con un
+    campo «archivo» lleno en `values`."""
     from . import sdk
     if not isinstance(args, dict):
         return False
@@ -937,6 +954,12 @@ def _usa_archivos(nombre, sesion, args):
     if nombre in ("add_text", "edit_text", "draw_text_3d"):     # `font` puede ser un nombre de fuente o la ruta de un .ttf
         fuente = args.get("font")
         return isinstance(fuente, str) and (fuente.lower().endswith((".ttf", ".otf", ".ttc")) or "/" in fuente or "\\" in fuente)
+    if nombre.startswith("plugin_"):        # N6: la acción de otro plugin (`requiere`): sus campos «archivo» llenos
+        from .api import registro
+        accion = getattr(getattr(registro._CATALOGO.get(nombre), "funcion", None), "accion", None)
+        valores = args.get("values")
+        return accion is not None and isinstance(valores, dict) and any(
+            sdk.partes_campo(c)[2] == "archivo" and valores.get(sdk.partes_campo(c)[0]) for c in accion.campos)
     if nombre not in ("run_operation", "edit_feature", "apply_recipe"):
         return False
     if nombre == "run_operation":
@@ -952,8 +975,7 @@ def _usa_archivos(nombre, sesion, args):
             receta = receta.get("recipe")
         operaciones = receta.get("operaciones") if isinstance(receta, dict) else None
         pasos = [(o.get("tipo"), o.get("params")) for o in operaciones or [] if isinstance(o, dict)]
-    return any(isinstance(tipo, str) and isinstance(p, dict) and any(p.get(c) for c in sdk._campos_archivo(tipo))
-               for tipo, p in pasos)
+    return any(sdk.paso_lee_archivo(tipo, p) for tipo, p in pasos)
 
 
 def _datos_de(exc):

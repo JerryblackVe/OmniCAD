@@ -1,0 +1,137 @@
+"""P-76 · F1 de `docs/plan_boceto_caras_curvas.md`: boceto sobre una cara cilíndrica o cónica por MCP/CLI (create_sketch con
+una cara curva, get_sketch.wrapped, map_to_face, extrude = relieve o grabado, create_emboss). Medidas en mm sobre la cara."""
+import math
+
+import numpy as np
+import pytest
+
+from omnicad import api
+
+
+def ok(r):
+    assert r["ok"], r
+    return r["result"]
+
+
+def llamar(s, nombre, **args):
+    return ok(api.llamar(s, nombre, args))
+
+
+def volumen(s):
+    return sum(c["volume"] for c in llamar(s, "get_scene_info")["bodies"])
+
+
+def _cilindro(s, radio="R"):
+    llamar(s, "create_parameter", name="R", expression="10")
+    llamar(s, "create_cylinder", height=60, radius=radio)
+    return llamar(s, "find_faces", selector="%CYLINDER")["faces"][0]["id"]
+
+
+def _rect_relieve(s, cara, profundidad=1, operacion="join", punto=None, **extra):
+    sk = llamar(s, "create_sketch", plane=cara, face_point=punto, **extra)["sketch"]["id"]
+    llamar(s, "draw_rectangle", sketch=sk, center_x=0, center_y=0, width=20, height=10)
+    return sk, llamar(s, "extrude", sketch=sk, profile=0, distance=profundidad, operation=operacion)
+
+
+def test_relieve_en_cilindro_cambia_de_radio_y_sobrevive_a_guardar_y_mover(tmp_path):
+    s = api.Sesion()
+    cara = _cilindro(s)
+    base = volumen(s)
+    info = llamar(s, "create_sketch", plane=cara, face_point=[10, 0, 30])
+    assert info["wrapped"]["kind"] == "cilindro" and info["wrapped"]["limits"]["x"] == pytest.approx(math.pi * 10, abs=1e-3)
+    sk = info["sketch"]["id"]
+    llamar(s, "draw_rectangle", sketch=sk, center_x=0, center_y=0, width=20, height=10)
+    assert llamar(s, "get_sketch", sketch=sk)["wrapped"]["kind"] == "cilindro"
+    pasos = len(s.doc._deshacer)
+    llamar(s, "extrude", sketch=sk, profile=0, distance=1, operation="join")
+    assert len(s.doc._deshacer) == pasos + 1                                       # UN paso de deshacer
+    assert volumen(s) - base == pytest.approx(210.0, abs=1e-3)                    # 200 · (1 + 1/(2·10))
+    llamar(s, "set_parameter", name="R", expression="25")                         # recalcula solo, mismo dibujo en mm
+    assert volumen(s) - math.pi * 25**2 * 60 == pytest.approx(204.0, abs=1e-3)
+    ruta = str(tmp_path / "p.omnicad")
+    llamar(s, "save_document", path=ruta)
+    otra = api.Sesion()
+    llamar(otra, "open_document", path=ruta)
+    assert volumen(otra) == pytest.approx(volumen(s), abs=1e-6)
+    llamar(s, "move_body", body="Cuerpo1", translate=[7, -3, 5], rotate=[0, 0, 33])                # el dibujo viaja con la cara
+    assert volumen(s) - math.pi * 25**2 * 60 == pytest.approx(204.0, abs=1e-3)
+    llamar(s, "undo")                                                              # deshace solo el movimiento
+    assert volumen(s) - math.pi * 25**2 * 60 == pytest.approx(204.0, abs=1e-3)
+
+
+def test_map_to_face_va_y_vuelve_sin_deformar_y_avisa_el_limite():
+    s = api.Sesion()
+    cara = _cilindro(s)
+    sk = llamar(s, "create_sketch", plane=cara, face_point=[0, 10, 30])["sketch"]["id"]
+    p = [[0, 0], [5, 3], [-8, -2]]
+    en_cara = llamar(s, "map_to_face", sketch=sk, points=p)["points"]
+    assert np.hypot(*np.array(en_cara)[:, :2].T) == pytest.approx(10.0, abs=1e-5)           # todo queda sobre la cara
+    assert llamar(s, "map_to_face", sketch=sk, points=en_cara, direction="to_sheet")["points"] == pytest.approx(p, abs=1e-5) if False else np.allclose(
+        llamar(s, "map_to_face", sketch=sk, points=en_cara, direction="to_sheet")["points"], p, atol=1e-5)
+    r = api.llamar(s, "map_to_face", {"sketch": sk, "points": [[40, 0]]})
+    assert r["ok"] and any("media vuelta" in a for a in r.get("avisos", []))
+
+
+def test_grabado_con_cut_y_create_emboss_sin_decir_la_cara():
+    s = api.Sesion()
+    cara = _cilindro(s)
+    base = volumen(s)
+    sk, _ = _rect_relieve(s, cara, operacion="cut")
+    assert base - volumen(s) == pytest.approx(200 * (1 - 1 / 20), abs=1e-3)           # grabado: R −1, 200 · (1 − 1/(2·10))
+    llamar(s, "undo")
+    llamar(s, "create_emboss", sketch=sk, depth=1)
+    assert volumen(s) - base == pytest.approx(210.0, abs=1e-3)
+
+
+def test_cono_relieve_y_las_demas_operaciones_quedan_en_gris():
+    s = api.Sesion()
+    base_sk = llamar(s, "create_sketch", plane="XY")["sketch"]["id"]
+    llamar(s, "draw_circle", sketch=base_sk, center_x=0, center_y=0, radius=20)
+    llamar(s, "extrude", sketch=base_sk, profile=0, distance=30, taper_angle=15)         # tronco de cono
+    cara = llamar(s, "find_faces", selector="%CONE")["faces"][0]["id"]
+    base = volumen(s)
+    sk, _ = _rect_relieve(s, cara, profundidad=0.04)
+    sumo = volumen(s) - base
+    assert sumo == pytest.approx(200 * 0.04, rel=0.01)
+    for herramienta, args in (("revolve", {"sketch": sk, "axis": "X"}), ("create_sweep", {"sketch": sk})):
+        r = api.llamar(s, herramienta, args)
+        assert not r["ok"] or "No disponible" in str(r), (herramienta, r)
+
+
+def test_un_boceto_sobre_un_plano_no_cambia():
+    t = api.Sesion()
+    llamar(t, "create_cylinder", height=20, radius=5)
+    llamar(t, "create_sketch", plane="XY")
+    assert "wrapped" not in llamar(t, "get_sketch")
+
+
+def test_map_to_face_un_plugin_con_lee_la_usa_pero_con_tope_de_puntos(tmp_path):
+    """M1 (revisión de Fable): estaba sin clasificar y sin tope (2 M de puntos = 9 s)."""
+    from omnicad.api import permisos_plugin
+    from omnicad.api.herramientas_boceto import TOPE_PUNTOS_MAPA
+    from omnicad.sdk_proceso import Anfitrion
+    assert "map_to_face" in permisos_plugin.LEE
+    s = api.Sesion()
+    cara = _cilindro(s)
+    sk = llamar(s, "create_sketch", plane=cara, face_point=[0, 10, 30])["sketch"]["id"]
+    r = api.llamar(s, "map_to_face", {"sketch": sk, "points": [[0, 0]] * (TOPE_PUNTOS_MAPA + 1)})
+    assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS"
+    assert api.llamar(s, "map_to_face", {"sketch": sk, "points": [[0, 0]] * TOPE_PUNTOS_MAPA})["ok"]
+    a = Anfitrion("x", tmp_path, ("lee",))
+    assert a._herramienta({"nombre": "map_to_face", "h": a._objeto(s), "a": a._enc({"sketch": sk, "points": [[1, 1]]})})
+
+
+def test_ancla_y_face_point_con_nan_o_inf_dan_error_claro_y_no_un_boceto_roto():
+    """S5 (revisión de Fable): NaN/inf en face_point o en el ancla guardada."""
+    s = api.Sesion()
+    cara = _cilindro(s)
+    for malo in ([float("nan"), 0, 0], [0, float("inf"), 0]):
+        r = api.llamar(s, "create_sketch", {"plane": cara, "face_point": malo})
+        assert not r["ok"], r
+    assert not s.doc.operaciones[-1].TIPO == "boceto"
+    sk = llamar(s, "create_sketch", plane=cara, face_point=[10, 0, 30])["sketch"]["id"]
+    op = next(o for o in s.doc.operaciones if o.id == sk)
+    from omnicad.timeline.operaciones import ErrorOperacion, _plano_de_cara_asociada
+    for malo in ([float("nan"), 3.0], [1.0, float("inf")], [1.0], 5):                  # una receta editada a mano
+        with pytest.raises(ErrorOperacion, match="finitos"):
+            _plano_de_cara_asociada(op.p["cara"], s.doc.estado_final, malo)

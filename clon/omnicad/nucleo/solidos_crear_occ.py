@@ -31,7 +31,7 @@ def _iniciar_opencascade():
     global BRepPrimAPI_MakeRevol, BRepTools, BRepTools_WireExplorer, BRep_Builder, BRep_Tool, ElCLib
     global GCPnts_AbscissaPoint, GProp_GProps, Geom2dAPI_Interpolate, Geom2d_Line, Geom2d_TrimmedCurve
     global GeomAPI_Interpolate, GeomAbs_BSplineCurve, GeomAbs_BSplineSurface, GeomAbs_BezierCurve
-    global GeomAbs_Arc, GeomAbs_BezierSurface, GeomAbs_Cylinder, GeomAbs_Intersection, GeomAbs_Line, GeomAbs_Plane
+    global GeomAbs_Arc, GeomAbs_BezierSurface, GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Intersection, GeomAbs_Line, GeomAbs_Plane
     global GeomLib_IsPlanarSurface, Geom_Circle, Geom_ConicalSurface, Geom_CylindricalSurface, Geom_Line
     global Geom_Plane, HArray1_gp_Pnt, HArray1_gp_Pnt2d, IntCurvesFace_ShapeIntersector, Law_Interpol
     global Law_Linear, List_TopoDS_Shape, ShapeAnalysis_CanonicalRecognition, ShapeAnalysis_Edge, ShapeFix_Face
@@ -64,7 +64,7 @@ def _iniciar_opencascade():
     from OCP.Geom2d import Geom2d_Line, Geom2d_TrimmedCurve
     from OCP.Geom2dAPI import Geom2dAPI_Interpolate
     from OCP.GeomAbs import (GeomAbs_Arc, GeomAbs_BezierCurve, GeomAbs_BezierSurface, GeomAbs_BSplineCurve, GeomAbs_BSplineSurface,
-                             GeomAbs_Cylinder, GeomAbs_Intersection, GeomAbs_Line, GeomAbs_Plane)
+                             GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Intersection, GeomAbs_Line, GeomAbs_Plane)
     from OCP.GeomAPI import GeomAPI_Interpolate
     from OCP.GeomLib import GeomLib_IsPlanarSurface
     from OCP.GProp import GProp_GProps

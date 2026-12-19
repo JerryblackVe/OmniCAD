@@ -161,6 +161,7 @@ def herramienta_de_accion(accion):
         """
         values = _ids_a_referencias(accion, sesion, values)
         return {"result": ejecutar(accion, sesion, valores_de(accion, values, sesion.doc.estado_final))}
+    accion_plugin.accion = accion      # B-1320: el anfitrión mira sus campos «archivo» antes de dejar pasar la llamada
     return accion_plugin
 
 

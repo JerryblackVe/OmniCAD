@@ -2,6 +2,7 @@
 
 Guía completa para personas e IA: docs/plugins/README.md. `VERSION_API` cambia solo si se rompe algo; `VERSION_SDK`
 sube su segundo número con cada función nueva compatible (un plugin la pide con `Plugin(2, sdk_minimo="1.1")`)."""
+import contextvars
 import json
 import logging
 import math
@@ -23,7 +24,7 @@ from zipfile import ZipFile
 
 import numpy as np
 
-from . import carpeta_datos, sdk_boceto, sdk_formatos_archivo, sdk_interfaz, sdk_macros, sdk_paquetes, sdk_trabajos, sdk_vista
+from . import carpeta_datos, sdk_boceto, sdk_firmas_whl, sdk_formatos_archivo, sdk_interfaz, sdk_macros, sdk_paquetes, sdk_trabajos, sdk_vista
 from .sdk_acciones import Accion, descripcion as _descripcion_accion, herramienta_de_accion, llamar  # noqa: F401
 from .sdk_boceto import AsaBoceto, Trazo  # noqa: F401
 from .sdk_interfaz import Boton, Grafico, Imagen, Tabla  # noqa: F401
@@ -362,7 +363,9 @@ def eliminar_plugin(nombre):
     if nombre not in plugins_editables():
         raise ValueError("Desactivá el plugin y reiniciá primero")
     _cerrar_anfitrion(nombre)
-    return sdk_paquetes.borrar_o_diferir(carpeta_datos() / "plugins" / f"{nombre}.whl")
+    ruta = carpeta_datos() / "plugins" / f"{nombre}.whl"
+    sdk_firmas_whl.ruta_firma(ruta).unlink(missing_ok=True)      # P-516: la firma era de esa rueda
+    return sdk_paquetes.borrar_o_diferir(ruta)
 
 
 def plugins_instalados():
@@ -916,7 +919,13 @@ def _archivo_permitido(ruta):
     return isinstance(ruta, str) and ruta != "" and _clave_ruta(ruta) in _permitidos()
 
 
+# B-1320: la ruta que pasa un plugin no la eligió la persona: no entra a la lista (que es una sola para todos los plugins).
+_DESDE_PLUGIN = contextvars.ContextVar("desde_plugin", default=False)
+
+
 def _permitir_archivo(ruta):
+    if _DESDE_PLUGIN.get():
+        return
     clave = _clave_ruta(ruta)
     try:
         _escribir_json(_lista_permitidos(), [*[r for r in _permitidos() if r != clave][-999:], clave])
@@ -973,6 +982,21 @@ def _campos_archivo(tipo):
         return ["archivo"]
     declarado = COMANDOS_VISUALES.get(tipo)
     return [c[0] for c in declarado[1] if c[2] == "archivo"] if declarado else []
+
+
+def paso_lee_archivo(tipo, params, nivel=0):
+    """B-1320: ¿este paso lee un archivo de la persona? Sí si un campo «archivo» viene lleno; `insertar_diseno` además
+    recalcula la receta que lleva adentro, y ahí puede ir una derivación (se mira hasta 8 niveles; más hondo, sí)."""
+    if not isinstance(tipo, str) or not isinstance(params, dict):
+        return False
+    if any(params.get(c) for c in _campos_archivo(tipo)):
+        return True
+    receta = params.get("receta") if tipo == "insertar_diseno" else None
+    pasos = receta.get("operaciones") if isinstance(receta, dict) else None
+    if not isinstance(pasos, list):
+        return False
+    return nivel >= 8 or any(isinstance(o, dict) and paso_lee_archivo(o.get("tipo"), o.get("params"), nivel + 1)
+                             for o in pasos)
 
 
 def _permitir_archivos(tipo, params):
@@ -2508,14 +2532,14 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
     """
     if solo is None:
         try:
+            sdk_paquetes.purgar_pendientes(carpeta_datos() / "plugins")    # ruedas que no se pudieron borrar (B-1225); antes de instalar (B-1332)
+        except Exception:
+            _LOG.exception("No se pudieron borrar las ruedas pendientes")
+        try:
             from . import sdk_fabrica
             sdk_fabrica.aprovisionar()      # primer arranque: los plugins de fábrica quedan instalados y activos (P-570)
         except Exception:
             _LOG.exception("No se pudieron poner los plugins de fábrica")
-        try:
-            sdk_paquetes.purgar_pendientes(carpeta_datos() / "plugins")    # ruedas que no se pudieron borrar (B-1225)
-        except Exception:
-            _LOG.exception("No se pudieron borrar las ruedas pendientes")
         try:
             from . import sdk_ejecutor_nativo, sdk_gestor_nativo
             sdk_gestor_nativo.limpiar()     # restos de una instalación nativa cortada por una caída

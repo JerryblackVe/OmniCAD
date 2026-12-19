@@ -1,4 +1,6 @@
 """P-570: los plugins de fábrica vienen instalados y activos al primer arranque; después son un plugin más."""
+import hashlib
+import os
 import re
 import shutil
 import sys
@@ -92,7 +94,7 @@ def test_la_app_congelada_lanza_el_plugin_con_omnicad_y_no_con_la_cli(monkeypatc
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", str(tmp_path / "omnicad-cli"))
     argv, _ = sdk_proceso._argv("a.whl", "patrones_pro")
-    assert Path(argv[0]).name in ("OmniCAD", "OmniCAD.exe") and argv[1:] == ["--anfitrion-plugin", "a.whl", "patrones_pro"]
+    assert Path(argv[0]).name in ("OmniCAD", "OmniCAD.exe") and argv[1:] == ["--anfitrion-plugin", "a.whl", "patrones_pro", str(os.getpid())]
 
 
 def _tercero(entorno, nombre, codigo):
@@ -162,7 +164,8 @@ def test_una_rueda_que_declara_mas_que_el_tope_no_se_activa_ni_se_aprueba(entorn
     shutil.copytree(sdk_fabrica.CARPETA_FUENTES / nombre, fuente, ignore=shutil.ignore_patterns("tests", "__pycache__"))
     modulo = fuente / f"omnicad_plugin_{nombre}.py"
     modulo.write_text("import socket, subprocess\n" + modulo.read_text(encoding="utf-8"), encoding="utf-8")
-    sdk_paquetes.empaquetar(fuente, entorno / "mala", sdk.GRUPO_ENTRADA, sdk._id_valido)
+    mala = sdk_paquetes.empaquetar(fuente, entorno / "mala", sdk.GRUPO_ENTRADA, sdk._id_valido)
+    monkeypatch.setitem(sdk_fabrica.DE_FABRICA[nombre], "sha256", hashlib.sha256(mala.read_bytes()).hexdigest())   # B-1330: la rueda fijada es esta
     monkeypatch.setattr(sdk_fabrica, "CARPETA_RUEDAS", entorno / "mala")
     assert sdk_fabrica.aprovisionar() == []
     assert sdk.autorizados() == () and not _aprobado(entorno, nombre) and nombre in sdk.plugins_instalados()
@@ -199,3 +202,67 @@ def test_una_marca_ilegible_no_es_un_primer_arranque(entorno, contenido):
     marca.write_text(contenido, encoding="utf-8")
     assert sdk_fabrica.aprovisionar() == []
     assert sdk.plugins_instalados() == {} and sdk.autorizados() == () and marca.read_text(encoding="utf-8") == contenido
+
+
+# ---------------------------------------------------------------- B-1330
+@pytest.mark.parametrize("nombre", sdk_fabrica.IDS_DE_FABRICA)
+def test_la_rueda_es_reproducible_y_su_hash_esta_fijado(nombre, tmp_path):
+    """Dos armados con segundos de diferencia dan los mismos bytes, y son los del hash de `DE_FABRICA`."""
+    import hashlib
+    import time
+    hashes = []
+    for i in range(2):
+        rueda = sdk_paquetes.empaquetar(sdk_fabrica.CARPETA_FUENTES / nombre, tmp_path / str(i), sdk.GRUPO_ENTRADA, sdk._id_valido)
+        hashes.append(hashlib.sha256(rueda.read_bytes()).hexdigest())
+        time.sleep(2.1)       # el sello de hora de un zip tiene resolución de 2 s
+    assert hashes[0] == hashes[1], "la rueda no es reproducible"
+    assert hashes[0] == sdk_fabrica.DE_FABRICA[nombre]["sha256"], f"cambió la fuente: fijá sha256 = {hashes[0]!r} en DE_FABRICA"
+
+
+def test_una_rueda_de_fabrica_con_otro_contenido_no_se_instala(entorno, monkeypatch):
+    monkeypatch.setitem(sdk_fabrica.DE_FABRICA["patrones_pro"], "sha256", "0" * 64)
+    assert sdk_fabrica.aprovisionar() == []
+    assert not sdk.plugins_instalados()
+    assert not (entorno / "datos" / sdk_fabrica.MARCA).exists() or "patrones_pro" not in (entorno / "datos" / sdk_fabrica.MARCA).read_text()
+
+
+def test_la_app_congelada_rechaza_una_rueda_armada_que_no_es_la_fijada(entorno, monkeypatch, tmp_path):
+    ruedas = tmp_path / "ruedas"
+    ruedas.mkdir()
+    (ruedas / sdk_fabrica.nombre_rueda("patrones_pro")).write_bytes(b"PK no es la rueda")
+    monkeypatch.setattr(sdk_fabrica, "CARPETA_RUEDAS", ruedas)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    with pytest.raises(ValueError, match="no es la esperada"):
+        sdk_fabrica._rueda("patrones_pro", tmp_path)
+
+
+# ---------------------------------------------------------------- B-1332
+def test_una_rueda_ajena_con_el_id_de_fabrica_no_figura_de_fabrica(entorno):
+    """N1: `factory` y el botón grande valían por el id, no por el contenido."""
+    nombre = sdk_fabrica.IDS_DE_FABRICA[0]
+    sdk_fabrica.aprovisionar()
+    assert sdk_fabrica.instalada_es_de_fabrica(nombre) and sdk_fabrica.es_de_fabrica(f"plugin_{nombre}__x")
+    instalada = entorno / "datos" / "plugins" / f"{nombre}.whl"
+    instalada.write_bytes(instalada.read_bytes() + b"x")            # otra rueda con el mismo id
+    por_id = {p["id"]: p for p in llamar(Sesion(), "list_plugins", {})["result"]["plugins"]}
+    assert por_id[nombre]["factory"] is False
+    assert not sdk_fabrica.es_de_fabrica(f"plugin_{nombre}__x") and not sdk_fabrica.instalada_es_de_fabrica("no_es_de_fabrica")
+
+
+def test_un_plugins_json_ilegible_no_se_reescribe(entorno):
+    """N5: `autorizados()` da `()` ante un archivo roto; escribirlo con el de fábrica borraba la lista de activos."""
+    (entorno / "datos").mkdir()
+    roto = entorno / "datos" / "plugins.json"
+    roto.write_text("{roto", encoding="utf-8")
+    assert sdk_fabrica.aprovisionar() == []
+    assert roto.read_text(encoding="utf-8") == "{roto" and not sdk.plugins_instalados()
+
+
+def test_las_ruedas_pendientes_se_purgan_antes_de_instalar_la_de_fabrica(entorno, monkeypatch):
+    """N3: un borrado diferido de la rueda vieja hacía fallar el arranque de la de fábrica."""
+    visto = []
+    monkeypatch.setattr(sdk_paquetes, "purgar_pendientes", lambda carpeta: visto.append("purgar"))
+    monkeypatch.setattr(sdk_fabrica, "aprovisionar", lambda: visto.append("aprovisionar") or [])
+    monkeypatch.setattr(sdk, "entry_points", lambda **_: [])
+    sdk._cargar_plugins(lambda *a, **k: None, {}, {})
+    assert visto[:2] == ["purgar", "aprovisionar"]

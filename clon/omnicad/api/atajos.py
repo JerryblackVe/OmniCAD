@@ -93,8 +93,10 @@ def leer(texto):
 
 
 def efectivos(teclas):
-    """{clave: combinación vigente} de todos los comandos: la elegida o la de fábrica."""
-    return {c: normalizar(teclas.get(c, d)) or "" for c, (_t, d) in CATALOGO.items()}
+    """{clave: combinación vigente} de los comandos que se ofrecen: la elegida o la de fábrica. Los ocultos de fábrica
+    (P-570) no entran: no tienen fila en la página, así que no pueden chocar con nadie (B-1332)."""
+    from .cinta_personal import OCULTOS_DE_FABRICA
+    return {c: normalizar(teclas.get(c, d)) or "" for c, (_t, d) in CATALOGO.items() if c not in OCULTOS_DE_FABRICA}
 
 
 def contexto(clave):

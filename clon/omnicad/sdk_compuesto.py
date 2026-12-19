@@ -104,6 +104,9 @@ class Compuesta(Operacion):
         if issubclass(clase, Compuesta) or clase.TIPO == "boceto" or not clase.MEMORIZABLE:
             raise ErrorOperacion(f"«{clase.ETIQUETA}» no puede ir dentro de una herramienta compuesta.")
         params = paso.get("params", {})
+        from .sdk import paso_lee_archivo
+        if paso_lee_archivo(clase.TIPO, params):       # B-1320: una derivación a mano o dentro de un insertar_diseno
+            raise ErrorOperacion(f"«{clase.ETIQUETA}» lee un archivo: no puede ir dentro de una herramienta compuesta.")
         if sobran := set(params) - set(clase.PARAMS):
             raise ErrorOperacion(f"no tiene el parámetro «{sorted(sobran)[0]}»; tiene: {', '.join(clase.PARAMS)}.")
         resueltos = {}

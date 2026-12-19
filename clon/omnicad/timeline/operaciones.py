@@ -145,6 +145,7 @@ def propiedades_cuerpo(propiedades, cuerpo):
 
 class BocetoResuelto:
     solver3d = None          # Resultado3D de la geometría 3D del boceto (None si no tiene)
+    envuelto = None          # {"cara": referencia, "ancla": [u, v]} si el boceto está sobre la hoja de una cara curva (P-76)
 
     def __init__(self, op_id, nombre, boceto, plano, perfiles, solver):
         self.op_id, self.nombre, self.boceto, self.plano = op_id, nombre, boceto, plano
@@ -941,8 +942,9 @@ def _ubicar(p, valor):
     return arriba[0] if len(arriba) == 1 else ""
 
 
-def _plano_de_cara_asociada(cara, estado):
-    """Plano de la cara (referencia persistente, como la de los empalmes) recalculado en ESTE estado."""
+def _plano_de_cara_asociada(cara, estado, ancla=None):
+    """Plano de la cara (referencia persistente, como la de los empalmes) recalculado en ESTE estado. Una cara cilíndrica
+    o cónica con `ancla` ([u, v] de la cara) da su hoja plana (`nucleo/envolver.py`), que sigue a la cara si cambia."""
     ent.validar(cara)
     cuerpo = estado.cuerpos.get(cara.get("cuerpo"))
     if cuerpo is None:
@@ -951,12 +953,20 @@ def _plano_de_cara_asociada(cara, estado):
     if sub is None:
         raise ErrorOperacion(f"El boceto perdió la cara de {cuerpo.nombre}: recrealo.")
     plano = geo.plano_de_cara(sub)
+    if plano is None and ancla:
+        from ..nucleo.envolver import hoja_de_cara
+        if not isinstance(ancla, (list, tuple)) or len(ancla) != 2 or not all(isinstance(c, (int, float)) and math.isfinite(c) for c in ancla):
+            raise ErrorOperacion("El ancla debe ser dos números finitos.")      # receta a mano o de otro programa
+        try:
+            return hoja_de_cara(sub, ancla).plano_hoja()
+        except geo.ErrorGeometria:
+            raise ErrorOperacion("La cara ya no es cilíndrica ni cónica.") from None
     if plano is None:
         raise ErrorOperacion(f"La cara {cuerpo.nombre} del boceto dejó de ser plana.")
     return plano
 
 
-def resolver_plano(ref, marco, estado, cara=None):
+def resolver_plano(ref, marco, estado, cara=None, ancla=None):
     """Plano de referencia: de origen ("XY", "XZ", "YZ"), una cara ("cara") o un plano de construcción del
     timeline (id de su operación). Con `cara` (referencia persistente) el plano sigue a la cara en cada
     recálculo, como en Fusion; sin ella (proyectos viejos) se usa el `marco` congelado al crear."""
@@ -967,7 +977,7 @@ def resolver_plano(ref, marco, estado, cara=None):
         return geo.Plano(ref)
     if ref == "cara":
         if cara:
-            return _plano_de_cara_asociada(cara, estado)
+            return _plano_de_cara_asociada(cara, estado, ancla)
         if not marco:
             raise ErrorOperacion("Falta la definición del plano de la cara.")
         return geo.Plano.desde_marco(marco["origen"], marco["normal"], marco["u"])
@@ -1034,7 +1044,8 @@ class OpBoceto(Operacion):
     # tienen los proyectos viejos (boceto con marco congelado).
     # desplazamiento: se conserva por compatibilidad con los proyectos anteriores (bocetos desfasados).
     # angulo_plano: giro del plano alrededor de su eje u, después del desplazamiento (boceto de sección de malla).
-    PARAMS = {"plano": "XY", "desplazamiento": "0", "marco": None, "cara": None, "angulo_plano": "0 deg"}
+    # ancla: [u, v] de la cara cilíndrica o cónica del boceto (P-76); sin ella la cara tiene que ser plana.
+    PARAMS = {"plano": "XY", "desplazamiento": "0", "marco": None, "cara": None, "angulo_plano": "0 deg", "ancla": None}
     EXPRESIONES = ("desplazamiento", "angulo_plano")
 
     def __init__(self, id, nombre=None, suprimida=False, boceto=None, **params):
@@ -1114,8 +1125,8 @@ class OpBoceto(Operacion):
         return deps
 
     def plano(self, estado, ctx):
-        base = resolver_plano(self.p["plano"], self.p.get("marco"), estado, self.p.get("cara"))
-        base = self._anclar_a_la_cara(base, estado)
+        base = resolver_plano(self.p["plano"], self.p.get("marco"), estado, self.p.get("cara"), self.p.get("ancla"))
+        base = base if self.p.get("ancla") else self._anclar_a_la_cara(base, estado)    # la hoja sigue sola a su cara
         d = ctx.evaluar(self.p["desplazamiento"])
         plano = base.desplazado(d) if d else base
         angulo = ctx.evaluar(self.p.get("angulo_plano", "0 deg"), ANGULO)
@@ -1296,6 +1307,8 @@ class OpBoceto(Operacion):
             ctx.aviso(res.descripcion())
         perfiles = detectar_boceto(boceto, plano)
         br = BocetoResuelto(self.id, self.nombre, boceto, plano, perfiles, res)
+        if self.p.get("ancla") and self.p["plano"] == "cara":
+            br.envuelto = {"cara": self.p["cara"], "ancla": list(self.p["ancla"])}
         if any(boceto.geo3d.values()):                 # Boceto 3D: su propio solver, sobre la misma copia
             from ..restricciones import boceto3d
             estado.bocetos[self.id] = br               # una curva fuente puede ser de este mismo boceto
@@ -1452,6 +1465,8 @@ class _OpConPerfiles(Operacion):
                 br = estado.bocetos.get(bid)
                 if br is None:
                     raise ErrorOperacion("El boceto de referencia no está disponible.")
+                if br.envuelto:
+                    raise ErrorOperacion("No disponible: solo relieve o grabado.")
                 refs = [self.p["perfiles"][i] for i in indices]
                 pares = zip(refs, buscar_perfiles(br.perfiles, refs, br.plano, br.boceto), strict=True)
                 for i, (ref, (perfil, nota)) in zip(indices, pares, strict=True):
@@ -1564,7 +1579,31 @@ class OpExtrusion(_OpConPerfiles):
     def expresiones(self):
         return [self.p[k] for k in self.EXPRESIONES if k in self.p]
 
+    def _envuelta(self, estado):
+        """El Repujado que hace esta extrusión si sus perfiles son de un boceto envuelto en una cara curva (P-76): unir =
+        relieve, cortar = grabado. None si no lo son."""
+        envueltos = [br.envuelto for br in (estado.bocetos.get((r.get("boceto") or self.p["boceto"]) if isinstance(r, dict)
+                                                                 else None) for r in self.p.get("perfiles") or [])
+                     if br is not None and br.envuelto]
+        if not envueltos:
+            return None
+        if self.p["operacion"] not in ("unir", "cortar"):
+            raise ErrorOperacion("Sobre una cara curva: Unir o Cortar.")
+        p = self.p
+        sin_conicidad = str(p.get("conicidad", "0")).split()[0] in ("0", "0.0", "-0.0", "")
+        if p.get("tipo", "solida") != "solida" or p.get("direccion", "un_lado") != "un_lado" or p.get("extension", "distancia") != "distancia" \
+                or p.get("inicio", "plano") != "plano" or p.get("simetrica") or not sin_conicidad:
+            raise ErrorOperacion("No disponible: solo una distancia, un lado.")
+        from .ops_solido import OpRepujado
+        return OpRepujado(self.id, self.nombre, perfiles=[dict(r, tipo="perfil", boceto=r.get("boceto") or p["boceto"]) for r in p["perfiles"]], caras=[envueltos[0]["cara"]], profundidad=p["distancia"],
+                          tipo="relieve" if p["operacion"] == "unir" else "grabado", envolver=True)     # unir sale y cortar entra solo: `invertir` (que la API pone en cortar) no cuenta
+
     def ejecutar(self, estado, ctx):
+        repujado = self._envuelta(estado)
+        if repujado is not None:
+            repujado.ejecutar(estado, ctx)
+            self._usados = repujado._usados
+            return
         forma = self._forma(estado, ctx)
         apoyos = None
         if self.p.get("inicio", "plano") == "plano" and (self.p.get("perfiles") or self.p.get("caras")):

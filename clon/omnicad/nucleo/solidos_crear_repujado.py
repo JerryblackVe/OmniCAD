@@ -14,24 +14,24 @@ if TYPE_CHECKING:
     from .solidos_crear_occ import (
         BRepAdaptor_Curve, BRepAdaptor_Surface, BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse,
         BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeWire, BRepClass_FaceClassifier, BRepLib,
-        BRepTools, Geom2dAPI_Interpolate, Geom2d_Line, Geom2d_TrimmedCurve, GeomAbs_Cylinder, GeomAbs_Line,
-        Geom_CylindricalSurface, HArray1_gp_Pnt2d, ShapeFix_Face, TopAbs_FACE, TopAbs_IN, TopAbs_ON, TopAbs_REVERSED,
+        BRepTools, Geom2dAPI_Interpolate, Geom2d_Line, Geom2d_TrimmedCurve, GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Line,
+        HArray1_gp_Pnt2d, ShapeFix_Face, TopAbs_FACE, TopAbs_IN, TopAbs_ON, TopAbs_REVERSED,
         TopAbs_SOLID, TopAbs_WIRE, TopoDS, gp_Dir2d, gp_Pnt, gp_Pnt2d, gp_Vec,
     )
 
 
 # ================================================================ 6. repujado
 def repujado(cuerpo, caras_perfil, cara_objetivo, profundidad, *, tipo="relieve", envolver=True, adaptar=True,
-             cadena_tangente=False, desfase_h=0.0, desfase_v=0.0, giro=0.0, invertir=False):
+             cadena_tangente=False, desfase_h=0.0, desfase_v=0.0, giro=0.0, invertir=False, envuelto=None):
     """Repujado (Emboss) de Fusion [SLD-EMBOSS] sobre un cuerpo (ver `repujado_en_cuerpos`): `cara_objetivo` es una
     cara o una LISTA de caras del cuerpo. Devuelve el cuerpo resultante."""
     return repujado_en_cuerpos([(cuerpo, cara_objetivo)], caras_perfil, profundidad, tipo=tipo, envolver=envolver,
                                adaptar=adaptar, cadena_tangente=cadena_tangente, desfase_h=desfase_h,
-                               desfase_v=desfase_v, giro=giro, invertir=invertir)[0]
+                               desfase_v=desfase_v, giro=giro, invertir=invertir, envuelto=envuelto)[0]
 
 
 def repujado_en_cuerpos(objetivos, caras_perfil, profundidad, *, tipo="relieve", envolver=True, adaptar=True,
-                        cadena_tangente=False, desfase_h=0.0, desfase_v=0.0, giro=0.0, invertir=False):
+                        cadena_tangente=False, desfase_h=0.0, desfase_v=0.0, giro=0.0, invertir=False, envuelto=None):
     """Repujado (Emboss) de Fusion [SLD-EMBOSS]: "relieve" agrega material, "grabado" lo quita. La profundidad
     negativa SIEMPRE graba (Deboss), sin importar el «tipo» elegido (Fusion: «Negative values create a Deboss
     effect»; no se invierte dos veces). `objetivos` = [(cuerpo, cara o lista de caras)]; devuelve los cuerpos
@@ -44,7 +44,9 @@ def repujado_en_cuerpos(objetivos, caras_perfil, profundidad, *, tipo="relieve",
     `adaptar` (por defecto) se giran para mirar hacia afuera, se centran en la zona y se achican hasta entrar.
     Cara cilíndrica (envolver por defecto): el boceto (en un plano paralelo al eje) se enrolla sobre el cilindro
     conservando las longitudes (arco = distancia en el boceto) y se le da espesor radial.
-    Otras caras curvas (esfera, cono, forma libre): el boceto se proyecta según su normal sobre la cara, del lado
+    `envuelto` (el boceto está sobre la hoja de su cara curva, P-76; es el ancla [u, v] de la hoja): envuelve sin pedir
+    `envolver` también en un CONO.
+    Otras caras curvas (esfera, forma libre; cono sin `envuelto`): el boceto se proyecta según su normal sobre la cara, del lado
     que lo mira, y se engrosa según la normal de la cara (`_proyectar_en_cara`).
     `cadena_tangente` agrega caras conectadas tangencialmente, pero esas caras agregadas reciben solo lo que les cae
     encima (su proyección toca la caja del perfil): un cuadro en el medio de la tapa no se copia en los costados ni en
@@ -96,15 +98,17 @@ def repujado_en_cuerpos(objetivos, caras_perfil, profundidad, *, tipo="relieve",
                 grupo.append((i, cara, pl))
             continue
         donde = f" (cara {k})" if len(caras) > 1 else ""
-        cilindro = BRepAdaptor_Surface(cara).GetType() == GeomAbs_Cylinder
-        if cilindro and not (envolver or cadena_tangente):
+        tipo_cara = BRepAdaptor_Surface(cara).GetType()
+        cilindro = tipo_cara == GeomAbs_Cylinder
+        cono = tipo_cara == GeomAbs_Cone and bool(envuelto)
+        if cilindro and not (envolver or cadena_tangente or envuelto):
             # B-848: 1 renglón en español simple (UX-9), sin hablar en código; la casilla la tilda el diálogo.
             raise geo.ErrorGeometria("Marcá «Envolver en la cara»" + donde + ".")
         pl_perfil = geo.plano_de_cara(perfiles[0])
         alineados = _alinear_repujado(perfiles, pl_perfil, desfase_h, desfase_v, giro)
         prof, efecto = -profundidad if invertir else profundidad, "relieve" if es_relieve else "grabado"
-        herramientas[i].append(_envolver_en_cilindro(alineados, cara, prof, efecto, recortar=cadena_tangente)
-                               if cilindro else _proyectar_en_cara(alineados, cara, pl_perfil, prof, efecto))
+        herramientas[i].append(_envolver_en_cara(alineados, cara, prof, efecto, recortar=cadena_tangente, ancla=envuelto)
+                               if cilindro or cono else _proyectar_en_cara(alineados, cara, pl_perfil, prof, efecto))
     for grupo in grupos:
         for i, h in _repujado_en_grupo(perfiles, grupo, sentido * profundidad, adaptar, desfase_h, desfase_v, giro):
             herramientas[i].append(h)
@@ -386,15 +390,28 @@ def _segmento2d(a, b):
     return Geom2d_TrimmedCurve(Geom2d_Line(a, gp_Dir2d(b.X() - a.X(), b.Y() - a.Y())), 0.0, largo)
 
 
-def _aristas_envueltas(e, a_uv, superficie):
-    """Arista del boceto llevada al cilindro: las rectas quedan exactas (hélices); las curvas se interpolan,
-    partidas en 4 tramos si son cerradas (un lazo de una sola arista BSpline deja mal el engrosado)."""
+def _interpolar_2d(puntos):
+    arr = HArray1_gp_Pnt2d(1, len(puntos))
+    for k, q in enumerate(puntos):
+        arr.SetValue(k + 1, gp_Pnt2d(float(q[0]), float(q[1])))
+    interp = Geom2dAPI_Interpolate(arr, False, 1e-9)
+    interp.Perform()
+    return interp.Curve()
+
+
+def _aristas_envueltas(e, a_xy, mapa, superficie):
+    """Arista del boceto llevada a la cara (`mapa`: cilindro o cono). `a_xy` lleva un punto 3D del boceto a la hoja (mm). Las
+    curvas se interpolan EN mm (la hoja) y no en radianes: el desvío no crece con el radio. En el cilindro las rectas son
+    hélices exactas y la curva en (u, v) es afín a la de la hoja (se escalan sus polos); en el cono se interpola ya en
+    (u, v), con más muestras cuanto más ángulo abarca el tramo (también las rectas, que ahí se curvan). Los lazos cerrados
+    de una sola arista se parten en 4 (un lazo de una sola arista BSpline deja mal el engrosado)."""
     curva = BRepAdaptor_Curve(e)
     u_a, u_b = curva.FirstParameter(), curva.LastParameter()
     if e.Orientation() == TopAbs_REVERSED:
         u_a, u_b = u_b, u_a
-    if curva.GetType() == GeomAbs_Line:
-        tramos = [_segmento2d(a_uv(_xyz(curva.Value(u_a))), a_uv(_xyz(curva.Value(u_b))))]
+    cilindro = mapa.tipo == "cilindro"
+    if curva.GetType() == GeomAbs_Line and cilindro:
+        tramos = [_segmento2d(*(gp_Pnt2d(*mapa.a_uv(a_xy(_xyz(curva.Value(u))))) for u in (u_a, u_b)))]
     else:
         partes = 4 if curva.Value(u_a).Distance(curva.Value(u_b)) < 1e-7 else 1
         tramos = []
@@ -402,12 +419,18 @@ def _aristas_envueltas(e, a_uv, superficie):
             t0 = u_a + (u_b - u_a) * i / partes
             t1 = u_a + (u_b - u_a) * (i + 1) / partes
             muestras = 16
-            arr = HArray1_gp_Pnt2d(1, muestras + 1)
-            for k in range(muestras + 1):
-                arr.SetValue(k + 1, a_uv(_xyz(curva.Value(t0 + (t1 - t0) * k / muestras))))
-            interp = Geom2dAPI_Interpolate(arr, False, 1e-9)
-            interp.Perform()
-            tramos.append(interp.Curve())
+            if not cilindro:
+                fi = [a_xy(_xyz(curva.Value(t)))[0] for t in (t0, t1)]
+                muestras = int(min(128, max(16, 16 + 400 * abs(fi[1] - fi[0]) / max(mapa.radio, 1e-9))))
+            hoja = np.array([a_xy(_xyz(curva.Value(t0 + (t1 - t0) * k / muestras))) for k in range(muestras + 1)])
+            if cilindro:
+                c2d = _interpolar_2d(hoja)
+                for k in range(1, c2d.NbPoles() + 1):
+                    p = c2d.Pole(k)
+                    c2d.SetPole(k, gp_Pnt2d(*mapa.a_uv((p.X(), p.Y()))))
+            else:
+                c2d = _interpolar_2d(mapa.a_uv(hoja))
+            tramos.append(c2d)
     aristas = []
     for c2d in tramos:
         arista = BRepBuilderAPI_MakeEdge(c2d, superficie).Edge()
@@ -439,51 +462,68 @@ def _proyectar_en_cara(perfiles, cara, plano, profundidad, tipo):
     return _unir(herramientas) if herramientas else geo.compuesto([])
 
 
-def _envolver_en_cilindro(perfiles, cara, profundidad, tipo, *, recortar=False):
+def _envolver_en_cara(perfiles, cara, profundidad, tipo, *, recortar=False, ancla=None):
+    """Envuelve los perfiles en una cara cilíndrica (boceto en cualquier plano paralelo al eje) o cónica (boceto sobre su hoja
+    tangente en `ancla` = [u, v]: `envolver.hoja_de_cara`) conservando las longitudes, y le da espesor según la normal de la cara."""
+    from .envolver import hoja_de_cara, mapa_de_cara
     sup = BRepAdaptor_Surface(cara)
-    cil = sup.Cylinder()
-    radio = cil.Radius()
-    ax3 = cil.Position()
-    o, z = _xyz(ax3.Location()), _xyz(ax3.Direction())
-    x, y = _xyz(ax3.XDirection()), _xyz(ax3.YDirection())
-    giro = 1.0 if float(np.cross(z, x) @ y) > 0 else -1.0     # terna derecha o izquierda del cilindro
+    cono = sup.GetType() == GeomAbs_Cone
     um = (sup.FirstUParameter() + sup.LastUParameter()) / 2
     vm = (sup.FirstVParameter() + sup.LastVParameter()) / 2
     p, nrm = _normal_orientada(cara, um, vm)
-    afuera = float(nrm @ (p - o - z * float((p - o) @ z))) > 0      # cilindro macizo (True) o agujero
-    superficie = Geom_CylindricalSurface(ax3, radio)
     herramientas = []
     for f in perfiles:
         nf = _normal_superficie(f)
-        if abs(float(nf @ z)) > 1e-6:
-            raise geo.ErrorGeometria("⚠ El boceto a envolver no es paralelo al eje.")
         c = np.array(geo.centro_masa(f, superficie=True))
-        er = nf if float((c - o) @ nf) >= 0 else -nf
-        et = np.cross(z, er)
+        if cono:                                    # la hoja del boceto: su plano es tangente a la cara en el ancla
+            pl = geo.plano_de_cara(f)
+            mapa = hoja_de_cara(cara, ancla)
+            hoja_pl = mapa.plano_hoja()
+            if abs(float((pl.origen - hoja_pl.origen) @ hoja_pl.normal)) > 1e-4 or abs(float(hoja_pl.normal @ pl.normal)) < 1 - 1e-6:
+                raise geo.ErrorGeometria("⚠ Dibujá el boceto sobre la cara cónica.")
+
+            def a_xy(q, hoja_pl=hoja_pl):         # los ejes son los de la hoja, no los que el plano del perfil trae
+                rel = np.asarray(q, float) - hoja_pl.origen
+                return float(rel @ hoja_pl.u), float(rel @ hoja_pl.v)
+            limite_fi = math.pi * mapa._seno
+        else:
+            mapa0 = mapa_de_cara(cara, p)       # solo para el eje y el radio del cilindro
+            o, z, radio = mapa0.origen, mapa0.eje, mapa0.radio
+            if abs(float(nf @ z)) > 1e-6:
+                raise geo.ErrorGeometria("⚠ El boceto a envolver no es paralelo al eje.")
+            er = nf if float((c - o) @ nf) >= 0 else -nf
+            et = np.cross(z, er)
+            mapa = mapa_de_cara(cara, o + er * radio)       # la hoja toca la cara donde la normal del boceto la corta
+
+            def a_xy(q, o=o, et=et, z=z):
+                rel = np.asarray(q, float) - o
+                return float(rel @ et), float(rel @ z)
         # B-849: hasta una vuelta completa (2π·r) el contorno se reparte sin dar dos vueltas; más ancho no entra.
-        s = np.asarray(geo.teselar(f)[0], float).reshape(-1, 3) @ et
-        if float(s.max() - s.min()) > 2 * math.pi * radio + 1e-6:
-            raise geo.ErrorGeometria(
-                f"Más ancho que el cilindro (máx. {2 * math.pi * radio:.1f} mm).")
-        # B-220: más lejos que media vuelta de cada lado, alcanzarlo daría la vuelta entera al cilindro y
-        # repujaría del otro lado: queda afuera, como un perfil fuera de las caras.
-        if float(s.max()) > math.pi * radio + 1e-6 or float(s.min()) < -math.pi * radio - 1e-6:
-            continue
-        u0 = math.atan2(float(er @ y), float(er @ x))
-
-        def a_uv(q, et=et, u0=u0):
-            rel = np.asarray(q, float) - o
-            return gp_Pnt2d(u0 + giro * float(rel @ et) / radio, float(rel @ z))
-
+        hoja = np.array([a_xy(q) for q in np.asarray(geo.teselar(f)[0], float).reshape(-1, 3)])
+        if cono:
+            fi = np.arctan2(hoja[:, 0], hoja[:, 1] + mapa._rho0)
+            if float(hoja[:, 1].min() + mapa._rho0) <= 0 or float(np.abs(fi).max()) >= limite_fi - 1e-6:
+                continue
+        else:
+            ancho = float(hoja[:, 0].max() - hoja[:, 0].min())
+            if ancho > 2 * math.pi * mapa.radio + 1e-6:
+                raise geo.ErrorGeometria(f"Más ancho que el cilindro (máx. {2 * math.pi * mapa.radio:.1f} mm).")
+            # B-220: más lejos que media vuelta de cada lado, alcanzarlo daría la vuelta entera al cilindro y
+            # repujaría del otro lado: queda afuera, como un perfil fuera de las caras.
+            if float(hoja[:, 0].max()) > mapa.limite_x + 1e-6 or float(hoja[:, 0].min()) < -mapa.limite_x - 1e-6:
+                continue
+        o, z = mapa.origen, mapa.eje
+        afuera = float(nrm @ (p - o - z * float((p - o) @ z))) > 0      # macizo (True) o agujero
+        superficie = mapa.superficie()
         exterior = BRepTools.OuterWire_s(f)
         envueltos = []
         for w in [exterior] + [TopoDS.Wire(w) for w in _explorar(f, TopAbs_WIRE) if not w.IsSame(exterior)]:
             mk = BRepBuilderAPI_MakeWire()
             for e in _aristas_de(w):
-                for arista in _aristas_envueltas(e, a_uv, superficie):
+                for arista in _aristas_envueltas(e, a_xy, mapa, superficie):
                     mk.Add(arista)
             if not mk.IsDone():
-                raise geo.ErrorGeometria("⚠ No se envolvió el contorno en el cilindro.")
+                raise geo.ErrorGeometria("⚠ No se envolvió el contorno en la cara.")
             envueltos.append(mk.Wire())
         mf = BRepBuilderAPI_MakeFace(superficie, envueltos[0], True)
         for w in envueltos[1:]:

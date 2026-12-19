@@ -14,7 +14,9 @@ from importlib.metadata import EntryPoint
 from importlib.util import find_spec
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
+from zipfile import ZIP_STORED, BadZipFile, ZipFile, ZipInfo
+
+from . import sdk_firmas_whl
 
 _LOG = logging.getLogger(__name__)
 TOPE_ARCHIVO = 16 * 1024 * 1024
@@ -174,6 +176,8 @@ def instalar(ruta, carpeta, grupo, id_valido, instalados, *, actualizar=None):
             if len(datos) > TOPE_ARCHIVO:
                 raise ValueError("Paquete demasiado grande")
             destino.write(datos)
+        firma = sdk_firmas_whl.leer_firma(sdk_firmas_whl.ruta_firma(ruta))
+        sdk_firmas_whl.exigir_valida(datos, firma)     # P-516: una firma que no cierra frena; sin firma se instala igual
         punto = inspeccionar(temporal, grupo, id_valido)
         destino = carpeta / f"{punto.name}.whl"
         if actualizar is not None:
@@ -189,6 +193,7 @@ def instalar(ruta, carpeta, grupo, id_valido, instalados, *, actualizar=None):
                 raise ValueError("Ese plugin se está eliminando: reiniciá OmniCAD")
             # Publicación atómica sin reemplazar un archivo de otra sesión.
             os.link(temporal, destino)
+        sdk_firmas_whl.copiar_firma(destino, firma)
         return punto.name
     finally:
         if temporal is not None:
@@ -259,9 +264,13 @@ def empaquetar(carpeta, salida, grupo, id_valido):
     try:
         with NamedTemporaryFile(dir=salida, suffix=".whl", delete=False) as destino_temporal:
             temporal = Path(destino_temporal.name)
-            with ZipFile(destino_temporal, "w", ZIP_DEFLATED) as zip_:
+            with ZipFile(destino_temporal, "w", ZIP_STORED) as zip_:
                 for nombre_miembro, datos in miembros.items():
-                    zip_.writestr(nombre_miembro, datos)
+                    # B-1330: rueda reproducible (mismos archivos, mismos bytes): hora fija, sistema fijo y sin comprimir
+                    # (la salida de zlib cambia de una versión a otra); así su sha256 se puede fijar en el código.
+                    miembro = ZipInfo(nombre_miembro, (1980, 1, 1, 0, 0, 0))
+                    miembro.create_system, miembro.external_attr = 3, 0o644 << 16
+                    zip_.writestr(miembro, datos, ZIP_STORED)
         inspeccionar(temporal, grupo, id_valido)
         os.replace(temporal, destino)
     finally:

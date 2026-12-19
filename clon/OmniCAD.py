@@ -102,6 +102,9 @@ def main(argv=None):
     if argumentos[:1] == ["--anfitrion-plugin"]:   # P-516: un plugin Python en su proceso (app instalada)
         from omnicad import sdk_anfitrion
         return sdk_anfitrion.principal(argumentos[1:])
+    if argumentos[:1] == ["--sondeo-anfitrion"]:   # B-1328: la app instalada no entiende `-c`; el sondeo del aislamiento usa esto
+        from omnicad import sdk_anfitrion  # noqa: F401 — importar es todo el sondeo
+        return 0
     if argumentos[:1] == ["--cli"]:     # P-517: la CLI `omnicad` desde la app instalada (la usa la herramienta test_plugin)
         from omnicad import cli
         return cli.main(argumentos[1:])

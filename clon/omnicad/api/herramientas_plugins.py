@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 from .. import sdk, sdk_aislamiento_nativo, sdk_entrada, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos, sdk_permisos
-from .. import sdk_aprobaciones, sdk_descarga, sdk_fabrica, sdk_iconos, sdk_recarga, sdk_vista, sdk_vitrina
+from .. import sdk_aprobaciones, sdk_descarga, sdk_fabrica, sdk_firmas_whl, sdk_iconos, sdk_recarga, sdk_vista, sdk_vitrina
 from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_dependencias_nativas as dependencias
 from .. import sdk_diagnostico_nativo as diagnostico
@@ -107,7 +107,8 @@ def list_plugins(sesion):
         prefijo = f"plugin_{nombre}__"
         plugins.append({
             "id": nombre, "installed": instalados.get(nombre, 0), "authorized": nombre in autorizados,
-            "factory": nombre in sdk_fabrica.IDS_DE_FABRICA,
+            "factory": sdk_fabrica.instalada_es_de_fabrica(nombre),
+            "signature": _firma_instalada(nombre),
             "loaded": plugin is not None, "error": sdk.ERRORES_CARGA.get(nombre),
             "description": plugin.descripcion if plugin else paquete.get("descripcion", ""),
             "version": plugin.version if plugin else paquete.get("version"),
@@ -223,7 +224,10 @@ def show_field_mesh(sesion, vertices: list[list[float]], triangles: list[list[in
              "de uno). No cambia el diseño ni entra en deshacer.", modifica=True, transaccion=False)
 def clear_plugin_overlays(sesion, plugin: str | None = None):
     """plugin: ID del plugin; omitido borra los de todos."""
-    return {"removed": sdk_vista.quitar_capas(sesion.doc, f"plugin_{plugin}__" if plugin else "")}
+    if not plugin:
+        return {"removed": sdk_vista.quitar_capas(sesion.doc)}
+    # B-1326 (N2): las mallas de campo de un plugin llevan su id (`field_mesh_<id>__<capa>`, lo pone el anfitrión)
+    return {"removed": sdk_vista.quitar_capas(sesion.doc, f"plugin_{plugin}__") + sdk_vista.quitar_capas(sesion.doc, f"field_mesh_{plugin}__")}
 
 
 @herramienta("drag_plugin_handle", "avanzado", "Lo que escribiría arrastrar un asa propia de un plugin (sdk.AsaPropia) "
@@ -586,6 +590,85 @@ def download_plugin(sesion, url: str):
         raise error("DOWNLOAD_FAILED", str(exc)) from None
     return {"path": str(ruta), **check_plugin_package(sesion, str(ruta)),
             "next": "La persona lo instala en Archivo › Plugins; no se instaló ni se activó"}
+
+
+def _firma_instalada(nombre):
+    """P-516: estado de la firma de la rueda instalada (None si no es una rueda local: un paquete de pip no se firma así)."""
+    rueda = sdk.carpeta_datos() / "plugins" / f"{nombre}.whl"
+    return sdk_firmas_whl.estado_de(rueda) if rueda.is_file() else None
+
+
+def _rueda_de(path):
+    rueda = Path(path)
+    if not rueda.is_file() or not rueda.name.endswith("-py3-none-any.whl"):
+        raise error("FILE_NOT_FOUND", f"No hay un paquete .whl en {path}")
+    return rueda
+
+
+@herramienta("create_plugin_signing_key", "avanzado", "Crea la clave privada con la que se firman los plugins .whl "
+             "(Ed25519, archivo .pem solo para su dueño) y devuelve la clave pública para compartir. Guardala FUERA del "
+             "repositorio del plugin; no pisa un archivo que ya exista. La firma es opcional.")
+def create_plugin_signing_key(sesion, output: str):
+    """output: ruta del archivo .pem de la clave privada, p. ej. ~/.omnicad/firma_plugins.pem."""
+    try:
+        publica = sdk_firmas_whl.generar_clave(Path(output).expanduser())
+    except FileExistsError:
+        raise error("INVALID_ARGUMENTS", f"Ya existe {output}: no se pisa una clave.") from None
+    except (OSError, ImportError) as exc:
+        raise error("INVALID_ARGUMENTS", f"No se pudo crear la clave: {exc}") from None
+    return {"path": output, "public_key": publica, "fingerprint": sdk_firmas_whl.huella(publica)}
+
+
+@herramienta("sign_plugin", "avanzado", "Firma un paquete .whl: escribe «<paquete>.whl.sig» al lado, con la firma de su "
+             "sha256. Quien instala el paquete (con su .sig al lado) ve si lo firmó una clave de confianza; cambiar el "
+             ".whl después de firmarlo invalida la firma y no se instala. La firma es opcional.")
+def sign_plugin(sesion, path: str, key: str, publisher: str):
+    """
+    path: el paquete .whl a firmar (lo que arma pack_plugin).
+    key: archivo .pem de la clave privada (create_plugin_signing_key).
+    publisher: nombre con el que se presenta quien firma (hasta 100 letras); no se verifica.
+    """
+    rueda = _rueda_de(path)
+    try:
+        resultado = sdk_firmas_whl.firmar(rueda, Path(key).expanduser(), publisher)
+    except (ValueError, OSError, ImportError) as exc:
+        raise error("INVALID_ARGUMENTS", f"No se pudo firmar: {exc}") from None
+    return {**resultado, "publisher": publisher}
+
+
+@herramienta("verify_plugin_signature", "avanzado", "Dice si un paquete .whl está firmado y si la firma cierra: sin firma "
+             "(unsigned), de un firmante de confianza (trusted), de uno desconocido (untrusted) o rota (invalid). No instala nada.")
+def verify_plugin_signature(sesion, path: str):
+    """path: el paquete .whl; su «.whl.sig» tiene que estar al lado."""
+    return sdk_firmas_whl.estado_de(_rueda_de(path))
+
+
+@herramienta("list_plugin_signers", "avanzado", "Lista los firmantes de confianza de esta PC: de quién se acepta la firma de "
+             "un plugin como «de confianza». No cambia qué plugins corren ni sus permisos.")
+def list_plugin_signers(sesion):
+    """Sin parámetros."""
+    return {"signers": sdk_firmas_whl.claves_confiables()}
+
+
+@herramienta("trust_plugin_signer", "avanzado", "Suma una clave pública a los firmantes de confianza de esta PC: los "
+             "paquetes que firme se muestran como «de confianza». No instala ni autoriza nada.")
+def trust_plugin_signer(sesion, public_key: str, name: str):
+    """
+    public_key: la clave pública del firmante (64 letras hexadecimales, la que muestran sign_plugin y verify_plugin_signature).
+    name: cómo se llama el firmante en tu lista (hasta 100 letras).
+    """
+    try:
+        return {"signers": sdk_firmas_whl.confiar(public_key, name)}
+    except ValueError as exc:
+        raise error("INVALID_ARGUMENTS", str(exc)) from None
+
+
+@herramienta("untrust_plugin_signer", "avanzado", "Quita a un firmante de la lista de confianza de esta PC.")
+def untrust_plugin_signer(sesion, fingerprint: str):
+    """fingerprint: la huella del firmante (la que muestra list_plugin_signers)."""
+    if not sdk_firmas_whl.olvidar(fingerprint):
+        raise error("ENTITY_NOT_FOUND", "Ese firmante no está en la lista.", "list_plugin_signers muestra los de confianza.")
+    return {"signers": sdk_firmas_whl.claves_confiables()}
 
 
 @herramienta("pack_plugin", "avanzado", "Arma el paquete .whl instalable de un plugin desde su carpeta con "

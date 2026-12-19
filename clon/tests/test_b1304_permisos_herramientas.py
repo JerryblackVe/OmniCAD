@@ -197,3 +197,61 @@ def test_el_id_del_plugin_se_saca_del_primer_doble_guion_bajo():
     """El nombre de una operación puede llevar «__»; el id del plugin no (`sdk._id_valido`)."""
     assert sdk.id_de_tipo("plugin_mi_plugin__corte__fino") == "mi_plugin"
     assert sdk.id_de_tipo("plugin_a__b") == "a"
+
+
+# ---------------------------------------------------------------- B-1320
+_DISENO = {"archivo": "", "receta": {"operaciones": [{"tipo": "derivacion", "id": "op1", "params": _DERIVACION}]}}
+
+
+@pytest.mark.parametrize("nombre, args", [
+    ("run_operation", {"type": "insertar_diseno", "params": _DISENO}),
+    ("apply_recipe", {"recipe": {"operaciones": [{"tipo": "insertar_diseno", "id": "op9", "params": _DISENO}]}}),
+])
+def test_una_derivacion_dentro_de_insertar_diseno_exige_archivos(tmp_path, nombre, args):
+    """S5: el campo «archivo» de la derivación va un nivel más adentro."""
+    _a, _s, llamar = _anfitrion(("lee", "cambia"), tmp_path)
+    with pytest.raises(PermisoDenegado, match="archivos"):
+        llamar(nombre, args)
+
+
+def test_una_compuesta_no_puede_armar_un_insertar_diseno_con_una_derivacion(tmp_path):
+    from omnicad.sdk_compuesto import Compuesta
+    from omnicad.timeline.operaciones import ErrorOperacion
+    c = Compuesta.__new__(Compuesta)
+    c.id = "op2"
+    with pytest.raises(ErrorOperacion, match="lee un archivo"):
+        c._armar({"tipo": "insertar_diseno", "params": _DISENO}, api.Sesion().doc.estado_final, [])
+
+
+def test_la_ruta_que_pasa_un_plugin_no_queda_elegida_por_la_persona(tmp_path, monkeypatch):
+    """M1 (resto): la lista de rutas elegidas es una sola para todos los plugins; lo que pasa un plugin no entra."""
+    monkeypatch.setenv("OMNICAD_ARCHIVOS_PERMITIDOS", str(tmp_path / "lista.json"))
+    _a, _s, llamar = _anfitrion(("lee", "cambia", "archivos"), tmp_path)
+    with pytest.raises(Exception):      # noqa: B017, PT011 — el archivo no existe: lo dice la herramienta
+        llamar("run_operation", {"type": "derivacion", "params": _DERIVACION})
+    assert not sdk._archivo_permitido(_DERIVACION["archivo"])
+    sdk._permitir_archivo(_DERIVACION["archivo"])        # la persona (o un agente) sí la elige
+    assert sdk._archivo_permitido(_DERIVACION["archivo"])
+
+
+@pytest.mark.parametrize("nombre", ["activate_component", "set_browser_visibility", "set_clean_inspection"])
+def test_lo_que_cambia_lo_que_se_ve_pide_cambia(tmp_path, nombre):
+    assert permisos_plugin.nivel(nombre) == "cambia"
+    with pytest.raises(PermisoDenegado, match="cambia"):
+        _llamar(("lee",), nombre, {}, tmp_path)
+
+
+def test_la_accion_de_otro_plugin_con_un_archivo_lleno_exige_archivos(tmp_path, monkeypatch):
+    """N6: `requiere` + un campo «archivo» en `values` pedía solo «cambia»."""
+    from types import SimpleNamespace
+    from omnicad.sdk_proceso import _usa_archivos
+
+    def accion_plugin(sesion, values=None):
+        pass
+    accion_plugin.accion = SimpleNamespace(campos=[("ruta", "Ruta", "archivo"), ("n", "N", "entero")])
+    monkeypatch.setitem(registro._CATALOGO, "plugin_otro__cargar", Herramienta(
+        "plugin_otro__cargar", "avanzado", "x", True, True, accion_plugin, {}, {}, {}))
+    sesion = api.Sesion()
+    assert _usa_archivos("plugin_otro__cargar", sesion, {"values": {"ruta": "C:/x.omnicad"}})
+    assert not _usa_archivos("plugin_otro__cargar", sesion, {"values": {"ruta": "", "n": 3}})
+    assert not _usa_archivos("plugin_otro__cargar", sesion, {})

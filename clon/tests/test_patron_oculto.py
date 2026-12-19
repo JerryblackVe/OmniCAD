@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtGui import QAction  # noqa: E402
 from PySide6.QtWidgets import QApplication, QToolButton  # noqa: E402
 
-from omnicad import api, sdk  # noqa: E402
+from omnicad import api, sdk, sdk_fabrica  # noqa: E402
 from omnicad.api import cinta_personal as cp  # noqa: E402
 from omnicad.ui import busqueda_comandos  # noqa: E402
 from omnicad.ui.cinta import Cinta  # noqa: E402
@@ -37,6 +37,7 @@ def _cinta(monkeypatch, con_plugin):
     acciones = _Acciones()
     if con_plugin:
         monkeypatch.setattr(sdk, "UBICACIONES", {PLUGIN: ("SÓLIDO/CREAR", ())})
+        monkeypatch.setattr(sdk_fabrica, "instalada_es_de_fabrica", lambda nombre: True)     # B-1332: figura instalado tal cual
         accion = QAction("Patrones PRO")
         accion.setProperty("clave", PLUGIN)
         acciones[PLUGIN] = accion

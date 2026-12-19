@@ -3,14 +3,16 @@
 La hoja es un plano de coordenadas (x, y) en mm con su origen en el punto `ancla` de la cara; el mapa es una isometría de lo
 desarrollado: un segmento de la hoja mide en la cara lo mismo (arco = distancia). Cilindro: `x` corre por la circunferencia
 y `y` por el eje. Cono: desarrollo polar con centro en el vértice, `y` sigue la generatriz. Es la herramienta pública de
-`sdk.geo.mapa_de_cara`; el Repujado todavía no la usa (queda como F0.2 del plan).
+`sdk.geo.mapa_de_cara`; la usan también el Repujado envuelto y el boceto sobre una cara curva (`hoja_de_cara`).
 
 Equivale, en Fusion, a dibujar sobre un plano tangente y proyectar/envolver sobre la cara (Emboss › Wrap)."""
 import math
 
 import numpy as np
 from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.Geom import Geom_ConicalSurface, Geom_CylindricalSurface
 from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder
+from OCP.gp import gp_Ax3, gp_Dir, gp_Pnt
 
 from . import geometria as geo
 
@@ -60,6 +62,30 @@ class MapaDeCara:
             salida = self.origen + (rho * self._coseno)[:, None] * self.eje + (rho * self._seno)[:, None] * radial
         return salida if np.ndim(puntos) > 1 else salida[0]
 
+    def superficie(self):
+        """La superficie de OpenCascade en el marco del mapa: sus parámetros (u, v) son los de `a_uv` (cilindro: ángulo y
+        altura; cono: ángulo y largo de generatriz desde el vértice)."""
+        ax3 = gp_Ax3(gp_Pnt(*self.origen), gp_Dir(*self.eje), gp_Dir(*self.u))
+        if self.tipo == "cilindro":
+            return Geom_CylindricalSurface(ax3, self.radio)
+        return Geom_ConicalSurface(ax3, self.semiangulo, 0.0)
+
+    def a_uv(self, puntos):
+        """Puntos (x, y) de la hoja → parámetros (u, v) de `superficie()`: en mm, sin pasar por la cara (para interpolar bien)."""
+        p = np.atleast_2d(np.asarray(puntos, float))
+        x, y = p[:, 0], p[:, 1]
+        if self.tipo == "cilindro":
+            salida = np.stack([x / self.radio, self._h0 + y], axis=1)
+        else:
+            salida = np.stack([np.arctan2(x, y + self._rho0) / self._seno, np.hypot(x, y + self._rho0)], axis=1)
+        return salida if np.ndim(puntos) > 1 else salida[0]
+
+    def plano_hoja(self):
+        """La hoja como `geo.Plano`: origen en el ancla, `u` hacia donde crece x, normal hacia afuera de la cara."""
+        x = self.v
+        y = self.eje if self.tipo == "cilindro" else self._coseno * self.eje + self._seno * self.u
+        return geo.Plano.desde_marco(self.ancla, np.cross(x, y), x, "Hoja")
+
     def a_hoja(self, puntos):
         p = np.atleast_2d(np.asarray(puntos, float)) - self.origen
         t = _envolver(np.arctan2(p @ self.v, p @ self.u))
@@ -100,3 +126,27 @@ def mapa_de_cara(cara, ancla):
     rho = float(rel @ eje) / math.cos(semiangulo)
     punto = vertice + rho * (math.cos(semiangulo) * eje + math.sin(semiangulo) * _unitario(radial))
     return MapaDeCara("cono", vertice, eje, radial, punto, rho * math.sin(semiangulo), semiangulo)
+
+
+def ancla_de_cara(cara, punto):
+    """El ancla de un boceto envuelto: [u, v] de la cara (parámetros de OpenCascade) del punto de la cara más cercano a
+    `punto`. Sigue a la cara si el cuerpo se mueve o cambia de radio (el punto 3D no)."""
+    from .construccion import _proyectar_en_cara
+    if not np.isfinite(np.asarray(punto, float)).all():
+        raise geo.ErrorGeometria("El punto de la cara tiene que ser de números finitos.")
+    return [float(c) for c in _proyectar_en_cara(cara, np.asarray(punto, float))]
+
+
+def ancla_central(cara):
+    """El ancla [u, v] en el medio de la cara (donde no se tocó ningún punto)."""
+    from OCP.BRepTools import BRepTools
+    u0, u1, v0, v1 = BRepTools.UVBounds_s(cara)
+    return [(u0 + u1) / 2, (v0 + v1) / 2]
+
+
+def hoja_de_cara(cara, ancla):
+    """El `MapaDeCara` de la cara con su hoja en el ancla `[u, v]` (de `ancla_de_cara`)."""
+    if not isinstance(ancla, (list, tuple)) or len(ancla) != 2 or not np.isfinite(np.asarray(ancla, float)).all():
+        raise geo.ErrorGeometria("El ancla debe ser dos números finitos.")
+    p = BRepAdaptor_Surface(cara).Value(float(ancla[0]), float(ancla[1]))
+    return mapa_de_cara(cara, (p.X(), p.Y(), p.Z()))

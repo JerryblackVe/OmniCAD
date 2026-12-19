@@ -62,14 +62,16 @@ HERRAMIENTAS = ["create_construction_plane", "create_sketch", "draw_line", "draw
                 "draw_text_3d", "transform_sketch_3d", "intersect_curves", "project_to_surface", "include_3d_geometry", "isoparametric_curve", "edit_isoparametric_curve", "infer_sketch_snap_3d",
                 "infer_sketch_snap",
                 # BOC-84: Estrella (tests/test_boc84_estrella.py)
-                "draw_star"]
+                "draw_star",
+                # P-76: boceto sobre una cara curva (tests/test_p76_boceto_envuelto.py)
+                "map_to_face"]
 
 
 def test_herramientas_del_grupo_boceto():
     assert sorted(h["nombre"] for h in api.catalogo("boceto")) == sorted(HERRAMIENTAS)     # el orden depende de qué módulo se importó antes
     lecturas = {h["nombre"] for h in api.catalogo("boceto") if not h["modifica"]}
     assert lecturas == {"get_sketch", "find_snap_points", "suggest_auto_constraints", "get_spline_curvature", "infer_sketch_snap", "infer_sketch_snap_3d",
-                       "find_redundant_constraints", "find_underconstrained", "compute_sketch"}
+                       "find_redundant_constraints", "find_underconstrained", "compute_sketch", "map_to_face"}
 
 
 # ---------------------------------------------------------------- planos y bocetos vacíos
