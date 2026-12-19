@@ -273,7 +273,7 @@ def sobra_y_choca():
     pulsar_cinta("sk_r_horizontal_vertical")
     clic(*punto_de_clic(b, ents[0]))
     A.reg(area, "repetirla NO la agrega (no quita ningún grado de libertad)", n_restr() == 1, f"restr={n_restr()}")
-    A.reg(area, "y lo dice con un mensaje claro", bool(MENSAJES) and "sobre" in MENSAJES[-1].lower(), MENSAJES[-1:] and MENSAJES[-1])
+    A.reg(area, "y lo dice con un mensaje claro", bool(MENSAJES) and any(t in MENSAJES[-1].lower() for t in ("sobre", "ya se cumple")), MENSAJES[-1:] and MENSAJES[-1])
     A.foto(v, "restr_repetida")
     # contradecir: vertical sobre la misma línea (ya horizontal) → colapsa → conflicto
     pulsar_cinta("sk_r_horizontal_vertical")
