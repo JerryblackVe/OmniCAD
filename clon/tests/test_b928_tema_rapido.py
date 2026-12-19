@@ -35,6 +35,7 @@ def test_b928_tema_no_inunda_el_filtro_y_lo_restaura(monkeypatch):
     app.processEvents()
     filtro._iniciar()
     try:
+        temas.aplicar_a_app(app)      # la 1.ª llamada crea el filtro de radios (un hijo nuevo de la app): se mide desde la 2.ª (B-1264)
         vistos.clear()
         estilos.clear()
         temas.aplicar_a_app(app)
