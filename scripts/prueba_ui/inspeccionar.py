@@ -939,6 +939,7 @@ def grupos():
     anotar(k, "apagar devuelve el aspecto", malla not in v.visor.mallas_analisis, "")
 
 
+
 def pieza_real():
     """Pieza de varios cuerpos: cambiar una cota actualiza Centro de masa y los análisis."""
     k = "centro_masa"

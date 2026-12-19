@@ -55,7 +55,7 @@ no se toca por esto.
 
 - **Fase 4 del encargo, revisada el 12/12 (P-397).** Con motor y expuestos al SDK por `sdk.llamar`: revisión de impresión
   (`check_printability`), render (`render_image`), animación (`motion_study`, `create_storyboard`, `export_animation_video`),
-  malla (`smooth_mesh`, `remesh`, `reduce_mesh`) y fabricación (`create_lattice_infill`, `export_flat_pattern_dxf`);
+  malla (`smooth_mesh`, `remesh`, `reduce_mesh`) y fabricación (`create_lattice_infill`);
   ejemplo `19_motores` y sección «Motores de la app» de la guía. Sin motor, y por eso sin control en el SDK (serían botones
   que no hacen nada): deformación libre ([P-479](../seguimiento/despues.md)), pincel de malla
   ([P-480](../seguimiento/despues.md)) y cargas FEA ([P-481](../seguimiento/despues.md)).

@@ -1266,10 +1266,46 @@ def peine_curvatura(aristas, *, densidad=30, escala=1.0):
 
 
 # ---------------------------------------------------------------- isocurvas
-def _isocurva(sup, clasif, fijo, desde, hasta, puntos, en_u):
-    """Tramos de una isocurva dentro del dominio de la cara (bordes ajustados por bisección)."""
+RAPIDA_ISOCURVAS = True    # B-515: plano o cilindro sin recorte → sin clasificar puntos y con los puntos en numpy
+
+
+def _evaluador_rapido(cara, sup, u0, u1, v0, v1):
+    """Para un plano o un cilindro SIN recorte (el área de la cara es la de su rectángulo U×V): función (us, vs) → Nx3
+    en numpy. Otra cara, o cualquier falla → None (camino de siempre)."""
+    try:
+        tipo = sup.GetType()
+        if tipo == GeomAbs_Plane:
+            pl = sup.Plane()
+            o, a, b, k = _np(pl.Location()), _np(pl.XAxis().Direction()), _np(pl.YAxis().Direction()), 1.0
+            def ev(us, vs):
+                return o + us[:, None] * a + vs[:, None] * b
+        elif tipo == GeomAbs_Cylinder:
+            cil = sup.Cylinder()
+            k = cil.Radius()
+            o, a, b, d = (_np(cil.Location()), _np(cil.XAxis().Direction()), _np(cil.YAxis().Direction()),
+                          _np(cil.Axis().Direction()))
+            def ev(us, vs):
+                return o + k * (np.cos(us)[:, None] * a + np.sin(us)[:, None] * b) + vs[:, None] * d
+        else:
+            return None
+        props = GProp_GProps()
+        BRepGProp.SurfaceProperties_s(cara, props)
+        area = k * (u1 - u0) * (v1 - v0)
+        return ev if abs(abs(props.Mass()) - area) <= 1e-7 * max(area, 1e-9) else None
+    except Exception:
+        return None
+
+
+def _isocurva(sup, clasif, fijo, desde, hasta, puntos, en_u, ev=None):
+    """Tramos de una isocurva dentro del dominio de la cara (bordes ajustados por bisección).
+    `ev` (de `_evaluador_rapido`): la cara no tiene recorte, la isocurva entera es un solo tramo."""
     def uv(t):
         return (t, fijo) if en_u else (fijo, t)
+
+    if ev is not None:
+        ts = np.linspace(desde, hasta, puntos)
+        fijos = np.full(puntos, fijo)
+        return [ev(ts, fijos) if en_u else ev(fijos, ts)]
 
     def adentro(t):
         return clasif.Perform(gp_Pnt2d(*uv(t)), True) != TopAbs_OUT
@@ -1312,11 +1348,12 @@ def isocurvas(forma, *, n_u=10, n_v=10, puntos=48):
         u0, u1, v0, v1 = BRepTools.UVBounds_s(cara)
         if not all(map(math.isfinite, (u0, u1, v0, v1))):
             continue
-        clasif = IntTools_FClass2d(cara, 1e-7)
+        ev = _evaluador_rapido(cara, sup, u0, u1, v0, v1) if RAPIDA_ISOCURVAS else None
+        clasif = None if ev else IntTools_FClass2d(cara, 1e-7)
         for j in range(1, n_u + 1):
-            salida["u"] += _isocurva(sup, clasif, v0 + (v1 - v0) * j / (n_u + 1), u0, u1, puntos, True)
+            salida["u"] += _isocurva(sup, clasif, v0 + (v1 - v0) * j / (n_u + 1), u0, u1, puntos, True, ev)
         for j in range(1, n_v + 1):
-            salida["v"] += _isocurva(sup, clasif, u0 + (u1 - u0) * j / (n_v + 1), v0, v1, puntos, False)
+            salida["v"] += _isocurva(sup, clasif, u0 + (u1 - u0) * j / (n_v + 1), v0, v1, puntos, False, ev)
     return salida
 
 

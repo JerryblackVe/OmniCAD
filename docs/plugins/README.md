@@ -1363,7 +1363,7 @@ las tres leen el modelo y no lo cambian).
 | Recorrer una unión y ver dónde queda cada componente o si chocan | `motion_study` |
 | Un video o un guion de animación | `create_storyboard`, `export_animation_video` |
 | Suavizar, rehacer o reducir una malla | `smooth_mesh`, `remesh`, `reduce_mesh` |
-| Relleno en celosía, o el desarrollo de una chapa a DXF | `create_lattice_infill`, `export_flat_pattern_dxf` |
+| Relleno en celosía | `create_lattice_infill` |
 
 Deformación libre, pincel de malla y cargas de elementos finitos (FEA) todavía no tienen motor en OmniCAD: no hay
 nada que exponer y el SDK no las ofrece (están en `docs/seguimiento/despues.md`).

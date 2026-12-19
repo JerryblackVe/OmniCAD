@@ -20,7 +20,7 @@ menús. Cada fila cita el archivo y la línea leídos. Rutas relativas a `clon/o
 | RENDERIZAR | 9 (todo salvo Aspecto) | baja a media | `nucleo/render_cpu.py` ya renderiza sin ventana. La lista de entornos está en Qt. |
 | Cinta DISEÑO: sin ninguna herramienta | 31 claves (de 236) | baja a media | Análisis, configuraciones, Calcular todo, espiral, restricción Polígono. |
 | Cinta DISEÑO: solo con `run_operation` | 54 claves (38 tipos de op) | baja | La operación ya existe. Falta la herramienta con nombre propio. |
-| Opciones de diálogo que la herramienta no acepta (ola 7) | 101 opciones (MCP-56 a MCP-90) | baja a media | El comando tiene herramienta, pero le faltan parámetros. |
+| Opciones de diálogo que la herramienta no acepta (ola 7) | 100 opciones (MCP-56 a MCP-89) | baja a media | El comando tiene herramienta, pero le faltan parámetros. |
 | Visor, navegador, paneles, preferencias | 18 | baja a alta | Las que cambian lo que ve `get_viewport_image` (estilo, corte) son altas. |
 
 ## Antes de crear herramientas (requisitos)
@@ -224,15 +224,14 @@ Hechas, verificadas con llamadas reales el 2026-10-24 (MCP-72: `draw_circle kind
 | MCP-86 | MCP-10 (ANIMACIÓN) | **Hecho** (ola 1, `3ae4f74`): publica todos los guiones (`all_storyboards`) con el estilo de render (`rc.renderizar`) | `ui/animacion.py:939-968` | baja |
 | MCP-87 | `export` o `export_mesh` | **Hecho (2026-10-19):** `export_mesh` (`api/herramientas_guardar_malla.py`) cubre el diálogo «Guardar como malla» de Fusion (refinado, STL ASCII, unidad, un archivo por cuerpo, `purpose`/`application` para abrir en una utilidad de impresión; el Tipo «Fabricación» de Fusion no se replica: depende del espacio FABRICACIÓN, FU-12/F20) | `ui/ventana.py:2363` | media |
 
-### Chapa, superficie, malla, ensamble, insertar, aspecto y revisión
+### Superficie, malla, ensamble, insertar, aspecto y revisión
 
 | ID | Herramienta | Opciones que faltan | Dónde (UI) | Dificultad |
 |---|---|---|---|---|
 | MCP-88 | `plane_cut_mesh` | Cara plana como plano de corte | `ui/comandos/malla.py:133` | baja |
 | MCP-89 | `create_joint`, `create_as_built_joint`, `create_joint_origin` | Origen de la unión en un vértice o en una curva de boceto (hoy solo cara, arista o construcción) | `ui/comandos/ensamblar.py:11`, `:86`, `:91`, `:131` | baja |
-| MCP-90 | `rip` | Punto de construcción como punto del desgarro | `ui/comandos/chapa.py:476` | baja |
 
-100 % cubiertos: toda la chapa salvo el desgarro, toda la malla salvo el corte, nuevo componente, grupo rígido,
+100 % cubiertos: toda la malla salvo el corte, nuevo componente, grupo rígido,
 accionar uniones, vínculo de movimiento, fijar componente, insertar DXF/SVG, vectorizar, calcomanía, aspecto, material,
 centro de masa, revisar y reparar. Las superficies ya estaban en la ola 5.
 Nota: `insert_svg`, `insert_dxf` y `trace_image` piden números y no aceptan expresiones con parámetros, como sí hace

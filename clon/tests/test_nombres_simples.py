@@ -74,13 +74,20 @@ def test_la_tarjeta_simple_explica_el_cambio_solo_en_modo_simple():
     from PySide6.QtWidgets import QApplication, QLabel
     QApplication.instance() or QApplication([])
     from omnicad.api.nombres_simples import FRASES
-    assert set(FRASES) == set(NOMBRES) == set(DESPUES) == set(ANTES)
+    assert set(FRASES) == set(NOMBRES) == set(DESPUES) and set(ANTES) <= set(DESPUES)
     assert all(len(f) <= 140 for f in FRASES.values())       # 1 o 2 frases cortas (UX-13)
     p = _panel("extruir", "simple")
     assert p.banner_simple is not None
     assert any(FRASES["extruir"] == t.text() for t in p.banner_simple.findChildren(QLabel))
     assert _panel("extruir", "experto").banner_simple is None
     assert _panel("pulsar_tirar", "simple").banner_simple is None        # sin dibujo ni frase: tarjeta de siempre
+
+    def dibujos(p):
+        return [d for d in p.banner_simple.findChildren(QLabel) if d.pixmap() is not None and not d.pixmap().isNull()]
+    assert len(dibujos(p)) == 2                                          # extruir parte de un dibujo: antes → después
+    assert len(dibujos(_panel("sup_extruir", "simple"))) == 2
+    for clave in ("parche", "coser", "plano_desfase", "engrosar"):          # no parten de nada: solo su dibujo de siempre
+        assert len(dibujos(_panel(clave, "simple"))) == 1, clave
 
 
 def test_iconos_de_resultado_y_panel_que_queres_hacer_solo_en_modo_simple(tmp_path):
@@ -109,6 +116,29 @@ def test_iconos_de_resultado_y_panel_que_queres_hacer_solo_en_modo_simple(tmp_pa
         assert pm("empalme_3d") == simple["empalme_3d"] and pm("pulsar_tirar") == simple["pulsar_tirar"]
         v.abrir_caja_herramientas()
         assert v.caja.titulo.text() == "ATAJOS DE DISEÑO" and v.caja.simples.isHidden()
+        v.caja.cerrar()
+    finally:
+        v.close()
+
+
+def test_la_caja_s_da_a_cada_nombre_la_celda_entera_para_dos_renglones(tmp_path):
+    """B-1378 (Windows): «Redondear un borde» salía «Redond… un borde» porque Qt medía la celda para UN renglón."""
+    from PySide6.QtCore import QSettings, QSize
+    from PySide6.QtGui import QFontMetrics
+    from PySide6.QtWidgets import QApplication, QStyleOptionViewItem
+
+    from omnicad.ui.preferencias import Preferencias
+    from omnicad.ui.ventana import VentanaPrincipal
+    QApplication.instance() or QApplication([])
+    v = VentanaPrincipal(prefs=Preferencias(QSettings(str(tmp_path / "prefs.ini"), QSettings.IniFormat)))
+    try:
+        v.abrir_caja_herramientas()
+        vista = v.caja.simples
+        celda = vista.gridSize()
+        indice = vista.model().index(0, 0)
+        assert vista.itemDelegate().sizeHint(QStyleOptionViewItem(), indice) == QSize(celda.width(), celda.height())
+        # el ícono más dos renglones de texto entran en la celda (con el margen del estilo)
+        assert vista.iconSize().height() + 2 * QFontMetrics(vista.font()).height() + 12 <= celda.height()
         v.caja.cerrar()
     finally:
         v.close()

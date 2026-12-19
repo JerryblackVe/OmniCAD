@@ -149,7 +149,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Repujado:** el panel muestra lo principal (tipo, perfiles, caras, profundidad y envolver) y deja invertir, cadena tangente, desfases y giro en «Más opciones».
 - **Atajos de teclado:** los comandos que se llaman igual (por ejemplo tres «Simetría») ahora muestran dónde viven, como «Simetría (Boceto › Restricciones)», y se pueden buscar por esa área.
 - **Tarjetas de comandos › accesibilidad:** un lector de pantalla ahora dice el nombre de cada campo (Ancho, Largo, Alto…) y el botón «?» de ayuda se alcanza con la tecla Tab, después de Cancelar.
-- **Recorte para impresión 3D:** se quitaron de la cinta los espacios de trabajo vacíos (Diseño generativo, Fabricación y Electrónica) y Sustainability Insights (huella de carbono) de Inspeccionar, y las fuentes de una línea .shx de AutoCAD (las tres de OmniCAD siguen).
+- **Recorte para impresión 3D:** se quitaron de la cinta los espacios de trabajo vacíos (Diseño generativo, Fabricación y Electrónica) y Sustainability Insights (huella de carbono) de Inspeccionar, las fuentes de una línea .shx de AutoCAD (las tres de OmniCAD siguen) y la chapa metálica entera (pestañas, pliegues, desplegado y su pestaña de la cinta). Un proyecto viejo con pasos de chapa avisa «usa chapa metálica, que ya no está».
 - **Patrón (Sólido › Crear y Superficie › Crear):** el submenú Patrón (rectangular, circular, trayectoria, en puntos y Multitransformación) salió de la cinta y del buscador; lo reemplaza el plugin de fábrica Patrones PRO (rectangular, circular y trayectoria, con las copias a la vista y manejo directo), que ocupa su botón. Los diseños viejos con patrones abren igual y se siguen editando; en puntos y Multitransformación volverán con una actualización del plugin.
 - **Identidad visual nueva:** el logotipo y el ícono de OmniCAD son el cubo esmeralda (en la ventana, la barra de tareas, el instalador y la portada de arranque), y el eslogan es «Diseñá, creá. Dale vida a tus ideas.».
 - **Plugins:** cada plugin es una tarjeta con su versión, si está autorizado y su descripción siempre a la vista; se activa con un interruptor, se busca por nombre y los botones menos usados están en «Más opciones».
@@ -179,10 +179,10 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
-
 - **Letra grande en la cinta:** con la letra al 150 % el botón «DISEÑO» (y los de DIBUJO y RENDERIZAR) se ve entero en vez de «DIS…».
 - **Boceto › Redefinir plano:** un boceto hecho sobre una cara (plana o curva) ahora se puede pasar a otro plano; antes avisaba un error y no cambiaba nada.
 - **Parámetros:** el nombre de un parámetro puede tener hasta 100 letras; uno más largo da un aviso claro en vez de quedar guardado.
+- **Caja de herramientas (tecla S, modo simple):** los nombres largos, como «Redondear un borde», se parten en dos renglones en vez de verse cortados. Suma Superficie, Construir e Inspeccionar al panel «¿Qué querés hacer?» (Hacer una lámina, Pegar láminas, Medir distancias…), con su frase en la tarjeta.
 - **Preferencias › Cinta:** las herramientas que no tienen ícono (Abrir, Acerca de…) ya no quedan con el texto corrido a la izquierda del resto de la lista.
 - **Tarjetas:** con una selección obligatoria sin elegir o un valor que el paso rechaza (por ejemplo Ancho 0), el botón Aceptar queda gris y se enciende al corregirlo.
 - **Centro de masa y volumen:** una pieza vaciada hacia los dos lados (por ejemplo una solevación con la tapa abierta) ya no da el volumen 0,4 % corto ni el centro de masa corrido más de medio milímetro.
