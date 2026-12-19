@@ -2214,11 +2214,15 @@ class GestorManipuladores(QObject):
             caja.manipulador = manipulador
             # B-550: el foco solo protege una edición pendiente, no una cota antigua.
             profundidad_agujero = self.comando.CLAVE == "agujero" and clave == "profundidad"
-            if not caja.hasFocus() or (profundidad_agujero and (self.arrastrando or not caja.isModified())):
+            # B-1302: la caja con el foco sin nada tecleado (el anillo de Girar nace enfocado) también sigue al valor
+            if not caja.hasFocus() or not caja.isModified() or (profundidad_agujero and self.arrastrando):
                 texto = self.texto_caja(caja)
                 if caja.text() != texto:
+                    foco = caja.hasFocus()
                     caja.setText(texto)
                     caja.setCursorPosition(0)
+                    if foco:
+                        caja.selectAll()        # teclear sigue reemplazando el valor, como al enfocarla
                 roja = clave in getattr(self.panel, "invalidos", ()) and not any(      # B-375
                     c.clave == clave and self.panel._a_medio_teclear(c) for c in getattr(self.panel, "campos", ()))  # B-973
                 estilo = qss_caja() + (QSS_CAJA_ROJA if roja else "")
