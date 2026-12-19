@@ -66,7 +66,7 @@ DEFECTOS = {
     "general/tipo_orbita": "libre",
     "general/auto_mirar_boceto": True,
     "modelo/parametros_pasos": True,         # H-68: cada medida de una operación nueva crea su parámetro (d1, d2…)
-    "general/animar_vistas": True,           # transición de ~250 ms al cambiar de vista (ViewCube, Ajustar, boceto)
+    "general/animar_vistas": True,           # transición de 150 ms al cambiar de vista (ViewCube, Ajustar, boceto)
     "general/tamano_viewcube": "automatico",
     "inicio/vista": "cuadricula",               # pantalla de Inicio: cuadrícula o lista
     "inicio/orden": "apertura",                 # apertura (orden de recientes), modificacion, nombre, tipo, tamano

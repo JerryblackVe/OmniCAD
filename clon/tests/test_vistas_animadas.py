@@ -1,4 +1,4 @@
-"""P-45: las vistas (ViewCube, Ajustar, mirar al boceto) se animan ~250 ms; solo las órdenes del usuario y solo con la
+"""P-45: las vistas (ViewCube, Ajustar, mirar al boceto) se animan 150 ms; solo las órdenes del usuario y solo con la
 preferencia; cualquier orbitar, desplazar, zoom o clic las corta sin saltos; las pruebas y la API siguen al instante."""
 import numpy as np
 import pytest
@@ -145,3 +145,11 @@ def test_una_llamada_directa_a_la_camara_gana_a_la_transicion_en_curso(visor, di
     assert visor._animacion is None
     QTest.qWait(300)
     assert visor._camara() == asentada            # la transición vieja no la pisa después
+
+
+def test_h126_la_duracion_de_las_animaciones_es_la_constante_de_temas():
+    """UX-18: `temas.DURACION_ANIM_MS` existe, es menor a 0,2 s y es la que usa la animación de vistas."""
+    from omnicad.ui import temas
+    from omnicad.ui.visor3d import Visor3D
+    assert 0 < temas.DURACION_ANIM_MS < 200
+    assert Visor3D.DURACION_VISTA_S == temas.DURACION_ANIM_MS / 1000
