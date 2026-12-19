@@ -38,6 +38,8 @@ CON_EFECTOS = {
     "visualize_plugin_data",  # guarda un .svg nuevo si se pide svg_path
     "get_import_report",      # guarda el informe en un archivo si se pide save_to (B-1237)
     "set_usage_logging", "mark_usage_event", "build_usage_report",  # configuración y registro de uso local (B-1084)
+    "sign_plugin",            # escribe «<paquete>.whl.sig» al lado del paquete (B-1215)
+    "solver_journal_start",   # graba el diario del solver en un archivo .jsonl (B-1215)
 }
 # Mostrar suma mover la cámara y elegir en la ventana (set_view figura como modifica, pero solo guarda la cámara).
 VISTA = {"set_view", "select_bodies", "select_entities", "find_in_window", "select_by_boundary",
