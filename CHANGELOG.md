@@ -183,6 +183,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Tarjetas de Empalme y Vaciado:** la tarjeta de Empalme ya no tiene una caja vacía bajo Radio («Otros conjuntos» está en «Más opciones»; 515 → 426 px de alto).
 - **Plugins › Aceptar con error:** si la vista previa de la tarjeta de un plugin da error, Aceptar queda en gris (y vuelve al corregir el valor) en vez de fallar recién al aceptar.
 - **Plugins:** al terminar un proceso corto de la API ya no sale «El plugin … se detuvo (cerrado)» con un traceback cuando un plugin que escucha avisos todavía estaba arrancando.
+- **Boceto › Patrones:** el máximo de 1000 copias vale para todo el boceto: un segundo patrón que lo pasa avisa al instante «máx. 1000 copias por boceto» en vez de trabarse unos 20 segundos.
 - **Letra grande en la cinta:** con la letra al 150 % el botón «DISEÑO» (y los de DIBUJO y RENDERIZAR) se ve entero en vez de «DIS…».
 - **Tarjetas y diálogos:** Cancelar queda siempre a la izquierda de Aceptar (antes, en muchos comandos y diálogos estaba al revés según el sistema). En Suprimir, Fijar componente, Material físico, Reconocer funciones y similares, Aceptar queda gris hasta elegir lo obligatorio y dice «Elegí: …».
 - **Estudio de movimiento:** la pose ya no depende del orden en que se crearon las uniones; con la unión de la pieza hija creada antes que la de su padre, la hija se quedaba quieta.

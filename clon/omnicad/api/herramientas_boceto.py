@@ -2801,9 +2801,9 @@ def _exigir_patron(tipo, params):
                     "sentido; el ángulo total va de -360 a 360 (negativo = horario).") from e
 
 
-def _exigir_tamano_patron(b, entities, copias, sin=()):
+def _exigir_tamano_patron(b, entities, copias, sin=(), reemplaza=None):
     try:
-        b.exigir_tamano_patron(entities, copias, sin)
+        b.exigir_tamano_patron(entities, copias, sin, reemplaza)
     except ErrorBoceto as e:
         raise error("INVALID_ARGUMENTS", str(e)) from e
 
@@ -3014,7 +3014,7 @@ def edit_sketch_pattern(sesion, pattern: int, count1: int | None = None, distanc
                 cambios["linea2"] = direction2_line
             _exigir_patron("rectangular", {**p, **cambios})
             _exigir_supresion(suppress, n1 * n2 - 1)
-            _exigir_tamano_patron(b, registro["ids"], n1 * n2 - 1)
+            _exigir_tamano_patron(b, registro["ids"], n1 * n2 - 1, reemplaza=registro["id"])
         else:
             if any(v is not None for v in (count1, distance1, count2, distance2, angle, angle2, spacing,
                                            direction1_line, direction2_line, symmetric2)):
@@ -3036,7 +3036,8 @@ def edit_sketch_pattern(sesion, pattern: int, count1: int | None = None, distanc
             _exigir_patron("circular", {**p, **cambios})
             _exigir_supresion(suppress, n - 1)
             centro = cambios.get("centro", p["centro"])
-            _exigir_tamano_patron(b, registro["ids"], n - 1, sin=(centro,) if isinstance(centro, int) else ())
+            _exigir_tamano_patron(b, registro["ids"], n - 1, sin=(centro,) if isinstance(centro, int) else (),
+                                  reemplaza=registro["id"])
         if suppress is not None:
             cambios["suprimidos"] = suppress
         cambios["expresiones"] = expresiones

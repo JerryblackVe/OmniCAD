@@ -236,14 +236,19 @@ class _Patrones:
             if not 0 < abs(total) <= 360:
                 raise ErrorBoceto("Ángulo total: de -360 a 360, sin 0.")
 
-    def exigir_tamano_patron(self, ids, copias, sin=()):
+    def exigir_tamano_patron(self, ids, copias, sin=(), reemplaza=None):
         """Cada copia queda atada al original y el solver resuelve todo junto: tope de puntos copiados (copias × puntos
-        de la selección)."""
+        de la selección) y de copias en TODO el boceto (B-1380: el costo crece más que lineal con las curvas; dos
+        patrones de 1000 seguidos tardaban 20 s). `reemplaza`: el patrón que se edita, que no cuenta."""
+        otras = sum(len(r["copias"]) for r in self.patrones if r["id"] != reemplaza)
+        propias = sum(len(r["copias"]) for r in self.patrones if r["id"] == reemplaza)
+        if otras + copias > MAX_COPIAS_PATRON and copias > propias:       # un archivo viejo que ya pasa del tope se sigue pudiendo editar sin crecer
+            raise ErrorBoceto(f"Patrón: máx. {MAX_COPIAS_PATRON} copias por boceto (ya hay {otras}, pediste {copias}).")
         puntos = len([q for q in self.puntos_de(ids) if q not in sin])
         if copias * puntos > MAX_PUNTOS_PATRON:
             raise ErrorBoceto(f"Patrón: máx. {MAX_PUNTOS_PATRON} puntos (pediste {copias * puntos}).")
 
-    def comprobar_patron(self, tipo, params, ids):
+    def comprobar_patron(self, tipo, params, ids, reemplaza=None):
         """Todo lo que puede rechazar un patrón antes de crearlo, sin tocar el boceto: reglas de `validar_patron`,
         tope de puntos y centro apartado de la geometría. Devuelve (transformaciones, punto del centro o None, ids
         sin ese punto): lo que usan la creación, la edición y la vista previa."""
@@ -256,14 +261,14 @@ class _Patrones:
         ids = [i for i in ids if i != cp and i not in de_objetos]       # sus puntos viajan con el objeto (B-599)
         if tipo == "circular":
             self._exigir_centro_aparte(ids, params["centro"], cp)
-        self.exigir_tamano_patron(ids, len(trans), sin=(cp,))
+        self.exigir_tamano_patron(ids, len(trans), sin=(cp,), reemplaza=reemplaza)
         return trans, cp, ids
 
-    def previa_patron(self, tipo, params, polilineas, suprimidos=(), ids=()):
+    def previa_patron(self, tipo, params, polilineas, suprimidos=(), ids=(), reemplaza=None):
         """Polilíneas de TODAS las copias del patrón (sin crear nada): cada polilínea elegida pasa por la misma
         transformación que usa la creación, salvo las copias `suprimidos`. Es la vista previa de la ventana: no toca
         el boceto ni el solver. Con `ids` también aplica las comprobaciones de la creación."""
-        trans = self.comprobar_patron(tipo, params, ids)[0] if ids else (
+        trans = self.comprobar_patron(tipo, params, ids, reemplaza)[0] if ids else (
             self._trans_rectangular(params) if tipo == "rectangular" else self._trans_circular(params)[0])
         return [[[f(q) for q in poli] for poli in polilineas] for n, (f, *_r) in enumerate(trans) if n not in suprimidos]
 
@@ -330,7 +335,7 @@ class _Patrones:
                     nuevo[clave] = valor
             if nuevo == p:
                 continue
-            trans, _cp, _ids = self.comprobar_patron(registro["tipo"], nuevo, registro["ids"])
+            trans, _cp, _ids = self.comprobar_patron(registro["tipo"], nuevo, registro["ids"], registro["id"])
             for n, copia in registro["copias"].items():
                 f, angulo, _extra, datos = trans[int(n)]
                 puntos = set(copia) & self.puntos.keys()
@@ -363,7 +368,7 @@ class _Patrones:
         ids = [i for i in registro["ids"] if i in self.curvas or i in self.puntos or i in self.objetos]
         if not ids:
             raise ErrorBoceto("El patrón ya no tiene geometría original.")
-        trans, cp, _ids = self.comprobar_patron(registro["tipo"], params, ids)
+        trans, cp, _ids = self.comprobar_patron(registro["tipo"], params, ids, pid)
         lugar = {i: (n, k) for n, lista in registro["copias"].items() for k, i in enumerate(lista)}
         viejos = [i for i in lugar if i in self.objetos]
         if viejos:

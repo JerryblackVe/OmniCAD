@@ -251,7 +251,8 @@ class ControlPatron:
             if not ids:
                 raise _Mal("", "Lo único elegido es el centro: elegí otra geometría para repetir.")
             polilineas = polilineas_de(l, ids)
-            r["polis"] = [poli for copia in l.b.previa_patron(self.tipo, params, polilineas, self._excluidas(), ids)
+            r["polis"] = [poli for copia in l.b.previa_patron(self.tipo, params, polilineas, self._excluidas(), ids,
+                                                       self.editando)
                           for poli in copia]
             r["copias"] = (params["cantidad1"] * params["cantidad2"] if self.tipo == "rectangular"
                            else params["cantidad"]) - 1
