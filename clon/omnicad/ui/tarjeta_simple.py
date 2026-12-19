@@ -23,18 +23,19 @@ def _dibujo(nombre):
 
 
 def banner(clave):
-    """Fila «dibujo antes → dibujo después + frase» de la tarjeta de `clave`, o None si no tiene (no hay dibujo ni frase)."""
+    """Fila «dibujo antes → dibujo después + frase» de la tarjeta de `clave`; sin dibujos de resultado, solo la frase; None sin frase."""
     frase = frase_simple(clave)
-    if not frase or clave not in DESPUES:
+    if not frase:
         return None
     marco = QFrame(objectName="banner_simple")
     h = QHBoxLayout(marco)
     h.setContentsMargins(10, 6, 10, 6)
     h.setSpacing(6)
-    if clave in ANTES:
-        h.addWidget(_dibujo(ANTES[clave]))
-        h.addWidget(QLabel("→"))
-    h.addWidget(_dibujo(DESPUES[clave]))
+    if clave in DESPUES:        # las que solo tienen frase (sin dibujo de resultado) muestran la tarjeta de siempre más la frase
+        if clave in ANTES:
+            h.addWidget(_dibujo(ANTES[clave]))
+            h.addWidget(QLabel("→"))
+        h.addWidget(_dibujo(DESPUES[clave]))
     texto = QLabel(frase, objectName="pie_comando", wordWrap=True)
     texto.setAlignment(Qt.AlignVCenter)
     h.addWidget(texto, 1)

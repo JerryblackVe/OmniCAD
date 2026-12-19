@@ -46,7 +46,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | 16 | B8 | Smart Gizmo (Gerardo 11/12): Mover/copiar con los ejes de la pieza |
 | 17 | B7 | Smart Gizmo (Gerardo 11/12): Enganche al arrastrar la tríada |
 | 19 | P-436 | Smart Gizmo (Gerardo 11/12): Aviso de choque o contacto al mover |
-| 22 | UX-6 | Revisión de UI: Aceptar sin selección, Cancelar tras Aplicar, ayuda en Alto contraste, accesibilidad |
+| 22 | UX-6 (Parcial) | Revisión de UI: hecho en `item/UX-6` Cancelar a la izquierda en todo y Aceptar gris sin selección (SIN_OP sin `mostrar` propio); falta la captura de Windows a 100 % (regla 20) y que Seccion y los análisis sin plano también queden grises |
 | 23 | P-496 → P-497 | Modo simple («Diseño C», Gerardo 13/12): tarjeta simple, íconos (Parcial: 8 herramientas del Sólido hechas; falta el resto y P-534); después del SDK probado |
 | 99 | B-478 → H-121 → B-1077 → H-122 | **Solevación, la última de la cola (Gerardo, 12/12)**: no se toma hasta terminar todo lo demás |
 

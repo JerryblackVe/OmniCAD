@@ -36,8 +36,6 @@ def _pared_minima(ctx):
 class Celosia(EditorPuntosVoronoi, Comando):
     CLAVE, TITULO, ICONO = "celosia", "Celosía", "celosia"
     CLASE_OP = OpCelosia
-    ACEPTAR_A_LA_DERECHA = True
-    GRIS_SIN_DATOS = True
     AYUDA = "Elegí un cuerpo sólido y el dibujo de su relleno. Agregá una piel exterior si querés cerrar sus caras."
 
     def verificar(self, ctx):

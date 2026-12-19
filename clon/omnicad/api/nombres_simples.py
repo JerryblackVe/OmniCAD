@@ -25,6 +25,19 @@ NOMBRES = {
     "plano_desfase": "Plano a otra distancia",
     "medir": "Medir distancias",
     "seccion": "Ver por dentro",
+    "barrido": "Arrastrar un dibujo por un camino",
+    "solevacion": "Unir dibujos en una forma suave",
+    "nervio": "Hacer un refuerzo",
+    "caja": "Hacer una caja",
+    "esfera": "Hacer una pelota",
+    "cilindro": "Hacer un tubo macizo",
+    "toroide": "Hacer una dona",
+    "pulsar_tirar": "Empujar o estirar una cara",
+    "dividir_cuerpo": "Partir una pieza en dos",
+    "simetria_3d": "Hacer el espejo de una pieza",
+    "patron_rectangular_3d": "Repetir en filas y columnas",
+    "patron_circular_3d": "Repetir en círculo",
+    "rosca": "Hacer una rosca",
 }
 
 # Qué hace cada herramienta, en una frase para un chico de 10 años (la tarjeta simple, P-496); si tiene medida, dice que se
@@ -49,6 +62,19 @@ FRASES = {
     "plano_desfase": "Crea un plano a cierta distancia de otro, para dibujar o cortar ahí. Elegí el plano y escribí la distancia.",
     "medir": "Mide la distancia, el largo o el ángulo entre las cosas que elijas. No cambia la pieza.",
     "seccion": "Corta la pieza con un plano solo para mirar por dentro. No cambia la pieza.",
+    "barrido": "Arrastra un dibujo plano a lo largo de un camino y arma una pieza, como un caño. Elegí el dibujo y el camino.",
+    "solevacion": "Une dos o más dibujos planos con una forma suave que pasa de uno al otro. Elegí los dibujos en orden.",
+    "nervio": "Agrega una tira fina que refuerza la pieza por dentro. Elegí el dibujo de la tira y escribí su grosor.",
+    "caja": "Arma una caja maciza. Elegí dónde ponerla y escribí el largo, el ancho y la altura.",
+    "esfera": "Arma una pelota maciza. Elegí dónde ponerla y escribí el diámetro.",
+    "cilindro": "Arma un tubo macizo y redondo. Elegí dónde ponerlo y escribí el diámetro y la altura.",
+    "toroide": "Arma una dona. Elegí dónde ponerla y escribí el tamaño del aro y del grosor.",
+    "pulsar_tirar": "Empuja o estira una cara de la pieza. Elegí la cara y arrastrá la flecha o escribí cuánto.",
+    "dividir_cuerpo": "Parte una pieza en dos con un plano o una superficie. Elegí la pieza y con qué cortarla.",
+    "simetria_3d": "Hace el espejo de una pieza respecto de un plano. Elegí la pieza y el plano.",
+    "patron_rectangular_3d": "Repite una pieza en filas y columnas. Elegí la pieza y escribí cuántas y cada cuánto.",
+    "patron_circular_3d": "Repite una pieza alrededor de un eje, como los agujeros de una rueda. Escribí cuántas copias.",
+    "rosca": "Hace una rosca de tornillo en una cara redonda. Elegí la cara y el tipo de rosca.",
 }
 
 # Íconos del modo simple (P-497 y la tarjeta de P-496): clave de comando → nombre de ícono. DESPUES muestra el resultado

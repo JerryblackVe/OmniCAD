@@ -69,7 +69,6 @@ class _Primitiva(Comando):
     """Base de las cuatro primitivas. `MEDIDAS`: [(campo del panel, etiqueta, defecto, clave en OpPrimitiva,
     es_diametro)]."""
     CLASE_OP = OpPrimitiva
-    ACEPTAR_A_LA_DERECHA = True     # UX-6 (P-473)
     FORMA = ""
     MEDIDAS = []
     ETIQUETA_CENTRO = "Plano"       # la fila de selección se llama como en Fusion: Colocación, Punto, Perfil…

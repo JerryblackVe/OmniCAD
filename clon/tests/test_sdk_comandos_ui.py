@@ -34,7 +34,7 @@ def comando(monkeypatch):
 def test_tarjeta_reusa_previa_y_conserva_parametros_ocultos(comando):
     doc = Documento()
     ctx = ContextoComando(doc)
-    assert comando.PREVIA and comando.ACEPTAR_A_LA_DERECHA
+    assert comando.PREVIA
     assert len(comando.campos(ctx)) == 1
     op = comando.construir({"lado": "20 mm"}, ctx)
     assert not doc.operaciones

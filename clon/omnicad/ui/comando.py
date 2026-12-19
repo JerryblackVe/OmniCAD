@@ -313,9 +313,7 @@ class Comando:
     PREVIA = True            # mostrar la vista previa del resultado
     PREVIA_SOBRE = ()        # claves de campos de selección que muestran la previa al pasar el cursor (Preview On Hover)
     TEXTO_ACEPTAR = "Aceptar"
-    ACEPTAR_A_LA_DERECHA = False
     ERROR_EN_UN_RENGLON = False   # UX-9: el error del panel se acorta a 1 renglón y el texto entero queda en el tooltip
-    GRIS_SIN_DATOS = False   # UX-7: mientras falte algo por elegir, Aceptar gris (el motivo, en el renglón de abajo)
     SIN_OP = False           # comandos que no agregan un paso al timeline (aspecto, medir…): usan `aplicar`
     # PL2 (Plasticity: teclas de opción a la vista): lo que hace cada tecla MIENTRAS el comando está
     # abierto, p. ej. {"Mayús": "simétrico", "Ctrl": "copiar"}; el panel lo muestra en el pie.
@@ -989,6 +987,11 @@ def _nombrar_hojas(w, etiqueta):
 _PEREZOSOS = (Expresion, Opciones, Casilla, Entero, Texto, Info)     # B-545: los que pueden esperar a mostrarse
 
 
+def _cuantos(valor):
+    """Cuántos objetos tiene una selección: lista de hits, un hit suelto o nada."""
+    return len(valor) if isinstance(valor, (list, tuple)) else int(bool(valor))
+
+
 class PanelComando(QFrame):
     """Panel flotante de un comando. Emite `aceptado(op)` o `cancelado()`."""
     aceptado = Signal(object)
@@ -1075,7 +1078,7 @@ class PanelComando(QFrame):
         v.addWidget(self.ayuda)
         v.addWidget(self.dibujo_ayuda)
         self.banner_simple = tarjeta_simple.banner(comando.CLAVE) if tarjeta_simple.es_simple(getattr(ctx.ventana, "prefs", None)) else None
-        if self.banner_simple is not None:             # P-496: solo en modo simple y solo si la herramienta tiene dibujo y frase
+        if self.banner_simple is not None:             # P-496: solo en modo simple y solo si la herramienta tiene frase
             v.addWidget(self.banner_simple)
 
         cuerpo = QWidget()
@@ -1219,9 +1222,8 @@ class PanelComando(QFrame):
         self.boton_ok.clicked.connect(self.aceptar)
         self.boton_cancelar = QPushButton("Cancelar", toolTip="Cancelar (Esc)")
         self.boton_cancelar.clicked.connect(self.cancelar)
-        botones = (self.boton_cancelar, self.boton_ok) if comando.ACEPTAR_A_LA_DERECHA else (self.boton_ok, self.boton_cancelar)
-        for boton in botones:
-            pie.addWidget(boton)
+        pie.addWidget(self.boton_cancelar)      # UX-6: Aceptar abajo a la derecha, Cancelar a su izquierda, en todas las tarjetas
+        pie.addWidget(self.boton_ok)
         v.addLayout(pie)
         QWidget.setTabOrder(self.boton_cancelar, self.boton_ayuda)       # Tab empieza en los campos: «?» y «⋯» van al final
         if self.boton_preajustes is not None:
@@ -2242,11 +2244,21 @@ class PanelComando(QFrame):
         self._previa_ok = False
         self._previa_aparte = False
         if self.comando.SIN_OP:
+            self._validar_expresiones(solo_reglas=True)     # re-enciende Aceptar si los valores sirven (UX-7)
+            # Sin `mostrar` propio nadie más dice qué falta (los que lo tienen, como Aspecto, lo dicen con ErrorComando); «Cerrar» no necesita datos
+            propio = type(self.comando).mostrar is not Comando.mostrar or self.comando.TEXTO_ACEPTAR == "Cerrar"
+            falta = None if propio else next(
+                (c for c in self.campos if isinstance(c, Seleccion) and not c.oculta and self._visible(c)
+                 and _cuantos(self.valores.get(c.clave)) < c.minimo), None)
             try:
                 self.comando.mostrar(self.valores, self.ctx)
-                self._mostrar("")
+                if falta is None:
+                    self._mostrar("")
+                else:       # UX-7: sin lo obligatorio elegido Aceptar queda gris y dice qué falta
+                    self.boton_ok.setEnabled(False)
+                    self._mostrar(f"Elegí: {falta.etiqueta}", tipo="instruccion")
             except ErrorComando as e:
-                if self.comando.GRIS_SIN_DATOS:
+                if self.comando.TEXTO_ACEPTAR != "Cerrar":      # UX-7: falta algo por elegir: Aceptar gris y el motivo abajo; «Cerrar» no necesita datos
                     self.boton_ok.setEnabled(False)
                 self._mostrar(str(e), tipo="instruccion")
             except ErrorExpresion as e:
