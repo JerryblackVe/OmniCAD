@@ -86,7 +86,7 @@ Abierto 2 · Parcial 3.
 |---|---|---|---|---|---|---|
 | SOL-8 | Barrido exacto de un cuerpo sólido | Parcial | Alta | Reemplazar la aproximación por copias por un barrido exacto. | omnicad/nucleo/solidos_crear.py › `barrer`; tests/test_sol08_barrido.py | 2026-10-25 |
 | SOL-22 | Retícula volumétrica dentro de un cuerpo | Parcial | Alta | OctetoTruss, Panal, paneles, asas y Restablecer; mejorar aproximaciones (ficha). | omnicad/nucleo/reticula.py; tests/test_sol22_reticula.py | 2026-11-01 |
-| SOL-24 | Reconocer funciones en cuerpos importados | Parcial | Muy alta | Rehacer revoluciones, simetrías y patrones; ampliar reconocimiento (ficha). | omnicad/nucleo/reconocer_funciones.py; tests/test_sol24_reconocer_funciones.py | 2026-10-25 |
+| SOL-24 | Reconocer funciones en cuerpos importados | Parcial | Muy alta | Rehacer simetrías, patrones y revoluciones parciales; ampliar reconocimiento (ficha). | omnicad/nucleo/reconocer_funciones.py; tests/test_sol24_reconocer_funciones.py | 2026-10-25 |
 
 ## SUPERFICIE contra capturas de Fusion (2026-11-01)
 
@@ -274,7 +274,7 @@ Bloqueado 1. Especificación: [plan_cpp.md](../plan_cpp.md).
 
 ### SOL-24 · Reconocer funciones en cuerpos importados
 
-- **Historia (movida de la fila, 2026-11-13):** **Qué:** Reconocer funciones (Find Features) en cuerpos importados **Queda:** Rehace como pasos del timeline (`rebuild_features`, verificado por volumen y caja) los agujeros, empalmes y chaflanes. La extrusión (un prisma, con sus agujeros pasantes en el perfil) también se rehace como boceto + extrusión (`rebuild_features types=[extrude]`). Revoluciones, simetrías y patrones se reconocen y se informan, pero no se rehacen: la revolución necesita cortar el perfil por el eje (un sólido que contiene al eje da un perfil que lo cruza y `revolve` lo rechaza) y los patrones exigirían quitar copias y rearmarlas con su patrón. Faltan simetría en planos que no sean X, Y o Z por el centro, patrones radiales y extrusiones escalonadas. **Evidencia:** omnicad/nucleo/reconocer_funciones.py; tests/test_sol24_reconocer_funciones.py
+- **Historia (movida de la fila, 2026-11-13):** **Qué:** Reconocer funciones (Find Features) en cuerpos importados **Queda:** Rehace como pasos del timeline (`rebuild_features`, verificado por volumen y caja) los agujeros, empalmes y chaflanes. La extrusión (un prisma, con sus agujeros pasantes en el perfil) también se rehace como boceto + extrusión (`rebuild_features types=[extrude]`). La revolución de 360° también se rehace (`rebuild_features types=[revolve]`, 18/12): un plano por el eje corta al cuerpo (proyección «intersecar»), una línea sobre el eje parte el corte en dos mitades y se gira la de un lado; las revoluciones parciales, las simetrías y los patrones se reconocen y se informan, pero no se rehacen: los patrones exigirían quitar copias y rearmarlas con su patrón. Faltan simetría en planos que no sean X, Y o Z por el centro, patrones radiales y extrusiones escalonadas. **Evidencia:** omnicad/nucleo/reconocer_funciones.py; tests/test_sol24_reconocer_funciones.py
 
 ### ASM-17 · Restricción de componentes
 

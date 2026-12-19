@@ -3748,12 +3748,12 @@ Asigna una regla de plástico a un componente (PLÁSTICO › Asignar regla de pl
 
 ### `rebuild_features`
 
-Find Features que rehace: reconoce los agujeros (también abocardados), empalmes y chaflanes de un cuerpo sin historial y los vuelve pasos paramétricos del timeline, uno por uno: borra las caras de la función (delete_faces, las vecinas cierran el hueco) y la crea de nuevo con create_hole, fillet o chamfer y las medidas reconocidas; después vuelve a reconocer sobre el cuerpo nuevo. Cada función rehecha se verifica: el volumen y la caja del cuerpo tienen que seguir iguales a los del original (1e-3 relativo); si no, ese cambio se deshace y la función queda en not_rebuilt con el motivo. Extrusiones, revoluciones, simetrías y patrones solo se informan (find_features). Todo es UN paso de deshacer.
+Find Features que rehace: reconoce los agujeros (también abocardados), empalmes y chaflanes de un cuerpo sin historial y los vuelve pasos paramétricos del timeline, uno por uno: borra las caras de la función (delete_faces, las vecinas cierran el hueco) y la crea de nuevo con create_hole, fillet o chamfer y las medidas reconocidas; después vuelve a reconocer sobre el cuerpo nuevo. Cada función rehecha se verifica: el volumen y la caja del cuerpo tienen que seguir iguales a los del original (1e-3 relativo); si no, ese cambio se deshace y la función queda en not_rebuilt con el motivo. Las extrusiones y revoluciones de 360° (types extrude o revolve) se rehacen como boceto + paso y reemplazan al cuerpo; las simetrías, patrones y revoluciones parciales solo se informan (find_features). Todo es UN paso de deshacer.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
   - `body` (texto; opcional, por defecto `null`): id o nombre del cuerpo sólido; vacío = el único cuerpo.
-  - `types` (lista de "hole" | "fillet" | "chamfer" | "extrude" o null; opcional, por defecto `null`): qué rehacer: hole, fillet, chamfer o extrude; vacío = hole, fillet y chamfer. extrude solo para un cuerpo prisma (agujeros pasantes en su perfil): lo rehace como boceto + extrusión y reemplaza al cuerpo; va primero.
+  - `types` (lista de "hole" | "fillet" | "chamfer" | "extrude" | "revolve" o null; opcional, por defecto `null`): qué rehacer: hole, fillet, chamfer, extrude o revolve; vacío = hole, fillet y chamfer. extrude (un prisma con agujeros pasantes en su perfil) y revolve (una revolución completa de 360°) los rehacen como boceto + extrusión o revolución y reemplazan al cuerpo; van primero.
   - `max_features` (entero; opcional, por defecto `50`): tope de funciones a intentar (cada una deja dos pasos en el timeline).
 - CLI: `omnicad call rebuild_features --doc pieza.omnicad`
 

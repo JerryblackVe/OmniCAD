@@ -243,3 +243,43 @@ def test_rehacer_un_prisma_como_boceto_y_extrusion():
     api.llamar(sin_prisma, "fillet", {"edges": ">Z", "radius": 1})
     r = api.llamar(sin_prisma, "rebuild_features", {"types": ["extrude"]})
     assert r["ok"] and not r["result"]["rebuilt"]                               # un cuerpo con empalmes no es un prisma
+
+
+def _revolucion_importada(tmp_path, puntos, angulo="360 deg"):
+    """Una pieza de revolución (perfil en el plano XZ girado alrededor de Z) exportada a STEP e importada sin historial."""
+    s = api.Sesion()
+    api.llamar(s, "create_sketch", {"plane": "XZ"})
+    for a, b in zip(puntos, puntos[1:] + puntos[:1], strict=True):
+        api.llamar(s, "draw_line", {"start_x": a[0], "start_y": a[1], "end_x": b[0], "end_y": b[1]})
+    assert api.llamar(s, "revolve", {"sketch": "Boceto1", "profile": 0, "axis": "sketch_y", "angle": angulo})["ok"]
+    assert api.llamar(s, "rename", {"target": "Cuerpo1", "new_name": "Pieza", "kind": "body"})["ok"]
+    ruta = tmp_path / "rev.step"
+    assert api.llamar(s, "export", {"path": str(ruta)})["ok"]
+    t = api.Sesion()
+    assert api.llamar(t, "insert_file", {"path": str(ruta)})["ok"]
+    return t
+
+
+@pytest.mark.parametrize("puntos", [
+    [(0, 0), (10, 0), (10, 5), (6, 5), (6, 12), (0, 12)],            # macizo: el perfil toca el eje
+    [(4, 0), (10, 0), (10, 5), (6, 5), (6, 12), (4, 12)],            # con agujero central: el perfil no toca el eje
+])
+def test_rehacer_una_revolucion_como_boceto_y_revolucion(tmp_path, puntos):
+    s = _revolucion_importada(tmp_path, puntos)
+    antes = geo.volumen(_cuerpo(s).forma)
+    r = api.llamar(s, "rebuild_features", {"types": ["revolve"]})
+    assert r["ok"], r
+    assert [f["type"] for f in r["result"]["rebuilt"]] == ["revolve"] and not r["result"]["not_rebuilt"]
+    c = _cuerpo(s)
+    assert c.nombre == "Pieza" and geo.es_valida(c.forma) and geo.volumen(c.forma) == pytest.approx(antes, rel=1e-6)
+    assert "revolucion" in [p["type"] for p in api.llamar(s, "get_timeline")["result"]["steps"]]
+    api.llamar(s, "undo")                                                       # un solo paso de deshacer
+    assert geo.volumen(_cuerpo(s).forma) == pytest.approx(antes, rel=1e-6)
+    assert not [p for p in api.llamar(s, "get_timeline")["result"]["steps"] if p["type"] == "revolucion"]
+
+
+def test_una_revolucion_parcial_no_se_rehace_y_dice_por_que(tmp_path):
+    s = _revolucion_importada(tmp_path, [(0, 0), (10, 0), (10, 5), (0, 5)], "270 deg")
+    r = api.llamar(s, "rebuild_features", {"types": ["revolve"]})
+    assert r["ok"] and not r["result"]["rebuilt"]
+    assert "360" in r["result"]["not_rebuilt"][0]["reason"]

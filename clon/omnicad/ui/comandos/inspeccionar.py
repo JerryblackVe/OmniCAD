@@ -672,9 +672,9 @@ class ReconocerFunciones(Comando):
                 *(Casilla(c, texto, True, grupo="Qué reconocer") for _t, c, texto in self._CASILLAS),
                 Casilla("rehacer", "Rehacer en el timeline", False, grupo="Rehacer",
                         ayuda="Aceptar crea los pasos Agujero, Empalme y Chaflán que rehacen lo encontrado."),
-                Casilla("rehacer_extrusion", "Rehacer la extrusión (reemplaza el cuerpo)", False, grupo="Rehacer",
+                Casilla("rehacer_extrusion", "Rehacer la extrusión o revolución (reemplaza el cuerpo)", False, grupo="Rehacer",
                         visible_si=lambda v: bool(v.get("rehacer")),
-                        ayuda="Si el cuerpo es un prisma, lo vuelve boceto + extrusión (los agujeros pasantes quedan en el boceto)."),
+                        ayuda="Si el cuerpo es un prisma o una revolución completa, lo vuelve boceto + extrusión o revolución (los agujeros pasantes quedan en el boceto)."),
                 Info("resultado", "Funciones encontradas", self._resultado, grupo="Resultado")]
 
     def _tipos(self, v):
@@ -725,7 +725,7 @@ class ReconocerFunciones(Comando):
             raise ErrorComando("Elegí un cuerpo sólido.")
         tipos = [t for t in self._tipos(v) if t in ("hole", "fillet", "chamfer")]
         if v.get("rehacer_extrusion"):
-            tipos = ["extrude", *tipos]
+            tipos = ["extrude", "revolve", *tipos]
         if not tipos:
             raise ErrorComando("Marcá agujeros, empalmes o chaflanes.")
         r = llamar(Sesion(ctx.doc), "rebuild_features", {"body": v["cuerpo"][0]["ref"]["cuerpo"], "types": tipos})
