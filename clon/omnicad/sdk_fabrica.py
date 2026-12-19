@@ -25,7 +25,7 @@ _LOG = logging.getLogger(__name__)
 DE_FABRICA = {"patrones_pro": {"version": "1.13.3", "permisos": ("lee", "cambia", "eventos"),
                                "sha256": "3a7e9042a3f229b153e9dea27970866dd8e9de90c53a8661d475aad904ff2f75"},
               "anotaciones": {"version": "1.0.0", "permisos": ("lee", "cambia", "datos", "eventos"),
-                              "sha256": "d1eb788817b6f8d9f6f32bbd79816e50ffb93129e341dc3839476f1829e76cc0"}}
+                              "sha256": "c3a23496e94e4f29b359b9e600caf3559f8f54949bf37d895f94ca5d776e1221"}}
 IDS_DE_FABRICA = tuple(DE_FABRICA)
 CARPETA_RUEDAS = RECURSOS / "plugins_de_fabrica"            # ruedas armadas (instalador); no van a git
 CARPETA_FUENTES = RECURSOS.parents[2] / "plugins_de_fabrica"    # fuentes en el repo (al correr desde el código)

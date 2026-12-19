@@ -1596,9 +1596,12 @@ nota = plugin.datos(sesion, valores["pieza"]).get("nota")                       
   desde `puntero` y `tecla`** (el «soltar» de un trazo, p. ej. el plugin de fábrica Anotaciones), con un paso de deshacer
   por guardado. Desde cualquier otro evento (`paso_agregado`, `documento_abierto`, `cambio_deshecho`…) falla con
   `ValueError`: ahí el guardado sumaría un paso de deshacer de más, dejaría el archivo recién abierto como modificado o
-  perdería el rehacer. No lo hagas en cada `arrastrar`: sería un paso por movimiento.
+  perdería el rehacer. Solo cuenta mientras corre ese manejador: una acción que guarda (`sesion.doc`) vale siempre. No lo
+  hagas en cada `arrastrar`: sería un paso por movimiento.
 - Límite conocido (plugin aislado): un «soltar» que tarda más de 0,25 s se guarda tarde y el paso puede fundirse con el de
-  la herramienta o acción siguiente; si esa falla, el guardado se deshace con ella. Guardá rápido: lo pesado, antes.
+  la herramienta o acción siguiente; si esa falla, el guardado se deshace con ella. Si justo entonces corre el manejador
+  de otro evento (`cambio_deshecho`, `documento_abierto`…), el guardado tardío se rechaza (queda en el log) y el trazo no
+  se guarda. Guardá rápido: lo pesado, antes.
 - Los datos van con el id del cuerpo: se mantienen si el cuerpo se modifica; una copia o un patrón no los hereda y
   insertar o derivar en otro diseño no los lleva.
 - Un agente los lee y escribe con `get_plugin_data` y `set_plugin_data`, también sin el plugin instalado.

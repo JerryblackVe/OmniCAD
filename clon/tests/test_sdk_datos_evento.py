@@ -91,17 +91,46 @@ def test_tras_un_gesto_si_se_guarda(evento):
     assert plugin.datos(doc) == {"a": 1}
 
 
-def test_el_reparto_de_eventos_anota_el_ultimo_evento_de_cada_plugin():
+def test_el_evento_vale_solo_mientras_corre_su_manejador():
+    """M2: una acción (que no es un evento) no hereda el último evento: abrir un archivo y después «borrar» guardaba mal."""
     doc, plugin = Documento(), _plugin()
-    llamados = []
-    sdk._MANEJADORES["paso_agregado"] = [("anotaciones", lambda d, det: llamados.append(sdk._ULTIMO_EVENTO["anotaciones"]))]
+    durante = []
+
+    def manejador(d, detalle):
+        durante.append(sdk._ULTIMO_EVENTO["anotaciones"])
+        with pytest.raises(ValueError, match="terminar un gesto"):
+            plugin.guardar_datos(d, {"a": 1})                # dentro de «paso_agregado» no vale
+
+    sdk._MANEJADORES["paso_agregado"] = [("anotaciones", manejador)]
     try:
         sdk.emitir("paso_agregado", doc, {})
     finally:
         sdk._MANEJADORES["paso_agregado"] = []
-    assert llamados == ["paso_agregado"]
-    with pytest.raises(ValueError, match="terminar un gesto"):
-        plugin.guardar_datos(doc, {"a": 1})
+    assert durante == ["paso_agregado"] and "anotaciones" not in sdk._ULTIMO_EVENTO
+    plugin.guardar_datos(doc, {"a": 1})                      # fuera de todo evento (una acción) sí
+    assert plugin.datos(doc) == {"a": 1}
+
+
+def test_un_manejador_que_falla_o_anida_otro_evento_restaura_el_anterior():
+    with sdk.en_evento("anotaciones", "puntero"):
+        with pytest.raises(RuntimeError), sdk.en_evento("anotaciones", "paso_agregado"):
+            assert sdk._ULTIMO_EVENTO["anotaciones"] == "paso_agregado"
+            raise RuntimeError("falló")
+        assert sdk._ULTIMO_EVENTO["anotaciones"] == "puntero"
+    assert "anotaciones" not in sdk._ULTIMO_EVENTO
+
+
+def test_el_cuerpo_tiene_que_ser_un_str_de_verdad():
+    """Una subclase de str con __hash__/__eq__ falsos guardaba bajo un id inventado."""
+    class Falso(str):
+        def __eq__(self, otro):
+            return True
+
+        __hash__ = str.__hash__
+
+    doc, _ = _con_caja()
+    with pytest.raises(ErrorDocumento, match="id"):
+        _plugin().guardar_datos(doc, {"a": 1}, Falso("inventado"))
 
 
 def test_un_gesto_del_mouse_deja_guardar_con_el_documento():

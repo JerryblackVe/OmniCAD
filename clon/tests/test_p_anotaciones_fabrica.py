@@ -155,6 +155,22 @@ def test_deshacer_el_ultimo_trazo_y_borrar_todo(cargar):
     assert r["events"][0]["claimed"] is False                            # sin herramienta, el mouse es de OmniCAD
 
 
+def test_borrar_y_deshacer_guardan_sin_un_gesto_en_el_medio(cargar, tmp_path):
+    """SDK 1.82: abrir un archivo (`documento_abierto`) o Ctrl+Z (`cambio_deshecho`) y después una acción que guarda: el
+    último evento no puede heredarse a la acción (antes fallaba con INTERNAL_ERROR)."""
+    s = _caja(api.Sesion())
+    _anotar(s, "flecha", "x", "#112233", 3)
+    for _ in (1, 2):
+        _llamar(s, "send_plugin_input", events=_eventos(("presionar", -5, -5), ("arrastrar", 5, 5), ("soltar", 5, 5)))
+    ruta = str(tmp_path / "pieza.omnicad")
+    _llamar(s, "save_document", path=ruta)
+    _llamar(s, "undo")                                                    # cambio_deshecho
+    assert _llamar(s, "plugin_anotaciones__deshacer")["result"] == {"removed": 1, "notes": 0}
+    s2 = api.Sesion()
+    _llamar(s2, "open_document", path=ruta)                               # documento_abierto
+    assert _llamar(s2, "plugin_anotaciones__borrar")["result"] == {"removed": 2} and _trazos(s2) == []
+
+
 def test_un_archivo_con_trazos_rotos_carga_solo_los_validos(cargar):
     s = _caja(api.Sesion())
     s.doc.fijar_datos_de_plugin("anotaciones", {"trazos": [
@@ -219,6 +235,20 @@ def test_si_el_guardado_falla_el_trazo_no_queda_en_memoria(cargar, monkeypatch):
     _llamar(s, "send_plugin_input", events=_eventos(("presionar", -5, -5), ("arrastrar", 5, 5), ("soltar", 5, 5)))
     monkeypatch.setattr(s.doc, "fijar_datos_de_plugin", original)
     assert _anotar(s, "flecha", "x", "#112233", 3)["notes"] == 0 and _trazos(s) == []
+
+
+def test_si_el_guardado_falla_deshacer_y_borrar_no_cambian_la_memoria(cargar, monkeypatch):
+    """Archivo primero, memoria después, también en deshacer y borrar (si no, quedaba notes=0 con el trazo en el archivo)."""
+    s = _caja(api.Sesion())
+    s.doc.fijar_datos_de_plugin("anotaciones", {"trazos": [{"tipo": "flecha", "desde": [0, 0, 20], "hasta": [5, 5, 20],
+                                                           "ancho": 3, "color": "#112233"}]})
+    assert _anotar(s, "flecha", "x", "#112233", 3)["notes"] == 1
+    original = s.doc.fijar_datos_de_plugin
+    monkeypatch.setattr(s.doc, "fijar_datos_de_plugin", lambda *a, **k: (_ for _ in ()).throw(ErrorDocumento("no")))
+    for accion in ("deshacer", "borrar"):
+        assert api.llamar(s, f"plugin_anotaciones__{accion}", {})["ok"] is False
+    monkeypatch.setattr(s.doc, "fijar_datos_de_plugin", original)
+    assert _anotar(s, "flecha", "x", "#112233", 3)["notes"] == 1 and len(_trazos(s)) == 1
 
 
 def _pincel(n):

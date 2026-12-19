@@ -847,7 +847,7 @@ class Documento:
         (P-519); sin él se conserva el que tenía."""
         nuevo = _json_de_plugin(datos)
         if cuerpo is not None:      # con documento (un evento) nadie lo validó: texto y de un cuerpo que existe ({} limpia un huérfano)
-            if not isinstance(cuerpo, str):
+            if type(cuerpo) is not str:
                 raise ErrorDocumento(f"El cuerpo de los datos de un plugin es su id (texto), llegó {type(cuerpo).__name__}.")
             if nuevo and cuerpo not in self.estado_final.cuerpos:
                 raise ErrorDocumento(f"No existe el cuerpo «{cuerpo}».")

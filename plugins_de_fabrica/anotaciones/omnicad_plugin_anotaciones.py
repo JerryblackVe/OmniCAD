@@ -2,17 +2,20 @@
 de Onshape), con color y grosor a elección. Los trazos se guardan dentro del archivo del diseño con
 `plugin.datos` y vuelven al reabrirlo (SDK 1.81: ejemplo 24_anotar, del que esto parte)."""
 import json
+import logging
 from dataclasses import dataclass, field
 from weakref import WeakKeyDictionary
 
 from omnicad import sdk, sdk_vista
 
+_LOG = logging.getLogger(__name__)
 plugin = sdk.Plugin(2, sdk_minimo="1.82", descripcion="Pincel, resaltador, flecha y texto sobre la vista.")
 HERRAMIENTAS = {"pincel": "Pincel", "resaltador": "Resaltador", "flecha": "Flecha", "texto": "Texto"}
 TOLERANCIA_PX = 1.5
 TOPE_TRAZOS = sdk_vista.TOPE_DIBUJOS      # la capa admite hasta 1000 dibujos por llamada a `mostrar`
 TOPE_PUNTOS_TOTAL = sdk_vista.TOPE_PUNTOS - 5000     # la capa admite TOPE_PUNTOS por llamada; se deja margen
 AVISO_TOPE = "Tope de anotaciones: borrá alguna"
+AVISO_FALLO = "No se pudo guardar el trazo"
 TOPE_JSON = 1 << 20      # caracteres de JSON que el archivo admite por plugin (`TOPE_DATOS_PLUGIN` del documento)
 
 
@@ -165,10 +168,11 @@ def anotar(sesion, valores):
 @plugin.accion("deshacer", "Deshacer trazo", ayuda="Quita el último trazo (y lo borra del archivo).")
 def deshacer(sesion, valores):
     nota = _de(sesion.doc)
-    quitado = nota.hechos.pop() if nota.hechos else None
+    quitado = nota.hechos[-1] if nota.hechos else None
     if quitado is not None:
+        _guardar(sesion.doc, nota, nota.hechos[:-1])      # primero el archivo: si falla, la memoria sigue igual que él
+        nota.hechos.pop()
         nota.puntos -= _puntos_de(quitado)
-        _guardar(sesion.doc, nota)
     _pintar(sesion.doc)
     return {"removed": 1 if quitado is not None else 0, "notes": len(nota.hechos)}
 
@@ -177,8 +181,8 @@ def deshacer(sesion, valores):
 def borrar(sesion, valores):
     nota = _de(sesion.doc)
     quitadas = len(nota.hechos)
+    _guardar(sesion.doc, nota, [])
     nota.hechos, nota.puntos, nota.trazo, nota.herramienta = [], 0, [], None
-    _guardar(sesion.doc, nota)
     _pintar(sesion.doc)
     return {"removed": quitadas}
 
@@ -221,7 +225,12 @@ def al_puntero(doc, detalle):
                     and nota.puntos + puntos <= TOPE_PUNTOS_TOTAL
                     and len(json.dumps({"trazos": [*nota.hechos, hecho]})) <= TOPE_JSON)   # si no, guardar_datos falla
         if guardado:
-            _guardar(doc, nota, [*nota.hechos, hecho])      # primero el archivo: si falla, la memoria no queda con un trazo que no se guardó
+            try:
+                _guardar(doc, nota, [*nota.hechos, hecho])      # primero el archivo: si falla, la memoria no queda con un trazo que no se guardó
+            except Exception:       # se anota en el log y se avisa en la vista
+                _LOG.exception("Anotaciones: no se pudo guardar el trazo")
+                _pintar(doc, sdk.Rotulo((12, 12), AVISO_FALLO, pantalla=True))      # y el trazo no queda dibujado como si estuviera
+                return True
             nota.hechos.append(hecho)
             nota.puntos += puntos
         # al tope el trazo no entra: un renglón en la vista (queda hasta el próximo gesto) en vez de perderlo callado
