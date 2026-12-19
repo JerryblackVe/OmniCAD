@@ -225,3 +225,35 @@ Solo lectura: lo único escrito es esta sección (sin commit). Revisado `git dif
 - Tests de la copia: `test_p579_firmantes_ui`, `test_p76_boceto_envuelto`, `test_p516_firma_whl`, `test_b1304_permisos_herramientas` → 58 verdes. Sin correr: `ruff`, `tests_afectados.py --correr`, `test_api_modificar.py`, Linux y macOS.
 - La pantalla en la ventana real (regla 20: falta la captura de Archivo › Plugins y Preferencias › Firmantes) y la lista de control de `protocolo_ux.md`.
 - R3 desde un plugin real (proceso hijo, hilo de la ventana).
+
+## Re-chequeo 4 — 2026-12-19 (`item/SDK-datos-evento`, punta `5630053d`, base `f80f5ba4`; plugin Anotaciones en `aaef9795`)
+
+**Veredicto: Must fix (1, chico).** El resto del cambio está bien: se puede integrar con M1 arreglado.
+
+### Cómo se comprobó
+- Solo lectura: `git diff f80f5ba4..item/SDK-datos-evento` y una copia de la rama (`git archive`) fuera del repo, con el Python del venv. Corridos ahí: `tests/test_sdk_datos_evento.py` → 2 verdes, y 8 pruebas propias (abajo, «reproducido»).
+- Sin correr: `ruff`, `tests_afectados.py --correr`, `test_p_anotaciones_fabrica.py`, la ventana real.
+
+### Respuestas al foco
+- **¿Escribir en OTRO plugin?** No por esta vía: `guardar_datos` usa siempre `self._id_cargado()` (`sdk.py:1720`); reproducido (el otro plugin lee `{}`). El evento ya recibía el `Documento` real (`sdk.py:718`), así que no se abre ninguna frontera nueva.
+- **¿Fuera del tope de 1 MiB?** Por guardado, no: `_json_de_plugin` corre igual (`documento.py:229`); 1 MiB + 1 se rechaza sin paso de deshacer (reproducido). En suma, sí: ver M1.
+- **¿Cuerpo que no es suyo o no existe?** Sí: ver M1.
+- **¿Documento distinto del activo?** `puntero` y `tecla` llegan con `ventana.doc` del momento (`entrada_plugins.py:61`): es el activo. Los demás eventos traen el documento que los emitió (otra pestaña o una sesión sin ventana): se escribe en ese, que es lo correcto. El plugin de Anotaciones lleva su estado por documento (`WeakKeyDictionary`), no mezcla pestañas.
+- **¿Fallo a mitad?** No deja nada a medias: se valida antes de `_guardar_para_deshacer` (`documento.py:848-854`). Datos en formato más nuevo → `ValueError`, 0 pasos, datos intactos (reproducido). Dentro de una llamada de herramienta, `Sesion.transaccion` lo funde en su paso o lo revierte.
+- **¿Subir la versión?** Sí, a 1.82 (S1).
+
+### Must fix
+- **M1 · `cuerpo` sin validar en el camino «documento» — reproducido.** `sdk.py:1698-1704` (`_doc_y_cuerpo`) pasa `cuerpo` tal cual y `documento.py:859` lo usa de clave. Con sesión se valida (`sesion.cuerpo(...)` → «No existe el cuerpo»); con documento no:
+  - Un objeto o una tupla como `cuerpo` (el error típico: pasar el cuerpo en vez de su id) se acepta, y desde ahí `Documento._instantanea` falla con `TypeError: keys must be str…`: **no anda deshacer, ningún cambio posterior ni guardar el archivo** (probado: `doc.deshacer()` y `proyecto.guardar` fallan). La persona pierde el trabajo de la sesión.
+  - Un id que no existe se acepta: 5 ids inventados × 1 MiB = 5,2 MB en el archivo; el tope deja de valer en suma. Un `int` se guarda y al reabrir queda como texto, huérfano.
+  - Arreglo (3 líneas, en `_doc_y_cuerpo` o en `fijar_datos_de_plugin`): con documento, `cuerpo` tiene que ser `str` y estar en `doc.estado_final.cuerpos`; si no, `ValueError`/`ErrorDocumento`. Test: objeto, id inexistente y que después `doc._instantanea()` siga andando.
+
+### Should fix
+- **S1 · Versión del SDK.** La rama deja `VERSION_SDK = "1.81"` (`sdk.py:36`) y el plugin declara `sdk_minimo="1.81"` (`omnicad_plugin_anotaciones.py:10`). En un 1.81 sin este cambio el plugin carga y cada «soltar» falla callado (`'Documento' object has no attribute 'doc'`, solo en el log): el trazo se ve y no se guarda. Subir a 1.82, sumar la capacidad a la tabla (`sdk.py:467`) y poner `sdk_minimo="1.82"`. No es Must porque 1.81 (18/12) no salió en ninguna versión publicada.
+- **S2 · Guardar en `cambio_deshecho` / `cambio_rehecho` borra el rehacer — reproducido.** Un manejador que guarda ahí deja `puede_rehacer() == False` tras cada Ctrl+Z (`documento.py:441`). El docstring y el README ahora permiten «eventos» en general: decir que en esos dos no (o rechazarlo). Anotaciones no lo hace (solo relee).
+
+### Nice (plugin Anotaciones)
+- `omnicad_plugin_anotaciones.py:221-228`: el trazo entra en `nota.hechos` antes de `_guardar`; si `guardar_datos` falla (p. ej. datos de formato más nuevo) queda dibujado y sin guardar, sin aviso. Guardar primero o deshacer el `append` y mostrar el renglón de aviso.
+- `:51-64`: lo que no valida al cargar se descarta y el próximo guardado lo borra del archivo (trazos de una versión futura). Sin `datos_version` declarado.
+- `:16`: `TOPE_JSON` copia el número de `TOPE_DATOS_PLUGIN` (regla 19); el SDK no lo expone.
+- Bien: topes de trazos, puntos y JSON antes de guardar (`:218-220`), validación canónica al cargar (`sdk_vista.validar`), texto a 60 letras, guarda solo en «soltar» (un paso por trazo), relee tras deshacer/rehacer.

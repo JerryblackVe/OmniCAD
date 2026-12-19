@@ -1,6 +1,6 @@
 ## Registro
 
-- **2026-12-19 · Traspaso E11 mouse real (f80f5ba4).** Hecho: Girar B-1302 OK, tríada B-1301 OK (B-1360), restricción repetida (B-1361), Superficie sin Patrón OK. Falta: 4) SDK pincel/Lienzo, 5) B-619. Worktree .worktrees/E11; pasos en evidencias/reportes_pc/2026-12-19_E11/.
+- **2026-12-19 · Traspaso E11 mouse real (f80f5ba4).** 1–5 hechos: B-1302/1301/P-572/P-573/P-179 OK. Fallas: B-1362 (alta, eje origen en Perfil giratorio), B-1363, B-1360, B-1361. Falta P-23e2 y P-579 en commit nuevo. Pasos: evidencias/reportes_pc/2026-12-19_E11/.
 - **2026-12-19 · B-1349.** `test_herramientas_del_grupo_solido` lista también `calibrate_canvas` y `edit_canvas` (las sumó P-179 al grupo «solido»). 81 pytest en test_api_solido, ruff OK.
 - **2026-12-19 · Re-chequeo Fable (`item/SDK-R1`).** R1 tope de `map_to_face` cuenta puntos, no filas; N1/N2 `face_point` de 2 o 4 números y ancla/punto de más de 1e6 dan error claro; N3 firmante sin nombre no confía. Tests en p76 y p516; ruff OK.
 - **2026-12-19 · Traspaso OmniCAD · Rojos, sin verificar y resto (Oracle) 5.** Listas, sin push: item/B-1097 (e71e541f). B-1058 y B-1302 ya en main. Sigue: Sin verificar restantes (casi todas piden Windows/Fusion/E11), Construir/Inspeccionar/Ensamblar/UI, ideas 6, 15, 7, 17.
