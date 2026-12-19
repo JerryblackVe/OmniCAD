@@ -438,12 +438,18 @@ class LienzoBaseMixin:
         if set(self._redundantes) != self._sobran_avisado:      # el aviso sale una vez por cambio, no en cada edición
             self._sobran_avisado = set(self._redundantes)
             if self._redundantes:
-                self.mensaje.emit(self._texto_sobran(self._redundantes))
+                self.aviso_suave.emit(self._aviso_sobran(self._redundantes))
 
-    def _texto_sobran(self, sobran):
-        nombres = [f"cota {self.b.cotas[i].nombre or TIPOS_COTA[self.b.cotas[i].tipo].lower()}" if i in self.b.cotas
-                   else f"{TIPOS_RESTRICCION[self.b.restricciones[i].tipo].lower()} ({i})" for i in sobran]
-        return f"Sobra (no quita ningún grado de libertad): {', '.join(nombres)}."
+    def _nombres_sobran(self, sobran):
+        return ", ".join(f"cota {self.b.cotas[i].nombre or TIPOS_COTA[self.b.cotas[i].tipo].lower()}" if i in self.b.cotas
+                         else f"{TIPOS_RESTRICCION[self.b.restricciones[i].tipo].lower()} ({i})" for i in sobran)
+
+    def _aviso_sobran(self, sobran):
+        """Aviso de 1 renglón (UX-9, ≤ 60 caracteres); el detalle sale con F5 (`texto_redundantes`)."""
+        if len(sobran) > 1:
+            return f"Sobran {len(sobran)}: borde naranja (F5 dice cuáles)"
+        texto = f"Sobra {self._nombres_sobran(sobran)}"
+        return texto if len(texto) <= 60 else texto[:59] + "…"
 
     def texto_redundantes(self):
         """Boceto bien resuelto pero sobre-definido (no hay contradicción): cuáles restricciones y cotas no quitan ningún
@@ -458,7 +464,7 @@ class LienzoBaseMixin:
             return ""
         self.seleccion = list(sobran)
         self._notificar_seleccion()
-        return f"{self._texto_sobran(sobran)[:-1]}. Quedó elegida: Supr la borra, y el boceto se mantiene igual."
+        return f"Sobra (no quita ningún grado de libertad): {self._nombres_sobran(sobran)}. Quedó elegida: Supr la borra, y el boceto se mantiene igual."
 
     def subrestringidas(self):
         """Buscar subrestringidos (Fusion: Find Under-Constrained): [(id, texto)] de la geometría que todavía se puede
@@ -690,10 +696,12 @@ class LienzoBaseMixin:
 
     def _ocultos(self):
         """(curvas, puntos) que no se ven —construcción o proyectadas apagadas, o las copias de un patrón que se
-        edita (BOC-60)—: tampoco se pueden capturar."""
+        edita (BOC-60)—: tampoco se pueden capturar. Las esquinas filosas de una estrella redondeada (BOC-84) tampoco:
+        no se dibujan, así que la ventana, el clic y la captura no las eligen."""
+        virtuales = frozenset(self._vertices_virtuales_estrella() or ())
         if self.mostrar["construccion"] and self.mostrar["proyectadas"] and not self.copias_en_edicion and not self.b.objetos \
                 and not self.b.props_curvas:
-            return frozenset(), frozenset()
+            return frozenset(), virtuales
         curvas = {c.id: c for c in self.b.curvas.values() if not self._visible(c)}
         vistos = {p for c in self.b.curvas.values() if c.id not in curvas for p in c.puntos()}
         ocultos = {p for c in curvas.values() for p in c.puntos()}
@@ -703,8 +711,8 @@ class LienzoBaseMixin:
         if self.b.objetos:
             from ..restricciones import objetos
             internos = {p for cid in objetos.indice(self.b) for p in self.b.curvas[cid].puntos()}
-            return frozenset(curvas), frozenset(ocultos - vistos | internos)
-        return frozenset(curvas), frozenset(ocultos - vistos)
+            return frozenset(curvas), frozenset(ocultos - vistos | internos | virtuales)
+        return frozenset(curvas), frozenset(ocultos - vistos | virtuales)
 
     def _clave_geometria(self):
         """Cambia cada vez que se resuelve el boceto o crece: las cachés de ayudas de dibujo se rearman solas. Lleva el

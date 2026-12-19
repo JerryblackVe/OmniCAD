@@ -221,8 +221,9 @@ def isolate_bodies(sesion, bodies: list[str] | None = None, restore: bool = Fals
              "de frente, encuadrar, encontrar en el timeline, terminar el boceto (finish: sale del editor y guarda; "
              "finish_with_auto_constrain: lo restringe automáticamente antes, y si no puede lo termina igual) o "
              "mostrar/ocultar las opciones de la paleta del boceto (perfil, cotas, proyectadas, construcción, rejilla, "
-             "forzar a la rejilla, corte, puntos y restricciones). Las opciones y finish solo están disponibles "
-             "mientras se edita ese boceto.")
+             "forzar a la rejilla, corte, puntos y restricciones). Perfil, cotas, proyectadas y construcción valen también "
+             "con el boceto terminado (se guardan en el documento y las dibuja el visor); las demás opciones y finish "
+             "solo están disponibles mientras se edita ese boceto.")
 def sketch_view(sesion, sketch: str,
                 action: Literal["edit", "select_plane", "look_at", "find_in_window", "find_in_timeline", "finish",
                                 "finish_with_auto_constrain",

@@ -547,6 +547,22 @@ def get_sketch_organization(sesion, sketch: str | None = None):
     return {"sketch": op.id, **organizacion(br.boceto)}
 
 
+@herramienta("list_vector_object_parts", "vectores", "Lista lo que hay dentro de un objeto del boceto (las capas y formas de un SVG o DXF, o "
+             "los miembros de un grupo), un nivel por vez y hasta un tope. Las partes se pueden elegir; para moverlas, el objeto va completo.")
+def list_vector_object_parts(sesion, object: int, limit: int = 200, sketch: str | None = None):
+    """
+    object: id del objeto (SVG/DXF, grupo o capa).
+    limit: cuántas partes devuelve como mucho (el total siempre se informa).
+    sketch: id o nombre del boceto; vacío = último boceto activo.
+    """
+    op, br = boceto_activo(sesion, sketch)
+    _exigir(br.boceto, [object])
+    if limit < 1:
+        raise error("INVALID_ARGUMENTS", "limit debe ser 1 o más.")
+    todas = ob.partes(br.boceto, object)
+    return {"sketch": op.id, "object": object, "total": len(todas), "parts": todas[:limit], "truncated": len(todas) > limit}
+
+
 @herramienta("isolate_vector_objects", "vectores", "Aísla objetos: oculta todo lo demás (también la geometría suelta) hasta restaurar. "
              "Sin objetos termina el aislamiento y devuelve la visibilidad que había.", modifica=True)
 def isolate_vector_objects(sesion, objects: list[int] | None = None, sketch: str | None = None):

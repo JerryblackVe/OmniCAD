@@ -3,6 +3,7 @@ from PySide6.QtWidgets import QInputDialog, QMenu
 
 from .. import api, deshabilitado
 from ..api.herramientas_navegador import datos_navegador
+from ..timeline import capas_boceto
 from ..timeline.aspectos_doc import caras_propias
 from .iconos import icono
 from . import navegador_boceto
@@ -57,9 +58,13 @@ ICONOS_MENU = {
     "Exportar DXF": "exportar",
     "Mirar a": "mirar_a",
     "Ocultar perfil": "ojo_no",
+    "Mostrar perfil": "ojo",
     "Mostrar cota": "cota",
+    "Ocultar cota": "ojo_no",
     "Ocultar las geometrías proyectadas": "ojo_no",
+    "Mostrar las geometrías proyectadas": "ojo",
     "Ocultar geometrías de construcción": "ojo_no",
+    "Mostrar geometrías de construcción": "ojo",
     "Editar calcomanía": "calcomania",
     "Editar lienzo": "lienzo",
     "Calibrar": "medir",
@@ -361,11 +366,17 @@ def vista_boceto(v, clave, accion, visible=None):
             return {"sketch": clave, "action": accion, "added": [s.descripcion for s in agregado]}
     elif accion in CAPAS_BOCETO:
         mb = v.modo_boceto
-        if not mb.activo or getattr(mb.datos.get("op"), "id", None) != clave:
+        capa = CAPAS_BOCETO[accion]
+        if mb.activo and getattr(mb.datos.get("op"), "id", None) == clave:
+            control = mb.paleta.checks[capa]
+            control.setChecked(not control.isChecked() if visible is None else visible)
+            return {"sketch": clave, "action": accion, "visible": control.isChecked()}
+        if capa not in capas_boceto.CAPAS:
             raise error("INVALID_ARGUMENTS", "Esta capa solo está disponible al editar el boceto elegido.")
-        control = mb.paleta.checks[CAPAS_BOCETO[accion]]
-        control.setChecked(not control.isChecked() if visible is None else visible)
-        return {"sketch": clave, "action": accion, "visible": control.isChecked()}
+        # P-23e2: fuera del editor la capa se guarda en el documento y la dibuja el visor general
+        if visible is None:
+            visible = not capas_boceto.visible(v.doc, v.doc.estado_final, clave, capa)
+        return {"sketch": clave, "action": accion, "visible": capas_boceto.fijar(v.doc, clave, capa, visible)}
     return {"sketch": clave, "action": accion}
 
 
@@ -416,13 +427,17 @@ def menu_boceto(v, item):
     m.addSeparator()
     mb = v.modo_boceto
     editando = mb.activo and getattr(mb.datos.get("op"), "id", None) == clave
-    for texto, opcion in (("Ocultar perfil", "profile"), ("Mostrar cota", "dimensions"),
-                           ("Ocultar las geometrías proyectadas", "projected"),
-                           ("Ocultar geometrías de construcción", "construction")):
-        a = m.addAction(texto, lambda _=False, k=opcion: vista_boceto(v, clave, k, k == "dimensions"))
-        a.setEnabled(editando)
-        a.setToolTip("Disponible al editar este boceto; el visor general todavía no dibuja todas sus capas."
-                     if not editando else "Cambia la misma opción de la paleta de boceto.")
+    for ver, ocultar, opcion in (("Mostrar perfil", "Ocultar perfil", "profile"),
+                                 ("Mostrar cota", "Ocultar cota", "dimensions"),
+                                 ("Mostrar las geometrías proyectadas", "Ocultar las geometrías proyectadas", "projected"),
+                                 ("Mostrar geometrías de construcción", "Ocultar geometrías de construcción",
+                                  "construction")):
+        capa = CAPAS_BOCETO[opcion]
+        ahora = (mb.paleta.checks[capa].isChecked() if editando
+                 else capas_boceto.visible(v.doc, v.doc.estado_final, clave, capa))
+        a = m.addAction(ocultar if ahora else ver, lambda _=False, k=opcion, nuevo=not ahora: vista_boceto(v, clave, k, nuevo))
+        a.setToolTip("Cambia la misma opción de la paleta de boceto." if editando
+                     else "Se guarda con el documento y se ve en el visor.")
     m.addAction("Mostrar/ocultar\tV", lambda: mostrar(v, [clave], clave in v.ocultos))
     m.addSeparator()
     m.addAction("Buscar en la ventana", lambda: vista_boceto(v, clave, "find_in_window"))

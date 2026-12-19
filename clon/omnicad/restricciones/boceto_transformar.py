@@ -30,13 +30,23 @@ class _Transformar:
             if isinstance(c, Texto) and c.id in mapa_c.values():
                 c.camino = mapa_c.get(c.camino)
         todo = {**mapa, **mapa_c}
+        regrupo = {}
         for r in origen.restricciones.values():
             if r.tipo not in ("fijo", "patron", "desfase") and set(r.entidades) <= set(todo):
-                self.agregar_restriccion(r.tipo, [todo[e] for e in r.entidades], copy.deepcopy(r.datos))
+                self.agregar_restriccion(r.tipo, [todo[e] for e in r.entidades], self._datos_copiados(r.datos, regrupo))
         copias = {k.id: self.agregar_cota(k.tipo, [todo[e] for e in k.entidades], k.expresion, copy.deepcopy(k.datos),
                                           k.referencia) for k in origen.cotas.values() if set(k.entidades) <= set(todo)}
         self._ligar_cotas_copiadas(origen, copias)
         return list(mapa_c.values()) + [q for p, q in mapa.items() if p in ids]
+
+    def _datos_copiados(self, datos, regrupo):
+        """Datos de la copia de una restricción. BOC-84: la copia de una estrella es otro grupo (el ícono es uno por grupo):
+        si no, comparte el de la original y se queda sin los suyos. `regrupo` = {grupo viejo: grupo nuevo} de esta copia."""
+        datos = copy.deepcopy(datos)
+        g = datos.get("grupo")
+        if g is not None:
+            datos["grupo"] = regrupo.setdefault(g, f"{str(g).rstrip('0123456789')}{self._nuevo_id()}")
+        return datos
 
     def _ligar_cotas_copiadas(self, origen, copias):
         """La copia de una cota que sigue a otra copiada («d1» o `igual_a`: el par de un chaflán) sigue a la copia
@@ -74,10 +84,11 @@ class _Transformar:
         if restricciones:
             todo = {**mapa, **mapa_c}
             gira = _cambia_orientacion(angulo)
+            regrupo = {}
             for r in list(self.restricciones.values()):
                 if r.tipo not in ("fijo", "patron", "desfase") and set(r.entidades) <= set(todo) and not (
                         gira and r.tipo in _ORIENTADAS):
-                    self.agregar_restriccion(r.tipo, [todo[e] for e in r.entidades], r.datos)
+                    self.agregar_restriccion(r.tipo, [todo[e] for e in r.entidades], self._datos_copiados(r.datos, regrupo))
             copias = {}
             for k in list(self.cotas.values()):
                 if set(k.entidades) <= set(todo) and not (gira and k.tipo in _COTAS_ORIENTADAS):

@@ -65,6 +65,7 @@ DEFECTOS = {
     "general/camara": "perspectiva",
     "general/tipo_orbita": "libre",
     "general/auto_mirar_boceto": True,
+    "modelo/parametros_pasos": True,         # H-68: cada medida de una operación nueva crea su parámetro (d1, d2…)
     "general/animar_vistas": True,           # transición de ~250 ms al cambiar de vista (ViewCube, Ajustar, boceto)
     "general/tamano_viewcube": "automatico",
     "inicio/vista": "cuadricula",               # pantalla de Inicio: cuadrícula o lista
@@ -467,6 +468,7 @@ PAGINAS = [
     ("avanzado", "general", "Avanzado", "Ajustes de vista y de agentes IA que se tocan poco; lo de cada día está en General", [
         ("general/animar_vistas", "Animar las transiciones de vista (ViewCube, Ajustar, mirar al boceto)", "check", None),
         ("general/espacio_repite", "La barra espaciadora repite el último comando", "check", None),
+        ("modelo/parametros_pasos", "Crear un parámetro (d1, d2…) por cada medida de una operación nueva", "check", None),
         ("general/puente_agentes", "Permitir que agentes IA controlen OmniCAD (MCP en vivo)", "check", None),
         ("general/puente_codigo", "Permitir también execute_code en vivo (congela la app mientras corre: como mucho 100 s)",
          "check", None),

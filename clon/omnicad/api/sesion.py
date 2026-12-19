@@ -44,6 +44,9 @@ class Sesion:
         # que la ventana arma sobre su propio documento (ella ya autoguarda) y en las de vista previa.
         self.autoguardado = autoguardado
         self._ultimo_autoguardado = None
+        if autoguardado:          # sesión real de MCP o CLI (no las de prueba): rige la preferencia guardada (H-68)
+            from .herramientas_preferencias import _ajustes, _valor
+            Documento.parametros_de_pasos = _valor(_ajustes(), "modelo/parametros_pasos")
 
     def autoguardar_si_toca(self):
         """Autoguardado (B-509): misma carpeta e intervalo (`general/autoguardado_min`) que la ventana. Lo llama

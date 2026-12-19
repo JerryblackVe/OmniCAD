@@ -27,6 +27,8 @@ def lz():
     lienzo.show()
     lienzo.mensajes = []
     lienzo.mensaje.connect(lienzo.mensajes.append)
+    lienzo.avisos_suaves = []
+    lienzo.aviso_suave.connect(lienzo.avisos_suaves.append)
     yield lienzo
     lienzo.close()
     lienzo.deleteLater()
@@ -341,15 +343,16 @@ def test_f5_avisa_lo_que_sobra_sin_pedirlo(lz):
         QApplication.processEvents()
         time.sleep(0.01)
     assert lz._redundantes == [repetida] and primera not in lz._redundantes
-    assert lz.mensajes[-1].startswith("Sobra") and lz.seleccion == []       # avisa, pero no toca lo elegido
+    assert lz.avisos_suaves[-1].startswith("Sobra") and lz.seleccion == []  # avisa, pero no toca lo elegido
+    assert len(lz.avisos_suaves[-1]) <= 60 and not lz.mensajes              # UX-9; y no pisa la paleta con un mensaje común
     lz.grab()                                                             # con el borde naranja no revienta
-    avisos = len(lz.mensajes)
+    avisos = len(lz.avisos_suaves)
     lz.resolver()                                                         # mismo sobrante tras otra edición: no repite el aviso
     lz.grab()
     while lz._redundantes is None and time.monotonic() < fin:
         QApplication.processEvents()
         time.sleep(0.01)
-    assert lz._redundantes == [repetida] and len(lz.mensajes) == avisos
+    assert lz._redundantes == [repetida] and len(lz.avisos_suaves) == avisos
     lz.b.restricciones.pop(repetida)
     lz.resolver()
     assert lz._redundantes is None                                        # otro estado: se vuelve a calcular
@@ -451,3 +454,28 @@ def test_b587_aviso_de_tangente_fuera_del_arco_cabe_en_la_barra():
     assert len(aviso_tangencias_fuera()) <= 45                                 # regla 14: 1 renglón, sin cortarse
     assert "círculo entero" in editor_boceto.DETALLE_RESTRICCION["r_tangente"]    # el detalle va al «?»
     assert "fuera del tramo" in aviso_tangencias_fuera([["a", "b"]])             # el agente conserva el texto completo
+
+
+def test_f5_aviso_corto_aunque_sobren_varias(lz):
+    """UX-9: el aviso que nadie pidió cabe en 1 renglón de 60 caracteres, con 1 vínculo o con varios."""
+    linea = _linea_inclinada(lz)
+    lz.b.agregar_restriccion("horizontal", [linea])
+    for _ in range(3):
+        lz.b.agregar_restriccion("horizontal", [linea])
+    lz.resolver()
+    sobran = lz.b.restricciones and [i for i in lz.b.restricciones][1:]
+    assert len(lz._aviso_sobran(sobran)) <= 60 and "3" in lz._aviso_sobran(sobran)
+    assert len(lz._aviso_sobran(sobran[:1])) <= 60
+
+
+def test_mensaje_suave_no_pisa_otro_mensaje():
+    """El aviso de lo que sobra espera su turno: si la barra ya muestra un mensaje, no lo tapa."""
+    from types import SimpleNamespace
+
+    from omnicad.ui.ventana import VentanaPrincipal as Ventana
+    visto = []
+    yo = SimpleNamespace(_t_mensaje=SimpleNamespace(isActive=lambda: bool(visto)),
+                         mensaje=lambda t, ms=5000: visto.append(t))
+    Ventana.mensaje_suave(yo, "uno")
+    Ventana.mensaje_suave(yo, "dos")
+    assert visto == ["uno"]

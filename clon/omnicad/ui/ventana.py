@@ -51,6 +51,7 @@ from ..nucleo.malla import caja_columnas
 from ..restricciones import Boceto
 from ..timeline import entidades as ent
 from ..timeline.aspectos_doc import colores_componentes
+from ..timeline import capas_boceto
 from ..timeline.documento import CalculoDiferido, Documento, ErrorDocumento
 from ..timeline.operaciones import OpBoceto, OpCongelada, OpImportarSTEP, propiedades_cuerpo
 from ..timeline.ops_chapa import es_patron_plano
@@ -387,6 +388,7 @@ class VentanaPrincipal(QMainWindow):
         from . import acciones_navegador
         self.navegador.menu_elemento = lambda item: acciones_navegador.menu(self, item)
         self.navegador.menu_boceto = lambda item: navegador_boceto.menu(self, item)
+        self.navegador.partes_boceto = lambda oid: navegador_boceto.partes(self, oid)
         self.navegador.filas_plugins = self._filas_plugins      # P-513: clic derecho de plugins (SDK 1.58)
         self.navegador.arbol.on_dejar_en_grupo = lambda o, d: navegador_boceto._mover_desde_arbol(self, o, d)
         self.navegador.arbol.on_dejar_cuerpos = lambda ids, g: acciones_navegador.mover_cuerpos(self, ids, g)
@@ -966,6 +968,7 @@ class VentanaPrincipal(QMainWindow):
         self.temporizador.start(p["general/autoguardado_min"] * 60_000)
         c.esquema_raton, c.invertir_zoom = p["general/raton"], p["general/invertir_zoom"]
         c.animar_vistas = p["general/animar_vistas"]
+        Documento.parametros_de_pasos = p["modelo/parametros_pasos"]
         modo = getattr(self, "modo_boceto", None)
         if modo is not None and modo.lienzo is not None:      # ayudas de dibujo: valen al instante en el boceto abierto
             from .editor_boceto import ajustes_inferencia
@@ -1533,6 +1536,11 @@ class VentanaPrincipal(QMainWindow):
         self._mostrar_estado(texto)
         self._t_mensaje.start(ms)
 
+    def mensaje_suave(self, texto, ms=5000):
+        """Como `mensaje`, pero sin pisar otro que todavía se ve (avisos que nadie pidió)."""
+        if not self._t_mensaje.isActive():
+            self.mensaje(texto, ms)
+
     def info_seleccion(self, texto):
         """Medidas de lo elegido abajo a la derecha, como Fusion ("1 línea de boceto | Longitud: 123.698 mm").
         Con texto vacío vuelve el resumen del documento."""
@@ -1961,14 +1969,17 @@ class VentanaPrincipal(QMainWindow):
             apariencias = {**apariencias, **{cid: estilo_asas.rgb("previa") for cid in nuevos_previa}}
         caras = self._caras_pintadas(estado, ocultos)
         # P-38: un boceto terminado que ningún paso usa muestra su perfil celeste y su construcción punteada
-        usados = set().union(*(o.dependencias() for o in self.doc.operaciones))
-        libres = frozenset(k for k in estado.bocetos if k not in usados)
+        libres = capas_boceto.libres(self.doc, estado)
+        capas = {k: c for k in estado.bocetos if (c := capas_boceto.elegidas(self.doc, k))}      # P-23e2
+        con_cotas = [br for k, br in estado.bocetos.items() if capas.get(k, {}).get("cotas") and k not in ocultos
+                     and k not in excluir]
         comp_activo = self.doc.componente_activo()      # ASM-9
         opacidad, opacidad_base = self._opacidades_aspecto(estado, comp_activo)
         for v in self.area.visores:
             v.opacidad = {**opacidad, **nuevos_previa}
-            v.bocetos_libres = libres
+            v.bocetos_libres, v.capas_bocetos = libres, capas
             v.set_modelo(estado, ocultos, excluir, apariencias)
+            v.set_cotas_bocetos(con_cotas)
             v.set_caras_pintadas(caras)
             v.set_opacidad_caras_aspecto(self._opacidad_caras_aspecto, opacidad_base)
         if self.panel is None or not self.panel.comando.SIN_OP:

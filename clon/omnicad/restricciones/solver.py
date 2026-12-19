@@ -22,13 +22,14 @@ enfoque estándar y propio:
 `auto_restringir` es la versión propia de AutoConstrain (SKT-AUTO-CONSTRAIN).
 """
 import math
+import time
 from dataclasses import dataclass, field
 
 import numpy as np
 
 from .. import nativo
 from ..hilos_blas import un_hilo
-from . import auto_candidatos
+from . import auto_candidatos, diario
 from .boceto import (CIRCULARES, ELIPTICAS, Arco, ArcoElipse, Circulo, Elipse, ErrorBoceto, Linea, Spline,
                      Cota, _numero, distancia_con_circulo, dominio, evaluar_primitiva, mas_cercano, primitivas_entidad,
                      puntos_primitiva, signos_cuadrante)
@@ -1641,9 +1642,14 @@ def resolver(boceto, valores_cotas=None, arrastrado=None, previo=None, menor_cam
     así un dibujo importado de miles de curvas no arma un sistema gigante (antes, 30 000 incógnitas pedían
     una matriz de 6,7 GB y fallaba).
     """
+    pedido = diario.entrada(boceto, valores_cotas, menor_cambio, quieta, tangentes) \
+        if arrastrado is None and diario.activo() else None     # P-22b: los arrastres no se graban
+    t0 = time.perf_counter()
     grupos = _grupos(boceto)
     r = _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referencia, grupos, quieta, tangentes)
     r.grupos = len(grupos)           # REN-01: el registro de uso anota cuántas partes independientes se resolvieron
+    if pedido is not None:
+        diario.anotar(pedido, r, time.perf_counter() - t0)
     return r
 
 

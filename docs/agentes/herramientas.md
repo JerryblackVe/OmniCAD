@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-526 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+530 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -14,8 +14,8 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 |---|---|---|
 | [documento](#grupo-documento) | 72 | Archivo, escena, timeline y deshacer. |
 | [parametros](#grupo-parametros) | 7 | Medidas con nombre que gobiernan el modelo. |
-| [boceto](#grupo-boceto) | 73 | Bocetos 2D: geometría, restricciones y cotas. |
-| [vectores](#grupo-vectores) | 37 | Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas. |
+| [boceto](#grupo-boceto) | 76 | Bocetos 2D: geometría, restricciones y cotas. |
+| [vectores](#grupo-vectores) | 38 | Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas. |
 | [solido](#grupo-solido) | 94 | Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones. |
 | [chapa](#grupo-chapa) | 18 | Chapa metálica: reglas, pestañas, dobladillo, plegar, desplegar, desgarro, patrón plano y DXF. |
 | [malla](#grupo-malla) | 22 | Mallas de triángulos: teselar, reparar, limpiar, reducir, remallar, suavizar, vaciar, cortar, combinar, separar y convertir a sólido (traer un .stl/.obj/.3mf/.ply: insert_file). |
@@ -681,7 +681,7 @@ Muestra solo los cuerpos elegidos; restore vuelve a mostrar todos. Guarda la vis
 
 ### `sketch_view`
 
-Opera el boceto en la ventana: editar, seleccionar su plano, mirar de frente, encuadrar, encontrar en el timeline, terminar el boceto (finish: sale del editor y guarda; finish_with_auto_constrain: lo restringe automáticamente antes, y si no puede lo termina igual) o mostrar/ocultar las opciones de la paleta del boceto (perfil, cotas, proyectadas, construcción, rejilla, forzar a la rejilla, corte, puntos y restricciones). Las opciones y finish solo están disponibles mientras se edita ese boceto.
+Opera el boceto en la ventana: editar, seleccionar su plano, mirar de frente, encuadrar, encontrar en el timeline, terminar el boceto (finish: sale del editor y guarda; finish_with_auto_constrain: lo restringe automáticamente antes, y si no puede lo termina igual) o mostrar/ocultar las opciones de la paleta del boceto (perfil, cotas, proyectadas, construcción, rejilla, forzar a la rejilla, corte, puntos y restricciones). Perfil, cotas, proyectadas y construcción valen también con el boceto terminado (se guardan en el documento y las dibuja el visor); las demás opciones y finish solo están disponibles mientras se edita ese boceto.
 
 - Modifica el documento: no.
 - Parámetros:
@@ -1053,6 +1053,9 @@ Bocetos 2D: geometría, restricciones y cotas.
 | [`extend_sketch_curve`](#extend_sketch_curve) | sí | Alarga una línea, un arco o una spline abierta hasta la siguiente intersección, desde el extremo más cercano al punto. |
 | [`split_sketch_curve`](#split_sketch_curve) | sí | Parte una curva en las intersecciones más cercanas al punto, como el editor; el punto debe caer sobre la curva. |
 | [`redefine_sketch_plane`](#redefine_sketch_plane) | sí | Redefine el plano o la cara de un boceto existente conservando curvas, restricciones y cotas. |
+| [`solver_journal_start`](#solver_journal_start) | no | Empieza a grabar en un archivo .jsonl cada resolución del solver de bocetos (el boceto antes de resolver, las cotas, las opciones y el resultado). |
+| [`solver_journal_stop`](#solver_journal_stop) | no | Deja de grabar el diario del solver y dice cuántas llamadas quedaron. |
+| [`solver_journal_replay`](#solver_journal_replay) | no | Vuelve a resolver cada llamada de un diario del solver y la compara con lo grabado (estado, grados de libertad y residuo). |
 
 ### `create_construction_plane`
 
@@ -2150,6 +2153,35 @@ Redefine el plano o la cara de un boceto existente conservando curvas, restricci
   - `body` (texto; opcional, por defecto `null`): cuerpo donde evaluar el selector de cara; omitido usa el único cuerpo, como create_sketch.
 - CLI: `omnicad call redefine_sketch_plane --doc pieza.omnicad sketch=… plane=…`
 
+### `solver_journal_start`
+
+Empieza a grabar en un archivo .jsonl cada resolución del solver de bocetos (el boceto antes de resolver, las cotas, las opciones y el resultado). No graba los arrastres del ratón. Se detiene solo a las 5000 llamadas. Sirve de corpus para comparar el solver con el de Rust.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `path` (texto; obligatorio): archivo .jsonl donde grabar (se crea la carpeta si falta).
+  - `append` (true/false; opcional, por defecto `false`): true agrega al final de un diario existente.
+  - `overwrite` (true/false; opcional, por defecto `false`): true permite vaciar un archivo que ya existe (sin append); por defecto un archivo existente da FILE_EXISTS.
+- CLI: `omnicad call solver_journal_start --doc pieza.omnicad path=…`
+
+### `solver_journal_stop`
+
+Deja de grabar el diario del solver y dice cuántas llamadas quedaron.
+
+- Modifica el documento: no.
+- Parámetros: ninguno.
+- CLI: `omnicad call solver_journal_stop --doc pieza.omnicad`
+
+### `solver_journal_replay`
+
+Vuelve a resolver cada llamada de un diario del solver y la compara con lo grabado (estado, grados de libertad y residuo). Devuelve cuántas coinciden, las diferencias y los tiempos. No cambia el documento abierto.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `path` (texto; obligatorio): archivo .jsonl grabado con solver_journal_start.
+  - `tolerance` (número; opcional, por defecto `1e-06`): residuo máximo en mm que se acepta al reproducir (por defecto 1e-6).
+- CLI: `omnicad call solver_journal_replay --doc pieza.omnicad path=…`
+
 ## Grupo vectores
 
 Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas.
@@ -2173,6 +2205,7 @@ Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas.
 | [`simplify_vector_object`](#simplify_vector_object) | sí | Simplificación conservadora opcional: quita líneas duplicadas y tramos colineales, conserva Bézier, cierres y agujeros e informa el desvío medido y su cota. |
 | [`select_vector_objects`](#select_vector_objects) | no | Selecciona objetos por id en la ventana, en el editor o en el visor principal. |
 | [`get_sketch_organization`](#get_sketch_organization) | no | Consulta la organización del boceto como la ve el navegador al editarlo: Geometrías, Textos, SVG / DXF y Grupos personalizados, con ids, nombres, visible, bloqueado y en perfiles. |
+| [`list_vector_object_parts`](#list_vector_object_parts) | no | Lista lo que hay dentro de un objeto del boceto (las capas y formas de un SVG o DXF, o los miembros de un grupo), un nivel por vez y hasta un tope. |
 | [`isolate_vector_objects`](#isolate_vector_objects) | sí | Aísla objetos: oculta todo lo demás (también la geometría suelta) hasta restaurar. |
 | [`move_vector_objects_to_group`](#move_vector_objects_to_group) | sí | Cambia la pertenencia de objetos a un grupo personalizado sin moverlos en pantalla; sin grupo los saca a la raíz. |
 | [`delete_vector_objects`](#delete_vector_objects) | sí | Elimina objetos con sus curvas, o solo el contenedor de un grupo personalizado (keep_contents) dejando sus objetos donde estaban. |
@@ -2392,6 +2425,17 @@ Consulta la organización del boceto como la ve el navegador al editarlo: Geomet
 - Parámetros:
   - `sketch` (texto; opcional, por defecto `null`): id o nombre del boceto; vacío = último boceto activo.
 - CLI: `omnicad call get_sketch_organization --doc pieza.omnicad`
+
+### `list_vector_object_parts`
+
+Lista lo que hay dentro de un objeto del boceto (las capas y formas de un SVG o DXF, o los miembros de un grupo), un nivel por vez y hasta un tope. Las partes se pueden elegir; para moverlas, el objeto va completo.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `object` (entero; obligatorio): id del objeto (SVG/DXF, grupo o capa).
+  - `limit` (entero; opcional, por defecto `200`): cuántas partes devuelve como mucho (el total siempre se informa).
+  - `sketch` (texto; opcional, por defecto `null`): id o nombre del boceto; vacío = último boceto activo.
+- CLI: `omnicad call list_vector_object_parts --doc pieza.omnicad object=…`
 
 ### `isolate_vector_objects`
 

@@ -154,8 +154,8 @@ def _barra(ventana, campo, texto):
     _mover(lz, 0, 20)
     avisos = []
     lz.mensaje.connect(avisos.append)
-    assert [c.clave for c in lz._campos_vivos()] == ["radio", "puntas"]
-    lz._activo = 0 if campo == "radio" else 1
+    assert [c.clave for c in lz._campos_vivos()] == ["radio", "angulo", "puntas"]
+    lz._activo = ("radio", "angulo", "puntas").index(campo)
     lz._editar_campo_vivo("")
     assert lz.entrada is not None and len(lz.entrada.campos) == 1
     lz.entrada.campos[0].setText(texto)
@@ -177,6 +177,15 @@ def test_radio_con_valor_raro_valido_dibuja_la_estrella(ventana, texto, esperado
     exterior = max((c for c in lz.b.curvas.values() if c.tipo == "circulo"), key=lambda c: c.radio)
     assert exterior.radio == pytest.approx(esperado)
     assert len(_lineas(lz)) == 10
+
+
+def test_giro_escrito_pone_la_primera_punta_en_ese_angulo(ventana):
+    """BOC-84: Radio, Ángulo y Puntas en la barra. Con el ratón a 90° y 0° escrito, la primera punta queda sobre el eje X."""
+    lz, avisos, fallos = _barra(ventana, "angulo", "0")
+    _sin_rotura(ventana, lz, avisos, fallos)
+    assert not avisos and lz.entrada is None and len(_lineas(lz)) == 10
+    assert any(abs(p.x - 20) < 1e-6 and abs(p.y) < 1e-6 for p in lz.b.puntos.values())      # punta en (20; 0)
+    assert not any(abs(p.x) < 1e-6 and abs(p.y - 20) < 1e-6 for p in lz.b.puntos.values())  # no la que marcaba el ratón
 
 
 @pytest.mark.parametrize("texto", ["0", "-5", "1000000000"])

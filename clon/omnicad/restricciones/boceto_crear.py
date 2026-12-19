@@ -153,6 +153,33 @@ def redondeos_estrella(radio, interior, puntas, r_punta, r_valle):
     return r_punta * tope / usado, r_valle * tope / usado
 
 
+def contorno_estrella_redondeado(esquinas, r_punta, r_valle, pasos=6):
+    """BOC-84: el contorno de la estrella con las puntas (índices pares) y los valles (impares) redondeados, para la
+    vista previa: solo geometría, sin restricciones ni solver. Una esquina sin redondeo o degenerada queda filosa."""
+    n, salida = len(esquinas), []
+    for k, v in enumerate(esquinas):
+        radio = r_punta if k % 2 == 0 else r_valle
+        a, z = esquinas[k - 1], esquinas[(k + 1) % n]
+        u, w = (a[0] - v[0], a[1] - v[1]), (z[0] - v[0], z[1] - v[1])
+        lu, lw = math.hypot(*u), math.hypot(*w)
+        cos = (u[0] * w[0] + u[1] * w[1]) / (lu * lw) if lu and lw else 1.0
+        theta = math.acos(max(-1.0, min(1.0, cos)))
+        if not radio or theta < 1e-6 or theta > math.pi - 1e-6:
+            salida.append(v)
+            continue
+        t = radio / math.tan(theta / 2)                       # del vértice a los puntos de tangencia
+        p1 = (v[0] + u[0] / lu * t, v[1] + u[1] / lu * t)
+        p2 = (v[0] + w[0] / lw * t, v[1] + w[1] / lw * t)
+        bis = (u[0] / lu + w[0] / lw, u[1] / lu + w[1] / lw)
+        lb = math.hypot(*bis)
+        c = (v[0] + bis[0] / lb * radio / math.sin(theta / 2), v[1] + bis[1] / lb * radio / math.sin(theta / 2))
+        a1, a2 = math.atan2(p1[1] - c[1], p1[0] - c[0]), math.atan2(p2[1] - c[1], p2[0] - c[0])
+        da = (a2 - a1 + math.pi) % (2 * math.pi) - math.pi        # el arco corto
+        salida += [(c[0] + radio * math.cos(a1 + da * i / pasos), c[1] + radio * math.sin(a1 + da * i / pasos))
+                   for i in range(pasos + 1)]
+    return salida
+
+
 def _agrupar_estrella(b, antes, ls):
     """Las restricciones nuevas de la estrella, en un grupo: la ventana dibuja un glifo por tipo (B-496)."""
     for k in b.restricciones.keys() - antes:

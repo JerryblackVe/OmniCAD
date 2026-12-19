@@ -1,7 +1,7 @@
 # Organización de objetos en el boceto
 
 Cómo se organizan geometrías, textos, SVG/DXF y grupos dentro de un boceto, y cómo seguirlo. Pendientes: solo en
-`docs/seguimiento/` (H-70, H-71). Pedido original: [plan_boceto_organizar.md](plan_boceto_organizar.md).
+`docs/seguimiento/`. Pedido original: [plan_boceto_organizar.md](plan_boceto_organizar.md).
 
 ## Modelo de datos (sin Qt)
 
@@ -52,6 +52,7 @@ Cómo se organizan geometrías, textos, SVG/DXF y grupos dentro de un boceto, y 
 | `group_vector_objects` / `ungroup_vector_object` | Crear y desarmar grupos |
 | `move_vector_objects_to_group` | Cambiar la pertenencia (sin grupo = a la raíz) |
 | `delete_vector_objects` | Eliminar con contenido o solo el contenedor (`keep_contents`) |
+| `list_vector_object_parts` | Lo que hay dentro de un objeto (capas y formas de un SVG o DXF), un nivel por vez y con tope |
 | `isolate_vector_objects` | Aislar; sin objetos, restaurar |
 | `transform_vector_objects` | Mover, girar, escalar y reflejar (`scale_x=-1`); acepta miembros de un grupo |
 | `duplicate_vector_objects`, `select_vector_objects`, `align_vector_objects` | Ya existían; se reutilizan |
@@ -60,7 +61,9 @@ Cómo se organizan geometrías, textos, SVG/DXF y grupos dentro de un boceto, y 
 
 - `ui/navegador.py` (`_ramas_boceto`, `actualizar_boceto`): al editar un boceto, su fila dice «— En edición» y
   muestra las cuatro categorías con contador; un grupo lista a sus miembros (clave `bg:<grupo>:<id>`). Fuera del
-  boceto la rama desaparece. El buscador ahora filtra en todos los niveles.
+  boceto la rama desaparece. El buscador ahora filtra en todos los niveles. Las capas y formas de un SVG o DXF
+  no se arman con el árbol: la fila trae «…» y al abrirla pide `partes_boceto` (hasta 200 por nivel; clave
+  `bg:<padre>:<id>`, igual que los miembros de un grupo).
 - `ui/navegador_boceto.py`: selección sincronizada en los dos sentidos, ojo, renombrar en el lugar y los menús del
   clic derecho (objeto, grupo, curva suelta, categoría y área vacía). Las acciones que no aplican quedan grisadas con
   su motivo. Llama a las mismas funciones de `objetos.py` que la API.

@@ -42,6 +42,8 @@ from .editor_boceto_comun import (pasos_segun_zoom,
     vertices_estrella,
 )
 
+from ..restricciones.boceto_crear import contorno_estrella_redondeado, redondeos_estrella
+
 # B-1056: los tipos de enganche que son un punto del modelo (`timeline/enganche.py`): se resaltan llenos
 _PUNTOS_MODELO = ("centro", "extremo", "punto", "vertice", "origen", "construccion")
 
@@ -878,8 +880,12 @@ class LienzoDibujoMixin:
             elif h == "estrella" and math.dist(a, cur) > 1e-9:
                 r = math.dist(a, cur)
                 try:
-                    esquinas = vertices_estrella(a, r, int(self.opciones["puntas_estrella"]),
-                                                 math.atan2(cur[1] - a[1], cur[0] - a[0]), self._interior_estrella(r))
+                    puntas, interior = int(self.opciones["puntas_estrella"]), self._interior_estrella(r)
+                    esquinas = vertices_estrella(a, r, puntas, math.atan2(cur[1] - a[1], cur[0] - a[0]), interior)
+                    if self.opciones["redondeo_puntas"] or self.opciones["redondeo_valles"]:     # BOC-84: la previa ya redondeada
+                        esquinas = contorno_estrella_redondeado(
+                            esquinas, *redondeos_estrella(r, interior, puntas, self.opciones["redondeo_puntas"],
+                                                          self.opciones["redondeo_valles"]))
                 except ErrorBoceto:
                     esquinas = []                       # un salto que no entra: el clic lo dice; acá no hay previa
                 self._dibujar_polilinea(p, esquinas + esquinas[:1])

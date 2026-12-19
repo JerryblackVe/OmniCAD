@@ -274,6 +274,22 @@ def unidades(b):
     return salida
 
 
+def partes(b, oid):
+    """H-70: los objetos que hay dentro de uno (un SVG o DXF: capas y formas; un grupo: sus miembros), de un nivel. Se
+    pide al abrir la fila, no al armar el navegador: un SVG puede traer miles. Lo interno se elige (visor y navegador)
+    y se mueve con su propia matriz: las curvas y los puntos no se tocan, así el contorno y el relleno no se rompen."""
+    if oid not in b.objetos:
+        raise _error(f"No existe el objeto {oid}.")
+    filas = []
+    for h in b.objetos[oid]["entidades"]:
+        if h in b.objetos:
+            o = b.objetos[h]
+            filas.append({"id": h, "name": o["nombre"], "visible": o["visible"], "locked": o["bloqueado"],
+                          "in_profiles": o.get("perfiles", True),
+                          "parts": sum(1 for x in o["entidades"] if x in b.objetos), "curves": len(curvas(b, [h]))})
+    return filas
+
+
 def nombre_curva(b, cid):
     c = b.curvas[cid]
     return b.props_curvas.get(cid, {}).get("nombre") or f"{NOMBRES_CURVA.get(c.tipo, 'Curva')} {cid}"
