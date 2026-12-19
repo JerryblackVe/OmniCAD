@@ -162,7 +162,8 @@ def _arranque_linux(argv, confinar):
     comando = [str(exe), *argv[1:]]
     clave = (str(exe), str(codigo))
     if clave not in _SONDEOS_LINUX:
-        prueba = aislamiento.envolver_python(trabajo, [comando[0], "-c", "import omnicad.sdk_anfitrion"],
+        sondeo = [comando[0], "--sondeo-anfitrion"] if frozen else [comando[0], "-c", "import omnicad.sdk_anfitrion"]   # B-1328
+        prueba = aislamiento.envolver_python(trabajo, sondeo,
                                              [str(p) for p in lecturas], pythonpath)
         try:
             _SONDEOS_LINUX[clave] = subprocess.run(prueba, capture_output=True, timeout=30).returncode == 0
