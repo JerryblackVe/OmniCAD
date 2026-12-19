@@ -204,3 +204,16 @@ def test_b1105_arrastrar_un_boton_de_la_tira_cambia_el_orden():
         ["extruir", "medir", "vaciado"],        # del último al principio
         ["vaciado", "extruir", "medir"],        # en el vacío, después del último
         ["medir", "vaciado", "extruir"]]        # sobre sí mismo: nada cambia
+
+
+def test_b1298_las_herramientas_sin_icono_reservan_el_hueco(qapp):
+    """Preferencias › Cinta: «Abrir» y «Acerca de» no traían ícono y su texto quedaba más a la izquierda; ahora toda fila
+    lleva un ícono (el hueco es transparente) y la columna queda alineada."""
+    from omnicad.ui.pagina_cinta import PaginaCinta
+    pagina = PaginaCinta({})            # sin acciones de la ventana: ninguna herramienta trae ícono propio
+    items = [pagina.lista.item(i) for i in range(pagina.lista.count())]
+    claves = {it.data(Qt.UserRole) for it in items}
+    assert {"abrir", "acerca"} <= claves
+    assert all(not it.icon().isNull() for it in items)
+    imagen = items[0].icon().pixmap(24, 24).toImage()
+    assert imagen.size().width() == 24 and imagen.pixelColor(12, 12).alpha() == 0

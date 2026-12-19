@@ -5,7 +5,7 @@ toolbar» de Fusion). Guarda la preferencia `cinta/personal` (ver `api/cinta_per
 herramientas `set_ribbon_section` / `reset_ribbon`.
 """
 from PySide6.QtCore import QSignalBlocker, QSize, Qt, Signal
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu,
                                QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
@@ -191,7 +191,11 @@ class PaginaCinta(QWidget):
     # --- interno
     def _icono(self, clave):
         a = self._acciones.get(clave)
-        return a.icon() if a is not None else QIcon()
+        if a is not None and not a.icon().isNull():
+            return a.icon()
+        hueco = QPixmap(24, 24)         # B-1298: sin ícono, el hueco transparente alinea el texto con el resto de la columna
+        hueco.fill(Qt.transparent)
+        return QIcon(hueco)
 
     def _actual(self):
         return self.seccion.currentData()
