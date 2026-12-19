@@ -1316,7 +1316,7 @@ class ModoBoceto(QObject):
             ayuda = HERRAMIENTAS.get(herramienta, ("", DETALLE_RESTRICCION.get(herramienta)
                                                    or AYUDA_RESTRICCION.get(herramienta, "")))[1]
             visible = (atajo or "").replace("Shift", "Mayúsculas")
-            a.setToolTip(f"<b>{texto}</b><br>{ayuda}" + (f"<br><span style='color:#bbbbbb'>{visible}</span>" if atajo else ""))
+            a.setToolTip(f"<b>{texto}</b><br>{ayuda}" + (f"<br>{visible}" if atajo else ""))
             a.setProperty("ayuda", ayuda)
             if atajo:
                 a.setShortcut(QKeySequence(atajo))

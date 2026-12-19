@@ -167,6 +167,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Ayuda:** en los globos de los comandos, la tecla y el aviso «Pulse … para obtener más ayuda» ya no son grises fijos: usan el color de texto del tema y se leen en los nueve.
 - **Ayuda:** si cambiás o quitás la tecla de «Ayuda del comando», los globos y los menús usan la tecla nueva (antes seguían diciendo y respondiendo a Ctrl+/).
 - **Bocetos › elipse tangente a un lado prolongado:** una elipse que ya es tangente a la prolongación de las líneas de un polígono se resuelve sin cambios; antes decía «Revisá las últimas restricciones» y movía todo.
 - **Bocetos › Perfil giratorio:** con «Arista recta o eje» ahora se puede elegir un eje del origen o de construcción como eje del giro (antes el clic se ignoraba si el cuerpo, como un barril, no tiene aristas rectas).
