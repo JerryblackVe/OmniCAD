@@ -925,8 +925,10 @@ tarjeta, el campo arranca con lo que la persona guardó en esa preferencia (la c
 lugar del valor de `PARAMS`; al **editar** un paso manda lo que ese paso guardó. Si el valor guardado ya no sirve (una
 opción que no está, un entero fuera de `minimo`-`maximo`) o el plugin no está activo, queda el de `PARAMS`. Al cargar se
 comprueba que la preferencia exista, que su valor sea del tipo del campo (número en una medida, `int` en un entero, `bool`
-en una casilla, `str` en un texto u opciones) y que no sea de tipo «secreto» ni «carpeta»: si no, el plugin no carga y el
-error lo dice. Solo cambia con qué valor arranca la tarjeta: MCP y CLI siguen mandando los parámetros que reciben. Un
+en una casilla, `str` en un texto u opciones) y que no sea de tipo «secreto» ni «carpeta». En un campo `opciones`, el valor por
+defecto de la preferencia (y todas las `opciones` de una preferencia «lista») tienen que ser opciones del campo; en un `entero`, el valor
+por defecto cae entre `minimo` y `maximo`. Si no, el plugin no carga y el error lo dice. Vale igual en `plugin.accion`.
+`describe_plugin_card` muestra `initial_from` en cada campo. Solo cambia con qué valor arranca la tarjeta: MCP y CLI siguen mandando los parámetros que reciben. Un
 campo de `PARAMS` no se llama `nombre` (choca con el de la operación).
 
 - **Mientras la tarjeta está abierta:** `plugin.comando(…, vista=funcion)` (y `plugin.accion(…, vista=funcion)`).

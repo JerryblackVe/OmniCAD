@@ -36,7 +36,10 @@ def _plugin(campos):
     plugin.preferencia("capas", "Capas", 3)
     plugin.preferencia("chaflan", "Chaflán", False)
     plugin.preferencia("rotulo", "Nombre", "A")
-    plugin.preferencia("modo", "Modo", "a", tipo="lista", opciones=["a", "b", "c"])
+    plugin.preferencia("modo", "Modo", "a", tipo="lista", opciones=["a", "b"])
+    plugin.preferencia("libre", "Libre", "a")
+    plugin.preferencia("otra", "Otra", "z")
+    plugin.preferencia("grande", "Grande", 50)
     plugin.preferencia("token", "Token", "", tipo="secreto")
     plugin.preferencia("carpeta", "Carpeta", "", tipo="carpeta")
     plugin.operacion(_Corte)
@@ -105,11 +108,10 @@ def test_con_lo_guardado_arranca_con_lo_guardado(cargado):
 
 def test_un_valor_que_el_campo_no_admite_deja_el_de_params(monkeypatch, tmp_path):
     monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path)
-    plugin = _plugin(_campos(capas={"inicial_de": "capas", "maximo": 4}, modo={"opciones": {"a": "A", "b": "B"},
-                                                                          "inicial_de": "modo"}))
+    plugin = _plugin(_campos(capas={"inicial_de": "capas", "maximo": 4}, modo={"inicial_de": "libre"}))
     monkeypatch.setattr(sdk, "CARGADOS", {"unionp565": plugin})
     monkeypatch.setitem(_DECL, "d", sdk._validar_comandos(plugin)[TIPO])
-    sdk.guardar_preferencias("unionp565", {"capas": 8, "modo": "c"})     # 8 pasa el máximo y «c» no es una opción
+    sdk.guardar_preferencias("unionp565", {"capas": 8, "libre": "c"})     # 8 pasa el máximo y «c» no es una opción
     assert _iniciales() == {"holgura": "0.10 mm", "capas": 3, "con_chaflan": False, "rotulo": "A", "modo": "a"}
 
 
@@ -160,3 +162,63 @@ def test_la_tarjeta_real_arranca_con_la_preferencia_y_el_paso_guarda_lo_aceptado
             v.panel.cancelar()
         v.doc.modificado = False
         v.close()
+
+
+# ---------------------------------------------------------------- lo que revisó Opus: acciones, valores imposibles, describe, una lectura
+def _con_accion(campos, valores):
+    plugin = sdk.Plugin(2)
+    plugin.preferencia("token", "Token", "", tipo="secreto")
+    plugin.preferencia("holgura_calibrada", "Holgura", 0.1)
+    plugin.preferencia("capas", "Capas", 3)
+
+    @plugin.accion("marcar", "Marcar", campos, ayuda="Prueba.", valores=valores)
+    def _marcar(sesion, valores):
+        return None
+    plugin.id = "unionp565"
+    return plugin
+
+
+def test_una_accion_tambien_se_valida():
+    """Sacar `_validar_inicial_de` de `_validar_acciones` deja pasar un secreto en la tarjeta: este test lo ve."""
+    secreto = [("clave", "Clave", "texto", {"inicial_de": "token"})]
+    with pytest.raises(ValueError, match="no sirve para un campo"):
+        sdk._validar_acciones(_con_accion(secreto, {"clave": ""}), "unionp565", set())
+    with pytest.raises(ValueError, match="no es una preferencia de este plugin"):
+        sdk._validar_acciones(_con_accion([("h", "H", "longitud", {"inicial_de": "otra"})], {"h": "0.1"}), "unionp565", set())
+
+
+def test_la_tarjeta_de_una_accion_arranca_con_la_preferencia(monkeypatch, tmp_path):
+    monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path)
+    plugin = _con_accion([("holgura", "Holgura", "longitud", {"inicial_de": "holgura_calibrada"})], {"holgura": "0.10 mm"})
+    monkeypatch.setattr(sdk, "CARGADOS", {"unionp565": plugin})
+    sdk.guardar_preferencias("unionp565", {"holgura_calibrada": 0.15})
+    tipo = "plugin_unionp565__marcar"
+    comando = crear_comando(tipo, sdk._validar_acciones(plugin, "unionp565", set())[tipo])()
+    assert {c.clave: c.defecto for c in comando.campos(ContextoComando(Documento()))}["holgura"] == 0.15
+
+
+@pytest.mark.parametrize("campo, motivo", [
+    (("modo", "M", "opciones", {"opciones": {"a": "A", "b": "B"}, "inicial_de": "otra"}), "da valores que el campo no tiene"),   # defecto «z»
+    (("modo", "M", "opciones", {"opciones": {"a": "A"}, "inicial_de": "modo"}), "da valores que el campo no tiene"),             # la lista admite «b»
+    (("capas", "C", "entero", {"maximo": 10, "inicial_de": "grande"}), "fuera de «minimo» y «maximo»"),                         # defecto 50
+])
+def test_un_inicial_de_que_nunca_se_aplica_se_rechaza(campo, motivo):
+    with pytest.raises(ValueError, match=motivo):
+        sdk._validar_comandos(_plugin([campo]))
+
+
+def test_describe_plugin_card_dice_con_que_arranca_cada_campo(cargado, monkeypatch):
+    from omnicad import api
+    monkeypatch.setitem(sdk.COMANDOS_VISUALES, TIPO, _DECL["d"])
+    r = api.llamar(api.Sesion(), "describe_plugin_card", {"command": TIPO})
+    assert r["ok"], r
+    assert {f["key"]: f["initial_from"] for f in r["result"]["fields"]} == {
+        "holgura": "holgura_calibrada", "capas": "capas", "con_chaflan": "chaflan", "rotulo": "rotulo", "modo": "modo"}
+
+
+def test_las_preferencias_se_leen_una_sola_vez_por_tarjeta(cargado, monkeypatch):
+    llamadas = []
+    original = sdk.preferencias_de
+    monkeypatch.setattr(sdk, "preferencias_de", lambda nombre: llamadas.append(nombre) or original(nombre))
+    assert len(_iniciales()) == 5          # cinco campos con `inicial_de`
+    assert llamadas == ["unionp565"]

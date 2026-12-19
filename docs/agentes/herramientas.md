@@ -7088,7 +7088,7 @@ Manda a los plugins eventos de puntero o teclado como los de la vista y el bocet
 
 ### `describe_plugin_card`
 
-Cómo es la tarjeta de un comando de plugin: sus campos con tipo y paso (SDK 1.55: las tarjetas con muchos campos se arman en pasos, de 1 a 4) y el comando que se abre al aceptarla (`next`, encadenado). Los pasos y el encadenado ordenan la ventana: por MCP y CLI se manda cada comando con todos sus campos juntos. No cambia el diseño.
+Cómo es la tarjeta de un comando de plugin: sus campos con tipo y paso (SDK 1.55: las tarjetas con muchos campos se arman en pasos, de 1 a 4) y el comando que se abre al aceptarla (`next`, encadenado). Los pasos y el encadenado ordenan la ventana: por MCP y CLI se manda cada comando con todos sus campos juntos. Cada campo trae `initial_from`: la preferencia del plugin con la que arranca al crear la tarjeta (SDK 1.84), o null. No cambia el diseño.
 
 - Modifica el documento: no.
 - Parámetros:

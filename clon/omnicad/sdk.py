@@ -2238,10 +2238,18 @@ def _validar_inicial_de(plugin, nombre, campos):
         if pref not in plugin._preferencias:
             raise ValueError(f"{nombre}, campo «{clave}»: «inicial_de» nombra «{pref}», que no es una preferencia de este "
                              f"plugin (tiene: {', '.join(plugin._preferencias) or 'ninguna'})")
-        valor = plugin._preferencias[pref][1]
-        if type(valor) not in _INICIAL_DE[tipo] or plugin._pref_tipos.get(pref, {}).get("tipo") in ("secreto", "carpeta"):
+        valor, extra = plugin._preferencias[pref][1], plugin._pref_tipos.get(pref, {})
+        if type(valor) not in _INICIAL_DE[tipo] or extra.get("tipo") in ("secreto", "carpeta"):
             raise ValueError(f"{nombre}, campo «{clave}»: la preferencia «{pref}» no sirve para un campo «{tipo}» "
                              "(mismo tipo de valor, y no «secreto» ni «carpeta»)")
+        opciones = extras.get("opciones")           # lo que la tarjeta nunca podría mostrar se rechaza al cargar
+        if tipo == "opciones" and isinstance(opciones, dict) and (
+                valor not in opciones or not set(extra.get("opciones", ())) <= set(opciones)):
+            raise ValueError(f"{nombre}, campo «{clave}»: la preferencia «{pref}» da valores que el campo no tiene "
+                             f"(su valor por defecto y sus opciones son opciones de «{clave}»: {', '.join(opciones)})")
+        if tipo == "entero" and not extras.get("minimo", 0) <= valor <= extras.get("maximo", 100000):
+            raise ValueError(f"{nombre}, campo «{clave}»: el valor por defecto de «{pref}» ({valor}) cae fuera de "
+                             "«minimo» y «maximo» del campo")
 
 
 def _validar_pasos(nombre, campos):
