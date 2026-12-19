@@ -179,6 +179,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Tarjetas de Empalme y Vaciado:** la tarjeta de Empalme ya no tiene una caja vacía bajo Radio («Otros conjuntos» está en «Más opciones»; 515 → 426 px de alto) y el Aceptar apagado se ve gris en todos los temas, no verde.
 - **Letra grande en la cinta:** con la letra al 150 % el botón «DISEÑO» (y los de DIBUJO y RENDERIZAR) se ve entero en vez de «DIS…».
 - **Tarjetas y diálogos:** Cancelar queda siempre a la izquierda de Aceptar (antes, en muchos comandos y diálogos estaba al revés según el sistema). En Suprimir, Fijar componente, Material físico, Reconocer funciones y similares, Aceptar queda gris hasta elegir lo obligatorio y dice «Elegí: …».
 - **Boceto › Redefinir plano:** un boceto hecho sobre una cara (plana o curva) ahora se puede pasar a otro plano; antes avisaba un error y no cambiaba nada.

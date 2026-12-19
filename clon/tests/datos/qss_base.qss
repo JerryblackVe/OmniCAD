@@ -159,6 +159,7 @@ QComboBox[lista_corta="true"] { combobox-popup: 0; }
 #panel_comando QLineEdit, #panel_comando QComboBox, #panel_comando QSpinBox { padding: 4px 8px; border-radius: 6px; }
 #panel_comando QPushButton { border-radius: 6px; border: 1px solid #353e48; background: #303740; padding: 5px 14px; }
 #panel_comando #boton_primario { background: #10b981; color: #0f231e; border: 1px solid #10b981; }
+#panel_comando #boton_primario:disabled { background: #171b21; color: #aab4c0; border: 1px solid #2a323d; }
 #panel_comando QLineEdit[error_aspecto="true"] { border-color: #f87171; background: #5c2429; }
 #panel_comando QScrollArea, #panel_comando QScrollArea > QWidget > QWidget { background: transparent; }
 #panel_flotante QScrollArea, #panel_flotante QScrollArea > QWidget > QWidget { background: transparent; }
