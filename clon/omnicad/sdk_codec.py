@@ -4,6 +4,7 @@ JSON con marcas: tuplas, bytes, conjuntos, dataclasses del SDK (lista cerrada), 
 (BREP binario) y funciones o clases del plugin por número (`$fn`, `$k`). Un nombre de clase que no está en la lista
 cerrada no se crea nunca: el hijo no elige qué se instancia del lado de OmniCAD. Sin Qt."""
 import base64
+import contextlib
 import dataclasses
 import json
 import sys
@@ -101,6 +102,16 @@ class Identidad:
                 raise ErrorCodec("Orientación de forma inválida") from exc
 
 
+@contextlib.contextmanager
+def _hondura():
+    """B-1367: una lista metida en otra miles de veces no es un plugin roto a medias: es un dato que no se puede mandar. Sin esto
+    salía un `RecursionError` crudo (el anfitrión ya lo atajaba, pero el mensaje no decía nada)."""
+    try:
+        yield
+    except RecursionError:
+        raise ErrorCodec("Los datos están metidos unos dentro de otros a demasiada hondura") from None
+
+
 def codificar(x, cuando_funcion=None, cuando_clase=None, cuando_objeto=None, identidad=None):
     """`cuando_funcion(f)` y `cuando_clase(c)` devuelven el número con que el otro lado las nombra (o None si no se
     permite mandarlas). `cuando_objeto(o)`: (nombre, {atributo: valor}) de un objeto de OmniCAD que viaja como copia
@@ -155,7 +166,8 @@ def codificar(x, cuando_funcion=None, cuando_clase=None, cuando_objeto=None, ide
             return {"$fn": n}
         raise ErrorCodec(f"No se puede mandar un {type(v).__name__}")
 
-    return cod(x)
+    with _hondura():
+        return cod(x)
 
 
 def decodificar(x, funcion=None, clase=None, objeto=None, referencia=None, identidad=None):
@@ -217,11 +229,13 @@ def decodificar(x, funcion=None, clase=None, objeto=None, referencia=None, ident
             return clase(v["$k"])
         return {k: dec(i) for k, i in v.items()}
 
-    return dec(x)
+    with _hondura():
+        return dec(x)
 
 
 def a_bytes(mensaje):
-    datos = json.dumps(mensaje, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    with _hondura():
+        datos = json.dumps(mensaje, separators=(",", ":"), allow_nan=False).encode("utf-8")
     if len(datos) > TOPE_MENSAJE:
         raise ErrorCodec("Mensaje demasiado grande")
     return len(datos).to_bytes(4, "big") + datos
@@ -238,4 +252,5 @@ def leer_mensaje(flujo):
     datos = flujo.read(n)
     if len(datos) < n:
         return None
-    return json.loads(datos)
+    with _hondura():
+        return json.loads(datos)
