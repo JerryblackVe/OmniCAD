@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-19 · R2 de Fable (SDK-R2).** `api/registro.py`: tope de 2 M elementos por argumento (cuenta un nivel de anidado) antes de `_convertir`; `map_to_face` exige `ndim==2` y `shape[1]==ancho`. Arreglado `test_api_modificar` (quedó viejo con P-76 F1). Tests en p76.
 - **2026-12-19 · Tope de map_to_face (SDK-R2).** El tope barato `len(points)` va antes de convertir la lista (50 M de filas ya no se convierten para rechazarlas). Comprobado: Patrones PRO repite en círculo un cuerpo de superficie (test_patrones_pro).
 - **2026-12-19 · P-579.** Tarjeta de cada plugin con «Firma: …», botón «Firmantes…» en Archivo › Plugins y página «Firmantes de confianza» en Preferencias (agregar, quitar con confirmación). `ui/pagina_firmantes.py`; 5 pytest; ruff OK.
 - **2026-12-19 · B-1349.** `test_herramientas_del_grupo_solido` lista también `calibrate_canvas` y `edit_canvas` (las sumó P-179 al grupo «solido»). 81 pytest en test_api_solido, ruff OK.

@@ -1784,11 +1784,13 @@ def map_to_face(sesion, points: list[list[float]], sketch: str | None = None, di
     if len(points) > TOPE_PUNTOS_MAPA:      # barato y primero: una lista de millones de filas no se convierte entera para rechazarla
         raise error("INVALID_ARGUMENTS", f"Como mucho {TOPE_PUNTOS_MAPA} puntos por llamada.", "Mandalos en tandas.")
     try:
-        pts = np.asarray(points, float).reshape(-1, ancho)
-    except ValueError:
-        raise error("INVALID_ARGUMENTS", f"Cada punto lleva {ancho} números.") from None
-    if len(pts) > TOPE_PUNTOS_MAPA:     # cuenta puntos, no filas: [[0.0]*4_000_000] es 1 fila y 2 M de puntos (7 s)
-        raise error("INVALID_ARGUMENTS", f"Como mucho {TOPE_PUNTOS_MAPA} puntos por llamada.", "Mandalos en tandas.")
+        pts = np.asarray(points, float)
+    except (ValueError, TypeError):
+        pts = None
+    if pts is not None and not pts.size:
+        pts = pts.reshape(0, ancho)                    # [] es una lista vacía de puntos
+    if pts is None or pts.ndim != 2 or pts.shape[1] != ancho:    # [[0,0,0],[0,0,0]] en to_face ya no se reagrupa en silencio
+        raise error("INVALID_ARGUMENTS", f"Cada punto lleva {ancho} números.")
     if not np.isfinite(pts).all():
         raise error("INVALID_ARGUMENTS", "Los puntos tienen que ser números finitos.")
     fuera = int((np.abs(pts[:, 0] if ancho == 2 else mapa.a_hoja(pts)[:, 0]) > mapa.limite_x).sum())

@@ -48,6 +48,9 @@ from .errores import ErrorAPI, error, traducir
 from ..registro_uso.ganchos import error as registrar_error
 from ..timeline.documento import CalculoDiferido
 
+# Una lista de 5 M de filas tardaba 10 s en validarse y sumaba 600 MB: un plugin con permiso de lectura no puede colgar la sesión.
+TOPE_ELEMENTOS_ARGUMENTO = 2_000_000
+
 Expr = float | str   # número (mm o grados) o expresión de texto con parámetros y unidades
 
 
@@ -283,6 +286,9 @@ def _argumentos(h, args):
                     f"Firma: {_firma(h)}")
     kwargs = {}
     for k, v in args.items():
+        if _elementos(v) > TOPE_ELEMENTOS_ARGUMENTO:     # barato y antes de recorrerla
+            raise error("INVALID_ARGUMENTS", f"'{k}' pasa de {TOPE_ELEMENTOS_ARGUMENTO} elementos.",
+                        "Mandalo en tandas o por un archivo.", f"Firma: {_firma(h)}")
         try:
             kwargs[k] = _convertir(v, h.tipos[k])
             if isinstance(kwargs[k], float) and not math.isfinite(kwargs[k]):      # T-23: nan o inf, antes de que llegue a una expresión
@@ -298,6 +304,16 @@ def _argumentos(h, args):
             raise error("INVALID_ARGUMENTS", f"Tipo incorrecto en '{k}': {v!r} no es {esperado}.",
                         f"Argumentos válidos: {', '.join(validos)}.", f"Firma: {_firma(h)}") from None
     return kwargs
+
+
+def _elementos(v):
+    """Cuántos elementos tiene una lista o dict y sus listas de un nivel más (sin recorrer los números): `[[0.0] * 4_000_000]`
+    es una fila, pero 4 M de elementos."""
+    if not isinstance(v, (list, tuple, dict)):
+        return 0
+    if len(v) > TOPE_ELEMENTOS_ARGUMENTO:          # lo barato primero: no se recorre una lista de millones de filas
+        return len(v)
+    return len(v) + sum(len(x) for x in (v.values() if isinstance(v, dict) else v) if isinstance(x, (list, tuple, dict)))
 
 
 # ---------------------------------------------------------------- llamada

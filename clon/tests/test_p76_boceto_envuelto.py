@@ -129,6 +129,16 @@ def test_map_to_face_un_plugin_con_lee_la_usa_pero_con_tope_de_puntos(tmp_path):
     with pytest.raises(api.ErrorAPI) as e:
         map_to_face(s, Enorme(), sk)
     assert e.value.error_kind == "INVALID_ARGUMENTS"
+    r = api.llamar(s, "map_to_face", {"sketch": sk, "points": Enorme()})          # R2: ya en el registro, antes de _convertir
+    assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS" and "pasa de" in r["mensaje"]
+    for mal, direccion in (([[0, 0, 0], [0, 0, 0]], "to_face"), ([0, 0, 0, 0], "to_face"), ([[0, 0]], "to_sheet"),
+                           ([[0, 0], [1]], "to_face"), ([[0, None]], "to_face")):         # R2: ni reagrupa ni adivina
+        r = api.llamar(s, "map_to_face", {"sketch": sk, "points": mal, "direction": direccion})
+        assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS", (mal, r)
+    una = api.llamar(s, "map_to_face", {"sketch": sk, "points": [[0.0] * 2_500_000]})       # una fila de 2,5 M de números
+    assert not una["ok"] and "pasa de" in una["mensaje"]
+    vacio = api.llamar(s, "map_to_face", {"sketch": sk, "points": []})
+    assert vacio["ok"] and vacio["result"]["points"] == []
     a = Anfitrion("x", tmp_path, ("lee",))
     assert a._herramienta({"nombre": "map_to_face", "h": a._objeto(s), "a": a._enc({"sketch": sk, "points": [[1, 1]]})})
 
