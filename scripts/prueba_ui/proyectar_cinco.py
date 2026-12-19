@@ -5,13 +5,14 @@ Intersecar corta de verdad). Por tipo: ítem real del menú, elegir en el visor 
 on/off, Aceptar / Enter / Cancelar / Esc, deshacer y rehacer, y selecciones raras. Contra docs/fusion_docs (Project,
 Intersect, Include 3D, Spun Profile, Isoparametric). Eventos simulados al Lienzo, nunca el cursor real."""
 import sys
+import traceback
 
 import arnes as A
 import numpy as np
 from omnicad import api
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QCheckBox, QComboBox, QDoubleSpinBox, QLabel, QSpinBox
+from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QLabel, QSpinBox
 
 AR = "BOCETO·PROY5"
 s = api.Sesion()
@@ -112,6 +113,7 @@ def paso(nombre, f):
     try:
         f()
     except Exception as e:                                           # noqa: BLE001
+        traceback.print_exc()                                         # el rastro completo, para ubicar la línea
         A.reg(AR, f"{nombre}: sin excepción", False, f"{type(e).__name__}: {e}")
 
 
@@ -229,18 +231,35 @@ def incluir3d():
     n3, h0 = n3d(lz), len(lz.historial)
     m0 = len(MENSAJES)
     clic(lz, TOP["cara"])                  # Fusion (Include 3D Geometry): «You can select faces, edges, and points»
-    A.reg(AR, "Incluir 3D: un clic en una cara la incluye (Fusion admite caras, aristas y puntos)", n3d(lz) > n3,
-          f"{n3d(lz) - n3} curvas, mensajes {MENSAJES[m0:]}")
+    A.reg(AR, "Incluir 3D: un clic en una cara la deja en la lista y habilita Aceptar, sin crear nada todavía",
+          bool(lz._elegidos_proy) and t.boton_ok.isEnabled() and n3d(lz) == n3, f"{len(lz._elegidos_proy)} elegidos")
+    tecla(lz, Qt.Key_Return)
+    A.reg(AR, "Incluir 3D: Enter incluye la cara (Fusion admite caras, aristas y puntos) y sale de la herramienta",
+          n3d(lz) > n3 and lz.herramienta == "seleccionar", f"{n3d(lz) - n3} curvas, mensajes {MENSAJES[m0:]}")
     A.foto(v, "proy5_inc_00_cara")
-    n3, h0 = n3d(lz), len(lz.historial)
+    tecla(lz, Qt.Key_Z, Qt.ControlModifier)
+    A.reg(AR, "Incluir 3D: Ctrl+Z saca la cara de un solo paso", n3d(lz) == n3 and len(lz.historial) == h0, n3d(lz) - n3)
+    t = menu("sk_incluir_3d")
     clic(lz, TOP["arista"])
-    A.reg(AR, "Incluir 3D: la arista queda como curva 3D con un paso de deshacer", n3d(lz) == n3 + 1 and len(lz.historial) == h0 + 1,
-          f"{n3d(lz) - n3} curvas, {len(lz.historial) - h0} pasos")
+    QTest.mouseClick(t.boton_ok, Qt.LeftButton)                      # el botón Aceptar, como el mouse
+    A.esperar(200)
+    A.reg(AR, "Incluir 3D: la arista queda como curva 3D con un paso de deshacer",
+          n3d(lz) == n3 + 1 and len(lz.historial) == h0 + 1, f"{n3d(lz) - n3} curvas, {len(lz.historial) - h0} pasos")
     A.foto(v, "proy5_inc_01_arista")
+    t = menu("sk_incluir_3d")
+    h1 = len(lz.historial)
     clic(lz, TOP["arista"])
-    A.reg(AR, "Incluir 3D: la misma arista dos veces no se duplica", n3d(lz) == n3 + 1, n3d(lz) - n3)
+    tecla(lz, Qt.Key_Return)
+    A.reg(AR, "Incluir 3D: la misma arista dos veces no se duplica ni deja un paso vacío",
+          n3d(lz) == n3 + 1 and len(lz.historial) == h1, f"{n3d(lz) - n3} curvas, {len(lz.historial) - h1} pasos")
+    tecla(lz, Qt.Key_Escape)
     tecla(lz, Qt.Key_Z, Qt.ControlModifier)
     A.reg(AR, "Incluir 3D: Ctrl+Z la saca", n3d(lz) == n3, n3d(lz) - n3)
+    t = menu("sk_incluir_3d")
+    clic(lz, (200.0, 200.0, 0.0))
+    A.reg(AR, "Incluir 3D: clic en el vacío no elige nada y Aceptar sigue apagado", not lz._elegidos_proy and not t.boton_ok.isEnabled())
+    tecla(lz, Qt.Key_Return)
+    A.reg(AR, "Incluir 3D: Enter sin nada no crea nada ni cierra la herramienta", n3d(lz) == n3 and lz.herramienta == "incluir_3d", lz.herramienta)
     tecla(lz, Qt.Key_Escape)
     A.reg(AR, "Incluir 3D: Esc sale de la herramienta", lz.herramienta == "seleccionar" and v.modo_boceto.activo, lz.herramienta)
 
@@ -262,20 +281,24 @@ def giratorio():
     m0 = len(MENSAJES)
     if eje is not None:
         poner(eje, "Z")
-    clic(lz, TOP["cara"])         # eje Z = perpendicular al boceto: no hay perfil y tiene que decirlo
+    clic(lz, TOP["cara"])         # eje Z = perpendicular al boceto: no hay perfil y tiene que decirlo al Aceptar
+    tecla(lz, Qt.Key_Return)
     A.reg(AR, "Perfil giratorio con eje perpendicular: no crea nada y lo dice en la barra", len(planas(lz)) == n0
-          and any("perpendicular" in m for m in MENSAJES[m0:]), MENSAJES[m0:][-1:])
+          and any("perpendicular" in m for m in MENSAJES[m0:]), MENSAJES[m0:][-2:])
     tecla(lz, Qt.Key_Escape)
     t = menu("sk_perfil_giratorio")
     poner(combo(t, "X"), "X")
     clic(lz, TOP["cara"])
-    A.reg(AR, "Perfil giratorio eje X: elegir una cara deja el perfil (3 curvas) en un solo paso y con vínculo",
+    A.reg(AR, "Perfil giratorio eje X: elegir una cara no crea nada hasta Aceptar", len(planas(lz)) == n0 and t.boton_ok.isEnabled())
+    QTest.mouseClick(t.boton_ok, Qt.LeftButton)
+    A.esperar(200)
+    A.reg(AR, "Perfil giratorio eje X: Aceptar deja el perfil (3 curvas) en un solo paso y con vínculo",
           len(planas(lz)) - n0 == 3 and len(lz.historial) == h0 + 1 and len(lz.b.proyecciones) == 1,
           f"{len(planas(lz)) - n0} curvas, {len(lz.historial) - h0} pasos, {len(lz.b.proyecciones)} vínculos")
     A.foto(v, "proy5_giro_02_cara_eje_x")
     h1 = len(lz.historial)
     tecla(lz, Qt.Key_Return)
-    A.reg(AR, "Perfil giratorio: Enter después de elegir no suma un paso vacío", len(lz.historial) == h1, len(lz.historial) - h1)
+    A.reg(AR, "Perfil giratorio: Enter con la herramienta ya cerrada no suma un paso vacío", len(lz.historial) == h1, len(lz.historial) - h1)
     tecla(lz, Qt.Key_Z, Qt.ControlModifier)
     A.reg(AR, "Perfil giratorio: Ctrl+Z lo saca", len(planas(lz)) == n0, len(planas(lz)))
     # valores raros: tolerancia mínima y máxima, eje arista sin arista
@@ -318,17 +341,26 @@ def iso():
           lz.herramienta == "isoparametrica" and combo(t, "u") is not None and combo(t, "unica") is not None, lz.herramienta)
     A.foto(v, "proy5_iso_01_tarjeta")
     n3, h0 = n3d(lz), len(lz.historial)
-    clic(lz, TOP["cara"])
-    A.reg(AR, "Isoparamétrica: un clic en la cara crea curvas 3D (una por defecto) en un solo paso",
-          n3d(lz) > n3 and len(lz.historial) == h0 + 1, f"{n3d(lz) - n3} curvas, {len(lz.historial) - h0} pasos")
+
+    def aceptar_iso(texto, esperadas, condicion=None):
+        """Un clic en la tapa + Aceptar (botón): cuántas curvas 3D quedan y en cuántos pasos."""
+        n = n3d(lz)
+        clic(lz, TOP["cara"])
+        QTest.mouseClick(t.boton_ok, Qt.LeftButton)
+        A.esperar(250)
+        dif = n3d(lz) - n
+        A.reg(AR, texto, (dif == esperadas) if condicion is None else condicion(dif), f"{dif} curvas, {len(lz.historial) - h0} pasos")
+        return dif
+
+    aceptar_iso("Isoparamétrica: un clic en la cara + Aceptar crea 1 curva 3D (una por defecto) en un solo paso", 1)
     A.foto(v, "proy5_iso_02_una")
     tecla(lz, Qt.Key_Z, Qt.ControlModifier)
-    A.reg(AR, "Isoparamétrica: Ctrl+Z las saca", n3d(lz) == n3, n3d(lz) - n3)
+    A.reg(AR, "Isoparamétrica: Ctrl+Z las saca", n3d(lz) == n3 and len(lz.historial) == h0, n3d(lz) - n3)
     t = menu("sk_isoparametrica")
     poner(combo(t, "both"), "both")
-    clic(lz, TOP["cara"])
-    A.reg(AR, "Isoparamétrica Ambas: crea las dos curvas (U y V)", n3d(lz) - n3 == 2, n3d(lz) - n3)
+    aceptar_iso("Isoparamétrica Ambas: crea las dos curvas (U y V)", 2)
     tecla(lz, Qt.Key_Z, Qt.ControlModifier)
+    t = menu("sk_isoparametrica")
     poner(combo(t, "cantidad"), "cantidad")
     ent = next((e for e in t.contexto.findChildren(QSpinBox)), None)
     A.reg(AR, "Isoparamétrica: Cantidad es un campo entero", ent is not None)
@@ -338,25 +370,80 @@ def iso():
             A.esperar(100)
             A.reg(AR, f"Isoparamétrica: cantidad {q} queda en [{ent.minimum()}, {ent.maximum()}]", ent.minimum() <= ent.value() <= ent.maximum(), ent.value())
         ent.setValue(5)
-        clic(lz, TOP["cara"])
-        A.reg(AR, "Isoparamétrica: 5 por cantidad y dirección Ambas = 10 curvas", n3d(lz) - n3 == 10, n3d(lz) - n3)
+        poner(combo(t, "both"), "both")
+        aceptar_iso("Isoparamétrica: 5 por cantidad y dirección Ambas = 10 curvas", 10)
         A.foto(v, "proy5_iso_03_cantidad_5")
         tecla(lz, Qt.Key_Z, Qt.ControlModifier)
+    t = menu("sk_isoparametrica")
     poner(combo(t, "distancia"), "distancia")
-    clic(lz, TOP["cara"])
-    A.reg(AR, "Isoparamétrica por distancia: crea curvas sin romper", n3d(lz) > n3, n3d(lz) - n3)
+    aceptar_iso("Isoparamétrica por distancia: crea curvas sin romper", 0, lambda d: d > 0)
     A.foto(v, "proy5_iso_04_distancia")
     tecla(lz, Qt.Key_Z, Qt.ControlModifier)
+    t = menu("sk_isoparametrica")
     clic(lz, (200.0, 200.0, 0.0))
-    A.reg(AR, "Isoparamétrica: clic en el vacío no crea nada", n3d(lz) == n3, n3d(lz) - n3)
+    A.reg(AR, "Isoparamétrica: clic en el vacío no elige nada y Aceptar sigue apagado", not lz._elegidos_proy and not t.boton_ok.isEnabled())
     clic(lz, TOP["arista"])
-    A.reg(AR, "Isoparamétrica: clic en una arista (no cara) no rompe", True, MENSAJES[-1:])
+    A.reg(AR, "Isoparamétrica: clic en una arista (no cara) no rompe ni elige nada", not lz._elegidos_proy, MENSAJES[-1:])
     tecla(lz, Qt.Key_Escape)
-    A.reg(AR, "Isoparamétrica: Esc sale de la herramienta", lz.herramienta == "seleccionar" and v.modo_boceto.activo, lz.herramienta)
+    A.reg(AR, "Isoparamétrica: Esc sale de la herramienta y no deja curvas", lz.herramienta == "seleccionar" and v.modo_boceto.activo and n3d(lz) == n3, lz.herramienta)
+
+
+def campos():
+    """Teclear en los campos de las tarjetas (Tolerancia del Perfil giratorio, Cantidad y Distancia de la Isoparamétrica):
+    texto, negativos, enormes, coma decimal, vacío; el valor queda dentro del rango y no hay excepción."""
+    lz = abrir()
+    v.visor.vista("arriba")
+    A.esperar(250)
+
+    def teclear(sp, texto):
+        sp.setFocus()
+        sp.lineEdit().selectAll()
+        QTest.keyClicks(sp.lineEdit(), texto)
+        from PySide6.QtCore import QEvent
+        from PySide6.QtGui import QFocusEvent
+        QApplication.sendEvent(sp, QFocusEvent(QEvent.FocusOut, Qt.MouseFocusReason))   # clic en otro lado (la tarjeta no da foco a Tab)
+        A.esperar(120)
+
+    t = menu("sk_perfil_giratorio")
+    tol = next(d for d in t.contexto.findChildren(QDoubleSpinBox))
+    for texto in ("abc", "", "-5", "1e9", "99999", "0,05", "0.05", "0,0001", "5 mm", "1,5.2"):
+        teclear(tol, texto)
+        A.reg(AR, f"Tolerancia tecleada «{texto}» queda en [{tol.minimum()}, {tol.maximum()}]",
+              tol.minimum() <= tol.value() <= tol.maximum(), f"{tol.value()} ({tol.text()!r})")
+    tecla(lz, Qt.Key_Escape)
+    t = menu("sk_isoparametrica")
+    poner(combo(t, "cantidad"), "cantidad")
+    ent = next(e for e in t.contexto.findChildren(QSpinBox))
+    for texto in ("abc", "", "-5", "0", "999999", "3,7", "2.5", "7"):
+        teclear(ent, texto)
+        A.reg(AR, f"Cantidad tecleada «{texto}» queda en [{ent.minimum()}, {ent.maximum()}]",
+              ent.minimum() <= ent.value() <= ent.maximum(), f"{ent.value()} ({ent.text()!r})")
+    clic(lz, TOP["cara"])
+    n, q = n3d(lz), ent.value()
+    QTest.mouseClick(t.boton_ok, Qt.LeftButton)
+    A.esperar(250)
+    A.reg(AR, f"Isoparamétrica con la cantidad tecleada ({q}) crea esa cantidad", n3d(lz) - n == q, n3d(lz) - n)
+    tecla(lz, Qt.Key_Z, Qt.ControlModifier)
+    t = menu("sk_isoparametrica")
+    poner(combo(t, "distancia"), "distancia")
+    dist = [d for d in t.contexto.findChildren(QDoubleSpinBox)]
+    A.reg(AR, "Isoparamétrica por distancia: hay un campo de Distancia", bool(dist))
+    for d in dist[:1]:
+        for texto in ("abc", "", "-5", "0", "1e9", "0,001", "10"):
+            teclear(d, texto)
+            A.reg(AR, f"Distancia tecleada «{texto}» queda en [{d.minimum()}, {d.maximum()}]",
+                  d.minimum() <= d.value() <= d.maximum(), f"{d.value()} ({d.text()!r})")
+        clic(lz, TOP["cara"])
+        n = n3d(lz)
+        QTest.mouseClick(t.boton_ok, Qt.LeftButton)
+        A.esperar(250)
+        A.reg(AR, "Isoparamétrica con distancia tecleada rara no rompe y la tarjeta responde", v.modo_boceto.activo, MENSAJES[-1:])
+        A.foto(v, "proy5_campos_dist")
+    tecla(lz, Qt.Key_Escape)
 
 
 # Cada sección en su proceso (`proyectar_cinco.py intersecar`): así el boceto de una no ensucia a la otra. Sin argumento, todas.
-SECCIONES = {"intersecar": inter_lateral, "proyectar": proyectar_raros, "incluir": incluir3d, "giratorio": giratorio, "iso": iso}
+SECCIONES = {"intersecar": inter_lateral, "proyectar": proyectar_raros, "incluir": incluir3d, "giratorio": giratorio, "iso": iso, "campos": campos}
 for nombre in (sys.argv[1:] or SECCIONES):
     if nombre not in SECCIONES:
         sys.exit(f"sección desconocida: {nombre}; hay {', '.join(SECCIONES)}")
