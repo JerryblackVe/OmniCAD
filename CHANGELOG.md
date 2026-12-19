@@ -145,6 +145,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
 
 ### Cambiado
+- **Repujado:** el panel muestra lo principal (tipo, perfiles, caras, profundidad y envolver) y deja invertir, cadena tangente, desfases y giro en «Más opciones».
 - **Atajos de teclado:** los comandos que se llaman igual (por ejemplo tres «Simetría») ahora muestran dónde viven, como «Simetría (Boceto › Restricciones)», y se pueden buscar por esa área.
 - **Tarjetas de comandos › accesibilidad:** un lector de pantalla ahora dice el nombre de cada campo (Ancho, Largo, Alto…) y el botón «?» de ayuda se alcanza con la tecla Tab, después de Cancelar.
 - **Recorte para impresión 3D:** se quitaron de la cinta los espacios de trabajo vacíos (Diseño generativo, Fabricación y Electrónica).
@@ -177,6 +178,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Boceto › Redefinir plano:** un boceto hecho sobre una cara (plana o curva) ahora se puede pasar a otro plano; antes avisaba un error y no cambiaba nada.
 - **Preferencias › Cinta:** las herramientas que no tienen ícono (Abrir, Acerca de…) ya no quedan con el texto corrido a la izquierda del resto de la lista.
 - **Tarjetas:** con una selección obligatoria sin elegir o un valor que el paso rechaza (por ejemplo Ancho 0), el botón Aceptar queda gris y se enciende al corregirlo.
 - **Centro de masa y volumen:** una pieza vaciada hacia los dos lados (por ejemplo una solevación con la tapa abierta) ya no da el volumen 0,4 % corto ni el centro de masa corrido más de medio milímetro.

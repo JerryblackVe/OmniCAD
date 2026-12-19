@@ -400,11 +400,11 @@ class Repujado(Comando):
                           ayuda="Una o varias caras: el texto se proyecta en su lugar y se reparte entre ellas "
                                 "(cada una recibe solo lo que le cae encima)."),
                 Expresion("profundidad", "Profundidad", "1 mm"), Casilla("envolver", "Envolver en la cara"),
-                Casilla("invertir", "Invertir normal"),
+                Casilla("invertir", "Invertir normal", avanzado=True),      # UX-3: 5 campos a la vista, el resto en «Más opciones»
                 Casilla("cadena_tangente", "Cadena tangente", avanzado=True),
-                Expresion("desfase_h", "Desfase horizontal", "0 mm"),
-                Expresion("desfase_v", "Desfase vertical", "0 mm"),
-                Expresion("giro", "Ángulo de giro", "0 deg", ANGULO)]
+                Expresion("desfase_h", "Desfase horizontal", "0 mm", avanzado=True),
+                Expresion("desfase_v", "Desfase vertical", "0 mm", avanzado=True),
+                Expresion("giro", "Ángulo de giro", "0 deg", ANGULO, avanzado=True)]
 
     def construir(self, v, ctx):
         exigir(v, "perfiles", "Seleccioná los perfiles.")
