@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .cinta_personal import titulo
 from .errores import error
-from .nombres_simples import NOMBRES
+from .nombres_simples import FRASES, NOMBRES
 from .registro import catalogo, herramienta
 
 GUIA = Path(__file__).with_name("guia")
@@ -47,7 +47,7 @@ def _documentos():
     for h in catalogo():
         yield f"herramienta {h['nombre']}", f"{h['nombre']}: {h['descripcion']}"
     for clave, simple in NOMBRES.items():            # P-495: «dar altura» también encuentra Extruir
-        yield f"nombre simple {simple}", f"{simple} es el nombre cotidiano del comando «{titulo(clave)}» (clave {clave})."
+        yield f"nombre simple {simple}", f"{simple} es el nombre cotidiano del comando «{titulo(clave)}» (clave {clave}). {FRASES[clave]}"
     for ruta in sorted(GUIA.glob("*.md")):
         yield from _secciones(ruta, f"api/guia/{ruta.name}")
     if not (RAIZ_REPO / "clon" / "omnicad").is_dir():     # instalada: parents[3] es otra carpeta, no el repo

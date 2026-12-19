@@ -4,7 +4,7 @@ from .. import deshabilitado
 from . import cinta_personal as cp
 from .errores import error
 from .herramientas_preferencias import _ajustes
-from .nombres_simples import nombre_simple
+from .nombres_simples import frase_simple, nombre_simple
 from .registro import herramienta
 
 CLAVE = "cinta/personal"
@@ -117,7 +117,8 @@ def get_ribbon(sesion, tab: str | None = None):
     tab: nombre de la pestaña (p. ej. 'SÓLIDO'); omitido lista todas.
     """
     efectivas = cp.efectivas(cp.leer(_ajustes().value(CLAVE, "{}", type=str)))
-    filas = [{"section": s, "tools": [{"command": c, "title": cp.titulo(c), "simple_name": nombre_simple(c) or None} for c in efectivas[s]],
+    filas = [{"section": s, "tools": [{"command": c, "title": cp.titulo(c), "simple_name": nombre_simple(c) or None,
+                       "simple_description": frase_simple(c) or None} for c in efectivas[s]],
               "default": cp.SECCIONES[s], "changed": efectivas[s] != cp.SECCIONES[s]}
              for s in cp.SECCIONES if tab is None or s.split("/")[0] == tab]
     return {"sections": filas, "max_tools": cp.MAXIMO}

@@ -20,11 +20,14 @@ from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QLineE
                                QListWidgetItem, QSizeGrip, QStyledItemDelegate, QStyleOptionViewItem, QToolButton,
                                QVBoxLayout, QWidget)
 
+from ..api.nombres_simples import DESPUES, nombre_simple
 from .busqueda_comandos import coincidencias, comandos_disponibles, nombre_accion
 from .iconos import icono
+from .tarjeta_simple import es_simple
 
 CONTEXTOS = {"diseno": "ATAJOS DE DISEÑO", "boceto": "ATAJOS DE BOCETO"}
 TAMANO_INICIAL = QSize(300, 250)
+TAMANO_SIMPLE = QSize(330, 350)
 MAXIMO_RESULTADOS = 30
 
 
@@ -91,6 +94,7 @@ class CajaHerramientas(QFrame):
         self.acciones = acciones
         self.prefs = prefs
         self.contexto = "diseno"
+        self._simple = False
         self._foco_anterior = None
         self.resize(TAMANO_INICIAL)
         self.setMinimumSize(200, 140)
@@ -118,6 +122,19 @@ class CajaHerramientas(QFrame):
         self.vacio = QLabel("Buscá un comando y fijalo con la chinche para tenerlo acá.", objectName="vacio_caja",
                             wordWrap=True, alignment=Qt.AlignCenter)
 
+        # P-496, modo simple: «¿Qué querés hacer?», un dibujo y un verbo por herramienta común (arriba de lo fijado)
+        self.simples = QListWidget(objectName="simples_caja")
+        self.simples.setFlow(QListView.LeftToRight)
+        self.simples.setWrapping(True)
+        self.simples.setResizeMode(QListView.Adjust)
+        self.simples.setGridSize(QSize(98, 84))
+        self.simples.setIconSize(QSize(36, 36))
+        self.simples.setWordWrap(True)                # «Redondear un borde» en dos renglones, no encimado
+        self.simples.setUniformItemSizes(True)
+        self.simples.setItemDelegate(_IconoArriba(self.simples))
+        self.simples.setFocusPolicy(Qt.NoFocus)
+        self.simples.itemClicked.connect(lambda it: self._ejecutar(it.data(Qt.UserRole)))
+
         self.resultados = QListWidget(objectName="resultados_caja")
         self.resultados.setFocusPolicy(Qt.NoFocus)
         self.resultados.itemClicked.connect(lambda it: self._ejecutar(it.data(Qt.UserRole)))
@@ -127,6 +144,7 @@ class CajaHerramientas(QFrame):
         v.setSpacing(6)
         v.addWidget(self.titulo)
         v.addWidget(self.campo)
+        v.addWidget(self.simples, 3)
         v.addWidget(self.atajos, 1)
         v.addWidget(self.vacio, 1)
         v.addWidget(self.resultados, 1)
@@ -141,8 +159,14 @@ class CajaHerramientas(QFrame):
         foco = QApplication.focusWidget()
         if foco is None or not self.isAncestorOf(foco):
             self._foco_anterior = foco      # al cerrar vuelve ahí (p. ej. el lienzo del boceto)
-        self.titulo.setText(CONTEXTOS[contexto])
+        simple = es_simple(self.prefs) and contexto == "diseno"
+        self.titulo.setText("¿QUÉ QUERÉS HACER?" if simple else CONTEXTOS[contexto])
+        self.campo.setPlaceholderText("Escribí qué querés hacer" if simple else "Buscar")
         self.campo.clear()
+        if simple:                                    # lugar para los dibujos con su verbo
+            self.resize(max(self.width(), TAMANO_SIMPLE.width()), max(self.height(), TAMANO_SIMPLE.height()))
+        self._simple = simple
+        self._llenar_simples(simple)
         self._llenar_atajos()
         self._mostrar_resultados(False)
         padre = self.parentWidget().rect()
@@ -195,12 +219,26 @@ class CajaHerramientas(QFrame):
         guardar_fijados(self.prefs, self.contexto, claves)
         self._llenar_atajos()
 
+    def _llenar_simples(self, simple):
+        """Las herramientas con dibujo y verbo (solo en modo simple y en Diseño); las que no se pueden usar ahora, en gris."""
+        self.simples.clear()
+        for clave in DESPUES if simple else ():
+            a = self.acciones.get(clave)
+            if a is None:
+                continue
+            it = QListWidgetItem(icono(DESPUES[clave]), nombre_simple(clave))
+            it.setData(Qt.UserRole, clave)
+            it.setToolTip(a.toolTip())
+            if not a.isEnabled():
+                it.setFlags(it.flags() & ~Qt.ItemIsEnabled)
+            self.simples.addItem(it)
+
     def _llenar_atajos(self):
         self.atajos.clear()
         for clave in self.fijados():
             a = self.acciones.get(clave)
-            if a is None:
-                continue                    # un comando que ya no existe: se ignora (sigue guardado)
+            if a is None or (self._simple and clave in DESPUES):
+                continue                    # un comando que ya no existe: se ignora (sigue guardado); el simple ya está arriba
             it = QListWidgetItem(a.icon(), nombre_accion(a))
             it.setData(Qt.UserRole, clave)
             it.setToolTip(a.toolTip())
@@ -218,8 +256,9 @@ class CajaHerramientas(QFrame):
     # ------------------------------------------------------------ búsqueda
     def _mostrar_resultados(self, si):
         self.resultados.setVisible(si)
+        self.simples.setVisible(not si and self.simples.count() > 0)
         self.atajos.setVisible(not si and self.atajos.count() > 0)
-        self.vacio.setVisible(not si and self.atajos.count() == 0)
+        self.vacio.setVisible(not si and self.atajos.count() == 0 and self.simples.count() == 0)
 
     def _filtrar(self, texto):
         self.resultados.clear()

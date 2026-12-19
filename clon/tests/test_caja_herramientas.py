@@ -31,6 +31,7 @@ def caja(tmp_path):
         a.triggered.connect(lambda _=False, c=clave: disparadas.append(c))
         acciones[clave] = a
     prefs = Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat))
+    prefs["interfaz/modo"] = "experto"          # P-496: en simple la caja abre como «¿Qué querés hacer?» (test_nombres_simples)
     c = CajaHerramientas(acciones, prefs, ventana)
     ventana.show()
     QTest.qWaitForWindowExposed(ventana)

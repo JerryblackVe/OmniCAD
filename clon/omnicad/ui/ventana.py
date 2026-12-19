@@ -35,7 +35,7 @@ from .. import (NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk, sdk_comandos_
 from ..ejemplo import crear_documento_ejemplo
 from .. import informes_error
 from ..api import cinta_personal
-from ..api.nombres_simples import nombre_simple
+from ..api.nombres_simples import DESPUES, nombre_simple
 from . import navegador_boceto
 from . import vista_plugins
 from .entrada_plugins import EntradaPlugins
@@ -586,9 +586,12 @@ class VentanaPrincipal(QMainWindow):
         from .comandos.plugins import _icono_comando
         paquete = self.prefs["cinta/iconos"] if paquete is None else paquete
         iconos = (sdk.ICONOS.get(paquete) or {}).get("iconos", {})
+        simple = self.prefs["interfaz/modo"] != "experto"
         for clave, a in self.acciones.items():
             if (fabrica := a.property("ico_fabrica")) is None:       # no nació en `_accion`
                 continue
+            if simple:                                               # P-497: en modo simple, el dibujo del resultado
+                fabrica = DESPUES.get(clave, fabrica)
             ico = iconos.get(clave)
             if isinstance(ico, str) and ico not in DIBUJOS:
                 ico = None
