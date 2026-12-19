@@ -320,3 +320,10 @@ def test_section_view_rechaza_color_invalido():
     falla(s, "section_view", plane="XY", custom_color="rojo")
     falla(s, "section_view", plane="XY", section_color="component", custom_color="#FF0000")
     falla(s, "manage_analysis", action="add", type="zebra", hatch=True)
+
+
+def test_radio_fuera_de_rango_no_dice_hasta_none():
+    """Un límite sin tope no se muestra como «entre 1e-09 y None»."""
+    s = caja()
+    r = falla(s, "analyze_geometry", type="min_radius", radius=0)
+    assert "None" not in r["mensaje"] and "mayor o igual que" in r["mensaje"], r["mensaje"]

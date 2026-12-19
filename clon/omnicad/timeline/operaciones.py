@@ -1585,8 +1585,9 @@ class OpExtrusion(_OpConPerfiles):
     def _envuelta(self, estado):
         """El Repujado que hace esta extrusión si sus perfiles son de un boceto envuelto en una cara curva (P-76): unir =
         relieve, cortar = grabado. None si no lo son."""
-        envueltos = [br.envuelto for br in (estado.bocetos.get((r.get("boceto") or self.p["boceto"]) if isinstance(r, dict)
-                                                                 else None) for r in self.p.get("perfiles") or [])
+        ids = [(r.get("boceto") or self.p["boceto"]) if isinstance(r, dict) else None for r in self.p.get("perfiles") or []]
+        # B-1391: un id que no es texto (lista, dict) no es hashable: `_caras` da el error con el nombre del campo
+        envueltos = [br.envuelto for br in (estado.bocetos.get(b) for b in ids if isinstance(b, str))
                      if br is not None and br.envuelto]
         if not envueltos:
             return None

@@ -304,11 +304,13 @@ Abierto 1. Especificación: [auditorias/](../auditorias/).
 
 ## Prueba de tortura
 
-Parcial 1. Especificación: [informe_tortura_2026-10-17.md](../auditorias/informe_tortura_2026-10-17.md).
+Abierto 2 · Parcial 1. Especificación: [informe_tortura_2026-10-17.md](../auditorias/informe_tortura_2026-10-17.md).
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
 | T-21 | check_geometry agota 10 s por cada rosca modelada distinta | Parcial | Media | Evitar el tope inicial por rosca: evaluar hélices o pares de caras vecinas. | clon/omnicad/nucleo/revision.py; tests/test_tortura_menores.py | 2026-11-01 |
+| T-22 | Mensajes de tipo incorrecto de la API (MCP/CLI) vuelcan el esquema crudo: `Tipo incorrecto en 'references': 'nada' no es [{'type': 'array', 'items': {'anyOf': [{'type': 'string'}, ...]}}, {'type': 'null'}]` en vez de decir «una lista de referencias» | Abierto | Baja | Traducir `esperado` (`registro.py` › `_argumentos`) a palabras: lista de texto, número, texto, etc. | clon/omnicad/api/registro.py:_argumentos; probado con create_construction_plane(type="middle", references="nada") | 2026-12-19 |
+| T-23 | Un plano de construcción llamado «XY», «XZ» o «YZ» (o un punto llamado «O») no se puede elegir por nombre: gana el plano de origen sin avisar al crear con ese nombre | Abierto | Baja | Rechazar o renombrar (XY1) al crear, o avisar «el nombre tapa al plano de origen» | create_construction_plane(name="XY", offset=50) y luego plane="XY" da el plano de origen (z=1 con offset 1); probado 2026-12-19 | 2026-12-19 |
 
 ## Tipografía de la interfaz (2026-10-28)
 

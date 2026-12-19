@@ -216,7 +216,10 @@ def _convertir(valor, t):
         raise _NoCoincide
     if t is float:
         if isinstance(valor, (int, float)) and not isinstance(valor, bool):
-            return float(valor)
+            try:
+                return float(valor)
+            except OverflowError:       # B-1398: un entero de 400 cifras cae como «1e999» (infinito), no como falla interna
+                return float("inf") if valor > 0 else float("-inf")
         raise _NoCoincide
     if t is str:
         if isinstance(valor, str):
