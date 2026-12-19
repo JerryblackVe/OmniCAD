@@ -74,13 +74,20 @@ def test_la_tarjeta_simple_explica_el_cambio_solo_en_modo_simple():
     from PySide6.QtWidgets import QApplication, QLabel
     QApplication.instance() or QApplication([])
     from omnicad.api.nombres_simples import FRASES
-    assert set(FRASES) == set(NOMBRES) == set(DESPUES) == set(ANTES)
+    assert set(FRASES) == set(NOMBRES) == set(DESPUES) and set(ANTES) <= set(DESPUES)
     assert all(len(f) <= 140 for f in FRASES.values())       # 1 o 2 frases cortas (UX-13)
     p = _panel("extruir", "simple")
     assert p.banner_simple is not None
     assert any(FRASES["extruir"] == t.text() for t in p.banner_simple.findChildren(QLabel))
     assert _panel("extruir", "experto").banner_simple is None
     assert _panel("pulsar_tirar", "simple").banner_simple is None        # sin dibujo ni frase: tarjeta de siempre
+
+    def dibujos(p):
+        return [d for d in p.banner_simple.findChildren(QLabel) if d.pixmap() is not None and not d.pixmap().isNull()]
+    assert len(dibujos(p)) == 2                                          # extruir parte de un dibujo: antes → después
+    assert len(dibujos(_panel("sup_extruir", "simple"))) == 2
+    for clave in ("parche", "coser", "plano_desfase", "engrosar"):          # no parten de nada: solo su dibujo de siempre
+        assert len(dibujos(_panel(clave, "simple"))) == 1, clave
 
 
 def test_iconos_de_resultado_y_panel_que_queres_hacer_solo_en_modo_simple(tmp_path):
@@ -114,27 +121,24 @@ def test_iconos_de_resultado_y_panel_que_queres_hacer_solo_en_modo_simple(tmp_pa
         v.close()
 
 
-def test_los_nombres_de_la_caja_s_se_cortan_en_renglones_enteros_sin_depender_del_estilo():
-    """Bug de la caja S (Windows): «Redondear un borde» salía «Redond… un borde»; ahora cada renglón entra entero."""
-    from PySide6.QtCore import QSize
-    from PySide6.QtGui import QFont, QFontMetrics
-    from PySide6.QtWidgets import QApplication, QListWidget, QStyleOptionViewItem
+def test_la_caja_s_da_a_cada_nombre_la_celda_entera_para_dos_renglones(tmp_path):
+    """B-1378 (Windows): «Redondear un borde» salía «Redond… un borde» porque Qt medía la celda para UN renglón."""
+    from PySide6.QtCore import QSettings, QSize
+    from PySide6.QtGui import QFontMetrics
+    from PySide6.QtWidgets import QApplication, QStyleOptionViewItem
 
-    from omnicad.ui.caja_herramientas import _IconoArriba
+    from omnicad.ui.preferencias import Preferencias
+    from omnicad.ui.ventana import VentanaPrincipal
     QApplication.instance() or QApplication([])
-    vista = QListWidget()
-    vista.setGridSize(QSize(98, 84))
-    deleg = _IconoArriba(vista, envolver=True)
-    for pt in (9, 12):                                     # el tamaño de siempre y uno más grande (pantallas con zoom)
-        fm = QFontMetrics(QFont("Sans", pt))
-        for clave in DESPUES:
-            renglones = deleg._en_renglones(NOMBRES[clave], fm, 98 - 8).split("\n")
-            assert " ".join(renglones) == NOMBRES[clave]
-            assert all(fm.horizontalAdvance(r) <= 90 or " " not in r for r in renglones), (clave, renglones)
-    fm = QFontMetrics(QFont("Sans", 12))
-    assert len(deleg._en_renglones("Redondear un borde", fm, 90).split("\n")) >= 2
-    vista.addItem(NOMBRES["empalme_3d"])
-    op = QStyleOptionViewItem()
-    deleg.initStyleOption(op, vista.model().index(0, 0))
-    assert op.text == deleg._en_renglones(NOMBRES["empalme_3d"], op.fontMetrics, 90)
-
+    v = VentanaPrincipal(prefs=Preferencias(QSettings(str(tmp_path / "prefs.ini"), QSettings.IniFormat)))
+    try:
+        v.abrir_caja_herramientas()
+        vista = v.caja.simples
+        celda = vista.gridSize()
+        indice = vista.model().index(0, 0)
+        assert vista.itemDelegate().sizeHint(QStyleOptionViewItem(), indice) == QSize(celda.width(), celda.height())
+        # el ícono más dos renglones de texto entran en la celda (con el margen del estilo)
+        assert vista.iconSize().height() + 2 * QFontMetrics(vista.font()).height() + 12 <= celda.height()
+        v.caja.cerrar()
+    finally:
+        v.close()

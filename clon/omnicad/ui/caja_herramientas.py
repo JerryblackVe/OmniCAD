@@ -52,21 +52,11 @@ class _IconoArriba(QStyledItemDelegate):
         opcion.decorationPosition = QStyleOptionViewItem.Top
         opcion.displayAlignment = Qt.AlignHCenter | Qt.AlignTop
         opcion.features |= QStyleOptionViewItem.WrapText
-        if self._envolver:
-            opcion.text = self._en_renglones(opcion.text, opcion.fontMetrics, self.parent().gridSize().width() - 8)
 
-    @staticmethod
-    def _en_renglones(texto, fm, ancho):
-        """Corta el texto en renglones por palabras. El WrapText de Qt depende del estilo (en Windows «Redondear un
-        borde» salía en un solo renglón cortado en el medio); con «\n» explícitos se ve igual en todos."""
-        renglones = [""]
-        for palabra in texto.split():
-            prueba = f"{renglones[-1]} {palabra}".strip()
-            if renglones[-1] and fm.horizontalAdvance(prueba) > ancho:
-                renglones.append(palabra)
-            else:
-                renglones[-1] = prueba
-        return "\n".join(renglones)
+    def sizeHint(self, opcion, indice):
+        """Con envolver, la celda entera de la grilla. Qt calcula el alto para UN renglón y, con el estilo de la caja, el
+        segundo se perdía: «Redondear un borde» salía «Redond… un borde» (B-1378)."""
+        return self.parent().gridSize() if self._envolver else super().sizeHint(opcion, indice)
 
 
 class _ListaAtajos(QListWidget):

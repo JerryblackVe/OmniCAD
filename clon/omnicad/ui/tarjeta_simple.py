@@ -31,8 +31,9 @@ def banner(clave):
     h = QHBoxLayout(marco)
     h.setContentsMargins(10, 6, 10, 6)
     h.setSpacing(6)
-    h.addWidget(_dibujo(ANTES[clave]))
-    h.addWidget(QLabel("→"))
+    if clave in ANTES:
+        h.addWidget(_dibujo(ANTES[clave]))
+        h.addWidget(QLabel("→"))
     h.addWidget(_dibujo(DESPUES[clave]))
     texto = QLabel(frase, objectName="pie_comando", wordWrap=True)
     texto.setAlignment(Qt.AlignVCenter)

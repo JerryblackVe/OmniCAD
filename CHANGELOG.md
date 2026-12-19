@@ -177,7 +177,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
-- **Caja de herramientas (tecla S, modo simple):** los nombres largos, como «Redondear un borde», se parten en dos renglones en vez de verse cortados.
+- **Caja de herramientas (tecla S, modo simple):** los nombres largos, como «Redondear un borde», se parten en dos renglones en vez de verse cortados. Suma Superficie, Construir e Inspeccionar al panel «¿Qué querés hacer?» (Hacer una lámina, Pegar láminas, Medir distancias…), con su frase en la tarjeta.
 - **Preferencias › Cinta:** las herramientas que no tienen ícono (Abrir, Acerca de…) ya no quedan con el texto corrido a la izquierda del resto de la lista.
 - **Tarjetas:** con una selección obligatoria sin elegir o un valor que el paso rechaza (por ejemplo Ancho 0), el botón Aceptar queda gris y se enciende al corregirlo.
 - **Centro de masa y volumen:** una pieza vaciada hacia los dos lados (por ejemplo una solevación con la tapa abierta) ya no da el volumen 0,4 % corto ni el centro de masa corrido más de medio milímetro.
