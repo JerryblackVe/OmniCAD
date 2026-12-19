@@ -1,6 +1,7 @@
 """LienzoBaseMixin: métodos del lienzo por tema."""
 
 import contextlib
+import threading
 
 from .. import nativo
 from ..restricciones import objetos as _objetos
@@ -25,6 +26,7 @@ from .editor_boceto_comun import (
     TOL_INFERENCIA,
     TOL_PUNTO,
     TOL_PX,
+    TOPE_DIAGNOSTICO_S,
     Texto,
     _diff_uso,
     _dist_px,
@@ -273,6 +275,7 @@ class LienzoBaseMixin:
             self._generacion += 1
             self._diagnostico_agotado = False
             self._conflictos = [] if self.resultado.ok else None      # None: se diagnostica en otro hilo al pintar
+            self._redundantes = None if self.resultado.ok else []     # F5: ídem para lo que sobra (solo si resolvió)
             self.cambio.emit()
             self._notificar_seleccion()
         if rapido:
@@ -394,6 +397,54 @@ class LienzoBaseMixin:
         self.update()
         return texto
 
+    def redundantes_sin_esperar(self):
+        """F5 sin pedir F5: ids de los vínculos que sobran (el boceto está bien resuelto pero sobre-definido). Se
+        calculan en otro hilo con «lo último gana», igual que el diagnóstico de conflictos; [] mientras se calcula, y al
+        llegar se repinta (borde naranja en el símbolo) y se avisa una vez. No corre arrastrando ni sin vínculos."""
+        if self._redundantes is not None or self._arrastre is not None:
+            return self._redundantes or []
+        if self._diag_red is None and (self.b.restricciones or self.b.cotas):
+            caja, generacion = {}, self._generacion
+            copia, valores = self.b.copia(), self._valores_para_diagnostico()
+
+            def correr():
+                try:
+                    time.sleep(0.4)             # sin competir con la ventana mientras se sigue editando (si cambia, se descarta)
+                    limite = time.monotonic() + TOPE_DIAGNOSTICO_S
+                    caja["res"] = restricciones_redundantes(
+                        copia, valores, lambda: generacion != self._generacion or time.monotonic() > limite) \
+                        if generacion == self._generacion else None
+                except Exception:  # noqa: BLE001 — vía rápida: si falla, no se marca nada (sin avisar)
+                    caja["res"] = None
+                caja["listo"] = True
+            self._diag_red = (generacion, caja)
+            threading.Thread(target=correr, daemon=True).start()
+            self._t_redundantes.start(40)
+        return []
+
+    def _sondear_redundantes(self):
+        generacion, caja = self._diag_red
+        if not caja.get("listo"):
+            self._t_redundantes.start(40)
+            return
+        self._diag_red = None
+        if generacion != self._generacion:
+            if self._redundantes is None and self.resultado is not None and self.resultado.ok:
+                self.redundantes_sin_esperar()          # el boceto cambió mientras tanto: diagnosticar el nuevo estado
+            return
+        self._redundantes = caja["res"] or []
+        if self._redundantes:
+            self.update()
+        if set(self._redundantes) != self._sobran_avisado:      # el aviso sale una vez por cambio, no en cada edición
+            self._sobran_avisado = set(self._redundantes)
+            if self._redundantes:
+                self.mensaje.emit(self._texto_sobran(self._redundantes))
+
+    def _texto_sobran(self, sobran):
+        nombres = [f"cota {self.b.cotas[i].nombre or TIPOS_COTA[self.b.cotas[i].tipo].lower()}" if i in self.b.cotas
+                   else f"{TIPOS_RESTRICCION[self.b.restricciones[i].tipo].lower()} ({i})" for i in sobran]
+        return f"Sobra (no quita ningún grado de libertad): {', '.join(nombres)}."
+
     def texto_redundantes(self):
         """Boceto bien resuelto pero sobre-definido (no hay contradicción): cuáles restricciones y cotas no quitan ningún
         grado de libertad. Las deja elegidas: Supr las borra. Vacío si no sobra ninguna. Se calcula al pedirlo (F5): son
@@ -405,12 +456,9 @@ class LienzoBaseMixin:
             return "El boceto tiene demasiadas restricciones y cotas para ver cuáles sobran."
         if not sobran:
             return ""
-        nombres = [f"cota {self.b.cotas[i].nombre or TIPOS_COTA[self.b.cotas[i].tipo].lower()}" if i in self.b.cotas
-                   else f"{TIPOS_RESTRICCION[self.b.restricciones[i].tipo].lower()} ({i})" for i in sobran]
         self.seleccion = list(sobran)
         self._notificar_seleccion()
-        return (f"Sobra (no quita ningún grado de libertad): {', '.join(nombres)}. Quedó elegida: Supr la borra, "
-                "y el boceto se mantiene igual.")
+        return f"{self._texto_sobran(sobran)[:-1]}. Quedó elegida: Supr la borra, y el boceto se mantiene igual."
 
     def subrestringidas(self):
         """Buscar subrestringidos (Fusion: Find Under-Constrained): [(id, texto)] de la geometría que todavía se puede

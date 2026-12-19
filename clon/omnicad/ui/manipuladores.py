@@ -61,6 +61,7 @@ RADIO_ANGULO = 60.0
 CAPA, CAPA_PREVIA = "manipuladores", "previa_comando"
 CAPA_DE_PLUGIN = "plugin_tarjeta"      # B-1257: los dibujos de la tarjeta de un plugin (sus copias fantasma)
 VISIBLE_MIN = 0.7                      # fracción mínima del largo de un eje que se ve en pantalla (el resto, inclinado)
+GIRO_MIN = 0.2                         # la tríada compacta da vuelta un eje solo si mira al ojo más que esto (coseno; B-1301)
 APUNTA_A_CAMARA = 0.35                # por debajo, la recta real casi no se mueve en pantalla: se arrastra siguiendo la flecha dibujada
 CONTORNO = (0.07, 0.07, 0.09)          # contorno oscuro bajo toda línea del asa: la separa del fondo y del modelo
 GROSOR_CONTORNO = 3.0
@@ -1451,9 +1452,10 @@ class Triada(Manipulador):
         self.ejes = np.identity(3) if ejes is None else np.asarray(ejes, float)      # filas: X, Y, Z de la tríada
 
     def _signo(self, g, i):
-        """La compacta apunta cada flecha hacia la cámara, como Fusion (la Y de la vista isométrica sale hacia adelante)."""
+        """La compacta apunta cada flecha hacia la cámara, como Fusion (la Y de la vista isométrica sale hacia adelante).
+        Un eje casi perpendicular a la vista (la Y en la vista superior, 0,1° hacia el ojo) no se da vuelta: queda en +Y (B-1301)."""
         R = getattr(g.visor, "R", None)
-        return -1.0 if self.compacta and R is not None and float(self.ejes[i] @ np.asarray(R[2], float)) < 0 else 1.0
+        return -1.0 if self.compacta and R is not None and float(self.ejes[i] @ np.asarray(R[2], float)) < -GIRO_MIN else 1.0
 
     def _dir(self, g, i):
         return dir_visible(g.visor, self.ejes[i] * self._signo(g, i), self.centro)
@@ -2214,11 +2216,15 @@ class GestorManipuladores(QObject):
             caja.manipulador = manipulador
             # B-550: el foco solo protege una edición pendiente, no una cota antigua.
             profundidad_agujero = self.comando.CLAVE == "agujero" and clave == "profundidad"
-            if not caja.hasFocus() or (profundidad_agujero and (self.arrastrando or not caja.isModified())):
+            # B-1302: la caja con el foco sin nada tecleado (el anillo de Girar nace enfocado) también sigue al valor
+            if not caja.hasFocus() or not caja.isModified() or (profundidad_agujero and self.arrastrando):
                 texto = self.texto_caja(caja)
                 if caja.text() != texto:
+                    foco = caja.hasFocus()
                     caja.setText(texto)
                     caja.setCursorPosition(0)
+                    if foco:
+                        caja.selectAll()        # teclear sigue reemplazando el valor, como al enfocarla
                 roja = clave in getattr(self.panel, "invalidos", ()) and not any(      # B-375
                     c.clave == clave and self.panel._a_medio_teclear(c) for c in getattr(self.panel, "campos", ()))  # B-973
                 estilo = qss_caja() + (QSS_CAJA_ROJA if roja else "")

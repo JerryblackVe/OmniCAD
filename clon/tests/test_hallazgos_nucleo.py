@@ -32,13 +32,16 @@ def _prisma(eje_cortes):
 
 # ---------------------------------------------------------------- vaciado: resultados imposibles
 def test_vaciado_que_da_un_solido_al_reves_falla():
-    """El prisma con cortes a 2 mm de la cara quitada, vaciado 1 o 1,9 mm: el kernel daba IsDone y un sólido con
-    volumen NEGATIVO (−445.548 y −200.982 mm³, el más grueso con menos material) y el paso quedaba en «ok»."""
+    """El prisma con cortes a 2 mm de la cara quitada, vaciado 1 mm: el kernel daba IsDone y un sólido con volumen
+    NEGATIVO (−445.548 mm³) y el paso quedaba en «ok». B-981: con 1,9 mm el reintento con `Intersection` da la
+    pared buena (válida, 1 sólido, volumen de la malla fina); con 1 mm sigue sin poder y lo dice."""
     forma = _prisma((0, 0, 1))
-    for espesor in (1, 1.9):
-        with pytest.raises(geo.ErrorGeometria, match="El vaciado falló: el kernel no pudo hacerlo con") as e:
-            sm.vaciado(forma, [_abajo(forma)], espesor_interior=espesor)
-        assert "vaciar antes de cortar" in str(e.value)
+    with pytest.raises(geo.ErrorGeometria, match="El vaciado falló: el kernel no pudo hacerlo con") as e:
+        sm.vaciado(forma, [_abajo(forma)], espesor_interior=1)
+    assert "vaciar antes de cortar" in str(e.value)
+    hueco = sm.vaciado(forma, [_abajo(forma)], espesor_interior=1.9)
+    assert geo.es_valida(hueco) and len(geo.solidos(hueco)) == 1
+    assert geo.volumen_exacto(hueco) == pytest.approx(628353.5, rel=1e-3)
 
 
 @pytest.mark.parametrize("espesor", [12, 15, 20, 25, 30, 100])
@@ -85,14 +88,15 @@ def test_vaciados_legitimos_siguen_andando(caras, direccion, espesor, volumen):
     assert geo.es_valida(r) and geo.volumen(r) == pytest.approx(volumen, rel=1e-6)
 
 
-def test_vaciado_que_no_quita_la_cara_no_culpa_al_espesor():
-    """Con los pasos de rueda cruzando la cara de abajo, 5 mm (chico para la pieza) sigue diciendo la causa real."""
+def test_vaciado_con_los_pasos_de_rueda_cruzando_la_cara_quitada():
+    """Con los pasos de rueda cruzando la cara de abajo, 5 mm antes fallaba culpando a «cortes que cruzan la cara».
+    B-981: el reintento con `Intersection` da la pared buena (válida, 1 sólido, volumen de la malla fina)."""
     forma = _prisma((0, 1, 0))
     abajo = min((c for c in geo.caras(forma) if (p := geo.plano_de_cara(c)) is not None and p.normal[2] < -0.99),
                 key=lambda c: geo.centro_masa(c, True)[2])
-    with pytest.raises(geo.ErrorGeometria) as e:
-        sm.vaciado(forma, [abajo], espesor_interior=5)
-    assert "demasiado grande" not in str(e.value) and "vaciar antes de cortar" in str(e.value)
+    hueco = sm.vaciado(forma, [abajo], espesor_interior=5)
+    assert geo.es_valida(hueco) and len(geo.solidos(hueco)) == 1
+    assert geo.volumen_exacto(hueco) == pytest.approx(1446176.8, rel=1e-3)
 
 
 # ---------------------------------------------------------------- desfase de caras que atraviesa el cuerpo

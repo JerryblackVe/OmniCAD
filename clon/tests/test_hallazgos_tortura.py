@@ -281,13 +281,13 @@ def test_t04_shell_de_la_herramienta_sobre_el_solevado():
     assert geo.es_valida(despues) and 0 < geo.volumen_exacto(despues) < antes / 2
 
 
-def test_t13_vaciar_despues_de_un_chaflan_en_el_borde_dice_que_el_chaflan_va_despues():
-    """El kernel no puede desfasar un chaflán más angosto que el espesor; antes el mensaje culpaba a «cortes o agujeros
-    que cruzan la cara quitada» y la causa era el chaflán."""
+def test_t13_vaciar_despues_de_un_chaflan_en_el_borde():
+    """El kernel no podía desfasar un chaflán más angosto que el espesor (el mensaje culpaba al chaflán). B-981: el
+    reintento con `Intersection` lo vacía bien: válido, 1 sólido y volumen de la malla fina (115 686 mm³)."""
     s = _caja_redondeada()
     llamar(s, "chamfer", edges=">Z", distance=1.5)
-    r = falla(s, "shell", "OPERATION_FAILED", body="Cuerpo1", faces=">Z", thickness=4)
-    assert "chaflán" in r["mensaje"]
+    llamar(s, "shell", body="Cuerpo1", faces=">Z", thickness=4)
+    assert geo.es_valida(_forma(s)) and geo.volumen_exacto(_forma(s)) == pytest.approx(115686.5, rel=1e-3)
     s = _caja_redondeada()                                                    # en ese orden sí anda
     llamar(s, "shell", body="Cuerpo1", faces=">Z", thickness=4)
     llamar(s, "chamfer", edges=">Z", distance=1.5)

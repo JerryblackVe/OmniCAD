@@ -1525,9 +1525,23 @@ def _hay_arista_mixta(forma):
 
 
 def _cascara_una_vez(forma, caras, espesor, union):
+    """B-981: con unión redondeada, si el kernel no da una cáscara buena se repite con `Intersection` (el perno con ranura
+    daba un sólido inválido sin ella); si tampoco sirve, rige el error del primer intento."""
+    try:
+        return _cascara_intento(forma, caras, espesor, union, False)
+    except geo.ErrorGeometria as primero:
+        if union != GeomAbs_Arc:
+            raise
+        try:
+            return _cascara_intento(forma, caras, espesor, union, True)
+        except geo.ErrorGeometria:
+            raise primero from None
+
+
+def _cascara_intento(forma, caras, espesor, union, interseccion):
     ts = BRepOffsetAPI_MakeThickSolid()
     try:
-        ts.MakeThickSolidByJoin(forma, _lista_occ(caras), float(espesor), TOL, BRepOffset_Skin, False, False, union)
+        ts.MakeThickSolidByJoin(forma, _lista_occ(caras), float(espesor), TOL, BRepOffset_Skin, interseccion, False, union)
         ts.Build()
     except Exception as e:  # noqa: BLE001 — p. ej. Standard_NoSuchObject «BRep_Tool:: no parameter on edge»
         raise geo.ErrorGeometria(_demasiado_grueso(forma, espesor) or
@@ -1735,9 +1749,29 @@ def _desfase_una_vez(forma, distancia, union):
 
 
 def _desfase_en_su_lugar(forma, distancia, union):
+    """B-981: con unión redondeada, un desfase inválido o fallido se repite con `Intersection` (el perno con ranura daba
+    un sólido inválido sin ella); si tampoco sirve, vale lo que dio el primer intento (o su error)."""
+    desfasado = error = None
+    try:
+        desfasado = _desfase_intento(forma, distancia, union, False)
+        if union != GeomAbs_Arc or distancia > 0 or geo.es_valida(desfasado):    # solo hacia adentro (lo medido)
+            return desfasado
+    except geo.ErrorGeometria as e:
+        if union != GeomAbs_Arc:
+            raise
+        error = e
+    try:
+        return _desfase_intento(forma, distancia, union, True)
+    except geo.ErrorGeometria:
+        if desfasado is None:
+            raise error from None
+        return desfasado
+
+
+def _desfase_intento(forma, distancia, union, interseccion):
     mo = BRepOffsetAPI_MakeOffsetShape()
     try:
-        mo.PerformByJoin(forma, float(distancia), TOL, BRepOffset_Skin, False, False, union)
+        mo.PerformByJoin(forma, float(distancia), TOL, BRepOffset_Skin, interseccion, False, union)
     except Exception as e:  # noqa: BLE001 — fallos de OCC sin texto útil
         raise geo.ErrorGeometria(_falla_kernel(forma, distancia, hueco=True)) from e
     if not mo.IsDone():

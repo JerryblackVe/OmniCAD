@@ -455,6 +455,13 @@ class LienzoCrearMixin:
             campo.setText(f"{self._rho_conica(self.cursor):.12g}")
             campo.selectAll()
 
+    def _fin_clics(self, ok):
+        """B-1343: la figura se creó y los clics terminan; si dio error (avisó), se saca el último y se sigue en ese paso."""
+        if ok:
+            self.clics = []
+        else:
+            self.clics.pop()
+
     def _procesar_clics(self):
         h, c = self.herramienta, self.clics
         if (plugin := boceto_plugins.declaracion(h)) is not None:
@@ -477,9 +484,8 @@ class LienzoCrearMixin:
                 self.clics = []
         elif h == "linea_medio" and len(c) == 2:
             (pm, m), (pe, e) = c
-            self.aplicar_cambio(lambda: agregar_linea_medio(self.b, pm if pm is not None else m,
-                                                            pe if pe is not None else e, self.construccion))
-            self.clics = []
+            self._fin_clics(self.aplicar_cambio(lambda: agregar_linea_medio(
+                self.b, pm if pm is not None else m, pe if pe is not None else e, self.construccion)))
         elif h == "rectangulo" and len(c) == 2:
             (p1, a), (p2, b) = c
 
@@ -489,8 +495,7 @@ class LienzoCrearMixin:
                     self.b.agregar_restriccion("coincidente", [self.b.curvas[ls[0]].p1, p1])
                 if p2 is not None:
                     self.b.agregar_restriccion("coincidente", [self.b.curvas[ls[2]].p1, p2])
-            self.aplicar_cambio(crear)
-            self.clics = []
+            self._fin_clics(self.aplicar_cambio(crear))
         elif h == "rectangulo_3p" and len(c) == 3:
             if self.aplicar_cambio(lambda: self._rectangulo_3p(c[0][1], c[1][1], c[2][1])):
                 self.clics = []
@@ -498,9 +503,8 @@ class LienzoCrearMixin:
                 c.pop()                 # B-1035: ancho 0 u otro error: avisa y sigue en el tercer clic
         elif h == "rectangulo_centro" and len(c) == 2:
             (pc, m), (_, k) = c
-            self.aplicar_cambio(lambda: agregar_rectangulo_centro(self.b, pc if pc is not None else m, k,
-                                                                  self.construccion))
-            self.clics = []
+            self._fin_clics(self.aplicar_cambio(lambda: agregar_rectangulo_centro(
+                self.b, pc if pc is not None else m, k, self.construccion)))
         elif h == "circulo" and len(c) == 2:
             (pc, a), (_, b) = c
             r = math.dist(a, b)
@@ -518,8 +522,7 @@ class LienzoCrearMixin:
             self.aplicar_cambio(lambda: agregar_circulo_puntos(self.b, [a, b], self.construccion))
             self.clics = []
         elif h == "circulo_3p" and len(c) == 3:
-            self.aplicar_cambio(lambda: agregar_circulo_puntos(self.b, [p for _, p in c], self.construccion))
-            self.clics = []
+            self._fin_clics(self.aplicar_cambio(lambda: agregar_circulo_puntos(self.b, [p for _, p in c], self.construccion)))
         elif h == "circulo_2t" and c:
             ubicacion = c[-1][1]
             self.clics = []
@@ -530,9 +533,8 @@ class LienzoCrearMixin:
                 self.picks, self.picks_xy = [], []
         elif h == "arco" and len(c) == 3:
             (pi, a), (pf, b), (_, m) = c
-            self.aplicar_cambio(lambda: self.b.agregar_arco_3_puntos(pi if pi is not None else a, m,
-                                                                     pf if pf is not None else b, self.construccion))
-            self.clics = []
+            self._fin_clics(self.aplicar_cambio(lambda: self.b.agregar_arco_3_puntos(
+                pi if pi is not None else a, m, pf if pf is not None else b, self.construccion)))
         elif h == "arco_centro" and len(c) == 3:
             (pc, ce), (pi, ini), (_, f) = c
             r = math.dist(ce, ini)
@@ -544,10 +546,9 @@ class LienzoCrearMixin:
                 antihorario = self._sentido_vivo
             centro = pc if pc is not None else ce
             inicio = pi if pi is not None else ini
-            self.aplicar_cambio(lambda: (self.b.agregar_arco_centro(centro, inicio, fin, self.construccion)
-                                         if antihorario else
-                                         self.b.agregar_arco_centro(centro, fin, inicio, self.construccion)))
-            self.clics = []
+            self._fin_clics(self.aplicar_cambio(lambda: (self.b.agregar_arco_centro(centro, inicio, fin, self.construccion)
+                                                         if antihorario else
+                                                         self.b.agregar_arco_centro(centro, fin, inicio, self.construccion))))
         elif h == "arco_tangente":
             if len(c) == 1:
                 if c[0][0] is None or not self._curvas_con_extremo(c[0][0]):
@@ -560,12 +561,10 @@ class LienzoCrearMixin:
         elif h in ("poligono_inscrito", "poligono_circunscrito") and len(c) == 2:
             (pc, ce), (_, v) = c
             tipo = "inscrito" if h == "poligono_inscrito" else "circunscrito"
-            self.aplicar_cambio(lambda: self._poligono(ce, v, self.lados, tipo, pc))
-            self.clics = []
+            self._fin_clics(self.aplicar_cambio(lambda: self._poligono(ce, v, self.lados, tipo, pc)))
         elif h == "estrella" and len(c) == 2:
             (pc, ce), (_, v) = c
-            self.aplicar_cambio(lambda: self._estrella(ce, v, pc))
-            self.clics = []
+            self._fin_clics(self.aplicar_cambio(lambda: self._estrella(ce, v, pc)))
         elif h == "poligono_arista" and len(c) == 3:
             (_, a), (_, b), (_, lado) = c
             L = math.dist(a, b)
@@ -575,8 +574,7 @@ class LienzoCrearMixin:
                     raise ErrorBoceto("La arista no puede medir cero.")
                 centro = centro_poligono_arista(a, b, lado, self.lados)
                 self._poligono(centro, a, self.lados, "inscrito")
-            self.aplicar_cambio(crear)
-            self.clics = []
+            self._fin_clics(self.aplicar_cambio(crear))
         elif h == "elipse" and len(c) == 3:
             (pc, ce), (_, m), (_, q) = c
             a = math.dist(ce, m) or 1e-9

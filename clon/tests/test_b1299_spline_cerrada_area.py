@@ -49,3 +49,18 @@ def test_b1299_circulo_de_puntos_da_el_area_del_circulo_no_la_del_poligono():
     s, _ = _boceto_con_spline(puntos)
     area = api.llamar(s, "get_sketch", {"sketch": "Boceto1"})["result"]["profiles"][0]["area"]
     assert area == pytest.approx(math.pi * 900, rel=1e-3)       # el polígono de 12 lados daría 2700 (4,5 % menos)
+
+
+def test_b1340_area_y_centro_de_una_spline_de_300_puntos_son_los_de_la_curva():
+    puntos = [[x + 12, y + 5] for x, y in _contorno_ruidoso(n=300, ruido=0.01)]
+    s, resuelto = _boceto_con_spline(puntos)
+    perfil = api.llamar(s, "get_sketch", {"sketch": "Boceto1"})["result"]["profiles"][0]
+    prim = next(p for p in resuelto.boceto.geometria() if p[0] == "spline")
+    curva = mod_boceto.puntos_primitiva(prim, pasos=20000)[:-1]
+    pares = list(zip(curva, curva[1:] + curva[:1], strict=True))
+    w = [a[0] * b[1] - b[0] * a[1] for a, b in pares]
+    area = sum(w) / 2
+    cx = sum((a[0] + b[0]) * k for (a, b), k in zip(pares, w, strict=True)) / (6 * area)
+    cy = sum((a[1] + b[1]) * k for (a, b), k in zip(pares, w, strict=True)) / (6 * area)
+    assert perfil["area"] == pytest.approx(abs(area), rel=2e-4)
+    assert perfil["centroid"] == pytest.approx([cx, cy], abs=0.01)

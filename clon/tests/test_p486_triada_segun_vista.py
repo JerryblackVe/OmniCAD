@@ -46,3 +46,19 @@ def test_de_frente_a_un_eje_quedan_dos_ejes_un_plano_y_un_arco(ventana, vista, f
 def test_en_isometrica_queda_completa(ventana):
     partes = _partes(ventana, "iso")
     assert [len([s for s in partes if s[0] == k]) for k in ("eje", "plano", "giro")] == [3, 3, 3]
+
+
+def _signos(vista):
+    import numpy as np
+
+    from omnicad.ui import visor3d as V
+    from omnicad.ui.manipuladores import Triada
+    visor = type("Visor", (), {"R": np.identity(3)})()
+    V.Visor3D._fijar_direccion(visor, *V.VISTAS[vista])
+    g = type("G", (), {"visor": visor})()
+    return [Triada((0, 0, 0), compacta=True)._signo(g, i) for i in range(3)]
+
+
+def test_b1301_en_vista_superior_la_flecha_y_sigue_en_mas_y_en_isometrica_sale_hacia_adelante():
+    assert _signos("arriba")[1] == 1.0       # la vista superior está a 89,9°: Y mira al ojo apenas 0,1°, no se da vuelta
+    assert _signos("iso")[1] == -1.0         # en la isométrica Y sí sale hacia adelante (como Fusion)

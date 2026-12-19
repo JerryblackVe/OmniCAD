@@ -293,6 +293,7 @@ class LienzoDibujoMixin:
         zonas, cuenta, grupos, pixmaps, glifos, lado = {}, {}, set(), {}, {}, LADO_SIMBOLO
         self._zonas_glifos_extra = extras = []
         en_conflicto = set(self.conflictos_sin_esperar()) if self.resultado is not None and not self.resultado.ok else set()
+        sobran = set(self.redundantes_sin_esperar()) if self.resultado is not None and self.resultado.ok else set()
         p.setPen(QPen(color_lienzo("marco_control"), 1))
         from ..restricciones import objetos
         internas = set(objetos.indice(self.b))
@@ -322,7 +323,8 @@ class LienzoDibujoMixin:
                 cuenta[ent] = k + 1
                 q = self._ancla(ent) + QPointF(8 + (lado + 2) * k, -18)
                 caja = QRectF(round(q.x() - lado / 2), round(q.y() - lado / 2), lado, lado)    # en píxeles enteros: nítido
-                glifos[(r.id, j)] = (caja.x(), caja.y(), r.tipo, r.id in self.seleccion, r.id in en_conflicto)
+                glifos[(r.id, j)] = (caja.x(), caja.y(), r.tipo, r.id in self.seleccion, r.id in en_conflicto,
+                                       r.id in sobran)
                 if j == 0:
                     zonas[r.id] = caja
                 else:
@@ -331,7 +333,7 @@ class LienzoDibujoMixin:
 
         def pintar(p, claves):
             for clave in claves:
-                x, y, tipo, seleccionada, choca = glifos[clave]
+                x, y, tipo, seleccionada, choca, sobra = glifos[clave]
                 # Como la referencia (SolidCraft) con identidad OmniCAD: caja clara siempre, borde y
                 # glifo en el rojo de restricción de la app. Se lee sobre fondo oscuro y sobre cara clara
                 # sin depender del fondo del visor; el choque se distingue por el borde grueso y el fondo rosado.
@@ -344,6 +346,8 @@ class LienzoDibujoMixin:
                 else:
                     p.setPen(QPen(color_lienzo("borde_simbolo"), 1.8))
                     p.setBrush(color_lienzo("restriccion_fondo"))
+                if sobra and not choca:                     # F5: no quita ningún grado de libertad, el borde avisa en naranja
+                    p.setPen(QPen(QColor(temas.color("aviso")), 2.5))
                 p.drawRoundedRect(QRectF(x, y, lado, lado), 2, 2)
                 llave = (tipo, choca, seleccionada)
                 pm = pixmaps.get(llave)                      # P-182: teñir 200 íconos por cuadro costaba 4 ms
