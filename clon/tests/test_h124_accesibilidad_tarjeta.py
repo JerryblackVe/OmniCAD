@@ -8,7 +8,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtGui import QAccessible  # noqa: E402
-from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtCore import QCoreApplication, QEvent, Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication, QLabel  # noqa: E402
 
 from omnicad.timeline.documento import Documento  # noqa: E402
@@ -41,7 +41,10 @@ def test_h124_ninguna_tarjeta_deja_un_control_sin_nombre(qapp):
         if falta := _sin_nombre(panel):
             malas[clave] = falta[:3]
         panel.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)     # una tarjeta por comando: no dejarlas vivas
     visor.close()
+    visor.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
     assert not malas, malas
 
 
