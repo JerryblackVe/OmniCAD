@@ -452,7 +452,10 @@ class Anfitrion:
                 raise ManifiestoViejo(f"El plugin «{self.nombre}» cambió desde que OmniCAD lo cargó: recargalo desde "
                                       "Archivo › Plugins")
         except BaseException:
-            self.detener("no arrancó")
+            cerrado = self.caido == "cerrado"
+            self.detener("no arrancó")      # mata al hijo igual (puede haberse lanzado después del cierre)
+            if cerrado:
+                self.caido = "cerrado"      # E01: lo cerraron a propósito (salida del proceso, recarga): ese motivo no se pisa
             raise
         self.manifiesto, self.de_cache = nuevo, False
         return self.manifiesto
