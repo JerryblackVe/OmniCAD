@@ -1,12 +1,11 @@
 # -*- coding: utf-8 -*-
 """Preajustes de comandos (la biblioteca vive en `nucleo/preajustes.py`; la fila del diálogo, en `ui/preajustes_ui.py`)."""
-import difflib
 from typing import Literal
 
 from ..nucleo import geometria as geo
 from ..nucleo import preajustes as pre
 from .claves_comandos import CLAVES
-from .errores import error
+from .errores import error, cercanos
 from .registro import herramienta
 
 
@@ -41,7 +40,7 @@ def manage_command_presets(sesion, command: str, action: Literal["list", "get", 
     if not command:
         raise error("INVALID_ARGUMENTS", "Indicá el comando (command).")
     if command not in CLAVES:
-        parecidas = difflib.get_close_matches(command, sorted(CLAVES), n=3)
+        parecidas = cercanos(command, sorted(CLAVES), n=3)
         raise error("INVALID_ARGUMENTS", f"No hay un comando «{command}».",
                     *([f"Parecidos: {', '.join(parecidas)}."] if parecidas else ["Las claves son las de la cinta."]))
     try:

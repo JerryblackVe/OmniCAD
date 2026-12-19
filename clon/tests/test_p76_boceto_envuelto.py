@@ -172,9 +172,9 @@ def test_r3_el_tope_de_elementos_cuenta_a_cualquier_hondura_el_borde_exacto_y_no
     assert grande([[0.0, 0.0, 0.0]] * 500_001)
     assert not grande({"a": [1, 2], "b": "texto", "c": None, "d": 1.5}) and not grande([]) and not grande(None)
     hondo = [0.0]
-    for _ in range(5000):                                   # 5000 niveles: ni recursión ni cuelgue
+    for _ in range(5000):                                   # ni recursión ni cuelgue
         hondo = [hondo]
-    assert not grande(hondo)
+    assert "niveles" in grande(hondo) and not grande([[[0.0]] * 10] * 10)       # 5000 niveles: se rechaza; los normales pasan
     s = api.Sesion()
     t0 = time.perf_counter()
     r = api.llamar(s, "sketch_from_spec", {"entities": [{"type": "spline", "points": [[0, 1]] * 4_000_000}]})
@@ -235,3 +235,40 @@ def test_r3_s1_miles_de_argumentos_desconocidos_o_una_clave_enorme_no_cuelgan_ni
 def test_r3_el_recorte_del_mensaje_deja_pasar_la_traza_de_execute_code():
     from omnicad.api import herramientas_avanzado, registro
     assert registro.TOPE_MENSAJE_ERROR > herramientas_avanzado._TRAZA_MAXIMA       # no le corta la traza que ya acota
+
+
+def test_r3_final_nombrar_el_argumento_no_cuelga_con_un_valor_enorme_citado_muchas_veces():
+    """Must (Fable, re-chequeo final): 565 KB de «'a0' 'a1'…» tardaban 11 s en `_nombrar_argumento`."""
+    import time
+    s = api.Sesion()
+    llamar(s, "create_box", length=10, width=10, height=10)
+    ref = " " + " ".join(f"'a{i}'" for i in range(100_000))           # unos 1,2 MB, 100 000 citas; el espacio de adelante hace que `strip` copie
+    t0 = time.perf_counter()
+    r = api.llamar(s, "get_physical_properties", {"bodies": [ref]})
+    assert not r["ok"] and len(r["mensaje"]) <= 2001
+    assert time.perf_counter() - t0 < 0.5
+
+
+def test_r3_final_no_se_buscan_parecidos_en_un_texto_largo_ni_se_cae_con_20000_niveles():
+    import time
+    s = api.Sesion()
+    llamar(s, "create_box", length=10, width=10, height=10)
+    largo = "cuerpo" * 3_000_000                                        # 18 M de letras donde va el nombre de algo
+    t0 = time.perf_counter()
+    for nombre, args in (("get_physical_properties", {"bodies": largo}), (largo, {})):
+        r = api.llamar(s, nombre, args)
+        assert not r["ok"] and len(r["mensaje"]) <= 2001 and not r.get("pistas", [""])[0].startswith("¿Quisiste")
+    assert time.perf_counter() - t0 < 3
+    from omnicad.api.errores import cercanos
+    assert cercanos("bodyy", ["body", "bodies"], 1, 0.5) == ["body"] and cercanos(largo, ["body"]) == []
+    hondo = {"k": "x"}
+    for _ in range(20_000):
+        hondo = {"k": hondo}
+    r = api.llamar(s, "find_snap_points", {"entity": hondo})
+    assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS" and "niveles" in r["mensaje"]
+
+
+def test_r3_final_la_pista_de_un_argumento_enorme_manda_a_save_document():
+    s = api.Sesion()
+    r = api.llamar(s, "apply_recipe", {"recipe": {"operaciones": [0] * 2_000_001}})
+    assert not r["ok"] and any("save_document" in p and "open_document" in p for p in r["pistas"])

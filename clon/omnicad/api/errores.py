@@ -10,6 +10,7 @@ Toda falla que ve un agente es un `ErrorAPI(error_kind, mensaje, pistas)`:
 `traducir(exc)` convierte las excepciones del núcleo y `desde_mensaje(texto)` los mensajes de un
 `ResultadoPaso("error")`, que solo traen texto: por eso la tabla busca por patrón del mensaje.
 """
+import difflib
 import re
 
 from ..io_archivos.abrir_externo import ErrorAbrir
@@ -278,6 +279,15 @@ _MENSAJES_PASO = [
 def error(error_kind, mensaje, *pistas_extra):
     """ErrorAPI con las pistas de la tabla más las propias (máximo 3)."""
     return ErrorAPI(error_kind, mensaje, (list(pistas_extra) + PISTAS.get(error_kind, []))[:3])
+
+
+TOPE_BUSCAR_PARECIDOS = 200      # letras: de más largo no se buscan parecidos (difflib: 60 MB tardaban 6 s y pedían 3 GB)
+
+
+def cercanos(texto, opciones, n=3, cutoff=0.6):
+    """Las `opciones` que más se parecen a `texto` (para «¿Quisiste decir…?»); nada si el texto es largo."""
+    texto = str(texto)
+    return difflib.get_close_matches(texto, opciones, n, cutoff) if len(texto) <= TOPE_BUSCAR_PARECIDOS else []
 
 
 def traducir(exc):

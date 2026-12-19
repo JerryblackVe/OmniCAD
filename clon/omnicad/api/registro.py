@@ -33,7 +33,6 @@ imagen, la CLI en un archivo PNG o base64.
     {"ok": True, "result": ..., "avisos": [...]}
     {"ok": False, "error_kind": "...", "mensaje": "...", "pistas": [...]}
 """
-import difflib
 import inspect
 import itertools
 import math
@@ -46,7 +45,7 @@ from pathlib import Path
 from typing import Literal, Union
 
 from .. import deshabilitado
-from .errores import ErrorAPI, error, traducir
+from .errores import ErrorAPI, error, traducir, cercanos
 from ..registro_uso.ganchos import error as registrar_error
 from ..sdk_codec import TOPE_MENSAJE
 from ..timeline.documento import CalculoDiferido
@@ -54,6 +53,7 @@ from ..timeline.documento import CalculoDiferido
 # Una lista de 5 M de filas tardaba 10 s en validarse y sumaba 600 MB: un plugin con permiso de lectura no puede colgar la sesión.
 TOPE_ELEMENTOS_ARGUMENTO = 2_000_000
 TOPE_TEXTO_ARGUMENTO = TOPE_MENSAJE    # el del transporte: una receta con un STL de 400 000 triángulos pesa 20 MB y es válida
+TOPE_HONDURA_ARGUMENTO = 100            # niveles de listas y dicts: un JSON de verdad no llega (una receta ronda los 15)
 TOPE_MENSAJE_ERROR = 2000              # letras de un mensaje de error: ningún valor del usuario lo infla
 
 _corto = reprlib.Repr()                 # lo que se muestra de un valor malo: unas letras, no los 60 MB
@@ -286,7 +286,7 @@ def _argumentos(h, args):
     validos = list(h.tipos)
     desconocidos = [str(k)[:60] for k in itertools.islice((k for k in args if k not in h.tipos), 10)]    # 2 M de claves: solo las 10 primeras
     if desconocidos:
-        parecidos = [f"«{k}» → «{c[0]}»" for k in desconocidos if (c := difflib.get_close_matches(k, validos, 1, 0.5))]
+        parecidos = [f"«{k}» → «{c[0]}»" for k in desconocidos if (c := cercanos(k, validos, 1, 0.5))]
         pistas = [f"¿Quisiste decir {', '.join(parecidos)}?"] if parecidos else []     # H-49: body frente a bodies
         raise error("INVALID_ARGUMENTS", f"Argumentos desconocidos para {h.nombre}: {', '.join(desconocidos)}.",
                     *pistas, f"Argumentos válidos: {', '.join(validos) or '(ninguno)'}.", f"Firma: {_firma(h)}")
@@ -296,10 +296,10 @@ def _argumentos(h, args):
                     f"Firma: {_firma(h)}")
     kwargs = {}
     for k, v in args.items():
-        if _demasiado_grande(v):                # barato y antes de recorrerlo con _convertir
-            raise error("INVALID_ARGUMENTS", f"'{k}' pasa de {TOPE_ELEMENTOS_ARGUMENTO} elementos o "
-                                             f"{TOPE_TEXTO_ARGUMENTO} letras.",
-                        "Mandalo en tandas o por un archivo.", f"Firma: {_firma(h)}")
+        if exceso := _demasiado_grande(v):      # barato y antes de recorrerlo con _convertir
+            raise error("INVALID_ARGUMENTS", f"'{k}' {exceso}.",
+                        "Mandalo en tandas, o guardá con save_document y abrí con open_document (una malla: insert_file).",
+                        f"Firma: {_firma(h)}")
         try:
             kwargs[k] = _convertir(v, h.tipos[k])
             if isinstance(kwargs[k], float) and not math.isfinite(kwargs[k]):      # T-23: nan o inf, antes de que llegue a una expresión
@@ -318,25 +318,29 @@ def _argumentos(h, args):
 
 
 def _demasiado_grande(v):
-    """True si `v` pasa de TOPE_ELEMENTOS_ARGUMENTO (suma del largo de todas sus listas y dicts, a cualquier hondura)
-    o trae un texto de más de TOPE_TEXTO_ARGUMENTO letras. Corta apenas se pasa: no recorre una lista de millones de filas."""
+    """Por qué `v` no entra (texto para el mensaje) o "" si entra: pasa de TOPE_ELEMENTOS_ARGUMENTO (suma del largo de todas
+    sus listas y dicts), trae un texto de más de TOPE_TEXTO_ARGUMENTO letras o anida más de TOPE_HONDURA_ARGUMENTO niveles.
+    Corta apenas se pasa: no recorre una lista de millones de filas."""
+    exceso_texto = f"pasa de {TOPE_TEXTO_ARGUMENTO} letras"
     if isinstance(v, str):
-        return len(v) > TOPE_TEXTO_ARGUMENTO
-    pendientes, total = [v], 0
+        return exceso_texto if len(v) > TOPE_TEXTO_ARGUMENTO else ""
+    pendientes, total = [(v, 1)], 0
     while pendientes:
-        x = pendientes.pop()
+        x, nivel = pendientes.pop()
         if not isinstance(x, (list, tuple, dict)):
             continue
         total += len(x)
         if total > TOPE_ELEMENTOS_ARGUMENTO:            # lo barato primero: el largo, antes de mirar adentro
-            return True
+            return f"pasa de {TOPE_ELEMENTOS_ARGUMENTO} elementos"
+        if nivel > TOPE_HONDURA_ARGUMENTO:
+            return f"tiene más de {TOPE_HONDURA_ARGUMENTO} niveles de anidado"
         for y in (x.values() if isinstance(x, dict) else x):
             if isinstance(y, str):
                 if len(y) > TOPE_TEXTO_ARGUMENTO:
-                    return True
+                    return exceso_texto
             elif isinstance(y, (list, tuple, dict)):
-                pendientes.append(y)
-    return False
+                pendientes.append((y, nivel + 1))
+    return ""
 
 
 # ---------------------------------------------------------------- llamada
@@ -376,10 +380,12 @@ def _nombrar_argumento(e, kwargs):
     referencia sin nombre de la construcción) que cita un texto que vino en un solo argumento de la llamada lo nombra.
     Lo hace acá, una vez, y no cada herramienta (`sesion.paso`, `sesion.cuerpo`, `_buscar` y `_referencia` no ven los
     argumentos)."""
+    if len(e.mensaje) > TOPE_MENSAJE_ERROR:        # un valor enorme citado muchas veces: buscarlo en cada argumento cuelga la llamada
+        return
     if not ((e.error_kind.endswith("_NOT_FOUND") and e.mensaje.startswith("No existe"))
             or (e.error_kind == "INVALID_ARGUMENTS" and "«referencia»" in e.mensaje)):
         return
-    for citado in (a or b for a, b in _CITADO.findall(e.mensaje)):
+    for citado in (a or b for a, b in _CITADO.findall(e.mensaje)[:5]):
         nombres = [k for k, v in kwargs.items() if citado in _textos(v)]
         if any(f"«{n}»" in e.mensaje for n in nombres):
             return
@@ -398,7 +404,7 @@ def llamar(sesion, nombre, args=None):
     try:
         h = _CATALOGO.get(nombre) if isinstance(nombre, str) else None
         if h is None:
-            parecidas = difflib.get_close_matches(str(nombre), list(_CATALOGO), n=3)
+            parecidas = cercanos(str(nombre), list(_CATALOGO), n=3)
             raise error("UNKNOWN_TOOL", f"No existe la herramienta '{nombre}'.",
                         *([f"¿Quisiste decir: {', '.join(parecidas)}?"] if parecidas else []))
         if (apagada := deshabilitado.entrada(nombre)) is not None:       # P-169: lo que no funciona se rechaza con el ID

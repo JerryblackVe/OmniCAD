@@ -12,13 +12,12 @@ Fusion) y aspecto (MODIFICAR › Aspecto).
 Los dos son propiedades de los cuerpos (no pasos del timeline), entran en deshacer y se guardan con el proyecto.
 get_bill_of_materials da la lista de materiales (ADMINISTRAR › Lista de materiales) con cantidades y masas.
 """
-import difflib
 
 from ..nucleo import analisis as an
 from ..nucleo import geometria as geo
 from ..nucleo import render_cpu as rc
 from ..timeline.ops_ensamblar import ruta_componente
-from .errores import error
+from .errores import error, cercanos
 from .herramientas_documento import _r_chico
 from .registro import herramienta
 
@@ -59,7 +58,7 @@ def nombre_material(nombre):
     hallados = [m for m in an.TABLA_MATERIALES if m.casefold() == texto.casefold()]
     if hallados:
         return hallados[0]
-    parecidos = difflib.get_close_matches(texto, list(an.TABLA_MATERIALES), n=3, cutoff=0.4) or \
+    parecidos = cercanos(texto, list(an.TABLA_MATERIALES), n=3, cutoff=0.4) or \
         [m for m in an.TABLA_MATERIALES if texto.casefold() in m.casefold()][:3]
     raise error("MATERIAL_NOT_FOUND", f"No existe el material «{texto}».",
                 *([f"¿Quisiste decir: {', '.join(parecidos)}?"] if parecidos else []))
