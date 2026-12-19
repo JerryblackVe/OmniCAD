@@ -32,7 +32,7 @@ def test_las_bases_de_operacion_se_aceptan(tmp_path, base):
 
 
 def test_la_base_de_motor_se_acepta(tmp_path):
-    with pytest.raises(TypeError, match="MOTOR"):          # la base pasa la lista blanca; su propia regla pide el motor
+    with pytest.raises(ErrorPlugin, match="MOTOR"):          # la base pasa la lista blanca; su propia regla pide el motor
         construir_plugin(_anfitrion(tmp_path, clases=[_clase(["omnicad.sdk_motor", "OperacionMotor"])]))
 
 

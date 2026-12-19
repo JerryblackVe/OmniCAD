@@ -991,24 +991,41 @@ ATRIBUTOS_PLUGIN = ("_requiere", "_herramientas", "_comandos", "_paneles", "_bar
                     "_pref_tipos", "_formatos", "_trabajos", "_clic_derecho", "_datos_version", "_migraciones", "_estilos")
 
 
+# B-1310 (S1): de lo que ya trae la base, un plugin solo puede cambiar esto; el resto (`_exigir_cuerpos_del_plugin`, `calcular`,
+# `a_dict`, `__getattribute__`…) es del anfitrión: si no, el plugin saltea la revisión de lo que deja en el modelo.
+SOBREESCRIBIBLES = frozenset({"ejecutar", "dependencias", "pasos", "TIPO", "ETIQUETA", "ICONO", "PARAMS", "EXPRESIONES",
+                              "OPCIONES", "MEMORIZABLE", "ROTULOS_MACRO", "MOTOR", "PREVIA_APROXIMADA", "CALCULO_APARTE",
+                              "REVISA_AUTOINTERSECCIONES"})
+
+
 def _clase_sombra(host, k, d):
-    modulo, nombre = d["base"]
-    if (modulo, nombre) not in BASES_OPERACION:
-        raise ErrorPlugin(f"Base de operación no permitida: {modulo}.{nombre}")
-    base = getattr(import_module(modulo), nombre)
-    espacio = dict(host._dec(d["datos"]))
-    espacio["__doc__"] = d["doc"]
+    try:
+        modulo, nombre = d["base"]
+        if (modulo, nombre) not in BASES_OPERACION:
+            raise ErrorPlugin(f"Base de operación no permitida: {modulo}.{nombre}")
+        base = getattr(import_module(modulo), nombre)
+        espacio = dict(host._dec(d["datos"]))
+        metodos = list(d["metodos"])
+        vedado = next((n for n in [*metodos, *espacio] if not isinstance(n, str) or n.startswith("__")
+                       or hasattr(base, n) and n not in SOBREESCRIBIBLES), None)
+        if vedado is not None:
+            raise ErrorPlugin(f"La operación no puede redefinir «{vedado}»: es del anfitrión")
+        espacio["__doc__"] = d["doc"]
 
-    def metodo(nombre_m):
-        def f(self, *args):
-            return host.metodo_op(k, nombre_m, self, args)
-        f.__name__ = nombre_m
-        return f
+        def metodo(nombre_m):
+            def f(self, *args):
+                return host.metodo_op(k, nombre_m, self, args)
+            f.__name__ = nombre_m
+            return f
 
-    for m in d["metodos"]:
-        espacio[m] = metodo(m)
-    espacio["__module__"] = f"omnicad_plugin_aislado.{host.nombre}"
-    return type(d["nombre"], (base,), espacio)
+        for m in metodos:
+            espacio[m] = metodo(m)
+        espacio["__module__"] = f"omnicad_plugin_aislado.{host.nombre}"
+        return type(d["nombre"], (base,), espacio)
+    except ErrorPlugin:
+        raise
+    except Exception as e:      # B-1325: un manifiesto mal formado (base de 3 elementos, nombre numérico…) es un fallo del plugin
+        raise ErrorPlugin(f"Clase de operación mal formada: {type(e).__name__}: {str(e)[:200]}") from None
 
 
 def construir_plugin(host):
