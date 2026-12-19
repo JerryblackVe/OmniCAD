@@ -344,6 +344,12 @@ class Lienzo(_LienzoBaseMixin,
         self._diagnostico_agotado = False   # el diagnóstico pasó TOPE_DIAGNOSTICO_S sin terminar
         self._diagnostico = None         # (generación, caja) del diagnóstico de conflictos que corre en otro hilo
         self._mostrar_conflictos_al_llegar = False
+        self._redundantes = None         # F5: ids que sobran (None: sin calcular; se calcula en otro hilo al pintar)
+        self._diag_red = None            # (generación, caja) del cálculo de redundantes que corre en otro hilo
+        self._sobran_avisado = set()     # F5: lo que sobra y ya se avisó
+        self._t_redundantes = QTimer(self)
+        self._t_redundantes.setSingleShot(True)
+        self._t_redundantes.timeout.connect(self._sondear_redundantes)
         self._t_diagnostico = QTimer(self)
         self._t_diagnostico.setSingleShot(True)
         self._t_diagnostico.timeout.connect(self._sondear_conflictos)

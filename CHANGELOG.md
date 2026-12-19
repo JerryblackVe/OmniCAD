@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Boceto › lo que sobra:** sin apretar F5, el símbolo de una restricción que no quita ningún grado de libertad se marca con borde naranja y la paleta avisa cuál es.
 - **Reconocer funciones › revolución:** «Rehacer» ahora también vuelve boceto + revolución una pieza de revolución completa importada (con o sin agujero en el eje), y mantiene el cuerpo igual.
 - **Plugins de fábrica:** OmniCAD ya trae plugins instalados y activados desde el primer arranque, sin instalar nada; se actualizan, desactivan o eliminan desde Archivo › Plugins como cualquier otro, y lo que decidas se respeta.
 - **Plugins › íconos por fila del mosaico:** un plugin puede elegir cuántos íconos van en cada fila de un mosaico de miniaturas (de 2 a 12; antes siempre 6), así con muchas opciones no quedan íconos cortados.
