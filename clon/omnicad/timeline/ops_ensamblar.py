@@ -1317,10 +1317,22 @@ def poses_de_componentes(estado, valores, libres=None):
         eje = (u["eje_giro"], u["eje_desliz"])
         delta[k] = F @ movimiento(u["tipo"], efectivos[k], *eje) @ np.linalg.inv(
             movimiento(u["tipo"], u["valores"], *eje)) @ np.linalg.inv(F)
-    quien_mueve = {}                                           # componente -> la última unión que lo mueve
+    def hondura(comp):
+        n, vistos = 0, set()
+        while comp and comp not in vistos:
+            vistos.add(comp)
+            comp = estado.componentes.get(comp, {}).get("padre") or ""
+            n += bool(comp)
+        return n
+
+    def clave(u, comp):           # la unión propia del componente gana; si no, la de la pieza más anidada
+        return u["comp1"] == comp, hondura(u["comp1"])
+
+    quien_mueve = {}      # componente -> su unión: la de su pieza más anidada (R3-B01: no importa en qué orden se crearon)
     for k, u in uniones.items():
         for comp in u["componentes"]:
-            quien_mueve[comp] = k
+            if comp not in quien_mueve or clave(u, comp) >= clave(uniones[quien_mueve[comp]], comp):
+                quien_mueve[comp] = k
     for comp, d in estado.componentes.items():    # ASM-9: un subcomponente creado después de la unión sigue a su padre
         padre, vistos = d.get("padre") or "", set()
         while comp not in quien_mueve and padre and padre not in vistos:

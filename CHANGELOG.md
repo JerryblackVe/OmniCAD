@@ -182,6 +182,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ### Corregido
 - **Letra grande en la cinta:** con la letra al 150 % el botón «DISEÑO» (y los de DIBUJO y RENDERIZAR) se ve entero en vez de «DIS…».
 - **Tarjetas y diálogos:** Cancelar queda siempre a la izquierda de Aceptar (antes, en muchos comandos y diálogos estaba al revés según el sistema). En Suprimir, Fijar componente, Material físico, Reconocer funciones y similares, Aceptar queda gris hasta elegir lo obligatorio y dice «Elegí: …».
+- **Estudio de movimiento:** la pose ya no depende del orden en que se crearon las uniones; con la unión de la pieza hija creada antes que la de su padre, la hija se quedaba quieta.
 - **Boceto › Redefinir plano:** un boceto hecho sobre una cara (plana o curva) ahora se puede pasar a otro plano; antes avisaba un error y no cambiaba nada.
 - **Parámetros:** el nombre de un parámetro puede tener hasta 100 letras; uno más largo da un aviso claro en vez de quedar guardado.
 - **Caja de herramientas (tecla S, modo simple):** los nombres largos, como «Redondear un borde», se parten en dos renglones en vez de verse cortados. Suma Superficie, Construir e Inspeccionar al panel «¿Qué querés hacer?» (Hacer una lámina, Pegar láminas, Medir distancias…), con su frase en la tarjeta.
