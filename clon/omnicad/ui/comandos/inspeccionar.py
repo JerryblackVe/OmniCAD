@@ -999,8 +999,10 @@ class Seccion(_Analisis):
                 "color_modo": p.get("color_modo", "personalizado"), "rayado": bool(p.get("rayado"))}
 
     def mostrar(self, v, ctx):
-        if not v.get("plano") or ctx.ventana is None:
+        if ctx.ventana is None:
             return
+        if not v.get("plano"):
+            raise ErrorComando("Elegí: Plano de corte")        # UX-7: Aceptar gris con el motivo
         datos = analisis_vista.calcular(self.TIPO_ANALISIS, self.params(v, ctx), ctx.estado,
                                         ctx.ventana.propiedades_analisis(ctx.estado))
         if not any(len(capa[1]) for capa in datos["capas"]):
@@ -1126,8 +1128,9 @@ class PeineCurvatura(_Analisis):
                 "escala": float(p.get("escala", 1.0)) * 10.0}
 
     def mostrar(self, v, ctx):
-        if v.get("aristas"):
-            super().mostrar(v, ctx)
+        if not v.get("aristas"):
+            raise ErrorComando("Elegí: Aristas")               # UX-7: Aceptar gris con el motivo
+        super().mostrar(v, ctx)
 
 
 class Isocurva(_Analisis):

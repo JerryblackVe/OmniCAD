@@ -141,11 +141,8 @@ class MapaDesviacion(_Analisis):
             if self._panel is not None:
                 self._panel.widgets["extremos"].setText(self._extremos(v, ctx))
             ctx.ventana.aplicar_analisis()
-            return
-        try:
-            self.construir(v, ctx)
-        except ErrorComando:
-            return
+            raise ErrorComando("Elegí: Cuerpo y Referencia")      # UX-7: Aceptar gris con el motivo
+        self.construir(v, ctx)
         p = self.params(v, ctx)
         datos = analisis_vista.calcular(self.TIPO_ANALISIS, p, ctx.estado, ctx.ventana.propiedades_analisis(ctx.estado))
         analisis_vista.aplicar(ctx.ventana.visor, datos)

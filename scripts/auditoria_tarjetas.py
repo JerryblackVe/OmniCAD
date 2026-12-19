@@ -51,8 +51,46 @@ def violaciones(m):
     return v
 
 
+def _documento_con_malla_y_ensamble():
+    """Documento de prueba para los comandos que piden malla (MALLA), componentes (ENSAMBLAR) o dos uniones."""
+    from omnicad import api
+    s = api.Sesion()
+
+    def llamar(nombre, **a):
+        r = api.llamar(s, nombre, a)
+        assert r["ok"], (nombre, r)
+        return r["result"]
+    ids = [llamar("create_box", length=50, width=50, height=10, x=x)["bodies_created"][0]["id"] for x in (0, 100, 200)]
+    for i, nombre in enumerate(("Base", "Brazo", "Pieza")):
+        llamar("create_component", bodies=[ids[i]], name=nombre, grounded=i == 0)
+    llamar("create_joint", origin1="<Z", body1=ids[1], origin2=">Z", body2=ids[0], joint_type="revolute", name="U1")
+    llamar("create_joint", origin1="<Z", body1=ids[2], origin2=">Z", body2=ids[1], joint_type="revolute", name="U2")
+    llamar("tessellate", bodies=[ids[0]], keep_original=True)
+    return s.doc
+
+
+def _en_boceto(ventana):
+    """Abre un boceto en la ventana (para los comandos que solo andan con un boceto abierto)."""
+    from omnicad import api
+    s = api.Sesion(ventana.doc)
+    r = api.llamar(s, "sketch_from_spec", {"name": "BocetoAuditoria", "entities": [
+        {"type": "rectangle", "corner1": [0, 0], "corner2": [10, 10]}]})
+    assert r["ok"], r
+    ventana.editar_operacion(s.paso("BocetoAuditoria").id)
+
+
 def auditar(claves=None):
-    """{clave: {'violaciones': [...], 'error': str | None}} de cada comando pedido (todos si no se piden)."""
+    """{clave: {'violaciones': [...], 'error': str | None}} de cada comando pedido (todos si no se piden). Los que no
+    abren con el ejemplo se reintentan con un documento de malla y ensamble y, los de boceto, con un boceto abierto."""
+    res = _auditar(claves, None)
+    for contexto in (_documento_con_malla_y_ensamble, _en_boceto):
+        pend = [k for k, r in res.items() if r["error"] == "no abrió tarjeta"]
+        if pend:
+            res.update(_auditar(pend, contexto))
+    return res
+
+
+def _auditar(claves, contexto):
     from PySide6.QtCore import QSettings, QTimer
     from PySide6.QtWidgets import QApplication
 
@@ -63,9 +101,12 @@ def auditar(claves=None):
 
     app = QApplication.instance() or QApplication([])
     carpeta = tempfile.mkdtemp()
-    ventana = VentanaPrincipal(crear_documento_ejemplo(), prefs=Preferencias(QSettings(carpeta + "/p.ini", QSettings.IniFormat)))
+    doc = contexto() if contexto is not None and contexto is not _en_boceto else crear_documento_ejemplo()
+    ventana = VentanaPrincipal(doc, prefs=Preferencias(QSettings(carpeta + "/p.ini", QSettings.IniFormat)))
     ventana.resize(1400, 900)
     ventana.show()
+    if contexto is _en_boceto:
+        contexto(ventana)
     resultado = {}
     modales = []
 
@@ -102,6 +143,10 @@ def auditar(claves=None):
             except Exception:  # noqa: BLE001
                 pass
         app.processEvents()
+    vigia.stop()
+    ventana.doc.modificado = False       # cerrar sin preguntar si se guarda
+    ventana.close()
+    app.processEvents()
     return resultado
 
 
