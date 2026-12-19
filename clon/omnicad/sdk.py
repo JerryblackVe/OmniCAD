@@ -1086,7 +1086,7 @@ def _aviso_de_ruta(ruta):
     """El renglón que frena la lectura de una ruta que nadie eligió en esta PC; None si puede leerse (o está vacía)."""
     if ruta in ("", None) or _archivo_permitido(ruta):
         return None
-    nombre = os.path.basename(str(ruta))
+    nombre = str(ruta).replace("\\", "/").rsplit("/", 1)[-1]      # también las rutas de Windows vistas desde Linux
     nombre = nombre if len(nombre) <= 16 else nombre[:15] + "…"
     return f"No se leyó «{nombre}»: vino con el diseño, elegilo."
 
