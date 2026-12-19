@@ -1916,11 +1916,19 @@ def _gprop_propiedades(forma, funcion):
         return _gprop_integral(exacta, funcion, 1e-6)
     exacto = _gprop_integral(exacta, funcion)
     control = _por_malla(forma, funcion, _CONTROL_RELATIVO, True)
-    if control is None or abs(exacto.Mass() - control.Mass()) <= _ERROR_GROSERO * abs(control.Mass()):
+    # R3-B03: el desfase de una cara libre (vaciado hacia afuera de una solevación) la integra mal sin avisar (0,4 % del
+    # volumen y 0,7 mm de centro, bajo el 5 % de abajo) y partirla en nudos no la toca (tiene 1 tramo): vale la malla fina.
+    desfasada = _tiene_cara_desfasada(forma)
+    if control is None or (not desfasada and abs(exacto.Mass() - control.Mass()) <= _ERROR_GROSERO * abs(control.Mass())):
         return exacto
     caja = caja_envolvente(forma)
     fino = _por_malla(forma, funcion, max(_DEFLEXION_MINIMA, math.dist(*caja) * _DEFLEXION_FINA if caja else 0), False)
     return fino if fino is not None else control
+
+
+def _tiene_cara_desfasada(forma):
+    from OCP.GeomAbs import GeomAbs_OffsetSurface
+    return any(BRepAdaptor_Surface(c).GetType() == GeomAbs_OffsetSurface for c in caras(forma))
 
 
 def volumen(forma):
