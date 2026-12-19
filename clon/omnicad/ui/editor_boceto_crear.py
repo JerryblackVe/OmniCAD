@@ -374,9 +374,12 @@ class LienzoCrearMixin:
 
     def _vertices_virtuales_estrella(self):
         """B-496: las esquinas filosas de una estrella redondeada (puntos sin curva) no se dibujan, como Fusion."""
-        sueltos = {e for r in self.b.restricciones.values() if str(r.datos.get("grupo", "")).startswith("estrella")
-                   for e in r.entidades if e in self.b.puntos}
-        return sueltos and sueltos - {q for c in self.b.curvas.values() for q in c.puntos()}
+        clave = (self._clave_geometria(), len(self.b.restricciones))      # lo pregunta cada movimiento del ratón: se recuerda
+        if getattr(self, "_virtuales", (None,))[0] != clave:
+            sueltos = {e for r in self.b.restricciones.values() if str(r.datos.get("grupo", "")).startswith("estrella")
+                       for e in r.entidades if e in self.b.puntos}
+            self._virtuales = (clave, sueltos and sueltos - {q for c in self.b.curvas.values() for q in c.puntos()})
+        return self._virtuales[1]
 
     def _interior_estrella(self, r):
         """Radio de los valles: el % escrito o, con 0, el de la estrella regular {puntas/salto}."""
