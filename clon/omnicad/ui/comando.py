@@ -52,6 +52,7 @@ PREVIA_EN_VENTANA_MS = 30
 # (instantánea); el proceso aparte rehacía el documento entero para mostrar un plano (B-759: «Calculando…» eterno).
 TIPOS_LIVIANOS = ("plano", "eje", "punto")
 PREVIA_APARTE = os.environ.get("OMNICAD_PREVIA_EN_VENTANA") != "1"
+ANCHO_VENTANA_CHICA, ANCHO_TARJETA_CHICA = 1100, 300     # B-1200: bajo ese ancho de ventana, la tarjeta de Mover mide 300 px
 # Comandos cuya sección «Más opciones» quedó abierta (se recuerda mientras dure la sesión: no hace falta reabrirla cada vez).
 _SECCIONES_ABIERTAS = set()
 # B-973: «-», «+», «.» o «-.» solos son un número a medio escribir, no un error de sintaxis (en el campo con el foco)
@@ -1049,6 +1050,11 @@ class PanelComando(QFrame):
         v.setSpacing(0)
         v.setSizeConstraint(QLayout.SetFixedSize)
         self.ancho_panel = ANCHOS[comando.ANCHO_PANEL or ("simple" if len(self.campos) <= 6 else "normal")]
+        ventana = getattr(ctx, "ventana", None)
+        self.tarjeta_chica = bool(getattr(comando, "TARJETA_SIN_TAPAR", False) and ventana is not None
+                                  and ventana.width() < ANCHO_VENTANA_CHICA)
+        if self.tarjeta_chica:              # B-1200: en una ventana chica la tarjeta ocupa menos y no tapa la pieza
+            self.ancho_panel = min(self.ancho_panel, ANCHO_TARJETA_CHICA)
         self._por_clave = {c.clave: c for c in self.campos}
         self.boton_preajustes = self.boton_estrella = None
         if preajustes_ui.tiene_preajustes(self):      # UI-4: los preajustes van en la cabecera, no en una fila aparte
@@ -1076,6 +1082,8 @@ class PanelComando(QFrame):
         v.addWidget(self.dibujo_ayuda)
         self.banner_simple = tarjeta_simple.banner(comando.CLAVE) if tarjeta_simple.es_simple(getattr(ctx.ventana, "prefs", None)) else None
         if self.banner_simple is not None:             # P-496: solo en modo simple y solo si la herramienta tiene dibujo y frase
+            if self.tarjeta_chica:
+                self.banner_simple.setMaximumWidth(self.ancho_panel)  # su frase se parte en renglones; no ensancha la tarjeta
             v.addWidget(self.banner_simple)
 
         cuerpo = QWidget()
@@ -1088,7 +1096,8 @@ class PanelComando(QFrame):
         self.seccion = None
         if avanzados:
             prefs = getattr(ctx.ventana, "prefs", None)       # B-1179: la memoria de «abierto» es solo del modo experto
-            recuerda = prefs is not None and prefs["interfaz/modo"] == "experto" and comando.CLAVE in _SECCIONES_ABIERTAS
+            recuerda = (prefs is not None and prefs["interfaz/modo"] == "experto" and comando.CLAVE in _SECCIONES_ABIERTAS
+                        and not self.tarjeta_chica)
             self.seccion = Seccion("Más opciones", abierta=recuerda or bool(self._resumen_avanzados()))
             self.seccion.plegada.connect(self._seccion_alternada)
             marco.addWidget(self.seccion)

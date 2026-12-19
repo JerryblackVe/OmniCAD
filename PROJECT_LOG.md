@@ -1,4 +1,5 @@
 ## Registro
+**B-1200.** Tarjeta de Mover de 300 px con la ventana < 1100 px (`comando.py` › `tarjeta_chica`) y el lado que menos tapa; test: `test_b1200_b1201_ventana_chica`. Falta mirar en Windows (E11).
 **B-1201.** Un grupo de la cinta reducido a un botón lo usa para abrir su lista (`cinta.py` › `_AbreGrupo`); test: `test_b1200_b1201_ventana_chica`. B-1200 Parcial: la tarjeta de Mover elige el lado sin tapar la pieza (ruff, tests del ítem y de los que importan cinta/superposiciones/modificar OK).
 - **2026-12-19 · Integración P-552 / B-1368 / P-559 y B-1369.** Fusionadas las 3 ramas de Oracle (+ resto de P-557 en `scripts/prueba_ui/inspeccionar.py`). B-1369 cerrada: `list_vector_object_parts` en LEE y `solver_journal_*` en NUNCA (`permisos_plugin.py`; `test_b1304_permisos_herramientas`). B-1370 era duplicada de B-1344 y se quitó.
 - **2026-12-19 · P-552 F5 (Parcial).** Dibujo con el mouse directo sobre cilindro y cono: `Lienzo.poner_mapa`, `MapaDeCara.interseccion_rayo` (cuadrática, sin OCC), casilla «Dibujar sobre la pieza». `test_p552_dibujo_directo` 8 OK + 243 afectados OK, ruff limpio. Falta captura de Windows (E11); sin oclusión del otro lado.
