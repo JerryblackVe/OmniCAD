@@ -228,32 +228,71 @@ Solo lectura: lo único escrito es esta sección (sin commit). Revisado `git dif
 
 ## Re-chequeo 4 — 2026-12-19 (`item/SDK-datos-evento`, punta `5630053d`, base `f80f5ba4`; plugin Anotaciones en `aaef9795`)
 
-**Veredicto: Must fix (1, chico).** El resto del cambio está bien: se puede integrar con M1 arreglado.
+**Veredicto: Must fix (1, de 3 líneas).** Con M1 arreglado se integra; lo demás es Should.
 
 ### Cómo se comprobó
-- Solo lectura: `git diff f80f5ba4..item/SDK-datos-evento` y una copia de la rama (`git archive`) fuera del repo, con el Python del venv. Corridos ahí: `tests/test_sdk_datos_evento.py` → 2 verdes, y 8 pruebas propias (abajo, «reproducido»).
-- Sin correr: `ruff`, `tests_afectados.py --correr`, `test_p_anotaciones_fabrica.py`, la ventana real.
+- Solo lectura. Copias de las dos ramas (`git archive`) fuera del repo, con el Python del venv. Corridos ahí: `test_sdk_datos_evento.py` → 2 verdes; `test_p_anotaciones_fabrica.py` (carga el plugin **aislado**, como la app) → 8 verdes; 10 pruebas propias en proceso («reproducido»).
+- El camino aislado (`sdk_anfitrion.py:233` → `sdk_proceso.py:826-831`) se revisó por lectura, no con un plugin malicioso propio.
+- Sin correr: `ruff`, `tests_afectados.py --correr`, la ventana real.
 
 ### Respuestas al foco
-- **¿Escribir en OTRO plugin?** No por esta vía: `guardar_datos` usa siempre `self._id_cargado()` (`sdk.py:1720`); reproducido (el otro plugin lee `{}`). El evento ya recibía el `Documento` real (`sdk.py:718`), así que no se abre ninguna frontera nueva.
-- **¿Fuera del tope de 1 MiB?** Por guardado, no: `_json_de_plugin` corre igual (`documento.py:229`); 1 MiB + 1 se rechaza sin paso de deshacer (reproducido). En suma, sí: ver M1.
-- **¿Cuerpo que no es suyo o no existe?** Sí: ver M1.
-- **¿Documento distinto del activo?** `puntero` y `tecla` llegan con `ventana.doc` del momento (`entrada_plugins.py:61`): es el activo. Los demás eventos traen el documento que los emitió (otra pestaña o una sesión sin ventana): se escribe en ese, que es lo correcto. El plugin de Anotaciones lleva su estado por documento (`WeakKeyDictionary`), no mezcla pestañas.
-- **¿Fallo a mitad?** No deja nada a medias: se valida antes de `_guardar_para_deshacer` (`documento.py:848-854`). Datos en formato más nuevo → `ValueError`, 0 pasos, datos intactos (reproducido). Dentro de una llamada de herramienta, `Sesion.transaccion` lo funde en su paso o lo revierte.
+- **¿Escribir en OTRO plugin?** No. Aislado: el id lo pone OmniCAD (`self.plugin` del canal, `sdk_proceso.py:831`), no el mensaje del hijo, y exige el permiso «datos» (`:827`). En proceso: `self._id_cargado()` (`sdk.py:1720`); reproducido (el otro plugin lee `{}`).
+- **¿Fuera del tope de 1 MiB?** Por guardado, no: `_json_de_plugin` corre igual (`documento.py:229`); 1 MiB + 1 se rechaza sin paso de deshacer (reproducido). El tope es por documento y por cuerpo; con ids inventados deja de estar atado a los cuerpos reales: M1.
+- **¿Cuerpo que no es suyo o no existe?** Sí: M1.
+- **¿Documento distinto del activo?** `puntero` y `tecla` llegan con `ventana.doc` del momento (`entrada_plugins.py:61`): el activo. Los demás eventos traen el documento que los emitió (otra pestaña, una sesión sin ventana): se escribe en ese, que es lo correcto. Anotaciones lleva su estado por documento (`WeakKeyDictionary`).
+- **¿Fallo a mitad?** No deja nada a medias: se valida antes de `_guardar_para_deshacer` (`documento.py:848-854`). Datos de formato más nuevo → `ValueError`, 0 pasos, datos intactos (reproducido). Lo que sí cambia es CUÁNDO cae el paso: S2 y S3.
 - **¿Subir la versión?** Sí, a 1.82 (S1).
 
 ### Must fix
-- **M1 · `cuerpo` sin validar en el camino «documento» — reproducido.** `sdk.py:1698-1704` (`_doc_y_cuerpo`) pasa `cuerpo` tal cual y `documento.py:859` lo usa de clave. Con sesión se valida (`sesion.cuerpo(...)` → «No existe el cuerpo»); con documento no:
-  - Un objeto o una tupla como `cuerpo` (el error típico: pasar el cuerpo en vez de su id) se acepta, y desde ahí `Documento._instantanea` falla con `TypeError: keys must be str…`: **no anda deshacer, ningún cambio posterior ni guardar el archivo** (probado: `doc.deshacer()` y `proyecto.guardar` fallan). La persona pierde el trabajo de la sesión.
-  - Un id que no existe se acepta: 5 ids inventados × 1 MiB = 5,2 MB en el archivo; el tope deja de valer en suma. Un `int` se guarda y al reabrir queda como texto, huérfano.
-  - Arreglo (3 líneas, en `_doc_y_cuerpo` o en `fijar_datos_de_plugin`): con documento, `cuerpo` tiene que ser `str` y estar en `doc.estado_final.cuerpos`; si no, `ValueError`/`ErrorDocumento`. Test: objeto, id inexistente y que después `doc._instantanea()` siga andando.
+- **M1 · `cuerpo` sin validar cuando llega un documento.** `sdk.py:1698-1704` (`_doc_y_cuerpo`) lo pasa tal cual y `documento.py:859` lo usa de clave. Con sesión se valida contra `estado_final.cuerpos` (`sesion.py:173-176`, «No existe el cuerpo»); con documento, nada.
+  - *Id que no existe* (reproducido en proceso; aislado por lectura: `m.get("cuerpo")` va crudo, `sdk_proceso.py:831`): se acepta. 5 ids inventados × 1 MiB = 5,2 MB en el archivo. Antes, un plugin con solo el permiso «datos» tenía de techo (cuerpos reales + 1) × 1 MiB; ahora no tiene techo.
+  - *Clave que no es texto* (reproducido; solo plugins en proceso, los de `entry_points`): pasar el cuerpo en vez de su id, o una tupla, se acepta y desde ahí `Documento._instantanea` falla (`TypeError: keys must be str…`): no anda deshacer, ni otro cambio, ni guardar (`doc.deshacer()` y `proyecto.guardar` probados). Un `int` se guarda y al reabrir queda huérfano.
+  - Arreglo: en `Documento.fijar_datos_de_plugin` (también se llama directo), si `cuerpo` no es `None`: tiene que ser `str` y, salvo que `datos == {}` (limpiar un huérfano), estar en `self.estado_final.cuerpos`. Test: id inexistente, objeto, y que después `doc._instantanea()` siga andando.
 
 ### Should fix
-- **S1 · Versión del SDK.** La rama deja `VERSION_SDK = "1.81"` (`sdk.py:36`) y el plugin declara `sdk_minimo="1.81"` (`omnicad_plugin_anotaciones.py:10`). En un 1.81 sin este cambio el plugin carga y cada «soltar» falla callado (`'Documento' object has no attribute 'doc'`, solo en el log): el trazo se ve y no se guarda. Subir a 1.82, sumar la capacidad a la tabla (`sdk.py:467`) y poner `sdk_minimo="1.82"`. No es Must porque 1.81 (18/12) no salió en ninguna versión publicada.
-- **S2 · Guardar en `cambio_deshecho` / `cambio_rehecho` borra el rehacer — reproducido.** Un manejador que guarda ahí deja `puede_rehacer() == False` tras cada Ctrl+Z (`documento.py:441`). El docstring y el README ahora permiten «eventos» en general: decir que en esos dos no (o rechazarlo). Anotaciones no lo hace (solo relee).
+- **S1 · Versión del SDK.** La rama deja `VERSION_SDK = "1.81"` (`sdk.py:36`) y el plugin declara `sdk_minimo="1.81"` (`omnicad_plugin_anotaciones.py:10`). En un 1.81 sin este cambio el plugin carga y cada «soltar» falla callado (`'Documento' object has no attribute 'doc'`, reproducido contra `main`): el trazo se ve y no se guarda. Subir a 1.82, sumar la capacidad a la tabla (`sdk.py:467`) y `sdk_minimo="1.82"`. No es Must: 1.81 (18/12) no está en ninguna etiqueta publicada.
+- **S2 · El permiso quedó para todos los eventos y solo sirve en `puntero`/`tecla` — reproducido.** El texto viejo prohibía guardar en eventos; el nuevo lo permite sin distinguir (`sdk.py:1716-1718`, `docs/plugins/README.md`). Guardar en `paso_agregado` deja 2 pasos de deshacer por acción (el primer Ctrl+Z «no hace nada»); en `documento_abierto` el archivo recién abierto queda modificado y con un paso; en `cambio_deshecho`/`cambio_rehecho` se pierde el rehacer (`documento.py:441`). Decirlo en el docstring y el README («solo al terminar un gesto: `puntero`, `tecla`») o rechazar el resto.
+- **S3 · En el plugin aislado el paso puede caer tarde — por lectura.** Un «soltar» que tarda más de `TOPE_VISTA` (0,25 s, `sdk_proceso.py:40,618`) queda atrasado y su `guardar_datos` se atiende después (`recoger`, o al entrar la llamada siguiente: el test lo llama «guardado tardío»). Si esa llamada es una herramienta, el guardado se funde en su paso de deshacer; si esa herramienta falla, la transacción vuelve a la foto de antes (`sesion.py:192`) y el trazo sale del archivo. Raro; anotarlo o drenar lo atrasado antes de abrir la transacción.
 
 ### Nice (plugin Anotaciones)
-- `omnicad_plugin_anotaciones.py:221-228`: el trazo entra en `nota.hechos` antes de `_guardar`; si `guardar_datos` falla (p. ej. datos de formato más nuevo) queda dibujado y sin guardar, sin aviso. Guardar primero o deshacer el `append` y mostrar el renglón de aviso.
-- `:51-64`: lo que no valida al cargar se descarta y el próximo guardado lo borra del archivo (trazos de una versión futura). Sin `datos_version` declarado.
+- `omnicad_plugin_anotaciones.py:221-228`: el trazo entra en `nota.hechos` antes de `_guardar`; si `guardar_datos` falla queda dibujado y sin guardar, sin aviso.
+- `:51-64`: lo que no valida al cargar se descarta y el próximo guardado lo borra del archivo (trazos de una versión futura); no declara `datos_version`.
 - `:16`: `TOPE_JSON` copia el número de `TOPE_DATOS_PLUGIN` (regla 19); el SDK no lo expone.
-- Bien: topes de trazos, puntos y JSON antes de guardar (`:218-220`), validación canónica al cargar (`sdk_vista.validar`), texto a 60 letras, guarda solo en «soltar» (un paso por trazo), relee tras deshacer/rehacer.
+- Bien: topes de trazos, puntos y JSON antes de guardar (`:218-220`), validación canónica al cargar (`sdk_vista.validar`), texto a 60 letras, guarda solo en «soltar», relee tras deshacer/rehacer, no usa `cuerpo`.
+
+## Re-chequeo 5 — 2026-12-19 (`oracle/item/SDK-R2`, punta `78eb92d0`; `git diff f80f5ba4..`)
+
+**Veredicto: Must fix (1): M1, el tope de texto de R3 rompe una ida y vuelta real (`registro.py:54`). P-578 → Ship, con residuo: Python libre (`execute_code`) sí escribe la lista, por diseño; si eso se acepta lo decide Gerardo. Los dos «nice» → Ship. El conteo de R3 está bien. Quedan 4 Should.**
+
+Solo lectura: lo único escrito es esta sección (sin commit). Copia de la rama (`git archive`) fuera del repo, `LOCALAPPDATA` temporal, Python del venv. «Reproducido» = corrido ahí.
+
+| Punto | Estado | Caso concreto (reproducido) |
+|---|---|---|
+| P-578 · `trust`/`untrust_plugin_signer` (`api/herramientas_plugins.py:653-668`) | **Cerrado** | Rueda firmada por un desconocido → tarjeta «Firma: firmante desconocido». `trust_plugin_signer` por `api.llamar`, por la CLI (`omnicad call`) y por `llamar` dentro de `execute_code` → `USER_ACTION_REQUIRED`; `plugins_firmantes.json` no se crea; la tarjeta **sigue «firmante desconocido»**. `untrust` igual (la lista queda en 1). Plugin aislado: las dos y `execute_code` siguen en `NUNCA` (`permisos_plugin.py:102-104`), y `requiere` solo abre `plugin_<id>__*` (`sdk_proceso.py:886-889`, por lectura). MCP: mismo catálogo (`servidor.py:138`), por lectura |
+| P-578 · residuo: Python libre | Por diseño, no es de esta rama | `execute_code` con `from omnicad import sdk_firmas_whl; confiar(...)` → tarjeta «de confianza (OmniCAD · 50ad778f)». El mismo código también escribe los plugins autorizados (`sdk.guardar_autorizados`, reproducido): es la clase ya aceptada (`execute_code` y plugin en proceso corren Python entero), no una puerta nueva |
+| R3 · conteo (`api/registro.py:317-336`) | **Cerrado** | Spline de 4 M de puntos en `sketch_from_spec` → rechazo en 0,000 s y +0 MB (antes 6,2 s); 3 M anidados en `find_snap_points`, `motion_study_pose`, `suggest_auto_constraints` → 0,000 s; dict de dicts con 3 M de claves → 0 s; 1000 × 3000 dicts → 0,2 s; tupla de 5 M → 0 s; lista cíclica → 0,46 s; `__len__` mentiroso (0 con 5 M de filas) → rechazado en 0,8 s; 5000 y 200 000 niveles → 0,002 s y 0,05 s, sin recursión |
+| R3 · mensaje recortado (`registro.py:56-59`, `:310-312`) | Cerrado **solo para los errores del registro** | Texto de 16 M + 1 → rechazo con mensaje de 53 letras; 4 textos de 15 M → mensaje de 158 letras; `bytes` de 60 MB → 0,14 s y 142 letras. Lo que citan las herramientas no: ver S1 |
+| R3 · listas legítimas | Borde justo, sin margen | 500 000 × 3 directo → pasa (1,45 s); 500 001 × 3 → rechazado; el borde ya tiene test. 500 000 × 3 **dentro** de un spec → rechazado (1 + 2 + 2 M) |
+| Nice · «Quitar» en texto plano y con huella (`ui/pagina_firmantes.py:122-124`) | **Cerrado** | `setTextFormat(Qt.PlainText)`, 8 letras de huella, «No» por defecto; su test pasa |
+| Nice · huella en la tarjeta (`ui/dialogo_plugins.py:249`) | **Cerrado** | «Firma: de confianza (nombre · 8 letras)»; etiqueta en texto plano; huella entera en el tooltip |
+
+### Must fix
+**M1 · `TOPE_TEXTO_ARGUMENTO` = 16 M de letras (`registro.py:54`) rechaza recetas reales — regresión, reproducida**
+- `insert_file` de un STL de 400 000 triángulos (20 MB) → `get_recipe` → `apply_recipe`: **«'recipe' pasa de 2000000 elementos o 16000000 letras»** (la malla va embebida: 21,9 M de letras; el corte cae cerca de 290 000 triángulos, calculado). Lo mismo con un STEP de 17 MB (embebido, `timeline/operaciones.py:2041`). Con el tope levantado, la misma receta se aplica en 0,5 s.
+- Antes el límite era el del transporte (64 MiB, `protocolo_puente.py:34`). `get_recipe`/`apply_recipe` es el atajo documentado de «foto y restauración».
+- Arreglo: subir el tope de texto al del transporte (64 MiB) y recortar el mensaje en un solo lugar (S1); test con una receta de un texto de 17 M.
+
+### Should fix
+- **S1 · El eco y el costo siguen por tres lados que el tope no mira — reproducido.** (a) Clave de un dict anidado de 60 MB → `JOINT_NOT_FOUND` con mensaje de **60 MB** (`_demasiado_grande` no mide claves). (b) Lo que corre antes del tope: 2 M de nombres de argumento desconocidos → **13,7 s** y mensaje de 19 MB (`registro.py:284-289`, `difflib` por nombre; ~35 s al tope de 64 MiB, extrapolado); un nombre de 60 MB → 5,1 s y 60 MB; nombre de herramienta de 60 MB → 5,2 s (`:397-398`). Los nombres de argumento llegan desde un plugin aislado con permiso `lee` (`sdk_proceso.py:879`, por lectura); el nombre de herramienta no (lo corta antes, `:856-858`). (c) Los mensajes de las propias herramientas: texto de 16 M en `find_snap_points` → mensaje de 16 MB y 1,6 s; 2 M de números → 10 MB. Arreglo: recortar `mensaje` y pistas en `ErrorAPI` (un lugar), medir también las claves, y cortar `desconocidos` a los primeros 5 antes de `difflib`. No es de este diff, es la misma clase.
+- **S2 · `llamar` lanza con 1200 niveles o más — reproducido.** `motion_study_pose` con `values` de 1200 a 2500 dicts anidados (`json.loads` acepta 2500, probado) → `RecursionError` cruda: `_textos` (`registro.py:358-367`) recurre dentro del `except` (`:429`). Rompe «llamar nunca lanza». El puente (`ui/puente.py:333`) y el plugin aislado (`sdk_proceso.py:757`) la atajan (por lectura); MCP sin ventana, no verificado. La sesión sigue viva. `_textos` no es de este diff; el test nuevo solo prueba `_demasiado_grande`. Arreglo: tope de hondura en `_demasiado_grande` (p. ej. 100).
+- **S3 · `show_field_mesh` pierde su propio tope.** 300 000 triángulos (`sdk_vista.py:20`) sin compartir vértices → rechazado desde 170 000 (900 000 vértices × 3 > 2 M); sin el tope pasa en 4,4 s. Con vértices compartidos (lo normal en FEA) entra (calculado: 150 000 × 4 y 300 000 × 4). Por eso es Should y M1 no: acá hay salida, una receta con la malla embebida no la tiene.
+- **S4 · Textos.** `ui/pagina_firmantes.py:22` dice «un agente no pasa por acá»: vale para las herramientas, no para `execute_code`. `docs/brechas_mcp.md` sigue sin la razón (sí está en `docs/plugins/README.md:110`).
+
+### Fuera del diff (fila nueva, no se arregla acá)
+- Una spline con muchos puntos pide memoria al cuadrado: 1000 puntos → 403 MB, 2000 → 1,6 GB (1,9 s), medido en `sketch_from_spec`; 4000 serían ~6,4 GB (extrapolado, no corrido en esta PC); 600 000 → falla cerrado («Unable to allocate 65.5 TiB», 4,9 s). Sin ubicar la línea. Vale para un agente y para un trazo calcado.
+- Cualquier herramienta que guarda en una ruta (`get_import_report save_to` + `overwrite`) puede pisar `plugins_firmantes.json`: un archivo roto «no confía en nadie» (falla cerrado; por lectura).
+
+### No verificado
+- Tests de la copia: `test_p579_firmantes_ui`, `test_p516_firma_whl`, `test_p76_boceto_envuelto`, `test_b1304_permisos_herramientas` y `test_doc_agentes` → 94 verdes, 5 rojos de enlaces de `test_doc_agentes` (probable efecto de la copia parcial, sin confirmar). `ruff` limpio solo en los 10 archivos tocados. Sin correr: `tests_afectados.py --correr`, Linux, macOS.
+- MCP y puente en vivo: solo por lectura. S1 y S2 desde un plugin aislado real: por lectura (`sdk_proceso.py:862-879`).
+- La pantalla en la ventana real (regla 20) y la lista de control de `protocolo_ux.md`.
