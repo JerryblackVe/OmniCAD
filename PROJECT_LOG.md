@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-19 · B-1363 (Parcial).** A y B del Lienzo › Calibrar se arrastran con eventos simulados y la previa no reescala (0fd33345): `test_b1363_calibrar_arrastrar_a_y_b`; falta repetir con mouse real en Windows (E11). Cinta a 150 %: sin etiquetas bajo ~1750 px es el compactado por ancho, no bug.
 - **2026-12-19 · B-1369.** `list_vector_object_parts` a LEE y `solver_journal_*` a NUNCA en `api/permisos_plugin.py`; `test_b1304_permisos_herramientas` 33 OK.
 - **2026-12-19 · B-1371 (cinta a 150 %).** «DISEÑO ▾» salía «DIS…» (ancho fijo 108 px): `setMinimumWidth` en cinta, dibujo y render; `test_b1371_espacio_trabajo_letra_150`.
 - **2026-12-19 · P-76 F2 (lista de control, ⚠ cerrados).** Repujado: 5 campos a la vista y el resto en «Más opciones» (`crear.py`, `test_repujado_cinco_campos`); capturas en tema claro y letra 150 % sin cortes (panel Repujado y paleta con «Dibujar sobre la pieza»). Altas B-1369 y B-1370 (rojos de `main`).
