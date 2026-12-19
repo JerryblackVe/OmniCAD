@@ -1002,6 +1002,15 @@ class _Sistema:
                 T.append(f)
                 self._c(_ELN, self._ol(l) + self._op(sobre) + self._oelipse(c))
                 return
+            s = _signo(self.dist_signada(x0, self.C(x0, c), l))   # arco de elipse: la elipse entera, como los arcos
+
+            def f_recta(x, l=l, c=c, s=s):
+                _o, a, bb, ang = self.elipse(x, c)
+                (p, q) = self.L(x, l)
+                n = _unitario((-(q[1] - p[1]), q[0] - p[0]))
+                nu = n[0] * math.cos(ang) + n[1] * math.sin(ang)
+                nv = -n[0] * math.sin(ang) + n[1] * math.cos(ang)
+                return [s * self.dist_signada(x, self.C(x, c), l) - math.hypot(a * nu, bb * nv)]
             if isinstance(self.b.curvas[c], Elipse):
                 # B-669 (gemelo de B-650): el contacto Q(u) = a + u·(b − a), con u acotado al tramo de la línea; Q sobre
                 # la elipse y la línea perpendicular a su normal ahí. Arranca en el contacto de la recta infinita.
@@ -1014,28 +1023,23 @@ class _Sistema:
                 tu, tv = ra0 * ra0 * nu / h, rb0 * rb0 * nv / h
                 q0 = min(((o0[0] + k * (tu * cs - tv * sn), o0[1] + k * (tu * sn + tv * cs)) for k in (1, -1)),
                          key=lambda q: abs(self.dist_signada(x0, q, l)))
-                j = self._parametro(min(max(((q0[0] - a0[0]) * d0[0] + (q0[1] - a0[1]) * d0[1])
-                                            / ((d0[0] * d0[0] + d0[1] * d0[1]) or 1e-12), 0.0), 1.0))
+                u0 = ((q0[0] - a0[0]) * d0[0] + (q0[1] - a0[1]) * d0[1]) / ((d0[0] * d0[0] + d0[1] * d0[1]) or 1e-12)
+                largo = math.hypot(*d0)
+                # B-1341 (gemelo de B-1050): la recta ya es tangente y el pie cae fuera del tramo: vale esa tangencia, a la recta
+                if (-0.01 <= u0 * largo <= largo + 0.01
+                        or abs(f_recta(x0)[0]) >= 1e-6 * (1.0 + max(ra0, rb0))):
+                    j = self._parametro(min(max(u0, 0.0), 1.0))
 
-                def f(x, l=l, c=c, j=j):
-                    (a, bb) = self.L(x, l)
-                    u = min(max(x[j], 0.0), 1.0)
-                    q = (a[0] + u * (bb[0] - a[0]), a[1] + u * (bb[1] - a[1]))
-                    n, d = self._normal_elipse(x, c, q), _unitario((bb[0] - a[0], bb[1] - a[1]))
-                    return [self.sobre_elipse(x, q, c), (d[0] * n[0] + d[1] * n[1]) * _ESCALA_TANGENTE]
-                T.append(f)
-                self._c(_ELT, self._ol(l) + [j] + self._oelipse(c))
-                return
-            s = _signo(self.dist_signada(x0, self.C(x0, c), l))   # arco de elipse: la elipse entera, como los arcos
-
-            def f(x, l=l, c=c, s=s):
-                _o, a, bb, ang = self.elipse(x, c)
-                (p, q) = self.L(x, l)
-                n = _unitario((-(q[1] - p[1]), q[0] - p[0]))
-                nu = n[0] * math.cos(ang) + n[1] * math.sin(ang)
-                nv = -n[0] * math.sin(ang) + n[1] * math.cos(ang)
-                return [s * self.dist_signada(x, self.C(x, c), l) - math.hypot(a * nu, bb * nv)]
-            T.append(f)
+                    def f(x, l=l, c=c, j=j):
+                        (a, bb) = self.L(x, l)
+                        u = min(max(x[j], 0.0), 1.0)
+                        q = (a[0] + u * (bb[0] - a[0]), a[1] + u * (bb[1] - a[1]))
+                        n, d = self._normal_elipse(x, c, q), _unitario((bb[0] - a[0], bb[1] - a[1]))
+                        return [self.sobre_elipse(x, q, c), (d[0] * n[0] + d[1] * n[1]) * _ESCALA_TANGENTE]
+                    T.append(f)
+                    self._c(_ELT, self._ol(l) + [j] + self._oelipse(c))
+                    return
+            T.append(f_recta)
             self._c(_ELA, self._ol(l) + self._oelipse(c), (s,))
             return
         for c, o in ((e[0], e[1]), (e[1], e[0])):
