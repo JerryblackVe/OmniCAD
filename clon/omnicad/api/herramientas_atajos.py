@@ -18,7 +18,7 @@ def _guardar(ajustes, teclas):
 
 
 def _fila(clave, efectivo, choque):
-    return {"command": clave, "title": at.titulo(clave), "default": at.CATALOGO[clave][1],
+    return {"command": clave, "title": at.titulo(clave), "area": at.area(clave), "default": at.CATALOGO[clave][1],
             "current": efectivo[clave], "conflicts_with": choque.get(clave, [])}
 
 
@@ -32,7 +32,7 @@ def _comando(clave):
              "› Atajos de teclado). conflicts_with nombra los comandos que usan la misma combinación.")
 def list_shortcuts(sesion, query: str | None = None, only_changed: bool = False):
     """
-    query: texto a buscar en el nombre del comando, su título o su atajo (sin distinguir mayúsculas); omitido lista todo.
+    query: texto a buscar en el nombre del comando, su título, su área (p. ej. «restricciones») o su atajo (sin distinguir mayúsculas); omitido lista todo.
     only_changed: true muestra solo los comandos cuyo atajo difiere del de fábrica.
     """
     teclas = at.leer(_ajustes().value(CLAVE, "{}", type=str))
@@ -40,7 +40,7 @@ def list_shortcuts(sesion, query: str | None = None, only_changed: bool = False)
     choque = at.choques(efectivo)
     q = (query or "").strip().lower()
     filas = [_fila(c, efectivo, choque) for c in sorted(efectivo, key=at.titulo)
-             if (not q or q in c.lower() or q in at.titulo(c).lower() or q in efectivo[c].lower())
+             if (not q or q in c.lower() or q in at.nombre(c).lower() or q in efectivo[c].lower())
              and (not only_changed or c in teclas)]
     return {"shortcuts": filas, "changed": len(teclas) - len(at.ajenas(teclas)), "conflicts": len(choque)}
 

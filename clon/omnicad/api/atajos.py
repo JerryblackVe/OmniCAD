@@ -118,6 +118,27 @@ def titulo(clave):
     return CATALOGO[clave][0]
 
 
+def area(clave):
+    """Dónde vive el comando, para distinguir los de título repetido (H-123): la sección de la cinta («Boceto › Crear»)
+    y, si no está en ninguna, por su clave (sk_r_ = restricciones del boceto, _malla, _sup)."""
+    from .catalogo_cinta import SECCIONES
+    for sec, claves in SECCIONES.items():
+        if clave in claves and sec.split("/")[0] in ("BOCETO", "SÓLIDO", "SUPERFICIE", "MALLA"):
+            return " › ".join(p.capitalize() for p in sec.split("/"))
+    if clave.startswith("sk_r_"):
+        return "Boceto › Restricciones"
+    return ("Boceto" if clave.startswith("sk_") else "Malla" if clave.endswith("_malla")
+            else "Superficie" if clave.endswith("_sup") else "Sólido")
+
+
+def nombre(clave):
+    """El título que se muestra: con su área entre paréntesis solo si otro comando visible se llama igual (H-123)."""
+    from .cinta_personal import OCULTOS_DE_FABRICA
+    t = titulo(clave).rstrip("…")
+    repetido = any(c != clave and c not in OCULTOS_DE_FABRICA and titulo(c).rstrip("…") == t for c in CATALOGO)
+    return f"{t} ({area(clave)})" if repetido else t
+
+
 def diferencias(efectivo):
     """Lo que hay que guardar: solo los comandos cuya combinación difiere de la de fábrica."""
     return {c: t for c, t in efectivo.items() if t != (normalizar(CATALOGO[c][1]) or "")}

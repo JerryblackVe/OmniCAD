@@ -130,3 +130,16 @@ def test_p189_set_shortcut_cambia_una_del_boceto_y_no_choca_con_una_de_diseno(aj
     assert r["ok"] and r["result"]["current"] == "Ctrl+Alt+V"
     assert _llamar("set_shortcut", command="vaciado", keys="Ctrl+Alt+V")["ok"]       # otro contexto
     assert not _llamar("set_shortcut", command="sk_circulo", keys="Ctrl+Alt+V")["ok"]
+
+
+def test_h123_ninguna_fila_repite_nombre_y_se_busca_por_area(qapp):
+    from omnicad.ui.pagina_atajos import PaginaAtajos
+    pagina = PaginaAtajos()
+    nombres = [pagina.arbol.topLevelItem(i).text(0) for i in range(pagina.arbol.topLevelItemCount())]
+    assert len(nombres) == len(set(nombres))
+    assert {"Simetría (Sólido)", "Simetría (Boceto › Crear)", "Simetría (Boceto › Restricciones)"} <= set(nombres)
+    pagina.buscar.setText("restricciones")
+    visibles = [c for c, it in pagina.items.items() if not it.isHidden()]
+    assert "sk_r_simetria" in visibles and "simetria_3d" not in visibles
+    fila = next(f for f in _llamar("list_shortcuts", query="restricciones")["shortcuts"] if f["command"] == "sk_r_simetria")
+    assert fila["area"] == "Boceto › Restricciones"

@@ -28,8 +28,8 @@ class PaginaAtajos(QWidget):
         self.arbol.setRootIsDecorated(False)
         self.arbol.setFixedHeight(300)
         self.items = {}
-        for clave in sorted((c for c in at.CATALOGO if c not in OCULTOS_DE_FABRICA), key=lambda c: at.titulo(c).lower()):
-            it = QTreeWidgetItem([at.titulo(clave).rstrip("…"), ""])
+        for clave in sorted((c for c in at.CATALOGO if c not in OCULTOS_DE_FABRICA), key=lambda c: at.nombre(c).lower()):
+            it = QTreeWidgetItem([at.nombre(clave), ""])
             it.setData(0, Qt.UserRole, clave)
             self.arbol.addTopLevelItem(it)
             self.items[clave] = it
@@ -88,7 +88,7 @@ class PaginaAtajos(QWidget):
     def _filtrar(self, texto):
         t = texto.strip().lower()
         for clave, it in self.items.items():
-            it.setHidden(bool(t) and t not in at.titulo(clave).lower() and t not in self._efectivo[clave].lower()
+            it.setHidden(bool(t) and t not in at.nombre(clave).lower() and t not in self._efectivo[clave].lower()
                          and t not in clave.lower())
         if (actual := self.arbol.currentItem()) is not None and actual.isHidden():
             self.arbol.setCurrentItem(None)     # B-1174: la fila oculta no se edita; apaga el editor y los botones
@@ -124,10 +124,10 @@ class PaginaAtajos(QWidget):
             en_choque = clave in choque
             for col in (0, 1):
                 it.setForeground(col, rojo if en_choque else QBrush())
-            it.setToolTip(1, f"También la usa «{at.titulo(choque[clave][0])}»." if en_choque else "")
+            it.setToolTip(1, f"También la usa «{at.nombre(choque[clave][0])}»." if en_choque else "")
         clave = self._clave()
         if clave in choque:
-            texto = f"⚠ {self._efectivo[clave]} ya la usa «{at.titulo(choque[clave][0])}». Cambiá una de las dos."
+            texto = f"⚠ {self._efectivo[clave]} ya la usa «{at.nombre(choque[clave][0])}». Cambiá una de las dos."
             temas.poner_rol(self.aviso, "error")
         else:
             texto = ("Hay teclas repetidas: están en rojo." if choque else
