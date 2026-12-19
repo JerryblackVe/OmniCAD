@@ -232,7 +232,9 @@ def lento(off):
     sys.modules.pop("omnicad_plugin_lento", None)
 
 
-def _esperar(condicion, tope=90):
+def _esperar(condicion, tope=300):
+    """Espera a un proceso aparte: con el servidor sin memoria ni CPU (muchas sesiones a la vez) una pasada tardó 150 s,
+    así que el tope no es la medida de nada: solo corta una espera que no termina nunca."""
     from PySide6.QtWidgets import QApplication
     limite = time.monotonic() + tope
     while not condicion():
