@@ -409,7 +409,7 @@ Lista los comandos con su atajo de teclado de fábrica y el vigente (Preferencia
 
 - Modifica el documento: no.
 - Parámetros:
-  - `query` (texto; opcional, por defecto `null`): texto a buscar en el nombre del comando, su título o su atajo (sin distinguir mayúsculas); omitido lista todo.
+  - `query` (texto; opcional, por defecto `null`): texto a buscar en el nombre del comando, su título, su área (p. ej. «restricciones») o su atajo (sin distinguir mayúsculas); omitido lista todo.
   - `only_changed` (true/false; opcional, por defecto `false`): true muestra solo los comandos cuyo atajo difiere del de fábrica.
 - CLI: `omnicad call list_shortcuts --doc pieza.omnicad`
 
