@@ -1781,12 +1781,12 @@ def map_to_face(sesion, points: list[list[float]], sketch: str | None = None, di
     cara = ent.resolver(br.envuelto["cara"], sesion.doc.estado_final)
     mapa = envolver.hoja_de_cara(cara.forma, br.envuelto["ancla"])
     ancho = 2 if direction == "to_face" else 3
-    if len(points) > TOPE_PUNTOS_MAPA:        # 2 M de puntos tardaban 9 s: un plugin con «lee» no puede colgar la sesión
-        raise error("INVALID_ARGUMENTS", f"Como mucho {TOPE_PUNTOS_MAPA} puntos por llamada.", "Mandalos en tandas.")
     try:
         pts = np.asarray(points, float).reshape(-1, ancho)
     except ValueError:
         raise error("INVALID_ARGUMENTS", f"Cada punto lleva {ancho} números.") from None
+    if len(pts) > TOPE_PUNTOS_MAPA:     # cuenta puntos, no filas: [[0.0]*4_000_000] es 1 fila y 2 M de puntos (7 s)
+        raise error("INVALID_ARGUMENTS", f"Como mucho {TOPE_PUNTOS_MAPA} puntos por llamada.", "Mandalos en tandas.")
     if not np.isfinite(pts).all():
         raise error("INVALID_ARGUMENTS", "Los puntos tienen que ser números finitos.")
     fuera = int((np.abs(pts[:, 0] if ancho == 2 else mapa.a_hoja(pts)[:, 0]) > mapa.limite_x).sum())

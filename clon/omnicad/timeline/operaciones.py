@@ -954,9 +954,9 @@ def _plano_de_cara_asociada(cara, estado, ancla=None):
         raise ErrorOperacion(f"El boceto perdió la cara de {cuerpo.nombre}: recrealo.")
     plano = geo.plano_de_cara(sub)
     if plano is None and ancla:
-        from ..nucleo.envolver import hoja_de_cara
-        if not isinstance(ancla, (list, tuple)) or len(ancla) != 2 or not all(isinstance(c, (int, float)) and math.isfinite(c) for c in ancla):
-            raise ErrorOperacion("El ancla debe ser dos números finitos.")      # receta a mano o de otro programa
+        from ..nucleo.envolver import ancla_valida, hoja_de_cara
+        if not ancla_valida(ancla):
+            raise ErrorOperacion("El ancla: 2 números, hasta 1e6.")      # receta a mano o de otro programa
         try:
             return hoja_de_cara(sub, ancla).plano_hoja()
         except geo.ErrorGeometria:

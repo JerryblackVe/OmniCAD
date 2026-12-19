@@ -150,7 +150,7 @@ def claves_confiables():
     try:
         datos = json.loads(_archivo_confianza().read_text(encoding="utf-8"))
         return [{**c, "fingerprint": huella(c["public_key"])} for c in datos
-                if isinstance(c, dict) and re.fullmatch(r"[0-9a-f]{64}", str(c.get("public_key"))) and isinstance(c.get("name"), str)]
+                if isinstance(c, dict) and re.fullmatch(r"[0-9a-f]{64}", str(c.get("public_key"))) and isinstance(c.get("name"), str) and 1 <= len(c["name"]) <= 100]
     except (OSError, ValueError, TypeError, KeyError):
         return []
 

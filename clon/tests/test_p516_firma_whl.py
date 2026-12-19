@@ -36,6 +36,20 @@ def test_firma_valida_de_un_firmante_de_confianza(entorno, rueda):
     assert ok["state"] == "trusted" and ok["name"] == "Ana" and ok["fingerprint"] == sdk_firmas_whl.huella(publica)
 
 
+def test_un_firmante_sin_nombre_en_la_lista_editada_a_mano_no_confia(entorno, rueda):
+    """N3 (revisión de Fable): `confiar` exige 1 a 100 letras; el archivo editado a mano, también."""
+    pem, publica = _clave(entorno)
+    sdk_firmas_whl.firmar(rueda, pem, "Ana")
+    for nombre in ("", "x" * 101):
+        archivo = sdk_firmas_whl._archivo_confianza()
+        archivo.parent.mkdir(parents=True, exist_ok=True)
+        archivo.write_text(json.dumps([{"name": nombre, "public_key": publica}]), encoding="utf-8")
+        assert not sdk_firmas_whl.claves_confiables()
+        assert sdk_firmas_whl.estado_de(rueda)["state"] == "untrusted"
+    sdk_firmas_whl.confiar(publica, "Ana")
+    assert sdk_firmas_whl.estado_de(rueda)["state"] == "trusted"
+
+
 def test_un_paquete_cambiado_despues_de_firmar_es_invalido_y_no_se_instala(entorno, rueda):
     pem, _ = _clave(entorno)
     sdk_firmas_whl.firmar(rueda, pem, "Ana")
