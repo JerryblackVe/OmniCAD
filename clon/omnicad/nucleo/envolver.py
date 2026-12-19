@@ -128,13 +128,26 @@ def mapa_de_cara(cara, ancla):
     return MapaDeCara("cono", vertice, eje, radial, punto, rho * math.sin(semiangulo), semiangulo)
 
 
+LIMITE_MM = 1e6      # 1 km: más allá no hay pieza y el kernel da basura
+
+
+def ancla_valida(ancla):
+    """`[u, v]` de dos números finitos de hasta ±LIMITE_MM (el ancla de una receta a mano puede traer cualquier cosa)."""
+    return (isinstance(ancla, (list, tuple)) and len(ancla) == 2
+            and all(isinstance(c, (int, float)) and abs(c) <= LIMITE_MM for c in ancla))      # NaN no pasa el <=
+
+
 def ancla_de_cara(cara, punto):
     """El ancla de un boceto envuelto: [u, v] de la cara (parámetros de OpenCascade) del punto de la cara más cercano a
     `punto`. Sigue a la cara si el cuerpo se mueve o cambia de radio (el punto 3D no)."""
     from .construccion import _proyectar_en_cara
-    if not np.isfinite(np.asarray(punto, float)).all():
-        raise geo.ErrorGeometria("El punto de la cara tiene que ser de números finitos.")
-    return [float(c) for c in _proyectar_en_cara(cara, np.asarray(punto, float))]
+    try:
+        p = np.asarray(punto, float)
+    except (ValueError, TypeError):
+        p = None
+    if p is None or p.shape != (3,) or not (np.abs(p) <= LIMITE_MM).all():      # NaN no pasa el <=
+        raise geo.ErrorGeometria("El punto de la cara: 3 números, hasta 1e6.")
+    return [float(c) for c in _proyectar_en_cara(cara, p)]
 
 
 def ancla_central(cara):
@@ -146,7 +159,7 @@ def ancla_central(cara):
 
 def hoja_de_cara(cara, ancla):
     """El `MapaDeCara` de la cara con su hoja en el ancla `[u, v]` (de `ancla_de_cara`)."""
-    if not isinstance(ancla, (list, tuple)) or len(ancla) != 2 or not np.isfinite(np.asarray(ancla, float)).all():
-        raise geo.ErrorGeometria("El ancla debe ser dos números finitos.")
+    if not ancla_valida(ancla):
+        raise geo.ErrorGeometria("El ancla: 2 números, hasta 1e6.")
     p = BRepAdaptor_Surface(cara).Value(float(ancla[0]), float(ancla[1]))
     return mapa_de_cara(cara, (p.X(), p.Y(), p.Z()))
