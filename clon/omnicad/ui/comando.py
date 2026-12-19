@@ -19,7 +19,7 @@ import logging
 import time
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QKeySequence, QPainter
+from PySide6.QtGui import QAccessible, QColor, QKeySequence, QPainter
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout,
                                QHBoxLayout, QHeaderView, QLabel, QLayout, QLineEdit, QMenu, QPlainTextEdit, QPushButton, QScrollArea,
                                QSizePolicy, QSlider, QSpinBox, QTabBar, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout,
@@ -970,6 +970,17 @@ def _hojas_foco(w):
     return hojas
 
 
+def _nombrar_hojas(w, etiqueta):
+    """H-124: cada control que toma el foco y no tiene nombre para Qt (cajas, listas, botones de ícono) lo toma de la
+    etiqueta del campo; los botones sueltos de una fila compuesta le suman su tooltip («Cuerpos: Quitar»)."""
+    for i, h in enumerate(_hojas_foco(w) if etiqueta else ()):      # sin etiqueta (un panel propio): lleva sus nombres
+        ifaz = QAccessible.queryAccessibleInterface(h)
+        if isinstance(h, QLabel) or (ifaz is not None and ifaz.text(QAccessible.Name)):
+            continue                     # un texto informativo ya se lee solo
+        extra = h.toolTip() if i and h is not w else ""
+        h.setAccessibleName(f"{etiqueta}: {extra}" if extra else etiqueta)
+
+
 _PEREZOSOS = (Expresion, Opciones, Casilla, Entero, Texto, Info)     # B-545: los que pueden esperar a mostrarse
 
 
@@ -1039,7 +1050,9 @@ class PanelComando(QFrame):
             self.boton_preajustes = preajustes_ui.BotonPreajustes(self)
             self.boton_estrella = preajustes_ui.BotonEstrella(self)
         self.boton_ayuda = QToolButton(text="?", checkable=True, toolTip="Qué hace este comando")
-        self.boton_ayuda.setFocusPolicy(Qt.NoFocus)  # Tab empieza en los campos, no en la cabecera (Esc ya cancela)
+        # H-124: Tab empieza en los campos, no en la cabecera (Esc ya cancela); «?» se alcanza con Tab al final y tiene nombre
+        self.boton_ayuda.setFocusPolicy(Qt.TabFocus)
+        self.boton_ayuda.setAccessibleName(f"Ayuda de {comando.TITULO or 'este comando'}")
         # LOOP (corrección pedida por el usuario): los extras quedan como símbolos solos
         # (★ ⋯ ? ✕); con palabras se veía todo aglomerado en el ancho fijo del panel.
         cab, self.icono_titulo, self.titulo = armar_cabecera(
@@ -1202,8 +1215,9 @@ class PanelComando(QFrame):
         for boton in botones:
             pie.addWidget(boton)
         v.addLayout(pie)
-        if self.boton_preajustes is not None:       # Tab empieza en los campos: «⋯» queda después de Cancelar
-            QWidget.setTabOrder(self.boton_cancelar, self.boton_preajustes)
+        QWidget.setTabOrder(self.boton_cancelar, self.boton_ayuda)       # Tab empieza en los campos: «?» y «⋯» van al final
+        if self.boton_preajustes is not None:
+            QWidget.setTabOrder(self.boton_ayuda, self.boton_preajustes)
 
         # B-421: Aceptar y Cancelar quedan donde estaban cuando el panel crece o se achica (un campo que aparece según la
         # Operación): `pie_y` es el borde de abajo asentado, y la ventana lo respeta al ubicar el panel.
@@ -1340,6 +1354,7 @@ class PanelComando(QFrame):
 
     def _widget(self, campo):
         w = self._widget_base(campo)
+        _nombrar_hojas(w, campo.etiqueta)
         self._poner_gris(campo, w)
         base = f"{self.comando.CLAVE}.{campo.clave}"
         if deshabilitado.entrada(base):                    # P-169: el campo entero, en gris con su motivo

@@ -45,7 +45,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | 16 | B8 | Smart Gizmo (Gerardo 11/12): Mover/copiar con los ejes de la pieza |
 | 17 | B7 | Smart Gizmo (Gerardo 11/12): Enganche al arrastrar la tríada |
 | 19 | P-436 | Smart Gizmo (Gerardo 11/12): Aviso de choque o contacto al mover |
-| 22 | UX-6, H-124, H-125 | Revisión de UI: Aceptar sin selección, Cancelar tras Aplicar, ayuda en Alto contraste, accesibilidad |
+| 22 | UX-6, H-125 | Revisión de UI: Aceptar sin selección, Cancelar tras Aplicar, ayuda en Alto contraste, accesibilidad |
 | 23 | P-495 → P-496 → P-497 | Modo simple («Diseño C», Gerardo 13/12): nombres cotidianos, tarjeta simple, íconos; después del SDK probado |
 | 24 | P-556 → P-557 → P-558 → P-559 → P-560 → P-561 | Recorte para impresión 3D (idea 17, Gerardo 17/12): espacios vacíos, sustentabilidad, .shx, aviso de chapa, chapa, cierre. Un ítem por sesión; no es prioridad 1 |
 | 99 | B-478 → H-121 → B-1077 → H-122 | **Solevación, la última de la cola (Gerardo, 12/12)**: no se toma hasta terminar todo lo demás |
