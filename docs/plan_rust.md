@@ -203,7 +203,7 @@ Cada ítem Rust entra solo si cumple **todo**:
    Se omiten con `pytest.mark.skipif(not nativo.disponible)`, y CI corre las dos variantes.
 2. **Propiedades** donde el resultado no es idéntico (remallar, reducir): volumen dentro de la tolerancia de hoy,
    malla cerrada, sin triángulos degenerados, tamaño objetivo respetado (lo que ya miden `test_malla.py:206-224`).
-3. **Corpus del solver**: grabar con el «diario del solver» (pendiente 22b del `PROJECT_LOG.md`) las llamadas reales
+3. **Corpus del solver**: grabar con el «diario del solver» (`restricciones/diario.py`; herramientas `solver_journal_start|stop|replay`) las llamadas reales
    de un par de sesiones y reproducirlas contra scipy y contra Rust.
 4. **Números**: `scripts/bench_rendimiento.py` antes y después, pegados en el `PROJECT_LOG.md`. Si la mejora medida
    es menor a 3× o no cambia lo que siente el usuario, **no se entrega** (se queda el Python).

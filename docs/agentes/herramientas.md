@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-527 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+530 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -14,7 +14,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 |---|---|---|
 | [documento](#grupo-documento) | 72 | Archivo, escena, timeline y deshacer. |
 | [parametros](#grupo-parametros) | 7 | Medidas con nombre que gobiernan el modelo. |
-| [boceto](#grupo-boceto) | 73 | Bocetos 2D: geometría, restricciones y cotas. |
+| [boceto](#grupo-boceto) | 76 | Bocetos 2D: geometría, restricciones y cotas. |
 | [vectores](#grupo-vectores) | 38 | Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas. |
 | [solido](#grupo-solido) | 94 | Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones. |
 | [chapa](#grupo-chapa) | 18 | Chapa metálica: reglas, pestañas, dobladillo, plegar, desplegar, desgarro, patrón plano y DXF. |
@@ -1053,6 +1053,9 @@ Bocetos 2D: geometría, restricciones y cotas.
 | [`extend_sketch_curve`](#extend_sketch_curve) | sí | Alarga una línea, un arco o una spline abierta hasta la siguiente intersección, desde el extremo más cercano al punto. |
 | [`split_sketch_curve`](#split_sketch_curve) | sí | Parte una curva en las intersecciones más cercanas al punto, como el editor; el punto debe caer sobre la curva. |
 | [`redefine_sketch_plane`](#redefine_sketch_plane) | sí | Redefine el plano o la cara de un boceto existente conservando curvas, restricciones y cotas. |
+| [`solver_journal_start`](#solver_journal_start) | no | Empieza a grabar en un archivo .jsonl cada resolución del solver de bocetos (el boceto antes de resolver, las cotas, las opciones y el resultado). |
+| [`solver_journal_stop`](#solver_journal_stop) | no | Deja de grabar el diario del solver y dice cuántas llamadas quedaron. |
+| [`solver_journal_replay`](#solver_journal_replay) | no | Vuelve a resolver cada llamada de un diario del solver y la compara con lo grabado (estado, grados de libertad y residuo). |
 
 ### `create_construction_plane`
 
@@ -2149,6 +2152,34 @@ Redefine el plano o la cara de un boceto existente conservando curvas, restricci
   - `plane` (texto; obligatorio): plano XY, XZ, YZ, id/nombre de plano de construcción, selector de cara plana o id de find_faces.
   - `body` (texto; opcional, por defecto `null`): cuerpo donde evaluar el selector de cara; omitido usa el único cuerpo, como create_sketch.
 - CLI: `omnicad call redefine_sketch_plane --doc pieza.omnicad sketch=… plane=…`
+
+### `solver_journal_start`
+
+Empieza a grabar en un archivo .jsonl cada resolución del solver de bocetos (el boceto antes de resolver, las cotas, las opciones y el resultado). No graba los arrastres del ratón. Se detiene solo a las 5000 llamadas. Sirve de corpus para comparar el solver con el de Rust.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `path` (texto; obligatorio): archivo .jsonl donde grabar (se crea la carpeta si falta).
+  - `append` (true/false; opcional, por defecto `false`): true agrega al final de un diario existente; false (por defecto) lo empieza de cero.
+- CLI: `omnicad call solver_journal_start --doc pieza.omnicad path=…`
+
+### `solver_journal_stop`
+
+Deja de grabar el diario del solver y dice cuántas llamadas quedaron.
+
+- Modifica el documento: no.
+- Parámetros: ninguno.
+- CLI: `omnicad call solver_journal_stop --doc pieza.omnicad`
+
+### `solver_journal_replay`
+
+Vuelve a resolver cada llamada de un diario del solver y la compara con lo grabado (estado, grados de libertad y residuo). Devuelve cuántas coinciden, las diferencias y los tiempos. No cambia el documento abierto.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `path` (texto; obligatorio): archivo .jsonl grabado con solver_journal_start.
+  - `tolerance` (número; opcional, por defecto `1e-06`): residuo máximo en mm que se acepta al reproducir (por defecto 1e-6).
+- CLI: `omnicad call solver_journal_replay --doc pieza.omnicad path=…`
 
 ## Grupo vectores
 
