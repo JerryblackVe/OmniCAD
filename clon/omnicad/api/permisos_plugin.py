@@ -28,7 +28,7 @@ LEE = frozenset("""
     get_vector_regions get_viewport_image infer_sketch_snap infer_sketch_snap_3d inspect_stitch list_appearances
     list_examples list_fonts list_graph_nodes list_icon_packs list_materials list_operation_types list_plastic_rules
     list_plugin_showcase list_plugins list_render_environments list_sheet_metal_rules list_storyboards list_themes
-    list_tool_catalog measure_angle measure_distance motion_study motion_study_pose parameter_sweep pick_appearance
+    list_tool_catalog map_to_face measure_angle measure_distance motion_study motion_study_pose parameter_sweep pick_appearance
     search_help select_bodies select_by_boundary select_by_seed_and_boundary select_entities select_vector_objects
     sketch_view suggest_auto_constraints suggest_move_axes thread_info
     validate_vector_objects

@@ -1759,6 +1759,9 @@ def _cota_sobre_restringe(sesion, boceto, anterior):
     return not resultado.ok or resultado.gdl >= anterior.gdl
 
 
+TOPE_PUNTOS_MAPA = 100_000
+
+
 @herramienta("map_to_face", "boceto",
              "Lleva puntos entre la hoja plana de un boceto sobre una cara curva (cilindro o cono) y la cara 3D, sin deformar "
              "las medidas (arco = distancia en la hoja). direction=to_face: puntos [x, y] del boceto (mm) → [x, y, z] en la "
@@ -1778,6 +1781,8 @@ def map_to_face(sesion, points: list[list[float]], sketch: str | None = None, di
     cara = ent.resolver(br.envuelto["cara"], sesion.doc.estado_final)
     mapa = envolver.hoja_de_cara(cara.forma, br.envuelto["ancla"])
     ancho = 2 if direction == "to_face" else 3
+    if len(points) > TOPE_PUNTOS_MAPA:        # 2 M de puntos tardaban 9 s: un plugin con «lee» no puede colgar la sesión
+        raise error("INVALID_ARGUMENTS", f"Como mucho {TOPE_PUNTOS_MAPA} puntos por llamada.", "Mandalos en tandas.")
     try:
         pts = np.asarray(points, float).reshape(-1, ancho)
     except ValueError:

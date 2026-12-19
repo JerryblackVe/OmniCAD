@@ -103,3 +103,19 @@ def test_un_boceto_sobre_un_plano_no_cambia():
     llamar(t, "create_cylinder", height=20, radius=5)
     llamar(t, "create_sketch", plane="XY")
     assert "wrapped" not in llamar(t, "get_sketch")
+
+
+def test_map_to_face_un_plugin_con_lee_la_usa_pero_con_tope_de_puntos(tmp_path):
+    """M1 (revisión de Fable): estaba sin clasificar y sin tope (2 M de puntos = 9 s)."""
+    from omnicad.api import permisos_plugin
+    from omnicad.api.herramientas_boceto import TOPE_PUNTOS_MAPA
+    from omnicad.sdk_proceso import Anfitrion
+    assert "map_to_face" in permisos_plugin.LEE
+    s = api.Sesion()
+    cara = _cilindro(s)
+    sk = llamar(s, "create_sketch", plane=cara, face_point=[0, 10, 30])["sketch"]["id"]
+    r = api.llamar(s, "map_to_face", {"sketch": sk, "points": [[0, 0]] * (TOPE_PUNTOS_MAPA + 1)})
+    assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS"
+    assert api.llamar(s, "map_to_face", {"sketch": sk, "points": [[0, 0]] * TOPE_PUNTOS_MAPA})["ok"]
+    a = Anfitrion("x", tmp_path, ("lee",))
+    assert a._herramienta({"nombre": "map_to_face", "h": a._objeto(s), "a": a._enc({"sketch": sk, "points": [[1, 1]]})})
