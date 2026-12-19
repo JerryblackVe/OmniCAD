@@ -484,7 +484,7 @@ class LienzoProyeccionMixin:
     def _usar_entidad(self, info):
         """Lo elegido en el modelo (dict de `elegir_entidad`) según la herramienta: re-vincular una proyección
         perdida, el eje o el perfil giratorio, o proyectar / intersecar sin pasar por la tarjeta."""
-        h, forma, ref = self.herramienta, info["forma"], info.get("ref")
+        h, forma, ref = self.herramienta, info.get("forma"), info.get("ref")
         if self._revincular is not None:
             return self._revincular_con(forma, ref)
         if h == "perfil_giratorio" and self.opciones["eje_giro"] == "arista" and self._eje_giro is None:

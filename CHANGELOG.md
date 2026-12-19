@@ -173,6 +173,10 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ### Corregido
 - **Tarjetas:** con una selección obligatoria sin elegir o un valor que el paso rechaza (por ejemplo Ancho 0), el botón Aceptar queda gris y se enciende al corregirlo.
 - **Centro de masa y volumen:** una pieza vaciada hacia los dos lados (por ejemplo una solevación con la tapa abierta) ya no da el volumen 0,4 % corto ni el centro de masa corrido más de medio milímetro.
+- **Bocetos › Perfil giratorio:** elegir un eje del origen con «Arista recta o eje» ya no cierra el programa con un error.
+- **Bocetos › restricción repetida:** el aviso es corto y se lee entero en la barra de estado.
+- **Lienzo › Calibrar con dos puntos:** al arrastrar A o B la imagen ya no se reescala en vivo; el tamaño nuevo se aplica al aceptar.
+- **ViewCube:** la casita ya no tapa la letra del eje (la «Y» en la vista Superior).
 - **Bocetos › elipse tangente a un lado prolongado:** una elipse que ya es tangente a la prolongación de las líneas de un polígono se resuelve sin cambios; antes decía «Revisá las últimas restricciones» y movía todo.
 - **Bocetos › Perfil giratorio:** con «Arista recta o eje» ahora se puede elegir un eje del origen o de construcción como eje del giro (antes el clic se ignoraba si el cuerpo, como un barril, no tiene aristas rectas).
 - **Bocetos › figuras con un último clic inválido:** Arco de 3 puntos, Círculo de 3 puntos, Estrella, Línea desde el punto medio, Rectángulo (2 esquinas y desde el centro) y Polígono (inscrito, circunscrito y por arista) avisan del error y conservan los clics ya marcados; antes había que empezar la figura de nuevo.

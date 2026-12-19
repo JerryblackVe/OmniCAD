@@ -321,3 +321,18 @@ def test_p474_ayuda_con_atajos_reales_ajustar_y_zona_de_clic_amplia(cubo):
     assert llamadas == [1]
     r = cubo._rect_casa()                       # un poco fuera del dibujo sigue siendo la casita
     assert cubo._objetivo_en(QPointF(r.right() + 5, r.bottom() + 5)) == ("casa",)
+
+
+def test_la_casita_no_tapa_la_letra_de_ningun_eje(cubo, monkeypatch):
+    """Vista Superior: la punta del eje Y quedaba bajo la casita y tapaba la «Y»; ahora la letra se corre a su lado."""
+    cajas = []
+    original = sup.QPainter.drawText
+    monkeypatch.setattr(sup.QPainter, "drawText",
+                        lambda self, r, *a: (cajas.append((r, a[-1])), original(self, r, *a))[1] if isinstance(r, sup.QRectF) else original(self, r, *a))
+    casa = cubo._rect_casa()
+    for vista in ("arriba", "frente", "derecha", "iso", "abajo", "izquierda"):
+        cubo.visor.vista(vista)
+        cajas.clear()
+        _pintar(cubo)
+        letras = [r for r, t in cajas if t in ("X", "Y", "Z")]
+        assert all(not r.intersects(casa) for r in letras), (vista, letras, casa)

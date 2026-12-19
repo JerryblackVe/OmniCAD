@@ -189,6 +189,8 @@ class Lienzo(Comando):
     AYUDA = "Pone una imagen de referencia sobre un plano o una cara (para dibujar encima)."
     EXTENSIONES = ("png", "jpg", "jpeg", "bmp")
     CALCOMANIA = False
+    ESCALA_AL_ACEPTAR = True    # la tarjeta rehace la operación con `aceptando` al pulsar Aceptar (ver `Panel.aceptar`)
+    aceptando = False
 
     def campos(self, ctx):
         return [Expresion("distancia_real", "Medida real", "100 mm", grupo="Calibrar", visible_si=_calibrando),
@@ -302,7 +304,8 @@ class Lienzo(Comando):
                                                ctx.evaluar(v["distancia_real"]), lado)
             except ErrorOperacion as e:
                 raise ErrorComando(str(e)) from None
-            escala = f"{ctx.evaluar(escala, ESCALAR) * factor:.12g}"
+            if self.aceptando:          # la previa NO reescala (A y B se ponen sobre la imagen que se ve); recién Aceptar
+                escala = f"{ctx.evaluar(escala, ESCALAR) * factor:.12g}"
         params = {"plano": hit["ref"], "archivo": Path(ruta).name if ruta else (ctx.op.p["archivo"] if ctx.op else ""),
                   "imagen": self._b64, "proporcion": self._prop, "calcomania": self.CALCOMANIA,
                   **{k: v[k] for k in ("ancho", "alto", "dx", "dy", "angulo", "opacidad", "voltear",

@@ -2737,6 +2737,15 @@ class PanelComando(QFrame):
         en_vuelo = self._hijo_previa is not None
         self._cancelar_previa_hijo()
         op = self.ultima_op
+        if getattr(self.comando, "ESCALA_AL_ACEPTAR", False):   # Lienzo › Calibrar: la previa no reescala, Aceptar sí
+            self.comando.aceptando = True
+            try:
+                op = self.comando.construir(self.valores, self.ctx)
+            except (ErrorComando, ErrorExpresion) as e:
+                self._mostrar(str(e), aviso=True)
+                return
+            finally:
+                self.comando.aceptando = False
         confirmado = True if self.confirmar is None else self.confirmar(op)
         if confirmado is None:          # FL-3b: se calcula aparte; la ventana vuelve a llamar a `aceptar` al terminar
             return

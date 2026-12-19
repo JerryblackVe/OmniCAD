@@ -160,8 +160,8 @@ class LienzoRestriccionesMixin:
         if ok and tipo != "fijo" and gdl is not None and self.resultado.gdl >= gdl:    # no quitó ningún GDL: sobra
             self._restaurar(self.historial.pop())
             self.resolver()
-            self.mensaje.emit(f"{TIPOS_RESTRICCION.get(tipo, tipo)} no se agregó: el boceto ya la cumple por otras "
-                              "restricciones o cotas (sobre-definiría).")
+            # ≤ 45 caracteres: cabe entero en la barra de estado (no marca el símbolo existente: puede haber varios)
+            self.mensaje.emit(f"{TIPOS_RESTRICCION.get(tipo, tipo)}: ya se cumple, no se agregó.")
             return False
         if ok:
             fuera = self.b.tangencias_fuera_del_arco() if tipo == "tangente" else []
