@@ -107,7 +107,7 @@ def list_plugins(sesion):
         prefijo = f"plugin_{nombre}__"
         plugins.append({
             "id": nombre, "installed": instalados.get(nombre, 0), "authorized": nombre in autorizados,
-            "factory": nombre in sdk_fabrica.IDS_DE_FABRICA,
+            "factory": sdk_fabrica.instalada_es_de_fabrica(nombre),
             "loaded": plugin is not None, "error": sdk.ERRORES_CARGA.get(nombre),
             "description": plugin.descripcion if plugin else paquete.get("descripcion", ""),
             "version": plugin.version if plugin else paquete.get("version"),

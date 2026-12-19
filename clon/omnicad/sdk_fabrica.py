@@ -30,9 +30,29 @@ CARPETA_FUENTES = RECURSOS.parents[2] / "plugins_de_fabrica"    # fuentes en el 
 MARCA = "plugins_de_fabrica.json"
 
 
+_HASHES = {}      # (ruta, mtime, tamaño) -> sha256: la cinta pregunta seguido y la rueda no cambia
+
+
+def instalada_es_de_fabrica(nombre):
+    """B-1332 (N1): True si `nombre` es un plugin de fábrica Y lo instalado es su rueda (el hash de `DE_FABRICA`): una rueda
+    ajena con el mismo id, o una que la persona actualizó, no figura como de fábrica ni ocupa su botón grande."""
+    if nombre not in DE_FABRICA:
+        return False
+    from . import sdk
+    ruta = sdk.carpeta_datos() / "plugins" / f"{nombre}.whl"
+    try:
+        estado = ruta.stat()
+        clave = (str(ruta), estado.st_mtime_ns, estado.st_size)
+        if clave not in _HASHES:
+            _HASHES[clave] = hashlib.sha256(ruta.read_bytes()).hexdigest()
+    except OSError:
+        return False
+    return _HASHES[clave] == DE_FABRICA[nombre]["sha256"]
+
+
 def es_de_fabrica(tipo):
-    """True si `tipo` (la clave de un comando o un paso, `plugin_<id>__<nombre>`) es de un plugin de fábrica."""
-    return any(tipo.startswith(f"plugin_{nombre}__") for nombre in IDS_DE_FABRICA)
+    """True si `tipo` (la clave de un comando o un paso, `plugin_<id>__<nombre>`) es de un plugin de fábrica instalado tal cual."""
+    return any(tipo.startswith(f"plugin_{nombre}__") and instalada_es_de_fabrica(nombre) for nombre in IDS_DE_FABRICA)
 
 
 def armar_ruedas(salida=CARPETA_RUEDAS):
@@ -87,11 +107,25 @@ def _hechos(ruta):
     return [n for n in datos if isinstance(n, str)] if isinstance(datos, list) else None
 
 
+def _lista_legible():
+    """B-1332 (N5): `sdk.autorizados()` da `()` si `plugins.json` está roto; escribirlo así borraría los plugins activos."""
+    from . import sdk
+    try:
+        nombres = json.loads((sdk.carpeta_datos() / "plugins.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return True
+    except (OSError, ValueError):
+        return False
+    return isinstance(nombres, list) and all(sdk._id_valido(n) for n in nombres)
+
+
 def _poner(nombre):
     """Instala, aprueba y activa `nombre`; True si quedó activo, False si declara más que su tope (instalado, sin activar ni
     aprobar). Todo o nada: si algo falla no queda instalado, autorizado ni aprobado a medias. Toca solo a `nombre`: el resto
     de `plugins.json` y de las aprobaciones queda como está (nada de aprobar a otros plugins de paso, M1)."""
     from . import sdk, sdk_aprobaciones
+    if not _lista_legible():
+        raise ValueError("plugins.json existe y no se pudo leer: no se reescribe (se perdería la lista de plugins activos)")
     with TemporaryDirectory() as temporal:
         rueda = _rueda(nombre, Path(temporal))
         if rueda is None:

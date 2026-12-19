@@ -233,3 +233,35 @@ def test_la_app_congelada_rechaza_una_rueda_armada_que_no_es_la_fijada(entorno, 
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     with pytest.raises(ValueError, match="no es la esperada"):
         sdk_fabrica._rueda("patrones_pro", tmp_path)
+
+
+# ---------------------------------------------------------------- B-1332
+def test_una_rueda_ajena_con_el_id_de_fabrica_no_figura_de_fabrica(entorno):
+    """N1: `factory` y el botón grande valían por el id, no por el contenido."""
+    nombre = sdk_fabrica.IDS_DE_FABRICA[0]
+    sdk_fabrica.aprovisionar()
+    assert sdk_fabrica.instalada_es_de_fabrica(nombre) and sdk_fabrica.es_de_fabrica(f"plugin_{nombre}__x")
+    instalada = entorno / "datos" / "plugins" / f"{nombre}.whl"
+    instalada.write_bytes(instalada.read_bytes() + b"x")            # otra rueda con el mismo id
+    por_id = {p["id"]: p for p in llamar(Sesion(), "list_plugins", {})["result"]["plugins"]}
+    assert por_id[nombre]["factory"] is False
+    assert not sdk_fabrica.es_de_fabrica(f"plugin_{nombre}__x") and not sdk_fabrica.instalada_es_de_fabrica("no_es_de_fabrica")
+
+
+def test_un_plugins_json_ilegible_no_se_reescribe(entorno):
+    """N5: `autorizados()` da `()` ante un archivo roto; escribirlo con el de fábrica borraba la lista de activos."""
+    (entorno / "datos").mkdir()
+    roto = entorno / "datos" / "plugins.json"
+    roto.write_text("{roto", encoding="utf-8")
+    assert sdk_fabrica.aprovisionar() == []
+    assert roto.read_text(encoding="utf-8") == "{roto" and not sdk.plugins_instalados()
+
+
+def test_las_ruedas_pendientes_se_purgan_antes_de_instalar_la_de_fabrica(entorno, monkeypatch):
+    """N3: un borrado diferido de la rueda vieja hacía fallar el arranque de la de fábrica."""
+    visto = []
+    monkeypatch.setattr(sdk_paquetes, "purgar_pendientes", lambda carpeta: visto.append("purgar"))
+    monkeypatch.setattr(sdk_fabrica, "aprovisionar", lambda: visto.append("aprovisionar") or [])
+    monkeypatch.setattr(sdk, "entry_points", lambda **_: [])
+    sdk._cargar_plugins(lambda *a, **k: None, {}, {})
+    assert visto[:2] == ["purgar", "aprovisionar"]

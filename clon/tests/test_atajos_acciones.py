@@ -37,3 +37,12 @@ def test_ninguna_accion_tiene_un_texto_de_ayuda_como_atajo(ventana):
     raros = {c: a.shortcut().toString() for c, a in ventana.acciones.items()
              if len(a.shortcut().toString()) > 25}
     assert raros == {}
+
+
+def test_los_ocultos_de_fabrica_no_se_ofrecen_ni_chocan_con_nadie():
+    """B-1332 (N2): `efectivos` aceptaba los 4 atajos de lo oculto y la página decía «ya la usa» sin fila para cambiarlo."""
+    from omnicad.api import atajos as at
+    from omnicad.api.cinta_personal import OCULTOS_DE_FABRICA
+    efectivo = at.efectivos({"patron_ruta": "Ctrl+Alt+Q", "extruir": "Ctrl+Alt+Q"})
+    assert not set(efectivo) & OCULTOS_DE_FABRICA and efectivo["extruir"] == "Ctrl+Alt+Q"
+    assert not at.choques(efectivo)

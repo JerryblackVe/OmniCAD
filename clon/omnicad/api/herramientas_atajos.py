@@ -23,7 +23,7 @@ def _fila(clave, efectivo, choque):
 
 
 def _comando(clave):
-    if clave not in at.CATALOGO:
+    if clave not in at.efectivos({}):      # B-1332: lo oculto de fábrica no se ofrece
         raise error("INVALID_ARGUMENTS", f"No existe el comando «{clave}».", "list_shortcuts lista los comandos y sus atajos.")
     return clave
 
@@ -39,7 +39,7 @@ def list_shortcuts(sesion, query: str | None = None, only_changed: bool = False)
     efectivo = at.efectivos(teclas)
     choque = at.choques(efectivo)
     q = (query or "").strip().lower()
-    filas = [_fila(c, efectivo, choque) for c in sorted(at.CATALOGO, key=at.titulo)
+    filas = [_fila(c, efectivo, choque) for c in sorted(efectivo, key=at.titulo)
              if (not q or q in c.lower() or q in at.titulo(c).lower() or q in efectivo[c].lower())
              and (not only_changed or c in teclas)]
     return {"shortcuts": filas, "changed": len(teclas) - len(at.ajenas(teclas)), "conflicts": len(choque)}
