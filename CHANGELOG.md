@@ -164,6 +164,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ### Corregido
 - **Bocetos › área de un contorno de spline largo:** el área de un perfil cuyo borde es una spline con muchos puntos (por ejemplo un contorno trazado de una imagen) ya no sale menor que la real.
 - **Bocetos › tangente a un lado prolongado:** un círculo que ya es tangente a la prolongación de las líneas de un polígono (por ejemplo, afuera de un cuadrado) se resuelve sin cambios; antes decía «la geometría colapsa» y dejaba todo en un punto.
+- **Área y centro de una cara plana con borde curvo:** una tapa plana cuyo borde es una curva libre de muchos tramos (por ejemplo la tapa de una solevación) ya no da un área ni un centro errados (podía dar un área negativa).
 - **Plugins › cortes sin cuerpo elegido:** un plugin ya puede tomar como objeto un paso Extruir › Cortar (o Unir) hecho con el cuerpo automático, por ejemplo para repetirlo en patrón; antes decía que el paso no había dejado cuerpos.
 - **Plugins › paquetes de pip:** `get_plugin_permissions` dice que un plugin instalado con pip corre dentro de OmniCAD, sin proceso aparte ni permisos, y la guía lo avisa.
 - **Plugins › documentación:** el plan, los avisos y la ayuda del SDK ya no dicen que un plugin `.whl` corre sin aislar ni que su aprobación nunca se renueva.

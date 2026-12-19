@@ -67,8 +67,7 @@ def centro_lineal(forma):
 
 def centroide(forma):
     """Centro de superficie; en una curva sin área, centro de longitud."""
-    p = GProp_GProps()
-    BRepGProp.SurfaceProperties_s(forma, p)
+    p = geo.propiedades_superficie(forma)
     if p.Mass() <= 1e-12:
         return centro_lineal(forma)
     c = p.CentreOfMass()

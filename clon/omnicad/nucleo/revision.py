@@ -162,8 +162,7 @@ def _punto_en(forma):
         return None
     p = (np.array(caja[0]) + np.array(caja[1])) / 2
     try:
-        props = GProp_GProps()
-        BRepGProp.SurfaceProperties_s(forma, props)
+        props = geo.propiedades_superficie(forma)
         if props.Mass() > 1e-15:
             p = _np(props.CentreOfMass())
         d = BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(gp_Pnt(*map(float, p))).Vertex(), forma)
@@ -175,9 +174,7 @@ def _punto_en(forma):
 
 
 def _area(forma):
-    props = GProp_GProps()
-    BRepGProp.SurfaceProperties_s(forma, props)
-    return abs(props.Mass())
+    return abs(geo.propiedades_superficie(forma).Mass())
 
 
 # ---------------------------------------------------------------- topología B-rep
