@@ -2559,6 +2559,37 @@ _PUNTA_DE_CONO = "la superficie termina en punta. Dibujá el arco con el centro 
 PLAZO_AUTOINTERSECCIONES_ENGROSAR = 120.0   # s al aceptar: la cadena de una rosca M8 tarda 34 s (medido 26/11, 2 corridas)
 
 
+def _offset_del_kernel(base, espesor, junta):
+    op = BRepOffset_MakeOffset()
+    op.Initialize(base, float(espesor), 1e-6, BRepOffset_Skin, False, False, junta, True, False)
+    op.MakeOffsetShape()
+    return _simplificar(op.Shape()) if op.IsDone() and not op.Shape().IsNull() else None
+
+
+def _offset_en_el_origen(base, espesor, junta):
+    """`_offset_del_kernel` con `base` centrada en el origen (B-982); None si no sale."""
+    caja = geo.caja_envolvente(base)
+    if caja is None:
+        return None
+    (x0, y0, z0), (x1, y1, z1) = caja
+    ida = gp_Trsf()
+    ida.SetTranslation(gp_Vec(-(x0 + x1) / 2, -(y0 + y1) / 2, -(z0 + z1) / 2))
+    try:
+        movida = BRepBuilderAPI_Transform(BRepBuilderAPI_Copy(base).Shape(), ida, True).Shape()
+        resultado = _offset_del_kernel(movida, espesor, junta)
+        return None if resultado is None else BRepBuilderAPI_Transform(resultado, ida.Inverted(), True).Shape()
+    except Exception:  # noqa: BLE001 — respaldo: rige el resultado del camino normal
+        return None
+
+
+def _volumen_de_pared(base, resultado, espesor):
+    """¿El resultado tiene el material de una pared (área × espesor, con holgura por la curvatura) y ningún sólido
+    vacío? Lejos del origen el kernel devolvía el cuerpo tal cual más un sólido de volumen ~0 (B-982)."""
+    pared = geo.area(base) * abs(espesor)
+    return (geo.volumen_exacto(resultado) >= 0.1 * pared
+            and all(abs(geo.volumen_exacto(c)) > 1e-6 * pared for c in geo.solidos(resultado)))
+
+
 def engrosar_superficie(forma, espesor, *, simetrica=False, tipo="agudo", diferir_libres=False):
     """Engrosar [GUID-471827A2-EDAE-411B-A1F5-C87B54615D53]: sólido a partir de una superficie.
 
@@ -2617,10 +2648,15 @@ def engrosar_superficie(forma, espesor, *, simetrica=False, tipo="agudo", diferi
         except Exception:  # noqa: BLE001 — construcción opcional: conservar el diagnóstico del kernel
             pass
     if resultado is None:
-        op = BRepOffset_MakeOffset()
-        op.Initialize(base, float(espesor), 1e-6, BRepOffset_Skin, False, False, junta, True, False)
-        op.MakeOffsetShape()
-        resultado = _simplificar(op.Shape()) if op.IsDone() and not op.Shape().IsNull() else None
+        resultado = _offset_del_kernel(base, espesor, junta)
+        # B-982: lejos del origen el kernel da a veces un «sólido» de volumen ~0 o una forma que no pasa `aceptable`
+        # (perno con ranura en x=440); se repite con la superficie centrada en el origen y vuelve a su lugar.
+        if resultado is None or not geo.solidos(resultado) or not _volumen_de_pared(base, resultado, espesor) \
+                or not aceptable(resultado):
+            centrado = _offset_en_el_origen(base, espesor, junta)
+            if centrado is not None and geo.solidos(centrado) and _volumen_de_pared(base, centrado, espesor) \
+                    and aceptable(centrado):
+                resultado = centrado
         if resultado is None or not geo.solidos(resultado):
             fallo = "El engrosado no produjo un sólido." if resultado is not None else "No se pudo engrosar con ese espesor."
             raise geo.ErrorGeometria(fallo)
