@@ -54,3 +54,24 @@ def test_stitch_surfaces_1e6_da_error_y_deja_el_documento_como_estaba():
     assert info["ok"] and len(info["result"]["bodies"]) == len(cuerpos), info
     r = api.llamar(s, "stitch_surfaces", {"bodies": cuerpos})
     assert r["ok"] and api.llamar(s, "get_scene_info")["result"]["bodies"][0]["type"] == "solid", r
+
+
+def test_coser_no_traga_un_solido():
+    """Coser un sólido con una superficie lo convertía en caras sueltas de la superficie: ahora avisa y no toca nada."""
+    from omnicad import api
+    s = api.Sesion()
+    assert api.llamar(s, "create_surface_box", {"length": 5, "width": 5, "height": 5})["ok"]
+    assert api.llamar(s, "create_box", {"length": 5, "width": 5, "height": 5, "x": 50})["ok"]
+    r = api.llamar(s, "stitch_surfaces", {"bodies": ["Cuerpo1", "Cuerpo2"]})
+    assert not r["ok"] and "no es superficie" in r["mensaje"]
+    assert sorted(c.tipo for c in s.doc.estado_final.cuerpos.values()) == ["solido", "superficie"]
+
+
+def test_barrido_conicidad_89_dice_que_el_tope_no_se_alcanza():
+    from omnicad import api
+    s = api.Sesion()
+    api.llamar(s, "sketch_from_spec", {"name": "R", "plane": "XZ", "entities": [{"type": "line", "start": [0, 0], "end": [0, 30]}]})
+    api.llamar(s, "sketch_from_spec", {"name": "C", "plane": "XY", "entities": [{"type": "circle", "center": [0, 0], "radius": 5}]})
+    r = api.llamar(s, "create_surface_sweep", {"profiles": {"sketch": "C", "curve": 1}, "path": {"sketch": "R", "curve": 3},
+                                               "taper_angle": 89})
+    assert not r["ok"] and "menos de 89" in r["mensaje"]
