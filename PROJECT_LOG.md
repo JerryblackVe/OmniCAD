@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-19 · Idea 18 remedida (Oracle).** Solevación en la ventana real: previa 0,35 s, Aceptar 0,21–0,25 s, bloqueo ≤44 ms (bench_fluidez e ×3); lo de noviembre (2–6 s) ya no vale. B-678, B-972 y B-337: sin datos aquí.
 - **2026-12-19 · B-982 cerrada.** Engrosar agudo de una superficie cerrada (todas las caras de un cuerpo) dice la causa y manda al «redondeado», no «probá menos». `engrosar_superficie`; test_b982 (7 OK).
 - **2026-12-19 · Integración Oracle 4 (PC, sin push).** Mergeada `oracle/item/SDK-fable5` (pila SDK B-1320…B-1332, P-516 firma, P-76 F1, 5.ª revisión de Fable). Filas B-1300, B-1320, B-1328, B-1330 y B-1332 cerradas; Parcial: B-1326, B-1327, B-1310, P-516 y P-76. Ruff limpio; pruebas por área verdes salvo lo anotado en B-1333.
 - **2026-12-19 · B-1320.** La ruta de un plugin ya no queda «elegida por la persona»; `insertar_diseno`, compuestas y acciones de otro plugin piden «archivos»; 3 herramientas de vista pasan a «cambia». Prueba: `test_b1304_permisos_herramientas`.
