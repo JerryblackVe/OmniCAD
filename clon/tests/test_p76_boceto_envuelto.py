@@ -157,3 +157,30 @@ def test_ancla_y_face_point_con_nan_o_inf_dan_error_claro_y_no_un_boceto_roto():
     for malo in ([float("nan"), 3.0], [1.0, float("inf")], [1.0], 5, [1e300, 0.0]):    # una receta editada a mano
         with pytest.raises(ErrorOperacion, match="hasta 1e6"):
             _plano_de_cara_asociada(op.p["cara"], s.doc.estado_final, malo)
+
+
+def test_r3_el_tope_de_elementos_cuenta_a_cualquier_hondura_el_borde_exacto_y_no_vuelca_el_valor():
+    """R3 (revisión de Fable): `[{"type":"spline","points":[[0,1]]*4M}]` tardaba 6 s; 60 MB de texto volvían en el mensaje."""
+    import time
+    from omnicad.api import registro
+    tope = registro.TOPE_ELEMENTOS_ARGUMENTO
+    grande = registro._demasiado_grande
+    assert not grande([0.0] * tope) and grande([0.0] * (tope + 1))                      # el borde exacto
+    assert not grande([[0.0, 0.0, 0.0]] * 500_000)                                       # 500 000 puntos de 3 números: pasa
+    assert grande([[0.0, 0.0, 0.0]] * 500_001)
+    assert not grande({"a": [1, 2], "b": "texto", "c": None, "d": 1.5}) and not grande([]) and not grande(None)
+    hondo = [0.0]
+    for _ in range(5000):                                   # 5000 niveles: ni recursión ni cuelgue
+        hondo = [hondo]
+    assert not grande(hondo)
+    s = api.Sesion()
+    t0 = time.perf_counter()
+    r = api.llamar(s, "sketch_from_spec", {"entities": [{"type": "spline", "points": [[0, 1]] * 4_000_000}]})
+    assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS" and "pasa de" in r["mensaje"]
+    assert time.perf_counter() - t0 < 1.5
+    r = api.llamar(s, "map_to_face", {"sketch": "x", "points": "a" * 60_000_000})      # un texto donde va una lista
+    assert not r["ok"] and "pasa de" in r["mensaje"] and len(r["mensaje"]) < 300
+    r = api.llamar(s, "map_to_face", {"sketch": "x", "points": "a" * 5_000})           # chico: el error muestra unas letras
+    assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS" and len(r["mensaje"]) < 300
+    r = api.llamar(s, "map_to_face", {"sketch": "x", "points": [[1, 2], "b" * 5_000]})
+    assert not r["ok"] and len(r["mensaje"]) < 300

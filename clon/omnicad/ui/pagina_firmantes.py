@@ -117,11 +117,15 @@ class PaginaFirmantes(QWidget):
         item = self.lista.currentItem()
         if item is None:
             return
-        nombre = item.text().split(" · ")[0]
-        if QMessageBox.question(self, "Quitar firmante", f"¿Dejar de confiar en {nombre}? Para volver a confiar vas a "
-                                "necesitar su clave pública.", QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+        huella = item.data(Qt.UserRole)
+        nombre = next((c["name"] for c in sdk_firmas_whl.claves_confiables() if c["fingerprint"] == huella), "este firmante")
+        caja = QMessageBox(QMessageBox.Question, "Quitar firmante", f"¿Dejar de confiar en {nombre} (huella {huella[:8]})? "
+                           "Para volver a confiar vas a necesitar su clave pública.", QMessageBox.Yes | QMessageBox.No, self)
+        caja.setTextFormat(Qt.PlainText)             # el nombre lo escribió alguien: nunca como HTML
+        caja.setDefaultButton(QMessageBox.No)
+        if caja.exec() != QMessageBox.Yes:
             return
-        sdk_firmas_whl.olvidar(item.data(Qt.UserRole))
+        sdk_firmas_whl.olvidar(huella)
         self.refrescar()
         _decir(self.estado, f"Ya no confiás en {nombre}", ok=True)
 

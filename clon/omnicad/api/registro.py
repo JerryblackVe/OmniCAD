@@ -37,6 +37,7 @@ import difflib
 import inspect
 import math
 import re
+import reprlib
 import types
 import typing
 from dataclasses import dataclass
@@ -50,6 +51,12 @@ from ..timeline.documento import CalculoDiferido
 
 # Una lista de 5 M de filas tardaba 10 s en validarse y sumaba 600 MB: un plugin con permiso de lectura no puede colgar la sesión.
 TOPE_ELEMENTOS_ARGUMENTO = 2_000_000
+TOPE_TEXTO_ARGUMENTO = 16_000_000      # letras de un texto (un SVG o un código grandes caben); 60 MB en `points` volvía en el mensaje
+
+_corto = reprlib.Repr()                 # lo que se muestra de un valor malo: unas letras, no los 60 MB
+_corto.maxstring = _corto.maxother = 100
+_corto.maxlist = _corto.maxdict = _corto.maxtuple = 5
+_corto.maxlevel = 3
 
 Expr = float | str   # número (mm o grados) o expresión de texto con parámetros y unidades
 
@@ -286,8 +293,9 @@ def _argumentos(h, args):
                     f"Firma: {_firma(h)}")
     kwargs = {}
     for k, v in args.items():
-        if _elementos(v) > TOPE_ELEMENTOS_ARGUMENTO:     # barato y antes de recorrerla
-            raise error("INVALID_ARGUMENTS", f"'{k}' pasa de {TOPE_ELEMENTOS_ARGUMENTO} elementos.",
+        if _demasiado_grande(v):                # barato y antes de recorrerlo con _convertir
+            raise error("INVALID_ARGUMENTS", f"'{k}' pasa de {TOPE_ELEMENTOS_ARGUMENTO} elementos o "
+                                             f"{TOPE_TEXTO_ARGUMENTO} letras.",
                         "Mandalo en tandas o por un archivo.", f"Firma: {_firma(h)}")
         try:
             kwargs[k] = _convertir(v, h.tipos[k])
@@ -299,21 +307,33 @@ def _argumentos(h, args):
             esperado = esperado.get("enum") or esperado.get("type") or esperado.get("anyOf")
             malo = _elemento_malo(h.tipos[k], v)
             if malo:        # la lista sí es una lista: lo que no sirve es uno de sus elementos
-                raise error("INVALID_ARGUMENTS", f"Tipo incorrecto en '{k}': el elemento {malo[0]} ({malo[1]!r}) no es "
+                raise error("INVALID_ARGUMENTS", f"Tipo incorrecto en '{k}': el elemento {malo[0]} ({_corto.repr(malo[1])}) no es "
                             f"{malo[2]}.", f"Argumentos válidos: {', '.join(validos)}.", f"Firma: {_firma(h)}") from None
-            raise error("INVALID_ARGUMENTS", f"Tipo incorrecto en '{k}': {v!r} no es {esperado}.",
+            raise error("INVALID_ARGUMENTS", f"Tipo incorrecto en '{k}': {_corto.repr(v)} no es {esperado}.",
                         f"Argumentos válidos: {', '.join(validos)}.", f"Firma: {_firma(h)}") from None
     return kwargs
 
 
-def _elementos(v):
-    """Cuántos elementos tiene una lista o dict y sus listas de un nivel más (sin recorrer los números): `[[0.0] * 4_000_000]`
-    es una fila, pero 4 M de elementos."""
-    if not isinstance(v, (list, tuple, dict)):
-        return 0
-    if len(v) > TOPE_ELEMENTOS_ARGUMENTO:          # lo barato primero: no se recorre una lista de millones de filas
-        return len(v)
-    return len(v) + sum(len(x) for x in (v.values() if isinstance(v, dict) else v) if isinstance(x, (list, tuple, dict)))
+def _demasiado_grande(v):
+    """True si `v` pasa de TOPE_ELEMENTOS_ARGUMENTO (suma del largo de todas sus listas y dicts, a cualquier hondura)
+    o trae un texto de más de TOPE_TEXTO_ARGUMENTO letras. Corta apenas se pasa: no recorre una lista de millones de filas."""
+    if isinstance(v, str):
+        return len(v) > TOPE_TEXTO_ARGUMENTO
+    pendientes, total = [v], 0
+    while pendientes:
+        x = pendientes.pop()
+        if not isinstance(x, (list, tuple, dict)):
+            continue
+        total += len(x)
+        if total > TOPE_ELEMENTOS_ARGUMENTO:            # lo barato primero: el largo, antes de mirar adentro
+            return True
+        for y in (x.values() if isinstance(x, dict) else x):
+            if isinstance(y, str):
+                if len(y) > TOPE_TEXTO_ARGUMENTO:
+                    return True
+            elif isinstance(y, (list, tuple, dict)):
+                pendientes.append(y)
+    return False
 
 
 # ---------------------------------------------------------------- llamada

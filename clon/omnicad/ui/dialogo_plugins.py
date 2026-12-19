@@ -246,7 +246,7 @@ class TarjetaPlugin(QFrame):
             self.firma.hide()
             return
         estado, nombre = firma["state"], firma["name"]
-        texto = {"trusted": f"Firma: de confianza ({nombre})", "untrusted": "Firma: firmante desconocido",
+        texto = {"trusted": f"Firma: de confianza ({nombre} · {(firma['fingerprint'] or '')[:8]})", "untrusted": "Firma: firmante desconocido",
                  "unsigned": "Sin firma", "invalid": "⚠ Firma inválida", "unavailable": "No disponible: falta cryptography"}[estado]
         self.firma.setText(texto)
         # el nombre de un firmante desconocido lo escribió él: no se muestra como si fuera verdad, solo como lo que dice ser

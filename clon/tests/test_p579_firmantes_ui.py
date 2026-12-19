@@ -44,7 +44,8 @@ def test_la_tarjeta_pasa_de_firmante_desconocido_a_de_confianza_y_a_invalida(app
     assert "Dice llamarse: Ana" in firma.toolTip()
     sdk_firmas_whl.confiar(publica, "Ana (taller)")
     dlg._listar(set())
-    assert dlg._tarjetas["prueba"].firma.text() == "Firma: de confianza (Ana (taller))"          # el nombre de TU lista
+    corta = sdk_firmas_whl.huella(publica)[:8]                      # dos firmantes con el mismo nombre se distinguen por la huella
+    assert dlg._tarjetas["prueba"].firma.text() == f"Firma: de confianza (Ana (taller) · {corta})"   # el nombre de TU lista
     assert sdk_firmas_whl.huella(publica) in dlg._tarjetas["prueba"].firma.toolTip()
     (tmp_path / "plugins" / "prueba.whl").write_bytes(b"cambiada")
     dlg._listar(set())
@@ -72,10 +73,10 @@ def test_agregar_y_quitar_un_firmante_se_guarda_en_el_acto(app_plugins, tmp_path
     assert pagina.lista.count() == 1 and pagina.lista.item(0).text().startswith("Ana · huella ")
     assert [c["name"] for c in sdk_firmas_whl.claves_confiables()] == ["Ana"]
     pagina.lista.setCurrentRow(0)
-    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.No)               # «No» (el de por defecto): no quita
+    monkeypatch.setattr(QMessageBox, "exec", lambda self: QMessageBox.No)               # «No» (el de por defecto): no quita
     QTest.mouseClick(pagina.quitar, Qt.LeftButton)
     assert pagina.lista.count() == 1 and sdk_firmas_whl.claves_confiables()
-    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
+    monkeypatch.setattr(QMessageBox, "exec", lambda self: QMessageBox.Yes)
     QTest.mouseClick(pagina.quitar, Qt.LeftButton)
     assert pagina.lista.count() == 0 and not sdk_firmas_whl.claves_confiables()
 
@@ -92,4 +93,20 @@ def test_el_boton_firmantes_de_plugins_actualiza_las_tarjetas(app_plugins, tmp_p
     assert "Ana" not in dlg._tarjetas["prueba"].firma.text()
     monkeypatch.setattr(pagina_firmantes.DialogoFirmantes, "exec", lambda self: sdk_firmas_whl.confiar(publica, "Ana"))
     dlg.firmantes.click()
-    assert dlg._tarjetas["prueba"].firma.text() == "Firma: de confianza (Ana)"
+    assert dlg._tarjetas["prueba"].firma.text().startswith("Firma: de confianza (Ana · ")
+
+
+def test_quitar_muestra_el_nombre_como_texto_plano_y_con_la_huella(app_plugins, tmp_path, monkeypatch):  # noqa: F811
+    publica = sdk_firmas_whl.generar_clave(tmp_path / "k.pem")
+    sdk_firmas_whl.confiar(publica, "<b>Ana</b>")
+    pagina = PaginaFirmantes()
+    pagina.lista.setCurrentRow(0)
+    visto = {}
+
+    def _ver(caja):
+        visto.update(texto=caja.text(), formato=caja.textFormat())
+        return QMessageBox.No
+    monkeypatch.setattr(QMessageBox, "exec", _ver)
+    QTest.mouseClick(pagina.quitar, Qt.LeftButton)
+    assert visto["formato"] == Qt.PlainText and "<b>Ana</b>" in visto["texto"] and sdk_firmas_whl.huella(publica)[:8] in visto["texto"]
+    assert sdk_firmas_whl.claves_confiables()

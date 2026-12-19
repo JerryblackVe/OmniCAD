@@ -147,11 +147,10 @@ def test_las_herramientas_de_punta_a_punta(entorno, rueda):
     firmada = api.llamar(s, "sign_plugin", {"path": str(rueda), "key": str(entorno / "k.pem"), "publisher": "Ana"})["result"]
     assert firmada["public_key"] == clave["public_key"]
     assert api.llamar(s, "verify_plugin_signature", {"path": str(rueda)})["result"]["state"] == "untrusted"
-    assert api.llamar(s, "trust_plugin_signer", {"public_key": clave["public_key"], "name": "Ana"})["ok"]
+    sdk_firmas_whl.confiar(clave["public_key"], "Ana")                      # lo hace la persona, en la pantalla
     assert api.llamar(s, "verify_plugin_signature", {"path": str(rueda)})["result"]["state"] == "trusted"
     assert api.llamar(s, "list_plugin_signers", {})["result"]["signers"][0]["name"] == "Ana"
-    assert api.llamar(s, "untrust_plugin_signer", {"fingerprint": clave["fingerprint"]})["ok"]
-    assert api.llamar(s, "untrust_plugin_signer", {"fingerprint": clave["fingerprint"]})["error_kind"] == "ENTITY_NOT_FOUND"
+    assert sdk_firmas_whl.olvidar(clave["fingerprint"])
     assert api.llamar(s, "verify_plugin_signature", {"path": str(entorno / "no.whl")})["error_kind"] == "FILE_NOT_FOUND"
 
 
@@ -162,3 +161,18 @@ def test_el_instalador_firma_las_ruedas_de_fabrica_si_hay_clave(entorno):
     sin = sdk_fabrica.armar_ruedas(entorno / "sin")
     assert not any(sdk_firmas_whl.ruta_firma(r).exists() for r in sin)
     shutil.rmtree(entorno / "firmadas")
+
+
+def test_un_agente_no_cambia_en_quien_confia_la_pc(entorno, rueda):
+    """P-578: trust/untrust por API no tocan la lista y la rueda de un desconocido sigue «untrusted»."""
+    s = Sesion()
+    clave = api.llamar(s, "create_plugin_signing_key", {"output": str(entorno / "k.pem")})["result"]
+    api.llamar(s, "sign_plugin", {"path": str(rueda), "key": str(entorno / "k.pem"), "publisher": "OmniCAD"})
+    r = api.llamar(s, "trust_plugin_signer", {"public_key": clave["public_key"], "name": "OmniCAD"})
+    assert not r["ok"] and r["error_kind"] == "USER_ACTION_REQUIRED" and "Preferencias" in r["mensaje"]
+    assert api.llamar(s, "list_plugin_signers", {})["result"]["signers"] == []
+    assert api.llamar(s, "verify_plugin_signature", {"path": str(rueda)})["result"]["state"] == "untrusted"
+    sdk_firmas_whl.confiar(clave["public_key"], "Ana")
+    r = api.llamar(s, "untrust_plugin_signer", {"fingerprint": clave["fingerprint"]})
+    assert r["error_kind"] == "USER_ACTION_REQUIRED"
+    assert len(sdk_firmas_whl.claves_confiables()) == 1                      # la lista quedó como estaba
