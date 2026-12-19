@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QF
                                QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit,
                                QPushButton, QSpinBox, QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
 
-from .. import (NOMBRE_APP, sdk, sdk_aislamiento_nativo, sdk_descarga, sdk_diagnostico_nativo, sdk_gestor_nativo,
+from .. import (NOMBRE_APP, sdk, sdk_aislamiento_nativo, sdk_descarga, sdk_diagnostico_nativo, sdk_firmas_whl, sdk_gestor_nativo,
                 sdk_aprobaciones, sdk_paquetes, sdk_permisos, sdk_recarga)
 from . import iconos, temas
 from .formulario import ANCHO_ETIQUETA, NumeroDecimal, Seccion, recordar_en_experto
@@ -208,6 +208,10 @@ class TarjetaPlugin(QFrame):
         self.texto = QLabel(descripcion or "Sin descripción", wordWrap=True)
         temas.poner_rol(self.texto, "tenue")
         textos.addWidget(self.texto)
+        self.firma = QLabel()           # P-579: «Firma: …», solo si el plugin viene de un .whl
+        self.firma.setTextFormat(Qt.PlainText)
+        self.firma.hide()
+        textos.addWidget(self.firma)
         arriba.addLayout(textos, 1)
         self.interruptor = QCheckBox("Activar", toolTip="Activarlo al tocar Aceptar")
         self.interruptor.setVisible(interruptor)
@@ -235,6 +239,21 @@ class TarjetaPlugin(QFrame):
         self.etiqueta.setText(texto)
         self.etiqueta.setVisible(bool(texto))
         temas.poner_rol(self.etiqueta, rol)
+
+    def poner_firma(self, firma):
+        """`firma`: el dict de `sdk_firmas_whl.estado_de` o None (sin .whl: nada que mostrar)."""
+        if firma is None:
+            self.firma.hide()
+            return
+        estado, nombre = firma["state"], firma["name"]
+        texto = {"trusted": f"Firma: de confianza ({nombre})", "untrusted": "Firma: firmante desconocido",
+                 "unsigned": "Sin firma", "invalid": "⚠ Firma inválida", "unavailable": "No disponible: falta cryptography"}[estado]
+        self.firma.setText(texto)
+        # el nombre de un firmante desconocido lo escribió él: no se muestra como si fuera verdad, solo como lo que dice ser
+        quien = f"\nDice llamarse: {nombre}" if estado == "untrusted" else ""
+        self.firma.setToolTip(firma["message"] + quien + (f"\nHuella SHA-256: {firma['fingerprint']}" if firma["fingerprint"] else ""))
+        temas.poner_rol(self.firma, {"trusted": "ok", "invalid": "error"}.get(estado, "tenue"))
+        self.firma.show()
 
     def plegar(self):
         self.mas.blockSignals(True)
@@ -294,11 +313,14 @@ class DialogoPlugins(QDialog):
         self.instalar.clicked.connect(self._instalar)
         self.desde_url = QPushButton("Instalar desde URL…", toolTip="Bajar un plugin de una release de GitHub")
         self.desde_url.clicked.connect(self._instalar_url)
+        self.firmantes = QPushButton("Firmantes…", toolTip="Quién firma los plugins en los que confiás")
+        self.firmantes.clicked.connect(self._firmantes)
         self.buscar = QLineEdit(placeholderText="Buscar plugin", clearButtonEnabled=True,
                                 toolTip="Buscar por nombre o descripción")
         self.buscar.textChanged.connect(self._filtrar)
         arriba.addWidget(self.instalar)
         arriba.addWidget(self.desde_url)
+        arriba.addWidget(self.firmantes)
         arriba.addWidget(self.buscar, 1)
         layout.addLayout(arriba)
         self.lista = _ListaTarjetas()
@@ -418,6 +440,8 @@ class DialogoPlugins(QDialog):
                     aviso = "La rueda cambió: revisá sus permisos y aprobala"
             self._poner_tarjeta(nombre, item, detalle.get("version"), descripcion, etiqueta, cantidad == 1, aviso,
                                detalle.get("icono"))
+            rueda = sdk.carpeta_datos() / "plugins" / f"{nombre}.whl"
+            self._tarjetas[nombre].poner_firma(sdk_firmas_whl.estado_de(rueda) if cantidad == 1 and rueda.is_file() else None)
         for nombre, registro in nativos.items():    # no se tildan: se autorizan con su ventana
             datos = sdk_gestor_nativo.resumen(registro)
             item = QListWidgetItem(f"{nombre} {datos['version']} "
@@ -677,6 +701,11 @@ class DialogoPlugins(QDialog):
         self._guardar()
         if self.result() == QDialog.Accepted:
             self.tarea = nombre
+
+    def _firmantes(self):
+        from .pagina_firmantes import DialogoFirmantes
+        DialogoFirmantes(self).exec()
+        self._listar({n for n, item in self._items.items() if item.checkState() == Qt.Checked})     # la firma de cada tarjeta
 
     def _preferencias(self):
         nombre = self._nombre_elegido()

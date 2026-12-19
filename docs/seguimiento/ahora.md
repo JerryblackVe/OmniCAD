@@ -11,7 +11,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | Sesión | Ítem | Qué |
 |---|---|---|
-| oracle-sdk | SDK pendientes + P-563 | **En main (18/12):** P-563 (SDK 1.79, malla coloreada por campo escalar), B-1295, P-536…P-541, P-544, P-545, P-548, P-562, P-540 (botones flotantes), P-568 (SDK 1.80, `por_fila`; integrado en main de la PC, **push a oracle retenido** hasta decidir P-569) y P-543 (SDK 1.78, Parcial). **Sigue:** P-564, resto de P-543. **Esperan a Gerardo:** P-542 (A acción / B `sdk.nuevo_boceto`) y P-521 (macOS); P-516 (firma de .whl) la hizo la sesión SDK el 19/12 con la opción A, le falta la pantalla (P-579) |
+| oracle-sdk | SDK pendientes + P-563 | **En main (18/12):** P-563 (SDK 1.79, malla coloreada por campo escalar), B-1295, P-536…P-541, P-544, P-545, P-548, P-562, P-540 (botones flotantes), P-568 (SDK 1.80, `por_fila`; integrado en main de la PC, **push a oracle retenido** hasta decidir P-569) y P-543 (SDK 1.78, Parcial). **Sigue:** P-564, resto de P-543. **Esperan a Gerardo:** P-542 (A acción / B `sdk.nuevo_boceto`) y P-521 (macOS); P-516 (firma de .whl) la hizo la sesión SDK el 19/12 con la opción A, su pantalla (P-579) la hizo la misma sesión el 19/12 |
 | sin sesión | B-972 | Unir lento en «paleta lucia»: paso 2 en main sin cambio en la pieza real (Windows); falta descartar vecinos sin mallar la tapa entera |
 | e11-componentes | Mover, prueba con mouse real | Probar todo Mover/copiar con mouse real y vistas (sin código); Fusion + B-1072 y Solevación quedan para el final |
 | sin sesión | B-1200 + B-1201 | Tarjeta de Mover y cinta con ventana chica: escrito el 13/12, sin commitear ni verificar en `.worktrees/B-1200` (PC); faltan tests y captura de Windows |
