@@ -492,8 +492,10 @@ class LienzoCrearMixin:
             self.aplicar_cambio(crear)
             self.clics = []
         elif h == "rectangulo_3p" and len(c) == 3:
-            self.aplicar_cambio(lambda: self._rectangulo_3p(c[0][1], c[1][1], c[2][1]))
-            self.clics = []
+            if self.aplicar_cambio(lambda: self._rectangulo_3p(c[0][1], c[1][1], c[2][1])):
+                self.clics = []
+            else:
+                c.pop()                 # B-1035: ancho 0 u otro error: avisa y sigue en el tercer clic
         elif h == "rectangulo_centro" and len(c) == 2:
             (pc, m), (_, k) = c
             self.aplicar_cambio(lambda: agregar_rectangulo_centro(self.b, pc if pc is not None else m, k,
@@ -579,9 +581,11 @@ class LienzoCrearMixin:
             (pc, ce), (_, m), (_, q) = c
             a = math.dist(ce, m) or 1e-9
             radio_menor = abs((m[0] - ce[0]) * (q[1] - ce[1]) - (m[1] - ce[1]) * (q[0] - ce[0])) / a
-            self.aplicar_cambio(lambda: self.b.agregar_elipse(pc if pc is not None else ce, m, radio_menor,
-                                                              self.construccion))
-            self.clics = []
+            if self.aplicar_cambio(lambda: self.b.agregar_elipse(pc if pc is not None else ce, m, radio_menor,
+                                                                 self.construccion)):
+                self.clics = []
+            else:
+                c.pop()                 # B-1035: eje menor 0 u otro error: avisa y sigue en el tercer clic
         elif h.startswith("ranura_") and len(c) == (3 if h in ("ranura_centro", "ranura_total", "ranura_punto") else 4):
             if self._crear_ranura(h, c, c[-1][1]):
                 self.clics = []
