@@ -90,8 +90,7 @@ class InsertarFijacion(Comando):
         return campos
 
     def construir(self, v, ctx):
-        exigir(v, "posiciones", "Seleccioná dónde va la fijación: una arista circular, una cara cilíndrica o un "
-                                "punto.")
+        exigir(v, "posiciones", "Elegí una arista circular, cara cilíndrica o punto.")
         return self.crear_op(OpFijacion, v, ctx, **_params(v))
 
     def manipuladores(self, ctx, v):
