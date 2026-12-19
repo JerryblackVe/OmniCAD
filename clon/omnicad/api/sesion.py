@@ -14,7 +14,6 @@ en vivo). Las herramientas con `modifica=True` corren dentro de `transaccion()`:
 """
 import atexit
 import copy
-import difflib
 import json
 import logging
 import time
@@ -23,7 +22,7 @@ from pathlib import Path
 
 from ..io_archivos import abrir_externo, proyecto
 from ..timeline.documento import _LIMITE_DESHACER, Documento
-from .errores import ErrorAPI, desde_mensaje, error
+from .errores import ErrorAPI, desde_mensaje, error, cercanos
 
 log = logging.getLogger(__name__)
 atexit.register(proyecto.esperar_autoguardado)    # B-509: un CLI que termina no corta la copia que se está escribiendo
@@ -305,6 +304,6 @@ def _buscar(ref, elementos, id_de, nombre_de, que, error_kind):
         raise error("AMBIGUOUS_REFERENCE", f"Hay {len(hallados)} {que}s llamados «{ref}»: "
                     + ", ".join(id_de(x) for x in hallados) + ".")
     opciones = [id_de(x) for x in elementos] + [nombre_de(x) for x in elementos]
-    parecidos = difflib.get_close_matches(ref, opciones, n=3, cutoff=0.5)
+    parecidos = cercanos(ref, opciones, n=3, cutoff=0.5)
     raise error(error_kind, f"No existe el {que} '{ref}'.",
                 *([f"¿Quisiste decir: {', '.join(parecidos)}?"] if parecidos else []))

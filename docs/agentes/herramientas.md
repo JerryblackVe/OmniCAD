@@ -6877,8 +6877,8 @@ Cualquier operación, receta, código y guía.
 | [`sign_plugin`](#sign_plugin) | no | Firma un paquete .whl: escribe «<paquete>.whl.sig» al lado, con la firma de su sha256. |
 | [`verify_plugin_signature`](#verify_plugin_signature) | no | Dice si un paquete .whl está firmado y si la firma cierra: sin firma (unsigned), de un firmante de confianza (trusted), de uno desconocido (untrusted) o rota (invalid). |
 | [`list_plugin_signers`](#list_plugin_signers) | no | Lista los firmantes de confianza de esta PC: de quién se acepta la firma de un plugin como «de confianza». No cambia qué plugins corren ni sus permisos. |
-| [`trust_plugin_signer`](#trust_plugin_signer) | no | Suma una clave pública a los firmantes de confianza de esta PC: los paquetes que firme se muestran como «de confianza». No instala ni autoriza nada. |
-| [`untrust_plugin_signer`](#untrust_plugin_signer) | no | Quita a un firmante de la lista de confianza de esta PC. |
+| [`trust_plugin_signer`](#trust_plugin_signer) | no | NO suma nada: confiar en un firmante lo decide la persona en Preferencias › Firmantes de confianza (o Archivo › Plugins › Firmantes…), no un agente. list_plugin_signers muestra la lista. |
+| [`untrust_plugin_signer`](#untrust_plugin_signer) | no | NO quita nada: sacar a un firmante de la lista lo decide la persona en Preferencias › Firmantes de confianza. list_plugin_signers muestra la lista. |
 | [`pack_plugin`](#pack_plugin) | no | Arma el paquete .whl instalable de un plugin desde su carpeta con pyproject.toml, sin pip ni red, y lo valida como al instalarlo. |
 | [`reload_plugin`](#reload_plugin) | sí | Vuelve a cargar un plugin ya activado (.whl, o .omplugin con tarjeta) sin cerrar OmniCAD, para probar un cambio de su código, y recalcula sus pasos. |
 | [`fire_plugin_timers`](#fire_plugin_timers) | sí | Corre los temporizadores de los plugins (@plugin.temporizador) que ya les toca, o todos con force=true: la ventana los dispara sola cada segundo; sin ventana (MCP, CLI) un agente los llama acá. |
@@ -7267,17 +7267,17 @@ Lista los firmantes de confianza de esta PC: de quién se acepta la firma de un 
 
 ### `trust_plugin_signer`
 
-Suma una clave pública a los firmantes de confianza de esta PC: los paquetes que firme se muestran como «de confianza». No instala ni autoriza nada.
+NO suma nada: confiar en un firmante lo decide la persona en Preferencias › Firmantes de confianza (o Archivo › Plugins › Firmantes…), no un agente. list_plugin_signers muestra la lista.
 
 - Modifica el documento: no.
 - Parámetros:
-  - `public_key` (texto; obligatorio): la clave pública del firmante (64 letras hexadecimales, la que muestran sign_plugin y verify_plugin_signature).
-  - `name` (texto; obligatorio): cómo se llama el firmante en tu lista (hasta 100 letras).
+  - `public_key` (texto; obligatorio): la clave pública del firmante (64 letras hexadecimales).
+  - `name` (texto; obligatorio): cómo se llamaría el firmante en la lista.
 - CLI: `omnicad call trust_plugin_signer --doc pieza.omnicad public_key=… name=…`
 
 ### `untrust_plugin_signer`
 
-Quita a un firmante de la lista de confianza de esta PC.
+NO quita nada: sacar a un firmante de la lista lo decide la persona en Preferencias › Firmantes de confianza. list_plugin_signers muestra la lista.
 
 - Modifica el documento: no.
 - Parámetros:

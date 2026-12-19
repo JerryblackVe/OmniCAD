@@ -7,7 +7,6 @@ timeline con sus parámetros nativos (claves en español, las de `PARAMS` de cad
 `describe_operation` explica cada tipo. Unidades: mm y grados.
 """
 import contextlib
-import difflib
 import importlib
 import inspect
 import io
@@ -24,7 +23,7 @@ from .. import VERSION, sdk
 from ..timeline.documento import VERSION_RECETA, datos_plugins_de
 from ..timeline.operaciones import TIPOS_OPERACION, OpExtrusion, OpOperacionBase, operacion_desde_dict
 from . import selectores as sl
-from .errores import ErrorAPI, desde_mensaje, error
+from .errores import ErrorAPI, desde_mensaje, error, cercanos
 from .registro import Imagen, _a_json, herramienta, llamar
 
 _GUIA = Path(__file__).resolve().parent / "guia"
@@ -41,7 +40,7 @@ INTERVALO_LATIDO = 0.1        # s entre consultas al latido de execute_code (no 
 def _clase(tipo):
     clase = TIPOS_OPERACION.get(tipo)
     if clase is None:
-        parecidos = difflib.get_close_matches(str(tipo), list(TIPOS_OPERACION), n=3)
+        parecidos = cercanos(str(tipo), list(TIPOS_OPERACION), n=3)
         raise error("UNKNOWN_OPERATION_TYPE", f"No existe el tipo de operación '{tipo}'.",
                     *([f"¿Quisiste decir: {', '.join(parecidos)}?"] if parecidos else []))
     return clase

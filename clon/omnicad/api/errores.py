@@ -17,6 +17,7 @@ from ..io_archivos.exportar import ErrorExportacion
 from ..io_archivos.puente_fusion import ErrorPuenteFusion
 from ..io_archivos.proyecto import ErrorProyecto
 from ..nucleo.geometria import ErrorGeometria
+from ..parecidos import cercanos  # noqa: F401 — lo usan las herramientas desde acá
 from ..restricciones import ErrorBoceto
 from ..timeline.documento import ErrorDocumento
 from ..timeline.operaciones import ErrorOperacion
@@ -52,6 +53,7 @@ PISTAS = {
                         "Si hay un archivo local, `check_plugin_package` lo revisa sin bajar nada."],
     "FEATURE_DISABLED": ["Esa función hoy no anda y está apagada a propósito; el ID del bug abierto está en el mensaje "
                          "(docs/seguimiento/bugs.md). Vuelve cuando el bug se cierre.", "Probá otra herramienta que haga algo parecido."],
+    "USER_ACTION_REQUIRED": ["Eso lo decide la persona en la ventana de OmniCAD: ninguna herramienta lo hace por ella."],
     "PLUGIN_BUSY": ["list_plugin_tasks muestra los trabajos en curso; cancel_plugin_task los corta."],
     "PLUGIN_NOT_GRANTED": ["La persona lo autoriza en Archivo › Plugins; ninguna herramienta puede autorizarlo.",
                            "Sin el permiso «aplicar_resultados», get_plugin_task_result exporta con export_path."],

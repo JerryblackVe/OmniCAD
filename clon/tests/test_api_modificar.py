@@ -570,10 +570,10 @@ def test_boceto_sobre_cara_por_id_y_plano_de_origen_sigue_andando(caja):
 
 def test_boceto_sobre_cara_errores(s):
     assert falla(s, "create_sketch", plane=">Z")["error_kind"] == "BODY_NOT_FOUND"          # sin cuerpos
-    llamar(s, "create_cylinder", radius=10, height=20)
+    llamar(s, "create_sphere", radius=10)
     antes = foto(s)
-    assert falla(s, "create_sketch", plane="%CYLINDER")["error_kind"] == "UNSUPPORTED_ELEMENT"
-    assert falla(s, "create_sketch", plane="%SPHERE")["error_kind"] == "NO_MATCH"
+    assert falla(s, "create_sketch", plane="%SPHERE")["error_kind"] == "UNSUPPORTED_ELEMENT"      # curva, pero ni cilindro ni cono (P-76)
+    assert falla(s, "create_sketch", plane="%CYLINDER")["error_kind"] == "NO_MATCH"
     assert falla(s, "create_sketch", plane="PlanoInventado")["error_kind"] == "PLANE_NOT_FOUND"
     assert foto(s) == antes
 

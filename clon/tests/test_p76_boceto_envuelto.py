@@ -1,8 +1,10 @@
 """P-76 · F1 de `docs/plan_boceto_caras_curvas.md`: boceto sobre una cara cilíndrica o cónica por MCP/CLI (create_sketch con
 una cara curva, get_sketch.wrapped, map_to_face, extrude = relieve o grabado, create_emboss). Medidas en mm sobre la cara."""
+import json
 import math
 
 import numpy as np
+
 import pytest
 
 from omnicad import api
@@ -119,6 +121,26 @@ def test_map_to_face_un_plugin_con_lee_la_usa_pero_con_tope_de_puntos(tmp_path):
     assert api.llamar(s, "map_to_face", {"sketch": sk, "points": [[0, 0]] * TOPE_PUNTOS_MAPA})["ok"]
     una_fila = api.llamar(s, "map_to_face", {"sketch": sk, "points": [[0.0] * (2 * (TOPE_PUNTOS_MAPA + 1))]})
     assert not una_fila["ok"] and una_fila["error_kind"] == "INVALID_ARGUMENTS"      # R1: el tope cuenta puntos, no filas
+    class Enorme(list):                                  # decenas de millones de filas: rechazada sin convertirla
+        def __len__(self):
+            return 50_000_000
+
+        def __iter__(self):
+            raise AssertionError("se recorrió la lista antes de rechazarla")
+    from omnicad.api.herramientas_boceto import map_to_face
+    with pytest.raises(api.ErrorAPI) as e:
+        map_to_face(s, Enorme(), sk)
+    assert e.value.error_kind == "INVALID_ARGUMENTS"
+    r = api.llamar(s, "map_to_face", {"sketch": sk, "points": Enorme()})          # R2: ya en el registro, antes de _convertir
+    assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS" and "pasa de" in r["mensaje"]
+    for mal, direccion in (([[0, 0, 0], [0, 0, 0]], "to_face"), ([0, 0, 0, 0], "to_face"), ([[0, 0]], "to_sheet"),
+                           ([[0, 0], [1]], "to_face"), ([[0, None]], "to_face")):         # R2: ni reagrupa ni adivina
+        r = api.llamar(s, "map_to_face", {"sketch": sk, "points": mal, "direction": direccion})
+        assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS", (mal, r)
+    una = api.llamar(s, "map_to_face", {"sketch": sk, "points": [[0.0] * 2_500_000]})       # una fila de 2,5 M de números
+    assert not una["ok"] and "pasa de" in una["mensaje"]
+    vacio = api.llamar(s, "map_to_face", {"sketch": sk, "points": []})
+    assert vacio["ok"] and vacio["result"]["points"] == []
     a = Anfitrion("x", tmp_path, ("lee",))
     assert a._herramienta({"nombre": "map_to_face", "h": a._objeto(s), "a": a._enc({"sketch": sk, "points": [[1, 1]]})})
 
@@ -137,3 +159,134 @@ def test_ancla_y_face_point_con_nan_o_inf_dan_error_claro_y_no_un_boceto_roto():
     for malo in ([float("nan"), 3.0], [1.0, float("inf")], [1.0], 5, [1e300, 0.0]):    # una receta editada a mano
         with pytest.raises(ErrorOperacion, match="hasta 1e6"):
             _plano_de_cara_asociada(op.p["cara"], s.doc.estado_final, malo)
+
+
+def test_r3_el_tope_de_elementos_cuenta_a_cualquier_hondura_el_borde_exacto_y_no_vuelca_el_valor():
+    """R3 (revisión de Fable): `[{"type":"spline","points":[[0,1]]*4M}]` tardaba 6 s; 60 MB de texto volvían en el mensaje."""
+    import time
+    from omnicad.api import registro
+    tope = registro.TOPE_ELEMENTOS_ARGUMENTO
+    grande = registro._demasiado_grande
+    assert not grande([0.0] * tope) and grande([0.0] * (tope + 1))                      # el borde exacto
+    assert not grande([[0.0, 0.0, 0.0]] * 500_000)                                       # 500 000 puntos de 3 números: pasa
+    assert grande([[0.0, 0.0, 0.0]] * 500_001)
+    assert not grande({"a": [1, 2], "b": "texto", "c": None, "d": 1.5}) and not grande([]) and not grande(None)
+    hondo = [0.0]
+    for _ in range(5000):                                   # ni recursión ni cuelgue
+        hondo = [hondo]
+    assert "niveles" in grande(hondo) and not grande([[[0.0]] * 10] * 10)       # 5000 niveles: se rechaza; los normales pasan
+    s = api.Sesion()
+    t0 = time.perf_counter()
+    r = api.llamar(s, "sketch_from_spec", {"entities": [{"type": "spline", "points": [[0, 1]] * 4_000_000}]})
+    assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS" and "pasa de" in r["mensaje"]
+    assert time.perf_counter() - t0 < 1.5
+    r = api.llamar(s, "map_to_face", {"sketch": "x", "points": "a" * (registro.TOPE_TEXTO_ARGUMENTO + 1)})   # texto donde va una lista
+    assert not r["ok"] and "pasa de" in r["mensaje"] and len(r["mensaje"]) < 300
+    r = api.llamar(s, "map_to_face", {"sketch": "x", "points": "a" * 30_000_000})       # cabe en el tope: el error muestra unas letras
+    assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS" and len(r["mensaje"]) < 300
+    r = api.llamar(s, "map_to_face", {"sketch": "x", "points": "a" * 5_000})           # chico: el error muestra unas letras
+    assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS" and len(r["mensaje"]) < 300
+    r = api.llamar(s, "map_to_face", {"sketch": "x", "points": [[1, 2], "b" * 5_000]})
+    assert not r["ok"] and len(r["mensaje"]) < 300
+
+
+def test_r3_m1_una_receta_con_un_stl_de_20_mb_se_aplica_y_un_mensaje_enorme_se_recorta(tmp_path):
+    """M1 (re-chequeo 3 de Fable): el tope de texto de 16 M rechazaba una receta real; ahora es el del transporte (64 MiB)."""
+    import numpy as np
+    from omnicad.api import registro
+    assert registro.TOPE_TEXTO_ARGUMENTO == 64 * 1024 * 1024
+    n = 400_000
+    azar = np.random.default_rng(1)
+    tri = np.zeros(n, dtype=[("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")])
+    tri["v"] = azar.random((n, 3, 3)).astype(np.float32)
+    (tmp_path / "g.stl").write_bytes(b"\0" * 80 + np.uint32(n).tobytes() + tri.tobytes())
+    s = api.Sesion()
+    assert api.llamar(s, "insert_file", {"path": str(tmp_path / "g.stl")})["ok"]
+    receta = api.llamar(s, "get_recipe", {})["result"]
+    assert len(json.dumps(receta)) > 18_000_000                    # es la receta grande de verdad
+    otra = api.Sesion()
+    r = api.llamar(otra, "apply_recipe", {"recipe": receta})
+    assert r["ok"] and r["result"]["added_steps"] == 1, r
+    r = api.llamar(otra, "apply_recipe", {"recipe": {"operaciones": [], "x": "a" * 5_000}, "mode": "nada"})
+    assert not r["ok"] and len(r["mensaje"]) <= registro.TOPE_MENSAJE_ERROR + 1
+
+
+def test_r3_s2_textos_no_se_cae_con_anidado_hondo():
+    from omnicad.api import registro
+    hondo = ["hola "]
+    for _ in range(5000):
+        hondo = [hondo, {"k": " chau"}]
+    assert sorted(set(registro._textos(hondo))) == ["chau", "hola"]
+    r = api.llamar(api.Sesion(), "apply_recipe", {"recipe": {"operaciones": hondo}})      # nunca lanza
+    assert r["ok"] is False
+
+
+def test_r3_s1_miles_de_argumentos_desconocidos_o_una_clave_enorme_no_cuelgan_ni_se_vuelcan():
+    import time
+    s = api.Sesion()
+    args = {f"k{i}": 0 for i in range(300_000)}
+    args["x" * 5_000_000] = 1
+    t0 = time.perf_counter()
+    r = api.llamar(s, "get_parameters", args)
+    assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS" and len(r["mensaje"]) <= 2001
+    assert time.perf_counter() - t0 < 2
+
+
+def test_r3_el_recorte_del_mensaje_deja_pasar_la_traza_de_execute_code():
+    from omnicad.api import herramientas_avanzado, registro
+    assert registro.TOPE_MENSAJE_ERROR > herramientas_avanzado._TRAZA_MAXIMA       # no le corta la traza que ya acota
+
+
+def test_r3_final_nombrar_el_argumento_no_cuelga_con_un_valor_enorme_citado_muchas_veces():
+    """Must (Fable, re-chequeo final): 565 KB de «'a0' 'a1'…» tardaban 11 s en `_nombrar_argumento`."""
+    import time
+    s = api.Sesion()
+    llamar(s, "create_box", length=10, width=10, height=10)
+    ref = " " + " ".join(f"'a{i}'" for i in range(100_000))           # unos 1,2 MB, 100 000 citas; el espacio de adelante hace que `strip` copie
+    t0 = time.perf_counter()
+    r = api.llamar(s, "get_physical_properties", {"bodies": [ref]})
+    assert not r["ok"] and len(r["mensaje"]) <= 2001
+    assert time.perf_counter() - t0 < 0.5
+
+
+def test_r3_final_no_se_buscan_parecidos_en_un_texto_largo_ni_se_cae_con_20000_niveles():
+    import time
+    s = api.Sesion()
+    llamar(s, "create_box", length=10, width=10, height=10)
+    largo = "cuerpo" * 3_000_000                                        # 18 M de letras donde va el nombre de algo
+    t0 = time.perf_counter()
+    for nombre, args in (("get_physical_properties", {"bodies": largo}), (largo, {})):
+        r = api.llamar(s, nombre, args)
+        assert not r["ok"] and len(r["mensaje"]) <= 2001 and not r.get("pistas", [""])[0].startswith("¿Quisiste")
+    assert time.perf_counter() - t0 < 3
+    from omnicad.api.errores import cercanos
+    assert cercanos("bodyy", ["body", "bodies"], 1, 0.5) == ["body"] and cercanos(largo, ["body"]) == []
+    hondo = {"k": "x"}
+    for _ in range(20_000):
+        hondo = {"k": hondo}
+    r = api.llamar(s, "find_snap_points", {"entity": hondo})
+    assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS" and "niveles" in r["mensaje"]
+
+
+def test_r3_final_la_pista_de_un_argumento_enorme_manda_a_save_document():
+    s = api.Sesion()
+    r = api.llamar(s, "apply_recipe", {"recipe": {"operaciones": [0] * 2_000_001}})
+    assert not r["ok"] and any("save_document" in p and "open_document" in p for p in r["pistas"])
+
+
+def test_r3_final_el_grafo_y_la_cli_tampoco_buscan_parecidos_en_un_texto_largo():
+    """Opus (revisión de f0382d55): `run_graph` con un tipo de nodo de 60 MB tardaba 5,3 s y pedía 2,2 GB."""
+    import time
+    from pathlib import Path
+    s = api.Sesion()
+    largo = "x" * 60_000_000
+    t0 = time.perf_counter()
+    r = api.llamar(s, "run_graph", {"graph": {"nodos": [{"id": "a", "tipo": largo}]}})
+    assert not r["ok"] and len(r["mensaje"]) <= 2001
+    r = api.llamar(s, "run_graph", {"graph": {"nodos": [{"id": "a", "tipo": "numero", "entradas": {"valor": {"de": largo + ".valor"}}}]}})
+    assert not r["ok"] and len(r["mensaje"]) <= 2001
+    assert time.perf_counter() - t0 < 3
+    cuerpo = Path(__file__).resolve().parent.parent / "omnicad"
+    sueltos = [str(p.relative_to(cuerpo)) for p in cuerpo.rglob("*.py")
+               if "difflib.get_close_matches" in p.read_text(encoding="utf-8") and p.name != "parecidos.py"]
+    assert not sueltos, f"usá omnicad.parecidos.cercanos (tope de letras): {sueltos}"

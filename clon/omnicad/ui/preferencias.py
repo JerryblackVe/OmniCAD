@@ -548,6 +548,10 @@ PAGINAS = [
          [(n, "0" if n == 0 else "0." + "123"[:n]) for n in range(4)]),
         ("unidades/ocultar_ceros", "Ocultar ceros finales", "check", None),
     ]),
+    ("firmantes", None, "Firmantes de confianza", "Quién firma los plugins en los que confiás: sus plugins se muestran "
+     "«de confianza» en Archivo › Plugins. Agregá solo claves que te dio su autor por otro canal", [
+        (None, "Firmantes de confianza", "firmantes", None),
+    ]),
     ("impresion", None, "Impresión 3D", "Agranda los agujeros y achica los tornillos para que encajen al imprimir. "
      "Probá la placa de calibración y poné el valor del agujero que mejor encaja", [
         ("impresion/holgura_mm", "Holgura de impresión (mm por lado)", "decimal", (0.0, 1.0)),
@@ -1000,6 +1004,10 @@ class DialogoPreferencias(QDialog):
                 continue
             if tipo == "acciones_tema":
                 form.addRow(self._acciones_tema())
+                continue
+            if tipo == "firmantes":                    # P-579: se guarda en el acto, no con Aceptar
+                from .pagina_firmantes import PaginaFirmantes
+                form.addRow(PaginaFirmantes(ayuda=False))
                 continue
             if tipo == "acciones_espacio":
                 form.addRow(texto, self._acciones_espacio())

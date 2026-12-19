@@ -1,5 +1,4 @@
 """Construcción, fijaciones, lienzos y cuerpos congelados, sin interfaz gráfica."""
-import difflib
 import base64
 import io
 import warnings
@@ -18,7 +17,7 @@ from ..timeline.ops_construir import OpEje, OpPunto, OpSCU, lugar_en
 from ..timeline.ops_fijacion import OpFijacion
 from ..timeline.ops_insertar import OpLienzo
 from . import selectores as sl
-from .errores import ErrorAPI, desde_mensaje, error
+from .errores import ErrorAPI, desde_mensaje, error, cercanos
 from .herramientas_avanzado import _una
 from .herramientas_boceto import nombre_nuevo, texto_expr
 from .herramientas_solido import Cuerpos, _agregar, _ids_cuerpos, _numero_positivo
@@ -90,7 +89,7 @@ def _parecidos(sesion, texto):
     e = sesion.doc.estado_final
     nombres = [*e.planos, *e.ejes, *e.puntos, *e.bocetos, *(getattr(p, "nombre", "") for p in e.planos.values()),
                *(v[-1] for v in (*e.ejes.values(), *e.puntos.values())), *(b.nombre for b in e.bocetos.values())]
-    cerca = difflib.get_close_matches(texto, [str(n) for n in nombres if n], n=3, cutoff=0.5)
+    cerca = cercanos(texto, [str(n) for n in nombres if n], n=3, cutoff=0.5)
     return [f"¿Quisiste decir {', '.join(repr(n) for n in cerca)}?"] if cerca else []
 
 

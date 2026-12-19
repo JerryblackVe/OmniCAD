@@ -11,7 +11,6 @@ Cada aspecto se describe con:
   varnish y el patrón de madera; lo demás se guarda con el aspecto.
 """
 import base64
-import difflib
 import io
 from pathlib import Path
 from typing import Literal
@@ -23,7 +22,7 @@ from ..nucleo import geometria as geo
 from ..timeline import aspectos_doc as ad
 from ..timeline.operaciones import propiedades_cuerpo
 from . import selectores as sl
-from .errores import error
+from .errores import error, cercanos
 from .herramientas_material import _hex, color_rgb
 from .registro import herramienta
 
@@ -100,7 +99,7 @@ def _buscar_fuera_del_diseno(texto):
     a = asp.buscar(texto)
     if a is None:
         todos = list(asp.BIBLIOTECA) + list(asp.cargar_usuario()["mis"])
-        parecidos = difflib.get_close_matches(str(texto), todos, n=3, cutoff=0.4)
+        parecidos = cercanos(str(texto), todos, n=3, cutoff=0.4)
         raise error("NOT_FOUND", f"No existe el aspecto «{texto}» (ni en el diseño, ni en la biblioteca, ni en Mis aspectos).",
                     *([f"¿Quisiste decir: {', '.join(parecidos)}?"] if parecidos else []),
                     "list_appearances muestra los de cada lugar.")

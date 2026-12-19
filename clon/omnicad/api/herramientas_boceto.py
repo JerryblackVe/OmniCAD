@@ -17,7 +17,6 @@ círculo tangente, curva de fusión, restringir automáticamente) calculan sobre
 solver (la que muestra get_sketch), como el editor de la interfaz, y la guardan así. La lógica de cada una está en
 `restricciones.boceto.Boceto` (la misma que usa la interfaz): acá solo se valida y se informa.
 """
-import difflib
 import math
 from typing import Literal
 
@@ -41,7 +40,7 @@ from ..timeline.operaciones import OpBoceto, OpPlano
 from ..timeline.parametros import (ANGULO, LONGITUD, TEXTO, ErrorExpresion, TablaParametros, evaluar,
                                    validar_nombre)
 from . import selectores as sl
-from .errores import ErrorAPI, error
+from .errores import ErrorAPI, error, cercanos
 from .registro import Expr, herramienta
 
 PLANOS_ORIGEN = ("XY", "XZ", "YZ")
@@ -93,7 +92,7 @@ def referencia_plano(sesion, plane):
     if ref.casefold() in (d := {k.casefold(): k for k in derivados}):
         return d[ref.casefold()]
     opciones = list(PLANOS_ORIGEN) + [o.id for o in planos] + [o.nombre for o in planos] + derivados
-    parecidos = difflib.get_close_matches(ref, opciones, n=3, cutoff=0.5)
+    parecidos = cercanos(ref, opciones, n=3, cutoff=0.5)
     raise error("PLANE_NOT_FOUND", f"No existe el plano '{ref}'.",
                 *([f"¿Quisiste decir: {', '.join(parecidos)}?"] if parecidos else []))
 
@@ -179,7 +178,7 @@ def op_boceto(sesion, ref=None, derivados=False):
     if otro is not None:
         raise error("SKETCH_NOT_FOUND", f"El paso '{ref}' ({otro.nombre}) es de tipo {otro.TIPO}, no un boceto.")
     opciones = [o.id for o in bocetos] + [o.nombre for o in bocetos]
-    parecidos = difflib.get_close_matches(ref, opciones, n=3, cutoff=0.5)
+    parecidos = cercanos(ref, opciones, n=3, cutoff=0.5)
     raise error("SKETCH_NOT_FOUND", f"No existe el boceto '{ref}'.",
                 *([f"¿Quisiste decir: {', '.join(parecidos)}?"] if parecidos else []))
 
@@ -1650,10 +1649,10 @@ def replace_constraint(sesion, sketch: str, constraint: int,
 def _exigir_entidades(b, ids):
     for i in ids:
         if i not in b.puntos and i not in b.curvas:
-            cercanos = difflib.get_close_matches(str(i), [str(k) for k in list(b.puntos) + list(b.curvas)], n=3,
+            parecidos = cercanos(str(i), [str(k) for k in list(b.puntos) + list(b.curvas)], n=3,
                                                  cutoff=0.5)
             raise error("ENTITY_NOT_FOUND", f"El boceto no tiene la entidad {i}.",
-                        *([f"¿Quisiste decir: {', '.join(cercanos)}?"] if cercanos else []))
+                        *([f"¿Quisiste decir: {', '.join(parecidos)}?"] if parecidos else []))
 
 
 @herramienta("add_dimension", "boceto",
@@ -1781,12 +1780,16 @@ def map_to_face(sesion, points: list[list[float]], sketch: str | None = None, di
     cara = ent.resolver(br.envuelto["cara"], sesion.doc.estado_final)
     mapa = envolver.hoja_de_cara(cara.forma, br.envuelto["ancla"])
     ancho = 2 if direction == "to_face" else 3
-    try:
-        pts = np.asarray(points, float).reshape(-1, ancho)
-    except ValueError:
-        raise error("INVALID_ARGUMENTS", f"Cada punto lleva {ancho} números.") from None
-    if len(pts) > TOPE_PUNTOS_MAPA:     # cuenta puntos, no filas: [[0.0]*4_000_000] es 1 fila y 2 M de puntos (7 s)
+    if len(points) > TOPE_PUNTOS_MAPA:      # barato y primero: una lista de millones de filas no se convierte entera para rechazarla
         raise error("INVALID_ARGUMENTS", f"Como mucho {TOPE_PUNTOS_MAPA} puntos por llamada.", "Mandalos en tandas.")
+    try:
+        pts = np.asarray(points, float)
+    except (ValueError, TypeError):
+        pts = None
+    if pts is not None and not pts.size:
+        pts = pts.reshape(0, ancho)                    # [] es una lista vacía de puntos
+    if pts is None or pts.ndim != 2 or pts.shape[1] != ancho:    # [[0,0,0],[0,0,0]] en to_face ya no se reagrupa en silencio
+        raise error("INVALID_ARGUMENTS", f"Cada punto lleva {ancho} números.")
     if not np.isfinite(pts).all():
         raise error("INVALID_ARGUMENTS", "Los puntos tienen que ser números finitos.")
     fuera = int((np.abs(pts[:, 0] if ancho == 2 else mapa.a_hoja(pts)[:, 0]) > mapa.limite_x).sum())
@@ -2121,7 +2124,7 @@ def _citar(token, alias, b, que):
     if base in {k.split(".")[0] for k in alias} and base == str(token):
         raise error("INVALID_SPEC", f"{que}: '{token}' no es una sola entidad; citá una parte "
                     f"(p. ej. '{token}.bottom' o '{token}.c1').")
-    parecidos = difflib.get_close_matches(str(token), list(alias), n=3, cutoff=0.5)
+    parecidos = cercanos(str(token), list(alias), n=3, cutoff=0.5)
     raise error("INVALID_SPEC", f"{que}: no existe la cita '{token}'.",
                 *([f"¿Quisiste decir: {', '.join(parecidos)}?"] if parecidos else []))
 

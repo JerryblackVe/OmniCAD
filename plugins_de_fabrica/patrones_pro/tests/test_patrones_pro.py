@@ -1285,3 +1285,25 @@ def test_tocar_un_paso_que_crea_cuerpos_los_copia(activar):
     _patron(sesion, objetos=[{"tipo": "operacion", "id": caja.split(".")[0]}], patron="rectangular",
             cantidad=3, distancia="40 mm")
     assert len(_cuerpos_del(sesion, sesion.doc.operaciones[-1].id)) == 2
+
+
+def test_un_cuerpo_de_superficie_se_repite_en_circulo(activar):
+    """Patrón circular (P-572 lo ocultó de Superficie › Crear): un CUERPO de superficie entero se repite con el plugin."""
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+    from omnicad.nucleo import referencias as refs
+
+    sesion = api.Sesion()
+    cil = _primitiva(sesion, forma="cilindro", radio="10 mm", alto="20 mm", x="30 mm")
+    forma = sesion.doc.estado_final.cuerpos[cil].forma
+    top = max(refs.subformas(forma, "cara"), key=lambda f: geo.centro_masa(f, superficie=True)[2])
+    _patron(sesion, objetos=[refs.referencia(cil, top, forma)], patron="circular", cantidad=2, modo="extension",
+            angulo="90 deg", completo=False, referencia={"tipo": "eje", "id": "Z"}, orientacion="seguir")
+    superficie = _cuerpos_del(sesion, sesion.doc.operaciones[-1].id)[0]
+    assert superficie.tipo == "superficie"                                           # un cuerpo de superficie suelto
+    _patron(sesion, objetos=[superficie.id], patron="circular", cantidad=6, modo="extension", angulo="360 deg",
+            completo=True, referencia={"tipo": "eje", "id": "Z"}, orientacion="seguir")
+    copias = _cuerpos_del(sesion, sesion.doc.operaciones[-1].id)
+    assert len(copias) == 5 and all(c.tipo == "superficie" for c in copias)
+    centros = {tuple(round(v) for v in geo.centro_masa(c.forma, superficie=True)) for c in copias}
+    assert len(centros) == 5

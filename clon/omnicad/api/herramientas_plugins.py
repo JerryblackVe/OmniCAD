@@ -650,25 +650,22 @@ def list_plugin_signers(sesion):
     return {"signers": sdk_firmas_whl.claves_confiables()}
 
 
-@herramienta("trust_plugin_signer", "avanzado", "Suma una clave pública a los firmantes de confianza de esta PC: los "
-             "paquetes que firme se muestran como «de confianza». No instala ni autoriza nada.")
+@herramienta("trust_plugin_signer", "avanzado", "NO suma nada: confiar en un firmante lo decide la persona en Preferencias › "
+             "Firmantes de confianza (o Archivo › Plugins › Firmantes…), no un agente. list_plugin_signers muestra la lista.")
 def trust_plugin_signer(sesion, public_key: str, name: str):
     """
-    public_key: la clave pública del firmante (64 letras hexadecimales, la que muestran sign_plugin y verify_plugin_signature).
-    name: cómo se llama el firmante en tu lista (hasta 100 letras).
+    public_key: la clave pública del firmante (64 letras hexadecimales).
+    name: cómo se llamaría el firmante en la lista.
     """
-    try:
-        return {"signers": sdk_firmas_whl.confiar(public_key, name)}
-    except ValueError as exc:
-        raise error("INVALID_ARGUMENTS", str(exc)) from None
+    raise error("USER_ACTION_REQUIRED", "La persona lo hace en Preferencias › Firmantes de confianza.",
+                "Pasale la clave pública y el nombre; verify_plugin_signature dice qué clave firmó un paquete.")
 
 
-@herramienta("untrust_plugin_signer", "avanzado", "Quita a un firmante de la lista de confianza de esta PC.")
+@herramienta("untrust_plugin_signer", "avanzado", "NO quita nada: sacar a un firmante de la lista lo decide la persona en "
+             "Preferencias › Firmantes de confianza. list_plugin_signers muestra la lista.")
 def untrust_plugin_signer(sesion, fingerprint: str):
     """fingerprint: la huella del firmante (la que muestra list_plugin_signers)."""
-    if not sdk_firmas_whl.olvidar(fingerprint):
-        raise error("ENTITY_NOT_FOUND", "Ese firmante no está en la lista.", "list_plugin_signers muestra los de confianza.")
-    return {"signers": sdk_firmas_whl.claves_confiables()}
+    raise error("USER_ACTION_REQUIRED", "La persona lo hace en Preferencias › Firmantes de confianza.")
 
 
 @herramienta("pack_plugin", "avanzado", "Arma el paquete .whl instalable de un plugin desde su carpeta con "

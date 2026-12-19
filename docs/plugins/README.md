@@ -103,9 +103,11 @@ instala sepa que es el mismo que firmó una clave y que nadie lo tocó después;
 Sin firma se instala como siempre.
 1. `create_plugin_signing_key(output=…/firma.pem)` crea la clave privada (guardala **fuera** del repositorio; no se pisa un archivo) y da la pública.
 2. `sign_plugin(path=<paquete>.whl, key=…/firma.pem, publisher="Tu nombre")` escribe el `.sig`. Pasalo junto al `.whl`.
-3. Quien instala ve en `list_plugins` › `signature.state`: `trusted` (su clave está en `list_plugin_signers`; se suma con
-   `trust_plugin_signer`), `untrusted` (válida, firmante desconocido), `unsigned` o `invalid`. Una firma `invalid` (el `.whl`
+3. Quien instala ve en `list_plugins` › `signature.state`: `trusted` (su clave está en `list_plugin_signers`; se suma en la pantalla de firmantes), `untrusted` (válida, firmante desconocido), `unsigned` o `invalid`. Una firma `invalid` (el `.whl`
    cambió después de firmarse, o el `.sig` está roto) **frena la instalación**. `verify_plugin_signature` lo comprueba sin instalar.
+Una persona lo ve sin herramientas: la tarjeta de cada plugin dice «Firma: …» en Archivo › Plugins y la lista de firmantes
+(agregar con nombre y clave pública, quitar) está en Archivo › Plugins › «Firmantes…» y en Preferencias › «Firmantes de confianza».
+Confiar en un firmante nuevo lo decide la persona en esa pantalla: `trust_plugin_signer` y `untrust_plugin_signer` de un agente responden `USER_ACTION_REQUIRED` y no tocan la lista.
 Los plugins de fábrica se firman «OmniCAD» al armar el instalador si está `OMNICAD_CLAVE_FIRMA_FABRICA` (un `.pem` que no vive en el repo).
 ## Plugins de fábrica (P-570)
 Hay plugins que **vienen con OmniCAD**, ya instalados y activados desde el primer arranque (hoy: `patrones_pro`, el

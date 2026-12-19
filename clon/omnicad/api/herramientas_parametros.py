@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 """Herramientas del grupo "parametros": parámetros de usuario con expresiones y unidades."""
-import difflib
 import re
 from typing import Literal
 
@@ -9,7 +8,7 @@ from ..timeline.parametros import (ANGULO, ESCALAR, LONGITUD, LONGITUD_MAXIMA, M
 from ..timeline.operaciones import OpBoceto
 from ..timeline.unidades import FAMILIAS
 from .registro import _sin_comillas, herramienta
-from .errores import error
+from .errores import error, cercanos
 
 _TIPO = {LONGITUD: "length", ANGULO: "angle", ESCALAR: "scalar", TEXTO: "text", MAGNITUD: "other"}
 
@@ -60,7 +59,7 @@ def filtrar_y_ordenar(filas, favorites_only=False, user_only=False, search="", s
 def _parametro(doc, nombre):
     if nombre not in doc.parametros:
         nombres = [p.nombre for p in doc.parametros]
-        parecidos = difflib.get_close_matches(nombre, nombres, n=3)
+        parecidos = cercanos(nombre, nombres, n=3)
         raise error("PARAMETER_NOT_FOUND", f"No existe el parámetro '{nombre}'.",
                     f"¿Quisiste decir: {', '.join(parecidos)}?" if parecidos
                     else f"Parámetros existentes: {', '.join(nombres) or '(ninguno)'}.")

@@ -23,7 +23,6 @@ Componentes, uniones y grupos se nombran por id (el del paso que los creó, p. e
 componente también por el id o el nombre de uno de sus cuerpos.
 """
 import copy
-import difflib
 import warnings
 from typing import Literal
 
@@ -42,7 +41,7 @@ from ..timeline.ops_ensamblar import (RAIZ, MOVIMIENTOS, delta_libre, familia, O
 from ..timeline.parametros import ANGULO, LONGITUD, ErrorExpresion, evaluar
 from ..timeline.posicion import Arrastre, centro_visto, pendiente_de
 from . import selectores as sl
-from .errores import ErrorAPI, error
+from .errores import ErrorAPI, error, cercanos
 from .herramientas_boceto import nombre_nuevo, texto_expr
 from .herramientas_documento import ESTADOS, TIPOS_UNION, _VALORES_UNION, _r_chico
 from .herramientas_solido import _agregar
@@ -123,7 +122,7 @@ def componente(sesion, ref):
         raise error("COMPONENT_NOT_FOUND", f"El cuerpo «{sesion.nombre_cuerpo(c)}» está en la raíz, no en un "
                     "componente.", f"Componentes: {_lista_componentes(estado)}.")
     opciones = list(estado.componentes) + [_nombre_comp(estado, k) for k in estado.componentes]
-    parecidos = difflib.get_close_matches(texto, opciones, n=3, cutoff=0.5)
+    parecidos = cercanos(texto, opciones, n=3, cutoff=0.5)
     raise error("COMPONENT_NOT_FOUND", f"No existe el componente «{texto}». Componentes: "
                 f"{_lista_componentes(estado)}.",
                 *([f"¿Quisiste decir: {', '.join(parecidos)}?"] if parecidos else []))
