@@ -392,7 +392,8 @@ def send_plugin_input(sesion, events: list[dict], card: dict | None = None):
 @herramienta("describe_plugin_card", "avanzado", "Cómo es la tarjeta de un comando de plugin: sus campos con tipo y paso (SDK "
              "1.55: las tarjetas con muchos campos se arman en pasos, de 1 a 4) y el comando que se abre al aceptarla "
              "(`next`, encadenado). Los pasos y el encadenado ordenan la ventana: por MCP y CLI se manda cada comando con "
-             "todos sus campos juntos. No cambia el diseño.")
+             "todos sus campos juntos. Cada campo trae `initial_from`: la preferencia del plugin con la que arranca al crear la tarjeta "
+             "(SDK 1.84), o null. No cambia el diseño.")
 def describe_plugin_card(sesion, command: str):
     """command: operación o acción de plugin con tarjeta (plugin_<id>__<nombre>)."""
     declaracion = sdk.COMANDOS_VISUALES.get(command)
@@ -401,7 +402,8 @@ def describe_plugin_card(sesion, command: str):
     clase, campos = declaracion[:2]
     pasos = sdk.pasos_de(campos)
     return {"command": command, "title": clase.ETIQUETA, "visible_per_step": sdk.CAMPOS_VISIBLES,
-            "fields": [{"key": c[0], "label": c[1], "type": c[2], "step": sdk.partes_campo(c)[3].get("paso")}
+            "fields": [{"key": c[0], "label": c[1], "type": c[2], "step": sdk.partes_campo(c)[3].get("paso"),
+                        "initial_from": sdk.partes_campo(c)[3].get("inicial_de")}
                        for c in campos],
             "steps": [{"name": nombre, "fields": claves} for nombre, claves in pasos],
             "next": sdk.SIGUIENTES.get(command)}

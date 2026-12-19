@@ -33,7 +33,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, MallaDeCa
                         rayo_contra_cuerpos, silueta, simplificar_trazo)
 
 VERSION_API = 2
-VERSION_SDK = "1.83"
+VERSION_SDK = "1.84"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -71,7 +71,10 @@ _AMPLIAR = {"cadena": ("la cadena tangente", "chain", ("arista", "cara", "curva_
 _TOPE_MOTIVO = 80
 _EXTRAS = ("ayuda", "opciones", "minimo", "maximo", "opcional", "asa", "visible_si", "modo", "filtro", "decimales",
            "ampliar", "lista", "habilitado_si", "motivo", "calcular", "visor", "columnas", "filas", "iconos", "por_fila", "oculto", "paso",
-           "grupo", "etiqueta_si", "grupo_hint", "etiqueta_arriba", "al_lado", "campos")
+           "grupo", "etiqueta_si", "grupo_hint", "etiqueta_arriba", "al_lado", "campos", "inicial_de")
+# SDK 1.84: tipo de campo → tipos de valor de una preferencia que puede darle su valor inicial
+_INICIAL_DE = {**dict.fromkeys(_TIPOS_EXPRESION, (int, float, str)), "entero": (int,), "casilla": (bool,), "texto": (str,),
+               "opciones": (str,)}
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
 CAMPOS_VISIBLES = 5   # protocolo UX: el resto va a «Más opciones»
 _TOPE_CAMPOS = 15      # por tarjeta, o por paso si la tarjeta lleva pasos (SDK 1.55)
@@ -484,6 +487,7 @@ CAPACIDADES = {
     "color_libre_en_dibujos": "1.81", "dibujos_con_alfa": "1.81", "rotulo_con_letra_y_fondo": "1.81",
     "capas_fijas": "1.81", "trazo_simplificado": "1.81", "rayo_contra_cuerpos": "1.81",
     "guardar_datos_en_gesto": "1.82", "geo_mapa_de_cara_curva": "1.83",
+    "valor_inicial_de_preferencia": "1.84",
 }
 
 
@@ -2111,6 +2115,9 @@ def _validar_campo(clase, campo, anteriores=()):
             or tipo == "calculado" or tipo == "archivo" or tipos_seleccion(tipo)):
         raise ValueError(f"{donde}: «oculto» es True, solo vale en un campo de un comando que no sea de selección, «archivo» "
                          "ni «calculado», y no va con «visible_si» ni «habilitado_si»")
+    if "inicial_de" in extras and not (isinstance(extras["inicial_de"], str) and tipo in _INICIAL_DE):
+        raise ValueError(f"{donde}: «inicial_de» es la clave de una preferencia del plugin y solo vale en un campo "
+                         f"{', '.join(_INICIAL_DE)}")
     if "paso" in extras and not (
             isinstance(extras["paso"], str) and extras["paso"].strip() and "\n" not in extras["paso"]
             and len(extras["paso"].strip()) <= _TOPE_NOMBRE_PASO and isinstance(clase, type) and "oculto" not in extras):
@@ -2221,6 +2228,30 @@ def _validar_campo(clase, campo, anteriores=()):
     return clave
 
 
+def _validar_inicial_de(plugin, nombre, campos):
+    """SDK 1.84: «inicial_de» nombra una preferencia declarada del plugin, del tipo que el campo admite y que no sea un
+    secreto ni una carpeta (el valor viaja a la tarjeta y al paso guardado)."""
+    for clave, _etiqueta, tipo, extras in map(partes_campo, campos):
+        pref = extras.get("inicial_de")
+        if pref is None:
+            continue
+        if pref not in plugin._preferencias:
+            raise ValueError(f"{nombre}, campo «{clave}»: «inicial_de» nombra «{pref}», que no es una preferencia de este "
+                             f"plugin (tiene: {', '.join(plugin._preferencias) or 'ninguna'})")
+        valor, extra = plugin._preferencias[pref][1], plugin._pref_tipos.get(pref, {})
+        if type(valor) not in _INICIAL_DE[tipo] or extra.get("tipo") in ("secreto", "carpeta"):
+            raise ValueError(f"{nombre}, campo «{clave}»: la preferencia «{pref}» no sirve para un campo «{tipo}» "
+                             "(mismo tipo de valor, y no «secreto» ni «carpeta»)")
+        opciones = extras.get("opciones")           # lo que la tarjeta nunca podría mostrar se rechaza al cargar
+        if tipo == "opciones" and isinstance(opciones, dict) and (
+                valor not in opciones or not set(extra.get("opciones", ())) <= set(opciones)):
+            raise ValueError(f"{nombre}, campo «{clave}»: la preferencia «{pref}» da valores que el campo no tiene "
+                             f"(su valor por defecto y sus opciones son opciones de «{clave}»: {', '.join(opciones)})")
+        if tipo == "entero" and not extras.get("minimo", 0) <= valor <= extras.get("maximo", 100000):
+            raise ValueError(f"{nombre}, campo «{clave}»: el valor por defecto de «{pref}» ({valor}) cae fuera de "
+                             "«minimo» y «maximo» del campo")
+
+
 def _validar_pasos(nombre, campos):
     """Hasta 15 campos, o hasta 15 por paso y 4 pasos (SDK 1.55); con pasos, todos los campos a la vista llevan uno."""
     ocultos = sum(bool(partes_campo(c)[3].get("oculto")) for c in campos)
@@ -2269,6 +2300,7 @@ def _validar_comandos(plugin):
         if not isinstance(ayuda, str) or not ayuda.strip():
             raise ValueError(f"Comando de {nombre}: falta la ayuda")
         claves = [_validar_campo(clase, campo, campos[:i]) for i, campo in enumerate(campos)]
+        _validar_inicial_de(plugin, nombre, campos)
         if len(set(claves)) != len(claves):
             raise ValueError(f"Comando de {nombre}: campo repetido")
         tipos_de = {campo[0]: campo[2] for campo in campos}
@@ -2491,6 +2523,7 @@ def _validar_acciones(plugin, nombre, ocupados):
             if len(c) == 4 and isinstance(c[3], dict) and "asa" in c[3]:
                 raise ValueError(f"{donde}: las asas necesitan una operación con vista previa")
             _validar_campo(accion, c, campos[:i])
+        _validar_inicial_de(plugin, donde, campos)
         sdk_vista.validar_controles(donde, campos, tipos_seleccion)
         resultado[tipo] = (accion, campos, icono, ayuda)
     return resultado

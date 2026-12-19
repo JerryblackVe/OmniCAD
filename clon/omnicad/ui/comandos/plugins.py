@@ -50,6 +50,30 @@ def _visible_segura(funcion, valores):
         return False
 
 
+def _preferencias_de_la_tarjeta(tipo, campos):
+    """SDK 1.84: las preferencias del plugin, leídas una sola vez, si algún campo arranca con una (`inicial_de`); {} si el
+    plugin no está activo."""
+    if not any("inicial_de" in partes_campo(c)[3] for c in campos):
+        return {}
+    try:
+        return _sdk.preferencias_de(_sdk.id_de_tipo(tipo))
+    except ValueError:
+        return {}
+
+
+def _inicial_de_preferencia(preferencias, tipo_campo, extras, defecto):
+    """SDK 1.84: lo que la persona guardó en la preferencia `inicial_de`; sin ella, o con un valor que el campo ya no
+    admite (fuera de `opciones`, o de `minimo`-`maximo` en un entero), queda el de PARAMS."""
+    if extras["inicial_de"] not in preferencias:
+        return defecto
+    valor = preferencias[extras["inicial_de"]]
+    if "opciones" in extras and valor not in extras["opciones"]:
+        return defecto
+    if tipo_campo == "entero" and not extras.get("minimo", 0) <= valor <= extras.get("maximo", 100000):
+        return defecto
+    return valor
+
+
 class _ComandoPlugin(Comando):
     ERROR_EN_UN_RENGLON = True       # P-410: el error que levanta el plugin no ocupa 2 renglones en la tarjeta
     CAMPOS_SDK = ()
@@ -90,6 +114,7 @@ class _ComandoPlugin(Comando):
         return self.CLASE_OP.PARAMS
 
     def campos(self, ctx):
+        preferencias = _preferencias_de_la_tarjeta(self.CLAVE, self.CAMPOS_SDK) if ctx.op is None else {}
         campos, a_la_vista = [], {}                  # a_la_vista: cuántos van a la vista en cada paso (o en toda la tarjeta)
         pasos = pasos_de(self.CAMPOS_SDK)
         if pasos:                                    # SDK 1.55: un solo paso a la vez; `_paso` no es parámetro del plugin
@@ -99,6 +124,8 @@ class _ComandoPlugin(Comando):
             clave, etiqueta, tipo, extras = partes_campo(campo)
             paso = extras.get("paso")
             defecto = self._defectos().get(clave)     # un «calculado» no es parámetro
+            if "inicial_de" in extras and ctx.op is None:     # SDK 1.84: al crear arranca con la preferencia, al editar manda el paso
+                defecto = _inicial_de_preferencia(preferencias, tipo, extras, defecto)
             kw = {"ayuda": extras.get("ayuda", ""), "avanzado": a_la_vista.get(paso, 0) >= CAMPOS_VISIBLES}
             if extras.get("oculto"):      # P-527: vive en PARAMS y en `valores`, pero nunca se dibuja
                 kw["visible_si"] = lambda v: False
