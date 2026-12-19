@@ -10,6 +10,7 @@ import logging
 import os
 import sys
 import threading
+import time
 import typing
 from types import SimpleNamespace, UnionType
 
@@ -362,8 +363,33 @@ def _atender(op, m):
     raise ValueError(f"Pedido desconocido: {op!r}")
 
 
+def _vigilar_padre(padre=None):
+    """B-1327: el hijo se va solo si OmniCAD muere, aunque su entrada no llegue a cerrarse (un hermano que heredó la
+    tubería) y el Job Object no lo alcance. Windows: espera al proceso padre; POSIX: mira que no lo adopte otro."""
+    padre = os.getppid() if padre is None else padre
+    if padre <= 1:          # dentro de un espacio de nombres propio el padre no se ve: queda lo demás
+        return
+
+    def esperar():
+        if sys.platform == "win32":
+            import ctypes
+            k32 = ctypes.windll.kernel32
+            k32.OpenProcess.restype = ctypes.c_void_p
+            k32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+            manejador = k32.OpenProcess(0x00100000, False, padre)       # SYNCHRONIZE
+            if not manejador:       # confinado: no puede mirar al padre; queda el Job Object
+                return
+            k32.WaitForSingleObject(manejador, 0xFFFFFFFF)
+        else:
+            while os.getppid() == padre:
+                time.sleep(1)
+        os._exit(0)
+    threading.Thread(target=esperar, daemon=True, name="vigilar-padre").start()
+
+
 def principal(argv):
     global ORILLA
+    _vigilar_padre()
     ruta, nombre = argv[0], argv[1]
     entrada, salida = os.fdopen(os.dup(0), "rb"), os.fdopen(os.dup(1), "wb")
     nulo = os.open(os.devnull, os.O_RDWR)
