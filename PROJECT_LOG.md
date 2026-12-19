@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-19 · B-1323 cerrado.** Cola del hijo con tope en bytes (`TOPE_COLA_BYTES` 128 MiB, `_ColaMedida`/`_Medido`) y `log` recortado a 4000 de este lado. Test: test_b1323_cola_en_bytes (3, fallan sin el arreglo).
 - **2026-12-19 · B-1324 cerrado.** `_Trabajo.lanzar` (Linux/macOS) mata el grupo del arranque anterior antes de pisar `grupo`. Test: test_b1311_nieto_huerfano::test_relanzar_mata_al_nieto_del_arranque_anterior (falla sin el arreglo).
 - **2026-12-19 · B-1325 cerrado.** `Anfitrion._dec` convierte cualquier fallo de decodificar (`$brep`/`$t` mal armados) en ErrorPlugin; `_error_de` solo acepta `pistas` lista (de texto); `_clase_sombra` ya iba con B-1310. Test: test_b1325_datos_crudos_del_hijo.
 - **2026-12-19 · B-1310 (S1) cerrado.** `_clase_sombra`: de la base solo se redefine `SOBREESCRIBIBLES` (no `calcular`, `_exigir…`, dunders); malla debe ser `Malla`, superficie válida, forma nula falla. Manifiesto mal formado = ErrorPlugin. Test: test_b1310_clase_sombra.

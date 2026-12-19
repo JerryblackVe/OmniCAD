@@ -34,6 +34,7 @@ TOPE_PEDIDOS = 20000          # B-1307: lo que el plugin le pide a OmniCAD dentr
 TOPE_ENVIO = 10.0            # B-1307: s que OmniCAD espera para escribirle al hijo; si no lee su entrada se lo detiene
 TOPE_ATENDER = 10 * TOPE_LLAMADA   # B-1307: s en total que una llamada puede gastar atendiendo pedidos del hijo
 TOPE_COLA = 64               # B-1308: mensajes del hijo sin recoger; más es un plugin que habla solo y se corta
+TOPE_COLA_BYTES = 2 * codec.TOPE_MENSAJE   # B-1323: y sus bytes (un mensaje legítimo llega a 64 MiB); sin esto, 64 × 64 MiB = 4 GiB
 TOPE_LINEA_ERROR = 65536     # B-1308: bytes por trozo de su salida de errores (sin salto de línea no hay fin de línea)
 TOPE_VISTA = 0.25            # s que se espera una vista o un aviso rápido: al vencer vale el último dibujo y el hijo
 TOPE_ARRANQUE = 40.0         # sigue (su respuesta se recoge después, B-1266). Arranque: s para importar y declarar
@@ -179,6 +180,37 @@ def _argv(ruta, nombre):
         app = Path(sys.executable).with_name("OmniCAD.exe" if sys.platform == "win32" else "OmniCAD")
         return [str(app), "--anfitrion-plugin", str(ruta), nombre], None
     return [sys.executable, "-m", "omnicad.sdk_anfitrion", str(ruta), nombre], str(Path(__file__).resolve().parent.parent)
+
+
+class _Medido:
+    """El flujo del hijo, contando los bytes leídos (B-1323: el tope de la cola es en bytes, no solo en mensajes)."""
+
+    def __init__(self, flujo):
+        self.flujo, self.n = flujo, 0
+
+    def read(self, k):
+        datos = self.flujo.read(k)
+        self.n += len(datos)
+        return datos
+
+
+class _ColaMedida(queue.Queue):
+    """Una cola que lleva la cuenta de los bytes que guarda: `put(m, tamano)`; `get` devuelve el mensaje de siempre."""
+
+    def __init__(self):
+        super().__init__()
+        self.bytes = 0
+
+    def put(self, m, tamano=0, **kw):
+        with self.mutex:
+            self.bytes += tamano
+        super().put((tamano, m), **kw)
+
+    def get(self, *a, **kw):
+        tamano, m = super().get(*a, **kw)
+        with self.mutex:
+            self.bytes -= tamano
+        return m
 
 
 class _Trabajo:
@@ -342,7 +374,7 @@ class Anfitrion:
         self._prefs = prefs or (lambda: {})
         self.proceso = None
         self.trabajo = _Trabajo()
-        self.cola = queue.Queue()
+        self.cola = _ColaMedida()
         self.cerrojo = threading.RLock()
         self.errores = collections.deque(maxlen=200)       # lo último que el plugin escribió en su salida de errores
         self.denegados = []                                # lo que se le negó (para mostrarlo)
@@ -382,7 +414,7 @@ class Anfitrion:
     def arrancar(self):
         self._exigir_aprobacion()
         argv, cwd = _argv(self.ruta, self.nombre)
-        self.cola = queue.Queue()
+        self.cola = _ColaMedida()
         self.asas.clear()
         self._por_id.clear()
         self._n = 0
@@ -409,18 +441,20 @@ class Anfitrion:
         return self.manifiesto
 
     def _leer(self, proceso, cola):
+        flujo = _Medido(proceso.stdout)
         try:
-            while (m := codec.leer_mensaje(proceso.stdout)) is not None:
+            while (m := codec.leer_mensaje(flujo)) is not None:
+                tamano, flujo.n = flujo.n, 0
                 if not isinstance(m, dict):
                     raise codec.ErrorCodec("un mensaje que no es un objeto")
                 if "log" in m:                              # un `logging` del plugin: se ve aquí como si corriera aquí
                     _n, nivel, texto = m["log"]
-                    logging.getLogger(f"omnicad.plugin.{self.nombre}").log(min(50, max(10, int(nivel))), "%s", texto)   # el plugin no elige el logger
+                    logging.getLogger(f"omnicad.plugin.{self.nombre}").log(min(50, max(10, int(nivel))), "%s", str(texto)[:4000])   # el plugin no elige el logger
                 elif "op" in m or "re" in m:                # lo demás no es de nadie: se descarta
-                    if cola.qsize() >= TOPE_COLA:           # nadie lo recoge y sigue hablando: no se le deja llenar la memoria
-                        self._cortar(proceso, "mandó mensajes sin que se le pidiera nada")
+                    if cola.qsize() >= TOPE_COLA or cola.bytes + tamano > TOPE_COLA_BYTES:    # nadie lo recoge y sigue hablando
+                        self._cortar(proceso, "mandó mensajes sin que se le pidiera nada")      # no se le deja llenar la memoria
                         break
-                    cola.put(m)
+                    cola.put(m, tamano)
         except Exception as exc:                            # un mensaje roto: el plugin se da por perdido
             _LOG.warning("Plugin %s: mensaje ilegible (%s)", self.nombre, exc)
             self._cortar(proceso, "mandó un mensaje ilegible")     # B-1314: si no, seguía vivo y sin nadie que lo leyera
