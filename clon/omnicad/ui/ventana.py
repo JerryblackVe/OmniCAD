@@ -387,6 +387,7 @@ class VentanaPrincipal(QMainWindow):
         from . import acciones_navegador
         self.navegador.menu_elemento = lambda item: acciones_navegador.menu(self, item)
         self.navegador.menu_boceto = lambda item: navegador_boceto.menu(self, item)
+        self.navegador.partes_boceto = lambda oid: navegador_boceto.partes(self, oid)
         self.navegador.filas_plugins = self._filas_plugins      # P-513: clic derecho de plugins (SDK 1.58)
         self.navegador.arbol.on_dejar_en_grupo = lambda o, d: navegador_boceto._mover_desde_arbol(self, o, d)
         self.navegador.arbol.on_dejar_cuerpos = lambda ids, g: acciones_navegador.mover_cuerpos(self, ids, g)

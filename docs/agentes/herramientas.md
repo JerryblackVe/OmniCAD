@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-526 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+527 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -15,7 +15,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [documento](#grupo-documento) | 72 | Archivo, escena, timeline y deshacer. |
 | [parametros](#grupo-parametros) | 7 | Medidas con nombre que gobiernan el modelo. |
 | [boceto](#grupo-boceto) | 73 | Bocetos 2D: geometría, restricciones y cotas. |
-| [vectores](#grupo-vectores) | 37 | Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas. |
+| [vectores](#grupo-vectores) | 38 | Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas. |
 | [solido](#grupo-solido) | 94 | Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones. |
 | [chapa](#grupo-chapa) | 18 | Chapa metálica: reglas, pestañas, dobladillo, plegar, desplegar, desgarro, patrón plano y DXF. |
 | [malla](#grupo-malla) | 22 | Mallas de triángulos: teselar, reparar, limpiar, reducir, remallar, suavizar, vaciar, cortar, combinar, separar y convertir a sólido (traer un .stl/.obj/.3mf/.ply: insert_file). |
@@ -2173,6 +2173,7 @@ Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas.
 | [`simplify_vector_object`](#simplify_vector_object) | sí | Simplificación conservadora opcional: quita líneas duplicadas y tramos colineales, conserva Bézier, cierres y agujeros e informa el desvío medido y su cota. |
 | [`select_vector_objects`](#select_vector_objects) | no | Selecciona objetos por id en la ventana, en el editor o en el visor principal. |
 | [`get_sketch_organization`](#get_sketch_organization) | no | Consulta la organización del boceto como la ve el navegador al editarlo: Geometrías, Textos, SVG / DXF y Grupos personalizados, con ids, nombres, visible, bloqueado y en perfiles. |
+| [`list_vector_object_parts`](#list_vector_object_parts) | no | Lista lo que hay dentro de un objeto del boceto (las capas y formas de un SVG o DXF, o los miembros de un grupo), un nivel por vez y hasta un tope. |
 | [`isolate_vector_objects`](#isolate_vector_objects) | sí | Aísla objetos: oculta todo lo demás (también la geometría suelta) hasta restaurar. |
 | [`move_vector_objects_to_group`](#move_vector_objects_to_group) | sí | Cambia la pertenencia de objetos a un grupo personalizado sin moverlos en pantalla; sin grupo los saca a la raíz. |
 | [`delete_vector_objects`](#delete_vector_objects) | sí | Elimina objetos con sus curvas, o solo el contenedor de un grupo personalizado (keep_contents) dejando sus objetos donde estaban. |
@@ -2392,6 +2393,17 @@ Consulta la organización del boceto como la ve el navegador al editarlo: Geomet
 - Parámetros:
   - `sketch` (texto; opcional, por defecto `null`): id o nombre del boceto; vacío = último boceto activo.
 - CLI: `omnicad call get_sketch_organization --doc pieza.omnicad`
+
+### `list_vector_object_parts`
+
+Lista lo que hay dentro de un objeto del boceto (las capas y formas de un SVG o DXF, o los miembros de un grupo), un nivel por vez y hasta un tope. Las partes se pueden elegir; para moverlas, el objeto va completo.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `object` (entero; obligatorio): id del objeto (SVG/DXF, grupo o capa).
+  - `limit` (entero; opcional, por defecto `200`): cuántas partes devuelve como mucho (el total siempre se informa).
+  - `sketch` (texto; opcional, por defecto `null`): id o nombre del boceto; vacío = último boceto activo.
+- CLI: `omnicad call list_vector_object_parts --doc pieza.omnicad object=…`
 
 ### `isolate_vector_objects`
 

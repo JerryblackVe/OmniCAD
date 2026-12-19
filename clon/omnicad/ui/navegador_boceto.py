@@ -25,7 +25,16 @@ def organizacion(v):
     if op is None:
         return None
     from ..api.herramientas_objetos_vectoriales import organizacion as datos
-    return op.id, datos(lz.b)
+    b = lz.b
+    # H-70: las partes internas no se listan hasta abrir la fila; esta huella hace que un cambio en ellas rearme la rama.
+    huella = hash(tuple((i, o["nombre"], o["visible"], o["bloqueado"], o.get("perfiles", True)) for i, o in b.objetos.items()))
+    return op.id, {**datos(b), "parts_sig": huella}
+
+
+def partes(v, oid):
+    """Partes internas de un objeto del boceto abierto (capas y formas de un SVG o DXF): las pide la fila al abrirse."""
+    lz = _lienzo(v)
+    return ob.partes(lz.b, oid) if lz is not None and oid in lz.b.objetos else []
 
 
 def refrescar(v):

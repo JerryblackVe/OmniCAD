@@ -347,6 +347,8 @@ class Navegador(QFrame):
         self.organizacion = {"grupos": {}, "conjuntos": {}}
         self.boceto_edicion = None   # (id del boceto, organización de get_sketch_organization) mientras se edita
         self.menu_elemento = None
+        self.partes_boceto = None    # fn(id de objeto) → partes del objeto en el boceto en edición (H-70)
+        self._reabrir = set()        # claves que estaban abiertas al rearmar la rama del boceto
         self.menu_boceto = None      # fn(ítem o None) → QMenu de la organización del boceto en edición
         self.filas_plugins = None    # fn(lugar) → [(título, función)] del clic derecho de plugins (P-513)
         self.setObjectName("navegador")      # UX-TARJETAS: tarjeta flotante con esquinas redondeadas
@@ -380,6 +382,7 @@ class Navegador(QFrame):
         self._renombrando = None            # (ítem, nombre anterior) mientras se edita el nombre en el lugar
         self._ultimo_clic, self._clic_lento = (None, 0.0), None   # B-540: clic lento para renombrar
         self.arbol.itemExpanded.connect(self.ajustar_alto)
+        self.arbol.itemExpanded.connect(self._abrir_partes)
         self.arbol.itemCollapsed.connect(self.ajustar_alto)
         self.arbol.setContextMenuPolicy(Qt.CustomContextMenu)
         self.arbol.customContextMenuRequested.connect(self._menu)
@@ -541,14 +544,7 @@ class Navegador(QFrame):
         filas = {o["id"]: o for c in org["categories"].values() for o in c["objects"]}
 
         def objeto(padre, o, clave):
-            marcas = (["bloqueado"] if o["locked"] else []) + ([] if o["in_profiles"] else ["sin perfiles"])
-            ico = {"textos": "texto", "vectores": "insertar_dxf" if o.get("source") == "DXF" else "insertar_svg",
-                   "grupos": "componente"}.get(o["category"], "spline")
-            it = self._item(padre, clave, o["name"] + "".join(f"  [{m}]" for m in marcas), ico, "objeto_boceto",
-                            o["visible"])
-            it.setToolTip(0, f"{o['name']} · {'visible' if o['visible'] else 'oculto'} · "
-                             f"{'bloqueado' if o['locked'] else 'editable'} · "
-                             f"{'forma perfiles' if o['in_profiles'] else 'fuera de los perfiles CAD'}")
+            it = self._fila_objeto_boceto(padre, o, clave)
             for h in o["children"]:
                 if h in filas:
                     objeto(it, filas[h], f"bg:{o['id']}:{h}")
@@ -568,6 +564,42 @@ class Navegador(QFrame):
                 self._item(carpeta, f"bk:{cat}:mas", f"… y {len(datos['curves']) - TOPE_SUELTAS} curvas más "
                            "(elegilas en el visor)", "spline", "info")
 
+    def _fila_objeto_boceto(self, padre, o, clave):
+        """Fila de un objeto del boceto. Si tiene objetos adentro (capas y formas de un SVG o DXF) que no se listan
+        todavía, deja una fila «…» y las demás se piden al abrirla (H-70): un SVG puede traer miles."""
+        marcas = (["bloqueado"] if o["locked"] else []) + ([] if o["in_profiles"] else ["sin perfiles"])
+        ico = {"textos": "texto", "vectores": "insertar_dxf" if o.get("source") == "DXF" else "insertar_svg",
+               "grupos": "componente"}.get(o.get("category"), "spline")
+        it = self._item(padre, clave, o["name"] + "".join(f"  [{m}]" for m in marcas), ico, "objeto_boceto",
+                        o["visible"])
+        it.setToolTip(0, f"{o['name']} · {'visible' if o['visible'] else 'oculto'} · "
+                         f"{'bloqueado' if o['locked'] else 'editable'} · "
+                         f"{'forma perfiles' if o['in_profiles'] else 'fuera de los perfiles CAD'}")
+        if o.get("parts") and not o.get("children"):
+            self._item(it, f"bp:{o['id']}", "…", "spline", "info")
+        return it
+
+    def _abrir_partes(self, it):
+        """Al abrir un objeto con partes sin listar: las pide a `partes_boceto` (hasta TOPE_SUELTAS) y arma sus filas."""
+        clave = it.data(0, ROL_CLAVE)
+        if self.partes_boceto is None or it.childCount() != 1 or not str(it.child(0).data(0, ROL_CLAVE)).startswith("bp:"):
+            return
+        oid = int(clave.rsplit(":", 1)[1])
+        with QSignalBlocker(self.arbol):
+            self._items.pop(it.child(0).data(0, ROL_CLAVE), None)
+            it.takeChild(0)
+            partes = self.partes_boceto(oid)
+            for o in partes[:TOPE_SUELTAS]:
+                hijo = self._fila_objeto_boceto(it, o, f"bg:{oid}:{o['id']}")
+                hijo.setExpanded(hijo.data(0, ROL_CLAVE) in self._reabrir)
+            if len(partes) > TOPE_SUELTAS:
+                self._item(it, f"bp:{oid}:mas", f"… y {len(partes) - TOPE_SUELTAS} partes más (elegilas en el visor)",
+                           "spline", "info")
+        for i in range(it.childCount()):        # los hijos que se reabren piden sus partes con el árbol ya desbloqueado
+            if it.child(i).isExpanded():
+                self._abrir_partes(it.child(i))
+        self.ajustar_alto()
+
     def actualizar_boceto(self, ident, org):
         """Rearma en el lugar solo la rama del boceto en edición (org None la saca): el resto del árbol no se toca."""
         self.boceto_edicion = None if org is None else (ident, org)
@@ -576,10 +608,10 @@ class Navegador(QFrame):
         if it is None:
             return
         primera = "bk:geometrias" not in self._items
-        abiertos = {k for k, i in self._items.items() if i.isExpanded()}
+        abiertos = self._reabrir = {k for k, i in self._items.items() if i.isExpanded()}
         elegidos = {i.data(0, ROL_CLAVE) for i in self.arbol.selectedItems()}
         with QSignalBlocker(self.arbol):
-            for k in [k for k in self._items if k.startswith(("bk:", "bo:", "bc:", "bg:"))]:
+            for k in [k for k in self._items if k.startswith(("bk:", "bo:", "bc:", "bg:", "bp:"))]:
                 del self._items[k]
             for i in reversed(range(it.childCount())):
                 if str(it.child(i).data(0, ROL_CLAVE)).startswith("bk:"):
@@ -587,10 +619,12 @@ class Navegador(QFrame):
             it.setText(0, it.text(0).removesuffix(" — En edición"))
             if org is not None:
                 self._ramas_boceto(it, org)
-                for k, i in self._items.items():
+                for k, i in list(self._items.items()):
                     if k.startswith(("bk:", "bo:", "bg:")):
                         i.setExpanded(k in abiertos or (primera and k.startswith("bk:")))
                         i.setSelected(k in elegidos)
+                        if i.isExpanded():
+                            self._abrir_partes(i)
                 if primera:
                     padre = it
                     while padre is not None:
