@@ -43,11 +43,30 @@ class _IconoArriba(QStyledItemDelegate):
     """Atajos como en una grilla de íconos (ícono arriba, nombre abajo) sin dejar el modo lista, que es el que
     reordena al arrastrar (en modo ícono Qt solo cambia la posición en pantalla, no el orden)."""
 
+    def __init__(self, vista, envolver=False):
+        super().__init__(vista)
+        self._envolver = envolver
+
     def initStyleOption(self, opcion, indice):
         super().initStyleOption(opcion, indice)
         opcion.decorationPosition = QStyleOptionViewItem.Top
         opcion.displayAlignment = Qt.AlignHCenter | Qt.AlignTop
         opcion.features |= QStyleOptionViewItem.WrapText
+        if self._envolver:
+            opcion.text = self._en_renglones(opcion.text, opcion.fontMetrics, self.parent().gridSize().width() - 8)
+
+    @staticmethod
+    def _en_renglones(texto, fm, ancho):
+        """Corta el texto en renglones por palabras. El WrapText de Qt depende del estilo (en Windows «Redondear un
+        borde» salía en un solo renglón cortado en el medio); con «\n» explícitos se ve igual en todos."""
+        renglones = [""]
+        for palabra in texto.split():
+            prueba = f"{renglones[-1]} {palabra}".strip()
+            if renglones[-1] and fm.horizontalAdvance(prueba) > ancho:
+                renglones.append(palabra)
+            else:
+                renglones[-1] = prueba
+        return "\n".join(renglones)
 
 
 class _ListaAtajos(QListWidget):
@@ -129,9 +148,9 @@ class CajaHerramientas(QFrame):
         self.simples.setResizeMode(QListView.Adjust)
         self.simples.setGridSize(QSize(98, 84))
         self.simples.setIconSize(QSize(36, 36))
-        self.simples.setWordWrap(True)                # «Redondear un borde» en dos renglones, no encimado
+        self.simples.setWordWrap(True)
         self.simples.setUniformItemSizes(True)
-        self.simples.setItemDelegate(_IconoArriba(self.simples))
+        self.simples.setItemDelegate(_IconoArriba(self.simples, envolver=True))
         self.simples.setFocusPolicy(Qt.NoFocus)
         self.simples.itemClicked.connect(lambda it: self._ejecutar(it.data(Qt.UserRole)))
 

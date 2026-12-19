@@ -112,3 +112,29 @@ def test_iconos_de_resultado_y_panel_que_queres_hacer_solo_en_modo_simple(tmp_pa
         v.caja.cerrar()
     finally:
         v.close()
+
+
+def test_los_nombres_de_la_caja_s_se_cortan_en_renglones_enteros_sin_depender_del_estilo():
+    """Bug de la caja S (Windows): «Redondear un borde» salía «Redond… un borde»; ahora cada renglón entra entero."""
+    from PySide6.QtCore import QSize
+    from PySide6.QtGui import QFont, QFontMetrics
+    from PySide6.QtWidgets import QApplication, QListWidget, QStyleOptionViewItem
+
+    from omnicad.ui.caja_herramientas import _IconoArriba
+    QApplication.instance() or QApplication([])
+    vista = QListWidget()
+    vista.setGridSize(QSize(98, 84))
+    deleg = _IconoArriba(vista, envolver=True)
+    for pt in (9, 12):                                     # el tamaño de siempre y uno más grande (pantallas con zoom)
+        fm = QFontMetrics(QFont("Sans", pt))
+        for clave in DESPUES:
+            renglones = deleg._en_renglones(NOMBRES[clave], fm, 98 - 8).split("\n")
+            assert " ".join(renglones) == NOMBRES[clave]
+            assert all(fm.horizontalAdvance(r) <= 90 or " " not in r for r in renglones), (clave, renglones)
+    fm = QFontMetrics(QFont("Sans", 12))
+    assert len(deleg._en_renglones("Redondear un borde", fm, 90).split("\n")) >= 2
+    vista.addItem(NOMBRES["empalme_3d"])
+    op = QStyleOptionViewItem()
+    deleg.initStyleOption(op, vista.model().index(0, 0))
+    assert op.text == deleg._en_renglones(NOMBRES["empalme_3d"], op.fontMetrics, 90)
+
