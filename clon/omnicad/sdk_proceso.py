@@ -370,6 +370,18 @@ def olvidar_dibujos():
             host.tardia[1] = None
 
 
+def _salio(proceso):
+    """¿Terminó el hijo? B-1326 (N4): en Linux se mira sin recogerlo (`WNOWAIT`): un `poll()` lo recoge y libera su número, que otro
+    proceso podía reusar como jefe de su grupo antes de que `killpg` matara el grupo del plugin (el nieto de «programas»); sin
+    recoger, el número queda reservado hasta que se relance o se detenga."""
+    if proceso.returncode is None and hasattr(os, "waitid") and isinstance(proceso, subprocess.Popen):
+        try:
+            return os.waitid(os.P_PID, proceso.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is not None
+        except ChildProcessError:                  # ya lo recogió otro: `poll()` dice lo que quedó
+            pass
+    return proceso.poll() is not None
+
+
 class Anfitrion:
     """Un plugin en su proceso: arranca, atiende los pedidos del hijo y le manda los suyos con tiempo tope."""
 
@@ -487,7 +499,7 @@ class Anfitrion:
                 proceso.stderr.close()
 
     def vivo(self):
-        return self.proceso is not None and self.proceso.poll() is None and self.caido is None
+        return self.proceso is not None and not _salio(self.proceso) and self.caido is None
 
     def detener(self, motivo):
         self.caido, self.tardia = motivo, None
@@ -529,7 +541,7 @@ class Anfitrion:
             self._escribiendo = None
 
     def _vigilar_envio(self, proceso):
-        while proceso is not None and self.proceso is proceso and self.caido is None and proceso.poll() is None:
+        while proceso is not None and self.proceso is proceso and self.caido is None and not _salio(proceso):
             desde = self._escribiendo
             if desde is not None and time.monotonic() - desde > TOPE_ENVIO:
                 self.detener(f"no leyó lo que OmniCAD le mandó en {TOPE_ENVIO:g} s")
