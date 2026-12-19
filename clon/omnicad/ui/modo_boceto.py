@@ -197,7 +197,8 @@ class PaletaBoceto(QFrame):
     resaltar = Signal(int)                     # una fila de la lista: resaltar y acercar esa entidad
     borrar_sub = Signal(int)                   # la ✕ de una fila: borrar esa entidad
 
-    OPCIONES = [("rejilla", "Rejilla del boceto", True, True), ("forzar", "Forzar", False, True),
+    OPCIONES = [("sobre_pieza", "Dibujar sobre la pieza", True, True),      # P-552: arriba, solo en un boceto sobre cara curva
+                ("rejilla", "Rejilla del boceto", True, True), ("forzar", "Forzar", False, True),
                 ("corte", "Corte", False, True), ("perfil", "Perfil", True, True), ("puntos", "Puntos", True, True),
                 ("cotas", "Cotas", True, True), ("restricciones", "Restricciones", True, True),
                 ("proyectadas", "Geometrías proyectadas", True, True),
@@ -267,7 +268,7 @@ class PaletaBoceto(QFrame):
         b.setToolTip("<b>Mirar a</b><br>Gira la cámara para mirar de frente el plano del boceto.")
         b.clicked.connect(self.mirar_a)
         grilla.addWidget(b, 1, 1, Qt.AlignRight)
-        self.checks = {}
+        self.checks, self.filas_opcion = {}, {}
         for fila, (clave, texto, inicial, activa) in enumerate(self.OPCIONES, start=2):
             etiqueta = QLabel(texto)
             etiqueta.setWordWrap(True)                 # B-573: con la barra vertical, la etiqueta parte; el ✔ no se corta
@@ -278,6 +279,11 @@ class PaletaBoceto(QFrame):
             ch.toggled.connect(lambda valor, k=clave: self.opcion.emit(k, valor))
             grilla.addWidget(ch, fila, 1, Qt.AlignRight)
             self.checks[clave] = ch
+            self.filas_opcion[clave] = (etiqueta, ch)
+        for w in self.filas_opcion["sobre_pieza"]:     # P-552: la casilla aparece cuando el boceto está sobre una cara curva
+            w.setVisible(False)
+        self.checks["sobre_pieza"].setToolTip("<b>Dibujar sobre la pieza</b><br>El mouse dibuja directo sobre la cara curva. "
+                                              "Apagada, se dibuja en la hoja plana y la pieza muestra el dibujo puesto encima.")
         c.addLayout(grilla)
         self.panel3d = QWidget()                       # Boceto 3D: se ve con la casilla «Boceto 3D»
         f3 = QFormLayout(self.panel3d)
@@ -1835,7 +1841,7 @@ class ModoBoceto(QObject):
 
     def _opciones_visor(self):
         ch = self.paleta.checks
-        return {"rejilla": ch["rejilla"].isChecked(), "corte": ch["corte"].isChecked(),
+        return {"rejilla": ch["rejilla"].isChecked() and self.lienzo.mapa is None, "corte": ch["corte"].isChecked(),
                 "perfil": ch["perfil"].isChecked()}
 
     def _opcion(self, clave, valor):
@@ -1850,8 +1856,20 @@ class ModoBoceto(QObject):
             self.paleta.ajustar()
             self.v.area.reubicar()
             self._capa3d()
+        elif clave == "sobre_pieza":
+            self._dibujar_sobre_pieza(valor)
         self.v.visor.set_plano_boceto(self.plano, self._opciones_visor())
         lz.update()
+
+    def _dibujar_sobre_pieza(self, directo):
+        """P-552: el mouse dibuja directo sobre la cara curva, o en la hoja plana con la pieza mostrando el dibujo puesto. La rejilla
+        es de la hoja: sobre la cara no existe (la casilla queda en gris con su motivo)."""
+        self.lienzo.poner_mapa(self._mapa if directo else None)
+        rejilla = self.paleta.checks["rejilla"]
+        rejilla.setEnabled(not directo)
+        rejilla.setToolTip("No hay rejilla sobre la cara curva: apagá «Dibujar sobre la pieza» para verla en la hoja plana."
+                           if directo else "")
+        self.v.visor.set_plano_boceto(self.plano, self._opciones_visor())
 
     def _capa3d(self):
         """Dibuja en la vista las curvas y puntos del Boceto 3D (el lienzo 2D no los ve)."""
@@ -1899,6 +1917,11 @@ class ModoBoceto(QObject):
         else:
             self._caja_hoja = (-mapa.limite_x, mapa.limite_x, -1e9, 1e9)
         self._mapa = mapa
+        ch = self.paleta.checks["sobre_pieza"]
+        for w in self.paleta.filas_opcion["sobre_pieza"]:
+            w.setVisible(True)
+        self.paleta.ajustar()
+        self._dibujar_sobre_pieza(ch.isChecked())
         from .visor3d import _segmentos
         self.v.visor.set_capa("hoja_cara", borde and [("lineas", _segmentos([self.plano.a_3d(b[:, :1], b[:, 1:]) for b in borde]),
                                                        COLOR_HOJA, 1.5)])
