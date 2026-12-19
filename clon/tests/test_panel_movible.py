@@ -152,7 +152,8 @@ def test_los_preajustes_van_en_la_cabecera_y_no_ocupan_una_fila(ventana):
     p = _abrir(ventana)
     cab = p.boton_preajustes.parentWidget()
     assert cab.objectName() == "cabecera_comando" and cab.geometry().contains(p.boton_preajustes.geometry())
-    assert p.desplazador.y() <= cab.y() + cab.height() + 2          # el cuerpo empieza pegado a la cabecera: sin fila de 36 px
+    banner = p.banner_simple.height() if p.banner_simple is not None else 0   # P-496: dibujo y frase del modo simple
+    assert p.desplazador.y() <= cab.y() + cab.height() + 2 + banner         # el cuerpo empieza pegado a la cabecera (o al banner): sin fila de 36 px
 
 
 def test_loop5_los_extras_quedan_como_simbolos_tambien_en_experto(ventana):

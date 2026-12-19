@@ -180,7 +180,7 @@ def test_manage_command_presets_rechaza_un_comando_que_no_existe():
 
 
 def test_el_boton_de_preajustes_se_alcanza_con_tab_y_abre_con_espacio_o_enter():
-    """Con teclado: Tab llega a «⋯» después de Cancelar y Espacio o Enter abren su menú (Enter no acepta el comando)."""
+    """Con teclado: Tab llega a «⋯» después de Cancelar (y de «?») y Espacio o Enter abren su menú (Enter no acepta el comando)."""
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QAction, QKeySequence
     from PySide6.QtTest import QTest
@@ -200,6 +200,8 @@ def test_el_boton_de_preajustes_se_alcanza_con_tab_y_abre_con_espacio_o_enter():
     assert boton.focusPolicy() == Qt.StrongFocus
     panel.boton_cancelar.setFocus()
     QTest.keyClick(panel.boton_cancelar, Qt.Key_Tab)
+    if QApplication.focusWidget() is panel.boton_ayuda:                # H-124: «?» va justo después de Cancelar y «⋯» detrás
+        QTest.keyClick(panel.boton_ayuda, Qt.Key_Tab)
     assert QApplication.focusWidget() is boton
     abierto = []
     boton.menu.aboutToShow.connect(lambda: abierto.append(True))
