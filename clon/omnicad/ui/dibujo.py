@@ -494,7 +494,8 @@ class CintaDibujo(QWidget):
         lay.setContentsMargins(8, 2, 8, 0)
         lay.setSpacing(10)
         self.espacio = QToolButton(objectName="espacio_trabajo", text="DIBUJO  ▾")
-        self.espacio.setFixedSize(108, 62)
+        self.espacio.setFixedHeight(62)
+        self.espacio.setMinimumWidth(108)           # crece con la letra grande (B-1375)
         self.espacio.setPopupMode(QToolButton.InstantPopup)
         menu = QMenu(self.espacio)
         for nombre in ESPACIOS:
