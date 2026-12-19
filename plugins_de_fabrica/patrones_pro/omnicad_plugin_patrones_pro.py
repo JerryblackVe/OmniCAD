@@ -23,6 +23,9 @@ CERO = (0.0, 0.0, 0.0)
 
 TIPO_OBJETOS = ("cuerpos", "caras", "planos", "ejes", "puntos", "operaciones")   # sin boceto: a pedido
 TIPO_REF = ("eje", "plano", "cara_plana", "arista", "punto", "curva_boceto", "cuerpo")
+# La Referencia de la tarjeta: cualquier cara. En rectangular es el destino «En cara» (plana o curva); en circular una cara
+# redonda marca el eje de giro (no hace falta preguntar: cada patrón entiende la cara a su manera).
+TIPO_REF_TARJETA = ("eje", "plano", "cara", "arista", "punto", "curva_boceto", "cuerpo")
 TIPO_TRAY = ("curvas_boceto", "aristas")
 
 # Iconos PNG 64x64 de los tres patrones (rasterizados desde los SVG aportados por Gerardo).
@@ -925,10 +928,12 @@ def _calcular(num, estado):
     # «En cara» se pide con el parámetro `en` (API) o, en rectangular, eligiendo
     # una cara plana como Referencia: esa cara es el destino. En trayectoria la
     # referencia se resuelve más abajo solo si hace falta (hay trayectoria_ref).
-    refs_en = _resolver(num["referencia"], estado, TIPO_REF + ("cara",) if num["en"] == "cara" else TIPO_REF, "referencia") if num["referencia"] and (
+    refs_en = _resolver(num["referencia"], estado, TIPO_REF_TARJETA, "referencia") if num["referencia"] and (
         num["en"] == "cara" or patron in ("rectangular", "circular")) else []
-    en_cara = num["en"] == "cara" or (num["patron"] == "rectangular" and refs_en
-                                      and refs_en[0].tipo == "cara" and refs_en[0].plano is not None)
+    # `en`: «auto» (nuevo, el de la tarjeta) toma cualquier cara de Referencia como destino en rectangular; «espacio» es lo de
+    # los pasos viejos (solo una cara plana es destino: una cilíndrica marca su eje); «cara» lo fuerza.
+    en_cara = num["en"] == "cara" or (num["patron"] == "rectangular" and refs_en and refs_en[0].tipo == "cara"
+                                      and (num["en"] == "auto" or refs_en[0].plano is not None))
     if en_cara:
         refs = refs_en
         if not refs or refs[0].tipo != "cara" or refs[0].forma is None:
@@ -1152,7 +1157,7 @@ _DEFECTOS_NUM = {"cantidad": 3, "cantidad2": 1, "cantidad3": 1, "cantidad4": 1,
                  "distancia": 20.0, "distancia2": 20.0, "distancia3": 20.0, "distancia4": 20.0,
                  "inicio": 0.0, "angulo": 360.0,
                  "cantidad_b": 3, "distancia_b": 20.0, "angulo_b": 360.0, "inicio_b": 0.0}
-_DEFECTOS_TXT = {"patron": "rectangular", "en": "espacio", "modo": "espaciado",
+_DEFECTOS_TXT = {"patron": "rectangular", "en": "auto", "modo": "espaciado",
                  "orientacion": "seguir", "bordes": "dentro", "suprimidas": "",
                  "completo": True, "simetrico": False, "invertir": False, "unir": False,
                  "patron_b": "ninguno", "modo_b": "espaciado", "orientacion_b": "seguir",
@@ -1197,7 +1202,7 @@ class PatronPro(Operacion):
     ETIQUETA, ICONO = "Patrones PRO", "P"
     PREVIA_APROXIMADA = True
     PARAMS = {
-        "patron": "rectangular", "objetos": [], "en": "espacio",   # que_repetir quedó fuera: sin efecto (compat en PARAMS viejos)
+        "patron": "rectangular", "objetos": [], "en": "auto",   # que_repetir quedó fuera: sin efecto (compat en PARAMS viejos)
         "referencia": None, "modo": "espaciado", "cantidad": 3, "distancia": "20 mm",
         "angulo": "360 deg", "completo": True, "simetrico": False, "invertir": False,
         "orientacion": "seguir", "inicio": "0 mm", "trayectoria_ref": [],
@@ -1212,7 +1217,7 @@ class PatronPro(Operacion):
                    "distancia_b", "angulo_b", "inicio_b")
     OPCIONES = {
         "patron": ("rectangular", "circular", "trayectoria"),
-        "en": ("espacio", "cara"), "modo": ("espaciado", "extension"),
+        "en": ("auto", "espacio", "cara"), "modo": ("espaciado", "extension"),
         "orientacion": ("identica", "seguir"), "bordes": ("dentro", "recortar", "libre"),
         "patron_b": ("ninguno", "rectangular", "circular", "trayectoria"),
         "modo_b": ("espaciado", "extension"), "orientacion_b": ("identica", "seguir"),
@@ -1773,7 +1778,7 @@ def _hay_fila_2(valores):
 
 
 def _bordes_visible(valores):
-    """«Bordes» solo aparece en «En cara»: rectangular con una cara plana como Referencia.
+    """«Bordes» solo aparece en «En cara»: rectangular con una cara (plana o curva) como Referencia.
     `valores` llega como hits de la tarjeta, como refs ya guardadas o como params de API."""
     if valores.get("patron") != "rectangular":
         return False
@@ -1782,8 +1787,7 @@ def _bordes_visible(valores):
         if not isinstance(cand, dict):
             continue
         r = cand.get("ref", cand)
-        if r.get("tipo") == "cara" and (cand.get("plano") is not None
-                                        or (r.get("firma") or {}).get("geom") == "plano"):
+        if r.get("tipo") == "cara":
             return True
     return False
 
@@ -1801,12 +1805,13 @@ _CAMPOS = [
         "ayuda": "Tocalos en el modelo: cuerpos, caras o construcción; o tocá un paso en el timeline "
                  "(vale su resultado). Podés elegir varios. "
                  "Se copia el resultado geométrico de lo elegido."}),
-    ("referencia", "Referencia", TIPO_REF, {"paso": "Patrón", 
+    ("referencia", "Referencia", TIPO_REF_TARJETA, {"paso": "Patrón", 
         "opcional": True, "visible_si": {"patron": ["rectangular", "circular"]},
         "ayuda": "Un eje o arista recta marca la dirección (en el circular, el eje de giro); un plano acá reparte "
                  "sobre ese plano (1ª dirección su u, 2ª su v; Plano YZ va hacia +Y); un punto o un cuerpo, la "
                  "dirección desde la pieza hacia él. "
-                 "Sin elegir, el rectangular va hacia +X. En rectangular, una cara plana elegida acá es el destino «En cara». "
+                 "Sin elegir, el rectangular va hacia +X. En rectangular, una cara elegida acá (plana, cilindro, cono, esfera o libre) es "
+                 "el destino «En cara»; en el circular, una cara redonda marca el eje de giro. "
                  "En trayectoria este campo no va: la curva se elige en Trayectoria."}),
     ("cantidad", "Cantidad", "entero", {"paso": "Patrón", 
         "grupo": _grupo_dir1, "etiqueta_arriba": True, "al_lado": True,
@@ -1838,8 +1843,8 @@ _CAMPOS = [
     ("bordes", "Bordes", "opciones", {"paso": "Patrón", 
         "visible_si": _bordes_visible,
         "opciones": {"dentro": "Dentro", "recortar": "Recortar", "libre": "Libre"},
-        "ayuda": "Solo en «En cara» (elegí una cara plana como Referencia en rectangular): «Dentro», solo copias "
-                 "completas adentro; «Recortar», contra el contorno real (respeta huecos); «Libre», también las de afuera."}),
+        "ayuda": "Solo en «En cara» (elegí una cara como Referencia en rectangular): «Dentro», solo copias "
+                 "completas adentro; «Recortar», contra el contorno real (respeta huecos; solo en caras planas); «Libre», también las de afuera."}),
     ("cantidad2", "Cantidad", "entero", {"paso": "Patrón", 
         "grupo": "Dirección 2", "grupo_hint": _hint_sin_repeticion("cantidad2"),
         "etiqueta_arriba": True, "al_lado": True,

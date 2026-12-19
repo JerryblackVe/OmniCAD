@@ -346,7 +346,7 @@ puntos = mapa.a_cara(hoja)                                  # 12 puntos sobre el
 ```
 
 Un boceto sobre una cara curva y su texto (`create_sketch` con la cara en `plane`, `add_text`, `extrude`) ya es un relieve o un
-grabado envuelto (cilindro y cono). «En cara» de Patrones PRO (`en="cara"` con una cara curva en `referencia`, rectangular) usa este mismo
+grabado envuelto (cilindro y cono). «En cara» de Patrones PRO (una cara curva en `referencia` de la tarjeta, rectangular; `en="cara"` lo fuerza por API) usa este mismo
 mapa: cada copia se traslada a su lugar de la hoja y se gira para seguir la cara (con `orientacion="identica"`, solo se traslada).
 
 Para pasar de un punto a las coordenadas (u, v) de cualquier cara está `GeomAPI_ProjectPointOnSurf(gp_Pnt(*punto),
