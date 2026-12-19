@@ -172,7 +172,7 @@ class LienzoCotasMixin:
         if h.startswith("poligono_"):
             return ["radio", "lados"] if n == 1 else []
         if h == "estrella":
-            return ["radio", "puntas"] if n == 1 else []
+            return ["radio", "angulo", "puntas"] if n == 1 else []
         if h in RANURAS_RECTAS:
             return {1: ["largo", "angulo"], 2: ["ancho"]}.get(n, [])
         return ["ancho"] if n == 3 else []                 # ranuras de arco: el ancho en el último paso
@@ -350,7 +350,11 @@ class LienzoCotasMixin:
             if vals.keys() & {"largo", "angulo"}:
                 return desde(a, d, vals["largo"] if "largo" in vals else libre())
             return cur
-        if h.startswith("poligono_") or h == "estrella":
+        if h == "estrella":                      # BOC-84: el giro escrito es el ángulo de la primera punta contra el eje X
+            if vals.keys() & {"radio", "angulo"}:
+                return desde(a, d, vals["radio"] if "radio" in vals else math.dist(a, cur))
+            return cur
+        if h.startswith("poligono_"):
             return desde(a, u, vals["radio"]) if "radio" in vals else cur
         if h in RANURAS_RECTAS:
             if len(pts) == 1:
@@ -453,7 +457,7 @@ class LienzoCotasMixin:
             campos += [CampoVivo("radio", math.dist(a, cur), ("radial", a, cur)),
                        CampoVivo("lados", self.lados, None, entero=True)]
         elif h == "estrella":
-            campos += [CampoVivo("radio", math.dist(a, cur), ("radial", a, cur)),
+            campos += [CampoVivo("radio", math.dist(a, cur), ("radial", a, cur)), self._campo_angulo(a, u),
                        CampoVivo("puntas", self.opciones["puntas_estrella"], None, entero=True)]
         elif h in RANURAS_RECTAS:
             if len(pts) == 1:

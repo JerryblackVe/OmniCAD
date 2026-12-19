@@ -217,3 +217,102 @@ def test_caso_de_gerardo_22_puntas_redondeadas_en_la_ventana(boceto):
     _teclear(_spin(mb, "Interior (0 = regular)"), "0")                      # con 0, manda el salto
     interior = next(c for c in b.curvas.values() if c.tipo == "circulo" and c.id != exterior.id)
     assert interior.radio == pytest.approx(50 * proporcion_estrella(22, 10)) and _lineas(lz) == 44
+
+
+def test_contorno_de_la_previa_redondeada_queda_dentro_de_la_estrella_filosa():
+    """BOC-84: la previa con redondeos es geometría pura: sin redondeo vale lo mismo; con redondeo recorta puntas y valles."""
+    from omnicad.restricciones.boceto_crear import contorno_estrella_redondeado, vertices_estrella
+    esquinas = vertices_estrella((0, 0), 20, 5, 0.3, 8)
+    assert contorno_estrella_redondeado(esquinas, 0, 0) == esquinas
+    redondeada = contorno_estrella_redondeado(esquinas, 2, 1)
+    assert len(redondeada) == 10 * 7                                    # 6 pasos + 1 por esquina
+    assert max(math.hypot(x, y) for x, y in redondeada) < 20            # las puntas ya no llegan al círculo exterior
+    assert min(math.hypot(x, y) for x, y in redondeada) > 8             # los valles se llenan: no bajan del interior
+
+
+def test_cota_propia_del_circulo_interior_manda_y_lo_dice(boceto):
+    mb = boceto
+    lz = mb.lienzo
+    mensajes = []
+    lz.mensaje.connect(mensajes.append)
+    mb.acciones["sk_estrella"].trigger()
+    _clic(lz, 0, 0)
+    _clic(lz, 0, 20)
+    exterior, interior = sorted((c for c in lz.b.curvas.values() if c.tipo == "circulo"), key=lambda c: -c.radio)
+    lz.aplicar_cambio(lambda: lz.b.agregar_cota("radio", [interior.id], "6"))
+    mensajes.clear()
+    _teclear(_spin(mb, "Interior (0 = regular)"), "50")                   # pide 10 mm, pero la cota dice 6
+    assert lz.b.radio(interior.id) == pytest.approx(6)
+    assert mensajes and mensajes[-1].startswith("⚠ Manda la cota del interior") and len(mensajes[-1]) <= 60
+
+
+def test_las_esquinas_filosas_ocultas_no_se_eligen_con_la_ventana(boceto):
+    """BOC-84 (B-496): lo que no se dibuja no se elige: la selección por ventana de toda la estrella no suma sus vértices virtuales."""
+    mb = boceto
+    lz = mb.lienzo
+    mb.acciones["sk_estrella"].trigger()
+    _clic(lz, 0, 0)
+    _clic(lz, 0, 50)
+    for etiqueta, valor in [("Redondeo de puntas", "2"), ("Redondeo de valles", "1")]:
+        _teclear(_spin(mb, etiqueta), valor)
+    virtuales = set(lz._vertices_virtuales_estrella())
+    assert len(virtuales) == 10
+    assert virtuales <= lz._ocultos()[1]
+    lz.seleccion = []
+    lz._seleccionar_ventana(lz.a_px(-60, 60), lz.a_px(60, -60))
+    assert lz.seleccion and not virtuales & set(lz.seleccion)
+    assert not virtuales & set(lz.ids_seleccionables())
+
+
+def test_copiar_y_pegar_una_estrella_tienen_su_propio_grupo_de_iconos(boceto):
+    """BOC-84: el ícono de restricción es uno por grupo; la copia de una estrella no puede compartir el de la original."""
+    mb = boceto
+    lz = mb.lienzo
+    mb.acciones["sk_estrella"].trigger()
+    _clic(lz, 0, 0)
+    _clic(lz, 0, 20)
+    b = lz.b
+    ids = [c.id for c in b.curvas.values()]
+    grupos = lambda: {r.datos["grupo"] for r in b.restricciones.values() if "grupo" in r.datos}  # noqa: E731
+    assert len(grupos()) == 1
+    b.transformar(ids, dx=60, copiar=True)
+    assert len(grupos()) == 2
+    b.pegar_de(b.copia(), ids, dx=-60)                         # pegar en otro boceto: lo mismo
+    assert len(grupos()) == 3
+    lz.resolver()
+    assert lz.resultado.ok
+    lz.grab()
+    iguales = {r.datos["grupo"] for r in b.restricciones.values() if r.tipo == "igual" and "grupo" in r.datos}
+    assert len(iguales) == 3                                    # cada estrella con su grupo: un ícono «igual» cada una
+
+
+def test_rehacer_una_estrella_ya_terminada_elegida(boceto):
+    """BOC-84: elegir una estrella vieja y volver a la herramienta Estrella: la tarjeta muestra sus opciones y cambiarlas
+    la rehace, con la cota de su círculo interior."""
+    mb = boceto
+    lz = mb.lienzo
+    mensajes = []
+    lz.mensaje.connect(mensajes.append)
+    mb.acciones["sk_estrella"].trigger()
+    _clic(lz, 0, 0)
+    _clic(lz, 0, 30)
+    _teclear(_spin(mb, "Puntas"), "6")
+    _teclear(_spin(mb, "Redondeo de puntas"), "1")
+    b = lz.b
+    arcos = lambda: sum(1 for c in b.curvas.values() if c.tipo == "arco")  # noqa: E731
+    assert _lineas(lz) == 12 and arcos() == 6
+    exterior, interior = sorted((c for c in b.curvas.values() if c.tipo == "circulo"), key=lambda c: -c.radio)
+    lz.aplicar_cambio(lambda: b.agregar_cota("radio", [interior.id], "11"))
+    mb.acciones["sk_linea"].trigger()                      # otra herramienta: la estrella ya no es «la recién dibujada»
+    lz.opciones.update(puntas_estrella=5, redondeo_puntas=0.0)   # lo que quedó en la tarjeta no es de esta estrella
+    lz.set_herramienta("seleccionar")
+    lz.seleccion = [next(c.id for c in b.curvas.values() if c.tipo == "linea" and not c.construccion)]
+    mb.acciones["sk_estrella"].trigger()
+    assert _spin(mb, "Puntas").value() == 6 and _spin(mb, "Redondeo de puntas").value() == pytest.approx(1)
+    assert mensajes[-1].startswith("Estrella elegida") and len(mensajes[-1]) <= 60
+    _teclear(_spin(mb, "Puntas"), "8")
+    assert lz.resultado.ok and _lineas(lz) == 16 and arcos() == 8
+    assert lz.b.radio(interior.id) == pytest.approx(11)        # la cota del círculo guía sigue
+    assert exterior.id in b.curvas and sum(1 for c in b.curvas.values() if c.tipo == "circulo") == 2
+    lz.deshacer()
+    assert _lineas(lz) == 12 and arcos() == 6

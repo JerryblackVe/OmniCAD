@@ -108,6 +108,8 @@ class LienzoCrearMixin:
             self._desfase_con_seleccion()
         texto = f"{nombre}: {ayuda}" if ayuda else nombre
         self.mensaje.emit(f"{nota} {texto}" if nota else texto)
+        if h == "estrella" and self._tomar_estrella_elegida():
+            self.mensaje.emit("Estrella elegida: Puntas, Interior y redondeos la rehacen.")
         self._emitir_simetria()
         self.herramienta_cambiada.emit(h)
         _registro_uso("boceto_herramienta", {"herramienta": h})
@@ -310,6 +312,8 @@ class LienzoCrearMixin:
             ci = existentes[1]
             if not any(k.entidades == [ci] for k in self.b.cotas.values()):   # B-496: Interior y Salto valen al rehacer
                 self.b.curvas[ci].radio = interior
+            elif abs(self.b.radio(ci) - interior) > 1e-6:                    # BOC-84: con cota propia manda la cota, y se dice
+                self.mensaje.emit(f"⚠ Manda la cota del interior: {formato.numero(self.b.radio(ci))} mm.")
             interior = self.b.radio(ci)
         giro = math.atan2(punta[1] - centro[1], punta[0] - centro[0])
         antes = set(self.b.puntos)
@@ -326,6 +330,47 @@ class LienzoCrearMixin:
                                                          "arcos": arcos[0] + arcos[1], "giro": giro,
                                                          "puntos": set(self.b.puntos) - antes}
         return ls
+
+    def _tomar_estrella_elegida(self):
+        """BOC-84: con una estrella ya terminada elegida (una de sus líneas, arcos o círculos), la herramienta Estrella la
+        toma como la recién dibujada: sus opciones pasan a la tarjeta y cambiarlas la rehace, con las cotas de sus círculos.
+        Se reconoce por su grupo de restricciones; sin círculos guía no hay centro ni radio que conservar y no se toma.
+        True si tomó una."""
+        b, elegidos = self.b, set(self.seleccion)
+        grupos = {r.datos["grupo"] for r in b.restricciones.values()
+                  if str(r.datos.get("grupo", "")).startswith("estrella") and elegidos & set(r.entidades)}
+        if len(grupos) != 1:
+            return False
+        grupo = grupos.pop()
+        rs = [r for r in b.restricciones.values() if r.datos.get("grupo") == grupo]
+        ents = {e for r in rs for e in r.entidades}
+        de_tipo = lambda t: sorted(e for e in ents if e in b.curvas and b.curvas[e].tipo == t)  # noqa: E731
+        lineas, arcos, circulos = de_tipo("linea"), de_tipo("arco"), de_tipo("circulo")
+        if len(circulos) != 2 or len(lineas) < 6 or len(lineas) % 2:
+            return False
+        ce, ci = sorted(circulos, key=lambda c: -b.radio(c))
+        centro_pid = b.curvas[ce].centro
+        centro, R, r = b.coords(centro_pid), b.radio(ce), b.radio(ci)
+        puntas_ = sorted(e for k in rs if k.tipo == "coincidente" for e in k.entidades
+                         if e in b.puntos and ce in k.entidades)
+        if not puntas_ or not 0 < r < R:
+            return False
+        v0 = b.coords(puntas_[0])                                  # la primera punta: de ahí sale el giro
+        giro = math.atan2(v0[1] - centro[1], v0[0] - centro[0])
+        medio = (R + r) / 2
+        radios = {True: [], False: []}                              # arcos de las puntas (afuera) y de los valles (adentro)
+        for a in arcos:
+            c = b.curvas[a]
+            (x1, y1), (x2, y2) = b.coords(c.inicio), b.coords(c.fin)
+            radios[math.dist(centro, ((x1 + x2) / 2, (y1 + y2) / 2)) > medio].append(a)
+        o = self.opciones
+        o.update(puntas_estrella=len(lineas) // 2, interior_estrella=round(100 * r / R, 4), circulos_estrella=True,
+                 redondeo_puntas=b.radio(radios[True][0]) if radios[True] else 0.0,
+                 redondeo_valles=b.radio(radios[False][0]) if radios[False] else 0.0)
+        puntos = {p for k in lineas + arcos for p in b.curvas[k].puntos()} | set(puntas_)
+        self._ultima_figura = {"h": "estrella", "lineas": lineas, "circulos": [ce, ci], "arcos": arcos, "giro": giro,
+                               "puntos": puntos}
+        return True
 
     def _vertices_virtuales_estrella(self):
         """B-496: las esquinas filosas de una estrella redondeada (puntos sin curva) no se dibujan, como Fusion."""
