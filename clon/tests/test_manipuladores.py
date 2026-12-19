@@ -782,7 +782,7 @@ def test_asas_de_extruir_superficie_con_la_arista_de_un_cuerpo(app_qt):
 
 
 def test_asas_en_la_vista_lote_2(app_qt):
-    """Nervio, Red, Repujado, Rosca, Tubería, Dobladillo, Extender, Reglada, Empalme de superficie, Plegar,
+    """Nervio, Red, Repujado, Rosca, Tubería, Extender, Reglada, Empalme de superficie,
     Plano en ángulo, Desmoldeo y Patrón en trayectoria ya tienen su asa."""
     from omnicad.nucleo import referencias as refs
     from omnicad.ui.comando import hit_desde_ref
@@ -818,11 +818,9 @@ def test_asas_en_la_vista_lote_2(app_qt):
     assert "flecha:profundidad" in idents("red", {"curvas": [h_curva], "extension": "profundidad"})
     assert "flecha:profundidad" in idents("repujado", {"perfiles": [h_perfil], "cara": [cara_sup]})
     assert "flecha:tamano" in idents("tuberia", {"ruta": [h_curva]})
-    assert "flecha:longitud" in idents("dobladillo", {"aristas": [arista]})
     assert "flecha:distancia" in idents("extender_sup", {"aristas": [arista]})
     assert "flecha:distancia" in idents("reglada", {"aristas": [arista], "direccion": [eje_z]})
     assert "flecha:medida" in idents("sup_empalme", {"aristas": [arista]})
-    assert "angulo:angulo" in idents("plegar", {"cara": [cara_sup], "lineas": [h_curva]})
     assert "angulo:angulo" in idents("plano_angulo", {"r0": [eje_x]})
     assert "angulo:angulo" in idents("desmoldeo", {"plano": [plano_xy], "caras": [h_lateral]})
     assert "recorrido:rd" in idents("patron_ruta", {"cuerpos": [cuerpo], "ruta": [h_curva]})

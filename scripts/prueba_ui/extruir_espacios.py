@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Extruir en cada espacio, como una persona (auditoría 2026-11-05, docs/auditoria_extruir.md): el botón en SÓLIDO,
-SUPERFICIE y PLÁSTICO (y que CHAPA no lo tenga, como Fusion), clic en un perfil para la extrusión de superficie,
+SUPERFICIE y PLÁSTICO, clic en un perfil para la extrusión de superficie,
 teclear «Dos lados» con el lado 2 negativo, Inicio › Objeto en un plano inclinado, Enter y Esc, reabrir el paso y
 el panel en ventana chica. Lo que ya cubren `solido_crear`, `teclear` y `asas` no se repite."""
 import sys
@@ -49,16 +49,13 @@ def boton_de(clave):
 
 
 def cinta():
-    esperado = {"SÓLIDO": "extruir", "SUPERFICIE": "sup_extruir", "PLÁSTICO": "extruir", "CHAPA": None}
+    esperado = {"SÓLIDO": "extruir", "SUPERFICIE": "sup_extruir", "PLÁSTICO": "extruir"}
     for i, (nombre, _g) in enumerate(ci.PESTANAS):
         if nombre not in esperado:
             continue
         QTest.mouseClick(v.cinta.pestanas[i], Qt.LeftButton)
         A.esperar(150)
-        b, accion = boton_de(esperado[nombre] or "extruir")
-        if esperado[nombre] is None:
-            A.reg(AR, f"{nombre}: no tiene Extruir (Fusion tampoco en la pestaña Chapa)", b is None and boton_de("sup_extruir")[0] is None)
-            continue
+        b, accion = boton_de(esperado[nombre])
         if b is None:
             A.reg(AR, f"{nombre}: botón Extruir", False, "no está en la pestaña")
             continue

@@ -68,21 +68,21 @@ def test_tope_de_vueltas(sesion):
 
 def test_buscar_herramientas_habilita_por_nombre_y_al_final(sesion):
     herramientas = Herramientas()
-    chapa = {h["nombre"] for h in api.catalogo("chapa")}
-    assert not chapa.intersection(h["nombre"] for h in herramientas.definiciones())
+    fuera = {h["nombre"] for h in api.catalogo("malla")}
+    assert not fuera.intersection(h["nombre"] for h in herramientas.definiciones())
     antes = [h["nombre"] for h in herramientas.definiciones()]
     proveedor = ProveedorFalso([
         Respuesta(herramientas=[PedidoHerramienta("buscar", "buscar_herramientas",
-                                                  {"nombres": ["create_flat_pattern", "create_box", "no_existe"]})]),
+                                                  {"nombres": ["tessellate", "create_box", "no_existe"]})]),
         Respuesta(texto="Herramientas disponibles."),
     ])
     resultado = bucle.correr(proveedor, [], lambda n, a: api.llamar(sesion, n, a), herramientas=herramientas)
     assert resultado["motivo"] == "fin"
     # la habilitada va AL FINAL: el prefijo que ya se mandó no cambia (caché del prompt)
-    assert proveedor.recibidos[1][1] == [*antes, "create_flat_pattern"]
+    assert proveedor.recibidos[1][1] == [*antes, "tessellate"]
     bloque = proveedor.recibidos[1][0][-1]["contenido"][0]
     salida = json.loads(bloque["contenido"][0]["texto"])
-    assert [h["name"] for h in salida["result"]["enabled"]] == ["create_flat_pattern", "create_box"]
+    assert [h["name"] for h in salida["result"]["enabled"]] == ["tessellate", "create_box"]
     assert salida["result"]["unknown"] == ["no_existe"] and salida["ok"]
 
 
@@ -104,7 +104,7 @@ def test_buscar_rechaza_pedidos_invalidos(args):
     assert herramientas.habilitadas == []
 
 
-@pytest.mark.parametrize("args", [{"tema": "chapa"}, {"grupo": "chapa", "extra": True}, [], {"grupo": []}])
+@pytest.mark.parametrize("args", [{"tema": "malla"}, {"grupo": "malla", "extra": True}, [], {"grupo": []}])
 def test_argumentos_malos_de_busqueda_vuelven_al_modelo(sesion, args):
     proveedor = ProveedorFalso([Respuesta(herramientas=[PedidoHerramienta("buscar", "buscar_herramientas", args)])])
     resultado = bucle.correr(proveedor, [], lambda n, a: api.llamar(sesion, n, a))

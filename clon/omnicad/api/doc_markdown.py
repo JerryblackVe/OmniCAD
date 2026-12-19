@@ -25,7 +25,6 @@ GRUPOS = {
     "boceto": "Bocetos 2D: geometría, restricciones y cotas.",
     "vectores": "Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas.",
     "solido": "Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones.",
-    "chapa": "Chapa metálica: reglas, pestañas, dobladillo, plegar, desplegar, desgarro, patrón plano y DXF.",
     "malla": "Mallas de triángulos: teselar, reparar, limpiar, reducir, remallar, suavizar, vaciar, cortar, combinar, "
              "separar y convertir a sólido (traer un .stl/.obj/.3mf/.ply: insert_file).",
     "ensamble": "Ensamble: componentes, uniones, accionar, límites, grupos rígidos, vínculos y estudio de movimiento.",

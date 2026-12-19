@@ -44,7 +44,7 @@ def poligono(n=24):
 
 
 def _placa(b, v, ox, oy, k):
-    """Una pieza de chapa con casi todas las restricciones que Rust describe (sin tangencias: esas van por Python)."""
+    """Una placa con casi todas las restricciones que Rust describe (sin tangencias: esas van por Python)."""
     r = b.agregar_rectangulo((ox, oy), (ox + 100, oy + 60))
     v[b.agregar_cota("distancia", [r[0]], "100")] = 100
     v[b.agregar_cota("distancia", [r[1]], "60")] = 60

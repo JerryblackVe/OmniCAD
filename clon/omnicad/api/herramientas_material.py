@@ -165,8 +165,8 @@ def delete_material(sesion, name: str, save: bool = True):
 
 @herramienta("set_material", "material", "Asigna el material físico a cuerpos (MODIFICAR › Material físico): da la "
              "densidad para la masa (get_physical_properties) y, si el cuerpo no tiene aspecto, su color. "
-             "material=null quita la asignación (vuelve al material que le dio su operación, p. ej. el de la regla de "
-             "chapa). list_materials lista los nombres.", modifica=True)
+             "material=null quita la asignación (vuelve al material que le dio su operación). "
+             "list_materials lista los nombres.", modifica=True)
 def set_material(sesion, bodies: list[str], material: str | None):
     """
     bodies: ids o nombres de los cuerpos.
@@ -195,18 +195,17 @@ MATERIAL_POR_DEFECTO = "Acero"     # el de un cuerpo sin material en la lista de
              "sólidas del modelo agrupadas (cuerpos iguales del mismo componente y material = una fila con su "
              "cantidad), con material, masa (g) y volumen (mm³) por unidad. `mass_g` es la masa POR UNIDAD: la de la "
              "fila entera es `total_mass_g` (mass_g × quantity). Como en la ventana, un cuerpo sin material cuenta "
-             "como Acero (default_material=true). El patrón plano de una chapa no es una pieza. Con csv_path, la "
+             "como Acero (default_material=true). Con csv_path, la "
              "escribe además en CSV.")
 def get_bill_of_materials(sesion, csv_path: str | None = None, overwrite: bool = False):
     """
     csv_path: ruta de un .csv donde escribir la lista (columnas como la de la ventana); vacío = no escribe.
     overwrite: true para reemplazar el .csv si ya existe.
     """
-    from ..timeline.ops_chapa import cuerpos_del_modelo
     doc = sesion.doc
     estado = doc.estado_final
     grupos = {}
-    for c in cuerpos_del_modelo(estado):
+    for c in estado.cuerpos.values():
         if getattr(c, "tipo", "solido") != "solido":
             continue
         asignado = doc.propiedad(c.id, "material") or getattr(c, "material", None)

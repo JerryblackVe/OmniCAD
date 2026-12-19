@@ -63,7 +63,7 @@ Nota: se llamaba FusionClone hasta el 2026-10-09; los `.fclone` viejos se siguen
 | Ruta | Qué hay |
 |---|---|
 | `clon/OmniCAD.py` | Entrada de la app |
-| `clon/omnicad/nucleo/` | Geometría OCC pura: `geometria.py` (estilo de referencia), sólidos, chapa, malla, superficies, análisis, fijaciones |
+| `clon/omnicad/nucleo/` | Geometría OCC pura: `geometria.py` (estilo de referencia), sólidos, malla, superficies, análisis, fijaciones |
 | `clon/omnicad/timeline/` | Parámetros, `documento.py`, `operaciones.py` (base) y `ops_*.py` (una familia de operaciones por archivo) |
 | `clon/omnicad/restricciones/` | Boceto 2D y solver (scipy) |
 | `clon/omnicad/io_archivos/` | `.omnicad`, STL/OBJ/STEP, DXF, SVG, autoguardado |
@@ -124,7 +124,7 @@ Modelo: `OpFijacion` en `clon/omnicad/timeline/ops_fijacion.py`; base `Operacion
    Errores: `raise ErrorOperacion("mensaje en español")`. NUNCA modificar `self.p` al ejecutar (ver lecciones).
 3. Si depende de otros pasos, sobrescribir `dependencias()` (ver `OpPlano`).
 4. Al final del módulo: `registrar_operacion(MiOp)`.
-5. Archivo `ops_*.py` nuevo: agregarlo al `from . import (ops_chapa, ...)` al pie de `operaciones.py`
+5. Archivo `ops_*.py` nuevo: agregarlo al `from . import (ops_calibracion, ...)` al pie de `operaciones.py`
    (cerca del final del archivo), o la receta no lo carga.
 6. Prueba en `clon/tests/` (patrón de `tests/test_fijaciones.py`) y, si tiene diálogo, receta B.
 

@@ -10,7 +10,7 @@ from test_iconos_unicos import hoja_iconos  # noqa: F401  (fixture: carga script
 MARGEN = 2.0            # unidades libres a cada borde de la grilla 32×32
 TOLERANCIA = 0.5        # se mide a dos píxeles por unidad: un píxel de antialias
 # Tono dominante (grados, centro de un cajón de 30°) de los píxeles con color de cada familia de la cinta.
-TONO_FAMILIA = {"SÓLIDO / CREAR": 195, "MODIFICAR": 195, "CHAPA": 195, "PLÁSTICO": 195,    # azul
+TONO_FAMILIA = {"SÓLIDO / CREAR": 195, "MODIFICAR": 195, "PLÁSTICO": 195,    # azul
                 "SUPERFICIE": 45,                                                          # naranja / ámbar
                 "MALLA": 165}                                                              # verde azulado
 EXCEPCIONES_COLOR = {

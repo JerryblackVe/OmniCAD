@@ -18,7 +18,6 @@ from ..nucleo import geometria as geo
 from ..nucleo import render_cpu as rc
 from ..nucleo import render_estilos as rs
 from ..timeline import aspectos_doc as ad
-from ..timeline import ops_chapa
 from ..timeline.operaciones import propiedades_cuerpo
 from . import selectores as sl
 from .errores import ErrorAPI, error
@@ -41,7 +40,7 @@ _VISTAS = {"iso": (1.0, -1.0, 1.0), "front": (0.0, -1.0, 0.0), "back": (0.0, 1.0
 # ---------------------------------------------------------------- cuerpos
 def _cuerpos(sesion, bodies):
     """Cuerpos pedidos por id o nombre (sin repetir); sin lista = todos los del final del timeline."""
-    todos = ops_chapa.cuerpos_del_modelo(sesion.doc.estado_final)     # el patrón plano no es del modelo
+    todos = list(sesion.doc.estado_final.cuerpos.values())
     if not bodies:
         return todos
     elegidos = {}
@@ -235,9 +234,7 @@ def get_viewport_image(sesion, view: str | None = None,
             raise error("INVALID_ARGUMENTS", "direction tiene que ser [x, y, z] con números y no todos cero.")
         atras, vista = np.asarray(direction) / max(abs(x) for x in direction), "custom"
     cuerpos = _cuerpos(sesion, bodies)
-    if datos.get("patron_activo") in sesion.doc.estado_final.cuerpos:
-        cuerpos = [sesion.doc.estado_final.cuerpos[datos["patron_activo"]]]
-    elif not bodies:                                # los cuerpos pedidos por nombre se dibujan aunque estén ocultos
+    if not bodies:                                # los cuerpos pedidos por nombre se dibujan aunque estén ocultos
         ocultos = set(sesion.doc.propiedad("__navegador__", "ocultos", []))
         cuerpos = [c for c in cuerpos if c.id not in ocultos and c.componente not in ocultos]
     todos = list(sesion.doc.estado_final.cuerpos.values())

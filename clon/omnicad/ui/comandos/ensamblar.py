@@ -168,7 +168,6 @@ class NuevoComponente(Comando):
                 # «Activate» de Fusion (encendida por defecto): lo que se cree después entra en el componente nuevo
                 Casilla("activar", "Activar", True, visible_si=lambda v: ctx.op is None,
                         ayuda="Deja activo el componente nuevo: lo que crees después entra en él."),
-                Opciones("tipo", "Tipo de componente", {"estandar": "Estándar", "chapa": "Chapa"}, avanzado=True),
                 Casilla("externo", "Externo", avanzado=True,
                         ayuda="Crea un diseño nuevo en otro archivo y lo inserta como componente.")]
 
@@ -182,8 +181,8 @@ class NuevoComponente(Comando):
             # B-353: con el mismo padre, la pose guardada vale: recalcularla con el padre ya movido separaba al hijo
             if self._padre_de(ctx.op, estado) == (v.get("padre") or RAIZ):
                 pose_padre = v["pose_padre"]
-        if v.get("tipo") == "chapa" or v.get("externo"):            # grisados (P-169): solo si llegan por una receta a mano
-            raise ErrorComando("No disponible: chapa/externo por CLI/MCP.")
+        if v.get("externo"):            # grisado (P-169): solo si llega por una receta a mano
+            raise ErrorComando("No disponible: externo por CLI/MCP.")
         op = self.crear_op(OpComponente, v, ctx, cuerpos=cuerpos, activar=bool(v.get("activar")) and ctx.op is None,
                            fijo=v["fijo"], padre=v.get("padre") or "",
                            version_pose=_version(ctx, OpComponente, "version_pose"),

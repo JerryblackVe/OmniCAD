@@ -20,7 +20,6 @@ import numpy as np
 from ..nucleo import animacion as anim
 from ..nucleo import geometria as geo
 from ..nucleo import render_cpu as rc
-from ..timeline import ops_chapa
 from .errores import error
 from .herramientas_inspeccion import (_LADO_MAXIMO, _LADO_MINIMO, _VISTAS, _camara, _esquinas, _es_malla,
                                       _objetos_render)
@@ -93,7 +92,7 @@ def crear_guion(doc, guiones, actual, nombre=None, inicial=None):
 def _ids(sesion, bodies, todos=None):
     """Ids de cuerpos por id o nombre (get_scene_info); sin lista, todos los del modelo."""
     if bodies is None:
-        return [c.id for c in (todos if todos is not None else ops_chapa.cuerpos_del_modelo(sesion.doc.estado_final))]
+        return [c.id for c in (todos if todos is not None else sesion.doc.estado_final.cuerpos.values())]
     return [sesion.cuerpo(ref).id for ref in bodies]
 
 
@@ -113,7 +112,7 @@ def _camara_ajustada(sesion, vista, aspecto):
 def _objetos_del_cuadro(sesion, fr):
     """Objetos de `rc.renderizar` con las matrices y opacidades del cuadro `fr` (de `anim.evaluar`)."""
     objetos = []
-    for c in ops_chapa.cuerpos_del_modelo(sesion.doc.estado_final):
+    for c in sesion.doc.estado_final.cuerpos.values():
         for o in _objetos_render(sesion, [c]):
             M = fr["matrices"].get(c.id)
             if M is not None:

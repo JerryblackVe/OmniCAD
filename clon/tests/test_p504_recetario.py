@@ -13,7 +13,7 @@ from omnicad.timeline.operaciones import OpPrimitiva, clase_operacion
 
 README = (Path(__file__).resolve().parents[2] / "docs" / "plugins" / "README.md").read_text(encoding="utf-8")
 SECCION = README.split("## Recetario: lo que ya existe")[1].split("\n## Herramientas (MCP y CLI)")[0]
-GRUPOS = ("boceto", "solido", "documento", "parametros", "inspeccion", "ensamble", "malla", "chapa", "dibujo",
+GRUPOS = ("boceto", "solido", "documento", "parametros", "inspeccion", "ensamble", "malla", "dibujo",
           "animacion", "material", "render", "vectores", "grafo", "avanzado")
 HERRAMIENTAS = ("create_sketch", "draw_line", "draw_rectangle", "draw_circle", "extrude", "revolve", "sweep", "loft",
                 "create_box", "fillet", "shell", "get_scene_info", "select_bodies", "export_mesh", "recompute_all",

@@ -32,7 +32,6 @@ from ..nucleo import analisis as an
 from ..nucleo import geometria as geo
 from ..timeline import contactos, entidades as ent
 from ..timeline.operaciones import Contexto
-from ..timeline.ops_chapa import cuerpos_del_modelo
 from ..timeline.operaciones import ErrorOperacion
 from ..timeline.ops_ensamblar import (RAIZ, MOVIMIENTOS, delta_libre, familia, OpAnclar, OpCapturarPosicion, OpComponente, OpCopiarComponente, paso_de_fijar, ruta_componente,
                                       OpGrupoRigido, OpOrigenUnion, OpPosicionInicial, OpRevertirPosicion,
@@ -364,7 +363,7 @@ def get_assembly(sesion, summary: bool = False):
             plano = estado.planos.get(o.id)
             origenes.append({"id": o.id, "name": o.nombre, "origin": None if plano is None else [_r(v) for v in plano.origen],
                              "z_axis": None if plano is None else [_r(v) for v in plano.normal]})
-    raiz = [c for c in cuerpos_del_modelo(estado) if not c.componente]
+    raiz = [c for c in estado.cuerpos.values() if not c.componente]
     uniones = [o for o in ops if isinstance(o, OpUnion)]
     if summary:
         return {"components": [{"id": k, "name": _nombre_comp(estado, k)} for k in estado.componentes],
@@ -412,7 +411,7 @@ def activate_component(sesion, component: str | None = None):
              modifica=True)
 def create_component(sesion, bodies: list[str] | None = None, name: str | None = None, grounded: bool = False,
                      parent: str | None = None, from_bodies: bool = False, activate: bool = False,
-                     component_type: Literal["standard", "sheet_metal"] = "standard", external: bool = False,
+                     external: bool = False,
                      design_name: str | None = None):
     """
     bodies: ids o nombres de los cuerpos del componente; vacío = componente vacío (sin from_bodies).
@@ -421,13 +420,9 @@ def create_component(sesion, bodies: list[str] | None = None, name: str | None =
     parent: componente padre (id, nombre o uno de sus cuerpos); vacío = el componente activo, o la raíz si no hay (Parent de Fusion); "/" = la raíz aunque haya uno activo.
     from_bodies: true crea un componente separado por cada cuerpo de bodies («From Bodies» de Fusion); pide al menos un cuerpo.
     activate: true deja activo el componente creado (con from_bodies, el último).
-    component_type: «standard» (Estándar); «sheet_metal» (Chapa) todavía no está: la chapa es de cada cuerpo.
     external: true crea un diseño nuevo y vacío junto al actual y lo inserta como componente; no admite bodies ni parent.
     design_name: nombre del archivo del diseño externo (sin carpeta ni extensión); vacío = el de name.
     """
-    if component_type == "sheet_metal":
-        raise error("INVALID_ARGUMENTS", "No disponible: el componente de chapa todavía no está (la chapa es de cada cuerpo).",
-                    "Usá component_type=\"standard\" y convertí el cuerpo con convert_to_sheet_metal.")
     if external:
         return _componente_externo(sesion, bodies, name, grounded, parent, from_bodies, activate, design_name)
     padre = parent if parent == RAIZ else componente(sesion, parent) if parent else ""
@@ -1333,7 +1328,7 @@ def motion_study(sesion, joint: str, values: list[float] | None = None, start: f
                                    "bounding_box": _caja([c for c in estado.cuerpos.values() if c.componente == k])}
                                   for k in movidos]
         if check_interference:
-            solidos = {c.id: c.forma for c in cuerpos_del_modelo(estado) if getattr(c, "tipo", "solido") == "solido"
+            solidos = {c.id: c.forma for c in estado.cuerpos.values() if getattr(c, "tipo", "solido") == "solido"
                        and (revisar is None or c.id in revisar)}
             pares = [{"a": i["a"], "b": i["b"], "volume": _r_chico(i["volumen"])} for i in an.interferencias(solidos)]
             paso["interference"] = pares

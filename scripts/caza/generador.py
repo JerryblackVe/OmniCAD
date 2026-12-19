@@ -231,11 +231,6 @@ def _vaciado(r):
             ("shell", {"body": "Cuerpo1", "thickness": r.choice((1, 2, 3)), "faces": r.choice((">Z", "<Z", ">X"))})]
 
 
-def _chapa(r):
-    return [("create_sketch", {"plane": "XY"}), ("draw_rectangle", {"x1": 0, "y1": 0, "x2": 80, "y2": 50}),
-            ("create_base_flange", {"sketch": "Boceto1", "thickness": r.choice((1, 2))})]
-
-
 def _malla(r):
     return [_caja(r), ("tessellate", {"bodies": "Cuerpo1", "keep_original": False})]
 
@@ -259,7 +254,7 @@ def _contrato(r):
             ("create_drawing", {}), ("create_storyboard", {"name": "Caza"})]
 
 
-PIEZAS = {"contrato": _contrato, "solido": _solido, "extruido": _extruido, "vaciado": _vaciado, "chapa": _chapa, "malla": _malla,
+PIEZAS = {"contrato": _contrato, "solido": _solido, "extruido": _extruido, "vaciado": _vaciado, "malla": _malla,
           "superficie": _superficie, "ensamble": _ensamble}
 
 

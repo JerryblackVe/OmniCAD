@@ -99,7 +99,6 @@ def _color_seccion(params, cuerpo, propiedades):
 def centro_de_masa(params, estado, propiedades=None):
     """(punto, masa en g) de los cuerpos de `params` («cuerpos» y «componentes»; sin ninguno, todos los sólidos), con la
     densidad de su Material físico o, sin él, la del cuerpo o la del acero. (None, 0.0) si no queda ningún sólido."""
-    from .ops_chapa import es_patron_plano
     from .ops_ensamblar import familia
     from .operaciones import propiedades_cuerpo
     ids = list(params.get("cuerpos") or [])
@@ -108,7 +107,7 @@ def centro_de_masa(params, estado, propiedades=None):
             grupo = familia(estado, comp)
             ids += [c for c, cu in estado.cuerpos.items() if cu.componente in grupo]
     if not params.get("cuerpos") and not params.get("componentes"):
-        ids = [c for c, cu in estado.cuerpos.items() if not es_patron_plano(cu)]
+        ids = list(estado.cuerpos)
     ids = [c for c in dict.fromkeys(ids) if c in estado.cuerpos and getattr(estado.cuerpos[c], "tipo", "solido") == "solido"]
     if not ids:
         return None, 0.0

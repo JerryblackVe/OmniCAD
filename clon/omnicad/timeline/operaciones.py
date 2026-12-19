@@ -2295,7 +2295,7 @@ def clase_de_paso(d):
 
 
 # P-559: tipos de paso que OmniCAD ya no tiene (recorte para impresión 3D): un proyecto viejo que los usa lo dice claro
-# en vez de «versión más nueva». Chapa metálica: los 8 tipos de `ops_chapa`.
+# en vez de «versión más nueva». Chapa metálica: 8 tipos (P-560).
 TIPOS_QUITADOS = {t: "chapa metálica" for t in ("pestana", "dobladillo", "plegar", "desplegar", "patron_plano",
                                                   "convertir_chapa", "desgarro", "unir_plegando")}
 
@@ -2325,7 +2325,7 @@ def operacion_desde_dict(d):
 
 
 # Operaciones de los otros módulos (se registran al importarse; van al final por el import circular).
-from . import (ops_calibracion, ops_chapa, ops_construir, ops_derivacion, ops_engranaje, ops_ensamblar, ops_fijacion,  # noqa: E402,F401
+from . import (ops_calibracion, ops_construir, ops_derivacion, ops_engranaje, ops_ensamblar, ops_fijacion,  # noqa: E402,F401
                 ops_grafo, ops_insertar, ops_malla, ops_modificar, ops_revision, ops_solido, ops_superficie)
 
 from . import ops_celosia, ops_distribuir  # noqa: E402,F401

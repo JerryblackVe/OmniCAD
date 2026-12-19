@@ -329,12 +329,6 @@ def test_temporizador_y_terminar_boceto_contienen_fallos_del_mallador(tmp_path, 
         app.processEvents()
 
 
-def test_chapa_comparte_el_punto_interior_sin_malla(sin_malla):
-    from omnicad.nucleo.chapa import _punto_en_cara
-    cara = anillo(geo.Plano("XY"))
-    assert dentro(cara, _punto_en_cara(cara))
-
-
 def test_error_de_clasificacion_por_api_no_modifica_el_documento(tmp_path, monkeypatch):
     s = api.Sesion()
     r = ok(s, "insert_svg", path=str(svg(tmp_path, '<path fill-rule="evenodd" '

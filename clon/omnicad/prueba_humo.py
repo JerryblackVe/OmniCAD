@@ -61,8 +61,8 @@ def _pixeles_distintos(a, b, paso=3):
 
 def _interfaz(v, r):
     cinta = v.cinta
-    r.check([b.text() for b in cinta.pestanas] == ["SÓLIDO", "SUPERFICIE", "MALLA", "CHAPA", "PLÁSTICO", "ADMINISTRAR",
-                                                   "UTILIDADES"], "Cinta: las 7 pestañas de Fusion")
+    r.check([b.text() for b in cinta.pestanas] == ["SÓLIDO", "SUPERFICIE", "MALLA", "PLÁSTICO", "ADMINISTRAR",
+                                                   "UTILIDADES"], "Cinta: las 6 pestañas")
     r.check(all(not a.isEnabled() for a in cinta.no_disponibles), "Cinta: lo no implementado aparece grisado (sin botones muertos)")
     menu_crear = cinta.pila.widget(0).findChildren(__import__("PySide6.QtWidgets", fromlist=["QMenu"]).QMenu)[0]
     activos = [a.text().split("	")[0] for a in menu_crear.actions() if a.isEnabled() and a.text() and a.menu() is None

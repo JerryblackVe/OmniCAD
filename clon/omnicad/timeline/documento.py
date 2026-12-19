@@ -77,7 +77,7 @@ def _igual(a, b):
 def _cambios_de_cuerpos(antes, despues, solo_mallas=False):
     """Lo que hizo un paso (de `antes` a `despues`) si solo cambió cuerpos que la caché del proyecto puede guardar:
     ([[id, None si es el mismo de antes | sus datos]] en el orden del estado, formas de los cuerpos cambiados).
-    None si cambió otra cosa (bocetos, planos, componentes…) o un cuerpo que no va en un BREP (malla, chapa). Las
+    None si cambió otra cosa (bocetos, planos, componentes…) o un cuerpo que no va en un BREP (malla). Las
     herramientas anotadas (`EstadoModelo.herramientas`) no cuentan: no se guardan, y el paso cuya herramienta repite
     un patrón de operaciones se recalcula al abrir (`_pasos_repetidos`)."""
     va, vd = vars(antes), vars(despues)

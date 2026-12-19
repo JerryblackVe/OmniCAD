@@ -14,7 +14,7 @@ from ..io_archivos.exportar import (archivos_de_malla, cuerpos_de_malla, exporta
                                     lleva_solo_visibles)
 from .. import sdk, sdk_formatos_archivo
 from ..nucleo import geometria as geo
-from ..timeline import ops_chapa, parametros
+from ..timeline import parametros
 from ..timeline.documento import ErrorDocumento
 from ..timeline.operaciones import OpCongelada
 from .registro import herramienta
@@ -23,8 +23,8 @@ from .herramientas_guardar_malla import cuerpos_a_exportar
 from .sesion import borrar_carpetas, crear_carpeta
 
 def formatos_exportacion():
-    """Extensiones que escribe export: las de io_archivos.exportar (con las de los plugins), sus alias y el .dxf."""
-    return {f".{f}" for f in formatos()} | {".stp", ".igs", ".brp", ".dxf"}
+    """Extensiones que escribe export: las de io_archivos.exportar (con las de los plugins), y sus alias."""
+    return {f".{f}" for f in formatos()} | {".stp", ".igs", ".brp"}
 
 # ResultadoPaso.estado → healthState de Fusion (en inglés, como las demás claves).
 ESTADOS = {"ok": "ok", "aviso": "warning", "error": "error", "suprimida": "suppressed", "retrocedida": "rolled_back"}
@@ -593,27 +593,10 @@ def save_document(sesion, path: str | None = None, overwrite: bool = False, crea
     return {"path": str(final.resolve()), "name": sesion.doc.nombre}
 
 
-def _cuerpo_chapa(sesion, bodies):
-    """El cuerpo cuyo patrón plano va al .dxf: el elegido (de chapa o su patrón plano) o el único de chapa."""
-    if bodies:
-        cuerpos = [sesion.cuerpo(b) for b in bodies]
-    else:
-        cuerpos = [c for c in sesion.doc.estado_final.cuerpos.values() if ops_chapa.es_chapa(c)]
-        if not cuerpos:
-            raise error("NOTHING_TO_EXPORT", "No hay cuerpos de chapa: el .dxf exporta el patrón plano de uno.")
-    if len(cuerpos) > 1:
-        raise error("INVALID_ARGUMENTS", "El .dxf lleva el patrón plano de UN cuerpo de chapa: elegí uno en bodies.")
-    c = cuerpos[0]
-    if getattr(c, "chapa", None) is None:
-        raise error("INVALID_FORMAT", f"«{sesion.nombre_cuerpo(c)}» no es de chapa: el .dxf exporta el patrón plano "
-                    "de un cuerpo de chapa (o de su patrón plano).", "Para un sólido común usá .step o .stl.")
-    return c
-
-
 @herramienta("export", "documento", "Exporta cuerpos a un archivo; el formato sale de la extensión: .stl, .obj, .3mf, "
              ".ply (mallas), .glb/.gltf (glTF 2.0 para web y realidad aumentada: malla con el color y el acabado de "
              "cada cuerpo como material PBR, en metros y con Y arriba), .step/.stp, .iges/.igs, .brep (sólidos "
-             "exactos) o .dxf (patrón plano de un cuerpo de chapa). En .3mf y .obj (que escribe además su .mtl) cada "
+             "exactos). En .3mf y .obj (que escribe además su .mtl) cada "
              "cuerpo lleva su nombre y color; en .stl, solo el nombre. Sin bodies, las mallas llevan solo los cuerpos "
              "visibles (include_hidden=true suma los ocultos). Crea las carpetas que falten "
              "(create_folders=false para que falle con FILE_NOT_FOUND). Los formatos que agregan los plugins "
@@ -623,8 +606,7 @@ def export(sesion, path: str, bodies: list[str] | None = None, overwrite: bool =
     """
     path: ruta del archivo a escribir.
     bodies: ids o nombres de los cuerpos; vacío = todos los cuerpos del final del timeline (en las mallas .stl,
-        .obj, .3mf, .ply, .glb y .gltf, solo los visibles). En .dxf, un solo
-        cuerpo de chapa o su patrón plano (vacío = el único cuerpo de chapa que haya).
+        .obj, .3mf, .ply, .glb y .gltf, solo los visibles).
     overwrite: true para reemplazar el archivo si ya existe.
     create_folders: true (por defecto) crea las carpetas de la ruta que no existen (se avisa); false = FILE_NOT_FOUND.
     include_hidden: en las mallas y con bodies vacío, true exporta también los cuerpos ocultos en el navegador.
@@ -635,15 +617,12 @@ def export(sesion, path: str, bodies: list[str] | None = None, overwrite: bool =
     ruta = Path(path)
     if ruta.is_dir():
         raise error("INVALID_ARGUMENTS", f"path es una carpeta ({ruta}): tiene que ser un archivo, con extensión.")
-    dxf = ruta.suffix.lower() == ".dxf"
-    if dxf:
-        cuerpos = [_cuerpo_chapa(sesion, bodies)]
-    elif bodies:
+    if bodies:
         cuerpos = [sesion.cuerpo(b) for b in bodies]
     elif lleva_solo_visibles(ruta.suffix.lower().lstrip(".")):
         cuerpos = cuerpos_a_exportar(sesion, include_hidden)
     else:
-        cuerpos = ops_chapa.cuerpos_del_modelo(sesion.doc.estado_final)   # sin patrones planos
+        cuerpos = list(sesion.doc.estado_final.cuerpos.values())
     if existente := next((a for a in archivos_de_malla(ruta) if a.exists() and not overwrite), None):
         raise error("FILE_EXISTS", f"Ya existe el archivo: {existente}")
     if options:
@@ -656,7 +635,7 @@ def export(sesion, path: str, bodies: list[str] | None = None, overwrite: bool =
         raise error("FILE_NOT_FOUND", f"No existe la carpeta: {ruta.parent}",
                     "export crea las carpetas que faltan con create_folders=true.")
     try:
-        resultado = _exportar_a(sesion, cuerpos, ruta, dxf, options)
+        resultado = _exportar_a(sesion, cuerpos, ruta, options)
     except BaseException:
         borrar_carpetas(nuevas)
         raise
@@ -677,12 +656,7 @@ def _revisar_opciones(ruta, options):
         raise error("INVALID_ARGUMENTS", str(e), "Las opciones válidas están en list_plugins › formats › export_options.") from None
 
 
-def _exportar_a(sesion, cuerpos, ruta, dxf, options=None):
-    if dxf:                                  # como CHAPA › Exportar DXF del patrón plano, con sus valores por defecto
-        ops_chapa.exportar_dxf(sesion.doc.estado_final, cuerpos[0].id, ruta, centros=True, extensiones=False)
-        sdk.emitir("exportado", sesion.doc, {"ruta": str(ruta.resolve()), "formato": "dxf", "cuerpos": [cuerpos[0].id]})
-        return {"path": str(ruta.resolve()), "format": "dxf", "bodies": [cuerpos[0].id],
-                "size_bytes": ruta.stat().st_size}
+def _exportar_a(sesion, cuerpos, ruta, options=None):
     formato = {"stp": "step"}.get(ruta.suffix.lower().lstrip("."), ruta.suffix.lower().lstrip("."))
     if formato in ("step", "iges", "brep"):   # B-68: los formatos B-rep dejan afuera las mallas: avisarlo
         omitidas = cuerpos_de_malla(cuerpos)

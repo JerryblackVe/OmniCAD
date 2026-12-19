@@ -140,18 +140,6 @@ def test_el_svg_de_lineas_ocultas_trae_el_agujero_en_trazos(tmp_path):
     ElementTree.fromstring(texto)
 
 
-def test_el_patron_plano_de_chapa_no_entra_en_el_svg(tmp_path):
-    """Como export y la lista de materiales: el patrón plano no es una pieza del modelo."""
-    from omnicad import api
-    s = api.Sesion()
-    cid = api.llamar(s, "create_box", {"length": 40, "width": 30, "height": 3})["result"]["bodies_created"][0]["id"]
-    assert api.llamar(s, "convert_to_sheet_metal", {"face": ">Z"})["ok"]
-    assert api.llamar(s, "create_flat_pattern", {"face": ">Z", "body": cid, "location": "beside"})["ok"]
-    r = _exportar(s, tmp_path / "chapa.svg", view="top")
-    assert r["ok"], r
-    assert r["result"]["size_mm"] == pytest.approx([50.0, 40.0], abs=0.01)    # solo la pieza (antes: 100 × 40)
-
-
 def test_desde_arriba_el_agujero_es_visible_y_sin_ocultas(tmp_path):
     s = _pieza_con_agujero()
     r = _exportar(s, tmp_path / "arriba.svg", view="top")["result"]

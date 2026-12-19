@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """Revolución, Barrido y Solevación en cada espacio, como una persona (auditoría 2026-11-05,
-docs/auditoria_revolucion_barrido_solevacion.md): los botones en SÓLIDO, SUPERFICIE y PLÁSTICO (CHAPA solo tiene la
-Pestaña solevada, como Fusion), teclear el ángulo del lado 2 negativo, «A objeto» con «Dos lados», las opciones del
+docs/auditoria_revolucion_barrido_solevacion.md): los botones en SÓLIDO, SUPERFICIE y PLÁSTICO, teclear el ángulo del lado 2 negativo, «A objeto» con «Dos lados», las opciones del
 carril del barrido y su volumen, las condiciones de un perfil punto en la solevación, Enter, Esc, reabrir el paso,
 deshacer y el panel más largo en ventana chica. Lo que ya cubren `solido_crear`, `superficie` y `asas` no se repite."""
 import math
@@ -70,7 +69,7 @@ def nuevos_desde(antes):
 
 def cinta():
     esperado = {"SÓLIDO": ("revolucion", "barrido", "solevacion"), "PLÁSTICO": ("revolucion", "barrido", "solevacion"),
-                "SUPERFICIE": ("sup_revolucion", "sup_barrido", "sup_solevacion"), "CHAPA": ()}
+                "SUPERFICIE": ("sup_revolucion", "sup_barrido", "sup_solevacion")}
     for i, (nombre, _g) in enumerate(ci.PESTANAS):
         if nombre not in esperado:
             continue

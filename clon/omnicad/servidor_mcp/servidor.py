@@ -37,7 +37,7 @@ from . import textos
 from .conversion import a_resultado_mcp
 from .puente_cliente import ClientePuente
 
-GRUPOS_CONOCIDOS = ("documento", "parametros", "boceto", "vectores", "solido", "chapa", "malla", "ensamble",
+GRUPOS_CONOCIDOS = ("documento", "parametros", "boceto", "vectores", "solido", "malla", "ensamble",
                     "material", "inspeccion", "animacion", "dibujo", "render", "avanzado", "grafo", "asistente", "dev")
 # `dev` solo con --dev; `asistente` solo con --toolsets: assistant_ask gasta plata en la API del usuario.
 GRUPOS_POR_DEFECTO = tuple(g for g in GRUPOS_CONOCIDOS if g not in ("dev", "asistente"))

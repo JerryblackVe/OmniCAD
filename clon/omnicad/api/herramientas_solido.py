@@ -22,7 +22,6 @@ import numpy as np
 from ..nucleo import geometria as geo
 from ..nucleo.malla import Malla
 from ..timeline.operaciones import OpCombinar, OpExtrusion, OpPrimitiva, OpRevolucion
-from ..timeline.ops_chapa import es_patron_plano
 from ..timeline import entidades as ent
 from ..timeline.ops_modificar import OpApoyar, OpMover
 from ..timeline.ops_solido import OpBarrido, OpMultitransformar, OpPatron, OpSimetria, OpSolevacion, angulo_sin_signo
@@ -68,7 +67,7 @@ def _solidos_auto(sesion, op):
     entrada = doc.estado_en(doc.marcador)
     ocultos = set(doc.propiedad("__navegador__", "ocultos", []))
     return ([entrada.cuerpo(c) for c in op.p["objetivos"]] or
-            [c for c in entrada.cuerpos.values() if c.tipo == "solido" and not es_patron_plano(c)
+            [c for c in entrada.cuerpos.values() if c.tipo == "solido"
              and c.id not in ocultos and c.componente not in ocultos])
 
 

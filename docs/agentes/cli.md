@@ -91,7 +91,7 @@ delete_parameter  parametros  M  Borra un parámetro que no use ningún paso ni 
 4 herramienta(s). M = modifica el documento. Detalle: omnicad describe <herramienta>
 ```
 
-- `--group G` (`-g`): solo un grupo (`documento`, `parametros`, `boceto`, `vectores`, `solido`, `chapa`, `malla`, `ensamble`, `material`, `inspeccion`, `animacion`, `dibujo`, `render`, `avanzado`, `grafo`, `asistente`, `dev`).
+- `--group G` (`-g`): solo un grupo (`documento`, `parametros`, `boceto`, `vectores`, `solido`, `malla`, `ensamble`, `material`, `inspeccion`, `animacion`, `dibujo`, `render`, `avanzado`, `grafo`, `asistente`, `dev`).
 - `--json`: lista de `{nombre, grupo, modifica, descripcion}`.
 - `--markdown`: el catálogo entero como Markdown. Así se genera [herramientas.md](herramientas.md). Se combina con `--output ruta.md` (`-o`), que escribe en UTF-8 con saltos `\n`. No se combina con `--group` ni `--json`.
 
@@ -190,7 +190,7 @@ Soporte  (pieza.omnicad)
 
 ### export
 
-Exporta cuerpos (`export`); el formato sale de la extensión: `.stl`, `.obj`, `.3mf`, `.ply`, `.step`, `.stp`, `.iges`, `.igs`, `.brep`, `.glb`, `.gltf`; `.dxf` exporta el patrón plano de un cuerpo de chapa.
+Exporta cuerpos (`export`); el formato sale de la extensión: `.stl`, `.obj`, `.3mf`, `.ply`, `.step`, `.stp`, `.iges`, `.igs`, `.brep`, `.glb`, `.gltf`.
 
 ```
 $ omnicad export pieza.omnicad pieza.stl

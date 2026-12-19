@@ -226,7 +226,7 @@ def test_ningun_panel_del_catalogo_desborda_en_horizontal(app_qt):  # noqa: F811
     for clave, clase in sorted(CATALOGO.items()):
         try:
             panel, *_ = _panel(clase(), doc, {})
-        except Exception:  # noqa: BLE001 — los que piden otro contexto (malla, chapa…) los cubre el inventario de la ventana
+        except Exception:  # noqa: BLE001 — los que piden otro contexto (malla…) los cubre el inventario de la ventana
             continue
         panel.show()
         QApplication.processEvents()

@@ -149,12 +149,12 @@ def test_macro_de_eje_ofrece_diametro_y_largo_de_cada_tramo(datos):
     assert _volumen(corto) == pytest.approx(normal + 3.141592653589793 * 5 ** 2 * 15, rel=1e-3)
 
 
-def test_chapa_y_restriccion_ya_ofrecen_sus_medidas(datos):
-    """B-1168: la chapa (`_OpChapa`) y la restricción de ensamble heredan `claves_modelo` y ya salían como campos."""
+def test_la_restriccion_ya_ofrece_sus_medidas(datos):
+    """B-1168: la restricción de ensamble hereda `claves_modelo` y ya salía como campo."""
     from types import SimpleNamespace
 
     from omnicad.timeline.operaciones import clase_operacion
-    for tipo, esperado in (("pestana", "distancia"), ("plegar", "angulo"), ("restriccion", "desfase")):
+    for tipo, esperado in (("restriccion", "desfase"),):
         op = clase_operacion(tipo)("p1")
         macro = sdk_macros.desde_pasos(SimpleNamespace(operaciones=[op]), ["p1"], "x")
         assert esperado in {c["param"] for c in macro["campos"]}, (tipo, macro["campos"])

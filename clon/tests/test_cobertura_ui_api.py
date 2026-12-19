@@ -54,11 +54,6 @@ HERRAMIENTAS = {
     "invertir_normal_malla": "reverse_mesh_normals", "separar_malla": "separate_mesh", "escalar_malla": "scale_mesh",
     "convertir_malla": "convert_mesh", "vaciado_malla": "shell_mesh", "seccion_malla": "create_mesh_section_sketch",
     "crear_grupo_caras": "create_face_group", "borrar_rellenar_malla": "erase_and_fill_mesh",
-    # --- cinta DISEÑO › CHAPA
-    "pestana": "create_base_flange", "pestana_contorno": "create_contour_flange", "dobladillo": "create_hem",
-    "convertir_chapa": "convert_to_sheet_metal", "plegar": "fold", "desplegar": "unfold", "replegar": "refold",
-    "desgarro": "rip", "unir_plegando": "join_by_bend", "patron_plano": "create_flat_pattern",
-    "exportar_dxf_chapa": "export_flat_pattern_dxf", "reglas_chapa": "list_sheet_metal_rules",
     # --- pestaña contextual BOCETO
     "sk_linea": "draw_line", "sk_rectangulo": "draw_rectangle", "sk_circulo": "draw_circle",
     "sk_circulo_2t": "draw_tangent_circle", "sk_circulo_3t": "draw_tangent_circle", "sk_arco": "draw_arc",
@@ -134,7 +129,7 @@ HERRAMIENTAS = {
     "plano_perpendicular": "create_construction_plane", "plano_dos_aristas": "create_construction_plane",
     "plano_tres_puntos": "create_construction_plane", "plano_ruta": "create_construction_plane",
     "fijacion": "insert_fastener", "calibracion_holguras": "create_clearance_test", "lienzo": "insert_canvas", "operacion_base": "create_base_feature",
-    "activar_patron_plano": "set_flat_pattern_view", "invertir_seleccion": "select_bodies",
+    "invertir_seleccion": "select_bodies",
     "seleccion_nombre": "select_bodies", "seleccion_tamano": "select_bodies",
     "seleccion_limite": "select_by_boundary", "seleccion_semilla": "select_by_seed_and_boundary",
     "conjunto_seleccion": "manage_selection_sets", "elegir_conjunto": "manage_selection_sets",

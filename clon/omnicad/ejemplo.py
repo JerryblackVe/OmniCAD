@@ -10,7 +10,6 @@ from .nucleo import referencias as refs
 from .restricciones import Boceto
 from .timeline.documento import Documento
 from .timeline.operaciones import OpBoceto, OpCombinar, OpExtrusion, OpPrimitiva, OpRevolucion
-from .timeline.ops_chapa import OpPestana
 from .timeline.ops_modificar import OpVaciado
 
 
@@ -121,13 +120,13 @@ def crear_brida():
 
 
 def crear_escuadra():
+    """Perfil en L (60 × 40 mm, pared de 3 mm) extruido 30 mm."""
     doc = Documento()
     b = Boceto()
-    lineas = [b.agregar_linea((0, 40), (0, 0)), b.agregar_linea((0, 0), (60, 0))]
-    sk = OpBoceto(doc.nuevo_id(), "Boceto perfil", plano="XZ", boceto=b)
-    doc.agregar(sk)
-    doc.agregar(OpPestana(doc.nuevo_id(), "Escuadra", tipo="contorno", distancia="30 mm",
-                          curvas=[{"tipo": "curva_boceto", "boceto": sk.id, "curva": i} for i in lineas]))
+    puntos = [(0, 0), (60, 0), (60, 3), (3, 3), (3, 40), (0, 40)]
+    for a, c in zip(puntos, puntos[1:] + puntos[:1], strict=True):
+        b.agregar_linea(a, c)
+    _extruir_dibujo(doc, "Escuadra", b, "30 mm")
     return doc
 
 
@@ -138,7 +137,7 @@ EJEMPLOS = {
     "placa": ("Placa con agujeros", "Un dibujo y se le da espesor.", crear_placa),
     "caja": ("Caja vaciada", "Un bloque hueco con pared de 2 mm.", crear_caja),
     "brida": ("Brida", "Disco, cuello y seis agujeros.", crear_brida),
-    "escuadra": ("Escuadra de chapa", "Una chapa doblada en L.", crear_escuadra),
+    "escuadra": ("Escuadra", "Un perfil en L extruido.", crear_escuadra),
 }
 
 

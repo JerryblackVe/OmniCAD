@@ -70,7 +70,7 @@ def test_b535_ninguna_pestana_queda_cortada(ventana, ancho, alto, con_boceto):
         ventana.cinta.mostrar_contextual("BOCETO")
     QTest.qWait(50)
     visibles = [b for b in ventana.cinta.pestanas + list(ventana.cinta.contextuales.values()) if b.isVisible()]
-    assert len(visibles) == (8 if con_boceto else 7)
+    assert len(visibles) == (7 if con_boceto else 6)
     for b in visibles:
         assert b.text() == b.toolTip() and "…" not in b.text(), (ancho, b.text())
         assert b.width() >= b.fontMetrics().horizontalAdvance(b.text()), (ancho, b.text(), b.width())
@@ -83,4 +83,4 @@ def test_b535_si_ni_con_el_relleno_chico_entran_recorta_el_final_y_guarda_el_nom
     sobra = sum(b.ancho_entero() for b in cinta.pestanas) - (cinta.pila.width() - 6 * 6)
     for b in cinta.pestanas:
         assert b.text().startswith(b.toolTip()[:4]) and (b.text() == b.toolTip() or b.text().endswith("…")), b.text()
-        assert (b.text() == b.toolTip()) == (sobra <= 0)
+    assert any(b.text() != b.toolTip() for b in cinta.pestanas) == (sobra > 0)   # recorta solo lo que hace falta

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Cinta de comandos al estilo de Fusion 360: selector de espacio de trabajo ("DISEÑO ▾"), pestañas
-(SÓLIDO, SUPERFICIE, MALLA, CHAPA, PLÁSTICO, ADMINISTRAR, UTILIDADES) y, en cada pestaña, grupos
+(SÓLIDO, SUPERFICIE, MALLA, PLÁSTICO, ADMINISTRAR, UTILIDADES) y, en cada pestaña, grupos
 con botones grandes y un título desplegable ("CREAR ▾", "MODIFICAR ▾", …).
 
 La estructura de los menús reproduce la que se ve en las capturas de Fusion que pasó el usuario; los
@@ -23,7 +23,7 @@ from .iconos import icono
 
 # Los grupos y las pestañas viven en cinta_datos.py (separado para que este archivo no pase las 1000 líneas);
 # se re-exportan acá porque el resto de la app y las pruebas los leen como `cinta.*`.
-from .cinta_datos import (ADMINISTRAR, ANCHO_SOLO_ICONO, BOCETO, CHAPA, COMPARTIDOS, CONFIGURAR, CONSTRUIR,  # noqa: F401
+from .cinta_datos import (ADMINISTRAR, ANCHO_SOLO_ICONO, BOCETO, COMPARTIDOS, CONFIGURAR, CONSTRUIR,  # noqa: F401
                          CONTEXTUALES, ENSAMBLAR, ESPACIOS, ESPACIO_GRUPOS, FAVORITAS, HOLGURA_CINTA, INSPECCIONAR,
                          INSERTAR, LARGO_RENGLON, MALLA, PESTANAS, PLASTICO, SELECCIONAR, SOLIDO, SUPERFICIE, UTILIDADES)
 

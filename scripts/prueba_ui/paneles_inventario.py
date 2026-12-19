@@ -22,7 +22,7 @@ s, ids = escena.construir()
 
 
 def ampliar(nombre, **args):
-    """Suma a la escena lo que piden los comandos de malla, chapa plegada y ensamble (un paso que falla no corta)."""
+    """Suma a la escena lo que piden los comandos de malla y ensamble (un paso que falla no corta)."""
     r = api.llamar(s, nombre, args)
     if not r["ok"]:
         print(f"[escena] {nombre} no se pudo: {str(r)[:160]}", flush=True)
@@ -31,11 +31,6 @@ def ampliar(nombre, **args):
 
 ampliar("create_box", length=20, width=20, height=20, x=-300)
 ampliar("tessellate", bodies=ids["caja"], refinement="low", keep_original=True)
-ampliar("create_sketch", name="Chapa", plane="XY")
-ampliar("draw_rectangle", sketch="Chapa", x1=300, y1=0, x2=340, y2=30)
-chapa = ampliar("create_base_flange", sketch="Chapa")
-if chapa["ok"]:
-    ampliar("create_edge_flange", body=chapa["result"]["bodies_created"][0]["id"], edges=">Y and >Z", height=15)
 ampliar("create_sketch", name="Trabajo", plane="XY")          # los comandos de boceto exigen un boceto abierto (B-382)
 ampliar("draw_line", sketch="Trabajo", start_x=2, start_y=3, end_x=8, end_y=3)
 ampliar("create_component", bodies=[ids["cil"]], name="CompA")

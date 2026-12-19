@@ -25,10 +25,10 @@ MODOS = ("explicar", "mostrar", "guiar", "hacer")
 PERMISOS = ("cada_paso", "una_vez", "nunca")
 # El catálogo dice que no modifican el documento, pero escriben en disco, tocan la biblioteca del usuario o la ventana.
 CON_EFECTOS = {
-    "save_document", "export", "export_mesh", "export_drawing", "export_flat_pattern_dxf", "export_animation_video",
+    "save_document", "export", "export_mesh", "export_drawing", "export_animation_video",
     "export_hidden_line_svg", "export_sketch", "export_parameters", "export_workspace", "get_bill_of_materials", "render_image",
-    "run_graph", "discard_recoverable_document", "define_material", "delete_material", "create_sheet_metal_rule",
-    "delete_sheet_metal_rule", "add_font_folder", "decal_view", "set_browser_visibility", "sketch_view",
+    "run_graph", "discard_recoverable_document", "define_material", "delete_material",
+    "add_font_folder", "decal_view", "set_browser_visibility", "sketch_view",
     "create_plastic_rule", "delete_plastic_rule", "manage_command_presets",
     "open_document_tab", "switch_document_tab", "close_document_tab",
     "install_native_plugin", "update_native_plugin", "uninstall_native_plugin", "start_plugin_task", "cancel_plugin_task", "cancel_plugin_job",

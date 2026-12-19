@@ -24,8 +24,8 @@ def test_coser_rechaza_una_tolerancia_tan_grande_como_la_pieza():
         sf.bordes_de_costura(_tubo(), 1e6)                           # la tabla del panel e inspect_stitch, igual
 
 
-def test_una_chapa_plana_con_ruido_en_z_no_frena_la_costura():
-    """Una chapa importada con 0,0001 mm de ruido en Z cuenta como plana: el tope sale de 60×40, no de 0,0001."""
+def test_una_placa_plana_con_ruido_en_z_no_frena_la_costura():
+    """Una placa importada con 0,0001 mm de ruido en Z cuenta como plana: el tope sale de 60×40, no de 0,0001."""
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakePolygon, BRepBuilderAPI_MakeFace
     from OCP.gp import gp_Pnt
     def parche(x0, x1, z):

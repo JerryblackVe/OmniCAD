@@ -4,7 +4,6 @@ from pathlib import Path
 from typing import Literal
 
 from ..io_archivos import exportar as ex
-from ..timeline.ops_chapa import cuerpos_del_modelo
 from ..timeline.ops_ensamblar import cuerpos_ocultos
 from .errores import error
 from .registro import herramienta
@@ -14,7 +13,7 @@ from .sesion import borrar_carpetas, crear_carpeta
 def cuerpos_a_exportar(sesion, include_hidden):
     """Los cuerpos del modelo (sin patrones planos) que se exportan cuando no se nombran: solo los visibles (B-942)."""
     estado = sesion.doc.estado_final
-    todos = cuerpos_del_modelo(estado)
+    todos = list(estado.cuerpos.values())
     if include_hidden:
         return todos
     ocultos = cuerpos_ocultos(estado, sesion.doc.propiedad("__navegador__", "ocultos", []))

@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QApplication, QToolButton  # noqa: E402
 
 from omnicad.ui.cinta import Cinta  # noqa: E402
 
-PLASTICO, SOLIDO = 4, 0        # índices en PESTANAS
+PLASTICO, SOLIDO = 3, 0        # índices en PESTANAS
 
 
 class _Acciones(dict):

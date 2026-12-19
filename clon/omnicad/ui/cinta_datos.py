@@ -141,17 +141,6 @@ SUPERFICIE = [
         _i("Mover/copiar", "mover_copiar"), _i("Alinear", "alinear"), _i("Apoyar en el plano", "apoyar"), _i("Repartir", "repartir"), _i("Suprimir", "suprimir"), SEP,
         _i("Aspecto", "aspecto"), _i("Cambiar parámetros", "parametros"), _i("Calcular todo", "calcular")]),
 ] + COMPARTIDOS
-CHAPA = [
-    ("CREAR", ["boceto", "pestana", "pestana_contorno", "dobladillo"], [
-        _i("Crear boceto", "boceto"), SEP, _i("Pestaña", "pestana"), _i("Pestaña de contorno", "pestana_contorno"),
-        _i("Pestaña solevada", ico="pestana_solevada"), _i("Dobladillo", "dobladillo"), SEP, _i("Convertir a chapa", "convertir_chapa")]),
-    ("MODIFICAR", ["plegar", "desplegar", "patron_plano"], [
-        _i("Plegar", "plegar"), _i("Desplegar", "desplegar"), _i("Volver a plegar caras", "replegar"),
-        _i("Desgarro", "desgarro"), _i("Unir plegando", "unir_plegando"), _i("Cierre de esquina", ico="cierre_esquina"), SEP,
-        _i("Patrón plano", "patron_plano"), _i("Activar patrón plano", "activar_patron_plano"),
-        _i("Exportar patrón plano a DXF", "exportar_dxf_chapa"), SEP,
-        _i("Reglas de chapa", "reglas_chapa")]),
-] + COMPARTIDOS
 PLASTICO = [
     ("CONFIGURACIÓN", ["asignar_regla_plastico"], [
         _i("Asignar regla de plástico", "asignar_regla_plastico"),
@@ -202,6 +191,6 @@ ESPACIO_GRUPOS = temas.ESPACIO_2   # aire entre grupos-tarjeta desde la escala d
 HOLGURA_CINTA = 8         # la suma de los sizeHint de los grupos queda hasta ~17 px corta frente al layout real
 
 FAVORITAS = ("SÓLIDO", "FAVORITAS")      # P-164: la sección que cada persona llena desde Preferencias › Cinta
-PESTANAS = [("SÓLIDO", SOLIDO), ("SUPERFICIE", SUPERFICIE), ("MALLA", MALLA), ("CHAPA", CHAPA),
+PESTANAS = [("SÓLIDO", SOLIDO), ("SUPERFICIE", SUPERFICIE), ("MALLA", MALLA),
             ("PLÁSTICO", PLASTICO), ("ADMINISTRAR", ADMINISTRAR), ("UTILIDADES", UTILIDADES)]
 ESPACIOS = ["DISEÑO", "RENDERIZAR", "ANIMACIÓN", "SIMULACIÓN", "DIBUJO"]

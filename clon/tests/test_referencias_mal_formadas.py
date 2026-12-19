@@ -60,8 +60,6 @@ MALOS = [
     ("coser", {"cuerpos": [{"tipo": "cara", "cuerpo": "op1.c1", "firma": {"geom": "plano"}}]}, "cuerpos[0]"),
     ("quitar", {"cuerpos": [{"cuerpo": "op1.c1"}]}, "cuerpos[0]"),
     ("extrusion", {"boceto": ["x"], "perfiles": [{"firma": []}]}, "boceto"),
-    ("convertir_chapa", {"cara": "basura"}, "cara"),
-    ("convertir_chapa", {"ajustes": "basura"}, "ajustes"),
     ("plano", {"refs": ["basura"]}, "refs[0]"),
     ("plano", {"base": {"tipo": "plano", "id": "XY"}}, "base"),
 ]
