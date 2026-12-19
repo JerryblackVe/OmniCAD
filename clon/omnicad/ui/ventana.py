@@ -2724,7 +2724,7 @@ class VentanaPrincipal(QMainWindow):
             for perfil in br.perfiles:
                 if id(perfil) in huecos:
                     continue
-                s, ok = self.visor.puntos_pantalla(self.visor._tris_de_perfil(perfil).reshape(-1, 3))
+                s, ok = self.visor.puntos_pantalla(self.visor._tris_de_perfil(perfil, br).reshape(-1, 3))
                 dentro = dentro_del_poligono(s[ok], poligono) if ok.any() else np.zeros(0, bool)
                 if len(dentro) and (dentro.any() if cruce else dentro.all()):
                     hits.append(hit_desde_ref({"tipo": "perfil", "boceto": br.op_id,
@@ -3022,9 +3022,32 @@ class VentanaPrincipal(QMainWindow):
     def _actualizar_sugerencias(self):
         """La tira de comandos sugeridos (PL5): solo con algo elegido y sin un comando ni un boceto abiertos."""
         libre = self.panel is None and not self.modo_boceto.activo and self._limpia is None
-        self.tira.mostrar_para(tipos_de_seleccion(self.seleccion) if libre else set())
+        self.tira.mostrar_para(tipos_de_seleccion(self.seleccion) if libre else set(),
+                               self._botones_relieve() if libre else ())
         self.barras.mostrar(libre, self.prefs.q, cinta_personal.ocultas(self.tira.catalogo))
         self.area.reubicar()
+
+    def _botones_relieve(self):
+        """P-76 F2: con un perfil de un boceto sobre una cara curva elegido, la tira ofrece «Relieve» y «Grabado» (abren el
+        Repujado con ese perfil y esa cara, envuelto, para ver la previa)."""
+        perfiles = [h for h in self.seleccion if h.get("tipo") == "perfil"]
+        if not perfiles:
+            return ()
+        estado = self.doc.estado_final
+        envuelto = next((br.envuelto for h in perfiles if (br := estado.bocetos.get((h.get("ref") or {}).get("boceto")))
+                         is not None and br.envuelto), None)
+        if envuelto is None or "repujado" not in self.acciones:
+            return ()
+        icono = self.acciones["repujado"].icon()
+        return [(clave, titulo, icono, f"{titulo} sobre la cara curva, con vista previa.",
+                 lambda _=False, t=tipo: self._repujar_envuelto(t, perfiles, envuelto["cara"]))
+                for clave, titulo, tipo in (("relieve_envuelto", "Relieve", "relieve"), ("grabado_envuelto", "Grabado", "grabado"))]
+
+    def _repujar_envuelto(self, tipo, perfiles, cara):
+        from .comando import hit_desde_ref
+        from .comandos.crear import Repujado
+        self.ejecutar_comando(Repujado(), valores={"tipo": tipo, "perfiles": perfiles, "envolver": True,
+                                                    "caras": [hit_desde_ref(cara, self.doc.estado_final)]})
 
     def _ver_barra(self, tipo, visible=None):
         """P-430: abre o cierra la barra de un plugin (None: al revés de como está) y lo recuerda."""
@@ -4091,13 +4114,13 @@ class VentanaPrincipal(QMainWindow):
                 self.visor.set_modo(None)
 
     def crear_boceto(self):
-        self._elegir_plano("boceto", "Seleccione un plano o una cara plana   (Esc: cancelar)")
+        self._elegir_plano("boceto", "Seleccione un plano o una cara   (Esc: cancelar)")
 
-    def _boceto_nuevo(self, plano, cara):
+    def _boceto_nuevo(self, plano, cara, ancla=None):
         """Boceto vacío. Sobre una cara arranca con sus aristas proyectadas y asociadas a ella (Fusion: Auto Project
-        Edges): si la cara cambia, esas aristas la siguen."""
+        Edges): si la cara cambia, esas aristas la siguen. Sobre una cara curva (`ancla`) arranca vacío: el plano es su hoja."""
         b = Boceto()
-        if cara is not None:
+        if cara is not None and ancla is None:
             try:
                 prims, puntos = ent.proyectar_entidad(ent.resolver(cara, self.doc.estado_final), plano)
             except ent.ErrorReferencia:
@@ -4121,11 +4144,12 @@ class VentanaPrincipal(QMainWindow):
         proposito = self._eleccion
         self._cancelar_eleccion()
         if proposito == "boceto":
-            self._iniciar_boceto(self._boceto_nuevo(hit["plano"], hit.get("cara_ref")), hit["plano"],
-                                 {"op": None, "plano": hit["ref"], "marco": hit["marco"], "cara": hit.get("cara_ref")})
+            self._iniciar_boceto(self._boceto_nuevo(hit["plano"], hit.get("cara_ref"), hit.get("ancla")), hit["plano"],
+                                 {"op": None, "plano": hit["ref"], "marco": hit["marco"], "cara": hit.get("cara_ref"),
+                                  "ancla": hit.get("ancla")})
         elif proposito and proposito.startswith("redefinir:"):
             from .acciones_navegador import llamar
-            params = {"plano": hit["ref"], "marco": hit.get("marco"), "cara": hit.get("cara_ref")}
+            params = {"plano": hit["ref"], "marco": hit.get("marco"), "cara": hit.get("cara_ref"), "ancla": hit.get("ancla")}
             llamar(self, "edit_feature", feature=proposito.split(":", 1)[1], params=params)
 
     def _nombre_nuevo(self, clase, base):
@@ -4170,7 +4194,7 @@ class VentanaPrincipal(QMainWindow):
         antes = {} if op is None else parametros_de_textos(op.boceto)
         sueltos = [t for t in antes if t not in boceto.curvas] or alturas_sueltas(boceto)
         nueva = (OpBoceto(datos.get("id") or self.doc.nuevo_id(), self._nombre_nuevo(OpBoceto, "Boceto"), plano=datos["plano"],
-                          marco=datos["marco"], cara=datos.get("cara"), boceto=boceto) if op is None
+                          marco=datos["marco"], cara=datos.get("cara"), ancla=datos.get("ancla"), boceto=boceto) if op is None
                  else OpBoceto(op.id, op.nombre, op.suprimida, boceto=boceto, **op.p))
         cambiar = (lambda: self._agregar(nueva)) if op is None else (lambda: self._reemplazar(nueva))
         cambio = []

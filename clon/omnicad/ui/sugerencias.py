@@ -64,23 +64,27 @@ class TiraSugerencias(QFrame):
         lay.setSpacing(4)
         self.hide()
 
-    def mostrar_para(self, tipos):
-        """Arma los botones de los `tipos` elegidos (conjunto vacío = ocultar). Devuelve las claves mostradas."""
-        claves = comandos_sugeridos(tipos, self.acciones, catalogo=self.catalogo)
+    def mostrar_para(self, tipos, a_medida=()):
+        """Arma los botones de los `tipos` elegidos (conjunto vacío = ocultar). Devuelve las claves mostradas.
+        `a_medida` (P-76): [(clave, título, ícono, globo, función)] que van en lugar de los de los tipos (el perfil de un
+        boceto sobre una cara curva ofrece «Relieve» y «Grabado» en vez de Extruir y Revolución)."""
+        claves = [m[0] for m in a_medida] or comandos_sugeridos(tipos, self.acciones, catalogo=self.catalogo)
         if claves != self.claves:
             self.claves = claves
             lay = self.layout()
             while lay.count():
                 lay.takeAt(0).widget().deleteLater()
+            hechos = {m[0]: m for m in a_medida}
             for clave in claves:
-                a = self.acciones[clave]
+                a = self.acciones.get(clave)
+                _, titulo, icono, globo, funcion = hechos.get(clave) or (clave, a.property("titulo"), a.icon(), a.toolTip(), a.trigger)
                 b = QToolButton(self)
-                b.setText(a.property("titulo"))
-                b.setIcon(a.icon())
+                b.setText(titulo)
+                b.setIcon(icono)
                 b.setIconSize(QSize(18, 18))
                 b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-                b.setToolTip(a.toolTip())
-                b.clicked.connect(a.trigger)
+                b.setToolTip(globo)
+                b.clicked.connect(funcion)
                 lay.addWidget(b)
         self.setVisible(bool(claves))
         self.adjustSize()
