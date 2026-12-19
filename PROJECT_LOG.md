@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-19 · B-1369.** `list_vector_object_parts` a LEE y `solver_journal_*` a NUNCA en `api/permisos_plugin.py`; `test_b1304_permisos_herramientas` 33 OK.
 - **2026-12-19 · P-76 F2 (lista de control, ⚠ cerrados).** Repujado: 5 campos a la vista y el resto en «Más opciones» (`crear.py`, `test_repujado_cinco_campos`); capturas en tema claro y letra 150 % sin cortes (panel Repujado y paleta con «Dibujar sobre la pieza»). Altas B-1369 y B-1370 (rojos de `main`).
 - **2026-12-19 · B-1368.** `edit_feature` acepta volver un campo de referencia a su valor por defecto (`cara: null`, `ancla: null`): «Redefinir plano» de un boceto sobre cara (plana o curva) a XY ya anda. `test_b1368_redefinir_plano_desde_cara` 4 OK, ruff limpio.
 - **2026-12-19 · P-76 F2 (Parcial).** Tocar un cilindro o cono en «Crear boceto»; dibujo envuelto en vivo (rojo = fuera), relleno y resalte sobre la cara, tira Relieve/Grabado. `test_p76_f2_interfaz` 13 OK, capturas con GL por software. Falta captura de Windows (E11). B-1368 alta.

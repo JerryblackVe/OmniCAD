@@ -24,7 +24,7 @@ LEE = frozenset("""
     get_drawing_geometry get_drawing_image get_entity_origin get_face_grid get_guide get_mesh_info get_parameter_units
     get_parameters get_physical_properties get_plugin_capabilities get_plugin_job get_plugin_overlays
     get_profile_sketches get_properties get_recipe get_render_scene get_scene_info get_selection get_sheet_metal_info
-    get_sketch get_sketch_organization get_spline_curvature get_storyboard get_timeline get_vector_objects
+    get_sketch get_sketch_organization get_spline_curvature get_storyboard get_timeline get_vector_objects list_vector_object_parts
     get_vector_regions get_viewport_image infer_sketch_snap infer_sketch_snap_3d inspect_stitch list_appearances
     list_examples list_fonts list_graph_nodes list_icon_packs list_materials list_operation_types list_plastic_rules
     list_plugin_showcase list_plugins list_render_environments list_sheet_metal_rules list_storyboards list_themes
@@ -114,7 +114,7 @@ NUNCA = frozenset("""
     retry_plugin_task run_bench run_checks run_macro send_plugin_input set_assistant_config set_icon_pack
     set_plugin_data set_plugin_settings set_preference set_project_instructions set_ribbon_section set_shortcut
     set_theme set_tool_suggestions set_tool_visibility set_usage_logging start_plugin_optimization start_plugin_task
-    switch_document_tab test_plugin uninstall_native_plugin update_native_plugin visualize_plugin_data
+    solver_journal_replay solver_journal_start solver_journal_stop switch_document_tab test_plugin uninstall_native_plugin update_native_plugin visualize_plugin_data
 """.split())
 
 
