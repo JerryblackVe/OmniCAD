@@ -1,12 +1,13 @@
 # -*- coding: utf-8 -*-
 """Piezas comunes de la CLI: salida, argumentos y sesión. Todo import pesado (`omnicad.api`) es perezoso."""
-import difflib
 import json
 import os
 import re
 import sys
 import tempfile
 from pathlib import Path
+
+from ..parecidos import cercanos
 
 LIMITE_TEXTO = 1500   # el texto humano de un resultado se recorta acá (con --json sale entero)
 
@@ -66,7 +67,7 @@ def exigir_herramienta(nombre, indice):
         raise UsoError(f"'{nombre}' no sirve en la CLI: el trabajo se corta cuando termina el proceso.",
                        [SOLO_EN_VIVO[nombre]])
     if nombre not in indice:
-        parecidas = difflib.get_close_matches(nombre, list(indice), n=3)
+        parecidas = cercanos(nombre, list(indice), n=3)
         raise UsoError(f"No existe la herramienta '{nombre}'.",
                        [f"¿Quisiste decir: {', '.join(parecidas)}?"] if parecidas
                        else ["`omnicad tools` lista las herramientas."])

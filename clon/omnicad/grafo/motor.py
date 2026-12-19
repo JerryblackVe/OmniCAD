@@ -31,7 +31,6 @@ sus valores): al cambiar una entrada solo se recalcula lo que está aguas abajo.
 Sin Qt y sin OpenCascade (los nodos de geometría lo importan recién al cargarse el catálogo).
 """
 import copy
-import difflib
 import hashlib
 import heapq
 import json
@@ -41,6 +40,7 @@ import time
 from collections import Counter, OrderedDict
 from dataclasses import dataclass, field
 
+from ..parecidos import cercanos
 from ..timeline.parametros import ErrorExpresion, nombres_usados
 from .arbol import (MODIFICADORES, MODOS_EMPAREJADO, Arbol, ErrorArbol, Ruta, aplicar_modificador, cantidad_vueltas,
                     emparejar, emparejar_ramas)
@@ -176,7 +176,7 @@ class Grafo:
         otros nodos se validan en `validar`)."""
         d = definicion(tipo) if isinstance(tipo, str) else None
         if d is None:
-            parecidos = difflib.get_close_matches(str(tipo), list(catalogo()), n=3)
+            parecidos = cercanos(str(tipo), list(catalogo()), n=3)
             raise ErrorGrafo(f"Tipo de nodo desconocido: «{tipo}».",
                              *([f"¿Quisiste decir: {', '.join(parecidos)}?"] if parecidos else []), PISTA_CATALOGO)
         if id is None:
@@ -251,7 +251,7 @@ class Grafo:
             return hallados[0]
         if hallados:
             raise ErrorGrafo(f"Hay {len(hallados)} nodos llamados «{ref}»: {', '.join(n.id for n in hallados)}.")
-        parecidos = difflib.get_close_matches(str(ref), list(self.nodos) + [n.nombre for n in self.nodos.values() if n.nombre], n=3)
+        parecidos = cercanos(str(ref), list(self.nodos) + [n.nombre for n in self.nodos.values() if n.nombre], n=3)
         raise ErrorGrafo(f"No existe el nodo «{ref}».", *([f"¿Quisiste decir: {', '.join(parecidos)}?"] if parecidos else []))
 
     # ------------------------------------------------------------ estructura
@@ -265,7 +265,7 @@ class Grafo:
             resueltas = []
             for origen, sal in fuentes:
                 if origen not in self.nodos:
-                    parecidos = difflib.get_close_matches(origen, list(self.nodos), n=3)
+                    parecidos = cercanos(origen, list(self.nodos), n=3)
                     raise ErrorGrafo(f"El cable de «{nodo.id}.{puerto}» viene de «{origen}», que no existe.",
                                      *([f"¿Quisiste decir: {', '.join(parecidos)}?"] if parecidos else []), PISTA_CABLE)
                 d = definicion(self.nodos[origen].tipo)
@@ -350,7 +350,7 @@ class Grafo:
             if clave in self.nodos:
                 raise ErrorGrafo(f"«{clave}» no es un nodo de entrada: para cambiar una de sus entradas usá "
                                  f"«{clave}.<entrada>».")
-            parecidos = difflib.get_close_matches(clave, nombres, n=3)
+            parecidos = cercanos(clave, nombres, n=3)
             raise ErrorGrafo(f"El grafo no tiene la entrada «{clave}».",
                              f"Entradas del grafo: {', '.join(nombres) or '(ninguna)'}.",
                              *([f"¿Quisiste decir: {', '.join(parecidos)}?"] if parecidos else []),

@@ -272,3 +272,21 @@ def test_r3_final_la_pista_de_un_argumento_enorme_manda_a_save_document():
     s = api.Sesion()
     r = api.llamar(s, "apply_recipe", {"recipe": {"operaciones": [0] * 2_000_001}})
     assert not r["ok"] and any("save_document" in p and "open_document" in p for p in r["pistas"])
+
+
+def test_r3_final_el_grafo_y_la_cli_tampoco_buscan_parecidos_en_un_texto_largo():
+    """Opus (revisión de f0382d55): `run_graph` con un tipo de nodo de 60 MB tardaba 5,3 s y pedía 2,2 GB."""
+    import time
+    from pathlib import Path
+    s = api.Sesion()
+    largo = "x" * 60_000_000
+    t0 = time.perf_counter()
+    r = api.llamar(s, "run_graph", {"graph": {"nodos": [{"id": "a", "tipo": largo}]}})
+    assert not r["ok"] and len(r["mensaje"]) <= 2001
+    r = api.llamar(s, "run_graph", {"graph": {"nodos": [{"id": "a", "tipo": "numero", "entradas": {"valor": {"de": largo + ".valor"}}}]}})
+    assert not r["ok"] and len(r["mensaje"]) <= 2001
+    assert time.perf_counter() - t0 < 3
+    cuerpo = Path(__file__).resolve().parent.parent / "omnicad"
+    sueltos = [str(p.relative_to(cuerpo)) for p in cuerpo.rglob("*.py")
+               if "difflib.get_close_matches" in p.read_text(encoding="utf-8") and p.name != "parecidos.py"]
+    assert not sueltos, f"usá omnicad.parecidos.cercanos (tope de letras): {sueltos}"
