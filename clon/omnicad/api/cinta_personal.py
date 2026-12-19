@@ -17,9 +17,10 @@ from .catalogo_atajos import CATALOGO as COMANDOS
 from .catalogo_cinta import SECCIONES
 
 # P-570: «Patrón» lo reemplaza el plugin de fábrica Patrones PRO. Estos comandos siguen registrados (editar los pasos viejos,
-# la API, el MCP y la CLI) pero ya no se ofrecen: ni cinta, ni buscador, ni lista de la cinta o de los atajos. «Patrón
-# circular» queda porque Superficie › Crear todavía lo usa.
-OCULTOS_DE_FABRICA = frozenset({"patron_rectangular_3d", "patron_ruta", "patron_puntos", "multitransformar"})
+# la API, el MCP y la CLI) pero ya no se ofrecen: ni cinta, ni buscador, ni lista de la cinta o de los atajos. P-572: «Patrón
+# circular» (el de Superficie › Crear) también.
+OCULTOS_DE_FABRICA = frozenset({"patron_rectangular_3d", "patron_circular_3d", "patron_ruta", "patron_puntos",
+                                "multitransformar"})
 MAXIMO = 8          # botones grandes por sección: con más, la cinta no entra en una pantalla de 1024 px
 
 # Comandos sugeridos según lo elegido (PL5), por contexto y en orden de prioridad. «cara_plana» además de «cara».

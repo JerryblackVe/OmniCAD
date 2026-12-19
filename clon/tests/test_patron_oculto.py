@@ -12,7 +12,7 @@ from omnicad import api, sdk, sdk_fabrica  # noqa: E402
 from omnicad.api import cinta_personal as cp  # noqa: E402
 from omnicad.ui import busqueda_comandos  # noqa: E402
 from omnicad.ui.cinta import Cinta  # noqa: E402
-from omnicad.ui.cinta_datos import SOLIDO  # noqa: E402
+from omnicad.ui.cinta_datos import SOLIDO, SUPERFICIE  # noqa: E402
 
 PLUGIN = "plugin_patrones_pro__patron_v1"
 
@@ -83,3 +83,9 @@ def test_un_documento_viejo_con_patron_y_multitransformacion_sigue_abriendo(tmp_
     assert api.llamar(otra, "open_document", {"path": ruta})["ok"]
     assert {op.TIPO for op in otra.doc.operaciones} >= {"patron", "multitransformar"}
     assert len(otra.doc.estado_final.cuerpos) == len(s.doc.estado_final.cuerpos) > 3
+
+
+def test_p572_superficie_crear_tampoco_ofrece_patron_circular():
+    assert "patron_circular_3d" in cp.OCULTOS_DE_FABRICA and not cp.existe("patron_circular_3d")
+    assert not any(c in cp.OCULTOS_DE_FABRICA for _t, r, _items in SUPERFICIE for c in r)
+    assert not set(_claves(i for _t, _r, items in SUPERFICIE for i in items)) & cp.OCULTOS_DE_FABRICA
