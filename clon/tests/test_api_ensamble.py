@@ -518,3 +518,24 @@ def test_b515_estudio_propaga_error_del_paso():
     llamar(s, "create_joint", origin1="<Z", body1=bloque, origin2=">Z", body2=base, joint_type="revolute")
     r = falla(s, "motion_study", "OPERATION_FAILED", joint="Unión1", start=0, end=1e9, steps=2)
     assert "ángulo" in r["mensaje"].lower()
+
+
+def test_union_con_caras_del_mismo_lado_avisa_y_flip_lo_endereza():
+    """B-551: caras enfrentadas (<Z sobre >Z) apoyan sin aviso; dos caras del mismo lado (>Z sobre >Z) dejan el
+    Carro dado vuelta —como el «Flip» de Fusion— y el aviso dice cómo evitarlo (cara opuesta o flip=True)."""
+    def carro(origin1, flip=False):
+        s = api.Sesion()
+        base = llamar(s, "create_box", length=40, width=40, height=10)["bodies_created"][0]["id"]
+        c = llamar(s, "create_box", length=10, width=10, height=10, z=10)["bodies_created"][0]["id"]
+        llamar(s, "create_component", bodies=[base], name="Base", grounded=True)
+        llamar(s, "create_component", bodies=[c], name="Carro")
+        r = api.llamar(s, "create_joint", {"origin1": origin1, "body1": c, "origin2": ">Z", "body2": "Base", "flip": flip})
+        assert r["ok"], r
+        return r["avisos"], caja(s, c)
+
+    avisos, c = carro("<Z")
+    assert avisos == [] and c[2] == 10 and c[5] == 20
+    avisos, _ = carro(">Z")
+    assert len(avisos) == 1 and "dado vuelta" in avisos[0] and "flip" in avisos[0]
+    avisos, c = carro(">Z", flip=True)
+    assert avisos == [] and c[2] == 0 and c[5] == 10          # con flip la tapa del Carro queda a ras de la tapa de la Base

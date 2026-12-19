@@ -937,8 +937,9 @@ class OpUnion(Operacion):
             m0 = F2 @ alinear @ np.linalg.inv(F1)
             z1 = F1[:3, 2]
             if version >= 2 and not p["voltear"] and float((m0[:3, :3] @ z1) @ z1) < -0.99:
-                ctx.aviso("La unión dejó el componente 1 dado vuelta respecto de cómo está modelado; si no es lo "
-                          "que querías, marcá «Voltear».")
+                ctx.aviso("La unión dejó el componente 1 dado vuelta respecto de cómo está modelado (las dos caras "
+                          "miran para el mismo lado y se enfrentan); si no es lo que querías, elegí la cara opuesta "
+                          "o marcá «Voltear» (flip en la API).")
             ejes = self._ejes(estado, F2, m0, comps)
             m = F2 @ movimiento(p["tipo"], valores, *ejes) @ alinear @ np.linalg.inv(F1)
             reaplicar = {"marco1": _marco_local(estado, comp1, F1, version >= 2 and eje1 and e1.tipo != "plano"),
