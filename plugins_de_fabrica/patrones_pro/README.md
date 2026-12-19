@@ -17,6 +17,7 @@ La regla está en `pyproject.toml`: cada paquete nuevo lleva número nuevo
 (`plugin_patrones_pro__patron_v1`) **no cambia** con la versión del paquete;
 solo se crea un `patron_v2` si un parámetro ya guardado cambia de significado.
 
+- **1.15.0** — «En cara» sobre una cara curva ya se puede hacer desde la tarjeta: la Referencia acepta cualquier cara (cilindro, cono, esfera, forma libre o plana). En rectangular la cara elegida es donde se reparten las copias; en circular, una cara redonda es el eje de giro. «Bordes» aparece también con una cara curva («Recortar» solo sirve en caras planas). Los pasos ya guardados siguen igual (una cara cilíndrica elegida antes marca su eje). Nuevo valor `en="auto"` (el de la tarjeta; `"espacio"` es lo de antes y `"cara"` lo fuerza por API).
 - **1.14.0** — «En cara» acepta también caras curvas (cilindro, cono, esfera y formas libres) por API/MCP (`en="cara"` con la cara curva en `referencia`, patrón rectangular): la grilla se mide sobre la cara y cada copia se traslada a su lugar y se gira para seguirla (con `orientacion="identica"` solo se traslada). Requiere SDK 1.83. En la esfera y la forma libre las medidas se estiran lejos del lugar de la pieza; las copias que caen fuera de la cara se cuentan en el aviso. «Recortar» y las direcciones 3ª y 4ª siguen solo en caras planas.
 - **1.13.3** — Un corte hecho con Extruir › Cortar y el cuerpo automático ya se repite en las copias (necesita la app con el arreglo de esa referencia).
 - **1.13.2** — Patronar un paso que modifica (agujero, corte, chaflán) ya lo aplica de verdad en las copias al dar Aceptar: antes solo se veía en la previa y las copias quedaban enteras. Límite: si el paso cambia el tamaño exterior de la pieza (un corte que la acorta), sale el aviso «lugar sin pieza».
@@ -166,7 +167,7 @@ los nativos de la app), así que esas reglas de diseño no aplican acá.
 - La opción de boceto se retiró (pedido): Objetos no acepta perfiles/curvas de
   boceto. En «En cara» las copias salen como superficies/sólidos recortados
   contra el contorno (extruibles por sus caras).
-- «En cara» con una cara curva (`en="cara"`, solo por API/MCP: la tarjeta sigue pidiendo una cara plana) es rectangular, de dos direcciones, con «Dentro» o «Libre»; las mallas no se repiten.
+- «En cara» con una cara curva (desde la tarjeta con `en="auto"`, o `en="cara"` por API/MCP) es rectangular, de dos direcciones, con «Dentro» o «Libre»; las mallas no se repiten.
 - La aprobación del plugin va atada al hash de cada rueda: al actualizar hay
   que volver a aprobarlo en Archivo › Plugins (si no, `list_plugins` lo muestra
   `authorized: false` y la previa en proceso aparte dice «Falta plugin»).

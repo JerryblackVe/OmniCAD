@@ -51,7 +51,7 @@ def test_perpendicular_derivada_es_la_nativa():
 
 
 def test_bordes_solo_visible_en_cara():
-    """«Bordes» aparece solo con cara plana en Referencia (patrón rectangular);
+    """«Bordes» aparece solo con una cara en Referencia (patrón rectangular);
     llegan hits de tarjeta, refs guardadas o params: los tres formatos."""
     cara_plana_hit = {"ref": {"tipo": "cara", "firma": {"geom": "plano"}}, "plano": object()}
     assert P._bordes_visible({"patron": "rectangular", "referencia": [cara_plana_hit]})
@@ -59,8 +59,8 @@ def test_bordes_solo_visible_en_cara():
                               "referencia": {"tipo": "cara", "firma": {"geom": "plano"}}})
     assert not P._bordes_visible({"patron": "rectangular", "referencia": [{"ref": {"tipo": "eje", "id": "Y"}}]})
     assert not P._bordes_visible({"patron": "rectangular", "referencia": {"tipo": "plano", "id": "YZ"}})
-    assert not P._bordes_visible({"patron": "rectangular",
-                                  "referencia": {"tipo": "cara", "firma": {"geom": "cilindro"}}})
+    assert P._bordes_visible({"patron": "rectangular",      # una cara curva también es «En cara» (desde 1.15.0)
+                              "referencia": {"tipo": "cara", "firma": {"geom": "cilindro"}}})
     assert not P._bordes_visible({"patron": "circular", "referencia": [cara_plana_hit]})
     assert not P._bordes_visible({"patron": "rectangular"})
 
@@ -546,6 +546,38 @@ def test_en_cara_curva_dentro_libre_y_errores(activar):
     assert "recortar" in _falla(sesion, "run_operation", type=TIPO, params=dict(comun, bordes="recortar"))["mensaje"].lower()
     assert "rectangular" in _falla(sesion, "run_operation", type=TIPO, params=dict(comun, patron="circular"))["mensaje"]
     assert "3ª y la 4ª" in _falla(sesion, "run_operation", type=TIPO, params=dict(comun, cantidad3=2))["mensaje"]
+
+
+def test_la_tarjeta_pide_una_cara_cualquiera_y_el_patron_la_entiende(activar):
+    """Sin preguntar «dónde»: en rectangular una cara (plana o curva) es el destino «En cara»; en circular, una cara redonda
+    es el eje de giro. La tarjeta ya no pide `cara_plana`: con eso una cara curva no se podía elegir (P-543 F4, tarjeta)."""
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    tipos = next(c[2] for c in P._CAMPOS if c[0] == "referencia")
+    assert "cara" in tipos and "cara_plana" not in tipos
+    curva = {"ref": {"tipo": "cara", "firma": {"geom": "cilindro"}}}
+    assert P._bordes_visible({"patron": "rectangular", "referencia": [curva]})           # «Bordes» sale también en una cara curva
+    assert not P._bordes_visible({"patron": "circular", "referencia": [curva]})
+
+    sesion = api.Sesion()
+    cil = _primitiva(sesion, forma="cilindro", radio="20 mm", alto="60 mm")
+    taco = _primitiva(sesion, x="19 mm", y="-3 mm", z="20 mm", ancho="3 mm", largo="6 mm", alto="3 mm")
+    cara = _cara_curva(sesion, cil)
+    assert P.PatronPro.PARAMS["en"] == "auto"                                   # lo que trae la tarjeta, sin campo para elegirlo
+    _patron(sesion, objetos=[taco], referencia=cara, cantidad=4, distancia="10 mm", orientacion="seguir", en="auto")
+    cuerpos = _cuerpos_del(sesion, sesion.doc.operaciones[-1].id)
+    assert len(cuerpos) == 3 and all(geo.es_valida(c.forma) for c in cuerpos)
+    assert all(math.hypot(c[0], c[1]) == pytest.approx(20.5, abs=2e-3) for c in _centros(sesion, sesion.doc.operaciones[-1].id))
+    assert sorted(abs(c[1]) for c in _centros(sesion, sesion.doc.operaciones[-1].id))[-1] > 5      # van girando por la cara
+    # un paso viejo (en="espacio") con la misma cara curva sigue como antes: la cara marca su eje, no es destino
+    _patron(sesion, objetos=[taco], referencia=cara, cantidad=3, distancia="10 mm", en="espacio")
+    assert all(abs(c[1]) < 1e-6 for c in _centros(sesion, sesion.doc.operaciones[-1].id))
+    # en circular la misma cara redonda es el eje del cilindro: las copias giran alrededor de él
+    _patron(sesion, objetos=[taco], patron="circular", referencia=cara, cantidad=4, modo="extension", angulo="270 deg",
+            orientacion="seguir", en="auto")
+    centros = _centros(sesion, sesion.doc.operaciones[-1].id)
+    assert len(centros) == 3 and all(math.hypot(c[0], c[1]) == pytest.approx(math.hypot(20.5, 0), abs=2e-3) for c in centros)
 
 
 def test_circular_simetrico_par_no_suma_el_original(activar):
