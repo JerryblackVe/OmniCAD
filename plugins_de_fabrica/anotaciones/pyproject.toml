@@ -1,0 +1,15 @@
+# Versionado: subir SIEMPRE antes de empaquetar de nuevo (nunca reusar un número
+# con contenido distinto: la aprobación del plugin va atada al hash de la rueda).
+[project]
+name = "omnicad-plugin-anotaciones"
+version = "1.0.0"
+description = "Anotaciones sobre la vista 3D: pincel, resaltador, flecha y texto guardados en el archivo."
+requires-python = ">=3.12"
+license = { text = "GPL-3.0-or-later" }
+
+[project.entry-points."omnicad.plugins"]
+anotaciones = "omnicad_plugin_anotaciones:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
