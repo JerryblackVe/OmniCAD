@@ -19,6 +19,7 @@ from ..io_archivos.proyecto import ErrorProyecto
 from ..nucleo.geometria import ErrorGeometria
 from ..parecidos import cercanos  # noqa: F401 — lo usan las herramientas desde acá
 from ..restricciones import ErrorBoceto
+from ..sdk_proceso import ErrorPlugin, PermisoDenegado
 from ..timeline.documento import ErrorDocumento
 from ..timeline.operaciones import ErrorOperacion
 from ..timeline.parametros import ErrorExpresion
@@ -54,6 +55,8 @@ PISTAS = {
     "FEATURE_DISABLED": ["Esa función hoy no anda y está apagada a propósito; el ID del bug abierto está en el mensaje "
                          "(docs/seguimiento/bugs.md). Vuelve cuando el bug se cierre.", "Probá otra herramienta que haga algo parecido."],
     "USER_ACTION_REQUIRED": ["Eso lo decide la persona en la ventana de OmniCAD: ninguna herramienta lo hace por ella."],
+    "PLUGIN_ERROR": ["Un plugin que se detuvo se relanza solo en la próxima llamada: repetí el pedido.",
+                     "Si sigue fallando, reload_plugin lo recarga y list_plugins dice su estado."],
     "PLUGIN_BUSY": ["list_plugin_tasks muestra los trabajos en curso; cancel_plugin_task los corta."],
     "PLUGIN_NOT_GRANTED": ["La persona lo autoriza en Archivo › Plugins; ninguna herramienta puede autorizarlo.",
                            "Sin el permiso «aplicar_resultados», get_plugin_task_result exporta con export_path."],
@@ -232,6 +235,8 @@ PISTAS = {
 # (clases, patrón del mensaje o None, error_kind). Gana la PRIMERA fila que coincide: lo específico va antes.
 _PASO = (ErrorOperacion, ErrorGeometria, ErrorExpresion, ErrorBoceto)
 _TABLA = [
+    (PermisoDenegado, None, "PLUGIN_NOT_GRANTED"),       # B-1384: un plugin aislado que falla no es una falla interna de OmniCAD
+    (ErrorPlugin, None, "PLUGIN_ERROR"),
     (ErrorDocumento, r"^No existe la operación", "FEATURE_NOT_FOUND"),
     (ErrorDocumento, r"^No se puede eliminar: la usan", "FEATURE_IN_USE"),
     (ErrorDocumento, r"parámetro en uso", "PARAMETER_IN_USE"),

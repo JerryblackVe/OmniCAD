@@ -180,6 +180,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Plugins por MCP y CLI:** si un plugin se detiene en plena llamada, el error dice que es del plugin y qué hacer (repetir o recargarlo), en vez de «falla interna de OmniCAD».
 - **Tarjetas de Empalme y Vaciado:** la tarjeta de Empalme ya no tiene una caja vacía bajo Radio («Otros conjuntos» está en «Más opciones»; 515 → 426 px de alto).
 - **Plugins › Aceptar con error:** si la vista previa de la tarjeta de un plugin da error, Aceptar queda en gris (y vuelve al corregir el valor) en vez de fallar recién al aceptar.
 - **Plugins:** al terminar un proceso corto de la API ya no sale «El plugin … se detuvo (cerrado)» con un traceback cuando un plugin que escucha avisos todavía estaba arrancando.
