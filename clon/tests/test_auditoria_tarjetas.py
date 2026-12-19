@@ -29,3 +29,15 @@ def test_cada_regla_se_detecta():
 def test_recorre_una_tarjeta_real_sin_romper():
     r = aud.auditar(["vaciado"])
     assert r["vaciado"]["error"] is None and isinstance(r["vaciado"]["violaciones"], list)
+
+
+def test_aceptar_queda_gris_sin_lo_obligatorio():
+    """B-1389: seccion, curvatura_peine y mapa_desviacion no dejan Aceptar activo sin su selección."""
+    r = aud.auditar(["seccion", "curvatura_peine", "mapa_desviacion"])
+    assert {k: v["violaciones"] for k, v in r.items()} == {"seccion": [], "curvatura_peine": [], "mapa_desviacion": []}
+    assert all(v["error"] is None for v in r.values())
+
+
+def test_los_comandos_de_malla_y_ensamble_se_arman_con_su_contexto():
+    r = aud.auditar(["remallar", "restriccion_componentes"])
+    assert {k: v["error"] for k, v in r.items()} == {"remallar": None, "restriccion_componentes": None}
