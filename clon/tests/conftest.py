@@ -98,7 +98,7 @@ def _sin_modales_entre_pruebas():
 
 @pytest.fixture(autouse=True)
 def _sin_ventanas_pendientes_de_borrar():
-    """B-1334: `deleteLater()` + `processEvents()` no borra nada fuera de un bucle de eventos propio: la ventana que una
+    """B-1342: `deleteLater()` + `processEvents()` no borra nada fuera de un bucle de eventos propio: la ventana que una
     prueba cerró seguía viva (553 widgets y sus filtros de eventos de `temas.py`) y cada prueba siguiente arrancaba más
     lenta (`test_b409`: 776 s → 22 s). Cada prueba termina entregando los borrados pendientes."""
     yield

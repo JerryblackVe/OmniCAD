@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""B-1334: una prueba que deja un `deleteLater()` pendiente no se lo pasa a la siguiente (fixture de `conftest.py`)."""
+"""B-1342: una prueba que deja un `deleteLater()` pendiente no se lo pasa a la siguiente (fixture de `conftest.py`)."""
 from shiboken6 import isValid
 from PySide6.QtWidgets import QApplication, QWidget
 
