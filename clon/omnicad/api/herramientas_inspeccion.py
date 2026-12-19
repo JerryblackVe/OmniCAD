@@ -188,8 +188,7 @@ def _distancia(R, puntos, aspecto, fov):
 
 
 @herramienta("get_viewport_image", "inspeccion", "Renderiza el modelo y devuelve una imagen PNG (sombreado, sombras y "
-             "suelo) desde una vista estándar o una dirección propia. Usa Rust si está disponible, con respaldo "
-             "Python (OMNICAD_SIN_RUST=1 lo fuerza). Es la forma de VER el resultado.")
+             "suelo) desde una vista estándar o una dirección propia. Es la forma de VER el resultado.")
 def get_viewport_image(sesion, view: str | None = None,
                        width: int = 640, height: int = 480, bodies: list[str] | None = None, fit: bool = True,
                        direction: list[float] | None = None,
@@ -211,8 +210,7 @@ def get_viewport_image(sesion, view: str | None = None,
         (sirve para comparar imágenes con el mismo encuadre).
     direction: [x, y, z] vector desde el modelo HACIA la cámara (Z es arriba); si se pasa, reemplaza a view.
     lighting: "three_point" (por defecto) = iluminación de tres puntos (luz principal, relleno y contorno);
-        "key_only" = solo la luz principal. No depende de Preferencias › Gráficos › «Iluminación de la vista»
-        (esa opción es la del visor de la ventana).
+        "key_only" = solo la luz principal.
     camera: perspective u orthographic; omitida conserva la cámara guardada o usa perspectiva.
     component_colors: pinta cada componente con su color (el de cycle_component_color); las piezas sueltas conservan su aspecto.
     style: estilo visual (los seis de Fusion: shaded, shaded_hidden_edges, shaded_visible_edges, wireframe, wireframe_hidden_edges, wireframe_visible_edges); omitido usa el de set_visual_style (shaded de fábrica). Las aristas son las exactas de los cuerpos: una malla no las tiene.

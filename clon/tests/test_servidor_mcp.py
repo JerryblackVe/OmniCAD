@@ -53,7 +53,8 @@ def parametros_stdio(*args):
     # --modo sin_ventana: determinista aunque haya un OmniCAD abierto con el puente encendido en esta PC.
     return StdioServerParameters(command=sys.executable, args=["-m", "omnicad.servidor_mcp", "--modo", "sin_ventana", *args],
                                  cwd=str(RAIZ),
-                                 env={"PYTHONPATH": str(RAIZ), "LOCALAPPDATA": DATOS})   # B-509: su autoguardado, aparte
+                                 env={"PYTHONPATH": str(RAIZ), "LOCALAPPDATA": DATOS,   # B-509: su autoguardado, aparte
+                                      "OMNICAD_SIN_FABRICA": "1", "OMNICAD_PLUGINS": ","})   # como conftest: sin plugins del usuario
 
 
 # ---------------------------------------------------------------- herramientas

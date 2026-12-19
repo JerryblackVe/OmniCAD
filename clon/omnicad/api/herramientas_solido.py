@@ -210,10 +210,10 @@ def extrude(sesion, sketch: str | None = None, profile: Perfiles = 0, distance: 
     reverse: true para extruir hacia el lado contrario de la normal del plano. Vacío = automático: un cut entra al
         material (sobre una cara, o con faces como único perfil, va contra la normal exterior; en un boceto flotante
         va hacia el lado que tiene material, como Fusion).
-    faces: caras planas (selector o id de find_faces, o lista) usadas como perfil, solas o junto con los perfiles de boceto; tienen que ser coplanares. Extruir solo una cara de un cuerpo: operation="join" la empuja hacia afuera (agrega material); operation="cut" la empuja hacia adentro (corta; ver reverse).
+    faces: caras planas (selector o id de find_faces, o lista) usadas como perfil, solas o junto con los perfiles de boceto; tienen que ser coplanares. Extruir solo una cara de un cuerpo: join la empuja hacia afuera (agrega material); cut hacia adentro (corta; ver reverse).
     thin: true hace una extrusión delgada (pared de wall_thickness) en lugar de sólida.
-    wall_thickness: espesor de la pared en mm (número o expresión); solo con thin. Vacío = el espesor de la regla de
-        plástico del componente (1 mm si no hay regla asignada).
+    wall_thickness: espesor de la pared en mm (número o expresión); solo con thin. Vacío = el de la regla de
+        plástico del componente (1 mm sin regla).
     wall_location: lado del contorno donde va la pared; solo con thin.
     start: dónde empieza la extrusión: "profile_plane" (el plano del perfil), "offset" (a start_offset de él) o "object" (en la cara plana o plano start_object).
     start_offset: desfase del inicio en mm según la dirección (número o expresión); con start=offset desde el perfil, con start=object desde el objeto; 0 por defecto.
@@ -227,7 +227,7 @@ def extrude(sesion, sketch: str | None = None, profile: Perfiles = 0, distance: 
     side2_extent: extensión propia del lado 2 con direction=two_sides: distance (distance2), to_object (hasta side2_to) o all.
     side2_to: cara (selector o id), plano o cuerpo límite del lado 2; obligatorio con side2_extent=to_object. Usa to_mode y to_offset.
     open_curves: ids de curvas ABIERTAS de sketch (get_sketch) para extruir con thin=true; reemplazan a profile.
-    tangent_chain: con open_curves, suma las curvas tangentes a cada una, también al recalcular (un empalme que se agregue después en el boceto entra en la pared); true por defecto, como «Tangent Chain» de Fusion.
+    tangent_chain: con open_curves, suma las curvas tangentes a cada una, también al recalcular; true por defecto.
     body: cuerpo donde se evalúan los selectores de faces, start_object, to y side2_to; vacío = el único cuerpo.
     """
     if sketch is None and profiles is None and not faces:
