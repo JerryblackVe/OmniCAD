@@ -27,7 +27,6 @@ Abierto 1 · Bloqueado 1 · Sin verificar 1.
 | P-1c | Wayland nativo: menús emergentes se cierran solos | Bloqueado | Alta | Reproducir y probar el arreglo en Linux nativo (P-1b). | omnicad/ui/__init__.py:11-19 | 2026-10-20 |
 | B-378 | Retícula volumétrica lenta con valores por defecto | Abierto | Media | Perfilar y acelerar o estimar el tiempo antes de calcular. | `clon/tests/corpus_caza/b378_reticula_lenta.json`; `omnicad/api/herramientas_solido_extra.py:412` | 2026-11-13 |
 | B-482 | Plástico (P2, prioridad 2): Saliente D100 en una pared de 60 y h1000 sin aviso; Nervio de grosor 100 sin aviso; desmoldeo de nervio −3° falla con «¿ángulo demasiado grande?» (con flip entra: signo inconsistente); la regla creada como «R1» aparece como «ABS 2 mm» | Abierto | Media | Validar y nombrar como Fusion | E11, `evidencias/reportes_pc/2026-11-14_e11_esfuerzo_empalme_chaflan/resumen.md` | 2026-11-14 |
-| B-483 | Chapa (P2, prioridad 2): la regla acepta radio de plegado 0 pero la Pestaña base lo rechaza; relieve de 100 mm en una placa de 60 sin aviso; profundidad de relieve 0 entra; espesor 1000 y separación 100 sin aviso | Abierto | Baja | Validar como Fusion | E11, `evidencias/reportes_pc/2026-11-14_e11_esfuerzo_empalme_chaflan/resumen.md` (Tanda 3) | 2026-11-14 |
 
 ## Faltantes › Pendientes generales
 
@@ -125,7 +124,6 @@ Abierto 3.
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
 | MAL-2 | MALLA: Alinear, Extruir textura y Edición directa | Abierto | Alta | Tres botones grisados y sin comando. | ui/cinta.py:175 y 178; ayuda `Extrude texture on a mesh body` | 2026-11-01 |
-| CHA-1 | CHAPA: Pestaña solevada y Cierre de esquina | Abierto | Alta | Dos botones grisados y sin comando. | ui/cinta.py:148 y 151; ayuda `Create lofted flange` | 2026-11-01 |
 | CFG-1 | Reglas de configuración | Abierto | Media | Botón grisado en CONFIGURAR. | ui/cinta.py:27; ayuda `Configuration Rules` | 2026-11-01 |
 
 ## Faltantes › Capturas de Fusion sin clasificar (2026-11-02)
@@ -317,7 +315,6 @@ Abierto 6 · Parcial 1 · Bloqueado 1.
 | SC15 | Exportar URDF desde un ensamble con uniones | Abierto | Media | Eslabones, masa, inercia y juntas con límites. | grep urdf sin resultados en clon/omnicad | 2026-10-20 |
 | SC2 | Robustez con semilla: generador de diseños y minimizador | Abierto | Alta | Generador aleatorio, chequeo de volumen, CLI omnicad fuzz. | grep fuzz sin resultados; solo tortura manual (tests/test_hallazgos_tortura.py) | 2026-10-20 |
 | SC11 | Ratón 3D (SpaceMouse) con preferencias por eje | Abierto | Alta | Leer HID (hidapi pide permiso o ctypes) y mapear desplazar, zoom, giro. | grep spacemouse/hidapi sin resultados | 2026-10-20 |
-| SC12 | Chapa: Perforar | Abierto | Alta | Operación nueva. Snap Fit y Apoyo pasaron a PLA-1 y PLA-2. | grep perforar sin resultados | 2026-11-01 |
 | SC17 | Mallado estanco y rápido, con evaluación en GPU | Abierto | Alta | Medir primero; si es cuello de botella, pasar a Rust. | nucleo/malla.py:952 (BRepMesh de OpenCascade) | 2026-10-20 |
 | SC7 | Análisis del estudio de movimiento: gráficos, rastro, choques | Parcial | Media | Faltan gráficos de valor, velocidad y aceleración y el rastro de un punto. | omnicad/api/herramientas_ensamble.py:703-714; tests/test_api_ensamble.py:230 | 2026-10-20 |
 | SC16 | Pruebas de mutación (mutmut) juzgadas por SC1 y SC2 | Bloqueado | Media | Espera permiso para instalar mutmut y que existan SC1 y SC2. | sin mutmut en pyproject.toml | 2026-10-20 |

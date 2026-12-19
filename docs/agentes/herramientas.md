@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-528 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+510 herramientas en 16 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -17,7 +17,6 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [boceto](#grupo-boceto) | 76 | Bocetos 2D: geometría, restricciones y cotas. |
 | [vectores](#grupo-vectores) | 38 | Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas. |
 | [solido](#grupo-solido) | 94 | Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones. |
-| [chapa](#grupo-chapa) | 18 | Chapa metálica: reglas, pestañas, dobladillo, plegar, desplegar, desgarro, patrón plano y DXF. |
 | [malla](#grupo-malla) | 22 | Mallas de triángulos: teselar, reparar, limpiar, reducir, remallar, suavizar, vaciar, cortar, combinar, separar y convertir a sólido (traer un .stl/.obj/.3mf/.ply: insert_file). |
 | [ensamble](#grupo-ensamble) | 25 | Ensamble: componentes, uniones, accionar, límites, grupos rígidos, vínculos y estudio de movimiento. |
 | [material](#grupo-material) | 14 | Materiales físicos (densidad para la masa), materiales propios y aspecto de los cuerpos. |
@@ -50,7 +49,7 @@ Archivo, escena, timeline y deshacer.
 | [`insert_derive`](#insert_derive) | sí | Deriva de OTRO proyecto .omnicad al documento actual (Insert Derive de Fusion): los cuerpos, bocetos y parámetros elegidos entran como UN paso del timeline que guarda la ruta del origen y qué se derivó; al recalcular vuelve a leer el origen (si cambió, se actualiza; si falta, el paso queda con error). |
 | [`inspect_f3d`](#inspect_f3d) | no | Mira un archivo de Fusion 360 (.f3d o .f3z) SIN abrirlo: cuántos cuerpos guarda su geometría tal cual (bodies_stored, cada uno en las coordenadas de su componente) y cuántos salen al poner cada componente en su lugar del ensamblaje (bodies_placed), con el volumen de uno y otro (mm³), qué componentes se mueven y cuáles tienen copias (instancias que comparten la geometría), y lo que se vio en la escena del archivo. open_document e insert_file abren el archivo con los cuerpos ya ubicados. |
 | [`save_document`](#save_document) | no | Guarda el documento como proyecto .omnicad. |
-| [`export`](#export) | no | Exporta cuerpos a un archivo; el formato sale de la extensión: .stl, .obj, .3mf, .ply (mallas), .glb/.gltf (glTF 2.0 para web y realidad aumentada: malla con el color y el acabado de cada cuerpo como material PBR, en metros y con Y arriba), .step/.stp, .iges/.igs, .brep (sólidos exactos) o .dxf (patrón plano de un cuerpo de chapa). |
+| [`export`](#export) | no | Exporta cuerpos a un archivo; el formato sale de la extensión: .stl, .obj, .3mf, .ply (mallas), .glb/.gltf (glTF 2.0 para web y realidad aumentada: malla con el color y el acabado de cada cuerpo como material PBR, en metros y con Y arriba), .step/.stp, .iges/.igs, .brep (sólidos exactos). |
 | [`undo`](#undo) | sí | Deshace el último cambio del documento (cada herramienta que modifica es un paso). |
 | [`redo`](#redo) | sí | Rehace el último cambio deshecho. |
 | [`get_timeline`](#get_timeline) | no | Pasos del timeline en orden: índice, id, tipo, nombre, carpeta (group, o null), suprimido, estado (ok, warning, error, suppressed, rolled_back), mensaje, params guardados (expresiones como «5 * placa»), values (en mm o grados) y, en primitivas y Mover, aliases de cada argumento (length → ancho = X…), que edit_feature también acepta. |
@@ -270,12 +269,12 @@ Guarda el documento como proyecto .omnicad. Sin path, guarda en su archivo actua
 
 ### `export`
 
-Exporta cuerpos a un archivo; el formato sale de la extensión: .stl, .obj, .3mf, .ply (mallas), .glb/.gltf (glTF 2.0 para web y realidad aumentada: malla con el color y el acabado de cada cuerpo como material PBR, en metros y con Y arriba), .step/.stp, .iges/.igs, .brep (sólidos exactos) o .dxf (patrón plano de un cuerpo de chapa). En .3mf y .obj (que escribe además su .mtl) cada cuerpo lleva su nombre y color; en .stl, solo el nombre. Sin bodies, las mallas llevan solo los cuerpos visibles (include_hidden=true suma los ocultos). Crea las carpetas que falten (create_folders=false para que falle con FILE_NOT_FOUND). Los formatos que agregan los plugins (list_plugins › formats) también se exportan; llevan lo mismo que las mallas.
+Exporta cuerpos a un archivo; el formato sale de la extensión: .stl, .obj, .3mf, .ply (mallas), .glb/.gltf (glTF 2.0 para web y realidad aumentada: malla con el color y el acabado de cada cuerpo como material PBR, en metros y con Y arriba), .step/.stp, .iges/.igs, .brep (sólidos exactos). En .3mf y .obj (que escribe además su .mtl) cada cuerpo lleva su nombre y color; en .stl, solo el nombre. Sin bodies, las mallas llevan solo los cuerpos visibles (include_hidden=true suma los ocultos). Crea las carpetas que falten (create_folders=false para que falle con FILE_NOT_FOUND). Los formatos que agregan los plugins (list_plugins › formats) también se exportan; llevan lo mismo que las mallas.
 
 - Modifica el documento: no.
 - Parámetros:
   - `path` (texto; obligatorio): ruta del archivo a escribir.
-  - `bodies` (lista de texto o null; opcional, por defecto `null`): ids o nombres de los cuerpos; vacío = todos los cuerpos del final del timeline (en las mallas .stl, .obj, .3mf, .ply, .glb y .gltf, solo los visibles). En .dxf, un solo cuerpo de chapa o su patrón plano (vacío = el único cuerpo de chapa que haya).
+  - `bodies` (lista de texto o null; opcional, por defecto `null`): ids o nombres de los cuerpos; vacío = todos los cuerpos del final del timeline (en las mallas .stl, .obj, .3mf, .ply, .glb y .gltf, solo los visibles).
   - `overwrite` (true/false; opcional, por defecto `false`): true para reemplazar el archivo si ya existe.
   - `create_folders` (true/false; opcional, por defecto `true`): true (por defecto) crea las carpetas de la ruta que no existen (se avisa); false = FILE_NOT_FOUND.
   - `include_hidden` (true/false; opcional, por defecto `false`): en las mallas y con bodies vacío, true exporta también los cuerpos ocultos en el navegador.
@@ -4560,297 +4559,6 @@ Convierte un sólido en una cáscara hueca de malla estanca, con las aristas red
   - `min_thickness` (número o expresión; opcional, por defecto `null`): pared más fina imprimible en mm (los nervios no bajan de ahí; avisa si al medir queda menos); si se omite, la de Preferencias (impresion/pared_min_mm).
 - CLI: `omnicad call create_organic_voronoi --doc pieza.omnicad body=…`
 
-## Grupo chapa
-
-Chapa metálica: reglas, pestañas, dobladillo, plegar, desplegar, desgarro, patrón plano y DXF.
-
-| Herramienta | Modifica | Resumen |
-|---|---|---|
-| [`list_sheet_metal_rules`](#list_sheet_metal_rules) | no | Reglas de chapa disponibles con todos sus valores (espesor, radio de plegado, factor K, alivios, separación y material): las de fábrica (builtin), las propias del usuario (user) y las propias copiadas en este documento (document), y qué pasos usa cada una. |
-| [`create_sheet_metal_rule`](#create_sheet_metal_rule) | no | Crea una regla de chapa propia (Reglas de chapa › Nueva regla): espesor, factor K, radio de plegado, material y, si hace falta, alivios y separación; lo que no se da sigue al espesor como en las de fábrica (radio = t, alivio t × t/2, esquina 4·t, separación t). |
-| [`delete_sheet_metal_rule`](#delete_sheet_metal_rule) | no | Borra una regla propia de la biblioteca del usuario (las de fábrica no se borran). |
-| [`get_sheet_metal_info`](#get_sheet_metal_info) | no | Cuerpos de chapa (y patrones planos) con su regla (espesor, radio, K, material), el paso que la define, cantidad de pliegues y desplegados, y el tamaño (ancho × alto, mm) y el área del patrón plano. |
-| [`create_base_flange`](#create_base_flange) | sí | Pestaña base (CHAPA › Pestaña, tipo base): convierte perfiles cerrados de un boceto en una placa de chapa con la regla elegida (crea un cuerpo de chapa nuevo por perfil). side: side1 (el espesor hacia la normal del boceto), side2 (hacia el otro lado) o center. thickness, bend_radius y k_factor anulan la regla (vacío = el de la regla; aceptan número o expresión). |
-| [`create_contour_flange`](#create_contour_flange) | sí | Pestaña de contorno (CHAPA › Pestaña de contorno): un perfil ABIERTO de líneas y arcos de un boceto se extruye como chapa plegada, con el radio de la regla en cada esquina viva. direction: one_side (distance hacia la normal del boceto), two_sides (distance y distance2) o symmetric. side: de qué lado del perfil queda el espesor. thickness, bend_radius y k_factor anulan la regla (vacío = el de la regla; aceptan número o expresión). |
-| [`create_edge_flange`](#create_edge_flange) | sí | Pestaña de arista (CHAPA › Pestaña en aristas de chapa): levanta una pestaña con pliegue en cada arista recta del borde de la cara de arriba o de abajo de la chapa; las aristas se elige con un selector (evaluado sobre body) o un id de find_faces / find_edges. height_reference: outer (altura hasta las caras exteriores), inner o tangent (hasta donde termina el pliegue). bend_position: inside (la pestaña queda dentro del contorno), outside, adjacent o tangent. width: full (toda la arista), symmetric (width_distance centrado) o two_sides (width1 y width2 desde los extremos). bend_radius y los alivios anulan la regla. |
-| [`create_hem`](#create_hem) | sí | Dobladillo (CHAPA › Dobladillo): dobla el borde de la chapa sobre sí mismo en las aristas rectas elegidas; las aristas se elige con un selector (evaluado sobre body) o un id de find_faces / find_edges. hem_type: closed (plano, sin separación), open (con separación gap) o teardrop (lágrima, con radio). position: adjacent (el pliegue fuera del borde) o tangent. |
-| [`fold`](#fold) | sí | Plegar (CHAPA › Plegar): pliega la chapa por líneas rectas de un boceto dibujado sobre la cara (create_sketch con plane = la cara). face es la cara estacionaria (se elige con un selector (evaluado sobre body) o un id de find_faces / find_edges.); fixed_point dice qué lado de la línea queda quieto (un punto [x, y, z] sobre la cara; vacío = un punto de la cara). line_position: start, center o end (dónde cae la línea respecto del pliegue). |
-| [`unfold`](#unfold) | sí | Desplegar (CHAPA › Desplegar): endereza pliegues de la chapa, todos o los elegidos (caras curvas de los pliegues), con la cara estacionaria quieta. |
-| [`refold`](#refold) | sí | Volver a plegar (CHAPA › Volver a plegar): vuelve a plegar los pliegues desplegados del cuerpo. face (opcional) es la cara que queda quieta; sin ella, la misma que al desplegar. |
-| [`create_flat_pattern`](#create_flat_pattern) | sí | Crear patrón plano (CHAPA › Crear patrón plano): cuerpo nuevo con la pieza desplegada (desarrollo exacto con el factor K) sobre la cara estacionaria (in_place) o al lado de la pieza sin tocar otros cuerpos (beside). |
-| [`convert_to_sheet_metal`](#convert_to_sheet_metal) | sí | Convertir a chapa (CHAPA › Convertir a chapa): una placa plana de espesor constante (p. ej. una caja delgada) pasa a ser de chapa; el espesor se mide desde la cara elegida y reemplaza al de la regla, que aporta radio, K, alivios y material. |
-| [`rip`](#rip) | sí | Desgarro (CHAPA › Desgarro): mode=face quita la cara elegida (un pliegue —cara curva— o una parte plana); mode=points corta una ranura de ancho gap entre dos puntos del borde de la cara elegida (vértices [x, y, z] de la chapa, puntos de un boceto {"sketch", "point"} o puntos de construcción por id o nombre), del lado side. |
-| [`join_by_bend`](#join_by_bend) | sí | Unir plegando (CHAPA › Unir plegando): une dos cuerpos de chapa del MISMO espesor con un pliegue entre dos aristas rectas paralelas (una de cada cuerpo, del borde de la cara de arriba o de abajo); quedan en un solo cuerpo. |
-| [`set_sheet_metal_rule`](#set_sheet_metal_rule) | sí | Cambia la regla de un cuerpo de chapa (CHAPA › Reglas de chapa): otra regla de la biblioteca y/o valores que la anulan (espesor, radio, K, alivios, separación). |
-| [`export_flat_pattern_dxf`](#export_flat_pattern_dxf) | no | Exporta el patrón plano de un cuerpo de chapa (o de su patrón plano) a DXF en mm para corte láser o plegadora (CHAPA › Exportar DXF del patrón plano): capas CONTORNO_EXTERIOR, CONTORNOS_INTERIORES, LINEAS_PLIEGUE (centros de pliegue) y EXTENSION_PLIEGUE (límites de cada pliegue). |
-| [`set_flat_pattern_view`](#set_flat_pattern_view) | sí | Activa solo el desarrollo de chapa o vuelve al modelo plegado. |
-
-### `list_sheet_metal_rules`
-
-Reglas de chapa disponibles con todos sus valores (espesor, radio de plegado, factor K, alivios, separación y material): las de fábrica (builtin), las propias del usuario (user) y las propias copiadas en este documento (document), y qué pasos usa cada una.
-
-- Modifica el documento: no.
-- Parámetros: ninguno.
-- CLI: `omnicad call list_sheet_metal_rules --doc pieza.omnicad`
-
-### `create_sheet_metal_rule`
-
-Crea una regla de chapa propia (Reglas de chapa › Nueva regla): espesor, factor K, radio de plegado, material y, si hace falta, alivios y separación; lo que no se da sigue al espesor como en las de fábrica (radio = t, alivio t × t/2, esquina 4·t, separación t). Queda en la biblioteca del usuario (save=true) para todos los documentos; los pasos que la usan guardan una copia en la receta. No pisa las de fábrica. No cambia el documento.
-
-- Modifica el documento: no.
-- Parámetros:
-  - `name` (texto; obligatorio): nombre de la regla (p. ej. "Latón 0.8 mm").
-  - `thickness` (número; obligatorio): espesor de la chapa en mm.
-  - `k_factor` (número; opcional, por defecto `0.44`): factor K de 0 a 1 (posición de la fibra neutra); 0,44 por defecto.
-  - `bend_radius` (número; opcional, por defecto `null`): radio interior de plegado en mm; vacío = igual al espesor.
-  - `material` (texto; opcional, por defecto `null`): material físico de la chapa (list_materials); vacío = sin material.
-  - `relief_shape` ("round" | "straight" | "tear" o null; opcional, por defecto `null`): alivio de plegado: "round", "straight" o "tear"; vacío = round.
-  - `relief_width` (número; opcional, por defecto `null`): ancho del alivio de plegado en mm; vacío = el espesor.
-  - `relief_depth` (número; opcional, por defecto `null`): profundidad del alivio en mm; vacío = la mitad del espesor.
-  - `corner_relief` ("trim" | "round" | "square" | "tear" o null; opcional, por defecto `null`): alivio de esquina entre dos pliegues: "trim", "round", "square" o "tear"; vacío = trim.
-  - `corner_size` (número; opcional, por defecto `null`): tamaño del alivio de esquina en mm; vacío = 4 × espesor.
-  - `gap` (número; opcional, por defecto `null`): separación de desgarros y esquinas en mm; vacío = el espesor.
-  - `overwrite` (true/false; opcional, por defecto `false`): true para reemplazar una regla propia que ya existe con ese nombre.
-  - `save` (true/false; opcional, por defecto `true`): true la guarda en la biblioteca del usuario para las próximas sesiones; false, solo en esta sesión.
-- CLI: `omnicad call create_sheet_metal_rule --doc pieza.omnicad name=… thickness=…`
-
-### `delete_sheet_metal_rule`
-
-Borra una regla propia de la biblioteca del usuario (las de fábrica no se borran). Los pasos que ya la usan siguen igual: tienen la regla copiada en la receta.
-
-- Modifica el documento: no.
-- Parámetros:
-  - `name` (texto; obligatorio): nombre de la regla propia.
-  - `save` (true/false; opcional, por defecto `true`): true también la saca del archivo de la biblioteca; false, solo de esta sesión.
-- CLI: `omnicad call delete_sheet_metal_rule --doc pieza.omnicad name=…`
-
-### `get_sheet_metal_info`
-
-Cuerpos de chapa (y patrones planos) con su regla (espesor, radio, K, material), el paso que la define, cantidad de pliegues y desplegados, y el tamaño (ancho × alto, mm) y el área del patrón plano. Sirve para verificar el desarrollo antes de exportar el DXF.
-
-- Modifica el documento: no.
-- Parámetros:
-  - `body` (texto; opcional, por defecto `null`): id o nombre de un cuerpo de chapa o de un patrón plano; vacío = todos.
-- CLI: `omnicad call get_sheet_metal_info --doc pieza.omnicad`
-
-### `create_base_flange`
-
-Pestaña base (CHAPA › Pestaña, tipo base): convierte perfiles cerrados de un boceto en una placa de chapa con la regla elegida (crea un cuerpo de chapa nuevo por perfil). side: side1 (el espesor hacia la normal del boceto), side2 (hacia el otro lado) o center. thickness, bend_radius y k_factor anulan la regla (vacío = el de la regla; aceptan número o expresión).
-
-- Modifica el documento: sí, es un paso de deshacer.
-- Parámetros:
-  - `sketch` (texto; obligatorio): id o nombre del boceto.
-  - `profile` (entero o lista de entero o texto; opcional, por defecto `0`): perfil(es): índice (get_sketch los lista), lista de índices, "all", "largest" o "text" (las letras de los textos).
-  - `rule` (texto; opcional, por defecto `null`): regla de chapa (list_sheet_metal_rules); vacío = "Acero 1 mm".
-  - `side` ("side1" | "side2" | "center"; opcional, por defecto `"side1"`): "side1", "side2" o "center".
-  - `thickness` (número o expresión; opcional, por defecto `null`): espesor en mm que anula el de la regla (número o expresión).
-  - `bend_radius` (número o expresión; opcional, por defecto `null`): radio de plegado en mm que anula el de la regla.
-  - `k_factor` (número o expresión; opcional, por defecto `null`): factor K que anula el de la regla (0 a 1).
-  - `name` (texto; opcional, por defecto `null`): nombre del paso; vacío = «Pestaña<n>».
-- CLI: `omnicad call create_base_flange --doc pieza.omnicad sketch=…`
-
-### `create_contour_flange`
-
-Pestaña de contorno (CHAPA › Pestaña de contorno): un perfil ABIERTO de líneas y arcos de un boceto se extruye como chapa plegada, con el radio de la regla en cada esquina viva. direction: one_side (distance hacia la normal del boceto), two_sides (distance y distance2) o symmetric. side: de qué lado del perfil queda el espesor. thickness, bend_radius y k_factor anulan la regla (vacío = el de la regla; aceptan número o expresión).
-
-- Modifica el documento: sí, es un paso de deshacer.
-- Parámetros:
-  - `sketch` (texto; obligatorio): id o nombre del boceto con el perfil abierto.
-  - `curves` (lista de entero o null; opcional, por defecto `null`): ids de las curvas del perfil (get_sketch), en cadena abierta; vacío = todas las no de construcción.
-  - `distance` (número o expresión; opcional, por defecto `20`): largo de la extrusión en mm (número o expresión).
-  - `rule` (texto; opcional, por defecto `null`): regla de chapa (list_sheet_metal_rules); vacío = "Acero 1 mm".
-  - `side` ("side1" | "side2" | "center"; opcional, por defecto `"side1"`): "side1", "side2" o "center".
-  - `direction` ("one_side" | "two_sides" | "symmetric"; opcional, por defecto `"one_side"`): "one_side", "two_sides" o "symmetric".
-  - `distance2` (número o expresión; opcional, por defecto `null`): largo del segundo lado con direction="two_sides"; vacío = 10 mm.
-  - `thickness` (número o expresión; opcional, por defecto `null`): espesor en mm que anula el de la regla.
-  - `bend_radius` (número o expresión; opcional, por defecto `null`): radio de plegado en mm que anula el de la regla.
-  - `k_factor` (número o expresión; opcional, por defecto `null`): factor K que anula el de la regla (0 a 1).
-  - `name` (texto; opcional, por defecto `null`): nombre del paso; vacío = «Pestaña<n>».
-- CLI: `omnicad call create_contour_flange --doc pieza.omnicad sketch=…`
-
-### `create_edge_flange`
-
-Pestaña de arista (CHAPA › Pestaña en aristas de chapa): levanta una pestaña con pliegue en cada arista recta del borde de la cara de arriba o de abajo de la chapa; las aristas se elige con un selector (evaluado sobre body) o un id de find_faces / find_edges. height_reference: outer (altura hasta las caras exteriores), inner o tangent (hasta donde termina el pliegue). bend_position: inside (la pestaña queda dentro del contorno), outside, adjacent o tangent. width: full (toda la arista), symmetric (width_distance centrado) o two_sides (width1 y width2 desde los extremos). bend_radius y los alivios anulan la regla.
-
-- Modifica el documento: sí, es un paso de deshacer.
-- Parámetros:
-  - `edges` (texto o lista de texto; obligatorio): aristas rectas de la chapa: selector (p. ej. ">Y and >Z" = la de arriba del lado +Y), id de find_edges o lista.
-  - `height` (número o expresión; opcional, por defecto `20`): altura de la pestaña en mm (número o expresión).
-  - `angle` (número o expresión; opcional, por defecto `90`): ángulo de plegado en grados (90 = a escuadra).
-  - `height_reference` ("outer" | "inner" | "tangent"; opcional, por defecto `"outer"`): "outer", "inner" o "tangent".
-  - `bend_position` ("inside" | "outside" | "adjacent" | "tangent"; opcional, por defecto `"inside"`): "inside", "outside", "adjacent" o "tangent".
-  - `width` ("full" | "symmetric" | "two_sides"; opcional, por defecto `"full"`): "full", "symmetric" o "two_sides".
-  - `width_distance` (número o expresión; opcional, por defecto `20`): ancho de la pestaña con width="symmetric", en mm.
-  - `width1` (número o expresión; opcional, por defecto `10`): distancia desde el inicio de la arista con width="two_sides", en mm.
-  - `width2` (número o expresión; opcional, por defecto `10`): distancia desde el final de la arista con width="two_sides", en mm.
-  - `flip` (true/false; opcional, por defecto `false`): true pliega hacia el otro lado.
-  - `bend_radius` (número o expresión; opcional, por defecto `null`): radio de plegado en mm que anula el de la regla; vacío = el de la regla.
-  - `relief_shape` ("round" | "straight" | "tear" o null; opcional, por defecto `null`): forma del alivio de plegado que anula la regla: "round", "straight" o "tear".
-  - `relief_width` (número o expresión; opcional, por defecto `null`): ancho del alivio en mm que anula la regla.
-  - `relief_depth` (número o expresión; opcional, por defecto `null`): profundidad del alivio en mm que anula la regla.
-  - `body` (texto; opcional, por defecto `null`): cuerpo de chapa sobre el que se evalúan los selectores; vacío = el único cuerpo.
-  - `name` (texto; opcional, por defecto `null`): nombre del paso; vacío = «Pestaña<n>».
-- CLI: `omnicad call create_edge_flange --doc pieza.omnicad edges=…`
-
-### `create_hem`
-
-Dobladillo (CHAPA › Dobladillo): dobla el borde de la chapa sobre sí mismo en las aristas rectas elegidas; las aristas se elige con un selector (evaluado sobre body) o un id de find_faces / find_edges. hem_type: closed (plano, sin separación), open (con separación gap) o teardrop (lágrima, con radio). position: adjacent (el pliegue fuera del borde) o tangent.
-
-- Modifica el documento: sí, es un paso de deshacer.
-- Parámetros:
-  - `edges` (texto o lista de texto; obligatorio): aristas rectas del borde de la chapa: selector, id de find_edges o lista.
-  - `hem_type` ("closed" | "open" | "teardrop"; opcional, por defecto `"closed"`): "closed", "open" o "teardrop".
-  - `length` (número o expresión; opcional, por defecto `10`): largo del tramo doblado en mm (número o expresión).
-  - `gap` (número o expresión; opcional, por defecto `null`): separación entre la chapa y el tramo doblado en mm (open y teardrop); vacío = la de la regla.
-  - `radius` (número o expresión; opcional, por defecto `null`): radio de la lágrima en mm (teardrop); vacío = el de la regla.
-  - `position` ("adjacent" | "tangent"; opcional, por defecto `"adjacent"`): "adjacent" o "tangent".
-  - `flip` (true/false; opcional, por defecto `false`): true dobla hacia el otro lado.
-  - `body` (texto; opcional, por defecto `null`): cuerpo de chapa sobre el que se evalúan los selectores; vacío = el único cuerpo.
-  - `name` (texto; opcional, por defecto `null`): nombre del paso; vacío = «Dobladillo<n>».
-- CLI: `omnicad call create_hem --doc pieza.omnicad edges=…`
-
-### `fold`
-
-Plegar (CHAPA › Plegar): pliega la chapa por líneas rectas de un boceto dibujado sobre la cara (create_sketch con plane = la cara). face es la cara estacionaria (se elige con un selector (evaluado sobre body) o un id de find_faces / find_edges.); fixed_point dice qué lado de la línea queda quieto (un punto [x, y, z] sobre la cara; vacío = un punto de la cara). line_position: start, center o end (dónde cae la línea respecto del pliegue).
-
-- Modifica el documento: sí, es un paso de deshacer.
-- Parámetros:
-  - `face` (texto; obligatorio): cara estacionaria (la de arriba o la de abajo de una parte plana): selector o id de find_faces.
-  - `sketch` (texto; obligatorio): id o nombre del boceto con las líneas de plegado.
-  - `lines` (lista de entero o null; opcional, por defecto `null`): ids de las líneas del boceto (get_sketch); vacío = todas las líneas no de construcción.
-  - `angle` (número o expresión; opcional, por defecto `90`): ángulo de plegado en grados.
-  - `line_position` ("start" | "center" | "end"; opcional, por defecto `"center"`): "start", "center" o "end".
-  - `flip` (true/false; opcional, por defecto `false`): true pliega hacia el otro lado.
-  - `bend_radius` (número o expresión; opcional, por defecto `null`): radio de plegado en mm que anula el de la regla; vacío = el de la regla.
-  - `fixed_point` (lista de número o null; opcional, por defecto `null`): punto [x, y, z] en mm sobre la cara, del lado que queda quieto; vacío = un punto de la cara.
-  - `body` (texto; opcional, por defecto `null`): cuerpo de chapa sobre el que se evalúa el selector de face.
-  - `name` (texto; opcional, por defecto `null`): nombre del paso; vacío = «Plegado<n>».
-- CLI: `omnicad call fold --doc pieza.omnicad face=… sketch=…`
-
-### `unfold`
-
-Desplegar (CHAPA › Desplegar): endereza pliegues de la chapa, todos o los elegidos (caras curvas de los pliegues), con la cara estacionaria quieta. Es un paso del timeline: lo que se agregue después (p. ej. agujeros que crucen un pliegue) se hace sobre la pieza desplegada; refold la vuelve a plegar.
-
-- Modifica el documento: sí, es un paso de deshacer.
-- Parámetros:
-  - `face` (texto; obligatorio): cara estacionaria (la de arriba o la de abajo de una parte plana): selector o id de find_faces.
-  - `bends` (texto o lista de texto o null; opcional, por defecto `null`): caras curvas de los pliegues a desplegar (selector como "%CYLINDER", id o lista); vacío = todos.
-  - `fixed_point` (lista de número o null; opcional, por defecto `null`): punto [x, y, z] en mm sobre la cara estacionaria (desempata si hay varias); vacío = un punto de la cara.
-  - `body` (texto; opcional, por defecto `null`): cuerpo de chapa sobre el que se evalúan los selectores.
-  - `name` (texto; opcional, por defecto `null`): nombre del paso; vacío = «Desplegado<n>».
-- CLI: `omnicad call unfold --doc pieza.omnicad face=…`
-
-### `refold`
-
-Volver a plegar (CHAPA › Volver a plegar): vuelve a plegar los pliegues desplegados del cuerpo. face (opcional) es la cara que queda quieta; sin ella, la misma que al desplegar.
-
-- Modifica el documento: sí, es un paso de deshacer.
-- Parámetros:
-  - `body` (texto; opcional, por defecto `null`): id o nombre del cuerpo de chapa; vacío = el único cuerpo de chapa.
-  - `face` (texto; opcional, por defecto `null`): cara estacionaria (selector o id); vacío = la del desplegado.
-  - `fixed_point` (lista de número o null; opcional, por defecto `null`): punto [x, y, z] en mm sobre esa cara; vacío = un punto de la cara.
-  - `name` (texto; opcional, por defecto `null`): nombre del paso; vacío = «Replegado<n>».
-- CLI: `omnicad call refold --doc pieza.omnicad`
-
-### `create_flat_pattern`
-
-Crear patrón plano (CHAPA › Crear patrón plano): cuerpo nuevo con la pieza desplegada (desarrollo exacto con el factor K) sobre la cara estacionaria (in_place) o al lado de la pieza sin tocar otros cuerpos (beside). Como en Fusion, no cuenta como pieza del modelo (propiedades, interferencias y exportar «todo» lo ignoran). Devuelve el tamaño del desarrollo.
-
-- Modifica el documento: sí, es un paso de deshacer.
-- Parámetros:
-  - `face` (texto; obligatorio): cara estacionaria (la de arriba o la de abajo de una parte plana): selector o id de find_faces.
-  - `location` ("in_place" | "beside"; opcional, por defecto `"in_place"`): "in_place" (sobre la cara estacionaria) o "beside" (al lado de la pieza).
-  - `fixed_point` (lista de número o null; opcional, por defecto `null`): punto [x, y, z] en mm sobre la cara (desempata); vacío = un punto de la cara.
-  - `body` (texto; opcional, por defecto `null`): cuerpo de chapa sobre el que se evalúa el selector.
-  - `name` (texto; opcional, por defecto `null`): nombre del paso; vacío = «Patrón plano<n>».
-- CLI: `omnicad call create_flat_pattern --doc pieza.omnicad face=…`
-
-### `convert_to_sheet_metal`
-
-Convertir a chapa (CHAPA › Convertir a chapa): una placa plana de espesor constante (p. ej. una caja delgada) pasa a ser de chapa; el espesor se mide desde la cara elegida y reemplaza al de la regla, que aporta radio, K, alivios y material.
-
-- Modifica el documento: sí, es un paso de deshacer.
-- Parámetros:
-  - `face` (texto; obligatorio): una cara plana ANCHA de la placa (la de arriba o la de abajo): selector o id de find_faces.
-  - `rule` (texto; opcional, por defecto `null`): regla plantilla (list_sheet_metal_rules); vacío = "Acero 1 mm".
-  - `bend_radius` (número o expresión; opcional, por defecto `null`): radio de plegado en mm que anula el de la regla.
-  - `k_factor` (número o expresión; opcional, por defecto `null`): factor K que anula el de la regla (0 a 1).
-  - `body` (texto; opcional, por defecto `null`): cuerpo sobre el que se evalúa el selector.
-  - `name` (texto; opcional, por defecto `null`): nombre del paso; vacío = «Convertir a chapa<n>».
-- CLI: `omnicad call convert_to_sheet_metal --doc pieza.omnicad face=…`
-
-### `rip`
-
-Desgarro (CHAPA › Desgarro): mode=face quita la cara elegida (un pliegue —cara curva— o una parte plana); mode=points corta una ranura de ancho gap entre dos puntos del borde de la cara elegida (vértices [x, y, z] de la chapa, puntos de un boceto {"sketch", "point"} o puntos de construcción por id o nombre), del lado side. Si la pieza queda partida, cada pedazo es un cuerpo de chapa (bodies_created).
-
-- Modifica el documento: sí, es un paso de deshacer.
-- Parámetros:
-  - `face` (texto; obligatorio): con mode="face", la cara a quitar; con mode="points", la cara cuyo borde tiene los dos puntos (selector o id).
-  - `mode` ("face" | "points"; opcional, por defecto `"face"`): "face" o "points".
-  - `points` (lista de lista de número o objeto o texto o null; opcional, por defecto `null`): con mode="points", dos puntos del borde: [x, y, z] de un vértice, {"sketch": id, "point": id} o el id o nombre de un punto de construcción (create_construction_point).
-  - `side` ("side1" | "side2" | "center"; opcional, por defecto `"center"`): con mode="points", de qué lado de la línea p1→p2 va la ranura: "side1", "side2" o "center".
-  - `gap` (número o expresión; opcional, por defecto `null`): ancho de la ranura en mm; vacío = la separación de la regla.
-  - `body` (texto; opcional, por defecto `null`): cuerpo de chapa sobre el que se evalúa el selector.
-  - `name` (texto; opcional, por defecto `null`): nombre del paso; vacío = «Desgarro<n>».
-- CLI: `omnicad call rip --doc pieza.omnicad face=…`
-
-### `join_by_bend`
-
-Unir plegando (CHAPA › Unir plegando): une dos cuerpos de chapa del MISMO espesor con un pliegue entre dos aristas rectas paralelas (una de cada cuerpo, del borde de la cara de arriba o de abajo); quedan en un solo cuerpo. Cada arista: selector evaluado sobre body1 / body2 o id de find_edges.
-
-- Modifica el documento: sí, es un paso de deshacer.
-- Parámetros:
-  - `edge1` (texto; obligatorio): arista del primer cuerpo de chapa (queda con el id del cuerpo resultante).
-  - `edge2` (texto; obligatorio): arista del segundo cuerpo de chapa (ese cuerpo se une al primero).
-  - `body1` (texto; opcional, por defecto `null`): cuerpo sobre el que se evalúa el selector de edge1.
-  - `body2` (texto; opcional, por defecto `null`): cuerpo sobre el que se evalúa el selector de edge2.
-  - `bend_radius` (número o expresión; opcional, por defecto `null`): radio de plegado en mm que anula el de la regla.
-  - `name` (texto; opcional, por defecto `null`): nombre del paso; vacío = «Unión por pliegue<n>».
-- CLI: `omnicad call join_by_bend --doc pieza.omnicad edge1=… edge2=…`
-
-### `set_sheet_metal_rule`
-
-Cambia la regla de un cuerpo de chapa (CHAPA › Reglas de chapa): otra regla de la biblioteca y/o valores que la anulan (espesor, radio, K, alivios, separación). Se edita el paso que creó el cuerpo y se recalcula todo lo que sigue. reset=true vuelve a los valores de la regla. En una chapa convertida el espesor es el medido: no se cambia.
-
-- Modifica el documento: sí, es un paso de deshacer.
-- Parámetros:
-  - `body` (texto; opcional, por defecto `null`): id o nombre del cuerpo de chapa; vacío = el único cuerpo de chapa.
-  - `rule` (texto; opcional, por defecto `null`): regla nueva (list_sheet_metal_rules); vacío = la que tiene.
-  - `thickness` (número o expresión; opcional, por defecto `null`): espesor en mm que anula el de la regla (número o expresión).
-  - `bend_radius` (número o expresión; opcional, por defecto `null`): radio de plegado en mm.
-  - `k_factor` (número o expresión; opcional, por defecto `null`): factor K (0 a 1).
-  - `relief_shape` ("round" | "straight" | "tear" o null; opcional, por defecto `null`): forma del alivio de plegado: "round", "straight" o "tear".
-  - `relief_width` (número o expresión; opcional, por defecto `null`): ancho del alivio de plegado en mm.
-  - `relief_depth` (número o expresión; opcional, por defecto `null`): profundidad del alivio de plegado en mm.
-  - `corner_relief` ("trim" | "round" | "square" | "tear" o null; opcional, por defecto `null`): alivio de esquina: "trim", "round", "square" o "tear".
-  - `corner_size` (número o expresión; opcional, por defecto `null`): tamaño del alivio de esquina en mm.
-  - `gap` (número o expresión; opcional, por defecto `null`): separación de desgarros y esquinas en mm.
-  - `reset` (true/false; opcional, por defecto `false`): true borra los valores anulados antes (vuelve a los de la regla).
-- CLI: `omnicad call set_sheet_metal_rule --doc pieza.omnicad`
-
-### `export_flat_pattern_dxf`
-
-Exporta el patrón plano de un cuerpo de chapa (o de su patrón plano) a DXF en mm para corte láser o plegadora (CHAPA › Exportar DXF del patrón plano): capas CONTORNO_EXTERIOR, CONTORNOS_INTERIORES, LINEAS_PLIEGUE (centros de pliegue) y EXTENSION_PLIEGUE (límites de cada pliegue).
-
-- Modifica el documento: no.
-- Parámetros:
-  - `path` (texto; obligatorio): ruta del .dxf a escribir (si no termina en .dxf se le agrega).
-  - `body` (texto; opcional, por defecto `null`): id o nombre del cuerpo de chapa o de su patrón plano; vacío = el único cuerpo de chapa.
-  - `bend_centerlines` (true/false; opcional, por defecto `true`): true dibuja la línea de centro de cada pliegue.
-  - `bend_extensions` (true/false; opcional, por defecto `false`): true dibuja las líneas de inicio y fin de cada pliegue.
-  - `overwrite` (true/false; opcional, por defecto `false`): true para reemplazar el archivo si ya existe.
-- CLI: `omnicad call export_flat_pattern_dxf --doc pieza.omnicad path=…`
-
-### `set_flat_pattern_view`
-
-Activa solo el desarrollo de chapa o vuelve al modelo plegado. Admite deshacer.
-
-- Modifica el documento: sí, es un paso de deshacer.
-- Parámetros:
-  - `active` (true/false; opcional, por defecto `true`): true activa el patrón plano; false termina su visualización.
-  - `body` (texto; opcional, por defecto `null`): cuerpo de chapa o su patrón por nombre o id; vacío elige el último patrón.
-- CLI: `omnicad call set_flat_pattern_view --doc pieza.omnicad`
-
 ## Grupo malla
 
 Mallas de triángulos: teselar, reparar, limpiar, reducir, remallar, suavizar, vaciar, cortar, combinar, separar y convertir a sólido (traer un .stl/.obj/.3mf/.ply: insert_file).
@@ -5217,7 +4925,6 @@ Crea un componente (ENSAMBLAR › Nuevo componente). Sin bodies queda vacío, co
   - `parent` (texto; opcional, por defecto `null`): componente padre (id, nombre o uno de sus cuerpos); vacío = el componente activo, o la raíz si no hay (Parent de Fusion); "/" = la raíz aunque haya uno activo.
   - `from_bodies` (true/false; opcional, por defecto `false`): true crea un componente separado por cada cuerpo de bodies («From Bodies» de Fusion); pide al menos un cuerpo.
   - `activate` (true/false; opcional, por defecto `false`): true deja activo el componente creado (con from_bodies, el último).
-  - `component_type` ("standard" | "sheet_metal"; opcional, por defecto `"standard"`): «standard» (Estándar); «sheet_metal» (Chapa) todavía no está: la chapa es de cada cuerpo.
   - `external` (true/false; opcional, por defecto `false`): true crea un diseño nuevo y vacío junto al actual y lo inserta como componente; no admite bodies ni parent.
   - `design_name` (texto; opcional, por defecto `null`): nombre del archivo del diseño externo (sin carpeta ni extensión); vacío = el de name.
 - CLI: `omnicad call create_component --doc pieza.omnicad`
@@ -5557,7 +5264,7 @@ Materiales físicos (densidad para la masa), materiales propios y aspecto de los
 | [`list_materials`](#list_materials) | no | Materiales físicos disponibles con su densidad (g/cm³) y su color: los de fábrica (metales, plásticos, gomas, silicona, TPU, madera, vidrio…) y los propios (define_material). |
 | [`define_material`](#define_material) | no | Define un material físico propio (nombre, densidad en g/cm³ y color) para usarlo con set_material. |
 | [`delete_material`](#delete_material) | no | Borra un material propio de la biblioteca (los de fábrica no se borran). |
-| [`set_material`](#set_material) | sí | Asigna el material físico a cuerpos (MODIFICAR › Material físico): da la densidad para la masa (get_physical_properties) y, si el cuerpo no tiene aspecto, su color. material=null quita la asignación (vuelve al material que le dio su operación, p. ej. el de la regla de chapa). list_materials lista los nombres. |
+| [`set_material`](#set_material) | sí | Asigna el material físico a cuerpos (MODIFICAR › Material físico): da la densidad para la masa (get_physical_properties) y, si el cuerpo no tiene aspecto, su color. material=null quita la asignación (vuelve al material que le dio su operación). list_materials lista los nombres. |
 | [`get_bill_of_materials`](#get_bill_of_materials) | no | Lista de materiales (ADMINISTRAR › Lista de materiales): las piezas sólidas del modelo agrupadas (cuerpos iguales del mismo componente y material = una fila con su cantidad), con material, masa (g) y volumen (mm³) por unidad. |
 | [`set_appearance`](#set_appearance) | sí | Pinta cuerpos y caras juntos, sin cambiar la masa. |
 | [`clear_appearance`](#clear_appearance) | sí | Quita el aspecto propio sin borrar la muestra. |
@@ -5603,7 +5310,7 @@ Borra un material propio de la biblioteca (los de fábrica no se borran). Los cu
 
 ### `set_material`
 
-Asigna el material físico a cuerpos (MODIFICAR › Material físico): da la densidad para la masa (get_physical_properties) y, si el cuerpo no tiene aspecto, su color. material=null quita la asignación (vuelve al material que le dio su operación, p. ej. el de la regla de chapa). list_materials lista los nombres.
+Asigna el material físico a cuerpos (MODIFICAR › Material físico): da la densidad para la masa (get_physical_properties) y, si el cuerpo no tiene aspecto, su color. material=null quita la asignación (vuelve al material que le dio su operación). list_materials lista los nombres.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
@@ -5613,7 +5320,7 @@ Asigna el material físico a cuerpos (MODIFICAR › Material físico): da la den
 
 ### `get_bill_of_materials`
 
-Lista de materiales (ADMINISTRAR › Lista de materiales): las piezas sólidas del modelo agrupadas (cuerpos iguales del mismo componente y material = una fila con su cantidad), con material, masa (g) y volumen (mm³) por unidad. `mass_g` es la masa POR UNIDAD: la de la fila entera es `total_mass_g` (mass_g × quantity). Como en la ventana, un cuerpo sin material cuenta como Acero (default_material=true). El patrón plano de una chapa no es una pieza. Con csv_path, la escribe además en CSV.
+Lista de materiales (ADMINISTRAR › Lista de materiales): las piezas sólidas del modelo agrupadas (cuerpos iguales del mismo componente y material = una fila con su cantidad), con material, masa (g) y volumen (mm³) por unidad. `mass_g` es la masa POR UNIDAD: la de la fila entera es `total_mass_g` (mass_g × quantity). Como en la ventana, un cuerpo sin material cuenta como Acero (default_material=true). Con csv_path, la escribe además en CSV.
 
 - Modifica el documento: no.
 - Parámetros:

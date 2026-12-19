@@ -56,7 +56,7 @@ Se agregan a `args` (o al comando). Todas son opcionales.
 | Opción | Qué hace |
 |---|---|
 | `--doc RUTA` | abre ese proyecto `.omnicad` al arrancar (trabaja sin ventana) |
-| `--toolsets LISTA` | solo estos grupos, separados por coma. Por defecto: `documento,parametros,boceto,vectores,solido,chapa,malla,ensamble,material,inspeccion,animacion,dibujo,render,avanzado,grafo`. El grupo `asistente` (configuración, historial y `assistant_ask`, que gasta en la API del Asistente IA y no corre en vivo) solo entra si se nombra acá |
+| `--toolsets LISTA` | solo estos grupos, separados por coma. Por defecto: `documento,parametros,boceto,vectores,solido,malla,ensamble,material,inspeccion,animacion,dibujo,render,avanzado,grafo`. El grupo `asistente` (configuración, historial y `assistant_ask`, que gasta en la API del Asistente IA y no corre en vivo) solo entra si se nombra acá |
 | `--tools LISTA` | solo estas herramientas, por nombre y separadas por coma, dentro de los grupos activos. La usa el Asistente para darle al CLI una lista corta (Preferencias › Asistente IA) |
 | `--meta-tools` | suma `find_tools` (busca herramientas y da su esquema) y `call_tool` (ejecuta cualquiera por su nombre real). La usa el Asistente en modo suscripción para alcanzar todo el catálogo sin listarlo; un agente externo no la necesita |
 | `--modo auto\|vivo\|sin_ventana` | de dónde salen las herramientas; por defecto `auto`. Ver [puente.md](puente.md) |

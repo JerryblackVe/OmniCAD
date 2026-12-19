@@ -18,7 +18,6 @@ El ID es el del bug abierto en `docs/seguimiento/`. La entrada se QUITA en el mi
 DESHABILITADO: dict[str, tuple[str, str]] = {
     # un par de restricción (no es comando ni campo): lo lee `Boceto._exigir_disponible`. Permanente, como Fusion (B-690 cerrado).
     # Nuevo componente (ASM-18): la tarjeta todavía no los pide; el MCP y la CLI sí (`create_component`).
-    "nuevo_componente.tipo.chapa": ("el componente de chapa no está hecho (la chapa es de cada cuerpo)", "ASM-24"),
     "nuevo_componente.externo": ("el componente externo se crea desde el MCP o la CLI, no desde la tarjeta", "ASM-24"),
     "restriccion.linea_spline": ("una línea y una spline no admiten Perpendicular; sin punto en común tampoco Tangente", "B-690"),
 }

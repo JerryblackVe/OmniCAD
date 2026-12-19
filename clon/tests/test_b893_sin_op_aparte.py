@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""B-893: Aceptar de un comando sin paso (`SIN_OP`: Fijar componente, Reglas de chapa…) calcula en el proceso aparte desde
+"""B-893: Aceptar de un comando sin paso (`SIN_OP`: Fijar componente…) calcula en el proceso aparte desde
 otro hilo (`_cambio_aparte`, FL-3b) y el panel se cierra al terminar; antes calculaba en el hilo de la ventana y la trababa."""
 import threading
 import time
@@ -10,11 +10,9 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from omnicad import api
-from omnicad.nucleo import aislado, chapa
+from omnicad.nucleo import aislado
 from omnicad.timeline import documento
-from omnicad.timeline.ops_chapa import es_chapa
 from omnicad.ui.comando import hit_desde_ref
-from omnicad.ui.comandos.chapa import ReglasChapa
 from omnicad.ui.comandos.ensamblar import FijarComponente
 from omnicad.ui.comandos.modificar import Suprimir
 from omnicad.ui.preferencias import Preferencias
@@ -25,13 +23,12 @@ from omnicad.ui.ventana import VentanaPrincipal
 def ventana(tmp_path, monkeypatch):
     app = QApplication.instance() or QApplication([])
     monkeypatch.setattr(aislado, "UMBRAL_PREVUELO_PARAMETROS", 1)      # documento «grande»: todo cambio va aparte
-    monkeypatch.setenv(chapa.VAR_REGLAS, str(tmp_path / "reglas_chapa.json"))
     s = api.Sesion()
     assert api.llamar(s, "create_box", {"length": 40, "width": 40, "height": 10})["ok"]
     assert api.llamar(s, "create_component", {"bodies": [next(iter(s.doc.estado_final.cuerpos))], "name": "Pieza"})["ok"]
     assert api.llamar(s, "create_sketch", {"plane": "XY"})["ok"]
     assert api.llamar(s, "draw_rectangle", {"x1": 60, "y1": 0, "x2": 90, "y2": 30})["ok"]
-    assert api.llamar(s, "create_base_flange", {"sketch": "Boceto1", "thickness": 2})["ok"]
+    assert api.llamar(s, "extrude", {"sketch": "Boceto1", "distance": 2})["ok"]
     v = VentanaPrincipal(s.doc, prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
     v.show()
     yield v
@@ -45,20 +42,14 @@ def ventana(tmp_path, monkeypatch):
     aislado.cerrar_trabajador()
 
 
-@pytest.mark.parametrize("camino", ["fijar_componente", "reglas_chapa"])
-def test_aceptar_sin_op_calcula_aparte_fuera_del_hilo_de_la_ventana(ventana, camino, monkeypatch):
+def test_aceptar_sin_op_calcula_aparte_fuera_del_hilo_de_la_ventana(ventana, monkeypatch):
     hilos, original = [], documento.Documento.calcular_aparte
     monkeypatch.setattr(documento.Documento, "calcular_aparte",
                         lambda self, *a, **k: (hilos.append(threading.current_thread()), original(self, *a, **k))[1])
     estado = ventana.doc.estado_final
-    if camino == "fijar_componente":
-        cuerpo = next(c for c, cu in estado.cuerpos.items() if cu.componente)
-        ventana.ejecutar_comando(FijarComponente())
-        ventana.panel.valores["cuerpos"] = [hit_desde_ref({"tipo": "cuerpo", "cuerpo": cuerpo}, estado)]
-    else:
-        cuerpo = next(c for c, cu in estado.cuerpos.items() if es_chapa(cu))
-        ventana.ejecutar_comando(ReglasChapa())
-        ventana.panel.valores.update(cuerpo=[hit_desde_ref({"tipo": "cuerpo", "cuerpo": cuerpo}, estado)], espesor="3 mm")
+    cuerpo = next(c for c, cu in estado.cuerpos.items() if cu.componente)
+    ventana.ejecutar_comando(FijarComponente())
+    ventana.panel.valores["cuerpos"] = [hit_desde_ref({"tipo": "cuerpo", "cuerpo": cuerpo}, estado)]
     antes = ventana.doc.a_dict()["operaciones"]
     ventana.panel.aceptar()
     _esperar_cierre(ventana)                                            # Aceptar se repitió al terminar y cerró el panel
@@ -99,10 +90,9 @@ def test_suprimir_con_un_borrado_ya_hecho_vuelve_atras_y_no_lo_repite(ventana, m
     assert all(r.estado == "ok" for r in ventana.doc.resultados)
 
 
-def test_llamar_deja_pasar_el_calculo_diferido_sin_tocar_el_documento(tmp_path, monkeypatch):
+def test_llamar_deja_pasar_el_calculo_diferido_sin_tocar_el_documento(monkeypatch):
     """`api.llamar` nunca lanza, salvo `CalculoDiferido`: la ventana lo calcula aparte y repite (Duplicar con uniones)."""
     monkeypatch.setattr(aislado, "UMBRAL_PREVUELO_PARAMETROS", 1)
-    monkeypatch.setenv(chapa.VAR_REGLAS, str(tmp_path / "reglas_chapa.json"))
     s = api.Sesion()
     assert api.llamar(s, "create_sketch", {"plane": "XY"})["ok"]
     assert api.llamar(s, "draw_rectangle", {"x1": 0, "y1": 0, "x2": 30, "y2": 30})["ok"]
@@ -110,7 +100,7 @@ def test_llamar_deja_pasar_el_calculo_diferido_sin_tocar_el_documento(tmp_path, 
     s.doc.diferir_calculo = True
     try:
         with pytest.raises(documento.CalculoDiferido):
-            api.llamar(s, "create_base_flange", {"sketch": "Boceto1", "thickness": 2})
+            api.llamar(s, "extrude", {"sketch": "Boceto1", "distance": 2})
     finally:
         s.doc.diferir_calculo = False
         aislado.cerrar_trabajador()
@@ -123,7 +113,7 @@ def test_fijar_componente_desde_el_navegador_con_un_panel_abierto(ventana, monke
     hilos, original = [], documento.Documento.calcular_aparte
     monkeypatch.setattr(documento.Documento, "calcular_aparte",
                         lambda self, *a, **k: (hilos.append(threading.current_thread()), original(self, *a, **k))[1])
-    ventana.ejecutar_comando(ReglasChapa())
+    ventana.ejecutar_comando(Suprimir())
     panel = ventana.panel
     antes = ventana.doc.a_dict()["operaciones"]
     ventana._accion_navegador("fijar_componente", next(o.id for o in ventana.doc.operaciones if o.TIPO == "componente"))

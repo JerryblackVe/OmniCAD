@@ -17,8 +17,6 @@
    "texto": "Mostrame dónde está la pared más delgada de esta pieza."},
   {"espacio": "Inspeccionar", "modo": "explicar", "titulo": "Masa y volumen",
    "texto": "¿Cuánto pesa esta pieza en PLA y cuál es su volumen?"},
-  {"espacio": "Chapa", "modo": "guiar", "titulo": "Escuadra de chapa",
-   "texto": "Guiame para hacer una escuadra de chapa de 1,5 mm con un pliegue a 90 grados y su patrón plano."},
   {"espacio": "Ensamblar", "modo": "mostrar", "titulo": "Interferencias",
    "texto": "Mostrame si alguna de las piezas se superpone con otra."},
   {"espacio": "Ensamblar", "modo": "guiar", "titulo": "Unión giratoria",

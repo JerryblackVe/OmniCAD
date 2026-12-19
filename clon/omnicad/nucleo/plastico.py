@@ -7,7 +7,7 @@ Una regla es un dict (va a JSON): nombre, material (de la tabla de materiales, o
 desmoldeo y radio nominal (los valores físicos que usan Extruir, Nervio, Red, Saliente, Vaciado, Desmoldeo…), y los
 valores de Design Advice: rango de espesor [mínimo, máximo], variación de espesor (%), ángulo de desmoldeo mínimo y
 umbral de filo. Hay reglas de fábrica y reglas propias, que se guardan en `reglas_plastico.json` (carpeta de datos de
-la app, o la variable OMNICAD_REGLAS_PLASTICO) como las de chapa.
+la app, o la variable OMNICAD_REGLAS_PLASTICO).
 """
 import math
 import os

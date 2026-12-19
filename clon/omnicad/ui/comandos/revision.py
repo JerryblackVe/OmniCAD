@@ -12,7 +12,6 @@ import time
 import numpy as np
 
 from ...nucleo import revision as rv
-from ...timeline.ops_chapa import cuerpos_del_modelo
 from ...timeline.ops_revision import OpReparar
 from ...timeline.parametros import ANGULO
 from .. import formato
@@ -29,7 +28,7 @@ def _ids(v):
 
 
 def _hay_cuerpos(ctx):
-    return None if cuerpos_del_modelo(ctx.estado) else "No hay cuerpos para revisar."
+    return None if ctx.estado.cuerpos else "No hay cuerpos para revisar."
 
 
 def _nombre(ctx, c):
@@ -89,7 +88,7 @@ class RevisarGeometria(Comando):
                           visible_si=lambda v: bool(v.get("reparar")))]
 
     def _cuerpos(self, v, ctx):
-        ids = _ids(v) or [c.id for c in cuerpos_del_modelo(ctx.estado)]
+        ids = _ids(v) or [c.id for c in ctx.estado.cuerpos.values()]
         return [ctx.estado.cuerpos[c] for c in ids if c in ctx.estado.cuerpos]
 
     def calcular(self, v, ctx):

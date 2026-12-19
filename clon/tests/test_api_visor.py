@@ -151,28 +151,6 @@ def test_colores_componente_cambian_pixeles_y_sueltos_conservan_color(s):
     assert objetos[0]["color"] == tuple(x / 255 for x in PALETA_COMPONENTES[0])      # el mismo color que el timeline y el navegador
 
 
-def test_patron_plano_muestra_solo_desarrollo_y_deshace(s):
-    cid = next(iter(s.doc.estado_final.cuerpos))
-    llamar(s, "convert_to_sheet_metal", face=">Z", body=cid)
-    patron = llamar(s, "create_flat_pattern", face=">Z", body=cid, location="beside")["bodies_created"][0]["id"]
-    assert geo.es_valida(s.cuerpo(patron).forma)
-    caja = geo.caja_envolvente(s.cuerpo(patron).forma)
-    llamar(s, "set_flat_pattern_view", body=cid)
-    r = llamar(s, "get_viewport_image", view="top", width=64, height=64)
-    assert r["bodies"] == [patron]
-    esperado = imagen(s, view="top")
-    llamar(s, "set_flat_pattern_view", active=False)
-    assert llamar(s, "get_viewport_image", width=32, height=32)["bodies"] == [cid]
-    llamar(s, "undo")
-    assert s.doc.espacios["visor"]["patron_activo"] == patron
-    assert np.array_equal(imagen(s, view="top"), esperado)
-    assert np.subtract(caja[1], caja[0]) == pytest.approx([20, 20, 20], abs=1e-5)
-    falla(s, "set_flat_pattern_view", kind="BODY_NOT_FOUND", body="ausente")
-    vacia = api.Sesion()
-    r = falla(vacia, "set_flat_pattern_view")
-    assert "create_flat_pattern" in " ".join(r["pistas"])
-
-
 def test_estado_visor_serializable_y_lectura_no_modifica(s):
     llamar(s, "set_view", direction=[1e300, -1e300, 1e300])
     llamar(s, "manage_named_views", action="save", name="Grande")

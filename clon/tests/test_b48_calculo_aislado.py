@@ -130,7 +130,7 @@ def test_el_transporte_no_reconstruye_clases_arbitrarias():
         _leer_calculo(salida)
 
 
-@pytest.mark.parametrize("familia", ["boceto", "ensamble", "chapa", "malla"])
+@pytest.mark.parametrize("familia", ["boceto", "ensamble", "malla"])
 def test_calculo_aislado_conserva_modelo_deshacer_y_marcador(monkeypatch, familia):
     from omnicad.timeline.operaciones import Operacion, operacion_desde_dict
 
@@ -140,11 +140,6 @@ def test_calculo_aislado_conserva_modelo_deshacer_y_marcador(monkeypatch, famili
     elif familia == "ensamble":
         from test_gizmo_accionar import _doc_union
         doc, _ = _doc_union()
-    elif familia == "chapa":
-        from PySide6.QtWidgets import QApplication
-        from test_chapa import _doc_pestana
-        _app = QApplication.instance() or QApplication([])
-        doc = _doc_pestana()
     else:
         doc = _documento(3)
         doc.agregar(operacion_desde_dict({"tipo": "teselar", "id": doc.nuevo_id(),
@@ -165,9 +160,6 @@ def test_calculo_aislado_conserva_modelo_deshacer_y_marcador(monkeypatch, famili
     assert all(r.estado in ("ok", "aviso") for r in doc.resultados)
     assert doc.a_dict() == antes and volumenes() == pytest.approx(valores)
     assert {o.id: o.dependencias() for o in doc.operaciones} == dependencias
-    for c in doc.estado_final.cuerpos.values():
-        if getattr(c, "chapa", None):
-            assert c.forma is c.forma_chapa
     doc.deshacer()
     doc.rehacer()
     assert doc.a_dict() == antes and volumenes() == pytest.approx(valores)

@@ -34,10 +34,10 @@ def _cilindro(s):
     _r(s, "create_cylinder", radius=15, height=30)
 
 
-def _chapa(s, ancho, alto):
+def _placa(s, ancho, alto):
     _r(s, "create_sketch")
     _r(s, "draw_rectangle", sketch="Boceto1", x1=0, y1=0, x2=ancho, y2=alto)
-    return _r(s, "create_base_flange", sketch="Boceto1", thickness=0.8)["result"]["bodies_created"][0]["id"]
+    return _r(s, "extrude", sketch="Boceto1", distance=0.8)["result"]["bodies_created"][0]["id"]
 
 
 # ---------------------------------------------------------------- B-168 · tubo con esquinas
@@ -76,11 +76,11 @@ def test_b168_cuando_no_se_pudo_contar_tambien_se_avis(monkeypatch):
     assert any("autointerseccion" in a.lower() for a in r["avisos"]), r["avisos"]
 
 
-# ---------------------------------------------------------------- B-167 · patrón sobre chapa
+# ---------------------------------------------------------------- B-167 · patrón sobre una placa fina
 
 def test_b167_patron_con_copias_que_se_pisan_las_funde_sin_autointersecciones():
     s = api.Sesion()
-    cid = _chapa(s, 20, 15)
+    cid = _placa(s, 20, 15)
     r = _r(s, "create_geometric_pattern", faces=["Cuerpo1/F6"], operation="join", distance=5, size1=6, size2=6)
     forma = s.cuerpo(cid).forma
     assert _autointersecciones(forma) == 0                       # antes 24: las copias de la rejilla se pisaban
@@ -89,12 +89,12 @@ def test_b167_patron_con_copias_que_se_pisan_las_funde_sin_autointersecciones():
     assert r["avisos"] == []
 
 
-def test_b167_patron_en_las_dos_caras_de_la_chapa_corta_rapido_y_sin_cruces():
-    """Caso del cazador: esferas por defecto en F5 y F6 (0,8 mm de chapa): las de una cara pisan a las de la otra.
+def test_b167_patron_en_las_dos_caras_de_la_placa_corta_rapido_y_sin_cruces():
+    """Caso del cazador: esferas por defecto en F5 y F6 (0,8 mm de placa): las de una cara pisan a las de la otra.
     Antes: 117 s y «resultado imposible»; ahora segundos y 0 autointersecciones."""
     import time
     s = api.Sesion()
-    cid = _chapa(s, 80, 50)
+    cid = _placa(s, 80, 50)
     t = time.perf_counter()
     r = _r(s, "create_geometric_pattern", faces=["Cuerpo1/F5", "Cuerpo1/F6"])
     assert time.perf_counter() - t < 60
@@ -105,7 +105,7 @@ def test_b167_patron_en_las_dos_caras_de_la_chapa_corta_rapido_y_sin_cruces():
 
 def test_b167_patron_plano_normal_sigue_ok_y_con_el_mismo_volumen():
     s = api.Sesion()
-    cid = _chapa(s, 40, 30)
+    cid = _placa(s, 40, 30)
     r = _r(s, "create_geometric_pattern", faces=["Cuerpo1/F6"], operation="cut", distance=8, size1=6, size2=6)
     forma = s.cuerpo(cid).forma
     assert r["avisos"] == []

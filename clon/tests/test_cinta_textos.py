@@ -112,8 +112,8 @@ def test_con_lugar_hay_texto_y_sin_lugar_solo_icono(cinta):
 def test_cambiar_de_pestana_ajusta_la_nueva(cinta):
     cinta.resize(500, 160)
     QTest.qWait(10)
-    cinta.pestanas[3].click()                   # CHAPA
-    assert cinta.pestana_actual() == "CHAPA"
+    cinta.pestanas[3].click()                   # PLÁSTICO
+    assert cinta.pestana_actual() == "PLÁSTICO"
     assert _botones(cinta) and all(b.toolButtonStyle() == Qt.ToolButtonIconOnly for b in _botones(cinta))
 
 

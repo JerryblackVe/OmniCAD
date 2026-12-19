@@ -279,7 +279,7 @@ def _forma_de(ctx, hit):
 
 
 def _saliente_de_arista(ctx, hit):
-    """(punto medio de la arista, dirección que sale de su cara) para tirar de dobladillos y extensiones."""
+    """(punto medio de la arista, dirección que sale de su cara) para tirar de las extensiones."""
     from ...nucleo.consultas import saliente_de_arista
     e = _mp().entidad(hit, ctx.estado)
     if e is None or e.forma is None or getattr(e, "cuerpo", None) not in ctx.estado.cuerpos:
@@ -431,14 +431,7 @@ def _asas_tuberia(self, ctx, v):
     return [mp.AsaRadial("tamano", pt[0], radial, factor=0.5, minimo=0.1)]
 
 
-# ---------------------------------------------------------------- chapa y superficies con aristas
-def _asas_dobladillo(self, ctx, v):
-    if not v.get("aristas"):
-        return []
-    s = _saliente_de_arista(ctx, v["aristas"][0])
-    return [_mp().Flecha("longitud", s[0], s[1], minimo=0.0)] if s is not None else []
-
-
+# ---------------------------------------------------------------- superficies con aristas
 def _asas_extender(self, ctx, v):
     if not v.get("aristas"):
         return []
@@ -505,22 +498,6 @@ def _asas_empalme_superficie(self, ctx, v):
         return []
 
 
-def _asas_plegar(self, ctx, v):
-    mp = _mp()
-    if not v.get("lineas") or not v.get("cara"):
-        return []
-    linea = _forma_de(ctx, v["lineas"][0])
-    cara = _forma_de(ctx, v["cara"][0])
-    if linea is None or cara is None:
-        return []
-    pt = _punto_y_tangente(linea)
-    if pt is None:
-        return []
-    _p, n = mp.punto_normal_cara(cara)
-    inicio = np.cross(pt[1], n)                   # dentro de la cara, perpendicular a la línea de plegado
-    return [mp.Angulo("angulo", pt[0], pt[1], inicio, 25.0)]
-
-
 def _asas_desmoldeo(self, ctx, v):
     mp = _mp()
     if not v.get("plano") or not v.get("caras"):
@@ -560,8 +537,8 @@ def _enganchar():
         "scu": _asas_scu, "union": _asas_union("origen2", "clave2"), "origen_union": _asas_union("origen", "clave"),
         "bobina": _asas_bobina,
         "nervio": _asas_nervio, "red": _asas_nervio, "repujado": _asas_repujado, "rosca": _asas_rosca,
-        "tuberia": _asas_tuberia, "dobladillo": _asas_dobladillo, "extender_sup": _asas_extender,
-        "reglada": _asas_reglada, "sup_revolucion": _asas_sup_revolucion, "sup_empalme": _asas_empalme_superficie, "plegar": _asas_plegar,
+        "tuberia": _asas_tuberia, "extender_sup": _asas_extender,
+        "reglada": _asas_reglada, "sup_revolucion": _asas_sup_revolucion, "sup_empalme": _asas_empalme_superficie,
         "desmoldeo": _asas_desmoldeo, "solevacion": _asas_solevacion, "sup_solevacion": _asas_solevacion,
     }
     for clave, funcion in tabla.items():

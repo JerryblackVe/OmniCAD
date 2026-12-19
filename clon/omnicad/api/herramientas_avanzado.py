@@ -436,7 +436,6 @@ _ESPERA = {
 }
 _COORDENADAS = "coordenadas [x, y, z] en mm (no es una referencia)"
 _ESPERA_TIPO = {
-    ("plegar", "punto"): _COORDENADAS, ("desplegar", "punto"): _COORDENADAS, ("patron_plano", "punto"): _COORDENADAS,
     ("recortar_sup", "punto"): _COORDENADAS + ": el lado que se quita",
     ("patron", "referencia"): _UN_PUNTO + ' que se lleva a cada punto (forma_patron="puntos"); vacío = el origen',
     ("patron", "puntos"): 'puntos (' + _UN_PUNTO + ') o un boceto entero ("Boceto1": todos sus puntos sueltos)',

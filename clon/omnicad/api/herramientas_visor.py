@@ -7,7 +7,7 @@ import numpy as np
 
 from ..nucleo import geometria as geo
 from ..nucleo import render_cpu as rc
-from ..timeline import entidades, ops_chapa
+from ..timeline import entidades
 from .errores import error
 from .herramientas_inspeccion import _VISTAS, _camara, _cuerpos, _distancia, _es_malla, _esquinas
 from .herramientas_modificar import _refs
@@ -176,28 +176,6 @@ def set_clean_inspection(sesion, active: bool = True):
     if poner is None:
         raise error("APP_NOT_RUNNING", "La inspección limpia necesita la ventana en vivo.")
     return {"active": poner(active)}
-
-
-@herramienta("set_flat_pattern_view", "chapa", "Activa solo el desarrollo de chapa o vuelve al modelo plegado. "
-             "Admite deshacer.", modifica=True)
-def set_flat_pattern_view(sesion, active: bool = True, body: str | None = None):
-    """
-    active: true activa el patrón plano; false termina su visualización.
-    body: cuerpo de chapa o su patrón por nombre o id; vacío elige el último patrón.
-    """
-    elegido = None
-    if active:
-        cid = sesion.cuerpo(body).id if body else None
-        patrones = [c for c in sesion.doc.estado_final.cuerpos.values() if ops_chapa.es_patron_plano(c)
-                    and (cid is None or c.id == cid or c.chapa.get("patron_de") == cid)]
-        if not patrones:
-            raise error("INVALID_ARGUMENTS", "No hay un patrón plano para ese cuerpo o diseño.",
-                        "Creá el desarrollo con create_flat_pattern.")
-        elegido = patrones[-1].id
-    datos = _datos(sesion)
-    datos["patron_activo"] = elegido
-    sesion.doc.espacios["visor"] = datos
-    return {"active": elegido is not None, "body": elegido}
 
 
 _CARAS_VIEWCUBE = {"front": "frente", "back": "atras", "right": "derecha", "left": "izquierda", "top": "arriba",

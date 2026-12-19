@@ -13,7 +13,7 @@ from OCP.TopoDS import TopoDS_Shape
 from OCP.gp import gp_GTrsf, gp_Mat
 
 from omnicad import api
-from omnicad.nucleo import aislado, chapa
+from omnicad.nucleo import aislado
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import revision as rv
 from omnicad.timeline import ops_solido
@@ -211,19 +211,10 @@ def test_t21_la_forma_agotada_se_vuelve_a_intentar_pasados_los_minutos(tope_agot
 
 
 # ---------------------------------------------------------------- T-19 · los tres informes que faltaban
-def test_t19_el_eje_la_chapa_y_el_estudio_de_movimiento_tampoco_dan_cero_en_cuerpos_diminutos(tmp_path, monkeypatch):
-    monkeypatch.setenv(chapa.VAR_REGLAS, str(tmp_path / "reglas_chapa.json"))        # la regla propia no toca la del usuario
-    monkeypatch.setattr(chapa, "REGLAS_USUARIO", {})
+def test_t19_el_eje_y_el_estudio_de_movimiento_tampoco_dan_cero_en_cuerpos_diminutos():
     s = api.Sesion()
     eje = llamar(s, "create_shaft", segments=[{"diameter": 0.01, "length": 0.1}])["shaft"]       # 7,85e-6 mm³
     assert eje["volume"] == pytest.approx(math.pi * 0.005**2 * 0.1, rel=1e-3)
-
-    s = api.Sesion()                                                                           # chapa de 1e-5 mm³
-    sketch = llamar(s, "create_sketch", plane="XY")["sketch"]["id"]
-    llamar(s, "draw_rectangle", x1=0, y1=0, x2=0.1, y2=0.05, sketch=sketch)
-    llamar(s, "create_sheet_metal_rule", name="Fina", thickness=0.002, bend_radius=0.002)
-    cuerpo = llamar(s, "create_base_flange", sketch=sketch, rule="Fina")["bodies_created"][0]["id"]
-    assert llamar(s, "get_sheet_metal_info", body=cuerpo)["bodies"][0]["volume"] == pytest.approx(1e-5, rel=1e-3)
 
     k = 1e-3                                                                                   # el estudio de movimiento de ASM, a 1/1000
     s = api.Sesion()

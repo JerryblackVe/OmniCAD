@@ -45,8 +45,6 @@ SECCIONES = {
     "MALLA": ["malla_teselar", "reparar_malla", "limpiar_malla", "grupos_caras", "crear_grupo_caras", "combinar_grupos_caras", "reducir_malla", "remallar", "cortar_plano",
               "vaciado_malla", "combinar_mallas", "suavizar_malla", "separar_malla", "escalar_malla",
               "convertir_malla", "borrar_rellenar", "alinear_malla", "exportar_malla", "seccion_malla", "invertir_normal_malla"],
-    "CHAPA": ["reglas_chapa", "pestana", "pestana_contorno", "pestana_solevada", "dobladillo", "cierre_esquina",
-              "desgarro", "unir_plegando", "plegar", "desplegar", "patron_plano", "convertir_chapa", "replegar", "exportar_dxf_chapa"],
     "ESPACIOS / VARIOS": ["dibujo", "render", "animacion", "configuracion_tabla", "parametros_exportar",
                           "parametros_importar", "parametro_usuario", "estrella", "estrella_vacia", "mas", "copiar",
                           "papelera", "info", "secuencias", "plugins", "macro_grabar", "asistente", "clip", "reportar_problema", "mas_opciones"],
@@ -54,7 +52,7 @@ SECCIONES = {
     "PASOS SIN COMANDO": ["grafo", "insertar_diseno", "importar_iges", "borrar_caras", "calibracion_holguras"],
 }
 NOMBRES = [n for lista in SECCIONES.values() for n in lista]
-VARIANTES_HERMANOS = ["replegar", "exportar_dxf_chapa", "seccion_malla", "invertir_normal_malla",
+VARIANTES_HERMANOS = ["seccion_malla", "invertir_normal_malla",
                      "sup_empalme", "apoyar", "extruir_cara", "desfase_aristas"]
 
 

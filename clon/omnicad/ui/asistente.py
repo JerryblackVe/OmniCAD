@@ -83,7 +83,7 @@ FRASES = {"get_scene_info": "mirando el modelo", "get_timeline": "mirando el his
           "buscar_herramientas": "buscando cómo hacerlo", "find_tools": "buscando cómo hacerlo",
           "search_help": "leyendo la ayuda"}
 FRASES_GRUPO = {"documento": "revisando el documento", "parametros": "ajustando las medidas", "boceto": "dibujando",
-                "vectores": "trabajando con el texto", "solido": "modelando la pieza", "chapa": "trabajando la chapa",
+                "vectores": "trabajando con el texto", "solido": "modelando la pieza",
                 "malla": "trabajando la malla", "ensamble": "armando el ensamble", "material": "eligiendo el material",
                 "inspeccion": "revisando la pieza", "animacion": "animando", "dibujo": "armando el plano",
                 "render": "preparando el render", "avanzado": "trabajando en el modelo", "grafo": "corriendo el grafo"}
@@ -96,7 +96,7 @@ ICONO_HERRAMIENTA = {
 }
 ICONO_GRUPO = {
     "animacion": "animacion", "asistente": "asistente", "avanzado": "operacion_base", "boceto": "boceto",
-    "chapa": "pestana", "dev": "configurar", "dibujo": "dibujo", "documento": "archivo",
+    "dev": "configurar", "dibujo": "dibujo", "documento": "archivo",
     "ensamble": "ensamblar", "grafo": "grafo", "inspeccion": "medir", "malla": "insertar_malla",
     "material": "material_fisico", "parametros": "parametros", "render": "render", "solido": "cuerpo",
     "vectores": "texto",

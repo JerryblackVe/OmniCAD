@@ -55,7 +55,6 @@ from ..timeline.aspectos_doc import colores_componentes
 from ..timeline import capas_boceto
 from ..timeline.documento import CalculoDiferido, Documento, ErrorDocumento
 from ..timeline.operaciones import OpBoceto, OpCongelada, OpImportarSTEP, propiedades_cuerpo
-from ..timeline.ops_chapa import es_patron_plano
 from ..timeline.ops_ensamblar import familia
 from ..timeline.ops_insertar import calcomanias_vigentes
 from . import colores_boceto, dialogos_formato, estilo_asas, formato, temas
@@ -350,7 +349,6 @@ class VentanaPrincipal(QMainWindow):
         self._indice_doc = 0
         self.dlg_parametros = None
         self.ocultos = set()
-        self.patron_activo = None           # id del patrón plano en pantalla (Activar patrón plano), o None
         self.vis = dict(VISIBILIDAD_INICIAL)
         self._camara_aplicada = None
         self._preset_aplicado = None
@@ -718,9 +716,6 @@ class VentanaPrincipal(QMainWindow):
         A("parametros", "Cambiar parámetros", self.parametros, "Ctrl+P",
           "Parámetros de usuario con nombre, expresión y unidad. Todo el modelo se recalcula.", "parametros")
         A("calcular", "Calcular todo", self.calcular_todo, "Ctrl+B", "Vuelve a calcular todo el timeline.", "calcular")
-        A("activar_patron_plano", "Activar patrón plano", self.alternar_patron_plano, None,
-          "Muestra solo el patrón plano de la chapa elegida (o del último creado); otra vez vuelve al modelo plegado.",
-          "patron_plano", True)
         A("colores_componente", "Mostrar colores de componente", self._colores_componente, "Shift+N",
           "Pinta cada componente con un color distinto para distinguirlos. Oculta los materiales físicos y los aspectos.",
           "colores_componente", True)
@@ -1692,7 +1687,6 @@ class VentanaPrincipal(QMainWindow):
         ocultos = doc.propiedad("__navegador__", "ocultos", [])
         self.ocultos = set(ocultos) if isinstance(ocultos, list) and all(isinstance(i, str) for i in ocultos) else set()
         self._consumidos = {}               # B-755: {id de la extrusión: bocetos que ocultó al aceptarla}
-        self.patron_activo = None
         self.vis = dict(VISIBILIDAD_INICIAL)
         doc.suscribir(self._actualizar)
         self._actualizar()
@@ -1951,12 +1945,6 @@ class VentanaPrincipal(QMainWindow):
             ocultos |= set(estado.bocetos)
         comps_ocultos = set().union(*(familia(estado, k) for k in self.ocultos if k in estado.componentes))
         ocultos |= {cid for cid, c in estado.cuerpos.items() if c.componente and c.componente in comps_ocultos}
-        patrones = {cid for cid, c in estado.cuerpos.items() if es_patron_plano(c)}
-        if self.patron_activo in patrones:  # como Fusion: el patrón plano solo, en su propio modo
-            ocultos |= (set(estado.cuerpos) - {self.patron_activo}) | set(estado.bocetos)
-            ocultos.discard(self.patron_activo)
-        else:                               # en el modelo plegado el patrón plano no se ve
-            ocultos |= patrones
         return ocultos
 
     def _refrescar_visibilidad(self):
@@ -1967,9 +1955,6 @@ class VentanaPrincipal(QMainWindow):
             datos.pop("ocultos", None)
             if not datos:
                 del self.doc.propiedades["__navegador__"]
-        if self.patron_activo is not None and self.patron_activo not in self.doc.estado_final.cuerpos:
-            self._poner_patron_activo(None)     # lo borraron o se deshizo: vuelve el modelo plegado
-            return
         estado, c = self._estado_visible(), self.visor.config
         estado_nav = self._estado_visible(previa=False)     # B-269: la previa solo se muestra en el visor.
         base = self.vis["todo"] and self.vis["origen"]
@@ -4009,36 +3994,7 @@ class VentanaPrincipal(QMainWindow):
                 self.ocultos |= usados
                 self._consumidos[op.id] = usados
                 self._refrescar_visibilidad()
-        if not edicion and op.TIPO == "patron_plano":   # al crearlo, el patrón plano queda a la vista
-            nuevo = [c.id for c in self.doc.estado_final.cuerpos.values()
-                     if c.op_id == op.id and es_patron_plano(c)]
-            if nuevo:
-                self._poner_patron_activo(nuevo[0])
         return True
-
-    def alternar_patron_plano(self, _=False):
-        """Activar patrón plano / Terminar patrón plano de Fusion: muestra solo el patrón plano (el de la chapa
-        elegida, o el último creado) y vuelve al modelo plegado con la segunda pulsación."""
-        if self.patron_activo is not None:
-            self._poner_patron_activo(None)
-            return
-        estado = self.doc.estado_final
-        patrones = [c for c in estado.cuerpos.values() if es_patron_plano(c)]
-        elegidos = {h["ref"].get("cuerpo") for h in self.seleccion if h["tipo"] == "cuerpo"}
-        propios = [c for c in patrones if c.id in elegidos or c.chapa.get("patron_de") in elegidos]
-        elegido = (propios or patrones[-1:] or [None])[0]
-        if elegido is None:
-            self.mensaje("Este diseño no tiene patrón plano: crealo con CHAPA › Patrón plano.")
-        self._poner_patron_activo(elegido.id if elegido is not None else None)
-
-    def _poner_patron_activo(self, cid):
-        self.patron_activo = cid
-        a = self.acciones["activar_patron_plano"]
-        a.setChecked(cid is not None)
-        a.setText("Terminar patrón plano" if cid is not None else "Activar patrón plano")
-        if cid is not None:
-            self.mensaje("Patrón plano: se ve solo el desarrollo. Pulsá «Terminar patrón plano» para volver.")
-        self._refrescar_visibilidad()
 
     # ------------------------------------------------------------ vistas guardadas
     def _vista_nueva(self):
@@ -4690,7 +4646,7 @@ class VentanaPrincipal(QMainWindow):
 
     def exportar_malla(self):
         from .guardar_malla import DialogoGuardarMalla
-        cuerpos = [c for c in self.doc.estado_final.cuerpos.values() if not es_patron_plano(c)]
+        cuerpos = list(self.doc.estado_final.cuerpos.values())
         if not cuerpos:
             QMessageBox.information(self, NOMBRE_APP, "No hay cuerpos para exportar.")
             return
@@ -4786,7 +4742,6 @@ class VentanaPrincipal(QMainWindow):
         afuera = ""
         if ex.lleva_solo_visibles(sufijo):            # B-942: mallas y formatos de plugin llevan solo lo visible
             from .guardar_malla import ocultos_de_ventana
-            cuerpos = [c for c in cuerpos if not es_patron_plano(c)]
             ocultos = ocultos_de_ventana(self, cuerpos)
             visibles = [c for c in cuerpos if c.id not in ocultos]
             if not visibles:

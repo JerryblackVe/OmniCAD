@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QColo
 from ...nucleo import analisis as an
 from ...nucleo import geometria as geo
 from ...timeline import entidades as ent
-from ...timeline.ops_chapa import cuerpos_del_modelo
 from ...timeline.analisis_vista import COLOR_SECCION, _segmentos, centro_de_masa
 from ...timeline.parametros import ANGULO, ErrorExpresion, TEXTO, unidad_de
 from .. import analisis_vista, formato
@@ -564,7 +563,7 @@ class Interferencia(Comando):
                 ids += [c for c, cu in ctx.estado.cuerpos.items() if cu.componente == h["ref"]["componente"]]
             else:
                 ids.append(h["ref"]["cuerpo"])
-        ids = ids or [c.id for c in cuerpos_del_modelo(ctx.estado)]
+        ids = ids or [c.id for c in ctx.estado.cuerpos.values()]
         return {c: ctx.estado.cuerpos[c].forma for c in dict.fromkeys(ids) if c in ctx.estado.cuerpos
                 and getattr(ctx.estado.cuerpos[c], "tipo", "solido") == "solido"}
 

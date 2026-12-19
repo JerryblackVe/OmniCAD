@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Nervio, Red y Repujado en cada espacio, como una persona (auditoría 2026-11-05, docs/auditoria_nervio_red_repujado.md):
-los botones en SÓLIDO y PLÁSTICO (SUPERFICIE, CHAPA y MALLA no los tienen, como Fusion), elegir en el visor, teclear
+los botones en SÓLIDO y PLÁSTICO (SUPERFICIE y MALLA no los tienen, como Fusion), elegir en el visor, teclear
 cada campo (coma, expresión, vacío, unidad mala, pegar), Tab, Enter, Esc, las asas (arrastrar y pasar por cero),
 Invertir, desmoldeo negativo, varias curvas sueltas, cadena tangente del repujado, reabrir y deshacer (corredor),
 ventana chica y guardar → reabrir. Lo que ya cubre `solido_crear` (caso simple y negativos) no se repite."""
@@ -83,8 +83,8 @@ def previa(p):
 
 
 def cinta():
-    """Fusion: Rib, Web y Emboss están en SÓLIDO › Crear y en PLÁSTICO › Crear; no en Superficie, Chapa ni Malla."""
-    esperado = {"SÓLIDO": CLAVES, "PLÁSTICO": CLAVES, "SUPERFICIE": (), "CHAPA": (), "MALLA": ()}
+    """Fusion: Rib, Web y Emboss están en SÓLIDO › Crear y en PLÁSTICO › Crear; no en Superficie ni Malla."""
+    esperado = {"SÓLIDO": CLAVES, "PLÁSTICO": CLAVES, "SUPERFICIE": (), "MALLA": ()}
     for i, (nombre, _g) in enumerate(ci.PESTANAS):
         if nombre not in esperado:
             continue

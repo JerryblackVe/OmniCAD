@@ -2,7 +2,7 @@
 """
 Íconos adicionales (181) para los comandos y pasos del timeline que no tenían dibujo propio:
 sólido, modificar, construir, inspeccionar, insertar, ensamblar, seleccionar, superficie, malla,
-chapa y espacios de trabajo.
+espacios de trabajo.
 
 Misma grilla 32×32 y mismo estilo que `iconos.py` (de donde se reusan los ayudantes); dibujados desde
 cero, sin copiar nada de Autodesk. Convenciones de color:
@@ -2189,182 +2189,6 @@ def _exportar_malla(p):
     _flecha(p, 18, 13, 28, 3, NARANJA, 2.4)
 
 
-# ================================================================ CHAPA
-def _reglas_chapa(p):
-    _hoja(p, 5, 3, 27, 29, 5)
-    p.setPen(QPen(GRIS_OSCURO, 1.2))
-    for y in (20, 24):
-        p.drawLine(QPointF(9, y), QPointF(23, y))
-    perfil = QPainterPath(QPointF(9, 15))
-    perfil.lineTo(15, 15)
-    perfil.quadTo(19, 15, 19, 11)
-    perfil.lineTo(19, 7)
-    for color, ancho in ((AZUL_BORDE, 3.4), (AZUL_FRENTE, 2.0)):
-        p.setPen(QPen(color, ancho, Qt.SolidLine, Qt.FlatCap, Qt.RoundJoin))
-        p.setBrush(Qt.NoBrush)
-        p.drawPath(perfil)
-
-
-def _pestana(p):
-    q = _q(14, 14)
-    _caja_en(p, q, 0, 0, 0, 14, 14, 2, GRISES, BORDE_GRIS)
-    _caja_en(p, q, 14, 0, 0, 2, 14, 13)
-    _mas(p, 6, 25, 4)
-
-
-def _pestana_contorno(p):
-    q = _q(15, 15.5)
-    _caja_en(p, q, 0, 0, 12, 16, 6, 2)
-    _caja_en(p, q, 0, 4, 2, 16, 2, 10)
-    _caja_en(p, q, 0, 4, 0, 16, 10, 2)
-    _guiones(p, GRIS_OSCURO, 1.0)
-    p.drawPolyline(QPolygonF([q(16, 0, 14), q(16, 6, 14), q(16, 6, 2), q(16, 14, 2)]))
-
-
-def _pestana_solevada(p):
-    arriba = [QPointF(4, 9), QPointF(16, 3.5), QPointF(28, 9), QPointF(16, 14.5)]
-    elipse = QRectF(11.5, 23, 9, 4.6)
-    p.setPen(QPen(AZUL_BORDE, TRAZO))
-    p.setBrush(AZUL_LADO)
-    p.drawPolygon(QPolygonF(arriba))
-    lados = QPainterPath(arriba[0])
-    lados.lineTo(arriba[3])
-    lados.lineTo(arriba[2])
-    lados.lineTo(20.5, 25.3)
-    lados.arcTo(elipse, 0, -180)
-    lados.closeSubpath()
-    g = QLinearGradient(QPointF(4, 0), QPointF(28, 0))
-    g.setColorAt(0, AZUL_ARRIBA)
-    g.setColorAt(1, AZUL_FRENTE)
-    p.setBrush(QBrush(g))
-    p.drawPath(lados)
-    p.setPen(QPen(AZUL_BORDE, TRAZO))
-    p.drawLine(arriba[3], QPointF(16, 27.6))
-
-
-def _dobladillo(p):
-    perfil = QPainterPath(QPointF(2, 25))
-    perfil.lineTo(19, 25)
-    perfil.arcTo(QRectF(15.5, 18, 7, 7), 270, 180)
-    perfil.lineTo(8, 18)
-    for desp, color in ((QPointF(5, -5), AZUL_LADO), (QPointF(0, 0), AZUL_FRENTE)):
-        c = perfil.translated(desp)
-        for col, ancho in ((AZUL_BORDE, 3.6), (color, 2.2)):
-            p.setPen(QPen(col, ancho, Qt.SolidLine, Qt.FlatCap, Qt.RoundJoin))
-            p.setBrush(Qt.NoBrush)
-            p.drawPath(c)
-    p.setPen(QPen(AZUL_BORDE, TRAZO))
-    for x, y in ((2, 25), (8, 18)):
-        p.drawLine(QPointF(x, y), QPointF(x + 5, y - 5))
-
-
-def _cierre_esquina(p):
-    q = _q(16, 14.5)
-    _caja_en(p, q, 0, 0, 0, 15, 15, 2)
-    _caja_en(p, q, 0, 0, 2, 15, 2, 11)
-    _caja_en(p, q, 0, 2, 2, 2, 13, 11)
-    c = q(2, 2, 2)
-    p.setPen(QPen(QColor("#163f66"), TRAZO))
-    p.setBrush(QColor("#163f66"))
-    p.drawEllipse(QPointF(c.x(), c.y() + 0.5), 2.2, 1.3)
-    p.setPen(QPen(NARANJA, 1.8))
-    p.drawLine(q(2, 2, 3), q(2, 2, 13))
-
-
-def _desgarro(p):
-    a = b = h = 13
-    q = _q(*_centro(a, b, h))
-    g = QPointF(1.6, 0)
-    _poli(p, [v - g for v in [q(0, b, 0), q(a, b, 0), q(a, b, h), q(0, b, h)]], AZUL_FRENTE)
-    _poli(p, [v + g for v in [q(a, 0, 0), q(a, b, 0), q(a, b, h), q(a, 0, h)]], AZUL_LADO)
-    _poli(p, [q(0, 0, h), q(a, 0, h), q(a, b, h) + g, q(a, b, h) - g, q(0, b, h)], AZUL_ARRIBA)
-    p.setPen(QPen(ROJO, 1.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-    zig = [q(a, b, h) + QPointF(0.0 if k % 2 == 0 else (1.1 if k % 4 == 1 else -1.1), 0) + QPointF(0, k * 1.3)
-           for k in range(int(h / 1.3) + 1)]
-    p.drawPolyline(QPolygonF(zig))
-
-
-def _bandas(p, camino, ancho=2.4, color=None):
-    """Chapa vista de canto: banda azul con borde oscuro que sigue el camino."""
-    for col, a in ((AZUL_BORDE, ancho + 1.6), (color or AZUL_FRENTE, ancho)):
-        p.setPen(QPen(col, a, Qt.SolidLine, Qt.FlatCap, Qt.RoundJoin))
-        p.setBrush(Qt.NoBrush)
-        p.drawPath(camino)
-
-
-def _unir_plegando(p):
-    a = QPainterPath(QPointF(3, 25))
-    a.lineTo(15, 25)
-    b = QPainterPath(QPointF(24, 16))
-    b.lineTo(24, 4)
-    _bandas(p, a)
-    _bandas(p, b)
-    pliegue = QPainterPath(QPointF(15, 25))
-    pliegue.arcTo(QRectF(6, 7, 18, 18), 270, 90)
-    _bandas(p, pliegue, 2.4, QColor("#8fd18f"))
-
-
-def _plegar_o_desplegar(p, plegar):
-    fijo = QPainterPath(QPointF(3, 25))
-    fijo.lineTo(14, 25)
-    plano = QPainterPath(QPointF(14, 25))
-    plano.lineTo(29, 25)
-    doblado = QPainterPath(QPointF(14, 25))
-    doblado.quadTo(17, 25, 17, 21)
-    doblado.lineTo(17, 6)
-    fantasma, real = (plano, doblado) if plegar else (doblado, plano)
-    _guiones(p, AZUL_BORDE, 1.6)
-    p.drawPath(fantasma)
-    _bandas(p, fijo)
-    _bandas(p, real)
-    if plegar:
-        _arco_con_punta(p, 15, 24, 12, 10, 70, GRIS_OSCURO, 1.6, 4)
-    else:
-        _arco_con_punta(p, 15, 24, 12, 70, 10, GRIS_OSCURO, 1.6, 4)
-
-
-def _patron_plano(p):
-    cruz = [(11, 3), (21, 3), (21, 11), (29, 11), (29, 21), (21, 21), (21, 29), (11, 29), (11, 21), (3, 21),
-            (3, 11), (11, 11)]
-    _poli(p, [QPointF(x, y) for x, y in cruz], AZUL_ARRIBA, AZUL_BORDE, 1.0)
-    _guiones(p, AZUL_BORDE, 1.0)
-    p.drawRect(QRectF(11, 11, 10, 10))
-
-
-def _replegar(p):
-    """Chapa plegada con el estado plano a trazos y una flecha curva de regreso."""
-    _guiones(p, BORDE_METAL, 1.1)
-    p.drawPolyline(QPolygonF([QPointF(3, 23), QPointF(3, 28), QPointF(9, 29), QPointF(9, 27)]))
-    _poli(p, [QPointF(3, 23), QPointF(9, 20), QPointF(15, 23), QPointF(9, 27)], METAL[0], BORDE_METAL)
-    _poli(p, [QPointF(3, 23), QPointF(9, 20), QPointF(9, 7), QPointF(3, 10)], METAL[1], BORDE_METAL)
-    regreso = QPainterPath(QPointF(27, 14))
-    regreso.cubicTo(29, 3, 13, 2, 12, 11)
-    _trazo(p, GRIS_OSCURO, 1.3)
-    p.drawPath(regreso)
-    _flecha(p, 12, 10, 12, 12.5, GRIS_OSCURO, 1.3, 3.5)
-
-
-def _exportar_dxf_chapa(p):
-    """Patrón plano metálico que sale hacia una hoja de documento DXF."""
-    cruz = [(7, 13), (11, 13), (11, 17), (15, 17), (15, 23), (11, 23),
-            (11, 28), (7, 28), (7, 23), (3, 23), (3, 17), (7, 17)]
-    _poli(p, [QPointF(x, y) for x, y in cruz], METAL[0], BORDE_METAL)
-    _guiones(p, BORDE_METAL, 1.1)
-    p.drawRect(QRectF(7, 17, 4, 6))
-    _hoja(p, 18, 3, 28, 15, 3)
-    _trazo(p, AZUL_LADO, 1.1)
-    p.drawRect(QRectF(20, 8, 5, 4))
-    _flecha(p, 11, 11, 16, 7, GRIS_OSCURO, 1.3, 3.5)
-
-
-def _convertir_chapa(p):
-    _caja(p, 7, 7, 7, 8, 9, 1.0, GRISES, BORDE_GRIS)
-    _flecha(p, 7, 19, 13, 25, GRIS_OSCURO, 1.8, 4.2)
-    q = _q(20, 16)
-    _caja_en(p, q, 0, 0, 0, 9, 9, 1.8)
-    _caja_en(p, q, 9, 0, 0, 1.8, 9, 9)
-
-
 # ================================================================ ESPACIOS DE TRABAJO / VARIOS
 def _dibujo(p):
     p.setPen(QPen(GRIS_OSCURO, 1.2))
@@ -2733,14 +2557,6 @@ DIBUJOS_EXTRA = {
     "borrar_rellenar": _borrar_rellenar, "alinear_malla": _alinear_malla, "exportar_malla": _exportar_malla,
     # variantes de comandos hermanos (ICO-4)
     "seccion_malla": _seccion_malla, "invertir_normal_malla": _invertir_normal_malla,
-    # chapa
-    "reglas_chapa": _reglas_chapa, "pestana": _pestana, "pestana_contorno": _pestana_contorno,
-    "pestana_solevada": _pestana_solevada, "dobladillo": _dobladillo, "cierre_esquina": _cierre_esquina,
-    "desgarro": _desgarro, "unir_plegando": _unir_plegando, "plegar": lambda p: _plegar_o_desplegar(p, True),
-    "desplegar": lambda p: _plegar_o_desplegar(p, False), "patron_plano": _patron_plano,
-    "convertir_chapa": _convertir_chapa,
-    # variantes de comandos hermanos (ICO-4)
-    "replegar": _replegar, "exportar_dxf_chapa": _exportar_dxf_chapa,
     # espacios de trabajo / varios
     "dibujo": _dibujo, "render": _render, "animacion": _animacion, "configuracion_tabla": _configuracion_tabla,
     "parametros_exportar": _parametros_exportar, "parametros_importar": _parametros_importar,

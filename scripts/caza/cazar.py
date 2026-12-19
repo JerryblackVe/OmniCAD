@@ -37,7 +37,7 @@ RELATIVAS = ("0.5m", "m-e", "m", "m+e", "1.1m", "2m", "10m")
 EXTREMAS = ("0", "neg", "1e-6", "1e6")
 GRAVEDAD = ("proceso", "memoria", "slot", "numeros", "geometria", "esperado", "identidad", "guardar", "deshacer", "recalcular",
             "exportar", "editar", "mover", "contrato", "rendimiento")
-PIEZAS = ("vaciado", "extruido", "solido", "vaciado", "chapa", "malla", "vaciado", "superficie", "ensamble")
+PIEZAS = ("vaciado", "extruido", "solido", "vaciado", "malla", "vaciado", "superficie", "ensamble")
 FORMATOS = (".omnicad", ".step", ".stl", ".dxf", ".svg", ".f3d")
 UMBRAL_SEG = 0.25           # s: por debajo, el doble de tiempo es ruido de la PC
 LARGOS = (1, 1, 2, 3, 4, 6, 8)   # pasos después de la pieza semilla: 3 a 12 en total, con muchas historias cortas

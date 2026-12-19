@@ -47,8 +47,6 @@ SIMPLE = {
     "SUPERFICIE/MODIFICAR": ["recortar_sup", "coser"],
     "MALLA/CREAR": ["insertar_malla", "malla_teselar"],
     "MALLA/PREPARAR": ["reparar_malla", "limpiar_malla"],
-    "CHAPA/CREAR": ["boceto", "pestana", "pestana_contorno", "dobladillo"],
-    "CHAPA/MODIFICAR": ["plegar", "desplegar"],
     "PLÁSTICO/CREAR": ["boceto", "saliente"],
     "PLÁSTICO/MODIFICAR": ["vaciado", "empalme_3d"],
     "UTILIDADES/COMPLEMENTOS": ["plugins", "secuencias", "macro_grabar"],

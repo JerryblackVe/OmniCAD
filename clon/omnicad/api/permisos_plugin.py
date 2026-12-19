@@ -23,11 +23,11 @@ LEE = frozenset("""
     get_animation_frame get_assembly get_browser_state get_camera get_contact_sets get_cursor_ray get_drawing
     get_drawing_geometry get_drawing_image get_entity_origin get_face_grid get_guide get_mesh_info get_parameter_units
     get_parameters get_physical_properties get_plugin_capabilities get_plugin_job get_plugin_overlays
-    get_profile_sketches get_properties get_recipe get_render_scene get_scene_info get_selection get_sheet_metal_info
+    get_profile_sketches get_properties get_recipe get_render_scene get_scene_info get_selection
     get_sketch get_sketch_organization get_spline_curvature get_storyboard get_timeline get_vector_objects
     get_vector_regions get_viewport_image infer_sketch_snap infer_sketch_snap_3d inspect_stitch list_appearances
     list_examples list_fonts list_graph_nodes list_icon_packs list_materials list_operation_types list_plastic_rules
-    list_plugin_showcase list_plugins list_render_environments list_sheet_metal_rules list_storyboards list_themes
+    list_plugin_showcase list_plugins list_render_environments list_storyboards list_themes
     list_tool_catalog map_to_face measure_angle measure_distance motion_study motion_study_pose parameter_sweep pick_appearance
     ray_hit_bodies search_help select_bodies select_by_boundary select_by_seed_and_boundary select_entities select_vector_objects
     simplify_stroke sketch_view suggest_auto_constraints suggest_move_axes thread_info
@@ -43,12 +43,12 @@ CAMBIA = frozenset("""
     assign_plastic_rule auto_constrain auto_explode bake_graph boolean_operation break_projection_link
     calibrate_canvas capture_position chamfer circular_pattern clean_mesh clean_sketch clear_appearance clear_plugin_overlays
     combine_face_groups combine_meshes combine_profiles combine_vector_objects constrain_components convert_mesh
-    convert_to_sheet_metal copy_sketch_entities copy_storyboard create_as_built_joint create_base_feature
-    create_base_flange create_boss create_boundary_fill create_bounding_solid create_box create_clearance_test
+    copy_sketch_entities copy_storyboard create_as_built_joint create_base_feature
+    create_boss create_boundary_fill create_bounding_solid create_box create_clearance_test
     create_coil create_component create_construction_axis create_construction_plane create_construction_point
-    create_contact_set create_contour_flange create_cylinder create_drawing create_edge_flange create_emboss
-    create_face_group create_flat_pattern create_fluid_volume create_gear create_gear_pair create_geometric_pattern
-    create_hem create_hole create_joint create_joint_origin create_lattice_infill create_lip_groove
+    create_contact_set create_cylinder create_drawing create_emboss
+    create_face_group create_fluid_volume create_gear create_gear_pair create_geometric_pattern
+    create_hole create_joint create_joint_origin create_lattice_infill create_lip_groove
     create_mesh_section_sketch create_motion_link create_organic_voronoi create_parameter create_patch create_pipe
     create_polygon create_rack create_rest create_rib create_rigid_group create_ruled_surface create_shaft
     create_sketch create_snap_fit create_sphere create_sprocket create_storyboard create_surface_box
@@ -63,34 +63,34 @@ CAMBIA = frozenset("""
     duplicate_vector_objects duplicate_with_joints edit_animation_action edit_dimension edit_drawing_annotation
     edit_drawing_view edit_face edit_feature edit_isoparametric_curve edit_sketch_pattern edit_sketch_spline edit_text
     erase_and_fill_mesh explode_text extend_sketch_curve extend_surface extrude fillet fillet_surface
-    fit_curves_to_mesh_section fit_view fold generate_face_groups ground_component group_vector_objects
+    fit_curves_to_mesh_section fit_view generate_face_groups ground_component group_vector_objects
     include_3d_geometry insert_fastener intersect_curves isolate_bodies isolate_vector_objects isoparametric_curve
-    join_by_bend loft look_at_face manage_analysis manage_browser manage_comments
+    loft look_at_face manage_analysis manage_browser manage_comments
     manage_configurations manage_feature_groups manage_lost_projections manage_named_views manage_selection_sets
     mirror mirror_sketch move_body move_drawing_element move_faces move_feature move_sketch_point
     move_vector_objects_to_group multi_transform offset_edges offset_faces offset_profiles offset_sketch_curves
     offset_surface offset_vector_objects path_pattern pin_component plane_cut_mesh point_pattern project_spun_profile
     project_to_sketch project_to_surface realize_copies rebuild_features recompute_all reconstruct_from_mesh
-    rectangular_pattern redefine_sketch_plane redo reduce_mesh refold release_offset remesh remove_bodies
+    rectangular_pattern redefine_sketch_plane redo reduce_mesh release_offset remesh remove_bodies
     remove_features remove_fillets remove_interference rename rename_storyboard repair_body repair_mesh
     replace_constraint replace_face replace_with_primitive reverse_mesh_normals reverse_storyboard
-    reverse_surface_normal revert_position revolve rip run_operation scale_body scale_mesh section_view separate_mesh
+    reverse_surface_normal revert_position revolve run_operation scale_body scale_mesh section_view separate_mesh
     separate_vector_regions set_animation_camera set_appearance set_body_opacity set_browser_visibility set_clean_inspection set_circle_radius
-    set_component_initial_position set_contact_mode set_document_units set_drawing_sheet set_flat_pattern_view
+    set_component_initial_position set_contact_mode set_document_units set_drawing_sheet
     set_grid set_home_view set_joint_limits set_line_type set_marker set_material set_object_visibility set_parameter
-    set_render_camera set_render_scene set_sheet_metal_rule set_sketch_curve set_vector_object set_view
+    set_render_camera set_render_scene set_sketch_curve set_vector_object set_view
     set_visual_style shell shell_mesh show_deviation_map show_field_mesh silhouette_split simplify_vector_object
     sketch_chamfer sketch_circular_pattern sketch_fillet sketch_from_spec sketch_rectangular_pattern smooth_mesh
     split_body split_face split_sketch_curve stitch_surfaces suppress_feature sweep tessellate thicken
-    transform_sketch transform_sketch_3d transform_vector_objects trim_sketch_curve trim_surface undo unfold
+    transform_sketch transform_sketch_3d transform_vector_objects trim_sketch_curve trim_surface undo
     ungroup_vector_object unstitch_surfaces untrim_surface
 """.split())
 
 # pide «archivos» y «lee» o «cambia»
 ARCHIVOS = frozenset("""
-    add_font_folder create_plastic_rule create_sheet_metal_rule create_volumetric_lattice decal_view define_material
-    delete_material delete_plastic_rule delete_sheet_metal_rule edit_appearance edit_canvas export export_animation_video
-    export_drawing export_flat_pattern_dxf export_hidden_line_svg export_mesh export_parameters export_sketch
+    add_font_folder create_plastic_rule create_volumetric_lattice decal_view define_material
+    delete_material delete_plastic_rule edit_appearance edit_canvas export export_animation_video
+    export_drawing export_hidden_line_svg export_mesh export_parameters export_sketch
     get_bill_of_materials get_import_report import_parameters insert_canvas insert_derive insert_dxf insert_file
     insert_svg inspect_f3d inspect_svg manage_appearance render_image run_graph save_document set_decal
     trace_image
