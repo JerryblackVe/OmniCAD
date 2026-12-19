@@ -1,0 +1,215 @@
+"""P-ANOTACIONES: el plugin de fábrica «Anotaciones» se instala y activa solo, dibuja con las 4 herramientas
+(pincel, resaltador, flecha, texto) con color y grosor, y los trazos vuelven al reabrir el archivo (plugin.datos)."""
+import json
+import math
+import os
+import sys
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from omnicad import api, sdk, sdk_fabrica, sdk_vista  # noqa: E402
+from omnicad.api import registro  # noqa: E402
+from omnicad.nucleo import aislado  # noqa: E402
+from omnicad.timeline import operaciones  # noqa: E402
+from omnicad.timeline.operaciones import OpPrimitiva  # noqa: E402
+from test_sdk_ejemplos import _llamar  # noqa: E402
+
+NOTAS = "plugin_anotaciones__notas"
+ABAJO = [0.0, 0.0, -1.0]
+
+
+def _plugins_limpios(monkeypatch):
+    """Estado de `sdk` como al arrancar, igual que la fixture `activar` de test_sdk_ejemplos (B-1221): cargar un
+    plugin aislado en esta prueba sin que dependa de qué haya cargado otra."""
+    for nombre, valor in (("COMANDOS_VISUALES", {}), ("UBICACIONES", {}), ("SIGUIENTES", {}), ("CARGADOS", {}),
+                          ("ERRORES_CARGA", {}), ("_MANEJADORES", {e: [] for e in sdk.EVENTOS})):
+        monkeypatch.setattr(sdk, nombre, valor)
+    monkeypatch.setattr(aislado, "UMBRAL_COSTO_AISLAR_S", float("inf"))   # que no vaya a un proceso sin la carpeta temporal
+    monkeypatch.delenv("OMNICAD_PLUGINS", raising=False)
+
+
+def _sacar_plugin(nombre):
+    """Quita el plugin cargado en la prueba del catálogo, de los tipos de operación y de `sys.modules`."""
+    prefijo = f"plugin_{nombre}__"
+    for tabla in (registro._CATALOGO, operaciones.TIPOS_OPERACION):
+        for clave in [c for c in tabla if c.startswith(prefijo)]:
+            del tabla[clave]
+    sys.modules.pop(f"omnicad_plugin_{nombre}", None)
+
+
+@pytest.fixture
+def cargar(monkeypatch, tmp_path):
+    """La fábrica instala y activa «anotaciones» solo; acá se carga ese plugin (aislado, como en la app)."""
+    monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path / "datos")
+    monkeypatch.setattr(sdk, "entry_points", lambda **_: [])
+    _plugins_limpios(monkeypatch)
+    monkeypatch.delenv("OMNICAD_SIN_FABRICA", raising=False)   # acá sí: se prueba que la fábrica se instala sola
+    puestos = sdk_fabrica.aprovisionar()
+    assert "anotaciones" in puestos and "anotaciones" in sdk.autorizados()
+    assert sdk_fabrica.instalada_es_de_fabrica("anotaciones")
+    sdk.guardar_autorizados(("anotaciones",))          # se carga solo este, como de paso en las pruebas
+    sdk._cargar_plugins(registro.herramienta, registro._CATALOGO, operaciones)
+    assert sdk.ERRORES_CARGA == {} and set(sdk.CARGADOS) == {"anotaciones"}
+    yield tmp_path
+    _sacar_plugin("anotaciones")
+
+
+def _caja(sesion):
+    sesion.doc.agregar(OpPrimitiva(sesion.doc.nuevo_id(), forma="caja", ancho="20 mm", largo="20 mm", alto="20 mm",
+                                   x="-10 mm", y="-10 mm"))
+    return sesion
+
+
+def _eventos(*pasos):
+    return [{"tipo": t, "rayo": [[x, y, 100.0], ABAJO], "boton": "izquierdo", "donde": "vista",
+             "mm_por_pixel": 0.5} for t, x, y in pasos]
+
+
+def _trazos(sesion):
+    return sesion.doc.datos_de_plugin("anotaciones").get("trazos", [])
+
+
+def _anotar(sesion, herramienta, texto, color, grosor):
+    """La acción Anotar (síncrona): al entrar drena el guardado tardío del trazo anterior del proceso aislado."""
+    return _llamar(sesion, "plugin_anotaciones__anotar",
+                   values={"herramienta": herramienta, "texto": texto, "color": color,
+                           "grosor": grosor})["result"]
+
+
+def test_las_cuatro_herramientas_dibujan_con_color_y_grosor_y_se_guardan(cargar):
+    s = _caja(api.Sesion())
+    trazo = [("presionar", 0, 0)] + [("arrastrar", i / 2, math.sin(i / 3)) for i in range(1, 60)] + [("soltar", 30, 0)]
+    assert _anotar(s, "pincel", "Nota", "#FF0000", 5) == {"tool": "pincel", "notes": 0, "color": "#FF0000",
+                                                          "thickness": 5}
+    r = _llamar(s, "send_plugin_input", events=_eventos(*trazo))
+    assert all(e["claimed"] for e in r["events"]) and NOTAS in r["layers"]
+    assert _anotar(s, "pincel", "Nota", "#FF0000", 5)["notes"] == 1
+    assert [t["tipo"] for t in _trazos(s)] == ["pincel"]
+    pincel = sdk_vista.capas(s.doc)[NOTAS][0]
+    assert isinstance(pincel, sdk.Polilinea) and pincel.color == "#FF0000" and pincel.ancho == 5
+    assert 2 <= len(pincel.puntos) < 60 and all(p[2] == pytest.approx(20) for p in pincel.puntos)
+    esperados = 1
+    for herramienta, color, grosor, texto in (("resaltador", "#00FF00", 2, "x"), ("flecha", "#0000FF", 4, "x"),
+                                             ("texto", "#123456", 3, "Acá")):
+        esperados += 1
+        r = _anotar(s, herramienta, texto, color, grosor)
+        assert r["tool"] == herramienta and r["color"] == color and r["thickness"] == grosor
+        assert r["notes"] == esperados - 1 and len(_trazos(s)) == esperados - 1
+        if herramienta == "texto":
+            pasos = (("presionar", -5, -5), ("soltar", -5, -5))          # el texto va con un clic en su lugar
+        else:
+            pasos = (("presionar", -5, -5), ("arrastrar", 0, 0), ("arrastrar", 5, 5), ("soltar", 5, 5))
+        _llamar(s, "send_plugin_input", events=_eventos(*pasos))
+    assert _anotar(s, "pincel", "Nota", "#FF0000", 3)["notes"] == 4
+    dibujos = sdk_vista.capas(s.doc)[NOTAS]
+    assert len(dibujos) == 4
+    resaltador, flecha, texto = dibujos[1:]
+    assert isinstance(resaltador, sdk.Polilinea) and resaltador.alfa == 0.35 and resaltador.ancho == 12
+    assert resaltador.color == "#00FF00"
+    assert isinstance(flecha, sdk.Vector) and flecha.color == "#0000FF" and flecha.ancho == 4
+    assert flecha.desde == pytest.approx((-5, -5, 20)) and flecha.hasta == pytest.approx((5, 5, 20))
+    assert isinstance(texto, sdk.Rotulo) and texto.texto == "Acá" and texto.color == "#123456" and texto.letra == 21
+    assert texto.punto == pytest.approx((-5, -5, 20))
+    guardados = _trazos(s)
+    assert [t["tipo"] for t in guardados] == ["pincel", "resaltador", "flecha", "texto"]
+    assert guardados[3]["texto"] == "Acá" and guardados[1]["alfa"] == 0.35
+
+
+def test_reabrir_el_archivo_devuelve_los_trazos(cargar, tmp_path):
+    s = _caja(api.Sesion())
+    _anotar(s, "flecha", "x", "#112233", 3)
+    _llamar(s, "send_plugin_input", events=_eventos(("presionar", -5, -5), ("arrastrar", 5, 5), ("soltar", 5, 5)))
+    assert _anotar(s, "texto", "Hola", "#112233", 2)["notes"] == 1
+    assert [t["tipo"] for t in _trazos(s)] == ["flecha"]
+    _llamar(s, "send_plugin_input", events=_eventos(("presionar", 0, 0), ("soltar", 0, 0)))
+    assert _anotar(s, "pincel", "x", "#FF0000", 3)["notes"] == 2
+    assert [t["tipo"] for t in _trazos(s)] == ["flecha", "texto"]
+    ruta = str(tmp_path / "pieza.omnicad")
+    _llamar(s, "save_document", path=ruta)
+    s2 = api.Sesion()
+    _llamar(s2, "open_document", path=ruta)
+    assert [t["tipo"] for t in _trazos(s2)] == ["flecha", "texto"]       # guardados en el archivo
+    assert _trazos(s2)[1]["texto"] == "Hola"
+    assert _anotar(s2, "pincel", "x", "#FF0000", 3)["notes"] == 2         # y vuelven a la vista
+    dibujos = sdk_vista.capas(s2.doc)[NOTAS]
+    assert [type(d).__name__ for d in dibujos] == ["Vector", "Rotulo"] and dibujos[1].texto == "Hola"
+
+
+def test_deshacer_el_ultimo_trazo_y_borrar_todo(cargar):
+    s = _caja(api.Sesion())
+    _anotar(s, "pincel", "x", "#FF0000", 3)
+    for cantidad in (1, 2):
+        _llamar(s, "send_plugin_input", events=_eventos(("presionar", -5, 0), ("arrastrar", 5, 0), ("soltar", 5, 0)))
+        assert _anotar(s, "pincel", "x", "#FF0000", 3)["notes"] == cantidad
+        assert len(_trazos(s)) == cantidad
+    r = _llamar(s, "plugin_anotaciones__deshacer")
+    assert r["result"] == {"removed": 1, "notes": 1} and len(_trazos(s)) == 1 \
+        and len(sdk_vista.capas(s.doc)[NOTAS]) == 1
+    r = _llamar(s, "plugin_anotaciones__borrar")
+    assert r["result"] == {"removed": 1} and _trazos(s) == [] and NOTAS not in sdk_vista.capas(s.doc)
+    assert s.doc.datos_de_plugin("anotaciones") == {}
+    r = _llamar(s, "send_plugin_input", events=_eventos(("presionar", 0, 0)))
+    assert r["events"][0]["claimed"] is False                            # sin herramienta, el mouse es de OmniCAD
+
+
+def test_un_archivo_con_trazos_rotos_carga_solo_los_validos(cargar):
+    s = _caja(api.Sesion())
+    s.doc.fijar_datos_de_plugin("anotaciones", {"trazos": [
+        {"tipo": "pincel", "puntos": [[0, 0, 20], [5, 5, 20]], "ancho": 999, "color": "#FF0000"},      # ancho imposible
+        {"tipo": "flecha", "desde": [0, 0, 20], "hasta": [5, 5, 20], "ancho": 3, "color": "#112233"},  # válido
+        {"tipo": "texto", "punto": [0, 0, "x"], "texto": "Hola", "letra": 20, "color": "#112233"},     # punto roto
+    ]})
+    assert _anotar(s, "pincel", "x", "#FF0000", 3)["notes"] == 1
+    assert [type(d).__name__ for d in sdk_vista.capas(s.doc)[NOTAS]] == ["Vector"]
+
+
+def test_ctrl_z_quita_el_trazo_de_la_vista_y_del_archivo(cargar):
+    s = _caja(api.Sesion())
+    _anotar(s, "flecha", "x", "#112233", 3)
+    _llamar(s, "send_plugin_input", events=_eventos(("presionar", -5, -5), ("arrastrar", 5, 5), ("soltar", 5, 5)))
+    assert _anotar(s, "pincel", "x", "#FF0000", 3)["notes"] == 1
+    s.doc.deshacer()                                        # el guardado del trazo es un paso de deshacer
+    assert _anotar(s, "pincel", "x", "#FF0000", 3)["notes"] == 0
+    assert _trazos(s) == [] and NOTAS not in sdk_vista.capas(s.doc)
+
+
+def test_al_llegar_al_tope_el_trazo_no_entra_y_avisa_en_un_renglon(cargar):
+    s = _caja(api.Sesion())
+    flecha = {"tipo": "flecha", "desde": [0, 0, 20], "hasta": [5, 5, 20], "ancho": 3, "color": "#112233"}
+    s.doc.fijar_datos_de_plugin("anotaciones", {"trazos": [flecha] * sdk_vista.TOPE_DIBUJOS})
+    assert _anotar(s, "flecha", "x", "#112233", 3)["notes"] == sdk_vista.TOPE_DIBUJOS
+    _llamar(s, "send_plugin_input", events=_eventos(("presionar", -5, -5), ("arrastrar", 5, 5), ("soltar", 5, 5)))
+    assert len(_trazos(s)) == sdk_vista.TOPE_DIBUJOS                      # el de más no se guardó
+    aviso = sdk_vista.capas(s.doc)["plugin_anotaciones__vivo"]
+    assert len(aviso) == 1 and aviso[0].texto == "Tope de anotaciones: borrá alguna" and aviso[0].pantalla
+    assert len(aviso[0].texto) <= 45                                      # 1 renglón
+
+
+def test_un_trazo_que_pasa_el_tope_de_datos_del_archivo_no_entra_y_avisa(cargar):
+    """El archivo guarda hasta 1 MiB de JSON por plugin: un trazo que ya no cabe se rechaza con el aviso (si no, el
+    guardado fallaba y el trazo se perdía al reabrir)."""
+    s = _caja(api.Sesion())
+    n = 20000
+    for paso in (500, 50, 1):             # se acerca al tope sin pasarlo: la flecha de abajo ya no cabe
+        while len(json.dumps({"trazos": [_pincel(n + paso)]})) < (1 << 20) - 60:
+            n += paso
+    n += 1
+    assert (1 << 20) - 200 < len(json.dumps({"trazos": [_pincel(n)]})) <= 1 << 20
+    s.doc.fijar_datos_de_plugin("anotaciones", {"trazos": [_pincel(n)]})
+    assert _anotar(s, "flecha", "x", "#112233", 3)["notes"] == 1
+    _llamar(s, "send_plugin_input", events=_eventos(("presionar", -5, -5), ("arrastrar", 5, 5), ("soltar", 5, 5)))
+    assert len(_trazos(s)) == 1
+    assert sdk_vista.capas(s.doc)["plugin_anotaciones__vivo"][0].texto == "Tope de anotaciones: borrá alguna"
+
+
+def _pincel(n):
+    return {"tipo": "pincel", "ancho": 3, "color": "#112233",
+            "puntos": [[i * 0.123456789012, i * 0.987654321098, 20.0] for i in range(n)]}
+
+
+def test_sin_herramienta_el_mouse_no_se_roba(cargar):
+    s = _caja(api.Sesion())
+    r = _llamar(s, "send_plugin_input", events=_eventos(("presionar", 0, 0)))
+    assert r["events"][0]["claimed"] is False and NOTAS not in r["layers"]

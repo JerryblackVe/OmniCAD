@@ -1590,8 +1590,10 @@ nota = plugin.datos(sesion, valores["pieza"]).get("nota")                       
 - Entra lo que entra en JSON (texto, números, listas, dicts), hasta 1 MiB por destino. `datos` devuelve una copia.
 - Cada plugin tiene su propio lugar (su ID). No es una barrera de seguridad ni un lugar para secretos: el archivo se
   comparte tal cual.
-- Se guarda desde herramientas y acciones, **no** en `ejecutar` ni en eventos. Un evento puede leer:
-  `plugin.datos(doc, id_de_cuerpo)`.
+- Se guarda desde herramientas y acciones, **no** en `ejecutar`. `datos` y `guardar_datos` aceptan también el
+  documento que recibe un evento (`plugin.datos(doc)`, `plugin.guardar_datos(doc, {...})`; ahí `cuerpo` es el id):
+  un evento puede guardar al terminar un gesto (el «soltar» de un trazo, p. ej. el plugin de fábrica Anotaciones),
+  con un paso de deshacer por guardado; en cada «arrastrar» sería un paso por movimiento.
 - Los datos van con el id del cuerpo: se mantienen si el cuerpo se modifica; una copia o un patrón no los hereda y
   insertar o derivar en otro diseño no los lleva.
 - Un agente los lee y escribe con `get_plugin_data` y `set_plugin_data`, también sin el plugin instalado.
