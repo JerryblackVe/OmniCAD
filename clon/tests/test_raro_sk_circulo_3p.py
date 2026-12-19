@@ -57,7 +57,7 @@ def test_tres_puntos_alineados_avisan_y_no_dibujan(app_qt):
     lz, avisos = _abrir(app_qt, [(0, 0), (10, 0), (5, 0)])
     _sin_rotura(lz, avisos)
     assert _circulos(lz) == []
-    assert lz.clics == []
+    assert len(lz.clics) == 2           # B-1343: el 3.er clic dio error; los dos primeros se conservan
     assert len(avisos) == 1
     assert "alineados" in avisos[0].lower()
 
@@ -66,4 +66,4 @@ def test_dos_puntos_coincidentes_no_tumban_la_app(app_qt):
     lz, avisos = _abrir(app_qt, [(0, 0), (0, 0), (5, 5)])
     _sin_rotura(lz, avisos)
     # No debe quedar el boceto roto; puede o no crear curva, pero sin excepción.
-    assert lz.clics == []
+    assert len(lz.clics) == 2           # B-1343: el 3.er clic dio error; los dos primeros se conservan
