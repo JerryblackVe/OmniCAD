@@ -64,7 +64,8 @@ def test_herramientas_del_grupo_solido():
         "create_lattice_infill",
         "distribute_bodies", "suggest_move_axes",   # P-438, P-437
         "rebuild_features",                    # SOL-15, SOL-20, SOL-21
-        "create_snap_fit", "create_rest", "remove_features", "replace_with_primitive"])   # solido_extra / modificar
+        "create_snap_fit", "create_rest", "remove_features", "replace_with_primitive",
+        "calibrate_canvas", "edit_canvas"])   # solido_extra / modificar; lienzo de referencia (P-179)
     assert all(h["modifica"] for h in api.catalogo("solido") if h["nombre"] not in ("gear_info", "inspect_stitch", "suggest_move_axes"))    # solo calculan
 
 
