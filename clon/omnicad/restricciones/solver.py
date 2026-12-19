@@ -955,8 +955,18 @@ class _Sistema:
             # se escapaba. Q sobre el círculo y radio perpendicular a la línea: en el extremo, también es tangente.
             (a0, b0), o0 = self.L(x0, l), self.C(x0, c)
             d0 = (b0[0] - a0[0], b0[1] - a0[1])
-            j = self._parametro(min(max(((o0[0] - a0[0]) * d0[0] + (o0[1] - a0[1]) * d0[1])
-                                        / ((d0[0] * d0[0] + d0[1] * d0[1]) or 1e-12), 0.0), 1.0))
+            u0 = ((o0[0] - a0[0]) * d0[0] + (o0[1] - a0[1]) * d0[1]) / ((d0[0] * d0[0] + d0[1] * d0[1]) or 1e-12)
+            s = _signo(self.dist_signada(x0, o0, l))
+            largo = math.hypot(*d0)
+            if not -0.01 <= u0 * largo <= largo + 0.01 and abs(s * self.dist_signada(x0, o0, l) - self.R(x0, c)) < 1e-6 * (1.0 + self.R(x0, c)):
+                # B-1050: la recta ya es tangente y el pie cae fuera del tramo (cuadrado ±10 y un círculo r10 en (20, 0)
+                # tangente a sus lados prolongados): vale esa tangencia, a la recta, y no mueve nada (como con los arcos); 0,01 mm
+                # de margen: el contacto que se arrastra hasta un extremo puede pasarse por el ruido y sigue acotado al tramo
+                T.append(lambda x, l=l, c=c, s=s: [s * self.dist_signada(x, self.C(x, c), l) - self.R(x, c)])
+                bandera, rad = self._orad(c)
+                self._c(_TLA, self._op(self.b.curvas[c].centro) + self._ol(l) + rad, (s, bandera))
+                return
+            j = self._parametro(min(max(u0, 0.0), 1.0))
 
             def f(x, l=l, c=c, j=j):
                 (a, bb), o = self.L(x, l), self.C(x, c)
