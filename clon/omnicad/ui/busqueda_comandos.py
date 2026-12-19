@@ -9,6 +9,7 @@ import re
 import unicodedata
 
 from ..api.cinta_personal import OCULTOS_DE_FABRICA
+from ..api.nombres_simples import nombre_simple
 
 MAXIMO = 12                         # resultados por defecto
 # Fuera de la búsqueda: la propia caja de herramientas y los filtros de selección («Caras», «Cuerpos»…), que
@@ -25,7 +26,8 @@ def _plano(texto):
 def coincidencias(consulta, entradas, maximo=MAXIMO):
     """Claves de `entradas` ((clave, nombre), …) cuyo nombre contiene TODAS las palabras de `consulta`, de la más
     parecida a la menos: primero los nombres que empiezan con la consulta, después los que tienen una palabra que
-    empieza con ella y al final el resto; a igual puntaje, el nombre más corto. Sin mayúsculas ni tildes."""
+    empieza con ella y al final el resto; a igual puntaje, el nombre más corto. Sin mayúsculas ni tildes. P-495: el
+    nombre cotidiano del comando («Dar altura» para Extruir) también cuenta, como si fuera otro nombre suyo."""
     palabras = _plano(consulta).split()
     if not palabras:
         return []
@@ -33,15 +35,20 @@ def coincidencias(consulta, entradas, maximo=MAXIMO):
     puntuadas = []
     for orden, (clave, nombre) in enumerate(entradas):
         n = _plano(nombre)
-        if not all(p in n for p in palabras):
-            continue
-        if n.startswith(frase):
-            puntaje = 0
-        elif any(w.startswith(palabras[0]) for w in re.findall(r"\w+", n)):
-            puntaje = 1
-        else:
-            puntaje = 2
-        puntuadas.append((puntaje, len(n), orden, clave))
+        n2 = _plano(nombre_simple(clave))
+        mejor = None
+        for nom in (n, n2):                      # el que mejor puntúa gana; nada del nombre cotidiano si no tiene
+            if not nom or not all(p in nom for p in palabras):
+                continue
+            if nom.startswith(frase):
+                puntaje = 0
+            elif any(w.startswith(palabras[0]) for w in re.findall(r"\w+", nom)):
+                puntaje = 1
+            else:
+                puntaje = 2
+            mejor = puntaje if mejor is None else min(mejor, puntaje)
+        if mejor is not None:
+            puntuadas.append((mejor, len(n), orden, clave))
     return [clave for *_, clave in sorted(puntuadas)][:maximo]
 
 

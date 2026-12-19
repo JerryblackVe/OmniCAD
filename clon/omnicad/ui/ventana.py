@@ -35,6 +35,7 @@ from .. import (NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk, sdk_comandos_
 from ..ejemplo import crear_documento_ejemplo
 from .. import informes_error
 from ..api import cinta_personal
+from ..api.nombres_simples import nombre_simple
 from . import navegador_boceto
 from . import vista_plugins
 from .entrada_plugins import EntradaPlugins
@@ -573,7 +574,9 @@ class VentanaPrincipal(QMainWindow):
         a.setShortcut(QKeySequence(atajo or ""))
         a.setText(f"{texto}\t{texto_atajo(atajo)}" if atajo else texto)
         no = deshabilitado.motivo(clave)               # P-169: lo que no funciona queda en gris con su motivo
-        a.setToolTip(f"<b>{texto}</b>" + (f"<br><b>{no}</b>" if no else "") + (f"<br>{ayuda}" if ayuda else "") +
+        simple = nombre_simple(clave)                  # P-495: el nombre cotidiano, al lado del de experto
+        a.setToolTip(f"<b>{texto}</b>" + (f"<br>También: <b>{simple}</b>" if simple else "") +
+                     (f"<br><b>{no}</b>" if no else "") + (f"<br>{ayuda}" if ayuda else "") +
                      (f"<br>{texto_atajo(atajo)}" if atajo else "") +
                      (imagen_ayuda(clave) + self._pie_ayuda() if ayuda else ""))
 

@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Modo simple › nombres de todos los días:** cada herramienta común tiene un segundo nombre fácil (Extruir = «Dar altura», Empalme = «Redondear un borde», Chaflán = «Biselar», Combinar = «Combinar piezas»…). Se encuentra escribiéndolo en la caja de herramientas (S) y aparece en el globo del botón; el nombre de siempre sigue igual.
 - **Capas del boceto terminado:** en el menú del boceto del navegador, «Ocultar perfil», «Mostrar cota», «Ocultar las geometrías proyectadas» y «Ocultar geometrías de construcción» ya funcionan sin abrir el editor: se guardan con el documento y el visor dibuja (o quita) el relleno, las cotas con su valor, lo proyectado y la construcción; el menú dice «Mostrar» u «Ocultar» según cómo está.
 - **Parámetros de las operaciones:** en Preferencias › Avanzado se puede apagar la creación automática de un parámetro (d1, d2…) por cada medida de una operación nueva; los que ya existen o se nombran a mano (`alto=15`) siguen, y las cotas del boceto siguen con su nombre.
 - **Bocetos sobre cilindros y conos (agentes):** un agente puede crear un boceto sobre una cara cilíndrica o cónica, dibujar con las medidas reales sobre la cara y sacar un relieve o un grabado; si cambia el radio, el dibujo se recalcula solo. El Repujado en conos ahora envuelve sin deformar. Todavía sin pantalla en la ventana.
