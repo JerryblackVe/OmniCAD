@@ -539,3 +539,14 @@ def test_union_con_caras_del_mismo_lado_avisa_y_flip_lo_endereza():
     assert len(avisos) == 1 and "dado vuelta" in avisos[0] and "flip" in avisos[0]
     avisos, c = carro(">Z", flip=True)
     assert avisos == [] and c[2] == 0 and c[5] == 10          # con flip la tapa del Carro queda a ras de la tapa de la Base
+
+
+def test_b515_align_con_flip_cambia_de_lado_y_no_se_va_lejos():
+    """B-515: `constrain_components` align con y sin flip deja el bloque pegado a la Base (no a 200 mm): <X sobre >X lo
+    apoya por fuera (x 20 a 30) y con flip queda del lado de adentro (x 10 a 20)."""
+    def bloque(flip):
+        s, base, bloque = dos_cajas()
+        llamar(s, "constrain_components", geometry1="<X", body1=bloque, geometry2=">X", body2=base, type="align", flip=flip)
+        return caja(s, bloque)
+    assert bloque(False)[0] == 20.0 and bloque(False)[3] == 30.0
+    assert bloque(True)[0] == 10.0 and bloque(True)[3] == 20.0
