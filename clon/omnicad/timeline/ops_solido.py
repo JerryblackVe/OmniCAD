@@ -77,9 +77,12 @@ def _exigir_sin_autointersecciones(ctx, forma, que, causa, antes=None, *, superf
         raise ErrorOperacion(f"⚠ {que} se autointerseca ({n}): {causa}")
 
 
-def _caras(refs, estado, que="perfiles"):
-    """(plano, caras) de perfiles de boceto y caras planas."""
+def _caras(refs, estado, que="perfiles", envuelto_ok=False):
+    """(plano, caras) de perfiles de boceto y caras planas. Un perfil de un boceto envuelto en una cara curva (P-76) solo
+    sirve para el Repujado (`envuelto_ok`): con los demás pasos queda en gris, con el aviso de 1 renglón."""
     ents = _resolver_todas(refs, estado)
+    if not envuelto_ok and any(getattr(e.boceto, "envuelto", None) for e in ents):
+        raise ErrorOperacion("No disponible: boceto envuelto en una cara curva (solo relieve y grabado).")
     caras = [e.forma for e in ents if e.forma is not None and e.tipo in ("perfil", "cara")]
     if not caras:
         raise ErrorOperacion(f"Elegí {que}.")
@@ -409,7 +412,9 @@ class OpRepujado(_OpCrear):
     REFS = ("perfiles", "cara", "caras")
 
     def ejecutar(self, estado, ctx):
-        _, caras = _caras(self.p["perfiles"], estado)
+        _, caras = _caras(self.p["perfiles"], estado, envuelto_ok=True)
+        envuelto = next((e.boceto.envuelto["ancla"] for e in _resolver_todas(self.p["perfiles"], estado)
+                         if getattr(e.boceto, "envuelto", None)), None)
         # «caras» (varias a la vez) y «cara» (una sola: los documentos viejos)
         cara = self.p.get("cara")
         refs_cara = [r for r in list(self.p.get("caras") or []) + (cara if isinstance(cara, list) else [cara]) if r]
@@ -427,7 +432,8 @@ class OpRepujado(_OpCrear):
                                            envolver=self.p["envolver"], cadena_tangente=self.p["cadena_tangente"],
                                            desfase_h=ctx.evaluar(self.p["desfase_h"]),
                                            desfase_v=ctx.evaluar(self.p["desfase_v"]),
-                                           giro=ctx.evaluar(self.p["giro"], ANGULO), invertir=self.p["invertir"])
+                                           giro=ctx.evaluar(self.p["giro"], ANGULO), invertir=self.p["invertir"],
+                                           envuelto=envuelto)
         for c, forma in zip(cuerpos, nuevas, strict=True):
             c.forma = forma
         self._registrar_usados(list(por_cuerpo))

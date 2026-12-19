@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-521 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+522 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -14,7 +14,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 |---|---|---|
 | [documento](#grupo-documento) | 72 | Archivo, escena, timeline y deshacer. |
 | [parametros](#grupo-parametros) | 7 | Medidas con nombre que gobiernan el modelo. |
-| [boceto](#grupo-boceto) | 72 | Bocetos 2D: geometría, restricciones y cotas. |
+| [boceto](#grupo-boceto) | 73 | Bocetos 2D: geometría, restricciones y cotas. |
 | [vectores](#grupo-vectores) | 37 | Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas. |
 | [solido](#grupo-solido) | 92 | Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones. |
 | [chapa](#grupo-chapa) | 18 | Chapa metálica: reglas, pestañas, dobladillo, plegar, desplegar, desgarro, patrón plano y DXF. |
@@ -992,6 +992,7 @@ Bocetos 2D: geometría, restricciones y cotas.
 | [`add_constraint`](#add_constraint) | sí | Restringe entidades del boceto (ids de get_sketch: curvas y puntos). |
 | [`replace_constraint`](#replace_constraint) | sí | Cambia una restricción por otra sobre las mismas entidades y con el mismo id, en un solo paso (en la ventana: clic derecho en su símbolo › Cambiar por; si la nueva no quita ningún grado de libertad —el boceto ya la cumple por otras—, falla con SKETCH_OVERCONSTRAINED y queda la anterior, igual que add_constraint). |
 | [`add_dimension`](#add_dimension) | sí | Agrega una cota (dimensión) que maneja la geometría. |
+| [`map_to_face`](#map_to_face) | no | Lleva puntos entre la hoja plana de un boceto sobre una cara curva (cilindro o cono) y la cara 3D, sin deformar las medidas (arco = distancia en la hoja). direction=to_face: puntos [x, y] del boceto (mm) → [x, y, z] en la cara; to_sheet: puntos [x, y, z] de la cara → [x, y] de la hoja. |
 | [`get_sketch`](#get_sketch) | no | Informe de un boceto: plano y su marco 3D, entidades con ids estables (coordenadas ya resueltas por el solver), puntos, restricciones, cotas con su valor, perfiles (índice, área mm², centroide, caja [min/max en coordenadas del boceto] y curvas del borde) y estado del solver en la clave `status` (fully_constrained, under_constrained, over_constrained) con los grados de libertad en `dof`. Cada punto y curva trae state: free, determined o fixed. conflicts lista los ids de restricciones/cotas cuya retirada individual resuelve el conflicto (vacía sin conflicto o si hacen falta varias retiradas). origin=0 y axes={x:-1,y:-2} son ids reservados citables en add_constraint/add_dimension; las referencias se materializan como construcción fija al citarlas y no forman perfiles. dimensions incluye name (dN), el parámetro de cada cota, sincronizado con get_parameters/set_parameter, y reference: true indica una cota driven cuyo value es la medida actual y no aporta restricciones ni reduce dof. |
 | [`find_redundant_constraints`](#find_redundant_constraints) | no | Dice qué restricciones y cotas SOBRAN en un boceto: las que no quitan ningún grado de libertad porque otras ya fijan lo mismo (el boceto está sobre-definido pero se puede cumplir; no es un conflicto, para eso mirá `conflicts` de get_sketch). |
 | [`find_underconstrained`](#find_underconstrained) | no | Lista la geometría SUBRESTRINGIDA del boceto (Fusion: Find Under-Constrained, en la Paleta de boceto): las curvas y los puntos que todavía se pueden mover porque ninguna restricción ni cota los fija. |
@@ -1090,6 +1091,7 @@ Crea un boceto vacío sobre un plano o sobre una cara plana. Coordenadas del boc
   - `name` (texto; opcional, por defecto `null`): nombre del boceto; vacío = "Boceto1", "Boceto2"…
   - `body` (texto; opcional, por defecto `null`): id o nombre del cuerpo donde se evalúa el selector de cara de plane; vacío = el único cuerpo. No se usa con un plano ni con un id de cara.
   - `project_edges` (true/false; opcional, por defecto `false`): true (solo sobre una cara) proyecta sus aristas de forma asociativa, como Fusion al crear el boceto; false la deja vacía.
+  - `face_point` (lista de número o null; opcional, por defecto `null`): [x, y, z] (mm) donde se toca una cara CURVA (cilindro o cono): ahí queda el origen de la hoja; vacío = el centro de la cara.
 - CLI: `omnicad call create_sketch --doc pieza.omnicad`
 
 ### `draw_line`
@@ -1266,6 +1268,17 @@ Agrega una cota (dimensión) que maneja la geometría. El valor es un número (m
   - `position` (lista de número o null; opcional, por defecto `null`): [x, y] en mm: donde queda la cota, como si se la arrastrara con el ratón (no cambia el valor; en una cota de ángulo también elige qué ángulo mide, como near); no se combina con offset ni text_offset; vacío = lo automático.
   - `name` (texto; opcional, por defecto `null`): nombre del parámetro de la cota (como tipear «ANCHO=20» en la caja de la cota de la ventana); vacío = el dN automático. Tiene que estar libre.
 - CLI: `omnicad call add_dimension --doc pieza.omnicad sketch=… type=… entities=…`
+
+### `map_to_face`
+
+Lleva puntos entre la hoja plana de un boceto sobre una cara curva (cilindro o cono) y la cara 3D, sin deformar las medidas (arco = distancia en la hoja). direction=to_face: puntos [x, y] del boceto (mm) → [x, y, z] en la cara; to_sheet: puntos [x, y, z] de la cara → [x, y] de la hoja. Los puntos de la hoja más allá de `wrapped.limits.x` (media vuelta del ancla) no vuelven al mismo lugar: se avisa. No cambia el documento.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `points` (lista de lista de número; obligatorio): lista de puntos: [x, y] (to_face) o [x, y, z] (to_sheet), en mm.
+  - `sketch` (texto; opcional, por defecto `null`): id o nombre de un boceto creado sobre una cara curva (create_sketch con una cara cilíndrica o cónica); vacío = el último.
+  - `direction` ("to_face" | "to_sheet"; opcional, por defecto `"to_face"`): to_face (hoja → cara 3D) o to_sheet (cara 3D → hoja).
+- CLI: `omnicad call map_to_face --doc pieza.omnicad points=…`
 
 ### `get_sketch`
 
@@ -3849,7 +3862,7 @@ Repuja o graba perfiles en una o varias caras, con envoltura opcional.
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
   - `sketch` (texto; obligatorio): nombre/id del boceto de perfiles o textos.
-  - `faces` (texto o lista de texto; obligatorio): selector, ids de find_faces o lista de ambos.
+  - `faces` (texto o lista de texto o null; opcional, por defecto `null`): selector, ids de find_faces o lista de ambos; vacío = la cara curva en la que está el boceto (create_sketch sobre un cilindro o cono).
   - `profile` (entero o lista de entero o texto; opcional, por defecto `0`): índice, lista, all, largest, text o text:<id>, como extrude.
   - `depth` (número o expresión; opcional, por defecto `1`): profundidad firmada en mm; negativa SIEMPRE graba (Deboss), sin importar emboss_type.
   - `emboss_type` ("emboss" | "deboss"; opcional, por defecto `"emboss"`): emboss (relieve) o deboss (grabado).
@@ -3860,7 +3873,7 @@ Repuja o graba perfiles en una o varias caras, con envoltura opcional.
   - `rotation` (número o expresión; opcional, por defecto `0`): giro de los perfiles en grados.
   - `reverse` (true/false; opcional, por defecto `false`): true invierte la normal.
   - `body` (texto; opcional, por defecto `null`): cuerpo donde se evalúan selectores; vacío = el único cuerpo.
-- CLI: `omnicad call create_emboss --doc pieza.omnicad sketch=… faces=…`
+- CLI: `omnicad call create_emboss --doc pieza.omnicad sketch=…`
 
 ### `create_boss`
 

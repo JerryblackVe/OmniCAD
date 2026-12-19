@@ -235,13 +235,13 @@ def create_web(sesion, sketch: str, curves: list[int] | None = None, thickness: 
 
 
 @herramienta("create_emboss", "solido", "Repuja o graba perfiles en una o varias caras, con envoltura opcional.", modifica=True)
-def create_emboss(sesion, sketch: str, faces: Elementos, profile: Perfiles = 0, depth: Expr = 1,
+def create_emboss(sesion, sketch: str, faces: Elementos | None = None, profile: Perfiles = 0, depth: Expr = 1,
                   emboss_type: Literal["emboss", "deboss"] = "emboss", wrap: bool = True,
                   tangent_chain: bool = False, horizontal_offset: Expr = 0, vertical_offset: Expr = 0,
                   rotation: Expr = 0, reverse: bool = False, body: str | None = None):
     """
     sketch: nombre/id del boceto de perfiles o textos.
-    faces: selector, ids de find_faces o lista de ambos.
+    faces: selector, ids de find_faces o lista de ambos; vacío = la cara curva en la que está el boceto (create_sketch sobre un cilindro o cono).
     profile: índice, lista, all, largest, text o text:<id>, como extrude.
     depth: profundidad firmada en mm; negativa SIEMPRE graba (Deboss), sin importar emboss_type.
     emboss_type: emboss (relieve) o deboss (grabado).
@@ -254,8 +254,10 @@ def create_emboss(sesion, sketch: str, faces: Elementos, profile: Perfiles = 0, 
     body: cuerpo donde se evalúan selectores; vacío = el único cuerpo.
     """
     sop, br = boceto_activo(sesion, sketch)
+    if faces is None and not br.envuelto:
+        raise error("INVALID_ARGUMENTS", "Elegí las caras (faces): el boceto no está sobre una cara curva.")
     return _crear(sesion, OpRepujado, perfiles=[_ref_perfil(sop, p) for p in seleccionar_perfiles(br, sop, profile)],
-                  caras=[sl.referencia(c, e) for c, e in sl.elegir(sesion, faces, "cara", body)],
+                  caras=[br.envuelto["cara"]] if faces is None else [sl.referencia(c, e) for c, e in sl.elegir(sesion, faces, "cara", body)],
                   profundidad=texto_expr(depth), tipo="relieve" if emboss_type == "emboss" else "grabado",
                   envolver=wrap, cadena_tangente=tangent_chain, desfase_h=texto_expr(horizontal_offset),
                   desfase_v=texto_expr(vertical_offset), giro=texto_expr(rotation), invertir=reverse)

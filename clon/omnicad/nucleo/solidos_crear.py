@@ -51,7 +51,7 @@ from .solidos_crear_nervios import (  # noqa: F401
 )
 from .solidos_crear_repujado import (  # noqa: F401
     _alinear_repujado, _aplicar_a_cuerpo, _aristas_envueltas, _booleana_caras, _caja_2d, _cajas_se_tocan,
-    _comun_rapido, _dentro_de_cara, _envolver_en_cilindro, _estados_en_cara, _lista_de_formas, _matriz_giro,
+    _comun_rapido, _dentro_de_cara, _envolver_en_cara, _estados_en_cara, _lista_de_formas, _matriz_giro,
     _normal_orientada, _perfiles_en_zona, _proyectar_en_cara, _puntos_2d, _repujado_en_grupo, _segmento2d,
     _ubicar_en_zona, _zona_convexa, repujado, repujado_en_cuerpos,
 )

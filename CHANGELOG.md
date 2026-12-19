@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Bocetos sobre cilindros y conos (agentes):** un agente puede crear un boceto sobre una cara cilíndrica o cónica, dibujar con las medidas reales sobre la cara y sacar un relieve o un grabado; si cambia el radio, el dibujo se recalcula solo. El Repujado en conos ahora envuelve sin deformar. Todavía sin pantalla en la ventana.
 - **Plugins › firma opcional:** quien publica un plugin puede firmarlo (herramientas para crear la clave, firmar y comprobar); quien lo instala ve si la firma es válida, si es de un firmante de su lista de confianza o si el paquete cambió después de firmarse (en ese caso no se instala). Sin firma todo sigue igual.
 - **Plugins de fábrica:** OmniCAD ya trae plugins instalados y activados desde el primer arranque, sin instalar nada; se actualizan, desactivan o eliminan desde Archivo › Plugins como cualquier otro, y lo que decidas se respeta.
 - **Plugins › íconos por fila del mosaico:** un plugin puede elegir cuántos íconos van en cada fila de un mosaico de miniaturas (de 2 a 12; antes siempre 6), así con muchas opciones no quedan íconos cortados.

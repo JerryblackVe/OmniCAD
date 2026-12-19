@@ -125,6 +125,27 @@ def plano_o_cara(sesion, plane, body=None):
     return "cara", sl.plano_de_cara(elem).marco(), sl.emitir_id(sesion, cuerpo, elem), sl.referencia(cuerpo, elem)
 
 
+def cara_curva(sesion, plane, body=None, punto=None):
+    """Boceto sobre una cara cilíndrica o cónica (P-76): (marco de su hoja, id efímero, referencia persistente, ancla [u, v])
+    o None si `plane` no es una cara de esas. `punto` (x, y, z) es dónde se tocó la cara; sin él, el centro de la cara."""
+    from ..nucleo import envolver
+    try:
+        referencia_plano(sesion, plane)
+        return None
+    except ErrorAPI as e:
+        if e.error_kind != "PLANE_NOT_FOUND" or not (sl.es_id(plane) or sl.parece_selector(plane)):
+            raise
+    cuerpo, elem = sl.elegir_uno(sesion, plane, "cara", body)
+    if elem.tipo != "cara" or geo.plano_de_cara(elem.sub) is not None:
+        return None
+    try:
+        ancla = envolver.ancla_de_cara(elem.sub, punto) if punto is not None else envolver.ancla_central(elem.sub)
+        marco = envolver.hoja_de_cara(elem.sub, ancla).plano_hoja().marco()
+    except geo.ErrorGeometria as e:
+        raise error("UNSUPPORTED_ELEMENT", str(e), "Un boceto sobre una cara curva sirve en cilindros y conos.") from e
+    return marco, sl.emitir_id(sesion, cuerpo, elem), sl.referencia(cuerpo, elem), ancla
+
+
 def op_boceto(sesion, ref=None, derivados=False):
     """`OpBoceto` por id o nombre; sin `ref`, el último boceto activo del timeline. Con `derivados` también los pasos
     que generan un boceto fijo (`BOCETO_DERIVADO`, p. ej. el desfase de aristas): sirven para leer perfiles, no para
@@ -937,6 +958,7 @@ def info_boceto(sesion, op):
                      None)
     info = {"id": op.id, "name": op.nombre, "plane": op.p.get("plano"), "available": br is not None,
             "plane_frame": _info_plano(br.plano) if br is not None else None,
+            **({"wrapped": _info_envuelto(sesion, br)} if br is not None and br.envuelto else {}),
             "status": estado, "dof": gdl, "origin": b.ORIGEN, "axes": {"x": b.EJE_X, "y": b.EJE_Y},
             "conflicts": restricciones_en_conflicto(op.boceto, valores_cotas(sesion, op.boceto))
             if estado == "over_constrained" else [],
@@ -1102,26 +1124,44 @@ def create_construction_plane(sesion, plane: str = "XY", offset: Expr = "10 mm",
              "el selector de la cara.",
              modifica=True)
 def create_sketch(sesion, plane: str = "XY", name: str | None = None, body: str | None = None,
-                  project_edges: bool = False):
+                  project_edges: bool = False, face_point: list[float] | None = None):
     """
     plane: "XY", "XZ", "YZ", el id/nombre de un plano de construcción, o una cara plana: selector (">Z") o id ("Cuerpo1/F6").
     name: nombre del boceto; vacío = "Boceto1", "Boceto2"…
     body: id o nombre del cuerpo donde se evalúa el selector de cara de plane; vacío = el único cuerpo. No se usa con un plano ni con un id de cara.
     project_edges: true (solo sobre una cara) proyecta sus aristas de forma asociativa, como Fusion al crear el boceto; false la deja vacía.
+    face_point: [x, y, z] (mm) donde se toca una cara CURVA (cilindro o cono): ahí queda el origen de la hoja; vacío = el centro de la cara.
     """
     doc = sesion.doc
-    ref, marco, cara, ref_cara = plano_o_cara(sesion, plane, body)
+    curva = cara_curva(sesion, plane, body, face_point)
+    if curva is not None:
+        marco, cara, ref_cara, ancla = curva
+        ref = "cara"
+    else:
+        ref, marco, cara, ref_cara = plano_o_cara(sesion, plane, body)
+        ancla = None
     nombre = name.strip() if name and name.strip() else nombre_nuevo(doc, "Boceto", OpBoceto)
-    op = OpBoceto(doc.nuevo_id(), nombre, plano=ref, marco=marco, cara=ref_cara)
+    op = OpBoceto(doc.nuevo_id(), nombre, plano=ref, marco=marco, cara=ref_cara, ancla=ancla)
     doc.agregar(op)
     br = boceto_resuelto(sesion, op)
     info = {"sketch": _paso(op), "plane": ref, "plane_frame": _info_plano(br.plano) if br is not None else None,
             "profiles": 0}
+    if ancla:
+        info["wrapped"] = _info_envuelto(sesion, br)
     if cara:
         info["face"] = cara
     if project_edges:
         info.update(_proyectar_aristas_de_cara(sesion, op, ref_cara))
     return info
+
+
+def _info_envuelto(sesion, br):
+    """Lo que dice get_sketch de un boceto sobre una cara curva: su cara, su ancla y hasta dónde llega la hoja (mm)."""
+    from ..nucleo import envolver
+    e = br.envuelto
+    cara = ent.resolver(e["cara"], sesion.doc.estado_final)
+    mapa = envolver.hoja_de_cara(cara.forma, e["ancla"])
+    return {"kind": mapa.tipo, "anchor_uv": [round(c, 6) for c in e["ancla"]], "limits": {"x": round(mapa.limite_x, 6)}}
 
 
 def _proyectar_aristas_de_cara(sesion, op, ref_cara):
@@ -1717,6 +1757,38 @@ def _cota_sobre_restringe(sesion, boceto, anterior):
     """Prueba sin mover el documento: una cota driving debe bajar los GDL sin dejar residuo."""
     resultado = resolver(boceto.copia(), valores_cotas(sesion, boceto))
     return not resultado.ok or resultado.gdl >= anterior.gdl
+
+
+@herramienta("map_to_face", "boceto",
+             "Lleva puntos entre la hoja plana de un boceto sobre una cara curva (cilindro o cono) y la cara 3D, sin deformar "
+             "las medidas (arco = distancia en la hoja). direction=to_face: puntos [x, y] del boceto (mm) → [x, y, z] en la "
+             "cara; to_sheet: puntos [x, y, z] de la cara → [x, y] de la hoja. Los puntos de la hoja más allá de `wrapped.limits.x` "
+             "(media vuelta del ancla) no vuelven al mismo lugar: se avisa. No cambia el documento.")
+def map_to_face(sesion, points: list[list[float]], sketch: str | None = None, direction: Literal["to_face", "to_sheet"] = "to_face"):
+    """
+    points: lista de puntos: [x, y] (to_face) o [x, y, z] (to_sheet), en mm.
+    sketch: id o nombre de un boceto creado sobre una cara curva (create_sketch con una cara cilíndrica o cónica); vacío = el último.
+    direction: to_face (hoja → cara 3D) o to_sheet (cara 3D → hoja).
+    """
+    from ..nucleo import envolver
+    op, br = boceto_activo(sesion, sketch, derivados=False)
+    if not br.envuelto:
+        raise error("UNSUPPORTED_ELEMENT", "El boceto no está sobre una cara curva.",
+                    "create_sketch con plane = una cara cilíndrica o cónica crea uno.")
+    cara = ent.resolver(br.envuelto["cara"], sesion.doc.estado_final)
+    mapa = envolver.hoja_de_cara(cara.forma, br.envuelto["ancla"])
+    ancho = 2 if direction == "to_face" else 3
+    try:
+        pts = np.asarray(points, float).reshape(-1, ancho)
+    except ValueError:
+        raise error("INVALID_ARGUMENTS", f"Cada punto lleva {ancho} números.") from None
+    if not np.isfinite(pts).all():
+        raise error("INVALID_ARGUMENTS", "Los puntos tienen que ser números finitos.")
+    fuera = int((np.abs(pts[:, 0] if ancho == 2 else mapa.a_hoja(pts)[:, 0]) > mapa.limite_x).sum())
+    if fuera:
+        sesion.avisar(f"{fuera} punto(s) pasan de media vuelta de la cara ({mapa.limite_x:.1f} mm): no vuelven al mismo lugar.")
+    salida = mapa.a_cara(pts) if direction == "to_face" else mapa.a_hoja(pts)
+    return {"sketch": _paso(op), "points": [[round(float(c), 6) for c in p] for p in salida]}
 
 
 @herramienta("get_sketch", "boceto",
