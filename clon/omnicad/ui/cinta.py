@@ -235,7 +235,8 @@ class _ZonaSoltar(QWidget):
 
 
 # B-1200b: palabra más corta del mismo sentido para el título de un grupo que no entra entero (el nombre entero va en el tooltip)
-CORTOS = {"CONFIGURAR ▾": "AJUSTAR ▾", "INSPECCIONAR ▾": "MEDIR ▾", "SELECCIONAR ▾": "ELEGIR ▾", "MODIFICAR ▾": "EDITAR ▾"}
+CORTOS = {"CONFIGURAR ▾": "AJUSTAR ▾", "INSPECCIONAR ▾": "MEDIR ▾", "SELECCIONAR ▾": "ELEGIR ▾", "MODIFICAR ▾": "EDITAR ▾",
+          "CONSTRUIR ▾": "ARMAR ▾", "INSERTAR ▾": "AGREGAR ▾", "ENSAMBLAR ▾": "UNIR ▾"}
 
 
 class _AbreGrupo(QObject):
