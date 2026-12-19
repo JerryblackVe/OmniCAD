@@ -33,8 +33,6 @@ SIN_COMANDO: dict[str, tuple[str, str]] = {
     "Edición directa": ("la edición directa de mallas no está hecha", "MAL-2"),
     "Alinear": ("alinear mallas no está hecho", "MAL-2"),
     "Extruir textura": ("extruir textura no está hecho", "MAL-2"),
-    "Pestaña solevada": ("la pestaña solevada no está hecha", "CHA-1"),
-    "Cierre de esquina": ("el cierre de esquina no está hecho", "CHA-1"),
     "Desplazar al grupo": ("los grupos dentro de grupos no están hechos", "P-23c3"),
     "Copiar": ("copiar cuerpos con sus referencias no está hecho", "P-23c2"),
     "Cortar": ("cortar cuerpos con sus referencias no está hecho", "P-23c2"),

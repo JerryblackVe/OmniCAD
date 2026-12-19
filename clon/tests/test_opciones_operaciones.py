@@ -44,7 +44,7 @@ def _arista(a, b):
 
 # ---------------------------------------------------------------- una sola fuente: OPCIONES
 def test_hay_opciones_en_las_familias_de_operaciones():
-    for tipo in ("primitiva", "extrusion", "bobina", "union", "teselar", "patron", "pestana", "plano", "eje", "punto",
+    for tipo in ("primitiva", "extrusion", "bobina", "union", "teselar", "patron", "plano", "eje", "punto",
                  "fijacion", "empalme", "parche", "combinar"):
         assert TIPOS_OPERACION[tipo].OPCIONES, tipo
 

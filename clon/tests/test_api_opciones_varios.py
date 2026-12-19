@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Opciones nuevas de herramientas existentes (ola 7 de B-80): centro a centro (MCP-79), caras coincidentes (MCP-80),
 parámetros sin unidad, renombrar y comentario (MCP-81), `new_document(example)` (MCP-84), plano de corte de malla por
-una cara (MCP-88), origen de unión en un vértice o un boceto (MCP-89), desgarro con un punto de construcción (MCP-90),
+una cara (MCP-88), origen de unión en un vértice o un boceto (MCP-89),
 engranajes sobre una cara y centrados en un vértice (MCP-71) y visibilidad de objetos (MCP-47)."""
 import pytest
 
@@ -118,19 +118,6 @@ def test_origen_de_union_en_un_vertice_y_en_un_punto_de_boceto():
     p = ok(s, "draw_point", x=10, y=10)
     o = ok(s, "create_joint_origin", geometry={"sketch": "Guía", "point": p["entity"]["id"] if "entity" in p else 1})
     assert o["joint_origin"]["origin"][:2] == pytest.approx([10, 10])
-
-
-# ---------------------------------------------------------------- MCP-90
-def test_desgarro_con_un_punto_de_construccion():
-    s = api.Sesion()
-    bid = ok(s, "create_sketch", plane="XY")["sketch"]["id"]
-    ok(s, "draw_rectangle", x1=0, y1=0, x2=100, y2=50, sketch=bid)
-    cid = ok(s, "create_base_flange", sketch=bid, rule="Acero 2 mm")["bodies_created"][0]["id"]
-    p1 = ok(s, "create_construction_point", type="vertice", references=[[0, 0, 2]], body=cid)["point"]["id"]
-    p2 = ok(s, "create_construction_point", type="vertice", references=[[0, 50, 2]], body=cid)["point"]["id"]
-    r = ok(s, "rip", face=">Z", body=cid, mode="points", gap=1, points=[p1, p2])
-    assert r["bodies_modified"][0]["volume"] == pytest.approx(99.5 * 50 * 2)
-    falla(s, "rip", "ENTITY_NOT_FOUND", face=">Z", body=cid, mode="points", gap=1, points=["Punto99", p2])
 
 
 # ---------------------------------------------------------------- MCP-71

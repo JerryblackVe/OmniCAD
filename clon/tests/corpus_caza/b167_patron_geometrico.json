@@ -16,9 +16,10 @@
    }
   },
   {
-   "tool": "create_base_flange",
+   "tool": "extrude",
    "args": {
-    "sketch": "Boceto1"
+    "sketch": "Boceto1",
+    "distance": 2
    }
   },
   {
