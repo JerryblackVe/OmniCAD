@@ -12,7 +12,7 @@ import re
 import sys
 import time
 from collections import Counter
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from email.parser import Parser
 from dataclasses import asdict, dataclass, fields
 from importlib import import_module
@@ -100,8 +100,23 @@ EVENTOS = ("documento_abierto", "documento_guardado", "paso_agregado", "paso_edi
            "boceto_abierto", "boceto_cambiado", "boceto_cerrado",
            "puntero", "tecla",        # desde SDK 1.22: el manejador devuelve True si se queda con el evento
            "arranque", "antes_de_guardar", "exportado", "recalculo_terminado")                       # desde SDK 1.48
-_ULTIMO_EVENTO = {}      # id del plugin → último evento que se le entregó (guardar con el documento solo vale tras un gesto)
+_ULTIMO_EVENTO = {}      # id del plugin → el evento cuyo manejador está corriendo (guardar con el documento solo vale en un gesto)
 EVENTOS_DE_GESTO = ("puntero", "tecla")
+
+
+@contextmanager
+def en_evento(plugin_id, evento):
+    """Marca que el manejador de `evento` de ese plugin está corriendo; al volver se restaura el anterior (así una acción,
+    que no es un evento, no hereda el último evento que pasó)."""
+    anterior = _ULTIMO_EVENTO.get(plugin_id)
+    _ULTIMO_EVENTO[plugin_id] = evento
+    try:
+        yield
+    finally:
+        if anterior is None:
+            _ULTIMO_EVENTO.pop(plugin_id, None)
+        else:
+            _ULTIMO_EVENTO[plugin_id] = anterior
 _MANEJADORES = {evento: [] for evento in EVENTOS}   # evento → [(id del plugin, función)]; «temporizador:N» se suma al declararlo
 _ULTIMO_TEMPORIZADOR = {}   # (evento, id del plugin, función) → reloj (time.monotonic) de la última vez que corrió
 _TOPE_TEMPORIZADOR = (1, 86400)   # segundos entre avisos: de uno por segundo a uno por día
@@ -717,9 +732,9 @@ def emitir(evento, doc, detalle, solo=None):
     for nombre, funcion in list(manejadores):
         if solo is not None and nombre != solo:
             continue
-        _ULTIMO_EVENTO[nombre] = evento
         try:
-            funcion(doc, detalle)
+            with en_evento(nombre, evento):
+                funcion(doc, detalle)
         except Exception:
             _LOG.exception("El plugin %s falló en el evento %s", nombre, evento)
 
@@ -810,10 +825,10 @@ def latido(doc, forzar=False, ahora=None):
             if not forzar and ahora - _ULTIMO_TEMPORIZADOR.setdefault(clave, ahora) < segundos:
                 continue
             _ULTIMO_TEMPORIZADOR[clave] = ahora
-            _ULTIMO_EVENTO[nombre] = evento
             corridos += 1
             try:
-                funcion(doc, None)
+                with en_evento(nombre, evento):
+                    funcion(doc, None)
             except Exception:
                 _LOG.exception("El plugin %s falló en el temporizador de %s s", nombre, evento.split(":", 1)[1])
     return corridos
