@@ -152,7 +152,11 @@ class _FiltroInfoHerramientas(QObject):
         return evento.type() == QEvent.ToolTip and obj.objectName() != "pestana"
 
 
-PIE_AYUDA = "<br><br><span style='color:#9a9a9a'>Pulse Ctrl+/ para obtener más ayuda.</span>"
+def pie_ayuda(tecla):
+    """B-1181: el pie de los globos nombra la tecla que «Ayuda del comando» tiene ahora; sin tecla, no promete ninguna."""
+    if not tecla:
+        return ""
+    return f"<br><br><span style='color:#9a9a9a'>Pulse {QKeySequence(tecla).toString()} para obtener más ayuda.</span>"
 
 
 class _FiltroEspera(QObject):
@@ -263,11 +267,21 @@ class _FiltroAyuda(QObject):
         self.ventana = ventana
 
     def eventFilter(self, obj, evento):
-        if (evento.type() == QEvent.KeyPress and evento.key() in (Qt.Key_Slash, Qt.Key_division)
-                and evento.modifiers() & Qt.ControlModifier and isinstance(obj, QMenu) and obj.activeAction()):
+        if (evento.type() == QEvent.KeyPress and isinstance(obj, QMenu) and obj.activeAction()
+                and self._es_tecla_ayuda(evento)):
             self.ventana.ayuda_comando(obj.activeAction())
             return True
         return False
+
+    def _es_tecla_ayuda(self, evento):
+        """B-1181: la tecla que tiene ahora «Ayuda del comando» (reasignada o sin tecla); Mayús y el teclado numérico no cuentan."""
+        tecla = self.ventana.acciones["ayuda_comando"].shortcut()
+        if tecla.isEmpty():
+            return False
+        c = tecla[0]
+        teclas = (c.key(), Qt.Key_division) if c.key() == Qt.Key_Slash else (c.key(),)
+        ruido = Qt.ShiftModifier | Qt.KeypadModifier
+        return evento.key() in teclas and (evento.modifiers() & ~ruido) == (c.keyboardModifiers() & ~ruido)
 
 
 def _previa_aparte():
@@ -546,8 +560,12 @@ class VentanaPrincipal(QMainWindow):
             lambda: [f"{op.id} {op.nombre}" for op in self.doc.operaciones[-informes_error.MAX_PASOS:]])
 
     # ------------------------------------------------------------ acciones (comandos)
-    @staticmethod
-    def _poner_atajo(a, atajo):
+    def _pie_ayuda(self):
+        """El pie de los globos según la tecla efectiva de «Ayuda del comando» (la de fábrica mientras se arma la ventana)."""
+        a = self.acciones.get("ayuda_comando")
+        return pie_ayuda(a.shortcut().toString() if a is not None else "Ctrl+/")
+
+    def _poner_atajo(self, a, atajo):
         """Fija la combinación de una acción hecha por `_accion` y rehace su texto de menú y su globo."""
         clave, texto, ayuda = a.property("clave"), a.property("titulo"), a.property("ayuda")
         a.setShortcut(QKeySequence(atajo or ""))
@@ -555,7 +573,7 @@ class VentanaPrincipal(QMainWindow):
         no = deshabilitado.motivo(clave)               # P-169: lo que no funciona queda en gris con su motivo
         a.setToolTip(f"<b>{texto}</b>" + (f"<br><b>{no}</b>" if no else "") + (f"<br>{ayuda}" if ayuda else "") +
                      (f"<br><span style='color:#bbbbbb'>{texto_atajo(atajo)}</span>" if atajo else "") +
-                     (imagen_ayuda(clave) + PIE_AYUDA if ayuda else ""))
+                     (imagen_ayuda(clave) + self._pie_ayuda() if ayuda else ""))
 
     def aplicar_iconos(self, paquete=None):
         """P-397 (SDK 1.39): los íconos de la cinta con el paquete elegido en Preferencias (o los de fábrica si `paquete` es
@@ -592,6 +610,12 @@ class VentanaPrincipal(QMainWindow):
                 efectivo = a.property("atajo_defecto")
             if a.shortcut() != QKeySequence(efectivo):
                 self._poner_atajo(a, efectivo)
+        pie = self._pie_ayuda()
+        if pie != getattr(self, "_pie_vigente", pie_ayuda("Ctrl+/")):      # B-1181: cambió la tecla de la ayuda: rehacer los globos
+            for a in self.acciones.values():
+                if a.property("ayuda"):
+                    self._poner_atajo(a, a.shortcut().toString())
+        self._pie_vigente = pie
 
     def contexto_atajos(self):
         """Qué lista de la caja de herramientas (tecla S) usa «Fijar en atajos» ahora."""
@@ -1410,11 +1434,12 @@ class VentanaPrincipal(QMainWindow):
                     accion = w.defaultAction()
                 w = w.parentWidget()
         if accion is None or not accion.text():
-            QMessageBox.information(self, "Ayuda", "Pasá el ratón sobre un comando de la cinta o de un menú y pulsá "
-                                    "Ctrl+/ para ver su ayuda.")
+            tecla = self.acciones["ayuda_comando"].shortcut().toString()
+            QMessageBox.information(self, "Ayuda", "Pasá el ratón sobre un comando de la cinta o de un menú y "
+                                    + (f"pulsá {tecla} para ver su ayuda." if tecla else "elegí «Ayuda del comando»."))
             return None
         nombre = accion.text().split("\t")[0]
-        texto = (accion.toolTip() or f"<b>{nombre}</b>").replace(PIE_AYUDA, "")
+        texto = (accion.toolTip() or f"<b>{nombre}</b>").replace(self._pie_ayuda(), "")
         if not accion.isEnabled():
             texto += "<br><br><i>Ahora no está disponible (puede pedir algo elegido o estar fuera de este entorno).</i>"
         caja = QMessageBox(self)

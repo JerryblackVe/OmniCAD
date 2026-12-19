@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-19 · B-1181.** El pie de los globos y el filtro de teclas de los menús leen la tecla efectiva de «Ayuda del comando» (reasignada o sin tecla). `ui/ventana.py`. Prueba: `test_b1181_tecla_de_ayuda`.
 - **2026-12-19 · B-1349.** `test_herramientas_del_grupo_solido` lista también `calibrate_canvas` y `edit_canvas` (las sumó P-179 al grupo «solido»). 81 pytest en test_api_solido, ruff OK.
 - **2026-12-19 · Re-chequeo Fable (`item/SDK-R1`).** R1 tope de `map_to_face` cuenta puntos, no filas; N1/N2 `face_point` de 2 o 4 números y ancla/punto de más de 1e6 dan error claro; N3 firmante sin nombre no confía. Tests en p76 y p516; ruff OK.
 - **2026-12-19 · Integración Oracle 4 (PC, sin push).** Mergeada `oracle/item/SDK-fable5` (pila SDK B-1320…B-1332, P-516 firma, P-76 F1, 5.ª revisión de Fable). Filas B-1300, B-1320, B-1328, B-1330 y B-1332 cerradas; Parcial: B-1326, B-1327, B-1310, P-516 y P-76. Ruff limpio; pruebas por área verdes salvo lo anotado en B-1333.
