@@ -662,7 +662,12 @@ class Anfitrion:
         return codec.codificar(valor, None, None, self._objeto, identidad=self.identidad)
 
     def _dec(self, valor, clase=None):
-        return codec.decodificar(valor, referencia=self._asa, clase=clase, identidad=self.identidad)
+        try:
+            return codec.decodificar(valor, referencia=self._asa, clase=clase, identidad=self.identidad)
+        except ErrorPlugin:
+            raise
+        except Exception as e:      # B-1325: `$brep` o `$t` mal armados del hijo son un fallo del plugin, no una excepción cruda
+            raise ErrorPlugin(f"El plugin mandó datos mal formados: {type(e).__name__}: {str(e)[:200]}") from None
 
     def _asa(self, n):
         try:
@@ -926,7 +931,9 @@ def _error_de(d):
         return ErrorOperacion(texto, campo=d.get("campo", ""))
     if tipo == "ErrorAPI":
         from .api.errores import ErrorAPI
-        return ErrorAPI(d.get("error_kind", "OPERATION_FAILED"), texto, d.get("pistas", ()))
+        pistas = d.get("pistas")
+        return ErrorAPI(str(d.get("error_kind", "OPERATION_FAILED")), texto,
+                        [str(p) for p in pistas] if isinstance(pistas, list) else ())
     if tipo == "PermisoDenegado":
         return PermisoDenegado(texto)
     return ErrorPlugin(texto)
