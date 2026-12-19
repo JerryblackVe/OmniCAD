@@ -175,12 +175,14 @@ def _prisma_con_arcos():
     return forma
 
 
-def test_vaciado_que_no_quita_la_cara_falla():
+def test_vaciado_con_cortes_que_cruzan_la_cara_quitada():
+    """Antes MakeThickSolid daba IsDone y no vaciaba (error). B-981: el reintento con `Intersection` da una pared buena
+    (válida, 1 sólido, dentro del original)."""
     forma = _prisma_con_arcos()
     abajo = min((c for c in geo.caras(forma) if (p := geo.plano_de_cara(c)) is not None and p.normal[2] < -0.99),
                 key=lambda c: geo.centro_masa(c, True)[2])
-    with pytest.raises(geo.ErrorGeometria, match="El vaciado falló"):
-        sm.vaciado(forma, [abajo], espesor_interior=5, direccion="interior")
+    hueco = sm.vaciado(forma, [abajo], espesor_interior=5, direccion="interior")
+    assert geo.es_valida(hueco) and len(geo.solidos(hueco)) == 1 and 0 < geo.volumen_exacto(hueco) < geo.volumen_exacto(forma)
     # B-459: hacia afuera ya sale la pared de verdad (el desfase volvía como cáscara sola): 5 mm por fuera, sin pisar el
     # original y abierta abajo
     pared = sm.vaciado(forma, [abajo], espesor_interior=5, espesor_exterior=5, direccion="exterior")
