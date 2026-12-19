@@ -290,3 +290,52 @@ def test_r3_final_el_grafo_y_la_cli_tampoco_buscan_parecidos_en_un_texto_largo()
     sueltos = [str(p.relative_to(cuerpo)) for p in cuerpo.rglob("*.py")
                if "difflib.get_close_matches" in p.read_text(encoding="utf-8") and p.name != "parecidos.py"]
     assert not sueltos, f"usá omnicad.parecidos.cercanos (tope de letras): {sueltos}"
+
+
+@pytest.mark.parametrize("soporte", ["cilindro", "cono"])
+def test_f3_el_texto_omni_de_8_mm_sobre_una_cara_curva_da_un_solido_valido_y_se_mide_el_tiempo(soporte):
+    """F3 del plan: «OMNI» de 8 mm es un boceto de varias curvas (letras con agujero); con el mapa sale como relieve.
+    Medido el 19/12 (servidor, sin carga): 0,4 s en el cilindro R=10 y 0,6 s en el cono (Extruir)."""
+    import time
+    from omnicad.nucleo import geometria as geo
+    s = api.Sesion()
+    if soporte == "cilindro":
+        llamar(s, "create_cylinder", height=60, radius=10)
+        selector, punto = "%CYLINDER", [10, 0, 30]
+    else:
+        base = llamar(s, "create_sketch", plane="XY")["sketch"]["id"]
+        llamar(s, "draw_circle", sketch=base, center_x=0, center_y=0, radius=20)
+        llamar(s, "extrude", sketch=base, profile=0, distance=30, taper_angle=15)
+        selector, punto = "%CONE", None
+    cara = llamar(s, "find_faces", selector=selector)["faces"][0]["id"]
+    antes = volumen(s)
+    sk = llamar(s, "create_sketch", plane=cara, face_point=punto)["sketch"]["id"]
+    llamar(s, "add_text", sketch=sk, text="OMNI", x=-12, y=-4, height=8)
+    perfiles = llamar(s, "get_sketch", sketch=sk)["profiles"]
+    area = sum(p["area"] for p in perfiles)
+    t0 = time.perf_counter()
+    llamar(s, "extrude", sketch=sk, profile=list(range(len(perfiles))), distance=0.6, operation="join")
+    tiempo = time.perf_counter() - t0
+    assert all(geo.es_valida(c.forma) for c in s.doc.estado_final.cuerpos.values())
+    # relieve de 0,6 mm sobre una cara de radio R: área · 0,6 · (1 + 0,6 / 2R); en el cono R ronda 17 a 20 mm
+    esperado = area * 0.6
+    assert antes < volumen(s) and volumen(s) - antes == pytest.approx(esperado * (1.03 if soporte == "cilindro" else 1.02), rel=0.03)
+    assert tiempo < 10, tiempo                                        # holgura para una máquina cargada; lo medido es < 1 s
+
+
+def test_f3_un_patron_de_puntos_sobre_un_cilindro_con_el_mapa_del_sdk():
+    """El ejemplo de `docs/plugins/README.md`: una grilla de 10 mm de la hoja queda a 10 mm medidos sobre la cara."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Cylinder
+    from omnicad import sdk
+    from omnicad.nucleo import referencias
+    forma = sdk.geo.cilindro(10, 60, (0, 0, 0))
+    cara = next(c for c in referencias.subformas(forma, "cara") if BRepAdaptor_Surface(c).GetType() == GeomAbs_Cylinder)
+    mapa = sdk.geo.mapa_de_cara(cara, (10, 0, 30))
+    hoja = [(x, y) for x in (-15, -5, 5, 15) for y in (-10, 0, 10)]
+    puntos = np.asarray(mapa.a_cara(hoja))
+    assert puntos.shape == (12, 3) and np.allclose(np.hypot(puntos[:, 0], puntos[:, 1]), 10, atol=1e-6)    # todos sobre el cilindro
+    assert np.allclose(np.asarray(mapa.a_hoja(puntos)), hoja, atol=1e-6)
+    fila = puntos[3:6]                                                   # x = -5 y +5 en y = -10: dos puntos a 10 mm de arco
+    arco = 10 * (math.atan2(puntos[6][1], puntos[6][0]) - math.atan2(fila[0][1], fila[0][0]))
+    assert abs(arco) == pytest.approx(10.0, abs=1e-6)
