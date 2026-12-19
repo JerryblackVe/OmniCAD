@@ -75,6 +75,7 @@ def _inicial_de_preferencia(preferencias, tipo_campo, extras, defecto):
 
 
 class _ComandoPlugin(Comando):
+    ERROR_APAGA_ACEPTAR = True      # P-566: con un error de la previa, Aceptar queda gris en vez de fallar al aceptar
     ERROR_EN_UN_RENGLON = True       # P-410: el error que levanta el plugin no ocupa 2 renglones en la tarjeta
     CAMPOS_SDK = ()
     _en_vista = None          # controles y dibujos del plugin mientras la tarjeta está abierta

@@ -84,3 +84,18 @@ def test_al_150_por_ciento_sigue_en_un_renglon(ventana):
     letra.setPointSizeF(letra.pointSizeF() * 1.5)
     QApplication.setFont(letra)
     _comprobar_en_un_renglon(_abrir_con_radio_grande(v, sesion))
+
+
+def test_p566_con_un_error_de_la_previa_aceptar_queda_gris_y_vuelve_al_corregir(ventana):
+    v, sesion = ventana
+    panel = _abrir_con_radio_grande(v, sesion)
+    assert "Paso 2" in panel.mensaje.text()
+    assert not panel.boton_ok.isEnabled()
+    panel.widgets["radio"].setText("1 mm")
+    panel._calcular_previa()
+    from PySide6.QtTest import QTest
+    for _ in range(200):
+        if panel.boton_ok.isEnabled():
+            break
+        QTest.qWait(50)
+    assert panel.boton_ok.isEnabled()

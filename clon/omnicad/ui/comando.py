@@ -313,6 +313,7 @@ class Comando:
     PREVIA = True            # mostrar la vista previa del resultado
     PREVIA_SOBRE = ()        # claves de campos de selección que muestran la previa al pasar el cursor (Preview On Hover)
     TEXTO_ACEPTAR = "Aceptar"
+    ERROR_APAGA_ACEPTAR = False   # P-566: si la previa da error con estos valores, Aceptar queda gris (falla igual al aceptar)
     ERROR_EN_UN_RENGLON = False   # UX-9: el error del panel se acorta a 1 renglón y el texto entero queda en el tooltip
     SIN_OP = False           # comandos que no agregan un paso al timeline (aspecto, medir…): usan `aplicar`
     # PL2 (Plasticity: teclas de opción a la vista): lo que hace cada tecla MIENTRAS el comando está
@@ -2332,6 +2333,8 @@ class PanelComando(QFrame):
             self._previa_aislada = True
         except Exception as e:  # noqa: BLE001 — se muestra el error del kernel como en Fusion
             self._mostrar(str(e), tipo="error")
+            if self.comando.ERROR_APAGA_ACEPTAR:
+                self.boton_ok.setEnabled(False)
             self._marcar_campo_de(e)
             self._previa_vista(None)
             self.previa.emit(None)
@@ -2614,6 +2617,9 @@ class PanelComando(QFrame):
                 # B-306: si el cálculo ya falló con estos valores, Aceptar no lo repite en la ventana (tardaría lo mismo).
                 if isinstance(e, FalloDelCalculo) and self.ultima_op is not None:
                     self._previa_aparte = self.ultima_op.a_dict() != self._op_hijo.a_dict()
+                if isinstance(e, FalloDelCalculo) and self.comando.ERROR_APAGA_ACEPTAR and self.ultima_op is not None \
+                        and self.ultima_op.a_dict() == self._op_hijo.a_dict():     # un valor imposible de los de ahora, no de uno viejo
+                    self.boton_ok.setEnabled(False)
                 self._mostrar(str(e), tipo="error")
                 self.previa.emit(None)
                 if self.manipuladores is not None and self.ultima_op is not None and \

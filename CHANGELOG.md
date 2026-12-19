@@ -181,6 +181,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Corregido
 - **Tarjetas de Empalme y Vaciado:** la tarjeta de Empalme ya no tiene una caja vacía bajo Radio («Otros conjuntos» está en «Más opciones»; 515 → 426 px de alto) y el Aceptar apagado se ve gris en todos los temas, no verde.
+- **Plugins › Aceptar con error:** si la vista previa de la tarjeta de un plugin da error, Aceptar queda en gris (y vuelve al corregir el valor) en vez de fallar recién al aceptar.
 - **Letra grande en la cinta:** con la letra al 150 % el botón «DISEÑO» (y los de DIBUJO y RENDERIZAR) se ve entero en vez de «DIS…».
 - **Tarjetas y diálogos:** Cancelar queda siempre a la izquierda de Aceptar (antes, en muchos comandos y diálogos estaba al revés según el sistema). En Suprimir, Fijar componente, Material físico, Reconocer funciones y similares, Aceptar queda gris hasta elegir lo obligatorio y dice «Elegí: …».
 - **Estudio de movimiento:** la pose ya no depende del orden en que se crearon las uniones; con la unión de la pieza hija creada antes que la de su padre, la hija se quedaba quieta.
