@@ -11,7 +11,7 @@ from ..nucleo import geometria as geo
 from . import entidades as ent
 from ..restricciones.boceto import aviso_quitadas
 from .parametros import LONGITUD, SIN_DIMENSION, acotar, evaluar
-from .operaciones import (ANGULO, Boceto, BocetoResuelto, ErrorBoceto, ErrorOperacion, Operacion, _deps_objetivo, _resolver,
+from .operaciones import (ANGULO, Boceto, BocetoResuelto, ErrorBoceto, ErrorOperacion, Operacion, ParametroMalFormado, _deps_objetivo, _resolver,
                           _resolver_todas, _migrador, _version_de, atributos_copia, detectar_boceto, espesor_plastico,
                           registrar_operacion, resolver)
 
@@ -66,10 +66,17 @@ TIPOS_MOVIMIENTO = {"libre": "Movimiento libre", "traslacion": "Trasladar", "rot
                     "punto_a_punto": "Punto a punto", "punto_a_posicion": "Punto a posición"}
 
 
+def _exigir_id_boceto(bid, valor=None):
+    """B-1391: un id de boceto que no es texto (lista, dict, None) no se busca: el error nombra el campo, no «unhashable»."""
+    if not isinstance(bid, str):
+        raise ParametroMalFormado(bid if valor is None else valor, 'se esperaba el id del boceto (texto, p. ej. "op1")')
+
+
 def _formas_de_bocetos(ids, estado):
     """Las curvas 3D (sin las de construcción) de cada boceto de `ids`; error claro si un id no es un boceto."""
     salida = []
     for bid in ids:
+        _exigir_id_boceto(bid)
         br = estado.bocetos.get(bid)
         if br is None:
             raise ErrorOperacion(f"«{bid}» no es un boceto del timeline.")
@@ -239,6 +246,7 @@ class OpMover(Operacion):
         """Las curvas sueltas se mueven dentro de su boceto: la matriz tiene que dejarlas en el plano."""
         grupos = {}
         for r in self.p["curvas_boceto"]:
+            _exigir_id_boceto(r.get("boceto") if isinstance(r, dict) else None, r)
             grupos.setdefault(r["boceto"], []).append(r["curva"])
         for bid, ids in grupos.items():
             br = estado.bocetos.get(bid)

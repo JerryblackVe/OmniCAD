@@ -46,7 +46,9 @@ def _numero(valor, que, minimo=None, maximo=None):
     if isinstance(valor, bool) or not isinstance(valor, (int, float)) or not np.isfinite(valor):
         raise error("INVALID_ARGUMENTS", f"{que} tiene que ser un número finito: llegó {valor!r}.")
     if (minimo is not None and valor < minimo) or (maximo is not None and valor > maximo):
-        raise error("INVALID_ARGUMENTS", f"{que} tiene que estar entre {minimo} y {maximo}: llegó {valor!r}.")
+        limite = (f"estar entre {minimo} y {maximo}" if None not in (minimo, maximo)
+                  else f"ser mayor o igual que {minimo}" if maximo is None else f"ser menor o igual que {maximo}")
+        raise error("INVALID_ARGUMENTS", f"{que} tiene que {limite}: llegó {valor!r}.")
     return valor
 
 

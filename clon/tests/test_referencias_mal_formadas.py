@@ -102,6 +102,11 @@ MALOS += [
     ("insertar_malla", {"datos": "basura"}, "datos"),
     ("operacion_base", {"cuerpos": [None]}, "cuerpos[0]"),
     ("operacion_base", {"cuerpos": [_ref("op1.c1")]}, "cuerpos[0]"),
+    # B-1391: un id de boceto que es lista o dict (no hashable) en Mover; y el perfil de una extrusión con boceto lista
+    ("mover", {"bocetos": [{"a": 1}]}, "bocetos[0]"),
+    ("mover", {"bocetos": [[1]]}, "bocetos[0]"),
+    ("mover", {"curvas_boceto": [{"boceto": [], "curva": 1}]}, "curvas_boceto[0]"),
+    ("mover", {"curvas_boceto": [{"boceto": {"x": 1}, "curva": 1}]}, "curvas_boceto[0]"),
 ]
 
 
@@ -272,3 +277,17 @@ def test_el_ejemplo_pasa_la_revision_y_recalcula_sin_errores():
     for op in doc.operaciones:
         op.revisar_parametros()
     assert all(r.estado in ("ok", "aviso") for r in doc.resultados), [(r.estado, r.mensaje) for r in doc.resultados]
+
+
+@pytest.mark.parametrize("herramienta, args", [
+    ("create_construction_plane", {"type": "offset", "plane": "XY", "offset": 10**400}),
+    ("create_ucs", {"origin": "O", "rz": -10**400}),
+    ("section_view", {"plane": "XY", "offset": 10**400}),
+])
+def test_entero_gigante_es_un_numero_no_finito_no_una_falla_interna(s, herramienta, args):
+    """B-1398: un entero de 400 cifras (JSON lo permite) daba OverflowError → INTERNAL_ERROR; ahora rechaza como «1e999»."""
+    antes = _receta(s)
+    r = api.llamar(s, herramienta, args)
+    assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS", r
+    assert "finito" in r["mensaje"], r["mensaje"]
+    assert _receta(s) == antes
