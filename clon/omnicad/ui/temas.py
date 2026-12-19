@@ -790,6 +790,20 @@ def qss_activo():
     return generar_qss(activo(), _tipografia)
 
 
+@lru_cache(maxsize=None)
+def _clase_estilo():
+    """Fusion con el orden de botones de los diálogos igual en todos los sistemas: Cancelar a la izquierda de Aceptar (UX-6).
+    Sin esto Qt los pone al revés en Windows y KDE (Aceptar, Cancelar)."""
+    from PySide6.QtWidgets import QDialogButtonBox, QProxyStyle, QStyle
+
+    class EstiloOmni(QProxyStyle):
+        def styleHint(self, pista, opcion=None, widget=None, dato=None):
+            if pista == QStyle.SH_DialogButtonLayout:
+                return QDialogButtonBox.ButtonLayout.GnomeLayout.value     # Ayuda, Aplicar, Cancelar, Aceptar
+            return super().styleHint(pista, opcion, widget, dato)
+    return EstiloOmni
+
+
 def aplicar_a_app(app):
     """Estilo Fusion (respeta la paleta en todos los widgets) + paleta + QSS del tema activo en la aplicación."""
     from shiboken6 import isValid
@@ -836,8 +850,9 @@ def aplicar_a_app(app):
     for filtro in filtros:
         app.removeEventFilter(filtro)
     try:
-        if app.style().objectName().lower() != "fusion":
-            app.setStyle("Fusion")
+        if not (hasattr(app, "_estilo_omni") and isValid(app._estilo_omni)):  # con el QSS puesto, app.style() es otro objeto: no sirve compararlo
+            app._estilo_omni = _clase_estilo()("Fusion")        # la app no es dueña del objeto Python: sin esto el recolector lo borra
+            app.setStyle(app._estilo_omni)
         app.setPalette(paleta(activo()))
         app.setStyleSheet(qss_activo())
     finally:

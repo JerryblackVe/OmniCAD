@@ -51,8 +51,6 @@ def _visible_segura(funcion, valores):
 
 
 class _ComandoPlugin(Comando):
-    ACEPTAR_A_LA_DERECHA = True
-    GRIS_SIN_DATOS = True
     ERROR_EN_UN_RENGLON = True       # P-410: el error que levanta el plugin no ocupa 2 renglones en la tarjeta
     CAMPOS_SDK = ()
     _en_vista = None          # controles y dibujos del plugin mientras la tarjeta está abierta
@@ -693,7 +691,6 @@ class _PanelPlugin(Comando):
     botones) y no agrega pasos."""
     SIN_OP = True
     PREVIA = False
-    ACEPTAR_A_LA_DERECHA = True
     TEXTO_ACEPTAR = "Cerrar"
     PANEL_SDK = None
 

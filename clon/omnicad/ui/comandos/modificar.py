@@ -1034,7 +1034,6 @@ class MoverCopiar(Comando):
     AYUDA = ("Mueve, gira o copia cuerpos, componentes o caras planas: libre, trasladar, girar, punto a punto o punto a "
              "posición. Con la tarjeta abierta, las flechas mueven (Mayús ×10, Alt ÷10, Ctrl gira).")
     CLASE_OP = OpMover
-    GRIS_SIN_DATOS = True
     ERROR_EN_UN_RENGLON = True   # B-1195: un valor enorme no estira la tarjeta con un error de 3 renglones
     AVISO_CHOQUE = True          # P-460
     verificar = staticmethod(_con_cuerpos)

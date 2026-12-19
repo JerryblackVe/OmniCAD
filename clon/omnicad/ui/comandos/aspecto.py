@@ -157,7 +157,6 @@ class Aspecto(Comando):
     AYUDA = ("Tocá caras en el modelo y cuerpos en el navegador para elegirlos juntos. "
              "El gotero copia el aspecto de una cara o el color de un píxel; Esc lo cancela y Mayús apunta a un cuerpo, también al arrastrar.")
     SIN_OP, PREVIA = True, False
-    ACEPTAR_A_LA_DERECHA = True
     MODIFICADORES = {}
     ANCHO_PANEL = "ancho"          # la biblioteca con buscador, pestañas y miniaturas necesita el panel ancho
 

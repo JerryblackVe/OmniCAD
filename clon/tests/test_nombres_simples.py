@@ -18,7 +18,7 @@ def test_las_claves_existen_y_no_chocan_con_ningun_nombre_de_experto():
     assert set(NOMBRES) <= CLAVES
     titulos = {cp.titulo(c).lower() for c in CLAVES}
     assert not [n for n in NOMBRES.values() if n.lower() in titulos]
-    assert nombre_simple("pulsar_tirar") == "" and nombre_simple("extruir") == "Dar altura"
+    assert nombre_simple("punto_vertice") == "" and nombre_simple("extruir") == "Dar altura"
 
 
 def test_el_buscador_encuentra_por_los_dos_nombres():
@@ -51,7 +51,7 @@ def test_el_globo_de_la_cinta_muestra_los_dos_nombres(tmp_path):
     v = VentanaPrincipal(prefs=Preferencias(QSettings(str(tmp_path / "prefs.ini"), QSettings.IniFormat)))
     try:
         assert "Extruir" in v.acciones["extruir"].toolTip() and "Dar altura" in v.acciones["extruir"].toolTip()
-        assert "También" not in v.acciones["pulsar_tirar"].toolTip()
+        assert "También" not in v.acciones["punto_vertice"].toolTip()
     finally:
         v.close()
 
@@ -74,13 +74,15 @@ def test_la_tarjeta_simple_explica_el_cambio_solo_en_modo_simple():
     from PySide6.QtWidgets import QApplication, QLabel
     QApplication.instance() or QApplication([])
     from omnicad.api.nombres_simples import FRASES
-    assert set(FRASES) == set(NOMBRES) == set(DESPUES) == set(ANTES)
+    assert set(FRASES) == set(NOMBRES) and set(DESPUES) == set(ANTES) <= set(FRASES)
     assert all(len(f) <= 140 for f in FRASES.values())       # 1 o 2 frases cortas (UX-13)
     p = _panel("extruir", "simple")
     assert p.banner_simple is not None
     assert any(FRASES["extruir"] == t.text() for t in p.banner_simple.findChildren(QLabel))
     assert _panel("extruir", "experto").banner_simple is None
-    assert _panel("pulsar_tirar", "simple").banner_simple is None        # sin dibujo ni frase: tarjeta de siempre
+    assert _panel("punto_vertice", "simple").banner_simple is None       # sin frase: tarjeta de siempre
+    solo_frase = _panel("pulsar_tirar", "simple").banner_simple          # con frase y sin dibujos de resultado (P-497 sigue Parcial)
+    assert solo_frase is not None and not [d for d in solo_frase.findChildren(QLabel) if d.pixmap() is not None and not d.pixmap().isNull()]
 
 
 def test_iconos_de_resultado_y_panel_que_queres_hacer_solo_en_modo_simple(tmp_path):
