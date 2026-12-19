@@ -216,3 +216,22 @@ def test_run_operation_acepta_los_perfiles_del_boceto_derivado(caja):
     r = _ok(api.llamar(caja, "run_operation", {"type": "extrusion", "params": {
         "perfiles": [{"sketch": derivado, "profile": 0}], "distancia": "5 mm"}}))
     assert r["status"] == "ok"
+
+
+@pytest.mark.parametrize("radio", [1.0, 0.5, 0.01])
+@pytest.mark.parametrize("d", [0.1, -0.1, 0.4, -0.4])
+def test_caza1_un_lazo_de_radio_chico_se_desfasa_hacia_ambos_lados_sin_tirar_el_proceso(radio, d):
+    """CAZA-1 (B-1399): OpenCascade se caía (segfault) al desfasar hacia adentro un círculo de 1 mm de radio o menos."""
+    from OCP.gp import gp_Ax2, gp_Circ, gp_Dir
+    circulo = BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), radio)).Edge()
+    d = d * radio
+    (res,) = da.desfasar_aristas([circulo], XY, d)
+    assert geo.longitud(res) == pytest.approx(2 * math.pi * (radio + d), rel=1e-6)
+
+
+@pytest.mark.parametrize("d", [0.1, -0.1, -0.4])
+def test_caza1_una_cara_redonda_de_1_mm_se_desfasa_sin_tirar_el_proceso(d):
+    """CAZA-1: `desfasar_cara` tenía la misma caída de OpenCascade que `desfasar_aristas` (tapa de un cilindro de 1 mm)."""
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
+    tapa = next(c for c in geo.caras(BRepPrimAPI_MakeCylinder(1.0, 5.0).Shape()) if geo.plano_de_cara(c) is not None)
+    assert geo.area(da.desfasar_cara(tapa, d)) == pytest.approx(math.pi * (1 + d) ** 2, rel=1e-6)

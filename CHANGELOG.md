@@ -185,6 +185,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins › Aceptar con error:** si la vista previa de la tarjeta de un plugin da error, Aceptar queda en gris (y vuelve al corregir el valor) en vez de fallar recién al aceptar.
 - **Plugins:** al terminar un proceso corto de la API ya no sale «El plugin … se detuvo (cerrado)» con un traceback cuando un plugin que escucha avisos todavía estaba arrancando.
 - **Boceto › Patrones:** el máximo de 1000 copias vale para todo el boceto: un segundo patrón que lo pasa avisa al instante «máx. 1000 copias por boceto» en vez de trabarse unos 20 segundos.
+- **Desfase de un círculo chico:** desfasar hacia adentro una arista circular de 1 mm de radio o menos ya no cierra la app.
+- **Guardar con una pieza enorme:** guardar (y dibujar la miniatura) un diseño con una pieza de cientos de metros ya no deja la app colgada.
 - **Letra grande en la cinta:** con la letra al 150 % el botón «DISEÑO» (y los de DIBUJO y RENDERIZAR) se ve entero en vez de «DIS…».
 - **Tarjetas y diálogos:** Cancelar queda siempre a la izquierda de Aceptar (antes, en muchos comandos y diálogos estaba al revés según el sistema). En Suprimir, Fijar componente, Material físico, Reconocer funciones y similares, Aceptar queda gris hasta elegir lo obligatorio y dice «Elegí: …».
 - **Estudio de movimiento:** la pose ya no depende del orden en que se crearon las uniones; con la unión de la pieza hija creada antes que la de su padre, la hija se quedaba quieta.

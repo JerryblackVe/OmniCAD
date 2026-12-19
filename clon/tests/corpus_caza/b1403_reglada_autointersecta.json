@@ -1,0 +1,50 @@
+{
+ "id": "B-1403",
+ "firma": "geometria|create_ruled_surface|autointersecciones",
+ "pasos": [
+  {
+   "tool": "create_sketch",
+   "args": {
+    "plane": "YZ"
+   }
+  },
+  {
+   "tool": "draw_rectangle",
+   "args": {
+    "x1": 0,
+    "y1": 0,
+    "x2": 60,
+    "y2": 40
+   }
+  },
+  {
+   "tool": "draw_circle",
+   "args": {
+    "center_x": 30,
+    "center_y": 20,
+    "radius": 8
+   }
+  },
+  {
+   "tool": "extrude",
+   "args": {
+    "sketch": "Boceto1",
+    "profile": "all",
+    "distance": 45,
+    "taper_angle": -5
+   }
+  },
+  {
+   "tool": "create_ruled_surface",
+   "args": {
+    "body": "op2.c1",
+    "edges": [
+     "Cuerpo1/E2"
+    ],
+    "distance": 32.093874,
+    "angle": 135
+   }
+  }
+ ],
+ "pesado": true
+}

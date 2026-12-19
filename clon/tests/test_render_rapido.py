@@ -138,3 +138,10 @@ def test_malla_independiente_conserva_caras_sin_superficie():
     v, n, _ = rc.malla_suave_aparte(cara, [], independiente=True)
     assert v.shape == n.shape == (3, 3)
     assert np.allclose(n, (0, 0, 1))
+
+
+def test_caza1_una_pieza_enorme_se_tesela_gruesa_y_la_normal_no_cambia():
+    """CAZA-1 (B-1400): con el tope fijo de 0,5 mm, una esfera de 1 km daba miles de millones de triángulos y guardar colgaba."""
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeSphere
+    assert rc.deflexion_para(BRepPrimAPI_MakeSphere(1e6).Shape()) == pytest.approx(2e6 * 1e-4 * 1.7320508, rel=0.05)
+    assert rc.deflexion_para(BRepPrimAPI_MakeSphere(100.0).Shape()) == pytest.approx(200 * 1.7320508 * 3e-4, rel=0.05)   # chica: igual que antes

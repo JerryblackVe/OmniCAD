@@ -1,0 +1,26 @@
+{
+ "id": "B-1401",
+ "firma": "proceso|create_surface_coil|colgado",
+ "pasos": [
+  {
+   "tool": "create_surface_coil",
+   "args": {
+    "body": "op2.c1",
+    "diameter": 20.0,
+    "revolutions": 20.0,
+    "height": 20.0,
+    "angle": 15
+   }
+  },
+  {
+   "tool": "create_surface_coil",
+   "args": {
+    "body": "op2.c1",
+    "diameter": 20.0,
+    "revolutions": 20.0,
+    "height": 1000000,
+    "angle": 15
+   }
+  }
+ ]
+}

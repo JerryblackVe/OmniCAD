@@ -61,7 +61,8 @@ def deflexion_para(forma, deflexion=None, *, cam=None, alto=600, caja=None):
         diag = float(np.linalg.norm(np.asarray(mx, float) - np.asarray(mn, float)))
     except Exception:  # noqa: BLE001 - una forma rara no debe impedir dibujar
         return 0.05
-    fina = min(max(diag * 3e-4, _DEFLEXION_MIN), _DEFLEXION_MAX)
+    # Con más de 5 m de diagonal el tope de 0,5 mm daba miles de millones de triángulos (guardar colgaba): ahí crece.
+    fina = max(min(diag * 3e-4, _DEFLEXION_MAX), _DEFLEXION_MIN, diag * 1e-4)
     if cam is None:
         return fina
     profundidad = float(cam["distancia"])
