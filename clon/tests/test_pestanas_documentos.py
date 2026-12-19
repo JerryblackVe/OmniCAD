@@ -306,3 +306,9 @@ def test_herramientas_de_pestanas_para_agentes(v, tmp_path):
     assert r["ok"] and [t["name"] for t in r["result"]["tabs"]] == ["Sin título"]
     assert api.llamar(s, "open_document_tab", {"path": str(tmp_path / "no.omnicad")})["error_kind"] == "FILE_NOT_FOUND"
     assert api.llamar(api.Sesion(), "list_document_tabs", {})["error_kind"] == "APP_NOT_RUNNING"
+
+
+def test_la_ventana_deja_la_recoleccion_automatica_al_hilo_de_la_ventana(ventana):
+    """B-1373: un GC automático en un hilo de trabajo recorría los objetos de Qt sin el GIL del bucle de eventos (segfault)."""
+    import gc
+    assert not gc.isenabled() and ventana._t_jovenes.isActive()
