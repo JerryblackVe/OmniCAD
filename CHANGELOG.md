@@ -162,7 +162,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
-- **Bocetos › figuras con un último clic inválido:** Arco de 3 puntos, Círculo de 3 puntos, Rectángulo (2 esquinas y desde el centro) y Polígono (inscrito, circunscrito y por arista) avisan del error y conservan los clics ya marcados; antes había que empezar la figura de nuevo.
+- **Bocetos › figuras con un último clic inválido:** Arco de 3 puntos, Círculo de 3 puntos, Estrella, Línea desde el punto medio, Rectángulo (2 esquinas y desde el centro) y Polígono (inscrito, circunscrito y por arista) avisan del error y conservan los clics ya marcados; antes había que empezar la figura de nuevo.
 - **Bocetos › área de un contorno de spline largo:** el área de un perfil cuyo borde es una spline con muchos puntos (por ejemplo un contorno trazado de una imagen) ya no sale menor que la real.
 - **Bocetos › tangente a un lado prolongado:** un círculo que ya es tangente a la prolongación de las líneas de un polígono (por ejemplo, afuera de un cuadrado) se resuelve sin cambios; antes decía «la geometría colapsa» y dejaba todo en un punto.
 - **Área y centro de una cara plana con borde curvo:** una tapa plana cuyo borde es una curva libre de muchos tramos (por ejemplo la tapa de una solevación) ya no da un área ni un centro errados (podía dar un área negativa).

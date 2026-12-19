@@ -484,9 +484,8 @@ class LienzoCrearMixin:
                 self.clics = []
         elif h == "linea_medio" and len(c) == 2:
             (pm, m), (pe, e) = c
-            self.aplicar_cambio(lambda: agregar_linea_medio(self.b, pm if pm is not None else m,
-                                                            pe if pe is not None else e, self.construccion))
-            self.clics = []
+            self._fin_clics(self.aplicar_cambio(lambda: agregar_linea_medio(
+                self.b, pm if pm is not None else m, pe if pe is not None else e, self.construccion)))
         elif h == "rectangulo" and len(c) == 2:
             (p1, a), (p2, b) = c
 
@@ -545,10 +544,9 @@ class LienzoCrearMixin:
                 antihorario = self._sentido_vivo
             centro = pc if pc is not None else ce
             inicio = pi if pi is not None else ini
-            self.aplicar_cambio(lambda: (self.b.agregar_arco_centro(centro, inicio, fin, self.construccion)
-                                         if antihorario else
-                                         self.b.agregar_arco_centro(centro, fin, inicio, self.construccion)))
-            self.clics = []
+            self._fin_clics(self.aplicar_cambio(lambda: (self.b.agregar_arco_centro(centro, inicio, fin, self.construccion)
+                                                         if antihorario else
+                                                         self.b.agregar_arco_centro(centro, fin, inicio, self.construccion))))
         elif h == "arco_tangente":
             if len(c) == 1:
                 if c[0][0] is None or not self._curvas_con_extremo(c[0][0]):
@@ -564,8 +562,7 @@ class LienzoCrearMixin:
             self._fin_clics(self.aplicar_cambio(lambda: self._poligono(ce, v, self.lados, tipo, pc)))
         elif h == "estrella" and len(c) == 2:
             (pc, ce), (_, v) = c
-            self.aplicar_cambio(lambda: self._estrella(ce, v, pc))
-            self.clics = []
+            self._fin_clics(self.aplicar_cambio(lambda: self._estrella(ce, v, pc)))
         elif h == "poligono_arista" and len(c) == 3:
             (_, a), (_, b), (_, lado) = c
             L = math.dist(a, b)

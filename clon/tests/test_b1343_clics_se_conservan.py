@@ -36,6 +36,7 @@ def _clic(lz, x, y):
         QApplication.sendEvent(lz, QMouseEvent(tipo, p, p, Qt.LeftButton, botones, Qt.NoModifier))
 
 
+# (arco_centro no da error con ningún tercer clic: el fin solo fija el ángulo)
 # herramienta, clics buenos hasta el penúltimo, último clic que da error, último clic válido
 CASOS = [
     ("arco", [(0, 0), (20, 0)], (10, 0), (10, 8)),                       # tres puntos alineados
@@ -44,6 +45,8 @@ CASOS = [
     ("rectangulo_centro", [(0, 0)], (0, 10), (15, 10)),                  # medio ancho cero
     ("poligono_inscrito", [(0, 0)], (0, 0), (12, 0)),                    # radio cero
     ("poligono_circunscrito", [(0, 0)], (0, 0), (12, 0)),                # radio cero
+    ("estrella", [(0, 0)], (0, 0), (12, 0)),                             # radio cero
+    ("linea_medio", [(0, 0)], (0, 0), (12, 0)),                          # centro y extremo en el mismo punto
     ("poligono_arista", [(0, 0), (0, 0)], (10, 8), None),                # la arista mide cero (no se arregla con otro clic)
 ]
 
