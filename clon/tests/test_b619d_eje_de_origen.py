@@ -48,7 +48,7 @@ def test_clic_en_el_eje_del_origen_elige_el_eje_del_giro(lienzo):
     lz.set_herramienta("perfil_giratorio")
     lz.opciones["eje_giro"] = "arista"
     barril = {"tipo": "cuerpo", "forma": geo.cilindro(10, 20), "ref": {"tipo": "cuerpo", "id": "Cuerpo1"}}
-    lz.visor = _Visor({"tipo": "eje", "forma": None, "ref": {"tipo": "eje", "id": "Z"}}, barril)
+    lz.visor = _Visor({"tipo": "eje", "ref": {"tipo": "eje", "id": "Z"}}, barril)
     assert "eje" in lz._filtros_proyeccion()
     lz._clic_proyectar(QPointF(100, 100))
     assert lz._eje_giro is not None and lz._eje_giro[1] == {"tipo": "eje", "id": "Z"}, mensajes
@@ -66,7 +66,7 @@ def test_un_eje_que_no_existe_avisa_y_no_elige_nada(lienzo):
     lz.set_herramienta("perfil_giratorio")
     lz.opciones["eje_giro"] = "arista"
     lz.estado_referencias = lambda: SimpleNamespace(ejes={})
-    lz.visor = _Visor({"tipo": "eje", "forma": None, "ref": {"tipo": "eje", "id": "no_existe"}})
+    lz.visor = _Visor({"tipo": "eje", "ref": {"tipo": "eje", "id": "no_existe"}})
     lz._clic_proyectar(QPointF(100, 100))
     lz.visor = None
     assert lz._eje_giro is None and mensajes

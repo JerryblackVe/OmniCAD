@@ -38,6 +38,8 @@ def test_arrastrar_b_y_escribir_la_medida_real_escala_la_imagen(panel, lienzo): 
     _arrastrar(panel.visor, *xy)
     assert float(panel.valores["bx"].split()[0]) == pytest.approx(30, abs=0.1)
     panel.set_valor("distancia_real", "100 mm")                    # de A (-20) a B (30) hay 50 mm: de verdad miden 100
+    panel._calcular_previa()
+    assert panel.ultima_op.p["escala"] == panel.valores["escala"]   # la previa NO reescala: A y B siguen sobre lo que se ve
     panel.aceptar()
     ancho = s.doc.estado_final.lienzos[ident]["ancho"]
     assert ancho == pytest.approx(40 * 100 / 50, abs=0.2)

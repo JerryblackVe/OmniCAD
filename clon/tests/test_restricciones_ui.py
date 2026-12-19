@@ -205,7 +205,8 @@ def test_repetir_una_restriccion_no_la_agrega_y_lo_dice(lz):
     assert lz.aplicar_restriccion("horizontal_vertical", [linea])
     assert lz.aplicar_restriccion("horizontal_vertical", [linea]) is False
     assert sum(r.tipo == "horizontal" for r in lz.b.restricciones.values()) == 1
-    assert "sobre" in lz.mensajes[-1] and lz.resultado.ok
+    assert "ya se cumple" in lz.mensajes[-1] and lz.resultado.ok
+    assert len(lz.mensajes[-1]) <= 45            # cabe entero en la barra de estado (antes: 110 y se cortaba)
 
 
 def test_lo_que_contradice_se_rechaza_y_el_boceto_queda_igual(lz):

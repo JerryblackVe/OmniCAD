@@ -356,7 +356,11 @@ class ViewCube(QWidget):
             fuera = fuera / (np.linalg.norm(fuera) or 1.0) * 7
             p.setPen(QColor(colores_boceto.hex(color)))
             lado = max(20, p.fontMetrics().height() + 2)
-            p.drawText(QRectF(b.x() + fuera[0] - lado / 2, b.y() + fuera[1] - lado / 2, lado, lado), Qt.AlignCenter, letra)
+            caja = QRectF(b.x() + fuera[0] - lado / 2, b.y() + fuera[1] - lado / 2, lado, lado)
+            casa = self._rect_casa()
+            if caja.intersects(casa):          # la casita no tapa la letra (la «Y» en la vista Superior): se corre a su lado
+                caja.moveLeft(casa.right())
+            p.drawText(caja, Qt.AlignCenter, letra)
 
     def _color_boton(self, clave):
         return self._cian(255) if self._hover == ("giro", clave) else QColor(colores_boceto.hex("cubo_flechas"))
