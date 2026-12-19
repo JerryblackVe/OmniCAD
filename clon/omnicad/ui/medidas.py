@@ -8,7 +8,7 @@ NOMBRES = {"cara": ("Cara", "Caras"), "arista": ("Arista", "Aristas"), "vertice"
            "cuerpo": ("Cuerpo", "Cuerpos"), "perfil": ("Perfil", "Perfiles"),
            "curva_boceto": ("Curva de boceto", "Curvas de boceto"), "punto_boceto": ("Punto de boceto", "Puntos de boceto"),
            "plano": ("Plano", "Planos"), "eje": ("Eje", "Ejes"), "punto": ("Punto", "Puntos"),
-           "boceto": ("Boceto", "Bocetos")}
+           "boceto": ("Boceto", "Bocetos"), "componente": ("Componente", "Componentes")}
 
 
 def _forma(hit, estado):
