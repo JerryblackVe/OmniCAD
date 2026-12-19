@@ -6,7 +6,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QToolButton
 
 from omnicad.ejemplo import crear_documento_ejemplo
-from omnicad.ui.cinta import PESTANAS
+from omnicad.ui.cinta import CORTOS, PESTANAS
 from omnicad.ui.preferencias import Preferencias
 from omnicad.ui.ventana import VentanaPrincipal
 
@@ -48,10 +48,10 @@ def test_ningun_titulo_de_grupo_queda_partido(ventana, pestana, ancho, alto):
     assert titulos
     for t in titulos:
         completo = t.property("titulo_completo")
-        assert t.text() in (completo, "▾") and "…" not in t.text(), (pestana, ancho, t.text(), completo)
+        assert t.text() in (completo, CORTOS.get(completo), "▾") and "…" not in t.text(), (pestana, ancho, t.text(), completo)
         assert t.toolTip() == completo.replace(" ▾", "")                    # el nombre entero, al pasar el ratón
-        if t.text() == completo:                                            # entero: entra en su botón
-            assert t.width() >= t.fontMetrics().horizontalAdvance(completo), (pestana, ancho, completo)
+        if t.text() != "▾":                                                 # entero o la palabra corta (B-1200b): entra en su botón
+            assert t.width() >= t.fontMetrics().horizontalAdvance(t.text()), (pestana, ancho, t.text())
 
 
 @pytest.mark.parametrize("pestana", ["SÓLIDO", "BOCETO"])

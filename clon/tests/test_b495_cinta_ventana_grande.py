@@ -6,6 +6,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QToolButton
 
 from omnicad.ejemplo import crear_documento_ejemplo
+from omnicad.ui.cinta import CORTOS
 from omnicad.ui.preferencias import Preferencias
 from omnicad.ui.ventana import VentanaPrincipal
 
@@ -113,7 +114,7 @@ def test_b556_cinta_a_1024x700_sin_rotulos_partidos(ventana):
     for t in v.cinta.pila.currentWidget().findChildren(QToolButton, "titulo_grupo"):
         completo = t.property("titulo_completo")
         if completo and t.isVisible():
-            assert t.text() in (completo, "▾")
+            assert t.text() in (completo, CORTOS.get(completo), "▾")      # B-1200b: o su palabra corta
             assert t.menu() is not None and t.menu().actions()
             assert t.width() >= t.fontMetrics().horizontalAdvance(t.text())
     from omnicad.ui.comandos.crear import Agujero

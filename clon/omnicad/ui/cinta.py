@@ -234,6 +234,10 @@ class _ZonaSoltar(QWidget):
         p.fillRect(x - 1, 0, 3, self.height(), self.palette().highlight())
 
 
+# B-1200b: palabra más corta del mismo sentido para el título de un grupo que no entra entero (el nombre entero va en el tooltip)
+CORTOS = {"CONFIGURAR ▾": "AJUSTAR ▾", "INSPECCIONAR ▾": "MEDIR ▾", "SELECCIONAR ▾": "ELEGIR ▾", "MODIFICAR ▾": "EDITAR ▾"}
+
+
 class _AbreGrupo(QObject):
     """B-1201: con la ventana chica un grupo queda en UN botón (los demás se ocultan): ese botón abre la lista del grupo
     (como su título) y no ejecuta su herramienta; la lista tiene todas las del grupo, también la suya."""
@@ -943,8 +947,13 @@ class Cinta(QWidget):
         un nombre partido al medio («INSP…AR»), que no se entiende."""
         pagina.layout().activate()
         for x in titulos:
-            ancho = x.parentWidget().width()
-            if x.fontMetrics().horizontalAdvance(x.property("titulo_completo")) + 14 > ancho:
+            ancho = x.width()                   # el del botón, no el del grupo: el relleno del botón también cuenta
+            for texto in (x.property("titulo_completo"), CORTOS.get(x.property("titulo_completo"))):
+                if texto:
+                    x.setText(texto)
+                    if x.fontMetrics().horizontalAdvance(texto) + 14 <= ancho:      # si no, Qt lo parte al medio («CONFI…RAR»)
+                        break
+            else:
                 x.setText("▾")
 
     @staticmethod

@@ -106,3 +106,31 @@ def test_b1200_con_la_ventana_ancha_la_tarjeta_no_cambia(ventana):
         QApplication.processEvents()
     p = _abrir_mover(ventana)
     assert p.ancho_panel in (320, 360) and not p.tarjeta_chica
+
+
+def _titulos(v):
+    v.cinta.ajustar_textos()
+    return [t for t in v.cinta.pila.currentWidget().findChildren(QToolButton, "titulo_grupo") if t.property("titulo_completo")]
+
+
+def test_b1200b_ningun_titulo_de_grupo_sale_partido_al_medio(ventana):
+    """A 1000 px el nombre largo se cambia por una palabra corta del mismo sentido y nunca queda «CONFI…RAR»."""
+    textos = {t.text() for t in _titulos(ventana)}
+    assert {"AJUSTAR ▾", "MEDIR ▾", "ELEGIR ▾"} <= textos
+    for t in _titulos(ventana):
+        assert t.text() == "▾" or t.fontMetrics().horizontalAdvance(t.text()) + 14 <= t.width(), t.text()
+
+
+def test_b1200b_con_letra_150_los_titulos_tampoco_se_parten(ventana):
+    app = QApplication.instance()
+    fuente = app.font()
+    try:
+        grande = app.font()
+        grande.setPointSizeF(fuente.pointSizeF() * 1.5)
+        app.setFont(grande)
+        for _ in range(5):
+            QApplication.processEvents()
+        for t in _titulos(ventana):
+            assert t.text() == "▾" or t.fontMetrics().horizontalAdvance(t.text()) + 14 <= t.width(), t.text()
+    finally:
+        app.setFont(fuente)
