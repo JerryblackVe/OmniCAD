@@ -177,6 +177,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Boceto › Redefinir plano:** un boceto hecho sobre una cara (plana o curva) ahora se puede pasar a otro plano; antes avisaba un error y no cambiaba nada.
 - **Preferencias › Cinta:** las herramientas que no tienen ícono (Abrir, Acerca de…) ya no quedan con el texto corrido a la izquierda del resto de la lista.
 - **Tarjetas:** con una selección obligatoria sin elegir o un valor que el paso rechaza (por ejemplo Ancho 0), el botón Aceptar queda gris y se enciende al corregirlo.
 - **Centro de masa y volumen:** una pieza vaciada hacia los dos lados (por ejemplo una solevación con la tapa abierta) ya no da el volumen 0,4 % corto ni el centro de masa corrido más de medio milímetro.

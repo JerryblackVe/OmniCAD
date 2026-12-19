@@ -859,6 +859,8 @@ def edit_feature(sesion, feature: str, params: dict):
     # puede traducir acá: se evaluaría sobre la pieza terminada y no sobre la de antes del paso. Sin este control el
     # paso fallaba con un error interno («string indices must be integers»), visto en la prueba real del 2026-10-09.
     for k, v in params.items():
+        if v == op.PARAMS.get(k):
+            continue          # B-1368: volver al valor por defecto (cara: null) no es cambiarla por texto
         if _tiene_referencias(op.p.get(k)) and not _tiene_referencias(v):
             raise error("INVALID_ARGUMENTS", f"«{k}» del paso «{op.nombre}» guarda referencias a caras o aristas, no "
                         "texto: con edit_feature no se cambia.",
