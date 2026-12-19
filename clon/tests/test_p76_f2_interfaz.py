@@ -121,6 +121,7 @@ def test_terminar_deja_el_dibujo_envuelto_y_la_tira_ofrece_relieve_y_grabado(ven
     v.tira.findChildren(QToolButton)[0].click()                                  # Relieve
     QTest.qWait(200)
     assert type(v.panel.comando).__name__ == "Repujado" and v.panel.valores["tipo"] == "relieve" and v.panel.valores["envolver"]
+    assert not v.panel.seccion.boton.isChecked()                                # B-1376: «Más opciones» abre cerrado
     v.panel.aceptar()
     QTest.qWait(800)
     despues = sum(c["volume"] for c in api.llamar(api.Sesion(v.doc), "get_scene_info", {})["result"]["bodies"])

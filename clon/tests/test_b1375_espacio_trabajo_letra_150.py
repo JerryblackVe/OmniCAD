@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""B-1371: con la letra al 150 % el botón «DISEÑO ▾» de la cinta mostraba «DIS…»: el ancho fijo (108 px) era de la letra al 100 %."""
+"""B-1375: con la letra al 150 % el botón «DISEÑO ▾» de la cinta mostraba «DIS…»: el ancho fijo (108 px) era de la letra al 100 %."""
 import os
 
 import pytest

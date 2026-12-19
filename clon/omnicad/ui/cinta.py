@@ -470,7 +470,7 @@ class Cinta(QWidget):
 
         self.espacio = QToolButton(objectName="espacio_trabajo", text="DISEÑO  ▾")
         self.espacio.setFixedHeight(62)
-        self.espacio.setMinimumWidth(108)           # crece con la letra grande (B-1371)
+        self.espacio.setMinimumWidth(108)           # crece con la letra grande (B-1375)
         self.espacio.setPopupMode(QToolButton.InstantPopup)
         self.espacio.setToolTip("<b>Espacio de trabajo</b><br>Cambia de pestaña según lo que vayas a hacer: "
                                 "diseñar, dibujar planos, renderizar o animar.")
