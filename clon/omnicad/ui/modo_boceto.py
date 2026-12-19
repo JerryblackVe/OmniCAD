@@ -145,6 +145,8 @@ ENTEROS_HERRAMIENTA = {"isoparametrica": [("iso_cantidad", "Cantidad", 1, 200)],
                        "estrella": [("puntas_estrella", "Puntas", 3, 64), ("salto_estrella", "Salto (con Interior 0)", 2, 31)]}
 # Casillas: herramienta → [(clave, etiqueta)]
 _VINCULO = ("vinculo_proyeccion", "Vínculo de proyección")
+TOPE_CURVAS_ENVUELTAS = 1000
+COLOR_ENVUELTO, COLOR_FUERA, COLOR_HOJA = (0.2, 0.55, 1.0), (0.92, 0.22, 0.2), (0.62, 0.62, 0.62)   # P-76: dibujo, límite y borde
 CASILLAS_HERRAMIENTA = {"proyectar": [_VINCULO], "intersecar": [_VINCULO],
                         "desfase": [("seleccion_cadena", "Selección de cadena"), ("match_topology", "Igualar topología")],
                         "perfil_giratorio": [("invertir_giro", "Invertir"), _VINCULO,
@@ -1296,6 +1298,7 @@ class ModoBoceto(QObject):
         self.datos = None
         self.plano = None
         self.boceto = None
+        self._mapa, self._caja_hoja, self._aviso_fuera = None, None, False      # P-76: boceto sobre una cara curva
         self._t_perfiles = QTimer(self, singleShot=True, interval=60)
         self._t_perfiles.timeout.connect(self._actualizar_perfiles)
         self._marca_historial = (0, 0)      # SDK 1.14: «boceto_cambiado» sale una vez por cambio, no por movimiento
@@ -1442,6 +1445,7 @@ class ModoBoceto(QObject):
                                 if w is not None and w.plegar_por_ventana(True)]
         visor.paso_boceto = None
         visor.set_plano_boceto(plano, self._opciones_visor())
+        self._armar_envuelto()
         if mirar:
             visor.animar_vista(lambda: visor.mirar_a_plano(plano))
             if self.boceto.curvas:
@@ -1634,6 +1638,9 @@ class ModoBoceto(QObject):
         self._paneles.clear()
         self.objetos = None
         self.v.visor.set_capa("boceto3d", None)
+        self.v.visor.set_capa("envuelto", None)
+        self.v.visor.set_capa("hoja_cara", None)
+        self._mapa = self._caja_hoja = None
         self.v.visor.set_capa("triada3d", None)
         self.v.visor.set_capa("iso_previa", None)
         self.v.visor.set_capa(CAPA_PROYECCION, None)
@@ -1858,6 +1865,77 @@ class ModoBoceto(QObject):
                                             (0.2, 0.55, 1.0), 2.5),
                                            ("puntos", np.array(puntos, np.float32), (0.2, 0.55, 1.0), 6)])
 
+    # ------------------------------------------------------------ boceto sobre una cara curva (P-76 F2)
+    def _armar_envuelto(self):
+        """Si el boceto está sobre una cara cilíndrica o cónica: su mapa (el del paso al editar; al crear, el de la cara tocada),
+        el contorno de la cara desenrollado sobre la hoja y la caja donde el dibujo cabe."""
+        self._mapa = self._caja_hoja = None
+        self._aviso_fuera = False
+        from ..nucleo.envolver import borde_en_hoja, hoja_de_cara
+        from ..timeline import entidades as ent
+        d = self.datos or {}
+        op = d.get("op")
+        br = self.v.doc.estado_final.bocetos.get(op.id) if op is not None else None
+        mapa = getattr(br, "mapa", None)
+        cara = d.get("cara") or (op.p.get("cara") if op is not None else None)
+        ancla = d.get("ancla") or (op.p.get("ancla") if op is not None else None)
+        forma = None
+        try:
+            forma = ent.resolver(cara, self.v.doc.estado_final).forma if cara else None
+            if mapa is None and ancla and forma is not None:
+                mapa = hoja_de_cara(forma, ancla)
+        except (ent.ErrorReferencia, ErrorGeometria):
+            pass                  # la cara cambió después de este boceto: sigue el mapa del paso, sin borde ni límite en y
+        if mapa is None:
+            return
+        borde = borde_en_hoja(mapa, forma) if forma is not None else []
+        if borde:
+            todo = np.vstack(borde)
+            (x0, y0), (x1, y1) = todo.min(axis=0), todo.max(axis=0)
+            if x1 - x0 >= 1.9 * mapa.limite_x:        # shortcut: una cara de vuelta entera (el muestreo deja un hueco en la costura)
+                x0, x1 = -mapa.limite_x, mapa.limite_x
+            self._caja_hoja = (max(x0, -mapa.limite_x), min(x1, mapa.limite_x), y0, y1)
+        else:
+            self._caja_hoja = (-mapa.limite_x, mapa.limite_x, -1e9, 1e9)
+        self._mapa = mapa
+        from .visor3d import _segmentos
+        self.v.visor.set_capa("hoja_cara", borde and [("lineas", _segmentos([self.plano.a_3d(b[:, :1], b[:, 1:]) for b in borde]),
+                                                       COLOR_HOJA, 1.5)])
+
+    def _capa_envuelta(self):
+        """El dibujo puesto sobre la pieza, en vivo: azul lo que cabe y rojo lo que pasa de media vuelta o se sale de la cara
+        (UX-9). Todo con numpy: sin OpenCascade por cuadro."""
+        mapa = self._mapa
+        if mapa is None or not self.activo:
+            return
+        if len(self.boceto.curvas) > TOPE_CURVAS_ENVUELTAS:       # shortcut: ~25 µs por curva en cada cambio; subir si se mide holgura
+            self.v.visor.set_capa("envuelto", None)
+            return
+        from ..nucleo.envolver import partir_segmentos
+        from .visor3d import muestrear_primitiva
+        x0, x1, y0, y1 = self._caja_hoja
+        desde, hasta = [], []
+        for prim in self.boceto.geometria(incluir_construccion=False):
+            uv = muestrear_primitiva(prim)
+            if len(uv) >= 2:
+                p = np.asarray(uv, float)
+                desde.append(p[:-1])
+                hasta.append(p[1:])
+        if desde:                      # todos los tramos juntos: con cientos de curvas, un solo paso de numpy
+            a, b = partir_segmentos(np.concatenate(desde), np.concatenate(hasta), max(mapa.radio * 0.08, 0.05))
+            q = mapa.a_cara(np.concatenate([a, b])).astype(np.float32)
+            tramos = np.stack([q[:len(a)], q[len(a):]], axis=1)
+            fuera = np.zeros(len(a), bool)
+            for p in (a, b):
+                fuera |= (p[:, 0] < x0 - 1e-6) | (p[:, 0] > x1 + 1e-6) | (p[:, 1] < y0 - 1e-6) | (p[:, 1] > y1 + 1e-6)
+            bien, mal = tramos[~fuera].reshape(-1, 3), tramos[fuera].reshape(-1, 3)
+        else:
+            bien = mal = np.zeros((0, 3), np.float32)
+        self.v.visor.set_capa("envuelto", [("lineas", bien, COLOR_ENVUELTO, 2.5), ("lineas", mal, COLOR_FUERA, 3.5)])
+        if len(mal) and not self._aviso_fuera:
+            self.v.mensaje("⚠ En rojo: pasa de media vuelta o se sale de la cara.", 6000)
+        self._aviso_fuera = bool(len(mal))
+
     def _dibujar3d(self, h, bloqueo, texto, largo):
         """«Agregar» del panel Boceto 3D: puntos x, y, z separados por «;»; con un eje de la tríada, el inicio y el
         largo; con un plano, los demás puntos quedan en el plano por el inicio."""
@@ -1926,6 +2004,7 @@ class ModoBoceto(QObject):
             self.v.navegador.marcar_boceto(op.id, self.lienzo.resultado if self.boceto.curvas else None)
         navegador_boceto.refrescar(self.v)   # categorías, grupos y banderas del boceto en el navegador
         self._capa3d()
+        self._capa_envuelta()
         self._cambios += 1
         self._t_aviso.start()
         if not self._t_perfiles.isActive():  # sin reiniciarlo: con un arrastre seguido nunca llegaría a dispararse

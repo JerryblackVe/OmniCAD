@@ -163,3 +163,73 @@ def hoja_de_cara(cara, ancla):
         raise geo.ErrorGeometria("El ancla: 2 números, hasta 1e6.")
     p = BRepAdaptor_Surface(cara).Value(float(ancla[0]), float(ancla[1]))
     return mapa_de_cara(cara, (p.X(), p.Y(), p.Z()))
+
+
+def partir_segmentos(a, b, paso):
+    """Segmentos de la hoja de `a` a `b` (n, 2) → (a2, b2): los mismos partidos en pedazos de `paso` mm como mucho (200 por
+    segmento). Una recta de la hoja, puesta en la cara, es un arco: con solo sus dos puntos se dibujaría como cuerda."""
+    d = b - a
+    k = np.clip(np.ceil(np.hypot(d[:, 0], d[:, 1]) / max(paso, 1e-6)), 1, 200).astype(int)
+    idx = np.repeat(np.arange(len(d)), k)
+    j, kk = np.arange(int(k.sum())) - np.repeat(np.cumsum(k) - k, k), np.repeat(k, k)
+    return a[idx] + d[idx] * (j / kk)[:, None], a[idx] + d[idx] * ((j + 1) / kk)[:, None]
+
+
+def densificar(puntos, paso):
+    """La polilínea (n, 2) de la hoja con cada tramo partido en pedazos de `paso` mm como mucho (`partir_segmentos`)."""
+    p = np.asarray(puntos, float)
+    if len(p) < 2:
+        return p
+    a2, b2 = partir_segmentos(p[:-1], p[1:], paso)
+    return np.vstack([a2, b2[-1:]])
+
+
+def borde_en_hoja(mapa, cara, muestras=72):
+    """El contorno de la `cara` del mapa (y sus agujeros) desenrollado en la hoja: lista de polilíneas (n, 2) en mm. Un tramo que cruza
+    la costura (salto de más de media vuelta en x) se corta ahí, para no dibujar una línea de lado a lado. La arista de la
+    costura misma no cuenta: no es un borde de la pieza."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.TopAbs import TopAbs_EDGE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+
+    salida = []
+    ex = TopExp_Explorer(cara, TopAbs_EDGE)
+    while ex.More():
+        arista = TopoDS.Edge(ex.Current())
+        ex.Next()
+        if BRep_Tool.IsClosed_s(arista, cara):
+            continue
+        curva = BRepAdaptor_Curve(arista)
+        pts = np.array([[q.X(), q.Y(), q.Z()] for q in
+                        (curva.Value(t) for t in np.linspace(curva.FirstParameter(), curva.LastParameter(), muestras))])
+        h = mapa.a_hoja(pts)
+        cortes = np.nonzero(np.abs(np.diff(h[:, 0])) > mapa.limite_x)[0] + 1
+        salida.extend(t for t in np.split(h, cortes) if len(t) > 1)
+    return salida
+
+
+def envolver_triangulos(tris, mapa, paso=None):
+    """Triángulos (n, 3, 3) o (3n, 3) sobre la hoja → triángulos sobre la cara (la misma forma), levantados un pelo (2 % del
+    radio, entre 0,05 y 0,5 mm) para que no parpadeen con la malla de la pieza. Antes se parten en cuatro hasta que ningún lado
+    pasa de `paso` mm (6 vueltas como mucho): uno plano y grande quedaría adentro de la cara, no sobre ella."""
+    paso = max(mapa.radio * 0.25, 0.3) if paso is None else paso
+    hoja = mapa.plano_hoja()
+    d = np.asarray(tris, float).reshape(-1, 3) - hoja.origen
+    t = np.stack([d @ hoja.u, d @ hoja.v], axis=1).reshape(-1, 3, 2)
+    for _ in range(6):
+        a, b, c = t[:, 0], t[:, 1], t[:, 2]
+        largo = np.maximum.reduce([np.hypot(*(a - b).T), np.hypot(*(b - c).T), np.hypot(*(c - a).T)])
+        grande = largo > paso
+        if not grande.any():
+            break
+        a, b, c = a[grande], b[grande], c[grande]
+        ab, bc, ca = (a + b) / 2, (b + c) / 2, (c + a) / 2
+        t = np.concatenate([t[~grande], np.stack([a, ab, ca], 1), np.stack([ab, b, bc], 1), np.stack([ca, bc, c], 1),
+                            np.stack([ab, bc, ca], 1)])
+    q = mapa.a_cara(t.reshape(-1, 2))
+    r = q - mapa.origen
+    r -= np.outer(r @ mapa.eje, mapa.eje)                     # el vector desde el eje: la normal de la cara (cilindro y cono)
+    q = q + r * (min(max(mapa.radio * 0.02, 0.05), 0.5) / np.maximum(np.linalg.norm(r, axis=1), 1e-12))[:, None]
+    return q.reshape(-1, 3) if np.ndim(tris) == 2 else q.reshape(-1, 3, 3)

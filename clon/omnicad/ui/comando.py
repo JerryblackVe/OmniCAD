@@ -463,7 +463,12 @@ def hit_desde_ref(ref, estado, mallas=None):
             tris = (mallas or {}).get(ref.get("cuerpo"))
             hit["dibujo"] = [("tris", teselar_cuerpo(e.forma, 0.1)[0] if tris is None else tris, None, 0.35)]
         elif e.tipo in ("cara", "perfil", "componente") and e.forma is not None:
-            hit["dibujo"] = [("tris", geo.teselar(e.forma)[0], None, 0.45)]
+            tris = geo.teselar(e.forma)[0]
+            mapa = getattr(e.boceto, "mapa", None) if e.tipo == "perfil" else None
+            if mapa is not None:                     # perfil de un boceto sobre una cara curva (P-76): resaltado sobre la cara
+                from ..nucleo.envolver import envolver_triangulos
+                tris = envolver_triangulos(tris, mapa)
+            hit["dibujo"] = [("tris", tris, None, 0.45)]
         elif e.tipo in ("arista", "curva_boceto") and e.forma is not None:
             hit["dibujo"] = [("lineas", _segmentos([geo.polilinea_arista(e.forma)]), None, 3.5)]
         elif e.punto is not None:

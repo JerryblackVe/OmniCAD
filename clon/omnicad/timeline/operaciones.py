@@ -146,6 +146,7 @@ def propiedades_cuerpo(propiedades, cuerpo):
 class BocetoResuelto:
     solver3d = None          # Resultado3D de la geometría 3D del boceto (None si no tiene)
     envuelto = None          # {"cara": referencia, "ancla": [u, v]} si el boceto está sobre la hoja de una cara curva (P-76)
+    mapa = None              # el `MapaDeCara` de ese boceto envuelto (solo números: viaja del cálculo aislado); la vista pone el dibujo sobre la cara (P-76 F2)
 
     def __init__(self, op_id, nombre, boceto, plano, perfiles, solver):
         self.op_id, self.nombre, self.boceto, self.plano = op_id, nombre, boceto, plano
@@ -1309,6 +1310,8 @@ class OpBoceto(Operacion):
         br = BocetoResuelto(self.id, self.nombre, boceto, plano, perfiles, res)
         if self.p.get("ancla") and self.p["plano"] == "cara":
             br.envuelto = {"cara": self.p["cara"], "ancla": list(self.p["ancla"])}
+            from ..nucleo.envolver import hoja_de_cara
+            br.mapa = hoja_de_cara(ent.resolver(self.p["cara"], estado).forma, self.p["ancla"])
         if any(boceto.geo3d.values()):                 # Boceto 3D: su propio solver, sobre la misma copia
             from ..restricciones import boceto3d
             estado.bocetos[self.id] = br               # una curva fuente puede ser de este mismo boceto
@@ -1465,7 +1468,7 @@ class _OpConPerfiles(Operacion):
                 br = estado.bocetos.get(bid)
                 if br is None:
                     raise ErrorOperacion("El boceto de referencia no está disponible.")
-                if br.envuelto:
+                if getattr(br, "envuelto", None):          # getattr: hay pruebas con un boceto resuelto de mentira
                     raise ErrorOperacion("No disponible: solo relieve o grabado.")
                 refs = [self.p["perfiles"][i] for i in indices]
                 pares = zip(refs, buscar_perfiles(br.perfiles, refs, br.plano, br.boceto), strict=True)

@@ -566,7 +566,26 @@ def _muestrear(prim):
     return funcion(prim) if funcion is not None else _muestrear_basico(prim)
 
 
-def _polilinea_en_plano(plano, uv):
+def _hoja_de_cara_curva(cara, punto):
+    """(hoja, ancla [u, v]) de una cara cilíndrica o cónica tocada en `punto`; (None, None) si es de otra forma (P-76)."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder
+
+    from ..nucleo import envolver
+    if BRepAdaptor_Surface(cara).GetType() not in (GeomAbs_Cylinder, GeomAbs_Cone):
+        return None, None                     # esfera y forma libre: F4 del plan
+    try:
+        ancla = envolver.ancla_de_cara(cara, punto)
+        return envolver.hoja_de_cara(cara, ancla).plano_hoja(), ancla
+    except geo.ErrorGeometria:
+        return None, None
+
+
+def _polilinea_en_plano(plano, uv, mapa=None):
+    """La polilínea (u, v) de la hoja en 3D; con `mapa` (boceto sobre una cara curva, P-76) puesta sobre la cara."""
+    if mapa is not None:
+        from ..nucleo.envolver import densificar
+        return mapa.a_cara(densificar(uv, max(mapa.radio * 0.08, 0.05))).astype(np.float32)
     u, v = np.asarray(uv).T
     return plano.a_3d(u[:, None], v[:, None]).astype(np.float32)
 
@@ -583,7 +602,8 @@ def polilineas_boceto(boceto_resuelto):
                   if p[1] not in auto and (visibles is None or p[1] in visibles))
     # P-123: cada redibujo volvía a muestrear todas las splines (377 del texto de un SVG: ~65 ms por boceto). Las copias
     # del estado comparten el boceto resuelto: se guarda en él, con las primitivas y el plano como clave.
-    clave = (prims, tuple(pl.origen), tuple(pl.u), tuple(pl.normal))
+    mapa = getattr(boceto_resuelto, "mapa", None)
+    clave = (prims, tuple(pl.origen), tuple(pl.u), tuple(pl.normal), None if mapa is None else mapa.radio)
     guardada = getattr(boceto_resuelto, "_polilineas", None)
     if guardada is not None and guardada[0] == clave:
         salida = list(guardada[1])
@@ -592,7 +612,7 @@ def polilineas_boceto(boceto_resuelto):
         for prim in prims:
             uv = muestrear_primitiva(prim)
             if len(uv) >= 2:
-                salida.append(_polilinea_en_plano(pl, uv))
+                salida.append(_polilinea_en_plano(pl, uv, mapa))
         boceto_resuelto._polilineas = (clave, tuple(salida))
     if any(boceto_resuelto.boceto.geo3d.values()):          # Boceto 3D
         from ..restricciones import boceto3d
@@ -624,6 +644,21 @@ def perfiles_a_pintar(perfiles, boceto, avisar=None):
         return []
 
 
+_ENVUELTOS = weakref.WeakKeyDictionary()      # perfil → su relleno puesto sobre la cara curva (se rehace con cada cálculo)
+
+
+def _sobre_la_cara(tris, perfil, br):
+    """Los triángulos de un perfil de un boceto sobre una cara curva (P-76, `br.mapa`) puestos sobre la cara; los de uno
+    plano, tal cual."""
+    mapa = getattr(br, "mapa", None)
+    if mapa is None:
+        return tris
+    if perfil not in _ENVUELTOS:
+        from ..nucleo.envolver import envolver_triangulos
+        _ENVUELTOS[perfil] = envolver_triangulos(tris, mapa).astype(np.float32)
+    return _ENVUELTOS[perfil]
+
+
 def tris_perfil_terminado(boceto_resuelto, tope=300):
     """Triángulos de los perfiles de un boceto terminado (relleno celeste). Se guardan en cada perfil: la vista previa
     de un comando refresca el modelo en cada cambio. shortcut: más de `tope` perfiles no se rellenan (miles de letras
@@ -645,7 +680,7 @@ def tris_perfil_terminado(boceto_resuelto, tope=300):
                 p._tris_visor = geo.teselar(p.cara)[0]
             except Exception:  # noqa: BLE001 — un fallo del relleno no debe escapar al repintado de Qt
                 continue
-        salida.append(p._tris_visor)
+        salida.append(_sobre_la_cara(p._tris_visor, p, boceto_resuelto))
     return salida
 
 
@@ -1769,11 +1804,16 @@ class Visor3D(QOpenGLWidget):
                 if t < mejor_t - 1e-6:
                     cara = lista[indice[i]]
                     pl = geo.plano_de_cara(cara)
+                    ancla = None
+                    if pl is None and self.eligiendo_planos():      # P-76: un cilindro o un cono sirve; su hoja nace donde se tocó
+                        pl, ancla = _hoja_de_cara_curva(cara, o + d * t)
                     mejor_t = t
                     mejor = {"ref": "cara" if pl is not None else None, "plano": pl,
                              "marco": pl.marco() if pl is not None else None,
                              "cara_ref": self._referencia(cid, cara) if pl is not None else None,
                              "tris": tris[indice == indice[i]].reshape(-1, 3).astype(np.float32), "cuerpo": cid}
+                    if ancla is not None:
+                        mejor["ancla"] = ancla
         return mejor
 
     # ------------------------------------------------------------ selección de entidades (diálogos de comando)
@@ -1842,13 +1882,14 @@ class Visor3D(QOpenGLWidget):
         if clave not in self._pick:
             from ..nucleo.perfiles import letras_de_texto
             from ..timeline.operaciones import OpExtrusion
-            self._pick[clave] = [({"tipo": "perfil", "boceto": br.op_id, **OpExtrusion.referencia_perfil(p)}, p.cara)
+            self._pick[clave] = [({"tipo": "perfil", "boceto": br.op_id, **OpExtrusion.referencia_perfil(p)}, p.cara, p)
                                  for p in letras_de_texto(br.perfiles, textos)]
         letras = self._pick[clave]
-        if all(r != ref for r, _ in letras):
+        if all(r != ref for r, _, _ in letras):
             return None
-        return [{"tipo": "perfil", "ref": r, "dibujo": [("tris", self._tris_perfil(cara).reshape(-1, 3), None, 0.45)],
-                 "t": hit.get("t"), "punto": hit.get("punto")} for r, cara in letras]
+        return [{"tipo": "perfil", "ref": r, "dibujo": [("tris", (self._tris_perfil(cara) if getattr(br, "mapa", None) is None
+                                                                 else self._tris_de_perfil(p, br)).reshape(-1, 3), None, 0.45)],
+                 "t": hit.get("t"), "punto": hit.get("punto")} for r, cara, p in letras]
 
     def set_capa(self, nombre, primitivas):
         """Capas de dibujo encima del modelo: [("tris", Nx3, color, alfa) | ("lineas", segmentos Nx3, color,
@@ -2134,13 +2175,17 @@ class Visor3D(QOpenGLWidget):
             self._pick[clave] = geo.teselar(cara)[0].reshape(-1, 3, 3).astype(float)
         return self._pick[clave]
 
-    def _tris_de_perfil(self, perfil):
+    def _tris_de_perfil(self, perfil, br=None):
+        """Los triángulos del perfil; con `br` (su boceto resuelto) sobre una cara curva, puestos sobre la cara (P-76)."""
         tris = getattr(perfil, "_tris_visor", None)
-        if tris is None:
+        envuelto = getattr(br, "mapa", None) is not None
+        if tris is None and not envuelto:
             return self._tris_perfil(perfil.cara)
         clave = ("perfil_tris", id(perfil))
         if clave not in self._pick:
-            self._pick[clave] = tris.reshape(-1, 3, 3).astype(float)
+            if tris is None:
+                tris = self._tris_perfil(perfil.cara)
+            self._pick[clave] = _sobre_la_cara(tris, perfil, br).reshape(-1, 3, 3).astype(float)
         return self._pick[clave]
 
     def _bocetos_visibles(self):
@@ -2339,7 +2384,7 @@ class Visor3D(QOpenGLWidget):
                 if borde and (mejor is not None or hueco_t < math.inf):
                     break
                 for br, huecos, perfil in (fuera if borde else todos):
-                    tris = self._tris_de_perfil(perfil)
+                    tris = self._tris_de_perfil(perfil, br)
                     if not len(tris):
                         continue
                     if borde:

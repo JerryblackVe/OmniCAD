@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-19 · P-76 F2 (Parcial).** Tocar un cilindro o cono en «Crear boceto»; dibujo envuelto en vivo (rojo = fuera), relleno y resalte sobre la cara, tira Relieve/Grabado. `test_p76_f2_interfaz` 13 OK, capturas con GL por software. Falta captura de Windows (E11). B-1368 alta.
 - **2026-12-19 · R2 de Fable (SDK-R2).** `api/registro.py`: tope de 2 M elementos por argumento (cuenta un nivel de anidado) antes de `_convertir`; `map_to_face` exige `ndim==2` y `shape[1]==ancho`. Arreglado `test_api_modificar` (quedó viejo con P-76 F1). Tests en p76.
 - **2026-12-19 · Tope de map_to_face (SDK-R2).** El tope barato `len(points)` va antes de convertir la lista (50 M de filas ya no se convierten para rechazarlas). Comprobado: Patrones PRO repite en círculo un cuerpo de superficie (test_patrones_pro).
 - **2026-12-19 · P-579.** Tarjeta de cada plugin con «Firma: …», botón «Firmantes…» en Archivo › Plugins y página «Firmantes de confianza» en Preferencias (agregar, quitar con confirmación). `ui/pagina_firmantes.py`; 5 pytest; ruff OK.
@@ -2821,6 +2822,8 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-19] Un dato nuevo en `BocetoResuelto` (o en lo que viaja del cálculo aislado) tiene que ser JSON/numpy y estar en `calculo_aislado._clases()`; si no, la ventana real falla con «tipo no admitido» y offscreen no lo ve. · Evidencia: `test_p76_f2_interfaz.py::test_el_boceto_envuelto_viaja_del_calculo_aislado_con_su_mapa`.
+- [2026-12-19] `glDrawArrays(GL_TRIANGLES, 0, len(tris))` pide triángulos PLANOS (3n, 3): una malla (n, 3, 3) se dibuja a un tercio; probar los cambios del visor con GL por software (`xvfb-run`, `QT_QPA_PLATFORM=xcb`, `LIBGL_ALWAYS_SOFTWARE=1`). · Evidencia: relleno a cuadros en la captura de P-76 F2; `test_los_triangulos_de_un_perfil_quedan_sobre_la_cara_con_su_area`.
 - [2026-12-18] Una función del SDK que recibe `doc` o un parámetro nuevo de `mostrar` necesita su puente en `sdk_anfitrion.py` y `sdk_proceso.py`: el plugin aislado no ve el documento. · Evidencia: `test_p573_anotaciones.py::test_el_puente_del_plugin_aislado_pasa_fija_y_corta_el_rayo`.
 - [2026-12-18] Un plugin aislado no cambia un cuerpo existente asignando `forma` (le llega una copia): usar `sdk.aplicar_resultado`; y medir volúmenes exactos, no `< 1000`. · Evidencia: Patrones PRO 1.13.1, copias en 1000 tras Aceptar; `sdk_proceso._COPIAS`.
 - [2026-12-17] Antes de creer un benchmark de extrusión, imprimir el perfil elegido y su área, y contar que corre la función que se arregla. · Evidencia: B-972, `profile=0` era un círculo suelto (fila falsa en 11ea3203).

@@ -44,11 +44,12 @@ mallas_listas = {}      # {hash de la forma: [(forma, malla)]} que dejó `_leer_
 
 
 def _clases():
+    from ..nucleo.envolver import MapaDeCara
     from ..nucleo.perfiles import Perfil
     from .ops_chapa import CuerpoChapa
 
     return {c.__name__: c for c in (EstadoModelo, Cuerpo, CuerpoChapa, BocetoResuelto,
-                                   geo.Plano, Perfil, ResultadoSolver, Resultado3D)}
+                                   geo.Plano, Perfil, ResultadoSolver, Resultado3D, MapaDeCara)}
 
 
 def _codificar(raiz, conservar=(), transporte=True, perfiles_diferidos=False):
