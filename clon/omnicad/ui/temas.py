@@ -821,8 +821,8 @@ def aplicar_a_app(app):
 
         class _FiltroRadio(QObject):
             def eventFilter(self, obj, evento):
-                radio = radios.get(obj.objectName()) if evento.type() == QEvent.Resize else None
-                if radio and isValid(obj) and obj.width() > 2 * radio and obj.height() > 2 * radio:
+                radio = radios.get(obj.objectName()) if evento.type() == QEvent.Resize and isValid(obj) else None
+                if radio and obj.width() > 2 * radio and obj.height() > 2 * radio:
                     region = _region_redondeada(obj.width(), obj.height(), radio)
                     if obj.mask() != region:      # sin este corte, setMask redispara Resize y se recursa
                         obj.setMask(region)
