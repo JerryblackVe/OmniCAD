@@ -681,7 +681,7 @@ Muestra solo los cuerpos elegidos; restore vuelve a mostrar todos. Guarda la vis
 
 ### `sketch_view`
 
-Opera el boceto en la ventana: editar, seleccionar su plano, mirar de frente, encuadrar, encontrar en el timeline, terminar el boceto (finish: sale del editor y guarda; finish_with_auto_constrain: lo restringe automáticamente antes, y si no puede lo termina igual) o mostrar/ocultar las opciones de la paleta del boceto (perfil, cotas, proyectadas, construcción, rejilla, forzar a la rejilla, corte, puntos y restricciones). Las opciones y finish solo están disponibles mientras se edita ese boceto.
+Opera el boceto en la ventana: editar, seleccionar su plano, mirar de frente, encuadrar, encontrar en el timeline, terminar el boceto (finish: sale del editor y guarda; finish_with_auto_constrain: lo restringe automáticamente antes, y si no puede lo termina igual) o mostrar/ocultar las opciones de la paleta del boceto (perfil, cotas, proyectadas, construcción, rejilla, forzar a la rejilla, corte, puntos y restricciones). Perfil, cotas, proyectadas y construcción valen también con el boceto terminado (se guardan en el documento y las dibuja el visor); las demás opciones y finish solo están disponibles mientras se edita ese boceto.
 
 - Modifica el documento: no.
 - Parámetros:
@@ -2160,7 +2160,8 @@ Empieza a grabar en un archivo .jsonl cada resolución del solver de bocetos (el
 - Modifica el documento: no.
 - Parámetros:
   - `path` (texto; obligatorio): archivo .jsonl donde grabar (se crea la carpeta si falta).
-  - `append` (true/false; opcional, por defecto `false`): true agrega al final de un diario existente; false (por defecto) lo empieza de cero.
+  - `append` (true/false; opcional, por defecto `false`): true agrega al final de un diario existente.
+  - `overwrite` (true/false; opcional, por defecto `false`): true permite vaciar un archivo que ya existe (sin append); por defecto un archivo existente da FILE_EXISTS.
 - CLI: `omnicad call solver_journal_start --doc pieza.omnicad path=…`
 
 ### `solver_journal_stop`

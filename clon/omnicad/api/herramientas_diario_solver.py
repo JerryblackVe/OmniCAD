@@ -16,11 +16,14 @@ def _ruta_jsonl(path):
 @herramienta("solver_journal_start", "boceto", "Empieza a grabar en un archivo .jsonl cada resolución del solver de "
              "bocetos (el boceto antes de resolver, las cotas, las opciones y el resultado). No graba los arrastres del "
              "ratón. Se detiene solo a las 5000 llamadas. Sirve de corpus para comparar el solver con el de Rust.")
-def solver_journal_start(sesion, path: str, append: bool = False):
+def solver_journal_start(sesion, path: str, append: bool = False, overwrite: bool = False):
     """
     path: archivo .jsonl donde grabar (se crea la carpeta si falta).
-    append: true agrega al final de un diario existente; false (por defecto) lo empieza de cero.
+    append: true agrega al final de un diario existente.
+    overwrite: true permite vaciar un archivo que ya existe (sin append); por defecto un archivo existente da FILE_EXISTS.
     """
+    if _ruta_jsonl(path).exists() and not (append or overwrite):
+        raise error("FILE_EXISTS", f"Ya existe {path}: pasá append=true para seguir o overwrite=true para vaciarlo.")
     try:
         ruta = diario.iniciar(_ruta_jsonl(path), sobrescribir=not append)
     except OSError as e:

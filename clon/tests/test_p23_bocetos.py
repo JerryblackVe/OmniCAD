@@ -133,23 +133,80 @@ def test_exportar_dxf_renombrar_visibilidad_y_suprimir_boceto(boceto, tmp_path, 
     assert ident not in v.doc.estado_final.bocetos
 
 
-@pytest.mark.parametrize("texto,clave,visible", [("Ocultar perfil", "perfil", False),
-    ("Mostrar cota", "cotas", True), ("Ocultar las geometrías proyectadas", "proyectadas", False),
-    ("Ocultar geometrías de construcción", "construccion", False)])
-def test_capas_actuan_en_editor_y_fuera_quedan_grisadas(boceto, texto, clave, visible):
+CAPAS = [("profile", "perfil", "Ocultar perfil", "Mostrar perfil"),
+         ("dimensions", "cotas", "Ocultar cota", "Mostrar cota"),
+         ("projected", "proyectadas", "Ocultar las geometrías proyectadas", "Mostrar las geometrías proyectadas"),
+         ("construction", "construccion", "Ocultar geometrías de construcción", "Mostrar geometrías de construcción")]
+
+
+@pytest.mark.parametrize("_api,clave,ocultar,mostrar", CAPAS)
+def test_capas_en_el_editor_siguen_la_paleta(boceto, _api, clave, ocultar, mostrar):
     v, ident = boceto
-    a = accion(menu_de(v, ident), texto)
-    assert not a.isEnabled() and "editar" in a.toolTip()
     v.editar_operacion(ident)
-    v.modo_boceto.paleta.checks[clave].setChecked(not visible)
-    a = accion(menu_de(v, ident), texto)
-    assert a.isEnabled()
-    a.trigger()
-    assert v.modo_boceto.paleta.checks[clave].isChecked() == visible
-    if clave == "perfil":
-        assert v.visor.opciones_boceto["perfil"] is False
-    else:
-        assert v.modo_boceto.lienzo.mostrar[clave] == visible
+    check = v.modo_boceto.paleta.checks[clave]
+    assert check.isChecked()
+    accion(menu_de(v, ident), ocultar).trigger()
+    assert not check.isChecked()
+    assert v.visor.opciones_boceto["perfil"] is False if clave == "perfil" else v.modo_boceto.lienzo.mostrar[clave] is False
+    accion(menu_de(v, ident), mostrar).trigger()
+    assert check.isChecked()
+
+
+@pytest.fixture
+def boceto_con_capas(v):
+    """Un rectángulo con una cota, una línea de construcción y una curva proyectada, sin ningún paso que lo use."""
+    b = Boceto()
+    lados = b.agregar_rectangulo((50, 20), (70, 30))
+    b.agregar_cota("distancia", [lados[0]], "20")
+    construccion = b.agregar_linea((0, 0), (10, 0), construccion=True)
+    proyectada = b.agregar_linea((0, 5), (10, 5))
+    b.curvas[proyectada].proyectada = True
+    ident = v.doc.nuevo_id()
+    v.doc.agregar(OpBoceto(ident, "Con capas", plano="XY", boceto=b))
+    return v, ident, construccion
+
+
+def test_capas_fuera_del_editor_se_guardan_y_las_dibuja_el_visor(boceto_con_capas):
+    """P-23e2: perfil, cotas, proyectadas y construcción se cambian con el boceto terminado."""
+    v, ident, _ = boceto_con_capas
+    visor = v.visor
+    assert len(visor._perfiles_hechos) and len(visor._construccion) and visor.textos_etiquetas("cotas_bocetos") == []
+    segmentos = len(visor._bocetos)
+    for texto in ("Ocultar perfil", "Mostrar cota", "Ocultar las geometrías proyectadas",
+                  "Ocultar geometrías de construcción"):
+        assert accion(menu_de(v, ident), texto).isEnabled()
+        accion(menu_de(v, ident), texto).trigger()
+    assert v.doc.propiedad(ident, "capas_boceto") == {"perfil": False, "cotas": True, "proyectadas": False,
+                                                       "construccion": False}
+    assert len(visor._perfiles_hechos) == 0 and len(visor._construccion) == 0
+    assert len(visor._bocetos) < segmentos                        # la línea proyectada ya no se dibuja
+    assert visor.textos_etiquetas("cotas_bocetos") == ["20 mm"] and visor._capas["cotas_bocetos"]
+    assert {"Mostrar perfil", "Ocultar cota", "Mostrar las geometrías proyectadas",
+            "Mostrar geometrías de construcción"} <= {a.text() for a in menu_de(v, ident).actions()}
+    for texto in ("Mostrar perfil", "Ocultar cota", "Mostrar las geometrías proyectadas",
+                  "Mostrar geometrías de construcción"):
+        accion(menu_de(v, ident), texto).trigger()
+    assert len(visor._perfiles_hechos) and len(visor._construccion) and len(visor._bocetos) == segmentos
+    assert visor.textos_etiquetas("cotas_bocetos") == [] and "cotas_bocetos" not in visor._capas
+    v.doc.deshacer()                                              # es una propiedad del documento: deshace como todas
+    assert v.doc.propiedad(ident, "capas_boceto")["construccion"] is False
+
+
+def test_capas_ocultar_el_boceto_o_editarlo_quita_sus_cotas_del_visor(boceto_con_capas):
+    v, ident, _ = boceto_con_capas
+    accion(menu_de(v, ident), "Mostrar cota").trigger()
+    assert v.visor.textos_etiquetas("cotas_bocetos")
+    accion(menu_de(v, ident), "Mostrar/ocultar").trigger()
+    assert v.visor.textos_etiquetas("cotas_bocetos") == []
+
+
+def test_capas_van_a_la_receta_y_vuelven(boceto_con_capas):
+    from omnicad.timeline.capas_boceto import elegidas
+    from omnicad.timeline.documento import Documento
+    v, ident, _ = boceto_con_capas
+    accion(menu_de(v, ident), "Mostrar cota").trigger()
+    otro = Documento.desde_dict(v.doc.a_dict())
+    assert elegidas(otro, ident) == {"cotas": True}
 
 
 def test_api_sketch_view_actua_en_la_ventana(boceto, tmp_path):
@@ -158,6 +215,8 @@ def test_api_sketch_view_actua_en_la_ventana(boceto, tmp_path):
     puente = PuenteAgentes(v, archivo=tmp_path / "puente.json")
     assert puente.ejecutar("sketch_view", {"sketch": ident, "action": "find_in_window"})["ok"]
     assert np.allclose(v.visor.objetivo, [60, 25, 0])
+    r = puente.ejecutar("sketch_view", {"sketch": ident, "action": "dimensions"})      # terminado: se guarda en el documento
+    assert r["ok"] and r["result"]["visible"] is True and v.doc.propiedad(ident, "capas_boceto") == {"cotas": True}
     assert puente.ejecutar("sketch_view", {"sketch": ident, "action": "edit"})["ok"]
     assert puente.ejecutar("sketch_view", {"sketch": ident, "action": "projected", "visible": False})["ok"]
     assert v.modo_boceto.lienzo.mostrar["proyectadas"] is False

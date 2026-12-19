@@ -336,7 +336,7 @@ def test_la_previa_reusa_bocetos_solo_con_el_mismo_origen_y_visibilidad(ventana,
     entrada = d.estado_final
     entrada.bocetos["marco"] = SimpleNamespace(op_id="marco")
     llamadas = []
-    monkeypatch.setattr(vis, "polilineas_boceto", lambda br: llamadas.append(br) or [np.array([[0, 0, 0], [1, 1, 0]])])
+    monkeypatch.setattr(vis, "polilineas_boceto", lambda br, proyectadas=True: llamadas.append(br) or [np.array([[0, 0, 0], [1, 1, 0]])])
     ventana.visor.set_modelo(entrada)
     assert len(llamadas) == 1 and len(ventana.visor._bocetos) == 2
     salida = previa_visual(d.a_dict(), OpVaciado("op2", cuerpos=["op1.c1"]).a_dict(), None, 0.05, 0.3)

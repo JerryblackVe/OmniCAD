@@ -571,8 +571,9 @@ def _polilinea_en_plano(plano, uv):
     return plano.a_3d(u[:, None], v[:, None]).astype(np.float32)
 
 
-def polilineas_boceto(boceto_resuelto):
-    """Curvas de un boceto resuelto en 3D (para dibujarlas sobre el modelo)."""
+def polilineas_boceto(boceto_resuelto, proyectadas=True):
+    """Curvas de un boceto resuelto en 3D (para dibujarlas sobre el modelo). Con `proyectadas` falso (P-23e2: «Ocultar las
+    geometrías proyectadas»), no entran las curvas proyectadas."""
     pl = boceto_resuelto.plano
     auto = boceto_resuelto.boceto.ocultos_por_proyeccion_auto()[0]     # la proyección de la cara no se dibuja
     from ..restricciones import objetos as ob
@@ -580,7 +581,8 @@ def polilineas_boceto(boceto_resuelto):
     # B-452: lo oculto (una curva suelta, un objeto o lo que tapa un aislamiento) tampoco se ve fuera del boceto
     visibles = ob.curvas_visibles(b) if b.objetos or b.props_curvas else None
     prims = tuple(p for p in b.geometria(incluir_construccion=False)
-                  if p[1] not in auto and (visibles is None or p[1] in visibles))
+                  if p[1] not in auto and (visibles is None or p[1] in visibles)
+                  and (proyectadas or not b.curvas[p[1]].proyectada))
     # P-123: cada redibujo volvía a muestrear todas las splines (377 del texto de un SVG: ~65 ms por boceto). Las copias
     # del estado comparten el boceto resuelto: se guarda en él, con las primitivas y el plano como clave.
     clave = (prims, tuple(pl.origen), tuple(pl.u), tuple(pl.normal))
@@ -791,6 +793,7 @@ class Visor3D(QOpenGLWidget):
         self._bocetos_de, self._ver_bocetos = (), None   # de qué bocetos y visibilidad salen los segmentos de arriba
         self._perfiles = np.zeros((0, 3), np.float32)
         self.bocetos_libres = frozenset()          # bocetos que ningún paso usa: la ventana los pone
+        self.capas_bocetos = {}                    # P-23e2: {id de boceto: {capa: bool}} lo que se cambió en el navegador
         self._perfiles_hechos = np.zeros((0, 3), np.float32)      # relleno de esos bocetos ya terminados
         self._construccion = np.zeros((0, 3), np.float32)         # su construcción, punteada
         self._hover = None                 # ("plano", ref) | ("cara", triángulos)
@@ -905,7 +908,8 @@ class Visor3D(QOpenGLWidget):
             self._modelo_por_refinar = None
             self._t_refinar_previa.stop()
         bocetos = tuple(estado.bocetos.values())
-        ver = (frozenset(ocultos), tuple(excluir_bocetos), frozenset(self.bocetos_libres))
+        ver = (frozenset(ocultos), tuple(excluir_bocetos), frozenset(self.bocetos_libres),
+               tuple(sorted((k, tuple(sorted(c.items()))) for k, c in self.capas_bocetos.items())))
         # Mientras se arrastra un asa (o llega la previa de un proceso aparte) los bocetos no cambian: no se vuelven a
         # muestrear (200 círculos ≈ 55 ms por cuadro).
         reusar_bocetos = ((arrastrando or hasattr(estado, "_origen_previa")) and ver == self._ver_bocetos and len(bocetos) == len(self._bocetos_de)
@@ -966,9 +970,11 @@ class Visor3D(QOpenGLWidget):
             polis, rellenos, constr = [], [], []
             for br in bocetos:
                 if br.op_id not in ocultos and br.op_id not in excluir_bocetos:
-                    polis.extend(polilineas_boceto(br))
-                    if br.op_id in self.bocetos_libres:
+                    capas, libre = self.capas_bocetos.get(br.op_id, {}), br.op_id in self.bocetos_libres
+                    polis.extend(polilineas_boceto(br, capas.get("proyectadas", True)))
+                    if capas.get("perfil", libre):
                         rellenos.extend(tris_perfil_terminado(br))
+                    if capas.get("construccion", libre):
                         constr.extend(polilineas_construccion(br))
             self._bocetos = _segmentos(polis)
             self._construccion = _segmentos(constr)
@@ -1858,6 +1864,18 @@ class Visor3D(QOpenGLWidget):
         else:
             self._capas.pop(nombre, None)
         self.update()
+
+    def set_cotas_bocetos(self, bocetos):
+        """P-23e2: las cotas de los bocetos terminados que se eligió mostrar: [BocetoResuelto]. Líneas de cota y su valor
+        como rótulos anclados (la capa «cotas_bocetos»); lista vacía las borra."""
+        from .cotas_visor import marcas
+        lineas, rotulos = [], []
+        for br in bocetos:
+            for segmentos, ancla, texto in marcas(br.boceto):
+                lineas.extend(_polilinea_en_plano(br.plano, [a, b]) for a, b in segmentos)
+                rotulos.append((br.plano.a_3d(*ancla), texto))
+        self.set_capa("cotas_bocetos", [("lineas", _segmentos(lineas), (0.95, 0.85, 0.3), 1.5)] if lineas else None)
+        self.set_etiquetas("cotas_bocetos", rotulos)
 
     def set_resalte_contorno(self, activo):
         """Con `activo`, la selección y el cursor se resaltan solo con el contorno (sin el relleno translúcido que

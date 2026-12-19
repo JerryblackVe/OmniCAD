@@ -79,3 +79,7 @@ def test_herramientas_mcp(tmp_path):
     rep = api.llamar(s, "solver_journal_replay", {"path": ruta})["result"]
     assert rep["calls"] == rep["matching"] == 2 and rep["differences"] == []
     assert api.llamar(s, "solver_journal_replay", {"path": str(tmp_path / "no.jsonl")})["ok"] is False
+    otra = api.llamar(s, "solver_journal_start", {"path": ruta})          # ya existe: no se vacía sin permiso
+    assert otra["ok"] is False and otra["error_kind"] == "FILE_EXISTS"
+    assert api.llamar(s, "solver_journal_replay", {"path": ruta})["result"]["calls"] == 2
+    assert api.llamar(s, "solver_journal_start", {"path": ruta, "append": True})["ok"]

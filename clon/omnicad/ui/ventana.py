@@ -51,6 +51,7 @@ from ..nucleo.malla import caja_columnas
 from ..restricciones import Boceto
 from ..timeline import entidades as ent
 from ..timeline.aspectos_doc import colores_componentes
+from ..timeline import capas_boceto
 from ..timeline.documento import CalculoDiferido, Documento, ErrorDocumento
 from ..timeline.operaciones import OpBoceto, OpCongelada, OpImportarSTEP, propiedades_cuerpo
 from ..timeline.ops_chapa import es_patron_plano
@@ -1968,14 +1969,17 @@ class VentanaPrincipal(QMainWindow):
             apariencias = {**apariencias, **{cid: estilo_asas.rgb("previa") for cid in nuevos_previa}}
         caras = self._caras_pintadas(estado, ocultos)
         # P-38: un boceto terminado que ningún paso usa muestra su perfil celeste y su construcción punteada
-        usados = set().union(*(o.dependencias() for o in self.doc.operaciones))
-        libres = frozenset(k for k in estado.bocetos if k not in usados)
+        libres = capas_boceto.libres(self.doc, estado)
+        capas = {k: c for k in estado.bocetos if (c := capas_boceto.elegidas(self.doc, k))}      # P-23e2
+        con_cotas = [br for k, br in estado.bocetos.items() if capas.get(k, {}).get("cotas") and k not in ocultos
+                     and k not in excluir]
         comp_activo = self.doc.componente_activo()      # ASM-9
         opacidad, opacidad_base = self._opacidades_aspecto(estado, comp_activo)
         for v in self.area.visores:
             v.opacidad = {**opacidad, **nuevos_previa}
-            v.bocetos_libres = libres
+            v.bocetos_libres, v.capas_bocetos = libres, capas
             v.set_modelo(estado, ocultos, excluir, apariencias)
+            v.set_cotas_bocetos(con_cotas)
             v.set_caras_pintadas(caras)
             v.set_opacidad_caras_aspecto(self._opacidad_caras_aspecto, opacidad_base)
         if self.panel is None or not self.panel.comando.SIN_OP:
