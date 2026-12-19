@@ -132,6 +132,8 @@ def ancla_de_cara(cara, punto):
     """El ancla de un boceto envuelto: [u, v] de la cara (parámetros de OpenCascade) del punto de la cara más cercano a
     `punto`. Sigue a la cara si el cuerpo se mueve o cambia de radio (el punto 3D no)."""
     from .construccion import _proyectar_en_cara
+    if not np.isfinite(np.asarray(punto, float)).all():
+        raise geo.ErrorGeometria("El punto de la cara tiene que ser de números finitos.")
     return [float(c) for c in _proyectar_en_cara(cara, np.asarray(punto, float))]
 
 
@@ -144,5 +146,7 @@ def ancla_central(cara):
 
 def hoja_de_cara(cara, ancla):
     """El `MapaDeCara` de la cara con su hoja en el ancla `[u, v]` (de `ancla_de_cara`)."""
+    if len(ancla) != 2 or not np.isfinite(np.asarray(ancla, float)).all():
+        raise geo.ErrorGeometria("El ancla del boceto son dos números finitos [u, v].")
     p = BRepAdaptor_Surface(cara).Value(float(ancla[0]), float(ancla[1]))
     return mapa_de_cara(cara, (p.X(), p.Y(), p.Z()))

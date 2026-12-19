@@ -119,3 +119,19 @@ def test_map_to_face_un_plugin_con_lee_la_usa_pero_con_tope_de_puntos(tmp_path):
     assert api.llamar(s, "map_to_face", {"sketch": sk, "points": [[0, 0]] * TOPE_PUNTOS_MAPA})["ok"]
     a = Anfitrion("x", tmp_path, ("lee",))
     assert a._herramienta({"nombre": "map_to_face", "h": a._objeto(s), "a": a._enc({"sketch": sk, "points": [[1, 1]]})})
+
+
+def test_ancla_y_face_point_con_nan_o_inf_dan_error_claro_y_no_un_boceto_roto():
+    """S5 (revisión de Fable): NaN/inf en face_point o en el ancla guardada."""
+    s = api.Sesion()
+    cara = _cilindro(s)
+    for malo in ([float("nan"), 0, 0], [0, float("inf"), 0]):
+        r = api.llamar(s, "create_sketch", {"plane": cara, "face_point": malo})
+        assert not r["ok"], r
+    assert not s.doc.operaciones[-1].TIPO == "boceto"
+    sk = llamar(s, "create_sketch", plane=cara, face_point=[10, 0, 30])["sketch"]["id"]
+    op = next(o for o in s.doc.operaciones if o.id == sk)
+    from omnicad.timeline.operaciones import ErrorOperacion, _plano_de_cara_asociada
+    for malo in ([float("nan"), 3.0], [1.0, float("inf")], [1.0]):                  # una receta editada a mano
+        with pytest.raises(ErrorOperacion, match="finitos"):
+            _plano_de_cara_asociada(op.p["cara"], s.doc.estado_final, malo)

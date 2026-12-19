@@ -955,6 +955,8 @@ def _plano_de_cara_asociada(cara, estado, ancla=None):
     plano = geo.plano_de_cara(sub)
     if plano is None and ancla:
         from ..nucleo.envolver import hoja_de_cara
+        if len(ancla) != 2 or not all(isinstance(c, (int, float)) and math.isfinite(c) for c in ancla):
+            raise ErrorOperacion("El ancla del boceto son dos números finitos [u, v].")      # receta a mano o de otro programa
         try:
             return hoja_de_cara(sub, ancla).plano_hoja()
         except geo.ErrorGeometria:
