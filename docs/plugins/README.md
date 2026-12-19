@@ -904,10 +904,10 @@ datos: el plugin no toca Qt. Ejemplo completo: [`24_anotar`](../../clon/tests/pl
 | `alfa=0.35` | Opacidad de 0 (excluido) a 1 en `Polilinea`, `Marcas`, `Circunferencia` y `Vector` (un resaltador es una `Polilinea` ancha con `alfa`) | `dibujos_con_alfa` |
 | `sdk.Rotulo(punto, texto, letra=20, fondo="ninguno")` | Tamaño de letra en píxeles (8 a 96; 0 = el del tema) y fondo: `None` el del tema, `"ninguno"` sin fondo o un color | `rotulo_con_letra_y_fondo` |
 | `plugin.mostrar(doc, "notas", dibujos, fija=True)` | La capa no se quita cuando el diseño cambia (un paso, un parámetro, deshacer); la saca `plugin.mostrar(doc, "notas", ())`, «✕ Quitar dibujos» o `clear_plugin_overlays` | `capas_fijas` |
-| `sdk.simplificar_trazo(puntos, tolerancia_px)` | Quita los puntos que sobran de un trazo (Douglas-Peucker): deja el primero, el último y los que se apartan más de la tolerancia (en las unidades de los puntos, 0 o más); acepta `(x, y)` y `(x, y, z)`, hasta 100 000 puntos (un trazo de 100 000 puntos curvos tarda unos 2,5 s: simplificá mientras se dibuja, no al final) | `trazo_simplificado` |
+| `sdk.simplificar_trazo(puntos, tolerancia_px)` | Quita los puntos que sobran de un trazo (Douglas-Peucker): deja el primero, el último y los que se apartan más de la tolerancia (en las unidades de los puntos, 0 o más); acepta `(x, y)` y `(x, y, z)`, hasta 10 000 puntos (el peor caso, una sierra de 10 000, tarda ~1,5 s: simplificá mientras se dibuja, no al final) | `trazo_simplificado` |
 | `sdk.rayo_contra_cuerpos(doc, rayo)` | `{"punto": [x, y, z], "cuerpo": id, "distancia": mm}` del primer cuerpo que toca el rayo (el `detalle["rayo"]` de un evento `puntero`) o `None`; incluye los cuerpos ocultos y no mira mallas | `rayo_contra_cuerpos` |
 
-- **Tope de puntos:** `TOPE_PUNTOS` sube de 20 000 a 50 000 por dibujo (medido: con 100 000 puntos validar tarda unos 130 ms y armar el
+- **Tope de puntos:** `TOPE_PUNTOS` sube de 20 000 a 50 000 por capa, es decir por llamada a `mostrar`: suma los puntos de todos los dibujos de esa llamada, y cada capa (también cada capa `fija=True`, hasta 20) cuenta aparte (medido: con 100 000 puntos validar tarda unos 130 ms y armar el
   dibujo unos 80 ms; con 50 000 el pincel sigue fluido). Pasado el tope, error claro en español.
 - **El flujo de un pincel:** `puntero` (presionar) toma `rayo_contra_cuerpos(doc, detalle["rayo"])`; si no toca nada, usa la
   última profundidad. Al arrastrar se muestra una capa «viva» (chica); al soltar se simplifica con `simplificar_trazo(puntos, 1.5 * detalle["mm_por_pixel"])`

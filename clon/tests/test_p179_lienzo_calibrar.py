@@ -52,6 +52,33 @@ def test_calibrar_rechaza_lo_raro(tmp_path):
     assert s.doc.estado_final.lienzos[fid]["ancho"] == pytest.approx(40)         # nada cambió
 
 
+def test_calibrar_rechaza_medidas_y_escalas_fuera_de_rango(tmp_path):
+    """Informe Fable 4, S4: puntos a 1e-8 mm con distancia 1000 dejaban un lienzo de 4e12 mm, y 1e-300 uno de 4e-300 mm."""
+    nan, inf = float("nan"), float("inf")
+    s, fid = _lienzo(tmp_path)                              # 40 × 20 mm
+    casos = (([0, 0], [1e-8, 0], 1000),                    # lado 4e12 mm
+             ([0, 0], [10, 0], 1e-300),                    # lado 4e-300 mm
+             ([0, 0], [10, 0], 1e12),                      # lado 4e12 mm
+             ([0, 0], [10, 0], 0.00001),                   # lado 4e-5 mm: bajo el piso de 0,001
+             ([nan, 0], [10, 0], 10), ([0, 0], [inf, 0], 10), ([0, 0], [10, 0], inf), ([0, 0], [10, 0], nan))
+    for a, b, d in casos:
+        r = api.llamar(s, "calibrate_canvas", {"canvas": fid, "point_a": a, "point_b": b, "distance": d})
+        assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS", (a, b, d, r)
+    assert float(s.doc.operacion(fid).p["escala"]) == 1                 # ninguna se guardó
+    assert s.doc.estado_final.lienzos[fid]["ancho"] == pytest.approx(40)
+    llamar(s, "calibrate_canvas", canvas=fid, point_a=[0, 0], point_b=[10, 0], distance=250000)   # 40 × 25 000 = 1e6: el borde entra
+    assert s.doc.estado_final.lienzos[fid]["ancho"] == pytest.approx(1_000_000)
+    r = api.llamar(s, "calibrate_canvas", {"canvas": fid, "point_a": [0, 0], "point_b": [10, 0], "distance": 11})   # ×1,1: se pasa
+    assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS"
+
+
+def test_factor_de_calibracion_con_lado():
+    assert factor_de_calibracion(50, 100, lado=40) == pytest.approx(2)
+    for medida, real in ((float("nan"), 10), (10, float("inf")), (1e-8, 1000), (10, 1e-300)):
+        with pytest.raises(ErrorOperacion):
+            factor_de_calibracion(medida, real, lado=40)
+
+
 def test_reemplazar_imagen_y_mostrar_a_traves(tmp_path):
     s, fid = _lienzo(tmp_path)
     assert s.doc.estado_final.lienzos[fid]["a_traves"] is False

@@ -437,14 +437,15 @@ def calibrate_canvas(sesion, canvas: str, point_a: list[float], point_b: list[fl
     import math
 
     from ..timeline.operaciones import Contexto
-    from ..timeline.ops_insertar import factor_de_calibracion
+    from ..timeline.ops_insertar import factor_de_calibracion, lado_mayor_lienzo
     from ..timeline.parametros import ESCALAR
     op = _lienzo(sesion, canvas)
     if len(point_a) != 2 or len(point_b) != 2:
         raise error("INVALID_ARGUMENTS", "Cada punto lleva dos números [x, y] en mm.")
     ctx = Contexto(sesion.doc.parametros.valores())
     try:
-        factor = factor_de_calibracion(math.dist(point_a, point_b), ctx.evaluar(texto_expr(distance)))
+        factor = factor_de_calibracion(math.dist(point_a, point_b), ctx.evaluar(texto_expr(distance)),
+                                       lado_mayor_lienzo(op.p, ctx))
         escala = ctx.evaluar(op.p["escala"], ESCALAR) * factor
     except Exception as e:  # noqa: BLE001 — se responde la causa en español, no un traceback
         raise error("INVALID_ARGUMENTS", str(e)) from None

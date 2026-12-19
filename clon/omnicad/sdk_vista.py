@@ -639,7 +639,7 @@ def separar_botones(dibujos):
 
 
 # ---------------------------------------------------------------- anotaciones (SDK 1.81)
-TOPE_PUNTOS_TRAZO = 100000      # `simplificar_trazo`: un trazo del mouse no llega ni cerca (100 000 curvos: ~2,5 s)
+TOPE_PUNTOS_TRAZO = 10000       # `simplificar_trazo`: Douglas-Peucker es cuadrático (peor caso, una sierra, ~1,5 s con 10 000); un trazo del mouse no llega ni cerca
 
 
 def simplificar_trazo(puntos, tolerancia_px):

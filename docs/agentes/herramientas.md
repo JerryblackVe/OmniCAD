@@ -7001,7 +7001,7 @@ Quita los puntos que sobran de un trazo (Douglas-Peucker): deja el primero, el �
 
 - Modifica el documento: no.
 - Parámetros:
-  - `points` (lista de lista de número; obligatorio): puntos [x, y] o [x, y, z] del trazo (hasta 100 000).
+  - `points` (lista de lista de número; obligatorio): puntos [x, y] o [x, y, z] del trazo (hasta 10 000).
   - `tolerance` (número; obligatorio): distancia máxima que se admite entre el trazo y su versión simple, en las unidades de los puntos (0 o más).
 - CLI: `omnicad call simplify_stroke --doc pieza.omnicad points=… tolerance=…`
 

@@ -143,6 +143,22 @@ def test_simplificar_trazo():
             sdk.simplificar_trazo([(0, 0), (1, 1)], tolerancia)
 
 
+def test_simplificar_trazo_tope_de_puntos_corta_el_peor_caso():
+    """Informe Fable 4, S1: una sierra de amplitud creciente con tolerancia 0 pela un punto por corte (cuadrático): 100 000
+    puntos colgaban 159 s. Pasado el tope se rechaza al toque; en el tope, el peor caso queda en pocos segundos."""
+    n = sdk_vista.TOPE_PUNTOS_TRAZO
+    sierra = [[float(i), float(i) * (-1) ** i] for i in range(10 * n)]
+    t0 = time.perf_counter()
+    with pytest.raises(ValueError, match="simplificar_trazo.*10000"):
+        sdk.simplificar_trazo(sierra, 0)
+    r = api.llamar(api.Sesion(), "simplify_stroke", {"points": sierra, "tolerance": 0})
+    assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS"
+    assert time.perf_counter() - t0 < 2
+    t0 = time.perf_counter()
+    assert len(sdk.simplificar_trazo(sierra[:n], 0)) == n                    # en el tope entra, y es el peor caso
+    assert time.perf_counter() - t0 < 6
+
+
 # ------------------------------------------------------------ 5. rayo contra cuerpos
 def test_rayo_contra_cuerpos():
     assert sdk.ofrece("rayo_contra_cuerpos")

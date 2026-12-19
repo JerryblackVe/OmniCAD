@@ -177,7 +177,7 @@ def ray_hit_bodies(sesion, origin: list[float], direction: list[float]):
              "sdk.simplificar_trazo en un plugin con los puntos del mouse. No cambia el diseño.")
 def simplify_stroke(sesion, points: list[list[float]], tolerance: float):
     """
-    points: puntos [x, y] o [x, y, z] del trazo (hasta 100 000).
+    points: puntos [x, y] o [x, y, z] del trazo (hasta 10 000).
     tolerance: distancia máxima que se admite entre el trazo y su versión simple, en las unidades de los puntos (0 o más).
     """
     try:

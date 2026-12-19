@@ -293,11 +293,13 @@ class Lienzo(Comando):
         if v.get("calibrar"):           # Fusion «Calibrar»: el tamaño crece o se achica hasta que A y B midan lo real
             import math
 
-            from ...timeline.ops_insertar import factor_de_calibracion
+            from ...timeline.ops_insertar import factor_de_calibracion, lado_mayor_lienzo
             try:
+                lado = lado_mayor_lienzo({"ancho": v["ancho"], "alto": v["alto"], "escala": escala,
+                                          "mantener_proporcion": v["mantener_proporcion"], "proporcion": self._prop}, ctx)
                 factor = factor_de_calibracion(math.dist((ctx.evaluar(v["ax"]), ctx.evaluar(v["ay"])),
                                                          (ctx.evaluar(v["bx"]), ctx.evaluar(v["by"]))),
-                                               ctx.evaluar(v["distancia_real"]))
+                                               ctx.evaluar(v["distancia_real"]), lado)
             except ErrorOperacion as e:
                 raise ErrorComando(str(e)) from None
             escala = f"{ctx.evaluar(escala, ESCALAR) * factor:.12g}"
