@@ -429,3 +429,29 @@ def test_restablecer_todo_es_borrador_cancelar_recupera_todo_y_aceptar_lo_aplica
     dlg2.b_restablecer.click()
     dlg2._aceptar()
     assert prefs["general/tema"] == "graphite_emerald" and prefs["boceto/tamano_cotas_pct"] == 0
+
+
+@pytest.mark.parametrize("tema", ["graphite_emerald", "claro_moderno", "alto_contraste"])
+def test_b1371_aceptar_deshabilitado_se_ve_gris_dentro_de_la_tarjeta(qapp, tema):
+    """B-1371: `#panel_comando #boton_primario` pisaba el `:disabled`; el Aceptar apagado se veía verde como el activo."""
+    from PySide6.QtWidgets import QFrame, QPushButton, QVBoxLayout
+    temas.activar(tema)
+    qapp.setStyleSheet(temas.qss_activo())
+    panel = QFrame()
+    panel.setObjectName("panel_comando")
+    lay = QVBoxLayout(panel)
+    botones = []
+    for activo in (True, False):
+        b = QPushButton("Aceptar")
+        b.setObjectName("boton_primario")
+        b.setEnabled(activo)
+        lay.addWidget(b)
+        botones.append(b)
+    panel.resize(240, 120)
+    panel.show()
+    qapp.processEvents()
+    on, off = (b.grab().toImage().pixelColor(5, b.height() // 2).name() for b in botones)
+    assert on != off, f"el Aceptar apagado se ve igual que el activo ({on}) en {tema}"
+    assert off == temas.activo()["flotante_cabecera"]
+    panel.close()
+    qapp.setStyleSheet("")
