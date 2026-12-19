@@ -92,10 +92,10 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 #tira_sugerencias, #barras_plugins { background: $flotante; border: 1px solid $borde; border-radius: 6px; }
 #tira_sugerencias QToolButton, #barras_plugins QToolButton { padding: 3px 8px; }
 #titulo_caja { font-size: $fs8; letter-spacing: 0.4px; color: $texto_tenue; }
-#atajos_caja, #resultados_caja { background: transparent; border: 0; }
-#atajos_caja::item { border-radius: 4px; padding: 2px; }
-#atajos_caja::item:hover { background: $hover; }
-#atajos_caja::item:selected { background: transparent; color: $texto; }
+#atajos_caja, #simples_caja, #resultados_caja { background: transparent; border: 0; }
+#atajos_caja::item, #simples_caja::item { border-radius: 4px; padding: 2px; }
+#atajos_caja::item:hover, #simples_caja::item:hover { background: $hover; }
+#atajos_caja::item:selected, #simples_caja::item:selected { background: transparent; color: $texto; }
 #resultados_caja::item { border-radius: 3px; }
 #resultados_caja::item:selected { background: $menu_hover; }
 #vacio_caja, #atajo_teclado { color: $texto_tenue; }
@@ -162,6 +162,7 @@ QTabBar#pestanas_docs::tab:disabled { color: $texto_inactivo; }
 #titulo_comando { font-weight: 600; letter-spacing: 0.3px; }
 #icono_cmd { background: $seleccion; border-radius: 6px; }
 #pie_comando { color: $texto_tenue; padding: 3px 8px 5px 8px; }
+#banner_simple { background: $flotante_cabecera; border-radius: ${radio_mediano}px; margin: 4px 8px 0 8px; }
 #panel_comando QLabel#etiqueta_cmd { color: $texto; }
 #seleccion_cmd { text-align: left; padding: 5px 8px; border: 1px solid $borde; background: $entrada; border-radius: 6px; }
 #seleccion_cmd[activa="true"] { border: 1px solid $acento; background: $activo; color: $texto; }

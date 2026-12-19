@@ -1271,3 +1271,8 @@ from .iconos_extra import DIBUJOS_EXTRA, DIBUJOS_OPCIONES  # noqa: E402
 
 DIBUJOS.update(DIBUJOS_EXTRA)
 DIBUJOS.update(DIBUJOS_OPCIONES)
+
+# P-497: íconos del modo simple que muestran el resultado de la herramienta (ui/iconos_resultado.py).
+from .iconos_resultado import DIBUJOS_RESULTADO  # noqa: E402
+
+DIBUJOS.update(DIBUJOS_RESULTADO)

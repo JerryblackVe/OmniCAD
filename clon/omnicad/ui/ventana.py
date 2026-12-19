@@ -35,6 +35,7 @@ from .. import (NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk, sdk_comandos_
 from ..ejemplo import crear_documento_ejemplo
 from .. import informes_error
 from ..api import cinta_personal
+from ..api.nombres_simples import DESPUES, nombre_simple
 from . import navegador_boceto
 from . import vista_plugins
 from .entrada_plugins import EntradaPlugins
@@ -573,7 +574,9 @@ class VentanaPrincipal(QMainWindow):
         a.setShortcut(QKeySequence(atajo or ""))
         a.setText(f"{texto}\t{texto_atajo(atajo)}" if atajo else texto)
         no = deshabilitado.motivo(clave)               # P-169: lo que no funciona queda en gris con su motivo
-        a.setToolTip(f"<b>{texto}</b>" + (f"<br><b>{no}</b>" if no else "") + (f"<br>{ayuda}" if ayuda else "") +
+        simple = nombre_simple(clave)                  # P-495: el nombre cotidiano, al lado del de experto
+        a.setToolTip(f"<b>{texto}</b>" + (f"<br>También: <b>{simple}</b>" if simple else "") +
+                     (f"<br><b>{no}</b>" if no else "") + (f"<br>{ayuda}" if ayuda else "") +
                      (f"<br>{texto_atajo(atajo)}" if atajo else "") +
                      (imagen_ayuda(clave) + self._pie_ayuda() if ayuda else ""))
 
@@ -583,9 +586,12 @@ class VentanaPrincipal(QMainWindow):
         from .comandos.plugins import _icono_comando
         paquete = self.prefs["cinta/iconos"] if paquete is None else paquete
         iconos = (sdk.ICONOS.get(paquete) or {}).get("iconos", {})
+        simple = self.prefs["interfaz/modo"] != "experto"
         for clave, a in self.acciones.items():
             if (fabrica := a.property("ico_fabrica")) is None:       # no nació en `_accion`
                 continue
+            if simple:                                               # P-497: en modo simple, el dibujo del resultado
+                fabrica = DESPUES.get(clave, fabrica)
             ico = iconos.get(clave)
             if isinstance(ico, str) and ico not in DIBUJOS:
                 ico = None

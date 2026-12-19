@@ -30,7 +30,7 @@ from ..timeline.parametros import ANGULO, ESCALAR, LONGITUD, SIN_DIMENSION, Erro
 from .. import deshabilitado, registro_uso, sdk
 from ..registro_uso.ganchos import aviso as registrar_aviso
 from ..registro_uso.ganchos import error as registrar_error
-from . import formato, preajustes_ui, temas
+from . import formato, preajustes_ui, tarjeta_simple, temas
 from .campo_expresion import CampoExpresion
 from .formulario import (ANCHO_ETIQUETA, ANCHOS, NumeroDecimal, Seccion, armar_cabecera, describir_ref, recordar_en_experto,
                          describir_seleccion, fila_mensaje, poner_mensaje, texto_filtros, un_renglon)
@@ -1069,6 +1069,9 @@ class PanelComando(QFrame):
         self.boton_ayuda.toggled.connect(lambda b: (self.ayuda.setVisible(b), self._poner_dibujo_ayuda(), self._reubicar()))   # ver la ayuda no recalcula nada
         v.addWidget(self.ayuda)
         v.addWidget(self.dibujo_ayuda)
+        self.banner_simple = tarjeta_simple.banner(comando.CLAVE) if tarjeta_simple.es_simple(getattr(ctx.ventana, "prefs", None)) else None
+        if self.banner_simple is not None:             # P-496: solo en modo simple y solo si la herramienta tiene dibujo y frase
+            v.addWidget(self.banner_simple)
 
         cuerpo = QWidget()
         marco = QVBoxLayout(cuerpo)
