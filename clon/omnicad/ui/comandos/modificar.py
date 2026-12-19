@@ -1036,6 +1036,7 @@ class MoverCopiar(Comando):
     CLASE_OP = OpMover
     ERROR_EN_UN_RENGLON = True   # B-1195: un valor enorme no estira la tarjeta con un error de 3 renglones
     AVISO_CHOQUE = True          # P-460
+    TARJETA_SIN_TAPAR = True     # B-1200: en una ventana chica la tarjeta no nace sobre la pieza que se mueve
     verificar = staticmethod(_con_cuerpos)
 
     def dibujo_ayuda(self, v):
@@ -1257,6 +1258,21 @@ class MoverCopiar(Comando):
             comps = set().union(*(familia(ctx.estado, d) for d in _duenos(ctx.estado, v) if d in ctx.estado.componentes))
             return [c.id for c in ctx.estado.cuerpos.values() if c.componente in comps]
         return [c for c in _cuerpos(v) if c in ctx.estado.cuerpos]
+
+    def puntos_a_no_tapar(self, ctx, v):
+        """B-1200: las esquinas de la caja de lo que se mueve; la tarjeta nace donde no las tape."""
+        from itertools import product
+
+        from ...nucleo import geometria as geo
+        esquinas = []
+        for i in self._ids_objetivo(ctx, v):
+            try:
+                caja = geo.caja_envolvente(ctx.estado.cuerpos[i].forma)
+            except Exception:  # noqa: BLE001 — un cuerpo sin caja (malla) no frena a los demás
+                continue
+            if caja is not None:
+                esquinas += [tuple(c) for c in product(*zip(*caja, strict=True))]
+        return esquinas
 
     def _asas(self, ctx, v):
         """La tríada de Fusion en el pivote (libre: flechas, planos, esfera y un anillo de giro por eje), la flecha de

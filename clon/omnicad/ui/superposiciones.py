@@ -1038,6 +1038,35 @@ class AreaVisor(QWidget):
         derecha, arriba = self.posicion_panel
         return QPoint(g.right() - derecha - self.panel.width(), g.top() + arriba)
 
+    def _x_panel_sin_tapar(self, g, y):
+        """B-1200: la tarjeta de comando nace a la derecha; si ahí taparía la pieza que se mueve (ventana chica), nace en
+        el lateral izquierdo libre. Se decide una vez por tamaño de ventana: mientras se arrastra no salta de lado."""
+        x = g.right() - self.panel.width() - 10
+        if not getattr(getattr(self.panel, "comando", None), "TARJETA_SIN_TAPAR", False):
+            return x
+        decidido = getattr(self.panel, "_lado_libre", None)      # (tamaño, x o None); None = sin decidir
+        if decidido is not None and decidido[0] == g.size():
+            return decidido[1] if decidido[1] is not None else x
+        try:
+            pts = [self.visor.proyectar(p) for p in self.panel.comando.puntos_a_no_tapar(self.panel.ctx, self.panel.valores)]
+        except Exception:  # noqa: BLE001 — sin cuerpos o sin vista: la tarjeta queda donde siempre
+            return x
+        if not pts:
+            return x
+        xs, ys = [p.x() for p in pts], [p.y() for p in pts]
+        pieza = QRectF(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))      # lo que se ve de la pieza en pantalla
+        w, h = self.panel.width(), self.panel.height()
+
+        def tapa(cx):       # superficie de la pieza que quedaría bajo la tarjeta en `cx`
+            t = QRectF(cx - 8, y - 8, w + 16, h + 16).intersected(pieza)
+            return t.width() * t.height()
+        libre = max((r.geometry().right() for r in self.arriba_izq if r.isVisible()), default=g.left()) + 8
+        # a la derecha, o en el lateral izquierdo libre; sobre el navegador solo si así no tapa nada de la pieza
+        mejor = min((x, libre, *((g.left() + 6,) if tapa(g.left() + 6) == 0 else ())), key=tapa)
+        izq = mejor if tapa(mejor) < tapa(x) else None
+        self.panel._lado_libre = (g.size(), izq)
+        return izq if izq is not None else x
+
     def posicion_cambiada(self, tarjeta, restablecida=False):
         """La persona soltó la cabecera de `tarjeta` o le hizo doble clic: del panel de comando se recuerda dónde quedó
         (respecto del borde derecho y del de arriba, para que siga bien si cambia el tamaño de la ventana)."""
@@ -1133,7 +1162,7 @@ class AreaVisor(QWidget):
             elif getattr(self.panel, "pie_y", None) is not None:
                 self.panel.pie_y = None                                           # la ventana cambió de tamaño: se asienta de nuevo
                 self.panel._t_pie.start()
-            self.panel.move(g.right() - self.panel.width() - 10, y)
+            self.panel.move(self._x_panel_sin_tapar(g, y), y)
             self.panel.raise_()
             y += self.panel.height() + 8
         if self.paleta is not None:

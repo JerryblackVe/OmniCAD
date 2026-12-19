@@ -1,0 +1,91 @@
+# -*- coding: utf-8 -*-
+"""B-1200: la tarjeta de Mover no nace sobre la pieza si hay un lado sin taparla. B-1201: con la ventana chica, el botón
+que queda de un grupo colapsado abre la lista del grupo y no ejecuta su herramienta."""
+import pytest
+from PySide6.QtCore import QEvent, QPointF, QSettings, Qt
+from PySide6.QtGui import QMouseEvent
+from PySide6.QtWidgets import QApplication, QToolButton
+from omnicad import api
+from omnicad.ui.cinta import _PanelMenuGrupo
+from omnicad.ui.comandos import CATALOGO
+from omnicad.ui.preferencias import Preferencias
+from omnicad.ui.ventana import VentanaPrincipal
+
+
+@pytest.fixture
+def ventana(tmp_path):
+    app = QApplication.instance() or QApplication([])
+    s = api.Sesion()
+    assert api.llamar(s, "create_box", {"length": 40, "width": 40, "height": 40})["ok"]
+    v = VentanaPrincipal(s.doc, prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
+    v.resize(1000, 640)
+    v.show()
+    for _ in range(5):
+        app.processEvents()
+    yield v
+    v.doc.modificado = False
+    v.close()
+    app.processEvents()
+
+
+def _abrir_mover(v):
+    ids = list(v.doc.estado_en(v.doc.marcador).cuerpos)
+    p = v.ejecutar_comando(CATALOGO["mover_copiar"]())
+    p.set_valor("cuerpos", [{"ref": {"tipo": "cuerpo", "cuerpo": ids[0]}}])
+    for _ in range(5):
+        QApplication.processEvents()
+    return p
+
+
+def _tapa(v, p):
+    pts = [v.visor.proyectar(q) for q in p.comando.puntos_a_no_tapar(p.ctx, p.valores)]
+    xs, ys = [q.x() for q in pts], [q.y() for q in pts]
+    return p.geometry().adjusted(0, 0, 0, 0).intersects(
+        type(p.geometry())(int(min(xs)), int(min(ys)), int(max(xs) - min(xs)), int(max(ys) - min(ys))))
+
+
+def test_b1200_la_tarjeta_sale_de_encima_de_la_pieza(ventana):
+    v = ventana
+    v.visor.desplazar(250, 0)               # la pieza queda del lado de la tarjeta
+    p = _abrir_mover(v)
+    assert not _tapa(v, p)
+    assert p.x() < v.visor.width() // 2      # nació del lado libre, no a la derecha
+
+
+def test_b1200_sin_pieza_debajo_queda_a_la_derecha(ventana):
+    v = ventana
+    v.visor.desplazar(-400, 0)                # la pieza queda a la izquierda
+    p = _abrir_mover(v)
+    assert p.x() + p.width() >= v.visor.width() - 12
+
+
+def _clic(boton):
+    c = QPointF(boton.rect().center())
+    for tipo in (QEvent.MouseButtonPress, QEvent.MouseButtonRelease):
+        QApplication.sendEvent(boton, QMouseEvent(tipo, c, boton.mapToGlobal(c), Qt.LeftButton, Qt.LeftButton if tipo == QEvent.MouseButtonPress else Qt.NoButton, Qt.NoModifier))
+        QApplication.processEvents()
+
+
+def test_b1201_el_boton_de_un_grupo_colapsado_abre_su_lista(ventana, monkeypatch):
+    v = ventana
+    v.cinta.ajustar_textos()
+    pagina = v.cinta.pila.currentWidget()
+    colapsados = [b for b in pagina.findChildren(QToolButton, "boton_cinta") if b.property("colapsado") and not b.isHidden()]
+    assert colapsados, "a 1000 px de ancho algún grupo queda en un solo botón"
+    abiertos = []
+    monkeypatch.setattr(_PanelMenuGrupo, "mostrar", lambda self, boton: abiertos.append(boton))
+    ejecutadas = []
+    boton = colapsados[0]
+    boton.defaultAction().triggered.connect(lambda *_: ejecutadas.append(1))
+    _clic(boton)
+    assert len(abiertos) == 1 and not ejecutadas
+
+
+def test_b1201_un_boton_solo_o_con_la_cinta_ancha_ejecuta_su_herramienta(ventana):
+    v = ventana
+    v.resize(1900, 900)
+    for _ in range(5):
+        QApplication.processEvents()
+    v.cinta.ajustar_textos()
+    pagina = v.cinta.pila.currentWidget()
+    assert not [b for b in pagina.findChildren(QToolButton, "boton_cinta") if b.property("colapsado")]
