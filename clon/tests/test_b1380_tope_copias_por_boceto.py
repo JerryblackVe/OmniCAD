@@ -23,7 +23,7 @@ def test_el_segundo_patron_que_pasa_del_total_avisa_rapido_y_no_toca_el_boceto()
     b.patron_circular([c], (0, 0), 601)                       # 600 copias
     n = len(b.curvas)
     t0 = time.time()
-    with pytest.raises(B.ErrorBoceto, match="por boceto.*ya hay 600, pediste 401"):
+    with pytest.raises(B.ErrorBoceto, match="por boceto.*ya hay 600"):
         b.patron_circular([c2], (0, 0), 402)                  # 401 copias: 1001 en total
     assert time.time() - t0 < 1 and len(b.curvas) == n
     b.patron_circular([c2], (0, 0), 401)                      # 400 copias: justo el tope

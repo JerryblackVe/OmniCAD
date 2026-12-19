@@ -243,7 +243,7 @@ class _Patrones:
         otras = sum(len(r["copias"]) for r in self.patrones if r["id"] != reemplaza)
         propias = sum(len(r["copias"]) for r in self.patrones if r["id"] == reemplaza)
         if otras + copias > MAX_COPIAS_PATRON and copias > propias:       # un archivo viejo que ya pasa del tope se sigue pudiendo editar sin crecer
-            raise ErrorBoceto(f"Patrón: máx. {MAX_COPIAS_PATRON} copias por boceto (ya hay {otras}, pediste {copias}).")
+            raise ErrorBoceto(f"Máx. {MAX_COPIAS_PATRON} por boceto (ya hay {otras}).")
         puntos = len([q for q in self.puntos_de(ids) if q not in sin])
         if copias * puntos > MAX_PUNTOS_PATRON:
             raise ErrorBoceto(f"Patrón: máx. {MAX_PUNTOS_PATRON} puntos (pediste {copias * puntos}).")
