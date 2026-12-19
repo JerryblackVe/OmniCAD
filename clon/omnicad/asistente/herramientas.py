@@ -29,7 +29,7 @@ CON_EFECTOS = {
     "export_hidden_line_svg", "export_sketch", "export_parameters", "export_workspace", "get_bill_of_materials", "render_image",
     "run_graph", "discard_recoverable_document", "define_material", "delete_material", "create_sheet_metal_rule",
     "delete_sheet_metal_rule", "add_font_folder", "decal_view", "set_browser_visibility", "sketch_view",
-    "create_plastic_rule", "delete_plastic_rule", "manage_command_presets", "manage_carbon_materials",
+    "create_plastic_rule", "delete_plastic_rule", "manage_command_presets",
     "open_document_tab", "switch_document_tab", "close_document_tab",
     "install_native_plugin", "update_native_plugin", "uninstall_native_plugin", "start_plugin_task", "cancel_plugin_task", "cancel_plugin_job",
     "retry_plugin_task", "start_plugin_optimization", "cancel_plugin_optimization", "set_plugin_settings", "pack_plugin",

@@ -168,7 +168,6 @@ CLAVES = frozenset({
     "sup_toroide",
     "sup_tuberia",
     "suprimir",
-    "sustentabilidad",
     "toroide",
     "tuberia",
     "union",

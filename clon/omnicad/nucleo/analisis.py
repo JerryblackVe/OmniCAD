@@ -144,7 +144,7 @@ def definir_material(nombre, densidad, color=None, guardar=True):
         raise geo.ErrorGeometria(f"«{nombre}» es de fábrica: elegí otro nombre.")
     TABLA_MATERIALES[nombre] = datos
     if guardar:
-        from .chapa import escribir_biblioteca_json
+        from .biblioteca_json import escribir_biblioteca_json
         escribir_biblioteca_json(ruta_materiales_propios(), "materiales", nombre,
                        {"densidad": datos["densidad"], "color": list(datos["color"])})
     return nombre, datos
@@ -156,13 +156,13 @@ def quitar_material(nombre, guardar=True):
         raise geo.ErrorGeometria(f"No hay un material propio llamado «{nombre}».")
     del TABLA_MATERIALES[nombre]
     if guardar:
-        from .chapa import escribir_biblioteca_json
+        from .biblioteca_json import escribir_biblioteca_json
         escribir_biblioteca_json(ruta_materiales_propios(), "materiales", nombre, None)
 
 
 def cargar_materiales_propios(ruta=None):
     """Suma a la tabla los materiales propios del .json (los inválidos o con nombre de fábrica se saltean)."""
-    from .chapa import leer_biblioteca_json
+    from .biblioteca_json import leer_biblioteca_json
     cargados = []
     for nombre, d in leer_biblioteca_json(ruta or ruta_materiales_propios(), "materiales").items():
         try:

@@ -23,6 +23,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .biblioteca_json import escribir_biblioteca_json, leer_biblioteca_json
+
 
 def _iniciar_opencascade():
     global BRepAdaptor_Curve, BRepAdaptor_Surface, BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
@@ -165,33 +167,6 @@ def ruta_reglas_propias():
     import os
     from .. import carpeta_datos
     return Path(os.environ[VAR_REGLAS]) if os.environ.get(VAR_REGLAS) else carpeta_datos() / "reglas_chapa.json"
-
-
-def leer_biblioteca_json(ruta, clave):
-    """{nombre: datos} guardados en `ruta` bajo `clave`; {} si no existe o está dañado (nunca lanza)."""
-    import json
-    try:
-        datos = json.loads(Path(ruta).read_text(encoding="utf-8"))
-        salida = datos.get(clave) if isinstance(datos, dict) else None
-        return dict(salida) if isinstance(salida, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-
-def escribir_biblioteca_json(ruta, clave, nombre, valor):
-    """Cambia UNA entrada (None la borra) leyendo antes el archivo: otro proceso (la app y el servidor MCP) puede
-    haber sumado las suyas. Escribe en un temporal y lo renombra: un corte no deja el archivo a medias."""
-    import json
-    ruta = Path(ruta)
-    datos = leer_biblioteca_json(ruta, clave)
-    if valor is None:
-        datos.pop(nombre, None)
-    else:
-        datos[nombre] = valor
-    ruta.parent.mkdir(parents=True, exist_ok=True)
-    temporal = ruta.with_name(ruta.name + ".tmp")
-    temporal.write_text(json.dumps({"version": 1, clave: datos}, ensure_ascii=False, indent=1), encoding="utf-8")
-    temporal.replace(ruta)
 
 
 def definir_regla(definicion, guardar=True):

@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-530 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+528 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -21,7 +21,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [malla](#grupo-malla) | 22 | Mallas de triángulos: teselar, reparar, limpiar, reducir, remallar, suavizar, vaciar, cortar, combinar, separar y convertir a sólido (traer un .stl/.obj/.3mf/.ply: insert_file). |
 | [ensamble](#grupo-ensamble) | 25 | Ensamble: componentes, uniones, accionar, límites, grupos rígidos, vínculos y estudio de movimiento. |
 | [material](#grupo-material) | 14 | Materiales físicos (densidad para la masa), materiales propios y aspecto de los cuerpos. |
-| [inspeccion](#grupo-inspeccion) | 38 | Ver y medir el resultado. |
+| [inspeccion](#grupo-inspeccion) | 36 | Ver y medir el resultado. |
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
@@ -5785,8 +5785,6 @@ Ver y medir el resultado.
 | [`check_printability`](#check_printability) | no | Revisión de impresión 3D de un cuerpo (o de todos), como la caja de herramientas de impresión 3D de Blender: si es estanco, espesor mínimo de pared (rayos hacia adentro desde la superficie; zonas más finas que min_thickness), zonas en voladizo que necesitan soportes (más de overhang_angle desde la vertical, sin contar la cara apoyada en la cama: el plano Z más bajo del cuerpo) y aristas filosas (ángulo interior menor que sharp_angle). printable = estanco y sin paredes finas. |
 | [`repair_body`](#repair_body) | sí | Repara un cuerpo y deja un paso «Reparar cuerpo» en el timeline (editable; un paso de deshacer): cose las aristas abiertas (si queda estanco pasa a sólido), baja las tolerancias mayores que tolerance, corrige con ShapeFix (orientación de caras, contornos) y refina (une caras coplanares). |
 | [`find_similar_components`](#find_similar_components) | no | Busca componentes con geometría parecida (INSPECCIONAR › Buscar componentes similares). |
-| [`estimate_carbon_footprint`](#estimate_carbon_footprint) | no | Sustainability Insights local: estima los kg de CO₂e de un cuerpo con masa × factor del material, sin internet. |
-| [`manage_carbon_materials`](#manage_carbon_materials) | no | Materiales de Sustainability Insights: lista los de fábrica con su fuente, las regiones y los propios; agrega o quita propios, y los importa o exporta a un .json. |
 | [`set_view`](#set_view) | sí | Guarda la cámara del visor: vista, órbita, proyección, zoom y objetivo. |
 | [`manage_named_views`](#manage_named_views) | sí | Lista, guarda, aplica, renombra o elimina vistas con nombre compatibles con el navegador de la ventana. |
 | [`set_grid`](#set_grid) | sí | Guarda mostrar rejilla, forzar a la rejilla, cuatro vistas y el Desplazamiento incremental de las asas con sus incrementos (Rejilla y forzados › Definir incrementos). |
@@ -6178,34 +6176,6 @@ Busca componentes con geometría parecida (INSPECCIONAR › Buscar componentes s
 - Parámetros:
   - `component` (texto; opcional, por defecto `null`): id o nombre del componente a comparar; vacío = todos los que tengan coincidencias.
 - CLI: `omnicad call find_similar_components --doc pieza.omnicad`
-
-### `estimate_carbon_footprint`
-
-Sustainability Insights local: estima los kg de CO₂e de un cuerpo con masa × factor del material, sin internet. Devuelve el cálculo y la fuente del factor. Sin material usa el más parecido a su Material físico. Región y país solo se informan: no cambian el resultado. Un material sin fuente da error: nunca se inventa un factor.
-
-- Modifica el documento: no.
-- Parámetros:
-  - `body` (texto; obligatorio): cuerpo sólido a estimar (id o nombre).
-  - `material` (texto; opcional, por defecto `null`): material de la lista (manage_carbon_materials) o uno propio; vacío = el más parecido al Material físico del cuerpo.
-  - `stock_volume` (número; opcional, por defecto `null`): Sobrescritura de volumen del stock: volumen en mm³ en lugar del de la pieza.
-  - `stock_body` (texto; opcional, por defecto `null`): Sobrescritura de volumen del stock: cuerpo cuyo volumen se usa en lugar del de la pieza.
-  - `region` (texto; opcional, por defecto `null`): Región de manufactura (ver manage_carbon_materials).
-  - `country` (texto; opcional, por defecto `null`): País de manufactura; necesita region.
-- CLI: `omnicad call estimate_carbon_footprint --doc pieza.omnicad body=…`
-
-### `manage_carbon_materials`
-
-Materiales de Sustainability Insights: lista los de fábrica con su fuente, las regiones y los propios; agrega o quita propios, y los importa o exporta a un .json. Los propios se comparten entre documentos.
-
-- Modifica el documento: no.
-- Parámetros:
-  - `action` ("list" | "add" | "remove" | "import" | "export"; opcional, por defecto `"list"`): list, add (crea o reemplaza uno propio), remove, import o export.
-  - `name` (texto; opcional, por defecto `null`): nombre del material propio, con add y remove.
-  - `co2_per_kg` (número; opcional, por defecto `null`): add: kg de CO₂e por kg de material.
-  - `density` (número; opcional, por defecto `null`): add: densidad en g/cm³.
-  - `similar_to` (texto; opcional, por defecto `null`): add: material de fábrica más parecido.
-  - `path` (texto; opcional, por defecto `null`): import y export: ruta del archivo .json.
-- CLI: `omnicad call manage_carbon_materials --doc pieza.omnicad`
 
 ### `set_view`
 

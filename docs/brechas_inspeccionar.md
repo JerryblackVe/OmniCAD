@@ -108,6 +108,8 @@ Mayús+F muestra u oculta los grupos de caras de los cuerpos de malla y oculta c
 
 ## P-25f · Sustainability Insights
 
+> **Quitado en P-557 (idea 17, recorte para impresión 3D):** este comando ya no está en la app. Queda como historia de la especificación.
+
 En Fusion es un complemento de un tercero (Gravity), con sus Términos de servicio.
 
 **Decisión:** se hace una versión local, sin cuenta ni internet. Cada factor de CO₂ lleva su fuente; el resultado se muestra

@@ -18,7 +18,7 @@ herramienta hay que decidir acá qué puede hacer un plugin con ella.
 LEE = frozenset("""
     analyze_geometry analyze_mesh_features capture_viewport check_geometry check_interference
     check_printability compare_to_mesh compute_sketch describe_operation describe_plugin_card design_advice
-    design_plugins drag_component estimate_carbon_footprint find_edges find_faces find_features
+    design_plugins drag_component find_edges find_faces find_features
     find_redundant_constraints find_similar_components find_snap_points find_underconstrained fit_tolerance gear_info
     get_animation_frame get_assembly get_browser_state get_camera get_contact_sets get_cursor_ray get_drawing
     get_drawing_geometry get_drawing_image get_entity_origin get_face_grid get_guide get_mesh_info get_parameter_units
@@ -92,7 +92,7 @@ ARCHIVOS = frozenset("""
     delete_material delete_plastic_rule delete_sheet_metal_rule edit_appearance edit_canvas export export_animation_video
     export_drawing export_flat_pattern_dxf export_hidden_line_svg export_mesh export_parameters export_sketch
     get_bill_of_materials get_import_report import_parameters insert_canvas insert_derive insert_dxf insert_file
-    insert_svg inspect_f3d inspect_svg manage_appearance manage_carbon_materials render_image run_graph save_document set_decal
+    insert_svg inspect_f3d inspect_svg manage_appearance render_image run_graph save_document set_decal
     trace_image
 """.split())
 
