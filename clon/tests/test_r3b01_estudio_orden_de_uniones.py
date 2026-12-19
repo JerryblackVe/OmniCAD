@@ -47,3 +47,29 @@ def test_r3b01_estudio_igual_a_accionar_en_cualquier_orden(orden, padre):
     real = llamar("get_assembly")
     assert _dedo(real) == pytest.approx(ESPERADO, abs=1e-3)
     assert _dedo(estudio) == pytest.approx(ESPERADO, abs=1e-3)
+
+
+def test_r3b02_vinculo_antes_de_la_union_hija_no_avisa_ni_cambia_el_signo():
+    """R3-B02 (y el signo de R3-B01 en el reporte): con el vínculo M→P creado ANTES de la unión E del dedo, la
+    unión E no avisa «Otra unión ya mueve el componente 1» y accionar da lo mismo que el estudio. Lo arregló B-1246/B-1247."""
+    s = api.Sesion()
+
+    def llamar(herramienta, **args):
+        r = api.llamar(s, herramienta, args)
+        assert r["ok"], r
+        return r["result"]
+
+    for x, nombre, padre in [(-30, "Mando", None), (0, "Brazo", None), (30, "Dedo", "Brazo")]:
+        llamar("create_cylinder", name="C_" + nombre, x=x, diameter=10, height=5)
+        llamar("create_component", name=nombre, bodies=["C_" + nombre], parent=padre)
+    for j, pieza in [("M", "Mando"), ("P", "Brazo")]:
+        llamar("create_as_built_joint", name=j, origin=">Z", body="C_" + pieza, joint_type="revolute")
+    llamar("create_motion_link", joint1="M", joint2="P", ratio=1)
+    llamar("create_as_built_joint", name="E", origin=">Z", body="C_Dedo", component2="Brazo", joint_type="revolute")
+    llamar("create_motion_link", joint1="M", joint2="E", reverse=True)
+    estudio = llamar("motion_study_pose", values={"M": 30})
+    llamar("drive_joint", joint="M", rotation=30)
+    real = llamar("get_assembly")
+    assert _dedo(real) == pytest.approx(ESPERADO, abs=1e-3)
+    assert _dedo(estudio) == pytest.approx(ESPERADO, abs=1e-3)
+    assert [j["message"] for j in real["joints"] if j["message"]] == []
