@@ -144,3 +144,47 @@ Solo lectura: lo único escrito es esta sección (sin commit). Revisados los 6 c
 - Si la clave de `cryptography` va en el instalador (pendiente de la revisión, sin cambio).
 - El merge de `f5a877c5` en el `main` de hoy (`abed797f`): el veredicto vale para `f5a877c5`. Sobre ese merge faltan `test_b1304`, la comparación de `nivel()` y `tests_afectados.py --correr`.
 - La fila de este informe en `docs/README.md` ya está (commit `abed797f`): el aviso del encabezado quedó viejo.
+
+## Re-chequeo 2 — 2026-12-19 (`main`, punta `ed377868`; cambios desde `2345bc12`)
+
+Solo lectura: lo único escrito es esta sección (sin commit). Revisado `git diff 2345bc12..HEAD -- clon/omnicad clon/tests` (R1, N1, N2, N3 y P-572).
+
+**Veredicto: Ship. 0 Must fix.** R1, N1, N2 y N3 quedan cerrados y ninguno abre un hueco nuevo. Queda 1 Should que **no nace en este diff** (R2: el costo está antes del tope, en el validador de argumentos) y 4 Nice.
+
+### Cómo se comprobó
+- Windows 11, `clon/.venv/Scripts/python.exe` sobre el árbol de `main`, con guiones propios en la carpeta temporal (`api.llamar` directo, no un plugin real). `LOCALAPPDATA` temporal en todos menos el primero, que solo dejó archivos en `cache/apertura` de la carpeta real.
+- Tests: `test_p76_boceto_envuelto`, `test_p516_firma_whl`, `test_patron_oculto`, `test_b602_superficie_patron_simetria`, `test_b1304_permisos_herramientas` → **58 verdes, 0 rojos** (con `turno.py`).
+
+### Hallazgo por hallazgo
+
+| Hallazgo | Estado | Caso concreto |
+|---|---|---|
+| R1 · tope por puntos | **Cerrado** (reproducido) | `[[0.0]*4_000_000]` → `INVALID_ARGUMENTS` en 1,2 s (antes `ok` en 6,9 s); 100 000 filas de 40 → rechazado en 1,5 s; 50 001 filas de 4 → rechazado; 100 000 puntos justos → `ok` en 0,7 s; 100 001 → rechazado. Sin bypass por forma: filas desparejas, anidado de 3 niveles y textos se rechazan; NaN/inf también |
+| N1 · `face_point` de 2 o 4 | **Cerrado** (reproducido) | `[20, 0]` y `[20, 0, 20, 1]` → error de 1 renglón, sin paso nuevo. Sale como `UNSUPPORTED_ELEMENT`, no `INVALID_ARGUMENTS` (Nice) |
+| N2 · más de 1e6 mm | **Cerrado** (reproducido) | `face_point` `[1e7,0,0]`, `[-1e6-1,0,0]`, `[1e300,0,0]`, NaN, inf → error, documento igual; `[1e6,0,0]` → `ok`. Receta con `"ancla"` `[1e300,1e300]`, `[1e6+1,0]`, `[0,-1e7]`, NaN, `"ab"`, `[[0],[0]]`, 3 números, dict → `OPERATION_FAILED`, paso deshecho. `[1e6,1e6]` pasa (origen en z = 1e6, acotado). El chequeo es uno solo (`envolver.ancla_valida`, `nucleo/envolver.py:134-137`) y lo usan los dos lectores (`envolver.py:162`, `operaciones.py:958`) |
+| N3 · firmante vacío o > 100 | **Cerrado** (reproducido) | `plugins_firmantes.json` a mano con `"name": ""`, 101 letras, `5`, `null` o lista → 0 firmantes; la rueda pasa a `untrusted` (falla cerrado, `sdk_firmas_whl.py:153`). 100 letras → vale. Archivo roto (`{}`, `[1,[2],null]`) → 0 firmantes |
+| P-572 | Sin superficie de seguridad (por lectura + test) | Solo saca el botón de la cinta (`ui/cinta_datos.py:130`, `api/cinta_personal.py:22`); `circular_pattern` sigue en la API |
+
+### El aviso del integrador (tope después de `np.asarray`) — real, pero el costo grande está en otro lado
+- Es cierto que `herramientas_boceto.py:1785` convierte toda la lista antes del tope de `:1788`. Medido: 1 M de filas `[x, y]` → 0,20 s y 16 MB; 5 M → 1,05 s y 80 MB.
+- Pero el rechazo completo tarda **2,2 s con 1 M de filas y 10,5 s con 5 M** (pico de memoria +600 MB sobre una lista que ya pesa ~750 MB). El 90 % se va **antes de entrar a `map_to_face`**: `registro._convertir` (`api/registro.py:185-231`, llamado desde `:287`) recorre cada número y arma una copia entera de la lista (`:231`). Perfil de 1 M de filas: todo el tiempo en `_convertir`, 0 en `map_to_face`.
+- Entonces el «100 001 filas → 0,19 s» del Re-chequeo 1 no escala: el objetivo de M1 (un plugin con `lee` no cuelga la sesión) no se cumple con muchas filas, ni antes ni después de este diff. Vale igual para toda herramienta que recibe listas.
+
+### Should fix
+
+**R2 · El tope tiene que ir antes de la validación de tipos — reproducido (no lo abrió este diff)**
+- Dónde: `api/registro.py:287` (convierte) contra `api/herramientas_boceto.py:1788` (tope).
+- Arreglo que prefiero, en dos partes: (1) tope barato **antes de `_convertir`**: un largo máximo de lista por herramienta (o general) que `_argumentos` mire con `len()` antes de recorrer; es lo único que corta los 10 s. (2) En `map_to_face`, cambiar el `reshape(-1, ancho)` por exigir `pts.ndim == 2 and pts.shape[1] == ancho`: hoy `[[0,0,0],[0,0,0]]` con `to_face` da `ok` y **3 puntos** (reagrupa en silencio; reproducido). Con filas exactas, `len(points)` ya es la cuenta de puntos y alcanza un solo tope por `len()` antes del `asarray`; el de después queda de respaldo.
+- Solo el `len(points)` antes del `asarray` (lo que propone el integrador) está bien como cinturón de una línea, pero recupera ~10 % del tiempo.
+- Alcance: falla cerrado, no cambia el documento. Desde un plugin el mensaje tiene tope de 64 MiB (`sdk_codec.py:15`, JSON): entran unos 11 M de filas `[0,0]`, que por la medida lineal serían ~23 s y ~3 GB. **Extrapolado, no medido** (no lo corrí por la memoria de la PC).
+
+### Nice
+- `face_point` malo devuelve `UNSUPPORTED_ELEMENT`; lo natural es `INVALID_ARGUMENTS` (`envolver.py:148-149` lanza `ErrorGeometria`).
+- `ancla_valida` acepta `[true, false]` (bool es int): da un plano válido en u=1, v=0, no rompe (`envolver.py:137`). Ya era así.
+- N3: `" "` y `"a\nb"` pasan como nombre de la lista a mano (y `confiar` también). No reabre S1: el nombre no vacío de la lista sigue mandando.
+- Los puntos de `map_to_face` solo llevan `isfinite`, no el límite de 1e6: `[[1.7e308, 1.7e308]]` da `ok` con z = 1.7e308 (finito, JSON válido). En cono, a nivel núcleo, 1e308 tampoco da inf. Por coherencia con N2 convendría el mismo límite.
+
+### No verificado
+- `ruff` y `tests_afectados.py --correr` sobre `ed377868`; Linux y macOS.
+- R2 desde un plugin real (proceso hijo, `TOPE_ATENDER`, si la llamada corre en el hilo de la ventana) y con el mensaje máximo de 64 MiB.
+- P-572 en la ventana (regla 20: falta mirar la captura de Superficie › Crear) y los cambios de `test_api_solido.py` y `test_cobertura_ui_api.py` (no los corrí).

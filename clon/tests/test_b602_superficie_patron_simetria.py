@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""B-602: SUPERFICIE › CREAR ofrece Patrón y Simetría, como en Fusion."""
+"""B-602 / P-572: SUPERFICIE › CREAR ofrece Simetría; el Patrón lo reemplaza Patrones PRO."""
 import os
 
 import pytest
@@ -64,24 +64,15 @@ def _clic(panel_o_menu, accion):
     QTest.mouseClick(boton, Qt.LeftButton)
 
 
-def test_patron_y_simetria_se_abren_desde_superficie_crear(cinta):
+def test_superficie_crear_no_ofrece_patron_y_simetria_se_abre(cinta):
+    """P-572: «Patrón › Patrón circular» ya no está en Superficie › Crear (lo reemplaza Patrones PRO); Simetría sigue."""
     QTest.mouseClick(cinta.pestanas[SUPERFICIE], Qt.LeftButton)
     panel = _abrir(cinta)
-    patron = next((b for b in panel.findChildren(QToolButton, "boton_fila_menu")
-                   if b.text() == "Patrón" and b.property("submenu") is not None), None)
-    assert patron is not None, "SUPERFICIE › CREAR no tiene Patrón"
-    assert cinta.acciones["patron_circular_3d"] in patron.property("submenu").actions()
-
+    assert not [b for b in panel.findChildren(QToolButton, "boton_fila_menu") if b.text() == "Patrón"]
     abiertos = []
-    cinta.acciones["patron_circular_3d"].triggered.connect(lambda _=False: abiertos.append("patrón"))
-    QTest.mouseClick(patron, Qt.LeftButton)
-    assert patron.property("submenu").isVisible()
-    _clic(patron.property("submenu"), cinta.acciones["patron_circular_3d"])
-    assert abiertos == ["patrón"]
-
     panel = _abrir(cinta)
     simetria = cinta.acciones["simetria_3d"]
     assert any(b.defaultAction() is simetria for b in panel.findChildren(QToolButton, "boton_fila_menu"))
     simetria.triggered.connect(lambda _=False: abiertos.append("simetría"))
     _clic(panel, simetria)
-    assert abiertos == ["patrón", "simetría"]
+    assert abiertos == ["simetría"]
