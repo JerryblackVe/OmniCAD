@@ -348,6 +348,8 @@ class OpNervio(_OpCrear):
             raise ErrorOperacion("El nervio se dibuja con curvas de un boceto.")
         cuerpo = _cuerpo_objetivo(estado, ents, self.p)
         prof = ctx.evaluar(self.p["profundidad"]) if self.p["extension"] == "profundidad" else None
+        if prof == 0:
+            raise ErrorOperacion("La profundidad no puede ser 0: poné un valor distinto de cero o elegí «Hasta el siguiente».")
         pull = ent.direccion(_resolver(self.p["direccion_desmoldeo"], estado)) if self.p.get("direccion_desmoldeo") else None
         # Ángulo de desmoldeo vacío = el de la regla de plástico del componente (Fusion: la regla da Draft Angle).
         angulo = str(self.p["angulo_desmoldeo"] or "").strip() or angulo_desmoldeo_plastico(estado, (cuerpo.id,))
@@ -386,6 +388,8 @@ class OpRed(OpNervio):
             raise ErrorOperacion("La red se dibuja con curvas de un boceto.")
         cuerpo = _cuerpo_objetivo(estado, ents, self.p)
         prof = ctx.evaluar(self.p["profundidad"]) if self.p["extension"] == "profundidad" else None
+        if prof == 0:
+            raise ErrorOperacion("La profundidad no puede ser 0: poné un valor distinto de cero o elegí «Hasta el siguiente».")
         # Ángulo de desmoldeo vacío = el de la regla de plástico del componente (Fusion: la regla da Draft Angle).
         angulo = str(self.p["angulo_desmoldeo"] or "").strip() or angulo_desmoldeo_plastico(estado, (cuerpo.id,))
         # Radio del empalme vacío = el radio nominal de la regla (Fusion: la regla da Nominal Radius y lo usa Web).

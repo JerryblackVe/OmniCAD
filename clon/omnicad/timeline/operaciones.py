@@ -1793,7 +1793,11 @@ class OpRevolucion(_OpConPerfiles):
         br = estado.bocetos.get(self.p.get("boceto"))
         if eje in ("u", "v"):
             return plano.a_3d(0, 0), (plano.u if eje == "u" else plano.v)
-        lid = int(eje)
+        try:
+            lid = int(eje)
+        except (TypeError, ValueError):
+            raise ErrorOperacion(f"«eje» es «u», «v» o el número de una línea del boceto, no «{eje}»: "
+                                 "un eje X, Y o Z va en «eje_ref».") from None
         if br is None or lid not in br.boceto.curvas or br.boceto.curvas[lid].tipo != "linea":
             raise ErrorOperacion("La línea del eje ya no existe en el boceto.")
         (u1, v1), (u2, v2) = br.boceto._extremos_linea(lid)
