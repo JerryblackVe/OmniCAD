@@ -134,15 +134,24 @@ def mostrar(widget):
     widget.show()
 
 
+def _activar_dentro_de_qt(widget):
+    with warnings.catch_warnings():             # obsoleto pero es la única vía sin foco real (probado: los atajos andan)
+        warnings.simplefilter("ignore", DeprecationWarning)
+        QApplication.setActiveWindow(widget)
+
+
 def activar(widget):
-    """Deja la ventana como la activa para los atajos. Visible: foco real de Windows; minimizada: solo dentro de Qt."""
+    """Deja la ventana como la activa para los atajos. Visible: foco real de Windows; minimizada: solo dentro de Qt.
+    B-1383: en Linux sin gestor de ventanas (xvfb) el foco real nunca llega y los atajos de ventana (F5, Ctrl+…) no
+    disparan: si la ventana no quedó activa, se la activa dentro de Qt."""
     if modo_ventana() == "minimizada":
-        with warnings.catch_warnings():             # obsoleto pero es la única vía sin foco real (probado: los atajos andan)
-            warnings.simplefilter("ignore", DeprecationWarning)
-            QApplication.setActiveWindow(widget)
+        _activar_dentro_de_qt(widget)
     else:
         widget.activateWindow()
         widget.raise_()
+        QTest.qWait(100)
+        if QApplication.activeWindow() is None:
+            _activar_dentro_de_qt(widget)
 
 
 def iniciar(doc, ancho=1900, alto=1000):
@@ -161,8 +170,7 @@ def iniciar(doc, ancho=1900, alto=1000):
     v.resize(ancho, alto)
     print(f"[arnés] ventana: {modo_ventana()}", flush=True)
     mostrar(v)
-    if modo_ventana() == "minimizada":
-        activar(v)
+    activar(v)
     QTest.qWait(700)
     v.visor.encuadrar()
     QTest.qWait(250)
