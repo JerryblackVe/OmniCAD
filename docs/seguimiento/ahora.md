@@ -48,7 +48,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | 19 | P-436 | Smart Gizmo (Gerardo 11/12): Aviso de choque o contacto al mover |
 | 22 | UX-6 | Revisión de UI: Aceptar sin selección, Cancelar tras Aplicar, ayuda en Alto contraste, accesibilidad |
 | 23 | P-496 → P-497 | Modo simple («Diseño C», Gerardo 13/12): tarjeta simple, íconos (Parcial: 8 herramientas del Sólido hechas; falta el resto y P-534); después del SDK probado |
-| 24 | P-558 → P-559 → P-560 → P-561 | Recorte para impresión 3D (idea 17, Gerardo 17/12): espacios vacíos, sustentabilidad, .shx, aviso de chapa, chapa, cierre. Un ítem por sesión; no es prioridad 1 |
+| 24 | P-559 → P-560 → P-561 | Recorte para impresión 3D (idea 17, Gerardo 17/12): espacios vacíos, sustentabilidad, .shx, aviso de chapa, chapa, cierre. Un ítem por sesión; no es prioridad 1 |
 | 99 | B-478 → H-121 → B-1077 → H-122 | **Solevación, la última de la cola (Gerardo, 12/12)**: no se toma hasta terminar todo lo demás |
 
 Esperan a E11 en Windows (sin código por ahora): B-48 (caída nativa con la previa en paralelo).

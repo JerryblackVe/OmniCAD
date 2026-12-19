@@ -11,7 +11,7 @@ los editores de diseño: kerning de la fuente (sí / no), inclinación (sesgo), 
 desplazamiento de línea base, capitalización (mayúsculas, minúsculas, título, versalitas), subrayado y
 tachado (simple o doble, con grosor propio) y «sin división» (la caja no parte las líneas).
 
-Fuentes de una línea: tres propias (minúsculas incluidas) y las `.shx` de AutoCAD de usuario (`shx.py`).
+Fuentes de una línea: tres propias (minúsculas incluidas).
 
 `mapa_texto` devuelve dónde cae cada posición del cursor (para escribir y mover el cursor dentro del texto).
 
@@ -25,7 +25,7 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
-EXTENSIONES = (".ttf", ".otf", ".ttc", ".otc", ".shx")
+EXTENSIONES = (".ttf", ".otf", ".ttc", ".otc")
 CARPETAS_EXTRA = []              # carpetas sumadas en tiempo de ejecución (agregar_carpeta)
 ALINEACIONES = ("izq", "centro", "der")
 ANCLAJES = ("base", "arriba", "medio", "abajo")
@@ -113,8 +113,6 @@ def _ruta_cache():
 
 def _registros_de(ruta):
     """Un registro por cada fuente que trae el archivo (las .ttc traen varias)."""
-    if ruta.suffix.lower() == ".shx":
-        return _registro_shx(ruta)
     from fontTools.ttLib import TTCollection, TTFont
     try:
         if ruta.suffix.lower() in (".ttc", ".otc"):
@@ -148,18 +146,6 @@ def _registros_de(ruta):
         for f in fuentes:      # lazy=True deja el archivo abierto: en Windows lo bloquea y pytest avisa (ResourceWarning)
             f.close()
     return salida
-
-
-def _registro_shx(ruta):
-    """Registro de una fuente de una línea .shx (nombre = el del archivo + « SHX»); [] si no se puede leer."""
-    from . import shx
-    try:
-        shx.leer(ruta)
-    except Exception:  # noqa: BLE001 — un .shx malo se ignora, nunca tira el catálogo
-        return []
-    nombre = ruta.stem if ruta.stem.casefold().endswith("shx") else f"{ruta.stem} SHX"
-    return [{"familia": nombre, "estilo": "Regular", "completo": nombre, "ruta": str(ruta), "indice": 0, "peso": 400,
-             "cursiva": False, "ejes": {}, "una_linea": True}]
 
 
 def catalogo(forzar=False):
@@ -338,24 +324,6 @@ class _Perezoso(dict):
     def __missing__(self, clave):
         v = self[clave] = self._crear(clave)
         return v
-
-
-@lru_cache(maxsize=8)
-def _datos_shx(ruta):
-    """Los datos de `_datos` para un archivo .shx de usuario. La altura de mayúscula (`above`) vale 700 unidades de
-    fuente, igual que las fuentes propias; los glifos se arman al pedirlos y los que faltan no se dibujan."""
-    from . import shx
-    f = shx.leer(ruta)
-    k = 700.0 / (f.above or 1)
-
-    def hay(cod):
-        g = f.glifo(cod)
-        if g is None:
-            raise KeyError(cod)
-        return g
-    gs = _Perezoso(lambda c: _GlifoTrazo([[(x * k, y * k) for x, y in t] for t in hay(c)[0]]))
-    hmtx = _Perezoso(lambda c: (hay(c)[1] * k, 0))
-    return _datos_de_trazos({c: c for c in f.codigos()}, hmtx, gs, None)
 
 
 def glifos_faltantes(texto, fuente="Arial", negrita=False, cursiva=False):
@@ -628,11 +596,6 @@ def _fuente_datos(fuente, negrita, cursiva):
         raise ErrorFuente(f"No se encontró la fuente «{fuente}».")
     if reg["ruta"].startswith(_RUTA_TRAZO):
         return _datos_trazo(reg["ruta"][len(_RUTA_TRAZO):])
-    if reg["ruta"].lower().endswith(".shx"):
-        try:
-            return _datos_shx(reg["ruta"])
-        except (OSError, ValueError) as e:
-            raise ErrorFuente(f"No se pudo leer la fuente SHX «{fuente}»: {e}") from e
     peso =(700 if negrita else 400) if "wght" in reg["ejes"] else 0
     return _datos(reg["ruta"], reg["indice"], peso)
 

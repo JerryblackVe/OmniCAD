@@ -160,7 +160,7 @@ Los números de línea son los de `main` al empezar la entrega (70643f37).
 | `superficies.py:2395` | ? | No se pudo engrosar: ¿espesor muy grande? |
 | `superficies.py:2403` | ? | Espesor {abs(espesor):g} mm: probá menos. |
 | `superficies.py:2409` | ? | No se pudo engrosar: probá menos espesor. |
-| `ops_superficie.py:38` | Un texto solo se extruye como superficie con una fuente de una línea (p. ej. «OmniCAD Trazo SHX» o una .shx): este usa «{}». Pa… | Solo fuentes de una línea en superficie. |
+| `ops_superficie.py:38` | Un texto solo se extruye como superficie con una fuente de una línea (p. ej. «OmniCAD Trazo SHX»): este usa «{}». Pa… | Solo fuentes de una línea en superficie. |
 | `ops_superficie.py:96` | La operación generó una superficie degenerada (sin área o inválida): revisá las curvas, la distancia y el ángulo. | Superficie degenerada: revisá las curvas. |
 | `ops_superficie.py:130` | Elegí una cara plana o un plano como inicio de la extrusión. | Elegí una cara plana o un plano de inicio. |
 | `ops_superficie.py:141` | Elegí la cara, el plano o el cuerpo hasta donde llega la extrusión. | Elegí hasta dónde llega la extrusión. |

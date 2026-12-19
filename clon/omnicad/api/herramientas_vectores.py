@@ -48,7 +48,7 @@ def _archivo(path, extensiones, que):
              "carpetas sumadas con add_font_folder), TrueType, OpenType, colecciones y variables. Usá el nombre de "
              "la familia en add_text(font=...); font también acepta la ruta a un .ttf/.otf. Las de un trazo "
              "(single_line, nombre terminado en SHX, como en Fusion) van primero: sus letras son líneas abiertas "
-             "para grabar o marcar, no forman perfiles; hay tres propias (Trazo, Cursiva, Extendida) y las .shx de usuario.")
+             "para grabar o marcar, no forman perfiles; hay tres propias (Trazo, Cursiva, Extendida).")
 def list_fonts(sesion, query: str | None = None, limit: int = 100, include_styles: bool = False):
     """
     query: texto a buscar dentro del nombre de la familia (sin distinguir mayúsculas); vacío = todas.
@@ -78,7 +78,7 @@ def list_fonts(sesion, query: str | None = None, limit: int = 100, include_style
 
 
 @herramienta("add_font_folder", "vectores",
-             "Suma una carpeta de fuentes (.ttf, .otf, .ttc y las de una línea .shx de AutoCAD) a las que ve OmniCAD en "
+             "Suma una carpeta de fuentes (.ttf, .otf y .ttc) a las que ve OmniCAD en "
              "esta sesión. Para que quede fija, definí la variable de entorno OMNICAD_FUENTES con la carpeta.")
 def add_font_folder(sesion, path: str):
     """

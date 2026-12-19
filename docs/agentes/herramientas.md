@@ -2210,7 +2210,7 @@ Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas.
 | [`move_vector_objects_to_group`](#move_vector_objects_to_group) | sí | Cambia la pertenencia de objetos a un grupo personalizado sin moverlos en pantalla; sin grupo los saca a la raíz. |
 | [`delete_vector_objects`](#delete_vector_objects) | sí | Elimina objetos con sus curvas, o solo el contenedor de un grupo personalizado (keep_contents) dejando sus objetos donde estaban. |
 | [`list_fonts`](#list_fonts) | no | Lista las fuentes que puede usar el texto de boceto: todas las instaladas (sistema, usuario y carpetas sumadas con add_font_folder), TrueType, OpenType, colecciones y variables. |
-| [`add_font_folder`](#add_font_folder) | no | Suma una carpeta de fuentes (.ttf, .otf, .ttc y las de una línea .shx de AutoCAD) a las que ve OmniCAD en esta sesión. |
+| [`add_font_folder`](#add_font_folder) | no | Suma una carpeta de fuentes (.ttf, .otf y .ttc) a las que ve OmniCAD en esta sesión. |
 | [`add_text`](#add_text) | sí | Escribe un texto en el boceto (un paso de deshacer). |
 | [`edit_text`](#edit_text) | sí | Cambia un texto existente del boceto (un paso de deshacer): lo que no se pasa queda como estaba. |
 | [`explode_text`](#explode_text) | sí | Desglosa un texto del boceto (Fusion: Explode Text): el texto pasa a ser líneas y splines fijas, que se pueden editar curva por curva. |
@@ -2471,7 +2471,7 @@ Elimina objetos con sus curvas, o solo el contenedor de un grupo personalizado (
 
 ### `list_fonts`
 
-Lista las fuentes que puede usar el texto de boceto: todas las instaladas (sistema, usuario y carpetas sumadas con add_font_folder), TrueType, OpenType, colecciones y variables. Usá el nombre de la familia en add_text(font=...); font también acepta la ruta a un .ttf/.otf. Las de un trazo (single_line, nombre terminado en SHX, como en Fusion) van primero: sus letras son líneas abiertas para grabar o marcar, no forman perfiles; hay tres propias (Trazo, Cursiva, Extendida) y las .shx de usuario.
+Lista las fuentes que puede usar el texto de boceto: todas las instaladas (sistema, usuario y carpetas sumadas con add_font_folder), TrueType, OpenType, colecciones y variables. Usá el nombre de la familia en add_text(font=...); font también acepta la ruta a un .ttf/.otf. Las de un trazo (single_line, nombre terminado en SHX, como en Fusion) van primero: sus letras son líneas abiertas para grabar o marcar, no forman perfiles; hay tres propias (Trazo, Cursiva, Extendida).
 
 - Modifica el documento: no.
 - Parámetros:
@@ -2482,7 +2482,7 @@ Lista las fuentes que puede usar el texto de boceto: todas las instaladas (siste
 
 ### `add_font_folder`
 
-Suma una carpeta de fuentes (.ttf, .otf, .ttc y las de una línea .shx de AutoCAD) a las que ve OmniCAD en esta sesión. Para que quede fija, definí la variable de entorno OMNICAD_FUENTES con la carpeta.
+Suma una carpeta de fuentes (.ttf, .otf y .ttc) a las que ve OmniCAD en esta sesión. Para que quede fija, definí la variable de entorno OMNICAD_FUENTES con la carpeta.
 
 - Modifica el documento: no.
 - Parámetros:
