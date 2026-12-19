@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.81** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.82** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -1590,10 +1590,15 @@ nota = plugin.datos(sesion, valores["pieza"]).get("nota")                       
 - Entra lo que entra en JSON (texto, números, listas, dicts), hasta 1 MiB por destino. `datos` devuelve una copia.
 - Cada plugin tiene su propio lugar (su ID). No es una barrera de seguridad ni un lugar para secretos: el archivo se
   comparte tal cual.
-- Se guarda desde herramientas y acciones, **no** en `ejecutar`. `datos` y `guardar_datos` aceptan también el
-  documento que recibe un evento (`plugin.datos(doc)`, `plugin.guardar_datos(doc, {...})`; ahí `cuerpo` es el id):
-  un evento puede guardar al terminar un gesto (el «soltar» de un trazo, p. ej. el plugin de fábrica Anotaciones),
-  con un paso de deshacer por guardado; en cada «arrastrar» sería un paso por movimiento.
+- Se guarda desde herramientas y acciones, **no** en `ejecutar`. SDK 1.82: `plugin.datos` y `plugin.guardar_datos` aceptan
+  también el documento que recibe un evento (`plugin.guardar_datos(doc, {...})`; ahí `cuerpo` es el id de un cuerpo que
+  existe: otro texto o un id inventado falla con un error claro). **Con el documento solo se guarda al terminar un gesto:
+  desde `puntero` y `tecla`** (el «soltar» de un trazo, p. ej. el plugin de fábrica Anotaciones), con un paso de deshacer
+  por guardado. Desde cualquier otro evento (`paso_agregado`, `documento_abierto`, `cambio_deshecho`…) falla con
+  `ValueError`: ahí el guardado sumaría un paso de deshacer de más, dejaría el archivo recién abierto como modificado o
+  perdería el rehacer. No lo hagas en cada `arrastrar`: sería un paso por movimiento.
+- Límite conocido (plugin aislado): un «soltar» que tarda más de 0,25 s se guarda tarde y el paso puede fundirse con el de
+  la herramienta o acción siguiente; si esa falla, el guardado se deshace con ella. Guardá rápido: lo pesado, antes.
 - Los datos van con el id del cuerpo: se mantienen si el cuerpo se modifica; una copia o un patrón no los hereda y
   insertar o derivar en otro diseño no los lleva.
 - Un agente los lee y escribe con `get_plugin_data` y `set_plugin_data`, también sin el plugin instalado.

@@ -17,6 +17,7 @@ _LOG = logging.getLogger(__name__)
 def _llamar(par, evento, doc, detalle, tarjeta=None):
     """True solo si el manejador devolvió True. Uno que falla se anota y no se queda con nada."""
     nombre, funcion = par
+    sdk._ULTIMO_EVENTO[nombre] = evento
     try:
         return funcion(doc, {**detalle, "tarjeta": tarjeta() if tarjeta else None}) is True
     except Exception:

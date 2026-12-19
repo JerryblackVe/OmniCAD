@@ -9,6 +9,7 @@ from omnicad import api, sdk
 from omnicad.cli import main
 from omnicad.io_archivos import proyecto
 from omnicad.timeline.documento import Documento, ErrorDocumento, datos_plugins_de
+from omnicad.timeline.operaciones import OpPrimitiva
 
 ANOTAR = "plugin_notas__anotar"
 
@@ -98,8 +99,9 @@ def test_fijar_con_formato_un_deshacer_y_sin_cambios_no_hace_nada():
 
 def test_migrar_no_cambia_nada_si_una_migracion_falla_o_devuelve_algo_que_no_es_un_dict():
     doc = Documento()
+    doc.agregar(OpPrimitiva(doc.nuevo_id(), forma="caja", ancho="10 mm", largo="10 mm", alto="10 mm"))
     doc.fijar_datos_de_plugin("p", {"a": 1})
-    doc.fijar_datos_de_plugin("p", {"b": 2}, "c1")
+    doc.fijar_datos_de_plugin("p", {"b": 2}, next(iter(doc.estado_final.cuerpos)))   # el cuerpo tiene que existir (SDK 1.82)
     antes, pasos = json.dumps(doc.datos_plugins, sort_keys=True), len(doc._deshacer)
 
     def falla_en_la_pieza(datos, cuerpo):

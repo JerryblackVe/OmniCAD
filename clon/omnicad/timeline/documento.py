@@ -846,6 +846,11 @@ class Documento:
         de deshacer. `datos`: un dict que entre en JSON. `formato`: el número de formato de los datos del plugin
         (P-519); sin él se conserva el que tenía."""
         nuevo = _json_de_plugin(datos)
+        if cuerpo is not None:      # con documento (un evento) nadie lo validó: texto y de un cuerpo que existe ({} limpia un huérfano)
+            if not isinstance(cuerpo, str):
+                raise ErrorDocumento(f"El cuerpo de los datos de un plugin es su id (texto), llegó {type(cuerpo).__name__}.")
+            if nuevo and cuerpo not in self.estado_final.cuerpos:
+                raise ErrorDocumento(f"No existe el cuerpo «{cuerpo}».")
         antes = self.datos_de_plugin(plugin, cuerpo)
         formato_antes = self.formato_de_datos_de_plugin(plugin)
         formato = formato_antes if formato is None else formato
