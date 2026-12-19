@@ -91,3 +91,56 @@ Revisado: `git diff main...oracle/item/<ID>` de B-1320, B-1326, B-1330, B-1328, 
 - Tope de 10 arranques por minuto; `cerrar()` con la guardia de envío.
 - `paso_lee_archivo` mira dentro de `insertar_diseno` hasta 8 niveles y, más hondo, responde «sí».
 - Un boceto envuelto solo sirve para relieve y grabado; el resto de los pasos lo rechaza con 1 renglón.
+
+## Re-chequeo — 2026-12-19 (`oracle/item/SDK-fable5`, punta `f5a877c5`)
+
+Solo lectura: lo único escrito es esta sección (sin commit). Revisados los 6 commits de arreglo (`131aaee8` M1, `797f2e82` S1, `35ccb968` S6, `dc670b06` S5, `4219bb65` S3, `135b760a` S4) y el merge `f5a877c5`.
+
+**Veredicto: Ship. 0 Must fix.** Queda 1 Should de una línea (R1, el tope de M1 se saltea) y 4 Nice. Ningún arreglo abrió un permiso, una ruta, una ventana entre verificar y usar, ni un camino a la red.
+
+### Cómo se comprobó
+- Windows 11, `clon/.venv/Scripts/python.exe`, árbol de la punta sacado con `git archive` a la carpeta temporal, `PYTHONPATH` a esa copia, `LOCALAPPDATA` temporal y `OMNICAD_SIN_FABRICA=1` (igual que la revisión). El repo no se tocó.
+- Tests en la punta `f5a877c5` (que trae `main` hasta `d3207321`, no el `main` de hoy): `test_b1304_permisos_herramientas`, `test_p516_firma_whl`, `test_plugins_fabrica`, `test_b1327_padre_muerto`, `test_p76_boceto_envuelto` → **78 verdes, 1 salteado, 0 rojos** (antes 71 y 3 rojos).
+- Un guion propio por hallazgo (abajo, «reproducido») y `git show --remerge-diff f5a877c5` para el merge.
+
+### Hallazgo por hallazgo
+
+| Hallazgo | Estado | Caso concreto |
+|---|---|---|
+| M1 · clasificación | **Cerrado** (reproducido) | `nivel("map_to_face")` = `lee`; `test_b1304` verde sobre el merge |
+| M1 · tope de puntos | **A medias** (reproducido) → R1 | 100 001 filas → `INVALID_ARGUMENTS` en 0,19 s. Pero el tope cuenta filas, no números: ver R1 |
+| S1 · publicador | **Cerrado** (reproducido) | Rueda firmada por «Juan», clave de Juan de confianza: edito el `.sig` a `"publicador": "OmniCAD oficial"` → **`invalid`** (antes `trusted`). Juan firma de verdad como «OmniCAD oficial» → `trusted`, name **«Juan»** (el de la lista local). Una firma del formato v1 → `invalid`. `confiar` rechaza nombre vacío |
+| S2 | Sin cambio de código, como se acordó | Fila P-578 en `mejoras.md`; las 6 herramientas de firma siguen en `nunca` para plugins (reproducido) |
+| S3 · PID de OmniCAD | **Cerrado en el camino del venv** (reproducido) | Padre e hijo con el Python del venv; el `getppid()` del hijo es el lanzador, no el padre real. Mato al padre real: sin el PID el hijo sigue vivo a los 8 s; **con el PID muere en 0,2 s** |
+| S3 · PID ajeno | **No se puede matar a otro** (por lectura, `sdk_anfitrion.py:372-399`) | El PID lo arma OmniCAD (`sdk_proceso._argv`, lista de argumentos, sin shell); el plugin no lo elige. El hijo lo abre solo con `SYNCHRONIZE` y lo único que hace es `os._exit(0)` de sí mismo. Un PID equivocado o reusado da, como mucho, un hijo que no se entera (huérfano) o que se va antes. En POSIX el argumento se ignora. La app congelada lo recibe bien: `OmniCAD.py:104` pasa todos los argumentos |
+| S4 | **Cerrado** (reproducido) | Los 2 rojos de Windows ya no están: uno se saltea, el otro no mira el modo en Windows |
+| S5 · NaN/inf | **Cerrado en todos los caminos** (reproducido) | `create_sketch(face_point=[NaN,0,0])` y `[0,inf,0]` → error de 1 renglón, sin boceto. Receta JSON por `apply_recipe` con `"ancla"` = `[NaN, inf]`, `5`, `"abc"`, `[1]`, `{"a":1}`, `[true,"x"]`, `["1","2"]`, `[[1],[2]]` → las 8 dan `OPERATION_FAILED` «El ancla debe ser dos números finitos», el paso se deshace y el documento queda igual (antes el paso quedaba «ok» con el plano en NaN). Un `.omnicad` con el `ancla` cambiada a mano por `[NaN, Infinity]` dentro del ZIP: `open_document` abre con el aviso «Boceto1 [error]: El ancla debe ser dos números finitos», el paso queda en `error` y `get_sketch` da `plane_frame: null`. Por lectura: todo lector del ancla pasa por `_plano_de_cara_asociada` (`operaciones.py:1128`, antes de guardar `envuelto` en `:1310`) o por `hoja_de_cara` (`get_sketch`, `map_to_face`, Repujado), que repite el chequeo |
+| S6 | **Cerrado** (reproducido) | `.sig` de 5000 B, 4000 corchetes, `[]`, `null`, vacío, no UTF-8, `publicador: 5`, publicador con un sustituto suelto, y un `.sig` que es una carpeta, al lado de la rueda **instalada**: `estado_de` = `invalid` y `list_plugins` y `verify_plugin_signature` responden `ok` en los 9 casos; con el de 5000 B y el de corchetes miré además el contenido: `list_plugins` muestra `signature.state = invalid` en `patrones_pro` y `verify_plugin_signature` da `invalid` |
+
+### Merge `f5a877c5`
+- `permisos_plugin.py` (conflicto resuelto a mano): calculé `nivel()` de las 526 herramientas en los dos padres y en el merge. **Ninguna quedó más abierta que en su padre más estricto**: `activate_component`, `set_browser_visibility` y `set_clean_inspection` siguen en `cambia` (en `main` estaban en `lee`); `map_to_face` en `lee`; `ray_hit_bodies`, `simplify_stroke`, `calibrate_canvas` y `edit_canvas` entran con el nivel que traían de `main`.
+- `sdk.py` (conflicto): dos formas de la misma línea; quedó la de `main`, mismo resultado.
+- Cambios que el merge sumó sin que hubiera conflicto, todos para mejor: `isascii()` en `_pid_de_omnicad` y `isinstance(ancla, (list, tuple))` en los dos chequeos de S5 (por eso `ancla=5` da el error claro); el resto son mensajes más cortos. Nada de `sdk_firmas_whl.py` cambió en el merge.
+- Lo que vino de `main` (`ray_hit_bodies`, `simplify_stroke`, el pedido «rayo» con `_exigir("lee")`, `sdk_vista.py`) es lo de la 4.ª revisión: no lo volví a revisar.
+
+### Should fix
+
+**R1 · `map_to_face`: el tope cuenta filas, no puntos — reproducido**
+- Dónde: `api/herramientas_boceto.py:1784-1787`. `len(points)` se mira antes de `reshape(-1, ancho)`, que acepta filas de cualquier largo par.
+- Caso: `points=[[0.0]*4_000_000]` (1 fila) → `ok`, devuelve **2 000 000 de puntos en 6,9 s**. Igual con 100 000 filas de 40 números. Es el cuelgue que M1 quería cortar, con permiso `lee`.
+- Alcance (por lectura, sin medir): no es infinito, porque el mensaje de un plugin tiene tope de 64 MiB (`sdk_codec.TOPE_MENSAJE`); no medí cuántos puntos entran ahí ni cuánto tarda, y lo probé llamando a la API directo, no desde un plugin real. No conté con `TOPE_ATENDER`: no comprobé que corte una llamada que ya está corriendo. Va como Should, igual que el tope de `simplify_stroke` en la 4.ª revisión.
+- Arreglo mínimo: mover el chequeo después del `reshape` y contar `len(pts)` (o exigir que cada fila tenga `ancho` números). Una línea, más un caso en el test que ya existe.
+
+### Nice
+- **S5, largo de `face_point`** (reproducido): `[10, 0]` y `[10, 0, 30, 1]` siguen dando `INTERNAL_ERROR` con el texto de OpenCascade (`gp_Pnt … incompatible constructor arguments`). Falla cerrado y no cambia el documento; falta el `len == 3` → `INVALID_ARGUMENTS`. Era el caso 3 de S5.
+- **S5, finito pero enorme** (reproducido): `"ancla": [1e300, 1e300]` por receta → paso «ok», origen del plano en z = 1e300, se guarda. No rompe nada; conviene acotar `v` a la cara.
+- **S1, lista local con nombre vacío** (reproducido): si `plugins_firmantes.json` se edita a mano con `"name": ""`, `trusted` vuelve a mostrar el nombre del `.sig`. Hace falta escribir en la carpeta de datos del usuario (quien puede eso ya pone el nombre que quiera). `confiar` no lo permite.
+- **S4, texto** (por lectura): la herramienta y el docstring siguen diciendo «solo para su dueño» (`herramientas_plugins.py:609`, `sdk_firmas_whl.py:103`); en Windows vale la carpeta, no el modo. Y de S3: en POSIX el hijo sigue saliendo sin `killpg` (un nieto lanzado con «programas» queda vivo).
+
+### No verificado
+- Linux y macOS (el test de padre muerto se saltea en Windows; la rama POSIX de S3 no cambió).
+- La app congelada (solo leí `OmniCAD.py:102-104`) y un anfitrión real dentro del AppContainer: si `OpenProcess` le falla al hijo confinado, sigue quedando solo el Job Object. **B-1327 sigue Parcial**, como dice el commit.
+- La ventana, la geometría del Repujado, `ruff` y `tests_afectados.py` sobre el merge (corrí 5 archivos de test, no la selección por imports).
+- Si la clave de `cryptography` va en el instalador (pendiente de la revisión, sin cambio).
+- El merge de `f5a877c5` en el `main` de hoy (`abed797f`): el veredicto vale para `f5a877c5`. Sobre ese merge faltan `test_b1304`, la comparación de `nivel()` y `tests_afectados.py --correr`.
+- La fila de este informe en `docs/README.md` ya está (commit `abed797f`): el aviso del encabezado quedó viejo.
