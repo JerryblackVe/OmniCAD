@@ -188,3 +188,40 @@ Solo lectura: lo único escrito es esta sección (sin commit). Revisado `git dif
 - `ruff` y `tests_afectados.py --correr` sobre `ed377868`; Linux y macOS.
 - R2 desde un plugin real (proceso hijo, `TOPE_ATENDER`, si la llamada corre en el hilo de la ventana) y con el mensaje máximo de 64 MiB.
 - P-572 en la ventana (regla 20: falta mirar la captura de Superficie › Crear) y los cambios de `test_api_solido.py` y `test_cobertura_ui_api.py` (no los corrí).
+
+## Re-chequeo 3 — 2026-12-19 (`oracle/item/SDK-R2`, punta `d4a0a94a`; R2 y P-579)
+
+Solo lectura: lo único escrito es esta sección (sin commit). Revisado `git diff main...oracle/item/SDK-R2 -- clon/omnicad clon/tests`, corrido sobre una copia de la rama (`git archive`) con `LOCALAPPDATA` temporal. Las líneas son de la punta de la rama.
+
+**Veredicto: R2 → Ship (queda 1 Should, R3). P-579 → Must fix 1: P-578 deja de ser «Media» con esta pantalla** (o Gerardo decide por escrito dejarlo así).
+
+| Punto | Estado | Caso concreto (reproducido) |
+|---|---|---|
+| R2 · tope antes de `_convertir` (`api/registro.py:289`, `:309-316`) | **Cerrado** para listas planas y de 1 nivel | 5 M de filas `[x, y]` → rechazo en 0,008 s (antes 10,5 s); 1 fila de 4 M y tupla de 5 M → 0 s; dict de 1 nivel con 8 M y 3 M de dicts → rechazados |
+| R2 · listas legítimas | Pasan, **sin margen** | 500 000 × 3 = 2 000 000 justos → pasa en 0,95 s (pico +52 MB); 500 001 × 3 → rechazado. Ningún test fija ese borde |
+| R2 · peor caso bajo el tope | Acotado | 2 M de `[]` → 2,1 s; 1 M × 1 → 1,4 s; es por argumento |
+| R2 · `map_to_face` sin `reshape` (`herramientas_boceto.py:1784-1793`) | **Cerrado** | `[[0,0,0],[0,0,0]]` en `to_face`, lista plana, filas desparejas, `None` → `INVALID_ARGUMENTS`; `[]` → `ok` |
+| P-579 · un plugin confía | No puede | `trust_plugin_signer` y `untrust_plugin_signer` siguen en `nunca` (`permisos_plugin.py:102`) |
+| P-579 · nombre contra huella | Bien | Firmante desconocido: la tarjeta dice «firmante desconocido», su nombre solo en el tooltip como «Dice llamarse» y en texto plano (`<b>` no se interpreta). De confianza: el nombre de la lista local |
+
+### Must fix
+**P-578 · un agente confía sin la persona, y ahora queda en verde — reproducido de punta a punta**
+- Rueda firmada por un desconocido → tarjeta «Firma: firmante desconocido». `api.llamar("trust_plugin_signer", {public_key, name: "OmniCAD"})` → `ok`, y la tarjeta pasa a **«Firma: de confianza (OmniCAD)»** en verde, sin ningún clic (`api/herramientas_plugins.py:653-663`, `ui/dialogo_plugins.py:243-256`).
+- La pantalla nueva afirma lo contrario: «un agente no pasa por acá» (`ui/pagina_firmantes.py:22`) y «Quién firma los plugins en los que confiás».
+- Arreglo mínimo: que `trust_plugin_signer` y `untrust_plugin_signer` no escriban la lista y respondan «la persona lo hace en Preferencias › Firmantes» (como `download_plugin`); quedan `list_plugin_signers` y `verify_plugin_signature`. Razón en `docs/brechas_mcp.md`.
+
+### Should fix
+**R3 · el tope no cuenta el anidado de 2 niveles o más, y los errores repiten el argumento entero — reproducido**
+- `sketch_from_spec` (`cambia`) con `[{"type":"spline","points":[[0,1]]*4 M}]` → 6,2 s (2 M → 3,2 s): `_elementos` ve 1 + 2.
+- Con permiso `lee` y 3 M de filas anidadas: `find_snap_points` 2,0 s y mensaje de **36 MB** (`registro.py:304`, `{v!r}`); `motion_study_pose` 2,1 s (`_textos`, `registro.py:338-347`, recorre todo); `suggest_auto_constraints` 2,1 s. Texto de 60 MB en `points` → mensaje de 60 MB (no se escribe a disco).
+- Arreglo: `_elementos` recursivo que cuente solo contenedores y corte al pasar el tope, tope de largo para textos, y recortar el `repr` del mensaje a ~200 letras. Con el mensaje máximo de 64 MiB daría ~8 s (extrapolado).
+
+### Nice
+- Dos firmantes pueden llamarse igual («OmniCAD» dos veces): la lista los distingue por 16 letras de huella, la tarjeta no (huella solo en el tooltip).
+- Un nombre con `<b>` se ve como formato en la pregunta de «Quitar» (`pagina_firmantes.py:121`, `QMessageBox` detecta HTML). Lo escribe quien arma la lista.
+- `"1"*5000` en un `int | None` → `INTERNAL_ERROR` (`registro.py:184`, límite de 4300 dígitos de Python); no nace acá y falla cerrado.
+
+### No verificado
+- Tests de la copia: `test_p579_firmantes_ui`, `test_p76_boceto_envuelto`, `test_p516_firma_whl`, `test_b1304_permisos_herramientas` → 58 verdes. Sin correr: `ruff`, `tests_afectados.py --correr`, `test_api_modificar.py`, Linux y macOS.
+- La pantalla en la ventana real (regla 20: falta la captura de Archivo › Plugins y Preferencias › Firmantes) y la lista de control de `protocolo_ux.md`.
+- R3 desde un plugin real (proceso hijo, hilo de la ventana).
