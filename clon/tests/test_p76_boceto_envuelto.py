@@ -117,6 +117,8 @@ def test_map_to_face_un_plugin_con_lee_la_usa_pero_con_tope_de_puntos(tmp_path):
     r = api.llamar(s, "map_to_face", {"sketch": sk, "points": [[0, 0]] * (TOPE_PUNTOS_MAPA + 1)})
     assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS"
     assert api.llamar(s, "map_to_face", {"sketch": sk, "points": [[0, 0]] * TOPE_PUNTOS_MAPA})["ok"]
+    una_fila = api.llamar(s, "map_to_face", {"sketch": sk, "points": [[0.0] * (2 * (TOPE_PUNTOS_MAPA + 1))]})
+    assert not una_fila["ok"] and una_fila["error_kind"] == "INVALID_ARGUMENTS"      # R1: el tope cuenta puntos, no filas
     a = Anfitrion("x", tmp_path, ("lee",))
     assert a._herramienta({"nombre": "map_to_face", "h": a._objeto(s), "a": a._enc({"sketch": sk, "points": [[1, 1]]})})
 
