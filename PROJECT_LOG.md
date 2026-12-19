@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-19 · B-1058.** Ya resuelto por B-1240: la previa de Combinar con una superficie dice «es superficie: usá Dividir cuerpo». Solo faltaba la prueba en la tarjeta: `test_b1058_combinar_superficie_mensaje`.
 - **2026-12-19 · Arreglos de la 4.ª revisión de Fable (SDK).** S1: `simplify_stroke` tope 10 000 puntos (sierra de 100 000 colgaba 159 s). S4: `calibrate_canvas` y tarjeta rechazan lienzo fuera de 0,001–1e6 mm. S5: doc. Filas B-1310 (S2), B-1346 (S3), B-1347, B-1348. Tests p573/p179.
 - **2026-12-19 · Integración Oracle 2 (PC).** Mergeadas B-1050, B-1035, B-1341, B-1057, B-1264, B-1342 (ex B-1334), P-179, B-1204, pila SDK B-1310/1325/1324/1323; sin push. Renumeradas: gemelos B-1035→B-1343, P-572/573 del lienzo→P-576/577. Arreglos de cruce: permisos de calibrate/edit_canvas, mensajes ≤45, doc de herramientas.
 - **2026-12-18 · P-573 anotaciones en la vista (SDK 1.81).** Color `#RRGGBB`, `alfa`, `Rotulo(letra, fondo)`, `mostrar(fija=True)`, `simplificar_trazo`, `rayo_contra_cuerpos`; MCP `ray_hit_bodies`/`simplify_stroke`; ejemplo `24_anotar`. test_p573_anotaciones 13 OK.
