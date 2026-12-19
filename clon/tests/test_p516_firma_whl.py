@@ -57,6 +57,19 @@ def test_la_firma_de_otra_clave_con_el_mismo_hash_no_vale(entorno, rueda):
     assert sdk_firmas_whl.estado_de(rueda)["state"] == "invalid"
 
 
+def test_el_publicador_va_firmado_y_un_firmante_de_confianza_se_muestra_con_el_nombre_de_tu_lista(entorno, rueda):
+    """S1 (revisión de Fable): cambiar el nombre del .sig no puede hacerse pasar por otro; lo de confianza muestra TU nombre."""
+    pem, publica = _clave(entorno)
+    sdk_firmas_whl.firmar(rueda, pem, "Ana")
+    sig = sdk_firmas_whl.ruta_firma(rueda)
+    datos = json.loads(sig.read_text(encoding="utf-8"))
+    sig.write_text(json.dumps({**datos, "publicador": "Banco Seguro S.A."}), encoding="utf-8")
+    assert sdk_firmas_whl.estado_de(rueda)["state"] == "invalid"
+    sig.write_text(json.dumps(datos), encoding="utf-8")
+    sdk_firmas_whl.confiar(publica, "Mi amiga Ana")
+    assert sdk_firmas_whl.estado_de(rueda)["name"] == "Mi amiga Ana"
+
+
 def test_sin_firma_se_instala_como_siempre(entorno, rueda):
     assert sdk_firmas_whl.estado_de(rueda)["state"] == "unsigned"
     nombre = sdk.instalar_plugin(rueda)

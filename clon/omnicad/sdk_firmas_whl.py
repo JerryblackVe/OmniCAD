@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 SUFIJO = ".sig"
-DOMINIO = b"omnicad-plugin-whl-v1\x00"        # la firma cubre este prefijo y el sha256: no sirve para otra cosa
+DOMINIO = b"omnicad-plugin-whl-v2\x00"        # la firma cubre este prefijo, el sha256 y el publicador: no sirve para otra cosa
 TOPE_FIRMA = 4096
 MENSAJES = {"unsigned": "Sin firma del publicador",
             "trusted": "Firma válida de un firmante de confianza",
@@ -39,8 +39,8 @@ def _ed25519():
     return ed25519, InvalidSignature
 
 
-def _bytes_firmados(sha256_hex):
-    return DOMINIO + bytes.fromhex(sha256_hex)
+def _bytes_firmados(sha256_hex, publicador):
+    return DOMINIO + bytes.fromhex(sha256_hex) + b"\x00" + publicador.encode("utf-8")
 
 
 def estado(datos_rueda, datos_firma, confiables=None):
@@ -66,11 +66,14 @@ def estado(datos_rueda, datos_firma, confiables=None):
         return _resultado("unavailable", f["publicador"], f["clave"])
     try:
         ed25519.Ed25519PublicKey.from_public_bytes(bytes.fromhex(f["clave"])).verify(
-            bytes.fromhex(f["firma"]), _bytes_firmados(f["sha256"]))
+            bytes.fromhex(f["firma"]), _bytes_firmados(f["sha256"], f["publicador"]))
     except (firma_invalida, ValueError):
         return _resultado("invalid", f["publicador"], f["clave"])
-    confiables = {c["public_key"] for c in claves_confiables()} if confiables is None else set(confiables)
-    return _resultado("trusted" if f["clave"] in confiables else "untrusted", f["publicador"], f["clave"])
+    lista = claves_confiables() if confiables is None else [{"public_key": c, "name": None} for c in confiables]
+    propios = {c["public_key"]: c["name"] for c in lista}
+    if f["clave"] in propios:          # de confianza: el nombre es el de TU lista, no el que la rueda dice de sí misma
+        return _resultado("trusted", propios[f["clave"]] or f["publicador"], f["clave"])
+    return _resultado("untrusted", f["publicador"], f["clave"])
 
 
 def estado_de(rueda):
@@ -130,7 +133,7 @@ def firmar(rueda, clave_pem, publicador):
     sha = hashlib.sha256(rueda.read_bytes()).hexdigest()
     publica = _publica_hex(privada)
     datos = {"formato": 1, "algoritmo": "ed25519", "sha256": sha, "publicador": publicador, "clave": publica,
-             "firma": privada.sign(_bytes_firmados(sha)).hex()}
+             "firma": privada.sign(_bytes_firmados(sha, publicador)).hex()}
     sig = ruta_firma(rueda)
     sig.write_text(json.dumps(datos, indent=1) + "\n", encoding="utf-8")
     return {"path": str(sig), "public_key": publica, "fingerprint": huella(publica)}
