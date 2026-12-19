@@ -2657,6 +2657,12 @@ def engrosar_superficie(forma, espesor, *, simetrica=False, tipo="agudo", diferi
             if centrado is not None and geo.solidos(centrado) and _volumen_de_pared(base, centrado, espesor) \
                     and aceptable(centrado):
                 resultado = centrado
+        # B-982: una superficie CERRADA (todas las caras de un cuerpo) con juntas agudas: el kernel da el cuerpo al
+        # revés con cualquier espesor; culpar al espesor engaña, se dice la causa y la salida.
+        if tipo == "agudo" and (resultado is None or not geo.solidos(resultado) or not aceptable(resultado)) \
+                and not _bordes_libres(base):
+            raise geo.ErrorGeometria("No se puede engrosar con esquinas agudas una superficie cerrada (todas las "
+                                     "caras de un cuerpo): el resultado queda al revés. Usá el tipo «redondeado» (o un espesor menor que el radio).")
         if resultado is None or not geo.solidos(resultado):
             fallo = "El engrosado no produjo un sólido." if resultado is not None else "No se pudo engrosar con ese espesor."
             raise geo.ErrorGeometria(fallo)

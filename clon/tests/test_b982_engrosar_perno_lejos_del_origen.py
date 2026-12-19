@@ -24,3 +24,14 @@ def _engrosar(x, espesor):
 @pytest.mark.parametrize("x", [0, 440, 480])
 def test_b982_engrosar_redondeado_igual_en_cualquier_x(x, espesor, volumen):
     assert _engrosar(x, espesor) == pytest.approx(volumen, rel=1e-3)     # ≈ área (832 mm²) × espesor
+
+
+def test_b982_agudo_cerrado_dice_la_causa():
+    """Engrosar agudo todas las caras de un cuerpo cerrado: el mensaje explica la causa, no culpa al espesor."""
+    s = api.Sesion()
+    api.llamar(s, "create_cylinder", dict(height=20, diameter=10, name="Perno"))
+    api.llamar(s, "create_box", dict(length=2, width=12, height=3, z=17, operation="cut", target="Perno"))
+    r = api.llamar(s, "thicken", dict(faces=[f"Perno/F{i}" for i in range(1, 8)], thickness=0.2,
+                                      thicken_type="sharp"))
+    assert not r["ok"]
+    assert "cerrada" in r["mensaje"] and "redondeado" in r["mensaje"] and "probá menos" not in r["mensaje"], r
