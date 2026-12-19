@@ -2244,9 +2244,7 @@ class PanelComando(QFrame):
             if isinstance(e, ErrorSeleccion):
                 self._seleccion_invalida = self.filas_sel[e.campo].boton
                 self._seleccion_invalida.setStyleSheet(f"background: {temas.color('campo_error')};")
-                self.boton_ok.setEnabled(False)
-            elif self.comando.GRIS_SIN_DATOS and isinstance(e, ErrorComando):
-                self.boton_ok.setEnabled(False)
+            self.boton_ok.setEnabled(False)       # B-1178: si no se puede crear el paso, Aceptar queda gris (como Fusion)
             self._mostrar(str(e), tipo="invalido" if isinstance(e, (ErrorSeleccion, ErrorExpresion)) else "instruccion")
             if isinstance(e, ErrorExpresion):
                 self._mostrar_campo_invalido()

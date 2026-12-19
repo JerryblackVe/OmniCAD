@@ -36,7 +36,6 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 | B-1244 | Los tests de personalizar temas leen la carpeta real de temas del usuario: un tema propio los pone en rojo | Abierto | Baja | Apuntar la carpeta de temas a una temporal en los tests | `tests/test_sdk_personalizar.py` | 2026-12-16 |
 | B-1235 | Abrir un archivo guardado con un estilo visual (estilo, entorno o efectos) no lo muestra: la vista sigue con lo de las preferencias hasta que algo vuelva a leer el estado | Abierto | Baja | `_mostrar_documento` no llama a `aplicar_estado_visor`: que al poner un documento a la vista se aplique su `espacios["visor"]` | Prueba suelta (B-1234): `abrir_en_pestana` de un documento con `entorno: luz_calida` y `wireframe` deja `tema` y `sombreado_aristas` | 2026-12-14 |
 | B-1175 | Apariencia › Cancelar deshace incluso el tamaño de texto ya aplicado | Abierto | Baja | Al aplicar con éxito renovar la referencia para Cancelar y probar los otros grupos con previa | `clon/omnicad/ui/preferencias.py:881-883,1743-1757,1817-1827` | 2026-12-12 |
-| B-1178 | Tarjetas › Aceptar sigue activo sin selección obligatoria o con Ancho 0, pero no puede crear el paso (P-209) | Abierto | Media | Distinguir entrada pendiente de valor inválido y vincular el botón a la validez. Probar recuperación al corregir | `clon/omnicad/ui/comando.py:293,538-541,2064-2078`; `ui/comandos/primitivas.py:183-188` | 2026-12-12 |
 | B-1180 | Ayuda › el gris fijo del atajo y del pie no alcanza el contraste requerido en tres temas | Abierto | Baja | Heredar el texto del globo y medir sus fragmentos finales además de la paleta | `clon/omnicad/ui/ventana.py:155,541`; `ui/temas.py:32,248,399` | 2026-12-12 |
 | B-1181 | Ayuda › al reasignar o quitar la tecla de ayuda, los globos y el filtro de menú siguen usando Ctrl+/ | Abierto | Media | Leer la tecla efectiva al mostrar la ayuda y procesar el menú, también cuando no hay tecla | `clon/omnicad/ui/ventana.py:155,265-270,534-562,1247` | 2026-12-12 |
 | B-1200 | Tarjetas › con la ventana chica (1000×640) la tarjeta de Mover nace sobre el centro del visor y tapa las piezas | Abierto | Media | La tarjeta nace en un lateral libre sin tapar lo que se mueve (UX-17) | E11 con mouse real 13/12 (`evidencias/reportes_pc/2026-12-13_mover/pasos.md`); `ui/manipuladores.py`, `ui/comandos/modificar.py` | 2026-12-13 |
@@ -394,12 +393,6 @@ Crítico
 - **Repro (0.4.0, Windows, Qt 6.12.0):** Apariencia, pasar de 100 a 110 %, Aplicar, cambiar a 115 % y Cancelar. Repetir 120 → 130 → 135 % y también sin la última edición.
 - **Esperado / obtenido:** se emite `aplicado` con 110/130 %, pero vuelve a 100/120 %. Aceptar directamente conserva el nuevo valor. `evidencias/revision_ux_2026-12-12/aplicar.json`.
 - **Causa / prueba:** `reject` usa la referencia inicial que `_aplicar` no renueva. Probar Aplicar → edición → Cancelar y comparar con la última confirmación. **Esquive:** Aceptar y volver a abrir para seguir probando.
-
-### B-1178 · Aceptar habilitado sin operación posible
-
-- **Repro (0.4.0, Windows, Qt 6.12.0):** documento nuevo; abrir Extruir, Revolución, Agujero, Barrido, Solevación y Patrón rectangular por separado; pulsar Aceptar sin seleccionar. En Prisma probar Ancho `0`, `-1`, `abc`, `25 mm`.
-- **Esperado / obtenido:** el botón debería esperar la entrada indispensable. En los seis, pulsarlo deja la tarjeta abierta, el mismo aviso y cero pasos. Ancho `0` permite pulsar, tampoco crea nada; `-1` queda habilitado, `abc` sí se marca y bloquea. Dos tamaños. `evidencias/revision_ux_2026-12-12/tarjetas.json`.
-- **Causa / prueba:** `ErrorComando` se trata como instrucción y la desactivación es optativa. Verificar cada transición y la aceptación correcta tras corregir; no confundir cálculo pendiente con dato inválido. **Esquive:** completar la selección o corregir el valor antes de aceptar.
 
 ### B-1180 · Texto secundario de los globos con contraste insuficiente
 
