@@ -10,7 +10,7 @@ la última profundidad si no hay ninguno) y **se guardan dentro del archivo**
 
 - ID del plugin: `anotaciones` · Acciones: `plugin_anotaciones__anotar`,
   `plugin_anotaciones__deshacer`, `plugin_anotaciones__borrar`
-- SDK mínimo: **1.81** · API 2 · Python ≥ 3.12 · Permisos: lee, cambia, datos, eventos
+- SDK mínimo: **1.82** · API 2 · Python ≥ 3.12 · Permisos: lee, cambia, datos, eventos
 - Paquete: `omnicad_plugin_anotaciones-1.0.0-py3-none-any.whl` (solo Python, sin red)
 
 No crea pasos del timeline ni geometría: cada trazo es un paso de deshacer por

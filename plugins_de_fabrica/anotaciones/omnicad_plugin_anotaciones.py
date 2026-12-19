@@ -7,7 +7,7 @@ from weakref import WeakKeyDictionary
 
 from omnicad import sdk, sdk_vista
 
-plugin = sdk.Plugin(2, sdk_minimo="1.81", descripcion="Pincel, resaltador, flecha y texto sobre la vista.")
+plugin = sdk.Plugin(2, sdk_minimo="1.82", descripcion="Pincel, resaltador, flecha y texto sobre la vista.")
 HERRAMIENTAS = {"pincel": "Pincel", "resaltador": "Resaltador", "flecha": "Flecha", "texto": "Texto"}
 TOLERANCIA_PX = 1.5
 TOPE_TRAZOS = sdk_vista.TOPE_DIBUJOS      # la capa admite hasta 1000 dibujos por llamada a `mostrar`
@@ -64,10 +64,12 @@ def _cargar(doc, nota, forzar=False):
     nota.hechos, nota.puntos = hechos, puntos
 
 
-def _guardar(doc, nota):
-    """Guarda los trazos en el archivo (`{}` los borra). Acepta el documento, como `datos`: desde el evento de
+def _guardar(doc, nota, hechos=None):
+    """Guarda los trazos en el archivo (`{}` los borra); `hechos` = la lista a guardar si no es `nota.hechos` (para que
+    un trazo nuevo entre en memoria solo si el guardado anduvo). Acepta el documento, como `datos`: desde el evento de
     puntero no hay sesión (y la de una acción aislada vence al terminar esa llamada)."""
-    plugin.guardar_datos(doc, {"trazos": nota.hechos} if nota.hechos else {})
+    hechos = nota.hechos if hechos is None else hechos
+    plugin.guardar_datos(doc, {"trazos": hechos} if hechos else {})
 
 
 def _puntos_de(hecho):
@@ -219,13 +221,12 @@ def al_puntero(doc, detalle):
                     and nota.puntos + puntos <= TOPE_PUNTOS_TOTAL
                     and len(json.dumps({"trazos": [*nota.hechos, hecho]})) <= TOPE_JSON)   # si no, guardar_datos falla
         if guardado:
+            _guardar(doc, nota, [*nota.hechos, hecho])      # primero el archivo: si falla, la memoria no queda con un trazo que no se guardó
             nota.hechos.append(hecho)
             nota.puntos += puntos
         # al tope el trazo no entra: un renglón en la vista (queda hasta el próximo gesto) en vez de perderlo callado
         lleno = sdk.Rotulo((12, 12), AVISO_TOPE, pantalla=True) if hecho is not None and not guardado else None
         _pintar(doc, lleno)
-        if guardado:
-            _guardar(doc, nota)
     elif tipo == "cancelar":
         nota.trazo = []
         _pintar(doc)

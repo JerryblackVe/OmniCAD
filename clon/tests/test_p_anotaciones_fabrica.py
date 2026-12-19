@@ -13,6 +13,7 @@ from omnicad import api, sdk, sdk_fabrica, sdk_vista  # noqa: E402
 from omnicad.api import registro  # noqa: E402
 from omnicad.nucleo import aislado  # noqa: E402
 from omnicad.timeline import operaciones  # noqa: E402
+from omnicad.timeline.documento import ErrorDocumento  # noqa: E402
 from omnicad.timeline.operaciones import OpPrimitiva  # noqa: E402
 from test_sdk_ejemplos import _llamar  # noqa: E402
 
@@ -202,6 +203,22 @@ def test_un_trazo_que_pasa_el_tope_de_datos_del_archivo_no_entra_y_avisa(cargar)
     _llamar(s, "send_plugin_input", events=_eventos(("presionar", -5, -5), ("arrastrar", 5, 5), ("soltar", 5, 5)))
     assert len(_trazos(s)) == 1
     assert sdk_vista.capas(s.doc)["plugin_anotaciones__vivo"][0].texto == "Tope de anotaciones: borrá alguna"
+
+
+def test_si_el_guardado_falla_el_trazo_no_queda_en_memoria(cargar, monkeypatch):
+    """Primero el archivo, después la memoria: un guardado que falla no deja un trazo «fantasma» que el próximo
+    guardado escribiría de golpe."""
+    s = _caja(api.Sesion())
+    assert _anotar(s, "flecha", "x", "#112233", 3)["notes"] == 0
+    original = s.doc.fijar_datos_de_plugin
+
+    def falla(*a, **k):
+        raise ErrorDocumento("no se pudo guardar")
+
+    monkeypatch.setattr(s.doc, "fijar_datos_de_plugin", falla)
+    _llamar(s, "send_plugin_input", events=_eventos(("presionar", -5, -5), ("arrastrar", 5, 5), ("soltar", 5, 5)))
+    monkeypatch.setattr(s.doc, "fijar_datos_de_plugin", original)
+    assert _anotar(s, "flecha", "x", "#112233", 3)["notes"] == 0 and _trazos(s) == []
 
 
 def _pincel(n):

@@ -33,7 +33,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, MallaDeCa
                         rayo_contra_cuerpos, silueta, simplificar_trazo)
 
 VERSION_API = 2
-VERSION_SDK = "1.81"
+VERSION_SDK = "1.82"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -100,6 +100,8 @@ EVENTOS = ("documento_abierto", "documento_guardado", "paso_agregado", "paso_edi
            "boceto_abierto", "boceto_cambiado", "boceto_cerrado",
            "puntero", "tecla",        # desde SDK 1.22: el manejador devuelve True si se queda con el evento
            "arranque", "antes_de_guardar", "exportado", "recalculo_terminado")                       # desde SDK 1.48
+_ULTIMO_EVENTO = {}      # id del plugin → último evento que se le entregó (guardar con el documento solo vale tras un gesto)
+EVENTOS_DE_GESTO = ("puntero", "tecla")
 _MANEJADORES = {evento: [] for evento in EVENTOS}   # evento → [(id del plugin, función)]; «temporizador:N» se suma al declararlo
 _ULTIMO_TEMPORIZADOR = {}   # (evento, id del plugin, función) → reloj (time.monotonic) de la última vez que corrió
 _TOPE_TEMPORIZADOR = (1, 86400)   # segundos entre avisos: de uno por segundo a uno por día
@@ -466,6 +468,7 @@ CAPACIDADES = {
     "geo_mapa_de_cara": "1.78", "malla_de_campo": "1.79", "mosaico_por_fila": "1.80",
     "color_libre_en_dibujos": "1.81", "dibujos_con_alfa": "1.81", "rotulo_con_letra_y_fondo": "1.81",
     "capas_fijas": "1.81", "trazo_simplificado": "1.81", "rayo_contra_cuerpos": "1.81",
+    "guardar_datos_en_gesto": "1.82",
 }
 
 
@@ -714,6 +717,7 @@ def emitir(evento, doc, detalle, solo=None):
     for nombre, funcion in list(manejadores):
         if solo is not None and nombre != solo:
             continue
+        _ULTIMO_EVENTO[nombre] = evento
         try:
             funcion(doc, detalle)
         except Exception:
@@ -806,6 +810,7 @@ def latido(doc, forzar=False, ahora=None):
             if not forzar and ahora - _ULTIMO_TEMPORIZADOR.setdefault(clave, ahora) < segundos:
                 continue
             _ULTIMO_TEMPORIZADOR[clave] = ahora
+            _ULTIMO_EVENTO[nombre] = evento
             corridos += 1
             try:
                 funcion(doc, None)
@@ -1715,8 +1720,14 @@ class Plugin:
         `{}` lo borra. `datos`: un dict que entre en JSON, de hasta 1 MiB. Es un paso de deshacer, viaja con el archivo
         y se conserva aunque el plugin no esté. Se usa en herramientas y acciones, nunca en `ejecutar`. `sesion` puede
         ser también el documento que recibe un evento (como en `datos`); ahí `cuerpo` es el id, y cada guardado es un
-        paso de deshacer: sirve al terminar un gesto (p. ej. el `soltar` de un trazo), no en cada `arrastrar`."""
+        paso de deshacer: sirve al terminar un gesto (p. ej. el `soltar` de un trazo), no en cada `arrastrar`. SDK
+        1.82: con el documento solo vale desde los eventos `puntero` y `tecla`; desde otro (`paso_agregado`,
+        `documento_abierto`, `cambio_deshecho`…) falla con `ValueError`, porque ahí el guardado suma un paso de deshacer
+        de más, deja el archivo recién abierto como modificado o pierde el rehacer."""
         doc, cuerpo = self._doc_y_cuerpo(sesion, cuerpo)
+        evento = _ULTIMO_EVENTO.get(self._id_cargado())
+        if doc is sesion and evento is not None and evento not in EVENTOS_DE_GESTO:
+            raise ValueError(f"Con el documento solo se guarda al terminar un gesto (puntero o tecla), no desde «{evento}».")
         fijar_datos(doc, self._id_cargado(), datos, cuerpo)
 
     def datos_version(self, numero):
