@@ -167,6 +167,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Tarjetas:** con una selección obligatoria sin elegir o un valor que el paso rechaza (por ejemplo Ancho 0), el botón Aceptar queda gris y se enciende al corregirlo.
 - **Bocetos › elipse tangente a un lado prolongado:** una elipse que ya es tangente a la prolongación de las líneas de un polígono se resuelve sin cambios; antes decía «Revisá las últimas restricciones» y movía todo.
 - **Bocetos › Perfil giratorio:** con «Arista recta o eje» ahora se puede elegir un eje del origen o de construcción como eje del giro (antes el clic se ignoraba si el cuerpo, como un barril, no tiene aristas rectas).
 - **Bocetos › figuras con un último clic inválido:** Arco de 3 puntos, Círculo de 3 puntos, Estrella, Línea desde el punto medio, Rectángulo (2 esquinas y desde el centro) y Polígono (inscrito, circunscrito y por arista) avisan del error y conservan los clics ya marcados; antes había que empezar la figura de nuevo.
