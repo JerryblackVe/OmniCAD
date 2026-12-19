@@ -556,7 +556,7 @@ def test_desaislar_y_buscar_en_timeline_tienen_efecto(v):
 def test_p266_cuerpos_navegador_tarjetas_y_menus(v, tmp_path):
     from types import SimpleNamespace
     from omnicad.nucleo import malla as ml
-    from omnicad.ui.comando import ContextoComando, ListaSeleccion, PanelComando, Seleccion, _FilaLista, _FilaSeleccion
+    from omnicad.ui.comando import Comando, ContextoComando, ListaSeleccion, PanelComando, Seleccion, _FilaLista, _FilaSeleccion
     from omnicad.ui.iconos import icono
     from omnicad.ui.navegador import ROL_ICONO, ROL_TIPO
 
@@ -618,7 +618,8 @@ def test_p266_cuerpos_navegador_tarjetas_y_menus(v, tmp_path):
     campo = Seleccion("cuerpos", "Cuerpos", {"cuerpo"}, maximo=None)
     fila = _FilaSeleccion(campo)
     panel = SimpleNamespace(ctx=ContextoComando(v.doc), filas_sel={"cuerpos": fila},
-                            _por_clave={"cuerpos": campo}, valores={}, activa=None)
+                            _por_clave={"cuerpos": campo}, valores={}, activa=None,
+                            comando=Comando())
     hits = [{"ref": {"tipo": "cuerpo", "cuerpo": cid}} for cid in ids]
     for hit, ico in zip(hits, iconos, strict=True):
         panel.valores["cuerpos"] = [hit]
