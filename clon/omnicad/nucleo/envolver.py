@@ -5,14 +5,19 @@ desarrollado: un segmento de la hoja mide en la cara lo mismo (arco = distancia)
 y `y` por el eje. Cono: desarrollo polar con centro en el vértice, `y` sigue la generatriz. Es la herramienta pública de
 `sdk.geo.mapa_de_cara`; la usan también el Repujado envuelto y el boceto sobre una cara curva (`hoja_de_cara`).
 
+Esfera y forma libre (F4) no se desarrollan sin deformar: `MapaEsfera` conserva las distancias medidas desde el ancla
+(proyección acimutal equidistante) y `MapaForma` proyecta según la normal del ancla; los dos dicen cuánto estiran con
+`distorsion`.
+
 Equivale, en Fusion, a dibujar sobre un plano tangente y proyectar/envolver sobre la cara (Emboss › Wrap)."""
 import math
 
 import numpy as np
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.Geom import Geom_ConicalSurface, Geom_CylindricalSurface
-from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder
-from OCP.gp import gp_Ax3, gp_Dir, gp_Pnt
+from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane, GeomAbs_Sphere
+from OCP.TopAbs import TopAbs_REVERSED
+from OCP.gp import gp_Ax3, gp_Dir, gp_Pnt, gp_Vec
 
 from . import geometria as geo
 
@@ -31,7 +36,25 @@ def _envolver(angulos):
     return (np.asarray(angulos, float) + math.pi) % (2 * math.pi) - math.pi
 
 
-class MapaDeCara:
+class _Distorsion:
+    """`distorsion` de todos los mapas (el cilindro y el cono dan 1 en todas partes)."""
+
+    def distorsion(self, puntos, paso=1e-3):
+        """Cuánto estira el mapa en cada punto (x, y) de la hoja: el mayor cambio de escala entre la hoja y la cara, ≥ 1 (1 = las medidas
+        no cambian; 1,1 = una medida de la hoja sale 10 % más corta o más larga en la cara). NaN donde la hoja no cae en la cara."""
+        p = np.atleast_2d(np.asarray(puntos, float))
+        salida = np.empty(len(p))
+        for k, (x, y) in enumerate(p):
+            q = self.a_cara([(x + paso, y), (x - paso, y), (x, y + paso), (x, y - paso)])
+            if not np.isfinite(q).all():
+                salida[k] = math.nan
+                continue
+            s = np.linalg.svd(np.stack([(q[0] - q[1]) / (2 * paso), (q[2] - q[3]) / (2 * paso)], axis=1), compute_uv=False)
+            salida[k] = max(s[0], 1 / max(s[1], 1e-12))
+        return salida if np.ndim(puntos) > 1 else salida[0]
+
+
+class MapaDeCara(_Distorsion):
     """`a_cara(puntos_2d)` lleva puntos (x, y) de la hoja a la cara; `a_hoja(puntos_3d)` hace el camino de vuelta. Los dos aceptan
     un punto o una lista de puntos y devuelven arreglos de numpy. `tipo`: «cilindro» o «cono»; `limite_x`: el ancho (mm, a cada
     lado del ancla) que cabe sin pasar de media vuelta de la cara (más allá, `a_hoja` ya no vuelve al mismo lugar)."""
@@ -99,14 +122,116 @@ class MapaDeCara:
         return salida if np.ndim(puntos) > 1 else salida[0]
 
 
+LIMITE_MM = 1e6      # 1 km: más allá no hay pieza y el kernel da basura
+
+
+class _MapaSuelto(_Distorsion):
+    """Lo común de los mapas que deforman (esfera y forma libre): una hoja tangente en `ancla` con `x` = Z × normal (hacia donde
+    crece x), `y` = normal × x (hacia arriba si la cara no es horizontal). La hoja es la de `plano_hoja()`."""
+
+    def __init__(self, ancla, normal):
+        self.ancla, self.normal = np.asarray(ancla, float), _unitario(normal)
+        x = np.cross((0.0, 0.0, 1.0), self.normal)
+        self.x = _unitario(x) if float(np.linalg.norm(x)) > 1e-9 else np.array([1.0, 0.0, 0.0])
+        self.y = np.cross(self.normal, self.x)
+
+    def plano_hoja(self):
+        return geo.Plano.desde_marco(self.ancla, self.normal, self.x, "Hoja")
+
+
+class MapaEsfera(_MapaSuelto):
+    """Hoja ↔ esfera con la proyección acimutal equidistante centrada en el ancla: lo que se mide desde el ancla (cualquier
+    recta de la hoja que pasa por el origen) mide en la esfera lo mismo; lo demás se estira (más cuanto más lejos). `limite_x` es
+    el radio de la hoja que llega al polo opuesto (π·R); más allá, `a_cara` da NaN."""
+    tipo = "esfera"
+
+    def __init__(self, centro, radio, ancla):
+        self.origen, self.radio = np.asarray(centro, float), float(radio)
+        n = np.asarray(ancla, float) - self.origen
+        super().__init__(self.origen + _unitario(n) * self.radio, n)
+        self.limite_x = math.pi * self.radio
+
+    def a_cara(self, puntos):
+        p = np.atleast_2d(np.asarray(puntos, float))
+        r = np.hypot(p[:, 0], p[:, 1])
+        c = r / self.radio                                          # el ángulo desde el ancla
+        dir_hoja = np.where(r[:, None] > 1e-12, (p[:, :1] * self.x + p[:, 1:] * self.y) / np.maximum(r, 1e-12)[:, None], self.x)
+        salida = self.origen + self.radio * (np.cos(c)[:, None] * self.normal + np.sin(c)[:, None] * dir_hoja)
+        salida[r > self.limite_x + 1e-9] = math.nan
+        return salida if np.ndim(puntos) > 1 else salida[0]
+
+    def a_hoja(self, puntos):
+        rel = np.atleast_2d(np.asarray(puntos, float)) - self.origen
+        coseno = np.clip(rel @ self.normal / np.maximum(np.linalg.norm(rel, axis=1), 1e-12), -1.0, 1.0)
+        c = np.arccos(coseno)
+        lado = np.stack([rel @ self.x, rel @ self.y], axis=1)
+        largo = np.maximum(np.hypot(lado[:, 0], lado[:, 1]), 1e-12)
+        salida = lado / largo[:, None] * (c * self.radio)[:, None]
+        return salida if np.ndim(puntos) > 1 else salida[0]
+
+
+class MapaForma(_MapaSuelto):
+    """Hoja ↔ cara libre (spline, toro, revolución…): la hoja es el plano tangente en el ancla y cada punto sube o baja por la normal
+    del ancla hasta la cara. Las medidas se acortan donde la cara se inclina (`distorsion` las mide); `a_cara` da NaN donde esa
+    recta no toca la cara. No vuelve al mismo lugar si la cara se dobla sobre sí misma (queda la parte más cercana a la hoja)."""
+    tipo = "forma"
+    limite_x = math.inf
+
+    def __init__(self, cara, ancla, normal):
+        super().__init__(ancla, normal)
+        self.cara, self._cortador = cara, None
+
+    def a_cara(self, puntos):
+        from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
+        from OCP.gp import gp_Lin
+        if self._cortador is None:
+            self._cortador = IntCurvesFace_ShapeIntersector()
+            self._cortador.Load(self.cara, 1e-7)
+        p = np.atleast_2d(np.asarray(puntos, float))
+        salida = np.full((len(p), 3), math.nan)
+        direccion = gp_Dir(*self.normal)
+        for k, (x, y) in enumerate(p):
+            q = self.ancla + x * self.x + y * self.y
+            self._cortador.Perform(gp_Lin(gp_Pnt(*q), direccion), -LIMITE_MM, LIMITE_MM)
+            cortes = [(abs(self._cortador.WParameter(i)), i) for i in range(1, self._cortador.NbPnt() + 1)] if self._cortador.IsDone() else []
+            if cortes:
+                salida[k] = _np(self._cortador.Pnt(min(cortes)[1]))
+        return salida if np.ndim(puntos) > 1 else salida[0]
+
+    def a_hoja(self, puntos):
+        rel = np.atleast_2d(np.asarray(puntos, float)) - self.ancla
+        salida = np.stack([rel @ self.x, rel @ self.y], axis=1)
+        return salida if np.ndim(puntos) > 1 else salida[0]
+
+
 def mapa_de_cara(cara, ancla):
-    """El `MapaDeCara` de una cara cilíndrica o cónica con su hoja centrada en `ancla` (el punto 3D más cercano de la cara).
-    `geo.ErrorGeometria` si la cara no es de las dos (esfera y forma libre: `docs/plan_boceto_caras_curvas.md`, F4)."""
+    """El mapa de una cara curva con su hoja centrada en `ancla` (el punto 3D más cercano de la cara): `MapaDeCara` si es un
+    cilindro o un cono (sin deformar), `MapaEsfera` si es una esfera y `MapaForma` para cualquier otra cara curva (F4: estiran,
+    ver `distorsion`). `geo.ErrorGeometria` si la cara es plana."""
     superficie = BRepAdaptor_Surface(cara)
     tipo = superficie.GetType()
+    if tipo == GeomAbs_Plane:
+        raise geo.ErrorGeometria("El mapa de cara sirve para caras curvas: la elegida es plana (ahí la hoja es la misma cara).")
+    try:
+        ancla = np.asarray(ancla, float)
+    except (ValueError, TypeError):
+        ancla = None
+    if ancla is None or ancla.shape != (3,) or not (np.abs(ancla) <= LIMITE_MM).all():      # NaN no pasa el <=
+        raise geo.ErrorGeometria("El ancla: un punto de la cara, 3 números, hasta 1e6.")
+    if tipo == GeomAbs_Sphere:
+        c = superficie.Sphere()
+        centro = _np(c.Location())
+        if float(np.linalg.norm(ancla - centro)) < 1e-9:
+            raise geo.ErrorGeometria("El ancla está en el centro de la esfera: elegí un punto de la cara.")
+        return MapaEsfera(centro, c.Radius(), ancla)
     if tipo not in (GeomAbs_Cylinder, GeomAbs_Cone):
-        raise geo.ErrorGeometria("El mapa de cara sirve para caras cilíndricas o cónicas (la elegida es plana, esférica o libre).")
-    ancla = np.asarray(ancla, float)
+        u, v = _uv_cercano(cara, ancla)
+        p, du, dv = gp_Pnt(), gp_Vec(), gp_Vec()
+        superficie.D1(u, v, p, du, dv)
+        normal = np.cross(_np(du), _np(dv))
+        if float(np.linalg.norm(normal)) < 1e-9:
+            raise geo.ErrorGeometria("La cara no tiene normal en ese punto (es un vértice o un polo): elegí otro punto.")
+        return MapaForma(cara, _np(p), -normal if cara.Orientation() == TopAbs_REVERSED else normal)
     if tipo == GeomAbs_Cylinder:
         c = superficie.Cylinder()
         origen, eje, radio = _np(c.Location()), _np(c.Axis().Direction()), c.Radius()
@@ -128,13 +253,27 @@ def mapa_de_cara(cara, ancla):
     return MapaDeCara("cono", vertice, eje, radial, punto, rho * math.sin(semiangulo), semiangulo)
 
 
-LIMITE_MM = 1e6      # 1 km: más allá no hay pieza y el kernel da basura
-
-
 def ancla_valida(ancla):
     """`[u, v]` de dos números finitos de hasta ±LIMITE_MM (el ancla de una receta a mano puede traer cualquier cosa)."""
     return (isinstance(ancla, (list, tuple)) and len(ancla) == 2
             and all(isinstance(c, (int, float)) and abs(c) <= LIMITE_MM for c in ancla))      # NaN no pasa el <=
+
+
+def _uv_cercano(cara, punto):
+    """(u, v) del punto de la cara (recortada) más cercano a `punto`: la proyección sobre la superficie entera puede caer en la parte
+    que el recorte sacó; entonces se busca contra la cara misma."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+    from OCP.BRepClass import BRepClass_FaceClassifier
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from OCP.TopAbs import TopAbs_OUT
+    from OCP.gp import gp_Pnt2d
+    u, v = ancla_de_cara(cara, punto)
+    if BRepClass_FaceClassifier(cara, gp_Pnt2d(u, v), 1e-7).State() != TopAbs_OUT:
+        return u, v
+    cerca = BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(gp_Pnt(*map(float, punto))).Vertex(), cara)
+    if not cerca.Perform() or cerca.NbSolution() == 0:
+        return u, v
+    return ancla_de_cara(cara, _np(cerca.PointOnShape2(1)))       # el punto más cercano suele estar en una arista: su (u, v) sale de proyectarlo
 
 
 def ancla_de_cara(cara, punto):
@@ -161,7 +300,10 @@ def hoja_de_cara(cara, ancla):
     """El `MapaDeCara` de la cara con su hoja en el ancla `[u, v]` (de `ancla_de_cara`)."""
     if not ancla_valida(ancla):
         raise geo.ErrorGeometria("El ancla: 2 números, hasta 1e6.")
-    p = BRepAdaptor_Surface(cara).Value(float(ancla[0]), float(ancla[1]))
+    superficie = BRepAdaptor_Surface(cara)
+    if superficie.GetType() not in (GeomAbs_Cylinder, GeomAbs_Cone):
+        raise geo.ErrorGeometria("La hoja de un boceto sirve para caras cilíndricas o cónicas (la elegida es plana, esférica o libre).")
+    p = superficie.Value(float(ancla[0]), float(ancla[1]))
     return mapa_de_cara(cara, (p.X(), p.Y(), p.Z()))
 
 

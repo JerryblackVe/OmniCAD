@@ -106,6 +106,7 @@ proyección en cilindro y cono (deforma) · editor curvo por defecto (ver decisi
 ### F4 · Esfera y forma libre (S; decisión 2)
 Mismo gesto con la proyección que ya existe y el aviso «Acá las medidas se estiran» (la esfera no se desenrolla).
 **Listo cuando:** cuadrado 10×10 sobre esfera R=20 da sólido válido y la tarjeta muestra el estiramiento.
+**Hecho (19/12, SDK 1.83, `item/P-543-F4`):** el mapa. `mapa_de_cara` da `MapaEsfera` (proyección acimutal equidistante: lo medido desde el ancla conserva el largo, lo demás se acorta) y `MapaForma` (hoja tangente, cada punto sube por la normal del ancla; NaN donde no toca la cara), los dos con `distorsion(puntos)` (1 = sin estirar) para el aviso; «En cara» de Patrones PRO 1.14.0 lo usa por API. **Falta:** el gesto en «Crear boceto» y el aviso en la tarjeta (Bocetos).
 
 ### F5 · Dibujar directo sobre la curva (L o más; pedida por Gerardo el 2026-12-17)
 Después de F0–F3 (cilindro y cono; no depende de F4). El mouse toca la cara y `a_hoja` lo lleva a la hoja: el

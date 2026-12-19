@@ -26,7 +26,7 @@ posiciones, transformaciones y copias las calcula este plugin.
 | Elegir un **boceto entero** | **No como campo** | No hay tipo `boceto`; sí `perfiles`/`curvas_boceto` del boceto (eso se repite) | `sdk.py:60-61`; entidad `boceto` interna `entidades.py:346-348` |
 | Patrón circular: rotar copias sobre un eje | Sí, con respaldo OCP | Igual que «rotar» arriba; el eje sale de `como_eje` | sonda de rotación OCP real |
 | Trayectoria: punto y tangente a distancia real sobre una curva | Parcial | `geo.longitud` da el largo; punto/tangente no están en `sdk.geo`: respaldo OCP `BRepAdaptor_Curve.Value` muestreando por parámetro y acumulando cuerda (longitud real por suma de segmentos); cadena tangente al elegir con `ampliar="cadena"` | `sdk.py:63,1868-1882` (`ampliar`); sonda: adaptor círculo r10, `GCPnts_UniformAbscissa` y muestreo manual andan |
-| Caras curvas como destino «En cara» | **No** | `cara_plana` solo admite caras planas (`entidad.plano is not None`, `sdk.py:1181-1182`); una cara curva no tiene `como_plano`. Error claro en español | `sdk.py:1181`; README:525 |
+| Caras curvas como destino «En cara» | **Parcial** (1.14.0) | La tarjeta sigue pidiendo `cara_plana`; por API/MCP (`en="cara"`) se resuelve el tipo `cara` y `sdk.geo.mapa_de_cara` (SDK 1.83) da la hoja: rectangular, 2 direcciones, «Dentro» o «Libre». Esfera y forma libre estiran | `test_en_cara_cilindro_sigue_la_curva_y_gira_con_la_cara`, `test_en_cara_esfera_y_forma_libre_dejan_las_copias_en_la_cara` |
 | Contorno de una cara plana (exterior + huecos) | Parcial | No hay extractor en `sdk.geo`: respaldo OCP `BRepClass_FaceClassifier` con el (u,v) del plano (exacto: respeta huecos y el borde cuenta) | sonda real: placa 40×30 con agujero en (13,12): adentro sí, hueco no, borde x=40 sí, afuera no |
 | Recortar copias contra el contorno real | Sí | Prisma de la cara con `geo.extruir([cara], normal, dist, simetrica=True)` + `geo.booleano(copia, prisma, "intersecar")` (geometría real, huecos respetados). Ojo: cortar un sólido con una **cara** como herramienta **falla** en el kernel → se usa intersecar con el prisma | sonda: intersecar caja 20² con prisma 10² → 500 mm³; cara 10² corrida 5 con prisma → bbox recortada `(5,0,0)-(10,10,0)`, válida; `booleano(...,"cortar")` con cara → «La operación 'cortar' falló en el kernel» |
 | Crear un **boceto real** desde una operación de plugin | **No** | El SDK público no da constructor de bocetos para `ejecutar` (solo `sdk.Trazo` para comandos de boceto sobre un boceto existente, `sdk_boceto.py:93`; y «No entran bocetos» en `Compuesta`, README:470). Las ops nativas crean bocetos con internos (`Boceto`, `BocetoResuelto`, `detectar_boceto`: `ops_modificar.py:673-677`), prohibidos acá. Alternativa: «En cara» genera **superficies/sólidos reales recortados** sobre la cara (válidos y usables), no un boceto | `sdk_boceto.py:93-184`; README:470 |
@@ -59,7 +59,7 @@ posiciones, transformaciones y copias las calcula este plugin.
 3. **No se puede crear un boceto real desde `ejecutar` con el SDK público.**
    «En cara» produce superficies/sólidos reales recortados contra el contorno
    (con huecos), no curvas de boceto editables.
-4. **Caras curvas no sirven como destino «En cara»** (solo `cara_plana`).
+4. **Caras curvas como destino «En cara»**: solo por API/MCP (1.14.0); la tarjeta de la ventana no las ofrece todavía.
 5. **Cortar con una cara como herramienta falla** en el kernel; el recorte se
    hace intersecando con el prisma de la cara destino.
 6. **Contorno y punto-en-curva no están en `sdk.geo`**: se resuelven con OCP

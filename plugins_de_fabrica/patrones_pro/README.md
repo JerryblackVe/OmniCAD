@@ -2,7 +2,7 @@
 
 Un paso del timeline que repite lo elegido —cuerpos, caras o
 construcción— en **rectangular** (hasta 4 direcciones), **circular** o por
-**trayectoria**, en el espacio o sobre una **cara plana**. Las copias se prenden
+**trayectoria**, en el espacio o sobre una **cara plana** (o curva, por API). Las copias se prenden
 y apagan tocándolas en el modelo. Motor propio: calcula posiciones y
 transformaciones sin usar el patrón nativo de la app.
 
@@ -17,6 +17,7 @@ La regla está en `pyproject.toml`: cada paquete nuevo lleva número nuevo
 (`plugin_patrones_pro__patron_v1`) **no cambia** con la versión del paquete;
 solo se crea un `patron_v2` si un parámetro ya guardado cambia de significado.
 
+- **1.14.0** — «En cara» acepta también caras curvas (cilindro, cono, esfera y formas libres) por API/MCP (`en="cara"` con la cara curva en `referencia`, patrón rectangular): la grilla se mide sobre la cara y cada copia se traslada a su lugar y se gira para seguirla (con `orientacion="identica"` solo se traslada). Requiere SDK 1.83. En la esfera y la forma libre las medidas se estiran lejos del lugar de la pieza; las copias que caen fuera de la cara se cuentan en el aviso. «Recortar» y las direcciones 3ª y 4ª siguen solo en caras planas.
 - **1.13.3** — Un corte hecho con Extruir › Cortar y el cuerpo automático ya se repite en las copias (necesita la app con el arreglo de esa referencia).
 - **1.13.2** — Patronar un paso que modifica (agujero, corte, chaflán) ya lo aplica de verdad en las copias al dar Aceptar: antes solo se veía en la previa y las copias quedaban enteras. Límite: si el paso cambia el tamaño exterior de la pieza (un corte que la acorta), sale el aviso «lugar sin pieza».
 - **1.13.1** — Las cajas de valor ya no se montan sobre las flechas. En circular, un plano o una cara plana en Referencia da un aviso claro (como Fusion, el centro es un eje, una arista o una cara redonda); antes las copias giraban en su lugar. El segundo patrón rectangular con un plano reparte sobre el plano, igual que el primero.
@@ -165,7 +166,7 @@ los nativos de la app), así que esas reglas de diseño no aplican acá.
 - La opción de boceto se retiró (pedido): Objetos no acepta perfiles/curvas de
   boceto. En «En cara» las copias salen como superficies/sólidos recortados
   contra el contorno (extruibles por sus caras).
-- «En cara» solo acepta caras planas; las mallas no se repiten.
+- «En cara» con una cara curva (`en="cara"`, solo por API/MCP: la tarjeta sigue pidiendo una cara plana) es rectangular, de dos direcciones, con «Dentro» o «Libre»; las mallas no se repiten.
 - La aprobación del plugin va atada al hash de cada rueda: al actualizar hay
   que volver a aprobarlo en Archivo › Plugins (si no, `list_plugins` lo muestra
   `authorized: false` y la previa en proceso aparte dice «Falta plugin»).

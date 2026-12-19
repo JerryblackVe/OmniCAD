@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins › caras curvas:** un plugin (y un agente) puede repartir piezas sobre una esfera o una cara libre, no solo sobre un cilindro o un cono: el mapa de la cara dice cuánto estira cada lugar. Patrones PRO ya acepta una cara curva en «En cara» desde la API; la tarjeta de la ventana todavía no.
 - **Modo simple › nombres de todos los días:** cada herramienta común tiene un segundo nombre fácil (Extruir = «Dar altura», Empalme = «Redondear un borde», Chaflán = «Biselar», Combinar = «Combinar piezas»…). Se encuentra escribiéndolo en la caja de herramientas (S) y aparece en el globo del botón; el nombre de siempre sigue igual.
 - **Modo simple › tarjetas y panel con dibujos:** en modo simple, la caja de herramientas (S) abre como «¿Qué querés hacer?» con un dibujo y un verbo por herramienta (Dar altura, Redondear un borde, Biselar…), cada tarjeta muestra «antes → después» con una frase de qué hace, y los botones de la cinta muestran el resultado en vez de un símbolo. El modo experto queda como estaba.
 - **Capas del boceto terminado:** en el menú del boceto del navegador, «Ocultar perfil», «Mostrar cota», «Ocultar las geometrías proyectadas» y «Ocultar geometrías de construcción» ya funcionan sin abrir el editor: se guardan con el documento y el visor dibuja (o quita) el relleno, las cotas con su valor, lo proyectado y la construcción; el menú dice «Mostrar» u «Ocultar» según cómo está.

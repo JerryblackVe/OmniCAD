@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.82** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.83** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -326,8 +326,16 @@ Para una cara **cilíndrica o cónica** hay algo más corto y que conserva las m
 (SDK 1.78, capacidad `geo_mapa_de_cara`) da un mapa entre una hoja plana (x, y en mm, con su origen en `ancla`, un punto de la
 cara) y la cara: `mapa.a_cara(puntos_2d)` lleva puntos de la hoja a la cara y `mapa.a_hoja(puntos_3d)` los trae de vuelta, y un
 segmento de la hoja mide en la cara lo mismo. `mapa.limite_x` es el ancho (mm, a cada lado del ancla) que cabe sin pasar de
-media vuelta. En un cilindro `x` corre por la circunferencia e `y` por el eje; en un cono, `y` sigue la generatriz. La esfera y
-la forma libre no tienen mapa (error claro): ahí sirve la proyección de arriba.
+media vuelta. En un cilindro `x` corre por la circunferencia e `y` por el eje; en un cono, `y` sigue la generatriz.
+
+**Esfera y forma libre** (SDK 1.83, capacidad `geo_mapa_de_cara_curva`): la misma función da un mapa que **estira**, porque esas
+caras no se desarrollan en un plano. `mapa.tipo` dice cuál es (`"cilindro"`, `"cono"`, `"esfera"` o `"forma"`) y `mapa.distorsion(puntos_2d)`
+cuánto estira en cada punto (1 = nada; 1,1 = una medida cambia 10 %). En la **esfera** lo que se mide desde el ancla (rectas de la hoja
+que pasan por el origen) conserva su largo y lo demás se acorta más cuanto más lejos del ancla; `a_cara` da `NaN` pasado el polo
+opuesto (`limite_x` = π·R). En una **forma libre** (spline, toro, revolución) la hoja es el plano tangente en el ancla y cada punto sube
+por la normal del ancla hasta la cara (las medidas se acortan donde la cara se inclina); `a_cara` da `NaN` donde esa recta no toca la
+cara y, si la cara se dobla sobre sí misma, queda el punto más cercano a la hoja. Sin la capacidad (un SDK viejo) esas dos caras dan un error claro.
+Una cara plana da error en los dos casos: ahí la hoja es la misma cara.
 
 Un patrón de puntos sobre un cilindro (probado en `tests/test_p76_boceto_envuelto.py`, F3 del plan de caras curvas):
 
@@ -338,7 +346,8 @@ puntos = mapa.a_cara(hoja)                                  # 12 puntos sobre el
 ```
 
 Un boceto sobre una cara curva y su texto (`create_sketch` con la cara en `plane`, `add_text`, `extrude`) ya es un relieve o un
-grabado envuelto; la tarjeta «En cara» de Patrones PRO sigue pidiendo una cara plana.
+grabado envuelto (cilindro y cono). «En cara» de Patrones PRO (`en="cara"` con una cara curva en `referencia`, rectangular) usa este mismo
+mapa: cada copia se traslada a su lugar de la hoja y se gira para seguir la cara (con `orientacion="identica"`, solo se traslada).
 
 Para pasar de un punto a las coordenadas (u, v) de cualquier cara está `GeomAPI_ProjectPointOnSurf(gp_Pnt(*punto),
 BRep_Tool.Surface_s(cara))` (`LowerDistanceParameters()` da `u, v`; `Value(i)` el punto más cercano). Un lado de la
