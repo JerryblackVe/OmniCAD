@@ -1,6 +1,7 @@
 """P-516: firma opcional de un plugin .whl (Ed25519 sobre su sha256, en `<rueda>.whl.sig`): válida, alterada, ajena y sin firma."""
 import json
 import shutil
+import sys
 
 import pytest
 
@@ -109,7 +110,9 @@ def test_la_clave_privada_no_se_pisa(entorno):
     antes = pem.read_bytes()
     with pytest.raises(FileExistsError):
         sdk_firmas_whl.generar_clave(pem)
-    assert pem.read_bytes() == antes and (pem.stat().st_mode & 0o077) == 0
+    assert pem.read_bytes() == antes
+    if sys.platform != "win32":              # Windows no tiene modos POSIX (0o600): ahí vale la ACL de la carpeta del usuario
+        assert (pem.stat().st_mode & 0o077) == 0
 
 
 def test_la_lista_de_confianza_rechaza_claves_mal_formadas_y_se_puede_quitar(entorno):
