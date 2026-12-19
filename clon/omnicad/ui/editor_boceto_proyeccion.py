@@ -179,7 +179,7 @@ class LienzoProyeccionMixin:
         """Estado de la tarjeta de Incluir 3D, Perfil giratorio e Isoparamétrica: lista lo elegido; Aceptar lo agrega."""
         h = self.herramienta
         if h == "perfil_giratorio" and self.opciones["eje_giro"] == "arista" and self._eje_giro is None:
-            e["resultado"] = "Elegí una arista recta como eje del giro."
+            e["resultado"] = "Elegí el eje: arista recta o eje."
         elif not self._elegidos_proy:
             e["resultado"] = {"incluir_3d": "Elegí aristas, caras o vértices del modelo.",
                               "perfil_giratorio": "Elegí aristas, caras o cuerpos del modelo.",
@@ -267,7 +267,7 @@ class LienzoProyeccionMixin:
         from ..timeline import entidades as ent
         if self.opciones["eje_giro"] == "arista":
             if self._eje_giro is None:
-                raise ErrorBoceto("Elegí una arista recta como eje del giro.")
+                raise ErrorBoceto("Elegí el eje: arista recta o eje.")
             return self._eje_giro
         ref = {"tipo": "eje", "id": self.opciones["eje_giro"]}
         return ent.como_eje(ent.resolver(ref, self.estado_referencias())), ref
@@ -442,7 +442,7 @@ class LienzoProyeccionMixin:
             return {"cuerpo", "cara", "arista", "vertice"}
         if h == "incluir_3d" or (h == "perfil_giratorio" and self.opciones["eje_giro"] == "arista"
                                  and self._eje_giro is None):
-            return {"arista", "cara", "vertice"} if h == "incluir_3d" else {"arista"}
+            return {"arista", "cara", "vertice"} if h == "incluir_3d" else {"arista", "eje"}   # B-619d: un eje también vale
         if h == "isoparametrica":
             return {"cara"}
         if self.opciones["filtro_proyectar"] == "cuerpos" and h != "perfil_giratorio":
@@ -472,7 +472,7 @@ class LienzoProyeccionMixin:
             if (self.herramienta == "perfil_giratorio"
                     and self.opciones.get("eje_giro") == "arista"
                     and self._eje_giro is None):
-                self.mensaje.emit("Hacé clic en una arista recta del modelo.")
+                self.mensaje.emit("Hacé clic en una arista recta o un eje del modelo.")
             else:
                 self.mensaje.emit("Hacé clic en una arista, una cara o un cuerpo del modelo.")
             return
@@ -488,10 +488,20 @@ class LienzoProyeccionMixin:
         if self._revincular is not None:
             return self._revincular_con(forma, ref)
         if h == "perfil_giratorio" and self.opciones["eje_giro"] == "arista" and self._eje_giro is None:
+            if info.get("tipo") == "eje":                         # B-619d: eje del origen o de construcción
+                from ..timeline import entidades as ent
+                try:
+                    self._eje_giro = (ent.como_eje(ent.resolver(ref, self.estado_referencias())), ref)
+                except ent.ErrorReferencia as e:
+                    self.mensaje.emit(f"Perfil giratorio: {e}")
+                    return False
+                self.mensaje.emit("Perfil giratorio: eje elegido. Ahora clic en lo que se gira.")
+                self._emitir_proyeccion()
+                return True
             from ..nucleo import referencias as refs
             firma = refs.firma_arista(forma) if info.get("tipo", "arista") == "arista" else {}
             if firma.get("geom") != "linea":
-                self.mensaje.emit("Perfil giratorio: el eje tiene que ser una arista recta.")
+                self.mensaje.emit("Perfil giratorio: el eje tiene que ser una arista recta o un eje.")
                 return False
             a, b = (np.array(p, float) for p in firma["extremos"])
             self._eje_giro = ((a, (b - a) / np.linalg.norm(b - a)), ref)

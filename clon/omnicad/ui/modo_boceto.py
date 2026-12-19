@@ -129,7 +129,7 @@ OPCIONES_HERRAMIENTA = {
     "intersecar": [("filtro_proyectar", "Filtro", [("entidades", "Entidades especificadas"), ("cuerpos", "Cuerpos")])],
     "desfase": [("direccion_desfase", "Dirección", [("un", "Un lado"), ("dos", "Dos lados"), ("simetrico", "Simétrico")])],
     "perfil_giratorio": [("eje_giro", "Eje", [("X", "Eje X"), ("Y", "Eje Y"), ("Z", "Eje Z"),
-                                              ("arista", "Arista recta (primer clic)")])],
+                                              ("arista", "Arista recta o eje (primer clic)")])],
     "isoparametrica": [("iso_direccion", "Dirección", [("u", "U"), ("v", "V"), ("both", "Ambas")]),
                        ("iso_tipo", "Distribución", [("unica", "Una (por el punto)"), ("distancia", "Distribuidas por distancia"),
                                              ("cantidad", "Distribuidas por cantidad")])],
