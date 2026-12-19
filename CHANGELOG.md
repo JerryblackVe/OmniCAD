@@ -161,6 +161,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Área y centro de una cara plana con borde curvo:** una tapa plana cuyo borde es una curva libre de muchos tramos (por ejemplo la tapa de una solevación) ya no da un área ni un centro errados (podía dar un área negativa).
 - **Plugins › cortes sin cuerpo elegido:** un plugin ya puede tomar como objeto un paso Extruir › Cortar (o Unir) hecho con el cuerpo automático, por ejemplo para repetirlo en patrón; antes decía que el paso no había dejado cuerpos.
 - **Plugins › paquetes de pip:** `get_plugin_permissions` dice que un plugin instalado con pip corre dentro de OmniCAD, sin proceso aparte ni permisos, y la guía lo avisa.
 - **Plugins › documentación:** el plan, los avisos y la ayuda del SDK ya no dicen que un plugin `.whl` corre sin aislar ni que su aprobación nunca se renueva.
