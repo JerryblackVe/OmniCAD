@@ -138,7 +138,6 @@ Todo lo que figura **no** entra en la cola: tests a OpenCode, prueba de ventana 
 | INSPECCIONAR | Propiedades | `propiedades` | sí (31) | sí (1) | B-172 |
 | INSPECCIONAR | Reparar cuerpo | `reparar_cuerpo` | sí (3) | sí (1) | — |
 | INSPECCIONAR | Revisar geometría | `revisar_geometria` | **no** | sí (1) | — |
-| INSPECCIONAR | Sustainability Insights | `sustentabilidad` | sí (2) | sí (1) | — |
 | MODIFICAR | Alargar | `sk_alargar` | sí (4) | sí (1) | — |
 | MODIFICAR | Cambiar parámetros | `parametros` | sí (105) | sí (4) | — |
 | MODIFICAR | Curva de fusión | `sk_curva_fusion` | sí (3) | sí (1) | — |

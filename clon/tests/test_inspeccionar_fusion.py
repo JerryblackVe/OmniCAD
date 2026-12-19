@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
-"""INSPECCIONAR igual a Fusion (INS-1 a INS-8 y P-25f): opciones nuevas de cálculo, API, documentos viejos, Sustainability
-Insights y los campos nuevos del panel. Números exactos."""
+"""INSPECCIONAR igual a Fusion (INS-1 a INS-8 y P-25f): opciones nuevas de cálculo, API, documentos viejos,
+y los campos nuevos del panel. Números exactos."""
 import io
-import json
 import os
 
 import numpy as np
@@ -12,7 +11,6 @@ from PIL import Image
 from omnicad import api
 from omnicad.nucleo import analisis as an
 from omnicad.nucleo import geometria as geo
-from omnicad.nucleo import sustentabilidad as su
 from omnicad.timeline import analisis_vista as av
 from omnicad.timeline.documento import Documento
 from omnicad.timeline.operaciones import OpPrimitiva
@@ -262,83 +260,6 @@ def test_imagen_con_grupos_de_caras():
     assert np.abs(imagen(s, mesh_face_groups=True) - imagen(s)).mean() > 0.5
 
 
-# ---------------------------------------------------------------- Sustainability Insights (P-25f)
-@pytest.fixture
-def materiales(tmp_path, monkeypatch):
-    ruta = tmp_path / "materiales.json"
-    monkeypatch.setenv(su.VAR_MATERIALES, str(ruta))
-    return ruta
-
-
-def test_estimar_con_cuenta_a_la_vista():
-    e = su.estimar(1_000_000, "Aluminio")                      # 1000 cm³ × 2,70 g/cm³ = 2,7 kg
-    assert e["masa_kg"] == pytest.approx(2.7) and e["co2_kg"] == pytest.approx(2.7 * 9.16) and "ICE" in e["fuente"]
-    with pytest.raises(geo.ErrorGeometria, match="sin|con fuente"):
-        su.estimar(1000, "ASA")
-    with pytest.raises(geo.ErrorGeometria, match="desconocido"):
-        su.estimar(1000, "Unobtainio")
-    with pytest.raises(geo.ErrorGeometria, match="ser > 0"):
-        su.estimar(0, "ABS")
-
-
-def test_todo_factor_de_fabrica_tiene_fuente_o_queda_vacio():
-    for nombre, d in su.MATERIALES.items():
-        assert (d["co2"] is None) == (not d["fuente"]), nombre
-    assert [n for n, d in su.MATERIALES.items() if d["co2"] is None] == ["ASA"]
-
-
-def test_material_cercano():
-    assert su.material_cercano("Aluminio 6061") == "Aluminio"
-    assert su.material_cercano("Acero inoxidable") == "Acero inoxidable"
-    assert su.material_cercano("Madera (pino)") == "" and su.material_cercano(None) == ""
-
-
-def test_materiales_propios_importar_y_exportar(materiales, tmp_path):
-    assert su.definir_material(" Bio ", 2.5, 1.3, "ABS") == "Bio"
-    assert su.estimar(1_000_000, "Bio")["co2_kg"] == pytest.approx(1.3 * 2.5)
-    salida = tmp_path / "salida.json"
-    assert su.exportar_materiales(salida) == 1
-    su.borrar_material("Bio")
-    assert su.materiales_propios() == {}
-    datos = json.loads(salida.read_text(encoding="utf-8"))
-    datos["materiales"]["Malo"] = {"co2": "mucho", "densidad": 1}
-    datos["materiales"]["Raro"] = {"co2": 1, "densidad": 1, "parecido": ["ABS"]}
-    datos["materiales"]["ABS"] = {"co2": 1, "densidad": 1}     # no pisa uno de fábrica
-    salida.write_text(json.dumps(datos), encoding="utf-8")
-    assert su.importar_materiales(salida) == (["Bio"], ["Malo", "Raro", "ABS"])
-    for mal in (("", 1, 1), ("X", 0, 1), ("X", 1, -1), ("ABS", 1, 1), ("X", 1, 1, "Marte"), ("X", float("nan"), 1)):
-        with pytest.raises(geo.ErrorGeometria):
-            su.definir_material(*mal)
-    salida.write_bytes(b"{" * (su.TOPE_IMPORTAR + 1))
-    with pytest.raises(geo.ErrorGeometria, match="grande"):
-        su.importar_materiales(salida)
-
-
-def test_api_de_sustainability(materiales):
-    s, a, b, *_ = dos_cajas()
-    falla(s, "estimate_carbon_footprint", body=a)                  # sin material físico ni material
-    ok(s, "set_material", bodies=[a], material="Aluminio 6061")
-    r = ok(s, "estimate_carbon_footprint", body=a)
-    assert r["estimate"] is True and r["material"] == "Aluminio" and r["volume_mm3"] == pytest.approx(6000)
-    assert r["mass_kg"] == pytest.approx(0.0162) and r["co2_kg"] == pytest.approx(0.0162 * 9.16, abs=1e-6) and "ICE" in r["source"]
-    assert ok(s, "estimate_carbon_footprint", body=a, stock_volume=12000)["co2_kg"] == pytest.approx(r["co2_kg"] * 2, abs=1e-5)
-    assert ok(s, "estimate_carbon_footprint", body=a, stock_body=b)["volume_mm3"] == pytest.approx(1000)
-    r2 = ok(s, "estimate_carbon_footprint", body=a, region="Sudamérica", country="Argentina")
-    assert r2["co2_kg"] == r["co2_kg"] and r2["country"] == "Argentina"
-    falla(s, "estimate_carbon_footprint", body=a, stock_volume=1, stock_body=b)
-    falla(s, "estimate_carbon_footprint", body=a, region="Atlántida")
-    falla(s, "estimate_carbon_footprint", body=a, region="Asia", country="Argentina")
-    falla(s, "estimate_carbon_footprint", body=a, country="Argentina")
-    falla(s, "estimate_carbon_footprint", body=a, material="ASA")
-    lista = ok(s, "manage_carbon_materials")
-    assert len(lista["materials"]) == 13 and set(lista["regions"]) == set(su.REGIONES)
-    ok(s, "manage_carbon_materials", action="add", name="Bio", co2_per_kg=2, density=1, similar_to="ABS")
-    assert ok(s, "estimate_carbon_footprint", body=a, material="Bio")["mass_kg"] == pytest.approx(0.006)
-    ok(s, "manage_carbon_materials", action="remove", name="Bio")
-    falla(s, "manage_carbon_materials", action="remove", name="Bio")
-    falla(s, "manage_carbon_materials", action="export")
-
-
 def test_preferencia_de_unidades_secundarias():
     s = api.Sesion()
     claves = {p["key"]: p for p in ok(s, "get_preferences", keys=["medir/secundarias"])["preferences"]}
@@ -366,25 +287,3 @@ def test_deslizador_doble_no_cruza_los_topes(app_qt):
     QTest.mouseMove(d, QPoint(190, medio))                   # lo lleva más allá del otro tope
     QTest.mouseRelease(d, Qt.LeftButton, pos=QPoint(190, medio))
     assert vistos[-1] == (0, pytest.approx(8.0))
-
-
-def test_panel_de_sustainability_textos_y_estimacion(app_qt, materiales):
-    from omnicad.ui.comando import ContextoComando, hit_desde_ref
-    from omnicad.ui.comandos.sustentabilidad import Sustentabilidad
-    doc = Documento()
-    doc.agregar(OpPrimitiva(doc.nuevo_id(), forma="caja", ancho="10", largo="20", alto="30"))
-    cmd, ctx = Sustentabilidad(), ContextoComando(doc)
-    v = {c.clave: c.defecto for c in cmd.campos(ctx)}
-    assert cmd._manufactura(v, ctx).startswith("Seleccione un cuerpo") and cmd._material_cuerpo(v, ctx).startswith("No hay cuerpo")
-    v["cuerpo"] = [hit_desde_ref({"tipo": "cuerpo", "cuerpo": "op1.c1"}, doc.estado_final)]
-    assert cmd._manufactura(v, ctx) == "Pieza sólida" and "Elegí" in cmd._resultado(v, ctx)
-    v["material"] = "aluminio"
-    texto = cmd._resultado(v, ctx)
-    assert "Estimación: 0.148 kg" in texto and "0.0162 kg × 9.16" in texto and "ICE" in texto
-    v.update(material="asa")
-    assert "no tiene factor de CO₂" in cmd._resultado(v, ctx)
-    v.update(material="abs", sobrescritura="manual", stock_volumen="12000")
-    assert "0.0127 kg" in cmd._resultado(v, ctx)
-    doc.estado_final.cuerpos["op1.c1"].tipo = "malla"
-    assert "no es un sólido" in cmd._resultado(dict(v, sobrescritura="no"), ctx)
-    assert cmd.aplicar(v, ctx) is None and len(doc.operaciones) == 1

@@ -2294,9 +2294,17 @@ def clase_de_paso(d):
         raise
 
 
+# P-559: tipos de paso que OmniCAD ya no tiene (recorte para impresión 3D): un proyecto viejo que los usa lo dice claro
+# en vez de «versión más nueva». Chapa metálica: los 8 tipos de `ops_chapa`.
+TIPOS_QUITADOS = {t: "chapa metálica" for t in ("pestana", "dobladillo", "plegar", "desplegar", "patron_plano",
+                                                  "convertir_chapa", "desgarro", "unir_plegando")}
+
+
 def operacion_desde_dict(d):
     clase = clase_de_paso(d)
     if clase is None:
+        if d["tipo"] in TIPOS_QUITADOS:
+            raise ErrorOperacion(f"Tipo de operación quitado: {d['tipo']}")
         raise ErrorOperacion(f"Tipo de operación desconocido: {d['tipo']}")
     exigir_nombre(d.get("nombre"))
     params = copy.deepcopy(d.get("params", {}))

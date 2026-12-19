@@ -24,7 +24,6 @@ Especificación de PLA-1 a PLA-14 y EXT-1 a EXT-4. El estado vive solo en `docs/
 | Entramado volumétrico | `reticula_volumetrica`: 7 de 9 formas | A medias | SOL-22 |
 | Valores predefinidos | `preajustes_ui.py` | Hecho | PLA-14 |
 | Consejos de diseño | `consejos_diseno` | Hecho | — |
-| Sustainability Insights | `sustentabilidad` | Hecho | H-55 (mejora) |
 | Duplicar con uniones | Está en ENSAMBLAR e INSERTAR | Hecho | — |
 | Insertar malla, componente, derivación, SVG, DXF | Hechos | Hecho | — |
 | McMaster, TraceParts, pieza de fabricante | No | Bloqueado | P-25g2 |

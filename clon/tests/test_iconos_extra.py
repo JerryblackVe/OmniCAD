@@ -30,7 +30,7 @@ SECCIONES = {
                   "eje_dos_puntos", "eje_arista", "punto_vertice", "punto_dos_aristas", "punto_tres_planos",
                   "punto_centro", "punto_arista_plano", "punto_ruta"],
     "INSPECCIONAR": ["interferencia", "curvatura_peine", "cebra", "mapa_entorno", "mapa_desviacion", "angulo_desmoldeo",
-                     "mapa_curvatura", "isocurva", "accesibilidad", "radio_minimo", "seccion", "centro_masa", "sustentabilidad",
+                     "mapa_curvatura", "isocurva", "accesibilidad", "radio_minimo", "seccion", "centro_masa",
                      "colores_componente", "revisar_geometria", "reparar_cuerpo", "buscar_similares"],
     "PLÁSTICO": ["regla_plastico", "reglas_plastico", "consejos_diseno", "apoyo", "patron_geometrico"],
     "INSERTAR": ["calcomania", "insertar_svg", "insertar_dxf", "vectorizar_imagen", "insertar_malla", "insertar_componente", "fijacion"],

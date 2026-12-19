@@ -320,7 +320,6 @@ CATALOGO = {
     'sup_toroide': ('Toroide de superficie', ''),
     'sup_tuberia': ('Tubería de superficie', ''),
     'suprimir': ('Suprimir', 'Del'),
-    'sustentabilidad': ('Sustainability Insights', ''),
     'toroide': ('Toroide', ''),
     'tuberia': ('Tubería', ''),
     'union': ('Unión', 'J'),

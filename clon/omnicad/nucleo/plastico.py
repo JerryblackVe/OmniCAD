@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 
 from . import geometria as geo
-from .chapa import escribir_biblioteca_json, leer_biblioteca_json
+from .biblioteca_json import escribir_biblioteca_json, leer_biblioteca_json
 
 VAR_REGLAS = "OMNICAD_REGLAS_PLASTICO"      # otra ruta para el .json (pruebas, carpeta compartida)
 REGLA_DEFECTO = "ABS 2 mm"

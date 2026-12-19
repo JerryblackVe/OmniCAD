@@ -367,7 +367,6 @@ Abierto 2.
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
 | H-75 | Cuerpos negros planos y letras negras invisibles sobre placas negras | Abierto | Media | Probar reflejo de entorno o luz mínima y comparar con Fusion. | clon/omnicad/ui/visor3d.py (LUZ_AMBIENTE, LUZ_BRILLO, GL_SPECULAR) | 2026-11-05 |
-| H-55 | Sustainability Insights: la región y el país no cambian el cálculo | Abierto | Media | Sumar la energía de fabricación por región con un factor de red eléctrica con fuente. Hoy el resultado lo avisa. | nucleo/sustentabilidad.py | 2026-11-01 |
 
 ## Mejoras › FreeCAD
 

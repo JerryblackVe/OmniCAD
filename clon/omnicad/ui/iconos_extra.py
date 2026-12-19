@@ -1409,16 +1409,6 @@ def _centro_masa(p):
     p.drawPie(rect, 180 * 16, 90 * 16)
 
 
-def _sustentabilidad(p):
-    hoja = QPainterPath(QPointF(6, 26))
-    hoja.cubicTo(4, 13, 13, 5, 27, 5)
-    hoja.cubicTo(28, 19, 19, 27, 6, 26)
-    p.setPen(QPen(QColor("#2f7d3b"), 1.2))
-    p.setBrush(QColor("#7cc47f"))
-    p.drawPath(hoja)
-    p.drawLine(QPointF(6, 26), QPointF(20, 12))
-
-
 def _colores_componente(p):
     q = _q(16, 9)
     tonos = {(0, 0): "#e74c3c", (10, 0): "#2fa84f", (0, 10): "#f1c40f", (10, 10): "#4a9be0"}
@@ -2702,7 +2692,7 @@ DIBUJOS_EXTRA = {
     "interferencia": _interferencia, "curvatura_peine": _curvatura_peine, "cebra": _cebra,
     "mapa_entorno": _mapa_entorno, "angulo_desmoldeo": _angulo_desmoldeo, "mapa_curvatura": _mapa_curvatura,
     "isocurva": _isocurva, "accesibilidad": _accesibilidad, "radio_minimo": _radio_minimo, "mapa_desviacion": _mapa_desviacion, "seccion": _seccion,
-    "centro_masa": _centro_masa, "sustentabilidad": _sustentabilidad, "colores_componente": _colores_componente,
+    "centro_masa": _centro_masa, "colores_componente": _colores_componente,
     "revisar_geometria": _revisar_geometria, "reparar_cuerpo": _reparar_cuerpo,
     # insertar
     "calcomania": _calcomania,
