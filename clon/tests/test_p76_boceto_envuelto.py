@@ -1,8 +1,10 @@
 """P-76 · F1 de `docs/plan_boceto_caras_curvas.md`: boceto sobre una cara cilíndrica o cónica por MCP/CLI (create_sketch con
 una cara curva, get_sketch.wrapped, map_to_face, extrude = relieve o grabado, create_emboss). Medidas en mm sobre la cara."""
+import json
 import math
 
 import numpy as np
+
 import pytest
 
 from omnicad import api
@@ -178,9 +180,58 @@ def test_r3_el_tope_de_elementos_cuenta_a_cualquier_hondura_el_borde_exacto_y_no
     r = api.llamar(s, "sketch_from_spec", {"entities": [{"type": "spline", "points": [[0, 1]] * 4_000_000}]})
     assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS" and "pasa de" in r["mensaje"]
     assert time.perf_counter() - t0 < 1.5
-    r = api.llamar(s, "map_to_face", {"sketch": "x", "points": "a" * 60_000_000})      # un texto donde va una lista
+    r = api.llamar(s, "map_to_face", {"sketch": "x", "points": "a" * (registro.TOPE_TEXTO_ARGUMENTO + 1)})   # texto donde va una lista
     assert not r["ok"] and "pasa de" in r["mensaje"] and len(r["mensaje"]) < 300
+    r = api.llamar(s, "map_to_face", {"sketch": "x", "points": "a" * 30_000_000})       # cabe en el tope: el error muestra unas letras
+    assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS" and len(r["mensaje"]) < 300
     r = api.llamar(s, "map_to_face", {"sketch": "x", "points": "a" * 5_000})           # chico: el error muestra unas letras
     assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS" and len(r["mensaje"]) < 300
     r = api.llamar(s, "map_to_face", {"sketch": "x", "points": [[1, 2], "b" * 5_000]})
     assert not r["ok"] and len(r["mensaje"]) < 300
+
+
+def test_r3_m1_una_receta_con_un_stl_de_20_mb_se_aplica_y_un_mensaje_enorme_se_recorta(tmp_path):
+    """M1 (re-chequeo 3 de Fable): el tope de texto de 16 M rechazaba una receta real; ahora es el del transporte (64 MiB)."""
+    import numpy as np
+    from omnicad.api import registro
+    assert registro.TOPE_TEXTO_ARGUMENTO == 64 * 1024 * 1024
+    n = 400_000
+    azar = np.random.default_rng(1)
+    tri = np.zeros(n, dtype=[("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")])
+    tri["v"] = azar.random((n, 3, 3)).astype(np.float32)
+    (tmp_path / "g.stl").write_bytes(b"\0" * 80 + np.uint32(n).tobytes() + tri.tobytes())
+    s = api.Sesion()
+    assert api.llamar(s, "insert_file", {"path": str(tmp_path / "g.stl")})["ok"]
+    receta = api.llamar(s, "get_recipe", {})["result"]
+    assert len(json.dumps(receta)) > 18_000_000                    # es la receta grande de verdad
+    otra = api.Sesion()
+    r = api.llamar(otra, "apply_recipe", {"recipe": receta})
+    assert r["ok"] and r["result"]["added_steps"] == 1, r
+    r = api.llamar(otra, "apply_recipe", {"recipe": {"operaciones": [], "x": "a" * 5_000}, "mode": "nada"})
+    assert not r["ok"] and len(r["mensaje"]) <= registro.TOPE_MENSAJE_ERROR + 1
+
+
+def test_r3_s2_textos_no_se_cae_con_anidado_hondo():
+    from omnicad.api import registro
+    hondo = ["hola "]
+    for _ in range(5000):
+        hondo = [hondo, {"k": " chau"}]
+    assert sorted(set(registro._textos(hondo))) == ["chau", "hola"]
+    r = api.llamar(api.Sesion(), "apply_recipe", {"recipe": {"operaciones": hondo}})      # nunca lanza
+    assert r["ok"] is False
+
+
+def test_r3_s1_miles_de_argumentos_desconocidos_o_una_clave_enorme_no_cuelgan_ni_se_vuelcan():
+    import time
+    s = api.Sesion()
+    args = {f"k{i}": 0 for i in range(300_000)}
+    args["x" * 5_000_000] = 1
+    t0 = time.perf_counter()
+    r = api.llamar(s, "get_parameters", args)
+    assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS" and len(r["mensaje"]) <= 2001
+    assert time.perf_counter() - t0 < 2
+
+
+def test_r3_el_recorte_del_mensaje_deja_pasar_la_traza_de_execute_code():
+    from omnicad.api import herramientas_avanzado, registro
+    assert registro.TOPE_MENSAJE_ERROR > herramientas_avanzado._TRAZA_MAXIMA       # no le corta la traza que ya acota

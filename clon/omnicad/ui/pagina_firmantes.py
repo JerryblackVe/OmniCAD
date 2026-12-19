@@ -19,7 +19,8 @@ def _linea(firmante):
 
 
 class DialogoAgregarFirmante(QDialog):
-    """Nombre y clave pública (64 letras) de quien firma. Confiar es decisión de la persona: un agente no pasa por acá."""
+    """Nombre y clave pública (64 letras) de quien firma. Confiar es decisión de la persona: las herramientas del agente no pasan por acá
+    (docs/brechas_mcp.md)."""
 
     def __init__(self, parent=None):
         super().__init__(parent)

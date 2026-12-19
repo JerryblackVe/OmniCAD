@@ -35,6 +35,7 @@ imagen, la CLI en un archivo PNG o base64.
 """
 import difflib
 import inspect
+import itertools
 import math
 import re
 import reprlib
@@ -47,11 +48,13 @@ from typing import Literal, Union
 from .. import deshabilitado
 from .errores import ErrorAPI, error, traducir
 from ..registro_uso.ganchos import error as registrar_error
+from ..sdk_codec import TOPE_MENSAJE
 from ..timeline.documento import CalculoDiferido
 
 # Una lista de 5 M de filas tardaba 10 s en validarse y sumaba 600 MB: un plugin con permiso de lectura no puede colgar la sesión.
 TOPE_ELEMENTOS_ARGUMENTO = 2_000_000
-TOPE_TEXTO_ARGUMENTO = 16_000_000      # letras de un texto (un SVG o un código grandes caben); 60 MB en `points` volvía en el mensaje
+TOPE_TEXTO_ARGUMENTO = TOPE_MENSAJE    # el del transporte: una receta con un STL de 400 000 triángulos pesa 20 MB y es válida
+TOPE_MENSAJE_ERROR = 2000              # letras de un mensaje de error: ningún valor del usuario lo infla
 
 _corto = reprlib.Repr()                 # lo que se muestra de un valor malo: unas letras, no los 60 MB
 _corto.maxstring = _corto.maxother = 100
@@ -281,11 +284,11 @@ def _argumentos(h, args):
     if not isinstance(args, dict):
         raise error("INVALID_ARGUMENTS", "Los argumentos tienen que ser un objeto JSON (dict).", f"Firma: {_firma(h)}")
     validos = list(h.tipos)
-    desconocidos = [k for k in args if k not in h.tipos]
+    desconocidos = [str(k)[:60] for k in itertools.islice((k for k in args if k not in h.tipos), 10)]    # 2 M de claves: solo las 10 primeras
     if desconocidos:
-        parecidos = [f"«{k}» → «{c[0]}»" for k in desconocidos if (c := difflib.get_close_matches(str(k), validos, 1, 0.5))]
+        parecidos = [f"«{k}» → «{c[0]}»" for k in desconocidos if (c := difflib.get_close_matches(k, validos, 1, 0.5))]
         pistas = [f"¿Quisiste decir {', '.join(parecidos)}?"] if parecidos else []     # H-49: body frente a bodies
-        raise error("INVALID_ARGUMENTS", f"Argumentos desconocidos para {h.nombre}: {', '.join(map(str, desconocidos))}.",
+        raise error("INVALID_ARGUMENTS", f"Argumentos desconocidos para {h.nombre}: {', '.join(desconocidos)}.",
                     *pistas, f"Argumentos válidos: {', '.join(validos) or '(ninguno)'}.", f"Firma: {_firma(h)}")
     faltan = [k for k in h.esquema["required"] if k not in args]
     if faltan:
@@ -356,15 +359,16 @@ _CITADO = re.compile(r"'([^']+)'|«([^»]+)»")
 
 
 def _textos(valor):
-    """Los textos de un argumento: él mismo, los de una lista o los valores de un dict (un nivel de anidado extra)."""
-    if isinstance(valor, str):
-        yield valor.strip()
-    elif isinstance(valor, dict):
-        for x in valor.values():
-            yield from _textos(x)
-    elif isinstance(valor, (list, tuple)):
-        for x in valor:
-            yield from _textos(x)
+    """Los textos de un argumento: él mismo y los de sus listas y dicts, a cualquier hondura (sin recursión)."""
+    pendientes = [valor]
+    while pendientes:
+        x = pendientes.pop()
+        if isinstance(x, str):
+            yield x.strip()
+        elif isinstance(x, dict):
+            pendientes.extend(x.values())
+        elif isinstance(x, (list, tuple)):
+            pendientes.extend(x)
 
 
 def _nombrar_argumento(e, kwargs):
@@ -427,4 +431,7 @@ def llamar(sesion, nombre, args=None):
         registrar_error(e, origen="api", comando=nombre if isinstance(nombre, str) and nombre in _CATALOGO else "desconocido")
         if isinstance(e, ErrorAPI):
             _nombrar_argumento(e, kwargs)
-        return traducir(e).a_dict()
+        resultado = traducir(e).a_dict()
+        if len(resultado["mensaje"]) > TOPE_MENSAJE_ERROR:        # un solo lugar para todos los ecos de un valor enorme
+            resultado["mensaje"] = resultado["mensaje"][:TOPE_MENSAJE_ERROR] + "…"
+        return resultado
