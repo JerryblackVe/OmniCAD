@@ -213,7 +213,7 @@ def test_celosia_permite_anclar_y_cambiar_atajo(monkeypatch, tmp_path):
     seccion = "SÓLIDO/CREAR"
     _llamar(s, "set_ribbon_section", section=seccion, tools=["celosia", "extruir"])
     crear = next(f for f in _llamar(s, "get_ribbon", tab="SÓLIDO")["sections"] if f["section"] == seccion)
-    assert crear["tools"][0] == {"command": "celosia", "title": "Celosía"}
+    assert (crear["tools"][0]["command"], crear["tools"][0]["title"]) == ("celosia", "Celosía")
     assert _llamar(s, "reset_ribbon", section=seccion)["changed"] == 0
 
 
