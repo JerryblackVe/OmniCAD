@@ -50,6 +50,20 @@ def _visible_segura(funcion, valores):
         return False
 
 
+def _inicial_de_preferencia(tipo, tipo_campo, extras, defecto):
+    """SDK 1.84: lo que la persona guardó en la preferencia `inicial_de`; sin plugin activo, o con un valor que el campo ya no
+    admite (fuera de `opciones`, o de `minimo`-`maximo` en un entero), queda el de PARAMS."""
+    try:
+        valor = _sdk.preferencias_de(_sdk.id_de_tipo(tipo))[extras["inicial_de"]]
+    except (ValueError, KeyError):
+        return defecto
+    if "opciones" in extras and valor not in extras["opciones"]:
+        return defecto
+    if tipo_campo == "entero" and not extras.get("minimo", 0) <= valor <= extras.get("maximo", 100000):
+        return defecto
+    return valor
+
+
 class _ComandoPlugin(Comando):
     ACEPTAR_A_LA_DERECHA = True
     GRIS_SIN_DATOS = True
@@ -101,6 +115,8 @@ class _ComandoPlugin(Comando):
             clave, etiqueta, tipo, extras = partes_campo(campo)
             paso = extras.get("paso")
             defecto = self._defectos().get(clave)     # un «calculado» no es parámetro
+            if "inicial_de" in extras and ctx.op is None:     # SDK 1.84: al crear arranca con la preferencia, al editar manda el paso
+                defecto = _inicial_de_preferencia(self.CLAVE, tipo, extras, defecto)
             kw = {"ayuda": extras.get("ayuda", ""), "avanzado": a_la_vista.get(paso, 0) >= CAMPOS_VISIBLES}
             if extras.get("oculto"):      # P-527: vive en PARAMS y en `valores`, pero nunca se dibuja
                 kw["visible_si"] = lambda v: False

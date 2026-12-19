@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.83** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.84** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -918,6 +918,16 @@ SDK 1.80 · `por_fila` en un campo `opciones` con `iconos` (capacidad `mosaico_p
 mosaico, entero de 2 a 12 (por defecto 6; si no, error claro). Los íconos miden 49 px: en la tarjeta de 320 px entran 3 por fila con la
 etiqueta a la izquierda y 5 con `etiqueta_arriba=True`; con más, la última columna queda cortada. No cambia lo que ven MCP y CLI (el valor
 sigue siendo la clave).
+
+SDK 1.84 · `inicial_de` en un campo `longitud`, `angulo`, `escalar`, `entero`, `casilla`, `texto` u `opciones` (capacidad
+`valor_inicial_de_preferencia`): la clave de una preferencia del plugin (`plugin.preferencia(...)`). Al **crear** con la
+tarjeta, el campo arranca con lo que la persona guardó en esa preferencia (la calibrada de su impresora, por ejemplo) en
+lugar del valor de `PARAMS`; al **editar** un paso manda lo que ese paso guardó. Si el valor guardado ya no sirve (una
+opción que no está, un entero fuera de `minimo`-`maximo`) o el plugin no está activo, queda el de `PARAMS`. Al cargar se
+comprueba que la preferencia exista, que su valor sea del tipo del campo (número en una medida, `int` en un entero, `bool`
+en una casilla, `str` en un texto u opciones) y que no sea de tipo «secreto» ni «carpeta»: si no, el plugin no carga y el
+error lo dice. Solo cambia con qué valor arranca la tarjeta: MCP y CLI siguen mandando los parámetros que reciben. Un
+campo de `PARAMS` no se llama `nombre` (choca con el de la operación).
 
 - **Mientras la tarjeta está abierta:** `plugin.comando(…, vista=funcion)` (y `plugin.accion(…, vista=funcion)`).
   `funcion(valores, estado)` devuelve los dibujos; las medidas llegan ya en mm y grados (`None` si lo tecleado no

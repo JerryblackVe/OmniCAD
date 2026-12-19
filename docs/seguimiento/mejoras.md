@@ -6,11 +6,10 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 ## Pendientes generales
 
-Abierto 82 · Parcial 39 · Sin verificar 6 · Bloqueado 0.
+Abierto 81 · Parcial 39 · Sin verificar 6 · Bloqueado 0.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
-| P-565 | SDK › la tarjeta de un plugin no puede leer una preferencia al abrir (Cortar y unir arranca con holgura 0,10 fija en vez de la calibrada) | Abierto | Media | Un gancho de SDK para el valor inicial de un campo | `docs/plan_plugin_uniones.md` | 2026-12-18 |
 | P-566 | SDK › con un error de la previa de un plugin, Aceptar queda habilitado y falla recién al aceptar | Abierto | Baja | Que el host deje Aceptar gris con el motivo cuando la vista devuelve error | `docs/plan_plugin_uniones.md` | 2026-12-18 |
 | P-567 | Cortar y unir › falta la vista previa con las partes «separadas un poco», colores por pieza y chaflán de entrada de los conectores | Abierto | Media | Dibujar la previa desplazada y chaflanar la entrada | `docs/plan_plugin_uniones.md` | 2026-12-18 |
 | P-569 | Tarjeta de plugin › el mosaico de íconos (32 px, 6 por fila por defecto) no cabe en el ancho de la tarjeta (~320 px, con la etiqueta a la izquierda): solo se ven 3 columnas y el resto queda tras una barra de desplazamiento horizontal; con `por_fila=4` pasa igual, solo `por_fila` ≤ 3 cabe | Abierto | Media | Ajustar las columnas al ancho disponible (o poner la etiqueta arriba del mosaico) y que `por_fila` sea un tope, no un número fijo | `evidencias/P-568/1_defecto_6_ventana.png` | 2026-12-18 |
