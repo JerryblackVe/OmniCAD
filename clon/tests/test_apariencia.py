@@ -225,3 +225,19 @@ def test_color_de_pantalla_no_sale_en_la_impresion(prefs):
             pieza.pintar(pintor, pantalla=pantalla)
         assert [imagen.pixelColor(x, 2).name() for x in (2, 12)] == tintas
         assert imagen.pixelColor(19, 9).name() == "#ffffff"
+
+
+@pytest.mark.parametrize("antes,aplicado,despues", [(100, 110, 115), (120, 130, 135)])
+def test_b1175_cancelar_tras_aplicar_conserva_el_tamano_aplicado(prefs, antes, aplicado, despues):
+    prefs["interfaz/tamano_pct"] = antes
+    dlg = DialogoPreferencias(prefs, inicial="letras")
+    dlg.controles["interfaz/tamano_pct"].setValue(aplicado)
+    assert dlg._aplicar() and prefs["interfaz/tamano_pct"] == aplicado
+    dlg.controles["interfaz/tamano_pct"].setValue(despues)
+    dlg.reject()
+    assert prefs["interfaz/tamano_pct"] == aplicado
+    dlg2 = DialogoPreferencias(prefs, inicial="letras")          # sin la última edición
+    dlg2.controles["interfaz/tamano_pct"].setValue(aplicado + 5)
+    assert dlg2._aplicar()
+    dlg2.reject()
+    assert prefs["interfaz/tamano_pct"] == aplicado + 5

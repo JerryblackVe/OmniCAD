@@ -35,7 +35,6 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 | B-1243 | `PROJECT_LOG.md` tiene entradas del Registro repetidas (789 líneas distintas aparecen más de una vez) | Abierto | Baja | Dejar una copia de cada una y mover lo viejo a `docs/historial/` | `grep "^- \*\*20" PROJECT_LOG.md \| sort \| uniq -d \| wc -l` | 2026-12-16 |
 | B-1244 | Los tests de personalizar temas leen la carpeta real de temas del usuario: un tema propio los pone en rojo | Abierto | Baja | Apuntar la carpeta de temas a una temporal en los tests | `tests/test_sdk_personalizar.py` | 2026-12-16 |
 | B-1235 | Abrir un archivo guardado con un estilo visual (estilo, entorno o efectos) no lo muestra: la vista sigue con lo de las preferencias hasta que algo vuelva a leer el estado | Abierto | Baja | `_mostrar_documento` no llama a `aplicar_estado_visor`: que al poner un documento a la vista se aplique su `espacios["visor"]` | Prueba suelta (B-1234): `abrir_en_pestana` de un documento con `entorno: luz_calida` y `wireframe` deja `tema` y `sombreado_aristas` | 2026-12-14 |
-| B-1175 | Apariencia › Cancelar deshace incluso el tamaño de texto ya aplicado | Abierto | Baja | Al aplicar con éxito renovar la referencia para Cancelar y probar los otros grupos con previa | `clon/omnicad/ui/preferencias.py:881-883,1743-1757,1817-1827` | 2026-12-12 |
 | B-1178 | Tarjetas › Aceptar sigue activo sin selección obligatoria o con Ancho 0, pero no puede crear el paso (P-209) | Abierto | Media | Distinguir entrada pendiente de valor inválido y vincular el botón a la validez. Probar recuperación al corregir | `clon/omnicad/ui/comando.py:293,538-541,2064-2078`; `ui/comandos/primitivas.py:183-188` | 2026-12-12 |
 | B-1180 | Ayuda › el gris fijo del atajo y del pie no alcanza el contraste requerido en tres temas | Abierto | Baja | Heredar el texto del globo y medir sus fragmentos finales además de la paleta | `clon/omnicad/ui/ventana.py:155,541`; `ui/temas.py:32,248,399` | 2026-12-12 |
 | B-1181 | Ayuda › al reasignar o quitar la tecla de ayuda, los globos y el filtro de menú siguen usando Ctrl+/ | Abierto | Media | Leer la tecla efectiva al mostrar la ayuda y procesar el menú, también cuando no hay tecla | `clon/omnicad/ui/ventana.py:155,265-270,534-562,1247` | 2026-12-12 |
@@ -387,12 +386,6 @@ Crítico
 ### B-398 · La órbita gira fuera del origen en un documento vacío
 
 - **Historia (movida de la fila, 2026-11-13):** **Qué:** Visor › en un documento vacío la cruz de órbita (centro de giro, `visor3d.py` › `primitivas_centro_giro`, en `self.objetivo`) no queda en el origen: la cruz en (640,383) px y el origen en (708,397); la órbita gira alrededor de un punto vacío. En Fusion, Home centra el origen y la órbita gira alrededor de él **Queda:** Objetivo inicial y de Home = (0,0,0) sin geometría; con geometría, el centro de la caja de lo visible; que Ajustar y Home recentren el objetivo Hecho 2026-11-13 (E8). Queda: que Gerardo apruebe (evidencias/b398_2026-11-13/ y la decisión: con geometría, orbitar gira alrededor del centro del modelo aunque se haya desplazado a un detalle); con su OK, borrar la fila. **Evidencia:** Reporte de Gerardo (PC): `evidencias/reportes_pc/2026-11-13_cruz_orbita/` (`cruz_orbita.mp4`, `cruz_fuera_del_origen.jpg`)
-
-### B-1175 · Cancelar revierte un cambio aplicado
-
-- **Repro (0.4.0, Windows, Qt 6.12.0):** Apariencia, pasar de 100 a 110 %, Aplicar, cambiar a 115 % y Cancelar. Repetir 120 → 130 → 135 % y también sin la última edición.
-- **Esperado / obtenido:** se emite `aplicado` con 110/130 %, pero vuelve a 100/120 %. Aceptar directamente conserva el nuevo valor. `evidencias/revision_ux_2026-12-12/aplicar.json`.
-- **Causa / prueba:** `reject` usa la referencia inicial que `_aplicar` no renueva. Probar Aplicar → edición → Cancelar y comparar con la última confirmación. **Esquive:** Aceptar y volver a abrir para seguir probando.
 
 ### B-1178 · Aceptar habilitado sin operación posible
 
