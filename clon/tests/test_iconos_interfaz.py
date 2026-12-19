@@ -66,7 +66,9 @@ def test_menu_aplica_iconos_a_mas_del_80_por_ciento_de_sus_textos(app_qt, monkey
     estado = SimpleNamespace(cuerpos={"cuerpo": None}, componentes={},
                              bocetos={"boceto": SimpleNamespace(perfiles=[])})
     # ASM-9: menu_raiz consulta el componente activo; el Documento real siempre expone este método.
+    # P-23e2: el menú del boceto lee las capas con `doc.propiedad(op_id, clave, defecto)`, como el Documento real.
     ventana = SimpleNamespace(navegador=arbol, doc=SimpleNamespace(estado_final=estado, operaciones=[], propiedades={},
+                                                                   propiedad=lambda op_id, clave, defecto=None: defecto,
                                                                    componente_activo=lambda: ""),
                               modo_boceto=SimpleNamespace(activo=False), ocultos=set(),
                               acciones={clave: QAction(arbol) for clave in ("configurar", "nuevo_dibujo", "grupo_rigido")})
