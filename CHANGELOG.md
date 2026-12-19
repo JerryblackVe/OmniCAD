@@ -188,7 +188,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cinta:** con la ventana chica, el botón que queda de un grupo colapsado (p. ej. Modificar) abre la lista del grupo en vez de ejecutar su primera herramienta.
 - **Tarjetas:** el botón Aceptar apagado (sin perfil, ancho 0, sin selección) ahora se ve gris en todos los temas, no verde como el activo.
 - **Tarjeta de Mover:** con la ventana de menos de 1100 px de ancho la tarjeta mide 300 px y «Más opciones» queda cerrado, y nace del lado que menos tapa la pieza; la cámara no se mueve.
-- **Cinta:** con la ventana chica, un título de grupo que no entra (Configurar, Inspeccionar, Seleccionar) se muestra con una palabra corta del mismo sentido en vez de partido al medio.
+- **Cinta:** con la ventana chica, un título de grupo que no entra (Configurar, Inspeccionar, Seleccionar, Construir, Insertar, Ensamblar) se muestra con una palabra corta del mismo sentido en vez de partido al medio.
 - **Boceto › Redefinir plano:** un boceto hecho sobre una cara (plana o curva) ahora se puede pasar a otro plano; antes avisaba un error y no cambiaba nada.
 - **Parámetros:** el nombre de un parámetro puede tener hasta 100 letras; uno más largo da un aviso claro en vez de quedar guardado.
 - **Caja de herramientas (tecla S, modo simple):** los nombres largos, como «Redondear un borde», se parten en dos renglones en vez de verse cortados. Suma Superficie, Construir e Inspeccionar al panel «¿Qué querés hacer?» (Hacer una lámina, Pegar láminas, Medir distancias…), con su frase en la tarjeta.

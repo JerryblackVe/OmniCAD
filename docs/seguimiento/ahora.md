@@ -15,7 +15,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | sin sesión | B-972 | Unir lento en «paleta lucia»: paso 2 en main sin cambio en la pieza real (Windows); falta descartar vecinos sin mallar la tapa entera |
 | e11-componentes | Mover, prueba con mouse real | Probar todo Mover/copiar con mouse real y vistas (sin código); Fusion + B-1072 y Solevación quedan para el final |
 | plugin-anotaciones | P-580 | Anotaciones v2: botones Pincel/Resaltador/Flecha/Texto en la cinta, dibujar libre, en un plano o en una cara; SDK 1.83 (normal en el rayo) pasa por Fable; test del rótulo |
-| sin sesión | B-1200 + B-1201 | Tarjeta de Mover y cinta con ventana chica: escrito el 13/12, sin commitear ni verificar en `.worktrees/B-1200` (PC); faltan tests y captura de Windows |
+| sin sesión | B-1200 + B-1201 | Tarjeta de Mover y cinta con ventana chica: integrado en main (2ce51b5d, 78d41f0a) con tests en Linux; falta la captura de Windows a 1000 px y letra 150 % (E11) |
 | sin sesión | P-268 (VM limpia) | Espera hardware de Gerardo |
 
 ## Sigue (en orden)

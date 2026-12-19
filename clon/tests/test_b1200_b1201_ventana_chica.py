@@ -6,7 +6,7 @@ from PySide6.QtCore import QEvent, QPointF, QSettings, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication, QToolButton
 from omnicad import api
-from omnicad.ui.cinta import _PanelMenuGrupo
+from omnicad.ui.cinta import CORTOS, _PanelMenuGrupo
 from omnicad.ui.comandos import CATALOGO
 from omnicad.ui.preferencias import Preferencias
 from omnicad.ui.ventana import VentanaPrincipal
@@ -114,11 +114,24 @@ def _titulos(v):
 
 
 def test_b1200b_ningun_titulo_de_grupo_sale_partido_al_medio(ventana):
-    """A 1000 px el nombre largo se cambia por una palabra corta del mismo sentido y nunca queda «CONFI…RAR»."""
-    textos = {t.text() for t in _titulos(ventana)}
-    assert {"AJUSTAR ▾", "MEDIR ▾", "ELEGIR ▾"} <= textos
+    """Con cualquier fuente: lo que se muestra entra en su botón (nunca «CONFI…RAR») y solo queda «▾» si ni la palabra
+    corta entra. No depende de qué palabra salga: eso cambia con la fuente."""
     for t in _titulos(ventana):
-        assert t.text() == "▾" or t.fontMetrics().horizontalAdvance(t.text()) + 14 <= t.width(), t.text()
+        _titulo_bien(t)
+
+
+def _titulo_bien(t):
+    completo = t.property("titulo_completo")
+    entra = lambda texto: t.fontMetrics().horizontalAdvance(texto) + 14 <= t.width()  # noqa: E731
+    assert t.text() in (completo, CORTOS.get(completo), "▾"), t.text()
+    if t.text() == "▾":
+        assert not entra(completo) and not (completo in CORTOS and entra(CORTOS[completo])), completo
+    else:
+        assert entra(t.text()), t.text()
+
+
+def test_b1200c_cada_alias_corto_es_mas_corto_que_su_titulo():
+    assert CORTOS and all(len(c) < len(k) for k, c in CORTOS.items())
 
 
 def test_b1200b_con_letra_150_los_titulos_tampoco_se_parten(ventana):
@@ -131,6 +144,6 @@ def test_b1200b_con_letra_150_los_titulos_tampoco_se_parten(ventana):
         for _ in range(5):
             QApplication.processEvents()
         for t in _titulos(ventana):
-            assert t.text() == "▾" or t.fontMetrics().horizontalAdvance(t.text()) + 14 <= t.width(), t.text()
+            _titulo_bien(t)
     finally:
         app.setFont(fuente)
