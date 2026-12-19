@@ -1394,6 +1394,7 @@ class ModoBoceto(QObject):
         self.lienzo.perdidas = list(getattr((datos or {}).get("op"), "perdidas", []))
         self.lienzo.op_boceto = getattr((datos or {}).get("op"), "id", None)
         self.lienzo.mensaje.connect(lambda t: v.mensaje(t, 7000))
+        self.lienzo.aviso_suave.connect(lambda t: v.mensaje_suave(t, 7000))
         self.lienzo.cambio.connect(self._cambio)
         self.lienzo.seleccion_cambiada.connect(lambda: navegador_boceto.seleccion_editor(self.v))
         self.lienzo.herramienta_cambiada.connect(self._sincronizar_herramienta)

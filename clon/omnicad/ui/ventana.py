@@ -1533,6 +1533,11 @@ class VentanaPrincipal(QMainWindow):
         self._mostrar_estado(texto)
         self._t_mensaje.start(ms)
 
+    def mensaje_suave(self, texto, ms=5000):
+        """Como `mensaje`, pero sin pisar otro que todavía se ve (avisos que nadie pidió)."""
+        if not self._t_mensaje.isActive():
+            self.mensaje(texto, ms)
+
     def info_seleccion(self, texto):
         """Medidas de lo elegido abajo a la derecha, como Fusion ("1 línea de boceto | Longitud: 123.698 mm").
         Con texto vacío vuelve el resumen del documento."""

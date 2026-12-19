@@ -234,6 +234,7 @@ class Lienzo(_LienzoBaseMixin,
         QWidget):
     cambio = Signal()
     mensaje = Signal(str)
+    aviso_suave = Signal(str)   # F5 sin pedirlo: se muestra solo si no hay otro mensaje a la vista (la ventana lo decide)
     herramienta_cambiada = Signal(str)
     texto_en_edicion = Signal()     # se abre el cuadro de un texto (nuevo o ya creado): la paleta muestra sus opciones
     texto_valores = Signal(float, float, float, float, bool)   # altura, interletraje, interlineado, kerning en el cursor y si hay par

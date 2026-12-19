@@ -438,12 +438,18 @@ class LienzoBaseMixin:
         if set(self._redundantes) != self._sobran_avisado:      # el aviso sale una vez por cambio, no en cada edición
             self._sobran_avisado = set(self._redundantes)
             if self._redundantes:
-                self.mensaje.emit(self._texto_sobran(self._redundantes))
+                self.aviso_suave.emit(self._aviso_sobran(self._redundantes))
 
-    def _texto_sobran(self, sobran):
-        nombres = [f"cota {self.b.cotas[i].nombre or TIPOS_COTA[self.b.cotas[i].tipo].lower()}" if i in self.b.cotas
-                   else f"{TIPOS_RESTRICCION[self.b.restricciones[i].tipo].lower()} ({i})" for i in sobran]
-        return f"Sobra (no quita ningún grado de libertad): {', '.join(nombres)}."
+    def _nombres_sobran(self, sobran):
+        return ", ".join(f"cota {self.b.cotas[i].nombre or TIPOS_COTA[self.b.cotas[i].tipo].lower()}" if i in self.b.cotas
+                         else f"{TIPOS_RESTRICCION[self.b.restricciones[i].tipo].lower()} ({i})" for i in sobran)
+
+    def _aviso_sobran(self, sobran):
+        """Aviso de 1 renglón (UX-9, ≤ 60 caracteres); el detalle sale con F5 (`texto_redundantes`)."""
+        if len(sobran) > 1:
+            return f"Sobran {len(sobran)}: borde naranja (F5 dice cuáles)"
+        texto = f"Sobra {self._nombres_sobran(sobran)}"
+        return texto if len(texto) <= 60 else texto[:59] + "…"
 
     def texto_redundantes(self):
         """Boceto bien resuelto pero sobre-definido (no hay contradicción): cuáles restricciones y cotas no quitan ningún
@@ -458,7 +464,7 @@ class LienzoBaseMixin:
             return ""
         self.seleccion = list(sobran)
         self._notificar_seleccion()
-        return f"{self._texto_sobran(sobran)[:-1]}. Quedó elegida: Supr la borra, y el boceto se mantiene igual."
+        return f"Sobra (no quita ningún grado de libertad): {self._nombres_sobran(sobran)}. Quedó elegida: Supr la borra, y el boceto se mantiene igual."
 
     def subrestringidas(self):
         """Buscar subrestringidos (Fusion: Find Under-Constrained): [(id, texto)] de la geometría que todavía se puede
