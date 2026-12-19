@@ -2,6 +2,7 @@
 
 Guía completa para personas e IA: docs/plugins/README.md. `VERSION_API` cambia solo si se rompe algo; `VERSION_SDK`
 sube su segundo número con cada función nueva compatible (un plugin la pide con `Plugin(2, sdk_minimo="1.1")`)."""
+import contextvars
 import json
 import logging
 import math
@@ -914,7 +915,13 @@ def _archivo_permitido(ruta):
     return isinstance(ruta, str) and ruta != "" and _clave_ruta(ruta) in _permitidos()
 
 
+# B-1320: la ruta que pasa un plugin no la eligió la persona: no entra a la lista (que es una sola para todos los plugins).
+_DESDE_PLUGIN = contextvars.ContextVar("desde_plugin", default=False)
+
+
 def _permitir_archivo(ruta):
+    if _DESDE_PLUGIN.get():
+        return
     clave = _clave_ruta(ruta)
     try:
         _escribir_json(_lista_permitidos(), [*[r for r in _permitidos() if r != clave][-999:], clave])
@@ -971,6 +978,21 @@ def _campos_archivo(tipo):
         return ["archivo"]
     declarado = COMANDOS_VISUALES.get(tipo)
     return [c[0] for c in declarado[1] if c[2] == "archivo"] if declarado else []
+
+
+def paso_lee_archivo(tipo, params, nivel=0):
+    """B-1320: ¿este paso lee un archivo de la persona? Sí si un campo «archivo» viene lleno; `insertar_diseno` además
+    recalcula la receta que lleva adentro, y ahí puede ir una derivación (se mira hasta 8 niveles; más hondo, sí)."""
+    if not isinstance(tipo, str) or not isinstance(params, dict):
+        return False
+    if any(params.get(c) for c in _campos_archivo(tipo)):
+        return True
+    receta = params.get("receta") if tipo == "insertar_diseno" else None
+    pasos = receta.get("operaciones") if isinstance(receta, dict) else None
+    if not isinstance(pasos, list):
+        return False
+    return nivel >= 8 or any(isinstance(o, dict) and paso_lee_archivo(o.get("tipo"), o.get("params"), nivel + 1)
+                             for o in pasos)
 
 
 def _permitir_archivos(tipo, params):

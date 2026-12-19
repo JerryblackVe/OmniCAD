@@ -859,7 +859,11 @@ class Anfitrion:
             raise PermisoDenegado(f"«{nombre}» solo borra los dibujos de este plugin: pasá plugin=\"{self._id()}\"")
         if nombre == "apply_recipe":
             args = self._receta_sin_datos_ajenos(sesion, args)
-        resultado = sdk.llamar(sesion, nombre, args)
+        marca = sdk._DESDE_PLUGIN.set(True)        # B-1320: la ruta que pase el plugin no queda «elegida por la persona»
+        try:
+            resultado = sdk.llamar(sesion, nombre, args)
+        finally:
+            sdk._DESDE_PLUGIN.reset(marca)
         if nombre == "get_recipe" and isinstance(resultado, dict) and isinstance(resultado.get("recipe"), dict):
             self._quitar_datos_ajenos(resultado["recipe"])
         return self._enc(resultado)
@@ -924,7 +928,9 @@ class Anfitrion:
 
 def _usa_archivos(nombre, sesion, args):
     """B-1304: `run_operation`, `edit_feature` y `apply_recipe` leen un archivo de la persona si un paso con campo «archivo»
-    (la derivación, o la operación de un plugin) lo trae lleno: ahí piden «archivos» como `insert_derive`."""
+    (la derivación, o la operación de un plugin) lo trae lleno: ahí piden «archivos» como `insert_derive`. B-1320: también
+    si la derivación va dentro de un `insertar_diseno` (`sdk.paso_lee_archivo`) y si es la acción de otro plugin con un
+    campo «archivo» lleno en `values`."""
     from . import sdk
     if not isinstance(args, dict):
         return False
@@ -933,6 +939,12 @@ def _usa_archivos(nombre, sesion, args):
     if nombre in ("add_text", "edit_text", "draw_text_3d"):     # `font` puede ser un nombre de fuente o la ruta de un .ttf
         fuente = args.get("font")
         return isinstance(fuente, str) and (fuente.lower().endswith((".ttf", ".otf", ".ttc")) or "/" in fuente or "\\" in fuente)
+    if nombre.startswith("plugin_"):        # N6: la acción de otro plugin (`requiere`): sus campos «archivo» llenos
+        from .api import registro
+        accion = getattr(getattr(registro._CATALOGO.get(nombre), "funcion", None), "accion", None)
+        valores = args.get("values")
+        return accion is not None and isinstance(valores, dict) and any(
+            sdk.partes_campo(c)[2] == "archivo" and valores.get(sdk.partes_campo(c)[0]) for c in accion.campos)
     if nombre not in ("run_operation", "edit_feature", "apply_recipe"):
         return False
     if nombre == "run_operation":
@@ -948,8 +960,7 @@ def _usa_archivos(nombre, sesion, args):
             receta = receta.get("recipe")
         operaciones = receta.get("operaciones") if isinstance(receta, dict) else None
         pasos = [(o.get("tipo"), o.get("params")) for o in operaciones or [] if isinstance(o, dict)]
-    return any(isinstance(tipo, str) and isinstance(p, dict) and any(p.get(c) for c in sdk._campos_archivo(tipo))
-               for tipo, p in pasos)
+    return any(sdk.paso_lee_archivo(tipo, p) for tipo, p in pasos)
 
 
 def _datos_de(exc):

@@ -7,7 +7,8 @@ sola lista y `tests/test_b1304_permisos_herramientas.py` falla si el catálogo y
 herramienta hay que decidir acá qué puede hacer un plugin con ella.
 
 - LEE: solo mira el documento abierto; pide el permiso «lee».
-- CAMBIA: cambia solo el documento abierto, en un paso de deshacer; pide «cambia».
+- CAMBIA: cambia solo el documento abierto, en un paso de deshacer, o lo que se ve de él (componente activo, qué se muestra,
+  inspección limpia: B-1320); pide «cambia».
 - ARCHIVOS: lee o escribe archivos de la persona o su biblioteca; pide «archivos» y además «lee» o «cambia».
 - NUNCA: toca algo que no es el documento (otras pestañas, otros plugins, preferencias, el asistente, el código de OmniCAD,
   la instalación). Un plugin usa su propia API del SDK para lo suyo.
@@ -15,7 +16,7 @@ herramienta hay que decidir acá qué puede hacer un plugin con ella.
 
 # pide «lee»
 LEE = frozenset("""
-    activate_component analyze_geometry analyze_mesh_features capture_viewport check_geometry check_interference
+    analyze_geometry analyze_mesh_features capture_viewport check_geometry check_interference
     check_printability compare_to_mesh compute_sketch describe_operation describe_plugin_card design_advice
     design_plugins drag_component estimate_carbon_footprint find_edges find_faces find_features
     find_redundant_constraints find_similar_components find_snap_points find_underconstrained fit_tolerance gear_info
@@ -29,13 +30,14 @@ LEE = frozenset("""
     list_plugin_showcase list_plugins list_render_environments list_sheet_metal_rules list_storyboards list_themes
     list_tool_catalog measure_angle measure_distance motion_study motion_study_pose parameter_sweep pick_appearance
     search_help select_bodies select_by_boundary select_by_seed_and_boundary select_entities select_vector_objects
-    set_browser_visibility set_clean_inspection sketch_view suggest_auto_constraints suggest_move_axes thread_info
+    sketch_view suggest_auto_constraints suggest_move_axes thread_info
     validate_vector_objects
 """.split())
 
 # pide «cambia»
 CAMBIA = frozenset("""
-    add_animation_action add_animation_annotation add_constraint add_constraint_3d add_dimension add_dimension_3d
+    activate_component add_animation_action add_animation_annotation add_constraint add_constraint_3d add_dimension
+    add_dimension_3d
     add_drawing_balloon add_drawing_center_mark add_drawing_centerline add_drawing_dimension add_drawing_note
     add_drawing_table add_drawing_text add_drawing_view add_text align_bodies align_vector_objects apply_recipe
     assign_plastic_rule auto_constrain auto_explode bake_graph boolean_operation break_projection_link
@@ -73,7 +75,7 @@ CAMBIA = frozenset("""
     remove_features remove_fillets remove_interference rename rename_storyboard repair_body repair_mesh
     replace_constraint replace_face replace_with_primitive reverse_mesh_normals reverse_storyboard
     reverse_surface_normal revert_position revolve rip run_operation scale_body scale_mesh section_view separate_mesh
-    separate_vector_regions set_animation_camera set_appearance set_body_opacity set_circle_radius
+    separate_vector_regions set_animation_camera set_appearance set_body_opacity set_browser_visibility set_clean_inspection set_circle_radius
     set_component_initial_position set_contact_mode set_document_units set_drawing_sheet set_flat_pattern_view
     set_grid set_home_view set_joint_limits set_line_type set_marker set_material set_object_visibility set_parameter
     set_render_camera set_render_scene set_sheet_metal_rule set_sketch_curve set_vector_object set_view
