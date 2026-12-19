@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Lienzo › Calibrar:** en el menú del lienzo (clic derecho en el navegador) podés marcar dos puntos de la imagen, escribir cuánto miden de verdad y la imagen se escala sola. El menú trae también Editar, Reemplazar archivo de imagen, Cambiar nombre y Crear conjunto de selección, y el lienzo tiene la opción «Mostrar a través».
 - **Plugins de fábrica:** OmniCAD ya trae plugins instalados y activados desde el primer arranque, sin instalar nada; se actualizan, desactivan o eliminan desde Archivo › Plugins como cualquier otro, y lo que decidas se respeta.
 - **Plugins › íconos por fila del mosaico:** un plugin puede elegir cuántos íconos van en cada fila de un mosaico de miniaturas (de 2 a 12; antes siempre 6), así con muchas opciones no quedan íconos cortados.
 - **Plugins › malla pintada con un campo:** un plugin puede dibujar sobre el modelo una malla de triángulos coloreada según un valor por punto (tensiones, temperaturas), de azul a rojo, con una leyenda del rango abajo a la derecha de la vista; una malla de 100 000 triángulos se arma en unos 15 ms.

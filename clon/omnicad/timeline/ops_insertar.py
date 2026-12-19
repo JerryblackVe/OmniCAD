@@ -24,7 +24,7 @@ class OpLienzo(Operacion):
     PARAMS = {"plano": None, "archivo": "", "imagen": "", "proporcion": 1.0, "ancho": "100 mm", "dx": "0 mm",
               "dy": "0 mm", "angulo": "0 deg", "opacidad": 50, "calcomania": False, "voltear": False,
               "alto": "100 mm", "mantener_proporcion": True, "voltear_v": False, "encadenar": False,
-              "usar_opacidad": True, "centrada": False, "escala": "1"}
+              "usar_opacidad": True, "centrada": False, "escala": "1", "a_traves": False}
     EXPRESIONES = ("ancho", "alto", "dx", "dy", "angulo", "escala")
 
     def dependencias(self):
@@ -67,12 +67,23 @@ class OpLienzo(Operacion):
                                    # él y, si el cuerpo cambia de lugar después, se vuelve a calcular (`vigentes`)
                                    "cuerpo": cuerpo.id if cuerpo is not None else None,
                                    "forma": cuerpo.forma if cuerpo is not None else None,
-                                   "archivo": self.p["archivo"]}
+                                   "archivo": self.p["archivo"],
+                                   "a_traves": bool(self.p.get("a_traves"))}      # Fusion «Display Through»
         if malla is not None:
             from ..nucleo.calcomanias import textura
             d = estado.lienzos[self.id]
             malla["uv"] = textura(malla["coordenadas"], ancho, alto, d["dx"], d["dy"], d["angulo"],
                                   d["voltear"], d["voltear_v"])
+
+
+def factor_de_calibracion(medida, real):
+    """Fusion «Calibrate canvas»: por cuánto hay que multiplicar el tamaño de la imagen para que dos puntos suyos que hoy
+    miden `medida` (mm) midan `real` (mm)."""
+    if medida <= 1e-9:
+        raise ErrorOperacion("Los dos puntos están en el mismo lugar: separalos para medir.")
+    if real <= 0:
+        raise ErrorOperacion("La medida real tiene que ser positiva.")
+    return real / medida
 
 
 _VIGENTES = {}      # (id del dato del paso, id de la forma del cuerpo) → (dato, forma, dato recalculado o None)

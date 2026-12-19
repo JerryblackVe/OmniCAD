@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-515 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+517 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -16,7 +16,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [parametros](#grupo-parametros) | 7 | Medidas con nombre que gobiernan el modelo. |
 | [boceto](#grupo-boceto) | 72 | Bocetos 2D: geometría, restricciones y cotas. |
 | [vectores](#grupo-vectores) | 37 | Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas. |
-| [solido](#grupo-solido) | 92 | Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones. |
+| [solido](#grupo-solido) | 94 | Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones. |
 | [chapa](#grupo-chapa) | 18 | Chapa metálica: reglas, pestañas, dobladillo, plegar, desplegar, desgarro, patrón plano y DXF. |
 | [malla](#grupo-malla) | 22 | Mallas de triángulos: teselar, reparar, limpiar, reducir, remallar, suavizar, vaciar, cortar, combinar, separar y convertir a sólido (traer un .stl/.obj/.3mf/.ply: insert_file). |
 | [ensamble](#grupo-ensamble) | 25 | Ensamble: componentes, uniones, accionar, límites, grupos rígidos, vínculos y estudio de movimiento. |
@@ -2747,6 +2747,8 @@ Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones.
 | [`move_body`](#move_body) | sí | Mueve (o copia) cuerpos, como Mover › Movimiento libre de Fusion: primero gira rotate = [rx, ry, rz] grados alrededor del pivote y después SUMA translate = [dx, dy, dz] mm a la posición actual (no es absoluta: centro en z = 2 y translate [0, 0, 15] queda en z = 17); para una posición absoluta usá position = [x, y, z]. type elige otro modo (translate, rotate, point_to_point, point_to_position); components mueve o copia componentes enteros. |
 | [`insert_fastener`](#insert_fastener) | sí | Inserta fijaciones normalizadas sobre agujeros o puntos existentes, con tamaño automático; no taladra los cuerpos que atraviesa: los agujeros de paso o roscados los hace create_hole (como en Fusion). |
 | [`insert_canvas`](#insert_canvas) | sí | Embebe una imagen de referencia sobre un plano o cara plana (máximo 32 MB). |
+| [`edit_canvas`](#edit_canvas) | sí | Cambia la imagen de un lienzo (queda embebida) o su opción «Mostrar a través», sin tocar el resto (menú del lienzo en el navegador: Reemplazar archivo de imagen). |
+| [`calibrate_canvas`](#calibrate_canvas) | sí | Calibra un lienzo como «Calibrar» de Fusion: dos puntos de la imagen y la medida real entre ellos; la imagen se escala sola para que esos puntos midan esa distancia. |
 | [`create_base_feature`](#create_base_feature) | sí | Congela cuerpos sólidos o superficies como B-rep en un paso del timeline. |
 | [`fillet`](#fillet) | sí | Redondea aristas: empalme de radio constante (por defecto), de longitud de cuerda (radius_type=chord) o de radio variable entre el inicio y el final de la arista (radius_type=variable, end_radius). |
 | [`chamfer`](#chamfer) | sí | Achaflana aristas: distancia igual en las dos caras (por defecto), dos distancias (type=two_distances, distance2) o distancia y ángulo (type=distance_angle, angle); flip pasa la primera distancia a la otra cara. |
@@ -3271,7 +3273,31 @@ Embebe una imagen de referencia sobre un plano o cara plana (máximo 32 MB).
   - `scale` (número o expresión; opcional, por defecto `1`): factor uniforme positivo sobre ancho y altura; 1 conserva el tamaño.
   - `body` (texto; opcional, por defecto `null`): cuerpo donde se evalúan los selectores; vacío = el único cuerpo.
   - `name` (texto; opcional, por defecto `null`): nombre del lienzo; vacío = automático.
+  - `display_through` (true/false; opcional, por defecto `false`): «Mostrar a través»: la imagen se ve aunque un cuerpo la tape.
 - CLI: `omnicad call insert_canvas --doc pieza.omnicad path=…`
+
+### `edit_canvas`
+
+Cambia la imagen de un lienzo (queda embebida) o su opción «Mostrar a través», sin tocar el resto (menú del lienzo en el navegador: Reemplazar archivo de imagen).
+
+- Modifica el documento: sí, es un paso de deshacer.
+- Parámetros:
+  - `canvas` (texto; obligatorio): id o nombre del lienzo.
+  - `image` (texto; opcional, por defecto `null`): ruta de la imagen nueva (PNG, JPG o BMP); omitida conserva la actual. La altura sigue la proporción nueva.
+  - `display_through` (true/false; opcional, por defecto `null`): «Mostrar a través»; omitido conserva el valor.
+- CLI: `omnicad call edit_canvas --doc pieza.omnicad canvas=…`
+
+### `calibrate_canvas`
+
+Calibra un lienzo como «Calibrar» de Fusion: dos puntos de la imagen y la medida real entre ellos; la imagen se escala sola para que esos puntos midan esa distancia.
+
+- Modifica el documento: sí, es un paso de deshacer.
+- Parámetros:
+  - `canvas` (texto; obligatorio): id o nombre del lienzo.
+  - `point_a` (lista de número; obligatorio): primer punto [x, y] en mm sobre el plano del lienzo (en su sistema local, como dx y dy).
+  - `point_b` (lista de número; obligatorio): segundo punto [x, y] en mm, en el mismo sistema.
+  - `distance` (número o expresión; obligatorio): medida real entre los dos puntos, en mm o expresión; positiva.
+- CLI: `omnicad call calibrate_canvas --doc pieza.omnicad canvas=… point_a=… point_b=… distance=…`
 
 ### `create_base_feature`
 

@@ -2602,6 +2602,9 @@ class Visor3D(QOpenGLWidget):
                 continue
             if not datos.get("calcomania"):
                 GL.glDepthMask(GL.GL_FALSE)
+            a_traves = bool(datos.get("a_traves"))         # «Mostrar a través»: se ve aunque algo la tape
+            if a_traves:
+                GL.glDisable(GL.GL_DEPTH_TEST)
             uvs = [(0, 0), (1, 0), (1, 1), (0, 1)]
             if datos.get("voltear"):
                 uvs = [(1, 0), (0, 0), (0, 1), (1, 1)]
@@ -2612,6 +2615,8 @@ class Visor3D(QOpenGLWidget):
                 GL.glTexCoord2f(tu, tv)
                 GL.glVertex3f(*map(float, p))
             GL.glEnd()
+            if a_traves:
+                GL.glEnable(GL.GL_DEPTH_TEST)
             GL.glDepthMask(GL.GL_TRUE)
         GL.glBindTexture(GL.GL_TEXTURE_2D, 0)
         GL.glDisable(GL.GL_TEXTURE_2D)

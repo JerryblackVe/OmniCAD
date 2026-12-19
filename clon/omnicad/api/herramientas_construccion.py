@@ -333,35 +333,8 @@ def insert_fastener(sesion, positions: list[Referencia], family: Literal["screw"
     return _agregar(sesion, op)
 
 
-@herramienta("insert_canvas", "solido", "Embebe una imagen de referencia sobre un plano o cara plana (máximo 32 MB).",
-             modifica=True)
-def insert_canvas(sesion, path: str, plane: Referencia = "XY", width: Expr = 100, dx: Expr = 0, dy: Expr = 0,
-                  angle: Expr = 0, opacity: int = 50, flip: bool = False, flip_v: bool = False,
-                  height: Expr | None = None, keep_aspect: bool = True, scale: Expr = 1,
-                  body: str | None = None, name: str | None = None):
-    """
-    path: ruta de una imagen PNG, JPG o BMP; se copia embebida y no depende del archivo original.
-    plane: plano XY/XZ/YZ, construcción por id/nombre o una cara plana (selector o id).
-    width: ancho real en mm, positivo; con keep_aspect la altura conserva la proporción de la imagen.
-    dx: desplazamiento X sobre el plano, en mm o expresión.
-    dy: desplazamiento Y sobre el plano, en mm o expresión.
-    angle: giro sobre el plano en grados o expresión.
-    opacity: opacidad de 0 a 100 por ciento.
-    flip: volteo horizontal de la imagen.
-    flip_v: volteo vertical de la imagen.
-    height: altura en mm, positiva; solo cuenta con keep_aspect=false (vacío = la del ancho y la proporción).
-    keep_aspect: la altura sale del ancho y la proporción de la imagen (como el candado del gizmo).
-    scale: factor uniforme positivo sobre ancho y altura; 1 conserva el tamaño.
-    body: cuerpo donde se evalúan los selectores; vacío = el único cuerpo.
-    name: nombre del lienzo; vacío = automático.
-    """
-    _numero_positivo(width, "width")
-    _numero_positivo(scale, "scale")
-    if height is not None:
-        _numero_positivo(height, "height")
-    if not 0 <= opacity <= 100:
-        raise error("INVALID_ARGUMENTS", "La opacidad debe estar entre 0 y 100.")
-    ref = _referencia(sesion, plane, _PLANO, body, "plano", "plane")
+def _leer_imagen_lienzo(path):
+    """(ruta, bytes, alto/ancho) de una imagen PNG, JPG o BMP de hasta 32 MB, o un error claro."""
     ruta = Path(path)
     if not ruta.is_file():
         raise error("FILE_NOT_FOUND", "No encuentro la imagen del lienzo.")
@@ -379,16 +352,105 @@ def insert_canvas(sesion, path: str, plane: Referencia = "XY", width: Expr = 100
                 imagen.verify()
     except (OSError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning):
         raise error("INVALID_ARGUMENTS", "La imagen está dañada o no es PNG, JPG o BMP.") from None
+    return ruta, datos, proporcion
+
+
+@herramienta("insert_canvas", "solido", "Embebe una imagen de referencia sobre un plano o cara plana (máximo 32 MB).",
+             modifica=True)
+def insert_canvas(sesion, path: str, plane: Referencia = "XY", width: Expr = 100, dx: Expr = 0, dy: Expr = 0,
+                  angle: Expr = 0, opacity: int = 50, flip: bool = False, flip_v: bool = False,
+                  height: Expr | None = None, keep_aspect: bool = True, scale: Expr = 1,
+                  body: str | None = None, name: str | None = None, display_through: bool = False):
+    """
+    path: ruta de una imagen PNG, JPG o BMP; se copia embebida y no depende del archivo original.
+    plane: plano XY/XZ/YZ, construcción por id/nombre o una cara plana (selector o id).
+    width: ancho real en mm, positivo; con keep_aspect la altura conserva la proporción de la imagen.
+    dx: desplazamiento X sobre el plano, en mm o expresión.
+    dy: desplazamiento Y sobre el plano, en mm o expresión.
+    angle: giro sobre el plano en grados o expresión.
+    opacity: opacidad de 0 a 100 por ciento.
+    flip: volteo horizontal de la imagen.
+    flip_v: volteo vertical de la imagen.
+    height: altura en mm, positiva; solo cuenta con keep_aspect=false (vacío = la del ancho y la proporción).
+    keep_aspect: la altura sale del ancho y la proporción de la imagen (como el candado del gizmo).
+    scale: factor uniforme positivo sobre ancho y altura; 1 conserva el tamaño.
+    body: cuerpo donde se evalúan los selectores; vacío = el único cuerpo.
+    name: nombre del lienzo; vacío = automático.
+    display_through: «Mostrar a través»: la imagen se ve aunque un cuerpo la tape.
+    """
+    _numero_positivo(width, "width")
+    _numero_positivo(scale, "scale")
+    if height is not None:
+        _numero_positivo(height, "height")
+    if not 0 <= opacity <= 100:
+        raise error("INVALID_ARGUMENTS", "La opacidad debe estar entre 0 y 100.")
+    ref = _referencia(sesion, plane, _PLANO, body, "plano", "plane")
+    ruta, datos, proporcion = _leer_imagen_lienzo(path)
     op = _crear(sesion, OpLienzo, name, plano=ref, archivo=ruta.name,
                 imagen=base64.b64encode(datos).decode("ascii"), proporcion=proporcion,
                 ancho=texto_expr(width), dx=texto_expr(dx), dy=texto_expr(dy), angulo=texto_expr(angle),
-                opacidad=opacity, voltear=flip, voltear_v=flip_v, calcomania=False,
+                opacidad=opacity, voltear=flip, voltear_v=flip_v, calcomania=False, a_traves=display_through,
                 mantener_proporcion=keep_aspect or height is None, escala=texto_expr(scale),
                 **({} if height is None else {"alto": texto_expr(height)}))
     resultado = _agregar(sesion, op)
     lienzo = sesion.doc.estado_final.lienzos[op.id]
     resultado.update(width=lienzo["ancho"], height=lienzo["alto"])
     return resultado
+
+
+def _lienzo(sesion, canvas):
+    op = sesion.paso(canvas)
+    if not isinstance(op, OpLienzo) or op.p["calcomania"]:
+        raise error("INVALID_ARGUMENTS", f"«{op.nombre}» no es un lienzo.")
+    return op
+
+
+@herramienta("edit_canvas", "solido", "Cambia la imagen de un lienzo (queda embebida) o su opción «Mostrar a través», "
+             "sin tocar el resto (menú del lienzo en el navegador: Reemplazar archivo de imagen).", modifica=True)
+def edit_canvas(sesion, canvas: str, image: str | None = None, display_through: bool | None = None):
+    """
+    canvas: id o nombre del lienzo.
+    image: ruta de la imagen nueva (PNG, JPG o BMP); omitida conserva la actual. La altura sigue la proporción nueva.
+    display_through: «Mostrar a través»; omitido conserva el valor.
+    """
+    op = _lienzo(sesion, canvas)
+    params = dict(op.p)
+    if image is not None:
+        ruta, datos, proporcion = _leer_imagen_lienzo(image)
+        params.update(archivo=ruta.name, imagen=base64.b64encode(datos).decode("ascii"), proporcion=proporcion)
+    if display_through is not None:
+        params["a_traves"] = display_through
+    sesion.doc.reemplazar(op.id, OpLienzo(op.id, op.nombre, op.suprimida, **params))
+    lienzo = sesion.doc.estado_final.lienzos.get(op.id)
+    return {"feature": op.id, **({} if lienzo is None else {"width": lienzo["ancho"], "height": lienzo["alto"]})}
+
+
+@herramienta("calibrate_canvas", "solido", "Calibra un lienzo como «Calibrar» de Fusion: dos puntos de la imagen y la "
+             "medida real entre ellos; la imagen se escala sola para que esos puntos midan esa distancia.", modifica=True)
+def calibrate_canvas(sesion, canvas: str, point_a: list[float], point_b: list[float], distance: Expr):
+    """
+    canvas: id o nombre del lienzo.
+    point_a: primer punto [x, y] en mm sobre el plano del lienzo (en su sistema local, como dx y dy).
+    point_b: segundo punto [x, y] en mm, en el mismo sistema.
+    distance: medida real entre los dos puntos, en mm o expresión; positiva.
+    """
+    import math
+
+    from ..timeline.operaciones import Contexto
+    from ..timeline.ops_insertar import factor_de_calibracion
+    from ..timeline.parametros import ESCALAR
+    op = _lienzo(sesion, canvas)
+    if len(point_a) != 2 or len(point_b) != 2:
+        raise error("INVALID_ARGUMENTS", "Cada punto lleva dos números [x, y] en mm.")
+    ctx = Contexto(sesion.doc.parametros.valores())
+    try:
+        factor = factor_de_calibracion(math.dist(point_a, point_b), ctx.evaluar(texto_expr(distance)))
+        escala = ctx.evaluar(op.p["escala"], ESCALAR) * factor
+    except Exception as e:  # noqa: BLE001 — se responde la causa en español, no un traceback
+        raise error("INVALID_ARGUMENTS", str(e)) from None
+    sesion.doc.reemplazar(op.id, OpLienzo(op.id, op.nombre, op.suprimida, **dict(op.p, escala=f"{escala:.12g}")))
+    lienzo = sesion.doc.estado_final.lienzos.get(op.id)
+    return {"feature": op.id, "factor": factor, **({} if lienzo is None else {"width": lienzo["ancho"], "height": lienzo["alto"]})}
 
 
 @herramienta("create_base_feature", "solido", "Congela cuerpos sólidos o superficies como B-rep en un paso del timeline.",

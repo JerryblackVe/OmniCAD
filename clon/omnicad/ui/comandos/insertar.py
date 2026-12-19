@@ -3,7 +3,7 @@
 from pathlib import Path
 
 
-from ...timeline.operaciones import OpBoceto
+from ...timeline.operaciones import ErrorOperacion, OpBoceto
 from ...timeline.ops_insertar import OpLienzo
 from ...timeline.parametros import ANGULO, ESCALAR
 from ..comando import (Casilla, Comando, Deslizador, Entero, ErrorComando, Expresion, Opciones,
@@ -176,6 +176,11 @@ class VectorizarImagen(_InsertarArchivo2D):
                 "voltear_h": bool(v.get("voltear_h")), "voltear_v": bool(v.get("voltear_v"))}
 
 
+def _calibrando(v):
+    return bool(v.get("calibrar"))
+
+
+
 class Lienzo(Comando):
     """INSERTAR › Lienzo [SLD-INSERT-CANVAS]: imagen de referencia sobre un plano o una cara. El ancho es la
     medida real (lo que en Fusion se ajusta con «Calibrar»)."""
@@ -186,7 +191,8 @@ class Lienzo(Comando):
     CALCOMANIA = False
 
     def campos(self, ctx):
-        return [Seleccion("plano", "Plano o cara", {"plano", "cara_plana"}, grupo="Imagen"),
+        return [Expresion("distancia_real", "Medida real", "100 mm", grupo="Calibrar", visible_si=_calibrando),
+                Seleccion("plano", "Plano o cara", {"plano", "cara_plana"}, grupo="Imagen"),
                 Texto("archivo", "Imagen", "", grupo="Imagen"),
                 Entero("opacidad", "Opacidad (%)", 50, 0, 100, grupo="Imagen"),
                 Expresion("ancho", "Ancho real", "100 mm", grupo="Tamaño"),
@@ -198,7 +204,37 @@ class Lienzo(Comando):
                 # Más opciones (sin grupo: ver el comentario de Engranaje.campos)
                 Expresion("escala", "Factor de escala", "1.00", ESCALAR, avanzado=True),
                 Casilla("voltear", "Voltear horizontal", avanzado=True),
-                Casilla("voltear_v", "Voltear vertical", avanzado=True)]
+                Casilla("voltear_v", "Voltear vertical", avanzado=True),
+                Casilla("a_traves", "Mostrar a través", avanzado=True,
+                        ayuda="La imagen se ve aunque un cuerpo la tape."),
+                Casilla("calibrar", "Calibrar con dos puntos", avanzado=True,
+                        ayuda="Arrastrá los puntos A y B a dos lugares de la imagen y escribí cuánto miden de verdad."),
+                Expresion("ax", "Punto A, X", "0 mm", avanzado=True, visible_si=_calibrando),
+                Expresion("ay", "Punto A, Y", "0 mm", avanzado=True, visible_si=_calibrando),
+                Expresion("bx", "Punto B, X", "0 mm", avanzado=True, visible_si=_calibrando),
+                Expresion("by", "Punto B, Y", "0 mm", avanzado=True, visible_si=_calibrando)]
+
+    def _puntos_de_calibracion(self, ctx, v):
+        """Los puntos A y B de partida: el medio de los bordes izquierdo y derecho de la imagen, y lo que miden hoy."""
+        import math
+        ancho = ctx.evaluar(v["ancho"]) * ctx.evaluar(v["escala"], ESCALAR)
+        a = math.radians(ctx.evaluar(v["angulo"], ANGULO))
+        cx, cy = ctx.evaluar(v["dx"]), ctx.evaluar(v["dy"])
+        px, py = ancho / 2 * math.cos(a), ancho / 2 * math.sin(a)
+        return {"ax": f"{cx - px:.6g} mm", "ay": f"{cy - py:.6g} mm", "bx": f"{cx + px:.6g} mm",
+                "by": f"{cy + py:.6g} mm", "distancia_real": f"{ancho:.6g} mm"}
+
+    def _al_calibrar(self, activa):
+        """Al marcar «Calibrar» los puntos A y B arrancan en los bordes de la imagen y la medida real, en la de hoy."""
+        p = self._panel
+        if not activa:
+            return
+        try:
+            nuevos = self._puntos_de_calibracion(p.ctx, p.valores)
+        except ValueError:
+            return
+        for clave, valor in nuevos.items():
+            p.set_valor(clave, valor)
 
     def preparar_panel(self, panel):
         """Ancho y altura se corrigen entre sí mientras se mantiene la relación de aspecto."""
@@ -210,6 +246,8 @@ class Lienzo(Comando):
         for clave in ("ancho", "alto"):
             panel.widgets[clave].textChanged.connect(lambda _t, k=clave: self._proporcion(k))
         panel.widgets["mantener_proporcion"].toggled.connect(lambda activa: self._proporcion("ancho") if activa else None)
+        if "calibrar" in panel.widgets:
+            panel.widgets["calibrar"].toggled.connect(self._al_calibrar)
 
     def _proporcion(self, clave):
         p = self._panel
@@ -251,10 +289,23 @@ class Lienzo(Comando):
             else:
                 raise ErrorComando("Elegí la imagen.")
         ctx.evaluar(v["ancho"])
+        escala = v["escala"]
+        if v.get("calibrar"):           # Fusion «Calibrar»: el tamaño crece o se achica hasta que A y B midan lo real
+            import math
+
+            from ...timeline.ops_insertar import factor_de_calibracion
+            try:
+                factor = factor_de_calibracion(math.dist((ctx.evaluar(v["ax"]), ctx.evaluar(v["ay"])),
+                                                         (ctx.evaluar(v["bx"]), ctx.evaluar(v["by"]))),
+                                               ctx.evaluar(v["distancia_real"]))
+            except ErrorOperacion as e:
+                raise ErrorComando(str(e)) from None
+            escala = f"{ctx.evaluar(escala, ESCALAR) * factor:.12g}"
         params = {"plano": hit["ref"], "archivo": Path(ruta).name if ruta else (ctx.op.p["archivo"] if ctx.op else ""),
                   "imagen": self._b64, "proporcion": self._prop, "calcomania": self.CALCOMANIA,
-                  **{k: v[k] for k in ("ancho", "alto", "escala", "dx", "dy", "angulo", "opacidad", "voltear",
-                                       "voltear_v", "mantener_proporcion")}}
+                  **{k: v[k] for k in ("ancho", "alto", "dx", "dy", "angulo", "opacidad", "voltear",
+                                       "voltear_v", "mantener_proporcion")},
+                  "escala": escala, "a_traves": bool(v.get("a_traves"))}
         op = self.crear_op(OpLienzo, v, ctx, **params)
         if self._prop != proporcion_anterior and getattr(self, "_panel", None) is not None:
             self._proporcion("ancho")
@@ -278,6 +329,14 @@ class Lienzo(Comando):
         from .. import manipuladores as mp
         if not v.get("plano"):
             return []
+        if v.get("calibrar"):           # solo los puntos A y B: lo demás estorbaría para señalar la imagen
+            pl = self.plano_gizmo(v, ctx)
+            try:
+                return [mp.Posicion(f"calibrar_{n}", pl.a_3d(ctx.evaluar(v[n + "x"]), ctx.evaluar(v[n + "y"])), pl.normal,
+                                    lambda q, n=n: {n + "x": float((q - pl.origen) @ pl.u),
+                                                    n + "y": float((q - pl.origen) @ pl.v)}) for n in "ab"]
+            except ValueError:
+                return []
         return mp.asas_imagen(self.plano_gizmo(v, ctx), ctx.evaluar(v["dx"]), ctx.evaluar(v["dy"]))
 
     def nombre_nuevo(self, ctx):

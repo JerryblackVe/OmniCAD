@@ -6,7 +6,7 @@ from ..api.herramientas_navegador import datos_navegador
 from ..timeline.aspectos_doc import caras_propias
 from .iconos import icono
 from . import navegador_boceto
-from .navegador import RENOMBRABLES, ROL_CLAVE, ROL_TIPO
+from .navegador import RENOMBRABLES, ROL_CLAVE, ROL_ICONO, ROL_TIPO
 
 CAPAS_BOCETO = {"profile": "perfil", "dimensions": "cotas", "projected": "proyectadas", "construction": "construccion",
                 "grid": "rejilla", "snap": "forzar", "cut": "corte", "points": "puntos", "constraints": "restricciones"}
@@ -61,6 +61,8 @@ ICONOS_MENU = {
     "Ocultar las geometrías proyectadas": "ojo_no",
     "Ocultar geometrías de construcción": "ojo_no",
     "Editar calcomanía": "calcomania",
+    "Editar lienzo": "lienzo",
+    "Calibrar": "medir",
     "Reemplazar archivo de imagen": "importar",
 }
 
@@ -170,6 +172,8 @@ def menu(v, item):
         return con_iconos(menu_boceto(v, item))
     if tipo == "calcomania":
         return con_iconos(menu_calcomania(v, item))
+    if tipo == "plano" and item.data(0, ROL_ICONO) == "lienzo":
+        return con_iconos(menu_lienzo(v, item))
     ids = elementos(v, clave)
     m = QMenu(v.navegador)
     m.setToolTipsVisible(True)
@@ -457,6 +461,47 @@ def vista_calcomania(v, clave, accion, imagen=None):
         if not r["ok"]:
             raise error("OPERATION_FAILED", r["mensaje"])
     return {"decal": clave, "action": accion}
+
+
+def vista_lienzo(v, clave, accion, imagen=None):
+    """Lo que hace el menú de un lienzo del navegador: editar (reabre su panel), calibrar (lo reabre con «Calibrar» marcado:
+    los puntos A y B ya a la vista) o cambiar su imagen (queda embebida; la herramienta es `edit_canvas`)."""
+    from ..api.errores import error
+    if accion in ("edit", "calibrate"):
+        v.editar_operacion(clave)
+        if accion == "calibrate" and v.panel is not None and "calibrar" in v.panel.widgets:
+            v.panel.widgets["calibrar"].setChecked(True)
+    elif accion == "replace_image":
+        if imagen is None:
+            from PySide6.QtWidgets import QFileDialog
+            imagen, _ = QFileDialog.getOpenFileName(v, "Reemplazar archivo de imagen", "",
+                                                    "Imágenes (*.png *.jpg *.jpeg *.bmp)")
+            if not imagen:
+                return {"canvas": clave, "action": accion}
+        r = llamar(v, "edit_canvas", canvas=clave, image=imagen)
+        if not r["ok"]:
+            raise error("OPERATION_FAILED", r["mensaje"])
+    return {"canvas": clave, "action": accion}
+
+
+def menu_lienzo(v, item):
+    """Menú del lienzo en el navegador, con las opciones de Fusion. «Seleccionable» no está: el visor todavía no elige
+    imágenes (ver el seguimiento)."""
+    clave = item.data(0, ROL_CLAVE)
+    m = QMenu(v.navegador)
+    m.setToolTipsVisible(True)
+    m.addAction("Crear conjunto de selección", lambda: organizar(v, "create_set", clave))
+    m.addSeparator()
+    editar = m.addAction("Editar lienzo", lambda: vista_lienzo(v, clave, "edit"))
+    editar.setToolTip("Reabre el panel del lienzo con sus valores.")
+    calibrar = m.addAction("Calibrar", lambda: vista_lienzo(v, clave, "calibrate"))
+    calibrar.setToolTip("Marcá dos puntos de la imagen y escribí cuánto miden de verdad: la imagen se escala sola.")
+    m.addAction("Reemplazar archivo de imagen", lambda: vista_lienzo(v, clave, "replace_image"))
+    m.addSeparator()
+    m.addAction("Suprimir\tSuprimir", lambda: v._accion_navegador("borrar_paso", clave))
+    m.addAction("Cambiar nombre", lambda: v.navegador.renombrar_en_linea(item))
+    m.addAction("Mostrar/ocultar\tV", lambda: mostrar(v, [clave], clave in v.ocultos))
+    return m
 
 
 def menu_calcomania(v, item):
