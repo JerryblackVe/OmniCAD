@@ -518,3 +518,14 @@ def test_b515_estudio_propaga_error_del_paso():
     llamar(s, "create_joint", origin1="<Z", body1=bloque, origin2=">Z", body2=base, joint_type="revolute")
     r = falla(s, "motion_study", "OPERATION_FAILED", joint="Unión1", start=0, end=1e9, steps=2)
     assert "ángulo" in r["mensaje"].lower()
+
+
+def test_b515_align_con_flip_cambia_de_lado_y_no_se_va_lejos():
+    """B-515: `constrain_components` align con y sin flip deja el bloque pegado a la Base (no a 200 mm): <X sobre >X lo
+    apoya por fuera (x 20 a 30) y con flip queda del lado de adentro (x 10 a 20)."""
+    def bloque(flip):
+        s, base, bloque = dos_cajas()
+        llamar(s, "constrain_components", geometry1="<X", body1=bloque, geometry2=">X", body2=base, type="align", flip=flip)
+        return caja(s, bloque)
+    assert bloque(False)[0] == 20.0 and bloque(False)[3] == 30.0
+    assert bloque(True)[0] == 10.0 and bloque(True)[3] == 20.0

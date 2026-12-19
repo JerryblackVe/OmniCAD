@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-19 · B-515 (Parcial).** Verificado con test: align con flip, aviso «Sin motion», estudio con 1e9 da error y SCU con origen libre ya andan. Queda solo la lentitud de isocurvas/curvatura/radio mínimo (0,3–0,8 s con 90 caras).
 - **2026-12-19 · Integración PC 6 (sin push).** Mergeadas B-1097, B-1178, B-982, P-23e2 (pila), IDEA-18 y R3-B03. Arreglos de choque: mensaje de B-982 a 45 car. (p158) y stub de test_iconos_interfaz con propiedad() (P-23e2). Rojos conocidos: B-1333, B-1344.
 
 - **2026-12-19 · Traspaso E11 mouse real (f80f5ba4).** 1–5 hechos: B-1302/1301/P-572/P-573/P-179 OK. Fallas: B-1362 (alta, eje origen en Perfil giratorio), B-1363, B-1360, B-1361. Falta P-23e2 y P-579 en commit nuevo. Pasos: evidencias/reportes_pc/2026-12-19_E11/.
