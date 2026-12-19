@@ -69,7 +69,7 @@ selección «otro»; búsqueda en la tecla S.
 | # | Herramienta (en FreeCAD) | Nota |
 |---|---|---|
 | F19 | **Simulación estática** (tensión, desplazamiento, factor de seguridad) con CalculiX + Gmsh. *FEM.* | Espacio SIMULACIÓN ya aparece grisado en la cinta. Pide dependencias externas: preguntar antes de sumarlas. Pasó de «fuera de alcance» a prioridad 3 el 2026-10-09 (`brechas_fusion.md`). |
-| F20 | **Fabricación (CAM)**: contorno 2.5D, bolsillo, taladrado, adaptativo, V-carve, simulador y post-procesadores G-code. *CAM.* | Espacio FABRICACIÓN ya grisado. Proyecto aparte. Prioridad 3 desde el 2026-10-09 (`brechas_fusion.md`). |
+| F20 | **Fabricación (CAM)**: contorno 2.5D, bolsillo, taladrado, adaptativo, V-carve, simulador y post-procesadores G-code. *CAM.* | El espacio FABRICACIÓN se quitó de la cinta (P-556). Proyecto aparte. Prioridad 3 desde el 2026-10-09 (`brechas_fusion.md`). |
 | F21 | **Fragmentos booleanos, XOR, conectar / incrustar / recortar forma.** *Part.* | Nicho; solo si hay un pedido real. |
 | F22 | **Nube de puntos** (importar PLY/XYZ) e **importar .scad** (necesita OpenSCAD instalado). *Points, OpenSCAD.* | Nicho. El .scad pide un programa externo. |
 | F23 | **Curva sobre malla** y **relleno con continuidad G2.** *Surface › Curve on Mesh, Filling.* | `parche` ya cubre la continuidad G1/G2 con el cuerpo vecino como soporte (`timeline/ops_superficie.py`, `tests/test_superficies.py`). **Parcial (F23):** falta la curva sobre malla. |

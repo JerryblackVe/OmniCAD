@@ -1235,6 +1235,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-407.** Un plugin se recarga sin reiniciar (SDK 1.13): `sdk_recarga`, `reload_plugin`, Archivo › Plugins › Actualizar/Recargar; si falla, sigue la anterior. `test_sdk_recarga` 9 OK.
 - **2026-12-10 · P-407b.** Cuadro de Plugins rehecho: solo los botones que sirven, ayuda de 2 renglones, avisos ✓ de 1 renglón (`dialogo_plugins.py`). Pytest directos 901 OK, ruff limpio. Falta prueba del novato.
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
+- **2026-12-19 · P-556 (recorte 3D, R1).** Fuera de la cinta DISEÑO GENERATIVO, FABRICACIÓN y ELECTRÓNICA (`cinta_datos.ESPACIOS`, 1 línea); el menú de espacios sin huecos. Test: test_recorte_espacios.
 
 ## Registro
 - **2026-12-12 · P-268 (Parcial).** SDK verificado en la app congelada, sin red y con datos vacíos: `scripts/verificar_sdk_empaquetado.py` 15/15 (instala inactivo, rechaza sin autorización, EXE+DLL `[2,4,6]`, escala caja real con paso aplicado, actualización manipulada conserva la versión, desinstala sin restos); tests SDK 245 passed, ruff limpio. Falta: `.exe` de Inno en PC/VM limpia y corte real de red (sin Inno, sin Sandbox, sin admin).

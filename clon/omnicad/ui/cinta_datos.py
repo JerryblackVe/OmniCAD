@@ -204,4 +204,4 @@ HOLGURA_CINTA = 8         # la suma de los sizeHint de los grupos queda hasta ~1
 FAVORITAS = ("SÓLIDO", "FAVORITAS")      # P-164: la sección que cada persona llena desde Preferencias › Cinta
 PESTANAS = [("SÓLIDO", SOLIDO), ("SUPERFICIE", SUPERFICIE), ("MALLA", MALLA), ("CHAPA", CHAPA),
             ("PLÁSTICO", PLASTICO), ("ADMINISTRAR", ADMINISTRAR), ("UTILIDADES", UTILIDADES)]
-ESPACIOS = ["DISEÑO", "DISEÑO GENERATIVO", "RENDERIZAR", "ANIMACIÓN", "SIMULACIÓN", "FABRICACIÓN", "DIBUJO", "ELECTRÓNICA"]
+ESPACIOS = ["DISEÑO", "RENDERIZAR", "ANIMACIÓN", "SIMULACIÓN", "DIBUJO"]
