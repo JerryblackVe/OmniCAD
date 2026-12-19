@@ -157,7 +157,7 @@ def pie_ayuda(tecla):
     """B-1181: el pie de los globos nombra la tecla que «Ayuda del comando» tiene ahora; sin tecla, no promete ninguna."""
     if not tecla:
         return ""
-    return f"<br><br><span style='color:#9a9a9a'>Pulse {QKeySequence(tecla).toString()} para obtener más ayuda.</span>"
+    return f"<br><br><i>Pulse {QKeySequence(tecla).toString()} para obtener más ayuda.</i>"
 
 
 class _FiltroEspera(QObject):
@@ -574,7 +574,7 @@ class VentanaPrincipal(QMainWindow):
         a.setText(f"{texto}\t{texto_atajo(atajo)}" if atajo else texto)
         no = deshabilitado.motivo(clave)               # P-169: lo que no funciona queda en gris con su motivo
         a.setToolTip(f"<b>{texto}</b>" + (f"<br><b>{no}</b>" if no else "") + (f"<br>{ayuda}" if ayuda else "") +
-                     (f"<br><span style='color:#bbbbbb'>{texto_atajo(atajo)}</span>" if atajo else "") +
+                     (f"<br>{texto_atajo(atajo)}" if atajo else "") +
                      (imagen_ayuda(clave) + self._pie_ayuda() if ayuda else ""))
 
     def aplicar_iconos(self, paquete=None):
