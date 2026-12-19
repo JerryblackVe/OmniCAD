@@ -16,6 +16,8 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from zipfile import ZIP_STORED, BadZipFile, ZipFile, ZipInfo
 
+from . import sdk_firmas_whl
+
 _LOG = logging.getLogger(__name__)
 TOPE_ARCHIVO = 16 * 1024 * 1024
 TOPE_CONTENIDO = 64 * 1024 * 1024
@@ -174,6 +176,8 @@ def instalar(ruta, carpeta, grupo, id_valido, instalados, *, actualizar=None):
             if len(datos) > TOPE_ARCHIVO:
                 raise ValueError("Paquete demasiado grande")
             destino.write(datos)
+        firma = sdk_firmas_whl.leer_firma(sdk_firmas_whl.ruta_firma(ruta))
+        sdk_firmas_whl.exigir_valida(datos, firma)     # P-516: una firma que no cierra frena; sin firma se instala igual
         punto = inspeccionar(temporal, grupo, id_valido)
         destino = carpeta / f"{punto.name}.whl"
         if actualizar is not None:
@@ -189,6 +193,7 @@ def instalar(ruta, carpeta, grupo, id_valido, instalados, *, actualizar=None):
                 raise ValueError("Ese plugin se está eliminando: reiniciá OmniCAD")
             # Publicación atómica sin reemplazar un archivo de otra sesión.
             os.link(temporal, destino)
+        sdk_firmas_whl.copiar_firma(destino, firma)
         return punto.name
     finally:
         if temporal is not None:

@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-515 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+521 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -25,7 +25,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
-| [avanzado](#grupo-avanzado) | 63 | Cualquier operación, receta, código y guía. |
+| [avanzado](#grupo-avanzado) | 69 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 9 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
 | [dev](#grupo-dev) | 5 | Desarrollo del programa (en el MCP, solo con --dev; en la CLI, `omnicad dev`). |
@@ -6788,6 +6788,12 @@ Cualquier operación, receta, código y guía.
 | [`get_plugin_capabilities`](#get_plugin_capabilities) | no | Qué ofrece esta OmniCAD a los plugins: la versión del SDK y cada capacidad opcional (paneles vivos, trabajos largos, macros…) con true o false. |
 | [`list_plugin_showcase`](#list_plugin_showcase) | no | La vitrina de plugins: los oficiales de ejemplo (con el enlace de su release cuando ya está publicada), el tema de GitHub «omnicad-plugin» donde se encuentran los de la comunidad y los pasos para publicar uno propio. |
 | [`download_plugin`](#download_plugin) | no | Baja un plugin (.whl o .omplugin) de una release de GitHub a una carpeta temporal y lo revisa sin ejecutarlo, como `check_plugin_package`. Solo https y solo github.com, con tope de tamaño. |
+| [`create_plugin_signing_key`](#create_plugin_signing_key) | no | Crea la clave privada con la que se firman los plugins .whl (Ed25519, archivo .pem solo para su dueño) y devuelve la clave pública para compartir. |
+| [`sign_plugin`](#sign_plugin) | no | Firma un paquete .whl: escribe «<paquete>.whl.sig» al lado, con la firma de su sha256. |
+| [`verify_plugin_signature`](#verify_plugin_signature) | no | Dice si un paquete .whl está firmado y si la firma cierra: sin firma (unsigned), de un firmante de confianza (trusted), de uno desconocido (untrusted) o rota (invalid). |
+| [`list_plugin_signers`](#list_plugin_signers) | no | Lista los firmantes de confianza de esta PC: de quién se acepta la firma de un plugin como «de confianza». No cambia qué plugins corren ni sus permisos. |
+| [`trust_plugin_signer`](#trust_plugin_signer) | no | Suma una clave pública a los firmantes de confianza de esta PC: los paquetes que firme se muestran como «de confianza». No instala ni autoriza nada. |
+| [`untrust_plugin_signer`](#untrust_plugin_signer) | no | Quita a un firmante de la lista de confianza de esta PC. |
 | [`pack_plugin`](#pack_plugin) | no | Arma el paquete .whl instalable de un plugin desde su carpeta con pyproject.toml, sin pip ni red, y lo valida como al instalarlo. |
 | [`reload_plugin`](#reload_plugin) | sí | Vuelve a cargar un plugin ya activado (.whl, o .omplugin con tarjeta) sin cerrar OmniCAD, para probar un cambio de su código, y recalcula sus pasos. |
 | [`fire_plugin_timers`](#fire_plugin_timers) | sí | Corre los temporizadores de los plugins (@plugin.temporizador) que ya les toca, o todos con force=true: la ventana los dispara sola cada segundo; sin ventana (MCP, CLI) un agente los llama acá. |
@@ -7116,6 +7122,62 @@ Baja un plugin (.whl o .omplugin) de una release de GitHub a una carpeta tempora
 - Parámetros:
   - `url` (texto; obligatorio): enlace https://github.com/<dueño>/<repo>/releases/download/<etiqueta>/<archivo>.whl (o .omplugin).
 - CLI: `omnicad call download_plugin --doc pieza.omnicad url=…`
+
+### `create_plugin_signing_key`
+
+Crea la clave privada con la que se firman los plugins .whl (Ed25519, archivo .pem solo para su dueño) y devuelve la clave pública para compartir. Guardala FUERA del repositorio del plugin; no pisa un archivo que ya exista. La firma es opcional.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `output` (texto; obligatorio): ruta del archivo .pem de la clave privada, p. ej. ~/.omnicad/firma_plugins.pem.
+- CLI: `omnicad call create_plugin_signing_key --doc pieza.omnicad output=…`
+
+### `sign_plugin`
+
+Firma un paquete .whl: escribe «<paquete>.whl.sig» al lado, con la firma de su sha256. Quien instala el paquete (con su .sig al lado) ve si lo firmó una clave de confianza; cambiar el .whl después de firmarlo invalida la firma y no se instala. La firma es opcional.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `path` (texto; obligatorio): el paquete .whl a firmar (lo que arma pack_plugin).
+  - `key` (texto; obligatorio): archivo .pem de la clave privada (create_plugin_signing_key).
+  - `publisher` (texto; obligatorio): nombre con el que se presenta quien firma (hasta 100 letras); no se verifica.
+- CLI: `omnicad call sign_plugin --doc pieza.omnicad path=… key=… publisher=…`
+
+### `verify_plugin_signature`
+
+Dice si un paquete .whl está firmado y si la firma cierra: sin firma (unsigned), de un firmante de confianza (trusted), de uno desconocido (untrusted) o rota (invalid). No instala nada.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `path` (texto; obligatorio): el paquete .whl; su «.whl.sig» tiene que estar al lado.
+- CLI: `omnicad call verify_plugin_signature --doc pieza.omnicad path=…`
+
+### `list_plugin_signers`
+
+Lista los firmantes de confianza de esta PC: de quién se acepta la firma de un plugin como «de confianza». No cambia qué plugins corren ni sus permisos.
+
+- Modifica el documento: no.
+- Parámetros: ninguno.
+- CLI: `omnicad call list_plugin_signers --doc pieza.omnicad`
+
+### `trust_plugin_signer`
+
+Suma una clave pública a los firmantes de confianza de esta PC: los paquetes que firme se muestran como «de confianza». No instala ni autoriza nada.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `public_key` (texto; obligatorio): la clave pública del firmante (64 letras hexadecimales, la que muestran sign_plugin y verify_plugin_signature).
+  - `name` (texto; obligatorio): cómo se llama el firmante en tu lista (hasta 100 letras).
+- CLI: `omnicad call trust_plugin_signer --doc pieza.omnicad public_key=… name=…`
+
+### `untrust_plugin_signer`
+
+Quita a un firmante de la lista de confianza de esta PC.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `fingerprint` (texto; obligatorio): la huella del firmante (la que muestra list_plugin_signers).
+- CLI: `omnicad call untrust_plugin_signer --doc pieza.omnicad fingerprint=…`
 
 ### `pack_plugin`
 

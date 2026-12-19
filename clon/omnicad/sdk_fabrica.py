@@ -55,14 +55,19 @@ def es_de_fabrica(tipo):
     return any(tipo.startswith(f"plugin_{nombre}__") and instalada_es_de_fabrica(nombre) for nombre in IDS_DE_FABRICA)
 
 
-def armar_ruedas(salida=CARPETA_RUEDAS):
-    """Arma la rueda de cada plugin de fábrica en `salida` (vacía antes: nunca queda una versión vieja). La llama el instalador."""
-    from . import sdk
+def armar_ruedas(salida=CARPETA_RUEDAS, clave_firma=None):
+    """Arma la rueda de cada plugin de fábrica en `salida` (vacía antes: nunca queda una versión vieja). La llama el instalador.
+    Con `clave_firma` (o la variable OMNICAD_CLAVE_FIRMA_FABRICA: un .pem Ed25519 que NO vive en el repo) las firma «OmniCAD» (P-516)."""
+    from . import sdk, sdk_firmas_whl
     salida = Path(salida)
-    for vieja in salida.glob("*.whl"):
+    for vieja in [*salida.glob("*.whl"), *salida.glob("*.whl.sig")]:
         vieja.unlink()
-    return [_verificada(nombre, sdk_paquetes.empaquetar(CARPETA_FUENTES / nombre, salida, sdk.GRUPO_ENTRADA, sdk._id_valido))
-            for nombre in IDS_DE_FABRICA]
+    ruedas = [_verificada(nombre, sdk_paquetes.empaquetar(CARPETA_FUENTES / nombre, salida, sdk.GRUPO_ENTRADA, sdk._id_valido))
+              for nombre in IDS_DE_FABRICA]
+    if clave_firma := clave_firma or os.environ.get("OMNICAD_CLAVE_FIRMA_FABRICA"):
+        for rueda in ruedas:
+            sdk_firmas_whl.firmar(rueda, clave_firma, "OmniCAD")
+    return ruedas
 
 
 def nombre_rueda(nombre):

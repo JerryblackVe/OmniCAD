@@ -24,7 +24,7 @@ from zipfile import ZipFile
 
 import numpy as np
 
-from . import carpeta_datos, sdk_boceto, sdk_formatos_archivo, sdk_interfaz, sdk_macros, sdk_paquetes, sdk_trabajos, sdk_vista
+from . import carpeta_datos, sdk_boceto, sdk_firmas_whl, sdk_formatos_archivo, sdk_interfaz, sdk_macros, sdk_paquetes, sdk_trabajos, sdk_vista
 from .sdk_acciones import Accion, descripcion as _descripcion_accion, herramienta_de_accion, llamar  # noqa: F401
 from .sdk_boceto import AsaBoceto, Trazo  # noqa: F401
 from .sdk_interfaz import Boton, Grafico, Imagen, Tabla  # noqa: F401
@@ -363,7 +363,9 @@ def eliminar_plugin(nombre):
     if nombre not in plugins_editables():
         raise ValueError("Desactivá el plugin y reiniciá primero")
     _cerrar_anfitrion(nombre)
-    return sdk_paquetes.borrar_o_diferir(carpeta_datos() / "plugins" / f"{nombre}.whl")
+    ruta = carpeta_datos() / "plugins" / f"{nombre}.whl"
+    sdk_firmas_whl.ruta_firma(ruta).unlink(missing_ok=True)      # P-516: la firma era de esa rueda
+    return sdk_paquetes.borrar_o_diferir(ruta)
 
 
 def plugins_instalados():
