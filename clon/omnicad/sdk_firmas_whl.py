@@ -83,7 +83,7 @@ def estado_de(rueda):
     try:
         datos = leer_firma(sig)
         return estado(rueda.read_bytes(), datos)
-    except OSError:
+    except (OSError, ValueError):          # ValueError: un .sig de más de TOPE_FIRMA bytes
         return _resultado("invalid") if sig.exists() else _resultado("unsigned")
 
 

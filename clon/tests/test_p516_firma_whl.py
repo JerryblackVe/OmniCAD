@@ -98,6 +98,12 @@ def test_una_firma_rota_o_gigante_no_se_instala(entorno, rueda):
         sdk.instalar_plugin(rueda)
 
 
+def test_un_sig_gigante_no_rompe_el_estado_ni_list_plugins(entorno, rueda):
+    """S6 (revisión de Fable): estado_de solo atajaba OSError y el tope de leer_firma levanta ValueError."""
+    sdk_firmas_whl.ruta_firma(rueda).write_bytes(b"x" * (sdk_firmas_whl.TOPE_FIRMA + 1))
+    assert sdk_firmas_whl.estado_de(rueda)["state"] == "invalid"
+
+
 def test_la_clave_privada_no_se_pisa(entorno):
     pem, _ = _clave(entorno)
     antes = pem.read_bytes()
