@@ -461,6 +461,93 @@ def test_en_cara_dentro_excluye_esfera_que_sobresale(activar):
     assert _cuerpos_del(sesion, sesion.doc.operaciones[-1].id) == []
 
 
+# ------------------------------------------------------------------ «En cara» sobre una cara curva (P-543 F4)
+def _cara_curva(sesion, cuerpo_id, tipo=None):
+    """La referencia de la primera cara no plana del cuerpo (o de la del `tipo` de OpenCascade dado)."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Plane
+    from omnicad.nucleo import referencias as refs
+
+    forma = sesion.doc.estado_final.cuerpos[cuerpo_id].forma
+    cara = next(c for c in refs.subformas(forma, "cara") if BRepAdaptor_Surface(c).GetType() != GeomAbs_Plane)
+    return refs.referencia(cuerpo_id, cara, forma)
+
+
+def _centros(sesion, op_id):
+    from omnicad.nucleo import geometria as geo
+    return [tuple((a + b) / 2 for a, b in zip(*geo.caja_envolvente(c.forma), strict=True))
+            for c in _cuerpos_del(sesion, op_id)]
+
+
+def test_en_cara_cilindro_sigue_la_curva_y_gira_con_la_cara(activar):
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    cil = _primitiva(sesion, forma="cilindro", radio="20 mm", alto="60 mm")
+    taco = _primitiva(sesion, x="19 mm", y="-3 mm", z="20 mm", ancho="3 mm", largo="6 mm", alto="3 mm")
+    cara = _cara_curva(sesion, cil)
+    _patron(sesion, objetos=[taco], en="cara", referencia=cara, cantidad=4, distancia="10 mm", orientacion="seguir")
+    op = sesion.doc.operaciones[-1]
+    cuerpos = _cuerpos_del(sesion, op.id)
+    assert len(cuerpos) == 3 and all(geo.es_valida(c.forma) and geo.volumen(c.forma) == pytest.approx(54, abs=1e-3) for c in cuerpos)
+    # 10 mm medidos sobre la cara de R = 20 son 0,5 rad: cada copia es el taco girado alrededor del eje Z
+    angulos = sorted(abs(math.atan2(c[1], c[0])) for c in _centros(sesion, op.id))
+    assert angulos == pytest.approx([0.5, 1.0, 1.5], abs=2e-3)
+    assert all(math.hypot(c[0], c[1]) == pytest.approx(20.5, abs=2e-3) and c[2] == pytest.approx(21.5, abs=1e-3)
+               for c in _centros(sesion, op.id))
+    # «Iguales» (identica): sin girar, solo se traslada el centro por la cuerda
+    _patron(sesion, objetos=[taco], en="cara", referencia=cara, cantidad=2, distancia="10 mm", orientacion="identica")
+    caja = geo.caja_envolvente(_cuerpos_del(sesion, sesion.doc.operaciones[-1].id)[0].forma)
+    assert (caja[1][0] - caja[0][0], caja[1][1] - caja[0][1]) == pytest.approx((3, 6), abs=1e-6)
+
+
+def test_en_cara_esfera_y_forma_libre_dejan_las_copias_en_la_cara(activar):
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    esf = _primitiva(sesion, forma="esfera", radio="30 mm")
+    taco = _primitiva(sesion, x="-2 mm", y="-2 mm", z="29 mm", ancho="4 mm", largo="4 mm", alto="4 mm")
+    _patron(sesion, objetos=[taco], en="cara", referencia=_cara_curva(sesion, esf), orientacion="seguir",
+            cantidad=3, distancia="12 mm", cantidad2=2, distancia2="12 mm")
+    op = sesion.doc.operaciones[-1]
+    assert len(_cuerpos_del(sesion, op.id)) == 5                         # 6 lugares menos el original
+    assert all(math.dist(c, (0, 0, 0)) == pytest.approx(31, abs=2e-3) for c in _centros(sesion, op.id))
+    assert all(geo.es_valida(c.forma) for c in _cuerpos_del(sesion, op.id))
+    toro = _primitiva(sesion, forma="toroide", radio_mayor="30 mm", radio_menor="8 mm")
+    tope = _primitiva(sesion, x="36 mm", y="-2 mm", z="-2 mm", ancho="4 mm", largo="4 mm", alto="4 mm")
+    _patron(sesion, objetos=[tope], en="cara", referencia=_cara_curva(sesion, toro), orientacion="seguir",
+            cantidad=3, distancia="6 mm")
+    op = sesion.doc.operaciones[-1]
+    centros = _centros(sesion, op.id)
+    assert len(centros) == 2
+    assert all(math.hypot(math.hypot(c[0], c[1]) - 30, c[2]) == pytest.approx(8, abs=2e-3) for c in centros)   # sobre el toro
+    assert sorted(round(c[1], 1) for c in centros) == [pytest.approx(5.9, abs=0.3), pytest.approx(11.5, abs=0.5)]
+
+
+def test_en_cara_curva_dentro_libre_y_errores(activar):
+    from omnicad import api
+
+    sesion = api.Sesion()
+    cil = _primitiva(sesion, forma="cilindro", radio="20 mm", alto="30 mm")
+    taco = _primitiva(sesion, x="19 mm", y="-3 mm", z="25 mm", ancho="3 mm", largo="6 mm", alto="3 mm")
+    cara = _cara_curva(sesion, cil)
+    comun = {"objetos": [taco], "en": "cara", "referencia": cara, "cantidad": 3, "distancia": "10 mm", "cantidad2": 3, "distancia2": "5 mm"}
+    # hacia arriba (eje del cilindro) las copias de z = 30 y 35 se salen del borde de la cara
+    _patron(sesion, bordes="dentro", **dict(comun, cantidad=1, distancia="0 mm"))
+    op_dentro = sesion.doc.operaciones[-1].id
+    assert _cuerpos_del(sesion, op_dentro) == []
+    _patron(sesion, bordes="libre", **dict(comun, cantidad=1, distancia="0 mm"))
+    assert len(_cuerpos_del(sesion, sesion.doc.operaciones[-1].id)) == 2
+    # pasar de media vuelta (π·R = 62,8 mm) no vuelve al mismo lugar: x = 70 se descarta y quedan 6 copias nuevas
+    _patron(sesion, bordes="libre", **dict(comun, cantidad=8, cantidad2=1, distancia2="5 mm"))
+    assert len(_cuerpos_del(sesion, sesion.doc.operaciones[-1].id)) == 6
+    assert "recortar" in _falla(sesion, "run_operation", type=TIPO, params=dict(comun, bordes="recortar"))["mensaje"].lower()
+    assert "rectangular" in _falla(sesion, "run_operation", type=TIPO, params=dict(comun, patron="circular"))["mensaje"]
+    assert "3ª y la 4ª" in _falla(sesion, "run_operation", type=TIPO, params=dict(comun, cantidad3=2))["mensaje"]
+
+
 def test_circular_simetrico_par_no_suma_el_original(activar):
     """Regresión: simétrico par no coincidía con el original y se veían n+1 piezas."""
     from omnicad import api
@@ -1307,3 +1394,22 @@ def test_un_cuerpo_de_superficie_se_repite_en_circulo(activar):
     assert len(copias) == 5 and all(c.tipo == "superficie" for c in copias)
     centros = {tuple(round(v) for v in geo.centro_masa(c.forma, superficie=True)) for c in copias}
     assert len(centros) == 5
+
+
+def test_en_cara_curva_dentro_con_muchas_copias_es_rapido(activar):
+    """100 copias «Dentro» sobre un toro (cara libre): cada copia prueba ~100 puntos contra la cara; con la superficie y los límites
+    calculados una vez por cara tiene que andar en pocos segundos (medido: ver el informe)."""
+    import time
+
+    from omnicad import api
+
+    sesion = api.Sesion()
+    toro = _primitiva(sesion, forma="toroide", radio_mayor="30 mm", radio_menor="8 mm")
+    tope = _primitiva(sesion, x="36 mm", y="-1 mm", z="-1 mm", ancho="3 mm", largo="2 mm", alto="2 mm")
+    t0 = time.perf_counter()
+    _patron(sesion, objetos=[tope], en="cara", referencia=_cara_curva(sesion, toro), cantidad=10, distancia="2 mm",
+            cantidad2=10, distancia2="1 mm", simetrico=True, bordes="dentro")
+    demora = time.perf_counter() - t0
+    print(f"100 copias dentro en toro: {demora:.2f} s")
+    assert len(_cuerpos_del(sesion, sesion.doc.operaciones[-1].id)) >= 20      # las de más de 8 mm hacia arriba no tocan el tubo
+    assert demora < 20

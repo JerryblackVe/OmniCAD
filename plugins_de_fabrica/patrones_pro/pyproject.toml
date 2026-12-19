@@ -8,7 +8,7 @@
 # vieja queda para seguir leyendo archivos viejos (ver CHANGELOG en README.md).
 [project]
 name = "omnicad-plugin-patrones-pro"
-version = "1.13.3"
+version = "1.14.0"
 description = "Patrones PRO: repite cuerpos, caras, perfiles y construcción en filas, círculo o por trayectoria, en el espacio o sobre una cara."
 requires-python = ">=3.12"
 license = { text = "GPL-3.0-or-later" }

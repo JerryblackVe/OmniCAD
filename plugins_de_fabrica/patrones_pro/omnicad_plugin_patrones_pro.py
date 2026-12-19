@@ -15,7 +15,7 @@ from weakref import WeakKeyDictionary
 from omnicad import sdk
 from omnicad.sdk import ErrorOperacion, Operacion, geo
 
-plugin = sdk.Plugin(2, sdk_minimo="1.67",
+plugin = sdk.Plugin(2, sdk_minimo="1.83",
                     descripcion="Repite piezas en filas, círculo o por una trayectoria.")
 
 TOPE_COPIAS = 1000          # posiciones máximas por patrón (aviso claro al pasar)
@@ -286,6 +286,66 @@ def _vertices(forma):
         salida.append((float(p.X()), float(p.Y()), float(p.Z())))
         exp.Next()
     return salida
+
+
+# ------------------------------------------------------------------ «En cara» sobre una cara curva (P-543 F4)
+def _marco_en(mapa, x, y, h=1e-3):
+    """(punto, (ex, ey, n)) de la cara en el lugar (x, y) de la hoja del mapa: ex y ey siguen la hoja, n sale de la cara.
+    None si ese lugar no cae en la cara (el mapa da NaN)."""
+    cerca = mapa.a_cara([(x, y), (x + h, y), (x - h, y), (x, y + h), (x, y - h)])
+    if not all(math.isfinite(c) for p in cerca for c in p):
+        return None
+    vuelta = mapa.a_hoja(cerca[0])        # un lugar que no vuelve a donde estaba (más de media vuelta, el otro lado del vértice) no es único
+    if abs(vuelta[0] - x) > 1e-6 * max(1.0, abs(x), abs(y)) or abs(vuelta[1] - y) > 1e-6 * max(1.0, abs(x), abs(y)):
+        return None
+    ex = _unit(_sub(tuple(cerca[1]), tuple(cerca[2])))
+    ey0 = _unit(_sub(tuple(cerca[3]), tuple(cerca[4])))
+    if ex is None or ey0 is None:
+        return None
+    n = _unit(_cross(ex, ey0))
+    if n is None:
+        return None
+    return tuple(float(c) for c in cerca[0]), (ex, _cross(n, ex), n)
+
+
+def _transformacion_en_cara(mapa, marco0, x, y, seguir):
+    """La transformación de una copia que va del lugar (0, 0) de la hoja al (x, y): se traslada, y con `seguir` se gira
+    lo que la cara gira entre los dos lugares. None si (x, y) cae fuera de la cara."""
+    if abs(x) < 1e-12 and abs(y) < 1e-12:
+        return ("vec", CERO)
+    marco = _marco_en(mapa, x, y)
+    if marco is None:
+        return None
+    if not seguir:
+        return ("vec", _sub(marco[0], marco0[0]))
+    # R = F(x, y) · F(0, 0)ᵀ con F de columnas (ex, ey, n); x' = R·(x − A) + P
+    m, m0 = marco[1], marco0[1]
+    R = tuple(tuple(sum(m[k][i] * m0[k][j] for k in range(3)) for j in range(3)) for i in range(3))
+    return ("mat", (R, _sub(marco[0], _mat_matvec(R, marco0[0]))))
+
+
+def _dentro_de_cara(cara):
+    """`f(punto)`: ¿el punto, bajado a la cara por el camino más corto, cae dentro de ella (el borde cuenta)? Lo caro (superficie,
+    límites, períodos) se calcula una sola vez por cara. Una cara periódica no siempre está en [0, período): se corre el (u, v)."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.BRepTools import BRepTools
+    from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
+    from OCP.gp import gp_Pnt
+    superficie, sup = BRep_Tool.Surface_s(cara), BRepAdaptor_Surface(cara)
+    u0, _u1, v0, _v1 = BRepTools.UVBounds_s(cara)
+
+    def dentro(punto):
+        proy = GeomAPI_ProjectPointOnSurf(gp_Pnt(*map(float, punto)), superficie)
+        if proy.NbPoints() == 0:
+            return False
+        u, v = proy.LowerDistanceParameters()
+        if sup.IsUPeriodic():
+            u += sup.UPeriod() * math.ceil((u0 - u) / sup.UPeriod() - 1e-9)
+        if sup.IsVPeriodic():
+            v += sup.VPeriod() * math.ceil((v0 - v) / sup.VPeriod() - 1e-9)
+        return _punto_en_cara_uv(cara, (u, v))
+    return dentro
 
 
 def _punto_en_cara_uv(cara, uv):
@@ -861,21 +921,30 @@ def _calcular(num, estado):
             nombrados = _cuerpos_en_params(op.p) if op is not None else []
             op_fuentes[idx_f] = (oid, frozenset(nombrados or _cuerpos_de_forma(ent.forma, estado)))
 
-    plano = cara_forma = None
+    plano = cara_forma = mapa_cara = None
     # «En cara» se pide con el parámetro `en` (API) o, en rectangular, eligiendo
     # una cara plana como Referencia: esa cara es el destino. En trayectoria la
     # referencia se resuelve más abajo solo si hace falta (hay trayectoria_ref).
-    refs_en = _resolver(num["referencia"], estado, TIPO_REF, "referencia") if num["referencia"] and (
+    refs_en = _resolver(num["referencia"], estado, TIPO_REF + ("cara",) if num["en"] == "cara" else TIPO_REF, "referencia") if num["referencia"] and (
         num["en"] == "cara" or patron in ("rectangular", "circular")) else []
     en_cara = num["en"] == "cara" or (num["patron"] == "rectangular" and refs_en
                                       and refs_en[0].tipo == "cara" and refs_en[0].plano is not None)
     if en_cara:
         refs = refs_en
-        if not refs or refs[0].tipo != "cara" or refs[0].plano is None or refs[0].forma is None:
-            raise ErrorOperacion("En cara elegí una cara plana del modelo.", campo="referencia")
+        if not refs or refs[0].tipo != "cara" or refs[0].forma is None:
+            raise ErrorOperacion("En cara elegí una cara del modelo.", campo="referencia")
         cara_forma, plano = refs[0].forma, refs[0].plano
+        if plano is None:                                     # cara curva: la hoja es el mapa de la cara (cilindro, cono, esfera, libre)
+            if patron != "rectangular":
+                raise ErrorOperacion("En una cara curva el patrón es rectangular.", campo="patron")
+            if num["bordes"] == "recortar":
+                raise ErrorOperacion("«Recortar» solo sirve en caras planas: en una cara curva elegí «Dentro» o «Libre».", campo="bordes")
+            try:
+                mapa_cara = sdk.geo.mapa_de_cara(cara_forma, centro0)
+            except Exception as exc:                          # el mensaje del núcleo ya viene en español
+                raise ErrorOperacion(str(exc), campo="referencia") from exc
 
-    posiciones, direcciones, ruta, eje_circular = [], [], None, None
+    posiciones, direcciones, ruta, eje_circular, fuera_de_cara = [], [], None, None, 0
     if patron == "rectangular":
         cantidades = []
         for clave in ("cantidad", "cantidad2", "cantidad3", "cantidad4"):
@@ -905,7 +974,14 @@ def _calcular(num, estado):
         # filtro de bordes. Antes daba su normal: Plano YZ iba a +X, igual que sin
         # referencia, y parecía que no pasaba nada al elegirlo.
         plano_ref = refs[0][0].plano if plano is None and refs[0] and refs[0][0].tipo == "plano" else None
-        if plano is not None or plano_ref is not None:
+        if mapa_cara is not None:
+            if cantidades[2] > 1 or cantidades[3] > 1:
+                raise ErrorOperacion("En una cara curva solo hay dos direcciones (la 3ª y la 4ª quedan en 1).", campo="cantidad3")
+            marco0 = _marco_en(mapa_cara, 0.0, 0.0)
+            if marco0 is None:
+                raise ErrorOperacion("La pieza queda fuera de la cara: acercala o elegí otra cara.", campo="referencia")
+            base = [tuple(map(float, marco0[1][0])), tuple(map(float, marco0[1][1])), tuple(map(float, marco0[1][2])), None]
+        elif plano is not None or plano_ref is not None:
             ejes = plano if plano is not None else plano_ref
             base = [tuple(map(float, ejes.u)), tuple(map(float, ejes.v)), tuple(map(float, ejes.normal)), None]
         else:
@@ -919,7 +995,7 @@ def _calcular(num, estado):
             if abs(paso) < 1e-12:
                 campo = "distancia" if j == 0 else f"distancia{j + 1}"
                 raise ErrorOperacion("La distancia es 0: todas las copias quedarían en el mismo lugar.", campo=campo)
-            if (plano is not None or plano_ref is not None) and j < 2:
+            if (plano is not None or plano_ref is not None or mapa_cara is not None) and j < 2:
                 direcciones.append(base[j])          # en cara / plano: la grilla sigue (u, v) del plano
             elif refs[j]:
                 direcciones.append(_direccion_de(refs[j][0], centro0, f"referencia{j + 1}" if j else "referencia"))
@@ -934,10 +1010,17 @@ def _calcular(num, estado):
         for j in (1, 2, 3):
             combos = [c + (i,) for c in combos for i in range(cantidades[j])]
         for idx in combos:
+            pid = "r_" + "_".join(str(i) for i in idx)
+            if mapa_cara is not None:                    # la grilla es de la hoja: cada copia va al lugar de la cara y se gira con ella
+                t = _transformacion_en_cara(mapa_cara, marco0, listas[0][idx[0]], listas[1][idx[1]], num["orientacion"] == "seguir")
+                if t is None:
+                    fuera_de_cara += 1
+                else:
+                    posiciones.append((pid, t))
+                continue
             vec = CERO
             for j, i in enumerate(idx):
                 vec = _add(vec, _mul(direcciones[j], listas[j][i]))
-            pid = "r_" + "_".join(str(i) for i in idx)
             posiciones.append((pid, ("vec", vec)))
     elif patron == "circular":
         if num["cantidad"] is None:
@@ -1057,6 +1140,7 @@ def _calcular(num, estado):
             original = pid
     return {"entidades": entidades, "formas": formas, "posiciones": unicas, "centros": centros,
             "original": original, "duplicadas": duplicadas, "plano": plano, "cara_forma": cara_forma,
+            "mapa_cara": mapa_cara, "fuera_de_cara": fuera_de_cara,
             "direcciones": direcciones, "ruta": ruta, "centro0": centro0,
             "eje_circular": eje_circular, "op_fuentes": op_fuentes}
 
@@ -1165,11 +1249,16 @@ class PatronPro(Operacion):
         prisma = None
         if plano is not None and p["bordes"] == "recortar" and not previa:
             prisma = geo.extruir([calc["cara_forma"]], tuple(map(float, plano.normal)), 4000.0, simetrica=True)
-        con_prueba = plano is not None and p["bordes"] in ("dentro", "recortar") and (
+        mapa_cara = calc["mapa_cara"]
+        en_cara = plano is not None or mapa_cara is not None
+        con_prueba = en_cara and p["bordes"] in ("dentro", "recortar") and (
             p["bordes"] == "dentro" or not previa)
         puntos0 = [_puntos_prueba(f) for f, _t, _n in calc["formas"]] if con_prueba else []
+        en_la_cara = _dentro_de_cara(calc["cara_forma"]) if mapa_cara is not None and con_prueba else None
+        if en_la_cara is not None:      # shortcut: en una cara curva se prueban unos 100 puntos por pieza (cada uno es una proyección de OpenCascade): los 40 primeros (los vértices van primero) y el resto repartido; subir si una saliente fina se escapa
+            puntos0 = [pts[:40] + pts[40::max(1, (len(pts) - 40) // 60)] for pts in puntos0]
         caja_uv = None
-        if con_prueba:
+        if con_prueba and plano is not None:
             caja_cara = geo.caja_envolvente(calc["cara_forma"])
             if caja_cara is not None:
                 esquinas_uv = [plano.a_uv((x, y, z)) for x in (caja_cara[0][0], caja_cara[1][0])
@@ -1178,6 +1267,8 @@ class PatronPro(Operacion):
                            min(v for _u, v in esquinas_uv), max(v for _u, v in esquinas_uv))
 
         def adentro(forma_idx, transformacion):
+            if mapa_cara is not None:     # la copia queda entera sobre la cara si cada punto suyo, bajado a la cara, cae adentro
+                return all(en_la_cara(_centro_transformado(v, transformacion, forma_idx)) for v in puntos0[forma_idx])
             for v in puntos0[forma_idx]:
                 uv = plano.a_uv(_centro_transformado(v, transformacion, forma_idx))
                 if caja_uv is not None and not (caja_uv[0] <= uv[0] <= caja_uv[1]
@@ -1187,7 +1278,7 @@ class PatronPro(Operacion):
                     return False
             return True
 
-        nuevas, fuera = [], 0
+        nuevas, fuera = [], calc["fuera_de_cara"]
         contadores = {}                    # nombre simple en el navegador: «Cuerpo1 1», «Cuerpo1 2»…
         reclamados, sin_objeto = set(), 0
         for pid, transformacion in calc["posiciones"]:
@@ -1195,7 +1286,7 @@ class PatronPro(Operacion):
                 continue
             for idx, (forma, tipo, nombre) in enumerate(calc["formas"]):
                 dentro_ok = con_prueba and adentro(idx, transformacion)
-                if plano is not None and p["bordes"] == "dentro" and not dentro_ok:
+                if en_cara and p["bordes"] == "dentro" and not dentro_ok:
                     fuera += 1
                     continue
                 if idx in calc.get("op_fuentes", {}):
