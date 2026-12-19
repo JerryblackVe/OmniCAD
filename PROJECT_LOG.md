@@ -1,5 +1,5 @@
 ## Registro
-- **2026-12-18 · Pruebas Windows (instalador 0.4.0, main 3ab36cef).** Armado OK (179 MB); P-268 PC limpia simulada 16/16 (falta VM real); B-1306 cruce A↔B real OK (PermissionError); filas B-1334, B-1335. E11 P-570 pendiente: sin OK de mouse. Evidencias en evidencias/reportes_pc/2026-12-18_B1306.
+- **2026-12-18 · Pruebas Windows (instalador 0.4.0, main 3ab36cef).** Armado OK (179 MB); P-268 PC limpia simulada 16/16 (falta VM real); B-1306 cruce A↔B real OK (PermissionError); filas B-1334 a B-1336. E11 P-570 con mouse real OK (Experto/Simple). Evidencias en evidencias/reportes_pc/.
 - **2026-12-18 · B-1119 probado en Ubuntu 22.04 real.** WSL `D:\WSL\Ubuntu-22.04`, Python 3.12: `test_p10bf_solver_rust.py` 39 OK y 6 saltados (ref. solo 24.04), con Rust (maturin) y con `OMNICAD_SIN_RUST=1`. Sin tocar código; fila lista para borrar.
 - **2026-12-19 · P-187 cerrada (Bocetos).** Ya estaba hecha: RESTRICCIONES con Autorestringir + las 12 de Fusion, ⋮ de la cinta y arrastre. Fila borrada; captura 1900 px mirada; test_p9b_mas, b495, b423: 44 OK.
 - **2026-12-19 · B-1299.** Causa: el área del perfil con borde spline usaba la integración fija de OCC (0,6 % menos con 70 puntos). `_propiedades_cara` pasa a adaptativa con bordes no rectos. test_b1299 (3), perfiles: 487 OK.
