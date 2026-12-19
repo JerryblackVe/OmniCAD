@@ -274,15 +274,6 @@ de arriba manda sobre este texto.
 - **Entorno:** Windows, versión 0.2.0, API sin ventana, 2026-11-02. En Linux (VPS, caza 2026-11-12) la misma caída sale como `cierre_fffffff5` (SIGSEGV) con `evidencias/caza/archivos/step_78713704.step`; firma `proceso|open_document|cierre_fffffff5@intercambio.py:225` apunta a esta fila.
 - **Prueba propuesta:** `tests/test_caza_regresion.py` pasa de xfail a verde al borrar esta fila.
 
-### B-167 · El patrón geométrico sobre chapa da autointersecciones y sale ok
-
-- **Qué:** Pestaña de chapa de 80 × 50 y `create_geometric_pattern(faces=["Cuerpo1/F5", "Cuerpo1/F6"])`.
-- **Esperado:** Una forma sin autointersecciones.
-- **Obtenido:** Paso ok, válido y estanco, con 2 autointersecciones.
-- **Cómo reproducir:** caso del cazador en `clon/tests/corpus_caza/`; `cazar.py repetir <firma>` lo repite. Firma en `scripts/caza/conocidos.json`.
-- **Entorno:** Windows, versión 0.2.0, API sin ventana, 2026-11-02.
-- **Prueba propuesta:** `tests/test_caza_regresion.py` pasa de xfail a verde al borrar esta fila.
-
 ### B-48 · Crash nativo OCCT (0xc0000005) al recalcular parámetros a 148 pasos
 
 **Investigación a fondo aprobada (Gerardo, 2026-11-14; Opus alto, tope 6 iteraciones).** 1) Web con fuentes reales (`deep-search`): seguridad de hilos en OCCT 8.0.x (dev.opencascade.org, issues de Open-Cascade-SAS/OCCT, cadquery/OCP); 0xc0000005 en TKernel con hilos; un TopoDS_Shape compartido entre hilos mientras BRepMesh_IncrementalMesh le escribe la triangulación; BOPAlgo SetRunParallel; OSD_ThreadPool. 2) Código: cada lugar donde una forma OCC pasa a otro hilo (hilos de Qt, ThreadPool, trabajador de previas, teselado del visor, find_edges/find_faces de B-331), con archivo:línea, marcando dónde dos hilos tocan la misma forma. 3) Entregar causa probable con evidencia, arreglo (copia por hilo con BRepBuilderAPI_Copy, mallar antes de compartir, o candado) y un test que lo pruebe.

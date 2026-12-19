@@ -14,7 +14,7 @@ Al agregar, mover o borrar un documento se actualiza este índice en el mismo co
 | [seguimiento/faltantes.md](seguimiento/faltantes.md) | Funciones pendientes (todavía no existen) |
 | [seguimiento/mejoras.md](seguimiento/mejoras.md) | Mejoras pendientes de lo que ya existe: rendimiento, interfaz, instalador |
 | [seguimiento/ideas_gerardo.md](seguimiento/ideas_gerardo.md) | Registro de ideas de Gerardo en revisión (chat «IDEAS OMINCAD»): estado y veredicto de cada una antes de pasarla al chat maestro |
-| [seguimiento/despues.md](seguimiento/despues.md) | Prioridad 2 congelada (render, animación, simulación, malla, plástico, chapa, dibujo, IA, escaneo, extensiones…): no se toma sin que Gerardo la descongele |
+| [seguimiento/despues.md](seguimiento/despues.md) | Prioridad 2 congelada (render, animación, simulación, malla, plástico, dibujo, IA, escaneo, extensiones…): no se toma sin que Gerardo la descongele |
 | [seguimiento/preparado/](seguimiento/preparado/) | Fichas de preparación de un bug para otra sesión: repro, ayuda de Fusion y archivo:línea sospechoso, sin arreglo |
 | Página de seguimiento (Artifact) | Vista web de bugs, faltantes, mejoras, lo último resuelto y los prompts para agentes; se refresca con `scripts/seguimiento_json.py` (pasos en `CLAUDE.md`). No es fuente de verdad |
 | [../PROJECT_LOG.md](../PROJECT_LOG.md) | Bitácora: estado en una tabla, registro de cada tarea y lecciones aprendidas |
@@ -99,6 +99,7 @@ Al agregar, mover o borrar un documento se actualiza este índice en el mismo co
 | [plan_plugin_uniones.md](plan_plugin_uniones.md) | Plan del plugin «Cortar y unir»: una tarjeta (corte, tipo, ancho, profundidad, holgura) y conectores imprimibles sin soportes (solo plan) |
 | [plan_boceto_caras_curvas.md](plan_boceto_caras_curvas.md) | Boceto sobre caras curvas (P-76, cierra P-543): hoja tangente + mapa hoja ↔ cara en cilindro y cono; fases F0–F4 con lo medido |
 | [plan_recorte_impresion_3d.md](plan_recorte_impresion_3d.md) | Quitar lo que no sirve para impresión 3D, fase 1 (idea 17): espacios de cinta vacíos, sustentabilidad, fuentes .shx y chapa metálica; orden R1–R6 y condiciones sin huecos en la UI y sin dañar el código |
+| [auditorias/p561_reglas_a_cambiar.md](auditorias/p561_reglas_a_cambiar.md) | P-561: la única línea de `CLAUDE.md` que nombra chapa (prioridad 2) y por qué `AGENTS.md` no cambia; qué menciones de chapa quedan a propósito |
 | [plan_b1056.md](plan_b1056.md) | B-1056: dibujar en 3D enganchado a cualquier punto del modelo y Solevación con guía, como Fusion (para OpenCode) |
 | [plan_solevacion.md](plan_solevacion.md) | Solevación completa y rápida en Sólido, Plástico y Superficie, como Fusion (para OpenCode) |
 | [plan_barrido.md](plan_barrido.md) | Barrido completo y rápido en Sólido, Plástico y Superficie, como Fusion (para OpenCode) |

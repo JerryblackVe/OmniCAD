@@ -2,7 +2,7 @@
 
 Abierto 13 · Parcial 6 · Bloqueado 3.
 Total 136: Abierto 92 · Parcial 20 · Bloqueado 20 · Sin verificar 4 (2026-11-13: lote de E11, B-414, B-415 y P-155; 2026-11-13: creado por el cambio 3 de la reorganización).
-Prioridad 2, **congelada** (Gerardo, 2026-11-13): render, animación, simulación, malla, plástico, chapa, dibujo, asistente de IA, escaneo, extensiones y parecidos. No se toma ningún ítem de acá salvo que Gerardo lo descongele o lo pida por nombre. Las ideas nuevas de prioridad 2 entran directo, con ID y sin sesión. Excepción: un bug que cierra la app o rompe algo de prioridad 1 va a `bugs.md`.
+Prioridad 2, **congelada** (Gerardo, 2026-11-13): render, animación, simulación, malla, plástico, dibujo, asistente de IA, escaneo, extensiones y parecidos. No se toma ningún ítem de acá salvo que Gerardo lo descongele o lo pida por nombre. Las ideas nuevas de prioridad 2 entran directo, con ID y sin sesión. Excepción: un bug que cierra la app o rompe algo de prioridad 1 va a `bugs.md`.
 
 Mismas columnas que las otras listas ([README](README.md)); no ordena nada: la cola es [ahora.md](ahora.md). Al resolverse, la fila se borra.
 

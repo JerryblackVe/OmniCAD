@@ -59,7 +59,7 @@ HERRAMIENTAS = {"medir": "Medir", "interferencia": "Interferencia", "curvatura_p
                 "angulo_desmoldeo": "Análisis de ángulo de desmoldeo", "mapa_curvatura": "Análisis del mapa de curvatura",
                 "isocurva": "Análisis de la isocurva", "accesibilidad": "Análisis de accesibilidad",
                 "radio_minimo": "Análisis de radio mínimo", "seccion": "Análisis de sección", "centro_masa": "Centro de masa",
-                "sustentabilidad": "Sustainability Insights", "colores_componente": "Mostrar colores de componente",
+                "colores_componente": "Mostrar colores de componente",
                 "ver_grupos_caras": "Mostrar grupos de caras de malla"}
 for clave in HERRAMIENTAS:
     EXIT[clave] = []
@@ -939,54 +939,6 @@ def grupos():
     anotar(k, "apagar devuelve el aspecto", malla not in v.visor.mallas_analisis, "")
 
 
-def sustentabilidad():
-    k = "sustentabilidad"
-    p = abrir(k)
-    if p is None:
-        return
-    tiene(k, p, "cuerpo", "manufactura", "material_cuerpo", "material", "sobrescritura", "region", "pais", "resultado", "nombre", "co2", "densidad", "parecido", "lista")
-    if "material" not in p.widgets:
-        p.cancelar()
-        return
-    foto("sustentabilidad_vacio")
-    anotar(k, "sin cuerpo los textos de Fusion", p.widgets["manufactura"].text().startswith("Seleccione un cuerpo") and p.widgets["material_cuerpo"].text().startswith("No hay cuerpo"), "")
-    anotar(k, "País gris hasta elegir región", not p.widgets["pais"].isEnabled(), "")
-    c = p.widgets["material"]
-    anotar(k, "14 materiales", c.count() == 15, [c.itemText(i) for i in range(c.count())])
-    A.elegir(p, "cuerpo", h_cuerpo(caja))
-    p.set_valor("material", "aluminio")
-    A.esperar(300)
-    r = p.widgets["resultado"].text()
-    anotar(k, "resultado marcado como estimación, con el cálculo", "stimaci" in r and "kg" in r and "×" in r, r[:120])
-    p.set_valor("region", "Europa")
-    A.esperar(120)
-    anotar(k, "con región País se activa", p.widgets["pais"].isEnabled() and p.widgets["pais"].count() > 1, p.widgets["pais"].count())
-    p.set_valor("sobrescritura", "manual")
-    A.esperar(120)
-    anotar(k, "Valores manuales muestra el volumen", "stock_volumen" in p.widgets and not p.widgets["stock_volumen"].isHidden(), "")
-    teclear(p, "stock_volumen", "36000 mm^3" if False else "36000")
-    A.esperar(200)
-    r2 = p.widgets["resultado"].text()
-    anotar(k, "el stock cambia el resultado", r2 != r, r2[:120])
-    foto("sustentabilidad_resultado")
-    # materiales propios
-    p.barra_pestanas.setCurrentIndex(1)
-    A.esperar(120)
-    foto("sustentabilidad_materiales")
-    teclear(p, "nombre", "MiMat")
-    QTest.mouseClick(p.widgets["crear"], Qt.LeftButton)
-    A.esperar(150)
-    anotar(k, "Crear material suma a la lista", p.widgets["lista"].findText("MiMat") >= 0, "")
-    p.widgets["lista"].setCurrentIndex(p.widgets["lista"].findText("MiMat"))
-    A.esperar(100)
-    p.comando.quitar_material_propio("MiMat")
-    p.barra_pestanas.setCurrentIndex(0)
-    A.esperar(100)
-    QTest.keyClick(p, Qt.Key_Return)
-    A.esperar(200)
-    anotar(k, "Cerrar no deja nada en el timeline", v.panel is None, "")
-    fuera_de_ventana(k)
-
 
 def pieza_real():
     """Pieza de varios cuerpos: cambiar una cota actualiza Centro de masa y los análisis."""
@@ -1023,7 +975,7 @@ def pieza_real():
 
 
 for f in (medir, interferencia, peine, cebra, entorno, desmoldeo, curvatura, isocurva, accesibilidad, radio, seccion, centro_masa,
-          colores, grupos, sustentabilidad, pieza_real):
+          colores, grupos, pieza_real):
     A.correr(f.__name__, f)
     if v.panel is not None:
         v.panel.cancelar()
