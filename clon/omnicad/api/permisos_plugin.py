@@ -31,7 +31,7 @@ LEE = frozenset("""
     list_tool_catalog map_to_face measure_angle measure_distance motion_study motion_study_pose parameter_sweep pick_appearance
     ray_hit_bodies search_help select_bodies select_by_boundary select_by_seed_and_boundary select_entities select_vector_objects
     simplify_stroke sketch_view suggest_auto_constraints suggest_move_axes thread_info
-    validate_vector_objects
+    list_vector_object_parts validate_vector_objects
 """.split())
 
 # pide «cambia»
@@ -113,7 +113,8 @@ NUNCA = frozenset("""
     read_plugin_task_output record_macro recover_document reload_plugin report_issue_url reset_overlay_style reset_ribbon reset_shortcuts
     retry_plugin_task run_bench run_checks run_macro send_plugin_input set_assistant_config set_icon_pack
     set_plugin_data set_plugin_settings set_preference set_project_instructions set_ribbon_section set_shortcut
-    set_theme set_tool_suggestions set_tool_visibility set_usage_logging start_plugin_optimization start_plugin_task
+    set_theme set_tool_suggestions set_tool_visibility set_usage_logging solver_journal_replay solver_journal_start
+    solver_journal_stop start_plugin_optimization start_plugin_task
     switch_document_tab test_plugin uninstall_native_plugin update_native_plugin visualize_plugin_data
 """.split())
 
