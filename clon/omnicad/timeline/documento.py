@@ -273,6 +273,10 @@ def _copia_plana(objeto):
 
 
 class Documento:
+    # H-68 (Preferencias › Avanzado): una operación nueva crea el parámetro de cada una de sus medidas. Un valor para
+    # todo el proceso, como la preferencia: lo pone la ventana al aplicar preferencias y `set_preference`.
+    parametros_de_pasos = True
+
     def __init__(self):
         self.nombre = "Sin título"
         self.ruta = None
@@ -1216,6 +1220,8 @@ class Documento:
                         raise ErrorExpresion(f"Ya existe el parámetro '{pedido}'.")
                     pedidos.append((op, clave, expresion))
                 nombre = pedido or (previo.nombre if previo else None)
+                if nombre is None and not Documento.parametros_de_pasos:
+                    continue             # H-68: preferencia apagada; los que ya existían o se nombran a mano siguen
                 if nombre is None:
                     contador += 1
                     while f"d{contador}" in reservados:

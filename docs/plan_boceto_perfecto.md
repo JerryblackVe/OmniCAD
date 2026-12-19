@@ -140,7 +140,7 @@ Todo lo que figura **no** entra en la cola: tests a OpenCode, prueba de ventana 
 | INSPECCIONAR | Revisar geometría | `revisar_geometria` | **no** | sí (1) | — |
 | INSPECCIONAR | Sustainability Insights | `sustentabilidad` | sí (2) | sí (1) | — |
 | MODIFICAR | Alargar | `sk_alargar` | sí (4) | sí (1) | — |
-| MODIFICAR | Cambiar parámetros | `parametros` | sí (105) | sí (4) | H-68 |
+| MODIFICAR | Cambiar parámetros | `parametros` | sí (105) | sí (4) | — |
 | MODIFICAR | Curva de fusión | `sk_curva_fusion` | sí (3) | sí (1) | — |
 | MODIFICAR | Desfase | `sk_desfase` | sí (43) | sí (12) | — |
 | MODIFICAR | Empalme | `sk_empalme` | sí (35) | sí (5) | — |

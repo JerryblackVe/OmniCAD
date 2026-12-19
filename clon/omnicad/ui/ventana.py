@@ -967,6 +967,7 @@ class VentanaPrincipal(QMainWindow):
         self.temporizador.start(p["general/autoguardado_min"] * 60_000)
         c.esquema_raton, c.invertir_zoom = p["general/raton"], p["general/invertir_zoom"]
         c.animar_vistas = p["general/animar_vistas"]
+        Documento.parametros_de_pasos = p["modelo/parametros_pasos"]
         modo = getattr(self, "modo_boceto", None)
         if modo is not None and modo.lienzo is not None:      # ayudas de dibujo: valen al instante en el boceto abierto
             from .editor_boceto import ajustes_inferencia

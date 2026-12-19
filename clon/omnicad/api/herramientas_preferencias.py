@@ -25,6 +25,7 @@ _OPCIONES = {
     "general/camara": ("perspectiva", ["perspectiva", "ortografica", "persp_orto_caras"]),
     "general/tipo_orbita": ("libre", ["libre", "restringida"]),
     "general/auto_mirar_boceto": (True, [False, True]),
+    "modelo/parametros_pasos": (True, [False, True]),
     "general/animar_vistas": (True, [False, True]),
     "general/tamano_viewcube": ("automatico", ["automatico", "grande", "normal", "pequeno", "diminuto"]),
     "general/espacio_repite": (False, [False, True]),
@@ -217,6 +218,9 @@ def set_preference(sesion, key: str, value: str | int | float | bool):
         raise error("FILE_ERROR", "No se pudieron guardar las preferencias.")
     if key in temas.COLORES_VISOR:
         temas.configurar_lienzo({k: _valor(ajustes, k) for k in temas.COLORES_VISOR})
+    if key == "modelo/parametros_pasos":
+        from ..timeline.documento import Documento
+        Documento.parametros_de_pasos = value
     return {"key": key, "value": _valor(ajustes, key), "updated": cambios}
 
 
