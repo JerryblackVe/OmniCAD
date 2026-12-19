@@ -96,6 +96,7 @@ def test_clic_en_navegador_respeta_el_tipo_del_cilindro_cerrado(ventana, herrami
     assert ventana.leer_seleccion() == [{"tipo": "cuerpo", "cuerpo": cuerpo}]
     for texto in (ventana.timeline.estado.text(), ventana.timeline.estado.toolTip()):
         assert ("volumen" in texto) == (tipo == "solid"), texto
-        assert "área" in texto and etiqueta in texto, texto
+        assert "área" in texto, texto
         if tipo == "surface":
             assert "sólido" not in texto
+    assert etiqueta in ventana.timeline.estado.toolTip()     # el renglón se acorta con «…» si la fuente es ancha (Linux): el aviso entero va en el tooltip (B-1264)

@@ -194,7 +194,7 @@ def test_encuadrar_deja_las_diez_manijas_fuera_de_las_tarjetas(ventana_vectorial
     v.acciones["ajustar"].trigger()
     QApplication.processEvents()
     panel = v.modo_boceto.objetos
-    assert v.width() == ancho
+    assert ancho <= v.width() <= ancho + 16     # con una fuente ancha (Linux) el diseño no deja bajar de 808 px (B-1264)
     for q in lz.objetos.manijas().values():
         assert lz.rect().contains(q.toPoint())
         assert not panel.geometry().contains(q.toPoint())
