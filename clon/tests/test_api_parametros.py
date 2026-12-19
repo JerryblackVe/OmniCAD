@@ -104,3 +104,14 @@ def test_nombres_con_acentos_y_mensaje_de_la_forma_combinada():
     assert "marca combinada" in r["mensaje"] and "'ñandú2'" in r["mensaje"]
     r = api.llamar(s, "create_parameter", {"name": "2x", "expression": "1"})
     assert r["error_kind"] == "INVALID_PARAMETER_NAME" and "acento y ñ" in r["mensaje"]
+
+
+def test_b1366_el_nombre_tiene_tope_de_largo(s):
+    """Un nombre de 60 MB quedaba en el documento y en cada mensaje que lo cita: pasa de 100 letras y se rechaza, claro y corto."""
+    r = api.llamar(s, "create_parameter", {"name": "a" * (60 * 1024 * 1024), "expression": 5})
+    assert not r["ok"] and "demasiado largo" in r["mensaje"] and len(r["mensaje"]) < 600
+    ok(api.llamar(s, "create_parameter", {"name": "b" * 100, "expression": 5}))          # 100 es el máximo
+    r = api.llamar(s, "create_parameter", {"name": "c" * 101, "expression": 5})
+    assert not r["ok"] and "máximo es 100" in r["mensaje"]
+    r = api.llamar(s, "set_parameter", {"name": "ancho", "new_name": "d" * 101})
+    assert not r["ok"] and "máximo es 100" in r["mensaje"] and s.doc.parametros.obtener("ancho")

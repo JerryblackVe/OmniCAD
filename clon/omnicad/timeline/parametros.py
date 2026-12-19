@@ -568,9 +568,14 @@ def separar_nombre(texto):
     return (m.group(1), m.group(2)) if m else (None, texto)
 
 
+MAX_LARGO_NOMBRE = 100
+
+
 def validar_nombre(nombre):
     """Como en Fusion, un nombre de parámetro tiene letras (también ñ y acentos), dígitos, «_», «$», «"», «°» y «µ», sin
     empezar con dígito. Se exige la forma compuesta: «ñ» escrita como n + tilde combinada no se encontraría nunca."""
+    if isinstance(nombre, str) and len(nombre) > MAX_LARGO_NOMBRE:      # B-1366: un nombre de 60 MB quedaba en el documento y en cada mensaje que lo cita
+        raise ErrorExpresion(f"Nombre de parámetro demasiado largo ({len(nombre)} letras): el máximo es {MAX_LARGO_NOMBRE}.")
     if isinstance(nombre, str) and unicodedata.normalize("NFC", nombre) != nombre:
         raise ErrorExpresion(f"Nombre de parámetro inválido: '{nombre}': tiene letras escritas como letra + marca "
                              f"combinada (p. ej. n + tilde); escribilo con las letras compuestas: "
