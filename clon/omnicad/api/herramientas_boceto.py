@@ -1781,6 +1781,8 @@ def map_to_face(sesion, points: list[list[float]], sketch: str | None = None, di
     cara = ent.resolver(br.envuelto["cara"], sesion.doc.estado_final)
     mapa = envolver.hoja_de_cara(cara.forma, br.envuelto["ancla"])
     ancho = 2 if direction == "to_face" else 3
+    if len(points) > TOPE_PUNTOS_MAPA:      # barato y primero: una lista de millones de filas no se convierte entera para rechazarla
+        raise error("INVALID_ARGUMENTS", f"Como mucho {TOPE_PUNTOS_MAPA} puntos por llamada.", "Mandalos en tandas.")
     try:
         pts = np.asarray(points, float).reshape(-1, ancho)
     except ValueError:

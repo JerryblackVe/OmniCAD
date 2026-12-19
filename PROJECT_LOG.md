@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-19 · Tope de map_to_face (SDK-R2).** El tope barato `len(points)` va antes de convertir la lista (50 M de filas ya no se convierten para rechazarlas). Comprobado: Patrones PRO repite en círculo un cuerpo de superficie (test_patrones_pro).
 - **2026-12-19 · P-579.** Tarjeta de cada plugin con «Firma: …», botón «Firmantes…» en Archivo › Plugins y página «Firmantes de confianza» en Preferencias (agregar, quitar con confirmación). `ui/pagina_firmantes.py`; 5 pytest; ruff OK.
 - **2026-12-19 · B-1349.** `test_herramientas_del_grupo_solido` lista también `calibrate_canvas` y `edit_canvas` (las sumó P-179 al grupo «solido»). 81 pytest en test_api_solido, ruff OK.
 - **2026-12-19 · Re-chequeo Fable (`item/SDK-R1`).** R1 tope de `map_to_face` cuenta puntos, no filas; N1/N2 `face_point` de 2 o 4 números y ancla/punto de más de 1e6 dan error claro; N3 firmante sin nombre no confía. Tests en p76 y p516; ruff OK.

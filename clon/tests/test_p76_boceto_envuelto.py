@@ -119,6 +119,16 @@ def test_map_to_face_un_plugin_con_lee_la_usa_pero_con_tope_de_puntos(tmp_path):
     assert api.llamar(s, "map_to_face", {"sketch": sk, "points": [[0, 0]] * TOPE_PUNTOS_MAPA})["ok"]
     una_fila = api.llamar(s, "map_to_face", {"sketch": sk, "points": [[0.0] * (2 * (TOPE_PUNTOS_MAPA + 1))]})
     assert not una_fila["ok"] and una_fila["error_kind"] == "INVALID_ARGUMENTS"      # R1: el tope cuenta puntos, no filas
+    class Enorme(list):                                  # decenas de millones de filas: rechazada sin convertirla
+        def __len__(self):
+            return 50_000_000
+
+        def __iter__(self):
+            raise AssertionError("se recorrió la lista antes de rechazarla")
+    from omnicad.api.herramientas_boceto import map_to_face
+    with pytest.raises(api.ErrorAPI) as e:
+        map_to_face(s, Enorme(), sk)
+    assert e.value.error_kind == "INVALID_ARGUMENTS"
     a = Anfitrion("x", tmp_path, ("lee",))
     assert a._herramienta({"nombre": "map_to_face", "h": a._objeto(s), "a": a._enc({"sketch": sk, "points": [[1, 1]]})})
 
