@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-19 · H-125.** `protocolo_ux.md`: UX-20 cita ahora `test_ux_protocolo.py` (nuevo: cada UX-n está en la lista de control o excluida, y los tests citados existen); UX-1, 3, 11 y 21 enlazados a sus puntos, UX-22/23 excluidas con motivo; «visible», «a la vista» y «hecha/pedida» definidos. 2 tests OK, ruff limpio. Hallazgo: H-126 (UX-18 cita una constante inexistente).
 - **2026-12-19 · Integración PC 6 (sin push).** Mergeadas B-1097, B-1178, B-982, P-23e2 (pila), IDEA-18 y R3-B03. Arreglos de choque: mensaje de B-982 a 45 car. (p158) y stub de test_iconos_interfaz con propiedad() (P-23e2). Rojos conocidos: B-1333, B-1344.
 
 - **2026-12-19 · Traspaso E11 mouse real (f80f5ba4).** 1–5 hechos: B-1302/1301/P-572/P-573/P-179 OK. Fallas: B-1362 (alta, eje origen en Perfil giratorio), B-1363, B-1360, B-1361. Falta P-23e2 y P-579 en commit nuevo. Pasos: evidencias/reportes_pc/2026-12-19_E11/.
