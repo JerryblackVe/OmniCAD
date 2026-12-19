@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-19 · Traspaso OmniCAD · Rojos, sin verificar y resto (Oracle) 5b.** Listas, sin push: item/B-551 (1b3728c0, no era bug: Flip de Fusion, aviso mejorado), item/B-1298 (2f4fac29, encima de B-551), item/H-126 (e10031f8, sobre d4d51e44), item/B-515 (686903d4, Parcial: queda acelerar `analisis.isocurvas`, 0,78 s en 90 caras). Sigue: ideas 15 (R3-B01/B02/E01), 7 (P-495…497), 17 (P-556…561). ⚠ B-551 sin la evidencia original; B-1298 sin captura de Windows.
 - **2026-12-19 · B-515 (Parcial).** Verificado con test: align con flip, aviso «Sin motion», estudio con 1e9 da error y SCU con origen libre ya andan. Queda solo la lentitud de isocurvas/curvatura/radio mínimo (0,3–0,8 s con 90 caras).
 - **2026-12-19 · Integración PC 6 (sin push).** Mergeadas B-1097, B-1178, B-982, P-23e2 (pila), IDEA-18 y R3-B03. Arreglos de choque: mensaje de B-982 a 45 car. (p158) y stub de test_iconos_interfaz con propiedad() (P-23e2). Rojos conocidos: B-1333, B-1344.
 
