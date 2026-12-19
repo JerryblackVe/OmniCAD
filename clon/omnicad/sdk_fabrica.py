@@ -6,6 +6,7 @@ al correr desde el código, si no hay rueda armada, se arma sola desde la fuente
 autoriza como si la persona lo hubiera hecho; después es un plugin más: se actualiza, desactiva o elimina desde
 Archivo › Plugins y la decisión se respeta (no se vuelve a instalar: el id queda anotado en `plugins_de_fabrica.json`).
 """
+import hashlib
 import json
 import logging
 import os
@@ -18,9 +19,11 @@ from . import RECURSOS, sdk_paquetes
 _LOG = logging.getLogger(__name__)
 
 # La lista central: sumar un plugin de fábrica es agregar acá su id, la versión exacta de su rueda (la misma de su
-# `pyproject.toml`: un test lo comprueba) y el TOPE de permisos que se aprueba solo; su carpeta va en `plugins_de_fabrica/`.
+# `pyproject.toml`: un test lo comprueba), el sha256 de esa rueda (B-1330: es reproducible; un test lo recalcula y dice el
+# nuevo cuando cambia la fuente) y el TOPE de permisos que se aprueba solo; su carpeta va en `plugins_de_fabrica/`.
 # Si la rueda declara más que el tope queda instalada sin activar ni aprobar: la persona decide desde Archivo › Plugins.
-DE_FABRICA = {"patrones_pro": {"version": "1.13.3", "permisos": ("lee", "cambia", "eventos")}}
+DE_FABRICA = {"patrones_pro": {"version": "1.13.3", "permisos": ("lee", "cambia", "eventos"),
+                               "sha256": "3a7e9042a3f229b153e9dea27970866dd8e9de90c53a8661d475aad904ff2f75"}}
 IDS_DE_FABRICA = tuple(DE_FABRICA)
 CARPETA_RUEDAS = RECURSOS / "plugins_de_fabrica"            # ruedas armadas (instalador); no van a git
 CARPETA_FUENTES = RECURSOS.parents[2] / "plugins_de_fabrica"    # fuentes en el repo (al correr desde el código)
@@ -38,7 +41,7 @@ def armar_ruedas(salida=CARPETA_RUEDAS):
     salida = Path(salida)
     for vieja in salida.glob("*.whl"):
         vieja.unlink()
-    return [sdk_paquetes.empaquetar(CARPETA_FUENTES / nombre, salida, sdk.GRUPO_ENTRADA, sdk._id_valido)
+    return [_verificada(nombre, sdk_paquetes.empaquetar(CARPETA_FUENTES / nombre, salida, sdk.GRUPO_ENTRADA, sdk._id_valido))
             for nombre in IDS_DE_FABRICA]
 
 
@@ -47,17 +50,30 @@ def nombre_rueda(nombre):
     return f"omnicad_plugin_{nombre}-{DE_FABRICA[nombre]['version']}-py3-none-any.whl"
 
 
+def _verificada(nombre, rueda):
+    """B-1330: la rueda es la que esta versión de OmniCAD fijó (su sha256 está en `DE_FABRICA`); otra, no se instala."""
+    visto = hashlib.sha256(Path(rueda).read_bytes()).hexdigest()
+    if visto != DE_FABRICA[nombre]["sha256"]:
+        raise ValueError(f"la rueda de fábrica {Path(rueda).name} no es la esperada (sha256 {visto[:12]}…)")
+    return rueda
+
+
 def _rueda(nombre, temporal):
     """La rueda armada del plugin con la versión exacta de la lista central o, sin ella y solo desde el código (nunca en
     la app congelada), la armada ahora desde su fuente; None si no hay ninguna. Otra versión u otro nombre no sirven."""
     exacta = CARPETA_RUEDAS / nombre_rueda(nombre)
     if exacta.is_file():
-        return exacta
+        try:
+            return _verificada(nombre, exacta)
+        except ValueError:
+            if getattr(sys, "frozen", False):        # una rueda armada de otra fuente (o tocada) no se instala
+                raise
+            # desde el código sobra una rueda vieja en la carpeta del instalador: se arma otra desde la fuente
     if getattr(sys, "frozen", False) or not (CARPETA_FUENTES / nombre / "pyproject.toml").is_file():
         return None
     from . import sdk
     rueda = sdk_paquetes.empaquetar(CARPETA_FUENTES / nombre, temporal, sdk.GRUPO_ENTRADA, sdk._id_valido)
-    return rueda if rueda.name == nombre_rueda(nombre) else None
+    return _verificada(nombre, rueda) if rueda.name == nombre_rueda(nombre) else None
 
 
 def _hechos(ruta):

@@ -14,7 +14,7 @@ from importlib.metadata import EntryPoint
 from importlib.util import find_spec
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
+from zipfile import ZIP_STORED, BadZipFile, ZipFile, ZipInfo
 
 _LOG = logging.getLogger(__name__)
 TOPE_ARCHIVO = 16 * 1024 * 1024
@@ -259,9 +259,13 @@ def empaquetar(carpeta, salida, grupo, id_valido):
     try:
         with NamedTemporaryFile(dir=salida, suffix=".whl", delete=False) as destino_temporal:
             temporal = Path(destino_temporal.name)
-            with ZipFile(destino_temporal, "w", ZIP_DEFLATED) as zip_:
+            with ZipFile(destino_temporal, "w", ZIP_STORED) as zip_:
                 for nombre_miembro, datos in miembros.items():
-                    zip_.writestr(nombre_miembro, datos)
+                    # B-1330: rueda reproducible (mismos archivos, mismos bytes): hora fija, sistema fijo y sin comprimir
+                    # (la salida de zlib cambia de una versión a otra); así su sha256 se puede fijar en el código.
+                    miembro = ZipInfo(nombre_miembro, (1980, 1, 1, 0, 0, 0))
+                    miembro.create_system, miembro.external_attr = 3, 0o644 << 16
+                    zip_.writestr(miembro, datos, ZIP_STORED)
         inspeccionar(temporal, grupo, id_valido)
         os.replace(temporal, destino)
     finally:
