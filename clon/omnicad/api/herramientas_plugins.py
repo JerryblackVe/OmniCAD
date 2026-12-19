@@ -191,7 +191,10 @@ def show_field_mesh(sesion, vertices: list[list[float]], triangles: list[list[in
              "de uno). No cambia el diseño ni entra en deshacer.", modifica=True, transaccion=False)
 def clear_plugin_overlays(sesion, plugin: str | None = None):
     """plugin: ID del plugin; omitido borra los de todos."""
-    return {"removed": sdk_vista.quitar_capas(sesion.doc, f"plugin_{plugin}__" if plugin else "")}
+    if not plugin:
+        return {"removed": sdk_vista.quitar_capas(sesion.doc)}
+    # B-1326 (N2): las mallas de campo de un plugin llevan su id (`field_mesh_<id>__<capa>`, lo pone el anfitrión)
+    return {"removed": sdk_vista.quitar_capas(sesion.doc, f"plugin_{plugin}__") + sdk_vista.quitar_capas(sesion.doc, f"field_mesh_{plugin}__")}
 
 
 @herramienta("drag_plugin_handle", "avanzado", "Lo que escribiría arrastrar un asa propia de un plugin (sdk.AsaPropia) "

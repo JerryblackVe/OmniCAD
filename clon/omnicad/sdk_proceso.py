@@ -31,6 +31,7 @@ from . import sdk_codec as codec
 _LOG = logging.getLogger(__name__)
 TOPE_LLAMADA = 30.0          # s para una herramienta, una operación o un evento
 TOPE_PEDIDOS = 20000          # B-1307: lo que el plugin le pide a OmniCAD dentro de UNA llamada; más es un plugin que no para
+TOPE_ARRANQUES_MINUTO = 10      # B-1326 (N1): arranques de un plugin por minuto; más, y se frena aunque cada uno responda bien
 TOPE_ENVIO = 10.0            # B-1307: s que OmniCAD espera para escribirle al hijo; si no lee su entrada se lo detiene
 TOPE_ATENDER = 10 * TOPE_LLAMADA   # B-1307: s en total que una llamada puede gastar atendiendo pedidos del hijo
 TOPE_COLA = 64               # B-1308: mensajes del hijo sin recoger; más es un plugin que habla solo y se corta
@@ -385,6 +386,7 @@ class Anfitrion:
         self.tardia = None                                # B-1266: [id, clave, límite] del pedido que pasó TOPE_VISTA
         self.llegada = None                               # (clave, error, dibujo) de una vista que llegó tarde
         self.arranques = 0
+        self._arranques_t = collections.deque(maxlen=TOPE_ARRANQUES_MINUTO)     # B-1326 (N1): cuándo arrancó las últimas veces
         self.arranques_seguidos = 0                        # B-1313: desde la última llamada que respondió bien; el tope de relanzamientos
         self.manifiesto = None
         self.de_cache = False                              # P-524: el manifiesto viene de la caché y el proceso aún no lo confirmó
@@ -498,8 +500,7 @@ class Anfitrion:
     def cerrar(self):
         if self.vivo():
             with _ignorar():
-                self.proceso.stdin.write(codec.a_bytes({"id": 0, "op": "cerrar"}))
-                self.proceso.stdin.flush()
+                self._enviar({"id": 0, "op": "cerrar"})      # B-1326 (N5): con la guardia de B-1307, como todo lo que se le manda
             time.sleep(0.05)
         self.detener("cerrado")
 
@@ -525,7 +526,7 @@ class Anfitrion:
             self._escribiendo = None
 
     def _vigilar_envio(self, proceso):
-        while self.proceso is proceso and self.caido is None and proceso.poll() is None:
+        while proceso is not None and self.proceso is proceso and self.caido is None and proceso.poll() is None:
             desde = self._escribiendo
             if desde is not None and time.monotonic() - desde > TOPE_ENVIO:
                 self.detener(f"no leyó lo que OmniCAD le mandó en {TOPE_ENVIO:g} s")
@@ -569,6 +570,11 @@ class Anfitrion:
                 if self.arranques_seguidos >= 4:
                     raise ErrorPlugin(f"El plugin «{self.nombre}» se detuvo ({self.caido or 'terminó'}) y ya se "
                                       "reinició varias veces; recargalo desde Archivo › Plugins")
+                ahora = time.monotonic()
+                if len(self._arranques_t) == TOPE_ARRANQUES_MINUTO and ahora - self._arranques_t[0] < 60:
+                    raise ErrorPlugin(f"El plugin «{self.nombre}» ya arrancó {TOPE_ARRANQUES_MINUTO} veces en el último "
+                                      "minuto; esperá un rato o recargalo desde Archivo › Plugins")
+                self._arranques_t.append(ahora)
                 self.arrancar()
         except BaseException:
             self.cerrojo.release()
@@ -859,6 +865,8 @@ class Anfitrion:
             raise PermisoDenegado(f"«{nombre}» solo borra los dibujos de este plugin: pasá plugin=\"{self._id()}\"")
         if nombre == "apply_recipe":
             args = self._receta_sin_datos_ajenos(sesion, args)
+        if nombre == "show_field_mesh":       # B-1326 (N2): la capa es de este plugin; otro con el mismo nombre no la pisa
+            args = {**args, "layer": f"{self._id()}__{args.get('layer', 'main')}"}
         marca = sdk._DESDE_PLUGIN.set(True)        # B-1320: la ruta que pase el plugin no queda «elegida por la persona»
         try:
             resultado = sdk.llamar(sesion, nombre, args)
