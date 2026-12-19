@@ -53,7 +53,7 @@ Se aplican antes que cualquier otra regla, en el coordinador, E1–E11, OpenCode
   4. **Construir** (planos, ejes, puntos, SCU), **Inspeccionar** y **Ensamblar**.
 - **La velocidad es parte de la prioridad 1.** Un cuello de botella de esas herramientas entra acá, con Rust si hace
   falta. El orden de la velocidad lo da [docs/plan_fluidez.md](docs/plan_fluidez.md).
-- **Prioridad 2**, después: render, animación, simulación, malla, plástico, chapa, dibujo y el resto.
+- **Prioridad 2**, después: render, animación, simulación, malla, plástico, dibujo y el resto.
 - **Criterio para armar `ahora.md`** (lo que se ejecuta es `ahora.md`): 1) los bugs de la prioridad 1; 2) su
   velocidad; 3) lo que les falte. Un ítem de prioridad 2 entra solo si no queda nada de la 1, o si Gerardo lo pide.
 
