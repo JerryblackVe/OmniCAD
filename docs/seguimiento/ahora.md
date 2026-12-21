@@ -11,7 +11,11 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | Sesión | Ítem | Qué |
 |---|---|---|
-| oracle-sdk | SDK pendientes + P-563 | **En main (18/12):** P-563 (SDK 1.79, malla coloreada por campo escalar), B-1295, P-536…P-541, P-544, P-545, P-548, P-562, P-540 (botones flotantes), P-568 (SDK 1.80, `por_fila`; integrado en main de la PC, **push a oracle retenido** hasta decidir P-569) y P-543 (SDK 1.78, Parcial). **Sigue:** P-564, resto de P-543. **Esperan a Gerardo:** P-542 (A acción / B `sdk.nuevo_boceto`) y P-521 (macOS); P-516 (firma de .whl) la hizo la sesión SDK el 19/12 con la opción A, su pantalla (P-579) la hizo la misma sesión el 19/12 |
+| oracle-rojos | ROJOS-2 | B-1406 a B-1409 (rojos de la suite del 19/12) |
+| oracle-bocetos | BOCETOS-2 | Tortura de Bocetos como usuario y arreglos (prioridad 1) |
+| oracle-modificar | MODIFICAR-2 | B-1404, B-1405 y tortura de Sólido › Modificar |
+| oracle-superficie | SUPERFICIE-2 | B-1392, B-1393, B-1403 y Solevación de superficies |
+| oracle-sdk | SDK-564 | P-564, P-575, P-574 (SDK 1.85+) |
 | sin sesión | B-972 | Unir lento en «paleta lucia»: paso 2 en main sin cambio en la pieza real (Windows); falta descartar vecinos sin mallar la tapa entera |
 | e11-componentes | Mover, prueba con mouse real | Probar todo Mover/copiar con mouse real y vistas (sin código); Fusion + B-1072 y Solevación quedan para el final |
 | plugin-anotaciones | P-580 | Anotaciones v2: botones Pincel/Resaltador/Flecha/Texto en la cinta, dibujar libre, en un plano o en una cara; SDK 1.83 (normal en el rayo) pasa por Fable; test del rótulo |
