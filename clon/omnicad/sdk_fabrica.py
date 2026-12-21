@@ -24,8 +24,8 @@ _LOG = logging.getLogger(__name__)
 # Si la rueda declara más que el tope queda instalada sin activar ni aprobar: la persona decide desde Archivo › Plugins.
 DE_FABRICA = {"patrones_pro": {"version": "1.15.0", "permisos": ("lee", "cambia", "eventos"),
                                "sha256": "2ded4098519a422243c58f37ccb24f636d0f3d88b6c29e972401aba516454aca"},
-              "anotaciones": {"version": "1.0.0", "permisos": ("lee", "cambia", "datos", "eventos"),
-                              "sha256": "c3a23496e94e4f29b359b9e600caf3559f8f54949bf37d895f94ca5d776e1221"}}
+              "anotaciones": {"version": "1.0.3", "permisos": ("lee", "cambia", "datos", "eventos"),
+                              "sha256": "c1ea1e5c5369843d29676db89719e09dfe0f90896e33cac074dd6683f8ccb927"}}
 IDS_DE_FABRICA = tuple(DE_FABRICA)
 CARPETA_RUEDAS = RECURSOS / "plugins_de_fabrica"            # ruedas armadas (instalador); no van a git
 CARPETA_FUENTES = RECURSOS.parents[2] / "plugins_de_fabrica"    # fuentes en el repo (al correr desde el código)

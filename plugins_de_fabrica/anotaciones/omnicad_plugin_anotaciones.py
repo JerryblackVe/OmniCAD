@@ -1,16 +1,29 @@
 """Plugin de fábrica «Anotaciones»: pincel libre, resaltador, flecha y texto sobre la vista 3D (como el «3D Brush»
-de Onshape), con color y grosor a elección. Los trazos se guardan dentro del archivo del diseño con
-`plugin.datos` y vuelven al reabrirlo (SDK 1.81: ejemplo 24_anotar, del que esto parte)."""
+de Onshape), con color y grosor a elección, y tres modos de dibujo (P-580): libre (sobre el cuerpo bajo el mouse o a
+la última profundidad), en un plano XY/XZ/YZ desplazado en mm (el rayo se cruza con ese plano) y en una cara (al
+presionar se toma la cara que toca el rayo, con su `normal` del SDK 1.85, y todo el trazo se proyecta en el plano de
+esa cara). Los trazos se guardan dentro del archivo del diseño con `plugin.datos` y vuelven al reabrirlo (SDK 1.81:
+ejemplo 24_anotar, del que esto parte)."""
 import json
 import logging
+import math
 from dataclasses import dataclass, field
 from weakref import WeakKeyDictionary
 
 from omnicad import sdk, sdk_vista
 
 _LOG = logging.getLogger(__name__)
-plugin = sdk.Plugin(2, sdk_minimo="1.82", descripcion="Pincel, resaltador, flecha y texto sobre la vista.")
+plugin = sdk.Plugin(2, sdk_minimo="1.85", descripcion="Pincel, resaltador, flecha y texto sobre la vista.")
 HERRAMIENTAS = {"pincel": "Pincel", "resaltador": "Resaltador", "flecha": "Flecha", "texto": "Texto"}
+OPCIONES_HERRAMIENTA = {**HERRAMIENTAS, "ninguna": "Dejar de anotar"}
+EJES_PLANO = {"xy": 2, "xz": 1, "yz": 0}     # modo de plano -> índice de su eje normal (x=0, y=1, z=2)
+MODOS = {"libre": "Libre", "cara": "En una cara", **{m: f"En el plano {m.upper()}" for m in EJES_PLANO}}
+QUITAR = {"nada": "No quitar ninguno", "deshacer": "Deshacer el último trazo", "borrar": "Borrar todo"}
+# shortcut: el rectángulo del plano se dibuja de ±150 mm desde el origen (sin medir el modelo); si una pieza es mucho
+# mayor o está lejos del origen, el plano se sigue viendo pero no abraza la pieza (subir el tamaño o medir el modelo)
+LADO_PLANO = 150.0
+AVISO_CARA = "Apuntá a una cara"
+AVISO_PLANO = "El plano no se ve desde acá: girá la vista"
 TOLERANCIA_PX = 1.5
 TOPE_TRAZOS = sdk_vista.TOPE_DIBUJOS      # la capa admite hasta 1000 dibujos por llamada a `mostrar`
 TOPE_PUNTOS_TOTAL = sdk_vista.TOPE_PUNTOS - 5000     # la capa admite TOPE_PUNTOS por llamada; se deja margen
@@ -21,12 +34,16 @@ TOPE_JSON = 1 << 20      # caracteres de JSON que el archivo admite por plugin (
 
 @dataclass
 class _Nota:
-    """Lo que el plugin recuerda por documento: la herramienta elegida y los trazos ya hechos (los dicts que van
-    al archivo) con su total de puntos a la vista. `cargado`: los trazos ya se leyeron de `plugin.datos`."""
+    """Lo que el plugin recuerda por documento: la herramienta y el modo de dibujo elegidos y los trazos ya hechos
+    (los dicts que van al archivo) con su total de puntos a la vista. `cargado`: los trazos ya se leyeron de
+    `plugin.datos`. `cara`: (punto, normal) de la cara del trazo en curso en modo «cara»."""
     herramienta: str | None = None
     texto: str = "Nota"
     color: str = "#E53935"
     grosor: int = 3
+    dibujar_en: str = "libre"
+    desplazamiento: float = 0.0
+    cara: tuple | None = None
     hechos: list = field(default_factory=list)
     trazo: list = field(default_factory=list)
     hondo: float = 200.0
@@ -82,9 +99,38 @@ def _puntos_de(hecho):
     return 2 if hecho.get("tipo") == "flecha" else 0
 
 
+def _en_plano(origen, direccion, punto_plano, normal):
+    """El punto 3D donde el rayo `origen + t·direccion` cruza el plano de `punto_plano` y `normal` (solo matemática);
+    None si el rayo va paralelo al plano, el cruce queda detrás del origen o tan lejos que la vista no lo admite."""
+    denominador = sum(d * n for d, n in zip(direccion, normal, strict=True))
+    if abs(denominador) < 1e-12:
+        return None
+    t = sum((p - o) * n for p, o, n in zip(punto_plano, origen, normal, strict=True)) / denominador
+    if t < 0 or not math.isfinite(t):
+        return None
+    punto = tuple(o + d * t for o, d in zip(origen, direccion, strict=True))
+    return punto if max(map(abs, punto)) <= 1e6 else None      # 1e6 mm: el tope de coordenadas de `mostrar`
+
+
+def _plano(nota):
+    """(punto, normal) del plano elegido: XY/XZ/YZ desplazado en mm a lo largo de su eje normal."""
+    eje = EJES_PLANO[nota.dibujar_en]
+    punto = [0.0, 0.0, 0.0]
+    punto[eje] = float(nota.desplazamiento)
+    normal = [0.0, 0.0, 0.0]
+    normal[eje] = 1.0
+    return tuple(punto), tuple(normal)
+
+
 def _punto(doc, detalle):
-    """El punto 3D bajo el mouse: sobre el cuerpo que toca el rayo o, si no toca ninguno, a la última profundidad."""
+    """El punto 3D bajo el mouse según el modo. En un plano o una cara, el cruce del rayo con ese plano (si no cruza, el
+    último punto del trazo; None si el trazo todavía no empezó: nunca cae fuera del plano). Libre, sobre el cuerpo que
+    toca el rayo o, si no toca ninguno, a la última profundidad."""
     nota, (origen, direccion) = _de(doc), detalle["rayo"]
+    plano = _plano(nota) if nota.dibujar_en in EJES_PLANO else nota.cara if nota.dibujar_en == "cara" else None
+    if plano is not None:
+        punto = _en_plano(origen, direccion, plano[0], plano[1])
+        return punto if punto is not None else nota.trazo[-1] if nota.trazo else None
     toque = sdk.rayo_contra_cuerpos(doc, detalle["rayo"])
     if toque is not None:
         nota.hondo = toque["distancia"]
@@ -135,56 +181,100 @@ def _a_dibujo(hecho):
     return None
 
 
+def _dibujo_plano(nota):
+    """El rectángulo del plano elegido en la vista (solo en modo «plano» con herramienta activa); None en los demás.
+    Los vértices salen del mismo eje normal que usa `_plano`: centro desplazado ±LADO_PLANO sobre los otros dos ejes."""
+    if nota.herramienta is None or nota.dibujar_en not in EJES_PLANO:
+        return None
+    centro, _normal = _plano(nota)
+    otros = [i for i in range(3) if i != EJES_PLANO[nota.dibujar_en]]
+    vertices = []
+    for sa, sb in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+        p = list(centro)
+        p[otros[0]] += sa * LADO_PLANO
+        p[otros[1]] += sb * LADO_PLANO
+        vertices.append(tuple(p))
+    return sdk.Relleno(tuple(vertices), alfa=0.25, color="guia")
+
+
+def _rotulo_modo(nota):
+    """El rótulo de 1 renglón con el modo activo (ej.: «Anotando: Pincel · En el plano XY»); None sin herramienta."""
+    if nota.herramienta is None:
+        return None
+    return f"Anotando: {HERRAMIENTAS[nota.herramienta]} · {MODOS[nota.dibujar_en]}"
+
+
 def _pintar(doc, vivo=None):
     nota = _de(doc)
     plugin.mostrar(doc, "notas", tuple(d for d in (_a_dibujo(h) for h in nota.hechos) if d is not None),
                    fija=True)      # fija: sigue aunque cambie el diseño
     plugin.mostrar(doc, "vivo", (vivo,) if vivo else (), fija=True)
+    plano = _dibujo_plano(nota)            # las cuatro capas se re-mandan siempre: recordar qué se mandó dejaría
+    plugin.mostrar(doc, "plano", (plano,) if plano else (), fija=True)      # el plano y el rótulo viejos si el
+    modo = _rotulo_modo(nota)              # anfitrión quita las capas por fuera («Quitar dibujos»)
+    plugin.mostrar(doc, "modo", (sdk.Rotulo((12, 12), modo, pantalla=True),) if modo else (), fija=True)
 
 
+def _quitar_ultimo(doc, nota):
+    """Quita el último trazo (primero el archivo: si falla, la memoria sigue igual que él). Devuelve 1 o 0."""
+    if not nota.hechos:
+        return 0
+    quitado = nota.hechos[-1]
+    _guardar(doc, nota, nota.hechos[:-1])
+    nota.hechos.pop()
+    nota.puntos -= _puntos_de(quitado)
+    return 1
+
+
+def _borrar_todos(doc, nota):
+    """Borra todos los trazos (primero el archivo). Devuelve cuántos eran."""
+    quitadas = len(nota.hechos)
+    _guardar(doc, nota, [])
+    nota.hechos, nota.puntos, nota.trazo, nota.cara = [], 0, [], None
+    return quitadas
+
+
+# un solo botón en la cinta; los primeros 5 campos van a la vista (UX) y el resto a «Más opciones»
 @plugin.accion("anotar", "Anotar", [
-    ("herramienta", "Herramienta", "opciones", {"opciones": HERRAMIENTAS,
-                                                 "ayuda": "Pincel y resaltador se dibujan arrastrando; la flecha, de un punto a otro; el texto se pone donde hacés clic."}),
-    ("texto", "Texto", "texto", {"ayuda": "El texto de la herramienta Texto (hasta 60 letras)."}),
+    ("herramienta", "Herramienta", "opciones", {"opciones": OPCIONES_HERRAMIENTA,
+        "ayuda": "Pincel y resaltador se dibujan arrastrando; la flecha, de un punto a otro; el texto, con un clic."}),
+    ("dibujar_en", "Dibujar en", "opciones", {"opciones": MODOS,
+        "ayuda": "Libre: sobre la pieza bajo el mouse. En una cara: en el plano de la cara que tocás (si es curva, "
+                 "el plano que la roza en ese punto). En un plano: en el plano que se ve en la vista."}),
+    ("texto", "Texto", "texto", {"visible_si": {"herramienta": "texto"},
+        "ayuda": "Lo que se escribe al hacer clic (hasta 60 letras)."}),
     ("color", "Color", "color", {"ayuda": "El color del trazo."}),
     ("grosor", "Grosor", "entero", {"minimo": 1, "maximo": 40,
-                                    "ayuda": "Ancho del pincel, la flecha y el resaltador (x6); en el texto, el tamaño de la letra."}),
+        "ayuda": "Ancho del pincel, la flecha y el resaltador (x6); en el texto, el tamaño de la letra."}),
+    ("desplazamiento", "Desplazamiento (mm)", "entero", {"minimo": -1000000, "maximo": 1000000,
+        "visible_si": {"dibujar_en": list(EJES_PLANO)},
+        "ayuda": "Cuánto se corre el plano a lo largo de su eje normal (0 = el plano del origen)."}),
+    ("quitar", "Quitar trazos", "opciones", {"opciones": QUITAR,
+        "ayuda": "Al aceptar: quita el último trazo o borra todos."}),
 ], icono="texto",
-    ayuda="Elegí la herramienta, el color y el grosor; después se dibuja con el mouse sobre la vista. Los trazos quedan guardados en el archivo.",
-    valores={"herramienta": "pincel", "texto": "Nota", "color": "#E53935", "grosor": 3})
+    ayuda="Elegí la herramienta, dónde dibujar, el color y el grosor; después se dibuja con el mouse sobre la vista. "
+          "Los trazos quedan guardados en el archivo.",
+    valores={"herramienta": "pincel", "dibujar_en": "libre", "texto": "Nota", "color": "#E53935", "grosor": 3,
+             "desplazamiento": 0, "quitar": "nada"})
 def anotar(sesion, valores):
-    """La tarjeta y el registro ya validaron los campos (opciones, color `#RRGGBB`, entero 1-40); acá solo se
-    normaliza el texto (recorte y 60 letras, el tope del rótulo)."""
+    """La tarjeta y el registro ya validaron los campos y completan los que no se ven con su valor de fábrica; acá
+    solo se normaliza el texto y se aplica «Quitar trazos» (primero el archivo)."""
     nota = _de(sesion.doc)
-    nota.herramienta = valores["herramienta"]
+    quitados = 0
+    if valores["quitar"] == "deshacer":
+        quitados = _quitar_ultimo(sesion.doc, nota)
+    elif valores["quitar"] == "borrar":
+        quitados = _borrar_todos(sesion.doc, nota)
+    nota.herramienta = None if valores["herramienta"] == "ninguna" else valores["herramienta"]
     nota.texto = str(valores["texto"]).strip()[:60] or "Nota"
     nota.color = valores["color"]
     nota.grosor = int(valores["grosor"])
+    nota.dibujar_en = valores["dibujar_en"]
+    nota.desplazamiento = float(valores["desplazamiento"])
+    nota.trazo, nota.cara = [], None
     _pintar(sesion.doc)
-    return {"tool": nota.herramienta, "notes": len(nota.hechos), "color": nota.color,
-            "thickness": nota.grosor}
-
-
-@plugin.accion("deshacer", "Deshacer trazo", ayuda="Quita el último trazo (y lo borra del archivo).")
-def deshacer(sesion, valores):
-    nota = _de(sesion.doc)
-    quitado = nota.hechos[-1] if nota.hechos else None
-    if quitado is not None:
-        _guardar(sesion.doc, nota, nota.hechos[:-1])      # primero el archivo: si falla, la memoria sigue igual que él
-        nota.hechos.pop()
-        nota.puntos -= _puntos_de(quitado)
-    _pintar(sesion.doc)
-    return {"removed": 1 if quitado is not None else 0, "notes": len(nota.hechos)}
-
-
-@plugin.accion("borrar", "Borrar anotaciones", ayuda="Quita todas las anotaciones y apaga la herramienta.")
-def borrar(sesion, valores):
-    nota = _de(sesion.doc)
-    quitadas = len(nota.hechos)
-    _guardar(sesion.doc, nota, [])
-    nota.hechos, nota.puntos, nota.trazo, nota.herramienta = [], 0, [], None
-    _pintar(sesion.doc)
-    return {"removed": quitadas}
+    return {"tool": nota.herramienta, "notes": len(nota.hechos), "color": nota.color, "thickness": nota.grosor,
+            "mode": nota.dibujar_en, "offset_mm": nota.desplazamiento, "removed": quitados}
 
 
 @plugin.evento("documento_abierto")
@@ -207,7 +297,21 @@ def al_puntero(doc, detalle):
     if tipo == "presionar":
         if not (nota.herramienta and "rayo" in detalle and detalle["boton"] == "izquierdo" and detalle["donde"] == "vista"):
             return False
-        nota.trazo = [_punto(doc, detalle)]
+        nota.cara = None
+        if nota.dibujar_en == "cara":
+            toque = sdk.rayo_contra_cuerpos(doc, detalle["rayo"])
+            if toque is None or not toque.get("normal"):
+                _pintar(doc, sdk.Rotulo((12, 32), AVISO_CARA, pantalla=True))
+                return True
+            nota.cara = (tuple(toque["punto"]), tuple(toque["normal"]))
+            nota.trazo = [tuple(toque["punto"])]
+            return True
+        nota.trazo = []
+        punto = _punto(doc, detalle)
+        if punto is None:
+            _pintar(doc, sdk.Rotulo((12, 32), AVISO_PLANO, pantalla=True))
+        else:
+            nota.trazo = [punto]
         return True
     if not nota.trazo:
         return False
@@ -219,7 +323,7 @@ def al_puntero(doc, detalle):
         _pintar(doc, _a_dibujo(hecho) if hecho else None)
     elif tipo == "soltar":
         hecho = _hecho(nota, nota.trazo, detalle["mm_por_pixel"])
-        nota.trazo = []
+        nota.trazo, nota.cara = [], None
         puntos = _puntos_de(hecho) if hecho else 0
         guardado = (hecho is not None and len(nota.hechos) < TOPE_TRAZOS
                     and nota.puntos + puntos <= TOPE_PUNTOS_TOTAL
@@ -229,14 +333,15 @@ def al_puntero(doc, detalle):
                 _guardar(doc, nota, [*nota.hechos, hecho])      # primero el archivo: si falla, la memoria no queda con un trazo que no se guardó
             except Exception:       # se anota en el log y se avisa en la vista
                 _LOG.exception("Anotaciones: no se pudo guardar el trazo")
-                _pintar(doc, sdk.Rotulo((12, 12), AVISO_FALLO, pantalla=True))      # y el trazo no queda dibujado como si estuviera
+                # el primer fallo del plugin aislado tarda cerca de 1 s: el aviso llega con la respuesta tardía
+                _pintar(doc, sdk.Rotulo((12, 32), AVISO_FALLO, pantalla=True))
                 return True
             nota.hechos.append(hecho)
             nota.puntos += puntos
         # al tope el trazo no entra: un renglón en la vista (queda hasta el próximo gesto) en vez de perderlo callado
-        lleno = sdk.Rotulo((12, 12), AVISO_TOPE, pantalla=True) if hecho is not None and not guardado else None
+        lleno = sdk.Rotulo((12, 32), AVISO_TOPE, pantalla=True) if hecho is not None and not guardado else None
         _pintar(doc, lleno)
     elif tipo == "cancelar":
-        nota.trazo = []
+        nota.trazo, nota.cara = [], None
         _pintar(doc)
     return True

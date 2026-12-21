@@ -157,7 +157,8 @@ def get_plugin_overlays(sesion):
 
 
 @herramienta("ray_hit_bodies", "avanzado", "Dónde toca un rayo (origen y dirección en mm, como get_cursor_ray) el primer cuerpo "
-             "del diseño: el punto, el cuerpo y la distancia; hit=false si no toca ninguno. Es lo que hace "
+             "del diseño: el punto, el cuerpo, la distancia y la normal de la cara tocada (SDK 1.85); "
+             "hit=false si no toca ninguno. Es lo que hace "
              "sdk.rayo_contra_cuerpos en un plugin para apoyar un trazo del mouse sobre el cuerpo que hay bajo el cursor. "
              "No cambia el diseño.")
 def ray_hit_bodies(sesion, origin: list[float], direction: list[float]):
@@ -170,7 +171,7 @@ def ray_hit_bodies(sesion, origin: list[float], direction: list[float]):
     except ValueError as e:
         raise error("INVALID_ARGUMENTS", str(e)) from e
     return {"hit": False} if golpe is None else {"hit": True, "point": golpe["punto"], "body": golpe["cuerpo"],
-                                                 "distance": golpe["distancia"]}
+                                                 "distance": golpe["distancia"], "normal": golpe["normal"]}
 
 
 @herramienta("simplify_stroke", "avanzado", "Quita los puntos que sobran de un trazo (Douglas-Peucker): deja el primero, el "

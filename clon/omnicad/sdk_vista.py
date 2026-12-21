@@ -683,8 +683,10 @@ _CORTADORES = {}        # id de la forma → (forma, cortador de rayos): se reha
 
 def rayo_contra_cuerpos(doc, rayo):
     """SDK 1.81 · Dónde toca el `rayo` (`detalle["rayo"]`: [origen, dirección] en mm) el primer cuerpo del diseño de `doc`:
-    `{"punto": [x, y, z], "cuerpo": id, "distancia": mm}`, o None si no toca ninguno. Sirve para poner un trazo del mouse
-    a la profundidad del cuerpo que hay bajo el cursor. Mira todos los cuerpos del diseño (también los ocultos)."""
+    `{"punto": [x, y, z], "cuerpo": id, "distancia": mm, "normal": [x, y, z]}`, o None si no toca ninguno. Sirve para poner un trazo del mouse
+    a la profundidad del cuerpo que hay bajo el cursor. Mira todos los cuerpos del diseño (también los ocultos).
+    SDK 1.83: además `"normal": [x, y, z]`, la normal unitaria de la cara tocada en el punto (hacia afuera del material;
+    si no se puede evaluar, la opuesta a la dirección del rayo). Sirve para proyectar un trazo en el plano de esa cara."""
     from .nucleo import construccion
     try:
         origen, direccion = (np.asarray(v, float) for v in rayo)
@@ -706,7 +708,8 @@ def rayo_contra_cuerpos(doc, rayo):
             guardado = _CORTADORES[id(cuerpo.forma)] = (cuerpo.forma, construccion.cortador_de_rayos(cuerpo.forma))
         corte = construccion.primer_corte(guardado[1], origen, direccion)
         if corte is not None and (mejor is None or corte[0] < mejor[0]):
-            mejor = (corte[0], cuerpo.id)
+            mejor = (corte[0], cuerpo.id, corte[2])
     if mejor is None:
         return None
-    return {"punto": [float(c) for c in origen + direccion * mejor[0]], "cuerpo": mejor[1], "distancia": float(mejor[0])}
+    return {"punto": [float(c) for c in origen + direccion * mejor[0]], "cuerpo": mejor[1],
+            "distancia": float(mejor[0]), "normal": [float(c) for c in mejor[2]]}

@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.84** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.85** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -947,14 +947,14 @@ datos: el plugin no toca Qt. Ejemplo completo: [`24_anotar`](../../clon/tests/pl
 | `sdk.Rotulo(punto, texto, letra=20, fondo="ninguno")` | Tamaño de letra en píxeles (8 a 96; 0 = el del tema) y fondo: `None` el del tema, `"ninguno"` sin fondo o un color | `rotulo_con_letra_y_fondo` |
 | `plugin.mostrar(doc, "notas", dibujos, fija=True)` | La capa no se quita cuando el diseño cambia (un paso, un parámetro, deshacer); la saca `plugin.mostrar(doc, "notas", ())`, «✕ Quitar dibujos» o `clear_plugin_overlays` | `capas_fijas` |
 | `sdk.simplificar_trazo(puntos, tolerancia_px)` | Quita los puntos que sobran de un trazo (Douglas-Peucker): deja el primero, el último y los que se apartan más de la tolerancia (en las unidades de los puntos, 0 o más); acepta `(x, y)` y `(x, y, z)`, hasta 10 000 puntos (el peor caso, una sierra de 10 000, tarda ~1,5 s: simplificá mientras se dibuja, no al final) | `trazo_simplificado` |
-| `sdk.rayo_contra_cuerpos(doc, rayo)` | `{"punto": [x, y, z], "cuerpo": id, "distancia": mm}` del primer cuerpo que toca el rayo (el `detalle["rayo"]` de un evento `puntero`) o `None`; incluye los cuerpos ocultos y no mira mallas | `rayo_contra_cuerpos` |
+| `sdk.rayo_contra_cuerpos(doc, rayo)` | `{"punto": [x, y, z], "cuerpo": id, "distancia": mm, "normal": [x, y, z]}` del primer cuerpo que toca el rayo (el `detalle["rayo"]` de un evento `puntero`) o `None`; incluye los cuerpos ocultos y no mira mallas. La `normal` (SDK 1.83) es la normal unitaria de la cara tocada en el punto, hacia afuera del material: con el punto alcanza para armar el plano de esa cara y proyectar un trazo ahí | `rayo_contra_cuerpos` (la `normal`: `rayo_con_normal`) |
 
 - **Tope de puntos:** `TOPE_PUNTOS` sube de 20 000 a 50 000 por capa, es decir por llamada a `mostrar`: suma los puntos de todos los dibujos de esa llamada, y cada capa (también cada capa `fija=True`, hasta 20) cuenta aparte (medido: con 100 000 puntos validar tarda unos 130 ms y armar el
   dibujo unos 80 ms; con 50 000 el pincel sigue fluido). Pasado el tope, error claro en español.
 - **El flujo de un pincel:** `puntero` (presionar) toma `rayo_contra_cuerpos(doc, detalle["rayo"])`; si no toca nada, usa la
   última profundidad. Al arrastrar se muestra una capa «viva» (chica); al soltar se simplifica con `simplificar_trazo(puntos, 1.5 * detalle["mm_por_pixel"])`
   y se guarda en una capa `fija=True`.
-- Para los agentes: `ray_hit_bodies(origin, direction)` y `simplify_stroke(points, tolerance)` (solo leen).
+- Para los agentes: `ray_hit_bodies(origin, direction)` (devuelve también `normal`, SDK 1.85, capacidad `rayo_con_normal`) y `simplify_stroke(points, tolerance)` (solo leen).
 - Plugin aislado: `fija` y `rayo_contra_cuerpos` pasan por el puente del anfitrión (el segundo pide el permiso `lee`).
 
 ### Controles flotantes

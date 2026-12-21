@@ -4,12 +4,13 @@ import json
 import math
 import os
 import sys
+import time
 
 import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from omnicad import api, sdk, sdk_fabrica, sdk_vista  # noqa: E402
+from omnicad import api, sdk, sdk_fabrica, sdk_proceso, sdk_vista  # noqa: E402
 from omnicad.api import registro  # noqa: E402
 from omnicad.nucleo import aislado  # noqa: E402
 from omnicad.timeline import operaciones  # noqa: E402
@@ -18,6 +19,9 @@ from omnicad.timeline.operaciones import OpPrimitiva  # noqa: E402
 from test_sdk_ejemplos import _llamar  # noqa: E402
 
 NOTAS = "plugin_anotaciones__notas"
+MODO = "plugin_anotaciones__modo"
+PLANO = "plugin_anotaciones__plano"
+VIVO = "plugin_anotaciones__vivo"
 ABAJO = [0.0, 0.0, -1.0]
 
 
@@ -72,18 +76,22 @@ def _trazos(sesion):
     return sesion.doc.datos_de_plugin("anotaciones").get("trazos", [])
 
 
-def _anotar(sesion, herramienta, texto, color, grosor):
-    """La acción Anotar (síncrona): al entrar drena el guardado tardío del trazo anterior del proceso aislado."""
-    return _llamar(sesion, "plugin_anotaciones__anotar",
-                   values={"herramienta": herramienta, "texto": texto, "color": color,
-                           "grosor": grosor})["result"]
+def _anotar(sesion, herramienta, texto, color, grosor, **extra):
+    """La acción Anotar (síncrona): al entrar drena el guardado tardío del trazo anterior del proceso aislado.
+    Los campos que la tarjeta no muestra (texto si no es la herramienta Texto, desplazamiento si no es modo
+    plano) no se mandan: el registro los rechaza si difieren del valor de fábrica."""
+    valores = {"herramienta": herramienta, "color": color, "grosor": grosor,
+               "texto": texto if herramienta == "texto" else "Nota"}
+    valores.update(extra)
+    return _llamar(sesion, "plugin_anotaciones__anotar", values=valores)["result"]
 
 
 def test_las_cuatro_herramientas_dibujan_con_color_y_grosor_y_se_guardan(cargar):
     s = _caja(api.Sesion())
     trazo = [("presionar", 0, 0)] + [("arrastrar", i / 2, math.sin(i / 3)) for i in range(1, 60)] + [("soltar", 30, 0)]
     assert _anotar(s, "pincel", "Nota", "#FF0000", 5) == {"tool": "pincel", "notes": 0, "color": "#FF0000",
-                                                          "thickness": 5}
+                                                          "thickness": 5, "mode": "libre",
+                                                           "offset_mm": 0.0, "removed": 0}
     r = _llamar(s, "send_plugin_input", events=_eventos(*trazo))
     assert all(e["claimed"] for e in r["events"]) and NOTAS in r["layers"]
     assert _anotar(s, "pincel", "Nota", "#FF0000", 5)["notes"] == 1
@@ -145,11 +153,11 @@ def test_deshacer_el_ultimo_trazo_y_borrar_todo(cargar):
         _llamar(s, "send_plugin_input", events=_eventos(("presionar", -5, 0), ("arrastrar", 5, 0), ("soltar", 5, 0)))
         assert _anotar(s, "pincel", "x", "#FF0000", 3)["notes"] == cantidad
         assert len(_trazos(s)) == cantidad
-    r = _llamar(s, "plugin_anotaciones__deshacer")
-    assert r["result"] == {"removed": 1, "notes": 1} and len(_trazos(s)) == 1 \
+    r = _anotar(s, "pincel", "x", "#FF0000", 3, quitar="deshacer")
+    assert (r["removed"], r["notes"]) == (1, 1) and len(_trazos(s)) == 1 \
         and len(sdk_vista.capas(s.doc)[NOTAS]) == 1
-    r = _llamar(s, "plugin_anotaciones__borrar")
-    assert r["result"] == {"removed": 1} and _trazos(s) == [] and NOTAS not in sdk_vista.capas(s.doc)
+    r = _anotar(s, "ninguna", "x", "#FF0000", 3, quitar="borrar")
+    assert (r["removed"], r["tool"]) == (1, None) and _trazos(s) == [] and NOTAS not in sdk_vista.capas(s.doc)
     assert s.doc.datos_de_plugin("anotaciones") == {}
     r = _llamar(s, "send_plugin_input", events=_eventos(("presionar", 0, 0)))
     assert r["events"][0]["claimed"] is False                            # sin herramienta, el mouse es de OmniCAD
@@ -165,10 +173,11 @@ def test_borrar_y_deshacer_guardan_sin_un_gesto_en_el_medio(cargar, tmp_path):
     ruta = str(tmp_path / "pieza.omnicad")
     _llamar(s, "save_document", path=ruta)
     _llamar(s, "undo")                                                    # cambio_deshecho
-    assert _llamar(s, "plugin_anotaciones__deshacer")["result"] == {"removed": 1, "notes": 0}
+    r = _anotar(s, "flecha", "x", "#112233", 3, quitar="deshacer")
+    assert (r["removed"], r["notes"]) == (1, 0)
     s2 = api.Sesion()
     _llamar(s2, "open_document", path=ruta)                               # documento_abierto
-    assert _llamar(s2, "plugin_anotaciones__borrar")["result"] == {"removed": 2} and _trazos(s2) == []
+    assert _anotar(s2, "flecha", "x", "#112233", 3, quitar="borrar")["removed"] == 2 and _trazos(s2) == []
 
 
 def test_un_archivo_con_trazos_rotos_carga_solo_los_validos(cargar):
@@ -246,7 +255,8 @@ def test_si_el_guardado_falla_deshacer_y_borrar_no_cambian_la_memoria(cargar, mo
     original = s.doc.fijar_datos_de_plugin
     monkeypatch.setattr(s.doc, "fijar_datos_de_plugin", lambda *a, **k: (_ for _ in ()).throw(ErrorDocumento("no")))
     for accion in ("deshacer", "borrar"):
-        assert api.llamar(s, f"plugin_anotaciones__{accion}", {})["ok"] is False
+        valores = {"herramienta": "flecha", "quitar": accion}
+        assert api.llamar(s, "plugin_anotaciones__anotar", {"values": valores})["ok"] is False
     monkeypatch.setattr(s.doc, "fijar_datos_de_plugin", original)
     assert _anotar(s, "flecha", "x", "#112233", 3)["notes"] == 1 and len(_trazos(s)) == 1
 
@@ -260,3 +270,124 @@ def test_sin_herramienta_el_mouse_no_se_roba(cargar):
     s = _caja(api.Sesion())
     r = _llamar(s, "send_plugin_input", events=_eventos(("presionar", 0, 0)))
     assert r["events"][0]["claimed"] is False and NOTAS not in r["layers"]
+
+
+# ------------------------------------------------------------ P-580: modos de dibujo, rótulo de modo y quitar
+def test_en_un_plano_el_trazo_queda_en_el_plano_y_se_ven_el_plano_y_el_rotulo(cargar):
+    s = _caja(api.Sesion())
+    _anotar(s, "pincel", "x", "#FF0000", 3)
+    assert sdk_vista.capas(s.doc)[MODO][0].texto == "Anotando: Pincel · Libre"
+    assert PLANO not in sdk_vista.capas(s.doc)
+    r = _anotar(s, "pincel", "x", "#FF0000", 3, dibujar_en="xy", desplazamiento=5)
+    assert (r["mode"], r["offset_mm"]) == ("xy", 5.0)
+    capas = sdk_vista.capas(s.doc)
+    rotulo = capas[MODO][0]
+    assert rotulo.texto == "Anotando: Pincel · En el plano XY" and rotulo.pantalla and len(rotulo.texto) <= 60
+    (relleno,) = capas[PLANO]
+    assert isinstance(relleno, sdk.Relleno) and all(p[2] == pytest.approx(5) for p in relleno.vertices)
+    _llamar(s, "send_plugin_input", events=_eventos(("presionar", 0, 0), ("arrastrar", 5, 0), ("soltar", 5, 0)))
+    assert _anotar(s, "pincel", "x", "#FF0000", 3)["notes"] == 1     # drena el guardado y cuenta el trazo
+    assert all(p[2] == pytest.approx(5) for p in _trazos(s)[0]["puntos"])      # z = 5 (el plano), no z = 20 (la caja)
+    _anotar(s, "flecha", "x", "#0000FF", 3, dibujar_en="xz", desplazamiento=3)
+    eventos = [{"tipo": t, "rayo": [[x, -100.0, 7.0], [0.0, 1.0, 0.0]], "boton": "izquierdo", "donde": "vista",
+                "mm_por_pixel": 0.5} for t, x in (("presionar", 0), ("arrastrar", 5), ("soltar", 5))]
+    _llamar(s, "send_plugin_input", events=eventos)
+    assert _anotar(s, "pincel", "x", "#FF0000", 3)["notes"] == 2
+    assert _trazos(s)[1]["desde"] == pytest.approx([0, 3, 7]) and _trazos(s)[1]["hasta"] == pytest.approx([5, 3, 7])
+    _anotar(s, "flecha", "x", "#0000FF", 3, dibujar_en="yz", desplazamiento=-4)
+    assert all(p[0] == pytest.approx(-4) for p in sdk_vista.capas(s.doc)[PLANO][0].vertices)
+    eventos = [{"tipo": t, "rayo": [[-100.0, y, z], [1.0, 0.0, 0.0]], "boton": "izquierdo", "donde": "vista",
+                "mm_por_pixel": 0.5} for t, y, z in (("presionar", 5, 7), ("arrastrar", 5, 9), ("soltar", 5, 9))]
+    _llamar(s, "send_plugin_input", events=eventos)
+    assert _anotar(s, "pincel", "x", "#FF0000", 3)["notes"] == 3
+    assert _trazos(s)[2]["desde"] == pytest.approx([-4, 5, 7]) and _trazos(s)[2]["hasta"] == pytest.approx([-4, 5, 9])
+
+
+def test_en_una_cara_el_trazo_se_proyecta_en_el_plano_de_esa_cara(cargar):
+    s = _caja(api.Sesion())
+    _anotar(s, "pincel", "x", "#FF0000", 3, dibujar_en="cara")
+    assert sdk_vista.capas(s.doc)[MODO][0].texto == "Anotando: Pincel · En una cara"
+    oblicuo = [[50.0, 0.0, 80.0], [-1.0, 0.0, -1.0]]      # cruza el plano z = 20 de la cara de arriba en (−10, 0, 20)
+    eventos = [{"tipo": t, "rayo": r, "boton": "izquierdo", "donde": "vista", "mm_por_pixel": 0.5}
+               for t, r in (("presionar", [[0, 0, 100.0], ABAJO]), ("arrastrar", oblicuo), ("soltar", oblicuo))]
+    _llamar(s, "send_plugin_input", events=eventos)
+    assert _anotar(s, "pincel", "x", "#FF0000", 3)["notes"] == 1
+    puntos = _trazos(s)[0]["puntos"]
+    assert puntos[0] == pytest.approx([0, 0, 20]) and all(p[2] == pytest.approx(20) for p in puntos)
+    assert puntos[-1][0] == pytest.approx(-10)
+
+
+def test_en_una_cara_sin_tocar_ninguna_avisa_y_no_dibuja(cargar):
+    s = _caja(api.Sesion())
+    _anotar(s, "pincel", "x", "#FF0000", 3, dibujar_en="cara")
+    r = _llamar(s, "send_plugin_input", events=_eventos(("presionar", 50, 50)))     # al lado de la caja: no toca cara
+    assert r["events"][0]["claimed"] is True
+    vivo = sdk_vista.capas(s.doc)[VIVO]
+    assert [d.texto for d in vivo] == ["Apuntá a una cara"] and vivo[0].pantalla
+    _llamar(s, "send_plugin_input", events=_eventos(("soltar", 50, 50)))
+    assert _trazos(s) == []
+
+
+def _guardado_que_falla(monkeypatch, doc):
+    original = doc.fijar_datos_de_plugin
+    monkeypatch.setattr(doc, "fijar_datos_de_plugin",
+                        lambda *a, **k: (_ for _ in ()).throw(ErrorDocumento("no se pudo guardar")))
+    return original
+
+
+_FLECHA = (("presionar", -5, -5), ("arrastrar", 5, 5), ("soltar", 5, 5))
+
+
+def test_si_el_guardado_falla_se_ve_el_rotulo_en_vivo_y_no_queda_el_trazo(cargar, monkeypatch):
+    """«vivo» muestra «No se pudo guardar el trazo» y no el trazo. El primer error del plugin aislado importa el núcleo y
+    pasa `TOPE_VISTA`: se recoge igual que en la ventana, con `sdk_proceso.esperando()`."""
+    s = _caja(api.Sesion())
+    assert _anotar(s, "flecha", "x", "#112233", 3)["notes"] == 0
+    _guardado_que_falla(monkeypatch, s.doc)
+    _llamar(s, "send_plugin_input", events=_eventos(*_FLECHA))
+    for _ in range(100):
+        if not sdk_proceso.esperando():
+            break
+        time.sleep(0.1)
+    vivo = sdk_vista.capas(s.doc).get(VIVO, ())
+    assert len(vivo) == 1 and vivo[0].texto == "No se pudo guardar el trazo" and vivo[0].pantalla
+
+
+def test_si_el_guardado_falla_no_queda_trazo_en_archivo_ni_memoria_y_vivo_se_limpia_al_drenar(cargar, monkeypatch):
+    """Lo que sí vale hoy (3 intentos P-580): el trazo no entra ni al archivo ni a la memoria, y la capa «vivo»
+    deja de mostrarlo recién en la próxima acción (al drenar el guardado tardío, `_anotar` repinta)."""
+    s = _caja(api.Sesion())
+    assert _anotar(s, "flecha", "x", "#112233", 3)["notes"] == 0
+    original = _guardado_que_falla(monkeypatch, s.doc)
+    _llamar(s, "send_plugin_input", events=_eventos(*_FLECHA))
+    assert _trazos(s) == [] and not sdk_vista.capas(s.doc).get(NOTAS)
+    monkeypatch.setattr(s.doc, "fijar_datos_de_plugin", original)
+    assert _anotar(s, "flecha", "x", "#112233", 3)["notes"] == 0
+    assert _trazos(s) == [] and not sdk_vista.capas(s.doc).get(VIVO)
+
+
+def test_quitar_desde_la_tarjeta_deshace_el_ultimo_y_borra_todo(cargar):
+    s = _caja(api.Sesion())
+    _anotar(s, "flecha", "x", "#112233", 3)
+    for _ in (1, 2):
+        _llamar(s, "send_plugin_input", events=_eventos(("presionar", -5, -5), ("arrastrar", 5, 5), ("soltar", 5, 5)))
+    assert _anotar(s, "pincel", "x", "#FF0000", 3)["notes"] == 2
+    r = _anotar(s, "pincel", "x", "#FF0000", 3, quitar="deshacer")
+    assert r["removed"] == 1 and r["notes"] == 1 and len(_trazos(s)) == 1
+    r = _anotar(s, "pincel", "x", "#FF0000", 3, quitar="borrar")
+    assert r["removed"] == 1 and r["notes"] == 0 and r["tool"] == "pincel" and _trazos(s) == []
+    _llamar(s, "send_plugin_input", events=_eventos(("presionar", -5, 0), ("arrastrar", 5, 0), ("soltar", 5, 0)))
+    assert _anotar(s, "pincel", "x", "#FF0000", 3)["notes"] == 1      # la herramienta siguió activa tras borrar
+
+
+@pytest.mark.parametrize("rayo", [[[0.0, 0.0, 100.0], [1.0, 0.0, 0.0]],          # paralelo al plano
+                                  [[0.0, 0.0, 100.0], [0.0, 0.0, 1.0]],          # el plano queda detrás
+                                  [[0.0, 0.0, 100.0], [1.0, 0.0, -5e-5]]])       # casi de canto: cruza a más de 1e6 mm
+def test_en_un_plano_un_rayo_que_no_lo_alcanza_no_dibuja_y_avisa(cargar, rayo):
+    s = _caja(api.Sesion())
+    _anotar(s, "flecha", "x", "#0000FF", 3, dibujar_en="xy")
+    eventos = [{"tipo": t, "rayo": rayo, "boton": "izquierdo", "donde": "vista", "mm_por_pixel": 0.5}
+               for t in ("presionar", "arrastrar", "soltar")]
+    _llamar(s, "send_plugin_input", events=eventos)
+    assert "no se ve" in sdk_vista.capas(s.doc)[VIVO][0].texto
+    assert _anotar(s, "flecha", "x", "#0000FF", 3, dibujar_en="xy")["notes"] == 0 and _trazos(s) == []

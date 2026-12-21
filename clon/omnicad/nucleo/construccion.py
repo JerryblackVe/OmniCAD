@@ -618,15 +618,23 @@ def cortador_de_rayos(forma):
 
 
 def primer_corte(cortador, origen, direccion):
-    """(t, cara) del primer corte del rayo origen + t·direccion (t ≥ 0) con la forma de `cortador_de_rayos`; None si
-    no la toca."""
+    """(t, cara, normal) del primer corte del rayo origen + t·direccion (t ≥ 0) con la forma de `cortador_de_rayos`;
+    None si no la toca. La `normal` es la unitaria de la cara en el punto del corte, según su orientación (hacia afuera
+    del material); en un polo degenerado donde no se puede evaluar, la opuesta a `direccion`."""
     from OCP.gp import gp_Dir, gp_Lin
     cortador.Perform(gp_Lin(gp_Pnt(*map(float, origen)), gp_Dir(*map(float, direccion))), 0.0, 1e7)
     cortes = [(cortador.WParameter(i), i) for i in range(1, cortador.NbPnt() + 1)] if cortador.IsDone() else []
     if not cortes:
         return None
     t, i = min(cortes)
-    return float(t), cortador.Face(i)
+    cara = cortador.Face(i)
+    try:
+        normal = _evaluar(cara, cortador.UParameter(i), cortador.VParameter(i))[1]
+    except Exception:      # polo degenerado: la opuesta al rayo es la aproximación disponible en esta capa
+        dv = np.asarray(direccion, float)
+        largo = float(np.linalg.norm(dv))
+        normal = -dv / largo if largo > 1e-12 else np.array([0.0, 0.0, 1.0])
+    return float(t), cara, normal
 
 
 def lugar_en_cara(cara, punto):

@@ -33,7 +33,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, MallaDeCa
                         rayo_contra_cuerpos, silueta, simplificar_trazo)
 
 VERSION_API = 2
-VERSION_SDK = "1.84"
+VERSION_SDK = "1.85"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -487,7 +487,7 @@ CAPACIDADES = {
     "color_libre_en_dibujos": "1.81", "dibujos_con_alfa": "1.81", "rotulo_con_letra_y_fondo": "1.81",
     "capas_fijas": "1.81", "trazo_simplificado": "1.81", "rayo_contra_cuerpos": "1.81",
     "guardar_datos_en_gesto": "1.82", "geo_mapa_de_cara_curva": "1.83",
-    "valor_inicial_de_preferencia": "1.84",
+    "valor_inicial_de_preferencia": "1.84", "rayo_con_normal": "1.85",
 }
 
 
