@@ -482,12 +482,13 @@ class OpCoser(_OpSuperficie):
             if c.tipo != "superficie":
                 raise ErrorOperacion(f"Coser: «{c.nombre}» no es superficie.")
         r = _sf().coser([c.forma for c in cuerpos], ctx.evaluar(self.p["tolerancia"]))
+        if not r["aristas_cosidas"] and not r["es_solido"]:
+            ctx.aviso(AVISO_NADA_COSIDO)           # B-1393: nada se cosió → los cuerpos quedan aparte, como en Fusion
+            return
         principal = cuerpos[0]
         principal.forma, principal.tipo = r["forma"], "solido" if r["es_solido"] else "superficie"
         for c in cuerpos[1:]:
             del estado.cuerpos[c.id]
-        if not r["aristas_cosidas"] and not r["es_solido"]:
-            ctx.aviso(AVISO_NADA_COSIDO)
         if not r["es_solido"]:
             n = r["aristas_libres"]
             donde = ", ".join(str(q) for q in r["libres_en"][:3]) + ("…" if n > 3 else "")
