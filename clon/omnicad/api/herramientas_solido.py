@@ -870,6 +870,8 @@ def boolean_operation(sesion, target: str, tools: list[str], operation: Literal[
     other_part: con print_clearance="general": "printed" (la otra pieza también impresa: esta se lleva la mitad) o "metal" (la otra es metálica: esta se lleva la holgura entera). Con un número no cambia nada.
     """
     from .herramientas_modificar import _holgura_impresion
+    if operation == "cut" and not isinstance(print_clearance, str) and not print_clearance >= 0:
+        raise error("INVALID_ARGUMENTS", "print_clearance: la holgura no puede ser negativa.")      # B-1405
     holgura, otra = _holgura_impresion(print_clearance if operation == "cut" else 0, other_part)
     objetivo = sesion.cuerpo(target).id
     herramientas = list(dict.fromkeys(_ids_cuerpos(sesion, tools)))       # B-127: una herramienta repetida cuenta una vez
