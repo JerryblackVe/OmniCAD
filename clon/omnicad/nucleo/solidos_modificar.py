@@ -855,7 +855,15 @@ def _empalme_sin_puntas(forma, grupos, cadena_tangente, puntas):
     return resultado
 
 
-def empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=None, via_punta=True):
+def empalme(forma, grupos, **kw):
+    """Empalme (ver `_empalme`); B-1404: ningún camino (vía de punta, perfil, aparte) devuelve un sólido de volumen ≤ 0."""
+    resultado = _empalme(forma, grupos, **kw)
+    if geo.solidos(resultado) and geo.volumen_exacto(resultado) <= 0:
+        raise geo.ErrorGeometria("Empalme: el radio no entra.")
+    return resultado
+
+
+def _empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=None, via_punta=True):
     """Empalme (Fillet, tipo Fillet) por conjuntos de selección, cada uno con su tipo de radio.
 
     grupos: [{"aristas": [TopoDS_Edge], "tipo": "constante" | "variable" | "cuerda",
