@@ -13,6 +13,7 @@ import sys
 import time
 from collections import Counter
 from contextlib import contextmanager, suppress
+from copy import deepcopy
 from email.parser import Parser
 from dataclasses import asdict, dataclass, fields
 from importlib import import_module
@@ -33,7 +34,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, MallaDeCa
                         rayo_contra_cuerpos, silueta, simplificar_trazo)
 
 VERSION_API = 2
-VERSION_SDK = "1.84"
+VERSION_SDK = "1.86"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -83,7 +84,8 @@ _TOPE_NOMBRE_PASO = 30
 _TOPE_LADO_CELDAS = 16  # columnas y filas de un campo «celdas»: la tarjeta dibuja un botón por celda
 _TOPE_FILAS_REPETIBLE = 16   # filas de un campo «repetible» (SDK 1.74) y subcampos por fila
 _TOPE_SUBCAMPOS = 5
-_SUBTIPOS = (*_TIPOS_EXPRESION, "entero", "casilla", "texto", "opciones")
+_SUBTIPOS_SELECCION = ("arista", "vertice", "cara", "cara_plana", "eje", "plano", "punto", "curva_boceto")   # SDK 1.86
+_SUBTIPOS = (*_TIPOS_EXPRESION, "entero", "casilla", "texto", "opciones", *_SUBTIPOS_SELECCION)
 _TOPE_ICONO = 65536  # PNG cuadrado, hasta 128 px; no se leen rutas ni URLs
 _TOPE_MOSAICO = 12   # opciones de un campo «opciones» con «iconos» (SDK 1.41)
 _POR_FILA = (2, 12)  # SDK 1.80: íconos por fila del mosaico (defecto 6)
@@ -487,7 +489,7 @@ CAPACIDADES = {
     "color_libre_en_dibujos": "1.81", "dibujos_con_alfa": "1.81", "rotulo_con_letra_y_fondo": "1.81",
     "capas_fijas": "1.81", "trazo_simplificado": "1.81", "rayo_contra_cuerpos": "1.81",
     "guardar_datos_en_gesto": "1.82", "geo_mapa_de_cara_curva": "1.83",
-    "valor_inicial_de_preferencia": "1.84",
+    "valor_inicial_de_preferencia": "1.84", "repetible_con_seleccion": "1.86",
 }
 
 
@@ -1169,6 +1171,8 @@ def _nota_campo(tipo, extras):
     elif tipo == "repetible":
         nota += (f" [fila, …]: de {extras.get('minimo', 0)} a {extras.get('maximo', 8)} filas, cada una un objeto con "
                  + ", ".join(f"{c[0]} ({_nota_campo(c[2], partes_campo(c)[3])})" for c in extras["campos"]))
+    elif tipo in _SUBTIPOS_SELECCION:
+        nota += ": la referencia guardada, como la muestra get_timeline" + ("" if extras.get("opcional") else " (obligatoria)")
     elif tipo == "rango":
         nota += f" [desde, hasta]: {'números' if extras.get('decimales') else 'enteros'} de {extras['minimo']} a " \
                 f"{extras['maximo']}"
@@ -1464,6 +1468,8 @@ def _sub_ok(c, x):
         return type(x) is bool
     if tipo == "texto":
         return isinstance(x, str) and len(x) <= 200
+    if tipo in _SUBTIPOS_SELECCION:         # la referencia guardada (la que muestra get_timeline); sin elegir solo si es opcional
+        return x is None and bool(extras.get("opcional")) or isinstance(x, dict) and isinstance(x.get("tipo"), str)
     return isinstance(x, str) and x in extras["opciones"]          # «opciones»
 
 
@@ -1487,8 +1493,10 @@ def repetible_valido(valor, extras):
         if not isinstance(fila, dict) or set(fila) != set(claves):
             raise ValueError(f"La fila {i} es un objeto con {', '.join(claves)}")
         if malo := next((c for c in campos if not _sub_ok(c, fila[c[0]])), None):
+            if malo[2] in _SUBTIPOS_SELECCION and fila[malo[0]] is None:
+                raise ValueError(f"La fila {i}: elegí {_NOMBRES_SELECCION[malo[2]]} en «{malo[1]}»")
             raise ValueError(f"La fila {i}: valor inválido en «{malo[1]}» ({malo[0]}): {fila[malo[0]]!r}")
-        salida.append({k: fila[k] for k in claves})
+        salida.append(deepcopy({k: fila[k] for k in claves}))
     return salida
 
 
@@ -2075,9 +2083,9 @@ def _validar_selector(donde, tipo, extras):
                          "(aristas o caras)")
 
 
-def _validar_subcampos(donde, extras):
+def _validar_subcampos(donde, extras, clase):
     """SDK 1.74: lo que declara un campo «repetible»: «campos» (de 1 a 5 subcampos simples, cada uno con su «defecto») y los
-    topes «minimo» y «maximo» de filas (hasta 16)."""
+    topes «minimo» y «maximo» de filas (hasta 16). SDK 1.86: un subcampo puede ser de selección (`_SUBTIPOS_SELECCION`)."""
     campos, minimo, maximo = extras.get("campos"), extras.get("minimo", 0), extras.get("maximo", 8)
     if not (type(minimo) is int and type(maximo) is int and 0 <= minimo <= maximo <= _TOPE_FILAS_REPETIBLE):
         raise ValueError(f"{donde}: «minimo» y «maximo» son enteros de filas, de 0 a {_TOPE_FILAS_REPETIBLE}")
@@ -2090,6 +2098,12 @@ def _validar_subcampos(donde, extras):
             raise ValueError(f"{donde}: cada subcampo es (clave, etiqueta, tipo, extras) con «clave» única, y sus extras llevan «defecto»")
         vistas.add(c[0])
         _clave, _etiqueta, tipo, sub = partes_campo(c)
+        if tipo in _SUBTIPOS_SELECCION:       # SDK 1.86: una arista, un eje… por fila; sin elegir vale None
+            if not isinstance(clase, type) or set(sub) - {"defecto", "opcional", "ayuda"} or sub.get("defecto", 0) is not None \
+                    or type(sub.get("opcional", False)) is not bool:
+                raise ValueError(f"{donde}, subcampo «{c[0]}»: un subcampo de selección va solo en la tarjeta de una operación, "
+                                 "con «defecto»: None y, si se quiere, «opcional» y «ayuda»")
+            continue
         if tipo not in _SUBTIPOS or set(sub) - {"defecto", "opciones", "minimo", "maximo", "ayuda"} or "defecto" not in sub:
             raise ValueError(f"{donde}, subcampo «{c[0]}»: el tipo es uno de {', '.join(_SUBTIPOS)}; extras: defecto (obligatorio), "
                              "opciones, minimo, maximo y ayuda")
@@ -2200,7 +2214,7 @@ def _validar_campo(clase, campo, anteriores=()):
         except ValueError:
             valido = False
     elif tipo == "repetible":
-        _validar_subcampos(donde, extras)
+        _validar_subcampos(donde, extras, clase)
         try:
             valido = isinstance(defecto, list) and repetible_valido(defecto, extras) == defecto
         except ValueError:
@@ -2310,6 +2324,9 @@ def _validar_comandos(plugin):
         if len({(clave, type(asa)) for clave, asa in asas}) != len(asas):
             raise ValueError(f"Comando de {nombre}: un campo no lleva dos asas del mismo tipo")
         sdk_vista.validar_controles(nombre, campos, tipos_seleccion)
+        # SDK 1.86: renombrar un parámetro también reescribe las expresiones de las filas de un «repetible»
+        clase.FILAS_EXPR = {c[0]: tuple(s[0] for s in partes_campo(c)[3]["campos"] if s[2] in _TIPOS_EXPRESION)
+                            for c in campos if c[2] == "repetible"}
         resultado[clase.TIPO] = (clase, campos, icono, ayuda)
     return resultado
 

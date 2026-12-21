@@ -50,7 +50,7 @@ def test_repetible_valido_copia_y_rechaza_lo_que_no_encaja():
     ({"campos": SUBS, "minimo": 3, "maximo": 2}, [], "de 0 a 16"),
     ({}, [], "pide «campos»"),
     ({"campos": SUBS * 2}, [], "de 1 a 5 subcampos"),
-    ({"campos": [("a", "A", "cara", {"defecto": None})]}, [], "el tipo es uno de"),
+    ({"campos": [("a", "A", "cuerpo", {"defecto": None})]}, [], "el tipo es uno de"),
     ({"campos": [("a", "A", "texto", {})]}, [], "el tipo es uno de"),                              # sin «defecto»
     ({"campos": [("a", "A", "entero", {"defecto": "x"})]}, [], "no corresponde"),
     ({"campos": [("a", "A", "texto", {"defecto": ""}), ("a", "B", "texto", {"defecto": ""})]}, [], "«clave» única"),

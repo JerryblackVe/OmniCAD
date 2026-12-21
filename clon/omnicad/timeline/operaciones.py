@@ -762,8 +762,12 @@ class Operacion:
     def dependencias(self):
         return set(self._usados)
 
+    FILAS_EXPR = {}     # SDK 1.86: {clave de un campo «repetible»: subcampos que son expresiones}; lo pone el SDK al cargar el plugin
+
     def expresiones(self):
-        return [self.p[k] for k in self.EXPRESIONES]
+        return [self.p[k] for k in self.EXPRESIONES] + [
+            f[s] for k, subs in self.FILAS_EXPR.items() for f in self.p.get(k) or () if isinstance(f, dict)
+            for s in subs if isinstance(f.get(s), str)]
 
     def claves_modelo(self):
         """Claves de `p` que la tabla de parámetros lista como parámetros del modelo de este paso (PAR-4)."""

@@ -149,6 +149,7 @@ class Seleccion(Campo):
     ese campo, reemplazando lo que tenía (si ese otro campo admite varios, se suma: B-340); tocarla otra vez la saca."""
 
     lazo = False      # varios de aristas, vértices o caras planas: la ventana y el lazo también los toman (plugins)
+    destino = None    # SDK 1.86: función(hit) de una fila de un «repetible»; lo tocado va ahí y no a `valores`
 
     def __init__(self, clave, etiqueta, filtros, minimo=1, maximo=1, texto_boton="", oculta=False, sin_resalte=False,
                  filtros_si=None, desvio=None, **kw):
@@ -367,6 +368,10 @@ class Comando:
 
     def al_cerrar(self, ctx):
         """Limpieza al cerrar el panel (capas de análisis, colores…)."""
+
+    def resaltes_extra(self, panel):
+        """Dibujos que se suman al resalte de lo elegido (lo elegido dentro de las filas de un «repetible», SDK 1.86)."""
+        return ()
 
     def al_elegir(self, panel, clave):
         """Clic en la vista que completó un campo de selección (el centro de un cilindro empieza a dibujar el diámetro)."""
@@ -999,6 +1004,7 @@ class PanelComando(QFrame):
     aceptado = Signal(object)
     cancelado = Signal()
     previa = Signal(object)          # estado del modelo para mostrar (o None = volver al normal)
+    activada = Signal(object)        # el campo de selección que quedó activo (o None)
 
     def __init__(self, comando, ctx, visor, valores=None, parent=None):
         super().__init__(parent)
@@ -1297,7 +1303,7 @@ class PanelComando(QFrame):
             self._poner_dibujo_ayuda()
         valor = self.valores.get(clave)
         if isinstance(valor, list):
-            valor = [h.get("ref") if isinstance(h, dict) else h for h in valor]
+            valor = [h.get("ref") if isinstance(h, dict) and "ref" in h else h for h in valor]    # una fila de «repetible» no es un hit
         self._avisar_plugins("tarjeta_cambiada", campo=clave, valor=valor)
 
     def _avisar_plugins(self, evento, **detalle):
@@ -1918,6 +1924,7 @@ class PanelComando(QFrame):
     # ------------------------------------------------------------ selección en la vista
     def _activar(self, campo):
         self.activa = campo
+        self.activada.emit(campo)
         if self._sobre_hit is not None:     # otro campo: la previa del cursor ya no corresponde
             self._sobre_hit = None
             self._programar()
@@ -2057,6 +2064,9 @@ class PanelComando(QFrame):
         campo = self.activa
         if campo is None or not self.isVisible():
             return
+        if campo.destino is not None:       # SDK 1.86: una fila de un «repetible» pide una arista, un eje…
+            campo.destino(hit)
+            return
         try:
             hit = self.comando.ajustar_hit(campo, hit, self.ctx, self.visor) or hit
         except Exception:  # noqa: BLE001 — sin el ajuste, vale lo que se tocó
@@ -2171,6 +2181,7 @@ class PanelComando(QFrame):
             if isinstance(c, Seleccion) and self._visible(c) and not c.sin_resalte:
                 for h in self.valores.get(c.clave) or []:
                     prims.extend(h.get("dibujo") or [])
+        prims.extend(self.comando.resaltes_extra(self))
         self.visor.set_capa("seleccion", prims)
         self._pintar_filas()
         self._informar_medidas()
