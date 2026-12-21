@@ -56,6 +56,7 @@ _DIF, _DIST, _DIST2, _DSIG, _PARPERP, _MEDIO, _SIMET, _ROT, _RK, _RDIF, _PCIRC, 
     _SPT, _SDIST, _SPERP, _LIBRE_21, _SEPV, _SEP2, _DESL, _DESC, _ELI, _ELN, _ELT, _ELA, \
     _EDES, _DESN, _CONT = range(33)
 TROZO_EVALUACIONES = 60     # evaluaciones por tramo de Levenberg-Marquardt (ver `_resolver_grupo`)
+VENTANA_MESETA = 8       # trozos seguidos sin bajar el 5 % del costo: el sistema no cumple y no va a cumplir (`_resolver_grupo`)
 PUNTOS_QUINTICA_RUST = 20   # hasta acá la quíntica va por Rust (densa, O(n³)); con más, la dispersa de Python es más rápida
 PASO_JACOBIANO_LM = 1e-5    # SOLVER-FUSION: paso del jacobiano de LM en un evento de arrastre (Fusion lo deriva exacto,
                             # VCSNonLinearEqFAD). Con 1e-7 el ruido de la quíntica (B-463) pedía 15 iteraciones por movimiento en
@@ -2146,7 +2147,7 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
         # Un movimiento gasta un solo trozo, y menos cuanto más grande es el sistema (un punto arrastrado sobre otro deja una
         # spline degenerada que ninguna solución cumple: no se la persigue durante segundos).
         tope = 200 * (n + 1) if con_rango else max(10, TROZO_EVALUACIONES * 100 // max(n, 100))
-        hechas, x, costo = 0, x_inicio, None
+        hechas, x, costo, historia = 0, x_inicio, None, []
         if arrastrado is None and sis.largos_angulo:
             x = _acercar_conservando_largos(sis, x, w, ancla, paso)
         while True:
@@ -2166,6 +2167,11 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
             if meseta and costo is not None and r.cost > 0.95 * costo:
                 return x
             costo = r.cost
+            # BOCETOS-2: un conflicto casi singular (residuo ~3e-5 mm) baja el costo ~0,1 % por trozo: 846 trozos, 124 s, para
+            # decir «en conflicto». Si en VENTANA_MESETA trozos no bajó el 5 %, ya no cumple: se devuelve lo que hay.
+            historia.append(costo)
+            if len(historia) > VENTANA_MESETA and costo > 0.95 * historia[-1 - VENTANA_MESETA]:
+                return x
 
     x = corrida(inicio, ancla, pesos, 1e-14 if con_rango else TOLERANCIA_ARRASTRE, meseta=menor_cambio)
     # Pulido: re-anclar en la solución elimina el sesgo de la regularización y rescata una primera corrida que se quedó
