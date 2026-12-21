@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-21 · TEMAS-1.** B-1418 cerrado (Aceptar deshabilitado con borde punteado; test_temas). B-1374 Parcial: el filtro de máscaras de tarjetas ya no recibe los ~21 000 eventos del QSS; Oracle 0,37→0,28 s, falta medir en Windows.
 - **2026-12-21 · Ronda E11 (9a8430cc).** Cerrado B-1363: mouse real arrastra A y B (pasos.md 2026-12-21_ronda; test_b1363_calibrar_arrastrar_a_y_b). Al día B-515/738/1333/1372/1374/1376/1377, P-552, UX-6, B-1200; altas B-1415 a B-1419.
 - **2026-12-21 · BOCETOS-2 (tortura de bocetos).** Fuzz de 80 pasos × ~60 semillas por la API + pieza ventana: sin caídas ni NaN, undo/guardar-reabrir iguales. Cortado el conflicto lento del solver (B-1411 Parcial, `test_bocetos2_conflicto_lento`); pieza de estrella arreglada (3 Tab); altas B-1412 a B-1414.
 - **2026-12-21 · SUPERFICIE-2.** B-1392 Extender Natural de extrusión de curva (franja en u, límites en v), B-1393 Coser sin nada cosido deja los cuerpos aparte, B-1403 reglada que se cruza se rechaza; tests en test_api_superficie. Tortura de solevación: B-1410.

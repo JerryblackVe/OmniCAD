@@ -180,6 +180,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Temas:** cambiar de tema se aplica más rápido y, en Alto contraste, el botón Aceptar deshabilitado se distingue de Cancelar (borde punteado).
 - **Bocetos › cota en conflicto:** una cota que deja el boceto en un conflicto casi imposible de resolver ya no lo intenta durante minutos: dice «en conflicto» mucho antes (caso de 40 curvas: 124 s → ~20 s, medido en el servidor Linux).
 - **Superficie › Extender, Coser y Reglada:** Extender «Natural» ahora alarga una superficie extruida de una curva (antes decía OK sin cambiar nada); Coser no junta en un solo cuerpo superficies que no se tocan; una reglada que se cruza a sí misma se rechaza con un aviso en vez de crear una superficie rota.
 - **Plugins por MCP y CLI:** si un plugin se detiene en plena llamada, el error dice que es del plugin y qué hacer (repetir o recargarlo), en vez de «falla interna de OmniCAD».
