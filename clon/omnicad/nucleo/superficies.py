@@ -28,7 +28,7 @@ def _iniciar_opencascade():
     global BRepOffsetAPI_ThruSections, BRepOffset_MakeOffset, BRepOffset_Skin, BRepPrimAPI_MakePrism
     global BRepPrimAPI_MakeRevol, BRepTools, BRep_Tool, GCPnts_AbscissaPoint, GeomAPI_PointsToBSpline
     global GCPnts_UniformAbscissa, GeomAPI_ProjectPointOnSurf, Law_Linear
-    global GeomAbs_Arc, GeomAbs_BezierSurface, GeomAbs_BSplineSurface, GeomAbs_C0, GeomAbs_C1, GeomAbs_C2, GeomAbs_Cylinder, GeomAbs_G1, GeomAbs_Intersection
+    global GeomAbs_Arc, GeomAbs_BezierSurface, GeomAbs_BSplineSurface, GeomAbs_C0, GeomAbs_C1, GeomAbs_C2, GeomAbs_Cylinder, GeomAbs_G1, GeomAbs_Intersection, GeomAbs_SurfaceOfExtrusion
     global GeomAbs_Line, GeomAbs_Plane, IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher
     global GC_MakeCircle, List_TopoDS_Shape, ShapeAnalysis_Surface, ShapeFix_Edge, ShapeFix_Face, TopAbs_COMPOUND, TopAbs_EDGE, TopAbs_FACE, TopAbs_FORWARD
     global TopAbs_IN, TopAbs_ON, TopAbs_REVERSED, TopAbs_SHELL, TopAbs_SOLID, TopAbs_VERTEX, TopAbs_WIRE, TopExp
@@ -58,7 +58,7 @@ def _iniciar_opencascade():
     from OCP.GCPnts import GCPnts_AbscissaPoint, GCPnts_UniformAbscissa
     from OCP.GeomAbs import (GeomAbs_Arc, GeomAbs_BezierSurface, GeomAbs_BSplineSurface, GeomAbs_C0, GeomAbs_C1,
                              GeomAbs_C2, GeomAbs_Cylinder, GeomAbs_G1,
-                             GeomAbs_Intersection, GeomAbs_Line, GeomAbs_Plane)
+                             GeomAbs_Intersection, GeomAbs_Line, GeomAbs_Plane, GeomAbs_SurfaceOfExtrusion)
     from OCP.GeomAPI import GeomAPI_PointsToBSpline, GeomAPI_ProjectPointOnSurf
     from OCP.Law import Law_Linear
     from OCP.OCP.collections import (Array1_double, Array1_gp_Pnt, IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher,
@@ -1855,6 +1855,12 @@ def reglada(aristas, distancia, angulo=0.0, *, tipo="normal", direccion=None, re
             raise geo.ErrorGeometria("La reglada se cruza: reducí la distancia.")
         if not completo and avisos is not None and problemas:
             avisos.append(problemas[0]["mensaje"])
+    elif avisos is not None and distancia < 1e4 and len(caras) == 1 and geo.es_forma_libre(resultado):    # solo el comando Reglada (`avisos`), no Extender
+        # B-1403: ángulo fuerte sobre una arista curva. Una cara sola (con varias, las vecinas se tocan y cuentan de más);
+        # shortcut: tope de 2 s (si no llega, no se rechaza) y no se revisa pasando de 10 m (B-1400: una reglada enorme se guardaba y reabría con 2 s más cada vez).
+        from . import revision
+        if revision._autointersecciones_seguras(resultado, 1, 2.0)[0]:
+            raise geo.ErrorGeometria("La reglada se cruza: probá otro ángulo o una distancia menor.")
     return resultado
 
 
@@ -2329,6 +2335,9 @@ def extender(forma, aristas, distancia, *, tipo="natural", alineacion="alinear")
                 continue
             raise geo.ErrorGeometria(
                 "La cara no se extiende en forma natural.")
+        if lado[0] == "u" and BRepAdaptor_Surface(cara).GetType() == GeomAbs_SurfaceOfExtrusion:
+            curvas.append((cara, e))        # B-1392: ExtendFace no extiende una extrusión de curva; la franja la prolonga
+            continue
         k = next(i for i, c in enumerate(caras) if c.IsSame(cara))
         pedidos.setdefault(k, (cara, []))[1].append((e, lado))
     reemplazos, extra = {}, []
@@ -2343,8 +2352,8 @@ def extender(forma, aristas, distancia, *, tipo="natural", alineacion="alinear")
                 extra += [_franja_de_reglas(cara, e, lado, distancia) for e, lado in bordes]
                 continue
         u0, u1, v0, v1 = BRepTools.UVBounds_s(cara)
-        if sup.GetType() in (GeomAbs_Plane, GeomAbs_Cylinder):
-            du = distancia if sup.GetType() == GeomAbs_Plane else distancia / sup.Cylinder().Radius()
+        if sup.GetType() in (GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_SurfaceOfExtrusion):
+            du = distancia / sup.Cylinder().Radius() if sup.GetType() == GeomAbs_Cylinder else distancia
             dv = distancia
             u0 -= du if ("u", "min") in lados else 0.0
             u1 += du if ("u", "max") in lados else 0.0

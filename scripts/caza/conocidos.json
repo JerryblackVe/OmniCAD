@@ -4,6 +4,5 @@
   "geometria|create_lip_groove|no_manifold": "B-910",
   "geometria|shell_mesh|invalido": "B-802",
   "proceso|create_surface_coil|colgado": "B-1401",
-  "guardar|create_lattice_infill|reabrir_cambia": "B-1402",
-  "geometria|create_ruled_surface|autointersecciones": "B-1403"
+  "guardar|create_lattice_infill|reabrir_cambia": "B-1402"
 }

@@ -275,6 +275,7 @@ def test_coser_avisa_si_no_cose_nada_y_cose_con_mayor_tolerancia():
     b = parche(s, nombre="B", x1=10.05, x2=20)
     r = api.llamar(s, "stitch_surfaces", {"bodies": [a, b]})
     assert r["ok"] and any("No se cosió nada" in t and "mayor" in t for t in r["avisos"]), r
+    assert len(s.doc.estado_final.cuerpos) == 2          # B-1393: sin nada que coser, los cuerpos quedan aparte
     s = api.Sesion()
     a = parche(s, nombre="A", x1=0, x2=10)
     b = parche(s, nombre="B", x1=10.05, x2=20)
@@ -534,3 +535,34 @@ def test_h83_surface_loft_new_component():
     assert s.cuerpo(cid).componente == r["component"]["id"]
     area(s, cid, 200)
     assert "component" not in llamar(s, "create_surface_loft", profiles=perfiles, ruled=True)
+
+
+def test_extender_natural_una_extrusion_de_spline_si_extiende():
+    """B-1392: ExtendFace devolvía igual la cara de una extrusión de curva; ahora crece en v (recta) y en u (curva base)."""
+    from OCP.TopAbs import TopAbs_EDGE
+    from OCP.TopoDS import TopoDS
+    from omnicad.nucleo import curvas3d, superficies as sf
+    base = sf.extruir_superficie(curvas3d.arista_spline([(0, 0, 0), (10, 8, 0), (20, -4, 0), (30, 6, 0)]), (0, 0, 1), 15)
+    a0 = geo.area(base)
+    aristas = [TopoDS.Edge(e) for e in geo._explorar(base, TopAbs_EDGE)]
+    for tipo_alineacion in ("alinear", "libre"):
+        r = sf.extender(base, aristas, 5, tipo="natural", alineacion=tipo_alineacion)
+        assert geo.es_valida(r) and geo.area(r) > a0 * 1.5, geo.area(r)
+    from OCP.BRepTools import BRepTools
+    cara = geo.caras(base)[0]
+    lados = [sf._lado_iso(cara, e, BRepTools.UVBounds_s(cara))[0] for e in aristas]
+    for e, lado in zip(aristas, lados, strict=True):          # una arista de u extiende 5 mm × 15 mm; una de v, 5 mm × el largo de la curva
+        r = sf.extender(base, [e], 5)
+        assert geo.es_valida(r) and abs(geo.area(r) - a0 - (75 if lado == "u" else 5 * a0 / 15)) < 1.0, (lado, geo.area(r))
+
+
+def test_reglada_que_se_cruza_a_si_misma_se_rechaza():
+    """B-1403: ángulo 135° sobre una arista de un extruido con conicidad −5° dejaba una reglada con 1 autointersección."""
+    s = api.Sesion()
+    llamar(s, "create_sketch", plane="YZ")
+    llamar(s, "draw_rectangle", x1=0, y1=0, x2=60, y2=40)
+    llamar(s, "draw_circle", center_x=30, center_y=20, radius=8)
+    llamar(s, "extrude", sketch="Boceto1", profile="all", distance=45, taper_angle=-5)
+    r = api.llamar(s, "create_ruled_surface", {"body": "op2.c1", "edges": ["Cuerpo1/E2"], "distance": 32.093874, "angle": 135})
+    assert not r["ok"] and "La reglada se cruza" in r["mensaje"], r
+    assert not [c for c in s.doc.estado_final.cuerpos.values() if c.tipo == "superficie"]   # nada a medias
