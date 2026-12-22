@@ -314,14 +314,19 @@ class _Trabajo:
         return subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, creationflags=ej._SUSPENDIDO | ej._SIN_VENTANA, close_fds=True)
 
-    def matar(self, proceso):
-        if self.job:
-            self._k32.TerminateJobObject(self.job, 1)
-        grupo = self.grupo if self.grupo == proceso.pid else None     # el de ESTE proceso, y una sola vez: el número podría ser de otro más tarde
+    def soltar_grupo(self, proceso):
+        """B-1346: mata el grupo de ESTE proceso, y una sola vez (el número podría ser de otro más tarde). Se llama al verlo terminar:
+        su nieto (lo lanzó con «programas») no espera horas, hasta el relanzamiento, para morir."""
+        grupo = self.grupo if self.grupo and self.grupo == proceso.pid else None
         if grupo:
             self.grupo = None
             with _ignorar():
                 os.killpg(grupo, signal.SIGKILL)       # B-1311: también al nieto que lanzó con «programas»
+
+    def matar(self, proceso):
+        if self.job:
+            self._k32.TerminateJobObject(self.job, 1)
+        self.soltar_grupo(proceso)
         with _ignorar():
             proceso.kill()
 
@@ -469,6 +474,8 @@ class Anfitrion:
                     raise codec.ErrorCodec("un mensaje que no es un objeto")
                 if "log" in m:                              # un `logging` del plugin: se ve aquí como si corriera aquí
                     _n, nivel, texto = m["log"]
+                    if not isinstance(texto, str):          # B-1348: ni se convierte (`str()` armaría el texto entero de lo que mande)
+                        raise codec.ErrorCodec("un log que no es texto")
                     logging.getLogger(f"omnicad.plugin.{self.nombre}").log(min(50, max(10, int(nivel))), "%s", str(texto)[:4000])   # el plugin no elige el logger
                 elif "op" in m or "re" in m:                # lo demás no es de nadie: se descarta
                     if cola.qsize() >= TOPE_COLA or cola.bytes + tamano > TOPE_COLA_BYTES:    # nadie lo recoge y sigue hablando
@@ -483,6 +490,8 @@ class Anfitrion:
                 proceso.stdout.close()
             with _ignorar():
                 proceso.stdin.close()               # el hijo terminó solo: nadie más cierra su entrada
+            if proceso is self.proceso:
+                self.trabajo.soltar_grupo(proceso)  # B-1346: ya nadie lo lee; si el nieto no tenía su salida, no se espera al relanzamiento
         cola.put(None)
 
     def _cortar(self, proceso, motivo):
@@ -502,7 +511,11 @@ class Anfitrion:
                 proceso.stderr.close()
 
     def vivo(self):
-        return self.proceso is not None and not _salio(self.proceso) and self.caido is None
+        proceso = self.proceso
+        if proceso is not None and _salio(proceso):
+            self.trabajo.soltar_grupo(proceso)      # B-1346: terminó solo; en Windows no hace nada (el objeto de trabajo lo cierra)
+            return False
+        return proceso is not None and self.caido is None
 
     def detener(self, motivo):
         self.caido, self.tardia = motivo, None

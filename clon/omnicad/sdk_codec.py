@@ -14,6 +14,7 @@ from importlib import import_module
 from .nucleo.formas_ipc import es_forma, forma_a_bytes, forma_de_bytes, orientada, partes
 
 TOPE_MENSAJE = 64 * 1024 * 1024
+TOPE_ESTRUCTURAS = 4_000_000     # B-1348: listas y objetos JSON de un mensaje; medido: 22 M de `[]` (64 MiB) piden 1,5 GB y 2 s al decodificar
 _MODULOS_DATOS = ("sdk", "sdk_vista", "sdk_boceto", "sdk_interfaz", "sdk_formatos_archivo")
 _CLASES = {}
 
@@ -233,11 +234,19 @@ def decodificar(x, funcion=None, clase=None, objeto=None, referencia=None, ident
         return dec(x)
 
 
+def _exigir_tamano(datos):
+    """B-1348: los bytes no bastan: `[[],[],…]` ocupa unas 25 veces más ya decodificado. Contar los `[` y `{` es instantáneo
+    (un texto que los traiga de más cuenta de más: sobra, no falta)."""
+    if len(datos) > TOPE_MENSAJE:
+        raise ErrorCodec("Mensaje demasiado grande")
+    if datos.count(b"[") + datos.count(b"{") > TOPE_ESTRUCTURAS:
+        raise ErrorCodec(f"Mensaje con demasiadas listas u objetos (hasta {TOPE_ESTRUCTURAS})")
+
+
 def a_bytes(mensaje):
     with _hondura():
         datos = json.dumps(mensaje, separators=(",", ":"), allow_nan=False).encode("utf-8")
-    if len(datos) > TOPE_MENSAJE:
-        raise ErrorCodec("Mensaje demasiado grande")
+    _exigir_tamano(datos)
     return len(datos).to_bytes(4, "big") + datos
 
 
@@ -252,5 +261,6 @@ def leer_mensaje(flujo):
     datos = flujo.read(n)
     if len(datos) < n:
         return None
+    _exigir_tamano(datos)
     with _hondura():
         return json.loads(datos)

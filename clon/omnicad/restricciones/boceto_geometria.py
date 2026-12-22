@@ -238,7 +238,6 @@ def _energia_quintica(m):
     p, tramos = 5, 5 * m
     nudos = tuple([0.0] * p + [j / tramos for j in range(tramos)] + [1.0] * (p + 1))
     n = len(nudos) - p - 1
-    H = np.zeros((n, n))
 
     def local(s):                                          # Σ w_k ∫ N_a^(k) N_b^(k) en el tramo s (6×6)
         a0, a1, L = nudos[p + s], nudos[p + s + 1], np.zeros((p + 1, p + 1))
@@ -251,9 +250,14 @@ def _energia_quintica(m):
     # P-185: lejos de las puntas los nudos son uniformes y la matriz del tramo es la misma; con 200 puntos (1000 tramos)
     # armarla tramo por tramo tardaba 0,34 s y el refinado del desfase (B-711) la pide para cada cantidad de puntos
     medio = local(p) if tramos > 2 * p + 1 else None
-    for s in range(tramos):
-        H[s:s + p + 1, s:s + p + 1] += medio if medio is not None and p <= s <= tramos - p - 1 else local(s)
-    return nudos, sparse.coo_matrix(2 * H)                  # 2H (gradiente de la energía), disperso: de banda
+    # B-1364: la matriz es de banda, se arma por entradas (una densa de n×n pedía 800 MB con 2000 puntos)
+    fil, col = np.repeat(np.arange(p + 1), p + 1), np.tile(np.arange(p + 1), p + 1)
+    bloques = [medio if medio is not None and p <= s <= tramos - p - 1 else local(s) for s in range(tramos)]
+    H2 = sparse.coo_matrix((2 * np.concatenate([L.ravel() for L in bloques]),     # 2H (gradiente de la energía)
+                            (np.concatenate([fil + s for s in range(tramos)]), np.concatenate([col + s for s in range(tramos)]))),
+                           shape=(n, n))
+    H2.sum_duplicates()                                     # los tramos vecinos se solapan: suma las entradas repetidas
+    return nudos, H2
 
 
 def _quintica_fusion(Q, cerrar, derivadas, sensible=False):
@@ -272,21 +276,26 @@ def _quintica_fusion(Q, cerrar, derivadas, sensible=False):
     filas = [(u, 0, q) for u, q in zip(ub, Q, strict=True)]
     filas += [(ub[i], orden, v) for i, par in sorted((derivadas or {}).items()) if 0 <= i <= m
               for orden, v in enumerate(par, 1) if v is not None]
-    A, B = np.zeros((len(filas), n)), np.zeros((len(filas), 2))
+    fa, ca, va = [], [], []                                 # B-1364: A es de banda (p + 1 por fila): por entradas, no densa
+    B = np.zeros((len(filas) + (4 if cerrar else 0), 2))
     for fila, (u, orden, v) in enumerate(filas):
         k = _tramo(nudos, p, n - 1, u)
-        A[fila, k - p:k + 1], B[fila] = _base_derivada(nudos, p, u, k, orden), v
+        fa += [fila] * (p + 1)
+        ca += range(k - p, k + 1)
+        va += list(_base_derivada(nudos, p, u, k, orden))
+        B[fila] = v
     if cerrar:                                              # misma derivada 1.ª a 4.ª a los dos lados de la costura
-        C = np.zeros((4, n))
-        for fila, orden in enumerate(range(1, 5)):
-            C[fila, :p + 1] = _base_derivada(nudos, p, 0.0, p, orden)
-            C[fila, n - p - 1:] -= _base_derivada(nudos, p, 1.0, n - 1, orden)
-        A, B = np.vstack([A, C]), np.vstack([B, np.zeros((4, 2))])
-    escala = abs(H2).max() / np.abs(A).max(axis=1, keepdims=True)    # filas a la escala de H (h^-5): sin esto se pierde
-    A, B = A * escala, B * escala                           # precisión en la punta con muchos puntos (1e-4 mm con 41)
+        for fila, orden in enumerate(range(1, 5), len(filas)):
+            fa += [fila] * (2 * p + 2)
+            ca += [*range(p + 1), *range(n - p - 1, n)]
+            va += [*_base_derivada(nudos, p, 0.0, p, orden), *(-x for x in _base_derivada(nudos, p, 1.0, n - 1, orden))]
+    A = sparse.csr_matrix((va, (fa, ca)), shape=(len(B), n))
+    escala = abs(H2).max() / abs(A).max(axis=1).toarray()   # filas a la escala de H (h^-5): sin esto se pierde
+    A, B = sparse.diags(escala[:, 0]) @ A, B * escala       # precisión en la punta con muchos puntos (1e-4 mm con 41)
     # Lagrange [[2H, Aᵀ], [A, 0]], armada de una vez: con `sparse.bmat` el armado costaba más que factorizar (P-184)
-    fa, ca = np.nonzero(A)
-    va, nk = A[fa, ca], n + len(A)
+    A = A.tocoo()
+    A.eliminate_zeros()
+    fa, ca, va, nk = A.row, A.col, A.data, n + A.shape[0]
     K = sparse.csc_matrix((np.concatenate([H2.data, va, va]), (np.concatenate([H2.row, fa + n, ca]),
                                                             np.concatenate([H2.col, ca, fa + n]))), shape=(nk, nk))
     D = np.vstack([np.zeros((n, 2)), B])

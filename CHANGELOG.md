@@ -183,6 +183,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Bocetos › spline con muchos puntos:** una spline de ajuste de 2000 puntos ya no pide más de 1 GB de memoria (ahora unos 30 MB) y se arma en menos tiempo; una herramienta o un agente ya no puede colgar la sesión con una spline larga.
+- **Plugins › se limpian solos:** si un plugin termina por su cuenta, los programas que había lanzado se cierran enseguida y no cuando se lo vuelve a arrancar; un mensaje con millones de listas se rechaza con un aviso claro en vez de llenar la memoria.
 - **Inspeccionar › Radio mínimo:** teclear un radio máximo enorme (por ejemplo «1e9») ya no deja una falla escondida en el panel.
 - **Superficie › bobina enorme:** una bobina o espiral de más de 20 m de hélice (por ejemplo, altura de un kilómetro) ahora dice «demasiado grande» en vez de dejar la app sin responder al pedir sus medidas.
 - **Celosía al reabrir:** guardar y reabrir un archivo con una celosía deja la pieza exactamente igual (antes cambiaba su volumen un 0,1 %).
