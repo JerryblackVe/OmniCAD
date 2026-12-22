@@ -1,0 +1,432 @@
+# -*- coding: utf-8 -*-
+"""Reparación de Boceto, carril API (H4 y H132): las herramientas trabajan sobre la geometría que se ve.
+
+El boceto de base es el del reporte: un rectángulo de 40×20 con una cota de 80 en el lado de abajo, o sea que la
+geometría guardada (40 de ancho) ya no es la resuelta (80). Cada familia de herramientas tiene un caso acá."""
+import time
+
+import pytest
+
+from omnicad import api
+
+
+def _rectangulo():
+    """(llamar, id de la cota, ids de los lados abajo, derecha, arriba, izquierda)."""
+    s = api.Sesion()
+
+    def ok(nombre, **a):
+        r = api.llamar(s, nombre, a)
+        assert r["ok"], r
+        return r["result"]
+    ok("create_sketch", name="S", plane="XY")
+    lados = [e["id"] for e in ok("draw_rectangle", sketch="S", x1=0, y1=0, x2=40, y2=20)["entities"]]
+    ok("add_dimension", sketch="S", type="distance", entities=[lados[0]], value=80)
+    return ok, _boceto(ok)["dimensions"][0]["id"], lados
+
+
+def _boceto(ok):
+    return ok("get_sketch", sketch="S")
+
+
+def _curva(ok, cid):
+    return next(e for e in _boceto(ok)["entities"] if e["id"] == cid)
+
+
+def _punta(ok, cid, cual="end"):
+    return pytest.approx(_curva(ok, cid)[cual], abs=1e-6)
+
+
+def _largos(ok, lados):
+    return [_curva(ok, c)["length"] for c in lados]
+
+
+def test_la_geometria_de_base_es_la_resuelta():
+    ok, _cota, lados = _rectangulo()
+    assert _largos(ok, lados) == pytest.approx([80, 20, 80, 20], abs=1e-6)
+
+
+# ---------------------------------------------------------------- dibujar
+def test_h4_dibujar_desde_una_esquina_arranca_donde_se_pide():
+    ok, _cota, lados = _rectangulo()
+    (linea,) = ok("draw_line", sketch="S", start_x=40, start_y=0, end_x=40, end_y=-10)["entities"]
+    assert _curva(ok, linea["id"])["start"] == pytest.approx([40, 0], abs=1e-6)
+    assert _curva(ok, linea["id"])["length"] == pytest.approx(10, abs=1e-6)
+    assert _largos(ok, lados) == pytest.approx([80, 20, 80, 20], abs=1e-6)
+
+
+# ---------------------------------------------------------------- transformar
+def test_h4_girar_conserva_la_forma_y_la_cota():
+    ok, _cota, lados = _rectangulo()
+    ok("transform_sketch", sketch="S", entities=lados, angle=90, center_x=0, center_y=0)
+    assert _largos(ok, lados) == pytest.approx([80, 20, 80, 20], abs=1e-6)
+    assert _curva(ok, lados[0])["end"] == pytest.approx([0, 80], abs=1e-6)
+    assert [c["value"] for c in _boceto(ok)["dimensions"]] == pytest.approx([80], abs=1e-6)
+
+
+def test_mover_un_punto_parte_de_lo_que_se_ve():
+    ok, _cota, lados = _rectangulo()
+    esquina = _curva(ok, lados[2])["points"][0]                    # (80, 20)
+    ok("move_sketch_point", sketch="S", point=esquina, x=80, y=35)
+    assert _largos(ok, lados) == pytest.approx([80, 35, 80, 35], abs=1e-6)
+
+
+# ---------------------------------------------------------------- borrar
+def test_h4_borrar_la_cota_deja_la_medida_que_se_veia():
+    ok, cota, lados = _rectangulo()
+    ok("delete_sketch_entities", sketch="S", entities=[cota])
+    assert not _boceto(ok)["dimensions"]
+    assert _largos(ok, lados) == pytest.approx([80, 20, 80, 20], abs=1e-6)
+
+
+# ---------------------------------------------------------------- modificar
+def test_empalmar_la_esquina_que_movio_la_cota():
+    ok, _cota, lados = _rectangulo()
+    ok("sketch_fillet", sketch="S", radius=5, entity1=lados[0], entity2=lados[1])
+    assert _largos(ok, lados[:2]) == pytest.approx([75, 15], abs=1e-6)
+
+
+# ---------------------------------------------------------------- patrones
+def test_patron_copia_el_lado_con_su_largo_resuelto():
+    ok, _cota, lados = _rectangulo()
+    r = ok("sketch_rectangular_pattern", sketch="S", entities=[lados[0]], count1=2, distance1=30, angle=90)
+    (copia,) = [e["id"] for e in r["entities"] if e["type"] == "line"]
+    assert _curva(ok, copia)["length"] == pytest.approx(80, abs=1e-6)
+
+
+# ---------------------------------------------------------------- cotas
+def _texto_de_cota(ok):
+    """(distancia del texto a la línea, corrimiento desde el medio) de la única cota."""
+    (c,) = _boceto(ok)["dimensions"]
+    return abs(c["offset"]), c["text_offset"]
+
+
+def test_h132_la_posicion_del_texto_de_la_cota_queda_donde_se_pide():
+    ok, cota, _lados = _rectangulo()
+    ok("edit_dimension", sketch="S", dimension=cota, position=[60, -15])
+    assert _texto_de_cota(ok) == pytest.approx((15, 20), abs=1e-6)         # x = 60 en un lado de 80: 20 desde el medio
+
+
+def test_cambiar_el_valor_y_la_posicion_a_la_vez():
+    ok, cota, lados = _rectangulo()
+    ok("edit_dimension", sketch="S", dimension=cota, value=100, position=[60, -15])
+    assert _largos(ok, lados) == pytest.approx([100, 20, 100, 20], abs=1e-6)
+    assert _texto_de_cota(ok) == pytest.approx((15, 10), abs=1e-6)         # x = 60 en un lado de 100
+
+
+def test_un_desfase_negativo_no_se_da_vuelta_con_cada_edicion():
+    ok, _cota, lados = _rectangulo()
+    (linea,) = ok("draw_line", sketch="S", start_x=0, start_y=50, end_x=30, end_y=50)["entities"]
+    r = ok("offset_sketch_curves", sketch="S", entity=linea["id"], distance=10, side_x=5, side_y=55)
+    copia = r["entities"][0]["id"]
+    ok("edit_dimension", sketch="S", dimension=r["dimensions"][0]["id"], value=-5)
+    for i in range(3):
+        ok("draw_line", sketch="S", start_x=100, start_y=10 * i, end_x=110, end_y=10 * i)
+        assert _curva(ok, copia)["start"][1] == pytest.approx(45, abs=1e-6)
+
+
+# ---------------------------------------------------------------- vectores e importar
+def test_una_operacion_vectorial_que_borra_la_cota_no_devuelve_atras_lo_demas():
+    ok, _cota, lados = _rectangulo()
+    (suelta,) = ok("draw_line", sketch="S", start_x=100, start_y=30, end_x=120, end_y=30)["entities"]
+    ok("add_dimension", sketch="S", type="distance", entities=[lados[0], suelta["id"]], value=60)
+    antes = _curva(ok, suelta["id"])
+    ok("offset_profiles", sketch="S", profiles=[0], distance=2, keep_original=False)       # borra el rectángulo y la cota
+    ahora = _curva(ok, suelta["id"])
+    assert (ahora["start"], ahora["end"]) == (pytest.approx(antes["start"], abs=1e-6), pytest.approx(antes["end"], abs=1e-6))
+
+
+# ---------------------------------------------------------------- un boceto en conflicto no empeora
+def test_en_conflicto_se_trabaja_como_antes_sin_perder_geometria():
+    ok, _cota, _lados = _rectangulo()
+    ok("create_parameter", name="c", expression="30 mm")
+    tri = [ok("draw_line", sketch="S", start_x=a, start_y=b, end_x=d, end_y=e)["entities"][0]["id"]
+           for a, b, d, e in ((0, 100, 30, 100), (30, 100, 15, 126), (15, 126, 0, 100))]
+    for lado, valor in zip(tri, (30, 30, "c"), strict=True):
+        ok("add_dimension", sketch="S", type="distance", entities=[lado], value=valor)
+    antes = [(e["id"], e["start"], e["end"]) for e in _boceto(ok)["entities"]]
+    ok("set_parameter", name="c", expression="100 mm")             # 30, 30 y 100 no cierran un triángulo
+    assert _boceto(ok)["status"] == "over_constrained"
+    ok("draw_line", sketch="S", start_x=0, start_y=50, end_x=10, end_y=50)
+    ahora = {e["id"]: (e["start"], e["end"]) for e in _boceto(ok)["entities"]}
+    assert all(ahora[i][0] == pytest.approx(a, abs=1e-6) and ahora[i][1] == pytest.approx(b, abs=1e-6) for i, a, b in antes[:4])
+    assert {i for i, _a, _b in antes} <= set(ahora)
+
+
+# ---------------------------------------------------------------- H10: un archivo chiquito no cuelga la app
+def _dxf(entidades="", bloques="", cabecera=""):
+    partes = [("HEADER", cabecera), ("BLOCKS", bloques), ("ENTITIES", entidades)]
+    return "".join(f"0\nSECTION\n2\n{n}\n{c}0\nENDSEC\n" for n, c in partes) + "0\nEOF\n"
+
+
+def _ent(tipo, *pares):
+    return f"0\n{tipo}\n" + "".join(f"{c}\n{v}\n" for c, v in pares)
+
+
+def _bloque(nombre, *entidades, banderas=0):
+    return _ent("BLOCK", (2, nombre), (70, banderas), (10, 0), (20, 0)) + "".join(entidades) + _ent("ENDBLK")
+
+
+def _cascada_dxf(hoja, niveles=9, veces=10):
+    """B0 tiene `hoja`; cada bloque siguiente inserta `veces` al anterior: veces**niveles copias en pocos KB."""
+    bloques = _bloque("B0", hoja)
+    for k in range(1, niveles + 1):
+        bloques += _bloque(f"B{k}", *[_ent("INSERT", (2, f"B{k - 1}"))] * veces)
+    return _dxf(_ent("INSERT", (2, f"B{niveles}")), bloques)
+
+
+def _cascada_svg(hoja, niveles=9, veces=10):
+    cuerpo = f'<g id="a0">{hoja}</g>'
+    for k in range(1, niveles + 1):
+        cuerpo += f'<g id="a{k}">' + f'<use href="#a{k - 1}"/>' * veces + "</g>"
+    return f'<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm" viewBox="0 0 10 10">{cuerpo}</svg>'
+
+
+def _rechazo(tmp_path, nombre, contenido, parte):
+    """Lo inserta por la API: tiene que fallar con un renglón que diga `parte` y sin tocar el documento."""
+    ruta = tmp_path / nombre
+    ruta.write_text(contenido, encoding="utf-8")
+    s = api.Sesion()
+    inicio = time.perf_counter()
+    r = api.llamar(s, f"insert_{ruta.suffix[1:]}", {"path": str(ruta), "plane": "XY"})
+    assert not r["ok"] and parte in r["mensaje"] and "\n" not in r["mensaje"], r
+    assert not s.doc.operaciones
+    assert time.perf_counter() - inicio < 30            # "pocos segundos" con margen para el servidor cargado
+
+
+_LINEA = _ent("LINE", (10, 0), (20, 0), (11, 1), (21, 0))
+_NADA = _ent("LINE_QUE_NO_EXISTE", (10, 0))
+
+
+@pytest.mark.parametrize("contenido, parte", [
+    (_dxf(_ent("INSERT", (2, "A")), _bloque("A", _LINEA, *[_ent("INSERT", (2, "A"))] * 10)), "se incluye a sí mismo"),
+    (_dxf(_ent("INSERT", (2, "A")), _bloque("A", _ent("INSERT", (2, "B"))) + _bloque("B", _ent("INSERT", (2, "A")))),
+     "se incluye a sí mismo"),
+    (_cascada_dxf(_LINEA), "tramos"),
+    (_cascada_dxf(_NADA), "se multiplica"),
+    (_cascada_dxf(_LINEA, niveles=40, veces=1), "32 niveles"),
+    (_dxf(_ent("SPLINE", (71, 4000), *[(40, k) for k in range(8001)], *[(10, k) for k in range(4000)],
+               *[(20, k) for k in range(4000)])), "grado 4000"),
+    (_dxf(_ent("SPLINE", (71, 3), *[(40, k) for k in range(20004)], *[(10, k) for k in range(20000)],
+               *[(20, k) for k in range(20000)])), "tramos"),
+    (_dxf(_ent("LWPOLYLINE", *[p for k in range(3000) for p in ((10, k), (20, k % 2), (42, 1))])), "tramos"),
+], ids=["a_si_mismo", "a_b_a", "cascada", "cascada_vacia", "40_niveles", "spline_grado", "spline_larga",
+        "polilinea_de_arcos"])
+def test_h10_dxf_que_se_multiplica_da_error(tmp_path, contenido, parte):
+    _rechazo(tmp_path, "bomba.dxf", contenido, parte)
+
+
+@pytest.mark.parametrize("contenido, parte", [
+    (_cascada_svg('<path d="M0 0 L1 1"/>'), "se multiplica"),
+    ('<svg xmlns="http://www.w3.org/2000/svg"><path d="' + "M0 0 " + "L1 1 " * 100_001 + '"/></svg>', "tramos"),
+    (_cascada_svg(""), "se multiplica"),
+    (_cascada_svg('<path d="' + "M0 0 " * 20000 + '"/>', niveles=4), "se multiplica"),
+    (_cascada_svg('<g><g id="x"><use href="#x"/></g></g>'), "niveles"),
+], ids=["use", "trazado_enorme", "use_vacio", "path_sin_trazos", "a_si_mismo"])
+def test_h10_svg_que_se_multiplica_da_error(tmp_path, contenido, parte):
+    _rechazo(tmp_path, "bomba.svg", contenido, parte)
+
+
+def test_h10_lo_que_se_repite_y_no_se_lee_tambien_cuenta(tmp_path):
+    vacios = _ent("HATCH", *[(5, "")] * 20_000)                  # pares vacíos: sin caracteres, igual cuestan
+    _rechazo(tmp_path, "v.dxf", _cascada_dxf(vacios, niveles=3), "se multiplica")
+    _rechazo(tmp_path, "x.svg", _cascada_svg(f'<rect x="{"0" * 200_000}" width="0"/>', niveles=3), "se multiplica")
+
+
+def test_h10_el_dxf_tiene_tope_de_tamano(tmp_path, monkeypatch):
+    from omnicad.io_archivos import dxf
+    monkeypatch.setattr(dxf, "TOPE_DXF", 100)
+    _rechazo(tmp_path, "grande.dxf", _dxf(_LINEA * 20), "límite")
+
+
+def test_h10_miles_de_piezas_repetidas_entran(tmp_path):
+    from omnicad.io_archivos.dxf import leer_dxf
+    from omnicad.io_archivos.svg import leer_svg
+    (tmp_path / "a.dxf").write_text(_cascada_dxf(_LINEA, niveles=4, veces=10), encoding="utf-8")
+    (tmp_path / "a.svg").write_text(_cascada_svg('<line x2="1"/>', niveles=4, veces=10), encoding="utf-8")
+    assert len(leer_dxf(tmp_path / "a.dxf")) == 10_000
+    assert len(leer_svg(tmp_path / "a.svg")) == 11_111         # a0…a4 también se dibujan donde están
+
+
+def test_h10_textos_y_atributos_tramposos_no_cuelgan(tmp_path):
+    from omnicad.io_archivos.dxf import leer_dxf_texto
+    from omnicad.io_archivos.svg import leer_svg
+    inicio = time.perf_counter()
+    assert leer_dxf_texto(_dxf(_ent("MTEXT", (10, 0), (20, 0), (40, 2), (1, "\\S" * 100_000))))
+    assert leer_dxf_texto(_dxf(_ent("MTEXT", (10, 0), (20, 0), (40, 2), (1, "\\H" * 100_000))))
+    (elipse,) = leer_dxf_texto(_dxf(_ent("ELLIPSE", (11, 5), (21, 0), (40, 0.5), (41, 0), (42, 1e12))))
+    assert len(elipse[1]) <= 73
+    for atributo in ("a(" * 100_000, "a" * 200_000):
+        (tmp_path / "t.svg").write_text(f'<svg xmlns="http://www.w3.org/2000/svg"><line x2="1" transform="{atributo}"/>'
+                                        "</svg>", encoding="utf-8")
+        assert len(leer_svg(tmp_path / "t.svg")) == 1
+    assert time.perf_counter() - inicio < 10
+
+
+# ---------------------------------------------------------------- H11: el DXF entra entero o dice qué quedó afuera
+def _leer(tmp_path, contenido):
+    from omnicad.io_archivos.dxf import leer_dxf
+    ruta = tmp_path / "d.dxf"
+    ruta.write_text(contenido, encoding="utf-8")
+    return leer_dxf(ruta)
+
+
+def _insertar_dxf(tmp_path, contenido):
+    """Por la API: (respuesta, sesión)."""
+    ruta = tmp_path / "d.dxf"
+    ruta.write_text(contenido, encoding="utf-8")
+    s = api.Sesion()
+    return api.llamar(s, "insert_dxf", {"path": str(ruta), "plane": "XY"}), s
+
+
+_CIRCULO = _ent("CIRCLE", (10, 0), (20, 0), (40, 1))
+
+
+def test_h11_un_bloque_en_filas_y_columnas_entra_completo(tmp_path):
+    bloque = _bloque("A", _CIRCULO)
+    matriz = (2, "A"), (10, 100), (20, 0), (70, 4), (71, 3), (44, 10), (45, 20)
+    centros = [p[1] for p in _leer(tmp_path, _dxf(_ent("INSERT", *matriz), bloque))]
+    assert sorted(centros) == sorted((100 + 10.0 * i, 20.0 * j) for i in range(4) for j in range(3))
+    # la separación gira con el bloque (90°) y no se escala (2x)
+    girado = _leer(tmp_path, _dxf(_ent("INSERT", (2, "A"), (41, 2), (42, 2), (50, 90), (70, 2), (71, 1), (44, 10)),
+                                  bloque))
+    assert [p[2] for p in girado] == [2, 2]
+    assert girado[1][1] == pytest.approx((0, 10), abs=1e-6)
+
+
+def test_h11_demasiadas_filas_y_columnas_da_error(tmp_path):
+    matriz = (2, "A"), (70, 1_000_000), (71, 1_000_000), (44, 1), (45, 1)
+    _rechazo(tmp_path, "m.dxf", _dxf(_ent("INSERT", *matriz), _bloque("A", _LINEA)), "tramos")
+
+
+def test_h11_el_texto_girado_entra_girado(tmp_path):
+    texto = _ent("TEXT", (10, 1), (20, 2), (40, 3), (1, "Hola"), (50, 90))
+    (t,) = _leer(tmp_path, _dxf(texto))
+    assert t == ("texto", (1.0, 2.0), 3.0, "Hola", 90.0)
+    assert len(_leer(tmp_path, _dxf(texto.replace("50\n90\n", "")))[0]) == 4          # derecho: como siempre
+    mtexto = _ent("MTEXT", (10, 0), (20, 0), (40, 2), (1, "M"), (11, 0), (21, 1))
+    assert _leer(tmp_path, _dxf(mtexto))[0][4] == pytest.approx(90)
+    # dentro de un bloque girado 90° y con escala desigual: el giro se suma y el alto sigue a la escala vertical
+    (t,) = _leer(tmp_path, _dxf(_ent("INSERT", (2, "A"), (41, 2), (42, 5), (50, 90)),
+                                _bloque("A", _ent("TEXT", (10, 0), (20, 0), (40, 2), (1, "x")))))
+    assert t[2] == pytest.approx(10) and t[4] == pytest.approx(90)
+    for escala in (41, 42):                                   # espejado en horizontal o en vertical: no al revés
+        (t,) = _leer(tmp_path, _dxf(_ent("INSERT", (2, "A"), (escala, -1)),
+                                    _bloque("A", _ent("TEXT", (10, 0), (20, 0), (40, 2), (1, "x")))))
+        assert len(t) == 4, t
+
+
+def test_h11_el_boceto_recibe_el_giro_del_texto(tmp_path):
+    r, s = _insertar_dxf(tmp_path, _dxf(_ent("TEXT", (10, 1), (20, 2), (40, 3), (1, "Hola"), (50, 90))))
+    assert r["ok"], r
+    (t,) = [c for c in s.doc.operaciones[0].boceto.curvas.values() if c.tipo == "texto"]
+    assert t.angulo == pytest.approx(90)
+
+
+@pytest.mark.parametrize("codigo, mm", [(1, 25.4), (4, 1), (11, 1e-7), (12, 1e-6), (13, 0.001), (15, 1e4),
+                                        (21, 304.8006096012192)])
+def test_h11_las_unidades_del_archivo(tmp_path, codigo, mm):
+    (linea,) = _leer(tmp_path, _dxf(_LINEA, cabecera=f"9\n$INSUNITS\n70\n{codigo}\n"))
+    assert linea[2][0] == pytest.approx(mm, rel=1e-12)
+
+
+def test_h11_lo_que_no_entra_se_avisa_en_un_renglon(tmp_path):
+    bloques = _bloque("H", _ent("HATCH", (10, 0))) + _bloque("X", banderas=4)
+    entidades = (_LINEA + _ent("HATCH", (10, 0)) + _ent("POINT", (10, 0), (20, 0)) * 3
+                 + _ent("INSERT", (2, "H"), (70, 4), (71, 3)) + _ent("INSERT", (2, "X"))
+                 + _ent("INSERT", (2, "NO_ESTA")) + _ent("CIRCLE", (10, 0), (20, 0), (40, 1), (67, 1))
+                 + _ent("VIEWPORT", (67, 1)) + _ent("SEQEND"))
+    r, _s = _insertar_dxf(tmp_path, _dxf(entidades, bloques))
+    assert r["ok"], r
+    assert r["avisos"] == ["No se pudo traer del DXF: 13 sombreados, 3 puntos, 1 referencia externa, "
+                           "1 bloque que no está en el archivo, 1 en el espacio papel."]
+
+
+def test_h11_el_aviso_junta_nombres_iguales_y_es_corto(tmp_path):
+    tipos = ["LEADER", "MULTILEADER", "HATCH", "IMAGE", "POINT", "REGION", "MLINE", "RAY", "RARO"]
+    r, _s = _insertar_dxf(tmp_path, _dxf(_LINEA + "".join(_ent(t, (10, 0)) for t in tipos)))
+    (aviso,) = r["avisos"]
+    assert aviso.count("directrices") == 1 and "2 directrices" in aviso and "otras cosas de 3 clases" in aviso
+    assert len(aviso) < 200 and "\n" not in aviso
+
+
+def test_h11_los_puntos_de_las_cotas_no_son_ruido(tmp_path):
+    bloque = _bloque("*D1", _LINEA, _ent("POINT", (8, "Defpoints"), (10, 0)))
+    r, _s = _insertar_dxf(tmp_path, _dxf(_ent("DIMENSION", (2, "*D1")), bloque))
+    assert r["ok"] and r["avisos"] == [], r
+
+
+def test_h11_una_referencia_externa_con_sus_piezas_adentro_entra(tmp_path):
+    r, _s = _insertar_dxf(tmp_path, _dxf(_ent("INSERT", (2, "X")), _bloque("X", _LINEA, banderas=4)))
+    assert r["ok"] and r["result"]["entities_added"] == 1 and r["avisos"] == [], r
+    (linea,) = _leer(tmp_path, _dxf(_ent("INSERT", (2, "X")), _bloque("X", _LINEA, banderas="inf")))
+    assert linea[0] == "linea"                                    # bandera ilegible: se toma como 0, sin reventar
+
+
+def test_h11_un_dxf_entero_no_avisa(tmp_path):
+    r, _s = _insertar_dxf(tmp_path, _dxf(_LINEA + _CIRCULO))
+    assert r["ok"] and r["avisos"] == []
+
+
+def test_h11_si_no_queda_nada_el_error_dice_por_que(tmp_path):
+    r, s = _insertar_dxf(tmp_path, _dxf(_ent("HATCH", (10, 0)), cabecera="9\n$INSUNITS\n70\n99\n"))
+    assert not r["ok"] and "1 sombreado" in r["mensaje"] and "código 99" in r["mensaje"], r
+    assert not s.doc.operaciones
+    from omnicad.io_archivos.abrir_externo import ErrorAbrir, documento_desde_archivo
+    with pytest.raises(ErrorAbrir, match="1 sombreado"):
+        documento_desde_archivo(tmp_path / "d.dxf")
+
+
+def test_h11_abrir_un_dxf_como_documento_tambien_avisa(tmp_path):
+    from omnicad.io_archivos.abrir_externo import documento_desde_archivo
+    (tmp_path / "d.dxf").write_text(_dxf(_LINEA + _ent("HATCH", (10, 0))), encoding="utf-8")
+    _doc, avisos = documento_desde_archivo(tmp_path / "d.dxf")
+    assert any("1 sombreado" in a for a in avisos), avisos
+
+
+# ---------------------------------------------------------------- H12: el rect redondeado entra con sus arcos
+def _svg_rect(atributos, tmp_path):
+    ruta = tmp_path / "r.svg"
+    ruta.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">'
+                    f'<rect x="10" y="10" width="40" height="20" {atributos}/></svg>', encoding="utf-8")
+    s = api.Sesion()
+    r = api.llamar(s, "insert_svg", {"path": str(ruta), "plane": "XY"})
+    assert r["ok"], r
+    boceto = api.llamar(s, "get_sketch", {"sketch": r["result"]["sketch"]["id"]})["result"]
+    return r["result"], boceto["entities"]
+
+
+def _de(curvas, tipo):
+    return [c for c in curvas if c["type"] == tipo]
+
+
+@pytest.mark.parametrize("atributos, radio", [('rx="5"', 5), ('ry="5"', 5), ('rx="5" ry="5"', 5), ('rx="10%"', 10)])
+def test_h12_rect_redondeado_da_cuatro_lineas_y_cuatro_arcos(tmp_path, atributos, radio):
+    r, curvas = _svg_rect(atributos, tmp_path)
+    if atributos == 'rx="10%"':                       # ry copia el valor ya resuelto del ancho (10), tope 10
+        assert (len(_de(curvas, "line")), len(_de(curvas, "arc"))) == (2, 4)
+    else:
+        assert (len(_de(curvas, "line")), len(_de(curvas, "arc"))) == (4, 4)
+    assert [a["radius"] for a in _de(curvas, "arc")] == pytest.approx([radio] * 4, abs=1e-6)
+    assert r["profiles"] == 1                          # contorno cerrado
+    assert r["source_size_mm"] == pytest.approx([40, 20], abs=1e-4)
+
+
+def test_h12_radios_distintos_dan_arcos_de_elipse(tmp_path):
+    r, curvas = _svg_rect('rx="8" ry="4"', tmp_path)
+    assert (len(_de(curvas, "line")), len(_de(curvas, "elliptical_arc"))) == (4, 4)
+    assert r["profiles"] == 1 and r["source_size_mm"] == pytest.approx([40, 20], abs=1e-4)
+
+
+@pytest.mark.parametrize("atributos, lineas", [('rx="999"', 0),                # 20 × 10: la elipse entera
+                                               ('rx="999" ry="3"', 2), ('rx="3" ry="999"', 2),
+                                               ('rx="15"', 2)])                  # 15 × 10
+def test_h12_un_radio_mayor_que_medio_lado_se_recorta(tmp_path, atributos, lineas):
+    r, curvas = _svg_rect(atributos, tmp_path)
+    assert (len(_de(curvas, "line")), len(_de(curvas, "elliptical_arc"))) == (lineas, 4)
+    assert r["profiles"] == 1 and r["source_size_mm"] == pytest.approx([40, 20], abs=1e-4)
+
+
+@pytest.mark.parametrize("atributos", ['', 'rx="0"', 'rx="0" ry="5"', 'rx="-5"', 'rx="auto"'])
+def test_h12_sin_radio_sigue_con_esquinas_vivas(tmp_path, atributos):
+    _r, curvas = _svg_rect(atributos, tmp_path)
+    assert len(_de(curvas, "line")) == len(curvas) == 4

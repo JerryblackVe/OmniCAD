@@ -52,7 +52,7 @@ def _editar_curva(sesion, sketch, curve, point, partir):
                 raise ErrorBoceto("No se alarga una línea de longitud cero.")
             b.alargar(curve, punto)
 
-    informe = _dibujar(sesion, op.id, modificar, desde_solver=True)
+    informe = _dibujar(sesion, op.id, modificar)
     _exigir_sin_conflicto(sesion, op, previo.solver.ok, "La edición de la curva")
     if partir:
         informe["pieces"] = partes
@@ -86,7 +86,7 @@ def set_circle_radius(sesion, curve: int, radius: float, sketch: str | None = No
         if cambiar_radio(b, curve, radius) is None and isinstance(c, Arco):
             raise ErrorBoceto(f"Arco {curve}: extremos fijos, radio fijo.")
 
-    informe = _dibujar(sesion, op.id, modificar, desde_solver=True)
+    informe = _dibujar(sesion, op.id, modificar)
     _exigir_sin_conflicto(sesion, op, previo.solver.ok, "El nuevo radio")
     return informe
 

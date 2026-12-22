@@ -17,10 +17,11 @@ from pathlib import Path
 
 import numpy as np
 
+from .topes_2d import TOPE_SVG, Cuenta, tramos
+
 PX_MM = 25.4 / 96.0          # 96 px por pulgada (CSS)
 _UNIDADES = {"mm": 1.0, "cm": 10.0, "in": 25.4, "pt": 25.4 / 72, "pc": 25.4 / 6, "px": PX_MM, "": PX_MM,
              "em": 16 * PX_MM, "ex": 8 * PX_MM}     # em/ex: la letra de 16 px que da por defecto un navegador (B-522)
-TOPE_SVG = 20 * 1024 * 1024
 
 
 class PrimitivasSVG(list):
@@ -47,7 +48,7 @@ def _longitud(texto):
 def _matriz(transform):
     """Matriz 3x3 de un atributo transform de SVG."""
     m = np.identity(3)
-    for nombre, args in re.findall(r"(\w+)\s*\(([^)]*)\)", transform or ""):
+    for nombre, args in re.findall(r"\b(\w+)\s*\(([^()]*)\)", transform or ""):
         v = [float(x) for x in re.findall(r"[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?", args)]
         t = np.identity(3)
         if nombre == "matrix" and len(v) == 6:
@@ -190,6 +191,30 @@ def _path(d):
     return salida
 
 
+def _rect(x, y, w, h, rx, ry, vista):
+    """<rect> de SVG; con rx/ry las esquinas son cuartos de elipse (SVG 1.1 §9.2): el que falta copia al otro y
+    ninguno pasa de medio lado. `vista`: (ancho, alto) sobre el que se miden los porcentajes."""
+    radios = []
+    for texto, base in zip((rx, ry), vista, strict=True):
+        v, unidad = _longitud(texto)
+        if v is not None and unidad == "%":
+            v *= base / 100
+        radios.append(v if v is not None and v >= 0 else None)         # ausente, «auto» o negativo
+    rx, ry = radios
+    rx, ry = ry if rx is None else rx, rx if ry is None else ry
+    if min(rx or 0.0, ry or 0.0) <= 1e-9 or w <= 0 or h <= 0:
+        return [("polilinea", [(x, y), (x + w, y), (x + w, y + h), (x, y + h)], True)]
+    rx, ry = min(rx, w / 2), min(ry, h / 2)
+    x1, y1 = x + w, y + h
+    p = [(x + rx, y), (x1 - rx, y), (x1, y + ry), (x1, y1 - ry), (x1 - rx, y1), (x + rx, y1), (x, y1 - ry), (x, y + ry)]
+    salida = []
+    for i in range(0, 8, 2):
+        if math.dist(p[i], p[i + 1]) > 1e-9:                          # con rx = medio ancho no hay lado recto
+            salida.append(("linea", p[i], p[i + 1]))
+        salida += _arco_svg(p[i + 1], rx, ry, 0.0, False, True, p[(i + 2) % 8])
+    return salida
+
+
 def _transformar(prim, m):
     f = lambda p: tuple((m @ np.array([p[0], p[1], 1.0]))[:2])  # noqa: E731
     if prim[0] == "linea":
@@ -311,11 +336,16 @@ def _recorrer(ruta, con_formas=False):
         base = np.array([[sx, 0, tx], [0, -sy, h - ty], [0, 0, 1.0]])
     salida = []
     numero_forma = 0
+    cuenta, vistos = Cuenta(ErrorSVG, "SVG"), set()
 
     def visitar(nodo, m, capa, heredado, profundidad=0):
         nonlocal numero_forma
         if profundidad > 40:
             raise ErrorSVG("El SVG supera 40 niveles de grupos o referencias use.")
+        if nodo in vistos:                  # repetido por un `use`
+            cuenta.gastar(trabajo=100 + len(nodo) + sum(len(v) for k, v in nodo.attrib.items()
+                                                        if not (k.endswith("href") and v.startswith("data:"))))  # imagen
+        vistos.add(nodo)
         est = _estilo(nodo)
         if est.get("display") == "none" or est.get("visibility") in ("hidden", "collapse"):
             return
@@ -370,7 +400,8 @@ def _recorrer(ruta, con_formas=False):
                 prims = [("polilinea", pts, t == "polygon")]
         elif t == "rect":
             x, y, w, h = (float(_longitud(nodo.get(k, "0"))[0] or 0) for k in ("x", "y", "width", "height"))
-            prims = [("polilinea", [(x, y), (x + w, y), (x + w, y + h), (x, y + h)], True)]
+            vista = vb[2:] if len(vb) == 4 else (ancho or 0.0, alto_doc or 0.0)
+            prims = _rect(x, y, w, h, nodo.get("rx"), nodo.get("ry"), vista)
         elif t in ("circle", "ellipse"):
             cx, cy = float(nodo.get("cx", 0)), float(nodo.get("cy", 0))
             rx = float(nodo.get("r", 0)) if t == "circle" else float(nodo.get("rx", 0))
@@ -380,6 +411,7 @@ def _recorrer(ruta, con_formas=False):
         if relleno_transparente and not trazo_visible:
             prims = []
         for p in prims:
+            cuenta.gastar(tramos=tramos(p))
             sentido = (p[7] if len(p) == 8 else 1) * (1 if np.linalg.det(m[:2, :2]) > 0 else -1) \
                 if p[0] == "arco_elipse" else 1
             sumar(_transformar(p, m), sentido)
@@ -389,6 +421,8 @@ def _recorrer(ruta, con_formas=False):
 
     try:
         visitar(raiz, base, (), (None, None, "nonzero", 1.0, 1.0, 1.0))
+    except ErrorSVG:
+        raise
     except (ValueError, IndexError, OverflowError, ZeroDivisionError) as e:
         raise ErrorSVG(f"El SVG contiene geometría o una transformación inválida: {e}") from e
     return salida

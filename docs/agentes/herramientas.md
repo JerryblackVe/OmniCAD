@@ -2215,7 +2215,7 @@ Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas.
 | [`explode_text`](#explode_text) | sí | Desglosa un texto del boceto (Fusion: Explode Text): el texto pasa a ser líneas y splines fijas, que se pueden editar curva por curva. |
 | [`inspect_svg`](#inspect_svg) | no | Mira un archivo SVG antes de insertarlo: tamaño en mm, y qué capas (grupos) y colores trae, con la cantidad de trazos de cada uno. |
 | [`insert_svg`](#insert_svg) | sí | Inserta un dibujo SVG en un boceto (Fusion: Insertar > Insertar SVG) y lo deja como curvas editables (las curvas Bézier pasan a splines de control; círculos y arcos quedan exactos). |
-| [`insert_dxf`](#insert_dxf) | sí | Inserta la geometría 2D de un archivo DXF en un boceto (Fusion: Insertar > Insertar DXF): líneas, arcos, círculos, polilíneas, splines y textos. |
+| [`insert_dxf`](#insert_dxf) | sí | Inserta la geometría 2D de un archivo DXF en un boceto (Fusion: Insertar > Insertar DXF): líneas, arcos, círculos, polilíneas, splines, textos y bloques. |
 | [`trace_image`](#trace_image) | sí | Vectoriza una imagen (PNG, JPG, BMP, GIF, WEBP) y la inserta en un boceto como contornos cerrados (logos, siluetas, dibujos en blanco y negro). |
 | [`export_hidden_line_svg`](#export_hidden_line_svg) | no | Guarda un SVG de líneas ocultas de los cuerpos vistos desde una vista estándar («Export Hidden Line» de Plasticity): las aristas visibles en línea continua gruesa y, con hidden="dashed", las tapadas en trazos finos, en milímetros reales (por scale) y con la Y hacia arriba; cada tipo de línea va en su grupo (VISIBLE, OCULTA, TANGENTE). |
 | [`export_sketch`](#export_sketch) | no | Guarda un boceto como archivo 2D para corte láser, vinilo o CNC (Fusion: Guardar como DXF); el formato sale de la extensión: .dxf o .svg. |
@@ -2623,7 +2623,7 @@ Inserta un dibujo SVG en un boceto (Fusion: Insertar > Insertar SVG) y lo deja c
 
 ### `insert_dxf`
 
-Inserta la geometría 2D de un archivo DXF en un boceto (Fusion: Insertar > Insertar DXF): líneas, arcos, círculos, polilíneas, splines y textos. Mismo manejo de plane / sketch / transformación que insert_svg. Las unidades del DXF se pasan a mm.
+Inserta la geometría 2D de un archivo DXF en un boceto (Fusion: Insertar > Insertar DXF): líneas, arcos, círculos, polilíneas, splines, textos y bloques. Mismo manejo de plane / sketch / transformación que insert_svg. Las unidades del DXF se pasan a mm; lo que no se puede traer (sombreados, imágenes, puntos…) se avisa con tipo y cantidad.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
