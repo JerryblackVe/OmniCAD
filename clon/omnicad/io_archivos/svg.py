@@ -9,6 +9,7 @@ Primitivas (las mismas que `dxf.leer_dxf` más las Bézier):
   ('polilinea', [(x, y)…], cerrada), ('bezier', [p0, p1, p2, p3]).
 Soporta path (M L H V C S Q T A Z, absolutos y relativos), rect, circle, ellipse, line, polyline,
 polygon, grupos y el atributo transform (matrix, translate, scale, rotate, skewX/skewY).
+No lee los textos ni los estilos por clase (CSS): `leer_svg` lo dice en `.aviso`.
 """
 import math
 import re
@@ -26,6 +27,7 @@ _UNIDADES = {"mm": 1.0, "cm": 10.0, "in": 25.4, "pt": 25.4 / 72, "pc": 25.4 / 6,
 
 class PrimitivasSVG(list):
     """Lista compatible con los lectores anteriores, con la jerarquía de importación."""
+    aviso = ""            # lo que quedó afuera (H48); vacío si entró todo
     def __init__(self, primitivas=(), grupos=(), nombre="SVG"):
         super().__init__(primitivas)
         self.grupos, self.nombre = list(grupos), str(nombre)
@@ -313,9 +315,10 @@ def _opacidad(valor, defecto=1.0):
         return defecto
 
 
-def _recorrer(ruta, con_formas=False):
+def _recorrer(ruta, con_formas=False, omitido=None):
     """[(primitiva, capa, color)] del SVG: `capa` es la tupla de ids/etiquetas de los grupos que la contienen
-    y `color` el '#rrggbb' del trazo (o del relleno si no hay trazo); None si no se pinta."""
+    y `color` el '#rrggbb' del trazo (o del relleno si no hay trazo); None si no se pinta. En `omitido` (un dict)
+    deja los textos que no se traen, como (capa, color), y si el archivo usa estilos por clase."""
     try:
         if Path(ruta).stat().st_size > TOPE_SVG:
             raise ErrorSVG("El SVG supera el límite de 20 MB.")
@@ -324,6 +327,10 @@ def _recorrer(ruta, con_formas=False):
         raise ErrorSVG(f"No se pudo leer el SVG: {e}") from e
     ns = lambda t: t.split("}")[-1]  # noqa: E731
     ids = {n.get("id"): n for n in raiz.iter() if n.get("id")}
+    if omitido is not None:
+        omitido["textos"] = []
+        omitido["css"] = (any(ns(n.tag) == "style" and "{" in (n.text or "") for n in raiz.iter())
+                          and any(n.get("class") for n in raiz.iter()))
     # escala del documento: width/height con unidades + viewBox
     escala = PX_MM
     ancho, u = _longitud(raiz.get("width", ""))
@@ -407,6 +414,9 @@ def _recorrer(ruta, con_formas=False):
                 d = np.identity(3)
                 d[0, 2], d[1, 2] = (float(_longitud(nodo.get(k, "0"))[0] or 0) for k in ("x", "y"))
                 visitar(objetivo, m @ d, capa, heredado, profundidad + 1)
+        elif t in ("text", "flowRoot"):
+            if omitido is not None and color is not None and not (relleno_transparente and not trazo_visible):
+                omitido["textos"].append((capa, color))
         elif t == "path":
             prims = _path(nodo.get("d"))
         elif t == "line":
@@ -454,19 +464,29 @@ def leer_svg(ruta, capas=None, colores=None):
     `colores`: solo los trazos (o rellenos) de esos '#rrggbb'. Ver `listar_capas_svg`."""
     capas = {str(c).casefold() for c in capas} if capas else None
     colores = {_color(c) or str(c).casefold() for c in colores} if colores else None
-    salida, grupos, formas = [], [], []
-    for prim, capa, color, forma in _recorrer(ruta, con_formas=True):
-        if capas is not None and not any(g.casefold() in capas for g in capa):
-            continue
-        if colores is not None and color not in colores:
+    def elegido(capa, color):
+        return ((capas is None or any(g.casefold() in capas for g in capa))
+                and (colores is None or color in colores))
+
+    salida, grupos, formas, omitido = [], [], [], {}
+    for prim, capa, color, forma in _recorrer(ruta, con_formas=True, omitido=omitido):
+        if not elegido(capa, color):
             continue
         salida.append(prim)
         grupos.append(capa)
         formas.append(forma)
+    frases = []
+    n = sum(elegido(*t) for t in omitido["textos"])
+    if n:
+        frases.append(f"No se pudo traer del SVG: {n} texto{'s' * (n > 1)} (convertilos a trazados antes de exportar).")
+    if omitido["css"]:
+        frases.append("No se leen los estilos por clase (CSS) del SVG: revisá colores y partes ocultas.")
+    aviso = " ".join(frases)
     if not salida:
         filtro = " con ese filtro de capas o colores" if (capas or colores) else ""
-        raise ErrorSVG(f"El SVG no tiene geometría que se pueda importar{filtro}.")
+        raise ErrorSVG(f"El SVG no tiene geometría que se pueda importar{filtro}. {aviso}".strip())
     resultado = PrimitivasSVG(salida, grupos, Path(ruta).stem)
+    resultado.aviso = aviso
     resultado.formas = formas
     return resultado
 

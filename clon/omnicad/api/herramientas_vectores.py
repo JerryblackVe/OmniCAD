@@ -566,7 +566,8 @@ def inspect_svg(sesion, path: str):
              "(las curvas Bézier pasan a splines de control; círculos y arcos quedan exactos). Con plane crea un "
              "boceto nuevo sobre ese plano o cara; sin plane suma el dibujo al boceto sketch (por defecto el "
              "último). Orden: voltear, escalar (o ajustar a width), girar y mover. Con layers o colors importa solo "
-             "esa parte del archivo (inspect_svg dice cuáles hay).", modifica=True)
+             "esa parte del archivo (inspect_svg dice cuáles hay). Los textos y los estilos por clase (CSS) no se leen: "
+             "se avisa.", modifica=True)
 def insert_svg(sesion, path: str, plane: str | None = None, sketch: str | None = None, scale: float = 1.0,
                width: float | None = None, x: float = 0.0, y: float = 0.0, angle: float = 0.0,
                flip_h: bool = False, flip_v: bool = False, layers: list[str] | None = None,
@@ -594,7 +595,10 @@ def insert_svg(sesion, path: str, plane: str | None = None, sketch: str | None =
         prims = leer_svg(ruta, capas=layers, colores=colors)
     except ErrorSVG as e:
         raise error("IMPORT_FAILED", str(e)) from e
-    return _insertar(sesion, prims, plane, sketch, name, body, **transf)
+    resultado = _insertar(sesion, prims, plane, sketch, name, body, **transf)
+    if prims.aviso:
+        sesion.avisar(prims.aviso)
+    return resultado
 
 
 @herramienta("insert_dxf", "vectores",

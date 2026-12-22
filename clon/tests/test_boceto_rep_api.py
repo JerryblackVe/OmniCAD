@@ -561,3 +561,30 @@ def test_h47_abre_por_la_api_y_un_indicador_invalido_se_rechaza(tmp_path):
     for d, ok in (("M10 10a2 2 0 012 2", True), ("M10 10a2 2 0 212 2", False), ("M10 10a2 2 0 01", False)):
         ruta.write_text(f'<svg xmlns="http://www.w3.org/2000/svg"><path d="{d}"/></svg>', encoding="utf-8")
         assert api.llamar(api.Sesion(), "insert_svg", {"path": str(ruta), "plane": "XY"})["ok"] is ok, d
+
+
+# ---------------------------------------------------------------- H48: lo que el SVG no trae se avisa
+_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">{}</svg>'
+_TEXTO = '<text x="1" y="1">ho<tspan>la</tspan></text>'
+
+
+def _insertar_svg(tmp_path, cuerpo, **mas):
+    ruta = tmp_path / "t.svg"
+    ruta.write_text(_SVG.format(cuerpo), encoding="utf-8")
+    return api.llamar(api.Sesion(), "insert_svg", {"path": str(ruta), "plane": "XY", **mas})
+
+
+def test_h48_el_svg_avisa_los_textos_que_no_trae(tmp_path):
+    r = _insertar_svg(tmp_path, '<line x2="5" y2="5"/>' + _TEXTO * 2 + '<g display="none">' + _TEXTO + '</g>')
+    assert r["ok"] and any("2 textos" in a for a in r["avisos"]), r
+    r = _insertar_svg(tmp_path, '<g id="a"><line x2="5" y2="5"/></g><g id="b">' + _TEXTO + '</g>', layers=["a"])
+    assert r["ok"] and not r.get("avisos"), r                        # el texto era de una capa que no se pidió
+    r = _insertar_svg(tmp_path, _TEXTO)
+    assert r["ok"] is False and "1 texto " in r["mensaje"], r
+
+
+def test_h48_el_svg_avisa_los_estilos_por_clase(tmp_path):
+    r = _insertar_svg(tmp_path, '<style>.a{display:none}</style><line class="a" x2="5" y2="5"/>')
+    assert r["ok"] and any("clase (CSS)" in a for a in r["avisos"]), r
+    r = _insertar_svg(tmp_path, '<line x2="5" y2="5"/>')
+    assert r["ok"] and not r.get("avisos"), r
