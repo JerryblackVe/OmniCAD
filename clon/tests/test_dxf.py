@@ -56,17 +56,20 @@ def test_cabecera_capas_y_tipos_de_linea():
     assert t.rstrip().endswith("EOF")
 
 
-def test_elipse_spline_y_solido_se_leen_como_polilineas():
+def test_elipse_se_lee_como_elipse_y_spline_y_solido_como_polilineas():
     ents = [("elipse", (20.0, 0.0), (5.0, 0.0), 0.5, 0.0, 2 * math.pi),
             ("spline", [(0.0, 0.0), (1.0, 1.0), (2.0, 0.0)]),
             ("solido", [(0.0, 0.0), (3.0, 0.5), (3.0, -0.5)])]
     for version in ("2000", "R12"):
         elipse, spline, solido = dxf.leer_dxf_texto(dxf.a_texto_dxf(ents, version=version))
-        assert elipse[0] == "polilinea" and elipse[2] is True
-        xs = [p[0] for p in elipse[1]]
-        ys = [p[1] for p in elipse[1]]
-        assert (min(xs), max(xs)) == pytest.approx((15, 25), abs=1e-6)
-        assert (min(ys), max(ys)) == pytest.approx((-2.5, 2.5), abs=0.02)
+        if version == "2000":
+            assert elipse == ("elipse", (20.0, 0.0), 5.0, 2.5, 0.0)
+        else:                                    # R12 no tiene ELLIPSE: el escritor la manda como polilínea
+            assert elipse[0] == "polilinea" and elipse[2] is True
+            xs = [p[0] for p in elipse[1]]
+            ys = [p[1] for p in elipse[1]]
+            assert (min(xs), max(xs)) == pytest.approx((15, 25), abs=1e-6)
+            assert (min(ys), max(ys)) == pytest.approx((-2.5, 2.5), abs=0.02)
         assert spline[1] == [(0.0, 0.0), (1.0, 1.0), (2.0, 0.0)]
         assert solido[2] is True and len(solido[1]) == 3
 

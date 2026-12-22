@@ -255,7 +255,7 @@ def test_h10_textos_y_atributos_tramposos_no_cuelgan(tmp_path):
     assert leer_dxf_texto(_dxf(_ent("MTEXT", (10, 0), (20, 0), (40, 2), (1, "\\S" * 100_000))))
     assert leer_dxf_texto(_dxf(_ent("MTEXT", (10, 0), (20, 0), (40, 2), (1, "\\H" * 100_000))))
     (elipse,) = leer_dxf_texto(_dxf(_ent("ELLIPSE", (11, 5), (21, 0), (40, 0.5), (41, 0), (42, 1e12))))
-    assert len(elipse[1]) <= 73
+    assert elipse[0] == "arco_elipse" and 0 <= elipse[5] < 2 * math.pi and 0 < elipse[6] - elipse[5] <= 2 * math.pi
     for atributo in ("a(" * 100_000, "a" * 200_000):
         (tmp_path / "t.svg").write_text(f'<svg xmlns="http://www.w3.org/2000/svg"><line x2="1" transform="{atributo}"/>'
                                         "</svg>", encoding="utf-8")
@@ -649,3 +649,79 @@ def test_h49_en_un_bloque_escalado_o_espejado_el_perfil_cierra(tmp_path, sx, sy,
     assert r["ok"] and r["result"]["profiles"] == 1, r
     curvas = [e["type"] for e in api.llamar(s, "get_sketch")["result"]["entities"] if e["type"] != "point"]
     assert sorted(set(curvas)) == sorted(set(tipos))
+
+
+# ---------------------------------------------------------------- H50: la elipse sale como ELLIPSE y vuelve como elipse
+def _curva_de(s, sketch=None):
+    op = next(o for o in s.doc.operaciones if sketch is None or o.nombre == sketch)
+    b = op.boceto
+    return b, [p for p in b.geometria(incluir_construccion=False)]
+
+
+def _muestras_2d(prims):
+    from omnicad.restricciones.boceto import puntos_primitiva
+    return [q for p in prims for q in puntos_primitiva(p, 64)]
+
+
+def _ida_y_vuelta(tmp_path, s):
+    """Exporta el último boceto a DXF, lo inserta en un documento nuevo y devuelve (texto del DXF, ida, vuelta)."""
+    ruta = tmp_path / "e.dxf"
+    assert api.llamar(s, "export_sketch", {"path": str(ruta), "overwrite": True})["ok"]
+    otro = api.Sesion()
+    r = api.llamar(otro, "insert_dxf", {"path": str(ruta), "plane": "XY"})
+    assert r["ok"], r
+    return ruta.read_text(encoding="cp1252"), _curva_de(s)[1], _curva_de(otro)[1]
+
+
+def _mismos_puntos(a, b):
+    """Cada punto muestreado de un dibujo cae sobre el otro."""
+    from omnicad.restricciones.boceto import mas_cercano
+    for q in _muestras_2d(a):
+        assert min(mas_cercano(p, q)[1] for p in b) < 1e-4, q
+    for q in _muestras_2d(b):
+        assert min(mas_cercano(p, q)[1] for p in a) < 1e-4, q
+
+
+@pytest.mark.parametrize("mayor, menor, angulo", [(50, 20, 0), (50, 20, 33), (20, 50, 10)])       # la última, invertida
+def test_h50_la_elipse_va_y_vuelve(tmp_path, mayor, menor, angulo):
+    s = api.Sesion()
+    assert api.llamar(s, "sketch_from_spec", {"entities": [
+        {"type": "ellipse", "center": [7, 3], "major_radius": mayor, "minor_radius": menor, "angle": angulo}]})["ok"]
+    texto, ida, vuelta = _ida_y_vuelta(tmp_path, s)
+    assert texto.count("\nELLIPSE\n") == 1 and "LWPOLYLINE" not in texto
+    assert [p[0] for p in vuelta] == ["elipse"]
+    _mismos_puntos(ida, vuelta)
+
+
+@pytest.mark.parametrize("corte", [[30, -40, 30, 40], [-40, 5, 40, 5]])
+def test_h50_el_arco_de_elipse_va_y_vuelve(tmp_path, corte):
+    s = api.Sesion()
+    r = api.llamar(s, "sketch_from_spec", {"entities": [
+        {"type": "ellipse", "id": "e", "major_radius": 40, "minor_radius": 25, "angle": 15},
+        {"type": "line", "start": corte[:2], "end": corte[2:]}]})
+    eid = r["result"]["handles"]["e"]
+    assert api.llamar(s, "trim_sketch_curve", {"entity": eid, "x": -40 * math.cos(math.radians(15)),
+                                               "y": -40 * math.sin(math.radians(15))})["ok"]
+    texto, ida, vuelta = _ida_y_vuelta(tmp_path, s)
+    assert texto.count("\nELLIPSE\n") == 1 and "arco_elipse" in [p[0] for p in vuelta]
+    _mismos_puntos(ida, vuelta)
+
+
+@pytest.mark.parametrize("nz", [1, -1])
+def test_h50_la_elipse_dxf_en_un_bloque_o_con_extrusion_negativa(nz):
+    from omnicad.io_archivos.dxf import _puntos_elipse, leer_dxf_texto
+    from omnicad.restricciones.boceto import mas_cercano
+    arco = _ent("ELLIPSE", (10, 4), (20, 2), (11, 10), (21, 5), (40, 0.4), (41, 0.5), (42, 2.5), (230, nz))
+    bloque = _bloque("E", arco)
+    for sx, sy in ((1, 1), (2, 1), (-1, 1)):
+        (p,) = leer_dxf_texto(_dxf(_ent("INSERT", (2, "E"), (10, 100), (20, 0), (41, sx), (42, sy)), bloque))
+        assert p[0] == "arco_elipse"
+        esperado = [(100 + sx * x, sy * y) for x, y in _puntos_elipse((4, 2), (10, 5), 0.4, 0.5, 2.5, nz)]
+        for q in esperado:
+            assert mas_cercano((p[0], None, *p[1:]), q)[1] < 1e-4, (sx, sy, q)
+
+
+def test_h50_la_vista_previa_dibuja_la_elipse():
+    from omnicad.asistente.adjuntos import _muestras
+    assert len(_muestras(("elipse", (0.0, 0.0), 5.0, 2.0, 0.0))) > 8
+    assert len(_muestras(("arco_elipse", (0.0, 0.0), 5.0, 2.0, 0.0, 0.0, 1.0))) > 2

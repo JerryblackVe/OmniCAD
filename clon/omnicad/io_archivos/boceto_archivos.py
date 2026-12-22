@@ -160,7 +160,7 @@ def boceto_desde_primitivas(primitivas, *, escala=1.0, desplazamiento=(0.0, 0.0)
             else:
                 ids = [pid(p[0])] + [b.agregar_punto(*f(q)) for q in p[1:3]] + [pid(p[3])]
                 b.agregar_spline(ids, modo="control", grado=3)
-        elif tipo in ("elipse", "arco_elipse"):
+        elif tipo in ("elipse", "arco_elipse") and min(prim[2], prim[3]) * escala > tolerancia:
             (cx, cy), a, menor, giro = prim[1:5]
             c, s = math.cos(giro), math.sin(giro)
             centro, mayor = pid((cx, cy)), pid((cx + a * c, cy + a * s))
@@ -268,7 +268,7 @@ def agregar_geometria(b, prims, tolerancia=1e-6):
 
 
 def primitivas_dxf_de_boceto(boceto, incluir_construccion=False):
-    """Entidades del boceto como primitivas del escritor DXF (líneas, círculos, arcos; lo demás, polilínea).
+    """Entidades del boceto como primitivas del escritor DXF (líneas, círculos, arcos, elipses; lo demás, polilínea).
     La construcción va a la capa «CONSTRUCCION» si se incluye."""
     salida = []
     for prim in boceto.geometria(incluir_construccion=incluir_construccion):
@@ -280,6 +280,16 @@ def primitivas_dxf_de_boceto(boceto, incluir_construccion=False):
             dxf = ("circulo", prim[2], prim[3])
         elif prim[0] == "arco":
             dxf = ("arco", prim[2], prim[3], prim[4], prim[5])
+        elif prim[0] in ("elipse", "arco_elipse"):               # H50: ELLIPSE de verdad, no polilínea
+            a, b, giro = prim[3:6]
+            t0, t1 = prim[6:8] if prim[0] == "arco_elipse" else (0.0, 2 * math.pi)
+            if b > a:                                            # en DXF el primer eje es el mayor
+                a, b, giro, t0, t1 = b, a, giro + math.pi / 2, t0 - math.pi / 2, t1 - math.pi / 2
+            if prim[0] == "arco_elipse":
+                t0, t1 = t0 % (2 * math.pi), t1 % (2 * math.pi)
+            else:
+                t0, t1 = 0.0, 2 * math.pi
+            dxf = ("elipse", prim[2], (a * math.cos(giro), a * math.sin(giro)), b / a, t0, t1)
         else:
             pts = puntos_primitiva(prim)
             cerrada = len(pts) > 2 and np.allclose(pts[0], pts[-1])

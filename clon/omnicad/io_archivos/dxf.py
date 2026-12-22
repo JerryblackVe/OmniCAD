@@ -14,10 +14,12 @@ Primitivas 2D (mm):
                                         acepta además alineación ('izq' | 'centro' | 'der'): ('texto', p, h, t, rot, alin)
   Solo escritor:
   ('elipse', (cx, cy), (mx, my), razon, t0, t1)   semieje mayor (mx, my) relativo al centro, t en radianes
+                                                  (el lector la devuelve como se indica abajo)
   ('spline', [(x, y), ...])                        se escribe como polilínea por esos puntos
   ('solido', [(x, y), ...])                        triángulo o cuadrilátero relleno (SOLID)
-El lector devuelve solo las cinco primeras: elipses, splines, curvas de polilíneas (bulge), sólidos y
-MTEXT se convierten. Los bloques (INSERT, con sus filas y columnas, y DIMENSION) se expanden; las unidades
+El lector devuelve las cinco primeras y, para ELLIPSE, las del lector SVG:
+  ('elipse', (cx, cy), a, b, giro)  y  ('arco_elipse', (cx, cy), a, b, giro, t0, t1)   (a mayor; radianes)
+Las curvas de polilínea (bulge) pasan a 'arco'; las splines y los sólidos, a polilíneas; MTEXT, a texto. Los bloques (INSERT, con sus filas y columnas, y DIMENSION) se expanden; las unidades
 ($INSUNITS) pasan a mm. Lo que no tiene equivalente (sombreados, imágenes, puntos…) se cuenta en `.aviso`.
 """
 import math
@@ -25,6 +27,8 @@ import re
 from bisect import bisect_right
 from collections import Counter
 from pathlib import Path
+
+import numpy as np
 
 from .topes_2d import TOPE_ANIDADO, TOPE_DXF, TOPE_TRAMOS, Cuenta, tramos
 
@@ -676,9 +680,17 @@ def _elipse(datos):
     t0, t1 = _f(datos, 41, 0.0), _f(datos, 42, 2 * math.pi)
     resto = (t1 - t0) % (2 * math.pi)
     completa = resto < 1e-5 or 2 * math.pi - resto < 1e-5     # los parámetros llegan redondeados
-    t1 = t0 + (2 * math.pi if completa else resto)           # nunca más de una vuelta de muestras
-    pts = _puntos_elipse(c, m, razon, t0, t1, _f(datos, 230, 1.0))
-    return ("polilinea", pts[:-1] if completa else pts, completa)
+    t1 = t0 + (2 * math.pi if completa else resto)           # nunca más de una vuelta
+    a, nz = math.hypot(*m), _f(datos, 230, 1.0)
+    if not (a > 1e-9 and razon * a > 1e-9):                   # aplastada o dañada: como siempre, por puntos
+        pts = _puntos_elipse(c, m, razon, t0, t1, nz)
+        return ("polilinea", pts[:-1] if completa else pts, completa)
+    elipse = (c, a, razon * a, math.atan2(m[1], m[0]))
+    if completa:
+        return ("elipse", *elipse)
+    if nz < 0:                                               # extrusión hacia abajo: se recorre en sentido horario
+        t0, t1 = -t1, -t0
+    return ("arco_elipse", *elipse, t0 % (2 * math.pi), t0 % (2 * math.pi) + (t1 - t0))
 
 
 def _arco_normalizado(c, r, a0, a1):
@@ -701,6 +713,14 @@ def _transformar(prim, f, escala, espejo):
         return ("linea", f(prim[1]), f(prim[2]))
     if t == "polilinea":
         return ("polilinea", [f(p) for p in prim[1]], prim[2])
+    if t in ("elipse", "arco_elipse"):                     # exacta también con escala desigual o espejo
+        from ..restricciones.objetos import transformar_primitiva
+        o, x, y = f((0.0, 0.0)), f((1.0, 0.0)), f((0.0, 1.0))
+        m = np.array([[x[0] - o[0], y[0] - o[0], o[0]], [x[1] - o[1], y[1] - o[1], o[1]], [0.0, 0.0, 1.0]])
+        p = transformar_primitiva((t, None, *prim[1:]), m)
+        if p[0] == "arco":                                 # los dos ejes quedaron iguales
+            return _arco_normalizado(p[2], p[3], p[4], p[5])
+        return (p[0], *p[2:])
     if t == "texto":        # alto y giro salen de transformar sus dos direcciones (vale con escala desigual)
         a = math.radians(prim[4]) if len(prim) > 4 else 0.0
         (x, y), c, s = prim[1], math.cos(a), math.sin(a)
