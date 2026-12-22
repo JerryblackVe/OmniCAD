@@ -45,3 +45,24 @@ def test_b1203_enter_en_el_visor_acepta(ventana):
     ventana.visor.setFocus()
     QTest.keyClick(ventana.visor, Qt.Key_Return)
     assert not p.isVisible() or len(ventana.doc.operaciones) == 1
+
+
+def test_b1203_tras_soltar_la_flecha_enter_acepta(ventana):
+    """El foco queda en la caja (no en el visor) al soltar la flecha, y Enter ahí acepta (antes se perdía)."""
+    import numpy as np
+    from PySide6.QtCore import QPointF
+    from omnicad.ui.manipuladores import CajaValor
+    p = _mover(ventana)
+    g = p.manipuladores
+    t = g.manips[0]
+    puntos, _ = g.pantalla([np.array(t.centro, float) + t._dir(g, 0) * 1.0])
+    ventana.visor.setFocus()
+    assert g.empezar_arrastre(QPointF(*puntos[0]))
+    g.arrastrar(QPointF(puntos[0][0] + 30, puntos[0][1] + 15))
+    g.soltar()
+    caja = ventana.focusWidget()              # el widget con foco de la ventana (offscreen no está activa)
+    assert isinstance(caja, CajaValor)
+    llamadas = []
+    g.aceptar_comando = lambda: llamadas.append(1)
+    QTest.keyClick(caja, Qt.Key_Return)
+    assert llamadas == [1]
