@@ -186,6 +186,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Engrosar una cara suelta o una solevación ancha:** una sola cara de una superficie lisa (solevación de un círculo a una ranura) ya no falla con «probá menos», y Engrosar de la solevación círculo → rectángulo 245 × 65 da el sólido en vez de «sólido inválido». Engrosar la cadena del filete de una rosca y unirla al eje anda.
 - **Desfasar y Engrosar superficies:** revisan su resultado sin la medida lenta de área; el desfase «agudo» de una solevación círculo → rectángulo 245 × 65 tarda 12,1 → 4,0 s y Engrosar de una lámina reglada 1,3 → 0,4 s (Linux, ya en caliente); el resultado es el mismo.
 - **Barrido › mensajes claros:** cuando un barrido no sale, dice por qué (Paralela que deja el perfil de canto, esquina casi plana) en vez de «sólido inválido»; `edit_feature` acepta los mismos nombres que `sweep`; «Rail» pasó a «Carril».
 - **Unir tornillo y tuerca roscados:** unir dos roscas que solo se tocan ya no avisa de aristas compartidas y tarda menos (8,8 → 3,3 s con un Tr12x3 de prueba); el común de dos esferas se calcula en una sola pasada.

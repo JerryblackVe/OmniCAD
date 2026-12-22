@@ -243,3 +243,11 @@ def test_b846_la_previa_no_espera_la_revision_de_la_via_exacta(monkeypatch):
     lamina = sc.solevar([_circulo(30, 0), _ranura(ALTO)], solido=False)
     resultado = sf.engrosar_superficie(lamina, 2.0, diferir_libres=True)
     assert geo.es_valida(resultado) and len(geo.solidos(resultado)) == 1
+
+
+def test_una_cara_suelta_de_la_superficie_lisa_engrosa_como_el_cascaron():
+    """B-1782: una cara (no un cascarón) se saltaba la vía exacta de B-846 y el kernel daba «Espesor 2 mm: probá menos»."""
+    lamina = sc.solevar([_circulo(30, 0), _ranura(ALTO)], solido=False)
+    resultado = sf.engrosar_superficie(geo.caras(lamina)[0], 2.0)
+    assert geo.es_valida(resultado) and len(geo.solidos(resultado)) == 1
+    assert geo.volumen_exacto(resultado) == pytest.approx(36241.284, rel=1e-3)

@@ -5,46 +5,30 @@ from . import geometria as geo
 import math
 from .solidos_crear_occ import _registrar_tema
 from .solidos_crear_comun import (
-    _caras_de, _engrosar_lamina, _lista, _perpendicular, _proyectar_caja, _unir, _unit, _validar, cara_de_plano,
+    _caras_de, _lista, _perpendicular, _proyectar_caja, _unir, _unit, _validar, cara_de_plano,
 )
 from .solidos_crear_nervios import _diagonal
 
 if TYPE_CHECKING:
     from .solidos_crear_occ import (
-        BOPAlgo_MakerVolume, BRepBuilderAPI_Sewing, BRepOffsetAPI_MakeOffsetShape, BRepOffset_Skin,
-        GeomAbs_Intersection, List_TopoDS_Shape,
+        BOPAlgo_MakerVolume, List_TopoDS_Shape,
     )
 
 
 # ================================================================ 12. engrosar
 def engrosar(caras_o_cascaron, espesor, *, direccion="un_lado"):
     """Engrosar (Thicken) de Fusion [GUID-471827A2…]: sólido a partir de caras o una cáscara. "un_lado":
-    espesor positivo hacia la normal de las caras, negativo hacia atrás; "simetrica": mitad a cada lado."""
+    espesor positivo hacia la normal de las caras, negativo hacia atrás; "simetrica": mitad a cada lado.
+    B-1782: es `superficies.engrosar_superficie` (banda reglada, vía exacta y revisión de cruces); el desfase directo del
+    kernel daba «sólido inválido» en una solevación círculo → rectángulo donde esa función sí da el sólido."""
+    from .superficies import engrosar_superficie
     caras = _caras_de(caras_o_cascaron)
     if not caras:
         raise geo.ErrorGeometria("Elegí al menos una cara para engrosar.")
-    if abs(espesor) < 1e-9:
-        raise geo.ErrorGeometria("El espesor no puede ser cero.")
-    if len(caras) == 1:
-        lamina = caras[0]
-    else:
-        cosido = BRepBuilderAPI_Sewing(1e-6)
-        for c in caras:
-            cosido.Add(c)
-        cosido.Perform()
-        lamina = cosido.SewedShape()
-    if direccion == "simetrica":
-        from .superficies import _PUNTA_DE_CONO, _punta_de_cono
-        if _punta_de_cono(lamina):              # B-493: el desfase de la mitad también cerraba el programa
-            raise geo.ErrorGeometria("No se pudo engrosar: " + _PUNTA_DE_CONO)
-        mo = BRepOffsetAPI_MakeOffsetShape()
-        mo.PerformByJoin(lamina, -espesor / 2, 1e-6, BRepOffset_Skin, False, False, GeomAbs_Intersection)
-        if not mo.IsDone():
-            raise geo.ErrorGeometria("⚠ No se pudo engrosar de forma simétrica.")
-        lamina = mo.Shape()
-    elif direccion != "un_lado":
+    if direccion not in ("un_lado", "simetrica"):
         raise geo.ErrorGeometria(f"Dirección de engrosado desconocida: {direccion}")
-    return _validar(_engrosar_lamina(lamina, espesor), "Engrosar")
+    lamina = geo.compuesto(caras) if len(caras) > 1 else caras[0]
+    return _validar(engrosar_superficie(lamina, espesor, simetrica=direccion == "simetrica"), "Engrosar")
 
 
 # ================================================================ 13. relleno de contorno
