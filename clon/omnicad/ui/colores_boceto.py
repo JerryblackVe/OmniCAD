@@ -226,7 +226,11 @@ def fondo_cota(fondo, tinta, usar_propio=True):
     from . import temas
     if usar_propio and propio("cota_fondo"):
         fondo = hex("cota_fondo")
-    return fondo if temas.razon_contraste(fondo, tinta) >= temas.MIN_CONTRASTE else temas.contraste_maximo(tinta)
+    # si hay que cambiarla, primero hacia donde ya va el lienzo: el rojo de un conflicto en un tema claro, sobre blanco
+    for candidato in (fondo, temas.extremo_parecido(fondo)):
+        if temas.razon_contraste(candidato, tinta) >= temas.MIN_CONTRASTE:
+            return candidato
+    return temas.contraste_maximo(tinta)
 
 
 def tinta_simbolo(fondo):

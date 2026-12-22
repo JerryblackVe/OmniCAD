@@ -1307,3 +1307,15 @@ def test_en_pulgadas_los_numeros_de_la_rejilla_y_su_paso_son_pulgadas(pulgadas, 
     valores = [float(t.replace(",", ".")) for t in escritos]
     assert valores and all(abs(v / mayor - round(v / mayor)) < 1e-6 for v in valores)
     assert min(abs(v) for v in valores) == pytest.approx(mayor, abs=1e-6)
+
+# ------------------------------------------------------------ la cota en conflicto se lee también en tema claro
+def test_la_etiqueta_de_una_cota_en_conflicto_sigue_al_lienzo_y_se_lee():
+    from omnicad.ui import colores_boceto as cb
+    from omnicad.ui import temas
+    rojo = cb.hex("conflicto")
+    for nombre, tema in temas.INCLUIDOS.items():
+        lienzo = tema["colores"]["visor_arriba"]
+        claro = temas.luminancia(lienzo) >= 0.179
+        pastilla = cb.fondo_cota(cb.fondo_cota(lienzo, cb.hex("cota", not claro)), rojo)
+        assert temas.razon_contraste(pastilla, rojo) >= temas.MIN_CONTRASTE, nombre
+        assert (temas.luminancia(pastilla) >= 0.179) is claro, (nombre, lienzo, pastilla)   # nada negro sobre lo claro
