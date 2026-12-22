@@ -34,12 +34,12 @@ def test_h20_limpiar_no_acumula_el_desvio(tramos):
 
 
 def test_h20_limpiar_cuenta_el_hueco_que_cerro():
-    """El extremo que se movió al cerrar el hueco también se mide contra la línea final."""
+    """El extremo que se movió al cerrar el hueco también se mide: la recta unida pasaría a 0,016 de él."""
     b = Boceto()
-    b.agregar_linea((0, 0), (10, 0))
-    b.agregar_linea((10, 0.009), (20, 0.018))       # hueco de 0,009 y después sigue apenas inclinada
-    original = [(0, 0), (10, 0), (10, 0.009), (20, 0.018)]
-    b.limpiar(0.01)
+    original = [(0, 0), (10, 0), (10, 0.008), (20, -0.016)]
+    b.agregar_linea(original[0], original[1])
+    b.agregar_linea(original[2], original[3])
+    assert b.limpiar(0.01) == {"duplicadas": 0, "huecos": 1, "colineales": 0}
     lineas = [b._extremos_linea(k) for k in b.curvas]
     assert max(min(_segmento(q, a, e) for a, e in lineas) for q in original) <= 0.01 + 1e-9
 
