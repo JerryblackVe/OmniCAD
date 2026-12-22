@@ -795,3 +795,12 @@ def test_b1680_espejar_un_objeto_con_desfase_no_descoloca_la_copia(espejo, copia
         assert b.medir(cota) == pytest.approx(4.5, abs=0.05)
         (a, c) = b.segmento_cota(cota)
         assert math.dist(a, c) == pytest.approx(4.5, abs=0.05)
+
+
+# ------------------------------------------------------------ H67: el chaflán no admite la segunda distancia sin largo
+@pytest.mark.parametrize("segunda", [0, -5])
+def test_h67_el_chaflan_no_admite_la_segunda_distancia_sin_largo(segunda):
+    b = Boceto()
+    lineas = b.agregar_rectangulo((0, 0), (40, 30))
+    with pytest.raises(ErrorBoceto, match="debe ser positiva"):
+        b.chaflan(lineas[0], lineas[1], 8, segunda)
