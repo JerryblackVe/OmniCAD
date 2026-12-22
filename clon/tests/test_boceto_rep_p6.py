@@ -109,6 +109,36 @@ def test_h61_cada_tarjeta_tiene_su_ayuda(ventana, herramienta):
     assert not ventana.modo_boceto.tarjeta.b_ayuda.isChecked()
 
 
+# ------------------------------------------------------------ H64: letra al 150 %
+def test_h64_la_paleta_con_boceto_3d_entra_sin_barra_horizontal_y_el_conflicto_en_un_renglon(letra_grande):
+    v = letra_grande
+    lz = _boceto(v, "seleccionar", _triangulo_imposible)
+    paleta = v.modo_boceto.paleta
+    paleta.plegar_por_ventana(False)
+    paleta.checks["boceto3d"].setChecked(True)
+    paleta.plegar_por_ventana(False)
+    lz.conflictos
+    v.modo_boceto._cambio()
+    _procesar()
+    assert paleta.opciones.widget().minimumSizeHint().width() <= paleta.opciones.viewport().width()
+    assert _un_renglon(paleta.estado), paleta.estado.text()
+    paleta.checks["boceto3d"].setChecked(False)
+
+
+@pytest.mark.parametrize("herramienta", ["mover", "patron_rectangular", "simetria"])
+def test_h64_con_letra_grande_los_botones_de_la_tarjeta_no_se_cortan(letra_grande, herramienta):
+    from PySide6.QtWidgets import QPushButton
+    lz = _boceto(letra_grande, "seleccionar", lambda b: b.agregar_circulo((0, 0), 5))
+    lz.seleccion = [c for c in lz.b.curvas if c > 0]
+    tarjeta = _tarjeta(letra_grande, herramienta)
+    if getattr(tarjeta, "mas", None) is not None:
+        tarjeta.mas.boton.click()                              # «Centro de la selección» vive ahí
+    _procesar()
+    cortados = [(b.text(), b.width(), b.sizeHint().width()) for b in tarjeta.findChildren(QPushButton)
+                if b.isVisible() and b.width() < b.sizeHint().width()]
+    assert not cortados
+
+
 # ------------------------------------------------------------ H91: con puntos sueltos hay dibujo
 def test_h91_con_solo_puntos_o_solo_3d_no_pide_elegir_una_herramienta(ventana):
     from omnicad.restricciones.boceto3d import agregar_punto

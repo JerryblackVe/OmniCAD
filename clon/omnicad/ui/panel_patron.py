@@ -411,8 +411,9 @@ class PanelPatron(QFrame):
 
     def ajustar(self):
         """Tamaño del panel: lo que piden sus filas, y si no entra en la vista el cuerpo se desplaza (ventanas chicas)."""
+        sin_cortar(self.sel.values())
         self.cuerpo.adjustSize()
-        self.setFixedWidth(self.ANCHO)
+        self.setFixedWidth(max(self.ANCHO, self.cuerpo.minimumSizeHint().width() + 2))
         self.scroll.setFixedHeight(self.cuerpo.sizeHint().height() + 2)
         self.layout().activate()
         self.adjustSize()

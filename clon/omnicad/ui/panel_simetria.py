@@ -88,6 +88,7 @@ class PanelSimetria(QFrame):
         self.ajustar()
 
     def ajustar(self):
-        self.setFixedWidth(self.ANCHO)
+        sin_cortar(self.filas.values())
+        self.setFixedWidth(max(self.ANCHO, self.layout().minimumSize().width()))
         self.layout().activate()
         self.adjustSize()

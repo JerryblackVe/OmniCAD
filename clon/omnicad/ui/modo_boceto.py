@@ -264,7 +264,7 @@ class PaletaBoceto(QFrame):
         cab.addStretch(1)
         v.addLayout(cab)
         self.cuerpo = QWidget()
-        self.cuerpo.setFixedWidth(234)
+        self.cuerpo.setFixedWidth(self.ANCHO)
         externo = QVBoxLayout(self.cuerpo)
         externo.setContentsMargins(0, 0, 0, 0)
         self.b_opciones = QToolButton(text="▾ Opciones", toolButtonStyle=Qt.ToolButtonTextOnly, autoRaise=True)
@@ -327,6 +327,7 @@ class PaletaBoceto(QFrame):
         self.panel3d = QWidget()                       # Boceto 3D: se ve con la casilla «Boceto 3D»
         f3 = QFormLayout(self.panel3d)
         f3.setContentsMargins(0, 2, 0, 2)
+        f3.setRowWrapPolicy(QFormLayout.WrapLongRows)      # H64: con letra grande el campo baja de renglón, no se sale
         self.h3d, self.bloqueo3d = QComboBox(), QComboBox()
         for clave, texto in (("linea", "Línea"), ("spline", "Spline"), ("punto", "Punto"),
                              ("seleccionar", "Seleccionar y arrastrar (ratón)"), ("arco", "Arco"),
@@ -425,7 +426,12 @@ class PaletaBoceto(QFrame):
         la vista) las opciones se desplazan: el estado y Terminar boceto siempre se ven."""
         if alto_maximo is not None:
             self._alto_maximo = alto_maximo
-        alto = self.opciones.widget().sizeHint().height()
+        lista = self.opciones.widget()
+        barra = self.opciones.verticalScrollBar().sizeHint().width()
+        aviso = max(self.estado.fontMetrics().horizontalAdvance(f"⚠ {resumen_conflicto(*n)}")   # los más largos
+                    for n in ((0, 0), (0, 88), (44, 44)))
+        self.cuerpo.setFixedWidth(max(self.ANCHO, lista.minimumSizeHint().width() + barra, aviso + 4))
+        alto = lista.sizeHint().height()
         self.opciones.setFixedHeight(alto)
         sobra = self._alto_medido() - self._alto_maximo
         if sobra > 0:
