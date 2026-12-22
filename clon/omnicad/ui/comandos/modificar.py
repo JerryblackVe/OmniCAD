@@ -414,9 +414,9 @@ class Vaciado(Comando):
                                                 "redondeado": ("Vaciado redondeado", "esq_redonda")}),
             Opciones("direccion", "Dirección", {"interior": ("Interior", "pos_interior"), "exterior": ("Exterior", "pos_exterior"),
                                                 "ambos": ("Ambos", "pos_centro")}),
-            Expresion("espesor_interior", "Espesor interior", espesor_plastico(ctx.estado, (), "1 mm"),
+            Expresion("espesor_interior", "Espesor interior", espesor_plastico(ctx.estado, (), "1 mm"), vacio_ok=True,
                       visible_si=lambda v: v.get("direccion") != "exterior"),
-            Expresion("espesor_exterior", "Espesor exterior", espesor_plastico(ctx.estado, (), "1 mm"),
+            Expresion("espesor_exterior", "Espesor exterior", espesor_plastico(ctx.estado, (), "1 mm"), vacio_ok=True,
                       visible_si=lambda v: v.get("direccion") != "interior"),
         ]
 

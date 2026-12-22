@@ -184,6 +184,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Corregido
 - **Agujero, cilindro y superficies:** un agujero ubicado por distancias a dos aristas que cae fuera de la cara ahora avisa «El punto queda fuera de la cara» en vez de no cortar nada; un cilindro de alto casi cero da error como la caja; el desfase de una esfera o un cilindro casi hasta el centro (−9,99 mm en radio 10) entra como el del toroide; una solevación de superficie con el punto en el plano del perfil avisa en vez de dar un disco.
+- **Sólido › Vaciado:** dejar vacío el espesor ya no se pinta de rojo: usa el valor de la regla de plástico y lo muestra como ayuda.
+- **Sólido › Empalme:** elegir la costura de un cilindro dice que esa arista no tiene esquina, en vez de «no pertenecen al cuerpo».
 - **Inspeccionar › Radio mínimo:** teclear un radio máximo enorme (por ejemplo «1e9») ya no deja una falla escondida en el panel.
 - **Superficie › bobina enorme:** una bobina o espiral de más de 20 m de hélice (por ejemplo, altura de un kilómetro) ahora dice «demasiado grande» en vez de dejar la app sin responder al pedir sus medidas.
 - **Celosía al reabrir:** guardar y reabrir un archivo con una celosía deja la pieza exactamente igual (antes cambiaba su volumen un 0,1 %).

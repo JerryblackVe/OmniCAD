@@ -34,8 +34,8 @@ ANG = [("45", 45), ("45 deg", 45), ("45°", 45), ("1,5 deg", 1.5), ("1.5 deg", 1
 ESC = [("2", 2), ("2,5", 2.5), ("2.5", 2.5), ("1/2", 0.5), ("abc", None), ("", None), ("2 mm", None)]
 # B-422: el valor se entiende pero la regla del núcleo lo rechaza (rojo + motivo): (comando.campo) → entradas inválidas
 RECHAZOS = {"agujero.profundidad": {"-5 mm", "0 mm"}, "revolucion.angulo": {"0 deg"}, "empalme_3d.radio": {"-5 mm", "0 mm"}}
-# B-1450: en rojo pero el paso lo acepta (vacío = el espesor de la regla de plástico) y por eso el panel no dice nada
-SIN_MENSAJE = {("vaciado.espesor_interior", ""), ("vaciado.espesor_exterior", "")}
+# B-1450: vacío es válido (el paso usa el valor de la regla): ni rojo ni mensaje
+VACIO_OK = {("vaciado.espesor_interior", ""), ("vaciado.espesor_exterior", "")}
 TABLAS = {"LONGITUD": LONG, "ANGULO": ANG, "ESCALAR": ESC}
 
 per = lambda n, i=0: (lambda: [A.hit_perfil(v, s, n, i)])  # noqa: E731
@@ -101,8 +101,10 @@ for clave, sel, campos in COMANDOS:
                     bien = bien and bool(w.styleSheet()) and bool(p.mensaje.text().strip())
                 elif rechazo:
                     bien = rojo and ok_texto and bool(panel)       # el rojo y el mensaje del panel van juntos
+                elif (f"{clave}.{cm}", entrada) in VACIO_OK:
+                    bien = not rojo and not panel and ok_texto
                 elif esperado is None:
-                    bien = valor is None and rojo and ok_texto and (bool(panel) or (f"{clave}.{cm}", entrada) in SIN_MENSAJE)
+                    bien = valor is None and rojo and ok_texto and bool(panel)
                 else:
                     bien = valor is not None and abs(valor - esperado) < 1e-6 * max(1, abs(esperado)) and not rojo and ok_texto
                 A.reg(f"{AR} · {clave}.{cm}", f"teclear «{entrada}»", bien,

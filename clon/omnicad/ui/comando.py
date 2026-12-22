@@ -171,8 +171,10 @@ class ListaSeleccion(Seleccion):
 class Expresion(Campo):
     """`rango`: intervalo abierto; `validar(valor)`: regla numérica del núcleo. Ambos marcan el campo en rojo."""
 
-    def __init__(self, clave, etiqueta, defecto="10 mm", tipo=LONGITUD, rango=None, en_esquema=False, validar=None, **kw):
+    def __init__(self, clave, etiqueta, defecto="10 mm", tipo=LONGITUD, rango=None, en_esquema=False, validar=None,
+                 vacio_ok=False, **kw):
         super().__init__(clave, etiqueta, defecto, **kw)
+        self.vacio_ok = vacio_ok           # B-1450: vacío es válido (el paso usa su valor por defecto): ni rojo ni bloquea Aceptar
         self.tipo, self.rango, self.validar = tipo, rango, validar
         self.en_esquema = en_esquema       # FU-2: su caja va sobre el dibujo de un `Personalizado` posterior (sin fila propia)
 
@@ -1435,6 +1437,8 @@ class PanelComando(QFrame):
             return w
         if isinstance(campo, Expresion):
             w = CampoExpresion(str(val), self.ctx, campo.tipo)
+            if campo.vacio_ok:
+                w.setPlaceholderText(str(campo.defecto or ""))     # B-1450: vacío usa este valor
             w.textChanged.connect(lambda t, c=campo: self._cambiar(c.clave, t.strip()))
             w.foco_perdido.connect(lambda w=w: self._sin_foco(w))
             return w
@@ -1828,6 +1832,11 @@ class PanelComando(QFrame):
             if numerico and self._visible(c):
                 w = self.widgets[c.clave]
                 tipo = c.tipo if isinstance(c, Expresion) else ESCALAR
+                if getattr(c, "vacio_ok", False) and not w.text().strip():
+                    w.setStyleSheet("")
+                    w.setToolTip("")
+                    self.invalidos.discard(c.clave)
+                    continue
                 if self._a_medio_teclear(c):
                     w.setStyleSheet("")
                     self.invalidos.add(c.clave)      # sin rojo ni mensaje, pero Aceptar sigue apagado
