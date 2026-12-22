@@ -8,7 +8,7 @@ import time
 import pytest
 
 from omnicad import api
-from omnicad.restricciones import Boceto, objetos, resolver
+from omnicad.restricciones import Boceto, auto_restringir, objetos, resolver
 from omnicad.restricciones.boceto import ErrorBoceto, Linea, Texto, intersecciones
 
 
@@ -503,3 +503,16 @@ def test_c3_spline_con_simetria_avisa_sin_tocar_nada(modo, cerrada, operacion):
         with pytest.raises(ErrorBoceto, match="Quitá la Simetría"):
             operacion(b, sid)
     assert b.a_dict() == antes
+
+
+# ------------------------------------------------------------ H41: Restringir automáticamente no iguala medidas distintas
+@pytest.mark.parametrize("otra, iguala", [(100.05, False), (100.002, False), (100.0004, True), (100.0, True)])
+def test_h41_igual_usa_la_tolerancia_en_mm(otra, iguala):
+    b = Boceto()
+    largos = [b.agregar_linea((0, 0), (100, 0)), b.agregar_linea((0, 50), (otra, 50))]
+    radios = [b.agregar_circulo((0, 200), 100), b.agregar_circulo((500, 200), otra)]
+    hechas = [(s.tipo, set(s.entidades)) for s in auto_restringir(b, tipos=["igual"])]
+    assert (("igual", set(largos)) in hechas) == iguala
+    assert (("igual", set(radios)) in hechas) == iguala
+    resolver(b, {})
+    assert math.dist(*b._extremos_linea(largos[1])) == pytest.approx(100.0 if iguala else otra, abs=1e-3)
