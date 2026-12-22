@@ -291,9 +291,9 @@ class PaletaBoceto(QFrame):
         f3.setContentsMargins(0, 2, 0, 2)
         self.h3d, self.bloqueo3d = QComboBox(), QComboBox()
         for clave, texto in (("linea", "Línea"), ("spline", "Spline"), ("punto", "Punto"),
-                             ("seleccionar", "Seleccionar y arrastrar (ratón)"), ("arco", "Arco (ratón)"),
-                             ("circulo", "Círculo (ratón)"), ("rectangulo", "Rectángulo (ratón)"),
-                             ("elipse", "Elipse (ratón)"), ("conica", "Cónica (ratón)"), ("texto", "Texto (ratón)")):
+                             ("seleccionar", "Seleccionar y arrastrar (ratón)"), ("arco", "Arco"),
+                             ("circulo", "Círculo"), ("rectangulo", "Rectángulo"),
+                             ("elipse", "Elipse"), ("conica", "Cónica"), ("texto", "Texto")):
             self.h3d.addItem(texto, clave)
         self.texto3d, self.altura3d = QLineEdit("Texto"), NumeroDecimal()
         self.altura3d.setRange(0.1, 1000.0)
@@ -2056,7 +2056,7 @@ class ModoBoceto(QObject):
         bloqueado; libre, sobre el activo de la tríada."""
         from ..restricciones import ErrorBoceto
         from .triada3d import PLANOS, PUNTOS_HERRAMIENTA
-        nombre = self.paleta.h3d.currentText().removesuffix(" (ratón)")
+        nombre = self.paleta.h3d.currentText()
         if h not in PUNTOS_HERRAMIENTA:
             raise ErrorBoceto("«Seleccionar» no agrega nada.")
         if len(pts) != PUNTOS_HERRAMIENTA[h]:

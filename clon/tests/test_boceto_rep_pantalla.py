@@ -1019,3 +1019,9 @@ def test_h31_en_mover_los_dos_campos_vacios_son_sin_punto_base(ventana):
     assert not panel.boton_ok.isEnabled()                      # falta Base Y
     _teclear(panel.campos["base_x"], "")
     assert panel.boton_ok.isEnabled() and lz.transformar.base is None
+
+
+def test_h25_solo_dice_raton_lo_que_agregar_no_hace(ventana):
+    m, _it = _boceto3d(ventana, "linea")
+    h3d = m.paleta.h3d
+    assert [h3d.itemData(i) for i in range(h3d.count()) if "(ratón)" in h3d.itemText(i)] == ["seleccionar"]
