@@ -1521,6 +1521,9 @@ def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), li
     if rieles and linea_central is not None:
         raise geo.ErrorGeometria("Elegí rieles o una línea central, no los dos.")
     guiada = bool(rieles) or linea_central is not None
+    from .solidos_crear_solevacion import _exigir_puntos_utiles
+    if any(t == "alambre" for t, _ in secs):      # solo puntos: lo dice su propio error más abajo
+        _exigir_puntos_utiles(secs)       # B-514: un punto en el plano del perfil daba un disco, no un error
     if not (guiada or cerrada):
         from .solidos_crear import _exigir_ida
         _exigir_ida(secs)
@@ -1901,7 +1904,7 @@ def _desfase_imposible(original, resultado, distancia, *, engrosado=False):
     desfasado 12 mm hacia adentro quedaba de radio 2, a 8 mm del original) o se reduce a una línea (desfasado 10 mm).
     En un engrosado también valen las caras que tocan el original (la de partida y los bordes)."""
     d = abs(distancia)
-    if geo.area(resultado) <= 1e-6 * geo.area(original):
+    if geo.area(resultado) <= 1e-9 * geo.area(original):      # B-514: una esfera de radio 0,01 (-9,99 mm) es válida, como el toroide
         return True
     if not engrosado and geo.solidos(original) and \
             geo.volumen_exacto(resultado) <= 1e-9 * abs(geo.volumen_exacto(original)):

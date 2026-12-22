@@ -236,6 +236,7 @@ def caja(ancho, largo, alto, origen=(0, 0, 0)):
 def cilindro(radio, alto, base=(0, 0, 0), eje=(0, 0, 1)):
     if radio <= 0 or alto <= 0:
         raise ErrorGeometria("Radio y alto del cilindro deben ser > 0.")
+    exigir_longitud(alto, "El alto del cilindro")      # B-1397: con 1e-9 el kernel lo daba por válido, de volumen 0
     return _primitiva(lambda: BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(*map(float, base)), _dir(eje)), float(radio),
                                                        float(alto)), "el cilindro")
 
