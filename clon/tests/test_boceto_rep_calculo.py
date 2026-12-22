@@ -1065,3 +1065,49 @@ def test_desfasar_un_objeto_estirado_distinto_en_x_e_y_se_rechaza():
     with pytest.raises(ErrorBoceto, match="escala"):
         b.desfasar(circulo, 3)
     assert list(b.curvas) == [circulo]
+
+
+# ------------------------------------------------------------ H129 y H130: quitar al empalmar o cortar no es en silencio
+@pytest.mark.parametrize("comando", ["sketch_fillet", "trim_sketch_curve", "split_sketch_curve"])
+def test_h129_la_api_informa_lo_que_se_quita_al_empalmar_o_cortar(comando):
+    s = _c5_boceto()
+    if comando == "sketch_fillet":
+        linea, = _c5(s, "draw_line", start_x=10, start_y=5, end_x=50, end_y=5)["result"]["entities"]
+        antes = set(_c5_resuelto(s).curvas)
+        _c5(s, "draw_arc", center_x=10, center_y=25, start_x=10, start_y=5, sweep_angle=-180)
+        b = _c5_resuelto(s)
+        arco, = set(b.curvas) - antes
+        _c5(s, "add_constraint", sketch="S", type="coincident",
+            entities=[b.curvas[linea["id"]].p1, min(b.curvas[arco].extremos(), key=lambda p: b.coords(p)[1])])
+        _c5(s, "add_dimension", sketch="S", type="horizontal", entities=[linea["id"]], value=40)
+        r = _c5(s, comando, entity1=linea["id"], entity2=arco, radius=3)["result"]
+        assert r["dimensions_deleted"]
+    else:
+        ids = [_c5(s, "draw_line", start_x=x0, start_y=y0, end_x=x1, end_y=y1)["result"]["entities"][0]["id"]
+               for x0, y0, x1, y1 in ((1, 1, 41, 1), (1, 11, 41, 11), (21, -4, 21, 6))]
+        _c5(s, "add_constraint", sketch="S", type="equal", entities=ids[:2])
+        args = ({"entity": ids[0], "x": 31, "y": 1} if comando == "trim_sketch_curve"
+                else {"curve": ids[0], "point": [31, 1]})
+        r = _c5(s, comando, **args)["result"]
+    assert r["constraints_deleted"]
+
+
+@pytest.mark.parametrize("tipo", ["linea", "circulo", "arco", "elipse", "arco_elipse", "spline", "conica"])
+def test_h130_toda_curva_admite_la_union_del_punto_de_corte(tipo):
+    b = Boceto()
+    if tipo == "linea":
+        k = b.agregar_linea((0, 0), (10, 0))
+    elif tipo == "circulo":
+        k = b.agregar_circulo(b.agregar_punto(0, 0), 5)
+    elif tipo == "arco":
+        k = b.agregar_arco_centro((0, 0), (5, 0), (0, 5))
+    elif tipo in ("elipse", "arco_elipse"):
+        k = b.agregar_elipse(b.agregar_punto(0, 0), b.agregar_punto(9, 0), 4)
+        if tipo == "arco_elipse":
+            b.agregar_linea((0, -9), (0, 9))
+            k = b.partir(k, (9, 0))[0]
+    elif tipo == "spline":
+        k = b.agregar_spline([(0, 0), (5, 5), (10, 0)])
+    else:
+        k = b.agregar_conica((0, 0), (10, 0), (5, 8))
+    assert b.tipo_de(k) == tipo and b.agregar_restriccion("coincidente", [b.agregar_punto(1, 1), k])
