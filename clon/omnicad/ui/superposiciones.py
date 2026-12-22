@@ -797,6 +797,7 @@ class BarraNavegacion(QFrame):
 
 ALTO_CHICO, ANCHO_CHICO = 440, 700    # B-666/B-672: visor más chico que esto: navegador y opciones de la paleta plegados
 ALTO_UTIL_PANEL = 330        # alto mínimo que se le quiere dar a un panel de comando debajo del ViewCube
+ANCHO_SIN_TAPAR = 1100       # H52: bajo este ancho de vista, las tarjetas del boceto buscan el lado que no tapa el dibujo
 
 
 class CabeceraMovible(QFrame):
@@ -954,6 +955,8 @@ class AreaVisor(QWidget):
     def eventFilter(self, obj, e):
         """B-387: un panel lateral que cambia de alto (otra casilla le suma filas) se vuelve a acomodar: si no, su pie
         quedaba bajo la barra de vista. Un solo reacomodo por tanda de cambios."""
+        if e.type() == QEvent.Hide and obj in self.laterales and not e.spontaneous():      # minimizar no cuenta
+            obj._lado_libre = None          # H52: al volver a abrirla se decide de nuevo
         if obj in self.de_comando and e.type() in (QEvent.Show, QEvent.Hide) and self.paleta is not None:
             self._paleta_con_panel(any(w.isVisible() for w in self.de_comando))
         reacomoda = obj in self.laterales or (obj in self.arriba_izq and self.barra_posicion is not None
@@ -1053,19 +1056,34 @@ class AreaVisor(QWidget):
             return x
         if not pts:
             return x
+        izq = self._lado_sin_tapar(self.panel, x, y, pts, g)
+        self.panel._lado_libre = (g.size(), izq)
+        return izq if izq is not None else x
+
+    def _lado_sin_tapar(self, tarjeta, x, y, pts, g):
+        """Dónde poner `tarjeta` para tapar lo menos posible de `pts` (px de la vista); None si `x` ya es lo mejor."""
         xs, ys = [p.x() for p in pts], [p.y() for p in pts]
         pieza = QRectF(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))      # lo que se ve de la pieza en pantalla
-        w, h = self.panel.width(), self.panel.height()
+        w, h = tarjeta.width(), tarjeta.height()
 
         def tapa(cx):       # superficie de la pieza que quedaría bajo la tarjeta en `cx`
             t = QRectF(cx - 8, y - 8, w + 16, h + 16).intersected(pieza)
             return t.width() * t.height()
         libre = max((r.geometry().right() for r in self.arriba_izq if r.isVisible()), default=g.left()) + 8
         # a la derecha, o en el lateral izquierdo libre; sobre el navegador solo si así no tapa nada de la pieza
-        mejor = min((x, libre, *((g.left() + 6,) if tapa(g.left() + 6) == 0 else ())), key=tapa)
-        izq = mejor if tapa(mejor) < tapa(x) else None
-        self.panel._lado_libre = (g.size(), izq)
-        return izq if izq is not None else x
+        otros = [c for c in (libre, *((g.left() + 6,) if tapa(g.left() + 6) == 0 else ())) if c < x]   # más a la
+        mejor = min((x, *otros), key=tapa)                                       # derecha de `x` quedaría bajo la paleta
+        return mejor if tapa(mejor) < tapa(x) else None
+
+    def _x_lateral_sin_tapar(self, lateral, x, y, g):
+        """H52: en una vista angosta, una tarjeta que pide elegir geometría (`sin_tapar`) no nace encima del dibujo
+        (regla de B-1200). Se decide una vez mientras está abierta: no salta de lado cuando cambia lo dibujado. Las
+        tarjetas de las herramientas de dibujo no se mueven: taparían donde hay que hacer clic."""
+        decidido = getattr(lateral, "_lado_libre", None)
+        if decidido is None or decidido[0] != g.size():
+            pts = [p + QPointF(self.capa.pos()) for p in getattr(self.capa, "puntos_a_no_tapar", list)()]
+            decidido = lateral._lado_libre = (g.size(), self._lado_sin_tapar(lateral, x, y, pts, g) if pts else None)
+        return x if decidido[1] is None else decidido[1]
 
     def posicion_cambiada(self, tarjeta, restablecida=False):
         """La persona soltó la cabecera de `tarjeta` o le hizo doble clic: del panel de comando se recuerda dónde quedó
@@ -1194,6 +1212,8 @@ class AreaVisor(QWidget):
                         x, ly = g.right() - lateral.width() - 10, g.top() + 4
                         pie = self.paleta.b_terminar.mapTo(self, QPoint(0, 0)).y() - 8
                         lateral.ajustar_alto(max(80, min(abajo, pie) - ly))
+                    elif g.width() < ANCHO_SIN_TAPAR and getattr(lateral, "sin_tapar", False):
+                        x = self._x_lateral_sin_tapar(lateral, x, ly, g)
                     fija = getattr(lateral, "posicion_usuario", None)
                     if fija is not None:                 # la movió la persona: queda ahí, sin salirse de la vista
                         x = max(g.left() + 4, min(fija.x(), g.right() - lateral.width() - 4))
@@ -1233,9 +1253,12 @@ class AreaVisor(QWidget):
             # en el boceto va al lado de la paleta: encima taparía Terminar boceto
             derecha = g.right() if self.paleta is None else self.paleta.x() - 2
             self.toast.move(max(g.left() + 4, derecha - self.toast.width() - 8), g.bottom() - self.toast.height() - 10)
-            p = self.panel
-            if p is not None and p.isVisible() and p.geometry().intersects(self.toast.geometry()):
-                # H-94: como Fusion, no tapa el panel de comando: a su izquierda, o a su derecha si no entra
-                x = p.x() - self.toast.width() - 8
-                self.toast.move(x if x >= g.left() + 4 else p.geometry().right() + 8, self.toast.y())
+            if self.barra is not None and self.barra.isVisible() and self.barra.geometry().intersects(self.toast.geometry()):
+                self.toast.move(self.toast.x(), self.barra.y() - self.toast.height() - 6)       # B-1661: sobre la barra
+            tarjetas = [w for w in (self.panel, *self.laterales) if w is not None and w.isVisible()]
+            for p in sorted(tarjetas, key=lambda w: w.x(), reverse=True):
+                if p.geometry().intersects(self.toast.geometry()):
+                    # H-94: como Fusion, no tapa una tarjeta (ni su Aceptar): a su izquierda, o a su derecha si no entra
+                    x = p.x() - self.toast.width() - 8
+                    self.toast.move(x if x >= g.left() + 4 else p.geometry().right() + 8, self.toast.y())
             self.toast.raise_()

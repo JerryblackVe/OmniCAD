@@ -72,7 +72,8 @@ def _teclear(sp, texto):
 def _fila(mb, etiqueta):
     form = mb.tarjeta.form_contexto
     for i in range(form.rowCount()):
-        if form.itemAt(i, form.ItemRole.LabelRole).widget().text() == etiqueta:
+        rotulo = form.itemAt(i, form.ItemRole.LabelRole)        # «Más opciones» (H53) no tiene rótulo
+        if rotulo is not None and rotulo.widget().text() == etiqueta:
             return form.itemAt(i, form.ItemRole.FieldRole).widget()
     raise AssertionError(f"la tarjeta no tiene «{etiqueta}»")
 

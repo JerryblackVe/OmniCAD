@@ -193,7 +193,7 @@ class LienzoModificarMixin:
                     self.aviso.emit(aviso)
                 return ok
             self._abrir_entrada(["Radio"], [formato.numero(self._radio_sugerido(picks))], pos,
-                                aceptar, asas_empalme(self, picks, xys, vertice=vertice))
+                                aceptar, asas_empalme(self, picks, xys, vertice=vertice), medidas=(0,))
 
             def validar_radio(texto):
                 error = ""
@@ -205,7 +205,7 @@ class LienzoModificarMixin:
                 self.entrada.campos[0].setToolTip(error)
                 if error:
                     self.mensaje.emit(error)
-            self.entrada.campos[0].textChanged.connect(validar_radio)
+            self.entrada.campos[0].textChanged.connect(lambda _t: validar_radio(self.entrada.campos[0].text()))
         elif h in ("chaflan", "chaflan_dist_angulo", "chaflan_dos_dist"):
             listo = False
             d = formato.numero(self._radio_sugerido(picks))
@@ -223,7 +223,8 @@ class LienzoModificarMixin:
                 return self._aplicar_y_limpiar(lambda: self.b.chaflan(picks[0], picks[1], d1, d2, ang, xys[0], xys[1],
                                                                       v[0], v[1] if h != "chaflan" else None))
             from .asas_boceto import asas_chaflan
-            self._abrir_entrada(etiquetas, textos, pos, aceptar, asas_chaflan(self, h, picks, xys))
+            self._abrir_entrada(etiquetas, textos, pos, aceptar, asas_chaflan(self, h, picks, xys),
+                                medidas=(0, 1) if h == "chaflan_dos_dist" else (0,))
         elif h == "desfase":
             listo = False
             conservar, self._desfase_conservar = self._desfase_conservar, None
@@ -266,7 +267,7 @@ class LienzoModificarMixin:
         from .asas_boceto import asas_desfase
         elegidas = self.seleccion
         self._abrir_entrada(["Distancia 1", "Distancia 2"] if dos else ["Distancia"], textos, pos, aceptar,
-                            asas_desfase(self, base))
+                            asas_desfase(self, base), medidas=range(len(textos)))
         self.seleccion = elegidas                 # cerrar la barra anterior soltó lo resaltado: vuelve a quedar elegido
         self._armar_barra_desfase()
 
