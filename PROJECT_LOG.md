@@ -1,4 +1,13 @@
 ## Registro
+- **2026-12-22 · Tanda 7 (4).** REP-2 rompía en Windows «una letra elige el texto entero» (refs sin «texto»): `hits_texto` y `buscar_misma` comparan sin él; `test_texto_curva`, `test_texto_vectores` verdes.
+- **2026-12-22 · Tanda 7 (3).** Sacado el «pegado primero» de Unir (test con solape real: falla con él, pasa sin él); B-594 Abierto, B-1630 Parcial, «Alineada» queda.
+- **2026-12-22 · B-1630, lista de control UX (tarjeta de Plugins, Windows).**
+  1 OK: una sola ventana; las preguntas son confirmaciones. 2 OK: la tarjeta muestra Activar y 2 botones; el resto en «Más opciones».
+  3 OK: Cancelar y Aceptar abajo a la derecha, también a 150 % (`plugins_resumen.png`). 4 OK: Aceptar sin tocar no activa nada. 5 No aplica: no hay previa.
+  6 OK en la tarjeta: ⚠ y 1 renglón ≤ 60; las preguntas son más largas. 7 OK: activar o aprobar sin aislamiento pregunta, por defecto No.
+  8 NO: «rueda», «AppContainer», «Job Object» son jerga (queda en B-1630). 9 OK: «?» abajo a la izquierda. 10 OK: Archivo › Plugins y `get_plugin_isolation_status`.
+  11 OK por código: la ventana no lee `interfaz/modo`. 12 OK: claro, oscuro y 150 % con la plataforma de Windows; sin colores sueltos en el cambio.
+  13 OK: sin animaciones. 14 PENDIENTE: prueba del novato, fila B-1630. 15 OK: no copia reglas.
 - **2026-12-22 · Tanda 7 (2).** B-594: el «pegado primero» de SOLIDO-6 deja 2 sólidos con solape en gatoRL (sin él, 1); queda Abierto Alta, decide el coordinador. Alta B-1746. CHANGELOG de «Unir tornillo y tuerca» en duda.
 - **2026-12-22 · Tanda 7 (PC).** Integradas 8 ramas; sacado el tope de malla de B-1610 (bobina moteada). Windows: B-1630 cerrada, B-1751 y B-1652 cerradas; B-515/477/549/594/1610/1750 siguen; altas B-1740 a B-1745. `test_sdk_contenedor_windows` al día; evidencias/reportes_pc/2026-12-22_tanda7.
 - **2026-12-22 · BOCETO-REP-2 (H2).** Un texto ya usado por un paso se sigue al cambiarlo o avisa; recetas viejas anotadas al abrir. 5cf12161; test_boceto_texto_extruido.py; 5175 OK, ruff limpio.
@@ -2997,6 +3006,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-22] Los tests `hay_arial` solo corren en Windows: una rama verde en el servidor se verifica acá antes de darla por buena. · Evidencia: `test_texto_curva.py`, `test_texto_vectores.py` rojos tras BOCETO-REP-2.
 - [2026-12-22] Cambio de teselado: comparar captura antes/después al 100 % antes de integrar; contar triángulos no ve el moteado. · Evidencia: B-1610, `b1610_antes_vs_ahora_100.png`.
 - [2026-12-22] Para medir «antes» en la ventana, correr la copia de `git archive` con `OMNICAD_CODIGO`: un monkeypatch no llega al proceso aparte y la comparación da idéntica. · Evidencia: `evidencias/reportes_pc/2026-12-22_tanda7/b1610.py`.
 - [2026-12-22] En la ventana, nada de funciones locales que se llaman a sí mismas (dejan un ciclo con el widget): método + `functools.partial`. Una excepción en un slot de Qt no hace fallar el test. · Evidencia: test_h1_terminar_no_deja_ciclos_con_la_ventana

@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""B-594: unir un tornillo Tr12x3 con su tuerca (filetes que solo se tocan) avisaba «22 aristas compartidas por más de dos
-caras» y tardaba 3× lo necesario: el primer reintento (sin paralelo) costaba 4× la primera pasada y no lo arreglaba; el
-modo pegado, que sí, quedaba al final de la lista."""
+"""B-594: unir un tornillo Tr12x3 con su tuerca (filetes que se tocan) con un solape real aparte tiene que dar UN sólido y
+contar el solape una sola vez. El «modo pegado primero» (SOLIDO-6, sacado) los dejaba sin fusionar: 2 sólidos y la suma."""
 import pytest
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
 
 from omnicad import api
 from omnicad.nucleo import geometria as geo
@@ -28,19 +28,13 @@ def tornillo_y_tuerca():
     return s.cuerpo("Tornillo").forma, s.cuerpo("Tuerca").forma
 
 
-def test_unir_tornillo_y_tuerca_sale_limpio_en_dos_pasadas(monkeypatch, tornillo_y_tuerca):
+def test_unir_con_solape_real_da_un_solido_y_no_cuenta_el_solape_dos_veces(tornillo_y_tuerca):
     tornillo, tuerca = tornillo_y_tuerca
-    original, pasadas = geo._booleana, []
-
-    def espia(*a, **kw):
-        pasadas.append(kw)
-        return original(*a, **kw)
-
-    monkeypatch.setattr(geo, "_booleana", espia)
-    avisos = []
-    unido = geo.booleano(tornillo, tuerca, "unir", avisos)
-    assert avisos == []
-    assert [bool(p.get("pegar")) for p in pasadas] == [False, True]      # la normal y el modo pegado, nada más
-    assert geo._aristas_defectuosas(unido) == (0, 0)
+    lengueta = geo.trasladar(BRepPrimAPI_MakeBox(2, 10, 1).Shape(), (-1, -1, 25))       # se mete en el núcleo del tornillo
+    herramienta = geo.booleano(tuerca, lengueta, "unir", [])
+    comun = geo.volumen(geo.booleano(tornillo, herramienta, "intersecar", []))
+    assert comun > 5                                                                     # el solape es real
+    unido = geo.booleano(tornillo, herramienta, "unir", [])
+    assert len(geo.solidos(unido)) == 1
     assert geo.es_valida(unido)
-    assert geo.volumen(unido) == pytest.approx(geo.volumen(tornillo) + geo.volumen(tuerca), rel=1e-6)
+    assert geo.volumen(unido) == pytest.approx(geo.volumen(tornillo) + geo.volumen(herramienta) - comun, rel=1e-4)

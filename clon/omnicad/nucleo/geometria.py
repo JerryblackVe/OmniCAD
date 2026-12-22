@@ -1474,12 +1474,7 @@ def _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos, **
         return resultado
     mejor, peor_problema = resultado, problema
     hasta = time.monotonic() + max(_TOPE_REINTENTOS_S, 2 * (time.monotonic() - inicio))
-    reintentos = _REINTENTOS_BOOLEANA
-    if problema[0] == 1 and "sólido inválido" not in problema[1] and _aristas_defectuosas(resultado)[0] == 0:
-        # B-594: cerrado pero con aristas no manifold = caras que solo se tocan (filetes de tornillo y tuerca): el modo
-        # pegado las deja sin recomputar (1,3 s, limpio); sin paralelo, primero, tardaba 7 s y no lo arreglaba.
-        reintentos = ({"pegar": True},) + tuple(i for i in reintentos if i != {"pegar": True})
-    for intento in reintentos:
+    for intento in _REINTENTOS_BOOLEANA:
         if time.monotonic() > hasta:
             break                   # B-567: el kernel insiste en fallar; el error llega en segundos, no en 30-45
         if intento.get("invertir") and operacion == "cortar":
