@@ -1027,3 +1027,13 @@ def test_h131_una_cota_que_no_se_puede_leer_avisa():
 def test_resto_la_ayuda_de_las_manijas_habla_de_la_simetria():
     (ficha,) = [h for h in api.registro.catalogo("boceto") if h["nombre"] == "edit_sketch_spline"]
     assert "Simetría" in ficha["descripcion"] and "las dos" in ficha["descripcion"]
+
+
+def test_resto_exportar_dxf_avisa_las_curvas_que_salen_como_polilineas(tmp_path):
+    ok, _falla, s = _sesion()
+    ok("draw_spline", sketch="S", points=[[1, 1], [8, 5], [20, 1]])
+    ok("draw_conic", sketch="S", start_x=1, start_y=10, end_x=20, end_y=10, vertex_x=10, vertex_y=20)
+    ok("export_sketch", sketch="S", path=str(tmp_path / "a.dxf"))
+    assert any("2 " in a and "polil" in a for a in s.avisos_de_la_ultima)
+    ok("export_sketch", sketch="S", path=str(tmp_path / "a.svg"))
+    assert not s.avisos_de_la_ultima

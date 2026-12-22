@@ -834,6 +834,8 @@ def export_sketch(sesion, path: str, sketch: str | None = None, include_construc
         raise error("PERMISSION_DENIED", str(e)) from e
     except OSError as e:
         raise error("FILE_ERROR", str(e)) from e
+    if ext == ".dxf" and (n := sum(p[0] in ("spline", "conica") for p in prims)):
+        sesion.avisar(f"{n} curvas (splines, cónicas o letras) salieron en el DXF como polilíneas.")
     return {"path": str(ruta.resolve()), "format": ext.lstrip("."), "sketch": _paso(op), "primitives": len(prims),
             "size_mm": None if ancho is None else [round(ancho, 4), round(alto, 4)],
             "size_bytes": ruta.stat().st_size}
