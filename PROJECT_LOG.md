@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-22 · BOCETOS-8 (2).** B-1650 cerrada: `test_b541` dejaba 10 `Visor3D` visibles en (2, 2) y `QTest.mouseMove` de `test_raro_sk_*` y `test_p552` iba a ellos (34 fallos solo en la corrida junta; 51 OK con el cierre). También cierra `test_b1230`.
 - **2026-12-22 · BOCETOS-8.** B-1591: 6 hilos de `ui/` ya no guardan `self` (tarea nativa, recuento y guardado de malla, 3 de Preferencias; señal ya tomada o datos sueltos); `test_b1591_hilos_sin_widget` recorre todos los hilos. Resto (ventana/puente, vía `visor.datos_cuerpo`) → B-1592.
 - **2026-12-22 · Integración tanda 6 (PC).** 6 ramas en main (BOCETOS-7, MODIFICAR-5, RESTO-6, SOLIDO-5, SDK-1580, SDK-1631). B-1041 cerrada (Aceptar 124–148 ms; `evidencias/reportes_pc/2026-12-22_tanda6/`). Arreglados 2 tests nuevos que fallaban en Windows. Sin push.
 - **2026-12-22 · BOCETOS-7 (2).** B-1584 cerrada: `_energia_quintica` suma la banda en el mismo orden que la densa (`np.add.at`), polos iguales bit a bit (`test_ren03[3]`). B-1057 Parcial: el hilo del diagnóstico no guarda el editor (`test_b1057`); no se reprodujo. Alta B-1591 (otros hilos de ui).
@@ -2982,6 +2983,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-22] Una prueba que muestra una ventana la cierra (`yield` + `close`): `QTest.mouseMove` va a la ventana que esté bajo el cursor y una olvidada en (2, 2) le roba el mouse al lienzo de las pruebas siguientes. · Evidencia: `test_b541_enter_acepta_el_comando.py` + `test_raro_sk_ranura_punto.py` juntos.
 - [2026-12-22] Capturas «antes» con el venv de main: exportá con `git archive` también `scripts/prueba_ui` (arnes.py mete `clon/` en sys.path y `PYTHONPATH` no alcanza) y mirá la línea `codigo:`. · Evidencia: con PYTHONPATH el guion siguió importando main.
 - [2026-12-21] La cinta a 1000 px se prueba en Windows a letra 100, 120 y 150 %: el test offscreen a 100 % dio verde y a 120/150 % seguían grupos en «▾». · Evidencia: `evidencias/reportes_pc/2026-12-21_tanda2/a_cinta_1000x640_150.png`, B-1416.
 - [2026-12-21] Al insertar una función nueva sobre otra con decorador, el decorador queda en la nueva y la vieja pierde el comportamiento (P-559 le quitó el hook de registro a `abrir`). · Evidencia: `test_registro_uso_ganchos::test_timeline_archivos_errores_y_privacidad`.
