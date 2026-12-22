@@ -464,3 +464,22 @@ def test_h124_el_simbolo_de_la_restriccion_se_sigue_pudiendo_elegir(poligono_de_
     ident, rect = next(iter(lz._zonas_glifos.items()))
     QTest.mouseClick(lz, Qt.LeftButton, Qt.NoModifier, rect.center().toPoint())
     assert lz.seleccion == [ident]
+
+
+# ------------------------------------------------------------ H128: con una cota 3D rota no se arrastra sin solver
+def test_h128_con_una_cota_3d_rota_no_se_arrastra_y_lo_dice(ventana):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from omnicad.restricciones import boceto3d as b3
+    m, it = rep._linea_elegida_3d(ventana)
+    lz = m.lienzo
+    g = b3.datos(m.boceto)
+    g["cotas"][999] = {"tipo": "distancia", "entidades": list(g["puntos"])[:2], "expresion": "no_existe"}
+    antes = {k: list(v) for k, v in g["puntos"].items()}
+    pasos = len(lz.historial)
+    dichos = _mensajes(lz)
+    QTest.mousePress(lz, Qt.LeftButton, Qt.NoModifier, it.a_pantalla((25, 10, 0)).toPoint())
+    _mover_px(lz, it.a_pantalla((25, 30, 0)).toPoint())
+    QTest.mouseRelease(lz, Qt.LeftButton, Qt.NoModifier, it.a_pantalla((25, 30, 0)).toPoint())
+    assert {k: list(v) for k, v in g["puntos"].items()} == antes and len(lz.historial) == pasos
+    assert any("cota" in m for m in dichos), dichos
