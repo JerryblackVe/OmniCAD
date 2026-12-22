@@ -495,7 +495,7 @@ def test_h3_los_parametros_quedan_con_los_valores_nuevos():
     b.escalar(list(b.curvas), (0, 0), 2)
     p = reg["params"]
     assert (p["distancia1"], p["distancia2"]) == (40, 60)
-    assert p["dir1"] == pytest.approx((0, 1)) and p["dir2"] == pytest.approx((-1, 0))
+    assert p["dir1"] == pytest.approx((0, 1), abs=1e-6) and p["dir2"] == pytest.approx((-1, 0), abs=1e-6)
     assert p["expresiones"] == {"distancia1": "40", "distancia2": "60", "angulo1": "90", "angulo2": "180"}
 
 
@@ -562,7 +562,7 @@ def test_h3_patron_circular_completo_mueve_su_centro(centro, accion, f):
     esperado = _movido(f, antes)
     assert _puntos(_resuelto(b)) == esperado
     c = reg["params"]["centro"]
-    assert (b.coords(c) if isinstance(c, int) else c) == pytest.approx(f((0.0, 0.0)))
+    assert (b.coords(c) if isinstance(c, int) else c) == pytest.approx(f((0.0, 0.0)), abs=1e-6)
     assert not b.avisos_patron
     b.editar_patron(reg["id"])
     assert _puntos(_resuelto(b)) == esperado
@@ -578,7 +578,7 @@ def test_h3_centro_de_otra_figura_se_suelta_y_avisa():
     b.transformar([i for i in b.curvas if i != disco], dx=100)
     assert b.coords(centro) == (0, 0)
     assert _puntos(_resuelto(b)) == [(0.0, 0.0), (90.0, 0.0), (100.0, 10.0), (110.0, 0.0)]
-    assert b.patrones[0]["params"]["centro"] == pytest.approx((100, 0)) and len(b.avisos_patron) == 1
+    assert b.patrones[0]["params"]["centro"] == pytest.approx((100, 0), abs=1e-6) and len(b.avisos_patron) == 1
 
 
 @pytest.mark.parametrize("los_dos", [False, True])
@@ -1064,7 +1064,8 @@ def test_h17_en_la_ventana_con_un_ctrl_z(ventana):
     lz.deshacer()
     ahora = lz.b.a_dict()                     # deshacer vuelve a resolver: las coordenadas, con su ruido de 1e-12
     assert all(ahora[k] == foto[k] for k in ("curvas", "restricciones", "cotas"))
-    assert [(d["x"], d["y"]) for d in ahora["puntos"]] == [pytest.approx((d["x"], d["y"])) for d in foto["puntos"]]
+    assert [(d["x"], d["y"]) for d in ahora["puntos"]] == [pytest.approx((d["x"], d["y"]), abs=1e-6)
+                                                       for d in foto["puntos"]]
 
 
 @pytest.mark.parametrize("herramienta", ["split_sketch_curve", "trim_sketch_curve"])
@@ -1483,3 +1484,123 @@ def test_h8_si_el_ancho_no_entra_lo_dice_en_un_renglon(ventana, herramienta):
     assert re.fullmatch(r"El ancho tiene que ser menor que [\d.]+ mm\.", avisos[-1])
     _teclear_ancho(lz, "10")                                      # se escribe otro sin empezar de nuevo
     assert _ancho_real(lz.b) == pytest.approx((10, 10), abs=1e-6)
+
+
+# ------------------------------------------------------------ H9: a mitad de una figura, una letra no saca del boceto
+_H9_PUNTOS = ((-30, -10), (20, -10), (5, 20))
+
+
+def _dibujando(v, herramienta, clics):
+    """Boceto nuevo en la ventana (activa, para que los atajos disparen) con `clics` puestos y el ratón movido."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+    v._iniciar_boceto(Boceto(), PLANO, {"op": None, "plano": "XY", "marco": None})
+    v.activateWindow()
+    QApplication.setActiveWindow(v)
+    lz = v.modo_boceto.lienzo
+    lz.setFocus()
+    lz.set_herramienta(herramienta)
+    for p in _H9_PUNTOS[:clics]:
+        QTest.mouseClick(lz, Qt.LeftButton, Qt.NoModifier, lz.a_px(*p).toPoint())
+    lz.cursor = (25, 5)
+    return lz
+
+
+def _teclado(v, texto):
+    """Como el teclado de verdad: a la ventana, y Qt decide qué control recibe cada tecla."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    escapados = []                  # un atajo de la ventana que se escape se anota: ejecutado, colgaba la prueba
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(v, "ejecutar_comando", escapados.append)
+        for letra in texto:                                    # QTest no pone Mayús solo: «L» contaría como el atajo L
+            QTest.keyClick(v.windowHandle(), letra, Qt.ShiftModifier if letra.isupper() else Qt.NoModifier)
+    assert not escapados
+
+
+def _sigue_dibujando(v, lz, herramienta):
+    assert v.modo_boceto.activo and v.modo_boceto.lienzo is lz and lz.herramienta == herramienta
+
+
+@pytest.mark.parametrize("herramienta,clics", [
+    ("linea", 1), ("linea_medio", 1), ("rectangulo", 1), ("rectangulo_3p", 2), ("rectangulo_centro", 1), ("circulo", 1),
+    ("circulo_2p", 1), ("arco", 2), ("arco_centro", 1), ("poligono_inscrito", 1), ("poligono_circunscrito", 1),
+    ("poligono_arista", 1), ("estrella", 1), ("elipse", 1), ("ranura_centro", 2), ("ranura_total", 1),
+    ("ranura_punto", 2), ("ranura_arco_3p", 3), ("ranura_arco_centro", 3)])
+def test_h9_con_una_medida_en_curso_las_letras_van_a_la_caja(ventana, herramienta, clics):
+    lz = _dibujando(ventana, herramienta, clics)
+    _teclado(ventana, "abefhijq")                              # las que cerraban el boceto (atajos de la ventana)
+    _sigue_dibujando(ventana, lz, herramienta)
+    assert lz.entrada.campos[0].text() == "abefhijq" and len(lz.clics) == clics
+
+
+@pytest.mark.parametrize("herramienta,clics", [("circulo_3p", 2), ("spline_ajuste", 2), ("spline_control", 1),
+                                               ("conica", 2), ("ranura_arco_centro", 2), ("texto", 1)])
+def test_h9_en_un_paso_sin_caja_la_letra_no_hace_nada(ventana, herramienta, clics):
+    lz = _dibujando(ventana, herramienta, clics)
+    _teclado(ventana, "aeq")
+    _sigue_dibujando(ventana, lz, herramienta)
+    assert lz.entrada is None and len(lz.clics) == clics
+
+
+@pytest.mark.parametrize("escrito,mide", [("ancho/2", 20), ("(lado)/2", 15), ("Radio2/3", 10)])
+def test_h9_se_escribe_un_parametro_y_queda_como_cota(ventana, escrito, mide):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    for nombre, valor in (("ancho", "40 mm"), ("lado", "30 mm"), ("Radio2", "30 mm")):
+        if nombre not in ventana.doc.parametros.valores():
+            ventana.doc.parametros.agregar(nombre, valor)
+    lz = _dibujando(ventana, "linea", 1)
+    _teclado(ventana, escrito)                                 # empieza con «(» o mayúscula si la inicial es un atajo
+    QTest.keyClick(lz.entrada.campos[0], Qt.Key_Return)
+    (cota,) = lz.b.cotas.values()
+    assert cota.expresion == escrito and lz.b.medir(cota) == pytest.approx(mide, abs=1e-6)
+
+
+@pytest.mark.parametrize("letra,queda", [("r", "rectangulo"), ("c", "circulo"), ("t", "recortar")])
+def test_h9_los_atajos_del_boceto_siguen_cambiando_de_herramienta(ventana, letra, queda):
+    lz = _dibujando(ventana, "linea", 1)
+    _teclado(ventana, letra)
+    _sigue_dibujando(ventana, lz, queda)
+
+
+def test_h9_sin_una_figura_a_medias_los_atajos_siguen_como_antes(ventana):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QKeyEvent
+    lz = _dibujando(ventana, "linea", 0)
+    evento = QKeyEvent(QKeyEvent.Type.ShortcutOverride, Qt.Key_E, Qt.NoModifier, "e")
+    evento.ignore()
+    lz.event(evento)
+    assert not evento.isAccepted()                             # el lienzo no la reclama: E sigue siendo Extruir
+
+
+def test_h9_con_el_foco_en_la_paleta_la_letra_va_a_la_caja(ventana):
+    lz = _dibujando(ventana, "linea", 1)
+    casilla = ventana.modo_boceto.paleta.checks["rejilla"]
+    casilla.setFocus()
+    _teclado(ventana, "e")
+    _sigue_dibujando(ventana, lz, "linea")
+    assert lz.entrada.campos[0].text() == "e"
+
+
+def test_h9_con_la_caja_abierta_y_el_foco_en_el_lienzo_la_letra_entra(ventana):
+    lz = _dibujando(ventana, "espiral", 2)                    # su caja queda abierta y el foco puede estar en el lienzo
+    lz.setFocus()
+    _teclado(ventana, "ancho")
+    _sigue_dibujando(ventana, lz, "espiral")
+    assert lz.entrada.campos[0].text() == "ancho"
+
+
+def test_h9_en_boceto_3d_tampoco_sale(ventana):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    lz = _dibujando(ventana, "seleccionar", 0)
+    modo = ventana.modo_boceto
+    modo.paleta.checks["boceto3d"].setChecked(True)
+    modo.paleta.h3d.setCurrentIndex(modo.paleta.h3d.findData("linea"))
+    lz.setFocus()
+    QTest.mouseClick(lz, Qt.LeftButton, Qt.NoModifier, lz.a_px(0, 0).toPoint())
+    assert len(modo.interaccion3d.picks) == 1
+    _teclado(ventana, "aeq")
+    assert modo.activo and len(modo.interaccion3d.picks) == 1

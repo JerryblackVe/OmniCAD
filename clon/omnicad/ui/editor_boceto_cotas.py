@@ -492,7 +492,7 @@ class LienzoCotasMixin:
         campo = campos[self._activo % len(campos)]
         caja = next((r for c, _t, r, _z in self._disponer_campos(campos) if c.clave == campo.clave), None)
         self._cerrar_entrada()
-        self._editando = campo.clave
+        self._editando, self._texto_inicial = campo.clave, None      # lo tecleado no es un valor propuesto: no se pisa
         ed = self.entrada = EntradaValor([""], [primera], self)
         ed.tab_externo = True
         ed.aceptado.connect(lambda v: self._fin_edicion_viva(v[0], confirmar=True))
