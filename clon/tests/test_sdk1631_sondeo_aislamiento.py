@@ -23,6 +23,7 @@ def datos(monkeypatch, tmp_path):
     monkeypatch.setattr(aislamiento.paquetes, "plataforma_actual", lambda: "linux-x64")
     monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path)
     monkeypatch.setattr(sdk_proceso, "_SONDEOS_LINUX", {})
+    monkeypatch.setattr(aislamiento, "estado_aislamiento", lambda: {"available": True})     # el caché de otra prueba no decide acá
     (tmp_path / "p.whl").write_text("x")
     return tmp_path
 
@@ -30,6 +31,19 @@ def datos(monkeypatch, tmp_path):
 def _plugin(datos, nombre):
     (datos / "plugins_trabajo" / nombre).mkdir(parents=True, exist_ok=True)
     return datos / "plugins_trabajo" / nombre, {"nombre": nombre, "ruta": str(datos / "p.whl"), "red": False, "programas": False}
+
+
+def _sin_lanzar(monkeypatch):
+    """El sondeo corre de verdad; el lanzamiento del plugin solo se anota."""
+    arranques, real = [], subprocess.Popen
+
+    def popen(comando, *a, **kw):
+        if "import omnicad.sdk_anfitrion" in comando:
+            return real(comando, *a, **kw)
+        arranques.append(comando)
+        return "proceso"
+    monkeypatch.setattr(sdk_proceso.subprocess, "Popen", popen)
+    return arranques
 
 
 # ------------------------------------------------------------------------------------------- B-1631
@@ -52,22 +66,55 @@ def test_una_aislamiento_ocupada_rechaza_ese_plugin_y_no_suelta_a_nadie(datos, m
     malo, confinar_malo = _plugin(datos, "malo")
     (malo / ".aislamiento").mkdir()
     (malo / ".aislamiento" / "x").write_text("ocupada")                     # `rmdir` no la quita
-    arranques, real = [], subprocess.Popen
-
-    def popen(comando, *a, **kw):           # el sondeo corre de verdad; el lanzamiento del plugin solo se anota
-        if "import omnicad.sdk_anfitrion" in comando:
-            return real(comando, *a, **kw)
-        arranques.append(comando)
-        return "proceso"
-    monkeypatch.setattr(sdk_proceso.subprocess, "Popen", popen)
+    arranques = _sin_lanzar(monkeypatch)
     trabajo = sdk_proceso._Trabajo()
-    with pytest.raises(sdk_proceso.ErrorPlugin, match=r"«\.aislamiento» ocupada"):
+    with pytest.raises(sdk_proceso.ErrorPlugin, match=r"hay algo en «\.aislamiento».*vaciá .*malo.\.aislamiento"):
         trabajo._crear_posix(["p"], None, {}, confinar_malo)
     assert arranques == [] and trabajo.sin_aislamiento is None             # ni se lanzó sin aislar ni se anotó como «sin aislamiento»
     _, confinar_bueno = _plugin(datos, "bueno")
     trabajo = sdk_proceso._Trabajo()
     assert trabajo._crear_posix(["p"], None, {}, confinar_bueno) == "proceso"
     assert trabajo.confinamiento["backend"] == "linux-namespaces"
+
+
+@solo_linux
+def test_una_carpeta_de_trabajo_sin_permisos_rechaza_al_plugin_y_no_lo_suelta(datos, monkeypatch):
+    """`chmod 0 /trabajo` (el seccomp lo deja): `lexists` daba «no existe» y `Popen(cwd=...)` fallaba con PermissionError,
+    que el `except OSError` tomaba por «esta máquina no aísla» y corría el plugin suelto."""
+    malo, confinar = _plugin(datos, "malo")
+    arranques = _sin_lanzar(monkeypatch)
+    malo.chmod(0)
+    try:
+        with pytest.raises(sdk_proceso.ErrorPlugin, match=r"Permission denied.*Revisá los permisos"):
+            sdk_proceso._Trabajo()._crear_posix(["p"], None, {}, confinar)
+    finally:
+        malo.chmod(0o700)
+    assert arranques == []
+
+
+@solo_linux
+def test_un_disco_lleno_no_suelta_a_ningun_plugin(datos, monkeypatch):
+    """Si el sondeo no puede ni crear su carpeta temporal, nadie corre suelto."""
+    arranques = _sin_lanzar(monkeypatch)
+
+    def sin_espacio(*a, **kw):
+        raise OSError(errno.ENOSPC, "No space left on device")
+    monkeypatch.setattr(sdk_proceso.tempfile, "TemporaryDirectory", sin_espacio)
+    for nombre in ("uno", "dos"):
+        trabajo = sdk_proceso._Trabajo()
+        with pytest.raises(sdk_proceso.ErrorPlugin, match="No space left on device"):
+            trabajo._crear_posix(["p"], None, {}, _plugin(datos, nombre)[1])
+        assert trabajo.sin_aislamiento is None
+    assert arranques == []
+
+
+@solo_linux
+def test_un_sondeo_fallido_sigue_soltando_porque_la_maquina_no_aisla(datos, monkeypatch):
+    monkeypatch.setattr(sdk_proceso.subprocess, "run", lambda *a, **kw: SimpleNamespace(returncode=1, stderr=b"sin userns"))
+    arranques = _sin_lanzar(monkeypatch)
+    trabajo = sdk_proceso._Trabajo()
+    assert trabajo._crear_posix(["p"], None, {}, _plugin(datos, "uno")[1]) == "proceso"
+    assert "sin userns" in trabajo.sin_aislamiento and trabajo.confinamiento["backend"] == "none" and arranques == [["p"]]
 
 
 # ------------------------------------------------------------------------------------------- B-1632
