@@ -619,7 +619,7 @@ def _informe_edicion(sesion, op, b, antes):
              for kid, k in b.cotas.items() if kid not in antes["cotas"]]
     if cotas:
         informe["dimensions"] = cotas
-    for clave, actuales, salida in (("curvas", b.curvas, "entities_deleted"),
+    for clave, actuales, salida in (("puntos", b.puntos, "points_deleted"), ("curvas", b.curvas, "entities_deleted"),
                                    ("restricciones", b.restricciones, "constraints_deleted"),
                                    ("cotas", b.cotas, "dimensions_deleted")):
         borradas = sorted(antes[clave] - set(actuales))
@@ -1626,7 +1626,8 @@ def add_constraint(sesion, sketch: str,
         sesion.avisar(aviso_tangencias_fuera(fuera))
     informe = _informe_edicion(sesion, nueva, b, antes)
     return {"sketch": informe["sketch"], "constraint": {"id": rid, "type": type, "entities": b.restricciones[rid].entidades},
-            "profiles": informe["profiles"], "dof": informe["dof"], "status": informe["status"]}
+            "profiles": informe["profiles"], "dof": informe["dof"], "status": informe["status"],
+            **{k: v for k, v in informe.items() if k.endswith("_deleted")}}     # H105: el «fijo» que reemplaza
 
 
 @herramienta("replace_constraint", "boceto",

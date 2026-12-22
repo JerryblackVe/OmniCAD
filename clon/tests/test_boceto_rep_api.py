@@ -776,3 +776,18 @@ def test_h104_un_boceto_suprimido_dice_que_no_esta_disponible(herramienta, args)
     ok("create_box", length=10, width=10, height=10, x=100)
     ok("suppress_feature", feature="S")
     falla(herramienta, "SKETCH_NOT_FOUND", sketch="S", **args)
+
+
+def test_h105_borrar_informa_tambien_los_puntos():
+    ok, _falla, _s = _sesion()
+    r = ok("draw_line", sketch="S", start_x=1, start_y=1, end_x=10, end_y=1)
+    borrado = ok("delete_sketch_entities", sketch="S", entities=[r["entities"][0]["id"]])
+    assert borrado["points_deleted"] == sorted(r["points"])
+
+
+def test_h105_coincidir_con_el_origen_dice_que_quito_el_fijo():
+    ok, _falla, _s = _sesion()
+    r = ok("draw_line", sketch="S", start_x=0, start_y=0, end_x=10, end_y=0)
+    (fijo,) = [c["id"] for c in r["constraints"] if c["type"] == "fix"]
+    puesta = ok("add_constraint", sketch="S", type="coincident", entities=[r["points"][0], 0])
+    assert puesta["constraints_deleted"] == [fijo]
