@@ -670,6 +670,13 @@ def intersecciones(pa, pb, tol=1e-7):
     """[(ta, tb, (x, y))] cruces entre dos primitivas, dentro de sus dominios. Muestreo + Newton."""
     a0, a1, per_a = dominio(pa)
     b0, b1, per_b = dominio(pb)
+    if {pa[0], pb[0]} <= {"linea", "arco", "circulo"} and not pa[0] == pb[0] == "linea":
+        salida = []
+        for q in _cruces_exactos(pa, pb, min(tol, 1e-7)):     # una `tol` grande no convierte en cruce lo que pasa cerca
+            x, y = _parametro(pa, q), _parametro(pb, q)
+            if x is not None and y is not None:
+                salida.append((x, y, q))
+        return salida
     ta, A = _muestras(pa)
     tb, B = _muestras(pb)
     A, B = np.array(A), np.array(B)
@@ -710,6 +717,53 @@ def intersecciones(pa, pb, tol=1e-7):
         if not any(math.dist(Ca, xy) < 1e-7 for _, _, xy in salida):
             salida.append((x, y, Ca))
     return salida
+
+
+def _cruces_exactos(pa, pb, tol):
+    """H40: cruces de la recta o el círculo que sostienen dos primitivas, al menos una circular. Con muestras, un cruce
+    rasante quedaba entre dos cuerdas y no se veía. A menos de `tol` de tocarse es UN punto (la tangencia)."""
+    if pb[0] == "linea":
+        pa, pb = pb, pa
+    c, r = pb[2], pb[3]
+    if pa[0] == "linea":
+        (ax, ay), (bx, by) = pa[2], pa[3]
+        largo = math.hypot(bx - ax, by - ay)
+        if largo < tol:
+            return []
+        ux, uy = (bx - ax) / largo, (by - ay) / largo
+        t = (c[0] - ax) * ux + (c[1] - ay) * uy
+        pie = (ax + t * ux, ay + t * uy)
+        h = math.dist(pie, c)
+        if h > r + tol:
+            return []
+        media = 0.0 if h >= r - tol else math.sqrt((r - h) * (r + h))
+        return [(pie[0] + s * media * ux, pie[1] + s * media * uy) for s in ((-1, 1) if media else (0,))]
+    c1, r1 = pa[2], pa[3]
+    d = math.dist(c1, c)
+    if d <= tol or d > r1 + r + tol or d < abs(r1 - r) - tol:     # concéntricos (o el mismo círculo): sin cruces
+        return []
+    ux, uy = (c[0] - c1[0]) / d, (c[1] - c1[1]) / d
+    a = max(-r1, min(r1, (r1 * r1 - r * r + d * d) / (2 * d)))
+    toca = d >= r1 + r - tol or d <= abs(r1 - r) + tol
+    h = 0.0 if toca else math.sqrt((r1 - a) * (r1 + a))
+    m = (c1[0] + a * ux, c1[1] + a * uy)
+    return [(m[0] - s * h * uy, m[1] + s * h * ux) for s in ((-1, 1) if h else (0,))]
+
+
+def _parametro(prim, q):
+    """Parámetro de `q`, que está sobre la recta o el círculo de `prim`; None si cae fuera de la primitiva."""
+    t0, t1, periodica = dominio(prim)
+    eps = 1e-9 * (t1 - t0)
+    if prim[0] == "linea":
+        (ax, ay), (bx, by) = prim[2], prim[3]
+        t = ((q[0] - ax) * (bx - ax) + (q[1] - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)
+    else:
+        t = (math.atan2(q[1] - prim[2][1], q[0] - prim[2][0]) - (prim[4] if prim[0] == "arco" else 0.0)) % _DOS_PI
+        if periodica:
+            return t
+        if t > _DOS_PI - eps:           # justo antes del comienzo del arco
+            t -= _DOS_PI
+    return min(max(t, t0), t1) if t0 - eps <= t <= t1 + eps else None
 
 
 def recta_interseccion(a1, d1, a2, d2):

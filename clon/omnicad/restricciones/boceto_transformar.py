@@ -2,6 +2,8 @@
 import math
 import copy
 
+import numpy as np
+
 from .boceto_entidades import (
     Arco, ArcoElipse, _cambia_orientacion, Circulo, _COTAS_ORIENTADAS, distancia_punto_recta, Elipse, ErrorBoceto,
     _invertir_curvatura, Linea, _numero, _ORIENTADAS, Spline, Texto,
@@ -17,26 +19,7 @@ class _Transformar:
         ids = [i for i in ids if i > 0 and (i in origen.curvas or i in origen.puntos)]
         if not ids:
             raise ErrorBoceto("Seleccioná la geometría a copiar.")
-        mapa = {p: self.agregar_punto(origen.puntos[p].x + dx, origen.puntos[p].y + dy)
-                for p in origen._con_vertices_virtuales(ids, origen.puntos_de(ids))}
-        mapa_c = {}
-        for i in ids:
-            if i in origen.curvas:
-                c = origen.curvas[i].remapear(mapa, self._nuevo_id())
-                c.proyectada = False
-                self.curvas[c.id] = c
-                mapa_c[i] = c.id
-        for c in self.curvas.values():                      # el texto sobre una curva no copiada vuelve a ser recto
-            if isinstance(c, Texto) and c.id in mapa_c.values():
-                c.camino = mapa_c.get(c.camino)
-        todo = {**mapa, **mapa_c}
-        regrupo = {}
-        for r in origen.restricciones.values():
-            if r.tipo not in ("fijo", "patron", "desfase") and set(r.entidades) <= set(todo):
-                self.agregar_restriccion(r.tipo, [todo[e] for e in r.entidades], self._datos_copiados(r.datos, regrupo))
-        copias = {k.id: self.agregar_cota(k.tipo, [todo[e] for e in k.entidades], k.expresion, copy.deepcopy(k.datos),
-                                          k.referencia) for k in origen.cotas.values() if set(k.entidades) <= set(todo)}
-        self._ligar_cotas_copiadas(origen, copias)
+        mapa, mapa_c = self._copiar(ids, lambda q: (q[0] + dx, q[1] + dy), origen=origen)
         return list(mapa_c.values()) + [q for p, q in mapa.items() if p in ids]
 
     def _datos_copiados(self, datos, regrupo):
@@ -63,38 +46,42 @@ class _Transformar:
             q = self.puntos[p]
             q.x, q.y = f((q.x, q.y))
 
-    def _copiar(self, ids, f, restricciones=True, angulo=0.0, compartidos=()):
-        """Copia curvas y puntos sueltos aplicando `f` a las coordenadas (los `compartidos` no se
-        duplican). Devuelve (mapa de puntos nuevos, mapa de curvas)."""
-        pts = self.puntos_de(ids)
+    def _copiar(self, ids, f, restricciones=True, angulo=0.0, compartidos=(), origen=None):
+        """Copia curvas y puntos sueltos de `origen` (este boceto por defecto) aplicando `f` a las coordenadas (los
+        `compartidos` no se duplican). El texto en curva sigue a la copia de su curva; si la curva no se copia, queda
+        recto. Devuelve (mapa de puntos nuevos, mapa de curvas)."""
+        origen = origen or self
+        pts = origen.puntos_de(ids)
         if restricciones:                       # el vértice virtual de un chaflán viaja con sus cotas (B-236)
-            pts = self._con_vertices_virtuales(ids, pts)
-        pts = [p for p in pts if p not in compartidos]
-        mapa ={p: self.agregar_punto(*f(self.coords(p))) for p in pts}
+            pts = origen._con_vertices_virtuales(ids, pts)
+        mapa = {p: self.agregar_punto(*f(origen.coords(p))) for p in pts if p not in compartidos}
         mapa_c = {}
         for i in ids:
-            if i in self.curvas:
-                c = self.curvas[i].remapear(mapa, self._nuevo_id())
+            if i in origen.curvas:
+                c = origen.curvas[i].remapear(mapa, self._nuevo_id())
                 c.proyectada = False
                 if isinstance(c, Texto):
                     c.angulo += angulo
                     c.parametro_texto = c.parametro_altura = None
                 self.curvas[c.id] = c
                 mapa_c[i] = c.id
+        for i in mapa_c.values():               # H36
+            if isinstance(self.curvas[i], Texto):
+                self.curvas[i].camino = mapa_c.get(self.curvas[i].camino)
         if restricciones:
             todo = {**mapa, **mapa_c}
             gira = _cambia_orientacion(angulo)
             regrupo = {}
-            for r in list(self.restricciones.values()):
+            for r in list(origen.restricciones.values()):
                 if r.tipo not in ("fijo", "patron", "desfase") and set(r.entidades) <= set(todo) and not (
                         gira and r.tipo in _ORIENTADAS):
                     self.agregar_restriccion(r.tipo, [todo[e] for e in r.entidades], self._datos_copiados(r.datos, regrupo))
             copias = {}
-            for k in list(self.cotas.values()):
+            for k in list(origen.cotas.values()):
                 if set(k.entidades) <= set(todo) and not (gira and k.tipo in _COTAS_ORIENTADAS):
-                    copias[k.id] = self.agregar_cota(k.tipo, [todo[e] for e in k.entidades], k.expresion, k.datos,
-                                                     k.referencia)
-            self._ligar_cotas_copiadas(self, copias)
+                    copias[k.id] = self.agregar_cota(k.tipo, [todo[e] for e in k.entidades], k.expresion,
+                                                     copy.deepcopy(k.datos), k.referencia)
+            self._ligar_cotas_copiadas(origen, copias)
         return mapa, mapa_c
 
     def comprobar_mover(self, ids):
@@ -199,6 +186,7 @@ class _Transformar:
             raise ErrorBoceto("La tolerancia tiene que ser positiva.")
         refs = self._referencias()
         salida = {"duplicadas": 0, "huecos": 0, "colineales": 0}
+        absorbidos = {}     # H20: línea → puntos originales que reemplaza; el desvío no se acumula de unión en unión
         if duplicados:
             vistas = {}
             for cid in list(self.curvas):
@@ -226,6 +214,7 @@ class _Transformar:
                     if b in hechos or usos[b] == usos[a]:
                         continue
                     if math.dist(qa, self.coords(b)) <= tolerancia:
+                        absorbidos.setdefault(usos[b][0], []).append(self.coords(b))
                         self._fusionar_punto(a, b)
                         hechos.update((a, b))
                         salida["huecos"] += 1
@@ -249,12 +238,18 @@ class _Transformar:
                     qa, qb, qp = self.coords(a), self.coords(b), self.coords(p)
                     if (qp[0] - qa[0]) * (qb[0] - qp[0]) + (qp[1] - qa[1]) * (qb[1] - qp[1]) <= 0:
                         continue                       # vuelve para atrás: no es una sola recta
+                    viejos = np.concatenate([np.reshape(absorbidos.get(k, []), (-1, 2)) for k in (l1.id, l2.id)] + [[qp]])
+                    dx, dy = qb[0] - qa[0], qb[1] - qa[1]
+                    if np.any(np.abs(dx * (viejos[:, 1] - qa[1]) - dy * (viejos[:, 0] - qa[0]))
+                              > tolerancia * math.hypot(dx, dy)):
+                        continue
                     if l1.p1 == p:
                         l1.p1 = b
                     else:
                         l1.p2 = b
                     self.curvas.pop(l2.id)
                     self.puntos.pop(p, None)
+                    absorbidos[l1.id] = viejos
                     salida["colineales"] += 1
                     cambio = True
                     break
@@ -285,6 +280,12 @@ class _Transformar:
             return (2 * cx - q[0], q[1]) if horizontal else (q[0], 2 * cy - q[1])
         pts += self._patrones_siguen(ids, objetos_ids, pts, f)
         self._transformar_puntos(pts, f)
+        # H35: el lado de un desfase es «izquierda o derecha» del recorrido de la madre: en una spline espejada se cruza
+        # (en una elipse o un arco no: se sigue recorriendo en el mismo sentido).
+        for k in (*self.restricciones.values(), *self.cotas.values()):
+            if (k.tipo == "desfase" and k.datos.get("lado") and k.entidades[0] in ids
+                    and isinstance(self.curvas.get(k.entidades[0]), Spline)):
+                k.datos["lado"] = -k.datos["lado"]
         for i in ids:
             c = self.curvas.get(i)
             if isinstance(c, (Arco, ArcoElipse)):

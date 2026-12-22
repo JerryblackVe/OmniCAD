@@ -1,0 +1,444 @@
+# -*- coding: utf-8 -*-
+"""Reparación de Boceto, carril Cálculo (auditoría de diciembre de 2026).
+
+Los números H son los de `docs/auditorias/reparacion_boceto_2026-12.md`."""
+import math
+
+import pytest
+
+from omnicad import api
+from omnicad.restricciones import Boceto, resolver
+from omnicad.restricciones.boceto import ErrorBoceto, Linea, Texto, intersecciones
+
+
+def _segmento(q, a, b):
+    """Distancia de q al segmento a-b."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    t = max(0.0, min(1.0, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy)))
+    return math.dist(q, (a[0] + t * dx, a[1] + t * dy))
+
+
+# ------------------------------------------------------------ H20: Limpiar geometría no se aparta del original
+@pytest.mark.parametrize("tramos", [400, 1600])
+def test_h20_limpiar_no_acumula_el_desvio(tramos):
+    b = Boceto()
+    original = [(100 * math.cos(math.pi / 2 * i / tramos), 100 * math.sin(math.pi / 2 * i / tramos))
+                for i in range(tramos + 1)]
+    ids = [b.agregar_punto(*q) for q in original]
+    for i in range(tramos):
+        b.agregar_linea(ids[i], ids[i + 1])
+    informe = b.limpiar(0.01)
+    lineas = [b._extremos_linea(k) for k in b.curvas]
+    assert informe["colineales"] > 0 and len(lineas) < tramos / 4
+    assert max(min(_segmento(q, a, e) for a, e in lineas) for q in original) <= 0.01 + 1e-9
+
+
+def test_h20_limpiar_cuenta_el_hueco_que_cerro():
+    """El extremo que se movió al cerrar el hueco también se mide: la recta unida pasaría a 0,016 de él."""
+    b = Boceto()
+    original = [(0, 0), (10, 0), (10, 0.008), (20, -0.016)]
+    b.agregar_linea(original[0], original[1])
+    b.agregar_linea(original[2], original[3])
+    assert b.limpiar(0.01) == {"duplicadas": 0, "huecos": 1, "colineales": 0}
+    lineas = [b._extremos_linea(k) for k in b.curvas]
+    assert max(min(_segmento(q, a, e) for a, e in lineas) for q in original) <= 0.01 + 1e-9
+
+
+def test_h20_limpiar_por_la_api():
+    s = api.Sesion()
+    api.llamar(s, "create_sketch", {"name": "S", "plane": "XY"})
+    puntos = [[100 * math.cos(math.pi / 2 * i / 400), 100 * math.sin(math.pi / 2 * i / 400)] for i in range(401)]
+    for a, e in zip(puntos, puntos[1:], strict=False):
+        r = api.llamar(s, "draw_line", {"sketch": "S", "start_x": a[0], "start_y": a[1], "end_x": e[0], "end_y": e[1]})
+        assert r["ok"], r
+    r = api.llamar(s, "clean_sketch", {"sketch": "S", "tolerance": 0.01})
+    assert r["ok"], r
+    b = next(op for op in s.doc.operaciones if op.nombre == "S").boceto
+    lineas = [b._extremos_linea(k) for k in b.curvas]
+    assert max(min(_segmento(q, a, e) for a, e in lineas) for q in puntos) <= 0.01 + 1e-9
+
+
+# ------------------------------------------------------------ H32: un desfase que no entra avisa y no deja restos
+def _media_luna(b):
+    i, f = b.agregar_punto(-10, 0), b.agregar_punto(10, 0)
+    linea = b.agregar_linea(i, f)
+    b.agregar_arco_centro((0, -91 / 6), f, i)          # flecha 3
+    return linea
+
+
+def _canal(b):
+    """Canal de 10 de ancho: dos lados rectos y dos tapas en arco."""
+    p = [b.agregar_punto(*q) for q in ((5, 0), (5, 20), (-5, 20), (-5, 0))]
+    lado = b.agregar_linea(p[0], p[1])
+    b.agregar_arco_centro((0, -80), p[1], p[2])
+    b.agregar_linea(p[2], p[3])
+    b.agregar_arco_centro((0, 100), p[3], p[0])
+    return lado
+
+
+@pytest.mark.parametrize("armar, distancia", [(_media_luna, 2.0), (_media_luna, 1.6), (_canal, 5.0), (_canal, 6.0)])
+def test_h32_desfase_que_no_entra_avisa_y_no_deja_restos(armar, distancia):
+    b = Boceto()
+    linea = armar(b)
+    antes = b.a_dict()
+    with pytest.raises(ErrorBoceto, match="El desfase no entra|queda en cero"):
+        b.desfase(linea, distancia, invertir=True)
+    assert b.a_dict() == antes
+
+
+@pytest.mark.parametrize("armar, distancia", [(_media_luna, 1.0), (_media_luna, 1.4), (_canal, 4.0)])
+def test_h32_lo_que_entra_sigue_entrando(armar, distancia):
+    b = Boceto()
+    linea = armar(b)
+    nuevos = b.desfase(linea, distancia, invertir=True)
+    lineas = [k for k in nuevos if b.curvas[k].tipo == "linea"]
+    arcos = [b.primitivas(k)[0] for k in nuevos if b.curvas[k].tipo == "arco"]
+    assert lineas and all(math.dist(*b._extremos_linea(k)) > 1 for k in lineas)
+    assert all((fin - ini) % math.tau < math.pi for _n, _id, _c, _r, ini, fin in arcos)
+    assert resolver(b, {max(b.cotas): distancia}).ok
+
+
+def test_h32_por_la_api():
+    s = api.Sesion()
+    api.llamar(s, "create_sketch", {"name": "S", "plane": "XY"})
+    boceto = lambda: next(op for op in s.doc.operaciones if op.nombre == "S").boceto
+    linea = _media_luna(boceto())          # la API no tiene cómo dibujar un arco que comparta las dos puntas
+    antes = boceto().a_dict()
+    r = api.llamar(s, "offset_sketch_curves", {"sketch": "S", "entity": linea, "distance": -2})
+    assert not r["ok"] and "no entra" in r["mensaje"], r
+    assert boceto().a_dict() == antes
+    r = api.llamar(s, "offset_sketch_curves", {"sketch": "S", "entity": linea, "distance": -1})
+    assert r["ok"] and len(boceto().curvas) == 4, r
+
+
+# ------------------------------------------------------------ H33: empalme y chaflán entre líneas que no se tocan
+@pytest.mark.parametrize("operacion", ["empalme", "chaflan"])
+def test_h33_la_cota_de_largo_sigue_midiendo_lo_mismo(operacion):
+    b = Boceto()
+    l1 = b.agregar_linea((0, 0), (8, 0))          # no llega a la esquina (10, 0)
+    l2 = b.agregar_linea((10, 2), (10, 10))
+    cota = b.agregar_cota("distancia", [l1], "8")
+    getattr(b, operacion)(l1, l2, 1, pick1=(2, 0), pick2=(10, 8))
+    assert b.medir_cota("distancia", b.cotas[cota].entidades) == pytest.approx(8, abs=1e-9)
+    valores = {k: float(c.expresion) for k, c in b.cotas.items() if c.expresion.replace(".", "").isdigit()}
+    antes = {p: b.coords(p) for p in b.puntos}
+    assert resolver(b, valores).ok
+    assert all(math.dist(antes[p], b.coords(p)) < 1e-6 for p in b.puntos)      # nada se tuerce al resolver
+
+
+@pytest.mark.parametrize("operacion", ["empalme", "chaflan"])
+def test_h33_si_la_linea_pasaba_la_esquina_la_cota_se_va_con_el_cabo(operacion):
+    b = Boceto()
+    l1 = b.agregar_linea((0, 0), (12, 0))
+    l2 = b.agregar_linea((10, -2), (10, 10))
+    cota = b.agregar_cota("distancia", [l1], "12")
+    getattr(b, operacion)(l1, l2, 1, pick1=(2, 0), pick2=(10, 8))
+    assert cota not in b.cotas
+    assert all(b.coords(p) != (12, 0) for p in b.puntos)
+
+
+def test_h33_con_las_lineas_tocandose_la_cota_va_a_la_esquina():
+    b = Boceto()
+    p = b.agregar_punto(10, 0)
+    l1, l2 = b.agregar_linea((0, 0), p), b.agregar_linea(p, (10, 10))
+    cota = b.agregar_cota("distancia", [l1], "10")
+    b.empalme(l1, l2, 1)
+    assert b.medir_cota("distancia", b.cotas[cota].entidades) == pytest.approx(10, abs=1e-9)
+    assert len(b.puntos) == 6           # extremo lejano ×2, tangencias ×2, vértice virtual y centro
+
+
+def test_h33_por_la_api():
+    s = api.Sesion()
+    api.llamar(s, "create_sketch", {"name": "S", "plane": "XY"})
+    boceto = lambda: next(op for op in s.doc.operaciones if op.nombre == "S").boceto
+    for x0, y0, x1, y1 in ((0, 0, 8, 0), (10, 2, 10, 10)):
+        r = api.llamar(s, "draw_line", {"sketch": "S", "start_x": x0, "start_y": y0, "end_x": x1, "end_y": y1})
+        assert r["ok"], r
+    l1, l2 = [k for k, c in boceto().curvas.items() if c.tipo == "linea"]
+    r = api.llamar(s, "add_dimension", {"sketch": "S", "type": "distance", "entities": [l1], "value": 8})
+    assert r["ok"], r
+    r = api.llamar(s, "sketch_fillet", {"sketch": "S", "radius": 1, "entity1": l1, "entity2": l2})
+    assert r["ok"], r
+    b = boceto()
+    cota = next(c for c in b.cotas.values() if c.tipo == "distancia")
+    assert b.medir_cota("distancia", cota.entidades) == pytest.approx(8, abs=1e-6)
+    (x0, y0), (x1, y1) = b._extremos_linea(l1)
+    assert abs(y0) < 1e-6 and abs(y1) < 1e-6 and x1 == pytest.approx(9, abs=1e-6)     # sigue horizontal
+
+
+# ------------------------------------------------------------ H34: un empalme línea-arco que no entra no toca nada
+@pytest.mark.parametrize("con_vertice", [True, False])
+def test_h34_un_radio_grande_no_da_vuelta_la_linea(con_vertice):
+    b = Boceto()
+    v = b.agregar_punto(10, 0)
+    linea = b.agregar_linea((0, 0), v)
+    arco = b.agregar_arco_centro((20, 0), (20, 10), v)
+    antes = b.a_dict()
+    with pytest.raises(ErrorBoceto, match="radio es muy grande"):
+        b.empalme(linea, arco, 20, vertice=v if con_vertice else None)
+    assert b.a_dict() == antes
+    b.empalme(linea, arco, 2, vertice=v if con_vertice else None)          # lo que entra, entra
+    (x0, y0), (x1, y1) = b._extremos_linea(linea)
+    assert (x0, y0) == (0, 0) and 0 < x1 < 10 and y1 == pytest.approx(0, abs=1e-9)
+
+
+def test_h34_por_la_api():
+    s = api.Sesion()
+    api.llamar(s, "create_sketch", {"name": "S", "plane": "XY"})
+    boceto = lambda: next(op for op in s.doc.operaciones if op.nombre == "S").boceto
+    b = boceto()
+    v = b.agregar_punto(10, 0)
+    linea = b.agregar_linea((0, 0), v)
+    arco = b.agregar_arco_centro((20, 0), (20, 10), v)
+    antes = boceto().a_dict()
+    r = api.llamar(s, "sketch_fillet", {"sketch": "S", "radius": 20, "entity1": linea, "entity2": arco})
+    assert not r["ok"] and "muy grande" in r["mensaje"], r
+    assert boceto().a_dict() == antes
+
+
+# ------------------------------------------------------------ H35: la copia desfasada se espeja del lado que corresponde
+@pytest.mark.parametrize("puntos, cerrada", [([(0, 0), (30, 20), (60, 0)], False),
+                                             ([(20, 0), (0, 10), (-20, 0), (0, -10)], True)])
+@pytest.mark.parametrize("ambas", [True, False])          # espejar las dos curvas, o solo la original
+@pytest.mark.parametrize("horizontal", [True, False])
+def test_h35_el_desfase_espejado_queda_del_lado_espejado(puntos, cerrada, ambas, horizontal):
+    b = Boceto()
+    madre = b.agregar_spline(puntos, cerrada=cerrada)
+    copia = b.desfase(madre, 3)[0]
+    assert resolver(b, {max(b.cotas): 3}).ok
+    ids = b.curvas[copia].puntos()
+    j, eje = (0, 7) if horizontal else (1, -4)
+    esperado = [list(b.coords(p)) for p in ids]
+    for q in esperado:
+        q[j] = 2 * eje - q[j]
+    b.reflejar([madre, copia] if ambas else [madre], (7, -4), horizontal)
+    assert resolver(b, {max(b.cotas): 3}).ok
+    assert all(math.dist(b.coords(p), q) < 1e-3 for p, q in zip(b.curvas[copia].puntos(), esperado, strict=True))
+
+
+def test_h35_por_la_api():
+    s = api.Sesion()
+    api.llamar(s, "create_sketch", {"name": "S", "plane": "XY"})
+    boceto = lambda: next(op for op in s.doc.operaciones if op.nombre == "S").boceto
+    r = api.llamar(s, "draw_spline", {"sketch": "S", "points": [[0, 40], [30, 60], [60, 40]]})
+    assert r["ok"], r
+    madre = next(k for k, c in boceto().curvas.items() if c.tipo == "spline")
+    r = api.llamar(s, "offset_sketch_curves", {"sketch": "S", "entity": madre, "distance": 3})
+    assert r["ok"], r
+    copia = max(k for k, c in boceto().curvas.items() if c.tipo == "spline")
+    antes = [boceto().coords(p) for p in boceto().curvas[copia].puntos()]
+    r = api.llamar(s, "transform_sketch", {"sketch": "S", "entities": [madre, copia], "mirror": "vertical"})
+    assert r["ok"], r
+    b = boceto()
+    despues = [b.coords(p) for p in b.curvas[copia].puntos()]
+    eje = (antes[0][1] + despues[0][1]) / 2
+    assert all(math.dist(d, (a[0], 2 * eje - a[1])) < 1e-3 for a, d in zip(antes, despues, strict=True))
+
+
+def test_h34_con_las_puntas_unidas_por_coincidente_tampoco():
+    b = Boceto()
+    linea = b.agregar_linea((0, 0), (10, 0))
+    w = b.agregar_punto(10, 0)
+    arco = b.agregar_arco_centro((20, 0), (20, 10), w)
+    b.agregar_restriccion("coincidente", [w, b.curvas[linea].p2])
+    antes = b.a_dict()
+    with pytest.raises(ErrorBoceto, match="radio es muy grande"):
+        b.empalme(linea, arco, 20)
+    assert b.a_dict() == antes
+
+
+# ------------------------------------------------------------ H36: el texto copiado sigue a su curva copiada
+def _texto_en_circulo():
+    b = Boceto()
+    circulo = b.agregar_circulo((0, 0), 20)
+    texto = b.agregar_texto((0, 20), "OmniCAD", camino=circulo)
+    return b, circulo, texto
+
+
+@pytest.mark.parametrize("como", ["pegar", "mover_copiar", "patron"])
+def test_h36_la_copia_del_texto_sigue_a_la_copia_de_su_curva(como):
+    b, circulo, texto = _texto_en_circulo()
+    if como == "pegar":
+        b.pegar_de(b.copia(), [circulo, texto], 100, 0)
+    elif como == "mover_copiar":
+        b.transformar([circulo, texto], dx=100, copiar=True)
+    else:
+        b.patron_rectangular([circulo, texto], 2, 100, 1, 0)
+    nuevo = max(k for k, c in b.curvas.items() if isinstance(c, Texto))
+    camino = b.curvas[nuevo].camino
+    assert camino not in (None, circulo)
+    assert b.coords(b.curvas[camino].centro) == pytest.approx((100, 0), abs=1e-6)
+    assert b.curvas[texto].camino == circulo
+
+
+@pytest.mark.parametrize("como", ["pegar", "mover_copiar"])
+def test_h36_el_texto_copiado_sin_su_curva_queda_recto(como):
+    b, circulo, texto = _texto_en_circulo()
+    if como == "pegar":
+        b.pegar_de(b.copia(), [texto], 100, 0)
+    else:
+        b.transformar([texto], dx=100, copiar=True)
+    nuevo = max(k for k, c in b.curvas.items() if isinstance(c, Texto))
+    assert b.curvas[nuevo].camino is None
+    assert b.coords(b.curvas[nuevo].punto) == pytest.approx((100, 20), abs=1e-6)
+
+
+# ------------------------------------------------------------ H19: Simetría entre splines y manijas
+def _splines_simetricas(invertida=False, con_restriccion=True):
+    """Dos splines espejadas respecto del eje Y; con `invertida`, la segunda recorrida al revés."""
+    b = Boceto()
+    eje = b.agregar_linea((0, -10), (0, 30), construccion=True)
+    puntos = [(5, 0), (10, 8), (18, 10), (25, 4)]
+    espejo = [(-x, y) for x, y in puntos]
+    a = b.agregar_spline(puntos)
+    c = b.agregar_spline(espejo[::-1] if invertida else espejo)
+    if con_restriccion:
+        b.agregar_restriccion("simetrica", [a, c, eje])
+    return b, eje, a, c
+
+
+def _es_espejo(b, a, c):
+    """La spline `c` es el reflejo de `a` respecto del eje Y (en cualquiera de los dos sentidos)."""
+    from omnicad.restricciones.boceto_geometria import dominio, evaluar_primitiva, mas_cercano
+    prim, otra = b.primitivas(a)[0], b.primitivas(c)[0]
+    t0, t1, _ = dominio(prim)
+    for i in range(21):
+        x, y = evaluar_primitiva(prim, t0 + (t1 - t0) * i / 20)[0]
+        assert mas_cercano(otra, (-x, y))[1] < 1e-3
+
+
+@pytest.mark.parametrize("invertida", [False, True])
+def test_h19_la_manija_se_activa_en_las_dos(invertida):
+    b, _eje, a, c = _splines_simetricas(invertida)
+    punto = b.curvas[a].pts[1]
+    b.activar_manija(a, punto)
+    assert len(b.curvas[a].manijas) == len(b.curvas[c].manijas) == 1
+    assert resolver(b, {}).estado != "conflicto"
+    _es_espejo(b, a, c)
+    b.editar_manija(a, punto, angulo=80, largo=6, curvatura=0.05)
+    assert resolver(b, {}).estado != "conflicto"
+    fx, fy = b.coords(punto)
+    px, py = b.coords(b.curvas[a].manijas[0][1])
+    assert math.hypot(px - fx, py - fy) == pytest.approx(6, abs=1e-4)     # lo escrito no se promedia con la otra
+    _es_espejo(b, a, c)
+    b.desactivar_manija(a, punto)
+    assert not b.curvas[a].manijas and not b.curvas[c].manijas
+
+
+@pytest.mark.parametrize("invertida", [False, True])
+def test_h19_simetria_sobre_una_spline_que_ya_tiene_manija(invertida):
+    b, eje, a, c = _splines_simetricas(invertida, con_restriccion=False)
+    b.activar_manija(a, b.curvas[a].pts[1], angulo=80, largo=6, curvatura=0.05)
+    b.agregar_restriccion("simetrica", [a, c, eje])
+    assert len(b.curvas[c].manijas) == 1
+    assert resolver(b, {}).estado != "conflicto"
+    _es_espejo(b, a, c)
+
+
+def test_h19_una_manija_suelta_no_da_error_interno():
+    """Un boceto ya guardado con una manija de un solo lado se resuelve: esa punta queda libre."""
+    b, _eje, a, c = _splines_simetricas()
+    b.activar_manija(a, b.curvas[a].pts[1])
+    b.curvas[c].manijas.clear()
+    assert resolver(b, {}).estado != "conflicto"
+
+
+@pytest.mark.parametrize("primero_la_manija", [False, True])
+def test_h19_si_la_otra_no_admite_manija_lo_dice_y_no_toca_nada(primero_la_manija):
+    b, eje, a, c = _splines_simetricas(con_restriccion=False)
+    b.curvas[c].modo = "control"
+    if primero_la_manija:
+        b.activar_manija(a, b.curvas[a].pts[1])
+    else:
+        b.agregar_restriccion("simetrica", [a, c, eje])
+    antes = b.a_dict()
+    with pytest.raises(ErrorBoceto, match="de ajuste abiertas"):
+        if primero_la_manija:
+            b.agregar_restriccion("simetrica", [a, c, eje])
+        else:
+            b.activar_manija(a, b.curvas[a].pts[1])
+    assert b.a_dict() == antes
+
+
+def test_h19_por_la_api():
+    s = api.Sesion()
+
+    def pedir(nombre, **argumentos):
+        r = api.llamar(s, nombre, argumentos)
+        assert r["ok"], r
+        return r["result"]
+    pedir("create_sketch", plane="XY")
+    eje = pedir("draw_line", start_x=0, start_y=-10, end_x=0, end_y=30, construction=True)["entities"][0]["id"]
+    a = pedir("draw_spline", points=[[5, 0], [10, 8], [18, 10]])
+    c = pedir("draw_spline", points=[[-5, 0], [-10, 8], [-18, 10]])
+    pedir("add_constraint", sketch="Boceto1", type="symmetry", entities=[a["entities"][0]["id"], c["entities"][0]["id"], eje])
+    pedir("edit_sketch_spline", sketch="Boceto1", entity=a["entities"][0]["id"], action="activate_handle", point=a["points"][1])
+
+
+# ------------------------------------------------------------ H39: Alargar llega a las curvas grandes o lejanas
+@pytest.mark.parametrize("lejos", ["circulo", "arco", "elipse", "spline"])
+def test_h39_alargar_llega_a_una_curva_grande(lejos):
+    b = Boceto()
+    linea = b.agregar_linea((0, 0), (10, 0))
+    if lejos == "circulo":
+        b.agregar_circulo((0, 0), 5000)
+    elif lejos == "arco":
+        b.agregar_arco_centro((0, 0), (0, -5000), (0, 5000))
+    elif lejos == "elipse":
+        b.agregar_elipse((0, 0), (5000, 0), 100)
+    else:       # sus puntos de control quedan lejos de los puntos del resto
+        b.agregar_spline([(5000, -100), (5000, 0), (5000, 100)])
+    b.alargar(linea, (10, 0))
+    assert b.coords(b.curvas[linea].p2) == pytest.approx((5000, 0), abs=1e-6)
+
+
+# ------------------------------------------------------------ H40: cruces rasantes con un círculo
+def _rasante(h, r=1000.0, grados=88.125, medio=100.0):
+    """Segmento a distancia `h` del centro, con el pie de la perpendicular en un ángulo entre dos muestras."""
+    a = math.radians(grados)
+    n = (math.cos(a), math.sin(a))
+    extremos = [(h * n[0] - s * medio * n[1], h * n[1] + s * medio * n[0]) for s in (-1, 1)]
+    return ("linea", 1, *extremos), ("circulo", 2, (0.0, 0.0), r)
+
+
+def test_h40_la_secante_rasante_cruza_dos_veces():
+    linea, circulo = _rasante(999.7)
+    for pa, pb in ((linea, circulo), (circulo, linea)):
+        cruces = intersecciones(pa, pb)
+        assert len(cruces) == 2
+        assert math.dist(cruces[0][2], cruces[1][2]) == pytest.approx(2 * math.sqrt(1000 ** 2 - 999.7 ** 2), abs=1e-6)
+    a = math.radians(88.125)
+    arco = ("arco", 2, (0.0, 0.0), 1000.0, a - 0.2, a + 0.2)
+    assert len(intersecciones(linea, arco)) == 2
+    assert len(intersecciones(arco, circulo[:3] + (1000.0,))) == 0      # sobre el mismo círculo no hay «cruces»
+
+
+@pytest.mark.parametrize("error", [0.0, 1e-9, -1e-9])
+def test_h40_la_tangente_toca_en_un_solo_punto(error):
+    cruces = intersecciones(*_rasante(1000.0 + error))
+    assert len(cruces) == 1
+    a = math.radians(88.125)
+    assert cruces[0][2] == pytest.approx((1000 * math.cos(a), 1000 * math.sin(a)), abs=1e-6)
+
+
+def test_h40_lo_que_no_llega_no_cruza():
+    assert intersecciones(*_rasante(1000.001)) == []
+    c = ("circulo", 1, (0.0, 0.0), 1000.0)
+    assert intersecciones(c, ("circulo", 2, (2000.001, 0.0), 1000.0)) == []
+    assert intersecciones(c, ("circulo", 2, (1e-9, 0.0), 1000.0)) == []      # casi el mismo círculo
+    assert intersecciones(c, c) == []
+    assert intersecciones(*_rasante(1000.005), tol=0.01) == []
+    assert len(intersecciones(c, ("circulo", 2, (2000.0, 0.0), 1000.0))) == 1
+    rozan = ("circulo", 2, (1999.999 * math.cos(1.0), 1999.999 * math.sin(1.0)), 1000.0)
+    assert len(intersecciones(c, rozan)) == 2
+
+
+def test_h40_recortar_un_rasante():
+    linea, _ = _rasante(999.7)
+    b = Boceto()
+    lid = b.agregar_linea(linea[2], linea[3])
+    b.agregar_circulo((0, 0), 1000)
+    b.recortar(lid, ((linea[2][0] + linea[3][0]) / 2, (linea[2][1] + linea[3][1]) / 2))
+    largos = sorted(math.dist(*b._extremos_linea(k)) for k, c in b.curvas.items() if isinstance(c, Linea))
+    assert len(largos) == 2
+    assert sum(largos) == pytest.approx(200 - 2 * math.sqrt(1000 ** 2 - 999.7 ** 2), abs=1e-6)

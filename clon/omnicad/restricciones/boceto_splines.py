@@ -87,6 +87,65 @@ class _Splines:
             largo = math.hypot(*d) / escala_manija(Q, c.pts.index(pid), (math.cos(a), math.sin(a)), c.grado)
         return a, largo
 
+    # ---- H19: dos splines con Simetría llevan las mismas manijas
+    def pares_spline(self, a, b, eje):
+        """(puntos de ajuste emparejados, al revés) de dos splines simétricas respecto de `eje`: se empareja cada punto
+        con el más cercano a su reflejo; `al revés` si la segunda se recorre en sentido contrario."""
+        pa, pb = self.curvas[a].pts, self.curvas[b].pts
+        reflejos = [self._reflejo(self.coords(p), eje) for p in pa]
+
+        def distancia(orden):
+            return sum(math.dist(q, self.coords(p)) for q, p in zip(reflejos, orden, strict=True))
+        al_reves = distancia(pb[::-1]) < distancia(pb)
+        return list(zip(pa, pb[::-1] if al_reves else pb, strict=True)), al_reves
+
+    def _reflejo(self, q, eje):
+        (ax, ay), (bx, by) = self._extremos_linea(eje)
+        dx, dy = bx - ax, by - ay
+        t = ((q[0] - ax) * dx + (q[1] - ay) * dy) / (dx * dx + dy * dy or 1e-12)
+        return 2 * (ax + t * dx) - q[0], 2 * (ay + t * dy) - q[1]
+
+    def _gemelas(self, sid, pid):
+        """[(spline, punto, eje, al revés)] que la Simetría empareja con el punto de ajuste `pid` de `sid`."""
+        salida = []
+        for r in self.restricciones.values():
+            if r.tipo != "simetrica" or sid not in r.entidades[:2]:
+                continue
+            a, b, eje = r.entidades
+            if not all(isinstance(self.curvas.get(k), Spline) for k in (a, b)):
+                continue
+            pares, al_reves = self.pares_spline(a, b, eje)
+            if sid == b:
+                pares, a, b = [(q, p) for p, q in pares], b, a
+            salida += [(b, q, eje, al_reves) for p, q in pares if p == pid]
+        return salida
+
+    def _exigir_admiten_manija(self, splines):
+        """Antes de tocar nada: las que van a recibir la manija espejada tienen que poder llevarla."""
+        if any(self.curvas[k].modo != "ajuste" or self.curvas[k].cerrada for k in splines):
+            raise ErrorBoceto("Manijas: solo en splines de ajuste abiertas.")
+
+    def _manija_espejada(self, sid, pid, otra, q, eje, al_reves):
+        """(ángulo en grados, largo, curvatura) que en `q` de `otra` espeja la manija de `pid` de `sid`."""
+        m = self._manija(self.curvas[sid], pid)
+        (fx, fy), (ex, ey) = self.coords(pid), self.coords(m[1])
+        (rx, ry), (ox, oy) = self._reflejo((ex, ey), eje), self._reflejo((fx, fy), eje)
+        dx, dy = rx - ox, ry - oy
+        if al_reves:                # recorrida al revés, la tangente apunta al otro lado y el giro no cambia de signo
+            dx, dy = -dx, -dy
+        k = None if m[2] is None else (m[2] if al_reves else -m[2])
+        return math.degrees(math.atan2(dy, dx)), math.hypot(dx, dy), k
+
+    def igualar_manijas(self, a, b, eje):
+        """Antes de poner Simetría entre dos splines: activa en cada una las manijas que solo tiene la otra."""
+        pares, al_reves = self.pares_spline(a, b, eje)
+        con_a, con_b = ({m[0] for m in self.curvas[k].manijas} for k in (a, b))
+        faltan = [(a, p, b, q) for p, q in pares if p in con_a and q not in con_b]
+        faltan += [(b, q, a, p) for p, q in pares if q in con_b and p not in con_a]
+        self._exigir_admiten_manija(otra for _sid, _pid, otra, _q in faltan)
+        for sid, pid, otra, q in faltan:
+            self.activar_manija(otra, q, *self._manija_espejada(sid, pid, otra, q, eje, al_reves))
+
     def punta_manija_natural(self, sid, pid):
         """(x, y) de la punta que tendría la manija de `pid` al activarla, o None si ahí no se puede (B-784)."""
         c = self.curvas.get(sid)
@@ -110,10 +169,16 @@ class _Splines:
         a, largo = self._manija_natural(c, pid, angulo, largo)
         if not 1e-6 < largo < math.inf:
             raise ErrorBoceto("El largo de la manija tiene que ser positivo.")
+        gemelas = self._gemelas(sid, pid)
+        self._exigir_admiten_manija(g[0] for g in gemelas)
         fx, fy = self.coords(pid)
         punta = self.agregar_punto(fx + largo * math.cos(a), fy + largo * math.sin(a))
         c.manijas.append([pid, punta, None if curvatura is None else float(curvatura)])
-        return self.agregar_linea(pid, punta, construccion=True)
+        linea = self.agregar_linea(pid, punta, construccion=True)
+        for otra, q, eje, al_reves in gemelas:
+            if not any(m[0] == q for m in self.curvas[otra].manijas):
+                self.activar_manija(otra, q, *self._manija_espejada(sid, pid, otra, q, eje, al_reves))
+        return linea
 
     def editar_manija(self, sid, pid, angulo=None, largo=None, curvatura=None):
         """Cambia la dirección (grados), el largo o la curvatura (1/mm) de una manija activa."""
@@ -128,16 +193,27 @@ class _Splines:
         q.x, q.y = fx + largo * math.cos(a), fy + largo * math.sin(a)
         if curvatura is not None:
             m[2] = float(curvatura)
+        for otra, q, eje, al_reves in self._gemelas(sid, pid):   # si no, el solver promedia lo escrito con la otra
+            gemela = next((g for g in self.curvas[otra].manijas if g[0] == q), None)
+            if gemela is not None:
+                angulo, largo, k = self._manija_espejada(sid, pid, otra, q, eje, al_reves)
+                punta, t = self.puntos[gemela[1]], math.radians(angulo)
+                punta.x, punta.y = self.coords(q)[0] + largo * math.cos(t), self.coords(q)[1] + largo * math.sin(t)
+                gemela[2] = k
 
     def desactivar_manija(self, sid, pid):
         """Quita la manija del punto `pid` (su línea y su punta): la tangente vuelve a la natural."""
         c = self._spline(sid, "ajuste")
         m = self._manija(c, pid)
+        gemelas = self._gemelas(sid, pid)
         c.manijas.remove(m)
         for lid in [l.id for l in self.curvas.values() if isinstance(l, Linea) and {l.p1, l.p2} == {m[0], m[1]}]:
             self.eliminar(lid)
         if m[1] in self.puntos and not self._punto_en_uso(m[1]):
             self.eliminar(m[1])
+        for otra, q, _eje, _al_reves in gemelas:
+            if any(g[0] == q for g in self.curvas[otra].manijas):
+                self.desactivar_manija(otra, q)
 
     def cerrar_spline(self, sid, cerrada=True):
         """Abrir / cerrar una spline de ajuste. Al cerrar, si el último punto cae sobre el primero se une con él; al
