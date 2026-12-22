@@ -154,14 +154,24 @@ def _anfitriones():
             and (h := getattr(p, "_anfitrion", None)) is not None}
 
 
+def _propios(plugin, datos):
+    """B-1632: de lo que un plugin dice de sus trabajos, solo lo que de verdad es suyo y cabe en lo que se guarda: un proceso
+    que miente (otro id, otro plugin, no-lista, mil filas) no se mete en la lista de los demás."""
+    if not isinstance(datos, list):
+        return []
+    propios = [d for d in datos if isinstance(d, dict) and d.get("plugin") == plugin
+               and isinstance(d.get("job"), str) and d["job"].partition(":")[0] == plugin]
+    return propios[:TOPE_ACTIVOS + TOPE_GUARDADOS]
+
+
 def consultar(accion, ident=None, espera=0.0):
     """`servir` visto desde la app: manda el pedido al proceso del plugin dueño del trabajo (o lo resuelve acá). Sin
     `ident`, la lista de todos. KeyError si no existe."""
     if ident is None:
         lista = servir("lista")
-        for host in _anfitriones().values():
+        for nombre, host in _anfitriones().items():
             try:
-                lista += host._dec(host.llamar("trabajo", accion="lista"))
+                lista += _propios(nombre, host._dec(host.llamar("trabajo", accion="lista")))
             except Exception:       # un plugin caído no tapa a los demás
                 continue
         return lista

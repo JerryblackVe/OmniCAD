@@ -16,6 +16,7 @@ _LIBC = C.CDLL(None, use_errno=True)
 _LIBC.mount.argtypes = [C.c_char_p, C.c_char_p, C.c_char_p, C.c_ulong, C.c_char_p]
 _LIBC.mount.restype = C.c_int
 _RO, _NOSUID, _NODEV, _NOEXEC, _REMOUNT, _BIND, _REC, _PRIVATE = 1, 2, 4, 8, 32, 4096, 16384, 1 << 18
+_ETAPA = "argumentos"      # B-1632: dónde estaba el lanzador cuando falló; sale en el mensaje, junto con el errno
 
 
 def _exigir(resultado):
@@ -209,8 +210,9 @@ def principal():
     """`main` con el código 125 que espera el ejecutor; la app instalada entra por acá (`--lanzador-aislado`)."""
     try:
         main()
-    except (OSError, ValueError, IndexError):
-        print("No disponible: aislamiento Linux", file=sys.stderr, flush=True)
+    except (OSError, ValueError, IndexError) as exc:
+        errno_ = f", errno {exc.errno} {errno.errorcode.get(exc.errno, '?')}" if isinstance(exc, OSError) and exc.errno else ""
+        print(f"No disponible: aislamiento Linux ({_ETAPA}{errno_})", file=sys.stderr, flush=True)
         raise SystemExit(125) from None
 
 
@@ -228,11 +230,16 @@ def main():
     bibliotecas = opciones.get("--bibliotecas", "").split(":") if "--bibliotecas" in opciones else []
     lectura = _rutas_lectura(opciones.get("--lectura", ""))
     pythonpath = opciones.get("--pythonpath")
+    global _ETAPA
+    _ETAPA = "raíz"
     _raiz(paquete, trabajo, lectura)
+    _ETAPA = "privilegios"
     _sin_privilegios()
+    _ETAPA = "seccomp"
     _seccomp()
     if confirmar:
         print("AISLAMIENTO_PREPARADO", flush=True)
+    _ETAPA = "ejecución"
     if not bibliotecas and len(comando) == 2 and comando[0] == "--probe":
         _prueba(comando[1])
     else:

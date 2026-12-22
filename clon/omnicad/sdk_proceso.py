@@ -20,6 +20,7 @@ import queue
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import weakref
@@ -138,6 +139,7 @@ def _arranque_contenedor(argv, confinar):
 
 _SONDEOS_LINUX = {}        # (intérprete, código) → True si arrancó adentro; si falló, (momento, motivo)
 _REPETIR_SONDEO_S = 60     # un fallo suelto (carga, tiempo) no apaga el aislamiento de todos los plugins hasta cerrar la app
+_CERROJO_SONDEOS = threading.Lock()   # B-1632: dos arranques a la vez no se pisan; un fallo tardío no borra un True
 
 
 def _arranque_linux(argv, confinar):
@@ -165,23 +167,31 @@ def _arranque_linux(argv, confinar):
     previo = _SONDEOS_LINUX.get(clave)
     if previo is not True and (previo is None or time.monotonic() - previo[0] > _REPETIR_SONDEO_S):
         sondeo = [comando[0], "--sondeo-anfitrion"] if frozen else [comando[0], "-c", "import omnicad.sdk_anfitrion"]   # B-1328
-        prueba = aislamiento.envolver_python(trabajo, sondeo,
-                                             [str(p) for p in lecturas], pythonpath)
         motivo = None       # B-1585: el motivo llega al registro y a get_plugin_permissions; no se calla
-        try:
-            r = subprocess.run(prueba, capture_output=True, timeout=30)
-            if r.returncode:
-                ultima = (r.stderr.decode("utf-8", "replace").strip().splitlines() or ["sin mensaje"])[-1]
-                motivo = f"salió con {r.returncode}: {ultima[:200]}"
-        except subprocess.TimeoutExpired:
-            motivo = "tardó más de 30 s"
-        except (OSError, subprocess.SubprocessError) as exc:
-            motivo = str(exc)[:200]
-        previo = _SONDEOS_LINUX[clave] = True if motivo is None else (time.monotonic(), motivo)
+        # B-1631: el resultado vale para TODOS los plugins, así que el sondeo corre en una carpeta propia, nueva y vacía,
+        # nunca en la de un plugin: un `omnicad.py` o un `.aislamiento` que deje uno no puede hacerlo fallar y soltar a los demás.
+        with tempfile.TemporaryDirectory(prefix=".sondeo-", dir=trabajo.parent, ignore_cleanup_errors=True) as vacia:
+            prueba = aislamiento.envolver_python(vacia, sondeo, [str(p) for p in lecturas], pythonpath)
+            try:
+                r = subprocess.run(prueba, capture_output=True, timeout=30)
+                if r.returncode:
+                    ultima = (r.stderr.decode("utf-8", "replace").strip().splitlines() or ["sin mensaje"])[-1]
+                    motivo = f"salió con {r.returncode}: {ultima[:200]}"
+            except subprocess.TimeoutExpired:
+                motivo = "tardó más de 30 s"
+            except (OSError, subprocess.SubprocessError) as exc:
+                motivo = str(exc)[:200]
+        with _CERROJO_SONDEOS:
+            if _SONDEOS_LINUX.get(clave) is not True:     # otro arranque ya probó que anda: un fallo de este no lo pisa
+                _SONDEOS_LINUX[clave] = True if motivo is None else (time.monotonic(), motivo)
+            previo = _SONDEOS_LINUX[clave]
     if previo is not True:
         raise OSError(f"el intérprete no arranca dentro del aislamiento ({previo[1]})")
-    # Después del sondeo: este dejó `.aislamiento` en la carpeta y el lanzador exige su raíz vacía (B-1294).
+    # `envolver_python` quita la `.aislamiento` vacía que dejó el arranque anterior (B-1294). Si sigue ahí es que algo
+    # la ocupó (un plugin que quiere que el lanzador falle): se rechaza el arranque, nunca se suelta el aislamiento (B-1631).
     envuelto = aislamiento.envolver_python(trabajo, comando, [str(p) for p in lecturas], pythonpath)
+    if os.path.lexists(trabajo / ".aislamiento"):
+        raise ErrorPlugin(f"«{confinar['nombre']}» no se lanza: su carpeta de trabajo tiene una «.aislamiento» ocupada")
     return envuelto, trabajo
 
 
