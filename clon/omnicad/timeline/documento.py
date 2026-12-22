@@ -1538,6 +1538,8 @@ class Documento:
                     datos = dict(datos, perfiles_diferidos=False)   # FL-31: reintento por el camino BREP
                 return _leer_calculo(aislado.correr_json(tarea, datos, aislado.TOPE_PREVUELO_PARAMETROS, esperar))
         except (aislado.TareaAislada, ValueError, ErrorGeometria, OSError) as e:
+            if isinstance(e, aislado.LecturaColgada):     # B-1863: el aviso solo, en un renglón
+                raise ErrorDocumento("El lector no terminó de leerlo y se cortó.") from e
             if isinstance(e, (PermissionError, aislado.ArchivoTrabado)) or isinstance(e.__cause__, PermissionError):
                 raise ErrorDocumento("No se pudo calcular: un archivo temporal estaba ocupado. Probá de nuevo.") from e
             if isinstance(e, OSError) or isinstance(e.__cause__, OSError):     # B-562 (regla 14): sin la ruta

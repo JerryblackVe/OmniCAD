@@ -422,7 +422,7 @@ def preparar_ayudantes(mallar):
         carpeta = Path(tempfile.mkdtemp(prefix="omnicad_mallas_"))
         try:
             hijo = subprocess.Popen(aislado._comando("mallar", carpeta), cwd=aislado._RAIZ, stdin=subprocess.PIPE,
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                    stdout=aislado.SALIDA_VIDA, stderr=subprocess.DEVNULL,
                                     creationflags=aislado._SIN_VENTANA, env=aislado._entorno_hijo())
         except OSError:
             shutil.rmtree(carpeta, ignore_errors=True)
@@ -436,9 +436,9 @@ def soltar_ayudantes():
     while _ayudantes:
         hijo, carpeta = _ayudantes.pop()
         hijo.kill()
-        with contextlib.suppress(OSError):
-            hijo.stdin.close()
         hijo.wait()
+        with contextlib.suppress(OSError):
+            aislado._cerrar_tuberias(hijo)
         shutil.rmtree(carpeta, ignore_errors=True)
 
 

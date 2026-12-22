@@ -23,7 +23,10 @@ import json
 import math
 import os
 import queue
+import select
 import shutil
+import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -37,6 +40,9 @@ from . import intercambio
 
 _RAIZ = Path(__file__).resolve().parents[2]      # la carpeta que contiene el paquete `omnicad`
 _SIN_VENTANA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+# B-1880: la salida estándar de un hijo en Linux es una tubería que nadie usa: al cerrarla el sistema, avisa que el padre
+# murió (`atarse_al_padre`).
+SALIDA_VIDA = subprocess.PIPE if sys.platform.startswith("linux") else subprocess.DEVNULL
 UMBRAL_PREVUELO_PARAMETROS = 60       # pasos no suprimidos anteriores al marcador
 UMBRAL_COSTO_AISLAR_S = 0.5           # B-331: aunque haya menos pasos, si recalcular desde el cambio tarda más de esto (suma de lo que tardó cada paso)
 TOPE_PREVUELO_PARAMETROS = 900        # segundos, incluida la reconstrucción del documento
@@ -114,6 +120,10 @@ def _leer_errores(ruta):
 
 class TiempoAgotado(TareaAislada):
     """El hijo pasó el tope y se lo mató."""
+
+
+class LecturaColgada(TiempoAgotado):
+    """B-1863: el lector de OpenCascade pasó su plazo y el hijo se terminó solo (`intercambio._con_plazo`)."""
 
 
 class CaidaNativa(TareaAislada):
@@ -576,7 +586,7 @@ def pedidos_del_padre():
     """Las líneas de la entrada estándar. B-396: un hilo las lee y, cuando el padre la cierra o muere (el sistema la
     cierra), termina el proceso aunque haya un cálculo en curso: antes un hijo huérfano seguía horas al 100 % de CPU.
     Vale en Windows también: el python.exe del venv le pasa al hijo real la misma tubería.
-    shortcut: una sola llamada al kernel que no suelta el GIL demora la salida hasta que vuelve."""
+    Con una llamada del kernel que no suelta el GIL este hilo no corre: de eso se ocupa `atarse_al_padre`."""
     cola = queue.SimpleQueue()
 
     def leer():
@@ -599,6 +609,47 @@ def pedidos_del_padre():
     threading.Thread(target=leer, name="omnicad_padre", daemon=True).start()
     while True:
         yield cola.get()
+
+
+def atarse_al_padre():
+    """B-1880: este proceso muere con su padre aunque esté dentro de una llamada del kernel que no suelta el GIL (ahí el
+    hilo de `pedidos_del_padre` no llega a correr: un STEP dañado giraba horas). Lo hace el sistema operativo, sin Python.
+    Solo para un hijo recién arrancado: toca su salida estándar.
+    Linux: la salida estándar es la tubería `SALIDA_VIDA`; al cerrarse la punta del padre el núcleo manda SIGKILL. No es
+    PR_SET_PDEATHSIG, que salta cuando termina el HILO que abrió el proceso, no el padre.
+    Windows: el grupo de hilos del sistema espera al padre (`OMNICAD_PADRE`; el del sistema es el lanzador del venv) y
+    llama a TerminateProcess.
+    shortcut: macOS no tiene ninguno de los dos; allá queda solo el hilo."""
+    if sys.platform == "win32":
+        padre = os.environ.get("OMNICAD_PADRE")
+        if not padre:
+            return
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.WinDLL("kernel32")
+        k32.OpenProcess.restype = wintypes.HANDLE
+        k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        k32.RegisterWaitForSingleObject.argtypes = [ctypes.POINTER(wintypes.HANDLE), wintypes.HANDLE, ctypes.c_void_p,
+                                                    ctypes.c_void_p, wintypes.ULONG, wintypes.ULONG]
+        manija = k32.OpenProcess(0x00100000, False, int(padre))     # SYNCHRONIZE
+        if manija:
+            # El aviso llama f(contexto, venció): calza con TerminateProcess(proceso, código), y -1 es «este proceso»
+            k32.RegisterWaitForSingleObject(ctypes.byref(wintypes.HANDLE()), manija,
+                                            ctypes.cast(k32.TerminateProcess, ctypes.c_void_p), ctypes.c_void_p(-1),
+                                            0xFFFFFFFF, 0x8)         # sin plazo, una sola vez
+    elif sys.platform.startswith("linux") and stat.S_ISFIFO(os.fstat(1).st_mode):
+        import fcntl
+        vida = os.dup(1)        # no se hereda: los nietos no la retienen
+        nulo = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(nulo, 1)        # lo que alguien imprima va a la nada: nadie lee la tubería
+        os.close(nulo)
+        fcntl.fcntl(vida, fcntl.F_SETOWN, os.getpid())
+        fcntl.fcntl(vida, fcntl.F_SETSIG, signal.SIGKILL)
+        fcntl.fcntl(vida, fcntl.F_SETFL, fcntl.fcntl(vida, fcntl.F_GETFL) | os.O_ASYNC)
+        cerrada = select.poll()
+        cerrada.register(vida, 0)
+        if cerrada.poll(0):     # el padre murió antes de armar el aviso
+            os._exit(0)
 
 
 def avanzar(hechos, total):
@@ -724,7 +775,15 @@ def _entorno_hijo():
     entorno = os.environ.copy()
     entorno.setdefault("OPENBLAS_NUM_THREADS", "1")
     entorno.setdefault("OMP_NUM_THREADS", "1")
+    entorno["OMNICAD_PADRE"] = str(os.getpid())     # B-1880
     return entorno
+
+
+def _cerrar_tuberias(proceso):
+    """Las puntas del padre de un hijo ya recogido (antes, cerrar la salida lo mataría: `SALIDA_VIDA`)."""
+    if proceso.stdout is not None:
+        proceso.stdout.close()
+    proceso.stdin.close()     # última: con un hijo ya muerto puede fallar al vaciar lo que quedó escrito
 
 
 def _comando(tarea, carpeta):
@@ -856,7 +915,7 @@ class _Trabajador:
         try:
             self.errores = (self.carpeta / "errores.txt").open("wb")
             self.proceso = subprocess.Popen(_comando("trabajador", self.carpeta), bufsize=0, cwd=_RAIZ,
-                                            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=self.errores,
+                                            stdin=subprocess.PIPE, stdout=SALIDA_VIDA, stderr=self.errores,
                                             creationflags=_SIN_VENTANA | baja, env=_entorno_hijo())
         except (OSError, ValueError) as e:
             self.cerrar()
@@ -998,7 +1057,7 @@ class _Trabajador:
     def _limpiar(self):
         if self.proceso is not None:
             self.proceso.wait()
-            self.proceso.stdin.close()
+            _cerrar_tuberias(self.proceso)
         if hasattr(self, "errores"):
             self.errores.close()
             try:            # Windows: el python que abre el lanzador del venv tarda en soltarlo y la carpeta quedaba
@@ -1283,7 +1342,7 @@ class CalculoPendiente:
                    newline="\n")
         self.errores = (self.carpeta / "errores.txt").open("wb")
         self.proceso = subprocess.Popen(_comando(self.tarea, self.carpeta), cwd=_RAIZ, bufsize=0,
-                                        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                                        stdin=subprocess.PIPE, stdout=SALIDA_VIDA,
                                         stderr=self.errores, creationflags=_SIN_VENTANA |
                                         getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0), env=_entorno_hijo())
         self.proceso.stdin.write(b"\n")
@@ -1350,7 +1409,7 @@ class CalculoPendiente:
             self.proceso.kill()
             self.proceso.wait()
         if self.proceso is not None:
-            self.proceso.stdin.close()
+            _cerrar_tuberias(self.proceso)
         if hasattr(self, "errores"):
             self.errores.close()
         if self.temporal is not None:
@@ -1410,6 +1469,8 @@ def _ejecutar(comando, tope, esperar):
 
 def _caida(codigo, errores):
     """La excepción de un hijo que terminó sin resultado. `errores`: lo que dejó en stderr."""
+    if b"Timeout (0:" in (errores or b""):       # lo escribe el reloj de `intercambio._con_plazo` antes de salir
+        return LecturaColgada("el lector no terminó de leerlo y se cortó")
     if codigo < 0 or codigo >= 0x80000000:
         # B-48: caída nativa del kernel (p. ej. 0xC0000005 en TKernel). Acá llega como error en español
         # y la app sigue viva; sin el proceso aparte mataba a todo el programa.
@@ -1449,4 +1510,5 @@ def _correr(tarea, tope, args, forma=None, esperar=None):
 
 
 if __name__ == "__main__":
+    atarse_al_padre()
     sys.exit(principal(sys.argv[1:]))

@@ -2,6 +2,7 @@
 """Lectura/escritura STEP, IGES y BREP a nivel kernel (la capa io_archivos los usa para archivos de usuario)."""
 import contextlib
 import ctypes
+import faulthandler
 import hashlib
 import io
 import os
@@ -112,6 +113,36 @@ def escribir_step_estructura(cuerpos, componentes, ruta, nombre="Diseño"):
         raise ErrorGeometria(f"No se pudo escribir el archivo STEP: {ruta}")
 
 
+# B-1863: con un STEP alterado el lector de OpenCascade a veces no vuelve (horas al 100 % de CPU). Lecturas válidas
+# medidas: 0,23 a 0,35 s/MB (5, 42 y 175 MB); el plazo por MB deja 9 veces eso, y el mínimo cubre una pieza chica pero
+# difícil (una varilla roscada de la impresora gasta ~7 s).
+PLAZO_LECTURA = 60          # s
+PLAZO_LECTURA_MB = 3        # s por MB
+
+
+def plazo_lectura(ruta):
+    """Segundos que puede tardar la lectura de `ruta` antes de darla por colgada."""
+    return PLAZO_LECTURA + PLAZO_LECTURA_MB * (os.path.getsize(ruta) if os.path.isfile(ruta) else 0) / 1e6
+
+
+@contextlib.contextmanager
+def _con_plazo(ruta):
+    """En un proceso aparte, lo termina si la lectura de `ruta` pasa su plazo: el reloj es un hilo en C, no necesita el
+    GIL, y `aislado._caida` lo reconoce. En el proceso de la app no corta: ahí el ensayo ya leyó el archivo."""
+    from . import aislado     # perezoso: aislado importa intercambio
+
+    if not aislado.EN_HIJO:
+        yield
+        return
+    # sin salida de errores no hay reloj: queda el tope de quien pidió la lectura
+    with contextlib.suppress(OSError, RuntimeError, ValueError):
+        faulthandler.dump_traceback_later(plazo_lectura(ruta), exit=True, file=2)
+    try:
+        yield
+    finally:
+        faulthandler.cancel_dump_traceback_later()
+
+
 def _comprobar_lectura(ruta, formato):
     """Ensaya la lectura completa en el hijo antes de exponer la app a un archivo ajeno (B-160)."""
     from . import aislado     # perezoso: aislado importa intercambio
@@ -129,10 +160,11 @@ def _leer_control(ruta, clase, formato):
     """Lectura STEP/IGES con el lector de control de OpenCascade (misma mecánica, cambia la clase y el formato)."""
     _comprobar_lectura(ruta, formato)
     r = clase()
-    if r.ReadFile(str(ruta)) != IFSelect_RetDone:
-        raise ErrorGeometria(f"No se pudo leer el archivo {formato}: {ruta}")
-    r.TransferRoots()
-    forma = r.OneShape()
+    with _con_plazo(ruta):
+        if r.ReadFile(str(ruta)) != IFSelect_RetDone:
+            raise ErrorGeometria(f"No se pudo leer el archivo {formato}: {ruta}")
+        r.TransferRoots()
+        forma = r.OneShape()
     if forma is None or forma.IsNull():
         raise ErrorGeometria(f"El archivo {formato} no contiene geometría.")
     return forma
@@ -284,8 +316,9 @@ def leer_step_estructura(ruta):
     r = STEPCAFControl_Reader()
     r.SetNameMode(True)
     r.SetColorMode(True)
-    if r.ReadFile(str(ruta)) != IFSelect_RetDone or not r.Transfer(doc):
-        raise ErrorGeometria(f"No se pudo leer el archivo STEP: {ruta}")
+    with _con_plazo(ruta):
+        if r.ReadFile(str(ruta)) != IFSelect_RetDone or not r.Transfer(doc):
+            raise ErrorGeometria(f"No se pudo leer el archivo STEP: {ruta}")
     herramienta = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
     try:
         with open(ruta, encoding="utf-8", errors="replace") as f:
@@ -677,14 +710,15 @@ def ubicada(forma, valores, orientacion):
 def traducir_parte_step(ruta, reps):
     """Los sólidos de una parte de `partir_step`, traducidos como el lector completo, o None."""
     lector, propios_todos = STEPControl_Reader(), []
-    if lector.ReadFile(str(ruta)) != IFSelect_RetDone:
-        return None
-    for i, lista in enumerate(reps, 1):
-        antes = lector.NbShapes()
-        if not lector.TransferOne(i) or lector.NbShapes() != antes + 1:
+    with _con_plazo(ruta):
+        if lector.ReadFile(str(ruta)) != IFSelect_RetDone:
             return None
-        propios = solidos(lector.Shape(lector.NbShapes()))
-        if len(propios) != len(lista) or not all(s.Location().IsIdentity() for s in propios):
-            return None
-        propios_todos += propios
+        for i, lista in enumerate(reps, 1):
+            antes = lector.NbShapes()
+            if not lector.TransferOne(i) or lector.NbShapes() != antes + 1:
+                return None
+            propios = solidos(lector.Shape(lector.NbShapes()))
+            if len(propios) != len(lista) or not all(s.Location().IsIdentity() for s in propios):
+                return None
+            propios_todos += propios
     return propios_todos
