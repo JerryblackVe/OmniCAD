@@ -139,8 +139,8 @@ class LienzoCrearMixin:
                     or self.fase not in (None, "seleccion"))
 
     def aceptar_herramienta(self):
-        """«Aceptar» del menú radial: con una tarjeta abierta acepta lo armado, como su botón (H93; si falta algo, avisa
-        y sigue abierta); en las demás herramientas, sale."""
+        """«Aceptar» del menú radial: con una tarjeta abierta acepta lo armado, como su botón; con una figura a medias la
+        termina como Enter y sale (H93). Si falta algo, avisa y sigue ahí sin borrar nada."""
         h = self.herramienta
         if h in PATRON:
             self.patron.aceptar()
@@ -150,8 +150,28 @@ class LienzoCrearMixin:
             self.aceptar_simetria()
         elif self._hay_tarjeta_proyeccion():
             self.aceptar_proyeccion()
-        else:
-            self.set_herramienta("seleccionar")
+        elif self._terminar_a_medias():
+            if self.clics and not self._linea_previa() or self.picks and h == "circulo_2t":
+                self.mensaje.emit("Faltan puntos: seguí marcando o apretá Esc.")
+            else:                               # nada a medias (la cadena de líneas ya está dibujada)
+                self.set_herramienta("seleccionar")
+
+    def _terminar_a_medias(self):
+        """Lo que Enter terminaría: la caja de valor abierta, la spline, el comando de plugin o lo tecleado en las cajas.
+        False si no se pudo (ya avisó) y hay que quedarse en la herramienta."""
+        h = self.herramienta
+        if self.entrada is not None:
+            self.entrada.aceptado.emit([c.text().strip() for c in self.entrada.campos])
+            return self.entrada is None
+        if boceto_plugins.confirmable(self) and self.clics:
+            return boceto_plugins.terminar(self, h)
+        elif h in SPLINES and len(self.clics) >= 2:
+            return self._terminar_spline() is not None
+        elif any(c in self._bloqueos for c in self._claves_vivas()):
+            antes = set(self.b.curvas)
+            self._confirmar_vivo()
+            return set(self.b.curvas) != antes
+        return True
 
     def cancelar(self):
         """Esc y clic derecho sin arrastrar: si hay algo a medias lo corta y la herramienta sigue; si no, sale de la

@@ -67,13 +67,15 @@ def _restringe(lienzo):
 
 
 def terminar(lienzo, h):
-    """Enter o doble clic: confirma un comando de puntos libres o uno con asas que está esperando."""
+    """Enter o doble clic: confirma un comando de puntos libres o uno con asas que está esperando. False si no se pudo."""
     if not lienzo.clics:
-        return
+        return True
+    ok = aplicar(lienzo, h, [xy for _pid, xy in lienzo.clics])
     # con asas, lo que no se pudo (conflicto o valor inválido) queda puesto para corregirlo
-    if aplicar(lienzo, h, [xy for _pid, xy in lienzo.clics]) or BOCETOS[h].asas is None:
+    if ok or BOCETOS[h].asas is None:
         lienzo.clics = []
     lienzo.update()
+    return ok
 
 
 def _completo(lienzo, d):
