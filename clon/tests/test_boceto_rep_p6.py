@@ -230,6 +230,13 @@ def test_h91_con_solo_puntos_o_solo_3d_no_pide_elegir_una_herramienta(ventana):
     assert _estado(ventana).text() == "Elegí una herramienta para empezar."
 
 
+# ------------------------------------------------------------ H94, H95 y H127
+def test_h94_que_choca_esta_en_el_menu_de_restricciones():
+    from omnicad.ui.cinta_boceto import GRUPOS_BOCETO
+    menu = next(items for nombre, _a_la_vista, items in GRUPOS_BOCETO if nombre == "RESTRICCIONES")
+    assert "sk_conflictos" in repr(menu)
+
+
 def test_h95_los_archivos_del_boceto_no_traen_colores_sueltos():
     ui = Path(__file__).resolve().parents[1] / "omnicad" / "ui"
     sueltos = {}

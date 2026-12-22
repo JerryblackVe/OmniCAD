@@ -46,5 +46,5 @@ GRUPOS_BOCETO = [
     ("RESTRICCIONES", ["sk_autorestringir"] + [f"sk_{r}" for r in _RESTR[:-1]],     # a la vista: Autorestringir + las 12 de Fusion (P-187)
      # las 12 de Fusion, y aparte (SEP) la propia de OmniCAD: el polígono regular que crean las herramientas de polígono
      [_i("", f"sk_{r}") for r in _RESTR[:-1]] + [SEP, _i("", "sk_r_poligono"), SEP, _i("", "sk_autorestringir"),
-      _i("", "sk_autorestringir_referencia")]),
+      _i("", "sk_autorestringir_referencia"), SEP, _i("Qué choca", "sk_conflictos")]),
 ]
