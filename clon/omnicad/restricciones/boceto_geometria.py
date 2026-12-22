@@ -316,6 +316,7 @@ def _derivada_quintica(Q, ub, nudos, n, p, escala, Z, lu):
     """P-185b: dP[r, c] (n × 2), derivada de los polos de la quíntica sin manijas respecto de la coordenada c de la fila
     r de Q. Derivada implícita del sistema de Lagrange K·z = D: K·dz = [−dAᵀλ; dB − dA·P], con dA = N'(u)·du (los
     parámetros por cuerda se mueven con cada punto) y la misma factorización para todas las columnas."""
+    from scipy import sparse
     m = len(Q) - 1
     Qa = np.asarray(Q, dtype=float)
     dif = Qa[1:] - Qa[:-1]
@@ -331,21 +332,27 @@ def _derivada_quintica(Q, ub, nudos, n, p, escala, Z, lu):
     du = np.zeros((m + 1, m + 1, 2))                        # d u_j / d Q[r, c]
     du[1:] = (dS - u * dS[-1]) / T
     du[m] = 0.0                                             # `parametros_cuerda` fija la última en 1
-    N1 = np.zeros((m + 1, n))
+    fj, cj, vj = [], [], []                                 # B-1510: N1 es de banda (p + 1 por fila): dispersa, no m × n densa
     for j, uj in enumerate(ub):
         k = _tramo(nudos, p, n - 1, uj)
-        N1[j, k - p:k + 1] = _base_derivada(nudos, p, uj, k, 1)
-    N1 *= escala
+        fj += [j] * (p + 1)
+        cj += range(k - p, k + 1)
+        vj += list(_base_derivada(nudos, p, uj, k, 1))
+    N1 = sparse.diags(escala[:, 0]) @ sparse.csr_matrix((vj, (fj, cj)), shape=(m + 1, n))
     P, lam = Z[:n], Z[n:n + m + 1]
     NP = N1 @ P
     DU = du.reshape(m + 1, -1).T                            # (fila r · coordenada c) × u_j
     rhs = np.zeros((len(Z), DU.shape[0], 2))
-    rhs[:n] = -np.einsum("jk,qj,jc->kqc", N1, DU, lam)
+    for c in (0, 1):                                        # N1ᵀ·(DU·λ_c) por columna, con N1 dispersa
+        rhs[:n, :, c] = -(N1.T @ (DU.T * lam[:, c:c + 1]))
     rhs[n:n + m + 1] = -np.einsum("qj,jc->jqc", DU, NP)
     q = np.arange(DU.shape[0])
     rhs[n + q // 2, q, q % 2] += escala[q // 2, 0]           # dB: el punto movido
     dZ = lu.solve(rhs.reshape(len(Z), -1)).reshape(len(Z), -1, 2)
     return dZ[:n].transpose(1, 0, 2).reshape(m + 1, 2, n, 2)
+
+
+MAX_PUNTOS_SENSIBILIDAD = 800   # B-1510: dP es densa (≈ 160·m² bytes: 800 pts ≈ 260 MB, 2000 ≈ 1,7 GB); más allá, que reinterpole
 
 
 def sensibilidad_spline(puntos, cerrada=False):
@@ -358,6 +365,8 @@ def sensibilidad_spline(puntos, cerrada=False):
         Q = Q + [Q[0]]
     if len(Q) < 2:
         raise ErrorBoceto("Una spline necesita al menos dos puntos.")
+    if len(Q) > MAX_PUNTOS_SENSIBILIDAD:
+        raise ErrorBoceto("Spline demasiado larga para la vía rápida.")
     polos, nudos, p, dP = _quintica_fusion(Q, cerrar, None, sensible=True)
     if cerrar:                                              # el último es el primero repetido
         dP = np.concatenate([dP[:1] + dP[-1:], dP[1:-1]])

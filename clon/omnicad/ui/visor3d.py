@@ -590,7 +590,8 @@ def polilineas_boceto(boceto_resuelto, proyectadas=True):
     # P-123: cada redibujo volvía a muestrear todas las splines (377 del texto de un SVG: ~65 ms por boceto). Las copias
     # del estado comparten el boceto resuelto: se guarda en él, con las primitivas y el plano como clave.
     mapa = getattr(boceto_resuelto, "mapa", None)
-    clave = (prims, tuple(pl.origen), tuple(pl.u), tuple(pl.normal), None if mapa is None else mapa.radio)
+    caja = getattr(boceto_resuelto, "caja_hoja", None) if mapa is not None else None
+    clave = (prims, tuple(pl.origen), tuple(pl.u), tuple(pl.normal), None if mapa is None else mapa.radio, caja)
     guardada = getattr(boceto_resuelto, "_polilineas", None)
     if guardada is not None and guardada[0] == clave:
         salida = list(guardada[1])
@@ -599,7 +600,10 @@ def polilineas_boceto(boceto_resuelto, proyectadas=True):
         for prim in prims:
             uv = muestrear_primitiva(prim)
             if len(uv) >= 2:
-                salida.append(_polilinea_en_plano(pl, uv, mapa))
+                # B-1521: lo que sale de la hoja de la cara no se dibuja (como el relleno), ni lo encuadra
+                from ..nucleo.envolver import recortar_polilinea
+                for tramo in (recortar_polilinea(uv, caja) if caja is not None else [uv]):
+                    salida.append(_polilinea_en_plano(pl, tramo, mapa))
         boceto_resuelto._polilineas = (clave, tuple(salida))
     if any(boceto_resuelto.boceto.geo3d.values()):          # Boceto 3D
         from ..restricciones import boceto3d
