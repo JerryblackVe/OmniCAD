@@ -7,9 +7,10 @@ import random
 import time
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 
-from omnicad import api
+from omnicad import api, nativo
 from omnicad.restricciones import Boceto, auto_restringir, boceto3d, objetos, resolver, solver
 from omnicad.restricciones.solver import grados_de_libertad, restricciones_redundantes
 from omnicad.restricciones.boceto import ErrorBoceto, Linea, Texto, intersecciones
@@ -569,6 +570,94 @@ def test_h56_el_jacobiano_no_repite_los_residuos():
     with patch.object(sis, "residuos", wraps=sis.residuos) as residuos:
         solver._jacobiano(sis, sis.x0)
     assert residuos.call_count == 0
+
+
+# ------------------------------------------------------------ H56: las copias de patrón van por la cinta de Rust
+def _con_patrones():
+    """Rectángulo con una esquina ya redondeada (paso anterior), patrón circular de un círculo, patrón rectangular de una
+    de sus copias (copia de copia), tangencia y cotas."""
+    b = Boceto()
+    lados = [b.agregar_linea(p, q) for p, q in (((0, 0), (40, 0)), ((40, 0), (40, 30)), ((40, 30), (0, 30)),
+                                                ((0, 30), (0, 0)))]
+    b.agregar_restriccion("horizontal", [lados[0]])
+    b.empalme(lados[0], lados[1], 4)
+    circulo = b.agregar_circulo((60, 10), 5)
+    copias = b.patron_circular([circulo], (55, 40), 6)
+    b.patron_circular([circulo], b.agregar_punto(80, 10), 3)          # con punto de centro
+    otras = b.patron_rectangular([copias[1]], 3, 40)
+    linea = b.agregar_linea((50, 4.5), (75, 5.5))
+    b.agregar_restriccion("tangente", [linea, copias[0]])            # términos que leen copias
+    b.agregar_cota("distancia", [b.curvas[copias[2]].centro, b.curvas[otras[0]].centro], "70")
+    cota = b.agregar_cota("radio", [circulo], "5")
+    b.agregar_cota("distancia", [lados[2]], "40")
+    _resolver_cotas(b)
+    b.cotas[cota].expresion = "6.5"
+    return b
+
+
+def _sistema(b):
+    return solver._Sistema(b, {k: float(c.expresion) for k, c in b.cotas.items()}, fusionar=True, derivar=True)
+
+
+def _con_cinta():
+    try:                                        # un `_rs` viejo no acepta la lista de copias
+        nativo.disponible().CintaBoceto([], [], [], [], 0, [])
+    except (AttributeError, TypeError):
+        pytest.skip("omnicad._rs sin compilar o viejo: hay que recompilar")
+    sis = _sistema(_con_patrones())
+    assert sis._cinta is not None
+    return sis
+
+
+def test_h56_la_cinta_con_copias_da_lo_mismo_bit_a_bit_que_python(monkeypatch):
+    monkeypatch.delenv("OMNICAD_SIN_RUST", raising=False)
+    sis = _con_cinta()
+    assert any(r.entidades[0] in sis.deriva for r in sis.deriva.values()) and sis._copias   # copias de copias, leídas
+    x = sis.x0 + np.random.default_rng(56).normal(0, 0.3, len(sis.x0))
+    reg = solver._QuietasCopias(sis, sis.x0)
+    assert reg._cinta is not None
+    rust = [sis.residuos(x), solver._jacobiano(sis, x), reg.residuos(x), solver._jacobiano(reg, x)]
+    sis._cinta = reg._cinta = None
+    python = [sis.residuos(x), solver._jacobiano(sis, x), reg.residuos(x), solver._jacobiano(reg, x)]
+    for r, p in zip(rust, python, strict=True):
+        np.testing.assert_array_equal(r, p)
+
+
+def _puntos(b):
+    return [(p.x, p.y) for _, p in sorted(b.puntos.items())]
+
+
+def test_h56_resolver_da_lo_mismo_con_y_sin_rust(monkeypatch):
+    monkeypatch.delenv("OMNICAD_SIN_RUST", raising=False)
+    _con_cinta()
+    con = _con_patrones()
+    _resolver_cotas(con)
+    monkeypatch.setenv("OMNICAD_SIN_RUST", "1")
+    sin = _con_patrones()
+    assert _sistema(sin)._cinta is None
+    _resolver_cotas(sin)
+    assert np.array(_puntos(con)) == pytest.approx(np.array(_puntos(sin)), abs=1e-9)
+
+
+def test_h56_un_rs_viejo_cae_a_python_sin_error(monkeypatch):
+    """El `_rs` de antes no acepta las copias (5 argumentos): el boceto se resuelve igual, en Python."""
+    real = getattr(nativo.disponible(), "CintaBoceto", None)
+
+    class Viejo:
+        def __getattr__(self, nombre):
+            return getattr(nativo._rs, nombre)
+
+        def CintaBoceto(self, tipos, ops, ks, fijos, n):
+            return real(tipos, ops, ks, fijos, n)
+
+    monkeypatch.delenv("OMNICAD_SIN_RUST", raising=False)
+    if real is None:
+        pytest.skip("omnicad._rs sin compilar")
+    monkeypatch.setattr(nativo, "disponible", lambda: Viejo())
+    b = _con_patrones()
+    sis = _sistema(b)
+    assert sis._cinta is None and solver._QuietasCopias(sis, sis.x0)._cinta is None
+    _resolver_cotas(b)
 
 
 # ------------------------------------------------------------ B-1674: cambiar el ancho de una ranura de arco
