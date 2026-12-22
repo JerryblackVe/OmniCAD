@@ -1133,6 +1133,10 @@ def construir_plugin(host):
         if atributo not in ATRIBUTOS_PLUGIN:
             raise ErrorPlugin(f"El plugin declaró un atributo que no existe: {atributo}")
         setattr(plugin, atributo, valor)
+    if len(plugin._preferencias) > sdk._TOPE_CLAVES_PREFERENCIAS or not all(     # el manifiesto lo arma el hijo
+            type(d) in (bool, str) or (type(d) in (int, float) and -sdk._TOPE_NUMERO <= d <= sdk._TOPE_NUMERO)
+            for _etiqueta, d, _ayuda in plugin._preferencias.values()):
+        raise ErrorPlugin("El plugin declaró preferencias fuera de los topes")
     plugin._herramientas = {
         nombre: (descripcion, modifica, _funcion_sombra(host, m["herr"][nombre], m["firmas"][nombre]))
         for nombre, (descripcion, modifica, _f) in plugin._herramientas.items()}

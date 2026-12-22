@@ -64,3 +64,15 @@ def test_el_pedido_del_plugin_aislado_exige_el_permiso_datos():
     clase = next(c for c in vars(sdk_proceso).values() if isinstance(c, type) and "_servir" in vars(c))
     with pytest.raises(sdk_proceso.PermisoDenegado):
         clase._servir(SinPermiso(), "guardar_preferencias", {"v": {}})
+
+
+@pytest.mark.parametrize("defecto", [10 ** 12, float("nan"), None], ids=["grande", "nan", "otro_tipo"])
+def test_un_manifiesto_con_un_defecto_desmedido_no_carga(defecto):
+    class Host:
+        clases = []
+        manifiesto = {"version_api": 2, "sdk_minimo": "1.85", "descripcion": "x", "clases": [], "vistas": {}, "rapidas": [],
+                      "estado": sdk_proceso.codec.codificar({"_preferencias": {"n": ("N", defecto, "")}})}
+        _asa = identidad = None
+
+    with pytest.raises(sdk_proceso.ErrorPlugin, match="topes"):
+        sdk_proceso.construir_plugin(Host())

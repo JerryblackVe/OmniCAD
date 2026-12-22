@@ -549,10 +549,10 @@ def _leer_preferencias(estricto=False):
     return {}
 
 
-def preferencias_de(nombre):
+def preferencias_de(nombre, todas=None):
     """{clave: valor} de un plugin cargado: lo guardado si sigue siendo válido, si no el valor por defecto."""
     plugin = _cargado(nombre)
-    guardadas = _leer_preferencias().get(nombre)
+    guardadas = (_leer_preferencias() if todas is None else todas).get(nombre)
     guardadas = guardadas if isinstance(guardadas, dict) else {}
     resultado = {}
     for clave, (_etiqueta, defecto, _ayuda) in plugin._preferencias.items():
@@ -585,22 +585,22 @@ def guardar_preferencias(nombre, valores):
     plugin = _cargado(nombre)
     if not isinstance(valores, dict):
         raise ValueError("Las preferencias van como {clave: valor}")
-    nuevas = preferencias_de(nombre)
-    for clave, valor in valores.items():
-        if clave not in plugin._preferencias:
-            raise ValueError(f"El plugin {nombre} no tiene la preferencia «{clave}»; tiene: "
-                             f"{', '.join(plugin._preferencias) or 'ninguna'}")
-        defecto, extra = plugin._preferencias[clave][1], plugin._pref_tipos.get(clave)
-        if extra and extra["tipo"] == "secreto" and valor == MASCARA_SECRETO:
-            continue      # lo que mostraron las pantallas y la API en lugar del secreto: no lo pisa
-        try:
-            nuevas[clave] = _valor_preferencia(defecto, valor, extra)
-        except ValueError:
-            raise ValueError(_esperaba(clave, defecto, extra)) from None
-    if len(json.dumps(nuevas, indent=2)) > _TOPE_PREFERENCIAS_PLUGIN:
-        raise ValueError(f"Las preferencias de {nombre} pasan de {_TOPE_PREFERENCIAS_PLUGIN // 1024} KB")
-    with _CERROJO_PREFERENCIAS:      # leer, cambiar y escribir sin que otro plugin se meta en el medio
+    with _CERROJO_PREFERENCIAS:      # leer, cambiar y escribir sin que otro guardado se meta en el medio
         todas = _leer_preferencias(estricto=True)
+        nuevas = preferencias_de(nombre, todas)
+        for clave, valor in valores.items():
+            if clave not in plugin._preferencias:
+                raise ValueError(f"El plugin {nombre} no tiene la preferencia «{clave}»; tiene: "
+                                 f"{', '.join(plugin._preferencias) or 'ninguna'}")
+            defecto, extra = plugin._preferencias[clave][1], plugin._pref_tipos.get(clave)
+            if extra and extra["tipo"] == "secreto" and valor == MASCARA_SECRETO:
+                continue      # lo que mostraron las pantallas y la API en lugar del secreto: no lo pisa
+            try:
+                nuevas[clave] = _valor_preferencia(defecto, valor, extra)
+            except ValueError:
+                raise ValueError(_esperaba(clave, defecto, extra)) from None
+        if len(json.dumps(nuevas, indent=2)) > _TOPE_PREFERENCIAS_PLUGIN:
+            raise ValueError(f"Las preferencias de {nombre} pasan de {_TOPE_PREFERENCIAS_PLUGIN // 1024} KB")
         if todas.get(nombre) == nuevas:
             return nuevas
         todas[nombre] = nuevas     # shortcut: el secreto queda en texto plano en este archivo de la carpeta del usuario; llavero del sistema si hace falta
