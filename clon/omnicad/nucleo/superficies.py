@@ -353,7 +353,7 @@ def _extruir_tramos(ws, n, arriba, abajo, conicidad, afuera=False):
 
 def extruir_superficie(aristas_o_alambre, direccion, distancia, *, simetrica=False, conicidad=0.0, lados=None,
                        distancia2=None, medida="total", desfase_inicio=0.0, hasta=None, hasta_desfase=0.0,
-                       caja=None, afuera=False):
+                       caja=None, afuera=False, hasta_modo="cara", hasta_dueno=None):
     """Extrusión de curvas en superficie [SFC-EXTRUDE]. Distancia negativa = sentido contrario.
 
     `lados`: "un_lado" (por defecto), "dos_lados" (`distancia` hacia +dirección y `distancia2` hacia -dirección) o
@@ -365,6 +365,9 @@ def extruir_superficie(aristas_o_alambre, direccion, distancia, *, simetrica=Fal
     desde `direccion`. La altura medida sobre `direccion` es siempre `distancia`.
     Extensión «A objeto» (Extent = To Object): `hasta` (superficie, `geo.Plano` o cuerpo) corta el lado 1, que va
     hasta el objeto movido `hasta_desfase`. «Todo» (Extent = All): `caja` = caja envolvente de los cuerpos.
+    `hasta_modo` (Fusion «Extend Faces / Chain Faces»): «cara» solo la cara elegida, «extender» el plano de una
+    cara plana (una cara curva queda como está), «cadena» la cara y las que comparten arista con ella en `hasta_dueno`
+    (su cuerpo).
     `afuera=True`: un contorno cerrado da un tubo con la normal hacia afuera, como Fusion; `False`, el lado que da el
     sentido del recorrido (las recetas viejas)."""
     if abs(conicidad) > 89.0:
@@ -391,6 +394,17 @@ def extruir_superficie(aristas_o_alambre, direccion, distancia, *, simetrica=Fal
         return _extruir_tramos(ws, n, max(hi, 0.0) + margen, max(-lo, 0.0) + margen, conicidad, afuera)
     if lados == "simetrica":
         raise geo.ErrorGeometria("«A objeto» no va con dirección simétrica.")
+    if hasta_modo not in ("cara", "extender", "cadena"):
+        raise geo.ErrorGeometria(f"Modo de límite desconocido: {hasta_modo}")
+    if hasta_modo != "cara" and (isinstance(hasta, geo.Plano) or hasta.ShapeType() != TopAbs_FACE):
+        raise geo.ErrorGeometria("⚠ Extender o encadenar caras necesita una cara.")
+    if hasta_modo == "extender" and (plano := geo.plano_de_cara(TopoDS.Face(hasta))) is not None:
+        hasta = plano
+    elif hasta_modo == "cadena":
+        if hasta_dueno is None:
+            raise geo.ErrorGeometria("⚠ Encadenar caras necesita el cuerpo de la cara.")
+        from .solidos_crear_extrusion import _limite_adyacente
+        hasta = _limite_adyacente(hasta, hasta_dueno)
     tool = _herramienta(hasta, reunidas)
     signo = 1.0
     lo, hi = _rango_sobre(geo.caja_envolvente(tool), origen, n)

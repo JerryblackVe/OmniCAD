@@ -113,10 +113,10 @@ class OpSupExtruir(_OpSuperficie):
     PARAMS = {"curvas": [], "direccion": None, "distancia": "10 mm", "simetrica": False, "conicidad": "0 deg",
               "lados": "un_lado", "medida": "total", "distancia2": "10 mm", "inicio": "plano", "desfase_inicio": "0 mm",
               "inicio_objeto": None, "extension": "distancia", "hasta": None, "desfase_hasta": "0 mm", "invertir": False,
-              "cadena": False, "version_normal": 2}
+              "cadena": False, "version_normal": 2, "hasta_modo": "cara"}
     EXPRESIONES = ("distancia", "conicidad", "distancia2", "desfase_inicio", "desfase_hasta")
     OPCIONES = {"lados": LADOS, "medida": ("mitad", "total"), "inicio": ("plano", "desfase", "objeto"),
-                "extension": ("distancia", "objeto", "todo")}
+                "extension": ("distancia", "objeto", "todo"), "hasta_modo": ("cara", "extender", "cadena")}
     REFS = ("curvas", "direccion", "inicio_objeto", "hasta")
     migrar_receta = _migrador("version_normal")
 
@@ -139,7 +139,8 @@ class OpSupExtruir(_OpSuperficie):
             else:
                 caja = geo.caja_envolvente(aristas[0])
                 desfase += float((e.plano.origen - np.mean(caja, axis=0)) @ u)
-        hasta = caja_todo = None
+        hasta = caja_todo = dueno = None
+        modo = p.get("hasta_modo", "cara")
         if p["extension"] == "objeto":
             if not p["hasta"]:
                 raise ErrorOperacion("Elegí hasta dónde llega la extrusión.")
@@ -147,13 +148,17 @@ class OpSupExtruir(_OpSuperficie):
             hasta = o.forma if o.forma is not None else o.plano
             if hasta is None:
                 raise ErrorOperacion("Ese objeto no limita la extrusión.")
+            if modo != "cara" and o.tipo != "cara":
+                raise ErrorOperacion("Extender o encadenar caras necesita una cara como límite.")
+            if modo == "cadena" and o.cuerpo:
+                dueno = estado.cuerpos[o.cuerpo].forma
         elif p["extension"] == "todo":
             caja_todo = _caja_todo(estado)
         self._nuevo(estado, ctx, _sf().extruir_superficie(
             aristas, d, ctx.evaluar(p["distancia"]), conicidad=ctx.evaluar(p["conicidad"], ANGULO), lados=lados,
             distancia2=ctx.evaluar(p["distancia2"]) if lados == "dos_lados" else None, medida=p["medida"],
             desfase_inicio=desfase, hasta=hasta, hasta_desfase=ctx.evaluar(p["desfase_hasta"]) if hasta is not None else 0.0,
-            caja=caja_todo, afuera=_version_de(p, "version_normal") == 2))
+            caja=caja_todo, afuera=_version_de(p, "version_normal") == 2, hasta_modo=modo, hasta_dueno=dueno))
 
 
 class OpSupRevolucion(_OpSuperficie):

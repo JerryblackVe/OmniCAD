@@ -42,7 +42,6 @@ Abierto 5 · Parcial 5 · Sin verificar 1 (recontado con el cierre de H-117).
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
 | H-105 | Extruir superficie: extensión propia del lado 2 | Sin verificar | Media | Confirmar en Fusion Al objeto y Todo por lado antes de construir. | timeline/ops_superficie.py:100-151; ui/comandos/superficie.py:53-58 | 2026-11-06 |
-| H-82 | Extruir Al objeto: extensión de caras | Parcial | Media | Hecho el sólido: «Hasta caras adyacentes» en Extruir › Al objeto (`tests/test_h82_extrusion_caras_adyacentes.py`). Falta superficie: Extend Faces / Chain Faces | timeline/operaciones.py:1133; ui/comandos/superficie.py:55 | 2026-11-05 |
 | H-83 | Componente nuevo al Extruir, Revolucionar, Barrer y Solevar | Parcial | Media | Hechos: Extruir sólido y Solevar sólido y superficie (diálogo, API extrude/loft/create_surface_loft con operation=new_component, tests UI/API, doc regenerada). Falta Revolución, Barrido y superficie extruida. | timeline/operaciones.py (`en_componente_nuevo`); timeline/ops_solido.py (`_OpCrear._aplicar`); timeline/ops_superficie.py (`_OpSuperficie._nuevo`) | 2026-11-05 |
 | H-84 | Extrusión delgada: cadena tangente y conicidad abierta | Parcial | Baja | Confirmar en Fusion real la conicidad de curvas abiertas (la Cadena tangente ya está) | `clon/tests/test_h84_cadena_tangente.py` | 2026-11-05 |
 | H-121 | Solevación: Ángulo de despegue de 90° o más | Abierto | Media | Fusion acepta 100° y 150° desde la normal (medido; 89° también; 20×20 h30, Dirección w1: 100° → 22192,53 mm³; 150° → 18086,56). OmniCAD rechaza 90° o más en tres lugares: el núcleo (usa la tangente del ángulo), la API (`_condicion_borde`) y el anillo (tope 89,9°). Con 120 el núcleo dice «El ángulo de borde va entre −90° y 90°.» (`nucleo/superficies.py:1109`), que contradice el ángulo sin signo de P-147 (E11, `evidencias/reportes_pc/2026-12-07_solevacion/p147_120.jpg`). Va con B-478 (H-91 ya está en main). | `clon/omnicad/nucleo/solidos_crear_solevacion.py`; `clon/omnicad/api/herramientas_solido.py`; `clon/omnicad/ui/comandos/asas_extra.py`; `clon/tests/test_herramientas_solido.py` | 2026-12-07 |
@@ -218,10 +217,6 @@ Bloqueado 1. Especificación: [plan_cpp.md](../plan_cpp.md).
 ### H-105 · Extruir superficie: extensión propia del lado 2
 
 - **Historia (movida de la fila, 2026-11-13):** **Qué:** Extruir superficie «Dos lados»: tipo de extensión propio del lado 2 (Al objeto, Todo) **Queda:** Gemelo de H-81 (resuelto en el sólido el 2026-11-06). En superficie el lado 2 sigue siendo solo una distancia: `OpSupExtruir`, el panel y `create_surface_extrude` no tienen `extension2`/`hasta2`. La ayuda de Fusion para superficie dice «distances for each side independently» y no aclara si la extensión también va por lado: confirmarlo en Fusion antes de construir. **Evidencia:** timeline/ops_superficie.py:100-151; ui/comandos/superficie.py:53-58; api/herramientas_superficie.py:75-125; docs/fusion_docs (Extrude a surface body)
-
-### H-82 · Extruir Al objeto: extensión de caras
-
-- **Historia (movida de la fila, 2026-11-13):** **Qué:** Extruir › Al objeto sobre una cara: «Hasta caras adyacentes» (sólido) y «Extend Faces / Chain Faces» (superficie) **Queda:** Sólido: Extender tiene cara, cuerpo y a través; falta To Adjacent Faces. Superficie: no tiene ninguna opción de Extender. **Evidencia:** timeline/operaciones.py:1133 (`hasta_modo`); ui/comandos/superficie.py:55; ayuda `Extrude reference` y `Extrude a surface body`
 
 ### H-83 · Componente nuevo al crear sólidos y superficies
 

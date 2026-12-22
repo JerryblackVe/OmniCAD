@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Extruir superficie › A objeto:** ahora se elige «Solo la cara», «Extender caras» (el plano de la cara) o «Encadenar caras» (la cara y las que la rodean), como en Fusion.
 - **Plugins › leer una cara libre y cortar con muchas piezas a la vez:** una herramienta hecha con plugin puede preguntarle a cualquier cara (también curva o libre) el punto más cercano, hacia dónde mira y si cae dentro de ella, y juntar muchas piezas para cortar o unir con UNA sola operación.
 - **Plugins › asa en un punto calculado:** el asa de una herramienta hecha con plugin puede salir de un punto que la herramienta calcula con lo que hay en la tarjeta (por ejemplo el hueco entre dos copias o el borde de una cara), y lo sigue cuando se cambian los valores.
 - **Plugins › filas con una arista o un eje cada una:** en la tarjeta de un plugin, cada fila de un campo repetible puede pedir una arista, un eje, una cara o un punto elegido en la vista (se toca el botón de la fila y se elige; queda resaltado); y al renombrar un parámetro, las medidas escritas dentro de esas filas se actualizan solas.
