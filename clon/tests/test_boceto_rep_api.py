@@ -209,7 +209,8 @@ _NADA = _ent("LINE_QUE_NO_EXISTE", (10, 0))
     (_dxf(_ent("SPLINE", (71, 3), *[(40, k) for k in range(20004)], *[(10, k) for k in range(20000)],
                *[(20, k) for k in range(20000)])), "tramos"),
     (_dxf(_ent("LWPOLYLINE", *[p for k in range(3000) for p in ((10, k), (20, k % 2), (42, 1))])), "tramos"),
-])
+], ids=["a_si_mismo", "a_b_a", "cascada", "cascada_vacia", "40_niveles", "spline_grado", "spline_larga",
+        "polilinea_de_arcos"])
 def test_h10_dxf_que_se_multiplica_da_error(tmp_path, contenido, parte):
     _rechazo(tmp_path, "bomba.dxf", contenido, parte)
 
@@ -219,7 +220,7 @@ def test_h10_dxf_que_se_multiplica_da_error(tmp_path, contenido, parte):
     (_cascada_svg(""), "se multiplica"),
     (_cascada_svg('<path d="' + "M0 0 " * 20000 + '"/>', niveles=4), "se multiplica"),
     (_cascada_svg('<g><g id="x"><use href="#x"/></g></g>'), "niveles"),
-])
+], ids=["use", "use_vacio", "path_sin_trazos", "a_si_mismo"])
 def test_h10_svg_que_se_multiplica_da_error(tmp_path, contenido, parte):
     _rechazo(tmp_path, "bomba.svg", contenido, parte)
 
@@ -252,3 +253,110 @@ def test_h10_textos_y_atributos_tramposos_no_cuelgan(tmp_path):
                                         "</svg>", encoding="utf-8")
         assert len(leer_svg(tmp_path / "t.svg")) == 1
     assert time.perf_counter() - inicio < 10
+
+
+# ---------------------------------------------------------------- H11: el DXF entra entero o dice qué quedó afuera
+def _leer(tmp_path, contenido):
+    from omnicad.io_archivos.dxf import leer_dxf
+    ruta = tmp_path / "d.dxf"
+    ruta.write_text(contenido, encoding="utf-8")
+    return leer_dxf(ruta)
+
+
+def _insertar_dxf(tmp_path, contenido):
+    """Por la API: (respuesta, sesión)."""
+    ruta = tmp_path / "d.dxf"
+    ruta.write_text(contenido, encoding="utf-8")
+    s = api.Sesion()
+    return api.llamar(s, "insert_dxf", {"path": str(ruta), "plane": "XY"}), s
+
+
+_CIRCULO = _ent("CIRCLE", (10, 0), (20, 0), (40, 1))
+
+
+def test_h11_un_bloque_en_filas_y_columnas_entra_completo(tmp_path):
+    bloque = _bloque("A", _CIRCULO)
+    matriz = (2, "A"), (10, 100), (20, 0), (70, 4), (71, 3), (44, 10), (45, 20)
+    centros = [p[1] for p in _leer(tmp_path, _dxf(_ent("INSERT", *matriz), bloque))]
+    assert sorted(centros) == sorted((100 + 10.0 * i, 20.0 * j) for i in range(4) for j in range(3))
+    # la separación gira con el bloque (90°) y no se escala (2x)
+    girado = _leer(tmp_path, _dxf(_ent("INSERT", (2, "A"), (41, 2), (42, 2), (50, 90), (70, 2), (71, 1), (44, 10)),
+                                  bloque))
+    assert [p[2] for p in girado] == [2, 2]
+    assert girado[1][1] == pytest.approx((0, 10), abs=1e-6)
+
+
+def test_h11_demasiadas_filas_y_columnas_da_error(tmp_path):
+    matriz = (2, "A"), (70, 1_000_000), (71, 1_000_000), (44, 1), (45, 1)
+    _rechazo(tmp_path, "m.dxf", _dxf(_ent("INSERT", *matriz), _bloque("A", _LINEA)), "tramos")
+
+
+def test_h11_el_texto_girado_entra_girado(tmp_path):
+    texto = _ent("TEXT", (10, 1), (20, 2), (40, 3), (1, "Hola"), (50, 90))
+    (t,) = _leer(tmp_path, _dxf(texto))
+    assert t == ("texto", (1.0, 2.0), 3.0, "Hola", 90.0)
+    assert len(_leer(tmp_path, _dxf(texto.replace("50\n90\n", "")))[0]) == 4          # derecho: como siempre
+    mtexto = _ent("MTEXT", (10, 0), (20, 0), (40, 2), (1, "M"), (11, 0), (21, 1))
+    assert _leer(tmp_path, _dxf(mtexto))[0][4] == pytest.approx(90)
+    # dentro de un bloque girado 90° y con escala desigual: el giro se suma y el alto sigue a la escala vertical
+    (t,) = _leer(tmp_path, _dxf(_ent("INSERT", (2, "A"), (41, 2), (42, 5), (50, 90)),
+                                _bloque("A", _ent("TEXT", (10, 0), (20, 0), (40, 2), (1, "x")))))
+    assert t[2] == pytest.approx(10) and t[4] == pytest.approx(90)
+    (t,) = _leer(tmp_path, _dxf(_ent("INSERT", (2, "A"), (41, -1)),                       # espejado: no al revés
+                                _bloque("A", _ent("TEXT", (10, 0), (20, 0), (40, 2), (1, "x")))))
+    assert len(t) == 4
+
+
+def test_h11_el_boceto_recibe_el_giro_del_texto(tmp_path):
+    r, s = _insertar_dxf(tmp_path, _dxf(_ent("TEXT", (10, 1), (20, 2), (40, 3), (1, "Hola"), (50, 90))))
+    assert r["ok"], r
+    (t,) = [c for c in s.doc.operaciones[0].boceto.curvas.values() if c.tipo == "texto"]
+    assert t.angulo == pytest.approx(90)
+
+
+@pytest.mark.parametrize("codigo, mm", [(1, 25.4), (4, 1), (11, 1e-7), (12, 1e-6), (13, 0.001), (15, 1e4),
+                                        (21, 304.8006096012192)])
+def test_h11_las_unidades_del_archivo(tmp_path, codigo, mm):
+    (linea,) = _leer(tmp_path, _dxf(_LINEA, cabecera=f"9\n$INSUNITS\n70\n{codigo}\n"))
+    assert linea[2][0] == pytest.approx(mm, rel=1e-12)
+
+
+def test_h11_lo_que_no_entra_se_avisa_en_un_renglon(tmp_path):
+    bloques = _bloque("H", _ent("HATCH", (10, 0))) + _bloque("X", banderas=4)
+    entidades = (_LINEA + _ent("HATCH", (10, 0)) + _ent("POINT", (10, 0), (20, 0)) * 3
+                 + _ent("INSERT", (2, "H"), (70, 4), (71, 3)) + _ent("INSERT", (2, "X"))
+                 + _ent("INSERT", (2, "NO_ESTA")) + _ent("CIRCLE", (10, 0), (20, 0), (40, 1), (67, 1))
+                 + _ent("VIEWPORT", (67, 1)) + _ent("SEQEND"))
+    r, _s = _insertar_dxf(tmp_path, _dxf(entidades, bloques))
+    assert r["ok"], r
+    assert r["avisos"] == ["No se pudo traer del DXF: 13 sombreados, 3 puntos, 1 referencia externa, "
+                           "1 bloque que no está en el archivo, 1 en el espacio papel."]
+
+
+def test_h11_el_aviso_junta_nombres_iguales_y_es_corto(tmp_path):
+    tipos = ["LEADER", "MULTILEADER", "HATCH", "IMAGE", "POINT", "REGION", "MLINE", "RAY", "RARO"]
+    r, _s = _insertar_dxf(tmp_path, _dxf(_LINEA + "".join(_ent(t, (10, 0)) for t in tipos)))
+    (aviso,) = r["avisos"]
+    assert aviso.count("directrices") == 1 and "2 directrices" in aviso and "otras cosas de 3 clases" in aviso
+    assert len(aviso) < 200 and "\n" not in aviso
+
+
+def test_h11_un_dxf_entero_no_avisa(tmp_path):
+    r, _s = _insertar_dxf(tmp_path, _dxf(_LINEA + _CIRCULO))
+    assert r["ok"] and r["avisos"] == []
+
+
+def test_h11_si_no_queda_nada_el_error_dice_por_que(tmp_path):
+    r, s = _insertar_dxf(tmp_path, _dxf(_ent("HATCH", (10, 0)), cabecera="9\n$INSUNITS\n70\n99\n"))
+    assert not r["ok"] and "1 sombreado" in r["mensaje"] and "código 99" in r["mensaje"], r
+    assert not s.doc.operaciones
+    from omnicad.io_archivos.abrir_externo import ErrorAbrir, documento_desde_archivo
+    with pytest.raises(ErrorAbrir, match="1 sombreado"):
+        documento_desde_archivo(tmp_path / "d.dxf")
+
+
+def test_h11_abrir_un_dxf_como_documento_tambien_avisa(tmp_path):
+    from omnicad.io_archivos.abrir_externo import documento_desde_archivo
+    (tmp_path / "d.dxf").write_text(_dxf(_LINEA + _ent("HATCH", (10, 0))), encoding="utf-8")
+    _doc, avisos = documento_desde_archivo(tmp_path / "d.dxf")
+    assert any("1 sombreado" in a for a in avisos), avisos

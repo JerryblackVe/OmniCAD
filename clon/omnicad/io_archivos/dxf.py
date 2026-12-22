@@ -10,18 +10,20 @@ Primitivas 2D (mm):
   ('circulo', (cx, cy), r)
   ('arco', (cx, cy), r, a0, a1)        radianes, antihorario; el lector garantiza 0 ≤ a0 < 2π y a0 < a1 ≤ a0 + 2π
   ('polilinea', [(x, y), ...], cerrada)
-  ('texto', (x, y), altura, texto)     el escritor acepta además rotación (grados) y alineación
-                                        ('izq' | 'centro' | 'der'): ('texto', p, h, t, rot, alin)
+  ('texto', (x, y), altura, texto)     con quinto elemento si está girado: rotación en grados. El escritor
+                                        acepta además alineación ('izq' | 'centro' | 'der'): ('texto', p, h, t, rot, alin)
   Solo escritor:
   ('elipse', (cx, cy), (mx, my), razon, t0, t1)   semieje mayor (mx, my) relativo al centro, t en radianes
   ('spline', [(x, y), ...])                        se escribe como polilínea por esos puntos
   ('solido', [(x, y), ...])                        triángulo o cuadrilátero relleno (SOLID)
 El lector devuelve solo las cinco primeras: elipses, splines, curvas de polilíneas (bulge), sólidos y
-MTEXT se convierten. Los bloques (INSERT y DIMENSION) se expanden; las unidades ($INSUNITS) pasan a mm.
+MTEXT se convierten. Los bloques (INSERT, con sus filas y columnas, y DIMENSION) se expanden; las unidades
+($INSUNITS) pasan a mm. Lo que no tiene equivalente (sombreados, imágenes, puntos…) se cuenta en `.aviso`.
 """
 import math
 import re
 from bisect import bisect_right
+from collections import Counter
 from pathlib import Path
 
 from .topes_2d import TOPE_ANIDADO, TOPE_DXF, TOPE_TRAMOS, Cuenta, tramos
@@ -35,6 +37,7 @@ class PrimitivasDXF(list):
     """Geometría compatible con listas anteriores y capas como jerarquía de un recurso único."""
     def __init__(self, capas, nombre):
         super().__init__(p for _capa, p in capas)
+        self.aviso = ""
         self.grupos = [(capa,) for capa, _p in capas]
         self.nombre, self.como_objeto, self.tipo_origen = nombre, True, "DXF"
 
@@ -42,8 +45,26 @@ class PrimitivasDXF(list):
 TIPOS_LINEA = {"continua": "CONTINUOUS", "trazos": "DASHED", "trazo_punto": "CENTER"}
 _PATRONES = {"DASHED": ("Trazos __ __ __", (3.0, -1.5)), "CENTER": ("Centro ____ _ ____", (12.0, -3.0, 2.0, -3.0))}
 _GROSORES = (0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211)
+# $INSUNITS → mm (0 = sin unidad; 21 a 24 son las del sistema topográfico de EE. UU.)
 _UNIDADES = {0: 1.0, 1: 25.4, 2: 304.8, 3: 1609344.0, 4: 1.0, 5: 10.0, 6: 1000.0, 7: 1e6, 8: 2.54e-5,
-             9: 0.0254, 10: 914.4, 14: 100.0}
+             9: 0.0254, 10: 914.4, 11: 1e-7, 12: 1e-6, 13: 1e-3, 14: 100.0, 15: 1e4, 16: 1e5, 17: 1e12,
+             18: 1.495978707e14, 19: 9.4607304725808e18, 20: 3.0856775814913673e19, 21: 1200 / 3937 * 1000,
+             22: 100 / 3937 * 1000, 23: 3600 / 3937 * 1000, 24: 6336000 / 3937 * 1000}
+
+# lo que se cuenta en el aviso: tipo de entidad → (uno, varios); un tipo que no está acá sale con su nombre
+_SOLIDO_3D, _DIRECTRIZ = ("sólido 3D", "sólidos 3D"), ("directriz", "directrices")
+_NOMBRES_OMITIDOS = {
+    "HATCH": ("sombreado", "sombreados"), "MPOLYGON": ("sombreado", "sombreados"), "IMAGE": ("imagen", "imágenes"),
+    "POINT": ("punto", "puntos"), "3DSOLID": _SOLIDO_3D, "BODY": _SOLIDO_3D, "SURFACE": _SOLIDO_3D,
+    "REGION": ("región", "regiones"), "MESH": ("malla 3D", "mallas 3D"), "LEADER": _DIRECTRIZ,
+    "MULTILEADER": _DIRECTRIZ, "MLEADER": _DIRECTRIZ, "MLINE": ("multilínea", "multilíneas"),
+    "XLINE": ("línea infinita", "líneas infinitas"), "RAY": ("línea infinita", "líneas infinitas"),
+    "ACAD_TABLE": ("tabla", "tablas"), "WIPEOUT": ("cobertura", "coberturas"), "DIMENSION": ("cota", "cotas"),
+    "OLE2FRAME": ("objeto incrustado", "objetos incrustados"), "TOLERANCE": ("tolerancia", "tolerancias"),
+    "SPLINE": ("spline sin puntos", "splines sin puntos"), "ATTDEF": ("atributo", "atributos"),
+    "XREF": ("referencia externa", "referencias externas"), "PAPEL": ("en el espacio papel", "en el espacio papel"),
+    "INSERT": ("bloque que no está en el archivo", "bloques que no están en el archivo"),
+}
 _SEGMENTOS_ARCO = math.radians(5.0)    # paso al aproximar curvas con polilíneas
 
 
@@ -649,8 +670,12 @@ def _transformar(prim, f, escala, espejo):
         return ("linea", f(prim[1]), f(prim[2]))
     if t == "polilinea":
         return ("polilinea", [f(p) for p in prim[1]], prim[2])
-    if t == "texto":
-        return ("texto", f(prim[1]), prim[2] * abs(escala), prim[3])
+    if t == "texto":        # alto y giro salen de transformar sus dos direcciones (vale con escala desigual)
+        a = math.radians(prim[4]) if len(prim) > 4 else 0.0
+        (x, y), c, s = prim[1], math.cos(a), math.sin(a)
+        p, q, r = f((x, y)), f((x + c, y + s)), f((x - s, y + c))
+        giro = math.degrees(math.atan2(q[1] - p[1], q[0] - p[0])) + (180.0 if espejo else 0.0)   # sin letra al revés
+        return _texto(p, prim[2] * math.dist(p, r), prim[3], giro)
     if t in ("circulo", "arco"):
         if escala is None:   # escala no uniforme: se aproxima con polilínea
             c, r = prim[1], prim[2]
@@ -672,28 +697,44 @@ def _transformar(prim, f, escala, espejo):
     return prim
 
 
+def _texto(p, altura, texto, giro):
+    """('texto', p, alto, texto), con el giro en grados como quinto elemento solo si está girado."""
+    giro = round(giro % 360.0, 9) % 360.0
+    return ("texto", p, altura, texto) + ((giro,) if giro else ())
+
+
+def _repeticiones(datos, codigo):
+    v = _f(datos, codigo, 1.0)
+    return max(1, int(v)) if math.isfinite(v) else 1
+
+
 def _ocs(prim, datos):
     return _espejar_x(prim) if _f(datos, 230, 1.0) < -0.5 else prim
 
 
-def _convertir(tipo, datos, extra, bloques, cuenta, cadena=()):
+def _convertir(tipo, datos, extra, bloques, cuenta, omitidas, cadena=()):
     """Una entidad DXF → lista de primitivas, contando mientras se expanden los bloques (`cadena`: los abiertos)."""
     cuenta.gastar(trabajo=100 + sum(len(v) for d in (datos, *extra) for _c, v in d))
     if tipo not in ("INSERT", "DIMENSION"):
         salida = _hoja(tipo, datos, extra)
+        if salida is None:
+            if tipo not in ("SEQEND", "VIEWPORT") and not (tipo == "ATTDEF" and cadena):  # no son parte del dibujo
+                omitidas["MESH" if tipo == "POLYLINE" else tipo] += 1
+            return []
         cuenta.gastar(tramos=sum(map(tramos, salida)))
         return salida
     nombre = _s(datos, 2)
     if nombre in cadena:
         raise ErrorDXF(f"El bloque «{nombre[:40]}» del DXF se incluye a sí mismo.")
-    if nombre not in bloques:
+    if nombre not in bloques or bloques[nombre] is None:     # None: referencia externa
+        omitidas["XREF" if nombre in bloques else tipo] += 1
         return []
     if len(cadena) >= TOPE_ANIDADO:
         raise ErrorDXF(f"El DXF tiene más de {TOPE_ANIDADO} niveles de bloques uno dentro de otro.")
     base, contenido = bloques[nombre]
-    geometria = []
+    geometria, antes = [], omitidas.copy()
     for t, d, e in contenido:
-        geometria += _convertir(t, d, e, bloques, cuenta, cadena + (nombre,))
+        geometria += _convertir(t, d, e, bloques, cuenta, omitidas, cadena + (nombre,))
     if tipo == "DIMENSION":      # el bloque de la cota ya está en coordenadas del mundo
         return geometria
     sx, sy = _f(datos, 41, 1.0), _f(datos, 42, 1.0)
@@ -708,14 +749,25 @@ def _convertir(tipo, datos, extra, bloques, cuenta, cadena=()):
     uniforme = abs(abs(sx) - abs(sy)) < 1e-9
     salida = []
     for g in geometria:
-        t = _ocs(_transformar(g, f, abs(sx) if uniforme else None, sx * sy < 0), datos)
+        t = _transformar(g, f, abs(sx) if uniforme else None, sx * sy < 0)
         cuenta.gastar(tramos=tramos(t) - tramos(g))    # escala desigual: un círculo pasa a ser muchos tramos
         salida.append(t)
-    return salida
+    columnas, filas = _repeticiones(datos, 70), _repeticiones(datos, 71)
+    if columnas * filas > 1:      # la separación gira con el bloque pero no se escala
+        for tipo_omitido, n in (omitidas - antes).items():
+            omitidas[tipo_omitido] += n * (columnas * filas - 1)
+        if salida:
+            cuenta.gastar(tramos=(columnas * filas - 1) * sum(map(tramos, salida)))
+            paso_x, paso_y = _f(datos, 44), _f(datos, 45)
+            corridos = [(i * paso_x * cr - j * paso_y * sr, i * paso_x * sr + j * paso_y * cr)
+                        for j in range(filas) for i in range(columnas)]
+            salida = [_transformar(g, lambda p, dx=dx, dy=dy: (p[0] + dx, p[1] + dy), 1.0, False)
+                      for dx, dy in corridos for g in salida]
+    return [_ocs(g, datos) for g in salida]
 
 
 def _hoja(tipo, datos, extra):
-    """Una entidad que no es un bloque → lista de primitivas."""
+    """Una entidad que no es un bloque → lista de primitivas; None si no hay cómo traerla."""
     if tipo == "LINE":
         return [("linea", (_f(datos, 10), _f(datos, 20)), (_f(datos, 11), _f(datos, 21)))]
     if tipo == "CIRCLE":
@@ -738,7 +790,7 @@ def _hoja(tipo, datos, extra):
     if tipo == "POLYLINE":
         banderas = int(_f(datos, 70, 0))
         if banderas & (16 | 64):     # mallas 3D y caras múltiples: no son geometría 2D
-            return []
+            return None
         vertices = [(_f(d, 10), _f(d, 20), _f(d, 42)) for d in extra]
         p = _polilinea_con_bulges(vertices, bool(banderas & 1))
         return [_ocs(p, datos)] if p else []
@@ -746,21 +798,24 @@ def _hoja(tipo, datos, extra):
         return [_elipse(datos)]
     if tipo == "SPLINE":
         s = _spline(datos)
-        return [s] if s else []
+        return [s] if s else None
     if tipo in ("TEXT", "ATTRIB"):
         alin = int(_f(datos, 72, 0)) or int(_f(datos, 73 if tipo == "TEXT" else 74, 0))
         alineado = alin and any(c == 11 for c, _ in datos)      # con justificación vale el punto 11/21
         p = (_f(datos, 11), _f(datos, 21)) if alineado else (_f(datos, 10), _f(datos, 20))
-        return [_ocs(("texto", p, _f(datos, 40, 2.5), _texto_dxf(_s(datos, 1))), datos)]
+        return [_ocs(_texto(p, _f(datos, 40, 2.5), _texto_dxf(_s(datos, 1)), _f(datos, 50)), datos)]
     if tipo == "MTEXT":
         cuerpo = "".join(v for c, v in datos if c == 3) + _s(datos, 1)
-        return [("texto", (_f(datos, 10), _f(datos, 20)), _f(datos, 40, 2.5), _texto_mtext(cuerpo))]
+        giro = _f(datos, 50)                                  # el eje X (11/21), si viene, manda sobre el ángulo
+        if any(c == 11 for c, _ in datos):
+            giro = math.degrees(math.atan2(_f(datos, 21), _f(datos, 11)))
+        return [_texto((_f(datos, 10), _f(datos, 20)), _f(datos, 40, 2.5), _texto_mtext(cuerpo), giro)]
     if tipo in ("SOLID", "TRACE", "3DFACE"):
         p = [(_f(datos, 10 + k), _f(datos, 20 + k)) for k in range(4)]
         orden = p if tipo == "3DFACE" else [p[0], p[1], p[3], p[2]]   # SOLID se recorre 1-2-4-3
         unicos = [q for k, q in enumerate(orden) if q not in orden[:k]]
         return [_ocs(("polilinea", unicos, True), datos)] if len(unicos) >= 2 else []
-    return []
+    return None
 
 
 COORDENADA_MAXIMA = 1e6      # mm (1 km): como las cotas del boceto (restricciones.boceto.MEDIDA_MAXIMA)
@@ -782,6 +837,23 @@ def _exigir_coordenadas_validas(primitivas):
             if not abs(v) <= COORDENADA_MAXIMA:                   # también NaN
                 raise ErrorDXF(f"El DXF tiene una coordenada que no es un número razonable ({v:g}): el máximo es "
                                f"{COORDENADA_MAXIMA:,.0f} mm (1 km).".replace(",", "."))
+
+
+class _Leido(list):
+    aviso = ""            # un renglón con lo que quedó afuera; vacío si entró todo
+
+
+def _aviso(omitidas, unidades):
+    nombres = Counter()                       # dos tipos con el mismo nombre (LEADER y MULTILEADER) se suman
+    for t, n in omitidas.items():
+        nombres[_NOMBRES_OMITIDOS.get(t, (f"«{t[:30]}»",) * 2)] += n
+    partes = [f"{n} {nombre[n > 1]}" for nombre, n in nombres.most_common() if n]
+    if len(partes) > 5:
+        partes[5:] = [f"otras cosas de {len(partes) - 5} clases"]
+    frases = [f"No se pudo traer del DXF: {', '.join(partes)}."] if partes else []
+    if unidades not in _UNIDADES:
+        frases.append(f"Unidad del DXF desconocida (código {unidades}): se tomó en mm.")
+    return " ".join(frases)
 
 
 def leer_dxf_texto(texto, con_capas=False, a_mm=True):
@@ -836,38 +908,42 @@ def leer_dxf_texto(texto, con_capas=False, a_mm=True):
         if seccion == "BLOCKS":
             if tipo == "BLOCK":
                 bloque_actual = _s(datos, 2)
-                bloques[bloque_actual] = ((_f(datos, 10), _f(datos, 20)), [])
+                externa = int(_f(datos, 70)) & 4
+                bloques[bloque_actual] = None if externa else ((_f(datos, 10), _f(datos, 20)), [])
             elif tipo == "ENDBLK":
                 bloque_actual = None
-            elif bloque_actual is not None:
+            elif bloques.get(bloque_actual) is not None:
                 bloques[bloque_actual][1].append((tipo, datos, extra))
             continue
         entidades.append((_s(datos, 8, "0"), tipo, datos, extra))
     k = _UNIDADES.get(unidades, 1.0) if a_mm else 1.0
-    salida = []
+    salida, omitidas = _Leido(), Counter()
     cuenta = Cuenta(ErrorDXF, "DXF")
     try:
         for capa, tipo, datos, extra in entidades:
             if int(_f(datos, 67, 0)):      # entidades del espacio papel: no son el dibujo del modelo
+                omitidas["PAPEL"] += tipo not in ("VIEWPORT", "SEQEND")    # las ventanas de la hoja no son dibujo
                 continue
-            for p in _convertir(tipo, datos, extra, bloques, cuenta):
+            for p in _convertir(tipo, datos, extra, bloques, cuenta, omitidas):
                 if k != 1.0:
                     p = _transformar(p, lambda q, k=k: (q[0] * k, q[1] * k), k, False)
                 if p[0] == "texto":
-                    p = ("texto", (float(p[1][0]), float(p[1][1])), float(p[2]), p[3])
+                    p = ("texto", (float(p[1][0]), float(p[1][1])), float(p[2]), *p[3:])
                 salida.append((_texto_dxf(capa), p) if con_capas else p)
     except ErrorDXF:
         raise
     except (ValueError, IndexError, OverflowError, ZeroDivisionError) as e:
         raise ErrorDXF(f"El DXF tiene geometría que no es válida: {e}") from e
     _exigir_coordenadas_validas([p for _c, p in salida] if con_capas else salida)
+    salida.aviso = _aviso(omitidas, unidades)
     return salida
 
 
 def leer_dxf(ruta, con_capas=False, a_mm=True):
     """Lee la geometría 2D de un DXF ASCII (cualquier versión): lista de primitivas, o de pares
     (capa, primitiva) con con_capas=True. Con a_mm=True convierte según $INSUNITS (pulgadas, cm, m…).
-    Ignora la Z, el espacio papel y las entidades sin equivalente 2D (HATCH, IMAGE, 3DSOLID…)."""
+    Ignora la Z; el espacio papel y lo que no tiene equivalente 2D (HATCH, IMAGE, 3DSOLID…) quedan contados en
+    el `.aviso` de lo devuelto."""
     if Path(ruta).stat().st_size > TOPE_DXF:
         raise ErrorDXF(f"El DXF supera el límite de {TOPE_DXF >> 20} MB.")
     datos = Path(ruta).read_bytes()
@@ -882,4 +958,8 @@ def leer_dxf(ruta, con_capas=False, a_mm=True):
     if "SECTION" not in texto:
         raise ErrorDXF("El archivo no parece un DXF (no tiene secciones).")
     capas = leer_dxf_texto(texto, True, a_mm)
-    return capas if con_capas else PrimitivasDXF(capas, Path(ruta).stem)
+    if con_capas:
+        return capas
+    primitivas = PrimitivasDXF(capas, Path(ruta).stem)
+    primitivas.aviso = capas.aviso
+    return primitivas

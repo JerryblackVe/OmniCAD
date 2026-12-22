@@ -39,7 +39,7 @@ def test_ida_y_vuelta_conserva_cantidad_y_medidas(tmp_path, version):
     assert len(cerrada[1]) == 4 and cerrada[2] is True
     assert _cerca(texto[1], (1, 2)) and texto[2] == pytest.approx(3.5)
     assert texto[3] == "⌀10 ñandú 45° ±0,1 %"
-    assert len(texto) == 4
+    assert texto[4] == pytest.approx(90)        # H11: el giro vuelve
 
 
 def test_cabecera_capas_y_tipos_de_linea():

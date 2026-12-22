@@ -599,8 +599,9 @@ def insert_svg(sesion, path: str, plane: str | None = None, sketch: str | None =
 
 @herramienta("insert_dxf", "vectores",
              "Inserta la geometría 2D de un archivo DXF en un boceto (Fusion: Insertar > Insertar DXF): líneas, "
-             "arcos, círculos, polilíneas, splines y textos. Mismo manejo de plane / sketch / transformación que "
-             "insert_svg. Las unidades del DXF se pasan a mm.", modifica=True)
+             "arcos, círculos, polilíneas, splines, textos y bloques. Mismo manejo de plane / sketch / "
+             "transformación que insert_svg. Las unidades del DXF se pasan a mm; lo que no se puede traer "
+             "(sombreados, imágenes, puntos…) se avisa con tipo y cantidad.", modifica=True)
 def insert_dxf(sesion, path: str, plane: str | None = None, sketch: str | None = None, scale: float = 1.0,
                width: float | None = None, x: float = 0.0, y: float = 0.0, angle: float = 0.0,
                flip_h: bool = False, flip_v: bool = False, name: str | None = None, body: str | None = None):
@@ -625,7 +626,10 @@ def insert_dxf(sesion, path: str, plane: str | None = None, sketch: str | None =
         prims = leer_dxf(ruta)
     except (ErrorDXF, ValueError) as e:
         raise error("IMPORT_FAILED", str(e)) from e
-    return _insertar(sesion, prims, plane, sketch, name, body, **transf)
+    resultado = _insertar(sesion, prims, plane, sketch, name, body, **transf)
+    if prims.aviso:
+        sesion.avisar(prims.aviso)
+    return resultado
 
 
 @herramienta("trace_image", "vectores",
