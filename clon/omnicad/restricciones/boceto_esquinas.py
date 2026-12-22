@@ -55,6 +55,7 @@ class _Esquinas:
         queda como "vértice virtual" (punto suelto coincidente con ambas líneas) y las cotas de largo de
         las líneas pasan a medirse desde él."""
         (_d1, c1, f1, _L1), (_d2, c2, f2, _L2) = lados
+        lejanos = {l1: f1, l2: f2}
         pt1, pt2 = self.agregar_punto(*t1), self.agregar_punto(*t2)
         cotas_largo = [k for k in self.cotas.values() if k.entidades in ([l1], [l2]) and k.tipo.startswith("distancia")]
         # El punto medio y la igualdad siguen midiendo el lado completo, no el tramo recortado.
@@ -66,21 +67,31 @@ class _Esquinas:
                 r.entidades = [punto, *self.curvas[lid].extremos()]
             elif r.tipo == "igual":
                 r.entidades = [p for lid in r.entidades for p in self.curvas[lid].extremos()]
+        # H33: una línea que no llegaba a la esquina (o la pasaba) sigue midiendo el lado entero: su punta vieja
+        # queda como punto sobre la línea, con las cotas y restricciones que tenía.
+        quedan = {lid: v for lid, v in ((l1, c1), (l2, c2))
+                  if c1 != c2 and math.dist(self.coords(v), X) > 1e-6
+                  and (self._punto_referenciado(v) or any(k.entidades == [lid] for k in cotas_largo))}
         for lid, cerca, nuevo in ((l1, c1, pt1), (l2, c2, pt2)):
             ln = self.curvas[lid]
             if ln.p1 == cerca:
                 ln.p1 = nuevo
             else:
                 ln.p2 = nuevo
+        for lid, v in quedan.items():
+            self.agregar_restriccion("coincidente", [v, lid])
+            for k in [k for k in cotas_largo if k.entidades == [lid]]:
+                k.entidades = [v, lejanos[lid]] if self.curvas[lid].p2 == lejanos[lid] else [lejanos[lid], v]
+                cotas_largo.remove(k)
         virtual = None
-        vertices = {c1, c2}
+        vertices = {c1, c2} - set(quedan.values())
         if cotas_largo or any(self._punto_en_uso(v) or self._punto_referenciado(v) for v in vertices):
             virtual = c1 if c1 == c2 else self.agregar_punto(*X)
             self.puntos[virtual].x, self.puntos[virtual].y = X
             for lid in (l1, l2):
                 self.agregar_restriccion("coincidente", [virtual, lid])
             for k in cotas_largo:
-                lejos = f1 if k.entidades == [l1] else f2
+                lejos = lejanos[k.entidades[0]]
                 ln = self.curvas[k.entidades[0]]
                 k.entidades = [virtual, lejos] if ln.p2 == lejos else [lejos, virtual]
             # Los extremos distintos de la misma esquina pasan al único vértice virtual.

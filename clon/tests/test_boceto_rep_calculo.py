@@ -109,3 +109,48 @@ def test_h32_por_la_api():
     assert boceto().a_dict() == antes
     r = api.llamar(s, "offset_sketch_curves", {"sketch": "S", "entity": linea, "distance": -1})
     assert r["ok"] and len(boceto().curvas) == 4, r
+
+
+# ------------------------------------------------------------ H33: empalme y chaflán entre líneas que no se tocan
+@pytest.mark.parametrize("operacion", ["empalme", "chaflan"])
+@pytest.mark.parametrize("x1, x2", [(8, 10), (12, 10)])      # la primera línea no llega a la esquina, o la pasa
+def test_h33_la_cota_de_largo_sigue_midiendo_lo_mismo(operacion, x1, x2):
+    b = Boceto()
+    l1 = b.agregar_linea((0, 0), (x1, 0))
+    l2 = b.agregar_linea((x2, 2), (x2, 10))
+    cota = b.agregar_cota("distancia", [l1], str(x1))
+    getattr(b, operacion)(l1, l2, 1, pick1=(2, 0), pick2=(x2, 8))
+    assert b.medir_cota("distancia", b.cotas[cota].entidades) == pytest.approx(x1, abs=1e-9)
+    valores = {k: float(c.expresion) for k, c in b.cotas.items() if c.expresion.replace(".", "").isdigit()}
+    antes = {p: b.coords(p) for p in b.puntos}
+    assert resolver(b, valores).ok
+    assert all(math.dist(antes[p], b.coords(p)) < 1e-6 for p in b.puntos)      # nada se tuerce al resolver
+
+
+def test_h33_con_las_lineas_tocandose_la_cota_va_a_la_esquina():
+    b = Boceto()
+    p = b.agregar_punto(10, 0)
+    l1, l2 = b.agregar_linea((0, 0), p), b.agregar_linea(p, (10, 10))
+    cota = b.agregar_cota("distancia", [l1], "10")
+    b.empalme(l1, l2, 1)
+    assert b.medir_cota("distancia", b.cotas[cota].entidades) == pytest.approx(10, abs=1e-9)
+    assert len(b.puntos) == 6           # extremo lejano ×2, tangencias ×2, vértice virtual y centro
+
+
+def test_h33_por_la_api():
+    s = api.Sesion()
+    api.llamar(s, "create_sketch", {"name": "S", "plane": "XY"})
+    boceto = lambda: next(op for op in s.doc.operaciones if op.nombre == "S").boceto
+    for x0, y0, x1, y1 in ((0, 0, 8, 0), (10, 2, 10, 10)):
+        r = api.llamar(s, "draw_line", {"sketch": "S", "start_x": x0, "start_y": y0, "end_x": x1, "end_y": y1})
+        assert r["ok"], r
+    l1, l2 = [k for k, c in boceto().curvas.items() if c.tipo == "linea"]
+    r = api.llamar(s, "add_dimension", {"sketch": "S", "type": "distance", "entities": [l1], "value": 8})
+    assert r["ok"], r
+    r = api.llamar(s, "sketch_fillet", {"sketch": "S", "radius": 1, "entity1": l1, "entity2": l2})
+    assert r["ok"], r
+    b = boceto()
+    cota = next(c for c in b.cotas.values() if c.tipo == "distancia")
+    assert b.medir_cota("distancia", cota.entidades) == pytest.approx(8, abs=1e-6)
+    (x0, y0), (x1, y1) = b._extremos_linea(l1)
+    assert abs(y0) < 1e-6 and abs(y1) < 1e-6 and x1 == pytest.approx(9, abs=1e-6)     # sigue horizontal
