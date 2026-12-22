@@ -1,7 +1,7 @@
 """Boceto 2D: esquinas."""
 import math
 
-from .boceto_entidades import CIRCULARES, Circulo, ErrorBoceto, _es_numero, _numero
+from .boceto_entidades import CIRCULARES, Circulo, ErrorBoceto, _es_numero, Linea, _numero
 from .boceto_geometria import (
     _cruces_circulos, _cruces_recta_circulo, evaluar_primitiva, mas_cercano, recta_interseccion,
 )
@@ -55,6 +55,7 @@ class _Esquinas:
         queda como "vértice virtual" (punto suelto coincidente con ambas líneas) y las cotas de largo de
         las líneas pasan a medirse desde él."""
         (_d1, c1, f1, _L1), (_d2, c2, f2, _L2) = lados
+        lejanos = {l1: f1, l2: f2}
         pt1, pt2 = self.agregar_punto(*t1), self.agregar_punto(*t2)
         cotas_largo = [k for k in self.cotas.values() if k.entidades in ([l1], [l2]) and k.tipo.startswith("distancia")]
         # El punto medio y la igualdad siguen midiendo el lado completo, no el tramo recortado.
@@ -66,21 +67,40 @@ class _Esquinas:
                 r.entidades = [punto, *self.curvas[lid].extremos()]
             elif r.tipo == "igual":
                 r.entidades = [p for lid in r.entidades for p in self.curvas[lid].extremos()]
+        # H33: la cota de largo nunca pasa a medir otra cosa. Si la línea no llegaba a la esquina, su punta vieja
+        # queda como punto sobre la línea, con lo que tenía puesto; si la pasaba, el cabo se va (B-233) y la cota con él.
+        quedan = {}
+        for lid, cerca, lejos in ((l1, c1, f1), (l2, c2, f2)):
+            a, z = self.coords(cerca), self.coords(lejos)
+            if c1 == c2 or math.dist(a, X) <= 1e-6:
+                continue
+            suyas = [k for k in cotas_largo if k.entidades == [lid]]
+            if (X[0] - a[0]) * (a[0] - z[0]) + (X[1] - a[1]) * (a[1] - z[1]) < 0:
+                for k in suyas:
+                    del self.cotas[k.id]
+                    cotas_largo.remove(k)
+            elif suyas or self._punto_referenciado(cerca):
+                quedan[lid] = cerca
         for lid, cerca, nuevo in ((l1, c1, pt1), (l2, c2, pt2)):
             ln = self.curvas[lid]
             if ln.p1 == cerca:
                 ln.p1 = nuevo
             else:
                 ln.p2 = nuevo
+        for lid, v in quedan.items():
+            self.agregar_restriccion("coincidente", [v, lid])
+            for k in [k for k in cotas_largo if k.entidades == [lid]]:
+                k.entidades = [v, lejanos[lid]] if self.curvas[lid].p2 == lejanos[lid] else [lejanos[lid], v]
+                cotas_largo.remove(k)
         virtual = None
-        vertices = {c1, c2}
+        vertices = {c1, c2} - set(quedan.values())
         if cotas_largo or any(self._punto_en_uso(v) or self._punto_referenciado(v) for v in vertices):
             virtual = c1 if c1 == c2 else self.agregar_punto(*X)
             self.puntos[virtual].x, self.puntos[virtual].y = X
             for lid in (l1, l2):
                 self.agregar_restriccion("coincidente", [virtual, lid])
             for k in cotas_largo:
-                lejos = f1 if k.entidades == [l1] else f2
+                lejos = lejanos[k.entidades[0]]
                 ln = self.curvas[k.entidades[0]]
                 k.entidades = [virtual, lejos] if ln.p2 == lejos else [lejos, virtual]
             # Los extremos distintos de la misma esquina pasan al único vértice virtual.
@@ -240,13 +260,13 @@ class _Esquinas:
         _, F, pies = mejor
         if math.dist(pies[0][0], pies[1][0]) < 1e-4:      # B-510: casi tangentes, el arco quedaría de largo ~0
             raise ErrorBoceto("El empalme no entra: radio muy chico.")
-        puntos_t, viejos = [], []
+        cortes = []         # (curva, pie, extremo que se reemplaza): todo se valida antes de tocar el boceto
+        unidos = set(self.curvas[c1].extremos() or ()) & set(self.curvas[c2].extremos() or ())
+        unidos |= set(self.extremo_comun(c1, c2) or ())      # también las puntas unidas por «coincidente»
         for cid, (q, t, prim), pick in ((c1, pies[0], pick1), (c2, pies[1], pick2)):
-            pid = self.agregar_punto(*q)
-            puntos_t.append(pid)
             c = self.curvas[cid]
             if isinstance(c, Circulo):
-                self.agregar_restriccion("coincidente", [pid, cid])
+                cortes.append((cid, q, None))
                 continue
             tp = mas_cercano(prim, pick)[0] if pick is not None else None
             ini, fin = c.extremos()
@@ -256,6 +276,22 @@ class _Esquinas:
                 reemplazo = ini if math.dist(self.coords(ini), q) < math.dist(self.coords(fin), q) else fin
             else:
                 reemplazo = ini if tp > t else fin
+            if isinstance(c, Linea):    # H34: un radio grande saca el pie de la línea: daría vuelta o soltaría la unión
+                otro = fin if reemplazo == ini else ini
+                o, v = self.coords(otro), self.coords(reemplazo)
+                avance = (q[0] - o[0]) * (v[0] - o[0]) + (q[1] - o[1]) * (v[1] - o[1])
+                if avance <= 1e-9 or (otro in unidos and reemplazo not in unidos
+                                      and avance > math.dist(o, v) ** 2 * (1 + 1e-9)):
+                    raise ErrorBoceto("El radio es muy grande para esas curvas.")
+            cortes.append((cid, q, reemplazo))
+        puntos_t, viejos = [], []
+        for cid, q, reemplazo in cortes:
+            pid = self.agregar_punto(*q)
+            puntos_t.append(pid)
+            c = self.curvas[cid]
+            if reemplazo is None:
+                self.agregar_restriccion("coincidente", [pid, cid])
+                continue
             for a in ("p1", "p2", "inicio", "fin"):
                 if getattr(c, a, None) == reemplazo:
                     setattr(c, a, pid)
