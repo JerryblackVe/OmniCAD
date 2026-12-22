@@ -313,7 +313,7 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
             for k in rotas:
                 del b.curvas[k]
             b._quitar_huerfanas()
-            b.avisos_patron.append(f"Curvas sin punto en el archivo, descartadas: {len(rotas)}.")
+            b.avisos_patron.append(f"Archivo dañado, curvas quitadas: {len(rotas)}. Redibujalas.")
         for r in d.get("restricciones", []):
             b.restricciones[r["id"]] = Restriccion(r["id"], r["tipo"], r["entidades"], r.get("datos"))
         for c in d.get("cotas", []):
