@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QToolButton
 import test_boceto_rep_pantalla as pantalla
 from omnicad.ui.cinta import CORTOS
 from omnicad.ui.cinta_datos import ANCHO_SOLO_ICONO, ESPACIO_GRUPOS
+from test_boceto_rep_p6 import CON_TARJETA, _tarjeta
 from test_boceto_rep_pantalla import _boceto, _procesar
 
 app_qt, ventana_del_modulo, ventana = pantalla.app_qt, pantalla.ventana_del_modulo, pantalla.ventana
@@ -122,3 +123,28 @@ def test_h62_con_todo_fijo_lo_dice_en_palabras_simples(ventana):
     _procesar()
     assert paleta.estado.text() == "Todo está fijo."
     assert [e.text() for e in paleta.lista_sub.findChildren(QLabel)] == ["Todo está fijo: no falta nada."]
+
+
+# ------------------------------------------------------------ H61: el «?» en los dos modos
+@pytest.mark.parametrize("modo", ["simple", "experto"])
+@pytest.mark.parametrize("herramienta", [*CON_TARJETA, "texto"])
+def test_h61_el_signo_de_pregunta_esta_en_modo_simple_y_en_experto(ventana, herramienta, modo):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    antes = ventana.prefs["interfaz/modo"]
+    ventana.prefs["interfaz/modo"] = modo
+    try:
+        _boceto(ventana)
+        if herramienta == "texto":                         # su tarjeta es el panel Carácter, que abre con la herramienta
+            ventana.modo_boceto.herramienta("texto")
+            _procesar()
+            tarjeta = ventana.modo_boceto.caracter
+        else:
+            tarjeta = _tarjeta(ventana, herramienta)
+        boton = tarjeta.b_ayuda
+        assert tarjeta.isVisible() and boton.isVisible() and boton.text() == "?"
+        assert tarjeta.rect().contains(boton.mapTo(tarjeta, boton.rect().center()))      # a la vista, no recortado
+        QTest.mouseClick(boton, Qt.LeftButton)
+        _procesar()
+    finally:
+        ventana.prefs["interfaz/modo"] = antes
