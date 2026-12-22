@@ -502,11 +502,13 @@ class LienzoBaseMixin:
 
     def subrestringidas(self):
         """Buscar subrestringidos (Fusion: Find Under-Constrained): [(id, texto)] de la geometría que todavía se puede
-        mover, o sea la que el solver no marca como determinada ni fija. Vacío si está todo restringido o el solver
-        no resolvió."""
+        mover, o sea la que el solver no marca como determinada ni fija. Vacío si está todo restringido; None si el
+        solver no resolvió (H28: con un conflicto no se sabe qué queda libre)."""
         r = self.resultado
-        if r is None or not r.ok:
+        if r is None:
             return []
+        if not r.ok:
+            return None
         salida = [(c.id, f"{NOMBRES_ENTIDAD.get(c.tipo, c.tipo)} {c.id}")
                   for c in self.b.curvas.values() if c.id not in r.determinadas]
         salida += [(p.id, f"punto {p.id}") for p in self.b.puntos.values() if p.id not in r.determinadas]

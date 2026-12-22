@@ -514,3 +514,28 @@ def test_h9_un_solo_esc_en_el_circulo_de_2_tangentes_suelta_las_lineas(ventana):
     assert lz.entrada is not None and len(lz.picks) == 2
     _esc(ventana)
     assert lz.entrada is None and lz.picks == [] and len(lz.b.curvas) == 4
+
+
+# ------------------------------------------------------------ H28: «Buscar subrestringidos» con el boceto en conflicto
+def _textos_sub(v):
+    from PySide6.QtWidgets import QLabel
+    p = v.modo_boceto.paleta
+    return [w.text() for w in (p._filas_sub.itemAt(i).widget() for i in range(p._filas_sub.count()))
+            if isinstance(w, QLabel)]
+
+
+def _triangulo_imposible(b):
+    a, m, c = (b.agregar_punto(*q) for q in ((0, 0), (30, 0), (10, 20)))
+    for p, q, cota in ((a, m, "30"), (m, c, "28"), (c, a, "200")):
+        b.agregar_cota("distancia", [b.agregar_linea(p, q)], cota)
+
+
+def test_h28_con_un_conflicto_no_dice_totalmente_restringido(ventana):
+    lz = _boceto(ventana, "seleccionar", _triangulo_imposible)
+    lz.resolver()
+    assert not lz.resultado.ok
+    ventana.modo_boceto.paleta.b_buscar_sub.click()
+    (texto,) = _textos_sub(ventana)
+    assert "conflicto" in texto and "Totalmente" not in texto
+    assert lz.aplicar_cambio(lambda: lz.b.cotas.pop(max(lz.b.cotas)))          # resuelto, la lista vuelve a decir qué falta
+    assert lz.resultado.ok and lz.subrestringidas()
