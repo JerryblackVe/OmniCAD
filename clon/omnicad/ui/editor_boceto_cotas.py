@@ -27,6 +27,7 @@ from .editor_boceto_comun import (
     VIVAS,
     HERRAMIENTAS,
     _barrido,
+    expresion_sin_signo,
     color_lienzo,
     _es_numero,
     _rotar,
@@ -247,6 +248,8 @@ class LienzoCotasMixin:
         valor = self.evaluar(texto, ANGULO if clave in ANGULARES else LONGITUD)
         if clave in ANGULARES:              # B-718/B-719: hasta ANGULO_MAXIMO, con un mensaje de 1 renglón
             acotar(valor, ANGULO)
+            if clave == "barrido" and not 1e-9 < abs(valor) < 360 - 1e-6:          # H30: un arco sin largo no es un arco
+                raise ErrorBoceto("El barrido no puede ser 0° ni dar la vuelta entera.")
         else:                               # lo escrito se vuelve cota: mayor que cero y hasta 1 km, igual que al editarla
             validar_valor_cota(clave if clave in ("radio", "diametro") else "distancia", valor)
         return valor
@@ -301,14 +304,16 @@ class LienzoCotasMixin:
         a, o = self.b.coords(junta), self.b.coords(ln.p1 if ln.p2 == junta else ln.p2)
         return _unitario(o[0] - a[0], o[1] - a[1])
 
-    def _sentido_barrido(self):
-        """Arco de punto central: +1 antihorario / -1 horario, según hacia dónde va el ratón (arco corto)."""
-        if len(self.clics) < 2 or self.cursor is None:
-            return 1
-        c, ini, cur = self.clics[0][1], self.clics[1][1], self.cursor
-        a0 = math.atan2(ini[1] - c[1], ini[0] - c[0])
-        a1 = math.atan2(cur[1] - c[1], cur[0] - c[0])
-        return 1 if _barrido(a0, a1) <= math.pi else -1
+    def _sentido_barrido(self, del_raton=False):
+        """Arco de punto central: +1 antihorario / -1 horario, según hacia dónde va el ratón (arco corto). Un barrido
+        escrito negativo va para el otro lado (H30); `del_raton`: sin eso, para quien usa el valor con su signo."""
+        s = 1
+        if len(self.clics) >= 2 and self.cursor is not None:
+            c, ini, cur = self.clics[0][1], self.clics[1][1], self.cursor
+            a0 = math.atan2(ini[1] - c[1], ini[0] - c[0])
+            a1 = math.atan2(cur[1] - c[1], cur[0] - c[0])
+            s = 1 if _barrido(a0, a1) <= math.pi else -1
+        return -s if not del_raton and self._valores_bloqueados().get("barrido", 0.0) < 0 else s
 
     @staticmethod
     def _a_distancia_de_recta(cur, a, b, distancia):
@@ -381,7 +386,7 @@ class LienzoCotasMixin:
             if len(pts) == 1:
                 return desde(a, u, vals["radio"])
             ini = pts[1]
-            t = math.atan2(ini[1] - a[1], ini[0] - a[0]) + self._sentido_barrido() * math.radians(vals["barrido"])
+            t = math.atan2(ini[1] - a[1], ini[0] - a[0]) + self._sentido_barrido(del_raton=True) * math.radians(vals["barrido"])
             return desde(a, (math.cos(t), math.sin(t)), math.dist(a, ini))
         d = self._direccion_angulo(u, vals["angulo"]) if "angulo" in vals else u
 
@@ -732,8 +737,11 @@ class LienzoCotasMixin:
                 cota("distancia", [arco.inicio, arco.fin], texto["cuerda"])
             if "radio" in texto:
                 cota("radio", [arcos[0]], texto["radio"])
-        elif h in ("arco_centro", "arco_tangente") and arcos and "radio" in texto:
-            cota("radio", [arcos[0]], texto["radio"])
+        elif h in ("arco_centro", "arco_tangente") and arcos:
+            if "radio" in texto:
+                cota("radio", [arcos[0]], texto["radio"])
+            if "barrido" in texto:
+                self._cota_barrido(self.b.curvas[arcos[0]], texto["barrido"], bloqueos["barrido"][1])
         elif (h.startswith("poligono_") or h == "estrella") and circulos and "radio" in texto:
             cota("radio", [circulos[0]], texto["radio"])
         elif h.startswith("ranura_") and arcos:
@@ -750,6 +758,16 @@ class LienzoCotasMixin:
                     largo = (f"({largo}) - ({ancho})" if n is None or m is None or n[1] != m[1] else
                              f"{n[0] - m[0]:.10g}{n[1]}" if n[1] else formato.numero(n[0] - m[0]))
                 cota("distancia", [lineas[-1]], largo)      # el eje de construcción, entre los centros
+
+    def _cota_barrido(self, arco, texto, valor):
+        """H30: el barrido escrito queda como cota, de ángulo entre dos radios de construcción (no hay cota de arco).
+        Mide hasta 180°: más allá la expresión es «360 - (…)», y 180° justos son dos radios colineales."""
+        radios = [self.b.agregar_linea(arco.centro, p, True) for p in (arco.inicio, arco.fin)]
+        if abs(abs(valor) - 180.0) < 1e-9:
+            self.b.agregar_restriccion("colineal", radios)
+            return
+        texto = expresion_sin_signo(texto, valor, lambda t: self.evaluar(t, ANGULO))
+        self.b.agregar_cota("angulo", radios, texto if abs(valor) < 180 else f"360 - ({texto})")
 
     def _color_cota(self):
         return color_lienzo("cota", self._oscuro())

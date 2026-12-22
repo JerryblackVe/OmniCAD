@@ -638,3 +638,66 @@ def test_h29_en_milimetros_las_cajas_no_cambian(ventana):
     assert caja.text() == "2"
     _enter(lz)
     assert lz.b.cotas[cid].expresion == "2"
+
+# ------------------------------------------------------------ H30: arco de punto central con el barrido escrito
+def _arco_escrito(ventana, barrido):
+    """Centro (0,0), inicio (20,0), el ratón hacia arriba, y el barrido tecleado."""
+    lz = _boceto(ventana, "arco_centro")
+    _clic(lz, 0, 0)
+    _clic(lz, 20, 0)
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+    p = _px(lz, 5, 15)
+    QApplication.sendEvent(lz, QMouseEvent(QMouseEvent.MouseMove, p, lz.mapToGlobal(QPoint(p)), Qt.NoButton,
+                                           Qt.NoButton, Qt.NoModifier))
+    lz.setFocus()
+    base._teclado(ventana, barrido)
+    return lz
+
+
+def _barrido_del_arco(lz):
+    import math
+    (a,) = [c for c in lz.b.curvas.values() if c.tipo == "arco"]
+    (cx, cy), (x0, y0), (x1, y1) = (lz.b.coords(p) for p in (a.centro, a.inicio, a.fin))
+    g = math.degrees(math.atan2(y1 - cy, x1 - cx) - math.atan2(y0 - cy, x0 - cx)) % 360
+    return g, ((x0 + x1) / 2, (y0 + y1) / 2)
+
+
+@pytest.mark.parametrize("escrito,grados,medio,cota", [
+    ("90", 90, (10, 10), 90), ("-90", 90, (10, -10), 90), ("270", 270, (10, -10), 90), ("-270", 270, (10, 10), 90),
+    ("45", 45, None, 45)])
+def test_h30_el_barrido_escrito_va_para_su_lado_y_queda_como_cota(ventana, escrito, grados, medio, cota):
+    from PySide6.QtCore import Qt
+    lz = _arco_escrito(ventana, escrito)
+    (campo,) = lz._campos_vivos()
+    assert campo.clave == "barrido" and campo.valor == pytest.approx(grados, abs=1e-6)          # la vista previa
+    _tecla(lz.entrada.campos[0], Qt.Key_Return)
+    g, m = _barrido_del_arco(lz)
+    assert g == pytest.approx(grados, abs=1e-6)
+    if medio:
+        assert m == pytest.approx(medio, abs=0.2)          # el radio sale de un clic en píxeles: solo importa el lado
+    (k,) = [k for k in lz.b.cotas.values() if k.tipo == "angulo"]
+    assert lz.b.medir(k) == pytest.approx(cota, abs=1e-6) and lz.resultado.ok
+    assert lz.evaluar(k.expresion, "angulo") == pytest.approx(cota, abs=1e-6)
+
+
+def test_h30_media_vuelta_queda_con_los_radios_colineales(ventana):
+    from PySide6.QtCore import Qt
+    lz = _arco_escrito(ventana, "180")
+    _tecla(lz.entrada.campos[0], Qt.Key_Return)
+    assert _barrido_del_arco(lz)[0] == pytest.approx(180, abs=1e-6)
+    assert "colineal" in [r.tipo for r in lz.b.restricciones.values()] and lz.resultado.ok
+    assert not lz.b.cotas
+
+
+@pytest.mark.parametrize("escrito", ("0", "360", "-360"))
+def test_h30_un_barrido_sin_arco_se_rechaza_en_un_renglon(ventana, escrito):
+    from PySide6.QtCore import Qt
+    lz = _arco_escrito(ventana, escrito)
+    avisos = []
+    lz.mensaje.connect(avisos.append)
+    caja = lz.entrada.campos[0]
+    _tecla(caja, Qt.Key_Return)
+    assert not lz.b.curvas and caja.styleSheet() and lz.entrada.campos[0] is caja
+    assert avisos and "barrido" in avisos[-1] and "\n" not in avisos[-1] and len(avisos[-1]) <= 60, avisos
