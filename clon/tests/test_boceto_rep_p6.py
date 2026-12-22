@@ -187,6 +187,18 @@ def test_h69_una_copia_encima_del_original_si_cuenta(ventana):
     assert len([c for c in lz.b.curvas if c > 0]) == 2
 
 
+# ------------------------------------------------------------ H81: el aviso de rango habla la unidad del campo
+def test_h81_el_interior_de_la_estrella_avisa_en_porcentaje_y_se_borra_al_corregir(ventana):
+    from PySide6.QtWidgets import QAbstractSpinBox
+    _boceto(ventana)
+    tarjeta = _tarjeta_de(ventana, "estrella")
+    campo = tarjeta.findChild(QAbstractSpinBox, "interior_estrella")
+    _teclear(campo.lineEdit(), "150")
+    assert tarjeta.mensaje.isVisible() and tarjeta.mensaje.text() == "⚠ Interior (0 = regular): máximo 99 %."
+    _teclear(campo.lineEdit(), "40")
+    assert not tarjeta.mensaje.isVisible()
+
+
 # ------------------------------------------------------------ H91: con puntos sueltos hay dibujo
 def test_h91_con_solo_puntos_o_solo_3d_no_pide_elegir_una_herramienta(ventana):
     from omnicad.restricciones.boceto3d import agregar_punto

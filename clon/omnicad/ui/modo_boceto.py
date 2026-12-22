@@ -734,9 +734,13 @@ class TarjetaHerramienta(QFrame):
             sp.setValue(float(opciones.get(clave, minimo)))
             sp.setObjectName(clave)
             sp.valueChanged.connect(lambda x, k=clave: self.ajuste.emit(k, float(x)))
-            aviso = lambda m, e=etiqueta: (self.mensaje.setText(f"⚠ {e} fuera de rango: {m:g} mm.".replace(",", ".")), self.mensaje.setVisible(True))
-            sp.excedido.connect(aviso)
-            sp.insuficiente.connect(aviso)
+            def aviso(limite, cual, e=etiqueta, u=sufijo):
+                self.mensaje.setText(f"⚠ {e}: {cual} {limite:g}{u}.")
+                self.mensaje.setVisible(True)
+                self.ajustar()
+            sp.excedido.connect(lambda m, a=aviso: a(m, "máximo"))
+            sp.insuficiente.connect(lambda m, a=aviso: a(m, "mínimo"))
+            sp.valueChanged.connect(lambda _x: self.mensaje.setVisible(False))
             por_clave[clave] = etiqueta, sp
         for clave, etiqueta, minimo, maximo in ENTEROS_HERRAMIENTA.get(h, []):
             sp = QSpinBox(minimum=minimo, maximum=maximo)
