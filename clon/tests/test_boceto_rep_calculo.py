@@ -8,7 +8,7 @@ import pytest
 
 from omnicad import api
 from omnicad.restricciones import Boceto, resolver
-from omnicad.restricciones.boceto import ErrorBoceto, Texto
+from omnicad.restricciones.boceto import ErrorBoceto, Linea, Texto, intersecciones
 
 
 def _segmento(q, a, b):
@@ -390,3 +390,55 @@ def test_h39_alargar_llega_a_una_curva_grande(lejos):
         b.agregar_spline([(5000, -100), (5000, 0), (5000, 100)])
     b.alargar(linea, (10, 0))
     assert b.coords(b.curvas[linea].p2) == pytest.approx((5000, 0), abs=1e-6)
+
+
+# ------------------------------------------------------------ H40: cruces rasantes con un círculo
+def _rasante(h, r=1000.0, grados=88.125, medio=100.0):
+    """Segmento a distancia `h` del centro, con el pie de la perpendicular en un ángulo entre dos muestras."""
+    a = math.radians(grados)
+    n = (math.cos(a), math.sin(a))
+    extremos = [(h * n[0] - s * medio * n[1], h * n[1] + s * medio * n[0]) for s in (-1, 1)]
+    return ("linea", 1, *extremos), ("circulo", 2, (0.0, 0.0), r)
+
+
+def test_h40_la_secante_rasante_cruza_dos_veces():
+    linea, circulo = _rasante(999.7)
+    for pa, pb in ((linea, circulo), (circulo, linea)):
+        cruces = intersecciones(pa, pb)
+        assert len(cruces) == 2
+        assert math.dist(cruces[0][2], cruces[1][2]) == pytest.approx(2 * math.sqrt(1000 ** 2 - 999.7 ** 2), abs=1e-6)
+    a = math.radians(88.125)
+    arco = ("arco", 2, (0.0, 0.0), 1000.0, a - 0.2, a + 0.2)
+    assert len(intersecciones(linea, arco)) == 2
+    assert len(intersecciones(arco, circulo[:3] + (1000.0,))) == 0      # sobre el mismo círculo no hay «cruces»
+
+
+@pytest.mark.parametrize("error", [0.0, 1e-9, -1e-9])
+def test_h40_la_tangente_toca_en_un_solo_punto(error):
+    cruces = intersecciones(*_rasante(1000.0 + error))
+    assert len(cruces) == 1
+    a = math.radians(88.125)
+    assert cruces[0][2] == pytest.approx((1000 * math.cos(a), 1000 * math.sin(a)), abs=1e-6)
+
+
+def test_h40_lo_que_no_llega_no_cruza():
+    assert intersecciones(*_rasante(1000.001)) == []
+    c = ("circulo", 1, (0.0, 0.0), 1000.0)
+    assert intersecciones(c, ("circulo", 2, (2000.001, 0.0), 1000.0)) == []
+    assert intersecciones(c, ("circulo", 2, (1e-9, 0.0), 1000.0)) == []      # casi el mismo círculo
+    assert intersecciones(c, c) == []
+    assert intersecciones(*_rasante(1000.005), tol=0.01) == []
+    assert len(intersecciones(c, ("circulo", 2, (2000.0, 0.0), 1000.0))) == 1
+    rozan = ("circulo", 2, (1999.999 * math.cos(1.0), 1999.999 * math.sin(1.0)), 1000.0)
+    assert len(intersecciones(c, rozan)) == 2
+
+
+def test_h40_recortar_un_rasante():
+    linea, _ = _rasante(999.7)
+    b = Boceto()
+    lid = b.agregar_linea(linea[2], linea[3])
+    b.agregar_circulo((0, 0), 1000)
+    b.recortar(lid, ((linea[2][0] + linea[3][0]) / 2, (linea[2][1] + linea[3][1]) / 2))
+    largos = sorted(math.dist(*b._extremos_linea(k)) for k, c in b.curvas.items() if isinstance(c, Linea))
+    assert len(largos) == 2
+    assert sum(largos) == pytest.approx(200 - 2 * math.sqrt(1000 ** 2 - 999.7 ** 2), abs=1e-6)
