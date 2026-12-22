@@ -158,3 +158,26 @@ def test_h62_terminar_y_restringir_y_el_filtro_de_proyectar():
     from omnicad.ui.modo_boceto import OPCIONES_HERRAMIENTA
     assert "Terminar y restringir" in str(catalogo_atajos.CATALOGO)
     assert OPCIONES_HERRAMIENTA["proyectar"][0][2][0] == ("entidades", "Lo que elijas")
+
+
+# ------------------------------------------------------------ la cota de la ranura total nace fuera de la figura
+@pytest.mark.parametrize("ancho", ["0.5", "10", "30"])
+def test_h71_la_cota_del_largo_total_nace_pasando_el_borde(ventana, ancho):
+    lz = l1._ranura_total_escrita(ventana, ancho=ancho)
+    (largo,) = l1._cotas(lz, "distancia")
+    eje, radio = lz.a_px(0, 0).y(), float(ancho) / 2 * lz.px_por_mm()
+    (a, b), *_auxiliares = lz._trazos_cotas[largo.id]               # la línea de medida
+    assert abs(abs(a.y() - eje) - (radio + 22)) < 1.5 and abs(a.y() - b.y()) < 0.5     # el margen de un rectángulo
+    zona = lz._zonas_cotas[largo.id]                                 # el número, entero del otro lado del borde
+    assert zona.top() > eje + radio or zona.bottom() < eje - radio
+
+
+def test_h71_al_cambiar_el_ancho_la_cota_del_largo_se_redibuja_en_el_arrastre(ventana):
+    lz = l1._ranura_total_escrita(ventana)
+    (ancho,), (largo,) = l1._cotas(lz, "diametro"), l1._cotas(lz, "distancia")
+    antes = lz._firma_cota(largo)                       # el caché del arrastre rehace la cota si cambia su firma
+    lz.editar_cota(ancho.id, rep._px(lz, 0, 8).toPointF())
+    rep._escribir(lz, "20")
+    l1._enter(lz)
+    lz.grab()
+    assert lz._firma_cota(largo) != antes
