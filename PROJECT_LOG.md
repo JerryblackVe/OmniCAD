@@ -1,4 +1,9 @@
 ## Registro
+- **2026-12-23 · Traspaso VEL-4/VEL-5.** VEL-4 cerrado en `item/VEL-4` (cc69c534), sin push ni merge a main; B-475 queda Parcial (medir en Windows).
+  VEL-5 = B-1592, sin empezar: `worktree_item.sh crear VEL-5` y `git merge item/VEL-4` (bugs.md y PROJECT_LOG chocan: recontar el encabezado).
+  Leído: sacar `datos_cuerpo` no alcanza; los hilos retienen la ventana también por `doc` (`_oyentes`), `cortar` (`self._espera`) y `fabricar`.
+  Idea sin probar: que el hilo de Qt guarde el `target` y lo suelte al terminar (registro en `ui/basura.py`, podado por su reloj).
+  Test que falta: un hilo con la última referencia a un QWidget no lo destruye fuera del hilo de Qt; vaciar `PERMITIDOS` de `test_b1591`.
 - **2026-12-23 · B-475 (VEL-4, Parcial).** La caja del asa ya no pierde lo tecleado (salir, Aceptar, «1» como atajo, «15»→«5»). Previa en Oracle 0,05–0,7 s; falta medir Windows. `test_b475_caja_no_pierde_lo_tecleado.py`; B-1881 unido a B-961.
 - **2026-12-22 · Boceto H4/H132.** La API edita el boceto sobre la geometría resuelta. `test_boceto_rep_api.py`.
 - **2026-12-22 · Boceto P1.** H21, H22, H126, H26, H27, H43 y H9: el editor no se traba ni pierde lo escrito. `test_boceto_rep_pantalla.py`.
