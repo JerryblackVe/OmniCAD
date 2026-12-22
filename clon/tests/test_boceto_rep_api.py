@@ -930,3 +930,17 @@ def test_h112_la_cota_3d_tambien_corta_en_1_km():
     r = api.llamar(s, "add_dimension_3d", {"sketch": "S", "entities": [linea], "value": 2e6})
     assert not r["ok"] and "1.000.000" in r["mensaje"]
     assert ok("get_sketch", sketch="S") == antes
+
+
+@pytest.mark.parametrize("importar", ["boceto_desde_primitivas", "agregar_geometria"])
+def test_h113_dos_puntos_casi_iguales_se_unen_aunque_caigan_en_casillas_distintas(importar):
+    from omnicad.io_archivos import boceto_archivos as ba
+    from omnicad.restricciones.boceto import Boceto
+    a, c = (10 + 0.5e-6 - 1e-9, 0.0), (10 + 0.5e-6 + 1e-9, 0.0)       # a 2e-9 mm, a un lado y otro del redondeo
+    lados = [((0.0, 0.0), a), (c, (10.0, 10.0)), ((10.0, 10.0), (0.0, 0.0))]
+    b = Boceto()
+    if importar == "boceto_desde_primitivas":
+        ba.boceto_desde_primitivas([("linea", p, q) for p, q in lados], destino=b)
+    else:
+        ba.agregar_geometria(b, [("linea", None, p, q) for p, q in lados])
+    assert len(b.puntos) == 3

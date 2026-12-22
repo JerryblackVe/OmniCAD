@@ -31,6 +31,23 @@ def _cerca(a, b, tol=1e-8):
     return math.dist(a, b) <= tol
 
 
+def _unificador(b, tolerancia):
+    """f(x, y) → id de punto: el que ya se agregó a menos de `tolerancia`, o uno nuevo. H113: mira también las casillas
+    vecinas; redondeando a una grilla, dos extremos casi iguales a los dos lados de un borde no cerraban el perfil."""
+    casillas = {}
+
+    def pid(x, y):
+        i, j = math.floor(x / tolerancia), math.floor(y / tolerancia)
+        for vecina in ((i + di, j + dj) for di in (-1, 0, 1) for dj in (-1, 0, 1)):
+            for punto, q in casillas.get(vecina, ()):
+                if math.dist(q, (x, y)) <= tolerancia:
+                    return punto
+        punto = b.agregar_punto(x, y)
+        casillas.setdefault((i, j), []).append((punto, (x, y)))
+        return punto
+    return pid
+
+
 def caja_primitivas(primitivas):
     """((xmin, ymin), (xmax, ymax)) de las primitivas de `dxf.leer_dxf` / `svg.leer_svg` (las curvas se
     muestrean); None si no hay ninguna con puntos."""
@@ -110,16 +127,12 @@ def boceto_desde_primitivas(primitivas, *, escala=1.0, desplazamiento=(0.0, 0.0)
     b = destino if destino is not None else Boceto()
     antes = len(b.curvas)
     espejo = bool(voltear_h) != bool(voltear_v)             # un espejo invierte el sentido de los arcos
-    puntos = {}
+    punto = _unificador(b, tolerancia)
     por_grupo = {}
     sentidos = {}
 
     def pid(p):
-        x, y = f(p)
-        clave = (round(x / tolerancia), round(y / tolerancia))
-        if clave not in puntos:
-            puntos[clave] = b.agregar_punto(x, y)
-        return puntos[clave]
+        return punto(*f(p))
 
     def linea(a, c):
         ia, ic = pid(a), pid(c)
@@ -226,13 +239,10 @@ def agregar_geometria(b, prims, tolerancia=1e-6):
     'linea', 'circulo', 'arco', 'elipse', 'arco_elipse', 'spline'). Los extremos que coinciden pasan a ser el
     mismo punto. Devuelve los ids de las curvas nuevas."""
     from ..restricciones.boceto import puntos_primitiva
-    puntos, nuevas = {}, []
+    punto, nuevas = _unificador(b, tolerancia), []
 
     def pid(q):
-        clave = (round(q[0] / tolerancia), round(q[1] / tolerancia))
-        if clave not in puntos:
-            puntos[clave] = b.agregar_punto(float(q[0]), float(q[1]))
-        return puntos[clave]
+        return punto(float(q[0]), float(q[1]))
 
     for prim in prims:
         tipo = prim[0]
