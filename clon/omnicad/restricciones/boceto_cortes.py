@@ -2,7 +2,8 @@
 import math
 
 from .boceto_entidades import Arco, ArcoElipse, Circulo, Elipse, ErrorBoceto, Linea, Spline, Texto
-from .boceto_geometria import caja_primitiva, dominio, evaluar_primitiva, intersecciones, mas_cercano, tramo_bspline
+from .boceto_geometria import (caja_primitiva, dominio, evaluar_primitiva, intersecciones, mas_cercano,
+                               tramo_bspline_ciclico)
 
 
 class _Cortes:
@@ -42,10 +43,18 @@ class _Cortes:
         atras, _ = caminar(ini, cid, {cid} | {k for k, _ in adelante})
         return [(k, not inv) for k, inv in reversed(atras)] + [(cid, False)] + adelante, False
 
+    def _periodica(self, cid, prim):
+        """Curva sin extremos para cortar: círculo, elipse o spline cerrada, también la que termina donde empieza
+        (la de control que repite el primer punto, H5)."""
+        t0, t1, periodica = dominio(prim)
+        return periodica or (prim[0] == "spline" and isinstance(self.curvas[cid], Spline)
+                             and math.dist(evaluar_primitiva(prim, t0)[0], evaluar_primitiva(prim, t1)[0]) < 1e-7)
+
     def _cortes(self, cid, prim=None):
         """[(t, (x, y), id de la otra curva)] donde `cid` cruza o toca a otras curvas, ordenados."""
         prim = self.primitivas(cid)[0] if prim is None else prim
-        t0, t1, per = dominio(prim)
+        t0, t1, _ = dominio(prim)
+        per = self._periodica(cid, prim)
         caja = caja_primitiva(prim)
         cortes = []
         for oid, otra in self.curvas.items():
@@ -122,7 +131,7 @@ class _Cortes:
         else:
             ta = t0 if ini is None else ini[0]
             tb = t1 if fin is None else fin[0]
-            polos, nudos, pesos = tramo_bspline(prim[2], prim[3], prim[4], prim[5], ta, tb)
+            polos, nudos, pesos = tramo_bspline_ciclico(prim[2], prim[3], prim[4], prim[5], ta, tb)
             internos = [self.agregar_punto(*q) for q in polos[1:-1]]
             k = Spline(ident, [pa] + internos + [pb], "control", prim[4], False, pesos, nudos, **estilo)
             viejos.extend(c.puntos())
@@ -189,7 +198,7 @@ class _Cortes:
         intersecciones más cercanas. Si no corta con nada, se borra la curva entera."""
         c = self._curva_modificable(cid)
         prim = self.primitivas(cid)[0]
-        _t0, _t1, per = dominio(prim)
+        per = self._periodica(cid, prim)
         tc = mas_cercano(prim, punto)[0]
         cortes = self._cortes(cid)
         nuevos, viejos = [], []
@@ -240,7 +249,7 @@ class _Cortes:
         """Partir (SKT-BREAK): divide la curva en las intersecciones más cercanas al clic. Devuelve los ids."""
         self._curva_modificable(cid)
         prim = self.primitivas(cid)[0]
-        _t0, _t1, per = dominio(prim)
+        per = self._periodica(cid, prim)
         tc = mas_cercano(prim, punto)[0]
         cortes = self._cortes(cid)
         nuevos, viejos = [], []

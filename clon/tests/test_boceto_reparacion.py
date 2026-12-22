@@ -6,6 +6,7 @@ Los números H son los de `docs/auditorias/reparacion_boceto_2026-12.md`. El boc
 acotado `d1 = 40` y otro acotado `d1/2`."""
 import copy
 import gc
+import sys
 import threading
 
 import pytest
@@ -13,7 +14,7 @@ import pytest
 from omnicad import api
 from omnicad.nucleo import geometria as g
 from omnicad.restricciones import Boceto, resolver
-from omnicad.restricciones.boceto import Circulo, Linea
+from omnicad.restricciones.boceto import Circulo, ErrorBoceto, Linea
 from omnicad.timeline.documento import Documento, ErrorDocumento
 from omnicad.timeline.parametros import evaluar
 
@@ -829,3 +830,132 @@ def test_h7_en_la_ventana_con_el_panel(ventana):
     assert lz.b.coords(lz.b.curvas[otra].p1) == pytest.approx((10, 35))
     lz.deshacer()
     assert lz.b.a_dict() == foto
+
+
+# ------------------------------------------------------------ H5: recortar y partir una spline cerrada
+_ROMBO = [(10, 0), (0, 10), (-10, 0), (0, -10)]
+
+
+def _cerrada(modo, *lineas):
+    """Spline cerrada (la de control repite el primer punto) con las líneas que la cruzan. (boceto, id, primitiva)."""
+    b = Boceto()
+    s = b.agregar_spline(_ROMBO if modo == "ajuste" else _ROMBO + [_ROMBO[0]], modo, cerrada=modo == "ajuste")
+    for a, z in lineas:
+        b.agregar_linea(a, z)
+    return b, s, b.primitivas(s)[0]
+
+
+def _en(prim, f):
+    from omnicad.restricciones.boceto_geometria import dominio, evaluar_primitiva
+    t0, t1, _ = dominio(prim)
+    return evaluar_primitiva(prim, t0 + f * (t1 - t0))[0]
+
+
+def _desvio(puntos, primitivas):
+    """La mayor distancia de `puntos` al conjunto de `primitivas`."""
+    from omnicad.restricciones.boceto_geometria import mas_cercano
+    return max(min(mas_cercano(q, x)[1] for q in primitivas) for x in puntos)
+
+
+def _piezas(b):
+    return [b.primitivas(k.id)[0] for k in b.curvas.values() if k.tipo == "spline"]
+
+
+@pytest.mark.parametrize("modo", ["ajuste", "control"])
+@pytest.mark.parametrize("lineas", [[((-20, 3), (20, 3))], [((-20, 0), (20, 0))], [((-20, 3), (20, 3)), ((-20, -3), (20, -3))]],
+                         ids=["dos cortes", "corte en la costura", "cuatro cortes"])
+@pytest.mark.parametrize("donde", [0.0, 0.0005, 0.2, 0.5, 0.9995])
+def test_h5_cortar_una_spline_cerrada_une_por_la_costura(modo, lineas, donde):
+    for op, cuantas in (("recortar", 1), ("partir", 2)):
+        b, s, original = _cerrada(modo, *lineas)
+        clic = _en(original, donde)
+        getattr(b, op)(s, clic)
+        piezas = _piezas(b)
+        assert len(piezas) == cuantas, op
+        muestras = [_en(q, k / 60) for q in piezas for k in range(61)]
+        assert _desvio(muestras, [original]) < 1e-9                       # lo que queda es la curva de antes
+        if op == "partir":
+            assert _desvio([_en(original, k / 120) for k in range(121)], piezas) < 1e-6      # y no falta nada
+        else:
+            assert _desvio([_en(original, k / 120) for k in range(121)], piezas) > 0.5     # se fue un tramo
+        assert resolver(b, {}).estado == "ok"
+        assert _desvio([_en(b.primitivas(k.id)[0], 0.5) for k in b.curvas.values() if k.tipo == "spline"], [original]) < 1e-6
+
+
+@pytest.mark.parametrize("modo", ["ajuste", "control"])
+def test_h5_con_un_solo_cruce_recortar_la_quita_y_partir_avisa(modo):
+    b, s, original = _cerrada(modo)
+    b.agregar_linea(_en(original, 0.3), (30, 30))
+    foto = b.a_dict()
+    with pytest.raises(ErrorBoceto, match="hacen falta dos cortes"):
+        b.partir(s, _en(original, 0.6))
+    assert b.a_dict() == foto
+    b.recortar(s, _en(original, 0.6))
+    assert s not in b.curvas
+
+
+@pytest.mark.parametrize("modo", ["ajuste", "control"])
+@pytest.mark.parametrize("herramienta", ["recortar", "partir"])
+def test_h5_en_la_ventana_con_un_ctrl_z(ventana, modo, herramienta):
+    b, s, original = _cerrada(modo, ((-20, 3), (20, 3)))
+    ventana._iniciar_boceto(b, PLANO, {"op": None, "plano": "XY", "marco": None})
+    lz = ventana.modo_boceto.lienzo
+    lz.resolver()
+    foto = lz.b.a_dict()
+    lz.set_herramienta(herramienta)
+    lz.agregar_pick(s, _en(original, 0.9995))
+    assert len(_piezas(lz.b)) == (1 if herramienta == "recortar" else 2) and lz.resultado.ok
+    lz.deshacer()
+    assert lz.b.a_dict() == foto
+
+
+@pytest.mark.parametrize("modo", ["ajuste", "control"])
+@pytest.mark.parametrize("herramienta", ["trim_sketch_curve", "split_sketch_curve"])
+def test_h5_por_api_un_solo_paso_de_deshacer(modo, herramienta):
+    s = api.Sesion()
+
+    def ok(nombre, **args):
+        r = api.llamar(s, nombre, args)
+        assert r["ok"], r.get("mensaje")
+        return r["result"]
+
+    ok("create_sketch", plane="XY", name="S")
+    puntos = [list(q) for q in _ROMBO + ([] if modo == "ajuste" else [_ROMBO[0]])]
+    cid = ok("draw_spline", sketch="S", points=puntos, spline_type="fit_points" if modo == "ajuste" else "control_points",
+             degree=3, closed=modo == "ajuste")["entities"][0]["id"]
+    ok("draw_line", sketch="S", start_x=-20, start_y=3, end_x=20, end_y=3)
+    original = _cerrada(modo)[2]
+    clic = _en(original, 0.9995)                  # apenas antes de la costura: el punto sigue siendo «sobre la curva»
+    args = {"entity": cid, "x": clic[0], "y": clic[1]} if herramienta == "trim_sketch_curve" else {"curve": cid, "point": list(clic)}
+    antes = ok("get_sketch", sketch="S")["entities"]
+    ok(herramienta, sketch="S", **args)
+    splines = [e for e in ok("get_sketch", sketch="S")["entities"] if e["type"] == "spline"]
+    assert len(splines) == (1 if herramienta == "trim_sketch_curve" else 2)
+    ok("undo")
+    assert ok("get_sketch", sketch="S")["entities"] == antes
+
+
+def test_h5_un_error_inesperado_deja_el_boceto_como_estaba(ventana, monkeypatch):
+    b, s, original = _cerrada("ajuste", ((-20, 3), (20, 3)))
+    ventana._iniciar_boceto(b, PLANO, {"op": None, "plano": "XY", "marco": None})
+    lz = ventana.modo_boceto.lienzo
+    lz.resolver()
+    foto, pasos = lz.b.a_dict(), len(lz.historial)
+    registrados, dichos = [], []
+    monkeypatch.setattr(sys, "excepthook", lambda _t, valor, _tr: registrados.append(valor))
+    lz.mensaje.connect(dichos.append)
+
+    def a_medias(cid, _punto):
+        del lz.b.curvas[cid]
+        raise KeyError(None)
+
+    monkeypatch.setattr(lz.b, "recortar", a_medias)
+    lz.set_herramienta("recortar")
+    try:
+        lz.agregar_pick(s, _en(original, 0.2))
+    finally:
+        lz.mensaje.disconnect(dichos.append)
+        del lz.b.__dict__["recortar"]
+    assert lz.b.a_dict() == foto and len(lz.historial) == pasos
+    assert [type(e) for e in registrados] == [KeyError]
+    assert any("Error inesperado" in m for m in dichos)
