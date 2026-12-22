@@ -1086,9 +1086,8 @@ def fijar_cotas_borradas(boceto, valores):
         renombrar_en_boceto(boceto, nombre, f"({valor:.12g} {unidad})")
     tocadas = [k for i, k in boceto.cotas.items() if k.expresion != previas[i]]
     for k in tocadas:
-        if not nombres_usados(k.expresion):      # sin otros nombres, la cuenta ya es un número
-            tipo, unidad = (ANGULO, "deg") if k.tipo == "angulo" else (LONGITUD, "mm")
-            k.expresion = f"{evaluar(k.expresion, tipo):.12g} {unidad}"
+        if not nombres_usados(k.expresion):      # sin otros nombres ya es un número: pelado (mm o °), sin «fx:»
+            k.expresion = f"{evaluar(k.expresion, ANGULO if k.tipo == 'angulo' else LONGITUD):.12g}"
     return [k.nombre for k in tocadas]
 
 

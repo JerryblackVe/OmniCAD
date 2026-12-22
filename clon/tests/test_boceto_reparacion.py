@@ -261,8 +261,9 @@ def test_h13_borrar_la_cota_citada_deja_el_numero(ventana, reabierto, que):
     antes = lz.b.a_dict()
     lz.seleccion = [d1 if que == "cota" else abajo]
     lz.borrar_seleccion()
-    assert d1 not in lz.b.cotas and lz.b.cotas[d2].expresion == "20 mm"
+    assert d1 not in lz.b.cotas and lz.b.cotas[d2].expresion == "20"
     assert lz.resultado.ok and _largo(lz.b, costado) == pytest.approx(20)
+    assert lz._texto_cota(lz.b.cotas[d2], 20.0) == "20 mm"             # sin «fx:»: ya no está ligada
     toast = v.area.toast.texto.text()
     assert "número" in toast and len(toast) <= 60
     lz.deshacer()                                                       # un solo Ctrl+Z devuelve todo
@@ -270,7 +271,7 @@ def test_h13_borrar_la_cota_citada_deja_el_numero(ventana, reabierto, que):
     lz.seleccion = [d1]
     lz.borrar_seleccion()
     assert v.modo_boceto.terminar() is True
-    assert [k.expresion for k in _guardado(v).cotas.values()] == ["20 mm"] and not v.cuadros
+    assert [k.expresion for k in _guardado(v).cotas.values()] == ["20"] and not v.cuadros
 
 
 def test_h13_conserva_lo_demas_de_la_expresion_y_no_confunde_d1_con_d10(ventana):
@@ -309,7 +310,7 @@ def test_h13_por_api(ventana):
     assert r["ok"], r.get("mensaje")
     assert any("d2" in a for a in r["avisos"])
     (cota,) = ok("get_sketch", sketch="S")["dimensions"]
-    assert cota["expression"] == "20 mm"
+    assert cota["expression"] == "20"
 
 
 # ------------------------------------------------------------ H14: renombrar una cota que otros citan
