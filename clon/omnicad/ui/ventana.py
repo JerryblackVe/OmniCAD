@@ -4181,7 +4181,7 @@ class VentanaPrincipal(QMainWindow):
         sueltos = [t for t in antes if t not in boceto.curvas] or alturas_sueltas(boceto)
         renombra = op is not None and nombres_de_cotas_cambiados(op.boceto, boceto)     # H14
         nueva = (OpBoceto(datos.get("id") or self.doc.nuevo_id(), self._nombre_nuevo(OpBoceto, "Boceto"), plano=datos["plano"],
-                          marco=datos["marco"], cara=datos.get("cara"), ancla=datos.get("ancla"), boceto=boceto) if op is None
+                          marco=datos.get("marco"), cara=datos.get("cara"), ancla=datos.get("ancla"), boceto=boceto) if op is None
                  else OpBoceto(op.id, op.nombre, op.suprimida, boceto=boceto, **op.p))
         cambiar = (lambda: self._agregar(nueva)) if op is None else (lambda: self._reemplazar(nueva))
         def en_un_paso():
