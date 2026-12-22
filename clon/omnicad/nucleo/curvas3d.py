@@ -371,12 +371,16 @@ def isoparametricas(cara, punto, direccion="u", tipo="single", distancia=None, c
             ref = GeomAdaptor_Curve(sup.UIso(p_u) if sentido == "u" else sup.VIso(p_v), *ancho)
             largo = GCPnts_AbscissaPoint.Length_s(ref)
             if cantidad is not None:
-                pasos = [(i + 1) * largo / (int(cantidad) + 1) for i in range(int(cantidad))]
+                ks = range(1, int(cantidad) + 1)
             else:
                 s0 = GCPnts_AbscissaPoint.Length_s(ref, ancho[0], p_v if sentido == "u" else p_u)
-                k0 = math.ceil(-s0 / distancia - 1e-9)
-                pasos = [s0 + k * distancia for k in range(k0, int((largo - s0) / distancia + 1e-9) + 1)]
-                pasos = [s for s in pasos if 1e-9 < s < largo - 1e-9]
+                ks = range(math.ceil(-s0 / distancia - 1e-9), int((largo - s0) / distancia + 1e-9) + 1)
+            if ks.stop - ks.start > TOPE_ISO + 2:    # H78: antes de armar la lista (+2: las puntas no cuentan)
+                raise geo.ErrorGeometria(f"Salen {ks.stop - ks.start} curvas; tope {TOPE_ISO}.")
+            if cantidad is not None:
+                pasos = [k * largo / (int(cantidad) + 1) for k in ks]
+            else:
+                pasos = [s for k in ks if 1e-9 < (s := s0 + k * distancia) < largo - 1e-9]
             if len(pasos) > TOPE_ISO:
                 raise geo.ErrorGeometria(f"Salen {len(pasos)} curvas; tope {TOPE_ISO}.")
             fijos = [GCPnts_AbscissaPoint(ref, s, ancho[0]).Parameter() for s in pasos]
