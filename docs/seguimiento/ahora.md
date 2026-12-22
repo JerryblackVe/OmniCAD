@@ -11,11 +11,12 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | Sesión | Ítem | Qué |
 |---|---|---|
-| reparar-boceto | BOCETO-REP | Los 132 hallazgos de `REPORTE_BOCETO.md`, por pasos (ramas `item/BOCETO-REP-<paso>`); filas nuevas B-1660..B-1699 |
-| oracle-modificar | MODIFICAR-6 | B-467 (empalme en aristas tangentes), B-549 (falso «No tocó ningún cuerpo») |
-| oracle-resto | RESTO-7 | B-1610 (malla de la Bobina), B-515 (Inspeccionar lento), B-1072 (autointersecciones) |
-| oracle-solido | SOLIDO-6 | B-575 y B-594 (booleanas), B-477 (Barrido rechaza valores) |
-| oracle-sdk | SDK-1630 | B-1630 (avisar que un plugin corre sin aislar), B-1652 (sondeos Linux) |
+| reparar-boceto | BOCETO-REP | Los 132 hallazgos de `REPORTE_BOCETO.md`, por pasos (ramas `item/BOCETO-REP-<paso>`; 0 a 2 en main); filas B-1660..B-1699 |
+| oracle-modificar | MODIFICAR-8 | H-82 (Extruir «Al objeto»: extensión de caras) |
+| oracle-resto | RESTO-9 | B-1072 (autointersecciones sin responder) |
+| oracle-solido | SOLIDO-8 | B-1782 y B-866 (Engrosar) |
+| oracle-sdk | SDK-1223 | B-1224 y B-1223 (archivo elegido en plugin aislado); en segunda revisión de seguridad |
+| oracle-bocetos | CAZA-SOL | Caza automática en Sólido, Superficie y Construir (filas B-1800..B-1809) |
 | sin sesión | B-972 | Unir lento en «paleta lucia»: paso 2 en main sin cambio en la pieza real (Windows); falta descartar vecinos sin mallar la tapa entera |
 | e11-componentes | Mover, prueba con mouse real | Probar todo Mover/copiar con mouse real y vistas (sin código); Fusion + B-1072 y Solevación quedan para el final |
 | sin sesión | B-1200 + B-1201 | Tarjeta de Mover y cinta con ventana chica: integrado en main (2ce51b5d, 78d41f0a) con tests en Linux; E11 21/12 en Windows a 1000×640 y 150 %: la cinta pierde títulos (B-1416); la tarjeta de Mover sigue sin probar |
