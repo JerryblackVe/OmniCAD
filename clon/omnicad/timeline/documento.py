@@ -38,7 +38,7 @@ from ..restricciones import ErrorBoceto
 from . import congelado
 from .entidades import ErrorReferencia, es_de_texto, problema_perfil
 from .operaciones import (HEREDABLES, TIPOS_OPERACION, TODAS, Contexto, Cuerpo, ErrorOperacion, EstadoModelo, OpBoceto,
-                          OpCongelada, clase_de_paso, clase_operacion, es_tipo_plugin, exigir_nombre, operacion_desde_dict,
+                          OpCongelada, OpQuitada, clase_de_paso, clase_operacion, es_tipo_plugin, exigir_nombre, operacion_desde_dict,
                           propiedades_cuerpo, _deps_objetivo, fijar_cotas_borradas)
 from .ops_ensamblar import OpComponente, familia, pose_de_componente
 from .parametros import (ANGULO, LONGITUD, LONGITUDES, MASAS, ErrorExpresion, TablaParametros, evaluar,
@@ -728,6 +728,8 @@ class Documento:
         if isinstance(op, OpCongelada):
             raise ErrorDocumento(f"«{op.nombre}» está congelado: falta el plugin «{op.plugin}». Activalo en "
                                  "Archivo › Plugins… para editarlo.")
+        if isinstance(op, OpQuitada):       # B-1740
+            raise ErrorDocumento(f"«{op.nombre}» no se edita: {op.motivo} ya no está en OmniCAD.")
 
     def plugins_usados(self):
         """P-450: {id: {"version": texto}} de los plugins que usan sus pasos: la versión activa o, si falta, la
@@ -750,6 +752,14 @@ class Documento:
         faltan = sorted({o.plugin for o in self.operaciones if isinstance(o, OpCongelada)})
         return (f"⚠ Falta el plugin {', '.join(faltan)}: pasos congelados (Archivo › Plugins…)"
                 if faltan else "")
+
+    def aviso_quitados(self):
+        """B-1740: el aviso de apertura si hay pasos de un tipo que ya no existe (chapa metálica), o ""."""
+        pasos = [o for o in self.operaciones if isinstance(o, OpQuitada)]
+        nombres = [o.nombre for o in pasos][:3]
+        return (f"⚠ Este proyecto usa {' y '.join(sorted({o.motivo for o in pasos}))}, que ya no está en OmniCAD "
+                f"({', '.join(nombres)}{'…' if len(pasos) > 3 else ''}): ese paso queda en gris."
+                if pasos else "")
 
     def reemplazar(self, op_id, nueva, revisar_autointersecciones=True, aparte=False):
         """Edita un paso: la nueva versión conserva el id (las referencias siguen valiendo). `aparte`: como en `agregar`."""

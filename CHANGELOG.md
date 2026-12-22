@@ -185,6 +185,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Abrir proyectos viejos con chapa metálica:** un proyecto con un paso de chapa (que ya no está en OmniCAD) se abre igual: el paso queda en gris con su aviso, el resto se calcula y al guardar el paso no se pierde.
+- **Intersecar curvas con una malla:** en vez de un error interno, dice que una malla no sirve y que hay que convertirla antes.
 - **Texto:** al cambiar un texto ya extruido (o usado por otro comando), la pieza sigue al texto nuevo; si no puede saber qué letras seguir, avisa.
 - **Boceto:** si no se puede guardar al terminar, el editor sigue abierto con todo y dice por qué.
 - **Cotas ligadas:** borrar o renombrar una cota que otras usan ya no rompe el boceto; al reabrirlo se mueven en el momento.

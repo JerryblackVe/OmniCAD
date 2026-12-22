@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-22 · RESTO-10.** B-1740: un paso de tipo quitado (chapa) abre como `OpQuitada` (en error, receta intacta al guardar, no se edita); aviso en la ventana. B-1800: `intersect_curves` rechaza mallas (UNSUPPORTED_BODY_TYPE). `test_p559_tipo_quitado.py`, `test_b1800_*`.
 - **2026-12-22 · Tanda 7 (4).** REP-2 rompía en Windows «una letra elige el texto entero» (refs sin «texto»): `hits_texto` y `buscar_misma` comparan sin él; `test_texto_curva`, `test_texto_vectores` verdes.
 - **2026-12-22 · Tanda 7 (3).** Sacado el «pegado primero» de Unir (test con solape real: falla con él, pasa sin él); B-594 Abierto, B-1630 Parcial, «Alineada» queda.
 - **2026-12-22 · B-1630, lista de control UX (tarjeta de Plugins, Windows).**

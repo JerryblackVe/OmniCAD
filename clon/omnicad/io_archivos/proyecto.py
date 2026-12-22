@@ -39,7 +39,7 @@ from ..nucleo import geometria as geo
 from ..nucleo import intercambio
 from ..reintentos import reintentar
 from ..timeline.documento import Documento, ErrorDocumento
-from ..timeline.operaciones import TIPOS_QUITADOS, ErrorOperacion
+from ..timeline.operaciones import ErrorOperacion
 from ..timeline.parametros import ErrorExpresion
 
 EXTENSION = ".omnicad"
@@ -441,15 +441,6 @@ def _json(texto):
         raise ErrorProyecto(f"El archivo está dañado: no se pudo leer su JSON ({e}).") from None
 
 
-def _aviso_tipo_quitado(receta):
-    """P-559: 1 renglón con lo que ya no está y los pasos del proyecto que lo usan (hasta 3)."""
-    pasos = [o for o in receta.get("operaciones", []) if isinstance(o, dict) and o.get("tipo") in TIPOS_QUITADOS]
-    que = {TIPOS_QUITADOS[o["tipo"]] for o in pasos} or {"algo"}
-    nombres = [str(o.get("nombre") or o["tipo"]) for o in pasos][:3]
-    return (f"Este proyecto usa {' y '.join(sorted(que))}, que ya no está en OmniCAD"
-            + (f" ({', '.join(nombres)}{'…' if len(pasos) > 3 else ''})." if nombres else "."))
-
-
 @_registrar_archivo("archivo_abrir")
 def abrir(ruta, esperar=None, aparte=False, trabajador=False):
     """`esperar(segundos)`: la ventana avisa y repinta mientras el hijo ensaya un proyecto grande (B-48). `aparte`: también
@@ -505,8 +496,6 @@ def abrir(ruta, esperar=None, aparte=False, trabajador=False):
     try:
         doc = Documento.desde_dict(receta, cache, _calculo=calculo)
     except ErrorOperacion as e:
-        if "Tipo de operación quitado" in str(e):
-            raise ErrorProyecto(_aviso_tipo_quitado(receta)) from None
         if "Tipo de operación desconocido" in str(e):
             raise ErrorProyecto(f"El proyecto tiene una operación que esta OmniCAD ({VERSION}) no conoce "
                                 f"({e}): fue guardado con una versión más nueva aunque comparta el mismo "
