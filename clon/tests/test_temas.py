@@ -455,3 +455,19 @@ def test_b1371_aceptar_deshabilitado_se_ve_gris_dentro_de_la_tarjeta(qapp, tema)
     assert off == temas.activo()["flotante_cabecera"]
     panel.close()
     qapp.setStyleSheet("")
+
+
+def test_aplicar_a_app_repone_las_mascaras_de_las_tarjetas(qapp):
+    """B-1374: el filtro de máscaras se quita mientras se aplica el QSS; lo que quedó sin máscara se repone al final."""
+    from PySide6.QtWidgets import QWidget
+    w = QWidget()
+    w.setObjectName("panel_comando")
+    w.resize(200, 200)
+    w.show()
+    temas.aplicar_a_app(qapp)
+    w.clearMask()
+    temas.aplicar_a_app(qapp)
+    assert not w.mask().isEmpty()
+    w.resize(240, 220)                                 # el filtro quedó puesto otra vez
+    qapp.processEvents()
+    assert w.mask().boundingRect().width() > 200

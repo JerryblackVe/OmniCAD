@@ -835,18 +835,30 @@ def aplicar_a_app(app):
             return QRegion(puntos)
 
         class _FiltroRadio(QObject):
-            def eventFilter(self, obj, evento):
-                radio = radios.get(obj.objectName()) if evento.type() == QEvent.Resize and isValid(obj) else None
-                if radio and obj.width() > 2 * radio and obj.height() > 2 * radio:
+            def _enmascarar(self, obj, radio):
+                if obj.width() > 2 * radio and obj.height() > 2 * radio:
                     region = _region_redondeada(obj.width(), obj.height(), radio)
                     if obj.mask() != region:      # sin este corte, setMask redispara Resize y se recursa
                         obj.setMask(region)
+
+            def eventFilter(self, obj, evento):
+                radio = radios.get(obj.objectName()) if evento.type() == QEvent.Resize and isValid(obj) else None
+                if radio:
+                    self._enmascarar(obj, radio)
                 return super().eventFilter(obj, evento)
+
+            def reaplicar(self, app):
+                """Máscaras de lo que cambió de tamaño mientras el filtro estaba quitado (B-1374)."""
+                for w in app.allWidgets():
+                    radio = radios.get(w.objectName())
+                    if radio:
+                        self._enmascarar(w, radio)
 
         app._filtro_radio_tarjetas = _FiltroRadio(app)
         app.installEventFilter(app._filtro_radio_tarjetas)
-    # B-928: el QSS genera eventos masivos que cruzan a Python aunque el registro los ignore.
-    filtros = tuple(f for f in getattr(app, "_filtros_registro_uso", ()) if isValid(f))
+    # B-928 y B-1374: el QSS genera ~21 000 eventos que cruzan a Python por cada filtro de la aplicación
+    # (en Windows suman 8-10 s): se quitan mientras se aplica y se reponen al final.
+    filtros = tuple(f for f in getattr(app, "_filtros_registro_uso", ()) if isValid(f)) + (app._filtro_radio_tarjetas,)
     for filtro in filtros:
         app.removeEventFilter(filtro)
     try:
@@ -857,5 +869,6 @@ def aplicar_a_app(app):
         app.setStyleSheet(qss_activo())
     finally:
         for filtro in filtros:
-            if isValid(filtro) and filtro in app._filtros_registro_uso:
+            if isValid(filtro) and (filtro is app._filtro_radio_tarjetas or filtro in app._filtros_registro_uso):
                 app.installEventFilter(filtro)
+        app._filtro_radio_tarjetas.reaplicar(app)

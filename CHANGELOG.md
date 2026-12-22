@@ -186,6 +186,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Tarjetas:** la rueda del mouse sobre un menú desplegable de una tarjeta (p. ej. Empalme › Tipo de radio) ya no cambia el valor: desplaza la tarjeta.
 - **Cinta con la ventana chica:** a 1000 px ningún grupo (Malla, Plástico, Boceto) queda solo con «▾»: todos conservan su título.
 - **Preferencias:** con «Crear un parámetro (d1, d2…)» apagada, un Cilindro, una Caja y el resto de las operaciones nuevas ya no crean parámetros.
+- **Temas:** cambiar de tema se aplica más rápido y, en Alto contraste, el botón Aceptar deshabilitado se distingue de Cancelar (borde punteado).
 - **Superficie › Extender, Coser y Reglada:** Extender «Natural» ahora alarga una superficie extruida de una curva (antes decía OK sin cambiar nada); Coser no junta en un solo cuerpo superficies que no se tocan; una reglada que se cruza a sí misma se rechaza con un aviso en vez de crear una superficie rota.
 - **Plugins por MCP y CLI:** si un plugin se detiene en plena llamada, el error dice que es del plugin y qué hacer (repetir o recargarlo), en vez de «falla interna de OmniCAD».
 - **Revolución, Nervio y Red:** si el eje de la Revolución no es válido o la profundidad del Nervio o la Red es 0, sale un aviso claro en español en vez de «invalid literal for int()» o de un resultado enorme.
