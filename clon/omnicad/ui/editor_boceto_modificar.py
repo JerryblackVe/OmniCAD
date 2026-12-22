@@ -1,5 +1,7 @@
 """LienzoModificarMixin: métodos del lienzo por tema."""
 
+import contextlib
+
 from .editor_boceto_comun import (
     ANGULO,
     Boceto,
@@ -25,6 +27,7 @@ from .editor_boceto_comun import (
     mas_cercano,
     math,
     puntos_primitiva,
+    validar_valor_cota,
 )
 
 
@@ -216,10 +219,33 @@ class LienzoModificarMixin:
             else:
                 etiquetas, textos = ["Distancia", "∠"], [d, "45"]
 
+            def distancia(texto):
+                d = self.evaluar(texto)
+                if d <= 0:                                  # antes que el tope de la cota: que el aviso nombre al chaflán
+                    raise ErrorBoceto("La distancia del chaflán debe ser positiva.")
+                validar_valor_cota("distancia", d)
+                return d
+
             def aceptar(v):
-                d1 = self.evaluar(v[0])
-                d2 = self.evaluar(v[1]) if h == "chaflan_dos_dist" else None
-                ang = self.evaluar(v[1], ANGULO) if h == "chaflan_dist_angulo" else None
+                d1 = distancia(v[0])
+                try:
+                    d2 = distancia(v[1]) if h == "chaflan_dos_dist" else None
+                    ang = self.evaluar(v[1], ANGULO) if h == "chaflan_dist_angulo" else None
+                except (ErrorExpresion, ErrorBoceto, ValueError) as e:
+                    e.caja = 1
+                    raise
+
+                def probar(segunda):
+                    self.b.copia().chaflan(picks[0], picks[1], d1, segunda, ang, xys[0], xys[1])
+                try:
+                    probar(d2)
+                except ErrorBoceto as e:        # H66: ¿la culpa es de la segunda caja?
+                    e.caja = int(ang is not None and "ángulo" in str(e))
+                    if d2 is not None:
+                        with contextlib.suppress(ErrorBoceto):
+                            probar(1e-3)
+                            e.caja = 1
+                    raise
                 return self._aplicar_y_limpiar(lambda: self.b.chaflan(picks[0], picks[1], d1, d2, ang, xys[0], xys[1],
                                                                       v[0], v[1] if h != "chaflan" else None))
             from .asas_boceto import asas_chaflan
@@ -636,6 +662,8 @@ class LienzoModificarMixin:
             codigo = dialogo.exec()
             while codigo == ELEGIR_DATUM:            # «Elegir en el lienzo»: el diálogo vuelve con el punto elegido
                 pid = self.elegir_punto_en_lienzo("AutoConstrain: hacé clic en el punto datum (Esc cancela).")
+                if not self.isVisible():             # H89: se terminó el boceto mientras elegía: no se reabre
+                    return []
                 if pid is not None:
                     dialogo.fijar_datum(pid)
                 codigo = dialogo.exec()

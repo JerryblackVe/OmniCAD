@@ -57,12 +57,14 @@ class LienzoInteraccionMixin:
     def _zona_en(self, pos):
         """Cota o símbolo bajo `pos`: su texto o ícono, o (la cota) cualquier raya de su línea de cota, su flecha, su
         arco o su guía, salvo que ahí haya una curva o punto del boceto (esa gana)."""
-        for tabla in (self._zonas_cotas, self._zonas_glifos):
-            for ident, rect in tabla.items():
-                if rect.adjusted(-4, -4, 4, 4).contains(pos):
-                    return ident
-        for ident, rect in self._zonas_glifos_extra:
+        for ident, rect in self._zonas_cotas.items():
             if rect.adjusted(-4, -4, 4, 4).contains(pos):
+                return ident
+        # H124: entre un punto y el símbolo de una restricción gana el que está más cerca (el símbolo tapaba el vértice)
+        pid = self._punto_cercano(pos)
+        hasta_punto = math.inf if pid is None else math.dist(self.a_px(*self.b.coords(pid)).toTuple(), pos.toTuple())
+        for ident, rect in (*self._zonas_glifos.items(), *self._zonas_glifos_extra):
+            if rect.adjusted(-4, -4, 4, 4).contains(pos) and math.dist(rect.center().toTuple(), pos.toTuple()) <= hasta_punto:
                 return ident
         for cid, rayas in self._trazos_cotas.items():
             if any(_distancia_a_raya(pos, a, b) <= 5 for a, b in rayas) and self.entidad_en(pos) is None:
@@ -335,11 +337,14 @@ class LienzoInteraccionMixin:
         restricciones (p. ej. una coincidencia con el origen) devolvieron todo a su lugar, no fue un movimiento: se
         deshace y se dice por qué, como hace transform_sketch. Devuelve si quedó aplicado."""
         origen = {q: self.b.coords(q) for q in self.b.puntos_de(ids)}
+        rehacer = list(self.pila_rehacer)
         if not self.aplicar_cambio(accion, operacion=True):    # B-538: avisa si soltó el anclaje al origen
             return False
         if (any(math.dist(f(xy), xy) > 1e-6 for xy in origen.values())
                 and all(math.dist(self.b.coords(q), xy) < 1e-6 for q, xy in origen.items() if q in self.b.puntos)):
-            self.deshacer()
+            self._restaurar(self.historial.pop())      # H87: no fue un cambio: ni paso, ni «rehacer»
+            self.pila_rehacer[:] = rehacer
+            self._tras_deshacer()
             self.mensaje.emit("Atada al origen o a algo fijo: borrá ese vínculo.")
             return False
         return True
@@ -1177,8 +1182,8 @@ class LienzoInteraccionMixin:
             self.cambio.emit()
             self._notificar_seleccion()
             self.update()
-        elif (e.modifiers() & Qt.ControlModifier) and k == Qt.Key_Z:
-            self.deshacer()
+        elif (e.modifiers() & Qt.ControlModifier) and k == Qt.Key_Z:       # H92: con Mayús rehace, como en el texto
+            self.rehacer() if e.modifiers() & Qt.ShiftModifier else self.deshacer()
         elif (e.modifiers() & Qt.ControlModifier) and k == Qt.Key_Y:
             self.rehacer()
         elif k == Qt.Key_Space and self.inf_lista:
