@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from omnicad import api, nativo
+from omnicad.nucleo import geometria as geo
 from omnicad.restricciones import Boceto, auto_restringir, boceto3d, objetos, resolver, solver
 from omnicad.restricciones.solver import grados_de_libertad, restricciones_redundantes
 from omnicad.restricciones.boceto import ErrorBoceto, Linea, Texto, intersecciones
@@ -838,3 +839,17 @@ def test_h74_borrar_la_punta_de_una_manija_la_desactiva():
     b.eliminar(b.curvas[spline].manijas[0][1])
     assert list(b.curvas) == [spline] and not b.curvas[spline].manijas
     assert set(b.puntos) == set(b.curvas[spline].pts)
+
+
+# ------------------------------------------------------------ H75: línea sin largo
+def test_h75_no_se_crea_una_linea_sin_largo():
+    with pytest.raises(ErrorBoceto, match="dos puntos distintos"):
+        Boceto().agregar_linea((1, 1), (1, 1))
+
+
+def test_h75_una_linea_3d_vista_de_punta_no_rompe_la_inferencia():
+    from omnicad.restricciones import inferencia3d
+    b = Boceto()
+    boceto3d.agregar_linea(b, (5, 5, 0), (5, 5, 20))
+    proyeccion = inferencia3d.proyectar(b, geo.Plano("XY"), (0, 0, 0), (1, 0, 0), (0, 1, 0))
+    assert not proyeccion.lineas3d

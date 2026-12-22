@@ -372,7 +372,7 @@ class _Crear:
 
     def agregar_linea(self, a, b, construccion=False, eje=False):
         p1, p2 = self._punto(a), self._punto(b)
-        if p1 == p2:
+        if p1 == p2 or self.coords(p1) == self.coords(p2):
             raise ErrorBoceto("Una línea necesita dos puntos distintos.")
         return self._agregar_curva(Linea(self._nuevo_id(), p1, p2, construccion, eje))
 
