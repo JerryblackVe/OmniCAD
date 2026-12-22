@@ -802,7 +802,6 @@ def test_h105_coincidir_con_el_origen_dice_que_quito_el_fijo():
     ("create_polygon", {"kind": "edge", "edge_points": [[0, 0], [10, 0], [5, 5]], "rotation": 30}, "rotation"),
     ("create_polygon", {"radius": 8, "edge_points": [[0, 0], [10, 0], [5, 5]]}, "kind=edge"),
     ("draw_rectangle", {"center_x": 0, "origin_x": 5, "width": 4, "height": 4}, "origin_x"),
-    ("draw_spline", {"points": [[0, 0], [5, 5], [10, 0]], "degree": 3}, "control_points"),
     ("draw_spline", {"points": [[0, 0], [5, 5], [10, 0]], "tangent_end": "start"}, "tangent_to"),
     ("edit_sketch_spline", {"entity": "P", "action": "close", "angle": 30}, "angle"),
     ("edit_sketch_spline", {"entity": "P", "action": "insert_point", "x": 5, "y": 5, "degree": 3}, "degree"),
@@ -827,6 +826,12 @@ def test_h106_un_argumento_que_no_se_usa_se_rechaza(herramienta, args, nombra):
     antes = ok("get_sketch", sketch="S")
     assert nombra in falla(herramienta, **args)
     assert ok("get_sketch", sketch="S") == antes
+
+
+def test_h106_el_grado_de_una_spline_de_ajuste_avisa():
+    ok, _falla, s = _sesion()
+    ok("draw_spline", sketch="S", points=[[0, 0], [5, 5], [10, 0]], degree=3)
+    assert any("control_points" in a for a in s.avisos_de_la_ultima)
 
 
 def test_h106_los_de_3d_y_de_archivo_tambien(tmp_path):

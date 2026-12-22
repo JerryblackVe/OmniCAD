@@ -1543,8 +1543,8 @@ def draw_spline(sesion, points: list[list[float]], spline_type: Literal["fit_poi
     tangent_end: extremo de la curva de partida, "start" o "end"; se ignora en una elipse cerrada. El solver puede ajustar los puntos libres para cumplir la tangencia.
     """
     _exigir_finitos(locals())
-    _rechazar_ignorados("es de spline_type=control_points; la de ajuste tiene grado fijo: sacalo.",
-                        degree=spline_type == "fit_points" and degree != 5)
+    if spline_type == "fit_points" and degree != 5:          # B-463: se acepta, pero no en silencio (H106)
+        sesion.avisar("degree no se usa en la spline de ajuste (grado fijo 5): es de spline_type=control_points.")
     _rechazar_ignorados("solo va con tangent_to (la curva de partida).",
                         tangent_end=tangent_to is None and tangent_end != "end")
     if tangent_to is not None:
