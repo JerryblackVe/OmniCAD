@@ -1494,10 +1494,9 @@ def _dibujando(v, herramienta, clics):
     """Boceto nuevo en la ventana (activa, para que los atajos disparen) con `clics` puestos y el ratón movido."""
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QApplication
     v._iniciar_boceto(Boceto(), PLANO, {"op": None, "plano": "XY", "marco": None})
     v.activateWindow()
-    QApplication.setActiveWindow(v)
+    assert QTest.qWaitForWindowActive(v)
     lz = v.modo_boceto.lienzo
     lz.setFocus()
     lz.set_herramienta(herramienta)
