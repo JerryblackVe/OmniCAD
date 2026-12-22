@@ -128,16 +128,8 @@ class LienzoInteraccionMixin:
                 texto = self.entrada.campos[0].text()
                 if not self._fin_edicion_viva(texto):
                     self._cerrar_entrada()
-            elif (self._cota_abierta is not None and self._cota_abierta[0] in ("radio", "diametro")
-                  and self.entidad_en(pos) in (None, self._cota_abierta[1][0])):
-                # B-439: como Fusion, el clic ubica la cota del círculo o arco ahí, con su caja y lo ya escrito
-                texto = self.entrada.campos[0].text()
-                self._abrir_cota(*self._cota_abierta[:2], pos)
-                self.entrada.campos[0].setText(texto)
-                self.entrada.campos[0].selectAll()   # B-671: setText borra la selección; Fusion deja el valor elegido
+            elif self._clic_con_caja(pos):
                 return
-            else:
-                self._cerrar_entrada()
         zona = self._zona_en(pos) if e.button() == Qt.RightButton and not self.clics else None
         if zona in self.b.cotas:
             self._menu_cota(zona, pos).exec(e.globalPosition().toPoint())
@@ -746,6 +738,19 @@ class LienzoInteraccionMixin:
         if not self._repintado_pedido:      # REN-09: arrastrar un punto ya pidió su repintado fino en `resolver`
             self.update()
 
+    def _terminar_arrastre(self):
+        """Cierra el arrastre en curso: al soltar, o antes de cambiar o deshacer en pleno arrastre (H26, H27). Si movió
+        queda como un paso; si no, nada. El marco sin soltar todavía no cambió el boceto: se descarta."""
+        self._marco = None
+        if self._arrastre is None:
+            return
+        if not self._movio:
+            self.historial.pop()
+        else:
+            self.pila_rehacer.clear()
+            self.resolver()
+        self._arrastre = self._foto_arrastre = None
+
     def mouseReleaseEvent(self, e):
         pos = e.position()
         self._modificadores_raton = e.modifiers()
@@ -796,13 +801,7 @@ class LienzoInteraccionMixin:
                 self._clic_perfil(a)                  # BOC-23: clic (sin arrastrar) dentro de una región cerrada
             else:
                 self._seleccionar_ventana(a, b)
-        if self._arrastre is not None:
-            if not self._movio:
-                self.historial.pop()
-            else:
-                self.pila_rehacer.clear()
-                self.resolver()
-            self._arrastre = self._foto_arrastre = None
+        self._terminar_arrastre()
         if self._presion is not None and e.button() == Qt.LeftButton:
             if self.herramienta == "conica" and len(self.clics) == 3 and self.entrada is not None:
                 self._actualizar_rho_conica(pos)
@@ -1037,7 +1036,7 @@ class LienzoInteraccionMixin:
     def _admite_entrada(self, e):
         # B-831: Cota admite expresiones; sin caja, ninguna tecla de texto es un atajo.
         if self.herramienta == "cota":
-            return e.text().isprintable() and not e.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)
+            return bool(e.text()) and e.text().isprintable() and not e.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)
         if not (bool(e.text()) and e.text() in "0123456789.,-(" and not e.modifiers() & Qt.ControlModifier):
             return False
         h = self.herramienta
@@ -1048,13 +1047,15 @@ class LienzoInteraccionMixin:
         return bool(self._claves_vivas()) or self._cota_elegida() is not None
 
     def _letra_a_medias(self, e):
-        """H9: con una figura a medias (o una caja abierta) una letra es de la medida o de nadie, nunca un atajo de la
-        ventana, que sacaba del boceto. Los atajos propios (L, R, C…) siguen; un nombre que empiece así va con «(»."""
+        """H9: con la caja de medida a la vista, toda letra es de la medida (se escribe «largo» o «radio/2»); para cambiar de
+        herramienta, primero Esc. Con la figura a medias y sin caja, los atajos del boceto (L, R, C…) siguen y las demás
+        letras no hacen nada: eran atajos de la ventana y sacaban del boceto."""
         t = e.text()
-        return ((t.isalpha() or t == "_")
-                and not e.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)
-                and bool(self.clics or self.entrada is not None or self.figura_3d()
-                         or (self.herramienta in ("circulo_2t", "circulo_3t") and self.picks))
+        if not (t.isalpha() or t == "_") or e.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier):
+            return False
+        if self.entrada is not None or self._claves_vivas():
+            return True
+        return (bool(self.clics or self.figura_3d() or (self.herramienta in ("circulo_2t", "circulo_3t") and self.picks))
                 and QKeySequence(e.keyCombination()) not in self.atajos_propios())
 
     def _insertar_en_caja(self, texto):

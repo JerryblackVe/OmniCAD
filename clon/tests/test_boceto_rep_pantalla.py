@@ -1,0 +1,468 @@
+# -*- coding: utf-8 -*-
+"""Reparación de Boceto, carril Pantalla (H21, H22, H26, H27, H43 y H126): el editor no se traba ni pierde lo escrito.
+
+Todo se prueba como un usuario, con eventos simulados de mouse y teclado sobre el lienzo de la ventana."""
+
+import pytest
+
+import test_boceto_reparacion as base
+from omnicad.restricciones import resolver
+
+app_qt, ventana_del_modulo, ventana = base.app_qt, base.ventana_del_modulo, base.ventana      # las mismas fixtures
+_dibujando = base._dibujando
+
+
+def _boceto(v, herramienta="seleccionar", preparar=None):
+    """Boceto nuevo en la ventana, con `preparar(b)` ya dibujado y la herramienta puesta."""
+    lz = _dibujando(v, "seleccionar", 0)
+    if preparar is not None:
+        preparar(lz.b)
+        resolver(lz.b)
+    lz.set_herramienta(herramienta)
+    lz.encuadrar()
+    return lz
+
+
+def _px(lz, x, y):
+    return lz.a_px(x, y).toPoint()
+
+
+def _clic(lz, x, y):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    QTest.mouseClick(lz, Qt.LeftButton, Qt.NoModifier, _px(lz, x, y))
+
+
+def _tecla(widget, tecla, mods=None):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    QTest.keyClick(widget, tecla, mods if mods is not None else Qt.NoModifier)
+
+
+def _escribir(lz, texto, campo=0):
+    """Reemplaza lo que hay en una caja, tecleando."""
+    from PySide6.QtTest import QTest
+    c = lz.entrada.campos[campo]
+    c.selectAll()
+    QTest.keyClicks(c, texto)
+
+
+def _enter(lz):
+    from PySide6.QtCore import Qt
+    _tecla(lz.entrada.campos[0], Qt.Key_Return)
+
+
+# ------------------------------------------------------------ H21: cerrar la caja del último paso no traba la herramienta
+_CAJA_AL_FINAL = {"espiral": ((0, 0), (10, 0)), "conica": ((-20, 0), (20, 0), (0, 15))}
+
+
+@pytest.mark.parametrize("herramienta", sorted(_CAJA_AL_FINAL))
+def test_h21_esc_en_la_caja_vuelve_a_empezar_la_figura(ventana, herramienta):
+    from PySide6.QtCore import Qt
+    lz = _boceto(ventana, herramienta)
+    for p in _CAJA_AL_FINAL[herramienta]:
+        _clic(lz, *p)
+    _tecla(lz.entrada.campos[0], Qt.Key_Escape)
+    assert lz.entrada is None and lz.clics == [] and lz.herramienta == herramienta and not lz.b.curvas
+    for p in _CAJA_AL_FINAL[herramienta]:
+        _clic(lz, *p)
+    assert lz.entrada is not None
+    _enter(lz)
+    assert lz.b.curvas and lz.clics == []
+    lz.deshacer()
+    assert not lz.b.curvas                                     # un solo paso
+
+
+def test_h21_un_clic_afuera_de_la_espiral_sin_escribir_empieza_otra(ventana):
+    lz = _boceto(ventana, "espiral")
+    _clic(lz, 0, 0)
+    _clic(lz, 10, 0)
+    _clic(lz, 30, 20)
+    assert lz.entrada is None and len(lz.clics) == 1 and not lz.b.curvas
+    _clic(lz, 40, 20)
+    assert lz.entrada is not None
+
+
+def test_h21_un_clic_afuera_de_la_espiral_no_pierde_lo_escrito(ventana):
+    lz = _boceto(ventana, "espiral")
+    _clic(lz, 0, 0)
+    _clic(lz, 10, 0)
+    _escribir(lz, "2")
+    _clic(lz, 30, 20)
+    assert lz.b.curvas and len(lz.clics) == 1                  # se creó con 2 vueltas y el clic empieza la siguiente
+    lz.deshacer()
+    assert not lz.b.curvas
+
+
+def test_h21_en_cota_esc_suelta_el_circulo_y_se_puede_volver_a_acotar(ventana):
+    from PySide6.QtCore import Qt
+    lz = _boceto(ventana, "cota", lambda b: b.agregar_circulo((0, 0), 10))
+    _clic(lz, 10, 0)
+    _tecla(lz.entrada.campos[0], Qt.Key_Escape)
+    assert lz.entrada is None and lz.picks == []
+    _clic(lz, 10, 0)
+    assert lz.entrada is not None and not lz.b.cotas
+
+
+# ------------------------------------------------------------ H22: el clic en vacío mueve la cota y conserva lo escrito
+def _linea(p1, p2):
+    return lambda b: b.agregar_linea(p1, p2)
+
+
+def test_h22_el_clic_en_vacio_mueve_la_cota_y_conserva_lo_escrito(ventana):
+    lz = _boceto(ventana, "cota", _linea((-20, 0), (20, 0)))
+    _clic(lz, 8, 0)                                            # (0, 0) es el origen: la línea se elige al costado
+    _clic(lz, 0, 10)
+    antes = lz.entrada.pos()
+    _escribir(lz, "50")
+    for y in (-15, 18):                                        # dos veces: lo escrito no se pierde a la segunda
+        _clic(lz, 5, y)
+        assert lz.entrada.campos[0].text() == "50" and not lz.b.cotas
+    assert lz.entrada.pos() != antes
+    n = len(lz.historial)
+    _enter(lz)
+    (cota,) = lz.b.cotas.values()
+    assert cota.tipo == "distancia" and lz.b.medir(cota) == pytest.approx(50, abs=1e-6)
+    assert len(lz.historial) == n + 1
+
+
+def test_h22_sin_escribir_el_clic_sigue_eligiendo_la_orientacion(ventana):
+    lz = _boceto(ventana, "cota", _linea((-20, -10), (20, 10)))
+    _clic(lz, 8, 4)
+    _clic(lz, -5, 12)                                          # frente a la línea: alineada
+    assert lz._cota_previa.tipo == "distancia"
+    _clic(lz, 45, 2)                                           # más allá de la punta, al costado: vertical
+    assert lz._cota_previa.tipo == "distancia_v"
+    assert float(lz.entrada.campos[0].text()) == pytest.approx(20, abs=1e-6)
+
+
+@pytest.mark.parametrize("escrito", ["", "25"])
+def test_h22_la_cota_entre_punto_y_linea_no_cambia_de_elementos(ventana, escrito):
+    def preparar(b):
+        b.agregar_linea((-20, 0), (20, 0))
+        b.agregar_punto(0, 15)
+    lz = _boceto(ventana, "cota", preparar)
+    _clic(lz, 10, 0)
+    _clic(lz, 0, 15)
+    original = lz.entrada.campos[0].text()
+    if escrito:
+        _escribir(lz, escrito)
+    _clic(lz, 30, 8)
+    assert lz.entrada.campos[0].text() == (escrito or original)
+    _enter(lz)
+    (cota,) = lz.b.cotas.values()
+    assert len(cota.entidades) == 2 and lz.b.medir(cota) == pytest.approx(float(escrito or original), abs=1e-6)
+
+
+# ------------------------------------------------------------ H126: el clic en otra esquina no descarta el valor
+def _rectangulo(b):
+    p = [b.agregar_punto(*q) for q in ((-30, -20), (30, -20), (30, 20), (-30, 20))]
+    for i in range(4):
+        b.agregar_linea(p[i], p[(i + 1) % 4])
+
+
+def _radios(lz):
+    return sorted(lz.b.radio(c.id) for c in lz.b.curvas.values() if type(c).__name__ == "Arco")
+
+
+_ESQUINA = {"empalme": 0, "chaflan": 0, "chaflan_dist_angulo": 0, "chaflan_dos_dist": 1}     # caja en la que se escribe
+
+
+@pytest.mark.parametrize("herramienta", sorted(_ESQUINA))
+def test_h126_el_clic_en_otra_esquina_no_descarta_el_valor(ventana, herramienta):
+    lz = _boceto(ventana, herramienta, _rectangulo)
+    _clic(lz, -30, -20)
+    campo = _ESQUINA[herramienta]
+    _escribir(lz, "7", campo)
+    escrito = [c.text() for c in lz.entrada.campos]
+    n = len(lz.historial)
+    _clic(lz, 30, -20)
+    assert len(lz.historial) == n + 1                          # la primera esquina quedó hecha con lo escrito
+    assert lz.entrada is not None and [c.text() for c in lz.entrada.campos] == escrito
+    _enter(lz)
+    assert len(lz.historial) == n + 2
+    if herramienta == "empalme":
+        assert _radios(lz) == pytest.approx([7, 7], abs=1e-6)
+    else:
+        assert len(lz.b.curvas) == 6                           # los 4 lados y los 2 chaflanes
+
+
+@pytest.mark.parametrize("herramienta", sorted(_ESQUINA))
+def test_h126_sin_escribir_el_clic_solo_cambia_de_esquina(ventana, herramienta):
+    lz = _boceto(ventana, herramienta, _rectangulo)
+    _clic(lz, -30, -20)
+    _clic(lz, 30, -20)
+    assert lz.entrada is not None and len(lz.b.curvas) == 4 and not lz.historial
+
+
+@pytest.mark.parametrize("donde", [(0, 0), (-30, -20)])
+def test_h126_el_clic_en_vacio_o_en_la_misma_esquina_deja_la_caja(ventana, donde):
+    lz = _boceto(ventana, "empalme", _rectangulo)
+    _clic(lz, -30, -20)
+    _escribir(lz, "7")
+    _clic(lz, *donde)
+    assert lz.entrada is not None and lz.entrada.campos[0].text() == "7" and not lz.historial
+    _enter(lz)
+    assert _radios(lz) == pytest.approx([7], abs=1e-6)
+
+
+def test_h126_un_valor_que_no_sirve_no_se_descarta(ventana):
+    lz = _boceto(ventana, "empalme", _rectangulo)
+    _clic(lz, -30, -20)
+    picks = list(lz.picks)
+    _escribir(lz, "500")
+    _clic(lz, 30, -20)
+    assert lz.entrada.campos[0].text() == "500" and lz.picks == picks and _radios(lz) == []
+
+
+# ------------------------------------------------------------ H26 y H27: teclas en pleno arrastre
+def _apretar_y_mover(lz, desde, hasta=None):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    QTest.mousePress(lz, Qt.LeftButton, Qt.NoModifier, _px(lz, *desde))
+    if hasta is not None:
+        _mover(lz, hasta)
+
+
+def _mover(lz, hasta):
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+    p = QPointF(_px(lz, *hasta))
+    QApplication.sendEvent(lz, QMouseEvent(QEvent.MouseMove, p, p, Qt.NoButton, Qt.LeftButton, Qt.NoModifier))
+
+
+def _soltar(lz, en):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    QTest.mouseRelease(lz, Qt.LeftButton, Qt.NoModifier, _px(lz, *en))
+
+
+def _dos_lineas(v):
+    """Dos líneas dibujadas con la herramienta: dos pasos en el historial."""
+    from PySide6.QtCore import Qt
+    lz = _boceto(v, "linea")
+    for a, b in (((-20, 10), (20, 10)), ((-20, -10), (20, -10))):
+        _clic(lz, *a)
+        _clic(lz, *b)
+        _tecla(lz, Qt.Key_Escape)
+    lz.set_herramienta("seleccionar")
+    assert len(lz.b.curvas) == 2 and len(lz.historial) == 2
+    return lz
+
+
+@pytest.mark.parametrize("tecla", ["Key_Delete", "Key_Backspace"])
+def test_h26_supr_en_pleno_arrastre_termina_el_arrastre_y_borra(ventana, tecla, monkeypatch):
+    from PySide6.QtCore import Qt
+    import sys
+    errores = []                                               # una excepción en un slot de Qt no falla el test sola
+    monkeypatch.setattr(sys, "excepthook", lambda *a: errores.append(a))
+    lz = _dos_lineas(ventana)
+    _apretar_y_mover(lz, (20, 10), (30, 25))
+    lz.seleccion = list(lz.b.curvas)[:1]                       # lo que agarra el arrastre es el punto; se borra la línea
+    _tecla(lz, getattr(Qt, tecla))
+    _mover(lz, (35, 25))
+    _soltar(lz, (35, 25))
+    assert not errores and len(lz.b.curvas) == 1 and len(lz.historial) == 4      # arrastre + borrado
+
+
+def test_h26_supr_del_punto_que_se_arrastra(ventana, monkeypatch):
+    from PySide6.QtCore import Qt
+    import sys
+    errores = []
+    monkeypatch.setattr(sys, "excepthook", lambda *a: errores.append(a))
+    lz = _dos_lineas(ventana)
+    _apretar_y_mover(lz, (20, 10), (30, 25))
+    _tecla(lz, Qt.Key_Delete)
+    _mover(lz, (35, 25))
+    _soltar(lz, (35, 25))
+    assert not errores and len(lz.b.curvas) == 1
+
+
+def test_h26_supr_arrastrando_el_marco(ventana, monkeypatch):
+    from PySide6.QtCore import Qt
+    import sys
+    errores = []
+    monkeypatch.setattr(sys, "excepthook", lambda *a: errores.append(a))
+    lz = _dos_lineas(ventana)
+    lz.seleccion = list(lz.b.curvas)
+    x, y = lz._manijas_marco(lz._caja_marco())["mover"].toTuple()
+    mm = lz.a_mm(type(lz.a_px(0, 0))(x, y))
+    _apretar_y_mover(lz, mm, (mm[0] + 10, mm[1] + 10))
+    assert lz._marco is not None
+    _tecla(lz, Qt.Key_Delete)
+    _mover(lz, (mm[0] + 15, mm[1] + 10))
+    _soltar(lz, (mm[0] + 15, mm[1] + 10))
+    assert not errores and not lz.b.curvas and len(lz.historial) == 3
+
+
+def _coords(lz):
+    return sorted((round(p.x, 6), round(p.y, 6)) for p in lz.b.puntos.values())
+
+
+@pytest.mark.parametrize("mover", [False, True])
+def test_h27_ctrl_z_en_pleno_arrastre_quita_un_solo_paso(ventana, mover):
+    from PySide6.QtCore import Qt
+    lz = _dos_lineas(ventana)
+    antes = _coords(lz)
+    _apretar_y_mover(lz, (20, 10), (30, 25) if mover else None)
+    _tecla(lz, Qt.Key_Z, Qt.ControlModifier)
+    _mover(lz, (35, 25))
+    _soltar(lz, (35, 25))
+    if mover:                                                  # el paso que se quita es el arrastre
+        assert _coords(lz) == antes and len(lz.b.curvas) == 2 and len(lz.historial) == 2
+    else:                                                      # sin mover no hay paso nuevo: se quita la 2.ª línea
+        assert len(lz.b.curvas) == 1 and len(lz.historial) == 1
+    _tecla(lz, Qt.Key_Y, Qt.ControlModifier)
+    assert len(lz.b.curvas) == 2
+
+
+# ------------------------------------------------------------ H43: F5 «Qué choca» con la herramienta Cota
+@pytest.mark.parametrize("herramienta", ["cota", "seleccionar"])
+def test_h43_f5_dice_que_choca(ventana, herramienta):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    lz = _boceto(ventana, herramienta, _linea((-20, 0), (20, 0)))
+    avisos = []
+    lz.mensaje.connect(avisos.append)
+    lz.setFocus()
+    QTest.keyClick(ventana.windowHandle(), Qt.Key_F5)
+    assert any("en conflicto" in a for a in avisos), avisos
+
+
+# ------------------------------------------------------------ la caja abierta frente a Ctrl+Z y a editar una cota
+def test_ctrl_z_con_la_caja_abierta_la_cierra(ventana, monkeypatch):
+    from PySide6.QtCore import Qt
+    import sys
+    errores = []
+    monkeypatch.setattr(sys, "excepthook", lambda *a: errores.append(a))
+    lz = _boceto(ventana, "linea")
+    _clic(lz, -20, 10)
+    _clic(lz, 20, 10)
+    lz.set_herramienta("cota")
+    _clic(lz, 8, 10)
+    _clic(lz, 0, 20)
+    assert lz.entrada is not None
+    lz.setFocus()
+    _tecla(lz, Qt.Key_Z, Qt.ControlModifier)
+    assert lz.entrada is None and not lz.b.curvas
+    _clic(lz, 0, -20)
+    assert not errores and lz.entrada is None
+
+
+def test_con_empalme_editar_una_cota_y_hacer_clic_afuera_la_cancela(ventana):
+    def preparar(b):
+        linea = b.agregar_linea((-20, 0), (20, 0))
+        b.agregar_cota("distancia", [linea], "40")
+    lz = _boceto(ventana, "empalme", preparar)
+    (cid,) = lz.b.cotas
+    lz.editar_cota(cid, lz.a_px(0, 8))
+    _escribir(lz, "25")
+    _clic(lz, 0, -20)
+    assert lz.entrada is None and lz.b.cotas[cid].expresion == "40"
+
+
+# ------------------------------------------------------------ H9: con la caja de medida a la vista, toda letra es suya
+_LETRAS = "lrcdtopmxV"                                         # los atajos del boceto (V va con Mayús)
+_CAJA_VIVA = (
+    ("linea", 1), ("linea_medio", 1), ("rectangulo", 1), ("rectangulo_3p", 1), ("rectangulo_3p", 2),
+    ("rectangulo_centro", 1), ("circulo", 1), ("circulo_2p", 1), ("arco", 1), ("arco", 2), ("arco_centro", 1),
+    ("poligono_inscrito", 1), ("poligono_circunscrito", 1), ("poligono_arista", 1), ("estrella", 1), ("elipse", 1),
+    ("elipse", 2), ("ranura_centro", 1), ("ranura_centro", 2), ("ranura_total", 1), ("ranura_punto", 2),
+    ("ranura_arco_3p", 3), ("ranura_arco_centro", 3))
+_CON_CAJA = ("espiral", "conica", "empalme", "chaflan", "chaflan_dist_angulo", "chaflan_dos_dist", "desfase", "cota",
+             "editar_cota")
+
+
+def _con_caja(v, caso):
+    """Boceto con la caja de `caso` abierta y el foco en el lienzo."""
+    if caso in _CAJA_AL_FINAL:
+        lz = _boceto(v, caso)
+        for p in _CAJA_AL_FINAL[caso]:
+            _clic(lz, *p)
+    elif caso == "editar_cota":
+        lz = _boceto(v, "seleccionar", lambda b: b.agregar_cota("distancia", [b.agregar_linea((-20, 0), (20, 0))], "40"))
+        (cid,) = lz.b.cotas
+        lz.editar_cota(cid, lz.a_px(0, 8))
+    else:
+        lz = _boceto(v, caso, _rectangulo)
+        _clic(lz, -30, -20) if caso.startswith(("empalme", "chaflan")) else _clic(lz, 8, -20)
+        if caso == "cota":
+            _clic(lz, 0, -30)
+    assert lz.entrada is not None
+    lz.setFocus()
+    return lz
+
+
+@pytest.mark.parametrize("herramienta,clics", _CAJA_VIVA)
+def test_h9_toda_letra_va_a_la_caja_de_la_figura(ventana, herramienta, clics):
+    lz = _dibujando(ventana, herramienta, clics)
+    base._teclado(ventana, _LETRAS)
+    base._sigue_dibujando(ventana, lz, herramienta)
+    assert lz.entrada.campos[0].text() == _LETRAS and len(lz.clics) == clics
+
+
+@pytest.mark.parametrize("caso", _CON_CAJA)
+def test_h9_toda_letra_va_a_la_caja_abierta(ventana, caso):
+    lz = _con_caja(ventana, caso)
+    herramienta = lz.herramienta
+    base._teclado(ventana, _LETRAS)
+    base._sigue_dibujando(ventana, lz, herramienta)
+    assert lz.entrada.campos[0].text() == _LETRAS
+
+
+@pytest.mark.parametrize("caso", _CON_CAJA)
+def test_h9_un_solo_esc_cierra_la_caja_con_algo_escrito_y_vuelven_los_atajos(ventana, caso):
+    from PySide6.QtCore import Qt
+    lz = _con_caja(ventana, caso)
+    _escribir(lz, "7")
+    _tecla(lz.entrada.campos[0], Qt.Key_Escape)
+    assert lz.entrada is None and lz.clics == []
+    base._teclado(ventana, "r")
+    # en Cota sin caja ninguna letra es atajo (B-831: admite expresiones), como antes
+    assert lz.herramienta == ("cota" if caso == "cota" else "rectangulo")
+
+
+def test_h9_en_una_cadena_de_lineas_un_solo_esc_y_despues_la_letra(ventana):
+    from PySide6.QtCore import Qt
+    lz = _boceto(ventana, "linea")
+    for p in ((-30, -10), (20, -10), (5, 20)):
+        _clic(lz, *p)
+    lz.setFocus()
+    _tecla(lz, Qt.Key_Escape)
+    base._teclado(ventana, "r")
+    assert lz.herramienta == "rectangulo" and len(lz.b.curvas) == 2
+
+
+def test_h9_en_un_paso_sin_caja_los_atajos_siguen(ventana):
+    lz = _dibujando(ventana, "circulo_3p", 2)
+    base._teclado(ventana, "l")
+    base._sigue_dibujando(ventana, lz, "linea")
+
+
+@pytest.mark.parametrize("herramienta,nombre,mide", [("linea", "largo", 20), ("circulo", "radio", 20),
+                                                     ("rectangulo", "ancho", 20)])
+def test_h9_un_nombre_que_empieza_como_un_atajo_queda_como_cota(ventana, herramienta, nombre, mide):
+    from PySide6.QtCore import Qt
+    if nombre not in ventana.doc.parametros.valores():
+        ventana.doc.parametros.agregar(nombre, "40 mm")
+    lz = _dibujando(ventana, herramienta, 1)
+    base._teclado(ventana, f"{nombre}/2")
+    _tecla(lz.entrada.campos[0], Qt.Key_Return)
+    cota = next(c for c in lz.b.cotas.values() if c.expresion == f"{nombre}/2")
+    assert lz.b.medir(cota) == pytest.approx(mide, abs=1e-6)
+
+
+@pytest.mark.parametrize("herramienta,clics", [("linea", 1), ("circulo", 1), ("espiral", 2)])
+def test_h9_un_nombre_que_no_existe_avisa_y_la_figura_sigue(ventana, herramienta, clics):
+    from PySide6.QtCore import Qt
+    lz = _dibujando(ventana, herramienta, clics)
+    avisos = []
+    lz.mensaje.connect(avisos.append)
+    lz.setFocus()
+    base._teclado(ventana, "noexiste")
+    caja = lz.entrada.campos[0]
+    _tecla(caja, Qt.Key_Return)
+    assert lz.entrada is not None and caja is lz.entrada.campos[0] and caja.styleSheet()
+    assert avisos and "\n" not in avisos[-1] and len(avisos[-1]) <= 60, avisos
+    assert len(lz.clics) == clics and not lz.b.curvas

@@ -220,6 +220,7 @@ class LienzoBaseMixin:
         self._indice_inf = None
 
     def deshacer(self):
+        self._terminar_arrastre()
         if not self.historial:
             return
         self.pila_rehacer.append(self.b.a_dict())
@@ -228,6 +229,7 @@ class LienzoBaseMixin:
 
     def rehacer(self):
         """Ctrl+Y dentro del boceto: vuelve lo último que se deshizo (cualquier cambio nuevo vacía la pila)."""
+        self._terminar_arrastre()
         if not self.pila_rehacer:
             return
         self.historial.append(self.b.a_dict())
@@ -250,6 +252,8 @@ class LienzoBaseMixin:
         self.seleccion, self.clics, self.picks, self.picks_xy = elegidos, [], [], []
         self.perfiles_sel = []
         self.inf_actual = self.inferencia = self._inf_inicio = None
+        if self._cota_abierta is not None:      # su cota a medio poner se quedó sin lo elegido (puede ni existir ya)
+            self._cerrar_entrada()
         self._reiniciar_vivo()
         self.resolver()
         self._emitir_proyeccion()
@@ -591,6 +595,7 @@ class LienzoBaseMixin:
         Con `operacion` (empalme, chaflán, recortar…), si se perdieron restricciones o cotas se avisa
         como Fusion. `quieta`: la figura que no se mueve al cumplir una Concéntrica, Punto medio o Igual (B-657).
         `tangentes`: las entidades de cada Tangente o Curvatura recién agregada (FL-20, `solver.resolver`)."""
+        self._terminar_arrastre()      # H26: un cambio en pleno arrastre (Supr, Ctrl+V) no se mezcla con él
         estaba_ok = self.resultado is None or self.resultado.ok
         foto_uso = _foto_uso(self)
         antes = set(self.b.curvas)
