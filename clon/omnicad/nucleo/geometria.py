@@ -1980,6 +1980,18 @@ def area(forma):
     return _propiedades(forma, BRepGProp.SurfaceProperties_s)
 
 
+TOPE_CARAS_LIBRES = 40
+
+
+def area_libre(forma):
+    """Área (mm²) de las caras que no son analíticas (barridos, B-spline): las que el mallador subdivide más cuanto
+    menor es la deflexión (una bobina de Ø20 y 5 vueltas: 93 000 triángulos con 0,017 mm, 21 000 con 0,05). Cálculo barato."""
+    libres = [c for c in caras(forma) if BRepAdaptor_Surface(c, False).GetType() not in _ANALITICAS]
+    if len(libres) > TOPE_CARAS_LIBRES:     # shortcut: con muchas caras libres (un STEP pesado) integrar cada una cuesta más que mallar
+        return 0.0
+    return sum(_integral(c, BRepGProp.SurfaceProperties_s) for c in libres)
+
+
 def propiedades_superficie(forma):
     """GProp del área (masa y centro de superficie) por la integración exacta sobre `_partida_en_nudos`. No modificarlo:
     queda recordado. Para informar el área o el centro de una cara, no `BRepGProp.SurfaceProperties_s` directo (B-1261)."""
