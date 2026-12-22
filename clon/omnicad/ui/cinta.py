@@ -242,12 +242,6 @@ CORTOS = {"CONFIGURAR ▾": "AJUSTE ▾", "INSPECCIONAR ▾": "MEDIR ▾", "SELE
           "RESTRICCIONES ▾": "REGLAS ▾", "TERMINAR BOCETO ▾": "LISTO ▾"}
 
 
-def _variantes(completo, sin_flecha):
-    """Títulos posibles de un grupo, del más completo al más corto: entero, palabra corta y (B-1416, letra grande) lo mismo sin « ▾»."""
-    v = [completo, CORTOS.get(completo, completo)]
-    return v + [x.removesuffix(" ▾") for x in v] if sin_flecha else v
-
-
 class _AbreGrupo(QObject):
     """B-1201: con la ventana chica un grupo queda en UN botón (los demás se ocultan): ese botón abre la lista del grupo
     (como su título) y no ejecuta su herramienta; la lista tiene todas las del grupo, también la suya."""
@@ -880,22 +874,18 @@ class Cinta(QWidget):
             return (m.left() + m.right() + lay.spacing() * max(0, lay.count() - 1) + HOLGURA_CINTA
                     + sum((it.widget() or it).sizeHint().width() for it in map(lay.itemAt, range(lay.count()))))
 
-        def piso_titulo(grupo, nivel):
-            """B-1416: el grupo nunca queda más angosto que su nombre más corto (entero o la palabra corta; nivel 1: también
-            sin la flecha): sin «▾» solo. Nivel 0: sin piso."""
+        def piso_titulo(grupo):
+            """B-1416: el grupo nunca queda más angosto que su nombre más corto (entero o la palabra corta): sin «▾» solo."""
             tarjeta = grupo.parentWidget()
             t = tarjeta.findChild(QToolButton, "titulo_grupo") if tarjeta is not None else None
             completo = t.property("titulo_completo") if t is not None else None
-            if not completo or not nivel:
+            if not completo:
                 return 0
-            return min(t.fontMetrics().horizontalAdvance(x) for x in _variantes(completo, nivel == 1)) + 14
+            return min(t.fontMetrics().horizontalAdvance(x) for x in (completo, CORTOS.get(completo, completo))) + 14
 
-        def preparar(con_texto, nivel_piso=0):
-            for x in titulos:       # B-1416: el título entero engrosaba el grupo al medir y todo caía a un botón: se mide con el más corto
-                c = x.property("titulo_completo")
-                x.setText(min(_variantes(c, nivel_piso == 1), key=x.fontMetrics().horizontalAdvance) if nivel_piso else c)
+        def preparar(con_texto, con_piso=False):
             for grupo in grupos:
-                grupo.setMinimumWidth(piso_titulo(grupo, nivel_piso))
+                grupo.setMinimumWidth(piso_titulo(grupo) if con_piso else 0)
                 for b in grupo.findChildren(QToolButton, "boton_cinta"):
                     self._estilo_boton(b, con_texto)
                     b.setProperty("colapsado", False)
@@ -945,8 +935,8 @@ class Cinta(QWidget):
                 primero = b.parentWidget()
                 break
         exentos = {g: _anclados(g) for g in grupos}
-        for nivel in (2, 1, 0):      # B-1416: primero cada grupo con su título (2: con flecha, 1: sin ella); si no entra ni compactado, como antes
-            preparar(False, nivel)
+        for con_piso in (True, False):      # B-1416: primero cada grupo con su título; si así no entra ni compactado, como antes
+            preparar(False, con_piso)
             for respetar_anclados in (True, False):     # al final, si aun no entra, caen también los anclados
                 while not entra():
                     mejor = None
@@ -968,14 +958,7 @@ class Cinta(QWidget):
             if len(bs) > 1 and len(vis) == 1 and grupo.objectName() != "zona_reorg":
                 vis[0].setProperty("colapsado", True)
         for grupo in grupos:        # ni así: el título puede quedar más angosto que su ícono
-            grupo.setMinimumWidth(max(grupo.layout().itemAt(0).minimumSize().width() + 4, piso_titulo(grupo, nivel)))
-        if not nivel:       # B-1416: ni con el nombre más corto entran todos (letra 150 %): cada grupo, de izquierda a derecha, recupera el suyo mientras quepa
-            for g in sorted(grupos, key=lambda g: g.mapTo(pagina, g.rect().topLeft()).x()):
-                antes = g.minimumWidth()
-                g.setMinimumWidth(piso_titulo(g, 1))
-                pagina.layout().activate()
-                if max(w.geometry().right() for w in map(pagina.layout().itemAt, range(pagina.layout().count())) if w.widget()) >= disponible:
-                    g.setMinimumWidth(antes)
+            grupo.setMinimumWidth(max(grupo.layout().itemAt(0).minimumSize().width() + 4, piso_titulo(grupo) if con_piso else 0))
         self._titulos_enteros(pagina, titulos)
 
     @staticmethod
@@ -984,8 +967,8 @@ class Cinta(QWidget):
         un nombre partido al medio («INSP…AR»), que no se entiende."""
         pagina.layout().activate()
         for x in titulos:
-            ancho = max(x.width(), x.parentWidget().width())    # un «▾» solo mide 36 aunque su grupo (con piso, B-1416) sea más ancho; el relleno del botón se cuenta en el +14
-            for texto in _variantes(x.property("titulo_completo"), True):
+            ancho = x.width()                   # el del botón, no el del grupo: el relleno del botón también cuenta
+            for texto in (x.property("titulo_completo"), CORTOS.get(x.property("titulo_completo"))):
                 if texto:
                     x.setText(texto)
                     if x.fontMetrics().horizontalAdvance(texto) + 14 <= ancho:      # si no, Qt lo parte al medio («CONFI…RAR»)
