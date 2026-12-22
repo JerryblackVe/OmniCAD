@@ -57,12 +57,14 @@ class LienzoInteraccionMixin:
     def _zona_en(self, pos):
         """Cota o símbolo bajo `pos`: su texto o ícono, o (la cota) cualquier raya de su línea de cota, su flecha, su
         arco o su guía, salvo que ahí haya una curva o punto del boceto (esa gana)."""
-        for tabla in (self._zonas_cotas, self._zonas_glifos):
-            for ident, rect in tabla.items():
-                if rect.adjusted(-4, -4, 4, 4).contains(pos):
-                    return ident
-        for ident, rect in self._zonas_glifos_extra:
+        for ident, rect in self._zonas_cotas.items():
             if rect.adjusted(-4, -4, 4, 4).contains(pos):
+                return ident
+        # H124: entre un punto y el símbolo de una restricción gana el que está más cerca (el símbolo tapaba el vértice)
+        pid = self._punto_cercano(pos)
+        hasta_punto = math.inf if pid is None else math.dist(self.a_px(*self.b.coords(pid)).toTuple(), pos.toTuple())
+        for ident, rect in (*self._zonas_glifos.items(), *self._zonas_glifos_extra):
+            if rect.adjusted(-4, -4, 4, 4).contains(pos) and math.dist(rect.center().toTuple(), pos.toTuple()) <= hasta_punto:
                 return ident
         for cid, rayas in self._trazos_cotas.items():
             if any(_distancia_a_raya(pos, a, b) <= 5 for a, b in rayas) and self.entidad_en(pos) is None:

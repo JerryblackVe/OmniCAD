@@ -9,6 +9,7 @@ import math
 import pytest
 
 import test_boceto_rep_pantalla as rep
+from omnicad import api
 from omnicad.restricciones.boceto import Boceto
 
 app_qt, ventana_del_modulo, ventana = rep.app_qt, rep.ventana_del_modulo, rep.ventana      # las mismas fixtures
@@ -420,3 +421,46 @@ def test_h116_una_cota_que_no_se_puede_medir_avisa_una_vez(ventana):
         lz.grab()
         QApplication.processEvents()
     assert len([m for m in dichos if "cota" in m.lower()]) == 1, dichos
+
+
+# ------------------------------------------------------------ H124: un polígono hecho por API se arrastra o lo dice
+@pytest.fixture
+def poligono_de_api(ventana):
+    """Como el usuario: el agente hace el polígono y la persona abre ese boceto desde el timeline."""
+    from PySide6.QtTest import QTest
+
+    def abrir(totalmente):
+        s = api.Sesion()
+        assert api.llamar(s, "create_sketch", {"name": "S", "plane": "XY"})["ok"]
+        r = api.llamar(s, "create_polygon", {"sketch": "S", "sides": 6, "radius": 20, "fully_constrained": totalmente})
+        assert r["ok"], r
+        ventana.set_documento(s.doc)
+        ventana.editar_operacion(s.paso("S").id)
+        QTest.qWait(50)
+        lz = ventana.modo_boceto.lienzo
+        lz.encuadrar()
+        lz.grab()                       # con los símbolos de restricción dibujados, como en pantalla
+        return lz
+    return abrir
+
+
+@pytest.mark.parametrize("totalmente", [False, True])
+def test_h124_un_poligono_de_la_api_se_arrastra_o_lo_dice(poligono_de_api, totalmente):
+    lz = poligono_de_api(totalmente)
+    dichos = _mensajes(lz)
+    vertice = next(i for i in lz.b.puntos if math.dist(lz.b.coords(i), (20, 0)) < 1e-6)
+    rep._apretar_y_mover(lz, (20, 0), (17, 10))
+    rep._mover(lz, (26, 15))
+    rep._soltar(lz, (26, 15))
+    movido = math.dist(lz.b.coords(vertice), (20, 0)) > 1
+    assert movido != totalmente
+    assert movido or dichos
+
+
+def test_h124_el_simbolo_de_la_restriccion_se_sigue_pudiendo_elegir(poligono_de_api):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    lz = poligono_de_api(False)
+    ident, rect = next(iter(lz._zonas_glifos.items()))
+    QTest.mouseClick(lz, Qt.LeftButton, Qt.NoModifier, rect.center().toPoint())
+    assert lz.seleccion == [ident]
