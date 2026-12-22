@@ -24,7 +24,7 @@ from ..nucleo.malla import Malla
 from ..timeline.operaciones import OpCombinar, OpExtrusion, OpPrimitiva, OpRevolucion
 from ..timeline import entidades as ent
 from ..timeline.ops_modificar import OpApoyar, OpMover
-from ..timeline.ops_solido import OpBarrido, OpMultitransformar, OpPatron, OpSimetria, OpSolevacion, angulo_sin_signo
+from ..timeline.ops_solido import OpBarrido, OpMultitransformar, OpPatron, OpSimetria, OpSolevacion, PESO_MAXIMO, angulo_sin_signo
 from .errores import ErrorAPI, error
 from .herramientas_boceto import (boceto_activo, nombre_nuevo, referencia_plano_o_cara, seleccionar_perfiles,
                                   texto_expr)
@@ -585,6 +585,8 @@ def _condicion_borde(cond, sesion=None, body=None):
         raise error("INVALID_ARGUMENTS", "angle se mide desde la normal de la sección: menos de 90 grados (el signo no cuenta, como Fusion).")
     if isinstance(peso, (int, float)) and peso <= 0:
         raise error("INVALID_ARGUMENTS", "weight tiene que ser positivo.")
+    if isinstance(peso, (int, float)) and peso > PESO_MAXIMO:       # B-1451: igual que la solevación de superficie (B-1410)
+        raise error("INVALID_ARGUMENTS", f"weight tiene que ser {PESO_MAXIMO:g} o menos.")
     salida = {"tipo": {"free": "libre", "direction": "direccion", "tangent": "tangente", "smooth": "suave",
                        "point_tangent": "punto_tangente"}[tipo],
               "angulo": texto_expr(angulo), "peso": texto_expr(peso)}

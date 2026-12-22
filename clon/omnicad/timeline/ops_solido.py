@@ -258,6 +258,13 @@ def _migrar_angulo_despegue(d):
     return dict(d, params=params)
 
 
+# B-1410 / B-1451: Fusion no publica el rango del peso (docs/fusion_docs: solo «Tangency Weight» y «Takeoff Weight»). Tope seguro =
+# lo más alto medido contra Fusion (5, en la cúpula); con 10 el área de la superficie saltaba de 314 a 25 840 mm² y con 1000 a
+# 6·10⁸; en la solevación sólida, Tangente con 10 o 1000 falla y Suave da un sólido de 1,8·10⁵ mm² sin sentido.
+PESO_MAXIMO = 5.0
+_migrar_tope = _migrador("version_tope")     # B-1464: un diseño guardado antes del tope (sin `version_tope`) abre como antes
+
+
 class OpSolevacion(_OpCrear):
     """Solevación de Fusion [SLD-LOFT-SOLID]: perfiles en orden (o un punto en los extremos), carril o
     línea central, cerrada y tramos rectos. `cadena` (Chain Selection): una arista de un cuerpo o una curva de boceto,
@@ -267,10 +274,11 @@ class OpSolevacion(_OpCrear):
     PARAMS = {"secciones": [], "carriles": [], "linea_central": [], "cerrada": False, "reglada": False,
               "operacion": "nuevo", "objetivos": [], "condicion_inicio": None, "condicion_fin": None,
               "fusionar_tangentes": False, "condiciones_medias": {}, "cadena": False, "version_angulo": 2,
-              "condicion_exacta": False}      # H-91: las recetas viejas siguen con secciones auxiliares
+              "condicion_exacta": False, "version_tope": 2}      # H-91: las recetas viejas siguen con secciones auxiliares
     OPCIONES = {"operacion": {**OPERACIONES_CUERPO, "componente_nuevo": "Componente nuevo"}}
     REFS = ("secciones", "carriles", "linea_central")
-    migrar_receta = staticmethod(_migrar_angulo_despegue)       # P-147d: el ángulo de despegue, desde la normal
+    # P-147d: el ángulo de despegue, desde la normal; B-1464: un diseño guardado sin `version_tope` sigue sin tope de peso
+    migrar_receta = staticmethod(lambda d: _migrar_tope(_migrar_angulo_despegue(d)))
 
     def dependencias(self):
         caras = [c.get("cara") for c in (self.p.get("condicion_inicio"), self.p.get("condicion_fin")) if c]
@@ -282,8 +290,11 @@ class OpSolevacion(_OpCrear):
         c = cond if cond is not None else self.p.get(clave)
         if not c:
             return None
+        peso = ctx.evaluar(str(c.get("peso", "1")), "escalar")
+        if peso > PESO_MAXIMO and _version_de(self.p, "version_tope") == 2:
+            raise ErrorOperacion(f"El peso de la condición: {PESO_MAXIMO:g} o menos.")
         salida = {"tipo": c.get("tipo", "libre"), "angulo": angulo_sin_signo(ctx.evaluar(str(c.get("angulo", "0 deg")), ANGULO)),
-                  "peso": ctx.evaluar(str(c.get("peso", "1")), "escalar")}
+                  "peso": peso}
         if salida["tipo"] in ("tangente", "suave"):
             if not c.get("cara"):
                 raise ErrorOperacion("⚠ Condición Tangente o Suave pide una cara.")
@@ -701,7 +712,9 @@ class OpBobina(_OpCrear):
     TIPO, ETIQUETA, ICONO = "bobina", "Bobina", "➰"
     PARAMS = {"plano": None, "centro": None, "diametro": "20 mm", "tipo": "rev_altura", "revoluciones": "5",
               "altura": "30 mm", "paso": "6 mm", "angulo": "0 deg", "seccion": "circular", "tamano": "3 mm",
-              "posicion": "sobre", "horario": False, "girar": False, "operacion": "nuevo", "objetivos": [], "centro_xyz": None}
+              "posicion": "sobre", "horario": False, "girar": False, "operacion": "nuevo", "objetivos": [], "centro_xyz": None,
+              "version_tope": 2}
+    migrar_receta = _migrador("version_tope")    # B-1464: un diseño guardado antes del tope de hélice abre como antes
     EXPRESIONES = ("diametro", "revoluciones", "altura", "paso", "angulo", "tamano")
     DATOS = {"rev_altura": ("revoluciones", "altura"), "rev_paso": ("revoluciones", "paso"),
              "altura_paso": ("altura", "paso"), "espiral": ("revoluciones", "paso")}  # tipo → los dos datos
@@ -720,7 +733,8 @@ class OpBobina(_OpCrear):
         angulo = 0.0 if p["tipo"] == "espiral" else ctx.evaluar(p["angulo"], ANGULO)
         forma = _sc().bobina(centro, plano.normal, diametro=ctx.evaluar(p["diametro"]), angulo=angulo,
                              seccion=p["seccion"], tamano_seccion=ctx.evaluar(p["tamano"]), posicion_seccion=p["posicion"],
-                             horario=p["horario"], eje_x=plano.u, tipo=p["tipo"], girar=p["girar"], **datos)
+                             horario=p["horario"], eje_x=plano.u, tipo=p["tipo"], girar=p["girar"],
+                             con_tope=_version_de(p, "version_tope") == 2, **datos)
         self._aplicar(estado, ctx, forma)
 
 

@@ -842,6 +842,8 @@ def edit_feature(sesion, feature: str, params: dict):
                         "(p. ej. shell con faces=\">Z\"), o deshacelo con undo si recién lo creaste.")
     nueva = op.copia()
     nueva.p.update(copy.deepcopy(params))
+    if "version_tope" in nueva.PARAMS:
+        nueva.p["version_tope"] = 2     # B-1464: lo editado vuelve a tener los topes
     if (nueva.TIPO == "plano" and nueva.p.get("tipo") == "angulo" and nueva.p.get("refs")
             and nueva.p["refs"] != op.p.get("refs") and "eje_0" not in params):
         from ..timeline.entidades import como_eje, resolver
