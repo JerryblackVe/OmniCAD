@@ -14,6 +14,7 @@ BOCETO y la paleta de boceto, y "Terminar boceto" guarda el paso en el timeline.
 se muestra el modelo como estaba en ese punto del timeline.
 Esta capa no hace geometría: arma operaciones con los diálogos y se las pasa al Documento.
 """
+import functools
 import gc
 import logging
 import tempfile
@@ -3591,7 +3592,8 @@ class VentanaPrincipal(QMainWindow):
             nombre = {o.id: o.nombre for o in self.doc.operaciones}.get(ident, b.nombre)     # B-273: el vigente
             self.mensaje(f"{nombre}: {len(b.perfiles)} perfil(es) cerrado(s). Doble clic para editarlo; clic lento o F2 para renombrarlo.", 8000)
 
-    def _intentar(self, funcion):
+    def _intentar(self, funcion, al_rechazar=None):
+        """Hace `funcion`; si el documento no la toma avisa (o le pasa el motivo a `al_rechazar`) y devuelve False."""
         try:
             funcion()
             return True
@@ -3604,7 +3606,9 @@ class VentanaPrincipal(QMainWindow):
                 return False
             from ..registro_uso.ganchos import error
             error(e, origen="ui")
-            if self.panel is not None:      # B-503 (regla 14): con un comando abierto, un renglón en su panel, sin cuadro
+            if al_rechazar is not None:
+                al_rechazar(str(e))
+            elif self.panel is not None:    # B-503 (regla 14): con un comando abierto, un renglón en su panel, sin cuadro
                 self.panel._mostrar(str(e), tipo="error")
             else:
                 QMessageBox.warning(self, NOMBRE_APP, str(e))
@@ -3729,13 +3733,14 @@ class VentanaPrincipal(QMainWindow):
         if self.ocultos != ocultos:
             self._refrescar_visibilidad()
 
-    def _cambio_aparte(self, funcion, al_terminar=None, mallas_previa=None, al_fallar=None):
+    def _cambio_aparte(self, funcion, al_terminar=None, mallas_previa=None, al_fallar=None, al_rechazar=None):
         """FL-3b: hace `funcion` (Aceptar, editar, deshacer, rehacer) como `_intentar`. Si su cálculo va al proceso aparte,
         lo hace en otro hilo con una barra y Cancelar abajo (P-173: la cámara se mueve, el documento no se toca); Cancelar
         o Esc dejan el documento como estaba. Al terminar repite `funcion` (o llama a `al_terminar`), que adopta lo
         calculado. Devuelve None mientras el cálculo sigue.
         `mallas_previa` ({id de cuerpo: (v, n, seg)}): las de la previa de esta misma operación, ya hechas.
-        `al_fallar`: se llama si el cálculo aparte se cancela o falla (el documento quedó como estaba)."""
+        `al_fallar`: se llama si el cálculo aparte se cancela o falla (el documento quedó como estaba).
+        `al_rechazar`: ver `_intentar`."""
         doc = self.doc
         # B-897: lo ya calculado aparte en esta acción; al repetir, el cambio siguiente también se difiere (dentro de una
         # transacción: `_solicitar_calculo`), con un tope por si lo calculado no coincide nunca
@@ -3745,7 +3750,7 @@ class VentanaPrincipal(QMainWindow):
         avisos, antes, pendiente, hecho = bool(previos) and not doc.diferir_avisos, doc.estado_final, None, None
         doc.diferir_avisos = doc.diferir_avisos or avisos
         try:
-            hecho = self._intentar(funcion)
+            hecho = self._intentar(funcion, al_rechazar)
         except CalculoDiferido as d:
             pendiente = d
         else:
@@ -3815,9 +3820,11 @@ class VentanaPrincipal(QMainWindow):
             if "error" in resultado:
                 def fallar():
                     raise resultado["error"]
-                self._intentar(fallar)
-                if al_fallar is not None:
-                    al_fallar()
+                try:
+                    self._intentar(fallar, al_rechazar)
+                finally:
+                    if al_fallar is not None:
+                        al_fallar()
                 return
             self._mallas_aparte = {**mallas_previas, **resultado["mallas"]}
             self.visor.precargar(self._mallas_aparte)
@@ -4123,9 +4130,10 @@ class VentanaPrincipal(QMainWindow):
             n += 1
         return f"{base}{n}"
 
-    def _iniciar_boceto(self, boceto, plano, datos, indice=None):
+    def _iniciar_boceto(self, boceto, plano, datos, indice=None, mirar=None):
         self._indice_boceto = indice
-        self.modo_boceto.iniciar(boceto, plano, datos, mirar=self.prefs["general/auto_mirar_boceto"])
+        self.modo_boceto.iniciar(boceto, plano, datos,
+                                 mirar=self.prefs["general/auto_mirar_boceto"] if mirar is None else mirar)
         self.modo_boceto.set_forzar(self.prefs["vista/forzar_rejilla"])
         self._refrescar_visibilidad()
         self._actualizar_deshacer()
@@ -4135,6 +4143,20 @@ class VentanaPrincipal(QMainWindow):
             self.modo_boceto.acciones[pendiente].trigger()
 
     def _boceto_terminado(self, boceto, datos):
+        """H1: si el boceto no llega al documento (rechazo o falla), se vuelve al editor con todo como estaba."""
+        reabrir, self.modo_boceto.reabrir = self.modo_boceto.reabrir, None
+        motivo = []
+        volver = functools.partial(self._volver_al_boceto, reabrir, motivo)
+        pasos, completo = len(self.doc.operaciones), False
+        try:
+            self._guardar_boceto(boceto, datos, volver, motivo)
+            completo = True
+        finally:        # falla inesperada (la informa Qt); si un paso nuevo ya entró, reabrir lo duplicaría
+            if not completo and len(self.doc.operaciones) == pasos:
+                motivo.append("No se guardó el boceto: falla inesperada.")
+                volver()
+
+    def _guardar_boceto(self, boceto, datos, volver, motivo):
         self._cerrar_panel_de_boceto()
         self._indice_boceto = None
         self._actualizar_deshacer()
@@ -4151,35 +4173,60 @@ class VentanaPrincipal(QMainWindow):
         textos = [c for c in boceto.curvas.values() if c.tipo == "texto" and c.parametro_texto is None
                   and (op is None or c.id not in op.boceto.curvas)]
         from .. import api
-        from ..api.herramientas_boceto import (alturas_sueltas, ligar_parametro_texto, parametros_de_textos,
-                                               soltar_parametros_texto, sincronizar_alturas_texto)
+        from ..api.herramientas_boceto import (alturas_sueltas, ligar_parametro_texto, nombres_de_cotas_cambiados,
+                                               parametros_de_textos, renombrar_cotas, soltar_parametros_texto,
+                                               sincronizar_alturas_texto)
         sesion = api.Sesion(self.doc)
         antes = {} if op is None else parametros_de_textos(op.boceto)
         sueltos = [t for t in antes if t not in boceto.curvas] or alturas_sueltas(boceto)
+        renombra = op is not None and nombres_de_cotas_cambiados(op.boceto, boceto)     # H14
         nueva = (OpBoceto(datos.get("id") or self.doc.nuevo_id(), self._nombre_nuevo(OpBoceto, "Boceto"), plano=datos["plano"],
-                          marco=datos["marco"], cara=datos.get("cara"), ancla=datos.get("ancla"), boceto=boceto) if op is None
+                          marco=datos.get("marco"), cara=datos.get("cara"), ancla=datos.get("ancla"), boceto=boceto) if op is None
                  else OpBoceto(op.id, op.nombre, op.suprimida, boceto=boceto, **op.p))
         cambiar = (lambda: self._agregar(nueva)) if op is None else (lambda: self._reemplazar(nueva))
+        def en_un_paso():
+            with sesion.transaccion():    # los parámetros y el boceto: un solo deshacer
+                sesion.tolerar_errores = True
+                for t in textos:
+                    ligar_parametro_texto(self.doc, t, t.texto)
+                sincronizar_alturas_texto(self.doc, boceto)
+                if renombra:
+                    renombrar_cotas(self.doc, op.boceto, boceto)
+                cambiar()
+                if op is not None:
+                    soltar_parametros_texto(self.doc, antes, boceto)
+
         cambio = []
         self.doc.suscribir(oyente := lambda: cambio.append(True))
         try:
-            if not (textos or sueltos):
-                # B-880: el cálculo aparte y su rearmado en otro hilo, como Aceptar de un comando (trababa la ventana 2,35 s)
-                self._cambio_aparte(cambiar)
-            else:
-                with sesion.transaccion():    # los parámetros y el boceto: un solo deshacer
-                    sesion.tolerar_errores = True
-                    for t in textos:
-                        ligar_parametro_texto(self.doc, t, t.texto)
-                    sincronizar_alturas_texto(self.doc, boceto)
-                    cambiar()
-                    if op is not None:
-                        soltar_parametros_texto(self.doc, antes, boceto)
+            if not (textos or sueltos or renombra):
+                self._guardar_o_volver(cambiar, volver, motivo)
+            elif not self._intentar(en_un_paso, al_rechazar=motivo.append):
+                volver()
         finally:
             self.doc.desuscribir(oyente)
         if not cambio:          # P-124: si el documento avisó, `_actualizar` ya redibujó con el estado nuevo
             self._refrescar_visibilidad()
 
+
+    def _guardar_o_volver(self, cambiar, volver, motivo):
+        """El boceto entra al documento (B-880: cálculo y rearmado aparte, como Aceptar de un comando; trababa la ventana
+        2,35 s) o se vuelve al editor. Es un método y no una función local que se llame a sí misma: eso deja un ciclo que
+        retiene la ventana, y si lo suelta el recolector en otro hilo la app se cae (B-1057)."""
+        otra_vez = functools.partial(self._guardar_o_volver, cambiar, volver, motivo)
+        if self._cambio_aparte(cambiar, al_terminar=otra_vez, al_fallar=volver, al_rechazar=motivo.append) is False:
+            volver()
+
+    def _volver_al_boceto(self, reabrir, motivo):
+        """H1: el documento no tomó el boceto: se vuelve al editor con todo como estaba."""
+        if reabrir():
+            self._avisar_rechazo(motivo[0] if motivo else "Cálculo cancelado: no se guardó el boceto.")
+
+    def _avisar_rechazo(self, motivo):
+        """H1: por qué no se guardó el boceto, en un renglón; entero en «Más información»."""
+        self.modo_boceto.rechazo = motivo
+        corto = motivo if len(motivo) <= 60 else motivo[:59].rstrip() + "…"
+        self.aviso_flotante(corto, "error", f"{motivo}\n\nEl boceto sigue abierto, con todo como estaba.")
 
     def crear_primitiva(self, forma):
         """Prisma rectangular, cilindro, esfera o toroide: abre su comando con panel (`comandos/primitivas.py`)."""

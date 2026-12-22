@@ -1040,6 +1040,57 @@ class OpPlano(Operacion):
 _SOLVER_PREVIO = {}
 
 
+def renombrar_en_boceto(boceto, viejo, nuevo):
+    """Cambia `viejo` por `nuevo` donde un boceto cite ese parámetro: cotas, patrones, textos y objetos. `nuevo` puede
+    ser otro nombre o un valor («(40 mm)»). True si cambió algo."""
+    cambio = False
+    for objeto in boceto.objetos.values():
+        for paso in objeto.get("pasos", []):
+            for clave, valor in paso.get("parametros", {}).items():
+                if isinstance(valor, str):
+                    texto = renombrar_en(valor, viejo, nuevo)
+                    cambio = cambio or texto != valor
+                    paso["parametros"][clave] = texto
+    for c in boceto.cotas.values():
+        expresion = renombrar_en(c.expresion, viejo, nuevo)
+        cambio = cambio or c.nombre == viejo or expresion != c.expresion
+        c.nombre, c.expresion = nuevo if c.nombre == viejo else c.nombre, expresion
+    for c in boceto.geo3d.get("cotas", {}).values():
+        expresion = renombrar_en(c["expresion"], viejo, nuevo)
+        cambio = cambio or expresion != c["expresion"]
+        c["expresion"] = expresion
+    for r in boceto.patrones:
+        expresiones = r["params"].get("expresiones", {})
+        for clave, texto in expresiones.items():
+            expresion = renombrar_en(texto, viejo, nuevo)
+            cambio = cambio or expresion != texto
+            expresiones[clave] = expresion
+    for c in boceto.curvas.values():
+        if isinstance(c, Texto):
+            antes = c.texto, c.parametro_texto, c.parametro_altura, c.altura_expr
+            c.texto = renombrar_en_texto(c.texto, viejo, nuevo)
+            c.parametro_texto = nuevo if c.parametro_texto == viejo else c.parametro_texto
+            c.parametro_altura = nuevo if c.parametro_altura == viejo else c.parametro_altura
+            c.altura_expr = renombrar_en(c.altura_expr, viejo, nuevo) if c.altura_expr else c.altura_expr
+            cambio = cambio or antes != (c.texto, c.parametro_texto, c.parametro_altura, c.altura_expr)
+    return cambio
+
+
+def fijar_cotas_borradas(boceto, valores):
+    """H13: donde se citaba una cota que ya no está queda su número. `valores`: {nombre: (valor, "mm" | "deg")} de antes
+    del cambio. Devuelve los nombres de las cotas que se tocaron."""
+    perdidas = valores.keys() - {k.nombre for k in boceto.cotas.values()}
+    previas = {i: k.expresion for i, k in boceto.cotas.items()}
+    for nombre in perdidas:
+        valor, unidad = valores[nombre]
+        renombrar_en_boceto(boceto, nombre, f"({valor:.12g} {unidad})")
+    tocadas = [k for i, k in boceto.cotas.items() if k.expresion != previas[i]]
+    for k in tocadas:
+        if not nombres_usados(k.expresion):      # sin otros nombres ya es un número: pelado (mm o °), sin «fx:»
+            k.expresion = f"{evaluar(k.expresion, ANGULO if k.tipo == 'angulo' else LONGITUD):.12g}"
+    return [k.nombre for k in tocadas]
+
+
 class OpBoceto(Operacion):
     """Crear boceto de Fusion: curvas 2D con restricciones y cotas sobre un plano de origen, una cara plana o
     un plano de construcción. Sus perfiles cerrados alimentan Extruir, Revolución y los demás. Sobre una cara
@@ -1084,36 +1135,7 @@ class OpBoceto(Operacion):
 
     def renombrar_parametro(self, viejo, nuevo):
         cambio = super().renombrar_parametro(viejo, nuevo)
-        for objeto in self.boceto.objetos.values():
-            for paso in objeto.get("pasos", []):
-                for clave, valor in paso.get("parametros", {}).items():
-                    if isinstance(valor, str):
-                        texto = renombrar_en(valor, viejo, nuevo)
-                        cambio = cambio or texto != valor
-                        paso["parametros"][clave] = texto
-        for c in self.boceto.cotas.values():
-            expresion = renombrar_en(c.expresion, viejo, nuevo)
-            cambio = cambio or c.nombre == viejo or expresion != c.expresion
-            c.nombre, c.expresion = nuevo if c.nombre == viejo else c.nombre, expresion
-        for c in self.boceto.geo3d.get("cotas", {}).values():
-            expresion = renombrar_en(c["expresion"], viejo, nuevo)
-            cambio = cambio or expresion != c["expresion"]
-            c["expresion"] = expresion
-        for r in self.boceto.patrones:
-            expresiones = r["params"].get("expresiones", {})
-            for clave, texto in expresiones.items():
-                expresion = renombrar_en(texto, viejo, nuevo)
-                cambio = cambio or expresion != texto
-                expresiones[clave] = expresion
-        for c in self.boceto.curvas.values():
-            if isinstance(c, Texto):
-                antes = c.texto, c.parametro_texto, c.parametro_altura, c.altura_expr
-                c.texto = renombrar_en_texto(c.texto, viejo, nuevo)
-                c.parametro_texto = nuevo if c.parametro_texto == viejo else c.parametro_texto
-                c.parametro_altura = nuevo if c.parametro_altura == viejo else c.parametro_altura
-                c.altura_expr = renombrar_en(c.altura_expr, viejo, nuevo) if c.altura_expr else c.altura_expr
-                cambio = cambio or antes != (c.texto, c.parametro_texto, c.parametro_altura, c.altura_expr)
-        return cambio
+        return renombrar_en_boceto(self.boceto, viejo, nuevo) or cambio
 
     def dependencias(self):
         deps = super().dependencias()

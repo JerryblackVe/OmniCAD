@@ -1134,7 +1134,6 @@ def test_boc35_clic_en_otra_cota_la_cita_por_su_nombre():
     assert campo.text() == "d1 / 8d1"                                # inserta donde está el cursor
     nueva = lz.b.agregar_cota("diametro", [c], "d1 / 4")
     lz.b.cotas[nueva].nombre = "d2"
-    lz._nombradas["d2"] = nueva
     base.expresion = "d2 + 1"                                       # d1 depende de d2 y d2 de d1: no se cuelga
     with pytest.raises(ErrorExpresion, match="circular"):
         lz.evaluar("d1")

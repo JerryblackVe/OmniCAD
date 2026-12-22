@@ -186,6 +186,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Boceto:** si no se puede guardar al terminar, el editor sigue abierto con todo y dice por qué.
+- **Cotas ligadas:** borrar o renombrar una cota que otras usan ya no rompe el boceto; al reabrirlo se mueven en el momento.
+- **Avisos:** con la letra grande ya no salen cortados.
 - **Barrido › mensajes claros:** cuando un barrido no sale, dice por qué (Paralela que deja el perfil de canto, esquina casi plana) en vez de «sólido inválido»; `edit_feature` acepta los mismos nombres que `sweep`; «Rail» pasó a «Carril».
 - **Unir tornillo y tuerca roscados:** unir dos roscas que solo se tocan ya no avisa de aristas compartidas y tarda menos (8,8 → 3,3 s con un Tr12x3 de prueba); el común de dos esferas se calcula en una sola pasada.
 - **Plugins › avisa cuando no se pueden aislar:** la tarjeta de un plugin instalado como paquete (.whl) dice «Sin aislamiento: …» cuando tu equipo no puede confinarlo (red, programas y archivos abiertos) y «No arranca: …» cuando la carpeta de datos no sirve para correrlo; activar uno nuevo en un equipo así pregunta antes (antes solo si su código parecía usar red o programas), y también al aprobar una rueda que cambió; en Linux, un plugin con red o programas aprobados dice «Sin aislamiento» aunque el equipo sepa aislar, y activarlo o aprobarlo avisa que correrá sin confinar y con acceso a tus archivos. Si no hay disco, memoria o procesos para probar el aislamiento, o la prueba tarda demasiado, ya no se da por perdido: ese arranque se rechaza y se vuelve a probar (antes el plugin corría suelto). Los textos de un plugin en los carteles no se dibujan como HTML.

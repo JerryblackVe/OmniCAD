@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-22 · Boceto H1/H13/H14/H15.** Rechazo al terminar no pierde nada; cotas citadas al borrar, renombrar y reabrir. `test_boceto_reparacion.py` 26, ruff OK. Registro: docs/auditorias/reparacion_boceto_2026-12.md.
 - **2026-12-22 · SDK-1750.** B-1750: el sondeo de Linux y el estado de Windows solo sueltan ante causas conocidas (memoria, procesos, 30 s, MemoryError ya no). B-1751: se pregunta por toda rueda nueva sin aislar, también al aprobar una cambiada; tarjeta «red o programas aprobados» (Linux); tooltips escapados. `test_sdk1630_aislamiento_visible.py`; alta B-1752.
 - **2026-12-22 · SDK-1750 (2).** Restos de la revisión: cargador exacto (sin ENOMEM), errno de carpeta confirmado con `PRUEBA_USERNS`, sondeo con `LC_ALL=C`, aviso «corre sin confinar» (Linux) al activar y al aprobar. `test_sdk1630_aislamiento_visible.py`.
 - **2026-12-22 · Traspaso SDK-1750.** `item/SDK-1750` sobre `item/SDK-1630`, sin push; correr con `PYTHONPATH=$PWD`. Falta mirar a 100 % en Windows la tarjeta y las dos preguntas; al traer main, cerrar B-1750 y B-1751 (las filas las da el maestro).
@@ -2993,6 +2994,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-22] En la ventana, nada de funciones locales que se llaman a sí mismas (dejan un ciclo con el widget): método + `functools.partial`. Una excepción en un slot de Qt no hace fallar el test. · Evidencia: test_h1_terminar_no_deja_ciclos_con_la_ventana
 - [2026-12-22] Una prueba que muestra una ventana la cierra (`yield` + `close`): `QTest.mouseMove` va a la ventana que esté bajo el cursor y una olvidada en (2, 2) le roba el mouse al lienzo de las pruebas siguientes. · Evidencia: `test_b541_enter_acepta_el_comando.py` + `test_raro_sk_ranura_punto.py` juntos.
 - [2026-12-22] `ShapeUpgrade_UnifySameDomain` con caras y aristas a la vez deja inválida una cara esférica partida por la costura (común de dos esferas = esfera entera); si la cantidad de caras esféricas baja y el resultado no es válido, repetir sin juntar aristas. · Evidencia: `tests/test_b575_comun_esferas.py`.
 - [2026-12-22] Si una booleana sale cerrada pero con aristas no manifold (caras que solo se tocan, p. ej. filetes de tornillo y tuerca), el reintento sin paralelo cuesta 4× y no lo arregla: probar primero el modo pegado. · Evidencia: `tests/test_b594_unir_tornillo_tuerca.py`.

@@ -37,7 +37,7 @@ from . import congelado
 from .entidades import ErrorReferencia
 from .operaciones import (HEREDABLES, TIPOS_OPERACION, TODAS, Contexto, Cuerpo, ErrorOperacion, EstadoModelo, OpBoceto,
                           OpCongelada, clase_de_paso, clase_operacion, es_tipo_plugin, exigir_nombre, operacion_desde_dict,
-                          propiedades_cuerpo, _deps_objetivo)
+                          propiedades_cuerpo, _deps_objetivo, fijar_cotas_borradas)
 from .ops_ensamblar import OpComponente, familia, pose_de_componente
 from .parametros import (ANGULO, LONGITUD, LONGITUDES, MASAS, ErrorExpresion, TablaParametros, evaluar,
                          nombres_usados, separar_nombre, tipo_de_clave, validar_nombre)
@@ -755,6 +755,11 @@ class Documento:
         i = self.indice(op_id)
         nueva.id = op_id
         self._fijar_ocultos(nueva)
+        anterior = self.operaciones[i]
+        if isinstance(anterior, OpBoceto) and isinstance(nueva, OpBoceto):      # H13: el editor ya lo hace; esto cubre la API
+            valores = self.parametros.valores()
+            fijar_cotas_borradas(nueva.boceto, {k.nombre: (valores[k.nombre], "deg" if k.tipo == "angulo" else "mm")
+                                                for k in anterior.boceto.cotas.values() if k.nombre in valores})
         tabla, contador = self._tabla_cotas(self.operaciones[:i] + [nueva] + self.operaciones[i + 1:])
         desde = min(i, self._primer_afectado(tabla))
         cambio = {"tipo": "reemplazar", "indice": i, "operacion": nueva.a_dict()}

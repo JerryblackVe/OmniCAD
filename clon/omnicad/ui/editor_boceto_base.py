@@ -254,19 +254,19 @@ class LienzoBaseMixin:
         self._emitir_proyeccion()
 
     def evaluar(self, expr, tipo=LONGITUD, estricto=False):
-        """Evalúa contra el documento. Una cota nombrada al citarla todavía no está en su tabla (entra al terminar el
-        boceto): se cita por su valor, y una referencia circular entre ellas es un error de expresión. `estricto`: lo
-        que se acaba de teclear; además exige la magnitud del campo."""
-        usadas = nombres_usados(expr) & self._nombradas.keys() if isinstance(expr, str) else set()
-        for nombre in usadas:
-            cota = self.b.cotas.get(self._nombradas[nombre])
-            if cota is None:
-                continue
+        """Evalúa contra el documento, pero una cota de ESTE boceto vale lo que dice acá (H15): al reabrir, la tabla del
+        documento tiene el valor de antes, y una nombrada al citarla todavía no está (entra al terminar). Una referencia
+        circular entre ellas es un error de expresión. `estricto`: lo que se acaba de teclear; además exige la magnitud
+        del campo."""
+        usadas = nombres_usados(expr) if isinstance(expr, str) else set()
+        propias = {k.nombre: k for k in self.b.cotas.values() if k.nombre} if usadas else {}
+        for nombre in usadas & propias.keys():
+            cota = propias[nombre]
             if nombre in self._evaluando:
                 raise ErrorExpresion(f"Referencia circular: la cota {nombre} depende de sí misma.")
             self._evaluando.add(nombre)
             try:
-                valor = self.evaluar(cota.expresion, _tipo_valor(cota.tipo))
+                valor = self.b.medir(cota) if cota.referencia else self.evaluar(cota.expresion, _tipo_valor(cota.tipo))
             finally:
                 self._evaluando.discard(nombre)
             unidad = "deg" if cota.tipo == "angulo" else "mm"
@@ -596,6 +596,7 @@ class LienzoBaseMixin:
         puntos_antes = set(self.b.puntos)
         vinculos = set(self.b.restricciones) | set(self.b.cotas)
         self._instantanea()
+        con_nombre, sueltas = self._valores_con_nombre(), []
         try:
             refs = getattr(self, "_marcos_por_vincular", ())
             if self.herramienta == "cota" and self._cota_abierta is not None:
@@ -606,6 +607,9 @@ class LienzoBaseMixin:
                 self._post_crear(sorted(set(self.b.curvas) - antes))
             if anclar and self.herramienta not in MODIFICAN:
                 self._anclar_al_origen(set(self.b.puntos) - puntos_antes)
+            if con_nombre:
+                from ..timeline.operaciones import fijar_cotas_borradas
+                sueltas = fijar_cotas_borradas(self.b, con_nombre)
         except (ErrorBoceto, ErrorExpresion) as e:
             self._restaurar(self.historial.pop())
             self.mensaje.emit(str(e))
@@ -635,7 +639,20 @@ class LienzoBaseMixin:
             _diff_uso(self, foto_uso)
         if operacion and not vinculos <= (set(self.b.restricciones) | set(self.b.cotas)):
             self.aviso.emit(AVISO_BORRADAS)
+        if sueltas:         # H13
+            self.aviso.emit("Una cota la usaba: quedó con su número." if len(sueltas) == 1
+                            else f"{len(sueltas)} cotas la usaban: quedan con su número.")
         return True
+
+    def _valores_con_nombre(self):
+        """H13: {nombre: (valor, unidad)} de las cotas, antes de un cambio que puede borrar alguna que otra cita."""
+        valores = {}
+        for k in self.b.cotas.values():
+            if k.nombre:
+                with contextlib.suppress(ErrorExpresion, ErrorBoceto, KeyError, ZeroDivisionError):
+                    v = self.b.medir(k) if k.referencia else self.evaluar(k.expresion, _tipo_valor(k.tipo))
+                    valores[k.nombre] = v, "deg" if k.tipo == "angulo" else "mm"
+        return valores
 
     def _anclar_al_origen(self, puntos_nuevos):
         """Anclaje compartido con los rectángulos de la API."""
