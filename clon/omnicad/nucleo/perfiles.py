@@ -1124,6 +1124,38 @@ def _cara_contiene(cara, uv, plano):
     return BRepClass_FaceClassifier(cara, plano.pnt(*uv), 1e-7).State() in (TopAbs_IN, TopAbs_ON)
 
 
+def paso_sin_contorno_nuevo(plano, perfiles, perfiles_antes, nuevas, curvas, usos):
+    """H79: `usos` = [(paso, referencias)] de los pasos que toman perfiles del boceto. Si las curvas `nuevas` agregaron un
+    contorno cerrado (una región hecha solo con ellas, o área que antes no había; una línea que solo parte regiones no
+    cuenta, B-329) y ningún paso lo toma, devuelve el paso donde elegirlo (el que lo rodea o, si ninguno, el primero); si
+    no, None. `perfiles` y `perfiles_antes`: los que ya dejó el recálculo; acá no se detecta nada, porque corre en el hilo
+    de la ventana y detectar un boceto grande tarda segundos. `curvas`: los ids que hay ahora."""
+    agregados = [p for p in perfiles if p.firma & nuevas]
+    if not agregados:
+        return None
+    solos = [p for p in agregados if p.firma <= nuevas]
+    # shortcut: si en la misma edición se borra más área de la que se agrega por afuera, no se avisa
+    if not solos and sum(p.area for p in perfiles) <= sum(p.area for p in perfiles_antes) * (1 + 1e-9) + 1e-6:
+        return None
+    # Con todas sus curvas, el perfil de un paso vuelve como antes (B-329): solo uno al que le falta alguna puede haber
+    # re-vinculado con lo nuevo. shortcut: no cubre curvas que siguen pero ya no cierran; ahí el aviso sale de más.
+    for _paso, refs in usos:
+        for ref in refs:
+            if not curvas.issuperset(ref["firma"]):
+                perfil, _nota = buscar_por_firma_tolerante(perfiles, ref["firma"], ref.get("centroide"), plano)
+                if perfil is not None and perfil.firma & nuevas:
+                    return None
+    if len(usos) == 1:
+        return usos[0][0]
+    # `.cara` arma la cara en el momento (miles en un boceto grande): solo la de los perfiles que toma cada paso
+    antes = {}
+    for p in perfiles_antes:
+        antes.setdefault(p.firma, []).append(p)
+    uv = plano.a_uv(geo.punto_dentro((solos or agregados)[0].cara))
+    return next((paso for paso, refs in usos for ref in refs for p in antes.get(frozenset(ref["firma"]), ())
+                 if _cara_contiene(p.cara, uv, plano)), usos[0][0])
+
+
 def buscar_por_firma_tolerante(perfiles, firma, centroide=None, plano=None, boceto=None):
     """Busca por firma exacta; si no hay, re-enlaza al perfil que comparte más curvas de la firma
 
@@ -1858,15 +1890,53 @@ def _simplificar(puntos, tolerancia):
     """Douglas-Peucker: la polilínea con los menos vértices que quedan a `tolerancia` de la original."""
     if len(puntos) < 3:
         return list(puntos)
-    a, b = np.asarray(puntos[0], float), np.asarray(puntos[-1], float)
+    xy = np.asarray(puntos, float)
+    quedan = np.zeros(len(xy), bool)
+    quedan[[0, -1]] = True
+    pila = [(0, len(xy) - 1)]        # sin recursión: un arco grande trae miles de puntos
+    while pila:
+        i, j = pila.pop()
+        if j - i < 2:
+            continue
+        d = _a_tramo(xy[i + 1:j], xy[i], xy[j])
+        k = int(np.argmax(d))
+        if d[k] > tolerancia:
+            quedan[i + 1 + k] = True
+            pila += [(i, i + 1 + k), (i + 1 + k, j)]
+    return [puntos[i] for i in np.flatnonzero(quedan)]
+
+
+def _a_tramo(q, a, b):
+    """Distancia de cada punto de `q` (n x 2) al segmento a-b. Al segmento y no a su recta: una curva que va y vuelve
+    sobre la misma recta perdía su extremo (H107)."""
     ab = b - a
-    largo = float(np.linalg.norm(ab))
-    resto = np.asarray(puntos[1:-1], float) - a
-    d = np.linalg.norm(resto, axis=1) if largo < 1e-12 else np.abs(resto[:, 0] * ab[1] - resto[:, 1] * ab[0]) / largo
-    k = int(np.argmax(d))
-    if d[k] <= tolerancia:
-        return [puntos[0], puntos[-1]]
-    return _simplificar(puntos[:k + 2], tolerancia)[:-1] + _simplificar(puntos[k + 1:], tolerancia)
+    t = np.clip((q - a) @ ab / max(float(ab @ ab), 1e-24), 0.0, 1.0)
+    return np.linalg.norm(q - a - t[:, None] * ab, axis=1)
+
+
+def _se_aparta(puntos, cadena):
+    """Lo más lejos que queda un punto de `puntos` de la poligonal `cadena`."""
+    q, c = np.asarray(puntos, float), np.asarray(cadena, float)
+    return float(np.min([_a_tramo(q, a, b) for a, b in zip(c, c[1:], strict=False)], axis=0).max())
+
+
+def _muestrear(punto, f, l, muestras, tolerancia):
+    """Puntos de la curva `punto(t)`, t de `f` a `l`: `muestras` parejas y, entre dos, las que hagan falta para que a
+    1/4, 1/2 y 3/4 la curva quede a menos de `tolerancia` de la cuerda."""
+    ant_t, ant = float(f), np.asarray(punto(f), float)
+    salida = [ant]
+    pendientes = [(float(t), np.asarray(punto(t), float)) for t in np.linspace(f, l, muestras)[:0:-1]]
+    minimo = abs(l - f) / (muestras * 1024)      # shortcut: tope de cortes; una tolerancia absurda no cuelga
+    while pendientes:
+        t, q = pendientes[-1]
+        medios = np.array([punto(ant_t + (t - ant_t) * k) for k in (0.25, 0.5, 0.75)], float)
+        if abs(t - ant_t) > minimo and _a_tramo(medios, ant, q).max() > tolerancia:
+            pendientes.append(((ant_t + t) / 2, medios[1]))
+            continue
+        pendientes.pop()
+        salida.append(q)
+        ant_t, ant = t, q
+    return [(float(x), float(y)) for x, y in salida]
 
 
 def proyectar_giro_forma(forma, plano, eje, tolerancia=0.1, invertir=False, muestras=64):
@@ -1896,9 +1966,18 @@ def proyectar_giro_forma(forma, plano, eje, tolerancia=0.1, invertir=False, mues
     prims = []
     for e in _aristas_unicas(forma):
         curva = BRepAdaptor_Curve(e)
+        punto = lambda t, c=curva: a_uv(c.Value(float(t)))  # noqa: E731
         f, l = curva.FirstParameter(), curva.LastParameter()
         ts = np.linspace(f, l, muestras)
-        pts = _simplificar([a_uv(curva.Value(float(t))) for t in ts], tolerancia)
+        base = [punto(t) for t in ts]
+        pts = _simplificar(base, tolerancia)
+        # H107: con muestras fijas un arco grande no cumplía (se mira en las muestras y a 1/4, 1/2 y 3/4 de cada dos).
+        # shortcut: hasta 25 % de más se deja como estaba: son los mismos tramos de antes y un proyecto guardado no pierde
+        # el vínculo, porque al recalcular solo se rehacen las siluetas. Si el perfil giratorio se rehiciera, va sin margen.
+        tope = max(tolerancia, 1e-4)
+        entre = [punto(a + (b - a) * k) for a, b in zip(ts, ts[1:], strict=False) for k in (0.25, 0.5, 0.75)]
+        if _se_aparta(base + entre, pts) > 1.25 * tope:
+            pts = _simplificar(_muestrear(punto, f, l, muestras, tope / 2), tope / 2)
         prims += [("linea", None, a, b) for a, b in zip(pts, pts[1:], strict=False) if math.dist(a, b) > 1e-9]
     prims += _frentes_en_el_eje(forma, p0, d, a_uv)
     if prims:

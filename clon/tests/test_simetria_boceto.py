@@ -349,7 +349,7 @@ def test_el_panel_arranca_pidiendo_la_geometria_y_aceptar_esta_deshabilitado(app
     lz.set_herramienta("simetria")
     e = estados[-1]
     assert e == {"objetos": 0, "eje": False, "campo": "seleccion", "valido": False, "previa": True,
-                 "guia": "Elegí la geometría a reflejar: clic en cada curva o arrastrá una ventana.", "error": ""}
+                 "guia": "Elegí qué reflejar: clic en curvas o una ventana.", "error": ""}
 
 
 def test_elegir_objetos_y_eje_muestra_la_previa_sin_tocar_el_boceto_y_aceptar_la_crea(app_qt):

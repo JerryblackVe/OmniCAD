@@ -1457,6 +1457,11 @@ def _ancho_real(b):
     return 2 * tapas[0], max(lados) - min(lados)
 
 
+def _radio_recorrido(b):
+    (eje,) = [c.id for c in b.curvas.values() if c.construccion and type(c).__name__ == "Arco"]
+    return b.radio(eje)
+
+
 @pytest.mark.parametrize("herramienta", sorted(_RANURAS_ARCO))
 @pytest.mark.parametrize("ancho", ["10", "20", "25.4", "maximo"])
 def test_h8_el_ancho_escrito_es_el_que_sale(ventana, herramienta, ancho):
@@ -1465,6 +1470,7 @@ def test_h8_el_ancho_escrito_es_el_que_sale(ventana, herramienta, ancho):
     ancho = _RANURAS_ARCO[herramienta][2] if ancho == "maximo" else ancho
     lz = _ranura_en_la_ventana(ventana, herramienta, ancho)
     w = float(ancho)
+    recorrido = _radio_recorrido(lz.b)
     (cota,) = lz.b.cotas.values()
     assert _ancho_real(lz.b) == pytest.approx((w, w), abs=1e-6)
     assert cota.tipo == "diametro" and lz.b.medir(cota) == pytest.approx(w, abs=1e-6)
@@ -1474,6 +1480,7 @@ def test_h8_el_ancho_escrito_es_el_que_sale(ventana, herramienta, ancho):
     QTest.keyClicks(campo, "12")
     QTest.keyClick(campo, Qt.Key_Return)
     assert _ancho_real(lz.b) == pytest.approx((12, 12), abs=1e-6)
+    assert _radio_recorrido(lz.b) == pytest.approx(recorrido, abs=1e-6)          # B-1674: el ancho no lo mueve
 
 
 @pytest.mark.parametrize("herramienta", sorted(_RANURAS_ARCO))

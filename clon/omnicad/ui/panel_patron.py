@@ -7,15 +7,16 @@ una señal con los TEXTOS de los campos (el controlador los evalúa con las unid
 campos son `QLineEdit` a propósito: las asas de la vista (`GestorAsas2D`) escriben en ellos, y el panel y el dibujo
 quedan siempre sincronizados. Los botones no toman el foco: Enter y Esc siguen siendo del Lienzo salvo dentro de un
 campo, donde Enter acepta y Esc cancela."""
-from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import (QAbstractButton, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QPushButton, QScrollArea, QToolButton, QVBoxLayout, QWidget)
 
-from . import formato
+from . import formato, temas
 from .campo_medida import CampoMedida
 from .comando import _FilaSeleccion
-from .formulario import ANCHOS, armar_cabecera, armar_estado, poner_estado
+from .formulario import ANCHOS, Seccion, armar_ayuda, armar_cabecera, armar_estado, poner_estado, recordar_en_experto, sin_cortar
 from .iconos import icono
+from .patron_boceto import DEFECTO
 
 TITULOS = {"rectangular": "PATRÓN RECTANGULAR", "circular": "PATRÓN CIRCULAR"}
 MODOS = (("extension", "Extensión", "La distancia es la total: de la primera a la última copia."),
@@ -23,7 +24,13 @@ MODOS = (("extension", "Extensión", "La distancia es la total: de la primera a 
 DISTRIBUCIONES = (("completo", "Completa (360°)", "Reparte las copias en la vuelta entera."),
                   ("parcial", "Ángulo", "Reparte las copias en el ángulo total, la primera y la última en los extremos."),
                   ("simetrico", "Simétrica", "Como Ángulo, pero el original queda en el medio."))
-ESTILO_MAL = "border: 1px solid #d9534f;"
+# H61: lo que dice el «?» (la ayuda de la herramienta), por tipo de panel
+AYUDAS = {"rectangular": "Repite lo elegido en filas. Escribí cuántas copias y a qué distancia.",
+          "circular": "Repite lo elegido alrededor de un punto. Escribí cuántas copias."}
+
+
+def estilo_mal():
+    return f"border: 1px solid {temas.color('error')};"
 
 
 class _Campo(CampoMedida):
@@ -44,6 +51,12 @@ class _Campo(CampoMedida):
 class PanelPatron(QFrame):
     TIPO_INICIAL = "rectangular"     # `PanelTransformar` (Escala y Mover/copiar) hereda de acá con sus propias filas
     ANCHO = ANCHOS["normal"]
+    sin_tapar = True             # H52: pide elegir geometría: en una ventana angosta no nace encima del dibujo
+    # H53 (UX-5): las filas de poco uso de cada herramienta, bajo «Más opciones», y sus valores de fábrica
+    MAS = {"rectangular": ("angulo1", "modo", "simetrico1", "angulo2", "simetrico2", "suprimir", "previa"),
+           "circular": ("centro_x", "centro_y", "suprimir", "previa")}
+    FABRICA = {t: {**d, "suprimir": True, "previa": True} for t, d in DEFECTO.items()}
+    ESPEJO = ("centro_x", "centro_y", "base_x", "base_y")   # repiten una selección: no cuentan como algo cambiado
     campo = Signal(str)          # lo que va a elegir el próximo clic: seleccion, centro, dir1 o dir2
     limpiar = Signal(str)
     cambio = Signal(object)      # {clave: texto} de todos los campos, a cada tecla
@@ -65,8 +78,10 @@ class PanelPatron(QFrame):
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(0)
-        cab, self.icono, self.titulo = armar_cabecera(self, self.cancelado)
+        self.b_ayuda, self.ayuda = armar_ayuda(self)
+        cab, self.icono, self.titulo = armar_cabecera(self, self.cancelado, [self.b_ayuda])
         v.addWidget(cab)
+        v.addWidget(self.ayuda)
         self.cuerpo = QWidget()
         self.g = QGridLayout(self.cuerpo)
         self.g.setContentsMargins(10, 8, 10, 6)
@@ -81,6 +96,11 @@ class PanelPatron(QFrame):
         self.scroll.setWidget(self.cuerpo)
         v.addWidget(self.scroll)
         self._armar()
+        self.mas = Seccion("Más opciones")
+        self.mas.boton.setFocusPolicy(Qt.NoFocus)         # Tab va por los campos; Enter y Esc siguen siendo del Lienzo
+        self.mas.plegada.connect(self._plegar_mas)
+        self._quiere = {}                # fila → si la herramienta la muestra (abierta o no la sección)
+        self._orden_de, self._decidir, self._recordada, self._editando = None, True, False, False
         armar_estado(self, v, self.ANCHO)
         pie = QHBoxLayout()
         pie.setContentsMargins(10, 4, 10, 8)
@@ -89,8 +109,8 @@ class PanelPatron(QFrame):
         self.boton_ok.clicked.connect(self.aceptado)
         cancelar = QPushButton("Cancelar")
         cancelar.clicked.connect(self.cancelado)
-        pie.addWidget(self.boton_ok)
         pie.addWidget(cancelar)
+        pie.addWidget(self.boton_ok)                     # UX-6: Aceptar abajo a la derecha
         v.addLayout(pie)
         for w in self.findChildren(QAbstractButton):
             w.setFocusPolicy(Qt.NoFocus)
@@ -104,6 +124,7 @@ class PanelPatron(QFrame):
         if e.type() == QEvent.KeyPress and e.key() in (Qt.Key_Tab, Qt.Key_Backtab):
             orden = [w for w in self.findChildren(QWidget) if w.focusPolicy() != Qt.NoFocus and w.isEnabled()
                      and w.isVisibleTo(self) and not isinstance(w.parent(), QComboBox)]
+            orden.sort(key=lambda w: (w.mapTo(self, QPoint()).y(), w.mapTo(self, QPoint()).x()))    # como se ve
             atras = e.key() == Qt.Key_Backtab
             if orden and obj is orden[0 if atras else -1]:
                 orden[-1 if atras else 0].setFocus(Qt.TabFocusReason)
@@ -264,17 +285,98 @@ class PanelPatron(QFrame):
         finally:
             self._quieto = False
 
+    # ------------------------------------------------------------ «Más opciones»
+    def usar_preferencias(self, prefs):
+        """UX-16: en modo experto la sección queda como la dejó la persona."""
+        self._recordada = recordar_en_experto(self.mas, prefs, f"boceto_{type(self).__name__}")
+        self.mas.plegada.connect(lambda abierta: setattr(self, "_recordada", abierta))    # lo que se deja, vale al reabrir
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        if not e.spontaneous():          # minimizar la ventana no cuenta como cerrar la tarjeta
+            self._decidir = True
+
+    def _ordenar(self):
+        """Lo de uso común arriba y lo demás bajo «Más opciones»; cambia con la herramienta."""
+        if self._orden_de == self.tipo:
+            return
+        self._orden_de, self._decidir = self.tipo, True
+        extra = self.MAS[self.tipo]
+        for w in (self.mas, *(w for par in self.filas.values() for w in par)):
+            self.g.removeWidget(w)
+        claves = sorted(self.filas, key=lambda k: k in extra)        # orden estable: cada grupo como se armó
+        fila, previo = 0, None
+        for clave in claves:
+            if clave == next(k for k in claves if k in extra):
+                self.g.addWidget(self.mas, fila, 0, 1, 2)
+                fila += 1
+            for columna, w in enumerate(self.filas[clave]):
+                self.g.addWidget(w, fila, columna)
+            fila += 1
+            campo = self.campos.get(clave)
+            if campo is not None:
+                if previo is not None:
+                    QWidget.setTabOrder(previo, campo)
+                previo = campo
+
+    def _ver(self, clave, visible):
+        self._quiere[clave] = visible
+        for w in self.filas[clave]:
+            w.setVisible(visible and (clave not in self.MAS[self.tipo] or self.mas.abierta))
+
+    def _plegar_mas(self, _abierta=None):
+        for clave, visible in list(self._quiere.items()):
+            self._ver(clave, visible)
+        self.ajustar()
+        if hasattr(self.parentWidget(), "reubicar"):
+            self.parentWidget().reubicar()
+
+    def _revisar_mas(self, e):
+        """Al abrir la tarjeta, la sección se abre sola si trae algo distinto de fábrica; cerrada, lo resume. Un valor
+        mal escrito nunca queda escondido."""
+        fabrica = self.FABRICA[e["tipo"]]
+        valores = dict(e["campos"], previa=e["previa"])
+        extra = self.MAS[e["tipo"]]
+        cambiadas = [k for k in extra if k not in self.ESPEJO and self._quiere.get(k) and k in valores
+                     and valores[k] != fabrica.get(k, valores[k])]
+        abrir = None
+        if self._decidir or e.get("editando", False) != self._editando:      # al editar llegan los valores de lo hecho
+            self._editando = e.get("editando", False)
+            self._decidir = True
+        if self._decidir:
+            self._decidir, abrir = False, bool(cambiadas) or self._recordada
+        if any(k in e["malos"] for k in extra):
+            abrir = True
+        if abrir is not None and abrir != self.mas.abierta:
+            with QSignalBlocker(self.mas):        # se abre sola: no es lo que la persona eligió recordar
+                self.mas.boton.setChecked(abrir)
+            self._plegar_mas()
+        self.mas.set_resumen(", ".join(self._resumen(k, valores[k]) for k in cambiadas))
+
+    def _resumen(self, clave, valor):
+        etiqueta, widget = self.filas[clave]
+        nombre = etiqueta.text() or widget.text()
+        if isinstance(valor, bool):
+            return nombre if valor else f"Sin {nombre.lower()}"
+        return f"{nombre}: {self.combos[clave].currentText() if clave in self.combos else self.campos[clave].text()}"
+
     # ------------------------------------------------------------ estado
     def configurar(self, tipo, editando=False):
         """Muestra las filas del patrón `tipo`; el título cambia al editar uno ya hecho."""
+        self._poner_ayuda(tipo, AYUDAS[tipo])
         self.tipo = tipo
         self.titulo.setText(("EDITAR " if editando else "") + TITULOS[tipo])
         self.icono.setPixmap(icono("patron_rectangular" if tipo == "rectangular" else "patron_circular").pixmap(18, 18))
         visibles = set(self._rectangular if tipo == "rectangular" else self._circular)
-        for clave, (etiqueta, widget) in self.filas.items():
-            etiqueta.setVisible(clave in visibles)
-            widget.setVisible(clave in visibles)
+        self._ordenar()
+        for clave in self.filas:
+            self._ver(clave, clave in visibles)
         self.ajustar()
+
+    def _poner_ayuda(self, tipo, texto):
+        self.ayuda.setText(texto)
+        if tipo != self.tipo:                # otra herramienta: la ayuda arranca cerrada
+            self.b_ayuda.setChecked(False)
 
     def mostrar(self, e):
         """Pinta el estado del controlador: conteos de cada selección, campo activo, qué se ve y qué falta."""
@@ -283,20 +385,19 @@ class PanelPatron(QFrame):
             fila.set_estado(e["conteos"].get(clave, 0), e["campo"] == clave)
             if e["etiquetas"].get(clave):
                 fila.boton.setText(e["etiquetas"][clave])
-        self.poner(e["campos"])
+        self.poner({"suprimir": True, **e["campos"]})        # uno nuevo no hereda la casilla desmarcada, ahora escondida
         paso = e["campos"].get("modo") == "espaciado"          # la etiqueta dice qué mide el valor (como en los paneles de comando)
         for n in ("1", "2"):
             self.filas["distancia" + n][0].setText(("Separación " if paso else "Extensión total ") + n)
         dos = bool(e["campos"].get("dos")) or e["tipo"] == "circular"
         for clave in ("dir2", "angulo2", "cantidad2", "distancia2", "simetrico2"):
-            visible = e["tipo"] == "rectangular" and dos
-            for w in self.filas[clave]:
-                w.setVisible(visible)
+            self._ver(clave, e["tipo"] == "rectangular" and dos)
         for clave in ("angulo1", "angulo2"):
             self.campos[clave].setEnabled(not e["conteos"]["dir" + clave[-1]])
         self.campos["angulo_total"].setEnabled(e["campos"].get("distribucion") != "completo")
         for clave, c in self.campos.items():
-            c.setStyleSheet(ESTILO_MAL if clave in e["malos"] else "")
+            c.setStyleSheet(estilo_mal() if clave in e["malos"] else "")
+        self._revisar_mas(e)
         antes = self.size()
         self.boton_ok.setEnabled(e["valido"])
         self.boton_ok.setText("Aceptar")
@@ -310,8 +411,9 @@ class PanelPatron(QFrame):
 
     def ajustar(self):
         """Tamaño del panel: lo que piden sus filas, y si no entra en la vista el cuerpo se desplaza (ventanas chicas)."""
+        sin_cortar(self.sel.values())
         self.cuerpo.adjustSize()
-        self.setFixedWidth(self.ANCHO)
+        self.setFixedWidth(max(self.ANCHO, self.cuerpo.minimumSizeHint().width() + 2))
         self.scroll.setFixedHeight(self.cuerpo.sizeHint().height() + 2)
         self.layout().activate()
         self.adjustSize()

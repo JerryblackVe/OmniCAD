@@ -90,7 +90,7 @@ def test_la_restriccion_que_deja_el_boceto_en_conflicto_se_sigue_rechazando():
     assert not lz.aplicar_restriccion("igual", [c2, c1])
     assert lz.resultado.ok and _coords(b) == pytest.approx(foto)
     assert not any(r.tipo == "igual" for r in b.restricciones.values())
-    assert "conflicto" in mensajes[-1]
+    assert "Choca" in mensajes[-1]
 
 
 def test_cambiar_por_igual_sin_la_resolucion_de_la_copia(monkeypatch):

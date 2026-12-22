@@ -271,6 +271,10 @@ class _Patrones:
         sin ese punto): lo que usan la creación, la edición y la vista previa."""
         from . import objetos
         trans, cp = (self._trans_rectangular(params), None) if tipo == "rectangular" else self._trans_circular(params)
+        if tipo == "rectangular" and params["cantidad1"] > 1 and params["cantidad2"] > 1:   # H73: también por línea
+            (a, b), (c, d) = (self._dir_patron(params[f"dir{k}"], params.get(f"linea{k}")) for k in (1, 2))
+            if abs(a * d - b * c) <= 1e-9 * math.hypot(a, b) * math.hypot(c, d):
+                raise ErrorBoceto("Direcciones paralelas: cambiá la 2.")
         obj = [i for i in ids if i in self.objetos]
         if set(obj) - set(objetos.raices(self)):
             raise ErrorBoceto("Patrón: elegí el objeto entero, no una parte.")

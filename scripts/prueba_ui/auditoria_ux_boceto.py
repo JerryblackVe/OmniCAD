@@ -8,7 +8,7 @@ from pathlib import Path
 
 import arnes as A
 from omnicad import api
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractButton, QApplication, QComboBox, QLabel, QToolButton, QWidget
 
@@ -83,6 +83,9 @@ def reiniciar():
 def pulsar(clave):
     acc = mb.acciones[clave]
     b = next((b for b in v.cinta.findChildren(QToolButton) if b.defaultAction() is acc and b.isVisible()), None)
+    if clave == "sk_autorestringir_referencia":      # espera un clic en el punto de referencia: se le da (o no terminaba)
+        QTimer.singleShot(300, lambda: QTest.mouseClick(lz, Qt.LeftButton, Qt.NoModifier, lz.a_px(20, -10).toPoint()))
+        QTimer.singleShot(3000, lambda: QTest.keyClick(lz, Qt.Key_Escape))    # si el clic no dio en un punto, se cancela
     if acc.isEnabled():
         QTest.mouseClick(b, Qt.LeftButton) if b else acc.trigger()
     A.esperar(250)

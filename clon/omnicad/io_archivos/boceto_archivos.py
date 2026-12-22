@@ -31,6 +31,23 @@ def _cerca(a, b, tol=1e-8):
     return math.dist(a, b) <= tol
 
 
+def _unificador(b, tolerancia):
+    """f(x, y) → id de punto: el que ya se agregó a menos de `tolerancia`, o uno nuevo. H113: mira también las casillas
+    vecinas; redondeando a una grilla, dos extremos casi iguales a los dos lados de un borde no cerraban el perfil."""
+    casillas, lado, piso = {}, 8 * tolerancia, math.floor      # casillas grandes: casi siempre se mira una sola
+
+    def pid(x, y):
+        for i in range(piso((x - tolerancia) / lado), piso((x + tolerancia) / lado) + 1):
+            for j in range(piso((y - tolerancia) / lado), piso((y + tolerancia) / lado) + 1):
+                for punto, q in casillas.get((i, j), ()):
+                    if math.dist(q, (x, y)) <= tolerancia:
+                        return punto
+        punto = b.agregar_punto(x, y)
+        casillas.setdefault((piso(x / lado), piso(y / lado)), []).append((punto, (x, y)))
+        return punto
+    return pid
+
+
 def caja_primitivas(primitivas):
     """((xmin, ymin), (xmax, ymax)) de las primitivas de `dxf.leer_dxf` / `svg.leer_svg` (las curvas se
     muestrean); None si no hay ninguna con puntos."""
@@ -110,16 +127,12 @@ def boceto_desde_primitivas(primitivas, *, escala=1.0, desplazamiento=(0.0, 0.0)
     b = destino if destino is not None else Boceto()
     antes = len(b.curvas)
     espejo = bool(voltear_h) != bool(voltear_v)             # un espejo invierte el sentido de los arcos
-    puntos = {}
+    punto = _unificador(b, tolerancia)
     por_grupo = {}
     sentidos = {}
 
     def pid(p):
-        x, y = f(p)
-        clave = (round(x / tolerancia), round(y / tolerancia))
-        if clave not in puntos:
-            puntos[clave] = b.agregar_punto(x, y)
-        return puntos[clave]
+        return punto(*f(p))
 
     def linea(a, c):
         ia, ic = pid(a), pid(c)
@@ -186,10 +199,7 @@ def boceto_desde_primitivas(primitivas, *, escala=1.0, desplazamiento=(0.0, 0.0)
                 sentidos.update({str(i): forma.get("sentido", 1) * (-1 if espejo and tipo in ("arco", "arco_elipse") else 1)
                                  for i in nuevos})
             else:
-                # Un TEXT ya nace como objeto editable; el DXF lo agrupa sin apropiarse dos veces de su curva.
-                elementos = [next((oid for oid, o in b.objetos.items() if o.get("texto_automatico") == i), i)
-                             if b.curvas[i].tipo == "texto" else i for i in nuevos]
-                por_grupo.setdefault(capa, []).extend(elementos)
+                por_grupo.setdefault(capa, []).extend(nuevos)
     if len(b.curvas) == antes:
         aviso = getattr(primitivas, "aviso", "")
         raise ValueError(f"El archivo no tiene geometría para el boceto. {aviso}".strip())
@@ -207,6 +217,11 @@ def boceto_desde_primitivas(primitivas, *, escala=1.0, desplazamiento=(0.0, 0.0)
                     b.objetos[oid]["sentidos_svg"] = {str(i): sentidos[str(i)] for i in ids}
                     grupos.setdefault(capa, []).append(oid)
             por_grupo = grupos
+        else:
+            # Un TEXT ya nace como objeto editable; el DXF lo agrupa sin apropiarse dos veces de su curva. Un solo
+            # recorrido de los objetos: buscarlo por cada texto era cuadrático.
+            automaticos = {o["texto_automatico"]: oid for oid, o in b.objetos.items() if "texto_automatico" in o}
+            por_grupo = {capa: [automaticos.get(i, i) for i in ids] for capa, ids in por_grupo.items()}
         # Primero las hojas, después sus padres: los ids de las curvas no se reemplazan.
         for capa in sorted(list(por_grupo), key=len, reverse=True):
             for n in range(len(capa) - 1, -1, -1):
@@ -226,13 +241,10 @@ def agregar_geometria(b, prims, tolerancia=1e-6):
     'linea', 'circulo', 'arco', 'elipse', 'arco_elipse', 'spline'). Los extremos que coinciden pasan a ser el
     mismo punto. Devuelve los ids de las curvas nuevas."""
     from ..restricciones.boceto import puntos_primitiva
-    puntos, nuevas = {}, []
+    punto, nuevas = _unificador(b, tolerancia), []
 
     def pid(q):
-        clave = (round(q[0] / tolerancia), round(q[1] / tolerancia))
-        if clave not in puntos:
-            puntos[clave] = b.agregar_punto(float(q[0]), float(q[1]))
-        return puntos[clave]
+        return punto(float(q[0]), float(q[1]))
 
     for prim in prims:
         tipo = prim[0]
@@ -292,7 +304,7 @@ def primitivas_dxf_de_boceto(boceto, incluir_construccion=False):
             dxf = ("elipse", prim[2], (a * math.cos(giro), a * math.sin(giro)), b / a, t0, t1)
         else:
             pts = puntos_primitiva(prim)
-            cerrada = len(pts) > 2 and np.allclose(pts[0], pts[-1])
+            cerrada = len(pts) > 2 and math.dist(pts[0], pts[-1]) <= 1e-6      # H114: sin tolerancia relativa
             dxf = ("polilinea", [tuple(p) for p in (pts[:-1] if cerrada else pts)], cerrada)
         salida.append((capa, dxf))
     return salida

@@ -18,7 +18,7 @@ from PySide6.QtGui import QColor, QPen
 from ..restricciones import ErrorBoceto
 from ..restricciones.boceto import MEDIDA_MAXIMA
 from ..timeline.parametros import ANGULO, ESCALAR, LONGITUD, ErrorExpresion
-from . import formato
+from . import colores_boceto, formato
 from .asas_boceto import GestorAsas2D, asas_escala, asas_mover, centro_de, polilineas_de
 from .patron_boceto import _Mal
 
@@ -44,6 +44,13 @@ def _funcion(p):
         return lambda q: (bx + f * (q[0] - bx), by + f * (q[1] - by))
     c, s = math.cos(math.radians(p["angulo"])), math.sin(math.radians(p["angulo"]))
     return lambda q: (bx + c * (q[0] - bx) - s * (q[1] - by) + p["dx"], by + s * (q[0] - bx) + c * (q[1] - by) + p["dy"])
+
+
+def _sin_efecto(p):
+    """Los parámetros `p` dejan todo como está (una copia encima del original sí cuenta)."""
+    if "factor" in p:
+        return p["factor"] == 1
+    return not p["copiar"] and p["dx"] == 0 and p["dy"] == 0 and p["angulo"] % 360 == 0
 
 
 class ControlTransformar:
@@ -73,9 +80,14 @@ class ControlTransformar:
         if herramienta == "mover":
             self.textos["copiar"] = bool(self.l.opciones.get("copiar"))
         self.l.fase = self.campo = "seleccion"
-        if self.l._seleccion_util():
+        self._emitir()                                  # primero la tarjeta decide si «Más opciones» abre
+        if self.l._seleccion_util() and not self._plegado("base"):
             self.l.fase = self.campo = "base"
-        self._emitir()
+            self._emitir()
+
+    def _plegado(self, campo):
+        """El campo activo no salta solo a una fila que no se ve."""
+        return self.panel is not None and self.panel.plegado(campo)
 
     def cerrar(self):
         """Suelta todo (también las asas): no queda geometría ni estado a medias."""
@@ -121,8 +133,11 @@ class ControlTransformar:
     def parametros(self, ids):
         """Los parámetros del núcleo con lo que hay en los campos, o `_Mal`. Mover sin punto base gira alrededor del centro
         de lo elegido (como Fusion); Escala sí lo exige."""
+        if any(str(self.textos.get(k, "")).strip() for k in ("base_x", "base_y")):
+            for k in ("base_x", "base_y"):
+                self._numero(k)          # H31: lo escrito que no se entiende no se cambia por la base anterior
         if self.base is None and self.tipo == "escala":
-            raise _Mal("", "Elegí el punto base: clic en un punto del dibujo o en el origen.")
+            raise _Mal("", "Elegí el punto base: un punto del dibujo o el origen.")
         base = self.base or centro_de(self.l, ids)
         if self.tipo == "escala":
             f = self._numero("factor", ESCALAR)
@@ -143,7 +158,7 @@ class ControlTransformar:
         try:
             if not ids:
                 r["falta"] = True
-                raise _Mal("", "Elegí la geometría: clic en cada curva o una ventana de selección.")
+                raise _Mal("", "Elegí la geometría: clic en curvas o una ventana.")
             p = self.parametros(ids)
             if "factor" in p:                                  # el núcleo la rechaza acá, no al aceptar (sin copiar el boceto)
                 l.b.comprobar_escalar(ids, p["base"])
@@ -153,7 +168,7 @@ class ControlTransformar:
             polis = [[f(q) for q in poli] for poli in polilineas_de(l, ids)]
             if any(abs(v) > MEDIDA_MAXIMA for poli in polis for q in poli for v in q):
                 raise _Mal("factor" if self.tipo == "escala" else "dx",
-                           f"El resultado pasaría de {MEDIDA_MAXIMA / 1e6:g} km del origen: elegí un valor menor.")
+                           f"Pasaría de {MEDIDA_MAXIMA / 1e6:g} km del origen: elegí menos.")
             r["params"], r["polis"] = p, polis
         except _Mal as e:
             r["error"], r["malos"] = str(e), {e.clave} if e.clave else set()
@@ -188,11 +203,11 @@ class ControlTransformar:
         if r["falta"] and not r["error"].startswith("Elegí el punto base"):
             guia = r["error"]
         elif self.campo == "base" and self.base is None:
-            guia = "Elegí el punto base: clic en un punto del dibujo o en el origen."
+            guia = "Elegí el punto base: un punto del dibujo o el origen."
         elif self.campo == "destino":
             guia = "Clic en el destino (o escribí ΔX, ΔY y el ángulo)."
         elif not r["error"]:
-            guia = "Enter acepta y Esc cancela."
+            guia = "Escribí ΔX, ΔY o el ángulo." if self._sin_mover() else "Enter acepta y Esc cancela."
         error = r["error"] if not r["falta"] else ""
         if self.error_clic:
             error = self.error_clic
@@ -202,6 +217,11 @@ class ControlTransformar:
                 "etiquetas": {"base": self._etiqueta_base(), "destino": self._etiqueta_destino()}, "campos": dict(self.textos), "malos": set(r["malos"]),
                 "valido": r["params"] is not None and not r["error"], "guia": guia if not error else "", "error": error,
                 "previa": self.previa}
+
+    def _sin_mover(self):
+        """Mover/copiar todavía no mueve ni gira nada."""
+        return self.tipo == "mover" and all(self._numero_o_none(k, t) == 0 for k, t in
+                                            (("dx", LONGITUD), ("dy", LONGITUD), ("angulo", ANGULO)))
 
     def _emitir(self):
         """Le manda el estado al panel (solo si cambió) y deja las asas listas."""
@@ -259,7 +279,7 @@ class ControlTransformar:
             self.base = (round(xy[0], 9), round(xy[1], 9))
             self._texto_base()
             self.error_clic = ""
-            if self.tipo == "mover":
+            if self.tipo == "mover" and not self._plegado("destino"):
                 self.l.fase = self.campo = "destino"           # el siguiente clic es el destino
             self._emitir()
             return True
@@ -273,8 +293,11 @@ class ControlTransformar:
     def enter(self):
         """Enter: con la geometría recién elegida pasa al punto base; con todo bien acepta; si no, dice qué falta."""
         e = self.estado()
-        if self.campo == "seleccion" and self.l._seleccion_util():
+        sin_base = self.campo == "seleccion" and self.l._seleccion_util()
+        if sin_base and not self._plegado("base"):
             self.elegir_campo("base")
+        elif sin_base and self._sin_mover() and self.panel is not None:
+            self.panel.campos["dx"].setFocus()               # recién elegido: falta decir cuánto se mueve
         elif e["valido"]:
             self.aceptar()
         else:
@@ -288,6 +311,11 @@ class ControlTransformar:
             l.mensaje.emit(e["error"] or e["guia"])
             return False
         p, ids = self.calcular()["params"], l._seleccion_util()
+        if _sin_efecto(p):               # H69: no se suma un paso de deshacer que no hace nada
+            l.seleccion = []
+            self.cancelar()
+            l.mensaje.emit("No cambió nada.")
+            return True
         if not l.aplicar_movimiento(lambda: aplicar(l.b, ids, p), [] if p.get("copiar") else ids, _funcion(p)):
             return False
         l.seleccion = []
@@ -304,7 +332,7 @@ class ControlTransformar:
         l, r = self.l, self.calcular()
         if self.base is not None:
             q = l.a_px(*self.base)
-            p.setPen(QPen(QColor(255, 140, 0), 2))
+            p.setPen(QPen(QColor(colores_boceto.hex("transform_previa")), 2))
             p.drawEllipse(q, 7, 7)
             p.drawLine(QPointF(q.x() - 11, q.y()), QPointF(q.x() + 11, q.y()))
             p.drawLine(QPointF(q.x(), q.y() - 11), QPointF(q.x(), q.y() + 11))
@@ -323,7 +351,8 @@ class ControlTransformar:
         la geometría o el punto base."""
         l = self.l
         r = self.calcular() if self.activo else None
-        if r is None or r["params"] is None or self.panel is None or self.base is None:     # sin base elegida el asa taparía su clic
+        centro = self.tipo == "mover" and self.campo == "seleccion"   # Mover sin punto base: el manipulador, en el centro
+        if r is None or r["params"] is None or self.panel is None or (self.base is None and not centro):   # el asa taparía el clic de la base
             if l._asas is not None and getattr(l._asas, "_de_transformar", False):
                 l._asas.cerrar()
                 l._asas = None

@@ -332,8 +332,7 @@ def test_trace_image_en_boceto(s, anillo, tmp_path):
     assert max(xs) - min(xs) == pytest.approx(90, abs=0.5)
     # splines: una entidad por contorno redondo; el rectángulo queda en líneas (ver arriba)
     ok(api.llamar(s, "create_sketch", {"plane": "XY"}))
-    c = ok(api.llamar(s, "trace_image", {"path": str(anillo), "sketch": "Boceto2", "width": 90, "curves": True,
-                                         "name": "x"}))
+    c = ok(api.llamar(s, "trace_image", {"path": str(anillo), "sketch": "Boceto2", "width": 90, "curves": True}))
     assert 3 < c["entities_added"] < r["entities_added"] and c["profiles"] == 3
     # invertir: la tinta pasa a ser el fondo, y queda otra cantidad de contornos
     i = ok(api.llamar(s, "trace_image", {"path": str(anillo), "plane": "XY", "invert": True, "dpi": 25.4}))

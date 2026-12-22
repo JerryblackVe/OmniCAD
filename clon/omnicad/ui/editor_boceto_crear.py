@@ -13,6 +13,7 @@ from .editor_boceto_comun import (
     ErrorExpresion,
     ErrorBoceto,
     HERRAMIENTAS,
+    PISTAS,
     NOMBRES_RESTRICCION,
     PATRON,
     QPen,
@@ -106,8 +107,12 @@ class LienzoCrearMixin:
                 self._avanzar_seleccion(avisar=False)
         elif h == "desfase":
             self._desfase_con_seleccion()
-        texto = f"{nombre}: {ayuda}" if ayuda else nombre
-        self.mensaje.emit(f"{nota} {texto}" if nota else texto)
+        texto = PISTAS.get(h) or (f"{nombre}: {ayuda}" if ayuda else nombre)
+        if len(texto) > 60:                      # UX-9: un renglón; lo demás, en el globo del botón (p. ej. un plugin)
+            texto = nombre
+        if nota:
+            texto = f"{nota} {texto}" if len(nota) + len(texto) < 60 else nota
+        self.mensaje.emit(texto)
         if h == "estrella" and self._tomar_estrella_elegida():
             self.mensaje.emit("Estrella elegida: Puntas, Interior y redondeos la rehacen.")
         self._emitir_simetria()
@@ -322,8 +327,8 @@ class LienzoCrearMixin:
         pedidos = (o["redondeo_puntas"], o["redondeo_valles"])
         rp, rv = redondeos_estrella(r, interior, puntas, *pedidos)
         if (rp, rv) != pedidos:                  # B-496: achicados, así el redondeo no se come puntas
-            self.mensaje.emit(f"⚠ El redondeo no entraba: va a {formato.numero(rp)} mm en las puntas y "
-                              f"{formato.numero(rv)} mm en los valles.")
+            self.mensaje.emit(f"⚠ Redondeo ajustado: puntas {formato.numero(rp)} mm, "
+                              f"valles {formato.numero(rv)} mm.")
         arcos = redondear_estrella(self.b, ls, rp, rv)
         # sin círculos guía no hay centro ni radio que conservar: no se rehace
         self._ultima_figura = None if ce is None else {"h": "estrella", "lineas": ls, "circulos": [ce, ci],
@@ -671,8 +676,7 @@ class LienzoCrearMixin:
                 if camino is not None and isinstance(self.b.curvas.get(camino), Texto):
                     camino = None
                 if camino is None:
-                    self.mensaje.emit("Texto: clic en la esquina opuesta para dibujar el cuadro del texto "
-                                      "(o clic otra vez en el mismo lugar para un texto de 5 mm).")
+                    self.mensaje.emit("Texto: clic en la otra esquina (o el mismo lugar: 5 mm).")
                     return                              # falta la 2.ª esquina del cuadro
             en_curva, caja, altura_ini, rect = {}, {}, self.opciones["altura_texto"], None
             if camino is not None:
@@ -716,8 +720,7 @@ class LienzoCrearMixin:
                 self.opciones["ajustes_kerning"] = []          # el kerning a mano es de ESE texto
                 return ok
             if camino is not None:
-                self.mensaje.emit("Texto en curva: las letras siguen la curva elegida (Lado en curva, en el panel "
-                                  "Carácter).")
+                self.mensaje.emit("Texto en curva: las letras siguen la curva elegida.")
             self.opciones["ajustes_kerning"] = []
             from .asas_boceto import asas_texto
             self._abrir_entrada(["Texto", "Altura", "∠", "Espaciado (%)", "Interlineado"],
@@ -806,10 +809,10 @@ class LienzoCrearMixin:
         e = {"objetos": len(objetos), "eje": eje is not None, "campo": self.fase, "valido": False,
              "previa": self.previa_simetria, "guia": "", "error": self._error_simetria}
         if not objetos:
-            e["guia"] = "Elegí la geometría a reflejar: clic en cada curva o arrastrá una ventana."
+            e["guia"] = "Elegí qué reflejar: clic en curvas o una ventana."
         elif eje is None:
-            e["guia"] = ("Elegí la línea de simetría (puede ser de construcción o un eje del origen)." if self.fase == "eje" else
-                         "Con la geometría lista, Enter pasa a elegir la línea de simetría.")
+            e["guia"] = ("Elegí la línea de simetría (o un eje del origen)." if self.fase == "eje" else
+                         "Con todo elegido, Enter pasa a la línea de simetría.")
         else:
             error = self._calcular_simetria()[1]
             e["valido"], e["error"] = not error, error or e["error"]

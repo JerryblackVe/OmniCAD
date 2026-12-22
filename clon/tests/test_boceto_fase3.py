@@ -1,5 +1,7 @@
 """BOC-6: intención de diseño consultable y referencias del marco del boceto."""
 import math
+import re
+from html import unescape
 
 import pytest
 
@@ -982,11 +984,18 @@ def test_boc7_ui_conflicto_en_rojo_y_f5_lista_lo_que_choca():
 
 
 def test_boc7_paleta_nombra_lo_que_choca():
+    from omnicad.restricciones import TIPOS_COTA
     from omnicad.ui.modo_boceto import PaletaBoceto
     lz, _linea = _lienzo_en_conflicto()
     paleta = PaletaBoceto()
-    paleta.set_estado(lz.resultado, lz.texto_conflictos(esperar=True))
-    assert paleta.estado.text().startswith("⚠") and "Chocan:" in paleta.estado.text()
+    texto = lz.texto_conflictos(esperar=True)
+    nombres = [f"cota {k.nombre or TIPOS_COTA[k.tipo].lower()} = {k.expresion}" for i, k in lz.b.cotas.items() if i in lz.conflictos]
+    assert texto.startswith("Chocan:") and nombres and all(n in texto for n in nombres), texto
+    paleta.set_estado(lz.resultado, texto, chocan=(len(nombres), len(lz.conflictos) - len(nombres)))
+    # P6: el renglón es corto (cuántas chocan y qué hacer); los nombres, en su globo y en «Qué choca»
+    assert re.fullmatch(r"⚠ (Chocan \d+ (cotas|reglas|cosas): quitá una|Una (cota choca: cambiala|regla choca: quitala))\.",
+                        paleta.estado.text()), paleta.estado.text()
+    assert texto in unescape(paleta.estado.toolTip()) and lz.mostrar_conflictos() == texto
 
 
 def test_boc7_navegador_candado_y_marca_roja_segun_el_solver():

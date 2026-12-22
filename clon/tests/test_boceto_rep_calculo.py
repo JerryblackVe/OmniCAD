@@ -7,9 +7,11 @@ import random
 import time
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 
-from omnicad import api
+from omnicad import api, nativo
+from omnicad.nucleo import geometria as geo
 from omnicad.restricciones import Boceto, auto_restringir, boceto3d, objetos, resolver, solver
 from omnicad.restricciones.solver import grados_de_libertad, restricciones_redundantes
 from omnicad.restricciones.boceto import ErrorBoceto, Linea, Texto, intersecciones
@@ -569,3 +571,328 @@ def test_h56_el_jacobiano_no_repite_los_residuos():
     with patch.object(sis, "residuos", wraps=sis.residuos) as residuos:
         solver._jacobiano(sis, sis.x0)
     assert residuos.call_count == 0
+
+
+# ------------------------------------------------------------ H37 (resto): cotas de ángulo de 0° y de 180°
+@pytest.mark.parametrize("sin_rust", ["0", "1"])
+@pytest.mark.parametrize("largos", [(30, 30), (3000, 10)])
+@pytest.mark.parametrize("angulo", [0, 180])
+def test_h37_una_paralela_repite_la_cota_de_0_o_180(angulo, largos, sin_rust, monkeypatch):
+    """La app no deja crear estas cotas (entre 0 y 180); el núcleo las resuelve y tiene que contarlas bien."""
+    monkeypatch.setenv("OMNICAD_SIN_RUST", sin_rust)
+    d = math.radians(45)
+    b = Boceto()
+    l1, l2 = (b.agregar_linea(p, (p[0] + L * math.cos(a), p[1] + L * math.sin(a)))
+              for p, L, a in (((3, 7), largos[0], d), ((20, -11), largos[1], d + math.radians(angulo + 3))))
+    cota = b.agregar_cota("angulo", [l1, l2], "90")
+    b.cotas[cota].expresion = str(angulo)
+    b.agregar_restriccion("paralela", [l1, l2])
+    valores = {cota: float(angulo)}
+    r = resolver(b, valores)
+    assert r.ok, r.mensaje
+    assert r.gdl == grados_de_libertad(b, valores) == 7
+    assert len(restricciones_redundantes(b, valores)) == 1
+
+
+# ------------------------------------------------------------ H56: las copias de patrón van por la cinta de Rust
+def _con_patrones():
+    """Rectángulo con una esquina ya redondeada (paso anterior), patrón circular de un círculo, patrón rectangular de una
+    de sus copias (copia de copia), tangencia y cotas."""
+    b = Boceto()
+    lados = [b.agregar_linea(p, q) for p, q in (((0, 0), (40, 0)), ((40, 0), (40, 30)), ((40, 30), (0, 30)),
+                                                ((0, 30), (0, 0)))]
+    b.agregar_restriccion("horizontal", [lados[0]])
+    b.empalme(lados[0], lados[1], 4)
+    circulo = b.agregar_circulo((60, 10), 5)
+    copias = b.patron_circular([circulo], (55, 40), 6)
+    b.patron_circular([circulo], b.agregar_punto(80, 10), 3)          # con punto de centro
+    otras = b.patron_rectangular([copias[1]], 3, 40)
+    linea = b.agregar_linea((50, 4.5), (75, 5.5))
+    b.agregar_restriccion("tangente", [linea, copias[0]])            # términos que leen copias
+    b.agregar_cota("distancia", [b.curvas[copias[2]].centro, b.curvas[otras[0]].centro], "70")
+    cota = b.agregar_cota("radio", [circulo], "5")
+    b.agregar_cota("distancia", [lados[2]], "40")
+    _resolver_cotas(b)
+    b.cotas[cota].expresion = "6.5"
+    return b
+
+
+def _sistema(b):
+    return solver._Sistema(b, {k: float(c.expresion) for k, c in b.cotas.items()}, fusionar=True, derivar=True)
+
+
+def _con_cinta():
+    try:                                        # un `_rs` viejo no acepta la lista de copias
+        nativo.disponible().CintaBoceto([], [], [], [], 0, [])
+    except (AttributeError, TypeError):
+        pytest.skip("omnicad._rs sin compilar o viejo: hay que recompilar")
+    sis = _sistema(_con_patrones())
+    assert sis._cinta is not None
+    return sis
+
+
+def test_h56_la_cinta_con_copias_da_lo_mismo_bit_a_bit_que_python(monkeypatch):
+    monkeypatch.delenv("OMNICAD_SIN_RUST", raising=False)
+    sis = _con_cinta()
+    assert any(r.entidades[0] in sis.deriva for r in sis.deriva.values()) and sis._copias   # copias de copias, leídas
+    x = sis.x0 + np.random.default_rng(56).normal(0, 0.3, len(sis.x0))
+    reg = solver._QuietasCopias(sis, sis.x0)
+    assert reg._cinta is not None
+    rust = [sis.residuos(x), solver._jacobiano(sis, x), reg.residuos(x), solver._jacobiano(reg, x)]
+    sis._cinta = reg._cinta = None
+    python = [sis.residuos(x), solver._jacobiano(sis, x), reg.residuos(x), solver._jacobiano(reg, x)]
+    for r, p in zip(rust, python, strict=True):
+        np.testing.assert_array_equal(r, p)
+
+
+def _puntos(b):
+    return [(p.x, p.y) for _, p in sorted(b.puntos.items())]
+
+
+def test_h56_resolver_da_lo_mismo_con_y_sin_rust(monkeypatch):
+    monkeypatch.delenv("OMNICAD_SIN_RUST", raising=False)
+    _con_cinta()
+    con = _con_patrones()
+    _resolver_cotas(con)
+    monkeypatch.setenv("OMNICAD_SIN_RUST", "1")
+    sin = _con_patrones()
+    assert _sistema(sin)._cinta is None
+    _resolver_cotas(sin)
+    assert np.array(_puntos(con)) == pytest.approx(np.array(_puntos(sin)), abs=1e-9)
+
+
+def test_h56_un_rs_viejo_cae_a_python_sin_error(monkeypatch):
+    """El `_rs` de antes no acepta las copias (5 argumentos): el boceto se resuelve igual, en Python."""
+    real = getattr(nativo.disponible(), "CintaBoceto", None)
+
+    class Viejo:
+        def __getattr__(self, nombre):
+            return getattr(nativo._rs, nombre)
+
+        def CintaBoceto(self, tipos, ops, ks, fijos, n):
+            return real(tipos, ops, ks, fijos, n)
+
+    monkeypatch.delenv("OMNICAD_SIN_RUST", raising=False)
+    if real is None:
+        pytest.skip("omnicad._rs sin compilar")
+    monkeypatch.setattr(nativo, "disponible", lambda: Viejo())
+    b = _con_patrones()
+    sis = _sistema(b)
+    assert sis._cinta is None and solver._QuietasCopias(sis, sis.x0)._cinta is None
+    _resolver_cotas(b)
+
+
+# ------------------------------------------------------------ B-1674: cambiar el ancho de una ranura de arco
+_RANURAS = {"arco_centro": [(3, 3), (20, 5), (5, 20)], "arco_3p": [(10, 5), (40, 12), (22, 30)],
+            "grande": [(100, -50), (600, -50), (100, 450)]}
+
+
+def _ranura(caso, construccion=False):
+    b = Boceto()
+    ids = b.agregar_ranura("arco_centro" if caso == "grande" else caso, _RANURAS[caso], 20, construccion=construccion)
+    return b, ids
+
+
+def _resolver_cotas(b):
+    r = resolver(b, {k: float(c.expresion) for k, c in b.cotas.items()})
+    assert r.ok, r.mensaje
+    return r
+
+
+def _recorrido(b, ids):
+    eje = b.curvas[ids[-1]]
+    return b.radio(eje.id), b.coords(eje.centro), b.coords(eje.inicio), b.coords(eje.fin)
+
+
+@pytest.mark.parametrize("construccion", [False, True])
+@pytest.mark.parametrize("caso", sorted(_RANURAS))
+def test_b1674_el_ancho_no_mueve_el_recorrido(caso, construccion):
+    b, ids = _ranura(caso, construccion)
+    cota = b.agregar_cota("diametro", [ids[3]], "20")
+    _resolver_cotas(b)
+    radio, *puntos = _recorrido(b, ids)
+    for ancho in (12, 24, 8, 30, 20):
+        b.cotas[cota].expresion = str(ancho)
+        _resolver_cotas(b)
+        r, *ahora = _recorrido(b, ids)
+        assert r == pytest.approx(radio, abs=1e-3)
+        assert [math.dist(a, c) for a, c in zip(ahora, puntos, strict=True)] == pytest.approx([0, 0, 0], abs=1e-3)
+        assert 2 * b.radio(ids[3]) == pytest.approx(ancho, abs=1e-6)
+
+
+@pytest.mark.parametrize("caso", sorted(_RANURAS))
+def test_b1674_acotar_el_recorrido_no_estira_el_ancho_libre(caso):
+    """Sin cota de ancho (ranura hecha por la API), al acotar el recorrido el ancho queda cerca del dibujado."""
+    b, ids = _ranura(caso)
+    b.agregar_cota("radio", [ids[-1]], str(1.3 * b.radio(ids[-1])))
+    _resolver_cotas(b)
+    assert 2 * b.radio(ids[3]) == pytest.approx(20, abs=1)
+
+
+# ------------------------------------------------------------ B-1686: copiar una elipse con desfase como elipse
+def _c5_boceto():
+    s = api.Sesion()
+    _c5(s, "create_sketch", name="S", plane="XY")
+    return s
+
+
+def _c5(s, herramienta, **args):
+    r = api.llamar(s, herramienta, args)
+    assert r["ok"], r
+    return r
+
+
+def _c5_resuelto(s):
+    from omnicad.api.herramientas_boceto import boceto_resuelto, op_boceto
+    return boceto_resuelto(s, op_boceto(s, "S")).boceto
+
+
+def _c5_semiejes(b):
+    return {k: (math.dist(b.coords(c.centro), b.coords(c.mayor)), c.radio_menor)
+            for k, c in b.curvas.items() if c.tipo == "elipse"}
+
+
+@pytest.mark.parametrize("espejo", ["vertical", "horizontal", "none"])
+def test_b1686_copiar_una_elipse_con_desfase_elipse(espejo):
+    s = _c5_boceto()
+    _c5(s, "draw_ellipse", major_radius=20, minor_radius=10, center_x=30, center_y=5, angle=30)
+    madre = next(iter(_c5_semiejes(_c5_resuelto(s))))
+    _c5(s, "offset_sketch_curves", entity=madre, distance=3, ellipse_result="ellipse")
+    originales = set(_c5_resuelto(s).cotas)
+    _c5(s, "transform_sketch", mirror=espejo, copy=True, center_x=0, center_y=0, dx=100 if espejo == "none" else 0)
+    b = _c5_resuelto(s)
+    cota, = set(b.cotas) - originales
+    _c5(s, "edit_dimension", dimension=cota, value=7)
+    b = _c5_resuelto(s)
+    copia = b.cotas[cota].entidades
+    madre_c, hija_c = (b.curvas[i] for i in copia)
+    centro = {"vertical": (30, -5), "horizontal": (-30, 5), "none": (130, 5)}[espejo]
+    for c, (a, menor) in ((madre_c, (20, 10)), (hija_c, (27, 17))):
+        assert b.coords(c.centro) == pytest.approx(centro, abs=1e-6)
+        assert _c5_semiejes(b)[c.id] == pytest.approx((a, menor), abs=1e-6)
+    assert sorted(_c5_semiejes(b).values())[1:3] == [pytest.approx((20, 10), abs=1e-6), pytest.approx((23, 13), abs=1e-6)]
+
+
+# ------------------------------------------------------------ B-1680: espejar un objeto vectorial con un desfase adentro
+@pytest.mark.parametrize("copia", [False, True])
+@pytest.mark.parametrize("espejo", ["horizontal", "vertical"])
+def test_b1680_espejar_un_objeto_con_desfase_no_descoloca_la_copia(espejo, copia):
+    s = _c5_boceto()
+    _c5(s, "draw_spline", points=[[10, 0], [30, 15], [50, -5], [70, 5]])
+    madre, = _c5_resuelto(s).curvas
+    _c5(s, "offset_sketch_curves", entity=madre, distance=4.5)
+    ids = list(_c5_resuelto(s).curvas)
+    _c5(s, "create_vector_object", entities=ids)
+    cajas = [objetos.caja(_c5_resuelto(s), [i]) for i in ids]
+    x0, y0, x1, y1 = objetos.caja(_c5_resuelto(s), ids)
+    _c5(s, "transform_sketch", entities=ids, mirror=espejo, copy=copia)
+    b = _c5_resuelto(s)
+    nuevas = [i for i in b.curvas if i not in ids] if copia else ids
+    for curva, (a0, c0, a1, c1) in zip(nuevas, cajas, strict=True):
+        esperada = ((x0 + x1 - a1, c0, x0 + x1 - a0, c1) if espejo == "horizontal"
+                    else (a0, y0 + y1 - c1, a1, y0 + y1 - c0))
+        assert objetos.caja(b, [curva]) == pytest.approx(esperada, abs=0.05)
+    for cota in b.cotas.values():
+        assert b.medir(cota) == pytest.approx(4.5, abs=0.05)
+        (a, c) = b.segmento_cota(cota)
+        assert math.dist(a, c) == pytest.approx(4.5, abs=0.05)
+
+
+# ------------------------------------------------------------ H67: el chaflán no admite la segunda distancia sin largo
+@pytest.mark.parametrize("segunda", [0, -5])
+def test_h67_el_chaflan_no_admite_la_segunda_distancia_sin_largo(segunda):
+    b = Boceto()
+    lineas = b.agregar_rectangulo((0, 0), (40, 30))
+    with pytest.raises(ErrorBoceto, match="debe ser positiva"):
+        b.chaflan(lineas[0], lineas[1], 8, segunda)
+
+
+# ------------------------------------------------------------ H70: el mensaje de la ranura total
+def test_h70_la_ranura_total_corta_lo_dice():
+    with pytest.raises(ErrorBoceto, match="más corta que su ancho"):
+        Boceto().agregar_ranura("total", [(0, 0), (5, 0)], 8)
+
+
+# ------------------------------------------------------------ H73: patrón con las dos direcciones iguales
+def test_h73_patron_con_direcciones_iguales_por_linea_se_rechaza():
+    b = Boceto()
+    linea = b.agregar_linea((0, 0), (30, 0))
+    circulo = b.agregar_circulo((0, 20), 3)
+    with pytest.raises(ErrorBoceto, match="Direcciones paralelas"):
+        b.patron_rectangular([circulo], 2, 10, 2, 10, dir2=(1.0, 0.0), modo="espaciado", linea1=linea)
+    assert len(b.curvas) == 2
+    b.patron_rectangular([circulo], 2, 10, 1, 0, dir2=(1.0, 0.0), modo="espaciado", linea1=linea)   # una sola fila vale
+
+
+# ------------------------------------------------------------ H74: borrar un punto como se borra su curva
+def test_h74_borrar_un_extremo_no_deja_el_otro_suelto():
+    b = Boceto()
+    linea = b.agregar_linea((0, 0), (10, 0))
+    b.eliminar(b.curvas[linea].p1)
+    assert not b.curvas and not b.puntos
+
+
+def test_h74_borrar_la_punta_de_una_manija_la_desactiva():
+    b = Boceto()
+    spline = b.agregar_spline([(0, 0), (20, 10), (40, 0)])
+    b.activar_manija(spline, b.curvas[spline].pts[1])
+    b.eliminar(b.curvas[spline].manijas[0][1])
+    assert list(b.curvas) == [spline] and not b.curvas[spline].manijas
+    assert set(b.puntos) == set(b.curvas[spline].pts)
+
+
+# ------------------------------------------------------------ H75: línea sin largo
+def test_h75_no_se_crea_una_linea_sin_largo():
+    with pytest.raises(ErrorBoceto, match="dos puntos distintos"):
+        Boceto().agregar_linea((1, 1), (1, 1))
+
+
+def test_h75_una_linea_3d_vista_de_punta_no_rompe_la_inferencia():
+    from omnicad.restricciones import inferencia3d
+    b = Boceto()
+    boceto3d.agregar_linea(b, (5, 5, 0), (5, 5, 20))
+    proyeccion = inferencia3d.proyectar(b, geo.Plano("XY"), (0, 0, 0), (1, 0, 0), (0, 1, 0))
+    assert not proyeccion.lineas3d
+
+
+# ------------------------------------------------------------ H76: archivo con una curva sin su punto
+def test_h76_archivo_con_una_curva_sin_su_punto():
+    b = Boceto()
+    b.agregar_linea((0, 0), (10, 0))
+    otra = b.agregar_linea((10, 0), (10, 10))
+    datos = b.a_dict()
+    datos["puntos"].pop(0)
+    leido = Boceto.desde_dict(datos)
+    assert list(leido.curvas) == [otra]
+    assert leido.tomar_avisos() == ["Curvas sin punto en el archivo, descartadas: 1."]
+    assert resolver(leido, {}).ok and len(leido.geometria()) == 1
+
+
+# ------------------------------------------------------------ H96: manijas al cortar o alargar
+@pytest.mark.parametrize("punto", [1, 3])
+@pytest.mark.parametrize("comando", ["recortar", "partir", "alargar"])
+def test_h96_cortar_o_alargar_una_spline_se_lleva_sus_manijas(comando, punto):
+    b = Boceto()
+    spline = b.agregar_spline([(0, 0), (20, 10), (40, 0), (60, 10)])
+    b.activar_manija(spline, b.curvas[spline].pts[punto])
+    bordes = {b.agregar_linea((30, -30), (30, 30)), b.agregar_linea((80, -30), (80, 40))}
+    getattr(b, comando)(spline, (60, 10) if comando == "alargar" else (50, 5))
+    assert {k for k, c in b.curvas.items() if c.tipo == "linea"} == bordes
+    assert set(b.puntos) == {p for c in b.curvas.values() for p in c.puntos()}
+    assert resolver(b, {}).ok
+
+
+# ------------------------------------------------------------ H78: tope de isoparamétricas
+@pytest.mark.parametrize("pedido", [{"cantidad": 5_000_000}, {"distancia": 1e-7}])
+def test_h78_demasiadas_isoparametricas_se_rechazan_enseguida(pedido):
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+
+    from omnicad.nucleo import curvas3d
+    cara = TopoDS.Face(TopExp_Explorer(BRepPrimAPI_MakeBox(10, 10, 10).Shape(), TopAbs_FACE).Current())
+    inicio = time.perf_counter()
+    with pytest.raises(geo.ErrorGeometria, match="tope"):
+        curvas3d.isoparametricas(cara, (0, 5, 5), "u", "distributed", **pedido)
+    assert time.perf_counter() - inicio < 0.5
