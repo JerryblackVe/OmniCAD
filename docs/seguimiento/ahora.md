@@ -1,63 +1,42 @@
 # Ahora y Sigue
 
-**Gerardo, 10/12:** B-1104, B-1105 y P-422 hechos (aviso nocturno de kernel nuevo). Sigue P-421 (reorganizar los botones desde la cinta).
-La única cola de trabajo (plan de reorganización del 2026-11-13). Lo que no está acá no se toma.
-Una sesión toma el siguiente de «Sigue» recién cuando cerró el suyo (integrado o devuelto a su lista con una nota).
-La columna «Prioridad» de las listas ya no ordena: ordena este archivo. Lo actualiza el coordinador al integrar.
+La única cola de trabajo. Lo que no está acá no se toma. Ordena este archivo, no la columna «Dificultad» de las listas.
+Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJECT_LOG.md`. Quién toma qué: [secciones.md](secciones.md).
 
 ## Ahora
 
-Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mide el coordinador con `get_usage` al cerrar cada ítem (CLAUDE.md › Protocolo de ahorro, punto 2).
-
 | Sesión | Ítem | Qué |
 |---|---|---|
-| oracle-solido | SOLIDO-13 (B-1861) y SOLIDO-14 (B-486) | Sólido, los dos ítems en ese orden |
-| oracle-velocidad | VEL-4 (B-475) y VEL-5 (B-1592) | Velocidad, los dos ítems en ese orden |
-| reparar-boceto | BOCETO-REP | P4, I3 y C4 (entregados o en curso) y P5; filas B-1660..B-1699 |
-| sin sesión | B-972 | Unir lento en «paleta lucia»: paso 2 en main sin cambio en la pieza real (Windows); falta descartar vecinos sin mallar la tapa entera |
-| e11-componentes | Mover, prueba con mouse real | Probar todo Mover/copiar con mouse real y vistas (sin código); Fusion + B-1072 y Solevación quedan para el final |
-| sin sesión | B-1200 + B-1201 | Tarjeta de Mover y cinta con ventana chica: integrado en main (2ce51b5d, 78d41f0a) con tests en Linux; E11 21/12 en Windows a 1000×640 y 150 %: la cinta pierde títulos (B-1416); la tarjeta de Mover sigue sin probar |
-| sin sesión | P-268 (VM limpia) | Espera hardware de Gerardo |
+| Chat maestro | TANDA-14 | Integrar la tanda 14 |
+| Sólido | libre | Sigue B-1754 (fila todavía sin commitear en la PC): Vaciado que no termina a los 420 s |
+| Velocidad | VEL-5 | B-1592: los hilos de la ventana guardan widgets |
+| Boceto Pantalla | BOCETO-REP-P6 | Tarjetas; primero el conflicto cortado |
+| Boceto Lienzo | BOCETO-REP-L1 | H72 y lienzo |
+| Boceto Cálculo | BOCETO-REP-C6 | Aviso al abrir de H76 y lo que sigue de Cálculo |
 
-## Sigue (en orden)
+## Esperan integrar
 
-**22/12, tanda 9 (en `item/TANDA-9`, sin push a GitHub):** CAZA-SOL, SOLIDO-9 (B-1801, B-1802), RESTO-10 (B-1740, B-1800), SOLIDO-8 (B-1782), MODIFICAR-8 (H-82) y RESTO-9 (B-1072 sigue Parcial).
+Tanda 14 (incluye la 13): BOCETO-REP-C4, C5, P4, P5, I3, I4 y el registro; VEL-4; SOLIDO-13 y 14; ORG. Falta recompilar `_rs` en Windows y mirar la interfaz.
 
-**17/12:** B-1242, B-1245 y B-1246 + B-1247 en main. B-1257 + B-1259 en main (capturas de Windows miradas).
+## Sigue (en orden, por sesión)
 
-**19/12 (integrado en `main` local, sin push a GitHub):** P-187 (cerrada), B-1299, B-1050, SOL-24 (Parcial: quedan simetrías, patrones y parciales), B-1261, B-1265, B-1263, B-1303, B-1260, B-1292 y B-1264 (Parcial: queda el contraste de la carpeta del navegador). B-1119 cerrada (Ubuntu 22.04 real en WSL). **Segunda tanda 19/12 (también en `main` local, sin push):** B-1050 (repaso), B-1035, B-1341, B-1057 (Sin verificar), B-1264 (cerrada), B-1342 (fixture de borrados pendientes; test_b409 de 637 a 22 s), P-179 (Lienzo: calibrar, menú, «Mostrar a través»; falta verlo en Windows real), B-1204 (Parcial, causa hallada) y la pila SDK B-1310, B-1325, B-1324, B-1323 (código de seguridad: lo revisa Fable antes del push). Los gemelos de B-1035 quedaron como B-1343. **Tercera tanda 19/12 (también en `main` local, sin push):** B-1343 y B-1345 (los gemelos: Arco 3p, Círculo 3p, Rectángulo, Polígonos, Estrella, Línea desde el punto medio y Arco por centro conservan los clics), F5 (lo que sobra se marca sin apretar F5), B-1302 (cartel de Girar = tarjeta), B-1301 (tríada en vista superior), B-1296, B-1058, B-1252, B-1340, B-981 (vaciado hacia adentro del perno) y, Parcial, B-619d (falta E11), B-411 (solo medida; falta Windows). B-982 cerrada (el Engrosar agudo de un cuerpo cerrado dice la causa). Falta mirar en Windows real: B-1302 (el visor GL no se probó offscreen), F5 y B-1301. **Cuarta tanda 19/12 (también en `main` local, sin push; la revisa un revisor de seguridad antes del push):** pila SDK de `oracle/item/SDK-fable5`: B-1320, B-1300, B-1328, B-1330, B-1332 (cerradas), B-1310 (resto de S2, Parcial), B-1326 y B-1327 (Parcial: N3, N4, N7 de la primera; la segunda falta probarla en Windows), P-516 y P-579 (firma de `.whl` con su pantalla de Firmantes; P-578 cerrada: `trust_plugin_signer` de un agente no escribe), P-76 F0 y F1 (Parcial) y los arreglos de la 5.ª revisión de Fable (M1, S1, S3 a S6).
+| Sesión | Ítems |
+|---|---|
+| Sólido | B-1754 → B-1755 → B-647 → B-678 → B-1753 (B-1753 a B-1755: filas todavía sin commitear en la PC) |
+| Velocidad | P-244 → B-1045 → B-972 → P-233 → P-232 |
+| Boceto Cálculo | B-1667 → B-1668 → B-1690 → B-1381 → B-1530 → bajos de Cálculo y API |
+| Boceto Pantalla | B-1745 → B-411 → B-1662 → B-1663 → B-1664 → bajos de Pantalla |
+| Ventana y archivos | B-947 → B-946 → B-1204 → B-1810 → B-1451 |
 
-**Idea 19 (Gerardo, 18/12): Patrones PRO de fábrica** — P-570 (A: plugins de fábrica, B: «Patrón» fuera de la cinta) integrada en `main` local el 18/12, **sin push** (espera el push). Fable la revisó el 18/12 (M1, S1, S2 en parte y S3 arreglados; B-1329 cerrado). Falta: B-1331, B-1333 y P-571 (B-1328, B-1330 y B-1332 cerrados el 19/12).
+## Esperan algo
 
-**Idea 16 (Gerardo, 17/12): bocetos sobre caras curvas** (P-76, cierra P-543), fases F0 a F3 del [plan](../plan_boceto_caras_curvas.md). Entra después de los bugs, Mover y la velocidad (B-337, B-972), antes de los pedidos de SDK. F0 y F1 hechas el 19/12 (P-76 Parcial). Por defecto: se dibuja en hoja plana con vista en vivo sobre la pieza; esfera y forma libre (F4): el mapa y «En cara» de Patrones PRO por API están hechos (19/12, SDK 1.83); falta la interfaz del boceto. Dibujar directo sobre la curva (F5, P-552) va después de F0 a F3.
+| Qué espera | Ítems |
+|---|---|
+| Windows con mouse real (OK de Gerardo) | «Falta ver en Windows» de Boceto; Mover y copiar; B-48; B-1416; B-1072; B-738 |
+| Medir en Fusion | B-1620, B-1623, B-1625 |
+| Hardware de Gerardo | P-268 (VM limpia) |
+| Diseño nuevo | SDK-1224: B-1224 y B-1223 (`item/SDK-1223` no pasó la revisión de seguridad); B-594 |
 
-**Gerardo, 12/12, informe «Cómo mejorar el lienzo y la vista 3D»** (fuera del repo, en el Escritorio): P0 = P-467 (cámara del cubo), P-468 (plano de boceto), P-469 (tarjeta vs medidas); P1 = P-470 a P-475; P2 = P-476 y P-477. Entran después de lo congelado.
+## Después de la prioridad 1
 
-**Gerardo, 10/12:** B-1104, B-1105 y P-421 hechos. Sigue P-422 (avisar cuando haya kernel nuevo), después del SDK.
-
-**Gerardo, 10/12: el SDK 3.0 va primero** ([plan](../plugins/SDK_3.0_plan.md)): en main P-401, P-403, P-404, P-407, P-395 (SDK 1.14), P-396 (SDK 1.15), P-406 (SDK 1.16), P-409, P-424, P-425 (SDK 1.19). P-426…P-430 (SDK 1.24) en main desde el 11/12. Después del SDK: P-399 (render, animación, colores y texturas; primero revisar) y después Solevación.
-
-**Auditoría del SDK (Fable, 18/12): H1–H4 (Crítico/Alto de seguridad) primero** — B-1306 cerrada el 22/12 (B-1304, B-1305 y B-1307 integrados en `main` el 18/12). H5–H14 (B-1308 a B-1317) terminados en `item/B-13xx` e integrados en `main` local el 18/12 (merge de `oracle/item/B-1317`), revisados por Fable el 18/12 (Ship, 0 Must fix, [informe](../auditorias/sdk_revision_fable_2_2026-12-18.md)): auditoría del SDK cerrada; abiertas S1 a S5 (B-1320 con S5, cerrado el 19/12; Nice en B-1326, huérfanos en B-1327); sin push. B-1322 (referencia «operacion» de un paso de corte/unión automático) integrado en `main` local el 18/12. Sobras de esa revisión: B-1318 a B-1321 ([informe](../auditorias/sdk_2026-12-18.md)).
-
-**Gerardo, 7/12: «terminar con todo lo pendiente de la herramienta Solevación».** Lo de la tabla espera a que él diga.
-
-
-| # | Ítem | Qué |
-|---|---|---|
-| 2 | SDK-1224 | B-1224 y B-1223 (archivo elegido en plugin aislado): diseño nuevo, ver B-1224; `item/SDK-1223` no pasó la revisión de seguridad y no se integra |
-| 3 | B-738 | Parcial: largo automático de la manija al girar (datos de E11 del 21/12 en `evidencias/reportes_pc/2026-12-21_ronda/b738_giros_fusion.json`, PC) |
-| 4 | PRUEBA-PROY (hecha por E7: B-684, B-685, B-686 a OpenCode) | Probar como usuario los 5 tipos de PROYECTAR del boceto (Proyectar, Intersecar, Incluir geometría 3D, Perfil giratorio, Curva isoparamétrica): mouse simulado y valores raros contra `docs/fusion_docs` (E7, Sonnet medio; cada falla = fila nueva de boceto; antes, OpenCode prepara los tests que falten) |
-| 16 | B8 | Smart Gizmo (Gerardo 11/12): Mover/copiar con los ejes de la pieza |
-| 17 | B7 | Smart Gizmo (Gerardo 11/12): Enganche al arrastrar la tríada |
-| 19 | P-436 | Smart Gizmo (Gerardo 11/12): Aviso de choque o contacto al mover |
-| 22 | UX-6 (Parcial) | Revisión de UI: hecho en `item/UX-6` Cancelar a la izquierda en todo y Aceptar gris sin selección (SIN_OP sin `mostrar` propio); E11 21/12 vio en Windows Cancelar a la izquierda (Prisma, Empalme, Lienzo, Preferencias, guardar) y Aceptar gris en Empalme; falta que Seccion y los análisis sin plano también queden grises |
-| 23 | P-496 → P-497 | Modo simple («Diseño C», Gerardo 13/12): tarjeta simple, íconos (Parcial: 8 herramientas del Sólido hechas; falta el resto y P-534); después del SDK probado |
-| 99 | B-478 → H-121 → B-1077 → H-122 | **Solevación, la última de la cola (Gerardo, 12/12)**: no se toma hasta terminar todo lo demás |
-
-Esperan a E11 en Windows (sin código por ahora): B-48 (caída nativa con la previa en paralelo).
-
-**Meta 30/11 (Gerardo, regla 13): app usable.** Fuera de la cola hasta esa fecha (siguen en sus listas): FL-14, P-159, B-405, B-389, P-134 y todo P2 (P-156 sí entra, Gerardo 15/11).
-
-Sin ítem de prioridad 1 libre: caza automática (`scripts/caza/cazar.py tema` sobre bocetos, sólido, superficie y construir) y `scripts/prueba_ui` de las mismas áreas; lo rojo entra con su ID (chat maestro, 14/11). Los P2 del lote de las 19 h (B-471 a B-479, B-481) y los del lote de las 13 h del 15/11 (B-511 a B-515) quedan en bugs.md sin cola; B-516 cerrado (29/11: la bobina Ø200 × 200 sobre el vaciado cónico ya no cuelga).
-
-Hechos y esperando integrar (no ocupan cola): ninguno. Lo integrado va al Registro de `PROJECT_LOG.md`, no acá.
+B-1331, B-1333, P-571 · P-76 (interfaz del boceto en caras curvas) · B8, B7 y P-436 (Smart Gizmo) · UX-6 (Sección y análisis sin plano en gris) · P-496, P-497 y P-534 (Modo simple) · P-399 · última: Solevación (B-478, H-121, B-1077, H-122).

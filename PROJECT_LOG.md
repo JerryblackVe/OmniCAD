@@ -1,4 +1,8 @@
 ## Registro
+- **2026-12-22 · BOCETO-REP C4, C5.** B-1674, B-1680, B-1686, H37, H56, H67, H70, H73–H76, H78, H96; H72 pasa a Lienzo. Falta recompilar `_rs` en Windows. Test: `test_boceto_rep_calculo.py`.
+- **2026-12-22 · BOCETO-REP P4, P5.** H31, H52 (B-1661), H53, H54, Mover, rejilla en pulgadas y cota en conflicto; H55 Parcial (B-1906). Falta Windows y prueba del novato. Test: `test_boceto_rep_pantalla.py`.
+- **2026-12-22 · BOCETO-REP I3, I4.** H77–H131 de API e importar y H79, H101–H123; falta Windows (aviso de H79, piezas de H121) y prueba del novato del aviso. Test: `test_boceto_rep_api.py`, `test_boceto_rep_i4.py`.
+- **2026-12-22 · TANDA-14.** Unidas REP-C5, P5, I4, registro, VEL-4, SOLIDO-13/14 y ORG sobre la 13; altas B-1906 a B-1926; `ahora.md` rehecho (ORG-8).
 - **2026-12-22 · Tanda 13.** `item/TANDA-13`: BOCETO-REP-C3, P3, I2, B-1057 y B-1863 (con B-1880). H37 duplica jacobianos por rango y sube 2 límites de tests: aceptado (Windows con Rust, peor caso +0,03 ms, informado por el coordinador).
 - **2026-12-22 · Boceto P3.** H23, H24, H25, H58 y H30 (>180° sin cota). `test_boceto_rep_pantalla.py`. Falta mouse real y capturas de Windows. B-1674 sigue: parche sin aplicar.
 - **2026-12-22 · Boceto C3.** H37, H38, H41, gemelo de H19 e importación (256→1,8 s); H56 Parcial. `test_boceto_rep_calculo.py`. Sin probar: cotas de ángulo de 0°/180°.

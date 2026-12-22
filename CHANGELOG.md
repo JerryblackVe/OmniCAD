@@ -152,6 +152,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
 
 ### Cambiado
+- **Boceto, tarjetas:** muestran lo principal y el resto en «Más opciones». Mover/copiar tiene flechas en el centro de lo elegido para arrastrarlo sin fijar un punto base.
+- **Boceto, contornos nuevos:** si un contorno nuevo no entra en la pieza, avisa en qué paso elegirlo.
 - **Bobina fina más liviana:** la vista de una Bobina de sección chica (Ø20, 2 mm, 5 vueltas) usa 39 000 triángulos en vez de 93 000, con brillos más lisos; con dos en la escena, Deshacer y Rehacer bajan de 2,9 a 0,6 s (Windows).
 - **Bocetos › desfase de una spline larga:** cambiar la cota del desfase de una spline de 150 puntos tarda 1,9 s (antes 5,6 s) y con 400 puntos 9,4 s (antes 20,9 s) (Linux).
 - **Repujado:** el panel muestra lo principal (tipo, perfiles, caras, profundidad y envolver) y deja invertir, cadena tangente, desfases y giro en «Más opciones».
@@ -188,17 +190,17 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Corregido
 - **Cerrar una ventana:** en Linux la app ya no puede cerrarse sola poco después de cerrar una ventana.
-- **Boceto 3D:** cambiar de herramienta ya no usa clics viejos, Supr borra lo elegido y se puede dibujar junto a las asas.
+- **Boceto 3D:** cambiar de herramienta ya no usa clics viejos, Supr borra lo elegido en un solo paso de deshacer y se puede dibujar junto a las asas.
 - **Boceto 3D › Agregar:** hace la figura elegida y el Largo acepta coma, unidades y parámetros.
 - **Arco:** con un barrido escrito de más de 180° ya no queda una cota con otro número.
-- **Importar:** los SVG y DXF grandes entran al boceto en segundos en vez de minutos.
+- **Importar:** los SVG y DXF grandes entran al boceto en segundos en vez de minutos; 2.000 textos de un DXF, 1,8 → 0,3 s. Los contornos casi cerrados cierran y las curvas abiertas salen abiertas.
 - **Importar DXF y SVG, formas:** los arcos de las polilíneas y las elipses entran como arcos y elipses, el SVG compactado abre y se avisa lo que no se trae (textos, estilos por clase).
 - **Importar sin pasarse del límite:** escalar, ajustar o mover lo importado ya no pasa del máximo de 1 km.
 - **Importar .f3d:** avisa las aristas de los perfiles que no pudo traer.
 - **Bocetos, grados de libertad:** se cuentan bien en piezas muy grandes, muy chicas y en Boceto 3D.
 - **Restringir automáticamente:** ya no iguala medidas distintas.
 - **Splines con Simetría:** insertar un punto, abrir, cerrar o cambiar el grado avisa en vez de romper la relación.
-- **Agentes, bocetos:** recortar, partir y el arco tangente aceptan el punto redondeado que devuelve la API; crear un boceto por descripción rechaza los datos que no usa en vez de ignorarlos.
+- **Agentes, bocetos:** recortar, partir y el arco tangente aceptan el punto redondeado que devuelve la API; crear un boceto por descripción rechaza los datos que no usa en vez de ignorarlos, y en el resto de las herramientas lo que antes se perdía sin decir nada ahora se rechaza o avisa.
 - **Extruir en dos lados:** con «hasta objeto» detrás del perfil, el otro lado ahora sale para el lado contrario en vez de perderse.
 - **Mensajes de Extruir, Agujero, Engrosar, Recortar y Patrón:** dicen qué pasa y qué cambiar; la inclinación de 89° ya entra, y el patrón circular avisa si las copias quedan encimadas.
 - **Texto y SVG › herramientas sobre las caras:** con algunas fuentes (como Arsenal SC) o dibujos SVG, «Cara de desfase» y la selección en cadena ya no fallan con un mensaje en inglés.
@@ -208,7 +210,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **STEP e IGES dañados:** si el lector se queda sin terminar, OmniCAD lo corta al minuto (más tiempo en archivos grandes) y avisa en un renglón, en vez de esperar 15 minutos.
 - **Procesos que quedaban colgados:** si OmniCAD se cierra de golpe mientras calcula aparte (por ejemplo leyendo un STEP dañado), ese cálculo termina solo en vez de seguir ocupando un núcleo.
 - **Caja de medida junto a la flecha:** lo que tecleás ya no se pierde al hacer clic en Aceptar o en la vista sin apretar Enter, y con el teclado en la vista «15» ya no queda en «5».
-- **Ranura de arco:** el ancho que escribís es el que sale, también con anchos grandes; si no entra, el aviso dice el máximo.
+- **Ranura de arco:** el ancho que escribís es el que sale, también con anchos grandes; si no entra, el aviso dice el máximo. Cambiar el ancho ya no mueve el recorrido.
 - **Medidas al dibujar:** podés escribir nombres de parámetros; una letra ya no te saca del boceto. Con la caja a la vista, todas las letras van a la caja; para cambiar de herramienta, primero Esc. Un solo Esc cierra la caja y cancela la figura a medias.
 - **Cajas de medida:** ya no traban la herramienta ni pierden lo escrito al hacer clic afuera.
 - **Teclas al arrastrar:** Supr y Ctrl+Z ya no dan error ni deshacen de más.
@@ -403,6 +405,11 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Vaciado en Linux:** una pieza curva como una tina ya no tarda unos 11 s de más ni avisa que no revisó los cruces.
 - **Texto:** si una fuente trae versión normal y angosta, se usa la normal.
 - **Plugins con programa propio en Linux:** ya arrancan en Ubuntu 22.04 y otros sistemas con esa versión de systemd.
+- **Bocetos, copiar y borrar:** copiar o espejar curvas desfasadas, borrar puntos, cortar splines con manijas y los patrones con direcciones iguales ya no fallan ni dejan restos.
+- **Bocetos con patrones:** editar una cota o dibujar tarda mucho menos (1,65 → 0,11 s).
+- **Boceto en ventana chica:** las tarjetas y los avisos ya no tapan lo que hay que elegir; los avisos entran en un renglón.
+- **Boceto, datos y vista:** un punto base mal escrito se marca y no mueve nada; la rejilla muestra pulgadas; las cotas en conflicto se leen en el tema claro; pasar el mouse por bocetos grandes responde más rápido.
+- **Boceto, escalar y proyectar:** escalar un boceto entero escala también los puntos sueltos; el perfil giratorio de piezas grandes sale con la tolerancia pedida; un texto vuelve cuando su letra se puede leer; pasar un boceto de una cara curva a una plana ya no lo deja en error.
 
 ## [0.4.0] — 2026-12-04
 
