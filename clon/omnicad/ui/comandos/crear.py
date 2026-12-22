@@ -2,7 +2,7 @@
 """Comandos de SÓLIDO › CREAR con diálogo al estilo Fusion (Extruir y Revolución están en solido.py)."""
 import numpy as np
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QPushButton, QSizePolicy, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout,
                                QWidget)
 
@@ -15,7 +15,7 @@ from ...timeline.ops_calibracion import OpCalibracionHolguras
 from ...timeline.operaciones import angulo_desmoldeo_plastico, espesor_plastico, radio_nominal_plastico
 from ...timeline.parametros import ANGULO, ESCALAR
 from ..esquema_agujero import EsquemaAgujero
-from ..comando import (Alternar, Botones, Casilla, Comando, Entero, ErrorComando, Expresion, Info, ListaSeleccion, LONGITUD, Opciones, OpcionesVivas, Personalizado,
+from ..comando import (_ComboSinRueda, Alternar, Botones, Casilla, Comando, Entero, ErrorComando, Expresion, Info, ListaSeleccion, LONGITUD, Opciones, OpcionesVivas, Personalizado,
                        Seleccion, Texto, exigir, hit_desde_ref, hits, hits_cuerpos as _hits_cuerpos, ref1, refs)
 from . import registrar
 from .comunes import campo_objetivos, campo_operacion, con_analisis, con_operacion_automatica, objetivos, simetria_total
@@ -229,7 +229,7 @@ class Solevacion(Comando):
             punto = panel.valores["secciones"][i]["ref"]["tipo"] in ("vertice", "punto", "punto_boceto")
             if actual not in ("libre", "punto_tangente") if punto else actual == "punto_tangente":
                 actual = panel.valores[f"condicion_{extremo}"] = "libre"  # era del perfil que ocupaba esta fila antes
-        w = QComboBox()
+        w = _ComboSinRueda()
         for k, texto in (opciones | ({actual: COND_BORDE[actual]} if actual not in opciones else {})).items():
             w.addItem(texto, k)
         w.setCurrentIndex(max(w.findData(actual), 0))
@@ -642,7 +642,7 @@ class BibliotecaRoscas(QDialog):
     def __init__(self, panel, familias, familia):
         super().__init__(panel, windowTitle="Biblioteca de roscas")
         self.resize(560, 420)
-        self.tipo = QComboBox()
+        self.tipo = _ComboSinRueda()
         for k, nombre in familias.items():
             self.tipo.addItem(nombre, k)
         self.tipo.setCurrentIndex(max(self.tipo.findData(familia), 0))

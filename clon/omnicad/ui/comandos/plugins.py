@@ -7,7 +7,7 @@ from copy import deepcopy
 import numpy as np
 from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QIcon, QImage, QPixmap
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+from PySide6.QtWidgets import (QCheckBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QSizePolicy, QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
 from ... import sdk as _sdk
@@ -28,7 +28,7 @@ from .. import manipuladores as man
 from ..aspectos_ui import BotonColor
 from ..panel_plugins import contenido
 from ..vista_plugins import ControlesEnVista, capas_de_visor
-from ..comando import (Botones, Casilla, Comando, Deslizador, DosTopes, Entero, ErrorComando, Expresion, Info, ListaSeleccion,
+from ..comando import (_ComboSinRueda, Botones, Casilla, Comando, Deslizador, DosTopes, Entero, ErrorComando, Expresion, Info, ListaSeleccion,
                        Opciones, Personalizado, Seleccion, Texto, buscar_misma, hit_desde_ref, hits, hits_cuerpos)
 from ..formulario import describir_ref, texto_filtros, un_renglon
 from ..iconos import DIBUJOS, icono as icono_ui
@@ -943,7 +943,7 @@ def _repetible(panel, clave, extras):
             e.setChecked(filas[i][sub])
             e.toggled.connect(lambda v: (filas[i].__setitem__(sub, bool(v)), guardar()))
         elif tipo == "opciones":
-            e = QComboBox()
+            e = _ComboSinRueda()
             for k, texto in ex["opciones"].items():
                 e.addItem(texto, k)
             e.setCurrentIndex(max(0, e.findData(filas[i][sub])))
