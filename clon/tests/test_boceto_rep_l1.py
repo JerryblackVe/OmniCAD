@@ -66,6 +66,16 @@ def test_h65_un_valor_rechazado_pone_roja_su_caja(ventana, herramienta, caja, te
     assert lz.entrada is not None and _rojas(lz) == [caja] and dichos
 
 
+@pytest.mark.parametrize("herramienta", ["chaflan", "chaflan_dos_dist", "chaflan_dist_angulo"])
+def test_h65_el_aviso_nombra_al_chaflan(ventana, herramienta):
+    lz = _boceto(ventana, herramienta, rep._rectangulo)
+    dichos = _mensajes(lz)
+    _clic(lz, -30, -20)
+    rep._escribir(lz, "0")
+    _enter(lz)
+    assert "La distancia del chaflán debe ser positiva." in dichos, dichos
+
+
 @pytest.mark.parametrize("caja,texto", [(0, "abc"), (1, "abc"), (1, "1e9")])
 def test_h66_la_espiral_pinta_la_caja_equivocada_de_verdad(ventana, caja, texto):
     lz = _boceto(ventana, "espiral")

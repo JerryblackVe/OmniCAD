@@ -219,14 +219,18 @@ class LienzoModificarMixin:
             else:
                 etiquetas, textos = ["Distancia", "∠"], [d, "45"]
 
+            def distancia(texto):
+                d = self.evaluar(texto)
+                if d <= 0:                                  # antes que el tope de la cota: que el aviso nombre al chaflán
+                    raise ErrorBoceto("La distancia del chaflán debe ser positiva.")
+                validar_valor_cota("distancia", d)
+                return d
+
             def aceptar(v):
-                d1 = self.evaluar(v[0])
-                validar_valor_cota("distancia", d1)
+                d1 = distancia(v[0])
                 try:
-                    d2 = self.evaluar(v[1]) if h == "chaflan_dos_dist" else None
+                    d2 = distancia(v[1]) if h == "chaflan_dos_dist" else None
                     ang = self.evaluar(v[1], ANGULO) if h == "chaflan_dist_angulo" else None
-                    if d2 is not None:
-                        validar_valor_cota("distancia", d2)
                 except (ErrorExpresion, ErrorBoceto, ValueError) as e:
                     e.caja = 1
                     raise
