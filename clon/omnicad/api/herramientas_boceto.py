@@ -3416,8 +3416,7 @@ def edit_dimension(sesion, dimension: int, value: Expr | None = None, sketch: st
         raise error("ENTITY_NOT_FOUND", f"El boceto «{op.nombre}» ({op.id}) no tiene la cota {dimension!r} (cotas: "
                     f"{hay}).", "get_sketch lista las cotas (dimensions) con su id.")
     anterior = k.expresion
-    if near is not None:                       # el cuadrante se mide sobre la geometría resuelta
-        _sincronizar_con_solver(sesion, op, nueva.boceto)
+    _sincronizar_con_solver(sesion, op, nueva.boceto)      # H132: cuadrante, referencia y posición, sobre lo que se ve
     cuadrante = _cuadrante(nueva.boceto, k.tipo, k.entidades, near)
     try:
         nueva.boceto.cambiar_cota(dimension, None if type is None else COTAS[type], None if mode is None else _MODOS[mode],
@@ -3430,7 +3429,6 @@ def edit_dimension(sesion, dimension: int, value: Expr | None = None, sketch: st
         raise error("INVALID_DIMENSION", "Una cota de referencia mide la geometría: su valor no se puede editar.",
                     "Convertí primero la cota a driving con reference=false.")
     if reference is not None and reference != era_referencia:
-        _sincronizar_con_solver(sesion, op, nueva.boceto)
         k.referencia = reference
         k.expresion = repr(nueva.boceto.medir(k))
         if not reference and _cota_sobre_restringe(sesion, nueva.boceto, br.solver):
@@ -3443,6 +3441,8 @@ def edit_dimension(sesion, dimension: int, value: Expr | None = None, sketch: st
         _cota_valida(k.tipo, valor, f"La cota {dimension} ({tipo})")
         k.expresion = expresion
     expresion = k.expresion
+    if value is not None and position is not None:          # H132: el texto se ubica sobre la medida nueva
+        resolver(nueva.boceto, valores_cotas(sesion, nueva.boceto))
     _fijar_ubicacion(nueva.boceto, k, offset, text_offset, position)
     if name:
         validar_nombre(name)

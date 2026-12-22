@@ -91,6 +91,26 @@ def test_patron_copia_el_lado_con_su_largo_resuelto():
     assert _curva(ok, copia)["length"] == pytest.approx(80, abs=1e-6)
 
 
+# ---------------------------------------------------------------- cotas
+def _texto_de_cota(ok):
+    """(distancia del texto a la línea, corrimiento desde el medio) de la única cota."""
+    (c,) = _boceto(ok)["dimensions"]
+    return abs(c["offset"]), c["text_offset"]
+
+
+def test_h132_la_posicion_del_texto_de_la_cota_queda_donde_se_pide():
+    ok, cota, _lados = _rectangulo()
+    ok("edit_dimension", sketch="S", dimension=cota, position=[60, -15])
+    assert _texto_de_cota(ok) == pytest.approx((15, 20), abs=1e-6)         # x = 60 en un lado de 80: 20 desde el medio
+
+
+def test_cambiar_el_valor_y_la_posicion_a_la_vez():
+    ok, cota, lados = _rectangulo()
+    ok("edit_dimension", sketch="S", dimension=cota, value=100, position=[60, -15])
+    assert _largos(ok, lados) == pytest.approx([100, 20, 100, 20], abs=1e-6)
+    assert _texto_de_cota(ok) == pytest.approx((15, 10), abs=1e-6)         # x = 60 en un lado de 100
+
+
 def test_un_desfase_negativo_no_se_da_vuelta_con_cada_edicion():
     ok, _cota, lados = _rectangulo()
     (linea,) = ok("draw_line", sketch="S", start_x=0, start_y=50, end_x=30, end_y=50)["entities"]
