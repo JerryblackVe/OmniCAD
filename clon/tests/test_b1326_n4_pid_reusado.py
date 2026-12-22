@@ -35,9 +35,10 @@ def test_el_hijo_que_termino_no_se_recoge_hasta_matar_su_grupo(tmp_path):
         if _salio(p):
             break
         time.sleep(0.05)
-    assert not a.vivo() and p.returncode is None and _estado(p.pid) == "Z"      # terminó y su número sigue reservado
+    assert _salio(p) and p.returncode is None and _estado(p.pid) == "Z"      # terminó y su número sigue reservado
     nieto = int(subprocess.run(["pgrep", "-g", str(p.pid), "-n"], capture_output=True, text=True).stdout.split()[0])
     assert nieto != p.pid and _estado(nieto) in ("S", "R")
+    assert not a.vivo() and p.returncode is None and _estado(p.pid) == "Z"      # B-1346: `vivo()` mata el grupo, pero sigue sin recogerlo
     a.trabajo.matar(p)                                   # mata el grupo entero ANTES de recoger al jefe
     p.wait(2)
     time.sleep(0.2)
