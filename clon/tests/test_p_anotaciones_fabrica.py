@@ -90,6 +90,8 @@ def _anotar(sesion, herramienta, texto, color, grosor, **extra):
     plano) no se mandan: el registro los rechaza si difieren del valor de fábrica."""
     valores = {"herramienta": herramienta, "color": color, "grosor": grosor,
                "texto": texto if herramienta == "texto" else "Nota"}
+    if herramienta == "texto":      # el grosor no se ve con Texto: el tamaño va en «letra»
+        valores["letra"] = max(8, min(96, valores.pop("grosor") * 7))
     valores.update(extra)
     return _llamar(sesion, "plugin_anotaciones__anotar", values=valores)["result"]
 
@@ -425,3 +427,12 @@ def test_el_boton_anotar_esta_en_la_cinta_en_modo_simple(cargar, monkeypatch, tm
     assert v.cinta.simple
     accion = v.acciones["plugin_anotaciones__anotar"]
     assert any(b.defaultAction() is accion for b in v.cinta.findChildren(QToolButton))
+
+
+def test_el_plano_se_dibuja_a_la_medida_de_la_pieza_y_salir_no_se_recuerda(cargar):
+    s = _caja(api.Sesion())
+    _anotar(s, "pincel", "x", "#FF0000", 3, dibujar_en="xy")
+    vertices = sdk_vista.capas(s.doc)[PLANO][0].vertices
+    assert max(abs(c) for p in vertices for c in p[:2]) < 60      # antes: 150 mm fijos
+    _anotar(s, "ninguna", "x", "#FF0000", 3)
+    assert sdk.preferencias_de("anotaciones")["herramienta"] == "pincel" and PLANO not in sdk_vista.capas(s.doc)

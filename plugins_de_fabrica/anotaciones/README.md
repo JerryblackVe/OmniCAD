@@ -33,7 +33,8 @@ arranque (P-570). Versiones nuevas: Archivo › Plugins › Actualizar….
 1. **Anotar** (UTILIDADES › COMPLEMENTOS): elegí herramienta, dónde dibujar
    (Libre / Cara / XY / XZ / YZ), color y grosor; **Aceptar**. La tarjeta vuelve a
    abrir como la dejaste.
-   El desplazamiento (mm enteros) sale con un plano; el campo Texto, con la
+   En «Más opciones»: la separación del plano (mm enteros) y el tamaño de letra
+   del Texto. El campo Texto sale con la
    herramienta Texto. En «Quitar trazos»: Deshacer o Borrar y Aceptar.
 2. Dibujá con el mouse sobre la vista (el texto va con un clic en su lugar).
    En una cara, el primer clic tiene que tocar una cara de la pieza.
@@ -53,9 +54,8 @@ ese ancho con opacidad 0,35, y el texto usa el grosor × 7 como tamaño de letra
   1 MiB: con trazos muy largos el guardado puede fallar y avisa la ventana. Si
   el guardado falla, el trazo no entra al archivo ni a la memoria y sale el
   aviso «No se pudo guardar el trazo» (la primera vez tarda cerca de 1 s).
-- El rectángulo que marca el plano es fijo (±150 mm desde el origen): en una
-  pieza mucho mayor o lejos del origen el trazo sigue saliendo en el plano,
-  pero el rectángulo no la abraza. En una cara curva queda en el plano que la roza donde apretaste. El trazo se proyecta en el
+- El rectángulo del plano se dibuja a la medida de las piezas.
+  En una cara curva queda en el plano que la roza donde apretaste. El trazo se proyecta en el
   plano de la cara tocada (infinito, no recortado a la silueta de la cara) y
   el rótulo solo dice «En una cara» (el rayo no devuelve el nombre de la cara).
 - Las notas viejas de un archivo roto o de otra versión se descartan en silencio.

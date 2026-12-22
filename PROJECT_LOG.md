@@ -66,6 +66,7 @@
 - **2026-12-21 · P-580 Anotaciones v2.** Un botón, libre/cara/plano, SDK 1.85 (`normal`); corregidos los hallazgos de Opus (rayo que no alcanza el plano; el aviso de fallo llegaba ~1 s tarde). Falta Windows (E11). ruff limpio.
 - **2026-12-21 · P-580 fallas de Windows.** Botón en cinta Simple, tarjeta con botones y muestras, recuerda lo elegido (`plugin.guardar_preferencias`, SDK 1.85), rótulos abajo, punta de flecha en 3D, plano con borde. 945 OK, ruff limpio. Falta captura (E11).
 - **2026-12-21 · P-580 seguridad.** `guardar_preferencias`: tope de 64 KB y 100 claves, no pisa un archivo ilegible, cerrojo común, sin reescribir si no cambió, números ±1e9 finitos, color #RRGGBB. test_p580_preferencias; ruff limpio.
+- **2026-12-21 · P-580 detalles de capturas.** Tarjeta de 5 campos sin scroll, «Salir» no se recuerda, color marcado y botones con borde, plano a la medida de la pieza y sin encimarse con la previa. ruff limpio. Falta recaptura.
 - **Traspaso plugin anotacion (2026-12-21).**
   P-580 corregida, sin commitear en `.worktrees/P-ANOTACIONES-2`; commit e integración: Chat maestro.
   Gate: ruff limpio; tests afectados (130 archivos) con 15 rojos iguales en `main`, ninguno de P-580.

@@ -809,16 +809,30 @@ def _color(panel, clave, titulo, muestras=None):
     fila = QWidget()                        # P-580: colores a un clic y, al final, el selector de siempre
     caja = QGridLayout(fila)                # las muestras en un renglón y el selector abajo: entra en el panel
     caja.setContentsMargins(0, 0, 0, 0)
+    botones = []
+
+    def marcar(elegido):
+        for boton_muestra, hexa in zip(botones, muestras, strict=True):
+            boton_muestra.setChecked(QColor(hexa) == QColor(elegido))
+
+    def elegir(hexa):
+        boton.poner(hexa)
+        panel._cambiar(clave, QColor(hexa).name())
+        marcar(hexa)
+
     for i, hexa in enumerate(muestras):
-        muestra = QToolButton(toolTip="Color", accessibleName="Color")
+        muestra = QToolButton(objectName="opcion_texto", checkable=True, toolTip="Color", accessibleName="Color")
         dibujo = QPixmap(16, 16)
         dibujo.fill(QColor(hexa))
         muestra.setIcon(QIcon(dibujo))
-        muestra.clicked.connect(lambda _=False, h=hexa: (boton.poner(h), panel._cambiar(clave, QColor(h).name())))
+        muestra.clicked.connect(lambda _=False, h=hexa: elegir(h))
+        botones.append(muestra)
         caja.addWidget(muestra, 0, i)
+    boton.cambiado.connect(lambda rgb: marcar(QColor.fromRgbF(*rgb).name()))
     caja.addWidget(boton, 1, 0, 1, len(muestras))
     caja.setColumnStretch(len(muestras), 1)
-    fila.poner = boton.poner
+    marcar(panel.valores[clave])
+    fila.poner = lambda hexa: (boton.poner(hexa), marcar(hexa))
     return fila
 
 

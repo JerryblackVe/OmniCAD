@@ -22,9 +22,7 @@ BOTONES_MODO = {"libre": "Libre", "cara": "Cara", **{m: m.upper() for m in EJES_
 QUITAR = {"nada": "Nada", "deshacer": "Deshacer", "borrar": "Borrar"}
 MUESTRAS = ["#E53935", "#FFD60A", "#30D158", "#0A84FF", "#FFFFFF"]
 RECORDADOS = ("herramienta", "dibujar_en", "color", "grosor")     # la tarjeta vuelve a abrir como se dejó
-# shortcut: el rectángulo del plano se dibuja de ±150 mm desde el origen (sin medir el modelo); si una pieza es mucho
-# mayor o está lejos del origen, el plano se sigue viendo pero no abraza la pieza (subir el tamaño o medir el modelo)
-LADO_PLANO = 150.0
+LADO_VACIO = 50.0        # medio lado del plano dibujado cuando el diseño no tiene cuerpos
 AVISO_CARA = "Apuntá a una cara"
 AVISO_PLANO = "El plano no se ve desde acá: girá la vista"
 TOLERANCIA_PX = 1.5
@@ -51,6 +49,8 @@ class _Nota:
     trazo: list = field(default_factory=list)
     hondo: float = 200.0
     cargado: bool = False
+    caja: tuple | None = None      # (mínimo, máximo) de las piezas, para dibujar el plano a su medida
+    letra: int = 21
     puntos: int = 0
 
 
@@ -115,6 +115,19 @@ def _en_plano(origen, direccion, punto_plano, normal):
     return punto if max(map(abs, punto)) <= 1e6 else None      # 1e6 mm: el tope de coordenadas de `mostrar`
 
 
+def _caja_de(estado):
+    """(mínimo, máximo) de todos los cuerpos, o None sin piezas que medir."""
+    cajas = []
+    for cuerpo in estado.cuerpos.values():
+        try:
+            cajas.append(sdk.geo.caja_envolvente(cuerpo.forma))
+        except Exception:      # una malla o una forma vacía no cuentan para el tamaño
+            continue
+    if not cajas:
+        return None
+    return (tuple(min(c[0][i] for c in cajas) for i in range(3)), tuple(max(c[1][i] for c in cajas) for i in range(3)))
+
+
 def _plano(nota):
     """(punto, normal) del plano elegido: XY/XZ/YZ desplazado en mm a lo largo de su eje normal."""
     eje = EJES_PLANO[nota.dibujar_en]
@@ -163,7 +176,7 @@ def _hecho(nota, puntos, escala=1.0):
                 "color": nota.color}
     if herramienta == "texto":
         return {"tipo": "texto", "punto": list(puntos[0]), "texto": nota.texto,
-                "letra": max(8, min(96, nota.grosor * 7)), "color": nota.color}
+                "letra": nota.letra, "color": nota.color}
     return None
 
 
@@ -191,11 +204,16 @@ def _dibujo_plano(nota):
         return ()
     centro, _normal = _plano(nota)
     otros = [i for i in range(3) if i != EJES_PLANO[nota.dibujar_en]]
+    lado, medio_caja = LADO_VACIO, (0.0, 0.0, 0.0)
+    if nota.caja is not None:      # un poco más grande que la pieza y centrado en ella
+        minimo, maximo = nota.caja
+        lado = max(maximo[i] - minimo[i] for i in otros) * 0.75 + 5
+        medio_caja = tuple((a + b) / 2 for a, b in zip(minimo, maximo, strict=True))
     vertices = []
     for sa, sb in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
         p = list(centro)
-        p[otros[0]] += sa * LADO_PLANO
-        p[otros[1]] += sb * LADO_PLANO
+        p[otros[0]] = medio_caja[otros[0]] + sa * lado
+        p[otros[1]] = medio_caja[otros[1]] + sb * lado
         vertices.append(tuple(p))
     medio = [tuple((a + b) / 2 for a, b in zip(vertices[i], vertices[(i + 1) % 4], strict=True)) for i in range(4)]
     return (sdk.Relleno(tuple(vertices), alfa=0.25, color="guia"),
@@ -253,32 +271,35 @@ for _clave, _etiqueta, _defecto, _tipo, _opciones in (
 def _previa(valores, estado):
     """Con la tarjeta abierta se ve el plano elegido (antes de aceptar)."""
     nota = _Nota(herramienta="pincel", dibujar_en=valores["dibujar_en"],
-                 desplazamiento=float(valores["desplazamiento"]))
+                 desplazamiento=float(valores["desplazamiento"]), caja=_caja_de(estado))
     return list(_dibujo_plano(nota))
 
 
 # un solo botón en la cinta; 5 campos a la vista (Texto y Desplazamiento aparecen cuando hacen falta)
 @plugin.accion("anotar", "Anotar", [
-    ("herramienta", "Herramienta", "opciones", {"opciones": OPCIONES_HERRAMIENTA, "por_fila": 2, "inicial_de": "herramienta",
+    ("herramienta", "Herramienta", "opciones", {"opciones": OPCIONES_HERRAMIENTA, "por_fila": 3, "etiqueta_arriba": True, "inicial_de": "herramienta",
         "ayuda": "Pincel y resaltador se dibujan arrastrando; la flecha, de un punto a otro; el texto, con un clic."}),
-    ("dibujar_en", "Dibujar en", "opciones", {"opciones": BOTONES_MODO, "por_fila": 3, "inicial_de": "dibujar_en",
+    ("dibujar_en", "Dibujar en", "opciones", {"opciones": BOTONES_MODO, "por_fila": 5, "etiqueta_arriba": True, "inicial_de": "dibujar_en",
         "ayuda": "Libre: sobre la pieza bajo el mouse. En una cara: en el plano de la cara que tocás (si es curva, "
                  "el plano que la roza en ese punto). En un plano: en el plano que se ve en la vista."}),
     ("texto", "Texto", "texto", {"visible_si": {"herramienta": "texto"}, "a_la_vista": True,
         "ayuda": "Lo que se escribe al hacer clic (hasta 60 letras)."}),
     ("color", "Color", "color", {"ayuda": "El color del trazo.", "muestras": MUESTRAS, "inicial_de": "color"}),
     ("grosor", "Grosor", "entero", {"minimo": 1, "maximo": 40, "inicial_de": "grosor",
-        "ayuda": "Ancho del pincel, la flecha y el resaltador (x6); en el texto, el tamaño de la letra."}),
-    ("desplazamiento", "Separación (mm)", "entero", {"minimo": -1000000, "maximo": 1000000,
-        "visible_si": {"dibujar_en": list(EJES_PLANO)}, "a_la_vista": True,
-        "ayuda": "Cuánto se corre el plano a lo largo de su eje normal (0 = el plano del origen)."}),
+        "visible_si": {"herramienta": ["pincel", "resaltador", "flecha", "ninguna"]},
+        "ayuda": "Ancho del pincel, la flecha y el resaltador (x6)."}),
     ("quitar", "Quitar trazos", "opciones", {"opciones": QUITAR, "por_fila": 3,
         "ayuda": "Al aceptar: quita el último trazo o borra todos."}),
+    ("desplazamiento", "Separación (mm)", "entero", {"minimo": -1000000, "maximo": 1000000,
+        "visible_si": {"dibujar_en": list(EJES_PLANO)},
+        "ayuda": "Cuánto se corre el plano a lo largo de su eje normal (0 = el plano del origen)."}),
+    ("letra", "Tamaño de letra", "entero", {"minimo": 8, "maximo": 96, "visible_si": {"herramienta": "texto"},
+        "ayuda": "Alto de la letra en píxeles de la herramienta Texto."}),
 ], icono="texto", vista=_previa,
     ayuda="Elegí la herramienta, dónde dibujar, el color y el grosor; después se dibuja con el mouse sobre la vista. "
           "Los trazos quedan guardados en el archivo.",
     valores={"herramienta": "pincel", "dibujar_en": "libre", "texto": "Nota", "color": "#E53935", "grosor": 3,
-             "desplazamiento": 0, "quitar": "nada"})
+             "desplazamiento": 0, "quitar": "nada", "letra": 21})
 def anotar(sesion, valores):
     """La tarjeta y el registro ya validaron los campos y completan los que no se ven con su valor de fábrica; acá
     solo se normaliza el texto y se aplica «Quitar trazos» (primero el archivo)."""
@@ -292,10 +313,14 @@ def anotar(sesion, valores):
     nota.texto = str(valores["texto"]).strip()[:60] or "Nota"
     nota.color = valores["color"]
     nota.grosor = int(valores["grosor"])
+    nota.letra = int(valores["letra"])
+    nota.caja = _caja_de(sesion.doc.estado_final)
     nota.dibujar_en = valores["dibujar_en"]
     nota.desplazamiento = float(valores["desplazamiento"])
     nota.trazo, nota.cara = [], None
-    plugin.guardar_preferencias({k: valores[k] for k in RECORDADOS})
+    plugin.guardar_preferencias({k: valores[k] for k in RECORDADOS      # ni «Salir» ni el grosor que no se vio
+                                 if not (k == "herramienta" and valores[k] == "ninguna")
+                                 and not (k == "grosor" and valores["herramienta"] == "texto")})
     _pintar(sesion.doc)
     return {"tool": nota.herramienta, "notes": len(nota.hechos), "color": nota.color, "thickness": nota.grosor,
             "mode": nota.dibujar_en, "offset_mm": nota.desplazamiento, "removed": quitados}
@@ -304,6 +329,18 @@ def anotar(sesion, valores):
 @plugin.evento("documento_abierto")
 def al_abrir(doc, detalle):
     _pintar(doc)      # _de ya leyó los trazos guardados en el archivo
+
+
+@plugin.evento("tarjeta_abierta")
+def al_abrir_tarjeta(doc, detalle):
+    if detalle.get("comando") == "plugin_anotaciones__anotar":
+        plugin.mostrar(doc, "plano", (), fija=True)      # queda solo la previa del plano que se está eligiendo
+
+
+@plugin.evento("tarjeta_cancelada")
+def al_cancelar_tarjeta(doc, detalle):
+    if detalle.get("comando") == "plugin_anotaciones__anotar":
+        _pintar(doc)
 
 
 @plugin.evento("cambio_deshecho")
