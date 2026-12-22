@@ -972,3 +972,21 @@ def test_h118_una_elipse_fija_no_pierde_la_via_rust():
     b.agregar_restriccion("coincidente", [b.agregar_punto(0, 9), elipse])
     b.agregar_restriccion("fijo", [elipse])
     assert solver._Sistema(b, {})._cinta is not None
+
+
+# ------------------------------------------------------------ H125: un desfase casi 0 no crea una curva encima
+@pytest.mark.parametrize("distancia", [1e-5, -1e-5])
+@pytest.mark.parametrize("figura", ["circulo", "rectangulo", "elipse"])
+def test_h125_un_desfase_casi_cero_se_rechaza(figura, distancia):
+    b = Boceto()
+    if figura == "circulo":
+        curva = b.agregar_circulo(b.agregar_punto(0, 0), 10)
+    elif figura == "elipse":
+        curva = b.agregar_elipse(b.agregar_punto(0, 0), b.agregar_punto(20, 0), 8)
+    else:
+        curva = b.agregar_rectangulo((0, 0), (40, 20))[0]
+    antes = len(b.curvas)
+    with pytest.raises(ErrorBoceto, match="muy chico"):
+        b.desfasar(curva, distancia)
+    assert len(b.curvas) == antes
+    assert b.desfasar(curva, 0.01)[0]        # uno chico pero real sigue saliendo
