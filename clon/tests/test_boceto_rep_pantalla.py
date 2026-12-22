@@ -666,22 +666,25 @@ def _barrido_del_arco(lz):
     return g, ((x0 + x1) / 2, (y0 + y1) / 2)
 
 
-@pytest.mark.parametrize("escrito,grados,medio,cota", [
-    ("90", 90, (10, 10), 90), ("-90", 90, (10, -10), 90), ("270", 270, (10, -10), 90), ("-270", 270, (10, 10), 90),
-    ("45", 45, None, 45)])
-def test_h30_el_barrido_escrito_va_para_su_lado_y_queda_como_cota(ventana, escrito, grados, medio, cota):
+@pytest.mark.parametrize("escrito,grados,medio", [("90", 90, (10, 10)), ("-90", 90, (10, -10)), ("45", 45, None),
+                                                  ("270", 270, (10, -10)), ("-270", 270, (10, 10))])
+def test_h30_el_barrido_escrito_va_para_su_lado_y_queda_como_cota(ventana, escrito, grados, medio):
     from PySide6.QtCore import Qt
     lz = _arco_escrito(ventana, escrito)
     (campo,) = lz._campos_vivos()
     assert campo.clave == "barrido" and campo.valor == pytest.approx(grados, abs=1e-6)          # la vista previa
     _tecla(lz.entrada.campos[0], Qt.Key_Return)
     g, m = _barrido_del_arco(lz)
-    assert g == pytest.approx(grados, abs=1e-6)
+    assert g == pytest.approx(grados, abs=1e-6) and lz.resultado.ok
     if medio:
         assert m == pytest.approx(medio, abs=0.2)          # el radio sale de un clic en píxeles: solo importa el lado
+    if grados > 180:          # la cota leería otro número que el escrito: el arco solo, sin cota ni radios
+        assert not lz.b.cotas and [r.tipo for r in lz.b.restricciones.values()] == ["fijo"]     # el centro, en el origen
+        assert [c.tipo for c in lz.b.curvas.values()] == ["arco"]
+        return
     (k,) = [k for k in lz.b.cotas.values() if k.tipo == "angulo"]
-    assert lz.b.medir(k) == pytest.approx(cota, abs=1e-6) and lz.resultado.ok
-    assert lz.evaluar(k.expresion, "angulo") == pytest.approx(cota, abs=1e-6)
+    assert lz.b.medir(k) == pytest.approx(grados, abs=1e-6)
+    assert lz.evaluar(k.expresion, "angulo") == pytest.approx(grados, abs=1e-6)
 
 
 def test_h30_media_vuelta_queda_con_los_radios_colineales(ventana):
@@ -791,3 +794,179 @@ def test_h59_las_ayudas_siguen_enganchando_con_lo_quieto(ventana):
     lz.resolver()
     _arrastrar(lz, esquina, (65, 58.3))
     assert lz.b.coords(esquina)[1] == pytest.approx(58.0, abs=1e-6) and lz.b.coords(quieto) == (80, 58)
+
+
+# ------------------------------------------------------------ Boceto 3D (H23, H24, H25 y H58)
+def _boceto3d(v, herramienta):
+    """Boceto nuevo en la ventana (vista de arriba) con «Boceto 3D» marcado y la herramienta puesta."""
+    from PySide6.QtWidgets import QApplication
+    _boceto(v)
+    m = v.modo_boceto
+    m.paleta.checks["boceto3d"].setChecked(True)
+    _herramienta3d(m, herramienta)
+    QApplication.processEvents()
+    return m, m.interaccion3d
+
+
+def _herramienta3d(m, clave):
+    m.paleta.h3d.setCurrentIndex(m.paleta.h3d.findData(clave))
+
+
+def _clic3d(m, it, x, y):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    QTest.mouseClick(m.lienzo, Qt.LeftButton, Qt.NoModifier, it.a_pantalla((x, y, 0)).toPoint())
+
+
+def _curvas3d(m):
+    return list(m.boceto.geo3d.get("curvas", {}).values())
+
+
+def _puntos3d(m, curva):
+    return [m.boceto.geo3d["puntos"][i] for i in curva["puntos"]]
+
+
+def test_h23_al_cambiar_de_herramienta_la_figura_nace_donde_se_hizo_clic(ventana):
+    m, it = _boceto3d(ventana, "linea")
+    _clic3d(m, it, 10, 10)
+    _clic3d(m, it, 40, 25)
+    _herramienta3d(m, "punto")
+    assert it.picks == []
+    _clic3d(m, it, -30, -25)
+    nuevo = list(m.boceto.geo3d["puntos"].values())[-1]
+    assert nuevo == pytest.approx((-30, -25, 0), abs=0.3)
+
+
+def _linea_elegida_3d(v):
+    m, it = _boceto3d(v, "linea")
+    _clic3d(m, it, 10, 10)
+    _clic3d(m, it, 40, 10)
+    _herramienta3d(m, "seleccionar")
+    return m, it
+
+
+def test_h24_supr_borra_la_linea_3d_elegida_y_no_lo_2d_de_antes(ventana):
+    from PySide6.QtCore import Qt
+    m, it = _linea_elegida_3d(ventana)
+    otra = m.boceto.agregar_linea((-40, -30), (-10, -30))
+    m.lienzo.seleccion = [otra]                        # algo 2D elegido desde antes: el clic en lo 3D lo suelta
+    _clic3d(m, it, 30, 10)
+    assert it.seleccion and m.lienzo.seleccion == []
+    _tecla(m.lienzo, Qt.Key_Delete)
+    assert not _curvas3d(m) and otra in m.boceto.curvas
+    m.lienzo.deshacer()                                # un solo paso
+    assert len(_curvas3d(m)) == 1
+
+
+def test_h24_si_se_ven_elegidas_las_dos_se_borran_las_dos(ventana):
+    from PySide6.QtCore import Qt
+    m, it = _linea_elegida_3d(ventana)
+    otra = m.boceto.agregar_linea((-40, -30), (-10, -30))
+    _clic3d(m, it, 30, 10)
+    _tecla(m.lienzo, Qt.Key_A, Qt.ControlModifier)     # además, todo lo 2D
+    _tecla(m.lienzo, Qt.Key_Delete)
+    assert not _curvas3d(m) and otra not in m.boceto.curvas
+
+
+@pytest.mark.parametrize("eje", [0, 1])
+def test_h58_un_clic_junto_al_asa_dibuja(ventana, eje):
+    """Arriba, los planos YZ y ZX se ven de canto: una raya sobre los ejes que se comía el clic de al lado."""
+    m, it = _boceto3d(ventana, "circulo")
+    _clic3d(m, it, 25, -25)                            # la tríada se muda al centro
+    largo = it._largo()                                # 90 px en mm
+    lado, al_costado = 0.275 * largo, largo * 12 / 90  # a la altura del asa, 12 px al costado (sin alineado que ayude)
+    borde = (25 + lado, -25 - al_costado) if eje == 0 else (25 - al_costado, -25 + lado)
+    _clic3d(m, it, *borde)
+    (c,) = _curvas3d(m)
+    assert c["tipo"] == "circulo" and c["radio"] == pytest.approx(math.hypot(lado, al_costado), abs=0.3)
+    assert it.triada.plano == "xy"
+
+
+def test_h58_sobre_el_cuadrado_del_plano_activo_tambien_se_dibuja(ventana):
+    m, it = _boceto3d(ventana, "punto")
+    d = 0.27 * it._largo()
+    _clic3d(m, it, d, d)                               # en el medio del cuadrado XY, que ya es el activo
+    (p,) = m.boceto.geo3d["puntos"].values()
+    assert p == pytest.approx((d, d, 0), abs=0.3)
+
+
+def _agregar(m, puntos, largo="", bloqueo="libre"):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    m.paleta.bloqueo3d.setCurrentIndex(m.paleta.bloqueo3d.findData(bloqueo))
+    for campo, texto in ((m.paleta.puntos3d, puntos), (m.paleta.largo3d, largo)):
+        campo.clear()
+        QTest.keyClicks(campo, texto)
+    QTest.mouseClick(m.paleta.b3d, Qt.LeftButton)
+
+
+@pytest.mark.parametrize("herramienta,puntos,tipos", [
+    ("arco", "0,0,0; 10,0,0; 5,5,0", ["arco"]),
+    ("circulo", "0,0,0; 10,0,0", ["circulo"]),
+    ("rectangulo", "0,0,0; 10,5,0", ["linea"] * 4),
+    ("elipse", "0,0,0; 10,0,0; 0,4,0", ["elipse"]),
+    ("conica", "0,0,0; 10,0,0; 5,5,0", ["conica"]),
+    ("spline", "0,0,0; 10,5,0; 20,0,0", ["spline"]),
+])
+def test_h25_agregar_hace_la_figura_de_la_herramienta(ventana, herramienta, puntos, tipos):
+    m, _it = _boceto3d(ventana, herramienta)
+    assert m.paleta.b3d.isEnabled()
+    _agregar(m, puntos)
+    assert [c["tipo"] for c in _curvas3d(m)] == tipos and not m.paleta.puntos3d.styleSheet()
+    if herramienta == "circulo":
+        assert _curvas3d(m)[0]["radio"] == pytest.approx(10)
+
+
+def test_h25_texto_y_puntos_que_faltan(ventana):
+    m, _it = _boceto3d(ventana, "texto")
+    _agregar(m, "0,0,0")
+    assert _curvas3d(m)
+    _herramienta3d(m, "circulo")
+    antes = len(_curvas3d(m))
+    _agregar(m, "0,0,0")
+    assert len(_curvas3d(m)) == antes and m.paleta.puntos3d.styleSheet()
+    assert ventana.area.toast.texto.text() in ("", "⚠ Boceto 3D: Círculo: 2 puntos: centro y borde.")
+    _agregar(m, "0,0,0; 0,0,10", bloqueo="libre")      # el borde fuera del plano activo: no se inventa otro radio
+    assert len(_curvas3d(m)) == antes
+
+
+@pytest.mark.parametrize("herramienta,bloqueo,motivo", [
+    ("seleccionar", "libre", "«Seleccionar» no agrega nada."),
+    ("circulo", "x", "Con un eje de tríada: solo Línea."),
+])
+def test_h25_agregar_en_gris_dice_por_que(ventana, herramienta, bloqueo, motivo):
+    m, _it = _boceto3d(ventana, herramienta)
+    m.paleta.bloqueo3d.setCurrentIndex(m.paleta.bloqueo3d.findData(bloqueo))
+    assert not m.paleta.b3d.isEnabled() and m.paleta.ayuda3d.text() == motivo == m.paleta.b3d.toolTip()
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    m.paleta.puntos3d.setText("0, 0, 0; 10, 0, 0")          # Intro en el campo con el botón en gris: avisa, no agrega
+    QTest.keyClick(m.paleta.puntos3d, Qt.Key_Return)
+    assert not _curvas3d(m) and m.paleta.puntos3d.styleSheet()
+    _herramienta3d(m, "linea")
+    assert m.paleta.b3d.isEnabled() and "Dibujá" in m.paleta.ayuda3d.text()
+
+
+@pytest.mark.parametrize("unidad,escrito,mm", [
+    ("mm", "10,5", 10.5), ("mm", "10 mm", 10), ("mm", "-20", -20), ("mm", "ancho / 2", 20),
+    ("in", "2", 50.8), ("in", "10 mm", 10)])
+def test_h25_el_largo_acepta_coma_unidades_y_parametros(ventana, unidad, escrito, mm):
+    ventana.doc.fijar_unidades(longitud=unidad)
+    try:
+        ventana.doc.parametros.agregar("ancho", "40 mm")
+        m, _it = _boceto3d(ventana, "linea")
+        assert m.paleta.largo3d.placeholderText() == f"{unidad}, con signo"
+        _agregar(m, "0,0,0", escrito, "x")
+        (c,) = _curvas3d(m)
+        a, b = _puntos3d(m, c)
+        assert b[0] - a[0] == pytest.approx(mm, abs=1e-6)
+    finally:
+        ventana.doc.fijar_unidades(longitud="mm")
+
+
+def test_h25_un_largo_que_no_se_entiende_no_habla_del_signo(ventana):
+    m, _it = _boceto3d(ventana, "linea")
+    _agregar(m, "0,0,0", "nada", "x")
+    assert not _curvas3d(m) and m.paleta.largo3d.styleSheet()
+    _agregar(m, "0,0,0", "", "x")
+    assert not _curvas3d(m) and m.paleta.largo3d.styleSheet()

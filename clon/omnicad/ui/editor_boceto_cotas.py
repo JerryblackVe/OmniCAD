@@ -761,13 +761,14 @@ class LienzoCotasMixin:
 
     def _cota_barrido(self, arco, texto, valor):
         """H30: el barrido escrito queda como cota, de ángulo entre dos radios de construcción (no hay cota de arco).
-        Mide hasta 180°: más allá la expresión es «360 - (…)», y 180° justos son dos radios colineales."""
+        180° justos son dos radios colineales. Más de 180° no deja nada: la cota leería otro número que el escrito."""
+        if abs(valor) > 180.0 + 1e-9:
+            return
         radios = [self.b.agregar_linea(arco.centro, p, True) for p in (arco.inicio, arco.fin)]
-        if abs(abs(valor) - 180.0) < 1e-9:
+        if abs(abs(valor) - 180.0) <= 1e-9:
             self.b.agregar_restriccion("colineal", radios)
             return
-        texto = expresion_sin_signo(texto, valor, lambda t: self.evaluar(t, ANGULO))
-        self.b.agregar_cota("angulo", radios, texto if abs(valor) < 180 else f"360 - ({texto})")
+        self.b.agregar_cota("angulo", radios, expresion_sin_signo(texto, valor, lambda t: self.evaluar(t, ANGULO)))
 
     def _color_cota(self):
         return color_lienzo("cota", self._oscuro())
