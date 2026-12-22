@@ -21,7 +21,7 @@ def _normales(prim, ts):
     """(C, N) de la primitiva en cada t: punto y normal unitaria a la izquierda del recorrido (arrays n×2)."""
     if prim[0] == "spline" and prim[5] is None:     # B-710: vectorizada; la de puntos sueltos tardaba ~65 µs por t
         from scipy.interpolate import BSpline
-        b = BSpline(np.array(prim[3]), np.array(prim[2]), prim[4])
+        b = BSpline.construct_fast(np.asarray(prim[3], dtype=float), np.asarray(prim[2], dtype=float), prim[4])
         C, D = b(ts), b(ts, 1)
     else:
         C, D = (np.array(v) for v in zip(*(evaluar_primitiva(prim, float(t), 1) for t in ts), strict=True))

@@ -151,6 +151,7 @@ class _Sistema:
         self.quieto = quieto           # el punto arrastrado (B-667b: la línea perpendicular gira alrededor de él)
         self._cache = {}
         self._movida = None            # P-185b: (x, xp, columnas) mientras `_jacobiano` evalúa una columna
+        self._movida_hecha, self._base_movida = {}, {}   # B-1530: por curva, (xp, primitiva) y (x0, derivada, índices)
         rs = nativo.disponible()
         self._rs = rs if hasattr(rs, "spline_extremos") else None      # un .pyd viejo no la trae: rige Python
         self._curvas = list(boceto.curvas.values()) if grupo is None else grupo["curvas"]
@@ -378,10 +379,13 @@ class _Sistema:
     def _spline_cacheada(self, x, c):
         """Primitiva de una spline. Armarla (interpolar, nudos) es lo caro: el jacobiano mueve unas pocas
         incógnitas por vez, así que casi todas las splines se repiten con las mismas coordenadas."""
+        mov = self._movida
+        if mov is not None and x is mov[1] and (prim := self._spline_movida(x, c)) is not None:
+            return prim        # B-1530: columna del jacobiano; la clave de 150 puntos se armaba dos veces por evaluación
         clave = self._clave_spline(x, c)
         prim = self._cache.get(clave)
         if prim is None:
-            prim = self._guardar(clave, self._spline_movida(x, c) or primitivas_entidad(c, lambda p: self.P(x, p))[0])
+            prim = self._guardar(clave, primitivas_entidad(c, lambda p: self.P(x, p))[0])
         return prim
 
     def _quinticas(self):
@@ -409,20 +413,28 @@ class _Sistema:
             return None
         try:
             mapa = self._quinticas().get(c.id)
-            tocadas = [i for i in mov[2] if i in mapa] if mapa else ()
-            if not tocadas:
+            if not mapa or not any(i in mapa for i in mov[2]):
                 return None
             x0 = mov[0]
-            base_clave = ("sensibilidad", self._clave_spline(x0, c))
-            base = self._cache.get(base_clave)
-            if base is None:
-                polos, nudos, p, dP = sensibilidad_spline([self.P(x0, q) for q in c.pts], c.cerrada)
-                base = self._guardar(base_clave, (np.array(polos), tuple(nudos), p, dP))
-            polos = base[0].copy()
-            for i in tocadas:
-                for k, coord in mapa[i]:
-                    polos += (x[i] - x0[i]) * base[3][k, coord]
-            return ("spline", c.id, tuple(map(tuple, polos.tolist())), base[1], base[2], None)
+            hecha = self._movida_hecha.get(c.id)          # varios términos leen la misma spline en la misma columna
+            if hecha is not None and hecha[0] is x:
+                return hecha[1]
+            base = self._base_movida.get(c.id)
+            if base is None or not np.array_equal(base[0], x0):      # por valor: MINPACK puede reusar el buffer de x
+                base_clave = ("sensibilidad", self._clave_spline(x0, c))
+                sens = self._cache.get(base_clave)
+                if sens is None:
+                    polos, nudos, p, dP = sensibilidad_spline([self.P(x0, q) for q in c.pts], c.cerrada)
+                    sens = self._guardar(base_clave, (np.array(polos), tuple(nudos), p, dP.reshape(-1, 2 * len(polos))))
+                idx = [(i, 2 * k + coord) for i, kc in mapa.items() for k, coord in kc]
+                base = self._base_movida[c.id] = (x0.copy(), sens, np.array([i for i, _ in idx]), np.array([f for _, f in idx]))
+            _, sens, xi, fila = base
+            delta = x[xi] - x0[xi]
+            nz = np.flatnonzero(delta)
+            polos = sens[0] + (delta[nz] @ sens[3][fila[nz]]).reshape(-1, 2)
+            prim = ("spline", c.id, polos, sens[1], sens[2], None)      # polos como array: pasarlos a tuplas costaba más que el resto
+            self._movida_hecha[c.id] = (x, prim)
+            return prim
         except Exception:   # vía rápida: si falla, se reinterpola la spline (el camino normal)
             return None
 
