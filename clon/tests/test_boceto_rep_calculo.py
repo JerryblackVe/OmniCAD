@@ -352,7 +352,7 @@ def test_h19_si_la_otra_no_admite_manija_lo_dice_y_no_toca_nada(primero_la_manij
     else:
         b.agregar_restriccion("simetrica", [a, c, eje])
     antes = b.a_dict()
-    with pytest.raises(ErrorBoceto, match="de ajuste y abiertas"):
+    with pytest.raises(ErrorBoceto, match="de ajuste abiertas"):
         if primero_la_manija:
             b.agregar_restriccion("simetrica", [a, c, eje])
         else:

@@ -123,7 +123,7 @@ class _Splines:
     def _exigir_admiten_manija(self, splines):
         """Antes de tocar nada: las que van a recibir la manija espejada tienen que poder llevarla."""
         if any(self.curvas[k].modo != "ajuste" or self.curvas[k].cerrada for k in splines):
-            raise ErrorBoceto("Simetría: las dos splines con manijas deben ser de ajuste y abiertas.")
+            raise ErrorBoceto("Manijas: solo en splines de ajuste abiertas.")
 
     def _manija_espejada(self, sid, pid, otra, q, eje, al_reves):
         """(ángulo en grados, largo, curvatura) que en `q` de `otra` espeja la manija de `pid` de `sid`."""
