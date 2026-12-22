@@ -920,3 +920,12 @@ def test_h111_los_ejes_del_origen_no_cambian(herramienta, args):
     antes = ok("get_sketch", sketch="S")
     assert "eje" in falla(herramienta, "INVALID_GEOMETRY", sketch="S", **args)
     assert ok("get_sketch", sketch="S") == antes
+
+
+def test_h112_la_cota_3d_tambien_corta_en_1_km():
+    ok, _falla, s = _sesion()
+    linea = ok("draw_line_3d", sketch="S", start=[0, 0, 0], end=[10, 0, 0])["entity"]
+    antes = ok("get_sketch", sketch="S")
+    r = api.llamar(s, "add_dimension_3d", {"sketch": "S", "entities": [linea], "value": 2e6})
+    assert not r["ok"] and "1.000.000" in r["mensaje"]
+    assert ok("get_sketch", sketch="S") == antes
