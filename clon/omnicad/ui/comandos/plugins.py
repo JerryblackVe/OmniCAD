@@ -8,10 +8,10 @@ import numpy as np
 from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-                               QSpinBox, QToolButton, QVBoxLayout, QWidget)
+                               QSizePolicy, QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
 from ... import sdk as _sdk
-from ...sdk import (CAMPOS_VISIBLES, VISTAS, Accion, AnilloAngulo, Angulo, AsaPropia, AsaRadial, CajaValor, Flecha, Triada,
+from ...sdk import (_SUBTIPOS_SELECCION, CAMPOS_VISIBLES, VISTAS, Accion, AnilloAngulo, Angulo, AsaPropia, AsaRadial, CajaValor, Flecha, Triada,
                     _archivo_permitido, _campos_activos, _campos_visibles, _Panel, _permitir_archivo,
                     _ruta_de_archivo, _rutas_de_archivos, TOPE_VARIOS, celdas_validas, repetible_evaluado, repetible_valido, nueva_fila, ampliar_seleccion, rearmar_referencia, asas_de, coordenadas_de_asa, curvas_para_editar,
                     escrituras_de_asa, medida_de_asa, motivos_deshabilitado, nombre_seleccion, partes_campo,
@@ -29,8 +29,8 @@ from ..aspectos_ui import BotonColor
 from ..panel_plugins import contenido
 from ..vista_plugins import ControlesEnVista, capas_de_visor
 from ..comando import (Botones, Casilla, Comando, Deslizador, DosTopes, Entero, ErrorComando, Expresion, Info, ListaSeleccion,
-                       Opciones, Personalizado, Seleccion, Texto, buscar_misma, hits, hits_cuerpos)
-from ..formulario import un_renglon
+                       Opciones, Personalizado, Seleccion, Texto, buscar_misma, hit_desde_ref, hits, hits_cuerpos)
+from ..formulario import describir_ref, texto_filtros, un_renglon
 from ..iconos import DIBUJOS, icono as icono_ui
 
 _UNIDADES = {"longitud": LONGITUD, "angulo": ANGULO, "escalar": ESCALAR}
@@ -214,6 +214,20 @@ class _ComandoPlugin(Comando):
         actuales = valores.get(campo.clave) or []      # lo ya elegido es esa misma entrada, para poder sacarlo
         return [buscar_misma(actuales, h, ctx.estado) or h for h in grupo]
 
+    def resaltes_extra(self, panel):
+        """SDK 1.86: lo elegido dentro de las filas de un «repetible» también se resalta en la vista."""
+        prims = []
+        for campo in self.CAMPOS_SDK:
+            clave, _etiqueta, tipo, extras = partes_campo(campo)
+            if tipo != "repetible":
+                continue
+            claves = [c[0] for c in extras["campos"] if c[2] in _SUBTIPOS_SELECCION]
+            for fila in panel.valores.get(clave) or ():
+                for k in claves:
+                    if isinstance(fila.get(k), dict):
+                        prims.extend(hit_desde_ref(fila[k], panel.ctx.estado)["dibujo"])
+        return prims
+
     def construir(self, v, ctx):
         params = self._params(v, ctx, ctx.op.p if ctx.op is not None else self.CLASE_OP.PARAMS)
         return self.crear_op(self.CLASE_OP, v, ctx, **params)
@@ -242,6 +256,7 @@ class _ComandoPlugin(Comando):
                     valor = repetible_valido(valor, extras)
                 except ValueError as exc:     # filas de más o de menos, o un valor que ya no corresponde
                     raise ErrorComando(f"{etiqueta}: {exc}") from exc
+                valor = _filas_con_referencias(valor, extras, ctx)
             elif tipo == "archivo" and extras.get("modo") == "varios":
                 if not valor:
                     raise ErrorComando(f"Elegí archivos: {etiqueta}")
@@ -323,6 +338,18 @@ class _ComandoPlugin(Comando):
                 valores[clave] = hits(curvas_para_editar([r for r in refs if isinstance(r, dict)], ctx.estado),
                                       ctx.estado)
         return valores
+
+
+def _filas_con_referencias(filas, extras, ctx):
+    """SDK 1.86: lo elegido en los subcampos de selección de cada fila, como referencia persistente y comprobada."""
+    for i, fila in enumerate(filas, 1):
+        for c in extras["campos"]:
+            if c[2] in _SUBTIPOS_SELECCION and fila[c[0]] is not None:
+                try:
+                    fila[c[0]] = _referencias([fila[c[0]]], c[2], tipos_seleccion(c[2]), ctx)[0]
+                except ErrorComando as exc:
+                    raise ErrorComando(f"Fila {i}: {exc}") from exc
+    return filas
 
 
 def _abrir_siguiente(panel, tipo):
@@ -891,7 +918,7 @@ def _repetible(panel, clave, extras):
     sumar otra (con los topes de `minimo` y `maximo`). Guarda [{subcampo: valor}, …]; una expresión se toma al terminar de
     escribirla (Enter o salir del campo)."""
     campos, minimo, maximo = extras["campos"], extras.get("minimo", 0), extras.get("maximo", 8)
-    filas = deepcopy(panel.valores[clave])
+    filas, propios = deepcopy(panel.valores[clave]), []
     w, rejilla = QWidget(), QGridLayout()
     rejilla.setContentsMargins(0, 0, 0, 0)
     mas = QPushButton("＋ Agregar")
@@ -921,6 +948,8 @@ def _repetible(panel, clave, extras):
                 e.addItem(texto, k)
             e.setCurrentIndex(max(0, e.findData(filas[i][sub])))
             e.currentIndexChanged.connect(lambda _n: (filas[i].__setitem__(sub, e.currentData()), guardar()))
+        elif tipo in _SUBTIPOS_SELECCION:                        # SDK 1.86: una arista, un eje… elegido en la vista
+            e = _celda_seleccion(panel, filas, i, c, partes_campo(c)[3], propios, guardar)
         else:                                                   # longitud, ángulo, escalar y texto
             e = QLineEdit(str(filas[i][sub]))
             e.editingFinished.connect(lambda: filas[i][sub] != e.text() and (filas[i].__setitem__(sub, e.text()), guardar()))
@@ -933,6 +962,9 @@ def _repetible(panel, clave, extras):
         guardar()
 
     def reconstruir():
+        if panel.activa in propios:           # las filas cambian de lugar: lo que esperaba una ya no es de la misma
+            panel._activar(panel._seleccion_faltante())
+        propios.clear()
         while rejilla.count():
             viejo = rejilla.takeAt(0).widget()
             viejo.setParent(None)         # ya no es hijo (un deleteLater solo no lo saca hasta el próximo ciclo)
@@ -963,6 +995,58 @@ def _repetible(panel, clave, extras):
         reconstruir()
 
     w.poner = poner_filas
+    return w
+
+
+def _celda_seleccion(panel, filas, i, c, ex, propios, guardar):
+    """SDK 1.86: la celda de un subcampo de selección de la fila `i`: un botón que dice qué hay elegido (o qué falta) y, al
+    tocarlo, deja la selección de la tarjeta esperando eso en la vista. «Quitar» solo en los opcionales."""
+    sub, tipo = c[0], c[2]
+    campo = Seleccion("_fila", c[1], tipos_seleccion(tipo)[0], 1, 1)
+    propios.append(campo)
+    w, caja = QWidget(), QHBoxLayout()
+    caja.setContentsMargins(0, 0, 0, 0)
+    w.setLayout(caja)
+    boton, quitar = QPushButton(), QToolButton()
+    boton.setCheckable(True)
+    boton.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)         # el nombre largo no ensancha la tarjeta
+    quitar.setText("–")
+    quitar.setToolTip("Quitar lo elegido")
+    caja.addWidget(boton, 1)
+    caja.addWidget(quitar)
+
+    def poner():
+        ref = filas[i][sub]
+        texto = describir_ref(ref, panel.ctx) if ref else texto_filtros(campo.filtros)
+        boton.setText(boton.fontMetrics().elidedText(texto, Qt.ElideMiddle, 150).replace("&", "&&"))
+        boton.setToolTip(ex.get("ayuda") or (describir_ref(ref, panel.ctx) if ref else texto))
+        quitar.setVisible(bool(ref) and bool(ex.get("opcional")))
+
+    def tocado(hit):
+        filas[i][sub] = deepcopy(hit["ref"])
+        poner()
+        guardar()
+        panel._activar(panel._seleccion_faltante())
+        panel._refrescar_seleccion()
+
+    def quitado():
+        filas[i][sub] = None
+        poner()
+        guardar()
+        panel._refrescar_seleccion()
+
+    campo.destino = tocado
+    boton.clicked.connect(lambda: panel._activar(campo if panel.activa is not campo else None))
+    quitar.clicked.connect(quitado)
+
+    def marcar(activo):
+        try:
+            boton.setChecked(activo is campo)
+        except RuntimeError:                  # la fila se rehízo y este botón ya no existe: se despide solo
+            panel.activada.disconnect(marcar)
+
+    panel.activada.connect(marcar)
+    poner()
     return w
 
 

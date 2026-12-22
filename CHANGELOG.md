@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins › filas con una arista o un eje cada una:** en la tarjeta de un plugin, cada fila de un campo repetible puede pedir una arista, un eje, una cara o un punto elegido en la vista (se toca el botón de la fila y se elige; queda resaltado); y al renombrar un parámetro, las medidas escritas dentro de esas filas se actualizan solas.
 - **Plugins › valor inicial de un campo:** un plugin puede hacer que un campo de su tarjeta arranque con lo que la persona guardó en una preferencia (por ejemplo, la holgura calibrada de su impresora) en vez de un número fijo; al editar un paso sigue valiendo lo que se aceptó.
 - **Plugins › caras curvas:** un plugin (y un agente) puede repartir piezas sobre una esfera o una cara libre, no solo sobre un cilindro o un cono: el mapa de la cara dice cuánto estira cada lugar. Patrones PRO reparte copias sobre una cara curva (cilindro, cono, esfera o forma libre) desde su tarjeta: elegís la cara en Referencia y las copias siguen la curva; en circular, una cara redonda es el eje de giro.
 - **Modo simple › nombres de todos los días:** cada herramienta común tiene un segundo nombre fácil (Extruir = «Dar altura», Empalme = «Redondear un borde», Chaflán = «Biselar», Combinar = «Combinar piezas», Esfera = «Hacer una pelota»…, 22 herramientas del Sólido). Se encuentra escribiéndolo en la caja de herramientas (S) y aparece en el globo del botón; el nombre de siempre sigue igual.

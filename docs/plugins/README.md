@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.85** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.86** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -397,9 +397,19 @@ plugin.comando(Cortes, [("filas", "Direcciones", "repetible", EXTRAS)], icono="c
   dice cuál (`La fila 2: valor inválido en «Cantidad»`).
 - La `vista` y los eventos del plugin reciben las filas con las longitudes, ángulos y escalares ya en mm y grados
   (`None` donde la expresión no vale); `sdk.repetible_evaluado(filas, extras, evaluar)` hace lo mismo a mano.
-- Límites: el campo no lleva subcampos de selección (caras, aristas…); las expresiones de las filas no se reescriben si
-  renombrás un parámetro (el campo no entra en `EXPRESIONES`: evalualas en `ejecutar`); y se anuncia como capacidad
-  `campo_repetible`.
+- Si renombrás un parámetro, las expresiones de las filas (los subcampos `longitud`, `angulo` y `escalar`) se reescriben
+  solas y el parámetro cuenta como usado por el paso (SDK 1.86); el campo no entra en `EXPRESIONES`.
+- **Una arista, un eje… por fila (SDK 1.86, capacidad `repetible_con_seleccion`).** Un subcampo puede ser `arista`,
+  `vertice`, `cara`, `cara_plana`, `eje`, `plano`, `punto` o `curva_boceto`, con `{"defecto": None}` (más `opcional` y `ayuda`) y
+  solo en la tarjeta de una operación, no en una acción. En la tarjeta el subcampo es un botón con lo elegido («Elegir
+  arista» si falta): tocarlo deja esa fila esperando en la vista, lo que se toca va a esa fila, se resalta y la selección
+  pasa a lo que falte; un subcampo `opcional` tiene «–» para quitarlo. Sin elegir, la tarjeta no acepta («La fila 2: elegí una
+  arista»). El paso guarda la **referencia persistente** (la que muestra `get_timeline`, la misma de los campos de
+  selección de siempre; por MCP y CLI se manda así, no como selector corto) y `repetible_valido` la devuelve; resolvela en
+  `ejecutar` con `sdk.resolver_seleccion(fila["arista"], estado, "arista")`. Tu clase suma las referencias a `dependencias()`:
+  `super().dependencias() | sdk.dependencias_de([f["arista"] for f in self.p["filas"]])`. La `vista` y los eventos reciben la
+  referencia tal cual.
+- Se anuncia como capacidad `campo_repetible`.
 
 ### Una grilla de celdas
 
@@ -682,7 +692,7 @@ Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, ext
 | `archivo` (SDK 1.12) | Botón que abre el diálogo del sistema | `""` | No |
 | `calculado` (SDK 1.12) | Un texto que se rehace solo | No va en `PARAMS` | No |
 | `rango` (SDK 1.20) | Dos topes, «de … a …» | `[desde, hasta]` entre `minimo` y `maximo` (obligatorios) | No |
-| `repetible` (SDK 1.74) | Filas que la persona suma («＋ Agregar») y quita («✕»), cada una con sus subcampos | Una lista de filas `[{subcampo: valor}, …]`, de `minimo` a `maximo` (hasta 16); extras obligatorios `campos` y, si querés, `minimo` (0 por defecto) y `maximo` (8 por defecto) | No |
+| `repetible` (SDK 1.74; subcampos de selección desde 1.86) | Filas que la persona suma («＋ Agregar») y quita («✕»), cada una con sus subcampos | Una lista de filas `[{subcampo: valor}, …]`, de `minimo` a `maximo` (hasta 16); extras obligatorios `campos` y, si querés, `minimo` (0 por defecto) y `maximo` (8 por defecto) | No |
 | `celdas` (SDK 1.40) | Una rejilla de celdas que se prenden y apagan con un clic | `[[columna, fila], …]` ordenado y desde 0, dentro de `columnas` y `filas` (extras obligatorios, de 1 a 16) | No |
 
 - `plano` también acepta una cara plana; `eje`, una arista o línea rectas y la cara de un cilindro o cono; `punto`,

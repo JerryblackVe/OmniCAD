@@ -47,7 +47,7 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    Pedir un archivo, un color o un número con deslizador, mostrar un campo según otro o un texto calculado
    (`sdk_minimo="1.12"`; README de plugins › «Campos de archivo, color, deslizador y calculado»; ejemplo `09_exportar`).
    Elegir una cadena tangente o por propiedad con un clic, lista de lo elegido, rango de dos topes y campo en gris con
-   motivo (`sdk_minimo="1.20"`; README de plugins › «Selectores y tarjetas avanzadas»; ejemplo `17_selectores`). Que un campo arranque con una preferencia del plugin: `inicial_de` (1.84); filas repetibles: campo `repetible` (1.74); íconos por fila: `por_fila` (1.80); README de plugins › «Tarjetas: el diálogo de la operación».
+   motivo (`sdk_minimo="1.20"`; README de plugins › «Selectores y tarjetas avanzadas»; ejemplo `17_selectores`). Que un campo arranque con una preferencia del plugin: `inicial_de` (1.84); filas repetibles: campo `repetible` (1.74; una arista o un eje por fila: subcampos de selección, 1.86); íconos por fila: `por_fila` (1.80); README de plugins › «Tarjetas: el diálogo de la operación».
    Elegir celdas de una rejilla con un clic cada una: campo `celdas` con `columnas` y `filas`, valor `[[columna, fila], …]`
    (`sdk_minimo="1.40"`; `sdk.celdas_validas` para comprobarlo; README de plugins › «Selectores y tarjetas avanzadas»; ejemplo `22_celdas`).
    Asa en la vista para un número: `{"asa": sdk.Flecha("perfiles")}`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `Triada` (SDK 1.28, también `sobre_resultado=True` y `enganche=`) o

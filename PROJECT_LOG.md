@@ -457,6 +457,8 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - Al final: un `tests_afectados`/subconjunto con turno, ponytail-review escrito, avisar al maestro por ítem.
 
 ## Registro
+- **2026-12-21 · Traspaso SDK-564.** `item/SDK-564`: P-564 hecho y commiteado (SDK 1.86). Faltan P-575 (ancla calculada, 1.87) y P-574 (`geo.muestrear_cara` y `geo.compuesto`, 1.88), diseñados; tests ya escritos y sin commitear: `test_p575_*`, `test_p574_*`. Tests con snapshot en scratchpad; un pytest en `( … ) &` muere al cerrar el Bash.
+- **2026-12-21 · P-564 (SDK 1.86).** «repetible» con subcampos de selección (arista, eje, cara… por fila; botón de fila activa, resalte, referencia persistente) y renombrar un parámetro reescribe las filas (`FILAS_EXPR`). `test_p564_repetible_seleccion` 8 OK.
 - **2026-12-18 · Plugin Cortar y unir, Fase 1.** `Desktop/plugins/cortar_unir` 1.0.0: tarjeta única, 4 conectores sin soportes, MCP/CLI. 55 pytest, plugin-test 10/10, ventana 40/40, ruff OK. Falta instalarlo y límites en el plan §12.
 - **2026-12-17 · B-972 paso 2 (Oracle).** Tapa de 301 a 1000 aristas mallada sola desde la 2.ª consulta: 616 aristas 8,6 → 4,5 s (sintético, Linux). 3 intentos; Parcial. ruff OK, 596 pytest, 1 skip.
 - **2026-12-17 · B-972 (Oracle).** `_mallas_lejanas` cruza solo triángulos cercanos: sintético 5,4 → 1,9 s; con caras de más de 300 aristas (pieza real) no cambia. Parcial. ruff OK, 594 pytest relacionados OK.
