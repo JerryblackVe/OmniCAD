@@ -56,13 +56,15 @@ _DIF, _DIST, _DIST2, _DSIG, _PARPERP, _MEDIO, _SIMET, _ROT, _RK, _RDIF, _PCIRC, 
     _SPT, _SDIST, _SPERP, _LIBRE_21, _SEPV, _SEP2, _DESL, _DESC, _ELI, _ELN, _ELT, _ELA, \
     _EDES, _DESN, _CONT = range(33)
 TROZO_EVALUACIONES = 60     # evaluaciones por tramo de Levenberg-Marquardt (ver `_resolver_grupo`)
-VENTANA_MESETA = 8       # trozos seguidos sin bajar el 5 % del costo: el sistema no cumple y no va a cumplir (`_resolver_grupo`)
+VENTANA_MESETA = 4       # trozos seguidos con los que se mide el ritmo de bajada del costo: si no va a cumplir, se corta (`_resolver_grupo`)
 PUNTOS_QUINTICA_RUST = 20   # hasta acá la quíntica va por Rust (densa, O(n³)); con más, la dispersa de Python es más rápida
 PASO_JACOBIANO_LM = 1e-5    # SOLVER-FUSION: paso del jacobiano de LM en un evento de arrastre (Fusion lo deriva exacto,
                             # VCSNonLinearEqFAD). Con 1e-7 el ruido de la quíntica (B-463) pedía 15 iteraciones por movimiento en
                             # vez de 4. Soltar (tolerancia 1e-6, curvatura B-658) y el rango siguen con 1e-7
 UMBRAL_VENTANA = 40         # puntos de la parte arrastrada desde los que un movimiento resuelve solo una ventana (B-111)
 RADIO_VENTANA = 1           # pasos de vínculos alrededor del punto arrastrado que entran a la ventana; el resto se congela
+TROZOS_PARA_CUMPLIR = 40    # B-1411: a este ritmo de bajada, trozos de más que se esperan para cumplir; más: es un conflicto (`_resolver_grupo`)
+UMBRAL_PASADA_RAPIDA = 50   # B-1412: incógnitas desde las que la pasada previa de las cotas de ángulo usa el jacobiano por colores (debajo, las diferencias finitas de scipy: la placa de test_p10bf, con 41, no cambia)
 UMBRAL_TRF = 200            # RS-S1: incógnitas desde las que una resolución completa va con «trf» y el jacobiano disperso (LSMR)
                             # en vez del QR denso de «lm»: 120 splines de 2,7 s a 0,5 s. Con pocas incógnitas «trf» llega a
                             # otro punto de un boceto subdeterminado (40 mm con 5 splines); desde ~240, a menos de 1e-4 mm
@@ -1397,17 +1399,18 @@ def _jacobiano(sis, x, h=1e-7):
     evaluaciones: el polígono de 24 lados pasaba de 95 evaluaciones por jacobiano a unas 5. En cada una solo se
     reevalúan los términos que leen alguna columna perturbada (el resto vale lo mismo que en x): con 100 splines
     encadenadas, cada término es una fracción mínima de las evaluaciones."""
-    if getattr(sis, "_cinta", None) is not None:      # P-10b-f: las mismas diferencias finitas, en Rust
+    if getattr(sis, "_cinta", None) is not None and np.ndim(h) == 0:      # P-10b-f: las mismas diferencias finitas, en Rust
         return sis._cinta.jacobiano(np.ascontiguousarray(x, dtype=float), float(h))
-    pasos = None
+    pasos = None if np.ndim(h) == 0 else np.asarray(h, dtype=float)     # `h` por columna: B-1412 (el paso relativo de MINPACK)
     if tramos := getattr(sis, "_tramos_tangencia", None):
         # El residuo ya recorta el contacto. En el borde, derivar hacia afuera inventa una columna nula.
         x = x.copy()
-        pasos = np.full(len(x), h)
+        pasos = np.full(len(x), h) if pasos is None else pasos.copy()
         for j, (a, z) in tramos.items():
             x[j] = min(max(x[j], a), z)
-            if x[j] + h > z:
-                pasos[j] = -min(h, x[j] - a) if x[j] - a > z - x[j] else z - x[j]
+            hj = pasos[j]
+            if x[j] + hj > z:
+                pasos[j] = -min(hj, x[j] - a) if x[j] - a > z - x[j] else z - x[j]
     patron, inicio, lee = _patron(sis, x)
     f0 = sis.residuos(x)
     J = np.zeros(patron.shape)
@@ -1750,7 +1753,10 @@ def _resolver_parte(boceto, valores, g, arrastrado, menor_cambio, fijos):
         x2, err2, J2, rango2 = _resolver_grupo(otro, arrastrado, menor_cambio=menor_cambio)
         if x2 is None or err2 >= err:
             break
+        lento = err2 >= TOLERANCIA and err2 > 0.5 * err      # B-1411: sin bajar a la mitad es un conflicto, no un afinado
         sis, x, err, J, rango = otro, x2, err2, J2, rango2
+        if lento:
+            break
     return sis, x, err, J, rango
 
 
@@ -2167,10 +2173,12 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
             if meseta and costo is not None and r.cost > 0.95 * costo:
                 return x
             costo = r.cost
-            # BOCETOS-2: un conflicto casi singular (residuo ~3e-5 mm) baja el costo ~0,1 % por trozo: 846 trozos, 124 s, para
-            # decir «en conflicto». Si en VENTANA_MESETA trozos no bajó el 5 %, ya no cumple: se devuelve lo que hay.
+            # BOCETOS-2 / B-1411: un conflicto casi singular (residuo ~3e-5 mm) baja el costo ~0,1 % por trozo (846 trozos, 124 s) o
+            # sin parar a ritmo de 1/k (135 trozos, 18 s) para decir «en conflicto». Con lo que bajó en los últimos VENTANA_MESETA
+            # trozos, si llegar al costo que cumple (0,5·cumple²) pide más de TROZOS_PARA_CUMPLIR trozos, no cumple: se devuelve lo que hay.
             historia.append(costo)
-            if len(historia) > VENTANA_MESETA and costo > 0.95 * historia[-1 - VENTANA_MESETA]:
+            if len(historia) > VENTANA_MESETA and (costo - 0.5 * cumple**2) * VENTANA_MESETA > TROZOS_PARA_CUMPLIR * (
+                    historia[-1 - VENTANA_MESETA] - costo):
                 return x
 
     x = corrida(inicio, ancla, pesos, 1e-14 if con_rango else TOLERANCIA_ARRASTRE, meseta=menor_cambio)
@@ -2203,6 +2211,19 @@ def _acercar_conservando_largos(sis, x, w, ancla, paso):
     fun = lambda x: np.concatenate([sis.residuos(x), w * (x - ancla), extra(x)])  # noqa: E731
     from scipy.optimize import least_squares
     try:
+        if len(x) > UMBRAL_PASADA_RAPIDA:     # B-1412: con ~250 incógnitas, las diferencias finitas de scipy daban 60 s en un conflicto
+            dw = np.diag(w)
+            cols = sorted({j for l, _ in ls for p in sis.b.curvas[l].puntos() for j in sis.idx_p.get(p, ())})
+
+            def jac(x):     # el mismo paso relativo (h = paso·|x|) que el de MINPACK en `least_squares(diff_step=paso)`
+                h = np.where(x == 0, paso, paso * np.abs(x))
+                e0, J = extra(x), np.zeros((len(ls), len(x)))
+                for j in cols:
+                    xp = x.copy()
+                    xp[j] += h[j]
+                    J[:, j] = (extra(xp) - e0) / h[j]
+                return np.vstack([_jacobiano(sis, x, h), dw, J])
+            return least_squares(fun, x, jac=jac, method="lm", max_nfev=200).x
         return least_squares(fun, x, method="lm", diff_step=paso, max_nfev=50 * (len(x) + 1)).x
     except Exception:   # shortcut: la pasada previa es solo una ayuda; si falla, sigue la corrida normal
         return x

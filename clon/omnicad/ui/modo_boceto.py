@@ -1864,7 +1864,7 @@ class ModoBoceto(QObject):
     def _dibujar_sobre_pieza(self, directo):
         """P-552: el mouse dibuja directo sobre la cara curva, o en la hoja plana con la pieza mostrando el dibujo puesto. La rejilla
         es de la hoja: sobre la cara no existe (la casilla queda en gris con su motivo)."""
-        self.lienzo.poner_mapa(self._mapa if directo else None)
+        self.lienzo.poner_mapa(self._mapa if directo else None, self._caja_hoja)
         rejilla = self.paleta.checks["rejilla"]
         rejilla.setEnabled(not directo)
         rejilla.setToolTip("No hay rejilla sobre la cara curva: apagá «Dibujar sobre la pieza» para verla en la hoja plana."
@@ -1935,9 +1935,8 @@ class ModoBoceto(QObject):
         if len(self.boceto.curvas) > TOPE_CURVAS_ENVUELTAS:       # shortcut: ~25 µs por curva en cada cambio; subir si se mide holgura
             self.v.visor.set_capa("envuelto", None)
             return
-        from ..nucleo.envolver import partir_segmentos
+        from ..nucleo.envolver import fuera_de_caja, partir_segmentos
         from .visor3d import muestrear_primitiva
-        x0, x1, y0, y1 = self._caja_hoja
         desde, hasta = [], []
         for prim in self.boceto.geometria(incluir_construccion=False):
             uv = muestrear_primitiva(prim)
@@ -1949,9 +1948,7 @@ class ModoBoceto(QObject):
             a, b = partir_segmentos(np.concatenate(desde), np.concatenate(hasta), max(mapa.radio * 0.08, 0.05))
             q = mapa.a_cara(np.concatenate([a, b])).astype(np.float32)
             tramos = np.stack([q[:len(a)], q[len(a):]], axis=1)
-            fuera = np.zeros(len(a), bool)
-            for p in (a, b):
-                fuera |= (p[:, 0] < x0 - 1e-6) | (p[:, 0] > x1 + 1e-6) | (p[:, 1] < y0 - 1e-6) | (p[:, 1] > y1 + 1e-6)
+            fuera = fuera_de_caja(a, b, self._caja_hoja)
             bien, mal = tramos[~fuera].reshape(-1, 3), tramos[fuera].reshape(-1, 3)
         else:
             bien = mal = np.zeros((0, 3), np.float32)

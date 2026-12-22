@@ -1217,7 +1217,9 @@ class LienzoInteraccionMixin:
         guías; cada punto con su lugar y sus colores; la cámara y el tamaño), así que cualquier cambio de geometría,
         selección, hover, conflictos, tema o capas visibles cambia algún elemento y rearma la imagen."""
         dpr = self.devicePixelRatioF()
-        clave = (self._firma_camara(), self.width(), self.height(), dpr, tuple(capa), tuple(cuadros))
+        fuera = self._tramos_fuera()
+        clave = (self._firma_camara(), self.width(), self.height(), dpr, tuple(capa), tuple(cuadros), self.caja_hoja,
+                 None if fuera is None else fuera[0].tobytes())
         if clave != self._capa_clave:
             img = QPixmap(max(1, round(self.width() * dpr)), max(1, round(self.height() * dpr)))
             img.setDevicePixelRatio(dpr)
@@ -1238,6 +1240,11 @@ class LienzoInteraccionMixin:
                     self._dibujar_polilinea(q, list(extra[1]))
                 elif extra is not None:
                     self._dibujar_guias_conica(q, *extra[1:])
+            if fuera is not None:        # B-1377: lo que sale de la cara va en rojo, encima del color de la curva
+                (ax, ay), (bx, by) = self._uv_px(fuera[0]), self._uv_px(fuera[1])
+                q.setPen(QPen(color_lienzo("conflicto"), 3.5))
+                for t in zip(ax.tolist(), ay.tolist(), bx.tolist(), by.tolist(), strict=True):
+                    q.drawLine(QPointF(t[0], t[1]), QPointF(t[2], t[3]))
             for x, y, borde, relleno in cuadros:
                 q.setPen(Qt.NoPen)
                 _halo = color_lienzo("halo")

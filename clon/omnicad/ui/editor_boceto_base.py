@@ -78,6 +78,7 @@ def _segmentos_cercanos(s, x, y, radio):
 
 class LienzoBaseMixin:
     mapa = None                    # P-552: `MapaDeCara` si se dibuja directo sobre una cara curva (`poner_mapa`)
+    caja_hoja = None               # B-1377: (x0, x1, y0, y1) de la hoja donde el dibujo cabe; lo que sale de ahí se pinta rojo
     _puntos_previos = None         # REN-09: dónde estaban los puntos en el cuadro anterior del arrastre
     _caja_movida = None            # REN-09: lo movido en el cuadro anterior (px), para borrarlo en el siguiente
     _region_pendiente = None       # REN-09: lo que se pidió repintar (None: todo); lo limpia `paintEvent`
@@ -121,10 +122,10 @@ class LienzoBaseMixin:
         p3 = self.visor.interseccion_plano(p, self.plano)
         return self.plano.a_uv(p3) if p3 is not None else (self.cursor or (0.0, 0.0))
 
-    def poner_mapa(self, mapa):
-        """Dibujar directo sobre la cara curva (P-552) con su `MapaDeCara`, o None para la hoja plana de siempre: se olvida
-        todo lo que ya estaba proyectado a píxeles."""
-        self.mapa = mapa
+    def poner_mapa(self, mapa, caja=None):
+        """Dibujar directo sobre la cara curva (P-552) con su `MapaDeCara` y la `caja` de la hoja donde el dibujo cabe, o None
+        para la hoja plana de siempre: se olvida todo lo que ya estaba proyectado a píxeles."""
+        self.mapa, self.caja_hoja = mapa, (tuple(caja) if mapa is not None and caja is not None else None)
         self._a_px_m = self._firma_px = self._segs_uv = self._segs_px = self._puntos_np = None
         self._cache_px = {}
         self.update()
@@ -790,6 +791,32 @@ class LienzoBaseMixin:
                 ids = ids[de]
             self._segs_uv = (clave, ids, a, b)
         return self._segs_uv[1:]
+
+    def _tramos_fuera(self):
+        """(a, b) en la hoja: los tramos de curvas visibles (también los contornos de un texto) que se salen de la caja de la
+        cara, o None. El lienzo va encima del visor y tapaba su capa roja con el verde de lo fijo (B-1377). Con caché por
+        geometría y caja."""
+        if self.mapa is None or self.caja_hoja is None:
+            return None
+        invisibles = self._ocultos()[0]       # ocultar una curva cambia lo que está fuera aunque la geometría sea la misma
+        clave = (self._clave_geometria(), self.caja_hoja, id(self.mapa), invisibles)
+        if getattr(self, "_fuera_cache", (None,))[0] == clave:
+            return self._fuera_cache[1]
+        from ..nucleo.envolver import fuera_de_caja, partir_segmentos
+        ids, a, b = self._segmentos_uv()
+        ocultas = invisibles | {c.id for c in self.b.curvas.values() if c.construccion}
+        quedan = ~np.isin(ids, list(ocultas))
+        a, b = a[quedan], b[quedan]
+        for c in self.b.curvas.values():        # `_segmentos_uv` no trae los textos
+            if isinstance(c, Texto) and c.id not in ocultas:
+                for poli in self._polilineas(c, 48):
+                    q = np.asarray(poli, dtype=float).reshape(-1, 2)
+                    if len(q) >= 2:
+                        t0, t1 = partir_segmentos(q[:-1], q[1:], self._paso_de_cara())
+                        a, b = np.vstack([a, t0]), np.vstack([b, t1])
+        mal = fuera_de_caja(a, b, self.caja_hoja)
+        self._fuera_cache = (clave, (a[mal], b[mal]) if mal.any() else None)
+        return self._fuera_cache[1]
 
     def _segmentos_px(self):
         """(ids, s): los segmentos de `_segmentos_uv` en píxeles, s = (n, 4) con ax ay bx by, guardados mientras no

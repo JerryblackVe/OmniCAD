@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-22 · BOCETOS-3.** B-1377: el lienzo, encima del visor, tapaba el rojo; ahora pinta ahí lo que sale de la cara (`_tramos_fuera`). B-1412: pasada previa de ángulo con jacobiano por colores (118 incógnitas 11 s→0,5 s). B-1411: corte por ritmo (124 s→5 s). B-1413: prueba vieja. Altas B-1420, B-1421.
 - **2026-12-21 · Ronda E11 (9a8430cc).** Cerrado B-1363: mouse real arrastra A y B (pasos.md 2026-12-21_ronda; test_b1363_calibrar_arrastrar_a_y_b). Al día B-515/738/1333/1372/1374/1376/1377, P-552, UX-6, B-1200; altas B-1415 a B-1419.
 - **2026-12-21 · BOCETOS-2 (tortura de bocetos).** Fuzz de 80 pasos × ~60 semillas por la API + pieza ventana: sin caídas ni NaN, undo/guardar-reabrir iguales. Cortado el conflicto lento del solver (B-1411 Parcial, `test_bocetos2_conflicto_lento`); pieza de estrella arreglada (3 Tab); altas B-1412 a B-1414.
 - **2026-12-21 · SUPERFICIE-2.** B-1392 Extender Natural de extrusión de curva (franja en u, límites en v), B-1393 Coser sin nada cosido deja los cuerpos aparte, B-1403 reglada que se cruza se rechaza; tests en test_api_superficie. Tortura de solevación: B-1410.
@@ -2932,6 +2933,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-22] El lienzo 2D va ENCIMA del visor GL: un color del visor bajo una curva del lienzo no se ve; marcá en el lienzo. · Evidencia: `test_b1377_el_circulo_que_se_sale_de_la_cara_se_pinta_rojo_en_el_lienzo`.
 - [2026-12-19] Un plan de borrado que lista tests por nombre se comprueba abriendo cada archivo: `test_b173_solevacion_plegada.py` era de solevación, no de chapa, y se conservó. · Evidencia: `clon/tests/test_b173_solevacion_plegada.py` (sin menciones de chapa).
 - [2026-12-19] Un segfault intermitente con «Garbage-collecting» en un hilo de trabajo es el GC recorriendo wrappers de Shiboken mientras Qt los cambia: el backtrace nativo sale con un `LD_PRELOAD` con `sigaltstack` y `pytest -s` (sin captura), y la causa se confirma con `gc.disable()`. · Evidencia: `tests/test_pestanas_documentos.py::test_la_ventana_deja_la_recoleccion_automatica_al_hilo_de_la_ventana`.
 - [2026-12-19] Un dato nuevo en `BocetoResuelto` (o en lo que viaja del cálculo aislado) tiene que ser JSON/numpy y estar en `calculo_aislado._clases()`; si no, la ventana real falla con «tipo no admitido» y offscreen no lo ve. · Evidencia: `test_p76_f2_interfaz.py::test_el_boceto_envuelto_viaja_del_calculo_aislado_con_su_mapa`.

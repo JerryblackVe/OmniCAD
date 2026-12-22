@@ -631,12 +631,12 @@ herr3d("seleccionar")
 mover3d((50, -20, 0))
 A.reg(AR + " · boceto 3D", "con Seleccionar no hay ayudas de dibujo", it.ayuda is None and lz.ayuda_3d is None, "")
 herr3d("linea")
-q = it.a_pantalla((0, -30, 0))
+q = it.a_pantalla((45, -40, 0))
 QTest.mouseClick(lz, Qt.LeftButton, Qt.NoModifier, q.toPoint())
 A.esperar(100)
-mover3d((0, 12, 0), dx=0, dy=0)
-A.reg(AR + " · boceto 3D", "dibujando una línea desde (0, −30), el cursor sobre el eje Y de la tríada propone «Alineado» con la guía",
-      it.ayuda is not None and it.ayuda.tipo in ("vertical", "alineado_v", "alineado_hv", "punto_medio", "interseccion"),
+mover3d((45, -8, 0), dx=0, dy=0)      # B-1413: cerca del punto de partida (asa de plano de la tríada) o sobre el eje Y (dos curvas de otras hojas) no hay «Alineado»
+A.reg(AR + " · boceto 3D", "dibujando una línea desde (45, −40), el cursor justo encima propone «Alineado con el eje Y de la tríada» con la guía",
+      it.ayuda is not None and it.ayuda.tipo == "vertical" and "eje Y" in it.ayuda.etiqueta and len(it.ayuda.guias) >= 1,
       f"{it.ayuda and (it.ayuda.tipo, it.ayuda.etiqueta)}")
 tecla(Qt.Key_Escape)
 herr3d("linea")                                                     # una línea horizontal a la tríada
