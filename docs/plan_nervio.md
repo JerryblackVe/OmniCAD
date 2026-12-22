@@ -42,7 +42,7 @@ especificación: no lleva estados; el estado vive en `docs/seguimiento/`.
    - Un grosor imposible (100 en una pared de 2) avisa y explica, en vez de salir sin aviso (B-482).
 4. **Tipo de extensión:**
    - **Al siguiente**: el nervio llega hasta las caras del cuerpo en las dos puntas y por debajo, y **nunca
-     sobresale**, aunque sea más grueso que el hueco (B-513).
+     sobresale**, aunque sea más grueso que el hueco (B-1620).
    - **Distancia**, con su profundidad.
 5. **Cambiar dirección.**
 6. **Ángulo de desmoldeo**, con su **dirección de extracción** e **invertir extracción**. El signo es el de Fusion: −3°
@@ -65,7 +65,7 @@ Cada caso tiene su test con un **número** (volumen, caja envolvente o espesor m
 | 4 | arco y spline como perfil |
 | 5 | línea que no llega a las paredes: se extiende hasta tocarlas, como Fusion |
 | 6 | Distancia 5, 0 y negativa |
-| 7 | nervio más grueso que el hueco: no sobresale (B-513) |
+| 7 | nervio más grueso que el hueco: no sobresale (B-1620) |
 | 8 | desmoldeo −3, 0 y 3, con y sin invertir, y con otra dirección de extracción (B-482) |
 | 9 | radio de empalme 0, 0,5 y mayor que el grosor |
 | 10 | en Plástico, grosor vacío: toma el de la regla |
@@ -117,7 +117,7 @@ test sobre un cuerpo ya modificado por un paso anterior (CLAUDE.md, regla de Rus
 | Fase | Qué | Filas que cierra |
 |---|---|---|
 | 1 | Línea de base: la sección 3 medida, sin cambiar nada | — |
-| 2 | Geometría: Al siguiente sin sobresalir, curvas que no llegan, cruces, perfiles curvos (casos 1 a 7 y 12) | B-513 (parte del nervio) |
+| 2 | Geometría: Al siguiente sin sobresalir, curvas que no llegan, cruces, perfiles curvos (casos 1 a 7 y 12) | B-1620 (parte del nervio) |
 | 3 | Desmoldeo y grosor con aviso, con el signo de Fusion (casos 8, 9 y 13) | B-482 (parte del nervio) |
 | 4 | Plástico: grosor desde la regla y preajustes | — |
 | 5 | Velocidad: la tabla de la sección 4 | — |
@@ -126,9 +126,9 @@ test sobre un cuerpo ya modificado por un paso anterior (CLAUDE.md, regla de Rus
 
 **Fuera de este plan:**
 - la Red y el Saliente de fijación, incluido PLA-3 (sus nervios son parte del Saliente);
-- las partes de B-513 que no son del Nervio (rosca, Unir, Barrido): se anotan y no se arreglan (regla 3);
+- las partes de B-513 (hoy B-1621 a B-1625) que no son del Nervio (rosca, Unir, Barrido): se anotan y no se arreglan (regla 3);
 - las partes de B-482 que no son del Nervio (Saliente y nombre de la regla).
-B-513 y B-482 se borran cuando todas sus partes llegaron a su meta, incluidas las de otros planes. Mientras tanto,
+B-1620 y B-482 se borran cuando todas sus partes llegaron a su meta, incluidas las de otros planes. Mientras tanto,
 cada fila dice qué parte del Nervio quedó resuelta.
 
 ## 8. Verificar y cerrar cada fase
