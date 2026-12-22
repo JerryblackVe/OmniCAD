@@ -52,6 +52,9 @@ def _espiral(origen, eje, x, radio, paso, revoluciones, horario):
     return BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(curva.Curve()).Edge()).Wire()
 
 
+TOPE_LARGO_HELICE = 20_000.0      # mm
+
+
 def bobina(base_punto, eje, *, diametro, revoluciones=None, altura=None, paso=None, angulo=0.0,
            seccion="circular", tamano_seccion, posicion_seccion="sobre", horario=False, eje_x=None,
            tipo="rev_altura", girar=False):
@@ -97,6 +100,11 @@ def bobina(base_punto, eje, *, diametro, revoluciones=None, altura=None, paso=No
     ancho = max(radiales) - min(radiales) if espiral else max(axiales) - min(axiales)
     if paso <= ancho + 1e-6:
         raise geo.ErrorGeometria("⚠ El paso es menor que la sección: se pisan.")
+    # B-1401: una hélice de más de 20 m (altura 1e6 con 15°: radio de 268 m) mallaba minutos y colgaba la app al pedir el área.
+    # shortcut: tope fijo sin medida en Fusion; 18 m de hélice tardan ~6 s en el área de la superficie.
+    r_medio = r_c + (revoluciones * paso if espiral else altura * math.tan(math.radians(angulo))) / 2
+    if revoluciones * math.hypot(2 * math.pi * r_medio, 0 if espiral else paso) > TOPE_LARGO_HELICE:
+        raise geo.ErrorGeometria("⚠ La bobina es demasiado grande (más de 20 m de hélice): menos vueltas, altura o diámetro.")
     centro = o + x * r_c
     if pts is None:
         perfil = BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(

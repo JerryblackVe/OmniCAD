@@ -14,6 +14,17 @@ app, v = A.iniciar(s.doc)
 AR = "TECLEAR"
 caja, tubo = ids["caja"], ids["tubo"]
 
+
+
+def esperar_mensaje(p, tope_ms=3000):
+    """El mensaje del panel llega con la previa (a veces en un proceso aparte), después del rojo."""
+    for _ in range(tope_ms // 100):
+        A.esperar(100)
+        texto = p.mensaje.text().strip()
+        if texto and not texto.startswith("Calculando"):
+            return
+
+
 # (entrada, esperado en mm / grados / factor; None = tiene que rechazarse)
 LONG = [("15", 15), ("15 mm", 15), ("15.5 mm", 15.5), ("15,5 mm", 15.5), ("15,5", 15.5), ("  15 mm  ", 15), ("15mm", 15),
         ("1e3 mm", 1000), ("2*3 mm", 6), ("0.5 cm", 5), ("10 in", 254), ("1/2 mm", None), ("1/(2 mm)", None), ("1 m", 1000), ("-5 mm", -5),
@@ -22,7 +33,9 @@ ANG = [("45", 45), ("45 deg", 45), ("45°", 45), ("1,5 deg", 1.5), ("1.5 deg", 1
        ("abc", None), ("", None), ("45 mm", None), ("45 deg deg", None)]
 ESC = [("2", 2), ("2,5", 2.5), ("2.5", 2.5), ("1/2", 0.5), ("abc", None), ("", None), ("2 mm", None)]
 # B-422: el valor se entiende pero la regla del núcleo lo rechaza (rojo + motivo): (comando.campo) → entradas inválidas
-RECHAZOS = {"agujero.profundidad": {"-5 mm", "0 mm"}, "revolucion.angulo": {"0 deg"}}
+RECHAZOS = {"agujero.profundidad": {"-5 mm", "0 mm"}, "revolucion.angulo": {"0 deg"}, "empalme_3d.radio": {"-5 mm", "0 mm"}}
+# B-1450: en rojo pero el paso lo acepta (vacío = el espesor de la regla de plástico) y por eso el panel no dice nada
+SIN_MENSAJE = {("vaciado.espesor_interior", ""), ("vaciado.espesor_exterior", "")}
 TABLAS = {"LONGITUD": LONG, "ANGULO": ANG, "ESCALAR": ESC}
 
 per = lambda n, i=0: (lambda: [A.hit_perfil(v, s, n, i)])  # noqa: E731
@@ -77,14 +90,23 @@ for clave, sel, campos in COMANDOS:
                 rojo = bool(w.styleSheet())
                 guardado = p.valores.get(cm)
                 ok_texto = guardado == entrada.strip()
-                if rechazo:
-                    bien = rojo and ok_texto
+                if rojo:
+                    esperar_mensaje(p)
+                panel = p.mensaje.text().strip()
+                medio = esperado is None and entrada.strip() in ("-", "+", ".", "-.")      # B-973: con el foco, un número a medio escribir
+                if medio:
+                    bien = valor is None and not rojo and not panel and ok_texto and not p.boton_ok.isEnabled()
+                    QTest.keyClick(w, Qt.Key_Tab)          # B-1414: al salir del campo deja de ser «a medio escribir»: rojo y mensaje juntos
+                    esperar_mensaje(p)
+                    bien = bien and bool(w.styleSheet()) and bool(p.mensaje.text().strip())
+                elif rechazo:
+                    bien = rojo and ok_texto and bool(panel)       # el rojo y el mensaje del panel van juntos
                 elif esperado is None:
-                    bien = valor is None and rojo and ok_texto
+                    bien = valor is None and rojo and ok_texto and (bool(panel) or (f"{clave}.{cm}", entrada) in SIN_MENSAJE)
                 else:
                     bien = valor is not None and abs(valor - esperado) < 1e-6 * max(1, abs(esperado)) and not rojo and ok_texto
                 A.reg(f"{AR} · {clave}.{cm}", f"teclear «{entrada}»", bien,
-                      f"entendió={valor}; esperado={esperado}; rojo={rojo}; mensaje={msg!r}; guardado={guardado!r}")
+                      f"entendió={valor}; esperado={esperado}; rojo={rojo}; mensaje={msg!r}; panel={panel!r}; guardado={guardado!r}")
                 if not bien:
                     resumen.setdefault(entrada, []).append((f"{clave}.{cm}", valor, rojo, msg))
             pegado = "12 mm" if tipo == "LONGITUD" else "12 deg" if tipo == "ANGULO" else "3"

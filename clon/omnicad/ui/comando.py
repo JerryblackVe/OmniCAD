@@ -1436,6 +1436,7 @@ class PanelComando(QFrame):
         if isinstance(campo, Expresion):
             w = CampoExpresion(str(val), self.ctx, campo.tipo)
             w.textChanged.connect(lambda t, c=campo: self._cambiar(c.clave, t.strip()))
+            w.foco_perdido.connect(lambda w=w: self._sin_foco(w))
             return w
         if isinstance(campo, Botones):
             w = _FilaBotones(campo.opciones, lado=campo.lado, por_fila=campo.por_fila)
@@ -1853,6 +1854,12 @@ class PanelComando(QFrame):
                       and not (str(self.valores.get(c.clave) or "") if c.clave in self._pendientes else self.widgets[c.clave].text()).strip()}
             self.boton_ok.setEnabled(not self.invalidos - vacios)
         return primera
+
+    def _sin_foco(self, w):
+        """B-1414: «-» a medio teclear (B-973) deja de serlo al salir del campo: rojo y mensaje, juntos."""
+        if not self.cerrando and w.text().strip() and _A_MEDIO_TECLEAR.fullmatch(w.text()):
+            self._validar_expresiones()
+            self._programar()
 
     def _mostrar_campo_invalido(self):
         """El mensaje de un valor inválido y su campo quedan juntos: se lleva la vista hasta él."""

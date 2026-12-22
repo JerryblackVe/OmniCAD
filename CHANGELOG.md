@@ -182,6 +182,10 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Corregido
 - **Inspeccionar › Radio mínimo:** teclear un radio máximo enorme (por ejemplo «1e9») ya no deja una falla escondida en el panel.
+- **Superficie › bobina enorme:** una bobina o espiral de más de 20 m de hélice (por ejemplo, altura de un kilómetro) ahora dice «demasiado grande» en vez de dejar la app sin responder al pedir sus medidas.
+- **Celosía al reabrir:** guardar y reabrir un archivo con una celosía deja la pieza exactamente igual (antes cambiaba su volumen un 0,1 %).
+- **Superficie › solevación con peso:** el peso de las condiciones Tangente, Suave y Dirección va de 0 a 5; con 10 o 1000 el área explotaba y la app se congelaba.
+- **Campos con un «-» solo:** al salir de un campo que quedó con un signo menos sin número, se pone en rojo y dice qué pasa (antes quedaba sin aviso con Aceptar apagado).
 - **Bocetos › cota en conflicto:** una cota que deja el boceto en un conflicto casi imposible de resolver ya no lo intenta durante minutos: dice «en conflicto» mucho antes (caso de 40 curvas: 124 s → ~5 s, medido en el servidor Linux).
 - **Bocetos › cota de ángulo en un boceto grande:** cambiar una cota de ángulo en un boceto con más de cien puntos unidos ya no se queda esperando (118 incógnitas: 11 s → 0,5 s, medido en el servidor Linux).
 - **Bocetos sobre cilindros y conos:** al dibujar directo sobre la pieza, lo ya dibujado que se sale de la cara ahora se ve en rojo (antes quedaba del color de la curva).

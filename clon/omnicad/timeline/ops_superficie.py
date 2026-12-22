@@ -238,6 +238,11 @@ class OpSupBarrido(_OpSuperficie):
             distancia_carril=ctx.evaluar(p["distancia_carril"], "escalar")))
 
 
+# B-1410: Fusion no publica el rango del peso (docs/fusion_docs: solo «Tangency Weight» y «Takeoff Weight»). Tope seguro = lo más
+# alto medido contra Fusion (5, en la cúpula); con 10 el área saltaba de 314 a 25 840 mm² y con 1000 a 6·10⁸.
+PESO_MAXIMO = 5.0
+
+
 class OpSupSolevacion(_OpSuperficie):
     """SUPERFICIE › Solevación [SFC-LOFT]: cada selección es una sección (curva, arista o punto). `carriles` (Rail) y
     `linea_central` (Centerline) guían la forma. `condicion_inicio`, `condicion_fin` y `condiciones_medias` son como en la
@@ -262,8 +267,11 @@ class OpSupSolevacion(_OpSuperficie):
         sección)."""
         if not cond:
             return None
+        peso = ctx.evaluar(str(cond.get("peso", "1")), "escalar")
+        if peso > PESO_MAXIMO:
+            raise ErrorOperacion(f"El peso de la condición tiene que ser {PESO_MAXIMO:g} o menos.")
         salida = {"tipo": cond.get("tipo", "libre"), "angulo": angulo_sin_signo(ctx.evaluar(str(cond.get("angulo", "0 deg")), ANGULO)),
-                  "peso": ctx.evaluar(str(cond.get("peso", "1")), "escalar"), "alineacion": cond.get("alineacion", "libre")}
+                  "peso": peso, "alineacion": cond.get("alineacion", "libre")}
         if salida["tipo"] in ("tangente", "suave"):
             e = _resolver(cond["cara"], estado) if cond.get("cara") else ents[i] if -len(ents) <= i < len(ents) else None
             if e is not None and e.tipo == "cara":

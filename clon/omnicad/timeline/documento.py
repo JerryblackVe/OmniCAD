@@ -74,6 +74,10 @@ def _igual(a, b):
     return False
 
 
+# B-1402: pasos cuya malla se guarda tal cual: al reabrir se rehacían sobre el sólido leído del BREP y daban otra malla.
+_PASOS_DE_MALLA = ("teselar", "celosia", "voronoi_organico")
+
+
 def _cambios_de_cuerpos(antes, despues, solo_mallas=False):
     """Lo que hizo un paso (de `antes` a `despues`) si solo cambió cuerpos que la caché del proyecto puede guardar:
     ([[id, None si es el mismo de antes | sus datos]] en el orden del estado, formas de los cuerpos cambiados).
@@ -1933,7 +1937,7 @@ class Documento:
             if op.suprimida or resultado.estado not in ("ok", "aviso"):
                 continue
             if solo_teselados:
-                if op.TIPO != "teselar":
+                if op.TIPO not in _PASOS_DE_MALLA:
                     continue
             elif self._duraciones[i] < minimo:
                 continue
