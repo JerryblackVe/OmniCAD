@@ -59,6 +59,9 @@ def test_una_caja_corrida_2_mm_pinta_mas_2_y_menos_2_y_lo_dice_en_el_panel(venta
     valores = cmd.desde_params({"cuerpos": [a], "referencia": b, "tolerancia": 0.1}, ctx)
     panel = PanelComando(cmd, ctx, ventana.visor, valores)
     try:
+        with pytest.raises(ErrorComando, match="Calculando"):      # B-1040: se mide en otro hilo, la ventana no espera
+            cmd.mostrar(panel.valores, ctx)
+        cmd._hilo.join(60)
         cmd.mostrar(panel.valores, ctx)
         assert cmd.pintado()
         assert cmd._valores.max() == pytest.approx(2.0, abs=0.05)

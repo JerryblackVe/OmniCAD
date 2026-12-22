@@ -14,12 +14,14 @@ como antes y `trabajo.confinamiento` lo dice (nunca se afirma un aislamiento que
 dentro del aislamiento NO se reintenta sin él: un plugin hostil se haría arrancar mal a propósito. Sin Qt."""
 import atexit
 import collections
+import errno
 import logging
 import os
 import queue
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import weakref
@@ -136,7 +138,30 @@ def _arranque_contenedor(argv, confinar):
     return [str(exe), *argv[1:]], trabajo, entorno, lecturas
 
 
-_SONDEOS_LINUX = {}
+_SONDEOS_LINUX = {}        # (intérprete, código) → True si arrancó adentro; si falló, (momento, motivo)
+_REPETIR_SONDEO_S = 60     # un fallo suelto (carga, tiempo) no apaga el aislamiento de todos los plugins hasta cerrar la app
+
+
+class SinAislamiento(OSError):
+    """Esta máquina no puede aislar al plugin (el intérprete no arranca adentro): es la única señal que lo deja correr suelto
+    junto con un sistema que ya dijo que no aísla. Cualquier otro `OSError` (carpeta, temporal, arranque) es del plugin o del
+    disco y NO suelta nada (B-1631)."""
+
+
+def _envolver(*args):
+    """`envolver_python` con su «esta máquina no aísla» como `SinAislamiento`: un `OSError` con solo texto (sin errno) o la falta de
+    `unshare` o de las bibliotecas del sistema (otra distribución). Un error del sistema sobre la carpeta (disco, permisos)
+    sigue siendo un `OSError` con errno."""
+    from . import sdk_aislamiento_nativo as aislamiento
+    try:
+        return aislamiento.envolver_python(*args)
+    except OSError as exc:
+        if exc.errno is None or getattr(exc, "filename", None) in ("/usr/bin/unshare", *aislamiento._BIBLIOTECAS):
+            raise SinAislamiento(*exc.args) from exc
+        raise
+
+
+_CERROJO_SONDEOS = threading.Lock()   # B-1632: dos arranques a la vez no se pisan; un fallo tardío no borra un True
 
 
 def _arranque_linux(argv, confinar):
@@ -145,7 +170,7 @@ def _arranque_linux(argv, confinar):
     antes cargaba)."""
     import sysconfig
 
-    from . import sdk, sdk_aislamiento_nativo as aislamiento
+    from . import sdk
     frozen = getattr(sys, "frozen", False)
     exe = Path(argv[0] if frozen else getattr(sys, "_base_executable", None) or argv[0]).resolve(strict=True)
     codigo = Path(__file__).resolve().parent
@@ -161,18 +186,38 @@ def _arranque_linux(argv, confinar):
     trabajo.mkdir(parents=True, exist_ok=True)
     comando = [str(exe), *argv[1:]]
     clave = (str(exe), str(codigo))
-    if clave not in _SONDEOS_LINUX:
+    previo = _SONDEOS_LINUX.get(clave)
+    if previo is not True and (previo is None or time.monotonic() - previo[0] > _REPETIR_SONDEO_S):
         sondeo = [comando[0], "--sondeo-anfitrion"] if frozen else [comando[0], "-c", "import omnicad.sdk_anfitrion"]   # B-1328
-        prueba = aislamiento.envolver_python(trabajo, sondeo,
-                                             [str(p) for p in lecturas], pythonpath)
-        try:
-            _SONDEOS_LINUX[clave] = subprocess.run(prueba, capture_output=True, timeout=30).returncode == 0
-        except (OSError, subprocess.SubprocessError):
-            _SONDEOS_LINUX[clave] = False
-    if not _SONDEOS_LINUX[clave]:
-        raise OSError("el intérprete no arranca dentro del aislamiento")
-    # Después del sondeo: este dejó `.aislamiento` en la carpeta y el lanzador exige su raíz vacía (B-1294).
-    envuelto = aislamiento.envolver_python(trabajo, comando, [str(p) for p in lecturas], pythonpath)
+        motivo = None       # B-1585: el motivo llega al registro y a get_plugin_permissions; no se calla
+        # B-1631: el resultado vale para TODOS los plugins, así que el sondeo corre en una carpeta propia, nueva y vacía,
+        # nunca en la de un plugin: un `omnicad.py` o un `.aislamiento` que deje uno no puede hacerlo fallar y soltar a los demás.
+        with tempfile.TemporaryDirectory(prefix=".sondeo-", dir=trabajo.parent, ignore_cleanup_errors=True) as vacia:
+            prueba = _envolver(vacia, sondeo, [str(p) for p in lecturas], pythonpath)
+            try:
+                r = subprocess.run(prueba, capture_output=True, timeout=30)
+                if r.returncode:
+                    ultima = (r.stderr.decode("utf-8", "replace").strip().splitlines() or ["sin mensaje"])[-1]
+                    motivo = f"salió con {r.returncode}: {ultima[:200]}"
+            except subprocess.TimeoutExpired:
+                motivo = "tardó más de 30 s"
+            except (OSError, subprocess.SubprocessError) as exc:
+                motivo = str(exc)[:200]
+        with _CERROJO_SONDEOS:
+            if _SONDEOS_LINUX.get(clave) is not True:     # otro arranque ya probó que anda: un fallo de este no lo pisa
+                _SONDEOS_LINUX[clave] = True if motivo is None else (time.monotonic(), motivo)
+            previo = _SONDEOS_LINUX[clave]
+    if previo is not True:
+        raise SinAislamiento(f"el intérprete no arranca dentro del aislamiento ({previo[1]})")
+    # `envolver_python` quita la `.aislamiento` vacía que dejó el arranque anterior (B-1294). Si sigue ahí es que algo
+    # la ocupó (un plugin que quiere que el lanzador falle): se rechaza el arranque, nunca se suelta el aislamiento (B-1631).
+    envuelto = _envolver(trabajo, comando, [str(p) for p in lecturas], pythonpath)
+    try:
+        os.lstat(trabajo / ".aislamiento")          # no `lexists`: sin permiso sobre la carpeta diría «no existe» (chmod 0)
+    except FileNotFoundError:
+        pass
+    else:
+        raise OSError(errno.EBUSY, "hay algo en «.aislamiento»")
     return envuelto, trabajo
 
 
@@ -224,11 +269,13 @@ class _Trabajo:
         self.job = None
         self.grupo = None                              # B-1311: grupo de procesos del plugin (Linux y macOS), hasta matarlo
         self.confinamiento = dict(_SIN_CONFINAR)       # lo que el sistema operativo SÍ le impone a este plugin (P-521)
+        self.sin_aislamiento = None                    # B-1585: por qué esta máquina no pudo aislarlo (Linux), si no pudo
 
     def lanzar(self, argv, cwd, env, confinar=None):
         """`confinar`: {"nombre", "ruta", "red", "programas"} de un plugin .whl; sin él, como antes (sin confinar)."""
         self.cerrar()                                  # B-1314: el objeto de trabajo del arranque anterior no queda abierto
         self.confinamiento = dict(_SIN_CONFINAR)
+        self.sin_aislamiento = None
         if sys.platform != "win32":
             if self.grupo:                             # B-1324: el plugin terminó solo y se relanza: el nieto del arranque anterior se mata
                 with _ignorar():
@@ -284,7 +331,15 @@ class _Trabajo:
                 self.confinamiento = {"backend": "linux-namespaces", "files": "enforced", "network": "enforced",
                                       "programs": "enforced"}
                 return proceso
-            except OSError as exc:                     # esta máquina no puede aislar: el plugin carga igual y se dice
+            except OSError as exc:
+                from . import sdk
+                if not isinstance(exc, SinAislamiento):
+                    # B-1631: solo `SinAislamiento` suelta (`estado_aislamiento` mide otra cosa: los motores nativos). Esto es de
+                    # la carpeta, el disco o el arranque: no se suelta a nadie
+                    carpeta = sdk.carpeta_datos() / "plugins_trabajo"
+                    raise ErrorPlugin(f"«{confinar['nombre']}» no se lanza: {exc}. Revisá los permisos y el espacio de "
+                                      f"{carpeta} y vaciá {carpeta / confinar['nombre'] / '.aislamiento'} si existe") from exc
+                self.sin_aislamiento = str(exc)         # esta máquina no puede aislar: el plugin carga igual y se dice
                 _LOG.warning("Plugin %s: sin aislamiento del sistema (%s)", confinar["nombre"], exc)
         if confinar:
             self.confinamiento = {"backend": "none", "files": "not_enforced",
@@ -902,6 +957,9 @@ class Anfitrion:
         if nombre == "clear_plugin_overlays" and (args or {}).get("plugin") != self._id():
             self.denegados.append(nombre)       # borrar los dibujos de otro plugin (o de todos) no es de este plugin
             raise PermisoDenegado(f"«{nombre}» solo borra los dibujos de este plugin: pasá plugin=\"{self._id()}\"")
+        if nombre == "get_plugin_job" and (args or {}).get("job") is not None and not self._es_suyo(args["job"]):
+            from .api.errores import error       # B-1580: un trabajo de otro plugin se ve igual que uno que no existe
+            raise error("NOT_FOUND", f"No hay un trabajo «{args['job']}».", "get_plugin_job sin job lista los trabajos.")
         if nombre == "apply_recipe":
             args = self._receta_sin_datos_ajenos(sesion, args)
         if nombre == "show_field_mesh":       # B-1326 (N2): la capa es de este plugin; otro con el mismo nombre no la pisa
@@ -917,7 +975,13 @@ class Anfitrion:
             propias = (f"plugin_{self._id()}__", f"field_mesh_{self._id()}__")
             from .api.herramientas_inferencia import CAPA   # la que deja `infer_sketch_snap` (show) es de quien la pide
             resultado["layers"] = [c for c in resultado.get("layers", []) if c["name"].startswith(propias) or c["name"] == CAPA]
+        if nombre == "get_plugin_job" and isinstance(resultado, dict) and "jobs" in resultado:     # B-1580: solo los suyos
+            resultado["jobs"] = [j for j in resultado["jobs"] if self._es_suyo(j.get("job"))]
         return self._enc(resultado)
+
+    def _es_suyo(self, job):
+        """Los trabajos de un plugin se llaman «<id del plugin>:<n>» (`sdk_trabajos`)."""
+        return isinstance(job, str) and job.startswith(f"{self._id()}:")
 
     def _declarada(self, nombre):
         """`plugin_<id>__<herramienta>` que este plugin declaró con `requiere` (la comprobación del otro plugin es otro pedido)."""

@@ -23,6 +23,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -104,6 +105,7 @@ def _api():
     adv.FreeSid.argtypes = [V]
     ue.CreateAppContainerProfile.argtypes = [w.LPCWSTR, w.LPCWSTR, w.LPCWSTR, V, D, P(V)]
     ue.DeriveAppContainerSidFromAppContainerName.argtypes = [w.LPCWSTR, P(V)]
+    ue.DeleteAppContainerProfile.argtypes = [w.LPCWSTR]
     PP = P(P(V))
     kb.DeriveCapabilitySidsFromName.argtypes = [w.LPCWSTR, PP, P(D), PP, P(D)]
     return SimpleNamespace(w=w, k32=k32, adv=adv, ue=ue, kb=kb, Capacidades=Capacidades, SidYAtributos=SidYAtributos,
@@ -138,9 +140,19 @@ def nombre_perfil(plugin=None):
     return prefijo + plugin
 
 
-@functools.cache
+_SIDS = {}                              # nombre del perfil → SID, mientras el perfil exista
+_CERROJO_PERFILES = threading.Lock()    # B-1632: crear y borrar un perfil, y recordar o olvidar su SID, de a uno
+
+
 def _sid_de(nombre):
-    """SID del perfil `nombre`. Se crea una vez por usuario de Windows y no se borra: queda en el registro del usuario."""
+    """SID del perfil `nombre`. Se crea una vez por usuario de Windows; solo `borrar_perfil` lo quita (y lo olvida)."""
+    with _CERROJO_PERFILES:
+        if nombre not in _SIDS:
+            _SIDS[nombre] = _crear_sid(nombre)
+        return _SIDS[nombre]
+
+
+def _crear_sid(nombre):
     a = _api()
     psid = ctypes.c_void_p()
     hr = a.ue.CreateAppContainerProfile(nombre, nombre, "Plugins de OmniCAD", None, 0,
@@ -232,6 +244,23 @@ def carpeta_temporal(trabajo, plugin=None):
     """El sistema pone TEMP/TMP de un AppContainer en `%LOCALAPPDATA%\\Packages\\<perfil>\\AC\\Temp` y no la crea:
     LOCALAPPDATA apunta a la carpeta del trabajo, así que lo que el motor escribe cuenta para su tope de disco."""
     return Path(trabajo) / "Packages" / nombre_perfil(plugin).lower() / "AC" / "Temp"
+
+
+def borrar_perfil(plugin):
+    """B-1319: al desinstalar un plugin, quita del registro del usuario su perfil (`plugin`: el id de la rueda o
+    `de_motor(id)`) y lo que recordaba de él. No lanza: un perfil que sobra no frena la desinstalación. Los permisos que el
+    perfil dejó en archivos que la persona eligió siguen en esos archivos: el SID sale del nombre y un plugin nuevo con el
+    mismo id lo vuelve a tener (pendiente: anotarlos para retirarlos)."""
+    if sys.platform != "win32":
+        return
+    try:
+        nombre = nombre_perfil(plugin)
+    except ErrorAislamiento:
+        return
+    with _CERROJO_PERFILES:      # un arranque que pide el SID espera a que el perfil esté borrado Y olvidado: nunca recibe el viejo
+        _api().ue.DeleteAppContainerProfile(nombre)      # sin perfil devuelve un error que no importa: ya no está
+        _SIDS.pop(nombre, None)
+    _CONCEDIDOS.difference_update([c for c in tuple(_CONCEDIDOS) if c[2] == plugin])
 
 
 def preparar(paquete, trabajo, *otras_lecturas, plugin=None):

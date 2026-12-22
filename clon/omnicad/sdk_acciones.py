@@ -61,7 +61,7 @@ def valores_de(accion, pedidos, estado):
     """Los valores con los que corre una acción llamada por MCP o CLI: los de fábrica más los pedidos, comprobados
     campo por campo (la tarjeta ya los comprueba al elegirlos)."""
     from .api.errores import error
-    from .sdk import _COLOR, _campos_visibles, celdas_validas, repetible_valido, _permitir_archivo, _ruta_de_archivo, _rutas_de_archivos, motivos_deshabilitado, partes_campo, resolver_seleccion
+    from .sdk import _COLOR, _campos_visibles, _texto_condicion, celdas_validas, repetible_valido, _permitir_archivo, _ruta_de_archivo, _rutas_de_archivos, motivos_deshabilitado, partes_campo, resolver_seleccion
     pedidos = pedidos or {}
     if sobran := set(pedidos) - set(accion.PARAMS):
         raise error("INVALID_ARGUMENTS", f"La acción no tiene el campo «{sorted(sobran)[0]}».",
@@ -77,7 +77,7 @@ def valores_de(accion, pedidos, estado):
         if clave not in visibles:     # como en la tarjeta: lo que no se ve corre con su valor de fábrica
             if x != accion.PARAMS[clave]:
                 raise error("INVALID_ARGUMENTS", f"«{etiqueta}» ({clave}) no se usa con estos valores: va solo si "
-                            f"{extras['visible_si']}.")
+                            f"{_texto_condicion(extras['visible_si'])}.")
             continue
         if clave in grises:           # en gris en la tarjeta: tampoco se puede cambiar por acá
             if x != accion.PARAMS[clave]:
