@@ -78,7 +78,7 @@ def select_entities(sesion, kind: Literal["body", "face", "edge", "profile"], se
         if sketch is None:
             raise error("INVALID_ARGUMENTS", "profile necesita sketch.")
         op, br = boceto_activo(sesion, sketch)
-        refs = [{"tipo": "perfil", "boceto": op.id, **OpExtrusion.referencia_perfil(p)}
+        refs = [{"tipo": "perfil", "boceto": op.id, **OpExtrusion.referencia_perfil(p, br)}
                 for p in seleccionar_perfiles(br, op, profile)]
     else:
         if selector is None or selector == []:

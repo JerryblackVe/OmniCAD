@@ -30,7 +30,7 @@ import numpy as np
 
 from ..nucleo import geometria as geo
 from ..nucleo import referencias as refs
-from ..nucleo.perfiles import (UNIDA, aristas_boceto, buscar_perfiles, buscar_por_firma_tolerante, intersecar_forma,
+from ..nucleo.perfiles import (UNIDA, aristas_boceto, buscar_perfiles, buscar_por_firma_tolerante, intersecar_forma, seguir_texto,
                                proyectar_forma,
                                proyectar_giro_forma, silueta_forma)
 
@@ -184,6 +184,12 @@ def problema_perfil(ref):
         return 'la «firma» del perfil tiene que ser la lista de ids de sus curvas (enteros), p. ej. [1, 2, 3]'
     if ref.get("centroide") is not None and not _es_lista_de_numeros(ref["centroide"], 2):
         return "el «centroide» del perfil tiene que ser [u, v] (dos números)"
+    if "texto" in ref:
+        t = ref["texto"]
+        if not (isinstance(t, dict) and isinstance(t.get("forma"), numbers.Real) and isinstance(t.get("hueco"), bool)
+                and all(isinstance(t.get(k), int) for k in ("puesto", "de")) and t["puesto"] >= 0
+                and ref.get("centroide") is not None):
+            return 'el «texto» del perfil es {"forma", "puesto", "de", "hueco"}, con su «centroide»'
     return None
 
 
@@ -334,6 +340,8 @@ def resolver(ref, estado):
         return Entidad(t, punto=np.asarray(estado.puntos[i][0], float))
     if t == "perfil":
         br = _boceto(estado, ref["boceto"])
+        if "texto" in ref:                  # H2: una sola referencia vale por una sola región
+            ref = secciones_al_dia([ref], estado)[0]
         perfil, nota = buscar_por_firma_tolerante(br.perfiles, ref["firma"], ref.get("centroide"), br.plano, br.boceto)
         if perfil is None:
             if es_de_texto(ref["firma"], br):
@@ -442,12 +450,48 @@ def _perfiles_juntos(lista, estado):
     return salida
 
 
-def resolver_todas(lista, estado):
-    """Resuelve una lista de referencias (None = vacía). Las subformas del mismo cuerpo y los perfiles no se repiten."""
+def perfiles_al_dia(lista, estado, boceto=""):
+    """H2: (`lista` con las referencias a letras de texto puestas al día (`seguir_texto`), avisos). `boceto`: el de las
+    referencias que no traen el suyo. Las de un mismo texto se miran juntas: de ahí sale si se eligió entero."""
+    lista = list(lista or [])
+    grupos = {}
+    for i, ref in enumerate(lista):
+        if not isinstance(ref, dict) or "texto" not in ref or problema_perfil(ref):
+            continue
+        bid = ref.get("boceto") or boceto
+        br = estado.bocetos.get(bid) if isinstance(bid, str) else None
+        if br is not None and len(ref["firma"]) == 1 and es_de_texto(ref["firma"], br):
+            grupos.setdefault((bid, ref["firma"][0]), []).append(i)
+    nuevas, avisos = {}, []
+    for (bid, tid), indices in grupos.items():
+        nuevas[indices[0]], propios = seguir_texto(estado.bocetos[bid], tid, [lista[i] for i in indices])
+        nuevas.update((i, []) for i in indices[1:])
+        avisos += propios
+    return [r for i, ref in enumerate(lista) for r in nuevas.get(i, [ref])], avisos
+
+
+def secciones_al_dia(lista, estado):
+    """H2: `lista` al día mirando cada referencia sola (las secciones de una solevación): cada una vale por un perfil, y
+    si hoy son varios o ninguno, es un error."""
+    salida = []
+    for ref in lista or []:
+        nuevas, avisos = perfiles_al_dia([ref], estado)
+        if len(nuevas) != 1:
+            raise ErrorReferencia(avisos[0] if avisos else "El texto elegido ahora tiene otras letras: volvé a elegir.")
+        salida += nuevas
+    return salida
+
+
+def resolver_todas(lista, estado, de_a_una=False):
+    """Resuelve una lista de referencias (None = vacía). Las subformas del mismo cuerpo y los perfiles no se repiten.
+    `de_a_una` (solevación): cada referencia vale por una sola sección (H2)."""
     if lista is not None and not isinstance(lista, (list, tuple)):
         raise ReferenciaMalFormada(lista, "se esperaba una lista de referencias")
-    salida, juntos = [], _perfiles_juntos(lista or [], estado)
-    for i, ref in enumerate(lista or []):
+    lista, avisos = perfiles_al_dia(secciones_al_dia(lista, estado) if de_a_una else lista, estado)
+    if avisos:
+        raise ErrorReferencia(avisos[0])
+    salida, juntos = [], _perfiles_juntos(lista, estado)
+    for i, ref in enumerate(lista):
         ent = juntos[i] if i in juntos else resolver(ref, estado)
         if ent.forma is not None and ent.tipo in ("cara", "arista", "vertice", "perfil") and any(
                 e.forma is not None and e.forma.IsSame(ent.forma) for e in salida):

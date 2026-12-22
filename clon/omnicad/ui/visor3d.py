@@ -1881,7 +1881,7 @@ class Visor3D(QOpenGLWidget):
         if clave not in self._pick:
             from ..nucleo.perfiles import letras_de_texto
             from ..timeline.operaciones import OpExtrusion
-            self._pick[clave] = [({"tipo": "perfil", "boceto": br.op_id, **OpExtrusion.referencia_perfil(p)}, p.cara, p)
+            self._pick[clave] = [({"tipo": "perfil", "boceto": br.op_id, **OpExtrusion.referencia_perfil(p, br)}, p.cara, p)
                                  for p in letras_de_texto(br.perfiles, textos)]
         letras = self._pick[clave]
         if all(r != ref for r, _, _ in letras):
@@ -2415,7 +2415,7 @@ class Visor3D(QOpenGLWidget):
                     # sobre un mismo plano gana el más chico: una letra se pisa con el disco que tiene debajo
                     if (sin_tapar or t <= t_cara + tol_t) and (t < mejor_t - tol_t or (t <= mejor_t + tol_t and perfil.area < mejor_area)):
                         from ..timeline.operaciones import OpExtrusion
-                        ref = ({"tipo": "perfil", "boceto": br.op_id, **OpExtrusion.referencia_perfil(perfil)}
+                        ref = ({"tipo": "perfil", "boceto": br.op_id, **OpExtrusion.referencia_perfil(perfil, br)}
                                if "perfil" in filtros else {"tipo": "boceto", "boceto": br.op_id})
                         mejor_t, mejor_area = t, perfil.area
                         mejor = _hit(ref["tipo"], ref, [("tris", tris.reshape(-1, 3), None, 0.45)], t, o + d * t)

@@ -28,7 +28,7 @@ from ..nucleo.formas_ipc import es_forma
 from ..nucleo.malla import Malla
 from . import congelado
 from . import entidades as ent
-from ..nucleo.perfiles import UNIDA, buscar_perfiles, cara_sin_area, detectar_boceto
+from ..nucleo.perfiles import UNIDA, buscar_perfiles, cara_sin_area, detectar_boceto, referencia
 from ..restricciones import Boceto, resolver
 from ..restricciones.boceto import ErrorBoceto, Texto, distancia_punto_recta, expresiones_de_texto, validar_valor_cota
 from .parametros import (ANGULO, ESCALAR, LONGITUD, ErrorExpresion, ErrorMagnitud, acotar, evaluar, nombres_usados,
@@ -1428,9 +1428,9 @@ def _resolver(ref, estado, tipos=()):
     return e
 
 
-def _resolver_todas(lista, estado, tipos=()):
+def _resolver_todas(lista, estado, tipos=(), de_a_una=False):
     try:
-        salida = ent.resolver_todas(lista, estado)
+        salida = ent.resolver_todas(lista, estado, de_a_una)
     except ent.ReferenciaMalFormada as e:
         raise ParametroMalFormado(e.valor, e.detalle) from e
     except ent.ErrorReferencia as e:
@@ -1484,7 +1484,11 @@ class _OpConPerfiles(Operacion):
             # B-637: Fusion pide perfiles COPLANARES, no del mismo boceto. Cada referencia trae su boceto (las
             # viejas caen al de la operación); se buscan agrupadas por él para no mezclar firmas de bocetos distintos.
             por_boceto = {}
-            for i, ref in enumerate(self.p["perfiles"]):
+            # H2: las letras de un texto que cambió, al día antes de buscarlas (sin tocar `self.p`)
+            elegidos, avisos = ent.perfiles_al_dia(self.p["perfiles"], estado, self.p["boceto"])
+            for aviso in avisos:
+                ctx is not None and ctx.aviso(aviso)
+            for i, ref in enumerate(elegidos):
                 detalle = ent.problema_perfil(ref)
                 if detalle:
                     raise ParametroMalFormado(ref, detalle)
@@ -1492,14 +1496,14 @@ class _OpConPerfiles(Operacion):
                 if not isinstance(bid, str):
                     raise ParametroMalFormado(ref, 'se esperaba el id del boceto del perfil (texto, p. ej. "op1")')
                 por_boceto.setdefault(bid, []).append(i)
-            resueltos = [None] * len(self.p["perfiles"])
+            resueltos = [None] * len(elegidos)
             for bid, indices in por_boceto.items():
                 br = estado.bocetos.get(bid)
                 if br is None:
                     raise ErrorOperacion("El boceto de referencia no está disponible.")
                 if getattr(br, "envuelto", None):          # getattr: hay pruebas con un boceto resuelto de mentira
                     raise ErrorOperacion("No disponible: solo relieve o grabado.")
-                refs = [self.p["perfiles"][i] for i in indices]
+                refs = [elegidos[i] for i in indices]
                 pares = zip(refs, buscar_perfiles(br.perfiles, refs, br.plano, br.boceto), strict=True)
                 for i, (ref, (perfil, nota)) in zip(indices, pares, strict=True):
                     if nota is UNIDA or (perfil is not None and id(perfil) in unidas):    # B-995: la misma letra unida
@@ -1527,7 +1531,7 @@ class _OpConPerfiles(Operacion):
                        or abs(float(np.dot(np.asarray(p.origen) - o0, n0))) > 1e-7 for p in planos[1:]):
                     raise ErrorOperacion("Los perfiles deben estar en un mismo plano.")
             caras.extend(c for c in resueltos if c is not None)
-            plano = planos[0]
+            plano = planos[0] if planos else None      # H2: se pueden perder todos
         normal_cara = None
         for e in _resolver_todas(self.p.get("caras"), estado):
             if e.plano is None:
@@ -1541,12 +1545,13 @@ class _OpConPerfiles(Operacion):
             caras.append(e.forma)
             plano = plano or e.plano
         if not caras:
-            raise ErrorOperacion("No hay perfiles ni caras seleccionados.")
+            raise ErrorOperacion(avisos[0] if self.p.get("perfiles") and avisos else "No hay perfiles ni caras seleccionados.")
         return plano, caras
 
     @staticmethod
-    def referencia_perfil(perfil):
-        return {"firma": sorted(perfil.firma), "centroide": list(perfil.centroide_uv)}
+    def referencia_perfil(perfil, br=None):
+        """`br`: el boceto resuelto del perfil; sin él, una letra no puede seguir al texto cuando cambia (H2)."""
+        return referencia(perfil, br)
 
     def _objetivo(self):
         return self.p.get("objetivos") or self.p.get("objetivo") or ""

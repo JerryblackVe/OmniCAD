@@ -306,7 +306,7 @@ class OpSolevacion(_OpCrear):
 
     def ejecutar(self, estado, ctx):
         secciones = []
-        for e in _resolver_todas(self.p["secciones"], estado):
+        for e in _resolver_todas(self.p["secciones"], estado, de_a_una=True):
             if self.p.get("cadena") and e.tipo in ("arista", "curva_boceto"):
                 secciones.append(geo.compuesto(_en_cadena([e], [e.forma], estado)))
                 continue

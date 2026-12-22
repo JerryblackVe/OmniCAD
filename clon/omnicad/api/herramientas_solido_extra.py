@@ -256,7 +256,7 @@ def create_emboss(sesion, sketch: str, faces: Elementos | None = None, profile: 
     sop, br = boceto_activo(sesion, sketch)
     if faces is None and not br.envuelto:
         raise error("INVALID_ARGUMENTS", "Elegí las caras (faces): el boceto no está sobre una cara curva.")
-    return _crear(sesion, OpRepujado, perfiles=[_ref_perfil(sop, p) for p in seleccionar_perfiles(br, sop, profile)],
+    return _crear(sesion, OpRepujado, perfiles=[_ref_perfil(sop, p, br) for p in seleccionar_perfiles(br, sop, profile)],
                   caras=[br.envuelto["cara"]] if faces is None else [sl.referencia(c, e) for c, e in sl.elegir(sesion, faces, "cara", body)],
                   profundidad=texto_expr(depth), tipo="relieve" if emboss_type == "emboss" else "grabado",
                   envolver=wrap, cadena_tangente=tangent_chain, desfase_h=texto_expr(horizontal_offset),
@@ -345,7 +345,7 @@ def create_rest(sesion, sketch: str, body: str, profile: Perfiles = 0, offset: E
                                          f"({side1 + side2:g}): con otro valor el apoyo no tiene el grosor pedido "
                                          "en los dos lados.")
     superiores = [sl.referencia(c, e) for c, e in sl.elegir(sesion, top_faces, "cara", cid, permitir_vacio=True)]
-    return _crear(sesion, OpApoyo, perfiles=[_ref_perfil(sop, p) for p in seleccionar_perfiles(br, sop, profile)],
+    return _crear(sesion, OpApoyo, perfiles=[_ref_perfil(sop, p, br) for p in seleccionar_perfiles(br, sop, profile)],
                   cuerpo={"tipo": "cuerpo", "cuerpo": cid}, desfase=texto_expr(offset), grosor=texto_expr(thickness),
                   lado1=texto_expr(side1), lado2=texto_expr(side2), angulo_desmoldeo=texto_expr(draft_angle),
                   invertir=reverse, extension="todo" if extent == "all" else "objeto",
