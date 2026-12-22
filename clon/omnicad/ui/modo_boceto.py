@@ -12,6 +12,7 @@ Modo boceto dentro de la vista 3D (como el entorno de boceto de Fusion 360):
 Al terminar se devuelve el boceto editado; la ventana lo guarda como paso del timeline.
 """
 import base64
+from html import escape
 import re
 import time
 
@@ -166,7 +167,28 @@ PIVOTES_TEXTO = [(None, "Ancla del texto"), ("corner:tl", "Esquina: sup-izq"),
                  ("corner:br", "Esquina: inf-der"), ("corner:center", "Centro")]
 COLOCACIONES_TEXTO = [("arriba", "Arriba"), ("abajo", "Abajo")]
 LADOS_TEXTO = [("izq", "A favor de la curva"), ("der", "Al revés")]
+# H61 (UX-13): lo que dice el «?» de cada tarjeta, cuando la ayuda de la herramienta usa palabras difíciles (H62)
+AYUDAS_TARJETA = {
+    "cota": "Clic en una línea o un círculo (o en dos cosas), clic para ubicar, escribí el número y Enter. "
+            "Mayús + doble clic: la medida solo informa.",
+    "curva_fusion": "Clic cerca de la punta de una curva y de la punta de otra: las une con una curva suave.",
+    "isoparametrica": "Clic en una cara de la pieza: copia al boceto las líneas que la recorren.",
+}
 _FUENTES = []
+
+
+def ayuda_de(herramienta):
+    return AYUDAS_TARJETA.get(herramienta) or HERRAMIENTAS.get(herramienta, ("", ""))[1]
+
+
+def resumen_conflicto(cotas, reglas):
+    """Qué choca, en un renglón que dice qué hacer; el detalle va en el globo."""
+    total = cotas + reglas
+    if total == 1:
+        return "Una cota choca: cambiala." if cotas else "Una regla choca: quitala."
+    if not total:
+        return "Algo choca: quitá lo último."
+    return f"Chocan {total} {'cotas' if not reglas else 'reglas' if not cotas else 'cosas'}: quitá una."
 
 
 def _fuentes():
@@ -368,7 +390,7 @@ class PaletaBoceto(QFrame):
         fila.addWidget(self.b_terminar)
         externo.addLayout(fila)
         v.addWidget(self.cuerpo)
-        self._alto_maximo = 100000
+        self._alto_maximo, self.solo_3d = 100000, False
         self.ajustar()
 
     def _estado_agregar(self, *_):
@@ -427,6 +449,7 @@ class PaletaBoceto(QFrame):
                 w.deleteLater()
         if not filas:
             vacio = QLabel("Todavía no dibujaste nada." if sin_curvas      # P-472: con 0 curvas no hay nada restringido
+                           else "Hay dibujo en 3D." if self.solo_3d
                            else "Primero resolvé el conflicto." if filas is None
                            else "Totalmente restringido: no queda geometría subrestringida.")
             vacio.setWordWrap(True)
@@ -450,8 +473,10 @@ class PaletaBoceto(QFrame):
         self.lista_sub.setVisible(True)
         self.ajustar()
 
-    def set_estado(self, resultado, conflictos="", sin_curvas=False):
-        """`conflictos`: qué restricciones o cotas chocan, en palabras (BOC-7). `sin_curvas`: boceto vacío (P-472)."""
+    def set_estado(self, resultado, conflictos="", sin_curvas=False, chocan=(0, 0), solo_3d=False):
+        """`conflictos`: qué restricciones o cotas chocan, en palabras (BOC-7); `chocan`: cuántas (cotas, restricciones).
+        `sin_curvas`: boceto vacío (P-472). `solo_3d`: nada en el plano, así que no hay qué contar (H91)."""
+        self.solo_3d = solo_3d
         self.estado.setToolTip("")
         if sin_curvas:
             self.estado.setText("Elegí una herramienta para empezar.")
@@ -459,12 +484,13 @@ class PaletaBoceto(QFrame):
         elif resultado is None:
             self.estado.setText("")
         elif not resultado.ok:
-            # H54: un renglón; lo entero (cuánto falla y qué quitar), en el globo
-            corto = conflictos.removesuffix(" Quitá o cambiá uno para resolverlo.") or "Restricciones en conflicto."
-            ancho = max(self.estado.width(), 200) - 8
-            self.estado.setText(self.estado.fontMetrics().elidedText(f"⚠ {corto}", Qt.ElideRight, ancho))
-            self.estado.setToolTip(f"{resultado.descripcion()} {conflictos}".strip())
+            # H54: un renglón; lo entero (cuánto falla y qué quitar), en el globo, que parte renglones solo (<qt>)
+            self.estado.setText(f"⚠ {resumen_conflicto(*chocan)}")
+            self.estado.setToolTip(f"<qt>{escape(f'{resultado.descripcion()} {conflictos}'.strip())}</qt>")
             temas.poner_rol(self.estado, "error")
+        elif solo_3d:
+            self.estado.setText("Hay dibujo en 3D.")
+            temas.poner_rol(self.estado, "tenue")
         elif resultado.gdl == 0:
             self.estado.setText("Totalmente restringido.")
             temas.poner_rol(self.estado, "ok")
@@ -2170,8 +2196,13 @@ class ModoBoceto(QObject):
 
     def _cambio(self):
         if self.paleta is not None:
-            vacio = not self.boceto.curvas
-            self.paleta.set_estado(self.lienzo.resultado, self.lienzo.texto_conflictos(), vacio)
+            b = self.boceto                    # H91: con puntos sueltos o solo 3D también hay dibujo (0 es el origen)
+            en_3d = any(b.geo3d.values())
+            vacio = not b.curvas and not b.puntos and not en_3d
+            texto = self.lienzo.texto_conflictos()
+            ids = self.lienzo.conflictos_sin_esperar() if texto else ()
+            chocan = sum(i in b.cotas for i in ids), sum(i in b.restricciones for i in ids)
+            self.paleta.set_estado(self.lienzo.resultado, texto, vacio, chocan, en_3d and not b.curvas and not b.puntos)
             if self.paleta.lista_sub.isVisible():      # la lista de subrestringidos sigue el boceto en vivo
                 self.paleta.mostrar_subrestringidos(self.lienzo.subrestringidas(), vacio)
             self.v.area.reubicar()

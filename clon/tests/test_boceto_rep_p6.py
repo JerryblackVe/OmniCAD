@@ -45,6 +45,51 @@ def _un_renglon(etiqueta):
     return etiqueta.heightForWidth(etiqueta.width()) < 2 * etiqueta.fontMetrics().lineSpacing()
 
 
+# ------------------------------------------------------------ 1: el conflicto entra entero y dice qué hacer
+def test_el_conflicto_entra_en_un_renglon_dice_que_hacer_y_el_globo_trae_el_detalle(ventana):
+    lz = _boceto(ventana, "seleccionar", _triangulo_imposible)
+    lz.resolver()
+    lz.conflictos                                              # espera el diagnóstico
+    ventana.modo_boceto._cambio()
+    _procesar()
+    texto = _estado(ventana).text()
+    assert re.fullmatch(r"⚠ (Chocan \d+ (cotas|reglas|cosas): quitá una|Una (cota choca: cambiala|regla choca: quitala))\.",
+                        texto), texto
+    assert _un_renglon(_estado(ventana)) and "cota distancia = 200" in _estado(ventana).toolTip()
+
+
+@pytest.mark.parametrize(("chocan", "texto"), [((3, 0), "Chocan 3 cotas: quitá una."),
+                                                ((0, 2), "Chocan 2 reglas: quitá una."),
+                                                ((2, 2), "Chocan 4 cosas: quitá una."),
+                                                ((1, 0), "Una cota choca: cambiala."),
+                                                ((0, 0), "Algo choca: quitá lo último.")])
+def test_el_resumen_del_conflicto(chocan, texto):
+    from omnicad.ui.modo_boceto import resumen_conflicto
+    assert resumen_conflicto(*chocan) == texto
+
+
+def test_h91_un_conflicto_en_3d_no_se_tapa(ventana):
+    from omnicad.restricciones.solver import ResultadoSolver
+    _boceto(ventana)
+    paleta = ventana.modo_boceto.paleta
+    paleta.set_estado(ResultadoSolver("inconsistente", 0, 1.0), "Chocan: cota d1 = 3.", solo_3d=True)
+    assert paleta.estado.text().startswith("⚠ ")
+
+
+# ------------------------------------------------------------ H91: con puntos sueltos hay dibujo
+def test_h91_con_solo_puntos_o_solo_3d_no_pide_elegir_una_herramienta(ventana):
+    from omnicad.restricciones.boceto3d import agregar_punto
+    _boceto(ventana, "seleccionar", lambda b: agregar_punto(b, (1, 2, 3)))
+    ventana.modo_boceto._cambio()
+    assert _estado(ventana).text() == "Hay dibujo en 3D."
+    _boceto(ventana, "seleccionar", lambda b: b.agregar_punto(4, 4))
+    ventana.modo_boceto._cambio()
+    assert "Elegí una herramienta" not in _estado(ventana).text()
+    _boceto(ventana)
+    ventana.modo_boceto._cambio()
+    assert _estado(ventana).text() == "Elegí una herramienta para empezar."
+
+
 def test_h95_los_archivos_del_boceto_no_traen_colores_sueltos():
     ui = Path(__file__).resolve().parents[1] / "omnicad" / "ui"
     sueltos = {}
