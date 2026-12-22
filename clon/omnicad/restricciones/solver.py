@@ -294,6 +294,21 @@ class _Sistema:
                         vertices |= extremos
         return quietas, vertices
 
+    def _ranuras_de_arco(self):
+        """B-1674: incógnitas de cada ranura de arco: el recorrido (el arco cuyos extremos son los centros de dos tapas
+        «igual») y las tapas, de donde salen los lados."""
+        tapas = {}
+        for r in self._restricciones:
+            if r.tipo == "igual" and len(r.entidades) == 2 and all(self.b.tipo_de(k) == "arco" for k in r.entidades):
+                a, c = (self.b.curvas[k] for k in r.entidades)
+                tapas[frozenset((a.centro, c.centro))] = a, c
+        puntos = set()
+        for eje in self._curvas if tapas else ():
+            par = frozenset((eje.inicio, eje.fin)) if isinstance(eje, Arco) else None
+            if par in tapas:
+                puntos.update(eje.puntos(), *(t.puntos() for t in tapas[par]))
+        return [i for p in puntos for i in self.idx_p.get(p, ())]
+
     def _derivar(self, grupo, quieto):
         """BOC-61: la copia de un patrón no es incógnita: `P` la calcula desde su original (y el centro) con el giro o
         la traslación de su restricción, que queda cumplida; la copia de un círculo comparte el radio del original
@@ -2158,6 +2173,7 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
         pesos = _PESO_MENOR_CAMBIO * np.sqrt(sis.cuenta)
     if arrastrado is None:
         _acomodar_cotas(sis, ancla)
+        pesos[sis._ranuras_de_arco()] = _PESO_ORIGINAL   # B-1674: menor cambio: el ancho no mueve el recorrido
         for cid in sis.originales:
             ij = [j for pid in sis.b.curvas[cid].puntos() for j in sis.idx_p.get(pid, ())]
             pesos[ij + ([sis.idx_r[cid]] if cid in sis.idx_r else [])] = _PESO_ORIGINAL

@@ -569,3 +569,50 @@ def test_h56_el_jacobiano_no_repite_los_residuos():
     with patch.object(sis, "residuos", wraps=sis.residuos) as residuos:
         solver._jacobiano(sis, sis.x0)
     assert residuos.call_count == 0
+
+
+# ------------------------------------------------------------ B-1674: cambiar el ancho de una ranura de arco
+_RANURAS = {"arco_centro": [(3, 3), (20, 5), (5, 20)], "arco_3p": [(10, 5), (40, 12), (22, 30)],
+            "grande": [(100, -50), (600, -50), (100, 450)]}
+
+
+def _ranura(caso, construccion=False):
+    b = Boceto()
+    ids = b.agregar_ranura("arco_centro" if caso == "grande" else caso, _RANURAS[caso], 20, construccion=construccion)
+    return b, ids
+
+
+def _resolver_cotas(b):
+    r = resolver(b, {k: float(c.expresion) for k, c in b.cotas.items()})
+    assert r.ok, r.mensaje
+    return r
+
+
+def _recorrido(b, ids):
+    eje = b.curvas[ids[-1]]
+    return b.radio(eje.id), b.coords(eje.centro), b.coords(eje.inicio), b.coords(eje.fin)
+
+
+@pytest.mark.parametrize("construccion", [False, True])
+@pytest.mark.parametrize("caso", sorted(_RANURAS))
+def test_b1674_el_ancho_no_mueve_el_recorrido(caso, construccion):
+    b, ids = _ranura(caso, construccion)
+    cota = b.agregar_cota("diametro", [ids[3]], "20")
+    _resolver_cotas(b)
+    radio, *puntos = _recorrido(b, ids)
+    for ancho in (12, 24, 8, 30, 20):
+        b.cotas[cota].expresion = str(ancho)
+        _resolver_cotas(b)
+        r, *ahora = _recorrido(b, ids)
+        assert r == pytest.approx(radio, abs=1e-3)
+        assert [math.dist(a, c) for a, c in zip(ahora, puntos, strict=True)] == pytest.approx([0, 0, 0], abs=1e-3)
+        assert 2 * b.radio(ids[3]) == pytest.approx(ancho, abs=1e-6)
+
+
+@pytest.mark.parametrize("caso", sorted(_RANURAS))
+def test_b1674_acotar_el_recorrido_no_estira_el_ancho_libre(caso):
+    """Sin cota de ancho (ranura hecha por la API), al acotar el recorrido el ancho queda cerca del dibujado."""
+    b, ids = _ranura(caso)
+    b.agregar_cota("radio", [ids[-1]], str(1.3 * b.radio(ids[-1])))
+    _resolver_cotas(b)
+    assert 2 * b.radio(ids[3]) == pytest.approx(20, abs=1)
