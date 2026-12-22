@@ -20,6 +20,7 @@ class PanelSimetria(QFrame):
     aceptado = Signal()
     cancelado = Signal()
     ANCHO = ANCHOS["simple"]
+    sin_tapar = True             # H52: pide elegir geometría
 
     def __init__(self, parent=None):
         super().__init__(parent)

@@ -1,5 +1,6 @@
 """LienzoCotasMixin: métodos del lienzo por tema."""
 
+from .campo_medida import en_pantalla, literal
 from .editor_boceto_comun import (
     ANGULARES,
     ANGULO,
@@ -26,9 +27,9 @@ from .editor_boceto_comun import (
     VIVAS,
     HERRAMIENTAS,
     _barrido,
+    expresion_sin_signo,
     color_lienzo,
     _es_numero,
-    _numero,
     _rotar,
     _tipo_valor,
     _unitario,
@@ -58,12 +59,12 @@ PASO_SIGUIENTE = {"rectangulo": "clic en la esquina opuesta", "rectangulo_centro
                   "circulo": "clic para fijar el radio", "rectangulo_3p": "clic para el segundo punto del lado"}
 
 class LienzoCotasMixin:
-    def _abrir_entrada(self, etiquetas, textos, pos, al_aceptar, asas=None):
+    def _abrir_entrada(self, etiquetas, textos, pos, al_aceptar, asas=None, medidas=(), tecleado=False):
         """Barra de valores de la herramienta. `asas`: (asas, tipos, previa) de `ui/asas_boceto.py`: se pueden tirar con
         el ratón y escriben en las cajas."""
         self._cerrar_entrada()
         self._texto_inicial = textos[0] if textos else None
-        self.entrada = EntradaValor(etiquetas, textos, self)
+        self.entrada = EntradaValor(etiquetas, textos, self, medidas, tecleado)
 
         def aceptar(valores):
             try:
@@ -82,11 +83,11 @@ class LienzoCotasMixin:
         self.entrada.abrir(pos)
 
     def _cancelar_entrada(self):
-        """Esc o ✕ en la barra de valores. B-654: en el Desfase un solo Esc sale del comando, como Fusion."""
+        """Esc o ✕ en la barra de valores: un solo Esc cierra la barra y suelta lo que estaba a medias (H9, H21).
+        B-654: en el Desfase además sale del comando, como Fusion."""
         salir = self.herramienta == "desfase"
         self._cerrar_entrada()
-        if self.herramienta == "cota":             # H21: Esc suelta lo elegido; el mismo círculo se puede volver a acotar
-            self.picks, self._esperando_ubicacion = [], False
+        self.picks, self.picks_xy, self._esperando_ubicacion = [], [], False
         if salir:
             self.set_herramienta("seleccionar")
 
@@ -190,7 +191,7 @@ class LienzoCotasMixin:
                 r = self.evaluar(v[0])
                 return self._aplicar_y_limpiar(lambda: self.b.agregar_circulo_tangente(lineas, self.cursor, r, None,
                                                                                        self.construccion))
-            self._abrir_entrada(["R"], [primera], pos, aceptar)
+            self._abrir_entrada(["R"], [primera], pos, aceptar, medidas=(0,), tecleado=True)
 
     def _reiniciar_vivo(self):
         if self._editando is not None:
@@ -247,6 +248,8 @@ class LienzoCotasMixin:
         valor = self.evaluar(texto, ANGULO if clave in ANGULARES else LONGITUD)
         if clave in ANGULARES:              # B-718/B-719: hasta ANGULO_MAXIMO, con un mensaje de 1 renglón
             acotar(valor, ANGULO)
+            if clave == "barrido" and not 1e-9 < abs(valor) < 360 - 1e-6:          # H30: un arco sin largo no es un arco
+                raise ErrorBoceto("El barrido no puede ser 0° ni 360°.")
         else:                               # lo escrito se vuelve cota: mayor que cero y hasta 1 km, igual que al editarla
             validar_valor_cota(clave if clave in ("radio", "diametro") else "distancia", valor)
         return valor
@@ -301,14 +304,16 @@ class LienzoCotasMixin:
         a, o = self.b.coords(junta), self.b.coords(ln.p1 if ln.p2 == junta else ln.p2)
         return _unitario(o[0] - a[0], o[1] - a[1])
 
-    def _sentido_barrido(self):
-        """Arco de punto central: +1 antihorario / -1 horario, según hacia dónde va el ratón (arco corto)."""
-        if len(self.clics) < 2 or self.cursor is None:
-            return 1
-        c, ini, cur = self.clics[0][1], self.clics[1][1], self.cursor
-        a0 = math.atan2(ini[1] - c[1], ini[0] - c[0])
-        a1 = math.atan2(cur[1] - c[1], cur[0] - c[0])
-        return 1 if _barrido(a0, a1) <= math.pi else -1
+    def _sentido_barrido(self, del_raton=False):
+        """Arco de punto central: +1 antihorario / -1 horario, según hacia dónde va el ratón (arco corto). Un barrido
+        escrito negativo va para el otro lado (H30); `del_raton`: sin eso, para quien usa el valor con su signo."""
+        s = 1
+        if len(self.clics) >= 2 and self.cursor is not None:
+            c, ini, cur = self.clics[0][1], self.clics[1][1], self.cursor
+            a0 = math.atan2(ini[1] - c[1], ini[0] - c[0])
+            a1 = math.atan2(cur[1] - c[1], cur[0] - c[0])
+            s = 1 if _barrido(a0, a1) <= math.pi else -1
+        return -s if not del_raton and self._valores_bloqueados().get("barrido", 0.0) < 0 else s
 
     @staticmethod
     def _a_distancia_de_recta(cur, a, b, distancia):
@@ -381,7 +386,7 @@ class LienzoCotasMixin:
             if len(pts) == 1:
                 return desde(a, u, vals["radio"])
             ini = pts[1]
-            t = math.atan2(ini[1] - a[1], ini[0] - a[0]) + self._sentido_barrido() * math.radians(vals["barrido"])
+            t = math.atan2(ini[1] - a[1], ini[0] - a[0]) + self._sentido_barrido(del_raton=True) * math.radians(vals["barrido"])
             return desde(a, (math.cos(t), math.sin(t)), math.dist(a, ini))
         d = self._direccion_angulo(u, vals["angulo"]) if "angulo" in vals else u
 
@@ -548,11 +553,12 @@ class LienzoCotasMixin:
         caja = next((r for c, _t, r, _z in self._disponer_campos(campos) if c.clave == campo.clave), None)
         self._cerrar_entrada()
         self._editando, self._texto_inicial = campo.clave, None      # lo tecleado no es un valor propuesto: no se pisa
-        ed = self.entrada = EntradaValor([""], [primera], self)
+        largo = campo.clave not in ANGULARES and not campo.entero
+        ed = self.entrada = EntradaValor([""], [primera], self, (0,) if largo else (), True)
         ed.tab_externo = True
         ed.aceptado.connect(lambda v: self._fin_edicion_viva(v[0], confirmar=True))
         ed.tabulado.connect(lambda texto, paso: self._fin_edicion_viva(texto, paso=paso))
-        ed.cancelado.connect(self._cerrar_entrada)
+        ed.cancelado.connect(self.cancelar)          # H9: un solo Esc cierra la caja y cancela la figura a medias
         ed.campos[0].textChanged.connect(lambda _t: self.update())
         esquina = caja.topLeft() if caja is not None else self._pos_cursor + QPointF(14, 10)
         ed.move(int(esquina.x()), int(esquina.y()) - 3)
@@ -717,7 +723,9 @@ class LienzoCotasMixin:
             for clave, lid in (("radio_mayor", lineas[0]), ("radio_menor", lineas[1])):
                 if clave in texto:
                     t = texto[clave]
-                    cota("distancia", [lid], formato.numero(2 * _numero(t)) if _es_numero(t) else f"2 * ({t})")
+                    n = literal(t)
+                    cota("distancia", [lid], f"2 * ({t})" if n is None else
+                         f"{2 * n[0]:.10g}{n[1]}" if n[1] else formato.numero(2 * n[0]))
             self._horizontal_o_vertical(lineas[:1], bloqueos)
         elif h == "poligono_arista" and lineas:
             if "largo" in texto:
@@ -729,8 +737,11 @@ class LienzoCotasMixin:
                 cota("distancia", [arco.inicio, arco.fin], texto["cuerda"])
             if "radio" in texto:
                 cota("radio", [arcos[0]], texto["radio"])
-        elif h in ("arco_centro", "arco_tangente") and arcos and "radio" in texto:
-            cota("radio", [arcos[0]], texto["radio"])
+        elif h in ("arco_centro", "arco_tangente") and arcos:
+            if "radio" in texto:
+                cota("radio", [arcos[0]], texto["radio"])
+            if "barrido" in texto:
+                self._cota_barrido(self.b.curvas[arcos[0]], texto["barrido"], bloqueos["barrido"][1])
         elif (h.startswith("poligono_") or h == "estrella") and circulos and "radio" in texto:
             cota("radio", [circulos[0]], texto["radio"])
         elif h.startswith("ranura_") and arcos:
@@ -742,10 +753,22 @@ class LienzoCotasMixin:
             if "largo" in texto and lineas:
                 largo = texto["largo"]
                 if h == "ranura_total":                    # la cota va entre centros: largo total − ancho
-                    ancho = texto.get("ancho") or formato.numero(2 * self.b.radio(tapa))
-                    largo = (formato.numero(_numero(largo) - _numero(ancho)) if _es_numero(largo) and _es_numero(ancho)
-                             else f"({largo}) - ({ancho})")
+                    ancho = texto.get("ancho") or en_pantalla(formato.numero(2 * self.b.radio(tapa)))
+                    n, m = literal(largo), literal(ancho)
+                    largo = (f"({largo}) - ({ancho})" if n is None or m is None or n[1] != m[1] else
+                             f"{n[0] - m[0]:.10g}{n[1]}" if n[1] else formato.numero(n[0] - m[0]))
                 cota("distancia", [lineas[-1]], largo)      # el eje de construcción, entre los centros
+
+    def _cota_barrido(self, arco, texto, valor):
+        """H30: el barrido escrito queda como cota, de ángulo entre dos radios de construcción (no hay cota de arco).
+        180° justos son dos radios colineales. Más de 180° no deja nada: la cota leería otro número que el escrito."""
+        if abs(valor) > 180.0 + 1e-9:
+            return
+        radios = [self.b.agregar_linea(arco.centro, p, True) for p in (arco.inicio, arco.fin)]
+        if abs(abs(valor) - 180.0) <= 1e-9:
+            self.b.agregar_restriccion("colineal", radios)
+            return
+        self.b.agregar_cota("angulo", radios, expresion_sin_signo(texto, valor, lambda t: self.evaluar(t, ANGULO)))
 
     def _color_cota(self):
         return color_lienzo("cota", self._oscuro())
@@ -908,7 +931,8 @@ class LienzoCotasMixin:
             self._esperando_ubicacion = False
         unidad = "°" if tipo == "angulo" else ""
         self._abrir_entrada([TIPOS_COTA[tipo] + (f" ({unidad})" if unidad else "")],
-                            [f"{actual:.3f}".rstrip("0").rstrip(".")], pos, aceptar)
+                            [f"{actual:.3f}".rstrip("0").rstrip(".")], pos, aceptar,
+                            medidas=() if tipo == "angulo" else (0,))
         self._cota_abierta = original
         # cota lineal, de radio o de diámetro (B-439, como Fusion): se dibuja con sus líneas mientras se escribe
         if self.b.ejes_cota(previa) is not None or tipo in ("radio", "diametro"):
@@ -996,11 +1020,12 @@ class LienzoCotasMixin:
             cota = self.b.cotas[cid]
             angular = cota.tipo == "angulo"
             try:
-                valor = formato.numero(self.b.medir(cota), angular=angular)
+                medida = self.b.medir(cota)
+                valor = formato.numero(medida if angular else formato.longitud(medida), angular=angular)
             except (ErrorBoceto, KeyError, ZeroDivisionError):
                 return
             QToolTip.showText(self.mapToGlobal(pos.toPoint()),
-                              f"{cota.nombre or self._nombre_libre()} : {valor}{'°' if angular else ' mm'}")
+                              f"{cota.nombre or self._nombre_libre()} : {valor}{'°' if angular else f' {formato.sufijo()}'}")
             if citando:
                 self.setCursor(Qt.PointingHandCursor)
         self.update()
