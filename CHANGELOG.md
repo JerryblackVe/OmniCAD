@@ -151,6 +151,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
 
 ### Cambiado
+- **Bobina fina más liviana:** la vista de una Bobina de sección chica (Ø20, 2 mm, 5 vueltas) usa 39 000 triángulos en vez de 93 000, con brillos más lisos; con dos en la escena, Deshacer y Rehacer bajan de 2,9 a 0,6 s (Windows).
 - **Bocetos › desfase de una spline larga:** cambiar la cota del desfase de una spline de 150 puntos tarda 1,9 s (antes 5,6 s) y con 400 puntos 9,4 s (antes 20,9 s) (Linux).
 - **Repujado:** el panel muestra lo principal (tipo, perfiles, caras, profundidad y envolver) y deja invertir, cadena tangente, desfases y giro en «Más opciones».
 - **Atajos de teclado:** los comandos que se llaman igual (por ejemplo tres «Simetría») ahora muestran dónde viven, como «Simetría (Boceto › Restricciones)», y se pueden buscar por esa área.

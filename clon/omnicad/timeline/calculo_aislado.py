@@ -396,7 +396,7 @@ def _mallar_juntos(formas, deflexion, angular):
         lista = geo.caras(forma)
         caras = {intercambio.clave_sin_ubicacion(c) for c in lista}
         try:            # P-232b: los demás B-spline de pocas caras (6 del Brazo) se mallaban de a uno en serie
-            tubo = geo._tubo_largo(forma) is not None or geo._aristas_largas(forma)
+            tubo = geo._tubo_largo(forma, geo.RAZON_TUBO_LISO) is not None or geo._aristas_largas(forma)
         except Exception:  # noqa: BLE001 — una vía rápida (B-453): si no se puede clasificar, lo malla `_malla`
             tubo = True
         if not tubo and puestas.isdisjoint(caras):

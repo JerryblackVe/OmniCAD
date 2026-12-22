@@ -1314,7 +1314,7 @@ def _isocurva(sup, clasif, fijo, desde, hasta, puntos, en_u, ev=None):
         return clasif.Perform(gp_Pnt2d(*uv(t)), True) != TopAbs_OUT
 
     def borde(t_in, t_out):
-        for _ in range(12):
+        for _ in range(8):      # B-515: 1/256 del paso entre muestras (< 0,05 mm en una placa de 200 mm); 12 costaba 1/3 más
             m = 0.5 * (t_in + t_out)
             if adentro(m):
                 t_in = m
