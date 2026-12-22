@@ -990,3 +990,16 @@ def test_h125_un_desfase_casi_cero_se_rechaza(figura, distancia):
         b.desfasar(curva, distancia)
     assert len(b.curvas) == antes
     assert b.desfasar(curva, 0.01)[0]        # uno chico pero real sigue saliendo
+
+
+def test_h76_el_boceto_del_proyecto_avisa_la_curva_descartada():
+    s = _c5_boceto()
+    _c5(s, "draw_line", start_x=0, start_y=0, end_x=10, end_y=0)
+    _c5(s, "draw_line", start_x=20, start_y=5, end_x=30, end_y=5)
+    from omnicad.api.herramientas_boceto import op_boceto
+    op = op_boceto(s, "S")
+    datos = op.boceto.a_dict()
+    datos["puntos"].pop(0)
+    op.boceto = Boceto.desde_dict(datos)          # como al abrir el archivo
+    s.doc.recalcular()
+    assert any("descartadas: 1." in str(r.mensaje) for r in s.doc.resultados)
