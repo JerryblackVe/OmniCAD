@@ -1,4 +1,5 @@
 """Gestor de instalación y activación de plugins; no ejecuta código de terceros."""
+import html
 import logging
 import os
 import re
@@ -70,6 +71,11 @@ def _detalle_tarea(tarea):
 # El prefijo de `Sesion.transaccion` tapaba la causa en las 60 letras (B-1079): se dice la causa, el resto va al mouse.
 _PASO_DESHECHO = re.compile(r"(?:No se pudo aplicar: )?El paso «.*?»(?: \(\w+\))? falló y se deshizo "
                             r"\(el documento quedó como estaba\): ")
+
+
+def _sin_html(texto):
+    """B-1751: un tooltip con `<b>` o `<img>` de un plugin (su descripción, su nombre) se dibuja como HTML; así se ve tal cual."""
+    return f"<p style='white-space:pre-wrap'>{html.escape(texto)}</p>" if texto else ""
 
 
 def _decir(estado, texto, error=False, ok=False, cartel=True):
@@ -256,22 +262,26 @@ class TarjetaPlugin(QFrame):
         self.firma.setText(texto)
         # el nombre de un firmante desconocido lo escribió él: no se muestra como si fuera verdad, solo como lo que dice ser
         quien = f"\nDice llamarse: {nombre}" if estado == "untrusted" else ""
-        self.firma.setToolTip(firma["message"] + quien + (f"\nHuella SHA-256: {firma['fingerprint']}" if firma["fingerprint"] else ""))
+        self.firma.setToolTip(_sin_html(firma["message"] + quien + (f"\nHuella SHA-256: {firma['fingerprint']}" if firma["fingerprint"] else "")))
         temas.poner_rol(self.firma, {"trusted": "ok", "invalid": "error"}.get(estado, "tenue"))
         self.firma.show()
 
-    def poner_aislamiento(self, sistema):
-        """`sistema`: el dict de `sdk_proceso.estado_de_plugins`. Un renglón con ⚠ (UX-9); el resto, al pasar el mouse."""
+    def poner_aislamiento(self, sistema, suelto=()):
+        """`sistema`: el dict de `sdk_proceso.estado_de_plugins`. `suelto`: los permisos aprobados que lo dejan correr sin confinar
+        aunque la máquina aísle (B-1751). Un renglón con ⚠ (UX-9); el resto, al pasar el mouse."""
         if sistema["blocked"]:
             texto, ayuda = f"No arranca: {sistema['blocked']}", "Revisá los permisos y el espacio de la carpeta de datos."
         elif sistema["isolated"] is False:
             texto = f"Sin aislamiento: {sistema['reason']}"
             ayuda = "Esta máquina no lo confina: puede usar la red y tus archivos aunque no se lo apruebes."
+        elif suelto:
+            texto = "Sin aislamiento: red o programas aprobados"
+            ayuda = "En Linux, un plugin con red o programas aprobados corre sin confinar: también puede usar tus archivos."
         else:
             self.aislamiento.hide()
             return
         self.aislamiento.setText(f"⚠ {texto}" if len(texto) < 58 else f"⚠ {texto[:56]}…")
-        self.aislamiento.setToolTip("\n".join(filter(None, (texto, ayuda, sistema["detail"]))))
+        self.aislamiento.setToolTip(_sin_html("\n".join(filter(None, (texto, ayuda, sistema["detail"])))))
         self.aislamiento.show()
 
     def plegar(self):
@@ -463,7 +473,7 @@ class DialogoPlugins(QDialog):
             rueda = sdk.carpeta_datos() / "plugins" / f"{nombre}.whl"
             self._tarjetas[nombre].poner_firma(sdk_firmas_whl.estado_de(rueda) if cantidad == 1 and rueda.is_file() else None)
             if cantidad == 1 and rueda.is_file():
-                self._tarjetas[nombre].poner_aislamiento(sistema)
+                self._tarjetas[nombre].poner_aislamiento(sistema, sdk_proceso.suelto_por_permisos(nombre, rueda))
         for nombre, registro in nativos.items():    # no se tildan: se autorizan con su ventana
             datos = sdk_gestor_nativo.resumen(registro)
             item = QListWidgetItem(f"{nombre} {datos['version']} "
@@ -497,7 +507,7 @@ class DialogoPlugins(QDialog):
     def _poner_tarjeta(self, nombre, item, version, descripcion, etiqueta, interruptor, aviso, icono=None):
         tarjeta = TarjetaPlugin(nombre, version, descripcion, etiqueta, interruptor, icono)
         tarjeta.item = item
-        tarjeta.setToolTip(aviso or "")
+        tarjeta.setToolTip(_sin_html(aviso or ""))
         tarjeta.setEnabled(bool(item.flags() & Qt.ItemIsEnabled))
         tarjeta.interruptor.setChecked(item.checkState() == Qt.Checked)
         self.lista.setItemWidget(item, tarjeta)
@@ -687,7 +697,13 @@ class DialogoPlugins(QDialog):
             return
         nuevos = [f"• {sdk_permisos.PERMISOS.get(p, p)}" for p in self._cambiadas[nombre]]
         detalle = "\n".join(nuevos) or "Pide lo mismo que aprobaste."
-        if QMessageBox.question(self, "Aprobar plugin", f"La rueda de «{nombre}» cambió.\nPermisos nuevos:\n{detalle}\n¿Aprobar?",
+        suelto = ""                       # B-1751: la pregunta no se esquiva con una rueda cambiada
+        aisla = sdk_proceso.estado_de_plugins()["isolated"]
+        if aisla is False:
+            suelto = "\nEsta máquina no aísla plugins: podrá usar la red, otros programas y tus archivos aunque no lo apruebes."
+        elif aisla and self._correra_suelto(nombre):
+            suelto = "\nEn Linux, con red o programas corre sin confinar: tendrá acceso a tus archivos."
+        if QMessageBox.question(self, "Aprobar plugin", f"La rueda de «{nombre}» cambió.\nPermisos nuevos:\n{detalle}{suelto}\n¿Aprobar?",
                                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
         try:
@@ -997,21 +1013,30 @@ class DialogoPlugins(QDialog):
             self.lista.setCurrentItem(self._nativos.get(nombre))
             _decir(self.estado, _mensaje_alta("Instalado", resultado), ok=True)
 
+    def _correra_suelto(self, nombre):
+        """B-1751: lo que se aprobaría de esta rueda (lo que declara su código) la deja correr sin confinar en Linux."""
+        try:
+            return bool(sdk_proceso.sueltos_con(sdk_aprobaciones.declarados(sdk.carpeta_datos() / "plugins" / f"{nombre}.whl")))
+        except (OSError, ValueError, BadZipFile):
+            return False                  # ilegible: no se sabe qué pediría; el arranque la rechaza si no coincide con lo aprobado
+
     def _confirmar_sin_aislamiento(self, nombres):
-        """B-1630: activar un plugin que pide red o programas en una máquina que no lo confina: nada le impide usarlos."""
-        nuevos = sorted(set(nombres) - set(sdk.autorizados()))
-        if not nuevos or sdk_proceso.estado_de_plugins()["isolated"] is not False:
+        """B-1630: activar un plugin nuevo en una máquina que no lo confina: nada le impide usar red, programas ni tus archivos."""
+        # B-1751: se pregunta por TODA rueda nueva (el análisis de lo que declara no ve todo: una rueda ilegible o que esconde la red
+        # también correría suelta); solo el paquete de pip, que no tiene rueda, queda afuera.
+        nuevos = sorted(n for n in set(nombres) - set(sdk.autorizados()) if (sdk.carpeta_datos() / "plugins" / f"{n}.whl").is_file())
+        if not nuevos:
             return True
-        pedidos = []
-        for nombre in nuevos:
-            try:
-                if {"red", "programas"} & set(sdk_aprobaciones.declarados(sdk.carpeta_datos() / "plugins" / f"{nombre}.whl")):
-                    pedidos.append(nombre)
-            except (OSError, ValueError, BadZipFile):
-                continue                  # sin rueda (pip) o ilegible: no hay nada que mostrar
-        return not pedidos or QMessageBox.question(
-            self, "Sin aislamiento", f"Esta máquina no aísla plugins: {', '.join(pedidos)} podrá usar la red o programas "
-            "aunque no lo apruebes.\n¿Activar?", QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes
+        aisla = sdk_proceso.estado_de_plugins()["isolated"]
+        if aisla is False:
+            texto = (f"Esta máquina no aísla plugins: {', '.join(nuevos)} podrá usar la red, otros programas "
+                     "y tus archivos aunque no lo apruebes.")
+        elif aisla and (sueltos := [n for n in nuevos if self._correra_suelto(n)]):     # aísla, pero con red o programas corre suelto
+            texto = f"En Linux, con red o programas un plugin corre sin confinar: {', '.join(sueltos)} tendrá acceso a tus archivos."
+        else:
+            return True
+        return QMessageBox.question(self, "Sin aislamiento", f"{texto}\n¿Activar?", QMessageBox.Yes | QMessageBox.No,
+                                    QMessageBox.No) == QMessageBox.Yes
 
     def _guardar(self):
         if self._hilo_diagnostico is not None:

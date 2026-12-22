@@ -258,7 +258,7 @@ def test_sin_appcontainer_cae_al_job_object_con_aviso(monkeypatch):
     from omnicad import sdk_contenedor_windows as contenedor
 
     def falla():
-        raise RuntimeError("acceso denegado (5)")       # cualquier fallo, no solo OSError/ValueError
+        raise contenedor.ErrorAislamiento("acceso denegado (5)")    # `OSError` sin errno: Windows no puede aislar
 
     monkeypatch.setattr(contenedor, "comprobar", falla)
     aislamiento._estado.cache_clear()
@@ -268,6 +268,24 @@ def test_sin_appcontainer_cae_al_job_object_con_aviso(monkeypatch):
         assert estado["notice"] == aislamiento.AVISO_WINDOWS and estado["reason"] is None
         assert estado["detail"] == "acceso denegado (5)"     # la causa no se pierde
         assert aislamiento.usa_job_object() and not aislamiento.usa_appcontainer()
+    finally:
+        aislamiento._estado.cache_clear()
+
+
+@pytest.mark.parametrize("fallo", [MemoryError(), RuntimeError("otra cosa"), OSError(12, "sin memoria")])
+def test_un_fallo_desconocido_de_la_prueba_no_suelta_al_plugin(monkeypatch, fallo):
+    """B-1750: solo un fallo conocido cae al Job Object; con otro se sigue exigiendo el AppContainer (no se suelta)."""
+    from omnicad import sdk_contenedor_windows as contenedor
+
+    def falla():
+        raise fallo
+
+    monkeypatch.setattr(contenedor, "comprobar", falla)
+    aislamiento._estado.cache_clear()
+    try:
+        estado = aislamiento.estado_aislamiento()
+        assert not estado["available"] and estado["backend"] == "appcontainer" and estado["notice"] is None
+        assert aislamiento.usa_appcontainer()
     finally:
         aislamiento._estado.cache_clear()
 
