@@ -1452,6 +1452,7 @@ class ModoBoceto(QObject):
         lz.objetos.armar_panel = self._armar_objetos         # B-411: armarlo al entrar costaba 35-75 ms
         area.set_capa_boceto(self.lienzo, self.paleta, self.tarjeta)
         # P-195/B-778: dentro del boceto solo los Comentarios arrancan plegados; el Navegador queda con su árbol, como Fusion
+        self.paleta.h3d.currentIndexChanged.connect(self.interaccion3d.cambiar_herramienta)
         self._plegados_fijos = [w for w in (getattr(self.v, "comentarios", None),)
                                 if w is not None and w.plegar_por_ventana(True)]
         visor.paso_boceto = None

@@ -794,3 +794,44 @@ def test_h59_las_ayudas_siguen_enganchando_con_lo_quieto(ventana):
     lz.resolver()
     _arrastrar(lz, esquina, (65, 58.3))
     assert lz.b.coords(esquina)[1] == pytest.approx(58.0, abs=1e-6) and lz.b.coords(quieto) == (80, 58)
+
+
+# ------------------------------------------------------------ Boceto 3D (H23, H24, H25 y H58)
+def _boceto3d(v, herramienta):
+    """Boceto nuevo en la ventana (vista de arriba) con «Boceto 3D» marcado y la herramienta puesta."""
+    from PySide6.QtWidgets import QApplication
+    _boceto(v)
+    m = v.modo_boceto
+    m.paleta.checks["boceto3d"].setChecked(True)
+    _herramienta3d(m, herramienta)
+    QApplication.processEvents()
+    return m, m.interaccion3d
+
+
+def _herramienta3d(m, clave):
+    m.paleta.h3d.setCurrentIndex(m.paleta.h3d.findData(clave))
+
+
+def _clic3d(m, it, x, y):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    QTest.mouseClick(m.lienzo, Qt.LeftButton, Qt.NoModifier, it.a_pantalla((x, y, 0)).toPoint())
+
+
+def _curvas3d(m):
+    return list(m.boceto.geo3d.get("curvas", {}).values())
+
+
+def _puntos3d(m, curva):
+    return [m.boceto.geo3d["puntos"][i] for i in curva["puntos"]]
+
+
+def test_h23_al_cambiar_de_herramienta_la_figura_nace_donde_se_hizo_clic(ventana):
+    m, it = _boceto3d(ventana, "linea")
+    _clic3d(m, it, 10, 10)
+    _clic3d(m, it, 40, 25)
+    _herramienta3d(m, "punto")
+    assert it.picks == []
+    _clic3d(m, it, -30, -25)
+    nuevo = list(m.boceto.geo3d["puntos"].values())[-1]
+    assert nuevo == pytest.approx((-30, -25, 0), abs=0.3)

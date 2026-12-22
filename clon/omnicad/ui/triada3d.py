@@ -148,8 +148,12 @@ class Interaccion3D(QObject):
         return self.modo.paleta.h3d.currentData() if self.modo.paleta is not None else None
 
     def activar(self, valor):
-        self.activo = bool(valor)
-        self.picks, self.arrastre, self.uniones, self.refs_clic = [], None, {}, {}
+        self.activo, self.arrastre = bool(valor), None
+        self.cambiar_herramienta()
+
+    def cambiar_herramienta(self, *_):
+        """H23: la figura a medias se descarta (como en 2D), y la nueva nace donde se hace clic."""
+        self.picks, self.uniones, self.refs_clic, self._clic_asa = [], {}, {}, None
         self._sin_ayuda()
         self.dibujar()
 
