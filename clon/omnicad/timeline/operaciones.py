@@ -1667,21 +1667,6 @@ class OpExtrusion(_OpConPerfiles):
     def _forma(self, estado, ctx):
         """Herramienta común a la previa y al resultado; los límites se calculan por lado."""
         p = self.p
-        if not p.get("simetrica") and p.get("direccion") == "dos_lados":
-            if p.get("extension2") == "objeto" and not p.get("hasta2"):
-                raise ErrorOperacion("Elegí el límite del lado 2 de la extrusión.")
-            if p.get("extension") != "distancia" or p.get("extension2") != "distancia":
-                if p.get("extension2") == "distancia":
-                    geo.exigir_longitud(ctx.evaluar(p["distancia2"]), "La distancia del lado 2")
-                formas = []
-                for sufijo, signo in (("", 1), ("2", -1)):
-                    extension = p.get("extension" + sufijo, "distancia")
-                    distancia = abs(ctx.evaluar(p["distancia" + sufijo])) if extension == "distancia" else 1.0
-                    lado = type(self)(self.id, self.nombre, **dict(
-                        p, direccion="un_lado", extension=extension, distancia=str(signo * distancia),
-                        hasta=p.get("hasta" + sufijo), conicidad=p.get("conicidad" + sufijo, "0 deg")))
-                    formas.append(lado._forma(estado, ctx))
-                return geo.unir_todos(formas)
         curvas = _resolver_todas(p.get("curvas"), estado) if p.get("tipo") == "delgada" else []
         aristas = [e.forma for e in curvas]
         if aristas and p.get("cadena", True):
@@ -1713,6 +1698,27 @@ class OpExtrusion(_OpConPerfiles):
                 inclinado = e.plano
             else:
                 desfase += float((e.plano.origen - plano.origen) @ n)
+        if not p.get("simetrica") and p.get("direccion") == "dos_lados":
+            if p.get("extension2") == "objeto" and not p.get("hasta2"):
+                raise ErrorOperacion("Elegí el límite del lado 2 de la extrusión.")
+            if p.get("extension") != "distancia" or p.get("extension2") != "distancia":
+                if p.get("extension2") == "distancia":
+                    geo.exigir_longitud(ctx.evaluar(p["distancia2"]), "La distancia del lado 2")
+                formas, signo = [], 1
+                for sufijo in ("", "2"):
+                    extension = p.get("extension" + sufijo, "distancia")
+                    distancia = abs(ctx.evaluar(p["distancia" + sufijo])) if extension == "distancia" else 1.0
+                    lado = type(self)(self.id, self.nombre, **dict(
+                        p, direccion="un_lado", extension=extension, distancia=str(signo * distancia),
+                        hasta=p.get("hasta" + sufijo), conicidad=p.get("conicidad" + sufijo, "0 deg")))
+                    formas.append(lado._forma(estado, ctx))
+                    if not sufijo:
+                        # Two Sides es un lado a cada lado del plano: «A objeto» o «Todo» del 1 pueden salir hacia
+                        # atrás, y ahí el 2 va hacia adelante (B-486: se encimaban y su distancia se perdía)
+                        base = desfase if inclinado is None else float((inclinado.origen - plano.origen) @ n)
+                        atras = extension != "distancia" and float((geo.centro_masa(formas[0]) - plano.origen) @ n) < base
+                        signo = 1 if atras else -1
+                return geo.unir_todos(formas)
         hasta = caja = dueno = None
         if p.get("extension") == "objeto":
             if not p.get("hasta"):

@@ -1036,7 +1036,15 @@ def copiar_objetos(op, estado, ctx, trsfs, sin_cuerpos):
     else:
         if not op.p["cuerpos"]:
             raise ErrorOperacion(sin_cuerpos)
-        copiar_cuerpos(op, estado, trsfs)
+        copiar_cuerpos(op, estado, trsfs, ctx)
+
+
+def _coincide(a, b):
+    """True si dos cuerpos ocupan el mismo lugar (la copia queda superpuesta)."""
+    # shortcut: caja, volumen y centro son una heurística; comparar geometría si aparecen falsos positivos.
+    return (np.allclose(geo.caja_envolvente(a), geo.caja_envolvente(b), rtol=0, atol=1e-6)
+            and math.isclose(geo.volumen_exacto(a), geo.volumen_exacto(b), rel_tol=1e-6, abs_tol=1e-9)
+            and np.allclose(geo.centro_directo(a), geo.centro_directo(b), rtol=0, atol=1e-6))
 
 
 COPIAS_RIGIDAS = {}    # B-425: id(copia) → (ref. débil a la copia, ref. débil al original, gp_Trsf)
@@ -1057,15 +1065,21 @@ def _anotar_copia(copia, original, t):
         COPIAS_RIGIDAS[k] = (weakref.ref(copia, lambda _r, k=k: COPIAS_RIGIDAS.pop(k, None)), weakref.ref(original), t)
 
 
-def copiar_cuerpos(op, estado, trsfs):
+def copiar_cuerpos(op, estado, trsfs, ctx):
     """Copias de los cuerpos de `op.p["cuerpos"]` con cada gp_Trsf de `trsfs`: cuerpos nuevos (heredan aspecto,
     material y nombre, con « (copia)») o, con `combinar`, unidas al original. Con `ligeras` las copias son instancias
     (`solidos_crear.instanciar`: comparten la geometría del original); al combinar se unen de verdad."""
+    from OCP.gp import gp_Pnt
     copiar = _sc().instanciar if op.p.get("ligeras") and not op.p["combinar"] else _sc().aplicar
     nombrar, k = estado.nombres_de_copia(), None
     for cid in op.p["cuerpos"]:
         c = estado.cuerpo(cid)
         copias = [copiar(c.forma, t) for t in trsfs]
+        centro = gp_Pnt(*map(float, geo.centro_directo(c.forma)))
+        # el centro transformado es gratis: la comparación entera solo si la copia no se corrió (5000 copias)
+        if any(centro.Distance(centro.Transformed(t)) < 1e-6 and _coincide(c.forma, copia)
+               for t, copia in zip(trsfs, copias, strict=True)):
+            ctx.aviso(f"Hay copias de «{c.nombre}» encimadas con el original: cambiá el eje, el ángulo o la cantidad.")
         if copiar is _sc().aplicar and not op.p["combinar"]:
             for copia, t in zip(copias, trsfs, strict=True):
                 _anotar_copia(copia, c.forma, t)
@@ -1249,8 +1263,11 @@ class OpPatron(_OpCrear):
             puntos, ref = self.puntos_patron(estado, ctx)
             return sc.instancias_en_puntos(puntos, ref, suprimir=sup)
         _, ruta = _aristas(p["ruta"], estado, "la ruta")
+        inicio = ctx.evaluar(p["inicio"], "escalar")
+        if not -1e-9 <= inicio <= 1 + 1e-9:
+            raise ErrorOperacion("⚠ Inicio fuera de la ruta: de 0 a 1 (100 %).")
         return sc.instancias_en_ruta(ruta, self.entero("n1", minimo=None), ctx.evaluar(p["d1"]), orientacion=p["orientacion"],
-                                     inicio=ctx.evaluar(p["inicio"], "escalar"), distribucion=p["distribucion"],
+                                     inicio=inicio, distribucion=p["distribucion"],
                                      simetrico=p["simetrico"], suprimir=sup, giro=ctx.evaluar(p.get("giro") or "0", ANGULO))
 
     _prefijo = ""
@@ -1445,10 +1462,7 @@ class OpSimetria(_OpCrear):
             if self.p["combinar"]:
                 c.forma = geo.booleano(c.forma, reflejo, "unir")
             else:
-                # shortcut: estas medidas son una heurística; comparar geometría si aparecen falsos positivos.
-                if (np.allclose(geo.caja_envolvente(c.forma), geo.caja_envolvente(reflejo), rtol=0, atol=1e-6)
-                        and math.isclose(geo.volumen_exacto(c.forma), geo.volumen_exacto(reflejo), rel_tol=1e-6, abs_tol=1e-9)
-                        and np.allclose(geo.centro_directo(c.forma), geo.centro_directo(reflejo), rtol=0, atol=1e-6)):
+                if _coincide(c.forma, reflejo):
                     ctx.aviso(f"La copia de «{c.nombre}» coincide con el cuerpo original: queda superpuesta. "
                               "Elegí otro plano de simetría o activá «Unir al original».")
                 estado.nuevo_cuerpo(self.id, reflejo, c.tipo, nombre=estado.nombre_de_copia(c.nombre), **atributos_copia(c))

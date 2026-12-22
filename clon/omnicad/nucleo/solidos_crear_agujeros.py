@@ -195,8 +195,10 @@ def _perfil_agujero(punto, direccion, tipo, diametro, profundidad, punta, angulo
         medio += [(diam_abocardado / 2, 0.0), (diam_abocardado / 2, prof_abocardado),
                   (radio(prof_abocardado), prof_abocardado)]
     elif tipo == "avellanado":
-        if not diam_avellanado or diam_avellanado <= diametro or not 0 < angulo_avellanado < 180:
-            raise geo.ErrorGeometria("⚠ Avellanado: diámetro y ángulo 0°–180°.")
+        if not 0 < angulo_avellanado < 180:
+            raise geo.ErrorGeometria("⚠ Avellanado: ángulo entre 0° y 180°.")
+        if not diam_avellanado or diam_avellanado <= diametro:
+            raise geo.ErrorGeometria("⚠ Avellanado: diámetro mayor que el agujero.")
         h = (diam_avellanado - diametro) / 2 / math.tan(math.radians(angulo_avellanado) / 2)
         if h >= profundidad:
             raise geo.ErrorGeometria("El avellanado es más profundo que el agujero.")
