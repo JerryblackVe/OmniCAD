@@ -35,6 +35,7 @@ from ..timeline.parametros import (ANGULO, ESCALAR, LONGITUD, ErrorExpresion, no
 from .. import registro_uso as _ru
 from . import colores_boceto, formato, temas
 from .campo_expresion import autocompletar
+from .campo_medida import CampoMedida
 from .iconos import icono
 from .patron_boceto import ControlPatron, dibujar_casilla
 from .transformar_boceto import ControlTransformar
@@ -314,7 +315,9 @@ def texto_valor(valor, angular=False, entero=False):
         return str(int(round(valor)))
     config = getattr(formato, "_config", {})
     decimales = config.get("angular" if angular else "lineal", 1 if angular else 3)
-    return f"{valor:.{decimales}f} {'deg' if angular else 'mm'}"
+    if angular:
+        return f"{valor:.{decimales}f} deg"
+    return f"{formato.longitud(valor):.{decimales}f} {formato.sufijo()}"
 
 
 def _vertices_poligono(centro, vertice, lados, tipo):
@@ -480,9 +483,12 @@ class EntradaValor(QFrame):
     cancelado = Signal()
     tabulado = Signal(str, int)        # con `tab_externo`: Tab / Mayús+Tab con un solo campo (texto, +1 / -1)
 
-    def __init__(self, etiquetas, textos, parent):
+    def __init__(self, etiquetas, textos, parent, medidas=(), tecleado=False):
+        """`medidas`: índices de las cajas que son un largo (H29). `tecleado`: `textos` es lo que ya escribió el
+        usuario, no un valor propuesto."""
         super().__init__(parent)
         self.tab_externo = False
+        self.iniciales = list(textos)    # con qué se abrió: si hoy dice otra cosa, lo escribió el usuario
         self._arrastre = None
         self._movible = False
         self.setObjectName("entrada_valor")
@@ -490,15 +496,19 @@ class EntradaValor(QFrame):
         lay.setContentsMargins(3, 2, 3, 2)
         lay.setSpacing(4)
         self.campos = []
-        for etiqueta, texto in zip(etiquetas, textos, strict=True):
+        for i, (etiqueta, texto) in enumerate(zip(etiquetas, textos, strict=True)):
             if etiqueta:
                 lay.addWidget(QLabel(etiqueta))
-            c = QLineEdit(texto)
+            c = CampoMedida()
+            c.evaluar = parent.evaluar if i in medidas else None
+            (c.insert if tecleado else c.setText)(texto)
             c.installEventFilter(self)
             lay.addWidget(c)
             self.campos.append(c)
             if getattr(parent, "nombres_parametros", None):
                 autocompletar(c, parent.nombres_parametros)
+        if tecleado:
+            self.iniciales = [c.text() for c in self.campos]
         self.adjustSize()
 
     def hacer_movible(self):

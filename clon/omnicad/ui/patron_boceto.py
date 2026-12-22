@@ -20,6 +20,7 @@ from PySide6.QtGui import QColor, QPen
 from ..restricciones import ErrorBoceto, objetos
 from ..timeline.parametros import ANGULO, ESCALAR, LONGITUD, ErrorExpresion
 from . import colores_boceto, formato, temas
+from .campo_medida import literal
 from .asas_boceto import Asa2D, GestorAsas2D, _desfase_px, centro_de, polilineas_de
 
 HERRAMIENTAS = {"patron_rectangular": "rectangular", "patron_circular": "circular"}
@@ -280,7 +281,7 @@ class ControlPatron:
             return ""
         if isinstance(c, int):
             return "Punto %d" % c if c in b.puntos else "Punto perdido"
-        return "Origen" if math.hypot(*c) < 1e-9 else "(%s, %s)" % (formato.numero(c[0]), formato.numero(c[1]))
+        return "Origen" if math.hypot(*c) < 1e-9 else "(%s, %s)" % tuple(formato.numero(formato.longitud(v)) for v in c)
 
     def estado(self):
         """Lo que muestra el panel: conteos de cada selección, campo activo, valores, qué falta y qué reparo hay."""
@@ -351,7 +352,8 @@ class ControlPatron:
         texto = c.text().strip()
         if not texto:
             return
-        simple = texto.lstrip("-").replace(",", ".").replace(".", "", 1).isdigit()      # un número: se cambia su signo
+        simple = texto.lstrip("-").replace(",", ".").replace(".", "", 1).isdigit() \
+            or bool((literal(texto) or (0, ""))[1])                                     # un número: se cambia su signo
         if texto.startswith("-(") and texto.endswith(")"):
             c.setText(texto[2:-1])
         elif simple:

@@ -5,6 +5,7 @@ import sys
 import threading
 
 from .. import nativo
+from ..timeline.parametros import evaluar as evaluar_expresion
 from ..restricciones import objetos as _objetos
 from .editor_boceto_comun import (
     AVISO_BORRADAS,
@@ -220,6 +221,7 @@ class LienzoBaseMixin:
         self._indice_inf = None
 
     def deshacer(self):
+        self._terminar_arrastre()
         if not self.historial:
             return
         self.pila_rehacer.append(self.b.a_dict())
@@ -228,6 +230,7 @@ class LienzoBaseMixin:
 
     def rehacer(self):
         """Ctrl+Y dentro del boceto: vuelve lo último que se deshizo (cualquier cambio nuevo vacía la pila)."""
+        self._terminar_arrastre()
         if not self.pila_rehacer:
             return
         self.historial.append(self.b.a_dict())
@@ -250,15 +253,17 @@ class LienzoBaseMixin:
         self.seleccion, self.clics, self.picks, self.picks_xy = elegidos, [], [], []
         self.perfiles_sel = []
         self.inf_actual = self.inferencia = self._inf_inicio = None
+        if self._cota_abierta is not None:      # su cota a medio poner se quedó sin lo elegido (puede ni existir ya)
+            self._cerrar_entrada()
         self._reiniciar_vivo()
         self.resolver()
         self._emitir_proyeccion()
 
-    def evaluar(self, expr, tipo=LONGITUD, estricto=False):
+    def evaluar(self, expr, tipo=LONGITUD, estricto=False, unidad=None):
         """Evalúa contra el documento, pero una cota de ESTE boceto vale lo que dice acá (H15): al reabrir, la tabla del
         documento tiene el valor de antes, y una nombrada al citarla todavía no está (entra al terminar). Una referencia
         circular entre ellas es un error de expresión. `estricto`: lo que se acaba de teclear; además exige la magnitud
-        del campo."""
+        del campo. `unidad`: la que toman los números pelados, si no es la interna (H29)."""
         usadas = nombres_usados(expr) if isinstance(expr, str) else set()
         propias = {k.nombre: k for k in self.b.cotas.values() if k.nombre} if usadas else {}
         for nombre in usadas & propias.keys():
@@ -272,6 +277,8 @@ class LienzoBaseMixin:
                 self._evaluando.discard(nombre)
             unidad = "deg" if cota.tipo == "angulo" else "mm"
             expr = re.sub(rf"\b{re.escape(nombre)}\b", f"({valor!r} {unidad})", expr)
+        if unidad:
+            return evaluar_expresion(expr, tipo, self.valores_parametros(), estricto, unidad)
         return self._evaluar_doc(expr, tipo, True) if estricto else self._evaluar_doc(expr, tipo)
 
     def valores_cotas(self):
@@ -498,11 +505,13 @@ class LienzoBaseMixin:
 
     def subrestringidas(self):
         """Buscar subrestringidos (Fusion: Find Under-Constrained): [(id, texto)] de la geometría que todavía se puede
-        mover, o sea la que el solver no marca como determinada ni fija. Vacío si está todo restringido o el solver
-        no resolvió."""
+        mover, o sea la que el solver no marca como determinada ni fija. Vacío si está todo restringido; None si el
+        solver no resolvió (H28: con un conflicto no se sabe qué queda libre)."""
         r = self.resultado
-        if r is None or not r.ok:
+        if r is None:
             return []
+        if not r.ok:
+            return None
         salida = [(c.id, f"{NOMBRES_ENTIDAD.get(c.tipo, c.tipo)} {c.id}")
                   for c in self.b.curvas.values() if c.id not in r.determinadas]
         salida += [(p.id, f"punto {p.id}") for p in self.b.puntos.values() if p.id not in r.determinadas]
@@ -591,6 +600,7 @@ class LienzoBaseMixin:
         Con `operacion` (empalme, chaflán, recortar…), si se perdieron restricciones o cotas se avisa
         como Fusion. `quieta`: la figura que no se mueve al cumplir una Concéntrica, Punto medio o Igual (B-657).
         `tangentes`: las entidades de cada Tangente o Curvatura recién agregada (FL-20, `solver.resolver`)."""
+        self._terminar_arrastre()      # H26: un cambio en pleno arrastre (Supr, Ctrl+V) no se mezcla con él
         estaba_ok = self.resultado is None or self.resultado.ok
         foto_uso = _foto_uso(self)
         antes = set(self.b.curvas)
@@ -878,7 +888,7 @@ class LienzoBaseMixin:
             return None
         d = np.hypot(x - pos.x(), y - pos.y())
         if excluir is not None:
-            d[ids == excluir] = np.inf
+            d[np.isin(ids, excluir)] = np.inf
         ocultos = self._ocultos()[1]
         if ocultos:
             d[np.isin(ids, list(ocultos))] = np.inf
@@ -1093,6 +1103,7 @@ class LienzoBaseMixin:
         previa = self.inf_actual
         self.inf_actual = self.inferencia = None
         self.inf_lista = []
+        excluir = [] if excluir is None else [excluir, *self._acompanan_a(excluir)]
         pid = self._punto_cercano(pos, excluir)
         if pid is not None:
             xy = self.b.coords(pid)
@@ -1116,8 +1127,7 @@ class LienzoBaseMixin:
                 self.inf_actual = externo
                 return None, externo.xy
         x, y = self.a_mm(pos)
-        excluidos = [excluir] if excluir is not None else []
-        excluidos += self._ocultos()[0]
+        excluidos = [*excluir, *self._ocultos()[0]]
         if self.herramienta == "linea" and self.clics and self._ultima_linea is not None:
             excluidos.append(self._ultima_linea)
         # Ctrl mantenido apaga las ayudas un momento (como Fusion); en Seleccionar solo ayudan al arrastrar; al elegir
