@@ -264,14 +264,18 @@ class Interaccion3D(QObject):
 
     def _asa_que_manda(self, pos):
         """El asa de la tríada bajo el cursor; sobre el plano de una de sus asas gana un punto (del boceto o del modelo)
-        que esté ahí: B-1056, el centro de un círculo en el origen, donde arranca la tríada."""
+        que esté ahí: B-1056, el centro de un círculo en el origen, donde arranca la tríada. Con el punto de partida puesto,
+        «Horizontal» y «Alineado con el eje Y» ganan a un asa de plano o de eje (B-1420: el asa es para empezar, no para seguir)."""
         asa = self.asa_en(pos)
-        if asa is None or asa[0] != "plano" or self.herramienta in (None, "seleccionar"):
+        if asa is None or asa[0] not in ("plano", "eje") or self.herramienta in (None, "seleccionar"):
             return asa
-        if self.punto_en(pos) is not None:
+        if asa[0] == "plano" and self.punto_en(pos) is not None:
             return None
         a = self._ayuda_en(self.triada.punto_en_plano(*self._rayo(pos)), pos)
-        return None if a is not None and a.ref is not None and a.inferencia.clase == 0 else asa
+        if a is None:
+            return asa
+        alineado = bool(self.picks) and a.tipo in ("horizontal", "vertical")
+        return None if alineado or (asa[0] == "plano" and a.ref is not None and a.inferencia.clase == 0) else asa
 
     def _sin_ayuda(self):
         self.ayuda = None

@@ -1,6 +1,8 @@
 """LienzoInteraccionMixin: métodos del lienzo por tema."""
 
 
+import numpy as np
+
 from . import boceto_plugins
 from .editor_boceto_comun import (
     Arco,
@@ -1262,6 +1264,26 @@ class LienzoInteraccionMixin:
         poli = self._poli_px(puntos)
         if poli:
             p.drawPolyline(poli)
+            if self._rojo_previa:
+                self._repintar_fuera(p, puntos)
+
+    def _repintar_fuera(self, p, puntos):
+        """B-1377: de la vista previa con el ratón, lo que sale de la cara se repinta en rojo (como lo ya dibujado) y avisa una vez."""
+        from ..nucleo.envolver import fuera_de_caja, partir_segmentos
+        q = np.asarray(puntos, dtype=float).reshape(-1, 2)
+        if len(q) < 2:
+            return
+        a, b = partir_segmentos(q[:-1], q[1:], self._paso_de_cara())
+        mal = fuera_de_caja(a, b, self.caja_hoja)
+        if not mal.any():
+            return
+        self._previa_fuera = True
+        (ax, ay), (bx, by) = self._uv_px(a[mal]), self._uv_px(b[mal])
+        p.save()
+        p.setPen(QPen(color_lienzo("conflicto"), p.pen().widthF() + 1.5))
+        for t in zip(ax.tolist(), ay.tolist(), bx.tolist(), by.tolist(), strict=True):
+            p.drawLine(QPointF(t[0], t[1]), QPointF(t[2], t[3]))
+        p.restore()
 
     def _ancla(self, ent):
         """Posición (px) donde dibujar textos asociados a una entidad."""

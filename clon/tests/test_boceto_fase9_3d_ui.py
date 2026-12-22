@@ -491,3 +491,17 @@ def test_cambiar_a_distancia_y_cancelar_con_esc_no_toca_nada(iso):
         QTest.mouseClick(d.findChild(QDialogButtonBox).button(QDialogButtonBox.Ok), Qt.LeftButton)
     _doble_clic_y(m, (c - 40, c, 16), a_distancia)
     assert _alturas(m) == [10, 20, 30]                               # una pasa por el punto (z=20), sin los bordes
+
+
+def test_b1420_dibujando_una_linea_cerca_del_punto_de_partida_manda_el_alineado_y_no_el_asa_del_plano(boceto3d):
+    """El cursor a 7 mm del punto de partida (sobre un asa de la tríada) en su vertical: gana «Alineado con el eje Y»."""
+    m, it = boceto3d, boceto3d.interaccion3d
+    _herramienta(m, "linea")
+    _clic(m.lienzo, it.a_pantalla((20, 10, 0)))                       # la tríada pasa al punto de partida
+    cerca = it.a_pantalla((20, 17, 0))                                # a 7 mm, justo encima
+    assert it.asa_en(cerca) is not None                                # hay un asa de la tríada ahí (eje o plano)
+    _evento(m.lienzo, QEvent.MouseMove, cerca)
+    assert it._asa_que_manda(cerca) is None
+    assert it.ayuda is not None and it.ayuda.tipo == "vertical" and "eje Y" in it.ayuda.etiqueta
+    _herramienta(m, "seleccionar")                                    # sin dibujar no hay ayuda: el asa sigue mandando
+    assert it._asa_que_manda(cerca) is not None

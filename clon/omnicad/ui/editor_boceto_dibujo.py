@@ -195,8 +195,16 @@ class LienzoDibujoMixin:
         p.save()
         if self._previa_texto is not None:
             p.setTransform(self.objetos.transformacion_texto(), True)
-        self._dibujar_previa(p)
+        self._rojo_previa = self.mapa is not None and self.caja_hoja is not None and self._previa_texto is None
+        self._previa_fuera = False
+        try:
+            self._dibujar_previa(p)
+        finally:
+            self._rojo_previa = False
         p.restore()
+        if self._previa_fuera and not self._aviso_previa_fuera:      # una sola vez por cruce, como el aviso de lo ya dibujado
+            self.mensaje.emit("⚠ En rojo: pasa de media vuelta o se sale de la cara.")
+        self._aviso_previa_fuera = self._previa_fuera
         self._dibujar_campos_vivos(p)
         if self._ventana is not None:
             a, b = self._ventana
@@ -843,7 +851,7 @@ class LienzoDibujoMixin:
         if cur is not None and self._tangente is not None:
             inicio, linea = self._tangente
             p.setPen(QPen(acento, 2.0))
-            p.drawLine(self.a_px(*self.b.coords(inicio)), self.a_px(*cur))
+            self._dibujar_polilinea(p, [self.b.coords(inicio), cur])
         elif self.clics and cur is not None:
             p.setPen(QPen(acento, 2.0))
             a = self.clics[0][1]
@@ -853,7 +861,7 @@ class LienzoDibujoMixin:
                 ini = self.clics[-1][1] if h == "linea" else (2 * a[0] - cur[0], 2 * a[1] - cur[1])
                 if h == "linea" and self.inf_actual is not None and self.inf_actual.guias:
                     p.setPen(QPen(acento, 1.5, Qt.DashLine))
-                p.drawLine(self.a_px(*ini), self.a_px(*cur))
+                self._dibujar_polilinea(p, [ini, cur])
             elif h == "rectangulo" or (h == "texto" and self.entrada is None):
                 self._dibujar_polilinea(p, [a, (cur[0], a[1]), cur, (a[0], cur[1]), a])
             elif h == "rectangulo_centro":

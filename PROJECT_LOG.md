@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-22 · BOCETOS-4.** B-1377: la previa del mouse también va en rojo y avisa; B-1423: el relleno va sobre la cara y recortado a ella; B-1420: «Alineado» gana al asa de la tríada; B-1421: era prueba vieja (Tab). Tests: test_p76_f2_interfaz, test_boceto_fase9_3d_ui.
 - **2026-12-21 · Integración tanda 2 (6 ramas).** Capturas Windows: B-1372 y B-1418 OK; B-1417 cerrada (renglón en y=526, scroll termina en 523: recorte normal); B-1377 y B-1416 reabiertas; B-1374 sin reproducir; altas B-1422/1423.
 - **2026-12-22 · BOCETOS-3.** B-1377: el lienzo, encima del visor, tapaba el rojo; ahora pinta ahí lo que sale de la cara (`_tramos_fuera`). B-1412: pasada previa de ángulo con jacobiano por colores (118 incógnitas 11 s→0,5 s). B-1411: corte por ritmo (124 s→5 s). B-1413: prueba vieja. Altas B-1420, B-1421.
 - **2026-12-21 · TARJETAS-1.** B-1415 combos ignoran la rueda; B-1416 títulos de cinta a 1000 px (CORTOS + piso); B-1372 la preferencia H-68 viaja al proceso aparte (era la causa: el trabajador usaba True); B-1376 es UX-16 (Experto recuerda), no bug. B-1417 no se reproduce. `tests/test_tarjetas1.py`.

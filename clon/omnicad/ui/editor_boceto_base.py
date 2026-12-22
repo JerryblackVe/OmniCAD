@@ -78,6 +78,7 @@ def _segmentos_cercanos(s, x, y, radio):
 
 class LienzoBaseMixin:
     mapa = None                    # P-552: `MapaDeCara` si se dibuja directo sobre una cara curva (`poner_mapa`)
+    _rojo_previa = _previa_fuera = _aviso_previa_fuera = False     # B-1377: la vista previa del ratón también pinta rojo lo que sale de la cara
     caja_hoja = None               # B-1377: (x0, x1, y0, y1) de la hoja donde el dibujo cabe; lo que sale de ahí se pinta rojo
     _puntos_previos = None         # REN-09: dónde estaban los puntos en el cuadro anterior del arrastre
     _caja_movida = None            # REN-09: lo movido en el cuadro anterior (px), para borrarlo en el siguiente

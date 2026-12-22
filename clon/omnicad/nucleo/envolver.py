@@ -401,10 +401,11 @@ def borde_en_hoja(mapa, cara, muestras=72):
     return salida
 
 
-def envolver_triangulos(tris, mapa, paso=None):
+def envolver_triangulos(tris, mapa, paso=None, caja=None):
     """Triángulos (n, 3, 3) o (3n, 3) sobre la hoja → triángulos sobre la cara (la misma forma), levantados un pelo (2 % del
     radio, entre 0,05 y 0,5 mm) para que no parpadeen con la malla de la pieza. Antes se parten en cuatro hasta que ningún lado
-    pasa de `paso` mm (6 vueltas como mucho): uno plano y grande quedaría adentro de la cara, no sobre ella."""
+    pasa de `paso` mm (6 vueltas como mucho): uno plano y grande quedaría adentro de la cara, no sobre ella. Con `caja` (x0, x1, y0, y1)
+    de la hoja, los triángulos cuyo centro cae afuera no se ponen y el borde que asoma de los otros se corta a ras de la caja: el relleno no flota fuera de la pieza (B-1423)."""
     paso = max(mapa.radio * 0.25, 0.3) if paso is None else paso
     hoja = mapa.plano_hoja()
     d = np.asarray(tris, float).reshape(-1, 3) - hoja.origen
@@ -419,6 +420,11 @@ def envolver_triangulos(tris, mapa, paso=None):
         ab, bc, ca = (a + b) / 2, (b + c) / 2, (c + a) / 2
         t = np.concatenate([t[~grande], np.stack([a, ab, ca], 1), np.stack([ab, b, bc], 1), np.stack([ca, bc, c], 1),
                             np.stack([ab, bc, ca], 1)])
+    if caja is not None:
+        c = t.mean(axis=1)
+        x0, x1, y0, y1 = caja
+        t = t[(c[:, 0] >= x0) & (c[:, 0] <= x1) & (c[:, 1] >= y0) & (c[:, 1] <= y1)]
+        t = np.stack([t[..., 0].clip(x0, x1), t[..., 1].clip(y0, y1)], axis=-1)       # el borde que asoma de un triángulo, a ras de la cara
     q = mapa.a_cara(t.reshape(-1, 2))
     r = q - mapa.origen
     r -= np.outer(r @ mapa.eje, mapa.eje)                     # el vector desde el eje: la normal de la cara (cilindro y cono)

@@ -278,3 +278,51 @@ def test_b1377_un_texto_que_se_sale_de_la_cara_tambien_va_en_rojo(ventana):
     a, _ = lz._tramos_fuera()
     assert len(a) > 0 and a[:, 1].max() > 30
     v.modo_boceto.cancelar()
+
+
+def test_b1377_la_previa_del_circulo_con_el_mouse_va_en_rojo_fuera_de_la_cara_y_avisa(ventana):
+    """La previa que sigue al mouse (circulo ya con su centro) se pinta en rojo donde sale de la cara, y el aviso sale una sola vez."""
+    v = ventana
+    _costado(v)
+    lz = v.modo_boceto.lienzo
+    avisos = []
+    lz.mensaje.connect(lambda t: avisos.append(t) if "rojo" in t else None)
+    lz.set_herramienta("circulo")
+    lz.clics = [(None, (0.0, 0.0))]
+    lz.cursor = (2.0, 0.0)                                  # r = 2: cabe
+    lz.update()
+    base = _px_rojos(lz)
+    assert not avisos
+    lz.cursor = (40.0, 0.0)                                 # r = 40 sobre un cilindro Ø20×60: se sale
+    lz.update()
+    assert _px_rojos(lz) > base
+    assert len(avisos) == 1 and "rojo" in avisos[0]
+    lz.cursor = (41.0, 0.0)
+    _px_rojos(lz)
+    assert len(avisos) == 1                                 # sigue afuera: no se repite
+    v.modo_boceto.cancelar()
+
+
+def test_b1423_el_relleno_del_boceto_va_sobre_la_cara_y_no_flota_fuera_de_la_pieza(ventana):
+    """El relleno en vivo era plano en la hoja tangente: un círculo de r=40 dejaba un disco detrás del cilindro y un texto que
+    se sale, letras flotando. Ahora se pone sobre la cara (R=10 + 0,2) y lo que cae fuera de la cara no se pinta."""
+    v = ventana
+    _costado(v)
+    mb, lz = v.modo_boceto, v.modo_boceto.lienzo
+
+    def relleno():
+        mb._actualizar_perfiles()
+        QTest.qWait(50)
+        t = np.asarray(v.visor._perfiles, float).reshape(-1, 3)
+        return t, np.hypot(t[:, 0], t[:, 1])
+
+    try:
+        assert lz.aplicar_cambio(lambda: lz.b.agregar_circulo((0, 0), 5))              # cabe: todo sobre la cara
+        t, r = relleno()
+        assert len(t) and np.allclose(r, 10.2, atol=1e-6), (len(t), r.min() if len(r) else None, r.max() if len(r) else None)
+        assert t[:, 2].min() >= 0 and t[:, 2].max() <= 60
+        assert lz.aplicar_cambio(lambda: lz.b.agregar_circulo((0, 0), 40))             # se sale: nada flota fuera de la pieza
+        t, r = relleno()
+        assert len(t) and np.allclose(r, 10.2, atol=1e-6) and t[:, 2].min() >= -1e-6 and t[:, 2].max() <= 60 + 1e-6
+    finally:
+        mb.cancelar()                                                                  # sin esto un fallo deja el boceto abierto y el cierre se cuelga
