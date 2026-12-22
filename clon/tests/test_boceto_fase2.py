@@ -368,8 +368,8 @@ def test_b103_auto_restringir_440_lineas_aisladas():
     with patch.object(solver, "_jacobiano", wraps=solver._jacobiano) as jacobiano:
         agregado, b = correr()
     print(f"B-103 aisladas 440 entidades: {jacobiano.call_count} jacobianos; {len(agregado)} agregados", flush=True)
-    # B-388: trabajo del solver, independiente de la carga; base 3493 + 25 % de margen.
-    assert jacobiano.call_count <= 4370
+    # B-388: trabajo del solver, independiente de la carga; base 6986 (cada rango son dos jacobianos, H37) + 25 %.
+    assert jacobiano.call_count <= 8730
     assert len(agregado) == 1759
     assert grados_de_libertad(b, {k.id: float(k.expresion) for k in b.cotas.values()}) == 0
 
