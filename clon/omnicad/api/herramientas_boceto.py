@@ -18,6 +18,7 @@ solver (la que muestra get_sketch), como el editor de la interfaz, y la guardan 
 `restricciones.boceto.Boceto` (la misma que usa la interfaz): acá solo se valida y se informa.
 """
 import math
+import numbers
 from typing import Literal
 
 import numpy as np
@@ -68,7 +69,18 @@ TOL_SOBRE_CURVA = 5e-4       # mm
 
 def texto_expr(valor):
     """Número (mm o grados) o expresión de texto → texto de expresión del timeline."""
-    return valor.strip() if isinstance(valor, str) else repr(float(valor) + 0.0)         # + 0.0: el −0.0 sale «0.0»
+    if isinstance(valor, str):
+        return valor.strip()
+    if isinstance(valor, bool) or not isinstance(valor, numbers.Real):       # H77: true no es 1 mm
+        raise error("INVALID_ARGUMENTS", f"El valor tiene que ser un número o una expresión de texto (llegó {valor!r}).")
+    return repr(float(valor) + 0.0)                                          # + 0.0: el −0.0 sale «0.0»
+
+
+def _rechazar_ignorados(motivo, **dados):
+    """H106: lo que este modo no usa se rechaza en vez de perderse en silencio. `dados`: argumento = True si vino."""
+    sobran = [nombre for nombre, vino in dados.items() if vino]
+    if sobran:
+        raise error("INVALID_ARGUMENTS", f"{', '.join(sobran)}: {motivo}")
 
 
 # ---------------------------------------------------------------- búsqueda de planos y bocetos
@@ -614,7 +626,7 @@ def _informe_edicion(sesion, op, b, antes):
              for kid, k in b.cotas.items() if kid not in antes["cotas"]]
     if cotas:
         informe["dimensions"] = cotas
-    for clave, actuales, salida in (("curvas", b.curvas, "entities_deleted"),
+    for clave, actuales, salida in (("puntos", b.puntos, "points_deleted"), ("curvas", b.curvas, "entities_deleted"),
                                    ("restricciones", b.restricciones, "constraints_deleted"),
                                    ("cotas", b.cotas, "dimensions_deleted")):
         borradas = sorted(antes[clave] - set(actuales))
@@ -1010,6 +1022,9 @@ def info_boceto(sesion, op):
     if any(b.geo3d.values()):
         from .herramientas_boceto3d import info_3d
         info.update(info_3d(sesion, b, br))
+    # H131: un valor ilegible sale en null; sin aviso parecía una cota sin medida
+    if ilegibles := [d["name"] or str(d["id"]) for d in info["dimensions"] if d["value"] is None]:
+        sesion.avisar(f"No se pudo leer el valor de las cotas {', '.join(ilegibles)}: revisá su expresión (edit_dimension).")
     return info
 
 
@@ -1165,6 +1180,7 @@ def create_sketch(sesion, plane: str = "XY", name: str | None = None, body: str 
     else:
         ref, marco, cara, ref_cara = plano_o_cara(sesion, plane, body)
         ancla = None
+        _rechazar_ignorados("solo vale sobre una cara curva (cilindro o cono).", face_point=face_point is not None)
     nombre = name.strip() if name and name.strip() else nombre_nuevo(doc, "Boceto", OpBoceto)
     op = OpBoceto(doc.nuevo_id(), nombre, plano=ref, marco=marco, cara=ref_cara, ancla=ancla)
     doc.agregar(op)
@@ -1289,6 +1305,8 @@ def draw_rectangle(sesion, x1: float | None = None, y1: float | None = None, x2:
             raise error("INVALID_GEOMETRY", f"width y height tienen que ser distintos de cero (llegaron {width:g} y "
                         f"{height:g}).")
         if center_x is not None or center_y is not None:
+            _rechazar_ignorados("son de la forma de esquina y tamaño; con center_x/center_y no van.",
+                                origin_x=origin_x is not None, origin_y=origin_y is not None)
             cx, cy = center_x or 0.0, center_y or 0.0
             a, b_ = (cx - width / 2, cy - height / 2), (cx + width / 2, cy + height / 2)
         else:
@@ -1331,6 +1349,8 @@ def draw_circle(sesion, radius: float | None = None, center_x: float = 0.0, cent
                         construccion=construction, central=centerline, anclar=True)
     if radius is not None:
         raise error("INVALID_ARGUMENTS", f"kind={kind} no usa radius: el círculo sale de los puntos.")
+    _rechazar_ignorados(f"con kind={kind} el centro sale de points; son de kind=center_radius.",
+                        center_x=center_x != 0, center_y=center_y != 0)
     n = 2 if kind == "two_points" else 3
     if points is None or len(points) != n:
         raise error("INVALID_ARGUMENTS", f"kind={kind} necesita {n} puntos [x, y] en points.")
@@ -1436,8 +1456,13 @@ def create_polygon(sesion, sides: int = 6, radius: Expr | None = None, center_x:
     if kind == "edge":
         if edge_points is None or len(edge_points) != 3:
             raise error("INVALID_ARGUMENTS", "kind=edge necesita edge_points: los extremos A y B del lado y un punto del lado hacia donde crece.")
+        _rechazar_ignorados("con kind=edge el tamaño, el centro y el giro salen de edge_points.",
+                            radius=radius is not None, center_x=center_x != 0, center_y=center_y != 0,
+                            rotation=rotation != 0)
         return _dibujar(sesion, sketch, lambda b: _poligono_arista(b, sides, edge_points, construction, fully_constrained),
                         construccion=construction, central=centerline, anclar=True)
+    _rechazar_ignorados("es de kind=edge; con los demás van radius, center_x/center_y y rotation.",
+                        edge_points=edge_points is not None)
     if radius is None:
         raise error("INVALID_ARGUMENTS", "radius es obligatorio salvo con kind=edge.")
     expresion = texto_expr(radius)
@@ -1521,6 +1546,10 @@ def draw_spline(sesion, points: list[list[float]], spline_type: Literal["fit_poi
     tangent_end: extremo de la curva de partida, "start" o "end"; se ignora en una elipse cerrada. El solver puede ajustar los puntos libres para cumplir la tangencia.
     """
     _exigir_finitos(locals())
+    if spline_type == "fit_points" and degree != 5:          # B-463: se acepta, pero no en silencio (H106)
+        sesion.avisar("degree no se usa en la spline de ajuste (grado fijo 5): es de spline_type=control_points.")
+    _rechazar_ignorados("solo va con tangent_to (la curva de partida).",
+                        tangent_end=tangent_to is None and tangent_end != "end")
     if tangent_to is not None:
         if spline_type != "fit_points" or closed:
             raise error("INVALID_ARGUMENTS", "tangent_to requiere una spline de ajuste abierta (fit_points, closed=false).")
@@ -1621,7 +1650,8 @@ def add_constraint(sesion, sketch: str,
         sesion.avisar(aviso_tangencias_fuera(fuera))
     informe = _informe_edicion(sesion, nueva, b, antes)
     return {"sketch": informe["sketch"], "constraint": {"id": rid, "type": type, "entities": b.restricciones[rid].entidades},
-            "profiles": informe["profiles"], "dof": informe["dof"], "status": informe["status"]}
+            "profiles": informe["profiles"], "dof": informe["dof"], "status": informe["status"],
+            **{k: v for k, v in informe.items() if k.endswith("_deleted")}}     # H105: el «fijo» que reemplaza
 
 
 @herramienta("replace_constraint", "boceto",
@@ -1722,6 +1752,8 @@ def add_dimension(sesion, sketch: str,
     near: [x, y] en mm, solo en angle: el ángulo medido es el del cuadrante entre las dos rectas que contiene este punto; vacío = entre las líneas tal como se dibujaron.
     position: [x, y] en mm: donde queda la cota, como si se la arrastrara con el ratón (no cambia el valor; en una cota de ángulo también elige qué ángulo mide, como near); no se combina con offset ni text_offset; vacío = lo automático.
     """
+    if reference and value is not None:          # la ayuda dice que se ignora: se acepta, pero no en silencio (H106)
+        sesion.avisar("value no se usa con reference=true: la cota de referencia mide la geometría.")
     op, br = boceto_activo(sesion, sketch, derivados=False)
     nueva = op.copia()
     b = nueva.boceto
@@ -1882,7 +1914,10 @@ def find_underconstrained(sesion, sketch: str | None = None):
     """
     sketch: id o nombre del boceto; vacío = el último boceto del timeline.
     """
-    op, _br = boceto_activo(sesion, sketch, derivados=True)
+    op, br = boceto_activo(sesion, sketch, derivados=True)
+    if not br.solver.ok:                    # H28: con un conflicto el solver no determina nada y todo parecería libre
+        raise error("SKETCH_OVERCONSTRAINED", f"El boceto «{op.nombre}» tiene un conflicto: no se puede saber qué queda "
+                    "libre. Primero resolvé el conflicto (get_sketch › conflicts).")
     info = info_boceto(sesion, op)
     curvas = [{"id": e["id"], "type": e["type"]} for e in info["entities"] if e["state"] == "free"]
     puntos = [{"id": p["id"], "x": p["x"], "y": p["y"]} for p in info["points"] if p["state"] == "free"]
@@ -1891,10 +1926,10 @@ def find_underconstrained(sesion, sketch: str | None = None):
 
 
 @herramienta("compute_sketch", "boceto",
-             "Vuelve a analizar el boceto entero y devuelve el estado de restricción de cada entidad (Fusion: Compute "
-             "Sketch, en la Paleta de boceto): resuelve el boceto de nuevo desde sus restricciones y cotas actuales y "
-             "cuenta qué quedó fijo. `constrained` son las entidades que ya no se mueven, `free` las que sí, y "
-             "`dof` los grados de libertad que sobran. No cambia el boceto.")
+             "Vuelve a analizar el boceto entero (Fusion: Compute Sketch, en la Paleta de boceto): lo resuelve de "
+             "nuevo desde sus restricciones y cotas actuales y cuenta qué quedó fijo. `constrained` es cuántas "
+             "entidades ya no se mueven, `free` cuántas sí, y `dof` los grados de libertad que sobran; con un "
+             "conflicto las dos cuentas van en null. El estado de cada una: get_sketch (state). No cambia el boceto.")
 def compute_sketch(sesion, sketch: str | None = None):
     """
     sketch: id o nombre del boceto; vacío = el último boceto del timeline.
@@ -1907,7 +1942,7 @@ def compute_sketch(sesion, sketch: str | None = None):
     fijas = len(r.determinadas)
     estado = "over_constrained" if not r.ok else ("fully_constrained" if r.gdl == 0 else "under_constrained")
     return {"sketch": _paso(op), "ok": r.ok, "status": estado, "dof": r.gdl,
-            "constrained": fijas, "free": total - fijas, "message": r.descripcion()}
+            "constrained": fijas if r.ok else None, "free": total - fijas if r.ok else None, "message": r.descripcion()}
 
 
 # ---------------------------------------------------------------- sketch_from_spec
@@ -2326,6 +2361,12 @@ _TIPO_A_TEXTO = {"linea": "una línea", "circulo": "un círculo", "arco": "un ar
                  "punto": "un punto"}
 
 
+def _exigir_no_referencia(ids):
+    """H111: el origen y los ejes (ids ≤ 0) son de referencia: no cambian de tipo ni de propiedades."""
+    if any(isinstance(i, int) and i <= 0 for i in ids):
+        raise error("INVALID_GEOMETRY", "El origen y los ejes son de referencia: no se pueden cambiar.")
+
+
 def _curva(b, cid, tipos=None, que="la entidad"):
     """La curva `cid` del boceto, o ENTITY_NOT_FOUND / INVALID_GEOMETRY si no existe o no es de `tipos`."""
     c = b.curvas.get(cid) if isinstance(cid, int) and not isinstance(cid, bool) else None
@@ -2495,7 +2536,11 @@ def draw_blend_curve(sesion, entity1: int | str, entity2: int | str, point1: lis
             raise ErrorBoceto("La curva de fusión une curvas abiertas.")
         a, c = min(((a, c) for a in e1 for c in e2), key=lambda par: math.dist(b.coords(par[0]), b.coords(par[1])))
         b.curva_fusion(id1, p1 or b.coords(a), id2, p2 or b.coords(c), continuity)
-    return _dibujar(sesion, sketch, crear, sin_conflicto="La curva de fusión")
+    op = op_boceto(sesion, sketch)
+    perdidas = set(op.perdidas)
+    r = _dibujar(sesion, op.id, crear, sin_conflicto="La curva de fusión")
+    _exigir_vinculo_vivo(sesion, op.id, perdidas)
+    return r
 
 
 # ---------------------------------------------------------------- modificar: empalme, chaflán, recortar, desfase
@@ -2669,10 +2714,15 @@ def offset_sketch_curves(sesion, distance: Expr, entity: int | None = None, side
         raise error("INVALID_ARGUMENTS", "Pasá entity (una curva) o profile (un perfil), uno de los dos.")
     if profile is not None and side_x is not None:
         raise error("INVALID_ARGUMENTS", "Con profile el lado lo da el signo de distance: no pases side_x ni side_y.")
+    if direction != "two":
+        _rechazar_ignorados("solo va con direction=two.", distance2=distance2 is not None)
+    if profile is not None:
+        _rechazar_ignorados("son de entity; con profile se desfasan todos sus contornos a distancia constante.",
+                            chain=not chain, ellipse_result=ellipse_result != "oval")
     firma = None
     if profile is not None:
-        op = op_boceto(sesion, sketch)
-        firma = seleccionar_perfiles(boceto_resuelto(sesion, op), op, profile)[0].firma
+        op, br = boceto_activo(sesion, sketch, derivados=False)      # H104: suprimido = SKETCH_NOT_FOUND
+        firma = seleccionar_perfiles(br, op, profile)[0].firma
     if (side_x is None) != (side_y is None):
         raise error("INVALID_ARGUMENTS", "Pasá side_x y side_y juntos, o ninguno de los dos.")
     if direction == "two" and distance2 is None:
@@ -2731,7 +2781,8 @@ def release_offset(sesion, entity: int, keep_dimension: bool = False, sketch: st
              "construcción que se puede acotar; con angle, length y curvature), edit_handle, deactivate_handle, "
              "open / close (solo la de ajuste), insert_point (punto de ajuste sobre la curva o punto de control sin "
              "cambiar la forma, cerca de x, y) y set_degree (3 o 5, solo la de puntos de control). Las manijas van "
-             "en splines de ajuste abiertas. El peine de curvatura: get_spline_curvature.", modifica=True)
+             "en splines de ajuste abiertas; con Simetría entre dos splines, la manija se activa, edita y quita en "
+             "las dos. El peine de curvatura: get_spline_curvature.", modifica=True)
 def edit_sketch_spline(sesion, entity: int,
                        action: Literal["activate_handle", "edit_handle", "deactivate_handle", "open", "close",
                                        "insert_point", "set_degree"],
@@ -2760,6 +2811,12 @@ def edit_sketch_spline(sesion, entity: int,
     if action == "set_degree" and degree is None:
         raise error("INVALID_ARGUMENTS", "set_degree necesita degree (3 o 5).")
 
+    usa = {"activate_handle": ("point", "angle", "length", "curvature"),
+           "edit_handle": ("point", "angle", "length", "curvature"), "deactivate_handle": ("point",),
+           "insert_point": ("x", "y"), "set_degree": ("degree",)}.get(action, ())
+    _rechazar_ignorados(f"action={action} no lo usa" + (f" (usa {', '.join(usa)})." if usa else ": no lleva más datos."),
+                        **{k: v is not None and k not in usa for k, v in (("point", point), ("angle", angle),
+                           ("length", length), ("curvature", curvature), ("x", x), ("y", y), ("degree", degree))})
     def editar(b):
         _curva(b, entity, ("spline",))
         if action == "activate_handle":
@@ -2933,6 +2990,10 @@ def sketch_rectangular_pattern(sesion, entities: list[int], count1: int, distanc
     """
     _exigir_finitos(locals())
     _exigir_supresion(suppress)
+    _rechazar_ignorados("la dirección la da la línea: pasá el ángulo o la línea, no los dos.",
+                        angle=direction1_line is not None and angle != 0
+                        and (count2 == 1 or angle2 is not None or direction2_line is not None),
+                        angle2=direction2_line is not None and angle2 is not None)
     expr1, distance1 = _valor_expr(sesion, distance1)
     expr2, distance2 = _valor_expr(sesion, distance2)
     expr_ang, angle = _valor_expr(sesion, angle, ANGULO)
@@ -2983,6 +3044,9 @@ def sketch_circular_pattern(sesion, entities: list[int], count: int, center_x: f
     suppress: índices de las copias que no se crean (get_sketch › patterns las lista).
     """
     _exigir_finitos(locals())
+    if center_point is not None:
+        _rechazar_ignorados("con center_point el centro es ese punto: no van.", center_x=center_x != 0,
+                            center_y=center_y != 0)
     expresion, total_angle = _valor_expr(sesion, total_angle, ANGULO)
     _exigir_patron("circular", {"cantidad": count, "angulo_total": total_angle})
     _exigir_supresion(suppress, count - 1)
@@ -3061,6 +3125,10 @@ def edit_sketch_pattern(sesion, pattern: int, count1: int | None = None, distanc
             for linea in (direction1_line, direction2_line):
                 if linea is not None:
                     _curva(b, linea, ("linea",), "la dirección")
+            _rechazar_ignorados("la dirección la da la línea: pasá el ángulo o la línea, no los dos.",
+                                angle=direction1_line is not None and angle is not None
+                                and (n2 == 1 or angle2 is not None or direction2_line is not None),
+                                angle2=direction2_line is not None and angle2 is not None)
             cambios = {"cantidad1": n1, "cantidad2": n2}
             if distance1 is not None:
                 expresiones["distancia1"], cambios["distancia1"] = _valor_expr(sesion, distance1)
@@ -3101,6 +3169,8 @@ def edit_sketch_pattern(sesion, pattern: int, count1: int | None = None, distanc
             if symmetric is not None:
                 cambios["simetrico"] = symmetric
             if center_point is not None:
+                _rechazar_ignorados("con center_point el centro es ese punto: no van.",
+                                    center_x=center_x is not None, center_y=center_y is not None)
                 if center_point not in b.puntos:
                     raise error("ENTITY_NOT_FOUND", f"center_point {center_point} no es un punto del boceto.")
                 cambios["centro"] = int(center_point)
@@ -3243,10 +3313,20 @@ def _sumar_proyecciones(sesion, op, tandas):
         return {"sketch": _paso(op), "result": "unchanged", "entities": [], "points": [], "reused": plan["reusadas"]}, \
             [None] * len(tandas)
     ids = []
+    perdidas = set(op.perdidas)
     r = _dibujar(sesion, op.id, lambda copia: ids.extend(_sumar_proyeccion(copia, *t) for t in tandas))
+    _exigir_vinculo_vivo(sesion, op.id, perdidas)
     r["result"] = "created" if plan["curvas"] or plan["puntos"] else "reused"
     r["reused"] = plan["reusadas"]
     return r, ids
+
+
+def _exigir_vinculo_vivo(sesion, op_id, perdidas):
+    """H120: lo vinculado a un cuerpo que se crea o cambia después del boceto se pierde en el mismo recálculo."""
+    if set(op_boceto(sesion, op_id).perdidas) - perdidas:
+        raise error("INVALID_ARGUMENTS", "Eso es de un cuerpo que se crea o cambia después del boceto en el timeline: "
+                    "el vínculo quedaría perdido. Elegí algo que exista antes del boceto, o usá link=false (queda "
+                    "congelado).")
 
 
 def _sumar_proyeccion(b, prims, puntos, construccion, link, datos):
@@ -3377,6 +3457,10 @@ def manage_lost_projections(sesion, action: Literal["relink", "break", "delete"]
     sketch: id o nombre del boceto; vacío = el último boceto del timeline.
     """
     op = op_boceto(sesion, sketch)
+    if action != "relink":
+        _rechazar_ignorados(f"action={action} no elige geometría nueva: son de action=relink.",
+                            edges=bool(edges), faces=bool(faces), bodies=bool(bodies), vertices=bool(vertices),
+                            references=bool(references), body=bool(body))
     if action == "relink":
         if projection is None:
             raise error("INVALID_ARGUMENTS", "relink necesita projection (el id de la proyección a vincular).")
@@ -3396,6 +3480,9 @@ def manage_lost_projections(sesion, action: Literal["relink", "break", "delete"]
     ids = _proyecciones_a_tratar(op, projection)
     if not ids:
         raise error("INVALID_ARGUMENTS", "El boceto no tiene proyecciones perdidas.")
+    if projection is not None and projection not in op.perdidas:      # H108: acá solo se tocan las perdidas
+        raise error("INVALID_ARGUMENTS", f"La proyección {projection} no está perdida: para soltarla del modelo usá "
+                    "break_projection_link; para borrar su geometría, delete_sketch_entities.")
     accion = (lambda b, i: b.romper_vinculo(i)) if action == "break" else (lambda b, i: b.eliminar_proyeccion(i))
     return _dibujar(sesion, sketch, lambda b: [accion(b, i) for i in ids])
 
@@ -3414,6 +3501,7 @@ def set_line_type(sesion, entities: list[int], line_type: Literal["normal", "con
     def cambiar(b):
         if not entities:
             raise error("INVALID_ARGUMENTS", "entities está vacía: pasá ids de curvas (get_sketch).")
+        _exigir_no_referencia(entities)
         for i in entities:
             c = _curva(b, i)
             if line_type == "centerline" and isinstance(c, Texto):

@@ -232,12 +232,14 @@ class _Proyeccion:
         H-77). `infinitas`: las líneas de ejes o planos de la selección nueva (ver `derivar_proyeccion`); None = las
         que tenía."""
         r = self._proyeccion(pid)
+        antes = dict(r)
         if infinitas is not None:
             r["infinitas"] = dict(infinitas)
-        r["refs"], viejas = copy.deepcopy(refs), r["refs"]
+        r["refs"] = copy.deepcopy(refs)
         if not self.reproyectar(r, primitivas, puntos):
             if r["modo"] != "silueta":
-                r["refs"] = viejas
+                r.clear()
+                r.update(antes)      # H103: las refs y las líneas infinitas de antes
                 raise ErrorBoceto("La proyección cambió: rompé el vínculo.")
             self.rehacer_proyeccion(r, primitivas, puntos)        # H-77: una silueta se rehace con lo nuevo
 

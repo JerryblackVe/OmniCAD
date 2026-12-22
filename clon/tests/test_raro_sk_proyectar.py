@@ -14,9 +14,9 @@ from omnicad.api import Sesion, llamar
 def _hacer_sesion_con_cuerpos():
     """Crea una sesión con un boceto y un cuerpo para poder proyectar."""
     s = Sesion()
-    r = llamar(s, "create_sketch", {"plane": "XY"})
-    assert r["ok"], r
     r = llamar(s, "create_box", {"length": 20, "width": 20, "height": 20})
+    assert r["ok"], r
+    r = llamar(s, "create_sketch", {"plane": "XY"})          # H120: solo se proyecta lo anterior al boceto
     assert r["ok"], r
     return s
 

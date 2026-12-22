@@ -29,7 +29,8 @@ def test_b393_proyectar_superficie_conserva_el_cuerpo():
     assert area == pytest.approx(2 * math.pi * 20 * 10)
 
     paso = pasos[-1]
-    resultado = api.llamar(sesion, paso["tool"], paso["args"])
+    # H120: la superficie es posterior al boceto, así que solo se puede proyectar sin vínculo
+    resultado = api.llamar(sesion, paso["tool"], {**paso["args"], "link": False})
     assert resultado["ok"] and resultado["result"]["entities"], resultado
     despues = sesion.cuerpo("op2.c1").forma
     assert revision._autointersecciones_seguras(despues, 1, 5.0)[0] == cruces

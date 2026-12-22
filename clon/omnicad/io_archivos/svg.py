@@ -329,6 +329,7 @@ def _recorrer(ruta, con_formas=False, omitido=None):
     ids = {n.get("id"): n for n in raiz.iter() if n.get("id")}
     if omitido is not None:
         omitido["textos"] = []
+        omitido["imagenes"] = []
         omitido["css"] = (any(ns(n.tag) == "style" and "{" in (n.text or "") for n in raiz.iter())
                           and any(n.get("class") for n in raiz.iter()))
     # escala del documento: width/height con unidades + viewBox
@@ -417,6 +418,9 @@ def _recorrer(ruta, con_formas=False, omitido=None):
         elif t in ("text", "flowRoot"):
             if omitido is not None and color is not None and not (relleno_transparente and not trazo_visible):
                 omitido["textos"].append((capa, color))
+        elif t == "image":
+            if omitido is not None:
+                omitido["imagenes"].append(capa)
         elif t == "path":
             prims = _path(nodo.get("d"))
         elif t == "line":
@@ -479,6 +483,9 @@ def leer_svg(ruta, capas=None, colores=None):
     n = sum(elegido(*t) for t in omitido["textos"])
     if n:
         frases.append(f"No se pudo traer del SVG: {n} texto{'s' * (n > 1)} (convertilos a trazados antes de exportar).")
+    n = sum(capas is None or any(g.casefold() in capas for g in capa) for capa in omitido["imagenes"])
+    if n:                       # una foto no tiene color de trazo: solo la filtra la capa
+        frases.append(f"No se pudo traer del SVG: {n} imagen{'es' * (n > 1)} (para calcar una foto: trace_image).")
     if omitido["css"]:
         frases.append("No se leen los estilos por clase (CSS) del SVG: revisá colores y partes ocultas.")
     aviso = " ".join(frases)

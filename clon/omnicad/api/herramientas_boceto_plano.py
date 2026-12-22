@@ -21,7 +21,7 @@ def redefine_sketch_plane(sesion, sketch: str, plane: str, body: str | None = No
     # el id de find_faces solo vale hasta el próximo cambio del documento: la cara se resuelve ahora, antes de reemplazar
     elem = sl.elegir_uno(sesion, plane, "cara", body)[1] if cara else None
     nueva = op.copia()
-    nueva.p.update(plano=ref, marco=marco, cara=ref_cara, desplazamiento="0")
+    nueva.p.update(plano=ref, marco=marco, cara=ref_cara, desplazamiento="0", ancla=None)     # H119: era de la cara curva
     indice = sesion.doc.indice(op.id)
     anteriores = {o.id for o in sesion.doc.operaciones[:indice]}
     if not nueva.dependencias() <= anteriores:
