@@ -686,7 +686,7 @@ def rayo_contra_cuerpos(doc, rayo):
     """SDK 1.81 · Dónde toca el `rayo` (`detalle["rayo"]`: [origen, dirección] en mm) el primer cuerpo del diseño de `doc`:
     `{"punto": [x, y, z], "cuerpo": id, "distancia": mm, "normal": [x, y, z]}`, o None si no toca ninguno. Sirve para poner un trazo del mouse
     a la profundidad del cuerpo que hay bajo el cursor. Mira todos los cuerpos del diseño (también los ocultos).
-    SDK 1.83: además `"normal": [x, y, z]`, la normal unitaria de la cara tocada en el punto (hacia afuera del material;
+    SDK 1.85: además `"normal": [x, y, z]`, la normal unitaria de la cara tocada en el punto (hacia afuera del material;
     si no se puede evaluar, la opuesta a la dirección del rayo). Sirve para proyectar un trazo en el plano de esa cara."""
     from .nucleo import construccion
     try:
