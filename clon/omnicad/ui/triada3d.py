@@ -454,8 +454,12 @@ class Interaccion3D(QObject):
         elif k in (Qt.Key_Return, Qt.Key_Enter) and self.herramienta == "spline":
             self._terminar_spline()
         elif k in (Qt.Key_Delete, Qt.Key_Backspace) and self._borrar_elegido():
-            self.dibujar()
-            return not self.modo.lienzo.seleccion       # lo 2D que también se ve elegido lo borra el lienzo
+            lz = self.modo.lienzo
+            if lz.seleccion:                            # lo 2D que también se ve elegido: con lo 3D, un solo Deshacer
+                foto = lz.historial[-1]                 # la que tomó el borrado 3D
+                lz.borrar_seleccion()
+                if lz.historial[-1] is not foto:
+                    lz.historial.pop()
         elif k == Qt.Key_Alt:
             self.triada.ciclar_plano()
         else:

@@ -866,6 +866,10 @@ def test_h24_si_se_ven_elegidas_las_dos_se_borran_las_dos(ventana):
     _tecla(m.lienzo, Qt.Key_A, Qt.ControlModifier)     # además, todo lo 2D
     _tecla(m.lienzo, Qt.Key_Delete)
     assert not _curvas3d(m) and otra not in m.boceto.curvas
+    m.lienzo.deshacer()                                # lo 3D y lo 2D vuelven juntos
+    assert len(_curvas3d(m)) == 1 and otra in m.boceto.curvas
+    m.lienzo.rehacer()
+    assert not _curvas3d(m) and otra not in m.boceto.curvas
 
 
 @pytest.mark.parametrize("eje", [0, 1])
