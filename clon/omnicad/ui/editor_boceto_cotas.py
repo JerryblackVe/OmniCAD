@@ -1,6 +1,6 @@
 """LienzoCotasMixin: métodos del lienzo por tema."""
 
-from .campo_medida import en_pantalla, literal
+from .campo_medida import literal
 from .editor_boceto_comun import (
     ANGULARES,
     ANGULO,
@@ -791,15 +791,14 @@ class LienzoCotasMixin:
                 self._angulo_contra_x(lineas[-1], bloqueos)
             centros = [self.b.curvas[k].centro for k in arcos]      # las tapas tienen centro propio; los dos arcos del
             tapa = next(k for k in arcos if centros.count(self.b.curvas[k].centro) == 1)   # recorrido lo comparten
-            if "ancho" in texto:
-                cota("diametro", [tapa], texto["ancho"])
+            total = h == "ranura_total" and "largo" in texto and bool(lineas)
+            if "ancho" in texto or total:       # el largo total cita al ancho: sin su cota no se puede conservar (H71)
+                ancho = cota("diametro", [tapa], texto.get("ancho") or f"{2 * self.b.radio(tapa):.10g}")
             if "largo" in texto and lineas:
                 largo = texto["largo"]
-                if h == "ranura_total":                    # la cota va entre centros: largo total − ancho
-                    ancho = texto.get("ancho") or en_pantalla(formato.numero(2 * self.b.radio(tapa)))
-                    n, m = literal(largo), literal(ancho)
-                    largo = (f"({largo}) - ({ancho})" if n is None or m is None or n[1] != m[1] else
-                             f"{n[0] - m[0]:.10g}{n[1]}" if n[1] else formato.numero(n[0] - m[0]))
+                if total:                           # la cota va entre centros: largo total − la cota del ancho
+                    nombre = self.b.cotas[ancho].nombre = self._nombre_libre()
+                    largo = f"({largo}) - {nombre}"
                 cota("distancia", [lineas[-1]], largo)      # el eje de construcción, entre los centros
 
     def _cota_barrido(self, arco, texto, valor):

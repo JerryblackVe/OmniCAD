@@ -90,6 +90,50 @@ def test_h68_enter_con_la_caja_vacia_no_crea_con_el_valor_del_mouse(ventana, her
     assert not lz.b.curvas and lz.entrada is not None and _rojas(lz) == [0] and "Expresión vacía." in dichos
 
 
+# ------------------------------------------------------------ H71: la ranura total conserva el largo total
+def _largo_total(lz):
+    eje = next(c for c in _curvas(lz, "linea") if c.construccion)
+    (tapa,) = _cotas(lz, "diametro")
+    return math.dist(lz.b.coords(eje.p1), lz.b.coords(eje.p2)) + lz.b.medir(tapa), tapa
+
+
+@pytest.mark.parametrize("ancho", ["8", ""])
+def test_h71_al_cambiar_el_ancho_el_largo_total_queda(ventana, ancho):
+    lz = _boceto(ventana, "ranura_total")
+    _clic(lz, -20, 0)
+    lz.cursor = (20, 0)
+    _teclear(lz, "1 in")
+    _enter(lz)
+    if ancho:
+        lz.cursor = (0, 4)
+        _teclear(lz, ancho)
+        _enter(lz)
+    else:
+        _clic(lz, 0, 4)
+    total, tapa = _largo_total(lz)
+    assert total == pytest.approx(25.4, abs=1e-6)
+    lz.editar_cota(tapa.id, rep._px(lz, 0, 4).toPointF())
+    rep._escribir(lz, "5")
+    _enter(lz)
+    total, tapa = _largo_total(lz)
+    assert lz.b.medir(tapa) == pytest.approx(5.0, abs=1e-6) and total == pytest.approx(25.4, abs=1e-6)
+
+
+def test_h71_en_pulgadas_el_largo_total_queda(ventana):
+    ventana.doc.fijar_unidades(longitud="in")
+    try:
+        lz = _boceto(ventana, "ranura_total")
+        _clic(lz, -20, 0)
+        lz.cursor = (20, 0)
+        _teclear(lz, "1")
+        _enter(lz)
+        _clic(lz, 0, 4)
+        total, _tapa = _largo_total(lz)
+        assert total == pytest.approx(25.4, abs=1e-6) and lz.resultado.ok
+    finally:
+        ventana.doc.fijar_unidades(longitud="mm")
+
+
 # ------------------------------------------------------------ H72: una elipse muy chica no «choca»
 def test_h72_una_elipse_muy_chica_no_dice_que_choca(ventana):
     lz = _boceto(ventana, "elipse")
