@@ -375,3 +375,12 @@ def test_h89_terminar_mientras_se_elige_el_punto_no_reabre_el_cuadro(ventana, mo
     monkeypatch.setattr(DialogoAutoRestringir, "exec", cuadro)
     assert lz.auto_restringir_dialogo() == []
     assert abiertos == [True] and not ventana.modo_boceto.activo
+
+
+# ------------------------------------------------------------ H90: un arco tangente recto avisa
+def test_h90_el_arco_tangente_alineado_avisa(ventana):
+    lz = _boceto(ventana, "arco_tangente", lambda b: b.agregar_linea((-20, 0), (0, 0)))
+    dichos = _mensajes(lz)
+    _clic(lz, 0, 0)
+    _clic(lz, 15, 0)
+    assert len(lz.b.curvas) == 1 and any("recto" in m for m in dichos), dichos

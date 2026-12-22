@@ -282,6 +282,7 @@ class LienzoCrearMixin:
         p, salida = self.b._salida_extremo(linea, pid)
         geometria = centro_arco_tangente(p, (p[0] - salida[0], p[1] - salida[1]), xyf)
         if geometria is None:
+            self.mensaje.emit("El arco saldría recto: hacé clic fuera de la línea.")     # H90
             return None
         nuevo = {}
 
@@ -624,8 +625,7 @@ class LienzoCrearMixin:
                     self.clics = []
             elif len(c) == 2:
                 pid = c[0][0]
-                self._crear_arco_tangente(pid, self._curvas_con_extremo(pid)[0], c[1])
-                self.clics = []
+                self._fin_clics(self._crear_arco_tangente(pid, self._curvas_con_extremo(pid)[0], c[1]) is not None)
         elif h in ("poligono_inscrito", "poligono_circunscrito") and len(c) == 2:
             (pc, ce), (_, v) = c
             tipo = "inscrito" if h == "poligono_inscrito" else "circunscrito"
