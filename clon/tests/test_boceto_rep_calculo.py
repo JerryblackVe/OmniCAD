@@ -865,7 +865,7 @@ def test_h76_archivo_con_una_curva_sin_su_punto():
     datos["puntos"].pop(0)
     leido = Boceto.desde_dict(datos)
     assert list(leido.curvas) == [otra]
-    assert leido.tomar_avisos() == ["Curvas sin punto en el archivo, descartadas: 1."]
+    assert leido.tomar_avisos() == ["Archivo dañado, curvas quitadas: 1. Redibujalas."]
     assert resolver(leido, {}).ok and len(leido.geometria()) == 1
 
 
@@ -1003,7 +1003,7 @@ def test_h76_el_boceto_del_proyecto_avisa_la_curva_descartada():
     datos["puntos"].pop(0)
     op.boceto = Boceto.desde_dict(datos)          # como al abrir el archivo
     s.doc.recalcular()
-    assert any("descartadas: 1." in str(r.mensaje) for r in s.doc.resultados)
+    assert any(str(r.mensaje) == f"{op.nombre}: Archivo dañado, curvas quitadas: 1. Redibujalas." for r in s.doc.resultados)
 
 
 # ------------------------------------------------------------ Desfase de un objeto vectorial movido (familia de B-1680)
