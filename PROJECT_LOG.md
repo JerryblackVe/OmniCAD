@@ -18,6 +18,12 @@
 - **2026-12-22 · B-1057 cerrada.** Cerrar una ventana re-encendía el GC y un hilo destruía objetos de Qt; ahora queda en `ui/basura.py`. Antes→después: lista 15 0/4→10/10, puente MCP 4/8→8/8, b608 estrés 4/6→12/12, b608 40/40. Sin verificar: Windows, noche.
 - **2026-12-22 · B-1863.** El hijo que lee STEP/IGES se corta solo a los 60 s + 3 s/MB (`intercambio._con_plazo`; válidos medidos 0,23-0,35 s/MB). `test_b1863_lector_colgado.py` 6 OK. Sin guarda la lectura en el proceso de la app tras el ensayo. Sin medir en Windows.
 - **2026-12-22 · B-1880.** El hijo muere con el padre aun sin soltar el GIL: `aislado.atarse_al_padre` (Linux: SIGKILL por la tubería de salida; Windows: espera del sistema, sin probar). `test_b396_trabajador_huerfano.py` 5 OK (4 rojos antes). La fila vive en VEL-1/VEL-2: borrarla al integrar.
+- **2026-12-23 · Traspaso VEL-4/VEL-5.** VEL-4 cerrado en `item/VEL-4` (cc69c534), sin push ni merge a main; B-475 queda Parcial (medir en Windows).
+  VEL-5 = B-1592, sin empezar: `worktree_item.sh crear VEL-5` y `git merge item/VEL-4` (bugs.md y PROJECT_LOG chocan: recontar el encabezado).
+  Leído: sacar `datos_cuerpo` no alcanza; los hilos retienen la ventana también por `doc` (`_oyentes`), `cortar` (`self._espera`) y `fabricar`.
+  Idea sin probar: que el hilo de Qt guarde el `target` y lo suelte al terminar (registro en `ui/basura.py`, podado por su reloj).
+  Test que falta: un hilo con la última referencia a un QWidget no lo destruye fuera del hilo de Qt; vaciar `PERMITIDOS` de `test_b1591`.
+- **2026-12-23 · B-475 (VEL-4, Parcial).** La caja del asa ya no pierde lo tecleado (salir, Aceptar, «1» como atajo, «15»→«5»). Previa en Oracle 0,05–0,7 s; falta medir Windows. `test_b475_caja_no_pierde_lo_tecleado.py`; B-1881 unido a B-961.
 - **2026-12-22 · Boceto H8/H9.** La cota de ancho de la ranura de arco va en la tapa; con una figura a medias las letras van a la medida. `test_boceto_reparacion.py::test_h8_*` y `test_h9_*`; ruff OK.
 - **2026-12-22 · Traspaso SOLIDO-10 a 12.** `item/SOLIDO-10` cerrado (B-986, B-989). Faltan SOLIDO-11 (B-1804) y SOLIDO-12 (B-1803, caso en `corpus_caza`). Arial: core fonts + cabextract en scratchpad, `OMNICAD_FUENTES`. Rojos previos: B-1673, B-1810, B-1860.
 - **2026-12-22 · SOLIDO-10.** B-986: booleanas de la banda con fuzzy 1e-5 (extremo a 5e-7 mm de la pared). B-989: `sin_perder_validez` y tolerancias de la huella en 1e-12. `test_b986_aleta.py`, `test_b503_arroba.py` (Arial 2.82 de core fonts en scratchpad). Alta P-581.
@@ -3054,6 +3060,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 ## Lecciones aprendidas
 - [2026-12-22] El teselador de OpenCascade desempata diagonales y orden según el ruido de las coordenadas: nada aleatorio puede depender del índice de un triángulo sin fijarlo antes. · Evidencia: `test_celosias.py::test_b1803_*`.
 - [2026-12-22] Antes de acelerar un rechazo del kernel, comprobar que la operación sea de verdad imposible: el «se cruza sola» a 1 mm salía en una lámina cuyo desfase existe (radio mínimo 8,4 mm). · Evidencia: `clon/tests/test_b1780_desfase_banda.py`.
+- [2026-12-23] Probar lo tecleado en la caja del asa saliendo SIN Enter y empezando desde la vista: un dígito puede ser un atajo global. · Evidencia: `test_b475_caja_no_pierde_lo_tecleado.py`.
 - [2026-12-22] Un test salteado en el servidor no es verde: los que piden Arial o Windows se corren en la PC antes de integrar. · Evidencia: test_texto_curva y test_texto_vectores en rojo tras BOCETO-REP-2 (ed6c49de).
 - [2026-12-22] Cambio de teselado: comparar captura antes/después al 100 % antes de integrar; contar triángulos no ve el moteado. · Evidencia: B-1610, `b1610_antes_vs_ahora_100.png`.
 - [2026-12-22] Para medir «antes» en la ventana, correr la copia de `git archive` con `OMNICAD_CODIGO`: un monkeypatch no llega al proceso aparte y la comparación da idéntica. · Evidencia: `evidencias/reportes_pc/2026-12-22_tanda7/b1610.py`.

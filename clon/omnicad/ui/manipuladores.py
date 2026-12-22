@@ -25,7 +25,7 @@ import re
 import numpy as np
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, Qt, QTimer
 from PySide6.QtGui import QKeyEvent, QPolygonF
-from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QLineEdit, QMenu, QToolTip, QWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QLineEdit, QMenu, QSpinBox, QToolTip, QWidget
 from shiboken6 import isValid
 
 from ..timeline.parametros import ANGULO, ESCALAR, LONGITUD
@@ -1877,7 +1877,8 @@ class CajaValor(QLineEdit):
 
     def focusInEvent(self, e):
         super().focusInEvent(e)
-        QTimer.singleShot(0, lambda: isValid(self) and self.selectAll())   # P-489/B-1202: el texto queda listo para reemplazarlo
+        # P-489/B-1202: el texto queda listo para reemplazarlo. B-475: si ya se tecleó algo, no (el «15» quedaba en «5»)
+        QTimer.singleShot(0, lambda: isValid(self) and not self.isModified() and self.selectAll())
 
     def focusNextPrevChild(self, siguiente):
         """P-489: Tab aplica el valor y pasa al campo siguiente (X→Y→Z) con su texto seleccionado, como Fusion."""
@@ -1892,6 +1893,9 @@ class CajaValor(QLineEdit):
 
     def focusOutEvent(self, e):
         super().focusOutEvent(e)
+        if e.reason() in (Qt.PopupFocusReason, Qt.ActiveWindowFocusReason):
+            return                  # «⋮», sugerencias o Alt+Tab: se vuelve a la misma caja con lo tecleado
+        self.gestor.confirmar_caja(self)
         self.gestor.sincronizar_cajas()
 
 
@@ -2222,10 +2226,11 @@ class GestorManipuladores(QObject):
                     caja.setAlignment(Qt.AlignCenter)
             caja.punto = np.asarray(punto, float)
             caja.manipulador = manipulador
-            # B-550: el foco solo protege una edición pendiente, no una cota antigua.
+            # B-550/B-475: se protege lo tecleado sin aplicar, con o sin el foco (Alt+Tab mientras calcula). Salir de la
+            # caja lo aplica, así que una cota antigua nunca queda marcada como pendiente.
             profundidad_agujero = self.comando.CLAVE == "agujero" and clave == "profundidad"
             # B-1302: la caja con el foco sin nada tecleado (el anillo de Girar nace enfocado) también sigue al valor
-            if not caja.hasFocus() or not caja.isModified() or (profundidad_agujero and self.arrastrando):
+            if not caja.isModified() or (profundidad_agujero and self.arrastrando):
                 texto = self.texto_caja(caja)
                 if caja.text() != texto:
                     foco = caja.hasFocus()
@@ -2421,11 +2426,28 @@ class GestorManipuladores(QObject):
         if re.fullmatch(r"[+-]?\d+(?:[.,]\d+)?", texto) and self.tipo(caja.clave) in (LONGITUD, ANGULO):
             texto += " deg" if self.tipo(caja.clave) == ANGULO else " mm"      # B-405: «0» y el «0 mm» del campo se ven igual
         recordar_valor(self.tipo(caja.clave), texto)
-        self.panel.set_valor(caja.clave, texto)
+        caja.setModified(False)              # B-475: ya está en el campo; salir de la caja no lo vuelve a aplicar
+        entera = isinstance(getattr(self.panel, "widgets", {}).get(caja.clave), QSpinBox)
+        self.panel.set_valor(caja.clave, round(valor) if entera else texto)      # «2*3» en una cantidad: 6 (antes, excepción)
         if self.comando.CLAVE == "agujero" and caja.clave == "profundidad":
             caja.setText(self.texto_caja(caja))
         caja.selectAll()
         return True
+
+    def confirmar_caja(self, caja):
+        """B-475: lo tecleado no se pierde al salir de la caja ni al Aceptar: va al campo como si se hubiera escrito ahí."""
+        if self._cerrado or self._sincronizando or getattr(self.panel, "cerrando", False) or not caja.isModified():
+            return
+        if self.aplicar_caja(caja):
+            return
+        caja.setModified(False)                  # no se entiende: el campo de texto lo dice y apaga Aceptar
+        if isinstance(getattr(self.panel, "widgets", {}).get(caja.clave), QLineEdit):
+            self.panel.set_valor(caja.clave, caja.text().strip())
+
+    def confirmar_cajas(self):
+        for caja in list(self.cajas.values()):
+            if isValid(caja):
+                self.confirmar_caja(caja)
 
     # ------------------------------------------------------------ ratón
     def _tocado(self, pos):
@@ -2643,8 +2665,12 @@ class GestorManipuladores(QObject):
             return self._filtrar_trazo(e, t)
         if not self.manips and self._arrastre is None:
             return False
-        if t == QEvent.KeyPress and self.cajas and not e.modifiers() & (Qt.ControlModifier | Qt.AltModifier) \
-                and e.text() and e.text() in "0123456789-+.,":
+        if t in (QEvent.ShortcutOverride, QEvent.KeyPress) and e.text() and e.text() in "0123456789-+.,"\
+                and not e.modifiers() & (Qt.ControlModifier | Qt.AltModifier)\
+                and any(not c.isHidden() for c in self.cajas.values()):
+            if t == QEvent.ShortcutOverride:              # B-475: «1» es también un atajo y le ganaba a la caja
+                e.accept()
+                return True
             self.enfocar_caja(forzar=True)               # B-468: teclear un número con el teclado en la vista entra en la caja
             caja = QApplication.focusWidget()
             if isinstance(caja, CajaValor):
