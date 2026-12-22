@@ -5,11 +5,12 @@ Los números H son los de `docs/auditorias/reparacion_boceto_2026-12.md`."""
 import math
 import random
 import time
+from unittest.mock import patch
 
 import pytest
 
 from omnicad import api
-from omnicad.restricciones import Boceto, auto_restringir, boceto3d, objetos, resolver
+from omnicad.restricciones import Boceto, auto_restringir, boceto3d, objetos, resolver, solver
 from omnicad.restricciones.solver import grados_de_libertad, restricciones_redundantes
 from omnicad.restricciones.boceto import ErrorBoceto, Linea, Texto, intersecciones
 
@@ -555,3 +556,16 @@ def test_h38_punto_sobre_linea_3d(largo):
         punto = boceto3d.agregar_punto(b, tuple(.3 * x + r.uniform(-1, 1) * largo / 100 for x in u), unir=False)
         boceto3d.agregar_restriccion(b, "coincidente", [punto, linea])
         assert boceto3d.resolver(b, {}).gdl == 7
+
+
+# ------------------------------------------------------------ H56: el jacobiano no evalúa dos veces los términos en x
+def test_h56_el_jacobiano_no_repite_los_residuos():
+    b = Boceto()
+    linea = b.agregar_linea((0, 0), (10, 1))
+    b.agregar_restriccion("horizontal", [linea])
+    b.agregar_cota("distancia", [linea], "10")
+    sis = solver._Sistema(b, {k: 10.0 for k in b.cotas})
+    sis._cinta = None                                     # la cinta de Rust va por otro camino
+    with patch.object(sis, "residuos", wraps=sis.residuos) as residuos:
+        solver._jacobiano(sis, sis.x0)
+    assert residuos.call_count == 0
