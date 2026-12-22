@@ -199,6 +199,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Restringir automáticamente:** ya no iguala medidas distintas.
 - **Splines con Simetría:** insertar un punto, abrir, cerrar o cambiar el grado avisa en vez de romper la relación.
 - **Agentes, bocetos:** recortar, partir y el arco tangente aceptan el punto redondeado que devuelve la API; crear un boceto por descripción rechaza los datos que no usa en vez de ignorarlos.
+- **Texto y SVG › herramientas sobre las caras:** con algunas fuentes (como Arsenal SC) o dibujos SVG, «Cara de desfase» y la selección en cadena ya no fallan con un mensaje en inglés.
 - **Reconocer funciones › rehacer:** en piezas con miles de caras (por ejemplo una Voronoi) termina mucho antes: en una de 2.400 caras, de 403 a 76 segundos.
 - **Voronoi orgánico y celosía de relleno:** la misma pieza da la misma celosía esté donde esté. Al recalcular un proyecto anterior, las celdas pueden quedar repartidas de otra forma.
 - **Vista 3D › tubos y bobinas:** la tapa de un extremo ya no se dibuja al revés.

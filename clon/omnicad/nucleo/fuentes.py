@@ -498,6 +498,20 @@ def _tabla_kern(f):
     return kern
 
 
+def polos_con_tangente(polos):
+    """Polos de una Bézier / B-spline sin el segundo (o el penúltimo) encima de su extremo: ahí la derivada es cero y
+    OCC no saca la tangente del sólido («gp_Vec::Normalize()», B-1861: la «@» de Arsenal SC). En una cuadrática, el
+    punto medio da la misma recta; en las demás el polo se corre una diezmilésima hacia el siguiente distinto."""
+    p = [tuple(q) for q in polos]
+    if len(p) > 2:
+        for extremo, vecino, resto in ((p[0], 1, p[2:]), (p[-1], -2, p[-3::-1])):
+            if math.dist(extremo, p[vecino]) < 1e-9:
+                lejos = next((q for q in resto if math.dist(extremo, q) > 1e-9), extremo)
+                t = 0.5 if len(p) == 3 else 1e-4
+                p[vecino] = tuple(a + t * (b - a) for a, b in zip(extremo, lejos, strict=True))
+    return tuple(p)
+
+
 def _lapiz(gs, dx, dy, sx, sy, sesgo, salida):
     """Lápiz que vuelca un glifo como primitivas ('linea' y 'spline') con el origen en (dx, dy), escala sx × sy y
     `sesgo` (tangente del ángulo de inclinación: cada punto corre y·sesgo en x)."""
@@ -531,7 +545,7 @@ def _lapiz(gs, dx, dy, sx, sy, sesgo, salida):
 
         def _spline(self, polos, grado, nudos):
             if max(abs(q[0] - polos[0][0]) + abs(q[1] - polos[0][1]) for q in polos[1:]) > 1e-9:
-                salida.append(("spline", None, polos, nudos, grado, None))
+                salida.append(("spline", None, polos_con_tangente(polos), nudos, grado, None))
             self.act = polos[-1]
 
         def _closePath(self):

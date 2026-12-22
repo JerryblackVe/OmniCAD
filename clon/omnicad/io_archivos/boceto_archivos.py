@@ -10,6 +10,7 @@ import math
 
 import numpy as np
 
+from ..nucleo.fuentes import polos_con_tangente
 from ..restricciones.boceto import MEDIDA_MAXIMA, ArcoElipse, Boceto, puntos_primitiva
 
 
@@ -171,7 +172,7 @@ def boceto_desde_primitivas(primitivas, *, escala=1.0, desplazamiento=(0.0, 0.0)
             if _cerca(p[0], p[1]) and _cerca(p[2], p[3]):
                 linea(p[0], p[3])                              # Bézier degenerada = recta
             else:
-                ids = [pid(p[0])] + [b.agregar_punto(*f(q)) for q in p[1:3]] + [pid(p[3])]
+                ids = [pid(p[0])] + [b.agregar_punto(*f(q)) for q in polos_con_tangente(p)[1:3]] + [pid(p[3])]
                 b.agregar_spline(ids, modo="control", grado=3)
         elif tipo in ("elipse", "arco_elipse") and min(prim[2], prim[3]) * escala > tolerancia:
             (cx, cy), a, menor, giro = prim[1:5]
@@ -264,7 +265,7 @@ def agregar_geometria(b, prims, tolerancia=1e-6):
             nuevas.append(b.agregar_elipse(pid((cx, cy)), (cx + a * math.cos(ang), cy + a * math.sin(ang)), r_menor,
                                            ejes=False))
         elif tipo == "spline":
-            polos, nudos, grado, pesos = prim[2], prim[3], prim[4], prim[5]
+            polos, nudos, grado, pesos = polos_con_tangente(prim[2]), prim[3], prim[4], prim[5]
             ids = [pid(polos[0])] + [b.agregar_punto(*map(float, q)) for q in polos[1:-1]]
             ultimo = pid(polos[-1])
             ids.append(ultimo if ultimo != ids[0] else b.agregar_punto(*map(float, polos[-1])))
