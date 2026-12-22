@@ -51,7 +51,7 @@ def _editar(sesion, sketch, funcion):
             v, ANGULO if k == "angulo" else ESCALAR if k in ("sx", "sy") else LONGITUD))
         with textos_resueltos(b, sesion.doc.parametros.valores()):
             resultado.update(funcion(b) or {})
-    r = _dibujar(sesion, sketch, cambiar, desde_solver=True)
+    r = _dibujar(sesion, sketch, cambiar)
     r.update(resultado)
     return r
 

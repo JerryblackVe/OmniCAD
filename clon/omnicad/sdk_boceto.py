@@ -280,10 +280,10 @@ def herramienta_de_boceto(declaracion):
             raise error("INVALID_ARGUMENTS", str(e)) from e
         if snap is None:
             return _dibujar(sesion, sketch, lambda b: correr(declaracion, b, puntos, valores, selection or ()),
-                            anclar=True, desde_solver=True)          # engancha sobre lo resuelto, como la ventana
+                            anclar=True)          # engancha sobre lo resuelto, como la ventana
         hallados = []
         informe = _dibujar(sesion, sketch, lambda b: hallados.extend(_correr_enganchado(
-            declaracion, b, puntos, valores, selection or (), snap)), anclar=True, desde_solver=True,
+            declaracion, b, puntos, valores, selection or (), snap)), anclar=True,
                             sin_conflicto="El enganche")
         informe["snaps"] = [None if c is None else {"type": _NOMBRE.get(c.tipo, c.tipo), "x": round(c.xy[0], 6),
                                                     "y": round(c.xy[1], 6), "persistent": c.persistente}
