@@ -60,7 +60,7 @@ class DialogoPerdidas(QDialog):
         for pid in self.lz.perdidas:
             r = self._registro(pid)
             item = QListWidgetItem(f"Proyección {pid} ({MODOS_PROYECCION.get(r['modo'], r['modo'])}, "
-                                   f"{len(r['ids'])} entidades)")
+                                   f"{len(r['ids'])} cosas)")
             item.setData(Qt.UserRole, pid)
             self.lista.addItem(item)
         self.lz.atenuar_resto(self.atenuar.isChecked())       # las que quedan perdidas, cambiaron

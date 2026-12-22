@@ -99,7 +99,7 @@ def test_paleta_muestra_la_lista_y_sus_botones_emiten(app):
     """La Paleta de boceto tiene los dos botones y la lista: elegir una fila emite resaltar y su ✕ emite borrar."""
     paleta = modo_boceto.PaletaBoceto()
     paleta.show()
-    assert paleta.b_buscar_sub.text() == "Buscar subrestringidos"
+    assert paleta.b_buscar_sub.text() == "Ver qué falta fijar"
     assert paleta.b_calcular.text() == "Calcular boceto"
     assert not paleta.lista_sub.isVisible()
 
@@ -115,7 +115,7 @@ def test_paleta_muestra_la_lista_y_sus_botones_emiten(app):
     assert vistos == [7, 7]
 
     paleta.mostrar_subrestringidos([])                            # totalmente restringido
-    assert "Totalmente restringido" in paleta.lista_sub.findChildren(type(paleta.estado))[0].text()
+    assert "Todo está fijo" in paleta.lista_sub.findChildren(type(paleta.estado))[0].text()
 
     paleta.mostrar_subrestringidos([], sin_curvas=True)           # P-472: boceto vacío no es «totalmente restringido»
     assert paleta.lista_sub.findChildren(type(paleta.estado))[-1].text() == "Todavía no dibujaste nada."   # el viejo espera su deleteLater

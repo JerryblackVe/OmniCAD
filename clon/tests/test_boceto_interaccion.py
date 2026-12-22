@@ -367,7 +367,7 @@ def test_arrastrar_respeta_lo_restringido(app_qt):
     _arrastrar(lz, (10, 0), (10, 6))                            # totalmente restringido: no se mueve
     _arrastrar(lz, (20, 10), (26, 16))                          # tampoco un vértice
     assert {p.id: (p.x, p.y) for p in lz.b.puntos.values()} == antes
-    assert any("restringid" in t for t in avisos)
+    assert any("está fij" in t for t in avisos)
 
 
 def test_arrastrar_circulo_y_arco(app_qt):

@@ -1005,13 +1005,13 @@ def test_boc7_navegador_candado_y_marca_roja_segun_el_solver():
     ok0, ok2 = ResultadoSolver("ok", 0, 0.0), ResultadoSolver("ok", 2, 0.0)
     mal = ResultadoSolver("inconsistente", 0, 1.0)
     assert estado_boceto(ok0)[0] == "boceto_bloqueado" and estado_boceto(mal)[0] == "boceto_conflicto"
-    assert estado_boceto(ok2) == ("boceto", "Boceto sub-restringido: faltan 2 grado(s) de libertad.")
+    assert estado_boceto(ok2) == ("boceto", "Boceto sin terminar de fijar: se puede mover de 2 maneras.")
     assert estado_boceto(None) == ("boceto", "")
     nav = Navegador()
     vis = {k: True for k in ("todo", "origen", "planos", "cuerpos", "bocetos", "calcomanias")}
     nav.actualizar("Doc", [], [("op1", "Boceto1", *estado_boceto(ok0))], set(), vis)
     it = nav.item("op1")
-    assert it.data(0, ROL_ICONO) == "boceto_bloqueado" and it.toolTip(0) == "Boceto totalmente restringido."
+    assert it.data(0, ROL_ICONO) == "boceto_bloqueado" and it.toolTip(0) == "Boceto todo fijo."
     nav.marcar_boceto("op1", mal)                              # al editar: se actualiza en el lugar
     assert it.data(0, ROL_ICONO) == "boceto_conflicto" and "conflicto" in it.toolTip(0)
 

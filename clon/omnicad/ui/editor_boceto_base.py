@@ -171,7 +171,7 @@ class LienzoBaseMixin:
         return pts
 
     def encuadrar(self, ids=None):
-        """Centra y acerca la vista al boceto entero, o solo a `ids` (Buscar subrestringidos lleva a la entidad
+        """Centra y acerca la vista al boceto entero, o solo a `ids` («Ver qué falta fijar» lleva a la entidad
         elegida)."""
         xs, ys = [], []
         from ..restricciones import objetos
@@ -516,7 +516,7 @@ class LienzoBaseMixin:
         return f"Sobra: {self._nombres_sobran(sobran)}. Quedó elegida: Supr la borra."
 
     def subrestringidas(self):
-        """Buscar subrestringidos (Fusion: Find Under-Constrained): [(id, texto)] de la geometría que todavía se puede
+        """«Ver qué falta fijar» (Fusion: Find Under-Constrained): [(id, texto)] de la geometría que todavía se puede
         mover, o sea la que el solver no marca como determinada ni fija. Vacío si está todo restringido; None si el
         solver no resolvió (H28: con un conflicto no se sabe qué queda libre)."""
         r = self.resultado
@@ -530,14 +530,14 @@ class LienzoBaseMixin:
         return salida
 
     def resaltar(self, ids):
-        """Deja elegido `ids` y lleva la vista ahí (una fila de Buscar subrestringidos)."""
+        """Deja elegido `ids` y lleva la vista ahí (una fila de «Ver qué falta fijar»)."""
         self.seleccion = list(ids)
         self._notificar_seleccion()
         self.encuadrar(ids)
         self.update()
 
     def borrar_ids(self, ids):
-        """Borra `ids` en un solo paso de deshacer (la ✕ de una fila de Buscar subrestringidos)."""
+        """Borra `ids` en un solo paso de deshacer (la ✕ de una fila de «Ver qué falta fijar»)."""
         self.seleccion = list(ids)
         self.borrar_seleccion()
         self.update()

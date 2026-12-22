@@ -864,6 +864,7 @@ class Cinta(QWidget):
             return
         grupos = {b.parentWidget() for b in botones}
         titulos = [x for x in pagina.findChildren(QToolButton, "titulo_grupo") if x.property("titulo_completo")]
+        self._apretar(pagina, grupos, titulos, False)
         for x in titulos:               # se mide con el nombre entero; el recorte (más abajo) se decide con el ancho final
             x.setText(x.property("titulo_completo"))
 
@@ -878,10 +879,14 @@ class Cinta(QWidget):
             """B-1416: el grupo nunca queda más angosto que su nombre más corto (entero o la palabra corta): sin «▾» solo."""
             tarjeta = grupo.parentWidget()
             t = tarjeta.findChild(QToolButton, "titulo_grupo") if tarjeta is not None else None
-            completo = t.property("titulo_completo") if t is not None else None
-            if not completo:
+            if t is None or not t.property("titulo_completo"):
                 return 0
-            return min(t.fontMetrics().horizontalAdvance(x) for x in (completo, CORTOS.get(completo, completo))) + 14
+            # apretado (H64): relleno del título (4) + borde y márgenes de la tarjeta (4)
+            return ancho_nombre(t) + (8 if t.property("apretado") else 14)
+
+        def ancho_nombre(t):
+            completo = t.property("titulo_completo")
+            return min(t.fontMetrics().horizontalAdvance(x) for x in (completo, CORTOS.get(completo, completo)))
 
         def preparar(con_texto, con_piso=False):
             for grupo in grupos:
@@ -935,7 +940,7 @@ class Cinta(QWidget):
                 primero = b.parentWidget()
                 break
         exentos = {g: _anclados(g) for g in grupos}
-        for con_piso in (True, False):      # B-1416: primero cada grupo con su título; si así no entra ni compactado, como antes
+        def compactar(con_piso):
             preparar(False, con_piso)
             for respetar_anclados in (True, False):     # al final, si aun no entra, caen también los anclados
                 while not entra():
@@ -950,16 +955,46 @@ class Cinta(QWidget):
                     if mejor is None:
                         break
                     mejor[1].setVisible(False)
-            if entra():
-                break
+            return entra()
+
+        def cerrar(con_piso):
+            for grupo in grupos:        # ni así: el título puede quedar más angosto que su ícono
+                grupo.setMinimumWidth(max(grupo.layout().itemAt(0).minimumSize().width() + 4,
+                                          piso_titulo(grupo) if con_piso else 0))
+            self._titulos_enteros(pagina, titulos)
+            return all(x.text() != "▾" for x in titulos)
+
+        def con_nombres():      # B-1416: primero cada grupo con su título; si así no entra ni compactado, como antes
+            for x in titulos:   # se mide siempre con el nombre entero, no con el «▾» de una pasada anterior
+                x.setText(x.property("titulo_completo"))
+            con_piso = compactar(True)
+            if not con_piso:
+                compactar(False)
+            return cerrar(con_piso)
+
+        # H64: con letra grande se suelta el aire entre tarjetas y el relleno del título antes que los nombres (los botones
+        # no cambian); si ni así entran todos, queda como siempre. Con ventanas donde seguro no entran, ni se prueba.
+        if not con_nombres() and sum(max(ancho_nombre(t) + 8, ANCHO_SOLO_ICONO + 4) + 2 for t in titulos) <= disponible:
+            self._apretar(pagina, grupos, titulos, True)
+            if not con_nombres():
+                self._apretar(pagina, grupos, titulos, False)
+                con_nombres()
         for grupo in grupos:        # B-1201: un grupo que quedó en un solo botón lo usa para abrir su lista
             bs = grupo.findChildren(QToolButton, "boton_cinta")
             vis = [b for b in bs if not b.isHidden()]
             if len(bs) > 1 and len(vis) == 1 and grupo.objectName() != "zona_reorg":
                 vis[0].setProperty("colapsado", True)
-        for grupo in grupos:        # ni así: el título puede quedar más angosto que su ícono
-            grupo.setMinimumWidth(max(grupo.layout().itemAt(0).minimumSize().width() + 4, piso_titulo(grupo) if con_piso else 0))
-        self._titulos_enteros(pagina, titulos)
+
+    @staticmethod
+    def _apretar(pagina, grupos, titulos, si):
+        pagina.layout().setSpacing(2 if si else ESPACIO_GRUPOS)
+        for grupo in grupos:
+            grupo.parentWidget().layout().setContentsMargins(1 if si else 3, 3, 1 if si else 3, 1)
+        for x in titulos:
+            if bool(x.property("apretado")) != si:
+                x.setProperty("apretado", si)
+                x.style().unpolish(x)
+                x.style().polish(x)
 
     @staticmethod
     def _titulos_enteros(pagina, titulos):
@@ -967,11 +1002,13 @@ class Cinta(QWidget):
         un nombre partido al medio («INSP…AR»), que no se entiende."""
         pagina.layout().activate()
         for x in titulos:
+            x.parentWidget().layout().activate()    # si la tarjeta no cambió de ancho, el título todavía tiene el de antes
             ancho = x.width()                   # el del botón, no el del grupo: el relleno del botón también cuenta
             for texto in (x.property("titulo_completo"), CORTOS.get(x.property("titulo_completo"))):
                 if texto:
                     x.setText(texto)
-                    if x.fontMetrics().horizontalAdvance(texto) + 14 <= ancho:      # si no, Qt lo parte al medio («CONFI…RAR»)
+                    # si no, Qt lo parte al medio («CONFI…RAR»)
+                    if x.fontMetrics().horizontalAdvance(texto) + (4 if x.property("apretado") else 14) <= ancho:
                         break
             else:
                 x.setText("▾")

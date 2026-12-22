@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFormLayout,
                                QHBoxLayout, QLabel, QListView, QListWidget, QListWidgetItem, QMenu, QPushButton,
                                QSlider, QToolButton, QVBoxLayout, QWhatsThis)
 
-from .editor_boceto_comun import color_lienzo     # el mismo color de proyectada que la previa del lienzo
+from .editor_boceto_comun import color_lienzo, maneras     # el mismo color de proyectada que la previa del lienzo
 from .formulario import NumeroDecimal     # B-202: acepta «0.25» y «0,25»
 from ..restricciones import sugerir_auto_restricciones
 from ..restricciones.boceto_geometria import puntos_primitiva
@@ -84,15 +84,15 @@ class DialogoAutoRestringir(QDialog):
         botones.addWidget(cancelar)
         botones.addWidget(self.aceptar)
         form = QFormLayout()
-        form.addRow("Tolerancia de ángulo", self.tol_angulo)
-        form.addRow("Tolerancia de distancia", self.tol_distancia)
+        form.addRow("Error permitido en ángulos", self.tol_angulo)
+        form.addRow("Error permitido en medidas", self.tol_distancia)
         elegir = QPushButton("Elegir en el lienzo")
-        elegir.setToolTip("Cierra el diálogo, hacé clic en un punto del boceto y vuelve con ese punto como datum.")
+        elegir.setToolTip("Cierra el diálogo, hacé clic en un punto del boceto y vuelve con ese punto como punto de partida.")
         elegir.clicked.connect(lambda: self.done(ELEGIR_DATUM))
         fila_datum = QHBoxLayout()
         fila_datum.addWidget(self.datum, 1)
         fila_datum.addWidget(elegir)
-        form.addRow("Datum", fila_datum)
+        form.addRow("Punto de partida", fila_datum)
         acciones = QHBoxLayout()
         for w in (generar, reiniciar, quitar):
             acciones.addWidget(w)
@@ -151,8 +151,8 @@ class DialogoAutoRestringir(QDialog):
                                    f"Restricciones: {nuevas} /\nCotas: {len(r.sugerencias) - nuevas} añadidas")
             item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
             item.setCheckState(Qt.Checked if any(r is f for f in self.fijados) else Qt.Unchecked)
-            item.setToolTip(f"{r.nombre}: " + ("totalmente restringido (candado)." if r.totalmente_restringido
-                                               else f"quedan {r.gdl} grados de libertad.")
+            item.setToolTip(f"{r.nombre}: " + ("todo fijo (candado)." if r.totalmente_restringido
+                                               else f"se puede mover de {maneras(r.gdl)}.")
                             + " Marcá la casilla para fijarlo: «Generar más» y «Empezar de nuevo» lo conservan.")
             self.lista.addItem(item)
         self.lista.blockSignals(False)
@@ -216,14 +216,14 @@ class DialogoAutoRestringir(QDialog):
         self.detalle.clear()
         if r is None or not r.sugerencias:
             self.etiqueta_cantidad.setText("")
-            self.estado.setText("No hay nada para agregar: el boceto ya está restringido o no se detectó nada.")
+            self.estado.setText("No hay nada para agregar: el boceto ya está todo fijo o no se detectó nada.")
             self.aceptar.setEnabled(False)
             self.previa.emit([])
             return
         self.etiqueta_cantidad.setText(f"Cantidad de restricciones y cotas: {k} de {len(r.sugerencias)}")
         self.detalle.addItems([s.descripcion for s in r.sugerencias[:k]])
         gdl = r.sugerencias[k - 1].gdl if k else r.gdl_inicial
-        self.estado.setText("Totalmente restringido." if gdl == 0 else f"Parcialmente restringido: quedan {gdl} GDL.")
+        self.estado.setText("Queda todo fijo." if gdl == 0 else f"Todavía se podrá mover de {maneras(gdl)}.")
         self.aceptar.setEnabled(k > 0)
 
     def opciones(self):
