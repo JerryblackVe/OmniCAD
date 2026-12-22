@@ -184,6 +184,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Corregido
 - **Objetos vectoriales y texto:** abrir un diseño con varios bocetos de vectores o textos ya no arma el panel de cada uno al cargar (en Windows trababa la ventana unos 800 ms); el panel aparece al elegir el primer objeto, como siempre.
+- **Tarjetas › Aceptar con error:** cuando la previa falla (un Agujero con el punto fuera, un Empalme que no entra) el botón Aceptar queda gris en vez de verde sin hacer nada; vuelve a encenderse al corregir el valor.
 - **Agujero, cilindro y superficies:** un agujero ubicado por distancias a dos aristas que cae fuera de la cara ahora avisa «El punto queda fuera de la cara» en vez de no cortar nada; un cilindro de alto casi cero da error como la caja; el desfase de una esfera o un cilindro casi hasta el centro (−9,99 mm en radio 10) entra como el del toroide; una solevación de superficie con el punto en el plano del perfil avisa en vez de dar un disco.
 - **Sólido › Vaciado:** dejar vacío el espesor ya no se pinta de rojo: usa el valor de la regla de plástico y lo muestra como ayuda.
 - **Sólido › Empalme:** elegir la costura de un cilindro dice que esa arista no tiene esquina, en vez de «no pertenecen al cuerpo».
