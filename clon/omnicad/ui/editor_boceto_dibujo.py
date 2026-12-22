@@ -6,7 +6,9 @@ from .editor_boceto_comun import (_es_numero, pasos_segun_zoom,
     Boceto,
     COMANDO_PROYECCION,
     Conica,
+    ESCALAR,
     ErrorBoceto,
+    ErrorExpresion,
     ICONO_RESTRICCION,
     LADO_SIMBOLO,
     NOMBRES_ENTIDAD,
@@ -25,7 +27,6 @@ from .editor_boceto_comun import (_es_numero, pasos_segun_zoom,
     Spline,
     TRANSFORMAR,
     Texto,
-    _numero,
     _tenido,
     _unitario,
     _vertices_poligono,
@@ -955,9 +956,9 @@ class LienzoDibujoMixin:
                 vertice = pts[2] if len(pts) == 3 else cur
                 rho = 0.5
                 if len(pts) == 3 and self.entrada is not None:
-                    try:
-                        rho = _numero(self.entrada.campos[0].text() or "0.5")
-                    except ValueError:
+                    try:        # H83: igual que al crear (acepta «1/2»)
+                        rho = self.evaluar(self.entrada.campos[0].text() or "0.5", ESCALAR, True)
+                    except (ErrorExpresion, ValueError):
                         rho = 0.0
                 self._dibujar_guias_conica(p, a, vertice, pts[1])
                 if 0 < rho < 1:

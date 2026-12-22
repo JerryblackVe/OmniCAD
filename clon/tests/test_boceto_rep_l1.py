@@ -9,6 +9,7 @@ import math
 import pytest
 
 import test_boceto_rep_pantalla as rep
+from omnicad.restricciones.boceto import Boceto
 
 app_qt, ventana_del_modulo, ventana = rep.app_qt, rep.ventana_del_modulo, rep.ventana      # las mismas fixtures
 _boceto, _clic, _tecla, _enter = rep._boceto, rep._clic, rep._tecla, rep._enter
@@ -87,6 +88,20 @@ def test_h68_enter_con_la_caja_vacia_no_crea_con_el_valor_del_mouse(ventana, her
     _tecla(lz.entrada.campos[0], Qt.Key_Backspace)
     _enter(lz)
     assert not lz.b.curvas and lz.entrada is not None and _rojas(lz) == [0] and "Expresión vacía." in dichos
+
+
+# ------------------------------------------------------------ H83: la previa de la cónica acepta una expresión
+@pytest.mark.parametrize("escrito,rho", [("1/2", 0.5), ("0,25", 0.25), ("1 / 4", 0.25)])
+def test_h83_la_previa_de_la_conica_no_desaparece(ventana, monkeypatch, escrito, rho):
+    lz = _boceto(ventana, "conica")
+    for p in ((-20, 0), (20, 0), (0, 15)):
+        _clic(lz, *p)
+    rep._escribir(lz, escrito)
+    pedidos = []
+    original = Boceto.agregar_conica
+    monkeypatch.setattr(Boceto, "agregar_conica", lambda b, *a, **k: (pedidos.append(a[3]), original(b, *a, **k))[1])
+    lz.grab()
+    assert pedidos and pedidos[-1] == pytest.approx(rho, abs=1e-9)
 
 
 # ------------------------------------------------------------ H84: un radio menor que media cuerda no se acepta
