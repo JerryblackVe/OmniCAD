@@ -164,6 +164,16 @@ def test_h62_las_tarjetas_y_los_globos_no_usan_palabras_dificiles(ventana):
     assert not [t for t in textos if re.search(dificil, t)]
 
 
+# ------------------------------------------------------------ H63: «Ya no pasa» desde H53
+def test_h63_la_isoparametrica_de_una_sola_no_muestra_distancia_ni_cantidad(ventana):
+    from PySide6.QtWidgets import QAbstractSpinBox
+    lz = _boceto(ventana)
+    tarjeta = _tarjeta_de(ventana, "isoparametrica")
+    assert lz.opciones.get("iso_tipo", "unica") == "unica" and tarjeta.isVisible()
+    cajas = [tarjeta.findChild(QAbstractSpinBox, n) for n in ("iso_distancia", "iso_cantidad")]
+    assert all(c is not None and not c.isVisibleTo(tarjeta) for c in cajas)
+
+
 # ------------------------------------------------------------ H64: letra al 150 %
 def test_h64_la_paleta_con_boceto_3d_entra_sin_barra_horizontal_y_el_conflicto_en_un_renglon(letra_grande):
     v = letra_grande
