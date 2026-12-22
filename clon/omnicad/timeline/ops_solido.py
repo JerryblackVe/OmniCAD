@@ -503,14 +503,21 @@ class OpAgujero(_OpCrear):
             p = np.asarray(d["punto"], float)
             if d.get("pose") is not None:         # B-178: el punto se dio con el componente en esa pose; lo sigue
                 p = punto_a_la_pose_actual(estado, d["cara"]["cuerpo"], p, d["pose"])
-            salida.append((e.plano.origen + (p - e.plano.origen) - e.plano.normal * float((p - e.plano.origen) @
-                                                                                          e.plano.normal),
-                           -e.plano.normal))
+            punto = e.plano.origen + (p - e.plano.origen) - e.plano.normal * float((p - e.plano.origen) @
+                                                                                   e.plano.normal)
+            self._exigir_en_cara(e, punto)
+            salida.append((punto, -e.plano.normal))
         if self.p.get("ref_cara") and ctx is not None:
             salida.append(self._por_referencias(estado, ctx))
         if not salida:
             raise ErrorOperacion("Elegí dónde van los agujeros.")
         return [(p, -d if self.p["invertir"] else d) for p, d in salida]
+
+    @staticmethod
+    def _exigir_en_cara(cara, punto):
+        """B-1396: un punto fuera de la cara (o sobre un agujero ya hecho) no corta nada: error, no un paso verde."""
+        if not geo.punto_toca(cara.forma, punto, 1e-5):
+            raise ErrorOperacion("⚠ El punto queda fuera de la cara: el agujero no tiene dónde ir.")
 
     def _por_referencias(self, estado, ctx):
         """Posición «Referencias»: el punto de la cara a las dos distancias de las dos aristas."""
@@ -522,6 +529,7 @@ class OpAgujero(_OpCrear):
             raise ErrorOperacion("⚠ Referencias: elegí dos aristas rectas.")
         distancias = [ctx.evaluar(self.p["ref_distancia1"]), ctx.evaluar(self.p["ref_distancia2"])]
         punto = _sc().punto_por_referencias(e.forma, [a.forma for a in aristas], distancias)
+        self._exigir_en_cara(e, punto)
         return punto, -e.plano.normal
 
     def _objetivo_hasta(self, estado):
