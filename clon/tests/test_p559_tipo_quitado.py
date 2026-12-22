@@ -26,13 +26,14 @@ def _con_paso(tmp_path, tipo, nombre):
     return ruta
 
 
-def test_un_paso_de_chapa_quitado_abre_el_resto_en_gris_y_se_conserva(tmp_path):
+def test_un_paso_de_chapa_quitado_abre_el_resto_sin_calcular_el_paso_y_se_conserva(tmp_path):
     """B-1740: el proyecto se abre; el paso queda en error con su aviso, sin tocar los demás, y al guardar vuelve igual."""
     ruta = _con_paso(tmp_path, "pestana", "Pestaña1")
     doc = proyecto.abrir(ruta)
     assert [o.TIPO for o in doc.operaciones] == ["pestana"]
     assert doc.resultados[0].estado == "error" and "Quitado: chapa metálica" in doc.resultados[0].mensaje
-    assert "chapa metálica" in doc.aviso_quitados() and "Pestaña1" in doc.aviso_quitados()
+    assert doc.aviso_quitados() == "⚠ OmniCAD ya no tiene chapa metálica: Pestaña1 queda sin calcular."
+    assert "gris" not in doc.aviso_quitados()          # el paso se ve en color, con la marca de error
     with pytest.raises(ErrorDocumento, match="no se edita"):
         doc.exigir_editable("op1")
     salida = tmp_path / "salida.omnicad"

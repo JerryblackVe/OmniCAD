@@ -192,7 +192,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cota de ángulo:** las líneas giran y conservan su largo.
 - **Tangente:** dos círculos o arcos iguales quedan lado a lado en vez de uno encima del otro.
 - **Extruir con ahusado:** si extruís todos los perfiles con ángulo y después sumás al boceto una figura que cruza esos perfiles, la pieza sigue igual que antes (ya no queda partida en dos sólidos pegados por una arista).
-- **Abrir proyectos viejos con chapa metálica:** un proyecto con un paso de chapa (que ya no está en OmniCAD) se abre igual: el paso queda en gris con su aviso, el resto se calcula y al guardar el paso no se pierde.
+- **Abrir proyectos viejos con chapa metálica:** un proyecto con un paso de chapa (que ya no está en OmniCAD) se abre igual: el paso queda sin calcular y marcado con su aviso, el resto se calcula y al guardar el paso no se pierde.
 - **Intersecar curvas con una malla:** en vez de un error interno, dice que una malla no sirve y que hay que convertirla antes.
 - **Texto:** al cambiar un texto ya extruido (o usado por otro comando), la pieza sigue al texto nuevo; si no puede saber qué letras seguir, avisa.
 - **Boceto:** si no se puede guardar al terminar, el editor sigue abierto con todo y dice por qué.

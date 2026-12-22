@@ -397,12 +397,12 @@ def extruir_superficie(aristas_o_alambre, direccion, distancia, *, simetrica=Fal
     if hasta_modo not in ("cara", "extender", "cadena"):
         raise geo.ErrorGeometria(f"Modo de límite desconocido: {hasta_modo}")
     if hasta_modo != "cara" and (isinstance(hasta, geo.Plano) or hasta.ShapeType() != TopAbs_FACE):
-        raise geo.ErrorGeometria("⚠ Extender o encadenar caras necesita una cara.")
+        raise geo.ErrorGeometria("⚠ Extender o encadenar necesita una cara.")
     if hasta_modo == "extender" and (plano := geo.plano_de_cara(TopoDS.Face(hasta))) is not None:
         hasta = plano
     elif hasta_modo == "cadena":
         if hasta_dueno is None:
-            raise geo.ErrorGeometria("⚠ Encadenar caras necesita el cuerpo de la cara.")
+            raise geo.ErrorGeometria("⚠ Encadenar necesita el cuerpo de la cara.")
         from .solidos_crear_extrusion import _limite_adyacente
         hasta = _limite_adyacente(hasta, hasta_dueno)
     tool = _herramienta(hasta, reunidas)

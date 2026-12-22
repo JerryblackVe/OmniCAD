@@ -149,7 +149,7 @@ class OpSupExtruir(_OpSuperficie):
             if hasta is None:
                 raise ErrorOperacion("Ese objeto no limita la extrusión.")
             if modo != "cara" and o.tipo != "cara":
-                raise ErrorOperacion("Extender o encadenar caras necesita una cara como límite.")
+                raise ErrorOperacion("Extender o encadenar: el límite es una cara.")
             if modo == "cadena" and o.cuerpo:
                 dueno = estado.cuerpos[o.cuerpo].forma
         elif p["extension"] == "todo":

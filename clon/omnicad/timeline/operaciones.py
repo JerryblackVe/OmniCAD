@@ -2274,7 +2274,7 @@ class OpCongelada(Operacion):
 
 class OpQuitada(Operacion):
     """B-1740: paso de un tipo que OmniCAD ya no tiene (`TIPOS_QUITADOS`, p. ej. chapa metálica): el proyecto se abre
-    igual, este paso queda en error (en gris, con su aviso), no se edita y la receta se guarda tal cual vino."""
+    igual, este paso queda sin calcular (marcado en error, con su aviso), no se edita y la receta se guarda tal cual vino."""
 
     def __init__(self, d):
         self.TIPO, self.motivo = d["tipo"], TIPOS_QUITADOS[d["tipo"]]
@@ -2287,7 +2287,7 @@ class OpQuitada(Operacion):
         self.ejecutar(estado, ctx)
 
     def ejecutar(self, estado, ctx):
-        raise ErrorOperacion(f"Quitado: {self.motivo} ya no está en OmniCAD; el paso se conserva en el archivo.")
+        raise ErrorOperacion(f"Quitado: {self.motivo} ya no está en OmniCAD.")
 
     def a_dict(self):
         return {**copy.deepcopy(self.crudo), **super().a_dict()}

@@ -12,7 +12,6 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | Sesión | Ítem | Qué |
 |---|---|---|
 | reparar-boceto | BOCETO-REP | Los 132 hallazgos de `REPORTE_BOCETO.md`, por pasos (ramas `item/BOCETO-REP-<paso>`; 0 a 2 en main); filas B-1660..B-1699 |
-| oracle-sdk | SDK-1223 | B-1224 y B-1223 (archivo elegido en plugin aislado); en segunda revisión de seguridad |
 | sin sesión | B-972 | Unir lento en «paleta lucia»: paso 2 en main sin cambio en la pieza real (Windows); falta descartar vecinos sin mallar la tapa entera |
 | e11-componentes | Mover, prueba con mouse real | Probar todo Mover/copiar con mouse real y vistas (sin código); Fusion + B-1072 y Solevación quedan para el final |
 | sin sesión | B-1200 + B-1201 | Tarjeta de Mover y cinta con ventana chica: integrado en main (2ce51b5d, 78d41f0a) con tests en Linux; E11 21/12 en Windows a 1000×640 y 150 %: la cinta pierde títulos (B-1416); la tarjeta de Mover sigue sin probar |
@@ -43,6 +42,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | # | Ítem | Qué |
 |---|---|---|
+| 2 | SDK-1224 | B-1224 y B-1223 (archivo elegido en plugin aislado): diseño nuevo, ver B-1224; `item/SDK-1223` no pasó la revisión de seguridad y no se integra |
 | 3 | B-738 | Parcial: largo automático de la manija al girar (datos de E11 del 21/12 en `evidencias/reportes_pc/2026-12-21_ronda/b738_giros_fusion.json`, PC) |
 | 4 | PRUEBA-PROY (hecha por E7: B-684, B-685, B-686 a OpenCode) | Probar como usuario los 5 tipos de PROYECTAR del boceto (Proyectar, Intersecar, Incluir geometría 3D, Perfil giratorio, Curva isoparamétrica): mouse simulado y valores raros contra `docs/fusion_docs` (E7, Sonnet medio; cada falla = fila nueva de boceto; antes, OpenCode prepara los tests que falten) |
 | 16 | B8 | Smart Gizmo (Gerardo 11/12): Mover/copiar con los ejes de la pieza |
