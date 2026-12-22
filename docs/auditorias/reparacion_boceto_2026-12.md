@@ -28,9 +28,9 @@ lo que se intentó).
 | H20 | media | Falta ver en Windows | Cada unión medía solo su último punto y el desvío se sumaba | `clon/tests/test_boceto_rep_calculo.py::test_h20_limpiar_no_acumula_el_desvio` (y los otros `test_h20_*`) | c23cf98e, 507adc36 |
 | H21 | media | Falta ver en Windows | Cerrar la caja dejaba los clics o lo elegido | `clon/tests/test_boceto_rep_pantalla.py::test_h21_en_cota_esc_suelta_el_circulo_y_se_puede_volver_a_acotar` (y los otros `test_h21_*`) | 85505b49 |
 | H22 | media | Falta ver en Windows | Solo radio y diámetro conservaban lo escrito | `clon/tests/test_boceto_rep_pantalla.py::test_h22_el_clic_en_vacio_mueve_la_cota_y_conserva_lo_escrito` (y los otros `test_h22_*`) | 24946dee |
-| H23 | media | Pendiente | | | |
-| H24 | media | Pendiente | | | |
-| H25 | media | Pendiente | | | |
+| H23 | media | Falta ver en Windows | Los clics de la figura a medias sobrevivían al cambio de herramienta | `clon/tests/test_boceto_rep_pantalla.py::test_h23_al_cambiar_de_herramienta_la_figura_nace_donde_se_hizo_clic` (y los otros `test_h23_*`) | 6cdcaec2 |
+| H24 | media | Falta ver en Windows | Supr no miraba lo 3D elegido | `clon/tests/test_boceto_rep_pantalla.py::test_h24_supr_borra_la_linea_3d_elegida_y_no_lo_2d_de_antes` (y los otros `test_h24_*`) | 931a9e92 |
+| H25 | media | Falta ver en Windows | «Agregar» solo hacía línea, punto o spline, y el Largo solo aceptaba números con punto | `clon/tests/test_boceto_rep_pantalla.py::test_h25_agregar_hace_la_figura_de_la_herramienta` (y los otros `test_h25_*`) | fd805066 |
 | H26 | media | Falta ver en Windows | Borrar no cerraba el arrastre | `clon/tests/test_boceto_rep_pantalla.py::test_h26_supr_del_punto_que_se_arrastra` (y los otros `test_h26_*`) | aaa4a5c8 |
 | H27 | media | Falta ver en Windows | Soltar sacaba un paso de más | `clon/tests/test_boceto_rep_pantalla.py::test_h27_ctrl_z_en_pleno_arrastre_quita_un_solo_paso` (y los otros `test_h27_*`) | 16d18c15 |
 | H28 | media | Falta ver en Windows | Con conflicto la lista venía vacía y se leía «restringido» | `clon/tests/test_boceto_rep_pantalla.py::test_h28_con_un_conflicto_no_dice_totalmente_restringido` (y los otros `test_h28_*`) | cb96a459, 2894ae0a |
@@ -42,28 +42,28 @@ lo que se intentó).
 | H34 | media | Falta ver en Windows | No se revisaba que el corte cayera en la línea | `clon/tests/test_boceto_rep_calculo.py::test_h34_por_la_api` (y los otros `test_h34_*`) | 26ee4da0, 56ddce72 |
 | H35 | media | Falta ver en Windows | El «lado» del desfase no se invertía al espejar | `clon/tests/test_boceto_rep_calculo.py::test_h35_el_desfase_espejado_queda_del_lado_espejado` (y los otros `test_h35_*`) | 9f8863e1 |
 | H36 | media | Falta ver en Windows | Copiar estaba escrito dos veces y una no cambiaba la curva del texto | `clon/tests/test_boceto_rep_calculo.py::test_h36_la_copia_del_texto_sigue_a_la_copia_de_su_curva` (y los otros `test_h36_*`) | efdcc48d |
-| H37 | media | Pendiente | | | |
-| H38 | media | Pendiente | | | |
+| H37 | media | Reparado | El jacobiano de un solo lado sumaba error en piezas muy grandes o muy chicas | `clon/tests/test_boceto_rep_calculo.py::test_h37_una_paralela_repetida_no_quita_libertad` (y los otros `test_h37_*`) | 584c33be |
+| H38 | media | Reparado | Lo mismo que H37, con un corte de 1e-8 | `clon/tests/test_boceto_rep_calculo.py::test_h38_punto_sobre_linea_3d` (y los otros `test_h38_*`) | d3f32d5e, c08c7648 |
 | H39 | media | Falta ver en Windows | El largo del rayo salía solo de los puntos, y un círculo no los tiene en el borde | `clon/tests/test_boceto_rep_calculo.py::test_h39_alargar_llega_a_una_curva_grande` (y los otros `test_h39_*`) | ef5dff15 |
 | H40 | media | Falta ver en Windows | El cruce rasante quedaba entre dos cuerdas del muestreo | `clon/tests/test_boceto_rep_calculo.py::test_h40_la_tangente_toca_en_un_solo_punto` (y los otros `test_h40_*`) | f0c7c8a2 |
-| H41 | media | Pendiente | | | |
+| H41 | media | Reparado | La tolerancia en mm se multiplicaba por la medida | `clon/tests/test_boceto_rep_calculo.py::test_h41_igual_usa_la_tolerancia_en_mm` (y los otros `test_h41_*`) | f9dd0641 |
 | H42 | media | Falta ver en Windows | Solo se soltaba el grupo exacto | `clon/tests/test_boceto_rep_pantalla.py::test_h42_de_un_grupo_fijado_se_suelta_de_a_una` (y los otros `test_h42_*`) | 2bc23746 |
 | H43 | media | Falta ver en Windows | En Cota, F5 contaba como texto | `clon/tests/test_boceto_rep_pantalla.py::test_h43_f5_dice_que_choca` (y los otros `test_h43_*`) | 150d0b7f |
-| H44 | media | Pendiente | | | |
-| H45 | media | Pendiente | | | |
-| H46 | media | Pendiente | | | |
-| H47 | media | Pendiente | | | |
-| H48 | media | Pendiente | | | |
-| H49 | media | Pendiente | | | |
-| H50 | media | Pendiente | | | |
-| H51 | media | Pendiente | | | |
+| H44 | media | Reparado | El spec no validaba las claves ni creaba el origen y los ejes al citarlos | `clon/tests/test_boceto_rep_api.py::test_h44_el_spec_rechaza_una_clave_que_no_usa` (y los otros `test_h44_*`) | 36374b7d, bc4c952f, a0465782 |
+| H45 | media | Reparado | Se exigía 1e-7 mm a coordenadas que la propia API devuelve con 4 decimales | `clon/tests/test_boceto_rep_api.py::test_h45_recortar_y_partir_aceptan_un_punto_redondeado` (y los otros `test_h45_*`) | ae8ba08d |
+| H46 | media | Falta ver en Windows | El tope de 1 km no contaba dónde estaba el dibujo antes de escalar | `clon/tests/test_boceto_rep_api.py::test_h46_importar_no_pasa_de_un_kilometro` (y los otros `test_h46_*`) | 9b5acaed |
+| H47 | media | Falta ver en Windows | Los indicadores de arco pegados se leían como un solo número | `clon/tests/test_boceto_rep_api.py::test_h47_trazado_compactado` (y los otros `test_h47_*`) | 7fb1586e |
+| H48 | media | Falta ver en Windows | Los textos y los estilos por clase se descartaban sin decirlo | `clon/tests/test_boceto_rep_api.py::test_h48_el_svg_avisa_los_textos_que_no_trae` (y los otros `test_h48_*`) | 2624c91b |
+| H49 | media | Falta ver en Windows | Los arcos de una polilínea se partían en tramitos | `clon/tests/test_boceto_rep_api.py::test_h49_dos_arcos_hacen_un_circulo_de_radio_50` (y los otros `test_h49_*`) | 1aae4aa7 |
+| H50 | media | Falta ver en Windows | La elipse se escribía y se leía como polilínea | `clon/tests/test_boceto_rep_api.py::test_h50_el_arco_de_elipse_va_y_vuelve` (y los otros `test_h50_*`) | 93f04dd6 |
+| H51 | media | Falta ver en Windows | Las aristas que fallaban se salteaban en silencio | `clon/tests/test_f3d_bocetos.py::test_h51_pasado_el_tope_de_trazos_se_dice_cuantos_faltan` (y los otros `test_h51_*`) | 0a210453 |
 | H52 | media | Pendiente | | | |
 | H53 | media | Pendiente | | | |
 | H54 | media | Pendiente | | | |
 | H55 | media | Pendiente | | | |
-| H56 | media | Pendiente | | | |
+| H56 | media | Pendiente | Parcial: `draw_circle` ya tarda 0,14 a 0,25 s; `edit_dimension` con copias de patrón sigue en unos 2 s porque corre en Python. Sigue en C4 (Rust) | `clon/tests/test_boceto_rep_calculo.py::test_h56_el_jacobiano_no_repite_los_residuos` | cfa949ae, a03880be |
 | H57 | media | Reparado | Las siete piezas no estaban en `PIEZAS`; una además no pasaba en minimizada (activaba la ventana sin `A.activar`) | `clon/tests/test_tests_afectados.py::test_h57_las_piezas_de_boceto_siguen_en_la_lista_de_ventana` | 8fab0c3c |
-| H58 | media | Pendiente | | | |
+| H58 | media | Falta ver en Windows | Las asas de plano vistas de canto tomaban el clic de al lado | `clon/tests/test_boceto_rep_pantalla.py::test_h58_un_clic_junto_al_asa_dibuja` (y los otros `test_h58_*`) | 41f20bcf |
 | H59 | media | Falta ver en Windows | El punto se enganchaba a puntos que se movían con él | `clon/tests/test_boceto_rep_pantalla.py::test_h59_el_punto_arrastrado_sigue_al_mouse` (y los otros `test_h59_*`) | e413a84e |
 | H60 | baja | Pendiente | | | |
 | H61 | baja | Pendiente | | | |
