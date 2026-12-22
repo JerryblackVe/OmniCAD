@@ -119,6 +119,9 @@ class LienzoDibujoMixin:
         puntos_auto = puntos_auto | self._vertices_virtuales_estrella()
         quietas = determinadas | en_origen        # RS-X3: una vez (por curva era cuadrático con miles de curvas)
         capa = []                                 # lo que se dibuja de cada curva: ver `_dibujar_capa_curvas`
+        oscuro, escala = self._oscuro(), self.px_por_mm()       # H55: una vez por cuadro, no por curva
+        def pasos_de(prim):
+            return pasos_segun_zoom(prim, escala)
         encima = None                             # H55: la curva bajo el mouse se resalta sobre esa imagen
         for c in self.b.curvas.values():
             if c.id in internas:
@@ -128,10 +131,10 @@ class LienzoDibujoMixin:
             if not self._visible(c):
                 ocultos.update(c.puntos())
                 continue
-            color, ancho = self._color_curva(c, quietas, fijos_verdes, en_conflicto)
+            color, ancho = self._color_curva(c, quietas, fijos_verdes, en_conflicto, oscuro=oscuro)
             resaltada = None
             if c.id == self._sobre and not (c.construccion or c.eje) and self._brillantes is None and self.caja_hoja is None:
-                normal = self._color_curva(c, quietas, fijos_verdes, en_conflicto, sobre=False)
+                normal = self._color_curva(c, quietas, fijos_verdes, en_conflicto, sobre=False, oscuro=oscuro)
                 if normal != (color, ancho):     # punteadas, atenuadas y sobre la cara curva: como siempre, en la imagen
                     resaltada, (color, ancho) = (color.rgba(), ancho), normal
             if self._brillantes is not None and c.id not in self._brillantes:
@@ -143,7 +146,7 @@ class LienzoDibujoMixin:
                 extra = ("marco", tuple(self.b.coords(q) for q in c.pts))
             elif isinstance(c, Conica) and c.id in self.seleccion:
                 extra = ("guias", self.b.coords(c.inicio), self.b.coords(c.vertice), self.b.coords(c.fin))
-            capa.append((c.id, color.rgba(), ancho, estilo, tuple(self._polilineas(c)), extra))
+            capa.append((c.id, color.rgba(), ancho, estilo, tuple(self._polilineas_con(c, pasos_de)), extra))
             if resaltada is not None:
                 encima = (c.id, *resaltada, estilo, capa[-1][4])
         cuadros = []                              # los puntos: (x, y, borde, relleno), en la misma imagen que las curvas
@@ -152,19 +155,20 @@ class LienzoDibujoMixin:
             vivos = None if self._brillantes is None else self._brillantes | {
                 q for c in self.b.curvas.values() if c.id in self._brillantes for q in c.puntos()}
             ancho, alto = self.width() + 8, self.height() + 8
-            oscuro = self._oscuro()                # los colores, una vez (RS-X3: crearlos por punto costaba más que dibujar)
+            # los colores, una vez (RS-X3: crearlos por punto costaba más que dibujar)
             celeste, verde = QColor(temas.color("acento")).rgba(), color_lienzo("fija").rgba()  # selección = acento del tema
             quieto = color_lienzo("restringida", oscuro).rgba()
             libre = color_lienzo("libre", oscuro).rgba()
             blanco, tenue = QColor(255, 255, 255).rgba(), round(0.2 * 255) << 24
-            for pt in self.b.puntos.values():
+            todos = list(self.b.puntos.values())
+            en_px = self._uv_px(np.array([(pt.x, pt.y) for pt in todos], float).reshape(-1, 2))   # H55: juntos
+            for pt, x, y in zip(todos, *(a.tolist() for a in en_px), strict=True):
                 if pt.id in puntos_internos:
                     continue
                 if pt.id in ocultos and pt.id not in visibles or (pt.proyectado and pt.id != Boceto.ORIGEN and not self.mostrar["proyectadas"]) \
                         or pt.id in puntos_auto:
                     continue
-                q = self.a_px(pt.x, pt.y)
-                if not (-8 <= q.x() <= ancho and -8 <= q.y() <= alto):
+                if not (-8 <= x <= ancho and -8 <= y <= alto):
                     continue                          # fuera de la pantalla: no se dibuja
                 if pt.id in self.seleccion or pt.id in self.picks:
                     color = relleno = celeste
@@ -182,7 +186,7 @@ class LienzoDibujoMixin:
                     color, relleno = libre, blanco
                 if vivos is not None and pt.id not in vivos:          # el alfa de setAlphaF(0.2)
                     color, relleno = color & 0xFFFFFF | tenue, relleno & 0xFFFFFF | tenue
-                cuadros.append((q.x(), q.y(), color, relleno))
+                cuadros.append((x, y, color, relleno))
         self._dibujar_capa_curvas(p, capa, cuadros)
         if encima is not None:
             self._trazar_curva(p, *encima)
@@ -496,9 +500,8 @@ class LienzoDibujoMixin:
             r = QRectF(w.geometry().translated(-self.pos()))
             if r.intersects(QRectF(self.rect())) and r.width() * r.height() < 0.5 * self.width() * self.height():
                 cajas.append(r.adjusted(-4, -4, 4, 4))
-        for k in self.b.puntos:
-            q = self.a_px(*self.b.coords(k))
-            cajas.append(QRectF(q.x() - 6, q.y() - 6, 12, 12))
+        uv = np.array([self.b.coords(k) for k in self.b.puntos], float).reshape(-1, 2)
+        cajas += [QRectF(x - 6, y - 6, 12, 12) for x, y in zip(*(a.tolist() for a in self._uv_px(uv)), strict=True)]
         return cajas
 
     def _color_linea_cota(self, c, en_conflicto, linea):
@@ -531,8 +534,10 @@ class LienzoDibujoMixin:
         del lienzo para que se lea sobre cualquier línea. La caja con borde aparece solo al editarla
         (doble clic). Los textos no se pisan (ni entre ellos ni con los íconos de restricción)."""
         zonas = {}
+        viva = self._cota_viva()
+        cotas = [*self.b.cotas.values(), *([viva] if viva is not None else [])]
         ocupadas = _Ocupadas([*self._zonas_glifos.values(), *(c for _i, c in self._zonas_glifos_extra),
-                              *self._zonas_tapadas()])
+                              *self._zonas_tapadas()] if cotas else ())      # H55: sin cotas no hay qué esquivar
         trazos = self._trazos_cotas = {}              # por cota, las rayas donde se puede agarrar (no el texto)
         fondos = self._fondos_cotas = {}              # por cota, la caja del fondo de su texto
         actual = []
@@ -553,8 +558,6 @@ class LienzoDibujoMixin:
         fm = p.fontMetrics()
         pts = [self.b.coords(k) for k in self.b.puntos]
         centroide = (sum(x for x, _ in pts) / len(pts), sum(y for _, y in pts) / len(pts)) if pts else (0.0, 0.0)
-        viva = self._cota_viva()
-        cotas = [*self.b.cotas.values(), *([viva] if viva is not None else [])]
         pintor, plan, imagen = p, [(p, c) for c in cotas], None
         if self._arrastre is not None:
             try:

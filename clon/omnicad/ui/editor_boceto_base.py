@@ -3,7 +3,7 @@
 import contextlib
 import sys
 import threading
-from itertools import product
+from itertools import accumulate, chain, product
 
 from .. import nativo
 from ..timeline.parametros import evaluar as evaluar_expresion
@@ -748,12 +748,16 @@ class LienzoBaseMixin:
             self._camara()
         return (self._mvp.tobytes(), self.visor.width(), self.visor.height(), self.mapa is not None)
 
-    def _poli_px(self, puntos):
-        # Con la cámara quieta (repintar por el hover, una selección…) se reusa lo proyectado. Solo se guardan las
-        # tuplas (las muestras cacheadas de `_muestras`, que no cambian); la entrada retiene la tupla: su id no se recicla.
+    def _revisar_firma(self):
+        """Cambió la cámara o el tamaño: lo proyectado ya no vale."""
         firma = self._firma_camara()
         if firma != getattr(self, "_firma_px", None):
             self._firma_px, self._cache_px, self._cache_rala = firma, {}, {}
+
+    def _poli_px(self, puntos):
+        # Con la cámara quieta (repintar por el hover, una selección…) se reusa lo proyectado. Solo se guardan las
+        # tuplas (las muestras cacheadas de `_muestras`, que no cambian); la entrada retiene la tupla: su id no se recicla.
+        self._revisar_firma()
         hecho = self._cache_px.get(id(puntos))
         if hecho is not None and hecho[0] is puntos:
             return hecho[1]
@@ -777,24 +781,39 @@ class LienzoBaseMixin:
     def _poli_rala(self, puntos):
         """H55: lo de `_poli_px` sin los puntos a menos de 2 px del anterior (trazarlos costaba el doble y no se ven).
         Solo para trazar curvas: medir y elegir usa la entera."""
-        poli = self._poli_px(puntos)
-        hecho = self._cache_rala.get(id(poli))
-        if hecho is None or hecho[0] is not poli:
-            rala = poli
-            if len(poli) > 3:
-                rala, x, y = [poli[0]], poli[0].x(), poli[0].y()
-                for q in poli[1:-1]:
-                    u, v = q.x(), q.y()
-                    if (u - x) * (u - x) + (v - y) * (v - y) >= 4.0:
-                        rala.append(q)
-                        x, y = u, v
-                rala.append(poli[-1])
-                if len(rala) < 4:                # una figura de pocos píxeles, entera: rala se vería como una raya o nada
-                    rala = poli
-            if len(self._cache_rala) > 20000:
-                self._cache_rala.clear()
-            hecho = self._cache_rala[id(poli)] = (poli, rala)
-        return hecho[1]
+        self._ralear((puntos,))
+        return self._cache_rala[id(puntos)][1]
+
+    def _ralear(self, polis):
+        """Deja en `_cache_rala` cada polilínea de `polis` en píxeles y raleada. Las que faltan se proyectan juntas:
+        de a una, mover la vista gastaba tres cuartos del cuadro en esto (H55)."""
+        self._revisar_firma()
+        faltan = [m for m in polis if (h := self._cache_rala.get(id(m))) is None or h[0] is not m]
+        if not faltan:
+            return
+        if len(self._cache_rala) > 20000:
+            self._cache_rala, faltan = {}, list(polis)
+        if self.mapa is None:
+            uv = np.fromiter(chain.from_iterable(chain.from_iterable(faltan)), float).reshape(-1, 2)
+            x, y = (a.tolist() for a in self._uv_px(uv))
+            fines = list(accumulate(map(len, faltan)))
+            px = [(x[i:j], y[i:j]) for i, j in zip([0, *fines], fines, strict=False)]
+        else:                                # P-552: sobre la cara cada una se densifica aparte
+            px = [([q.x() for q in poli], [q.y() for q in poli]) for poli in map(self._poli_px, faltan)]
+        for m, (xs, ys) in zip(faltan, px, strict=True):
+            n = len(xs)
+            quedan = range(n)
+            if n > 3:
+                pocos, u0, v0 = [0], xs[0], ys[0]
+                for k in range(1, n - 1):
+                    u, v = xs[k], ys[k]
+                    if (u - u0) * (u - u0) + (v - v0) * (v - v0) >= 4.0:
+                        pocos.append(k)
+                        u0, v0 = u, v
+                pocos.append(n - 1)
+                if len(pocos) > 3:           # una figura de pocos píxeles, entera: rala se vería como una raya o nada
+                    quedan = pocos
+            self._cache_rala[id(m)] = (m, [QPointF(xs[k], ys[k]) for k in quedan])
 
     def _visible(self, c):
         return not ((c.construccion and not self.mostrar["construccion"])
