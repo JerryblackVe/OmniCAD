@@ -1,0 +1,20 @@
+{
+ "id": "B-1803",
+ "firma": "mover|create_organic_voronoi|volumen_cambia",
+ "pasos": [
+  {
+   "tool": "create_box",
+   "args": {
+    "length": 40,
+    "width": 30,
+    "height": 20
+   }
+  },
+  {
+   "tool": "create_organic_voronoi",
+   "args": {
+    "body": "op1.c1"
+   }
+  }
+ ]
+}

@@ -1,0 +1,36 @@
+{
+ "id": "B-1800",
+ "firma": "contrato|intersect_curves|INTERNAL_ERROR@geometria.py:2043",
+ "pasos": [
+  {
+   "tool": "create_box",
+   "args": {
+    "length": 40,
+    "width": 30,
+    "height": 20
+   }
+  },
+  {
+   "tool": "tessellate",
+   "args": {
+    "bodies": [
+     "Cuerpo1"
+    ]
+   }
+  },
+  {
+   "tool": "create_sketch",
+   "args": {}
+  },
+  {
+   "tool": "intersect_curves",
+   "args": {
+    "sketch": "Boceto1",
+    "bodies": [
+     "op2.c1",
+     "op1.c1"
+    ]
+   }
+  }
+ ]
+}

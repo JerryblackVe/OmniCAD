@@ -2,5 +2,11 @@
   "proceso||cierre_fffffffa": "B-327",
   "proceso|create_volumetric_lattice|colgado": "B-378",
   "geometria|create_lip_groove|no_manifold": "B-910",
-  "geometria|shell_mesh|invalido": "B-802"
+  "geometria|shell_mesh|invalido": "B-802",
+  "contrato|intersect_curves|INTERNAL_ERROR@geometria.py:2043": "B-1800",
+  "geometria|create_polygon|no_manifold": "B-1801",
+  "esperado|chamfer|caja_crece": "B-1802",
+  "mover|create_organic_voronoi|volumen_cambia": "B-1803",
+  "mover|create_lattice_infill|volumen_cambia": "B-1803",
+  "proceso|rebuild_features|colgado": "B-1804"
 }
