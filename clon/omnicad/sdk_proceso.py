@@ -166,19 +166,33 @@ def _envolver(*args):
 _CERROJO_SONDEOS = threading.Lock()   # B-1632: dos arranques a la vez no se pisan; un fallo tardío no borra un True
 # B-1750: el sondeo solo suelta al plugin ante una causa CONOCIDA de «esta máquina no aísla»; cualquier otra (memoria, procesos,
 # lentitud, un texto que no conocemos) rechaza este arranque y no se guarda: se vuelve a probar en el próximo.
-_ERRNO_NO_AISLA = frozenset((errno.EPERM, errno.EACCES, errno.EINVAL, errno.ENOSYS, errno.ENOENT, errno.ENODEV, errno.ENOEXEC))
+_ERRNO_CARPETA = frozenset((errno.EACCES, errno.ENOENT, errno.ENODEV, errno.ENOEXEC))   # también los da una carpeta o un archivo
+_ERRNO_NO_AISLA = frozenset((errno.EPERM, errno.EINVAL, errno.ENOSYS)) | _ERRNO_CARPETA
 _TEXTO_NO_AISLA = re.compile(
     r"unshare failed: (Operation not permitted|Invalid argument|No space left on device|Function not implemented)"  # ENOSPC = tope de namespaces
     r"|unshare: (write failed|cannot open) .*: (Operation not permitted|Permission denied)"
-    r"|error while loading shared libraries"
+    r"|error while loading shared libraries: \S+: cannot open shared object file: No such file or directory"   # con ENOMEM no: suelta nada
     r"|^No disponible: aislamiento Linux \([^,)]*\)$")                  # el lanzador sin errno: no es un fallo del sistema
+
+
+def _errno_dicho(ultima):
+    return int(falta[1]) if (falta := re.search(r"errno (\d+) ", ultima)) else None
 
 
 def _causa_conocida(ultima):
     """¿La última línea de lo que dijo el sondeo es una causa conocida de que esta máquina no aísla?"""
-    if falta := re.search(r"errno (\d+) ", ultima):
-        return int(falta[1]) in _ERRNO_NO_AISLA
+    if (n := _errno_dicho(ultima)) is not None:
+        return n in _ERRNO_NO_AISLA
     return bool(_TEXTO_NO_AISLA.search(ultima))
+
+
+def _descartar_la_carpeta(n, detalle):
+    """B-1750: un errno de carpeta (permiso, falta un archivo) lo da tanto una máquina que no aísla como la carpeta o la rueda de
+    ese plugin. Si el kernel sí crea espacios de usuario (`PRUEBA_USERNS`), la culpa es de la carpeta: no se suelta a nadie."""
+    from . import sdk_aislamiento_nativo as aislamiento
+    if n in _ERRNO_CARPETA and aislamiento._corre(aislamiento.PRUEBA_USERNS):
+        raise OSError(errno.EAGAIN, f"el sondeo del aislamiento falló ({str(detalle)[:200]}) pero esta máquina sí crea espacios de "
+                      "usuario: se revisa la carpeta del plugin y no se suelta")
 
 
 def _arranque_linux(argv, confinar):
@@ -212,19 +226,21 @@ def _arranque_linux(argv, confinar):
         with tempfile.TemporaryDirectory(prefix=".sondeo-", dir=trabajo.parent, ignore_cleanup_errors=True) as vacia:
             prueba = _envolver(vacia, sondeo, [str(p) for p in lecturas], pythonpath)
             try:
-                r = subprocess.run(prueba, capture_output=True, timeout=30)
+                r = subprocess.run(prueba, capture_output=True, timeout=30, env={**os.environ, "LC_ALL": "C"})   # B-1750: los textos de arriba están en inglés
                 if r.returncode:
                     ultima = (r.stderr.decode("utf-8", "replace").strip().splitlines() or ["sin mensaje"])[-1]
                     motivo = f"salió con {r.returncode}: {ultima[:200]}"
                     if not _causa_conocida(ultima):
                         raise OSError(errno.EAGAIN, f"el sondeo del aislamiento falló por una causa que no se conoce ({ultima[:200]}); "
                                       "este plugin no se suelta y se vuelve a probar")      # B-1652/B-1750: ni se guarda ni suelta
+                    _descartar_la_carpeta(_errno_dicho(ultima), ultima)
             except subprocess.TimeoutExpired as exc:
                 raise OSError(errno.ETIMEDOUT, "el sondeo del aislamiento tardó más de 30 s (la máquina está cargada); "
                               "este plugin no se suelta y se vuelve a probar") from exc          # B-1750
             except OSError as exc:
                 if exc.errno not in _ERRNO_NO_AISLA:       # B-1750: memoria, procesos u otra cosa: no suelta
                     raise
+                _descartar_la_carpeta(exc.errno, exc)
                 motivo = str(exc)[:200]
         with _CERROJO_SONDEOS:
             if _SONDEOS_LINUX.get(clave) is not True:     # otro arranque ya probó que anda: un fallo de este no lo pisa
@@ -244,14 +260,17 @@ def _arranque_linux(argv, confinar):
     return envuelto, trabajo
 
 
+def sueltos_con(permisos):
+    """B-1751: en Linux el filtro es todo o nada, así que con red o programas el plugin corre SIN confinar aunque la máquina aísle
+    (`_crear_posix`). Devuelve cuáles de `permisos` lo sueltan (vacío en otros sistemas o si queda confinado)."""
+    return tuple(p for p in ("red", "programas") if p in permisos) if sys.platform == "linux" else ()
+
+
 def suelto_por_permisos(nombre, ruta):
-    """B-1751: en Linux el filtro es todo o nada, así que con red o programas aprobados el plugin corre SIN confinar aunque la máquina
-    aísle (`_crear_posix`). Devuelve esos permisos aprobados (vacío si queda confinado, o si no hay aprobación vigente)."""
-    if sys.platform != "linux":
-        return ()
+    """`sueltos_con` los permisos aprobados de la rueda actual (vacío si no hay aprobación vigente)."""
     from . import sdk_aprobaciones
     try:
-        return tuple(p for p in ("red", "programas") if p in sdk_aprobaciones.permisos_vigentes(nombre, ruta))
+        return sueltos_con(sdk_aprobaciones.permisos_vigentes(nombre, ruta))
     except (sdk_aprobaciones.ErrorAprobacion, OSError):
         return ()
 

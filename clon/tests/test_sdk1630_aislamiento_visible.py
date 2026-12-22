@@ -146,7 +146,8 @@ def test_un_sondeo_que_falla_por_disco_o_memoria_ni_suelta_ni_se_guarda(datos, m
                                    "unshare: unshare failed: No space left on device",       # tope de namespaces, no disco
                                    "unshare: write failed /proc/self/uid_map: Operation not permitted",
                                    "unshare: cannot open /proc/self/setgroups: Permission denied",
-                                   "python: error while loading shared libraries: libz.so.1: cannot open"])
+                                   "python: error while loading shared libraries: libz.so.1: cannot open shared object file: "
+                                   "No such file or directory"])
 def test_un_sondeo_con_causa_conocida_sigue_siendo_no_puede_aislar(datos, monkeypatch, texto):  # noqa: F811
     _sondeo_que_sale(monkeypatch, texto)
     _, confinar = _plugin(datos, "uno")
@@ -158,13 +159,59 @@ def test_un_sondeo_con_causa_conocida_sigue_siendo_no_puede_aislar(datos, monkey
 @pytest.mark.parametrize("texto", ["unshare: fork failed: Cannot allocate memory",       # B-1750: sin memoria o procesos
                                    "unshare: unshare failed: Resource temporarily unavailable",
                                    "No disponible: aislamiento Linux (raíz, errno 16 EBUSY)",
-                                   "Fatal Python error: algo que no conocemos", "carga lenta"])
+                                   "Fatal Python error: algo que no conocemos", "carga lenta",
+                                   "python: error while loading shared libraries: libz.so.1: failed to map segment from shared "
+                                   "object",                                      # B-1750: el cargador sin memoria no es «falta la biblioteca»
+                                   "python: error while loading shared libraries: libz.so.1: cannot open shared object file: "
+                                   "Cannot allocate memory"])
 def test_un_sondeo_con_causa_desconocida_no_suelta_ni_se_guarda(datos, monkeypatch, texto):  # noqa: F811
     _sondeo_que_sale(monkeypatch, texto)
     _, confinar = _plugin(datos, "uno")
     with pytest.raises(OSError, match="no se suelta") as exc:
         sdk_proceso._arranque_linux([sys.executable], confinar)
     assert not isinstance(exc.value, sdk_proceso.SinAislamiento) and sdk_proceso._SONDEOS_LINUX == {}
+
+
+@solo_linux
+@pytest.mark.parametrize("texto", ["No disponible: aislamiento Linux (raíz, errno 13 EACCES)",
+                                   "No disponible: aislamiento Linux (raíz, errno 2 ENOENT)"])
+def test_un_errno_de_carpeta_solo_suelta_si_el_kernel_tampoco_crea_espacios_de_usuario(datos, monkeypatch, texto):  # noqa: F811
+    """B-1750: EACCES/ENOENT los da una máquina que no aísla, pero también la carpeta o la rueda de ese plugin."""
+    pruebas = []
+    monkeypatch.setattr(aislamiento, "_corre", lambda argv: pruebas.append(argv) or True)       # `unshare --user` anda: aísla
+    _sondeo_que_sale(monkeypatch, texto)
+    _, confinar = _plugin(datos, "uno")
+    with pytest.raises(OSError, match="sí crea espacios de usuario") as exc:
+        sdk_proceso._arranque_linux([sys.executable], confinar)
+    assert not isinstance(exc.value, sdk_proceso.SinAislamiento) and sdk_proceso._SONDEOS_LINUX == {}
+    assert pruebas == [aislamiento.PRUEBA_USERNS]
+    monkeypatch.setattr(aislamiento, "_corre", lambda argv: False)                              # tampoco crea: ahora sí es la máquina
+    with pytest.raises(sdk_proceso.SinAislamiento):
+        sdk_proceso._arranque_linux([sys.executable], confinar)
+
+
+@solo_linux
+def test_un_errno_de_permiso_del_kernel_no_pregunta_por_la_carpeta(datos, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(aislamiento, "_corre", lambda argv: pytest.fail("EPERM no es de la carpeta"))
+    _sondeo_que_sale(monkeypatch, "No disponible: aislamiento Linux (raíz, errno 1 EPERM)")
+    with pytest.raises(sdk_proceso.SinAislamiento):
+        sdk_proceso._arranque_linux([sys.executable], _plugin(datos, "uno")[1])
+
+
+@solo_linux
+def test_el_sondeo_corre_en_ingles_para_que_sus_textos_se_reconozcan(datos, monkeypatch):  # noqa: F811
+    vistos = []
+    real = subprocess.run
+
+    def run(comando, *a, **kw):
+        if "import omnicad.sdk_anfitrion" in comando:
+            vistos.append(kw.get("env"))
+        return real(comando, *a, **kw)
+    monkeypatch.setenv("LC_ALL", "es_AR.UTF-8")
+    monkeypatch.setenv("LANGUAGE", "es")
+    monkeypatch.setattr(sdk_proceso.subprocess, "run", run)
+    sdk_proceso._arranque_linux([sys.executable], _plugin(datos, "uno")[1])
+    assert vistos and vistos[0]["LC_ALL"] == "C" and "PATH" in vistos[0]
 
 
 @solo_linux
@@ -263,10 +310,13 @@ def _preguntas(monkeypatch, respuesta):
     (["lee", "red"], False, True), (["lee", "programas"], False, True),
     (["lee"], False, True),                         # B-1751: lo que el análisis declara no decide: se pregunta por toda rueda nueva
     (BadZipFile("ilegible"), False, True),          # B-1751: ni una rueda que no se puede leer se salta la pregunta
-    (["lee", "red"], True, False), (["lee", "red"], None, False)])
+    (["lee", "red"], True, True),                   # B-1751: aísla, pero en Linux con red o programas corre suelto: también se avisa
+    (["lee", "programas"], True, True), (["lee"], True, False), (BadZipFile("ilegible"), True, False),
+    (["lee", "red"], None, False)])
 def test_activar_una_rueda_nueva_sin_aislamiento_pide_confirmar(app_plugins, monkeypatch, tmp_path,  # noqa: F811
                                                                declara, aisla, pregunta):
     dlg = _dialogo(monkeypatch, tmp_path, isolated=aisla)
+    monkeypatch.setattr(sdk_proceso, "sueltos_con", lambda p: tuple(x for x in ("red", "programas") if x in p))   # la regla de Linux
 
     def declarados(ruta):
         if isinstance(declara, Exception):
@@ -275,7 +325,8 @@ def test_activar_una_rueda_nueva_sin_aislamiento_pide_confirmar(app_plugins, mon
     monkeypatch.setattr(sdk_aprobaciones, "declarados", declarados)
     hechas = _preguntas(monkeypatch, QMessageBox.No)
     assert dlg._confirmar_sin_aislamiento(["prueba"]) is (not pregunta)
-    assert bool(hechas) is pregunta and (not pregunta or "prueba" in hechas[0] and "podrá usar la red" in hechas[0])
+    assert bool(hechas) is pregunta and (not pregunta or "prueba" in hechas[0] and (
+        "podrá usar la red" in hechas[0] if aisla is False else "sin confinar" in hechas[0] and "tus archivos" in hechas[0]))
     hechas = _preguntas(monkeypatch, QMessageBox.Yes)
     assert dlg._confirmar_sin_aislamiento(["prueba"]) is True
 
@@ -287,13 +338,17 @@ def test_un_paquete_de_pip_sin_rueda_no_pregunta_por_aislamiento(app_plugins, mo
 
 
 def test_aprobar_una_rueda_cambiada_sin_aislamiento_lo_dice_en_la_pregunta(app_plugins, monkeypatch, tmp_path):  # noqa: F811
-    for aisla, dice in ((False, True), (True, False)):
+    monkeypatch.setattr(sdk_proceso, "sueltos_con", lambda p: tuple(x for x in ("red", "programas") if x in p))
+    for aisla, declara, dice in ((False, ["lee"], "no aísla plugins"), (True, ["lee"], None),
+                                 (True, ["lee", "red"], "corre sin confinar")):          # B-1751: aísla, pero con red corre suelto
         dlg = _dialogo(monkeypatch, tmp_path, isolated=aisla)
+        monkeypatch.setattr(sdk_aprobaciones, "declarados", lambda ruta, declara=declara: declara)
         dlg._cambiadas = {"prueba": ["red"]}
         dlg.lista.setCurrentItem(dlg._items["prueba"])
         hechas = _preguntas(monkeypatch, QMessageBox.No)
         dlg._aprobar_rueda()
-        assert len(hechas) == 1 and ("no aísla plugins" in hechas[0]) is dice
+        assert len(hechas) == 1 and (dice is None and "no aísla" not in hechas[0] and "sin confinar" not in hechas[0]
+                                     or dice is not None and dice in hechas[0])
 
 
 def test_la_tarjeta_dice_sin_aislamiento_si_en_linux_tiene_red_aprobada_aunque_la_maquina_aisle(app_plugins, monkeypatch, tmp_path):  # noqa: F811

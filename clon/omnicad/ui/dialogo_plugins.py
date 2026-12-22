@@ -697,8 +697,12 @@ class DialogoPlugins(QDialog):
             return
         nuevos = [f"• {sdk_permisos.PERMISOS.get(p, p)}" for p in self._cambiadas[nombre]]
         detalle = "\n".join(nuevos) or "Pide lo mismo que aprobaste."
-        suelto = "\nEsta máquina no aísla plugins: podrá usar la red, otros programas y tus archivos aunque no lo apruebes." \
-            if sdk_proceso.estado_de_plugins()["isolated"] is False else ""      # B-1751: la pregunta no se esquiva con una rueda cambiada
+        suelto = ""                       # B-1751: la pregunta no se esquiva con una rueda cambiada
+        aisla = sdk_proceso.estado_de_plugins()["isolated"]
+        if aisla is False:
+            suelto = "\nEsta máquina no aísla plugins: podrá usar la red, otros programas y tus archivos aunque no lo apruebes."
+        elif aisla and self._correra_suelto(nombre):
+            suelto = "\nEn Linux, con red o programas corre sin confinar: tendrá acceso a tus archivos."
         if QMessageBox.question(self, "Aprobar plugin", f"La rueda de «{nombre}» cambió.\nPermisos nuevos:\n{detalle}{suelto}\n¿Aprobar?",
                                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
@@ -1009,16 +1013,30 @@ class DialogoPlugins(QDialog):
             self.lista.setCurrentItem(self._nativos.get(nombre))
             _decir(self.estado, _mensaje_alta("Instalado", resultado), ok=True)
 
+    def _correra_suelto(self, nombre):
+        """B-1751: lo que se aprobaría de esta rueda (lo que declara su código) la deja correr sin confinar en Linux."""
+        try:
+            return bool(sdk_proceso.sueltos_con(sdk_aprobaciones.declarados(sdk.carpeta_datos() / "plugins" / f"{nombre}.whl")))
+        except (OSError, ValueError, BadZipFile):
+            return False                  # ilegible: no se sabe qué pediría; el arranque la rechaza si no coincide con lo aprobado
+
     def _confirmar_sin_aislamiento(self, nombres):
         """B-1630: activar un plugin nuevo en una máquina que no lo confina: nada le impide usar red, programas ni tus archivos."""
         # B-1751: se pregunta por TODA rueda nueva (el análisis de lo que declara no ve todo: una rueda ilegible o que esconde la red
         # también correría suelta); solo el paquete de pip, que no tiene rueda, queda afuera.
         nuevos = sorted(n for n in set(nombres) - set(sdk.autorizados()) if (sdk.carpeta_datos() / "plugins" / f"{n}.whl").is_file())
-        if not nuevos or sdk_proceso.estado_de_plugins()["isolated"] is not False:
+        if not nuevos:
             return True
-        return QMessageBox.question(
-            self, "Sin aislamiento", f"Esta máquina no aísla plugins: {', '.join(nuevos)} podrá usar la red, otros programas "
-            "y tus archivos aunque no lo apruebes.\n¿Activar?", QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes
+        aisla = sdk_proceso.estado_de_plugins()["isolated"]
+        if aisla is False:
+            texto = (f"Esta máquina no aísla plugins: {', '.join(nuevos)} podrá usar la red, otros programas "
+                     "y tus archivos aunque no lo apruebes.")
+        elif aisla and (sueltos := [n for n in nuevos if self._correra_suelto(n)]):     # aísla, pero con red o programas corre suelto
+            texto = f"En Linux, con red o programas un plugin corre sin confinar: {', '.join(sueltos)} tendrá acceso a tus archivos."
+        else:
+            return True
+        return QMessageBox.question(self, "Sin aislamiento", f"{texto}\n¿Activar?", QMessageBox.Yes | QMessageBox.No,
+                                    QMessageBox.No) == QMessageBox.Yes
 
     def _guardar(self):
         if self._hilo_diagnostico is not None:
