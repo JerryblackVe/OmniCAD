@@ -380,6 +380,7 @@ def test_si_la_prueba_no_puede_crear_sus_carpetas_no_suelta_ni_se_guarda(monkeyp
     ("permisos", 0, "appcontainer"),            # no se pueden poner los permisos de la carpeta de la prueba
     ("perfil", 0x80070070, "appcontainer"),     # disco lleno al crear el perfil
     ("proceso", 112, "appcontainer"),           # disco lleno al crear el proceso
+    ("proceso", 1455, "appcontainer"),          # sin memoria para crearlo: tampoco dice nada del aislamiento
     ("perfil", 0x80070032, "job-object"),       # «no admitido»: esto sí es Windows diciendo que no puede
 ])
 def test_solo_windows_diciendo_que_no_puede_aislar_suelta(monkeypatch, donde, codigo, backend):

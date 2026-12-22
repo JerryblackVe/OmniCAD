@@ -118,14 +118,15 @@ class ErrorAislamiento(OSError):
     """Fallo del aislamiento con mensaje propio, corto y en español (nunca el texto crudo de Windows)."""
 
 
-_DE_DISCO = (39, 112, 1816)     # ERROR_HANDLE_DISK_FULL, ERROR_DISK_FULL, ERROR_NOT_ENOUGH_QUOTA
+# Faltan recursos: disco lleno (39, 112), cuota (1816) o memoria (8, 14, 1450, 1455)
+_SIN_RECURSOS = (8, 14, 39, 112, 1450, 1455, 1816)
 
 
 def _error(mensaje, codigo):
-    """B-1651: con el disco o la cuota llenos lleva `errno`, como un error de Python: no es Windows diciendo que no puede aislar."""
+    """B-1651: si faltan recursos lleva `errno`, como un error de Python: no es Windows diciendo que no puede aislar."""
     error = ErrorAislamiento(mensaje)
-    if codigo in _DE_DISCO:
-        error.errno = errno.ENOSPC
+    if codigo in _SIN_RECURSOS:
+        error.errno = errno.EAGAIN
     return error
 
 
