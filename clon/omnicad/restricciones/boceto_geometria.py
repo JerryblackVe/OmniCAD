@@ -251,12 +251,15 @@ def _energia_quintica(m):
     # armarla tramo por tramo tardaba 0,34 s y el refinado del desfase (B-711) la pide para cada cantidad de puntos
     medio = local(p) if tramos > 2 * p + 1 else None
     # B-1364: la matriz es de banda, se arma por entradas (una densa de n×n pedía 800 MB con 2000 puntos)
+    # B-1584: en una banda de 2p + 1 diagonales y con `np.add.at` (suma en orden, tramo a tramo, como la densa): `sum_duplicates`
+    # sumaba en otro orden, los últimos bits de H cambiaban y el solver incremental y el completo se alejaban 1,2e-9 mm
     fil, col = np.repeat(np.arange(p + 1), p + 1), np.tile(np.arange(p + 1), p + 1)
     bloques = [medio if medio is not None and p <= s <= tramos - p - 1 else local(s) for s in range(tramos)]
-    H2 = sparse.coo_matrix((2 * np.concatenate([L.ravel() for L in bloques]),     # 2H (gradiente de la energía)
-                            (np.concatenate([fil + s for s in range(tramos)]), np.concatenate([col + s for s in range(tramos)]))),
-                           shape=(n, n))
-    H2.sum_duplicates()                                     # los tramos vecinos se solapan: suma las entradas repetidas
+    banda = np.zeros((n, 2 * p + 1))
+    np.add.at(banda, (np.concatenate([fil + s for s in range(tramos)]), np.tile(col - fil + p, tramos)),
+              np.concatenate([L.ravel() for L in bloques]))
+    r, o = np.nonzero(banda)
+    H2 = sparse.coo_matrix((2 * banda[r, o], (r, r + o - p)), shape=(n, n))      # 2H (gradiente de la energía)
     return nudos, H2
 
 
