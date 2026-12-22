@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-22 · H57 (auditoría de Boceto).** 7 piezas sumadas a `PIEZAS`; `boceto_seleccion_terminar` usa `A.activar`. 461 comprobaciones 0 ✗ (Linux), ruff y afectados verdes. Registro: docs/auditorias/reparacion_boceto_2026-12.md.
 - **2026-12-22 · B-1651 (Media, PC).** Disco o permisos en la prueba de AppContainer ya no cuentan como «no puede aislar»: no se guarda ni se suelta a nadie (`_SinRespuesta`). Test `test_sdk_contenedor_windows.py::test_si_la_prueba_no_puede_crear_sus_carpetas_no_suelta_ni_se_guarda`; uniones fijadas.
 - **2026-12-22 · B-1633 (Alta, PC).** Un archivo donde va `AC\Temp` mandaba el plugin al Job Object sin confinar: con AppContainer, todo `OSError` del arranque es `ErrorPlugin` (`sdk_proceso._crear`). Test `test_sdk_contenedor_windows.py::test_un_archivo_donde_va_temp_no_suelta_al_plugin`.
 - **2026-12-22 · BOCETOS-8 (2).** B-1650 cerrada: `test_b541` dejaba 10 `Visor3D` visibles en (2, 2) y `QTest.mouseMove` de `test_raro_sk_*` y `test_p552` iba a ellos (34 fallos solo en la corrida junta; 51 OK con el cierre). También cierra `test_b1230`.

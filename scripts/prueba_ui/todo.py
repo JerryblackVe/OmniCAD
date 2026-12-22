@@ -50,6 +50,13 @@ PIEZAS.append("nervio_red_repujado")
 PIEZAS.append("proyecciones_boceto")
 PIEZAS.append("pieza_completa")
 PIEZAS.append("voronoi_3d")
+PIEZAS.append("boceto_crear_formas")
+PIEZAS.append("boceto_modificar_cortes")
+PIEZAS.append("boceto_opciones")
+PIEZAS.append("boceto_seleccion_terminar")
+PIEZAS.append("boceto_texto_panel")
+PIEZAS.append("grupo_b_boceto")
+PIEZAS.append("proyectar_cinco")
 # Carpeta de piezas propia (tests): una pieza por `.py`, sin tocar las de verdad.
 PIEZAS_DIR = Path(os.environ.get("OMNICAD_PRUEBA_PIEZAS") or AQUI)
 if PIEZAS_DIR != AQUI:

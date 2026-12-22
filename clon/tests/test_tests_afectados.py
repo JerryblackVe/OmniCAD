@@ -1,5 +1,6 @@
 """Selección por impacto del paquete C: Git real, AST sin imports y ejecución por grupos."""
 
+import ast
 import importlib.util
 import json
 import os
@@ -339,3 +340,14 @@ def test_b865_solo_en_ambos_selectores(medido):
     assert suite.armar_lotes(archivos, 20) == [normales, [solo]]
     assert selector.agrupar(archivos, tiempos) == [normales, [solo]]
     assert selector.agrupar([solo], tiempos) == [[solo]]
+
+
+def test_h57_las_piezas_de_boceto_siguen_en_la_lista_de_ventana():
+    """H57 (auditoría de Boceto): pasaban pero no estaban en PIEZAS, así que `cierre_completo.sh` no las corría."""
+    carpeta = SCRIPT.parent / "prueba_ui"
+    listadas = selector._piezas(ast.parse((carpeta / "todo.py").read_text(encoding="utf-8")))
+    piezas = {f"scripts/prueba_ui/{n}.py" for n in (
+        "boceto_crear_formas", "boceto_modificar_cortes", "boceto_opciones", "boceto_seleccion_terminar",
+        "boceto_texto_panel", "grupo_b_boceto", "proyectar_cinco")}
+    assert not piezas - listadas
+    assert all((SCRIPT.parents[1] / p).is_file() for p in piezas)
