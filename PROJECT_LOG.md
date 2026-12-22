@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-22 · B-1781 (Parcial, VEL-1).** Banda reglada de Engrosar con bordes aproximados a 1e-6 (`engrosar_reglada._arista_liviana`, cae al exacto): cruces 1,91→1,05 s, engrosar 2,36→1,87 s. 931 tests y `test_b1781_banda_liviana` verdes. Alta B-1880.
 - **2026-12-22 · Tanda 9.** `item/TANDA-9`: CAZA-SOL, SOLIDO-9, RESTO-10, SOLIDO-8, MODIFICAR-8 y RESTO-9. Cerradas B-1800 a B-1802; alta B-1690 (repro por API). B-1803, B-1804 y B-1072 siguen. Tras Windows: aviso B-1740 corregido y mensajes a 1 renglón. Sin SDK-1223.
 - **2026-12-22 · Traspaso OmniCAD · Chat maestro (a Opus, lo pidió Gerardo).** main = `oracle main`; nada en GitHub desde el 19/12.
   Tanda 9: SOLIDO-8, SOLIDO-9, RESTO-9, RESTO-10, MODIFICAR-8, CAZA-SOL (al traerla, borrar B-1800, B-1801 y B-1802). Sumar fila B-1690 (ángulo gira las dos líneas).

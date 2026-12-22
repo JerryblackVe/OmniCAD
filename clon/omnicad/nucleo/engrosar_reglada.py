@@ -28,11 +28,28 @@ def _costura(a, b, muestras):
     return uv[:, :2], (uv[::-1] if z1 < z0 else uv)[:, 2:]
 
 
+def _arista_exacta(b, v, a, z):
+    return sf.BRepBuilderAPI_MakeEdge(b.VIso(v), a, z).Edge()
+
+
+def _arista_liviana(b, v, a, z):
+    """Arista de la isoparamétrica `v` de `b` en [a, z], aproximada a 1e-6 con pocos polos. La regla entre el borde original
+    (grado 10-14, hasta una recta escrita así) y el borde desfasado cúbico daba cientos de polos y la revisión de cruces
+    se los pagaba (B-1781; con grado 14, BOP tarda más que su tope). Si la aproximación no llega, la curva exacta."""
+    from OCP.Geom import Geom_TrimmedCurve
+    from OCP.GeomConvert import GeomConvert_ApproxCurve
+
+    liviano = GeomConvert_ApproxCurve(Geom_TrimmedCurve(b.VIso(v), a, z), sf._TOL, sf.GeomAbs_C2, 400, 8)
+    if liviano.HasResult() and liviano.MaxError() <= sf._TOL:
+        return sf.BRepBuilderAPI_MakeEdge(liviano.Curve()).Edge()
+    return _arista_exacta(b, v, a, z)
+
+
 def _engrosar_cara_lisa(base, espesor, revisar=True):
     """Una cara reglada: offset de OCC con error acotado al 0,1 % del espesor. `revisar=False` (la vista previa)
     no espera el análisis de autointersecciones: lo hace Aceptar, como en `engrosar_superficie`."""
-    from OCP.Geom import Geom_OffsetSurface, Geom_TrimmedCurve
-    from OCP.GeomConvert import GeomConvert_ApproxCurve, GeomConvert_ApproxSurface
+    from OCP.Geom import Geom_OffsetSurface
+    from OCP.GeomConvert import GeomConvert_ApproxSurface
 
     caras = sf.geo.caras(base)
     if len(caras) != 1:
@@ -58,12 +75,7 @@ def _engrosar_cara_lisa(base, espesor, revisar=True):
         ida, vuelta = (sf._unitario(sf._np(exterior.VIso(v).DN(u, 1)), "El borde desfasado") for u in (u0, u1))
         cortes = (u0, u1) if ida @ vuelta > 1 - 1e-8 else (u0, (u0 + u1) / 2, u1)
         for a, z in zip(cortes, cortes[1:], strict=False):
-            # El borde original (grado 14, miles de polos) se aproxima a 1e-6: sin eso BOP tarda más que su tope.
-            liviano = GeomConvert_ApproxCurve(Geom_TrimmedCurve(b.VIso(v), a, z), sf._TOL, sf.GeomAbs_C2, 400, 8)
-            if liviano.HasResult() and liviano.MaxError() <= sf._TOL:
-                original = sf.BRepBuilderAPI_MakeEdge(liviano.Curve()).Edge()
-            else:
-                original = sf.BRepBuilderAPI_MakeEdge(b.VIso(v), a, z).Edge()
+            original = _arista_liviana(b, v, a, z)
             lejos = sf.BRepBuilderAPI_MakeEdge(exterior.VIso(v), a, z).Edge()
             piezas.append(sf.BRepFill.Face_s(original, lejos))
     cosido = sf.coser(piezas, sf._TOL)
@@ -124,7 +136,7 @@ def engrosar_banda(base, espesor):
     if len(bordes) != 2 * len(caras):
         return None
 
-    piezas = list(caras)
+    tapas, lados = list(caras), []
     nodos = muestras[::2]
     for i, (b, pared, u0, u1, v0, v1) in enumerate(parches):
         puntos = Array2_gp_Pnt(1, len(nodos), 1, len(nodos))
@@ -140,10 +152,17 @@ def engrosar_banda(base, espesor):
             for z, uv in zip(muestras[1::2], (1-t)*izquierda[1::2] + t*derecha[1::2], strict=True):
                 if exterior.Value(t, z).Distance(pared.Value(*uv)) > min(1e-3, abs(espesor)*1e-3):
                     return None
-        piezas.append(sf.BRepBuilderAPI_MakeFace(exterior, sf._TOL).Face())
+        tapas.append(sf.BRepBuilderAPI_MakeFace(exterior, sf._TOL).Face())
         for v, z in ((v0, 0.), (v1, 1.)):
-            original = sf.BRepBuilderAPI_MakeEdge(b.VIso(v), u0, u1).Edge()
             lejos = sf.BRepBuilderAPI_MakeEdge(exterior.VIso(z)).Edge()
-            piezas.append(sf.BRepFill.Face_s(original, lejos))
-    cosido = sf.coser(piezas, sf._TOL)
-    return cosido["forma"] if cosido["es_solido"] and len(sf.geo.solidos(cosido["forma"])) == 1 else None
+            lados.append((b, v, lejos, u0, u1))
+    # Con los bordes livianos; si así no sale un sólido válido, con los exactos de siempre.
+    for arista in (_arista_liviana, _arista_exacta):
+        try:
+            paredes = [sf.BRepFill.Face_s(arista(b, v, a, z), lejos) for b, v, lejos, a, z in lados]
+            cosido = sf.coser(tapas + paredes, sf._TOL)
+        except Exception:  # noqa: BLE001 — vía rápida: queda el intento con los bordes exactos
+            continue
+        if cosido["es_solido"] and len(sf.geo.solidos(cosido["forma"])) == 1 and sf.geo.es_valida(cosido["forma"]):
+            return cosido["forma"]
+    return None
