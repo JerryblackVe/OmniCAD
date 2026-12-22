@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.86** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.87** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -877,6 +877,12 @@ Desde SDK 1.75, `direccion` también puede ser una función `direccion(valores) 
 perpendicular a la de otra fila. `valores` es lo mismo que recibe `donde` (las expresiones ya en mm y grados); la dirección
 se normaliza y se vuelve a pedir cada vez que cambia la tarjeta. Si la función falla o no devuelve un vector no nulo de tres
 números, el asa no se dibuja (no hay error en pantalla). No se combina con `direccion_de`.
+
+Desde SDK 1.87, `ancla` también puede ser una función `ancla(valores) -> (x, y, z)` (capacidad `asa_ancla_calculada`): el asa
+sale de un punto que el plugin calcula con la tarjeta (el hueco entre dos copias, el borde de una cara…) y lo sigue cada vez
+que cambia. Vale para todas las asas (`Flecha`, `AsaPropia`…), pero entonces `direccion` es un vector (o una función en un
+`AsaPropia`), nunca «normal» o «eje», que piden algo elegido; y no se combina con `sobre_resultado`. Si la función falla o no
+devuelve tres números, el asa no se dibuja. `a_dict()` la muestra como `"calculada"`.
 
 | Guía | Se arrastra | `medida` (lo que recibe `mover` y devuelve `donde`) |
 |---|---|---|

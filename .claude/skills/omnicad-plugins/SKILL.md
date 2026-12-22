@@ -51,7 +51,7 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    Elegir celdas de una rejilla con un clic cada una: campo `celdas` con `columnas` y `filas`, valor `[[columna, fila], …]`
    (`sdk_minimo="1.40"`; `sdk.celdas_validas` para comprobarlo; README de plugins › «Selectores y tarjetas avanzadas»; ejemplo `22_celdas`).
    Asa en la vista para un número: `{"asa": sdk.Flecha("perfiles")}`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `Triada` (SDK 1.28, también `sobre_resultado=True` y `enganche=`) o
-   `CajaValor` (`sdk_minimo="1.4"`; README de plugins › «Asas en la vista»).
+   `CajaValor` (`sdk_minimo="1.4"`; README de plugins › «Asas en la vista»). `ancla` puede ser una función de los valores que da el punto (`sdk_minimo="1.87"`; con `direccion` en vector).
    Para que salga junto a las herramientas nativas: `pestana`, `grupo` y `contexto` en `plugin.comando`
    (`sdk_minimo="1.6"`; README de plugins › «Dónde aparece»).
    Guardar datos del plugin dentro del archivo (del diseño o de un cuerpo): `plugin.guardar_datos` / `plugin.datos`
