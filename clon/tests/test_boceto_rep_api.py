@@ -538,3 +538,26 @@ def test_h46_dentro_del_tope_sigue_entrando(tmp_path):
     s = api.Sesion()
     assert api.llamar(s, "insert_dxf", {"path": str(ruta), "plane": "XY"})["ok"]
     assert api.llamar(s, "insert_dxf", {"path": str(ruta), "plane": "XY", "scale": 0.5, "x": 100000})["ok"]
+
+
+# ---------------------------------------------------------------- H47: el SVG compactado se lee como el escrito largo
+@pytest.mark.parametrize("compacto, largo", [
+    ("M10 10a2 2 0 012 2", "M 10 10 a 2 2 0 0 1 2 2"),                        # banderas pegadas entre sí y a x
+    ("M10 10a5 5 0 10-4-4", "M 10 10 a 5 5 0 1 0 -4 -4"),
+    ("M10 10a.5.5 0 01.5.5", "M 10 10 a 0.5 0.5 0 0 1 0.5 0.5"),
+    ("M10 10a5 5 0 0010 0 5 5 0 0110 0", "M 10 10 a 5 5 0 0 0 10 0 a 5 5 0 0 1 10 0"),   # comando repetido
+    ("M10 10A5,5,0,1,1,20,10", "M 10 10 A 5 5 0 1 1 20 10"),
+    ("M10 10A5 5 0 1.0 1.0 20 10", "M 10 10 A 5 5 0 1 1 20 10"),             # indicadores escritos con decimales
+    ("m.5.5 1-2 .5-.5h.5v-.5z", "m 0.5 0.5 l 1 -2 l 0.5 -0.5 h 0.5 v -0.5 z"),
+    ("M1 1c1-1 2.5-.5 3 0s1 1 2 0q1 1 2 0t2 0", "M 1 1 c 1 -1 2.5 -0.5 3 0 s 1 1 2 0 q 1 1 2 0 t 2 0"),
+])
+def test_h47_trazado_compactado(compacto, largo):
+    from omnicad.io_archivos.svg import _path
+    assert _path(compacto) == _path(largo)
+
+
+def test_h47_abre_por_la_api_y_un_indicador_invalido_se_rechaza(tmp_path):
+    ruta = tmp_path / "c.svg"
+    for d, ok in (("M10 10a2 2 0 012 2", True), ("M10 10a2 2 0 212 2", False), ("M10 10a2 2 0 01", False)):
+        ruta.write_text(f'<svg xmlns="http://www.w3.org/2000/svg"><path d="{d}"/></svg>', encoding="utf-8")
+        assert api.llamar(api.Sesion(), "insert_svg", {"path": str(ruta), "plane": "XY"})["ok"] is ok, d

@@ -121,6 +121,25 @@ def _path(d):
             raise ErrorSVG("Comando de trazado incompleto en el SVG.")
         return vals
 
+    def indicadores():
+        """Los dos indicadores de un arco: cada uno es un solo «0» o «1» y puede venir pegado a lo que sigue
+        (H47: «a2 2 0 012 2»). Se acepta además el par «1.0 1.0», que la norma no podría leer de otro modo."""
+        nonlocal i
+        par = fichas[i:i + 2]
+        if len(par) == 2 and all(re.fullmatch(r"[01]\.0*", f) for f in par):
+            i += 2
+            return [f[0] == "1" for f in par]
+        salida = []
+        for _ in range(2):
+            if i >= len(fichas) or fichas[i][0] not in "01":
+                raise ErrorSVG("Los indicadores de un arco SVG deben ser 0 o 1.")
+            salida.append(fichas[i][0] == "1")
+            if len(fichas[i]) > 1:
+                fichas[i] = fichas[i][1:]
+            else:
+                i += 1
+        return salida
+
     while i < len(fichas):
         if re.match(r"[A-Za-z]", fichas[i]):
             cmd = fichas[i]
@@ -181,11 +200,11 @@ def _path(d):
             salida.append(("bezier", [cur, c1, c2, fin]))
             ultimo_ctrl, cur = q, fin
         elif c == "A":
-            rx, ry, phi, grande, barrido, x, y = leer(7)
-            if grande not in (0, 1) or barrido not in (0, 1):
-                raise ErrorSVG("Los indicadores de un arco SVG deben ser 0 o 1.")
+            rx, ry, phi = leer(3)
+            grande, barrido = indicadores()
+            x, y = leer(2)
             fin = (base[0] + x, base[1] + y)
-            salida.extend(_arco_svg(cur, rx, ry, phi, bool(grande), bool(barrido), fin))
+            salida.extend(_arco_svg(cur, rx, ry, phi, grande, barrido, fin))
             cur = fin
         ultimo_cmd = cmd
     return salida
