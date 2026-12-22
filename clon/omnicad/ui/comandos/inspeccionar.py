@@ -1194,9 +1194,12 @@ class RadioMinimo(_Analisis):
             tope = formato.longitud(panel.ctx.evaluar(panel.valores["radio_max"]))
         except (ValueError, TypeError):      # expresión a medio escribir: el panel ya lo marca en rojo
             return
+        if not np.isfinite(tope):             # «1e400»: el panel ya lo marca en rojo
+            return
+        tope = min(max(tope, 0.0), 2_000_000.0)         # el deslizador es de 32 bits y va en milésimas: «1e9» lo desbordaba
         w = panel.widgets["radio_min"]
-        w.numero.setMaximum(max(tope, 0.0))
-        w.deslizador.setMaximum(int(max(tope, 0.0) * 1000))
+        w.numero.setMaximum(tope)
+        w.deslizador.setMaximum(int(tope * 1000))
 
     def params(self, v, ctx):
         radio = ctx.evaluar(v["radio_max"])

@@ -71,10 +71,10 @@ def alguna_cara(cid):
 # Componentes -------------------------------------------------------------------------------------------------------
 def componentes():
     C.negativos(v, AR, "nuevo_componente")
-    C.caso(v, AR, "nuevo_componente", {"cuerpos": cuerpo(base)}, {"fijo": True}, deshacer=False, etiqueta="componente Base fijo")
-    C.caso(v, AR, "nuevo_componente", {"cuerpos": cuerpo(eje)}, {}, deshacer=False, etiqueta="componente Eje")
-    C.caso(v, AR, "nuevo_componente", {"cuerpos": cuerpo(brazo)}, {}, deshacer=False, etiqueta="componente Brazo")
-    C.caso(v, AR, "nuevo_componente", {"cuerpos": cuerpo(tapa)}, {"fijo": True}, deshacer=False, etiqueta="componente Tapa fijo")
+    C.caso(v, AR, "nuevo_componente", {"cuerpos": cuerpo(base)}, {"fijo": True, "activar": False}, deshacer=False, etiqueta="componente Base fijo")
+    C.caso(v, AR, "nuevo_componente", {"cuerpos": cuerpo(eje)}, {"activar": False}, deshacer=False, etiqueta="componente Eje")
+    C.caso(v, AR, "nuevo_componente", {"cuerpos": cuerpo(brazo)}, {"activar": False}, deshacer=False, etiqueta="componente Brazo")
+    C.caso(v, AR, "nuevo_componente", {"cuerpos": cuerpo(tapa)}, {"fijo": True, "activar": False}, deshacer=False, etiqueta="componente Tapa fijo")
     cs = ens()["components"]
     A.reg(AR, "cuatro componentes; Base y Tapa fijos", len(cs) == 4 and [c["grounded"] for c in cs] == [True, False, False, True], str([(c["name"], c["grounded"]) for c in cs]))
 
@@ -408,11 +408,11 @@ def menus():
                 yield from rec(it.child(j))
         for i in range(arbol.topLevelItemCount()):
             yield from rec(arbol.topLevelItem(i))
-    for nombre in [i.text(0) for i in items()]:
+    for nombre in [i.text(0).split("  (")[0] for i in items()]:      # «Componente2  (activo)»: la marca no es parte del nombre
         if nombre in (NB, NE, NR, NT) or nombre.startswith("Unión") or nombre.startswith("Vínculo"):
 
             def abrir(nombre=nombre):
-                it2 = next((i for i in items() if i.text(0) == nombre), None)
+                it2 = next((i for i in items() if i.text(0).split("  (")[0] == nombre), None)
                 p = it2.parent()
                 while p is not None:
                     p.setExpanded(True)
@@ -421,7 +421,9 @@ def menus():
                 r = arbol.visualItemRect(it2)
                 return menu_de(arbol.viewport(), QPoint(r.center().x() + 10, r.center().y()))
             recorrer(f"NAVEGADOR › {nombre}", abrir)
-    # el timeline: los pasos de ensamble
+    # el timeline: los pasos de ensamble (con un componente activo solo lista los suyos, ASM-9: se vuelve a la raíz)
+    L("activate_component")
+    A.esperar(200)
     for op in list(v.doc.operaciones):
         if op.TIPO in ("componente", "union", "vinculo_movimiento", "grupo_rigido", "origen_union"):
             tl_doble_clic(op)
