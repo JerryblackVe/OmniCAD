@@ -965,6 +965,7 @@ def transform_sketch(sesion, entities: list[int] | None = None, dx: float = 0.0,
             b.transformar(ids, dx=dx, dy=dy, angulo=angle, centro=(cx, cy))
             if aviso := aviso_quitadas(antes, b):
                 avisos.append(aviso)
+        avisos.extend(dict.fromkeys(b.tomar_avisos()))
         _exigir_tamano(b)
         pedido.append(any(math.dist(b.coords(q), xy) > 1e-6 for q, xy in origen.items()))
     r = _dibujar(sesion, sketch, cambiar, sin_conflicto="Mover")

@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Reparación de Boceto (auditoría de diciembre de 2026, H1, H13, H14 y H15): rechazo al terminar y cotas que citan a otras.
+"""Reparación de Boceto (auditoría de diciembre de 2026, H1, H3, H13, H14 y H15): rechazo al terminar, patrones que se transforman
+y cotas que citan a otras.
 
 Los números H son los de `docs/auditorias/reparacion_boceto_2026-12.md`. El boceto de base es el del reporte: un lado
 acotado `d1 = 40` y otro acotado `d1/2`."""
+import copy
 import gc
 import threading
 
@@ -10,8 +12,10 @@ import pytest
 
 from omnicad import api
 from omnicad.nucleo import geometria as g
-from omnicad.restricciones import Boceto
+from omnicad.restricciones import Boceto, resolver
+from omnicad.restricciones.boceto import Circulo
 from omnicad.timeline.documento import Documento, ErrorDocumento
+from omnicad.timeline.parametros import evaluar
 
 PLANO = g.Plano("XY")
 
@@ -436,3 +440,198 @@ def test_h1_sin_cambios_no_guarda_como_volver(ventana):
     _empezar(v)
     _reabrir(v)
     assert v.modo_boceto.terminar() is True and v.modo_boceto.reabrir is None
+
+
+# ------------------------------------------------------------ H3: transformar un patrón completo
+def _puntos(b, curvas=None):
+    """Coordenadas redondeadas de los centros de los círculos, ordenadas."""
+    return sorted((round(x, 4), round(y, 4)) for x, y in
+                  (b.coords(c.centro) for c in b.curvas.values() if isinstance(c, Circulo)))
+
+
+def _resuelto(b):
+    r = resolver(b)
+    assert r.ok, r.mensaje
+    return b
+
+
+def _patron_rect(dos=False, expresiones=None, linea=None):
+    """Círculo en (10, 5) repetido cada 20 mm (3 en x; con `dos`, además 2 en y cada 30)."""
+    b = Boceto()
+    c = b.agregar_circulo((10, 5), 2)
+    b.patron_rectangular([c], 3, 20, 2 if dos else 1, 30 if dos else 0, modo="espaciado", linea1=linea,
+                         expresiones=expresiones)
+    return b, b.patrones[0]
+
+
+def _movido(f, puntos):
+    return sorted((round(x, 4), round(y, 4)) for x, y in map(f, puntos))
+
+
+GIRAR = (lambda b, ids: b.transformar(ids, angulo=90, centro=(0, 0)), lambda q: (-q[1], q[0]))
+ESCALAR2 = (lambda b, ids: b.escalar(ids, (0, 0), 2), lambda q: (2 * q[0], 2 * q[1]))
+MOVER = (lambda b, ids: b.transformar(ids, dx=100, dy=7), lambda q: (q[0] + 100, q[1] + 7))
+ESPEJAR = (lambda b, ids: b.reflejar(ids, (0, 0)), lambda q: (-q[0], q[1]))
+
+
+@pytest.mark.parametrize("dos", [False, True])
+@pytest.mark.parametrize("accion, f", [GIRAR, ESCALAR2, MOVER, ESPEJAR], ids=["girar", "escalar", "mover", "espejar"])
+def test_h3_patron_rectangular_completo_va_junto(dos, accion, f):
+    b, reg = _patron_rect(dos)
+    antes = _puntos(_resuelto(b))
+    accion(b, list(b.curvas))
+    esperado = _movido(f, antes)
+    assert _puntos(_resuelto(b)) == esperado
+    b.editar_patron(reg["id"])                      # regenerar desde los parámetros no lo devuelve a lo viejo
+    assert _puntos(_resuelto(b)) == esperado
+
+
+def test_h3_los_parametros_quedan_con_los_valores_nuevos():
+    b, reg = _patron_rect(True, {"distancia1": "20", "distancia2": "30 mm", "angulo1": "0", "angulo2": "(0) + 90 deg"})
+    b.transformar(list(b.curvas), angulo=90, centro=(0, 0))
+    b.escalar(list(b.curvas), (0, 0), 2)
+    p = reg["params"]
+    assert (p["distancia1"], p["distancia2"]) == (40, 60)
+    assert p["dir1"] == pytest.approx((0, 1)) and p["dir2"] == pytest.approx((-1, 0))
+    assert p["expresiones"] == {"distancia1": "40", "distancia2": "60", "angulo1": "90", "angulo2": "180"}
+
+
+def test_h3_expresion_con_parametro_conserva_el_vinculo():
+    """Como `escalar` con las cotas: el parámetro sigue mandando, envuelto en la cuenta."""
+    valores = {"sep": 20.0, "giro": 0.0}
+    b, reg = _patron_rect(expresiones={"distancia1": "sep", "angulo1": "giro"})
+    b.escalar(list(b.curvas), (0, 0), 2)
+    b.transformar(list(b.curvas), angulo=90, centro=(0, 0))
+    assert reg["params"]["expresiones"] == {"distancia1": "(sep) * 2", "angulo1": "(giro) + 90 deg"}
+    assert not b.avisos_patron
+    tabla = lambda texto, tipo: evaluar(texto, tipo, valores)  # noqa: E731
+    antes = _puntos(_resuelto(b))
+    b.evaluar_patrones(tabla)
+    assert _puntos(_resuelto(b)) == antes
+    valores.update(sep=25.0, giro=90.0)             # el parámetro sigue mandando: 50 mm y hacia -x
+    b.evaluar_patrones(tabla)
+    assert _puntos(_resuelto(b)) == [(-110.0, 20.0), (-60.0, 20.0), (-10.0, 20.0)]
+
+
+@pytest.mark.parametrize("con_linea", [True, False])
+def test_h3_direccion_tomada_de_una_linea(con_linea):
+    b = Boceto()
+    linea = b.agregar_linea((0, -10), (5, -10))
+    c = b.agregar_circulo((10, 5), 2)
+    b.patron_rectangular([c], 3, 20, modo="espaciado", linea1=linea)
+    reg = b.patrones[0]
+    antes = _puntos(_resuelto(b))
+    ids = [i for i in b.curvas if con_linea or i != linea]
+    b.transformar(ids, angulo=90, centro=(0, 0))
+    esperado = _movido(lambda q: (-q[1], q[0]), antes)
+    assert _puntos(_resuelto(b)) == esperado
+    assert reg["params"]["linea1"] == (linea if con_linea else None)     # quieta la línea, deja de mandar y se avisa
+    assert bool(b.avisos_patron) == (not con_linea)
+    b.editar_patron(reg["id"])
+    assert _puntos(_resuelto(b)) == esperado
+
+
+def test_h3_mover_sin_la_linea_no_suelta_la_direccion():
+    b = Boceto()
+    linea = b.agregar_linea((0, -10), (5, -10))
+    c = b.agregar_circulo((10, 5), 2)
+    b.patron_rectangular([c], 3, 20, modo="espaciado", linea1=linea)
+    b.transformar([i for i in b.curvas if i != linea], dx=100)
+    assert b.patrones[0]["params"]["linea1"] == linea and not b.avisos_patron
+
+
+def _patron_circ(centro):
+    """Tres círculos de radio 2 a 10 mm de `centro` (id de punto o coordenadas)."""
+    b = Boceto()
+    if centro == "punto":
+        centro = b.agregar_punto(0, 0)
+    c = b.agregar_circulo((10, 0), 2)
+    b.patron_circular([c], centro, 3, 180)
+    return b, b.patrones[0]
+
+
+@pytest.mark.parametrize("centro", [(0.0, 0.0), "punto"], ids=["coordenadas", "punto_libre"])
+@pytest.mark.parametrize("accion, f", [GIRAR, ESCALAR2, MOVER, ESPEJAR], ids=["girar", "escalar", "mover", "espejar"])
+def test_h3_patron_circular_completo_mueve_su_centro(centro, accion, f):
+    b, reg = _patron_circ(centro)
+    antes = _puntos(_resuelto(b))
+    accion(b, list(b.curvas))
+    esperado = _movido(f, antes)
+    assert _puntos(_resuelto(b)) == esperado
+    c = reg["params"]["centro"]
+    assert (b.coords(c) if isinstance(c, int) else c) == pytest.approx(f((0.0, 0.0)))
+    assert not b.avisos_patron
+    b.editar_patron(reg["id"])
+    assert _puntos(_resuelto(b)) == esperado
+
+
+def test_h3_centro_de_otra_figura_se_suelta_y_avisa():
+    """Agujeros repetidos sobre el centro de un disco: moverlos solos no arrastra el disco."""
+    b = Boceto()
+    disco = b.agregar_circulo((0, 0), 30)
+    centro = b.curvas[disco].centro
+    c = b.agregar_circulo((10, 0), 2)
+    b.patron_circular([c], centro, 3, 180)
+    b.transformar([i for i in b.curvas if i != disco], dx=100)
+    assert b.coords(centro) == (0, 0)
+    assert _puntos(_resuelto(b)) == [(0.0, 0.0), (90.0, 0.0), (100.0, 10.0), (110.0, 0.0)]
+    assert b.patrones[0]["params"]["centro"] == pytest.approx((100, 0)) and len(b.avisos_patron) == 1
+
+
+@pytest.mark.parametrize("que", ["original", "copias", "una_copia"])
+def test_h3_una_parte_del_patron_se_comporta_como_antes(que):
+    b, reg = _patron_rect()
+    _resuelto(b)
+    original, *copias = list(b.curvas)
+    params = copy.deepcopy(reg["params"])
+    b.transformar({"original": [original], "copias": copias, "una_copia": [original, copias[0]]}[que], angulo=90,
+                  centro=(10, 5))
+    assert reg["params"] == params and not b.avisos_patron
+    x, y = b.coords(b.curvas[original].centro)
+    assert _puntos(_resuelto(b)) == [(x, y), (x + 20, y), (x + 40, y)]     # las copias siguen al original
+
+
+def test_h3_por_api_un_solo_paso_de_deshacer():
+    s = api.Sesion()
+
+    def ok(nombre, **args):
+        r = api.llamar(s, nombre, args)
+        assert r["ok"], r.get("mensaje")
+        return r["result"]
+
+    ok("create_sketch", plane="XY", name="S")
+    c = ok("draw_circle", sketch="S", center_x=10, center_y=5, radius=2)["entities"][0]["id"]
+    pid = ok("sketch_rectangular_pattern", sketch="S", entities=[c], count1=3, distance1=20,
+             spacing="spacing")["pattern"]
+
+    def centros():
+        return sorted((round(e["center"][0], 3), round(e["center"][1], 3))
+                      for e in ok("get_sketch", sketch="S")["entities"] if e["type"] == "circle")
+
+    antes = centros()
+    ok("transform_sketch", sketch="S", angle=90, center_x=0, center_y=0)
+    assert centros() == sorted((-y, x) for x, y in antes)
+    (patron,) = ok("get_sketch", sketch="S")["patterns"]
+    assert patron["parameters"]["angle"] == 90
+    ok("edit_sketch_pattern", sketch="S", pattern=pid, count1=4)
+    assert centros() == [(-5.0, 10.0), (-5.0, 30.0), (-5.0, 50.0), (-5.0, 70.0)]
+    ok("undo")
+    ok("undo")
+    assert centros() == antes
+
+
+def test_h3_en_la_ventana_con_el_panel_y_un_ctrl_z(ventana):
+    v = ventana
+    b, _reg = _patron_rect()
+    v._iniciar_boceto(b, PLANO, {"op": None, "plano": "XY", "marco": None})
+    lz = v.modo_boceto.lienzo
+    lz.resolver()
+    antes, foto = _puntos(lz.b), lz.b.a_dict()
+    lz.seleccion = list(lz.b.curvas)
+    lz.set_herramienta("mover")
+    lz.transformar.base = (0.0, 0.0)
+    lz.transformar.textos["angulo"] = "90"
+    assert lz.transformar.aceptar() is True
+    assert _puntos(lz.b) == _movido(lambda q: (-q[1], q[0]), antes)
+    lz.deshacer()
+    assert lz.b.a_dict() == foto

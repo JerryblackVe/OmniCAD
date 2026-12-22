@@ -596,6 +596,7 @@ class LienzoBaseMixin:
         puntos_antes = set(self.b.puntos)
         vinculos = set(self.b.restricciones) | set(self.b.cotas)
         self._instantanea()
+        self.b.tomar_avisos()
         con_nombre, sueltas = self._valores_con_nombre(), []
         try:
             refs = getattr(self, "_marcos_por_vincular", ())
@@ -637,11 +638,15 @@ class LienzoBaseMixin:
         self.perfiles_sel = []                     # los índices de perfil dejan de valer al cambiar el boceto
         if foto_uso is not None:
             _diff_uso(self, foto_uso)
+        avisos = []
         if operacion and not vinculos <= (set(self.b.restricciones) | set(self.b.cotas)):
-            self.aviso.emit(AVISO_BORRADAS)
+            avisos.append(AVISO_BORRADAS)
         if sueltas:         # H13
-            self.aviso.emit("Una cota la usaba: quedó con su número." if len(sueltas) == 1
-                            else f"{len(sueltas)} cotas la usaban: quedan con su número.")
+            avisos.append("Una cota la usaba: quedó con su número." if len(sueltas) == 1
+                          else f"{len(sueltas)} cotas la usaban: quedan con su número.")
+        avisos += dict.fromkeys(self.b.tomar_avisos())
+        if avisos:          # el aviso flotante muestra solo el último: van juntos
+            self.aviso.emit(" ".join(avisos))
         return True
 
     def _valores_con_nombre(self):
