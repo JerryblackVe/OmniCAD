@@ -6,8 +6,8 @@ import zipfile
 import pytest
 
 from omnicad.io_archivos import proyecto
-from omnicad.timeline import operaciones as ops
-from omnicad.timeline.documento import Documento
+from omnicad.timeline.documento import Documento, ErrorDocumento
+from omnicad.timeline.operaciones import OpPrimitiva
 
 
 def _con_paso(tmp_path, tipo, nombre):
@@ -18,6 +18,7 @@ def _con_paso(tmp_path, tipo, nombre):
         miembros = {n: z.read(n) for n in z.namelist()}
     receta = json.loads(miembros["receta.json"])
     receta["operaciones"] = [{"id": "op1", "tipo": tipo, "nombre": nombre, "params": {}}]
+    receta["marcador"] = 1
     miembros["receta.json"] = json.dumps(receta).encode("utf-8")
     with zipfile.ZipFile(ruta, "w") as z:
         for n, b in miembros.items():
@@ -25,13 +26,34 @@ def _con_paso(tmp_path, tipo, nombre):
     return ruta
 
 
-def test_un_paso_de_chapa_quitado_da_el_mensaje_nuevo(tmp_path, monkeypatch):
-    monkeypatch.setattr(ops, "TIPOS_OPERACION", {k: v for k, v in ops.TIPOS_OPERACION.items() if k not in ops.TIPOS_QUITADOS})
+def test_un_paso_de_chapa_quitado_abre_el_resto_en_gris_y_se_conserva(tmp_path):
+    """B-1740: el proyecto se abre; el paso queda en error con su aviso, sin tocar los demás, y al guardar vuelve igual."""
     ruta = _con_paso(tmp_path, "pestana", "Pestaña1")
-    with pytest.raises(proyecto.ErrorProyecto) as e:
-        proyecto.abrir(ruta)
-    assert str(e.value) == "Este proyecto usa chapa metálica, que ya no está en OmniCAD (Pestaña1)."
-    assert len(str(e.value)) < 90 and "\n" not in str(e.value)
+    doc = proyecto.abrir(ruta)
+    assert [o.TIPO for o in doc.operaciones] == ["pestana"]
+    assert doc.resultados[0].estado == "error" and "Quitado: chapa metálica" in doc.resultados[0].mensaje
+    assert "chapa metálica" in doc.aviso_quitados() and "Pestaña1" in doc.aviso_quitados()
+    with pytest.raises(ErrorDocumento, match="no se edita"):
+        doc.exigir_editable("op1")
+    salida = tmp_path / "salida.omnicad"
+    proyecto.guardar(doc, salida, avisar=False)
+    with zipfile.ZipFile(salida) as z:
+        paso = json.loads(z.read("receta.json"))["operaciones"][0]
+    assert (paso["tipo"], paso["id"], paso["nombre"]) == ("pestana", "op1", "Pestaña1")
+
+
+def test_el_paso_quitado_conserva_sus_datos_y_el_resto_del_proyecto_se_calcula(tmp_path):
+    doc = Documento()
+    doc.agregar(OpPrimitiva("c1", None, False, forma="caja", ancho=10, largo=10, alto=10))
+    receta = doc.a_dict()
+    receta["operaciones"].append({"id": "op9", "tipo": "pestana", "nombre": "P", "suprimida": True,
+                                  "params": {"espesor": 1.5, "ref": ["c1.f1"]}, "extra": {"a": [1, 2]}})
+    doc2 = Documento.desde_dict(json.loads(json.dumps(receta)))
+    assert [r.estado for r in doc2.resultados][0] == "ok" and len(doc2.estado_final.cuerpos) == 1
+    paso = doc2.a_dict()["operaciones"][1]
+    assert paso["extra"] == {"a": [1, 2]} and paso["params"] == {"espesor": 1.5, "ref": ["c1.f1"]}
+    assert paso["suprimida"] is True
+    assert doc2.operaciones[1].copia().a_dict() == paso
 
 
 def test_un_tipo_desconocido_cualquiera_sigue_diciendo_version_mas_nueva(tmp_path):

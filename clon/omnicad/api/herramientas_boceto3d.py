@@ -520,7 +520,12 @@ def intersect_curves(sesion, faces: list[str] | str | None = None, bodies: list[
     """
     from .herramientas_construccion import _referencia
     refs = [sl.referencia(c, e) for c, e in sl.elegir(sesion, faces, "cara", body, permitir_vacio=True)]
-    refs += [{"tipo": "cuerpo", "cuerpo": sesion.cuerpo(r).id} for r in bodies or []]
+    for r in bodies or []:
+        c = sesion.cuerpo(r)
+        if getattr(c, "tipo", "solido") == "malla":       # B-1800: la caja y el corte son de OpenCascade, no de una malla
+            raise error("UNSUPPORTED_BODY_TYPE", f"«{sesion.nombre_cuerpo(c)}» es una malla: Intersecar curvas necesita "
+                        "sólidos o superficies. Convertila antes con convert_mesh.")
+        refs.append({"tipo": "cuerpo", "cuerpo": c.id})
     for valor in references or []:
         ref = _referencia(sesion, valor, {"plano", "cara"}, body, "plano")
         ent.como_plano(ent.resolver(ref, sesion.doc.estado_final))     # tiene que ser plana

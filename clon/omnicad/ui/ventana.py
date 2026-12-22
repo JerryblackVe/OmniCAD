@@ -55,7 +55,7 @@ from ..timeline import entidades as ent
 from ..timeline.aspectos_doc import colores_componentes
 from ..timeline import capas_boceto
 from ..timeline.documento import CalculoDiferido, Documento, ErrorDocumento
-from ..timeline.operaciones import OpBoceto, OpCongelada, OpImportarSTEP, propiedades_cuerpo
+from ..timeline.operaciones import OpBoceto, OpCongelada, OpImportarSTEP, OpQuitada, propiedades_cuerpo
 from ..timeline.ops_ensamblar import familia
 from ..timeline.ops_insertar import calcomanias_vigentes
 from . import colores_boceto, dialogos_formato, estilo_asas, formato, temas
@@ -4239,6 +4239,9 @@ class VentanaPrincipal(QMainWindow):
         if isinstance(op, OpCongelada):          # P-404
             QMessageBox.information(self, NOMBRE_APP, f"No se edita: falta el plugin «{op.plugin}» (Archivo › Plugins…).")
             return
+        if isinstance(op, OpQuitada):            # B-1740
+            QMessageBox.information(self, NOMBRE_APP, f"No se edita: {op.motivo} ya no está en OmniCAD.")
+            return
         if self.doc.indice(op_id) >= self.doc.marcador:
             # Lo que está después del marcador no se calculó: los cuerpos y bocetos que usa no existen
             # todavía y el diálogo mostraría opciones equivocadas (Fusion también avanza el marcador).
@@ -4375,7 +4378,7 @@ class VentanaPrincipal(QMainWindow):
         # el documento como cambiado
         sin_leer = next((x.mensaje for x in doc.resultados if (x.mensaje or "").startswith("No se leyó «")), None)
         avisos = [*(getattr(doc, "avisos_apertura", None) or []), *(getattr(doc, "avisos_plugins", None) or [])]
-        if aviso := (avisos or [sin_leer or doc.aviso_congelados()])[0]:
+        if aviso := (avisos or [sin_leer or doc.aviso_congelados() or doc.aviso_quitados()])[0]:
             self.mensaje(aviso, 15000)
         if doc.plugins_faltantes():
             QTimer.singleShot(0, lambda: self.ofrecer_plugins(doc))      # P-450: con la pestaña ya a la vista

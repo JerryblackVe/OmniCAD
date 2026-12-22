@@ -2272,6 +2272,27 @@ class OpCongelada(Operacion):
         return {**super().a_dict(), "congelado": self.foto}
 
 
+class OpQuitada(Operacion):
+    """B-1740: paso de un tipo que OmniCAD ya no tiene (`TIPOS_QUITADOS`, p. ej. chapa metálica): el proyecto se abre
+    igual, este paso queda en error (en gris, con su aviso), no se edita y la receta se guarda tal cual vino."""
+
+    def __init__(self, d):
+        self.TIPO, self.motivo = d["tipo"], TIPOS_QUITADOS[d["tipo"]]
+        self.ETIQUETA = f"Paso de {self.motivo}"
+        params = d.get("params") if isinstance(d.get("params"), dict) else {}
+        self.crudo = copy.deepcopy(d)       # lo que no es de `Operacion` (p. ej. el boceto) vuelve igual al guardar
+        super().__init__(d["id"], d.get("nombre"), d.get("suprimida", False), **copy.deepcopy(params))
+
+    def calcular(self, estado, ctx):
+        self.ejecutar(estado, ctx)
+
+    def ejecutar(self, estado, ctx):
+        raise ErrorOperacion(f"Quitado: {self.motivo} ya no está en OmniCAD; el paso se conserva en el archivo.")
+
+    def a_dict(self):
+        return {**copy.deepcopy(self.crudo), **super().a_dict()}
+
+
 TIPOS_OPERACION = {c.TIPO: c for c in (OpBoceto, OpExtrusion, OpRevolucion, OpPrimitiva, OpCombinar, OpImportarSTEP,
                                        OpPlano, OpOperacionBase)}
 
@@ -2341,14 +2362,15 @@ TIPOS_QUITADOS = {t: "chapa metálica" for t in ("pestana", "dobladillo", "plega
 def operacion_desde_dict(d):
     clase = clase_de_paso(d)
     if clase is None:
-        if d["tipo"] in TIPOS_QUITADOS:
-            raise ErrorOperacion(f"Tipo de operación quitado: {d['tipo']}")
-        raise ErrorOperacion(f"Tipo de operación desconocido: {d['tipo']}")
+        if isinstance(d["tipo"], str) and d["tipo"] in TIPOS_QUITADOS:
+            clase = OpQuitada       # B-1740: el resto del proyecto se abre
+        else:
+            raise ErrorOperacion(f"Tipo de operación desconocido: {d['tipo']}")
     exigir_nombre(d.get("nombre"))
     params = copy.deepcopy(d.get("params", {}))
     if clase is OpBoceto:
         params["boceto"] = Boceto.desde_dict(d.get("boceto", {}))
-    op = (OpCongelada(d) if clase is OpCongelada
+    op = (clase(d) if clase in (OpCongelada, OpQuitada)
           else clase(d["id"], d.get("nombre"), d.get("suprimida", False), **params))
     ocultos = d.get("ocultos")
     op.ocultos = [i for i in ocultos if isinstance(i, str)] if isinstance(ocultos, list) else []
