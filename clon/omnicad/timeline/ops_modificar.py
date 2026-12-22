@@ -265,8 +265,9 @@ class OpMover(Operacion):
                 boceto.transformar(ids, dx, dy, angulo, (0.0, 0.0), copiar=bool(self.p.get("copiar")))
             except ErrorBoceto as e:
                 raise ErrorOperacion(f"«{br.nombre}»: {e}") from e
-            if aviso := aviso_quitadas(antes, boceto):
-                ctx.aviso(f"«{br.nombre}»: {aviso}")
+            for aviso in (aviso_quitadas(antes, boceto), *dict.fromkeys(boceto.tomar_avisos())):
+                if aviso:
+                    ctx.aviso(f"«{br.nombre}»: {aviso}")
             estado.bocetos[bid] = BocetoResuelto(bid, br.nombre, boceto, pl, detectar_boceto(boceto, pl), br.solver)
 
     def ejecutar(self, estado, ctx):

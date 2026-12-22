@@ -450,6 +450,21 @@ def tramo_bspline(polos, nudos, grado, pesos, ta, tb):
     return polos_n, k, pesos_n
 
 
+def tramo_bspline_ciclico(polos, nudos, grado, pesos, ta, tb):
+    """`tramo_bspline` que además sirve para una curva cerrada: el pedazo va de ta a tb hacia adelante y, si pasa por
+    la costura, une los dos lados con un nudo de multiplicidad `grado` (la curva queda igual, H5)."""
+    t0, t1 = nudos[grado], nudos[-grado - 1]
+    eps = 1e-9 * (t1 - t0)
+    ta = t0 if ta > t1 - eps else ta
+    tb = t1 if tb < t0 + eps else tb
+    if ta < tb:
+        return tramo_bspline(polos, nudos, grado, pesos, ta, tb)
+    pa, ka, wa = tramo_bspline(polos, nudos, grado, pesos, ta, t1)
+    pb, kb, wb = tramo_bspline(polos, nudos, grado, pesos, t0, tb)
+    ww = None if pesos is None else wa + [w * wa[-1] / wb[0] for w in wb[1:]]
+    return pa + pb[1:], ka[:-1] + [u - t0 + t1 for u in kb[grado + 1:]], ww
+
+
 # ---------------------------------------------------------------- primitivas 2D (salida de geometria())
 def _rot(x, y, ang):
     c, s = math.cos(ang), math.sin(ang)
@@ -583,19 +598,24 @@ def mas_cercano(prim, q):
         p = evaluar_primitiva(prim, t)[0]
         return t, math.dist(p, q), p
     ts, pts = _muestras(prim, 128)
+    cerrada = tipo == "spline" and math.dist(pts[0], pts[-1]) < 1e-9
     r = _con_rust(prim, "bspline_mas_cercano", ts, float(q[0]), float(q[1]))
-    if r is not None:      # las splines no son periódicas (`dominio`)
+    # H5: en una spline cerrada el pie puede estar tras la costura, y ahí Rust (no periódico) no da la vuelta
+    if r is not None and (not cerrada or ts[1] < r[0] < ts[-2]):
         return r[0], r[1], (r[2], r[3])
     i = min(range(len(pts)), key=lambda k: (pts[k][0] - q[0]) ** 2 + (pts[k][1] - q[1]) ** 2)
     lo, hi = ts[max(0, i - 1)], ts[min(len(ts) - 1, i + 1)]
     t0, t1, periodica = dominio(prim)
+    periodica = periodica or cerrada
     if periodica:
-        # El pie puede estar del otro lado de la unión 0/2π.
+        # El pie puede estar del otro lado de la unión 0/2π (o de la costura de una spline cerrada).
         if i == 0:
             lo = ts[-2] - (t1 - t0)
         elif i == len(ts) - 1:
             hi = ts[1] + (t1 - t0)
-    f = lambda t: (lambda p: (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2)(evaluar_primitiva(prim, t)[0])  # noqa: E731
+    # solo la spline: un círculo o una elipse ya se evalúan periódicos, y reducir t movía el arranque del solver
+    vuelta = (lambda t: t0 + (t - t0) % (t1 - t0)) if cerrada else (lambda t: t)
+    f = lambda t: (lambda p: (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2)(evaluar_primitiva(prim, vuelta(t))[0])  # noqa: E731
     g = (math.sqrt(5) - 1) / 2
     a, b = lo, hi
     c, d = b - g * (b - a), a + g * (b - a)

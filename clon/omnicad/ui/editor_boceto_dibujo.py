@@ -765,7 +765,8 @@ class LienzoDibujoMixin:
                 return None
         ts = self._cache_cortes[clave]
         prim = self.b.primitivas(cid)[0]
-        t0, t1, per = dominio(prim)
+        t0, t1, _ = dominio(prim)
+        per = self.b._periodica(cid, prim)          # H5: también la spline cerrada
         tc = mas_cercano(prim, self.a_mm(pos))[0]
         antes, despues = [t for t in ts if t < tc], [t for t in ts if t > tc]
         if per:
@@ -777,7 +778,10 @@ class LienzoDibujoMixin:
         else:
             lo, hi = (antes[-1] if antes else t0), (despues[0] if despues else t1)
         n = 32
-        return [evaluar_primitiva(prim, lo + (hi - lo) * i / n)[0] for i in range(n + 1)]
+        ts = [lo + (hi - lo) * i / n for i in range(n + 1)]
+        if per:             # pasada la costura se vuelve al principio (una spline no es periódica: extrapolaría)
+            ts = [t if t0 <= t <= t1 else t0 + (t - t0) % (t1 - t0) for t in ts]
+        return [evaluar_primitiva(prim, t)[0] for t in ts]
 
     def _temporal(self, construir):
         """Geometría de una vista previa: se arma en un boceto aparte (sin tocar el real)."""
