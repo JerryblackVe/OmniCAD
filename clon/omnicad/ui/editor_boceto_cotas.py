@@ -254,6 +254,11 @@ class LienzoCotasMixin:
                 raise ErrorBoceto("El barrido no puede ser 0° ni 360°.")
         else:                               # lo escrito se vuelve cota: mayor que cero y hasta 1 km, igual que al editarla
             validar_valor_cota(clave if clave in ("radio", "diametro") else "distancia", valor)
+            if clave == "radio" and self.herramienta == "arco" and len(self.clics) == 2:     # H84: no llega a los extremos
+                minimo = math.dist(self.clics[0][1], self.clics[1][1]) / 2
+                visible = formato.numero(formato.longitud(minimo))     # escribir lo que dice el mensaje tiene que valer
+                if valor < minimo - 1e-3 and formato.numero(formato.longitud(valor)) != visible:
+                    raise ErrorBoceto(f"El radio mínimo es {visible} {formato.sufijo()}.")
         return valor
 
     def _radio_empalme(self, texto, picks):

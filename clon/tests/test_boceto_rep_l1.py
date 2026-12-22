@@ -4,6 +4,7 @@ arrastrar (H80, H86 a H90, H92, H115, H116, H124 y H128).
 
 Todo se prueba como un usuario, con eventos simulados de mouse y teclado sobre el lienzo de la ventana."""
 
+import math
 
 import pytest
 
@@ -86,3 +87,40 @@ def test_h68_enter_con_la_caja_vacia_no_crea_con_el_valor_del_mouse(ventana, her
     _tecla(lz.entrada.campos[0], Qt.Key_Backspace)
     _enter(lz)
     assert not lz.b.curvas and lz.entrada is not None and _rojas(lz) == [0] and "Expresión vacía." in dichos
+
+
+# ------------------------------------------------------------ H84: un radio menor que media cuerda no se acepta
+def test_h84_radio_menor_que_media_cuerda_se_rechaza(ventana):
+    lz = _boceto(ventana, "arco")
+    dichos = _mensajes(lz)
+    _clic(lz, -10, 0)
+    _clic(lz, 10, 0)
+    lz.cursor = (0, 3)
+    _teclear(lz, "5")
+    _enter(lz)
+    (_, (x1, y1)), (_, (x2, y2)) = lz.clics                    # los clics caen en píxeles: la cuerda real, no 20 justos
+    media = math.hypot(x2 - x1, y2 - y1) / 2
+    assert not lz.b.curvas and _rojas(lz) == [0] and any("radio mínimo" in m for m in dichos), dichos
+    rep._escribir(lz, "12")
+    _enter(lz)
+    (arco,) = _curvas(lz, "arco")
+    assert lz.b.radio(arco.id) == pytest.approx(12, abs=1e-6) and media < 12
+    assert sorted(lz.b.coords(p)[0] for p in (arco.inicio, arco.fin)) == pytest.approx(sorted([x1, x2]), abs=1e-6)
+
+
+def test_h84_en_pulgadas_se_puede_escribir_el_minimo_que_dice(ventana):
+    ventana.doc.fijar_unidades(longitud="in")
+    try:
+        lz = _boceto(ventana, "arco")
+        dichos = _mensajes(lz)
+        _clic(lz, -10, 0)
+        _clic(lz, 10, 0)
+        lz.cursor = (0, 3)
+        _teclear(lz, "0.1")
+        _enter(lz)
+        dicho = next(m for m in dichos if "radio mínimo" in m)
+        rep._escribir(lz, dicho.split("es ")[1].split(" in")[0])
+        _enter(lz)
+        assert len(_curvas(lz, "arco")) == 1, dichos
+    finally:
+        ventana.doc.fijar_unidades(longitud="mm")
