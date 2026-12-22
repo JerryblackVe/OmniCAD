@@ -27,6 +27,7 @@ COLORES = ((0.9, 0.2, 0.2), (0.2, 0.75, 0.25), (0.2, 0.4, 1.0))
 PUNTOS_HERRAMIENTA = {"linea": 2, "punto": 1, "arco": 3, "circulo": 2, "rectangulo": 2, "elipse": 3, "conica": 3,
                       "texto": 1}
 _ASA_PX, _LARGO_PX = 10, 90
+_AREA_ASA_PX2 = 120            # un asa de plano más chata que esto se ve de canto (una raya sobre un eje): no toma el clic
 _CLIC_PX = 4                   # hasta cuántos px de temblor un clic sobre un asa sigue siendo un clic
 _AYUDA_PX = 10                 # a cuántos px del cursor se engancha una ayuda de dibujo (BOC-47)
 _COLOR_AYUDA = (0.2, 0.85, 0.95)
@@ -123,6 +124,16 @@ def _dist_segmento(q, a, b):
     return float(np.linalg.norm(q - (a + t * ab))), t
 
 
+def _dentro(q, esquinas):
+    """¿`q` está sobre el cuadrado de un asa de plano (4 esquinas en px) que se ve como tal?"""
+    d1, d2 = esquinas[2] - esquinas[0], esquinas[3] - esquinas[1]
+    if abs(float(d1[0] * d2[1] - d1[1] * d2[0])) / 2 < _AREA_ASA_PX2:
+        return False
+    lados = [float((b - a)[0] * (q - a)[1] - (b - a)[1] * (q - a)[0])
+             for a, b in zip(esquinas, esquinas[1:] + esquinas[:1], strict=True)]
+    return all(c >= 0 for c in lados) or all(c <= 0 for c in lados)
+
+
 class Interaccion3D(QObject):
     """Dibujo y edición del Boceto 3D con el ratón y la tríada (filtro de eventos del lienzo del boceto)."""
 
@@ -197,10 +208,9 @@ class Interaccion3D(QObject):
                 d = float(np.linalg.norm(q - p))
             else:
                 esquinas = [self._px(p) for p in geo]
-                if any(e is None for e in esquinas):
+                if any(e is None for e in esquinas) or not _dentro(q, esquinas):
                     continue
-                d = float(np.linalg.norm(q - np.mean(esquinas, axis=0)))
-                d = max(0.0, d - 0.25 * max(np.linalg.norm(esquinas[2] - esquinas[0]), 1))
+                d = 0.0                         # H58: solo apuntándolo de verdad; al lado, se dibuja
             if d <= _ASA_PX and (mejor is None or d < mejor[0]):
                 mejor = (d, clave)
         return None if mejor is None else mejor[1]
@@ -273,6 +283,8 @@ class Interaccion3D(QObject):
         asa = self.asa_en(pos)
         if asa is None or asa[0] not in ("plano", "eje") or self.herramienta in (None, "seleccionar"):
             return asa
+        if asa == ("plano", self.triada.plano):
+            return None                         # H58: elegir el plano que ya está activo no hace nada: se dibuja
         if asa[0] == "plano" and self.punto_en(pos) is not None:
             return None
         a = self._ayuda_en(self.triada.punto_en_plano(*self._rayo(pos)), pos)

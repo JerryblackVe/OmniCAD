@@ -866,3 +866,25 @@ def test_h24_si_se_ven_elegidas_las_dos_se_borran_las_dos(ventana):
     _tecla(m.lienzo, Qt.Key_A, Qt.ControlModifier)     # además, todo lo 2D
     _tecla(m.lienzo, Qt.Key_Delete)
     assert not _curvas3d(m) and otra not in m.boceto.curvas
+
+
+@pytest.mark.parametrize("eje", [0, 1])
+def test_h58_un_clic_junto_al_asa_dibuja(ventana, eje):
+    """Arriba, los planos YZ y ZX se ven de canto: una raya sobre los ejes que se comía el clic de al lado."""
+    m, it = _boceto3d(ventana, "circulo")
+    _clic3d(m, it, 25, -25)                            # la tríada se muda al centro
+    largo = it._largo()                                # 90 px en mm
+    lado, al_costado = 0.275 * largo, largo * 12 / 90  # a la altura del asa, 12 px al costado (sin alineado que ayude)
+    borde = (25 + lado, -25 - al_costado) if eje == 0 else (25 - al_costado, -25 + lado)
+    _clic3d(m, it, *borde)
+    (c,) = _curvas3d(m)
+    assert c["tipo"] == "circulo" and c["radio"] == pytest.approx(math.hypot(lado, al_costado), abs=0.3)
+    assert it.triada.plano == "xy"
+
+
+def test_h58_sobre_el_cuadrado_del_plano_activo_tambien_se_dibuja(ventana):
+    m, it = _boceto3d(ventana, "punto")
+    d = 0.27 * it._largo()
+    _clic3d(m, it, d, d)                               # en el medio del cuadrado XY, que ya es el activo
+    (p,) = m.boceto.geo3d["puntos"].values()
+    assert p == pytest.approx((d, d, 0), abs=0.3)
