@@ -253,6 +253,7 @@ class _Esquinas:
             raise ErrorBoceto("El empalme no entra: radio muy chico.")
         cortes = []         # (curva, pie, extremo que se reemplaza): todo se valida antes de tocar el boceto
         unidos = set(self.curvas[c1].extremos() or ()) & set(self.curvas[c2].extremos() or ())
+        unidos |= set(self.extremo_comun(c1, c2) or ())      # también las puntas unidas por «coincidente»
         for cid, (q, t, prim), pick in ((c1, pies[0], pick1), (c2, pies[1], pick2)):
             c = self.curvas[cid]
             if isinstance(c, Circulo):

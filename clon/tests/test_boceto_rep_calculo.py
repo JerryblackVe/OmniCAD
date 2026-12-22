@@ -223,3 +223,15 @@ def test_h35_por_la_api():
     despues = [b.coords(p) for p in b.curvas[copia].puntos()]
     eje = (antes[0][1] + despues[0][1]) / 2
     assert all(math.dist(d, (a[0], 2 * eje - a[1])) < 1e-3 for a, d in zip(antes, despues, strict=True))
+
+
+def test_h34_con_las_puntas_unidas_por_coincidente_tampoco():
+    b = Boceto()
+    linea = b.agregar_linea((0, 0), (10, 0))
+    w = b.agregar_punto(10, 0)
+    arco = b.agregar_arco_centro((20, 0), (20, 10), w)
+    b.agregar_restriccion("coincidente", [w, b.curvas[linea].p2])
+    antes = b.a_dict()
+    with pytest.raises(ErrorBoceto, match="radio es muy grande"):
+        b.empalme(linea, arco, 20)
+    assert b.a_dict() == antes
