@@ -1821,7 +1821,9 @@ archivos (exportar, importar), siempre a través de OmniCAD. Un plugin que lee o
 (`open(...)`) ya no puede: usá `sesion` o `sdk.llamar`. **Una excepción (B-1220, Windows):** el archivo que elegís vos en un campo «archivo» de la tarjeta de una acción (abrir, varios o guardar) sí lo puede leer o escribir el plugin, ese archivo y no su carpeta; si es nuevo, OmniCAD lo crea vacío antes y lo borra si la acción falla. Ese permiso no se retira: el archivo elegido queda abierto a los plugins aislados y a los motores nativos. Todavía no vale para carpetas, ni para un paso del timeline, ni en Linux. `omnicad call get_plugin_permissions plugin=<id>` muestra el
 `confinement` real de ese proceso (`enforced` cerrado, `allowed` aprobado, `not_enforced` esta máquina no puede cerrarlo).
 Si Windows no puede crear el aislamiento, el plugin carga igual pero sin él y la tarjeta y esa herramienta lo dicen:
-nunca se afirma un confinamiento que no hay. Un hijo que no arranca dentro del aislamiento no se reintenta sin él. En
+nunca se afirma un confinamiento que no hay. Un hijo que no arranca dentro del aislamiento no se reintenta sin él: si Windows
+sí aísla y falla el arranque de un plugin (permisos, un archivo donde va su carpeta temporal), ese plugin no se lanza y el
+aviso dice qué carpeta revisar. En
 Linux: el plugin corre en el mismo aislamiento de los motores (sin red, sin programas, solo ve el intérprete, el
 código de OmniCAD, su rueda y su carpeta de trabajo), pero el filtro es de todo o nada: si aprobás «red» o «programas»,
 corre sin aislamiento y la herramienta lo dice (`backend: none`, «archivos» `not_enforced`). Si el sistema no deja crear

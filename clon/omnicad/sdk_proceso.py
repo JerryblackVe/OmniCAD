@@ -348,7 +348,8 @@ class _Trabajo:
         return lanzar(argv, cwd, env)
 
     def _crear(self, argv, cwd, env, confinar, ej):
-        """El hijo suspendido: dentro del AppContainer si el sistema puede; si no, un proceso normal con el Job."""
+        """El hijo suspendido: dentro del AppContainer si el sistema puede (y si ahí falla, no se lanza); si no puede, un
+        proceso normal con el Job."""
         if confinar:
             from . import sdk_aislamiento_nativo as aislamiento
             if aislamiento.usa_appcontainer():
@@ -362,8 +363,12 @@ class _Trabajo:
                                           "network": "allowed" if confinar["red"] else "enforced",
                                           "programs": "allowed" if confinar["programas"] else "enforced"}
                     return proceso
-                except OSError as exc:            # el sistema no puede aislar: se dice, el plugin no se pierde
-                    _LOG.warning("Plugin %s: sin aislamiento del sistema (%s)", confinar["nombre"], exc)
+                except OSError as exc:
+                    # B-1633: la máquina sí aísla, así que esto es de la carpeta del plugin (él puede escribirla: un archivo
+                    # donde va `Temp`) o del arranque: no se suelta, se rechaza
+                    from . import sdk
+                    carpeta = sdk.carpeta_datos() / "plugins_trabajo" / confinar["nombre"]
+                    raise ErrorPlugin(f"«{confinar['nombre']}» no se lanza: {exc}. Revisá la carpeta {carpeta}") from exc
             self.confinamiento = {"backend": "job-object", "files": "not_enforced", "network": "not_enforced",
                                   "programs": "allowed" if confinar["programas"] else "not_enforced"}   # el python.exe del venv lanza otro
         return subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,

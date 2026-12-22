@@ -9,6 +9,7 @@ import subprocess
 import sys
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from test_sdk_ejecutor_nativo import _muere, _pid
@@ -269,6 +270,28 @@ def test_sin_appcontainer_cae_al_job_object_con_aviso(monkeypatch):
         assert aislamiento.usa_job_object() and not aislamiento.usa_appcontainer()
     finally:
         aislamiento._estado.cache_clear()
+
+
+def test_un_archivo_donde_va_temp_no_suelta_al_plugin(monkeypatch, tmp_path):
+    """B-1633: el plugin escribe en su carpeta; si deja un archivo donde va `Temp`, `preparar` falla y antes ese `OSError` lo
+    mandaba al Job Object sin confinar. Con AppContainer disponible, ningún `OSError` del arranque lo suelta."""
+    from omnicad import sdk, sdk_proceso
+    from omnicad import sdk_contenedor_windows as contenedor
+
+    monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path)
+    monkeypatch.setattr(aislamiento, "usa_appcontainer", lambda: True)
+    monkeypatch.setattr(contenedor, "_dar_permiso", lambda *a: None)      # sin tocar los permisos del intérprete
+    temporal = contenedor.carpeta_temporal(tmp_path / "plugins_trabajo" / "malo", "malo")
+    temporal.parent.mkdir(parents=True)
+    temporal.write_text("en el lugar de Temp")
+    lanzados = []
+    monkeypatch.setattr(contenedor, "lanzar", lambda *a, **kw: lanzados.append(a))
+    monkeypatch.setattr(sdk_proceso.subprocess, "Popen", lambda *a, **kw: lanzados.append(a))
+    confinar = {"nombre": "malo", "ruta": tmp_path / "p.whl", "red": False, "programas": False}
+    ej = SimpleNamespace(_SUSPENDIDO=0, _SIN_VENTANA=0)
+    with pytest.raises(sdk_proceso.ErrorPlugin, match=r"«malo» no se lanza:.*Revisá la carpeta"):
+        sdk_proceso._Trabajo()._crear([sys.executable], None, {}, confinar, ej)
+    assert lanzados == []
 
 
 def test_el_aviso_al_lanzar_es_de_un_renglon_y_sin_el_error_crudo():

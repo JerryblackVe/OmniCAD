@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-22 · B-1633 (Alta, PC).** Un archivo donde va `AC\Temp` mandaba el plugin al Job Object sin confinar: con AppContainer, todo `OSError` del arranque es `ErrorPlugin` (`sdk_proceso._crear`). Test `test_sdk_contenedor_windows.py::test_un_archivo_donde_va_temp_no_suelta_al_plugin`.
 - **2026-12-22 · Integración tanda 6 (PC).** 6 ramas en main (BOCETOS-7, MODIFICAR-5, RESTO-6, SOLIDO-5, SDK-1580, SDK-1631). B-1041 cerrada (Aceptar 124–148 ms; `evidencias/reportes_pc/2026-12-22_tanda6/`). Arreglados 2 tests nuevos que fallaban en Windows. Sin push.
 - **2026-12-22 · BOCETOS-7 (2).** B-1584 cerrada: `_energia_quintica` suma la banda en el mismo orden que la densa (`np.add.at`), polos iguales bit a bit (`test_ren03[3]`). B-1057 Parcial: el hilo del diagnóstico no guarda el editor (`test_b1057`); no se reprodujo. Alta B-1591 (otros hilos de ui).
 - **2026-12-22 · BOCETOS-7.** B-1530 Parcial: spline de 150 pts con desfase 5,6→1,9 s, 400 pts 20,9→9,4 s (clave de caché por columna y polos a tuplas; `test_b1530`). B-1381: sin Rust no baja de ~7 s (nota en la fila). B-619: falta E11 con mouse real. Nueva B-1590 (test_ren03, rojo en main).
