@@ -449,7 +449,11 @@ class Interaccion3D(QObject):
         return True
 
     def tecla(self, k):
-        if k == Qt.Key_Escape and (self.picks or self.seleccion or self._clic_asa is not None):
+        if k == Qt.Key_Escape and self.arrastre is not None and self.arrastre[0] == "geometria":      # H86
+            self.arrastre = None
+            self.modo.lienzo._restaurar(self.modo.lienzo.historial.pop())
+            self.modo._capa3d()
+        elif k == Qt.Key_Escape and (self.picks or self.seleccion or self._clic_asa is not None):
             self.picks, self.seleccion, self._clic_asa = [], [], None      # Esc con el botón sobre un asa: al soltar no se pone el punto
         elif k in (Qt.Key_Return, Qt.Key_Enter) and self.herramienta == "spline":
             self._terminar_spline()

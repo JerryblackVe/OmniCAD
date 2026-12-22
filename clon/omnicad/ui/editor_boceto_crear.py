@@ -153,6 +153,10 @@ class LienzoCrearMixin:
             self.cambio.emit()
             self.update()
             return
+        if self._marco is not None:                # H86: el del marco todavía no tocó el boceto: se suelta
+            self._marco = None
+            self.update()
+            return
         if self.herramienta in ("desfase", "texto") or self.herramienta in RESTRICCIONES_HERRAMIENTA:
             if self.herramienta == "texto" and self.entrada is not None:
                 self._cerrar_entrada()   # Esc cancela: el texto pendiente se descarta, no se confirma solo

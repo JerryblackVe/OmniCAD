@@ -271,3 +271,49 @@ def test_h80_la_ayuda_del_texto_dice_ctrl_enter():
     from omnicad.ui.editor_boceto_comun import HERRAMIENTAS
     ayuda = HERRAMIENTAS["texto"][1]
     assert "Ctrl+Enter" in ayuda and ", Enter acepta" not in ayuda
+
+
+# ------------------------------------------------------------ H86: Esc corta el arrastre del marco y el 3D
+def _dos_horizontales(b):
+    b.agregar_linea((-20, 10), (20, 10))
+    b.agregar_linea((-20, -10), (20, -10))
+
+
+def test_h86_esc_en_pleno_arrastre_del_marco_no_mueve_nada(ventana):
+    from PySide6.QtCore import Qt
+    lz = _boceto(ventana, preparar=_dos_horizontales)
+    _tecla(lz, Qt.Key_A, Qt.ControlModifier)
+    antes = lz.b.a_dict()
+    rep._apretar_y_mover(lz, (0, 0), (15, 5))
+    assert lz._marco is not None
+    _tecla(lz, Qt.Key_Escape)
+    assert lz._marco is None
+    rep._mover(lz, (25, 8))
+    rep._soltar(lz, (25, 8))
+    assert lz.b.a_dict() == antes and not lz.historial and lz.seleccion
+
+
+def test_h86_esc_en_pleno_arrastre_3d_vuelve_a_su_lugar(ventana):
+    from PySide6.QtCore import Qt
+    m, it = rep._linea_elegida_3d(ventana)
+    lz = m.lienzo
+    antes = {k: list(v) for k, v in m.boceto.geo3d["puntos"].items()}
+    pasos = len(lz.historial)
+    a = it.a_pantalla((25, 10, 0)).toPoint()
+    b = it.a_pantalla((25, 30, 0)).toPoint()
+    from PySide6.QtTest import QTest
+    QTest.mousePress(lz, Qt.LeftButton, Qt.NoModifier, a)
+    _mover_px(lz, b)
+    assert m.boceto.geo3d["puntos"] != antes
+    _tecla(lz, Qt.Key_Escape)
+    _mover_px(lz, it.a_pantalla((35, 35, 0)).toPoint())
+    QTest.mouseRelease(lz, Qt.LeftButton, Qt.NoModifier, b)
+    assert {k: list(v) for k, v in m.boceto.geo3d["puntos"].items()} == antes and len(lz.historial) == pasos
+
+
+def _mover_px(lz, punto):
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+    p = QPointF(punto)
+    QApplication.sendEvent(lz, QMouseEvent(QEvent.MouseMove, p, p, Qt.NoButton, Qt.LeftButton, Qt.NoModifier))
