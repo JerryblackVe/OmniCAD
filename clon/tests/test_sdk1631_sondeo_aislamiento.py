@@ -26,7 +26,6 @@ def datos(monkeypatch, tmp_path):
     monkeypatch.setattr(aislamiento.paquetes, "plataforma_actual", lambda: "linux-x64")
     monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path)
     monkeypatch.setattr(sdk_proceso, "_SONDEOS_LINUX", {})
-    monkeypatch.setattr(aislamiento, "estado_aislamiento", lambda: {"available": True})     # el caché de otra prueba no decide acá
     (tmp_path / "p.whl").write_text("x")
     return tmp_path
 
@@ -86,6 +85,7 @@ def test_una_carpeta_de_trabajo_sin_permisos_rechaza_al_plugin_y_no_lo_suelta(da
     que el `except OSError` tomaba por «esta máquina no aísla» y corría el plugin suelto."""
     malo, confinar = _plugin(datos, "malo")
     arranques = _sin_lanzar(monkeypatch)
+    monkeypatch.setattr(aislamiento, "estado_aislamiento", lambda: {"available": False})     # mide los motores nativos: no decide acá
     malo.chmod(0)
     try:
         with pytest.raises(sdk_proceso.ErrorPlugin, match=r"Permission denied.*Revisá los permisos"):
@@ -109,6 +109,20 @@ def test_un_disco_lleno_no_suelta_a_ningun_plugin(datos, monkeypatch):
             trabajo._crear_posix(["p"], None, {}, _plugin(datos, nombre)[1])
         assert trabajo.sin_aislamiento is None
     assert arranques == []
+
+
+def test_sin_unshare_o_sin_bibliotecas_del_sistema_se_suelta_pero_un_error_de_la_carpeta_no(monkeypatch):
+    """Otra distribución (sin `/lib/x86_64-linux-gnu`) no aísla: se dice y corre. Un errno sobre la carpeta del plugin no."""
+    def falla(*a):
+        raise error
+    monkeypatch.setattr(aislamiento, "envolver_python", falla)
+    for error in (OSError("sin aislamiento"), FileNotFoundError(errno.ENOENT, "No such file", "/lib/x86_64-linux-gnu"),
+                  FileNotFoundError(errno.ENOENT, "No such file", "/usr/bin/unshare")):
+        with pytest.raises(sdk_proceso.SinAislamiento):
+            sdk_proceso._envolver("t")
+    error = PermissionError(errno.EACCES, "Permission denied", "/datos/plugins_trabajo/malo")
+    with pytest.raises(PermissionError):
+        sdk_proceso._envolver("t")
 
 
 @solo_linux

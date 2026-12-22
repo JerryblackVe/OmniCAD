@@ -149,13 +149,14 @@ class SinAislamiento(OSError):
 
 
 def _envolver(*args):
-    """`envolver_python` con su «esta máquina no aísla» (un `OSError` con solo texto, sin errno) como `SinAislamiento`; un error
-    del sistema (disco, permisos) sigue siendo un `OSError` con errno."""
+    """`envolver_python` con su «esta máquina no aísla» como `SinAislamiento`: un `OSError` con solo texto (sin errno) o la falta de
+    `unshare` o de las bibliotecas del sistema (otra distribución). Un error del sistema sobre la carpeta (disco, permisos)
+    sigue siendo un `OSError` con errno."""
     from . import sdk_aislamiento_nativo as aislamiento
     try:
         return aislamiento.envolver_python(*args)
     except OSError as exc:
-        if exc.errno is None:
+        if exc.errno is None or getattr(exc, "filename", None) in ("/usr/bin/unshare", *aislamiento._BIBLIOTECAS):
             raise SinAislamiento(*exc.args) from exc
         raise
 
@@ -331,9 +332,10 @@ class _Trabajo:
                                       "programs": "enforced"}
                 return proceso
             except OSError as exc:
-                from . import sdk, sdk_aislamiento_nativo as aislamiento
-                if not isinstance(exc, SinAislamiento) and aislamiento.estado_aislamiento()["available"]:
-                    # B-1631: la máquina sí aísla, así que esto es de la carpeta, el disco o el arranque: no se suelta a nadie
+                from . import sdk
+                if not isinstance(exc, SinAislamiento):
+                    # B-1631: solo `SinAislamiento` suelta (`estado_aislamiento` mide otra cosa: los motores nativos). Esto es de
+                    # la carpeta, el disco o el arranque: no se suelta a nadie
                     carpeta = sdk.carpeta_datos() / "plugins_trabajo"
                     raise ErrorPlugin(f"«{confinar['nombre']}» no se lanza: {exc}. Revisá los permisos y el espacio de "
                                       f"{carpeta} y vaciá {carpeta / confinar['nombre'] / '.aislamiento'} si existe") from exc
