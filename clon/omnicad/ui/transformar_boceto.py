@@ -73,9 +73,14 @@ class ControlTransformar:
         if herramienta == "mover":
             self.textos["copiar"] = bool(self.l.opciones.get("copiar"))
         self.l.fase = self.campo = "seleccion"
-        if self.l._seleccion_util():
+        self._emitir()                                  # primero la tarjeta decide si «Más opciones» abre
+        if self.l._seleccion_util() and not self._plegado("base"):
             self.l.fase = self.campo = "base"
-        self._emitir()
+            self._emitir()
+
+    def _plegado(self, campo):
+        """El campo activo no salta solo a una fila que no se ve."""
+        return self.panel is not None and self.panel.plegado(campo)
 
     def cerrar(self):
         """Suelta todo (también las asas): no queda geometría ni estado a medias."""
@@ -195,7 +200,7 @@ class ControlTransformar:
         elif self.campo == "destino":
             guia = "Clic en el destino (o escribí ΔX, ΔY y el ángulo)."
         elif not r["error"]:
-            guia = "Enter acepta y Esc cancela."
+            guia = "Escribí ΔX, ΔY o el ángulo." if self._sin_mover() else "Enter acepta y Esc cancela."
         error = r["error"] if not r["falta"] else ""
         if self.error_clic:
             error = self.error_clic
@@ -205,6 +210,11 @@ class ControlTransformar:
                 "etiquetas": {"base": self._etiqueta_base(), "destino": self._etiqueta_destino()}, "campos": dict(self.textos), "malos": set(r["malos"]),
                 "valido": r["params"] is not None and not r["error"], "guia": guia if not error else "", "error": error,
                 "previa": self.previa}
+
+    def _sin_mover(self):
+        """Mover/copiar todavía no mueve ni gira nada."""
+        return self.tipo == "mover" and all(self._numero_o_none(k, t) == 0 for k, t in
+                                            (("dx", LONGITUD), ("dy", LONGITUD), ("angulo", ANGULO)))
 
     def _emitir(self):
         """Le manda el estado al panel (solo si cambió) y deja las asas listas."""
@@ -262,7 +272,7 @@ class ControlTransformar:
             self.base = (round(xy[0], 9), round(xy[1], 9))
             self._texto_base()
             self.error_clic = ""
-            if self.tipo == "mover":
+            if self.tipo == "mover" and not self._plegado("destino"):
                 self.l.fase = self.campo = "destino"           # el siguiente clic es el destino
             self._emitir()
             return True
@@ -276,8 +286,11 @@ class ControlTransformar:
     def enter(self):
         """Enter: con la geometría recién elegida pasa al punto base; con todo bien acepta; si no, dice qué falta."""
         e = self.estado()
-        if self.campo == "seleccion" and self.l._seleccion_util():
+        sin_base = self.campo == "seleccion" and self.l._seleccion_util()
+        if sin_base and not self._plegado("base"):
             self.elegir_campo("base")
+        elif sin_base and self._sin_mover() and self.panel is not None:
+            self.panel.campos["dx"].setFocus()               # recién elegido: falta decir cuánto se mueve
         elif e["valido"]:
             self.aceptar()
         else:
@@ -326,7 +339,8 @@ class ControlTransformar:
         la geometría o el punto base."""
         l = self.l
         r = self.calcular() if self.activo else None
-        if r is None or r["params"] is None or self.panel is None or self.base is None:     # sin base elegida el asa taparía su clic
+        centro = self.tipo == "mover" and self.campo == "seleccion"   # Mover sin punto base: el manipulador, en el centro
+        if r is None or r["params"] is None or self.panel is None or (self.base is None and not centro):   # el asa taparía el clic de la base
             if l._asas is not None and getattr(l._asas, "_de_transformar", False):
                 l._asas.cerrar()
                 l._asas = None

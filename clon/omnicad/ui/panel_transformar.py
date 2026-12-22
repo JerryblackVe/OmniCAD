@@ -20,7 +20,7 @@ ESTILO_MAL = "border: 1px solid #d9534f;"
 class PanelTransformar(PanelPatron):
     TIPO_INICIAL = "escala"
     MAS = {"escala": ("base_x", "base_y", "previa"),
-           "mover": ("base_x", "base_y", "destino", "copiar", "previa")}   # «Punto base» a la vista: es el primer clic
+           "mover": ("base", "base_x", "base_y", "destino", "previa")}     # «Crear copia» a la vista: es media orden
     FABRICA = {t: {**d, "previa": True} for t, d in DEFECTO.items()}
     _visibles = None            # {clave de fila: herramientas con las que se ve}
 
@@ -55,6 +55,10 @@ class PanelTransformar(PanelPatron):
         self.casilla_previa.toggled.connect(self.previa)
         self.casilla_previa.setFocusPolicy(Qt.NoFocus)
         self._fila("previa", "Vista previa", self.casilla_previa, self.casilla_previa.toolTip(), E + M)
+
+    def plegado(self, clave):
+        """La fila `clave` está bajo «Más opciones» y la sección está cerrada."""
+        return clave in self.MAS[self.tipo] and not self.mas.abierta
 
     @property
     def lista_campos(self):

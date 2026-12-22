@@ -1183,8 +1183,29 @@ def test_h53_en_experto_la_seccion_queda_como_la_dejo_la_persona(ventana):
         ventana.prefs.q.setValue("interfaz/modo", antes)
 
 
-def test_h53_en_mover_el_punto_base_que_espera_el_clic_esta_a_la_vista(ventana):
+def _mover_lo_elegido(ventana):
     lz = _boceto(ventana, "seleccionar", lambda b: b.agregar_linea((0, 0), (10, 0)))
     lz.seleccion = [c for c in lz.b.curvas if c > 0]
     panel = _tarjeta_de(ventana, "mover")
-    assert lz.transformar.campo == "base" and "base" in _a_la_vista(panel) and len(_a_la_vista(panel)) <= 5
+    return lz, panel
+
+
+def test_h53_mover_deja_crear_copia_a_la_vista_y_el_campo_activo_no_se_esconde(ventana):
+    lz, panel = _mover_lo_elegido(ventana)
+    assert _a_la_vista(panel) == ["seleccion", "dx", "dy", "angulo", "copiar"]
+    assert lz.transformar.campo == "seleccion" and "ΔX" in panel.guia.text()
+    lz.transformar.enter()                                    # sin nada que mover: no sale ni duplica, pide cuánto
+    assert lz.herramienta == "mover" and len([c for c in lz.b.curvas if c > 0]) == 1
+    assert panel.window().focusWidget() is panel.campos["dx"]
+    panel.mas.boton.click()                                   # con la sección abierta, el punto base se pide como antes
+    lz.transformar.enter()
+    assert lz.transformar.campo == "base" and "base" in _a_la_vista(panel)
+
+
+def test_h53_mover_con_el_mouse_sin_abrir_mas_opciones(ventana):
+    lz, panel = _mover_lo_elegido(ventana)
+    assert lz._asas is not None and not panel.mas.abierta
+    _apretar_y_mover(lz, (5, 0), (8, 4))                      # el asa nace en el centro de lo elegido
+    _soltar(lz, (8, 4))
+    assert float(panel.campos["dx"].text()) == pytest.approx(3, abs=0.6)
+    assert float(panel.campos["dy"].text()) == pytest.approx(4, abs=0.6)
