@@ -888,3 +888,11 @@ def _sobre_definir(s, linea, valor):
     nueva = op.copia()
     nueva.boceto.agregar_cota("distancia", [linea], valor)
     s.doc.reemplazar(op.id, nueva)
+
+
+def test_resto_find_underconstrained_con_un_conflicto_no_lista_todo_como_libre():
+    ok, falla, s = _sesion()
+    linea = _linea(ok, 1, 1, 10, 1)
+    ok("add_dimension", sketch="S", type="distance", entities=[linea], value=9)
+    _sobre_definir(s, linea, "50")
+    assert "conflicto" in falla("find_underconstrained", "SKETCH_OVERCONSTRAINED", sketch="S")

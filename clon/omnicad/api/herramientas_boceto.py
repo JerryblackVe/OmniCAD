@@ -1911,7 +1911,10 @@ def find_underconstrained(sesion, sketch: str | None = None):
     """
     sketch: id o nombre del boceto; vacío = el último boceto del timeline.
     """
-    op, _br = boceto_activo(sesion, sketch, derivados=True)
+    op, br = boceto_activo(sesion, sketch, derivados=True)
+    if not br.solver.ok:                    # H28: con un conflicto el solver no determina nada y todo parecería libre
+        raise error("SKETCH_OVERCONSTRAINED", f"El boceto «{op.nombre}» tiene un conflicto: no se puede saber qué queda "
+                    "libre. Primero resolvé el conflicto (get_sketch › conflicts).")
     info = info_boceto(sesion, op)
     curvas = [{"id": e["id"], "type": e["type"]} for e in info["entities"] if e["state"] == "free"]
     puntos = [{"id": p["id"], "x": p["x"], "y": p["y"]} for p in info["points"] if p["state"] == "free"]
