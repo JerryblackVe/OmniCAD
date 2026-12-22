@@ -217,6 +217,13 @@ class _Cortes:
                   and not {self.tipo_de(e) for e in r.entidades[:2]} & {"circulo", "elipse"}]:
             del self.restricciones[k]
 
+    def _soltar_desfase(self, cid):
+        """H5: una spline cerrada que se corta deja de guiar su desfase. Atada a un solo pedazo, el solver deformaba la
+        copia."""
+        for tabla in (self.restricciones, self.cotas):
+            for k in [k for k, r in tabla.items() if r.tipo == "desfase" and r.entidades[0] == cid]:
+                del tabla[k]
+
     def _curva_modificable(self, cid):
         c = self.curvas.get(cid)
         if c is None:
@@ -247,6 +254,8 @@ class _Cortes:
             hi = despues[0] if despues else cortes[0]
             self._tramo(cid, prim, hi, lo, False, nuevos, viejos)    # el radio no cambia: sus cotas siguen
             trozos = [cid]
+            if prim[0] == "spline":
+                self._soltar_desfase(cid)
         else:
             antes = [k for k in cortes if k[0] < tc]
             despues = [k for k in cortes if k[0] > tc]
@@ -304,6 +313,8 @@ class _Cortes:
             otro = self._tramo(cid, prim, lo, hi, True, nuevos, viejos)
             self._tramo(cid, prim, hi, lo, False, nuevos, viejos)
             ids = [cid, otro]
+            if prim[0] == "spline":
+                self._soltar_desfase(cid)
         else:
             lo, hi = (antes[-1] if antes else None), (despues[0] if despues else None)
             if lo is None and hi is None:

@@ -1198,3 +1198,15 @@ def test_h5_la_vista_previa_resalta_justo_lo_que_se_va_a_quitar(ventana, modo, d
     assert sorted(previa[::len(previa) - 1]) == [pytest.approx(q, abs=1e-6) for q in sorted(puntas)]     # de corte a corte
     assert all(_desvio([q], [queda]) > 1e-6 for q in previa[1:-1])                  # y nada de lo que queda
 
+
+@pytest.mark.parametrize("herramienta", ["recortar", "partir"])
+def test_h5_cortar_una_spline_cerrada_con_desfase_no_deforma_la_copia(herramienta):
+    b, s, original = _cerrada("ajuste", ((-30, 3), (30, 3)))
+    copia = b.desfase(s, 2)[0]
+    cota = max(b.cotas)
+    desfasada = b.primitivas(copia)[0]
+    getattr(b, herramienta)(s, _en(original, 0.1))
+    assert cota not in b.cotas and not any(r.tipo == "desfase" for r in b.restricciones.values())
+    assert resolver(b, {cota: 2}).estado == "ok"
+    assert _desvio([_en(b.primitivas(copia)[0], k / 40) for k in range(41)], [desfasada]) < 1e-6
+
