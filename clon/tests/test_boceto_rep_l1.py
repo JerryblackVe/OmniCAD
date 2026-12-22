@@ -267,6 +267,26 @@ def test_h85_cambiar_las_puntas_conserva_el_angulo_editado(ventana, puntas, vuel
     assert _direccion_grados(lz, guia) == pytest.approx(50, abs=1e-6)
 
 
+@pytest.mark.parametrize("herramienta,largo,despues", [
+    ("linea", "20", []), ("linea_medio", "20", []), ("elipse", "12", ["ancho:4"]), ("estrella", "15", []),
+    ("ranura_punto", "12", ["ancho:6"])])          # la ranura total no deja ningún punto en el primer clic
+def test_h85_la_cota_de_angulo_no_le_saca_el_anclaje_al_origen(ventana, herramienta, largo, despues):
+    lz = _boceto(ventana, herramienta)
+    _clic(lz, 0, 0)
+    lz.cursor = (10, 3)
+    _teclear(lz, largo)
+    _tab(lz)
+    _teclear(lz, "30")
+    _enter(lz)
+    for paso in despues:
+        lz.cursor = (-4, 12)
+        _teclear(lz, paso.split(":")[1])
+        _enter(lz)
+    (fijo,) = [r for r in lz.b.restricciones.values() if r.tipo == "fijo"]
+    assert fijo.entidades[0] != Boceto.ORIGEN and lz.b.coords(fijo.entidades[0]) == pytest.approx((0, 0), abs=1e-9)
+    assert _angulos_con_x(lz) and lz.resultado.ok
+
+
 # ------------------------------------------------------------ H80: la ayuda del Texto dice cómo se acepta
 def test_h80_la_ayuda_del_texto_dice_ctrl_enter():
     from omnicad.ui.editor_boceto_comun import HERRAMIENTAS

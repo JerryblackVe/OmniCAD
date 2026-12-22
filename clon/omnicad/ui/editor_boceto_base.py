@@ -690,8 +690,9 @@ class LienzoBaseMixin:
         return valores
 
     def _anclar_al_origen(self, puntos_nuevos):
-        """Anclaje compartido con los rectángulos de la API."""
-        return self.b.anclar_al_origen(puntos_nuevos)
+        """Anclaje compartido con los rectángulos de la API. H85: las referencias (origen y ejes, que entran con la cota
+        de ángulo) ya son fijas; si se contaban, se anclaba el origen y la figura quedaba suelta."""
+        return self.b.anclar_al_origen({p for p in puntos_nuevos if not self.b.puntos[p].proyectado})
 
     def _polilineas(self, c, pasos=None):
         """Polilíneas (u, v) de una curva (un texto da una por contorno). Con caché por primitiva: con miles de
