@@ -186,7 +186,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Agujero, cilindro y superficies:** un agujero ubicado por distancias a dos aristas que cae fuera de la cara ahora avisa «El punto queda fuera de la cara» en vez de no cortar nada; un cilindro de alto casi cero da error como la caja; el desfase de una esfera o un cilindro casi hasta el centro (−9,99 mm en radio 10) entra como el del toroide; una solevación de superficie con el punto en el plano del perfil avisa en vez de dar un disco.
 - **Sólido › Vaciado:** dejar vacío el espesor ya no se pinta de rojo: usa el valor de la regla de plástico y lo muestra como ayuda.
 - **Sólido › Empalme:** elegir la costura de un cilindro dice que esa arista no tiene esquina, en vez de «no pertenecen al cuerpo».
-- **Tarjetas:** en Windows, el mensaje de abajo ya no se monta sobre el último campo cuando la explicación de la tarjeta ocupa varios renglones.
+- **Tarjetas:** en Windows, el mensaje de abajo ya no se monta sobre el último campo cuando la explicación ocupa varios renglones, y la flecha del mensaje queda pegada a su texto.
 - **Bocetos › spline con muchos puntos:** una spline de ajuste de 2000 puntos ya no pide más de 1 GB de memoria (ahora unos 30 MB) y se arma en menos tiempo; una herramienta o un agente ya no puede colgar la sesión con una spline larga.
 - **Plugins › se limpian solos:** si un plugin termina por su cuenta, los programas que había lanzado se cierran enseguida y no cuando se lo vuelve a arrancar; un mensaje con millones de listas se rechaza con un aviso claro en vez de llenar la memoria.
 - **Inspeccionar › Radio mínimo:** teclear un radio máximo enorme (por ejemplo «1e9») ya no deja una falla escondida en el panel.

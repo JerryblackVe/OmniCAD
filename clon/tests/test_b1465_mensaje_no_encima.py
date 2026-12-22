@@ -26,3 +26,9 @@ def test_b1465_la_tarjeta_reserva_el_alto_de_la_frase():
     panel._reubicar_ahora()
     frase = panel.banner_simple
     assert frase.minimumHeight() == frase.heightForWidth(frase.width()) > 0
+    # y la flecha queda pegada al texto aunque el panel sea más ancho que el renglón (antes se estiraba hasta 90 px)
+    panel._mostrar("Elegí algo.", tipo="instruccion")
+    lienzo.resize(1280, 800)
+    panel.mensaje.setMaximumWidth(120)
+    app.processEvents()
+    assert panel.mensaje.x() - panel.icono_mensaje.x() < 30, (panel.icono_mensaje.geometry(), panel.mensaje.geometry())

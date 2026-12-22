@@ -296,6 +296,7 @@ def fila_mensaje(ancho, alto_min=0):
     texto.hide()
     h.addWidget(simbolo)
     h.addWidget(texto, 1)
+    h.addStretch()                        # B-1465: en un panel más ancho que el texto, el símbolo queda pegado a él
     return zona, simbolo, texto
 
 
