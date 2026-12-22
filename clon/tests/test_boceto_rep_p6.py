@@ -163,6 +163,30 @@ def test_h64_con_letra_grande_los_botones_de_la_tarjeta_no_se_cortan(letra_grand
     assert not cortados
 
 
+# ------------------------------------------------------------ H69: sin mover no hay paso
+@pytest.mark.parametrize(("herramienta", "campo", "valor"), [("mover", "dx", "0"), ("mover", "angulo", "360"),
+                                                             ("escala", "factor", "1")])
+def test_h69_aceptar_sin_cambiar_nada_no_suma_un_paso_de_deshacer(ventana, herramienta, campo, valor):
+    lz = _boceto(ventana, "seleccionar", lambda b: b.agregar_circulo((5, 5), 3))
+    lz.seleccion = [c for c in lz.b.curvas if c > 0]
+    panel = _tarjeta_de(ventana, herramienta)
+    if herramienta == "escala":
+        lz.transformar.base = (0.0, 0.0)
+    _teclear(panel.campos[campo], valor)
+    pasos = len(lz.historial)
+    panel.boton_ok.click()
+    assert lz.herramienta == "seleccionar" and len(lz.historial) == pasos
+
+
+def test_h69_una_copia_encima_del_original_si_cuenta(ventana):
+    lz = _boceto(ventana, "seleccionar", lambda b: b.agregar_circulo((5, 5), 3))
+    lz.seleccion = [c for c in lz.b.curvas if c > 0]
+    panel = _tarjeta_de(ventana, "mover")
+    panel.casillas["copiar"].setChecked(True)
+    panel.boton_ok.click()
+    assert len([c for c in lz.b.curvas if c > 0]) == 2
+
+
 # ------------------------------------------------------------ H91: con puntos sueltos hay dibujo
 def test_h91_con_solo_puntos_o_solo_3d_no_pide_elegir_una_herramienta(ventana):
     from omnicad.restricciones.boceto3d import agregar_punto

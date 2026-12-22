@@ -46,6 +46,13 @@ def _funcion(p):
     return lambda q: (bx + c * (q[0] - bx) - s * (q[1] - by) + p["dx"], by + s * (q[0] - bx) + c * (q[1] - by) + p["dy"])
 
 
+def _sin_efecto(p):
+    """Los parámetros `p` dejan todo como está (una copia encima del original sí cuenta)."""
+    if "factor" in p:
+        return p["factor"] == 1
+    return not p["copiar"] and p["dx"] == 0 and p["dy"] == 0 and p["angulo"] % 360 == 0
+
+
 class ControlTransformar:
     """Estado y comportamiento de las herramientas Escala y Mover/copiar de un `Lienzo`."""
 
@@ -304,6 +311,11 @@ class ControlTransformar:
             l.mensaje.emit(e["error"] or e["guia"])
             return False
         p, ids = self.calcular()["params"], l._seleccion_util()
+        if _sin_efecto(p):               # H69: no se suma un paso de deshacer que no hace nada
+            l.seleccion = []
+            self.cancelar()
+            l.mensaje.emit("No cambió nada.")
+            return True
         if not l.aplicar_movimiento(lambda: aplicar(l.b, ids, p), [] if p.get("copiar") else ids, _funcion(p)):
             return False
         l.seleccion = []
