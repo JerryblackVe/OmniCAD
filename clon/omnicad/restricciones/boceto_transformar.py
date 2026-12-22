@@ -172,9 +172,19 @@ class _Transformar:
             return ("circulo", r(self.coords(c.centro)), round(c.radio / tol))
         if isinstance(c, Arco):
             return ("arco", r(self.coords(c.centro)), r(self.coords(c.inicio)), r(self.coords(c.fin)))
-        if isinstance(c, Spline):
+        if isinstance(c, Spline):    # H99: los mismos puntos no alcanzan: pesos, nudos, cierre y manijas dan otra curva
             pts = tuple(r(self.coords(p)) for p in c.pts)
-            return ("spline", c.modo, c.grado, min(pts, pts[::-1]))
+            w = c.pesos or [1.0] * len(pts)
+            u = [(k - c.nudos[0]) / (c.nudos[-1] - c.nudos[0]) for k in c.nudos or ()]
+
+            def forma(s):            # s = -1: la misma curva recorrida al revés
+                return (pts[::s], tuple(round(v / w[::s][0], 9) for v in w[::s]),
+                        tuple(round(v if s > 0 else 1 - v, 9) for v in u[::s]))
+            manijas = tuple(sorted((c.pts.index(a), r(self.coords(punta)), None if k is None else round(k, 9))
+                                   for a, punta, k in c.manijas if a in c.pts))
+            # shortcut: con manijas no se busca la repetida invertida (su signo cambia con el recorrido)
+            sentidos = (1,) if manijas else (1, -1)
+            return ("spline", c.modo, c.grado, c.cerrada, manijas, min(forma(s) for s in sentidos))
         return None
 
     def limpiar(self, tolerancia=0.01, duplicados=True, huecos=True, colineales=True):

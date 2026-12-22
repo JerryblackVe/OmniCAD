@@ -1295,6 +1295,8 @@ class OpBoceto(Operacion):
         # Se resuelve una COPIA: el boceto guardado no se toca. Si un parámetro deja el boceto en
         # conflicto, al volver a un valor válido se parte otra vez de la geometría original.
         boceto = self.boceto.copia()
+        for aviso in self.boceto.avisos_patron:        # H76: lo que se descartó al abrir el archivo
+            ctx.aviso(f"{self.nombre}: {aviso}")
         if boceto.objetos:
             from ..restricciones import objetos
             objetos.evaluar(boceto, lambda v, k: ctx.evaluar(v, ANGULO if k == "angulo" else

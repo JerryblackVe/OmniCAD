@@ -1378,9 +1378,9 @@ class _Sistema:
     def _oelipse(self, cid):
         """Operandos de `elipse(x, cid)`: centro, mayor y radio menor (su incógnita o la constante guardada)."""
         c = self.b.curvas[cid]
-        if cid not in self.idx_r:
-            self._fijos_rs.append(c.radio_menor)
-        return self._op(c.centro) + self._op(c.mayor) + [self.idx_r.get(cid, -len(self._fijos_rs))]
+        # H118: el operando del radio va primero: `_op` suma constantes (puntos fijos) y corría su índice
+        radio = [self.idx_r[cid]] if cid in self.idx_r else self._ofijo(c.radio_menor)
+        return self._op(c.centro) + self._op(c.mayor) + radio
 
     def _osep(self, o, d):
         """(lado, operandos) de `separacion(x, o, d)` para la cinta: recta (0) o radios (1, con las banderas de `R`)."""

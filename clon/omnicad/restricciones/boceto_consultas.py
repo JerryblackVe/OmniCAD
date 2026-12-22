@@ -621,6 +621,10 @@ class _Consultas:
         if tipo == "tangente" and "linea" in t:
             l, c = entidades if t[0] == "linea" else entidades[::-1]
             sobre = {r.entidades[0] for r in self.restricciones.values() if r.tipo == "coincidente" and r.entidades[1:] == [c]}
+            if isinstance(self.curvas[c], (Arco, ArcoElipse)):   # H100: un arco es convexo: tampoco la cuerda entre sus puntas
+                puntas = set(self.curvas[c].extremos())
+                sobre |= puntas | {p for r in self.restricciones.values() if r.tipo == "coincidente"
+                                   for p, q in (r.entidades, r.entidades[::-1]) if q in puntas}
             if set(self.curvas[l].extremos()) <= sobre:          # B-563: una cuerda no puede ser tangente (colapsaba)
                 raise ErrorBoceto("Tangente: soltá un extremo de la línea.")
         if tipo == "curvatura" and self.extremo_comun(*entidades) is None:

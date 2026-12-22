@@ -339,8 +339,9 @@ class _Cortes:
             else:
                 self._tramo(cid, prim, None, hi, False, nuevos, viejos)
             ids.insert(0, cid)
-            for otro in ids[1:]:
-                self._vincular_tramos(cid, otro)
+            if self.tipo_de(cid) != "arco":      # H102: partido, un arco comparte centro y puntas: el Igual sobraba
+                for otro in ids[1:]:
+                    self._vincular_tramos(cid, otro)
             # B-255: la tangencia sigue con el tramo que toca la otra curva (comparte su extremo), no con el que
             # quedó lejos: si no, ese tramo pierde la tangencia y la unión queda libre.
             for r in [r for r in self.restricciones.values() if r.tipo == "tangente" and cid in r.entidades]:
