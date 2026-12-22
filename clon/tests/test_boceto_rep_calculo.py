@@ -821,3 +821,20 @@ def test_h73_patron_con_direcciones_iguales_por_linea_se_rechaza():
         b.patron_rectangular([circulo], 2, 10, 2, 10, dir2=(1.0, 0.0), modo="espaciado", linea1=linea)
     assert len(b.curvas) == 2
     b.patron_rectangular([circulo], 2, 10, 1, 0, dir2=(1.0, 0.0), modo="espaciado", linea1=linea)   # una sola fila vale
+
+
+# ------------------------------------------------------------ H74: borrar un punto como se borra su curva
+def test_h74_borrar_un_extremo_no_deja_el_otro_suelto():
+    b = Boceto()
+    linea = b.agregar_linea((0, 0), (10, 0))
+    b.eliminar(b.curvas[linea].p1)
+    assert not b.curvas and not b.puntos
+
+
+def test_h74_borrar_la_punta_de_una_manija_la_desactiva():
+    b = Boceto()
+    spline = b.agregar_spline([(0, 0), (20, 10), (40, 0)])
+    b.activar_manija(spline, b.curvas[spline].pts[1])
+    b.eliminar(b.curvas[spline].manijas[0][1])
+    assert list(b.curvas) == [spline] and not b.curvas[spline].manijas
+    assert set(b.puntos) == set(b.curvas[spline].pts)

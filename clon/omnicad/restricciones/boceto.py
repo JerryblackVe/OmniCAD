@@ -193,8 +193,9 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
         elif id in self.puntos:
             for cid in [c.id for c in self.curvas.values() if id in c.puntos()
                         and not (isinstance(c, Spline) and id in [m[1] for m in c.manijas])]:
-                self.curvas.pop(cid)
-            del self.puntos[id]
+                if cid in self.curvas:      # H74: como borrar la curva: sus otros puntos sueltos se van con ella
+                    self.eliminar(cid)
+            self.puntos.pop(id, None)
         else:
             raise ErrorBoceto(f"No existe el elemento {id}.")
         self._quitar_huerfanas()
