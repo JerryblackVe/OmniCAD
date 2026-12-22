@@ -35,7 +35,7 @@ def preparar(lienzo, h):
 def ayuda(h):
     d = BOCETOS[h]
     como = {None: "Hacé clic en cada punto y terminá con Enter o doble clic.",
-            0: "Elegí las entidades y apretá el botón.", 1: "Hacé un clic."}.get(d.puntos, f"Hacé {d.puntos} clics.")
+            0: "Elegí lo dibujado y apretá el botón.", 1: "Hacé un clic."}.get(d.puntos, f"Hacé {d.puntos} clics.")
     if d.asas is not None:
         como += " Arrastrá los puntos o las asas; Enter o doble clic confirma."
     return f"{d.ayuda.strip().rstrip('.')}. {como}"

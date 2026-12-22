@@ -444,7 +444,7 @@ class LienzoInteraccionMixin:
                 self.mensaje.emit("Punto fijo o proyectado: quitá «Fijo» para moverlo.")
                 return
             if self._determinada(ent):
-                self.mensaje.emit("Punto totalmente restringido: no se puede arrastrar.")
+                self.mensaje.emit("Ese punto está fijo: no se puede arrastrar.")
                 return
             self._arrastre = ent
             self._foto_arrastre = self._acompanan = None
@@ -466,7 +466,7 @@ class LienzoInteraccionMixin:
             if not isinstance(c, (Linea, Circulo, Arco, Texto)) or c.proyectada:
                 return
             if set(c.puntos()) <= fijos or self._determinada(ent):
-                self.mensaje.emit("Curva restringida o fija: no se puede arrastrar.")
+                self.mensaje.emit("Esa curva está fija: no se puede arrastrar.")
                 return
             self._arrastre = ("curva", ent, self._modo_arrastre(ent))
             self._ultimo = self.a_mm(pos)

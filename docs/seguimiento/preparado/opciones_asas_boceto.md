@@ -58,7 +58,7 @@ Criterio de cobertura (igual que `scripts/cobertura_boceto.py`): «test automát
 | Estrella | Salto con Interior 0 (Entero) | **no** | sí (boceto_opciones) | — |
 | Proyectar / Intersecar / Perfil / Iso | Vínculo de proyección (Casilla) | sí | sí (proyectar_cinco) | — |
 | Desfase | Selección de cadena (Casilla) | sí | sí (opciones_desfase_cadena) | — |
-| Desfase | Igualar topología (Casilla) | sí | sí (opciones_desfase_cadena) | — |
+| Desfase | Sin perder tramos (Casilla) | sí | sí (opciones_desfase_cadena) | — |
 | Perfil giratorio | Invertir (Casilla) | sí | sí (opciones_sin_prueba) | — |
 | Perfil giratorio | Solo contorno exterior (Casilla) | sí | sí (opciones_sin_prueba) | — |
 | Perfil giratorio | Proyectar eje (Casilla) | sí | sí | — |

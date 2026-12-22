@@ -8,6 +8,7 @@ from .editor_boceto_comun import (
     PEDIR_DISTANCIA,
     PICKS,
     PISTA_DESFASE,
+    maneras,
     QDialog,
     QEventLoop,
     QFontMetricsF,
@@ -602,7 +603,7 @@ class LienzoModificarMixin:
             agregado["lista"] = auto_restringir(self.b, self.valores_cotas(), **opciones)
         if self.aplicar_cambio(hacer):
             n = len(agregado.get("lista", []))
-            estado = "totalmente restringido" if self.resultado.gdl == 0 else f"quedan {self.resultado.gdl} GDL"
+            estado = "todo fijo" if self.resultado.gdl == 0 else f"se puede mover de {maneras(self.resultado.gdl)}"
             self.mensaje.emit(f"Se agregaron {n} restricciones o cotas ({estado}).")
             return agregado["lista"]
         return []
@@ -635,7 +636,7 @@ class LienzoModificarMixin:
             self.set_previa_auto(resultado.sugerencias[:dialogo.cantidad.value()] if resultado is not None else [])
             codigo = dialogo.exec()
             while codigo == ELEGIR_DATUM:            # «Elegir en el lienzo»: el diálogo vuelve con el punto elegido
-                pid = self.elegir_punto_en_lienzo("AutoConstrain: hacé clic en el punto datum (Esc cancela).")
+                pid = self.elegir_punto_en_lienzo("Hacé clic en el punto de partida (Esc cancela).")
                 if pid is not None:
                     dialogo.fijar_datum(pid)
                 codigo = dialogo.exec()

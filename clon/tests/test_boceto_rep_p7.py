@@ -2,13 +2,15 @@
 """Reparación de Boceto, paso P7 (lo último de la pantalla): H64 (nombres de los grupos de la cinta con letra grande),
 H62 (palabras difíciles a la vista) y H61 (el «?» de las tarjetas en los dos modos). Sobre la ventana, como un usuario."""
 
+import re
+
 import pytest
 from PySide6.QtWidgets import QToolButton
 
 import test_boceto_rep_pantalla as pantalla
 from omnicad.ui.cinta import CORTOS
 from omnicad.ui.cinta_datos import ANCHO_SOLO_ICONO, ESPACIO_GRUPOS
-from test_boceto_rep_pantalla import _procesar
+from test_boceto_rep_pantalla import _boceto, _procesar
 
 app_qt, ventana_del_modulo, ventana = pantalla.app_qt, pantalla.ventana_del_modulo, pantalla.ventana
 angosta = pantalla.angosta
@@ -73,3 +75,50 @@ def test_h64_a_100_por_ciento_la_cinta_no_se_aprieta_ni_despues_de_volver_de_150
         apretada = any(t.property("apretado") for t in _titulos(pagina))
         assert apretada == (pct == 150), pct
         assert pagina.layout().spacing() == (2 if pct == 150 else ESPACIO_GRUPOS), pct
+
+
+# ------------------------------------------------------------ H62
+DIFICIL = (r"driving|driven|[Ss]ubrestringid|sub-restringid|grados? de libertad|\bGDL\b|[Dd]atum|\(G[12]\)|\(G1 o G2|"
+           r"Tolerancia|\bentidades\b|\bU, V\b")
+
+
+def test_h62_los_globos_la_paleta_el_navegador_y_el_dialogo_hablan_claro(ventana):
+    from PySide6.QtWidgets import QLabel, QLineEdit, QPushButton
+    from omnicad.ui import editor_boceto_comun as comun
+    from omnicad.ui.dialogo_autorestringir import DialogoAutoRestringir
+    from omnicad.ui.navegador import estado_boceto
+
+    lz = _boceto(ventana, "seleccionar", lambda b: b.agregar_circulo((5, 5), 3))
+    lz.resolver()
+    ventana.modo_boceto._cambio()
+    _procesar()
+    paleta = ventana.modo_boceto.paleta
+    assert paleta.b_buscar_sub.text() == "Ver qué falta fijar"
+    textos = [t for par in comun.HERRAMIENTAS.values() for t in par] + list(comun.AYUDA_RESTRICCION.values())
+    textos += [a.toolTip() for a in ventana.modo_boceto.acciones.values()]
+    textos += [paleta.b_buscar_sub.toolTip(), estado_boceto(lz.resultado)[1]]
+    d = DialogoAutoRestringir(lz.b, lz.valores_cotas(), None, ventana)
+    textos += [w.text() for tipo in (QLabel, QPushButton, QLineEdit) for w in d.findChildren(tipo)]
+    textos += [w.toolTip() for w in d.findChildren(QPushButton)]
+    textos += [d.lista.item(i).toolTip() for i in range(d.lista.count())]
+    d.deleteLater()
+    assert not [t for t in textos if re.search(DIFICIL, t)]
+    paleta.b_buscar_sub.click()
+    _procesar()
+    lista = [w.text() for w in paleta.lista_sub.findChildren(QPushButton)]
+    assert lista and not [t for t in lista if re.search(DIFICIL, t)]
+
+
+def test_h62_con_todo_fijo_lo_dice_en_palabras_simples(ventana):
+    from PySide6.QtWidgets import QLabel
+    lz = _boceto(ventana, "seleccionar", lambda b: b.agregar_circulo((5, 5), 3))
+    for c in list(lz.b.curvas):
+        if c > 0:
+            lz.b.agregar_restriccion("fijo", [c])
+    lz.resolver()
+    ventana.modo_boceto._cambio()
+    paleta = ventana.modo_boceto.paleta
+    paleta.b_buscar_sub.click()
+    _procesar()
+    assert paleta.estado.text() == "Todo está fijo."
+    assert [e.text() for e in paleta.lista_sub.findChildren(QLabel)] == ["Todo está fijo: no falta nada."]
