@@ -58,7 +58,7 @@ from ..timeline.documento import CalculoDiferido, Documento, ErrorDocumento
 from ..timeline.operaciones import OpBoceto, OpCongelada, OpImportarSTEP, OpQuitada, propiedades_cuerpo
 from ..timeline.ops_ensamblar import familia
 from ..timeline.ops_insertar import calcomanias_vigentes
-from . import colores_boceto, dialogos_formato, estilo_asas, formato, temas
+from . import basura, colores_boceto, dialogos_formato, estilo_asas, formato, temas
 from .medidas import NOMBRES as _NOMBRES_ENTIDAD
 from .arrastre_componente import ArrastreComponente
 from .cinta import Cinta
@@ -331,6 +331,7 @@ class VentanaPrincipal(QMainWindow):
 
     def __init__(self, doc=None, prefs=None):
         super().__init__()
+        basura.recoger_solo_en_el_hilo_de_qt()     # B-1057: antes que nada; puede haber hilos de una ventana anterior
         self._autoguardado_listo.connect(self._al_autoguardar)
         self._malla_guardada.connect(self._al_guardar_malla)
         self._guardando_malla = False
@@ -521,13 +522,6 @@ class VentanaPrincipal(QMainWindow):
         # se congela: las automáticas, en medio de un cambio, solo recorren lo nuevo
         self._t_basura = QTimer(self, singleShot=True, interval=2000)
         self._t_basura.timeout.connect(self._juntar_basura)
-        # B-1373: una recolección automática en un hilo de trabajo recorre los objetos de Qt mientras el hilo de la ventana los
-        # cambia sin el GIL (en el bucle de eventos): segfault en `SbkObject_traverse`. Solo recoge el hilo de la ventana.
-        gc.disable()
-        self._t_jovenes = QTimer(self, interval=1000)
-        self._t_jovenes.timeout.connect(lambda: gc.collect(1))
-        self._t_jovenes.start()
-        self.destroyed.connect(gc.enable)
         self._t_miniatura = QTimer(self, singleShot=True, interval=1500)     # P-255: la miniatura de la pestaña, ya quieta
         self._t_miniatura.timeout.connect(self._poner_miniatura)
         self._info_sel = ""                 # medidas de lo elegido ("1 Perfil | Área: …"), abajo a la derecha

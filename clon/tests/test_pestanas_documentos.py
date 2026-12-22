@@ -311,4 +311,6 @@ def test_herramientas_de_pestanas_para_agentes(v, tmp_path):
 def test_la_ventana_deja_la_recoleccion_automatica_al_hilo_de_la_ventana(ventana):
     """B-1373: un GC automático en un hilo de trabajo recorría los objetos de Qt sin el GIL del bucle de eventos (segfault)."""
     import gc
-    assert not gc.isenabled() and ventana._t_jovenes.isActive()
+
+    from omnicad.ui import basura
+    assert not gc.isenabled() and basura.reloj.isActive()
