@@ -1752,8 +1752,8 @@ def add_dimension(sesion, sketch: str,
     near: [x, y] en mm, solo en angle: el ángulo medido es el del cuadrante entre las dos rectas que contiene este punto; vacío = entre las líneas tal como se dibujaron.
     position: [x, y] en mm: donde queda la cota, como si se la arrastrara con el ratón (no cambia el valor; en una cota de ángulo también elige qué ángulo mide, como near); no se combina con offset ni text_offset; vacío = lo automático.
     """
-    _rechazar_ignorados("una cota de referencia mide la geometría: con reference=true no va value.",
-                        value=reference and value is not None)
+    if reference and value is not None:          # la ayuda dice que se ignora: se acepta, pero no en silencio (H106)
+        sesion.avisar("value no se usa con reference=true: la cota de referencia mide la geometría.")
     op, br = boceto_activo(sesion, sketch, derivados=False)
     nueva = op.copia()
     b = nueva.boceto

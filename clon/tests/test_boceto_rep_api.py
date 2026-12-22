@@ -809,7 +809,6 @@ def test_h105_coincidir_con_el_origen_dice_que_quito_el_fijo():
     ("sketch_rectangular_pattern", {"entities": ["P"], "count1": 2, "distance1": 30, "direction1_line": "L",
                                     "angle": 45}, "angle"),
     ("manage_lost_projections", {"action": "delete", "edges": "|X"}, "relink"),
-    ("add_dimension", {"type": "distance", "entities": ["L"], "value": 25, "reference": True}, "value"),
     ("create_sketch", {"plane": "XZ", "face_point": [0, 0, 0]}, "face_point"),
     ("add_text", {"text": "a", "path_offset": 2}, "path_entity"),
     ("add_text", {"text": "a", "frame_height": 8}, "frame"),
@@ -828,10 +827,12 @@ def test_h106_un_argumento_que_no_se_usa_se_rechaza(herramienta, args, nombra):
     assert ok("get_sketch", sketch="S") == antes
 
 
-def test_h106_el_grado_de_una_spline_de_ajuste_avisa():
+def test_h106_lo_que_la_ayuda_dice_que_se_ignora_avisa():
     ok, _falla, s = _sesion()
     ok("draw_spline", sketch="S", points=[[0, 0], [5, 5], [10, 0]], degree=3)
     assert any("control_points" in a for a in s.avisos_de_la_ultima)
+    r = ok("add_dimension", sketch="S", type="distance", entities=[_linea(ok, 1, 1, 10, 1)], value=99, reference=True)
+    assert r["dimension"]["value"] == 9 and any("reference=true" in a for a in s.avisos_de_la_ultima)
 
 
 def test_h106_un_argumento_vacio_es_como_no_pasarlo(tmp_path):
