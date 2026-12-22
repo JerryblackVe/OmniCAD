@@ -1036,7 +1036,7 @@ class LienzoInteraccionMixin:
     def _admite_entrada(self, e):
         # B-831: Cota admite expresiones; sin caja, ninguna tecla de texto es un atajo.
         if self.herramienta == "cota":
-            return e.text().isprintable() and not e.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)
+            return bool(e.text()) and e.text().isprintable() and not e.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)
         if not (bool(e.text()) and e.text() in "0123456789.,-(" and not e.modifiers() & Qt.ControlModifier):
             return False
         h = self.herramienta

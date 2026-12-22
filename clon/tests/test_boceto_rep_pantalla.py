@@ -317,6 +317,19 @@ def test_h27_ctrl_z_en_pleno_arrastre_quita_un_solo_paso(ventana, mover):
     assert len(lz.b.curvas) == 2
 
 
+# ------------------------------------------------------------ H43: F5 «Qué choca» con la herramienta Cota
+@pytest.mark.parametrize("herramienta", ["cota", "seleccionar"])
+def test_h43_f5_dice_que_choca(ventana, herramienta):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    lz = _boceto(ventana, herramienta, _linea((-20, 0), (20, 0)))
+    avisos = []
+    lz.mensaje.connect(avisos.append)
+    lz.setFocus()
+    QTest.keyClick(ventana.windowHandle(), Qt.Key_F5)
+    assert any("en conflicto" in a for a in avisos), avisos
+
+
 # ------------------------------------------------------------ la caja abierta frente a Ctrl+Z y a editar una cota
 def test_ctrl_z_con_la_caja_abierta_la_cierra(ventana, monkeypatch):
     from PySide6.QtCore import Qt
