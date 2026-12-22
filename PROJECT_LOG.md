@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-22 · Tanda 7 (2).** B-594: el «pegado primero» de SOLIDO-6 deja 2 sólidos con solape en gatoRL (sin él, 1); queda Abierto Alta, decide el coordinador. Alta B-1746. CHANGELOG de «Unir tornillo y tuerca» en duda.
 - **2026-12-22 · Tanda 7 (PC).** Integradas 8 ramas; sacado el tope de malla de B-1610 (bobina moteada). Windows: B-1630 cerrada, B-1751 y B-1652 cerradas; B-515/477/549/594/1610/1750 siguen; altas B-1740 a B-1745. `test_sdk_contenedor_windows` al día; evidencias/reportes_pc/2026-12-22_tanda7.
 - **2026-12-22 · BOCETO-REP-2 (H2).** Un texto ya usado por un paso se sigue al cambiarlo o avisa; recetas viejas anotadas al abrir. 5cf12161; test_boceto_texto_extruido.py; 5175 OK, ruff limpio.
 - **2026-12-22 · Boceto H1/H13/H14/H15.** Rechazo al terminar no pierde nada; cotas citadas al borrar, renombrar y reabrir. `test_boceto_reparacion.py` 26, ruff OK. Registro: docs/auditorias/reparacion_boceto_2026-12.md.
