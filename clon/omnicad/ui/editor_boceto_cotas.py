@@ -127,6 +127,36 @@ class LienzoCotasMixin:
         self._cota_editada = self._cota_previa = self._cota_abierta = None
         self._cita_sobre = None
 
+    def _clic_con_caja(self, pos):
+        """Clic izquierdo en el lienzo con una caja de valor abierta: lo escrito no se pierde. True: el clic ya se usó."""
+        textos = [c.text() for c in self.entrada.campos]
+        escrito = textos != self.entrada.iniciales
+        if self._cota_abierta is not None and self.entidad_en(pos) in (None, *self._cota_abierta[1]):
+            self._mover_cota_abierta(pos, escrito)         # B-439 y H22: el clic ubica la cota ahí
+        else:
+            self._cerrar_entrada()
+            return False
+        if escrito and self.entrada is not None:
+            for campo, texto in zip(self.entrada.campos, textos, strict=False):
+                campo.setText(texto)
+            self.entrada.campos[0].selectAll()   # B-671: setText borra la selección; Fusion deja el valor elegido
+        return True
+
+    def _mover_cota_abierta(self, pos, escrito):
+        """La cota a medio poner pasa a `pos` con los mismos elementos. Sin nada escrito, el lugar todavía elige la
+        orientación (alineada, horizontal o vertical)."""
+        tipo, entidades, _ = self._cota_abierta
+        if not escrito and tipo not in ("radio", "diametro"):
+            if len(entidades) == 1:
+                tipo = self._tipo_linea(pos)
+            elif all(self.b.tipo_de(i) == "punto" for i in entidades):
+                tipo = self._tipo_dos_puntos(pos)
+        with self._marco_como_se_ve(entidades) as error:
+            if error:
+                self.mensaje.emit(error)
+            else:
+                self._abrir_cota(tipo, entidades, pos)
+
     def _entrada_dinamica(self, primera):
         """Entrada escrita de las herramientas sin cajas de valor (círculo de 2 tangentes, mover/copiar)."""
         h, pos = self.herramienta, self._pos_cursor

@@ -128,16 +128,8 @@ class LienzoInteraccionMixin:
                 texto = self.entrada.campos[0].text()
                 if not self._fin_edicion_viva(texto):
                     self._cerrar_entrada()
-            elif (self._cota_abierta is not None and self._cota_abierta[0] in ("radio", "diametro")
-                  and self.entidad_en(pos) in (None, self._cota_abierta[1][0])):
-                # B-439: como Fusion, el clic ubica la cota del círculo o arco ahí, con su caja y lo ya escrito
-                texto = self.entrada.campos[0].text()
-                self._abrir_cota(*self._cota_abierta[:2], pos)
-                self.entrada.campos[0].setText(texto)
-                self.entrada.campos[0].selectAll()   # B-671: setText borra la selección; Fusion deja el valor elegido
+            elif self._clic_con_caja(pos):
                 return
-            else:
-                self._cerrar_entrada()
         zona = self._zona_en(pos) if e.button() == Qt.RightButton and not self.clics else None
         if zona in self.b.cotas:
             self._menu_cota(zona, pos).exec(e.globalPosition().toPoint())

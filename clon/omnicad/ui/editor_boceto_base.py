@@ -250,6 +250,8 @@ class LienzoBaseMixin:
         self.seleccion, self.clics, self.picks, self.picks_xy = elegidos, [], [], []
         self.perfiles_sel = []
         self.inf_actual = self.inferencia = self._inf_inicio = None
+        if self._cota_abierta is not None:      # su cota a medio poner se quedó sin lo elegido (puede ni existir ya)
+            self._cerrar_entrada()
         self._reiniciar_vivo()
         self.resolver()
         self._emitir_proyeccion()
