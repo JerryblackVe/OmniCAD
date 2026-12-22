@@ -14,6 +14,7 @@ como antes y `trabajo.confinamiento` lo dice (nunca se afirma un aislamiento que
 dentro del aislamiento NO se reintenta sin él: un plugin hostil se haría arrancar mal a propósito. Sin Qt."""
 import atexit
 import collections
+import errno
 import logging
 import os
 import queue
@@ -139,6 +140,26 @@ def _arranque_contenedor(argv, confinar):
 
 _SONDEOS_LINUX = {}        # (intérprete, código) → True si arrancó adentro; si falló, (momento, motivo)
 _REPETIR_SONDEO_S = 60     # un fallo suelto (carga, tiempo) no apaga el aislamiento de todos los plugins hasta cerrar la app
+
+
+class SinAislamiento(OSError):
+    """Esta máquina no puede aislar al plugin (el intérprete no arranca adentro): es la única señal que lo deja correr suelto
+    junto con un sistema que ya dijo que no aísla. Cualquier otro `OSError` (carpeta, temporal, arranque) es del plugin o del
+    disco y NO suelta nada (B-1631)."""
+
+
+def _envolver(*args):
+    """`envolver_python` con su «esta máquina no aísla» (un `OSError` con solo texto, sin errno) como `SinAislamiento`; un error
+    del sistema (disco, permisos) sigue siendo un `OSError` con errno."""
+    from . import sdk_aislamiento_nativo as aislamiento
+    try:
+        return aislamiento.envolver_python(*args)
+    except OSError as exc:
+        if exc.errno is None:
+            raise SinAislamiento(*exc.args) from exc
+        raise
+
+
 _CERROJO_SONDEOS = threading.Lock()   # B-1632: dos arranques a la vez no se pisan; un fallo tardío no borra un True
 
 
@@ -148,7 +169,7 @@ def _arranque_linux(argv, confinar):
     antes cargaba)."""
     import sysconfig
 
-    from . import sdk, sdk_aislamiento_nativo as aislamiento
+    from . import sdk
     frozen = getattr(sys, "frozen", False)
     exe = Path(argv[0] if frozen else getattr(sys, "_base_executable", None) or argv[0]).resolve(strict=True)
     codigo = Path(__file__).resolve().parent
@@ -171,7 +192,7 @@ def _arranque_linux(argv, confinar):
         # B-1631: el resultado vale para TODOS los plugins, así que el sondeo corre en una carpeta propia, nueva y vacía,
         # nunca en la de un plugin: un `omnicad.py` o un `.aislamiento` que deje uno no puede hacerlo fallar y soltar a los demás.
         with tempfile.TemporaryDirectory(prefix=".sondeo-", dir=trabajo.parent, ignore_cleanup_errors=True) as vacia:
-            prueba = aislamiento.envolver_python(vacia, sondeo, [str(p) for p in lecturas], pythonpath)
+            prueba = _envolver(vacia, sondeo, [str(p) for p in lecturas], pythonpath)
             try:
                 r = subprocess.run(prueba, capture_output=True, timeout=30)
                 if r.returncode:
@@ -186,12 +207,16 @@ def _arranque_linux(argv, confinar):
                 _SONDEOS_LINUX[clave] = True if motivo is None else (time.monotonic(), motivo)
             previo = _SONDEOS_LINUX[clave]
     if previo is not True:
-        raise OSError(f"el intérprete no arranca dentro del aislamiento ({previo[1]})")
+        raise SinAislamiento(f"el intérprete no arranca dentro del aislamiento ({previo[1]})")
     # `envolver_python` quita la `.aislamiento` vacía que dejó el arranque anterior (B-1294). Si sigue ahí es que algo
     # la ocupó (un plugin que quiere que el lanzador falle): se rechaza el arranque, nunca se suelta el aislamiento (B-1631).
-    envuelto = aislamiento.envolver_python(trabajo, comando, [str(p) for p in lecturas], pythonpath)
-    if os.path.lexists(trabajo / ".aislamiento"):
-        raise ErrorPlugin(f"«{confinar['nombre']}» no se lanza: su carpeta de trabajo tiene una «.aislamiento» ocupada")
+    envuelto = _envolver(trabajo, comando, [str(p) for p in lecturas], pythonpath)
+    try:
+        os.lstat(trabajo / ".aislamiento")          # no `lexists`: sin permiso sobre la carpeta diría «no existe» (chmod 0)
+    except FileNotFoundError:
+        pass
+    else:
+        raise OSError(errno.EBUSY, "hay algo en «.aislamiento»")
     return envuelto, trabajo
 
 
@@ -305,8 +330,14 @@ class _Trabajo:
                 self.confinamiento = {"backend": "linux-namespaces", "files": "enforced", "network": "enforced",
                                       "programs": "enforced"}
                 return proceso
-            except OSError as exc:                     # esta máquina no puede aislar: el plugin carga igual y se dice
-                self.sin_aislamiento = str(exc)
+            except OSError as exc:
+                from . import sdk, sdk_aislamiento_nativo as aislamiento
+                if not isinstance(exc, SinAislamiento) and aislamiento.estado_aislamiento()["available"]:
+                    # B-1631: la máquina sí aísla, así que esto es de la carpeta, el disco o el arranque: no se suelta a nadie
+                    carpeta = sdk.carpeta_datos() / "plugins_trabajo"
+                    raise ErrorPlugin(f"«{confinar['nombre']}» no se lanza: {exc}. Revisá los permisos y el espacio de "
+                                      f"{carpeta} y vaciá {carpeta / confinar['nombre'] / '.aislamiento'} si existe") from exc
+                self.sin_aislamiento = str(exc)         # esta máquina no puede aislar: el plugin carga igual y se dice
                 _LOG.warning("Plugin %s: sin aislamiento del sistema (%s)", confinar["nombre"], exc)
         if confinar:
             self.confinamiento = {"backend": "none", "files": "not_enforced",
