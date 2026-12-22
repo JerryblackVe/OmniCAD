@@ -52,6 +52,7 @@ def _iniciar_opencascade():
 _iniciar_opencascade()
 
 from . import geometria as geo
+from .render_cpu import deflexion_automatica
 
 VERDE = (0.20, 0.75, 0.30)
 AMARILLO = (0.98, 0.85, 0.15)
@@ -736,6 +737,8 @@ def _malla(forma, deflexion, angular, curvatura, alta_calidad=False):
     por vértice puede mostrar, p. ej., la mitad tapada de una cara. Normales y curvaturas se calculan
     exactas en los nodos y se interpolan. curv = (k_min, k_max, media, gaussiana).
     """
+    if deflexion is None:       # B-515: sin pedido, la del visor (si es más gruesa que 0,05) y OpenCascade reusa su malla
+        deflexion = max(0.05, deflexion_automatica(forma))
     caras_tris = geo.teselar_por_cara_con_indices(forma, deflexion, angular)
     if not caras_tris:
         raise geo.ErrorGeometria("La forma no tiene caras para analizar.")
@@ -783,7 +786,7 @@ def _rampa(t):
     return np.stack([np.interp(t, _PARADAS, _COLORES_RAMPA[:, k]) for k in range(3)], axis=1).astype(np.float32)
 
 
-def valores_curvatura(forma, *, tipo="gaussiana", alta_calidad=False, deflexion=0.05, angular=0.3):
+def valores_curvatura(forma, *, tipo="gaussiana", alta_calidad=False, deflexion=None, angular=0.3):
     """(vertices, normales, valores N) de curvatura por vértice: "gaussiana" (1/mm²), "media", "maxima" o
     "minima" (principales, 1/mm). Positiva en lo convexo. Base de `colores_curvatura`."""
     if tipo not in _TIPOS_CURVATURA:
@@ -821,7 +824,7 @@ def malla_fina(forma, deflexion=0.05, angular=0.3):
     return v, n
 
 
-def colores_curvatura(forma, *, tipo="gaussiana", rango=None, bandas=False, alta_calidad=False, deflexion=0.05,
+def colores_curvatura(forma, *, tipo="gaussiana", rango=None, bandas=False, alta_calidad=False, deflexion=None,
                       angular=0.3, escala=1.0, opacidad=100):
     """Inspeccionar > Análisis de mapa de curvatura → (vertices, normales, colores).
 
@@ -854,7 +857,7 @@ def colores_curvatura(forma, *, tipo="gaussiana", rango=None, bandas=False, alta
 
 
 # ---------------------------------------------------------------- desmoldeo
-def angulos_desmoldeo(forma, direccion, *, alta_calidad=False, deflexion=0.05, angular=0.3):
+def angulos_desmoldeo(forma, direccion, *, alta_calidad=False, deflexion=None, angular=0.3):
     """(vertices, normales, ángulos N en grados): ángulo de desmoldeo de cada vértice respecto de la
     dirección de extracción (+90 = cara hacia la dirección, 0 = pared paralela, negativo = contrasalida)."""
     d = _unitario(direccion, "dirección de extracción")
@@ -870,7 +873,7 @@ def _degrade(valores, paradas):
 
 
 def colores_desmoldeo(forma, direccion, angulo_min=0.0, angulo_max=3.0, *, degradado=False, tolerancia=None, opacidad=100,
-                      alta_calidad=False, deflexion=0.05, angular=0.3):
+                      alta_calidad=False, deflexion=None, angular=0.3):
     """Inspeccionar > Análisis de desmoldeo (Draft Analysis) → (vertices, normales, colores).
 
     Verde: ángulo ≥ angulo_max (desmoldeo positivo suficiente). Amarillo: entre ambos (neutro, zona de
@@ -979,7 +982,7 @@ def _accesible(v, n, d, oclusion, tris):
 
 
 def colores_accesibilidad(forma, direccion, *, ambos_sentidos=False, oclusion=True, opacidad=100, alta_calidad=False,
-                          deflexion=0.05, angular=0.3):
+                          deflexion=None, angular=0.3):
     """Inspeccionar > Análisis de accesibilidad → (vertices, normales, colores).
 
     `direccion`: hacia donde está la herramienta (p. ej. +Z = desde arriba). Verde = accesible (la cara
@@ -1068,7 +1071,7 @@ def _mascara_aristas_concavas(forma, bloques, n_total):
 
 
 def colores_radio_minimo(forma, radio_herramienta, *, aristas_vivas=True, radio_minimo=None, opacidad=100,
-                         alta_calidad=False, deflexion=0.05, angular=0.3):
+                         alta_calidad=False, deflexion=None, angular=0.3):
     """Inspeccionar > Análisis de radio mínimo → (vertices, normales, colores).
 
     Rojo donde una fresa de `radio_herramienta` (mm) no entra: zonas cóncavas con radio de curvatura
