@@ -9,6 +9,7 @@ import test_boceto_reparacion as base
 from omnicad import api
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo.perfiles import (proyectar_giro_forma)
+from omnicad.restricciones import boceto_primitivas
 from omnicad.restricciones.boceto import Boceto, ErrorBoceto
 
 app_qt, ventana_del_modulo, ventana = base.app_qt, base.ventana_del_modulo, base.ventana      # las mismas fixtures
@@ -106,3 +107,29 @@ def test_h107_un_perfil_que_va_y_vuelve_no_pierde_su_extremo():
     radios = [abs(p[0]) for t in _perfil_de(curva, 0.1) for p in t]
     assert min(radios) == pytest.approx(100, abs=0.1)
     assert max(radios) == pytest.approx(500, abs=0.1)
+
+
+# ---------------------------------------------------------------- H117
+@pytest.mark.parametrize("cache,modulo,funcion,args", [
+    ("_contornos_texto", "perfiles", "contornos_texto", ("hola-h117", "F", 5.0, False, False)),
+    ("_contornos_camino", "fuentes", "contornos_en_camino",
+     ("hola-h117", "F", 5.0, False, False, 0.0, "izq", 0.0, "izq", 0.0, False, ((0.0, 0.0), (10.0, 0.0)))),
+    ("_mapa_texto", "fuentes", "mapa_texto",
+     ("hola-h117", "F", 5.0, False, False, (0.0, 1.0, "izq", "base", 0.0, False, False))),
+    ("_paradas_camino", "fuentes", "paradas_en_camino",
+     ("hola-h117", "F", 5.0, False, False, 0.0, "izq", 0.0, "izq", 0.0, False, ((0.0, 0.0), (10.0, 0.0)))),
+])
+def test_h117_una_letra_que_fallo_no_queda_vacia_en_memoria(monkeypatch, cache, modulo, funcion, args):
+    import importlib
+    veces = []
+
+    def falla_una_vez(*a, **k):
+        veces.append(1)
+        if len(veces) == 1:
+            raise OSError("la letra no se pudo leer")
+        return ["contorno"]
+    monkeypatch.setattr(importlib.import_module(f"omnicad.nucleo.{modulo}"), funcion, falla_una_vez)
+    guardada = getattr(boceto_primitivas, cache)
+    assert not guardada(*args)
+    assert guardada(*args), "el fallo quedó guardado"
+    assert guardada(*args) and len(veces) == 2, "lo que salió bien se sigue guardando"

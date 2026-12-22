@@ -1,6 +1,6 @@
 """Boceto 2D: primitivas."""
 import math
-from functools import lru_cache
+from functools import lru_cache, wraps
 
 import numpy as np
 
@@ -23,26 +23,36 @@ def _kwargs_texto(opciones):
                                            voltear_v, *tipo], strict=True))
 
 
-@lru_cache(maxsize=256)
+def _guardado(maximo, si_falla):
+    """lru_cache para lo que depende de una fuente: si falla devuelve `si_falla` (una fuente rota o un camino degenerado
+    no deben romper el boceto) y NO lo guarda, así el texto vuelve cuando la letra se puede leer (H117)."""
+    def envolver(funcion):
+        con_cache = lru_cache(maxsize=maximo)(funcion)
+
+        @wraps(funcion)
+        def llamar(*args):
+            try:
+                return con_cache(*args)
+            except Exception:  # noqa: BLE001
+                return si_falla
+        return llamar
+    return envolver
+
+
+@_guardado(256, ())
 def _contornos_texto(texto, fuente, altura, negrita, cursiva, opciones=(0.0, 1.0, "izq", "base", 0.0, False, False)):
     from ..nucleo.perfiles import contornos_texto      # fontTools / OpenCascade solo hacen falta para el texto
-    try:
-        return tuple(contornos_texto(texto, fuente, altura, negrita, cursiva, **_kwargs_texto(opciones)))
-    except Exception:  # noqa: BLE001 — una fuente rota no debe romper el boceto
-        return ()
+    return tuple(contornos_texto(texto, fuente, altura, negrita, cursiva, **_kwargs_texto(opciones)))
 
 
-@lru_cache(maxsize=128)
+@_guardado(128, ())
 def _contornos_camino(texto, fuente, altura, negrita, cursiva, espaciado, alineacion, pos, lado, desfase, ajustar,
                       camino, tipografia=(), colocacion="arriba", voltear=(False, False), alinear_camino=False):
     from ..nucleo.fuentes import contornos_en_camino
-    try:
-        return tuple(contornos_en_camino(texto, camino, fuente, altura, negrita, cursiva, espaciado=espaciado,
-                                         alineacion=alineacion, posicion=pos, lado=lado, desfase=desfase,
-                                         ajustar=ajustar, camino_colocacion=colocacion, voltear_h=voltear[0],
-                                         voltear_v=voltear[1], alinear_camino=alinear_camino, **_tipografia_camino(tipografia)))
-    except Exception:  # noqa: BLE001 — una fuente rota o un camino degenerado no deben romper el boceto
-        return ()
+    return tuple(contornos_en_camino(texto, camino, fuente, altura, negrita, cursiva, espaciado=espaciado,
+                                     alineacion=alineacion, posicion=pos, lado=lado, desfase=desfase,
+                                     ajustar=ajustar, camino_colocacion=colocacion, voltear_h=voltear[0],
+                                     voltear_v=voltear[1], alinear_camino=alinear_camino, **_tipografia_camino(tipografia)))
 
 
 def _tipografia_camino(tipografia):
@@ -54,26 +64,20 @@ def _tipografia_camino(tipografia):
             "capitalizacion": capitalizacion, "ajustes_kerning": ajustes}
 
 
-@lru_cache(maxsize=256)
+@_guardado(256, None)          # sin fuente, no hay mapa del cursor
 def _mapa_texto(texto, fuente, altura, negrita, cursiva, opciones):
     from ..nucleo.fuentes import mapa_texto
-    try:
-        return mapa_texto(texto, fuente, altura, negrita, cursiva, **_kwargs_texto(opciones))
-    except Exception:  # noqa: BLE001 — sin fuente, no hay mapa del cursor
-        return None
+    return mapa_texto(texto, fuente, altura, negrita, cursiva, **_kwargs_texto(opciones))
 
 
-@lru_cache(maxsize=64)
+@_guardado(64, None)
 def _paradas_camino(texto, fuente, altura, negrita, cursiva, espaciado, alineacion, pos, lado, desfase, ajustar,
                     camino, tipografia=(), colocacion="arriba", voltear=(False, False), alinear_camino=False):
     from ..nucleo.fuentes import paradas_en_camino
-    try:
-        return tuple(paradas_en_camino(texto, camino, fuente, altura, negrita, cursiva, espaciado=espaciado,
-                                       alineacion=alineacion, posicion=pos, lado=lado, desfase=desfase,
-                                       ajustar=ajustar, camino_colocacion=colocacion, voltear_h=voltear[0],
-                                       voltear_v=voltear[1], alinear_camino=alinear_camino, **_tipografia_camino(tipografia)))
-    except Exception:  # noqa: BLE001
-        return None
+    return tuple(paradas_en_camino(texto, camino, fuente, altura, negrita, cursiva, espaciado=espaciado,
+                                   alineacion=alineacion, posicion=pos, lado=lado, desfase=desfase,
+                                   ajustar=ajustar, camino_colocacion=colocacion, voltear_h=voltear[0],
+                                   voltear_v=voltear[1], alinear_camino=alinear_camino, **_tipografia_camino(tipografia)))
 
 
 def paradas_cursor(t, origen, prim_camino=None):
