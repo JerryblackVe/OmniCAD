@@ -101,6 +101,19 @@ def test_h68_enter_con_la_caja_vacia_no_crea_con_el_valor_del_mouse(ventana, her
     assert not lz.b.curvas and lz.entrada is not None and _rojas(lz) == [0] and "Expresión vacía." in dichos
 
 
+def test_h68_sin_abrir_ninguna_caja_nada_cambia(ventana):
+    """Enter sin caja abierta ni valor escrito sigue soltando la figura (como antes); el clic crea con el ratón."""
+    from PySide6.QtCore import Qt
+    lz = _boceto(ventana, "circulo")
+    _clic(lz, 0, 0)
+    _tecla(lz, Qt.Key_Return)
+    assert not lz.b.curvas and not lz.clics
+    _clic(lz, 0, 0)
+    _clic(lz, 12, 0)
+    (c,) = _curvas(lz, "circulo")
+    assert lz.b.radio(c.id) == pytest.approx(12, abs=0.3)
+
+
 # ------------------------------------------------------------ H71: la ranura total conserva el largo total
 def _largo_total(lz):
     eje = next(c for c in _curvas(lz, "linea") if c.construccion)

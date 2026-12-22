@@ -20,21 +20,21 @@ _cerrar_lienzos = T._cerrar_lienzos
 
 # (campo, valor tecleado, ¿se acepta y cierra la caja?)
 CASOS = [
-    ("largo", "", True),
+    ("largo", "", False),
     ("largo", "0", False),
     ("largo", "-5", False),
     ("largo", "2000000", False),
     ("largo", "20 mm", True),
     ("largo", "30 deg", False),                 # unidad de ángulo en un campo de longitud
     ("largo", "5*2", True),
-    ("angulo", "", True),
+    ("angulo", "", False),
     ("angulo", "0", True),
     ("angulo", "-5", True),
     ("angulo", "2000000", False),
     ("angulo", "30 deg", True),
     ("angulo", "20 mm", False),
     ("angulo", "5*2", True),
-    ("ancho", "", True),
+    ("ancho", "", False),
     ("ancho", "0", False),
     ("ancho", "-5", False),
     ("ancho", "2000000", False),
@@ -95,7 +95,8 @@ def test_raro_sk_ranura_punto(app_qt, campo, texto, valido):
         assert lz.entrada is not None, (campo, texto)
         assert lz.b.a_dict() == antes, (campo, texto, "el valor rechazado cambió el boceto")
         assert len(avisos) == 1, (campo, texto, avisos)
-        esperado = "ángulo" if campo == "angulo" else ("longitud" if "unidad" in avisos[0] else "distancia")
+        esperado = ("vacía" if not texto else "ángulo" if campo == "angulo"
+                    else "longitud" if "unidad" in avisos[0] else "distancia")
         assert esperado in avisos[0].lower(), (campo, texto, avisos)
         lz.entrada.cancelado.emit()
         QApplication.instance().processEvents()

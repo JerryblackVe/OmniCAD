@@ -25,13 +25,13 @@ from omnicad.ui import editor_boceto  # noqa: E402
 
 # (campo, valor tecleado, ¿se rechaza?)
 CASOS = [
-    ("ancho", "", False),
+    ("ancho", "", True),
     ("ancho", "0", True),
     ("ancho", "-5", True),
     ("ancho", "1e9", True),
     ("ancho", "30 mm", False),
     ("ancho", "10*3", False),
-    ("alto", "", False),
+    ("alto", "", True),
     ("alto", "0", True),
     ("alto", "-5", True),
     ("alto", "1e9", True),

@@ -26,18 +26,18 @@ LADO = (5, 20)
 INDICE = {"largo": 0, "angulo": 1, "lados": 2}
 
 VALIDOS = [
-    pytest.param("largo", "", 10.0, id="largo_vacio"),
     pytest.param("largo", "12 mm", 12.0, id="largo_unidad"),
     pytest.param("largo", "2*3", 6.0, id="largo_expresion"),
-    pytest.param("angulo", "", 0.0, id="angulo_vacio"),
     pytest.param("angulo", "0", 0.0, id="angulo_cero"),
     pytest.param("angulo", "-30", -30.0, id="angulo_negativo"),
     pytest.param("angulo", "30 deg", 30.0, id="angulo_unidad"),
     pytest.param("angulo", "3*2", 6.0, id="angulo_expresion"),
-    pytest.param("lados", "", 6, id="lados_vacio"),
 ]
 
 INVALIDOS = [
+    pytest.param("largo", "", "vacía", id="largo_vacio"),
+    pytest.param("angulo", "", "vacía", id="angulo_vacio"),
+    pytest.param("lados", "", "vacía", id="lados_vacio"),
     pytest.param("largo", "0", "mayor que 0", id="largo_cero"),
     pytest.param("largo", "-5", "mayor que 0", id="largo_negativo"),
     pytest.param("largo", "2000000", "máximo", id="largo_enorme"),
