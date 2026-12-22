@@ -101,11 +101,11 @@ def test_un_sondeo_que_falla_dice_el_motivo_y_se_repite(monkeypatch, tmp_path):
     monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path)
     monkeypatch.setattr(sdk_proceso, "_SONDEOS_LINUX", {})
     monkeypatch.setattr(aislamiento, "envolver_python", lambda *a: ["true"])
-    salidas = [SimpleNamespace(returncode=1, stderr=b"unshare: Operation not permitted\n"),
+    salidas = [SimpleNamespace(returncode=1, stderr=b"unshare: unshare failed: Operation not permitted\n"),
                SimpleNamespace(returncode=0, stderr=b"")]
     monkeypatch.setattr(sdk_proceso.subprocess, "run", lambda *a, **kw: salidas.pop(0))
     confinar = {"nombre": "x", "ruta": str(tmp_path / "p.whl")}
-    with pytest.raises(OSError, match=r"salió con 1: unshare: Operation not permitted"):
+    with pytest.raises(OSError, match=r"salió con 1: unshare: unshare failed: Operation not permitted"):
         sdk_proceso._arranque_linux([sys.executable], confinar)
     with pytest.raises(OSError, match="salió con 1"):       # dentro del minuto no se vuelve a probar
         sdk_proceso._arranque_linux([sys.executable], confinar)

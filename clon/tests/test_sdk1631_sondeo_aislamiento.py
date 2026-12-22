@@ -127,11 +127,11 @@ def test_sin_unshare_o_sin_bibliotecas_del_sistema_se_suelta_pero_un_error_de_la
 
 @solo_linux
 def test_un_sondeo_fallido_sigue_soltando_porque_la_maquina_no_aisla(datos, monkeypatch):
-    monkeypatch.setattr(sdk_proceso.subprocess, "run", lambda *a, **kw: SimpleNamespace(returncode=1, stderr=b"sin userns"))
+    monkeypatch.setattr(sdk_proceso.subprocess, "run", lambda *a, **kw: SimpleNamespace(returncode=1, stderr=b"unshare: unshare failed: Invalid argument"))
     arranques = _sin_lanzar(monkeypatch)
     trabajo = sdk_proceso._Trabajo()
     assert trabajo._crear_posix(["p"], None, {}, _plugin(datos, "uno")[1]) == "proceso"
-    assert "sin userns" in trabajo.sin_aislamiento and trabajo.confinamiento["backend"] == "none" and arranques == [["p"]]
+    assert "Invalid argument" in trabajo.sin_aislamiento and trabajo.confinamiento["backend"] == "none" and arranques == [["p"]]
 
 
 # ------------------------------------------------------------------------------------------- B-1632
@@ -142,7 +142,7 @@ def test_un_sondeo_que_falla_tarde_no_pisa_a_otro_que_ya_probo_que_anda(datos, m
 
     def corre(*a, **kw):            # mientras este sondeo corre, otro arranque termina y anota que anda
         sdk_proceso._SONDEOS_LINUX[clave] = True
-        return SimpleNamespace(returncode=1, stderr=b"carga lenta")
+        return SimpleNamespace(returncode=1, stderr=b"unshare: unshare failed: Invalid argument")
     monkeypatch.setattr(sdk_proceso.subprocess, "run", corre)
     _, confinar = _plugin(datos, "uno")
     sdk_proceso._arranque_linux([sys.executable], confinar)                  # antes: OSError por el fallo que pisó el True

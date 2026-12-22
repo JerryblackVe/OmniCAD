@@ -255,9 +255,11 @@ def _estado(plataforma):
 
                 contenedor.comprobar()
                 backend = "appcontainer"
-            except Exception as exc:                    # cualquier otro fallo: cae al Job con el aviso, no se pierde
-                if isinstance(exc, OSError) and exc.errno is not None:
-                    raise _SinRespuesta(str(exc)) from exc
+            except Exception as exc:
+                # B-1750: solo un fallo CONOCIDO («Windows no puede aislar»: `OSError` sin errno, como dice `comprobar`, o falta el
+                # módulo) cae al Job con el aviso y se guarda; memoria, cualquier errno u otra cosa es «no se pudo probar»
+                if not (isinstance(exc, ImportError) or isinstance(exc, OSError) and exc.errno is None):
+                    raise _SinRespuesta(str(exc) or type(exc).__name__) from exc
                 detalle = str(exc) or type(exc).__name__
                 _LOG.warning("AppContainer no se pudo aplicar en esta máquina: %s", detalle)
         else:

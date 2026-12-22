@@ -164,6 +164,21 @@ def _envolver(*args):
 
 
 _CERROJO_SONDEOS = threading.Lock()   # B-1632: dos arranques a la vez no se pisan; un fallo tardío no borra un True
+# B-1750: el sondeo solo suelta al plugin ante una causa CONOCIDA de «esta máquina no aísla»; cualquier otra (memoria, procesos,
+# lentitud, un texto que no conocemos) rechaza este arranque y no se guarda: se vuelve a probar en el próximo.
+_ERRNO_NO_AISLA = frozenset((errno.EPERM, errno.EACCES, errno.EINVAL, errno.ENOSYS, errno.ENOENT, errno.ENODEV, errno.ENOEXEC))
+_TEXTO_NO_AISLA = re.compile(
+    r"unshare failed: (Operation not permitted|Invalid argument|No space left on device|Function not implemented)"  # ENOSPC = tope de namespaces
+    r"|unshare: (write failed|cannot open) .*: (Operation not permitted|Permission denied)"
+    r"|error while loading shared libraries"
+    r"|^No disponible: aislamiento Linux \([^,)]*\)$")                  # el lanzador sin errno: no es un fallo del sistema
+
+
+def _causa_conocida(ultima):
+    """¿La última línea de lo que dijo el sondeo es una causa conocida de que esta máquina no aísla?"""
+    if falta := re.search(r"errno (\d+) ", ultima):
+        return int(falta[1]) in _ERRNO_NO_AISLA
+    return bool(_TEXTO_NO_AISLA.search(ultima))
 
 
 def _arranque_linux(argv, confinar):
@@ -173,7 +188,6 @@ def _arranque_linux(argv, confinar):
     import sysconfig
 
     from . import sdk
-    from . import sdk_aislamiento_nativo as aislamiento
     frozen = getattr(sys, "frozen", False)
     exe = Path(argv[0] if frozen else getattr(sys, "_base_executable", None) or argv[0]).resolve(strict=True)
     codigo = Path(__file__).resolve().parent
@@ -202,12 +216,14 @@ def _arranque_linux(argv, confinar):
                 if r.returncode:
                     ultima = (r.stderr.decode("utf-8", "replace").strip().splitlines() or ["sin mensaje"])[-1]
                     motivo = f"salió con {r.returncode}: {ultima[:200]}"
-                    if (falta := re.search(r"errno (\d+) ", ultima)) and int(falta[1]) in aislamiento.FALTA_RECURSO:
-                        raise OSError(int(falta[1]), ultima)    # B-1652: sin disco o memoria no es «no puede aislar»: ni se guarda ni suelta
-            except subprocess.TimeoutExpired:
-                motivo = "tardó más de 30 s"
-            except (OSError, subprocess.SubprocessError) as exc:
-                if getattr(exc, "errno", None) in aislamiento.FALTA_RECURSO:
+                    if not _causa_conocida(ultima):
+                        raise OSError(errno.EAGAIN, f"el sondeo del aislamiento falló por una causa que no se conoce ({ultima[:200]}); "
+                                      "este plugin no se suelta y se vuelve a probar")      # B-1652/B-1750: ni se guarda ni suelta
+            except subprocess.TimeoutExpired as exc:
+                raise OSError(errno.ETIMEDOUT, "el sondeo del aislamiento tardó más de 30 s (la máquina está cargada); "
+                              "este plugin no se suelta y se vuelve a probar") from exc          # B-1750
+            except OSError as exc:
+                if exc.errno not in _ERRNO_NO_AISLA:       # B-1750: memoria, procesos u otra cosa: no suelta
                     raise
                 motivo = str(exc)[:200]
         with _CERROJO_SONDEOS:
@@ -226,6 +242,18 @@ def _arranque_linux(argv, confinar):
     else:
         raise OSError(errno.EBUSY, "hay algo en «.aislamiento»")
     return envuelto, trabajo
+
+
+def suelto_por_permisos(nombre, ruta):
+    """B-1751: en Linux el filtro es todo o nada, así que con red o programas aprobados el plugin corre SIN confinar aunque la máquina
+    aísle (`_crear_posix`). Devuelve esos permisos aprobados (vacío si queda confinado, o si no hay aprobación vigente)."""
+    if sys.platform != "linux":
+        return ()
+    from . import sdk_aprobaciones
+    try:
+        return tuple(p for p in ("red", "programas") if p in sdk_aprobaciones.permisos_vigentes(nombre, ruta))
+    except (sdk_aprobaciones.ErrorAprobacion, OSError):
+        return ()
 
 
 def _carpeta_de_trabajo_no_sirve():
