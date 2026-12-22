@@ -177,6 +177,8 @@ class DialogoGuardarMalla(QDialog):
         self.botones.button(QDialogButtonBox.Ok).setEnabled(False)
         self.recuento.setText("Calculando triángulos…")
 
+        emitir = self._recuento_listo.emit     # B-1591: el hilo no guarda `self` (un QDialog)
+
         def contar():
             try:
                 n = sum(len(m.caras) for m in ex.preparar_mallas(cuerpos, **opciones))
@@ -184,7 +186,7 @@ class DialogoGuardarMalla(QDialog):
             except (geo.ErrorGeometria, ex.ErrorExportacion, RuntimeError) as e:
                 resultado = (0, str(e), False)
             try:
-                self._recuento_listo.emit(vuelta, *resultado)
+                emitir(vuelta, *resultado)
             except RuntimeError:        # el diálogo ya se cerró y se destruyó
                 pass
         threading.Thread(target=contar, daemon=True, name="recuento_malla").start()

@@ -569,21 +569,22 @@ class DialogoTareaNativa(QDialog):
         self._lanzando = {}
         self._cancelar_lanzamiento.clear()
 
+        nombre, cancelacion, lanzando = self.nombre, self._cancelar_lanzamiento, self._lanzando     # B-1591: el hilo no guarda `self`
+
         def lanzar():      # la copia de los cuerpos puede tardar: fuera del hilo de la ventana
             try:
                 if antigua and entradas is None:
-                    trabajo = tareas.iniciar(self.nombre, tarea_id, valores, cuerpos,
-                                             cancelacion=self._cancelar_lanzamiento, **modo)
+                    trabajo = tareas.iniciar(nombre, tarea_id, valores, cuerpos, cancelacion=cancelacion, **modo)
                 else:
-                    trabajo = tareas.iniciar(self.nombre, tarea_id, valores, entradas=entradas,
-                                             cancelacion=self._cancelar_lanzamiento, **opciones, **modo)
-                self._lanzando["trabajo"] = trabajo
-                if self._cancelar_lanzamiento.is_set():
+                    trabajo = tareas.iniciar(nombre, tarea_id, valores, entradas=entradas, cancelacion=cancelacion,
+                                             **opciones, **modo)
+                lanzando["trabajo"] = trabajo
+                if cancelacion.is_set():
                     trabajo.cancelar()
             except Exception as exc:    # cualquier falla vuelve a la tarjeta: si no, queda trabada esperando
                 if not isinstance(exc, (ValueError, PermissionError, OSError)):
                     _LOG.exception("No se pudo lanzar la tarea del plugin")
-                self._lanzando["error"] = exc
+                lanzando["error"] = exc
         threading.Thread(target=lanzar, daemon=True, name="tarea-nativa-lanzar").start()
         self._ocupado(True)
         _decir(self.estado, "Preparando las entradas…")

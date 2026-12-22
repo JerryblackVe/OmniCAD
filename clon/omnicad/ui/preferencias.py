@@ -1431,10 +1431,12 @@ class DialogoPreferencias(QDialog):
             return
         self._buscando_rutas = True
 
+        emitir = self.rutas_listas.emit      # B-1591: el hilo no guarda `self` (un QDialog)
+
         def buscar():
             rutas = {tipo: ejecutable(tipo) for tipo in config_asistente.AGENTES_LOCALES}
             try:
-                self.rutas_listas.emit(rutas)
+                emitir(rutas)
             except RuntimeError:             # se cerró Preferencias mientras buscaba
                 pass
 
@@ -1490,10 +1492,12 @@ class DialogoPreferencias(QDialog):
         temas.poner_rol(self.estado_modelos, "tenue")
         self.b_modelos.setEnabled(False)
 
+        emitir = self.modelos_listos.emit      # B-1591: el hilo no guarda `self`
+
         def listar():
             resultado = modelos.modelos_disponibles(*pedido, refrescar=refrescar)
             try:
-                self.modelos_listos.emit(pedido, resultado)
+                emitir(pedido, resultado)
             except RuntimeError:                 # se cerró Preferencias mientras listaba
                 pass
 
@@ -1577,6 +1581,8 @@ class DialogoPreferencias(QDialog):
         self.resultado_conexion.setToolTip(str(proveedor.ruta) if isinstance(proveedor, AgenteLocal) else "")
         temas.poner_rol(self.resultado_conexion, "tenue")
 
+        emitir = self.conexion_probada.emit      # B-1591: el hilo no guarda `self`
+
         def probar():
             if isinstance(proveedor, AgenteLocal):   # sin gastar cupo: que esté instalado (el login lo dice el pedido)
                 try:
@@ -1585,14 +1591,14 @@ class DialogoPreferencias(QDialog):
                     version, error = None, e
                 else:
                     error = "no respondió a --version"
-                self.conexion_probada.emit(f"✓ Encontrado: {version}." if version else f"✗ {proveedor.nombre} {error}.")
+                emitir(f"✓ Encontrado: {version}." if version else f"✗ {proveedor.nombre} {error}.")
                 return
             try:
                 r = proveedor.responder("", [{"rol": "usuario", "contenido": [
                     {"tipo": "texto", "texto": "Respondé solo OK."}]}], [])
-                self.conexion_probada.emit(f"✓ Conectó: el modelo respondió «{r.texto.strip()[:40]}».")
+                emitir(f"✓ Conectó: el modelo respondió «{r.texto.strip()[:40]}».")
             except Exception as e:  # noqa: BLE001 — ErrorProveedor y cualquier falla rara se muestran igual
-                self.conexion_probada.emit(f"✗ {e}")
+                emitir(f"✗ {e}")
 
         threading.Thread(target=probar, daemon=True, name="probar_conexion").start()
 

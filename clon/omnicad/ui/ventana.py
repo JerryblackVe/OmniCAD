@@ -4696,6 +4696,7 @@ class VentanaPrincipal(QMainWindow):
         self._guardando_malla = True
         self.mensaje("Guardando la malla…", 120000)
         contexto = (rutas, utilidad, ruta, [c.id for c in cuerpos], formato)
+        emitir = self._malla_guardada.emit      # B-1591: el hilo no guarda `self`
 
         def guardar():
             try:
@@ -4703,7 +4704,7 @@ class VentanaPrincipal(QMainWindow):
             except Exception as e:      # cualquier falla (también MemoryError): si no, `_guardando_malla` quedaría trabado
                 n, error = 0, e
             try:
-                self._malla_guardada.emit(contexto, n, error)
+                emitir(contexto, n, error)
             except RuntimeError:        # la ventana ya se cerró y se destruyó
                 pass
         threading.Thread(target=guardar, daemon=True, name="guardar_malla").start()
