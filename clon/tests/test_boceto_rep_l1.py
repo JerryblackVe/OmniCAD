@@ -407,3 +407,16 @@ def test_h115_si_los_perfiles_fallan_el_clic_avisa(ventana, monkeypatch):
     dichos = _mensajes(lz)
     _clic(lz, 5, 5)
     assert any("perfil" in m for m in dichos), dichos
+
+
+def test_h116_una_cota_que_no_se_puede_medir_avisa_una_vez(ventana):
+    from PySide6.QtWidgets import QApplication
+    lz = _boceto(ventana, preparar=_dos_horizontales)
+    dichos = _mensajes(lz)
+    linea = next(iter(lz.b.curvas))
+    cid = lz.b.agregar_cota("distancia", [linea], "40")
+    lz.b.cotas[cid].entidades = [987654]
+    for _ in range(3):
+        lz.grab()
+        QApplication.processEvents()
+    assert len([m for m in dichos if "cota" in m.lower()]) == 1, dichos

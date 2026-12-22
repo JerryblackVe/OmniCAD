@@ -20,6 +20,7 @@ from .editor_boceto_comun import (_es_numero, pasos_segun_zoom,
     QPointF,
     QPolygonF,
     QRectF,
+    QTimer,
     QWidget,
     Qt,
     RELACION_ENTRE_DOS,
@@ -513,6 +514,16 @@ class LienzoDibujoMixin:
             return self._color_resalte()
         return color_lienzo("cota_referencia") if c.referencia else linea
 
+    _cotas_mudas = frozenset()      # H116: las que ya se avisó que no se pueden medir
+
+    def _avisar_cota_muda(self, cota):
+        """H116: una cota que no se puede medir no se dibuja; se dice una sola vez (fuera del repintado)."""
+        if cota.id < 0 or cota.id in self._cotas_mudas:
+            return
+        self._cotas_mudas = self._cotas_mudas | {cota.id}
+        texto = f"No se dibuja la cota {cota.nombre or cota.id}: no se puede medir."
+        QTimer.singleShot(0, self, lambda: self.mensaje.emit(texto))
+
     def _dibujar_cotas(self, p):
         """Cotas como las de Fusion en mecánica: texto legible contra la pastilla del fondo real (claro sobre
         oscuro, pizarra sobre claro/verde) y línea en el acento al elegirla o pasar el ratón —salvo color propio
@@ -565,6 +576,7 @@ class LienzoDibujoMixin:
             try:
                 valor = self.b.medir(c)
             except (ErrorBoceto, KeyError, ZeroDivisionError):
+                self._avisar_cota_muda(c)
                 continue
             texto = self._texto_cota(c, valor)
             resaltada = c.id == self._zona_sobre and c.id >= 0
