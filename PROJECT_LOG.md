@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-22 · B-1861.** Béziers con un polo sobre su extremo (fuentes, SVG, DXF) tiraban «gp_Vec::Normalize()»: se corrigen al leerlas (`polos_con_tangente`) y el análisis avisa en español. `test_b1861_curva_sin_tangente.py`. Falta ver en Windows.
 - **2026-12-22 · Tanda 12.** `item/TANDA-12`: BOCETO-REP-C2, P2, I1, SOLIDO-10 a 12, VEL-2 (con VEL-1) y VEL-3. Cerradas B-978, B-986, B-989, B-1780, B-1803, B-1804; altas B-1688, B-1689, B-1691 a B-1697; el aviso del DXF/SVG ya sale en la ventana (`test_hallazgos_ui.py`).
 - **2026-12-22 · Boceto P2.** H9 (un Esc), H28, H29, H30, H42, H59. `test_boceto_rep_pantalla.py`. Falta ver en Windows y los puntos 12 (tema claro) y 14 (novato) de la lista UX.
 - **2026-12-22 · Boceto I1.** H10, H11, H12; topes en `io_archivos/topes_2d.py`. `test_boceto_rep_api.py`. Falta ver en Windows.

@@ -187,6 +187,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Texto y SVG › herramientas sobre las caras:** con algunas fuentes (como Arsenal SC) o dibujos SVG, «Cara de desfase» y la selección en cadena ya no fallan con un mensaje en inglés.
 - **Reconocer funciones › rehacer:** en piezas con miles de caras (por ejemplo una Voronoi) termina mucho antes: en una de 2.400 caras, de 403 a 76 segundos.
 - **Voronoi orgánico y celosía de relleno:** la misma pieza da la misma celosía esté donde esté. Al recalcular un proyecto anterior, las celdas pueden quedar repartidas de otra forma.
 - **Vista 3D › tubos y bobinas:** la tapa de un extremo ya no se dibuja al revés.
