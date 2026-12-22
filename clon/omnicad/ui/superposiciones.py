@@ -955,7 +955,7 @@ class AreaVisor(QWidget):
     def eventFilter(self, obj, e):
         """B-387: un panel lateral que cambia de alto (otra casilla le suma filas) se vuelve a acomodar: si no, su pie
         quedaba bajo la barra de vista. Un solo reacomodo por tanda de cambios."""
-        if e.type() == QEvent.Hide and obj in self.laterales:
+        if e.type() == QEvent.Hide and obj in self.laterales and not e.spontaneous():      # minimizar no cuenta
             obj._lado_libre = None          # H52: al volver a abrirla se decide de nuevo
         if obj in self.de_comando and e.type() in (QEvent.Show, QEvent.Hide) and self.paleta is not None:
             self._paleta_con_panel(any(w.isVisible() for w in self.de_comando))
@@ -1081,11 +1081,8 @@ class AreaVisor(QWidget):
         tarjetas de las herramientas de dibujo no se mueven: taparían donde hay que hacer clic."""
         decidido = getattr(lateral, "_lado_libre", None)
         if decidido is None or decidido[0] != g.size():
-            pts = getattr(self.capa, "puntos_a_no_tapar", list)()
-            if not pts:
-                return x
-            pts = [p + QPointF(self.capa.pos()) for p in pts]
-            decidido = lateral._lado_libre = (g.size(), self._lado_sin_tapar(lateral, x, y, pts, g))
+            pts = [p + QPointF(self.capa.pos()) for p in getattr(self.capa, "puntos_a_no_tapar", list)()]
+            decidido = lateral._lado_libre = (g.size(), self._lado_sin_tapar(lateral, x, y, pts, g) if pts else None)
         return x if decidido[1] is None else decidido[1]
 
     def posicion_cambiada(self, tarjeta, restablecida=False):
