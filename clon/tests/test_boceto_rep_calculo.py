@@ -946,3 +946,18 @@ def test_h100_la_cuerda_de_un_arco_no_admite_tangente(union):
         b.agregar_restriccion("tangente", [linea, arco])
     libre = b.agregar_linea(ini, b.agregar_punto(10, 10))       # con un solo extremo en el arco sí
     assert b.agregar_restriccion("tangente", [libre, arco])
+
+
+# ------------------------------------------------------------ H102: partir un arco no agrega un Igual de más
+@pytest.mark.parametrize("cortes, piezas", [([0], 2), ([-5, 5], 3)])
+def test_h102_partir_un_arco_no_agrega_restricciones_que_sobran(cortes, piezas):
+    b = Boceto()
+    centro, ini, fin = (b.agregar_punto(*q) for q in ((0, 0), (10, 0), (-10, 0)))
+    arco = b.agregar_arco_centro(centro, ini, fin)
+    for x in cortes:
+        b.agregar_linea((x, -2), (x, 20))
+    ids = b.partir(arco, (0.1, 10))
+    assert len(ids) == piezas and not restricciones_redundantes(b, {})
+    cota = b.agregar_cota("radio", [ids[0]], "12")
+    assert resolver(b, {cota: 12.0}).ok
+    assert [b.radio(k) for k in ids] == pytest.approx([12] * piezas, abs=1e-6)
