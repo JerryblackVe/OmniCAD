@@ -1920,10 +1920,10 @@ def find_underconstrained(sesion, sketch: str | None = None):
 
 
 @herramienta("compute_sketch", "boceto",
-             "Vuelve a analizar el boceto entero y devuelve el estado de restricción de cada entidad (Fusion: Compute "
-             "Sketch, en la Paleta de boceto): resuelve el boceto de nuevo desde sus restricciones y cotas actuales y "
-             "cuenta qué quedó fijo. `constrained` son las entidades que ya no se mueven, `free` las que sí, y "
-             "`dof` los grados de libertad que sobran. No cambia el boceto.")
+             "Vuelve a analizar el boceto entero (Fusion: Compute Sketch, en la Paleta de boceto): lo resuelve de "
+             "nuevo desde sus restricciones y cotas actuales y cuenta qué quedó fijo. `constrained` es cuántas "
+             "entidades ya no se mueven, `free` cuántas sí, y `dof` los grados de libertad que sobran; con un "
+             "conflicto las dos cuentas van en null. El estado de cada una: get_sketch (state). No cambia el boceto.")
 def compute_sketch(sesion, sketch: str | None = None):
     """
     sketch: id o nombre del boceto; vacío = el último boceto del timeline.
@@ -1936,7 +1936,7 @@ def compute_sketch(sesion, sketch: str | None = None):
     fijas = len(r.determinadas)
     estado = "over_constrained" if not r.ok else ("fully_constrained" if r.gdl == 0 else "under_constrained")
     return {"sketch": _paso(op), "ok": r.ok, "status": estado, "dof": r.gdl,
-            "constrained": fijas, "free": total - fijas, "message": r.descripcion()}
+            "constrained": fijas if r.ok else None, "free": total - fijas if r.ok else None, "message": r.descripcion()}
 
 
 # ---------------------------------------------------------------- sketch_from_spec

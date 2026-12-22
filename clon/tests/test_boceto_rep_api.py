@@ -866,3 +866,25 @@ def test_h108_no_borra_una_proyeccion_que_no_esta_perdida():
     for accion in ("delete", "break"):
         assert "break_projection_link" in falla("manage_lost_projections", sketch="S", action=accion, projection=pid)
     assert ok("get_sketch", sketch="S") == antes
+
+
+def test_h109_compute_sketch_no_promete_el_estado_de_cada_entidad():
+    (ficha,) = [h for h in api.registro.catalogo("boceto") if h["nombre"] == "compute_sketch"]
+    assert "de cada entidad" not in ficha["descripcion"] and "get_sketch" in ficha["descripcion"]
+
+
+def test_h109_con_un_conflicto_compute_sketch_no_cuenta():
+    ok, _falla, s = _sesion()
+    linea = _linea(ok, 1, 1, 10, 1)
+    ok("add_dimension", sketch="S", type="distance", entities=[linea], value=9)
+    _sobre_definir(s, linea, "50")
+    r = ok("compute_sketch", sketch="S")
+    assert (r["status"], r["constrained"], r["free"]) == ("over_constrained", None, None)
+
+
+def _sobre_definir(s, linea, valor):
+    """Mete por debajo una segunda cota que choca (las herramientas no dejan crearla)."""
+    op = s.doc.operaciones[0]
+    nueva = op.copia()
+    nueva.boceto.agregar_cota("distancia", [linea], valor)
+    s.doc.reemplazar(op.id, nueva)
