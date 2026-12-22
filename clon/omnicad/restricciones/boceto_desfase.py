@@ -199,6 +199,12 @@ class _Desfase:
             usadas, cerrada = self.cadena(cid, entre)
         if any(not np.allclose(indice.get(k, suelta)[2], m) for k, _ in usadas):
             raise ErrorBoceto("La cadena mezcla objetos movidos distinto: desfasá una curva sola.")
+        # La copia entra al objeto para seguirlo, salvo que lo rompa: bloqueado, un marco de texto o cadena mezclada
+        juntar = (hoja is not None and all(indice.get(k, suelta)[1] == hoja for k, _ in usadas)
+                  and objetos.categoria(self, hoja) != "textos"
+                  and not any(self.objetos[k]["bloqueado"] for k in objetos.ancestros(self, hoja)))
+        if not juntar and not np.allclose(m, np.eye(3)):
+            raise ErrorBoceto("El objeto movido no puede sumar la copia (bloqueado, texto o cadena mezclada).")
         lineal = m[:2, :2]
         escala = math.hypot(*lineal[:, 0])
         if not np.allclose(lineal.T @ lineal, escala ** 2 * np.eye(2), rtol=0, atol=1e-9 * escala ** 2):
@@ -212,7 +218,7 @@ class _Desfase:
             if expresion:
                 resto["expresion"] = f"({expresion}) / {escala:.12g}"
         nuevos = self._desfase_propio(cid, distancia, punto_lado, **resto)
-        if hoja is not None:
+        if juntar:
             self.objetos[hoja]["entidades"] = self.objetos[hoja]["entidades"] + nuevos
             objetos.invalidar(self)
         return nuevos

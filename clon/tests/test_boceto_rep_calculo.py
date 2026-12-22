@@ -1111,3 +1111,28 @@ def test_h130_toda_curva_admite_la_union_del_punto_de_corte(tipo):
     else:
         k = b.agregar_conica((0, 0), (10, 0), (5, 8))
     assert b.tipo_de(k) == tipo and b.agregar_restriccion("coincidente", [b.agregar_punto(1, 1), k])
+
+
+def test_desfasar_un_objeto_sin_mover_y_moverlo_despues_se_lleva_la_copia():
+    s = _c5_boceto()
+    _c5(s, "draw_circle", radius=8, center_x=5, center_y=5)
+    ids = list(_c5_resuelto(s).curvas)
+    _c5(s, "create_vector_object", entities=ids)
+    _c5(s, "offset_sketch_curves", entity=ids[0], distance=3)
+    todas = list(_c5_resuelto(s).curvas)
+    _c5(s, "transform_sketch", entities=todas, dy=40)
+    b = _c5_resuelto(s)
+    assert objetos.caja(b, todas[1:]) == pytest.approx((-6, 34, 16, 56), abs=1e-6)
+
+
+@pytest.mark.parametrize("clave, valor", [("bloqueado", True), ("clase", "texto")])
+def test_la_copia_no_entra_a_un_objeto_bloqueado_ni_de_texto(clave, valor):
+    b = Boceto()
+    circulo = b.agregar_circulo(b.agregar_punto(0, 0), 10)
+    oid = objetos.crear(b, [circulo])
+    b.objetos[oid][clave] = valor
+    assert b.desfasar(circulo, 3)[0] and b.objetos[oid]["entidades"] == [circulo]
+    b.objetos[oid]["matriz"] = [[1, 0, 0], [0, 1, 40], [0, 0, 1]]        # movido: suelta quedaría en otro lugar
+    objetos.invalidar(b)
+    with pytest.raises(ErrorBoceto, match="no puede sumar la copia"):
+        b.desfasar(circulo, 3)
