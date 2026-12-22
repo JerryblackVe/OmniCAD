@@ -8,13 +8,16 @@ cadena: la banda sale de las franjas de sus aristas. Una pieza por cada fuente i
 con OMNICAD_FUENTES)."""
 import numpy as np
 import pytest
+from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
 from OCP.BRepCheck import BRepCheck_Analyzer
-from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_EDGE, TopAbs_FACE
+from OCP.ShapeFix import ShapeFix_ShapeTolerance
+from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
 
 from omnicad import api
 from omnicad.nucleo import aislado, fuentes
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import solidos_modificar as sm
+from tests.test_b986_aleta import aletas
 
 
 @pytest.fixture(scope="module", params=["Arial", "Liberation Sans", "DejaVu Sans"])
@@ -50,8 +53,8 @@ def _paredes_de_la_arroba(forma):
 
 
 def _mismo_cuerpo(a, b):
-    """B-963: misma caja y mismo volumen total. Sin comparar el área: en la «@» ya desfasada, la booleana deja una aleta
-    de espesor cero (B-986) que suma área sin volumen; ni el cambio de volumen: la integral de dos cuerpos iguales
+    """B-963: misma caja y mismo volumen total. Sin comparar el área: `directo` (la booleana sin tolerancia difusa) deja
+    en la «@» ya desfasada una aleta de espesor cero (B-986) que suma área sin volumen; ni el cambio de volumen: la integral de dos cuerpos iguales
     armados distinto difiere hasta ~2e-3 en las extrusiones largas de una B-spline. Restarlos tarda minutos."""
     return (np.allclose(geo.caja_envolvente(a), geo.caja_envolvente(b), atol=1e-6)
             and geo.volumen_exacto(a) == pytest.approx(geo.volumen_exacto(b), rel=1e-5))
@@ -72,8 +75,9 @@ def test_once_caras_de_la_arroba_con_cadena_tangente(pieza, d, monkeypatch):
     # el armado sin booleana)
     monkeypatch.setattr(sm, "_sin_booleana", lambda *a: None)
     prismas = []
-    original = geo.booleano
-    monkeypatch.setattr(geo, "booleano", lambda f, prisma, op, *a: prismas.append(prisma) or original(f, prisma, op, *a))
+    original = sm._booleana_pegada
+    monkeypatch.setattr(sm, "_booleana_pegada",
+                        lambda f, prisma, op, **k: prismas.append(prisma) or original(f, prisma, op, **k))
     sm._desfase_por_contorno(forma, cadena, d)
     monkeypatch.undo()
     assert prismas
@@ -127,6 +131,39 @@ def test_b963_sin_booleana_sobre_un_cuerpo_ya_modificado_da_lo_mismo_que_la_bool
     de_banda = geo.caras(juntas[0])[0] if juntas else None
     assert any(de_banda.IsSame(c) for c in sueltas), "las bandas no se revisaron de a una"
     assert _valida(de_a_una) and _mismo_cuerpo(de_a_una, rapido)
+
+
+def test_b986_achicar_la_arroba_ya_agrandada_no_deja_aleta(pieza):
+    """B-986, el caso de la fila: la «@» +0,5 y después −0,3 dejaba en una pared plana dos caras superpuestas 0,3 mm
+    (con la Arial)."""
+    _s, forma, paredes = pieza
+    grande = sm.desfasar_caras(forma, paredes, 0.5)
+    r = sm.desfasar_caras(grande, _paredes_de_la_arroba(grande), -0.3)
+    assert _valida(r) and not aletas(r)
+
+
+@pytest.mark.parametrize("por_arista", [False, True])
+def test_b989_desfasar_no_retoca_el_cuerpo_de_entrada(pieza, por_arista, monkeypatch):
+    """B-989: el análisis de tangencias apagaba la marca de revisada de sus aristas, y las booleanas 2D y el cosido le
+    movían tolerancias ~1e-14: la caché de válidas (REN-15) lo daba por cambiado y lo revisaba entero de nuevo."""
+    _s, forma, paredes = pieza
+    if por_arista:      # como la «@» de Arial: la banda arista por arista, armada con `_sin_booleana`
+        monkeypatch.setattr(sm, "_bandas_de_cadena_abierta", lambda *a, **k: None)
+    assert geo.es_valida(forma)
+    anotada = geo._VALIDAS[forma]
+    sm.caras_en_cadena(forma, paredes, coplanares=False)
+    assert geo._sin_tocar(forma, anotada)
+    sm.desfasar_caras(forma, paredes, 0.5)
+    assert geo._sin_tocar(forma, anotada)
+    assert _valida(forma)
+
+    def afloja(cuerpo):     # un cambio de verdad en la entrada se sigue notando
+        ShapeFix_ShapeTolerance().SetTolerance(cuerpo, 1e-3, TopAbs_VERTEX)
+    copia = BRepBuilderAPI_Copy(forma).Shape()
+    assert geo.es_valida(copia)
+    anotada = geo._VALIDAS[copia]
+    geo.sin_perder_validez(afloja)(copia)
+    assert not geo._sin_tocar(copia, anotada)
 
 
 @pytest.mark.parametrize("d", [0.5, -0.5])

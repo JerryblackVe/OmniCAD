@@ -1,4 +1,6 @@
 ## Registro
+- **2026-12-22 · Traspaso SOLIDO-10 a 12.** `item/SOLIDO-10` cerrado (B-986, B-989). Faltan SOLIDO-11 (B-1804) y SOLIDO-12 (B-1803, caso en `corpus_caza`). Arial: core fonts + cabextract en scratchpad, `OMNICAD_FUENTES`. Rojos previos: B-1673, B-1810, B-1860.
+- **2026-12-22 · SOLIDO-10.** B-986: booleanas de la banda con fuzzy 1e-5 (extremo a 5e-7 mm de la pared). B-989: `sin_perder_validez` y tolerancias de la huella en 1e-12. `test_b986_aleta.py`, `test_b503_arroba.py` (Arial 2.82 de core fonts en scratchpad). Alta P-581.
 - **2026-12-22 · Tanda 9.** `item/TANDA-9`: CAZA-SOL, SOLIDO-9, RESTO-10, SOLIDO-8, MODIFICAR-8 y RESTO-9. Cerradas B-1800 a B-1802; alta B-1690 (repro por API). B-1803, B-1804 y B-1072 siguen. Tras Windows: aviso B-1740 corregido y mensajes a 1 renglón. Sin SDK-1223.
 - **2026-12-22 · Traspaso OmniCAD · Chat maestro (a Opus, lo pidió Gerardo).** main = `oracle main`; nada en GitHub desde el 19/12.
   Tanda 9: SOLIDO-8, SOLIDO-9, RESTO-9, RESTO-10, MODIFICAR-8, CAZA-SOL (al traerla, borrar B-1800, B-1801 y B-1802). Sumar fila B-1690 (ángulo gira las dos líneas).
