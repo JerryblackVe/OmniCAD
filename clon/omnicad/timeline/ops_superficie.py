@@ -14,7 +14,7 @@ from .operaciones import (ANGULO, OPERACIONES_CUERPO, ErrorOperacion, Operacion,
                           _migrador, _resolver, _resolver_todas, _version_de, aplicar_resultado, en_componente_nuevo,
                           espesor_plastico, registrar_operacion)
 from .ops_modificar import OpEmpalme, empalme_de_reglas
-from .ops_solido import OpBobina, OpTuberia, _en_cadena, angulo_sin_signo, _exigir_sin_autointersecciones, _migrar_angulo_despegue
+from .ops_solido import PESO_MAXIMO, OpBobina, _migrar_tope, OpTuberia, _en_cadena, angulo_sin_signo, _exigir_sin_autointersecciones, _migrar_angulo_despegue
 
 LADOS = {"un_lado": "Un lado", "dos_lados": "Dos lados", "simetrica": "Simétrica"}
 
@@ -238,11 +238,6 @@ class OpSupBarrido(_OpSuperficie):
             distancia_carril=ctx.evaluar(p["distancia_carril"], "escalar")))
 
 
-# B-1410: Fusion no publica el rango del peso (docs/fusion_docs: solo «Tangency Weight» y «Takeoff Weight»). Tope seguro = lo más
-# alto medido contra Fusion (5, en la cúpula); con 10 el área saltaba de 314 a 25 840 mm² y con 1000 a 6·10⁸.
-PESO_MAXIMO = 5.0
-
-
 class OpSupSolevacion(_OpSuperficie):
     """SUPERFICIE › Solevación [SFC-LOFT]: cada selección es una sección (curva, arista o punto). `carriles` (Rail) y
     `linea_central` (Centerline) guían la forma. `condicion_inicio`, `condicion_fin` y `condiciones_medias` son como en la
@@ -252,11 +247,12 @@ class OpSupSolevacion(_OpSuperficie):
     TIPO, ETIQUETA, ICONO = "sup_solevacion", "Solevación de superficie", "⌓"
     PARAMS = {"secciones": [], "cerrada": False, "reglada": False, "carriles": [], "linea_central": [],
               "condicion_inicio": None, "condicion_fin": None, "condiciones_medias": {}, "fusionar_tangentes": False,
-              "cadena": False, "condicion_exacta": False, "version_angulo": 2, "operacion": "nuevo"}
+              "cadena": False, "condicion_exacta": False, "version_angulo": 2, "version_tope": 2, "operacion": "nuevo"}
     OPCIONES = {"operacion": {"nuevo": "Cuerpo nuevo", "componente_nuevo": "Componente nuevo"}}
     REFS = ("secciones", "carriles", "linea_central")
     REVISA_AUTOINTERSECCIONES = True
-    migrar_receta = staticmethod(_migrar_angulo_despegue)       # P-147d: el ángulo de despegue, desde la normal
+    # P-147d: el ángulo de despegue, desde la normal; B-1464: un diseño guardado sin `version_tope` sigue sin tope de peso
+    migrar_receta = staticmethod(lambda d: _migrar_tope(_migrar_angulo_despegue(d)))
 
     def dependencias(self):
         caras = [c.get("cara") for c in (self.p["condicion_inicio"], self.p["condicion_fin"]) if c]
@@ -268,7 +264,7 @@ class OpSupSolevacion(_OpSuperficie):
         if not cond:
             return None
         peso = ctx.evaluar(str(cond.get("peso", "1")), "escalar")
-        if peso > PESO_MAXIMO:
+        if peso > PESO_MAXIMO and _version_de(self.p, "version_tope") == 2:
             raise ErrorOperacion(f"El peso de la condición: {PESO_MAXIMO:g} o menos.")
         salida = {"tipo": cond.get("tipo", "libre"), "angulo": angulo_sin_signo(ctx.evaluar(str(cond.get("angulo", "0 deg")), ANGULO)),
                   "peso": peso, "alineacion": cond.get("alineacion", "libre")}

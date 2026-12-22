@@ -57,13 +57,14 @@ TOPE_LARGO_HELICE = 20_000.0      # mm
 
 def bobina(base_punto, eje, *, diametro, revoluciones=None, altura=None, paso=None, angulo=0.0,
            seccion="circular", tamano_seccion, posicion_seccion="sobre", horario=False, eje_x=None,
-           tipo="rev_altura", girar=False):
+           tipo="rev_altura", girar=False, con_tope=True):
     """Bobina (Coil) de Fusion [SLD-COIL-SOLID, SLD-REF-COIL]: hélice de `diametro` con base en `base_punto`.
     Se dan dos de `revoluciones`, `altura` y `paso` (la altura va del centro de la sección inicial al de la
     final). `angulo` = inclinación (positivo = el radio crece con la altura). Sección "circular", "cuadrada",
     "triangular_externa" o "triangular_interna" de tamaño = diámetro del círculo circunscrito, ubicada
     "dentro", "sobre" o "fuera" del diámetro. `horario` invierte el sentido. `tipo="espiral"` usa
-    revoluciones y paso radial, sin altura ni ángulo. `girar` rota 90° alrededor de Y local en la base."""
+    revoluciones y paso radial, sin altura ni ángulo. `girar` rota 90° alrededor de Y local en la base. `con_tope=False`
+    (solo los diseños guardados antes del tope, B-1464) no limita el largo de la hélice."""
     if tipo not in ("rev_altura", "rev_paso", "altura_paso", "espiral"):
         raise geo.ErrorGeometria(f"Tipo de bobina desconocido: {tipo}")
     espiral = tipo == "espiral"
@@ -103,7 +104,7 @@ def bobina(base_punto, eje, *, diametro, revoluciones=None, altura=None, paso=No
     # B-1401: una hélice de más de 20 m (altura 1e6 con 15°: radio de 268 m) mallaba minutos y colgaba la app al pedir el área.
     # shortcut: tope fijo sin medida en Fusion; 18 m de hélice tardan ~6 s en el área de la superficie.
     r_medio = r_c + (revoluciones * paso if espiral else altura * math.tan(math.radians(angulo))) / 2
-    if revoluciones * math.hypot(2 * math.pi * r_medio, 0 if espiral else paso) > TOPE_LARGO_HELICE:
+    if con_tope and revoluciones * math.hypot(2 * math.pi * r_medio, 0 if espiral else paso) > TOPE_LARGO_HELICE:
         raise geo.ErrorGeometria("⚠ Bobina demasiado grande (más de 20 m).")
     centro = o + x * r_c
     if pts is None:
