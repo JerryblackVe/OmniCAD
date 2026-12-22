@@ -566,21 +566,6 @@ def _muestrear(prim):
     return funcion(prim) if funcion is not None else _muestrear_basico(prim)
 
 
-def _hoja_de_cara_curva(cara, punto):
-    """(hoja, ancla [u, v]) de una cara cilíndrica o cónica tocada en `punto`; (None, None) si es de otra forma (P-76)."""
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder
-
-    from ..nucleo import envolver
-    if BRepAdaptor_Surface(cara).GetType() not in (GeomAbs_Cylinder, GeomAbs_Cone):
-        return None, None                     # esfera y forma libre: F4 del plan
-    try:
-        ancla = envolver.ancla_de_cara(cara, punto)
-        return envolver.hoja_de_cara(cara, ancla).plano_hoja(), ancla
-    except geo.ErrorGeometria:
-        return None, None
-
-
 def _polilinea_en_plano(plano, uv, mapa=None):
     """La polilínea (u, v) de la hoja en 3D; con `mapa` (boceto sobre una cara curva, P-76) puesta sobre la cara."""
     if mapa is not None:
@@ -1812,7 +1797,8 @@ class Visor3D(QOpenGLWidget):
                     pl = geo.plano_de_cara(cara)
                     ancla = None
                     if pl is None and self.eligiendo_planos():      # P-76: un cilindro o un cono sirve; su hoja nace donde se tocó
-                        pl, ancla = _hoja_de_cara_curva(cara, o + d * t)
+                        from ..nucleo.envolver import hoja_de_cara_curva
+                        pl, ancla = hoja_de_cara_curva(cara, o + d * t)
                     mejor_t = t
                     mejor = {"ref": "cara" if pl is not None else None, "plano": pl,
                              "marco": pl.marco() if pl is not None else None,

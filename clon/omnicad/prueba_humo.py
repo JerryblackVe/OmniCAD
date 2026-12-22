@@ -74,6 +74,12 @@ def _interfaz(v, r):
         cinta.pestanas[i].click()
     r.check(cinta.pestana_actual() == "UTILIDADES", "Las pestañas cambian el contenido de la cinta")
     cinta.pestanas[0].click()
+    _tecla_s(v, v.visor)                                     # modo simple (el de fábrica): el panel «¿Qué querés hacer?»
+    r.check(v.caja is not None and v.caja.isVisible() and v.caja.titulo.text() == "¿QUÉ QUERÉS HACER?",
+            "Tecla S en modo simple: «¿Qué querés hacer?»")
+    QTest.keyClick(v.caja.campo, Qt.Key_Escape)
+    modo = v.prefs["interfaz/modo"]
+    v.prefs["interfaz/modo"] = "experto"                     # los atajos fijados son de la caja del modo experto
     _tecla_s(v, v.visor)
     caja = v.caja
     fijados = [caja.atajos.item(i).text() for i in range(caja.atajos.count())] if caja else []
@@ -81,6 +87,7 @@ def _interfaz(v, r):
             and fijados == ["Extruir", "Empalme"], f"Tecla S: caja de herramientas con los atajos de diseño {fijados}")
     QTest.keyClick(caja.campo, Qt.Key_Escape)
     r.check(not caja.isVisible(), "Esc cierra la caja de herramientas")
+    v.prefs["interfaz/modo"] = modo
 
     # Navegador: ojo de un cuerpo y de la carpeta Origen
     nav, cuerpo = v.navegador, next(iter(v.doc.estado_final.cuerpos))
@@ -237,7 +244,10 @@ def _interfaz(v, r):
     dlg.b_aplicar.click()
     r.check(v.visor.config.aspecto == "paleta" and v.prefs["material/aspecto"] == "paleta",
             "Preferencias: Aplicar cambia el aspecto de los cuerpos")
-    dlg.b_restablecer.click()
+    dlg.b_restablecer.click()                            # B-1173: borrador, vale con Aplicar
+    r.check(combo.currentData() == "acero" and v.visor.config.aspecto == "paleta",
+            "Preferencias: Restablecer muestra los valores por defecto sin aplicarlos todavía")
+    dlg.b_aplicar.click()
     r.check(v.visor.config.aspecto == "acero", "Preferencias: Restablecer vuelve a los valores por defecto")
     _temas(v, dlg, r)
     dlg.reject()

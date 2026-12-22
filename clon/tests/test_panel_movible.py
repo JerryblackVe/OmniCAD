@@ -184,6 +184,10 @@ def test_ninguna_seleccion_vive_en_mas_opciones():
         vistos += 1
         # «Cuerpo» de las primitivas es opcional (sin elegir, actúa sobre los que toca) y va plegado: diseño de P-473, UX-5
         opcional = "objetivo" if any(k.__name__ == "_Primitiva" for k in clase.__mro__) else None
+        # «Aristas del conjunto» del Empalme: solo aparece tras «+» en «Otros conjuntos» (en «Más opciones», B-VACIADO-ACEPTAR)
+        # y ese botón la activa solo; una preselección va siempre a «Aristas», que no es avanzada
+        if clave == "empalme_3d":
+            opcional = "c_aristas"
         malas += [f"{clave}.{c.clave}" for c in campos if isinstance(c, Seleccion) and c.avanzado and c.clave != opcional]
     assert vistos > 100, vistos                      # que el «except» no deje la comprobación vacía
     assert not malas, malas

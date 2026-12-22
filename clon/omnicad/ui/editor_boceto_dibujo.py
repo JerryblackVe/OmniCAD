@@ -358,7 +358,7 @@ class LienzoDibujoMixin:
                     tinta = colores_boceto.tinta_simbolo(p.brush().color().name())
                     pm = iconos_tema.glifo(nombre_pm, lado - 4, tinta)
                     pixmaps[llave] = pm
-                p.drawPixmap(int(x) + 2, int(y) + 2, pm)
+                p.drawPixmap(QPointF(x + 2, y + 2), pm)     # float: un glifo lejísimo (círculo de 1e9 mm) desbordaba el int de 32 bits
         resto = list(glifos)
         if self._arrastre is not None:
             try:
@@ -426,7 +426,7 @@ class LienzoDibujoMixin:
                 caja = QRectF(q.x() - lado / 2, q.y() - lado / 2, lado, lado)
                 p.drawRoundedRect(caja, 2, 2)
                 pm = _tenido(icono(ICONO_RESTRICCION.get(s.tipo, "")).pixmap(lado - 4, lado - 4), color_lienzo("proyectada"))
-                p.drawPixmap(int(caja.x()) + 2, int(caja.y()) + 2, pm)
+                p.drawPixmap(QPointF(caja.x() + 2, caja.y() + 2), pm)
             elif s.clase == "cota":
                 prefijo = {"radio": "R", "diametro": "⌀"}.get(s.tipo, "")
                 unidad = "°" if s.tipo == "angulo" else ""

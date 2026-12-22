@@ -441,7 +441,6 @@ def _json(texto):
         raise ErrorProyecto(f"El archivo está dañado: no se pudo leer su JSON ({e}).") from None
 
 
-@_registrar_archivo("archivo_abrir")
 def _aviso_tipo_quitado(receta):
     """P-559: 1 renglón con lo que ya no está y los pasos del proyecto que lo usan (hasta 3)."""
     pasos = [o for o in receta.get("operaciones", []) if isinstance(o, dict) and o.get("tipo") in TIPOS_QUITADOS]
@@ -451,6 +450,7 @@ def _aviso_tipo_quitado(receta):
             + (f" ({', '.join(nombres)}{'…' if len(pasos) > 3 else ''})." if nombres else "."))
 
 
+@_registrar_archivo("archivo_abrir")
 def abrir(ruta, esperar=None, aparte=False, trabajador=False):
     """`esperar(segundos)`: la ventana avisa y repinta mientras el hijo ensaya un proyecto grande (B-48). `aparte`: también
     un proyecto chico sin caché válida (guardado con otra versión) se recalcula en el proceso aparte (FL-3: `motor_cohete`,
