@@ -204,16 +204,21 @@ def test_h79_nombra_el_paso_que_rodea_al_agujero():
 def test_h79_no_avisa_si_el_contorno_nuevo_ya_se_usa():
     plano = geo.Plano.desde_marco((0, 0, 0), (0, 0, 1), (1, 0, 0), "XY")
     b = Boceto()
-    circulo = b.agregar_circulo((0, 0), 10)
-    b.agregar_linea((0, -20), (0, 20))
+    lados = [b.agregar_linea(p, q) for p, q in (((0, 0), (40, 0)), ((40, 0), (40, 20)), ((40, 20), (0, 20)),
+                                                ((0, 20), (0, 0)))]
     antes = detectar_boceto(b, plano)
-    derecha = referencia(max(antes, key=lambda p: p.centroide_uv[0]))
-    b.eliminar(circulo)
-    nuevo = b.agregar_circulo((0, 0), 10)
-    # el círculo redibujado cierra solo, pero el paso re-vincula su media luna a él: ya está en la pieza
-    assert paso_sin_contorno_nuevo(b, plano, antes, {nuevo}, [("paso", [derecha])]) is None
-    ajeno = {"firma": [999], "centroide": [0.0, 0.0]}
-    assert paso_sin_contorno_nuevo(b, plano, antes, {nuevo}, [("paso", [ajeno])]) == "paso"
+    placa = referencia(antes[0])
+    viejas = set(b.curvas)
+    b.eliminar(lados[1])                       # el lado derecho se redibuja más afuera
+    for p, q in (((40, 0), (50, 0)), ((50, 0), (50, 20)), ((50, 20), (40, 20))):
+        b.agregar_linea(p, q)
+    ahora, nuevas = detectar_boceto(b, plano), set(b.curvas) - viejas
+
+    def paso(ref):
+        return paso_sin_contorno_nuevo(plano, ahora, antes, nuevas, set(b.curvas), [("paso", [ref])])
+    # el paso re-vincula su placa a la región agrandada: lo nuevo ya está en la pieza
+    assert paso(placa) is None
+    assert paso({"firma": [999], "centroide": [0.0, 0.0]}) == "paso"
 
 
 def test_h79_solo_se_revisa_el_boceto_que_la_llamada_edita(monkeypatch):
@@ -294,3 +299,62 @@ def test_h122_nombrar_un_comando_no_alcanza_para_darlo_por_probado():
     miden = "\n".join(cobertura.pruebas_que_miden(_PRUEBAS_FALSAS))
     assert "sk_circulo" in miden and "sk_spline" in miden
     assert "sk_linea" not in miden
+
+
+def _placa_en_la_ventana(ventana):
+    s = api.Sesion(ventana.doc)
+    for nombre, a in (("create_sketch", {"name": "S", "plane": "XY"}),
+                      ("draw_rectangle", {"sketch": "S", "x1": 0, "y1": 0, "x2": 40, "y2": 20}),
+                      ("extrude", {"sketch": "S", "distance": 5})):
+        assert api.llamar(s, nombre, a)["ok"]
+    ventana.area.toast.hide()
+    ventana.area.toast.texto.clear()
+    ventana.editar_operacion(ventana.doc.operaciones[0].id)
+    lz = ventana.modo_boceto.lienzo
+    lz.aplicar_cambio(lambda: lz.b.agregar_circulo((10, 10), 3))
+
+
+def test_h79_la_ventana_usa_los_perfiles_del_recalculo_y_no_vuelve_a_detectar(ventana, monkeypatch):
+    """Detectar un boceto de 2000 curvas en el hilo de la ventana la congelaba decenas de segundos."""
+    from omnicad.nucleo import perfiles
+    from omnicad.ui import modo_boceto
+    real, detectados = modo_boceto.aviso_contorno_fuera, []
+
+    def sin_detectar(*a):
+        with monkeypatch.context() as m:
+            m.setattr(perfiles, "detectar_boceto", lambda *x, **k: detectados.append(x) or [])
+            return real(*a)
+    monkeypatch.setattr(modo_boceto, "aviso_contorno_fuera", sin_detectar)
+    _placa_en_la_ventana(ventana)
+    assert ventana.modo_boceto.terminar()
+    assert ventana.area.toast.texto.text() == AVISO and not detectados
+
+
+@pytest.mark.parametrize("otro_boceto", [False, True])
+def test_h79_con_el_calculo_aparte_el_aviso_sale_al_entrar_y_no_si_ya_se_siguio(ventana, monkeypatch, otro_boceto):
+    from PySide6.QtTest import QTest
+
+    from omnicad.timeline.documento import CalculoDiferido
+    _placa_en_la_ventana(ventana)
+    real, veces = ventana.doc.reemplazar, []
+
+    def la_primera_va_aparte(*a, **k):
+        veces.append(1)
+        if len(veces) == 1:
+            raise CalculoDiferido("prueba", {})
+        return real(*a, **k)
+    monkeypatch.setattr(ventana.doc, "reemplazar", la_primera_va_aparte)
+    monkeypatch.setattr(ventana.doc, "calcular_aparte",
+                        lambda *a: {"parcial": True, "receta": {"marcador": 0}, "estados": []})
+    assert ventana.modo_boceto.terminar()
+    assert ventana.area.toast.texto.text() == "", "todavía se está calculando"
+    if otro_boceto:
+        ventana.modo_boceto._olvidar_aviso()          # lo que hace `iniciar` al abrir otro boceto
+    for _ in range(200):
+        if len(veces) == 2 and not ventana.timeline.espera.isVisible():
+            break
+        QTest.qWait(20)
+    QTest.qWait(50)
+    assert len(veces) == 2, "el boceto entró"
+    assert ventana.area.toast.texto.text() == ("" if otro_boceto else AVISO)
+    assert ventana.modo_boceto._espera_aviso is None

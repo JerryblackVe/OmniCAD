@@ -231,7 +231,7 @@ class Sesion:
             for o in doc.operaciones:    # H79: solo el boceto que esta llamada editó, no el que cambió al recalcular
                 br = doc.estado_final.bocetos.get(o.id)
                 if br is not None and o.id in bocetos and pasos_antes.get(o.id, o) is not o and (
-                        aviso := aviso_contorno_fuera(doc.operaciones, bocetos[o.id], br.boceto, br.perfiles)):
+                        aviso := aviso_contorno_fuera(doc.operaciones, bocetos[o.id], br)):
                     self.avisar(aviso)
             if doc._deshacer != pila or doc.espacios != espacios:   # varios cambios internos → un solo paso
                 doc._deshacer[:] = (pila + [antes])[-_LIMITE_DESHACER:]

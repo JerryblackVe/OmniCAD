@@ -1124,28 +1124,36 @@ def _cara_contiene(cara, uv, plano):
     return BRepClass_FaceClassifier(cara, plano.pnt(*uv), 1e-7).State() in (TopAbs_IN, TopAbs_ON)
 
 
-def paso_sin_contorno_nuevo(boceto, plano, perfiles_antes, nuevas, usos, perfiles=None):
+def paso_sin_contorno_nuevo(plano, perfiles, perfiles_antes, nuevas, curvas, usos):
     """H79: `usos` = [(paso, referencias)] de los pasos que toman perfiles del boceto. Si las curvas `nuevas` agregaron un
-    contorno cerrado (cierran solas, o una región con ellas quedó fuera de todas las de `perfiles_antes`; una línea que
-    solo parte regiones no cuenta, B-329) y ningún paso lo toma, devuelve el paso donde elegirlo (el que lo rodea o, si
-    ninguno, el primero). Si no hay nada que avisar, None."""
-    if not nuevas or not usos:
-        return None
-    perfiles = detectar_boceto(boceto, plano) if perfiles is None else perfiles
+    contorno cerrado (una región hecha solo con ellas, o área que antes no había; una línea que solo parte regiones no
+    cuenta, B-329) y ningún paso lo toma, devuelve el paso donde elegirlo (el que lo rodea o, si ninguno, el primero); si
+    no, None. `perfiles` y `perfiles_antes`: los que ya dejó el recálculo; acá no se detecta nada, porque corre en el hilo
+    de la ventana y detectar un boceto grande tarda segundos. `curvas`: los ids que hay ahora."""
     agregados = [p for p in perfiles if p.firma & nuevas]
     if not agregados:
         return None
-
-    def rodea(region, p):
-        return _cara_contiene(region.cara, plano.a_uv(geo.punto_dentro(p.cara)), plano)
-    if (not detectar_boceto(boceto, plano, [g for g in boceto.geometria() if g[1] in nuevas])
-            and all(any(rodea(v, p) for v in perfiles_antes) for p in agregados)):
+    solos = [p for p in agregados if p.firma <= nuevas]
+    # shortcut: si en la misma edición se borra más área de la que se agrega por afuera, no se avisa
+    if not solos and sum(p.area for p in perfiles) <= sum(p.area for p in perfiles_antes) * (1 + 1e-9) + 1e-6:
         return None
-    tomados = [(paso, perfil) for paso, refs in usos
-               for perfil, _nota in buscar_perfiles(perfiles, refs, plano, boceto) if perfil is not None]
-    if any(perfil.firma & nuevas for _paso, perfil in tomados):
-        return None
-    return next((paso for paso, perfil in tomados if any(rodea(perfil, p) for p in agregados)), usos[0][0])
+    # Con todas sus curvas, el perfil de un paso vuelve como antes (B-329): solo uno al que le falta alguna puede haber
+    # re-vinculado con lo nuevo. shortcut: no cubre curvas que siguen pero ya no cierran; ahí el aviso sale de más.
+    for _paso, refs in usos:
+        for ref in refs:
+            if not curvas.issuperset(ref["firma"]):
+                perfil, _nota = buscar_por_firma_tolerante(perfiles, ref["firma"], ref.get("centroide"), plano)
+                if perfil is not None and perfil.firma & nuevas:
+                    return None
+    if len(usos) == 1:
+        return usos[0][0]
+    # `.cara` arma la cara en el momento (miles en un boceto grande): solo la de los perfiles que toma cada paso
+    antes = {}
+    for p in perfiles_antes:
+        antes.setdefault(p.firma, []).append(p)
+    uv = plano.a_uv(geo.punto_dentro((solos or agregados)[0].cara))
+    return next((paso for paso, refs in usos for ref in refs for p in antes.get(frozenset(ref["firma"]), ())
+                 if _cara_contiene(p.cara, uv, plano)), usos[0][0])
 
 
 def buscar_por_firma_tolerante(perfiles, firma, centroide=None, plano=None, boceto=None):

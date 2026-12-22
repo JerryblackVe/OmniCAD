@@ -703,17 +703,18 @@ def _refs_de_perfil(dato, boceto_del_paso, bid):
             yield from _refs_de_perfil(valor, boceto_del_paso, bid)
 
 
-def aviso_contorno_fuera(operaciones, br_antes, boceto, perfiles=None):
+def aviso_contorno_fuera(operaciones, br_antes, br):
     """H79: el renglón que se dice tras editar un boceto que ya usa un paso, si se agregó un contorno cerrado y ningún
-    paso lo toma (la pieza no cambia, B-329), o None. `br_antes`: el boceto resuelto de antes; `boceto`: como quedó, con
-    sus `perfiles` si ya están calculados."""
-    nuevas = set(boceto.curvas) - set(br_antes.boceto.curvas)
+    paso lo toma (la pieza no cambia, B-329), o None. `br_antes` y `br`: el boceto resuelto de antes y el de ahora, con
+    los perfiles que dejó el recálculo. Primero se descarta lo barato: sin curvas nuevas o sin pasos que lo usen."""
+    nuevas = set(br.boceto.curvas) - set(br_antes.boceto.curvas)
     if not nuevas:
         return None
     try:
-        usos = [(op, refs) for op in operaciones if not op.suprimida and op.id != br_antes.op_id
-                and (refs := list(_refs_de_perfil(op.p, op.p.get("boceto"), br_antes.op_id)))]
-        paso = paso_sin_contorno_nuevo(boceto, br_antes.plano, br_antes.perfiles, nuevas, usos, perfiles)
+        usos = [(op, refs) for op in operaciones if not op.suprimida and op.id != br.op_id
+                and (refs := list(_refs_de_perfil(op.p, op.p.get("boceto"), br.op_id)))]
+        paso = usos and paso_sin_contorno_nuevo(br.plano, br.perfiles, br_antes.perfiles, nuevas, set(br.boceto.curvas),
+                                                usos)
     except Exception:  # noqa: BLE001 — es un aviso: si falla, la edición sigue como si no existiera
         logging.getLogger("omnicad").warning("No se pudo revisar el contorno nuevo.", exc_info=True)
         return None
