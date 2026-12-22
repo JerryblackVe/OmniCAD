@@ -1840,10 +1840,15 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
         # rechaza como conflicto; acá también.
         return ResultadoSolver("inconsistente", gdl, 0.0,
                                f"Para cumplirse, la geometría colapsa (largo o radio cero): {colapsadas}.")
+    if grupos and _ranura_dada_vuelta(boceto):
+        return ResultadoSolver("inconsistente", gdl, 0.0, "Para cumplirse, la ranura se daría vuelta: el ancho tiene "
+                               "que ser menor que el largo total.", determinadas)
     from .boceto_desfase import refinar_desfases
     refinar_desfases(boceto)    # B-711: rehace la copia de un desfase de spline que se alejó (ya queda exacta y atada)
     r = ResultadoSolver("ok", gdl, err_max, determinadas=determinadas)
     r.por_grupo = por_grupo     # solo de un resultado bien: uno en conflicto se vuelve a resolver entero
+    if any(v.datos.get("punta") for v in boceto.restricciones.values()):
+        r.buena = foto(boceto)  # H71: adonde vuelve un arrastre que daría vuelta la ranura
     return r
 
 
@@ -2129,6 +2134,12 @@ def _resolver_arrastre(boceto, valores, grupos, arrastrado, previo, referencia=N
                             previo.determinadas)
     else:
         r = ResultadoSolver("ok", previo.gdl, err, determinadas=previo.determinadas)
+    r.buena = getattr(previo, "buena", None)
+    if r.buena:                  # H71: la ranura total no pasa su límite, el arrastre se queda en el evento anterior
+        if _ranura_dada_vuelta(boceto):
+            _volver(boceto, r.buena)
+        elif r.ok:
+            r.buena = foto(boceto)
     r.sin_ventana = sin_ventana or (usada_parte_entera and err < TOLERANCIA_ACEPTA_ARRASTRE)   # solo si la parte entera cumplió
     r.por_grupo = getattr(previo, "por_grupo", {})  # REN-03: la parte arrastrada ya tiene otra firma; soltar resuelve solo esa
     return r
@@ -2533,6 +2544,25 @@ def _determinadas(b, libres_p, libres_r):
         if set(c.puntos()) <= puntos and cid not in libres_r:
             salida.add(cid)
     return salida
+
+
+def _ranura_dada_vuelta(boceto):
+    """H71: con el largo total acotado, un ancho mayor que él (o centros más separados) se «cumple» dando vuelta las
+    tapas: la punta queda del lado de la otra tapa. Las tapas de una ranura son las que un mismo lado toca tangente."""
+    puntas = {r.entidades[1]: r.entidades[0] for r in boceto.restricciones.values() if r.datos.get("punta")}
+    if not puntas:
+        return False
+    lados = {}
+    for r in boceto.restricciones.values():
+        if r.tipo == "tangente" and r.entidades[1] in puntas:
+            lados.setdefault(r.entidades[0], []).append(r.entidades[1])
+    for tapas in lados.values():
+        for k, otra in zip(tapas, tapas[::-1], strict=True) if len(tapas) == 2 else ():
+            c = boceto.coords(boceto.curvas[k].centro)
+            t, o = boceto.coords(puntas[k]), boceto.coords(boceto.curvas[otra].centro)
+            if (t[0] - c[0]) * (o[0] - c[0]) + (t[1] - c[1]) * (o[1] - c[1]) > -1e-4 * boceto.radio(k):     # centros a menos de 0,1 µm: ya es un círculo
+                return True
+    return False
 
 
 def _curvas_colapsadas(boceto, minimo=1e-6):

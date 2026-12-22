@@ -224,7 +224,8 @@ class _Consultas:
 
     def _con_vertices_virtuales(self, ids, pts):
         """`pts` más los puntos sueltos (de ninguna curva) atados solo a lo elegido, como el vértice virtual de un
-        chaflán o un empalme: si quedaran quietos, sus cotas tirarían de la figura al moverla o escalarla (B-232)."""
+        chaflán o un empalme: si quedaran quietos, sus cotas tirarían de la figura al moverla o escalarla (B-232).
+        Dos sueltos pueden estar acotados entre sí, como las puntas de una ranura total (H71): viajan juntos."""
         en_curvas = {p for c in self.curvas.values() for p in c.puntos()}
         elegidos = set(ids) | set(pts)
         otros = {}
@@ -233,7 +234,10 @@ class _Consultas:
                 for e in r.entidades:
                     if e in self.puntos and e not in en_curvas and e not in elegidos:
                         otros.setdefault(e, set()).update(set(r.entidades) - {e})
-        return list(pts) + [p for p, ents in otros.items() if ents and ents <= elegidos]
+        viajan = {p for p, ents in otros.items() if ents & elegidos}      # tocan algo elegido
+        while fuera := {p for p in viajan if not otros[p] <= elegidos | viajan}:     # y nada que se quede quieto
+            viajan -= fuera
+        return list(pts) + [p for p in otros if p in viajan]
 
     def _extremos_cota(self, entidades):
         if len(entidades) == 2:

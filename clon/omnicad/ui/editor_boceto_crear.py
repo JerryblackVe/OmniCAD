@@ -138,6 +138,21 @@ class LienzoCrearMixin:
         return bool(self.clics or self.picks or self.entrada is not None or self._tangente is not None
                     or self.fase not in (None, "seleccion"))
 
+    def aceptar_herramienta(self):
+        """«Aceptar» del menú radial: con una tarjeta abierta acepta lo armado, como su botón (H93; si falta algo, avisa
+        y sigue abierta); en las demás herramientas, sale."""
+        h = self.herramienta
+        if h in PATRON:
+            self.patron.aceptar()
+        elif h in TRANSFORMAR:
+            self.transformar.aceptar()
+        elif h == "simetria":
+            self.aceptar_simetria()
+        elif self._hay_tarjeta_proyeccion():
+            self.aceptar_proyeccion()
+        else:
+            self.set_herramienta("seleccionar")
+
     def cancelar(self):
         """Esc y clic derecho sin arrastrar: si hay algo a medias lo corta y la herramienta sigue; si no, sale de la
         herramienta y vuelve a Seleccionar; en Seleccionar, borra la selección."""
