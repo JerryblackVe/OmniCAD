@@ -2070,7 +2070,7 @@ class ModoBoceto(QObject):
         if "aviso" in salida:
             self.v.mensaje(salida["aviso"], 7000)
         tris = np.frombuffer(base64.b64decode(salida.get("tris", "")), np.float32).reshape(-1, 3)
-        self.v.visor.set_perfiles_tris(tris)
+        self.v.visor.set_perfiles_tris(tris, self._mapa, self._caja_hoja)
 
     def _actualizar_perfiles(self):
         if not self.activo:
@@ -2097,7 +2097,7 @@ class ModoBoceto(QObject):
                 return
             perfiles = detectar_boceto(self.lienzo.b, self.plano, geometria)
             pintables = perfiles_a_pintar(perfiles, self.lienzo.b, self.v.mensaje)
-            self.v.visor.set_perfiles([p.cara for p in pintables])
+            self.v.visor.set_perfiles([p.cara for p in pintables], self._mapa, self._caja_hoja)
         except ErrorGeometria as e:                 # el aviso del núcleo ya es corto y dice qué hacer (regla 14)
             self.v.visor.set_perfiles([])
             self.v.mensaje(f"⚠ {e}", 7000)

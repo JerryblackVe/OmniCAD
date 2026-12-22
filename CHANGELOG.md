@@ -190,7 +190,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Campos con un «-» solo:** al salir de un campo que quedó con un signo menos sin número, se pone en rojo y dice qué pasa (antes quedaba sin aviso con Aceptar apagado).
 - **Bocetos › cota en conflicto:** una cota que deja el boceto en un conflicto casi imposible de resolver ya no lo intenta durante minutos: dice «en conflicto» mucho antes (caso de 40 curvas: 124 s → ~5 s, medido en el servidor Linux).
 - **Bocetos › cota de ángulo en un boceto grande:** cambiar una cota de ángulo en un boceto con más de cien puntos unidos ya no se queda esperando (118 incógnitas: 11 s → 0,5 s, medido en el servidor Linux).
-- **Bocetos sobre cilindros y conos:** al dibujar directo sobre la pieza, lo ya dibujado que se sale de la cara ahora se ve en rojo (antes quedaba del color de la curva).
+- **Bocetos sobre cilindros y conos:** al dibujar directo sobre la pieza, lo que se sale de la cara se ve en rojo, también la vista previa que sigue al mouse (con su aviso), y el relleno del dibujo va pegado a la cara en vez de flotar plano fuera de la pieza.
+- **Boceto 3D › Alineado:** dibujando una línea, con el cursor cerca del punto de partida, «Horizontal» y «Alineado con el eje» aparecen aunque ahí esté el asa de la tríada.
 - **Tarjetas:** la rueda del mouse sobre un menú desplegable de una tarjeta (p. ej. Empalme › Tipo de radio) ya no cambia el valor: desplaza la tarjeta.
 - **Cinta con la ventana chica:** a 1000 px y con la letra al 100 %, ningún grupo (Malla, Plástico, Boceto) queda solo con «▾»: todos conservan su título.
 - **Preferencias:** con «Crear un parámetro (d1, d2…)» apagada, un Cilindro, una Caja y el resto de las operaciones nuevas ya no crean parámetros.

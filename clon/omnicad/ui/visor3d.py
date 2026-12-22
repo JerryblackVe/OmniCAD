@@ -1232,17 +1232,20 @@ class Visor3D(QOpenGLWidget):
         self._elegir_niveles()
         return sum(len(self._malla_dibujo(i, m)[0]) for i, m in enumerate(self._mallas)) // 3
 
-    def set_perfiles(self, caras):
+    def set_perfiles(self, caras, mapa=None, caja=None):
         """Sombreado azul de los perfiles cerrados del boceto activo (como "Mostrar perfil" de Fusion).
         REN-10: todas las caras en un compuesto, una sola llamada al mallador, y sin normales (no se usan): GRANDE,
         1450 caras, 612 → 256 ms ya malladas."""
         caras = list(caras or [])
         tris = [t.reshape(-1, 3) for _, t in geo.teselar_por_cara(geo.compuesto(caras))] if caras else []
-        self._perfiles = np.concatenate(tris).astype(np.float32) if tris else np.zeros((0, 3), np.float32)
-        self.update()
+        self.set_perfiles_tris(np.concatenate(tris).astype(np.float32) if tris else np.zeros((0, 3), np.float32), mapa, caja)
 
-    def set_perfiles_tris(self, tris):
-        """El mismo sombreado con los triángulos ya hechos (n × 3 float32; B-881: los malla el proceso aparte)."""
+    def set_perfiles_tris(self, tris, mapa=None, caja=None):
+        """El mismo sombreado con los triángulos ya hechos (n × 3 float32; B-881: los malla el proceso aparte). Con `mapa` (boceto
+        sobre una cara curva, P-76) se ponen sobre la cara y lo que sale de la `caja` de la hoja no se pinta (B-1423)."""
+        if mapa is not None and len(tris):
+            from ..nucleo.envolver import envolver_triangulos
+            tris = envolver_triangulos(tris, mapa, caja=caja).astype(np.float32)
         self._perfiles = tris
         self.update()
 

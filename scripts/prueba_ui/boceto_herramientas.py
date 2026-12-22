@@ -634,7 +634,7 @@ herr3d("linea")
 q = it.a_pantalla((45, -40, 0))
 QTest.mouseClick(lz, Qt.LeftButton, Qt.NoModifier, q.toPoint())
 A.esperar(100)
-mover3d((45, -8, 0), dx=0, dy=0)      # B-1413: cerca del punto de partida (asa de plano de la tríada) o sobre el eje Y (dos curvas de otras hojas) no hay «Alineado»
+mover3d((45, -8, 0), dx=0, dy=0)      # B-1413: sobre el eje Y (dos curvas de otras hojas) no hay «Alineado»; B-1420: cerca del punto de partida (asa de la tríada) el alineado gana
 A.reg(AR + " · boceto 3D", "dibujando una línea desde (45, −40), el cursor justo encima propone «Alineado con el eje Y de la tríada» con la guía",
       it.ayuda is not None and it.ayuda.tipo == "vertical" and "eje Y" in it.ayuda.etiqueta and len(it.ayuda.guias) >= 1,
       f"{it.ayuda and (it.ayuda.tipo, it.ayuda.etiqueta)}")
@@ -864,9 +864,9 @@ clic(0, 0)
 mover(0, 18)
 lz.setFocus()
 en_foco("20")
-for _ in range(2):      # la estrella tiene tres campos: radio, ángulo (BOC-84) y puntas
-    QTest.keyClick(lz.entrada.campos[0], Qt.Key_Tab)
-    A.esperar(60)
+QTest.keyClick(lz.entrada.campos[0], Qt.Key_Tab)      # la estrella tiene tres campos: radio, ángulo (BOC-84) y puntas; el Tab de la caja
+A.esperar(60)
+tecla(Qt.Key_Tab)                                       # bloquea el radio y cierra la caja; el siguiente Tab (del lienzo) salta del ángulo a las puntas
 en_foco("6")
 QTest.keyClick(lz.entrada.campos[0], Qt.Key_Return)
 A.esperar(150)
