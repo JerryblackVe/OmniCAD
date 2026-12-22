@@ -84,6 +84,8 @@ class LienzoCotasMixin:
         """Esc o ✕ en la barra de valores. B-654: en el Desfase un solo Esc sale del comando, como Fusion."""
         salir = self.herramienta == "desfase"
         self._cerrar_entrada()
+        if self.herramienta == "cota":             # H21: Esc suelta lo elegido; el mismo círculo se puede volver a acotar
+            self.picks, self._esperando_ubicacion = [], False
         if salir:
             self.set_herramienta("seleccionar")
 
@@ -108,8 +110,8 @@ class LienzoCotasMixin:
             entrada.hide()
             entrada.deleteLater()
             self.setFocus()
-            if self.herramienta == "texto":
-                self.clics = []              # cancelar (Esc) también descarta la esquina del cuadro
+            if self.herramienta in ("texto", "espiral", "conica"):
+                self.clics = []   # H21: la caja es el último paso; sin ella la figura vuelve a empezar
             self.update()
         if self._previa_texto is not None:
             self._previa_texto, self._previa_polis, self._texto_oculto = None, [], None
