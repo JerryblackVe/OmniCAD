@@ -2567,6 +2567,7 @@ class GestorManipuladores(QObject):
             self._pila_arrastres.append(antes)       # P-461: Ctrl+Z dentro de la tarjeta lo deshace
         self.panel._choque_pendiente = True        # P-460: el aviso va con la previa exacta de lo soltado
         self.actualizar()          # B-360: rearma las asas con los topes del valor nuevo (el de la conicidad usa la distancia)
+        self.enfocar_caja()                       # B-1203: tras soltar la flecha el teclado queda en la caja: Enter acepta
         if getattr(self.panel, "_prisma_previa", None) is not None:
             self.panel._t_previa.start(0)  # el B-rep exacto reemplaza al estimado incluso sin otro movimiento
         else:
