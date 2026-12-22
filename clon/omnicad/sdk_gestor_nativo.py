@@ -280,6 +280,8 @@ def desinstalar(nombre):
             raise PluginOcupado("en uso. Cerralo y probá de nuevo")
         paquete.unlink(missing_ok=True)
         _quitar_concesion(nombre)
+        from . import sdk_contenedor_windows
+        sdk_contenedor_windows.borrar_perfil(sdk_contenedor_windows.de_motor(nombre))      # B-1319: un id reusado no hereda el perfil
 
 
 def extraccion(nombre):

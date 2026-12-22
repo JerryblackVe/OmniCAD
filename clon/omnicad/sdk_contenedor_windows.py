@@ -104,6 +104,7 @@ def _api():
     adv.FreeSid.argtypes = [V]
     ue.CreateAppContainerProfile.argtypes = [w.LPCWSTR, w.LPCWSTR, w.LPCWSTR, V, D, P(V)]
     ue.DeriveAppContainerSidFromAppContainerName.argtypes = [w.LPCWSTR, P(V)]
+    ue.DeleteAppContainerProfile.argtypes = [w.LPCWSTR]
     PP = P(P(V))
     kb.DeriveCapabilitySidsFromName.argtypes = [w.LPCWSTR, PP, P(D), PP, P(D)]
     return SimpleNamespace(w=w, k32=k32, adv=adv, ue=ue, kb=kb, Capacidades=Capacidades, SidYAtributos=SidYAtributos,
@@ -232,6 +233,22 @@ def carpeta_temporal(trabajo, plugin=None):
     """El sistema pone TEMP/TMP de un AppContainer en `%LOCALAPPDATA%\\Packages\\<perfil>\\AC\\Temp` y no la crea:
     LOCALAPPDATA apunta a la carpeta del trabajo, así que lo que el motor escribe cuenta para su tope de disco."""
     return Path(trabajo) / "Packages" / nombre_perfil(plugin).lower() / "AC" / "Temp"
+
+
+def borrar_perfil(plugin):
+    """B-1319: al desinstalar un plugin, quita del registro del usuario su perfil (`plugin`: el id de la rueda o
+    `de_motor(id)`) y lo que recordaba de él. No lanza: un perfil que sobra no frena la desinstalación. Los permisos que el
+    perfil dejó en archivos que la persona eligió siguen en esos archivos: el SID sale del nombre y un plugin nuevo con el
+    mismo id lo vuelve a tener (pendiente: anotarlos para retirarlos)."""
+    if sys.platform != "win32":
+        return
+    try:
+        nombre = nombre_perfil(plugin)
+    except ErrorAislamiento:
+        return
+    _api().ue.DeleteAppContainerProfile(nombre)      # sin perfil devuelve un error que no importa: ya no está
+    _sid_de.cache_clear()
+    _CONCEDIDOS.difference_update({c for c in _CONCEDIDOS if c[2] == plugin})
 
 
 def preparar(paquete, trabajo, *otras_lecturas, plugin=None):

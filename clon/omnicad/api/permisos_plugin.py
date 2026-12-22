@@ -12,11 +12,13 @@ herramienta hay que decidir acá qué puede hacer un plugin con ella.
 - ARCHIVOS: lee o escribe archivos de la persona o su biblioteca; pide «archivos» y además «lee» o «cambia».
 - NUNCA: toca algo que no es el documento (otras pestañas, otros plugins, preferencias, el asistente, el código de OmniCAD,
   la instalación). Un plugin usa su propia API del SDK para lo suyo.
+  `capture_viewport` también (B-1581): la imagen de la ventana trae los dibujos de los demás plugins; un plugin usa
+  `get_viewport_image`.
 """
 
 # pide «lee»
 LEE = frozenset("""
-    analyze_geometry analyze_mesh_features capture_viewport check_geometry check_interference
+    analyze_geometry analyze_mesh_features check_geometry check_interference
     check_printability compare_to_mesh compute_sketch describe_operation describe_plugin_card design_advice
     design_plugins drag_component find_edges find_faces find_features
     find_redundant_constraints find_similar_components find_snap_points find_underconstrained fit_tolerance gear_info
@@ -98,7 +100,8 @@ ARCHIVOS = frozenset("""
 
 # ningún plugin
 NUNCA = frozenset("""
-    answer_plugin_questions app_screenshot assistant_ask build_usage_report cancel_plugin_job create_plugin_signing_key
+    answer_plugin_questions app_screenshot assistant_ask build_usage_report cancel_plugin_job capture_viewport
+    create_plugin_signing_key
     list_plugin_signers sign_plugin trust_plugin_signer untrust_plugin_signer verify_plugin_signature
     cancel_plugin_optimization cancel_plugin_task check_plugin_package close_document_tab detect_assistant_clis
     diagnose_native_plugin discard_recoverable_document download_plugin drag_plugin_handle execute_code

@@ -117,6 +117,19 @@ def test_una_accion_mal_declarada_no_carga(campos, valores, mensaje):
         sdk._validar_acciones(plugin, "prueba", set())
 
 
+def test_una_accion_con_visible_si_como_funcion_se_describe_y_se_valida():
+    """B-1255: SDK 1.61 dice que `visible_si` puede ser una función; la descripción de la herramienta no la trataba como tal."""
+    from omnicad.sdk_acciones import descripcion, valores_de
+    plugin = sdk.Plugin(2)
+    plugin.accion("x", "X", [("a", "A", "casilla"), ("b", "B", "texto", {"visible_si": lambda v: bool(v.get("a"))})],
+                  ayuda="Prueba.", valores={"a": False, "b": ""})(lambda s, v: None)
+    accion = sdk._validar_acciones(plugin, "prueba", set())["plugin_prueba__x"][0]
+    assert "solo si" in descripcion(accion, "Prueba.")
+    assert valores_de(accion, {"a": True, "b": "hola"}, None)["b"] == "hola"
+    with pytest.raises(Exception, match="no se usa con estos valores: va solo si .*plugin"):
+        valores_de(accion, {"b": "hola"}, None)
+
+
 # ---------------------------------------------------------------- la tarjeta, en la ventana
 
 @pytest.fixture

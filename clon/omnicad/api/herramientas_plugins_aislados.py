@@ -18,7 +18,8 @@ _PERMISOS_DEL_SISTEMA = (("red", "network"), ("programas", "programs"))   # P-52
              "estado del proceso: vivo, reinicios, lo que se le negó y lo último que escribió en su salida de errores; "
              "«deferred» es true mientras el plugin está registrado desde su manifiesto guardado y su proceso aún no arrancó "
              "(arranca en el primer uso). Un plugin que llegó como paquete de pip no tiene proceso aparte: contesta "
-             "isolated false y confinement «in_process». No aprueba ni cambia nada.")
+             "isolated false y confinement «in_process». Si esta máquina no pudo aislarlo, unconfined_reason dice por qué. "
+             "No aprueba ni cambia nada.")
 def get_plugin_permissions(sesion, plugin: str):
     """plugin: id del plugin instalado como .whl (o como paquete de pip, que corre dentro de OmniCAD)."""
     entradas = list(sdk._entradas())
@@ -47,6 +48,7 @@ def get_plugin_permissions(sesion, plugin: str):
             "declared_permissions": sdk_aprobaciones.declarados(rutas[plugin]),
             "enforced": list(sdk_aprobaciones.APLICABLES), "not_confined": sin_cerrar,
             "confinement": confinamiento,
+            "unconfined_reason": None if host is None else host.trabajo.sin_aislamiento,
             "note": ("El sistema operativo confina este proceso: sin red ni programas salvo lo que aprobaste, y solo sus "
                      "propios archivos." if not sin_cerrar else
                      "El sistema operativo NO confina «" + "» ni «".join(sin_cerrar) + "» de este plugin (esta máquina "
