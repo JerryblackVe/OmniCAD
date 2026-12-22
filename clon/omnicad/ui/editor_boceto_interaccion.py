@@ -565,7 +565,7 @@ class LienzoInteraccionMixin:
             copia.puntos[pid].x += paso
             copia.puntos[pid].y += 0.7 * paso
             try:
-                resolver(copia, self.valores_cotas(), pid, referencia=foto(self.b))
+                resolver(copia, self.valores_cotas(), pid, self.resultado, referencia=foto(self.b))   # REN-03: solo su parte
             except (ErrorExpresion, ErrorBoceto):
                 pass                                     # sin poder probar, quedan las ayudas de siempre
             arcos = {q for c in self.b.curvas.values() if isinstance(c, Arco) and c.centro == pid

@@ -249,7 +249,7 @@ class LienzoCotasMixin:
         if clave in ANGULARES:              # B-718/B-719: hasta ANGULO_MAXIMO, con un mensaje de 1 renglón
             acotar(valor, ANGULO)
             if clave == "barrido" and not 1e-9 < abs(valor) < 360 - 1e-6:          # H30: un arco sin largo no es un arco
-                raise ErrorBoceto("El barrido no puede ser 0° ni dar la vuelta entera.")
+                raise ErrorBoceto("El barrido no puede ser 0° ni 360°.")
         else:                               # lo escrito se vuelve cota: mayor que cero y hasta 1 km, igual que al editarla
             validar_valor_cota(clave if clave in ("radio", "diametro") else "distancia", valor)
         return valor
