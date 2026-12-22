@@ -173,6 +173,9 @@ QComboBox[lista_corta="true"] { combobox-popup: 0; }
 #opcion_cmd { border: 1px solid transparent; background: transparent; padding: 3px 6px; border-radius: 6px; }
 #opcion_cmd:hover { background: #173c34; }
 #opcion_cmd:checked { border: 1px solid #34d399; background: #173c34; }
+#opcion_texto { border: 1px solid #353e48; background: transparent; padding: 3px 6px; border-radius: 6px; }
+#opcion_texto:hover { background: #173c34; }
+#opcion_texto:checked { border: 2px solid #34d399; background: #173c34; }
 #alternar_cmd { border: 1px solid #353e48; border-radius: 3px; background: transparent; padding: 2px; }
 #alternar_cmd:hover { background: #173c34; }
 #alternar_cmd:checked { border: 1px solid #34d399; background: #173c34; }
