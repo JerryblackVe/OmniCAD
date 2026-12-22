@@ -3,12 +3,13 @@
 
 Los números H son los de `docs/auditorias/reparacion_boceto_2026-12.md`."""
 import math
+import random
 import time
 
 import pytest
 
 from omnicad import api
-from omnicad.restricciones import Boceto, auto_restringir, objetos, resolver
+from omnicad.restricciones import Boceto, auto_restringir, boceto3d, objetos, resolver
 from omnicad.restricciones.solver import grados_de_libertad, restricciones_redundantes
 from omnicad.restricciones.boceto import ErrorBoceto, Linea, Texto, intersecciones
 
@@ -542,3 +543,15 @@ def test_h37_un_rectangulo_chico_o_grande_tiene_cinco(lado):
     for tipo, a, o in (("paralela", 0, 2), ("paralela", 1, 3), ("perpendicular", 0, 1), ("perpendicular", 2, 3)):
         b.agregar_restriccion(tipo, [ls[a], ls[o]])
     assert grados_de_libertad(b) == resolver(b, {}).gdl == 5      # posición (2), giro y los dos lados
+
+
+@pytest.mark.parametrize("largo", [1, 100, 3000, 100000])
+def test_h38_punto_sobre_linea_3d(largo):
+    r = random.Random(1)
+    for _ in range(12):
+        b = Boceto()
+        u = [r.uniform(-1, 1) * largo for _ in range(3)]
+        linea = boceto3d.agregar_linea(b, (0, 0, 0), u)
+        punto = boceto3d.agregar_punto(b, tuple(.3 * x + r.uniform(-1, 1) * largo / 100 for x in u), unir=False)
+        boceto3d.agregar_restriccion(b, "coincidente", [punto, linea])
+        assert boceto3d.resolver(b, {}).gdl == 7

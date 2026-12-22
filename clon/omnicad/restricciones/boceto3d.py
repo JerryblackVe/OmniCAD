@@ -776,14 +776,17 @@ def resolver(b, valores, quietas=(), medidas=None):
             if float(np.max(np.abs(r0))) <= _YA_CUMPLE:      # un arrastre solo mueve su grupo: el resto ya cumple
                 if acomodar:
                     continue
-                jac = approx_derivative(r, x[cols], method="2-point", f0=r0)     # el mismo de `least_squares`
             else:
                 sol = least_squares(r, x[cols], method="trf", xtol=1e-14, ftol=1e-14, gtol=1e-14, max_nfev=2000)
                 if float(np.max(np.abs(r(sol.x)))) > _TOL:
                     return Resultado3D(False, None, "Restricciones o cotas 3D en conflicto.")
-                x[cols], jac = sol.x, sol.jac
-            if not acomodar:
-                gdl -= int(np.linalg.matrix_rank(jac, tol=1e-8))
+                x[cols] = sol.x
+            if not acomodar:                # como `solver._jacobiano_rango` (H38): centradas, y adelante en un quiebre
+                xg = x[cols]
+                h = 1e-5 * max(1.0, float(np.ptp(xg)) / 1e4)
+                adelante, atras = (approx_derivative(r, xg, method="2-point", abs_step=paso) for paso in (h, -h))
+                jac = np.where(np.abs(adelante - atras) < 2e-2, (adelante + atras) / 2, adelante)
+                gdl -= int(np.linalg.matrix_rank(jac, tol=1e-6))
     except ErrorBoceto as e:
         return Resultado3D(False, None, str(e))
     for p, v in puntos(x).items():
