@@ -107,8 +107,8 @@ class PanelPatron(QFrame):
         self.boton_ok.clicked.connect(self.aceptado)
         cancelar = QPushButton("Cancelar")
         cancelar.clicked.connect(self.cancelado)
-        pie.addWidget(self.boton_ok)
         pie.addWidget(cancelar)
+        pie.addWidget(self.boton_ok)                     # UX-6: Aceptar abajo a la derecha
         v.addLayout(pie)
         for w in self.findChildren(QAbstractButton):
             w.setFocusPolicy(Qt.NoFocus)

@@ -76,6 +76,17 @@ def test_h91_un_conflicto_en_3d_no_se_tapa(ventana):
     assert paleta.estado.text().startswith("⚠ ")
 
 
+# ------------------------------------------------------------ H60 y H61
+@pytest.mark.parametrize("herramienta", ["mover", "patron_rectangular", "simetria", "proyectar"])
+def test_h60_aceptar_va_a_la_derecha_de_cancelar(ventana, herramienta):
+    from PySide6.QtWidgets import QPushButton
+    _boceto(ventana)
+    tarjeta = _tarjeta(ventana, herramienta)
+    botones = {b.text(): b for b in tarjeta.findChildren(QPushButton) if b.text() in ("Aceptar", "Cancelar")}
+    assert botones["Cancelar"].mapTo(tarjeta, botones["Cancelar"].rect().center()).x() \
+        < botones["Aceptar"].mapTo(tarjeta, botones["Aceptar"].rect().center()).x()
+
+
 # ------------------------------------------------------------ H91: con puntos sueltos hay dibujo
 def test_h91_con_solo_puntos_o_solo_3d_no_pide_elegir_una_herramienta(ventana):
     from omnicad.restricciones.boceto3d import agregar_punto

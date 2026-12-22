@@ -617,12 +617,12 @@ class TarjetaHerramienta(QFrame):
         h = QHBoxLayout(self.pie)
         h.setContentsMargins(10, 4, 10, 8)
         h.addStretch(1)
-        self.boton_ok = QPushButton("Aceptar", objectName="boton_primario")
-        self.boton_ok.clicked.connect(self.aceptado)
-        h.addWidget(self.boton_ok)
         self.boton_cancelar = QPushButton("Cancelar")
         self.boton_cancelar.clicked.connect(self.cancelado)
         h.addWidget(self.boton_cancelar)
+        self.boton_ok = QPushButton("Aceptar", objectName="boton_primario")     # UX-6: Aceptar abajo a la derecha
+        self.boton_ok.clicked.connect(self.aceptado)
+        h.addWidget(self.boton_ok)
         v.addWidget(self.pie)
         for b in self.findChildren(QAbstractButton):
             b.setFocusPolicy(Qt.NoFocus)
