@@ -183,6 +183,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Plugins › cada uno ve lo suyo y se va limpio:** un plugin ya no puede ver los trabajos largos de otro ni sacar una captura de la ventana con los dibujos de los demás; al desinstalar un plugin se borra su carpeta de trabajo y su perfil de Windows, así uno nuevo con el mismo nombre no hereda nada. Una acción de plugin con condición `visible_si` como función ya carga y se describe a los agentes.
 - **Objetos vectoriales y texto:** abrir un diseño con varios bocetos de vectores o textos ya no arma el panel de cada uno al cargar (en Windows trababa la ventana unos 800 ms); el panel aparece al elegir el primer objeto, como siempre.
 - **Tarjetas › Aceptar con error:** cuando la previa falla (un Agujero con el punto fuera, un Empalme que no entra) el botón Aceptar queda gris en vez de verde sin hacer nada; vuelve a encenderse al corregir el valor.
 - **Plugins › motores nativos aislados entre sí:** cada motor nativo corre confinado en su propio perfil de Windows, así el motor de un plugin no puede leer ni reescribir la carpeta de trabajo de otro; y un plugin que pide los dibujos de la vista recibe solo los suyos, no los de los demás.

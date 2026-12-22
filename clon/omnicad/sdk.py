@@ -9,6 +9,7 @@ import math
 import numbers
 import os
 import re
+import shutil
 import sys
 import threading
 import time
@@ -390,9 +391,17 @@ def eliminar_plugin(nombre):
     if nombre not in plugins_editables():
         raise ValueError("Desactivá el plugin y reiniciá primero")
     _cerrar_anfitrion(nombre)
+    _olvidar_aislamiento(nombre)
     ruta = carpeta_datos() / "plugins" / f"{nombre}.whl"
     sdk_firmas_whl.ruta_firma(ruta).unlink(missing_ok=True)      # P-516: la firma era de esa rueda
     return sdk_paquetes.borrar_o_diferir(ruta)
+
+
+def _olvidar_aislamiento(nombre):
+    """B-1319: un plugin nuevo con el mismo id no hereda la carpeta de trabajo ni el perfil de Windows del anterior."""
+    shutil.rmtree(carpeta_datos() / "plugins_trabajo" / nombre, ignore_errors=True)
+    from . import sdk_contenedor_windows
+    sdk_contenedor_windows.borrar_perfil(nombre)
 
 
 def plugins_instalados():
@@ -1218,6 +1227,8 @@ def _nota_campo(tipo, extras):
 
 
 def _texto_condicion(condicion):
+    if callable(condicion):       # SDK 1.61: la condición es una función del plugin; no se puede mostrar como texto
+        return "lo permiten los demás valores (la decide el plugin)"
     return " y ".join(f"{k} = {v!r}" for k, v in condicion.items())
 
 

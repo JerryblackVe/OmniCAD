@@ -235,7 +235,7 @@ los parámetros de una, con `omnicad tools --json` o `describe_operation`.
 - `sdk.llamar` no va dentro de `ejecutar` de una operación (ver «Reglas de oro»).
 - Un plugin aislado no puede llamar cualquiera: cada herramienta está en una lista blanca (`clon/omnicad/api/permisos_plugin.py`) como «lee»
   (mira el documento), «cambia» (cambia el documento), «archivos» (lee o escribe archivos de la persona: pide además ese permiso) o «nunca»
-  (otras pestañas, otros plugins, preferencias, asistente, `execute_code`, `run_checks`…). Una herramienta nueva sin clasificar se niega.
+  (otras pestañas, otros plugins, preferencias, asistente, `execute_code`, `run_checks`, `capture_viewport`: su imagen trae los dibujos de los demás plugins, usá `get_viewport_image`…). Una herramienta nueva sin clasificar se niega.
   Pasos que traen un archivo (`run_operation`/`edit_feature`/`apply_recipe` con una derivación, `bake_graph` con una ruta, una fuente por ruta en
   `add_text`) piden también «archivos». `get_recipe` y `apply_recipe` solo traen y aplican los datos del propio plugin (los de otro son de su permiso
   «datos»), y `clear_plugin_overlays` solo borra los dibujos del propio plugin. Las herramientas de un plugin que declaraste con `plugin.requiere`
@@ -1299,6 +1299,8 @@ def contar(trabajo, v):
 - Para un agente: `get_plugin_job` (sin `job`, la lista; con `job`, `state` = `running`, `done`, `cancelled` o `failed`,
   `progress`, `text` y, si terminó, `result`) y `cancel_plugin_job`. Quitar o recargar el plugin corta sus trabajos.
 - Lo que aplica el resultado: una acción que llame `sdk.llamar(sesion, "get_plugin_job", {"job": ...})`.
+  Un plugin aislado ve solo los trabajos que empiezan con su id («mi_id:3»): los de otro plugin no figuran en la lista y
+  consultarlos da «No hay un trabajo».
 - Ejemplo: `clon/tests/plugins_prueba/trabajo_largo` (test: `test_sdk_trabajos.py`).
 - Límite honesto: el trabajo no ve el diseño ni usa `sdk.llamar`; lo que necesite del diseño entra por los campos de la tarjeta.
 

@@ -902,6 +902,9 @@ class Anfitrion:
         if nombre == "clear_plugin_overlays" and (args or {}).get("plugin") != self._id():
             self.denegados.append(nombre)       # borrar los dibujos de otro plugin (o de todos) no es de este plugin
             raise PermisoDenegado(f"«{nombre}» solo borra los dibujos de este plugin: pasá plugin=\"{self._id()}\"")
+        if nombre == "get_plugin_job" and (args or {}).get("job") is not None and not self._es_suyo(args["job"]):
+            from .api.errores import error       # B-1580: un trabajo de otro plugin se ve igual que uno que no existe
+            raise error("NOT_FOUND", f"No hay un trabajo «{args['job']}».", "get_plugin_job sin job lista los trabajos.")
         if nombre == "apply_recipe":
             args = self._receta_sin_datos_ajenos(sesion, args)
         if nombre == "show_field_mesh":       # B-1326 (N2): la capa es de este plugin; otro con el mismo nombre no la pisa
@@ -917,7 +920,13 @@ class Anfitrion:
             propias = (f"plugin_{self._id()}__", f"field_mesh_{self._id()}__")
             from .api.herramientas_inferencia import CAPA   # la que deja `infer_sketch_snap` (show) es de quien la pide
             resultado["layers"] = [c for c in resultado.get("layers", []) if c["name"].startswith(propias) or c["name"] == CAPA]
+        if nombre == "get_plugin_job" and isinstance(resultado, dict) and "jobs" in resultado:     # B-1580: solo los suyos
+            resultado["jobs"] = [j for j in resultado["jobs"] if self._es_suyo(j.get("job"))]
         return self._enc(resultado)
+
+    def _es_suyo(self, job):
+        """Los trabajos de un plugin se llaman «<id del plugin>:<n>» (`sdk_trabajos`)."""
+        return isinstance(job, str) and job.startswith(f"{self._id()}:")
 
     def _declarada(self, nombre):
         """`plugin_<id>__<herramienta>` que este plugin declaró con `requiere` (la comprobación del otro plugin es otro pedido)."""
