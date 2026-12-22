@@ -89,3 +89,38 @@ def test_borrar_perfil_quita_el_pedido_y_solo_ese(monkeypatch):
 def test_borrar_perfil_fuera_de_windows_no_hace_nada(monkeypatch):
     monkeypatch.setattr(contenedor, "_api", lambda: pytest.fail("no es Windows"))
     contenedor.borrar_perfil("uno")
+
+
+# ---------------------------------------------------------------- B-1585: sin aislamiento en Linux, no en silencio
+
+@pytest.mark.skipif(sys.platform != "linux", reason="el aislamiento por namespaces es de Linux")
+def test_un_sondeo_que_falla_dice_el_motivo_y_se_repite(monkeypatch, tmp_path):
+    """Un fallo suelto del sondeo no apaga el aislamiento de todos los plugins hasta cerrar la app (antes quedaba en caché)."""
+    from omnicad import sdk_aislamiento_nativo as aislamiento, sdk_proceso
+    monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path)
+    monkeypatch.setattr(sdk_proceso, "_SONDEOS_LINUX", {})
+    monkeypatch.setattr(aislamiento, "envolver_python", lambda *a: ["true"])
+    salidas = [SimpleNamespace(returncode=1, stderr=b"unshare: Operation not permitted\n"),
+               SimpleNamespace(returncode=0, stderr=b"")]
+    monkeypatch.setattr(sdk_proceso.subprocess, "run", lambda *a, **kw: salidas.pop(0))
+    confinar = {"nombre": "x", "ruta": str(tmp_path / "p.whl")}
+    with pytest.raises(OSError, match=r"salió con 1: unshare: Operation not permitted"):
+        sdk_proceso._arranque_linux([sys.executable], confinar)
+    with pytest.raises(OSError, match="salió con 1"):       # dentro del minuto no se vuelve a probar
+        sdk_proceso._arranque_linux([sys.executable], confinar)
+    assert len(salidas) == 1
+    monkeypatch.setattr(sdk_proceso, "_REPETIR_SONDEO_S", -1)
+    sdk_proceso._arranque_linux([sys.executable], confinar)       # ahora sí arranca, y queda recordado
+    monkeypatch.setattr(sdk_proceso, "_REPETIR_SONDEO_S", 60)
+    sdk_proceso._arranque_linux([sys.executable], confinar)
+    assert salidas == []
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="el aislamiento por namespaces es de Linux")
+def test_si_no_se_puede_aislar_el_plugin_corre_y_el_motivo_queda_dicho(monkeypatch):
+    from omnicad import sdk_proceso
+    monkeypatch.setattr(sdk_proceso, "_arranque_linux", lambda *a: (_ for _ in ()).throw(OSError("sin userns")))
+    monkeypatch.setattr(sdk_proceso.subprocess, "Popen", lambda *a, **kw: "proceso")
+    trabajo = sdk_proceso._Trabajo()
+    assert trabajo._crear_posix(["p"], None, {}, {"nombre": "x", "ruta": "r", "red": False, "programas": False}) == "proceso"
+    assert trabajo.confinamiento["backend"] == "none" and trabajo.sin_aislamiento == "sin userns"

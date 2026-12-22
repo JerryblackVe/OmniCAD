@@ -136,7 +136,8 @@ def _arranque_contenedor(argv, confinar):
     return [str(exe), *argv[1:]], trabajo, entorno, lecturas
 
 
-_SONDEOS_LINUX = {}
+_SONDEOS_LINUX = {}        # (intérprete, código) → True si arrancó adentro; si falló, (momento, motivo)
+_REPETIR_SONDEO_S = 60     # un fallo suelto (carga, tiempo) no apaga el aislamiento de todos los plugins hasta cerrar la app
 
 
 def _arranque_linux(argv, confinar):
@@ -161,16 +162,24 @@ def _arranque_linux(argv, confinar):
     trabajo.mkdir(parents=True, exist_ok=True)
     comando = [str(exe), *argv[1:]]
     clave = (str(exe), str(codigo))
-    if clave not in _SONDEOS_LINUX:
+    previo = _SONDEOS_LINUX.get(clave)
+    if previo is not True and (previo is None or time.monotonic() - previo[0] > _REPETIR_SONDEO_S):
         sondeo = [comando[0], "--sondeo-anfitrion"] if frozen else [comando[0], "-c", "import omnicad.sdk_anfitrion"]   # B-1328
         prueba = aislamiento.envolver_python(trabajo, sondeo,
                                              [str(p) for p in lecturas], pythonpath)
+        motivo = None       # B-1585: el motivo llega al registro y a get_plugin_permissions; no se calla
         try:
-            _SONDEOS_LINUX[clave] = subprocess.run(prueba, capture_output=True, timeout=30).returncode == 0
-        except (OSError, subprocess.SubprocessError):
-            _SONDEOS_LINUX[clave] = False
-    if not _SONDEOS_LINUX[clave]:
-        raise OSError("el intérprete no arranca dentro del aislamiento")
+            r = subprocess.run(prueba, capture_output=True, timeout=30)
+            if r.returncode:
+                ultima = (r.stderr.decode("utf-8", "replace").strip().splitlines() or ["sin mensaje"])[-1]
+                motivo = f"salió con {r.returncode}: {ultima[:200]}"
+        except subprocess.TimeoutExpired:
+            motivo = "tardó más de 30 s"
+        except (OSError, subprocess.SubprocessError) as exc:
+            motivo = str(exc)[:200]
+        previo = _SONDEOS_LINUX[clave] = True if motivo is None else (time.monotonic(), motivo)
+    if previo is not True:
+        raise OSError(f"el intérprete no arranca dentro del aislamiento ({previo[1]})")
     # Después del sondeo: este dejó `.aislamiento` en la carpeta y el lanzador exige su raíz vacía (B-1294).
     envuelto = aislamiento.envolver_python(trabajo, comando, [str(p) for p in lecturas], pythonpath)
     return envuelto, trabajo
@@ -224,11 +233,13 @@ class _Trabajo:
         self.job = None
         self.grupo = None                              # B-1311: grupo de procesos del plugin (Linux y macOS), hasta matarlo
         self.confinamiento = dict(_SIN_CONFINAR)       # lo que el sistema operativo SÍ le impone a este plugin (P-521)
+        self.sin_aislamiento = None                    # B-1585: por qué esta máquina no pudo aislarlo (Linux), si no pudo
 
     def lanzar(self, argv, cwd, env, confinar=None):
         """`confinar`: {"nombre", "ruta", "red", "programas"} de un plugin .whl; sin él, como antes (sin confinar)."""
         self.cerrar()                                  # B-1314: el objeto de trabajo del arranque anterior no queda abierto
         self.confinamiento = dict(_SIN_CONFINAR)
+        self.sin_aislamiento = None
         if sys.platform != "win32":
             if self.grupo:                             # B-1324: el plugin terminó solo y se relanza: el nieto del arranque anterior se mata
                 with _ignorar():
@@ -285,6 +296,7 @@ class _Trabajo:
                                       "programs": "enforced"}
                 return proceso
             except OSError as exc:                     # esta máquina no puede aislar: el plugin carga igual y se dice
+                self.sin_aislamiento = str(exc)
                 _LOG.warning("Plugin %s: sin aislamiento del sistema (%s)", confinar["nombre"], exc)
         if confinar:
             self.confinamiento = {"backend": "none", "files": "not_enforced",
