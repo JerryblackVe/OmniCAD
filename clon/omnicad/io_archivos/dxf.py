@@ -21,7 +21,10 @@ MTEXT se convierten. Los bloques (INSERT y DIMENSION) se expanden; las unidades 
 """
 import math
 import re
+from bisect import bisect_right
 from pathlib import Path
+
+from .topes_2d import TOPE_ANIDADO, TOPE_DXF, TOPE_TRAMOS, Cuenta, tramos
 
 
 class ErrorDXF(ValueError):
@@ -529,8 +532,8 @@ def _texto_dxf(t):
 def _texto_mtext(t):
     t = _UNICODE.sub(lambda m: chr(int(m.group(1), 16)), t)
     t = t.replace("\\P", "\n").replace("\\~", " ")
-    t = re.sub(r"\\S([^^/#;]*)[\^/#]([^;]*);", r"\1/\2", t)
-    t = re.sub(r"\\[ACFHQTWfacfhqtwp][^;]*;", "", t)
+    t = re.sub(r"\\S([^^/#;\\]*)[\^/#]([^;\\]*);", r"\1/\2", t)
+    t = re.sub(r"\\[ACFHQTWfacfhqtwp][^;\\]*;", "", t)
     t = re.sub(r"\\[LlOoKkNX]", "", t)
     t = t.replace("{", "").replace("}", "").replace("\\\\", "\\")
     return _texto_dxf(t)
@@ -566,12 +569,14 @@ def _polilinea_con_bulges(vertices, cerrada):
         if cerrada and k == len(tramos) - 1:
             nuevos = nuevos[:-1]      # el último vuelve al primero: no se repite
         pts += nuevos
+        if len(pts) > TOPE_TRAMOS:
+            raise Cuenta(ErrorDXF, "DXF").demasiados_tramos()
     return ("polilinea", pts, cerrada)
 
 
 def _de_boor(grado, nudos, ctrl, u):
     """Punto de la B-spline (coordenadas homogéneas) en u: algoritmo de De Boor."""
-    k = len(ctrl) - 1
+    k = max(grado, min(bisect_right(nudos, u) - 1, len(ctrl) - 1))   # sin recorrer todos los nudos por punto
     while k > grado and not (nudos[k] <= u and nudos[k] < nudos[k + 1]):
         k -= 1
     d = [list(ctrl[j + k - grado]) for j in range(grado + 1)]
@@ -597,6 +602,10 @@ def _spline(datos):
         homog = [(x * w, y * w, w) for (x, y), w in zip(ctrl, pesos, strict=True)]
         u0, u1 = nudos[grado], nudos[len(ctrl)]
         n = max(16, 8 * len(ctrl))
+        if grado > 25:                                    # De Boor es cuadrático en el grado (AutoCAD llega a 11)
+            raise ErrorDXF(f"El DXF tiene una spline de grado {grado}: el máximo es 25.")
+        if n >= TOPE_TRAMOS:
+            raise Cuenta(ErrorDXF, "DXF").demasiados_tramos()
         pts = []
         for k in range(n + 1):
             x, y, w = _de_boor(grado, nudos, homog, u0 + (u1 - u0) * k / n)
@@ -615,8 +624,7 @@ def _elipse(datos):
     t0, t1 = _f(datos, 41, 0.0), _f(datos, 42, 2 * math.pi)
     resto = (t1 - t0) % (2 * math.pi)
     completa = resto < 1e-5 or 2 * math.pi - resto < 1e-5     # los parámetros llegan redondeados
-    if completa:
-        t1 = t0 + 2 * math.pi
+    t1 = t0 + (2 * math.pi if completa else resto)           # nunca más de una vuelta de muestras
     pts = _puntos_elipse(c, m, razon, t0, t1, _f(datos, 230, 1.0))
     return ("polilinea", pts[:-1] if completa else pts, completa)
 
@@ -668,8 +676,46 @@ def _ocs(prim, datos):
     return _espejar_x(prim) if _f(datos, 230, 1.0) < -0.5 else prim
 
 
-def _convertir(tipo, datos, extra, bloques, profundidad):
-    """Una entidad DXF → lista de primitivas."""
+def _convertir(tipo, datos, extra, bloques, cuenta, cadena=()):
+    """Una entidad DXF → lista de primitivas, contando mientras se expanden los bloques (`cadena`: los abiertos)."""
+    cuenta.gastar(trabajo=100 + sum(len(v) for d in (datos, *extra) for _c, v in d))
+    if tipo not in ("INSERT", "DIMENSION"):
+        salida = _hoja(tipo, datos, extra)
+        cuenta.gastar(tramos=sum(map(tramos, salida)))
+        return salida
+    nombre = _s(datos, 2)
+    if nombre in cadena:
+        raise ErrorDXF(f"El bloque «{nombre[:40]}» del DXF se incluye a sí mismo.")
+    if nombre not in bloques:
+        return []
+    if len(cadena) >= TOPE_ANIDADO:
+        raise ErrorDXF(f"El DXF tiene más de {TOPE_ANIDADO} niveles de bloques uno dentro de otro.")
+    base, contenido = bloques[nombre]
+    geometria = []
+    for t, d, e in contenido:
+        geometria += _convertir(t, d, e, bloques, cuenta, cadena + (nombre,))
+    if tipo == "DIMENSION":      # el bloque de la cota ya está en coordenadas del mundo
+        return geometria
+    sx, sy = _f(datos, 41, 1.0), _f(datos, 42, 1.0)
+    rot = math.radians(_f(datos, 50, 0.0))
+    ins = (_f(datos, 10), _f(datos, 20))
+    cr, sr = math.cos(rot), math.sin(rot)
+
+    def f(p):
+        x, y = (p[0] - base[0]) * sx, (p[1] - base[1]) * sy
+        return (ins[0] + x * cr - y * sr, ins[1] + x * sr + y * cr)
+
+    uniforme = abs(abs(sx) - abs(sy)) < 1e-9
+    salida = []
+    for g in geometria:
+        t = _ocs(_transformar(g, f, abs(sx) if uniforme else None, sx * sy < 0), datos)
+        cuenta.gastar(tramos=tramos(t) - tramos(g))    # escala desigual: un círculo pasa a ser muchos tramos
+        salida.append(t)
+    return salida
+
+
+def _hoja(tipo, datos, extra):
+    """Una entidad que no es un bloque → lista de primitivas."""
     if tipo == "LINE":
         return [("linea", (_f(datos, 10), _f(datos, 20)), (_f(datos, 11), _f(datos, 21)))]
     if tipo == "CIRCLE":
@@ -714,28 +760,6 @@ def _convertir(tipo, datos, extra, bloques, profundidad):
         orden = p if tipo == "3DFACE" else [p[0], p[1], p[3], p[2]]   # SOLID se recorre 1-2-4-3
         unicos = [q for k, q in enumerate(orden) if q not in orden[:k]]
         return [_ocs(("polilinea", unicos, True), datos)] if len(unicos) >= 2 else []
-    if tipo in ("INSERT", "DIMENSION"):
-        nombre = _s(datos, 2)
-        if nombre not in bloques or profundidad > 8:
-            return []
-        base, contenido = bloques[nombre]
-        geometria = []
-        for t, d, e in contenido:
-            geometria += _convertir(t, d, e, bloques, profundidad + 1)
-        if tipo == "DIMENSION":      # el bloque de la cota ya está en coordenadas del mundo
-            return geometria
-        sx, sy = _f(datos, 41, 1.0), _f(datos, 42, 1.0)
-        rot = math.radians(_f(datos, 50, 0.0))
-        ins = (_f(datos, 10), _f(datos, 20))
-        cr, sr = math.cos(rot), math.sin(rot)
-
-        def f(p):
-            x, y = (p[0] - base[0]) * sx, (p[1] - base[1]) * sy
-            return (ins[0] + x * cr - y * sr, ins[1] + x * sr + y * cr)
-
-        uniforme = abs(abs(sx) - abs(sy)) < 1e-9
-        salida = [_transformar(g, f, abs(sx) if uniforme else None, sx * sy < 0) for g in geometria]
-        return [_ocs(g, datos) for g in salida]
     return []
 
 
@@ -821,15 +845,21 @@ def leer_dxf_texto(texto, con_capas=False, a_mm=True):
         entidades.append((_s(datos, 8, "0"), tipo, datos, extra))
     k = _UNIDADES.get(unidades, 1.0) if a_mm else 1.0
     salida = []
-    for capa, tipo, datos, extra in entidades:
-        if int(_f(datos, 67, 0)):      # entidades del espacio papel: no son el dibujo del modelo
-            continue
-        for p in _convertir(tipo, datos, extra, bloques, 0):
-            if k != 1.0:
-                p = _transformar(p, lambda q, k=k: (q[0] * k, q[1] * k), k, False)
-            if p[0] == "texto":
-                p = ("texto", (float(p[1][0]), float(p[1][1])), float(p[2]), p[3])
-            salida.append((_texto_dxf(capa), p) if con_capas else p)
+    cuenta = Cuenta(ErrorDXF, "DXF")
+    try:
+        for capa, tipo, datos, extra in entidades:
+            if int(_f(datos, 67, 0)):      # entidades del espacio papel: no son el dibujo del modelo
+                continue
+            for p in _convertir(tipo, datos, extra, bloques, cuenta):
+                if k != 1.0:
+                    p = _transformar(p, lambda q, k=k: (q[0] * k, q[1] * k), k, False)
+                if p[0] == "texto":
+                    p = ("texto", (float(p[1][0]), float(p[1][1])), float(p[2]), p[3])
+                salida.append((_texto_dxf(capa), p) if con_capas else p)
+    except ErrorDXF:
+        raise
+    except (ValueError, IndexError, OverflowError, ZeroDivisionError) as e:
+        raise ErrorDXF(f"El DXF tiene geometría que no es válida: {e}") from e
     _exigir_coordenadas_validas([p for _c, p in salida] if con_capas else salida)
     return salida
 
@@ -838,6 +868,8 @@ def leer_dxf(ruta, con_capas=False, a_mm=True):
     """Lee la geometría 2D de un DXF ASCII (cualquier versión): lista de primitivas, o de pares
     (capa, primitiva) con con_capas=True. Con a_mm=True convierte según $INSUNITS (pulgadas, cm, m…).
     Ignora la Z, el espacio papel y las entidades sin equivalente 2D (HATCH, IMAGE, 3DSOLID…)."""
+    if Path(ruta).stat().st_size > TOPE_DXF:
+        raise ErrorDXF(f"El DXF supera el límite de {TOPE_DXF >> 20} MB.")
     datos = Path(ruta).read_bytes()
     if datos.startswith(b"AutoCAD Binary DXF"):
         raise ErrorDXF("El DXF es binario: guardalo como DXF ASCII para importarlo.")

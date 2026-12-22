@@ -17,10 +17,11 @@ from pathlib import Path
 
 import numpy as np
 
+from .topes_2d import TOPE_SVG, Cuenta, tramos
+
 PX_MM = 25.4 / 96.0          # 96 px por pulgada (CSS)
 _UNIDADES = {"mm": 1.0, "cm": 10.0, "in": 25.4, "pt": 25.4 / 72, "pc": 25.4 / 6, "px": PX_MM, "": PX_MM,
              "em": 16 * PX_MM, "ex": 8 * PX_MM}     # em/ex: la letra de 16 px que da por defecto un navegador (B-522)
-TOPE_SVG = 20 * 1024 * 1024
 
 
 class PrimitivasSVG(list):
@@ -47,7 +48,7 @@ def _longitud(texto):
 def _matriz(transform):
     """Matriz 3x3 de un atributo transform de SVG."""
     m = np.identity(3)
-    for nombre, args in re.findall(r"(\w+)\s*\(([^)]*)\)", transform or ""):
+    for nombre, args in re.findall(r"\b(\w+)\s*\(([^()]*)\)", transform or ""):
         v = [float(x) for x in re.findall(r"[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?", args)]
         t = np.identity(3)
         if nombre == "matrix" and len(v) == 6:
@@ -311,11 +312,13 @@ def _recorrer(ruta, con_formas=False):
         base = np.array([[sx, 0, tx], [0, -sy, h - ty], [0, 0, 1.0]])
     salida = []
     numero_forma = 0
+    cuenta = Cuenta(ErrorSVG, "SVG")
 
     def visitar(nodo, m, capa, heredado, profundidad=0):
         nonlocal numero_forma
         if profundidad > 40:
             raise ErrorSVG("El SVG supera 40 niveles de grupos o referencias use.")
+        cuenta.gastar(trabajo=100 + len(nodo) + sum(map(len, nodo.attrib.values())))
         est = _estilo(nodo)
         if est.get("display") == "none" or est.get("visibility") in ("hidden", "collapse"):
             return
@@ -380,6 +383,7 @@ def _recorrer(ruta, con_formas=False):
         if relleno_transparente and not trazo_visible:
             prims = []
         for p in prims:
+            cuenta.gastar(tramos=tramos(p))
             sentido = (p[7] if len(p) == 8 else 1) * (1 if np.linalg.det(m[:2, :2]) > 0 else -1) \
                 if p[0] == "arco_elipse" else 1
             sumar(_transformar(p, m), sentido)
@@ -389,6 +393,8 @@ def _recorrer(ruta, con_formas=False):
 
     try:
         visitar(raiz, base, (), (None, None, "nonzero", 1.0, 1.0, 1.0))
+    except ErrorSVG:
+        raise
     except (ValueError, IndexError, OverflowError, ZeroDivisionError) as e:
         raise ErrorSVG(f"El SVG contiene geometría o una transformación inválida: {e}") from e
     return salida

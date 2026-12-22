@@ -3,6 +3,8 @@
 
 El boceto de base es el del reporte: un rectángulo de 40×20 con una cota de 80 en el lado de abajo, o sea que la
 geometría guardada (40 de ancho) ya no es la resuelta (80). Cada familia de herramientas tiene un caso acá."""
+import time
+
 import pytest
 
 from omnicad import api
@@ -148,3 +150,105 @@ def test_en_conflicto_se_trabaja_como_antes_sin_perder_geometria():
     ahora = {e["id"]: (e["start"], e["end"]) for e in _boceto(ok)["entities"]}
     assert all(ahora[i][0] == pytest.approx(a, abs=1e-6) and ahora[i][1] == pytest.approx(b, abs=1e-6) for i, a, b in antes[:4])
     assert {i for i, _a, _b in antes} <= set(ahora)
+
+
+# ---------------------------------------------------------------- H10: un archivo chiquito no cuelga la app
+def _dxf(entidades="", bloques="", cabecera=""):
+    partes = [("HEADER", cabecera), ("BLOCKS", bloques), ("ENTITIES", entidades)]
+    return "".join(f"0\nSECTION\n2\n{n}\n{c}0\nENDSEC\n" for n, c in partes) + "0\nEOF\n"
+
+
+def _ent(tipo, *pares):
+    return f"0\n{tipo}\n" + "".join(f"{c}\n{v}\n" for c, v in pares)
+
+
+def _bloque(nombre, *entidades, banderas=0):
+    return _ent("BLOCK", (2, nombre), (70, banderas), (10, 0), (20, 0)) + "".join(entidades) + _ent("ENDBLK")
+
+
+def _cascada_dxf(hoja, niveles=9, veces=10):
+    """B0 tiene `hoja`; cada bloque siguiente inserta `veces` al anterior: veces**niveles copias en pocos KB."""
+    bloques = _bloque("B0", hoja)
+    for k in range(1, niveles + 1):
+        bloques += _bloque(f"B{k}", *[_ent("INSERT", (2, f"B{k - 1}"))] * veces)
+    return _dxf(_ent("INSERT", (2, f"B{niveles}")), bloques)
+
+
+def _cascada_svg(hoja, niveles=9, veces=10):
+    cuerpo = f'<g id="a0">{hoja}</g>'
+    for k in range(1, niveles + 1):
+        cuerpo += f'<g id="a{k}">' + f'<use href="#a{k - 1}"/>' * veces + "</g>"
+    return f'<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm" viewBox="0 0 10 10">{cuerpo}</svg>'
+
+
+def _rechazo(tmp_path, nombre, contenido, parte):
+    """Lo inserta por la API: tiene que fallar con un renglón que diga `parte` y sin tocar el documento."""
+    ruta = tmp_path / nombre
+    ruta.write_text(contenido, encoding="utf-8")
+    s = api.Sesion()
+    inicio = time.perf_counter()
+    r = api.llamar(s, f"insert_{ruta.suffix[1:]}", {"path": str(ruta), "plane": "XY"})
+    assert not r["ok"] and parte in r["mensaje"] and "\n" not in r["mensaje"], r
+    assert not s.doc.operaciones
+    assert time.perf_counter() - inicio < 30            # "pocos segundos" con margen para el servidor cargado
+
+
+_LINEA = _ent("LINE", (10, 0), (20, 0), (11, 1), (21, 0))
+_NADA = _ent("LINE_QUE_NO_EXISTE", (10, 0))
+
+
+@pytest.mark.parametrize("contenido, parte", [
+    (_dxf(_ent("INSERT", (2, "A")), _bloque("A", _LINEA, *[_ent("INSERT", (2, "A"))] * 10)), "se incluye a sí mismo"),
+    (_dxf(_ent("INSERT", (2, "A")), _bloque("A", _ent("INSERT", (2, "B"))) + _bloque("B", _ent("INSERT", (2, "A")))),
+     "se incluye a sí mismo"),
+    (_cascada_dxf(_LINEA), "tramos"),
+    (_cascada_dxf(_NADA), "se multiplica"),
+    (_cascada_dxf(_LINEA, niveles=40, veces=1), "32 niveles"),
+    (_dxf(_ent("SPLINE", (71, 4000), *[(40, k) for k in range(8001)], *[(10, k) for k in range(4000)],
+               *[(20, k) for k in range(4000)])), "grado 4000"),
+    (_dxf(_ent("SPLINE", (71, 3), *[(40, k) for k in range(20004)], *[(10, k) for k in range(20000)],
+               *[(20, k) for k in range(20000)])), "tramos"),
+    (_dxf(_ent("LWPOLYLINE", *[p for k in range(3000) for p in ((10, k), (20, k % 2), (42, 1))])), "tramos"),
+])
+def test_h10_dxf_que_se_multiplica_da_error(tmp_path, contenido, parte):
+    _rechazo(tmp_path, "bomba.dxf", contenido, parte)
+
+
+@pytest.mark.parametrize("contenido, parte", [
+    (_cascada_svg('<path d="M0 0 L1 1"/>'), "tramos"),
+    (_cascada_svg(""), "se multiplica"),
+    (_cascada_svg('<path d="' + "M0 0 " * 20000 + '"/>', niveles=4), "se multiplica"),
+    (_cascada_svg('<g><g id="x"><use href="#x"/></g></g>'), "niveles"),
+])
+def test_h10_svg_que_se_multiplica_da_error(tmp_path, contenido, parte):
+    _rechazo(tmp_path, "bomba.svg", contenido, parte)
+
+
+def test_h10_el_dxf_tiene_tope_de_tamano(tmp_path, monkeypatch):
+    from omnicad.io_archivos import dxf
+    monkeypatch.setattr(dxf, "TOPE_DXF", 100)
+    _rechazo(tmp_path, "grande.dxf", _dxf(_LINEA * 20), "límite")
+
+
+def test_h10_miles_de_piezas_repetidas_entran(tmp_path):
+    from omnicad.io_archivos.dxf import leer_dxf
+    from omnicad.io_archivos.svg import leer_svg
+    (tmp_path / "a.dxf").write_text(_cascada_dxf(_LINEA, niveles=4, veces=10), encoding="utf-8")
+    (tmp_path / "a.svg").write_text(_cascada_svg('<line x2="1"/>', niveles=3, veces=10), encoding="utf-8")
+    assert len(leer_dxf(tmp_path / "a.dxf")) == 10_000
+    assert len(leer_svg(tmp_path / "a.svg")) == 1111           # a0…a3 también se dibujan donde están
+
+
+def test_h10_textos_y_atributos_tramposos_no_cuelgan(tmp_path):
+    from omnicad.io_archivos.dxf import leer_dxf_texto
+    from omnicad.io_archivos.svg import leer_svg
+    inicio = time.perf_counter()
+    assert leer_dxf_texto(_dxf(_ent("MTEXT", (10, 0), (20, 0), (40, 2), (1, "\\S" * 100_000))))
+    assert leer_dxf_texto(_dxf(_ent("MTEXT", (10, 0), (20, 0), (40, 2), (1, "\\H" * 100_000))))
+    (elipse,) = leer_dxf_texto(_dxf(_ent("ELLIPSE", (11, 5), (21, 0), (40, 0.5), (41, 0), (42, 1e12))))
+    assert len(elipse[1]) <= 73
+    for atributo in ("a(" * 100_000, "a" * 200_000):
+        (tmp_path / "t.svg").write_text(f'<svg xmlns="http://www.w3.org/2000/svg"><line x2="1" transform="{atributo}"/>'
+                                        "</svg>", encoding="utf-8")
+        assert len(leer_svg(tmp_path / "t.svg")) == 1
+    assert time.perf_counter() - inicio < 10
