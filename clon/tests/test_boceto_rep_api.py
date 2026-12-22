@@ -472,6 +472,8 @@ def test_h44_el_spec_cita_el_origen_y_los_ejes():
     g = api.llamar(s, "get_sketch")["result"]
     centro = next(e for e in g["entities"] if e["id"] == r["result"]["handles"]["c"])["center"]
     assert centro == pytest.approx([0, 0], abs=1e-6)
+    assert r["result"]["entities"] == 1                      # el eje citado no cuenta como entidad dibujada
+    assert _spec([{"type": "circle", "center": [1, 1], "radius": 2, "diameter": None}])["ok"]
 
 
 # ---------------------------------------------------------------- H45: vale un punto redondeado como los que da la API
@@ -693,15 +695,16 @@ def test_h50_la_elipse_va_y_vuelve(tmp_path, mayor, menor, angulo):
     _mismos_puntos(ida, vuelta)
 
 
-@pytest.mark.parametrize("corte", [[30, -40, 30, 40], [-40, 5, 40, 5]])
-def test_h50_el_arco_de_elipse_va_y_vuelve(tmp_path, corte):
+@pytest.mark.parametrize("mayor, menor, corte", [(40, 25, [30, -40, 30, 40]), (40, 25, [-50, 5, 50, 5]),
+                                                  (25, 40, [15, -60, 15, 60])])          # el último, invertida
+def test_h50_el_arco_de_elipse_va_y_vuelve(tmp_path, mayor, menor, corte):
     s = api.Sesion()
     r = api.llamar(s, "sketch_from_spec", {"entities": [
-        {"type": "ellipse", "id": "e", "major_radius": 40, "minor_radius": 25, "angle": 15},
+        {"type": "ellipse", "id": "e", "major_radius": mayor, "minor_radius": menor, "angle": 15},
         {"type": "line", "start": corte[:2], "end": corte[2:]}]})
     eid = r["result"]["handles"]["e"]
-    assert api.llamar(s, "trim_sketch_curve", {"entity": eid, "x": -40 * math.cos(math.radians(15)),
-                                               "y": -40 * math.sin(math.radians(15))})["ok"]
+    assert api.llamar(s, "trim_sketch_curve", {"entity": eid, "x": -mayor * math.cos(math.radians(15)),
+                                               "y": -mayor * math.sin(math.radians(15))})["ok"]
     texto, ida, vuelta = _ida_y_vuelta(tmp_path, s)
     assert texto.count("\nELLIPSE\n") == 1 and "arco_elipse" in [p[0] for p in vuelta]
     _mismos_puntos(ida, vuelta)

@@ -2008,8 +2008,8 @@ def _claves_de(e):
 
 
 def _exigir_claves(e, claves, que):
-    for k in e:
-        if k not in claves:
+    for k, v in e.items():
+        if k not in claves and v is not None:               # null = no la dio
             parecidos = cercanos(str(k), list(claves), n=1, cutoff=0.6)
             raise error("INVALID_SPEC", f"{que}: la clave '{k}' no se usa acá. Se espera: {', '.join(claves)}.",
                         *([f"¿Quisiste decir: {parecidos[0]}?"] if parecidos else []))
@@ -2222,7 +2222,8 @@ def _citar(token, alias, b, que):
              "'id.center', en un rectángulo 'id.bottom/right/top/left' (líneas) y 'id.c1..c4' (esquinas), en un "
              "polígono 'id.side1..', 'id.v1..' y 'id.circle', en una elipse 'id.major' y 'id.major_axis/minor_axis', "
              "en una ranura 'id.side1/side2/end1/end2/axis/center1/center2'; un entero cita un id de "
-             "entidad ya existente (origen 0, eje X -1, eje Y -2). Una clave que no corresponde se rechaza. Sin id, la entidad se cita 'e0', 'e1'… según su posición en la lista. plane es un "
+             "entidad ya existente (origen 0, eje X -1, eje Y -2). Una clave que no corresponde se rechaza. "
+             "Sin id, la entidad se cita 'e0', 'e1'… según su posición en la lista. plane es un "
              "plano o una cara plana (selector '>Z' o id de find_faces), con los mismos ejes que create_sketch sobre "
              "esa cara (find_faces da center_uv); con varios cuerpos, body dice en cuál se evalúa el selector. Devuelve "
              "handles (cita → id real), perfiles, estado y plane_frame (origen y ejes del plano). "
@@ -2308,7 +2309,7 @@ def sketch_from_spec(sesion, plane: str = "XY", entities: list[dict] | None = No
     br = boceto_resuelto(sesion, op)
     estado, gdl = estado_solver(br)
     info = {"sketch": _paso(op), "plane": ref, "plane_frame": _info_plano(br.plano) if br is not None else None,
-            "handles": alias, "entities": len(b.curvas), "constraints": len(b.restricciones),
+            "handles": alias, "entities": sum(c > 0 for c in b.curvas), "constraints": len(b.restricciones),
             "dimensions": len(b.cotas), "profiles": None if br is None else len(br.perfiles), "dof": gdl,
             "status": estado}
     if cara:

@@ -19,7 +19,8 @@ Primitivas 2D (mm):
   ('solido', [(x, y), ...])                        triángulo o cuadrilátero relleno (SOLID)
 El lector devuelve las cinco primeras y, para ELLIPSE, las del lector SVG:
   ('elipse', (cx, cy), a, b, giro)  y  ('arco_elipse', (cx, cy), a, b, giro, t0, t1)   (a mayor; radianes)
-Las curvas de polilínea (bulge) pasan a 'arco'; las splines y los sólidos, a polilíneas; MTEXT, a texto. Los bloques (INSERT, con sus filas y columnas, y DIMENSION) se expanden; las unidades
+Las curvas de polilínea (bulge) pasan a 'arco'; las splines y los sólidos, a polilíneas; MTEXT, a texto. Los
+bloques (INSERT, con sus filas y columnas, y DIMENSION) se expanden; las unidades
 ($INSUNITS) pasan a mm. Lo que no tiene equivalente (sombreados, imágenes, puntos…) se cuenta en `.aviso`.
 """
 import math
