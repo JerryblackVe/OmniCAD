@@ -243,3 +243,38 @@ def test_el_boceto_envuelto_viaja_del_calculo_aislado_con_su_mapa():
     p = np.array([[3.0, 2.0], [-7.5, -4.0]])
     assert np.allclose(despues.mapa.a_cara(p), antes.mapa.a_cara(p), atol=1e-12)
     assert despues.mapa.limite_x == pytest.approx(antes.mapa.limite_x)
+
+
+def _px_rojos(lz):
+    """Cuántos píxeles del lienzo (la capa que va ENCIMA del visor) son del rojo de «fuera»."""
+    img = lz.grab().toImage()
+    return sum(1 for x in range(0, img.width(), 2) for y in range(0, img.height(), 2)
+               if (c := img.pixelColor(x, y)).red() > 200 and c.green() < 90 and c.blue() < 90)
+
+
+def test_b1377_el_circulo_que_se_sale_de_la_cara_se_pinta_rojo_en_el_lienzo(ventana):
+    """El lienzo va encima del visor: la capa roja del visor quedaba tapada por el color de la curva (verde si está fija)."""
+    v = ventana
+    _costado(v)
+    mb, lz = v.modo_boceto, v.modo_boceto.lienzo
+    assert lz.mapa is not None and lz.caja_hoja is not None
+    assert lz.aplicar_cambio(lambda: lz.b.agregar_circulo((0, 0), 2))               # cabe: nada en rojo
+    assert lz._tramos_fuera() is None
+    base = _px_rojos(lz)
+    assert lz.aplicar_cambio(lambda: lz.b.agregar_circulo((0, 0), 40))              # Ø80 sobre un cilindro Ø20×60: se sale
+    a, b = lz._tramos_fuera()
+    assert len(a) > 0 and (np.abs(a[:, 1]) > 30 - 1e-3).any()               # hay tramos que pasan del borde (y = ±30 desde el clic)
+    assert _px_rojos(lz) > base
+    mb.cancelar()
+
+
+def test_b1377_un_texto_que_se_sale_de_la_cara_tambien_va_en_rojo(ventana):
+    v = ventana
+    _costado(v)
+    lz = v.modo_boceto.lienzo
+    assert lz.aplicar_cambio(lambda: lz.b.agregar_texto((-5, 0), "OMNI", 4))         # cabe en la hoja
+    assert lz._tramos_fuera() is None
+    assert lz.aplicar_cambio(lambda: lz.b.agregar_texto((-5, 28), "OMNI", 12))       # sube más allá de y = 30
+    a, _ = lz._tramos_fuera()
+    assert len(a) > 0 and a[:, 1].max() > 30
+    v.modo_boceto.cancelar()

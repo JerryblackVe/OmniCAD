@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """BOCETOS-2: editar una cota que deja un boceto de 40 curvas en conflicto casi singular (residuo ~3e-5 mm) bajaba el
 costo ~0,1 % por trozo de Levenberg-Marquardt y daba 846 trozos (124 s) antes de decir «en conflicto». Ahora corta
-tras VENTANA_MESETA trozos sin bajar el 5 %. Hallado por la tortura de bocetos (semilla 106)."""
+cuando a ese ritmo faltan más de TROZOS_PARA_CUMPLIR trozos para cumplir, y el afinado de B-658 no se repite si no baja el
+error a la mitad (B-1411: de 135 trozos y 18 s a ~33 y 5 s). Hallado por la tortura de bocetos (semilla 106)."""
 import json
 from pathlib import Path
 
@@ -35,4 +36,4 @@ def test_conflicto_casi_singular_corta_en_pocos_trozos(monkeypatch):
     nombre, args = datos["llamada"]
     r = api.llamar(s, nombre, args)
     assert not r["ok"] and r["error_kind"] == "SKETCH_OVERCONSTRAINED", r
-    assert len(trozos) < 400, f"{len(trozos)} trozos (antes de BOCETOS-2: 846)"
+    assert len(trozos) < 80, f"{len(trozos)} trozos (antes de BOCETOS-2: 846; con BOCETOS-2: 135)"

@@ -353,6 +353,16 @@ def partir_segmentos(a, b, paso, con_indice=False):
     return (*partido, idx) if con_indice else partido
 
 
+def fuera_de_caja(a, b, caja):
+    """Máscara (n,) de los tramos de la hoja `a`→`b` (n, 2) con algún extremo fuera de `caja` = (x0, x1, y0, y1): lo que el dibujo
+    pone fuera de la cara (rojo, UX-9)."""
+    x0, x1, y0, y1 = caja
+    fuera = np.zeros(len(a), bool)
+    for p in (a, b):
+        fuera |= (p[:, 0] < x0 - 1e-6) | (p[:, 0] > x1 + 1e-6) | (p[:, 1] < y0 - 1e-6) | (p[:, 1] > y1 + 1e-6)
+    return fuera
+
+
 def densificar(puntos, paso):
     """La polilínea (n, 2) de la hoja con cada tramo partido en pedazos de `paso` mm como mucho (`partir_segmentos`)."""
     p = np.asarray(puntos, float)

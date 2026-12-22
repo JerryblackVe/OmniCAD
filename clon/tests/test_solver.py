@@ -230,3 +230,45 @@ def test_b786_cota_de_angulo_grande_conserva_el_largo():
         assert b.medir_cota("angulo", [l1, l2]) == pytest.approx(v, abs=1e-4)
         for ln in (l1, l2):
             assert math.dist(b.coords(b.curvas[ln].p1), b.coords(b.curvas[ln].p2)) == pytest.approx(50, abs=0.5)
+
+
+def test_b1412_la_pasada_previa_de_una_cota_de_angulo_es_rapida_con_muchas_incognitas():
+    """Una cadena tensa de 60 líneas (118 incógnitas): la pasada previa de B-786 con diferencias finitas de scipy tardaba ~11 s
+    (con 250 incógnitas, ~100 s); con el jacobiano por colores tarda menos de 2 s y la cota queda exacta."""
+    import time
+    b = Boceto()
+    prev, x, pares = None, 0.0, []
+    for i in range(60):
+        ln = b.agregar_linea((x, 0.2 * (i % 2)), (x + 10, 0.2 * ((i + 1) % 2)))
+        if prev is not None:
+            b.agregar_restriccion("coincidente", [b.curvas[prev].p2, b.curvas[ln].p1])
+            pares.append((prev, ln))
+        prev, x = ln, x + 10
+    b.agregar_restriccion("fijo", [b.curvas[pares[0][0]].p1])
+    b.agregar_restriccion("fijo", [b.curvas[prev].p2])
+    for a, _ in pares:
+        b.agregar_cota("distancia", [a], "10")
+    k = b.agregar_cota("angulo", list(pares[0]), "168")
+    t0 = time.perf_counter()
+    assert resolver(b, {k: 168}).ok
+    assert time.perf_counter() - t0 < 5
+    assert b.medir_cota("angulo", list(pares[0])) == pytest.approx(168, abs=1e-4)
+
+
+def test_b1412_el_jacobiano_con_paso_por_columna_da_lo_mismo_que_con_paso_escalar():
+    """El paso por columna (el relativo de MINPACK) pasa también por el recorte de tangencia, que antes comparaba un escalar."""
+    import numpy as np
+
+    from omnicad.restricciones import solver as S
+    b = Boceto()
+    l1 = b.agregar_linea((0, 0), (10, 0))
+    l2 = b.agregar_linea((10, 0), (14, 7))
+    b.agregar_restriccion("coincidente", [b.curvas[l1].p2, b.curvas[l2].p1])
+    k = b.agregar_cota("angulo", [l1, l2], "60")
+    sis = S._Sistema(b, {k: 60.0}, S._grupos(b)[0], fusionar=True, derivar=True)
+    sis._cinta = None
+    x = sis.x0.copy()
+    esperado = S._jacobiano(sis, x, 1e-7)
+    assert np.allclose(S._jacobiano(sis, x, np.full(len(x), 1e-7)), esperado, atol=1e-9)
+    sis._tramos_tangencia = {0: (x[0] - 1.0, x[0] + 1.0)}          # un tramo con holgura: nada se recorta
+    assert np.allclose(S._jacobiano(sis, x, np.full(len(x), 1e-7)), esperado, atol=1e-9)
