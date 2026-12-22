@@ -79,6 +79,11 @@ class _InsertarArchivo2D(Comando):
             return OpBoceto(ctx.op.id, ctx.op.nombre, ctx.op.suprimida, boceto=boceto, **plano)
         return OpBoceto(ctx.doc.nuevo_id(), self.nombre_nuevo(ctx), boceto=boceto, **plano)
 
+    def previa_lista(self, panel, estado):
+        """H11: lo que el archivo trae y no entra se dice en la tarjeta, no solo en la API."""
+        if aviso := getattr(getattr(self, "_prims", None), "aviso", ""):
+            panel._mostrar(aviso, tipo="aviso")
+
     def nombre_nuevo(self, ctx):
         usados = {o.nombre for o in ctx.doc.operaciones}
         n = 1

@@ -143,6 +143,8 @@ class InsertarEnBoceto(Comando):
         if not ok:
             raise ErrorComando("El dibujo choca con las restricciones.")
         self.agregadas = len(lz.b.curvas) - antes
+        if aviso := getattr(prims, "aviso", ""):
+            ctx.ventana.aviso_flotante(aviso)
         from ...restricciones import objetos
         nuevos = [i for i in objetos.raices(lz.b) if i not in objetos_antes]
         if nuevos:

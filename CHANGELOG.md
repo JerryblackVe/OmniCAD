@@ -191,7 +191,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Voronoi orgánico y celosía de relleno:** la misma pieza da la misma celosía esté donde esté. Al recalcular un proyecto anterior, las celdas pueden quedar repartidas de otra forma.
 - **Vista 3D › tubos y bobinas:** la tapa de un extremo ya no se dibuja al revés.
 - **Ranura de arco:** el ancho que escribís es el que sale, también con anchos grandes; si no entra, el aviso dice el máximo.
-- **Medidas al dibujar:** podés escribir nombres de parámetros; una letra ya no te saca del boceto. Con la caja a la vista, todas las letras van a la caja; para cambiar de herramienta, primero Esc.
+- **Medidas al dibujar:** podés escribir nombres de parámetros; una letra ya no te saca del boceto. Con la caja a la vista, todas las letras van a la caja; para cambiar de herramienta, primero Esc. Un solo Esc cierra la caja y cancela la figura a medias.
 - **Cajas de medida:** ya no traban la herramienta ni pierden lo escrito al hacer clic afuera.
 - **Teclas al arrastrar:** Supr y Ctrl+Z ya no dan error ni deshacen de más.
 - **Qué choca (F5):** funciona también con la herramienta Cota.
@@ -201,8 +201,16 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Espejar:** el desfase de una spline queda del lado correcto.
 - **Boceto por API (agentes):** girar, borrar cotas, dibujar y ubicar cotas parten de lo que se ve; una pieza acotada ya no se deforma.
 - **Cara de desfase:** al achicar un contorno que llega casi en ángulo recto a una pared fija (letras en relieve, por ejemplo) ya no queda una cara finita de más, sin espesor.
+- **Boceto en pulgadas:** las cotas y las cajas de medida muestran y leen pulgadas.
+- **Arco de punto central:** un barrido negativo va para el otro lado y queda como cota; un barrido 0 se rechaza.
+- **Fijar:** lo que se fijó en grupo se suelta de a uno.
+- **Arrastrar puntos:** el punto sigue al mouse sin tirones.
+- **Buscar subrestringidos:** con un conflicto avisa que hay que resolverlo, en vez de «Totalmente restringido».
+- **Splines simétricas:** las manijas se usan sin error y quedan iguales en las dos.
+- **Texto en curva:** al copiarlo junto con su curva, la copia sigue a la curva copiada; sin la curva, queda recto.
+- **Insertar DXF y SVG:** un archivo que se multiplica da un error en vez de colgar la app. El DXF trae filas y columnas de bloques, textos girados y sus unidades, y avisa lo que no puede traer; el SVG trae las esquinas redondeadas.
 - **Patrones de boceto:** mover, girar, escalar o espejar un patrón completo lo mantiene armado; editarlo ya no borra las líneas unidas a las copias y avisa lo que se pierde.
-- **Boceto, Recortar y Partir:** cortan splines cerradas, no mueven los puntos apoyados en la curva y, si la curva tiene Simetría, hacen el corte pedido y la quitan con un aviso. Si algo falla, el boceto queda como estaba.
+- **Boceto, Recortar y Partir:** cortan splines cerradas, no mueven los puntos apoyados en la curva y, si la curva tiene Simetría, hacen el corte pedido y la quitan con un aviso. Si algo falla, el boceto queda como estaba. Junto con Alargar, ven los cruces rasantes y las tangencias con círculos y arcos; Alargar además llega a círculos grandes.
 - **Cota de ángulo:** las líneas giran y conservan su largo.
 - **Tangente:** dos círculos o arcos iguales quedan lado a lado en vez de uno encima del otro.
 - **Extruir con ahusado:** si extruís todos los perfiles con ángulo y después sumás al boceto una figura que cruza esos perfiles, la pieza sigue igual que antes (ya no queda partida en dos sólidos pegados por una arista).

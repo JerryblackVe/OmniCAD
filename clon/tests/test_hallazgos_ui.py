@@ -131,6 +131,30 @@ def test_insertar_dxf_en_el_boceto_y_terminar_cierra_el_panel(v, tmp_path):
     assert v.panel is None
 
 
+@pytest.mark.parametrize("en_boceto", [False, True])
+def test_h11_lo_que_no_entra_del_dxf_se_avisa_en_la_ventana(v, tmp_path, monkeypatch, en_boceto):
+    from omnicad.ui.comando import hit_desde_ref
+    from omnicad.ui.comandos import CATALOGO
+    ruta = tmp_path / "con_punto.dxf"
+    ruta.write_text("0\nSECTION\n2\nENTITIES\n0\nLINE\n10\n0\n20\n0\n11\n30\n21\n0\n"
+                    "0\nPOINT\n10\n1\n20\n1\n0\nENDSEC\n0\nEOF\n")
+    flotantes = []
+    monkeypatch.setattr(v, "aviso_flotante", lambda texto, *a, **k: flotantes.append(texto))
+    valores = {"archivo": str(ruta)}
+    if en_boceto:
+        v.modo_boceto.iniciar(Boceto(), PLANO, {"op": None, "plano": "XY", "marco": None, "cara": None})
+    else:
+        valores["plano"] = [hit_desde_ref({"tipo": "plano", "id": "XY"}, v.doc.estado_final)]
+    panel = v.ejecutar_comando(CATALOGO["insertar_dxf"](), valores=valores)
+    panel._calcular_previa()
+    if en_boceto:
+        panel.aceptar()
+        assert any("1 punto" in t for t in flotantes), flotantes
+    else:
+        assert "1 punto" in panel.mensaje.toolTip() + panel.mensaje.text()
+        panel.cancelar()
+
+
 def test_lienzo_sigue_pidiendo_plano_aunque_haya_un_boceto():
     from omnicad.ui.comandos.insertar import InsertarDXF, InsertarSVG, Lienzo, VectorizarImagen
     from omnicad.ui.comandos.insertar_en_boceto import admite
