@@ -184,3 +184,42 @@ def test_h34_por_la_api():
     r = api.llamar(s, "sketch_fillet", {"sketch": "S", "radius": 20, "entity1": linea, "entity2": arco})
     assert not r["ok"] and "muy grande" in r["mensaje"], r
     assert boceto().a_dict() == antes
+
+
+# ------------------------------------------------------------ H35: la copia desfasada se espeja del lado que corresponde
+@pytest.mark.parametrize("puntos, cerrada", [([(0, 0), (30, 20), (60, 0)], False),
+                                             ([(20, 0), (0, 10), (-20, 0), (0, -10)], True)])
+@pytest.mark.parametrize("ambas", [True, False])          # espejar las dos curvas, o solo la original
+@pytest.mark.parametrize("horizontal", [True, False])
+def test_h35_el_desfase_espejado_queda_del_lado_espejado(puntos, cerrada, ambas, horizontal):
+    b = Boceto()
+    madre = b.agregar_spline(puntos, cerrada=cerrada)
+    copia = b.desfase(madre, 3)[0]
+    assert resolver(b, {max(b.cotas): 3}).ok
+    ids = b.curvas[copia].puntos()
+    j, eje = (0, 7) if horizontal else (1, -4)
+    esperado = [list(b.coords(p)) for p in ids]
+    for q in esperado:
+        q[j] = 2 * eje - q[j]
+    b.reflejar([madre, copia] if ambas else [madre], (7, -4), horizontal)
+    assert resolver(b, {max(b.cotas): 3}).ok
+    assert all(math.dist(b.coords(p), q) < 1e-3 for p, q in zip(b.curvas[copia].puntos(), esperado, strict=True))
+
+
+def test_h35_por_la_api():
+    s = api.Sesion()
+    api.llamar(s, "create_sketch", {"name": "S", "plane": "XY"})
+    boceto = lambda: next(op for op in s.doc.operaciones if op.nombre == "S").boceto
+    r = api.llamar(s, "draw_spline", {"sketch": "S", "points": [[0, 40], [30, 60], [60, 40]]})
+    assert r["ok"], r
+    madre = next(k for k, c in boceto().curvas.items() if c.tipo == "spline")
+    r = api.llamar(s, "offset_sketch_curves", {"sketch": "S", "entity": madre, "distance": 3})
+    assert r["ok"], r
+    copia = max(k for k, c in boceto().curvas.items() if c.tipo == "spline")
+    antes = [boceto().coords(p) for p in boceto().curvas[copia].puntos()]
+    r = api.llamar(s, "transform_sketch", {"sketch": "S", "entities": [madre, copia], "mirror": "vertical"})
+    assert r["ok"], r
+    b = boceto()
+    despues = [b.coords(p) for p in b.curvas[copia].puntos()]
+    eje = (antes[0][1] + despues[0][1]) / 2
+    assert all(math.dist(d, (a[0], 2 * eje - a[1])) < 1e-3 for a, d in zip(antes, despues, strict=True))

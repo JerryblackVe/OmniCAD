@@ -295,6 +295,12 @@ class _Transformar:
             return (2 * cx - q[0], q[1]) if horizontal else (q[0], 2 * cy - q[1])
         pts += self._patrones_siguen(ids, objetos_ids, pts, f)
         self._transformar_puntos(pts, f)
+        # H35: el lado de un desfase es «izquierda o derecha» del recorrido de la madre: en una spline espejada se cruza
+        # (en una elipse o un arco no: se sigue recorriendo en el mismo sentido).
+        for k in (*self.restricciones.values(), *self.cotas.values()):
+            if (k.tipo == "desfase" and k.datos.get("lado") and k.entidades[0] in ids
+                    and isinstance(self.curvas.get(k.entidades[0]), Spline)):
+                k.datos["lado"] = -k.datos["lado"]
         for i in ids:
             c = self.curvas.get(i)
             if isinstance(c, (Arco, ArcoElipse)):
