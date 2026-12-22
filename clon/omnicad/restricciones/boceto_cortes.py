@@ -218,7 +218,9 @@ class _Cortes:
                 del self.cotas[k]
         for k in [k for k, v in self.restricciones.items()
                   if cid in v.entidades and ((v.tipo == "igual" and self.tipo_de(cid) == "linea") or v.tipo == "punto_medio")]:
-            del self.restricciones[k]
+            r = self.restricciones.pop(k)
+            if r.datos.get("punta") and not self._punto_en_uso(r.entidades[0]):      # H71: sin su tapa no mide nada
+                self.puntos.pop(r.entidades[0], None)
 
     def _sin_simetria(self, cid):
         """H18: con las puntas cambiadas, la Simetría promediaba las dos curvas y deshacía el recorte: se quita. Con un

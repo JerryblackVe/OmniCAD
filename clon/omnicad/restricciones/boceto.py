@@ -230,6 +230,9 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
                         del self.objetos[oid]
                         cambio = True
             objetos.invalidar(self)
+        for r in list(self.restricciones.values()):      # H71: la punta de una ranura total no queda sin su tapa
+            if r.datos.get("punta") and r.entidades[1] not in self.curvas and not self._punto_en_uso(r.entidades[0]):
+                self.puntos.pop(r.entidades[0], None)
         vivos = set(self.puntos) | set(self.curvas)
         for c in self.curvas.values():
             if isinstance(c, Texto) and c.camino is not None and c.camino not in self.curvas:

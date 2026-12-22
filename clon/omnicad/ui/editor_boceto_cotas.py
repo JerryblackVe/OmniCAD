@@ -1,5 +1,6 @@
 """LienzoCotasMixin: métodos del lienzo por tema."""
 
+from ..api.herramientas_boceto import puntas_ranura
 from .campo_medida import literal
 from .editor_boceto_comun import (
     ANGULARES,
@@ -790,16 +791,12 @@ class LienzoCotasMixin:
             if lineas:
                 self._angulo_contra_x(lineas[-1], bloqueos)
             centros = [self.b.curvas[k].centro for k in arcos]      # las tapas tienen centro propio; los dos arcos del
-            tapa = next(k for k in arcos if centros.count(self.b.curvas[k].centro) == 1)   # recorrido lo comparten
-            total = h == "ranura_total" and "largo" in texto and bool(lineas)
-            if "ancho" in texto or total:       # el largo total cita al ancho: sin su cota no se puede conservar (H71)
-                ancho = cota("diametro", [tapa], texto.get("ancho") or f"{2 * self.b.radio(tapa):.10g}")
-            if "largo" in texto and lineas:
-                largo = texto["largo"]
-                if total:                           # la cota va entre centros: largo total − la cota del ancho
-                    nombre = self.b.cotas[ancho].nombre = self._nombre_libre()
-                    largo = f"({largo}) - {nombre}"
-                cota("distancia", [lineas[-1]], largo)      # el eje de construcción, entre los centros
+            tapas = [k for k in arcos if centros.count(self.b.curvas[k].centro) == 1]      # recorrido lo comparten
+            if "ancho" in texto:
+                cota("diametro", [tapas[0]], texto["ancho"])
+            if "largo" in texto and lineas:                # centro a centro: el eje; total: de punta a punta (H71)
+                largo_de = puntas_ranura(self.b, tapas) if h == "ranura_total" else [lineas[-1]]
+                cota("distancia", largo_de, texto["largo"])
 
     def _cota_barrido(self, arco, texto, valor):
         """H30: el barrido escrito queda como cota, de ángulo entre dos radios de construcción (no hay cota de arco).
