@@ -959,3 +959,132 @@ def test_h5_un_error_inesperado_deja_el_boceto_como_estaba(ventana, monkeypatch)
     assert lz.b.a_dict() == foto and len(lz.historial) == pasos
     assert [type(e) for e in registrados] == [KeyError]
     assert any("Error inesperado" in m for m in dichos)
+
+
+# ------------------------------------------------------------ H17: al cortar, lo apoyado en la curva pasa a su pedazo
+def _abierta():
+    """Spline de tres puntos y su primitiva."""
+    b = Boceto()
+    s = b.agregar_spline([(0, 0), (30, 20), (60, 0)])
+    return b, s, b.primitivas(s)[0]
+
+
+def _sobre(b, punto):
+    """Curvas en las que `punto` tiene una coincidencia."""
+    return [r.entidades[1] for r in b.restricciones.values() if r.tipo == "coincidente" and r.entidades[0] == punto]
+
+
+def _quieto_en(b, punto, donde):
+    """El solver no mueve `punto` de `donde` y la curva en la que se apoya pasa por ahí."""
+    r = resolver(b, {})
+    assert r.estado == "ok" and b.coords(punto) == pytest.approx(donde, abs=1e-6)
+    for cid in _sobre(b, punto):
+        assert _desvio([donde], [b.primitivas(cid)[0]]) < 1e-6
+
+
+@pytest.mark.parametrize("donde", [0.1, 0.8], ids=["primer pedazo", "segundo pedazo"])
+def test_h17_partir_una_spline_deja_el_punto_donde_estaba(donde):
+    b, s, original = _abierta()
+    q = _en(original, donde)
+    p = b.agregar_punto(*q)
+    b.agregar_restriccion("coincidente", [p, s])
+    b.agregar_linea((30, -10), (30, 40))
+    b.partir(s, _en(original, 0.2))
+    assert len(_sobre(b, p)) == 1
+    _quieto_en(b, p, q)
+
+
+@pytest.mark.parametrize("donde, queda", [(0.1, True), (0.5, False), (0.9, True)])
+def test_h17_recortar_el_medio_reparte_los_puntos_y_suelta_el_del_tramo_quitado(donde, queda):
+    b, s, original = _abierta()
+    q = _en(original, donde)
+    p = b.agregar_punto(*q)
+    b.agregar_restriccion("coincidente", [p, s])
+    b.agregar_linea((15, -10), (15, 40))
+    b.agregar_linea((45, -10), (45, 40))
+    b.recortar(s, _en(original, 0.5))
+    assert len(_sobre(b, p)) == queda
+    _quieto_en(b, p, q)
+    assert _desvio([_en(x, k / 40) for x in _piezas(b) for k in range(41)], [original]) < 1e-6
+
+
+@pytest.mark.parametrize("herramienta", ["partir", "recortar"])
+def test_h17_una_linea_unida_a_un_punto_de_ajuste_sigue_unida_una_sola_vez(herramienta):
+    b = Boceto()
+    s = b.agregar_spline([(0, 0), (15, 10), (30, 20), (45, 10), (60, 0)])
+    ajuste = b.curvas[s].pts[3]
+    b.agregar_linea(ajuste, (50, 40))
+    b.agregar_linea((30, -10), (30, 40))
+    original = b.primitivas(s)[0]
+    getattr(b, herramienta)(s, _en(original, 0.1))
+    assert len(_sobre(b, ajuste)) == 1
+    _quieto_en(b, ajuste, (45, 10))
+
+
+@pytest.mark.parametrize("donde", [0.1, 0.9])
+def test_h17_la_cota_punto_spline_mide_al_pedazo_de_al_lado(donde):
+    b, s, original = _abierta()
+    x, y = _en(original, donde)
+    p = b.agregar_punto(x, y + 8)
+    cota = b.agregar_cota("distancia", [p, s], "d")
+    largo = b.medir(b.cotas[cota])
+    b.agregar_linea((30, -10), (30, 40))
+    b.partir(s, _en(original, 0.2))
+    assert b.medir(b.cotas[cota]) == pytest.approx(largo)
+    assert resolver(b, {cota: largo}).estado == "ok" and b.coords(p) == pytest.approx((x, y + 8), abs=1e-6)
+
+
+def test_h17_en_un_arco_la_coincidencia_pasa_al_tramo_que_tiene_el_punto():
+    b = Boceto()
+    arco = b.agregar_arco_centro((0, 0), (10, 0), (-10, 0))
+    p = b.agregar_punto(-6, 8)
+    b.agregar_restriccion("coincidente", [p, arco])
+    b.agregar_linea((0, -20), (0, 20))
+    b.partir(arco, (6, 8))
+    (cid,) = _sobre(b, p)
+    assert cid != arco
+    _quieto_en(b, p, (-6, 8))
+
+
+def test_h17_en_la_ventana_con_un_ctrl_z(ventana):
+    b, s, original = _abierta()
+    q = _en(original, 0.8)
+    p = b.agregar_punto(*q)
+    b.agregar_restriccion("coincidente", [p, s])
+    b.agregar_linea((30, -10), (30, 40))
+    ventana._iniciar_boceto(b, PLANO, {"op": None, "plano": "XY", "marco": None})
+    lz = ventana.modo_boceto.lienzo
+    lz.resolver()
+    foto = lz.b.a_dict()
+    lz.set_herramienta("partir")
+    lz.agregar_pick(s, _en(original, 0.2))
+    assert lz.b.coords(p) == pytest.approx(q, abs=1e-6) and _sobre(lz.b, p) != [s]
+    lz.deshacer()
+    ahora = lz.b.a_dict()                     # deshacer vuelve a resolver: las coordenadas, con su ruido de 1e-12
+    assert all(ahora[k] == foto[k] for k in ("curvas", "restricciones", "cotas"))
+    assert [(d["x"], d["y"]) for d in ahora["puntos"]] == [pytest.approx((d["x"], d["y"])) for d in foto["puntos"]]
+
+
+@pytest.mark.parametrize("herramienta", ["split_sketch_curve", "trim_sketch_curve"])
+def test_h17_por_api_informa_lo_que_quita(herramienta):
+    s = api.Sesion()
+
+    def ok(nombre, **args):
+        r = api.llamar(s, nombre, args)
+        assert r["ok"], r.get("mensaje")
+        return r["result"]
+
+    original = _abierta()[2]
+    q = _en(original, 0.1)                    # sobre el primer tramo, el que Recortar quita
+    ok("create_sketch", plane="XY", name="S")
+    cid = ok("draw_spline", sketch="S", points=[[0, 0], [30, 20], [60, 0]])["entities"][0]["id"]
+    punto = ok("draw_point", sketch="S", x=q[0], y=q[1])["points"][0]
+    union = ok("add_constraint", sketch="S", type="coincident", entities=[punto, cid])["constraint"]["id"]
+    ok("draw_line", sketch="S", start_x=30, start_y=-10, end_x=30, end_y=40)
+    clic = _en(original, 0.2)
+    if herramienta == "split_sketch_curve":
+        assert "constraints_deleted" not in ok(herramienta, sketch="S", curve=cid, point=list(clic))
+    else:
+        assert union in ok(herramienta, sketch="S", entity=cid, x=clic[0], y=clic[1])["constraints_deleted"]
+    (ahora,) = [(e["x"], e["y"]) for e in ok("get_sketch", sketch="S")["points"] if e["id"] == punto]
+    assert ahora == pytest.approx(q, abs=1e-3)          # get_sketch redondea a 4 decimales

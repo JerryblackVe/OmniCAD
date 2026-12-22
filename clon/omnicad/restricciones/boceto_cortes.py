@@ -150,21 +150,49 @@ class _Cortes:
         except ErrorBoceto:
             pass
 
-    def _atar_extremos_soltados(self, cid, viejos):
+    def _repartir_sobre(self, cid, trozos, original):
+        """H17: lo que se apoyaba en `cid` (un punto coincidente; en una spline, también su cota punto–spline) pasa al
+        pedazo que lo contiene. Si su tramo se quitó, en una línea, un arco, un círculo o una elipse sigue sobre la
+        recta o la curva entera; en una spline se quita: el solver traía el punto, o la curva, hasta otro tramo."""
+        spline = original[0] == "spline"
+        for tabla in ((self.restricciones, self.cotas) if spline else (self.restricciones,)):
+            for k, r in list(tabla.items()):
+                if r.tipo not in ("coincidente", "distancia") or cid not in r.entidades:
+                    continue
+                for p in (e for e in r.entidades if e in self.puntos):
+                    xy = self.coords(p)
+                    d = {i: mas_cercano(self.primitivas(i)[0], xy)[1] for i in trozos}
+                    mejor = min(trozos, key=lambda i: round(d[i], 9))       # a igual distancia queda en `cid`, el primero
+                    if d[mejor] <= mas_cercano(original, xy)[1] + 1e-6:
+                        r.entidades = [mejor if e == cid else e for e in r.entidades]
+                    elif spline:
+                        del tabla[k]
+
+    def _atar_extremos_soltados(self, cid, viejos, trozos=None):
         """P-77: el extremo que `cid` soltó al recortarse o alargarse y que sigue en otra curva (la esquina de un
         rectángulo, el final del arco de una ranura) queda sobre `cid` (su recta o su círculo). Antes quedaba solo
-        ahí: la esquina se corría y el boceto perdía el «totalmente restringido» que Fusion conserva."""
+        ahí: la esquina se corría y el boceto perdía el «totalmente restringido» que Fusion conserva.
+        `trozos`: los pedazos de una spline cortada (H17): el punto va al que lo contiene, y si su tramo se quitó queda
+        libre (una spline no tiene recta ni círculo portador)."""
         if cid not in self.curvas:
             return
-        for p in viejos:
+        for p in dict.fromkeys(viejos):
+            destino = cid
+            if trozos:
+                if p not in self.puntos or any(p in self.curvas[i].puntos() for i in trozos):
+                    continue
+                destino = next((i for i in trozos if mas_cercano(self.primitivas(i)[0], self.coords(p))[1] < 1e-6), None)
+                if destino is None:
+                    continue
             # El otro tramo del mismo corte (colineal o igual) ya está atado. Junto a una tangencia sí se ata: el
             # solver toma entonces la tangencia en ese punto (B-255), sin la raíz doble de «distancia = radio».
             atadas = {e for r in self.restricciones.values()
                       if r.tipo in ("colineal", "igual") and cid in r.entidades for e in r.entidades}
-            if (p in self.puntos and p not in self.curvas[cid].puntos() and self._punto_en_uso(p)
+            if (p in self.puntos and p not in self.curvas[destino].puntos()
+                    and (self._punto_en_uso(p) or bool(trozos) and self._punto_referenciado(p))
                     and not any(p in k.puntos() for k in self.curvas.values() if k.id in atadas - {cid})):
                 try:
-                    self.agregar_restriccion("coincidente", [p, cid])
+                    self.agregar_restriccion("coincidente", [p, destino])
                 except ErrorBoceto:
                     pass
 
@@ -211,6 +239,7 @@ class _Cortes:
             lo = antes[-1] if antes else cortes[-1]
             hi = despues[0] if despues else cortes[0]
             self._tramo(cid, prim, hi, lo, False, nuevos, viejos)    # el radio no cambia: sus cotas siguen
+            trozos = [cid]
         else:
             antes = [k for k in cortes if k[0] < tc]
             despues = [k for k in cortes if k[0] > tc]
@@ -219,16 +248,19 @@ class _Cortes:
                 self.eliminar(cid)
                 return None
             self._sin_cotas_de_largo(cid, c.extremos())
+            trozos = [cid]
             if lo is not None and hi is not None:
                 otro = self._tramo(cid, prim, hi, None, True, nuevos, viejos)
                 self._tramo(cid, prim, None, lo, False, nuevos, viejos)
                 self._vincular_tramos(cid, otro)
+                trozos.append(otro)
             elif lo is None:
                 self._tramo(cid, prim, hi, None, False, nuevos, viejos)
             else:
                 self._tramo(cid, prim, None, lo, False, nuevos, viejos)
+        self._repartir_sobre(cid, trozos, prim)
         self._coincidencias_de_corte(nuevos)
-        self._atar_extremos_soltados(cid, viejos)
+        self._atar_extremos_soltados(cid, viejos, trozos if prim[0] == "spline" else None)
         self._soltar_puntos_viejos(viejos)
         self._depurar(viejos)
         return c.id
@@ -287,7 +319,10 @@ class _Cortes:
                 tramo = next((t for t in ids if self.extremo_comun(t, k) is not None), None)
                 if tramo is not None and tramo != cid and self.extremo_comun(cid, k) is None:
                     r.entidades = [tramo if e == cid else e for e in r.entidades]
+        self._repartir_sobre(cid, ids, prim)
         self._coincidencias_de_corte(nuevos)
+        if prim[0] == "spline":
+            self._atar_extremos_soltados(cid, viejos, ids)
         self._depurar(viejos)
         return ids
 
