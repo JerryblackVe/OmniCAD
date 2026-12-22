@@ -65,8 +65,7 @@ class LienzoRestriccionesMixin:
         if estaba_ok and self.resultado.ok and not restriccion_quita_grados(self.b, rid, self.valores_cotas()):
             self._restaurar(self.historial.pop())
             self.resolver()
-            self.mensaje.emit(f"«{TIPOS_RESTRICCION[tipo]}» no quita ningún grado de libertad: el boceto ya la cumple "
-                              "por otras restricciones o cotas. No se cambió.")
+            self.mensaje.emit(f"«{TIPOS_RESTRICCION[tipo]}» no agrega nada: ya se cumple.")
             return False
         self.mensaje.emit(f"Restricción cambiada: {antes} → {TIPOS_RESTRICCION[tipo].lower()}.")
         return True
@@ -86,7 +85,7 @@ class LienzoRestriccionesMixin:
     def editar_cota(self, cid, pos):
         cota = self.b.cotas[cid]
         if cota.referencia:
-            self.mensaje.emit("Es una cota de referencia: mide la geometría. Mayús + doble clic la vuelve driving.")
+            self.mensaje.emit("Esta cota solo mide. Mayús + doble clic la cambia.")
             return
 
         def aceptar(v):
@@ -127,7 +126,7 @@ class LienzoRestriccionesMixin:
             tipo = tipos[0]
             ents = grupos[0]
         elif tipo == "simetrica" and len(ents) == 3 and self.b.tipo_de(ents[-1]) != "linea":
-            self.mensaje.emit("Simetría: elegí los dos elementos y después el eje (una línea).")
+            self.mensaje.emit("Simetría: elegí los dos elementos y después el eje.")
             return False
         elif tipo == "fijo":
             # H42: si todo lo elegido ya está fijo (solo o en grupo), se suelta eso y el resto del grupo sigue fijo
@@ -144,7 +143,7 @@ class LienzoRestriccionesMixin:
             if len(ents) == 1:            # un clic en un lado: se toma la cadena cerrada de líneas
                 cadena, cerrada = self.b.cadena(ents[0])
                 if not cerrada or any(self.b.tipo_de(k) != "linea" for k, _ in cadena):
-                    self.mensaje.emit("Polígono: hacé clic en un lado de una cadena cerrada de líneas.")
+                    self.mensaje.emit("Polígono: clic en un lado de una cadena cerrada.")
                     return False
                 ents = [k for k, _ in cadena]
         pedidos = [(tipo, ents)] if grupos is None else list(zip(tipos, grupos, strict=True))
@@ -213,8 +212,8 @@ class LienzoRestriccionesMixin:
         fijas = [i for i in ids if i <= 0]      # B-241: un recuadro que toma el origen o un eje no frena el resto
         ids = [i for i in ids if i > 0]
         if fijas:
-            self.mensaje.emit("El origen y los ejes del boceto son referencias fijas: no se borran."
-                              + (" Se borró el resto de la selección." if ids else ""))
+            self.mensaje.emit("El origen y los ejes no se borran."
+                              + (" El resto se borró." if ids else ""))
         if not ids:
             return
 

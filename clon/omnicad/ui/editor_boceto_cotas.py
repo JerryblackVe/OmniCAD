@@ -925,7 +925,7 @@ class LienzoCotasMixin:
                     cota.nombre = nombre
                 if not referencia and self._sobre_restringe(cota.id):   # Fusion: la que sobra entra de referencia
                     cota.referencia, cota.expresion = True, repr(actual)
-                    self.mensaje.emit("La cota sobre-restringiría el boceto: se creó como cota de referencia.")
+                    self.mensaje.emit("La cota sobraba: quedó como cota de referencia.")
             self.aplicar_cambio(crear)
             self.picks, self._opc_cota = [], {}
             self._esperando_ubicacion = False
@@ -1203,7 +1203,7 @@ class LienzoCotasMixin:
         if t1 == "punto" and t2 == "punto":
             self.picks = [primero, ent]
             self._esperando_ubicacion = True
-            self.mensaje.emit("Clic para ubicar la cota (arriba/abajo: horizontal; a un costado: vertical).")
+            self.mensaje.emit("Clic ubica: arriba es horizontal y al lado, vertical.")
         elif {t1, t2} == {"punto", "linea"}:
             ents = [primero, ent] if t1 == "punto" else [ent, primero]
             self._abrir_cota("distancia", ents, pos)
@@ -1214,7 +1214,7 @@ class LienzoCotasMixin:
             else:                            # Fusion: el ángulo sigue al cursor hasta el clic que elige el cuadrante
                 self.picks = [primero, ent]
                 self._esperando_ubicacion = True
-                self.mensaje.emit("Clic para ubicar la cota de ángulo: se mide el ángulo del lado donde está el cursor.")
+                self.mensaje.emit("Clic ubica la cota: mide el ángulo del lado del cursor.")
         elif {t1, t2} & {"circulo", "arco"} or {t1, t2} == {"punto", "spline"}:
             self._abrir_cota("distancia", [primero, ent], pos)    # al centro; el menú de la cota pasa a tangente
         else:

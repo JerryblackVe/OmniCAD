@@ -451,13 +451,18 @@ class PaletaBoceto(QFrame):
 
     def set_estado(self, resultado, conflictos="", sin_curvas=False):
         """`conflictos`: qué restricciones o cotas chocan, en palabras (BOC-7). `sin_curvas`: boceto vacío (P-472)."""
+        self.estado.setToolTip("")
         if sin_curvas:
             self.estado.setText("Elegí una herramienta para empezar.")
             temas.poner_rol(self.estado, "tenue")
         elif resultado is None:
             self.estado.setText("")
         elif not resultado.ok:
-            self.estado.setText(f"⚠ {resultado.descripcion()} {conflictos}".strip())
+            # H54: un renglón; lo entero (cuánto falla y qué quitar), en el globo
+            corto = conflictos.removesuffix(" Quitá o cambiá uno para resolverlo.") or "Restricciones en conflicto."
+            ancho = max(self.estado.width(), 200) - 8
+            self.estado.setText(self.estado.fontMetrics().elidedText(f"⚠ {corto}", Qt.ElideRight, ancho))
+            self.estado.setToolTip(f"{resultado.descripcion()} {conflictos}".strip())
             temas.poner_rol(self.estado, "error")
         elif resultado.gdl == 0:
             self.estado.setText("Totalmente restringido.")
@@ -864,7 +869,7 @@ class PanelCaracter(QFrame):
         self.b_ayuda.setFocusPolicy(Qt.NoFocus)
         self.b_ayuda.clicked.connect(lambda: QToolTip.showText(
             self.b_ayuda.mapToGlobal(self.b_ayuda.rect().bottomLeft()),
-            "Escribí en el cuadro del dibujo. Fuente, altura y alineación están acá; lo demás, en las secciones plegadas.",
+            "Escribí en el cuadro: Mayús selecciona y Enter baja de línea. Ctrl+Enter o clic afuera aceptan; Esc cancela.",
             self.b_ayuda))
         cab, ico, titulo = armar_cabecera(self, None, [self.b_ayuda, self.b_plegar])      # la misma cabecera movible que los demás paneles
         ico.setPixmap(icono("texto").pixmap(18, 18))
@@ -1545,8 +1550,7 @@ class ModoBoceto(QObject):
         self._marca_historial = self._marca()
         self._avisar_plugins("boceto_abierto")
         if self.lienzo.perdidas:
-            v.mensaje(f"El boceto tiene {len(self.lienzo.perdidas)} proyección(es) perdida(s): Administrar "
-                      "proyecciones perdidas (Proyectar/Incluir) las re-vincula, rompe o borra.", 9000)
+            v.mensaje(f"Proyecciones perdidas: {len(self.lienzo.perdidas)}. Mirá Administrar perdidas.", 9000)
 
     def _panel(self, nombre):
         """Devuelve el panel `nombre` («caracter», «simetria», «patron» o «transformar»); lo arma la primera vez."""
@@ -1872,7 +1876,7 @@ class ModoBoceto(QObject):
         calculados desde él (Fusion: Restricciones automáticas desde referencia)."""
         if self.activo:
             pid = self.lienzo.elegir_punto_en_lienzo(
-                "Restringir automáticamente desde referencia: hacé clic en el punto datum (Esc cancela).")
+                "Desde referencia: clic en el punto de partida (Esc sale).")
             if pid is not None:
                 self.lienzo.auto_restringir_dialogo(datum=pid)
 
@@ -2212,7 +2216,7 @@ class ModoBoceto(QObject):
                 self.v.visor.set_perfiles([])
                 if not getattr(self, "_aviso_relleno_texto", False):
                     self._aviso_relleno_texto = True
-                    self.v.mensaje("Texto largo: el relleno de sus perfiles no se muestra; Extruir los calcula igual.",
+                    self.v.mensaje("Texto largo: no se ve relleno; Extruir igual lo calcula.",
                                    7000)
                 return
             self._aviso_relleno_texto = False

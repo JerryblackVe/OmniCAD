@@ -421,7 +421,7 @@ class LienzoBaseMixin:
         if self._conflictos is None:
             return ""
         if self._diagnostico_agotado:
-            return "Hay restricciones en conflicto; el boceto es grande y no se pudo ver cuál sobra."
+            return "Boceto muy grande: no se puede ver qué choca."
         nombres = []
         for i in ids:
             if i in self.b.cotas:
@@ -430,7 +430,7 @@ class LienzoBaseMixin:
             elif i in self.b.restricciones:
                 nombres.append(f"{TIPOS_RESTRICCION[self.b.restricciones[i].tipo].lower()} ({i})")
         if not nombres:
-            return "No hay un solo vínculo que sobre: hay que quitar o cambiar varios."
+            return "Hay que quitar o cambiar varios vínculos."
         return f"Chocan: {', '.join(nombres)}. Quitá o cambiá uno para resolverlo."
 
     def mostrar_conflictos(self):
@@ -508,12 +508,12 @@ class LienzoBaseMixin:
             return ""
         sobran = restricciones_redundantes(self.b, self._valores_para_diagnostico())
         if sobran is None:
-            return "El boceto tiene demasiadas restricciones y cotas para ver cuáles sobran."
+            return "Demasiadas restricciones para ver cuáles sobran."
         if not sobran:
             return ""
         self.seleccion = list(sobran)
         self._notificar_seleccion()
-        return f"Sobra (no quita ningún grado de libertad): {self._nombres_sobran(sobran)}. Quedó elegida: Supr la borra, y el boceto se mantiene igual."
+        return f"Sobra: {self._nombres_sobran(sobran)}. Quedó elegida: Supr la borra."
 
     def subrestringidas(self):
         """Buscar subrestringidos (Fusion: Find Under-Constrained): [(id, texto)] de la geometría que todavía se puede
@@ -645,7 +645,7 @@ class LienzoBaseMixin:
             if estaba_ok and not r.ok:
                 self._restaurar(self.historial.pop())
                 self.resolver()
-                self.mensaje.emit("Eso entra en conflicto con las restricciones que ya había (sobre-restringe): se deshizo.")
+                self.mensaje.emit("Choca con otra restricción: se deshizo.")
                 return False
         except (ErrorBoceto, ErrorExpresion) as e:
             self._restaurar(self.historial.pop())

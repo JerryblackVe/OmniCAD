@@ -107,7 +107,7 @@ class LienzoInteraccionMixin:
             if pid is not None or e.button() == Qt.RightButton:
                 self._terminar_eleccion(pid)
             else:
-                self.mensaje.emit("Ahí no hay un punto del boceto: hacé clic sobre uno (Esc cancela).")
+                self.mensaje.emit("Ahí no hay un punto: hacé clic sobre uno (Esc cancela).")
             return
         if self._previa_texto is not None and self.entrada is not None and e.button() in (Qt.LeftButton,
                                                                                           Qt.RightButton):
@@ -316,7 +316,7 @@ class LienzoInteraccionMixin:
     def _espejar_marco(self, ids, centro, horizontal):
         _hechos, textos = self.b.reflejar(ids, centro, horizontal)
         if textos:
-            self.mensaje.emit("Los textos rectos no se espejan con el marco: usá los botones de volteo del panel «Carácter».")
+            self.mensaje.emit("Para espejar un texto usá Voltear, en «Carácter».")
 
     def _soltar_marco(self):
         m, self._marco = self._marco, None
@@ -340,8 +340,7 @@ class LienzoInteraccionMixin:
         if (any(math.dist(f(xy), xy) > 1e-6 for xy in origen.values())
                 and all(math.dist(self.b.coords(q), xy) < 1e-6 for q, xy in origen.items() if q in self.b.puntos)):
             self.deshacer()
-            self.mensaje.emit("Las restricciones o cotas que atan la selección a lo que no se mueve (p. ej. una "
-                              "coincidencia con el origen) no la dejan llegar: borrá ese anclaje y volvé a moverla.")
+            self.mensaje.emit("Atada al origen o a algo fijo: borrá ese vínculo.")
             return False
         return True
 
@@ -404,8 +403,8 @@ class LienzoInteraccionMixin:
                 k = debajo.index(actual[0]) + 1 if len(actual) == 1 and actual[0] in debajo else 1
                 ent = debajo[k % len(debajo)]
                 self.seleccion = []
-                self.mensaje.emit(f"Objeto {debajo.index(ent) + 1} de {len(debajo)} bajo el cursor: "
-                                  f"{self.b.objetos[ent]['nombre']} (Alt+clic elige el de abajo)")
+                self.mensaje.emit(f"Objeto {debajo.index(ent) + 1} de {len(debajo)}: "
+                                  f"{self.b.objetos[ent]['nombre']} (Alt+clic: el de abajo)")
         if ent is None:
             if not suma:
                 self.seleccion = []
@@ -442,10 +441,10 @@ class LienzoInteraccionMixin:
             return
         if ent in self.b.puntos:
             if ent in fijos:
-                self.mensaje.emit("Ese punto está fijo (o es proyectado): quitá la restricción «Fijo» para moverlo.")
+                self.mensaje.emit("Punto fijo o proyectado: quitá «Fijo» para moverlo.")
                 return
             if self._determinada(ent):
-                self.mensaje.emit("Ese punto está totalmente restringido: no se puede arrastrar.")
+                self.mensaje.emit("Punto totalmente restringido: no se puede arrastrar.")
                 return
             self._arrastre = ent
             self._foto_arrastre = self._acompanan = None
@@ -467,7 +466,7 @@ class LienzoInteraccionMixin:
             if not isinstance(c, (Linea, Circulo, Arco, Texto)) or c.proyectada:
                 return
             if set(c.puntos()) <= fijos or self._determinada(ent):
-                self.mensaje.emit("Esa curva está totalmente restringida (o fija): no se puede arrastrar.")
+                self.mensaje.emit("Curva restringida o fija: no se puede arrastrar.")
                 return
             self._arrastre = ("curva", ent, self._modo_arrastre(ent))
             self._ultimo = self.a_mm(pos)
@@ -877,7 +876,7 @@ class LienzoInteraccionMixin:
 
     def _seleccionar_ventana(self, a, b):
         if self.objetos.modo_perfiles:
-            self.mensaje.emit("Perfiles CAD: usá Ctrl o Mayús + clic para seleccionar varias regiones.")
+            self.mensaje.emit("Perfiles CAD: Ctrl o Mayús + clic suma regiones.")
             return
         rect = QRectF(a, b).normalized()
         if rect.width() < 3 and rect.height() < 3:

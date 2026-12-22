@@ -426,7 +426,7 @@ def test_b241_borrar_un_recuadro_que_toma_el_origen_borra_el_resto(lz):
     lz.seleccion = [0, -1, linea]                   # el recuadro tomó el origen, el eje y la línea
     lz.borrar_seleccion()
     assert linea not in lz.b.curvas and 0 in lz.b.puntos
-    assert "referencias fijas" in mensajes[-1] and "resto" in mensajes[-1]
+    assert "no se borran" in mensajes[-1] and "resto" in mensajes[-1]
     lz.seleccion = [0]                               # solo el origen: avisa y no toca nada
     lz.borrar_seleccion()
     assert 0 in lz.b.puntos and "resto" not in mensajes[-1]

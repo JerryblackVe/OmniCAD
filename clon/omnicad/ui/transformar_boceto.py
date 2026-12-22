@@ -130,7 +130,7 @@ class ControlTransformar:
             for k in ("base_x", "base_y"):
                 self._numero(k)          # H31: lo escrito que no se entiende no se cambia por la base anterior
         if self.base is None and self.tipo == "escala":
-            raise _Mal("", "Elegí el punto base: clic en un punto del dibujo o en el origen.")
+            raise _Mal("", "Elegí el punto base: un punto del dibujo o el origen.")
         base = self.base or centro_de(self.l, ids)
         if self.tipo == "escala":
             f = self._numero("factor", ESCALAR)
@@ -151,7 +151,7 @@ class ControlTransformar:
         try:
             if not ids:
                 r["falta"] = True
-                raise _Mal("", "Elegí la geometría: clic en cada curva o una ventana de selección.")
+                raise _Mal("", "Elegí la geometría: clic en curvas o una ventana.")
             p = self.parametros(ids)
             if "factor" in p:                                  # el núcleo la rechaza acá, no al aceptar (sin copiar el boceto)
                 l.b.comprobar_escalar(ids, p["base"])
@@ -161,7 +161,7 @@ class ControlTransformar:
             polis = [[f(q) for q in poli] for poli in polilineas_de(l, ids)]
             if any(abs(v) > MEDIDA_MAXIMA for poli in polis for q in poli for v in q):
                 raise _Mal("factor" if self.tipo == "escala" else "dx",
-                           f"El resultado pasaría de {MEDIDA_MAXIMA / 1e6:g} km del origen: elegí un valor menor.")
+                           f"Pasaría de {MEDIDA_MAXIMA / 1e6:g} km del origen: elegí menos.")
             r["params"], r["polis"] = p, polis
         except _Mal as e:
             r["error"], r["malos"] = str(e), {e.clave} if e.clave else set()
@@ -196,7 +196,7 @@ class ControlTransformar:
         if r["falta"] and not r["error"].startswith("Elegí el punto base"):
             guia = r["error"]
         elif self.campo == "base" and self.base is None:
-            guia = "Elegí el punto base: clic en un punto del dibujo o en el origen."
+            guia = "Elegí el punto base: un punto del dibujo o el origen."
         elif self.campo == "destino":
             guia = "Clic en el destino (o escribí ΔX, ΔY y el ángulo)."
         elif not r["error"]:

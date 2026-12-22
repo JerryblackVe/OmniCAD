@@ -1209,3 +1209,54 @@ def test_h53_mover_con_el_mouse_sin_abrir_mas_opciones(ventana):
     _soltar(lz, (8, 4))
     assert float(panel.campos["dx"].text()) == pytest.approx(3, abs=0.6)
     assert float(panel.campos["dy"].text()) == pytest.approx(4, abs=0.6)
+
+# ------------------------------------------------------------ H54: lo que se lee mientras se dibuja entra en un renglón
+def _literales_de_aviso():
+    """(archivo:línea, texto) de lo que las herramientas del boceto mandan a la barra de abajo (cada «{}» cuenta 6)."""
+    import ast
+    from pathlib import Path
+    ui = Path(__file__).resolve().parent.parent / "omnicad" / "ui"
+    nombres = ("editor_boceto*.py", "modo_boceto.py", "patron_boceto.py", "objetos_vectoriales.py")
+    for archivo in (a for n in nombres for a in ui.glob(n)):
+        for n in ast.walk(ast.parse(archivo.read_text(encoding="utf-8"))):
+            if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.args):
+                continue
+            receptor = getattr(n.func.value, "attr", getattr(n.func.value, "id", ""))
+            if not (n.func.attr == "mensaje" or (n.func.attr == "emit" and receptor == "mensaje")):
+                continue
+            for c in ast.walk(n.args[0]):
+                if isinstance(c, ast.JoinedStr):
+                    yield f"{archivo.name}:{c.lineno}", "".join(
+                        v.value if isinstance(v, ast.Constant) else "{}    " for v in c.values)
+                    break
+                if isinstance(c, ast.Constant) and isinstance(c.value, str):
+                    yield f"{archivo.name}:{c.lineno}", c.value
+
+
+def test_h54_ningun_aviso_del_boceto_pasa_de_un_renglon():
+    from omnicad.ui.editor_boceto import HERRAMIENTAS
+    from omnicad.ui.editor_boceto_comun import PISTAS
+    largos = [(donde, len(t), t) for donde, t in _literales_de_aviso() if len(t) > 60]
+    largos += [(h, len(t), t) for h, t in PISTAS.items() if len(t) > 60]
+    assert not largos, largos
+    assert set(HERRAMIENTAS) - set(PISTAS) <= {h for h, (n, a) in HERRAMIENTAS.items() if len(f"{n}: {a}") <= 60}
+
+
+def test_h54_al_elegir_una_herramienta_el_aviso_es_un_renglon(ventana):
+    from omnicad.ui.editor_boceto import HERRAMIENTAS
+    lz = _boceto(ventana)
+    avisos = []
+    lz.mensaje.connect(avisos.append)
+    for h in HERRAMIENTAS:
+        lz.set_herramienta(h)
+        lz.set_herramienta("seleccionar")
+    assert avisos and max(map(len, avisos)) <= 60, [a for a in avisos if len(a) > 60]
+
+
+def test_h54_el_conflicto_ocupa_un_renglon_en_la_paleta_y_el_globo_trae_todo(ventana):
+    lz = _boceto(ventana, "seleccionar", _triangulo_imposible)
+    lz.resolver()
+    _procesar()
+    estado = ventana.modo_boceto.paleta.estado
+    assert estado.text().startswith("⚠ ") and len(estado.toolTip()) > len(estado.text())
+    assert estado.heightForWidth(estado.width()) < 2 * estado.fontMetrics().lineSpacing()

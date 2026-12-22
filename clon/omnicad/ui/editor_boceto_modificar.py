@@ -73,9 +73,9 @@ class LienzoModificarMixin:
             texto = "Hacé clic sobre " + ("una línea." if tipos == ("linea",) else
                                           "un texto." if tipos == ("texto",) else "una curva.")
             if self.herramienta == "simetria":
-                texto = ("La línea de simetría tiene que ser recta: elegí una línea del boceto."
+                texto = ("La línea de simetría tiene que ser una línea recta."
                          if self._curva_cercana(pos) is not None else
-                         "Ahí no hay ninguna línea: hacé clic sobre la línea de simetría.")
+                         "Ahí no hay ninguna línea: clic en la de simetría.")
                 self._error_simetria = texto
                 self._emitir_simetria()
             self.mensaje.emit(texto)
@@ -336,7 +336,7 @@ class LienzoModificarMixin:
             self.picks, self.picks_xy = [], []
             self.agregar_pick(cid, self.a_mm(pos), self.entrada.pos() - QPoint(14, 10))
         elif cid is None and de_perfil is None:
-            self.mensaje.emit("Desfase abierto: Enter lo acepta, Esc lo cancela (el boceto sigue abierto).")
+            self.mensaje.emit("Desfase abierto: Enter lo acepta y Esc lo cancela.")
         self.entrada.campos[0].setFocus()
 
     def cambiar_opcion_desfase(self, clave, valor):
@@ -603,7 +603,7 @@ class LienzoModificarMixin:
         if self.aplicar_cambio(hacer):
             n = len(agregado.get("lista", []))
             estado = "totalmente restringido" if self.resultado.gdl == 0 else f"quedan {self.resultado.gdl} GDL"
-            self.mensaje.emit(f"Restringir automáticamente: {n} restricciones/cotas agregadas ({estado}).")
+            self.mensaje.emit(f"Se agregaron {n} restricciones o cotas ({estado}).")
             return agregado["lista"]
         return []
 
