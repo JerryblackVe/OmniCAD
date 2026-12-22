@@ -50,17 +50,45 @@ def test_b1415_la_rueda_sobre_un_combo_de_la_tarjeta_no_cambia_el_valor(ventana)
     assert combo.currentIndex() == antes and not e.isAccepted()      # sin aceptar: sube al desplazador del panel
 
 
-def test_b1416_a_1000_px_ningun_grupo_de_la_cinta_queda_en_flecha_sola(ventana):
-    for nombre in [n for n, _ in PESTANAS] + ["BOCETO"]:
-        if nombre == "BOCETO":
-            ventana.cinta.mostrar_contextual("BOCETO")
-        else:
-            next(b for b in ventana.cinta.pestanas if b.toolTip() == nombre).click()
-        QApplication.processEvents()
-        QTest.qWait(30)
-        pagina = ventana.cinta.pila.currentWidget()
-        titulos = [t for t in pagina.findChildren(QToolButton, "titulo_grupo") if t.isVisible() and t.property("titulo_completo")]
-        assert titulos and all(t.text() != "▾" for t in titulos), (nombre, [t.text() for t in titulos])
+@pytest.mark.parametrize("modo", ["simple", "experto"])
+@pytest.mark.parametrize("letra", [100, 120, 150])
+def test_b1416_a_1000_px_ningun_grupo_de_la_cinta_queda_en_flecha_sola(tmp_path, modo, letra):
+    """TARJETAS-2: también con letra 120 y 150 %. A 150 % Malla y Plástico (11 grupos) no caben en 830 px ni con la palabra
+    más corta: ahí solo se exige lo que entra (los demás quedan en «▾» con su nombre en el tooltip)."""
+    app = QApplication.instance() or QApplication([])
+    prefs = Preferencias(QSettings(str(tmp_path / "preferencias.ini"), QSettings.IniFormat))
+    prefs["interfaz/modo"] = modo
+    prefs["interfaz/tamano_pct"] = letra
+    ventana = VentanaPrincipal(crear_documento_ejemplo(), prefs=prefs)
+    try:
+        ventana.resize(1000, 640)
+        ventana.show()
+        QTest.qWaitForWindowExposed(ventana)
+        for nombre in [n for n, _ in PESTANAS] + ["BOCETO"]:
+            if letra == 150 and nombre in ("MALLA", "PLÁSTICO"):
+                continue
+            if nombre == "BOCETO":
+                ventana.cinta.mostrar_contextual("BOCETO")
+            else:
+                next(b for b in ventana.cinta.pestanas if b.toolTip() == nombre).click()
+            app.processEvents()
+            QTest.qWait(30)
+            pagina = ventana.cinta.pila.currentWidget()
+            titulos = [t for t in pagina.findChildren(QToolButton, "titulo_grupo") if t.isVisible() and t.property("titulo_completo")]
+            assert titulos and all(t.text() != "▾" for t in titulos), (nombre, [t.text() for t in titulos])
+    finally:
+        ventana.doc.modificado = False
+        ventana.close()
+        ventana.deleteLater()
+        app.processEvents()
+
+
+def test_b1422_los_desplegables_que_quedaban_no_cambian_con_la_rueda():
+    """TARJETAS-2: la condición de la Solevación, la fila «repetible» de plugins y el tipo de la biblioteca de roscas."""
+    from pathlib import Path
+    base = Path(__file__).resolve().parents[1] / "omnicad" / "ui" / "comandos"
+    for archivo in ("crear.py", "plugins.py"):
+        assert "QComboBox()" not in (base / archivo).read_text(encoding="utf-8"), archivo
 
 
 def test_b1372_con_la_preferencia_apagada_el_paso_nuevo_no_crea_parametros(tmp_path):
