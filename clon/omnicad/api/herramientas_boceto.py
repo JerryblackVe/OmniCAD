@@ -61,6 +61,11 @@ def _r(x):
     return round(float(x), 4) + 0.0
 
 
+# H45: las coordenadas salen redondeadas a 4 decimales (_r); un punto armado con ellas queda hasta unas 0,0002 mm de
+# la curva y tiene que valer.
+TOL_SOBRE_CURVA = 5e-4       # mm
+
+
 def texto_expr(valor):
     """Número (mm o grados) o expresión de texto → texto de expresión del timeline."""
     return valor.strip() if isinstance(valor, str) else repr(float(valor) + 0.0)         # + 0.0: el −0.0 sale «0.0»
@@ -383,13 +388,13 @@ def _inicio_tangente(b, curva, inicio, extremo=None):
     ext = c.extremos()
     if ext:
         pid = min(ext, key=lambda p: math.dist(b.coords(p), inicio)) if extremo is None else ext[extremo == "end"]
-        if math.dist(b.coords(pid), inicio) > 1e-7:
+        if math.dist(b.coords(pid), inicio) > TOL_SOBRE_CURVA:
             raise ErrorBoceto("Inicio = extremo de la curva tangente.")
         _p, direccion = b._salida_extremo(curva, pid)
     elif isinstance(c, Elipse):
         prim = b.primitivas(curva)[0]
         t, distancia, p = mas_cercano(prim, inicio)
-        if distancia > 1e-7:
+        if distancia > TOL_SOBRE_CURVA:
             raise ErrorBoceto("El inicio debe estar en la elipse tangente.")
         direccion = evaluar_primitiva(prim, t, 1)[1]
         pid = b.agregar_punto(*p)
@@ -2585,7 +2590,7 @@ def sketch_chamfer(sesion, distance: Expr, line1: int | None = None, line2: int 
              "lugar del clic, sobre la curva o cerca: trim quita el tramo de la curva que contiene ese punto, hasta los "
              "cruces más cercanos (si no cruza nada, borra la curva entera); extend lleva el extremo más cercano de una "
              "línea, un arco o una spline abierta hasta la próxima curva; break la parte en los cruces más cercanos "
-             "(el punto, sobre la curva).",
+             "(el punto, a menos de 0,0005 mm de la curva).",
              modifica=True)
 def trim_sketch_curve(sesion, entity: int, x: float, y: float, mode: Literal["trim", "extend", "break"] = "trim",
                       sketch: str | None = None):
@@ -2609,7 +2614,7 @@ def trim_sketch_curve(sesion, entity: int, x: float, y: float, mode: Literal["tr
     def modificar(b):
         _curva(b, entity)
         b._curva_modificable(entity)                     # texto o geometría proyectada: su mensaje, no el del clic
-        if mas_cercano(b.primitivas(entity)[0], (x, y))[1] > 1e-7:
+        if mas_cercano(b.primitivas(entity)[0], (x, y))[1] > TOL_SOBRE_CURVA:
             raise ErrorBoceto("El punto no está sobre la curva a recortar.")
         hecho["queda"] = b.recortar(entity, (x, y))
     r = _dibujar(sesion, sketch, modificar, sin_conflicto="El recorte")

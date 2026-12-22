@@ -3,6 +3,7 @@
 
 El boceto de base es el del reporte: un rectángulo de 40×20 con una cota de 80 en el lado de abajo, o sea que la
 geometría guardada (40 de ancho) ya no es la resuelta (80). Cada familia de herramientas tiene un caso acá."""
+import math
 import time
 
 import pytest
@@ -471,3 +472,44 @@ def test_h44_el_spec_cita_el_origen_y_los_ejes():
     g = api.llamar(s, "get_sketch")["result"]
     centro = next(e for e in g["entities"] if e["id"] == r["result"]["handles"]["c"])["center"]
     assert centro == pytest.approx([0, 0], abs=1e-6)
+
+
+# ---------------------------------------------------------------- H45: vale un punto redondeado como los que da la API
+def _curva_inclinada(entidad):
+    s = api.Sesion()
+    r = api.llamar(s, "sketch_from_spec", {"entities": [dict(entidad, id="c")]})
+    cid = r["result"]["handles"]["c"]
+    g = api.llamar(s, "get_sketch")["result"]
+    return s, cid, next(e for e in g["entities"] if e["id"] == cid)
+
+
+@pytest.mark.parametrize("herramienta, mas", [("trim_sketch_curve", {}), ("trim_sketch_curve", {"mode": "break"}),
+                                              ("split_sketch_curve", {})])
+def test_h45_recortar_y_partir_aceptan_un_punto_redondeado(herramienta, mas):
+    for tipo in ("linea", "arco"):
+        if tipo == "linea":
+            s, cid, e = _curva_inclinada({"type": "line", "start": [0, 0], "end": [97.0001234, 71.3333333]})
+            p = [round(e["start"][i] + (e["end"][i] - e["start"][i]) / 3, 4) for i in (0, 1)]
+            corte = [{"type": "line", "start": [10, -5], "end": [10, 90]}, {"type": "line", "start": [60, -5], "end": [60, 90]}]
+        else:
+            s, cid, e = _curva_inclinada({"type": "arc", "center": [0.00004, 0.00004], "start": [70.00006, 0.00004],
+                                          "sweep": 170})
+            a = math.radians(77.7)
+            p = [round(e["center"][0] + e["radius"] * math.cos(a), 4), round(e["center"][1] + e["radius"] * math.sin(a), 4)]
+            corte = [{"type": "line", "start": [50, -5], "end": [50, 90]}, {"type": "line", "start": [-30, -5], "end": [-30, 90]}]
+        for linea in corte:
+            assert api.llamar(s, "draw_line", dict(zip(("start_x", "start_y", "end_x", "end_y"),
+                                                       linea["start"] + linea["end"], strict=True)))["ok"]
+        punto = {"x": p[0], "y": p[1]} if herramienta == "trim_sketch_curve" else {"point": p}
+        clave = "entity" if herramienta == "trim_sketch_curve" else "curve"
+        lejos = {"x": p[0], "y": p[1] + 0.01} if herramienta == "trim_sketch_curve" else {"point": [p[0], p[1] + 0.01]}
+        r = api.llamar(s, herramienta, {clave: cid, **lejos, **mas})
+        assert r["ok"] is False and "no está sobre la curva" in r["mensaje"], (tipo, r)
+        r = api.llamar(s, herramienta, {clave: cid, **punto, **mas})
+        assert r["ok"] is True, (tipo, p, r)
+
+
+def test_h45_el_arco_tangente_arranca_en_el_extremo_redondeado():
+    s, cid, e = _curva_inclinada({"type": "line", "start": [0, 0], "end": [10.000049, 7.333349]})
+    r = api.llamar(s, "draw_arc", {"tangent_to": cid, "start_x": e["end"][0], "start_y": e["end"][1], "end_x": 20, "end_y": 0})
+    assert r["ok"] is True, r
