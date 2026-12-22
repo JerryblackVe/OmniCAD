@@ -2642,6 +2642,12 @@ def _estaciones(lineas, params, deflexion, angular, minimo):
     return np.interp(np.linspace(0.0, acumulado[-1], n + 1), acumulado, params)
 
 
+def _cara_copiada(copia, cara):
+    """La cara de `copia` (BRepBuilderAPI_Copy) que corresponde a `cara`, con su orientación: ModifiedShape la devuelve
+    siempre FORWARD, y sin ella una cara invertida se dibujaba al revés (B-978)."""
+    return TopoDS.Face(copia.ModifiedShape(cara).Oriented(cara.Orientation()))
+
+
 def _mallar_tubo(forma, deflexion, angular, razon=RAZON_TUBO):
     """B-1610: con `razon` menor (una bobina, no un alambre de metros) la grilla corta con un tercio del ángulo: medido
     contra una malla de referencia, 38 mil triángulos y 0,15 s dan brillos más lisos que los 93 mil de BRepMesh (1,4 s).
@@ -2691,7 +2697,7 @@ def _mallar_tubo(forma, deflexion, angular, razon=RAZON_TUBO):
         BRep_Builder().UpdateFace(cara_lateral, tri)
         salida = []
         for original in originales:
-            cara = TopoDS.Face(copia.ModifiedShape(original))
+            cara = _cara_copiada(copia, original)
             if not original.IsSame(lateral):
                 BRepMesh_IncrementalMesh(cara, deflexion, False, angular, False)
             loc = TopLoc_Location()
@@ -2846,8 +2852,7 @@ def _mallar_cinta(forma, deflexion, angular):
         if not _aristas_largas(forma):
             return None
         copia, parametros, salida = BRepBuilderAPI_Copy(forma, False, False), {}, []
-        # ModifiedShape la devuelve siempre FORWARD: sin su orientación, una cara invertida se dibujaba al revés
-        pares = [(o, TopoDS.Face(copia.ModifiedShape(o).Oriented(o.Orientation()))) for o in caras(forma)]
+        pares = [(o, _cara_copiada(copia, o)) for o in caras(forma)]
         cintas = [_aristas_largas(cara) for _, cara in pares]
         # Primero BRepMesh en las demás caras; las cintas toman su misma división de las aristas que comparten (sin
         # ella quedaban grietas con los conos de las puntas de la varilla: 185 lados abiertos).
@@ -2892,7 +2897,7 @@ def _partir_caras_malla(forma, originales, tramos):
     resultado, contexto = division.Result(), division.GetContext()
     if resultado.IsNull() or not es_valida(resultado):
         return None
-    grupos = [(c, caras(contexto.Apply(copia.ModifiedShape(c)))) for c in originales]
+    grupos = [(c, caras(contexto.Apply(_cara_copiada(copia, c)))) for c in originales]
     if all(parches for _, parches in grupos) and sum(len(p) for _, p in grupos) == len(caras(resultado)):
         return resultado, grupos
     return None

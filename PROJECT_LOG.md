@@ -1,4 +1,6 @@
 ## Registro
+- **2026-12-22 · Traspaso VEL.** `item/VEL-1`→`VEL-2` (apilada) y `item/VEL-3`, sin push; integrar VEL-1 antes. Queda B-1781 Parcial (cruces de caras 35×35). Alta B-1880 (2 trabajadores huérfanos al 100 % en Oracle: matarlos a mano).
+- **2026-12-22 · B-978 (VEL-3).** La malla propia de tubos y la partida de B-516 perdían la orientación de la cara copiada: la tapa REVERSED salía al revés (`geometria._cara_copiada`, usada también por las cintas). Test en `test_p226_malla_tubo.py`.
 - **2026-12-22 · Boceto H8/H9.** La cota de ancho de la ranura de arco va en la tapa; con una figura a medias las letras van a la medida. `test_boceto_reparacion.py::test_h8_*` y `test_h9_*`; ruff OK.
 - **2026-12-22 · Tanda 9.** `item/TANDA-9`: CAZA-SOL, SOLIDO-9, RESTO-10, SOLIDO-8, MODIFICAR-8 y RESTO-9. Cerradas B-1800 a B-1802; alta B-1690 (repro por API). B-1803, B-1804 y B-1072 siguen. Tras Windows: aviso B-1740 corregido y mensajes a 1 renglón. Sin SDK-1223.
 - **2026-12-22 · Traspaso OmniCAD · Chat maestro (a Opus, lo pidió Gerardo).** main = `oracle main`; nada en GitHub desde el 19/12.

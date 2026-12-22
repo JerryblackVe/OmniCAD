@@ -3,6 +3,11 @@
 la deflexión y el ángulo pedidos; si la vía rápida no puede, el tubo se malla como antes (B-516)."""
 import numpy as np
 import pytest
+from OCP.BRep import BRep_Tool
+from OCP.BRepGProp import BRepGProp_Face
+from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
+from OCP.gp import gp_Pnt, gp_Vec
+from OCP.TopAbs import TopAbs_REVERSED
 
 from omnicad import api
 from omnicad.nucleo import geometria as geo
@@ -61,6 +66,36 @@ def test_si_la_grilla_falla_el_tubo_se_malla_como_antes(monkeypatch):
     tris = _triangulos(forma)                                       # la partición de B-516, sin error a la vista
     assert len(tris) > 0
     assert _volumen(tris) == pytest.approx(geo.volumen_exacto(forma), rel=0.03)
+
+
+def _malla_mira_como_el_solido(forma):
+    """Fracción de triángulos de cada cara cuya normal (el sentido de sus vértices) coincide con la de la cara."""
+    fracciones = []
+    for cara, tris in geo.teselar_por_cara(forma, 0.05, 0.3):
+        bien = muestra = 0
+        for a, b, c in tris[::max(1, len(tris) // 20)]:
+            proyeccion = GeomAPI_ProjectPointOnSurf(gp_Pnt(*((a + b + c) / 3)), BRep_Tool.Surface_s(cara))
+            punto, normal = gp_Pnt(), gp_Vec()
+            BRepGProp_Face(cara).Normal(*proyeccion.LowerDistanceParameters(), punto, normal)
+            bien += float(np.dot(np.cross(b - a, c - a), normal.Coord())) > 0
+            muestra += 1
+        fracciones.append(bien / muestra)
+    return fracciones
+
+
+@pytest.mark.parametrize("con_grilla", (True, False))
+def test_la_tapa_invertida_no_se_dibuja_al_reves(monkeypatch, con_grilla):
+    """B-978: en la bobina una tapa es REVERSED; salía al revés con la grilla y con la partición de B-516."""
+    forma = _bobina()
+    assert TopAbs_REVERSED in [c.Orientation() for c in geo.caras(forma)]
+    geo._tubo_vista.cache_clear()
+    if not con_grilla:
+        def falla(*_):
+            raise RuntimeError("falla simulada")
+
+        monkeypatch.setattr(geo, "_estaciones", falla)
+        assert geo._mallar_tubo(forma, 0.05, 0.3) is None and geo._dividir_para_malla(forma) is not None
+    assert _malla_mira_como_el_solido(forma) == [1.0, 1.0, 1.0]
 
 
 def test_lo_que_no_es_tubo_no_usa_la_grilla():
