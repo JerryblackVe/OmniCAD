@@ -1399,4 +1399,4 @@ class LienzoInteraccionMixin:
                     continue
                 q = self.a_px(u, v)
                 if 0 <= q.x() <= self.width() and 0 <= q.y() <= self.height():
-                    p.drawText(q + QPointF(4, -4), formato.numero(valor))
+                    p.drawText(q + QPointF(4, -4), formato.numero(formato.longitud(valor)))

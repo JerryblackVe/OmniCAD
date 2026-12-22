@@ -1293,3 +1293,17 @@ def test_h55_al_trazar_sobran_los_puntos_pegados_pero_no_en_las_figuras_chicas(v
     assert 3 < len(rala) < len(px) / 2 and rala[0] == px[0] and rala[-1] == px[-1]
     chica = tuple((0.3 / lz.px_por_mm() * math.cos(a / 8), 0.3 / lz.px_por_mm() * math.sin(a / 8)) for a in range(51))
     assert lz._poli_rala(chica) == lz._poli_px(chica)                # entera: rala se vería como nada
+
+# ------------------------------------------------------------ la rejilla habla la unidad del documento
+def test_en_pulgadas_los_numeros_de_la_rejilla_y_su_paso_son_pulgadas(pulgadas, monkeypatch):
+    from PySide6.QtGui import QPainter
+    lz = _boceto(pulgadas)
+    paso = lz.paso_grilla() / 25.4                                       # redondo en pulgadas: 1, 2 o 5 × 10^k
+    assert round(paso / 10 ** math.floor(math.log10(paso)), 6) in (1.0, 2.0, 5.0)
+    escritos = []
+    monkeypatch.setattr(QPainter, "drawText", lambda _p, *a: escritos.append(a[-1]))
+    lz._numeros_rejilla(QPainter())
+    mayor = paso * lz.visor.subdivisiones_rejilla()
+    valores = [float(t.replace(",", ".")) for t in escritos]
+    assert valores and all(abs(v / mayor - round(v / mayor)) < 1e-6 for v in valores)
+    assert min(abs(v) for v in valores) == pytest.approx(mayor, abs=1e-6)
