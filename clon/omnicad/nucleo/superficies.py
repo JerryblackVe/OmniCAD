@@ -1860,7 +1860,7 @@ def reglada(aristas, distancia, angulo=0.0, *, tipo="normal", direccion=None, re
         # shortcut: tope de 2 s (si no llega, no se rechaza) y no se revisa pasando de 10 m (B-1400: una reglada enorme se guardaba y reabría con 2 s más cada vez).
         from . import revision
         if revision._autointersecciones_seguras(resultado, 1, 2.0)[0]:
-            raise geo.ErrorGeometria("La reglada se cruza: cambiá el ángulo.")
+            raise geo.ErrorGeometria("La reglada se cruza: bajá ángulo o distancia.")
     return resultado
 
 
