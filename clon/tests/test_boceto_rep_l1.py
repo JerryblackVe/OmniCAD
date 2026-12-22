@@ -336,3 +336,25 @@ def test_h87_un_movimiento_que_vuelve_no_deja_rehacer(ventana):
     rep._soltar(lz, (15, 5))
     assert any("Atada" in m for m in dichos), dichos
     assert not lz.historial and not lz.pila_rehacer
+
+
+# ------------------------------------------------------------ H88: lo ya proyectado no frena al resto
+def test_h88_una_referencia_ya_proyectada_no_frena_a_las_demas(ventana):
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    lz = _boceto(ventana)
+    eje_y = gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 1, 0))                   # el eje de giro, dentro del plano del boceto
+    chico, grande = (BRepPrimAPI_MakeCylinder(eje_y, r, h).Shape() for r, h in ((5.0, 7.0), (12.0, 20.0)))
+    lz.opciones["eje_giro"] = "Y"
+    dichos = _mensajes(lz)
+
+    def proyectar(*formas):
+        lz.set_herramienta("perfil_giratorio")
+        for forma in formas:
+            lz._elegir_proyeccion({"ref": None, "forma": forma, "tipo": "cuerpo", "dibujo": []})
+        return lz.aceptar_proyeccion()
+    assert proyectar(chico), dichos
+    unas = len(lz.b.curvas)
+    pasos = len(lz.historial)
+    assert proyectar(chico, grande), dichos
+    assert len(lz.b.curvas) > unas and len(lz.historial) == pasos + 1
