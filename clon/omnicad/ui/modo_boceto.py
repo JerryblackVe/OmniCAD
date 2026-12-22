@@ -1621,7 +1621,7 @@ class ModoBoceto(QObject):
         self._avisar_cambio()
         boceto, datos, entidades = self.boceto, self.datos, contar_entidades(self.boceto)
         op, doc = (datos or {}).get("op"), self.v.doc    # H79: el boceto de antes de esta edición
-        previo = None if op is None else doc.estado_en(doc.indice(op.id) + 1).bocetos.get(op.id)
+        previo = None if op is None else doc.estado_final.bocetos.get(op.id)
         self.reabrir = self._para_reabrir()
         self._limpiar()
         self.terminado.emit(boceto, datos)

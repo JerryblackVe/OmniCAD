@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 _COMPARA = (ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.In, ast.NotIn)
-_CHEQUEOS = ("isclose", "allclose", "array_equal", "issubset", "issuperset", "raises")
+_CHEQUEOS = ("isclose", "allclose", "array_equal", "issubset", "issuperset")
 
 
 def _mide(nodo):
