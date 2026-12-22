@@ -843,7 +843,7 @@ class LienzoCotasMixin:
             def crear():
                 cota = self.b.cotas[self.b.agregar_cota(tipo, entidades, texto, previa.datos, referencia=referencia)]
                 if nombre:
-                    cota.nombre, self._nombradas[nombre] = nombre, cota.id
+                    cota.nombre = nombre
                 if not referencia and self._sobre_restringe(cota.id):   # Fusion: la que sobra entra de referencia
                     cota.referencia, cota.expresion = True, repr(actual)
                     self.mensaje.emit("La cota sobre-restringiría el boceto: se creó como cota de referencia.")
@@ -960,7 +960,6 @@ class LienzoCotasMixin:
             return False
         if not cota.nombre:                  # el documento nombra las cotas nuevas al terminar el boceto: se adelanta
             cota.nombre = self._nombre_libre()
-            self._nombradas[cota.nombre] = cid
         campo = self.entrada.campos[0]
         if campo.text() == self._texto_inicial:      # el clic en el lienzo le quitó el foco y la selección al valor
             campo.selectAll()
@@ -1042,10 +1041,14 @@ class LienzoCotasMixin:
         if nombre == cota.nombre:
             return
 
-        def cambiar():
-            cota.nombre = nombre
-            self._nombradas[nombre] = cota.id
-        self.aplicar_cambio(cambiar)
+        self.aplicar_cambio(lambda: self._poner_nombre(cota, nombre))
+
+    def _poner_nombre(self, cota, nombre):
+        """H14: el nombre nuevo entra también en las expresiones del boceto que citaban el viejo."""
+        if cota.nombre:
+            from ..timeline.operaciones import renombrar_en_boceto
+            renombrar_en_boceto(self.b, cota.nombre, nombre)
+        cota.nombre = nombre
 
     def _tipo_dos_puntos(self, pos):
         """Tipo de la cota entre los dos puntos elegidos, según dónde esté `pos` (px)."""

@@ -6,7 +6,7 @@ lo que se intentó).
 
 | Hallazgo | Gravedad | Estado | Causa | Test | Commit |
 |---|---|---|---|---|---|
-| H1 | bloqueante | Pendiente | | | |
+| H1 | bloqueante | Reparado | `terminar` desarmaba el editor antes de saber si el documento tomaba el boceto | `clon/tests/test_boceto_reparacion.py::test_h1_cita_circular_el_editor_sigue_con_todo` (y los otros `test_h1_*`) | 3d57fff3, e5fc2591, f1d84257, 5131c262, cbfafab4 |
 | H2 | alta | Pendiente | | | |
 | H3 | alta | Pendiente | | | |
 | H4 | alta | Pendiente | | | |
@@ -18,9 +18,9 @@ lo que se intentó).
 | H10 | alta | Pendiente | | | |
 | H11 | alta | Pendiente | | | |
 | H12 | alta | Pendiente | | | |
-| H13 | media | Pendiente | | | |
-| H14 | media | Pendiente | | | |
-| H15 | media | Pendiente | | | |
+| H13 | media | Reparado | Al borrar una cota, las que la citaban quedaban con un nombre que ya no existe | `clon/tests/test_boceto_reparacion.py::test_h13_borrar_la_cota_citada_deja_el_numero` | 176e7cdb, 1c9e1dab |
+| H14 | media | Reparado | Renombrar cambiaba solo la cota, no las expresiones que la citan | `clon/tests/test_boceto_reparacion.py::test_h14_renombrar_actualiza_las_cotas_que_la_citan` | 315b63a1 |
+| H15 | media | Reparado | El editor solo resolvía acá las cotas nombradas en esa sesión; las demás leían el valor guardado | `clon/tests/test_boceto_reparacion.py::test_h15_al_reabrir_la_cota_con_expresion_se_mueve_en_el_momento` | c84b2eca |
 | H16 | media | Pendiente | | | |
 | H17 | media | Pendiente | | | |
 | H18 | media | Pendiente | | | |

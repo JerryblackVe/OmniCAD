@@ -36,7 +36,7 @@ from ..restricciones.boceto import (MEDIDA_MAXIMA, MEDIDA_MINIMA, ArcoElipse, Ci
 from ..restricciones.solver import (acomodar_segunda, acomodar_tangente, restricciones_en_conflicto, restricciones_redundantes,
                                      restriccion_quita_grados)
 from ..timeline import entidades as ent
-from ..timeline.operaciones import OpBoceto, OpPlano
+from ..timeline.operaciones import OpBoceto, OpPlano, renombrar_en_boceto
 from ..timeline.parametros import (ANGULO, LONGITUD, TEXTO, ErrorExpresion, TablaParametros, evaluar,
                                    validar_nombre)
 from . import selectores as sl
@@ -703,6 +703,24 @@ def sincronizar_alturas_texto(doc, boceto):
             continue
         t.altura_expr = t.parametro_altura
     doc.aplicar_parametros(tabla)
+
+
+def nombres_de_cotas_cambiados(antes, despues):
+    """{nombre viejo: nombre nuevo} de las cotas que siguen (mismo id) entre el boceto `antes` y el `despues`."""
+    return {k.nombre: despues.cotas[i].nombre for i, k in antes.cotas.items()
+            if k.nombre and i in despues.cotas and despues.cotas[i].nombre not in ("", k.nombre)}
+
+
+def renombrar_cotas(doc, antes, despues):
+    """H14: una cota que cambió de nombre se renombra también donde se la cita desde afuera del boceto (parámetros, otros
+    pasos, configuraciones). Va ANTES de reemplazar el boceto, dentro de una transacción."""
+    cambios = {v: n for v, n in nombres_de_cotas_cambiados(antes, despues).items() if v in doc.parametros}
+    pasos = list(cambios.items())
+    if cambios.keys() & set(cambios.values()):      # nombres que se cruzan: primero todos a uno provisorio
+        pasos = [(v, f"provisorio_{i}_") for i, v in enumerate(cambios)]
+        pasos += [(f"provisorio_{i}_", n) for i, n in enumerate(cambios.values())]
+    for viejo, nuevo in pasos:
+        doc.renombrar_parametro(viejo, nuevo)
 
 
 def parametros_de_textos(boceto):
@@ -3371,7 +3389,7 @@ def edit_dimension(sesion, dimension: int, value: Expr | None = None, sketch: st
                    position: list[float] | None = None, name: str | None = None):
     """
     dimension: id de la cota (get_sketch la lista en dimensions).
-    name: renombra el parámetro de la cota (como tipear «ANCHO=20» en su caja de la ventana); tiene que estar libre y las expresiones que citaban el nombre viejo dejan de valer; vacío = no cambia.
+    name: renombra el parámetro de la cota (como tipear «ANCHO=20» en su caja de la ventana); tiene que estar libre y las expresiones que lo citaban (cotas, parámetros y otros pasos) pasan al nombre nuevo; vacío = no cambia.
     value: valor nuevo: número (mm; grados en una cota de ángulo) o expresión con parámetros ("ancho / 2"); vacío = no cambia el valor. En una cota de desfase, un negativo pasa la copia al otro lado, como en Fusion.
     sketch: id o nombre del boceto; vacío = el último boceto del timeline.
     offset: mm que se separa la línea de cota de la medida (con signo); vacío = no cambia.
@@ -3423,7 +3441,10 @@ def edit_dimension(sesion, dimension: int, value: Expr | None = None, sketch: st
     _fijar_ubicacion(nueva.boceto, k, offset, text_offset, position)
     if name:
         validar_nombre(name)
+        if k.nombre:
+            renombrar_en_boceto(nueva.boceto, k.nombre, name)      # H14: quien la citaba pasa al nombre nuevo
         k.nombre = name
+        renombrar_cotas(sesion.doc, op.boceto, nueva.boceto)
     sesion.doc.reemplazar(op.id, nueva)
     _exigir_sin_conflicto(sesion, nueva, br.solver.ok, f"La cota {dimension} ({tipo}) = {expresion}")
     estado, gdl = estado_solver(boceto_resuelto(sesion, nueva))

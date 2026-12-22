@@ -1526,8 +1526,11 @@ class ModoBoceto(QObject):
         return panel
 
     def terminar(self):
+        """Guarda el boceto y cierra el editor. False si el editor queda abierto (el usuario no quiso, o H1: el
+        documento lo rechazó; el motivo queda en `rechazo`)."""
         if not self.activo:
             return True
+        self.rechazo = ""
         self.lienzo.confirmar_texto_pendiente()      # el texto que se está escribiendo entra en el boceto
         r = self.lienzo.resultado
         if r is not None and not r.ok:
@@ -1537,15 +1540,34 @@ class ModoBoceto(QObject):
                 return False
         nota = self.lienzo.descartar_proyeccion()    # Terminar boceto no es Aceptar Proyectar
         self._avisar_cambio()
-        self._avisar_plugins("boceto_cerrado", resultado="aceptado")
-        boceto, datos = self.boceto, self.datos
-        _ru.activo and _ru.activo.emitir("boceto_cerrado", {"resultado": "aceptado",
-                                                            "entidades": contar_entidades(boceto)})
+        boceto, datos, entidades = self.boceto, self.datos, contar_entidades(self.boceto)
+        self.reabrir = self._para_reabrir()
         self._limpiar()
         self.terminado.emit(boceto, datos)
+        if self.activo:          # H1: el documento lo rechazó y el editor volvió
+            return False
+        self._avisar_plugins("boceto_cerrado", resultado="aceptado")
+        _ru.activo and _ru.activo.emitir("boceto_cerrado", {"resultado": "aceptado", "entidades": entidades})
         if nota:
             self.v.mensaje(nota, 7000)
         return True
+
+    def _para_reabrir(self):
+        """H1: cómo volver al editor, con su Deshacer, si el documento rechaza el boceto."""
+        v, doc, lz, indice = self.v, self.v.doc, self.lienzo, self.v._indice_boceto
+        foto, plano, datos = self.boceto.copia(), self.plano, self.datos
+        historial, rehacer = list(lz.historial), list(lz.pila_rehacer)
+
+        def reabrir():
+            if v.doc is not doc or not v.isVisible() or self.activo:       # otro documento o la ventana cerrándose
+                return False
+            if v.panel is not None:          # un comando abierto mientras se calculaba aparte
+                v.panel.cancelar()
+            v._iniciar_boceto(foto, plano, datos, indice, mirar=False)
+            self.lienzo.historial, self.lienzo.pila_rehacer = historial, rehacer
+            self._marca_historial = self._marca()
+            return True
+        return reabrir
 
     def terminar_con_autorestringir(self):
         """Finish with AutoConstrain: restringe y termina. Si AutoConstrain no corre (boceto vacío o con más de
