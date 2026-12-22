@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import gc
 import os
 import sys
 import tempfile
@@ -55,6 +56,30 @@ def _sin_trabajador_entre_pruebas():
     yield
     if "omnicad.nucleo.aislado" in sys.modules:
         sys.modules["omnicad.nucleo.aislado"].cerrar_trabajador()
+
+
+@pytest.fixture(autouse=True)
+def _basura_de_qt_en_su_hilo():
+    """B-1057: la regla de la app (`ui/basura.py`) también en las pruebas de lienzo sin ventana. Sin recolección
+    automática ni bucle de eventos la basura se acumula: se junta acá, en el hilo principal."""
+    yield
+    if "PySide6.QtWidgets" not in sys.modules:
+        return
+    from PySide6.QtWidgets import QApplication
+    if QApplication.instance() is not None:
+        from omnicad.ui import basura
+        basura.recoger_solo_en_el_hilo_de_qt()
+        for w in QApplication.topLevelWidgets():   # la recolección completa que dejó pendiente una ventana viva (B-901)
+            if reloj := getattr(w, "_t_basura", None):    # no cae en medio de la medición de la prueba siguiente
+                reloj.stop()
+        gc.collect(1)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _basura_entera_al_terminar_cada_archivo():
+    yield
+    if not gc.isenabled():
+        gc.collect()
 
 
 def cerrar_modales():
