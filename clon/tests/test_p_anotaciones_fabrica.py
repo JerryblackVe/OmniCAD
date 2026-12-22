@@ -61,6 +61,14 @@ def cargar(monkeypatch, tmp_path):
     _sacar_plugin("anotaciones")
 
 
+def _drenar():
+    """Recoge lo que el plugin aislado contestó tarde (pasó `TOPE_VISTA`), como lo hace la ventana."""
+    for _ in range(100):
+        if not sdk_proceso.esperando():
+            break
+        time.sleep(0.1)
+
+
 def _caja(sesion):
     sesion.doc.agregar(OpPrimitiva(sesion.doc.nuevo_id(), forma="caja", ancho="20 mm", largo="20 mm", alto="20 mm",
                                    x="-10 mm", y="-10 mm"))
@@ -226,6 +234,7 @@ def test_un_trazo_que_pasa_el_tope_de_datos_del_archivo_no_entra_y_avisa(cargar)
     s.doc.fijar_datos_de_plugin("anotaciones", {"trazos": [_pincel(n)]})
     assert _anotar(s, "flecha", "x", "#112233", 3)["notes"] == 1
     _llamar(s, "send_plugin_input", events=_eventos(("presionar", -5, -5), ("arrastrar", 5, 5), ("soltar", 5, 5)))
+    _drenar()      # con 1 MiB de datos la respuesta puede llegar tarde
     assert len(_trazos(s)) == 1
     assert sdk_vista.capas(s.doc)["plugin_anotaciones__vivo"][0].texto == "Tope de anotaciones: borrá alguna"
 
@@ -283,7 +292,8 @@ def test_en_un_plano_el_trazo_queda_en_el_plano_y_se_ven_el_plano_y_el_rotulo(ca
     capas = sdk_vista.capas(s.doc)
     rotulo = capas[MODO][0]
     assert rotulo.texto == "Anotando: Pincel · En el plano XY" and rotulo.pantalla and len(rotulo.texto) <= 60
-    (relleno,) = capas[PLANO]
+    relleno, *lineas = capas[PLANO]
+    assert len(lineas) == 3        # borde y cruz: que se lea como plano
     assert isinstance(relleno, sdk.Relleno) and all(p[2] == pytest.approx(5) for p in relleno.vertices)
     _llamar(s, "send_plugin_input", events=_eventos(("presionar", 0, 0), ("arrastrar", 5, 0), ("soltar", 5, 0)))
     assert _anotar(s, "pincel", "x", "#FF0000", 3)["notes"] == 1     # drena el guardado y cuenta el trazo
@@ -345,10 +355,7 @@ def test_si_el_guardado_falla_se_ve_el_rotulo_en_vivo_y_no_queda_el_trazo(cargar
     assert _anotar(s, "flecha", "x", "#112233", 3)["notes"] == 0
     _guardado_que_falla(monkeypatch, s.doc)
     _llamar(s, "send_plugin_input", events=_eventos(*_FLECHA))
-    for _ in range(100):
-        if not sdk_proceso.esperando():
-            break
-        time.sleep(0.1)
+    _drenar()
     vivo = sdk_vista.capas(s.doc).get(VIVO, ())
     assert len(vivo) == 1 and vivo[0].texto == "No se pudo guardar el trazo" and vivo[0].pantalla
 
@@ -391,3 +398,25 @@ def test_en_un_plano_un_rayo_que_no_lo_alcanza_no_dibuja_y_avisa(cargar, rayo):
     _llamar(s, "send_plugin_input", events=eventos)
     assert "no se ve" in sdk_vista.capas(s.doc)[VIVO][0].texto
     assert _anotar(s, "flecha", "x", "#0000FF", 3, dibujar_en="xy")["notes"] == 0 and _trazos(s) == []
+
+
+def test_la_tarjeta_recuerda_herramienta_modo_color_y_grosor(cargar):
+    s = _caja(api.Sesion())
+    _anotar(s, "flecha", "x", "#112233", 7, dibujar_en="cara")
+    prefs = sdk.preferencias_de("anotaciones")
+    assert (prefs["herramienta"], prefs["dibujar_en"], prefs["color"], prefs["grosor"]) == ("flecha", "cara", "#112233", 7)
+
+
+def test_el_boton_anotar_esta_en_la_cinta_en_modo_simple(cargar, tmp_path):
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication, QToolButton
+
+    from omnicad.ui.preferencias import Preferencias
+    from omnicad.ui.ventana import VentanaPrincipal
+
+    app = QApplication.instance() or QApplication([])
+    v = VentanaPrincipal(prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
+    app.processEvents()
+    assert v.cinta.simple
+    accion = v.acciones["plugin_anotaciones__anotar"]
+    assert any(b.defaultAction() is accion for b in v.cinta.findChildren(QToolButton))

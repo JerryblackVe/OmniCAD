@@ -584,14 +584,16 @@ class Cinta(QWidget):
                 rapidos = [c for c in cp.SECCIONES[seccion] if c in self.acciones]
                 items = [_i(self.acciones[c].property("titulo"), c) for c in COMANDOS_VISUALES
                          if c in self.acciones and c not in en_menu] + items
-            elegidos = self._personal.get(seccion)
+            personal = elegidos = self._personal.get(seccion)
             if elegidos is None and self.simple and seccion in cp.SECCIONES:
                 elegidos = cp.de_modo(seccion, True)
             if elegidos is not None:
                 rapidos = [c for c in elegidos if c in self.acciones]
-            else:       # P-570: un plugin de fábrica de esta sección ocupa un botón grande de la barra de fábrica (si está activo)
+            if personal is None:       # P-570: un plugin de fábrica de esta sección ocupa un botón grande (también en modo Simple)
                 fabrica = [c for c, (donde, _ctx) in cp.de_plugins().items() if donde == seccion and c in self.acciones
                            and sdk_fabrica.es_de_fabrica(c)]
+                if seccion == "UTILIDADES/COMPLEMENTOS":     # P-580: una acción de fábrica no declara lugar: su botón va acá
+                    fabrica += [c for c in self.acciones if sdk_fabrica.es_de_fabrica(c) and c not in cp.de_plugins()]
                 rapidos = [*rapidos[:-1], *fabrica, *rapidos[-1:]][:cp.maximo(seccion)] if fabrica else rapidos
             propias = [_i(self.acciones[c].property("titulo"), c) for c, (donde, _ctx) in cp.de_plugins().items()
                        if donde == seccion and c in self.acciones and c not in en_menu]

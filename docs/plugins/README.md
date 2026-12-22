@@ -948,6 +948,11 @@ datos: el plugin no toca Qt. Ejemplo completo: [`24_anotar`](../../clon/tests/pl
 | `plugin.mostrar(doc, "notas", dibujos, fija=True)` | La capa no se quita cuando el diseño cambia (un paso, un parámetro, deshacer); la saca `plugin.mostrar(doc, "notas", ())`, «✕ Quitar dibujos» o `clear_plugin_overlays` | `capas_fijas` |
 | `sdk.simplificar_trazo(puntos, tolerancia_px)` | Quita los puntos que sobran de un trazo (Douglas-Peucker): deja el primero, el último y los que se apartan más de la tolerancia (en las unidades de los puntos, 0 o más); acepta `(x, y)` y `(x, y, z)`, hasta 10 000 puntos (el peor caso, una sierra de 10 000, tarda ~1,5 s: simplificá mientras se dibuja, no al final) | `trazo_simplificado` |
 | `sdk.rayo_contra_cuerpos(doc, rayo)` | `{"punto": [x, y, z], "cuerpo": id, "distancia": mm, "normal": [x, y, z]}` del primer cuerpo que toca el rayo (el `detalle["rayo"]` de un evento `puntero`) o `None`; incluye los cuerpos ocultos y no mira mallas. La `normal` (SDK 1.83) es la normal unitaria de la cara tocada en el punto, hacia afuera del material: con el punto alcanza para armar el plano de esa cara y proyectar un trazo ahí | `rayo_contra_cuerpos` (la `normal`: `rayo_con_normal`) |
+- **SDK 1.85 · tarjetas** (capacidad `botones_de_texto_y_muestras`): un campo «opciones» con `por_fila` y sin `iconos` se
+  ve como botones con el nombre escrito; un «color» con `muestras=["#RRGGBB", …]` suma colores a un clic; `a_la_vista=True`
+  deja un campo condicional fuera de «Más opciones» sin ocupar cupo; `inicial_de` también vale en «color».
+- **SDK 1.85 · preferencias** (capacidad `guardar_preferencias_propias`): `plugin.guardar_preferencias({clave: valor})`
+  guarda opciones propias ya declaradas (aislado: pide el permiso `datos` y nunca toca las de otro plugin).
 
 - **Tope de puntos:** `TOPE_PUNTOS` sube de 20 000 a 50 000 por capa, es decir por llamada a `mostrar`: suma los puntos de todos los dibujos de esa llamada, y cada capa (también cada capa `fija=True`, hasta 20) cuenta aparte (medido: con 100 000 puntos validar tarda unos 130 ms y armar el
   dibujo unos 80 ms; con 50 000 el pincel sigue fluido). Pasado el tope, error claro en español.

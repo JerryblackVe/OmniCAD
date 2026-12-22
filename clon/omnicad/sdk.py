@@ -71,9 +71,10 @@ _AMPLIAR = {"cadena": ("la cadena tangente", "chain", ("arista", "cara", "curva_
 _TOPE_MOTIVO = 80
 _EXTRAS = ("ayuda", "opciones", "minimo", "maximo", "opcional", "asa", "visible_si", "modo", "filtro", "decimales",
            "ampliar", "lista", "habilitado_si", "motivo", "calcular", "visor", "columnas", "filas", "iconos", "por_fila", "oculto", "paso",
+           "a_la_vista", "muestras",
            "grupo", "etiqueta_si", "grupo_hint", "etiqueta_arriba", "al_lado", "campos", "inicial_de")
 # SDK 1.84: tipo de campo → tipos de valor de una preferencia que puede darle su valor inicial
-_INICIAL_DE = {**dict.fromkeys(_TIPOS_EXPRESION, (int, float, str)), "entero": (int,), "casilla": (bool,), "texto": (str,),
+_INICIAL_DE = {**dict.fromkeys(_TIPOS_EXPRESION, (int, float, str)), "entero": (int,), "casilla": (bool,), "texto": (str,), "color": (str,),
                "opciones": (str,)}
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
 CAMPOS_VISIBLES = 5   # protocolo UX: el resto va a «Más opciones»
@@ -488,6 +489,7 @@ CAPACIDADES = {
     "capas_fijas": "1.81", "trazo_simplificado": "1.81", "rayo_contra_cuerpos": "1.81",
     "guardar_datos_en_gesto": "1.82", "geo_mapa_de_cara_curva": "1.83",
     "valor_inicial_de_preferencia": "1.84", "rayo_con_normal": "1.85",
+    "botones_de_texto_y_muestras": "1.85", "guardar_preferencias_propias": "1.85",
 }
 
 
@@ -1554,6 +1556,10 @@ class Plugin:
             return preferencias_de(self.id)
         return {clave: defecto for clave, (_e, defecto, _a) in self._preferencias.items()}
 
+    def guardar_preferencias(self, valores):
+        """SDK 1.85: guarda opciones propias ya declaradas (p. ej. lo último que se eligió); devuelve las resultantes."""
+        return guardar_preferencias(self._id_cargado(), valores)
+
     def preferencia(self, clave, etiqueta, defecto, *, ayuda="", tipo=None, opciones=None):
         """Declara una opción persistente (bool, int, float o str) que se edita en Archivo › Plugins › Preferencias
         y con `set_plugin_settings`. SDK 1.54, `tipo` (el valor por defecto es siempre un `str`): «secreto» (clave o
@@ -2135,7 +2141,7 @@ def _validar_campo(clase, campo, anteriores=()):
                          "o una función `grupo_hint(valores) -> str`")
     if "etiqueta_si" in extras and not callable(extras["etiqueta_si"]):
         raise ValueError(f"{donde}: «etiqueta_si» es una función `etiqueta_si(valores) -> str`")
-    for _extra_bool in ("etiqueta_arriba", "al_lado"):
+    for _extra_bool in ("etiqueta_arriba", "al_lado", "a_la_vista"):
         if _extra_bool in extras and type(extras[_extra_bool]) is not bool:
             raise ValueError(f"{donde}: «{_extra_bool}» es True o False")
     if "visible_si" in extras:
@@ -2155,8 +2161,10 @@ def _validar_campo(clase, campo, anteriores=()):
         raise ValueError(f"{donde}: no está en PARAMS")
     if "iconos" in extras and tipo != "opciones":
         raise ValueError(f"{donde}: «iconos» solo vale en un campo «opciones»")
-    if "por_fila" in extras and "iconos" not in extras:
-        raise ValueError(f"{donde}: «por_fila» solo vale en un campo «opciones» con «iconos»")
+    if "por_fila" in extras and tipo != "opciones":
+        raise ValueError(f"{donde}: «por_fila» solo vale en un campo «opciones»")
+    if "muestras" in extras and (tipo != "color" or not all(re.fullmatch("#[0-9A-Fa-f]{6}", str(c)) for c in extras["muestras"])):
+        raise ValueError(f"{donde}: «muestras» es una lista de colores «#RRGGBB» de un campo «color»")
     if "campos" in extras and tipo != "repetible":
         raise ValueError(f"{donde}: «campos» solo vale en un campo «repetible»")
     if "opcional" in extras and (type(extras["opcional"]) is not bool

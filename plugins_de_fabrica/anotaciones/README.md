@@ -11,7 +11,7 @@ se proyecta en el plano de esa cara; si no toca ninguna, avisa «Apuntá a una
 cara»). En la vista queda un rótulo de 1 renglón con el modo activo (ej.:
 «Anotando: Pincel · En el plano XY»). Un solo botón, **Anotar**: desde su
 tarjeta también se quita el último trazo, se borran todos («Quitar trazos») y
-se deja de anotar (Herramienta › «Dejar de anotar»). Los trazos **se guardan
+se deja de anotar (Herramienta › «Salir»). Los trazos **se guardan
 dentro del archivo** (`plugin.datos`): al reabrir, vuelven tal cual, aunque el
 diseño haya cambiado.
 
@@ -31,9 +31,10 @@ arranque (P-570). Versiones nuevas: Archivo › Plugins › Actualizar….
 ## Cómo se usa
 
 1. **Anotar** (UTILIDADES › COMPLEMENTOS): elegí herramienta, dónde dibujar
-   (Libre / En una cara / En el plano XY, XZ o YZ), color y grosor; **Aceptar**.
-   El desplazamiento del plano (mm enteros) está en «Más opciones»; el campo
-   Texto sale con la herramienta Texto.
+   (Libre / Cara / XY / XZ / YZ), color y grosor; **Aceptar**. La tarjeta vuelve a
+   abrir como la dejaste.
+   El desplazamiento (mm enteros) sale con un plano; el campo Texto, con la
+   herramienta Texto. En «Quitar trazos»: Deshacer o Borrar y Aceptar.
 2. Dibujá con el mouse sobre la vista (el texto va con un clic en su lugar).
    En una cara, el primer clic tiene que tocar una cara de la pieza.
 3. Esc cancela el trazo en curso. Para cambiar de herramienta, modo o color, o
@@ -45,6 +46,8 @@ ese ancho con opacidad 0,35, y el texto usa el grosor × 7 como tamaño de letra
 
 ## Límites
 
+- «Quitar dibujos» de OmniCAD solo oculta: los trazos están guardados y
+  vuelven al dibujar. Para sacarlos, «Quitar trazos › Borrar».
 - Hasta 1000 trazos y unos 45 000 puntos entre todos (la capa admite 50 000);
   pasado el tope, el trazo nuevo no se guarda. Los datos en el archivo topan en
   1 MiB: con trazos muy largos el guardado puede fallar y avisa la ventana. Si

@@ -599,8 +599,11 @@ class _FilaBotones(QWidget):
         self.grupo = QButtonGroup(self)
         for i, t in enumerate(opciones.values()):
             b = QToolButton(objectName="opcion_cmd", checkable=True, toolTip=self._textos[i], accessibleName=self._textos[i])
-            b.setIcon(icono(t[1] if isinstance(t, tuple) else ""))
-            b.setIconSize(QSize(lado, lado))
+            if isinstance(t, tuple):
+                b.setIcon(icono(t[1]))
+                b.setIconSize(QSize(lado, lado))
+            else:                       # P-580: opciones sin ícono, el nombre escrito en el botón
+                b.setText(t)
             self.grupo.addButton(b, i)
             fila.addWidget(b, i // por_fila, i % por_fila)
         fila.setColumnStretch(por_fila, 1)

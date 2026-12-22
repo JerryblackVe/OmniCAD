@@ -486,7 +486,8 @@ def _flecha(desde, hasta, plana=False):
     largo = math.hypot(*v)
     u = _unitario(_cruz(v, (0.0, 0.0, 1.0))) if plana else _perpendiculares(v)[0]     # en la pantalla, sin salirse
     base = _suma(hasta, _unitario(v), -0.12 * largo)
-    return [desde, hasta, hasta, _suma(base, u, 0.05 * largo), hasta, _suma(base, u, -0.05 * largo)]
+    puntas = [u] if plana else [u, _perpendiculares(v)[1]]     # en 3D, dos planos: la punta se ve desde cualquier lado
+    return [desde, hasta, *[p for w in puntas for s in (0.05, -0.05) for p in (hasta, _suma(base, w, s * largo))]]
 
 
 def _con_alfa(capa, d):
