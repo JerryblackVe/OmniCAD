@@ -416,3 +416,23 @@ def test_h1_el_motivo_no_sale_cortado_con_la_letra_grande(ventana, app_qt):
     finally:
         v.prefs["interfaz/tamano_pct"] = 100
         v.aplicar_tema()
+
+
+def test_h1_falla_al_armar_el_paso_tambien_vuelve_al_editor(ventana, monkeypatch):
+    v = ventana
+    lz, *_ = _empezar(v)
+    antes = lz.b.a_dict()
+
+    def falla(*a, **k):
+        raise RuntimeError("falla rara")
+    monkeypatch.setattr(v, "_nombre_nuevo", falla)
+    assert v.modo_boceto.terminar() is False
+    assert v.modo_boceto.activo and v.modo_boceto.lienzo.b.a_dict() == antes
+    assert v.doc.operaciones == []
+
+
+def test_h1_sin_cambios_no_guarda_como_volver(ventana):
+    v = ventana
+    _empezar(v)
+    _reabrir(v)
+    assert v.modo_boceto.terminar() is True and v.modo_boceto.reabrir is None

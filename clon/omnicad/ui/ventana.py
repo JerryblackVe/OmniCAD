@@ -4143,6 +4143,20 @@ class VentanaPrincipal(QMainWindow):
             self.modo_boceto.acciones[pendiente].trigger()
 
     def _boceto_terminado(self, boceto, datos):
+        """H1: si el boceto no llega al documento (rechazo o falla), se vuelve al editor con todo como estaba."""
+        reabrir, self.modo_boceto.reabrir = self.modo_boceto.reabrir, None
+        motivo = []
+        volver = functools.partial(self._volver_al_boceto, reabrir, motivo)
+        pasos, completo = len(self.doc.operaciones), False
+        try:
+            self._guardar_boceto(boceto, datos, volver, motivo)
+            completo = True
+        finally:        # falla inesperada (la informa Qt); si un paso nuevo ya entró, reabrir lo duplicaría
+            if not completo and len(self.doc.operaciones) == pasos:
+                motivo.append("No se guardó el boceto: falla inesperada.")
+                volver()
+
+    def _guardar_boceto(self, boceto, datos, volver, motivo):
         self._cerrar_panel_de_boceto()
         self._indice_boceto = None
         self._actualizar_deshacer()
@@ -4170,10 +4184,6 @@ class VentanaPrincipal(QMainWindow):
                           marco=datos["marco"], cara=datos.get("cara"), ancla=datos.get("ancla"), boceto=boceto) if op is None
                  else OpBoceto(op.id, op.nombre, op.suprimida, boceto=boceto, **op.p))
         cambiar = (lambda: self._agregar(nueva)) if op is None else (lambda: self._reemplazar(nueva))
-        reabrir, self.modo_boceto.reabrir = self.modo_boceto.reabrir, None
-        motivo = []
-        volver = functools.partial(self._volver_al_boceto, reabrir, motivo)
-
         def en_un_paso():
             with sesion.transaccion():    # los parámetros y el boceto: un solo deshacer
                 sesion.tolerar_errores = True
@@ -4186,19 +4196,15 @@ class VentanaPrincipal(QMainWindow):
                 if op is not None:
                     soltar_parametros_texto(self.doc, antes, boceto)
 
-        cambio, completo = [], False
+        cambio = []
         self.doc.suscribir(oyente := lambda: cambio.append(True))
         try:
             if not (textos or sueltos or renombra):
                 self._guardar_o_volver(cambiar, volver, motivo)
             elif not self._intentar(en_un_paso, al_rechazar=motivo.append):
                 volver()
-            completo = True
         finally:
             self.doc.desuscribir(oyente)
-            if not completo:     # falla inesperada: la informa Qt, pero lo dibujado no se pierde
-                motivo.append("No se guardó el boceto: falla inesperada.")
-                volver()
         if not cambio:          # P-124: si el documento avisó, `_actualizar` ya redibujó con el estado nuevo
             self._refrescar_visibilidad()
 
