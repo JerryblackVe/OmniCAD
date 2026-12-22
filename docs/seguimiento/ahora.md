@@ -12,17 +12,15 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | Sesión | Ítem | Qué |
 |---|---|---|
 | reparar-boceto | BOCETO-REP | Los 132 hallazgos de `REPORTE_BOCETO.md`, por pasos (ramas `item/BOCETO-REP-<paso>`; 0 a 2 en main); filas B-1660..B-1699 |
-| oracle-modificar | MODIFICAR-8 | H-82 (Extruir «Al objeto»: extensión de caras) |
-| oracle-resto | RESTO-9 | B-1072 (autointersecciones sin responder) |
-| oracle-solido | SOLIDO-8 | B-1782 y B-866 (Engrosar) |
 | oracle-sdk | SDK-1223 | B-1224 y B-1223 (archivo elegido en plugin aislado); en segunda revisión de seguridad |
-| oracle-bocetos | CAZA-SOL | Caza automática en Sólido, Superficie y Construir (filas B-1800..B-1809) |
 | sin sesión | B-972 | Unir lento en «paleta lucia»: paso 2 en main sin cambio en la pieza real (Windows); falta descartar vecinos sin mallar la tapa entera |
 | e11-componentes | Mover, prueba con mouse real | Probar todo Mover/copiar con mouse real y vistas (sin código); Fusion + B-1072 y Solevación quedan para el final |
 | sin sesión | B-1200 + B-1201 | Tarjeta de Mover y cinta con ventana chica: integrado en main (2ce51b5d, 78d41f0a) con tests en Linux; E11 21/12 en Windows a 1000×640 y 150 %: la cinta pierde títulos (B-1416); la tarjeta de Mover sigue sin probar |
 | sin sesión | P-268 (VM limpia) | Espera hardware de Gerardo |
 
 ## Sigue (en orden)
+
+**22/12, tanda 9 (en `item/TANDA-9`, sin push a GitHub):** CAZA-SOL, SOLIDO-9 (B-1801, B-1802), RESTO-10 (B-1740, B-1800), SOLIDO-8 (B-1782), MODIFICAR-8 (H-82) y RESTO-9 (B-1072 sigue Parcial).
 
 **17/12:** B-1242, B-1245 y B-1246 + B-1247 en main. B-1257 + B-1259 en main (capturas de Windows miradas).
 
