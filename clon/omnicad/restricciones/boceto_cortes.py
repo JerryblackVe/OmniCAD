@@ -108,6 +108,12 @@ class _Cortes:
                 except ErrorBoceto:
                     pass
 
+    def _soltar_manijas(self, c, viejos):
+        """H96: la spline cortada o alargada pasa a puntos de control, sin manijas: sus líneas se van con ellas."""
+        viejos.extend(c.puntos())
+        for lid in self._lineas_auxiliares(c):
+            self.eliminar(lid)
+
     def _tramo(self, cid, prim, ini, fin, nuevo, nuevos, viejos):
         """Reemplaza `cid` por el pedazo [ini, fin] (cortes o None = extremo original); con `nuevo`,
         el pedazo es una entidad aparte. Devuelve su id."""
@@ -134,7 +140,7 @@ class _Cortes:
             polos, nudos, pesos = tramo_bspline_ciclico(prim[2], prim[3], prim[4], prim[5], ta, tb)
             internos = [self.agregar_punto(*q) for q in polos[1:-1]]
             k = Spline(ident, [pa] + internos + [pb], "control", prim[4], False, pesos, nudos, **estilo)
-            viejos.extend(c.puntos())
+            self._soltar_manijas(c, viejos)
         if not nuevo:
             viejos.extend(p for p in c.puntos() if p not in k.puntos())
         self.curvas[ident] = k
@@ -406,7 +412,7 @@ class _Cortes:
             polos, nudos, grado, pesos = prim[2:]
             ids = list(c.pts) if c.modo == "control" else (
                 [ini] + [self.agregar_punto(*q) for q in polos[1:-1]] + [fin])
-            viejos.extend(c.puntos())
+            self._soltar_manijas(c, viejos)
             nuevo = self._punto_corte((0, xy, oid), nuevos)
             b = self.coords(extremo)
             internos = [self.agregar_punto(b[0] + (xy[0] - b[0]) * j / grado,

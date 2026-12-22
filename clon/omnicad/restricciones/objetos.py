@@ -8,12 +8,14 @@ import copy
 import math
 import weakref
 from functools import lru_cache
+from itertools import chain
 
 import numpy as np
 
 _INDICES = weakref.WeakKeyDictionary()
 _MATRICES = weakref.WeakKeyDictionary()
 _AISLADO = weakref.WeakKeyDictionary()
+_OCUPADOS = weakref.WeakKeyDictionary()     # lo ya agrupado: sin esto, importar miles de trazos era cuadrático
 IDENTIDAD = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 
 
@@ -26,6 +28,7 @@ def invalidar(b):
     _INDICES.pop(b, None)
     _MATRICES.pop(b, None)
     _AISLADO.pop(b, None)
+    _OCUPADOS.pop(b, None)
 
 
 def matriz(valor):
@@ -474,8 +477,10 @@ def crear(b, entidades, nombre="Objeto vectorial"):
     ids = list(dict.fromkeys(entidades))
     if not ids:
         raise _error("Elegí al menos un elemento para crear el objeto.")
-    ocupados = {i for o in b.objetos.values() for i in o["entidades"]}
-    if ocupados.intersection(ids):
+    ocupados = _OCUPADOS.get(b)
+    if ocupados is None:
+        ocupados = set(chain.from_iterable(o["entidades"] for o in b.objetos.values()))
+    if not ocupados.isdisjoint(ids):
         raise _error("Elegí los objetos completos; esos elementos ya pertenecen a un objeto.")
     cids = set(curvas(b, ids))
     puntos = set(b.puntos_de(cids))
@@ -493,6 +498,8 @@ def crear(b, entidades, nombre="Objeto vectorial"):
     if len(ids) == 1 and props:             # H-69: una curva sola pasa sus propiedades al objeto
         b.objetos[oid].update({k: v for k, v in props[0].items() if k != "nombre"})
     invalidar(b)
+    ocupados.update(ids)
+    _OCUPADOS[b] = ocupados
     return oid
 
 

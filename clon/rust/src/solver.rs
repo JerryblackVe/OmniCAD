@@ -538,7 +538,16 @@ fn evaluar(tipo: u8, o: &[f64], k: &[f64], f: &mut [f64], cache: &mut Cache) {
     }
 }
 
-/// Los términos de un sistema del solver. Operando j ≥ 0: la incógnita x[j]; j < 0: la constante `fijos[-j-1]`.
+/// La copia de un patrón que el solver deriva de su original (`_Sistema._copia`): giro alrededor de un centro (ops
+/// px, py, ox, oy; k = cos, sen) o traslación (ops px, py; k = dx, dy).
+struct Copia {
+    giro: bool,
+    ops: [i64; 4],
+    k: [f64; 2],
+}
+
+/// Los términos de un sistema del solver. Operando 0 ≤ j < n: la incógnita x[j]; j ≥ n: la coordenada derivada j − n (dos
+/// por copia, en orden); j < 0: la constante `fijos[-j-1]`.
 #[pyclass(frozen)]
 pub struct CintaBoceto {
     tipos: Vec<u8>,
@@ -551,6 +560,7 @@ pub struct CintaBoceto {
     filas: usize,
     n: usize,
     fijos: Vec<f64>,
+    copias: Vec<Copia>,
     por_columna: Vec<Vec<usize>>, // términos que leen cada incógnita
 }
 
@@ -565,10 +575,38 @@ impl CintaBoceto {
             &mut largo
         };
         for (v, &j) in o.iter_mut().zip(ops) {
-            *v = if j >= 0 { x[j as usize] } else { self.fijos[(-j - 1) as usize] };
+            *v = self.valor(x, j);
         }
         evaluar(self.tipos[t], o, &self.ks[self.ini_ks[t]..self.ini_ks[t + 1]],
                 &mut f[self.fila[t]..self.fila[t] + self.nf[t]], cache);
+    }
+
+    fn valor(&self, x: &[f64], j: i64) -> f64 {
+        if j >= 0 { x[j as usize] } else { self.fijos[(-j - 1) as usize] }
+    }
+
+    /// Recalcula las coordenadas derivadas (la cola de `x`), cada copia después de la que lee.
+    fn derivar(&self, x: &mut [f64]) {
+        for (i, c) in self.copias.iter().enumerate() {
+            let (px, py) = (self.valor(x, c.ops[0]), self.valor(x, c.ops[1]));
+            let (qx, qy) = if c.giro {
+                let (ox, oy) = (self.valor(x, c.ops[2]), self.valor(x, c.ops[3]));
+                let [ca, sa] = c.k;
+                (ox + ca * (px - ox) - sa * (py - oy), oy + sa * (px - ox) + ca * (py - oy))
+            } else {
+                (px + c.k[0], py + c.k[1])
+            };
+            x[self.n + 2 * i] = qx;
+            x[self.n + 2 * i + 1] = qy;
+        }
+    }
+
+    /// x seguido de las coordenadas derivadas: lo que leen los términos.
+    fn extendido(&self, x: &[f64]) -> Vec<f64> {
+        let mut xe = x.to_vec();
+        xe.resize(self.n + 2 * self.copias.len(), 0.0);
+        self.derivar(&mut xe);
+        xe
     }
 
     fn todos(&self, x: &[f64], cache: &mut Cache) -> Vec<f64> {
@@ -591,7 +629,37 @@ impl CintaBoceto {
 #[pymethods]
 impl CintaBoceto {
     #[new]
-    fn nueva(tipos: Vec<u8>, ops: Vec<i64>, ks: Vec<f64>, fijos: Vec<f64>, n: usize) -> PyResult<Self> {
+    #[pyo3(signature = (tipos, ops, ks, fijos, n, copias=Vec::new()))]
+    fn nueva(tipos: Vec<u8>, ops: Vec<i64>, ks: Vec<f64>, fijos: Vec<f64>, n: usize,
+             copias: Vec<(bool, Vec<i64>, f64, f64)>) -> PyResult<Self> {
+        let fuera = || PyValueError::new_err("Operando del solver fuera de rango.");
+        // De qué incógnitas depende cada operando: una incógnita, de sí misma; una constante, de ninguna.
+        let columnas = |j: i64, derivadas: &[Vec<usize>]| -> Option<Vec<usize>> {
+            match usize::try_from(j) {
+                Ok(j) if j < n => Some(vec![j]),
+                Ok(j) => derivadas.get(j - n).cloned(),
+                Err(_) => ((-j - 1) as usize).lt(&fijos.len()).then(Vec::new),
+            }
+        };
+        let mut derivadas: Vec<Vec<usize>> = Vec::with_capacity(2 * copias.len());
+        let mut lista = Vec::with_capacity(copias.len());
+        for (giro, ops_copia, a, b) in copias {
+            let no = if giro { 4 } else { 2 };
+            if ops_copia.len() != no {
+                return Err(PyValueError::new_err("Copia de patrón del solver mal descrita."));
+            }
+            let mut leidas = Vec::new();
+            for &j in &ops_copia {
+                leidas.extend(columnas(j, &derivadas).ok_or_else(fuera)?);
+            }
+            leidas.sort_unstable();
+            leidas.dedup();
+            derivadas.push(leidas.clone());
+            derivadas.push(leidas);
+            let mut o = [0; 4];
+            o[..no].copy_from_slice(&ops_copia);
+            lista.push(Copia { giro, ops: o, k: [a, b] });
+        }
         let (mut ini_ops, mut ini_ks, mut fila) = (vec![0], vec![0], Vec::with_capacity(tipos.len()));
         let mut nfs = Vec::with_capacity(tipos.len());
         let mut filas = 0;
@@ -638,11 +706,10 @@ impl CintaBoceto {
                 return Err(PyValueError::new_err("Cinta del solver incompleta."));
             }
             for &j in &ops[a..b] {
-                if j >= n as i64 || (j < 0 && (-j - 1) as usize >= fijos.len()) {
-                    return Err(PyValueError::new_err("Operando del solver fuera de rango."));
-                }
-                if j >= 0 && por_columna[j as usize].last() != Some(&t) {
-                    por_columna[j as usize].push(t);
+                for c in columnas(j, &derivadas).ok_or_else(fuera)? {
+                    if por_columna[c].last() != Some(&t) {
+                        por_columna[c].push(t);
+                    }
                 }
             }
             ini_ops.push(b);
@@ -654,13 +721,13 @@ impl CintaBoceto {
         if ini_ops[tipos.len()] != ops.len() || ini_ks[tipos.len()] != ks.len() {
             return Err(PyValueError::new_err("Cinta del solver con datos de más."));
         }
-        Ok(CintaBoceto { tipos, ops, ini_ops, ks, ini_ks, fila, nf: nfs, filas, n, fijos, por_columna })
+        Ok(CintaBoceto { tipos, ops, ini_ops, ks, ini_ks, fila, nf: nfs, filas, n, fijos, copias: lista, por_columna })
     }
 
     /// Los residuos en x (las filas de `_Sistema.residuos`).
     fn residuos<'py>(&self, py: Python<'py>, x: PyReadonlyArray1<'_, f64>) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let x = self.x(&x)?;
-        Ok(PyArray1::from_vec(py, self.todos(x, &mut Vec::new())))
+        Ok(PyArray1::from_vec(py, self.todos(&self.extendido(x), &mut Vec::new())))
     }
 
     /// El jacobiano de `_jacobiano(sis, x, h)`: (f(x + h·e_j) − f(x)) / h, solo en las filas que leen la columna j.
@@ -687,11 +754,12 @@ impl CintaBoceto {
             }
         };
         let mut cache = Vec::new();
-        let f0 = self.todos(x, &mut cache);
-        let mut xp = x.to_vec();
+        let mut xp = self.extendido(x);
+        let f0 = self.todos(&xp, &mut cache);
         let mut f = f0.clone();
         for c in 0..n {
             xp[c] = x[c] + h;
+            self.derivar(&mut xp); // todas, desde xp: pisa lo que dejó la columna anterior
             for &t in &self.por_columna[c] {
                 self.termino(t, &xp, &mut f, &mut cache);
                 for fi in self.fila[t]..self.fila[t] + self.nf[t] {
@@ -723,9 +791,9 @@ mod pruebas {
         assert_eq!(norma(0.0, 0.0), 1e-12);
         assert_eq!(dist_signada(0.0, 1.0, 0.0, 0.0, 2.0, 0.0), 1.0);
         let mut f = [0.0];
-        evaluar(DIST, &[0.0, 0.0, 3.0, 4.0], &[5.0], &mut f, &mut None);
+        evaluar(DIST, &[0.0, 0.0, 3.0, 4.0], &[5.0], &mut f, &mut Vec::new());
         assert_eq!(f[0], 0.0);
-        evaluar(PARPERP, &[0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0], &[0.0], &mut f, &mut None);
+        evaluar(PARPERP, &[0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0], &[0.0], &mut f, &mut Vec::new());
         assert_eq!(f[0], 0.0);
     }
 }
