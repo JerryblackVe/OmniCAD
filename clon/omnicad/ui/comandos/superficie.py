@@ -149,24 +149,24 @@ class SupBarrido(Comando):
         ruta = lambda v: v.get("tipo") == "ruta"  # noqa: E731
         carril = lambda v: v.get("tipo") == "ruta_carril"  # noqa: E731
         perpendicular = lambda v: ruta(v) and v.get("orientacion") == "perpendicular"  # noqa: E731
-        return [Opciones("tipo", "Tipo", {"ruta": ("Ruta individual", "bar_ruta"), "ruta_carril": ("Ruta + Rail guía", "bar_carril"),
+        return [Opciones("tipo", "Tipo", {"ruta": ("Ruta individual", "bar_ruta"), "ruta_carril": ("Ruta + Carril guía", "bar_carril"),
                                           "ruta_superficie": ("Trayectoria + Superficie guía", "bar_superficie")}),
                 Seleccion("perfil", "Perfil", PERFILES_SUPERFICIE, maximo=None),
                 Seleccion("ruta", "Ruta", CURVAS, maximo=None),
                 Casilla("cadena", "Selección de cadena", True,
                         ayuda="Suma a cada arista o curva elegida las que le siguen tangentes."),
-                Seleccion("carril", "Rail guía", CURVAS, maximo=None, visible_si=carril),
+                Seleccion("carril", "Carril guía", CURVAS, maximo=None, visible_si=carril),
                 Seleccion("superficie_guia", "Superficie guía", {"cara"}, maximo=None,
                           visible_si=lambda v: v.get("tipo") == "ruta_superficie"),
                 Opciones("extension", "Extensión", {"perpendicular": "Perpendicular a la ruta", "completa": "Extensión completa"},
                          visible_si=carril),
                 Expresion("distancia", "Fracción de la ruta", "1", ESCALAR,
                           ayuda="Fin del barrido sobre la ruta: fracción entre 0 y 1 (1 = el 100 % de la ruta)."),
-                Expresion("distancia_carril", "Fracción del rail", "1", ESCALAR, ayuda="Fracción del rail guía que se usa, entre 0 y 1.",
+                Expresion("distancia_carril", "Fracción del carril", "1", ESCALAR, ayuda="Fracción del carril guía que se usa, entre 0 y 1.",
                           visible_si=lambda v: carril(v) and v.get("extension") == "completa"),
                 Opciones("escala_carril", "Escala del perfil", {"escalar": "Escalar", "estirar": "Estirar", "ninguna": "Ninguna"},
                          visible_si=carril, ayuda="Escalar: el perfil crece en las dos direcciones con la distancia entre la ruta y el "
-                                                  "rail. Estirar: solo hacia el rail. Ninguna: el rail solo lo orienta."),
+                                                  "carril. Estirar: solo hacia el carril. Ninguna: el carril solo lo orienta."),
                 Opciones("orientacion", "Orientación", {"perpendicular": "Perpendicular", "paralela": "Paralela"}, visible_si=ruta),
                 Expresion("conicidad", "Ángulo de conicidad", "0 deg", ANGULO, visible_si=perpendicular),
                 Expresion("torsion", "Ángulo de torsión", "0 deg", ANGULO, visible_si=perpendicular)]
@@ -176,7 +176,7 @@ class SupBarrido(Comando):
         exigir(v, "perfil", "Seleccioná el perfil.")
         exigir(v, "ruta", "Seleccioná la ruta.")
         if tipo == "ruta_carril":
-            exigir(v, "carril", "Seleccioná el rail guía.")
+            exigir(v, "carril", "Seleccioná el carril guía.")
         elif tipo == "ruta_superficie":
             exigir(v, "superficie_guia", "Seleccioná la superficie guía.")
         ruta = tipo == "ruta"

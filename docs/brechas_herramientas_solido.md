@@ -182,7 +182,7 @@ Usar el texto de Fusion en español. Cambia solo el texto: claves y valores de l
 | Hoy | Fusion |
 |---|---|
 | Intersecar · Nuevo cuerpo | Intersección · Cuerpo nuevo |
-| Ruta única · Ruta + carril guía · Ruta + superficie guía · Cuerpo sólido | Ruta individual · Ruta + Rail guía · Trayectoria + Superficie guía · Barrido sólido |
+| Ruta única · Ruta + carril guía · Ruta + superficie guía · Cuerpo sólido | Ruta individual · Ruta + Carril guía · Trayectoria + Superficie guía · Barrido sólido |
 | Carriles | Raíles |
 | Paralela | Paralelo |
 | Simétrica | Simétrico |

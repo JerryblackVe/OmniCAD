@@ -289,6 +289,21 @@ def barrer(perfiles, ruta, *, carril=None, orientacion="perpendicular", distanci
     continuando desde el perfil final anterior y uniendo los resultados. Si el plano falla en una ruta abierta
     lisa, se prueba el curvilíneo. Se conserva el tope ±TORSION_MAXIMA_CURVILINEA en rutas cerradas y en ese respaldo.
     """
+    try:
+        return _barrer_pedido(perfiles, ruta, carril=carril, orientacion=orientacion, distancia=distancia,
+                              torsion=torsion, conicidad=conicidad, escala_carril=escala_carril, solido=solido,
+                              eje_alineado=eje_alineado, superficie_guia=superficie_guia, extension=extension,
+                              distancia_carril=distancia_carril)
+    except geo.ErrorGeometria as e:
+        if carril is None and any(g in str(e) for g in _MENSAJES_GENERICOS):
+            causa = causa_barrido(ruta, orientacion)       # B-477: el motivo en vez de «sólido inválido»
+            if causa:
+                raise geo.ErrorGeometria(f"⚠ Barrido: {causa}") from e
+        raise
+
+
+def _barrer_pedido(perfiles, ruta, *, carril, orientacion, distancia, torsion, conicidad, escala_carril, solido,
+                   eje_alineado, superficie_guia, extension, distancia_carril):
     validar_torsion(torsion)
     if orientacion == "alineada":
         if eje_alineado is None or np.linalg.norm(eje_alineado) < 1e-12:
@@ -322,6 +337,32 @@ def barrer(perfiles, ruta, *, carril=None, orientacion="perpendicular", distanci
             if abs(torsion) > TORSION_MAXIMA_CURVILINEA:    # el curvilíneo de siempre, si la torsión le cabe
                 raise geo.ErrorGeometria(f"Torsión máx. ±{TORSION_MAXIMA_CURVILINEA:g}° en esta ruta.")
     return _barrer(*datos, guia_plana=False)
+
+
+_MENSAJES_GENERICOS = ("sólido inválido", "no pudo barrer el perfil", "no encierra volumen")
+_GIRO_DE_CANTO = 80.0       # grados: en Paralela, desde acá la ruta casi se acuesta sobre el plano del perfil
+_GIRO_QUE_VUELVE = 150.0    # grados: una esquina así casi vuelve sobre la ruta y el perfil se pisa
+
+
+def causa_barrido(ruta, orientacion):
+    """B-477: por qué un barrido sin carril sale mal cuando el kernel solo dice «sólido inválido» o «no encierra
+    volumen»: texto de 1 renglón con qué cambiar, o None si no se reconoce la causa. `ruta`: aristas o alambre;
+    `orientacion`: "perpendicular", "paralela" o "alineada"."""
+    try:
+        ruta = _alambre(ruta)
+        t0 = _punto_en(ruta, 0.0)[1]
+        giro = max(math.degrees(math.acos(max(-1.0, min(1.0, float(t0 @ _punto_en(ruta, k / 64)[1])))))
+                   for k in range(1, 65))
+        if orientacion == "paralela" and giro >= _GIRO_DE_CANTO:
+            return (f"en Paralela el perfil no gira y la ruta gira {giro:.0f}° hasta acostarse sobre su plano: "
+                    "quedaría de canto. Usá Perpendicular o una ruta que gire menos.")
+        quiebre = _quiebre_maximo(ruta)
+        if quiebre >= _GIRO_QUE_VUELVE:
+            return (f"la ruta da una esquina de {quiebre:.0f}° y casi vuelve sobre sí misma: el perfil se pisa. "
+                    "Redondeá la esquina con un empalme o abrila.")
+    except Exception:  # noqa: BLE001 — explicar es un extra: sin causa, queda el mensaje del kernel
+        return None
+    return None
 
 
 MUESTRAS_BARRIDO_CUERPO = 200       # tope de copias del barrido de un cuerpo

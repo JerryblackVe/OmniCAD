@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-22 · SOLIDO-6.** B-575 cerrada (común de esferas 3→1 pasada; test_b575). B-594 Parcial (Unir tornillo+tuerca 8,8→3,3 s sin aviso; falta gatoRL en la PC). B-477 Parcial: edit_feature en inglés, motivo en vez de «sólido inválido», «Carril» (test_b477).
 - **2026-12-22 · RESTO-7.** B-1610 Parcial: detalle automático acotado por área libre ÷ 40 000 (bobina 93 520→21 582 tris, 1,34→0,30 s; `test_b1610`). B-515 Parcial: análisis reusa la malla del visor (231 caras: curvatura 1,05→0,36 s; `test_b515_analisis_reusa_malla`); falta isocurvas 0,57 s y Windows. B-1072: revisado, sigue Parcial (falta E11).
 - **2026-12-22 · H57 (auditoría de Boceto).** 7 piezas sumadas a `PIEZAS`; `boceto_seleccion_terminar` usa `A.activar`. 461 comprobaciones 0 ✗ (Linux), ruff y afectados verdes. Registro: docs/auditorias/reparacion_boceto_2026-12.md.
 - **2026-12-22 · B-1651 (Media, PC).** Disco o permisos en la prueba de AppContainer ya no cuentan como «no puede aislar»: no se guarda ni se suelta a nadie (`_SinRespuesta`). Test `test_sdk_contenedor_windows.py::test_si_la_prueba_no_puede_crear_sus_carpetas_no_suelta_ni_se_guarda`; uniones fijadas.
@@ -2988,6 +2989,8 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 
 ## Lecciones aprendidas
 - [2026-12-22] Una prueba que muestra una ventana la cierra (`yield` + `close`): `QTest.mouseMove` va a la ventana que esté bajo el cursor y una olvidada en (2, 2) le roba el mouse al lienzo de las pruebas siguientes. · Evidencia: `test_b541_enter_acepta_el_comando.py` + `test_raro_sk_ranura_punto.py` juntos.
+- [2026-12-22] `ShapeUpgrade_UnifySameDomain` con caras y aristas a la vez deja inválida una cara esférica partida por la costura (común de dos esferas = esfera entera); si la cantidad de caras esféricas baja y el resultado no es válido, repetir sin juntar aristas. · Evidencia: `tests/test_b575_comun_esferas.py`.
+- [2026-12-22] Si una booleana sale cerrada pero con aristas no manifold (caras que solo se tocan, p. ej. filetes de tornillo y tuerca), el reintento sin paralelo cuesta 4× y no lo arregla: probar primero el modo pegado. · Evidencia: `tests/test_b594_unir_tornillo_tuerca.py`.
 - [2026-12-22] Capturas «antes» con el venv de main: exportá con `git archive` también `scripts/prueba_ui` (arnes.py mete `clon/` en sys.path y `PYTHONPATH` no alcanza) y mirá la línea `codigo:`. · Evidencia: con PYTHONPATH el guion siguió importando main.
 - [2026-12-21] La cinta a 1000 px se prueba en Windows a letra 100, 120 y 150 %: el test offscreen a 100 % dio verde y a 120/150 % seguían grupos en «▾». · Evidencia: `evidencias/reportes_pc/2026-12-21_tanda2/a_cinta_1000x640_150.png`, B-1416.
 - [2026-12-21] Al insertar una función nueva sobre otra con decorador, el decorador queda en la nueva y la vieja pierde el comportamiento (P-559 le quitó el hook de registro a `abrir`). · Evidencia: `test_registro_uso_ganchos::test_timeline_archivos_errores_y_privacidad`.

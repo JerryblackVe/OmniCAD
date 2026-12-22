@@ -222,7 +222,8 @@ class OpBarrido(_OpCrear):
                              eje_alineado=eje, superficie_guia=superficie, extension=self.p["extension"],
                              distancia_carril=ctx.evaluar(self.p["distancia_carril"], "escalar"))
         if geo.sin_volumen(forma):
-            raise ErrorOperacion("⚠ El barrido no encierra volumen.")
+            causa = None if carril is not None else _sc().causa_barrido(ruta, self.p["orientacion"])    # B-477
+            raise ErrorOperacion(f"⚠ Barrido: {causa}" if causa else "⚠ El barrido no encierra volumen.")
         _exigir_sin_autointersecciones(
             ctx, forma, "El barrido",
             "el perfil se pisa al recorrer la ruta. Probá un perfil más chico o una ruta más abierta, sin cruces.")

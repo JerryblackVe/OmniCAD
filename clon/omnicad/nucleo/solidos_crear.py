@@ -38,7 +38,7 @@ from .solidos_crear_barrido import (  # noqa: F401
     MUESTRAS_BARRIDO_CUERPO, QUIEBRE_MAXIMO_TORSION, TORSION_MAXIMA, TORSION_MAXIMA_CURVILINEA, _QUIEBRE_LISO,
     _barrer, _barrido_alambre, _curvaturas, _exigir_conicidad_en_curvas, _exigir_ruta_para_torsion,
     _guia_plana_posible, _guia_torsion, _ley_escala_carril, _punto_en_cara, _quiebre_maximo, _radio_referencia,
-    barrer, barrer_cuerpo, validar_torsion,
+    barrer, barrer_cuerpo, causa_barrido, validar_torsion,
 )
 from .solidos_crear_solevacion import (  # noqa: F401
     _TOL_CANONICA, _auxiliar_direccion, _auxiliar_tangente, _canonizar, _centro_alambre, _con_condiciones,

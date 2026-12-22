@@ -744,6 +744,17 @@ _ALIAS = {
     "extrusion": {"profile": "perfiles"},
 }
 _ALIAS["sup_primitiva"] = _ALIAS["primitiva"]
+# B-477: los mismos nombres y valores en inglés que `sweep` y `create_surface_sweep` (taper_angle, rail_scale="stretch"…).
+_ALIAS["barrido"] = {"path_distance": "distancia", "taper_angle": "conicidad", "twist_angle": "torsion",
+                     "orientation": "orientacion", "rail_scale": "escala_carril", "extent": "extension",
+                     "rail_distance": "distancia_carril", "chain": "cadena", "operation": "operacion"}
+_ALIAS["sup_barrido"] = {k: v for k, v in _ALIAS["barrido"].items() if k != "operation"}
+_VALORES_ALIAS = {
+    "orientacion": {"perpendicular": "perpendicular", "parallel": "paralela", "aligned": "alineada"},
+    "escala_carril": {"scale": "escalar", "stretch": "estirar", "none": "ninguna"},
+    "extension": {"full": "completa", "full_extents": "completa", "perpendicular": "perpendicular"},
+    "operacion": {"new_body": "nuevo", "join": "unir", "cut": "cortar", "intersect": "intersecar"},
+}
 _PIVOTE_ORIGEN = {"tipo": "punto", "id": "O"}
 
 
@@ -765,6 +776,8 @@ def _traducir_alias(op, params):
         if clave in salida:
             otro = next(a for a, c in alias.items() if c == clave)
             raise error("INVALID_ARGUMENTS", f"{otro} y {clave} son el mismo campo: indicá uno solo.")
+        if op.TIPO in ("barrido", "sup_barrido") and isinstance(v, str):
+            v = _VALORES_ALIAS.get(clave, {}).get(v, v)
         salida[clave] = v
     return salida
 
@@ -800,7 +813,8 @@ def _exigir_tipos(op, params):
 @herramienta("edit_feature", "documento", "Cambia parámetros de un paso del timeline (conserva su id) y recalcula. "
              "Si el paso u otro posterior queda con error, el cambio se descarta. Usa los nombres de get_timeline; "
              "en primitivas también acepta los de las herramientas: length (= ancho, X), width (= largo, Y), "
-             "height (= alto, Z), radius (= radio), major_radius, minor_radius. En pasos Mover, pivot/pivote acepta "
+             "height (= alto, Z), radius (= radio), major_radius, minor_radius; en Barrido, los de sweep (taper_angle, "
+             "path_distance, orientation=parallel…). En pasos Mover, pivot/pivote acepta "
              "'center' u 'origin'. Devuelve params (lo guardado, con sus expresiones) y values (cuánto da cada una, en mm o "
              "grados). Los campos que guardan una referencia (pivote, eje, plano, cara…) aceptan la referencia guardada "
              "o las formas cortas que no dependen de la pieza terminada: \"XY\", \"Z\", \"O\", construcción y bocetos "
