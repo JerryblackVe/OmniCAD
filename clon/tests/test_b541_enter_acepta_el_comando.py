@@ -14,7 +14,27 @@ def app_qt():
     return QApplication.instance() or QApplication([])
 
 
+_ABIERTOS = []
+
+
+@pytest.fixture(autouse=True)
+def _cerrar_lo_abierto():
+    """B-1650: el visor y el panel abiertos quedaban visibles en (2, 2) y `QTest.mouseMove` de los `test_raro_sk_*` y
+    `test_p552` mandaba el mouse a ese Visor3D en vez de a su lienzo (34 fallos solo en la corrida junta)."""
+    yield
+    while _ABIERTOS:
+        for w in _ABIERTOS.pop():
+            w.close()
+            w.deleteLater()
+
+
 def _abrir(nombre):
+    panel, visor = _abrir_sin_anotar(nombre)
+    _ABIERTOS.append((panel, visor))
+    return panel, visor
+
+
+def _abrir_sin_anotar(nombre):
     if nombre != "patron":
         doc, comando, valores, _ = _caso(nombre)
         if nombre == "extruir":

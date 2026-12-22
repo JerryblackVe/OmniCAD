@@ -12,6 +12,17 @@ from omnicad.ui.panel_plugins import BarrasPlugins, contenido  # noqa: E402
 TITULOS = ["Tabla enorme", "Gráfico de puntos", "Gráfico de área", "Abrir…", "Análisis de accesibilidad",
            "Uniones de animación", "Acerca de OmniCAD", "Activar patrón plano", "Agujero", "Ajustar", "Alinear",
            "Mostrar/ocultar"]
+_CAJAS = []
+
+
+@pytest.fixture(autouse=True)
+def _cerrar_cajas():
+    """B-1650: lo que queda visible en (2, 2) recibe el `QTest.mouseMove` de las pruebas que siguen en la corrida junta."""
+    yield
+    while _CAJAS:
+        _CAJAS.pop().close()
+
+
 @pytest.fixture
 def qapp():
     return QApplication.instance() or QApplication([])
@@ -30,7 +41,9 @@ def barra(qapp):
     b._armar([("docena", "Docena", [(c, a) for c, a in acciones.items()])])
     b.acciones_vivas = acciones              # que el test las mantenga vivas
     b.show()
-    return b
+    yield b
+    b.close()
+    b.deleteLater()
 def _ajustar(b, ancho):
     b.ajustar(ancho)
     b.resize(b.sizeHint())
@@ -59,6 +72,7 @@ def _tabla(columnas, filas=30):
     caja = contenido([bloque])
     caja.setFixedWidth(300)
     caja.show()
+    _CAJAS.append(caja)
     QApplication.processEvents()
     return caja, caja.findChild(QTableWidget, "tabla_plugin")
 def test_una_tabla_de_16_columnas_muestra_su_barra_horizontal_y_llega_a_la_ultima(qapp):
