@@ -9,6 +9,7 @@ Primitivas (las mismas que `dxf.leer_dxf` más las Bézier):
   ('polilinea', [(x, y)…], cerrada), ('bezier', [p0, p1, p2, p3]).
 Soporta path (M L H V C S Q T A Z, absolutos y relativos), rect, circle, ellipse, line, polyline,
 polygon, grupos y el atributo transform (matrix, translate, scale, rotate, skewX/skewY).
+No lee los textos ni los estilos por clase (CSS): `leer_svg` lo dice en `.aviso`.
 """
 import math
 import re
@@ -17,14 +18,16 @@ from pathlib import Path
 
 import numpy as np
 
+from .topes_2d import TOPE_SVG, Cuenta, tramos
+
 PX_MM = 25.4 / 96.0          # 96 px por pulgada (CSS)
 _UNIDADES = {"mm": 1.0, "cm": 10.0, "in": 25.4, "pt": 25.4 / 72, "pc": 25.4 / 6, "px": PX_MM, "": PX_MM,
              "em": 16 * PX_MM, "ex": 8 * PX_MM}     # em/ex: la letra de 16 px que da por defecto un navegador (B-522)
-TOPE_SVG = 20 * 1024 * 1024
 
 
 class PrimitivasSVG(list):
     """Lista compatible con los lectores anteriores, con la jerarquía de importación."""
+    aviso = ""            # lo que quedó afuera (H48); vacío si entró todo
     def __init__(self, primitivas=(), grupos=(), nombre="SVG"):
         super().__init__(primitivas)
         self.grupos, self.nombre = list(grupos), str(nombre)
@@ -47,7 +50,7 @@ def _longitud(texto):
 def _matriz(transform):
     """Matriz 3x3 de un atributo transform de SVG."""
     m = np.identity(3)
-    for nombre, args in re.findall(r"(\w+)\s*\(([^)]*)\)", transform or ""):
+    for nombre, args in re.findall(r"\b(\w+)\s*\(([^()]*)\)", transform or ""):
         v = [float(x) for x in re.findall(r"[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?", args)]
         t = np.identity(3)
         if nombre == "matrix" and len(v) == 6:
@@ -120,6 +123,25 @@ def _path(d):
             raise ErrorSVG("Comando de trazado incompleto en el SVG.")
         return vals
 
+    def indicadores():
+        """Los dos indicadores de un arco: cada uno es un solo «0» o «1» y puede venir pegado a lo que sigue
+        (H47: «a2 2 0 012 2»). Se acepta además el par «1.0 1.0», que la norma no podría leer de otro modo."""
+        nonlocal i
+        par = fichas[i:i + 2]
+        if len(par) == 2 and all(re.fullmatch(r"[01]\.0*", f) for f in par):
+            i += 2
+            return [f[0] == "1" for f in par]
+        salida = []
+        for _ in range(2):
+            if i >= len(fichas) or fichas[i][0] not in "01":
+                raise ErrorSVG("Los indicadores de un arco SVG deben ser 0 o 1.")
+            salida.append(fichas[i][0] == "1")
+            if len(fichas[i]) > 1:
+                fichas[i] = fichas[i][1:]
+            else:
+                i += 1
+        return salida
+
     while i < len(fichas):
         if re.match(r"[A-Za-z]", fichas[i]):
             cmd = fichas[i]
@@ -180,13 +202,37 @@ def _path(d):
             salida.append(("bezier", [cur, c1, c2, fin]))
             ultimo_ctrl, cur = q, fin
         elif c == "A":
-            rx, ry, phi, grande, barrido, x, y = leer(7)
-            if grande not in (0, 1) or barrido not in (0, 1):
-                raise ErrorSVG("Los indicadores de un arco SVG deben ser 0 o 1.")
+            rx, ry, phi = leer(3)
+            grande, barrido = indicadores()
+            x, y = leer(2)
             fin = (base[0] + x, base[1] + y)
-            salida.extend(_arco_svg(cur, rx, ry, phi, bool(grande), bool(barrido), fin))
+            salida.extend(_arco_svg(cur, rx, ry, phi, grande, barrido, fin))
             cur = fin
         ultimo_cmd = cmd
+    return salida
+
+
+def _rect(x, y, w, h, rx, ry, vista):
+    """<rect> de SVG; con rx/ry las esquinas son cuartos de elipse (SVG 1.1 §9.2): el que falta copia al otro y
+    ninguno pasa de medio lado. `vista`: (ancho, alto) sobre el que se miden los porcentajes."""
+    radios = []
+    for texto, base in zip((rx, ry), vista, strict=True):
+        v, unidad = _longitud(texto)
+        if v is not None and unidad == "%":
+            v *= base / 100
+        radios.append(v if v is not None and v >= 0 else None)         # ausente, «auto» o negativo
+    rx, ry = radios
+    rx, ry = ry if rx is None else rx, rx if ry is None else ry
+    if min(rx or 0.0, ry or 0.0) <= 1e-9 or w <= 0 or h <= 0:
+        return [("polilinea", [(x, y), (x + w, y), (x + w, y + h), (x, y + h)], True)]
+    rx, ry = min(rx, w / 2), min(ry, h / 2)
+    x1, y1 = x + w, y + h
+    p = [(x + rx, y), (x1 - rx, y), (x1, y + ry), (x1, y1 - ry), (x1 - rx, y1), (x + rx, y1), (x, y1 - ry), (x, y + ry)]
+    salida = []
+    for i in range(0, 8, 2):
+        if math.dist(p[i], p[i + 1]) > 1e-9:                          # con rx = medio ancho no hay lado recto
+            salida.append(("linea", p[i], p[i + 1]))
+        salida += _arco_svg(p[i + 1], rx, ry, 0.0, False, True, p[(i + 2) % 8])
     return salida
 
 
@@ -269,9 +315,10 @@ def _opacidad(valor, defecto=1.0):
         return defecto
 
 
-def _recorrer(ruta, con_formas=False):
+def _recorrer(ruta, con_formas=False, omitido=None):
     """[(primitiva, capa, color)] del SVG: `capa` es la tupla de ids/etiquetas de los grupos que la contienen
-    y `color` el '#rrggbb' del trazo (o del relleno si no hay trazo); None si no se pinta."""
+    y `color` el '#rrggbb' del trazo (o del relleno si no hay trazo); None si no se pinta. En `omitido` (un dict)
+    deja los textos que no se traen, como (capa, color), y si el archivo usa estilos por clase."""
     try:
         if Path(ruta).stat().st_size > TOPE_SVG:
             raise ErrorSVG("El SVG supera el límite de 20 MB.")
@@ -280,6 +327,11 @@ def _recorrer(ruta, con_formas=False):
         raise ErrorSVG(f"No se pudo leer el SVG: {e}") from e
     ns = lambda t: t.split("}")[-1]  # noqa: E731
     ids = {n.get("id"): n for n in raiz.iter() if n.get("id")}
+    if omitido is not None:
+        omitido["textos"] = []
+        omitido["imagenes"] = []
+        omitido["css"] = (any(ns(n.tag) == "style" and "{" in (n.text or "") for n in raiz.iter())
+                          and any(n.get("class") for n in raiz.iter()))
     # escala del documento: width/height con unidades + viewBox
     escala = PX_MM
     ancho, u = _longitud(raiz.get("width", ""))
@@ -311,11 +363,16 @@ def _recorrer(ruta, con_formas=False):
         base = np.array([[sx, 0, tx], [0, -sy, h - ty], [0, 0, 1.0]])
     salida = []
     numero_forma = 0
+    cuenta, vistos = Cuenta(ErrorSVG, "SVG"), set()
 
     def visitar(nodo, m, capa, heredado, profundidad=0):
         nonlocal numero_forma
         if profundidad > 40:
             raise ErrorSVG("El SVG supera 40 niveles de grupos o referencias use.")
+        if nodo in vistos:                  # repetido por un `use`
+            cuenta.gastar(trabajo=100 + len(nodo) + sum(len(v) for k, v in nodo.attrib.items()
+                                                        if not (k.endswith("href") and v.startswith("data:"))))  # imagen
+        vistos.add(nodo)
         est = _estilo(nodo)
         if est.get("display") == "none" or est.get("visibility") in ("hidden", "collapse"):
             return
@@ -358,6 +415,12 @@ def _recorrer(ruta, con_formas=False):
                 d = np.identity(3)
                 d[0, 2], d[1, 2] = (float(_longitud(nodo.get(k, "0"))[0] or 0) for k in ("x", "y"))
                 visitar(objetivo, m @ d, capa, heredado, profundidad + 1)
+        elif t in ("text", "flowRoot"):
+            if omitido is not None and color is not None and not (relleno_transparente and not trazo_visible):
+                omitido["textos"].append((capa, color))
+        elif t == "image":
+            if omitido is not None:
+                omitido["imagenes"].append(capa)
         elif t == "path":
             prims = _path(nodo.get("d"))
         elif t == "line":
@@ -370,7 +433,8 @@ def _recorrer(ruta, con_formas=False):
                 prims = [("polilinea", pts, t == "polygon")]
         elif t == "rect":
             x, y, w, h = (float(_longitud(nodo.get(k, "0"))[0] or 0) for k in ("x", "y", "width", "height"))
-            prims = [("polilinea", [(x, y), (x + w, y), (x + w, y + h), (x, y + h)], True)]
+            vista = vb[2:] if len(vb) == 4 else (ancho or 0.0, alto_doc or 0.0)
+            prims = _rect(x, y, w, h, nodo.get("rx"), nodo.get("ry"), vista)
         elif t in ("circle", "ellipse"):
             cx, cy = float(nodo.get("cx", 0)), float(nodo.get("cy", 0))
             rx = float(nodo.get("r", 0)) if t == "circle" else float(nodo.get("rx", 0))
@@ -380,6 +444,7 @@ def _recorrer(ruta, con_formas=False):
         if relleno_transparente and not trazo_visible:
             prims = []
         for p in prims:
+            cuenta.gastar(tramos=tramos(p))
             sentido = (p[7] if len(p) == 8 else 1) * (1 if np.linalg.det(m[:2, :2]) > 0 else -1) \
                 if p[0] == "arco_elipse" else 1
             sumar(_transformar(p, m), sentido)
@@ -389,6 +454,8 @@ def _recorrer(ruta, con_formas=False):
 
     try:
         visitar(raiz, base, (), (None, None, "nonzero", 1.0, 1.0, 1.0))
+    except ErrorSVG:
+        raise
     except (ValueError, IndexError, OverflowError, ZeroDivisionError) as e:
         raise ErrorSVG(f"El SVG contiene geometría o una transformación inválida: {e}") from e
     return salida
@@ -401,19 +468,32 @@ def leer_svg(ruta, capas=None, colores=None):
     `colores`: solo los trazos (o rellenos) de esos '#rrggbb'. Ver `listar_capas_svg`."""
     capas = {str(c).casefold() for c in capas} if capas else None
     colores = {_color(c) or str(c).casefold() for c in colores} if colores else None
-    salida, grupos, formas = [], [], []
-    for prim, capa, color, forma in _recorrer(ruta, con_formas=True):
-        if capas is not None and not any(g.casefold() in capas for g in capa):
-            continue
-        if colores is not None and color not in colores:
+    def elegido(capa, color):
+        return ((capas is None or any(g.casefold() in capas for g in capa))
+                and (colores is None or color in colores))
+
+    salida, grupos, formas, omitido = [], [], [], {}
+    for prim, capa, color, forma in _recorrer(ruta, con_formas=True, omitido=omitido):
+        if not elegido(capa, color):
             continue
         salida.append(prim)
         grupos.append(capa)
         formas.append(forma)
+    frases = []
+    n = sum(elegido(*t) for t in omitido["textos"])
+    if n:
+        frases.append(f"No se pudo traer del SVG: {n} texto{'s' * (n > 1)} (convertilos a trazados antes de exportar).")
+    n = sum(capas is None or any(g.casefold() in capas for g in capa) for capa in omitido["imagenes"])
+    if n:                       # una foto no tiene color de trazo: solo la filtra la capa
+        frases.append(f"No se pudo traer del SVG: {n} imagen{'es' * (n > 1)} (para calcar una foto: trace_image).")
+    if omitido["css"]:
+        frases.append("No se leen los estilos por clase (CSS) del SVG: revisá colores y partes ocultas.")
+    aviso = " ".join(frases)
     if not salida:
         filtro = " con ese filtro de capas o colores" if (capas or colores) else ""
-        raise ErrorSVG(f"El SVG no tiene geometría que se pueda importar{filtro}.")
+        raise ErrorSVG(f"El SVG no tiene geometría que se pueda importar{filtro}. {aviso}".strip())
     resultado = PrimitivasSVG(salida, grupos, Path(ruta).stem)
+    resultado.aviso = aviso
     resultado.formas = formas
     return resultado
 

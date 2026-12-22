@@ -86,7 +86,7 @@ def documento_desde_archivo(ruta, unidades="mm", progreso=None, esperar=None):
     if ext in (".step", ".stp", ".iges", ".igs") + MALLAS or sdk_formatos_archivo.de(ruta, "importar"):
         op = operacion_para_insertar(ruta, doc.nuevo_id(), unidades, esperar)
     elif ext == ".dxf":
-        op = OpBoceto(doc.nuevo_id(), "Boceto1", boceto=_boceto_dxf(ruta), plano="XY")
+        op = OpBoceto(doc.nuevo_id(), "Boceto1", boceto=_boceto_dxf(ruta, avisos), plano="XY")
     elif ext in (".brep", ".brp"):
         # Sin historial, como la «operación base» que crea Fusion al traer geometría suelta: el B-rep va en la receta.
         oid = doc.nuevo_id()
@@ -333,14 +333,16 @@ def _cuerpos_base(partes, ruta, op_id):
              "apariencia": None, "brep": intercambio.brep_a_texto(f)} for k, (f, tipo) in enumerate(partes, 1)]
 
 
-def _boceto_dxf(ruta):
+def _boceto_dxf(ruta, avisos):
     from .boceto_archivos import boceto_desde_primitivas
     try:
         primitivas = leer_dxf(ruta)
     except (ValueError, OSError) as e:
         raise ErrorAbrir(f"No se pudo leer el DXF {ruta.name}: {e}") from None
     if not primitivas:
-        raise ErrorAbrir(f"El DXF {ruta.name} no tiene geometría 2D que se pueda leer.")
+        raise ErrorAbrir(f"El DXF {ruta.name} no tiene geometría 2D que se pueda leer. {primitivas.aviso}".strip())
+    if primitivas.aviso:
+        avisos.append(primitivas.aviso)
     return boceto_desde_primitivas(primitivas)
 
 

@@ -31,6 +31,23 @@ def _cerca(a, b, tol=1e-8):
     return math.dist(a, b) <= tol
 
 
+def _unificador(b, tolerancia):
+    """f(x, y) → id de punto: el que ya se agregó a menos de `tolerancia`, o uno nuevo. H113: mira también las casillas
+    vecinas; redondeando a una grilla, dos extremos casi iguales a los dos lados de un borde no cerraban el perfil."""
+    casillas, lado, piso = {}, 8 * tolerancia, math.floor      # casillas grandes: casi siempre se mira una sola
+
+    def pid(x, y):
+        for i in range(piso((x - tolerancia) / lado), piso((x + tolerancia) / lado) + 1):
+            for j in range(piso((y - tolerancia) / lado), piso((y + tolerancia) / lado) + 1):
+                for punto, q in casillas.get((i, j), ()):
+                    if math.dist(q, (x, y)) <= tolerancia:
+                        return punto
+        punto = b.agregar_punto(x, y)
+        casillas.setdefault((piso(x / lado), piso(y / lado)), []).append((punto, (x, y)))
+        return punto
+    return pid
+
+
 def caja_primitivas(primitivas):
     """((xmin, ymin), (xmax, ymax)) de las primitivas de `dxf.leer_dxf` / `svg.leer_svg` (las curvas se
     muestrean); None si no hay ninguna con puntos."""
@@ -68,6 +85,26 @@ def caja_primitivas(primitivas):
     return (float(a[:, 0].min()), float(a[:, 1].min())), (float(a[:, 0].max()), float(a[:, 1].max()))
 
 
+def _fuera_de_rango(primitivas, caja, f, escala):
+    """True si algo del dibujo ya transformado pasa de MEDIDA_MAXIMA (1 km): su caja, los centros de arcos y
+    elipses y los polos de las Bézier (pueden caer fuera de la caja), los radios y el alto de los textos."""
+    puntos = [(x, y) for x in (caja[0][0], caja[1][0]) for y in (caja[0][1], caja[1][1])]
+    largos = []
+    for prim in primitivas:
+        if prim[0] in ("circulo", "arco"):
+            puntos.append(prim[1])
+            largos.append(prim[2])
+        elif prim[0] in ("elipse", "arco_elipse"):
+            puntos.append(prim[1])
+            largos += prim[2:4]
+        elif prim[0] == "bezier":
+            puntos += prim[1]
+        elif prim[0] == "texto":
+            largos.append(prim[2])
+    return not (all(abs(v) <= MEDIDA_MAXIMA for q in puntos for v in f(q))       # «not all»: también NaN
+                and all(r * escala <= MEDIDA_MAXIMA for r in largos))
+
+
 def boceto_desde_primitivas(primitivas, *, escala=1.0, desplazamiento=(0.0, 0.0), angulo=0.0, tolerancia=1e-6,
                             voltear_h=False, voltear_v=False, ancho=None, destino=None):
     """Boceto con las primitivas de `dxf.leer_dxf` / `svg.leer_svg`, volteadas (alrededor del centro de su
@@ -83,25 +120,19 @@ def boceto_desde_primitivas(primitivas, *, escala=1.0, desplazamiento=(0.0, 0.0)
     if not escala > 0:
         raise ValueError("La escala tiene que ser positiva.")
     centro = ((caja[0][0] + caja[1][0]) / 2, (caja[0][1] + caja[1][1]) / 2) if caja else (0.0, 0.0)
-    if caja:                                                # B-703: el mismo tope de 1 km que las cotas
-        radio = escala * math.hypot(caja[1][0] - caja[0][0], caja[1][1] - caja[0][1]) / 2 + math.hypot(*desplazamiento)
-        if not radio <= MEDIDA_MAXIMA:
-            raise ValueError(f"El dibujo pasaría de {MEDIDA_MAXIMA:,.0f} mm del origen".replace(",", ".") + ": elegí una escala o un "
-                             "desplazamiento menor.")
+    f = _transformacion(escala, desplazamiento, angulo, (voltear_h, voltear_v), centro)
+    if caja and _fuera_de_rango(primitivas, caja, f, escala):        # B-703 y H46: antes de tocar el destino
+        raise ValueError(f"El dibujo pasaría de {MEDIDA_MAXIMA:,.0f} mm del origen".replace(",", ".") + " (1 km): elegí "
+                         "una escala o un desplazamiento menor.")
     b = destino if destino is not None else Boceto()
     antes = len(b.curvas)
     espejo = bool(voltear_h) != bool(voltear_v)             # un espejo invierte el sentido de los arcos
-    f = _transformacion(escala, desplazamiento, angulo, (voltear_h, voltear_v), centro)
-    puntos = {}
+    punto = _unificador(b, tolerancia)
     por_grupo = {}
     sentidos = {}
 
     def pid(p):
-        x, y = f(p)
-        clave = (round(x / tolerancia), round(y / tolerancia))
-        if clave not in puntos:
-            puntos[clave] = b.agregar_punto(x, y)
-        return puntos[clave]
+        return punto(*f(p))
 
     def linea(a, c):
         ia, ic = pid(a), pid(c)
@@ -142,7 +173,7 @@ def boceto_desde_primitivas(primitivas, *, escala=1.0, desplazamiento=(0.0, 0.0)
             else:
                 ids = [pid(p[0])] + [b.agregar_punto(*f(q)) for q in p[1:3]] + [pid(p[3])]
                 b.agregar_spline(ids, modo="control", grado=3)
-        elif tipo in ("elipse", "arco_elipse"):
+        elif tipo in ("elipse", "arco_elipse") and min(prim[2], prim[3]) * escala > tolerancia:
             (cx, cy), a, menor, giro = prim[1:5]
             c, s = math.cos(giro), math.sin(giro)
             centro, mayor = pid((cx, cy)), pid((cx + a * c, cy + a * s))
@@ -157,7 +188,8 @@ def boceto_desde_primitivas(primitivas, *, escala=1.0, desplazamiento=(0.0, 0.0)
         elif tipo == "texto":
             (x, y), altura, texto = prim[1], prim[2], prim[3]
             if str(texto).strip():
-                b.agregar_texto(f((x, y)), texto, altura=altura * escala, angulo=angulo)
+                giro = prim[4] if len(prim) > 4 else 0.0        # con un solo volteo el giro se invierte
+                b.agregar_texto(f((x, y)), texto, altura=altura * escala, angulo=angulo + (-giro if espejo else giro))
         if anteriores is not None:
             capa = tuple(primitivas.grupos[numero]) if primitivas.grupos else ()
             nuevos = [i for i in range(anteriores, b._siguiente) if i in b.curvas]
@@ -167,12 +199,10 @@ def boceto_desde_primitivas(primitivas, *, escala=1.0, desplazamiento=(0.0, 0.0)
                 sentidos.update({str(i): forma.get("sentido", 1) * (-1 if espejo and tipo in ("arco", "arco_elipse") else 1)
                                  for i in nuevos})
             else:
-                # Un TEXT ya nace como objeto editable; el DXF lo agrupa sin apropiarse dos veces de su curva.
-                elementos = [next((oid for oid, o in b.objetos.items() if o.get("texto_automatico") == i), i)
-                             if b.curvas[i].tipo == "texto" else i for i in nuevos]
-                por_grupo.setdefault(capa, []).extend(elementos)
+                por_grupo.setdefault(capa, []).extend(nuevos)
     if len(b.curvas) == antes:
-        raise ValueError("El archivo no tiene geometría para el boceto.")
+        aviso = getattr(primitivas, "aviso", "")
+        raise ValueError(f"El archivo no tiene geometría para el boceto. {aviso}".strip())
     if por_grupo:
         from ..restricciones import objetos
         if getattr(primitivas, "formas", None):
@@ -187,6 +217,11 @@ def boceto_desde_primitivas(primitivas, *, escala=1.0, desplazamiento=(0.0, 0.0)
                     b.objetos[oid]["sentidos_svg"] = {str(i): sentidos[str(i)] for i in ids}
                     grupos.setdefault(capa, []).append(oid)
             por_grupo = grupos
+        else:
+            # Un TEXT ya nace como objeto editable; el DXF lo agrupa sin apropiarse dos veces de su curva. Un solo
+            # recorrido de los objetos: buscarlo por cada texto era cuadrático.
+            automaticos = {o["texto_automatico"]: oid for oid, o in b.objetos.items() if "texto_automatico" in o}
+            por_grupo = {capa: [automaticos.get(i, i) for i in ids] for capa, ids in por_grupo.items()}
         # Primero las hojas, después sus padres: los ids de las curvas no se reemplazan.
         for capa in sorted(list(por_grupo), key=len, reverse=True):
             for n in range(len(capa) - 1, -1, -1):
@@ -206,13 +241,10 @@ def agregar_geometria(b, prims, tolerancia=1e-6):
     'linea', 'circulo', 'arco', 'elipse', 'arco_elipse', 'spline'). Los extremos que coinciden pasan a ser el
     mismo punto. Devuelve los ids de las curvas nuevas."""
     from ..restricciones.boceto import puntos_primitiva
-    puntos, nuevas = {}, []
+    punto, nuevas = _unificador(b, tolerancia), []
 
     def pid(q):
-        clave = (round(q[0] / tolerancia), round(q[1] / tolerancia))
-        if clave not in puntos:
-            puntos[clave] = b.agregar_punto(float(q[0]), float(q[1]))
-        return puntos[clave]
+        return punto(float(q[0]), float(q[1]))
 
     for prim in prims:
         tipo = prim[0]
@@ -248,7 +280,7 @@ def agregar_geometria(b, prims, tolerancia=1e-6):
 
 
 def primitivas_dxf_de_boceto(boceto, incluir_construccion=False):
-    """Entidades del boceto como primitivas del escritor DXF (líneas, círculos, arcos; lo demás, polilínea).
+    """Entidades del boceto como primitivas del escritor DXF (líneas, círculos, arcos, elipses; lo demás, polilínea).
     La construcción va a la capa «CONSTRUCCION» si se incluye."""
     salida = []
     for prim in boceto.geometria(incluir_construccion=incluir_construccion):
@@ -260,9 +292,19 @@ def primitivas_dxf_de_boceto(boceto, incluir_construccion=False):
             dxf = ("circulo", prim[2], prim[3])
         elif prim[0] == "arco":
             dxf = ("arco", prim[2], prim[3], prim[4], prim[5])
+        elif prim[0] in ("elipse", "arco_elipse"):               # H50: ELLIPSE de verdad, no polilínea
+            a, b, giro = prim[3:6]
+            t0, t1 = prim[6:8] if prim[0] == "arco_elipse" else (0.0, 2 * math.pi)
+            if b > a:                                            # en DXF el primer eje es el mayor
+                a, b, giro, t0, t1 = b, a, giro + math.pi / 2, t0 - math.pi / 2, t1 - math.pi / 2
+            if prim[0] == "arco_elipse":
+                t0, t1 = t0 % (2 * math.pi), t1 % (2 * math.pi)
+            else:
+                t0, t1 = 0.0, 2 * math.pi
+            dxf = ("elipse", prim[2], (a * math.cos(giro), a * math.sin(giro)), b / a, t0, t1)
         else:
             pts = puntos_primitiva(prim)
-            cerrada = len(pts) > 2 and np.allclose(pts[0], pts[-1])
+            cerrada = len(pts) > 2 and math.dist(pts[0], pts[-1]) <= 1e-6      # H114: sin tolerancia relativa
             dxf = ("polilinea", [tuple(p) for p in (pts[:-1] if cerrada else pts)], cerrada)
         salida.append((capa, dxf))
     return salida

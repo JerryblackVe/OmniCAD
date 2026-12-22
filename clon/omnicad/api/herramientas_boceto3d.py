@@ -21,7 +21,8 @@ from ..timeline import entidades as ent
 from ..timeline.parametros import ANGULO, LONGITUD, ErrorExpresion, evaluar
 from . import selectores as sl
 from .errores import error
-from .herramientas_boceto import _paso, _r, boceto_activo, boceto_resuelto, op_boceto, texto_expr
+from .herramientas_boceto import (_paso, _r, _rechazar_ignorados, boceto_activo, boceto_resuelto, op_boceto,
+                                  texto_expr)
 from .herramientas_inferencia import _NOMBRE as _NOMBRE_AYUDA
 from .herramientas_inferencia import _TIPOS as _TIPOS_AYUDA
 from .registro import Expr, herramienta
@@ -129,6 +130,10 @@ def draw_line_3d(sesion, start: list[float] | None = None, end: list[float] | No
     plane: bloqueo de plano de la tríada: el final queda en el plano xy, yz o zx que pasa por start.
     construction: true para una línea de construcción (no forma rutas por defecto).
     """
+    _rechazar_ignorados("start_reference ya da ese extremo: pasá uno de los dos.",
+                        start=start is not None and start_reference is not None)
+    _rechazar_ignorados("end_reference ya da ese extremo: pasá uno de los dos.",
+                        end=end is not None and end_reference is not None)
     if start_reference is not None or end_reference is not None:
         op = op_boceto(sesion, sketch)
         br = boceto_resuelto(sesion, op)
@@ -230,6 +235,7 @@ def add_constraint_3d(sesion, type: Literal["coincident", "axis", "parallel", "p
     sketch: id o nombre del boceto; vacío = el último boceto del timeline.
     axis: con type=axis, el eje con el que se alinea la línea: x, y o z.
     """
+    _rechazar_ignorados("solo va con type=axis.", axis=type != "axis" and axis is not None)
     def crear(b):
         _existen(b, entities)
         rid = b3.agregar_restriccion(b, RESTRICCIONES_3D[type], entities, eje=axis)
@@ -492,7 +498,7 @@ def _agregar_curvas(sesion, sketch, origen, construction, vinculo=True):
     aristas = _aristas(sesion, origen)
 
     def crear(b):
-        plano = boceto_resuelto(sesion, op_boceto(sesion, sketch)).plano
+        plano = boceto_activo(sesion, sketch, derivados=False)[1].plano
         return [b3.agregar_desde_mundo(b, d, plano, construction, {**origen, "index": i} if vinculo else None)
                 for i, d in enumerate(aristas)]
     ids, op, br = _editar(sesion, sketch, crear)
@@ -569,6 +575,8 @@ def project_to_surface(sesion, faces: list[str] | str, curves: list[int | dict],
             d = ent.como_eje(ent.resolver(ref, sesion.doc.estado_final))[1]
         else:
             d = _vector(direction, "direction")
+    else:
+        _rechazar_ignorados("solo va con mode=vector.", direction=direction is not None)
     origen = {"tool": "project_to_surface", "mode": mode, "refs": refs, "curves": fuente,
               "direction": [float(x) for x in d] if mode == "vector" else None}
     return _agregar_curvas(sesion, sketch, origen, construction)
@@ -601,7 +609,7 @@ def include_3d_geometry(sesion, edges: list[str] | str | None = None, faces: lis
     r = _agregar_curvas(sesion, sketch, {"tool": "include_3d", "refs": refs}, construction, link) if refs else {}
     if puntos:
         def crear(b):
-            plano = boceto_resuelto(sesion, op_boceto(sesion, sketch)).plano
+            plano = boceto_activo(sesion, sketch, derivados=False)[1].plano
             ids = [b3.agregar_punto(b, b3.a_boceto(plano, p), unir=False) for p, _ref in puntos]
             for pid, (_p, ref) in zip(ids, puntos, strict=True):
                 if link:                          # H-79: el punto sigue al vértice, como las aristas
@@ -691,7 +699,7 @@ def edit_isoparametric_curve(sesion, curve: int, direction: Literal["u", "v", "b
     aristas = _aristas(sesion, origen)
 
     def rehacer(b):
-        return b3.reemplazar_grupo(b, ids, aristas, boceto_resuelto(sesion, op_boceto(sesion, sketch)).plano, origen)
+        return b3.reemplazar_grupo(b, ids, aristas, boceto_activo(sesion, sketch, derivados=False)[1].plano, origen)
     nuevas, op, br = _editar(sesion, sketch, rehacer)
     return _informe(sesion, op, br, entities=nuevas, replaced=ids)
 
