@@ -970,3 +970,48 @@ def test_h25_un_largo_que_no_se_entiende_no_habla_del_signo(ventana):
     assert not _curvas3d(m) and m.paleta.largo3d.styleSheet()
     _agregar(m, "0,0,0", "", "x")
     assert not _curvas3d(m) and m.paleta.largo3d.styleSheet()
+
+
+# ------------------------------------------------------------ H31: el punto base escrito se valida
+def _transformando(ventana, herramienta):
+    lz = _boceto(ventana, "seleccionar", lambda b: b.agregar_linea((0, 0), (10, 0)))
+    lz.seleccion = [c for c in lz.b.curvas if c > 0]
+    lz.set_herramienta(herramienta)
+    return lz, ventana.modo_boceto._paneles["transformar"]
+
+
+def _teclear(campo, texto):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    campo.selectAll()
+    if texto:
+        QTest.keyClicks(campo, texto)
+    else:
+        QTest.keyClick(campo, Qt.Key_Delete)
+
+
+@pytest.mark.parametrize("herramienta", ["mover", "escala"])
+@pytest.mark.parametrize(("clave", "texto"), [("base_x", "abc"), ("base_y", ""), ("base_y", "1/0")])
+def test_h31_un_punto_base_que_no_se_entiende_se_marca_y_no_mueve(ventana, herramienta, clave, texto):
+    from PySide6.QtCore import Qt
+    lz, panel = _transformando(ventana, herramienta)
+    _teclear(panel.campos["base_x"], "5")
+    _teclear(panel.campos["base_y"], "5")
+    if herramienta == "mover":
+        _teclear(panel.campos["dx"], "7")
+    assert panel.boton_ok.isEnabled()
+    antes = lz.b.a_dict()
+    _teclear(panel.campos[clave], texto)
+    assert panel.campos[clave].styleSheet() and not panel.boton_ok.isEnabled()
+    _tecla(panel.campos[clave], Qt.Key_Return)
+    assert lz.b.a_dict() == antes and lz.herramienta == herramienta
+    _teclear(panel.campos[clave], "5")
+    assert panel.boton_ok.isEnabled() and not panel.campos[clave].styleSheet()
+
+
+def test_h31_en_mover_los_dos_campos_vacios_son_sin_punto_base(ventana):
+    lz, panel = _transformando(ventana, "mover")
+    _teclear(panel.campos["base_x"], "5")
+    assert not panel.boton_ok.isEnabled()                      # falta Base Y
+    _teclear(panel.campos["base_x"], "")
+    assert panel.boton_ok.isEnabled() and lz.transformar.base is None

@@ -121,6 +121,9 @@ class ControlTransformar:
     def parametros(self, ids):
         """Los parámetros del núcleo con lo que hay en los campos, o `_Mal`. Mover sin punto base gira alrededor del centro
         de lo elegido (como Fusion); Escala sí lo exige."""
+        if any(str(self.textos.get(k, "")).strip() for k in ("base_x", "base_y")):
+            for k in ("base_x", "base_y"):
+                self._numero(k)          # H31: lo escrito que no se entiende no se cambia por la base anterior
         if self.base is None and self.tipo == "escala":
             raise _Mal("", "Elegí el punto base: clic en un punto del dibujo o en el origen.")
         base = self.base or centro_de(self.l, ids)
