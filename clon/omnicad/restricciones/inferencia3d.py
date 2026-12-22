@@ -84,7 +84,9 @@ class Proyeccion:
         """Agrega la curva con su forma si se ve igual desde el plano (línea, y arco o círculo paralelos). False si no."""
         t, ids = c["tipo"], c["puntos"]
         if t == "linea":
-            self.lineas3d[self.b2.agregar_linea(puntos[ids[0]], puntos[ids[1]])] = cid
+            a, z = (puntos[i] for i in ids[:2])
+            if math.dist(self.b2.coords(a), self.b2.coords(z)) > 1e-9:     # H75: vista de punta no es una línea
+                self.lineas3d[self.b2.agregar_linea(a, z)] = cid
             return True
         if t == "circulo" and self._paralela(c["normal"]):
             self.b2.agregar_circulo(puntos[ids[0]], c["radio"])

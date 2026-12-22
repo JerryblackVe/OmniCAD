@@ -310,7 +310,7 @@ class _Esquinas:
         for k in (l1, l2):
             if self.tipo_de(self._curva_modificable(k).id) != "linea":
                 raise ErrorBoceto("El chaflán se aplica entre dos líneas.")
-        if distancia <= 0:
+        if distancia <= 0 or (distancia2 is not None and distancia2 <= 0):
             raise ErrorBoceto("La distancia del chaflán debe ser positiva.")
         X, lados = self._esquina(l1, l2, pick1, pick2)
         (d1, *_r1), (d2, *_r2) = lados
