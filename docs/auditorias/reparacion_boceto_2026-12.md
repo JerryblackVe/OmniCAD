@@ -8,11 +8,11 @@ lo que se intentó).
 |---|---|---|---|---|---|
 | H1 | bloqueante | Reparado | `terminar` desarmaba el editor antes de saber si el documento tomaba el boceto | `clon/tests/test_boceto_reparacion.py::test_h1_cita_circular_el_editor_sigue_con_todo` (y los otros `test_h1_*`) | 3d57fff3, e5fc2591, f1d84257, 5131c262, cbfafab4 |
 | H2 | alta | Reparado | Cada letra se guardaba solo con firma y centroide: al cambiar el texto se repartían por cercanía | `clon/tests/test_boceto_texto_extruido.py::test_h2_el_texto_entero_sigue_al_texto` (y los otros `test_h2_*`) | 5cf12161 |
-| H3 | alta | Pendiente | | | |
+| H3 | alta | Falta ver en Windows | Transformar movía los puntos pero no la dirección, separación ni centro que guarda el patrón | `clon/tests/test_boceto_reparacion.py::test_h3_patron_rectangular_completo_va_junto` (y los otros `test_h3_*`) | 102c1602, e1cb9da8 |
 | H4 | alta | Pendiente | | | |
-| H5 | alta | Pendiente | | | |
-| H6 | alta | Pendiente | | | |
-| H7 | alta | Pendiente | | | |
+| H5 | alta | Falta ver en Windows | La spline cerrada se trataba como abierta: sin extremos, `KeyError` | `clon/tests/test_boceto_reparacion.py::test_h5_cortar_una_spline_cerrada_une_por_la_costura` | b9dbc9a6, 136addd2, 9ae47e19, d91d9399 |
+| H6 | alta | Falta ver en Windows | La pasada previa giraba las líneas, pero la corrida exacta seguía anclada en el dibujo viejo y acortaba la girada | `clon/tests/test_boceto_reparacion.py::test_h6_la_cota_de_angulo_gira_y_conserva_los_largos` | 55b40a98 |
+| H7 | alta | Falta ver en Windows | `editar_patron` borraba las copias en cascada, con todo lo que usaba sus puntos | `clon/tests/test_boceto_reparacion.py::test_h7_la_linea_propia_sigue_unida_a_la_copia` (y los otros `test_h7_*`) | e1cb9da8 |
 | H8 | alta | Pendiente | | | |
 | H9 | alta | Pendiente | | | |
 | H10 | alta | Pendiente | | | |
@@ -21,9 +21,9 @@ lo que se intentó).
 | H13 | media | Reparado | Al borrar una cota, las que la citaban quedaban con un nombre que ya no existe | `clon/tests/test_boceto_reparacion.py::test_h13_borrar_la_cota_citada_deja_el_numero` | 176e7cdb, 1c9e1dab |
 | H14 | media | Reparado | Renombrar cambiaba solo la cota, no las expresiones que la citan | `clon/tests/test_boceto_reparacion.py::test_h14_renombrar_actualiza_las_cotas_que_la_citan` | 315b63a1 |
 | H15 | media | Reparado | El editor solo resolvía acá las cotas nombradas en esa sesión; las demás leían el valor guardado | `clon/tests/test_boceto_reparacion.py::test_h15_al_reabrir_la_cota_con_expresion_se_mueve_en_el_momento` | c84b2eca |
-| H16 | media | Pendiente | | | |
-| H17 | media | Pendiente | | | |
-| H18 | media | Pendiente | | | |
+| H16 | media | Falta ver en Windows | Con los centros a menos de un radio se elegía tangencia interior: entre radios iguales es distancia 0 | `clon/tests/test_boceto_reparacion.py::test_h16_dos_iguales_se_separan_hasta_tocarse_por_fuera` | 9505232c |
+| H17 | media | Falta ver en Windows | La coincidencia se quedaba en la curva original aunque el punto cayera en otro pedazo | `clon/tests/test_boceto_reparacion.py::test_h17_partir_una_spline_deja_el_punto_donde_estaba` | 6981cf37, d91d9399 |
+| H18 | media | Falta ver en Windows | La Simetría seguía atando las puntas y el solver promediaba las dos curvas | `clon/tests/test_boceto_reparacion.py::test_h18_cortar_o_alargar_quita_la_simetria_y_deja_la_otra_como_estaba` | 4a3e3bcd |
 | H19 | media | Pendiente | | | |
 | H20 | media | Pendiente | | | |
 | H21 | media | Pendiente | | | |

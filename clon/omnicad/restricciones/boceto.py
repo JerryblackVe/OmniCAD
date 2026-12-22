@@ -89,6 +89,7 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
         self.proyecciones = []
         self.patrones = []             # patrones de boceto editables (ver `_patron`)
         self.ultimo_patron = None
+        self.avisos_patron = []        # no se guarda: ver `tomar_avisos`
         self.geo3d = {}                # geometría fuera del plano (Boceto 3D de Fusion): ver restricciones.boceto3d
         self.partidas = {}             # curva → veces que se partió: las tarjetas de plugin la piden de nuevo
         self._siguiente = 1

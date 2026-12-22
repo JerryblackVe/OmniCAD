@@ -1,6 +1,7 @@
 """LienzoBaseMixin: métodos del lienzo por tema."""
 
 import contextlib
+import sys
 import threading
 
 from .. import nativo
@@ -596,6 +597,7 @@ class LienzoBaseMixin:
         puntos_antes = set(self.b.puntos)
         vinculos = set(self.b.restricciones) | set(self.b.cotas)
         self._instantanea()
+        self.b.tomar_avisos()
         con_nombre, sueltas = self._valores_con_nombre(), []
         try:
             refs = getattr(self, "_marcos_por_vincular", ())
@@ -610,23 +612,30 @@ class LienzoBaseMixin:
             if con_nombre:
                 from ..timeline.operaciones import fijar_cotas_borradas
                 sueltas = fijar_cotas_borradas(self.b, con_nombre)
+            if anclar and self.herramienta not in MODIFICAN + ("linea", "texto") and set(self.b.puntos) - puntos_antes:
+                self._restringir_clics(set(self.b.puntos) - puntos_antes, set(self.b.curvas) - antes)
+            if anclar and self.eje and self.herramienta not in MODIFICAN:
+                for cid in set(self.b.curvas) - antes:
+                    c = self.b.curvas[cid]
+                    if not c.construccion and not isinstance(c, Texto):
+                        c.eje = True
+            r = self.resolver(quieta=quieta, tangentes=tangentes)
+            if estaba_ok and not r.ok:
+                self._restaurar(self.historial.pop())
+                self.resolver()
+                self.mensaje.emit("Eso entra en conflicto con las restricciones que ya había (sobre-restringe): se deshizo.")
+                return False
         except (ErrorBoceto, ErrorExpresion) as e:
             self._restaurar(self.historial.pop())
             self.mensaje.emit(str(e))
             self.update()
             return False
-        if anclar and self.herramienta not in MODIFICAN + ("linea", "texto") and set(self.b.puntos) - puntos_antes:
-            self._restringir_clics(set(self.b.puntos) - puntos_antes, set(self.b.curvas) - antes)
-        if anclar and self.eje and self.herramienta not in MODIFICAN:
-            for cid in set(self.b.curvas) - antes:
-                c = self.b.curvas[cid]
-                if not c.construccion and not isinstance(c, Texto):
-                    c.eje = True
-        r = self.resolver(quieta=quieta, tangentes=tangentes)
-        if estaba_ok and not r.ok:
+        except Exception:       # H5: algo que no se esperaba no puede dejar el boceto a medio cambiar
             self._restaurar(self.historial.pop())
             self.resolver()
-            self.mensaje.emit("Eso entra en conflicto con las restricciones que ya había (sobre-restringe): se deshizo.")
+            self.update()
+            sys.excepthook(*sys.exc_info())     # queda en los informes de error, como cualquier otro
+            self.mensaje.emit("Error inesperado: el boceto quedó como estaba.")
             return False
         if (self._enganche and set(self.b.curvas) - antes and len(self.historial) > 1
                 and self.historial[-2] is self._enganche[1] and self._enganche[2] & {c[0] for c in self.clics}):
@@ -637,11 +646,15 @@ class LienzoBaseMixin:
         self.perfiles_sel = []                     # los índices de perfil dejan de valer al cambiar el boceto
         if foto_uso is not None:
             _diff_uso(self, foto_uso)
+        avisos = []
         if operacion and not vinculos <= (set(self.b.restricciones) | set(self.b.cotas)):
-            self.aviso.emit(AVISO_BORRADAS)
+            avisos.append(AVISO_BORRADAS)
         if sueltas:         # H13
-            self.aviso.emit("Una cota la usaba: quedó con su número." if len(sueltas) == 1
-                            else f"{len(sueltas)} cotas la usaban: quedan con su número.")
+            avisos.append("Una cota la usaba: quedó con su número." if len(sueltas) == 1
+                          else f"{len(sueltas)} cotas la usaban: quedan con su número.")
+        avisos += dict.fromkeys(self.b.tomar_avisos())
+        if avisos:          # el aviso flotante muestra solo el último: van juntos
+            self.aviso.emit(" ".join(avisos))
         return True
 
     def _valores_con_nombre(self):

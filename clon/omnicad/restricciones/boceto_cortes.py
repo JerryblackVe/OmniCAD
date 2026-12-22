@@ -2,7 +2,8 @@
 import math
 
 from .boceto_entidades import Arco, ArcoElipse, Circulo, Elipse, ErrorBoceto, Linea, Spline, Texto
-from .boceto_geometria import caja_primitiva, dominio, evaluar_primitiva, intersecciones, mas_cercano, tramo_bspline
+from .boceto_geometria import (caja_primitiva, dominio, evaluar_primitiva, intersecciones, mas_cercano,
+                               tramo_bspline_ciclico)
 
 
 class _Cortes:
@@ -42,10 +43,18 @@ class _Cortes:
         atras, _ = caminar(ini, cid, {cid} | {k for k, _ in adelante})
         return [(k, not inv) for k, inv in reversed(atras)] + [(cid, False)] + adelante, False
 
+    def _periodica(self, cid, prim):
+        """Curva sin extremos para cortar: círculo, elipse o spline cerrada, también la que termina donde empieza
+        (la de control que repite el primer punto, H5)."""
+        t0, t1, periodica = dominio(prim)
+        return periodica or (prim[0] == "spline" and isinstance(self.curvas[cid], Spline)
+                             and math.dist(evaluar_primitiva(prim, t0)[0], evaluar_primitiva(prim, t1)[0]) < 1e-7)
+
     def _cortes(self, cid, prim=None):
         """[(t, (x, y), id de la otra curva)] donde `cid` cruza o toca a otras curvas, ordenados."""
         prim = self.primitivas(cid)[0] if prim is None else prim
-        t0, t1, per = dominio(prim)
+        t0, t1, _ = dominio(prim)
+        per = self._periodica(cid, prim)
         caja = caja_primitiva(prim)
         cortes = []
         for oid, otra in self.curvas.items():
@@ -110,6 +119,8 @@ class _Cortes:
         ident = self._nuevo_id() if nuevo else cid
         if nuevo:
             self.partidas[cid] = self.partidas.get(cid, 0) + 1
+            for copia in (lista for r in self.patrones for lista in r["copias"].values() if cid in lista):
+                copia.append(ident)     # H7: el pedazo de una copia sigue siendo la copia (editar el patrón lo rehace)
         estilo = dict(construccion=c.construccion, eje=c.eje, proyectada=c.proyectada)
         if isinstance(c, Linea):
             k = Linea(ident, pa, pb, **estilo)
@@ -120,7 +131,7 @@ class _Cortes:
         else:
             ta = t0 if ini is None else ini[0]
             tb = t1 if fin is None else fin[0]
-            polos, nudos, pesos = tramo_bspline(prim[2], prim[3], prim[4], prim[5], ta, tb)
+            polos, nudos, pesos = tramo_bspline_ciclico(prim[2], prim[3], prim[4], prim[5], ta, tb)
             internos = [self.agregar_punto(*q) for q in polos[1:-1]]
             k = Spline(ident, [pa] + internos + [pb], "control", prim[4], False, pesos, nudos, **estilo)
             viejos.extend(c.puntos())
@@ -139,21 +150,53 @@ class _Cortes:
         except ErrorBoceto:
             pass
 
-    def _atar_extremos_soltados(self, cid, viejos):
+    def _repartir_sobre(self, cid, trozos, original):
+        """H17: lo que se apoyaba en `cid` (un punto coincidente; en una spline, también su cota punto–spline) pasa al
+        pedazo que lo contiene. Si su tramo se quitó, en una línea, un arco, un círculo o una elipse sigue sobre la
+        recta o la curva entera; en una spline se quita: el solver traía el punto, o la curva, hasta otro tramo."""
+        spline = original[0] == "spline"
+        c = self.curvas[cid]        # el eje menor de una elipse le fija el radio: su coincidencia no se muda
+        ejes = {p for r in self.restricciones.values()
+                if isinstance(c, ArcoElipse) and r.tipo == "punto_medio" and r.entidades[0] == c.centro
+                and r.entidades[1] in self.curvas for p in self.curvas[r.entidades[1]].extremos()}
+        for tabla in ((self.restricciones, self.cotas) if spline else (self.restricciones,)):
+            for k, r in list(tabla.items()):
+                if r.tipo not in ("coincidente", "distancia") or cid not in r.entidades:
+                    continue
+                for p in (e for e in r.entidades if e in self.puntos and e not in ejes):
+                    xy = self.coords(p)
+                    d = {i: mas_cercano(self.primitivas(i)[0], xy)[1] for i in trozos}
+                    mejor = min(trozos, key=lambda i: round(d[i], 9))       # a igual distancia queda en `cid`, el primero
+                    if d[mejor] <= mas_cercano(original, xy)[1] + 1e-6:
+                        r.entidades = [mejor if e == cid else e for e in r.entidades]
+                    elif spline:
+                        del tabla[k]
+
+    def _atar_extremos_soltados(self, cid, viejos, trozos=None):
         """P-77: el extremo que `cid` soltó al recortarse o alargarse y que sigue en otra curva (la esquina de un
         rectángulo, el final del arco de una ranura) queda sobre `cid` (su recta o su círculo). Antes quedaba solo
-        ahí: la esquina se corría y el boceto perdía el «totalmente restringido» que Fusion conserva."""
+        ahí: la esquina se corría y el boceto perdía el «totalmente restringido» que Fusion conserva.
+        `trozos`: los pedazos de una spline cortada (H17): el punto va al que lo contiene, y si su tramo se quitó queda
+        libre (una spline no tiene recta ni círculo portador)."""
         if cid not in self.curvas:
             return
-        for p in viejos:
+        for p in dict.fromkeys(viejos):
+            destino = cid
+            if trozos:
+                if p not in self.puntos or any(p in self.curvas[i].puntos() for i in trozos):
+                    continue
+                destino = next((i for i in trozos if mas_cercano(self.primitivas(i)[0], self.coords(p))[1] < 1e-6), None)
+                if destino is None:
+                    continue
             # El otro tramo del mismo corte (colineal o igual) ya está atado. Junto a una tangencia sí se ata: el
             # solver toma entonces la tangencia en ese punto (B-255), sin la raíz doble de «distancia = radio».
             atadas = {e for r in self.restricciones.values()
                       if r.tipo in ("colineal", "igual") and cid in r.entidades for e in r.entidades}
-            if (p in self.puntos and p not in self.curvas[cid].puntos() and self._punto_en_uso(p)
+            if (p in self.puntos and p not in self.curvas[destino].puntos()
+                    and (self._punto_en_uso(p) or bool(trozos) and self._punto_referenciado(p))
                     and not any(p in k.puntos() for k in self.curvas.values() if k.id in atadas - {cid})):
                 try:
-                    self.agregar_restriccion("coincidente", [p, cid])
+                    self.agregar_restriccion("coincidente", [p, destino])
                 except ErrorBoceto:
                     pass
 
@@ -171,6 +214,20 @@ class _Cortes:
                   if cid in v.entidades and ((v.tipo == "igual" and self.tipo_de(cid) == "linea") or v.tipo == "punto_medio")]:
             del self.restricciones[k]
 
+    def _sin_simetria(self, cid):
+        """H18: con las puntas cambiadas, la Simetría promediaba las dos curvas y deshacía el recorte: se quita. Con un
+        círculo o una elipse entera solo ata los centros, así que sigue."""
+        for k in [k for k, r in self.restricciones.items() if r.tipo == "simetrica" and cid in r.entidades[:2]
+                  and not {self.tipo_de(e) for e in r.entidades[:2]} & {"circulo", "elipse"}]:
+            del self.restricciones[k]
+
+    def _soltar_desfase(self, cid):
+        """H5: una spline cerrada que se corta deja de guiar su desfase. Atada a un solo pedazo, el solver deformaba la
+        copia."""
+        for tabla in (self.restricciones, self.cotas):
+            for k in [k for k, r in tabla.items() if r.tipo == "desfase" and r.entidades[0] == cid]:
+                del tabla[k]
+
     def _curva_modificable(self, cid):
         c = self.curvas.get(cid)
         if c is None:
@@ -187,7 +244,7 @@ class _Cortes:
         intersecciones más cercanas. Si no corta con nada, se borra la curva entera."""
         c = self._curva_modificable(cid)
         prim = self.primitivas(cid)[0]
-        _t0, _t1, per = dominio(prim)
+        per = self._periodica(cid, prim)
         tc = mas_cercano(prim, punto)[0]
         cortes = self._cortes(cid)
         nuevos, viejos = [], []
@@ -200,6 +257,9 @@ class _Cortes:
             lo = antes[-1] if antes else cortes[-1]
             hi = despues[0] if despues else cortes[0]
             self._tramo(cid, prim, hi, lo, False, nuevos, viejos)    # el radio no cambia: sus cotas siguen
+            trozos = [cid]
+            if prim[0] == "spline":
+                self._soltar_desfase(cid)
         else:
             antes = [k for k in cortes if k[0] < tc]
             despues = [k for k in cortes if k[0] > tc]
@@ -208,16 +268,20 @@ class _Cortes:
                 self.eliminar(cid)
                 return None
             self._sin_cotas_de_largo(cid, c.extremos())
+            trozos = [cid]
             if lo is not None and hi is not None:
                 otro = self._tramo(cid, prim, hi, None, True, nuevos, viejos)
                 self._tramo(cid, prim, None, lo, False, nuevos, viejos)
                 self._vincular_tramos(cid, otro)
+                trozos.append(otro)
             elif lo is None:
                 self._tramo(cid, prim, hi, None, False, nuevos, viejos)
             else:
                 self._tramo(cid, prim, None, lo, False, nuevos, viejos)
+        self._sin_simetria(cid)
+        self._repartir_sobre(cid, trozos, prim)
         self._coincidencias_de_corte(nuevos)
-        self._atar_extremos_soltados(cid, viejos)
+        self._atar_extremos_soltados(cid, viejos, trozos if prim[0] == "spline" else None)
         self._soltar_puntos_viejos(viejos)
         self._depurar(viejos)
         return c.id
@@ -238,7 +302,7 @@ class _Cortes:
         """Partir (SKT-BREAK): divide la curva en las intersecciones más cercanas al clic. Devuelve los ids."""
         self._curva_modificable(cid)
         prim = self.primitivas(cid)[0]
-        _t0, _t1, per = dominio(prim)
+        per = self._periodica(cid, prim)
         tc = mas_cercano(prim, punto)[0]
         cortes = self._cortes(cid)
         nuevos, viejos = [], []
@@ -253,6 +317,8 @@ class _Cortes:
             otro = self._tramo(cid, prim, lo, hi, True, nuevos, viejos)
             self._tramo(cid, prim, hi, lo, False, nuevos, viejos)
             ids = [cid, otro]
+            if prim[0] == "spline":
+                self._soltar_desfase(cid)
         else:
             lo, hi = (antes[-1] if antes else None), (despues[0] if despues else None)
             if lo is None and hi is None:
@@ -276,7 +342,11 @@ class _Cortes:
                 tramo = next((t for t in ids if self.extremo_comun(t, k) is not None), None)
                 if tramo is not None and tramo != cid and self.extremo_comun(cid, k) is None:
                     r.entidades = [tramo if e == cid else e for e in r.entidades]
+        self._sin_simetria(cid)
+        self._repartir_sobre(cid, ids, prim)
         self._coincidencias_de_corte(nuevos)
+        if prim[0] == "spline":
+            self._atar_extremos_soltados(cid, viejos, ids)
         self._depurar(viejos)
         return ids
 
@@ -362,6 +432,7 @@ class _Cortes:
             nuevos.append((extremo, oid))
         # el extremo viejo sigue en la esquina (otra curva lo usa): la cota mide el lado entero, como Fusion
         self._sin_cotas_de_largo(cid, (ini, fin) if extremo not in c.puntos() else None)
+        self._sin_simetria(cid)
         self._coincidencias_de_corte(nuevos)
         self._atar_extremos_soltados(cid, viejos)
         self._soltar_puntos_viejos(viejos)      # el extremo viejo no queda suelto con sus cotas (B-237)

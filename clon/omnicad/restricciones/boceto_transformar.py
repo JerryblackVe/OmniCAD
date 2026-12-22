@@ -128,6 +128,7 @@ class _Transformar:
             return objetos_ids + list(mapa_c.values()) + [mapa[i] for i in ids if i in mapa]
         self.comprobar_mover(ids)
         pts = self._con_vertices_virtuales(ids, self.puntos_de(ids))
+        pts += self._patrones_siguen(ids, objetos_ids, pts, f)
         for k in [k for k, r in self.restricciones.items()     # B-538: el anclaje al origen se suelta al moverlo
                   if r.tipo == "fijo" and r.datos.get("origen") and set(r.entidades) <= set(pts)]:
             del self.restricciones[k]
@@ -157,20 +158,23 @@ class _Transformar:
                 usos.setdefault(p, []).append(c.id)
         return usos
 
-    def _fusionar_punto(self, queda, sale):
-        """Todo lo que usaba el punto `sale` pasa a usar `queda`; `sale` se borra."""
+    def _reapuntar(self, mapa):
+        """Lo que cite un id de `mapa` (viejo → nuevo) pasa a citar el nuevo: curvas, restricciones y cotas."""
         for c in self.curvas.values():
             for a in c.PUNTOS:
-                if getattr(c, a) == sale:
-                    setattr(c, a, queda)
+                setattr(c, a, mapa.get(getattr(c, a), getattr(c, a)))
             if isinstance(c, Spline):
-                c.pts = [queda if p == sale else p for p in c.pts]
-                c.manijas = [[queda if p == sale else p for p in m[:2]] + m[2:] for m in c.manijas]
+                c.pts = [mapa.get(p, p) for p in c.pts]
+                c.manijas = [[mapa.get(p, p) for p in m[:2]] + m[2:] for m in c.manijas]
             if isinstance(c, Texto) and c.marco:
-                c.marco = [queda if p == sale else p for p in c.marco]
+                c.marco = [mapa.get(p, p) for p in c.marco]
         for t in (self.restricciones, self.cotas):
             for v in t.values():
-                v.entidades = [queda if e == sale else e for e in v.entidades]
+                v.entidades = [mapa.get(e, e) for e in v.entidades]
+
+    def _fusionar_punto(self, queda, sale):
+        """Todo lo que usaba el punto `sale` pasa a usar `queda`; `sale` se borra."""
+        self._reapuntar({sale: queda})
         self.puntos.pop(sale, None)
 
     def _clave_curva(self, c, tol):
@@ -276,8 +280,11 @@ class _Transformar:
         pts = self.puntos_de(ids)
         if any(p in self.puntos_fijos() for p in pts):
             raise ErrorBoceto("Hay geometría fija: no se puede espejar.")
-        self._transformar_puntos(pts, (lambda q: (2 * cx - q[0], q[1])) if horizontal else
-                                 (lambda q: (q[0], 2 * cy - q[1])))
+
+        def f(q):
+            return (2 * cx - q[0], q[1]) if horizontal else (q[0], 2 * cy - q[1])
+        pts += self._patrones_siguen(ids, objetos_ids, pts, f)
+        self._transformar_puntos(pts, f)
         for i in ids:
             c = self.curvas.get(i)
             if isinstance(c, (Arco, ArcoElipse)):
@@ -311,11 +318,15 @@ class _Transformar:
             ids = [i for i in ids if i not in self.objetos]
         self.comprobar_escalar(ids, base)
         pts = self._con_vertices_virtuales(ids, self.puntos_de(ids))
+
+        def f(q):
+            return base[0] + factor * (q[0] - base[0]), base[1] + factor * (q[1] - base[1])
+        pts += self._patrones_siguen(ids, objetos_ids, pts, f)
         for k in [k for k, r in self.restricciones.items()     # B-512: el anclaje al origen se suelta si el punto se mueve
                   if r.tipo == "fijo" and r.datos.get("origen") and set(r.entidades) <= set(pts)
                   and math.dist(self.coords(r.entidades[0]), base) > 1e-9]:
             del self.restricciones[k]
-        self._transformar_puntos(pts, lambda q: (base[0] + factor * (q[0] - base[0]), base[1] + factor * (q[1] - base[1])))
+        self._transformar_puntos(pts, f)
         afectados = set(pts) | set(ids)
         for i in ids:
             c = self.curvas.get(i)
