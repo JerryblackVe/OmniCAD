@@ -2,7 +2,7 @@
 """Campo donde se escribe una expresión (PAR-9): sugiere parámetros mientras se teclea y alterna expresión y valor."""
 import re
 
-from PySide6.QtCore import QElapsedTimer, QStringListModel, Qt
+from PySide6.QtCore import QElapsedTimer, QStringListModel, Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QCompleter, QLineEdit
 
@@ -50,6 +50,7 @@ def autocompletar(campo, nombres):
 
 class CampoExpresion(QLineEdit):
     """Con el ícono fx apretado se ve el valor, y `text()` sigue dando la expresión: nada se reescribe."""
+    foco_perdido = Signal()      # B-1414: un «-» a medio teclear deja de serlo al salir del campo
 
     def __init__(self, texto, ctx, tipo):
         super().__init__(texto)
@@ -81,6 +82,7 @@ class CampoExpresion(QLineEdit):
     def focusOutEvent(self, evento):
         self._doble_clic.invalidate()
         super().focusOutEvent(evento)
+        self.foco_perdido.emit()
 
     def keyPressEvent(self, evento):
         self._doble_clic.invalidate()
