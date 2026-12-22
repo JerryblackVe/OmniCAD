@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.86** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.88** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -199,7 +199,7 @@ puede cambiar sin aviso.
 |---|---|
 | Declarar | `Plugin` |
 | Pasos del timeline | `Operacion`, `Compuesta` (SDK 1.11), `OperacionMotor` (SDK 1.15), `ErrorOperacion`, `aplicar_resultado` |
-| Geometría | `geo.caja`, `geo.cilindro`, `geo.extruir`, `geo.cortar_varias`, `geo.unir_todos`, `geo.trasladar`, `geo.rotar(forma, punto, eje, angulo_grados)` (gira alrededor del eje que pasa por `punto`, ángulo en grados) y `geo.transformar(forma, matriz)` (matriz 4×4 rígida o con escala uniforme) (SDK 1.69; capacidad `geo_rotar_transformar`), `geo.volumen`, `geo.centro_masa`, `geo.es_valida`, `geo.longitud` (SDK 1.20), `geo.caja_envolvente` (`((x0, y0, z0), (x1, y1, z1))`, o `None` si la forma está vacía), `geo.booleano` (`unir`, `cortar`, `intersecar`; SDK 1.47), `geo.desfasar_cara` (offset de una cara plana: > 0 la agranda, < 0 la achica, los agujeros al revés), `geo.solevar` (Loft entre caras o alambres: `reglada`, `cerrada`) y `geo.texto_a_caras` (las letras de un texto como caras en el plano XY, listas para extruir) (SDK 1.50), `geo.cara_plana(contorno, plano="XY", desplazamiento=0)` (cara plana desde vértices `(x, y)` o `(x, y, curvatura)`; la curvatura de DXF `tan(ángulo/4)` curva el tramo hacia el vértice siguiente, 1 = semicírculo, positiva a la derecha del sentido; el sentido horario o antihorario da igual; error claro si el contorno se cruza), `geo.largo_ruta(aristas)` y `geo.punto_en_ruta(aristas, distancia, absoluta=False)` (punto y tangente a una distancia a lo largo de una arista, un alambre o una cadena de aristas; 0 a 1 o mm; mide por largo de curva; SDK 1.70, capacidad `geo_ruta`), `geo.dividir_cuerpo(forma, herramienta, *, extender=True)` (parte un sólido con una cara —por ejemplo la de `geo.cara_plana`, extendida si `extender`—, con otro cuerpo o con una lista de caras; devuelve la lista de piezas ordenadas por su centro; error claro si la herramienta no lo atraviesa; SDK 1.71, capacidad `geo_dividir_cuerpo`), `geo.chaflan(forma, distancia, aristas=None)` y `geo.empalme(forma, radio, aristas=None)` (`aristas` es un selector de texto como `">Z"` o `"|Z"`, o `None` para todas) (SDK 1.53; se anuncia como capacidad `geo_cara_chaflan_empalme`). Con una distancia igual o mayor que la altura de la cara el kernel rechaza el chaflán |
+| Geometría | `geo.caja`, `geo.cilindro`, `geo.extruir`, `geo.cortar_varias`, `geo.unir_todos`, `geo.trasladar`, `geo.rotar(forma, punto, eje, angulo_grados)` (gira alrededor del eje que pasa por `punto`, ángulo en grados) y `geo.transformar(forma, matriz)` (matriz 4×4 rígida o con escala uniforme) (SDK 1.69; capacidad `geo_rotar_transformar`), `geo.volumen`, `geo.centro_masa`, `geo.es_valida`, `geo.longitud` (SDK 1.20), `geo.caja_envolvente` (`((x0, y0, z0), (x1, y1, z1))`, o `None` si la forma está vacía), `geo.booleano` (`unir`, `cortar`, `intersecar`; SDK 1.47), `geo.desfasar_cara` (offset de una cara plana: > 0 la agranda, < 0 la achica, los agujeros al revés), `geo.solevar` (Loft entre caras o alambres: `reglada`, `cerrada`) y `geo.texto_a_caras` (las letras de un texto como caras en el plano XY, listas para extruir) (SDK 1.50), `geo.cara_plana(contorno, plano="XY", desplazamiento=0)` (cara plana desde vértices `(x, y)` o `(x, y, curvatura)`; la curvatura de DXF `tan(ángulo/4)` curva el tramo hacia el vértice siguiente, 1 = semicírculo, positiva a la derecha del sentido; el sentido horario o antihorario da igual; error claro si el contorno se cruza), `geo.largo_ruta(aristas)` y `geo.punto_en_ruta(aristas, distancia, absoluta=False)` (punto y tangente a una distancia a lo largo de una arista, un alambre o una cadena de aristas; 0 a 1 o mm; mide por largo de curva; SDK 1.70, capacidad `geo_ruta`), `geo.dividir_cuerpo(forma, herramienta, *, extender=True)` (parte un sólido con una cara —por ejemplo la de `geo.cara_plana`, extendida si `extender`—, con otro cuerpo o con una lista de caras; devuelve la lista de piezas ordenadas por su centro; error claro si la herramienta no lo atraviesa; SDK 1.71, capacidad `geo_dividir_cuerpo`), `geo.muestrear_cara(cara, punto)` (SDK 1.88, capacidad `geo_muestrear_cara`: el punto de la cara más cercano a `punto`, con su `normal` hacia afuera del material, las derivadas `du` y `dv`, `u`, `v`, la `distancia` y `dentro`, si cae en la cara recortada; una cara libre también; error claro en un polo o sobre el eje), `geo.compuesto(formas)` (SDK 1.88, capacidad `geo_compuesto`: reúne formas sin fusionarlas, para que `geo.booleano` las use como herramienta de UNA sola operación), `geo.chaflan(forma, distancia, aristas=None)` y `geo.empalme(forma, radio, aristas=None)` (`aristas` es un selector de texto como `">Z"` o `"|Z"`, o `None` para todas) (SDK 1.53; se anuncia como capacidad `geo_cara_chaflan_empalme`). Con una distancia igual o mayor que la altura de la cara el kernel rechaza el chaflán |
 | Selección y referencias | `resolver_perfiles`, `resolver_seleccion`, `dependencias_de`, `como_plano`, `como_eje`, `como_punto` |
 | Campos | `celdas_validas` (SDK 1.40): comprueba y ordena lo que llega a un campo «celdas» |
 | Asas | `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `CajaValor`, `Triada` (SDK 1.28), `AsaPropia` (SDK 1.24), `AsaBoceto` |
@@ -344,6 +344,11 @@ mapa = sdk.geo.mapa_de_cara(cara_cilindro, ancla)          # `ancla`: un punto d
 hoja = [(x, y) for x in (-15, -5, 5, 15) for y in (-10, 0, 10)]     # una grilla de 10 mm en la hoja
 puntos = mapa.a_cara(hoja)                                  # 12 puntos sobre el cilindro, a 10 mm de separación medida sobre la cara
 ```
+
+Para leer una cara libre punto por punto (un relleno que sigue la superficie, por ejemplo) está `sdk.geo.muestrear_cara(cara, punto)`
+(SDK 1.88): `m = sdk.geo.muestrear_cara(cara, (20, 0, 5))` da `m["punto"]` sobre la superficie, `m["normal"]` unitaria hacia afuera del
+material (también en la pared de un agujero), `m["du"]` y `m["dv"]` tangentes, `m["distancia"]` y `m["dentro"]`. Con muchas copias
+sobre la misma cara, juntalas con `sdk.geo.compuesto(copias)` y cortá o uní UNA vez: `sdk.geo.booleano(base, compuesto, "cortar")`.
 
 Un boceto sobre una cara curva y su texto (`create_sketch` con la cara en `plane`, `add_text`, `extrude`) ya es un relieve o un
 grabado envuelto (cilindro y cono). «En cara» de Patrones PRO (una cara curva en `referencia` de la tarjeta, rectangular; `en="cara"` lo fuerza por API) usa este mismo
@@ -877,6 +882,12 @@ Desde SDK 1.75, `direccion` también puede ser una función `direccion(valores) 
 perpendicular a la de otra fila. `valores` es lo mismo que recibe `donde` (las expresiones ya en mm y grados); la dirección
 se normaliza y se vuelve a pedir cada vez que cambia la tarjeta. Si la función falla o no devuelve un vector no nulo de tres
 números, el asa no se dibuja (no hay error en pantalla). No se combina con `direccion_de`.
+
+Desde SDK 1.87, `ancla` también puede ser una función `ancla(valores) -> (x, y, z)` (capacidad `asa_ancla_calculada`): el asa
+sale de un punto que el plugin calcula con la tarjeta (el hueco entre dos copias, el borde de una cara…) y lo sigue cada vez
+que cambia. Vale para todas las asas (`Flecha`, `AsaPropia`…), pero entonces `direccion` es un vector (o una función en un
+`AsaPropia`), nunca «normal» o «eje», que piden algo elegido; y no se combina con `sobre_resultado`. Si la función falla o no
+devuelve tres números, el asa no se dibuja. `a_dict()` la muestra como `"calculada"`.
 
 | Guía | Se arrastra | `medida` (lo que recibe `mover` y devuelve `donde`) |
 |---|---|---|

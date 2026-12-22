@@ -35,7 +35,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, MallaDeCa
                         rayo_contra_cuerpos, silueta, simplificar_trazo)
 
 VERSION_API = 2
-VERSION_SDK = "1.86"
+VERSION_SDK = "1.88"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -136,11 +136,14 @@ _PREFERENCIAS = "plugins_preferencias.json"
 class Asa:
     """Un asa en la vista, ligada al campo de la tarjeta que la lleva en sus extras: {"asa": sdk.Flecha("perfiles")}.
     Arrastrarla escribe en el campo y teclear la mueve; {"asa": (a, b)} le pone varias (SDK 1.24). `ancla`: de dónde sale: la clave de un campo de selección de la
-    misma tarjeta (el centro de lo elegido) o un punto fijo (x, y, z) en mm. Son datos: nada de código ni de Qt."""
+    misma tarjeta (el centro de lo elegido), un punto fijo (x, y, z) en mm o, desde SDK 1.87, una función `ancla(valores) -> (x, y, z)`
+    que lo calcula con lo que hay en la tarjeta (el hueco entre copias, el borde de una cara…); si falla o no da tres números,
+    el asa no se dibuja. Con ella la dirección es un vector (o una función en un `AsaPropia`) y no va `sobre_resultado`."""
     ancla: str | tuple
 
     def a_dict(self):
-        return {"tipo": type(self).__name__, **asdict(self)}
+        d = {"tipo": type(self).__name__, **asdict(self)}
+        return {**d, "ancla": "calculada"} if callable(self.ancla) else d
 
 
 @dataclass(frozen=True)
@@ -209,7 +212,7 @@ class AsaPropia(Asa):
     enganche: str = ""                  # «plano»: campo de selección cuyas caras dan puntos de enganche (SDK 1.28)
 
     def a_dict(self):
-        return {"tipo": "AsaPropia", **{f.name: "calculada" if f.name == "direccion" and callable(self.direccion)
+        return {"tipo": "AsaPropia", **{f.name: "calculada" if f.name in ("direccion", "ancla") and callable(getattr(self, f.name))
                                         else getattr(self, f.name) for f in fields(self) if f.name not in _CODIGO_DE_ASA}}
 
 
@@ -493,7 +496,8 @@ CAPACIDADES = {
     "guardar_datos_en_gesto": "1.82", "geo_mapa_de_cara_curva": "1.83",
     "valor_inicial_de_preferencia": "1.84", "rayo_con_normal": "1.85",
     "botones_de_texto_y_muestras": "1.85", "guardar_preferencias_propias": "1.85",
-    "repetible_con_seleccion": "1.86",
+    "repetible_con_seleccion": "1.86", "asa_ancla_calculada": "1.87",
+    "geo_muestrear_cara": "1.88", "geo_compuesto": "1.88",
 }
 
 
@@ -1254,8 +1258,11 @@ def _validar_asa(donde, asa, tipo, campos):
         raise ValueError(f"{donde}: {type(asa).__name__} va en un campo «{'» o «'.join(_CAMPOS_DE_ASA[type(asa)])}»")
     datos = asdict(asa)
     elegida = isinstance(asa.ancla, str)
-    if not (any(c[0] == asa.ancla and tipos_seleccion(c[2]) for c in campos) if elegida else _es_punto(asa.ancla)):
-        raise ValueError(f"{donde}: «ancla» es un campo de selección de la tarjeta o un punto (x, y, z)")
+    if callable(asa.ancla):                                  # SDK 1.87: el plugin calcula el punto con los valores de la tarjeta
+        if getattr(asa, "sobre_resultado", False):
+            raise ValueError(f"{donde}: «sobre_resultado» no va con un «ancla» calculada")
+    elif not (any(c[0] == asa.ancla and tipos_seleccion(c[2]) for c in campos) if elegida else _es_punto(asa.ancla)):
+        raise ValueError(f"{donde}: «ancla» es un campo de selección de la tarjeta, un punto (x, y, z) o una función")
     for nombre in ("direccion", "eje"):
         valor = datos.get(nombre, (0, 0, 1))
         if nombre == "direccion" and callable(valor):          # SDK 1.75: sale de los valores de la tarjeta
@@ -2815,8 +2822,9 @@ def _temas_ui():
 # timeline y api importan este módulo.
 _GEO = ("caja", "cilindro", "extruir", "cortar_varias", "unir_todos", "trasladar", "volumen", "centro_masa",
         "es_valida", "longitud", "caja_envolvente", "booleano", "desfasar_cara", "solevar",
-        "texto_a_caras", "rotar", "transformar")
-_GEO_SDK = ("cara_plana", "chaflan", "empalme", "largo_ruta", "punto_en_ruta", "dividir_cuerpo", "mapa_de_cara")     # P-501 · viven en sdk_geo.py
+        "texto_a_caras", "rotar", "transformar", "compuesto")
+_GEO_SDK = ("cara_plana", "chaflan", "empalme", "largo_ruta", "punto_en_ruta", "dividir_cuerpo", "mapa_de_cara",
+            "muestrear_cara")     # P-501 · viven en sdk_geo.py
 _PUBLICOS = {
     "Operacion": "timeline.operaciones", "ErrorOperacion": "timeline.operaciones",
     "aplicar_resultado": "timeline.operaciones", "dependencias_de": "timeline.entidades",

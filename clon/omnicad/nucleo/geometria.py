@@ -1720,6 +1720,8 @@ def unir_todos(formas):
 
 
 def compuesto(formas):
+    """Reúne formas en un solo compuesto, sin fusionarlas (SDK 1.88, `sdk.geo.compuesto`): como herramienta de `booleano` hace UNA
+    sola operación con todas (una por cada una es mucho más lento y cada paso recalcula el cuerpo)."""
     c = TopoDS_Compound()
     b = BRep_Builder()
     b.MakeCompound(c)

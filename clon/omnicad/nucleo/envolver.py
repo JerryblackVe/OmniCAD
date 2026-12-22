@@ -312,6 +312,39 @@ def ancla_de_cara(cara, punto):
     return [float(c) for c in _proyectar_en_cara(cara, p)]
 
 
+def muestrear_cara(cara, punto):
+    """Muestrea una cara (también una libre) en el punto de su superficie más cercano a `punto` (SDK 1.88, `sdk.geo.muestrear_cara`;
+    en Fusion, el punto de «Medir» sobre una cara). Da un dict: `punto` (x, y, z) y `normal` unitaria que sale del material,
+    `du` y `dv` (las derivadas de la superficie, tangentes a ella), `u` y `v` (sus parámetros), `distancia` de `punto` a la
+    superficie y `dentro`: si ese punto cae en la cara recortada (False: sobre la superficie entera pero fuera de la cara; el
+    punto de la superficie es el que se devuelve igual). `geo.ErrorGeometria` si `punto` no son 3 números o si ahí la superficie
+    no tiene normal (un polo)."""
+    from OCP.BRepClass import BRepClass_FaceClassifier
+    from OCP.TopAbs import TopAbs_OUT
+    from OCP.gp import gp_Pnt2d
+    try:
+        u, v = ancla_de_cara(cara, punto)        # valida `punto`
+    except geo.ErrorGeometria as e:
+        if "proyectar" in str(e):
+            raise geo.ErrorGeometria("Ese punto está sobre el eje o en el centro de la superficie: todos sus puntos quedan a la misma "
+                                     "distancia y no hay uno más cercano. Mové el punto.") from e
+        raise
+    p, du, dv = gp_Pnt(), gp_Vec(), gp_Vec()
+    BRepAdaptor_Surface(cara).D1(u, v, p, du, dv)
+    normal = np.cross(_np(du), _np(dv))
+    largo = float(np.linalg.norm(normal))
+    if largo < 1e-9:
+        raise geo.ErrorGeometria("La cara no tiene normal en ese punto (es un polo o un vértice de la superficie): elegí otro punto.")
+    normal = normal / largo
+    if cara.Orientation() == TopAbs_REVERSED:
+        normal = -normal
+    dentro = BRepClass_FaceClassifier(cara, gp_Pnt2d(u, v), 1e-7).State() != TopAbs_OUT
+    sobre = _np(p)
+    return {"punto": tuple(float(c) for c in sobre), "normal": tuple(float(c) for c in normal),
+            "du": tuple(float(c) for c in _np(du)), "dv": tuple(float(c) for c in _np(dv)), "u": float(u), "v": float(v),
+            "distancia": float(np.linalg.norm(sobre - np.asarray(punto, float))), "dentro": bool(dentro)}
+
+
 def ancla_central(cara):
     """El ancla [u, v] en el medio de la cara (donde no se tocó ningún punto)."""
     from OCP.BRepTools import BRepTools

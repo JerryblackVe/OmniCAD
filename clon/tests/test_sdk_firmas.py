@@ -41,6 +41,8 @@ FIRMAS = {
     "geo.punto_en_ruta": "(aristas, distancia, absoluta=False)",
     "geo.dividir_cuerpo": "(forma, herramienta, *, extender=True)",
     "geo.mapa_de_cara": "(cara, ancla)",
+    "geo.muestrear_cara": "(cara, punto)",
+    "geo.compuesto": "(formas)",
     "aplicar_resultado": "(estado, ctx, op_id, herramienta, operacion, objetivo='', tipo='solido', apoyos=None, "
                          "limites=None)",
     "dependencias_de": "(*listas)",

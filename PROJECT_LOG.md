@@ -461,7 +461,9 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - Al final: un `tests_afectados`/subconjunto con turno, ponytail-review escrito, avisar al maestro por ítem.
 
 ## Registro
-- **2026-12-21 · Traspaso SDK-564.** `item/SDK-564`: P-564 hecho y commiteado (SDK 1.86). Faltan P-575 (ancla calculada, 1.87) y P-574 (`geo.muestrear_cara` y `geo.compuesto`, 1.88), diseñados; tests ya escritos y sin commitear: `test_p575_*`, `test_p574_*`. Tests con snapshot en scratchpad; un pytest en `( … ) &` muere al cerrar el Bash.
+- **2026-12-22 · P-574 (SDK 1.88).** `sdk.geo.muestrear_cara(cara, punto)` (`nucleo/envolver.py`: punto, normal, du, dv, u, v, distancia, dentro; error en polo y sobre el eje) y `sdk.geo.compuesto` expuesto. Sin tool MCP/CLI: es API de plugin como `mapa_de_cara`. `test_p574_muestrear_cara` + `test_sdk_firmas` 19 OK.
+- **2026-12-22 · P-575 (SDK 1.87).** `ancla` de un asa puede ser una función de los valores de la tarjeta (`asa_ancla_calculada`; `a_dict` «calculada»; sin `sobre_resultado`, `direccion` vector). `sdk.py`, `ui/comandos/plugins.py` (`_ancla_calculada`). `test_p575_asa_ancla_calculada` + `test_sdk_asas` 41 OK.
+- **2026-12-22 · Traspaso SDK-564.** `item/SDK-564`: P-564 (1.86, ya en main), P-575 (1.87) y P-574 (1.88) hechos, un commit cada uno, sin push ni merge. Aparte: B-1462 (test_sdk_mosaico rojo en main). Lote SDK de ~2700 tests en copia del worktree, de a uno con turno (~20 min).
 - **2026-12-21 · P-564 (SDK 1.86).** «repetible» con subcampos de selección (arista, eje, cara… por fila; botón de fila activa, resalte, referencia persistente) y renombrar un parámetro reescribe las filas (`FILAS_EXPR`). `test_p564_repetible_seleccion` 8 OK.
 - **2026-12-18 · Plugin Cortar y unir, Fase 1.** `Desktop/plugins/cortar_unir` 1.0.0: tarjeta única, 4 conectores sin soportes, MCP/CLI. 55 pytest, plugin-test 10/10, ventana 40/40, ruff OK. Falta instalarlo y límites en el plan §12.
 - **2026-12-17 · B-972 paso 2 (Oracle).** Tapa de 301 a 1000 aristas mallada sola desde la 2.ª consulta: 616 aristas 8,6 → 4,5 s (sintético, Linux). 3 intentos; Parcial. ruff OK, 596 pytest, 1 skip.
