@@ -2001,7 +2001,7 @@ def _claves_de(e):
         comunes = ("sides", "kind", "fully_constrained")
         if e.get("kind") != "edge":
             return comunes + ("radius", "center", "rotation")
-        return comunes + (("edge_points",) if "edge_points" in e else ("start", "end"))
+        return comunes + ("start", "end", "edge_points")      # las tres juntas valen: así lo dice la ayuda
     if tipo == "point":
         return ("at",) if "at" in e else ("position",)
     return _CLAVES_SPEC.get(tipo) if isinstance(tipo, str) else None
