@@ -11,11 +11,11 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | Sesión | Ítem | Qué |
 |---|---|---|
-| oracle-rojos | ROJOS-2 | B-1406 a B-1409 (rojos de la suite del 19/12) |
-| oracle-bocetos | BOCETOS-2 | Tortura de Bocetos como usuario y arreglos (prioridad 1) |
-| oracle-modificar | MODIFICAR-2 | B-1404, B-1405 y tortura de Sólido › Modificar |
-| oracle-superficie | SUPERFICIE-2 | B-1392, B-1393, B-1403 y Solevación de superficies |
-| oracle-sdk | SDK-564 | P-564, P-575, P-574 (SDK 1.85+) |
+| oracle-bocetos | BOCETOS-5 | B-1466, B-1463 (relleno en cara curva), B-1361, B-1362 |
+| oracle-modificar | MODIFICAR-3 | B-1450, B-1465 (Vaciado) y B-1106 (Empalme en la costura) |
+| oracle-resto | RESTO-4 | B-1464 (archivos viejos que ahora dan error), B-1461, B-1451 |
+| oracle-solido | SOLIDO-3 | B-1396, B-1397, B-514 |
+| oracle-sdk | SDK-1364 | B-1364, B-1365, B-1348, B-1346 |
 | sin sesión | B-972 | Unir lento en «paleta lucia»: paso 2 en main sin cambio en la pieza real (Windows); falta descartar vecinos sin mallar la tapa entera |
 | e11-componentes | Mover, prueba con mouse real | Probar todo Mover/copiar con mouse real y vistas (sin código); Fusion + B-1072 y Solevación quedan para el final |
 | sin sesión | B-1200 + B-1201 | Tarjeta de Mover y cinta con ventana chica: integrado en main (2ce51b5d, 78d41f0a) con tests en Linux; E11 21/12 en Windows a 1000×640 y 150 %: la cinta pierde títulos (B-1416); la tarjeta de Mover sigue sin probar |
