@@ -658,6 +658,8 @@ class LienzoModificarMixin:
             codigo = dialogo.exec()
             while codigo == ELEGIR_DATUM:            # «Elegir en el lienzo»: el diálogo vuelve con el punto elegido
                 pid = self.elegir_punto_en_lienzo("AutoConstrain: hacé clic en el punto datum (Esc cancela).")
+                if not self.isVisible():             # H89: se terminó el boceto mientras elegía: no se reabre
+                    return []
                 if pid is not None:
                     dialogo.fijar_datum(pid)
                 codigo = dialogo.exec()

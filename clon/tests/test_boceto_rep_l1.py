@@ -358,3 +358,20 @@ def test_h88_una_referencia_ya_proyectada_no_frena_a_las_demas(ventana):
     pasos = len(lz.historial)
     assert proyectar(chico, grande), dichos
     assert len(lz.b.curvas) > unas and len(lz.historial) == pasos + 1
+
+
+# ------------------------------------------------------------ H89: terminar eligiendo el punto no reabre el cuadro
+def test_h89_terminar_mientras_se_elige_el_punto_no_reabre_el_cuadro(ventana, monkeypatch):
+    from PySide6.QtCore import QTimer
+    from omnicad.ui.dialogo_autorestringir import ELEGIR_DATUM, DialogoAutoRestringir
+    lz = _boceto(ventana, preparar=_dos_horizontales)
+    abiertos = []
+
+    def cuadro(d):
+        abiertos.append(lz.isVisible())
+        if len(abiertos) == 1:
+            QTimer.singleShot(0, ventana.modo_boceto.terminar)
+        return ELEGIR_DATUM if len(abiertos) == 1 else 0
+    monkeypatch.setattr(DialogoAutoRestringir, "exec", cuadro)
+    assert lz.auto_restringir_dialogo() == []
+    assert abiertos == [True] and not ventana.modo_boceto.activo
