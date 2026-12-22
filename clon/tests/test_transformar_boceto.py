@@ -158,6 +158,8 @@ def test_mover_el_clic_en_el_destino_llena_dx_dy_y_la_vista_previa_lo_sigue(vent
     lz, panel, ctl = ventana
     c = lz.b.agregar_circulo((0, 0), 2)
     abrir(lz, "mover", c)
+    panel.mas.boton.setChecked(True)                                       # «Punto base» vive en «Más opciones»
+    ctl.elegir_campo("base")
     clic(lz, (1.0, 1.0))                                                   # punto base
     assert ctl.base == (1.0, 1.0) and ctl.campo == "destino" and lz.fase == "destino"
     clic(lz, (6.0, -3.0))                                                  # destino
@@ -216,8 +218,8 @@ def test_enter_con_la_geometria_lista_pasa_al_punto_base_y_con_todo_bien_acepta(
     lz.set_herramienta("mover")
     assert ctl.campo == "seleccion"
     lz.seleccion = [c]
-    ctl.enter()                                                            # Enter con lo elegido → punto base
-    assert ctl.campo == "base"
+    ctl.enter()                                                            # Enter sin nada que mover: se queda
+    assert ctl.campo == "seleccion" and lz.herramienta == "mover"
     panel.campos["dx"].setText("2")
     ctl.enter()                                                            # Enter con todo bien → acepta
     assert lz.herramienta == "seleccionar" and lz.b.coords(lz.b.curvas[c].centro) == pytest.approx((2, 0))
@@ -312,7 +314,10 @@ def test_sin_punto_base_elegido_no_hay_asas_y_el_clic_en_el_centro_fija_la_base(
     lz, panel, ctl = ventana
     c = lz.b.agregar_circulo((10, 0), 3)
     abrir(lz, "mover", c)
-    assert ctl.campo == "base" and lz._asas is None                              # el asa del centro taparía el clic de la base
+    assert ctl.campo == "seleccion" and len(lz._asas.asas) == 2                   # sin base: el manipulador, en el centro
+    panel.mas.boton.setChecked(True)
+    ctl.elegir_campo("base")
+    assert lz._asas is None                                                      # el asa del centro taparía el clic de la base
     clic(lz, (10, 0))
     assert ctl.base == (10.0, 0.0) and ctl.campo == "destino" and len(lz._asas.asas) == 2
 

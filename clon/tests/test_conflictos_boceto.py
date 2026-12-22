@@ -74,7 +74,7 @@ def test_el_tope_de_tiempo_abandona_y_lo_dice(monkeypatch):
     lz = _lienzo(3)
     lz.conflictos_sin_esperar()
     _esperar(lz)
-    assert lz._conflictos == [] and "no se pudo ver cuál sobra" in lz.texto_conflictos()
+    assert lz._conflictos == [] and "no se puede ver qué choca" in lz.texto_conflictos()
 
 
 def test_a_pedido_espera_y_da_lo_mismo():

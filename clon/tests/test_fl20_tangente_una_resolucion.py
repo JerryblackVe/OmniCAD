@@ -98,7 +98,7 @@ def test_cambiar_por_una_que_sobra_se_sigue_rechazando():
     assert not lz.reemplazar_restriccion(rid, "paralela")
     assert lz.resultado.ok and _coords(b) == pytest.approx(foto)
     assert {r: x.tipo for r, x in b.restricciones.items()} == tipos
-    assert "no quita ningún grado" in mensajes[-1]
+    assert "ya se cumple" in mensajes[-1]
 
 
 @pytest.mark.parametrize("acomodar", ["tangente", "segunda"])
