@@ -275,7 +275,7 @@ class _Desfase:
             elif math.dist(fin_i, ini_j) <= TOL_DESFASE:       # tangentes: el cruce se pierde por redondeo
                 esquinas.append(((fin_i[0] + ini_j[0]) / 2, (fin_i[1] + ini_j[1]) / 2))
             else:                                              # H32
-                raise ErrorBoceto(f"El desfase no entra con {distancia:g} mm: las curvas no se cruzan.")
+                raise ErrorBoceto("El desfase no entra: curvas sin cruce.")
         for i, (_, inv, c, a, b, *_r) in enumerate(elems):
             a2 = esquinas[i - 1] if cerrada or i > 0 else portadoras[0][1]
             b2 = esquinas[i] if cerrada or i < m - 1 else portadoras[-1][2]
@@ -290,7 +290,7 @@ class _Desfase:
                 barrido = ((giro * (ang(b) - ang(a))) % math.tau or math.tau) + giro * (
                     math.remainder(ang(b2) - ang(b), math.tau) - math.remainder(ang(a2) - ang(a), math.tau))
                 if barrido <= 1e-9:
-                    raise ErrorBoceto(f"El desfase no entra con {distancia:g} mm: un arco queda al revés.")
+                    raise ErrorBoceto("El desfase no entra: un arco se invierte.")
         pids = [self.agregar_punto(*q) for q in esquinas]
         if cerrada:
             extremos = [(pids[i - 1], pids[i]) for i in range(m)]
