@@ -896,3 +896,27 @@ def test_resto_find_underconstrained_con_un_conflicto_no_lista_todo_como_libre()
     ok("add_dimension", sketch="S", type="distance", entities=[linea], value=9)
     _sobre_definir(s, linea, "50")
     assert "conflicto" in falla("find_underconstrained", "SKETCH_OVERCONSTRAINED", sketch="S")
+
+
+def test_h110_mover_un_punto_determinado_no_deja_paso_de_deshacer():
+    ok, _falla, s = _sesion()
+    r = ok("draw_line", sketch="S", start_x=0, start_y=0, end_x=10, end_y=0)
+    ok("add_dimension", sketch="S", type="horizontal", entities=[r["entities"][0]["id"]], value=10)
+    pasos = len(s.doc._deshacer)
+    movido = ok("move_sketch_point", sketch="S", point=r["points"][1], x=20, y=5)
+    assert len(s.doc._deshacer) == pasos
+    assert movido["reached"] is False and movido["point"] == {"id": r["points"][1], "x": 10.0, "y": 0.0}
+    assert any("restringido" in a for a in s.avisos_de_la_ultima)
+
+
+@pytest.mark.parametrize("herramienta, args", [
+    ("set_line_type", {"entities": [-1], "line_type": "normal"}),
+    ("set_sketch_curve", {"curve": -1, "in_profiles": True}),
+])
+def test_h111_los_ejes_del_origen_no_cambian(herramienta, args):
+    ok, falla, _s = _sesion()
+    linea = _linea(ok, 1, 1, 10, 5)
+    ok("add_constraint", sketch="S", type="parallel", entities=[linea, -1])       # recién ahí existe el eje en el boceto
+    antes = ok("get_sketch", sketch="S")
+    assert "eje" in falla(herramienta, "INVALID_GEOMETRY", sketch="S", **args)
+    assert ok("get_sketch", sketch="S") == antes

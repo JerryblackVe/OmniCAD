@@ -7,7 +7,7 @@ from ..restricciones import objetos as ob
 from ..restricciones.boceto import Texto
 from ..timeline.parametros import ANGULO, ESCALAR, LONGITUD
 from .errores import error
-from .herramientas_boceto import _dibujar, _rechazar_ignorados, boceto_activo
+from .herramientas_boceto import _dibujar, _exigir_no_referencia, _rechazar_ignorados, boceto_activo
 from .registro import Expr, herramienta
 
 ALINEACIONES = {"left": "izquierda", "right": "derecha", "top": "arriba", "bottom": "abajo",
@@ -357,6 +357,8 @@ def set_sketch_curve(sesion, curve: int, name: str | None = None, visible: bool 
     in_profiles: false la saca de los perfiles CAD sin ocultarla; true la devuelve.
     sketch: id o nombre del boceto.
     """
+    _exigir_no_referencia([curve])
+
     def cambiar(b):
         ob.poner_props_curva(b, curve, nombre=name, visible=visible, bloqueado=locked, perfiles=in_profiles)
         return {"curve_id": curve}

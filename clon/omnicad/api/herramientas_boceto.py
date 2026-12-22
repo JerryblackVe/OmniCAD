@@ -2358,6 +2358,12 @@ _TIPO_A_TEXTO = {"linea": "una línea", "circulo": "un círculo", "arco": "un ar
                  "punto": "un punto"}
 
 
+def _exigir_no_referencia(ids):
+    """H111: el origen y los ejes (ids ≤ 0) son de referencia: no cambian de tipo ni de propiedades."""
+    if any(isinstance(i, int) and i <= 0 for i in ids):
+        raise error("INVALID_GEOMETRY", "El origen y los ejes son de referencia: no se pueden cambiar.")
+
+
 def _curva(b, cid, tipos=None, que="la entidad"):
     """La curva `cid` del boceto, o ENTITY_NOT_FOUND / INVALID_GEOMETRY si no existe o no es de `tipos`."""
     c = b.curvas.get(cid) if isinstance(cid, int) and not isinstance(cid, bool) else None
@@ -3477,6 +3483,7 @@ def set_line_type(sesion, entities: list[int], line_type: Literal["normal", "con
     def cambiar(b):
         if not entities:
             raise error("INVALID_ARGUMENTS", "entities está vacía: pasá ids de curvas (get_sketch).")
+        _exigir_no_referencia(entities)
         for i in entities:
             c = _curva(b, i)
             if line_type == "centerline" and isinstance(c, Texto):
