@@ -112,6 +112,12 @@ def _caso_recortar_sup(sesion):
     ok(api.llamar(sesion, "trim_surface", {"surface": "Cuerpo1", "tool": "XY", "remove_point": [0, 0, 0]}))
 
 
+def _caso_coser(sesion):
+    ok(api.llamar(sesion, "create_surface_box", {"length": 10, "width": 10, "height": 10}))
+    caras = ok(api.llamar(sesion, "unstitch_surfaces", {"bodies": "Cuerpo1"}))["bodies_created"]
+    ok(api.llamar(sesion, "stitch_surfaces", {"bodies": [c["id"] for c in caras]}))
+
+
 def _caso_invertir_normal(sesion):
     ok(api.llamar(sesion, "create_surface_box", {"length": 10, "width": 10, "height": 10}))
     ok(api.llamar(sesion, "reverse_surface_normal", {"bodies": "Cuerpo1"}))
@@ -223,7 +229,7 @@ for _t in [
     "plano", "operacion_base", "calibracion_holguras", "scu",
     "componente", "engranaje", "eje_escalonado", "teselar", "desfase_cara", "editar_cara",
     "apoyar", "reparar_cuerpo", "bobina", "solido_envolvente", "patron_geometrico",
-    "reticula_volumetrica", "reglada", "sup_desfase", "coser", "engrosar", "sup_empalme", "sup_primitiva",
+    "reticula_volumetrica", "reglada", "sup_desfase", "engrosar", "sup_empalme", "sup_primitiva",
     "sup_bobina", "escala", "simetria",
 ]:
     CASOS[_t] = (lambda sesion, t=_t: _armar_via_run(sesion, t))
@@ -254,6 +260,7 @@ CASOS["sup_extruir"] = _caso_sup_extruir
 CASOS["sup_revolucion"] = _caso_sup_revolucion
 CASOS["sup_tuberia"] = _caso_sup_tuberia
 CASOS["recortar_sup"] = _caso_recortar_sup
+CASOS["coser"] = _caso_coser
 CASOS["invertir_normal"] = _caso_invertir_normal
 CASOS["sup_solevacion"] = _caso_sup_solevacion
 CASOS["multitransformar"] = _caso_multitransformar

@@ -56,6 +56,9 @@ def test_b335_abrir_step_no_le_reenvia_la_receta_al_trabajador(tmp_path, monkeyp
     monkeypatch.setattr(aislado, "_cache_para_trabajador", lambda doc: pytest.fail("armó la caché de lo ya armado"))
     aislado._trabajador_vivo().ahorro_cache = 99.0      # lo que dejó el documento anterior
     gc.collect()    # B-1228: en la tanda larga, la recolección de las pruebas anteriores caía en medio de la medición
+    # B-901: la ventana hace su recolección completa 2 s después del último cambio; con el montón de la tanda (1 h de pruebas
+    # en un proceso) son ~250 ms que caían en medio de la apertura. Acá se mide la apertura, no esa recolección.
+    v._t_basura.timeout.disconnect()
     viejo, hueco, limite = v.doc, 0.0, time.perf_counter() + 60
     v.abrir_ruta(str(ruta), aparte=True)
     while v.doc is viejo and time.perf_counter() < limite:

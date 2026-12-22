@@ -590,6 +590,8 @@ class _Crear:
         tamaño, si no se da `radio`); con 3, `picks` elige entre el círculo inscrito y los exinscritos."""
         if len(lineas) not in (2, 3) or any(self.tipo_de(k) != "linea" for k in lineas):
             raise ErrorBoceto("Seleccioná dos o tres líneas.")
+        if radio is not None:
+            validar_valor_cota("radio", radio)       # un radio de 1e9 pintaba el glifo fuera del int de 32 bits
         datos = []
         for k in lineas:
             a, b = self._extremos_linea(k)

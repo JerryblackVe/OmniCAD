@@ -330,6 +330,17 @@ def hoja_de_cara(cara, ancla):
     return mapa_de_cara(cara, (p.X(), p.Y(), p.Z()))
 
 
+def hoja_de_cara_curva(cara, punto):
+    """(hoja, ancla [u, v]) de una cara cilíndrica o cónica tocada en `punto`; (None, None) si es de otra forma (P-76)."""
+    if BRepAdaptor_Surface(cara).GetType() not in (GeomAbs_Cylinder, GeomAbs_Cone):
+        return None, None                     # esfera y forma libre: F4 del plan
+    try:
+        ancla = ancla_de_cara(cara, punto)
+        return hoja_de_cara(cara, ancla).plano_hoja(), ancla
+    except geo.ErrorGeometria:
+        return None, None
+
+
 def partir_segmentos(a, b, paso, con_indice=False):
     """Segmentos de la hoja de `a` a `b` (n, 2) → (a2, b2): los mismos partidos en pedazos de `paso` mm como mucho (200 por
     segmento). Una recta de la hoja, puesta en la cara, es un arco: con solo sus dos puntos se dibujaría como cuerda.

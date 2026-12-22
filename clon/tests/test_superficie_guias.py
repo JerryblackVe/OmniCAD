@@ -79,9 +79,9 @@ def test_conicidad_con_valores_que_no_sirven_dice_por_que():
         sf.barrer_superficie(circulo(10), seg(*RUTA_Z), conicidad=-30)
     with pytest.raises(g.ErrorGeometria, match="perpendicular"):
         sf.barrer_superficie(circulo(10), seg(*RUTA_Z), conicidad=5, orientacion="paralela")
-    with pytest.raises(g.ErrorGeometria, match="-89"):
+    with pytest.raises(g.ErrorGeometria, match="menos de 89"):
         sf.barrer_superficie(circulo(10), seg(*RUTA_Z), conicidad=89)
-    with pytest.raises(g.ErrorGeometria, match="-89"):
+    with pytest.raises(g.ErrorGeometria, match="menos de 89"):
         sf.barrer_superficie(circulo(10), seg(*RUTA_Z), conicidad=float("nan"))
 
 

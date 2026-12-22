@@ -32,13 +32,13 @@ def test_un_dato_que_no_es_forma_falla_con_el_nombre_del_plugin():
 
 
 def test_un_cuerpo_con_el_op_id_de_otro_paso_falla():
-    with pytest.raises(ErrorOperacion, match="«prueba».*op3"):
+    with pytest.raises(ErrorOperacion, match="«prueba».*otro paso"):
         _calcular(lambda op, e: e.nuevo_cuerpo("op3", geo.caja(10, 10, 10)))
 
 
 def test_un_cuerpo_sin_volumen_falla():
     plano = geo.cara_de_plano(geo.Plano("XY"))
-    with pytest.raises(ErrorOperacion, match="«prueba».*sin volumen o inválido"):
+    with pytest.raises(ErrorOperacion, match="«prueba».*vacío o inválido"):
         _calcular(lambda op, e: e.nuevo_cuerpo(op.id, plano))
 
 

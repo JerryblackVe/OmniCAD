@@ -84,3 +84,14 @@ def test_valores_raros_de_sk_circulo_2t_no_rompen_el_boceto(app_qt, valor, valid
         assert lz.entrada is None, (valor, lz.entrada is not None)
         assert not avisos, (valor, avisos)
         assert len(_circulos(lz)) == 1, (valor, len(_circulos(lz)))
+
+
+def test_el_modelo_rechaza_un_radio_gigante_o_negativo():
+    """El radio llega igual desde la API: 1e9 mm ya no crea un círculo que el lienzo no puede pintar."""
+    from omnicad.restricciones.boceto import ErrorBoceto
+    b = Boceto()
+    lineas = [b.agregar_linea((0.0, 0.0), (20.0, 0.0)), b.agregar_linea((0.0, 0.0), (0.0, 20.0))]
+    for radio, texto in ((1e9, "máximo"), (-5.0, "mayor que 0")):
+        with pytest.raises(ErrorBoceto, match=texto):
+            b.agregar_circulo_tangente(lineas, (4.0, 4.0), radio)
+    assert not [c for c in b.curvas.values() if c.tipo == "circulo"]

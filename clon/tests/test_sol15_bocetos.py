@@ -102,7 +102,7 @@ def test_dialogos_de_mover_y_escalar_aceptan_bocetos():
     assert mover.desde_op(op, ContextoComando(doc, op=op))["objeto"] == "bocetos"
     escala = Escala()
     v = {c.clave: (list(c.defecto) if isinstance(c.defecto, list) else c.defecto) for c in escala.campos(ctx)}
-    with pytest.raises(ErrorComando, match="boceto"):
+    with pytest.raises(ErrorComando, match="curvas"):
         escala.construir(v, ctx)
     op2 = escala.construir(dict(v, entidades=[hit], factor="2"), ctx)
     doc.agregar(op2)

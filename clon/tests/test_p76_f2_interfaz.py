@@ -147,8 +147,8 @@ def test_la_cara_que_no_es_cilindro_ni_cono_no_da_hoja():
     from OCP.BRepPrimAPI import BRepPrimAPI_MakeSphere
 
     from omnicad.nucleo import geometria as geo
-    from omnicad.ui.visor3d import _hoja_de_cara_curva
-    assert _hoja_de_cara_curva(geo.caras(BRepPrimAPI_MakeSphere(20).Shape())[0], [20, 0, 0]) == (None, None)    # F4 del plan
+    from omnicad.nucleo.envolver import hoja_de_cara_curva
+    assert hoja_de_cara_curva(geo.caras(BRepPrimAPI_MakeSphere(20).Shape())[0], [20, 0, 0]) == (None, None)    # F4 del plan
 
 
 def _cara_cilindro():
