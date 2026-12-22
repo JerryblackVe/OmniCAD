@@ -1904,8 +1904,11 @@ def _desfase_imposible(original, resultado, distancia, *, engrosado=False):
     desfasado 12 mm hacia adentro quedaba de radio 2, a 8 mm del original) o se reduce a una línea (desfasado 10 mm).
     En un engrosado también valen las caras que tocan el original (la de partida y los bordes)."""
     d = abs(distancia)
-    if geo.area(resultado) <= 1e-9 * geo.area(original):      # B-514: una esfera de radio 0,01 (-9,99 mm) es válida, como el toroide
-        return True
+    # B-1033: solo es un descarte de área ~0, vale la integral sin la malla de control de `geo.area`: sobre la piel mal
+    # formada que a veces da la unión afilada de una solevación, la malla tardaba 6,6 s de los 12 s de este chequeo.
+    from OCP.BRepGProp import BRepGProp
+    if geo._integral(resultado, BRepGProp.SurfaceProperties_s) <= 1e-9 * geo._integral(original, BRepGProp.SurfaceProperties_s):
+        return True             # B-514: una esfera de radio 0,01 (-9,99 mm) es válida, como el toroide
     if not engrosado and geo.solidos(original) and \
             geo.volumen_exacto(resultado) <= 1e-9 * abs(geo.volumen_exacto(original)):
         return True             # un cuerpo desfasado hasta la mitad de su grosor queda chato (o «al revés»)
@@ -2645,9 +2648,15 @@ def engrosar_superficie(forma, espesor, *, simetrica=False, tipo="agudo", diferi
                 return resultado
         except Exception:  # noqa: BLE001 — vía rápida: el camino de siempre conserva el error útil
             pass
+    vistos = []                 # B-1033: el mismo resultado se juzgaba hasta 3 veces (3 × 0,34 s); se recuerda el último
+
     def aceptable(resultado):
-        return (geo.es_valida(resultado) and geo.volumen_exacto(resultado) > 0
-                and not _desfase_imposible(base, resultado, espesor, engrosado=True))
+        if vistos and vistos[0] is resultado:
+            return vistos[1]
+        veredicto = (geo.es_valida(resultado) and geo.volumen_exacto(resultado) > 0
+                     and not _desfase_imposible(base, resultado, espesor, engrosado=True))
+        vistos[:] = [resultado, veredicto]
+        return veredicto
 
     resultado = None
     if banda is not None:
