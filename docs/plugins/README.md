@@ -1828,6 +1828,14 @@ Linux: el plugin corre en el mismo aislamiento de los motores (sin red, sin prog
 código de OmniCAD, su rueda y su carpeta de trabajo), pero el filtro es de todo o nada: si aprobás «red» o «programas»,
 corre sin aislamiento y la herramienta lo dice (`backend: none`, «archivos» `not_enforced`). Si el sistema no deja crear
 el aislamiento (AppArmor), corre sin él, con aviso. macOS: sin aislamiento todavía (no hay equipo para probarlo) y se dice.
+**Que se vea (B-1630):** la tarjeta de cada plugin instalado como .whl dice «⚠ Sin aislamiento: <motivo>» cuando esta máquina no lo
+confina (Linux sin espacios de usuario o con el intérprete que no arranca adentro, Windows con solo el Job Object, macOS), o «⚠ No
+arranca: <motivo>» si la carpeta de datos no deja crear su carpeta de trabajo (sin permiso, sin disco, sin permisos de archivo); el
+arreglo, si se sabe, al pasar el mouse. Al tocar Aceptar para activar uno que pide red o programas en una máquina que no aísla,
+OmniCAD pregunta antes (por defecto «No»), porque aprobar o no esos permisos no cambia nada ahí. Lo mismo, para agentes:
+`get_plugin_isolation_status` (`isolated`: true / false / null si no se pudo probar, `reason`, `detail`, `blocked`). Si falta disco
+o memoria para PROBAR el aislamiento (no es «no puede aislar»), ni el estado ni el sondeo lo guardan ni sueltan a nadie: el estado
+dice `available: false` con la causa y se vuelve a probar en la próxima.
 
 **Costos:** cada plugin vivo ocupa ~200 MB de memoria (bastante menos si no usa `geo`: el proceso no importa OpenCascade). Desde la segunda vez que abrís OmniCAD los plugins se registran desde su manifiesto guardado (una carpeta `manifiestos/` en los datos de OmniCAD, atada al hash de la rueda y a la versión del SDK) y **su proceso arranca recién en el primer uso**: 23 plugins de prueba cargan en ~0,1 s en vez de ~3,9 s, y el primer uso de cada uno tarda ~0,3 s (~1 s si usa `geo`). Los plugins con eventos o vistas arrancan en segundo plano y una vista muestra su último dibujo mientras tanto. Si el manifiesto guardado no coincide con lo que dice el plugin al arrancar (raro: la rueda cambió por fuera), el plugin avisa una vez «cambió desde que OmniCAD lo cargó: recargalo» y el siguiente arranque ya carga sin atajo.
 Una cara o arista de un cuerpo que ya viajó al plugin vuelve como esa misma cara o arista; una forma que el plugin

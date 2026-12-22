@@ -10,6 +10,14 @@ from .registro import herramienta
 _PERMISOS_DEL_SISTEMA = (("red", "network"), ("programas", "programs"))   # P-521: los hace cumplir el sistema operativo
 
 
+@herramienta("get_plugin_isolation_status", "avanzado", "Si esta máquina puede aislar los plugins .whl: isolated (true = el sistema "
+             "operativo los confina, false = no, null = no se pudo probar), reason (por qué no, en un renglón), detail (cómo "
+             "arreglarlo, si se sabe) y blocked (algo impide arrancarlos aunque el sistema sepa aislar: la carpeta de datos "
+             "sin permiso o sin disco). No lanza ningún plugin ni cambia nada (prueba la carpeta de datos con una carpeta que borra al terminar).")
+def get_plugin_isolation_status(sesion):
+    return sdk_proceso.estado_de_plugins()
+
+
 @herramienta("get_plugin_permissions", "avanzado", "Qué aprobó la persona de un plugin .whl y qué hizo su proceso: si la "
              "aprobación sigue valiendo para la rueda actual (se ata al hash), los permisos aprobados y los que su código "
              "declara, cuáles hace cumplir OmniCAD (lee, cambia, datos, eventos, archivos), qué confina el sistema operativo "
