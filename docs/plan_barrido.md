@@ -145,7 +145,7 @@ test sobre un cuerpo ya modificado por un paso anterior (CLAUDE.md, regla de Rus
 
 **Fuera de este plan:**
 - la Tubería (`create_pipe`) y la Bobina;
-- B-872 (es de Unir con una superficie B-spline) y B-513 (es del Nervio y la Rosca);
+- B-872 (es de Unir con una superficie B-spline) y B-1620 a B-1625 (el Nervio, la Rosca, el Agujero y la Revolución);
 - FU-3 (la cota de ángulo) y GH3 (los nodos).
 Si una fase los toca, se anota y no se arregla (regla 3). B-477 se borra recién cuando sus tres partes llegaron a su
 meta.
