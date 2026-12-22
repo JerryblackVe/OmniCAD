@@ -853,3 +853,16 @@ def test_h75_una_linea_3d_vista_de_punta_no_rompe_la_inferencia():
     boceto3d.agregar_linea(b, (5, 5, 0), (5, 5, 20))
     proyeccion = inferencia3d.proyectar(b, geo.Plano("XY"), (0, 0, 0), (1, 0, 0), (0, 1, 0))
     assert not proyeccion.lineas3d
+
+
+# ------------------------------------------------------------ H76: archivo con una curva sin su punto
+def test_h76_archivo_con_una_curva_sin_su_punto():
+    b = Boceto()
+    b.agregar_linea((0, 0), (10, 0))
+    otra = b.agregar_linea((10, 0), (10, 10))
+    datos = b.a_dict()
+    datos["puntos"].pop(0)
+    leido = Boceto.desde_dict(datos)
+    assert list(leido.curvas) == [otra]
+    assert leido.tomar_avisos() == ["Curvas sin punto en el archivo, descartadas: 1."]
+    assert resolver(leido, {}).ok and len(leido.geometria()) == 1

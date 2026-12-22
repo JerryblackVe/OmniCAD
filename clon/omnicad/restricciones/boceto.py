@@ -308,6 +308,12 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
         for c in d.get("curvas", []):
             datos = {k: v for k, v in c.items() if k != "tipo"}
             b.curvas[c["id"]] = _CURVAS[c["tipo"]](**datos)
+        rotas = [k for k, c in b.curvas.items() if any(p not in b.puntos for p in c.puntos())]
+        if rotas:       # H76: un archivo con una curva que cita un punto que no trae
+            for k in rotas:
+                del b.curvas[k]
+            b._quitar_huerfanas()
+            b.avisos_patron.append(f"Curvas sin punto en el archivo, descartadas: {len(rotas)}.")
         for r in d.get("restricciones", []):
             b.restricciones[r["id"]] = Restriccion(r["id"], r["tipo"], r["entidades"], r.get("datos"))
         for c in d.get("cotas", []):
