@@ -18,7 +18,7 @@ Al agregar, mover o borrar un documento se actualiza este índice en el mismo co
 | [seguimiento/preparado/](seguimiento/preparado/) | Fichas de preparación de un bug para otra sesión: repro, ayuda de Fusion y archivo:línea sospechoso, sin arreglo |
 | Página de seguimiento (Artifact) | Vista web de bugs, faltantes, mejoras, lo último resuelto y los prompts para agentes; se refresca con `scripts/seguimiento_json.py` (pasos en `CLAUDE.md`). No es fuente de verdad |
 | [../PROJECT_LOG.md](../PROJECT_LOG.md) | Bitácora: estado en una tabla, registro de cada tarea y lecciones aprendidas |
-| [historial/](historial/) | Registro histórico de tareas de PROJECT_LOG.md, archivado por mes, [lecciones archivadas](historial/lecciones_archivo.md) y [pruebas nocturnas ya verdes](historial/prueba_nocturna_verde_2026-11.md) |
+| [historial/](historial/) | Registro histórico de tareas de PROJECT_LOG.md, archivado por mes, [lecciones archivadas](historial/lecciones_archivo.md) y [la VPS de Google](historial/vps_google_2026.md), fuera de uso y [pruebas nocturnas ya verdes](historial/prueba_nocturna_verde_2026-11.md) |
 | [../CHANGELOG.md](../CHANGELOG.md) | Cambios de cada versión publicada |
 
 ## Para programar
@@ -81,6 +81,7 @@ Al agregar, mover o borrar un documento se actualiza este índice en el mismo co
 | [coordinacion.md](coordinacion.md) | Procedimientos de coordinación movidos de `CLAUDE.md` (dónde se trabaja, página de seguimiento, prueba como usuario, ayuda de Fusion, loop por fases, caza, contexto, modelos, memoria de la PC); `brief.md`: plantilla de brief |
 | [chatgpt/PROMPT_MAESTRO_OMNICAD.md](chatgpt/PROMPT_MAESTRO_OMNICAD.md) | Prompt maestro y reglas permanentes para trabajar OmniCAD desde un proyecto de ChatGPT conectado a GitHub (rama `trabajo/*`, nunca `main`) |
 | [brief.md](brief.md) | Plantilla fija de brief a una sesión o a OpenCode (skills, Fusion, informe); el brief solo nombra ID, archivo y «seguí docs/brief.md» |
+| [seguimiento/secciones.md](seguimiento/secciones.md) | Qué sesión toma cada sección de la app; una sola tabla y sus reglas |
 | [seguimiento/ahora.md](seguimiento/ahora.md) | La única cola de trabajo: «Ahora» (uno por sesión) y «Sigue» (lo que viene, en orden) |
 | [plan_fluidez.md](plan_fluidez.md) | Plan de fluidez (2026-11-13): que la ventana nunca se congele; paquetes F0–F11 (filas FL-*) |
 | [plan_boceto_perfecto.md](plan_boceto_perfecto.md) | Plan integral de Boceto y Restricciones (2026-11-19): quién hace qué y cuándo está listo |
@@ -158,6 +159,7 @@ Brechas de programas que se usan solo de inspiración, hoy en `docs/referencia/`
 | Documento | Qué tiene |
 |---|---|
 | [auditorias/](auditorias/) | Auditoría total del 2026-10-14 (cuatro informes: [audit-report](auditorias/audit-report-2026-10-14.md), [pipeline-review](auditorias/pipeline-review-2026-10-14.md), [uar-loop](auditorias/uar-loop-2026-10-14.md), [ultimate-audit-review](auditorias/ultimate-audit-review-2026-10-14.md)) y [fluidez del 2026-10-28](auditorias/fluidez-2026-10-28.md) (por qué la extrusión interactiva se ve a saltos; mediciones y plan) |
+| [auditorias/organizacion_2026-12-22.md](auditorias/organizacion_2026-12-22.md) | Cómo está organizado el trabajo (sesiones, coordinación, cola, reglas, servidor y ciclo de entrega): 26 hallazgos con evidencia, capacidad medida, reparto propuesto y plan ORG-1 a ORG-20, más lo que pide el «sí» de Gerardo |
 | [auditorias/previa-comandos-2026-10-28.md](auditorias/previa-comandos-2026-10-28.md) | Costo de las previas de Empalme, Chaflán, Cortar, Unir, Intersecar, Vaciado y patrones: 32 casos, 96 corridas, kernel/teselado/dibujo y límites; banco reproducible sin arreglos de producción |
 | [auditorias/previa-asincrona-2026-10-29.md](auditorias/previa-asincrona-2026-10-29.md) | Previa en proceso aparte para Empalme, Chaflán, booleanas, patrones y Vaciado: cuadros, asas y latencia hasta el sólido exacto por comando, y la causa del «piso» del Vaciado (P-55). |
 | [auditorias/render_animacion_2026-12-12.md](auditorias/render_animacion_2026-12-12.md) | Auditoría de render, animación, aspectos y texturas contra Fusion (P-399): qué anda, qué falla y las filas B-1183 y P-482 a P-485. |

@@ -5,10 +5,26 @@ Procedimientos completos que antes vivían en `CLAUDE.md` (movidos el 2026-11-13
 ## Servidor de Oracle (la regla: `CLAUDE.md` › «Dónde se trabaja»)
 - Entrar: `ssh omnicad-oracle`; repo `~/OmniCAD`; un ítem por worktree: `bash scripts/worktree_item.sh crear <ID>` (antes, desde la PC: `git push oracle main`).
 - Tests, desde el `clon/` del worktree: `~/OmniCAD/clon/.venv/bin/python ../scripts/tests_afectados.py --correr` (con ventana: `xvfb-run -a` delante).
-- Suite: las 6 partes de `scripts/ci_tests.py` a la vez, cada una con `xvfb-run -a` y `OMNICAD_VALIDACION=comparar`: 34 min (17/12); ruff 1 s, humo 23 s. Rojos de Linux: B-1262 a B-1265.
+- Suite y tandas: `bash ../scripts/suite_rapida.sh <carpeta> [tests…]` desde el `clon/` del worktree: un archivo por proceso, con los lugares de `scripts/turno.py`; repite solo lo que falló y deja `LISTO`, `fallaron` y `rojos`. Lo que falla junto y pasa solo no frena, pero se anota (B-1860). No ve las caídas que aparecen al correr muchos archivos en un mismo proceso (B-1057): esas tienen su propia reproducción. Todo pytest del servidor pasa por `turno.py`. Rojos de Linux conocidos: `~/coordinador/suite_noche/rojos.txt`.
 - Aislamiento de plugins (B-1262): el servidor tiene el perfil `/etc/apparmor.d/omnicad-unshare`, que da `userns` solo a `/usr/bin/unshare`. Revertir: `sudo apparmor_parser -R` de ese archivo y borrarlo.
 - Traer a la PC (remoto `oracle`, el servidor no tiene claves de GitHub): `git fetch oracle` y `git merge oracle/item/<ID>`.
 - `~/suite.sh` (solo en el servidor, sin versionar) corre ruff, suite y humo juntos y deja todo en `~/suite/`.
+- El servidor tiene 6 núcleos (12 hilos): lo que limita es la CPU, no la memoria. Matar procesos solo por PID.
+- Estado de la PC y del servidor, sin gastar tokens: `scripts/estado.py` (en la PC). Lo corre el chat maestro al empezar el día y al cerrar cada tanda; el cupo semanal lo mira con `get_usage` en ese momento.
+
+## Tandas de integración (una verificación por rama)
+- Integra una sola sesión: «OmniCAD · Chat maestro». Las demás entregan rama, filas y novedades.
+- Quien coordina un carril revisa el diff y prueba en Windows. No corre la unión en el servidor.
+- La tanda sale cuando el integrador queda libre, con lo que haya listo. No espera a que terminen otras.
+- Pasos: worktree `TANDA-n` desde `main` → unir → ruff → `suite_rapida.sh ~/coordinador/tanda-n`.
+- Rojos: se comparan con los conocidos. Si un rojo nuevo sale de una rama, esa rama se saca y va a la tanda siguiente; el resto entra.
+- Windows se prueba antes de pasar a `main` si la rama toca `ui/`, el visor o la malla.
+- Con 8 ramas o más esperando, no se reparte trabajo nuevo hasta bajar de 4.
+
+## Quién coordina y qué toma cada sesión
+- La única tabla es [seguimiento/secciones.md](seguimiento/secciones.md). Una sesión por sección, sin mezclar (Gerardo, 2026-12-22).
+- El chat maestro reparte, da los números de fila e integra; no programa. BOCETO BUGS VPS coordina solo Boceto. IDEAS OMINCAD revisa ideas y se las pasa al maestro.
+- Antes de abrir una sesión de ejecución, las dos coordinaciones se avisan: el tope es entre las dos.
 
 ## En la PC (hasta 2026-12-17: hoy, solo lo propio de Windows y los ítems ya empezados)
 > **Historia: hasta 2026-11-23 existió una VPS** (`omnicad-vps`, Google Cloud, Ubuntu 24.04, 8 núcleos, 32 GB; ahí vivía `main` y corría `scripts/vigia_opencode.sh` en la crontab de la VPS, cada 20 min). Desde 2026-11-27 vuelve como banco de pruebas: ver «VPS» abajo.
@@ -18,41 +34,10 @@ Procedimientos completos que antes vivían en `CLAUDE.md` (movidos el 2026-11-13
 ## Pruebas pesadas en GitHub Actions (reemplazan a la VPS)
 - Lanzar: `git push origin HEAD:refs/heads/pruebas/<nombre>` (gitleaks y ruff antes: el repo es público). Leer: `gh run list --workflow pruebas.yml`, `gh run view <id>` y `gh run view <id> --log-failed` (`.github/workflows/pruebas.yml`). El botón manual y `gh workflow run` solo andan cuando ese archivo está en `main`.
 
-## VPS: banco de pruebas pesadas (Gerardo, 2026-11-27: «TRABAJAMOS CON EL VPS»)
-> **⚠ Fuera de uso desde 2026-12-11 (sin saldo).** No correr nada de esta sección: ver CLAUDE.md › «Dónde se trabaja».
-- `omnicad-vps` corre suite completa, archivos relacionados, mutaciones y tests con ventana (`xvfb-run -a`), varios a la vez. Solo en `~/OmniCAD` y sus copias de tarea.
-- Se pone al día con `git bundle` → `scp` → `git fetch`. Sin push a GitHub.
-- Comparte CPU con SolidCraft: mirar `uptime` antes de lanzar y usar `nice`. Nunca tocar `~/SolidCraft`.
-- No usar la VPS para mediciones en ms ni para lo propio de Windows (REN-04, REN-05): eso se mide en la PC.
-- Ojo: en la VPS `~/chat_maestro.txt` y `~/coordinador/opencode_cola/` son de SolidCraft o viejos: no pisarlos.
-  Diferencias de fuentes en Linux: B-326.
-- Cambio de máquina que suba el costo: pide a Gerardo (tope USD 290/mes).
-- Un worktree por ítem: `bash scripts/worktree_item.sh crear <ID>` (rama `item/<ID>`, carpeta `<repo>/.worktrees/<ID>`, dentro del
-  repo). Rust ya está instalado (`omnicad._rs`).
-- La regla de memoria de la PC (13 GB, `main.log`) aplica siempre (abajo, «Memoria de la PC»).
-- OpenCode 1.19.5 instalado en la PC (`~/.opencode/bin/opencode`, pedido de Gerardo 2026-11-11): cuentas y modelos en
-  `~/.config/opencode/opencode.json` y `auth.json`; MCP: remotos + `omnicad`.
-- Ver videos: skill `watch`, modo local (plugin `watch:watch` de la PC).
-- Tests con `scripts/turno.py` (cuántos a la vez: `CLAUDE.md` › «Dónde se trabaja»). Ese tope vale
-  para las sesiones: la suite nocturna corre en 4 partes por su cuenta y la verificación de la cola (`scripts/verif_tarea.sh`)
-  corre sin turno. El cupo lo maneja Gerardo. La tabla de sesiones vive solo en `CLAUDE.md`.
-- El `push` a GitHub sigue siendo solo con su pedido (remoto `origin`; acceso con `gh` de la cuenta JerryblackVe desde el 2026-11-11, token en `~/.config/gh/hosts.yml`, nunca en el repo).
-
 ### Tareas en la VPS
-Toda tarea de OpenCode en la VPS pasa por `scripts/vps.py`, que corre en la PC y trabaja en la VPS. Nunca se
-trabaja en `~/OmniCAD` a secas: ahí se mezclan tareas y queda una copia vieja. **Gerardo no escribe nada:** la sesión
-de Claude que tiene el pedido corre el comando (en segundo plano) y le avisa el resultado.
-- `clon/.venv/Scripts/python.exe scripts/vps.py ejecutar <ID> <pedido.md>`: todo solo. Copia limpia de `main` de la PC
-  (con commit), OpenCode sin pantalla en la VPS con ese pedido (modelo `openai/gpt-6.2-sol`; `--modelo`, `--variante`),
-  espera, y si terminó bien trae a `evidencias/vps/<ID>_<fecha>/` el parche (con los archivos nuevos) y los informes;
-  si falló, la tarea queda abierta y lo dice. `--sin-esperar` lo deja corriendo (sigue aunque se apague la PC) y
-  `esperar <ID>` retoma. Quien integra aplica el parche en su worktree.
-- `abrir <ID>` / `cerrar <ID>`: lo mismo a mano (OpenCode con pantalla en una terminal; ahí sí escribe una persona).
-- La misma tarea sin cerrar se sigue en su carpeta; con otra abierta se niega (`--ademas` para dos a propósito).
-  Se cierra con la tarea entera terminada: si se vuelve a abrir el mismo ID, la copia sale de `main`, sin lo que
-  todavía no se integró.
-- El ID de seguimiento se pide antes de abrir: dos tareas a la vez pueden elegir el mismo número nuevo.
-- Las carpetas cerradas quedan en la VPS; borrarlas pide el OK de Gerardo.
+La VPS de Google está fuera de uso desde el 2026-12-11: donde un plan diga «en la VPS», vale «Servidor de Oracle» (arriba). Lo viejo, en [historial/vps_google_2026.md](historial/vps_google_2026.md).
+- OpenCode está en la PC (`~/.opencode/bin/opencode`). Ver videos: skill `watch`, modo local.
+- El `push` a GitHub sigue siendo solo con el pedido de Gerardo (`gh`, cuenta JerryblackVe; el token nunca en el repo).
 
 ## Dirección del chat maestro (Gerardo, 2026-11-16)
 - `~/omnicad_chat_maestro.txt` en la PC (creado 2026-11-27; no usar `~/chat_maestro.txt`, que es de SolidCraft en la VPS): 1.ª línea, el **nombre exacto** de la sesión del chat maestro actual tal como sale en
@@ -241,7 +226,7 @@ de OpenCode; las demás la enlazan.
   Con la cuenta ChatGPT NO andan `gpt-5.x`, `gpt-5.4-mini` ni `codex-spark`. La suscripción tiene límite de uso: con
   429 el vigía rota al siguiente, como con CodeBuddy.
   La geometría difícil no va a OpenCode: va a Sonnet alto. Prohibidos:
-  OpenCode Go (sin suscripción) y `mimo` (entrena con los datos).
+  `mimo` (entrena con los datos).
 - **Modelo según el cupo**: si un modelo corta por límite, saldo o error, el vigía pasa la pieza al siguiente de la
   tabla sin preguntar (esta rotación es la excepción a «solo los modelos del brief» de `docs/brief.md`). A mano, prueba:
   `timeout 90 opencode run -m <modelo> "Respondé solo la palabra OK"`.
@@ -327,7 +312,7 @@ de OpenCode; las demás la enlazan.
 - Quien coordina carga las diferencias y errores en `docs/seguimiento/` **una fila por causa**, con los ids de diseño.
 
 ## Memoria de la PC (Gerardo, 2026-11-08)
-- La PC tiene 13 GB y hoy corre TODO (sesiones, OpenCode y pytest): una sola corrida pesada a la vez, con
+- La PC tiene 13 GB y corre lo propio de Windows (app, medidas, E11) y el chat maestro: una sola corrida pesada a la vez, con
   `scripts/turno.py` (cuántos: `CLAUDE.md` › «Dónde se trabaja»). E11 y el chat maestro también corren ahí. El
   2026-11-07 la app se cayó por memoria con 4 sesiones, OpenCode y varios pytest.
 - Las sesiones terminadas o en pausa se archivan: cada proceso ocupa memoria aunque esté quieto. Cuántas sesiones a la
