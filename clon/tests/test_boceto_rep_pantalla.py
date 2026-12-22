@@ -666,22 +666,25 @@ def _barrido_del_arco(lz):
     return g, ((x0 + x1) / 2, (y0 + y1) / 2)
 
 
-@pytest.mark.parametrize("escrito,grados,medio,cota", [
-    ("90", 90, (10, 10), 90), ("-90", 90, (10, -10), 90), ("270", 270, (10, -10), 90), ("-270", 270, (10, 10), 90),
-    ("45", 45, None, 45)])
-def test_h30_el_barrido_escrito_va_para_su_lado_y_queda_como_cota(ventana, escrito, grados, medio, cota):
+@pytest.mark.parametrize("escrito,grados,medio", [("90", 90, (10, 10)), ("-90", 90, (10, -10)), ("45", 45, None),
+                                                  ("270", 270, (10, -10)), ("-270", 270, (10, 10))])
+def test_h30_el_barrido_escrito_va_para_su_lado_y_queda_como_cota(ventana, escrito, grados, medio):
     from PySide6.QtCore import Qt
     lz = _arco_escrito(ventana, escrito)
     (campo,) = lz._campos_vivos()
     assert campo.clave == "barrido" and campo.valor == pytest.approx(grados, abs=1e-6)          # la vista previa
     _tecla(lz.entrada.campos[0], Qt.Key_Return)
     g, m = _barrido_del_arco(lz)
-    assert g == pytest.approx(grados, abs=1e-6)
+    assert g == pytest.approx(grados, abs=1e-6) and lz.resultado.ok
     if medio:
         assert m == pytest.approx(medio, abs=0.2)          # el radio sale de un clic en píxeles: solo importa el lado
+    if grados > 180:          # la cota leería otro número que el escrito: el arco solo, sin cota ni radios
+        assert not lz.b.cotas and [r.tipo for r in lz.b.restricciones.values()] == ["fijo"]     # el centro, en el origen
+        assert [c.tipo for c in lz.b.curvas.values()] == ["arco"]
+        return
     (k,) = [k for k in lz.b.cotas.values() if k.tipo == "angulo"]
-    assert lz.b.medir(k) == pytest.approx(cota, abs=1e-6) and lz.resultado.ok
-    assert lz.evaluar(k.expresion, "angulo") == pytest.approx(cota, abs=1e-6)
+    assert lz.b.medir(k) == pytest.approx(grados, abs=1e-6)
+    assert lz.evaluar(k.expresion, "angulo") == pytest.approx(grados, abs=1e-6)
 
 
 def test_h30_media_vuelta_queda_con_los_radios_colineales(ventana):

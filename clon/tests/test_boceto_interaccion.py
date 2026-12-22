@@ -277,7 +277,7 @@ def test_arcos_con_valores_escritos(app_qt):
     _tecla_campo(lz, Qt.Key_Return)                             # barrido de más de media vuelta
     arco = next(c for c in lz.b.curvas.values() if c.tipo == "arco")
     assert lz._largo(arco.id) == pytest.approx(10 * 1.5 * math.pi, rel=1e-6)
-    assert _cotas(lz) == [("angulo", "360 - (270)"), ("radio", "10")]     # H30: el barrido escrito queda como cota
+    assert _cotas(lz) == [("radio", "10")]          # H30: con más de media vuelta, el barrido no deja cota
 
 
 def test_poligono_lados_y_radio_escritos(app_qt):
