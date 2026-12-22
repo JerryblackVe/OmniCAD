@@ -584,7 +584,7 @@ def test_paso_de_barrido_con_riel_conicidad_y_reabrir():
     op2, _ = _ejecutar(doc, SupBarrido, perfil=perfil, ruta=ruta, conicidad="5 deg", cadena=False)
     assert g.area(_ultimo(doc).forma) == pytest.approx(1437.44, rel=1e-4) and op2.p["carril"] == []
     _roundtrip(SupBarrido, op2, doc)
-    with pytest.raises(Exception, match="rail"):
+    with pytest.raises(Exception, match="carril"):
         _ejecutar(doc, SupBarrido, tipo="ruta_carril", perfil=perfil, ruta=ruta)
 
 

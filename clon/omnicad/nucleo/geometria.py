@@ -1474,7 +1474,12 @@ def _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos, **
         return resultado
     mejor, peor_problema = resultado, problema
     hasta = time.monotonic() + max(_TOPE_REINTENTOS_S, 2 * (time.monotonic() - inicio))
-    for intento in _REINTENTOS_BOOLEANA:
+    reintentos = _REINTENTOS_BOOLEANA
+    if problema[0] == 1 and "sólido inválido" not in problema[1] and _aristas_defectuosas(resultado)[0] == 0:
+        # B-594: cerrado pero con aristas no manifold = caras que solo se tocan (filetes de tornillo y tuerca): el modo
+        # pegado las deja sin recomputar (1,3 s, limpio); sin paralelo, primero, tardaba 7 s y no lo arreglaba.
+        reintentos = ({"pegar": True},) + tuple(i for i in reintentos if i != {"pegar": True})
+    for intento in reintentos:
         if time.monotonic() > hasta:
             break                   # B-567: el kernel insiste en fallar; el error llega en segundos, no en 30-45
         if intento.get("invertir") and operacion == "cortar":
@@ -1516,6 +1521,11 @@ def unificar_caras(forma):
     return _unificar_caras(forma)[0]
 
 
+def _caras_esfericas(forma):
+    """Cantidad de caras esféricas de `forma`."""
+    return sum(BRepAdaptor_Surface(c, False).GetType() == GeomAbs_Sphere for c in caras(forma))
+
+
 def _unificar_caras(forma, entradas=()):
     """Forma unificada y copias de caras y aristas de las entradas que el historial conserva intactas."""
     try:
@@ -1526,6 +1536,14 @@ def _unificar_caras(forma, entradas=()):
         resultado = u.Shape()
         if resultado.IsNull():
             return forma, ()
+        if _caras_esfericas(resultado) < _caras_esfericas(forma) and not _brepcheck_estable(resultado):
+            # B-575: juntar a la vez las caras de una esfera y las aristas de su borde dejaba inválido el común de dos
+            # esferas (daba la esfera entera); sin juntar aristas queda válido.
+            u = ShapeUpgrade_UnifySameDomain(copia.Shape(), False, True, False)
+            u.Build()
+            resultado = u.Shape()
+            if resultado.IsNull():
+                return forma, ()
         if not entradas or len(caras(resultado)) <= _MAX_CARAS_REVISADAS:
             return resultado, ()  # los sólidos chicos se revisan enteros, sin el filtro por caras conocidas
         historial = u.History()

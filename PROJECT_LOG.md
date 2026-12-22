@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-22 · SOLIDO-6.** B-575 cerrada (común de esferas 3→1 pasada; test_b575). B-594 Parcial (Unir tornillo+tuerca 8,8→3,3 s sin aviso; falta gatoRL en la PC). B-477 Parcial: edit_feature en inglés, motivo en vez de «sólido inválido», «Carril» (test_b477).
 - **2026-12-22 · Integración tanda 6 (PC).** 6 ramas en main (BOCETOS-7, MODIFICAR-5, RESTO-6, SOLIDO-5, SDK-1580, SDK-1631). B-1041 cerrada (Aceptar 124–148 ms; `evidencias/reportes_pc/2026-12-22_tanda6/`). Arreglados 2 tests nuevos que fallaban en Windows. Sin push.
 - **2026-12-22 · BOCETOS-7 (2).** B-1584 cerrada: `_energia_quintica` suma la banda en el mismo orden que la densa (`np.add.at`), polos iguales bit a bit (`test_ren03[3]`). B-1057 Parcial: el hilo del diagnóstico no guarda el editor (`test_b1057`); no se reprodujo. Alta B-1591 (otros hilos de ui).
 - **2026-12-22 · BOCETOS-7.** B-1530 Parcial: spline de 150 pts con desfase 5,6→1,9 s, 400 pts 20,9→9,4 s (clave de caché por columna y polos a tuplas; `test_b1530`). B-1381: sin Rust no baja de ~7 s (nota en la fila). B-619: falta E11 con mouse real. Nueva B-1590 (test_ren03, rojo en main).
@@ -2981,6 +2982,8 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-22] `ShapeUpgrade_UnifySameDomain` con caras y aristas a la vez deja inválida una cara esférica partida por la costura (común de dos esferas = esfera entera); si la cantidad de caras esféricas baja y el resultado no es válido, repetir sin juntar aristas. · Evidencia: `tests/test_b575_comun_esferas.py`.
+- [2026-12-22] Si una booleana sale cerrada pero con aristas no manifold (caras que solo se tocan, p. ej. filetes de tornillo y tuerca), el reintento sin paralelo cuesta 4× y no lo arregla: probar primero el modo pegado. · Evidencia: `tests/test_b594_unir_tornillo_tuerca.py`.
 - [2026-12-22] Capturas «antes» con el venv de main: exportá con `git archive` también `scripts/prueba_ui` (arnes.py mete `clon/` en sys.path y `PYTHONPATH` no alcanza) y mirá la línea `codigo:`. · Evidencia: con PYTHONPATH el guion siguió importando main.
 - [2026-12-21] La cinta a 1000 px se prueba en Windows a letra 100, 120 y 150 %: el test offscreen a 100 % dio verde y a 120/150 % seguían grupos en «▾». · Evidencia: `evidencias/reportes_pc/2026-12-21_tanda2/a_cinta_1000x640_150.png`, B-1416.
 - [2026-12-21] Al insertar una función nueva sobre otra con decorador, el decorador queda en la nueva y la vieja pierde el comportamiento (P-559 le quitó el hook de registro a `abrir`). · Evidencia: `test_registro_uso_ganchos::test_timeline_archivos_errores_y_privacidad`.

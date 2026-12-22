@@ -54,14 +54,14 @@ def _en(grupo, *campos):
 @con_operacion_automatica
 class Barrido(Comando):
     CLAVE, TITULO, ICONO = "barrido", "Barrido", "barrido"
-    AYUDA = "Lleva un perfil a lo largo de una ruta (y opcionalmente un rail guía)."
+    AYUDA = "Lleva un perfil a lo largo de una ruta (y opcionalmente un carril guía)."
     CLASE_OP = OpBarrido
 
     def campos(self, ctx):
         carril = lambda v: v.get("tipo") == "ruta_carril"  # noqa: E731
         superficie = lambda v: v.get("tipo") == "ruta_superficie"  # noqa: E731
         cuerpo = lambda v: v.get("tipo") == "cuerpo"  # noqa: E731
-        return [Opciones("tipo", "Tipo", {"ruta": ("Ruta individual", "bar_ruta"), "ruta_carril": ("Ruta + Rail guía", "bar_carril"),
+        return [Opciones("tipo", "Tipo", {"ruta": ("Ruta individual", "bar_ruta"), "ruta_carril": ("Ruta + Carril guía", "bar_carril"),
                                           "ruta_superficie": ("Trayectoria + Superficie guía", "bar_superficie"),
                                           "cuerpo": ("Barrido sólido", "bar_solido")}),
                 Seleccion("perfiles", "Perfil", PERFIL, maximo=None, visible_si=lambda v: not cuerpo(v)),
@@ -69,13 +69,13 @@ class Barrido(Comando):
                           ayuda="El volumen que recorre el cuerpo a lo largo de la ruta (aproximado con copias)."),
                 Seleccion("ruta", "Ruta", CURVA, maximo=None),
                 Casilla("cadena", "Selección de cadena", True, ayuda="Suma a cada arista de un cuerpo o curva de boceto las que le siguen tangentes."),
-                Seleccion("carril", "Rail guía", CURVA, maximo=None, visible_si=carril),
+                Seleccion("carril", "Carril guía", CURVA, maximo=None, visible_si=carril),
                 Seleccion("superficie_guia", "Superficie guía", {"cara"}, maximo=None, visible_si=superficie),
                 Opciones("extension", "Extensión", {"perpendicular": "Perpendicular a la ruta", "completa": "Extensión completa"},
                          visible_si=carril),
                 Expresion("distancia", "Distancia", "1", ESCALAR,
                           ayuda="Parte de la ruta que recorre el barrido: de 0 a 1."),
-                Expresion("distancia_carril", "Fracción del rail", "1", ESCALAR, ayuda="Fracción del rail guía que se usa, entre 0 y 1.",
+                Expresion("distancia_carril", "Fracción del carril", "1", ESCALAR, ayuda="Fracción del carril guía que se usa, entre 0 y 1.",
                           visible_si=lambda v: carril(v) and v.get("extension") == "completa"),
                 # P-141: como el diálogo de Fusion (Distance, Taper Angle, Twist Angle), a la vista
                 Expresion("conicidad", "Ángulo de conicidad", "0 deg", ANGULO, visible_si=lambda v: not cuerpo(v)),
@@ -90,7 +90,7 @@ class Barrido(Comando):
                          {"escalar": "Escalar", "estirar": "Estirar", "ninguna": "Ninguna"},
                          visible_si=carril,
                          ayuda="Escalar: el perfil crece en las dos direcciones con la distancia entre la ruta y el "
-                               "rail. Estirar: solo hacia el rail. Ninguna: el rail solo lo orienta."),
+                               "carril. Estirar: solo hacia el carril. Ninguna: el carril solo lo orienta."),
                 campo_operacion(), campo_objetivos()]
 
     def construir(self, v, ctx):
