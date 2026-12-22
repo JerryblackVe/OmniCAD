@@ -317,3 +317,22 @@ def _mover_px(lz, punto):
     from PySide6.QtWidgets import QApplication
     p = QPointF(punto)
     QApplication.sendEvent(lz, QMouseEvent(QEvent.MouseMove, p, p, Qt.NoButton, Qt.LeftButton, Qt.NoModifier))
+
+
+# ------------------------------------------------------------ H87: un movimiento devuelto no deja «rehacer»
+def _circulos_en_el_origen(b):
+    b.asegurar_referencias([Boceto.ORIGEN, Boceto.EJE_X])     # el eje: el punto del origen queda en su lugar
+    for r in (5, 10):
+        c = b.agregar_circulo((0, 0), r)
+        b.agregar_restriccion("coincidente", [b.curvas[c].centro, Boceto.ORIGEN])
+
+
+def test_h87_un_movimiento_que_vuelve_no_deja_rehacer(ventana):
+    lz = _boceto(ventana, preparar=_circulos_en_el_origen)
+    dichos = _mensajes(lz)
+    lz.seleccion = [k for k, c in lz.b.curvas.items() if c.tipo == "circulo"]
+    lz.update()
+    rep._apretar_y_mover(lz, (0, 0), (15, 5))                           # el asa «mover» del marco
+    rep._soltar(lz, (15, 5))
+    assert any("Atada" in m for m in dichos), dichos
+    assert not lz.historial and not lz.pila_rehacer

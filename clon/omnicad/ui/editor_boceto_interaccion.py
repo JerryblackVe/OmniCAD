@@ -335,11 +335,14 @@ class LienzoInteraccionMixin:
         restricciones (p. ej. una coincidencia con el origen) devolvieron todo a su lugar, no fue un movimiento: se
         deshace y se dice por qué, como hace transform_sketch. Devuelve si quedó aplicado."""
         origen = {q: self.b.coords(q) for q in self.b.puntos_de(ids)}
+        rehacer = list(self.pila_rehacer)
         if not self.aplicar_cambio(accion, operacion=True):    # B-538: avisa si soltó el anclaje al origen
             return False
         if (any(math.dist(f(xy), xy) > 1e-6 for xy in origen.values())
                 and all(math.dist(self.b.coords(q), xy) < 1e-6 for q, xy in origen.items() if q in self.b.puntos)):
-            self.deshacer()
+            self._restaurar(self.historial.pop())      # H87: no fue un cambio: ni paso, ni «rehacer»
+            self.pila_rehacer[:] = rehacer
+            self._tras_deshacer()
             self.mensaje.emit("Atada al origen o a algo fijo: borrá ese vínculo.")
             return False
         return True
