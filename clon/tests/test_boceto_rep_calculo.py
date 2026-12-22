@@ -905,3 +905,27 @@ def test_h98_paralelas_casi_exactas_admiten_el_empalme(subida):
     a = b.agregar_linea((0, 0), (40, 0))
     c = b.agregar_linea((0, 10), (40, 10 + subida))
     assert b.radio(b.empalme(a, c, 3)) == pytest.approx(5, abs=1e-6)
+
+
+# ------------------------------------------------------------ H99: Limpiar no iguala splines de distinta forma
+_H99_PUNTOS = [(0, 0), (10, 20), (20, 20), (30, 0)]
+
+
+@pytest.mark.parametrize("otra", [dict(modo="control", pesos=[1, 8, 8, 1]), dict(modo="ajuste", cerrada=True),
+                                  dict(modo="control", pesos=[1, 1, 1, 1], nudos=[0, 0, 0, 0, 1, 1, 1, 1])])
+def test_h99_limpiar_conserva_splines_de_distinta_forma(otra):
+    b = Boceto()
+    b.agregar_spline(_H99_PUNTOS, modo=otra["modo"], pesos=[1, 2, 2, 1] if "pesos" in otra else None)
+    b.agregar_spline(_H99_PUNTOS, **otra)
+    assert b.limpiar(0.01, huecos=False)["duplicadas"] == 0 and len(b.curvas) == 2
+
+
+@pytest.mark.parametrize("pesos, al_reves", [(None, False), (None, True), ([2, 4, 6, 8], False), ([2, 4, 6, 8], True)])
+def test_h99_limpiar_sigue_borrando_la_spline_repetida(pesos, al_reves):
+    b = Boceto()
+    modo, puntos = "control" if pesos else "ajuste", _H99_PUNTOS
+    b.agregar_spline(puntos, modo=modo, pesos=pesos)
+    if al_reves:
+        puntos, pesos = puntos[::-1], pesos and pesos[::-1]
+    b.agregar_spline(puntos, modo=modo, pesos=pesos and [w / 2 for w in pesos])     # escalar los pesos no la cambia
+    assert b.limpiar(0.01, huecos=False)["duplicadas"] == 1
