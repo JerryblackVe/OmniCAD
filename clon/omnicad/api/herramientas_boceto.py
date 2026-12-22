@@ -3453,6 +3453,9 @@ def manage_lost_projections(sesion, action: Literal["relink", "break", "delete"]
     ids = _proyecciones_a_tratar(op, projection)
     if not ids:
         raise error("INVALID_ARGUMENTS", "El boceto no tiene proyecciones perdidas.")
+    if projection is not None and projection not in op.perdidas:      # H108: acá solo se tocan las perdidas
+        raise error("INVALID_ARGUMENTS", f"La proyección {projection} no está perdida: para soltarla del modelo usá "
+                    "break_projection_link; para borrar su geometría, delete_sketch_entities.")
     accion = (lambda b, i: b.romper_vinculo(i)) if action == "break" else (lambda b, i: b.eliminar_proyeccion(i))
     return _dibujar(sesion, sketch, lambda b: [accion(b, i) for i in ids])
 

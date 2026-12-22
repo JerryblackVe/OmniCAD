@@ -846,3 +846,18 @@ def test_h106_los_de_3d_y_de_archivo_tambien(tmp_path):
     assert "reference=object" in falla("align_vector_objects", sketch="S", objects=[a, b], mode="left",
                                        reference_object=a)
     assert "distribute" in falla("align_vector_objects", sketch="S", objects=[a, b], mode="left", gap=3)
+
+
+def _proyectado(ok):
+    ok("create_box", length=20, width=20, height=10)
+    ok("create_sketch", name="S", plane="XY")
+    return ok("project_to_sketch", sketch="S", edges="|X")["projection"]
+
+
+def test_h108_no_borra_una_proyeccion_que_no_esta_perdida():
+    ok, falla, _s = _sesion(boceto=False)
+    pid = _proyectado(ok)
+    antes = ok("get_sketch", sketch="S")
+    for accion in ("delete", "break"):
+        assert "break_projection_link" in falla("manage_lost_projections", sketch="S", action=accion, projection=pid)
+    assert ok("get_sketch", sketch="S") == antes
