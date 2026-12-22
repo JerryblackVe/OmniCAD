@@ -524,7 +524,9 @@ def buscar_misma(lista, hit, estado):
 
 
 def hits(refs_lista, estado):
-    return [hit_desde_ref(r, estado) for r in (refs_lista or []) if r]
+    from ..timeline.entidades import perfiles_al_dia
+    # H2: al editar un paso, las letras de un texto que cambió entran como las calcula el timeline
+    return [hit_desde_ref(r, estado) for r in perfiles_al_dia(refs_lista, estado)[0] if r]
 
 
 def hits_cuerpos(ids, estado):
@@ -2057,7 +2059,7 @@ class PanelComando(QFrame):
             return True
         if campo is None or br is None or "perfil" not in campo.filtros or campo.maximo is not None:
             return False
-        hits = [hit_desde_ref({"tipo": "perfil", "boceto": op_id, **OpExtrusion.referencia_perfil(p)}, self.ctx.estado)
+        hits = [hit_desde_ref({"tipo": "perfil", "boceto": op_id, **OpExtrusion.referencia_perfil(p, br)}, self.ctx.estado)
                 for p in perfiles_de_boceto(br)]
         if hits:                     # si falta alguno entra todo; si ya estaban todos, sale
             faltante = next((h for h in hits if all(x["ref"] != h["ref"] for x in self.valores.get(campo.clave) or [])), hits[0])

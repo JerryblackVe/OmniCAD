@@ -21,6 +21,7 @@ intersección de aristas, caras y cuerpos sobre el plano del boceto (Proyectar /
 """
 import hashlib
 import math
+import weakref
 from functools import partial
 
 import numpy as np
@@ -128,8 +129,11 @@ def _capas_de_texto(del_texto):
             p._llena = BRepBuilderAPI_MakeFace(BRepTools.OuterWire_s(p.cara), True).Face()
             p._caja = _cajas([p._llena])[0]
     etiqueta = _componentes(np.array([p._caja for p in del_texto], float), 1e-3)
-    grupos = [del_texto] if etiqueta is None else [[p for p, e in zip(del_texto, etiqueta, strict=True) if e == k]
-                                                    for k in range(int(etiqueta.max()) + 1)]
+    grupos = [del_texto]
+    if etiqueta is not None:                  # en una pasada: con 170 letras, grupo por grupo pesaba al elegirlas
+        grupos = [[] for _ in range(int(etiqueta.max()) + 1)]
+        for p, e in zip(del_texto, etiqueta.tolist(), strict=True):
+            grupos[e].append(p)
     huecos = set()
     for grupo in grupos:
         clave = tuple(grupo)
@@ -1170,6 +1174,88 @@ def buscar_por_firma_tolerante(perfiles, firma, centroide=None, plano=None, boce
         return mejor, None
     return mejor, ("El perfil se re-vinculó con firma parcial: un cambio del boceto alteró su "
                    "contorno (revisá la operación).")
+
+
+def referencia(perfil, br=None):
+    """Lo que guarda un paso para volver a hallar `perfil` en el boceto resuelto `br`: firma y centroide. Si es de un
+    texto suma «texto» (H2): la forma de la región (perímetro² / área, que no cambia al moverla, girarla ni agrandarla),
+    su puesto entre las de la misma forma, cuántas de su clase (letras o huecos) tenía el texto y cuál de las dos es."""
+    ref = {"firma": sorted(perfil.firma), "centroide": list(perfil.centroide_uv)}
+    tid = _texto_de(perfil.firma, br) if br is not None else None
+    if tid is None:
+        return ref
+    for hueco, clase in enumerate(partes_de_texto(br.perfiles, [tid])):
+        if any(p is perfil for p in clase):
+            iguales = _de_la_misma_forma(clase, _forma(perfil), br, tid)
+            ref["texto"] = {"forma": round(_forma(perfil), 6), "puesto": next(i for i, p in enumerate(iguales) if p is perfil),
+                            "de": len(clase), "hueco": bool(hueco)}
+    return ref
+
+
+def _texto_de(firma, br):
+    """El id del texto si la firma es la de un texto del boceto resuelto, o None."""
+    if len(firma) != 1:
+        return None
+    tid = next(iter(firma))
+    curva = br.boceto.curvas.get(tid)
+    return tid if curva is not None and curva.tipo == "texto" else None
+
+
+_CACHE_FORMA = weakref.WeakKeyDictionary()      # por fuera del Perfil: un atributo más lo saca de la vía rápida (FL-31)
+
+
+def _forma(perfil):
+    if perfil not in _CACHE_FORMA:
+        props = GProp_GProps()
+        BRepGProp.LinearProperties_s(perfil.cara, props)
+        _CACHE_FORMA[perfil] = props.Mass() ** 2 / perfil.area
+    return _CACHE_FORMA[perfil]
+
+
+def _de_la_misma_forma(clase, forma, br, tid):
+    """Las regiones de `clase` con esa forma, en orden de lectura del texto (renglón por renglón, de izquierda a
+    derecha, con el texto puesto derecho)."""
+    giro = math.radians(br.boceto.angulo_texto(tid))
+    c, s, alto = math.cos(giro), math.sin(giro), br.boceto.curvas[tid].altura
+    puestas = [(y * c - x * s, x * c + y * s, p) for p in clase if math.isclose(_forma(p), forma, rel_tol=1e-3)
+               for x, y in [p.centroide_uv]]
+    renglones = []
+    for v, u, p in sorted(puestas, key=lambda q: -q[0]):
+        if not renglones or renglones[-1][0] - v > alto / 2:
+            renglones.append((v, []))
+        renglones[-1][1].append((u, p))
+    return [p for _, renglon in renglones for _, p in sorted(renglon, key=lambda q: q[0])]
+
+
+def seguir_texto(br, tid, refs):
+    """H2: `refs` (las que un paso guardó de las regiones del texto `tid`, con «texto») puestas al día con el texto de
+    hoy: (referencias, avisos). Quien tenía todas las letras (o todos los huecos) sigue con todas las de hoy; quien
+    tenía algunas sigue solo con las de la misma forma en el mismo puesto, y por las que no puede hallar, avisa."""
+    letras, huecos = partes_de_texto(br.perfiles, [tid])
+    salida, avisos = [], []
+    for hueco, clase in ((False, letras), (True, huecos)):
+        grupo = [r for r in refs if r["texto"]["hueco"] == hueco]
+        if not grupo:
+            continue
+        if len({(r["texto"]["forma"], r["texto"]["puesto"]) for r in grupo}) >= max(r["texto"]["de"] for r in grupo):
+            elegidos = clase                                                        # el texto entero
+            if not clase and not hueco:
+                avisos.append("El texto elegido quedó sin letras: revisá la operación.")
+        else:
+            elegidos = []
+            for r in grupo:
+                iguales = _de_la_misma_forma(clase, r["texto"]["forma"], br, tid)
+                if r["texto"]["puesto"] < len(iguales) and all(p is not iguales[r["texto"]["puesto"]] for p in elegidos):
+                    elegidos.append(iguales[r["texto"]["puesto"]])
+                else:
+                    avisos.append("El texto cambió y una letra elegida ya no está: revisá la operación.")
+        if len(elegidos) == len(grupo) and all(any(math.dist(p.centroide_uv, r["centroide"]) < 1e-6 for p in elegidos)
+                                               for r in grupo):
+            salida += grupo                                             # nada cambió: las mismas, en su orden
+        else:
+            base = {k: v for k, v in grupo[0].items() if k in ("tipo", "boceto")}
+            salida += [dict(base, **referencia(p, br)) for p in elegidos]
+    return salida, list(dict.fromkeys(avisos))
 
 
 UNIDA = "unida"   # nota de `buscar_perfiles`: la región ya entra por otra referencia; no se avisa ni se repite

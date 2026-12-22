@@ -387,7 +387,7 @@ def extruir_boceto(v, clave):
     from ..timeline.operaciones import OpExtrusion
     from .comando import hit_desde_ref
     br = v.doc.estado_final.bocetos[clave]
-    v._seleccionar([hit_desde_ref({"tipo": "perfil", "boceto": clave, **OpExtrusion.referencia_perfil(p)},
+    v._seleccionar([hit_desde_ref({"tipo": "perfil", "boceto": clave, **OpExtrusion.referencia_perfil(p, br)},
                                   v.doc.estado_final) for p in br.perfiles])
     v.acciones["extruir"].trigger()
 

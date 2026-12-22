@@ -122,8 +122,8 @@ def _agregar(sesion, op, combina=False):
     return _informe(sesion, op, antes, combina)
 
 
-def _ref_perfil(sop, perfil):
-    return dict(OpExtrusion.referencia_perfil(perfil), tipo="perfil", boceto=sop.id)
+def _ref_perfil(sop, perfil, br):
+    return dict(OpExtrusion.referencia_perfil(perfil, br), tipo="perfil", boceto=sop.id)
 
 
 def _numero_positivo(valor, que, minimo=0.0):
@@ -284,8 +284,8 @@ def extrude(sesion, sketch: str | None = None, profile: Perfiles = 0, distance: 
     from .herramientas_construccion import _referencia
     doc = sesion.doc
     p = {"boceto": sop.id if sop is not None else "",
-         "perfiles": [(_ref_perfil(sop_i, x) if profiles is not None else OpExtrusion.referencia_perfil(x))
-                      for sop_i, _br, elegidos in grupos for x in elegidos],
+         "perfiles": [(_ref_perfil(sop_i, x, br_i) if profiles is not None else OpExtrusion.referencia_perfil(x, br_i))
+                      for sop_i, br_i, elegidos in grupos for x in elegidos],
          "distancia": texto_expr(distance),
          "operacion": "componente_nuevo" if operation == "new_component" else OPERACIONES[operation],
          "objetivos": _objetivos(sesion, "cut" if auto else "new_body" if operation == "new_component" else operation, target),
@@ -425,7 +425,7 @@ def revolve(sesion, sketch: str | None = None, profile: Perfiles = 0, axis: int 
     if axis is None:
         raise error("INVALID_ARGUMENTS", "Falta axis: el eje de giro (o una línea central en el boceto).")
     doc = sesion.doc
-    p = {"boceto": sop.id if sop is not None else "", "perfiles": [OpRevolucion.referencia_perfil(x) for x in perfiles],
+    p = {"boceto": sop.id if sop is not None else "", "perfiles": [OpRevolucion.referencia_perfil(x, br) for x in perfiles],
          "angulo": texto_expr(angle), "operacion": OPERACIONES[operation],
          "objetivos": _objetivos(sesion, operation, target), "invertir": reverse}
     if faces:
@@ -527,7 +527,7 @@ def sweep(sesion, sketch: str | None = None, profile: Perfiles = 0, path_sketch:
     perfiles_refs = []
     if sketch is not None:
         sop, br = boceto_activo(sesion, sketch)
-        perfiles_refs = [_ref_perfil(sop, x) for x in seleccionar_perfiles(br, sop, profile)]
+        perfiles_refs = [_ref_perfil(sop, x, br) for x in seleccionar_perfiles(br, sop, profile)]
     if faces:
         perfiles_refs += _refs(sesion, faces, "cara", body)[0]
     if path_edges:
@@ -656,7 +656,7 @@ def loft(sesion, sketches: list[str] | None = None, profiles: list[int | str] | 
         for item in sections:
             if isinstance(item, dict) and "sketch" in item and set(item) <= {"sketch", "profile"}:
                 sop, br = boceto_activo(sesion, item["sketch"])
-                secciones.append(_ref_perfil(sop, seleccionar_perfiles(br, sop, item.get("profile", 0))[0]))
+                secciones.append(_ref_perfil(sop, seleccionar_perfiles(br, sop, item.get("profile", 0))[0], br))
             else:
                 secciones.append(_referencia(sesion, item, {"cara", "arista", "curva_boceto", "vertice", "punto",
                                                              "punto_boceto"}, body))
@@ -668,7 +668,7 @@ def loft(sesion, sketches: list[str] | None = None, profiles: list[int | str] | 
         secciones = []
         for i, ref in enumerate(sketches):
             sop, br = boceto_activo(sesion, ref)
-            secciones.append(_ref_perfil(sop, seleccionar_perfiles(br, sop, 0 if profiles is None else profiles[i])[0]))
+            secciones.append(_ref_perfil(sop, seleccionar_perfiles(br, sop, 0 if profiles is None else profiles[i])[0], br))
     guias = {k: [_referencia(sesion, r, {"arista", "curva_boceto"}, body) for r in lista]
              for k, lista in (("carriles", rails), ("linea_central", center_line)) if lista}
     for clave, cond, seccion in (("condicion_inicio", start_condition, secciones[0]),

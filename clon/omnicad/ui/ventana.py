@@ -2702,7 +2702,7 @@ class VentanaPrincipal(QMainWindow):
         if len(todos) != 1:
             return []
         br, perfil = todos[0]
-        hit = hit_desde_ref({"tipo": "perfil", "boceto": br.op_id, **OpExtrusion.referencia_perfil(perfil)},
+        hit = hit_desde_ref({"tipo": "perfil", "boceto": br.op_id, **OpExtrusion.referencia_perfil(perfil, br)},
                             self._estado_visible())
         return [dict(hit, origen="previa")]
 
@@ -2721,7 +2721,7 @@ class VentanaPrincipal(QMainWindow):
                 dentro = dentro_del_poligono(s[ok], poligono) if ok.any() else np.zeros(0, bool)
                 if len(dentro) and (dentro.any() if cruce else dentro.all()):
                     hits.append(hit_desde_ref({"tipo": "perfil", "boceto": br.op_id,
-                                               **OpExtrusion.referencia_perfil(perfil)}, estado))
+                                               **OpExtrusion.referencia_perfil(perfil, br)}, estado))
         return hits
 
     def _expandir_componentes(self, ids):

@@ -195,7 +195,7 @@ def _de_boceto(sesion, clave, item):
         return [{"tipo": "boceto", "boceto": sop.id}]
     que = otras.pop()
     if que == "profile":
-        return [dict(OpExtrusion.referencia_perfil(p), tipo="perfil", boceto=sop.id)
+        return [dict(OpExtrusion.referencia_perfil(p, br), tipo="perfil", boceto=sop.id)
                 for p in seleccionar_perfiles(br, sop, item["profile"])]
     numeros = item[que] if isinstance(item[que], list) else [item[que]]
     existentes, tipo, k = ((br.boceto.puntos, "punto_boceto", "punto") if que == "point"   # curvas: también las 3D
@@ -361,7 +361,7 @@ def _perfiles_de_extrusion(sesion, valor, salida, actuales):
                             'O usá {"sketch": "Boceto1", "profile": 0}.')
             sop, seleccion = op_boceto(sesion, boceto, derivados=True), item
         sop, br = boceto_activo(sesion, sop.id)
-        lista.extend(OpExtrusion.referencia_perfil(p) for p in seleccionar_perfiles(br, sop, seleccion))
+        lista.extend(OpExtrusion.referencia_perfil(p, br) for p in seleccionar_perfiles(br, sop, seleccion))
     return lista
 
 

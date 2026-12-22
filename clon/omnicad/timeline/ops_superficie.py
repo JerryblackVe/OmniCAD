@@ -45,7 +45,10 @@ def _curvas(refs, estado, que="curvas", cadena=False):
     """Las aristas de lo elegido; con `cadena` (Encadenado de Fusion) cada arista o curva de boceto arrastra a las que
     le siguen tangentes (`_en_cadena`). Un texto de una línea ya trae todos sus trazos: no se encadena."""
     ents, aristas, formas_boceto = [], [], {}
-    for ref in refs or []:
+    refs, avisos = ent.perfiles_al_dia(refs, estado)          # H2: antes de mirarlas de a una
+    if avisos:
+        raise ErrorOperacion(avisos[0])
+    for ref in refs:
         trazos = _trazos_texto(ref, estado)
         resueltas = _resolver_todas([ref], estado)
         ents += resueltas
@@ -281,7 +284,7 @@ class OpSupSolevacion(_OpSuperficie):
 
     def ejecutar(self, estado, ctx):
         p = self.p
-        ents = _resolver_todas(p["secciones"], estado)
+        ents = _resolver_todas(p["secciones"], estado, de_a_una=True)
         secciones = []
         for e in ents:
             if p["cadena"] and e.tipo in ("arista", "curva_boceto"):

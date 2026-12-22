@@ -61,10 +61,22 @@ def test_dos_letras_elegidas_siguen_siendo_las_mismas_al_mover(emilia):
 def test_menos_regiones_que_perfiles_avisa_en_vez_de_callar(emilia):
     s, texto = emilia
     llamar(s, "extrude", sketch="B", profile="text", distance=2)
+    for ref in s.doc.operaciones[-1].p["perfiles"]:     # una receta sin «texto»: no dice si eran todas las letras (H2)
+        del ref["texto"]
     llamar(s, "edit_text", entity=texto, sketch="B", text="Emil")        # quedan 5 regiones para 8 perfiles
     r = resultado_extrusion(s)
     assert r.estado == "aviso" and "ya no tiene región" in r.mensaje
     assert volumen(s) > 0
+
+
+def test_el_texto_entero_acortado_sigue_sin_aviso(emilia):
+    """H2: quien eligió el texto entero sigue con las letras que queden."""
+    s, texto = emilia
+    llamar(s, "extrude", sketch="B", profile="text", distance=2)
+    antes = volumen(s)
+    llamar(s, "edit_text", entity=texto, sketch="B", text="Emil")
+    r = resultado_extrusion(s)
+    assert r.estado == "ok" and 0 < volumen(s) < antes, r.mensaje
 
 
 def test_resolver_todas_reparte_las_letras_del_texto_movido(emilia):

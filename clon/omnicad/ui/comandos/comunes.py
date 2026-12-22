@@ -315,7 +315,7 @@ def perfiles_a_params(seleccion, un_solo_boceto=False):
             if un_solo_boceto and boceto and ref["boceto"] != boceto:
                 raise ErrorComando("Los perfiles deben ser del mismo boceto.")
             boceto = boceto or ref["boceto"]
-            perfiles.append({"firma": ref["firma"], "centroide": ref["centroide"], "boceto": ref["boceto"]})
+            perfiles.append({k: ref[k] for k in ("firma", "centroide", "texto", "boceto") if k in ref})
         elif ref["tipo"] == "cara":
             caras.append(ref)
     if not perfiles and not caras:

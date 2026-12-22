@@ -22,6 +22,7 @@ cache)` los toma de ahí en vez de ejecutarlos. Los demás pasos se calculan com
 import hashlib
 import json
 import logging
+import math
 import re
 import time
 import traceback
@@ -32,9 +33,10 @@ from ..registro_uso.ganchos import calculo as registrar_calculo
 
 from ..nucleo import consultas, intercambio
 from ..nucleo.geometria import ErrorGeometria
+from ..nucleo.perfiles import referencia
 from ..restricciones import ErrorBoceto
 from . import congelado
-from .entidades import ErrorReferencia
+from .entidades import ErrorReferencia, es_de_texto, problema_perfil
 from .operaciones import (HEREDABLES, TIPOS_OPERACION, TODAS, Contexto, Cuerpo, ErrorOperacion, EstadoModelo, OpBoceto,
                           OpCongelada, clase_de_paso, clase_operacion, es_tipo_plugin, exigir_nombre, operacion_desde_dict,
                           propiedades_cuerpo, _deps_objetivo, fijar_cotas_borradas)
@@ -2122,6 +2124,24 @@ class Documento:
         texto = datos.get("instrucciones")
         return texto.strip()[:TOPE_INSTRUCCIONES] if isinstance(texto, str) else ""
 
+    def _anotar_letras(self):
+        """H2: una receta vieja guarda las letras sin «texto» (`perfiles.referencia`). Las que al abrir calzan exactas con
+        una letra de hoy lo reciben, y desde ahí siguen al texto; la pieza no cambia. Las que no calzan quedan igual."""
+        for op in self.operaciones:
+            for valor in op.p.values():
+                for ref in valor if isinstance(valor, list) else [valor]:
+                    if not isinstance(ref, dict) or "texto" in ref or ref.get("centroide") is None \
+                            or problema_perfil(ref):
+                        continue
+                    bid = ref.get("boceto") or op.p.get("boceto")
+                    br = self.estado_final.bocetos.get(bid) if isinstance(bid, str) else None
+                    if br is None or len(ref["firma"]) != 1 or not es_de_texto(ref["firma"], br):
+                        continue                        # antes de buscar: un boceto puede tener miles de perfiles
+                    perfil = next((p for p in br.perfiles if p.firma == frozenset(ref["firma"])
+                                   and math.dist(p.centroide_uv, ref["centroide"]) < 1e-6), None)
+                    if perfil and (texto := referencia(perfil, br).get("texto")):
+                        ref["texto"] = texto
+
     @classmethod
     def desde_dict(cls, datos, cache=None, *, _calculo=None):
         """Documento desde una receta. `cache` ({índice de paso: (datos, formas)}, lo que guardó `pasos_para_cache`
@@ -2158,6 +2178,7 @@ class Documento:
             doc._cargar(datos, _calculo)
         finally:
             doc._cache = {}
+        doc._anotar_letras()
         for d in datos.get("operaciones", []):     # B-1110: la foto buena de un paso que hoy queda frenado se conserva al guardar
             op = next((o for o in doc.operaciones if o.id == d.get("id")), None)
             if op and es_tipo_plugin(op.TIPO) and not isinstance(op, OpCongelada) and d.get("congelado"):

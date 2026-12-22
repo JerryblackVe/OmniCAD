@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-22 · BOCETO-REP-2 (H2).** Un texto ya usado por un paso se sigue al cambiarlo o avisa; recetas viejas anotadas al abrir. 5cf12161; test_boceto_texto_extruido.py; 5175 OK, ruff limpio.
 - **2026-12-22 · Boceto H1/H13/H14/H15.** Rechazo al terminar no pierde nada; cotas citadas al borrar, renombrar y reabrir. `test_boceto_reparacion.py` 26, ruff OK. Registro: docs/auditorias/reparacion_boceto_2026-12.md.
 - **2026-12-22 · SDK-1750.** B-1750: el sondeo de Linux y el estado de Windows solo sueltan ante causas conocidas (memoria, procesos, 30 s, MemoryError ya no). B-1751: se pregunta por toda rueda nueva sin aislar, también al aprobar una cambiada; tarjeta «red o programas aprobados» (Linux); tooltips escapados. `test_sdk1630_aislamiento_visible.py`; alta B-1752.
 - **2026-12-22 · SDK-1750 (2).** Restos de la revisión: cargador exacto (sin ENOMEM), errno de carpeta confirmado con `PRUEBA_USERNS`, sondeo con `LC_ALL=C`, aviso «corre sin confinar» (Linux) al activar y al aprobar. `test_sdk1630_aislamiento_visible.py`.
