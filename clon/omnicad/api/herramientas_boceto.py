@@ -61,6 +61,11 @@ def _r(x):
     return round(float(x), 4) + 0.0
 
 
+# H45: las coordenadas salen redondeadas a 4 decimales (_r); un punto armado con ellas queda hasta unas 0,0002 mm de
+# la curva y tiene que valer.
+TOL_SOBRE_CURVA = 5e-4       # mm
+
+
 def texto_expr(valor):
     """Número (mm o grados) o expresión de texto → texto de expresión del timeline."""
     return valor.strip() if isinstance(valor, str) else repr(float(valor) + 0.0)         # + 0.0: el −0.0 sale «0.0»
@@ -383,13 +388,13 @@ def _inicio_tangente(b, curva, inicio, extremo=None):
     ext = c.extremos()
     if ext:
         pid = min(ext, key=lambda p: math.dist(b.coords(p), inicio)) if extremo is None else ext[extremo == "end"]
-        if math.dist(b.coords(pid), inicio) > 1e-7:
+        if math.dist(b.coords(pid), inicio) > TOL_SOBRE_CURVA:
             raise ErrorBoceto("Inicio = extremo de la curva tangente.")
         _p, direccion = b._salida_extremo(curva, pid)
     elif isinstance(c, Elipse):
         prim = b.primitivas(curva)[0]
         t, distancia, p = mas_cercano(prim, inicio)
-        if distancia > 1e-7:
+        if distancia > TOL_SOBRE_CURVA:
             raise ErrorBoceto("El inicio debe estar en la elipse tangente.")
         direccion = evaluar_primitiva(prim, t, 1)[1]
         pid = b.agregar_punto(*p)
@@ -1969,8 +1974,52 @@ def _texto_spec(b, i, e, alias, sesion):
     return {"": tid, "position": b.curvas[tid].punto}
 
 
+# H44: las claves que lee cada tipo del spec; una que no está se rechaza en vez de ignorarse.
+_CLAVES_COMUNES = ("type", "id", "construction", "centerline")
+_CLAVES_SPEC = {tipo: tuple(claves.split()) for tipo, claves in (
+    ("line", "start end"), ("midpoint_line", "center end"), ("circle", "center radius"), ("tangent_arc", "from end"),
+    ("tangent_circle", "lines x y radius"), ("conic", "start vertex end rho"), ("ellipse", "center major_radius minor_radius angle"),
+    ("slot", "kind points width"), ("spline", "points spline_type degree closed"),
+    ("text", "text x y height angle font bold italic letter_spacing character_spacing line_spacing align anchor box_width "
+             "flip_h flip_v kerning skew scale_x scale_y baseline_shift case underline strikethrough decoration_thickness "
+             "no_wrap kerning_pairs path_entity path_side path_position path_offset fit_path path_placement"),
+    ("line_3d", "start end"), ("spline_3d", "points closed"), ("point_3d", "at"), ("arc_3d", "start through end"),
+    ("circle_3d", "center radius normal"), ("ellipse_3d", "center major_end minor_radius normal"),
+    ("rectangle_3d", "corner opposite plane"), ("conic_3d", "start shoulder end rho"), ("text_3d", "text origin height plane font"))}
+
+
+def _claves_de(e):
+    """Claves propias de la entidad `e`, según la forma en que viene dada; None si el tipo no se conoce."""
+    tipo = e.get("type")
+    if tipo == "rectangle":
+        if "corner1" in e or "corner2" in e:
+            return ("corner1", "corner2")
+        return ("width", "height", "center" if "center" in e else "origin")
+    if tipo == "arc":
+        return ("start", "mid", "end") if "mid" in e else ("center", "start", "sweep")
+    if tipo == "polygon":
+        comunes = ("sides", "kind", "fully_constrained")
+        if e.get("kind") != "edge":
+            return comunes + ("radius", "center", "rotation")
+        return comunes + ("start", "end", "edge_points")      # las tres juntas valen: así lo dice la ayuda
+    if tipo == "point":
+        return ("at",) if "at" in e else ("position",)
+    return _CLAVES_SPEC.get(tipo) if isinstance(tipo, str) else None
+
+
+def _exigir_claves(e, claves, que):
+    for k, v in e.items():
+        if k not in claves and v is not None:               # null = no la dio
+            parecidos = cercanos(str(k), list(claves), n=1, cutoff=0.6)
+            raise error("INVALID_SPEC", f"{que}: la clave '{k}' no se usa acá. Se espera: {', '.join(claves)}.",
+                        *([f"¿Quisiste decir: {parecidos[0]}?"] if parecidos else []))
+
+
 def _construir_entidad(b, i, e, alias, sesion):
     tipo = e.get("type")
+    propias = _claves_de(e)
+    if propias is not None:
+        _exigir_claves(e, _CLAVES_COMUNES + propias, f"Entidad {i} ({tipo})")
     c = _booleano(e, i, "construction")
     p = lambda k, *alt: _xy(_campo(e, i, k, alt), f"'{k}' de la entidad {i}")  # noqa: E731
     if tipo == "line":
@@ -2133,6 +2182,7 @@ def _citar(token, alias, b, que):
     if isinstance(token, bool):
         raise error("INVALID_SPEC", f"{que}: '{token}' no es una cita válida.")
     if isinstance(token, int):
+        b.asegurar_referencias([token])                  # origen 0, eje X -1, eje Y -2, como add_constraint
         _exigir_entidades(b, [token])
         return token
     if not isinstance(token, str):
@@ -2172,7 +2222,8 @@ def _citar(token, alias, b, que):
              "'id.center', en un rectángulo 'id.bottom/right/top/left' (líneas) y 'id.c1..c4' (esquinas), en un "
              "polígono 'id.side1..', 'id.v1..' y 'id.circle', en una elipse 'id.major' y 'id.major_axis/minor_axis', "
              "en una ranura 'id.side1/side2/end1/end2/axis/center1/center2'; un entero cita un id de "
-             "entidad ya existente. Sin id, la entidad se cita 'e0', 'e1'… según su posición en la lista. plane es un "
+             "entidad ya existente (origen 0, eje X -1, eje Y -2). Una clave que no corresponde se rechaza. "
+             "Sin id, la entidad se cita 'e0', 'e1'… según su posición en la lista. plane es un "
              "plano o una cara plana (selector '>Z' o id de find_faces), con los mismos ejes que create_sketch sobre "
              "esa cara (find_faces da center_uv); con varios cuerpos, body dice en cuál se evalúa el selector. Devuelve "
              "handles (cita → id real), perfiles, estado y plane_frame (origen y ejes del plano). "
@@ -2223,6 +2274,7 @@ def sketch_from_spec(sesion, plane: str = "XY", entities: list[dict] | None = No
             tipo = r.get("type") if isinstance(r, dict) else None
             if tipo not in RESTRICCIONES:
                 raise error("INVALID_CONSTRAINT", f"Restricción {j}: tipo '{tipo}' desconocido.")
+            _exigir_claves(r, ("type", "entities"), f"Restricción {j}")
             ids = [_citar(t, alias, b, f"Restricción {j}") for t in (r.get("entities") or [])]
             if tipo == "coincident" and len(ids) == 2 and ids[0] == ids[1]:
                 continue                                    # extremos ya unidos al encadenar las líneas
@@ -2235,6 +2287,7 @@ def sketch_from_spec(sesion, plane: str = "XY", entities: list[dict] | None = No
             tipo = d.get("type") if isinstance(d, dict) else None
             if tipo not in COTAS:
                 raise error("INVALID_DIMENSION", f"Cota {j}: tipo '{tipo}' desconocido.")
+            _exigir_claves(d, ("type", "entities", "value", "reference"), f"Cota {j}")
             ids = [_citar(t, alias, b, f"Cota {j}") for t in (d.get("entities") or [])]
             referencia = _booleano(d, j, "reference")
             if d.get("value") is None and not referencia:
@@ -2256,7 +2309,7 @@ def sketch_from_spec(sesion, plane: str = "XY", entities: list[dict] | None = No
     br = boceto_resuelto(sesion, op)
     estado, gdl = estado_solver(br)
     info = {"sketch": _paso(op), "plane": ref, "plane_frame": _info_plano(br.plano) if br is not None else None,
-            "handles": alias, "entities": len(b.curvas), "constraints": len(b.restricciones),
+            "handles": alias, "entities": sum(c > 0 for c in b.curvas), "constraints": len(b.restricciones),
             "dimensions": len(b.cotas), "profiles": None if br is None else len(br.perfiles), "dof": gdl,
             "status": estado}
     if cara:
@@ -2538,7 +2591,7 @@ def sketch_chamfer(sesion, distance: Expr, line1: int | None = None, line2: int 
              "lugar del clic, sobre la curva o cerca: trim quita el tramo de la curva que contiene ese punto, hasta los "
              "cruces más cercanos (si no cruza nada, borra la curva entera); extend lleva el extremo más cercano de una "
              "línea, un arco o una spline abierta hasta la próxima curva; break la parte en los cruces más cercanos "
-             "(el punto, sobre la curva).",
+             "(el punto, a menos de 0,0005 mm de la curva).",
              modifica=True)
 def trim_sketch_curve(sesion, entity: int, x: float, y: float, mode: Literal["trim", "extend", "break"] = "trim",
                       sketch: str | None = None):
@@ -2562,7 +2615,7 @@ def trim_sketch_curve(sesion, entity: int, x: float, y: float, mode: Literal["tr
     def modificar(b):
         _curva(b, entity)
         b._curva_modificable(entity)                     # texto o geometría proyectada: su mensaje, no el del clic
-        if mas_cercano(b.primitivas(entity)[0], (x, y))[1] > 1e-7:
+        if mas_cercano(b.primitivas(entity)[0], (x, y))[1] > TOL_SOBRE_CURVA:
             raise ErrorBoceto("El punto no está sobre la curva a recortar.")
         hecho["queda"] = b.recortar(entity, (x, y))
     r = _dibujar(sesion, sketch, modificar, sin_conflicto="El recorte")

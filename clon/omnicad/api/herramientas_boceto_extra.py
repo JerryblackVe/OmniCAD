@@ -7,7 +7,7 @@ from ..restricciones.boceto import (
 )
 from .errores import error
 from .herramientas_boceto import (
-    _curva, _dibujar, _exigir_finitos, _exigir_sin_conflicto, _xy, boceto_activo,
+    TOL_SOBRE_CURVA, _curva, _dibujar, _exigir_finitos, _exigir_sin_conflicto, _xy, boceto_activo,
 )
 from .registro import herramienta
 
@@ -44,7 +44,7 @@ def _editar_curva(sesion, sketch, curve, point, partir):
         if partir:
             if c.tipo == "texto":
                 raise ErrorBoceto("Un texto no se puede partir.")
-            if mas_cercano(b.primitivas(curve)[0], punto)[1] > 1e-7:
+            if mas_cercano(b.primitivas(curve)[0], punto)[1] > TOL_SOBRE_CURVA:
                 raise ErrorBoceto("El punto no está sobre la curva a partir.")
             partes.extend(b.partir(curve, punto))
         else:
@@ -108,6 +108,6 @@ def split_sketch_curve(sesion, curve: int, point: list[float], sketch: str | Non
     """
     sketch: id o nombre del boceto; vacío = el último boceto del timeline.
     curve: id de la curva (get_sketch); no admite textos ni geometría proyectada.
-    point: [x, y] en mm sobre la curva (tolerancia 1e-7 mm); elige las intersecciones donde partir.
+    point: [x, y] en mm sobre la curva (tolerancia 0,0005 mm); elige las intersecciones donde partir.
     """
     return _editar_curva(sesion, sketch, curve, point, True)

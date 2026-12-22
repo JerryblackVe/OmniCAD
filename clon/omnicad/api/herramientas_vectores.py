@@ -566,7 +566,8 @@ def inspect_svg(sesion, path: str):
              "(las curvas Bézier pasan a splines de control; círculos y arcos quedan exactos). Con plane crea un "
              "boceto nuevo sobre ese plano o cara; sin plane suma el dibujo al boceto sketch (por defecto el "
              "último). Orden: voltear, escalar (o ajustar a width), girar y mover. Con layers o colors importa solo "
-             "esa parte del archivo (inspect_svg dice cuáles hay).", modifica=True)
+             "esa parte del archivo (inspect_svg dice cuáles hay). Los textos y los estilos por clase (CSS) no se leen: "
+             "se avisa.", modifica=True)
 def insert_svg(sesion, path: str, plane: str | None = None, sketch: str | None = None, scale: float = 1.0,
                width: float | None = None, x: float = 0.0, y: float = 0.0, angle: float = 0.0,
                flip_h: bool = False, flip_v: bool = False, layers: list[str] | None = None,
@@ -594,12 +595,15 @@ def insert_svg(sesion, path: str, plane: str | None = None, sketch: str | None =
         prims = leer_svg(ruta, capas=layers, colores=colors)
     except ErrorSVG as e:
         raise error("IMPORT_FAILED", str(e)) from e
-    return _insertar(sesion, prims, plane, sketch, name, body, **transf)
+    resultado = _insertar(sesion, prims, plane, sketch, name, body, **transf)
+    if prims.aviso:
+        sesion.avisar(prims.aviso)
+    return resultado
 
 
 @herramienta("insert_dxf", "vectores",
              "Inserta la geometría 2D de un archivo DXF en un boceto (Fusion: Insertar > Insertar DXF): líneas, "
-             "arcos, círculos, polilíneas, splines, textos y bloques. Mismo manejo de plane / sketch / "
+             "arcos (también los de las polilíneas), círculos, elipses, polilíneas, splines, textos y bloques. Mismo manejo de plane / sketch / "
              "transformación que insert_svg. Las unidades del DXF se pasan a mm; lo que no se puede traer "
              "(sombreados, imágenes, puntos…) se avisa con tipo y cantidad.", modifica=True)
 def insert_dxf(sesion, path: str, plane: str | None = None, sketch: str | None = None, scale: float = 1.0,
@@ -772,7 +776,8 @@ def export_hidden_line_svg(sesion, path: str, view: Literal["front", "back", "to
 
 @herramienta("export_sketch", "vectores",
              "Guarda un boceto como archivo 2D para corte láser, vinilo o CNC (Fusion: Guardar como DXF); el formato "
-             "sale de la extensión: .dxf o .svg. Las letras del texto salen como curvas. En SVG el dibujo queda con "
+             "sale de la extensión: .dxf o .svg. Las letras del texto salen como curvas. En DXF las elipses salen como "
+             "ELLIPSE; las splines y cónicas, como polilíneas. En SVG el dibujo queda con "
              "su esquina inferior izquierda en el origen y en milímetros reales; la geometría de construcción va en "
              "un grupo aparte (DXF: capa CONSTRUCCION) y solo si include_construction.")
 def export_sketch(sesion, path: str, sketch: str | None = None, include_construction: bool = False,
