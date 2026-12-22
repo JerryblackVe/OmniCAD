@@ -6,6 +6,7 @@ Los números H son los de `docs/auditorias/reparacion_boceto_2026-12.md`. El boc
 acotado `d1 = 40` y otro acotado `d1/2`."""
 import copy
 import gc
+import math
 import sys
 import threading
 
@@ -1223,3 +1224,116 @@ def test_h17_en_una_elipse_el_punto_propio_se_muda_y_el_de_sus_ejes_no():
     assert b.restricciones[union].entidades[1] != elipse
     _quieto_en(b, propio, (-18, 9.6))
 
+
+
+# ------------------------------------------------------------ H6: una cota de ángulo gira las líneas, no las achica
+def _abanico(ang, variante, largo=30.0):
+    """Dos líneas de 30 mm desde el mismo punto, a `ang` grados, como las dibuja la ventana."""
+    b = Boceto()
+    l1 = b.agregar_linea((0, 0), (largo, 0))
+    r = math.radians(ang)
+    l2 = b.agregar_linea(b.curvas[l1].p1, (largo * math.cos(r), largo * math.sin(r)))
+    if variante == "l2 fija":
+        b.agregar_restriccion("fijo", [l2])
+    else:
+        b.agregar_restriccion("horizontal", [l1])
+        b.anclar_al_origen(set(b.puntos))
+    k = b.agregar_cota("angulo", [l1, l2], str(ang))
+    assert resolver(b, {k: ang}).ok
+    return b, l1, l2, k
+
+
+def _lado(b, l1, l2):
+    (ax, ay), (bx, by) = (tuple(q - p for p, q in zip(b.coords(b.curvas[i].p1), b.coords(b.curvas[i].p2), strict=True))
+                          for i in (l1, l2))
+    return math.copysign(1.0, ax * by - ay * bx)
+
+
+@pytest.mark.parametrize("variante", ["l1 horizontal", "l2 fija"])
+@pytest.mark.parametrize("desde", [1, 31, 90, 170])       # 90: una línea vertical (x = 0)
+def test_h6_la_cota_de_angulo_gira_y_conserva_los_largos(variante, desde):
+    for hasta in (1, 5, 90, 150, 179, 179.9):
+        if hasta == desde:
+            continue
+        b, l1, l2, k = _abanico(desde, variante)
+        lado = _lado(b, l1, l2)
+        assert resolver(b, {k: hasta}).ok, hasta
+        assert b.medir_cota("angulo", [l1, l2]) == pytest.approx(hasta, abs=1e-4)
+        assert (_largo(b, l1), _largo(b, l2)) == pytest.approx((30, 30), abs=0.01), hasta
+        if 0.5 < hasta < 179.5:
+            assert _lado(b, l1, l2) == lado, f"a {hasta}° la línea pasó al otro lado"
+
+
+def test_h6_una_linea_enganchada_y_restringida_conserva_su_largo():
+    b, l1, l2, k = _abanico(31, "l1 horizontal")
+    x, y = b.coords(b.curvas[l2].p2)
+    l3 = b.agregar_linea(b.curvas[l2].p2, (x + 20, y))
+    b.agregar_restriccion("horizontal", [l3])
+    for hasta in (150, 5):
+        assert resolver(b, {k: hasta}).ok
+        assert (_largo(b, l1), _largo(b, l2), _largo(b, l3)) == pytest.approx((30, 30, 20), abs=0.01)
+
+
+@pytest.mark.parametrize("antes,despues", [((20, 10), (179, 100)), ((30, 10), (150, 200)), ((150, 50), (1, 5))])
+def test_h6_si_cambian_el_angulo_y_un_largo_a_la_vez_no_se_invierte_ninguna_linea(antes, despues):
+    b, l1, l2, k = _abanico(antes[0], "l1 horizontal")
+    kd = b.agregar_cota("distancia", [l2], str(antes[1]))
+    assert resolver(b, {k: antes[0], kd: antes[1]}).ok
+    assert resolver(b, {k: despues[0], kd: despues[1]}).ok
+    assert b.coords(b.curvas[l1].p2) == pytest.approx((30, 0), abs=0.01)
+    assert _largo(b, l2) == pytest.approx(despues[1], abs=1e-4)
+
+
+def test_h6_si_una_restriccion_obliga_el_largo_cambia():
+    """La punta está sobre una vertical fija en x = 20: a 60° la línea tiene que medir 40."""
+    b, l1, l2, k = _abanico(31, "l1 horizontal", largo=20 / math.cos(math.radians(31)))
+    v = b.agregar_linea((20, -5), (20, 60))
+    b.agregar_restriccion("fijo", [v])
+    b.agregar_restriccion("coincidente", [b.curvas[l2].p2, v])
+    base = _largo(b, l1)
+    assert resolver(b, {k: 60}).ok
+    assert (_largo(b, l1), _largo(b, l2)) == pytest.approx((base, 40), abs=0.01)
+
+
+@pytest.mark.parametrize("editar", [False, True], ids=["cota nueva", "cota que ya existe"])
+def test_h6_por_api(editar):
+    s = api.Sesion()
+
+    def ok(nombre, **kw):
+        r = api.llamar(s, nombre, kw)
+        assert r["ok"], r
+        return r["result"]
+    ok("create_sketch", plane="XY", name="S")
+    l1 = ok("draw_line", sketch="S", start_x=0, start_y=0, end_x=30, end_y=0)["entities"][0]["id"]
+    l2 = ok("draw_line", sketch="S", start_x=0, start_y=0, end_x=25.66, end_y=15.4)["entities"][0]["id"]
+    ok("add_constraint", sketch="S", type="horizontal", entities=[l1])
+    if editar:
+        cota = ok("add_dimension", sketch="S", type="angle", entities=[l1, l2])["dimension"]["id"]
+        ok("edit_dimension", sketch="S", dimension=cota, value=150)
+    else:
+        ok("add_dimension", sketch="S", type="angle", entities=[l1, l2], value=150)
+    lineas = {e["id"]: e for e in ok("get_sketch", sketch="S")["entities"]}
+    assert [lineas[i]["length"] for i in (l1, l2)] == pytest.approx([30, 29.93], abs=0.01)
+
+
+def test_h6_en_la_ventana(ventana):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    b = Boceto()
+    l1 = b.agregar_linea((0, 0), (30, 0))
+    l2 = b.agregar_linea(b.curvas[l1].p1, (25.66, 15.4))
+    b.agregar_restriccion("horizontal", [l1])
+    b.anclar_al_origen(set(b.puntos))
+    ventana._iniciar_boceto(b, PLANO, {"op": None, "plano": "XY", "marco": None})
+    lz = ventana.modo_boceto.lienzo
+    lz.resolver()
+    lz._abrir_cota("angulo", [l1, l2], lz.a_px(20, 6))      # el clic entre las dos líneas
+    campo = lz.entrada.campos[0]
+    campo.selectAll()
+    QTest.keyClicks(campo, "150")
+    QTest.keyClick(campo, Qt.Key_Return)
+    (cota,) = lz.b.cotas.values()
+    assert lz.b.medir(cota) == pytest.approx(150, abs=1e-4)
+    assert (_largo(lz.b, l1), _largo(lz.b, l2)) == pytest.approx((30, 29.93), abs=0.01)
+    lz.deshacer()
+    assert not lz.b.cotas and lz.b.coords(lz.b.curvas[l2].p2) == pytest.approx((25.66, 15.4), abs=1e-6)

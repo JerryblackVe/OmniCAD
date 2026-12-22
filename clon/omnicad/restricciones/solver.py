@@ -64,7 +64,7 @@ PASO_JACOBIANO_LM = 1e-5    # SOLVER-FUSION: paso del jacobiano de LM en un even
 UMBRAL_VENTANA = 40         # puntos de la parte arrastrada desde los que un movimiento resuelve solo una ventana (B-111)
 RADIO_VENTANA = 1           # pasos de vínculos alrededor del punto arrastrado que entran a la ventana; el resto se congela
 TROZOS_PARA_CUMPLIR = 40    # B-1411: a este ritmo de bajada, trozos de más que se esperan para cumplir; más: es un conflicto (`_resolver_grupo`)
-UMBRAL_PASADA_RAPIDA = 50   # B-1412: incógnitas desde las que la pasada previa de las cotas de ángulo usa el jacobiano por colores (debajo, las diferencias finitas de scipy: la placa de test_p10bf, con 41, no cambia)
+_PESO_LARGO_AJENO = 1e-3    # H6: en la pasada previa de un ángulo, el largo de las otras líneas (no le gana a los dos que giran)
 UMBRAL_TRF = 200            # RS-S1: incógnitas desde las que una resolución completa va con «trf» y el jacobiano disperso (LSMR)
                             # en vez del QR denso de «lm»: 120 splines de 2,7 s a 0,5 s. Con pocas incógnitas «trf» llega a
                             # otro punto de un boceto subdeterminado (40 mm con 5 splines); desde ~240, a menos de 1e-4 mm
@@ -199,6 +199,7 @@ class _Sistema:
         self.n_base = len(x0)
         self.x0 = np.array(x0, dtype=float)
         self.largos_angulo = []     # B-786: (línea, largo inicial) de las cotas de ángulo
+        self.giros = []              # H6: el residuo de cada cota de ángulo, para saber si hay que girar
         self._extra = []
         self._tramos_tangencia = {}
         self.originales = set()      # curvas con una copia desfasada (`_resolver_grupo` no las mueve si puede evitarlo)
@@ -739,13 +740,17 @@ class _Sistema:
                 self.largos_angulo += [(e[0], math.dist(a0, b0)), (e[1], math.dist(c0, d0))]
 
                 def f(x, l1=e[0], l2=e[1], v=math.radians(v), s=signos_cuadrante(c.datos.get("cuadrante")),
-                      escala=escala0):
+                      escala=escala0, lado=None):
                     (a, bb), (cc, d) = self.L(x, l1), self.L(x, l2)
                     u = (s[0] * (bb[0] - a[0]), s[0] * (bb[1] - a[1]))
                     w = (s[1] * (d[0] - cc[0]), s[1] * (d[1] - cc[1]))
+                    cruz, punto = u[0] * w[1] - u[1] * w[0], u[0] * w[0] + u[1] * w[1]
                     # Como paralela/perpendicular: residuo en mm, sin perder peso ni rango al crecer las líneas.
-                    return [(math.atan2(abs(u[0] * w[1] - u[1] * w[0]), u[0] * w[0] + u[1] * w[1]) - v) * escala]
+                    if lado is None:
+                        return [(math.atan2(abs(cruz), punto) - v) * escala]
+                    return [math.remainder(math.atan2(cruz, punto) - lado * v, math.tau) * escala]     # H6: con signo
                 T.append(f)
+                self.giros.append(f)
                 self._c(_ANG, self._ol(e[0]) + self._ol(e[1]),
                         (*signos_cuadrante(c.datos.get("cuadrante")), math.radians(v), escala0))
             elif t in ("distancia_h", "distancia_v"):
@@ -2135,10 +2140,18 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
         return (inicio if n else None), err, np.zeros((0, n)), 0    # ya cumple lo fusionado: se escribe
 
     cumple = TOLERANCIA if con_rango else TOLERANCIA_ACEPTA_ARRASTRE
+    paso = 1e-7 if con_rango else PASO_JACOBIANO_LM
+    acercar = arrastrado is None and bool(sis.largos_angulo)     # B-786: pasada previa en cada corrida
+    if arrastrado is None and any(abs(f(inicio)[0]) >= TOLERANCIA_ACEPTA_ARRASTRE for f in sis.giros):
+        # H6: cambió un ángulo: se gira conservando los largos y la corrida exacta se ancla ahí. Anclada en el dibujo
+        # viejo, la regularización acortaba la línea girada para quedar más cerca de él (30 mm → 7 mm a 150°). Si con esos
+        # largos no se cumple (una restricción obliga a cambiarlos), el giro es solo el arranque y el ancla queda.
+        inicio = _acercar_conservando_largos(sis, inicio, pesos, ancla, paso)
+        if np.max(np.abs(sis.residuos(inicio))) < TOLERANCIA_ACEPTA_ARRASTRE:
+            ancla, acercar = inicio.copy(), False     # ya girado y cumplido: repetir la pasada solo cuesta tiempo
 
     def corrida(x_inicio, ancla, w, tol=1e-14, meseta=False):
         reg = _QuietasCopias(sis, ancla)
-        paso = 1e-7 if con_rango else PASO_JACOBIANO_LM
         dw = np.diag(w)
         if sis.deriva:
             fun = lambda x: np.concatenate([sis.residuos(x), w * (x - ancla), reg.residuos(x)])  # noqa: E731
@@ -2166,7 +2179,7 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
         # spline degenerada que ninguna solución cumple: no se la persigue durante segundos).
         tope = 200 * (n + 1) if con_rango else max(10, TROZO_EVALUACIONES * 100 // max(n, 100))
         hechas, x, costo, historia = 0, x_inicio, None, []
-        if arrastrado is None and sis.largos_angulo:
+        if acercar:
             x = _acercar_conservando_largos(sis, x, w, ancla, paso)
         while True:
             if con_rango and n >= UMBRAL_TRF:     # un arrastre (tope chico de evaluaciones) sigue con «lm»: «trf» no
@@ -2214,29 +2227,46 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
     return x, err, J, rango
 
 
+class _Giro:
+    """Lo que la pasada previa de B-786 suma al sistema: conservar el largo de las líneas y girar cada ángulo sin
+    cambiar de lado (el residuo del sistema no tiene signo y la línea podía terminar del otro lado). `terminos` y
+    `residuos` para que `_jacobiano` la derive igual que al sistema."""
+
+    def __init__(self, sis, x):
+        def dibujado(l):        # el del dibujo: en `x` los puntos que una coincidencia junta ya están promediados
+            return math.dist(*(sis.b.coords(p) for p in sis.b.curvas[l].puntos()))
+        largos = {l: dibujado(l) for l, _ in sis.largos_angulo}       # las líneas de las cotas de ángulo: peso 1
+        pesos = dict.fromkeys(largos, 1.0)
+        for c in sis.b.curvas.values():                               # las demás del grupo: que cambien lo menos posible
+            if isinstance(c, Linea) and c.id not in largos and (c.p1 in sis.idx_p or c.p2 in sis.idx_p):
+                largos[c.id], pesos[c.id] = dibujado(c.id), _PESO_LARGO_AJENO
+        for k in sis._cotas:            # el largo que manda una cota no se conserva: tironeaba contra ella e invertía líneas
+            if k.tipo == "distancia":
+                for l in [l for l in largos if k.entidades == [l] or set(sis.b.curvas[l].puntos()) == set(k.entidades)]:
+                    del largos[l]
+        self.terminos = [lambda x, l=l, v=v, p=pesos[l]: [p * (math.dist(*sis.L(x, l)) - v)] for l, v in largos.items()]
+        for f in sis.giros:
+            lado = min((1.0, -1.0), key=lambda s: abs(f(x, lado=s)[0]))      # el lado en que está dibujado
+            self.terminos.append(lambda x, f=f, s=lado: f(x, lado=s))
+
+    def residuos(self, x):
+        return np.array([v for f in self.terminos for v in f(x)], dtype=float)
+
+
 def _acercar_conservando_largos(sis, x, w, ancla, paso):
     """B-786 (como Fusion): una cota de ángulo grande se resuelve girando las líneas, no achicándolas. Pasada previa
-    que suma «conservar el largo» a las cotas de ángulo; después la corrida normal la deja exacta (si el largo está
-    acotado a otro valor, esa pasada solo da el punto de partida)."""
-    ls = sis.largos_angulo
-    extra = lambda x: np.array([math.dist(*sis.L(x, l)) - v for l, v in ls], dtype=float)  # noqa: E731
-    fun = lambda x: np.concatenate([sis.residuos(x), w * (x - ancla), extra(x)])  # noqa: E731
+    que suma lo de `_Giro`; después la corrida normal la deja exacta (si una restricción obliga a otro largo, esa
+    pasada solo da el punto de partida)."""
+    giro = _Giro(sis, x)
+    fun = lambda x: np.concatenate([sis.residuos(x), w * (x - ancla), giro.residuos(x)])  # noqa: E731
+    dw = np.diag(w)
+
+    def jac(x):     # H6: el paso relativo de MINPACK (h = paso·|x|) se anulaba con x ≈ 0 (una línea vertical) y no giraba
+        return np.vstack([_jacobiano(sis, x, paso), dw, _jacobiano(giro, x, paso)])
+
     from scipy.optimize import least_squares
     try:
-        if len(x) > UMBRAL_PASADA_RAPIDA:     # B-1412: con ~250 incógnitas, las diferencias finitas de scipy daban 60 s en un conflicto
-            dw = np.diag(w)
-            cols = sorted({j for l, _ in ls for p in sis.b.curvas[l].puntos() for j in sis.idx_p.get(p, ())})
-
-            def jac(x):     # el mismo paso relativo (h = paso·|x|) que el de MINPACK en `least_squares(diff_step=paso)`
-                h = np.where(x == 0, paso, paso * np.abs(x))
-                e0, J = extra(x), np.zeros((len(ls), len(x)))
-                for j in cols:
-                    xp = x.copy()
-                    xp[j] += h[j]
-                    J[:, j] = (extra(xp) - e0) / h[j]
-                return np.vstack([_jacobiano(sis, x, h), dw, J])
-            return least_squares(fun, x, jac=jac, method="lm", max_nfev=200).x
-        return least_squares(fun, x, method="lm", diff_step=paso, max_nfev=50 * (len(x) + 1)).x
+        return least_squares(fun, x, jac=jac, method="lm", max_nfev=200).x
     except Exception:   # shortcut: la pasada previa es solo una ayuda; si falla, sigue la corrida normal
         return x
 
