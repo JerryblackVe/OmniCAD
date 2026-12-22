@@ -834,6 +834,15 @@ def test_h106_el_grado_de_una_spline_de_ajuste_avisa():
     assert any("control_points" in a for a in s.avisos_de_la_ultima)
 
 
+def test_h106_un_argumento_vacio_es_como_no_pasarlo(tmp_path):
+    ok, falla, _s = _sesion()
+    svg = tmp_path / "a.svg"
+    svg.write_text('<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0 L10 0"/></svg>', encoding="utf-8")
+    ok("insert_svg", path=str(svg), plane="XY", sketch="")
+    ok("insert_svg", path=str(svg), sketch="S", name="", body="")
+    assert "perdidas" in falla("manage_lost_projections", sketch="S", action="delete", edges=[], body="")
+
+
 def test_h106_los_de_3d_y_de_archivo_tambien(tmp_path):
     ok, falla, _s = _sesion()
     linea = ok("draw_line_3d", sketch="S", start=[0, 0, 0], end=[10, 0, 0])["entity"]

@@ -18,8 +18,8 @@ from ..restricciones.boceto import MEDIDA_MINIMA, Texto, _validar_opciones_texto
 from ..timeline.operaciones import OpBoceto, _contenido_texto, texto_con_valores
 from ..timeline.parametros import ESCALAR, ErrorExpresion, TablaParametros
 from .errores import error
-from .herramientas_boceto import (_dibujar, _exigir_finitos, _exigir_tamano, _claves, _informe_edicion, _paso, _rechazar_ignorados, _sincronizar_con_solver,
-                                  _valor_expr, boceto_activo, boceto_resuelto, estado_solver,
+from .herramientas_boceto import (_claves, _dibujar, _exigir_finitos, _exigir_tamano, _informe_edicion, _paso,
+                                  _rechazar_ignorados, _sincronizar_con_solver, _valor_expr, boceto_activo, boceto_resuelto, estado_solver,
                                   ligar_parametro_texto, nombre_nuevo, op_boceto, plano_o_cara,
                                   valores_cotas)
 from .registro import Expr, herramienta
@@ -512,9 +512,9 @@ def _insertar(sesion, prims, plane, sketch, name, body, **transformacion):
     nuevo = plane is not None and bool(str(plane).strip())
     if nuevo:
         _rechazar_ignorados("plane crea un boceto nuevo: no va con sketch (que suma a uno que ya existe).",
-                            sketch=sketch is not None)
+                            sketch=bool(sketch))
     else:
-        _rechazar_ignorados("son del boceto nuevo: van con plane.", name=name is not None, body=body is not None)
+        _rechazar_ignorados("son del boceto nuevo: van con plane.", name=bool(name), body=bool(body))
     try:
         if nuevo:
             b = boceto_desde_primitivas(prims, **transformacion)

@@ -3459,8 +3459,8 @@ def manage_lost_projections(sesion, action: Literal["relink", "break", "delete"]
     op = op_boceto(sesion, sketch)
     if action != "relink":
         _rechazar_ignorados(f"action={action} no elige geometría nueva: son de action=relink.",
-                            edges=edges is not None, faces=faces is not None, bodies=bodies is not None,
-                            vertices=vertices is not None, references=references is not None, body=body is not None)
+                            edges=bool(edges), faces=bool(faces), bodies=bool(bodies), vertices=bool(vertices),
+                            references=bool(references), body=bool(body))
     if action == "relink":
         if projection is None:
             raise error("INVALID_ARGUMENTS", "relink necesita projection (el id de la proyección a vincular).")
