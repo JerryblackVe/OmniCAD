@@ -896,3 +896,12 @@ def test_h78_demasiadas_isoparametricas_se_rechazan_enseguida(pedido):
     with pytest.raises(geo.ErrorGeometria, match="tope"):
         curvas3d.isoparametricas(cara, (0, 5, 5), "u", "distributed", **pedido)
     assert time.perf_counter() - inicio < 0.5
+
+
+# ------------------------------------------------------------ H98: paralelas con el error de redondeo del solver
+@pytest.mark.parametrize("subida", [1e-10, 1e-7])
+def test_h98_paralelas_casi_exactas_admiten_el_empalme(subida):
+    b = Boceto()
+    a = b.agregar_linea((0, 0), (40, 0))
+    c = b.agregar_linea((0, 10), (40, 10 + subida))
+    assert b.radio(b.empalme(a, c, 3)) == pytest.approx(5, abs=1e-6)
