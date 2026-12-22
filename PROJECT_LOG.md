@@ -1,4 +1,6 @@
 ## Registro
+- **2026-12-22 · Traspaso SOLIDO-11 y 12.** `item/SOLIDO-11` (B-1804) e `item/SOLIDO-12` (B-1803) desde main 2a56f264, sin push; al unirlas chocan `bugs.md`, `conocidos.json`, Registro y CHANGELOG. Falta Windows.
+- **2026-12-22 · SOLIDO-12 (B-1803).** Celosía calculada en el origen y sorteo sobre triángulos fijos. `test_celosias.py::test_b1803_*`; cambia una vez el reparto de las celdas guardadas.
 - **2026-12-22 · Boceto H8/H9.** La cota de ancho de la ranura de arco va en la tapa; con una figura a medias las letras van a la medida. `test_boceto_reparacion.py::test_h8_*` y `test_h9_*`; ruff OK.
 - **2026-12-22 · Tanda 9.** `item/TANDA-9`: CAZA-SOL, SOLIDO-9, RESTO-10, SOLIDO-8, MODIFICAR-8 y RESTO-9. Cerradas B-1800 a B-1802; alta B-1690 (repro por API). B-1803, B-1804 y B-1072 siguen. Tras Windows: aviso B-1740 corregido y mensajes a 1 renglón. Sin SDK-1223.
 - **2026-12-22 · Traspaso OmniCAD · Chat maestro (a Opus, lo pidió Gerardo).** main = `oracle main`; nada en GitHub desde el 19/12.
@@ -3029,6 +3031,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-22] El teselador de OpenCascade desempata diagonales y orden según el ruido de las coordenadas: nada aleatorio puede depender del índice de un triángulo sin fijarlo antes. · Evidencia: `test_celosias.py::test_b1803_*`.
 - [2026-12-22] Un test salteado en el servidor no es verde: los que piden Arial o Windows se corren en la PC antes de integrar. · Evidencia: test_texto_curva y test_texto_vectores en rojo tras BOCETO-REP-2 (ed6c49de).
 - [2026-12-22] Cambio de teselado: comparar captura antes/después al 100 % antes de integrar; contar triángulos no ve el moteado. · Evidencia: B-1610, `b1610_antes_vs_ahora_100.png`.
 - [2026-12-22] Para medir «antes» en la ventana, correr la copia de `git archive` con `OMNICAD_CODIGO`: un monkeypatch no llega al proceso aparte y la comparación da idéntica. · Evidencia: `evidencias/reportes_pc/2026-12-22_tanda7/b1610.py`.

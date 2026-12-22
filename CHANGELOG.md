@@ -187,6 +187,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Voronoi orgánico y celosía de relleno:** la misma pieza da la misma celosía esté donde esté. Al recalcular un proyecto anterior, las celdas pueden quedar repartidas de otra forma.
 - **Ranura de arco:** el ancho que escribís es el que sale, también con anchos grandes; si no entra, el aviso dice el máximo.
 - **Medidas al dibujar:** podés escribir nombres de parámetros; una letra ya no te saca del boceto.
 - **Patrones de boceto:** mover, girar, escalar o espejar un patrón completo lo mantiene armado; editarlo ya no borra las líneas unidas a las copias y avisa lo que se pierde.
