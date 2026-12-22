@@ -1062,7 +1062,7 @@ def test_desfasar_un_objeto_estirado_distinto_en_x_e_y_se_rechaza():
     oid = objetos.crear(b, [circulo])
     b.objetos[oid]["matriz"] = [[2, 0, 0], [0, 1, 0], [0, 0, 1]]
     objetos.invalidar(b)
-    with pytest.raises(ErrorBoceto, match="escala"):
+    with pytest.raises(ErrorBoceto, match="Escala"):
         b.desfasar(circulo, 3)
     assert list(b.curvas) == [circulo]
 
@@ -1134,5 +1134,5 @@ def test_la_copia_no_entra_a_un_objeto_bloqueado_ni_de_texto(clave, valor):
     assert b.desfasar(circulo, 3)[0] and b.objetos[oid]["entidades"] == [circulo]
     b.objetos[oid]["matriz"] = [[1, 0, 0], [0, 1, 40], [0, 0, 1]]        # movido: suelta quedaría en otro lugar
     objetos.invalidar(b)
-    with pytest.raises(ErrorBoceto, match="no puede sumar la copia"):
+    with pytest.raises(ErrorBoceto, match="Desbloqueá el objeto"):
         b.desfasar(circulo, 3)
