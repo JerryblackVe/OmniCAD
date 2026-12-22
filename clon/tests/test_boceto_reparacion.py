@@ -401,3 +401,18 @@ def test_h1_terminar_no_deja_ciclos_con_la_ventana(ventana, monkeypatch, rechazo
         gc.set_debug(0)
         gc.garbage.clear()
     assert not sueltas
+
+
+def test_h1_el_motivo_no_sale_cortado_con_la_letra_grande(ventana, app_qt):
+    from PySide6.QtTest import QTest
+    v = ventana
+    try:
+        v.prefs["interfaz/tamano_pct"] = 150
+        v.aplicar_tema()
+        v.aviso_flotante("Referencia circular en el parámetro 'd1'.", "error")
+        QTest.qWait(50)
+        texto = v.area.toast.texto
+        assert texto.height() >= texto.heightForWidth(texto.width())
+    finally:
+        v.prefs["interfaz/tamano_pct"] = 100
+        v.aplicar_tema()
