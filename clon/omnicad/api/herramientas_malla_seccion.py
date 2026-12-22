@@ -137,7 +137,7 @@ def fit_curves_to_mesh_section(sesion, sketch: str, curve_type: Literal["line", 
     def dibujar(b):
         hechas.extend(ms.agregar_curvas(b, curvas))
     try:
-        informe = _dibujar(sesion, op.id, dibujar, desde_solver=True)
+        informe = _dibujar(sesion, op.id, dibujar)
     except ErrorBoceto as e:
         raise error("INVALID_GEOMETRY", str(e)) from e
     pasan = [cid for cid, d in hechas if d > desvio]

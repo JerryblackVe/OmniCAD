@@ -643,6 +643,10 @@ def _sincronizar_con_solver(sesion, op, b):
             c.radio = k.radio
         elif isinstance(c, (Elipse, ArcoElipse)) and isinstance(k, (Elipse, ArcoElipse)):
             c.radio_menor = k.radio_menor
+    for kid, k in b.cotas.items():          # el lado de un desfase negativo va con la geometría: sin él,
+        q = r.cotas.get(kid)                # la copia ya volteada se volvería a voltear en cada edición
+        if q is not None and "lado" in q.datos:
+            k.datos["lado"] = q.datos["lado"]
 
 
 def _marcar_centrales(b, anteriores):
@@ -745,10 +749,10 @@ def soltar_parametros_texto(doc, antes, boceto):
         doc.aplicar_parametros(tabla)
 
 
-def _dibujar(sesion, ref, constructor, desde_solver=False, anclar=False, construccion=False, central=False,
+def _dibujar(sesion, ref, constructor, anclar=False, construccion=False, central=False,
              sin_conflicto: str | None = None):
-    """Edita el boceto con `constructor(boceto)` sobre una copia y la reemplaza en el timeline (un paso). Con
-    `desde_solver`, la copia parte de la geometría resuelta (ver `_sincronizar_con_solver`).
+    """Edita el boceto con `constructor(boceto)` sobre una copia y la reemplaza en el timeline (un paso). La copia parte
+    de la geometría resuelta, la que se ve (ver `_sincronizar_con_solver`).
     `sin_conflicto` nombra la edición que se rechaza si deja en conflicto un boceto antes válido."""
     if construccion and central:
         raise error("INVALID_ARGUMENTS", "construction y centerline no pueden ser true a la vez.")
@@ -759,8 +763,7 @@ def _dibujar(sesion, ref, constructor, desde_solver=False, anclar=False, constru
     nueva = op.copia()
     b = nueva.boceto
     actualizar_alturas_texto(b, sesion.doc.estado_final.bocetos.get(op.id))
-    if desde_solver:
-        _sincronizar_con_solver(sesion, op, b)
+    _sincronizar_con_solver(sesion, op, b)
     antes = _claves(b)
     textos = parametros_de_textos(b)
     try:
@@ -1190,7 +1193,7 @@ def _proyectar_aristas_de_cara(sesion, op, ref_cara):
     br = boceto_resuelto(sesion, op)
     prims, puntos = ent.proyectar_entidad(ent.resolver(ref_cara, sesion.doc.estado_final), br.plano)
     r = _dibujar(sesion, op.id, lambda b: b.agregar_proyeccion(
-        prims, puntos, origen={"modo": "project", "refs": [ref_cara]}), desde_solver=True)
+        prims, puntos, origen={"modo": "project", "refs": [ref_cara]}))
     return {"profiles": r["profiles"], "projected": len(r["entities"])}
 
 
@@ -1376,7 +1379,7 @@ def draw_arc(sesion, start_x: float, start_y: float, center_x: float | None = No
         op, previo = boceto_activo(sesion, sketch, derivados=False)
 
         informe = _dibujar(sesion, op.id, lambda b: _arco_tangente(
-            b, tangent_to, (start_x, start_y), (end_x, end_y), construction, radius, sweep_angle), desde_solver=True,
+            b, tangent_to, (start_x, start_y), (end_x, end_y), construction, radius, sweep_angle),
             construccion=construction, central=centerline, anclar=True)
         _exigir_sin_conflicto(sesion, op, previo.solver.ok, "El arco tangente")
         return informe
@@ -1518,7 +1521,7 @@ def draw_spline(sesion, points: list[list[float]], spline_type: Literal["fit_poi
             raise error("INVALID_ARGUMENTS", "tangent_to requiere una spline de ajuste abierta (fit_points, closed=false).")
         op, previo = boceto_activo(sesion, sketch, derivados=False)
         informe = _dibujar(sesion, op.id, lambda b: _spline(
-            b, points, spline_type, degree, closed, construction, tangent_to, tangent_end), desde_solver=True,
+            b, points, spline_type, degree, closed, construction, tangent_to, tangent_end),
             construccion=construction, central=centerline, anclar=True)
         _exigir_sin_conflicto(sesion, op, previo.solver.ok, "La spline tangente")
         return informe
@@ -2397,7 +2400,7 @@ def draw_tangent_circle(sesion, lines: list[int], x: float | None = None, y: flo
     construction: true para un círculo de construcción.
     """
     _exigir_finitos(locals())
-    return _dibujar(sesion, sketch, lambda b: _circulo_tangente(b, lines, x, y, radius, construction), desde_solver=True, anclar=True)
+    return _dibujar(sesion, sketch, lambda b: _circulo_tangente(b, lines, x, y, radius, construction), anclar=True)
 
 
 @herramienta("draw_blend_curve", "boceto",
@@ -2439,7 +2442,7 @@ def draw_blend_curve(sesion, entity1: int | str, entity2: int | str, point1: lis
             raise ErrorBoceto("La curva de fusión une curvas abiertas.")
         a, c = min(((a, c) for a in e1 for c in e2), key=lambda par: math.dist(b.coords(par[0]), b.coords(par[1])))
         b.curva_fusion(id1, p1 or b.coords(a), id2, p2 or b.coords(c), continuity)
-    return _dibujar(sesion, sketch, crear, desde_solver=True, sin_conflicto="La curva de fusión")
+    return _dibujar(sesion, sketch, crear, sin_conflicto="La curva de fusión")
 
 
 # ---------------------------------------------------------------- modificar: empalme, chaflán, recortar, desfase
@@ -2483,7 +2486,7 @@ def sketch_fillet(sesion, radius: Expr, entity1: int | None = None, entity2: int
         aviso = aviso_radio_empalme(valor, b.radio(arco))
         if aviso:
             sesion.avisar(aviso)
-    return _dibujar(sesion, sketch, empalmar, desde_solver=True, sin_conflicto="El empalme")
+    return _dibujar(sesion, sketch, empalmar, sin_conflicto="El empalme")
 
 
 @herramienta("sketch_chamfer", "boceto",
@@ -2527,7 +2530,7 @@ def sketch_chamfer(sesion, distance: Expr, line1: int | None = None, line2: int 
         if a == c:
             raise ErrorBoceto("Elegí dos líneas distintas.")
         b.chaflan(a, c, d1, d2, ang, xy1, xy2, expresion, expr2 or expr_ang)
-    return _dibujar(sesion, sketch, chaflan, desde_solver=True, sin_conflicto="El chaflán")
+    return _dibujar(sesion, sketch, chaflan, sin_conflicto="El chaflán")
 
 
 @herramienta("trim_sketch_curve", "boceto",
@@ -2562,7 +2565,7 @@ def trim_sketch_curve(sesion, entity: int, x: float, y: float, mode: Literal["tr
         if mas_cercano(b.primitivas(entity)[0], (x, y))[1] > 1e-7:
             raise ErrorBoceto("El punto no está sobre la curva a recortar.")
         hecho["queda"] = b.recortar(entity, (x, y))
-    r = _dibujar(sesion, sketch, modificar, desde_solver=True, sin_conflicto="El recorte")
+    r = _dibujar(sesion, sketch, modificar, sin_conflicto="El recorte")
     r["mode"] = mode
     r["deleted"] = hecho["queda"] is None
     return r
@@ -2650,7 +2653,7 @@ def offset_sketch_curves(sesion, distance: Expr, entity: int | None = None, side
                                          topologia=match_topology, cadena=chain, elipse=elipse)
         for aviso in avisos:
             sesion.avisar(aviso)
-    return _dibujar(sesion, sketch, desfasar, desde_solver=True, sin_conflicto="El desfase")
+    return _dibujar(sesion, sketch, desfasar, sin_conflicto="El desfase")
 
 
 @herramienta("release_offset", "boceto",
@@ -2666,7 +2669,7 @@ def release_offset(sesion, entity: int, keep_dimension: bool = False, sketch: st
     def soltar(b):
         _curva(b, entity)
         b.soltar_desfase(entity, keep_dimension)
-    return _dibujar(sesion, sketch, soltar, desde_solver=True, sin_conflicto="Soltar el desfase")
+    return _dibujar(sesion, sketch, soltar, sin_conflicto="Soltar el desfase")
 
 
 @herramienta("edit_sketch_spline", "boceto",
@@ -2718,7 +2721,7 @@ def edit_sketch_spline(sesion, entity: int,
             b.insertar_punto_spline(entity, (x, y))
         else:
             b.cambiar_grado_spline(entity, degree)
-    return _dibujar(sesion, sketch, editar, desde_solver=True)
+    return _dibujar(sesion, sketch, editar)
 
 
 @herramienta("get_spline_curvature", "boceto",
@@ -2771,7 +2774,7 @@ def copy_sketch_entities(sesion, entities: list[int], source_sketch: str, sketch
 
     def pegar(b):
         b.pegar_de(fuente, list(entities), dx, dy)
-    return _dibujar(sesion, sketch, pegar, desde_solver=True)
+    return _dibujar(sesion, sketch, pegar)
 
 
 # ---------------------------------------------------------------- crear: simetría y patrones
@@ -2804,7 +2807,7 @@ def mirror_sketch(sesion, entities: list[int], axis: int, sketch: str | None = N
             _curva(b, axis, ("linea",), "el eje")
         textos.extend(i for i in entities if isinstance(b.curvas.get(i), Texto))
         b.simetria(list(entities), axis)
-    r = _dibujar(sesion, sketch, reflejar, desde_solver=True)
+    r = _dibujar(sesion, sketch, reflejar)
     if textos:
         sesion.avisar(f"Los textos {textos} no se espejan con simetría: usá transform_sketch o edit_text (flip_h).")
     return r
@@ -2901,7 +2904,7 @@ def sketch_rectangular_pattern(sesion, entities: list[int], count1: int, distanc
         b.patron_rectangular(list(entities), count1, distance1, count2, distance2, d1, d2, modo, symmetric,
                              direction1_line, direction2_line, suppress or (), symmetric2, expresiones)
         hecho["b"] = b
-    r = _dibujar(sesion, sketch, repetir, desde_solver=True)
+    r = _dibujar(sesion, sketch, repetir)
     return _informar_patron(r, hecho["b"])
 
 
@@ -2941,7 +2944,7 @@ def sketch_circular_pattern(sesion, entities: list[int], count: int, center_x: f
         b.patron_circular(list(entities), centro, count, total_angle, symmetric, suppress or (),
                           {"angulo_total": expresion})
         hecho["b"] = b
-    r = _dibujar(sesion, sketch, repetir, desde_solver=True)
+    r = _dibujar(sesion, sketch, repetir)
     return _informar_patron(r, hecho["b"])
 
 
@@ -3064,7 +3067,7 @@ def edit_sketch_pattern(sesion, pattern: int, count1: int | None = None, distanc
         for aviso in b.tomar_avisos():
             sesion.avisar(aviso)
         hecho["b"] = b
-    r = _dibujar(sesion, sketch, editar, desde_solver=True)
+    r = _dibujar(sesion, sketch, editar)
     if hecho["perdidas"]:
         sesion.avisar("Se borraron porque su copia ya no existe: " + ", ".join(hecho["perdidas"]) + ".")
     r["lost_references"] = hecho["perdidas"]
@@ -3187,7 +3190,7 @@ def _sumar_proyecciones(sesion, op, tandas):
         return {"sketch": _paso(op), "result": "unchanged", "entities": [], "points": [], "reused": plan["reusadas"]}, \
             [None] * len(tandas)
     ids = []
-    r = _dibujar(sesion, op.id, lambda copia: ids.extend(_sumar_proyeccion(copia, *t) for t in tandas), desde_solver=True)
+    r = _dibujar(sesion, op.id, lambda copia: ids.extend(_sumar_proyeccion(copia, *t) for t in tandas))
     r["result"] = "created" if plan["curvas"] or plan["puntos"] else "reused"
     r["reused"] = plan["reusadas"]
     return r, ids
@@ -3296,7 +3299,7 @@ def break_projection_link(sesion, projection: int, sketch: str | None = None):
     """
     op = op_boceto(sesion, sketch)
     _proyecciones_a_tratar(op, projection)
-    return _dibujar(sesion, sketch, lambda b: b.romper_vinculo(projection), desde_solver=True)
+    return _dibujar(sesion, sketch, lambda b: b.romper_vinculo(projection))
 
 
 @herramienta("manage_lost_projections", "boceto",
@@ -3336,13 +3339,12 @@ def manage_lost_projections(sesion, action: Literal["relink", "break", "delete"]
                                                               references, body, giro)
         if not refs:
             raise error("INVALID_ARGUMENTS", "Elegí a qué re-vincular: edges, faces, vertices, bodies o references.")
-        return _dibujar(sesion, sketch, lambda b: b.revincular(projection, refs, prims, puntos, infinitas),
-                        desde_solver=True)
+        return _dibujar(sesion, sketch, lambda b: b.revincular(projection, refs, prims, puntos, infinitas))
     ids = _proyecciones_a_tratar(op, projection)
     if not ids:
         raise error("INVALID_ARGUMENTS", "El boceto no tiene proyecciones perdidas.")
     accion = (lambda b, i: b.romper_vinculo(i)) if action == "break" else (lambda b, i: b.eliminar_proyeccion(i))
-    return _dibujar(sesion, sketch, lambda b: [accion(b, i) for i in ids], desde_solver=True)
+    return _dibujar(sesion, sketch, lambda b: [accion(b, i) for i in ids])
 
 
 @herramienta("set_line_type", "boceto",
@@ -3520,7 +3522,7 @@ def auto_constrain(sesion, sketch: str | None = None, tolerance_angle: float = 1
     op, _br = boceto_activo(sesion, sketch, derivados=False)
     valores = valores_cotas(sesion, op.boceto)
     agregado = []
-    r = _dibujar(sesion, op.id, lambda b: agregado.extend(auto_restringir(b, valores, **opciones)), desde_solver=True)
+    r = _dibujar(sesion, op.id, lambda b: agregado.extend(auto_restringir(b, valores, **opciones)))
     r["added"] = [s.descripcion for s in agregado]
     r["items"] = [_item_auto(s) for s in agregado]
     return r
