@@ -151,18 +151,24 @@ class LienzoCrearMixin:
         elif self._hay_tarjeta_proyeccion():
             self.aceptar_proyeccion()
         elif self._terminar_a_medias():
-            if self.clics and not self._linea_previa() or self.picks and h == "circulo_2t":
+            if self._faltan_puntos():
                 self.mensaje.emit("Faltan puntos: seguí marcando o apretá Esc.")
             else:                               # nada a medias (la cadena de líneas ya está dibujada)
                 self.set_herramienta("seleccionar")
 
+    def _faltan_puntos(self):
+        """Hay clics que todavía no dibujaron nada. En la cadena de líneas, el último es la punta de lo ya hecho."""
+        if self.herramienta == "circulo_2t" and self.picks:
+            return True
+        return bool(self.clics) and not (self._linea_previa() or self.clics[-1] is self._clic_de_arco)
+
     def _terminar_a_medias(self):
         """Lo que Enter terminaría: la caja de valor abierta, la spline, el comando de plugin o lo tecleado en las cajas.
-        False si no se pudo (ya avisó) y hay que quedarse en la herramienta."""
+        False si hay que quedarse en la herramienta sin decir nada más: no se pudo (ya avisó) o la figura sigue."""
         h = self.herramienta
         if self.entrada is not None:
             self.entrada.aceptado.emit([c.text().strip() for c in self.entrada.campos])
-            return self.entrada is None
+            return self.entrada is None and not self._faltan_puntos()
         if boceto_plugins.confirmable(self) and self.clics:
             return boceto_plugins.terminar(self, h)
         elif h in SPLINES and len(self.clics) >= 2:

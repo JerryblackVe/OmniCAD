@@ -843,7 +843,7 @@ class LienzoInteraccionMixin:
                 if res is not None:
                     aid, punto_fin = res
                     self.clics = [(punto_fin, self.b.coords(punto_fin))]
-                    self._ultima_linea = None
+                    self._ultima_linea, self._clic_de_arco = None, self.clics[0]
                     self._reiniciar_vivo()
                     self.mensaje.emit("Arco tangente creado. Seguí con la línea o Esc.")
             else:

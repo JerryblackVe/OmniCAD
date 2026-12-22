@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Reparación de Boceto, paso L3: H93 con herramientas de varios clics («Aceptar» del menú radial no pierde lo marcado)."""
+"""Reparación de Boceto, paso L3: H93 con herramientas de varios clics («Aceptar» del menú radial no pierde lo marcado)
+y H62 (textos a la vista sin jerga)."""
 
 import pytest
 
@@ -53,6 +54,26 @@ def test_h93_la_cadena_de_lineas_ya_hecha_se_termina_sin_aviso(ventana):
     lz = _marcando(ventana, "linea", (0, 0), (30, 0), (30, 20))
     _aceptar(ventana)
     assert lz.herramienta == "seleccionar" and len(_curvas(lz, "linea")) == 2
+
+
+def test_h93_tras_un_arco_tangente_arrastrado_la_cadena_tambien_esta_hecha(ventana):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    lz = _marcando(ventana, "linea", (0, 0), (30, 0))
+    QTest.mousePress(lz, Qt.LeftButton, Qt.NoModifier, rep._px(lz, 30, 0))
+    rep._mover(lz, (45, 15))
+    QTest.mouseRelease(lz, Qt.LeftButton, Qt.NoModifier, QPoint(rep._px(lz, 45, 15)))
+    assert len(_curvas(lz, "arco")) == 1 and len(lz.clics) == 1
+    _aceptar(ventana)
+    assert lz.herramienta == "seleccionar"
+
+
+def test_h93_si_la_figura_avanza_un_paso_no_tapa_el_mensaje(ventana):
+    lz = _marcando(ventana, "arco", (0, 0))
+    rep._tecla(lz, "9")                                   # la cuerda: falta el tercer punto
+    dichos = _mensajes(lz)
+    _aceptar(ventana)
+    assert lz.herramienta == "arco" and len(lz.clics) == 2 and dichos and "Faltan puntos" not in dichos[-1]
 
 
 @pytest.mark.parametrize("con_tab", [False, True])
