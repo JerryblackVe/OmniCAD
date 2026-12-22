@@ -61,3 +61,9 @@ def test_un_tipo_desconocido_cualquiera_sigue_diciendo_version_mas_nueva(tmp_pat
     ruta = _con_paso(tmp_path, "cosa_que_nunca_existio", "Raro1")
     with pytest.raises(proyecto.ErrorProyecto, match="versión más nueva"):
         proyecto.abrir(ruta)
+
+def test_el_aviso_con_varios_pasos_nombra_hasta_tres():
+    receta = Documento().a_dict()
+    receta["operaciones"] = [{"id": f"op{i}", "tipo": "pestana", "nombre": f"P{i}", "params": {}} for i in range(1, 5)]
+    aviso = "⚠ OmniCAD ya no tiene chapa metálica: P1, P2, P3… quedan sin calcular."
+    assert Documento.desde_dict(receta).aviso_quitados() == aviso
