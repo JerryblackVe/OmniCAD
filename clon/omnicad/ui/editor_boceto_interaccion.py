@@ -128,16 +128,8 @@ class LienzoInteraccionMixin:
                 texto = self.entrada.campos[0].text()
                 if not self._fin_edicion_viva(texto):
                     self._cerrar_entrada()
-            elif (self._cota_abierta is not None and self._cota_abierta[0] in ("radio", "diametro")
-                  and self.entidad_en(pos) in (None, self._cota_abierta[1][0])):
-                # B-439: como Fusion, el clic ubica la cota del círculo o arco ahí, con su caja y lo ya escrito
-                texto = self.entrada.campos[0].text()
-                self._abrir_cota(*self._cota_abierta[:2], pos)
-                self.entrada.campos[0].setText(texto)
-                self.entrada.campos[0].selectAll()   # B-671: setText borra la selección; Fusion deja el valor elegido
+            elif self._clic_con_caja(pos):
                 return
-            else:
-                self._cerrar_entrada()
         zona = self._zona_en(pos) if e.button() == Qt.RightButton and not self.clics else None
         if zona in self.b.cotas:
             self._menu_cota(zona, pos).exec(e.globalPosition().toPoint())
@@ -746,6 +738,19 @@ class LienzoInteraccionMixin:
         if not self._repintado_pedido:      # REN-09: arrastrar un punto ya pidió su repintado fino en `resolver`
             self.update()
 
+    def _terminar_arrastre(self):
+        """Cierra el arrastre en curso: al soltar, o antes de cambiar o deshacer en pleno arrastre (H26, H27). Si movió
+        queda como un paso; si no, nada. El marco sin soltar todavía no cambió el boceto: se descarta."""
+        self._marco = None
+        if self._arrastre is None:
+            return
+        if not self._movio:
+            self.historial.pop()
+        else:
+            self.pila_rehacer.clear()
+            self.resolver()
+        self._arrastre = self._foto_arrastre = None
+
     def mouseReleaseEvent(self, e):
         pos = e.position()
         self._modificadores_raton = e.modifiers()
@@ -796,13 +801,7 @@ class LienzoInteraccionMixin:
                 self._clic_perfil(a)                  # BOC-23: clic (sin arrastrar) dentro de una región cerrada
             else:
                 self._seleccionar_ventana(a, b)
-        if self._arrastre is not None:
-            if not self._movio:
-                self.historial.pop()
-            else:
-                self.pila_rehacer.clear()
-                self.resolver()
-            self._arrastre = self._foto_arrastre = None
+        self._terminar_arrastre()
         if self._presion is not None and e.button() == Qt.LeftButton:
             if self.herramienta == "conica" and len(self.clics) == 3 and self.entrada is not None:
                 self._actualizar_rho_conica(pos)
@@ -1037,7 +1036,7 @@ class LienzoInteraccionMixin:
     def _admite_entrada(self, e):
         # B-831: Cota admite expresiones; sin caja, ninguna tecla de texto es un atajo.
         if self.herramienta == "cota":
-            return e.text().isprintable() and not e.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)
+            return bool(e.text()) and e.text().isprintable() and not e.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)
         if not (bool(e.text()) and e.text() in "0123456789.,-(" and not e.modifiers() & Qt.ControlModifier):
             return False
         h = self.herramienta
@@ -1046,6 +1045,26 @@ class LienzoInteraccionMixin:
         if h == "espiral":
             return self.entrada is not None      # B-689: la caja abierta recibe lo tecleado en el Lienzo
         return bool(self._claves_vivas()) or self._cota_elegida() is not None
+
+    def _letra_a_medias(self, e):
+        """H9: con la caja de medida a la vista, toda letra es de la medida (se escribe «largo» o «radio/2»); para cambiar de
+        herramienta, primero Esc. Con la figura a medias y sin caja, los atajos del boceto (L, R, C…) siguen y las demás
+        letras no hacen nada: eran atajos de la ventana y sacaban del boceto."""
+        t = e.text()
+        if not (t.isalpha() or t == "_") or e.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier):
+            return False
+        if self.entrada is not None or self._claves_vivas():
+            return True
+        return (bool(self.clics or self.figura_3d() or (self.herramienta in ("circulo_2t", "circulo_3t") and self.picks))
+                and QKeySequence(e.keyCombination()) not in self.atajos_propios())
+
+    def _insertar_en_caja(self, texto):
+        """Lo tecleado con el foco en el lienzo entra en la caja abierta (un valor intacto se reemplaza)."""
+        campo = self.entrada.campos[0]
+        campo.setFocus()
+        if campo.text() == self._texto_inicial:
+            campo.selectAll()
+        campo.insert(texto)
 
     def _cota_elegida(self):
         """B-652: id de la única cota con driving elegida (teclear un número la edita, como Fusion), o None."""
@@ -1069,8 +1088,8 @@ class LienzoInteraccionMixin:
             self.entrada.campos[1].selectAll()
             return True
         if e.type() == e.Type.ShortcutOverride and (
-                self._admite_entrada(e) or e.key() in (Qt.Key_Delete, Qt.Key_Backspace, Qt.Key_Escape,
-                                                       Qt.Key_Return, Qt.Key_Enter)
+                self._admite_entrada(e) or self._letra_a_medias(e)
+                or e.key() in (Qt.Key_Delete, Qt.Key_Backspace, Qt.Key_Escape, Qt.Key_Return, Qt.Key_Enter)
                 or e.matches(QKeySequence.SelectAll)
                 # Ctrl+Z / Ctrl+Y del boceto: los atiende el lienzo (B-705), no el atajo de la ventana (evita doble).
                 or (e.modifiers() & Qt.ControlModifier and e.key() in (Qt.Key_Z, Qt.Key_Y))
@@ -1088,6 +1107,15 @@ class LienzoInteraccionMixin:
             return True
         return super().event(e)
 
+    def eventFilter(self, obj, e):
+        """H9, filtro de la ventana: con el foco en una casilla de la paleta o en el navegador, la letra que ese control
+        no usa sube hasta acá; vuelve el foco al lienzo, que es quien recibe la tecla (un campo de texto se la queda)."""
+        if e.type() == QEvent.ShortcutOverride and self._letra_a_medias(e):
+            self.setFocus()
+            e.accept()
+            return True
+        return False
+
     def keyPressEvent(self, e):
         if self._teclado_en_texto(e):
             return
@@ -1098,13 +1126,17 @@ class LienzoInteraccionMixin:
             self._refrescar_cursor()
         if h == "cota" and self._admite_entrada(e):
             if self.entrada is not None:
-                campo = self.entrada.campos[0]
-                campo.setFocus()
-                if campo.text() == self._texto_inicial:
-                    campo.selectAll()
-                campo.insert(e.text())
+                self._insertar_en_caja(e.text())
             e.accept()                       # sin geometría elegida aún, no hay valor que editar
             return
+        if self._letra_a_medias(e):
+            if self.entrada is not None:
+                self._insertar_en_caja(e.text())
+            elif self._claves_vivas():
+                self._editar_campo_vivo(e.text())
+            elif h == "circulo_2t" and len(self.picks) == 2:
+                self._entrada_dinamica(e.text())
+            return                           # sin caja en este paso, la letra no hace nada
         # B-689: la caja de la espiral queda abierta tras los 2 clics y el foco puede quedar en el Lienzo;
         # lo tecleado entra en «Vueltas» y Enter la crea (con lo escrito o los valores por defecto, como Fusion).
         if h == "espiral" and self.entrada is not None:

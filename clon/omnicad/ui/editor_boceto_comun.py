@@ -483,6 +483,7 @@ class EntradaValor(QFrame):
     def __init__(self, etiquetas, textos, parent):
         super().__init__(parent)
         self.tab_externo = False
+        self.iniciales = list(textos)    # con qué se abrió: si hoy dice otra cosa, lo escribió el usuario
         self._arrastre = None
         self._movible = False
         self.setObjectName("entrada_valor")

@@ -13,8 +13,8 @@ lo que se intentó).
 | H5 | alta | Falta ver en Windows | La spline cerrada se trataba como abierta: sin extremos, `KeyError` | `clon/tests/test_boceto_reparacion.py::test_h5_cortar_una_spline_cerrada_une_por_la_costura` | b9dbc9a6, 136addd2, 9ae47e19, d91d9399 |
 | H6 | alta | Falta ver en Windows | La pasada previa giraba las líneas, pero la corrida exacta seguía anclada en el dibujo viejo y acortaba la girada | `clon/tests/test_boceto_reparacion.py::test_h6_la_cota_de_angulo_gira_y_conserva_los_largos` | 55b40a98 |
 | H7 | alta | Falta ver en Windows | `editar_patron` borraba las copias en cascada, con todo lo que usaba sus puntos | `clon/tests/test_boceto_reparacion.py::test_h7_la_linea_propia_sigue_unida_a_la_copia` (y los otros `test_h7_*`) | e1cb9da8 |
-| H8 | alta | Pendiente | | | |
-| H9 | alta | Pendiente | | | |
+| H8 | alta | Falta ver en Windows | La cota del ancho iba en el arco de menor radio, que con un ancho grande no es una tapa | `clon/tests/test_boceto_reparacion.py::test_h8_el_ancho_escrito_es_el_que_sale` | c530a2ed, d7d59c04 |
+| H9 | alta | Falta ver en Windows | El lienzo solo le reclamaba a Qt dígitos y signos: cada letra iba a los atajos de la ventana | `clon/tests/test_boceto_reparacion.py::test_h9_con_una_medida_en_curso_las_letras_van_a_la_caja` (y los otros `test_h9_*`) | 6201891b |
 | H10 | alta | Pendiente | | | |
 | H11 | alta | Pendiente | | | |
 | H12 | alta | Pendiente | | | |

@@ -12,6 +12,7 @@ from .editor_boceto_comun import (
     ErrorExpresion,
     LONGITUD,
     Linea,
+    PICKS,
     QColor,
     QFontMetricsF,
     QInputDialog,
@@ -84,6 +85,8 @@ class LienzoCotasMixin:
         """Esc o ✕ en la barra de valores. B-654: en el Desfase un solo Esc sale del comando, como Fusion."""
         salir = self.herramienta == "desfase"
         self._cerrar_entrada()
+        if self.herramienta == "cota":             # H21: Esc suelta lo elegido; el mismo círculo se puede volver a acotar
+            self.picks, self._esperando_ubicacion = [], False
         if salir:
             self.set_herramienta("seleccionar")
 
@@ -108,8 +111,8 @@ class LienzoCotasMixin:
             entrada.hide()
             entrada.deleteLater()
             self.setFocus()
-            if self.herramienta == "texto":
-                self.clics = []              # cancelar (Esc) también descarta la esquina del cuadro
+            if self.herramienta in ("texto", "espiral", "conica"):
+                self.clics = []   # H21: la caja es el último paso; sin ella la figura vuelve a empezar
             self.update()
         if self._previa_texto is not None:
             self._previa_texto, self._previa_polis, self._texto_oculto = None, [], None
@@ -124,6 +127,58 @@ class LienzoCotasMixin:
         self._editando = None
         self._cota_editada = self._cota_previa = self._cota_abierta = None
         self._cita_sobre = None
+
+    def _clic_con_caja(self, pos):
+        """Clic izquierdo en el lienzo con una caja de valor abierta: lo escrito no se pierde. True: el clic ya se usó."""
+        textos = [c.text() for c in self.entrada.campos]
+        escrito = textos != self.entrada.iniciales
+        herramienta = self.herramienta if self._cota_editada is None else ""     # editando una cota no es su caja
+        if self._cota_abierta is not None and self.entidad_en(pos) in (None, *self._cota_abierta[1]):
+            self._mover_cota_abierta(pos, escrito)         # B-439 y H22: el clic ubica la cota ahí
+        elif escrito and herramienta.startswith(("empalme", "chaflan")):
+            if not self._otra_esquina(pos):
+                return True                                # en vacío o en la misma esquina: la caja sigue
+            self.entrada.aceptado.emit([t.strip() for t in textos])     # H126: esa esquina queda hecha con lo escrito
+            if self.entrada is not None:
+                return True                                # el valor no sirve: la caja sigue, en rojo
+            self._clic_pick(pos)                           # y la otra abre su caja con el mismo valor (como Fusion)
+        elif escrito and herramienta == "espiral":
+            self.entrada.aceptado.emit([t.strip() for t in textos])
+            return self.entrada is not None                # creada: el clic sigue y empieza la siguiente
+        else:
+            self._cerrar_entrada()
+            return False
+        if escrito and self.entrada is not None:
+            for campo, texto in zip(self.entrada.campos, textos, strict=False):
+                campo.setText(texto)
+            self.entrada.campos[0].selectAll()   # B-671: setText borra la selección; Fusion deja el valor elegido
+        return True
+
+    def _mover_cota_abierta(self, pos, escrito):
+        """La cota a medio poner pasa a `pos` con los mismos elementos. Sin nada escrito, el lugar todavía elige la
+        orientación (alineada, horizontal o vertical)."""
+        tipo, entidades, _ = self._cota_abierta
+        if not escrito and tipo not in ("radio", "diametro"):
+            if len(entidades) == 1:
+                tipo = self._tipo_linea(pos)
+            elif all(self.b.tipo_de(i) == "punto" for i in entidades):
+                tipo = self._tipo_dos_puntos(pos)
+        with self._marco_como_se_ve(entidades) as error:
+            if error:
+                self.mensaje.emit(error)
+            else:
+                self._abrir_cota(tipo, entidades, pos)
+
+    def _otra_esquina(self, pos):
+        """Empalme y Chaflán: ¿`pos` elige una esquina (o una curva) distinta de la que tiene la caja abierta?"""
+        try:
+            esquina = self._esquina_en_vertice(pos)
+        except ErrorBoceto:
+            return False
+        if esquina is not None:
+            return set(esquina[1]) != set(self.picks)
+        cid = self._curva_cercana(pos, tipos=PICKS[self.herramienta][1])
+        return cid is not None and cid not in self.picks
 
     def _entrada_dinamica(self, primera):
         """Entrada escrita de las herramientas sin cajas de valor (círculo de 2 tangentes, mover/copiar)."""
@@ -492,7 +547,7 @@ class LienzoCotasMixin:
         campo = campos[self._activo % len(campos)]
         caja = next((r for c, _t, r, _z in self._disponer_campos(campos) if c.clave == campo.clave), None)
         self._cerrar_entrada()
-        self._editando = campo.clave
+        self._editando, self._texto_inicial = campo.clave, None      # lo tecleado no es un valor propuesto: no se pisa
         ed = self.entrada = EntradaValor([""], [primera], self)
         ed.tab_externo = True
         ed.aceptado.connect(lambda v: self._fin_edicion_viva(v[0], confirmar=True))
@@ -680,7 +735,8 @@ class LienzoCotasMixin:
             cota("radio", [circulos[0]], texto["radio"])
         elif h.startswith("ranura_") and arcos:
             self._horizontal_o_vertical(lineas[-1:], bloqueos)
-            tapa = min(arcos, key=self.b.radio)            # los extremos: los arcos de radio = medio ancho
+            centros = [self.b.curvas[k].centro for k in arcos]      # las tapas tienen centro propio; los dos arcos del
+            tapa = next(k for k in arcos if centros.count(self.b.curvas[k].centro) == 1)   # recorrido lo comparten
             if "ancho" in texto:
                 cota("diametro", [tapa], texto["ancho"])
             if "largo" in texto and lineas:
