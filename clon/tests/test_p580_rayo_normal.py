@@ -20,7 +20,7 @@ def _caja(doc):
 
 
 def test_el_rayo_devuelve_la_normal_de_la_cara_tocada():
-    assert sdk.VERSION_SDK == "1.85" and sdk.ofrece("rayo_con_normal") and sdk.ofrece("rayo_contra_cuerpos")
+    assert sdk._version(sdk.VERSION_SDK) >= sdk._version("1.85") and sdk.ofrece("rayo_con_normal") and sdk.ofrece("rayo_contra_cuerpos")
     doc = _caja(Documento())
     arriba = sdk.rayo_contra_cuerpos(doc, [[0, 0, 100.0], ABAJO])
     assert arriba["punto"] == pytest.approx([0, 0, 20]) and arriba["normal"] == pytest.approx([0, 0, 1])
