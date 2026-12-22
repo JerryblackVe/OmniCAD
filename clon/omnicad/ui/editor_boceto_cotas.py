@@ -12,6 +12,7 @@ from .editor_boceto_comun import (
     ErrorExpresion,
     LONGITUD,
     Linea,
+    PICKS,
     QColor,
     QFontMetricsF,
     QInputDialog,
@@ -131,8 +132,19 @@ class LienzoCotasMixin:
         """Clic izquierdo en el lienzo con una caja de valor abierta: lo escrito no se pierde. True: el clic ya se usó."""
         textos = [c.text() for c in self.entrada.campos]
         escrito = textos != self.entrada.iniciales
+        herramienta = self.herramienta if self._cota_editada is None else ""     # editando una cota no es su caja
         if self._cota_abierta is not None and self.entidad_en(pos) in (None, *self._cota_abierta[1]):
             self._mover_cota_abierta(pos, escrito)         # B-439 y H22: el clic ubica la cota ahí
+        elif escrito and herramienta.startswith(("empalme", "chaflan")):
+            if not self._otra_esquina(pos):
+                return True                                # en vacío o en la misma esquina: la caja sigue
+            self.entrada.aceptado.emit([t.strip() for t in textos])     # H126: esa esquina queda hecha con lo escrito
+            if self.entrada is not None:
+                return True                                # el valor no sirve: la caja sigue, en rojo
+            self._clic_pick(pos)                           # y la otra abre su caja con el mismo valor (como Fusion)
+        elif escrito and herramienta == "espiral":
+            self.entrada.aceptado.emit([t.strip() for t in textos])
+            return self.entrada is not None                # creada: el clic sigue y empieza la siguiente
         else:
             self._cerrar_entrada()
             return False
@@ -156,6 +168,17 @@ class LienzoCotasMixin:
                 self.mensaje.emit(error)
             else:
                 self._abrir_cota(tipo, entidades, pos)
+
+    def _otra_esquina(self, pos):
+        """Empalme y Chaflán: ¿`pos` elige una esquina (o una curva) distinta de la que tiene la caja abierta?"""
+        try:
+            esquina = self._esquina_en_vertice(pos)
+        except ErrorBoceto:
+            return False
+        if esquina is not None:
+            return set(esquina[1]) != set(self.picks)
+        cid = self._curva_cercana(pos, tipos=PICKS[self.herramienta][1])
+        return cid is not None and cid not in self.picks
 
     def _entrada_dinamica(self, primera):
         """Entrada escrita de las herramientas sin cajas de valor (círculo de 2 tangentes, mover/copiar)."""

@@ -83,6 +83,17 @@ def test_h21_un_clic_afuera_de_la_espiral_sin_escribir_empieza_otra(ventana):
     assert lz.entrada is not None
 
 
+def test_h21_un_clic_afuera_de_la_espiral_no_pierde_lo_escrito(ventana):
+    lz = _boceto(ventana, "espiral")
+    _clic(lz, 0, 0)
+    _clic(lz, 10, 0)
+    _escribir(lz, "2")
+    _clic(lz, 30, 20)
+    assert lz.b.curvas and len(lz.clics) == 1                  # se creó con 2 vueltas y el clic empieza la siguiente
+    lz.deshacer()
+    assert not lz.b.curvas
+
+
 def test_h21_en_cota_esc_suelta_el_circulo_y_se_puede_volver_a_acotar(ventana):
     from PySide6.QtCore import Qt
     lz = _boceto(ventana, "cota", lambda b: b.agregar_circulo((0, 0), 10))
@@ -143,6 +154,67 @@ def test_h22_la_cota_entre_punto_y_linea_no_cambia_de_elementos(ventana, escrito
     assert len(cota.entidades) == 2 and lz.b.medir(cota) == pytest.approx(float(escrito or original), abs=1e-6)
 
 
+# ------------------------------------------------------------ H126: el clic en otra esquina no descarta el valor
+def _rectangulo(b):
+    p = [b.agregar_punto(*q) for q in ((-30, -20), (30, -20), (30, 20), (-30, 20))]
+    for i in range(4):
+        b.agregar_linea(p[i], p[(i + 1) % 4])
+
+
+def _radios(lz):
+    return sorted(lz.b.radio(c.id) for c in lz.b.curvas.values() if type(c).__name__ == "Arco")
+
+
+_ESQUINA = {"empalme": 0, "chaflan": 0, "chaflan_dist_angulo": 0, "chaflan_dos_dist": 1}     # caja en la que se escribe
+
+
+@pytest.mark.parametrize("herramienta", sorted(_ESQUINA))
+def test_h126_el_clic_en_otra_esquina_no_descarta_el_valor(ventana, herramienta):
+    lz = _boceto(ventana, herramienta, _rectangulo)
+    _clic(lz, -30, -20)
+    campo = _ESQUINA[herramienta]
+    _escribir(lz, "7", campo)
+    escrito = [c.text() for c in lz.entrada.campos]
+    n = len(lz.historial)
+    _clic(lz, 30, -20)
+    assert len(lz.historial) == n + 1                          # la primera esquina quedó hecha con lo escrito
+    assert lz.entrada is not None and [c.text() for c in lz.entrada.campos] == escrito
+    _enter(lz)
+    assert len(lz.historial) == n + 2
+    if herramienta == "empalme":
+        assert _radios(lz) == pytest.approx([7, 7], abs=1e-6)
+    else:
+        assert len(lz.b.curvas) == 6                           # los 4 lados y los 2 chaflanes
+
+
+@pytest.mark.parametrize("herramienta", sorted(_ESQUINA))
+def test_h126_sin_escribir_el_clic_solo_cambia_de_esquina(ventana, herramienta):
+    lz = _boceto(ventana, herramienta, _rectangulo)
+    _clic(lz, -30, -20)
+    _clic(lz, 30, -20)
+    assert lz.entrada is not None and len(lz.b.curvas) == 4 and not lz.historial
+
+
+@pytest.mark.parametrize("donde", [(0, 0), (-30, -20)])
+def test_h126_el_clic_en_vacio_o_en_la_misma_esquina_deja_la_caja(ventana, donde):
+    lz = _boceto(ventana, "empalme", _rectangulo)
+    _clic(lz, -30, -20)
+    _escribir(lz, "7")
+    _clic(lz, *donde)
+    assert lz.entrada is not None and lz.entrada.campos[0].text() == "7" and not lz.historial
+    _enter(lz)
+    assert _radios(lz) == pytest.approx([7], abs=1e-6)
+
+
+def test_h126_un_valor_que_no_sirve_no_se_descarta(ventana):
+    lz = _boceto(ventana, "empalme", _rectangulo)
+    _clic(lz, -30, -20)
+    picks = list(lz.picks)
+    _escribir(lz, "500")
+    _clic(lz, 30, -20)
+    assert lz.entrada.campos[0].text() == "500" and lz.picks == picks and _radios(lz) == []
+
+
 # ------------------------------------------------------------ la caja abierta frente a Ctrl+Z y a editar una cota
 def test_ctrl_z_con_la_caja_abierta_la_cierra(ventana, monkeypatch):
     from PySide6.QtCore import Qt
@@ -161,3 +233,15 @@ def test_ctrl_z_con_la_caja_abierta_la_cierra(ventana, monkeypatch):
     assert lz.entrada is None and not lz.b.curvas
     _clic(lz, 0, -20)
     assert not errores and lz.entrada is None
+
+
+def test_con_empalme_editar_una_cota_y_hacer_clic_afuera_la_cancela(ventana):
+    def preparar(b):
+        linea = b.agregar_linea((-20, 0), (20, 0))
+        b.agregar_cota("distancia", [linea], "40")
+    lz = _boceto(ventana, "empalme", preparar)
+    (cid,) = lz.b.cotas
+    lz.editar_cota(cid, lz.a_px(0, 8))
+    _escribir(lz, "25")
+    _clic(lz, 0, -20)
+    assert lz.entrada is None and lz.b.cotas[cid].expresion == "40"
