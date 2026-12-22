@@ -17,6 +17,8 @@ class _Consultas:
         if primero:          # la ventana, la API y el MCP aceptan cualquier orden de selección (B-224)
             entidades = sorted(entidades, key=lambda e: self.tipo_de(e) != primero)
         self._validar_restriccion(tipo, entidades)
+        if tipo == "simetrica" and self.tipo_de(entidades[0]) == "spline":
+            self.igualar_manijas(*entidades)
         if tipo == "fijo":
             for r in self.restricciones.values():
                 if r.tipo == tipo and set(r.entidades) == set(entidades):
@@ -214,12 +216,11 @@ class _Consultas:
 
     def puntos_de(self, ids):
         """Puntos usados por las curvas de `ids` más los puntos sueltos de `ids`."""
-        salida = []
+        salida = {}                     # dict como conjunto ordenado: con lista, importar un mapa era cuadrático
         for i in ids:
-            for p in ([i] if i in self.puntos else self.curvas[i].puntos() if i in self.curvas else []):
-                if p not in salida:
-                    salida.append(p)
-        return salida
+            salida.update(dict.fromkeys([i] if i in self.puntos else
+                                        self.curvas[i].puntos() if i in self.curvas else []))
+        return list(salida)
 
     def _con_vertices_virtuales(self, ids, pts):
         """`pts` más los puntos sueltos (de ninguna curva) atados solo a lo elegido, como el vértice virtual de un
