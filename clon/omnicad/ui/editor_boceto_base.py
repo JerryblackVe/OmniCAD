@@ -220,6 +220,7 @@ class LienzoBaseMixin:
         self._indice_inf = None
 
     def deshacer(self):
+        self._terminar_arrastre()
         if not self.historial:
             return
         self.pila_rehacer.append(self.b.a_dict())
@@ -228,6 +229,7 @@ class LienzoBaseMixin:
 
     def rehacer(self):
         """Ctrl+Y dentro del boceto: vuelve lo último que se deshizo (cualquier cambio nuevo vacía la pila)."""
+        self._terminar_arrastre()
         if not self.pila_rehacer:
             return
         self.historial.append(self.b.a_dict())

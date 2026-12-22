@@ -296,6 +296,27 @@ def test_h26_supr_arrastrando_el_marco(ventana, monkeypatch):
     assert not errores and not lz.b.curvas and len(lz.historial) == 3
 
 
+def _coords(lz):
+    return sorted((round(p.x, 6), round(p.y, 6)) for p in lz.b.puntos.values())
+
+
+@pytest.mark.parametrize("mover", [False, True])
+def test_h27_ctrl_z_en_pleno_arrastre_quita_un_solo_paso(ventana, mover):
+    from PySide6.QtCore import Qt
+    lz = _dos_lineas(ventana)
+    antes = _coords(lz)
+    _apretar_y_mover(lz, (20, 10), (30, 25) if mover else None)
+    _tecla(lz, Qt.Key_Z, Qt.ControlModifier)
+    _mover(lz, (35, 25))
+    _soltar(lz, (35, 25))
+    if mover:                                                  # el paso que se quita es el arrastre
+        assert _coords(lz) == antes and len(lz.b.curvas) == 2 and len(lz.historial) == 2
+    else:                                                      # sin mover no hay paso nuevo: se quita la 2.ª línea
+        assert len(lz.b.curvas) == 1 and len(lz.historial) == 1
+    _tecla(lz, Qt.Key_Y, Qt.ControlModifier)
+    assert len(lz.b.curvas) == 2
+
+
 # ------------------------------------------------------------ la caja abierta frente a Ctrl+Z y a editar una cota
 def test_ctrl_z_con_la_caja_abierta_la_cierra(ventana, monkeypatch):
     from PySide6.QtCore import Qt
