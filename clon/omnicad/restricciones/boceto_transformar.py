@@ -19,26 +19,7 @@ class _Transformar:
         ids = [i for i in ids if i > 0 and (i in origen.curvas or i in origen.puntos)]
         if not ids:
             raise ErrorBoceto("Seleccioná la geometría a copiar.")
-        mapa = {p: self.agregar_punto(origen.puntos[p].x + dx, origen.puntos[p].y + dy)
-                for p in origen._con_vertices_virtuales(ids, origen.puntos_de(ids))}
-        mapa_c = {}
-        for i in ids:
-            if i in origen.curvas:
-                c = origen.curvas[i].remapear(mapa, self._nuevo_id())
-                c.proyectada = False
-                self.curvas[c.id] = c
-                mapa_c[i] = c.id
-        for c in self.curvas.values():                      # el texto sobre una curva no copiada vuelve a ser recto
-            if isinstance(c, Texto) and c.id in mapa_c.values():
-                c.camino = mapa_c.get(c.camino)
-        todo = {**mapa, **mapa_c}
-        regrupo = {}
-        for r in origen.restricciones.values():
-            if r.tipo not in ("fijo", "patron", "desfase") and set(r.entidades) <= set(todo):
-                self.agregar_restriccion(r.tipo, [todo[e] for e in r.entidades], self._datos_copiados(r.datos, regrupo))
-        copias = {k.id: self.agregar_cota(k.tipo, [todo[e] for e in k.entidades], k.expresion, copy.deepcopy(k.datos),
-                                          k.referencia) for k in origen.cotas.values() if set(k.entidades) <= set(todo)}
-        self._ligar_cotas_copiadas(origen, copias)
+        mapa, mapa_c = self._copiar(ids, lambda q: (q[0] + dx, q[1] + dy), origen=origen)
         return list(mapa_c.values()) + [q for p, q in mapa.items() if p in ids]
 
     def _datos_copiados(self, datos, regrupo):
@@ -65,38 +46,42 @@ class _Transformar:
             q = self.puntos[p]
             q.x, q.y = f((q.x, q.y))
 
-    def _copiar(self, ids, f, restricciones=True, angulo=0.0, compartidos=()):
-        """Copia curvas y puntos sueltos aplicando `f` a las coordenadas (los `compartidos` no se
-        duplican). Devuelve (mapa de puntos nuevos, mapa de curvas)."""
-        pts = self.puntos_de(ids)
+    def _copiar(self, ids, f, restricciones=True, angulo=0.0, compartidos=(), origen=None):
+        """Copia curvas y puntos sueltos de `origen` (este boceto por defecto) aplicando `f` a las coordenadas (los
+        `compartidos` no se duplican). El texto en curva sigue a la copia de su curva; si la curva no se copia, queda
+        recto. Devuelve (mapa de puntos nuevos, mapa de curvas)."""
+        origen = origen or self
+        pts = origen.puntos_de(ids)
         if restricciones:                       # el vértice virtual de un chaflán viaja con sus cotas (B-236)
-            pts = self._con_vertices_virtuales(ids, pts)
-        pts = [p for p in pts if p not in compartidos]
-        mapa ={p: self.agregar_punto(*f(self.coords(p))) for p in pts}
+            pts = origen._con_vertices_virtuales(ids, pts)
+        mapa = {p: self.agregar_punto(*f(origen.coords(p))) for p in pts if p not in compartidos}
         mapa_c = {}
         for i in ids:
-            if i in self.curvas:
-                c = self.curvas[i].remapear(mapa, self._nuevo_id())
+            if i in origen.curvas:
+                c = origen.curvas[i].remapear(mapa, self._nuevo_id())
                 c.proyectada = False
                 if isinstance(c, Texto):
                     c.angulo += angulo
                     c.parametro_texto = c.parametro_altura = None
                 self.curvas[c.id] = c
                 mapa_c[i] = c.id
+        for i in mapa_c.values():               # H36
+            if isinstance(self.curvas[i], Texto):
+                self.curvas[i].camino = mapa_c.get(self.curvas[i].camino)
         if restricciones:
             todo = {**mapa, **mapa_c}
             gira = _cambia_orientacion(angulo)
             regrupo = {}
-            for r in list(self.restricciones.values()):
+            for r in list(origen.restricciones.values()):
                 if r.tipo not in ("fijo", "patron", "desfase") and set(r.entidades) <= set(todo) and not (
                         gira and r.tipo in _ORIENTADAS):
                     self.agregar_restriccion(r.tipo, [todo[e] for e in r.entidades], self._datos_copiados(r.datos, regrupo))
             copias = {}
-            for k in list(self.cotas.values()):
+            for k in list(origen.cotas.values()):
                 if set(k.entidades) <= set(todo) and not (gira and k.tipo in _COTAS_ORIENTADAS):
-                    copias[k.id] = self.agregar_cota(k.tipo, [todo[e] for e in k.entidades], k.expresion, k.datos,
-                                                     k.referencia)
-            self._ligar_cotas_copiadas(self, copias)
+                    copias[k.id] = self.agregar_cota(k.tipo, [todo[e] for e in k.entidades], k.expresion,
+                                                     copy.deepcopy(k.datos), k.referencia)
+            self._ligar_cotas_copiadas(origen, copias)
         return mapa, mapa_c
 
     def comprobar_mover(self, ids):
