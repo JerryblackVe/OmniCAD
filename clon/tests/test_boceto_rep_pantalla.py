@@ -1153,3 +1153,38 @@ def test_h53_la_isoparametrica_pone_a_la_vista_el_campo_que_cuenta(ventana):
     _procesar()
     assert "Distancia" in _a_la_vista(tarjeta) and "Cantidad" not in _a_la_vista(tarjeta)
     assert len(_a_la_vista(tarjeta)) <= 5
+
+
+def test_h53_suprimir_desmarcada_no_queda_escondida_para_el_siguiente_patron(ventana):
+    lz = _boceto(ventana, "seleccionar", lambda b: b.agregar_circulo((0, 0), 2))
+    lz.seleccion = [c for c in lz.b.curvas if c > 0]
+    panel = _tarjeta_de(ventana, "patron_rectangular")
+    panel.mas.boton.click()
+    panel.casillas["suprimir"].setChecked(False)
+    lz.set_herramienta("seleccionar")
+    _procesar()
+    assert _tarjeta_de(ventana, "patron_rectangular").casillas["suprimir"].isChecked()
+
+
+def test_h53_en_experto_la_seccion_queda_como_la_dejo_la_persona(ventana):
+    antes = ventana.prefs.q.value("interfaz/modo")
+    ventana.prefs.q.setValue("interfaz/modo", "experto")
+    try:
+        _boceto(ventana)
+        panel = _tarjeta_de(ventana, "patron_rectangular")
+        panel.mas.boton.click()
+        for abierta in (True, False):
+            ventana.modo_boceto.herramienta("seleccionar")
+            _procesar()
+            assert _tarjeta_de(ventana, "patron_rectangular").mas.abierta is abierta
+            panel.mas.boton.click()
+    finally:
+        ventana.prefs.q.setValue("plugins/mas_opciones/boceto_PanelPatron", False)
+        ventana.prefs.q.setValue("interfaz/modo", antes)
+
+
+def test_h53_en_mover_el_punto_base_que_espera_el_clic_esta_a_la_vista(ventana):
+    lz = _boceto(ventana, "seleccionar", lambda b: b.agregar_linea((0, 0), (10, 0)))
+    lz.seleccion = [c for c in lz.b.curvas if c > 0]
+    panel = _tarjeta_de(ventana, "mover")
+    assert lz.transformar.campo == "base" and "base" in _a_la_vista(panel) and len(_a_la_vista(panel)) <= 5

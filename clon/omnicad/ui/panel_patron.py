@@ -281,6 +281,7 @@ class PanelPatron(QFrame):
     def usar_preferencias(self, prefs):
         """UX-16: en modo experto la sección queda como la dejó la persona."""
         self._recordada = recordar_en_experto(self.mas, prefs, f"boceto_{type(self).__name__}")
+        self.mas.plegada.connect(lambda abierta: setattr(self, "_recordada", abierta))    # lo que se deja, vale al reabrir
 
     def hideEvent(self, e):
         super().hideEvent(e)
@@ -370,7 +371,7 @@ class PanelPatron(QFrame):
             fila.set_estado(e["conteos"].get(clave, 0), e["campo"] == clave)
             if e["etiquetas"].get(clave):
                 fila.boton.setText(e["etiquetas"][clave])
-        self.poner(e["campos"])
+        self.poner({"suprimir": True, **e["campos"]})        # uno nuevo no hereda la casilla desmarcada, ahora escondida
         paso = e["campos"].get("modo") == "espaciado"          # la etiqueta dice qué mide el valor (como en los paneles de comando)
         for n in ("1", "2"):
             self.filas["distancia" + n][0].setText(("Separación " if paso else "Extensión total ") + n)

@@ -20,7 +20,7 @@ ESTILO_MAL = "border: 1px solid #d9534f;"
 class PanelTransformar(PanelPatron):
     TIPO_INICIAL = "escala"
     MAS = {"escala": ("base_x", "base_y", "previa"),
-           "mover": ("base", "base_x", "base_y", "destino", "previa")}
+           "mover": ("base_x", "base_y", "destino", "copiar", "previa")}   # «Punto base» a la vista: es el primer clic
     FABRICA = {t: {**d, "previa": True} for t, d in DEFECTO.items()}
     _visibles = None            # {clave de fila: herramientas con las que se ve}
 
