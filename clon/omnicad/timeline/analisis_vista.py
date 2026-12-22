@@ -48,11 +48,13 @@ def _con_cache(clave, funcion, forma):
     """Memoriza `funcion()` bajo `clave`. La clave usa `id(forma)`: la entrada guarda la forma misma para que Python
     no pueda reciclar ese id en otra forma mientras la entrada viva (si no, un cuerpo nuevo heredaba los colores
     de uno ya descartado)."""
-    if clave not in _cache:
+    guardada = _cache.get(clave)
+    if guardada is None:
         if len(_cache) > 200:
             _cache.clear()
-        _cache[clave] = (forma, funcion())
-    return _cache[clave][1]
+        # sin volver a leer `_cache`: el hilo del mapa de desviación (B-1040) y la ventana la comparten
+        guardada = _cache[clave] = (forma, funcion())
+    return guardada[1]
 
 
 COLOR_SECCION = (0.85, 0.30, 0.25)     # la tapa del corte hasta ahora: el color por defecto de «Personalizado»
@@ -128,16 +130,38 @@ def glifo_centro(punto):
     return [("puntos", p, (0.1, 0.1, 0.1), 12), ("puntos", p, (1.0, 0.85, 0.1), 8)]
 
 
-def _desviacion(params, cuerpos, estado, salida):
-    """Mapa de desviación (F10): los valores quedan en `salida["valores"]` para mostrar mínimo, máximo y cursor."""
+def _pares_desviacion(params, cuerpos, estado):
+    """[(id, forma, forma de la referencia, tolerancia)] que el mapa de desviación de `params` pinta."""
     referencia = estado.cuerpos.get(params.get("referencia"))
     tol = float(params.get("tolerancia", 0.1))
+    return [(cid, forma, referencia.forma, tol) for cid, forma in cuerpos.items()
+            if referencia is not None and referencia.forma is not forma]
+
+
+def _mapa_desviacion(forma, referencia, tol):
+    return _con_cache(("desviacion", id(forma), id(referencia), tol), lambda: cm.mapa(forma, referencia, tolerancia=tol),
+                      (forma, referencia))
+
+
+def desviacion_pendiente(params, estado, propiedades=None):
+    """True si `calcular` del mapa de desviación de `params` todavía tiene que medir (de 1 a 2 s con dos placas): quien
+    tiene una ventana lo hace antes con `precalcular_desviacion` en otro hilo (B-1040) y `calcular` ya sale de la caché."""
+    return any(("desviacion", id(f), id(r), tol) not in _cache
+               for _c, f, r, tol in _pares_desviacion(params, _cuerpos(params, estado, propiedades), estado))
+
+
+def precalcular_desviacion(params, estado, propiedades=None):
+    """Mide el mapa de desviación y lo deja en la caché. Sin Qt: se puede correr en otro hilo (casi todo es numpy)."""
+    for _c, f, r, tol in _pares_desviacion(params, _cuerpos(params, estado, propiedades), estado):
+        _mapa_desviacion(f, r, tol)
+
+
+def _desviacion(params, cuerpos, estado, salida):
+    """Mapa de desviación (F10): los valores quedan en `salida["valores"]` para mostrar mínimo, máximo y cursor."""
+    tol = float(params.get("tolerancia", 0.1))
     salida["valores"] = {}
-    for cid, forma in cuerpos.items():
-        if referencia is None or referencia.forma is forma:
-            continue
-        v, n, valores = _con_cache(("desviacion", id(forma), id(referencia.forma), tol),
-                                   lambda f=forma, r=referencia.forma: cm.mapa(f, r, tolerancia=tol), (forma, referencia.forma))
+    for cid, forma, referencia, _tol in _pares_desviacion(params, cuerpos, estado):
+        v, n, valores = _mapa_desviacion(forma, referencia, tol)
         salida["mallas"][cid] = (np.asarray(v, np.float32), np.asarray(n, np.float32),
                                  np.asarray(cm.colores(valores, tol), np.float32))
         salida["valores"][cid] = (v, valores)

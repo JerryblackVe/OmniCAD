@@ -3,6 +3,7 @@
 con clics en el visor, se teclea la tolerancia, se mira el color, la escala, el mínimo y el máximo, se pasa el cursor por el
 agujero corrido y se lee su valor, se acepta, se reabre desde el análisis guardado y se prueba en una ventana chica."""
 import sys
+import time
 
 import arnes as A
 import numpy as np
@@ -56,6 +57,18 @@ def mover(w, pos):
                                           Qt.NoModifier))
 
 
+def esperar_mapa(tope_ms=30000):
+    """B-1040: el mapa se mide en otro hilo (la ventana sigue respondiendo): se espera a que termine y a que la tarjeta lo pinte."""
+    comando, t = p.comando, 0
+    A.esperar(300)
+    while t < tope_ms and (p._t_previa.isActive() or (comando._hilo is not None and comando._hilo.is_alive())
+                           or "Calculando" in p.mensaje.text()):
+        time.sleep(0.05)         # no QTest.qWait: su bucle ocupado le quita el GIL al hilo que mide
+        QApplication.processEvents()
+        t += 50
+    A.esperar(200)
+
+
 from omnicad.ui import cinta  # noqa: E402
 
 A.reg(AR, "el botón está en INSPECCIONAR de la cinta", any("mapa_desviacion" in str(g) for g in cinta.INSPECCIONAR), "")
@@ -65,7 +78,7 @@ A.reg(AR, "el panel pide cuerpo, referencia y tolerancia",
 A.elegir(p, "cuerpos", A.hit_cuerpo(v, a))
 A.reg(AR, "con solo el cuerpo no pinta nada ni falla", not vis.mallas_analisis, "")
 A.elegir(p, "referencia", A.hit_cuerpo(v, b))
-A.esperar(1500)
+esperar_mapa()
 A.reg(AR, "con los dos elegidos el visor pinta el cuerpo", a in vis.mallas_analisis, str(list(vis.mallas_analisis)))
 A.foto(v, "mapa_desviacion_pintado")
 verde, rojo, azul = contar(1), contar(0), contar(2)
@@ -76,7 +89,7 @@ A.reg(AR, "muestra mínimo y máximo con unidades, de −1 a +1 mm", "Mínimo -1
 
 # tolerancia tecleada, con coma y con unidades; vacío y 0 no rompen
 T.teclear(p, "tolerancia", "2 mm", Qt.Key_Tab)
-A.esperar(1500)
+esperar_mapa()
 rojo2 = contar(0)
 A.reg(AR, "con tolerancia de 2 mm ya nada pasa: el rojo desaparece", rojo2 < rojo * 0.2, f"{rojo} → {rojo2}")
 for malo in ("0 mm", "-1 mm"):
@@ -84,14 +97,14 @@ for malo in ("0 mm", "-1 mm"):
     A.esperar(300)
     A.reg(AR, f"tolerancia «{malo}»: no pinta de nuevo ni se cierra", p.isVisible(), "")
 T.teclear(p, "tolerancia", "0,1 mm", Qt.Key_Tab)
-A.esperar(1500)
+esperar_mapa()
 
 # ✕ en Referencia: el mapa se apaga; al volver a elegirla, vuelve
 p.widgets["referencia"].borrar.click()
 A.esperar(600)
 A.reg(AR, "quitar la referencia apaga el mapa", a not in vis.mallas_analisis, str(list(vis.mallas_analisis)))
 A.elegir(p, "referencia", A.hit_cuerpo(v, b))
-A.esperar(1500)
+esperar_mapa()
 A.reg(AR, "volver a elegirla lo pinta de nuevo", a in vis.mallas_analisis, "")
 
 # valor bajo el cursor: se pasa por la pared del agujero corrido
