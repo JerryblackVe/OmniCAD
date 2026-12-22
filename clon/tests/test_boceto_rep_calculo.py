@@ -572,6 +572,27 @@ def test_h56_el_jacobiano_no_repite_los_residuos():
     assert residuos.call_count == 0
 
 
+# ------------------------------------------------------------ H37 (resto): cotas de ángulo de 0° y de 180°
+@pytest.mark.parametrize("sin_rust", ["0", "1"])
+@pytest.mark.parametrize("largos", [(30, 30), (3000, 10)])
+@pytest.mark.parametrize("angulo", [0, 180])
+def test_h37_una_paralela_repite_la_cota_de_0_o_180(angulo, largos, sin_rust, monkeypatch):
+    """La app no deja crear estas cotas (entre 0 y 180); el núcleo las resuelve y tiene que contarlas bien."""
+    monkeypatch.setenv("OMNICAD_SIN_RUST", sin_rust)
+    d = math.radians(45)
+    b = Boceto()
+    l1, l2 = (b.agregar_linea(p, (p[0] + L * math.cos(a), p[1] + L * math.sin(a)))
+              for p, L, a in (((3, 7), largos[0], d), ((20, -11), largos[1], d + math.radians(angulo + 3))))
+    cota = b.agregar_cota("angulo", [l1, l2], "90")
+    b.cotas[cota].expresion = str(angulo)
+    b.agregar_restriccion("paralela", [l1, l2])
+    valores = {cota: float(angulo)}
+    r = resolver(b, valores)
+    assert r.ok, r.mensaje
+    assert r.gdl == grados_de_libertad(b, valores) == 7
+    assert len(restricciones_redundantes(b, valores)) == 1
+
+
 # ------------------------------------------------------------ H56: las copias de patrón van por la cinta de Rust
 def _con_patrones():
     """Rectángulo con una esquina ya redondeada (paso anterior), patrón circular de un círculo, patrón rectangular de una

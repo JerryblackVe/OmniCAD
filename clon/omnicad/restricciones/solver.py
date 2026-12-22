@@ -201,6 +201,7 @@ class _Sistema:
         self.x0 = np.array(x0, dtype=float)
         self.largos_angulo = []     # B-786: (línea, largo inicial) de las cotas de ángulo
         self.giros = []              # H6: el residuo de cada cota de ángulo, para saber si hay que girar
+        self.planos = []             # H37: (término, residuo) de las cotas de ángulo de 0° o 180° (`_jacobiano_rango`)
         self._extra = []
         self._tramos_tangencia = {}
         self.originales = set()      # curvas con una copia desfasada (`_resolver_grupo` no las mueve si puede evitarlo)
@@ -770,6 +771,8 @@ class _Sistema:
                     return [math.remainder(math.atan2(cruz, punto) - lado * v, math.tau) * escala]     # H6: con signo
                 T.append(f)
                 self.giros.append(f)
+                if math.radians(v) in (0.0, math.pi):
+                    self.planos.append((len(T) - 1, f))
                 self._c(_ANG, self._ol(e[0]) + self._ol(e[1]),
                         (*signos_cuadrante(c.datos.get("cuadrante")), math.radians(v), escala0))
             elif t in ("distancia_h", "distancia_v"):
@@ -1545,7 +1548,15 @@ def _jacobiano_rango(sis, x):
     valor absoluto) queda la de adelante, como antes."""
     h = 1e-5 * max(1.0, float(np.ptp(x)) / 1e4) if len(x) else 1e-5
     adelante, atras = _jacobiano(sis, x, h), _jacobiano(sis, x, -h)
-    return np.where(np.abs(adelante - atras) < 2e-2, (adelante + atras) / 2, adelante)
+    J = np.where(np.abs(adelante - atras) < 2e-2, (adelante + atras) / 2, adelante)
+    for i, f in sis.planos:
+        # En 0° y 180° el residuo sin signo tiene el quiebre justo en la solución y su derivada pierde el signo: una
+        # paralela repetida contaba como otra restricción. Con signo (mismos ceros) es lisa; solo para contar el rango,
+        # al resolver queda como está.
+        fila = sum(len(t(x)) for t in sis.terminos[:i])
+        for j, paso in enumerate(np.eye(len(x)) * h):
+            J[fila, j] = (f(x + paso, lado=1.0)[0] - f(x - paso, lado=1.0)[0]) / (2 * h)
+    return J
 
 
 def _patron(sis, x):
