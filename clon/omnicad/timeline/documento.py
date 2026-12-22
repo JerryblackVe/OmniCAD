@@ -756,10 +756,10 @@ class Documento:
     def aviso_quitados(self):
         """B-1740: el aviso de apertura si hay pasos de un tipo que ya no existe (chapa metálica), o ""."""
         pasos = [o for o in self.operaciones if isinstance(o, OpQuitada)]
-        nombres = [o.nombre for o in pasos][:3]
-        return (f"⚠ OmniCAD ya no tiene {' y '.join(sorted({o.motivo for o in pasos}))}: {', '.join(nombres)}"
-                f"{'…' if len(pasos) > 3 else ''} {'quedan' if len(pasos) > 1 else 'queda'} sin calcular."
-                if pasos else "")
+        if not pasos:
+            return ""
+        cuales = f"{len(pasos)} pasos quedan" if len(pasos) > 1 else f"{pasos[0].nombre} queda"
+        return f"⚠ OmniCAD ya no tiene {' y '.join(sorted({o.motivo for o in pasos}))}: {cuales} sin calcular."
 
     def reemplazar(self, op_id, nueva, revisar_autointersecciones=True, aparte=False):
         """Edita un paso: la nueva versión conserva el id (las referencias siguen valiendo). `aparte`: como en `agregar`."""

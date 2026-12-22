@@ -62,8 +62,25 @@ def test_un_tipo_desconocido_cualquiera_sigue_diciendo_version_mas_nueva(tmp_pat
     with pytest.raises(proyecto.ErrorProyecto, match="versión más nueva"):
         proyecto.abrir(ruta)
 
-def test_el_aviso_con_varios_pasos_nombra_hasta_tres():
+def test_el_aviso_con_varios_pasos_dice_cuantos():
     receta = Documento().a_dict()
     receta["operaciones"] = [{"id": f"op{i}", "tipo": "pestana", "nombre": f"P{i}", "params": {}} for i in range(1, 5)]
-    aviso = "⚠ OmniCAD ya no tiene chapa metálica: P1, P2, P3… quedan sin calcular."
+    aviso = "⚠ OmniCAD ya no tiene chapa metálica: 4 pasos quedan sin calcular."
     assert Documento.desde_dict(receta).aviso_quitados() == aviso
+
+
+def test_el_tooltip_de_un_paso_quitado_no_ofrece_editarlo():
+    from PySide6.QtWidgets import QApplication
+    from omnicad.ui.panel_timeline import PanelTimeline
+
+    _app = QApplication.instance() or QApplication([])
+    receta = Documento().a_dict()
+    receta["operaciones"] = [{"id": "op1", "tipo": "pestana", "nombre": "P1", "params": {}}]
+    receta["marcador"] = 1
+    doc = Documento.desde_dict(receta)
+    doc.agregar(OpPrimitiva("op2", params={"forma": "caja"}))
+    panel = PanelTimeline()
+    panel.actualizar(doc)
+    quitado, caja = (panel.lista.item(i).toolTip() for i in (0, 1))
+    assert "Doble clic" not in quitado and "Clic derecho: más opciones" in quitado
+    assert "Doble clic: editar" in caja

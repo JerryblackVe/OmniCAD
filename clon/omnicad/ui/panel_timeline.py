@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLa
 from shiboken6 import isValid
 
 from ..timeline import aspectos_doc
-from ..timeline.operaciones import OPERACIONES_CUERPO, OpCongelada
+from ..timeline.operaciones import OPERACIONES_CUERPO, OpCongelada, OpQuitada
 from . import temas
 from .iconos import icono
 from .insignias import icono_con_insignia, insignia_de
@@ -349,7 +349,8 @@ class PanelTimeline(QWidget):
                           + (f"<br>{res.mensaje}" if res.mensaje else "")
                           + {"creo": "<br><b>Creó lo que está elegido en la vista</b>",
                              "modifico": "<br><b>Modificó lo que está elegido en la vista</b>"}.get(marca, "")
-                          + "<br><i>Doble clic: editar · clic derecho: más opciones</i>")
+                          + ("<br><i>Clic derecho: más opciones</i>" if isinstance(op, OpQuitada)   # B-1740: no se edita
+                             else "<br><i>Doble clic: editar · clic derecho: más opciones</i>"))
             self.lista.addItem(it)
         if doc.marcador == len(doc.operaciones):
             self._agregar_marcador()
