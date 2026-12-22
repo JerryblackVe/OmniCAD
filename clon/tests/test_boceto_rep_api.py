@@ -762,3 +762,17 @@ def test_h77_una_cota_no_acepta_lo_que_no_es_numero_ni_expresion(valor):
     falla("sketch_from_spec", entities=[{"type": "line", "start": [0, 0], "end": [10, 0]}],
           dimensions=[{"type": "distance", "entities": ["e0"], "value": valor}])
     assert not s.doc.operaciones
+
+
+@pytest.mark.parametrize("herramienta, args", [
+    ("offset_sketch_curves", {"distance": 2, "profile": 0}),
+    ("intersect_curves", {"references": ["XZ", "YZ"]}),
+    ("include_3d_geometry", {"vertices": [[95, -5, 0]]}),
+    ("include_3d_geometry", {"edges": "|Z"}),
+])
+def test_h104_un_boceto_suprimido_dice_que_no_esta_disponible(herramienta, args):
+    ok, falla, _s = _sesion()
+    ok("draw_rectangle", sketch="S", x1=10, y1=10, x2=40, y2=30)
+    ok("create_box", length=10, width=10, height=10, x=100)
+    ok("suppress_feature", feature="S")
+    falla(herramienta, "SKETCH_NOT_FOUND", sketch="S", **args)

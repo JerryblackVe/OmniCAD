@@ -492,7 +492,7 @@ def _agregar_curvas(sesion, sketch, origen, construction, vinculo=True):
     aristas = _aristas(sesion, origen)
 
     def crear(b):
-        plano = boceto_resuelto(sesion, op_boceto(sesion, sketch)).plano
+        plano = boceto_activo(sesion, sketch, derivados=False)[1].plano
         return [b3.agregar_desde_mundo(b, d, plano, construction, {**origen, "index": i} if vinculo else None)
                 for i, d in enumerate(aristas)]
     ids, op, br = _editar(sesion, sketch, crear)
@@ -601,7 +601,7 @@ def include_3d_geometry(sesion, edges: list[str] | str | None = None, faces: lis
     r = _agregar_curvas(sesion, sketch, {"tool": "include_3d", "refs": refs}, construction, link) if refs else {}
     if puntos:
         def crear(b):
-            plano = boceto_resuelto(sesion, op_boceto(sesion, sketch)).plano
+            plano = boceto_activo(sesion, sketch, derivados=False)[1].plano
             ids = [b3.agregar_punto(b, b3.a_boceto(plano, p), unir=False) for p, _ref in puntos]
             for pid, (_p, ref) in zip(ids, puntos, strict=True):
                 if link:                          # H-79: el punto sigue al vértice, como las aristas
@@ -691,7 +691,7 @@ def edit_isoparametric_curve(sesion, curve: int, direction: Literal["u", "v", "b
     aristas = _aristas(sesion, origen)
 
     def rehacer(b):
-        return b3.reemplazar_grupo(b, ids, aristas, boceto_resuelto(sesion, op_boceto(sesion, sketch)).plano, origen)
+        return b3.reemplazar_grupo(b, ids, aristas, boceto_activo(sesion, sketch, derivados=False)[1].plano, origen)
     nuevas, op, br = _editar(sesion, sketch, rehacer)
     return _informe(sesion, op, br, entities=nuevas, replaced=ids)
 

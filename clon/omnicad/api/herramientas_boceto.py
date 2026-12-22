@@ -2676,8 +2676,8 @@ def offset_sketch_curves(sesion, distance: Expr, entity: int | None = None, side
         raise error("INVALID_ARGUMENTS", "Con profile el lado lo da el signo de distance: no pases side_x ni side_y.")
     firma = None
     if profile is not None:
-        op = op_boceto(sesion, sketch)
-        firma = seleccionar_perfiles(boceto_resuelto(sesion, op), op, profile)[0].firma
+        op, br = boceto_activo(sesion, sketch, derivados=False)      # H104: suprimido = SKETCH_NOT_FOUND
+        firma = seleccionar_perfiles(br, op, profile)[0].firma
     if (side_x is None) != (side_y is None):
         raise error("INVALID_ARGUMENTS", "Pasá side_x y side_y juntos, o ninguno de los dos.")
     if direction == "two" and distance2 is None:
