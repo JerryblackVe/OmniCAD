@@ -109,6 +109,37 @@ def test_h61_cada_tarjeta_tiene_su_ayuda(ventana, herramienta):
     assert not ventana.modo_boceto.tarjeta.b_ayuda.isChecked()
 
 
+def _encimados(tarjeta):
+    """Pares de controles a la vista de la tarjeta que se pisan (con la ayuda abierta no puede haber ninguno). Lo que
+    el desplazamiento de la tarjeta deja afuera no cuenta: se recorta por sus padres."""
+    from PySide6.QtCore import QRect
+    from PySide6.QtWidgets import QAbstractButton, QLabel, QLineEdit
+
+    def a_la_vista(w):
+        caja, p = QRect(w.mapTo(tarjeta, w.rect().topLeft()), w.size()), w.parentWidget()
+        while p is not tarjeta:
+            caja = caja.intersected(QRect(p.mapTo(tarjeta, p.rect().topLeft()), p.size()))
+            p = p.parentWidget()
+        return caja
+    cajas = [(w.text(), a_la_vista(w)) for tipo in (QLabel, QAbstractButton, QLineEdit)
+             for w in tarjeta.findChildren(tipo) if w.isVisible() and w.text()]
+    return [(a, b) for i, (a, ra) in enumerate(cajas) for b, rb in cajas[i + 1:] if ra.intersects(rb)]
+
+
+@pytest.mark.parametrize("herramienta", CON_TARJETA)
+def test_h61_con_letra_grande_la_ayuda_abierta_no_encima_nada(letra_grande, herramienta):
+    from PySide6.QtWidgets import QLabel
+    lz = _boceto(letra_grande, "seleccionar", lambda b: b.agregar_circulo((0, 0), 5))
+    lz.seleccion = [c for c in lz.b.curvas if c > 0]
+    tarjeta = _tarjeta(letra_grande, herramienta)
+    tarjeta.b_ayuda.click()
+    _procesar()
+    assert not _encimados(tarjeta)
+    ayuda = next(e for e in tarjeta.findChildren(QLabel) if e.objectName() == "pie_comando" and e.isVisible())
+    assert ayuda.height() >= ayuda.heightForWidth(ayuda.width())
+    tarjeta.b_ayuda.click()
+
+
 # ------------------------------------------------------------ H62: palabras simples
 def test_h62_el_estado_no_habla_de_grados_de_libertad(ventana):
     _boceto(ventana, "seleccionar", lambda b: b.agregar_circulo((5, 5), 3)).resolver()

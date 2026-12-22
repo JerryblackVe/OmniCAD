@@ -39,7 +39,7 @@ from .editor_boceto import (AYUDA_RESTRICCION, DETALLE_RESTRICCION, CAPA_PROYECC
 from . import boceto_plugins, navegador_boceto
 from ..timeline.entidades import aviso_contorno_fuera
 from ..timeline.parametros import ESCALAR, LONGITUD, ErrorExpresion
-from .formulario import armar_ayuda, armar_cabecera, NumeroDecimal, Seccion, recordar_en_experto
+from .formulario import alto_justo, armar_ayuda, armar_cabecera, NumeroDecimal, Seccion, recordar_en_experto
 from .iconos import icono
 from .panel_patron import PanelPatron
 from .panel_transformar import PanelTransformar
@@ -832,6 +832,7 @@ class TarjetaHerramienta(QFrame):
         self.ajustar()
 
     def ajustar(self):
+        alto_justo(self, self.resultado, self.mensaje)
         for layout in (self.form_contexto, self.layout()):       # la lista de referencias acaba de cambiar de alto
             layout.invalidate()
             layout.activate()

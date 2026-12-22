@@ -294,11 +294,20 @@ def armar_ayuda(tarjeta):
 
     def alternar(abierta):
         texto.setVisible(abierta)
+        alto_justo(tarjeta, texto)
         tarjeta.ajustar()
         if hasattr(tarjeta.parentWidget(), "reubicar"):
             tarjeta.parentWidget().reubicar()
     boton.toggled.connect(alternar)
     return boton, texto
+
+
+def alto_justo(tarjeta, *etiquetas):
+    """Un texto en varios renglones y con tope de ancho declara menos alto del que ocupa en una tarjeta más ancha: sin
+    fijarlo, el layout encima lo de abajo (se ve con letra grande)."""
+    for e in etiquetas:
+        if not e.isHidden():
+            e.setFixedHeight(e.heightForWidth(min(e.maximumWidth(), tarjeta.width())))
 
 
 def sin_cortar(filas):
