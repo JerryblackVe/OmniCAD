@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-22 · SOLIDO-11 (B-1804).** Reconocer funciones rearmaba el mapa arista→caras por cada arista y repetía tras un intento deshecho. Receta del cazador 403→76 s. `test_sol24_reconocer_funciones.py::test_b1804_*`.
 - **2026-12-22 · Boceto H8/H9.** La cota de ancho de la ranura de arco va en la tapa; con una figura a medias las letras van a la medida. `test_boceto_reparacion.py::test_h8_*` y `test_h9_*`; ruff OK.
 - **2026-12-22 · Tanda 9.** `item/TANDA-9`: CAZA-SOL, SOLIDO-9, RESTO-10, SOLIDO-8, MODIFICAR-8 y RESTO-9. Cerradas B-1800 a B-1802; alta B-1690 (repro por API). B-1803, B-1804 y B-1072 siguen. Tras Windows: aviso B-1740 corregido y mensajes a 1 renglón. Sin SDK-1223.
 - **2026-12-22 · Traspaso OmniCAD · Chat maestro (a Opus, lo pidió Gerardo).** main = `oracle main`; nada en GitHub desde el 19/12.

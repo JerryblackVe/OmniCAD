@@ -221,9 +221,11 @@ def rebuild_features(sesion, body: str | None = None,
                 sesion.avisar("El cuerpo no es un prisma ni una revolución: no hay una función que rehacer.")
             return {"body": cuerpo.id, "rebuilt": rehechas, "not_rebuilt": no_rehechas,
                     "summary": {t: sum(g["type"] == t for g in rehechas) for t in _REHACIBLES}}
+    forma = None
     while len(vistas) < max_features:
         cuerpo = sesion.cuerpo(cuerpo.id)
-        r = _reconocer(cuerpo, types, _POR_DEFECTO)
+        if forma is None or not cuerpo.forma.IsSame(forma):   # un intento deshecho deja el cuerpo igual (B-1804)
+            forma, r = cuerpo.forma, _reconocer(cuerpo, types, _POR_DEFECTO)
         pendientes = [f for f in r["features"] if _clave(f) not in vistas]
         if not pendientes:
             break

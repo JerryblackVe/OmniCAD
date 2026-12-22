@@ -4,6 +4,5 @@
   "geometria|create_lip_groove|no_manifold": "B-910",
   "geometria|shell_mesh|invalido": "B-802",
   "mover|create_organic_voronoi|volumen_cambia": "B-1803",
-  "mover|create_lattice_infill|volumen_cambia": "B-1803",
-  "proceso|rebuild_features|colgado": "B-1804"
+  "mover|create_lattice_infill|volumen_cambia": "B-1803"
 }
