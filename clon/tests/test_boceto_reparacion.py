@@ -1179,3 +1179,22 @@ def test_h18_por_api_dice_que_quito_la_simetria(herramienta):
     assert largos() == pytest.approx([50 if herramienta == "extend_sketch_curve" else 15, 35])
     ok("undo")
     assert largos() == pytest.approx([35, 35])
+
+
+@pytest.mark.parametrize("modo", ["ajuste", "control"])
+@pytest.mark.parametrize("donde", [0.02, 0.98], ids=["tras la costura", "antes de la costura"])
+def test_h5_la_vista_previa_resalta_justo_lo_que_se_va_a_quitar(ventana, modo, donde):
+    b, s, original = _cerrada(modo, ((-20, 3), (20, 3)) if donde > 0.5 else ((-20, -3), (20, -3)))
+    ventana._iniciar_boceto(b, PLANO, {"op": None, "plano": "XY", "marco": None})
+    lz = ventana.modo_boceto.lienzo
+    lz.resolver()
+    lz.set_herramienta("recortar")
+    clic = _en(original, donde)
+    previa = lz._tramo_a_recortar(lz.a_px(*clic))
+    lz.agregar_pick(s, clic)
+    (queda,) = _piezas(lz.b)
+    puntas = [_en(queda, 0.0), _en(queda, 1.0)]
+    assert _desvio(previa, [original]) < 1e-9                                       # sobre la curva, sin extrapolar
+    assert sorted(previa[::len(previa) - 1]) == [pytest.approx(q, abs=1e-6) for q in sorted(puntas)]     # de corte a corte
+    assert all(_desvio([q], [queda]) > 1e-6 for q in previa[1:-1])                  # y nada de lo que queda
+
