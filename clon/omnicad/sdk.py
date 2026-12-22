@@ -35,7 +35,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, MallaDeCa
                         rayo_contra_cuerpos, silueta, simplificar_trazo)
 
 VERSION_API = 2
-VERSION_SDK = "1.87"
+VERSION_SDK = "1.88"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -497,6 +497,7 @@ CAPACIDADES = {
     "valor_inicial_de_preferencia": "1.84", "rayo_con_normal": "1.85",
     "botones_de_texto_y_muestras": "1.85", "guardar_preferencias_propias": "1.85",
     "repetible_con_seleccion": "1.86", "asa_ancla_calculada": "1.87",
+    "geo_muestrear_cara": "1.88", "geo_compuesto": "1.88",
 }
 
 
@@ -2821,8 +2822,9 @@ def _temas_ui():
 # timeline y api importan este módulo.
 _GEO = ("caja", "cilindro", "extruir", "cortar_varias", "unir_todos", "trasladar", "volumen", "centro_masa",
         "es_valida", "longitud", "caja_envolvente", "booleano", "desfasar_cara", "solevar",
-        "texto_a_caras", "rotar", "transformar")
-_GEO_SDK = ("cara_plana", "chaflan", "empalme", "largo_ruta", "punto_en_ruta", "dividir_cuerpo", "mapa_de_cara")     # P-501 · viven en sdk_geo.py
+        "texto_a_caras", "rotar", "transformar", "compuesto")
+_GEO_SDK = ("cara_plana", "chaflan", "empalme", "largo_ruta", "punto_en_ruta", "dividir_cuerpo", "mapa_de_cara",
+            "muestrear_cara")     # P-501 · viven en sdk_geo.py
 _PUBLICOS = {
     "Operacion": "timeline.operaciones", "ErrorOperacion": "timeline.operaciones",
     "aplicar_resultado": "timeline.operaciones", "dependencias_de": "timeline.entidades",

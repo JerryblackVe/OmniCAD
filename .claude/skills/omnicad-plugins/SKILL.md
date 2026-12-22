@@ -73,7 +73,7 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    `trazo.enganchar(punto)`; `persistente` False es solo visual (`sdk_minimo="1.19"`; README de plugins ›
    «Enganches»; ejemplo `13_enganches`). Desde la API, el parámetro `snap` (mm) engancha los puntos.
    Cámara: `sdk.llamar` con `get_camera`, `get_cursor_ray`, `fit_view` y `look_at_face` (`sdk_minimo="1.21"`;
-   README de plugins › «Cámara y navegación»; ejemplo `14_camara`). Dibujar sobre una cara curva: `sdk.geo.mapa_de_cara` la pasa a una hoja plana (cilindro y cono 1.78; esfera y forma libre 1.83; README › «Lo que existe y está escondido»).
+   README de plugins › «Cámara y navegación»; ejemplo `14_camara`). Leer una cara libre: `sdk.geo.muestrear_cara(cara, punto)` (punto, normal, derivadas, ¿dentro?) y juntar herramientas con `sdk.geo.compuesto` para UNA booleana (1.88). Dibujar sobre una cara curva: `sdk.geo.mapa_de_cara` la pasa a una hoja plana (cilindro y cono 1.78; esfera y forma libre 1.83; README › «Lo que existe y está escondido»).
    Mouse y teclado propios en la vista y el boceto: eventos `puntero` y `tecla` (devuelven `True` para quedarse con el gesto; Esc manda `cancelar`; `sdk_minimo="1.22"`; ejemplo `15_arrastre`). Se prueban con `send_plugin_input`.
    Tarjeta con más de 5 campos: `"paso": "Nombre"` en cada campo (5 a la vista por paso, hasta 4 pasos y 15 campos por paso) y `siguiente=OtraClase` en `plugin.comando` abre otra tarjeta al aceptar (`sdk_minimo="1.55"`; manifiesto: `step` y `next`; README › «Tarjetas con pasos»; ejemplo `pasos`). `describe_plugin_card(command="...")` dice sus pasos y su `next`.
    Asas armadas por el plugin (`sdk.AsaPropia`, varias por campo), asas de boceto (`asas=(sdk.AsaBoceto(…),)`),
