@@ -3,6 +3,8 @@
 - **2026-12-22 · Boceto P1.** H21, H22, H126, H26, H27, H43 y H9: el editor no se traba ni pierde lo escrito. `test_boceto_rep_pantalla.py`.
 - **2026-12-22 · Boceto C1.** H20, H32 a H35 en restricciones/; 1534 resultados de boceto sin cambios (informado por la sesión). `test_boceto_rep_calculo.py`.
 - **2026-12-22 · SOLIDO-11 (B-1804).** Reconocer funciones rearmaba el mapa arista→caras por cada arista y repetía tras un intento deshecho. Receta del cazador 403→76 s. `test_sol24_reconocer_funciones.py::test_b1804_*`.
+- **2026-12-22 · Traspaso SOLIDO-11 y 12.** `item/SOLIDO-11` (B-1804) e `item/SOLIDO-12` (B-1803) desde main 2a56f264, sin push; al unirlas chocan `bugs.md`, `conocidos.json`, Registro y CHANGELOG. Falta Windows.
+- **2026-12-22 · SOLIDO-12 (B-1803).** Celosía calculada en el origen y sorteo sobre triángulos fijos. `test_celosias.py::test_b1803_*`; cambia una vez el reparto de las celdas guardadas.
 - **2026-12-22 · Boceto H8/H9.** La cota de ancho de la ranura de arco va en la tapa; con una figura a medias las letras van a la medida. `test_boceto_reparacion.py::test_h8_*` y `test_h9_*`; ruff OK.
 - **2026-12-22 · Traspaso SOLIDO-10 a 12.** `item/SOLIDO-10` cerrado (B-986, B-989). Faltan SOLIDO-11 (B-1804) y SOLIDO-12 (B-1803, caso en `corpus_caza`). Arial: core fonts + cabextract en scratchpad, `OMNICAD_FUENTES`. Rojos previos: B-1673, B-1810, B-1860.
 - **2026-12-22 · SOLIDO-10.** B-986: booleanas de la banda con fuzzy 1e-5 (extremo a 5e-7 mm de la pared). B-989: `sin_perder_validez` y tolerancias de la huella en 1e-12. `test_b986_aleta.py`, `test_b503_arroba.py` (Arial 2.82 de core fonts en scratchpad). Alta P-581.
@@ -3035,6 +3037,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-22] El teselador de OpenCascade desempata diagonales y orden según el ruido de las coordenadas: nada aleatorio puede depender del índice de un triángulo sin fijarlo antes. · Evidencia: `test_celosias.py::test_b1803_*`.
 - [2026-12-22] Un test salteado en el servidor no es verde: los que piden Arial o Windows se corren en la PC antes de integrar. · Evidencia: test_texto_curva y test_texto_vectores en rojo tras BOCETO-REP-2 (ed6c49de).
 - [2026-12-22] Cambio de teselado: comparar captura antes/después al 100 % antes de integrar; contar triángulos no ve el moteado. · Evidencia: B-1610, `b1610_antes_vs_ahora_100.png`.
 - [2026-12-22] Para medir «antes» en la ventana, correr la copia de `git archive` con `OMNICAD_CODIGO`: un monkeypatch no llega al proceso aparte y la comparación da idéntica. · Evidencia: `evidencias/reportes_pc/2026-12-22_tanda7/b1610.py`.

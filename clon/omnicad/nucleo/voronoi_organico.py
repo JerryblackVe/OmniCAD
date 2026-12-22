@@ -21,9 +21,46 @@ _BLOQUE = 4
 _TOPE_MUESTRAS = 400_000
 
 
+def _triangulos_fijos(m):
+    """Los triángulos de `m` en un orden y con unas diagonales que dependen solo de sus vértices. El teselador desempata
+    los cuadriláteros inscriptos en un círculo según el ruido de las coordenadas: la misma pieza movida daba otras
+    diagonales y, sorteadas sobre ellas, otras celdas (B-1803)."""
+    orden = np.lexsort(np.round(m.vertices, 6).T[::-1])
+    rango = np.empty(len(orden), np.int64)
+    rango[orden] = np.arange(len(orden))
+    v = m.vertices[orden]
+    p, caras, grupo = v.tolist(), rango[m.caras].tolist(), m.grupos.tolist()
+    lados = {(f[i - 1], f[i]): k for k, f in enumerate(caras) for i in range(3)}
+
+    def angulo(c, a, b):
+        u, w = [x - y for x, y in zip(p[a], p[c], strict=True)], [x - y for x, y in zip(p[b], p[c], strict=True)]
+        cruz = (u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0])
+        return math.atan2(math.hypot(*cruz), sum(x * y for x, y in zip(u, w, strict=True)))
+
+    pila = [e for e in lados if e[0] < e[1]]
+    while pila:                       # cada vuelta de diagonal baja la suma de sus vértices menores: termina
+        a, b = pila.pop()
+        i, j = lados.get((a, b)), lados.get((b, a))
+        if i is None or j is None or grupo[i] != grupo[j]:
+            continue
+        c, d = sum(caras[i]) - a - b, sum(caras[j]) - a - b
+        if min(c, d) > a or c == d or (c, d) in lados or (d, c) in lados:
+            continue
+        if abs(angulo(c, a, b) + angulo(d, a, b) - math.pi) > 1e-6:
+            continue
+        del lados[a, b], lados[b, a]
+        caras[i], caras[j] = [a, d, c], [d, b, c]
+        for k in (i, j):
+            lados.update({(caras[k][n - 1], caras[k][n]): k for n in range(3)})
+        pila += [tuple(sorted(e)) for e in ((a, d), (d, b), (b, c), (c, a))]
+    c = np.array(caras, np.int64)
+    c = np.take_along_axis(c, (c.argmin(1)[:, None] + np.arange(3)) % 3, 1)       # el menor primero, sin dar vuelta
+    return v[c[np.lexsort(c.T[::-1])]]
+
+
 def _muestras(m, paso, rng):
     """Puntos al azar sobre la malla (densidad 1/paso²) con la normal de cada uno."""
-    t = m.triangulos()
+    t = _triangulos_fijos(m)
     n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
     areas = np.linalg.norm(n, axis=1) / 2
     cuantas = int(min(_TOPE_MUESTRAS, max(1000, areas.sum() / paso**2)))

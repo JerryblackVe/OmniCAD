@@ -4,6 +4,7 @@ No equivale a un único comando de Fusion: su extensión de retícula ofrece par
 solidez en vez de paredes en mm. Acá, las distancias negativas indican material. Sin Qt ni timeline.
 """
 import math
+from functools import wraps
 
 import numpy as np
 
@@ -218,6 +219,24 @@ def _una_pieza(sol, suavidad, avisar):
     return Malla(salida.vert_properties[:, :3], salida.tri_verts)
 
 
+def _desde_el_origen(relleno):
+    """Calcula con la pieza en el origen y devuelve la malla a su lugar. El teselador de OpenCascade desempata según las
+    coordenadas absolutas: la misma pieza movida daba otros triángulos y, sorteadas sobre ellos, otras celdas (B-1803)."""
+    @wraps(relleno)
+    def en_el_origen(forma, *args, puntos=None, **kwargs):
+        if not geo.solidos(forma):
+            return relleno(forma, *args, puntos=puntos, **kwargs)       # la función misma lo rechaza con su mensaje
+        from .malla import Malla
+
+        origen = np.array(geo.caja_envolvente(forma)[0])
+        if puntos is not None and np.shape(puntos)[1:] == (3,):      # mal formados: los rechaza la función
+            puntos = np.asarray(puntos, float) - origen
+        m = relleno(geo.trasladar(forma, -origen), *args, puntos=puntos, **kwargs)
+        return Malla(m.vertices + origen, m.caras, m.grupos)
+    return en_el_origen
+
+
+@_desde_el_origen
 def relleno_celosia(forma, patron="gyroid", celda=10., espesor=1.2, piel=0., *, tipo="lamina", suavidad=0.,
                     espesor_min=0.8, semilla=42, puntos_delaunay=PUNTOS_DELAUNAY, amplitud=1.5, onda=20.,
                     densidad=30., angulos=(90., 90., 90.), cantidad=5, puntos=None, regularidad=65.,

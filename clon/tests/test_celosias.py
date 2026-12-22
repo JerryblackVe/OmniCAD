@@ -8,6 +8,7 @@ from manifold3d import Error, Manifold, Mesh64
 
 from omnicad.nucleo import celosias
 from omnicad.nucleo import geometria as geo
+from omnicad.nucleo import malla as ml
 
 
 def _manifold(malla):
@@ -239,3 +240,36 @@ def test_voronoi_guardado_por_040_se_reedita_con_el_mismo_tipo_e_ids():
     assert geo.volumen(despues) == pytest.approx(geo.volumen(antes), rel=1e-8)
     doc.reemplazar(viejo.id, comando.construir({**v, "espesor": "1 mm"}, ctx))
     assert geo.volumen(doc.estado_final.cuerpos[cid].forma) > geo.volumen(antes)
+
+
+@pytest.mark.parametrize("patron", ["voronoi_organico", "gyroid"])
+def test_b1803_mover_la_pieza_no_cambia_la_celosia(patron):
+    """Cilindro: su teselado redondeado elige otras diagonales según dónde está la pieza."""
+    a = geo.cilindro(10, 15)
+    d = np.array([13.7, -7.3, 5.1])
+    antes, despues = (celosias.relleno_celosia(f, patron, celdas=30, celda=8) for f in (a, geo.trasladar(a, d)))
+    assert len(despues.caras) == len(antes.caras)
+    np.testing.assert_allclose(despues.vertices - d, antes.vertices, atol=1e-6)
+
+
+def test_b1803_los_puntos_a_mano_se_mueven_con_la_pieza(cubo):
+    d = np.array([100.0, -40.0, 7.0])
+    puntos = np.array([[10, 10, 10], [30, 12, 15], [15, 30, 25], [28, 27, 8], [20, 20, 30]], float)
+    lo = np.array(geo.caja_envolvente(cubo)[0])
+    antes = celosias.relleno_celosia(cubo, "voronoi", espesor=3, puntos=lo + puntos)
+    despues = celosias.relleno_celosia(geo.trasladar(cubo, d), "voronoi", espesor=3, puntos=lo + puntos + d)
+    assert despues.volumen() == pytest.approx(antes.volumen(), rel=1e-6)
+    np.testing.assert_allclose(np.ptp(despues.vertices, axis=0), np.ptp(antes.vertices, axis=0), atol=1e-6)
+    np.testing.assert_allclose(despues.vertices.min(0) - antes.vertices.min(0), d, atol=1e-6)
+    with pytest.raises(geo.ErrorGeometria):                                # vacía: el aviso de siempre, no uno de numpy
+        celosias.relleno_celosia(cubo, "voronoi", espesor=3, puntos=[])
+
+
+def test_b1803_el_sorteo_no_depende_del_orden_ni_de_la_diagonal_del_teselador():
+    from omnicad.nucleo.voronoi_organico import _triangulos_fijos
+
+    cuadrado = [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]]
+    una = ml.Malla(cuadrado, [[0, 1, 2], [0, 2, 3]])
+    otra = ml.Malla(cuadrado, [[3, 1, 2], [1, 3, 0]])          # la otra diagonal, en otro orden
+    np.testing.assert_array_equal(_triangulos_fijos(una), _triangulos_fijos(otra))
+    np.testing.assert_allclose(np.cross(*np.diff(_triangulos_fijos(otra), axis=1).transpose(1, 0, 2))[:, 2], 2)
