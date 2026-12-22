@@ -866,3 +866,17 @@ def test_h76_archivo_con_una_curva_sin_su_punto():
     assert list(leido.curvas) == [otra]
     assert leido.tomar_avisos() == ["Curvas sin punto en el archivo, descartadas: 1."]
     assert resolver(leido, {}).ok and len(leido.geometria()) == 1
+
+
+# ------------------------------------------------------------ H96: manijas al cortar o alargar
+@pytest.mark.parametrize("punto", [1, 3])
+@pytest.mark.parametrize("comando", ["recortar", "partir", "alargar"])
+def test_h96_cortar_o_alargar_una_spline_se_lleva_sus_manijas(comando, punto):
+    b = Boceto()
+    spline = b.agregar_spline([(0, 0), (20, 10), (40, 0), (60, 10)])
+    b.activar_manija(spline, b.curvas[spline].pts[punto])
+    bordes = {b.agregar_linea((30, -30), (30, 30)), b.agregar_linea((80, -30), (80, 40))}
+    getattr(b, comando)(spline, (60, 10) if comando == "alargar" else (50, 5))
+    assert {k for k, c in b.curvas.items() if c.tipo == "linea"} == bordes
+    assert set(b.puntos) == {p for c in b.curvas.values() for p in c.puntos()}
+    assert resolver(b, {}).ok
