@@ -2098,15 +2098,12 @@ def _validar_condicion(donde, condicion, anteriores, extra="visible_si"):
                              "valores posibles de ese campo}")
 
 
-def _validar_iconos_opciones(donde, opciones, iconos, extras):
+def _validar_iconos_opciones(donde, opciones, iconos):
     """SDK 1.41, «iconos» de un campo «opciones»: un ícono (nombre o PNG) por cada opción; se ve como un mosaico."""
     if not (isinstance(iconos, dict) and set(iconos) == set(opciones) and all(map(_icono_valido, iconos.values()))):
         raise ValueError(f"{donde}: «iconos» da un ícono (un nombre o un PNG cuadrado de hasta 128 px) para cada opción")
     if len(opciones) > _TOPE_MOSAICO:
         raise ValueError(f"{donde}: con «iconos» las opciones son hasta {_TOPE_MOSAICO} (si no, usá texto)")
-    por_fila = extras.get("por_fila", 6)
-    if type(por_fila) is not int or not _POR_FILA[0] <= por_fila <= _POR_FILA[1]:
-        raise ValueError(f"{donde}: «por_fila» es un entero de {_POR_FILA[0]} a {_POR_FILA[1]} (íconos por fila del mosaico)")
 
 
 def _validar_selector(donde, tipo, extras):
@@ -2230,7 +2227,10 @@ def _validar_campo(clase, campo, anteriores=()):
         valido = (isinstance(opciones, dict) and opciones and defecto in opciones
                   and all(isinstance(k, str) and isinstance(t, str) and t.strip() for k, t in opciones.items()))
         if valido and "iconos" in extras:
-            _validar_iconos_opciones(donde, opciones, extras["iconos"], extras)
+            _validar_iconos_opciones(donde, opciones, extras["iconos"])
+        por_fila = extras.get("por_fila", 6)      # SDK 1.80 (mosaico) y 1.85 (botones con nombre)
+        if type(por_fila) is not int or not _POR_FILA[0] <= por_fila <= _POR_FILA[1]:
+            raise ValueError(f"{donde}: «por_fila» es un entero de {_POR_FILA[0]} a {_POR_FILA[1]} (opciones por fila)")
     elif tipo == "casilla":
         valido = type(defecto) is bool
     elif tipo == "color":

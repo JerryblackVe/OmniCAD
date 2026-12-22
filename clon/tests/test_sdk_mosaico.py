@@ -157,9 +157,11 @@ def test_por_fila_mal_dado_se_rechaza(por_fila):
         sdk._validar_campo(_Falsa, _campo(iconos=dict.fromkeys(OPCIONES, "caja"), por_fila=por_fila))
 
 
-def test_por_fila_sin_iconos_se_rechaza():
-    with pytest.raises(ValueError, match="«por_fila» solo vale en un campo «opciones» con «iconos»"):
-        sdk._validar_campo(_Falsa, _campo(por_fila=4))
+def test_por_fila_sin_iconos_son_botones_con_nombre():
+    assert sdk._validar_campo(_Falsa, _campo(por_fila=4)) == "forma"      # SDK 1.85
+    for mal in (0, 13, "4"):
+        with pytest.raises(ValueError, match="«por_fila» es un entero de 2 a 12"):
+            sdk._validar_campo(_Falsa, _campo(por_fila=mal))
 
 
 def _tarjeta_con(ventana, monkeypatch, **extras):
