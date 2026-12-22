@@ -119,6 +119,7 @@ def test_muerto_el_padre_el_hijo_termina_en_plena_tarea(tmp_path, camino, tarea)
     marca = tmp_path / "hijo.pid"
     entorno = dict(os.environ, PYTHONPATH=os.pathsep.join((str(tmp_path), str(CLON))), TMPDIR=str(tmp_path),
                    TEMP=str(tmp_path), TMP=str(tmp_path))     # lo que el padre muerto no borra queda acá
+    entorno.pop("OMNICAD_PREVIA_EN_VENTANA", None)     # conftest la pone en Windows y apaga el trabajador
     if camino == "ayudante":
         entorno["PRUEBA_MARCA"] = str(marca)
     real = hijo = None
