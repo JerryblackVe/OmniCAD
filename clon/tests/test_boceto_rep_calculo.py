@@ -770,3 +770,28 @@ def test_b1686_copiar_una_elipse_con_desfase_elipse(espejo):
         assert b.coords(c.centro) == pytest.approx(centro, abs=1e-6)
         assert _c5_semiejes(b)[c.id] == pytest.approx((a, menor), abs=1e-6)
     assert sorted(_c5_semiejes(b).values())[1:3] == [pytest.approx((20, 10), abs=1e-6), pytest.approx((23, 13), abs=1e-6)]
+
+
+# ------------------------------------------------------------ B-1680: espejar un objeto vectorial con un desfase adentro
+@pytest.mark.parametrize("copia", [False, True])
+@pytest.mark.parametrize("espejo", ["horizontal", "vertical"])
+def test_b1680_espejar_un_objeto_con_desfase_no_descoloca_la_copia(espejo, copia):
+    s = _c5_boceto()
+    _c5(s, "draw_spline", points=[[10, 0], [30, 15], [50, -5], [70, 5]])
+    madre, = _c5_resuelto(s).curvas
+    _c5(s, "offset_sketch_curves", entity=madre, distance=4.5)
+    ids = list(_c5_resuelto(s).curvas)
+    _c5(s, "create_vector_object", entities=ids)
+    cajas = [objetos.caja(_c5_resuelto(s), [i]) for i in ids]
+    x0, y0, x1, y1 = objetos.caja(_c5_resuelto(s), ids)
+    _c5(s, "transform_sketch", entities=ids, mirror=espejo, copy=copia)
+    b = _c5_resuelto(s)
+    nuevas = [i for i in b.curvas if i not in ids] if copia else ids
+    for curva, (a0, c0, a1, c1) in zip(nuevas, cajas, strict=True):
+        esperada = ((x0 + x1 - a1, c0, x0 + x1 - a0, c1) if espejo == "horizontal"
+                    else (a0, y0 + y1 - c1, a1, y0 + y1 - c0))
+        assert objetos.caja(b, [curva]) == pytest.approx(esperada, abs=0.05)
+    for cota in b.cotas.values():
+        assert b.medir(cota) == pytest.approx(4.5, abs=0.05)
+        (a, c) = b.segmento_cota(cota)
+        assert math.dist(a, c) == pytest.approx(4.5, abs=0.05)
