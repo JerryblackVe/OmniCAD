@@ -466,3 +466,51 @@ def test_h9_un_nombre_que_no_existe_avisa_y_la_figura_sigue(ventana, herramienta
     assert lz.entrada is not None and caja is lz.entrada.campos[0] and caja.styleSheet()
     assert avisos and "\n" not in avisos[-1] and len(avisos[-1]) <= 60, avisos
     assert len(lz.clics) == clics and not lz.b.curvas
+
+
+# ------------------------------------------------------------ H9, cierre: un solo Esc cierra la caja y cancela la figura
+def _esc(v):
+    """Como el teclado de verdad: a la ventana, y Qt decide qué control recibe la tecla."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    QTest.keyClick(v.windowHandle(), Qt.Key_Escape)
+
+
+@pytest.mark.parametrize("herramienta,clics", _CAJA_VIVA)
+def test_h9_con_algo_escrito_un_solo_esc_cancela_la_figura(ventana, herramienta, clics):
+    lz = _dibujando(ventana, herramienta, clics)
+    base._teclado(ventana, "7")
+    assert lz.entrada is not None
+    _esc(ventana)
+    base._sigue_dibujando(ventana, lz, herramienta)
+    assert lz.entrada is None and lz.clics == [] and not lz.b.curvas and not lz._bloqueos
+
+
+def test_h9_un_solo_esc_en_una_cadena_conserva_lo_dibujado(ventana):
+    lz = _boceto(ventana, "linea")
+    for p in ((-30, -10), (20, -10), (5, 20)):
+        _clic(lz, *p)
+    lz.setFocus()
+    base._teclado(ventana, "7")
+    _esc(ventana)
+    assert lz.entrada is None and lz.clics == [] and len(lz.b.curvas) == 2 and lz.herramienta == "linea"
+
+
+@pytest.mark.parametrize("caso", ("empalme", "chaflan", "chaflan_dist_angulo", "chaflan_dos_dist"))
+def test_h9_un_solo_esc_en_empalme_y_chaflan_suelta_las_lineas(ventana, caso):
+    lz = _con_caja(ventana, caso)
+    _escribir(lz, "7")
+    lz.entrada.campos[0].setFocus()
+    _esc(ventana)
+    assert lz.entrada is None and lz.picks == [] and lz.herramienta == caso and len(lz.b.curvas) == 4
+
+
+def test_h9_un_solo_esc_en_el_circulo_de_2_tangentes_suelta_las_lineas(ventana):
+    lz = _boceto(ventana, "circulo_2t", _rectangulo)
+    _clic(lz, 0, -20)
+    _clic(lz, -30, 0)
+    lz.setFocus()
+    base._teclado(ventana, "7")
+    assert lz.entrada is not None and len(lz.picks) == 2
+    _esc(ventana)
+    assert lz.entrada is None and lz.picks == [] and len(lz.b.curvas) == 4

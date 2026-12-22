@@ -82,11 +82,11 @@ class LienzoCotasMixin:
         self.entrada.abrir(pos)
 
     def _cancelar_entrada(self):
-        """Esc o ✕ en la barra de valores. B-654: en el Desfase un solo Esc sale del comando, como Fusion."""
+        """Esc o ✕ en la barra de valores: un solo Esc cierra la barra y suelta lo que estaba a medias (H9, H21).
+        B-654: en el Desfase además sale del comando, como Fusion."""
         salir = self.herramienta == "desfase"
         self._cerrar_entrada()
-        if self.herramienta == "cota":             # H21: Esc suelta lo elegido; el mismo círculo se puede volver a acotar
-            self.picks, self._esperando_ubicacion = [], False
+        self.picks, self.picks_xy, self._esperando_ubicacion = [], [], False
         if salir:
             self.set_herramienta("seleccionar")
 
@@ -552,7 +552,7 @@ class LienzoCotasMixin:
         ed.tab_externo = True
         ed.aceptado.connect(lambda v: self._fin_edicion_viva(v[0], confirmar=True))
         ed.tabulado.connect(lambda texto, paso: self._fin_edicion_viva(texto, paso=paso))
-        ed.cancelado.connect(self._cerrar_entrada)
+        ed.cancelado.connect(self.cancelar)          # H9: un solo Esc cierra la caja y cancela la figura a medias
         ed.campos[0].textChanged.connect(lambda _t: self.update())
         esquina = caja.topLeft() if caja is not None else self._pos_cursor + QPointF(14, 10)
         ed.move(int(esquina.x()), int(esquina.y()) - 3)
