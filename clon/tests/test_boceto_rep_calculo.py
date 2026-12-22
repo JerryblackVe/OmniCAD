@@ -13,6 +13,7 @@ import pytest
 from omnicad import api, nativo
 from omnicad.nucleo import geometria as geo
 from omnicad.restricciones import Boceto, auto_restringir, boceto3d, objetos, resolver, solver
+from omnicad.restricciones.boceto_geometria import dominio, evaluar_primitiva, mas_cercano
 from omnicad.restricciones.solver import grados_de_libertad, restricciones_redundantes
 from omnicad.restricciones.boceto import ErrorBoceto, Linea, Texto, intersecciones
 
@@ -1003,3 +1004,64 @@ def test_h76_el_boceto_del_proyecto_avisa_la_curva_descartada():
     op.boceto = Boceto.desde_dict(datos)          # como al abrir el archivo
     s.doc.recalcular()
     assert any("descartadas: 1." in str(r.mensaje) for r in s.doc.resultados)
+
+
+# ------------------------------------------------------------ Desfase de un objeto vectorial movido (familia de B-1680)
+_MADRES = {"spline": ("draw_spline", {"points": [[10, 0], [30, 15], [50, -5], [70, 5]]}),
+           "rectangulo": ("draw_rectangle", {"x1": 10, "y1": 5, "x2": 50, "y2": 25}),
+           "circulo": ("draw_circle", {"radius": 8, "center_x": 5, "center_y": 5}),
+           "linea": ("draw_line", {"start_x": 10, "start_y": 5, "end_x": 40, "end_y": 5})}
+
+
+def _objeto_movido(madre, transformacion):
+    s = _c5_boceto()
+    nombre, args = _MADRES[madre]
+    _c5(s, nombre, **args)
+    ids = list(_c5_resuelto(s).curvas)
+    _c5(s, "create_vector_object", entities=ids)
+    _c5(s, "transform_sketch", entities=ids, **transformacion)
+    return s, ids
+
+
+def _al_medio(b, cid):
+    prim = b.primitivas(cid)[0]
+    t0, t1, _ = dominio(prim)
+    return evaluar_primitiva(prim, (t0 + t1) / 2)[0]
+
+
+@pytest.mark.parametrize("transformacion", [{"dy": 40}, {"angle": 90}, {"scale": 2}, {"mirror": "horizontal"}])
+@pytest.mark.parametrize("madre", list(_MADRES))
+def test_desfasar_un_objeto_movido_deja_la_copia_junto_a_la_madre(madre, transformacion):
+    s, ids = _objeto_movido(madre, transformacion)
+    _c5(s, "offset_sketch_curves", entity=ids[0], distance=4.5)
+    b = _c5_resuelto(s)
+    nuevas = [i for i in b.curvas if i not in ids]
+    assert nuevas
+    for n in nuevas:
+        q = _al_medio(b, n)
+        assert min(mas_cercano(b.primitivas(i)[0], q)[1] for i in ids) == pytest.approx(4.5, abs=0.05)
+    if madre == "linea":          # sin punto de lado, una abierta va a la izquierda de su recorrido, también espejada
+        (a, c), q = b.primitivas(ids[0])[0][2:4], _al_medio(b, nuevas[0])
+        assert (c[0] - a[0]) * (q[1] - a[1]) - (c[1] - a[1]) * (q[0] - a[0]) > 0
+
+
+def test_desfasar_un_objeto_movido_usa_el_lado_elegido_y_la_copia_lo_sigue():
+    s, ids = _objeto_movido("circulo", {"dy": 40})
+    _c5(s, "offset_sketch_curves", entity=ids[0], distance=3, side_x=5, side_y=45)       # adentro, donde se ve
+    b = _c5_resuelto(s)
+    copia, = [i for i in b.curvas if i not in ids]
+    assert b.radio(copia) == pytest.approx(5)
+    _c5(s, "transform_sketch", entities=ids + [copia], dy=10)          # la copia es parte del objeto
+    b = _c5_resuelto(s)
+    assert objetos.caja(b, [copia]) == pytest.approx((0, 50, 10, 60), abs=1e-6)
+
+
+def test_desfasar_un_objeto_estirado_distinto_en_x_e_y_se_rechaza():
+    b = Boceto()
+    circulo = b.agregar_circulo(b.agregar_punto(0, 0), 10)
+    oid = objetos.crear(b, [circulo])
+    b.objetos[oid]["matriz"] = [[2, 0, 0], [0, 1, 0], [0, 0, 1]]
+    objetos.invalidar(b)
+    with pytest.raises(ErrorBoceto, match="escala"):
+        b.desfasar(circulo, 3)
+    assert list(b.curvas) == [circulo]

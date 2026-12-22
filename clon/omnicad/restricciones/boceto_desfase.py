@@ -183,7 +183,42 @@ class _Desfase:
         Por defecto, una cadena cerrada se desfasa hacia afuera (y una abierta, a la izquierda de su recorrido);
         `punto_lado` elige el lado e `invertir` pasa al lado contrario del que tocaba, igual que una `distancia`
         negativa. `igual_a`: id de otra cota de desfase a la que queda ligada la nueva (el Simétrico). Rechaza,
-        diciendo por qué, lo que deja un radio o un segmento en cero o al revés. Devuelve los ids nuevos."""
+        diciendo por qué, lo que deja un radio o un segmento en cero o al revés. Devuelve los ids nuevos.
+
+        En un objeto vectorial movido, `coords`, el solver y las cotas viven sin su matriz (B-1680): el desfase se
+        calcula ahí (el lado y la distancia se convierten) y la copia entra al mismo objeto."""
+        resto = dict(expresion=expresion, invertir=invertir, cadena=cadena, igual_a=igual_a, elipse=elipse, entre=entre)
+        if not self.objetos:
+            return self._desfase_propio(cid, distancia, punto_lado, **resto)
+        from . import objetos
+        indice, suelta = objetos.indice(self), (None, None, np.eye(3))
+        _raiz, hoja, m = indice.get(cid, suelta)
+        c = self.curvas[cid]
+        usadas, cerrada = [(cid, False)], isinstance(c, (Circulo, Elipse)) or getattr(c, "cerrada", False)
+        if cadena and isinstance(c, (Linea, Arco)):
+            usadas, cerrada = self.cadena(cid, entre)
+        if any(not np.allclose(indice.get(k, suelta)[2], m) for k, _ in usadas):
+            raise ErrorBoceto("La cadena mezcla objetos movidos distinto: desfasá una curva sola.")
+        lineal = m[:2, :2]
+        escala = math.hypot(*lineal[:, 0])
+        if not np.allclose(lineal.T @ lineal, escala ** 2 * np.eye(2), rtol=0, atol=1e-9 * escala ** 2):
+            raise ErrorBoceto("El objeto tiene distinta escala en X e Y: no se puede desfasar.")
+        if punto_lado is not None:
+            punto_lado = tuple(map(float, np.linalg.solve(lineal, np.subtract(punto_lado, m[:2, 2]))))
+        elif not cerrada and np.linalg.det(lineal) < 0:
+            resto["invertir"] = not invertir             # espejado: la izquierda del recorrido quedó a la derecha
+        if abs(escala - 1) > 1e-9:
+            distancia /= escala
+            if expresion:
+                resto["expresion"] = f"({expresion}) / {escala:.12g}"
+        nuevos = self._desfase_propio(cid, distancia, punto_lado, **resto)
+        if hoja is not None:
+            self.objetos[hoja]["entidades"] = self.objetos[hoja]["entidades"] + nuevos
+            objetos.invalidar(self)
+        return nuevos
+
+    def _desfase_propio(self, cid, distancia, punto_lado, expresion, invertir, cadena, igual_a, elipse, entre):
+        """`desfase` en las coordenadas propias de la curva (sin la matriz de su objeto)."""
         if not math.isfinite(distancia):
             raise ErrorBoceto("La distancia de desfase no es válida.")
         if distancia == 0:
@@ -231,7 +266,7 @@ class _Desfase:
             for k, inv, c, a, b, *_r in elems:
                 pts.append(a)
                 if isinstance(c, Arco):
-                    prim = self.primitivas(k)[0]
+                    prim = self.primitiva_propia(k)
                     pts.append(evaluar_primitiva(prim, dominio(prim)[1] / 2)[0])
             area = sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(pts, pts[1:] + pts[:1], strict=True))
             s = -1.0 if area > 0 else 1.0
@@ -350,7 +385,7 @@ class _Desfase:
         """Offset de Fusion para spline/elipse: spline de ajuste con cota asociativa sobre la normal de la madre.
         La cota restringe sus puntos de ajuste; entre ellos la spline interpola el desfase."""
         c = self.curvas[cid]
-        prim = self.primitivas(cid)[0]
+        prim = self.primitiva_propia(cid)
         t0, t1, _ = dominio(prim)
         cerrada = isinstance(c, Elipse) or (isinstance(c, Spline) and c.cerrada)
 
