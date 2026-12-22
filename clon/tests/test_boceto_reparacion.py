@@ -1480,6 +1480,6 @@ def test_h8_si_el_ancho_no_entra_lo_dice_en_un_renglon(ventana, herramienta):
     avisos = []
     lz = _ranura_en_la_ventana(ventana, herramienta, "90", avisos)
     assert not lz.b.curvas
-    assert re.fullmatch(r"Ranura: el ancho tiene que ser menor que [\d.]+ mm\.", avisos[-1])
+    assert re.fullmatch(r"El ancho tiene que ser menor que [\d.]+ mm\.", avisos[-1])
     _teclear_ancho(lz, "10")                                      # se escribe otro sin empezar de nuevo
     assert _ancho_real(lz.b) == pytest.approx((10, 10), abs=1e-6)
