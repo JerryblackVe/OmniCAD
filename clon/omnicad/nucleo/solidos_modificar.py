@@ -401,6 +401,7 @@ def _vecina_coplanar_suelta(forma, caras):
                for otra in _vecinas_tangentes(analisis, arista_caras, f))
 
 
+@geo.sin_perder_validez
 def caras_en_cadena(forma, caras, tol_ang=1.0, *, coplanares=True):
     """Las `caras` y las tangentes a ellas, sin repetir (Tangent Chain / Chain Selection de una lista de caras).
     FL-16: un solo análisis del cuerpo para toda la lista (uno por cara tardaba 7 s con las 164 paredes de un texto).
@@ -2358,12 +2359,14 @@ def _trasladar_caras(forma, caras, n, dist):
     return _validar(_unificar(resultado), "Desfase de caras")
 
 
-def _booleana_pegada(forma, prisma, operacion):
+def _booleana_pegada(forma, prisma, operacion, pegar=True):
     """B-503: la banda del desfase toca el cuerpo solo en caras que coinciden (la pared de la letra, la tapa): pegada
     (GlueShift) la unión del texto entero baja de 3,2 a 1,2 s, con la misma verificación de toda booleana. Si no sale
-    creíble, la booleana de siempre (sin reintentos pegados: costaban hasta 6 s más)."""
+    creíble, la booleana de siempre (sin reintentos pegados: costaban hasta 6 s más). pegar=False: la banda arista por
+    arista. B-986: el extremo de una cadena que llega a una pared fija casi a 90° cae a ~5e-7 mm de ella y, sin
+    tolerancia difusa (la de `_sin_booleana`), quedaba una aleta de espesor cero."""
     try:
-        r, intactas = geo._booleana(forma, prisma, operacion, pegar=True, con_historial=True)
+        r, intactas = geo._booleana(forma, prisma, operacion, pegar=pegar, fuzzy=1e-5, con_historial=True)
         if geo._problema_booleana(forma, prisma, operacion, r, geo._volumenes_entrada(forma, prisma), intactas) is None:
             return r
     except Exception:  # noqa: BLE001 — una vía rápida: la booleana de siempre decide
@@ -3084,7 +3087,8 @@ def _desfase_por_contorno(forma, caras, dist):
                 return None
             prismas.append(prisma)
         v0, cambio = geo.volumen_exacto(forma), 1e-3 * sum(geo.volumen_exacto(p) for p in prismas)
-        intentos = (_booleana_pegada, geo.booleano) if pegar else (geo.booleano,)
+        intentos = ((_booleana_pegada, geo.booleano) if pegar
+                    else (lambda f, p, op: _booleana_pegada(f, p, op, pegar=False),))
         for booleana in intentos:
             resultado = forma
             for prisma in prismas:
@@ -3138,6 +3142,7 @@ def exigir_distancia_desfase(forma, caras, distancia):
                 raise geo.ErrorGeometria(f"Distancia {distancia:g} mm: atraviesa el cuerpo.")
 
 
+@geo.sin_perder_validez
 def desfasar_caras(forma, caras, distancia, *, tangente=True, avisos=None):
     """Offset Face / Press Pull sobre caras: mueve las caras a lo largo de su normal (positivo = hacia
     afuera, agrega material) y extiende las vecinas. tangente: arrastra las caras tangentes; una cara plana

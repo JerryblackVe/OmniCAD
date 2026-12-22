@@ -18,7 +18,7 @@ import random
 import time
 import weakref
 from collections import ChainMap
-from functools import lru_cache
+from functools import lru_cache, wraps
 
 import numpy as np
 
@@ -2213,7 +2213,8 @@ def _guardar_valida(forma, hojas, huella=None):
 
 def _huella(forma, marcar=False):
     """Hijos y todas las tolerancias (B-886: la máxima de cada tipo no veía una cambiada debajo de ella); None si a
-    alguna subforma se le apagó la bandera Checked. `marcar`: la prende en todas."""
+    alguna subforma se le apagó la bandera Checked. `marcar`: la prende en todas. Las tolerancias van en pasos de 1e-12:
+    las booleanas 2D y el cosido mueven ~1e-14 las que comparten con la entrada (B-989)."""
     try:
         # Un hijo duplicado no cambia el mapa: vigilar también los contenedores de la topología.
         contenedores = (TopAbs_COMPOUND, TopAbs_COMPSOLID, TopAbs_SOLID)
@@ -2242,7 +2243,7 @@ def _huella_topologia(forma, marcar, recorrer, contenedores=()):
             if contenedores and tipo != TopAbs_VERTEX:
                 datos.append(s.NbChildren())
             if como is not None:
-                datos.append(BRep_Tool.Tolerance_s(como(s)))
+                datos.append(round(BRep_Tool.Tolerance_s(como(s)) * 1e12))
     return forma.NbChildren(), hash(tuple(datos))
 
 
@@ -2250,6 +2251,22 @@ def _sin_tocar(forma, guardada):
     """Que nadie la cambió en sitio desde que se anotó: `BRep_Builder.Update*` apaga la bandera Checked de lo que toca
     (B-39 corre la pcurva de una caja ya revisada) y `ShapeFix_ShapeTolerance` cambia las tolerancias sin apagarla."""
     return guardada is not None and guardada[0] == _huella(forma)
+
+
+def sin_perder_validez(funcion):
+    """Para una función que solo lee el cuerpo `forma`, su primer argumento (B-989). El análisis de tangencias, el desfase
+    2D y el cosido le agregan pcurvas a sus aristas y OCC les apaga la marca de revisada: la caché de válidas (REN-15) lo
+    revisaba entero de nuevo. Si estaba anotado como válido se vuelve a marcar; una tolerancia o un hijo cambiados siguen
+    invalidando la anotación."""
+    @wraps(funcion)
+    def envuelta(forma, *args, **kwargs):
+        intacta = _sin_tocar(forma, _VALIDAS.get(forma))
+        try:
+            return funcion(forma, *args, **kwargs)
+        finally:
+            if intacta:
+                _huella(forma, marcar=True)
+    return envuelta
 
 
 def sanar_forma(forma):

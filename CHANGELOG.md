@@ -197,6 +197,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Empalme y chaflán:** una cota de largo ya no pasa a medir otra cosa, y un radio muy grande ya no da vuelta la línea.
 - **Espejar:** el desfase de una spline queda del lado correcto.
 - **Boceto por API (agentes):** girar, borrar cotas, dibujar y ubicar cotas parten de lo que se ve; una pieza acotada ya no se deforma.
+- **Cara de desfase:** al achicar un contorno que llega casi en ángulo recto a una pared fija (letras en relieve, por ejemplo) ya no queda una cara finita de más, sin espesor.
 - **Patrones de boceto:** mover, girar, escalar o espejar un patrón completo lo mantiene armado; editarlo ya no borra las líneas unidas a las copias y avisa lo que se pierde.
 - **Boceto, Recortar y Partir:** cortan splines cerradas, no mueven los puntos apoyados en la curva y, si la curva tiene Simetría, hacen el corte pedido y la quitan con un aviso. Si algo falla, el boceto queda como estaba.
 - **Cota de ángulo:** las líneas giran y conservan su largo.
