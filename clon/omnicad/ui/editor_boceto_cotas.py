@@ -680,7 +680,8 @@ class LienzoCotasMixin:
             cota("radio", [circulos[0]], texto["radio"])
         elif h.startswith("ranura_") and arcos:
             self._horizontal_o_vertical(lineas[-1:], bloqueos)
-            tapa = min(arcos, key=self.b.radio)            # los extremos: los arcos de radio = medio ancho
+            centros = [self.b.curvas[k].centro for k in arcos]      # las tapas tienen centro propio; los dos arcos del
+            tapa = next(k for k in arcos if centros.count(self.b.curvas[k].centro) == 1)   # recorrido lo comparten
             if "ancho" in texto:
                 cota("diametro", [tapa], texto["ancho"])
             if "largo" in texto and lineas:

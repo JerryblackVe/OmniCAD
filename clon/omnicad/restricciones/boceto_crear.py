@@ -566,7 +566,7 @@ class _Crear:
         C = self.agregar_punto(*centro)
         R = math.dist(centro, a)
         if R <= w + 1e-9:
-            raise ErrorBoceto("Ranura: ancho mayor que el radio del arco.")
+            raise ErrorBoceto(f"Ranura: el ancho tiene que ser menor que {round(2 * R, 2):g} mm.")
         pa, pb = self.agregar_punto(*a), self.agregar_punto(*b)
 
         def radial(q, r):

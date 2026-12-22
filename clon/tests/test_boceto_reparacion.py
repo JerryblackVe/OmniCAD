@@ -7,6 +7,7 @@ acotado `d1 = 40` y otro acotado `d1/2`."""
 import copy
 import gc
 import math
+import re
 import sys
 import threading
 
@@ -1410,3 +1411,75 @@ def test_h16_en_la_ventana(ventana):
     assert _entre_centros(lz.b, a, c) == pytest.approx(20, abs=1e-5)
     lz.deshacer()
     assert _entre_centros(lz.b, a, c) == pytest.approx(8, abs=1e-6)
+
+
+# ------------------------------------------------------------ H8: el ancho escrito de una ranura de arco es el que sale
+# clics, dónde queda el ratón y un ancho casi máximo (menor que el doble del radio del recorrido)
+_RANURAS_ARCO = {"ranura_arco_centro": (((3, 3), (20, 5), (5, 20)), (25, 6), "33.5"),
+                 "ranura_arco_3p": (((-20, 0), (20, 0), (0, 20)), (0, 24), "39")}
+
+
+def _teclear_ancho(lz, ancho):
+    """Como una persona: el primer dígito va al lienzo, el resto a la caja que se abre, y Enter."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    QTest.keyClick(lz, ancho[0])
+    campo = lz.entrada.campos[0]
+    QTest.keyClicks(campo, ancho[1:])
+    QTest.keyClick(campo, Qt.Key_Return)
+
+
+def _ranura_en_la_ventana(v, herramienta, ancho, avisos=None):
+    """Los tres clics de la ranura de arco y el ancho tecleado con Enter."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    v._iniciar_boceto(Boceto(), PLANO, {"op": None, "plano": "XY", "marco": None})
+    lz = v.modo_boceto.lienzo
+    if avisos is not None:
+        lz.mensaje.connect(avisos.append)
+    lz.set_herramienta(herramienta)
+    puntos, raton, _ = _RANURAS_ARCO[herramienta]
+    for p in puntos:
+        QTest.mouseClick(lz, Qt.LeftButton, Qt.NoModifier, lz.a_px(*p).toPoint())
+    lz.cursor = raton
+    _teclear_ancho(lz, ancho)
+    return lz
+
+
+def _ancho_real(b):
+    """(diámetro de las tapas, separación entre los dos arcos del recorrido): las dos tienen que dar el ancho."""
+    arcos = [c for c in b.curvas.values() if type(c).__name__ == "Arco" and not c.construccion]
+    centros = [c.centro for c in arcos]
+    tapas = [b.radio(c.id) for c in arcos if centros.count(c.centro) == 1]
+    lados = [b.radio(c.id) for c in arcos if centros.count(c.centro) == 2]
+    assert len(tapas) == len(lados) == 2 and tapas[0] == pytest.approx(tapas[1], abs=1e-6)
+    return 2 * tapas[0], max(lados) - min(lados)
+
+
+@pytest.mark.parametrize("herramienta", sorted(_RANURAS_ARCO))
+@pytest.mark.parametrize("ancho", ["10", "20", "25.4", "maximo"])
+def test_h8_el_ancho_escrito_es_el_que_sale(ventana, herramienta, ancho):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    ancho = _RANURAS_ARCO[herramienta][2] if ancho == "maximo" else ancho
+    lz = _ranura_en_la_ventana(ventana, herramienta, ancho)
+    w = float(ancho)
+    (cota,) = lz.b.cotas.values()
+    assert _ancho_real(lz.b) == pytest.approx((w, w), abs=1e-6)
+    assert cota.tipo == "diametro" and lz.b.medir(cota) == pytest.approx(w, abs=1e-6)
+    lz.editar_cota(cota.id, lz.a_px(0, 0))                        # y editando la cota después
+    campo = lz.entrada.campos[0]
+    campo.selectAll()
+    QTest.keyClicks(campo, "12")
+    QTest.keyClick(campo, Qt.Key_Return)
+    assert _ancho_real(lz.b) == pytest.approx((12, 12), abs=1e-6)
+
+
+@pytest.mark.parametrize("herramienta", sorted(_RANURAS_ARCO))
+def test_h8_si_el_ancho_no_entra_lo_dice_en_un_renglon(ventana, herramienta):
+    avisos = []
+    lz = _ranura_en_la_ventana(ventana, herramienta, "90", avisos)
+    assert not lz.b.curvas
+    assert re.fullmatch(r"Ranura: el ancho tiene que ser menor que [\d.]+ mm\.", avisos[-1])
+    _teclear_ancho(lz, "10")                                      # se escribe otro sin empezar de nuevo
+    assert _ancho_real(lz.b) == pytest.approx((10, 10), abs=1e-6)
