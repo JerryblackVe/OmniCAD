@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QCheckBox
 from .formulario import poner_estado
 from .iconos import icono
 from .panel_patron import PanelPatron
+from .transformar_boceto import DEFECTO
 
 TITULOS = {"escala": "ESCALA", "mover": "MOVER/COPIAR"}
 ICONOS = {"escala": "escala_boceto", "mover": "mover"}
@@ -18,6 +19,9 @@ ESTILO_MAL = "border: 1px solid #d9534f;"
 
 class PanelTransformar(PanelPatron):
     TIPO_INICIAL = "escala"
+    MAS = {"escala": ("base_x", "base_y", "previa"),
+           "mover": ("base", "base_x", "base_y", "destino", "previa")}     # «Crear copia» a la vista: es media orden
+    FABRICA = {t: {**d, "previa": True} for t, d in DEFECTO.items()}
     _visibles = None            # {clave de fila: herramientas con las que se ve}
 
     def _fila(self, clave, texto, widget, ayuda, grupo):
@@ -52,6 +56,10 @@ class PanelTransformar(PanelPatron):
         self.casilla_previa.setFocusPolicy(Qt.NoFocus)
         self._fila("previa", "Vista previa", self.casilla_previa, self.casilla_previa.toolTip(), E + M)
 
+    def plegado(self, clave):
+        """La fila `clave` está bajo «Más opciones» y la sección está cerrada."""
+        return clave in self.MAS[self.tipo] and not self.mas.abierta
+
     @property
     def lista_campos(self):
         return [self.campos["factor"]]
@@ -61,10 +69,9 @@ class PanelTransformar(PanelPatron):
         self.tipo = tipo
         self.titulo.setText(TITULOS[tipo])
         self.icono.setPixmap(icono(ICONOS[tipo]).pixmap(18, 18))
-        for clave, (etiqueta, widget) in self.filas.items():
-            visible = tipo in self._visibles[clave]
-            etiqueta.setVisible(visible)
-            widget.setVisible(visible)
+        self._ordenar()
+        for clave in self.filas:
+            self._ver(clave, tipo in self._visibles[clave])
         self.ajustar()
 
     def mostrar(self, e):
@@ -77,6 +84,7 @@ class PanelTransformar(PanelPatron):
         self.poner(e["campos"])
         for clave, c in self.campos.items():
             c.setStyleSheet(ESTILO_MAL if clave in e["malos"] else "")
+        self._revisar_mas(e)
         antes = self.size()
         self.boton_ok.setEnabled(e["valido"])
         poner_estado(self, e["guia"], e["error"])

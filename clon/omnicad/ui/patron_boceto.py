@@ -218,7 +218,7 @@ class ControlPatron:
         if completo:
             total = -360.0 if total < 0 else 360.0
         if self.centro is None:
-            raise _Mal("", "Elegí el centro del patrón: clic en un punto (o en el origen) del dibujo.")
+            raise _Mal("", "Elegí el centro: clic en un punto o en el origen.")
         if self._centro_mal is not None:
             raise self._centro_mal
         centro = self.centro
@@ -246,11 +246,11 @@ class ControlPatron:
         try:
             if not ids:
                 r["falta"] = True
-                raise _Mal("", "Elegí la geometría a repetir: clic en cada curva o una ventana de selección.")
+                raise _Mal("", "Elegí qué repetir: clic en curvas o una ventana.")
             r["params"] = params = self.parametros()
             ids = [i for i in ids if i != params["centro"]] if isinstance(params.get("centro"), int) else ids
             if not ids:
-                raise _Mal("", "Lo único elegido es el centro: elegí otra geometría para repetir.")
+                raise _Mal("", "Solo elegiste el centro: elegí algo para repetir.")
             polilineas = polilineas_de(l, ids)
             r["polis"] = [poli for copia in l.b.previa_patron(self.tipo, params, polilineas, self._excluidas(), ids,
                                                        self.editando)
@@ -293,7 +293,7 @@ class ControlPatron:
         elif self.campo == "centro" and self.centro is None:
             guia = "Elegí el centro: clic en un punto del dibujo o en el origen."
         elif not r["error"]:
-            guia = ("Clic en la casilla de una copia para excluirla. Enter acepta y Esc cancela." if r["copias"] > 1
+            guia = ("Clic en la casilla de una copia la saca. Enter acepta." if r["copias"] > 1
                     else "Enter acepta y Esc cancela.")
         error = r["error"] if not r["falta"] else ""
         if self.error_clic:
@@ -379,7 +379,7 @@ class ControlPatron:
         if self.campo in ("dir1", "dir2"):
             cid = l._curva_cercana(pos, tipos=("linea",))
             if cid is None:
-                self.error_clic = "Ahí no hay ninguna línea: hacé clic sobre la línea que da la dirección."
+                self.error_clic = "Ahí no hay línea: clic en la que da la dirección."
             else:
                 self.lineas[self.campo] = cid
                 self.error_clic = ""

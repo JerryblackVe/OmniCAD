@@ -242,14 +242,17 @@ class Seccion(QWidget):
 
 
 def recordar_en_experto(seccion, prefs, clave):
-    """UX-16: en modo experto «Más opciones» queda como la dejó la persona; en simple arranca plegada."""
+    """UX-16: en modo experto «Más opciones» queda como la dejó la persona; en simple arranca plegada. Devuelve True si
+    la había dejado abierta."""
     ajustes = getattr(prefs, "q", None)
     if seccion is None or ajustes is None or ajustes.value("interfaz/modo") != "experto":
-        return
+        return False
     llave = f"plugins/mas_opciones/{clave}"       # el nombre viene de P-240; hoy valen todas las tarjetas
-    if ajustes.value(llave, False, type=bool):
+    abierta = ajustes.value(llave, False, type=bool)
+    if abierta:
         seccion.boton.setChecked(True)
     seccion.plegada.connect(lambda abierta: ajustes.setValue(llave, abierta))
+    return abierta
 
 
 def armar_cabecera(tarjeta, cancelar, extras=(), tooltip_cerrar="Cancelar (Esc)"):

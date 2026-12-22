@@ -44,7 +44,7 @@ from ..nucleo.malla import caja_columnas
 from ..nucleo.render_cpu import ACERO, COLOR_MALLA, COLOR_SUPERFICIE, ENTORNOS, es_malla  # noqa: F401 — se re-exportan
 from ..nucleo.render_cpu import (DEFLEXION_MAX, DEFLEXION_MIN, FACTOR_DETALLE_AUTO,  # noqa: F401 — se re-exportan
                                 deflexion_automatica)
-from . import colores_boceto, estilo_asas, temas
+from . import colores_boceto, estilo_asas, formato, temas
 
 
 class BandaSeleccion(QWidget):
@@ -1582,11 +1582,12 @@ class Visor3D(QOpenGLWidget):
         if cfg.rejilla_fija:
             mayor, sub = cfg.rejilla_fija
             return mayor / max(1, sub)
+        u = 1.0 / formato.longitud(1.0)     # mm por unidad del documento: el paso es redondo en ella (en in, 0,5 y no 0,39)
         if cfg.rejilla_bloqueada:
             if not cfg.paso_bloqueado:      # P-197: bloqueada al abrir (preferencia): se fija en el paso del primer uso
-                cfg.paso_bloqueado = paso_lindo(minimo_px / self.px_por_mm())
+                cfg.paso_bloqueado = paso_lindo(minimo_px / self.px_por_mm() / u) * u
             return cfg.paso_bloqueado
-        return paso_lindo(minimo_px / self.px_por_mm())
+        return paso_lindo(minimo_px / self.px_por_mm() / u) * u
 
     def subdivisiones_rejilla(self):
         """Pasos entre dos líneas mayores: las subdivisiones de la rejilla fija (Parámetros de rejilla); si no, 5."""

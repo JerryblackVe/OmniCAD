@@ -51,7 +51,7 @@ def test_ventana_cambiar_por_algo_que_sobra_se_rechaza_con_su_mensaje_y_lo_util_
     pasos = len(lz.historial)
     assert lz.reemplazar_restriccion(rid, "paralela") is False
     assert lz.b.restricciones[rid].tipo == "igual" and len(lz.historial) == pasos
-    assert "no quita ningún grado de libertad" in lz.mensajes[-1] and "Paralela" in lz.mensajes[-1]
+    assert "ya se cumple" in lz.mensajes[-1] and "Paralela" in lz.mensajes[-1]
     assert lz.reemplazar_restriccion(rid, "colineal")                 # esa sí baja un grado más
     assert lz.b.restricciones[rid].tipo == "colineal" and lz.resultado.ok
     lz.deshacer()

@@ -210,7 +210,7 @@ def test_caso_de_gerardo_22_puntas_redondeadas_en_la_ventana(boceto):
     assert lz.resultado.ok and _lineas(lz) == 44 and sum(1 for c in b.curvas.values() if c.tipo == "arco") == 44
     exterior, interior = sorted((c for c in b.curvas.values() if c.tipo == "circulo"), key=lambda c: -c.radio)
     assert interior.radio == pytest.approx(0.19 * 50)                       # Interior 19 % vale al rehacer
-    assert mensajes[-1].startswith("⚠ El redondeo no entraba")
+    assert mensajes[-1].startswith("⚠ Redondeo ajustado")
     assert len(lz._vertices_virtuales_estrella()) == 44                     # las esquinas filosas no se dibujan
     lz.grab()
     assert len(lz._zonas_glifos) <= 4                                       # un glifo por tipo, no decenas
