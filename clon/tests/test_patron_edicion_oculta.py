@@ -47,11 +47,22 @@ def test_las_copias_viejas_se_ocultan_mientras_dura_el_panel_y_vuelven_al_cancel
     textos = dict(lz.patron.textos)
     textos["cantidad1"] = "2"                                                # la vista previa ya no tiene la copia de x = 40
     lz.patron.recibir(textos)
-    dibujadas = []
-    original_dibujo = lz._dibujar_polilinea
-    lz._dibujar_polilinea = lambda p, pts, *a, **k: (dibujadas.append(max(q[0] for q in pts)),
-                                                     original_dibujo(p, pts, *a, **k))[1]
+    dibujadas, trazadas = [], []
+
+    def anotar(polis):
+        dibujadas.extend(max(q[0] for q in pts) for pts in polis)
+
+    previa = lz._dibujar_polilinea                                           # la vista previa sale por acá
+    lz._dibujar_polilinea = lambda p, pts, *a, **k: (anotar([pts]), previa(p, pts, *a, **k))[1]
+    trazar = lz._trazar_curva                                                # y las curvas del boceto por acá (H55)
+
+    def trazar_y_anotar(q, cid, rgba, ancho, estilo, polis):
+        trazadas.append(cid)
+        anotar(polis)
+        trazar(q, cid, rgba, ancho, estilo, polis)
+    lz._trazar_curva = trazar_y_anotar
     lz.grab()
+    assert original in trazadas and not set(copias) & set(trazadas)
     assert any(abs(x - 22) < 0.1 for x in dibujadas)                         # el original se dibuja
     assert not any(abs(x - 62) < 0.1 for x in dibujadas)                     # la copia vieja de x = 60 ya no
     lz.patron.cancelar()

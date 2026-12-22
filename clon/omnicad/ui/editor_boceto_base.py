@@ -3,6 +3,7 @@
 import contextlib
 import sys
 import threading
+from itertools import product
 
 from .. import nativo
 from ..timeline.parametros import evaluar as evaluar_expresion
@@ -10,6 +11,7 @@ from ..restricciones import objetos as _objetos
 from .editor_boceto_comun import (
     AVISO_BORRADAS,
     Boceto,
+    COMANDO_PROYECCION,
     Circulo,
     ErrorBoceto,
     ErrorExpresion,
@@ -157,6 +159,16 @@ class LienzoBaseMixin:
             if m * e >= bruto:
                 return m * e
         return 10 * e
+
+    def puntos_a_no_tapar(self):
+        """H52: lo que una tarjeta no tiene que tapar, en px del lienzo: lo dibujado; sin dibujo, o eligiendo del modelo,
+        también la pieza."""
+        pts = [self.a_px(*q) for c in self.b.curvas.values() for poli in self._polilineas(c) for q in poli]
+        if self.visor is not None and (not pts or self.herramienta in COMANDO_PROYECCION):
+            caja = self.visor._caja_escena()
+            if caja is not None:
+                pts += [q for p in product(*zip(*caja, strict=True)) if (q := self.visor.proyectar(np.array(p))) is not None]
+        return pts
 
     def encuadrar(self, ids=None):
         """Centra y acerca la vista al boceto entero, o solo a `ids` (Buscar subrestringidos lleva a la entidad
@@ -409,7 +421,7 @@ class LienzoBaseMixin:
         if self._conflictos is None:
             return ""
         if self._diagnostico_agotado:
-            return "Hay restricciones en conflicto; el boceto es grande y no se pudo ver cuál sobra."
+            return "Boceto muy grande: no se puede ver qué choca."
         nombres = []
         for i in ids:
             if i in self.b.cotas:
@@ -418,7 +430,7 @@ class LienzoBaseMixin:
             elif i in self.b.restricciones:
                 nombres.append(f"{TIPOS_RESTRICCION[self.b.restricciones[i].tipo].lower()} ({i})")
         if not nombres:
-            return "No hay un solo vínculo que sobre: hay que quitar o cambiar varios."
+            return "Hay que quitar o cambiar varios vínculos."
         return f"Chocan: {', '.join(nombres)}. Quitá o cambiá uno para resolverlo."
 
     def mostrar_conflictos(self):
@@ -496,12 +508,12 @@ class LienzoBaseMixin:
             return ""
         sobran = restricciones_redundantes(self.b, self._valores_para_diagnostico())
         if sobran is None:
-            return "El boceto tiene demasiadas restricciones y cotas para ver cuáles sobran."
+            return "Demasiadas restricciones para ver cuáles sobran."
         if not sobran:
             return ""
         self.seleccion = list(sobran)
         self._notificar_seleccion()
-        return f"Sobra (no quita ningún grado de libertad): {self._nombres_sobran(sobran)}. Quedó elegida: Supr la borra, y el boceto se mantiene igual."
+        return f"Sobra: {self._nombres_sobran(sobran)}. Quedó elegida: Supr la borra."
 
     def subrestringidas(self):
         """Buscar subrestringidos (Fusion: Find Under-Constrained): [(id, texto)] de la geometría que todavía se puede
@@ -633,7 +645,7 @@ class LienzoBaseMixin:
             if estaba_ok and not r.ok:
                 self._restaurar(self.historial.pop())
                 self.resolver()
-                self.mensaje.emit("Eso entra en conflicto con las restricciones que ya había (sobre-restringe): se deshizo.")
+                self.mensaje.emit("Choca con otra restricción: se deshizo.")
                 return False
         except (ErrorBoceto, ErrorExpresion) as e:
             self._restaurar(self.historial.pop())
@@ -740,7 +752,7 @@ class LienzoBaseMixin:
         # tuplas (las muestras cacheadas de `_muestras`, que no cambian); la entrada retiene la tupla: su id no se recicla.
         firma = self._firma_camara()
         if firma != getattr(self, "_firma_px", None):
-            self._firma_px, self._cache_px = firma, {}
+            self._firma_px, self._cache_px, self._cache_rala = firma, {}, {}
         hecho = self._cache_px.get(id(puntos))
         if hecho is not None and hecho[0] is puntos:
             return hecho[1]
@@ -760,6 +772,28 @@ class LienzoBaseMixin:
                 self._cache_px.clear()
             self._cache_px[id(puntos)] = (puntos, poli)
         return poli
+
+    def _poli_rala(self, puntos):
+        """H55: lo de `_poli_px` sin los puntos a menos de 2 px del anterior (trazarlos costaba el doble y no se ven).
+        Solo para trazar curvas: medir y elegir usa la entera."""
+        poli = self._poli_px(puntos)
+        hecho = self._cache_rala.get(id(poli))
+        if hecho is None or hecho[0] is not poli:
+            rala = poli
+            if len(poli) > 3:
+                rala, x, y = [poli[0]], poli[0].x(), poli[0].y()
+                for q in poli[1:-1]:
+                    u, v = q.x(), q.y()
+                    if (u - x) * (u - x) + (v - y) * (v - y) >= 4.0:
+                        rala.append(q)
+                        x, y = u, v
+                rala.append(poli[-1])
+                if len(rala) < 4:                # una figura de pocos píxeles, entera: rala se vería como una raya o nada
+                    rala = poli
+            if len(self._cache_rala) > 20000:
+                self._cache_rala.clear()
+            hecho = self._cache_rala[id(poli)] = (poli, rala)
+        return hecho[1]
 
     def _visible(self, c):
         return not ((c.construccion and not self.mostrar["construccion"])
