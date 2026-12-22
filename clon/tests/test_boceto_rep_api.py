@@ -216,11 +216,12 @@ def test_h10_dxf_que_se_multiplica_da_error(tmp_path, contenido, parte):
 
 
 @pytest.mark.parametrize("contenido, parte", [
-    (_cascada_svg('<path d="M0 0 L1 1"/>'), "tramos"),
+    (_cascada_svg('<path d="M0 0 L1 1"/>'), "se multiplica"),
+    ('<svg xmlns="http://www.w3.org/2000/svg"><path d="' + "M0 0 " + "L1 1 " * 100_001 + '"/></svg>', "tramos"),
     (_cascada_svg(""), "se multiplica"),
     (_cascada_svg('<path d="' + "M0 0 " * 20000 + '"/>', niveles=4), "se multiplica"),
     (_cascada_svg('<g><g id="x"><use href="#x"/></g></g>'), "niveles"),
-], ids=["use", "use_vacio", "path_sin_trazos", "a_si_mismo"])
+], ids=["use", "trazado_enorme", "use_vacio", "path_sin_trazos", "a_si_mismo"])
 def test_h10_svg_que_se_multiplica_da_error(tmp_path, contenido, parte):
     _rechazo(tmp_path, "bomba.svg", contenido, parte)
 
@@ -235,9 +236,9 @@ def test_h10_miles_de_piezas_repetidas_entran(tmp_path):
     from omnicad.io_archivos.dxf import leer_dxf
     from omnicad.io_archivos.svg import leer_svg
     (tmp_path / "a.dxf").write_text(_cascada_dxf(_LINEA, niveles=4, veces=10), encoding="utf-8")
-    (tmp_path / "a.svg").write_text(_cascada_svg('<line x2="1"/>', niveles=3, veces=10), encoding="utf-8")
+    (tmp_path / "a.svg").write_text(_cascada_svg('<line x2="1"/>', niveles=4, veces=10), encoding="utf-8")
     assert len(leer_dxf(tmp_path / "a.dxf")) == 10_000
-    assert len(leer_svg(tmp_path / "a.svg")) == 1111           # a0…a3 también se dibujan donde están
+    assert len(leer_svg(tmp_path / "a.svg")) == 11_111         # a0…a4 también se dibujan donde están
 
 
 def test_h10_textos_y_atributos_tramposos_no_cuelgan(tmp_path):
@@ -360,3 +361,52 @@ def test_h11_abrir_un_dxf_como_documento_tambien_avisa(tmp_path):
     (tmp_path / "d.dxf").write_text(_dxf(_LINEA + _ent("HATCH", (10, 0))), encoding="utf-8")
     _doc, avisos = documento_desde_archivo(tmp_path / "d.dxf")
     assert any("1 sombreado" in a for a in avisos), avisos
+
+
+# ---------------------------------------------------------------- H12: el rect redondeado entra con sus arcos
+def _svg_rect(atributos, tmp_path):
+    ruta = tmp_path / "r.svg"
+    ruta.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">'
+                    f'<rect x="10" y="10" width="40" height="20" {atributos}/></svg>', encoding="utf-8")
+    s = api.Sesion()
+    r = api.llamar(s, "insert_svg", {"path": str(ruta), "plane": "XY"})
+    assert r["ok"], r
+    boceto = api.llamar(s, "get_sketch", {"sketch": r["result"]["sketch"]["id"]})["result"]
+    return r["result"], boceto["entities"]
+
+
+def _de(curvas, tipo):
+    return [c for c in curvas if c["type"] == tipo]
+
+
+@pytest.mark.parametrize("atributos, radio", [('rx="5"', 5), ('ry="5"', 5), ('rx="5" ry="5"', 5), ('rx="10%"', 10)])
+def test_h12_rect_redondeado_da_cuatro_lineas_y_cuatro_arcos(tmp_path, atributos, radio):
+    r, curvas = _svg_rect(atributos, tmp_path)
+    if atributos == 'rx="10%"':                       # ry copia el valor ya resuelto del ancho (10), tope 10
+        assert (len(_de(curvas, "line")), len(_de(curvas, "arc"))) == (2, 4)
+    else:
+        assert (len(_de(curvas, "line")), len(_de(curvas, "arc"))) == (4, 4)
+    assert [a["radius"] for a in _de(curvas, "arc")] == pytest.approx([radio] * 4, abs=1e-6)
+    assert r["profiles"] == 1                          # contorno cerrado
+    assert r["source_size_mm"] == pytest.approx([40, 20], abs=1e-4)
+
+
+def test_h12_radios_distintos_dan_arcos_de_elipse(tmp_path):
+    r, curvas = _svg_rect('rx="8" ry="4"', tmp_path)
+    assert (len(_de(curvas, "line")), len(_de(curvas, "elliptical_arc"))) == (4, 4)
+    assert r["profiles"] == 1 and r["source_size_mm"] == pytest.approx([40, 20], abs=1e-4)
+
+
+@pytest.mark.parametrize("atributos, lineas", [('rx="999"', 0),                # 20 × 10: la elipse entera
+                                               ('rx="999" ry="3"', 2), ('rx="3" ry="999"', 2),
+                                               ('rx="15"', 2)])                  # 15 × 10
+def test_h12_un_radio_mayor_que_medio_lado_se_recorta(tmp_path, atributos, lineas):
+    r, curvas = _svg_rect(atributos, tmp_path)
+    assert (len(_de(curvas, "line")), len(_de(curvas, "elliptical_arc"))) == (lineas, 4)
+    assert r["profiles"] == 1 and r["source_size_mm"] == pytest.approx([40, 20], abs=1e-4)
+
+
+@pytest.mark.parametrize("atributos", ['', 'rx="0"', 'rx="0" ry="5"', 'rx="-5"', 'rx="auto"'])
+def test_h12_sin_radio_sigue_con_esquinas_vivas(tmp_path, atributos):
+    _r, curvas = _svg_rect(atributos, tmp_path)
+    assert len(_de(curvas, "line")) == len(curvas) == 4

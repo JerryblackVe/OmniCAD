@@ -10,7 +10,9 @@ trae 52.423 tramos; un detalle de obra DXF, 37.000; mapas y planos, de 2.000 a 1
 TOPE_DXF = 40 * 1024 * 1024      # bytes del archivo
 TOPE_SVG = 20 * 1024 * 1024
 TOPE_TRAMOS = 100_000            # curvas que salen (cada vértice de una polilínea cuenta como una)
-TOPE_TRABAJO = 40_000_000        # caracteres visitados al expandir, más 100 por pieza: frena lo que no dibuja nada
+# Caracteres leídos DE NUEVO por bloques y `use`, más 100 por pieza: frena lo que se repite y no dibuja nada. La primera
+# pasada no cuenta (la limita el tamaño del archivo). En SVG cada carácter cuesta más: los trazados se vuelven a leer.
+TOPE_TRABAJO = {"DXF": 40_000_000, "SVG": 15_000_000}
 TOPE_ANIDADO = 32                # bloques del DXF uno dentro de otro
 
 
@@ -33,6 +35,6 @@ class Cuenta:
         self.trabajo += trabajo
         if self.tramos > TOPE_TRAMOS:
             raise self.demasiados_tramos()
-        if self.trabajo > TOPE_TRABAJO:
+        if self.trabajo > TOPE_TRABAJO[self.formato]:
             raise self.clase_error(f"El {self.formato} se multiplica demasiado al abrir sus piezas repetidas: "
                                    "simplificalo.")

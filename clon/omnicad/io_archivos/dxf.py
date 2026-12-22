@@ -714,7 +714,8 @@ def _ocs(prim, datos):
 
 def _convertir(tipo, datos, extra, bloques, cuenta, omitidas, cadena=()):
     """Una entidad DXF → lista de primitivas, contando mientras se expanden los bloques (`cadena`: los abiertos)."""
-    cuenta.gastar(trabajo=100 + sum(len(v) for d in (datos, *extra) for _c, v in d))
+    if cadena:                                  # dentro de un bloque: se vuelve a leer en cada inserción
+        cuenta.gastar(trabajo=100 + sum(len(v) for d in (datos, *extra) for _c, v in d))
     if tipo not in ("INSERT", "DIMENSION"):
         salida = _hoja(tipo, datos, extra)
         if salida is None:

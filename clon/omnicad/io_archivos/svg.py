@@ -191,6 +191,30 @@ def _path(d):
     return salida
 
 
+def _rect(x, y, w, h, rx, ry, vista):
+    """<rect> de SVG; con rx/ry las esquinas son cuartos de elipse (SVG 1.1 §9.2): el que falta copia al otro y
+    ninguno pasa de medio lado. `vista`: (ancho, alto) sobre el que se miden los porcentajes."""
+    radios = []
+    for texto, base in zip((rx, ry), vista, strict=True):
+        v, unidad = _longitud(texto)
+        if v is not None and unidad == "%":
+            v *= base / 100
+        radios.append(v if v is not None and v >= 0 else None)         # ausente, «auto» o negativo
+    rx, ry = radios
+    rx, ry = ry if rx is None else rx, rx if ry is None else ry
+    if min(rx or 0.0, ry or 0.0) <= 1e-9 or w <= 0 or h <= 0:
+        return [("polilinea", [(x, y), (x + w, y), (x + w, y + h), (x, y + h)], True)]
+    rx, ry = min(rx, w / 2), min(ry, h / 2)
+    x1, y1 = x + w, y + h
+    p = [(x + rx, y), (x1 - rx, y), (x1, y + ry), (x1, y1 - ry), (x1 - rx, y1), (x + rx, y1), (x, y1 - ry), (x, y + ry)]
+    salida = []
+    for i in range(0, 8, 2):
+        if math.dist(p[i], p[i + 1]) > 1e-9:                          # con rx = medio ancho no hay lado recto
+            salida.append(("linea", p[i], p[i + 1]))
+        salida += _arco_svg(p[i + 1], rx, ry, 0.0, False, True, p[(i + 2) % 8])
+    return salida
+
+
 def _transformar(prim, m):
     f = lambda p: tuple((m @ np.array([p[0], p[1], 1.0]))[:2])  # noqa: E731
     if prim[0] == "linea":
@@ -312,13 +336,15 @@ def _recorrer(ruta, con_formas=False):
         base = np.array([[sx, 0, tx], [0, -sy, h - ty], [0, 0, 1.0]])
     salida = []
     numero_forma = 0
-    cuenta = Cuenta(ErrorSVG, "SVG")
+    cuenta, vistos = Cuenta(ErrorSVG, "SVG"), set()
 
     def visitar(nodo, m, capa, heredado, profundidad=0):
         nonlocal numero_forma
         if profundidad > 40:
             raise ErrorSVG("El SVG supera 40 niveles de grupos o referencias use.")
-        cuenta.gastar(trabajo=100 + len(nodo) + sum(map(len, nodo.attrib.values())))
+        if nodo in vistos:                  # repetido por un `use`
+            cuenta.gastar(trabajo=100 + len(nodo) + sum(len(nodo.get(k, "")) for k in ("d", "points", "transform", "style")))
+        vistos.add(nodo)
         est = _estilo(nodo)
         if est.get("display") == "none" or est.get("visibility") in ("hidden", "collapse"):
             return
@@ -373,7 +399,8 @@ def _recorrer(ruta, con_formas=False):
                 prims = [("polilinea", pts, t == "polygon")]
         elif t == "rect":
             x, y, w, h = (float(_longitud(nodo.get(k, "0"))[0] or 0) for k in ("x", "y", "width", "height"))
-            prims = [("polilinea", [(x, y), (x + w, y), (x + w, y + h), (x, y + h)], True)]
+            vista = vb[2:] if len(vb) == 4 else (ancho or 0.0, alto_doc or 0.0)
+            prims = _rect(x, y, w, h, nodo.get("rx"), nodo.get("ry"), vista)
         elif t in ("circle", "ellipse"):
             cx, cy = float(nodo.get("cx", 0)), float(nodo.get("cy", 0))
             rx = float(nodo.get("r", 0)) if t == "circle" else float(nodo.get("rx", 0))
