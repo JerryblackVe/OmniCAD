@@ -110,6 +110,8 @@ def main(argv=None):
         return cli.main(argumentos[1:])
     if argumentos[:1] == ["--tarea-aislada"]:
         from omnicad.nucleo import aislado      # hijo de `aislado.correr` en la app instalada (sin ventana ni Qt)
+        if argv is None:                        # proceso de verdad, no una prueba que llama `main`
+            aislado.atarse_al_padre()
         return aislado.principal((sys.argv[2:] if argv is None else argv[1:]))
     ap = argparse.ArgumentParser(description="OmniCAD — CAD 3D paramétrico minimalista")
     ap.add_argument("proyecto", nargs="?", help="archivo .omnicad a abrir")

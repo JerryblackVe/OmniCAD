@@ -42,6 +42,6 @@ def test_todos_los_lanzamientos_pasan_el_entorno(monkeypatch, tmp_path, lanzamie
         llamada.assert_called_once()
         entorno = llamada.call_args.kwargs["env"]
         assert entorno == {**entorno_padre, "OPENBLAS_NUM_THREADS": definidas.get("OPENBLAS_NUM_THREADS", "1"),
-                           "OMP_NUM_THREADS": definidas.get("OMP_NUM_THREADS", "1")}
+                           "OMP_NUM_THREADS": definidas.get("OMP_NUM_THREADS", "1"), "OMNICAD_PADRE": str(os.getpid())}
         assert os.environ == entorno_padre
         assert llamada.call_args.args[0][1] == ("--tarea-aislada" if congelada else "-m")
