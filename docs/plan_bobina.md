@@ -59,7 +59,7 @@ Fusion) y `geo.es_valida`.
 | 7 | bobina grande, un alambre de 1,5 m (B-516 y P-226): la malla de la vista ≤ 40 mil triángulos y sin caras oscuras (B-945) |
 | 8 | cortar una rosca en un cilindro y unir un resorte a una placa |
 | 9 | sobre una cara plana de un cuerpo inclinado |
-| 10 | bobina de superficie: las mismas opciones y Aceptar sin trabar la ventana (B-1041: hoy 1,7 s) |
+| 10 | bobina de superficie: las mismas opciones y Aceptar sin trabar la ventana (B-1041 cerrada el 22/12: 0,12–0,15 s en Windows) |
 | 11 | valores raros: diámetro 0 o negativo, vacío o enorme; 0 vueltas; sección más grande que el diámetro; paso 0 |
 | 12 | editar desde el timeline y recalcular tras cambiar un parámetro del que dependa |
 | 13 | pedir propiedades, empalmar o exportar STL el resultado justo después: nada se cierra |
