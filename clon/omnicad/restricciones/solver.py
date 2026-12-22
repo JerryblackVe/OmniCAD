@@ -1467,8 +1467,7 @@ def _jacobiano(sis, x, h=1e-7):
             hj = pasos[j]
             if not a <= x[j] + hj <= z:
                 pasos[j] = -hj if a <= x[j] - hj <= z else (z - x[j] if z - x[j] >= x[j] - a else a - x[j])
-    patron, inicio, lee = _patron(sis, x)
-    f0 = sis.residuos(x)
+    patron, inicio, lee, f0 = _patron(sis, x)
     J = np.zeros(patron.shape)
     clave = (patron.shape, patron.tobytes())
     if getattr(sis, "_coloreo", (None,))[0] != clave:     # P-184: el patrón casi nunca cambia entre iteraciones
@@ -1504,8 +1503,8 @@ def _jacobiano_rango(sis, x):
 
 def _patron(sis, x):
     """(matriz booleana filas de residuos × incógnitas: qué incógnitas lee cada término al evaluarlo en x; primera fila
-    de cada término; matriz término × incógnitas). Todo término lee x solo con `x[i]`, así que basta una evaluación
-    con un lector que anota los índices."""
+    de cada término; matriz término × incógnitas; residuos en x). Todo término lee x solo con `x[i]`, así que basta una
+    evaluación con un lector que anota los índices, y sus valores son los residuos (no se evalúa otra vez: H56)."""
     leidos = set()
 
     class _Lector:
@@ -1516,10 +1515,12 @@ def _patron(sis, x):
         def __len__(self):
             return len(x)
 
-    lector, filas, inicio, lee = _Lector(), [], [], []
+    lector, filas, inicio, lee, valores = _Lector(), [], [], [], []
     for f in sis.terminos:
         leidos.clear()
-        k = len(f(lector))
+        r = f(lector)
+        valores.extend(r)
+        k = len(r)
         inicio.append(len(filas))
         lee.append(tuple(leidos))
         propias, mias = getattr(f, "propias", None), [tuple(leidos)] * k
@@ -1539,7 +1540,7 @@ def _patron(sis, x):
     por_termino = np.zeros((len(lee), len(x)), dtype=bool)
     for t, cols in enumerate(lee):
         por_termino[t, list(cols)] = True
-    return patron, inicio, por_termino
+    return patron, inicio, por_termino, np.array(valores, dtype=float)
 
 
 def _colorear(patron):
