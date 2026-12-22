@@ -481,3 +481,25 @@ def test_c3_agrupar_muchos_trazos():
         objetos.crear(b, nuevos[-1:])
     objetos.desagrupar(b, grupo)                 # lo que se suelta se puede volver a agrupar
     objetos.crear(b, nuevos[-2:])
+
+
+# ------------------------------------------------------------ C3: gemelo de H19, cambiar los puntos de una spline con Simetría
+@pytest.mark.parametrize("modo, cerrada, operacion", [
+    ("ajuste", False, lambda b, s: b.insertar_punto_spline(s, (7, 3))),
+    ("control", False, lambda b, s: b.insertar_punto_spline(s, (7, 3))),
+    ("ajuste", False, lambda b, s: b.cerrar_spline(s, True)),
+    ("ajuste", True, lambda b, s: b.cerrar_spline(s, False)),           # antes borraba la Simetría sin avisar
+    ("control", False, lambda b, s: b.cambiar_grado_spline(s, 5)),
+])
+def test_c3_spline_con_simetria_avisa_sin_tocar_nada(modo, cerrada, operacion):
+    b = Boceto()
+    eje = b.agregar_linea((0, -20), (0, 20), construccion=True)
+    pts = [(2, 0), (5, 4), (9, 1), (12, 5), (8, 9), (5, 10)]
+    a, gemela = (b.agregar_spline([b.agregar_punto(signo * x, y) for x, y in pts], modo=modo, grado=3, cerrada=cerrada)
+                 for signo in (1, -1))
+    b.agregar_restriccion("simetrica", [a, gemela, eje])
+    antes = b.a_dict()
+    for sid in (a, gemela):
+        with pytest.raises(ErrorBoceto, match="Quitá la Simetría"):
+            operacion(b, sid)
+    assert b.a_dict() == antes
