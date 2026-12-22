@@ -2781,7 +2781,8 @@ def release_offset(sesion, entity: int, keep_dimension: bool = False, sketch: st
              "construcción que se puede acotar; con angle, length y curvature), edit_handle, deactivate_handle, "
              "open / close (solo la de ajuste), insert_point (punto de ajuste sobre la curva o punto de control sin "
              "cambiar la forma, cerca de x, y) y set_degree (3 o 5, solo la de puntos de control). Las manijas van "
-             "en splines de ajuste abiertas. El peine de curvatura: get_spline_curvature.", modifica=True)
+             "en splines de ajuste abiertas; con Simetría entre dos splines, la manija se activa, edita y quita en "
+             "las dos. El peine de curvatura: get_spline_curvature.", modifica=True)
 def edit_sketch_spline(sesion, entity: int,
                        action: Literal["activate_handle", "edit_handle", "deactivate_handle", "open", "close",
                                        "insert_point", "set_degree"],

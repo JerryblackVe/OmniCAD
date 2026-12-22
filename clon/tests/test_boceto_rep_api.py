@@ -1022,3 +1022,8 @@ def test_h131_una_cota_que_no_se_puede_leer_avisa():
     s.doc.recalcular()
     assert ok("get_sketch", sketch="S")["dimensions"][0]["value"] is None
     assert any(cota.nombre in a for a in s.avisos_de_la_ultima)
+
+
+def test_resto_la_ayuda_de_las_manijas_habla_de_la_simetria():
+    (ficha,) = [h for h in api.registro.catalogo("boceto") if h["nombre"] == "edit_sketch_spline"]
+    assert "Simetría" in ficha["descripcion"] and "las dos" in ficha["descripcion"]
