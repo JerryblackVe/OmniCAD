@@ -1,13 +1,15 @@
 """P-290: AppContainer de privilegios reducidos (LPAC) de Windows para los motores nativos `.omplugin`.
 
 Qué impone el sistema operativo a un motor lanzado acá (Microsoft: «AppContainer isolation» y «LPAC»):
-- SID propio (`OmniCAD.Motor.Nativo`, sin «ALL APPLICATION PACKAGES»), sin capacidades de red (ni loopback): no hay
-  sockets; sin permisos sobre Documentos, Escritorio ni nada de la persona.
+- SID propio (uno por plugin: `OmniCAD.Plugin.<id>` la rueda, `OmniCAD.Nativo.<id>` el motor; sin `plugin`,
+  `OmniCAD.Motor.Nativo` de la prueba de arranque), sin «ALL APPLICATION PACKAGES» ni capacidades de red (ni loopback):
+  no hay sockets; sin permisos sobre Documentos, Escritorio ni nada de la persona.
 - Solo ve lo que se le concede acá: la copia instalada del paquete (leer y ejecutar) y su carpeta de trabajo
   (leer y escribir). El resto del disco da «acceso denegado».
-- Límite: los motores nativos comparten ese único perfil, y el permiso de lectura sobre su carpeta instalada queda puesto
-  tras la corrida. Un motor nativo puede leer los archivos instalados de otro, pero nada de la persona. Los plugins Python
-  (B-1306) tienen cada uno su perfil `OmniCAD.Plugin.<id>`: el A no ve nada del B.
+- Límite (B-1306): cada plugin, Python o motor nativo, tiene su perfil y los permisos se dan a ese SID: el A no ve la
+  carpeta de trabajo ni los archivos instalados del B, y la rueda «foo» y el «foo.omplugin» tampoco se ven entre sí.
+  El permiso de lectura sobre la carpeta instalada queda puesto tras la corrida, solo para el perfil del dueño. Lo que
+  una versión anterior dejó al SID compartido sigue en la lista de permisos, pero ningún motor corre ya con ese SID (B-1318).
 - Hereda solo la tubería de salida y NUL como entrada; los hijos nacen con el mismo token.
 - El proceso nace suspendido; `lanzar` comprueba su token (LPAC se reconoce por el atributo de seguridad
   `WIN://NOALLAPPPKG`) y no corre hasta que el llamador lo mete en el Job.
@@ -24,8 +26,10 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-NOMBRE_PERFIL = "OmniCAD.Motor.Nativo"             # el de los motores nativos (.omplugin), que comparten este
+NOMBRE_PERFIL = "OmniCAD.Motor.Nativo"             # el de la prueba de arranque (`comprobar`): no corre código de nadie
 PREFIJO_PERFIL = "OmniCAD.Plugin."                  # B-1306: un perfil por plugin Python: «OmniCAD.Plugin.<id>»
+PREFIJO_NATIVO = "OmniCAD.Nativo."                  # y otro por motor `.omplugin`: el mismo id no hereda permisos de la rueda
+_MARCA_NATIVO = "nativo:"                           # «:» no entra en un id: una rueda no puede pedir un perfil nativo
 _ID_PLUGIN = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
 CAPACIDAD_PYTHON = "registryRead"
 CAPACIDAD_RED = "internetClient"                      # P-521: solo si la persona aprobó la red de un plugin .whl
@@ -115,14 +119,23 @@ def _fallo(que):
     return ErrorAislamiento(f"No se pudo {que} (error {ctypes.get_last_error()}): el motor no se lanza sin su aislamiento")
 
 
+def de_motor(plugin):
+    """El `plugin` con que un motor `.omplugin` pide `preparar` y `lanzar`: su perfil no es el de la rueda del mismo id."""
+    return None if plugin is None else _MARCA_NATIVO + plugin
+
+
 def nombre_perfil(plugin=None):
-    """B-1306: el perfil de un plugin Python es solo suyo, así el plugin A confinado no ve la carpeta de trabajo ni la rueda
-    del B (cada perfil tiene su SID y los permisos se dan a ese SID). Sin `plugin`: el perfil compartido de los motores nativos."""
+    """B-1306: el perfil de un plugin es solo suyo, así el plugin A confinado no ve la carpeta de trabajo ni los archivos
+    del B (cada perfil tiene su SID y los permisos se dan a ese SID). `de_motor(id)`: el de su motor nativo. Sin
+    `plugin`: el de la prueba de arranque."""
     if plugin is None:
         return NOMBRE_PERFIL
+    prefijo = PREFIJO_PERFIL
+    if isinstance(plugin, str) and plugin.startswith(_MARCA_NATIVO):
+        prefijo, plugin = PREFIJO_NATIVO, plugin.removeprefix(_MARCA_NATIVO)
     if not isinstance(plugin, str) or not _ID_PLUGIN.match(plugin):
         raise ErrorAislamiento("El nombre del plugin no sirve para su perfil de aislamiento: el motor no se lanza")
-    return PREFIJO_PERFIL + plugin
+    return prefijo + plugin
 
 
 @functools.cache
@@ -205,8 +218,8 @@ def _dar_permiso(ruta, permisos, plugin=None):
 def permitir_archivo(ruta, escribir, plugin=None):
     """B-1220: el archivo que la persona eligió para un plugin: leerlo o, con `escribir`, escribirlo. El perfil no puede
     crear en la carpeta de la persona, así que un archivo nuevo se crea vacío acá (uno que existe no se pisa; devuelve
-    True si lo creó). Solo esa ruta: el resto de la carpeta sigue cerrado. El permiso es del perfil de `plugin` (el de los
-    motores nativos sin él) y no se retira: lo que la persona eligió queda abierto a ese plugin."""
+    True si lo creó). Solo esa ruta: el resto de la carpeta sigue cerrado. El permiso es del perfil de `plugin` (el de la
+    prueba de arranque sin él) y no se retira: lo que la persona eligió queda abierto a ese plugin."""
     ruta = Path(ruta)
     creado = escribir and not ruta.exists()
     if creado:

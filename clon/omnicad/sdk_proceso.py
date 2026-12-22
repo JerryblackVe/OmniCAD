@@ -913,6 +913,10 @@ class Anfitrion:
             sdk._DESDE_PLUGIN.reset(marca)
         if nombre == "get_recipe" and isinstance(resultado, dict) and isinstance(resultado.get("recipe"), dict):
             self._quitar_datos_ajenos(resultado["recipe"])
+        if nombre == "get_plugin_overlays" and isinstance(resultado, dict):     # B-1347: las capas de otro plugin no son suyas
+            propias = (f"plugin_{self._id()}__", f"field_mesh_{self._id()}__")
+            from .api.herramientas_inferencia import CAPA   # la que deja `infer_sketch_snap` (show) es de quien la pide
+            resultado["layers"] = [c for c in resultado.get("layers", []) if c["name"].startswith(propias) or c["name"] == CAPA]
         return self._enc(resultado)
 
     def _declarada(self, nombre):

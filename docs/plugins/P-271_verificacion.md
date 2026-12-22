@@ -258,7 +258,7 @@ sin ella falla con 203 (se halló quitando variables de a una). El sistema adem�
 `%LOCALAPPDATA%\Packages\<perfil>\AC\Temp` y no la crea: `LOCALAPPDATA` apunta a la carpeta del trabajo y se crea
 esa carpeta después de dar el permiso.
 
-**Qué se aplica.** Perfil propio `OmniCAD.Motor.Nativo` (SID propio), atributo LPAC (`ALL_APPLICATION_PACKAGES_POLICY`
+**Qué se aplica.** Perfil propio (SID propio; desde B-1306 uno por plugin, `OmniCAD.Nativo.<id>` para un motor `.omplugin`; `OmniCAD.Motor.Nativo` solo queda para la prueba de arranque), atributo LPAC (`ALL_APPLICATION_PACKAGES_POLICY`
 = opt-out), sin capacidades de red ni loopback, handles heredados solo la salida y NUL, proceso suspendido; se comprueba
 el token (IsAppContainer, atributo `WIN://NOALLAPPPKG`, SID del perfil, capacidades exactas) y recién entonces entra al
 Job Object y se reanuda. Permisos: versión instalada, leer y ejecutar; trabajo, leer y escribir.
