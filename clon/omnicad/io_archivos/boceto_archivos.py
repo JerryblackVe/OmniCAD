@@ -34,16 +34,16 @@ def _cerca(a, b, tol=1e-8):
 def _unificador(b, tolerancia):
     """f(x, y) → id de punto: el que ya se agregó a menos de `tolerancia`, o uno nuevo. H113: mira también las casillas
     vecinas; redondeando a una grilla, dos extremos casi iguales a los dos lados de un borde no cerraban el perfil."""
-    casillas = {}
+    casillas, lado, piso = {}, 8 * tolerancia, math.floor      # casillas grandes: casi siempre se mira una sola
 
     def pid(x, y):
-        i, j = math.floor(x / tolerancia), math.floor(y / tolerancia)
-        for vecina in ((i + di, j + dj) for di in (-1, 0, 1) for dj in (-1, 0, 1)):
-            for punto, q in casillas.get(vecina, ()):
-                if math.dist(q, (x, y)) <= tolerancia:
-                    return punto
+        for i in range(piso((x - tolerancia) / lado), piso((x + tolerancia) / lado) + 1):
+            for j in range(piso((y - tolerancia) / lado), piso((y + tolerancia) / lado) + 1):
+                for punto, q in casillas.get((i, j), ()):
+                    if math.dist(q, (x, y)) <= tolerancia:
+                        return punto
         punto = b.agregar_punto(x, y)
-        casillas.setdefault((i, j), []).append((punto, (x, y)))
+        casillas.setdefault((piso(x / lado), piso(y / lado)), []).append((punto, (x, y)))
         return punto
     return pid
 

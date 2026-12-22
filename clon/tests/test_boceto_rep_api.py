@@ -941,11 +941,12 @@ def test_h112_la_cota_3d_tambien_corta_en_1_km():
     assert ok("get_sketch", sketch="S") == antes
 
 
+@pytest.mark.parametrize("borde", [10 + 0.5e-6, 10.0])             # borde de la grilla vieja y de la casilla nueva
 @pytest.mark.parametrize("importar", ["boceto_desde_primitivas", "agregar_geometria"])
-def test_h113_dos_puntos_casi_iguales_se_unen_aunque_caigan_en_casillas_distintas(importar):
+def test_h113_dos_puntos_casi_iguales_se_unen_aunque_caigan_en_casillas_distintas(importar, borde):
     from omnicad.io_archivos import boceto_archivos as ba
     from omnicad.restricciones.boceto import Boceto
-    a, c = (10 + 0.5e-6 - 1e-9, 0.0), (10 + 0.5e-6 + 1e-9, 0.0)       # a 2e-9 mm, a un lado y otro del redondeo
+    a, c = (borde - 1e-9, 0.0), (borde + 1e-9, 0.0)                    # a 2e-9 mm, a un lado y otro del borde
     lados = [((0.0, 0.0), a), (c, (10.0, 10.0)), ((10.0, 10.0), (0.0, 0.0))]
     b = Boceto()
     if importar == "boceto_desde_primitivas":
