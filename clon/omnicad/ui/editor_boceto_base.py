@@ -752,7 +752,7 @@ class LienzoBaseMixin:
         # tuplas (las muestras cacheadas de `_muestras`, que no cambian); la entrada retiene la tupla: su id no se recicla.
         firma = self._firma_camara()
         if firma != getattr(self, "_firma_px", None):
-            self._firma_px, self._cache_px = firma, {}
+            self._firma_px, self._cache_px, self._cache_rala = firma, {}, {}
         hecho = self._cache_px.get(id(puntos))
         if hecho is not None and hecho[0] is puntos:
             return hecho[1]
@@ -772,6 +772,28 @@ class LienzoBaseMixin:
                 self._cache_px.clear()
             self._cache_px[id(puntos)] = (puntos, poli)
         return poli
+
+    def _poli_rala(self, puntos):
+        """H55: lo de `_poli_px` sin los puntos a menos de 2 px del anterior (trazarlos costaba el doble y no se ven).
+        Solo para trazar curvas: medir y elegir usa la entera."""
+        poli = self._poli_px(puntos)
+        hecho = self._cache_rala.get(id(poli))
+        if hecho is None or hecho[0] is not poli:
+            rala = poli
+            if len(poli) > 3:
+                rala, x, y = [poli[0]], poli[0].x(), poli[0].y()
+                for q in poli[1:-1]:
+                    u, v = q.x(), q.y()
+                    if (u - x) * (u - x) + (v - y) * (v - y) >= 4.0:
+                        rala.append(q)
+                        x, y = u, v
+                rala.append(poli[-1])
+                if len(rala) < 4:                # una figura de pocos píxeles, entera: rala se vería como una raya o nada
+                    rala = poli
+            if len(self._cache_rala) > 20000:
+                self._cache_rala.clear()
+            hecho = self._cache_rala[id(poli)] = (poli, rala)
+        return hecho[1]
 
     def _visible(self, c):
         return not ((c.construccion and not self.mostrar["construccion"])

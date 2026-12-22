@@ -1241,14 +1241,14 @@ class LienzoInteraccionMixin:
             return temas.luminancia(color_lienzo("fondo_lienzo").name()) < .179
         return temas.colores_lienzo()[2]   # el mismo fondo que pinta _color_fondo, también en la previa
 
-    def _color_curva(self, c, determinadas, fijos, en_conflicto=frozenset()):
+    def _color_curva(self, c, determinadas, fijos, en_conflicto=frozenset(), sobre=True):
         # Los anchos base se multiplican por el grosor elegido (Preferencias › Apariencia, 100 = siempre).
         f = temas.grosor("lineas")
         if c.id == self._eje_simetria and self.herramienta == "simetria":
             return color_lienzo("simetria"), 3.5 * f          # la línea de simetría se distingue de lo elegido (acento)
         if c.id in self.seleccion or c.id in self.picks:
             return QColor(temas.color("acento")), 3.0 * f
-        if c.id == self._sobre:
+        if sobre and c.id == self._sobre:
             return color_lienzo("hover"), 3.0 * f        # lo que se agarraría al hacer clic
         if c.id in en_conflicto or set(c.puntos()) & en_conflicto:
             return color_lienzo("conflicto"), 2.5 * f
@@ -1266,7 +1266,7 @@ class LienzoInteraccionMixin:
         """RS-X3: las curvas y los puntos se dibujan en una imagen guardada y después se pegan: el cursor y el hover repintan
         sin volver a trazarlos. La clave es exactamente lo que se dibuja (cada curva con su color, grosor, estilo, polilíneas y
         guías; cada punto con su lugar y sus colores; la cámara y el tamaño), así que cualquier cambio de geometría,
-        selección, hover, conflictos, tema o capas visibles cambia algún elemento y rearma la imagen."""
+        selección, conflictos, tema o capas visibles cambia algún elemento y rearma la imagen (el hover no: H55, va encima)."""
         dpr = self.devicePixelRatioF()
         fuera = self._tramos_fuera()
         clave = (self._firma_camara(), self.width(), self.height(), dpr, tuple(capa), tuple(cuadros), self.caja_hoja,
@@ -1277,15 +1277,8 @@ class LienzoInteraccionMixin:
             img.fill(Qt.transparent)
             q = QPainter(img)
             q.setRenderHint(QPainter.Antialiasing)
-            for _cid, rgba, ancho, estilo, polis, extra in capa:
-                # Halo oscuro bajo el trazo: un color claro (celeste al seleccionar, gris de construcción
-                # en tema oscuro) se pierde sobre una cara clara del perfil; el halo lo deja ver en ambos fondos.
-                q.setPen(QPen(color_lienzo("halo"), ancho + 2, estilo))
-                for poli in polis:
-                    self._dibujar_polilinea(q, poli)
-                q.setPen(QPen(QColor.fromRgba(rgba), ancho, estilo))
-                for poli in polis:
-                    self._dibujar_polilinea(q, poli)
+            for cid, rgba, ancho, estilo, polis, extra in capa:
+                self._trazar_curva(q, cid, rgba, ancho, estilo, polis)
                 if extra is not None and extra[0] == "marco":
                     q.setPen(QPen(color_lienzo("marco_control"), 1, Qt.DotLine))      # marco de control, como Fusion
                     self._dibujar_polilinea(q, list(extra[1]))
@@ -1296,18 +1289,32 @@ class LienzoInteraccionMixin:
                 q.setPen(QPen(color_lienzo("conflicto"), 3.5))
                 for t in zip(ax.tolist(), ay.tolist(), bx.tolist(), by.tolist(), strict=True):
                     q.drawLine(QPointF(t[0], t[1]), QPointF(t[2], t[3]))
-            for x, y, borde, relleno in cuadros:
-                q.setPen(Qt.NoPen)
-                _halo = color_lienzo("halo")
-                _halo.setAlpha(255)
-                q.setBrush(_halo)     # halo oscuro: el punto se ve sobre fondo oscuro y sobre una cara clara
-                q.drawRect(QRectF(x - 4, y - 4, 8, 8))
-                q.setPen(QPen(QColor.fromRgba(borde), 1))
-                q.setBrush(QColor.fromRgba(relleno))
-                q.drawRect(QRectF(x - 3, y - 3, 6, 6))
+            self._dibujar_cuadros(q, cuadros)
             q.end()
             self._capa_clave, self._capa_img = clave, img
         p.drawPixmap(0, 0, self._capa_img)
+
+    def _trazar_curva(self, q, cid, rgba, ancho, estilo, polis):
+        """Halo oscuro bajo el trazo y su color encima: un color claro (celeste al seleccionar, gris de construcción en
+        tema oscuro) se pierde sobre una cara clara del perfil; el halo lo deja ver en ambos fondos."""
+        de_px = self._poli_px if isinstance(self.b.curvas.get(cid), Texto) else self._poli_rala    # las letras, enteras
+        pxs = [px for px in map(de_px, polis) if px]
+        for color, w in ((color_lienzo("halo"), ancho + 2), (QColor.fromRgba(rgba), ancho)):
+            q.setPen(QPen(color, w, estilo))
+            for px in pxs:
+                q.drawPolyline(px)
+
+    def _dibujar_cuadros(self, q, cuadros):
+        """Los puntos del boceto: (x, y, borde, relleno)."""
+        for x, y, borde, relleno in cuadros:
+            q.setPen(Qt.NoPen)
+            _halo = color_lienzo("halo")
+            _halo.setAlpha(255)
+            q.setBrush(_halo)     # halo oscuro: el punto se ve sobre fondo oscuro y sobre una cara clara
+            q.drawRect(QRectF(x - 4, y - 4, 8, 8))
+            q.setPen(QPen(QColor.fromRgba(borde), 1))
+            q.setBrush(QColor.fromRgba(relleno))
+            q.drawRect(QRectF(x - 3, y - 3, 6, 6))
 
     def _dibujar_polilinea(self, p, puntos):
         poli = self._poli_px(puntos)

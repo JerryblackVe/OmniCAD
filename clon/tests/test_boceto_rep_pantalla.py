@@ -1260,3 +1260,36 @@ def test_h54_el_conflicto_ocupa_un_renglon_en_la_paleta_y_el_globo_trae_todo(ven
     estado = ventana.modo_boceto.paleta.estado
     assert estado.text().startswith("⚠ ") and len(estado.toolTip()) > len(estado.text())
     assert estado.heightForWidth(estado.width()) < 2 * estado.fontMetrics().lineSpacing()
+
+# ------------------------------------------------------------ H55: pasar el mouse no vuelve a trazar todo el boceto
+def _linea_y_circulo(b):
+    b.agregar_linea((-20, 0), (20, 0))
+    b.agregar_circulo((0, 15), 6)
+
+
+def test_h55_el_hover_no_rearma_la_imagen_y_la_curva_se_ve_resaltada_con_sus_puntos(ventana):
+    from omnicad.ui.editor_boceto_comun import color_lienzo
+    lz = _boceto(ventana, "seleccionar", _linea_y_circulo)
+    linea = next(c.id for c in lz.b.curvas.values() if c.tipo == "linea")
+    lz._sobre = None
+    antes = lz.grab().toImage()
+    imagen = lz._capa_img
+    lz._sobre = linea
+    despues = lz.grab().toImage()
+    assert lz._capa_img is imagen                                     # nada que rearmar
+    medio = _px(lz, 8, 0)
+    assert antes.pixelColor(medio) != despues.pixelColor(medio)
+    assert despues.pixelColor(medio).name() == color_lienzo("hover").name()
+    assert despues.pixelColor(_px(lz, 20, 0)) == antes.pixelColor(_px(lz, 20, 0))      # el punto sigue arriba
+    lz._sobre = None
+    assert lz.grab().toImage().pixelColor(medio) == antes.pixelColor(medio)
+
+
+def test_h55_al_trazar_sobran_los_puntos_pegados_pero_no_en_las_figuras_chicas(ventana):
+    lz = _boceto(ventana, "seleccionar", _linea_y_circulo)
+    circulo = next(c for c in lz.b.curvas.values() if c.tipo == "circulo")
+    (entera,) = lz._polilineas(circulo, 2000)
+    px, rala = lz._poli_px(entera), lz._poli_rala(entera)
+    assert 3 < len(rala) < len(px) / 2 and rala[0] == px[0] and rala[-1] == px[-1]
+    chica = tuple((0.3 / lz.px_por_mm() * math.cos(a / 8), 0.3 / lz.px_por_mm() * math.sin(a / 8)) for a in range(51))
+    assert lz._poli_rala(chica) == lz._poli_px(chica)                # entera: rala se vería como nada
