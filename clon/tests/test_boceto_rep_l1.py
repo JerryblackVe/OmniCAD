@@ -264,3 +264,10 @@ def test_h85_cambiar_las_puntas_conserva_el_angulo_editado(ventana, puntas, vuel
     assert medida == pytest.approx(50, abs=1e-6) and lz.resultado.ok
     assert guia.p2 in vertices and len(vertices) == 2 * puntas
     assert _direccion_grados(lz, guia) == pytest.approx(50, abs=1e-6)
+
+
+# ------------------------------------------------------------ H80: la ayuda del Texto dice cómo se acepta
+def test_h80_la_ayuda_del_texto_dice_ctrl_enter():
+    from omnicad.ui.editor_boceto_comun import HERRAMIENTAS
+    ayuda = HERRAMIENTAS["texto"][1]
+    assert "Ctrl+Enter" in ayuda and ", Enter acepta" not in ayuda
