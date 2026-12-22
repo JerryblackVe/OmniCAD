@@ -5,6 +5,7 @@ import pytest
 
 import test_boceto_reparacion as base
 from omnicad import api
+from omnicad.restricciones.boceto import Boceto, ErrorBoceto
 
 app_qt, ventana_del_modulo, ventana = base.app_qt, base.ventana_del_modulo, base.ventana      # las mismas fixtures
 
@@ -41,3 +42,17 @@ def test_h101_un_punto_suelto_fijo_se_queda_y_no_traba_la_escala():
     ok("add_constraint", sketch="S", type="fix", entities=[suelto])
     ok("scale_body", sketches=["S"], factor=2)
     assert _punto(ok, suelto) == pytest.approx([10, 5], abs=1e-6)
+
+
+# ---------------------------------------------------------------- H103
+def test_h103_revincular_que_falla_deja_la_proyeccion_como_estaba():
+    b = Boceto()
+    linea = [("linea", None, (0.0, 0.0), (10.0, 0.0))]
+    b.agregar_proyeccion(linea, [], origen={"modo": "project", "refs": [{"tipo": "eje", "id": "X"}],
+                                            "infinitas": {"0": 30.0}})
+    registro = b.proyecciones[0]
+    antes = dict(registro)
+    with pytest.raises(ErrorBoceto):
+        b.revincular(registro["id"], [{"tipo": "eje", "id": "Y"}], linea + [("linea", None, (0.0, 5.0), (10.0, 5.0))],
+                     [], {"0": 99.0, "1": 99.0})
+    assert registro == antes
