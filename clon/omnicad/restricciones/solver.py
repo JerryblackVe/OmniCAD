@@ -33,7 +33,7 @@ from . import auto_candidatos, diario
 from .boceto import (CIRCULARES, ELIPTICAS, Arco, ArcoElipse, Circulo, Elipse, ErrorBoceto, Linea, Spline,
                      Cota, _numero, distancia_con_circulo, dominio, evaluar_primitiva, mas_cercano, primitivas_entidad,
                      puntos_primitiva, signos_cuadrante)
-from .boceto_geometria import sensibilidad_spline
+from .boceto_geometria import MAX_PUNTOS_SENSIBILIDAD, sensibilidad_spline
 
 TOLERANCIA = 1e-6
 TOLERANCIA_ACEPTA_ARRASTRE = 1e-3  # mm: un movimiento del ratón se da por bueno con este residuo (soltar vuelve a exigir TOLERANCIA)
@@ -405,7 +405,7 @@ class _Sistema:
         con los polos movidos por su derivada (`sensibilidad_spline`) en vez de reinterpolarla: la madre de un desfase
         largo se reinterpolaba en cada columna suya de cada jacobiano (~1 s por cambio de cota). None: el camino normal."""
         mov = self._movida
-        if mov is None or x is not mov[1] or not SENSIBILIDAD_SPLINES:
+        if mov is None or x is not mov[1] or not SENSIBILIDAD_SPLINES or len(c.pts) > MAX_PUNTOS_SENSIBILIDAD:   # B-1510: sin armar los puntos en cada columna
             return None
         try:
             mapa = self._quinticas().get(c.id)

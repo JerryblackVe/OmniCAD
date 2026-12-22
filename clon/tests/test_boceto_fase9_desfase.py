@@ -298,6 +298,29 @@ def test_derivada_de_la_quintica_es_la_de_diferencias_finitas():
                 assert np.abs(fd / 2e-3 - dP[k, c]).max() < 1e-5
 
 
+def test_derivada_de_una_spline_larga_es_dispersa_y_acotada():
+    """B-1510: con 600 puntos la derivada tarda ~1 s (antes ~5 s, con matrices m × n densas) y no pasa de ~250 MB; con
+    más de MAX_PUNTOS_SENSIBILIDAD puntos falla enseguida (ErrorBoceto) y el solver reinterpola."""
+    import math
+    import time
+    import tracemalloc
+
+    import pytest
+    from omnicad.restricciones.boceto import ErrorBoceto
+    from omnicad.restricciones.boceto_geometria import MAX_PUNTOS_SENSIBILIDAD, sensibilidad_spline
+    pts = [(i * 3.0, 20 * math.sin(i / 7)) for i in range(600)]
+    tracemalloc.start()
+    t = time.perf_counter()
+    dP = sensibilidad_spline(pts)[3]
+    seg, pico = time.perf_counter() - t, tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert dP.shape == (600, 2, 3000, 2) and pico < 250e6 and seg < 15
+    t = time.perf_counter()
+    with pytest.raises(ErrorBoceto, match="demasiado larga"):
+        sensibilidad_spline([(i * 3.0, 0.0) for i in range(MAX_PUNTOS_SENSIBILIDAD + 1200)])
+    assert time.perf_counter() - t < 1
+
+
 def _cambiar_cota_dos_veces(monkeypatch, sensible, falla=False):
     """La spline larga con la cota cambiada dos veces (la segunda sobre la copia ya rehecha): (madre, copia, puntos)."""
     import numpy as np
@@ -312,6 +335,20 @@ def _cambiar_cota_dos_veces(monkeypatch, sensible, falla=False):
     for d in (4.0, 5.0):
         assert resolver(b, {cota: d}).ok
     return [np.array([b.coords(p) for p in b.curvas[c].pts]) for c in (madre, copia)]
+
+
+def test_spline_pasada_del_tope_no_arma_la_derivada_y_da_lo_mismo(monkeypatch):
+    """B-1510: con más puntos que MAX_PUNTOS_SENSIBILIDAD el jacobiano ni intenta la derivada (reinterpola, el camino normal)."""
+    import numpy as np
+    from omnicad.restricciones import solver as S
+    lento = _cambiar_cota_dos_veces(monkeypatch, False)
+    monkeypatch.setattr(S, "MAX_PUNTOS_SENSIBILIDAD", 5)
+    llamadas = []
+    monkeypatch.setattr(S, "sensibilidad_spline", lambda *a: llamadas.append(a) or 1 / 0)
+    tope = _cambiar_cota_dos_veces(monkeypatch, True)
+    assert not llamadas
+    for a, b in zip(lento, tope, strict=True):
+        assert np.array_equal(a, b)
 
 
 def test_jacobiano_con_la_derivada_de_la_madre_da_la_misma_copia(monkeypatch):

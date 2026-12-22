@@ -409,6 +409,46 @@ def fuera_de_caja(a, b, caja):
     return fuera
 
 
+def recortar_polilinea(puntos, caja):
+    """La polilínea (n, 2) de la hoja recortada a `caja` = (x0, x1, y0, y1) (Liang-Barsky por tramo): lista de pedazos (m, 2) que
+    quedan dentro, con el punto exacto donde cruzan el borde; los tramos de afuera se tiran (B-1521: igual que el relleno)."""
+    p = np.asarray(puntos, float)
+    if len(p) < 2:
+        return [p] if len(p) else []
+    x0, x1, y0, y1 = caja
+    piezas, actual = [], []
+    for a, b in zip(p[:-1], p[1:], strict=True):
+        d, t0, t1 = b - a, 0.0, 1.0
+        for q, r in ((-d[0], a[0] - x0), (d[0], x1 - a[0]), (-d[1], a[1] - y0), (d[1], y1 - a[1])):
+            if abs(q) < 1e-15:
+                if r < 0:
+                    t0, t1 = 1.0, 0.0
+                continue
+            k = r / q
+            if q < 0:
+                t0 = max(t0, k)
+            else:
+                t1 = min(t1, k)
+        if t0 > t1:                                           # el tramo entero cae afuera: corta la pieza
+            if len(actual) > 1:
+                piezas.append(np.array(actual))
+            actual = []
+            continue
+        ini, fin = a + d * t0, a + d * t1
+        if actual and t0 == 0.0:
+            actual.append(fin)
+        else:
+            if len(actual) > 1:
+                piezas.append(np.array(actual))
+            actual = [ini, fin]
+        if t1 < 1.0:                                          # sale por el borde: la pieza termina ahí
+            piezas.append(np.array(actual))
+            actual = []
+    if len(actual) > 1:
+        piezas.append(np.array(actual))
+    return piezas
+
+
 def densificar(puntos, paso):
     """La polilínea (n, 2) de la hoja con cada tramo partido en pedazos de `paso` mm como mucho (`partir_segmentos`)."""
     p = np.asarray(puntos, float)

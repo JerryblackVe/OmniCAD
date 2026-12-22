@@ -339,3 +339,23 @@ def test_f3_un_patron_de_puntos_sobre_un_cilindro_con_el_mapa_del_sdk():
     fila = puntos[3:6]                                                   # x = -5 y +5 en y = -10: dos puntos a 10 mm de arco
     arco = 10 * (math.atan2(puntos[6][1], puntos[6][0]) - math.atan2(fila[0][1], fila[0][0]))
     assert abs(arco) == pytest.approx(10.0, abs=1e-6)
+
+
+@pytest.mark.parametrize(("radio", "se_ve"), [(40.0, True), (1000.0, False)])
+def test_b1521_las_curvas_de_un_boceto_terminado_no_pasan_de_la_hoja_de_la_cara(radio, se_ve):
+    """B-1521: un círculo mucho más grande que la cara (Ø20) se dibuja recortado a la hoja de la cara, como el relleno: ni a metros
+    de la pieza (r1000, que no toca la hoja, no se dibuja) ni asomando arriba y abajo (r40)."""
+    from omnicad.ui.visor3d import polilineas_boceto
+    s = api.Sesion()
+    cara = _cilindro(s)
+    sk = llamar(s, "create_sketch", plane=cara, face_point=[10, 0, 30])["sketch"]["id"]
+    llamar(s, "draw_circle", sketch=sk, center_x=0, center_y=0, radius=radio)
+    br = s.doc.estado_final.bocetos[sk]
+    assert br.caja_hoja is not None
+    polis = polilineas_boceto(br)
+    assert bool(polis) == se_ve                                                   # r1000 no toca la hoja (62 × 60): nada que dibujar
+    if not polis:
+        return
+    todo = np.vstack(polis)
+    assert np.hypot(todo[:, 0], todo[:, 1]).max() < 10 + 1e-3                   # sobre el cilindro, no a metros
+    assert todo[:, 2].min() >= 0 - 1e-3 and todo[:, 2].max() <= 60 + 1e-3        # dentro de la altura de la cara

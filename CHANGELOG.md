@@ -188,6 +188,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Sólido › Empalme:** elegir la costura de un cilindro dice que esa arista no tiene esquina, en vez de «no pertenecen al cuerpo».
 - **Tarjetas:** en Windows, el mensaje de abajo ya no se monta sobre el último campo cuando la explicación ocupa varios renglones, y la flecha del mensaje queda pegada a su texto.
 - **Bocetos › spline con muchos puntos:** una spline de ajuste de 2000 puntos ya no pide más de 1 GB de memoria (ahora unos 30 MB) y se arma en menos tiempo; una herramienta o un agente ya no puede colgar la sesión con una spline larga.
+- **Bocetos › spline larga con cotas:** mover una spline de 600 puntos con una cota o una restricción ya no se cuelga (la cuenta rápida de 600 puntos pasa de 5 a 0,5 s; con más de 800 vuelve al camino lento de siempre).
+- **Bocetos sobre cara curva:** un círculo o una curva mucho más grande que la cara, ya terminado el boceto, ya no se dibuja a metros de la pieza ni arrastra el encuadre: se recorta a la cara como el relleno.
 - **Plugins › se limpian solos:** si un plugin termina por su cuenta, los programas que había lanzado se cierran enseguida y no cuando se lo vuelve a arrancar; un mensaje con millones de listas se rechaza con un aviso claro en vez de llenar la memoria.
 - **Inspeccionar › Radio mínimo:** teclear un radio máximo enorme (por ejemplo «1e9») ya no deja una falla escondida en el panel.
 - **Superficie › bobina enorme:** una bobina o espiral de más de 20 m de hélice (por ejemplo, altura de un kilómetro) ahora dice «demasiado grande» en vez de dejar la app sin responder al pedir sus medidas.
