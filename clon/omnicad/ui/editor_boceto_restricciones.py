@@ -98,7 +98,7 @@ class LienzoRestriccionesMixin:
                 cota.expresion = texto
                 _registro_uso("boceto_cota", {"accion": "editada", "tipo": cota.tipo, "valor": texto})
                 if nombre:
-                    cota.nombre = nombre
+                    self._poner_nombre(cota, nombre)
             self.aplicar_cambio(cambiar)
         self._abrir_entrada([TIPOS_COTA[cota.tipo]], [cota.expresion], pos, aceptar)
         self._cota_editada = cid             # mientras se edita, la caja con borde reemplaza al texto

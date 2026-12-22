@@ -1709,7 +1709,7 @@ Cambia el valor de una cota que ya existe (Fusion: doble clic en la cota): núme
   - `mode` ("center" | "tangent" o null; opcional, por defecto `null`): center o tangent en una distancia con un círculo o arco; vacío = no cambia.
   - `near` (lista de número o null; opcional, por defecto `null`): [x, y] en mm, solo en una cota de ángulo: pasa a medir el ángulo del cuadrante que contiene este punto; vacío = no cambia.
   - `position` (lista de número o null; opcional, por defecto `null`): [x, y] en mm: mueve la cota ahí, como arrastrarla con el ratón (no cambia el valor; en una cota de ángulo también elige qué ángulo mide, como near); no se combina con offset ni text_offset; vacío = no cambia.
-  - `name` (texto; opcional, por defecto `null`): renombra el parámetro de la cota (como tipear «ANCHO=20» en su caja de la ventana); tiene que estar libre y las expresiones que citaban el nombre viejo dejan de valer; vacío = no cambia.
+  - `name` (texto; opcional, por defecto `null`): renombra el parámetro de la cota (como tipear «ANCHO=20» en su caja de la ventana); tiene que estar libre y las expresiones que lo citaban (cotas, parámetros y otros pasos) pasan al nombre nuevo; vacío = no cambia.
 - CLI: `omnicad call edit_dimension --doc pieza.omnicad dimension=…`
 
 ### `auto_constrain`

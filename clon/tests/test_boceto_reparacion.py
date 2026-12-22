@@ -291,3 +291,70 @@ def test_h13_por_api(ventana):
     assert any("d2" in a for a in r["avisos"])
     (cota,) = ok("get_sketch", sketch="S")["dimensions"]
     assert cota["expression"] == "20 mm"
+
+
+# ------------------------------------------------------------ H14: renombrar una cota que otros citan
+def _renombrar(monkeypatch, lz, cota, nombre):
+    from PySide6.QtWidgets import QInputDialog
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: (nombre, True))
+    lz.renombrar_cota(cota)
+
+
+def _citas(v):
+    return {k.nombre: k.expresion for k in _guardado(v).cotas.values()}
+
+
+@pytest.mark.parametrize("por", ["menu", "caja"])
+def test_h14_renombrar_actualiza_las_cotas_que_la_citan(ventana, monkeypatch, por):
+    v = ventana
+    _, _, costado, d1, d2 = _empezar(v)
+    lz, _ = _reabrir(v)
+    otra = lz.b.agregar_linea((0, 30), (10, 30))
+    d10 = _acotar(lz, otra, "d10=8")
+    _editar(lz, d2, "d1/2 + d10")
+    if por == "menu":
+        _renombrar(monkeypatch, lz, d1, "ANCHO")
+    else:
+        _editar(lz, d1, "ANCHO=40")                 # como tipearlo en la caja de la cota
+    assert lz.b.cotas[d2].expresion == "ANCHO/2 + d10" and lz.b.cotas[d10].expresion == "8"
+    _editar(lz, d1, "60")
+    assert _largo(lz.b, costado) == pytest.approx(38)
+    assert v.modo_boceto.terminar() is True and not v.cuadros
+    assert _citas(v) == {"ANCHO": "60", "d2": "ANCHO/2 + d10", "d10": "8"}
+
+
+def test_h14_renombrar_actualiza_parametros_y_otros_pasos_de_una(ventana, monkeypatch):
+    v = ventana
+    _, abajo, _, d1, _ = _empezar(v)
+    _reabrir(v)
+    assert v.modo_boceto.terminar() is True
+    v.doc.parametros.agregar("alto", "d1 * 2")
+    s = api.Sesion(v.doc)
+    r = api.llamar(s, "create_construction_plane", {"plane": "XY", "offset": "d1/4"})
+    assert r["ok"], r.get("mensaje")
+    (op,) = [o for o in v.doc.operaciones if o.TIPO == "boceto"]
+    v.editar_operacion(op.id)
+    deshacer = len(v.doc._deshacer)
+    _renombrar(monkeypatch, v.modo_boceto.lienzo, d1, "ANCHO")
+    assert v.modo_boceto.terminar() is True and not v.cuadros
+    plano = v.doc.operaciones[-1]
+    assert "ANCHO/4" in plano.expresiones()
+    assert v.doc.parametros.obtener("alto").expresion == "ANCHO * 2"
+    assert v.doc.parametros.evaluar("alto") == pytest.approx(80)
+    assert len(v.doc._deshacer) == deshacer + 1            # un solo Ctrl+Z
+    v.doc.deshacer()
+    assert v.doc.parametros.obtener("alto").expresion == "d1 * 2" and "d1/4" in v.doc.operaciones[-1].expresiones()
+
+
+def test_h14_por_api_y_dos_nombres_que_se_cruzan():
+    s, ok, c1, c2 = _sesion_con_boceto()
+    ok("edit_dimension", sketch="S", dimension=c1, name="ANCHO")
+    dims = {d["id"]: d for d in ok("get_sketch", sketch="S")["dimensions"]}
+    assert dims[c1]["name"] == "ANCHO" and dims[c2]["expression"] == "ANCHO/2"
+    from omnicad.api.herramientas_boceto import renombrar_cotas
+    op = s.doc.operaciones[0]
+    nueva = op.copia()
+    nueva.boceto.cotas[c1].nombre, nueva.boceto.cotas[c2].nombre = "d2", "ANCHO"
+    renombrar_cotas(s.doc, op.boceto, nueva.boceto)        # intercambio: ninguno pisa al otro
+    assert {k.id: k.nombre for k in s.doc.operaciones[0].boceto.cotas.values()} == {c1: "d2", c2: "ANCHO"}
+    assert s.doc.operaciones[0].boceto.cotas[c2].expresion == "d2/2"

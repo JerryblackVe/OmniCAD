@@ -1041,9 +1041,14 @@ class LienzoCotasMixin:
         if nombre == cota.nombre:
             return
 
-        def cambiar():
-            cota.nombre = nombre
-        self.aplicar_cambio(cambiar)
+        self.aplicar_cambio(lambda: self._poner_nombre(cota, nombre))
+
+    def _poner_nombre(self, cota, nombre):
+        """H14: el nombre nuevo entra también en las expresiones del boceto que citaban el viejo."""
+        if cota.nombre:
+            from ..timeline.operaciones import renombrar_en_boceto
+            renombrar_en_boceto(self.b, cota.nombre, nombre)
+        cota.nombre = nombre
 
     def _tipo_dos_puntos(self, pos):
         """Tipo de la cota entre los dos puntos elegidos, según dónde esté `pos` (px)."""

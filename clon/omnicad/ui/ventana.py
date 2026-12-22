@@ -4158,11 +4158,13 @@ class VentanaPrincipal(QMainWindow):
         textos = [c for c in boceto.curvas.values() if c.tipo == "texto" and c.parametro_texto is None
                   and (op is None or c.id not in op.boceto.curvas)]
         from .. import api
-        from ..api.herramientas_boceto import (alturas_sueltas, ligar_parametro_texto, parametros_de_textos,
-                                               soltar_parametros_texto, sincronizar_alturas_texto)
+        from ..api.herramientas_boceto import (alturas_sueltas, ligar_parametro_texto, nombres_de_cotas_cambiados,
+                                               parametros_de_textos, renombrar_cotas, soltar_parametros_texto,
+                                               sincronizar_alturas_texto)
         sesion = api.Sesion(self.doc)
         antes = {} if op is None else parametros_de_textos(op.boceto)
         sueltos = [t for t in antes if t not in boceto.curvas] or alturas_sueltas(boceto)
+        renombra = op is not None and nombres_de_cotas_cambiados(op.boceto, boceto)     # H14
         nueva = (OpBoceto(datos.get("id") or self.doc.nuevo_id(), self._nombre_nuevo(OpBoceto, "Boceto"), plano=datos["plano"],
                           marco=datos["marco"], cara=datos.get("cara"), ancla=datos.get("ancla"), boceto=boceto) if op is None
                  else OpBoceto(op.id, op.nombre, op.suprimida, boceto=boceto, **op.p))
@@ -4184,6 +4186,8 @@ class VentanaPrincipal(QMainWindow):
                 for t in textos:
                     ligar_parametro_texto(self.doc, t, t.texto)
                 sincronizar_alturas_texto(self.doc, boceto)
+                if renombra:
+                    renombrar_cotas(self.doc, op.boceto, boceto)
                 cambiar()
                 if op is not None:
                     soltar_parametros_texto(self.doc, antes, boceto)
@@ -4191,7 +4195,7 @@ class VentanaPrincipal(QMainWindow):
         cambio, completo = [], False
         self.doc.suscribir(oyente := lambda: cambio.append(True))
         try:
-            if not (textos or sueltos):
+            if not (textos or sueltos or renombra):
                 intentar()
             elif not self._intentar(en_un_paso, al_rechazar=motivo.append):
                 volver()
