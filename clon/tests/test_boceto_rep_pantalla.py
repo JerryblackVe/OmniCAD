@@ -701,3 +701,29 @@ def test_h30_un_barrido_sin_arco_se_rechaza_en_un_renglon(ventana, escrito):
     _tecla(caja, Qt.Key_Return)
     assert not lz.b.curvas and caja.styleSheet() and lz.entrada.campos[0] is caja
     assert avisos and "barrido" in avisos[-1] and "\n" not in avisos[-1] and len(avisos[-1]) <= 60, avisos
+
+
+# ------------------------------------------------------------ H42: Fijar en grupo se suelta de a uno
+def _fijadas(b):
+    return sorted(e for r in b.restricciones.values() if r.tipo == "fijo" for e in r.entidades)
+
+
+def test_h42_de_un_grupo_fijado_se_suelta_de_a_una(ventana):
+    lz = _boceto(ventana, "seleccionar", _rectangulo)
+    a, b, c, _d = lz.b.curvas
+    assert lz.aplicar_restriccion("fijo", [a, b, c]) and _fijadas(lz.b) == [a, b, c]
+    lz.set_herramienta("r_fijo")
+    _clic(lz, 30, 0)                                             # la línea b, con la herramienta, como un usuario
+    assert _fijadas(lz.b) == [a, c]
+    assert lz.aplicar_restriccion("fijo", [a]) and _fijadas(lz.b) == [c]
+    assert lz.aplicar_restriccion("fijo", [a]) and _fijadas(lz.b) == [a, c]          # lo suelto se vuelve a fijar
+    assert lz.aplicar_restriccion("fijo", [a, c]) and _fijadas(lz.b) == []           # dos fijos aparte, de una
+
+
+def test_h42_soltar_una_es_un_solo_paso_de_deshacer(ventana):
+    lz = _boceto(ventana, "seleccionar", _rectangulo)
+    a, b = list(lz.b.curvas)[:2]
+    lz.aplicar_restriccion("fijo", [a, b])
+    lz.aplicar_restriccion("fijo", [a])
+    lz.deshacer()
+    assert _fijadas(lz.b) == [a, b]

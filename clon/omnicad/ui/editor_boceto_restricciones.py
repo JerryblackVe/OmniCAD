@@ -130,9 +130,16 @@ class LienzoRestriccionesMixin:
             self.mensaje.emit("Simetría: elegí los dos elementos y después el eje (una línea).")
             return False
         elif tipo == "fijo":
-            existente = [r.id for r in self.b.restricciones.values() if r.tipo == "fijo" and set(r.entidades) == set(ents)]
-            if existente:
-                return self.aplicar_cambio(lambda: self.b.eliminar(existente[0]))
+            # H42: si todo lo elegido ya está fijo (solo o en grupo), se suelta eso y el resto del grupo sigue fijo
+            fijos = [r for r in self.b.restricciones.values() if r.tipo == "fijo" and set(r.entidades) & set(ents)]
+            if set(ents) <= {e for r in fijos for e in r.entidades}:
+                def soltar():
+                    for r in fijos:
+                        resto = [e for e in r.entidades if e not in ents]
+                        self.b.eliminar(r.id)
+                        if resto:
+                            self.b.agregar_restriccion("fijo", resto, dict(r.datos))
+                return self.aplicar_cambio(soltar)
         elif tipo == "poligono":
             if len(ents) == 1:            # un clic en un lado: se toma la cadena cerrada de líneas
                 cadena, cerrada = self.b.cadena(ents[0])
