@@ -8,6 +8,8 @@
 - **2026-12-22 · Boceto H8/H9.** La cota de ancho de la ranura de arco va en la tapa; con una figura a medias las letras van a la medida. `test_boceto_reparacion.py::test_h8_*` y `test_h9_*`; ruff OK.
 - **2026-12-22 · Traspaso SOLIDO-10 a 12.** `item/SOLIDO-10` cerrado (B-986, B-989). Faltan SOLIDO-11 (B-1804) y SOLIDO-12 (B-1803, caso en `corpus_caza`). Arial: core fonts + cabextract en scratchpad, `OMNICAD_FUENTES`. Rojos previos: B-1673, B-1810, B-1860.
 - **2026-12-22 · SOLIDO-10.** B-986: booleanas de la banda con fuzzy 1e-5 (extremo a 5e-7 mm de la pared). B-989: `sin_perder_validez` y tolerancias de la huella en 1e-12. `test_b986_aleta.py`, `test_b503_arroba.py` (Arial 2.82 de core fonts en scratchpad). Alta P-581.
+- **2026-12-22 · B-1780 (VEL-2).** Desfase agudo y Engrosar simétrico con aristas mixtas por parches (`desfasar_banda`, `engrosar_banda(desde=)`), pliegue rechazado antes del kernel; 13-19 s con error → 4,6-6,9 s con sólido. `test_b1780_desfase_banda.py`. Rama sobre VEL-1.
+- **2026-12-22 · B-1781 (Parcial, VEL-1).** Banda reglada de Engrosar con bordes aproximados a 1e-6 (`engrosar_reglada._arista_liviana`, cae al exacto): cruces 1,91→1,05 s, engrosar 2,36→1,87 s. 931 tests y `test_b1781_banda_liviana` verdes. Alta B-1880.
 - **2026-12-22 · Tanda 9.** `item/TANDA-9`: CAZA-SOL, SOLIDO-9, RESTO-10, SOLIDO-8, MODIFICAR-8 y RESTO-9. Cerradas B-1800 a B-1802; alta B-1690 (repro por API). B-1803, B-1804 y B-1072 siguen. Tras Windows: aviso B-1740 corregido y mensajes a 1 renglón. Sin SDK-1223.
 - **2026-12-22 · Traspaso OmniCAD · Chat maestro (a Opus, lo pidió Gerardo).** main = `oracle main`; nada en GitHub desde el 19/12.
   Tanda 9: SOLIDO-8, SOLIDO-9, RESTO-9, RESTO-10, MODIFICAR-8, CAZA-SOL (al traerla, borrar B-1800, B-1801 y B-1802). Sumar fila B-1690 (ángulo gira las dos líneas).
@@ -3038,6 +3040,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 
 ## Lecciones aprendidas
 - [2026-12-22] El teselador de OpenCascade desempata diagonales y orden según el ruido de las coordenadas: nada aleatorio puede depender del índice de un triángulo sin fijarlo antes. · Evidencia: `test_celosias.py::test_b1803_*`.
+- [2026-12-22] Antes de acelerar un rechazo del kernel, comprobar que la operación sea de verdad imposible: el «se cruza sola» a 1 mm salía en una lámina cuyo desfase existe (radio mínimo 8,4 mm). · Evidencia: `clon/tests/test_b1780_desfase_banda.py`.
 - [2026-12-22] Un test salteado en el servidor no es verde: los que piden Arial o Windows se corren en la PC antes de integrar. · Evidencia: test_texto_curva y test_texto_vectores en rojo tras BOCETO-REP-2 (ed6c49de).
 - [2026-12-22] Cambio de teselado: comparar captura antes/después al 100 % antes de integrar; contar triángulos no ve el moteado. · Evidencia: B-1610, `b1610_antes_vs_ahora_100.png`.
 - [2026-12-22] Para medir «antes» en la ventana, correr la copia de `git archive` con `OMNICAD_CODIGO`: un monkeypatch no llega al proceso aparte y la comparación da idéntica. · Evidencia: `evidencias/reportes_pc/2026-12-22_tanda7/b1610.py`.
