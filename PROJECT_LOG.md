@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-21 · Integración tanda 2 (6 ramas).** Capturas Windows: B-1372 y B-1418 OK; B-1417 cerrada (renglón en y=526, scroll termina en 523: recorte normal); B-1377 y B-1416 reabiertas; B-1374 sin reproducir; altas B-1422/1423.
 - **2026-12-22 · BOCETOS-3.** B-1377: el lienzo, encima del visor, tapaba el rojo; ahora pinta ahí lo que sale de la cara (`_tramos_fuera`). B-1412: pasada previa de ángulo con jacobiano por colores (118 incógnitas 11 s→0,5 s). B-1411: corte por ritmo (124 s→5 s). B-1413: prueba vieja. Altas B-1420, B-1421.
 - **2026-12-21 · TARJETAS-1.** B-1415 combos ignoran la rueda; B-1416 títulos de cinta a 1000 px (CORTOS + piso); B-1372 la preferencia H-68 viaja al proceso aparte (era la causa: el trabajador usaba True); B-1376 es UX-16 (Experto recuerda), no bug. B-1417 no se reproduce. `tests/test_tarjetas1.py`.
 - **2026-12-21 · TEMAS-1.** B-1418 cerrado (Aceptar deshabilitado con borde punteado; test_temas). B-1374 Parcial: el filtro de máscaras de tarjetas ya no recibe los ~21 000 eventos del QSS; Oracle 0,37→0,28 s, falta medir en Windows.
@@ -2947,6 +2948,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-21] La cinta a 1000 px se prueba en Windows a letra 100, 120 y 150 %: el test offscreen a 100 % dio verde y a 120/150 % seguían grupos en «▾». · Evidencia: `evidencias/reportes_pc/2026-12-21_tanda2/a_cinta_1000x640_150.png`, B-1416.
 - [2026-12-21] Al insertar una función nueva sobre otra con decorador, el decorador queda en la nueva y la vieja pierde el comportamiento (P-559 le quitó el hook de registro a `abrir`). · Evidencia: `test_registro_uso_ganchos::test_timeline_archivos_errores_y_privacidad`.
 - [2026-12-22] El lienzo 2D va ENCIMA del visor GL: un color del visor bajo una curva del lienzo no se ve; marcá en el lienzo. · Evidencia: `test_b1377_el_circulo_que_se_sale_de_la_cara_se_pinta_rojo_en_el_lienzo`.
 - [2026-12-19] Un plan de borrado que lista tests por nombre se comprueba abriendo cada archivo: `test_b173_solevacion_plegada.py` era de solevación, no de chapa, y se conservó. · Evidencia: `clon/tests/test_b173_solevacion_plegada.py` (sin menciones de chapa).
