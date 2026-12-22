@@ -210,6 +210,13 @@ class _Cortes:
                   if cid in v.entidades and ((v.tipo == "igual" and self.tipo_de(cid) == "linea") or v.tipo == "punto_medio")]:
             del self.restricciones[k]
 
+    def _sin_simetria(self, cid):
+        """H18: con las puntas cambiadas, la Simetría promediaba las dos curvas y deshacía el recorte: se quita. Con un
+        círculo o una elipse entera solo ata los centros, así que sigue."""
+        for k in [k for k, r in self.restricciones.items() if r.tipo == "simetrica" and cid in r.entidades[:2]
+                  and not {self.tipo_de(e) for e in r.entidades[:2]} & {"circulo", "elipse"}]:
+            del self.restricciones[k]
+
     def _curva_modificable(self, cid):
         c = self.curvas.get(cid)
         if c is None:
@@ -258,6 +265,7 @@ class _Cortes:
                 self._tramo(cid, prim, hi, None, False, nuevos, viejos)
             else:
                 self._tramo(cid, prim, None, lo, False, nuevos, viejos)
+        self._sin_simetria(cid)
         self._repartir_sobre(cid, trozos, prim)
         self._coincidencias_de_corte(nuevos)
         self._atar_extremos_soltados(cid, viejos, trozos if prim[0] == "spline" else None)
@@ -319,6 +327,7 @@ class _Cortes:
                 tramo = next((t for t in ids if self.extremo_comun(t, k) is not None), None)
                 if tramo is not None and tramo != cid and self.extremo_comun(cid, k) is None:
                     r.entidades = [tramo if e == cid else e for e in r.entidades]
+        self._sin_simetria(cid)
         self._repartir_sobre(cid, ids, prim)
         self._coincidencias_de_corte(nuevos)
         if prim[0] == "spline":
@@ -408,6 +417,7 @@ class _Cortes:
             nuevos.append((extremo, oid))
         # el extremo viejo sigue en la esquina (otra curva lo usa): la cota mide el lado entero, como Fusion
         self._sin_cotas_de_largo(cid, (ini, fin) if extremo not in c.puntos() else None)
+        self._sin_simetria(cid)
         self._coincidencias_de_corte(nuevos)
         self._atar_extremos_soltados(cid, viejos)
         self._soltar_puntos_viejos(viejos)      # el extremo viejo no queda suelto con sus cotas (B-237)

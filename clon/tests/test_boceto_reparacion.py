@@ -1088,3 +1088,94 @@ def test_h17_por_api_informa_lo_que_quita(herramienta):
         assert union in ok(herramienta, sketch="S", entity=cid, x=clic[0], y=clic[1])["constraints_deleted"]
     (ahora,) = [(e["x"], e["y"]) for e in ok("get_sketch", sketch="S")["points"] if e["id"] == punto]
     assert ahora == pytest.approx(q, abs=1e-3)          # get_sketch redondea a 4 decimales
+
+
+# ------------------------------------------------------------ H18: cortar una curva simétrica quita la Simetría
+def _simetricas(x_corte=20):
+    """Dos líneas de 35 mm simétricas respecto del eje Y y una que cruza la de la derecha en `x_corte`."""
+    b = Boceto()
+    eje = b.agregar_linea((0, -50), (0, 50), True)
+    derecha = b.agregar_linea((5, 10), (40, 10))
+    izquierda = b.agregar_linea((-5, 10), (-40, 10))
+    simetria = b.agregar_restriccion("simetrica", [derecha, izquierda, eje])
+    b.agregar_linea((x_corte, 0), (x_corte, 20))
+    return b, derecha, izquierda, simetria
+
+
+@pytest.mark.parametrize("operacion, x_corte, largos", [("recortar", 20, (15, 35)), ("partir", 20, (15, 35)),
+                                                        ("alargar", 55, (50, 35))])
+def test_h18_cortar_o_alargar_quita_la_simetria_y_deja_la_otra_como_estaba(operacion, x_corte, largos):
+    b, derecha, izquierda, simetria = _simetricas(x_corte)
+    getattr(b, operacion)(derecha, (35, 10))
+    assert simetria not in b.restricciones
+    assert resolver(b, {}).estado == "ok"
+    assert (_largo(b, derecha), _largo(b, izquierda)) == pytest.approx(largos, abs=1e-6)
+
+
+def test_h18_entre_arcos_tambien_se_quita_y_entre_circulos_sigue():
+    b = Boceto()
+    eje = b.agregar_linea((0, -50), (0, 50), True)
+    a = b.agregar_arco_centro((20, 0), (30, 0), (10, 0))
+    c = b.agregar_arco_centro((-20, 0), (-10, 0), (-30, 0))
+    simetria = b.agregar_restriccion("simetrica", [a, c, eje])
+    b.agregar_linea((20, -20), (20, 20))
+    b.recortar(a, (13, 7))
+    puntas = [b.coords(p) for p in b.curvas[a].extremos()]
+    assert simetria not in b.restricciones and resolver(b, {}).estado == "ok"
+    assert [b.coords(p) for p in b.curvas[a].extremos()] == [pytest.approx(q, abs=1e-6) for q in puntas]
+
+    b = Boceto()
+    eje = b.agregar_linea((0, -50), (0, 50), True)
+    a, c = b.agregar_circulo((20, 0), 10), b.agregar_circulo((-20, 0), 10)
+    simetria = b.agregar_restriccion("simetrica", [a, c, eje])
+    b.agregar_linea((0, 3), (40, 3))
+    b.recortar(a, (20, 10))
+    assert b.tipo_de(a) == "arco" and simetria in b.restricciones and resolver(b, {}).estado == "ok"
+
+
+def test_h18_en_la_ventana_con_aviso_y_un_ctrl_z(ventana):
+    b, derecha, izquierda, simetria = _simetricas()
+    ventana._iniciar_boceto(b, PLANO, {"op": None, "plano": "XY", "marco": None})
+    lz = ventana.modo_boceto.lienzo
+    lz.resolver()
+    antes, avisos = (_largo(lz.b, derecha), _largo(lz.b, izquierda)), []
+    lz.set_herramienta("recortar")
+    lz.aviso.connect(avisos.append)
+    try:
+        lz.agregar_pick(derecha, (35, 10))
+    finally:
+        lz.aviso.disconnect(avisos.append)
+    assert (_largo(lz.b, derecha), _largo(lz.b, izquierda)) == pytest.approx((15, 35), abs=1e-6)
+    assert simetria not in lz.b.restricciones and any("eliminado" in m for m in avisos)
+    lz.deshacer()
+    assert simetria in lz.b.restricciones
+    assert (_largo(lz.b, derecha), _largo(lz.b, izquierda)) == pytest.approx(antes)
+
+
+@pytest.mark.parametrize("herramienta", ["trim_sketch_curve", "split_sketch_curve", "extend_sketch_curve"])
+def test_h18_por_api_dice_que_quito_la_simetria(herramienta):
+    s = api.Sesion()
+
+    def ok(nombre, **args):
+        r = api.llamar(s, nombre, args)
+        assert r["ok"], r.get("mensaje")
+        return r["result"]
+
+    def linea(x0, x1, y=10, y1=10, **extra):
+        return ok("draw_line", sketch="S", start_x=x0, start_y=y, end_x=x1, end_y=y1, **extra)["entities"][0]["id"]
+
+    def largos():
+        entidades = {e["id"]: e for e in ok("get_sketch", sketch="S")["entities"]}
+        return [abs(entidades[i]["end"][0] - entidades[i]["start"][0]) for i in (derecha, izquierda)]
+
+    ok("create_sketch", plane="XY", name="S")
+    eje = linea(0, 0, -50, 50, construction=True)
+    derecha, izquierda = linea(5, 40), linea(-5, -40)
+    simetria = ok("add_constraint", sketch="S", type="symmetry", entities=[derecha, izquierda, eje])["constraint"]["id"]
+    linea(20, 20, 0, 20) if herramienta != "extend_sketch_curve" else linea(55, 55, 0, 20)
+    args = {"trim_sketch_curve": {"entity": derecha, "x": 35, "y": 10}, "split_sketch_curve": {"curve": derecha, "point": [35, 10]},
+            "extend_sketch_curve": {"curve": derecha, "point": [35, 10]}}[herramienta]
+    assert simetria in ok(herramienta, sketch="S", **args)["constraints_deleted"]
+    assert largos() == pytest.approx([50 if herramienta == "extend_sketch_curve" else 15, 35])
+    ok("undo")
+    assert largos() == pytest.approx([35, 35])
