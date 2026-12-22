@@ -21,7 +21,8 @@ from ..timeline import entidades as ent
 from ..timeline.parametros import ANGULO, LONGITUD, ErrorExpresion, evaluar
 from . import selectores as sl
 from .errores import error
-from .herramientas_boceto import _paso, _r, boceto_activo, boceto_resuelto, op_boceto, texto_expr
+from .herramientas_boceto import (_paso, _r, _rechazar_ignorados, boceto_activo, boceto_resuelto, op_boceto,
+                                  texto_expr)
 from .herramientas_inferencia import _NOMBRE as _NOMBRE_AYUDA
 from .herramientas_inferencia import _TIPOS as _TIPOS_AYUDA
 from .registro import Expr, herramienta
@@ -129,6 +130,10 @@ def draw_line_3d(sesion, start: list[float] | None = None, end: list[float] | No
     plane: bloqueo de plano de la tríada: el final queda en el plano xy, yz o zx que pasa por start.
     construction: true para una línea de construcción (no forma rutas por defecto).
     """
+    _rechazar_ignorados("start_reference ya da ese extremo: pasá uno de los dos.",
+                        start=start is not None and start_reference is not None)
+    _rechazar_ignorados("end_reference ya da ese extremo: pasá uno de los dos.",
+                        end=end is not None and end_reference is not None)
     if start_reference is not None or end_reference is not None:
         op = op_boceto(sesion, sketch)
         br = boceto_resuelto(sesion, op)
@@ -230,6 +235,7 @@ def add_constraint_3d(sesion, type: Literal["coincident", "axis", "parallel", "p
     sketch: id o nombre del boceto; vacío = el último boceto del timeline.
     axis: con type=axis, el eje con el que se alinea la línea: x, y o z.
     """
+    _rechazar_ignorados("solo va con type=axis.", axis=type != "axis" and axis is not None)
     def crear(b):
         _existen(b, entities)
         rid = b3.agregar_restriccion(b, RESTRICCIONES_3D[type], entities, eje=axis)
@@ -569,6 +575,8 @@ def project_to_surface(sesion, faces: list[str] | str, curves: list[int | dict],
             d = ent.como_eje(ent.resolver(ref, sesion.doc.estado_final))[1]
         else:
             d = _vector(direction, "direction")
+    else:
+        _rechazar_ignorados("solo va con mode=vector.", direction=direction is not None)
     origen = {"tool": "project_to_surface", "mode": mode, "refs": refs, "curves": fuente,
               "direction": [float(x) for x in d] if mode == "vector" else None}
     return _agregar_curvas(sesion, sketch, origen, construction)

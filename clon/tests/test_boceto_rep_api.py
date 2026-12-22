@@ -743,9 +743,9 @@ def _sesion(boceto=True):
         s.avisos_de_la_ultima = r.get("avisos", [])
         return r["result"]
 
-    def falla(nombre, kind="INVALID_ARGUMENTS", **a):
+    def falla(nombre, esperado="INVALID_ARGUMENTS", /, **a):
         r = api.llamar(s, nombre, a)
-        assert not r["ok"] and r["error_kind"] == kind, r
+        assert not r["ok"] and r["error_kind"] == esperado, r
         return r["mensaje"]
     if boceto:
         ok("create_sketch", name="S", plane="XY")
@@ -791,3 +791,58 @@ def test_h105_coincidir_con_el_origen_dice_que_quito_el_fijo():
     (fijo,) = [c["id"] for c in r["constraints"] if c["type"] == "fix"]
     puesta = ok("add_constraint", sketch="S", type="coincident", entities=[r["points"][0], 0])
     assert puesta["constraints_deleted"] == [fijo]
+
+
+@pytest.mark.parametrize("herramienta, args, nombra", [
+    ("offset_sketch_curves", {"entity": "L", "distance": 2, "distance2": 3}, "direction=two"),
+    ("offset_sketch_curves", {"distance": 2, "profile": 0, "chain": False}, "chain"),
+    ("offset_sketch_curves", {"distance": 2, "profile": 0, "ellipse_result": "ellipse"}, "ellipse_result"),
+    ("draw_circle", {"kind": "two_points", "points": [[0, 0], [10, 0]], "center_x": 5}, "center_x"),
+    ("create_polygon", {"kind": "edge", "edge_points": [[0, 0], [10, 0], [5, 5]], "radius": 8}, "radius"),
+    ("create_polygon", {"kind": "edge", "edge_points": [[0, 0], [10, 0], [5, 5]], "rotation": 30}, "rotation"),
+    ("create_polygon", {"radius": 8, "edge_points": [[0, 0], [10, 0], [5, 5]]}, "kind=edge"),
+    ("draw_rectangle", {"center_x": 0, "origin_x": 5, "width": 4, "height": 4}, "origin_x"),
+    ("draw_spline", {"points": [[0, 0], [5, 5], [10, 0]], "degree": 3}, "control_points"),
+    ("draw_spline", {"points": [[0, 0], [5, 5], [10, 0]], "tangent_end": "start"}, "tangent_to"),
+    ("edit_sketch_spline", {"entity": "P", "action": "close", "angle": 30}, "angle"),
+    ("edit_sketch_spline", {"entity": "P", "action": "insert_point", "x": 5, "y": 5, "degree": 3}, "degree"),
+    ("sketch_circular_pattern", {"entities": ["L"], "count": 3, "center_point": 1, "center_x": 5}, "center_x"),
+    ("sketch_rectangular_pattern", {"entities": ["P"], "count1": 2, "distance1": 30, "direction1_line": "L",
+                                    "angle": 45}, "angle"),
+    ("manage_lost_projections", {"action": "delete", "edges": "|X"}, "relink"),
+    ("add_dimension", {"type": "distance", "entities": ["L"], "value": 25, "reference": True}, "value"),
+    ("create_sketch", {"plane": "XZ", "face_point": [0, 0, 0]}, "face_point"),
+    ("add_text", {"text": "a", "path_offset": 2}, "path_entity"),
+    ("add_text", {"text": "a", "frame_height": 8}, "frame"),
+])
+def test_h106_un_argumento_que_no_se_usa_se_rechaza(herramienta, args, nombra):
+    ok, falla, _s = _sesion()
+    linea = _linea(ok, 1, 1, 20, 1)
+    spline = ok("draw_spline", sketch="S", points=[[1, 10], [8, 15], [20, 10]])["entities"][0]["id"]
+    ids = {"L": linea, "P": spline}
+    args = {k: ids.get(v, v) if isinstance(v, str) else [ids.get(e, e) if isinstance(e, str) else e for e in v]
+            if k == "entities" else v for k, v in args.items()}
+    if herramienta != "create_sketch":
+        args["sketch"] = "S"
+    antes = ok("get_sketch", sketch="S")
+    assert nombra in falla(herramienta, **args)
+    assert ok("get_sketch", sketch="S") == antes
+
+
+def test_h106_los_de_3d_y_de_archivo_tambien(tmp_path):
+    ok, falla, _s = _sesion()
+    linea = ok("draw_line_3d", sketch="S", start=[0, 0, 0], end=[10, 0, 0])["entity"]
+    assert "type=axis" in falla("add_constraint_3d", sketch="S", type="fix", entities=[linea], axis="x")
+    assert "start_reference" in falla("draw_line_3d", sketch="S", start=[0, 0, 0], end=[5, 0, 0],
+                                      start_reference={"vertex": [0, 0, 0]})
+    ok("create_box", length=10, width=10, height=10)
+    assert "mode=vector" in falla("project_to_surface", sketch="S", faces=">Z", curves=[linea], direction="Z")
+    svg = tmp_path / "a.svg"
+    svg.write_text('<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0 L10 0"/></svg>', encoding="utf-8")
+    assert "plane" in falla("insert_svg", path=str(svg), plane="XY", sketch="S")
+    assert "plane" in falla("insert_svg", path=str(svg), name="Otro")
+    assert "width" in falla("insert_svg", path=str(svg), width=20, scale=2)
+    a, b = (ok("create_vector_object", sketch="S", entities=[_linea(ok, 0, y, 5, y)])["object_id"] for y in (20, 30))
+    assert "reference=object" in falla("align_vector_objects", sketch="S", objects=[a, b], mode="left",
+                                       reference_object=a)
+    assert "distribute" in falla("align_vector_objects", sketch="S", objects=[a, b], mode="left", gap=3)

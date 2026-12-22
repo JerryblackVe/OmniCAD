@@ -7,7 +7,7 @@ from ..restricciones import objetos as ob
 from ..restricciones.boceto import Texto
 from ..timeline.parametros import ANGULO, ESCALAR, LONGITUD
 from .errores import error
-from .herramientas_boceto import _dibujar, boceto_activo
+from .herramientas_boceto import _dibujar, _rechazar_ignorados, boceto_activo
 from .registro import Expr, herramienta
 
 ALINEACIONES = {"left": "izquierda", "right": "derecha", "top": "arriba", "bottom": "abajo",
@@ -375,6 +375,10 @@ def align_vector_objects(sesion, objects: list[int], mode: Literal["left", "righ
     gap: separación exacta en mm al distribuir; vacío = huecos iguales entre los extremos actuales.
     sketch: id o nombre del boceto.
     """
+    _rechazar_ignorados("solo va con reference=object.",
+                        reference_object=reference != "object" and reference_object is not None)
+    _rechazar_ignorados("solo va con mode=distribute_horizontal o distribute_vertical.",
+                        gap=not mode.startswith("distribute") and gap is not None)
     def cambiar(b):
         _exigir(b, objects)
         if reference == "object":
