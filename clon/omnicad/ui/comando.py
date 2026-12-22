@@ -474,7 +474,7 @@ def hit_desde_ref(ref, estado, mallas=None):
             mapa = getattr(e.boceto, "mapa", None) if e.tipo == "perfil" else None
             if mapa is not None:                     # perfil de un boceto sobre una cara curva (P-76): resaltado sobre la cara
                 from ..nucleo.envolver import envolver_triangulos
-                tris = envolver_triangulos(tris, mapa)
+                tris = envolver_triangulos(tris, mapa, caja=getattr(e.boceto, "caja_hoja", None))
             hit["dibujo"] = [("tris", tris, None, 0.45)]
         elif e.tipo in ("arista", "curva_boceto") and e.forma is not None:
             hit["dibujo"] = [("lineas", _segmentos([geo.polilinea_arista(e.forma)]), None, 3.5)]

@@ -480,3 +480,10 @@ def test_mensaje_suave_no_pisa_otro_mensaje():
     Ventana.mensaje_suave(yo, "uno")
     Ventana.mensaje_suave(yo, "dos")
     assert visto == ["uno"]
+
+
+def test_b1361_el_aviso_de_restriccion_repetida_cabe_con_cualquier_nombre_de_restriccion():
+    """El aviso es «<nombre>: ya se cumple, no se agregó.»: con el nombre más largo sigue entrando en la barra de estado (≤ 45)."""
+    from omnicad.ui.editor_boceto_restricciones import TIPOS_RESTRICCION
+    mas_largo = max(TIPOS_RESTRICCION.values(), key=len)
+    assert len(f"{mas_largo}: ya se cumple, no se agregó.") <= 45

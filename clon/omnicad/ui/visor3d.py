@@ -642,7 +642,7 @@ def _sobre_la_cara(tris, perfil, br):
         return tris
     if perfil not in _ENVUELTOS:
         from ..nucleo.envolver import envolver_triangulos
-        _ENVUELTOS[perfil] = envolver_triangulos(tris, mapa).astype(np.float32)
+        _ENVUELTOS[perfil] = envolver_triangulos(tris, mapa, caja=getattr(br, "caja_hoja", None)).astype(np.float32)
     return _ENVUELTOS[perfil]
 
 

@@ -243,6 +243,7 @@ def test_el_boceto_envuelto_viaja_del_calculo_aislado_con_su_mapa():
     p = np.array([[3.0, 2.0], [-7.5, -4.0]])
     assert np.allclose(despues.mapa.a_cara(p), antes.mapa.a_cara(p), atol=1e-12)
     assert despues.mapa.limite_x == pytest.approx(antes.mapa.limite_x)
+    assert antes.caja_hoja is not None and tuple(despues.caja_hoja) == pytest.approx(antes.caja_hoja)       # B-1466: el relleno se recorta con ella
 
 
 def _px_rojos(lz):
@@ -326,3 +327,44 @@ def test_b1423_el_relleno_del_boceto_va_sobre_la_cara_y_no_flota_fuera_de_la_pie
         assert len(t) and np.allclose(r, 10.2, atol=1e-6) and t[:, 2].min() >= -1e-6 and t[:, 2].max() <= 60 + 1e-6
     finally:
         mb.cancelar()                                                                  # sin esto un fallo deja el boceto abierto y el cierre se cuelga
+
+
+def _fan_del_circulo(mapa, radio, n=96):
+    """Triángulos (en 3D, sobre la hoja) de un círculo de `radio` mm centrado en la hoja: abanico de `n` lados."""
+    hoja = mapa.plano_hoja()
+    ang = np.linspace(0, 2 * np.pi, n + 1)
+    c = hoja.a_3d(0, 0)
+    pts = [hoja.a_3d(radio * np.cos(a), radio * np.sin(a)) for a in ang]
+    return np.array([[c, pts[i], pts[i + 1]] for i in range(n)])
+
+
+@pytest.mark.parametrize("radio", [40.0, 1000.0, 100000.0])
+def test_b1463_un_circulo_mucho_mas_grande_que_la_cara_la_rellena_entera(radio):
+    """Sin recortar antes de partir, 6 vueltas no bastan para un triángulo de metros: a 1 m faltaba el 15 % y a 100 m no se veía nada."""
+    from omnicad.nucleo.envolver import caja_de_hoja, envolver_triangulos
+    cara, mapa = _cara_cilindro()
+    caja = caja_de_hoja(mapa, cara)
+    t = envolver_triangulos(_fan_del_circulo(mapa, radio), mapa, caja=caja)
+    area = 0.5 * np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1).sum()
+    esperada = 2 * np.pi * 10.2 * 60                                  # la cara entera, levantada 0,2 mm
+    assert area == pytest.approx(esperada, rel=0.02 if radio > 40 else 0.5)
+    if radio > 40:
+        assert area > 0.98 * esperada
+    assert np.allclose(np.hypot(t[..., 0], t[..., 1]), 10.2, atol=1e-6)
+    assert t[..., 2].min() >= -1e-6 and t[..., 2].max() <= 60 + 1e-6
+
+
+def test_b1466_el_relleno_del_boceto_terminado_no_flota_fuera_de_la_cara():
+    """Con el boceto ya terminado el relleno no llevaba la caja de la hoja: un círculo r=40 en un cilindro Ø20×60 flotaba arriba y abajo."""
+    from omnicad.ui.visor3d import tris_perfil_terminado
+    s = api.Sesion()
+    api.llamar(s, "create_cylinder", {"height": 60, "radius": 10})
+    cara = api.llamar(s, "find_faces", {"selector": "%CYLINDER"})["result"]["faces"][0]["id"]
+    sk = api.llamar(s, "create_sketch", {"plane": cara, "face_point": [10, 0, 30]})["result"]["sketch"]["id"]
+    r = api.llamar(s, "draw_circle", {"sketch": sk, "center_x": 0, "center_y": 0, "radius": 40})
+    assert r["ok"], r
+    br = s.doc.estado_final.bocetos[sk]
+    assert br.caja_hoja is not None and br.caja_hoja[3] - br.caja_hoja[2] == pytest.approx(60, abs=1e-6)
+    t = np.concatenate([np.asarray(x, float).reshape(-1, 3) for x in tris_perfil_terminado(br)])
+    assert len(t) and np.allclose(np.hypot(t[:, 0], t[:, 1]), 10.2, atol=1e-6)
+    assert t[:, 2].min() >= -1e-6 and t[:, 2].max() <= 60 + 1e-6

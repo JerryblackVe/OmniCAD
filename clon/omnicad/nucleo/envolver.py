@@ -386,6 +386,19 @@ def partir_segmentos(a, b, paso, con_indice=False):
     return (*partido, idx) if con_indice else partido
 
 
+def caja_de_hoja(mapa, cara, borde=None):
+    """(x0, x1, y0, y1) de la hoja donde cabe el dibujo de un boceto sobre `cara` (su contorno desenrollado, sin pasar de media vuelta);
+    sin contorno, solo el límite en x. `borde`: el de `borde_en_hoja`, si ya está calculado. Lo que sale de ahí cae fuera de la pieza (B-1377, B-1423)."""
+    if borde is None:
+        borde = borde_en_hoja(mapa, cara) if cara is not None else []
+    if not borde:
+        return (-mapa.limite_x, mapa.limite_x, -1e9, 1e9)
+    (x0, y0), (x1, y1) = np.vstack(borde).min(axis=0), np.vstack(borde).max(axis=0)
+    if x1 - x0 >= 1.9 * mapa.limite_x:        # shortcut: una cara de vuelta entera (el muestreo deja un hueco en la costura)
+        x0, x1 = -mapa.limite_x, mapa.limite_x
+    return (max(x0, -mapa.limite_x), min(x1, mapa.limite_x), y0, y1)
+
+
 def fuera_de_caja(a, b, caja):
     """Máscara (n,) de los tramos de la hoja `a`→`b` (n, 2) con algún extremo fuera de `caja` = (x0, x1, y0, y1): lo que el dibujo
     pone fuera de la cara (rojo, UX-9)."""
@@ -434,15 +447,44 @@ def borde_en_hoja(mapa, cara, muestras=72):
     return salida
 
 
+def _recortar_a_caja(t, caja):
+    """Triángulos (n, 3, 2) de la hoja recortados a `caja` = (x0, x1, y0, y1) (Sutherland-Hodgman por triángulo, el sobrante en abanico):
+    solo se recorre en Python lo que cruza el borde."""
+    x0, x1, y0, y1 = caja
+    lo, hi = t.min(axis=1), t.max(axis=1)
+    adentro = (lo[:, 0] >= x0) & (hi[:, 0] <= x1) & (lo[:, 1] >= y0) & (hi[:, 1] <= y1)
+    fuera = (hi[:, 0] < x0) | (lo[:, 0] > x1) | (hi[:, 1] < y0) | (lo[:, 1] > y1)
+    salida = [t[adentro]]
+    for tri in t[~adentro & ~fuera]:
+        poli = [tuple(p) for p in tri]
+        for eje, valor, mantener in ((0, x0, 1), (0, x1, -1), (1, y0, 1), (1, y1, -1)):
+            entrada, poli = poli, []
+            for a, b in zip(entrada, entrada[1:] + entrada[:1], strict=True):
+                da, db = (a[eje] - valor) * mantener, (b[eje] - valor) * mantener
+                if da >= 0:
+                    poli.append(a)
+                if (da >= 0) != (db >= 0):
+                    k = da / (da - db)
+                    poli.append((a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k))
+            if len(poli) < 3:
+                break
+        if len(poli) >= 3:
+            salida.append(np.array([[poli[0], poli[i], poli[i + 1]] for i in range(1, len(poli) - 1)], float))
+    return np.concatenate(salida)
+
+
 def envolver_triangulos(tris, mapa, paso=None, caja=None):
     """Triángulos (n, 3, 3) o (3n, 3) sobre la hoja → triángulos sobre la cara (la misma forma), levantados un pelo (2 % del
     radio, entre 0,05 y 0,5 mm) para que no parpadeen con la malla de la pieza. Antes se parten en cuatro hasta que ningún lado
     pasa de `paso` mm (6 vueltas como mucho): uno plano y grande quedaría adentro de la cara, no sobre ella. Con `caja` (x0, x1, y0, y1)
-    de la hoja, los triángulos cuyo centro cae afuera no se ponen y el borde que asoma de los otros se corta a ras de la caja: el relleno no flota fuera de la pieza (B-1423)."""
+    de la hoja, antes de partirlos se recortan a ella: lo que sale de la cara no se pone (B-1423) y un círculo mucho más grande que
+    la cara la rellena entera (B-1463: sin recortar, 6 vueltas no alcanzan para un triángulo de metros)."""
     paso = max(mapa.radio * 0.25, 0.3) if paso is None else paso
     hoja = mapa.plano_hoja()
     d = np.asarray(tris, float).reshape(-1, 3) - hoja.origen
     t = np.stack([d @ hoja.u, d @ hoja.v], axis=1).reshape(-1, 3, 2)
+    if caja is not None:
+        t = _recortar_a_caja(t, caja)
     for _ in range(6):
         a, b, c = t[:, 0], t[:, 1], t[:, 2]
         largo = np.maximum.reduce([np.hypot(*(a - b).T), np.hypot(*(b - c).T), np.hypot(*(c - a).T)])
@@ -453,11 +495,6 @@ def envolver_triangulos(tris, mapa, paso=None, caja=None):
         ab, bc, ca = (a + b) / 2, (b + c) / 2, (c + a) / 2
         t = np.concatenate([t[~grande], np.stack([a, ab, ca], 1), np.stack([ab, b, bc], 1), np.stack([ca, bc, c], 1),
                             np.stack([ab, bc, ca], 1)])
-    if caja is not None:
-        c = t.mean(axis=1)
-        x0, x1, y0, y1 = caja
-        t = t[(c[:, 0] >= x0) & (c[:, 0] <= x1) & (c[:, 1] >= y0) & (c[:, 1] <= y1)]
-        t = np.stack([t[..., 0].clip(x0, x1), t[..., 1].clip(y0, y1)], axis=-1)       # el borde que asoma de un triángulo, a ras de la cara
     q = mapa.a_cara(t.reshape(-1, 2))
     r = q - mapa.origen
     r -= np.outer(r @ mapa.eje, mapa.eje)                     # el vector desde el eje: la normal de la cara (cilindro y cono)
