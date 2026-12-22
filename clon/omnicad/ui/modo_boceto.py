@@ -39,7 +39,7 @@ from .editor_boceto import (AYUDA_RESTRICCION, DETALLE_RESTRICCION, CAPA_PROYECC
 from . import boceto_plugins, navegador_boceto
 from ..timeline.entidades import aviso_contorno_fuera
 from ..timeline.parametros import ESCALAR, LONGITUD, ErrorExpresion
-from .formulario import armar_cabecera, NumeroDecimal, Seccion, recordar_en_experto
+from .formulario import armar_ayuda, armar_cabecera, NumeroDecimal, Seccion, recordar_en_experto
 from .iconos import icono
 from .panel_patron import PanelPatron
 from .panel_transformar import PanelTransformar
@@ -596,12 +596,15 @@ class TarjetaHerramienta(QFrame):
         hc.addWidget(self.icono)
         self.titulo = QLabel(objectName="titulo_comando")
         hc.addWidget(self.titulo, 1)
+        self.b_ayuda, self.ayuda = armar_ayuda(self)      # H61 (UX-13)
+        hc.addWidget(self.b_ayuda)
         self.b_cerrar = QToolButton(text="✕")
         self.b_cerrar.setToolTip("Cancelar (Esc)")
         self.b_cerrar.setFocusPolicy(Qt.NoFocus)
         self.b_cerrar.clicked.connect(self.cancelado)
         hc.addWidget(self.b_cerrar)
         v.addWidget(cab)
+        v.addWidget(self.ayuda)
         self.contexto = QWidget()
         self.form_contexto = QFormLayout(self.contexto)
         self.form_contexto.setContentsMargins(10, 8, 10, 6)
@@ -627,7 +630,7 @@ class TarjetaHerramienta(QFrame):
         for b in self.findChildren(QAbstractButton):
             b.setFocusPolicy(Qt.NoFocus)
         self.referencias = None        # lista de referencias: solo existe en Proyectar e Intersecar
-        self._nombres = None
+        self._nombres = self._de_herramienta = None
         self._comando(False)
 
     def _comando(self, activo):
@@ -663,6 +666,10 @@ class TarjetaHerramienta(QFrame):
         texto, ico = TARJETAS.get(h, (HERRAMIENTAS.get(h, (h,))[0], "seleccionar"))
         self.titulo.setText(texto.upper())
         self.icono.setPixmap(icono(ico).pixmap(18, 18))
+        self.ayuda.setText(ayuda_de(h))
+        if h != self._de_herramienta:               # otra herramienta: la ayuda arranca cerrada
+            self.b_ayuda.setChecked(False)
+            self._de_herramienta = h
         fam = _familia(h)
         if fam:
             combo = self._sin_foco(QComboBox())

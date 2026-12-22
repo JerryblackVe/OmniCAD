@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QAbstractButton, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from .comando import _FilaSeleccion
-from .formulario import ANCHOS, armar_cabecera, armar_estado, poner_estado
+from .formulario import ANCHOS, armar_ayuda, armar_cabecera, armar_estado, poner_estado, sin_cortar
 from .iconos import icono
 
 CAMPOS = (("seleccion", "Objetos", "La geometría a reflejar: clic en cada curva o una ventana de selección."),
@@ -30,10 +30,13 @@ class PanelSimetria(QFrame):
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(0)
-        cab, ico, titulo = armar_cabecera(self, self.cancelado)
+        self.b_ayuda, ayuda = armar_ayuda(self)        # H61 (UX-13)
+        ayuda.setText("Hace la copia en espejo de lo elegido, del otro lado de una línea.")
+        cab, ico, titulo = armar_cabecera(self, self.cancelado, [self.b_ayuda])
         ico.setPixmap(icono("simetria_boceto").pixmap(18, 18))
         titulo.setText("SIMETRÍA")
         v.addWidget(cab)
+        v.addWidget(ayuda)
         cuerpo = QWidget()
         g = QGridLayout(cuerpo)
         g.setContentsMargins(10, 8, 10, 6)

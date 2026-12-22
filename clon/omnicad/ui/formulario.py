@@ -281,6 +281,32 @@ def armar_cabecera(tarjeta, cancelar, extras=(), tooltip_cerrar="Cancelar (Esc)"
     return cab, icono, titulo
 
 
+def armar_ayuda(tarjeta):
+    """H61 (UX-13): el «?» de una tarjeta de boceto y el renglón que abre. Devuelve (botón, texto): el que arma la tarjeta
+    pone el botón en la cabecera, el texto debajo y le escribe lo que hace cada herramienta. No toma el foco (Enter y
+    Esc siguen siendo del lienzo)."""
+    boton = QToolButton(text="?", checkable=True, toolTip="Qué hace esta herramienta")
+    boton.setFocusPolicy(Qt.NoFocus)
+    boton.setAccessibleName("Ayuda")
+    texto = QLabel(objectName="pie_comando", wordWrap=True)
+    texto.setMaximumWidth(300)
+    texto.hide()
+
+    def alternar(abierta):
+        texto.setVisible(abierta)
+        tarjeta.ajustar()
+        if hasattr(tarjeta.parentWidget(), "reubicar"):
+            tarjeta.parentWidget().reubicar()
+    boton.toggled.connect(alternar)
+    return boton, texto
+
+
+def sin_cortar(filas):
+    """H64: el botón de cada selección pide lo que mide su texto (con letra al 150 % se cortaba «1 seleccionado»)."""
+    for fila in filas:
+        fila.boton.setMinimumWidth(fila.boton.sizeHint().width())
+
+
 def fila_mensaje(ancho, alto_min=0):
     """Línea de estado de un panel: símbolo y texto (oculta mientras no hay texto). Con `alto_min` la línea queda
     reservada para que el panel no salte al aparecer o desaparecer un mensaje. Devuelve (zona, símbolo, texto)."""

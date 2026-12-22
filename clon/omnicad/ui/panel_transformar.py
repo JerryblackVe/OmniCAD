@@ -67,6 +67,7 @@ class PanelTransformar(PanelPatron):
 
     def configurar(self, tipo, editando=False):
         """Muestra las filas de la herramienta `tipo`."""
+        self._poner_ayuda(tipo, AYUDAS[tipo])
         self.tipo = tipo
         self.titulo.setText(TITULOS[tipo])
         self.icono.setPixmap(icono(ICONOS[tipo]).pixmap(18, 18))

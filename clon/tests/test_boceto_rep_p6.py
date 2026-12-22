@@ -87,6 +87,28 @@ def test_h60_aceptar_va_a_la_derecha_de_cancelar(ventana, herramienta):
         < botones["Aceptar"].mapTo(tarjeta, botones["Aceptar"].rect().center()).x()
 
 
+@pytest.mark.parametrize("herramienta", CON_TARJETA)
+def test_h61_cada_tarjeta_tiene_su_ayuda(ventana, herramienta):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QLabel
+    _boceto(ventana)
+    tarjeta = _tarjeta(ventana, herramienta)
+    boton = tarjeta.b_ayuda
+    ayuda = [e for e in tarjeta.findChildren(QLabel) if e.objectName() == "pie_comando" and e.text()]
+    ya = [e for e in ayuda if e.isVisible()]                   # el resultado provisional de Proyectar usa el mismo estilo
+    assert boton.isVisible() and boton.text() == "?"
+    antes = tarjeta.height()
+    QTest.mouseClick(boton, Qt.LeftButton)
+    _procesar()
+    abierta = [e for e in ayuda if e.isVisible() and e not in ya]
+    assert abierta and tarjeta.height() > antes
+    assert not re.search(r"driving|datum|Topology|\bU, V\b", abierta[0].text()), abierta[0].text()
+    ventana.modo_boceto.herramienta("seleccionar")
+    ventana.modo_boceto.herramienta("cota")                    # otra herramienta: arranca cerrada
+    assert not ventana.modo_boceto.tarjeta.b_ayuda.isChecked()
+
+
 # ------------------------------------------------------------ H91: con puntos sueltos hay dibujo
 def test_h91_con_solo_puntos_o_solo_3d_no_pide_elegir_una_herramienta(ventana):
     from omnicad.restricciones.boceto3d import agregar_punto

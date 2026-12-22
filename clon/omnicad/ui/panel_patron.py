@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QAbstractButton, QCheckBox, QComboBox, QFrame, QG
 from . import formato, temas
 from .campo_medida import CampoMedida
 from .comando import _FilaSeleccion
-from .formulario import ANCHOS, Seccion, armar_cabecera, armar_estado, poner_estado, recordar_en_experto
+from .formulario import ANCHOS, Seccion, armar_ayuda, armar_cabecera, armar_estado, poner_estado, recordar_en_experto, sin_cortar
 from .iconos import icono
 from .patron_boceto import DEFECTO
 
@@ -78,8 +78,10 @@ class PanelPatron(QFrame):
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(0)
-        cab, self.icono, self.titulo = armar_cabecera(self, self.cancelado)
+        self.b_ayuda, self.ayuda = armar_ayuda(self)
+        cab, self.icono, self.titulo = armar_cabecera(self, self.cancelado, [self.b_ayuda])
         v.addWidget(cab)
+        v.addWidget(self.ayuda)
         self.cuerpo = QWidget()
         self.g = QGridLayout(self.cuerpo)
         self.g.setContentsMargins(10, 8, 10, 6)
@@ -361,6 +363,7 @@ class PanelPatron(QFrame):
     # ------------------------------------------------------------ estado
     def configurar(self, tipo, editando=False):
         """Muestra las filas del patrón `tipo`; el título cambia al editar uno ya hecho."""
+        self._poner_ayuda(tipo, AYUDAS[tipo])
         self.tipo = tipo
         self.titulo.setText(("EDITAR " if editando else "") + TITULOS[tipo])
         self.icono.setPixmap(icono("patron_rectangular" if tipo == "rectangular" else "patron_circular").pixmap(18, 18))
@@ -369,6 +372,11 @@ class PanelPatron(QFrame):
         for clave in self.filas:
             self._ver(clave, clave in visibles)
         self.ajustar()
+
+    def _poner_ayuda(self, tipo, texto):
+        self.ayuda.setText(texto)
+        if tipo != self.tipo:                # otra herramienta: la ayuda arranca cerrada
+            self.b_ayuda.setChecked(False)
 
     def mostrar(self, e):
         """Pinta el estado del controlador: conteos de cada selección, campo activo, qué se ve y qué falta."""
