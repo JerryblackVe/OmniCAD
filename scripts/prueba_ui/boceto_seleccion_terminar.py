@@ -139,7 +139,7 @@ activar("sk_terminar_auto")
 op = next(o for o in v.doc.operaciones if o.id == ID["T"])
 A.reg(AR, "Terminar con AutoConstrain: restringe y termina el boceto, con aviso", not v.modo_boceto.activo
       and len(op.boceto.restricciones) > n0 and any("restricc" in m.lower() for m in MS[-3:]), f"{len(op.boceto.restricciones)} restricciones; {MS[-1:]}")
-v.activateWindow()
+A.activar(v)
 A.esperar(150)
 QTest.keyClick(v, Qt.Key_Z, Qt.ControlModifier)
 A.esperar(500)
