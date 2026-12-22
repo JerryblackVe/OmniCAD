@@ -11,9 +11,9 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | Sesión | Ítem | Qué |
 |---|---|---|
-| oracle-solido | B-1880 | Trabajador aparte: queda huérfano si muere el padre |
-| oracle-velocidad | B-1057 | Caída («Segmentation fault») en Linux con el diagnóstico en otro hilo |
-| reparar-boceto | BOCETO-REP | P3 (B-1674), C3 e I2; filas B-1660..B-1699 |
+| oracle-solido | SOLIDO-13 (B-1861) y SOLIDO-14 (B-486) | Sólido, los dos ítems en ese orden |
+| oracle-velocidad | VEL-4 (B-475) y VEL-5 (B-1592) | Velocidad, los dos ítems en ese orden |
+| reparar-boceto | BOCETO-REP | P4, I3 y C4 (entregados o en curso) y P5; filas B-1660..B-1699 |
 | sin sesión | B-972 | Unir lento en «paleta lucia»: paso 2 en main sin cambio en la pieza real (Windows); falta descartar vecinos sin mallar la tapa entera |
 | e11-componentes | Mover, prueba con mouse real | Probar todo Mover/copiar con mouse real y vistas (sin código); Fusion + B-1072 y Solevación quedan para el final |
 | sin sesión | B-1200 + B-1201 | Tarjeta de Mover y cinta con ventana chica: integrado en main (2ce51b5d, 78d41f0a) con tests en Linux; E11 21/12 en Windows a 1000×640 y 150 %: la cinta pierde títulos (B-1416); la tarjeta de Mover sigue sin probar |

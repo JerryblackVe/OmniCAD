@@ -187,6 +187,18 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Cerrar una ventana:** en Linux la app ya no puede cerrarse sola poco después de cerrar una ventana.
+- **Boceto 3D:** cambiar de herramienta ya no usa clics viejos, Supr borra lo elegido y se puede dibujar junto a las asas.
+- **Boceto 3D › Agregar:** hace la figura elegida y el Largo acepta coma, unidades y parámetros.
+- **Arco:** con un barrido escrito de más de 180° ya no queda una cota con otro número.
+- **Importar:** los SVG y DXF grandes entran al boceto en segundos en vez de minutos.
+- **Importar DXF y SVG, formas:** los arcos de las polilíneas y las elipses entran como arcos y elipses, el SVG compactado abre y se avisa lo que no se trae (textos, estilos por clase).
+- **Importar sin pasarse del límite:** escalar, ajustar o mover lo importado ya no pasa del máximo de 1 km.
+- **Importar .f3d:** avisa las aristas de los perfiles que no pudo traer.
+- **Bocetos, grados de libertad:** se cuentan bien en piezas muy grandes, muy chicas y en Boceto 3D.
+- **Restringir automáticamente:** ya no iguala medidas distintas.
+- **Splines con Simetría:** insertar un punto, abrir, cerrar o cambiar el grado avisa en vez de romper la relación.
+- **Agentes, bocetos:** recortar, partir y el arco tangente aceptan el punto redondeado que devuelve la API; crear un boceto por descripción rechaza los datos que no usa en vez de ignorarlos.
 - **Reconocer funciones › rehacer:** en piezas con miles de caras (por ejemplo una Voronoi) termina mucho antes: en una de 2.400 caras, de 403 a 76 segundos.
 - **Voronoi orgánico y celosía de relleno:** la misma pieza da la misma celosía esté donde esté. Al recalcular un proyecto anterior, las celdas pueden quedar repartidas de otra forma.
 - **Vista 3D › tubos y bobinas:** la tapa de un extremo ya no se dibuja al revés.
