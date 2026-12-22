@@ -690,8 +690,9 @@ class LienzoBaseMixin:
         return valores
 
     def _anclar_al_origen(self, puntos_nuevos):
-        """Anclaje compartido con los rectángulos de la API."""
-        return self.b.anclar_al_origen(puntos_nuevos)
+        """Anclaje compartido con los rectángulos de la API. H85: las referencias (origen y ejes, que entran con la cota
+        de ángulo) ya son fijas; si se contaban, se anclaba el origen y la figura quedaba suelta."""
+        return self.b.anclar_al_origen({p for p in puntos_nuevos if not self.b.puntos[p].proyectado})
 
     def _polilineas(self, c, pasos=None):
         """Polilíneas (u, v) de una curva (un texto da una por contorno). Con caché por primitiva: con miles de
@@ -1021,9 +1022,11 @@ class LienzoBaseMixin:
         """Perfiles del boceto en el orden de `detectar_boceto` (el mismo índice que `profile` en la API). Con caché por
         geometría en el núcleo: repetir la consulta sin cambios no vuelve a partir caras."""
         from ..nucleo.perfiles import detectar_boceto
+        self._perfiles_fallaron = False
         try:
             return detectar_boceto(self.b, self._plano_perfiles(), self.geometria_real())
         except Exception:  # noqa: BLE001 — un boceto a medio dibujar no debe romper la selección
+            self._perfiles_fallaron = True
             return []
 
     def perfil_en(self, pos):
@@ -1046,6 +1049,8 @@ class LienzoBaseMixin:
             return  # el vacío entre trazos de un recurso no cambia implícitamente a selección CAD
         i = self.perfil_en(pos)
         if i is None:
+            if self._perfiles_fallaron:              # H115: que el clic no quede mudo
+                self.mensaje.emit("No se pudieron calcular los perfiles del boceto.")
             return
         if i in self.perfiles_sel:            # con Ctrl o Mayús, un segundo clic lo quita
             self.perfiles_sel.remove(i)

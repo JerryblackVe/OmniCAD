@@ -153,6 +153,10 @@ class LienzoCrearMixin:
             self.cambio.emit()
             self.update()
             return
+        if self._marco is not None:                # H86: el del marco todavía no tocó el boceto: se suelta
+            self._marco = None
+            self.update()
+            return
         if self.herramienta in ("desfase", "texto") or self.herramienta in RESTRICCIONES_HERRAMIENTA:
             if self.herramienta == "texto" and self.entrada is not None:
                 self._cerrar_entrada()   # Esc cancela: el texto pendiente se descarta, no se confirma solo
@@ -278,6 +282,7 @@ class LienzoCrearMixin:
         p, salida = self.b._salida_extremo(linea, pid)
         geometria = centro_arco_tangente(p, (p[0] - salida[0], p[1] - salida[1]), xyf)
         if geometria is None:
+            self.mensaje.emit("El arco saldría recto: hacé clic fuera de la línea.")     # H90
             return None
         nuevo = {}
 
@@ -373,8 +378,10 @@ class LienzoCrearMixin:
                  redondeo_puntas=b.radio(radios[True][0]) if radios[True] else 0.0,
                  redondeo_valles=b.radio(radios[False][0]) if radios[False] else 0.0)
         puntos = {p for k in lineas + arcos for p in b.curvas[k].puntos()} | set(puntas_)
+        guia = next((c.id for c in b.curvas.values() if c.tipo == "linea" and c.construccion
+                     and c.p1 == centro_pid and c.p2 in puntas_), None)
         self._ultima_figura = {"h": "estrella", "lineas": lineas, "circulos": [ce, ci], "arcos": arcos, "giro": giro,
-                               "puntos": puntos}
+                               "puntos": puntos, "guia": guia}
         return True
 
     def _vertices_virtuales_estrella(self):
@@ -418,6 +425,10 @@ class LienzoCrearMixin:
         else:
             v0 = b.coords(b.curvas[f["lineas"][0]].p1)
             giro = math.atan2(v0[1] - centro[1], v0[0] - centro[0])
+        guia = b.curvas.get(f.get("guia"))
+        if guia is not None:                       # H85: manda la primera punta donde está hoy (su cota pudo cambiar)
+            x, y = b.coords(guia.p2)
+            giro = math.atan2(y - centro[1], x - centro[0])
         punta = (centro[0] + radio * math.cos(giro), centro[1] + radio * math.sin(giro))
 
         def rehacer():
@@ -432,6 +443,8 @@ class LienzoCrearMixin:
             antes = set(b.puntos)
             if f["h"] == "estrella":
                 self._estrella(centro, punta, existentes=tuple(f["circulos"]))
+                if guia is not None and self._ultima_figura is not None:
+                    self._mudar_guia(guia, f["circulos"][0], punta)
             else:
                 tipo = "circunscrito" if f["h"] == "poligono_circunscrito" else "inscrito"
                 ls, _cid = agregar_poligono(b, centro, radio, self.lados, giro, tipo == "circunscrito",
@@ -482,9 +495,12 @@ class LienzoCrearMixin:
         except ErrorExpresion as e:
             raise ErrorBoceto(f"«{nombre}»: {e}") from e
 
-    def _espiral(self, centro, inicio, vueltas, paso):
+    def _tope_espiral(self, centro, inicio, vueltas, paso):
         if math.dist(centro, inicio) + abs(paso * vueltas) > MEDIDA_MAXIMA:        # B-715
             raise ErrorBoceto(f"«Paso»: la espiral pasa de {formato.numero(MEDIDA_MAXIMA)} mm.")
+
+    def _espiral(self, centro, inicio, vueltas, paso):
+        self._tope_espiral(centro, inicio, vueltas, paso)
         pts = puntos_espiral(centro, inicio, vueltas, paso)
         return self.b.agregar_spline(pts, "ajuste", 3, False, construccion=self.construccion)
 
@@ -609,8 +625,7 @@ class LienzoCrearMixin:
                     self.clics = []
             elif len(c) == 2:
                 pid = c[0][0]
-                self._crear_arco_tangente(pid, self._curvas_con_extremo(pid)[0], c[1])
-                self.clics = []
+                self._fin_clics(self._crear_arco_tangente(pid, self._curvas_con_extremo(pid)[0], c[1]) is not None)
         elif h in ("poligono_inscrito", "poligono_circunscrito") and len(c) == 2:
             (pc, ce), (_, v) = c
             tipo = "inscrito" if h == "poligono_inscrito" else "circunscrito"
@@ -738,7 +753,13 @@ class LienzoCrearMixin:
             (_, ce), (_, ini) = c
 
             def aceptar(v):
-                vueltas, paso = self._escalar("Vueltas", v[0] or "3"), self.evaluar(v[1] or "2")
+                vueltas = self._escalar("Vueltas", v[0] or "3")
+                try:
+                    paso = self.evaluar(v[1] or "2")
+                    self._tope_espiral(ce, ini, vueltas, paso)
+                except (ErrorExpresion, ErrorBoceto, ValueError) as e:
+                    e.caja = 1
+                    raise
                 ok = self.aplicar_cambio(lambda: self._espiral(ce, ini, vueltas, paso))
                 self.clics = []
                 return ok

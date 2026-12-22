@@ -25,7 +25,7 @@ from omnicad.ui import editor_boceto  # noqa: E402
 # (campo, valor tecleado, ¿queda abierta la barra porque se rechazó?)
 # «5 mm» es largo válido pero ángulo ajeno; «90 deg» es ángulo válido pero largo ajeno.
 CASOS = [
-    ("largo", "", False),
+    ("largo", "", True),
     ("largo", "0", True),
     ("largo", "-5", True),
     ("largo", "1e9", True),
@@ -33,7 +33,7 @@ CASOS = [
     ("largo", "90 deg", True),
     ("largo", "5*2", False),
     ("largo", "ang", True),
-    ("angulo", "", False),
+    ("angulo", "", True),
     ("angulo", "0", False),
     ("angulo", "-5", False),
     ("angulo", "1e9", True),            # B-719: pasa de ANGULO_MAXIMO
@@ -106,7 +106,7 @@ def test_raro_sk_linea_medio(lz, campo, valor, queda_abierta):
         lz.entrada.cancelado.emit()
         QApplication.instance().processEvents()
     else:
-        assert len(lz.b.curvas) == 1, (campo, valor, len(lz.b.curvas))
+        assert len([i for i in lz.b.curvas if i > 0]) == 1, (campo, valor, sorted(lz.b.curvas))
 
     try:
         resultado = resolver(lz.b)

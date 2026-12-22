@@ -51,7 +51,7 @@ class LienzoProyeccionMixin:
         resumen = self.b.simular_proyecciones(tandas)
         if not resumen["cambia"]:
             self.mensaje.emit(YA_PROYECTADA)
-            return False
+            return None                     # H88: no es un error: quien suma varias sigue con las demás
         if not self.aplicar_cambio(lambda: [self.b.agregar_proyeccion(*t) for t in tandas], anclar=False):
             return False
         nombre = HERRAMIENTAS[self.herramienta][0] if self.herramienta in PROYECCION else "Proyectar"
@@ -195,16 +195,22 @@ class LienzoProyeccionMixin:
                  "perfil_giratorio": lambda x: self.perfil_giratorio_forma(x["forma"], x.get("ref")),
                  "isoparametrica": lambda x: self.isoparametrica_forma(x["forma"], x.get("ref"), x.get("punto"))}[self.herramienta]
         antes, viejo, self.historial = self.b.a_dict(), self.historial, []     # la pila vieja no se toca: tiene tope y se recorta
+        hechos = []
         try:
-            ok = all(crear(x) for x in self._elegidos_proy)
+            for x in self._elegidos_proy:
+                hechos.append(crear(x))
+                if hechos[-1] is False:     # falló: no entra nada (None es «ya estaba»)
+                    break
             hubo_cambio = bool(self.historial)
         finally:
             self.historial = viejo
-        if not ok:
+        if False in hechos or all(h is None for h in hechos):
             self._restaurar(antes)
             return False
         if hubo_cambio:
             self.historial.append(antes)
+            if None in hechos:
+                self.mensaje.emit("Se agregó lo nuevo; el resto ya estaba.")
         return True
 
     def _emitir_proyeccion(self):

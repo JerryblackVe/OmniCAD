@@ -389,6 +389,9 @@ class Interaccion3D(QObject):
         base = np.array(g["puntos"][puntos[0]], float)
         agarre = self.triada.punto_en_plano(*self._rayo(pos), por=base)
         if agarre is not None:
+            if self._valores_cotas() is None:       # H128: arrastrar sin solver rompería las restricciones
+                self.modo.lienzo.mensaje.emit("Hay una cota rota: corregila para poder arrastrar.")
+                return
             self.modo.lienzo._instantanea()
             self.arrastre = ("geometria", agarre, {p: np.array(g["puntos"][p], float) for p in puntos}, base)
 
@@ -449,7 +452,11 @@ class Interaccion3D(QObject):
         return True
 
     def tecla(self, k):
-        if k == Qt.Key_Escape and (self.picks or self.seleccion or self._clic_asa is not None):
+        if k == Qt.Key_Escape and self.arrastre is not None and self.arrastre[0] == "geometria":      # H86
+            self.arrastre = None
+            self.modo.lienzo._restaurar(self.modo.lienzo.historial.pop())
+            self.modo._capa3d()
+        elif k == Qt.Key_Escape and (self.picks or self.seleccion or self._clic_asa is not None):
             self.picks, self.seleccion, self._clic_asa = [], [], None      # Esc con el botón sobre un asa: al soltar no se pone el punto
         elif k in (Qt.Key_Return, Qt.Key_Enter) and self.herramienta == "spline":
             self._terminar_spline()

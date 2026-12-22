@@ -83,7 +83,7 @@ HERRAMIENTAS = {
                               "Clic o Enter confirma."),
     "punto": ("Punto", "Clic para ubicar puntos."),
     "texto": ("Texto", "Clic en una esquina y clic en la opuesta: el cuadro fija la altura y el ancho del texto; "
-                       "escribí y mirá los cambios en vivo, Enter acepta (fuente y estilo en la paleta)."),
+                       "escribí y mirá; Enter baja de renglón y Ctrl+Enter acepta (fuente en la paleta)."),
     "espiral": ("Espiral", "Clic en el centro y clic en el inicio; escribí las vueltas y el paso y Enter."),
     "simetria": ("Simetría", "Elegí la geometría y la línea de simetría en el panel. Aceptar o Enter crea la copia."),
     "patron_rectangular": ("Patrón rectangular", "Seleccioná la geometría y Enter; escribí cantidad y distancia "

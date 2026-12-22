@@ -319,7 +319,9 @@ def test_ranuras_con_largo_y_ancho_escritos(app_qt):
     _mover(lz, 10, 3)
     _escribir(lz, "10")
     _tecla_campo(lz, Qt.Key_Return)
-    assert _cotas(lz) == [("diametro", "10"), ("distancia", "30")] and lz.resultado.ok
+    nombre = next(c.nombre for c in lz.b.cotas.values() if c.tipo == "diametro")           # H71: el total cita al ancho
+    assert _cotas(lz) == [("diametro", "10"), ("distancia", f"(40) - {nombre}")] and lz.resultado.ok
+    assert sorted(lz.b.medir(c) for c in lz.b.cotas.values()) == pytest.approx([10, 30])     # entre centros; total 40
 
 
 def test_valor_invalido_no_se_bloquea(app_qt):
