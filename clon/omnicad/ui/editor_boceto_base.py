@@ -3,6 +3,7 @@
 import contextlib
 import sys
 import threading
+from itertools import product
 
 from .. import nativo
 from ..timeline.parametros import evaluar as evaluar_expresion
@@ -10,6 +11,7 @@ from ..restricciones import objetos as _objetos
 from .editor_boceto_comun import (
     AVISO_BORRADAS,
     Boceto,
+    COMANDO_PROYECCION,
     Circulo,
     ErrorBoceto,
     ErrorExpresion,
@@ -157,6 +159,16 @@ class LienzoBaseMixin:
             if m * e >= bruto:
                 return m * e
         return 10 * e
+
+    def puntos_a_no_tapar(self):
+        """H52: lo que una tarjeta no tiene que tapar, en px del lienzo: lo dibujado; sin dibujo, o eligiendo del modelo,
+        también la pieza."""
+        pts = [self.a_px(*q) for c in self.b.curvas.values() for poli in self._polilineas(c) for q in poli]
+        if self.visor is not None and (not pts or self.herramienta in COMANDO_PROYECCION):
+            caja = self.visor._caja_escena()
+            if caja is not None:
+                pts += [q for p in product(*zip(*caja, strict=True)) if (q := self.visor.proyectar(np.array(p))) is not None]
+        return pts
 
     def encuadrar(self, ids=None):
         """Centra y acerca la vista al boceto entero, o solo a `ids` (Buscar subrestringidos lleva a la entidad

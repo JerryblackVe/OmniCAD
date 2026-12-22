@@ -1025,3 +1025,56 @@ def test_h25_solo_dice_raton_lo_que_agregar_no_hace(ventana):
     m, _it = _boceto3d(ventana, "linea")
     h3d = m.paleta.h3d
     assert [h3d.itemData(i) for i in range(h3d.count()) if "(ratón)" in h3d.itemText(i)] == ["seleccionar"]
+
+
+# ------------------------------------------------------------ H52 y B-1661: las tarjetas y el aviso no tapan
+def _procesar():
+    from PySide6.QtTest import QTest
+    QTest.qWait(60)
+
+
+@pytest.fixture
+def angosta(ventana):
+    """La ventana de la auditoría (1024×700); después vuelve al tamaño que tenía."""
+    antes = ventana.size()
+    ventana.resize(1024, 700)
+    _procesar()
+    yield ventana
+    ventana.resize(antes)
+    _procesar()
+
+
+def _rect_en_area(ventana, lz):
+    """Lo dibujado, como rectángulo en px del área del visor."""
+    from PySide6.QtCore import QRectF
+    pts = [p + lz.pos().toPointF() for p in (lz.a_px(*q) for c in lz.b.curvas.values()
+                                             for poli in lz._polilineas(c) for q in poli)]
+    xs, ys = [p.x() for p in pts], [p.y() for p in pts]
+    return QRectF(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
+
+
+@pytest.mark.parametrize(("herramienta", "panel"), [("mover", "transformar"), ("patron_rectangular", "patron")])
+def test_h52_en_ventana_angosta_la_tarjeta_no_tapa_el_dibujo(angosta, herramienta, panel):
+    from PySide6.QtCore import QRectF
+    lz = _boceto(angosta, "seleccionar", lambda b: b.agregar_circulo((0, 0), 4))
+    lz.encuadrar([])
+    lz.escala, lz.centro = 4.0, [0.0, 0.0]
+    if lz.visor is not None:
+        lz.visor.distancia *= 4                                  # el dibujo, chico en el medio de la vista
+        lz._camara()
+    lz.set_herramienta(herramienta)
+    _procesar()
+    tarjeta = angosta.modo_boceto._paneles[panel]
+    assert tarjeta.isVisible() and not QRectF(tarjeta.geometry()).intersects(_rect_en_area(angosta, lz))
+
+
+def test_b1661_el_aviso_no_tapa_la_tarjeta_ni_la_barra_de_vista(angosta):
+    lz = _boceto(angosta, "seleccionar", lambda b: b.agregar_circulo((0, 0), 4))
+    lz.set_herramienta("patron_rectangular")
+    _procesar()
+    angosta.aviso_flotante("Un aviso de prueba que ocupa dos renglones en la tarjeta.")
+    _procesar()
+    area, tarjeta = angosta.area, angosta.modo_boceto._paneles["patron"]
+    aviso = area.toast.geometry()
+    assert not aviso.intersects(tarjeta.geometry()) and not aviso.intersects(area.barra.geometry())
+    assert not aviso.intersects(angosta.modo_boceto.paleta.geometry())

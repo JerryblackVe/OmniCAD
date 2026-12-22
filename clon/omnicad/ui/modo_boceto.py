@@ -678,6 +678,7 @@ class TarjetaHerramienta(QFrame):
             ch.setChecked(bool(opciones.get(clave, clave in ("contorno_exterior", "circulos_estrella"))))
             ch.toggled.connect(lambda valor, k=clave: self.ajuste.emit(k, valor))
             self.form_contexto.addRow(etiqueta, ch)
+        self.sin_tapar = h in COMANDO_PROYECCION          # H52: estas piden elegir del modelo
         self._comando(h in COMANDO_PROYECCION)
         self.ajustar()
 
@@ -792,6 +793,7 @@ class PanelCaracter(QFrame):
     cambio = Signal(str, object)
     aceptado = Signal()          # P-188: con un texto abierto, ✓ y ✕ viven acá (la barra flotante ya no se ve)
     cancelado = Signal()
+    sin_tapar = True             # H52: en una ventana angosta no nace encima del texto
     ANCHO = 300                  # ancho mínimo; se puede agrandar arrastrando la esquina inferior izquierda
 
     def __init__(self, parent=None):

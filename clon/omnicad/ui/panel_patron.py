@@ -44,6 +44,7 @@ class _Campo(CampoMedida):
 class PanelPatron(QFrame):
     TIPO_INICIAL = "rectangular"     # `PanelTransformar` (Escala y Mover/copiar) hereda de acá con sus propias filas
     ANCHO = ANCHOS["normal"]
+    sin_tapar = True             # H52: pide elegir geometría: en una ventana angosta no nace encima del dibujo
     campo = Signal(str)          # lo que va a elegir el próximo clic: seleccion, centro, dir1 o dir2
     limpiar = Signal(str)
     cambio = Signal(object)      # {clave: texto} de todos los campos, a cada tecla
