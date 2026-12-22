@@ -229,3 +229,65 @@ def test_h15_despues_de_deshacer_un_renombre_sigue_al_valor_de_ahora(ventana, mo
     lz.deshacer()
     _editar(lz, d1, "60")
     assert _largo(lz.b, costado) == pytest.approx(30)
+
+
+# ------------------------------------------------------------ H13: borrar una cota que otra cita
+@pytest.mark.parametrize("reabierto", [False, True])
+@pytest.mark.parametrize("que", ["cota", "linea"])          # borrar la línea se lleva su cota: el mismo problema
+def test_h13_borrar_la_cota_citada_deja_el_numero(ventana, reabierto, que):
+    v = ventana
+    lz, abajo, costado, d1, d2 = _empezar(v)
+    if reabierto:
+        lz, _ = _reabrir(v)
+    antes = lz.b.a_dict()
+    lz.seleccion = [d1 if que == "cota" else abajo]
+    lz.borrar_seleccion()
+    assert d1 not in lz.b.cotas and lz.b.cotas[d2].expresion == "20 mm"
+    assert lz.resultado.ok and _largo(lz.b, costado) == pytest.approx(20)
+    toast = v.area.toast.texto.text()
+    assert "número" in toast and len(toast) <= 60
+    lz.deshacer()                                                       # un solo Ctrl+Z devuelve todo
+    assert lz.b.a_dict() == antes
+    lz.seleccion = [d1]
+    lz.borrar_seleccion()
+    assert v.modo_boceto.terminar() is True
+    assert [k.expresion for k in _guardado(v).cotas.values()] == ["20 mm"] and not v.cuadros
+
+
+def test_h13_conserva_lo_demas_de_la_expresion_y_no_confunde_d1_con_d10(ventana):
+    v = ventana
+    v.doc.parametros.agregar("ancho", "3 mm")
+    lz, _, _, d1, d2 = _empezar(v)
+    otra = lz.b.agregar_linea((0, 30), (10, 30))
+    d10 = _acotar(lz, otra, "d10=8")
+    _editar(lz, d2, "d1/2 + ancho + d10")
+    lz.seleccion = [d1]
+    lz.borrar_seleccion()
+    assert lz.b.cotas[d10].expresion == "8"
+    assert lz.b.cotas[d2].expresion == "(40 mm)/2 + ancho + d10"
+    assert lz.evaluar(lz.b.cotas[d2].expresion) == pytest.approx(31)
+
+
+def _sesion_con_boceto():
+    """Por API: rectángulo suelto con `d1 = 40` abajo y `d2 = d1/2` al costado. Devuelve (sesión, ids de las cotas)."""
+    s = api.Sesion()
+
+    def ok(nombre, **args):
+        r = api.llamar(s, nombre, args)
+        assert r["ok"], r.get("mensaje")
+        return r["result"]
+    ok("create_sketch", name="S", plane="XY")
+    lineas = [ok("draw_line", sketch="S", start_x=x0, start_y=y0, end_x=x1, end_y=y1)["entities"][0]["id"]
+              for x0, y0, x1, y1 in ((0, 0, 40, 0), (40, 0, 40, 20))]
+    c1 = ok("add_dimension", sketch="S", type="distance", entities=[lineas[0]], value=40)["dimension"]["id"]
+    c2 = ok("add_dimension", sketch="S", type="distance", entities=[lineas[1]], value="d1/2")["dimension"]["id"]
+    return s, ok, c1, c2
+
+
+def test_h13_por_api(ventana):
+    s, ok, c1, c2 = _sesion_con_boceto()
+    r = api.llamar(s, "delete_sketch_entities", {"sketch": "S", "entities": [c1]})
+    assert r["ok"], r.get("mensaje")
+    assert any("d2" in a for a in r["avisos"])
+    (cota,) = ok("get_sketch", sketch="S")["dimensions"]
+    assert cota["expression"] == "20 mm"

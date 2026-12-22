@@ -1072,6 +1072,12 @@ def delete_sketch_entities(sesion, entities: list[int], sketch: str | None = Non
             if i in b.curvas or i in b.puntos or i in b.restricciones or i in b.cotas:
                 b.eliminar(i)
                 borradas.append(i)
+    def cotas():
+        return boceto_activo(sesion, sketch, derivados=False)[0].boceto.cotas
+    previas = {i: k.expresion for i, k in cotas().items()}
     r = _dibujar(sesion, sketch, borrar)
     r["deleted"] = borradas
+    sueltas = [k.nombre for i, k in cotas().items() if k.expresion != previas.get(i, k.expresion)]
+    if sueltas:
+        sesion.avisar(f"{', '.join(sueltas)}: citaba una cota borrada; quedó con su número.")
     return r
