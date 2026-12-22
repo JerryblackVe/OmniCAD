@@ -384,3 +384,13 @@ def test_h90_el_arco_tangente_alineado_avisa(ventana):
     _clic(lz, 0, 0)
     _clic(lz, 15, 0)
     assert len(lz.b.curvas) == 1 and any("recto" in m for m in dichos), dichos
+
+
+# ------------------------------------------------------------ H92: Ctrl+Mayús+Z rehace
+def test_h92_ctrl_mayus_z_rehace(ventana):
+    from PySide6.QtCore import Qt
+    lz = rep._dos_lineas(ventana)
+    _tecla(lz, Qt.Key_Z, Qt.ControlModifier)
+    assert len(lz.b.curvas) == 1
+    _tecla(lz, Qt.Key_Z, Qt.ControlModifier | Qt.ShiftModifier)
+    assert len(lz.b.curvas) == 2

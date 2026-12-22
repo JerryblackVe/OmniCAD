@@ -1180,8 +1180,8 @@ class LienzoInteraccionMixin:
             self.cambio.emit()
             self._notificar_seleccion()
             self.update()
-        elif (e.modifiers() & Qt.ControlModifier) and k == Qt.Key_Z:
-            self.deshacer()
+        elif (e.modifiers() & Qt.ControlModifier) and k == Qt.Key_Z:       # H92: con Mayús rehace, como en el texto
+            self.rehacer() if e.modifiers() & Qt.ShiftModifier else self.deshacer()
         elif (e.modifiers() & Qt.ControlModifier) and k == Qt.Key_Y:
             self.rehacer()
         elif k == Qt.Key_Space and self.inf_lista:
