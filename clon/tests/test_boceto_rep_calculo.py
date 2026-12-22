@@ -8,7 +8,7 @@ import pytest
 
 from omnicad import api
 from omnicad.restricciones import Boceto, resolver
-from omnicad.restricciones.boceto import ErrorBoceto
+from omnicad.restricciones.boceto import ErrorBoceto, Texto
 
 
 def _segmento(q, a, b):
@@ -245,3 +245,39 @@ def test_h34_con_las_puntas_unidas_por_coincidente_tampoco():
     with pytest.raises(ErrorBoceto, match="radio es muy grande"):
         b.empalme(linea, arco, 20)
     assert b.a_dict() == antes
+
+
+# ------------------------------------------------------------ H36: el texto copiado sigue a su curva copiada
+def _texto_en_circulo():
+    b = Boceto()
+    circulo = b.agregar_circulo((0, 0), 20)
+    texto = b.agregar_texto((0, 20), "OmniCAD", camino=circulo)
+    return b, circulo, texto
+
+
+@pytest.mark.parametrize("como", ["pegar", "mover_copiar", "patron"])
+def test_h36_la_copia_del_texto_sigue_a_la_copia_de_su_curva(como):
+    b, circulo, texto = _texto_en_circulo()
+    if como == "pegar":
+        b.pegar_de(b.copia(), [circulo, texto], 100, 0)
+    elif como == "mover_copiar":
+        b.transformar([circulo, texto], dx=100, copiar=True)
+    else:
+        b.patron_rectangular([circulo, texto], 2, 100, 1, 0)
+    nuevo = max(k for k, c in b.curvas.items() if isinstance(c, Texto))
+    camino = b.curvas[nuevo].camino
+    assert camino not in (None, circulo)
+    assert b.coords(b.curvas[camino].centro) == pytest.approx((100, 0), abs=1e-6)
+    assert b.curvas[texto].camino == circulo
+
+
+@pytest.mark.parametrize("como", ["pegar", "mover_copiar"])
+def test_h36_el_texto_copiado_sin_su_curva_queda_recto(como):
+    b, circulo, texto = _texto_en_circulo()
+    if como == "pegar":
+        b.pegar_de(b.copia(), [texto], 100, 0)
+    else:
+        b.transformar([texto], dx=100, copiar=True)
+    nuevo = max(k for k, c in b.curvas.items() if isinstance(c, Texto))
+    assert b.curvas[nuevo].camino is None
+    assert b.coords(b.curvas[nuevo].punto) == pytest.approx((100, 20), abs=1e-6)
