@@ -7,7 +7,8 @@ import math
 import pytest
 
 from omnicad import api
-from omnicad.restricciones import Boceto
+from omnicad.restricciones import Boceto, resolver
+from omnicad.restricciones.boceto import ErrorBoceto
 
 
 def _segmento(q, a, b):
@@ -55,3 +56,56 @@ def test_h20_limpiar_por_la_api():
     b = next(op for op in s.doc.operaciones if op.nombre == "S").boceto
     lineas = [b._extremos_linea(k) for k in b.curvas]
     assert max(min(_segmento(q, a, e) for a, e in lineas) for q in puntos) <= 0.01 + 1e-9
+
+
+# ------------------------------------------------------------ H32: un desfase que no entra avisa y no deja restos
+def _media_luna(b):
+    i, f = b.agregar_punto(-10, 0), b.agregar_punto(10, 0)
+    linea = b.agregar_linea(i, f)
+    b.agregar_arco_centro((0, -91 / 6), f, i)          # flecha 3
+    return linea
+
+
+def _canal(b):
+    """Canal de 10 de ancho: dos lados rectos y dos tapas en arco."""
+    p = [b.agregar_punto(*q) for q in ((5, 0), (5, 20), (-5, 20), (-5, 0))]
+    lado = b.agregar_linea(p[0], p[1])
+    b.agregar_arco_centro((0, -80), p[1], p[2])
+    b.agregar_linea(p[2], p[3])
+    b.agregar_arco_centro((0, 100), p[3], p[0])
+    return lado
+
+
+@pytest.mark.parametrize("armar, distancia", [(_media_luna, 2.0), (_media_luna, 1.6), (_canal, 5.0), (_canal, 6.0)])
+def test_h32_desfase_que_no_entra_avisa_y_no_deja_restos(armar, distancia):
+    b = Boceto()
+    linea = armar(b)
+    antes = b.a_dict()
+    with pytest.raises(ErrorBoceto, match="El desfase no entra|queda en cero"):
+        b.desfase(linea, distancia, invertir=True)
+    assert b.a_dict() == antes
+
+
+@pytest.mark.parametrize("armar, distancia", [(_media_luna, 1.0), (_media_luna, 1.4), (_canal, 4.0)])
+def test_h32_lo_que_entra_sigue_entrando(armar, distancia):
+    b = Boceto()
+    linea = armar(b)
+    nuevos = b.desfase(linea, distancia, invertir=True)
+    lineas = [k for k in nuevos if b.curvas[k].tipo == "linea"]
+    arcos = [b.primitivas(k)[0] for k in nuevos if b.curvas[k].tipo == "arco"]
+    assert lineas and all(math.dist(*b._extremos_linea(k)) > 1 for k in lineas)
+    assert all((fin - ini) % math.tau < math.pi for _n, _id, _c, _r, ini, fin in arcos)
+    assert resolver(b, {max(b.cotas): distancia}).ok
+
+
+def test_h32_por_la_api():
+    s = api.Sesion()
+    api.llamar(s, "create_sketch", {"name": "S", "plane": "XY"})
+    boceto = lambda: next(op for op in s.doc.operaciones if op.nombre == "S").boceto
+    linea = _media_luna(boceto())          # la API no tiene cómo dibujar un arco que comparta las dos puntas
+    antes = boceto().a_dict()
+    r = api.llamar(s, "offset_sketch_curves", {"sketch": "S", "entity": linea, "distance": -2})
+    assert not r["ok"] and "no entra" in r["mensaje"], r
+    assert boceto().a_dict() == antes
+    r = api.llamar(s, "offset_sketch_curves", {"sketch": "S", "entity": linea, "distance": -1})
+    assert r["ok"] and len(boceto().curvas) == 4, r
