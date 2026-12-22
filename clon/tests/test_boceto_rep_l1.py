@@ -90,6 +90,19 @@ def test_h68_enter_con_la_caja_vacia_no_crea_con_el_valor_del_mouse(ventana, her
     assert not lz.b.curvas and lz.entrada is not None and _rojas(lz) == [0] and "Expresión vacía." in dichos
 
 
+# ------------------------------------------------------------ H72: una elipse muy chica no «choca»
+def test_h72_una_elipse_muy_chica_no_dice_que_choca(ventana):
+    lz = _boceto(ventana, "elipse")
+    dichos = _mensajes(lz)
+    _clic(lz, 0, 0)
+    _clic(lz, 10, 0)
+    lz.cursor = (0, 4)
+    _teclear(lz, "0.0001")
+    _enter(lz)
+    assert not any("Choca" in m or "conflicto" in m for m in dichos), dichos
+    assert _curvas(lz, "elipse") or any("chica" in m for m in dichos), dichos
+
+
 # ------------------------------------------------------------ H83: la previa de la cónica acepta una expresión
 @pytest.mark.parametrize("escrito,rho", [("1/2", 0.5), ("0,25", 0.25), ("1 / 4", 0.25)])
 def test_h83_la_previa_de_la_conica_no_desaparece(ventana, monkeypatch, escrito, rho):
@@ -139,3 +152,71 @@ def test_h84_en_pulgadas_se_puede_escribir_el_minimo_que_dice(ventana):
         assert len(_curvas(lz, "arco")) == 1, dichos
     finally:
         ventana.doc.fijar_unidades(longitud="mm")
+
+
+# ------------------------------------------------------------ H85: el ángulo escrito queda como cota
+def _angulos_con_x(lz):
+    return [(c, lz.b.medir(c)) for c in _cotas(lz, "angulo") if Boceto.EJE_X in c.entidades]
+
+
+def _direccion_grados(lz, linea):
+    (x1, y1), (x2, y2) = lz.b.coords(linea.p1), lz.b.coords(linea.p2)
+    return math.degrees(math.atan2(y2 - y1, x2 - x1)) % 180
+
+
+@pytest.mark.parametrize("herramienta,largo,despues", [
+    ("linea_medio", "20", []), ("elipse", "12", ["ancho:4"]), ("poligono_arista", "15", ["clic"]),
+    ("ranura_centro", "20", ["ancho:6"]), ("ranura_total", "30", ["ancho:6"]), ("ranura_punto", "12", ["ancho:6"]),
+    ("estrella", "15", [])])
+@pytest.mark.parametrize("angulo", ["30", "210"])
+def test_h85_el_angulo_escrito_queda_como_cota(ventana, herramienta, largo, despues, angulo):
+    lz = _boceto(ventana, herramienta)
+    dichos = _mensajes(lz)
+    _clic(lz, 1, 2)
+    lz.cursor = (11, 5) if angulo == "30" else (-9, -3)
+    _teclear(lz, largo)
+    _tab(lz)
+    _teclear(lz, angulo)
+    _enter(lz)
+    for paso in despues:
+        if paso == "clic":
+            _clic(lz, 1, 30)
+        else:
+            lz.cursor = (-4, 12)
+            _teclear(lz, paso.split(":")[1])
+            _enter(lz)
+    assert lz.b.curvas, dichos
+    ((cota, medida),) = _angulos_con_x(lz)
+    linea = lz.b.curvas[next(e for e in cota.entidades if e != Boceto.EJE_X)]
+    assert _direccion_grados(lz, linea) == pytest.approx(30, abs=1e-6), dichos
+    assert min(medida, 180 - medida) == pytest.approx(30, abs=1e-6)
+    assert lz.resultado.ok
+
+
+@pytest.mark.parametrize("vuelta_a_elegir", [False, True])
+@pytest.mark.parametrize("puntas", [7, 4])
+def test_h85_cambiar_las_puntas_conserva_el_angulo_editado(ventana, puntas, vuelta_a_elegir):
+    lz = _boceto(ventana, "estrella")
+    _clic(lz, 1, 2)
+    lz.cursor = (11, 5)
+    _teclear(lz, "15")
+    _tab(lz)
+    _teclear(lz, "30")
+    _enter(lz)
+    ((cota, _m),) = _angulos_con_x(lz)
+    lz.editar_cota(cota.id, rep._px(lz, 8, 8).toPointF())
+    rep._escribir(lz, "50")
+    _enter(lz)
+    if vuelta_a_elegir:                                                  # BOC-84: una estrella vieja elegida
+        lz.set_herramienta("seleccionar")
+        lz.seleccion = [next(c.id for c in _curvas(lz, "linea") if not c.construccion)]
+        lz.set_herramienta("estrella")
+        assert lz._ultima_figura is not None
+    lz.opciones["puntas_estrella"] = puntas
+    assert lz.rehacer_figura()
+    ((cota, medida),) = _angulos_con_x(lz)
+    guia = lz.b.curvas[next(e for e in cota.entidades if e != Boceto.EJE_X)]
+    vertices = {p for c in _curvas(lz, "linea") if not c.construccion for p in c.puntos()}
+    assert medida == pytest.approx(50, abs=1e-6) and lz.resultado.ok
+    assert guia.p2 in vertices and len(vertices) == 2 * puntas
+    assert _direccion_grados(lz, guia) == pytest.approx(50, abs=1e-6)

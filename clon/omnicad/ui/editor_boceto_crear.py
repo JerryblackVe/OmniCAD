@@ -373,8 +373,10 @@ class LienzoCrearMixin:
                  redondeo_puntas=b.radio(radios[True][0]) if radios[True] else 0.0,
                  redondeo_valles=b.radio(radios[False][0]) if radios[False] else 0.0)
         puntos = {p for k in lineas + arcos for p in b.curvas[k].puntos()} | set(puntas_)
+        guia = next((c.id for c in b.curvas.values() if c.tipo == "linea" and c.construccion
+                     and c.p1 == centro_pid and c.p2 in puntas_), None)
         self._ultima_figura = {"h": "estrella", "lineas": lineas, "circulos": [ce, ci], "arcos": arcos, "giro": giro,
-                               "puntos": puntos}
+                               "puntos": puntos, "guia": guia}
         return True
 
     def _vertices_virtuales_estrella(self):
@@ -418,6 +420,10 @@ class LienzoCrearMixin:
         else:
             v0 = b.coords(b.curvas[f["lineas"][0]].p1)
             giro = math.atan2(v0[1] - centro[1], v0[0] - centro[0])
+        guia = b.curvas.get(f.get("guia"))
+        if guia is not None:                       # H85: manda la primera punta donde está hoy (su cota pudo cambiar)
+            x, y = b.coords(guia.p2)
+            giro = math.atan2(y - centro[1], x - centro[0])
         punta = (centro[0] + radio * math.cos(giro), centro[1] + radio * math.sin(giro))
 
         def rehacer():
@@ -432,6 +438,8 @@ class LienzoCrearMixin:
             antes = set(b.puntos)
             if f["h"] == "estrella":
                 self._estrella(centro, punta, existentes=tuple(f["circulos"]))
+                if guia is not None and self._ultima_figura is not None:
+                    self._mudar_guia(guia, f["circulos"][0], punta)
             else:
                 tipo = "circunscrito" if f["h"] == "poligono_circunscrito" else "inscrito"
                 ls, _cid = agregar_poligono(b, centro, radio, self.lados, giro, tipo == "circunscrito",

@@ -672,18 +672,60 @@ class LienzoCotasMixin:
             else:                               # (un clic rechazado, B-1022, sigue en su paso con lo escrito)
                 self._activo = 0                # paso siguiente de la misma herramienta
 
-    def _horizontal_o_vertical(self, lineas, bloqueos):
-        """Un ángulo escrito de 0°/180° o 90°/270° se vuelve horizontal o vertical en la línea que lo cumple."""
+    def _angulo_contra_x(self, linea, bloqueos):
+        """FU-3 y H85, como Fusion: el ángulo escrito queda como cota contra el eje X; 0°/180° y 90°/270° se vuelven
+        Horizontal y Vertical."""
         if "angulo" not in bloqueos:
             return
-        ang = math.radians(bloqueos["angulo"][1])
-        tipo = "horizontal" if abs(math.sin(ang)) < 1e-9 else "vertical" if abs(math.cos(ang)) < 1e-9 else None
-        for lid in lineas:
-            (x1, y1), (x2, y2) = self.b._extremos_linea(lid)
-            fuera = abs(y2 - y1) if tipo == "horizontal" else abs(x2 - x1)     # lo que se aparta del eje pedido
-            if tipo and fuera < 1e-6 * max(math.dist((x1, y1), (x2, y2)), 1.0):
-                self.b.agregar_restriccion(tipo, [lid])
-                return
+        texto, valor = bloqueos["angulo"]
+        ang = math.radians(valor)
+        if abs(math.sin(ang)) < 1e-9 or abs(math.cos(ang)) < 1e-9:
+            self.b.agregar_restriccion("horizontal" if abs(math.sin(ang)) < 1e-9 else "vertical", [linea])
+            return
+        self.b.asegurar_referencias([Boceto.EJE_X])
+        medida, datos = self.b.medir_cota("angulo", [linea, Boceto.EJE_X]), None
+        if abs(medida - valor) > 1e-6:
+            if abs(180.0 - medida - valor) <= 1e-6:
+                datos = {"cuadrante": 1}           # la línea quedó al revés: se mide del otro lado y vale lo escrito
+            else:                                  # 210° es la misma recta que 30°: la cota mide 150
+                texto = formato.numero(medida, True)
+        self.b.agregar_cota("angulo", [linea, Boceto.EJE_X], texto, datos)
+
+    def _arista_escrita(self, lineas, grados):
+        """La arista del polígono que se escribió: la paralela al ángulo más cerca del primer clic (None si no hay)."""
+        dx, dy = math.cos(math.radians(grados)), math.sin(math.radians(grados))
+        paralelas = [k for k in lineas if abs(self.b._direccion(k)[0] * dy - self.b._direccion(k)[1] * dx) < 1e-6]
+        a = self.clics[0][1]
+        return min(paralelas, default=None,
+                   key=lambda k: min(math.dist(a, self.b.coords(p)) for p in self.b.curvas[k].puntos()))
+
+    def _guia_estrella(self, circulo, bloqueos):
+        """H85: la estrella no tiene ninguna línea en la dirección escrita: se agrega el radio a la primera punta, de
+        construcción, y el ángulo se acota ahí."""
+        centro = self.b.curvas[circulo].centro
+        (cx, cy), radio, t = self.b.coords(centro), self.b.radio(circulo), math.radians(bloqueos["angulo"][1])
+        punta = (cx + radio * math.cos(t), cy + radio * math.sin(t))
+        pid = self._punta_en(circulo, punta)
+        if pid is not None:
+            guia = self.b.agregar_linea(centro, pid, True)
+            self._angulo_contra_x(guia, bloqueos)
+            self._ultima_figura = dict(self._ultima_figura, guia=guia)
+
+    def _punta_en(self, circulo, xy, salvo=None):
+        """El punto sobre `circulo` (una punta de la estrella) más cercano a `xy`, o None."""
+        puntas = [e for r in self.b.restricciones.values() if r.tipo == "coincidente" and circulo in r.entidades
+                  for e in r.entidades if e in self.b.puntos and e != salvo]
+        return min(puntas, default=None, key=lambda p: math.dist(self.b.coords(p), xy))
+
+    def _mudar_guia(self, guia, circulo, punta):
+        """H85: la estrella se rehizo: la guía del ángulo pasa a la primera punta nueva y su cota queda."""
+        viejo = guia.p2
+        nuevo = self._punta_en(circulo, punta, salvo=viejo)
+        if nuevo is not None:
+            guia.p2 = nuevo
+            if not self.b._punto_en_uso(viejo):
+                self.b.eliminar(viejo)
+            self._ultima_figura["guia"] = guia.id
 
     def _cotas_de_lo_escrito(self, h, bloqueos, nuevas, previa):
         """Lo escrito en las cajas se vuelve cota de boceto (como Fusion), sobre la geometría recién creada."""
@@ -704,17 +746,7 @@ class LienzoCotasMixin:
                         t = formato.numero(180 - bloqueos["angulo"][1], True) if _es_numero(t) else f"180 - ({t})"
                     cota("angulo", [previa, lid], t)
                 else:
-                    ang = math.radians(bloqueos["angulo"][1])
-                    if abs(math.sin(ang)) < 1e-9:
-                        self.b.agregar_restriccion("horizontal", [lid])
-                    elif abs(math.cos(ang)) < 1e-9:
-                        self.b.agregar_restriccion("vertical", [lid])
-                    else:                       # FU-3, como Fusion: la primera línea se acota contra el eje X
-                        self.b.asegurar_referencias([Boceto.EJE_X])
-                        medida, t = self.b.medir_cota("angulo", [lid, Boceto.EJE_X]), texto["angulo"]
-                        if abs(medida - bloqueos["angulo"][1]) > 1e-6:      # 150° mide 150, pero 210° mide 150
-                            t = formato.numero(medida, True)
-                        cota("angulo", [lid, Boceto.EJE_X], t)
+                    self._angulo_contra_x(lid, bloqueos)
         elif h in ("rectangulo", "rectangulo_centro", "rectangulo_3p") and len(lineas) >= 2:
             if "ancho" in texto:
                 cota("distancia", [lineas[0]], texto["ancho"])
@@ -725,19 +757,19 @@ class LienzoCotasMixin:
         elif h == "linea_medio" and lineas:
             if "largo" in texto:
                 cota("distancia", [lineas[0]], texto["largo"])
-            self._horizontal_o_vertical(lineas, bloqueos)
+            self._angulo_contra_x(lineas[0], bloqueos)
         elif h == "elipse" and len(lineas) >= 2:        # los ejes de construcción: la cota es el eje entero
             for clave, lid in (("radio_mayor", lineas[0]), ("radio_menor", lineas[1])):
                 if clave in texto:
                     t = texto[clave]
                     n = literal(t)
-                    cota("distancia", [lid], f"2 * ({t})" if n is None else
-                         f"{2 * n[0]:.10g}{n[1]}" if n[1] else formato.numero(2 * n[0]))
-            self._horizontal_o_vertical(lineas[:1], bloqueos)
+                    cota("distancia", [lid], f"2 * ({t})" if n is None else f"{2 * n[0]:.10g}{n[1]}")    # H72: sin redondear a «0»
+            self._angulo_contra_x(lineas[0], bloqueos)
         elif h == "poligono_arista" and lineas:
             if "largo" in texto:
                 cota("distancia", [lineas[0]], texto["largo"])
-            self._horizontal_o_vertical(lineas, bloqueos)
+            if "angulo" in texto and (arista := self._arista_escrita(lineas, bloqueos["angulo"][1])) is not None:
+                self._angulo_contra_x(arista, bloqueos)
         elif h == "arco" and arcos:
             arco = self.b.curvas[arcos[0]]
             if "cuerda" in texto:
@@ -749,10 +781,14 @@ class LienzoCotasMixin:
                 cota("radio", [arcos[0]], texto["radio"])
             if "barrido" in texto:
                 self._cota_barrido(self.b.curvas[arcos[0]], texto["barrido"], bloqueos["barrido"][1])
-        elif (h.startswith("poligono_") or h == "estrella") and circulos and "radio" in texto:
-            cota("radio", [circulos[0]], texto["radio"])
+        elif (h.startswith("poligono_") or h == "estrella") and circulos:
+            if "radio" in texto:
+                cota("radio", [circulos[0]], texto["radio"])
+            if h == "estrella" and "angulo" in texto:
+                self._guia_estrella(circulos[0], bloqueos)
         elif h.startswith("ranura_") and arcos:
-            self._horizontal_o_vertical(lineas[-1:], bloqueos)
+            if lineas:
+                self._angulo_contra_x(lineas[-1], bloqueos)
             centros = [self.b.curvas[k].centro for k in arcos]      # las tapas tienen centro propio; los dos arcos del
             tapa = next(k for k in arcos if centros.count(self.b.curvas[k].centro) == 1)   # recorrido lo comparten
             if "ancho" in texto:
