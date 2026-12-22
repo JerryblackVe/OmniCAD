@@ -477,20 +477,45 @@ def _bandas_cerradas(caras, espesor, ubicacion):
     return bandas
 
 
+def _firma_arista(e):
+    """(tipo, extremo, punto medio, extremo) de una arista, para saber si dos son el mismo borde sin ser la misma forma."""
+    c = BRepAdaptor_Curve(e)
+    a, b = c.FirstParameter(), c.LastParameter()
+    return (c.GetType(), *[(q.X(), q.Y(), q.Z()) for q in (c.Value(a), c.Value((a + b) / 2), c.Value(b))])
+
+
+def _mismo_borde(f1, f2, tol=1e-6):
+    """¿Dos `_firma_arista` son el mismo borde (recorrido en cualquier sentido)? B-1801: un perfil que el boceto ya no
+    tiene tal cual se rearma entero desde sus curvas y trae aristas propias, no las del vecino."""
+    (t1, a1, m1, b1), (t2, a2, m2, b2) = f1, f2
+    cerca = lambda u, v: math.dist(u, v) < tol  # noqa: E731
+    return t1 == t2 and cerca(m1, m2) and ((cerca(a1, a2) and cerca(b1, b2)) or (cerca(a1, b2) and cerca(b1, a2)))
+
+
 def _extruir_perfiles_vecinos(caras, n, base, lados):
     """Extruir de Fusion: inclina el exterior común y conserva un sólido por perfil, en su orden."""
     caras = _caras_de(_trasladar(geo.compuesto(caras), n * base))
     aristas = [_aristas_de(c) for c in caras]
     vecinos = [set() for _ in caras]
     fijas = [[] for _ in caras]
+    cajas = [geo.caja_envolvente(c) for c in caras]
+    firmas = [None] * len(caras)                 # a demanda: un texto trae decenas de caras y casi ninguna se toca
+
+    def firmas_de(k):
+        if firmas[k] is None:
+            firmas[k] = [_firma_arista(e) for e in aristas[k]]
+        return firmas[k]
     for i, bordes in enumerate(aristas):
         for j in range(i + 1, len(caras)):
-            comunes = [e for e in bordes if any(e.IsSame(f) for f in aristas[j])]
+            if not geo.cajas_se_tocan(cajas[i], cajas[j], 1e-4):
+                continue
+            comunes = [(e, f) for e, fe in zip(bordes, firmas_de(i), strict=True) for f, ff in zip(aristas[j], firmas_de(j), strict=True)
+                       if e.IsSame(f) or _mismo_borde(fe, ff)]
             if comunes:
                 vecinos[i].add(j)
                 vecinos[j].add(i)
-                fijas[i].extend(comunes)
-                fijas[j].extend(comunes)
+                fijas[i].extend(e for e, _ in comunes)
+                fijas[j].extend(f for _, f in comunes)
     if not any(vecinos):
         return None
     pendientes = set(range(len(caras)))

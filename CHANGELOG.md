@@ -190,6 +190,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Boceto, Recortar y Partir:** cortan splines cerradas, no mueven los puntos apoyados en la curva y, si la curva tiene Simetría, hacen el corte pedido y la quitan con un aviso. Si algo falla, el boceto queda como estaba.
 - **Cota de ángulo:** las líneas giran y conservan su largo.
 - **Tangente:** dos círculos o arcos iguales quedan lado a lado en vez de uno encima del otro.
+- **Extruir con ahusado:** si extruís todos los perfiles con ángulo y después sumás al boceto una figura que cruza esos perfiles, la pieza sigue igual que antes (ya no queda partida en dos sólidos pegados por una arista).
 - **Texto:** al cambiar un texto ya extruido (o usado por otro comando), la pieza sigue al texto nuevo; si no puede saber qué letras seguir, avisa.
 - **Boceto:** si no se puede guardar al terminar, el editor sigue abierto con todo y dice por qué.
 - **Cotas ligadas:** borrar o renombrar una cota que otras usan ya no rompe el boceto; al reabrirlo se mueven en el momento.

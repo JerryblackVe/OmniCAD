@@ -9,6 +9,7 @@
 - **2026-12-22 · Boceto H6 y H16 (solver).** Cota de ángulo conserva largos; Tangente entre iguales, por fuera.
 - **2026-12-22 · Boceto H5, H17, H18 (recortar y partir).** Splines cerradas, puntos apoyados y simetría; error inesperado deja el boceto como estaba.
 - **2026-12-22 · Boceto H3 y H7 (patrones).** Un patrón entero se transforma junto; editarlo conserva los ids de las copias.
+- **2026-12-22 · SOLIDO-9 (B-1801, B-1802).** B-1801: `_misma_arista` en `_extruir_perfiles_vecinos` (perfil rearmado por B-329 no comparte aristas del vecino; ahusado dejaba 2 sólidos): `test_b1801_*`. B-1802: no era del chaflán (malla dentro de la pieza; sobra la caja exacta del parche B-spline, ≤0,07·d): juez con holgura `0,1·d`: `test_b1802_*`.
 - **2026-12-22 · Tanda 7 (4).** REP-2 rompía en Windows «una letra elige el texto entero» (refs sin «texto»): `hits_texto` y `buscar_misma` comparan sin él; `test_texto_curva`, `test_texto_vectores` verdes.
 - **2026-12-22 · Tanda 7 (3).** Sacado el «pegado primero» de Unir (test con solape real: falla con él, pasa sin él); B-594 Abierto, B-1630 Parcial, «Alineada» queda.
 - **2026-12-22 · B-1630, lista de control UX (tarjeta de Plugins, Windows).**

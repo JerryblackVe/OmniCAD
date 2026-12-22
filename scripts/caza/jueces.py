@@ -160,8 +160,16 @@ def _cuerpo(f, ref):
     return next((c for nombre, c in f.items() if ref in (nombre, c["id"])), None)
 
 
-def _sobresale(antes, ahora, tol=1e-6):
-    """La caja de todo creció: un empalme o un chaflán nunca saca material fuera de la caja."""
+def _medida(args):
+    """La medida más grande que el usuario pidió para un empalme o chaflán (mm); 0 si no es un número."""
+    medidas = [a for k in ("distance", "distance2", "radius") if isinstance(a := args.get(k), (int, float))]
+    return max(medidas, default=0.0)
+
+
+def _sobresale(antes, ahora, tol=1e-6, holgura=0.0):
+    """La caja de todo creció: un empalme o un chaflán nunca saca material fuera de la caja. `holgura` (mm): la caja
+    exacta de OCC de una cara B-spline recortada (el parche de una esquina de dos chaflanes) pasa de la pieza hasta
+    ~0,07 de la medida pedida sin que la malla salga de ella (B-1802)."""
     cajas = [c for c in antes.values() if c["min"]]
     nuevas = [c for c in ahora.values() if c["min"]]
     if not cajas or not nuevas:
@@ -170,7 +178,7 @@ def _sobresale(antes, ahora, tol=1e-6):
         for extremo, signo in ((min, -1), (max, 1)):
             clave = "min" if signo < 0 else "max"
             a, b = extremo(c[clave][i] for c in cajas), extremo(c[clave][i] for c in nuevas)
-            if (b - a) * signo > tol * max(abs(a), 1.0) + 1e-6:
+            if (b - a) * signo > tol * max(abs(a), 1.0) + 1e-6 + holgura:
                 return f"eje {i}: {a:.6g} → {b:.6g}"
     return None
 
@@ -178,7 +186,7 @@ def _sobresale(antes, ahora, tol=1e-6):
 def juez_esperado(tool, args, antes, ahora):
     """Lo que cada operación no puede hacer, sea cual sea la pieza."""
     if tool in ("fillet", "chamfer"):
-        d = _sobresale(antes, ahora)
+        d = _sobresale(antes, ahora, holgura=0.1 * _medida(args))
         return fallo("esperado", "caja_crece", d) if d else None
     total = lambda f: sum(c["v"] or 0 for c in f.values())  # noqa: E731
     va, vd = total(antes), total(ahora)
