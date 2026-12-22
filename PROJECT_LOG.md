@@ -1,4 +1,9 @@
 ## Registro
+- **2026-12-22 · Traspaso OmniCAD · Chat maestro (a Opus, lo pidió Gerardo).** main = `oracle main`; nada en GitHub desde el 19/12.
+  Tanda 9: SOLIDO-8, SOLIDO-9, RESTO-9, RESTO-10, MODIFICAR-8, CAZA-SOL (al traerla, borrar B-1800, B-1801 y B-1802). Sumar fila B-1690 (ángulo gira las dos líneas).
+  SDK-1223 (168f0231): no integrar sin el OK de la revisión Opus. BOCETO-REP-6 lo avisa «BOCETO BUGS VPS».
+  Suite completa programada en el server 05:00 UTC del 23/12: `~/coordinador/suite_noche/ultima.txt`. Filas nuevas desde B-1860.
+  En PROJECT_LOG y bugs.md hay líneas ajenas sin commitear (B-1753 a B-1755, B-1333, Cortar y unir): no commitearlas ni perderlas.
 - **2026-12-22 · Traspaso OmniCAD · Chat maestro.** Tanda 8 en main. Tanda 9: SOLIDO-8 y 9, RESTO-9 y 10, MODIFICAR-8, CAZA-SOL (al traerla borrar B-1801/1802/1800). SDK-1223: último intento. REP-6 sin avisar. Luego, ítems a carriles libres.
 - **2026-12-22 · Tanda 8.** Unidas BOCETO-REP-3/4/5, MODIFICAR-7, SOLIDO-7, RESTO-8. Server: 10479 bien, 2 mal solo en paralelo (B-1673). PC: falla por tolerancia `test_h17_en_la_ventana_con_un_ctrl_z` (paso 6). Capturas: `evidencias/reportes_pc/2026-12-22_tanda8`.
 - **2026-12-22 · Boceto H6 y H16 (solver).** Cota de ángulo conserva largos; Tangente entre iguales, por fuera.
