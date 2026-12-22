@@ -223,6 +223,16 @@ def test_el_empalme_nunca_saca_material_fuera_de_la_caja():
     assert j.juez_esperado("fillet", {}, b, a) is None
 
 
+def test_la_caja_exacta_de_un_parche_bspline_pasa_de_la_pieza_sin_que_la_pieza_pase():
+    """B-1802: dos chaflanes que se juntan en una esquina inclinada dejan un parche B-spline recortado cuya caja exacta
+    de OCC sobrepasa hasta ~0,07 de la distancia; solo se tolera esa fracción de la medida pedida."""
+    a = {"C": {"id": "c", "tipo": "solid", "v": 8.0, "a": 1.0, "min": [0, 0, 0], "max": [2, 2, 2]}}
+    b = {"C": {**a["C"], "max": [2, 2.00016, 2]}}
+    assert j.juez_esperado("chamfer", {"distance": 0.0022}, a, b) is None
+    assert j.juez_esperado("chamfer", {"distance": 0.0001}, a, b)["kind"] == "caja_crece"
+    assert j.juez_esperado("chamfer", {"distance": "d1"}, a, b)["kind"] == "caja_crece"
+
+
 def test_mover_solo_vale_para_pasos_con_ids():
     assert j.movible({"edges": ["Cuerpo1/E3"], "radius": 2.0})
     assert not j.movible({"plane": "XY", "edges": ["Cuerpo1/E3"]})

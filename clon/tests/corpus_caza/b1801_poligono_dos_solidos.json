@@ -1,0 +1,52 @@
+{
+ "id": "B-1801",
+ "firma": "geometria|create_polygon|no_manifold",
+ "pasos": [
+  {
+   "tool": "create_sketch",
+   "args": {}
+  },
+  {
+   "tool": "draw_rectangle",
+   "args": {
+    "x1": 0,
+    "y1": 0,
+    "x2": 60,
+    "y2": 40
+   }
+  },
+  {
+   "tool": "draw_circle",
+   "args": {
+    "center_x": 30,
+    "center_y": 20,
+    "radius": 8
+   }
+  },
+  {
+   "tool": "extrude",
+   "args": {
+    "sketch": "Boceto1",
+    "profile": "all",
+    "distance": 20,
+    "taper_angle": -5
+   }
+  },
+  {
+   "tool": "boolean_operation",
+   "args": {
+    "target": "op2.c1",
+    "tools": [
+     "op2.c2"
+    ]
+   }
+  },
+  {
+   "tool": "create_polygon",
+   "args": {
+    "sketch": "op1",
+    "radius": 20.0
+   }
+  }
+ ]
+}
