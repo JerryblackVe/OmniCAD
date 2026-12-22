@@ -2780,6 +2780,8 @@ class PanelComando(QFrame):
     def aceptar(self):
         if self.cerrando:       # B-1031: ver `cancelar`
             return
+        if self.manipuladores is not None:     # B-475: en macOS el botón no toma el foco: lo tecleado en la caja va igual
+            self.manipuladores.confirmar_cajas()
         if self._sobre_hit is not None:        # con el cursor aún sobre algo, lo que se acepta es lo elegido, no su previa
             self._sobre_hit = None
             self._calcular_previa()

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-23 · B-475 (VEL-4, Parcial).** La caja del asa ya no pierde lo tecleado (salir, Aceptar, «1» como atajo, «15»→«5»). Previa en Oracle 0,05–0,7 s; falta medir Windows. `test_b475_caja_no_pierde_lo_tecleado.py`; B-1881 unido a B-961.
 - **2026-12-22 · Boceto H4/H132.** La API edita el boceto sobre la geometría resuelta. `test_boceto_rep_api.py`.
 - **2026-12-22 · Boceto P1.** H21, H22, H126, H26, H27, H43 y H9: el editor no se traba ni pierde lo escrito. `test_boceto_rep_pantalla.py`.
 - **2026-12-22 · Boceto C1.** H20, H32 a H35 en restricciones/; 1534 resultados de boceto sin cambios (informado por la sesión). `test_boceto_rep_calculo.py`.
@@ -3033,6 +3034,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-23] Probar lo tecleado en la caja del asa saliendo SIN Enter y empezando desde la vista: un dígito puede ser un atajo global. · Evidencia: `test_b475_caja_no_pierde_lo_tecleado.py`.
 - [2026-12-22] Un test salteado en el servidor no es verde: los que piden Arial o Windows se corren en la PC antes de integrar. · Evidencia: test_texto_curva y test_texto_vectores en rojo tras BOCETO-REP-2 (ed6c49de).
 - [2026-12-22] Cambio de teselado: comparar captura antes/después al 100 % antes de integrar; contar triángulos no ve el moteado. · Evidencia: B-1610, `b1610_antes_vs_ahora_100.png`.
 - [2026-12-22] Para medir «antes» en la ventana, correr la copia de `git archive` con `OMNICAD_CODIGO`: un monkeypatch no llega al proceso aparte y la comparación da idéntica. · Evidencia: `evidencias/reportes_pc/2026-12-22_tanda7/b1610.py`.
