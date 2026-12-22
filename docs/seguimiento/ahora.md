@@ -11,11 +11,11 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | Sesión | Ítem | Qué |
 |---|---|---|
-| oracle-bocetos | BOCETOS-7 | B-1530 (spline larga con desfase lenta), B-619 (proyectar revolución), B-1381 (solver con patrones) |
-| oracle-modificar | MODIFICAR-5 | B-1203 (Enter en Mover), B-1197 (Punto a punto), B-475 (mensajes de Empalme/Chaflán) |
-| oracle-resto | RESTO-6 | B-1550 (área/volumen con pliegue), B-1041 (Bobina congela), B-1040 (Mapa de desviación) |
-| oracle-solido | SOLIDO-5 | B-1560 (Extruir 15 perfiles lento), B-548 (cantidad del Patrón), B-513 (Nervio y rosca) |
-| oracle-sdk | SDK-1580 | B-1580, B-1581 (un plugin ve cosas de otro), B-1255 (visible_si), B-1319 (id reusado) |
+| reparar-boceto | BOCETO-REP | Los 132 hallazgos de `REPORTE_BOCETO.md`, por pasos (ramas `item/BOCETO-REP-<paso>`); filas nuevas B-1660..B-1699 |
+| oracle-modificar | MODIFICAR-6 | B-467 (empalme en aristas tangentes), B-549 (falso «No tocó ningún cuerpo») |
+| oracle-resto | RESTO-7 | B-1610 (malla de la Bobina), B-515 (Inspeccionar lento), B-1072 (autointersecciones) |
+| oracle-solido | SOLIDO-6 | B-575 y B-594 (booleanas), B-477 (Barrido rechaza valores) |
+| oracle-sdk | SDK-1630 | B-1630 (avisar que un plugin corre sin aislar), B-1652 (sondeos Linux) |
 | sin sesión | B-972 | Unir lento en «paleta lucia»: paso 2 en main sin cambio en la pieza real (Windows); falta descartar vecinos sin mallar la tapa entera |
 | e11-componentes | Mover, prueba con mouse real | Probar todo Mover/copiar con mouse real y vistas (sin código); Fusion + B-1072 y Solevación quedan para el final |
 | sin sesión | B-1200 + B-1201 | Tarjeta de Mover y cinta con ventana chica: integrado en main (2ce51b5d, 78d41f0a) con tests en Linux; E11 21/12 en Windows a 1000×640 y 150 %: la cinta pierde títulos (B-1416); la tarjeta de Mover sigue sin probar |
