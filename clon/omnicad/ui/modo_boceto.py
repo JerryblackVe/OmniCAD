@@ -411,7 +411,7 @@ class PaletaBoceto(QFrame):
                 w.deleteLater()
         if not filas:
             vacio = QLabel("Todavía no dibujaste nada." if sin_curvas      # P-472: con 0 curvas no hay nada restringido
-                           else "Primero resolvé el conflicto (F5 dice qué choca)." if filas is None
+                           else "Primero resolvé el conflicto." if filas is None
                            else "Totalmente restringido: no queda geometría subrestringida.")
             vacio.setWordWrap(True)
             temas.poner_rol(vacio, "ayuda")
