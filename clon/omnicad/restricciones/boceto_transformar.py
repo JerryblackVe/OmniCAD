@@ -2,6 +2,8 @@
 import math
 import copy
 
+import numpy as np
+
 from .boceto_entidades import (
     Arco, ArcoElipse, _cambia_orientacion, Circulo, _COTAS_ORIENTADAS, distancia_punto_recta, Elipse, ErrorBoceto,
     _invertir_curvatura, Linea, _numero, _ORIENTADAS, Spline, Texto,
@@ -199,6 +201,7 @@ class _Transformar:
             raise ErrorBoceto("La tolerancia tiene que ser positiva.")
         refs = self._referencias()
         salida = {"duplicadas": 0, "huecos": 0, "colineales": 0}
+        absorbidos = {}     # H20: línea → puntos originales que reemplaza; el desvío no se acumula de unión en unión
         if duplicados:
             vistas = {}
             for cid in list(self.curvas):
@@ -226,6 +229,7 @@ class _Transformar:
                     if b in hechos or usos[b] == usos[a]:
                         continue
                     if math.dist(qa, self.coords(b)) <= tolerancia:
+                        absorbidos.setdefault(usos[b][0], []).append(self.coords(b))
                         self._fusionar_punto(a, b)
                         hechos.update((a, b))
                         salida["huecos"] += 1
@@ -249,12 +253,18 @@ class _Transformar:
                     qa, qb, qp = self.coords(a), self.coords(b), self.coords(p)
                     if (qp[0] - qa[0]) * (qb[0] - qp[0]) + (qp[1] - qa[1]) * (qb[1] - qp[1]) <= 0:
                         continue                       # vuelve para atrás: no es una sola recta
+                    viejos = np.concatenate([np.reshape(absorbidos.get(k, []), (-1, 2)) for k in (l1.id, l2.id)] + [[qp]])
+                    dx, dy = qb[0] - qa[0], qb[1] - qa[1]
+                    if np.any(np.abs(dx * (viejos[:, 1] - qa[1]) - dy * (viejos[:, 0] - qa[0]))
+                              > tolerancia * math.hypot(dx, dy)):
+                        continue
                     if l1.p1 == p:
                         l1.p1 = b
                     else:
                         l1.p2 = b
                     self.curvas.pop(l2.id)
                     self.puntos.pop(p, None)
+                    absorbidos[l1.id] = viejos
                     salida["colineales"] += 1
                     cambio = True
                     break
