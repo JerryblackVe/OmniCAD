@@ -79,12 +79,9 @@ def _dxf(*entidades, cabecera=""):
 def test_lwpolyline_con_bulge_es_un_semicirculo():
     # de (0,0) a (10,0) con bulge 1 = media vuelta antihoraria, centro (5,0), radio 5
     texto = _dxf("0\nLWPOLYLINE\n8\nA\n90\n2\n70\n0\n10\n0\n20\n0\n42\n1\n10\n10\n20\n0\n")
-    (prim,) = dxf.leer_dxf_texto(texto)
-    assert prim[0] == "polilinea" and len(prim[1]) > 10
-    for x, y in prim[1]:
-        assert math.hypot(x - 5, y) == pytest.approx(5)
-        assert y <= 1e-9                     # antihoraria de (0,0) a (10,0): pasa por abajo
-    assert _cerca(prim[1][-1], (10, 0))
+    (arco,) = dxf.leer_dxf_texto(texto)
+    assert arco[0] == "arco" and _cerca(arco[1], (5, 0)) and arco[2] == pytest.approx(5)
+    assert arco[3:] == pytest.approx((math.pi, 2 * math.pi))         # de (0,0) a (10,0) pasa por abajo
 
 
 def test_unidades_en_pulgadas_pasan_a_mm():

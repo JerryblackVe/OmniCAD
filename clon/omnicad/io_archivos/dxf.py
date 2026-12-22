@@ -579,20 +579,51 @@ def _puntos_bulge(p0, p1, bulge):
     return pts + [p1]
 
 
-def _polilinea_con_bulges(vertices, cerrada):
-    """vertices: [(x, y, bulge)] → ('polilinea', puntos, cerrada) con los arcos aproximados."""
-    if not vertices:
+def _arco_bulge(p0, p1, bulge):
+    """('arco', …) del tramo p0→p1 de curvatura `bulge`; None si es recto (flecha de menos de 0,000001 mm) o si el
+    centro o el radio no entran en el tope de coordenadas."""
+    cuerda = math.dist(p0, p1)
+    if not abs(bulge) * cuerda / 2 >= 1e-6:
         return None
-    pts = [(vertices[0][0], vertices[0][1])]
+    media = 2.0 * math.atan(bulge)                                 # medio ángulo del arco, con signo
+    d = (cuerda / 2) / math.tan(media)
+    ux, uy = (p1[0] - p0[0]) / cuerda, (p1[1] - p0[1]) / cuerda
+    c = ((p0[0] + p1[0]) / 2 - uy * d, (p0[1] + p1[1]) / 2 + ux * d)
+    r = math.dist(c, p0)
+    if not max(abs(c[0]), abs(c[1]), r) <= COORDENADA_MAXIMA:
+        return None
+    a0, a1 = (math.atan2(p[1] - c[1], p[0] - c[0]) for p in (p0, p1))
+    return _arco_normalizado(c, r, a1, a0) if bulge < 0 else _arco_normalizado(c, r, a0, a1)
+
+
+def _polilinea_con_bulges(vertices, cerrada):
+    """vertices: [(x, y, bulge)] → primitivas. Sin arcos, una 'polilinea'; con arcos (H49), cada arco como 'arco' y
+    las rectas seguidas entre ellos como polilíneas abiertas."""
+    if not vertices:
+        return []
+    salida, rectas, puntos = [], [(vertices[0][0], vertices[0][1])], 1
     tramos = list(zip(vertices, vertices[1:] + ([vertices[0]] if cerrada else []), strict=False))
-    for k, (a, b) in enumerate(tramos):
-        nuevos = _puntos_bulge((a[0], a[1]), (b[0], b[1]), a[2])
-        if cerrada and k == len(tramos) - 1:
-            nuevos = nuevos[:-1]      # el último vuelve al primero: no se repite
-        pts += nuevos
-        if len(pts) > TOPE_TRAMOS:
+    for a, b in tramos:
+        p0, p1 = (a[0], a[1]), (b[0], b[1])
+        arco = _arco_bulge(p0, p1, a[2])
+        if arco is None:
+            nuevos = _puntos_bulge(p0, p1, a[2])
+            rectas += nuevos
+            puntos += len(nuevos)
+        else:
+            if len(rectas) > 1:
+                salida.append(("polilinea", rectas, False))
+            salida.append(arco)
+            rectas = [p1]
+        if puntos + len(salida) > TOPE_TRAMOS:
             raise Cuenta(ErrorDXF, "DXF").demasiados_tramos()
-    return ("polilinea", pts, cerrada)
+    if not salida:
+        if cerrada:
+            rectas = rectas[:-1]          # el último vuelve al primero: no se repite
+        return [("polilinea", rectas, cerrada)]
+    if len(rectas) > 1:
+        salida.append(("polilinea", rectas, False))
+    return salida
 
 
 def _de_boor(grado, nudos, ctrl, u):
@@ -791,15 +822,14 @@ def _hoja(tipo, datos, extra):
                 vertices[-1][1] = float(v)
             elif c == 42 and vertices:
                 vertices[-1][2] = float(v)
-        p = _polilinea_con_bulges([tuple(x) for x in vertices], bool(int(_f(datos, 70, 0)) & 1))
-        return [_ocs(p, datos)] if p else []
+        return [_ocs(p, datos)
+                for p in _polilinea_con_bulges([tuple(x) for x in vertices], bool(int(_f(datos, 70, 0)) & 1))]
     if tipo == "POLYLINE":
         banderas = int(_f(datos, 70, 0))
         if banderas & (16 | 64):     # mallas 3D y caras múltiples: no son geometría 2D
             return None
         vertices = [(_f(d, 10), _f(d, 20), _f(d, 42)) for d in extra]
-        p = _polilinea_con_bulges(vertices, bool(banderas & 1))
-        return [_ocs(p, datos)] if p else []
+        return [_ocs(p, datos) for p in _polilinea_con_bulges(vertices, bool(banderas & 1))]
     if tipo == "ELLIPSE":
         return [_elipse(datos)]
     if tipo == "SPLINE":

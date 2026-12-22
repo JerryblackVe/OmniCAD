@@ -209,7 +209,7 @@ _NADA = _ent("LINE_QUE_NO_EXISTE", (10, 0))
                *[(20, k) for k in range(4000)])), "grado 4000"),
     (_dxf(_ent("SPLINE", (71, 3), *[(40, k) for k in range(20004)], *[(10, k) for k in range(20000)],
                *[(20, k) for k in range(20000)])), "tramos"),
-    (_dxf(_ent("LWPOLYLINE", *[p for k in range(3000) for p in ((10, k), (20, k % 2), (42, 1))])), "tramos"),
+    (_dxf(_ent("LWPOLYLINE", *[p for k in range(100_002) for p in ((10, k), (20, k % 2), (42, 1))])), "tramos"),
 ], ids=["a_si_mismo", "a_b_a", "cascada", "cascada_vacia", "40_niveles", "spline_grado", "spline_larga",
         "polilinea_de_arcos"])
 def test_h10_dxf_que_se_multiplica_da_error(tmp_path, contenido, parte):
@@ -588,3 +588,64 @@ def test_h48_el_svg_avisa_los_estilos_por_clase(tmp_path):
     assert r["ok"] and any("clase (CSS)" in a for a in r["avisos"]), r
     r = _insertar_svg(tmp_path, '<line x2="5" y2="5"/>')
     assert r["ok"] and not r.get("avisos"), r
+
+
+# ---------------------------------------------------------------- H49: los arcos de polilínea entran como arcos
+def _lw(vertices, cerrada=True, tipo="LWPOLYLINE"):
+    pares = [(70, int(cerrada))]
+    for x, y, bulge in vertices:
+        pares += [(10, x), (20, y), (42, bulge)]
+    return _ent(tipo, *pares)
+
+
+def _boceto_de(tmp_path, entidades, **mas):
+    ruta = tmp_path / "p.dxf"
+    ruta.write_text(_dxf(entidades), encoding="utf-8")
+    s = api.Sesion()
+    r = api.llamar(s, "insert_dxf", {"path": str(ruta), "plane": "XY", **mas})
+    assert r["ok"], r
+    g = api.llamar(s, "get_sketch")["result"]
+    return r["result"], [e for e in g["entities"] if e["type"] != "point"]
+
+
+def test_h49_dos_arcos_hacen_un_circulo_de_radio_50(tmp_path):
+    r, curvas = _boceto_de(tmp_path, _lw([(0, 0, 1), (100, 0, 1)]))
+    assert [c["type"] for c in curvas] == ["arc", "arc"] and r["profiles"] == 1
+    assert all(c["radius"] == pytest.approx(50) and c["center"] == pytest.approx([50, 0]) for c in curvas)
+
+
+@pytest.mark.parametrize("mas", [{}, {"scale": 3, "angle": 33.3, "x": 7.1}, {"flip_h": True}, {"flip_v": True}])
+def test_h49_rectas_y_arcos_cierran_el_perfil(tmp_path, mas):
+    # pista: dos rectas y dos medias vueltas; con bulge negativo, la punta muerde hacia adentro
+    for bulge in (1, -0.4):
+        r, curvas = _boceto_de(tmp_path, _lw([(0, 0, 0), (40, 0, bulge), (40, 20, 0), (0, 20, bulge)]), **mas)
+        assert sorted(c["type"] for c in curvas) == ["arc", "arc", "line", "line"] and r["profiles"] == 1, (bulge, mas)
+
+
+def test_h49_el_arco_queda_del_lado_de_su_bulge():
+    from omnicad.io_archivos.dxf import leer_dxf_texto
+    for bulge, signo in ((0.5, -1), (-0.5, 1), (2.0, -1)):
+        (arco,) = leer_dxf_texto(_dxf(_lw([(0, 0, bulge), (10, 0, 0)], cerrada=False)))
+        medio = (arco[3] + arco[4]) / 2
+        assert arco[1][1] + arco[2] * math.sin(medio) == pytest.approx(signo * abs(bulge) * 5)   # la flecha
+
+
+def test_h49_un_arco_casi_recto_o_gigante_no_pasa_a_arco():
+    from omnicad.io_archivos.dxf import leer_dxf_texto
+    (recta,) = leer_dxf_texto(_dxf(_lw([(0, 0, 1e-9), (10, 0, 0)], cerrada=False)))
+    assert recta[0] == "polilinea" and recta[1][0] == (0, 0) and recta[1][-1] == (10, 0)
+    (grande,) = leer_dxf_texto(_dxf(_lw([(0, 0, 1e-6), (100, 0, 0)], cerrada=False)))       # radio de 25.000 km
+    assert grande[0] == "polilinea"
+
+
+@pytest.mark.parametrize("sx, sy, tipos", [(-1, 1, ["arc", "arc", "line", "line"]), (2, 2, ["arc", "arc", "line", "line"]),
+                                           (2, 1, ["line"])])       # escala desigual: el arco sigue entrando en tramitos
+def test_h49_en_un_bloque_escalado_o_espejado_el_perfil_cierra(tmp_path, sx, sy, tipos):
+    bloque = _bloque("P", _lw([(0, 0, 0), (40, 0, 1), (40, 20, 0), (0, 20, 1)]))
+    ruta = tmp_path / "b.dxf"
+    ruta.write_text(_dxf(_ent("INSERT", (2, "P"), (10, 100), (20, 50), (41, sx), (42, sy), (50, 30)), bloque), encoding="utf-8")
+    s = api.Sesion()
+    r = api.llamar(s, "insert_dxf", {"path": str(ruta), "plane": "XY"})
+    assert r["ok"] and r["result"]["profiles"] == 1, r
+    curvas = [e["type"] for e in api.llamar(s, "get_sketch")["result"]["entities"] if e["type"] != "point"]
+    assert sorted(set(curvas)) == sorted(set(tipos))
