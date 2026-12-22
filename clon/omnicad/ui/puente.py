@@ -25,7 +25,6 @@ Decisiones:
 import json
 import os
 import secrets
-import threading
 import time
 from collections import deque
 from functools import partial
@@ -41,7 +40,7 @@ from .. import VERSION, api
 from ..api import protocolo_puente as proto
 from ..api.errores import error
 from ..io_archivos import proyecto
-from . import temas
+from . import basura, temas
 
 PLAZO_MAXIMO_CODIGO = 100.0   # s: execute_code en vivo; menos que puente_cliente.TIEMPO_RESPUESTA
 
@@ -434,7 +433,7 @@ class PuenteAgentes(QObject):
             except Exception:  # noqa: BLE001 — vía rápida: sin mallas, las hace `_actualizar`
                 hecho.clear()
 
-        hilo = threading.Thread(target=trabajo, daemon=True)
+        hilo = basura.hilo(trabajo)
         hilo.start()
         app = QApplication.instance()
         app.installEventFilter(v._espera)

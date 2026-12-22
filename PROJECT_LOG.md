@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-22 · VEL-5 (B-1592).** `Thread` suelta su función en su propio hilo: los que capturan ventana, documento o panel se arman con `ui/basura.hilo` y los suelta el reloj de Qt; el autoguardado recibe la señal. `test_b1591_hilos_sin_widget.py`.
 - **2026-12-22 · Tanda 12.** `item/TANDA-12`: BOCETO-REP-C2, P2, I1, SOLIDO-10 a 12, VEL-2 (con VEL-1) y VEL-3. Cerradas B-978, B-986, B-989, B-1780, B-1803, B-1804; altas B-1688, B-1689, B-1691 a B-1697; el aviso del DXF/SVG ya sale en la ventana (`test_hallazgos_ui.py`).
 - **2026-12-22 · Boceto P2.** H9 (un Esc), H28, H29, H30, H42, H59. `test_boceto_rep_pantalla.py`. Falta ver en Windows y los puntos 12 (tema claro) y 14 (novato) de la lista UX.
 - **2026-12-22 · Boceto I1.** H10, H11, H12; topes en `io_archivos/topes_2d.py`. `test_boceto_rep_api.py`. Falta ver en Windows.
@@ -3055,6 +3056,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-22] En `ui/`, un hilo que capture la ventana, el documento o un panel se arma con `basura.hilo`, no con `threading.Thread`; incluye callbacks entregados a hilos de otros módulos. · Evidencia: `tests/test_b1591_hilos_sin_widget.py`.
 - [2026-12-22] El teselador de OpenCascade desempata diagonales y orden según el ruido de las coordenadas: nada aleatorio puede depender del índice de un triángulo sin fijarlo antes. · Evidencia: `test_celosias.py::test_b1803_*`.
 - [2026-12-22] Antes de acelerar un rechazo del kernel, comprobar que la operación sea de verdad imposible: el «se cruza sola» a 1 mm salía en una lámina cuyo desfase existe (radio mínimo 8,4 mm). · Evidencia: `clon/tests/test_b1780_desfase_banda.py`.
 - [2026-12-23] Probar lo tecleado en la caja del asa saliendo SIN Enter y empezando desde la vista: un dígito puede ser un atajo global. · Evidencia: `test_b475_caja_no_pierde_lo_tecleado.py`.
