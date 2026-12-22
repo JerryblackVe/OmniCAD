@@ -2673,6 +2673,7 @@ def engrosar_superficie(forma, espesor, *, simetrica=False, tipo="agudo", diferi
     lo hace Aceptar, que no lo difiere."""
     if abs(espesor) < 1e-9:
         raise geo.ErrorGeometria("El espesor no puede ser cero.")
+    geo.exigir_longitud(espesor, "El espesor")
     junta = {"agudo": GeomAbs_Intersection, "redondeado": GeomAbs_Arc}.get(tipo)
     if junta is None:
         raise geo.ErrorGeometria(f"Tipo de engrosado desconocido: {tipo}")

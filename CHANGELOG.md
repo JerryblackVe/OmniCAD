@@ -187,6 +187,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Extruir en dos lados:** con «hasta objeto» detrás del perfil, el otro lado ahora sale para el lado contrario en vez de perderse.
+- **Mensajes de Extruir, Agujero, Engrosar, Recortar y Patrón:** dicen qué pasa y qué cambiar; la inclinación de 89° ya entra, y el patrón circular avisa si las copias quedan encimadas.
 - **Texto y SVG › herramientas sobre las caras:** con algunas fuentes (como Arsenal SC) o dibujos SVG, «Cara de desfase» y la selección en cadena ya no fallan con un mensaje en inglés.
 - **Reconocer funciones › rehacer:** en piezas con miles de caras (por ejemplo una Voronoi) termina mucho antes: en una de 2.400 caras, de 403 a 76 segundos.
 - **Voronoi orgánico y celosía de relleno:** la misma pieza da la misma celosía esté donde esté. Al recalcular un proyecto anterior, las celdas pueden quedar repartidas de otra forma.

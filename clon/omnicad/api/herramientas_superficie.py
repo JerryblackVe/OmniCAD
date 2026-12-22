@@ -2,6 +2,7 @@
 import math
 from typing import Literal
 
+from ..nucleo.consultas import distancia_a_punto
 from ..timeline import entidades as ent
 from ..timeline import ops_superficie as ops
 from . import selectores as sl
@@ -475,13 +476,17 @@ def trim_surface(sesion, surface: str, tool: Referencia, remove_point: list[floa
     """
     surface: id o nombre del cuerpo de superficie que se recorta.
     tool: plano, cara, cuerpo o curva de boceto {"sketch": "Boceto1", "curve": 1} que corta la superficie.
-    remove_point: punto [x, y, z] en mm sobre la región que se quita.
+    remove_point: punto [x, y, z] en mm sobre la región que se quita (a no más de 0,1 mm de la superficie).
     body: cuerpo sobre el que evaluar el selector de tool.
     """
     if len(remove_point) != 3 or not all(math.isfinite(x) for x in remove_point):
         raise error("INVALID_ARGUMENTS", "remove_point necesita tres coordenadas finitas [x, y, z].")
     clase = ops.OpRecortar
-    return _crear(sesion, clase, cuerpo=sesion.cuerpo(surface).id,
+    cuerpo = sesion.cuerpo(surface)
+    # solo al crearlo: en un recálculo paramétrico el punto puede quedar apenas afuera y sigue valiendo la región más cercana
+    if (lejos := distancia_a_punto(cuerpo.forma, remove_point)) > 0.1:
+        raise error("INVALID_ARGUMENTS", f"remove_point está a {lejos:.2f} mm de «{cuerpo.nombre}»: usá un punto de la superficie.")
+    return _crear(sesion, clase, cuerpo=cuerpo.id,
                   herramienta=_una(sesion, clase, "herramienta", tool, body), punto=remove_point)
 
 

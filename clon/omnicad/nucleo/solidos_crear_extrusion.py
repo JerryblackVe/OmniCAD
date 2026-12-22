@@ -28,7 +28,7 @@ def _prisma(cara, n, d, conicidad=0.0, aristas_fijas=()):
     geo.exigir_longitud(d, "La distancia de extrusión")
     if abs(conicidad) < 1e-9:
         return BRepPrimAPI_MakePrism(cara, _gvec(np.asarray(n, float) * d)).Shape()
-    if abs(conicidad) >= 89.0:
+    if abs(conicidad) > 89.0:
         raise geo.ErrorGeometria("⚠ La inclinación debe ir de -89° a 89°.")
     if conicidad < 0 and not aristas_fijas:     # con aristas fijas (perfiles vecinos) el cierre es otro
         recortado = _recorte_en_vertice(cara, n, d, conicidad)
@@ -471,8 +471,11 @@ def _bandas_cerradas(caras, espesor, ubicacion):
     for cara in caras:
         for w in _explorar(cara, TopAbs_WIRE):
             w = TopoDS.Wire(w)
-            exterior = _cara(_desfase_alambre(w, b) if b else w)
-            interior = _cara(_desfase_alambre(w, a) if a else w)
+            try:
+                exterior = _cara(_desfase_alambre(w, b) if b else w)
+                interior = _cara(_desfase_alambre(w, a) if a else w)
+            except geo.ErrorGeometria as e:
+                raise geo.ErrorGeometria("⚠ La pared no entra: menos espesor o hacia afuera.") from e
             bandas += _caras_de(geo.booleano(exterior, interior, "cortar"))
     return bandas
 

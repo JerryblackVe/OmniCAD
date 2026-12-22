@@ -1,4 +1,10 @@
 ## Registro
+- **2026-12-22 · Traspaso SOLIDO-13/14.** `item/SOLIDO-14` (lleva SOLIDO-13 y TANDA-12): B-1861 cerrada, B-486 Parcial, alta B-1864. Sin push ni merge.
+  Rojos ajenos: la reglada a 135° (B-1810/B-1685; falla igual en copia limpia de TANDA-12); `test_b341` y `b160_step_roto` fallan solo con carga.
+  `omnicad tools --markdown` en el servidor mete `plugin_anotaciones__*` (de fábrica): la línea de `trim_surface` se editó a mano.
+  Falta ver en Windows: asas de Extruir en dos lados con «hasta» atrás. B-486 pide Fusion (pared 20 hacia afuera).
+  Próximo: lo que mande el chat maestro; nada a medias.
+- **2026-12-22 · B-486 (Parcial).** Dos lados «hasta» atrás, conicidad 89, avellanado, pared, engrosado, inicio de ruta, recorte y copias encimadas (`test_b486_casos.py`). Plano/punto en ruta pasan el final como Fusion; plano medio queda bisector.
 - **2026-12-22 · B-1861.** Béziers con un polo sobre su extremo (fuentes, SVG, DXF) tiraban «gp_Vec::Normalize()»: se corrigen al leerlas (`polos_con_tangente`) y el análisis avisa en español. `test_b1861_curva_sin_tangente.py`. Falta ver en Windows.
 - **2026-12-22 · Tanda 12.** `item/TANDA-12`: BOCETO-REP-C2, P2, I1, SOLIDO-10 a 12, VEL-2 (con VEL-1) y VEL-3. Cerradas B-978, B-986, B-989, B-1780, B-1803, B-1804; altas B-1688, B-1689, B-1691 a B-1697; el aviso del DXF/SVG ya sale en la ventana (`test_hallazgos_ui.py`).
 - **2026-12-22 · Boceto P2.** H9 (un Esc), H28, H29, H30, H42, H59. `test_boceto_rep_pantalla.py`. Falta ver en Windows y los puntos 12 (tema claro) y 14 (novato) de la lista UX.

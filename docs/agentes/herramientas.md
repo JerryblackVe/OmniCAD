@@ -4368,7 +4368,7 @@ Recorta una superficie y quita la región indicada por un punto.
 - Parámetros:
   - `surface` (texto; obligatorio): id o nombre del cuerpo de superficie que se recorta.
   - `tool` (texto o objeto; obligatorio): plano, cara, cuerpo o curva de boceto {"sketch": "Boceto1", "curve": 1} que corta la superficie.
-  - `remove_point` (lista de número; obligatorio): punto [x, y, z] en mm sobre la región que se quita.
+  - `remove_point` (lista de número; obligatorio): punto [x, y, z] en mm sobre la región que se quita (a no más de 0,1 mm de la superficie).
   - `body` (texto; opcional, por defecto `null`): cuerpo sobre el que evaluar el selector de tool.
 - CLI: `omnicad call trim_surface --doc pieza.omnicad surface=… tool=… remove_point=…`
 
