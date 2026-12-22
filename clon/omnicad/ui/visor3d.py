@@ -1884,7 +1884,8 @@ class Visor3D(QOpenGLWidget):
             self._pick[clave] = [({"tipo": "perfil", "boceto": br.op_id, **OpExtrusion.referencia_perfil(p, br)}, p.cara, p)
                                  for p in letras_de_texto(br.perfiles, textos)]
         letras = self._pick[clave]
-        if all(r != ref for r, _, _ in letras):
+        # por firma y centro: una referencia sin «texto» (H2) sigue siendo la de esa letra
+        if all((r["firma"], r["centroide"]) != (ref["firma"], ref.get("centroide")) for r, _, _ in letras):
             return None
         return [{"tipo": "perfil", "ref": r, "dibujo": [("tris", (self._tris_perfil(cara) if getattr(br, "mapa", None) is None
                                                                  else self._tris_de_perfil(p, br)).reshape(-1, 3), None, 0.45)],
