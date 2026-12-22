@@ -954,3 +954,13 @@ def test_h114_lejos_del_origen_una_curva_abierta_sale_abierta():
     b.agregar_spline(ids, modo="ajuste", grado=3, cerrada=False)
     ((_capa, (_tipo, pts, cerrada)),) = primitivas_dxf_de_boceto(b)
     assert not cerrada and pts[-1] == pytest.approx([100001, 0], abs=1e-6)
+
+
+def test_h119_pasar_de_cara_curva_a_plana_limpia_el_ancla():
+    ok, _falla, _s = _sesion(boceto=False)
+    ok("create_cylinder", height=20, radius=10)
+    ok("create_box", length=20, width=20, height=10, x=60, y=30)
+    ok("create_sketch", name="S", plane="%CYLINDER", body="Cuerpo1")
+    plano = ok("create_sketch", name="N", plane=">Z", body="Cuerpo2")["plane_frame"]
+    movido = ok("redefine_sketch_plane", sketch="S", plane=">Z", body="Cuerpo2")["sketch"]
+    assert movido["available"] and movido["plane_frame"] == plano
