@@ -813,7 +813,7 @@ def test_h7_por_api_nada_propio_aparece_borrado():
     assert r["result"]["lost_references"] == [] and lineas()[propia] == ((10.0, 70.0), (30.0, 60.0))
     r = ok("edit_sketch_pattern", sketch="S", pattern=pid, count1=2)
     assert lineas()[propia][0] == (10.0, 70.0)              # la punta queda donde estaba
-    assert any("se soltaron" in a for a in r["avisos"])
+    assert any("Se soltaron" in a for a in r["avisos"])
 
 
 def test_h7_en_la_ventana_con_el_panel(ventana):

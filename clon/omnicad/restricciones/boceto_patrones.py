@@ -422,7 +422,7 @@ class _Patrones:
                     if linea is not None and not va(linea):       # la línea queda quieta: ya no puede mandar
                         nuevo[f"linea{k}"] = None
                         if p[f"cantidad{k}"] > 1:
-                            self.avisos_patron.append("El patrón ya no sigue a su línea de dirección: quedó con su ángulo.")
+                            self.avisos_patron.append("La línea ya no guía el patrón: quedó con su ángulo.")
                     if f"angulo{k}" in expresiones:
                         texto = expresiones[f"angulo{k}"]
                         expresiones[f"angulo{k}"] = _numero(a1) if linea is not None else _ajustar_expresion(
@@ -442,7 +442,7 @@ class _Patrones:
                         movidos.add(c)
                     else:                                          # el punto es de otra cosa: no se lo arrastra
                         centro = nuevo["centro"] = list(f(self.coords(c)))
-                        self.avisos_patron.append("El patrón ya no sigue a su punto de centro: quedó donde lo moviste.")
+                        self.avisos_patron.append("El patrón soltó su centro: quedó donde lo moviste.")
             if "expresiones" in p:
                 nuevo["expresiones"] = expresiones
             registro["params"] = nuevo
@@ -553,5 +553,5 @@ class _Patrones:
                 perdidas.append(f"{que} {v.id} ({v.tipo}{' ' + v.nombre if getattr(v, 'nombre', '') else ''})")
         self._quitar_huerfanas()
         if quedan:
-            self.avisos_patron.append("Algunas curvas unidas a una copia se soltaron: quedaron donde estaban.")
+            self.avisos_patron.append("Se soltaron curvas de una copia: quedaron donde estaban.")
         return perdidas

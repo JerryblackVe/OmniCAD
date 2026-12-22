@@ -8,11 +8,11 @@ lo que se intentó).
 |---|---|---|---|---|---|
 | H1 | bloqueante | Reparado | `terminar` desarmaba el editor antes de saber si el documento tomaba el boceto | `clon/tests/test_boceto_reparacion.py::test_h1_cita_circular_el_editor_sigue_con_todo` (y los otros `test_h1_*`) | 3d57fff3, e5fc2591, f1d84257, 5131c262, cbfafab4 |
 | H2 | alta | Reparado | Cada letra se guardaba solo con firma y centroide: al cambiar el texto se repartían por cercanía | `clon/tests/test_boceto_texto_extruido.py::test_h2_el_texto_entero_sigue_al_texto` (y los otros `test_h2_*`) | 5cf12161 |
-| H3 | alta | Pendiente | | | |
+| H3 | alta | Falta ver en Windows | Transformar movía los puntos pero no la dirección, separación ni centro que guarda el patrón | `clon/tests/test_boceto_reparacion.py::test_h3_patron_rectangular_completo_va_junto` (y los otros `test_h3_*`) | 102c1602, e1cb9da8 |
 | H4 | alta | Pendiente | | | |
 | H5 | alta | Pendiente | | | |
 | H6 | alta | Pendiente | | | |
-| H7 | alta | Pendiente | | | |
+| H7 | alta | Falta ver en Windows | `editar_patron` borraba las copias en cascada, con todo lo que usaba sus puntos | `clon/tests/test_boceto_reparacion.py::test_h7_la_linea_propia_sigue_unida_a_la_copia` (y los otros `test_h7_*`) | e1cb9da8 |
 | H8 | alta | Pendiente | | | |
 | H9 | alta | Pendiente | | | |
 | H10 | alta | Pendiente | | | |
