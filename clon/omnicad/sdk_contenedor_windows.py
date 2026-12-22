@@ -18,6 +18,7 @@ Qué impone el sistema operativo a un motor lanzado acá (Microsoft: «AppContai
   `python_engines` (no por el nombre del ejecutable).
 Nunca importa nada de Qt. Cualquier fallo es `OSError` con un mensaje corto: quien llama no lanza el motor sin él."""
 import ctypes
+import errno
 import functools
 import os
 import re
@@ -117,8 +118,20 @@ class ErrorAislamiento(OSError):
     """Fallo del aislamiento con mensaje propio, corto y en español (nunca el texto crudo de Windows)."""
 
 
+_DE_DISCO = (39, 112, 1816)     # ERROR_HANDLE_DISK_FULL, ERROR_DISK_FULL, ERROR_NOT_ENOUGH_QUOTA
+
+
+def _error(mensaje, codigo):
+    """B-1651: con el disco o la cuota llenos lleva `errno`, como un error de Python: no es Windows diciendo que no puede aislar."""
+    error = ErrorAislamiento(mensaje)
+    if codigo in _DE_DISCO:
+        error.errno = errno.ENOSPC
+    return error
+
+
 def _fallo(que):
-    return ErrorAislamiento(f"No se pudo {que} (error {ctypes.get_last_error()}): el motor no se lanza sin su aislamiento")
+    codigo = ctypes.get_last_error()
+    return _error(f"No se pudo {que} (error {codigo}): el motor no se lanza sin su aislamiento", codigo)
 
 
 def de_motor(plugin):
@@ -160,7 +173,7 @@ def _crear_sid(nombre):
     if hr == _YA_EXISTE:
         hr = a.ue.DeriveAppContainerSidFromAppContainerName(nombre, ctypes.byref(psid)) & 0xFFFFFFFF
     if hr:
-        raise ErrorAislamiento(f"No se pudo crear el perfil del aislamiento (0x{hr:08X}): el motor no se lanza sin él")
+        raise _error(f"No se pudo crear el perfil del aislamiento (0x{hr:08X}): el motor no se lanza sin él", hr & 0xFFFF)
     try:
         largo = a.adv.GetLengthSid(psid)
         return ctypes.create_string_buffer(ctypes.string_at(psid, largo), largo)
@@ -448,7 +461,8 @@ def lanzar(argv, carpeta, entorno, capacidades=(), tuberias=False, plugin=None):
 def comprobar():
     """Prueba real del aislamiento sin ejecutar ningún motor: crea el perfil, concede permisos a carpetas
     temporales, crea el proceso (un ejecutable del sistema) suspendido, comprueba su token y lo termina sin
-    reanudarlo. `OSError` si algo de esto no se puede."""
+    reanudarlo. `OSError` si algo de esto no se puede: con `errno` si es del disco o de los permisos de las carpetas
+    (B-1651: no dice nada de Windows), sin él si Windows no puede aislar."""
     if sys.platform != "win32":
         raise ErrorAislamiento("Solo en Windows")
     import tempfile
@@ -461,7 +475,11 @@ def comprobar():
         paquete, trabajo = Path(temporal) / "paquete", Path(temporal) / "trabajo"
         paquete.mkdir()
         trabajo.mkdir()
-        preparar(paquete, trabajo)
+        sid_perfil()                        # lo que falle acá lo dice Windows; desde `preparar`, las carpetas
+        try:
+            preparar(paquete, trabajo)
+        except ErrorAislamiento as exc:     # no se pudieron poner los permisos
+            raise PermissionError(errno.EACCES, str(exc)) from exc
         sistema = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "cmd.exe"
         proceso = lanzar([str(sistema)], trabajo, {"SystemRoot": os.environ.get("SystemRoot", r"C:\Windows")})
         try:

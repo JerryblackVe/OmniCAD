@@ -345,3 +345,89 @@ def test_un_motor_nativo_no_toca_la_carpeta_de_trabajo_de_otro_plugin(motor, tmp
     contenedor.preparar(motor, ajena, plugin=contenedor.de_motor("prueba_b"))                  # lo que la app hace antes de lanzar a «b»
     assert corrida("prueba_a", "trabajo_a") == {"lee": "NO", "lista": "NO", "escribe": "NO", "propio": "SI"}
     assert corrida("prueba_b", "trabajo_b2") == {"lee": "SI", "lista": "SI", "escribe": "SI", "propio": "SI"}
+
+
+def test_si_la_prueba_no_puede_crear_sus_carpetas_no_suelta_ni_se_guarda(monkeypatch, tmp_path):
+    """B-1651: un plugin llena el disco y la prueba de arranque no puede crear sus carpetas: eso no es «Windows no puede
+    aislar». Ningún plugin corre sin confinar y la próxima vez se vuelve a probar."""
+    import omnicad
+    from omnicad import sdk, sdk_proceso
+    from omnicad import sdk_contenedor_windows as contenedor
+
+    datos = tmp_path / "datos"
+    datos.write_text("un archivo donde va la carpeta")
+    confinar = {"nombre": "otro", "ruta": tmp_path / "p.whl", "red": False, "programas": False}
+    aislamiento._estado.cache_clear()
+    try:
+        with monkeypatch.context() as m:
+            for modulo in (omnicad, sdk):
+                m.setattr(modulo, "carpeta_datos", lambda: datos)
+            lanzados = []
+            m.setattr(contenedor, "lanzar", lambda *a, **kw: lanzados.append(a))
+            m.setattr(sdk_proceso.subprocess, "Popen", lambda *a, **kw: lanzados.append(a))
+            assert aislamiento.estado_aislamiento()["backend"] != "job-object"
+            with pytest.raises(sdk_proceso.ErrorPlugin, match="«otro» no se lanza"):
+                sdk_proceso._Trabajo()._crear([sys.executable], None, {}, confinar,
+                                              SimpleNamespace(_SUSPENDIDO=0, _SIN_VENTANA=0))
+            assert lanzados == []
+        assert aislamiento.estado_aislamiento() == {"platform": "win-amd64", "available": True, "backend": "appcontainer",
+                                                    "reason": None, "notice": None}     # sin `cache_clear`: no se guardó
+    finally:
+        aislamiento._estado.cache_clear()
+
+
+@pytest.mark.parametrize("donde, codigo, backend", [
+    ("permisos", 0, "appcontainer"),            # no se pueden poner los permisos de la carpeta de la prueba
+    ("perfil", 0x80070070, "appcontainer"),     # disco lleno al crear el perfil
+    ("proceso", 112, "appcontainer"),           # disco lleno al crear el proceso
+    ("perfil", 0x80070032, "job-object"),       # «no admitido»: esto sí es Windows diciendo que no puede
+])
+def test_solo_windows_diciendo_que_no_puede_aislar_suelta(monkeypatch, donde, codigo, backend):
+    from omnicad import sdk_contenedor_windows as contenedor
+
+    def sin_permiso(*a):
+        raise contenedor.ErrorAislamiento("No se pudieron conceder los permisos de la carpeta del motor")
+
+    def sin_proceso(*a, **kw):
+        ctypes.set_last_error(codigo)
+        raise contenedor._fallo("crear el proceso aislado del motor")
+
+    if donde == "permisos":
+        monkeypatch.setattr(contenedor, "_dar_permiso", sin_permiso)
+    elif donde == "proceso":
+        monkeypatch.setattr(contenedor, "lanzar", sin_proceso)
+    else:
+        ue = SimpleNamespace(CreateAppContainerProfile=lambda *a: ctypes.c_long(codigo).value)
+        monkeypatch.setattr(contenedor, "_SIDS", {})
+        monkeypatch.setattr(contenedor, "_api", lambda: SimpleNamespace(ue=ue))
+    aislamiento._estado.cache_clear()
+    try:
+        assert aislamiento.estado_aislamiento()["backend"] == backend
+    finally:
+        aislamiento._estado.cache_clear()
+
+
+def test_las_uniones_de_la_carpeta_de_trabajo_no_cambian_los_permisos_del_destino(tmp_path):
+    """El plugin escribe en su carpeta de trabajo: una unión ahí (o la carpeta misma vuelta unión) no le abre el destino."""
+    import _winapi
+
+    from omnicad import sdk_contenedor_windows as contenedor
+
+    def permisos(ruta):
+        return subprocess.run(["icacls", str(ruta)], capture_output=True, check=True).stdout
+
+    paquete, trabajo, entero = tmp_path / "paquete", tmp_path / "trabajo", tmp_path / "entero"
+    fuera, hondo, otro = tmp_path / "fuera", tmp_path / "hondo", tmp_path / "otro"
+    for carpeta in (paquete, trabajo / "sub", fuera, hondo, otro):
+        carpeta.mkdir(parents=True)
+    destinos = [fuera, fuera / "a.txt", hondo, hondo / "a.txt", otro, otro / "a.txt"]
+    for archivo in destinos[1::2]:
+        archivo.write_text("ajeno")
+    _winapi.CreateJunction(str(fuera), str(trabajo / "union"))
+    _winapi.CreateJunction(str(hondo), str(trabajo / "sub" / "union"))
+    _winapi.CreateJunction(str(otro), str(entero))
+    antes, sub = [permisos(d) for d in destinos], permisos(trabajo / "sub")
+    contenedor.preparar(paquete, trabajo)
+    contenedor.preparar(paquete, entero)
+    assert permisos(trabajo / "sub") != sub                             # el permiso sí se propagó por la carpeta
+    assert [permisos(d) for d in destinos] == antes

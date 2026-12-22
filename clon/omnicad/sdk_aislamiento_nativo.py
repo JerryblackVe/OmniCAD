@@ -234,6 +234,10 @@ def _causa_linux():
     return SIN_LINUX
 
 
+class _SinRespuesta(Exception):
+    """B-1651: el sondeo de Windows no llegó a preguntar (disco o permisos). Como excepción, `lru_cache` no la guarda."""
+
+
 @functools.lru_cache(maxsize=1)
 def _estado(plataforma):
     backend, detalle = None, ""
@@ -246,7 +250,9 @@ def _estado(plataforma):
 
                 contenedor.comprobar()
                 backend = "appcontainer"
-            except Exception as exc:                    # cualquier fallo del sondeo: cae al Job con el aviso, no se pierde
+            except Exception as exc:                    # cualquier otro fallo: cae al Job con el aviso, no se pierde
+                if isinstance(exc, OSError) and exc.errno is not None:
+                    raise _SinRespuesta(str(exc)) from exc
                 detalle = str(exc) or type(exc).__name__
                 _LOG.warning("AppContainer no se pudo aplicar en esta máquina: %s", detalle)
         else:
@@ -263,7 +269,12 @@ def _estado(plataforma):
 def estado_aislamiento():
     """Estado para la tarjeta, la CLI y el MCP. `notice` avisa sin bloquear qué aislamiento falta; `detail`
     (solo si el AppContainer falló) es la causa, para diagnóstico: la tarjeta muestra solo `notice`."""
-    plataforma, backend, motivo, detalle = _estado(paquetes.plataforma_actual())
+    actual = paquetes.plataforma_actual()
+    try:
+        plataforma, backend, motivo, detalle = _estado(actual)
+    except _SinRespuesta as exc:     # B-1651: no suelta a nadie: se exige el AppContainer (si no arranca, no se lanza)
+        _LOG.warning("No se pudo probar AppContainer (se vuelve a probar): %s", exc)
+        plataforma, backend, motivo, detalle = actual, "appcontainer", None, str(exc)
     return {"platform": plataforma, "available": backend is not None, "backend": backend, "reason": motivo,
             "notice": AVISO_WINDOWS if backend == "job-object" else None, **({"detail": detalle} if detalle else {})}
 

@@ -2050,7 +2050,9 @@ los hijos nacen con el mismo token y el Job sigue poniendo los topes de CPU, mem
 Un CPython incluido (P-277) recibe además la capacidad `registryRead`, sin la cual su DLL no inicia en LPAC; es la
 única capacidad que se concede. Un EXE que necesite el registro u otros servicios de Windows (p. ej.
 `hostname.exe`) no corre en este aislamiento: el autor lo prueba con Correr tarea. Un motor con GPU bajo
-AppContainer no está verificado (P-284). Si la prueba de arranque falla en una máquina, Correr tarea sigue con el
+AppContainer no está verificado (P-284). Un disco lleno o sin permisos en la carpeta de datos durante la prueba de
+arranque no cuenta como «no puede aislar» (B-1651): se exige igual el AppContainer (si no arranca, no se lanza), no se
+guarda y se vuelve a probar. Si Windows dice en esa prueba que no puede aislar, Correr tarea sigue con el
 Job Object y la tarjeta, la CLI y el MCP muestran «Sin aislamiento de red ni de archivos en Windows»: en ese caso
 el motor corre con los permisos de la persona. Si el aislamiento falla al lanzar una tarea, la tarea no corre y
 dice «No disponible: aislamiento Windows» (con la causa corta si la hay; el detalle queda en el estado de la CLI y el
