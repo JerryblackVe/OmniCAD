@@ -13,7 +13,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 |---|---|---|
 | oracle-solido | SOLIDO-10 | B-986 + B-989, B-1804 y B-1803 |
 | oracle-velocidad | VEL-1 | B-1781, B-1780 y B-978 |
-| reparar-boceto | BOCETO-REP | Carriles Pantalla (BOCETO-REP-P1), Cálculo (BOCETO-REP-C1) y API (BOCETO-REP-7); filas B-1660..B-1699 |
+| reparar-boceto | BOCETO-REP | Pantalla (P2: H28, H29, H30, H42, H59; después P3 con B-1674), Cálculo (C2: H19, H36, H39, H40) y API (I1: H10, H11, H12); filas B-1660..B-1699 |
 | sin sesión | B-972 | Unir lento en «paleta lucia»: paso 2 en main sin cambio en la pieza real (Windows); falta descartar vecinos sin mallar la tapa entera |
 | e11-componentes | Mover, prueba con mouse real | Probar todo Mover/copiar con mouse real y vistas (sin código); Fusion + B-1072 y Solevación quedan para el final |
 | sin sesión | B-1200 + B-1201 | Tarjeta de Mover y cinta con ventana chica: integrado en main (2ce51b5d, 78d41f0a) con tests en Linux; E11 21/12 en Windows a 1000×640 y 150 %: la cinta pierde títulos (B-1416); la tarjeta de Mover sigue sin probar |

@@ -188,7 +188,15 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Corregido
 - **Ranura de arco:** el ancho que escribís es el que sale, también con anchos grandes; si no entra, el aviso dice el máximo.
-- **Medidas al dibujar:** podés escribir nombres de parámetros; una letra ya no te saca del boceto.
+- **Medidas al dibujar:** podés escribir nombres de parámetros; una letra ya no te saca del boceto. Con la caja a la vista, todas las letras van a la caja; para cambiar de herramienta, primero Esc.
+- **Cajas de medida:** ya no traban la herramienta ni pierden lo escrito al hacer clic afuera.
+- **Teclas al arrastrar:** Supr y Ctrl+Z ya no dan error ni deshacen de más.
+- **Qué choca (F5):** funciona también con la herramienta Cota.
+- **Limpiar geometría:** ya no deforma curvas hechas de muchos tramos; respeta la tolerancia pedida.
+- **Desfase:** si no entra, lo dice y no deja restos.
+- **Empalme y chaflán:** una cota de largo ya no pasa a medir otra cosa, y un radio muy grande ya no da vuelta la línea.
+- **Espejar:** el desfase de una spline queda del lado correcto.
+- **Boceto por API (agentes):** girar, borrar cotas, dibujar y ubicar cotas parten de lo que se ve; una pieza acotada ya no se deforma.
 - **Patrones de boceto:** mover, girar, escalar o espejar un patrón completo lo mantiene armado; editarlo ya no borra las líneas unidas a las copias y avisa lo que se pierde.
 - **Boceto, Recortar y Partir:** cortan splines cerradas, no mueven los puntos apoyados en la curva y, si la curva tiene Simetría, hacen el corte pedido y la quitan con un aviso. Si algo falla, el boceto queda como estaba.
 - **Cota de ángulo:** las líneas giran y conservan su largo.
