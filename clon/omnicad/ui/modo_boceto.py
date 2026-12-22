@@ -404,18 +404,19 @@ class PaletaBoceto(QFrame):
 
     def mostrar_subrestringidos(self, filas, sin_curvas=False):
         """Llena la lista de Buscar subrestringidos con [(id, texto)]; sin filas, el boceto está totalmente
-        restringido."""
+        restringido. `filas` None: hay un conflicto y no se puede saber."""
         while self._filas_sub.count():
             w = self._filas_sub.takeAt(0).widget()
             if w is not None:
                 w.deleteLater()
         if not filas:
             vacio = QLabel("Todavía no dibujaste nada." if sin_curvas      # P-472: con 0 curvas no hay nada restringido
+                           else "Primero resolvé el conflicto." if filas is None
                            else "Totalmente restringido: no queda geometría subrestringida.")
             vacio.setWordWrap(True)
             temas.poner_rol(vacio, "ayuda")
             self._filas_sub.addWidget(vacio)
-        for ident, texto in filas:
+        for ident, texto in filas or ():
             fila = QWidget()
             h = QHBoxLayout(fila)
             h.setContentsMargins(0, 0, 0, 0)
@@ -1509,6 +1510,7 @@ class ModoBoceto(QObject):
 
     def _armar_patron(self, area):              # Objetos, dirección o centro, cantidades, Vista previa, Aceptar y Cancelar
         control, panel = self.lienzo.patron, PanelPatron(area)
+        panel.usar_medidas(self.lienzo.evaluar)
         panel.campo.connect(control.elegir_campo)
         panel.limpiar.connect(control.limpiar_campo)
         panel.cambio.connect(control.recibir)
@@ -1520,6 +1522,7 @@ class ModoBoceto(QObject):
 
     def _armar_transformar(self, area):         # Escala y Mover/copiar: Objetos, Punto base, valores, Vista previa
         control, panel = self.lienzo.transformar, PanelTransformar(area)
+        panel.usar_medidas(self.lienzo.evaluar)
         panel.campo.connect(control.elegir_campo)
         panel.limpiar.connect(control.limpiar_campo)
         panel.cambio.connect(control.recibir)

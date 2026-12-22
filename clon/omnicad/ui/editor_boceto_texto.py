@@ -106,7 +106,8 @@ class LienzoTextoMixin:
             return True
         self._abrir_entrada(["Texto", "Altura", "∠", "Espaciado (%)", "Interlineado"],
                             [t.texto.replace("\n", "\\n"), formato.numero(t.altura), formato.numero(t.angulo, True),
-                             _espaciado_porcentaje(t.espaciado, t.altura, self.opciones), formato.numero(t.interlineado)], pos, aceptar)
+                             _espaciado_porcentaje(t.espaciado, t.altura, self.opciones), formato.numero(t.interlineado)], pos, aceptar,
+                            medidas=(1,))
         # como en Fusion, al editar un texto se ven sus opciones (fuente, negrita, alineación…) en la paleta
         self._paleta_texto = True
         self._previa_texto = {"pos": None, "existente": tid, "extra": {}, "caja": None, "reemplazar": False,

@@ -724,7 +724,8 @@ class LienzoCrearMixin:
                                 ["Texto", formato.numero(altura_ini), "0",
                                  _espaciado_porcentaje(self.opciones["espaciado"], self.opciones["altura_texto"], self.opciones),
                                  formato.numero(self.opciones["interlineado"])], self._pos_cursor, aceptar,
-                                None if camino is not None else asas_texto(self, xy, caja.get("ancho_caja", 0.0)))
+                                None if camino is not None else asas_texto(self, xy, caja.get("ancho_caja", 0.0)),
+                                medidas=(1,))
             self._previa_texto = {"pos": pid if pid is not None else xy, "existente": None,
                                   "extra": en_curva | caja, "caja": rect, "reemplazar": True}
             self._conectar_previa_texto()
@@ -739,7 +740,7 @@ class LienzoCrearMixin:
                 self.clics = []
                 return ok
             self._abrir_entrada(["Vueltas", "Paso"], ["3", formato.numero(max(math.dist(ce, ini), 1.0) / 2)],
-                                self._pos_cursor, aceptar)
+                                self._pos_cursor, aceptar, medidas=(1,))
 
     def _terminar_spline(self, cerrar=False):
         """Enter, doble clic o clic en el primer punto: crea la spline con los puntos marcados."""

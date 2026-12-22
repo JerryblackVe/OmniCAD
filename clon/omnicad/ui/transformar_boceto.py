@@ -172,14 +172,14 @@ class ControlTransformar:
         c = self.base
         if c is None:
             return "Centro de la selección" if self.tipo == "mover" else ""
-        return "Origen" if math.hypot(*c) < 1e-9 else "(%s, %s)" % (formato.numero(c[0]), formato.numero(c[1]))
+        return "Origen" if math.hypot(*c) < 1e-9 else "(%s, %s)" % tuple(formato.numero(formato.longitud(v)) for v in c)
 
     def _etiqueta_destino(self):
         """«(x, y)» del destino que dan ΔX y ΔY desde el punto base, o vacío si todavía no se movió nada."""
         d = [self._numero_o_none(k) for k in ("dx", "dy")]
         if self.base is None or None in d or math.hypot(*d) < 1e-9:
             return ""
-        return "(%s, %s)" % (formato.numero(self.base[0] + d[0]), formato.numero(self.base[1] + d[1]))
+        return "(%s, %s)" % tuple(formato.numero(formato.longitud(a + b)) for a, b in zip(self.base, d, strict=True))
 
     def estado(self):
         """Lo que muestra el panel: conteos de cada selección, campo activo, valores, qué falta y qué reparo hay."""

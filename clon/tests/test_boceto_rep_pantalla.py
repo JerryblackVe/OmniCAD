@@ -3,6 +3,8 @@
 
 Todo se prueba como un usuario, con eventos simulados de mouse y teclado sobre el lienzo de la ventana."""
 
+import math
+
 import pytest
 
 import test_boceto_reparacion as base
@@ -466,3 +468,326 @@ def test_h9_un_nombre_que_no_existe_avisa_y_la_figura_sigue(ventana, herramienta
     assert lz.entrada is not None and caja is lz.entrada.campos[0] and caja.styleSheet()
     assert avisos and "\n" not in avisos[-1] and len(avisos[-1]) <= 60, avisos
     assert len(lz.clics) == clics and not lz.b.curvas
+
+
+# ------------------------------------------------------------ H9, cierre: un solo Esc cierra la caja y cancela la figura
+def _esc(v):
+    """Como el teclado de verdad: a la ventana, y Qt decide qué control recibe la tecla."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    QTest.keyClick(v.windowHandle(), Qt.Key_Escape)
+
+
+@pytest.mark.parametrize("herramienta,clics", _CAJA_VIVA)
+def test_h9_con_algo_escrito_un_solo_esc_cancela_la_figura(ventana, herramienta, clics):
+    lz = _dibujando(ventana, herramienta, clics)
+    base._teclado(ventana, "7")
+    assert lz.entrada is not None
+    _esc(ventana)
+    base._sigue_dibujando(ventana, lz, herramienta)
+    assert lz.entrada is None and lz.clics == [] and not lz.b.curvas and not lz._bloqueos
+
+
+def test_h9_un_solo_esc_en_una_cadena_conserva_lo_dibujado(ventana):
+    lz = _boceto(ventana, "linea")
+    for p in ((-30, -10), (20, -10), (5, 20)):
+        _clic(lz, *p)
+    lz.setFocus()
+    base._teclado(ventana, "7")
+    _esc(ventana)
+    assert lz.entrada is None and lz.clics == [] and len(lz.b.curvas) == 2 and lz.herramienta == "linea"
+
+
+@pytest.mark.parametrize("caso", ("empalme", "chaflan", "chaflan_dist_angulo", "chaflan_dos_dist"))
+def test_h9_un_solo_esc_en_empalme_y_chaflan_suelta_las_lineas(ventana, caso):
+    lz = _con_caja(ventana, caso)
+    _escribir(lz, "7")
+    lz.entrada.campos[0].setFocus()
+    _esc(ventana)
+    assert lz.entrada is None and lz.picks == [] and lz.herramienta == caso and len(lz.b.curvas) == 4
+
+
+def test_h9_un_solo_esc_en_el_circulo_de_2_tangentes_suelta_las_lineas(ventana):
+    lz = _boceto(ventana, "circulo_2t", _rectangulo)
+    _clic(lz, 0, -20)
+    _clic(lz, -30, 0)
+    lz.setFocus()
+    base._teclado(ventana, "7")
+    assert lz.entrada is not None and len(lz.picks) == 2
+    _esc(ventana)
+    assert lz.entrada is None and lz.picks == [] and len(lz.b.curvas) == 4
+
+
+# ------------------------------------------------------------ H28: «Buscar subrestringidos» con el boceto en conflicto
+def _textos_sub(v):
+    from PySide6.QtWidgets import QLabel
+    p = v.modo_boceto.paleta
+    return [w.text() for w in (p._filas_sub.itemAt(i).widget() for i in range(p._filas_sub.count()))
+            if isinstance(w, QLabel)]
+
+
+def _triangulo_imposible(b):
+    a, m, c = (b.agregar_punto(*q) for q in ((0, 0), (30, 0), (10, 20)))
+    for p, q, cota in ((a, m, "30"), (m, c, "28"), (c, a, "200")):
+        b.agregar_cota("distancia", [b.agregar_linea(p, q)], cota)
+
+
+def test_h28_con_un_conflicto_no_dice_totalmente_restringido(ventana):
+    lz = _boceto(ventana, "seleccionar", _triangulo_imposible)
+    lz.resolver()
+    assert not lz.resultado.ok
+    ventana.modo_boceto.paleta.b_buscar_sub.click()
+    (texto,) = _textos_sub(ventana)
+    assert "conflicto" in texto and "Totalmente" not in texto
+    assert lz.aplicar_cambio(lambda: lz.b.cotas.pop(max(lz.b.cotas)))          # resuelto, la lista vuelve a decir qué falta
+    assert lz.resultado.ok and lz.subrestringidas()
+
+# ------------------------------------------------------------ H29: documento en pulgadas, una sola unidad en toda caja
+@pytest.fixture
+def pulgadas(ventana):
+    ventana.doc.fijar_unidades(longitud="in")
+    yield ventana
+    ventana.doc.fijar_unidades(longitud="mm")
+
+
+def _cota_de_40(b):
+    b.agregar_cota("distancia", [b.agregar_linea((-20, 0), (20, 0))], "40")
+
+
+def _abrir_cota(lz):
+    (cid,) = lz.b.cotas
+    lz.editar_cota(cid, lz.a_px(0, 8))
+    return cid, lz.entrada.campos[0]
+
+
+def test_h29_la_cota_se_edita_en_la_unidad_que_se_lee(pulgadas):
+    lz = _boceto(pulgadas, "seleccionar", _cota_de_40)
+    cid, caja = _abrir_cota(lz)
+    assert caja.displayText() == "1.574803 in"
+    _enter(lz)                                                           # sin tocar nada, la cota no cambia
+    assert lz.b.cotas[cid].expresion == "40"
+    cid, caja = _abrir_cota(lz)
+    _escribir(lz, "2")
+    _enter(lz)
+    cota = lz.b.cotas[cid]
+    assert cota.expresion == "2 in" and lz.b.medir(cota) == pytest.approx(50.8, abs=1e-6)
+    assert lz._texto_cota(cota, lz.b.medir(cota)).endswith(" in") and not lz._texto_cota(cota, 50.8).startswith("fx")
+
+
+@pytest.mark.parametrize("escrito,guardado,mm", [
+    ("40 mm", "40 mm", 40), ("2,5", "2,5 in", 63.5), ("1+1", "1 in+1 in", 50.8), ("2^2", "4 in", 101.6), ("10 mm + 2", "10 mm + 2 in", 60.8),
+    ("ancho + 1", "ancho + 1 in", 35.4), ("ancho/2", "ancho/2", 5), ("2*ancho", "2*ancho", 20)])
+def test_h29_lo_escrito_sin_unidad_es_de_la_unidad_del_documento(pulgadas, escrito, guardado, mm):
+    if "ancho" not in pulgadas.doc.parametros.valores():
+        pulgadas.doc.parametros.agregar("ancho", "10 mm")
+    lz = _boceto(pulgadas, "seleccionar", _cota_de_40)
+    cid, _caja = _abrir_cota(lz)
+    _escribir(lz, escrito)
+    _enter(lz)
+    cota = lz.b.cotas[cid]
+    assert cota.expresion == guardado and lz.b.medir(cota) == pytest.approx(mm, abs=1e-6)
+
+
+def test_h29_dibujando_lo_escrito_son_pulgadas_y_se_ve(pulgadas):
+    lz = _dibujando(pulgadas, "circulo", 1)
+    (campo,) = lz._campos_vivos()
+    from omnicad.ui.editor_boceto_comun import texto_valor
+    assert texto_valor(25.4) == "1.000 in" and campo.clave == "diametro"
+    base._teclado(pulgadas, "2")
+    _tecla(lz.entrada.campos[0], _enter_qt())
+    (cota,) = lz.b.cotas.values()
+    assert cota.expresion == "2 in" and lz.b.medir(cota) == pytest.approx(50.8, abs=1e-6)
+
+
+def _enter_qt():
+    from PySide6.QtCore import Qt
+    return Qt.Key_Return
+
+
+@pytest.mark.parametrize("herramienta", ("empalme", "chaflan", "chaflan_dos_dist", "desfase"))
+def test_h29_las_cajas_de_modificar_proponen_y_leen_pulgadas(pulgadas, herramienta):
+    lz = _con_caja(pulgadas, herramienta)
+    assert all(c.displayText().endswith(" in") or c.displayText() == "0" for c in lz.entrada.campos)
+    for i in range(len(lz.entrada.campos)):
+        _escribir(lz, "0.1", i)
+    assert [c.text() for c in lz.entrada.campos] == ["0.1 in"] * len(lz.entrada.campos)
+    antes = set(lz.b.curvas)
+    _enter(lz)
+    assert set(lz.b.curvas) - antes
+
+
+def test_h29_el_patron_muestra_y_lee_pulgadas(pulgadas):
+    lz = _boceto(pulgadas, "seleccionar", lambda b: b.agregar_circulo((0, 0), 2))
+    lz.seleccion = list(lz.b.curvas)
+    lz.set_herramienta("patron_rectangular")
+    panel = pulgadas.modo_boceto.patron
+    campo = panel.campos["distancia1"]
+    assert campo.displayText() == "1.181102" and campo.text() == "30"
+    assert [r.text() for c, r, _a in panel._largos if c is campo] == ["in"]
+    campo.selectAll()
+    campo.insert("2")
+    assert lz.patron.textos["distancia1"] == "2 in"
+    assert lz.patron.aceptar()
+    xs = sorted(lz.b.puntos[c.centro].x for c in lz.b.curvas.values())
+    assert xs[-1] - xs[0] == pytest.approx(50.8, abs=1e-6)
+
+
+def test_h29_en_milimetros_las_cajas_no_cambian(ventana):
+    lz = _boceto(ventana, "seleccionar", _cota_de_40)
+    cid, caja = _abrir_cota(lz)
+    assert caja.displayText() == "40"
+    _escribir(lz, "2")
+    assert caja.text() == "2"
+    _enter(lz)
+    assert lz.b.cotas[cid].expresion == "2"
+
+# ------------------------------------------------------------ H30: arco de punto central con el barrido escrito
+def _arco_escrito(ventana, barrido):
+    """Centro (0,0), inicio (20,0), el ratón hacia arriba, y el barrido tecleado."""
+    lz = _boceto(ventana, "arco_centro")
+    _clic(lz, 0, 0)
+    _clic(lz, 20, 0)
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+    p = _px(lz, 5, 15)
+    QApplication.sendEvent(lz, QMouseEvent(QMouseEvent.MouseMove, p, lz.mapToGlobal(QPoint(p)), Qt.NoButton,
+                                           Qt.NoButton, Qt.NoModifier))
+    lz.setFocus()
+    base._teclado(ventana, barrido)
+    return lz
+
+
+def _barrido_del_arco(lz):
+    import math
+    (a,) = [c for c in lz.b.curvas.values() if c.tipo == "arco"]
+    (cx, cy), (x0, y0), (x1, y1) = (lz.b.coords(p) for p in (a.centro, a.inicio, a.fin))
+    g = math.degrees(math.atan2(y1 - cy, x1 - cx) - math.atan2(y0 - cy, x0 - cx)) % 360
+    return g, ((x0 + x1) / 2, (y0 + y1) / 2)
+
+
+@pytest.mark.parametrize("escrito,grados,medio,cota", [
+    ("90", 90, (10, 10), 90), ("-90", 90, (10, -10), 90), ("270", 270, (10, -10), 90), ("-270", 270, (10, 10), 90),
+    ("45", 45, None, 45)])
+def test_h30_el_barrido_escrito_va_para_su_lado_y_queda_como_cota(ventana, escrito, grados, medio, cota):
+    from PySide6.QtCore import Qt
+    lz = _arco_escrito(ventana, escrito)
+    (campo,) = lz._campos_vivos()
+    assert campo.clave == "barrido" and campo.valor == pytest.approx(grados, abs=1e-6)          # la vista previa
+    _tecla(lz.entrada.campos[0], Qt.Key_Return)
+    g, m = _barrido_del_arco(lz)
+    assert g == pytest.approx(grados, abs=1e-6)
+    if medio:
+        assert m == pytest.approx(medio, abs=0.2)          # el radio sale de un clic en píxeles: solo importa el lado
+    (k,) = [k for k in lz.b.cotas.values() if k.tipo == "angulo"]
+    assert lz.b.medir(k) == pytest.approx(cota, abs=1e-6) and lz.resultado.ok
+    assert lz.evaluar(k.expresion, "angulo") == pytest.approx(cota, abs=1e-6)
+
+
+def test_h30_media_vuelta_queda_con_los_radios_colineales(ventana):
+    from PySide6.QtCore import Qt
+    lz = _arco_escrito(ventana, "180")
+    _tecla(lz.entrada.campos[0], Qt.Key_Return)
+    assert _barrido_del_arco(lz)[0] == pytest.approx(180, abs=1e-6)
+    assert "colineal" in [r.tipo for r in lz.b.restricciones.values()] and lz.resultado.ok
+    assert not lz.b.cotas
+
+
+@pytest.mark.parametrize("escrito", ("0", "360", "-360"))
+def test_h30_un_barrido_sin_arco_se_rechaza_en_un_renglon(ventana, escrito):
+    from PySide6.QtCore import Qt
+    lz = _arco_escrito(ventana, escrito)
+    avisos = []
+    lz.mensaje.connect(avisos.append)
+    caja = lz.entrada.campos[0]
+    _tecla(caja, Qt.Key_Return)
+    assert not lz.b.curvas and caja.styleSheet() and lz.entrada.campos[0] is caja
+    assert avisos and "barrido" in avisos[-1] and "\n" not in avisos[-1] and len(avisos[-1]) <= 60, avisos
+
+
+# ------------------------------------------------------------ H42: Fijar en grupo se suelta de a uno
+def _fijadas(b):
+    return sorted(e for r in b.restricciones.values() if r.tipo == "fijo" for e in r.entidades)
+
+
+def test_h42_de_un_grupo_fijado_se_suelta_de_a_una(ventana):
+    lz = _boceto(ventana, "seleccionar", _rectangulo)
+    a, b, c, _d = lz.b.curvas
+    assert lz.aplicar_restriccion("fijo", [a, b, c]) and _fijadas(lz.b) == [a, b, c]
+    lz.set_herramienta("r_fijo")
+    _clic(lz, 30, 0)                                             # la línea b, con la herramienta, como un usuario
+    assert _fijadas(lz.b) == [a, c]
+    assert lz.aplicar_restriccion("fijo", [a]) and _fijadas(lz.b) == [c]
+    assert lz.aplicar_restriccion("fijo", [a]) and _fijadas(lz.b) == [a, c]          # lo suelto se vuelve a fijar
+    assert lz.aplicar_restriccion("fijo", [a, c]) and _fijadas(lz.b) == []           # dos fijos aparte, de una
+
+
+def test_h42_soltar_una_es_un_solo_paso_de_deshacer(ventana):
+    lz = _boceto(ventana, "seleccionar", _rectangulo)
+    a, b = list(lz.b.curvas)[:2]
+    lz.aplicar_restriccion("fijo", [a, b])
+    lz.aplicar_restriccion("fijo", [a])
+    lz.deshacer()
+    assert _fijadas(lz.b) == [a, b]
+
+
+# ------------------------------------------------------------ H59: al arrastrar un punto con las ayudas, sigue al mouse
+def _raton(lz, tipo, pos, botones):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+    boton = Qt.LeftButton if tipo != QMouseEvent.MouseMove else Qt.NoButton
+    QApplication.sendEvent(lz, QMouseEvent(tipo, pos, lz.mapToGlobal(QPoint(int(pos.x()), int(pos.y()))), boton,
+                                           botones, Qt.NoModifier))
+
+
+def _arrastrar(lz, pid, destino, pasos=20):
+    """Lleva el punto `pid` a `destino` en `pasos` movimientos parejos: [(mouse, punto)] en mm, uno por movimiento."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QMouseEvent
+    x0, y0 = lz.b.coords(pid)
+    _raton(lz, QMouseEvent.MouseButtonPress, lz.a_px(x0, y0), Qt.LeftButton)
+    recorrido = []
+    for i in range(1, pasos + 1):
+        pos = lz.a_px(x0 + (destino[0] - x0) * i / pasos, y0 + (destino[1] - y0) * i / pasos)
+        _raton(lz, QMouseEvent.MouseMove, pos, Qt.LeftButton)
+        recorrido.append((lz.a_mm(pos), lz.b.coords(pid)))
+    _raton(lz, QMouseEvent.MouseButtonRelease, pos, Qt.NoButton)
+    return recorrido
+
+
+def _rectangulo_dibujado(ventana, empalme=False):
+    """Rectángulo suelto hecho con la herramienta (con sus H/V) y, con `empalme`, una esquina redondeada al lado."""
+    lz = _boceto(ventana, "rectangulo")
+    _clic(lz, 10, 10)
+    _clic(lz, 50, 40)
+    if empalme:
+        abajo, derecha = list(lz.b.curvas)[0], list(lz.b.curvas)[1]
+        assert lz.aplicar_cambio(lambda: lz.b.empalme(abajo, derecha, 6.0, (30, 10), (50, 25)))
+    lz.set_herramienta("seleccionar")
+    esquina = min(lz.b.puntos, key=lambda i: math.dist(lz.b.coords(i), (50, 40)))
+    return lz, esquina
+
+
+def _medidas(recorrido):
+    saltos = [math.dist(a[1], b[1]) for a, b in zip(recorrido, recorrido[1:], strict=False)]
+    return max(saltos), max(math.dist(m, p) for m, p in recorrido), math.dist(*recorrido[-1])
+
+
+@pytest.mark.parametrize("empalme", (False, True))
+def test_h59_el_punto_arrastrado_sigue_al_mouse(ventana, empalme):
+    lz, esquina = _rectangulo_dibujado(ventana, empalme)
+    assert lz.ajustes_inf["inferencias"]                                    # con las ayudas prendidas
+    paso = math.dist((50, 40), (65, 55)) / 20
+    salto, atraso, final = _medidas(_arrastrar(lz, esquina, (65, 55)))
+    print(f"H59 empalme={empalme}: salto mayor {salto:.2f} mm (paso del mouse {paso:.2f}), atraso {atraso:.2f}, "
+          f"final {final:.2f}")
+    assert salto < 1.5 * paso and atraso < 0.5 and final < 0.5
+
+
+def test_h59_las_ayudas_siguen_enganchando_con_lo_quieto(ventana):
+    lz, esquina = _rectangulo_dibujado(ventana)
+    quieto = lz.b.agregar_punto(80, 58)                                     # un punto suelto, ajeno al rectángulo
+    lz.resolver()
+    _arrastrar(lz, esquina, (65, 58.3))
+    assert lz.b.coords(esquina)[1] == pytest.approx(58.0, abs=1e-6) and lz.b.coords(quieto) == (80, 58)

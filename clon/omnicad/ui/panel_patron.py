@@ -8,9 +8,11 @@ campos son `QLineEdit` a propósito: las asas de la vista (`GestorAsas2D`) escri
 quedan siempre sincronizados. Los botones no toman el foco: Enter y Esc siguen siendo del Lienzo salvo dentro de un
 campo, donde Enter acepta y Esc cancela."""
 from PySide6.QtCore import QEvent, Qt, Signal
-from PySide6.QtWidgets import (QAbstractButton, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QAbstractButton, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QPushButton, QScrollArea, QToolButton, QVBoxLayout, QWidget)
 
+from . import formato
+from .campo_medida import CampoMedida
 from .comando import _FilaSeleccion
 from .formulario import ANCHOS, armar_cabecera, armar_estado, poner_estado
 from .iconos import icono
@@ -24,10 +26,11 @@ DISTRIBUCIONES = (("completo", "Completa (360°)", "Reparte las copias en la vue
 ESTILO_MAL = "border: 1px solid #d9534f;"
 
 
-class _Campo(QLineEdit):
+class _Campo(CampoMedida):
     """Campo de valor: Enter acepta y Esc cancela el panel (el foco está acá, no en el Lienzo)."""
     aceptar = Signal()
     cancelar = Signal()
+    sufijo = False
 
     def keyPressEvent(self, e):
         if e.key() in (Qt.Key_Return, Qt.Key_Enter):
@@ -58,6 +61,7 @@ class PanelPatron(QFrame):
         self.filas, self.campos, self.combos, self.casillas = {}, {}, {}, {}
         self._rectangular, self._circular = [], []
         self._quieto = False
+        self._largos = []          # (campo, rótulo de unidad, ayuda) de los que son un largo (H29)
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(0)
@@ -135,7 +139,10 @@ class PanelPatron(QFrame):
         campo.cancelar.connect(self.cancelado)
         h.addWidget(campo, 1)
         if unidad:
-            h.addWidget(QLabel(unidad))
+            rotulo = QLabel(unidad)
+            h.addWidget(rotulo)
+            if unidad == "mm":
+                self._largos.append((campo, rotulo, ayuda))
         if invertir is not None:
             b = QToolButton(text="⇄")
             b.setToolTip("Invertir el sentido (cambia el signo del valor).")
@@ -230,8 +237,21 @@ class PanelPatron(QFrame):
         if not self._quieto:
             self.cambio.emit(self.textos())
 
+    def usar_medidas(self, evaluar):
+        """H29: los campos de largo muestran y leen en la unidad del documento."""
+        for campo, _rotulo, _ayuda in self._largos:
+            campo.evaluar = evaluar
+
+    def _rotular(self):
+        u = formato.sufijo()
+        for campo, rotulo, ayuda in self._largos:
+            rotulo.setText(u)
+            for w in (rotulo.parentWidget(), campo):
+                w.setToolTip(ayuda.replace("(mm)", f"({u})"))
+
     def poner(self, valores):
         """Fija campos, combos y casillas sin emitir (el controlador ya lo sabe). Un campo con el mismo texto no se toca."""
+        self._rotular()
         self._quieto = True
         try:
             for k, t in valores.items():
