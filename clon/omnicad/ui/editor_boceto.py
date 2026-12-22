@@ -249,7 +249,6 @@ class Lienzo(_LienzoBaseMixin,
         super().__init__(parent)
         self.b = boceto
         self._evaluar_doc = evaluar
-        self._nombradas = {}             # nombre dN → id de las cotas que se nombraron al citarlas (BOC-35)
         self.visor, self.plano = visor, plano
         self.herramienta = "seleccionar"
         self.ultima_herramienta = None

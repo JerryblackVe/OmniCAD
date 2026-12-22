@@ -254,19 +254,19 @@ class LienzoBaseMixin:
         self._emitir_proyeccion()
 
     def evaluar(self, expr, tipo=LONGITUD, estricto=False):
-        """Evalúa contra el documento. Una cota nombrada al citarla todavía no está en su tabla (entra al terminar el
-        boceto): se cita por su valor, y una referencia circular entre ellas es un error de expresión. `estricto`: lo
-        que se acaba de teclear; además exige la magnitud del campo."""
-        usadas = nombres_usados(expr) & self._nombradas.keys() if isinstance(expr, str) else set()
-        for nombre in usadas:
-            cota = self.b.cotas.get(self._nombradas[nombre])
-            if cota is None:
-                continue
+        """Evalúa contra el documento, pero una cota de ESTE boceto vale lo que dice acá (H15): al reabrir, la tabla del
+        documento tiene el valor de antes, y una nombrada al citarla todavía no está (entra al terminar). Una referencia
+        circular entre ellas es un error de expresión. `estricto`: lo que se acaba de teclear; además exige la magnitud
+        del campo."""
+        usadas = nombres_usados(expr) if isinstance(expr, str) else set()
+        propias = {k.nombre: k for k in self.b.cotas.values() if k.nombre} if usadas else {}
+        for nombre in usadas & propias.keys():
+            cota = propias[nombre]
             if nombre in self._evaluando:
                 raise ErrorExpresion(f"Referencia circular: la cota {nombre} depende de sí misma.")
             self._evaluando.add(nombre)
             try:
-                valor = self.evaluar(cota.expresion, _tipo_valor(cota.tipo))
+                valor = self.b.medir(cota) if cota.referencia else self.evaluar(cota.expresion, _tipo_valor(cota.tipo))
             finally:
                 self._evaluando.discard(nombre)
             unidad = "deg" if cota.tipo == "angulo" else "mm"

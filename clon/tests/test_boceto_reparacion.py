@@ -206,3 +206,26 @@ def test_h1_rechazo_o_esc_en_el_calculo_aparte(ventana, monkeypatch, cancelar):
         QTest.qWait(20)
     assert v.modo_boceto.activo and v.modo_boceto.lienzo.b.a_dict() == antes
     assert ("Cálculo cancelado" if cancelar else "No entra.") in v.area.toast.texto.text()
+
+
+# ------------------------------------------------------------ H15: reeditando, las expresiones mandan en el momento
+def test_h15_al_reabrir_la_cota_con_expresion_se_mueve_en_el_momento(ventana):
+    v = ventana
+    _, _, costado, d1, d2 = _empezar(v)
+    lz, _ = _reabrir(v)
+    _editar(lz, d1, "60")
+    assert _largo(lz.b, costado) == pytest.approx(30)          # d2 = d1/2, sin esperar a Terminar
+    lz.deshacer()
+    assert _largo(lz.b, costado) == pytest.approx(20)
+
+
+def test_h15_despues_de_deshacer_un_renombre_sigue_al_valor_de_ahora(ventana, monkeypatch):
+    from PySide6.QtWidgets import QInputDialog
+    v = ventana
+    _, _, costado, d1, d2 = _empezar(v)
+    lz, _ = _reabrir(v)
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("ANCHO", True))
+    lz.renombrar_cota(d1)
+    lz.deshacer()
+    _editar(lz, d1, "60")
+    assert _largo(lz.b, costado) == pytest.approx(30)
