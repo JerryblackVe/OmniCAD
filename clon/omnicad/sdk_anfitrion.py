@@ -235,7 +235,9 @@ def _guardar_datos(self, sesion, datos, cuerpo=None):
 
 
 def _guardar_preferencias(self, valores):
-    ORILLA.pedir("guardar_preferencias", v=_enviar(valores))     # solo las del propio plugin: lo fija el anfitrión
+    nuevas = _recibir(ORILLA.pedir("guardar_preferencias", v=_enviar(valores)))     # solo las propias: lo fija el anfitrión
+    PREFERENCIAS.update(nuevas)
+    return nuevas
 
 
 def _preferencias(nombre):

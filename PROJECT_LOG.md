@@ -65,6 +65,7 @@
 - **2026-12-19 · P-543 F4 (SDK 1.83).** `mapa_de_cara` da MapaEsfera (acimutal equidistante) y MapaForma (hoja tangente + normal), con `distorsion`; «En cara» de Patrones PRO 1.14.0 acepta cara curva por API. `test_p543_mapa_de_cara.py`, `test_en_cara_*`; ruff y tests afectados verdes. Falta: tarjeta del plugin y UI del boceto.
 - **2026-12-21 · P-580 Anotaciones v2.** Un botón, libre/cara/plano, SDK 1.85 (`normal`); corregidos los hallazgos de Opus (rayo que no alcanza el plano; el aviso de fallo llegaba ~1 s tarde). Falta Windows (E11). ruff limpio.
 - **2026-12-21 · P-580 fallas de Windows.** Botón en cinta Simple, tarjeta con botones y muestras, recuerda lo elegido (`plugin.guardar_preferencias`, SDK 1.85), rótulos abajo, punta de flecha en 3D, plano con borde. 945 OK, ruff limpio. Falta captura (E11).
+- **2026-12-21 · P-580 seguridad.** `guardar_preferencias`: tope de 64 KB y 100 claves, no pisa un archivo ilegible, cerrojo común, sin reescribir si no cambió, números ±1e9 finitos, color #RRGGBB. test_p580_preferencias; ruff limpio.
 - **Traspaso plugin anotacion (2026-12-21).**
   P-580 corregida, sin commitear en `.worktrees/P-ANOTACIONES-2`; commit e integración: Chat maestro.
   Gate: ruff limpio; tests afectados (130 archivos) con 15 rojos iguales en `main`, ninguno de P-580.

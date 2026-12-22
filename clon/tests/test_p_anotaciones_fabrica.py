@@ -407,14 +407,19 @@ def test_la_tarjeta_recuerda_herramienta_modo_color_y_grosor(cargar):
     assert (prefs["herramienta"], prefs["dibujar_en"], prefs["color"], prefs["grosor"]) == ("flecha", "cara", "#112233", 7)
 
 
-def test_el_boton_anotar_esta_en_la_cinta_en_modo_simple(cargar, tmp_path):
+def test_el_boton_anotar_esta_en_la_cinta_en_modo_simple(cargar, monkeypatch, tmp_path):
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QApplication, QToolButton
 
+    from omnicad.ui.comandos import CATALOGO
+    from omnicad.ui.comandos.plugins import crear_comando
     from omnicad.ui.preferencias import Preferencias
     from omnicad.ui.ventana import VentanaPrincipal
 
     app = QApplication.instance() or QApplication([])
+    # la interfaz registra al importarse los plugins que haya; si otro test la importó antes, falta el de esta prueba
+    tipo = "plugin_anotaciones__anotar"
+    monkeypatch.setitem(CATALOGO, tipo, crear_comando(tipo, sdk.COMANDOS_VISUALES[tipo]))
     v = VentanaPrincipal(prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
     app.processEvents()
     assert v.cinta.simple

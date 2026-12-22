@@ -834,8 +834,7 @@ class Anfitrion:
         if op == "guardar_preferencias":     # SDK 1.85: siempre las de este plugin, nunca las de otro
             from . import sdk
             self._exigir("datos", "guardar sus preferencias")
-            sdk.guardar_preferencias(self.nombre, self._dec(m["v"]))
-            return None
+            return self._enc(sdk.guardar_preferencias(self.nombre, self._dec(m["v"])))
         if op == "mostrar":
             self._exigir("lee", "mostrar un dibujo")
             return self._enc(self.plugin.mostrar(self._asa(m["h"]), m["nombre"], self._dec(m["d"]), bool(m.get("fija"))))

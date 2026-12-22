@@ -1,4 +1,5 @@
 """Adapta declaraciones del SDK a las tarjetas nativas, sin duplicar la geometría."""
+import re
 import os
 from contextlib import suppress
 from copy import deepcopy
@@ -68,6 +69,8 @@ def _inicial_de_preferencia(preferencias, tipo_campo, extras, defecto):
         return defecto
     valor = preferencias[extras["inicial_de"]]
     if "opciones" in extras and valor not in extras["opciones"]:
+        return defecto
+    if tipo_campo == "color" and not re.fullmatch("#[0-9A-Fa-f]{6}", valor):
         return defecto
     if tipo_campo == "entero" and not extras.get("minimo", 0) <= valor <= extras.get("maximo", 100000):
         return defecto
