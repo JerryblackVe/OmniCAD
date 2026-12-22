@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Reparación de Boceto, paso I4: H79 (aviso), H101, H103, H107 y H117."""
+"""Reparación de Boceto, paso I4: H79 (aviso), H101, H103, H107, H117 y H122."""
+import importlib.util
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -256,3 +258,39 @@ def test_h79_terminar_el_boceto_en_la_ventana_da_el_mismo_aviso_una_vez(ventana)
 
     assert editar(dibujar=True) == AVISO
     assert editar(dibujar=False) != AVISO           # sin agregar nada, no se repite
+
+
+# ---------------------------------------------------------------- H122
+_PRUEBAS_FALSAS = '''
+def _ok(r):
+    assert r["ok"], r
+
+
+def test_solo_lo_nombra():
+    _ok(llamar("sk_linea"))
+    assert lienzo.entrada is not None
+
+
+def test_mide():
+    _ok(llamar("sk_circulo"))
+    assert radio() == 3
+
+
+_CASOS = ["sk_spline"]
+
+
+@pytest.mark.parametrize("k", _CASOS)
+def test_mide_con_datos_de_modulo(k):
+    with pytest.raises(ValueError):
+        llamar(k)
+'''
+
+
+def test_h122_nombrar_un_comando_no_alcanza_para_darlo_por_probado():
+    ruta = Path(__file__).parents[2] / "scripts" / "cobertura_boceto.py"
+    espec = importlib.util.spec_from_file_location("cobertura_boceto", ruta)
+    cobertura = importlib.util.module_from_spec(espec)
+    espec.loader.exec_module(cobertura)
+    miden = "\n".join(cobertura.pruebas_que_miden(_PRUEBAS_FALSAS))
+    assert "sk_circulo" in miden and "sk_spline" in miden
+    assert "sk_linea" not in miden
