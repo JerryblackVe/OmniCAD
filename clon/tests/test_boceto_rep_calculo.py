@@ -154,3 +154,33 @@ def test_h33_por_la_api():
     assert b.medir_cota("distancia", cota.entidades) == pytest.approx(8, abs=1e-6)
     (x0, y0), (x1, y1) = b._extremos_linea(l1)
     assert abs(y0) < 1e-6 and abs(y1) < 1e-6 and x1 == pytest.approx(9, abs=1e-6)     # sigue horizontal
+
+
+# ------------------------------------------------------------ H34: un empalme línea-arco que no entra no toca nada
+@pytest.mark.parametrize("con_vertice", [True, False])
+def test_h34_un_radio_grande_no_da_vuelta_la_linea(con_vertice):
+    b = Boceto()
+    v = b.agregar_punto(10, 0)
+    linea = b.agregar_linea((0, 0), v)
+    arco = b.agregar_arco_centro((20, 0), (20, 10), v)
+    antes = b.a_dict()
+    with pytest.raises(ErrorBoceto, match="radio es muy grande"):
+        b.empalme(linea, arco, 20, vertice=v if con_vertice else None)
+    assert b.a_dict() == antes
+    b.empalme(linea, arco, 2, vertice=v if con_vertice else None)          # lo que entra, entra
+    (x0, y0), (x1, y1) = b._extremos_linea(linea)
+    assert (x0, y0) == (0, 0) and 0 < x1 < 10 and y1 == pytest.approx(0, abs=1e-9)
+
+
+def test_h34_por_la_api():
+    s = api.Sesion()
+    api.llamar(s, "create_sketch", {"name": "S", "plane": "XY"})
+    boceto = lambda: next(op for op in s.doc.operaciones if op.nombre == "S").boceto
+    b = boceto()
+    v = b.agregar_punto(10, 0)
+    linea = b.agregar_linea((0, 0), v)
+    arco = b.agregar_arco_centro((20, 0), (20, 10), v)
+    antes = boceto().a_dict()
+    r = api.llamar(s, "sketch_fillet", {"sketch": "S", "radius": 20, "entity1": linea, "entity2": arco})
+    assert not r["ok"] and "muy grande" in r["mensaje"], r
+    assert boceto().a_dict() == antes

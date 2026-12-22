@@ -1,7 +1,7 @@
 """Boceto 2D: esquinas."""
 import math
 
-from .boceto_entidades import CIRCULARES, Circulo, ErrorBoceto, _es_numero, _numero
+from .boceto_entidades import CIRCULARES, Circulo, ErrorBoceto, _es_numero, Linea, _numero
 from .boceto_geometria import (
     _cruces_circulos, _cruces_recta_circulo, evaluar_primitiva, mas_cercano, recta_interseccion,
 )
@@ -251,13 +251,12 @@ class _Esquinas:
         _, F, pies = mejor
         if math.dist(pies[0][0], pies[1][0]) < 1e-4:      # B-510: casi tangentes, el arco quedaría de largo ~0
             raise ErrorBoceto("El empalme no entra: radio muy chico.")
-        puntos_t, viejos = [], []
+        cortes = []         # (curva, pie, extremo que se reemplaza): todo se valida antes de tocar el boceto
+        unidos = set(self.curvas[c1].extremos() or ()) & set(self.curvas[c2].extremos() or ())
         for cid, (q, t, prim), pick in ((c1, pies[0], pick1), (c2, pies[1], pick2)):
-            pid = self.agregar_punto(*q)
-            puntos_t.append(pid)
             c = self.curvas[cid]
             if isinstance(c, Circulo):
-                self.agregar_restriccion("coincidente", [pid, cid])
+                cortes.append((cid, q, None))
                 continue
             tp = mas_cercano(prim, pick)[0] if pick is not None else None
             ini, fin = c.extremos()
@@ -267,6 +266,22 @@ class _Esquinas:
                 reemplazo = ini if math.dist(self.coords(ini), q) < math.dist(self.coords(fin), q) else fin
             else:
                 reemplazo = ini if tp > t else fin
+            if isinstance(c, Linea):    # H34: un radio grande saca el pie de la línea: daría vuelta o soltaría la unión
+                otro = fin if reemplazo == ini else ini
+                o, v = self.coords(otro), self.coords(reemplazo)
+                avance = (q[0] - o[0]) * (v[0] - o[0]) + (q[1] - o[1]) * (v[1] - o[1])
+                if avance <= 1e-9 or (otro in unidos and reemplazo not in unidos
+                                      and avance > math.dist(o, v) ** 2 * (1 + 1e-9)):
+                    raise ErrorBoceto("El radio es muy grande para esas curvas.")
+            cortes.append((cid, q, reemplazo))
+        puntos_t, viejos = [], []
+        for cid, q, reemplazo in cortes:
+            pid = self.agregar_punto(*q)
+            puntos_t.append(pid)
+            c = self.curvas[cid]
+            if reemplazo is None:
+                self.agregar_restriccion("coincidente", [pid, cid])
+                continue
             for a in ("p1", "p2", "inicio", "fin"):
                 if getattr(c, a, None) == reemplazo:
                     setattr(c, a, pid)
