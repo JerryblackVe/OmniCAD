@@ -343,7 +343,8 @@ def _recorrer(ruta, con_formas=False):
         if profundidad > 40:
             raise ErrorSVG("El SVG supera 40 niveles de grupos o referencias use.")
         if nodo in vistos:                  # repetido por un `use`
-            cuenta.gastar(trabajo=100 + len(nodo) + sum(len(nodo.get(k, "")) for k in ("d", "points", "transform", "style")))
+            cuenta.gastar(trabajo=100 + len(nodo) + sum(len(v) for k, v in nodo.attrib.items()
+                                                        if not (k.endswith("href") and v.startswith("data:"))))  # imagen
         vistos.add(nodo)
         est = _estilo(nodo)
         if est.get("display") == "none" or est.get("visibility") in ("hidden", "collapse"):

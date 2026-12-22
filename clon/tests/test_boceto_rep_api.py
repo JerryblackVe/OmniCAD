@@ -226,6 +226,12 @@ def test_h10_svg_que_se_multiplica_da_error(tmp_path, contenido, parte):
     _rechazo(tmp_path, "bomba.svg", contenido, parte)
 
 
+def test_h10_lo_que_se_repite_y_no_se_lee_tambien_cuenta(tmp_path):
+    vacios = _ent("HATCH", *[(5, "")] * 20_000)                  # pares vacíos: sin caracteres, igual cuestan
+    _rechazo(tmp_path, "v.dxf", _cascada_dxf(vacios, niveles=3), "se multiplica")
+    _rechazo(tmp_path, "x.svg", _cascada_svg(f'<rect x="{"0" * 200_000}" width="0"/>', niveles=3), "se multiplica")
+
+
 def test_h10_el_dxf_tiene_tope_de_tamano(tmp_path, monkeypatch):
     from omnicad.io_archivos import dxf
     monkeypatch.setattr(dxf, "TOPE_DXF", 100)
@@ -303,9 +309,10 @@ def test_h11_el_texto_girado_entra_girado(tmp_path):
     (t,) = _leer(tmp_path, _dxf(_ent("INSERT", (2, "A"), (41, 2), (42, 5), (50, 90)),
                                 _bloque("A", _ent("TEXT", (10, 0), (20, 0), (40, 2), (1, "x")))))
     assert t[2] == pytest.approx(10) and t[4] == pytest.approx(90)
-    (t,) = _leer(tmp_path, _dxf(_ent("INSERT", (2, "A"), (41, -1)),                       # espejado: no al revés
-                                _bloque("A", _ent("TEXT", (10, 0), (20, 0), (40, 2), (1, "x")))))
-    assert len(t) == 4
+    for escala in (41, 42):                                   # espejado en horizontal o en vertical: no al revés
+        (t,) = _leer(tmp_path, _dxf(_ent("INSERT", (2, "A"), (escala, -1)),
+                                    _bloque("A", _ent("TEXT", (10, 0), (20, 0), (40, 2), (1, "x")))))
+        assert len(t) == 4, t
 
 
 def test_h11_el_boceto_recibe_el_giro_del_texto(tmp_path):
@@ -340,6 +347,19 @@ def test_h11_el_aviso_junta_nombres_iguales_y_es_corto(tmp_path):
     (aviso,) = r["avisos"]
     assert aviso.count("directrices") == 1 and "2 directrices" in aviso and "otras cosas de 3 clases" in aviso
     assert len(aviso) < 200 and "\n" not in aviso
+
+
+def test_h11_los_puntos_de_las_cotas_no_son_ruido(tmp_path):
+    bloque = _bloque("*D1", _LINEA, _ent("POINT", (8, "Defpoints"), (10, 0)))
+    r, _s = _insertar_dxf(tmp_path, _dxf(_ent("DIMENSION", (2, "*D1")), bloque))
+    assert r["ok"] and r["avisos"] == [], r
+
+
+def test_h11_una_referencia_externa_con_sus_piezas_adentro_entra(tmp_path):
+    r, _s = _insertar_dxf(tmp_path, _dxf(_ent("INSERT", (2, "X")), _bloque("X", _LINEA, banderas=4)))
+    assert r["ok"] and r["result"]["entities_added"] == 1 and r["avisos"] == [], r
+    (linea,) = _leer(tmp_path, _dxf(_ent("INSERT", (2, "X")), _bloque("X", _LINEA, banderas="inf")))
+    assert linea[0] == "linea"                                    # bandera ilegible: se toma como 0, sin reventar
 
 
 def test_h11_un_dxf_entero_no_avisa(tmp_path):

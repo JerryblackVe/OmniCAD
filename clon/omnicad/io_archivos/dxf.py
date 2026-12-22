@@ -674,7 +674,9 @@ def _transformar(prim, f, escala, espejo):
         a = math.radians(prim[4]) if len(prim) > 4 else 0.0
         (x, y), c, s = prim[1], math.cos(a), math.sin(a)
         p, q, r = f((x, y)), f((x + c, y + s)), f((x - s, y + c))
-        giro = math.degrees(math.atan2(q[1] - p[1], q[0] - p[0])) + (180.0 if espejo else 0.0)   # sin letra al revés
+        giro = math.degrees(math.atan2(q[1] - p[1], q[0] - p[0]))
+        if espejo and q[0] - p[0] < -1e-9:        # espejado no se puede escribir: que al menos no quede cabeza abajo
+            giro += 180.0
         return _texto(p, prim[2] * math.dist(p, r), prim[3], giro)
     if t in ("circulo", "arco"):
         if escala is None:   # escala no uniforme: se aproxima con polilínea
@@ -712,14 +714,15 @@ def _ocs(prim, datos):
     return _espejar_x(prim) if _f(datos, 230, 1.0) < -0.5 else prim
 
 
-def _convertir(tipo, datos, extra, bloques, cuenta, omitidas, cadena=()):
+def _convertir(tipo, datos, extra, bloques, externas, cuenta, omitidas, cadena=()):
     """Una entidad DXF → lista de primitivas, contando mientras se expanden los bloques (`cadena`: los abiertos)."""
     if cadena:                                  # dentro de un bloque: se vuelve a leer en cada inserción
-        cuenta.gastar(trabajo=100 + sum(len(v) for d in (datos, *extra) for _c, v in d))
+        cuenta.gastar(trabajo=100 + sum(8 + len(v) for d in (datos, *extra) for _c, v in d))
     if tipo not in ("INSERT", "DIMENSION"):
         salida = _hoja(tipo, datos, extra)
         if salida is None:
-            if tipo not in ("SEQEND", "VIEWPORT") and not (tipo == "ATTDEF" and cadena):  # no son parte del dibujo
+            auxiliar = tipo == "POINT" and _s(datos, 8).lower() == "defpoints"      # los de cada cota: no se ven
+            if tipo not in ("SEQEND", "VIEWPORT") and not (tipo == "ATTDEF" and cadena) and not auxiliar:
                 omitidas["MESH" if tipo == "POLYLINE" else tipo] += 1
             return []
         cuenta.gastar(tramos=sum(map(tramos, salida)))
@@ -727,15 +730,17 @@ def _convertir(tipo, datos, extra, bloques, cuenta, omitidas, cadena=()):
     nombre = _s(datos, 2)
     if nombre in cadena:
         raise ErrorDXF(f"El bloque «{nombre[:40]}» del DXF se incluye a sí mismo.")
-    if nombre not in bloques or bloques[nombre] is None:     # None: referencia externa
-        omitidas["XREF" if nombre in bloques else tipo] += 1
+    if nombre not in bloques:
+        omitidas[tipo] += 1
         return []
     if len(cadena) >= TOPE_ANIDADO:
         raise ErrorDXF(f"El DXF tiene más de {TOPE_ANIDADO} niveles de bloques uno dentro de otro.")
     base, contenido = bloques[nombre]
+    if not contenido and nombre in externas:
+        omitidas["XREF"] += 1
     geometria, antes = [], omitidas.copy()
     for t, d, e in contenido:
-        geometria += _convertir(t, d, e, bloques, cuenta, omitidas, cadena + (nombre,))
+        geometria += _convertir(t, d, e, bloques, externas, cuenta, omitidas, cadena + (nombre,))
     if tipo == "DIMENSION":      # el bloque de la cota ya está en coordenadas del mundo
         return geometria
     sx, sy = _f(datos, 41, 1.0), _f(datos, 42, 1.0)
@@ -865,6 +870,7 @@ def leer_dxf_texto(texto, con_capas=False, a_mm=True):
     bloques = {}          # nombre → (punto base, [(tipo, datos, extra)])
     entidades = []        # [(capa, tipo, datos, extra)]
     bloque_actual = None
+    externas = set()      # bloques que son referencias a otro archivo
     n = len(pares)
     while i < n:
         codigo, valor = pares[i]
@@ -909,11 +915,13 @@ def leer_dxf_texto(texto, con_capas=False, a_mm=True):
         if seccion == "BLOCKS":
             if tipo == "BLOCK":
                 bloque_actual = _s(datos, 2)
-                externa = int(_f(datos, 70)) & 4
-                bloques[bloque_actual] = None if externa else ((_f(datos, 10), _f(datos, 20)), [])
+                banderas = _f(datos, 70)
+                if math.isfinite(banderas) and int(banderas) & 4:
+                    externas.add(bloque_actual)
+                bloques[bloque_actual] = ((_f(datos, 10), _f(datos, 20)), [])
             elif tipo == "ENDBLK":
                 bloque_actual = None
-            elif bloques.get(bloque_actual) is not None:
+            elif bloque_actual is not None:
                 bloques[bloque_actual][1].append((tipo, datos, extra))
             continue
         entidades.append((_s(datos, 8, "0"), tipo, datos, extra))
@@ -925,7 +933,7 @@ def leer_dxf_texto(texto, con_capas=False, a_mm=True):
             if int(_f(datos, 67, 0)):      # entidades del espacio papel: no son el dibujo del modelo
                 omitidas["PAPEL"] += tipo not in ("VIEWPORT", "SEQEND")    # las ventanas de la hoja no son dibujo
                 continue
-            for p in _convertir(tipo, datos, extra, bloques, cuenta, omitidas):
+            for p in _convertir(tipo, datos, extra, bloques, externas, cuenta, omitidas):
                 if k != 1.0:
                     p = _transformar(p, lambda q, k=k: (q[0] * k, q[1] * k), k, False)
                 if p[0] == "texto":
