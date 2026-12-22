@@ -114,3 +114,20 @@ def test_b514_desfase_y_engrosado_de_un_cono_con_punta_dan_error_claro(herramien
     s = _revolver_segmento((0, 10), (10, 0))
     m = falla(s, herramienta, faces=next(iter(s.doc.estado_final.cuerpos)), **extra)
     assert "termina en punta" in m and "Geom_" not in m
+
+
+def test_b1396_fuera_de_la_cara_pero_cortando_no_es_error():
+    """Integración: el clic junto a un agujero se engancha a su centro (abocardar encima); solo falla lo que no corta."""
+    s = api.Sesion()
+    llamar(s, "create_box", length=20, width=20, height=20)
+    llamar(s, "create_hole", face=">Z", diameter=5, depth=20, points=[[0, 0]])
+    llamar(s, "create_hole", face=">Z", diameter=4, depth=3, points=[[6, 6]])
+    op = s.doc.operaciones[-1]
+    op.p["puntos_cara"][0]["punto"] = [0.0, 0.0, 20.0]
+    antes = _volumen_total(s)
+    for diametro, estado in (("10 mm", "ok"), ("5 mm", "error")):
+        op.p["diametro"] = diametro
+        s.doc.recalcular()
+        assert s.doc.resultados[s.doc.operaciones.index(op)].estado == estado, diametro
+        if estado == "ok":
+            assert _volumen_total(s) < antes

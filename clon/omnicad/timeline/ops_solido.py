@@ -498,9 +498,10 @@ class OpAgujero(_OpCrear):
     def dependencias(self):
         return super().dependencias() | ent.dependencias_de([d["cara"] for d in self.p.get("puntos_cara") or [] if isinstance(d, dict) and "cara" in d])
 
-    def _colocaciones(self, estado, ctx=None):
+    def _colocaciones(self, estado, ctx=None, fuera=None):
         """[(punto, dirección hacia el material)] de cada agujero. La posición por referencias necesita `ctx`
-        para evaluar sus distancias (sin él no se incluye)."""
+        para evaluar sus distancias (sin él no se incluye). `fuera`: conjunto donde anotar los índices de los puntos que
+        no tocan su cara (afuera, o sobre un agujero ya hecho)."""
         salida = []
         for e in _resolver_todas(self.p["posiciones"], estado):
             n = e.plano.normal if e.plano is not None else np.array([0.0, 0.0, 1.0])
@@ -516,21 +517,20 @@ class OpAgujero(_OpCrear):
                 p = punto_a_la_pose_actual(estado, d["cara"]["cuerpo"], p, d["pose"])
             punto = e.plano.origen + (p - e.plano.origen) - e.plano.normal * float((p - e.plano.origen) @
                                                                                    e.plano.normal)
-            self._exigir_en_cara(e, punto)
+            self._anotar_si_fuera(e, punto, len(salida), fuera)
             salida.append((punto, -e.plano.normal))
         if self.p.get("ref_cara") and ctx is not None:
-            salida.append(self._por_referencias(estado, ctx))
+            salida.append(self._por_referencias(estado, ctx, len(salida), fuera))
         if not salida:
             raise ErrorOperacion("Elegí dónde van los agujeros.")
         return [(p, -d if self.p["invertir"] else d) for p, d in salida]
 
     @staticmethod
-    def _exigir_en_cara(cara, punto):
-        """B-1396: un punto fuera de la cara (o sobre un agujero ya hecho) no corta nada: error, no un paso verde."""
-        if not geo.punto_toca(cara.forma, punto, 1e-5):
-            raise ErrorOperacion("⚠ El punto queda fuera de la cara: el agujero no tiene dónde ir.")
+    def _anotar_si_fuera(cara, punto, i, fuera):
+        if fuera is not None and not geo.punto_toca(cara.forma, punto, 1e-5):
+            fuera.add(i)
 
-    def _por_referencias(self, estado, ctx):
+    def _por_referencias(self, estado, ctx, i, fuera):
         """Posición «Referencias»: el punto de la cara a las dos distancias de las dos aristas."""
         e = _resolver(self.p["ref_cara"], estado, ("cara",))
         if e.plano is None:
@@ -540,7 +540,7 @@ class OpAgujero(_OpCrear):
             raise ErrorOperacion("⚠ Referencias: elegí dos aristas rectas.")
         distancias = [ctx.evaluar(self.p["ref_distancia1"]), ctx.evaluar(self.p["ref_distancia2"])]
         punto = _sc().punto_por_referencias(e.forma, [a.forma for a in aristas], distancias)
-        self._exigir_en_cara(e, punto)
+        self._anotar_si_fuera(e, punto, i, fuera)
         return punto, -e.plano.normal
 
     def _objetivo_hasta(self, estado):
@@ -602,8 +602,8 @@ class OpAgujero(_OpCrear):
             opciones["variante_surco"] = variante
         todo = geo.compuesto(solidos) if p["extension"] == "todo" else None
         hasta = self._objetivo_hasta(estado) if p["extension"] == "hasta" else None
-        herramientas = []
-        for punto, direccion in self._colocaciones(estado, ctx):
+        herramientas, fuera = [], set()
+        for punto, direccion in self._colocaciones(estado, ctx, fuera):
             if p["extension"] == "todo":
                 herramientas.append(sc.agujero(todo, punto, direccion, profundidad=None, **opciones))
             elif p["extension"] == "hasta":
@@ -612,6 +612,9 @@ class OpAgujero(_OpCrear):
             else:
                 herramientas.append(sc.herramienta_agujero(punto, direccion, profundidad=ctx.evaluar(p["profundidad"]),
                                                            **opciones))
+        # B-1396: fuera de la cara solo es error si no corta nada (un abocardado sobre un agujero ya hecho sí corta)
+        if any(not any(geo.solapan(herramientas[i], s) for s in solidos) for i in fuera):
+            raise ErrorOperacion("⚠ El punto queda fuera de la cara: el agujero no tiene dónde ir.")
         return herramientas
 
     def ejecutar(self, estado, ctx):
