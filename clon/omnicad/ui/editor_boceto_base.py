@@ -77,6 +77,14 @@ def _segmentos_cercanos(s, x, y, radio):
 
 
 class LienzoBaseMixin:
+    @property
+    def _generacion(self):      # B-1057: vive en una lista, para que el hilo del diagnóstico la lea sin guardar el editor
+        return self._gen_celda[0]
+
+    @_generacion.setter
+    def _generacion(self, valor):
+        self._gen_celda[0] = valor
+
     mapa = None                    # P-552: `MapaDeCara` si se dibuja directo sobre una cara curva (`poner_mapa`)
     _rojo_previa = _previa_fuera = _aviso_previa_fuera = False     # B-1377: la vista previa del ratón también pinta rojo lo que sale de la cara
     caja_hoja = None               # B-1377: (x0, x1, y0, y1) de la hoja donde el dibujo cabe; lo que sale de ahí se pinta rojo
@@ -425,7 +433,7 @@ class LienzoBaseMixin:
         if self._redundantes is not None or self._arrastre is not None:
             return self._redundantes or []
         if self._diag_red is None and (self.b.restricciones or self.b.cotas):
-            caja, generacion = {}, self._generacion
+            caja, generacion, celda = {}, self._generacion, self._gen_celda     # B-1057: el hilo no guarda `self` (un QWidget)
             copia, valores = self.b.copia(), self._valores_para_diagnostico()
 
             def correr():
@@ -433,8 +441,8 @@ class LienzoBaseMixin:
                     time.sleep(0.4)             # sin competir con la ventana mientras se sigue editando (si cambia, se descarta)
                     limite = time.monotonic() + TOPE_DIAGNOSTICO_S
                     caja["res"] = restricciones_redundantes(
-                        copia, valores, lambda: generacion != self._generacion or time.monotonic() > limite) \
-                        if generacion == self._generacion else None
+                        copia, valores, lambda: generacion != celda[0] or time.monotonic() > limite) \
+                        if generacion == celda[0] else None
                 except Exception:  # noqa: BLE001 — vía rápida: si falla, no se marca nada (sin avisar)
                     caja["res"] = None
                 caja["listo"] = True

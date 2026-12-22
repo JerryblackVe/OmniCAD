@@ -341,7 +341,7 @@ class Lienzo(_LienzoBaseMixin,
         self.pila_rehacer = []
         self.resultado = None
         self._conflictos = []            # BOC-7: ids de restricciones/cotas en choque (se pintan en rojo)
-        self._generacion = 0             # B-111: cuenta los cambios del boceto; un diagnóstico de otra generación se descarta
+        self._gen_celda = [0]            # B-111: cuenta los cambios del boceto (`_generacion`); un diagnóstico de otra generación se descarta
         self._diagnostico_agotado = False   # el diagnóstico pasó TOPE_DIAGNOSTICO_S sin terminar
         self._diagnostico = None         # (generación, caja) del diagnóstico de conflictos que corre en otro hilo
         self._mostrar_conflictos_al_llegar = False
@@ -441,14 +441,14 @@ class Lienzo(_LienzoBaseMixin,
         gana»). Al llegar se emite `cambio` y se repinta, así que el rojo y el texto aparecen un poco después."""
         if self._conflictos is None:
             if self._diagnostico is None:
-                caja, generacion = {}, self._generacion
+                caja, generacion, celda = {}, self._generacion, self._gen_celda     # B-1057: el hilo no guarda `self`
                 copia, valores = self.b.copia(), self._valores_para_diagnostico()
 
                 def correr():
                     try:
                         limite = time.monotonic() + TOPE_DIAGNOSTICO_S
                         caja["res"] = restricciones_en_conflicto(
-                            copia, valores, lambda: generacion != self._generacion or time.monotonic() > limite)
+                            copia, valores, lambda: generacion != celda[0] or time.monotonic() > limite)
                     except Exception as e:  # noqa: BLE001 — se vuelve a lanzar en el hilo de la ventana
                         caja["error"] = e
                     caja["listo"] = True
