@@ -2533,7 +2533,11 @@ def draw_blend_curve(sesion, entity1: int | str, entity2: int | str, point1: lis
             raise ErrorBoceto("La curva de fusión une curvas abiertas.")
         a, c = min(((a, c) for a in e1 for c in e2), key=lambda par: math.dist(b.coords(par[0]), b.coords(par[1])))
         b.curva_fusion(id1, p1 or b.coords(a), id2, p2 or b.coords(c), continuity)
-    return _dibujar(sesion, sketch, crear, sin_conflicto="La curva de fusión")
+    op = op_boceto(sesion, sketch)
+    perdidas = set(op.perdidas)
+    r = _dibujar(sesion, op.id, crear, sin_conflicto="La curva de fusión")
+    _exigir_vinculo_vivo(sesion, op.id, perdidas)
+    return r
 
 
 # ---------------------------------------------------------------- modificar: empalme, chaflán, recortar, desfase
@@ -3305,10 +3309,20 @@ def _sumar_proyecciones(sesion, op, tandas):
         return {"sketch": _paso(op), "result": "unchanged", "entities": [], "points": [], "reused": plan["reusadas"]}, \
             [None] * len(tandas)
     ids = []
+    perdidas = set(op.perdidas)
     r = _dibujar(sesion, op.id, lambda copia: ids.extend(_sumar_proyeccion(copia, *t) for t in tandas))
+    _exigir_vinculo_vivo(sesion, op.id, perdidas)
     r["result"] = "created" if plan["curvas"] or plan["puntos"] else "reused"
     r["reused"] = plan["reusadas"]
     return r, ids
+
+
+def _exigir_vinculo_vivo(sesion, op_id, perdidas):
+    """H120: lo vinculado a un cuerpo que se crea o cambia después del boceto se pierde en el mismo recálculo."""
+    if set(op_boceto(sesion, op_id).perdidas) - perdidas:
+        raise error("INVALID_ARGUMENTS", "Eso es de un cuerpo que se crea o cambia después del boceto en el timeline: "
+                    "el vínculo quedaría perdido. Elegí algo que exista antes del boceto, o usá link=false (queda "
+                    "congelado).")
 
 
 def _sumar_proyeccion(b, prims, puntos, construccion, link, datos):

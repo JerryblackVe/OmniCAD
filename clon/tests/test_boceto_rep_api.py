@@ -964,3 +964,27 @@ def test_h119_pasar_de_cara_curva_a_plana_limpia_el_ancla():
     plano = ok("create_sketch", name="N", plane=">Z", body="Cuerpo2")["plane_frame"]
     movido = ok("redefine_sketch_plane", sketch="S", plane=">Z", body="Cuerpo2")["sketch"]
     assert movido["available"] and movido["plane_frame"] == plano
+
+
+@pytest.mark.parametrize("despues", [{"x": 100}, {"x": 3, "y": 3, "operation": "join", "height": 30}])
+def test_h120_proyectar_algo_posterior_al_boceto_se_rechaza(despues):
+    ok, falla, s = _sesion()
+    if "operation" in despues:                                   # el cuerpo está antes y cambia después del boceto
+        ok("delete_feature", feature="S")
+        ok("create_box", length=10, width=10, height=10)
+        ok("create_sketch", name="S", plane="XY")
+    ok("create_box", **{"length": 10, "width": 10, "height": 10, **despues})
+    antes, pasos = ok("get_sketch", sketch="S"), len(s.doc._deshacer)
+    assert "link=false" in falla("project_to_sketch", sketch="S", edges="|X" if "operation" not in despues else "all")
+    assert ok("get_sketch", sketch="S") == antes and len(s.doc._deshacer) == pasos
+    assert ok("project_to_sketch", sketch="S", edges="|X", link=False)["result"] == "created"
+
+
+def test_h120_la_curva_de_fusion_con_una_arista_posterior_tambien_se_rechaza():
+    ok, falla, s = _sesion()
+    linea = _linea(ok, 30, 0, 40, 0)
+    ok("create_box", length=10, width=10, height=10)
+    arista = ok("find_edges", selector="|X and <Z")["edges"][0]["id"]
+    pasos = len(s.doc._deshacer)
+    assert "link=false" in falla("draw_blend_curve", sketch="S", entity1=linea, entity2=arista)
+    assert len(s.doc._deshacer) == pasos
