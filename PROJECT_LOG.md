@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-22 · B-1072 (RESTO-9, Parcial).** Medido en Linux: check_geometry de la solevación 0,1–0,4 s, 0 cruces, también con la previa viva; ya acotado (10 s/cuerpo, 30 s total). Test nuevo de la herramienta entera (sin el tope: 62 s y falla). Falta E11 en Windows. Fila Parcial.
 - **2026-12-22 · Tanda 7 (PC).** Integradas 8 ramas; sacado el tope de malla de B-1610 (bobina moteada). Windows: B-1630 cerrada, B-1751 y B-1652 cerradas; B-515/477/549/594/1610/1750 siguen; altas B-1740 a B-1745. `test_sdk_contenedor_windows` al día; evidencias/reportes_pc/2026-12-22_tanda7.
 - **2026-12-22 · BOCETO-REP-2 (H2).** Un texto ya usado por un paso se sigue al cambiarlo o avisa; recetas viejas anotadas al abrir. 5cf12161; test_boceto_texto_extruido.py; 5175 OK, ruff limpio.
 - **2026-12-22 · Boceto H1/H13/H14/H15.** Rechazo al terminar no pierde nada; cotas citadas al borrar, renombrar y reabrir. `test_boceto_reparacion.py` 26, ruff OK. Registro: docs/auditorias/reparacion_boceto_2026-12.md.

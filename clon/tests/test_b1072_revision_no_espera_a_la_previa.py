@@ -79,3 +79,27 @@ def test_revisar_un_cuerpo_ya_modificado_con_la_previa_en_curso_cae_al_hijo(prev
     assert time.monotonic() - inicio < 30
     assert informe["autointersecciones"] == 0 and informe["autointersecciones_completo"], informe
     assert aislado._previa_en_curso is previa_larga
+
+
+def test_check_geometry_con_la_previa_en_curso_responde_acotado_y_igual(previa_larga, monkeypatch):
+    """B-1072, la herramienta entera sobre una solevación de superficie Circ→Elip→Rect: con la previa del trabajador en
+    curso responde en tiempo acotado, con autointersecciones revisadas (0) y sin el aviso de «omitida»."""
+    previa_larga.limite = time.monotonic() + 60       # antes de B-1072 se esperaba hasta este límite (900 s en la app)
+    inicio = time.monotonic()
+    s = api.Sesion()
+    api.llamar(s, "create_construction_plane", {"offset": 10, "name": "P2"})
+    api.llamar(s, "create_construction_plane", {"offset": 20, "name": "P3"})
+    api.llamar(s, "create_sketch", {"name": "A", "plane": "XY"})
+    api.llamar(s, "draw_circle", {"radius": 10, "sketch": "A"})
+    api.llamar(s, "create_sketch", {"name": "B", "plane": "P2"})
+    api.llamar(s, "draw_ellipse", {"major_radius": 9, "minor_radius": 6, "sketch": "B"})
+    api.llamar(s, "create_sketch", {"name": "C", "plane": "P3"})
+    api.llamar(s, "draw_rectangle", {"x1": -6, "y1": -5, "x2": 6, "y2": 5, "sketch": "C"})
+    r = api.llamar(s, "create_surface_loft", {"profiles": [{"sketch": n, "profile": 0} for n in "ABC"], "closed": False})
+    assert r["ok"], r      # la solevación ya revisa autointersecciones al crearse: ahí esperaba la previa
+    r = api.llamar(s, "check_geometry", {})
+    assert time.monotonic() - inicio < 30
+    assert r["ok"], r
+    cuerpo = r["result"]["bodies"][0]
+    assert cuerpo["self_intersections"] == 0
+    assert all(i["kind"] != "self_intersection_skipped" for i in cuerpo["issues"]), cuerpo["issues"]
