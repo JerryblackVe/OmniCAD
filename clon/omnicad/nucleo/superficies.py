@@ -2626,6 +2626,13 @@ def engrosar_superficie(forma, espesor, *, simetrica=False, tipo="agudo", diferi
     base = _simplificar(forma)
     if base.ShapeType() == TopAbs_COMPOUND:
         base = _coser_caras(geo.caras(base))
+    if base.ShapeType() == TopAbs_FACE:     # B-1782: una cara suelta se saltaba la banda y la vía exacta (piden un cascarón)
+        from OCP.BRep import BRep_Builder
+        from OCP.TopoDS import TopoDS_Shell
+        cascaron, armar = TopoDS_Shell(), BRep_Builder()
+        armar.MakeShell(cascaron)
+        armar.Add(cascaron, base)
+        base = cascaron
     if _punta_de_cono(base):
         raise geo.ErrorGeometria("No se pudo engrosar: " + _PUNTA_DE_CONO)
     # B-850: BRepOffset agranda IN PLACE las tolerancias de lo que recibe; la superficie de un boceto comparte

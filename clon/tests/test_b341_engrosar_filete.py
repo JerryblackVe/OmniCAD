@@ -81,8 +81,8 @@ def test_engrosar_el_filete_no_congela_la_ventana(ventana):
 
 def test_engrosar_la_cadena_del_filete_va_aparte_y_avisa(ventana):
     """B-630: con «Selección de cadena» (el valor del panel) la previa no espera el análisis de autointersecciones."""
-    # «nuevo»: unir la cadena engrosada con el eje falla en el kernel (B-866), aparte de la espera de B-630
-    p = _previa_del_filete(ventana, True, "nuevo")
+    # B-866: «unir» la cadena engrosada con el eje (lo que dice el panel) también anda; antes se evitaba con «nuevo»
+    p = _previa_del_filete(ventana, True, "unir")
     assert "Se comprueba al aceptar" in p.mensaje.text()
 
 
