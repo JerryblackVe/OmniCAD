@@ -32,6 +32,7 @@ from ..nucleo.perfiles import detectar_boceto
 from ..restricciones import TOPE_TERMINAR_AUTO, contar_entidades
 from . import temas
 from .campo_expresion import nombres_sugeridos
+from .campo_medida import CampoMedida
 from .editor_boceto import (AYUDA_RESTRICCION, DETALLE_RESTRICCION, CAPA_PROYECCION, COMANDO_PROYECCION, HERRAMIENTAS, NOMBRES_RESTRICCION,
                             RESTRICCIONES_HERRAMIENTA, Lienzo, ajustes_inferencia)
 from . import boceto_plugins, navegador_boceto
@@ -303,14 +304,14 @@ class PaletaBoceto(QFrame):
         for combo in (self.h3d, self.bloqueo3d):      # B-573: el texto más largo no ensancha la paleta (cortaba la derecha)
             combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
             combo.setMinimumContentsLength(8)
-        self.puntos3d, self.largo3d = QLineEdit(), QLineEdit()
+        self.puntos3d, self.largo3d = QLineEdit(), CampoMedida()
         self.puntos3d.setPlaceholderText("0, 0, 0; 0, 0, 20")
         self.puntos3d.setToolTip("Puntos en coordenadas del boceto (mm): x, y sobre el plano y z sobre la normal, "
                                  "separados por «;».")
-        self.largo3d.setPlaceholderText("mm, con signo")
-        b3d = QPushButton("Agregar")
-        b3d.clicked.connect(lambda: self.dibujar3d.emit(self.h3d.currentData(), self.bloqueo3d.currentData(),
-                                                        self.puntos3d.text(), self.largo3d.text()))
+        self.b3d = b3d = QPushButton("Agregar")
+        agregar = lambda: self.dibujar3d.emit(self.h3d.currentData(), self.bloqueo3d.currentData(),     # noqa: E731
+                                              self.puntos3d.text(), self.largo3d.text())
+        b3d.clicked.connect(agregar)
         f3.addRow("Herramienta", self.h3d)
         f3.addRow("Tríada", self.bloqueo3d)
         f3.addRow("Puntos", self.puntos3d)
@@ -325,8 +326,10 @@ class PaletaBoceto(QFrame):
         temas.poner_rol(ayuda, "ayuda")
         f3.addRow(ayuda)
         f3.addRow("", b3d)
+        for combo in (self.h3d, self.bloqueo3d):
+            combo.currentIndexChanged.connect(self._estado_agregar)
         for campo in (self.puntos3d, self.largo3d):     # B-572: Intro en el campo = «Agregar»; al corregir se va el rojo
-            campo.returnPressed.connect(b3d.click)
+            campo.returnPressed.connect(agregar)        # con «Agregar» en gris, Intro igual dice por qué
             campo.textEdited.connect(lambda _t, c=campo: c.setStyleSheet(""))
         self.b_triada = QPushButton("Restablecer tríada")         # B-573: el texto largo ensanchaba la paleta
         self.b_triada.setToolTip("Restablecer orientación de la tríada: vuelve a los ejes del boceto.")
@@ -363,6 +366,15 @@ class PaletaBoceto(QFrame):
         v.addWidget(self.cuerpo)
         self._alto_maximo = 100000
         self.ajustar()
+
+    def _estado_agregar(self, *_):
+        """H25: «Agregar» queda en gris, con el motivo en un renglón, si la herramienta no puede salir de lo tecleado."""
+        h, bloqueo = self.h3d.currentData(), self.bloqueo3d.currentData()
+        motivo = ("«Seleccionar» no agrega nada." if h == "seleccionar" else
+                  "Con un eje de tríada: solo Línea." if bloqueo in ("x", "y", "z") and h != "linea" else "")
+        self.b3d.setEnabled(not motivo)
+        self.b3d.setToolTip(motivo)
+        self.ayuda3d.setText(motivo or "🖱 Dibujá en el plano de la tríada.")
 
     def ajustar(self, alto_maximo=None):
         """Tamaño justo para el contenido (Boceto 3D y el estado del boceto cambian su alto). Con `alto_maximo` (lo que da
@@ -1420,6 +1432,8 @@ class ModoBoceto(QObject):
         self.paleta.construccion.connect(self._construccion)
         self.paleta.eje.connect(self._eje)
         self.paleta.dibujar3d.connect(self._dibujar3d)
+        self.paleta.largo3d.evaluar = self.lienzo.evaluar       # H25: unidades, coma decimal y parámetros
+        self.paleta.largo3d.setPlaceholderText(f"{formato.unidad_longitud()}, con signo")
         self.paleta.buscar_sub.connect(self._buscar_subrestringidos)
         self.paleta.calcular.connect(self._calcular_boceto)
         self.paleta.resaltar.connect(lambda i: self.lienzo.resaltar([i]))
@@ -1438,6 +1452,7 @@ class ModoBoceto(QObject):
         from .triada3d import Interaccion3D
         self.interaccion3d = Interaccion3D(self)        # tríada y ratón del Boceto 3D (filtra eventos del lienzo)
         self.lienzo.installEventFilter(self.interaccion3d)
+        self.paleta.h3d.currentIndexChanged.connect(self.interaccion3d.cambiar_herramienta)
         self.lienzo.figura_3d = lambda: self.interaccion3d.activo and bool(self.interaccion3d.picks)
         v.installEventFilter(self.lienzo)          # H9: letras con el foco fuera del lienzo (ver `Lienzo.eventFilter`)
         v.entrada_plugins.vigilar(self.lienzo)          # después: Qt lo llama antes que a la tríada
@@ -1452,7 +1467,6 @@ class ModoBoceto(QObject):
         lz.objetos.armar_panel = self._armar_objetos         # B-411: armarlo al entrar costaba 35-75 ms
         area.set_capa_boceto(self.lienzo, self.paleta, self.tarjeta)
         # P-195/B-778: dentro del boceto solo los Comentarios arrancan plegados; el Navegador queda con su árbol, como Fusion
-        self.paleta.h3d.currentIndexChanged.connect(self.interaccion3d.cambiar_herramienta)
         self._plegados_fijos = [w for w in (getattr(self.v, "comentarios", None),)
                                 if w is not None and w.plegar_por_ventana(True)]
         visor.paso_boceto = None
@@ -2001,10 +2015,10 @@ class ModoBoceto(QObject):
                 if h != "linea" or len(pts) != 1:
                     raise ErrorBoceto("Con eje de tríada: Línea, inicio y largo.")
                 try:
-                    d = float(largo)
-                except ValueError:
+                    d = lz.evaluar(largo, LONGITUD, True)
+                except (ErrorExpresion, ErrorBoceto) as e:
                     campo = self.paleta.largo3d
-                    raise ErrorBoceto("El largo en mm lleva signo (20 o -20).") from None
+                    raise ErrorBoceto(f"Largo: {e}" if largo.strip() else "Falta el largo, con signo.") from None
                 if abs(d) > MEDIDA_MAXIMA:         # B-702: el campo en rojo es el que se pasa
                     campo = self.paleta.largo3d
                     raise ErrorBoceto(f"Máximo {MEDIDA_MAXIMA:,.0f} mm de largo.".replace(",", "."))
@@ -2018,6 +2032,8 @@ class ModoBoceto(QObject):
                     b3.agregar_punto(self.boceto, p, unir=False)
             elif h == "spline":
                 b3.agregar_spline(self.boceto, pts)
+            elif h != "linea":
+                self._figura3d(h, bloqueo, pts)
             else:
                 if len(pts) < 2:
                     raise ErrorBoceto("Línea: dos puntos o eje de tríada y largo.")
@@ -2034,6 +2050,26 @@ class ModoBoceto(QObject):
             c.setStyleSheet("")
         lz.pila_rehacer.clear()
         self._cambio()
+
+    def _figura3d(self, h, bloqueo, pts):
+        """H25: la figura de la herramienta elegida con los puntos tecleados, igual que con el ratón. Sobre el plano
+        bloqueado; libre, sobre el activo de la tríada."""
+        from ..restricciones import ErrorBoceto
+        from .triada3d import PLANOS, PUNTOS_HERRAMIENTA
+        nombre = self.paleta.h3d.currentText().removesuffix(" (ratón)")
+        if h not in PUNTOS_HERRAMIENTA:
+            raise ErrorBoceto("«Seleccionar» no agrega nada.")
+        if len(pts) != PUNTOS_HERRAMIENTA[h]:
+            pide = {"arco": "3 puntos: inicio, fin y paso", "circulo": "2 puntos: centro y borde",
+                    "rectangulo": "2 esquinas", "elipse": "3 puntos: centro, eje y menor",
+                    "conica": "3 puntos: inicio, fin y vértice", "texto": "1 punto"}[h]
+            raise ErrorBoceto(f"{nombre}: {pide}.")
+        u, v, n = (np.identity(3)[list(PLANOS[bloqueo])] if bloqueo in PLANOS
+                   else self.interaccion3d.triada.base())
+        p = [np.array(q, float) for q in pts]
+        if h in ("circulo", "rectangulo", "elipse") and any(abs(float((q - p[0]) @ n)) > 1e-6 for q in p):
+            raise ErrorBoceto(f"{nombre}: los puntos van en un mismo plano.")     # si no, saldría otra cosa que lo pedido
+        self.interaccion3d.figura(h, p, u, v, n)(self.boceto)
 
     def _cambio(self):
         if self.paleta is not None:

@@ -565,6 +565,11 @@ class Interaccion3D(QObject):
             self._aplicar(lambda b: b3.agregar_linea(b, p[0], p[1]), p)
             self.picks = [p[1]]               # la línea sigue desde el último punto (Esc corta)
             return
+        self._aplicar(self.figura(h, p, u, v, n), p)
+        self.picks = []
+
+    def figura(self, h, p, u, v, n):
+        """La acción que crea la figura de `h` con sus puntos `p` (clics, o tecleados en el panel) sobre el plano u, v, n."""
         if h == "punto":
             accion = lambda b: b3.agregar_punto(b, p[0], unir=False)  # noqa: E731
         elif h == "arco":
@@ -583,8 +588,7 @@ class Interaccion3D(QObject):
         else:
             pal = self.modo.paleta
             accion = lambda b: b3.agregar_texto(b, p[0], pal.texto3d.text(), pal.altura3d.value(), u, v)  # noqa: E731
-        self._aplicar(accion, p)
-        self.picks = []
+        return accion
 
     def _terminar_spline(self):
         if self.herramienta != "spline" or len(self.picks) < 2:

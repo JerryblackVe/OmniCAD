@@ -888,3 +888,85 @@ def test_h58_sobre_el_cuadrado_del_plano_activo_tambien_se_dibuja(ventana):
     _clic3d(m, it, d, d)                               # en el medio del cuadrado XY, que ya es el activo
     (p,) = m.boceto.geo3d["puntos"].values()
     assert p == pytest.approx((d, d, 0), abs=0.3)
+
+
+def _agregar(m, puntos, largo="", bloqueo="libre"):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    m.paleta.bloqueo3d.setCurrentIndex(m.paleta.bloqueo3d.findData(bloqueo))
+    for campo, texto in ((m.paleta.puntos3d, puntos), (m.paleta.largo3d, largo)):
+        campo.clear()
+        QTest.keyClicks(campo, texto)
+    QTest.mouseClick(m.paleta.b3d, Qt.LeftButton)
+
+
+@pytest.mark.parametrize("herramienta,puntos,tipos", [
+    ("arco", "0,0,0; 10,0,0; 5,5,0", ["arco"]),
+    ("circulo", "0,0,0; 10,0,0", ["circulo"]),
+    ("rectangulo", "0,0,0; 10,5,0", ["linea"] * 4),
+    ("elipse", "0,0,0; 10,0,0; 0,4,0", ["elipse"]),
+    ("conica", "0,0,0; 10,0,0; 5,5,0", ["conica"]),
+    ("spline", "0,0,0; 10,5,0; 20,0,0", ["spline"]),
+])
+def test_h25_agregar_hace_la_figura_de_la_herramienta(ventana, herramienta, puntos, tipos):
+    m, _it = _boceto3d(ventana, herramienta)
+    assert m.paleta.b3d.isEnabled()
+    _agregar(m, puntos)
+    assert [c["tipo"] for c in _curvas3d(m)] == tipos and not m.paleta.puntos3d.styleSheet()
+    if herramienta == "circulo":
+        assert _curvas3d(m)[0]["radio"] == pytest.approx(10)
+
+
+def test_h25_texto_y_puntos_que_faltan(ventana):
+    m, _it = _boceto3d(ventana, "texto")
+    _agregar(m, "0,0,0")
+    assert _curvas3d(m)
+    _herramienta3d(m, "circulo")
+    antes = len(_curvas3d(m))
+    _agregar(m, "0,0,0")
+    assert len(_curvas3d(m)) == antes and m.paleta.puntos3d.styleSheet()
+    assert ventana.area.toast.texto.text() in ("", "⚠ Boceto 3D: Círculo: 2 puntos: centro y borde.")
+    _agregar(m, "0,0,0; 0,0,10", bloqueo="libre")      # el borde fuera del plano activo: no se inventa otro radio
+    assert len(_curvas3d(m)) == antes
+
+
+@pytest.mark.parametrize("herramienta,bloqueo,motivo", [
+    ("seleccionar", "libre", "«Seleccionar» no agrega nada."),
+    ("circulo", "x", "Con un eje de tríada: solo Línea."),
+])
+def test_h25_agregar_en_gris_dice_por_que(ventana, herramienta, bloqueo, motivo):
+    m, _it = _boceto3d(ventana, herramienta)
+    m.paleta.bloqueo3d.setCurrentIndex(m.paleta.bloqueo3d.findData(bloqueo))
+    assert not m.paleta.b3d.isEnabled() and m.paleta.ayuda3d.text() == motivo == m.paleta.b3d.toolTip()
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    m.paleta.puntos3d.setText("0, 0, 0; 10, 0, 0")          # Intro en el campo con el botón en gris: avisa, no agrega
+    QTest.keyClick(m.paleta.puntos3d, Qt.Key_Return)
+    assert not _curvas3d(m) and m.paleta.puntos3d.styleSheet()
+    _herramienta3d(m, "linea")
+    assert m.paleta.b3d.isEnabled() and "Dibujá" in m.paleta.ayuda3d.text()
+
+
+@pytest.mark.parametrize("unidad,escrito,mm", [
+    ("mm", "10,5", 10.5), ("mm", "10 mm", 10), ("mm", "-20", -20), ("mm", "ancho / 2", 20),
+    ("in", "2", 50.8), ("in", "10 mm", 10)])
+def test_h25_el_largo_acepta_coma_unidades_y_parametros(ventana, unidad, escrito, mm):
+    ventana.doc.fijar_unidades(longitud=unidad)
+    try:
+        ventana.doc.parametros.agregar("ancho", "40 mm")
+        m, _it = _boceto3d(ventana, "linea")
+        assert m.paleta.largo3d.placeholderText() == f"{unidad}, con signo"
+        _agregar(m, "0,0,0", escrito, "x")
+        (c,) = _curvas3d(m)
+        a, b = _puntos3d(m, c)
+        assert b[0] - a[0] == pytest.approx(mm, abs=1e-6)
+    finally:
+        ventana.doc.fijar_unidades(longitud="mm")
+
+
+def test_h25_un_largo_que_no_se_entiende_no_habla_del_signo(ventana):
+    m, _it = _boceto3d(ventana, "linea")
+    _agregar(m, "0,0,0", "nada", "x")
+    assert not _curvas3d(m) and m.paleta.largo3d.styleSheet()
+    _agregar(m, "0,0,0", "", "x")
+    assert not _curvas3d(m) and m.paleta.largo3d.styleSheet()
