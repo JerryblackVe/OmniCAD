@@ -3591,7 +3591,8 @@ class VentanaPrincipal(QMainWindow):
             nombre = {o.id: o.nombre for o in self.doc.operaciones}.get(ident, b.nombre)     # B-273: el vigente
             self.mensaje(f"{nombre}: {len(b.perfiles)} perfil(es) cerrado(s). Doble clic para editarlo; clic lento o F2 para renombrarlo.", 8000)
 
-    def _intentar(self, funcion):
+    def _intentar(self, funcion, al_rechazar=None):
+        """Hace `funcion`; si el documento no la toma avisa (o le pasa el motivo a `al_rechazar`) y devuelve False."""
         try:
             funcion()
             return True
@@ -3604,7 +3605,9 @@ class VentanaPrincipal(QMainWindow):
                 return False
             from ..registro_uso.ganchos import error
             error(e, origen="ui")
-            if self.panel is not None:      # B-503 (regla 14): con un comando abierto, un renglón en su panel, sin cuadro
+            if al_rechazar is not None:
+                al_rechazar(str(e))
+            elif self.panel is not None:    # B-503 (regla 14): con un comando abierto, un renglón en su panel, sin cuadro
                 self.panel._mostrar(str(e), tipo="error")
             else:
                 QMessageBox.warning(self, NOMBRE_APP, str(e))
@@ -3729,13 +3732,14 @@ class VentanaPrincipal(QMainWindow):
         if self.ocultos != ocultos:
             self._refrescar_visibilidad()
 
-    def _cambio_aparte(self, funcion, al_terminar=None, mallas_previa=None, al_fallar=None):
+    def _cambio_aparte(self, funcion, al_terminar=None, mallas_previa=None, al_fallar=None, al_rechazar=None):
         """FL-3b: hace `funcion` (Aceptar, editar, deshacer, rehacer) como `_intentar`. Si su cálculo va al proceso aparte,
         lo hace en otro hilo con una barra y Cancelar abajo (P-173: la cámara se mueve, el documento no se toca); Cancelar
         o Esc dejan el documento como estaba. Al terminar repite `funcion` (o llama a `al_terminar`), que adopta lo
         calculado. Devuelve None mientras el cálculo sigue.
         `mallas_previa` ({id de cuerpo: (v, n, seg)}): las de la previa de esta misma operación, ya hechas.
-        `al_fallar`: se llama si el cálculo aparte se cancela o falla (el documento quedó como estaba)."""
+        `al_fallar`: se llama si el cálculo aparte se cancela o falla (el documento quedó como estaba).
+        `al_rechazar`: ver `_intentar`."""
         doc = self.doc
         # B-897: lo ya calculado aparte en esta acción; al repetir, el cambio siguiente también se difiere (dentro de una
         # transacción: `_solicitar_calculo`), con un tope por si lo calculado no coincide nunca
@@ -3745,7 +3749,7 @@ class VentanaPrincipal(QMainWindow):
         avisos, antes, pendiente, hecho = bool(previos) and not doc.diferir_avisos, doc.estado_final, None, None
         doc.diferir_avisos = doc.diferir_avisos or avisos
         try:
-            hecho = self._intentar(funcion)
+            hecho = self._intentar(funcion, al_rechazar)
         except CalculoDiferido as d:
             pendiente = d
         else:
@@ -3815,9 +3819,11 @@ class VentanaPrincipal(QMainWindow):
             if "error" in resultado:
                 def fallar():
                     raise resultado["error"]
-                self._intentar(fallar)
-                if al_fallar is not None:
-                    al_fallar()
+                try:
+                    self._intentar(fallar, al_rechazar)
+                finally:
+                    if al_fallar is not None:
+                        al_fallar()
                 return
             self._mallas_aparte = {**mallas_previas, **resultado["mallas"]}
             self.visor.precargar(self._mallas_aparte)
@@ -4123,9 +4129,10 @@ class VentanaPrincipal(QMainWindow):
             n += 1
         return f"{base}{n}"
 
-    def _iniciar_boceto(self, boceto, plano, datos, indice=None):
+    def _iniciar_boceto(self, boceto, plano, datos, indice=None, mirar=None):
         self._indice_boceto = indice
-        self.modo_boceto.iniciar(boceto, plano, datos, mirar=self.prefs["general/auto_mirar_boceto"])
+        self.modo_boceto.iniciar(boceto, plano, datos,
+                                 mirar=self.prefs["general/auto_mirar_boceto"] if mirar is None else mirar)
         self.modo_boceto.set_forzar(self.prefs["vista/forzar_rejilla"])
         self._refrescar_visibilidad()
         self._actualizar_deshacer()
@@ -4160,26 +4167,49 @@ class VentanaPrincipal(QMainWindow):
                           marco=datos["marco"], cara=datos.get("cara"), ancla=datos.get("ancla"), boceto=boceto) if op is None
                  else OpBoceto(op.id, op.nombre, op.suprimida, boceto=boceto, **op.p))
         cambiar = (lambda: self._agregar(nueva)) if op is None else (lambda: self._reemplazar(nueva))
-        cambio = []
+        reabrir, motivo = self.modo_boceto.reabrir, []
+
+        def volver():            # H1: el documento no lo tomó: se vuelve al editor con todo como estaba
+            if reabrir():
+                self._avisar_rechazo(motivo[0] if motivo else "Cálculo cancelado: no se guardó el boceto.")
+
+        def intentar():
+            # B-880: el cálculo aparte y su rearmado en otro hilo, como Aceptar de un comando (trababa la ventana 2,35 s)
+            if self._cambio_aparte(cambiar, al_terminar=intentar, al_fallar=volver, al_rechazar=motivo.append) is False:
+                volver()
+
+        def en_un_paso():
+            with sesion.transaccion():    # los parámetros y el boceto: un solo deshacer
+                sesion.tolerar_errores = True
+                for t in textos:
+                    ligar_parametro_texto(self.doc, t, t.texto)
+                sincronizar_alturas_texto(self.doc, boceto)
+                cambiar()
+                if op is not None:
+                    soltar_parametros_texto(self.doc, antes, boceto)
+
+        cambio, completo = [], False
         self.doc.suscribir(oyente := lambda: cambio.append(True))
         try:
             if not (textos or sueltos):
-                # B-880: el cálculo aparte y su rearmado en otro hilo, como Aceptar de un comando (trababa la ventana 2,35 s)
-                self._cambio_aparte(cambiar)
-            else:
-                with sesion.transaccion():    # los parámetros y el boceto: un solo deshacer
-                    sesion.tolerar_errores = True
-                    for t in textos:
-                        ligar_parametro_texto(self.doc, t, t.texto)
-                    sincronizar_alturas_texto(self.doc, boceto)
-                    cambiar()
-                    if op is not None:
-                        soltar_parametros_texto(self.doc, antes, boceto)
+                intentar()
+            elif not self._intentar(en_un_paso, al_rechazar=motivo.append):
+                volver()
+            completo = True
         finally:
             self.doc.desuscribir(oyente)
+            if not completo:     # falla inesperada: la informa Qt, pero lo dibujado no se pierde
+                motivo.append("No se guardó el boceto: falla inesperada.")
+                volver()
         if not cambio:          # P-124: si el documento avisó, `_actualizar` ya redibujó con el estado nuevo
             self._refrescar_visibilidad()
 
+
+    def _avisar_rechazo(self, motivo):
+        """H1: por qué no se guardó el boceto, en un renglón; entero en «Más información»."""
+        self.modo_boceto.rechazo = motivo
+        corto = motivo if len(motivo) <= 60 else motivo[:59].rstrip() + "…"
+        self.aviso_flotante(corto, "error", f"{motivo}\n\nEl boceto sigue abierto, con todo como estaba.")
 
     def crear_primitiva(self, forma):
         """Prisma rectangular, cilindro, esfera o toroide: abre su comando con panel (`comandos/primitivas.py`)."""

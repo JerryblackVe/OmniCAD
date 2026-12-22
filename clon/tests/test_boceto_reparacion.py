@@ -1,0 +1,208 @@
+# -*- coding: utf-8 -*-
+"""Reparación de Boceto (auditoría de diciembre de 2026, H1, H13, H14 y H15): rechazo al terminar y cotas que citan a otras.
+
+Los números H son los de `docs/auditorias/reparacion_boceto_2026-12.md`. El boceto de base es el del reporte: un lado
+acotado `d1 = 40` y otro acotado `d1/2`."""
+import pytest
+
+from omnicad import api
+from omnicad.nucleo import geometria as g
+from omnicad.restricciones import Boceto
+from omnicad.timeline.documento import Documento, ErrorDocumento
+
+PLANO = g.Plano("XY")
+
+
+@pytest.fixture(scope="module")
+def app_qt():
+    from PySide6.QtWidgets import QApplication
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def ventana(app_qt, tmp_path, monkeypatch):
+    from PySide6.QtCore import QSettings
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QMessageBox
+
+    from omnicad.ui.preferencias import Preferencias
+    from omnicad.ui.ventana import VentanaPrincipal
+    v = VentanaPrincipal(prefs=Preferencias(QSettings(str(tmp_path / "prefs.ini"), QSettings.IniFormat)))
+    v.resize(1000, 700)
+    v.show()
+    QTest.qWait(1)
+    v.cuadros = []          # un cuadro modal colgaría la prueba: se anota y se sigue
+    monkeypatch.setattr(QMessageBox, "warning", lambda _p, _t, texto, *a: v.cuadros.append(texto))
+    v.set_documento(Documento())
+    yield v
+    if v.modo_boceto.activo:
+        v.modo_boceto.cancelar()
+    v.doc.modificado = False
+    v.close()
+    v.deleteLater()
+    app_qt.processEvents()
+
+
+def _acotar(lz, curva, texto):
+    """Cota nueva como la del usuario: se abre la caja, se escribe y Enter. Devuelve su id."""
+    from PySide6.QtCore import QPointF
+    antes = set(lz.b.cotas)
+    lz._abrir_cota("distancia", [curva], QPointF(300 + 40 * len(antes), 200))
+    lz.entrada.aceptado.emit([texto])
+    (nueva,) = set(lz.b.cotas) - antes
+    return nueva
+
+
+def _editar(lz, cota, texto):
+    from PySide6.QtCore import QPointF
+    lz.editar_cota(cota, QPointF(300, 200))
+    lz.entrada.aceptado.emit([texto])
+
+
+def _empezar(v):
+    """Boceto nuevo con dos lados en L, `d1 = 40` y `d2 = d1/2`."""
+    b = Boceto()
+    abajo = b.agregar_linea((0, 0), (40, 0))
+    costado = b.agregar_linea((40, 0), (40, 20))
+    b.agregar_restriccion("horizontal", [abajo])
+    b.agregar_restriccion("vertical", [costado])
+    v._iniciar_boceto(b, PLANO, {"op": None, "plano": "XY", "marco": None})
+    lz = v.modo_boceto.lienzo
+    d1 = _acotar(lz, abajo, "d1=40")
+    d2 = _acotar(lz, costado, "d2=d1/2")
+    return lz, abajo, costado, d1, d2
+
+
+def _reabrir(v):
+    """Termina el boceto y lo vuelve a abrir desde el timeline."""
+    assert v.modo_boceto.terminar() is True
+    (op,) = [o for o in v.doc.operaciones if o.TIPO == "boceto"]
+    v.editar_operacion(op.id)
+    return v.modo_boceto.lienzo, op.id
+
+
+def _largo(b, curva):
+    (x0, y0), (x1, y1) = b.coords(b.curvas[curva].p1), b.coords(b.curvas[curva].p2)
+    return ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5
+
+
+def _foto(doc):
+    """Lo que un rechazo no puede tocar (el contador de ids sí avanza: el paso pidió uno)."""
+    return {k: x for k, x in doc.a_dict().items() if k != "contador"}, len(doc._deshacer)
+
+
+def _guardado(v):
+    (op,) = [o for o in v.doc.operaciones if o.TIPO == "boceto"]
+    return op.boceto
+
+
+# ------------------------------------------------------------ H1: el documento rechaza el boceto
+def _circular(lz, d1):
+    _editar(lz, d1, "d2")          # d1 = d2 y d2 = d1/2
+
+
+@pytest.mark.parametrize("reabierto", [False, True])
+def test_h1_cita_circular_el_editor_sigue_con_todo(ventana, reabierto):
+    v = ventana
+    lz, abajo, costado, d1, d2 = _empezar(v)
+    if reabierto:
+        lz, _ = _reabrir(v)
+    lz.aplicar_cambio(lambda: lz.b.agregar_circulo((20, 10), 4))
+    _circular(lz, d1)
+    antes = lz.b.a_dict()
+    pasos = _foto(v.doc)
+    assert v.modo_boceto.terminar() is False
+    assert v.modo_boceto.activo and v.modo_boceto.lienzo.b.a_dict() == antes      # curvas y cotas intactas
+    assert _foto(v.doc) == pasos                                                    # el documento, sin tocar
+    toast = v.area.toast
+    assert toast.isVisible() and "circular" in toast.texto.text().lower() and len(toast.texto.text()) <= 60
+    assert not v.cuadros
+    lz = v.modo_boceto.lienzo
+    lz.deshacer()                                                                   # el Deshacer del boceto sigue
+    assert lz.b.cotas[d1].expresion == "40"
+    assert v.modo_boceto.terminar() is True and not v.modo_boceto.activo
+    assert sorted(k.expresion for k in _guardado(v).cotas.values()) == ["40", "d1/2"]
+    assert len(_guardado(v).curvas) == len(antes["curvas"])
+
+
+def test_h1_cancelar_despues_del_rechazo_no_toca_el_documento(ventana):
+    v = ventana
+    lz, *_, d1, _d2 = _empezar(v)
+    lz, _ = _reabrir(v)
+    pasos = _foto(v.doc)
+    _circular(lz, d1)
+    assert v.modo_boceto.terminar() is False
+    v.modo_boceto.cancelar()
+    assert not v.modo_boceto.activo and _foto(v.doc) == pasos
+
+
+def _rechazar(monkeypatch, v, que="agregar", error=None):
+    def falla(*a, **k):
+        raise error or ErrorDocumento("No entra.")
+    monkeypatch.setattr(v.doc, que, falla)
+
+
+@pytest.mark.parametrize("error", [ErrorDocumento("No entra."), RuntimeError("falla rara")])
+def test_h1_cualquier_causa_de_rechazo(ventana, monkeypatch, error):
+    v = ventana
+    lz, *_ = _empezar(v)
+    antes = lz.b.a_dict()
+    _rechazar(monkeypatch, v, error=error)       # la falla inesperada la informa Qt; el boceto tampoco se pierde
+    assert v.modo_boceto.terminar() is False
+    assert v.modo_boceto.activo and v.modo_boceto.lienzo.b.a_dict() == antes
+
+
+def test_h1_rechazo_en_el_camino_con_textos(ventana, monkeypatch):
+    """Con textos el boceto entra por una transacción (otro camino, que antes ni avisaba)."""
+    v = ventana
+    lz, *_ = _empezar(v)
+    lz.aplicar_cambio(lambda: lz.b.agregar_texto((5, 5), "AB", 4.0))
+    antes = lz.b.a_dict()
+    _rechazar(monkeypatch, v)
+    assert v.modo_boceto.terminar() is False
+    assert v.modo_boceto.activo and v.modo_boceto.lienzo.b.a_dict() == antes
+    assert v.doc.operaciones == []
+
+
+def test_h1_rechazado_no_deja_seguir_al_que_lo_pidio(ventana, monkeypatch):
+    from omnicad.ui import acciones_navegador
+    v = ventana
+    _empezar(v)
+    _, op = _reabrir(v)
+    _circular(v.modo_boceto.lienzo, next(iter(v.modo_boceto.lienzo.b.cotas)))
+    assert v._salir_de_boceto() is False        # otro comando, otra pestaña o cerrar la ventana no avanzan
+    with pytest.raises(api.ErrorAPI, match="circular"):
+        acciones_navegador.vista_boceto(v, op, "finish")
+    assert v.modo_boceto.activo
+
+
+@pytest.mark.parametrize("cancelar", [False, True])
+def test_h1_rechazo_o_esc_en_el_calculo_aparte(ventana, monkeypatch, cancelar):
+    """Con un documento pesado el rechazo llega después, desde otro hilo: el editor vuelve igual."""
+    import time
+
+    from PySide6.QtTest import QTest
+
+    from omnicad.timeline.documento import CalculoDiferido
+    v = ventana
+    lz, *_ = _empezar(v)
+    antes = lz.b.a_dict()
+
+    def diferir(*a, **k):
+        raise CalculoDiferido("prueba", {})
+
+    def calcular(*a):
+        if cancelar:
+            v._espera.cancelado = True        # Esc en plena espera
+            time.sleep(0.2)
+        raise ErrorDocumento("No entra.")
+    monkeypatch.setattr(v.doc, "agregar", diferir)
+    monkeypatch.setattr(v.doc, "calcular_aparte", calcular)
+    monkeypatch.setattr("omnicad.nucleo.aislado.cerrar_trabajador", lambda **k: None)
+    v.modo_boceto.terminar()
+    for _ in range(200):
+        if v.modo_boceto.activo:
+            break
+        QTest.qWait(20)
+    assert v.modo_boceto.activo and v.modo_boceto.lienzo.b.a_dict() == antes
+    assert ("Cálculo cancelado" if cancelar else "No entra.") in v.area.toast.texto.text()

@@ -360,9 +360,12 @@ def vista_boceto(v, clave, accion, visible=None):
         if r is not None and not r.ok:         # la ventana preguntaría «¿Terminar igual?»: un agente no contesta diálogos
             raise error("OPERATION_FAILED", "El boceto tiene restricciones en conflicto: resolvelas antes de terminarlo.")
         if accion == "finish":
-            mb.terminar()
+            terminado, agregado = mb.terminar(), None
         else:
-            _terminado, agregado = mb.terminar_con_autorestringir()
+            terminado, agregado = mb.terminar_con_autorestringir()
+        if not terminado:
+            raise error("OPERATION_FAILED", f"No se guardó el boceto, sigue abierto: {mb.rechazo}")
+        if agregado is not None:
             return {"sketch": clave, "action": accion, "added": [s.descripcion for s in agregado]}
     elif accion in CAPAS_BOCETO:
         mb = v.modo_boceto
