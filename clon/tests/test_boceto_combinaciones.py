@@ -460,7 +460,7 @@ def test_limite_chaflan(distancia, esperado):
     pytest.param(0, 10, "error", id="cero"),
     pytest.param(-3, 10, "valido", id="negativo"),
     pytest.param(1e7, 10, "error", id="enorme"),
-    pytest.param(1e-7, 10, "valido", id="diminuto"),
+    pytest.param(1e-7, 10, "error", id="diminuto"),          # H125: la copia quedaba encima de la original
     pytest.param("d * 2", 10, "valido", id="expresion"),
     pytest.param("", 10, "error", id="texto_vacio"),
     pytest.param(3, 2, "error", id="arco_radio_2_desfase_interior_3"),

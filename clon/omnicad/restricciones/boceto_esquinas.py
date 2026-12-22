@@ -124,7 +124,7 @@ class _Esquinas:
         paralelas = False
         if tipos == ("linea", "linea"):
             d1, d2 = self._direccion(c1), self._direccion(c2)
-            paralelas = abs(d1[0] * d2[1] - d1[1] * d2[0]) < 1e-12
+            paralelas = abs(d1[0] * d2[1] - d1[1] * d2[0]) < 1e-6   # H98: el mismo corte que «no forman esquina»
         if paralelas:
             F, pt1, pt2, radio = self._empalme_paralelas(c1, c2, pick1, pick2)
             expresion = None       # el radio lo determina la separación, no la expresión pedida

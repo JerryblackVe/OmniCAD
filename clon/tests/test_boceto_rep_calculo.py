@@ -13,6 +13,7 @@ import pytest
 from omnicad import api, nativo
 from omnicad.nucleo import geometria as geo
 from omnicad.restricciones import Boceto, auto_restringir, boceto3d, objetos, resolver, solver
+from omnicad.restricciones.boceto_geometria import dominio, evaluar_primitiva, mas_cercano
 from omnicad.restricciones.solver import grados_de_libertad, restricciones_redundantes
 from omnicad.restricciones.boceto import ErrorBoceto, Linea, Texto, intersecciones
 
@@ -864,7 +865,7 @@ def test_h76_archivo_con_una_curva_sin_su_punto():
     datos["puntos"].pop(0)
     leido = Boceto.desde_dict(datos)
     assert list(leido.curvas) == [otra]
-    assert leido.tomar_avisos() == ["Curvas sin punto en el archivo, descartadas: 1."]
+    assert leido.tomar_avisos() == ["Archivo dañado, curvas quitadas: 1. Redibujalas."]
     assert resolver(leido, {}).ok and len(leido.geometria()) == 1
 
 
@@ -896,3 +897,242 @@ def test_h78_demasiadas_isoparametricas_se_rechazan_enseguida(pedido):
     with pytest.raises(geo.ErrorGeometria, match="tope"):
         curvas3d.isoparametricas(cara, (0, 5, 5), "u", "distributed", **pedido)
     assert time.perf_counter() - inicio < 0.5
+
+
+# ------------------------------------------------------------ H98: paralelas con el error de redondeo del solver
+@pytest.mark.parametrize("subida", [1e-10, 1e-7])
+def test_h98_paralelas_casi_exactas_admiten_el_empalme(subida):
+    b = Boceto()
+    a = b.agregar_linea((0, 0), (40, 0))
+    c = b.agregar_linea((0, 10), (40, 10 + subida))
+    assert b.radio(b.empalme(a, c, 3)) == pytest.approx(5, abs=1e-6)
+
+
+# ------------------------------------------------------------ H99: Limpiar no iguala splines de distinta forma
+_H99_PUNTOS = [(0, 0), (10, 20), (20, 20), (30, 0)]
+
+
+@pytest.mark.parametrize("otra", [dict(modo="control", pesos=[1, 8, 8, 1]), dict(modo="ajuste", cerrada=True),
+                                  dict(modo="control", pesos=[1, 1, 1, 1], nudos=[0, 0, 0, 0, 1, 1, 1, 1])])
+def test_h99_limpiar_conserva_splines_de_distinta_forma(otra):
+    b = Boceto()
+    b.agregar_spline(_H99_PUNTOS, modo=otra["modo"], pesos=[1, 2, 2, 1] if "pesos" in otra else None)
+    b.agregar_spline(_H99_PUNTOS, **otra)
+    assert b.limpiar(0.01, huecos=False)["duplicadas"] == 0 and len(b.curvas) == 2
+
+
+@pytest.mark.parametrize("pesos, al_reves", [(None, False), (None, True), ([2, 4, 6, 8], False), ([2, 4, 6, 8], True)])
+def test_h99_limpiar_sigue_borrando_la_spline_repetida(pesos, al_reves):
+    b = Boceto()
+    modo, puntos = "control" if pesos else "ajuste", _H99_PUNTOS
+    b.agregar_spline(puntos, modo=modo, pesos=pesos)
+    if al_reves:
+        puntos, pesos = puntos[::-1], pesos and pesos[::-1]
+    b.agregar_spline(puntos, modo=modo, pesos=pesos and [w / 2 for w in pesos])     # escalar los pesos no la cambia
+    assert b.limpiar(0.01, huecos=False)["duplicadas"] == 1
+
+
+# ------------------------------------------------------------ H100: la cuerda de un arco no puede ser tangente
+@pytest.mark.parametrize("union", ["mismos puntos", "coincidente con la punta", "coincidente con el arco"])
+def test_h100_la_cuerda_de_un_arco_no_admite_tangente(union):
+    b = Boceto()
+    centro, ini, fin = (b.agregar_punto(*q) for q in ((0, 0), (10, 0), (0, 10)))
+    arco = b.agregar_arco_centro(centro, ini, fin)
+    otro = fin
+    if union != "mismos puntos":
+        otro = b.agregar_punto(0, 10)
+        b.agregar_restriccion("coincidente", [otro, fin if union == "coincidente con la punta" else arco])
+    linea = b.agregar_linea(ini, otro)
+    with pytest.raises(ErrorBoceto, match="soltá un extremo"):
+        b.agregar_restriccion("tangente", [linea, arco])
+    libre = b.agregar_linea(ini, b.agregar_punto(10, 10))       # con un solo extremo en el arco sí
+    assert b.agregar_restriccion("tangente", [libre, arco])
+
+
+# ------------------------------------------------------------ H102: partir un arco no agrega un Igual de más
+@pytest.mark.parametrize("cortes, piezas", [([0], 2), ([-5, 5], 3)])
+def test_h102_partir_un_arco_no_agrega_restricciones_que_sobran(cortes, piezas):
+    b = Boceto()
+    centro, ini, fin = (b.agregar_punto(*q) for q in ((0, 0), (10, 0), (-10, 0)))
+    arco = b.agregar_arco_centro(centro, ini, fin)
+    for x in cortes:
+        b.agregar_linea((x, -2), (x, 20))
+    ids = b.partir(arco, (0.1, 10))
+    assert len(ids) == piezas and not restricciones_redundantes(b, {})
+    cota = b.agregar_cota("radio", [ids[0]], "12")
+    assert resolver(b, {cota: 12.0}).ok
+    assert [b.radio(k) for k in ids] == pytest.approx([12] * piezas, abs=1e-6)
+
+
+# ------------------------------------------------------------ H118: una elipse fija sigue por la vía Rust
+def test_h118_una_elipse_fija_no_pierde_la_via_rust():
+    if not hasattr(nativo.disponible(), "CintaBoceto"):
+        pytest.skip("sin el módulo de Rust")
+    b = Boceto()
+    elipse = b.agregar_elipse(b.agregar_punto(0, 0), b.agregar_punto(20, 0), 8)
+    b.agregar_restriccion("coincidente", [b.agregar_punto(0, 9), elipse])
+    b.agregar_restriccion("fijo", [elipse])
+    assert solver._Sistema(b, {})._cinta is not None
+
+
+# ------------------------------------------------------------ H125: un desfase casi 0 no crea una curva encima
+@pytest.mark.parametrize("distancia", [1e-5, -1e-5])
+@pytest.mark.parametrize("figura", ["circulo", "rectangulo", "elipse"])
+def test_h125_un_desfase_casi_cero_se_rechaza(figura, distancia):
+    b = Boceto()
+    if figura == "circulo":
+        curva = b.agregar_circulo(b.agregar_punto(0, 0), 10)
+    elif figura == "elipse":
+        curva = b.agregar_elipse(b.agregar_punto(0, 0), b.agregar_punto(20, 0), 8)
+    else:
+        curva = b.agregar_rectangulo((0, 0), (40, 20))[0]
+    antes = len(b.curvas)
+    with pytest.raises(ErrorBoceto, match="muy chico"):
+        b.desfasar(curva, distancia)
+    assert len(b.curvas) == antes
+    assert b.desfasar(curva, 0.01)[0]        # uno chico pero real sigue saliendo
+
+
+def test_h76_el_boceto_del_proyecto_avisa_la_curva_descartada():
+    s = _c5_boceto()
+    _c5(s, "draw_line", start_x=0, start_y=0, end_x=10, end_y=0)
+    _c5(s, "draw_line", start_x=20, start_y=5, end_x=30, end_y=5)
+    from omnicad.api.herramientas_boceto import op_boceto
+    op = op_boceto(s, "S")
+    datos = op.boceto.a_dict()
+    datos["puntos"].pop(0)
+    op.boceto = Boceto.desde_dict(datos)          # como al abrir el archivo
+    s.doc.recalcular()
+    assert any(str(r.mensaje) == f"{op.nombre}: Archivo dañado, curvas quitadas: 1. Redibujalas." for r in s.doc.resultados)
+
+
+# ------------------------------------------------------------ Desfase de un objeto vectorial movido (familia de B-1680)
+_MADRES = {"spline": ("draw_spline", {"points": [[10, 0], [30, 15], [50, -5], [70, 5]]}),
+           "rectangulo": ("draw_rectangle", {"x1": 10, "y1": 5, "x2": 50, "y2": 25}),
+           "circulo": ("draw_circle", {"radius": 8, "center_x": 5, "center_y": 5}),
+           "linea": ("draw_line", {"start_x": 10, "start_y": 5, "end_x": 40, "end_y": 5})}
+
+
+def _objeto_movido(madre, transformacion):
+    s = _c5_boceto()
+    nombre, args = _MADRES[madre]
+    _c5(s, nombre, **args)
+    ids = list(_c5_resuelto(s).curvas)
+    _c5(s, "create_vector_object", entities=ids)
+    _c5(s, "transform_sketch", entities=ids, **transformacion)
+    return s, ids
+
+
+def _al_medio(b, cid):
+    prim = b.primitivas(cid)[0]
+    t0, t1, _ = dominio(prim)
+    return evaluar_primitiva(prim, (t0 + t1) / 2)[0]
+
+
+@pytest.mark.parametrize("transformacion", [{"dy": 40}, {"angle": 90}, {"scale": 2}, {"mirror": "horizontal"}])
+@pytest.mark.parametrize("madre", list(_MADRES))
+def test_desfasar_un_objeto_movido_deja_la_copia_junto_a_la_madre(madre, transformacion):
+    s, ids = _objeto_movido(madre, transformacion)
+    _c5(s, "offset_sketch_curves", entity=ids[0], distance=4.5)
+    b = _c5_resuelto(s)
+    nuevas = [i for i in b.curvas if i not in ids]
+    assert nuevas
+    for n in nuevas:
+        q = _al_medio(b, n)
+        assert min(mas_cercano(b.primitivas(i)[0], q)[1] for i in ids) == pytest.approx(4.5, abs=0.05)
+    if madre == "linea":          # sin punto de lado, una abierta va a la izquierda de su recorrido, también espejada
+        (a, c), q = b.primitivas(ids[0])[0][2:4], _al_medio(b, nuevas[0])
+        assert (c[0] - a[0]) * (q[1] - a[1]) - (c[1] - a[1]) * (q[0] - a[0]) > 0
+
+
+def test_desfasar_un_objeto_movido_usa_el_lado_elegido_y_la_copia_lo_sigue():
+    s, ids = _objeto_movido("circulo", {"dy": 40})
+    _c5(s, "offset_sketch_curves", entity=ids[0], distance=3, side_x=5, side_y=45)       # adentro, donde se ve
+    b = _c5_resuelto(s)
+    copia, = [i for i in b.curvas if i not in ids]
+    assert b.radio(copia) == pytest.approx(5)
+    _c5(s, "transform_sketch", entities=ids + [copia], dy=10)          # la copia es parte del objeto
+    b = _c5_resuelto(s)
+    assert objetos.caja(b, [copia]) == pytest.approx((0, 50, 10, 60), abs=1e-6)
+
+
+def test_desfasar_un_objeto_estirado_distinto_en_x_e_y_se_rechaza():
+    b = Boceto()
+    circulo = b.agregar_circulo(b.agregar_punto(0, 0), 10)
+    oid = objetos.crear(b, [circulo])
+    b.objetos[oid]["matriz"] = [[2, 0, 0], [0, 1, 0], [0, 0, 1]]
+    objetos.invalidar(b)
+    with pytest.raises(ErrorBoceto, match="Escala"):
+        b.desfasar(circulo, 3)
+    assert list(b.curvas) == [circulo]
+
+
+# ------------------------------------------------------------ H129 y H130: quitar al empalmar o cortar no es en silencio
+@pytest.mark.parametrize("comando", ["sketch_fillet", "trim_sketch_curve", "split_sketch_curve"])
+def test_h129_la_api_informa_lo_que_se_quita_al_empalmar_o_cortar(comando):
+    s = _c5_boceto()
+    if comando == "sketch_fillet":
+        linea, = _c5(s, "draw_line", start_x=10, start_y=5, end_x=50, end_y=5)["result"]["entities"]
+        antes = set(_c5_resuelto(s).curvas)
+        _c5(s, "draw_arc", center_x=10, center_y=25, start_x=10, start_y=5, sweep_angle=-180)
+        b = _c5_resuelto(s)
+        arco, = set(b.curvas) - antes
+        _c5(s, "add_constraint", sketch="S", type="coincident",
+            entities=[b.curvas[linea["id"]].p1, min(b.curvas[arco].extremos(), key=lambda p: b.coords(p)[1])])
+        _c5(s, "add_dimension", sketch="S", type="horizontal", entities=[linea["id"]], value=40)
+        r = _c5(s, comando, entity1=linea["id"], entity2=arco, radius=3)["result"]
+        assert r["dimensions_deleted"]
+    else:
+        ids = [_c5(s, "draw_line", start_x=x0, start_y=y0, end_x=x1, end_y=y1)["result"]["entities"][0]["id"]
+               for x0, y0, x1, y1 in ((1, 1, 41, 1), (1, 11, 41, 11), (21, -4, 21, 6))]
+        _c5(s, "add_constraint", sketch="S", type="equal", entities=ids[:2])
+        args = ({"entity": ids[0], "x": 31, "y": 1} if comando == "trim_sketch_curve"
+                else {"curve": ids[0], "point": [31, 1]})
+        r = _c5(s, comando, **args)["result"]
+    assert r["constraints_deleted"]
+
+
+@pytest.mark.parametrize("tipo", ["linea", "circulo", "arco", "elipse", "arco_elipse", "spline", "conica"])
+def test_h130_toda_curva_admite_la_union_del_punto_de_corte(tipo):
+    b = Boceto()
+    if tipo == "linea":
+        k = b.agregar_linea((0, 0), (10, 0))
+    elif tipo == "circulo":
+        k = b.agregar_circulo(b.agregar_punto(0, 0), 5)
+    elif tipo == "arco":
+        k = b.agregar_arco_centro((0, 0), (5, 0), (0, 5))
+    elif tipo in ("elipse", "arco_elipse"):
+        k = b.agregar_elipse(b.agregar_punto(0, 0), b.agregar_punto(9, 0), 4)
+        if tipo == "arco_elipse":
+            b.agregar_linea((0, -9), (0, 9))
+            k = b.partir(k, (9, 0))[0]
+    elif tipo == "spline":
+        k = b.agregar_spline([(0, 0), (5, 5), (10, 0)])
+    else:
+        k = b.agregar_conica((0, 0), (10, 0), (5, 8))
+    assert b.tipo_de(k) == tipo and b.agregar_restriccion("coincidente", [b.agregar_punto(1, 1), k])
+
+
+def test_desfasar_un_objeto_sin_mover_y_moverlo_despues_se_lleva_la_copia():
+    s = _c5_boceto()
+    _c5(s, "draw_circle", radius=8, center_x=5, center_y=5)
+    ids = list(_c5_resuelto(s).curvas)
+    _c5(s, "create_vector_object", entities=ids)
+    _c5(s, "offset_sketch_curves", entity=ids[0], distance=3)
+    todas = list(_c5_resuelto(s).curvas)
+    _c5(s, "transform_sketch", entities=todas, dy=40)
+    b = _c5_resuelto(s)
+    assert objetos.caja(b, todas[1:]) == pytest.approx((-6, 34, 16, 56), abs=1e-6)
+
+
+@pytest.mark.parametrize("clave, valor", [("bloqueado", True), ("clase", "texto")])
+def test_la_copia_no_entra_a_un_objeto_bloqueado_ni_de_texto(clave, valor):
+    b = Boceto()
+    circulo = b.agregar_circulo(b.agregar_punto(0, 0), 10)
+    oid = objetos.crear(b, [circulo])
+    b.objetos[oid][clave] = valor
+    assert b.desfasar(circulo, 3)[0] and b.objetos[oid]["entidades"] == [circulo]
+    b.objetos[oid]["matriz"] = [[1, 0, 0], [0, 1, 40], [0, 0, 1]]        # movido: suelta quedaría en otro lugar
+    objetos.invalidar(b)
+    with pytest.raises(ErrorBoceto, match="Desbloqueá el objeto"):
+        b.desfasar(circulo, 3)
