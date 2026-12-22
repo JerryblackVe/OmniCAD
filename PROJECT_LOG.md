@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-22 · Integración tanda 3 (PC).** 5 ramas en main. Deshecho el `cinta.py` de TARJETAS-2 (partía títulos; b423 y b533 en rojo): B-1416 Parcial. B-1462: `por_fila` se valida también sin `iconos`. Mensajes de B-1401/B-1410 a 1 renglón. Altas B-1463 a B-1466.
 - **2026-12-22 · CONSTRUIR-1.** Tortura de Construir/Inspeccionar/Ensamblar: API 0 fallas con valores raros; B-1460 cerrado (Radio mínimo con radio enorme desbordaba el deslizador; test_b1460); alta B-1461; prueba_ui construir/ensamblar/inspeccionar al día (menú de grupo, Activar).
 - **2026-12-22 · TARJETAS-2.** B-1422 cerrada: 3 combos más sin rueda (`_ComboSinRueda`). B-1416 sigue Parcial: títulos de cinta a 1000 px entran a 120 % y a 150 % salvo MALLA/PLÁSTICO (no caben). Causa: el título entero engrosaba el grupo al medir. `tests/test_tarjetas1.py`.
 - **2026-12-22 · BOCETOS-4.** B-1377: la previa del mouse también va en rojo y avisa; B-1423: el relleno va sobre la cara y recortado a ella; B-1420: «Alineado» gana al asa de la tríada; B-1421: era prueba vieja (Tab). Tests: test_p76_f2_interfaz, test_boceto_fase9_3d_ui.
@@ -3191,6 +3192,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - [2026-11-14] En Windows, nunca dejar un ReadFile síncrono esperando sobre stdin en un hilo: traba la carga de cualquier DLL en otro hilo (scipy/OpenBLAS). Mirar con PeekNamedPipe y leer solo lo que llegó. · Evidencia: `evidencias/reportes_pc/2026-11-13_b418_diagnostico2/` (pila.txt), `aislado._lineas_sin_bloquear`.
 - [2026-11-13] Toda espera que bloquea teclado y mouse lleva su salida (Esc o Cancelar) y su prueba: sin ella, un proceso aparte que no contesta deja la ventana tomada y se pierde el trabajo. · Evidencia: E11 tanda 10 (Prisma, Aceptar colgado > 120 s); `tests/test_fl9_precalentar.py::test_b418_esc_o_cancelar_salen_aunque_el_proceso_aparte_no_conteste` se colgaba sin el arreglo.
 - [2026-11-13] Antes de dejar algo «Calculando…» a la espera de otro proceso, poné una marca de «recibido» y un plazo: un pedido perdido no se distingue de un cálculo largo sin ella. · Evidencia: B-418, Windows, trabajador quieto 30 s.
+- [2026-12-22] Un test que compara el ancho del botón con el del texto no ve el recorte: Qt además resta el relleno. Antes de integrar un cambio de cinta, mirar la captura y correr `test_b423` y `test_b533`, no solo el test del ítem. · Evidencia: 22 títulos «AJ…TE» con `test_tarjetas1` en verde.
 > Archivo histórico (todas las lecciones originales, sin cambios): [docs/historial/lecciones_archivo.md](docs/historial/lecciones_archivo.md). Aquí quedan como mucho 40 vigentes, por tema.
 
 - `ver_grupos_caras` no es un comando de creación/edición geométrica, sino un modo de visualización de grupos existentes en mallas.
