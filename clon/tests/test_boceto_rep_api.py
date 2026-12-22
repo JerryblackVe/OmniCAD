@@ -901,6 +901,7 @@ def test_resto_find_underconstrained_con_un_conflicto_no_lista_todo_como_libre()
 def test_h110_mover_un_punto_determinado_no_deja_paso_de_deshacer():
     ok, _falla, s = _sesion()
     r = ok("draw_line", sketch="S", start_x=0, start_y=0, end_x=10, end_y=0)
+    ok("add_constraint", sketch="S", type="horizontal", entities=[r["entities"][0]["id"]])
     ok("add_dimension", sketch="S", type="horizontal", entities=[r["entities"][0]["id"]], value=10)
     pasos = len(s.doc._deshacer)
     movido = ok("move_sketch_point", sketch="S", point=r["points"][1], x=20, y=5)

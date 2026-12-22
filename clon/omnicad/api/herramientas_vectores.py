@@ -18,7 +18,7 @@ from ..restricciones.boceto import MEDIDA_MINIMA, Texto, _validar_opciones_texto
 from ..timeline.operaciones import OpBoceto, _contenido_texto, texto_con_valores
 from ..timeline.parametros import ESCALAR, ErrorExpresion, TablaParametros
 from .errores import error
-from .herramientas_boceto import (_dibujar, _exigir_finitos, _exigir_tamano, _paso, _rechazar_ignorados, _sincronizar_con_solver,
+from .herramientas_boceto import (_dibujar, _exigir_finitos, _exigir_tamano, _claves, _informe_edicion, _paso, _rechazar_ignorados, _sincronizar_con_solver,
                                   _valor_expr, boceto_activo, boceto_resuelto, estado_solver,
                                   ligar_parametro_texto, nombre_nuevo, op_boceto, plano_o_cara,
                                   valores_cotas)
@@ -1055,18 +1055,28 @@ def move_sketch_point(sesion, point: int, x: float, y: float, sketch: str | None
     """
     from ..restricciones import resolver
     _exigir_finitos({"x": x, "y": y})
-    previo = boceto_resuelto(sesion, op_boceto(sesion, sketch))
+    op = op_boceto(sesion, sketch)
+    previo = boceto_resuelto(sesion, op)
+
+    def quedo(r, boceto):
+        px, py = boceto.coords(point)
+        r["point"] = {"id": point, "x": round(px, 4) + 0.0, "y": round(py, 4) + 0.0}
+        r["reached"] = math.hypot(px - x, py - y) < 1e-3       # el solver converge a ~1e-5 mm: <1e-6 daba false estando en el lugar
+        return r
+
+    # Como Fusion (y la ventana, `_empezar_arrastre`): lo totalmente restringido no se arrastra; si no, el solver del
+    # arrastre podía saltar a otra solución (la cuerda de un arco de 20 a 0 mm con dof = 0). H110: antes de editar,
+    # para no dejar un paso de deshacer sin cambios. Un punto fijo sigue de largo y da error.
+    if (previo is not None and previo.solver.ok and point in previo.solver.determinadas and point in previo.boceto.puntos
+            and point not in previo.boceto.puntos_fijos()):
+        sesion.avisar(f"El punto {point} está totalmente restringido: no se mueve.")
+        return quedo(_informe_edicion(sesion, op, previo.boceto, _claves(previo.boceto)), previo.boceto)
 
     def mover(b):
         if point not in b.puntos:
             raise error("ENTITY_NOT_FOUND", f"No existe el punto {point} en el boceto.")
         if point in b.puntos_fijos():
             raise ErrorBoceto(f"El punto {point} está fijo o proyectado.")
-        # Como Fusion (y la ventana, `_empezar_arrastre`): lo totalmente restringido no se arrastra; si no, el
-        # solver del arrastre podía saltar a otra solución (la cuerda de un arco de 20 a 0 mm con dof = 0).
-        if previo is not None and previo.solver.ok and point in previo.solver.determinadas:
-            sesion.avisar(f"El punto {point} está totalmente restringido: no se mueve.")
-            return
         _mover(b, point, x, y)
         # se resuelve acá con el punto «arrastrado» (pesa más que el resto): sin eso, el solver del recálculo
         # repartía el movimiento y el punto quedaba a mitad de camino (p. ej. con una simetría)
@@ -1075,10 +1085,7 @@ def move_sketch_point(sesion, point: int, x: float, y: float, sketch: str | None
             raise ErrorBoceto(f"No se pudo mover el punto {point}: {res.descripcion()}")
     r = _dibujar(sesion, sketch, mover)
     br = boceto_resuelto(sesion, op_boceto(sesion, r["sketch"]["id"]))
-    px, py = (br.boceto if br is not None else op_boceto(sesion, r["sketch"]["id"]).boceto).coords(point)
-    r["point"] = {"id": point, "x": round(px, 4) + 0.0, "y": round(py, 4) + 0.0}
-    r["reached"] = math.hypot(px - x, py - y) < 1e-3       # el solver converge a ~1e-5 mm: <1e-6 daba false estando en el lugar
-    return r
+    return quedo(r, br.boceto if br is not None else op_boceto(sesion, r["sketch"]["id"]).boceto)
 
 
 @herramienta("delete_sketch_entities", "vectores",
