@@ -1124,6 +1124,30 @@ def _cara_contiene(cara, uv, plano):
     return BRepClass_FaceClassifier(cara, plano.pnt(*uv), 1e-7).State() in (TopAbs_IN, TopAbs_ON)
 
 
+def paso_sin_contorno_nuevo(boceto, plano, perfiles_antes, nuevas, usos, perfiles=None):
+    """H79: `usos` = [(paso, referencias)] de los pasos que toman perfiles del boceto. Si las curvas `nuevas` agregaron un
+    contorno cerrado (cierran solas, o una región con ellas quedó fuera de todas las de `perfiles_antes`; una línea que
+    solo parte regiones no cuenta, B-329) y ningún paso lo toma, devuelve el paso donde elegirlo (el que lo rodea o, si
+    ninguno, el primero). Si no hay nada que avisar, None."""
+    if not nuevas or not usos:
+        return None
+    perfiles = detectar_boceto(boceto, plano) if perfiles is None else perfiles
+    agregados = [p for p in perfiles if p.firma & nuevas]
+    if not agregados:
+        return None
+
+    def rodea(region, p):
+        return _cara_contiene(region.cara, plano.a_uv(geo.punto_dentro(p.cara)), plano)
+    if (not detectar_boceto(boceto, plano, [g for g in boceto.geometria() if g[1] in nuevas])
+            and all(any(rodea(v, p) for v in perfiles_antes) for p in agregados)):
+        return None
+    tomados = [(paso, perfil) for paso, refs in usos
+               for perfil, _nota in buscar_perfiles(perfiles, refs, plano, boceto) if perfil is not None]
+    if any(perfil.firma & nuevas for _paso, perfil in tomados):
+        return None
+    return next((paso for paso, perfil in tomados if any(rodea(perfil, p) for p in agregados)), usos[0][0])
+
+
 def buscar_por_firma_tolerante(perfiles, firma, centroide=None, plano=None, boceto=None):
     """Busca por firma exacta; si no hay, re-enlaza al perfil que comparte más curvas de la firma
 

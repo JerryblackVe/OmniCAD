@@ -22,6 +22,7 @@ from pathlib import Path
 
 from ..io_archivos import abrir_externo, proyecto
 from ..timeline.documento import _LIMITE_DESHACER, Documento
+from ..timeline.entidades import aviso_contorno_fuera
 from .errores import ErrorAPI, desde_mensaje, error, cercanos
 
 log = logging.getLogger(__name__)
@@ -200,6 +201,8 @@ class Sesion:
         espacios = copy.deepcopy(doc.espacios)   # _cargar los restaura; sin paso de deshacer, a mano (MCP-0b)
         contador = doc._contador         # una llamada que falla no gasta números de id (la receta queda idéntica)
         previos = self._estados_pasos()
+        bocetos = dict(doc.estado_final.bocetos)     # H79: cómo estaban, para avisar de un contorno que nadie toma
+        pasos_antes = {o.id: o for o in doc.operaciones}
         foto = doc._foto()
         try:
             doc._transacciones += 1     # B-897: la ventana puede diferir también el 2.º cambio de esta llamada
@@ -225,6 +228,11 @@ class Sesion:
             for o, r in nuevos:
                 if r.estado == "aviso":
                     self.avisar(f"{o.nombre} ({o.id}): {r.mensaje}")
+            for o in doc.operaciones:    # H79: solo el boceto que esta llamada editó, no el que cambió al recalcular
+                br = doc.estado_final.bocetos.get(o.id)
+                if br is not None and o.id in bocetos and pasos_antes.get(o.id, o) is not o and (
+                        aviso := aviso_contorno_fuera(doc.operaciones, bocetos[o.id], br.boceto, br.perfiles)):
+                    self.avisar(aviso)
             if doc._deshacer != pila or doc.espacios != espacios:   # varios cambios internos → un solo paso
                 doc._deshacer[:] = (pila + [antes])[-_LIMITE_DESHACER:]
             if doc.espacios != espacios:    # una herramienta escribió los espacios (guiones, dibujo, render)

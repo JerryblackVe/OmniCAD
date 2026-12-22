@@ -36,6 +36,7 @@ from .campo_medida import CampoMedida
 from .editor_boceto import (AYUDA_RESTRICCION, DETALLE_RESTRICCION, CAPA_PROYECCION, COMANDO_PROYECCION, HERRAMIENTAS, NOMBRES_RESTRICCION,
                             RESTRICCIONES_HERRAMIENTA, Lienzo, ajustes_inferencia)
 from . import boceto_plugins, navegador_boceto
+from ..timeline.entidades import aviso_contorno_fuera
 from ..timeline.parametros import ESCALAR, LONGITUD, ErrorExpresion
 from .formulario import armar_cabecera, NumeroDecimal, Seccion, recordar_en_experto
 from .iconos import icono
@@ -1619,6 +1620,8 @@ class ModoBoceto(QObject):
         nota = self.lienzo.descartar_proyeccion()    # Terminar boceto no es Aceptar Proyectar
         self._avisar_cambio()
         boceto, datos, entidades = self.boceto, self.datos, contar_entidades(self.boceto)
+        op, doc = (datos or {}).get("op"), self.v.doc    # H79: el boceto de antes de esta edición
+        previo = None if op is None else doc.estado_en(doc.indice(op.id) + 1).bocetos.get(op.id)
         self.reabrir = self._para_reabrir()
         self._limpiar()
         self.terminado.emit(boceto, datos)
@@ -1628,6 +1631,8 @@ class ModoBoceto(QObject):
         _ru.activo and _ru.activo.emitir("boceto_cerrado", {"resultado": "aceptado", "entidades": entidades})
         if nota:
             self.v.mensaje(nota, 7000)
+        if previo is not None and (aviso := aviso_contorno_fuera(doc.operaciones, previo, boceto)):
+            self.v.aviso_flotante(aviso, "info")
         return True
 
     def _para_reabrir(self):

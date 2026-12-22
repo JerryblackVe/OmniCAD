@@ -8,7 +8,8 @@ import pytest
 import test_boceto_reparacion as base
 from omnicad import api
 from omnicad.nucleo import geometria as geo
-from omnicad.nucleo.perfiles import (proyectar_giro_forma)
+from omnicad.nucleo.perfiles import (detectar_boceto, paso_sin_contorno_nuevo, proyectar_giro_forma,
+                                     referencia)
 from omnicad.restricciones import boceto_primitivas
 from omnicad.restricciones.boceto import Boceto, ErrorBoceto
 
@@ -133,3 +134,125 @@ def test_h117_una_letra_que_fallo_no_queda_vacia_en_memoria(monkeypatch, cache, 
     assert not guardada(*args)
     assert guardada(*args), "el fallo quedó guardado"
     assert guardada(*args) and len(veces) == 2, "lo que salió bien se sigue guardando"
+
+
+# ---------------------------------------------------------------- H79
+AVISO = "El contorno nuevo no entró en la pieza: elegilo en «Extrusión1»."
+
+
+def _placa(extruir=True):
+    s, ok = _sesion()
+    ok("create_sketch", name="S", plane="XY")
+    ok("draw_rectangle", sketch="S", x1=0, y1=0, x2=40, y2=20)
+    if extruir:
+        ok("extrude", sketch="S", distance=5)
+    return s, ok
+
+
+def _volumen(s):
+    return sum(geo.volumen(c.forma) for c in s.doc.estado_final.cuerpos.values())
+
+
+def test_h79_un_agujero_en_un_perfil_ya_extruido_avisa_y_la_pieza_sigue_igual():
+    s, ok = _placa()
+    antes = _volumen(s)
+    assert ok("draw_circle", sketch="S", center_x=10, center_y=10, radius=3)["avisos"] == [AVISO]
+    assert _volumen(s) == pytest.approx(antes, rel=1e-6)
+    # el círculo de antes no se vuelve a anunciar
+    assert AVISO not in ok("draw_point", sketch="S", x=30, y=10)["avisos"]
+
+
+def test_h79_el_contorno_que_se_cierra_con_el_ultimo_trazo_avisa_una_vez():
+    _s, ok = _placa()
+    esquinas = [(50, 0), (60, 0), (55, 8), (50, 0)]
+    avisos = [ok("draw_line", sketch="S", start_x=a[0], start_y=a[1], end_x=b[0], end_y=b[1])["avisos"]
+              for a, b in zip(esquinas, esquinas[1:], strict=False)]
+    assert avisos == [[], [], [AVISO]]
+
+
+def test_h79_una_oreja_pegada_al_borde_tambien_avisa():
+    _s, ok = _placa()
+    ok("draw_line", sketch="S", start_x=40, start_y=5, end_x=48, end_y=10)
+    assert ok("draw_line", sketch="S", start_x=48, start_y=10, end_x=40, end_y=15)["avisos"] == [AVISO]
+
+
+def test_h79_no_avisa_si_ningun_paso_usa_el_boceto():
+    _s, ok = _placa(extruir=False)
+    assert ok("draw_circle", sketch="S", center_x=10, center_y=10, radius=3)["avisos"] == []
+
+
+def test_h79_no_avisa_si_no_se_agrego_un_contorno():
+    _s, ok = _placa()
+    assert ok("draw_line", sketch="S", start_x=-5, start_y=8, end_x=45, end_y=8)["avisos"] == []   # solo parte (B-329)
+    assert ok("draw_line", sketch="S", start_x=50, start_y=0, end_x=60, end_y=0)["avisos"] == []   # abierta
+    assert ok("draw_circle", sketch="S", center_x=70, center_y=0, radius=3, construction=True)["avisos"] == []
+
+
+def test_h79_nombra_el_paso_que_rodea_al_agujero():
+    s, ok = _sesion()
+    ok("create_sketch", name="S", plane="XY")
+    ok("draw_rectangle", sketch="S", x1=0, y1=0, x2=10, y2=10)
+    ok("draw_rectangle", sketch="S", x1=20, y1=0, x2=30, y2=10)
+    ok("extrude", sketch="S", profile=0, distance=5)
+    ok("extrude", sketch="S", profile=1, distance=8)
+    (aviso,) = ok("draw_circle", sketch="S", center_x=25, center_y=5, radius=2)["avisos"]
+    assert aviso == AVISO.replace("Extrusión1", "Extrusión2")
+
+
+def test_h79_no_avisa_si_el_contorno_nuevo_ya_se_usa():
+    plano = geo.Plano.desde_marco((0, 0, 0), (0, 0, 1), (1, 0, 0), "XY")
+    b = Boceto()
+    circulo = b.agregar_circulo((0, 0), 10)
+    b.agregar_linea((0, -20), (0, 20))
+    antes = detectar_boceto(b, plano)
+    derecha = referencia(max(antes, key=lambda p: p.centroide_uv[0]))
+    b.eliminar(circulo)
+    nuevo = b.agregar_circulo((0, 0), 10)
+    # el círculo redibujado cierra solo, pero el paso re-vincula su media luna a él: ya está en la pieza
+    assert paso_sin_contorno_nuevo(b, plano, antes, {nuevo}, [("paso", [derecha])]) is None
+    ajeno = {"firma": [999], "centroide": [0.0, 0.0]}
+    assert paso_sin_contorno_nuevo(b, plano, antes, {nuevo}, [("paso", [ajeno])]) == "paso"
+
+
+def test_h79_solo_se_revisa_el_boceto_que_la_llamada_edita(monkeypatch):
+    """Un recálculo (cambiar un parámetro) rehace el boceto resuelto pero nadie lo dibujó: no se revisa ni se avisa."""
+    from omnicad.api import sesion as modulo
+    _s, ok = _sesion()
+    ok("create_parameter", name="ancho", expression="40 mm")
+    ok("create_sketch", name="S", plane="XY")
+    abajo = ok("draw_rectangle", sketch="S", x1=0, y1=0, x2=40, y2=20)["result"]["entities"][0]["id"]
+    ok("add_dimension", sketch="S", type="distance", entities=[abajo], value="ancho")
+    revisados = []
+    monkeypatch.setattr(modulo, "aviso_contorno_fuera", lambda *a: revisados.append(a))
+    ok("set_parameter", name="ancho", expression="60 mm")
+    assert not revisados
+    ok("draw_circle", sketch="S", center_x=10, center_y=10, radius=3)
+    assert len(revisados) == 1
+
+
+def test_h79_terminar_el_boceto_en_la_ventana_da_el_mismo_aviso_una_vez(ventana):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    s = api.Sesion(ventana.doc)
+    for nombre, a in (("create_sketch", {"name": "S", "plane": "XY"}),
+                      ("draw_rectangle", {"sketch": "S", "x1": 0, "y1": 0, "x2": 40, "y2": 20}),
+                      ("extrude", {"sketch": "S", "distance": 5})):
+        assert api.llamar(s, nombre, a)["ok"]
+    boceto = ventana.doc.operaciones[0].id
+    toast = ventana.area.toast
+
+    def editar(dibujar):
+        toast.hide()
+        toast.texto.clear()
+        ventana.editar_operacion(boceto)
+        lz = ventana.modo_boceto.lienzo
+        if dibujar:
+            lz.set_herramienta("circulo")
+            lz.encuadrar()
+            for p in ((10, 10), (13, 10)):          # centro y borde, con el ratón
+                QTest.mouseClick(lz, Qt.LeftButton, Qt.NoModifier, lz.a_px(*p).toPoint())
+        assert ventana.modo_boceto.terminar()
+        return toast.texto.text()
+
+    assert editar(dibujar=True) == AVISO
+    assert editar(dibujar=False) != AVISO           # sin agregar nada, no se repite

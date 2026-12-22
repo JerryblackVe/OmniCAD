@@ -30,7 +30,8 @@ import numpy as np
 
 from ..nucleo import geometria as geo
 from ..nucleo import referencias as refs
-from ..nucleo.perfiles import (UNIDA, aristas_boceto, buscar_perfiles, buscar_por_firma_tolerante, intersecar_forma, seguir_texto,
+from ..nucleo.perfiles import (UNIDA, aristas_boceto, buscar_perfiles, buscar_por_firma_tolerante, intersecar_forma,
+                               paso_sin_contorno_nuevo, seguir_texto,
                                proyectar_forma,
                                proyectar_giro_forma, silueta_forma)
 
@@ -687,3 +688,33 @@ def proyectar_entidad(e, plano, modo="project", giro=None):
         p = np.linalg.solve(np.array([n, n2, d]), [float(n @ plano.origen), float(n2 @ e.plano.origen), 0.0])
         return [("linea", None, plano.a_uv(p - d * EXTENSION_EJE), plano.a_uv(p + d * EXTENSION_EJE))], []
     return [], []
+
+
+def _refs_de_perfil(dato, boceto_del_paso, bid):
+    """Las referencias a perfiles del boceto `bid` en los parámetros de un paso (ver `referencia`)."""
+    if isinstance(dato, dict):
+        if "firma" in dato:
+            if (dato.get("boceto") or boceto_del_paso) == bid:
+                yield dato
+            return
+        dato = list(dato.values())
+    if isinstance(dato, list):
+        for valor in dato:
+            yield from _refs_de_perfil(valor, boceto_del_paso, bid)
+
+
+def aviso_contorno_fuera(operaciones, br_antes, boceto, perfiles=None):
+    """H79: el renglón que se dice tras editar un boceto que ya usa un paso, si se agregó un contorno cerrado y ningún
+    paso lo toma (la pieza no cambia, B-329), o None. `br_antes`: el boceto resuelto de antes; `boceto`: como quedó, con
+    sus `perfiles` si ya están calculados."""
+    nuevas = set(boceto.curvas) - set(br_antes.boceto.curvas)
+    if not nuevas:
+        return None
+    try:
+        usos = [(op, refs) for op in operaciones if not op.suprimida and op.id != br_antes.op_id
+                and (refs := list(_refs_de_perfil(op.p, op.p.get("boceto"), br_antes.op_id)))]
+        paso = paso_sin_contorno_nuevo(boceto, br_antes.plano, br_antes.perfiles, nuevas, usos, perfiles)
+    except Exception:  # noqa: BLE001 — es un aviso: si falla, la edición sigue como si no existiera
+        logging.getLogger("omnicad").warning("No se pudo revisar el contorno nuevo.", exc_info=True)
+        return None
+    return f"El contorno nuevo no entró en la pieza: elegilo en «{paso.nombre}»." if paso else None
