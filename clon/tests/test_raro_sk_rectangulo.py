@@ -57,13 +57,13 @@ def _escribir(widget, texto):
 
 
 CASOS = [
-    ("ancho", "", True),
+    ("ancho", "", False),
     ("ancho", "0", False),
     ("ancho", "-5", False),
     ("ancho", "2000000", False),
     ("ancho", "20 mm", True),
     ("ancho", "5*2", True),
-    ("alto", "", True),
+    ("alto", "", False),
     ("alto", "0", False),
     ("alto", "-5", False),
     ("alto", "2000000", False),

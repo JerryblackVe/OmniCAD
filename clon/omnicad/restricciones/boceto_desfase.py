@@ -79,7 +79,7 @@ def refinar_desfases(b):
         c = b.curvas.get(r.entidades[1]) if r.tipo == "desfase" and par and len(r.entidades) == 2 else None
         if not isinstance(c, Spline) or c.modo != "ajuste" or c.manijas or any(str(p) not in par for p in c.pts):
             continue
-        prim = b.primitivas(r.entidades[0])[0]
+        prim = b.primitiva_propia(r.entidades[0])
         ts = np.array([par[str(p)] for p in c.pts])
         Q = np.array([b.coords(p) for p in c.pts])
         C, N = _normales(prim, ts)

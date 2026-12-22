@@ -11,7 +11,7 @@ import arnes as A
 from omnicad import api
 from omnicad.nucleo import fuentes
 from omnicad.nucleo import geometria as geo
-from omnicad.nucleo.perfiles import detectar_boceto, sin_huecos
+from omnicad.nucleo.perfiles import detectar_boceto, partes_de_texto, sin_huecos
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
@@ -171,6 +171,8 @@ def elegir_letras():
     clic_visor(en_pantalla(punto_adentro(perfil(L_))))
     A.esperar(500)
     A.foto(v, "extruir_letras")
+    panel.widgets["distancia"].setText("10 mm")      # Extruir abre en 0 mm: con 0 Aceptar queda gris
+    A.esperar(400)
     A.reg(AR, "con las letras elegidas Aceptar está activo", panel.boton_ok.isEnabled() and len(panel.valores["perfiles"]) == 4)
     return panel
 
@@ -380,11 +382,15 @@ def texto_adentro_del_disco():
     A.esperar(400)
     panel = A.abrir(v, "extruir")
     chico = (12 / 30) ** 2
-    clic_visor(en_pantalla(punto_adentro(perfil(L_ * chico))))
+    br = v.doc.estado_final.bocetos[op_id]
+    letras = partes_de_texto(br.perfiles, [t])[0]      # con Arial son 4; con la sustituta las letras se unen entre sí
+    # sin Arial las áreas no son las de la L: vale cualquier letra (la más grande), que prueba lo mismo
+    letra = perfil(L_ * chico) if CON_ARIAL else max(letras, key=lambda p: p.area)
+    clic_visor(en_pantalla(punto_adentro(letra)))
     firmas = [h["ref"]["firma"] for h in panel.valores["perfiles"]]        # adentro de la curva las letras se pisan entre ellas
-    A.reg(AR, "B-134: sobre el disco, un clic en la L elige el texto y no el disco", len(firmas) >= 4 and all(f == [t] for f in firmas),
+    A.reg(AR, "B-134: sobre el disco, un clic en la L elige el texto y no el disco", len(firmas) >= (4 if CON_ARIAL else len(letras)) and all(f == [t] for f in firmas),
           str(len(firmas)))
-    clic_visor(en_pantalla(punto_adentro(perfil(L_ * chico))))
+    clic_visor(en_pantalla(punto_adentro(letra)))
     A.reg(AR, "otro clic lo saca", panel.valores["perfiles"] == [])
     clic_visor(en_pantalla(punto_adentro(perfil(HUECO_O * chico))))
     elegidos = panel.valores["perfiles"]

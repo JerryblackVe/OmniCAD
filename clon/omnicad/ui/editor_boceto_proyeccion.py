@@ -51,7 +51,7 @@ class LienzoProyeccionMixin:
         resumen = self.b.simular_proyecciones(tandas)
         if not resumen["cambia"]:
             self.mensaje.emit(YA_PROYECTADA)
-            return False
+            return None                     # H88: no es un error: quien suma varias sigue con las demás
         if not self.aplicar_cambio(lambda: [self.b.agregar_proyeccion(*t) for t in tandas], anclar=False):
             return False
         nombre = HERRAMIENTAS[self.herramienta][0] if self.herramienta in PROYECCION else "Proyectar"
@@ -132,7 +132,7 @@ class LienzoProyeccionMixin:
                 else:
                     tanda = self._tanda_proyeccion(e["forma"], self.herramienta, e.get("ref"), e.get("tipo"))
             except (ent.ErrorReferencia, ent.ReferenciaMalFormada):
-                return [], None, f"La referencia de «{self._nombre_elegido(e)}» ya no es válida: sacala y elegila de nuevo."
+                return [], None, f"«{self._nombre_elegido(e)}» ya no vale: sacala y elegila otra vez."
             except (geo.ErrorGeometria, ErrorBoceto) as error:
                 return [], None, f"No se pudo calcular «{self._nombre_elegido(e)}»: {error}"
             sin_nada += not tanda[0] and not tanda[1]
@@ -156,7 +156,7 @@ class LienzoProyeccionMixin:
     def estado_proyeccion(self):
         """Lo que muestra la tarjeta: las referencias elegidas, el resultado provisional y si se puede aceptar."""
         vacio = "Elegí cuerpos en el modelo." if self.opciones["filtro_proyectar"] == "cuerpos" else (
-            "Elegí caras, aristas, vértices, planos, ejes o puntos en el modelo.")
+            "Elegí caras, aristas, vértices, planos o ejes.")
         e = {"elegidos": [self._nombre_elegido(x) for x in self._elegidos_proy], "valido": False, "nota": self._nota_proy,
              "resultado": vacio, "error": "", "prims": [], "puntos": []}
         if self.herramienta in SIN_VISTA_PREVIA:
@@ -195,16 +195,22 @@ class LienzoProyeccionMixin:
                  "perfil_giratorio": lambda x: self.perfil_giratorio_forma(x["forma"], x.get("ref")),
                  "isoparametrica": lambda x: self.isoparametrica_forma(x["forma"], x.get("ref"), x.get("punto"))}[self.herramienta]
         antes, viejo, self.historial = self.b.a_dict(), self.historial, []     # la pila vieja no se toca: tiene tope y se recorta
+        hechos = []
         try:
-            ok = all(crear(x) for x in self._elegidos_proy)
+            for x in self._elegidos_proy:
+                hechos.append(crear(x))
+                if hechos[-1] is False:     # falló: no entra nada (None es «ya estaba»)
+                    break
             hubo_cambio = bool(self.historial)
         finally:
             self.historial = viejo
-        if not ok:
+        if False in hechos or all(h is None for h in hechos):
             self._restaurar(antes)
             return False
         if hubo_cambio:
             self.historial.append(antes)
+            if None in hechos:
+                self.mensaje.emit("Se agregó lo nuevo; el resto ya estaba.")
         return True
 
     def _emitir_proyeccion(self):
@@ -328,7 +334,7 @@ class LienzoProyeccionMixin:
         from ..restricciones import boceto3d as b3
         o = self.opciones
         if punto is None:
-            self.mensaje.emit("Hacé clic sobre la cara: el punto del clic da dónde va la curva.")
+            self.mensaje.emit("Clic sobre la cara: ese punto dice dónde va la curva.")
             return False
         p = [float(x) for x in punto]
         self._borrar_previa_iso()
@@ -457,7 +463,7 @@ class LienzoProyeccionMixin:
     def _clic_proyectar(self, pos):
         elegir = getattr(self.visor, "elegir_entidad", None) if self.visor is not None else None
         if elegir is None:
-            self.mensaje.emit("La vista 3D todavía no permite elegir aristas, caras o cuerpos.")
+            self.mensaje.emit("La vista 3D todavía no deja elegir del modelo.")
             return
         q = self.visor.mapFromGlobal(self.mapToGlobal(QPoint(int(pos.x()), int(pos.y()))))
         filtros = self._filtros_proyeccion()
@@ -501,7 +507,7 @@ class LienzoProyeccionMixin:
             from ..nucleo import referencias as refs
             firma = refs.firma_arista(forma) if info.get("tipo", "arista") == "arista" else {}
             if firma.get("geom") != "linea":
-                self.mensaje.emit("Perfil giratorio: el eje tiene que ser una arista recta o un eje.")
+                self.mensaje.emit("El eje tiene que ser una arista recta o un eje.")
                 return False
             a, b = (np.array(p, float) for p in firma["extremos"])
             self._eje_giro = ((a, (b - a) / np.linalg.norm(b - a)), ref)
@@ -511,7 +517,7 @@ class LienzoProyeccionMixin:
         if h == "isoparametrica":
             ok = self.isoparametrica_forma(forma, ref, info.get("punto"))
             if ok:
-                self.mensaje.emit(f"{HERRAMIENTAS[h][0]}: listo ({info.get('tipo', 'geometría')}). Seguí eligiendo o Esc.")
+                self.mensaje.emit(f"Listo ({info.get('tipo', 'geometría')}). Seguí eligiendo o Esc.")
             return ok
         if h == "perfil_giratorio":
             return self.perfil_giratorio_forma(forma, ref)
@@ -554,7 +560,7 @@ class LienzoProyeccionMixin:
             return
         self.set_herramienta("intersecar" if reg["modo"] == "intersect" else "proyectar")
         self._revincular = pid
-        self.mensaje.emit("Re-vincular: clic en la geometría del modelo que reemplaza a la perdida (misma forma).")
+        self.mensaje.emit("Re-vincular: clic en lo que reemplaza a la perdida.")
 
     def _revincular_con(self, forma, ref):
         from ..nucleo import geometria as geo
@@ -577,7 +583,7 @@ class LienzoProyeccionMixin:
             return False
         self.perdidas = [i for i in self.perdidas if i != pid]
         self._revincular = None
-        self.mensaje.emit("Re-vincular: la proyección sigue ahora a la geometría elegida.")
+        self.mensaje.emit("Re-vinculada: ahora sigue a lo que elegiste.")
         return True
 
     def atenuar_resto(self, activo):

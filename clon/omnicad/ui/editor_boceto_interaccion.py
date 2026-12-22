@@ -57,12 +57,14 @@ class LienzoInteraccionMixin:
     def _zona_en(self, pos):
         """Cota o símbolo bajo `pos`: su texto o ícono, o (la cota) cualquier raya de su línea de cota, su flecha, su
         arco o su guía, salvo que ahí haya una curva o punto del boceto (esa gana)."""
-        for tabla in (self._zonas_cotas, self._zonas_glifos):
-            for ident, rect in tabla.items():
-                if rect.adjusted(-4, -4, 4, 4).contains(pos):
-                    return ident
-        for ident, rect in self._zonas_glifos_extra:
+        for ident, rect in self._zonas_cotas.items():
             if rect.adjusted(-4, -4, 4, 4).contains(pos):
+                return ident
+        # H124: entre un punto y el símbolo de una restricción gana el que está más cerca (el símbolo tapaba el vértice)
+        pid = self._punto_cercano(pos)
+        hasta_punto = math.inf if pid is None else math.dist(self.a_px(*self.b.coords(pid)).toTuple(), pos.toTuple())
+        for ident, rect in (*self._zonas_glifos.items(), *self._zonas_glifos_extra):
+            if rect.adjusted(-4, -4, 4, 4).contains(pos) and math.dist(rect.center().toTuple(), pos.toTuple()) <= hasta_punto:
                 return ident
         for cid, rayas in self._trazos_cotas.items():
             if any(_distancia_a_raya(pos, a, b) <= 5 for a, b in rayas) and self.entidad_en(pos) is None:
@@ -107,7 +109,7 @@ class LienzoInteraccionMixin:
             if pid is not None or e.button() == Qt.RightButton:
                 self._terminar_eleccion(pid)
             else:
-                self.mensaje.emit("Ahí no hay un punto del boceto: hacé clic sobre uno (Esc cancela).")
+                self.mensaje.emit("Ahí no hay un punto: hacé clic sobre uno (Esc cancela).")
             return
         if self._previa_texto is not None and self.entrada is not None and e.button() in (Qt.LeftButton,
                                                                                           Qt.RightButton):
@@ -316,7 +318,7 @@ class LienzoInteraccionMixin:
     def _espejar_marco(self, ids, centro, horizontal):
         _hechos, textos = self.b.reflejar(ids, centro, horizontal)
         if textos:
-            self.mensaje.emit("Los textos rectos no se espejan con el marco: usá los botones de volteo del panel «Carácter».")
+            self.mensaje.emit("Para espejar un texto usá Voltear, en «Carácter».")
 
     def _soltar_marco(self):
         m, self._marco = self._marco, None
@@ -335,13 +337,15 @@ class LienzoInteraccionMixin:
         restricciones (p. ej. una coincidencia con el origen) devolvieron todo a su lugar, no fue un movimiento: se
         deshace y se dice por qué, como hace transform_sketch. Devuelve si quedó aplicado."""
         origen = {q: self.b.coords(q) for q in self.b.puntos_de(ids)}
+        rehacer = list(self.pila_rehacer)
         if not self.aplicar_cambio(accion, operacion=True):    # B-538: avisa si soltó el anclaje al origen
             return False
         if (any(math.dist(f(xy), xy) > 1e-6 for xy in origen.values())
                 and all(math.dist(self.b.coords(q), xy) < 1e-6 for q, xy in origen.items() if q in self.b.puntos)):
-            self.deshacer()
-            self.mensaje.emit("Las restricciones o cotas que atan la selección a lo que no se mueve (p. ej. una "
-                              "coincidencia con el origen) no la dejan llegar: borrá ese anclaje y volvé a moverla.")
+            self._restaurar(self.historial.pop())      # H87: no fue un cambio: ni paso, ni «rehacer»
+            self.pila_rehacer[:] = rehacer
+            self._tras_deshacer()
+            self.mensaje.emit("Atada al origen o a algo fijo: borrá ese vínculo.")
             return False
         return True
 
@@ -404,8 +408,8 @@ class LienzoInteraccionMixin:
                 k = debajo.index(actual[0]) + 1 if len(actual) == 1 and actual[0] in debajo else 1
                 ent = debajo[k % len(debajo)]
                 self.seleccion = []
-                self.mensaje.emit(f"Objeto {debajo.index(ent) + 1} de {len(debajo)} bajo el cursor: "
-                                  f"{self.b.objetos[ent]['nombre']} (Alt+clic elige el de abajo)")
+                self.mensaje.emit(f"Objeto {debajo.index(ent) + 1} de {len(debajo)}: "
+                                  f"{self.b.objetos[ent]['nombre']} (Alt+clic: el de abajo)")
         if ent is None:
             if not suma:
                 self.seleccion = []
@@ -442,10 +446,10 @@ class LienzoInteraccionMixin:
             return
         if ent in self.b.puntos:
             if ent in fijos:
-                self.mensaje.emit("Ese punto está fijo (o es proyectado): quitá la restricción «Fijo» para moverlo.")
+                self.mensaje.emit("Punto fijo o proyectado: quitá «Fijo» para moverlo.")
                 return
             if self._determinada(ent):
-                self.mensaje.emit("Ese punto está totalmente restringido: no se puede arrastrar.")
+                self.mensaje.emit("Punto totalmente restringido: no se puede arrastrar.")
                 return
             self._arrastre = ent
             self._foto_arrastre = self._acompanan = None
@@ -467,7 +471,7 @@ class LienzoInteraccionMixin:
             if not isinstance(c, (Linea, Circulo, Arco, Texto)) or c.proyectada:
                 return
             if set(c.puntos()) <= fijos or self._determinada(ent):
-                self.mensaje.emit("Esa curva está totalmente restringida (o fija): no se puede arrastrar.")
+                self.mensaje.emit("Curva restringida o fija: no se puede arrastrar.")
                 return
             self._arrastre = ("curva", ent, self._modo_arrastre(ent))
             self._ultimo = self.a_mm(pos)
@@ -877,7 +881,7 @@ class LienzoInteraccionMixin:
 
     def _seleccionar_ventana(self, a, b):
         if self.objetos.modo_perfiles:
-            self.mensaje.emit("Perfiles CAD: usá Ctrl o Mayús + clic para seleccionar varias regiones.")
+            self.mensaje.emit("Perfiles CAD: Ctrl o Mayús + clic suma regiones.")
             return
         rect = QRectF(a, b).normalized()
         if rect.width() < 3 and rect.height() < 3:
@@ -1178,8 +1182,8 @@ class LienzoInteraccionMixin:
             self.cambio.emit()
             self._notificar_seleccion()
             self.update()
-        elif (e.modifiers() & Qt.ControlModifier) and k == Qt.Key_Z:
-            self.deshacer()
+        elif (e.modifiers() & Qt.ControlModifier) and k == Qt.Key_Z:       # H92: con Mayús rehace, como en el texto
+            self.rehacer() if e.modifiers() & Qt.ShiftModifier else self.deshacer()
         elif (e.modifiers() & Qt.ControlModifier) and k == Qt.Key_Y:
             self.rehacer()
         elif k == Qt.Key_Space and self.inf_lista:
@@ -1242,14 +1246,14 @@ class LienzoInteraccionMixin:
             return temas.luminancia(color_lienzo("fondo_lienzo").name()) < .179
         return temas.colores_lienzo()[2]   # el mismo fondo que pinta _color_fondo, también en la previa
 
-    def _color_curva(self, c, determinadas, fijos, en_conflicto=frozenset()):
+    def _color_curva(self, c, determinadas, fijos, en_conflicto=frozenset(), sobre=True):
         # Los anchos base se multiplican por el grosor elegido (Preferencias › Apariencia, 100 = siempre).
         f = temas.grosor("lineas")
         if c.id == self._eje_simetria and self.herramienta == "simetria":
             return color_lienzo("simetria"), 3.5 * f          # la línea de simetría se distingue de lo elegido (acento)
         if c.id in self.seleccion or c.id in self.picks:
             return QColor(temas.color("acento")), 3.0 * f
-        if c.id == self._sobre:
+        if sobre and c.id == self._sobre:
             return color_lienzo("hover"), 3.0 * f        # lo que se agarraría al hacer clic
         if c.id in en_conflicto or set(c.puntos()) & en_conflicto:
             return color_lienzo("conflicto"), 2.5 * f
@@ -1267,7 +1271,7 @@ class LienzoInteraccionMixin:
         """RS-X3: las curvas y los puntos se dibujan en una imagen guardada y después se pegan: el cursor y el hover repintan
         sin volver a trazarlos. La clave es exactamente lo que se dibuja (cada curva con su color, grosor, estilo, polilíneas y
         guías; cada punto con su lugar y sus colores; la cámara y el tamaño), así que cualquier cambio de geometría,
-        selección, hover, conflictos, tema o capas visibles cambia algún elemento y rearma la imagen."""
+        selección, conflictos, tema o capas visibles cambia algún elemento y rearma la imagen (el hover no: H55, va encima)."""
         dpr = self.devicePixelRatioF()
         fuera = self._tramos_fuera()
         clave = (self._firma_camara(), self.width(), self.height(), dpr, tuple(capa), tuple(cuadros), self.caja_hoja,
@@ -1278,15 +1282,8 @@ class LienzoInteraccionMixin:
             img.fill(Qt.transparent)
             q = QPainter(img)
             q.setRenderHint(QPainter.Antialiasing)
-            for _cid, rgba, ancho, estilo, polis, extra in capa:
-                # Halo oscuro bajo el trazo: un color claro (celeste al seleccionar, gris de construcción
-                # en tema oscuro) se pierde sobre una cara clara del perfil; el halo lo deja ver en ambos fondos.
-                q.setPen(QPen(color_lienzo("halo"), ancho + 2, estilo))
-                for poli in polis:
-                    self._dibujar_polilinea(q, poli)
-                q.setPen(QPen(QColor.fromRgba(rgba), ancho, estilo))
-                for poli in polis:
-                    self._dibujar_polilinea(q, poli)
+            for cid, rgba, ancho, estilo, polis, extra in capa:
+                self._trazar_curva(q, cid, rgba, ancho, estilo, polis)
                 if extra is not None and extra[0] == "marco":
                     q.setPen(QPen(color_lienzo("marco_control"), 1, Qt.DotLine))      # marco de control, como Fusion
                     self._dibujar_polilinea(q, list(extra[1]))
@@ -1297,18 +1294,32 @@ class LienzoInteraccionMixin:
                 q.setPen(QPen(color_lienzo("conflicto"), 3.5))
                 for t in zip(ax.tolist(), ay.tolist(), bx.tolist(), by.tolist(), strict=True):
                     q.drawLine(QPointF(t[0], t[1]), QPointF(t[2], t[3]))
-            for x, y, borde, relleno in cuadros:
-                q.setPen(Qt.NoPen)
-                _halo = color_lienzo("halo")
-                _halo.setAlpha(255)
-                q.setBrush(_halo)     # halo oscuro: el punto se ve sobre fondo oscuro y sobre una cara clara
-                q.drawRect(QRectF(x - 4, y - 4, 8, 8))
-                q.setPen(QPen(QColor.fromRgba(borde), 1))
-                q.setBrush(QColor.fromRgba(relleno))
-                q.drawRect(QRectF(x - 3, y - 3, 6, 6))
+            self._dibujar_cuadros(q, cuadros)
             q.end()
             self._capa_clave, self._capa_img = clave, img
         p.drawPixmap(0, 0, self._capa_img)
+
+    def _trazar_curva(self, q, cid, rgba, ancho, estilo, polis):
+        """Halo oscuro bajo el trazo y su color encima: un color claro (celeste al seleccionar, gris de construcción en
+        tema oscuro) se pierde sobre una cara clara del perfil; el halo lo deja ver en ambos fondos."""
+        de_px = self._poli_px if isinstance(self.b.curvas.get(cid), Texto) else self._poli_rala    # las letras, enteras
+        pxs = [px for px in map(de_px, polis) if px]
+        for color, w in ((color_lienzo("halo"), ancho + 2), (QColor.fromRgba(rgba), ancho)):
+            q.setPen(QPen(color, w, estilo))
+            for px in pxs:
+                q.drawPolyline(px)
+
+    def _dibujar_cuadros(self, q, cuadros):
+        """Los puntos del boceto: (x, y, borde, relleno)."""
+        for x, y, borde, relleno in cuadros:
+            q.setPen(Qt.NoPen)
+            _halo = color_lienzo("halo")
+            _halo.setAlpha(255)
+            q.setBrush(_halo)     # halo oscuro: el punto se ve sobre fondo oscuro y sobre una cara clara
+            q.drawRect(QRectF(x - 4, y - 4, 8, 8))
+            q.setPen(QPen(QColor.fromRgba(borde), 1))
+            q.setBrush(QColor.fromRgba(relleno))
+            q.drawRect(QRectF(x - 3, y - 3, 6, 6))
 
     def _dibujar_polilinea(self, p, puntos):
         poli = self._poli_px(puntos)
@@ -1393,4 +1404,4 @@ class LienzoInteraccionMixin:
                     continue
                 q = self.a_px(u, v)
                 if 0 <= q.x() <= self.width() and 0 <= q.y() <= self.height():
-                    p.drawText(q + QPointF(4, -4), formato.numero(valor))
+                    p.drawText(q + QPointF(4, -4), formato.numero(formato.longitud(valor)))

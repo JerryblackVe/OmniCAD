@@ -277,6 +277,7 @@ class Lienzo(_LienzoBaseMixin,
                          "altura_texto": 5.0, "espaciado": 0.0, "interlineado": 1.0,
                          "voltear_h": False, "voltear_v": False,
                          **{k: Texto._PREDETERMINADOS[k] for k in Texto.TIPOGRAFIA}}
+        self.opciones_fabrica = dict(self.opciones)            # H53: qué está cambiado en «Más opciones»
         self.perdidas = []                         # ids de proyecciones perdidas en el último cálculo (los pone el modo)
         self._revincular = None                    # proyección perdida que se re-vincula con el próximo clic
         self._brillantes = None                    # ids que se ven normales con «Atenuar el resto» (None: todo normal)

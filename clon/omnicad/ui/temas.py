@@ -376,6 +376,11 @@ def contraste_maximo(fondo):
     return "#000000" if luminancia(fondo) >= 0.179 else "#ffffff"
 
 
+def extremo_parecido(fondo):
+    """Blanco sobre un fondo claro y negro sobre uno oscuro."""
+    return "#ffffff" if luminancia(fondo) >= 0.179 else "#000000"
+
+
 def contraste_bajo(colores, minimo=MIN_CONTRASTE):
     """[(texto, fondo, razón)] de los pares de `PARES_CONTRASTE` que no llegan al mínimo."""
     return [(t, f, razon_contraste(colores[t], colores[f])) for t, f in PARES_CONTRASTE

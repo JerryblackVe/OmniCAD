@@ -6,7 +6,9 @@ from .editor_boceto_comun import (_es_numero, pasos_segun_zoom,
     Boceto,
     COMANDO_PROYECCION,
     Conica,
+    ESCALAR,
     ErrorBoceto,
+    ErrorExpresion,
     ICONO_RESTRICCION,
     LADO_SIMBOLO,
     NOMBRES_ENTIDAD,
@@ -18,6 +20,7 @@ from .editor_boceto_comun import (_es_numero, pasos_segun_zoom,
     QPointF,
     QPolygonF,
     QRectF,
+    QTimer,
     QWidget,
     Qt,
     RELACION_ENTRE_DOS,
@@ -25,7 +28,6 @@ from .editor_boceto_comun import (_es_numero, pasos_segun_zoom,
     Spline,
     TRANSFORMAR,
     Texto,
-    _numero,
     _tenido,
     _unitario,
     _vertices_poligono,
@@ -117,6 +119,7 @@ class LienzoDibujoMixin:
         puntos_auto = puntos_auto | self._vertices_virtuales_estrella()
         quietas = determinadas | en_origen        # RS-X3: una vez (por curva era cuadrático con miles de curvas)
         capa = []                                 # lo que se dibuja de cada curva: ver `_dibujar_capa_curvas`
+        encima = None                             # H55: la curva bajo el mouse se resalta sobre esa imagen
         for c in self.b.curvas.values():
             if c.id in internas:
                 continue
@@ -126,6 +129,11 @@ class LienzoDibujoMixin:
                 ocultos.update(c.puntos())
                 continue
             color, ancho = self._color_curva(c, quietas, fijos_verdes, en_conflicto)
+            resaltada = None
+            if c.id == self._sobre and not (c.construccion or c.eje) and self._brillantes is None and self.caja_hoja is None:
+                normal = self._color_curva(c, quietas, fijos_verdes, en_conflicto, sobre=False)
+                if normal != (color, ancho):     # punteadas, atenuadas y sobre la cara curva: como siempre, en la imagen
+                    resaltada, (color, ancho) = (color.rgba(), ancho), normal
             if self._brillantes is not None and c.id not in self._brillantes:
                 color = QColor(color)
                 color.setAlphaF(0.2)
@@ -136,6 +144,8 @@ class LienzoDibujoMixin:
             elif isinstance(c, Conica) and c.id in self.seleccion:
                 extra = ("guias", self.b.coords(c.inicio), self.b.coords(c.vertice), self.b.coords(c.fin))
             capa.append((c.id, color.rgba(), ancho, estilo, tuple(self._polilineas(c)), extra))
+            if resaltada is not None:
+                encima = (c.id, *resaltada, estilo, capa[-1][4])
         cuadros = []                              # los puntos: (x, y, borde, relleno), en la misma imagen que las curvas
         if self.mostrar["puntos"]:
             visibles = {q for c in self.b.curvas.values() if self._visible(c) for q in c.puntos()}
@@ -174,6 +184,11 @@ class LienzoDibujoMixin:
                     color, relleno = color & 0xFFFFFF | tenue, relleno & 0xFFFFFF | tenue
                 cuadros.append((q.x(), q.y(), color, relleno))
         self._dibujar_capa_curvas(p, capa, cuadros)
+        if encima is not None:
+            self._trazar_curva(p, *encima)
+            cajas = [QPolygonF(self._poli_px(poli)).boundingRect().adjusted(-7, -7, 7, 7) for poli in encima[-1]]
+            # los puntos que toca (suyos o de otra curva apoyada en ella) siguen arriba del trazo
+            self._dibujar_cuadros(p, [c for c in cuadros if any(k.contains(c[0], c[1]) for k in cajas)])
         self._zonas_glifos = self._dibujar_glifos(p) if self.mostrar["restricciones"] else {}
         if not self.mostrar["restricciones"]:
             self._zonas_glifos_extra = []
@@ -499,6 +514,16 @@ class LienzoDibujoMixin:
             return self._color_resalte()
         return color_lienzo("cota_referencia") if c.referencia else linea
 
+    _cotas_mudas = frozenset()      # H116: las que ya se avisó que no se pueden medir
+
+    def _avisar_cota_muda(self, cota):
+        """H116: una cota que no se puede medir no se dibuja; se dice una sola vez (fuera del repintado)."""
+        if cota.id < 0 or cota.id in self._cotas_mudas:
+            return
+        self._cotas_mudas = self._cotas_mudas | {cota.id}
+        texto = f"No se dibuja la cota {cota.nombre or cota.id}: no se puede medir."
+        QTimer.singleShot(0, self, lambda: self.mensaje.emit(texto))
+
     def _dibujar_cotas(self, p):
         """Cotas como las de Fusion en mecánica: texto legible contra la pastilla del fondo real (claro sobre
         oscuro, pizarra sobre claro/verde) y línea en el acento al elegirla o pasar el ratón —salvo color propio
@@ -551,6 +576,7 @@ class LienzoDibujoMixin:
             try:
                 valor = self.b.medir(c)
             except (ErrorBoceto, KeyError, ZeroDivisionError):
+                self._avisar_cota_muda(c)
                 continue
             texto = self._texto_cota(c, valor)
             resaltada = c.id == self._zona_sobre and c.id >= 0
@@ -942,9 +968,9 @@ class LienzoDibujoMixin:
                 vertice = pts[2] if len(pts) == 3 else cur
                 rho = 0.5
                 if len(pts) == 3 and self.entrada is not None:
-                    try:
-                        rho = _numero(self.entrada.campos[0].text() or "0.5")
-                    except ValueError:
+                    try:        # H83: igual que al crear (acepta «1/2»)
+                        rho = self.evaluar(self.entrada.campos[0].text() or "0.5", ESCALAR, True)
+                    except (ErrorExpresion, ValueError):
                         rho = 0.0
                 self._dibujar_guias_conica(p, a, vertice, pts[1])
                 if 0 < rho < 1:

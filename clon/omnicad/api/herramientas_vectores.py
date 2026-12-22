@@ -18,8 +18,8 @@ from ..restricciones.boceto import MEDIDA_MINIMA, Texto, _validar_opciones_texto
 from ..timeline.operaciones import OpBoceto, _contenido_texto, texto_con_valores
 from ..timeline.parametros import ESCALAR, ErrorExpresion, TablaParametros
 from .errores import error
-from .herramientas_boceto import (_dibujar, _exigir_finitos, _exigir_tamano, _paso, _sincronizar_con_solver,
-                                  _valor_expr, boceto_activo, boceto_resuelto, estado_solver,
+from .herramientas_boceto import (_claves, _dibujar, _exigir_finitos, _exigir_tamano, _informe_edicion, _paso,
+                                  _rechazar_ignorados, _sincronizar_con_solver, _valor_expr, boceto_activo, boceto_resuelto, estado_solver,
                                   ligar_parametro_texto, nombre_nuevo, op_boceto, plano_o_cara,
                                   valores_cotas)
 from .registro import Expr, herramienta
@@ -303,6 +303,11 @@ def add_text(sesion, text: str, x: float = 0.0, y: float = 0.0, height: Expr = 5
     """
     _exigir_finitos({"x": x, "y": y, "height": height, "angle": angle, "frame_height": frame_height})
     texto = str(text).replace("\\n", "\n")
+    if not path_entity:
+        _rechazar_ignorados("son del texto en curva: van con path_entity.", path_side=path_side != "left",
+                            path_placement=path_placement != "above", path_position=path_position is not None,
+                            path_offset=path_offset != 0, fit_path=fit_path)
+    _rechazar_ignorados("solo va con frame=true.", frame_height=not frame and frame_height != 0)
     _verificar_fuente(font, bold, italic)
     if frame and path_entity:
         raise error("INVALID_ARGUMENTS", "frame no va con path_entity: el texto en curva no tiene marco.")
@@ -504,8 +509,14 @@ def _insertar(sesion, prims, plane, sketch, name, body, **transformacion):
     """Agrega las primitivas a un boceto nuevo sobre `plane` o al boceto `sketch` (por defecto, el último)."""
     doc = sesion.doc
     objetos_antes = set()
+    nuevo = plane is not None and bool(str(plane).strip())
+    if nuevo:
+        _rechazar_ignorados("plane crea un boceto nuevo: no va con sketch (que suma a uno que ya existe).",
+                            sketch=bool(sketch))
+    else:
+        _rechazar_ignorados("son del boceto nuevo: van con plane.", name=bool(name), body=bool(body))
     try:
-        if plane is not None and str(plane).strip():
+        if nuevo:
             b = boceto_desde_primitivas(prims, **transformacion)
             ref, marco, cara, ref_cara = plano_o_cara(sesion, plane, body)
             nombre = name.strip() if name and name.strip() else nombre_nuevo(doc, "Boceto", OpBoceto)
@@ -590,6 +601,8 @@ def insert_svg(sesion, path: str, plane: str | None = None, sketch: str | None =
     """
     from ..io_archivos.svg import ErrorSVG, leer_svg
     ruta = _archivo(path, (".svg",), "insert_svg")
+    _rechazar_ignorados("width fija el ancho final y pisa a scale: pasá uno de los dos.",
+                        scale=width is not None and scale != 1)
     transf = _transformacion(scale, width, x, y, angle, flip_h, flip_v)
     try:
         prims = leer_svg(ruta, capas=layers, colores=colors)
@@ -625,6 +638,8 @@ def insert_dxf(sesion, path: str, plane: str | None = None, sketch: str | None =
     """
     from ..io_archivos.dxf import ErrorDXF, leer_dxf
     ruta = _archivo(path, (".dxf",), "insert_dxf")
+    _rechazar_ignorados("width fija el ancho final y pisa a scale: pasá uno de los dos.",
+                        scale=width is not None and scale != 1)
     transf = _transformacion(scale, width, x, y, angle, flip_h, flip_v)
     try:
         prims = leer_dxf(ruta)
@@ -680,6 +695,8 @@ def trace_image(sesion, path: str, plane: str | None = None, sketch: str | None 
         raise error("INVALID_ARGUMENTS", "dpi tiene que ser positivo.")
     if not (math.isfinite(corner_angle) and 0 <= corner_angle <= 180):
         raise error("INVALID_ARGUMENTS", "corner_angle tiene que estar entre 0 y 180.")
+    _rechazar_ignorados("width fija el ancho final y pisa a dpi: pasá uno de los dos.",
+                        dpi=width is not None and dpi != 96)
     transf = _transformacion(25.4 / dpi, width, x, y, angle, flip_h, flip_v)
     canal = {"auto": "auto", "luminance": "luminosidad", "alpha": "alfa"}[channel]
     try:
@@ -817,6 +834,8 @@ def export_sketch(sesion, path: str, sketch: str | None = None, include_construc
         raise error("PERMISSION_DENIED", str(e)) from e
     except OSError as e:
         raise error("FILE_ERROR", str(e)) from e
+    if ext == ".dxf" and (n := sum(p[0] in ("spline", "conica") for p in prims)):
+        sesion.avisar(f"{n} curvas (splines, cónicas o letras) salieron en el DXF como polilíneas.")
     return {"path": str(ruta.resolve()), "format": ext.lstrip("."), "sketch": _paso(op), "primitives": len(prims),
             "size_mm": None if ancho is None else [round(ancho, 4), round(alto, 4)],
             "size_bytes": ruta.stat().st_size}
@@ -1038,18 +1057,28 @@ def move_sketch_point(sesion, point: int, x: float, y: float, sketch: str | None
     """
     from ..restricciones import resolver
     _exigir_finitos({"x": x, "y": y})
-    previo = boceto_resuelto(sesion, op_boceto(sesion, sketch))
+    op = op_boceto(sesion, sketch)
+    previo = boceto_resuelto(sesion, op)
+
+    def quedo(r, boceto):
+        px, py = boceto.coords(point)
+        r["point"] = {"id": point, "x": round(px, 4) + 0.0, "y": round(py, 4) + 0.0}
+        r["reached"] = math.hypot(px - x, py - y) < 1e-3       # el solver converge a ~1e-5 mm: <1e-6 daba false estando en el lugar
+        return r
+
+    # Como Fusion (y la ventana, `_empezar_arrastre`): lo totalmente restringido no se arrastra; si no, el solver del
+    # arrastre podía saltar a otra solución (la cuerda de un arco de 20 a 0 mm con dof = 0). H110: antes de editar,
+    # para no dejar un paso de deshacer sin cambios. Un punto fijo sigue de largo y da error.
+    if (previo is not None and previo.solver.ok and point in previo.solver.determinadas and point in previo.boceto.puntos
+            and point not in previo.boceto.puntos_fijos()):
+        sesion.avisar(f"El punto {point} está totalmente restringido: no se mueve.")
+        return quedo(_informe_edicion(sesion, op, previo.boceto, _claves(previo.boceto)), previo.boceto)
 
     def mover(b):
         if point not in b.puntos:
             raise error("ENTITY_NOT_FOUND", f"No existe el punto {point} en el boceto.")
         if point in b.puntos_fijos():
             raise ErrorBoceto(f"El punto {point} está fijo o proyectado.")
-        # Como Fusion (y la ventana, `_empezar_arrastre`): lo totalmente restringido no se arrastra; si no, el
-        # solver del arrastre podía saltar a otra solución (la cuerda de un arco de 20 a 0 mm con dof = 0).
-        if previo is not None and previo.solver.ok and point in previo.solver.determinadas:
-            sesion.avisar(f"El punto {point} está totalmente restringido: no se mueve.")
-            return
         _mover(b, point, x, y)
         # se resuelve acá con el punto «arrastrado» (pesa más que el resto): sin eso, el solver del recálculo
         # repartía el movimiento y el punto quedaba a mitad de camino (p. ej. con una simetría)
@@ -1058,10 +1087,7 @@ def move_sketch_point(sesion, point: int, x: float, y: float, sketch: str | None
             raise ErrorBoceto(f"No se pudo mover el punto {point}: {res.descripcion()}")
     r = _dibujar(sesion, sketch, mover)
     br = boceto_resuelto(sesion, op_boceto(sesion, r["sketch"]["id"]))
-    px, py = (br.boceto if br is not None else op_boceto(sesion, r["sketch"]["id"]).boceto).coords(point)
-    r["point"] = {"id": point, "x": round(px, 4) + 0.0, "y": round(py, 4) + 0.0}
-    r["reached"] = math.hypot(px - x, py - y) < 1e-3       # el solver converge a ~1e-5 mm: <1e-6 daba false estando en el lugar
-    return r
+    return quedo(r, br.boceto if br is not None else op_boceto(sesion, r["sketch"]["id"]).boceto)
 
 
 @herramienta("delete_sketch_entities", "vectores",

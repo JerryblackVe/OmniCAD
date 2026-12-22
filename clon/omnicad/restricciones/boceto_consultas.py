@@ -294,7 +294,7 @@ class _Consultas:
             elif isinstance(madre, Elipse) and isinstance(copia, Elipse):
                 seg = P(madre.mayor), P(copia.mayor)
             elif isinstance(madre, (Circulo, Arco)):
-                centro, prim = P(madre.centro), self.primitivas(madre.id)[0]
+                centro, prim = P(madre.centro), self.primitiva_propia(madre.id)
                 un = (math.cos(math.pi / 4), math.sin(math.pi / 4)) if isinstance(madre, Circulo) else None
                 if un is None:                       # el arco: en la dirección de su punto medio
                     medio = evaluar_primitiva(prim, dominio(prim)[1] / 2)[0]
@@ -304,7 +304,7 @@ class _Consultas:
                 seg = (centro[0] + r1 * un[0], centro[1] + r1 * un[1]), (centro[0] + r2 * un[0], centro[1] + r2 * un[1])
             elif isinstance(copia, Spline):
                 q = P(copia.pts[0])
-                seg = mas_cercano(self.primitivas(madre.id)[0], q)[2], q
+                seg = mas_cercano(self.primitiva_propia(madre.id), q)[2], q
         elif c.tipo == "distancia":
             tangente = c.datos.get("modo", "centro") == "tangente"
             circ = [e for e, x in zip(c.entidades, t, strict=True) if x in CIRCULARES]
@@ -395,7 +395,7 @@ class _Consultas:
             semieje = lambda e: math.dist(self.coords(e.centro), self.coords(e.mayor))  # noqa: E731
             return semieje(d) - semieje(o)
         if isinstance(o, (Spline, Elipse, ArcoElipse)):
-            prim, p = self.primitivas(original)[0], self.coords(d.pts[0])
+            prim, p = self.primitiva_propia(original), self.coords(d.pts[0])
             t, distancia, q = mas_cercano(prim, p)
             tangente = evaluar_primitiva(prim, t, 1)[1]
             return math.copysign(distancia, tangente[0] * (p[1] - q[1]) - tangente[1] * (p[0] - q[0]))
@@ -655,6 +655,10 @@ class _Consultas:
             raise ErrorBoceto("Cota de distancia: dos entidades distintas.")
 
     # ------------------------------------------------------------ geometría para perfiles y dibujo
+    def primitiva_propia(self, cid):
+        """La primitiva sin la matriz de su objeto vectorial: el espacio de `coords`, el solver y las cotas (B-1680)."""
+        return primitivas_entidad(self.curvas[cid], self.coords, curvas=self.curvas)[0]
+
     def primitivas(self, cid):
         """Primitivas 2D de una curva (un texto da varias; las demás, una)."""
         prims = primitivas_entidad(self.curvas[cid], self.coords, curvas=self.curvas)

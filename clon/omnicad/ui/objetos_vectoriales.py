@@ -292,7 +292,7 @@ class ControlObjetos:
                          "pivote": self.pivote(), "m": np.eye(3), "movio": False}
         self.previa = None
         self.guias = []
-        self.l.mensaje.emit("Arrastrá · Mayús: eje/proporción/15° · Alt: centro · Ctrl: sin imanes · Esc: cancelar")
+        self.l.mensaje.emit("Arrastrá. Mayús: eje · Alt: centro · Ctrl: sin imanes")
 
     def _snap(self, delta, mods):
         self.guias = []
@@ -780,7 +780,7 @@ class PanelObjetos(QFrame):
         self.perfiles.blockSignals(True)
         self.perfiles.setChecked(control.modo_perfiles)
         self.perfiles.blockSignals(False)
-        self.indicacion.setText("Perfiles CAD: elegí regiones para extruir. Desactivá este modo para mover el objeto."
+        self.indicacion.setText("Elegí regiones para extruir. Para mover, apagalo."
             if control.modo_perfiles else "Objeto bloqueado: desbloquealo para transformarlo." if bloqueo else
             "Seleccioná un vector o texto para transformarlo")
         self.indicacion.setVisible(not ids or bloqueo)
@@ -807,7 +807,7 @@ class PanelObjetos(QFrame):
                 motivo = "Seleccioná un único texto editable."
             elif nombre in ("Separar regiones", "Simplificar"):
                 aplica = len(ids) == 1 and not textos
-                motivo = "Seleccioná un vector; convertí el texto antes de separar sus regiones."
+                motivo = "Elegí un vector; un texto, primero convertilo."
             elif nombre == "Unir perfiles":
                 aplica = len(ids) >= 2
                 motivo = "Seleccioná al menos dos objetos con regiones cerradas."
@@ -1002,7 +1002,7 @@ class PanelObjetos(QFrame):
                 pass
             elif len(hojas) == len(ids):
                 # Una forma (un elemento del SVG) no se separa: sus curvas juntas son el contorno cerrado.
-                self.error.setText("Esta forma es un objeto: sus curvas no se separan para no romper el contorno.")
+                self.error.setText("Esta forma es un solo objeto: no se separa.")
             else:
                 c.aplicar(separar)
         elif nombre == "Duplicar":

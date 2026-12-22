@@ -1,5 +1,7 @@
 """LienzoModificarMixin: métodos del lienzo por tema."""
 
+import contextlib
+
 from .editor_boceto_comun import (
     ANGULO,
     Boceto,
@@ -25,6 +27,7 @@ from .editor_boceto_comun import (
     mas_cercano,
     math,
     puntos_primitiva,
+    validar_valor_cota,
 )
 
 
@@ -73,9 +76,9 @@ class LienzoModificarMixin:
             texto = "Hacé clic sobre " + ("una línea." if tipos == ("linea",) else
                                           "un texto." if tipos == ("texto",) else "una curva.")
             if self.herramienta == "simetria":
-                texto = ("La línea de simetría tiene que ser recta: elegí una línea del boceto."
+                texto = ("La línea de simetría tiene que ser una línea recta."
                          if self._curva_cercana(pos) is not None else
-                         "Ahí no hay ninguna línea: hacé clic sobre la línea de simetría.")
+                         "Ahí no hay ninguna línea: clic en la de simetría.")
                 self._error_simetria = texto
                 self._emitir_simetria()
             self.mensaje.emit(texto)
@@ -216,10 +219,33 @@ class LienzoModificarMixin:
             else:
                 etiquetas, textos = ["Distancia", "∠"], [d, "45"]
 
+            def distancia(texto):
+                d = self.evaluar(texto)
+                if d <= 0:                                  # antes que el tope de la cota: que el aviso nombre al chaflán
+                    raise ErrorBoceto("La distancia del chaflán debe ser positiva.")
+                validar_valor_cota("distancia", d)
+                return d
+
             def aceptar(v):
-                d1 = self.evaluar(v[0])
-                d2 = self.evaluar(v[1]) if h == "chaflan_dos_dist" else None
-                ang = self.evaluar(v[1], ANGULO) if h == "chaflan_dist_angulo" else None
+                d1 = distancia(v[0])
+                try:
+                    d2 = distancia(v[1]) if h == "chaflan_dos_dist" else None
+                    ang = self.evaluar(v[1], ANGULO) if h == "chaflan_dist_angulo" else None
+                except (ErrorExpresion, ErrorBoceto, ValueError) as e:
+                    e.caja = 1
+                    raise
+
+                def probar(segunda):
+                    self.b.copia().chaflan(picks[0], picks[1], d1, segunda, ang, xys[0], xys[1])
+                try:
+                    probar(d2)
+                except ErrorBoceto as e:        # H66: ¿la culpa es de la segunda caja?
+                    e.caja = int(ang is not None and "ángulo" in str(e))
+                    if d2 is not None:
+                        with contextlib.suppress(ErrorBoceto):
+                            probar(1e-3)
+                            e.caja = 1
+                    raise
                 return self._aplicar_y_limpiar(lambda: self.b.chaflan(picks[0], picks[1], d1, d2, ang, xys[0], xys[1],
                                                                       v[0], v[1] if h != "chaflan" else None))
             from .asas_boceto import asas_chaflan
@@ -336,7 +362,7 @@ class LienzoModificarMixin:
             self.picks, self.picks_xy = [], []
             self.agregar_pick(cid, self.a_mm(pos), self.entrada.pos() - QPoint(14, 10))
         elif cid is None and de_perfil is None:
-            self.mensaje.emit("Desfase abierto: Enter lo acepta, Esc lo cancela (el boceto sigue abierto).")
+            self.mensaje.emit("Desfase abierto: Enter lo acepta y Esc lo cancela.")
         self.entrada.campos[0].setFocus()
 
     def cambiar_opcion_desfase(self, clave, valor):
@@ -603,7 +629,7 @@ class LienzoModificarMixin:
         if self.aplicar_cambio(hacer):
             n = len(agregado.get("lista", []))
             estado = "totalmente restringido" if self.resultado.gdl == 0 else f"quedan {self.resultado.gdl} GDL"
-            self.mensaje.emit(f"Restringir automáticamente: {n} restricciones/cotas agregadas ({estado}).")
+            self.mensaje.emit(f"Se agregaron {n} restricciones o cotas ({estado}).")
             return agregado["lista"]
         return []
 
@@ -636,6 +662,8 @@ class LienzoModificarMixin:
             codigo = dialogo.exec()
             while codigo == ELEGIR_DATUM:            # «Elegir en el lienzo»: el diálogo vuelve con el punto elegido
                 pid = self.elegir_punto_en_lienzo("AutoConstrain: hacé clic en el punto datum (Esc cancela).")
+                if not self.isVisible():             # H89: se terminó el boceto mientras elegía: no se reabre
+                    return []
                 if pid is not None:
                     dialogo.fijar_datum(pid)
                 codigo = dialogo.exec()

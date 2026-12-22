@@ -137,9 +137,7 @@ class LienzoTextoMixin:
         self._caret_on = True
         self._t_caret.start()
         self.setFocus()
-        self.mensaje.emit("Escribí el texto directamente en el cuadro. Flechas o clic = mover el cursor; Mayús = "
-                          "seleccionar; Enter = línea nueva; Ctrl+Enter o clic afuera = aceptar; Esc = cancelar. "
-                          "Fuente, altura y alineación, en la tarjeta Carácter.")
+        self.mensaje.emit("Escribí en el cuadro. Ctrl+Enter acepta y Esc cancela.")
         self.refrescar_previa_texto()
 
     def confirmar_texto_pendiente(self):
