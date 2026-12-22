@@ -32,8 +32,6 @@ from . import geometria as geo
 _DEFLEXION_MIN, _DEFLEXION_MAX = 0.02, 0.5
 # Detalle «Automático» del visor; vive acá para que el proceso aparte malle la previa igual que la ventana (FL-9)
 FACTOR_DETALLE_AUTO, DEFLEXION_MIN, DEFLEXION_MAX = 3e-4, 0.01, 0.5
-# B-1610: tope de área libre ÷ deflexión (≈ triángulos de las caras B-spline); con más, el detalle «Automático» se afloja
-TOPE_AREA_LIBRE = 40000.0
 
 
 def deflexion_automatica(forma):
@@ -44,10 +42,6 @@ def deflexion_automatica(forma):
     except Exception:  # noqa: BLE001 — una forma rara no debe impedir dibujar: se usa el medio
         return 0.05
     d = max(diag * FACTOR_DETALLE_AUTO, DEFLEXION_MIN)
-    try:
-        d = max(d, geo.area_libre(forma) / TOPE_AREA_LIBRE)     # B-1610: una bobina fina no necesita 93 000 triángulos
-    except Exception:  # noqa: BLE001 — vía rápida: si el área falla, el detalle de siempre
-        pass
     # P-232b: en escalones de 2^(1/4) (±9 %), para que `_mallar_juntos` malle juntos, con hilos, los cuerpos de un mismo
     # escalón; con un valor por cuerpo, 73 del Brazo quedaban solos y se mallaban en serie
     escalon = 2 ** 0.25
@@ -643,7 +637,7 @@ def _mallas_por_cara(forma, deflexion, angular, rehacer=False):
     from OCP.BRep import BRep_Tool
     from .analisis import _props_nodos
     salida = []
-    for original, cara, tri, loc in geo._triangulaciones_vista(forma, deflexion, angular, rehacer):
+    for original, cara, tri, loc in geo._triangulaciones_vista(forma, deflexion, angular, rehacer, liso=True):
         ubicacion = cara.Location()
         local = cara
         if not ubicacion.IsIdentity():

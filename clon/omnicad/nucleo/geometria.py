@@ -1998,18 +1998,6 @@ def area(forma):
     return _propiedades(forma, BRepGProp.SurfaceProperties_s)
 
 
-TOPE_CARAS_LIBRES = 40
-
-
-def area_libre(forma):
-    """Área (mm²) de las caras que no son analíticas (barridos, B-spline): las que el mallador subdivide más cuanto
-    menor es la deflexión (una bobina de Ø20 y 5 vueltas: 93 000 triángulos con 0,017 mm, 21 000 con 0,05). Cálculo barato."""
-    libres = [c for c in caras(forma) if BRepAdaptor_Surface(c, False).GetType() not in _ANALITICAS]
-    if len(libres) > TOPE_CARAS_LIBRES:     # shortcut: con muchas caras libres (un STEP pesado) integrar cada una cuesta más que mallar
-        return 0.0
-    return sum(_integral(c, BRepGProp.SurfaceProperties_s) for c in libres)
-
-
 def propiedades_superficie(forma):
     """GProp del área (masa y centro de superficie) por la integración exacta sobre `_partida_en_nudos`. No modificarlo:
     queda recordado. Para informar el área o el centro de una cara, no `BRepGProp.SurfaceProperties_s` directo (B-1261)."""
@@ -2601,9 +2589,12 @@ def _adentro(a, b, tolerancia):
 
 
 # ---------------------------------------------------------------- teselado para el visor y exportación
-def _tubo_largo(forma):
+RAZON_TUBO, RAZON_TUBO_LISO = 128, 16     # largo ÷ ancho de un tubo largo (B-516) y de una bobina para el dibujo (B-1610)
+
+
+def _tubo_largo(forma, razon=RAZON_TUBO):
     """B-516: (caras, lateral) de un tubo B-spline largo y angosto (un lateral cerrado en U, la sección, y abierto en
-    V, el recorrido, con o sin las dos tapas); None si no lo es."""
+    V, el recorrido, con o sin las dos tapas), de largo ≥ `razon` veces su ancho; None si no lo es."""
     from OCP.GeomAbs import GeomAbs_BSplineSurface
 
     originales = [TopoDS.Face(c) for c in itertools.islice(_explorar(forma, TopAbs_FACE), 4)]
@@ -2620,7 +2611,7 @@ def _tubo_largo(forma):
         du, dv = gp_Vec(), gp_Vec()
         sup.D1((u0 + u1) / 2, (v0 + v1) / 2, gp_Pnt(), du, dv)
         # Longitud aproximada en el centro del dominio: no partir bobinas cortas que ya se mallan rápido.
-        if dv.Magnitude() * (v1 - v0) > 128 * du.Magnitude() * (u1 - u0):
+        if dv.Magnitude() * (v1 - v0) > razon * du.Magnitude() * (u1 - u0):
             return originales, cara
     return None
 
@@ -2656,16 +2647,20 @@ def _estaciones(lineas, params, deflexion, angular, minimo):
     return np.interp(np.linspace(0.0, acumulado[-1], n + 1), acumulado, params)
 
 
-def _mallar_tubo(forma, deflexion, angular):
-    """P-226: malla propia del lateral de un tubo largo (`_tubo_largo`): una grilla en (u, v) con los cortes justos para
+def _mallar_tubo(forma, deflexion, angular, razon=RAZON_TUBO):
+    """B-1610: con `razon` menor (una bobina, no un alambre de metros) la grilla corta con un tercio del ángulo: medido
+    contra una malla de referencia, 38 mil triángulos y 0,15 s dan brillos más lisos que los 93 mil de BRepMesh (1,4 s).
+    P-226: malla propia del lateral de un tubo largo (`_tubo_largo`): una grilla en (u, v) con los cortes justos para
     la deflexión y el ángulo pedidos. BRepMesh ponía 1,29 M triángulos en la bobina `CuCoil` de un STEP (12,7 s al
     abrir); la grilla, 99 mil (1,54 m de alambre: los cortes que pide la deflexión de 0,01 mm). Se malla una copia
     (como `_dividir_para_malla`); las tapas, con BRepMesh. Devuelve [(cara real, cara de la copia, triangulación,
     ubicación)] en el orden de `caras(forma)`, o None (camino normal)."""
     try:
-        tubo = _tubo_largo(forma)
+        tubo = _tubo_largo(forma, razon)
         if tubo is None:
             return None
+        if razon != RAZON_TUBO:
+            angular /= 3
         originales, lateral = tubo
         copia = BRepBuilderAPI_Copy(forma, False, False)
         local = TopoDS.Face(copia.ModifiedShape(lateral).Located(TopLoc_Location()))
@@ -2937,9 +2932,13 @@ def _triangulaciones_vigentes(forma, calidad):
     return salida
 
 
-def _triangulaciones_vista(forma, deflexion, angular, rehacer=False):
-    """(cara real, tramo mallado, triangulación, ubicación): el dibujo y la selección comparten la copia."""
-    tubo = (_mallar_tubo if rehacer else _tubo_vista)(forma, deflexion, angular)
+def _triangulaciones_vista(forma, deflexion, angular, rehacer=False, liso=False):
+    """(cara real, tramo mallado, triangulación, ubicación): el dibujo y la selección comparten la copia. `liso`: solo
+    para dibujar (la grilla de una bobina deja grietas entre su lateral y las tapas: no sirve para soldar una malla)."""
+    mallar = _mallar_tubo if rehacer else _tubo_vista
+    tubo = mallar(forma, deflexion, angular)
+    if tubo is None and liso:
+        tubo = mallar(forma, deflexion, angular, RAZON_TUBO_LISO)
     if tubo is None:
         tubo = (_mallar_cinta if rehacer else _cinta_vista)(forma, deflexion, angular)
     if tubo is not None:
