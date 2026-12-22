@@ -1,4 +1,8 @@
 ## Registro
+- **2026-12-22 · Tanda 8.** Unidas BOCETO-REP-3/4/5, MODIFICAR-7, SOLIDO-7, RESTO-8. Server: 10479 bien, 2 mal solo en paralelo (B-1673). PC: falla por tolerancia `test_h17_en_la_ventana_con_un_ctrl_z` (paso 6). Capturas: `evidencias/reportes_pc/2026-12-22_tanda8`.
+- **2026-12-22 · Boceto H6 y H16 (solver).** Cota de ángulo conserva largos; Tangente entre iguales, por fuera.
+- **2026-12-22 · Boceto H5, H17, H18 (recortar y partir).** Splines cerradas, puntos apoyados y simetría; error inesperado deja el boceto como estaba.
+- **2026-12-22 · Boceto H3 y H7 (patrones).** Un patrón entero se transforma junto; editarlo conserva los ids de las copias.
 - **2026-12-22 · Tanda 7 (4).** REP-2 rompía en Windows «una letra elige el texto entero» (refs sin «texto»): `hits_texto` y `buscar_misma` comparan sin él; `test_texto_curva`, `test_texto_vectores` verdes.
 - **2026-12-22 · Tanda 7 (3).** Sacado el «pegado primero» de Unir (test con solape real: falla con él, pasa sin él); B-594 Abierto, B-1630 Parcial, «Alineada» queda.
 - **2026-12-22 · B-1630, lista de control UX (tarjeta de Plugins, Windows).**
@@ -3010,7 +3014,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
-- [2026-12-22] Los tests `hay_arial` solo corren en Windows: una rama verde en el servidor se verifica acá antes de darla por buena. · Evidencia: `test_texto_curva.py`, `test_texto_vectores.py` rojos tras BOCETO-REP-2.
+- [2026-12-22] Un test salteado en el servidor no es verde: los que piden Arial o Windows se corren en la PC antes de integrar. · Evidencia: test_texto_curva y test_texto_vectores en rojo tras BOCETO-REP-2 (ed6c49de).
 - [2026-12-22] Cambio de teselado: comparar captura antes/después al 100 % antes de integrar; contar triángulos no ve el moteado. · Evidencia: B-1610, `b1610_antes_vs_ahora_100.png`.
 - [2026-12-22] Para medir «antes» en la ventana, correr la copia de `git archive` con `OMNICAD_CODIGO`: un monkeypatch no llega al proceso aparte y la comparación da idéntica. · Evidencia: `evidencias/reportes_pc/2026-12-22_tanda7/b1610.py`.
 - [2026-12-22] En la ventana, nada de funciones locales que se llaman a sí mismas (dejan un ciclo con el widget): método + `functools.partial`. Una excepción en un slot de Qt no hace fallar el test. · Evidencia: test_h1_terminar_no_deja_ciclos_con_la_ventana
