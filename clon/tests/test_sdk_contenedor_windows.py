@@ -91,18 +91,18 @@ def motor(tmp_path_factory):
     return destino
 
 
-def _correr(motor, trabajo, codigo, *argumentos, **limites):
+def _correr(motor, trabajo, codigo, *argumentos, plugin=None, **limites):
     """Lanza `codigo` como lo hace `iniciar_tarea`: permisos mínimos, AppContainer LPAC y Job Object."""
     from omnicad import sdk_contenedor_windows as contenedor
 
     trabajo.mkdir(exist_ok=True)
     (trabajo / "entrada.txt").write_text("hola", encoding="utf-8")
-    contenedor.preparar(motor, trabajo)
+    contenedor.preparar(motor, trabajo, plugin=plugin)
     sistema = os.environ["SystemRoot"]
     entorno = {"SystemRoot": sistema, "PATH": sistema, "TEMP": str(trabajo), "TMP": str(trabajo)}
     argv = [str(motor / "python.exe"), "-I", "-S", "-B", "-c", codigo, *argumentos]
     return ejecutor.Ejecucion(argv, trabajo, entorno, {**LIMITES, **limites}, confirmar_aislamiento=True,
-                              es_python=True)
+                              es_python=True, plugin=plugin)
 
 
 @pytest.fixture(scope="module")
@@ -286,3 +286,39 @@ def test_esta_maquina_aisla_con_appcontainer():
     assert estado == {"platform": "win-amd64", "available": True, "backend": "appcontainer", "reason": None,
                       "notice": None}
     assert aislamiento.usa_job_object() and aislamiento.usa_appcontainer()
+
+
+_CRUCE = r"""
+import json, os, sys
+def intenta(f):
+    try:
+        f()
+        return "SI"
+    except OSError:
+        return "NO"
+ajena = sys.argv[1]
+print(json.dumps({"lee": intenta(lambda: open(os.path.join(ajena, "secreto.txt"), "rb").close()),
+                  "lista": intenta(lambda: os.listdir(ajena)),
+                  "escribe": intenta(lambda: open(os.path.join(ajena, "pisado.txt"), "wb").close()),
+                  "propio": intenta(lambda: open("entrada.txt", "rb").close())}))
+"""
+
+
+def test_un_motor_nativo_no_toca_la_carpeta_de_trabajo_de_otro_plugin(motor, tmp_path):
+    """B-1306 (SDK-1306): cada plugin nativo corre en su propio perfil: «prueba_a» no lee, lista ni escribe lo de «prueba_b»,
+    y el mismo motor con el perfil de «prueba_b» sí (el «NO» es del perfil, no de una carpeta rota)."""
+    ajena = tmp_path / "trabajo_b"
+    ajena.mkdir()
+    (ajena / "secreto.txt").write_text("de b", encoding="utf-8")
+
+    def corrida(plugin, trabajo):
+        e = _correr(motor, tmp_path / trabajo, _CRUCE, str(ajena), plugin=plugin)
+        estado, salida = e.esperar(90), e.salida_motor
+        e.descartar()
+        assert estado == "terminado", salida
+        return json.loads(salida.strip().splitlines()[-1])
+
+    from omnicad import sdk_contenedor_windows as contenedor
+    contenedor.preparar(motor, ajena, plugin="prueba_b")                  # lo que la app hace antes de lanzar a «b»
+    assert corrida("prueba_a", "trabajo_a") == {"lee": "NO", "lista": "NO", "escribe": "NO", "propio": "SI"}
+    assert corrida("prueba_b", "trabajo_b2") == {"lee": "SI", "lista": "SI", "escribe": "SI", "propio": "SI"}

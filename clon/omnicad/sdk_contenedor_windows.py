@@ -1,13 +1,13 @@
 """P-290: AppContainer de privilegios reducidos (LPAC) de Windows para los motores nativos `.omplugin`.
 
 Qué impone el sistema operativo a un motor lanzado acá (Microsoft: «AppContainer isolation» y «LPAC»):
-- SID propio (`OmniCAD.Motor.Nativo`, sin «ALL APPLICATION PACKAGES»), sin capacidades de red (ni loopback): no hay
+- SID propio (uno por plugin, `OmniCAD.Plugin.<id>`; sin `plugin`, `OmniCAD.Motor.Nativo` de la prueba; sin «ALL APPLICATION PACKAGES»), sin capacidades de red (ni loopback): no hay
   sockets; sin permisos sobre Documentos, Escritorio ni nada de la persona.
 - Solo ve lo que se le concede acá: la copia instalada del paquete (leer y ejecutar) y su carpeta de trabajo
   (leer y escribir). El resto del disco da «acceso denegado».
-- Límite: los motores nativos comparten ese único perfil, y el permiso de lectura sobre su carpeta instalada queda puesto
-  tras la corrida. Un motor nativo puede leer los archivos instalados de otro, pero nada de la persona. Los plugins Python
-  (B-1306) tienen cada uno su perfil `OmniCAD.Plugin.<id>`: el A no ve nada del B.
+- Límite (B-1306): cada plugin, Python o motor nativo, tiene su perfil `OmniCAD.Plugin.<id>` y los permisos se dan a ese SID:
+  el A no ve la carpeta de trabajo ni los archivos instalados del B. El permiso de lectura sobre la carpeta instalada
+  queda puesto tras la corrida, solo para el perfil del dueño. Lo que una versión anterior dejó al SID compartido sigue (B-1318).
 - Hereda solo la tubería de salida y NUL como entrada; los hijos nacen con el mismo token.
 - El proceso nace suspendido; `lanzar` comprueba su token (LPAC se reconoce por el atributo de seguridad
   `WIN://NOALLAPPPKG`) y no corre hasta que el llamador lo mete en el Job.

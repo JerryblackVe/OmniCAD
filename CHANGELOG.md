@@ -183,6 +183,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Plugins › motores nativos aislados entre sí:** cada motor nativo corre confinado en su propio perfil de Windows, así el motor de un plugin no puede leer ni reescribir la carpeta de trabajo de otro; y un plugin que pide los dibujos de la vista recibe solo los suyos, no los de los demás.
 - **Agujero, cilindro y superficies:** un agujero ubicado por distancias a dos aristas que cae fuera de la cara ahora avisa «El punto queda fuera de la cara» en vez de no cortar nada; un cilindro de alto casi cero da error como la caja; el desfase de una esfera o un cilindro casi hasta el centro (−9,99 mm en radio 10) entra como el del toroide; una solevación de superficie con el punto en el plano del perfil avisa en vez de dar un disco.
 - **Sólido › Vaciado:** dejar vacío el espesor ya no se pinta de rojo: usa el valor de la regla de plástico y lo muestra como ayuda.
 - **Sólido › Empalme:** elegir la costura de un cilindro dice que esa arista no tiene esquina, en vez de «no pertenecen al cuerpo».

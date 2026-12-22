@@ -288,8 +288,8 @@ def usa_appcontainer():
     return sys.platform == "win32" and estado_aislamiento()["backend"] == "appcontainer"
 
 
-def preparar_windows(paquete, trabajo):
-    """Concede al AppContainer lo mínimo sobre la versión instalada y el trabajo, justo antes de lanzar."""
+def preparar_windows(paquete, trabajo, plugin=None):
+    """Concede al AppContainer del plugin lo mínimo sobre la versión instalada y el trabajo, justo antes de lanzar."""
     from . import sdk_contenedor_windows as contenedor
 
-    contenedor.preparar(paquete, trabajo)
+    contenedor.preparar(paquete, trabajo, plugin=plugin)

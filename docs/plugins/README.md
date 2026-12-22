@@ -2037,9 +2037,9 @@ La prueba inicial puede esperar al scope de systemd. Si cambian los controles, r
 OmniCAD; en Linux nunca se recurre a ejecución sin aislamiento.
 
 **Windows (P-290).** El motor nace dentro de un AppContainer de privilegios reducidos (LPAC) con un perfil
-propio de OmniCAD (`OmniCAD.Motor.Nativo`): sin capacidades de red ni excepciones de loopback, sin acceso a
+propio de cada plugin (`OmniCAD.Plugin.<id>`): sin capacidades de red ni excepciones de loopback, sin acceso a
 Documentos, Escritorio ni al resto del disco. Solo lee la versión instalada (leer y ejecutar) y escribe en su
-carpeta de trabajo, donde también va su TEMP (`Packages\omnicad.motor.nativo\AC\Temp`, que cuenta para el tope de
+carpeta de trabajo, donde también va su TEMP (`Packages\omnicad.plugin.<id>\AC\Temp`, que cuenta para el tope de
 disco). Hereda solo la tubería de salida y una entrada vacía. El proceso nace suspendido: OmniCAD comprueba su
 token (AppContainer, LPAC, SID del perfil y capacidades exactas) y lo mete en el Job Object antes de reanudarlo;
 los hijos nacen con el mismo token y el Job sigue poniendo los topes de CPU, memoria y procesos; el tiempo real y el disco los vigila OmniCAD.
@@ -2054,10 +2054,11 @@ MCP); no se lanza sin él.
 
 **Límite entre plugins en Windows.** Cada plugin Python corre en su propio perfil AppContainer (`OmniCAD.Plugin.<id>`):
 un plugin confinado no lee ni reescribe la carpeta de trabajo ni la rueda de otro. Los motores nativos (`.omplugin`)
-comparten todavía un único perfil (`OmniCAD.Motor.Nativo`) y el permiso de lectura sobre la carpeta instalada de cada uno
-queda puesto tras la corrida: un motor nativo puede leer los archivos instalados de otro motor, pero nada de la persona.
-Ojo, en una instalación que ya corrió una versión anterior, la carpeta de trabajo y la rueda de cada plugin Python conservan
-el permiso del perfil compartido: un motor nativo todavía puede leerlas (B-1318). No pongas secretos dentro del paquete.
+corren igual, cada uno en el perfil de su plugin: el motor de A no lee ni reescribe lo de B (el cruce real entre dos
+motores está probado en Windows con `test_un_motor_nativo_no_toca_la_carpeta_de_trabajo_de_otro_plugin`; aún no se corrió
+ahí). Ojo, en una instalación que ya corrió una versión anterior, la carpeta de trabajo y la rueda de cada plugin Python y
+la carpeta instalada de cada motor nativo conservan el permiso del perfil compartido `OmniCAD.Motor.Nativo` que se les dio
+antes: un motor lanzado con ese perfil (hoy solo la prueba de arranque) todavía podría leerlas (B-1318). No pongas secretos dentro del paquete.
 
 El SHA-256 prueba que el paquete no se tocó, no quién lo publicó. La firma del publicador
 se describe abajo (P-269); no reemplaza el aislamiento P-271. Instalá solo plugins de
