@@ -3,6 +3,9 @@
 
 Los números H son los de `docs/auditorias/reparacion_boceto_2026-12.md`. El boceto de base es el del reporte: un lado
 acotado `d1 = 40` y otro acotado `d1/2`."""
+import gc
+import threading
+
 import pytest
 
 from omnicad import api
@@ -19,28 +22,44 @@ def app_qt():
     return QApplication.instance() or QApplication([])
 
 
-@pytest.fixture
-def ventana(app_qt, tmp_path, monkeypatch):
+@pytest.fixture(scope="module")
+def ventana_del_modulo(app_qt, tmp_path_factory):
+    """Una sola ventana para todo el archivo: abrir muchas después de los tests de boceto puede disparar B-1057."""
     from PySide6.QtCore import QSettings
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QMessageBox
 
     from omnicad.ui.preferencias import Preferencias
     from omnicad.ui.ventana import VentanaPrincipal
-    v = VentanaPrincipal(prefs=Preferencias(QSettings(str(tmp_path / "prefs.ini"), QSettings.IniFormat)))
+    for hilo in threading.enumerate():          # B-1057: que no quede un diagnóstico de otro test corriendo
+        if hilo is not threading.current_thread():
+            hilo.join(5)
+    gc.collect()
+    app_qt.processEvents()
+    ini = tmp_path_factory.mktemp("prefs") / "prefs.ini"
+    v = VentanaPrincipal(prefs=Preferencias(QSettings(str(ini), QSettings.IniFormat)))
     v.resize(1000, 700)
     v.show()
     QTest.qWait(1)
-    v.cuadros = []          # un cuadro modal colgaría la prueba: se anota y se sigue
-    monkeypatch.setattr(QMessageBox, "warning", lambda _p, _t, texto, *a: v.cuadros.append(texto))
-    v.set_documento(Documento())
     yield v
-    if v.modo_boceto.activo:
-        v.modo_boceto.cancelar()
     v.doc.modificado = False
     v.close()
     v.deleteLater()
     app_qt.processEvents()
+
+
+@pytest.fixture
+def ventana(ventana_del_modulo, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    v = ventana_del_modulo
+    v.cuadros = []          # un cuadro modal colgaría la prueba: se anota y se sigue
+    monkeypatch.setattr(QMessageBox, "warning", lambda _p, _t, texto, *a: v.cuadros.append(texto))
+    v.set_documento(Documento())
+    v.area.toast.hide()
+    v.area.toast.texto.clear()
+    yield v
+    if v.modo_boceto.activo:
+        v.modo_boceto.cancelar()
+    v.doc.modificado = False
 
 
 def _acotar(lz, curva, texto):
@@ -358,3 +377,26 @@ def test_h14_por_api_y_dos_nombres_que_se_cruzan():
     renombrar_cotas(s.doc, op.boceto, nueva.boceto)        # intercambio: ninguno pisa al otro
     assert {k.id: k.nombre for k in s.doc.operaciones[0].boceto.cotas.values()} == {c1: "d2", c2: "ANCHO"}
     assert s.doc.operaciones[0].boceto.cotas[c2].expresion == "d2/2"
+
+
+@pytest.mark.parametrize("rechazo", [False, True])
+def test_h1_terminar_no_deja_ciclos_con_la_ventana(ventana, monkeypatch, rechazo):
+    """Un ciclo que retenga la ventana lo suelta el recolector en cualquier hilo (el del diagnóstico): un widget destruido
+    fuera del hilo principal tira la app (B-1057)."""
+    import gc
+    v = ventana
+    _empezar(v)
+    if rechazo:
+        _rechazar(monkeypatch, v)
+    gc.collect()
+    gc.set_debug(gc.DEBUG_SAVEALL)
+    try:
+        v.modo_boceto.terminar()
+        gc.collect()
+        sueltas = {f.__qualname__ for f in gc.garbage
+                   if getattr(f, "__module__", "") in ("omnicad.ui.ventana", "omnicad.ui.modo_boceto")
+                   and callable(f) and hasattr(f, "__closure__")}
+    finally:
+        gc.set_debug(0)
+        gc.garbage.clear()
+    assert not sueltas

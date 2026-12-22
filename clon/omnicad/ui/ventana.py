@@ -14,6 +14,7 @@ BOCETO y la paleta de boceto, y "Terminar boceto" guarda el paso en el timeline.
 se muestra el modelo como estaba en ese punto del timeline.
 Esta capa no hace geometría: arma operaciones con los diálogos y se las pasa al Documento.
 """
+import functools
 import gc
 import logging
 import tempfile
@@ -4169,16 +4170,9 @@ class VentanaPrincipal(QMainWindow):
                           marco=datos["marco"], cara=datos.get("cara"), ancla=datos.get("ancla"), boceto=boceto) if op is None
                  else OpBoceto(op.id, op.nombre, op.suprimida, boceto=boceto, **op.p))
         cambiar = (lambda: self._agregar(nueva)) if op is None else (lambda: self._reemplazar(nueva))
-        reabrir, motivo = self.modo_boceto.reabrir, []
-
-        def volver():            # H1: el documento no lo tomó: se vuelve al editor con todo como estaba
-            if reabrir():
-                self._avisar_rechazo(motivo[0] if motivo else "Cálculo cancelado: no se guardó el boceto.")
-
-        def intentar():
-            # B-880: el cálculo aparte y su rearmado en otro hilo, como Aceptar de un comando (trababa la ventana 2,35 s)
-            if self._cambio_aparte(cambiar, al_terminar=intentar, al_fallar=volver, al_rechazar=motivo.append) is False:
-                volver()
+        reabrir, self.modo_boceto.reabrir = self.modo_boceto.reabrir, None
+        motivo = []
+        volver = functools.partial(self._volver_al_boceto, reabrir, motivo)
 
         def en_un_paso():
             with sesion.transaccion():    # los parámetros y el boceto: un solo deshacer
@@ -4196,7 +4190,7 @@ class VentanaPrincipal(QMainWindow):
         self.doc.suscribir(oyente := lambda: cambio.append(True))
         try:
             if not (textos or sueltos or renombra):
-                intentar()
+                self._guardar_o_volver(cambiar, volver, motivo)
             elif not self._intentar(en_un_paso, al_rechazar=motivo.append):
                 volver()
             completo = True
@@ -4208,6 +4202,19 @@ class VentanaPrincipal(QMainWindow):
         if not cambio:          # P-124: si el documento avisó, `_actualizar` ya redibujó con el estado nuevo
             self._refrescar_visibilidad()
 
+
+    def _guardar_o_volver(self, cambiar, volver, motivo):
+        """El boceto entra al documento (B-880: cálculo y rearmado aparte, como Aceptar de un comando; trababa la ventana
+        2,35 s) o se vuelve al editor. Es un método y no una función local que se llame a sí misma: eso deja un ciclo que
+        retiene la ventana, y si lo suelta el recolector en otro hilo la app se cae (B-1057)."""
+        otra_vez = functools.partial(self._guardar_o_volver, cambiar, volver, motivo)
+        if self._cambio_aparte(cambiar, al_terminar=otra_vez, al_fallar=volver, al_rechazar=motivo.append) is False:
+            volver()
+
+    def _volver_al_boceto(self, reabrir, motivo):
+        """H1: el documento no tomó el boceto: se vuelve al editor con todo como estaba."""
+        if reabrir():
+            self._avisar_rechazo(motivo[0] if motivo else "Cálculo cancelado: no se guardó el boceto.")
 
     def _avisar_rechazo(self, motivo):
         """H1: por qué no se guardó el boceto, en un renglón; entero en «Más información»."""
