@@ -9,6 +9,7 @@ import pytest
 
 from omnicad import api
 from omnicad.restricciones import Boceto, auto_restringir, objetos, resolver
+from omnicad.restricciones.solver import grados_de_libertad, restricciones_redundantes
 from omnicad.restricciones.boceto import ErrorBoceto, Linea, Texto, intersecciones
 
 
@@ -516,3 +517,28 @@ def test_h41_igual_usa_la_tolerancia_en_mm(otra, iguala):
     assert (("igual", set(radios)) in hechas) == iguala
     resolver(b, {})
     assert math.dist(*b._extremos_linea(largos[1])) == pytest.approx(100.0 if iguala else otra, abs=1e-3)
+
+
+# ------------------------------------------------------------ H37 y H38: grados de libertad en tamaños grandes y chicos
+@pytest.mark.parametrize("largo, lineas", [(1, 3), (1000, 3), (3000, 3), (100000, 3), (3000, 50)])
+def test_h37_una_paralela_repetida_no_quita_libertad(largo, lineas):
+    b = Boceto()
+    u = (math.cos(.3), math.sin(.3))
+    ls = [b.agregar_linea((0, i * 1.07 * largo), ((1 + i % 3 / 4) * largo * u[0], (i * 1.07 + (1 + i % 3 / 4) * u[1]) * largo))
+          for i in range(lineas)]
+    for a, c in [*zip(ls, ls[1:], strict=False), (ls[0], ls[-1])]:
+        b.agregar_restriccion("paralela", [a, c])
+    assert grados_de_libertad(b) == resolver(b, {}).gdl == 4 * lineas - (lineas - 1)      # la última sobra
+    assert len(restricciones_redundantes(b)) == 1
+
+
+@pytest.mark.parametrize("lado", [0.05, 100, 5000])
+def test_h37_un_rectangulo_chico_o_grande_tiene_cinco(lado):
+    b = Boceto()
+    c, s = math.cos(.4), math.sin(.4)
+    p = [b.agregar_punto(x * c - y * s, x * s + y * c)
+         for x, y in ((0, 0), (lado, 0), (lado, lado / 2), (0, lado / 2))]
+    ls = [b.agregar_linea(p[i], p[(i + 1) % 4]) for i in range(4)]
+    for tipo, a, o in (("paralela", 0, 2), ("paralela", 1, 3), ("perpendicular", 0, 1), ("perpendicular", 2, 3)):
+        b.agregar_restriccion(tipo, [ls[a], ls[o]])
+    assert grados_de_libertad(b) == resolver(b, {}).gdl == 5      # posición (2), giro y los dos lados
