@@ -1182,7 +1182,7 @@ def _sin_contorno(forma, aristas, que):
         return geo.ErrorGeometria(f"Arista tangente: no hay nada que {que}.")
     # B-1106: la costura de un cilindro pertenece a UNA sola cara (la misma de los dos lados): no hay esquina
     if aristas and all(len(_padres(mapa, e)) == 1 for e in aristas):
-        return geo.ErrorGeometria(f"Esa arista es una costura sin esquina: no hay nada que {que}.")
+        return geo.ErrorGeometria(f"Es una costura sin esquina: nada que {que}.")
     return geo.ErrorGeometria("Las aristas elegidas no pertenecen al cuerpo.")
 
 

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """REN-10: el relleno azul de los perfiles al entrar al boceto se malla con UNA llamada al kernel (un compuesto),
 no una por cara (GRANDE: 1450 caras, 720 ms por entrada). La malla tiene que ser la misma que cara por cara."""
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 
 import numpy as np
 
@@ -25,6 +25,13 @@ def _ordenados(v):
     return tris[np.lexsort(tris.T[::-1])]
 
 
+def _visor():
+    """Lo mínimo del visor que usa `set_perfiles` (desde B-1423 delega en `set_perfiles_tris`)."""
+    v = SimpleNamespace(update=lambda: None)
+    v.set_perfiles_tris = MethodType(Visor3D.set_perfiles_tris, v)
+    return v
+
+
 def test_set_perfiles_malla_una_sola_vez(monkeypatch):
     caras = _caras()
     esperado = _por_cara(caras)
@@ -35,7 +42,7 @@ def test_set_perfiles_malla_una_sola_vez(monkeypatch):
         llamadas.append(forma)
         return orig(forma, *a, **k)
     monkeypatch.setattr(geo, "_triangulaciones", contar)
-    visor = SimpleNamespace(update=lambda: None)
+    visor = _visor()
     Visor3D.set_perfiles(visor, caras)
     assert len(llamadas) == 1, f"{len(llamadas)} mallados para {len(caras)} caras"
     assert visor._perfiles.dtype == np.float32 and visor._perfiles.shape == esperado.shape
@@ -43,7 +50,7 @@ def test_set_perfiles_malla_una_sola_vez(monkeypatch):
 
 
 def test_set_perfiles_vacio():
-    visor = SimpleNamespace(update=lambda: None)
+    visor = _visor()
     Visor3D.set_perfiles(visor, [])
     assert visor._perfiles.shape == (0, 3)
     Visor3D.set_perfiles(visor, None)

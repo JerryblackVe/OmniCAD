@@ -614,7 +614,7 @@ class OpAgujero(_OpCrear):
                                                            **opciones))
         # B-1396: fuera de la cara solo es error si no corta nada (un abocardado sobre un agujero ya hecho sí corta)
         if any(not any(geo.solapan(herramientas[i], s) for s in solidos) for i in fuera):
-            raise ErrorOperacion("⚠ El punto queda fuera de la cara: el agujero no tiene dónde ir.")
+            raise ErrorOperacion("⚠ El punto queda fuera de la cara.")
         return herramientas
 
     def ejecutar(self, estado, ctx):
