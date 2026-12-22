@@ -155,11 +155,15 @@ class _Cortes:
         pedazo que lo contiene. Si su tramo se quitó, en una línea, un arco, un círculo o una elipse sigue sobre la
         recta o la curva entera; en una spline se quita: el solver traía el punto, o la curva, hasta otro tramo."""
         spline = original[0] == "spline"
+        c = self.curvas[cid]        # el eje menor de una elipse le fija el radio: su coincidencia no se muda
+        ejes = {p for r in self.restricciones.values()
+                if isinstance(c, ArcoElipse) and r.tipo == "punto_medio" and r.entidades[0] == c.centro
+                and r.entidades[1] in self.curvas for p in self.curvas[r.entidades[1]].extremos()}
         for tabla in ((self.restricciones, self.cotas) if spline else (self.restricciones,)):
             for k, r in list(tabla.items()):
                 if r.tipo not in ("coincidente", "distancia") or cid not in r.entidades:
                     continue
-                for p in (e for e in r.entidades if e in self.puntos):
+                for p in (e for e in r.entidades if e in self.puntos and e not in ejes):
                     xy = self.coords(p)
                     d = {i: mas_cercano(self.primitivas(i)[0], xy)[1] for i in trozos}
                     mejor = min(trozos, key=lambda i: round(d[i], 9))       # a igual distancia queda en `cid`, el primero

@@ -1210,3 +1210,16 @@ def test_h5_cortar_una_spline_cerrada_con_desfase_no_deforma_la_copia(herramient
     assert resolver(b, {cota: 2}).estado == "ok"
     assert _desvio([_en(b.primitivas(copia)[0], k / 40) for k in range(41)], [desfasada]) < 1e-6
 
+
+def test_h17_en_una_elipse_el_punto_propio_se_muda_y_el_de_sus_ejes_no():
+    b = Boceto()
+    elipse = b.agregar_elipse((0, 0), (30, 0), 12)
+    (eje,) = [r.entidades for r in b.restricciones.values() if r.tipo == "coincidente"]
+    propio = b.agregar_punto(-18, 9.6)
+    union = b.agregar_restriccion("coincidente", [propio, elipse])
+    b.agregar_linea((-40, 2), (40, 2))
+    b.partir(elipse, (0, 12))
+    assert [r.entidades for r in b.restricciones.values() if r.tipo == "coincidente" and r.entidades[0] == eje[0]] == [eje]
+    assert b.restricciones[union].entidades[1] != elipse
+    _quieto_en(b, propio, (-18, 9.6))
+

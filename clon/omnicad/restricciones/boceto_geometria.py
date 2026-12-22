@@ -613,7 +613,8 @@ def mas_cercano(prim, q):
             lo = ts[-2] - (t1 - t0)
         elif i == len(ts) - 1:
             hi = ts[1] + (t1 - t0)
-    vuelta = (lambda t: t0 + (t - t0) % (t1 - t0)) if periodica else (lambda t: t)
+    # solo la spline: un círculo o una elipse ya se evalúan periódicos, y reducir t movía el arranque del solver
+    vuelta = (lambda t: t0 + (t - t0) % (t1 - t0)) if cerrada else (lambda t: t)
     f = lambda t: (lambda p: (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2)(evaluar_primitiva(prim, vuelta(t))[0])  # noqa: E731
     g = (math.sqrt(5) - 1) / 2
     a, b = lo, hi
@@ -628,7 +629,9 @@ def mas_cercano(prim, q):
             a, c, fc = c, d, fd
             d = a + g * (b - a)
             fd = f(d)
-    t = vuelta((a + b) / 2)
+    t = (a + b) / 2
+    if periodica:
+        t = t0 + (t - t0) % (t1 - t0)
     p = evaluar_primitiva(prim, t)[0]
     return t, math.dist(p, q), p
 
