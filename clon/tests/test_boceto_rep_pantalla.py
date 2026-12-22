@@ -1269,7 +1269,11 @@ def _linea_y_circulo(b):
 
 def test_h55_el_hover_no_rearma_la_imagen_y_la_curva_se_ve_resaltada_con_sus_puntos(ventana):
     from omnicad.ui.editor_boceto_comun import color_lienzo
-    lz = _boceto(ventana, "seleccionar", _linea_y_circulo)
+
+    def dibujo(b):
+        _linea_y_circulo(b)
+        b.agregar_linea((-8, 0), (-8, -12))                 # otra línea apoyada en la primera: su punto queda arriba
+    lz = _boceto(ventana, "seleccionar", dibujo)
     linea = next(c.id for c in lz.b.curvas.values() if c.tipo == "linea")
     lz._sobre = None
     antes = lz.grab().toImage()
@@ -1280,7 +1284,8 @@ def test_h55_el_hover_no_rearma_la_imagen_y_la_curva_se_ve_resaltada_con_sus_pun
     medio = _px(lz, 8, 0)
     assert antes.pixelColor(medio) != despues.pixelColor(medio)
     assert despues.pixelColor(medio).name() == color_lienzo("hover").name()
-    assert despues.pixelColor(_px(lz, 20, 0)) == antes.pixelColor(_px(lz, 20, 0))      # el punto sigue arriba
+    for x in (20, -8):                                                # su punta y la que se apoya: arriba del trazo
+        assert despues.pixelColor(_px(lz, x, 0)) == antes.pixelColor(_px(lz, x, 0))
     lz._sobre = None
     assert lz.grab().toImage().pixelColor(medio) == antes.pixelColor(medio)
 
