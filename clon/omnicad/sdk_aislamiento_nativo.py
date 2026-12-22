@@ -1,6 +1,7 @@
 """P-271 y P-290: el motor corre con aislamiento real y límites del SO. Linux: espacios de nombres, sin reserva. Windows:
 AppContainer de privilegios reducidos (LPAC) dentro del Job Object (`sdk_contenedor_windows`); si esta máquina no puede
 aplicarlo, corre solo con el Job Object y se avisa que no hay aislamiento de red ni de archivos."""
+import errno
 import functools
 import hashlib
 import logging
@@ -28,6 +29,10 @@ SIN_USERNS = ("No disponible: espacios de usuario apagados. El administrador pue
               "user.max_user_namespaces (y kernel.unprivileged_userns_clone=1 si existe)")
 SIN_SYSTEMD = "No disponible: falta systemd de usuario. Iniciá una sesión gráfica o: loginctl enable-linger $USER"
 SIN_PLATAFORMA = "No disponible: plataforma incompatible"
+SIN_PRUEBA = "No disponible: sin disco o permisos para probar el aislamiento"      # B-1652: la prueba no llegó a preguntar
+# B-1651/B-1652: faltan disco, memoria o procesos para PROBAR: no dice nada de si esta máquina aísla (ni se guarda, ni suelta a nadie)
+FALTA_RECURSO = frozenset((errno.ENOSPC, errno.EDQUOT, errno.EMFILE, errno.ENFILE, errno.ENOMEM, errno.EAGAIN, errno.EIO,
+                           errno.EROFS))
 _LANZADOR = Path(__file__).with_name("sdk_aislamiento_linux.py")
 _BANDERAS_UNSHARE = ("--user", "--map-root-user", "--mount", "--net", "--pid", "--ipc", "--uts", "--cgroup",
                      "--fork", "--kill-child")
@@ -260,8 +265,12 @@ def _estado(plataforma):
     elif plataforma == "linux-x64":
         try:
             funciona = _probar_linux()
-        except (OSError, ValueError, RuntimeError):
+        except OSError as exc:
+            if exc.errno in FALTA_RECURSO:      # B-1652: disco lleno o sin memoria no es «no puede aislar»: no se guarda
+                raise _SinRespuesta(str(exc)) from exc
             funciona = False  # No hay reserva: el motor no arranca.
+        except (ValueError, RuntimeError):
+            funciona = False
         backend, motivo = ("linux-namespaces", None) if funciona else (None, _causa_linux())
     return plataforma, backend, motivo, detalle
 
@@ -272,10 +281,11 @@ def estado_aislamiento():
     actual = paquetes.plataforma_actual()
     try:
         plataforma, backend, motivo, detalle = _estado(actual)
-    except _SinRespuesta as exc:     # B-1651: no suelta a nadie: se exige el AppContainer (si no arranca, no se lanza)
-        _LOG.warning("No se pudo probar AppContainer (se vuelve a probar): %s", exc)
-        plataforma, backend, motivo, detalle = actual, "appcontainer", None, str(exc)
-    return {"platform": plataforma, "available": backend is not None, "backend": backend, "reason": motivo,
+    except _SinRespuesta as exc:     # B-1651: no suelta a nadie: en Windows se exige el AppContainer (si no arranca, no se lanza)
+        _LOG.warning("No se pudo probar el aislamiento (se vuelve a probar): %s", exc)
+        # B-1652: sin respuesta tampoco está «disponible»; el `backend` se queda: `usa_appcontainer` lo lee para no soltar
+        plataforma, backend, motivo, detalle = actual, "appcontainer" if actual == "win-amd64" else None, SIN_PRUEBA, str(exc)
+    return {"platform": plataforma, "available": backend is not None and motivo is None, "backend": backend, "reason": motivo,
             "notice": AVISO_WINDOWS if backend == "job-object" else None, **({"detail": detalle} if detalle else {})}
 
 

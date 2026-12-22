@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QF
                                QPushButton, QSpinBox, QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
 
 from .. import (NOMBRE_APP, sdk, sdk_aislamiento_nativo, sdk_descarga, sdk_diagnostico_nativo, sdk_firmas_whl, sdk_gestor_nativo,
-                sdk_aprobaciones, sdk_paquetes, sdk_permisos, sdk_recarga)
+                sdk_aprobaciones, sdk_paquetes, sdk_permisos, sdk_proceso, sdk_recarga)
 from . import iconos, temas
 from .formulario import ANCHO_ETIQUETA, NumeroDecimal, Seccion, recordar_en_experto
 
@@ -212,6 +212,11 @@ class TarjetaPlugin(QFrame):
         self.firma.setTextFormat(Qt.PlainText)
         self.firma.hide()
         textos.addWidget(self.firma)
+        self.aislamiento = QLabel()     # B-1630: «⚠ Sin aislamiento: …», solo si es un .whl y esta máquina no lo confina
+        self.aislamiento.setTextFormat(Qt.PlainText)
+        temas.poner_rol(self.aislamiento, "error")
+        self.aislamiento.hide()
+        textos.addWidget(self.aislamiento)
         arriba.addLayout(textos, 1)
         self.interruptor = QCheckBox("Activar", toolTip="Activarlo al tocar Aceptar")
         self.interruptor.setVisible(interruptor)
@@ -254,6 +259,20 @@ class TarjetaPlugin(QFrame):
         self.firma.setToolTip(firma["message"] + quien + (f"\nHuella SHA-256: {firma['fingerprint']}" if firma["fingerprint"] else ""))
         temas.poner_rol(self.firma, {"trusted": "ok", "invalid": "error"}.get(estado, "tenue"))
         self.firma.show()
+
+    def poner_aislamiento(self, sistema):
+        """`sistema`: el dict de `sdk_proceso.estado_de_plugins`. Un renglón con ⚠ (UX-9); el resto, al pasar el mouse."""
+        if sistema["blocked"]:
+            texto, ayuda = f"No arranca: {sistema['blocked']}", "Revisá los permisos y el espacio de la carpeta de datos."
+        elif sistema["isolated"] is False:
+            texto = f"Sin aislamiento: {sistema['reason']}"
+            ayuda = "Esta máquina no lo confina: puede usar la red y tus archivos aunque no se lo apruebes."
+        else:
+            self.aislamiento.hide()
+            return
+        self.aislamiento.setText(f"⚠ {texto}" if len(texto) < 58 else f"⚠ {texto[:56]}…")
+        self.aislamiento.setToolTip("\n".join(filter(None, (texto, ayuda, sistema["detail"]))))
+        self.aislamiento.show()
 
     def plegar(self):
         self.mas.blockSignals(True)
@@ -411,6 +430,7 @@ class DialogoPlugins(QDialog):
             self.desde_url.setEnabled(False)
             return False
         autorizados = set(sdk.autorizados())
+        sistema = sdk_proceso.estado_de_plugins() if any((sdk.carpeta_datos() / "plugins" / f"{n}.whl").is_file() for n in instalados) else None
         self._cambiadas = {n: nuevos for n in instalados if (nuevos := self._rueda_cambio(n)) is not None}
         for nombre in sorted(set(instalados) | seleccion):
             cantidad = instalados.get(nombre, 0)
@@ -442,6 +462,8 @@ class DialogoPlugins(QDialog):
                                detalle.get("icono"))
             rueda = sdk.carpeta_datos() / "plugins" / f"{nombre}.whl"
             self._tarjetas[nombre].poner_firma(sdk_firmas_whl.estado_de(rueda) if cantidad == 1 and rueda.is_file() else None)
+            if cantidad == 1 and rueda.is_file():
+                self._tarjetas[nombre].poner_aislamiento(sistema)
         for nombre, registro in nativos.items():    # no se tildan: se autorizan con su ventana
             datos = sdk_gestor_nativo.resumen(registro)
             item = QListWidgetItem(f"{nombre} {datos['version']} "
@@ -975,10 +997,28 @@ class DialogoPlugins(QDialog):
             self.lista.setCurrentItem(self._nativos.get(nombre))
             _decir(self.estado, _mensaje_alta("Instalado", resultado), ok=True)
 
+    def _confirmar_sin_aislamiento(self, nombres):
+        """B-1630: activar un plugin que pide red o programas en una máquina que no lo confina: nada le impide usarlos."""
+        nuevos = sorted(set(nombres) - set(sdk.autorizados()))
+        if not nuevos or sdk_proceso.estado_de_plugins()["isolated"] is not False:
+            return True
+        pedidos = []
+        for nombre in nuevos:
+            try:
+                if {"red", "programas"} & set(sdk_aprobaciones.declarados(sdk.carpeta_datos() / "plugins" / f"{nombre}.whl")):
+                    pedidos.append(nombre)
+            except (OSError, ValueError, BadZipFile):
+                continue                  # sin rueda (pip) o ilegible: no hay nada que mostrar
+        return not pedidos or QMessageBox.question(
+            self, "Sin aislamiento", f"Esta máquina no aísla plugins: {', '.join(pedidos)} podrá usar la red o programas "
+            "aunque no lo apruebes.\n¿Activar?", QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes
+
     def _guardar(self):
         if self._hilo_diagnostico is not None:
             return
         nombres = [n for n, item in self._items.items() if item.checkState() == Qt.Checked]
+        if not self._confirmar_sin_aislamiento(nombres):
+            return
         try:
             sdk.guardar_autorizados(nombres)
         except Exception:

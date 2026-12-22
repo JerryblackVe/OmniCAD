@@ -108,7 +108,7 @@ incluido, 9 dependencias científicas. Elegí el más bajo que alcance. Platafor
 3. `install_native_plugin(path="mi.omplugin", sha256="<el del paso 2>")`: si el archivo cambió no instala. Queda **inactivo**. Pedile a la persona Archivo › Plugins › Autorizar
    (muestra permisos, licencias y la huella de la firma; `get_plugin_permissions(plugin="mi")` los lista). Si está en una release de GitHub, `download_plugin(url="https://github.com/dueño/repo/releases/download/v1/mi.omplugin")`
    lo baja a una carpeta temporal y lo revisa como el paso 2; no lo instala (solo https y solo github.com).
-4. `get_native_isolation_status()` dice si este equipo puede aislar motores. `diagnose_native_plugin(plugin="mi")`
+4. `get_native_isolation_status()` dice si este equipo puede aislar motores y `get_plugin_isolation_status()`, plugins .whl. `diagnose_native_plugin(plugin="mi")`
    revisa los archivos y, ya autorizado, corre sus autopruebas.
 5. `list_plugin_tasks(plugin="mi")` lista tareas, puertos y límites.
 6. `start_plugin_task(plugin="mi", task="escalar", args={"escala": 2.0}, bodies=["c1"])` devuelve un `job`;

@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-510 herramientas en 16 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+511 herramientas en 16 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -24,7 +24,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
-| [avanzado](#grupo-avanzado) | 71 | Cualquier operación, receta, código y guía. |
+| [avanzado](#grupo-avanzado) | 72 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 9 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
 | [dev](#grupo-dev) | 5 | Desarrollo del programa (en el MCP, solo con --dev; en la CLI, `omnicad dev`). |
@@ -6580,6 +6580,7 @@ Cualquier operación, receta, código y guía.
 | [`cancel_plugin_optimization`](#cancel_plugin_optimization) | no | Solicita cancelar una optimización de esta sesión; conserva corridas y resultados anteriores. |
 | [`get_plugin_python_runtimes`](#get_plugin_python_runtimes) | no | Consulta los intérpretes Python incluidos en un plugin nativo, sin ejecutar ni conceder permisos. |
 | [`get_plugin_dependencies`](#get_plugin_dependencies) | no | Consulta bibliotecas y dependencias científicas declaradas por motor de un plugin, sin ejecutar. |
+| [`get_plugin_isolation_status`](#get_plugin_isolation_status) | no | Si esta máquina puede aislar los plugins .whl: isolated (true = el sistema operativo los confina, false = no, null = no se pudo probar), reason (por qué no, en un renglón), detail (cómo arreglarlo, si se sabe) y blocked (algo impide arrancarlos aunque el sistema sepa aislar: la carpeta de datos sin permiso o sin disco). |
 | [`get_plugin_permissions`](#get_plugin_permissions) | no | Qué aprobó la persona de un plugin .whl y qué hizo su proceso: si la aprobación sigue valiendo para la rueda actual (se ata al hash), los permisos aprobados y los que su código declara, cuáles hace cumplir OmniCAD (lee, cambia, datos, eventos, archivos), qué confina el sistema operativo de ese proceso (confinement: backend appcontainer / job-object / linux-namespaces / none y, por red, programas y archivos, enforced = cerrado, allowed = la persona lo aprobó, not_enforced = esta máquina no puede cerrarlo), y el estado del proceso: vivo, reinicios, lo que se le negó y lo último que escribió en su salida de errores; «deferred» es true mientras el plugin está registrado desde su manifiesto guardado y su proceso aún no arrancó (arranca en el primer uso). |
 | [`report_issue_url`](#report_issue_url) | no | Prepara un issue de GitHub con el texto elegido, la versión y el SO. Solo devuelve la URL: no abre el navegador, no envía datos ni lee el registro local. |
 | [`get_usage_settings`](#get_usage_settings) | no | Devuelve todas las opciones del registro LOCAL (valores actuales, rango y valor de fábrica) y su estado: espacio usado, sesiones, carpeta y si está pausado por poco disco. |
@@ -7213,6 +7214,14 @@ Consulta bibliotecas y dependencias científicas declaradas por motor de un plug
 - Parámetros:
   - `plugin` (texto; obligatorio): ID del plugin nativo instalado (list_plugins).
 - CLI: `omnicad call get_plugin_dependencies --doc pieza.omnicad plugin=…`
+
+### `get_plugin_isolation_status`
+
+Si esta máquina puede aislar los plugins .whl: isolated (true = el sistema operativo los confina, false = no, null = no se pudo probar), reason (por qué no, en un renglón), detail (cómo arreglarlo, si se sabe) y blocked (algo impide arrancarlos aunque el sistema sepa aislar: la carpeta de datos sin permiso o sin disco). No lanza ningún plugin ni cambia nada (prueba la carpeta de datos con una carpeta que borra al terminar).
+
+- Modifica el documento: no.
+- Parámetros: ninguno.
+- CLI: `omnicad call get_plugin_isolation_status --doc pieza.omnicad`
 
 ### `get_plugin_permissions`
 

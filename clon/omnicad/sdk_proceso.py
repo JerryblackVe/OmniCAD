@@ -18,7 +18,9 @@ import errno
 import logging
 import os
 import queue
+import re
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -171,6 +173,7 @@ def _arranque_linux(argv, confinar):
     import sysconfig
 
     from . import sdk
+    from . import sdk_aislamiento_nativo as aislamiento
     frozen = getattr(sys, "frozen", False)
     exe = Path(argv[0] if frozen else getattr(sys, "_base_executable", None) or argv[0]).resolve(strict=True)
     codigo = Path(__file__).resolve().parent
@@ -199,9 +202,13 @@ def _arranque_linux(argv, confinar):
                 if r.returncode:
                     ultima = (r.stderr.decode("utf-8", "replace").strip().splitlines() or ["sin mensaje"])[-1]
                     motivo = f"salió con {r.returncode}: {ultima[:200]}"
+                    if (falta := re.search(r"errno (\d+) ", ultima)) and int(falta[1]) in aislamiento.FALTA_RECURSO:
+                        raise OSError(int(falta[1]), ultima)    # B-1652: sin disco o memoria no es «no puede aislar»: ni se guarda ni suelta
             except subprocess.TimeoutExpired:
                 motivo = "tardó más de 30 s"
             except (OSError, subprocess.SubprocessError) as exc:
+                if getattr(exc, "errno", None) in aislamiento.FALTA_RECURSO:
+                    raise
                 motivo = str(exc)[:200]
         with _CERROJO_SONDEOS:
             if _SONDEOS_LINUX.get(clave) is not True:     # otro arranque ya probó que anda: un fallo de este no lo pisa
@@ -219,6 +226,51 @@ def _arranque_linux(argv, confinar):
     else:
         raise OSError(errno.EBUSY, "hay algo en «.aislamiento»")
     return envuelto, trabajo
+
+
+def _carpeta_de_trabajo_no_sirve():
+    """Por qué un plugin no podría arrancar desde la carpeta de datos (sin permiso, sin disco, sin permisos de archivo), o None."""
+    from . import sdk
+    base = sdk.carpeta_datos() / "plugins_trabajo"
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".sondeo-", dir=base, ignore_cleanup_errors=True) as prueba:
+            (Path(prueba) / "x").write_bytes(b"x")
+            if os.name == "posix":
+                os.chmod(prueba, 0o700)
+                if stat.S_IMODE(os.stat(prueba).st_mode) != 0o700:
+                    return "la carpeta de datos no admite permisos"
+    except OSError:
+        return "no se puede escribir en la carpeta de datos"
+    return None
+
+
+def estado_de_plugins():
+    """B-1630: qué le da esta máquina a un plugin .whl, para la ventana, la CLI y el MCP. `isolated`: el sistema operativo lo
+    confina; `reason` (1 renglón) por qué no; `detail` el arreglo, si hay; `blocked`: algo impide arrancarlo AUNQUE el sistema
+    sepa aislar (la carpeta de datos), y por eso «aísla» no alcanza para decir que anda."""
+    from . import sdk_aislamiento_nativo as aislamiento
+    estado = aislamiento.estado_aislamiento()
+    detalle = estado.get("detail") or ""
+    if estado["reason"] == aislamiento.SIN_PRUEBA:     # B-1652: sin disco o permisos para probar: no se sabe y por ahora no arrancan
+        return {"isolated": None, "reason": None, "detail": detalle or None,
+                "blocked": "sin disco o permisos para probar"}
+    if sys.platform == "win32":
+        aisla = estado["backend"] == "appcontainer"
+        texto = None if aisla else "AppContainer no se pudo aplicar"
+        detalle = "" if aisla else f"{aislamiento.AVISO_WINDOWS}. {detalle}".strip()
+    elif sys.platform == "linux":
+        aisla = estado["available"]
+        texto = None if aisla else (estado["reason"] or aislamiento.SIN_LINUX)
+        previos = list(_SONDEOS_LINUX.values())     # el intérprete que arranca los plugins también tiene que andar adentro
+        if aisla and previos and True not in previos:
+            aisla, texto = False, f"el intérprete no arranca dentro del aislamiento ({previos[0][1]})"
+        if texto and texto.startswith("No disponible: "):
+            texto, _, resto = texto[len("No disponible: "):].partition(". ")
+            detalle = (estado["reason"] if resto else "") or detalle
+    else:
+        aisla, texto = False, "este sistema no aísla plugins"
+    return {"isolated": aisla, "reason": texto, "detail": detalle or None, "blocked": _carpeta_de_trabajo_no_sirve()}
 
 
 def _argv(ruta, nombre):

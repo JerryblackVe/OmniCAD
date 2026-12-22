@@ -1,4 +1,6 @@
 ## Registro
+- **2026-12-22 · SDK-1630.** B-1652 cerrada; B-1630 Parcial (falta Windows): tarjeta «Sin aislamiento»/«No arranca», confirma activar con red sin aislar, `get_plugin_isolation_status`; sin disco para probar no se guarda. `test_sdk1630_aislamiento_visible.py`, B-1730.
+- **2026-12-22 · Traspaso SDK-1630.** `item/SDK-1630` desde main f8eb1b0a, sin push; correr con `PYTHONPATH=$PWD`. Windows: mirar el renglón con Job Object y AppContainer (3 temas), «No arranca» sin ACL, `available:false` con disco lleno.
 - **2026-12-22 · B-1651 (Media, PC).** Disco o permisos en la prueba de AppContainer ya no cuentan como «no puede aislar»: no se guarda ni se suelta a nadie (`_SinRespuesta`). Test `test_sdk_contenedor_windows.py::test_si_la_prueba_no_puede_crear_sus_carpetas_no_suelta_ni_se_guarda`; uniones fijadas.
 - **2026-12-22 · B-1633 (Alta, PC).** Un archivo donde va `AC\Temp` mandaba el plugin al Job Object sin confinar: con AppContainer, todo `OSError` del arranque es `ErrorPlugin` (`sdk_proceso._crear`). Test `test_sdk_contenedor_windows.py::test_un_archivo_donde_va_temp_no_suelta_al_plugin`.
 - **2026-12-22 · BOCETOS-8 (2).** B-1650 cerrada: `test_b541` dejaba 10 `Visor3D` visibles en (2, 2) y `QTest.mouseMove` de `test_raro_sk_*` y `test_p552` iba a ellos (34 fallos solo en la corrida junta; 51 OK con el cierre). También cierra `test_b1230`.

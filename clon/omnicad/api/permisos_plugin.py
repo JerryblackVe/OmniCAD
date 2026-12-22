@@ -107,7 +107,7 @@ NUNCA = frozenset("""
     diagnose_native_plugin discard_recoverable_document download_plugin drag_plugin_handle execute_code
     export_workspace find_in_window fire_plugin_timers forget_recent_document get_assistant_chat get_assistant_config
     get_native_isolation_status get_native_publisher_status get_plugin_data get_plugin_dependencies
-    get_plugin_optimization get_plugin_permissions get_plugin_python_runtimes get_plugin_settings get_plugin_task
+    get_plugin_isolation_status get_plugin_optimization get_plugin_permissions get_plugin_python_runtimes get_plugin_settings get_plugin_task
     get_plugin_task_result get_preferences get_project_instructions get_ribbon get_usage_log get_usage_settings
     get_usage_summary get_worst_freezes import_workspace install_native_plugin list_assistant_chats
     list_assistant_models list_document_tabs list_error_reports list_plugin_tasks list_recent_documents
