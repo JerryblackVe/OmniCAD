@@ -104,7 +104,7 @@ def bobina(base_punto, eje, *, diametro, revoluciones=None, altura=None, paso=No
     # shortcut: tope fijo sin medida en Fusion; 18 m de hélice tardan ~6 s en el área de la superficie.
     r_medio = r_c + (revoluciones * paso if espiral else altura * math.tan(math.radians(angulo))) / 2
     if revoluciones * math.hypot(2 * math.pi * r_medio, 0 if espiral else paso) > TOPE_LARGO_HELICE:
-        raise geo.ErrorGeometria("⚠ La bobina es demasiado grande (más de 20 m de hélice): menos vueltas, altura o diámetro.")
+        raise geo.ErrorGeometria("⚠ Bobina demasiado grande (más de 20 m).")
     centro = o + x * r_c
     if pts is None:
         perfil = BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(

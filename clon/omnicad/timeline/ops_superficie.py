@@ -269,7 +269,7 @@ class OpSupSolevacion(_OpSuperficie):
             return None
         peso = ctx.evaluar(str(cond.get("peso", "1")), "escalar")
         if peso > PESO_MAXIMO:
-            raise ErrorOperacion(f"El peso de la condición tiene que ser {PESO_MAXIMO:g} o menos.")
+            raise ErrorOperacion(f"El peso de la condición: {PESO_MAXIMO:g} o menos.")
         salida = {"tipo": cond.get("tipo", "libre"), "angulo": angulo_sin_signo(ctx.evaluar(str(cond.get("angulo", "0 deg")), ANGULO)),
                   "peso": peso, "alineacion": cond.get("alineacion", "libre")}
         if salida["tipo"] in ("tangente", "suave"):
