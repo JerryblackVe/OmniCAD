@@ -1022,6 +1022,9 @@ def info_boceto(sesion, op):
     if any(b.geo3d.values()):
         from .herramientas_boceto3d import info_3d
         info.update(info_3d(sesion, b, br))
+    # H131: un valor ilegible sale en null; sin aviso parecía una cota sin medida
+    if ilegibles := [d["name"] or str(d["id"]) for d in info["dimensions"] if d["value"] is None]:
+        sesion.avisar(f"No se pudo leer el valor de las cotas {', '.join(ilegibles)}: revisá su expresión (edit_dimension).")
     return info
 
 

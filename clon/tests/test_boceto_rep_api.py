@@ -1012,3 +1012,13 @@ def test_resto_importar_muchos_textos_no_es_cuadratico():
 class _Prims(list):
     """Lo mínimo de unas primitivas de DXF que se agrupan como objeto."""
     como_objeto, grupos, formas, nombre, tipo_origen, aviso = True, None, None, "D", "DXF", ""
+
+
+def test_h131_una_cota_que_no_se_puede_leer_avisa():
+    ok, _falla, s = _sesion()
+    ok("add_dimension", sketch="S", type="distance", entities=[_linea(ok, 1, 1, 10, 1)], value=9)
+    (cota,) = s.doc.operaciones[0].boceto.cotas.values()
+    cota.expresion = "noexiste"                                  # como una receta escrita a mano
+    s.doc.recalcular()
+    assert ok("get_sketch", sketch="S")["dimensions"][0]["value"] is None
+    assert any(cota.nombre in a for a in s.avisos_de_la_ultima)
