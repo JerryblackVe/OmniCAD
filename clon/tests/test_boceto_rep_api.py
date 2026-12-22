@@ -430,3 +430,44 @@ def test_h12_un_radio_mayor_que_medio_lado_se_recorta(tmp_path, atributos, linea
 def test_h12_sin_radio_sigue_con_esquinas_vivas(tmp_path, atributos):
     _r, curvas = _svg_rect(atributos, tmp_path)
     assert len(_de(curvas, "line")) == len(curvas) == 4
+
+
+# ---------------------------------------------------------------- H44: el spec no ignora claves y cita el origen
+def _spec(entidades, **mas):
+    return api.llamar(api.Sesion(), "sketch_from_spec", {"entities": entidades, **mas})
+
+
+@pytest.mark.parametrize("entidad, clave", [
+    ({"type": "rectangle", "width": 10, "height": 5, "angle": 30}, "angle"),
+    ({"type": "rectangle", "corner1": [0, 0], "corner2": [5, 5], "width": 10}, "width"),
+    ({"type": "rectangle", "width": 10, "height": 5, "center": [0, 0], "origin": [1, 1]}, "origin"),
+    ({"type": "circle", "center": [0, 0], "radius": 2, "diameter": 4}, "diameter"),
+    ({"type": "arc", "start": [0, 0], "mid": [1, 1], "end": [2, 0], "sweep": 90}, "sweep"),
+    ({"type": "polygon", "kind": "edge", "sides": 6, "start": [0, 0], "end": [5, 0], "rotation": 30}, "rotation"),
+    ({"type": "slot", "kind": "center_to_center", "points": [[0, 0], [10, 0]], "width": 2, "radius": 1}, "radius"),
+])
+def test_h44_el_spec_rechaza_una_clave_que_no_usa(entidad, clave):
+    r = _spec([entidad])
+    assert r["ok"] is False and r["error_kind"] == "INVALID_SPEC"
+    assert f"la clave '{clave}' no se usa acá. Se espera:" in r["mensaje"]
+
+
+def test_h44_tambien_en_restricciones_y_cotas():
+    linea = {"type": "line", "id": "l", "start": [1, 1], "end": [9, 2]}
+    r = _spec([linea], constraints=[{"type": "horizontal", "entities": ["l"], "value": 3}])
+    assert r["ok"] is False and "Restricción 0: la clave 'value'" in r["mensaje"]
+    r = _spec([linea], dimensions=[{"type": "distance", "entities": ["l"], "valor": 3}])
+    assert r["ok"] is False and "Cota 0: la clave 'valor'" in r["mensaje"] and "value" in " ".join(r["pistas"])
+
+
+def test_h44_el_spec_cita_el_origen_y_los_ejes():
+    s = api.Sesion()
+    r = api.llamar(s, "sketch_from_spec", {
+        "entities": [{"type": "circle", "id": "c", "center": [5, 5], "radius": 2},
+                     {"type": "point", "id": "p", "at": [3, 4]}],
+        "constraints": [{"type": "coincident", "entities": ["c.center", 0]},
+                        {"type": "coincident", "entities": ["p", -1]}]})
+    assert r["ok"] is True, r
+    g = api.llamar(s, "get_sketch")["result"]
+    centro = next(e for e in g["entities"] if e["id"] == r["result"]["handles"]["c"])["center"]
+    assert centro == pytest.approx([0, 0], abs=1e-6)

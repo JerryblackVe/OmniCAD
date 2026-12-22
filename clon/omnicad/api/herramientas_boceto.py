@@ -1969,8 +1969,52 @@ def _texto_spec(b, i, e, alias, sesion):
     return {"": tid, "position": b.curvas[tid].punto}
 
 
+# H44: las claves que lee cada tipo del spec; una que no está se rechaza en vez de ignorarse.
+_CLAVES_COMUNES = ("type", "id", "construction", "centerline")
+_CLAVES_SPEC = {tipo: tuple(claves.split()) for tipo, claves in (
+    ("line", "start end"), ("midpoint_line", "center end"), ("circle", "center radius"), ("tangent_arc", "from end"),
+    ("tangent_circle", "lines x y radius"), ("conic", "start vertex end rho"), ("ellipse", "center major_radius minor_radius angle"),
+    ("slot", "kind points width"), ("spline", "points spline_type degree closed"),
+    ("text", "text x y height angle font bold italic letter_spacing character_spacing line_spacing align anchor box_width "
+             "flip_h flip_v kerning skew scale_x scale_y baseline_shift case underline strikethrough decoration_thickness "
+             "no_wrap kerning_pairs path_entity path_side path_position path_offset fit_path path_placement"),
+    ("line_3d", "start end"), ("spline_3d", "points closed"), ("point_3d", "at"), ("arc_3d", "start through end"),
+    ("circle_3d", "center radius normal"), ("ellipse_3d", "center major_end minor_radius normal"),
+    ("rectangle_3d", "corner opposite plane"), ("conic_3d", "start shoulder end rho"), ("text_3d", "text origin height plane font"))}
+
+
+def _claves_de(e):
+    """Claves propias de la entidad `e`, según la forma en que viene dada; None si el tipo no se conoce."""
+    tipo = e.get("type")
+    if tipo == "rectangle":
+        if "corner1" in e or "corner2" in e:
+            return ("corner1", "corner2")
+        return ("width", "height", "center" if "center" in e else "origin")
+    if tipo == "arc":
+        return ("start", "mid", "end") if "mid" in e else ("center", "start", "sweep")
+    if tipo == "polygon":
+        comunes = ("sides", "kind", "fully_constrained")
+        if e.get("kind") != "edge":
+            return comunes + ("radius", "center", "rotation")
+        return comunes + (("edge_points",) if "edge_points" in e else ("start", "end"))
+    if tipo == "point":
+        return ("at",) if "at" in e else ("position",)
+    return _CLAVES_SPEC.get(tipo) if isinstance(tipo, str) else None
+
+
+def _exigir_claves(e, claves, que):
+    for k in e:
+        if k not in claves:
+            parecidos = cercanos(str(k), list(claves), n=1, cutoff=0.6)
+            raise error("INVALID_SPEC", f"{que}: la clave '{k}' no se usa acá. Se espera: {', '.join(claves)}.",
+                        *([f"¿Quisiste decir: {parecidos[0]}?"] if parecidos else []))
+
+
 def _construir_entidad(b, i, e, alias, sesion):
     tipo = e.get("type")
+    propias = _claves_de(e)
+    if propias is not None:
+        _exigir_claves(e, _CLAVES_COMUNES + propias, f"Entidad {i} ({tipo})")
     c = _booleano(e, i, "construction")
     p = lambda k, *alt: _xy(_campo(e, i, k, alt), f"'{k}' de la entidad {i}")  # noqa: E731
     if tipo == "line":
@@ -2133,6 +2177,7 @@ def _citar(token, alias, b, que):
     if isinstance(token, bool):
         raise error("INVALID_SPEC", f"{que}: '{token}' no es una cita válida.")
     if isinstance(token, int):
+        b.asegurar_referencias([token])                  # origen 0, eje X -1, eje Y -2, como add_constraint
         _exigir_entidades(b, [token])
         return token
     if not isinstance(token, str):
@@ -2172,7 +2217,7 @@ def _citar(token, alias, b, que):
              "'id.center', en un rectángulo 'id.bottom/right/top/left' (líneas) y 'id.c1..c4' (esquinas), en un "
              "polígono 'id.side1..', 'id.v1..' y 'id.circle', en una elipse 'id.major' y 'id.major_axis/minor_axis', "
              "en una ranura 'id.side1/side2/end1/end2/axis/center1/center2'; un entero cita un id de "
-             "entidad ya existente. Sin id, la entidad se cita 'e0', 'e1'… según su posición en la lista. plane es un "
+             "entidad ya existente (origen 0, eje X -1, eje Y -2). Una clave que no corresponde se rechaza. Sin id, la entidad se cita 'e0', 'e1'… según su posición en la lista. plane es un "
              "plano o una cara plana (selector '>Z' o id de find_faces), con los mismos ejes que create_sketch sobre "
              "esa cara (find_faces da center_uv); con varios cuerpos, body dice en cuál se evalúa el selector. Devuelve "
              "handles (cita → id real), perfiles, estado y plane_frame (origen y ejes del plano). "
@@ -2223,6 +2268,7 @@ def sketch_from_spec(sesion, plane: str = "XY", entities: list[dict] | None = No
             tipo = r.get("type") if isinstance(r, dict) else None
             if tipo not in RESTRICCIONES:
                 raise error("INVALID_CONSTRAINT", f"Restricción {j}: tipo '{tipo}' desconocido.")
+            _exigir_claves(r, ("type", "entities"), f"Restricción {j}")
             ids = [_citar(t, alias, b, f"Restricción {j}") for t in (r.get("entities") or [])]
             if tipo == "coincident" and len(ids) == 2 and ids[0] == ids[1]:
                 continue                                    # extremos ya unidos al encadenar las líneas
@@ -2235,6 +2281,7 @@ def sketch_from_spec(sesion, plane: str = "XY", entities: list[dict] | None = No
             tipo = d.get("type") if isinstance(d, dict) else None
             if tipo not in COTAS:
                 raise error("INVALID_DIMENSION", f"Cota {j}: tipo '{tipo}' desconocido.")
+            _exigir_claves(d, ("type", "entities", "value", "reference"), f"Cota {j}")
             ids = [_citar(t, alias, b, f"Cota {j}") for t in (d.get("entities") or [])]
             referencia = _booleano(d, j, "reference")
             if d.get("value") is None and not referencia:
