@@ -127,18 +127,18 @@ TIPOS_POR_FAMILIA = {
 # Opciones de función (Feature Options de Fusion): herramienta → [(clave, etiqueta, [(valor, texto), ...])]
 OPCIONES_HERRAMIENTA = {
     "spline_control": [("grado_spline", "Grado", [(5, "5"), (3, "3")])],
-    "curva_fusion": [("continuidad", "Continuidad", [("G1", "Tangente (G1)"), ("G2", "Curvatura (G2)")])],
+    "curva_fusion": [("continuidad", "Continuidad", [("G1", "Tangente"), ("G2", "Curvatura")])],
     "proyectar": [("filtro_proyectar", "Filtro", [("entidades", "Entidades especificadas"), ("cuerpos", "Cuerpos")])],
     "intersecar": [("filtro_proyectar", "Filtro", [("entidades", "Entidades especificadas"), ("cuerpos", "Cuerpos")])],
     "desfase": [("direccion_desfase", "Dirección", [("un", "Un lado"), ("dos", "Dos lados"), ("simetrico", "Simétrico")])],
     "perfil_giratorio": [("eje_giro", "Eje", [("X", "Eje X"), ("Y", "Eje Y"), ("Z", "Eje Z"),
                                               ("arista", "Arista recta o eje (primer clic)")])],
-    "isoparametrica": [("iso_direccion", "Dirección", [("u", "U"), ("v", "V"), ("both", "Ambas")]),
+    "isoparametrica": [("iso_direccion", "Dirección", [("u", "Sentido 1"), ("v", "Sentido 2"), ("both", "Los dos")]),
                        ("iso_tipo", "Distribución", [("unica", "Una (por el punto)"), ("distancia", "Distribuidas por distancia"),
                                              ("cantidad", "Distribuidas por cantidad")])],
 }
 # Opciones numéricas: herramienta → [(clave, etiqueta, mínimo, máximo, paso, sufijo)]
-NUMEROS_HERRAMIENTA = {"perfil_giratorio": [("tolerancia_giro", "Tolerancia", 0.001, 10.0, 0.05, " mm")],
+NUMEROS_HERRAMIENTA = {"perfil_giratorio": [("tolerancia_giro", "Error permitido", 0.001, 10.0, 0.05, " mm")],
                        "estrella": [("interior_estrella", "Interior (0 = regular)", 0.0, 99.0, 1.0, " %"),
                                     ("redondeo_puntas", "Redondeo de puntas", 0.0, 10000.0, 0.5, " mm"),
                                     ("redondeo_valles", "Redondeo de valles", 0.0, 10000.0, 0.5, " mm")],
@@ -154,7 +154,7 @@ COLOR_ENVUELTO, COLOR_FUERA, COLOR_HOJA = (0.2, 0.55, 1.0), (0.92, 0.22, 0.2), (
 MAS_HERRAMIENTA = {"perfil_giratorio": ("tolerancia_giro", "vinculo_proyeccion", "proyectar_eje"),
                    "isoparametrica": ("vinculo_proyeccion",), "estrella": ("circulos_estrella",)}
 CASILLAS_HERRAMIENTA = {"proyectar": [_VINCULO], "intersecar": [_VINCULO],
-                        "desfase": [("seleccion_cadena", "Selección de cadena"), ("match_topology", "Igualar topología")],
+                        "desfase": [("seleccion_cadena", "Selección de cadena"), ("match_topology", "Sin perder tramos")],
                         "perfil_giratorio": [("invertir_giro", "Invertir"), _VINCULO,
                                               ("contorno_exterior", "Solo contorno exterior"),
                                               ("proyectar_eje", "Proyectar eje")],
@@ -383,14 +383,14 @@ class PaletaBoceto(QFrame):
         self._estado_agregar()
         c.addStretch(1)
         self.b_buscar_sub = QPushButton("Buscar subrestringidos")
-        self.b_buscar_sub.setToolTip("<b>Buscar subrestringidos</b><br>Find Under-Constrained: lista la geometría que "
-                                     "todavía se puede mover. Un clic en la lista la resalta y la acerca; su ✕ la "
+        self.b_buscar_sub.setToolTip("<b>Buscar subrestringidos</b><br>Lista lo que todavía se puede mover. "
+                                     "Un clic en la lista lo resalta y lo acerca; su ✕ lo "
                                      "borra. La lista y el estado se actualizan mientras seguís trabajando.")
         self.b_buscar_sub.clicked.connect(self.buscar_sub)
         externo.addWidget(self.b_buscar_sub)
         self.b_calcular = QPushButton("Calcular boceto")
-        self.b_calcular.setToolTip("<b>Calcular boceto</b><br>Compute Sketch: vuelve a analizar el boceto entero y "
-                                   "actualiza el estado de restricción de cada entidad.")
+        self.b_calcular.setToolTip("<b>Calcular boceto</b><br>Vuelve a revisar el boceto entero y dice qué está "
+                                   "fijo y qué se puede mover.")
         self.b_calcular.clicked.connect(self.calcular)
         externo.addWidget(self.b_calcular)
         self.lista_sub = QWidget()                     # las filas de Buscar subrestringidos
@@ -519,7 +519,8 @@ class PaletaBoceto(QFrame):
             self.estado.setText("Totalmente restringido.")
             temas.poner_rol(self.estado, "ok")
         else:
-            self.estado.setText(f"Faltan {resultado.gdl} grado(s) de libertad por restringir.")
+            maneras = "1 manera" if resultado.gdl == 1 else f"{resultado.gdl} maneras"
+            self.estado.setText(f"Todavía se puede mover de {maneras}.")
             temas.poner_rol(self.estado, "tenue")
         self.ajustar()
 
@@ -943,7 +944,7 @@ class PanelCaracter(QFrame):
         self.valor_parametro_texto = QLineEdit()
         self.valor_parametro_texto.setEnabled(False)
         self.valor_parametro_texto.setToolTip("Lo que dice el texto: es lo mismo que el cuadro del visor. "
-                                              "Si hay un parámetro ligado, editarlo lo cambia con set_parameter.")
+                                              "Si hay un parámetro ligado, editarlo cambia ese parámetro.")
         self._contenido = None           # B-665: el campo del cuadro del visor ligado a «Contenido» (o None)
         self._con_parametro = False
         self.valor_parametro_texto.textEdited.connect(lambda t: self.cambio.emit("contenido_texto", t))
@@ -1453,8 +1454,7 @@ class ModoBoceto(QObject):
             a.setProperty("clave", clave)
             a.setProperty("titulo", texto)
             a.setProperty("atajo_defecto", atajo or "")          # P-187: el ⋮ de la cinta (anclar, cambiar teclas)
-            ayuda = HERRAMIENTAS.get(herramienta, ("", DETALLE_RESTRICCION.get(herramienta)
-                                                   or AYUDA_RESTRICCION.get(herramienta, "")))[1]
+            ayuda = ayuda_de(herramienta) or DETALLE_RESTRICCION.get(herramienta) or AYUDA_RESTRICCION.get(herramienta, "")
             visible = (atajo or "").replace("Shift", "Mayúsculas")
             a.setToolTip(f"<b>{texto}</b><br>{ayuda}" + (f"<br>{visible}" if atajo else ""))
             a.setProperty("ayuda", ayuda)
@@ -1474,15 +1474,14 @@ class ModoBoceto(QObject):
                 ("sk_eje", "Normal / línea central", None, "simetria_boceto", self._eje,
                  "Alterna la geometría seleccionada entre normal y línea central (eje)."),
                 ("sk_autorestringir", "Restringir automáticamente", None, "r_autorestringir", self._autorestringir,
-                 "AutoConstrain: detecta coincidencias, concentricidad, horizontales, verticales, paralelas, "
+                 "Detecta coincidencias, concentricidad, horizontales, verticales, paralelas, "
                  "perpendiculares, tangencias, igualdades, puntos medios y simetrías, y agrega las cotas que faltan. "
                  "Muestra varios resultados para elegir."),
                 ("sk_autorestringir_referencia", "Restricciones automáticas desde referencia", None, "r_autorestringir",
                  self._autorestringir_desde_referencia,
-                 "AutoConstrain From Datum: elegí primero el punto datum con un clic en el lienzo; con el datum "
-                 "puesto, el diálogo de resultados se genera solo y las posiciones se miden desde ese punto."),
+                 "Elegí primero el punto de partida con un clic en el dibujo: las medidas se toman desde ahí."),
                 ("sk_terminar_auto", "Terminar con AutoConstrain", None, "terminar", self.terminar_con_autorestringir,
-                 "Restringe el boceto automáticamente y lo termina (Finish with AutoConstrain). Si no se puede "
+                 "Restringe el boceto automáticamente y lo termina. Si no se puede "
                  "(vacío o más de 250 entidades), lo termina igual."),
                 ("sk_conflictos", "Qué choca", "F5", "boceto_conflicto", self._conflictos,
                  "Lista las restricciones y cotas en conflicto (en rojo en el boceto): quitando una se resuelve. Sin conflicto, "

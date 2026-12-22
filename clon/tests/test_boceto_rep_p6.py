@@ -109,6 +109,30 @@ def test_h61_cada_tarjeta_tiene_su_ayuda(ventana, herramienta):
     assert not ventana.modo_boceto.tarjeta.b_ayuda.isChecked()
 
 
+# ------------------------------------------------------------ H62: palabras simples
+def test_h62_el_estado_no_habla_de_grados_de_libertad(ventana):
+    _boceto(ventana, "seleccionar", lambda b: b.agregar_circulo((5, 5), 3)).resolver()
+    ventana.modo_boceto._cambio()
+    assert _estado(ventana).text() == "Todavía se puede mover de 3 maneras."
+
+
+def test_h62_las_tarjetas_y_los_globos_no_usan_palabras_dificiles(ventana):
+    from PySide6.QtWidgets import QComboBox, QLabel, QCheckBox
+    _boceto(ventana)
+    textos = [a.toolTip() for k, a in ventana.modo_boceto.acciones.items() if not k.startswith("sk_r_")]
+    for h in ("perfil_giratorio", "isoparametrica", "desfase", "curva_fusion"):
+        t = _tarjeta_de(ventana, h)
+        textos += [w.text() for w in t.findChildren(QLabel) + t.findChildren(QCheckBox)]
+        textos += [c.itemText(i) for c in t.findChildren(QComboBox) for i in range(c.count())]
+    for h in ("texto",):
+        ventana.modo_boceto.herramienta(h)
+        textos += [w.toolTip() for w in ventana.modo_boceto.caracter.findChildren(type(ventana.modo_boceto.caracter.valor_parametro_texto))]
+    paleta = ventana.modo_boceto.paleta
+    textos += [paleta.b_buscar_sub.toolTip(), paleta.b_calcular.toolTip()]
+    dificil = r"Tolerancia|topolog|\(G[12]\)|^[UV]$|datum|set_parameter|Under-Constrained|Compute Sketch|driving|driven"
+    assert not [t for t in textos if re.search(dificil, t)]
+
+
 # ------------------------------------------------------------ H64: letra al 150 %
 def test_h64_la_paleta_con_boceto_3d_entra_sin_barra_horizontal_y_el_conflicto_en_un_renglon(letra_grande):
     v = letra_grande

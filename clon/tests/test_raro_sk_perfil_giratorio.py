@@ -3,7 +3,7 @@
 
 La ayuda oficial de Fusion («Project the spun profile of geometry») define Geometría, Eje, Tolerancia,
 Vínculo de proyección, Proyectar eje e Invertir; la tarjeta de OmniCAD agrupa esos controles en «Tipo»,
-«Geometría», «Eje», «Tolerancia», «Invertir», «Vínculo de proyección», «Solo contorno exterior» y «Proyectar eje».
+«Geometría», «Eje», «Error permitido» (su «Tolerance», H62), «Invertir», «Vínculo de proyección», «Solo contorno exterior» y «Proyectar eje».
 Cada campo se prueba vacío, con cero, negativo, enorme, con unidades y con expresión; un valor inválido no puede
 cerrar la app, romper el boceto ni devolver un mensaje de más de un renglón.
 """
@@ -135,7 +135,7 @@ def test_la_tarjeta_tiene_los_campos_de_fusion(tarjeta):
         if form.itemAt(fila, QFormLayout.LabelRole)
     }
     assert etiquetas == {
-        "Tipo", "Geometría", "Eje", "Tolerancia", "Invertir", "Vínculo de proyección",
+        "Tipo", "Geometría", "Eje", "Error permitido", "Invertir", "Vínculo de proyección",
         "Solo contorno exterior", "Proyectar eje",
     }
     assert lz.herramienta == "perfil_giratorio"
@@ -173,7 +173,7 @@ def test_tolerancia_fuera_de_rango_avisa_en_un_renglon(tarjeta):
     lz, t = tarjeta
     avisos = []
     lz.mensaje.connect(avisos.append)
-    campo = _control(t, "Tolerancia")
+    campo = _control(t, "Error permitido")
     assert isinstance(campo, QDoubleSpinBox)
 
     for texto in ("0", "-0.1", "10000", "0.1 m"):
@@ -194,7 +194,7 @@ def test_tolerancia_vacia_conserva_el_valor_por_defecto(tarjeta):
     lz, t = tarjeta
     avisos = []
     lz.mensaje.connect(avisos.append)
-    campo = _control(t, "Tolerancia")
+    campo = _control(t, "Error permitido")
 
     _escribir(campo, "")
 
@@ -208,7 +208,7 @@ def test_tolerancia_con_unidad_conserva_la_medida(tarjeta):
     lz, t = tarjeta
     avisos = []
     lz.mensaje.connect(avisos.append)
-    campo = _control(t, "Tolerancia")
+    campo = _control(t, "Error permitido")
 
     _escribir(campo, "0.1 mm")
 
@@ -223,7 +223,7 @@ def test_tolerancia_con_expresion_evalua_la_medida(tarjeta, texto, esperado):
     lz, t = tarjeta
     avisos = []
     lz.mensaje.connect(avisos.append)
-    campo = _control(t, "Tolerancia")
+    campo = _control(t, "Error permitido")
 
     _escribir(campo, texto)
 
@@ -237,7 +237,7 @@ def test_tolerancia_con_expresion_invalida_avisa_en_un_renglon(tarjeta):
     lz, t = tarjeta
     avisos = []
     lz.mensaje.connect(avisos.append)
-    campo = _control(t, "Tolerancia")
+    campo = _control(t, "Error permitido")
 
     _escribir(campo, "0,05*")
 
@@ -246,4 +246,4 @@ def test_tolerancia_con_expresion_invalida_avisa_en_un_renglon(tarjeta):
     mensajes = _avisos(avisos, t)
     assert mensajes
     assert all("\n" not in mensaje and "\r" not in mensaje for mensaje in mensajes), mensajes
-    assert any("Tolerancia" in mensaje for mensaje in mensajes), mensajes
+    assert any("Error permitido" in mensaje for mensaje in mensajes), mensajes
