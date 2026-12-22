@@ -835,3 +835,34 @@ def test_h23_al_cambiar_de_herramienta_la_figura_nace_donde_se_hizo_clic(ventana
     _clic3d(m, it, -30, -25)
     nuevo = list(m.boceto.geo3d["puntos"].values())[-1]
     assert nuevo == pytest.approx((-30, -25, 0), abs=0.3)
+
+
+def _linea_elegida_3d(v):
+    m, it = _boceto3d(v, "linea")
+    _clic3d(m, it, 10, 10)
+    _clic3d(m, it, 40, 10)
+    _herramienta3d(m, "seleccionar")
+    return m, it
+
+
+def test_h24_supr_borra_la_linea_3d_elegida_y_no_lo_2d_de_antes(ventana):
+    from PySide6.QtCore import Qt
+    m, it = _linea_elegida_3d(ventana)
+    otra = m.boceto.agregar_linea((-40, -30), (-10, -30))
+    m.lienzo.seleccion = [otra]                        # algo 2D elegido desde antes: el clic en lo 3D lo suelta
+    _clic3d(m, it, 30, 10)
+    assert it.seleccion and m.lienzo.seleccion == []
+    _tecla(m.lienzo, Qt.Key_Delete)
+    assert not _curvas3d(m) and otra in m.boceto.curvas
+    m.lienzo.deshacer()                                # un solo paso
+    assert len(_curvas3d(m)) == 1
+
+
+def test_h24_si_se_ven_elegidas_las_dos_se_borran_las_dos(ventana):
+    from PySide6.QtCore import Qt
+    m, it = _linea_elegida_3d(ventana)
+    otra = m.boceto.agregar_linea((-40, -30), (-10, -30))
+    _clic3d(m, it, 30, 10)
+    _tecla(m.lienzo, Qt.Key_A, Qt.ControlModifier)     # además, todo lo 2D
+    _tecla(m.lienzo, Qt.Key_Delete)
+    assert not _curvas3d(m) and otra not in m.boceto.curvas

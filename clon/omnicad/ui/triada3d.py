@@ -362,6 +362,11 @@ class Interaccion3D(QObject):
         self._crear()
 
     def _elegir(self, pos):
+        lz = self.modo.lienzo
+        if lz.seleccion:                        # H24: un clic elige esto y suelta lo 2D, como en el boceto plano
+            lz.seleccion = []
+            lz._notificar_seleccion()
+            lz.update()
         pid = self.punto_en(pos)
         objetivo = pid if pid is not None else self.curva_en(pos)
         self.seleccion = [] if objetivo is None else [objetivo]
@@ -436,12 +441,22 @@ class Interaccion3D(QObject):
             self.picks, self.seleccion, self._clic_asa = [], [], None      # Esc con el botón sobre un asa: al soltar no se pone el punto
         elif k in (Qt.Key_Return, Qt.Key_Enter) and self.herramienta == "spline":
             self._terminar_spline()
+        elif k in (Qt.Key_Delete, Qt.Key_Backspace) and self._borrar_elegido():
+            self.dibujar()
+            return not self.modo.lienzo.seleccion       # lo 2D que también se ve elegido lo borra el lienzo
         elif k == Qt.Key_Alt:
             self.triada.ciclar_plano()
         else:
             return False
         self.dibujar()
         return True
+
+    def _borrar_elegido(self):
+        """H24: Supr borra lo 3D elegido. False si no hay nada 3D elegido (o ya no existe): la tecla sigue su camino."""
+        g = b3.datos(self.modo.boceto)
+        ids = [i for i in self.seleccion if i in g["puntos"] or i in g["curvas"]]
+        self.seleccion = []
+        return bool(ids) and self._aplicar(lambda b: b3.borrar(b, ids))
 
     # ------------------------------------------------------------ crear geometría
     def _valores_cotas(self):
