@@ -215,6 +215,87 @@ def test_h126_un_valor_que_no_sirve_no_se_descarta(ventana):
     assert lz.entrada.campos[0].text() == "500" and lz.picks == picks and _radios(lz) == []
 
 
+# ------------------------------------------------------------ H26 y H27: teclas en pleno arrastre
+def _apretar_y_mover(lz, desde, hasta=None):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    QTest.mousePress(lz, Qt.LeftButton, Qt.NoModifier, _px(lz, *desde))
+    if hasta is not None:
+        _mover(lz, hasta)
+
+
+def _mover(lz, hasta):
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+    p = QPointF(_px(lz, *hasta))
+    QApplication.sendEvent(lz, QMouseEvent(QEvent.MouseMove, p, p, Qt.NoButton, Qt.LeftButton, Qt.NoModifier))
+
+
+def _soltar(lz, en):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    QTest.mouseRelease(lz, Qt.LeftButton, Qt.NoModifier, _px(lz, *en))
+
+
+def _dos_lineas(v):
+    """Dos líneas dibujadas con la herramienta: dos pasos en el historial."""
+    from PySide6.QtCore import Qt
+    lz = _boceto(v, "linea")
+    for a, b in (((-20, 10), (20, 10)), ((-20, -10), (20, -10))):
+        _clic(lz, *a)
+        _clic(lz, *b)
+        _tecla(lz, Qt.Key_Escape)
+    lz.set_herramienta("seleccionar")
+    assert len(lz.b.curvas) == 2 and len(lz.historial) == 2
+    return lz
+
+
+@pytest.mark.parametrize("tecla", ["Key_Delete", "Key_Backspace"])
+def test_h26_supr_en_pleno_arrastre_termina_el_arrastre_y_borra(ventana, tecla, monkeypatch):
+    from PySide6.QtCore import Qt
+    import sys
+    errores = []                                               # una excepción en un slot de Qt no falla el test sola
+    monkeypatch.setattr(sys, "excepthook", lambda *a: errores.append(a))
+    lz = _dos_lineas(ventana)
+    _apretar_y_mover(lz, (20, 10), (30, 25))
+    lz.seleccion = list(lz.b.curvas)[:1]                       # lo que agarra el arrastre es el punto; se borra la línea
+    _tecla(lz, getattr(Qt, tecla))
+    _mover(lz, (35, 25))
+    _soltar(lz, (35, 25))
+    assert not errores and len(lz.b.curvas) == 1 and len(lz.historial) == 4      # arrastre + borrado
+
+
+def test_h26_supr_del_punto_que_se_arrastra(ventana, monkeypatch):
+    from PySide6.QtCore import Qt
+    import sys
+    errores = []
+    monkeypatch.setattr(sys, "excepthook", lambda *a: errores.append(a))
+    lz = _dos_lineas(ventana)
+    _apretar_y_mover(lz, (20, 10), (30, 25))
+    _tecla(lz, Qt.Key_Delete)
+    _mover(lz, (35, 25))
+    _soltar(lz, (35, 25))
+    assert not errores and len(lz.b.curvas) == 1
+
+
+def test_h26_supr_arrastrando_el_marco(ventana, monkeypatch):
+    from PySide6.QtCore import Qt
+    import sys
+    errores = []
+    monkeypatch.setattr(sys, "excepthook", lambda *a: errores.append(a))
+    lz = _dos_lineas(ventana)
+    lz.seleccion = list(lz.b.curvas)
+    x, y = lz._manijas_marco(lz._caja_marco())["mover"].toTuple()
+    mm = lz.a_mm(type(lz.a_px(0, 0))(x, y))
+    _apretar_y_mover(lz, mm, (mm[0] + 10, mm[1] + 10))
+    assert lz._marco is not None
+    _tecla(lz, Qt.Key_Delete)
+    _mover(lz, (mm[0] + 15, mm[1] + 10))
+    _soltar(lz, (mm[0] + 15, mm[1] + 10))
+    assert not errores and not lz.b.curvas and len(lz.historial) == 3
+
+
 # ------------------------------------------------------------ la caja abierta frente a Ctrl+Z y a editar una cota
 def test_ctrl_z_con_la_caja_abierta_la_cierra(ventana, monkeypatch):
     from PySide6.QtCore import Qt

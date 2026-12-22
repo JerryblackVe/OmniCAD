@@ -738,6 +738,19 @@ class LienzoInteraccionMixin:
         if not self._repintado_pedido:      # REN-09: arrastrar un punto ya pidió su repintado fino en `resolver`
             self.update()
 
+    def _terminar_arrastre(self):
+        """Cierra el arrastre en curso: al soltar, o antes de cambiar o deshacer en pleno arrastre (H26, H27). Si movió
+        queda como un paso; si no, nada. El marco sin soltar todavía no cambió el boceto: se descarta."""
+        self._marco = None
+        if self._arrastre is None:
+            return
+        if not self._movio:
+            self.historial.pop()
+        else:
+            self.pila_rehacer.clear()
+            self.resolver()
+        self._arrastre = self._foto_arrastre = None
+
     def mouseReleaseEvent(self, e):
         pos = e.position()
         self._modificadores_raton = e.modifiers()
@@ -788,13 +801,7 @@ class LienzoInteraccionMixin:
                 self._clic_perfil(a)                  # BOC-23: clic (sin arrastrar) dentro de una región cerrada
             else:
                 self._seleccionar_ventana(a, b)
-        if self._arrastre is not None:
-            if not self._movio:
-                self.historial.pop()
-            else:
-                self.pila_rehacer.clear()
-                self.resolver()
-            self._arrastre = self._foto_arrastre = None
+        self._terminar_arrastre()
         if self._presion is not None and e.button() == Qt.LeftButton:
             if self.herramienta == "conica" and len(self.clics) == 3 and self.entrada is not None:
                 self._actualizar_rho_conica(pos)

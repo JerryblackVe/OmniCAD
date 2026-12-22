@@ -593,6 +593,7 @@ class LienzoBaseMixin:
         Con `operacion` (empalme, chaflán, recortar…), si se perdieron restricciones o cotas se avisa
         como Fusion. `quieta`: la figura que no se mueve al cumplir una Concéntrica, Punto medio o Igual (B-657).
         `tangentes`: las entidades de cada Tangente o Curvatura recién agregada (FL-20, `solver.resolver`)."""
+        self._terminar_arrastre()      # H26: un cambio en pleno arrastre (Supr, Ctrl+V) no se mezcla con él
         estaba_ok = self.resultado is None or self.resultado.ok
         foto_uso = _foto_uso(self)
         antes = set(self.b.curvas)
