@@ -1,6 +1,5 @@
 """Boceto 2D: patrones."""
 import math
-import copy
 import re
 
 import numpy as np
@@ -394,10 +393,14 @@ class _Patrones:
             if i in self.puntos:
                 return i in movidos
             return i not in self.objetos or i in objetos_ids         # lo que ya no existe no cuenta
+        enteros = []
         for registro in self.patrones:
             copias = [i for lista in registro["copias"].values() for i in lista]
-            if not copias or not all(va(i) for i in [*registro["ids"], *copias]):
-                continue
+            if copias and all(va(i) for i in [*registro["ids"], *copias]):
+                enteros.append((registro, copias))
+        van = {r["id"] for r, _ in enteros}
+        quietos = {r["params"].get("centro") for r in self.patrones if r["id"] not in van}     # centros de los demás
+        for registro, copias in enteros:
             p, nuevo = registro["params"], dict(registro["params"])
             expresiones = dict(p.get("expresiones", {}))
             centro = None                        # el centro nuevo, si es uno por coordenadas
@@ -434,7 +437,7 @@ class _Patrones:
                 if not isinstance(c, int):
                     centro = nuevo["centro"] = list(f(c))
                 elif c not in movidos and math.dist(f(self.coords(c)), self.coords(c)) > 1e-9:
-                    if c > 0 and c not in self.puntos_fijos(origen=False) and not self._punto_en_uso(c):
+                    if c > 0 and not (c in quietos or c in self.puntos_fijos(origen=False) or self._punto_en_uso(c)):
                         extra.append(c)
                         movidos.add(c)
                     else:                                          # el punto es de otra cosa: no se lo arrastra
@@ -457,11 +460,39 @@ class _Patrones:
                 r.datos = datos
         return extra
 
+    def _pares_copias(self, registro):
+        """{(índice de copia, original): copia} de los puntos y las curvas de un patrón (no de sus objetos)."""
+        de = {r.entidades[1]: r.entidades[0] for r in self.restricciones.values() if r.tipo == "patron"}
+        pares = {}
+        for n, lista in registro["copias"].items():
+            puntos = {de[q]: q for q in lista if q in de}
+            pares.update({(n, p): q for p, q in puntos.items()})
+            libres = {}                                   # (tipo, puntos) → copias: dos círculos concéntricos comparten
+            for i in (i for i in lista if i in self.curvas):
+                libres.setdefault((type(self.curvas[i]), *self.curvas[i].puntos()), []).append(i)
+            sin_par = []
+            for o in (i for i in registro["ids"] if i in self.curvas):
+                clave = (type(self.curvas[o]), *(puntos.get(p, p) for p in self.curvas[o].puntos()))
+                if libres.get(clave):
+                    pares[n, o] = libres[clave].pop(0)
+                else:
+                    sin_par.append(o)
+            sobran = [i for iguales in libres.values() for i in iguales]
+            for o in sin_par:               # una copia recortada o empalmada: le queda alguno de sus puntos
+                suyos = {puntos[p] for p in self.curvas[o].puntos() if p in puntos}
+                i = next((i for i in sobran if type(self.curvas[i]) is type(self.curvas[o])
+                          and suyos & set(self.curvas[i].puntos())), None)
+                if i is not None:
+                    pares[n, o] = i
+                    sobran.remove(i)
+        return pares
+
     def editar_patron(self, pid, **cambios):
-        """Edita un patrón ya hecho (cantidades, distancias, direcciones, `suprimidos`): borra sus copias y las
-        regenera con los parámetros nuevos. Las restricciones y cotas puestas sobre las copias pasan a la copia
-        equivalente (mismo índice de copia y mismo lugar dentro de ella), con su id y su nombre. Devuelve la
-        descripción de las que se pierden porque su copia ya no existe (suprimida o fuera de la cantidad nueva)."""
+        """Edita un patrón ya hecho (cantidades, distancias, direcciones, `suprimidos`) y regenera sus copias. Las que
+        siguen existiendo (mismo índice y mismo original) conservan sus ids, así lo propio unido a ellas (curvas, textos,
+        restricciones, cotas, otros patrones) queda como estaba. Devuelve la descripción de lo que se pierde porque su
+        copia ya no existe (suprimida o fuera de la cantidad nueva); las curvas propias unidas a ella quedan donde
+        estaban y se avisa (`tomar_avisos`)."""
         registro = next((r for r in self.patrones if r["id"] == pid), None)
         if registro is None:
             raise ErrorBoceto(f"No existe el patrón {pid}.")
@@ -471,28 +502,56 @@ class _Patrones:
         if not ids:
             raise ErrorBoceto("El patrón ya no tiene geometría original.")
         trans, cp, _ids = self.comprobar_patron(registro["tipo"], params, ids, pid)
-        lugar = {i: (n, k) for n, lista in registro["copias"].items() for k, i in enumerate(lista)}
+        lugar = {i for lista in registro["copias"].values() for i in lista}
+        self.exigir_desbloqueadas([i for i in lugar if i in self.curvas], "borrarla")
+        antes = self._pares_copias(registro)
         viejos = [i for i in lugar if i in self.objetos]
         if viejos:
             from . import objetos
             objetos.eliminar(self, viejos)
         originales = set(registro["ids"])
-        sobre_copias = [copy.deepcopy(v) for tabla in (self.restricciones, self.cotas) for v in tabla.values()
-                        if set(v.entidades) & set(lugar) and not (isinstance(v, Restriccion) and (
-                            v.tipo == "patron" or v.tipo == "igual" and v.entidades[0] in originales))]
-        for i in [i for i in lugar if i in self.curvas] + [i for i in lugar if i in self.puntos]:
-            if i in self.curvas or i in self.puntos:
-                self.eliminar(i)
+        sobre_copias = []          # lo que cita una copia y no es del propio patrón: vuelve si lo que cita sigue
+        for tabla in (self.restricciones, self.cotas):
+            for k in [k for k, v in tabla.items() if set(v.entidades) & lugar]:
+                v = tabla.pop(k)
+                if not (isinstance(v, Restriccion) and v.entidades[1:2] and v.entidades[1] in lugar and (
+                        v.tipo == "patron" or v.tipo == "igual" and v.entidades[0] in originales)):
+                    sobre_copias.append(v)
+        # Se sacan sin la cascada de `eliminar`: las curvas propias que usan sus puntos no se tocan.
+        propios = set(self.puntos_de(ids)) | {cp}
+        curvas, sueltos = [i for i in lugar if i in self.curvas], {i for i in lugar if i in self.puntos}
+        for cid in curvas:
+            c = self.curvas.pop(cid, None)
+            if c is None:
+                continue
+            sueltos.update(c.puntos())
+            for linea in self._lineas_auxiliares(c):
+                sueltos.update(self.curvas.pop(linea).puntos())
+        guardados = {i: self.puntos.pop(i) for i in sueltos - propios if i in self.puntos}
         self._patron([i for i in ids if i != cp], trans, registro["tipo"], params, suprimidos, pid)
-        copias = next(r for r in self.patrones if r["id"] == pid)["copias"]
-        perdidas = []
+        registro = next(r for r in self.patrones if r["id"] == pid)
+        nuevas = self._pares_copias(registro)
+        mapa = {nuevas[k]: viejo for k, viejo in antes.items() if k in nuevas}
+        for nuevo, viejo in mapa.items():
+            tabla = self.puntos if nuevo in self.puntos else self.curvas
+            entidad = tabla[viejo] = tabla.pop(nuevo)
+            entidad.id = viejo
+        self._reapuntar(mapa)
+        registro["copias"] = {n: [mapa.get(i, i) for i in lista] for n, lista in registro["copias"].items()}
+        # Copias que ya no están: el punto que todavía usa algo propio se queda donde estaba.
+        en_uso = {p for c in self.curvas.values() for p in c.puntos()}
+        en_uso |= {r["params"].get("centro") for r in self.patrones if isinstance(r["params"].get("centro"), int)}
+        quedan = {i: q for i, q in guardados.items() if i not in self.puntos and i in en_uso}
+        self.puntos.update(quedan)
+        perdidas = [f"camino del texto {c.id}" for c in self.curvas.values()
+                    if isinstance(c, Texto) and c.camino in lugar and c.camino not in self.curvas]
         for v in sobre_copias:
-            nuevas = [copias.get(lugar[e][0], [])[lugar[e][1]:lugar[e][1] + 1] if e in lugar else [e]
-                      for e in v.entidades]
-            if all(nuevas) and all(e[0] in self.curvas or e[0] in self.puntos or e[0] <= 0 for e in nuevas):
-                v.entidades = [e[0] for e in nuevas]
+            if all(e <= 0 or e in self.curvas or e in self.puntos for e in v.entidades):
                 (self.restricciones if isinstance(v, Restriccion) else self.cotas)[v.id] = v
             else:
                 que = "restricción" if isinstance(v, Restriccion) else "cota"
                 perdidas.append(f"{que} {v.id} ({v.tipo}{' ' + v.nombre if getattr(v, 'nombre', '') else ''})")
+        self._quitar_huerfanas()
+        if quedan:
+            self.avisos_patron.append("Algunas curvas unidas a una copia se soltaron: quedaron donde estaban.")
         return perdidas

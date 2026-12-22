@@ -158,20 +158,23 @@ class _Transformar:
                 usos.setdefault(p, []).append(c.id)
         return usos
 
-    def _fusionar_punto(self, queda, sale):
-        """Todo lo que usaba el punto `sale` pasa a usar `queda`; `sale` se borra."""
+    def _reapuntar(self, mapa):
+        """Lo que cite un id de `mapa` (viejo → nuevo) pasa a citar el nuevo: curvas, restricciones y cotas."""
         for c in self.curvas.values():
             for a in c.PUNTOS:
-                if getattr(c, a) == sale:
-                    setattr(c, a, queda)
+                setattr(c, a, mapa.get(getattr(c, a), getattr(c, a)))
             if isinstance(c, Spline):
-                c.pts = [queda if p == sale else p for p in c.pts]
-                c.manijas = [[queda if p == sale else p for p in m[:2]] + m[2:] for m in c.manijas]
+                c.pts = [mapa.get(p, p) for p in c.pts]
+                c.manijas = [[mapa.get(p, p) for p in m[:2]] + m[2:] for m in c.manijas]
             if isinstance(c, Texto) and c.marco:
-                c.marco = [queda if p == sale else p for p in c.marco]
+                c.marco = [mapa.get(p, p) for p in c.marco]
         for t in (self.restricciones, self.cotas):
             for v in t.values():
-                v.entidades = [queda if e == sale else e for e in v.entidades]
+                v.entidades = [mapa.get(e, e) for e in v.entidades]
+
+    def _fusionar_punto(self, queda, sale):
+        """Todo lo que usaba el punto `sale` pasa a usar `queda`; `sale` se borra."""
+        self._reapuntar({sale: queda})
         self.puntos.pop(sale, None)
 
     def _clave_curva(self, c, tol):

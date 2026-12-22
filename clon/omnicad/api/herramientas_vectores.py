@@ -907,7 +907,8 @@ def offset_profiles(sesion, profiles: list[int] | str, distance: float,
              "Mueve, gira, escala y/o espeja curvas de un boceto (un paso de deshacer): lo importado de un SVG, un "
              "texto, una selección. Orden: espejo, escala, giro y desplazamiento, todo alrededor del centro (por "
              "defecto el de la caja de la selección). Con copy=true trabaja sobre una copia. Las cotas de largo de "
-             "lo escalado se multiplican por el factor.", modifica=True)
+             "lo escalado se multiplican por el factor. Si se transforma un patrón completo (originales y copias), su "
+             "dirección, separación y centro van con él.", modifica=True)
 def transform_sketch(sesion, entities: list[int] | None = None, dx: float = 0.0, dy: float = 0.0, angle: float = 0.0,
                      scale: Expr = 1.0, mirror: Literal["none", "horizontal", "vertical"] = "none",
                      center_x: float | None = None, center_y: float | None = None, copy: bool = False,

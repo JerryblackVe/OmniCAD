@@ -110,6 +110,8 @@ class _Cortes:
         ident = self._nuevo_id() if nuevo else cid
         if nuevo:
             self.partidas[cid] = self.partidas.get(cid, 0) + 1
+            for copia in (lista for r in self.patrones for lista in r["copias"].values() if cid in lista):
+                copia.append(ident)     # H7: el pedazo de una copia sigue siendo la copia (editar el patrón lo rehace)
         estilo = dict(construccion=c.construccion, eje=c.eje, proyectada=c.proyectada)
         if isinstance(c, Linea):
             k = Linea(ident, pa, pb, **estilo)

@@ -1591,7 +1591,7 @@ Patrón circular de boceto (Fusion: Patrón circular en el boceto): copias de cu
 
 ### `edit_sketch_pattern`
 
-Edita un patrón de boceto ya hecho (Fusion: doble clic en el glifo del patrón): cantidades, distancias, direcciones, simetría y copias suprimidas. Regenera las copias: las restricciones y cotas puestas sobre una copia pasan a la copia nueva del mismo índice; las de copias que ya no existen se borran y se listan en lost_references (con aviso). pattern es el id que devolvió la herramienta que lo creó (o get_sketch › patterns). Los parámetros count1, distance1, count2, distance2, angle, angle2, spacing, direction1_line y direction2_line son de un patrón rectangular; count y total_angle, de uno circular. suppress reemplaza la lista de copias suprimidas ([] = ninguna).
+Edita un patrón de boceto ya hecho (Fusion: doble clic en el glifo del patrón): cantidades, distancias, direcciones, simetría y copias suprimidas. Regenera las copias: las que siguen existiendo conservan sus ids, así lo unido a ellas (curvas, restricciones, cotas) queda unido; las restricciones y cotas de copias que ya no existen se borran y se listan en lost_references (con aviso), y las curvas propias unidas a ellas quedan donde estaban. pattern es el id que devolvió la herramienta que lo creó (o get_sketch › patterns). Los parámetros count1, distance1, count2, distance2, angle, angle2, spacing, direction1_line y direction2_line son de un patrón rectangular; count y total_angle, de uno circular. suppress reemplaza la lista de copias suprimidas ([] = ninguna).
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
@@ -2724,7 +2724,7 @@ Desfase (offset) del contorno de perfiles del boceto, con agujeros incluidos: di
 
 ### `transform_sketch`
 
-Mueve, gira, escala y/o espeja curvas de un boceto (un paso de deshacer): lo importado de un SVG, un texto, una selección. Orden: espejo, escala, giro y desplazamiento, todo alrededor del centro (por defecto el de la caja de la selección). Con copy=true trabaja sobre una copia. Las cotas de largo de lo escalado se multiplican por el factor.
+Mueve, gira, escala y/o espeja curvas de un boceto (un paso de deshacer): lo importado de un SVG, un texto, una selección. Orden: espejo, escala, giro y desplazamiento, todo alrededor del centro (por defecto el de la caja de la selección). Con copy=true trabaja sobre una copia. Las cotas de largo de lo escalado se multiplican por el factor. Si se transforma un patrón completo (originales y copias), su dirección, separación y centro van con él.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:

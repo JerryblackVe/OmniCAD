@@ -13,7 +13,7 @@ import pytest
 from omnicad import api
 from omnicad.nucleo import geometria as g
 from omnicad.restricciones import Boceto, resolver
-from omnicad.restricciones.boceto import Circulo
+from omnicad.restricciones.boceto import Circulo, Linea
 from omnicad.timeline.documento import Documento, ErrorDocumento
 from omnicad.timeline.parametros import evaluar
 
@@ -578,6 +578,29 @@ def test_h3_centro_de_otra_figura_se_suelta_y_avisa():
     assert b.patrones[0]["params"]["centro"] == pytest.approx((100, 0)) and len(b.avisos_patron) == 1
 
 
+@pytest.mark.parametrize("los_dos", [False, True])
+def test_h3_dos_patrones_con_el_mismo_centro(los_dos):
+    """Mover uno solo no arrastra el centro del otro; moviendo los dos, los dos lo siguen."""
+    b, reg = _patron_circ("punto")
+    centro = reg["params"]["centro"]
+    otro = b.agregar_circulo((20, 0), 3)
+    b.patron_circular([otro], centro, 3, 180)
+    antes = _puntos(_resuelto(b))
+    primero = [i for i in [*reg["ids"], *(e for l in reg["copias"].values() for e in l)] if i in b.curvas]
+    ids = list(b.curvas) if los_dos else primero
+    b.transformar(ids, dx=100)
+    movidos = {b.curvas[i].centro for i in ids}
+    esperado = sorted((x + 100, y) if los_dos else (x, y) for x, y in antes)
+    if los_dos:
+        assert b.coords(centro) == (100, 0) and reg["params"]["centro"] == centro and not b.avisos_patron
+        assert _puntos(_resuelto(b)) == esperado
+    else:
+        quietos = sorted((round(x, 4), round(y, 4)) for x, y in
+                         (b.coords(c.centro) for c in _resuelto(b).curvas.values() if c.centro not in movidos))
+        assert b.coords(centro) == (0, 0) and len(b.avisos_patron) == 1
+        assert quietos == [(-20.0, 0.0), (0.0, 20.0), (20.0, 0.0)]
+
+
 @pytest.mark.parametrize("que", ["original", "copias", "una_copia"])
 def test_h3_una_parte_del_patron_se_comporta_como_antes(que):
     b, reg = _patron_rect()
@@ -633,5 +656,176 @@ def test_h3_en_la_ventana_con_el_panel_y_un_ctrl_z(ventana):
     lz.transformar.textos["angulo"] = "90"
     assert lz.transformar.aceptar() is True
     assert _puntos(lz.b) == _movido(lambda q: (-q[1], q[0]), antes)
+    lz.deshacer()
+    assert lz.b.a_dict() == foto
+
+
+# ------------------------------------------------------------ H7: editar un patrón no borra lo propio
+def _con_linea_propia(cantidad=2):
+    """Línea (0,0)-(10,0) repetida cada 25 hacia arriba y otra línea propia que sale de la punta de la última copia."""
+    b = Boceto()
+    base = b.agregar_linea((0, 0), (10, 0))
+    b.patron_rectangular([base], cantidad, 25, dir1=(0.0, 1.0), modo="espaciado")
+    reg = b.patrones[0]
+    copia = next(i for i in reg["copias"][str(cantidad - 2)] if i in b.curvas)
+    punta = b.curvas[copia].p2
+    otra = b.agregar_linea((10, 25.0 * (cantidad - 1)), (30, 25.0 * (cantidad - 1) + 10))
+    b._fusionar_punto(punta, b.curvas[otra].p1)
+    return b, reg, copia, otra
+
+
+def test_h7_la_linea_propia_sigue_unida_a_la_copia():
+    b, reg, copia, otra = _con_linea_propia()
+    assert b.editar_patron(reg["id"], distancia1=35) == [] and not b.avisos_patron
+    assert b.curvas[otra].p1 == b.curvas[copia].p2                 # la copia conserva sus ids y la línea, su unión
+    assert b.coords(b.curvas[otra].p1) == (10, 35) and b.coords(b.curvas[otra].p2) == (30, 35)
+    _resuelto(b)
+    assert b.coords(b.curvas[otra].p1) == pytest.approx((10, 35))
+
+
+def test_h7_copia_que_desaparece_deja_la_punta_donde_estaba_y_avisa():
+    b, reg, copia, otra = _con_linea_propia(3)
+    punta = b.curvas[otra].p1
+    largo = b.agregar_cota("distancia", [copia], "10")
+    b.editar_patron(reg["id"], cantidad1=2)
+    assert copia not in b.curvas and b.curvas[otra].p1 == punta and b.coords(punta) == (10, 50)
+    assert len(b.avisos_patron) == 1
+    assert largo not in b.cotas                                     # su línea ya no está…
+    b2, reg2, copia2, _otra = _con_linea_propia(3)
+    b2.agregar_cota("distancia", [copia2], "10")
+    (perdida,) = b2.editar_patron(reg2["id"], cantidad1=2)          # …y se dice
+    assert perdida.startswith("cota ")
+    _resuelto(b2)
+
+
+def test_h7_texto_sobre_una_copia_que_desaparece_queda_recto_y_se_dice():
+    b, reg, copia, _otra = _con_linea_propia(3)
+    texto = b.agregar_texto((0, 50), "A", altura=3)
+    b.curvas[texto].camino = copia
+    assert b.editar_patron(reg["id"], cantidad1=2) == [f"camino del texto {texto}"]
+    assert b.curvas[texto].camino is None
+
+
+def test_h7_original_borrado_antes_de_editar_no_se_lleva_la_linea_propia():
+    b = Boceto()
+    a = b.agregar_linea((0, 0), (10, 0))
+    c = b.agregar_circulo((5, 5), 1)
+    b.patron_rectangular([a, c], 2, 25, dir1=(0.0, 1.0), modo="espaciado")
+    reg = b.patrones[0]
+    copia = next(i for i in reg["copias"]["0"] if i in b.curvas and i != c and not isinstance(b.curvas[i], Circulo))
+    otra = b.agregar_linea((10, 25), (30, 35))
+    b._fusionar_punto(b.curvas[copia].p2, b.curvas[otra].p1)
+    b.eliminar(a)
+    b.editar_patron(reg["id"], distancia1=35)
+    assert b.coords(b.curvas[otra].p1) == (10, 25) and len(b.avisos_patron) == 1
+    _resuelto(b)
+
+
+def test_h7_circulos_concentricos_conservan_cada_uno_su_id():
+    b = Boceto()
+    chico = b.agregar_circulo((0, 0), 1)
+    grande = b.agregar_circulo((20, 0), 3)
+    b._fusionar_punto(b.curvas[chico].centro, b.curvas[grande].centro)
+    b.patron_rectangular([chico, grande], 3, 20, dir1=(0.0, 1.0), modo="espaciado")
+    reg = b.patrones[0]
+    radios = {i: b.curvas[i].radio for lista in reg["copias"].values() for i in lista if i in b.curvas}
+    b.editar_patron(reg["id"], distancia1=35)
+    assert {i: b.curvas[i].radio for lista in b.patrones[0]["copias"].values() for i in lista if i in b.curvas} == radios
+
+
+def test_h7_restriccion_y_cota_sobre_una_copia_que_sigue_quedan_iguales():
+    b, reg, copia, otra = _con_linea_propia()
+    cota = b.agregar_cota("distancia", [b.curvas[copia].p1, b.curvas[otra].p2], "31.6227766")
+    antes = copy.deepcopy(b.cotas[cota].entidades)
+    assert b.editar_patron(reg["id"], distancia1=35) == []
+    assert b.cotas[cota].entidades == antes and b.curvas[copia].p1 in antes
+
+
+@pytest.mark.parametrize("cortar", ["partir", "recortar"])
+def test_h7_los_pedazos_de_una_copia_cortada_se_rehacen_y_la_linea_propia_queda(cortar):
+    b, reg, copia, otra = _con_linea_propia()
+    for x in (3, 7):                        # dos líneas que cruzan la copia
+        b.agregar_linea((x, 20), (x, 30))
+    getattr(b, cortar)(copia, (5, 25))
+    b.editar_patron(reg["id"], distancia1=35)
+    horizontales = [i for i, c in b.curvas.items() if i != otra and isinstance(c, Linea)
+                    and b.coords(c.p1)[1] == b.coords(c.p2)[1] == 35]
+    assert horizontales == [copia] and _largo(b, copia) == 10 and otra in b.curvas
+    assert b.curvas[otra].p1 == b.curvas[copia].p2
+    _resuelto(b)
+
+
+def test_h7_esquina_empalmada_en_una_copia_la_sigue_sin_perder_restricciones():
+    b = Boceto()
+    h, v = b.agregar_linea((0, 0), (10, 0)), b.agregar_linea((10, 0), (10, 10))
+    b._fusionar_punto(b.curvas[h].p2, b.curvas[v].p1)
+    b.patron_rectangular([h, v], 2, 25, dir1=(0.0, 1.0), modo="espaciado")
+    reg = b.patrones[0]
+    copia_h, copia_v = (i for i in reg["copias"]["0"] if i in b.curvas)
+    antes_curvas = set(b.curvas)
+    b.empalme(copia_h, copia_v, 2, (5, 25), (10, 30))
+    (arco,) = set(b.curvas) - antes_curvas
+    antes = len(b.restricciones)
+    _resuelto(b)
+    assert b.editar_patron(reg["id"], distancia1=35) == [] and len(b.avisos_patron) == 1    # el arco ya no comparte punta
+    assert {copia_h, copia_v, arco} <= set(b.curvas) and len(b.restricciones) == antes
+    _resuelto(b)
+
+
+def test_h7_texto_sobre_una_copia_sigue_sobre_ella():
+    b, reg, copia, _otra = _con_linea_propia()
+    texto = b.agregar_texto((0, 25), "A", altura=3)
+    b.curvas[texto].camino = copia
+    b.editar_patron(reg["id"], distancia1=35)
+    assert b.curvas[texto].camino == copia
+
+
+def test_h7_otra_copia_del_patron_usada_como_centro_conserva_su_id():
+    """Un patrón circular centrado en una punta de una copia del primero: editar el primero no lo deja sin centro."""
+    b, reg, copia, _otra = _con_linea_propia()
+    c = b.agregar_circulo((20, 25), 1)
+    centro = b.curvas[copia].p1
+    b.patron_circular([c], centro, 3, 180)
+    b.editar_patron(reg["id"], distancia1=35)
+    assert centro in b.puntos and b.coords(centro) == (0, 35)
+    _resuelto(b)
+
+
+def test_h7_por_api_nada_propio_aparece_borrado():
+    s = api.Sesion()
+
+    def ok(nombre, **args):
+        r = api.llamar(s, nombre, args)
+        assert r["ok"], r.get("mensaje")
+        return r
+
+    def lineas():
+        return {e["id"]: (tuple(e["start"]), tuple(e["end"]))
+                for e in ok("get_sketch", sketch="S")["result"]["entities"] if e["type"] == "line"}
+
+    ok("create_sketch", plane="XY", name="S")
+    base = ok("draw_line", sketch="S", start_x=0, start_y=0, end_x=10, end_y=0)["result"]["entities"][0]["id"]
+    pid = ok("sketch_rectangular_pattern", sketch="S", entities=[base], count1=3, distance1=25, angle=90,
+             spacing="spacing")["result"]["pattern"]
+    propia = ok("draw_line", sketch="S", start_x=10, start_y=50, end_x=30, end_y=60)["result"]["entities"][0]["id"]
+    assert len(lineas()) == 4
+    r = ok("edit_sketch_pattern", sketch="S", pattern=pid, distance1=35)
+    assert r["result"]["lost_references"] == [] and lineas()[propia] == ((10.0, 70.0), (30.0, 60.0))
+    r = ok("edit_sketch_pattern", sketch="S", pattern=pid, count1=2)
+    assert lineas()[propia][0] == (10.0, 70.0)              # la punta queda donde estaba
+    assert any("se soltaron" in a for a in r["avisos"])
+
+
+def test_h7_en_la_ventana_con_el_panel(ventana):
+    v = ventana
+    b, reg, copia, otra = _con_linea_propia()
+    v._iniciar_boceto(b, PLANO, {"op": None, "plano": "XY", "marco": None})
+    lz = v.modo_boceto.lienzo
+    lz.resolver()
+    foto = lz.b.a_dict()
+    lz.editar_patron(reg["id"])
+    lz.patron.textos["distancia1"] = "35"
+    assert lz.patron.aceptar() is True
+    assert lz.b.coords(lz.b.curvas[otra].p1) == pytest.approx((10, 35))
     lz.deshacer()
     assert lz.b.a_dict() == foto
