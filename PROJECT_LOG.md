@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-22 · B-1863.** El hijo que lee STEP/IGES se corta solo a los 60 s + 3 s/MB (`intercambio._con_plazo`; válidos medidos 0,23-0,35 s/MB). `test_b1863_lector_colgado.py` 6 OK. Sin guarda la lectura en el proceso de la app tras el ensayo. Sin medir en Windows.
 - **2026-12-22 · B-1880.** El hijo muere con el padre aun sin soltar el GIL: `aislado.atarse_al_padre` (Linux: SIGKILL por la tubería de salida; Windows: espera del sistema, sin probar). `test_b396_trabajador_huerfano.py` 5 OK (4 rojos antes). La fila vive en VEL-1/VEL-2: borrarla al integrar.
 - **2026-12-22 · Boceto H8/H9.** La cota de ancho de la ranura de arco va en la tapa; con una figura a medias las letras van a la medida. `test_boceto_reparacion.py::test_h8_*` y `test_h9_*`; ruff OK.
 - **2026-12-22 · Tanda 9.** `item/TANDA-9`: CAZA-SOL, SOLIDO-9, RESTO-10, SOLIDO-8, MODIFICAR-8 y RESTO-9. Cerradas B-1800 a B-1802; alta B-1690 (repro por API). B-1803, B-1804 y B-1072 siguen. Tras Windows: aviso B-1740 corregido y mensajes a 1 renglón. Sin SDK-1223.

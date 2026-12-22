@@ -187,6 +187,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **STEP e IGES dañados:** si el lector se queda sin terminar, OmniCAD lo corta al minuto (más tiempo en archivos grandes) y avisa en un renglón, en vez de esperar 15 minutos.
 - **Procesos que quedaban colgados:** si OmniCAD se cierra de golpe mientras calcula aparte (por ejemplo leyendo un STEP dañado), ese cálculo termina solo en vez de seguir ocupando un núcleo.
 - **Ranura de arco:** el ancho que escribís es el que sale, también con anchos grandes; si no entra, el aviso dice el máximo.
 - **Medidas al dibujar:** podés escribir nombres de parámetros; una letra ya no te saca del boceto.

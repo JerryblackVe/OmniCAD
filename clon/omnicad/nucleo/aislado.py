@@ -122,6 +122,10 @@ class TiempoAgotado(TareaAislada):
     """El hijo pasó el tope y se lo mató."""
 
 
+class LecturaColgada(TiempoAgotado):
+    """B-1863: el lector de OpenCascade pasó su plazo y el hijo se terminó solo (`intercambio._con_plazo`)."""
+
+
 class CaidaNativa(TareaAislada):
     """El hijo murió por un error nativo del kernel (B-48), sin dejar resultado."""
 
@@ -1465,6 +1469,8 @@ def _ejecutar(comando, tope, esperar):
 
 def _caida(codigo, errores):
     """La excepción de un hijo que terminó sin resultado. `errores`: lo que dejó en stderr."""
+    if b"Timeout (0:" in (errores or b""):       # lo escribe el reloj de `intercambio._con_plazo` antes de salir
+        return LecturaColgada("el lector no terminó de leerlo y se cortó")
     if codigo < 0 or codigo >= 0x80000000:
         # B-48: caída nativa del kernel (p. ej. 0xC0000005 en TKernel). Acá llega como error en español
         # y la app sigue viva; sin el proceso aparte mataba a todo el programa.
