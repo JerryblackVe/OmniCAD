@@ -16,10 +16,10 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QColor, QPen
 
 from ..timeline.parametros import ANGULO, ESCALAR, LONGITUD
-from . import formato
+from . import colores_boceto, formato, temas
 
-AZUL = QColor("#289acb")
-AZUL_ACTIVO = QColor("#0b6fb0")
+AZUL = QColor(temas.ASA_BOCETO)
+AZUL_ACTIVO = QColor(temas.ASA_BOCETO_ACTIVA)
 RADIO_PX = 6.0
 TOL_PX = 10.0
 _TIPOS = {"long": LONGITUD, "ang": ANGULO, "esc": ESCALAR, "int": ESCALAR}
@@ -121,7 +121,7 @@ class GestorAsas2D:
                     p.setPen(QPen(AZUL_ACTIVO if activa else AZUL, 1.2, Qt.DashLine))
                     p.drawLine(self.l.a_px(*a), q)
             p.setPen(QPen(AZUL_ACTIVO if activa else AZUL, 2.0))
-            p.setBrush(QBrush(AZUL_ACTIVO if activa else QColor(255, 255, 255)))
+            p.setBrush(QBrush(AZUL_ACTIVO if activa else QColor(colores_boceto.hex("manija"))))
             p.drawEllipse(q, RADIO_PX, RADIO_PX)
         p.setBrush(Qt.NoBrush)
 

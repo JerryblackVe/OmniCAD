@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""BOCETO · Desfase: casillas «Selección de cadena» e «Igualar topología» (PRUEBA-OPC-2). Eventos simulados al Lienzo."""
+"""BOCETO · Desfase: casillas «Selección de cadena» y «Sin perder tramos» (PRUEBA-OPC-2). Eventos simulados al Lienzo."""
 import math
 
 import arnes as A
@@ -77,7 +77,7 @@ def caso(nombre, cadena, topo, x, y, lado, dist, esperar=None):
         lz.deshacer()
     lz.set_herramienta("seleccionar"); A.esperar(80)
     v.modo_boceto.acciones["sk_desfase"].trigger(); A.esperar(150)
-    ok1, ok2 = poner("cadena", cadena), poner("topolog", topo)
+    ok1, ok2 = poner("cadena", cadena), poner("tramos", topo)
     A.reg(AR, f"«{nombre}»: casillas cadena={cadena}, topología={topo}", ok1 and ok2 and lz.opciones["seleccion_cadena"] == cadena
           and lz.opciones["match_topology"] == topo, (lz.opciones["seleccion_cadena"], lz.opciones["match_topology"]))
     antes = n()

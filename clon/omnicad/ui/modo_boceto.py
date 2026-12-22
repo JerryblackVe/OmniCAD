@@ -12,6 +12,7 @@ Modo boceto dentro de la vista 3D (como el entorno de boceto de Fusion 360):
 Al terminar se devuelve el boceto editado; la ventana lo guarda como paso del timeline.
 """
 import base64
+from html import escape
 import re
 import time
 
@@ -38,7 +39,7 @@ from .editor_boceto import (AYUDA_RESTRICCION, DETALLE_RESTRICCION, CAPA_PROYECC
 from . import boceto_plugins, navegador_boceto
 from ..timeline.entidades import aviso_contorno_fuera
 from ..timeline.parametros import ESCALAR, LONGITUD, ErrorExpresion
-from .formulario import armar_cabecera, NumeroDecimal, Seccion, recordar_en_experto
+from .formulario import alto_justo, armar_ayuda, armar_cabecera, NumeroDecimal, Seccion, recordar_en_experto
 from .iconos import icono
 from .panel_patron import PanelPatron
 from .panel_transformar import PanelTransformar
@@ -126,18 +127,18 @@ TIPOS_POR_FAMILIA = {
 # Opciones de función (Feature Options de Fusion): herramienta → [(clave, etiqueta, [(valor, texto), ...])]
 OPCIONES_HERRAMIENTA = {
     "spline_control": [("grado_spline", "Grado", [(5, "5"), (3, "3")])],
-    "curva_fusion": [("continuidad", "Continuidad", [("G1", "Tangente (G1)"), ("G2", "Curvatura (G2)")])],
+    "curva_fusion": [("continuidad", "Continuidad", [("G1", "Tangente"), ("G2", "Curvatura")])],
     "proyectar": [("filtro_proyectar", "Filtro", [("entidades", "Entidades especificadas"), ("cuerpos", "Cuerpos")])],
     "intersecar": [("filtro_proyectar", "Filtro", [("entidades", "Entidades especificadas"), ("cuerpos", "Cuerpos")])],
     "desfase": [("direccion_desfase", "Dirección", [("un", "Un lado"), ("dos", "Dos lados"), ("simetrico", "Simétrico")])],
     "perfil_giratorio": [("eje_giro", "Eje", [("X", "Eje X"), ("Y", "Eje Y"), ("Z", "Eje Z"),
                                               ("arista", "Arista recta o eje (primer clic)")])],
-    "isoparametrica": [("iso_direccion", "Dirección", [("u", "U"), ("v", "V"), ("both", "Ambas")]),
+    "isoparametrica": [("iso_direccion", "Dirección", [("u", "Sentido 1"), ("v", "Sentido 2"), ("both", "Los dos")]),
                        ("iso_tipo", "Distribución", [("unica", "Una (por el punto)"), ("distancia", "Distribuidas por distancia"),
                                              ("cantidad", "Distribuidas por cantidad")])],
 }
 # Opciones numéricas: herramienta → [(clave, etiqueta, mínimo, máximo, paso, sufijo)]
-NUMEROS_HERRAMIENTA = {"perfil_giratorio": [("tolerancia_giro", "Tolerancia", 0.001, 10.0, 0.05, " mm")],
+NUMEROS_HERRAMIENTA = {"perfil_giratorio": [("tolerancia_giro", "Error permitido", 0.001, 10.0, 0.05, " mm")],
                        "estrella": [("interior_estrella", "Interior (0 = regular)", 0.0, 99.0, 1.0, " %"),
                                     ("redondeo_puntas", "Redondeo de puntas", 0.0, 10000.0, 0.5, " mm"),
                                     ("redondeo_valles", "Redondeo de valles", 0.0, 10000.0, 0.5, " mm")],
@@ -153,7 +154,7 @@ COLOR_ENVUELTO, COLOR_FUERA, COLOR_HOJA = (0.2, 0.55, 1.0), (0.92, 0.22, 0.2), (
 MAS_HERRAMIENTA = {"perfil_giratorio": ("tolerancia_giro", "vinculo_proyeccion", "proyectar_eje"),
                    "isoparametrica": ("vinculo_proyeccion",), "estrella": ("circulos_estrella",)}
 CASILLAS_HERRAMIENTA = {"proyectar": [_VINCULO], "intersecar": [_VINCULO],
-                        "desfase": [("seleccion_cadena", "Selección de cadena"), ("match_topology", "Igualar topología")],
+                        "desfase": [("seleccion_cadena", "Selección de cadena"), ("match_topology", "Sin perder tramos")],
                         "perfil_giratorio": [("invertir_giro", "Invertir"), _VINCULO,
                                               ("contorno_exterior", "Solo contorno exterior"),
                                               ("proyectar_eje", "Proyectar eje")],
@@ -166,7 +167,28 @@ PIVOTES_TEXTO = [(None, "Ancla del texto"), ("corner:tl", "Esquina: sup-izq"),
                  ("corner:br", "Esquina: inf-der"), ("corner:center", "Centro")]
 COLOCACIONES_TEXTO = [("arriba", "Arriba"), ("abajo", "Abajo")]
 LADOS_TEXTO = [("izq", "A favor de la curva"), ("der", "Al revés")]
+# H61 (UX-13): lo que dice el «?» de cada tarjeta, cuando la ayuda de la herramienta usa palabras difíciles (H62)
+AYUDAS_TARJETA = {
+    "cota": "Clic en una línea o un círculo (o en dos cosas), clic para ubicar, escribí el número y Enter. "
+            "Mayús + doble clic: la medida solo informa.",
+    "curva_fusion": "Clic cerca de la punta de una curva y de la punta de otra: las une con una curva suave.",
+    "isoparametrica": "Clic en una cara de la pieza: copia al boceto las líneas que la recorren.",
+}
 _FUENTES = []
+
+
+def ayuda_de(herramienta):
+    return AYUDAS_TARJETA.get(herramienta) or HERRAMIENTAS.get(herramienta, ("", ""))[1]
+
+
+def resumen_conflicto(cotas, reglas):
+    """Qué choca, en un renglón que dice qué hacer; el detalle va en el globo."""
+    total = cotas + reglas
+    if total == 1:
+        return "Una cota choca: cambiala." if cotas else "Una regla choca: quitala."
+    if not total:
+        return "Algo choca: quitá lo último."
+    return f"Chocan {total} {'cotas' if not reglas else 'reglas' if not cotas else 'cosas'}: quitá una."
 
 
 def _fuentes():
@@ -208,6 +230,16 @@ class PaletaBoceto(QFrame):
                 ("cotas", "Cotas", True, True), ("restricciones", "Restricciones", True, True),
                 ("proyectadas", "Geometrías proyectadas", True, True),
                 ("construccion", "Geometrías de construcción", True, True), ("boceto3d", "Boceto 3D", False, True)]
+    AYUDAS = {"rejilla": "Muestra la cuadrícula del boceto.",       # H127 (UX-12): lo que hace cada casilla
+              "forzar": "El mouse se engancha a la cuadrícula y a los puntos.",
+              "corte": "Corta la pieza por el plano del boceto para ver adentro.",
+              "perfil": "Pinta las zonas cerradas, las que se pueden extruir.",
+              "puntos": "Muestra los puntos del dibujo.", "cotas": "Muestra las medidas.",
+              "restricciones": "Muestra los símbolos de las reglas (horizontal, igual…).",
+              "proyectadas": "Muestra lo copiado de la pieza.",
+              "construccion": "Muestra las líneas de ayuda (construcción).",
+              "boceto3d": "Dibuja también fuera del plano del boceto."}
+    ANCHO = 234          # del cuerpo; con letra grande crece lo que haga falta
     # Bloqueos de la tríada del Boceto 3D (3D Sketch Manipulator de Fusion: eje o plano temporal)
     BLOQUEOS_3D = [("libre", "Libre (x, y, z)"), ("x", "Eje X: inicio + largo"),
                    ("y", "Eje Y: inicio + largo"), ("z", "Eje Z: inicio + largo"), ("xy", "Plano XY del inicio"),
@@ -223,7 +255,7 @@ class PaletaBoceto(QFrame):
         v.setContentsMargins(8, 4, 8, 8)
         v.setSpacing(4)
         cab = QHBoxLayout()
-        self.b_plegar = QToolButton(text="–")
+        self.b_plegar = QToolButton(text="–", toolTip="Plegar o desplegar la paleta")
         self.b_plegar.clicked.connect(self._plegar)
         cab.addWidget(self.b_plegar)
         titulo = QLabel("PALETA DE BOCETO")
@@ -232,7 +264,7 @@ class PaletaBoceto(QFrame):
         cab.addStretch(1)
         v.addLayout(cab)
         self.cuerpo = QWidget()
-        self.cuerpo.setFixedWidth(234)
+        self.cuerpo.setFixedWidth(self.ANCHO)
         externo = QVBoxLayout(self.cuerpo)
         externo.setContentsMargins(0, 0, 0, 0)
         self.b_opciones = QToolButton(text="▾ Opciones", toolButtonStyle=Qt.ToolButtonTextOnly, autoRaise=True)
@@ -282,6 +314,8 @@ class PaletaBoceto(QFrame):
             ch.setChecked(inicial)
             ch.setEnabled(activa)
             ch.toggled.connect(lambda valor, k=clave: self.opcion.emit(k, valor))
+            for w in (etiqueta, ch):
+                w.setToolTip(self.AYUDAS.get(clave, ""))
             grilla.addWidget(ch, fila, 1, Qt.AlignRight)
             self.checks[clave] = ch
             self.filas_opcion[clave] = (etiqueta, ch)
@@ -293,6 +327,7 @@ class PaletaBoceto(QFrame):
         self.panel3d = QWidget()                       # Boceto 3D: se ve con la casilla «Boceto 3D»
         f3 = QFormLayout(self.panel3d)
         f3.setContentsMargins(0, 2, 0, 2)
+        f3.setRowWrapPolicy(QFormLayout.WrapLongRows)      # H64: con letra grande el campo baja de renglón, no se sale
         self.h3d, self.bloqueo3d = QComboBox(), QComboBox()
         for clave, texto in (("linea", "Línea"), ("spline", "Spline"), ("punto", "Punto"),
                              ("seleccionar", "Seleccionar y arrastrar (ratón)"), ("arco", "Arco"),
@@ -312,6 +347,11 @@ class PaletaBoceto(QFrame):
         self.puntos3d.setPlaceholderText("0, 0, 0; 0, 0, 20")
         self.puntos3d.setToolTip("Puntos en coordenadas del boceto (mm): x, y sobre el plano y z sobre la normal, "
                                  "separados por «;».")
+        self.h3d.setToolTip("Qué figura dibujar.")
+        self.bloqueo3d.setToolTip("Por dónde se mueve el dibujo: libre, un eje o un plano.")
+        self.largo3d.setToolTip("Largo de la línea, con un eje elegido.")
+        self.texto3d.setToolTip("Lo que va a decir el texto.")
+        self.altura3d.setToolTip("Alto de las letras.")
         self.b3d = b3d = QPushButton("Agregar")
         agregar = lambda: self.dibujar3d.emit(self.h3d.currentData(), self.bloqueo3d.currentData(),     # noqa: E731
                                               self.puntos3d.text(), self.largo3d.text())
@@ -340,16 +380,17 @@ class PaletaBoceto(QFrame):
         f3.addRow(self.b_triada)
         self.panel3d.setVisible(False)
         c.addWidget(self.panel3d)
+        self._estado_agregar()
         c.addStretch(1)
         self.b_buscar_sub = QPushButton("Buscar subrestringidos")
-        self.b_buscar_sub.setToolTip("<b>Buscar subrestringidos</b><br>Find Under-Constrained: lista la geometría que "
-                                     "todavía se puede mover. Un clic en la lista la resalta y la acerca; su ✕ la "
+        self.b_buscar_sub.setToolTip("<b>Buscar subrestringidos</b><br>Lista lo que todavía se puede mover. "
+                                     "Un clic en la lista lo resalta y lo acerca; su ✕ lo "
                                      "borra. La lista y el estado se actualizan mientras seguís trabajando.")
         self.b_buscar_sub.clicked.connect(self.buscar_sub)
         externo.addWidget(self.b_buscar_sub)
         self.b_calcular = QPushButton("Calcular boceto")
-        self.b_calcular.setToolTip("<b>Calcular boceto</b><br>Compute Sketch: vuelve a analizar el boceto entero y "
-                                   "actualiza el estado de restricción de cada entidad.")
+        self.b_calcular.setToolTip("<b>Calcular boceto</b><br>Vuelve a revisar el boceto entero y dice qué está "
+                                   "fijo y qué se puede mover.")
         self.b_calcular.clicked.connect(self.calcular)
         externo.addWidget(self.b_calcular)
         self.lista_sub = QWidget()                     # las filas de Buscar subrestringidos
@@ -363,12 +404,12 @@ class PaletaBoceto(QFrame):
         externo.addWidget(self.estado)
         fila = QHBoxLayout()
         fila.addStretch(1)
-        self.b_terminar = QPushButton("Terminar boceto")
+        self.b_terminar = QPushButton("Terminar boceto", toolTip="Guarda el boceto y sale.")
         self.b_terminar.clicked.connect(self.terminar)
         fila.addWidget(self.b_terminar)
         externo.addLayout(fila)
         v.addWidget(self.cuerpo)
-        self._alto_maximo = 100000
+        self._alto_maximo, self.solo_3d = 100000, False
         self.ajustar()
 
     def _estado_agregar(self, *_):
@@ -377,7 +418,7 @@ class PaletaBoceto(QFrame):
         motivo = ("«Seleccionar» no agrega nada." if h == "seleccionar" else
                   "Con un eje de tríada: solo Línea." if bloqueo in ("x", "y", "z") and h != "linea" else "")
         self.b3d.setEnabled(not motivo)
-        self.b3d.setToolTip(motivo)
+        self.b3d.setToolTip(motivo or "Agrega la figura con lo escrito.")
         self.ayuda3d.setText(motivo or "🖱 Dibujá en el plano de la tríada.")
 
     def ajustar(self, alto_maximo=None):
@@ -385,7 +426,12 @@ class PaletaBoceto(QFrame):
         la vista) las opciones se desplazan: el estado y Terminar boceto siempre se ven."""
         if alto_maximo is not None:
             self._alto_maximo = alto_maximo
-        alto = self.opciones.widget().sizeHint().height()
+        lista = self.opciones.widget()
+        barra = self.opciones.verticalScrollBar().sizeHint().width()
+        aviso = max(self.estado.fontMetrics().horizontalAdvance(f"⚠ {resumen_conflicto(*n)}")   # los más largos
+                    for n in ((0, 0), (0, 88), (44, 44)))
+        self.cuerpo.setFixedWidth(max(self.ANCHO, lista.minimumSizeHint().width() + barra, aviso + 4))
+        alto = lista.sizeHint().height()
         self.opciones.setFixedHeight(alto)
         sobra = self._alto_medido() - self._alto_maximo
         if sobra > 0:
@@ -427,6 +473,7 @@ class PaletaBoceto(QFrame):
                 w.deleteLater()
         if not filas:
             vacio = QLabel("Todavía no dibujaste nada." if sin_curvas      # P-472: con 0 curvas no hay nada restringido
+                           else "Hay dibujo en 3D." if self.solo_3d
                            else "Primero resolvé el conflicto." if filas is None
                            else "Totalmente restringido: no queda geometría subrestringida.")
             vacio.setWordWrap(True)
@@ -450,8 +497,10 @@ class PaletaBoceto(QFrame):
         self.lista_sub.setVisible(True)
         self.ajustar()
 
-    def set_estado(self, resultado, conflictos="", sin_curvas=False):
-        """`conflictos`: qué restricciones o cotas chocan, en palabras (BOC-7). `sin_curvas`: boceto vacío (P-472)."""
+    def set_estado(self, resultado, conflictos="", sin_curvas=False, chocan=(0, 0), solo_3d=False):
+        """`conflictos`: qué restricciones o cotas chocan, en palabras (BOC-7); `chocan`: cuántas (cotas, restricciones).
+        `sin_curvas`: boceto vacío (P-472). `solo_3d`: nada en el plano, así que no hay qué contar (H91)."""
+        self.solo_3d = solo_3d
         self.estado.setToolTip("")
         if sin_curvas:
             self.estado.setText("Elegí una herramienta para empezar.")
@@ -459,17 +508,19 @@ class PaletaBoceto(QFrame):
         elif resultado is None:
             self.estado.setText("")
         elif not resultado.ok:
-            # H54: un renglón; lo entero (cuánto falla y qué quitar), en el globo
-            corto = conflictos.removesuffix(" Quitá o cambiá uno para resolverlo.") or "Restricciones en conflicto."
-            ancho = max(self.estado.width(), 200) - 8
-            self.estado.setText(self.estado.fontMetrics().elidedText(f"⚠ {corto}", Qt.ElideRight, ancho))
-            self.estado.setToolTip(f"{resultado.descripcion()} {conflictos}".strip())
+            # H54: un renglón; lo entero (cuánto falla y qué quitar), en el globo, que parte renglones solo (<qt>)
+            self.estado.setText(f"⚠ {resumen_conflicto(*chocan)}")
+            self.estado.setToolTip(f"<qt>{escape(f'{resultado.descripcion()} {conflictos}'.strip())}</qt>")
             temas.poner_rol(self.estado, "error")
+        elif solo_3d:
+            self.estado.setText("Hay dibujo en 3D.")
+            temas.poner_rol(self.estado, "tenue")
         elif resultado.gdl == 0:
             self.estado.setText("Totalmente restringido.")
             temas.poner_rol(self.estado, "ok")
         else:
-            self.estado.setText(f"Faltan {resultado.gdl} grado(s) de libertad por restringir.")
+            maneras = "1 manera" if resultado.gdl == 1 else f"{resultado.gdl} maneras"
+            self.estado.setText(f"Todavía se puede mover de {maneras}.")
             temas.poner_rol(self.estado, "tenue")
         self.ajustar()
 
@@ -570,12 +621,15 @@ class TarjetaHerramienta(QFrame):
         hc.addWidget(self.icono)
         self.titulo = QLabel(objectName="titulo_comando")
         hc.addWidget(self.titulo, 1)
+        self.b_ayuda, self.ayuda = armar_ayuda(self)      # H61 (UX-13)
+        hc.addWidget(self.b_ayuda)
         self.b_cerrar = QToolButton(text="✕")
         self.b_cerrar.setToolTip("Cancelar (Esc)")
         self.b_cerrar.setFocusPolicy(Qt.NoFocus)
         self.b_cerrar.clicked.connect(self.cancelado)
         hc.addWidget(self.b_cerrar)
         v.addWidget(cab)
+        v.addWidget(self.ayuda)
         self.contexto = QWidget()
         self.form_contexto = QFormLayout(self.contexto)
         self.form_contexto.setContentsMargins(10, 8, 10, 6)
@@ -591,17 +645,17 @@ class TarjetaHerramienta(QFrame):
         h = QHBoxLayout(self.pie)
         h.setContentsMargins(10, 4, 10, 8)
         h.addStretch(1)
-        self.boton_ok = QPushButton("Aceptar", objectName="boton_primario")
-        self.boton_ok.clicked.connect(self.aceptado)
-        h.addWidget(self.boton_ok)
         self.boton_cancelar = QPushButton("Cancelar")
         self.boton_cancelar.clicked.connect(self.cancelado)
         h.addWidget(self.boton_cancelar)
+        self.boton_ok = QPushButton("Aceptar", objectName="boton_primario")     # UX-6: Aceptar abajo a la derecha
+        self.boton_ok.clicked.connect(self.aceptado)
+        h.addWidget(self.boton_ok)
         v.addWidget(self.pie)
         for b in self.findChildren(QAbstractButton):
             b.setFocusPolicy(Qt.NoFocus)
         self.referencias = None        # lista de referencias: solo existe en Proyectar e Intersecar
-        self._nombres = None
+        self._nombres = self._de_herramienta = None
         self._comando(False)
 
     def _comando(self, activo):
@@ -637,6 +691,10 @@ class TarjetaHerramienta(QFrame):
         texto, ico = TARJETAS.get(h, (HERRAMIENTAS.get(h, (h,))[0], "seleccionar"))
         self.titulo.setText(texto.upper())
         self.icono.setPixmap(icono(ico).pixmap(18, 18))
+        self.ayuda.setText(ayuda_de(h))
+        if h != self._de_herramienta:               # otra herramienta: la ayuda arranca cerrada
+            self.b_ayuda.setChecked(False)
+            self._de_herramienta = h
         fam = _familia(h)
         if fam:
             combo = self._sin_foco(QComboBox())
@@ -676,9 +734,13 @@ class TarjetaHerramienta(QFrame):
             sp.setValue(float(opciones.get(clave, minimo)))
             sp.setObjectName(clave)
             sp.valueChanged.connect(lambda x, k=clave: self.ajuste.emit(k, float(x)))
-            aviso = lambda m, e=etiqueta: (self.mensaje.setText(f"⚠ {e} fuera de rango: {m:g} mm.".replace(",", ".")), self.mensaje.setVisible(True))
-            sp.excedido.connect(aviso)
-            sp.insuficiente.connect(aviso)
+            def aviso(limite, cual, e=etiqueta, u=sufijo):
+                self.mensaje.setText(f"⚠ {e}: {cual} {limite:g}{u}.")
+                self.mensaje.setVisible(True)
+                self.ajustar()
+            sp.excedido.connect(lambda m, a=aviso: a(m, "máximo"))
+            sp.insuficiente.connect(lambda m, a=aviso: a(m, "mínimo"))
+            sp.valueChanged.connect(lambda _x: self.mensaje.setVisible(False))
             por_clave[clave] = etiqueta, sp
         for clave, etiqueta, minimo, maximo in ENTEROS_HERRAMIENTA.get(h, []):
             sp = QSpinBox(minimum=minimo, maximum=maximo)
@@ -770,6 +832,7 @@ class TarjetaHerramienta(QFrame):
         self.ajustar()
 
     def ajustar(self):
+        alto_justo(self, self.resultado, self.mensaje)
         for layout in (self.form_contexto, self.layout()):       # la lista de referencias acaba de cambiar de alto
             layout.invalidate()
             layout.activate()
@@ -824,7 +887,7 @@ class _AgarreTamano(QWidget):
 
     def paintEvent(self, _e):
         p = QPainter(self)
-        p.setPen(QPen(QColor(150, 150, 160), 1))
+        p.setPen(QPen(QColor(temas.color("texto_tenue")), 1))
         for k in (5, 9, 13):
             p.drawLine(0, 16 - k, k, 16)
 
@@ -886,7 +949,7 @@ class PanelCaracter(QFrame):
         self.valor_parametro_texto = QLineEdit()
         self.valor_parametro_texto.setEnabled(False)
         self.valor_parametro_texto.setToolTip("Lo que dice el texto: es lo mismo que el cuadro del visor. "
-                                              "Si hay un parámetro ligado, editarlo lo cambia con set_parameter.")
+                                              "Si hay un parámetro ligado, editarlo cambia ese parámetro.")
         self._contenido = None           # B-665: el campo del cuadro del visor ligado a «Contenido» (o None)
         self._con_parametro = False
         self.valor_parametro_texto.textEdited.connect(lambda t: self.cambio.emit("contenido_texto", t))
@@ -1322,6 +1385,7 @@ class PanelCaracter(QFrame):
             for sp, clave, defecto in ((self.grosor, "grosor_decoracion", 0.0), (self.base, "desfase_base", 0.0),
                                        (self.camino_desfase, "camino_desfase", 0.0),
                                        (self.inclinacion, "inclinacion", 0.0), (self.escala_h, "escala_h", 100.0),
+                                       (self.angulo, "angulo_texto", 0.0),
                                        (self.escala_v, "escala_v", 100.0), (self.altura, "altura_texto", 5.0),
                                        (self.interlineado, "interlineado", 1.0)):
                 sp.setValue(float(o.get(clave, defecto)))
@@ -1396,8 +1460,7 @@ class ModoBoceto(QObject):
             a.setProperty("clave", clave)
             a.setProperty("titulo", texto)
             a.setProperty("atajo_defecto", atajo or "")          # P-187: el ⋮ de la cinta (anclar, cambiar teclas)
-            ayuda = HERRAMIENTAS.get(herramienta, ("", DETALLE_RESTRICCION.get(herramienta)
-                                                   or AYUDA_RESTRICCION.get(herramienta, "")))[1]
+            ayuda = ayuda_de(herramienta) or DETALLE_RESTRICCION.get(herramienta) or AYUDA_RESTRICCION.get(herramienta, "")
             visible = (atajo or "").replace("Shift", "Mayúsculas")
             a.setToolTip(f"<b>{texto}</b><br>{ayuda}" + (f"<br>{visible}" if atajo else ""))
             a.setProperty("ayuda", ayuda)
@@ -1417,15 +1480,14 @@ class ModoBoceto(QObject):
                 ("sk_eje", "Normal / línea central", None, "simetria_boceto", self._eje,
                  "Alterna la geometría seleccionada entre normal y línea central (eje)."),
                 ("sk_autorestringir", "Restringir automáticamente", None, "r_autorestringir", self._autorestringir,
-                 "AutoConstrain: detecta coincidencias, concentricidad, horizontales, verticales, paralelas, "
+                 "Detecta coincidencias, concentricidad, horizontales, verticales, paralelas, "
                  "perpendiculares, tangencias, igualdades, puntos medios y simetrías, y agrega las cotas que faltan. "
                  "Muestra varios resultados para elegir."),
                 ("sk_autorestringir_referencia", "Restricciones automáticas desde referencia", None, "r_autorestringir",
                  self._autorestringir_desde_referencia,
-                 "AutoConstrain From Datum: elegí primero el punto datum con un clic en el lienzo; con el datum "
-                 "puesto, el diálogo de resultados se genera solo y las posiciones se miden desde ese punto."),
+                 "Elegí primero el punto de partida con un clic en el dibujo: las medidas se toman desde ahí."),
                 ("sk_terminar_auto", "Terminar con AutoConstrain", None, "terminar", self.terminar_con_autorestringir,
-                 "Restringe el boceto automáticamente y lo termina (Finish with AutoConstrain). Si no se puede "
+                 "Restringe el boceto automáticamente y lo termina. Si no se puede "
                  "(vacío o más de 250 entidades), lo termina igual."),
                 ("sk_conflictos", "Qué choca", "F5", "boceto_conflicto", self._conflictos,
                  "Lista las restricciones y cotas en conflicto (en rojo en el boceto): quitando una se resuelve. Sin conflicto, "
@@ -1862,6 +1924,9 @@ class ModoBoceto(QObject):
             self._mostrar_caracter(True)
             if lz.entrada is not None:
                 self.caracter.ligar_contenido(lz.entrada.campos[0])
+                pendiente = lz.opciones.get("angulo_texto")      # H82: un texto nuevo nace con el ángulo elegido antes
+                if pendiente and (lz._previa_texto or {}).get("existente") is None:
+                    lz.entrada.campos[2].setText(formato.numero(pendiente, True))
                 try:
                     self.caracter.angulo.blockSignals(True)
                     self.caracter.angulo.setValue(float(lz.entrada.campos[2].text().replace(",", ".")))
@@ -1957,7 +2022,10 @@ class ModoBoceto(QObject):
             elif clave in ("altura_texto", "espaciado", "interlineado"):
                 self.lienzo.aplicar_opcion_texto(clave, valor)       # van también a la barra del texto abierto
             elif clave == "angulo_texto":
-                if self.lienzo.entrada is not None and self.lienzo._previa_texto is not None:
+                abierto = self.lienzo.entrada is not None and self.lienzo._previa_texto is not None
+                if not abierto or self.lienzo._previa_texto.get("existente") is None:
+                    self.lienzo.opciones[clave] = valor          # H82: es el del próximo texto nuevo
+                if abierto:
                     self.lienzo.entrada.campos[2].setText(formato.numero(valor, True))      # la barra oculta es donde se lee al aceptar
                 return
             elif clave == "kerning_par":
@@ -2170,8 +2238,13 @@ class ModoBoceto(QObject):
 
     def _cambio(self):
         if self.paleta is not None:
-            vacio = not self.boceto.curvas
-            self.paleta.set_estado(self.lienzo.resultado, self.lienzo.texto_conflictos(), vacio)
+            b = self.boceto                    # H91: con puntos sueltos o solo 3D también hay dibujo (0 es el origen)
+            en_3d = any(b.geo3d.values())
+            vacio = not b.curvas and not b.puntos and not en_3d
+            texto = self.lienzo.texto_conflictos()
+            ids = self.lienzo.conflictos_sin_esperar() if texto else ()
+            chocan = sum(i in b.cotas for i in ids), sum(i in b.restricciones for i in ids)
+            self.paleta.set_estado(self.lienzo.resultado, texto, vacio, chocan, en_3d and not b.curvas and not b.puntos)
             if self.paleta.lista_sub.isVisible():      # la lista de subrestringidos sigue el boceto en vivo
                 self.paleta.mostrar_subrestringidos(self.lienzo.subrestringidas(), vacio)
             self.v.area.reubicar()

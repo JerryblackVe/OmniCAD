@@ -11,10 +11,10 @@ from PySide6.QtCore import QEvent, QPoint, QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import (QAbstractButton, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QPushButton, QScrollArea, QToolButton, QVBoxLayout, QWidget)
 
-from . import formato
+from . import formato, temas
 from .campo_medida import CampoMedida
 from .comando import _FilaSeleccion
-from .formulario import ANCHOS, Seccion, armar_cabecera, armar_estado, poner_estado, recordar_en_experto
+from .formulario import ANCHOS, Seccion, armar_ayuda, armar_cabecera, armar_estado, poner_estado, recordar_en_experto, sin_cortar
 from .iconos import icono
 from .patron_boceto import DEFECTO
 
@@ -24,7 +24,13 @@ MODOS = (("extension", "Extensión", "La distancia es la total: de la primera a 
 DISTRIBUCIONES = (("completo", "Completa (360°)", "Reparte las copias en la vuelta entera."),
                   ("parcial", "Ángulo", "Reparte las copias en el ángulo total, la primera y la última en los extremos."),
                   ("simetrico", "Simétrica", "Como Ángulo, pero el original queda en el medio."))
-ESTILO_MAL = "border: 1px solid #d9534f;"
+# H61: lo que dice el «?» (la ayuda de la herramienta), por tipo de panel
+AYUDAS = {"rectangular": "Repite lo elegido en filas. Escribí cuántas copias y a qué distancia.",
+          "circular": "Repite lo elegido alrededor de un punto. Escribí cuántas copias."}
+
+
+def estilo_mal():
+    return f"border: 1px solid {temas.color('error')};"
 
 
 class _Campo(CampoMedida):
@@ -72,8 +78,10 @@ class PanelPatron(QFrame):
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(0)
-        cab, self.icono, self.titulo = armar_cabecera(self, self.cancelado)
+        self.b_ayuda, self.ayuda = armar_ayuda(self)
+        cab, self.icono, self.titulo = armar_cabecera(self, self.cancelado, [self.b_ayuda])
         v.addWidget(cab)
+        v.addWidget(self.ayuda)
         self.cuerpo = QWidget()
         self.g = QGridLayout(self.cuerpo)
         self.g.setContentsMargins(10, 8, 10, 6)
@@ -101,8 +109,8 @@ class PanelPatron(QFrame):
         self.boton_ok.clicked.connect(self.aceptado)
         cancelar = QPushButton("Cancelar")
         cancelar.clicked.connect(self.cancelado)
-        pie.addWidget(self.boton_ok)
         pie.addWidget(cancelar)
+        pie.addWidget(self.boton_ok)                     # UX-6: Aceptar abajo a la derecha
         v.addLayout(pie)
         for w in self.findChildren(QAbstractButton):
             w.setFocusPolicy(Qt.NoFocus)
@@ -355,6 +363,7 @@ class PanelPatron(QFrame):
     # ------------------------------------------------------------ estado
     def configurar(self, tipo, editando=False):
         """Muestra las filas del patrón `tipo`; el título cambia al editar uno ya hecho."""
+        self._poner_ayuda(tipo, AYUDAS[tipo])
         self.tipo = tipo
         self.titulo.setText(("EDITAR " if editando else "") + TITULOS[tipo])
         self.icono.setPixmap(icono("patron_rectangular" if tipo == "rectangular" else "patron_circular").pixmap(18, 18))
@@ -363,6 +372,11 @@ class PanelPatron(QFrame):
         for clave in self.filas:
             self._ver(clave, clave in visibles)
         self.ajustar()
+
+    def _poner_ayuda(self, tipo, texto):
+        self.ayuda.setText(texto)
+        if tipo != self.tipo:                # otra herramienta: la ayuda arranca cerrada
+            self.b_ayuda.setChecked(False)
 
     def mostrar(self, e):
         """Pinta el estado del controlador: conteos de cada selección, campo activo, qué se ve y qué falta."""
@@ -382,7 +396,7 @@ class PanelPatron(QFrame):
             self.campos[clave].setEnabled(not e["conteos"]["dir" + clave[-1]])
         self.campos["angulo_total"].setEnabled(e["campos"].get("distribucion") != "completo")
         for clave, c in self.campos.items():
-            c.setStyleSheet(ESTILO_MAL if clave in e["malos"] else "")
+            c.setStyleSheet(estilo_mal() if clave in e["malos"] else "")
         self._revisar_mas(e)
         antes = self.size()
         self.boton_ok.setEnabled(e["valido"])
@@ -397,8 +411,9 @@ class PanelPatron(QFrame):
 
     def ajustar(self):
         """Tamaño del panel: lo que piden sus filas, y si no entra en la vista el cuerpo se desplaza (ventanas chicas)."""
+        sin_cortar(self.sel.values())
         self.cuerpo.adjustSize()
-        self.setFixedWidth(self.ANCHO)
+        self.setFixedWidth(max(self.ANCHO, self.cuerpo.minimumSizeHint().width() + 2))
         self.scroll.setFixedHeight(self.cuerpo.sizeHint().height() + 2)
         self.layout().activate()
         self.adjustSize()
