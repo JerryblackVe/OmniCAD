@@ -436,3 +436,11 @@ def test_el_plano_se_dibuja_a_la_medida_de_la_pieza_y_salir_no_se_recuerda(carga
     assert max(abs(c) for p in vertices for c in p[:2]) < 60      # antes: 150 mm fijos
     _anotar(s, "ninguna", "x", "#FF0000", 3)
     assert sdk.preferencias_de("anotaciones")["herramienta"] == "pincel" and PLANO not in sdk_vista.capas(s.doc)
+
+
+def test_con_las_preferencias_ilegibles_anotar_sigue_andando_y_no_pisa_el_archivo(cargar):
+    s = _caja(api.Sesion())
+    archivo = sdk.carpeta_datos() / sdk._PREFERENCIAS
+    archivo.write_text('{"otro": {"clave": "secre', encoding="utf-8")
+    r = _anotar(s, "flecha", "x", "#112233", 3)
+    assert r["tool"] == "flecha" and archivo.read_text(encoding="utf-8").endswith("secre")

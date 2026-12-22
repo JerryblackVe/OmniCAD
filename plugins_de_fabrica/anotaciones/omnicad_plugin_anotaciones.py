@@ -318,9 +318,12 @@ def anotar(sesion, valores):
     nota.dibujar_en = valores["dibujar_en"]
     nota.desplazamiento = float(valores["desplazamiento"])
     nota.trazo, nota.cara = [], None
-    plugin.guardar_preferencias({k: valores[k] for k in RECORDADOS      # ni «Salir» ni el grosor que no se vio
-                                 if not (k == "herramienta" and valores[k] == "ninguna")
-                                 and not (k == "grosor" and valores["herramienta"] == "texto")})
+    try:
+        plugin.guardar_preferencias({k: valores[k] for k in RECORDADOS      # ni «Salir» ni el grosor que no se vio
+                                     if not (k == "herramienta" and valores[k] == "ninguna")
+                                     and not (k == "grosor" and valores["herramienta"] == "texto")})
+    except Exception:      # archivo de preferencias ilegible o lleno: se anota igual, solo no se recuerda
+        _LOG.exception("Anotaciones: no se pudo recordar lo elegido")
     _pintar(sesion.doc)
     return {"tool": nota.herramienta, "notes": len(nota.hechos), "color": nota.color, "thickness": nota.grosor,
             "mode": nota.dibujar_en, "offset_mm": nota.desplazamiento, "removed": quitados}

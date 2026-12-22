@@ -72,9 +72,9 @@
 - **2026-12-21 · P-580 seguridad.** `guardar_preferencias`: tope de 64 KB y 100 claves, no pisa un archivo ilegible, cerrojo común, sin reescribir si no cambió, números ±1e9 finitos, color #RRGGBB. test_p580_preferencias; ruff limpio.
 - **2026-12-21 · P-580 detalles de capturas.** Tarjeta de 5 campos sin scroll, «Salir» no se recuerda, color marcado y botones con borde, plano a la medida de la pieza y sin encimarse con la previa. ruff limpio. Falta recaptura.
 - **Traspaso plugin anotacion (2026-12-21).**
-  P-580 corregida, sin commitear en `.worktrees/P-ANOTACIONES-2`; commit e integración: Chat maestro.
-  Gate: ruff limpio; tests afectados (130 archivos) con 15 rojos iguales en `main`, ninguno de P-580.
-  Falta: captura de Windows contra el demo (E11). Demo: `evidencias/demo_anotaciones_v2.html`.
+  P-580 integrada en `main` (0b514039); arreglo de preferencias ilegibles commiteado en `item/P-ANOTACIONES-2`.
+  Quedan (fila P-580): «Quitar dibujos» sin aviso al plugin, separación en mm enteros, lista de control UX.
+  Demo aprobado: `evidencias/demo_anotaciones_v2.html`; capturas `evidencias/reportes_pc/2026-12-21_p580c/`.
   No subir `docs/auditorias/*2026-12-20.md` (sueltos de OpenCode).
 - **2026-12-19 · H-124.** Tarjetas: todo control con foco toma el nombre de su campo para Qt (`_nombrar_hojas` en `comando.py`) y «?» se alcanza con Tab después de Cancelar sin ser el primer foco. Prueba `test_h124_accesibilidad_tarjeta.py` (8 OK, barre las 174 tarjetas que abren; más 135 de comandos/Tab OK, ruff limpio). ⚠ Sin lector de pantalla real ni captura de Windows.
 - **2026-12-19 · H-126.** `temas.DURACION_ANIM_MS = 150` existe y la animación de vistas la lee; UX-18 nombra su apagado real («Animar las transiciones de vista»), no «Reducir movimiento». «~250 ms» corregido a 150. Prueba: test_h126_la_duracion_de_las_animaciones…
