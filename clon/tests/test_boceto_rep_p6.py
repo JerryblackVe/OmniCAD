@@ -134,3 +134,12 @@ def test_h95_los_archivos_del_boceto_no_traen_colores_sueltos():
     assert not sueltos
 
 
+def test_h127_todo_lo_de_la_paleta_dice_su_nombre_al_pasar_el_mouse(ventana):
+    from PySide6.QtWidgets import QAbstractButton, QAbstractSpinBox, QCheckBox, QComboBox, QLineEdit
+    _boceto(ventana)
+    paleta = ventana.modo_boceto.paleta
+    controles = [w for tipo in (QAbstractButton, QCheckBox, QComboBox, QAbstractSpinBox, QLineEdit)
+                 for w in paleta.findChildren(tipo)
+                 if not isinstance(w.parent(), (QComboBox, QAbstractSpinBox))]
+    mudos = [(type(w).__name__, getattr(w, "text", lambda: "")()) for w in controles if not w.toolTip()]
+    assert controles and not mudos

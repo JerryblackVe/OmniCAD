@@ -230,6 +230,16 @@ class PaletaBoceto(QFrame):
                 ("cotas", "Cotas", True, True), ("restricciones", "Restricciones", True, True),
                 ("proyectadas", "Geometrías proyectadas", True, True),
                 ("construccion", "Geometrías de construcción", True, True), ("boceto3d", "Boceto 3D", False, True)]
+    AYUDAS = {"rejilla": "Muestra la cuadrícula del boceto.",       # H127 (UX-12): lo que hace cada casilla
+              "forzar": "El mouse se engancha a la cuadrícula y a los puntos.",
+              "corte": "Corta la pieza por el plano del boceto para ver adentro.",
+              "perfil": "Pinta las zonas cerradas, las que se pueden extruir.",
+              "puntos": "Muestra los puntos del dibujo.", "cotas": "Muestra las medidas.",
+              "restricciones": "Muestra los símbolos de las reglas (horizontal, igual…).",
+              "proyectadas": "Muestra lo copiado de la pieza.",
+              "construccion": "Muestra las líneas de ayuda (construcción).",
+              "boceto3d": "Dibuja también fuera del plano del boceto."}
+    ANCHO = 234          # del cuerpo; con letra grande crece lo que haga falta
     # Bloqueos de la tríada del Boceto 3D (3D Sketch Manipulator de Fusion: eje o plano temporal)
     BLOQUEOS_3D = [("libre", "Libre (x, y, z)"), ("x", "Eje X: inicio + largo"),
                    ("y", "Eje Y: inicio + largo"), ("z", "Eje Z: inicio + largo"), ("xy", "Plano XY del inicio"),
@@ -245,7 +255,7 @@ class PaletaBoceto(QFrame):
         v.setContentsMargins(8, 4, 8, 8)
         v.setSpacing(4)
         cab = QHBoxLayout()
-        self.b_plegar = QToolButton(text="–")
+        self.b_plegar = QToolButton(text="–", toolTip="Plegar o desplegar la paleta")
         self.b_plegar.clicked.connect(self._plegar)
         cab.addWidget(self.b_plegar)
         titulo = QLabel("PALETA DE BOCETO")
@@ -304,6 +314,8 @@ class PaletaBoceto(QFrame):
             ch.setChecked(inicial)
             ch.setEnabled(activa)
             ch.toggled.connect(lambda valor, k=clave: self.opcion.emit(k, valor))
+            for w in (etiqueta, ch):
+                w.setToolTip(self.AYUDAS.get(clave, ""))
             grilla.addWidget(ch, fila, 1, Qt.AlignRight)
             self.checks[clave] = ch
             self.filas_opcion[clave] = (etiqueta, ch)
@@ -334,6 +346,11 @@ class PaletaBoceto(QFrame):
         self.puntos3d.setPlaceholderText("0, 0, 0; 0, 0, 20")
         self.puntos3d.setToolTip("Puntos en coordenadas del boceto (mm): x, y sobre el plano y z sobre la normal, "
                                  "separados por «;».")
+        self.h3d.setToolTip("Qué figura dibujar.")
+        self.bloqueo3d.setToolTip("Por dónde se mueve el dibujo: libre, un eje o un plano.")
+        self.largo3d.setToolTip("Largo de la línea, con un eje elegido.")
+        self.texto3d.setToolTip("Lo que va a decir el texto.")
+        self.altura3d.setToolTip("Alto de las letras.")
         self.b3d = b3d = QPushButton("Agregar")
         agregar = lambda: self.dibujar3d.emit(self.h3d.currentData(), self.bloqueo3d.currentData(),     # noqa: E731
                                               self.puntos3d.text(), self.largo3d.text())
@@ -362,6 +379,7 @@ class PaletaBoceto(QFrame):
         f3.addRow(self.b_triada)
         self.panel3d.setVisible(False)
         c.addWidget(self.panel3d)
+        self._estado_agregar()
         c.addStretch(1)
         self.b_buscar_sub = QPushButton("Buscar subrestringidos")
         self.b_buscar_sub.setToolTip("<b>Buscar subrestringidos</b><br>Find Under-Constrained: lista la geometría que "
@@ -385,7 +403,7 @@ class PaletaBoceto(QFrame):
         externo.addWidget(self.estado)
         fila = QHBoxLayout()
         fila.addStretch(1)
-        self.b_terminar = QPushButton("Terminar boceto")
+        self.b_terminar = QPushButton("Terminar boceto", toolTip="Guarda el boceto y sale.")
         self.b_terminar.clicked.connect(self.terminar)
         fila.addWidget(self.b_terminar)
         externo.addLayout(fila)
@@ -399,7 +417,7 @@ class PaletaBoceto(QFrame):
         motivo = ("«Seleccionar» no agrega nada." if h == "seleccionar" else
                   "Con un eje de tríada: solo Línea." if bloqueo in ("x", "y", "z") and h != "linea" else "")
         self.b3d.setEnabled(not motivo)
-        self.b3d.setToolTip(motivo)
+        self.b3d.setToolTip(motivo or "Agrega la figura con lo escrito.")
         self.ayuda3d.setText(motivo or "🖱 Dibujá en el plano de la tríada.")
 
     def ajustar(self, alto_maximo=None):
