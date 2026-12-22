@@ -929,3 +929,20 @@ def test_h99_limpiar_sigue_borrando_la_spline_repetida(pesos, al_reves):
         puntos, pesos = puntos[::-1], pesos and pesos[::-1]
     b.agregar_spline(puntos, modo=modo, pesos=pesos and [w / 2 for w in pesos])     # escalar los pesos no la cambia
     assert b.limpiar(0.01, huecos=False)["duplicadas"] == 1
+
+
+# ------------------------------------------------------------ H100: la cuerda de un arco no puede ser tangente
+@pytest.mark.parametrize("union", ["mismos puntos", "coincidente con la punta", "coincidente con el arco"])
+def test_h100_la_cuerda_de_un_arco_no_admite_tangente(union):
+    b = Boceto()
+    centro, ini, fin = (b.agregar_punto(*q) for q in ((0, 0), (10, 0), (0, 10)))
+    arco = b.agregar_arco_centro(centro, ini, fin)
+    otro = fin
+    if union != "mismos puntos":
+        otro = b.agregar_punto(0, 10)
+        b.agregar_restriccion("coincidente", [otro, fin if union == "coincidente con la punta" else arco])
+    linea = b.agregar_linea(ini, otro)
+    with pytest.raises(ErrorBoceto, match="soltá un extremo"):
+        b.agregar_restriccion("tangente", [linea, arco])
+    libre = b.agregar_linea(ini, b.agregar_punto(10, 10))       # con un solo extremo en el arco sí
+    assert b.agregar_restriccion("tangente", [libre, arco])
