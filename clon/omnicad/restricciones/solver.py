@@ -999,8 +999,17 @@ class _Sistema:
             c1, c2 = e
             d0 = math.dist(self.C(x0, c1), self.C(x0, c2))
             r1, r2 = self.R(x0, c1), self.R(x0, c2)
-            if d0 < max(r1, r2):   # tangencia interior
-                s = _signo(r1 - r2)
+            # H16: entre radios iguales la tangencia interior es poner uno encima del otro: se separan hasta tocarse por fuera.
+            # Cuentan los radios que van a quedar (los de las cotas): si no, al acotarlos iguales quedaban encimados.
+            fin1, fin2 = self._radio_pedido(c1, r1), self._radio_pedido(c2, r2)
+            iguales = math.isclose(fin1, fin2, rel_tol=1e-3) or any(
+                r.tipo == "igual" and set(r.entidades) == {c1, c2} for r in self._restricciones)
+            if d0 < TOLERANCIA:    # con los centros juntos la distancia no tiene dirección: se corre uno un pelo
+                libre = next((p for p in (self.b.curvas[c2].centro, self.b.curvas[c1].centro) if p in self.idx_p), None)
+                if libre is not None:
+                    x0[self.idx_p[libre][0]] += 1e-3
+            if d0 < max(r1, r2) and not iguales:   # tangencia interior
+                s = _signo(fin1 - fin2)
                 T.append(lambda x, c1=c1, c2=c2, s=s: [math.dist(self.C(x, c1), self.C(x, c2))
                                                        - s * (self.R(x, c1) - self.R(x, c2))])
             else:                  # tangencia exterior
@@ -1096,6 +1105,13 @@ class _Sistema:
         ca, cb = self._ocurva(e[0]), self._ocurva(e[1])
         if ca is not None and cb is not None:
             self._c(_CONT, ca[1] + cb[1] + [ja, jb], ca[0] + cb[0])
+
+    def _radio_pedido(self, cid, actual):
+        """El radio que le fija una cota de radio o diámetro a `cid`; sin cota, `actual`."""
+        for k in self._cotas:
+            if k.tipo in ("radio", "diametro") and k.entidades == [cid] and self.valores.get(k.id) is not None:
+                return self.valores[k.id] / (2.0 if k.tipo == "diametro" else 1.0)
+        return actual
 
     def _perpendicular_spline(self, e, tipos):
         """B-586 (como Fusion): la línea queda normal a la spline. Su recta pasa por un punto S(t) de la spline (t es

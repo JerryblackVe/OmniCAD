@@ -1337,3 +1337,76 @@ def test_h6_en_la_ventana(ventana):
     assert (_largo(lz.b, l1), _largo(lz.b, l2)) == pytest.approx((30, 29.93), abs=0.01)
     lz.deshacer()
     assert not lz.b.cotas and lz.b.coords(lz.b.curvas[l2].p2) == pytest.approx((25.66, 15.4), abs=1e-6)
+
+
+# ------------------------------------------------------------ H16: Tangente entre círculos iguales que se pisan
+def _redondo(b, tipo, centro, radio):
+    if tipo == "circulo":
+        return b.agregar_circulo(centro, radio)
+    x, y = centro
+    return b.agregar_arco_centro(centro, (x + radio, y), (x + radio * math.cos(3.5), y + radio * math.sin(3.5)))
+
+
+def _entre_centros(b, a, c):
+    return math.dist(b.coords(b.curvas[a].centro), b.coords(b.curvas[c].centro))
+
+
+@pytest.mark.parametrize("centro", [(8, 0), (0, 0)], ids=["se pisan", "mismo centro"])
+@pytest.mark.parametrize("tipos", [("circulo", "circulo"), ("circulo", "arco"), ("arco", "arco")], ids="-".join)
+def test_h16_dos_iguales_se_separan_hasta_tocarse_por_fuera(tipos, centro):
+    b = Boceto()
+    a, c = _redondo(b, tipos[0], (0, 0), 10), _redondo(b, tipos[1], centro, 10)
+    b.agregar_restriccion("tangente", [a, c])
+    assert resolver(b, {}, tangentes=([a, c],)).ok
+    assert b.coords(b.curvas[a].centro) == pytest.approx((0, 0), abs=1e-5)      # el primero se queda
+    assert (b.radio(a), b.radio(c), _entre_centros(b, a, c)) == pytest.approx((10, 10, 20), abs=1e-5)
+    if centro != (0, 0) and tipos == ("circulo", "circulo"):
+        assert b.coords(b.curvas[c].centro) == pytest.approx((20, 0), abs=1e-2)     # por la línea de los centros
+
+
+def test_h16_radios_distintos_con_uno_adentro_siguen_por_dentro_y_con_igual_por_fuera():
+    b = Boceto()
+    a, c = b.agregar_circulo((0, 0), 10), b.agregar_circulo((3, 1), 4)
+    b.agregar_restriccion("tangente", [a, c])
+    assert resolver(b, {}).ok and _entre_centros(b, a, c) == pytest.approx(6, abs=1e-5)
+    b.agregar_restriccion("igual", [a, c])      # ahora son iguales: adentro sería quedar uno encima del otro
+    assert resolver(b, {}).ok
+    assert _entre_centros(b, a, c) == pytest.approx(b.radio(a) + b.radio(c), abs=1e-5) and b.radio(a) > 1
+
+
+@pytest.mark.parametrize("nuevo,entre", [(10, 20), (12, 2)], ids=["quedan iguales", "el chico pasa a ser el grande"])
+def test_h16_al_acotar_los_radios_de_una_tangencia_interior(nuevo, entre):
+    b = Boceto()
+    a, c = b.agregar_circulo((0, 0), 10), b.agregar_circulo((3, 1), 4)
+    ka, kc = b.agregar_cota("radio", [a], "10"), b.agregar_cota("diametro", [c], "8")
+    b.agregar_restriccion("tangente", [a, c])
+    assert resolver(b, {ka: 10, kc: 8}).ok and _entre_centros(b, a, c) == pytest.approx(6, abs=1e-5)
+    assert resolver(b, {ka: 10, kc: 2 * nuevo}).ok
+    assert (b.radio(c), _entre_centros(b, a, c)) == pytest.approx((nuevo, entre), abs=1e-5)
+
+
+def test_h16_por_api():
+    s = api.Sesion()
+
+    def ok(nombre, **kw):
+        r = api.llamar(s, nombre, kw)
+        assert r["ok"], r
+        return r["result"]
+    ok("create_sketch", plane="XY", name="S")
+    a = ok("draw_circle", sketch="S", radius=10, center_x=0, center_y=0)["entities"][0]["id"]
+    c = ok("draw_circle", sketch="S", radius=10, center_x=8, center_y=0)["entities"][0]["id"]
+    ok("add_constraint", sketch="S", type="tangent", entities=[a, c])
+    circulos = {e["id"]: e for e in ok("get_sketch", sketch="S")["entities"]}
+    assert math.dist(circulos[a]["center"], circulos[c]["center"]) == pytest.approx(20, abs=1e-5)
+
+
+def test_h16_en_la_ventana(ventana):
+    b = Boceto()
+    a, c = b.agregar_circulo((0, 0), 10), b.agregar_circulo((8, 0), 10)
+    ventana._iniciar_boceto(b, PLANO, {"op": None, "plano": "XY", "marco": None})
+    lz = ventana.modo_boceto.lienzo
+    lz.resolver()
+    lz.aplicar_restriccion("tangente", [a, c])
+    assert _entre_centros(lz.b, a, c) == pytest.approx(20, abs=1e-5)
+    lz.deshacer()
+    assert _entre_centros(lz.b, a, c) == pytest.approx(8, abs=1e-6)
