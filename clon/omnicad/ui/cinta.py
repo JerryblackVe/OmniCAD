@@ -236,7 +236,10 @@ class _ZonaSoltar(QWidget):
 
 # B-1200b: palabra más corta del mismo sentido para el título de un grupo que no entra entero (el nombre entero va en el tooltip)
 CORTOS = {"CONFIGURAR ▾": "AJUSTE ▾", "INSPECCIONAR ▾": "MEDIR ▾", "SELECCIONAR ▾": "ELEGIR ▾", "MODIFICAR ▾": "EDITAR ▾",
-          "CONSTRUIR ▾": "ARMAR ▾", "INSERTAR ▾": "PONER ▾", "ENSAMBLAR ▾": "UNIR ▾"}
+          "CONSTRUIR ▾": "ARMAR ▾", "INSERTAR ▾": "PONER ▾", "ENSAMBLAR ▾": "UNIR ▾",
+          # B-1416: con la ventana chica estos grupos quedaban en «▾» solo
+          "PREPARAR ▾": "LIMPIAR ▾", "EXPORTAR ▾": "SACAR ▾", "CONFIGURACIÓN ▾": "PERFIL ▾", "REVISAR ▾": "VER ▾",
+          "RESTRICCIONES ▾": "REGLAS ▾", "TERMINAR BOCETO ▾": "LISTO ▾"}
 
 
 class _AbreGrupo(QObject):
@@ -869,9 +872,18 @@ class Cinta(QWidget):
             return (m.left() + m.right() + lay.spacing() * max(0, lay.count() - 1) + HOLGURA_CINTA
                     + sum((it.widget() or it).sizeHint().width() for it in map(lay.itemAt, range(lay.count()))))
 
-        def preparar(con_texto):
+        def piso_titulo(grupo):
+            """B-1416: el grupo nunca queda más angosto que su nombre más corto (entero o la palabra corta): sin «▾» solo."""
+            tarjeta = grupo.parentWidget()
+            t = tarjeta.findChild(QToolButton, "titulo_grupo") if tarjeta is not None else None
+            completo = t.property("titulo_completo") if t is not None else None
+            if not completo:
+                return 0
+            return min(t.fontMetrics().horizontalAdvance(x) for x in (completo, CORTOS.get(completo, completo))) + 14
+
+        def preparar(con_texto, con_piso=False):
             for grupo in grupos:
-                grupo.setMinimumWidth(0)
+                grupo.setMinimumWidth(piso_titulo(grupo) if con_piso else 0)
                 for b in grupo.findChildren(QToolButton, "boton_cinta"):
                     self._estilo_boton(b, con_texto)
                     b.setProperty("colapsado", False)
@@ -921,26 +933,30 @@ class Cinta(QWidget):
                 primero = b.parentWidget()
                 break
         exentos = {g: _anclados(g) for g in grupos}
-        for respetar_anclados in (True, False):     # al final, si aun no entra, caen también los anclados
-            while not entra():
-                mejor = None
-                for g in grupos:
-                    b = _ultimo_ocultable(g, exentos[g] if respetar_anclados else set())
-                    if b is None:
-                        continue
-                    orden = (g.sizeHint().width(), g is not primero)
-                    if mejor is None or orden > mejor[0]:
-                        mejor = (orden, b)
-                if mejor is None:
-                    break
-                mejor[1].setVisible(False)
+        for con_piso in (True, False):      # B-1416: primero cada grupo con su título; si así no entra ni compactado, como antes
+            preparar(False, con_piso)
+            for respetar_anclados in (True, False):     # al final, si aun no entra, caen también los anclados
+                while not entra():
+                    mejor = None
+                    for g in grupos:
+                        b = _ultimo_ocultable(g, exentos[g] if respetar_anclados else set())
+                        if b is None:
+                            continue
+                        orden = (g.sizeHint().width(), g is not primero)
+                        if mejor is None or orden > mejor[0]:
+                            mejor = (orden, b)
+                    if mejor is None:
+                        break
+                    mejor[1].setVisible(False)
+            if entra():
+                break
         for grupo in grupos:        # B-1201: un grupo que quedó en un solo botón lo usa para abrir su lista
             bs = grupo.findChildren(QToolButton, "boton_cinta")
             vis = [b for b in bs if not b.isHidden()]
             if len(bs) > 1 and len(vis) == 1 and grupo.objectName() != "zona_reorg":
                 vis[0].setProperty("colapsado", True)
         for grupo in grupos:        # ni así: el título puede quedar más angosto que su ícono
-            grupo.setMinimumWidth(grupo.layout().itemAt(0).minimumSize().width() + 4)
+            grupo.setMinimumWidth(max(grupo.layout().itemAt(0).minimumSize().width() + 4, piso_titulo(grupo) if con_piso else 0))
         self._titulos_enteros(pagina, titulos)
 
     @staticmethod

@@ -519,6 +519,15 @@ def _receta_completa(receta):
     textos_recibidos = _textos_grandes(receta)
 
 
+def _fijar_parametros_de_pasos(args):
+    """B-1372: la preferencia H-68 (¿crear d1, d2…?) vive en la ventana y el proceso aparte arranca con el valor de
+    fábrica: viaja con cada pedido, o el paso nuevo volvía con parámetros que la persona apagó."""
+    valor = args.pop("_parametros_de_pasos", None)
+    if valor is not None:
+        from ..timeline.documento import Documento
+        Documento.parametros_de_pasos = bool(valor)
+
+
 def _atender(tarea, args):
     """Un pedido del trabajador. Un error (una previa con un valor imposible) no lo mata: vuelve como texto, y solo si
     el documento quedó a medias se descarta (el próximo pedido lo arma de la receta)."""
@@ -526,6 +535,7 @@ def _atender(tarea, args):
     if args.pop("_marca") != marca_enviada:
         formas_enviadas, huellas_enviadas = {}, {}
     os.chdir(args.pop("_cwd"))     # las rutas relativas del documento (derivaciones) valen desde el padre
+    _fijar_parametros_de_pasos(args)
     try:
         if isinstance(args.get("receta"), dict):
             _receta_completa(args["receta"])
@@ -696,6 +706,7 @@ def principal(argv):
     args = json.loads(reintentar((carpeta / "args.json").read_text, encoding="utf-8"))
     if tarea in _TAREAS_JSON:
         os.chdir(args.pop("_cwd"))     # las rutas relativas del documento (derivaciones) valen desde el padre
+        _fijar_parametros_de_pasos(args)
         try:
             salida = _TAREAS_JSON[tarea](**args)
         except Exception as e:  # noqa: BLE001 — como en el trabajador: el motivo vuelve como texto
@@ -756,7 +767,8 @@ def correr_json(tarea, datos, tope, esperar=None):
 def _correr_json(tarea, datos, tope, esperar):
     if tarea not in _TAREAS_JSON:
         raise ValueError(f"Tarea aislada desconocida: {tarea}")
-    datos = dict(datos, _cwd=os.getcwd())
+    from ..timeline.documento import Documento
+    datos = dict(datos, _cwd=os.getcwd(), _parametros_de_pasos=Documento.parametros_de_pasos)
     if MALLAR is not None and tarea in _TAREAS_MALLAN:
         datos["mallar"] = list(MALLAR)
     # FL-25: la vista previa de una apertura (`sin_verificar`) es de una sola tarea, siempre: en el trabajador esperaba su

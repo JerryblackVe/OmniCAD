@@ -584,6 +584,13 @@ def exigir(v, clave, texto):
 
 
 # ---------------------------------------------------------------- widgets
+class _ComboSinRueda(QComboBox):
+    """B-1415: la rueda sobre el combo no cambia el valor: pasa al desplazador del panel."""
+
+    def wheelEvent(self, e):
+        e.ignore()
+
+
 class _FilaBotones(QWidget):
     """La fila de `Botones`. Habla como el QComboBox que reemplaza (`findData`, `setCurrentIndex`, `currentData`,
     `currentIndexChanged`), así el panel, los preajustes y las pruebas la usan igual que a un desplegable."""
@@ -1427,7 +1434,7 @@ class PanelComando(QFrame):
             w.currentIndexChanged.connect(lambda _i, c=campo, w=w: self._cambiar(c.clave, w.currentData()))
             return w
         if isinstance(campo, Opciones):
-            w = QComboBox()
+            w = _ComboSinRueda()
             w.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)      # una opción larga no ensancha el panel
             w.setMinimumContentsLength(8)
             if isinstance(campo, OpcionesVivas):
