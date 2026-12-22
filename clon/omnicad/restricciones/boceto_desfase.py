@@ -270,16 +270,27 @@ class _Desfase:
             else:
                 cands = _cruces_circulos(g1[1], g1[2], g2[1], g2[2])
             J = elems[i][4]
-            esquinas.append(min(cands, key=lambda q, J=J: math.dist(q, J)) if cands else
-                            ((fin_i[0] + ini_j[0]) / 2, (fin_i[1] + ini_j[1]) / 2))
-        for i, (_, _, c, *_r) in enumerate(elems):
+            if cands:
+                esquinas.append(min(cands, key=lambda q, J=J: math.dist(q, J)))
+            elif math.dist(fin_i, ini_j) <= TOL_DESFASE:       # tangentes: el cruce se pierde por redondeo
+                esquinas.append(((fin_i[0] + ini_j[0]) / 2, (fin_i[1] + ini_j[1]) / 2))
+            else:                                              # H32
+                raise ErrorBoceto("El desfase no entra: curvas sin cruce.")
+        for i, (_, inv, c, a, b, *_r) in enumerate(elems):
+            a2 = esquinas[i - 1] if cerrada or i > 0 else portadoras[0][1]
+            b2 = esquinas[i] if cerrada or i < m - 1 else portadoras[-1][2]
             if isinstance(c, Linea):
-                a2 = esquinas[i - 1] if cerrada or i > 0 else portadoras[0][1]
-                b2 = esquinas[i] if cerrada or i < m - 1 else portadoras[-1][2]
                 direccion = portadoras[i][0][2]  # unitaria, en el sentido de recorrido original
                 largo = (b2[0] - a2[0]) * direccion[0] + (b2[1] - a2[1]) * direccion[1]
                 if largo <= 1e-9:
                     raise ErrorBoceto(f"Con {distancia:g} mm, un segmento queda en cero.")
+            else:       # H32: barrido de la copia = el original más lo que giró cada punta; ≤ 0 es un arco dado vuelta
+                C, giro = self.coords(c.centro), -1.0 if inv else 1.0
+                ang = lambda q, C=C: math.atan2(q[1] - C[1], q[0] - C[0])  # noqa: E731
+                barrido = ((giro * (ang(b) - ang(a))) % math.tau or math.tau) + giro * (
+                    math.remainder(ang(b2) - ang(b), math.tau) - math.remainder(ang(a2) - ang(a), math.tau))
+                if barrido <= 1e-9:
+                    raise ErrorBoceto("El desfase no entra: un arco se invierte.")
         pids = [self.agregar_punto(*q) for q in esquinas]
         if cerrada:
             extremos = [(pids[i - 1], pids[i]) for i in range(m)]

@@ -1400,6 +1400,7 @@ class ModoBoceto(QObject):
         self.lienzo.valores_parametros = lambda: v.doc.parametros.valores()
         self.lienzo.nombres_parametros = lambda: nombres_sugeridos(v.doc.parametros)
         self.lienzo.editar_parametro_texto = self._editar_parametro_texto
+        self.lienzo.atajos_propios = lambda: [a.shortcut() for a in self.acciones.values() if not a.shortcut().isEmpty()]
         self.lienzo.perdidas = list(getattr((datos or {}).get("op"), "perdidas", []))
         self.lienzo.op_boceto = getattr((datos or {}).get("op"), "id", None)
         self.lienzo.mensaje.connect(lambda t: v.mensaje(t, 7000))
@@ -1436,6 +1437,8 @@ class ModoBoceto(QObject):
         from .triada3d import Interaccion3D
         self.interaccion3d = Interaccion3D(self)        # tríada y ratón del Boceto 3D (filtra eventos del lienzo)
         self.lienzo.installEventFilter(self.interaccion3d)
+        self.lienzo.figura_3d = lambda: self.interaccion3d.activo and bool(self.interaccion3d.picks)
+        v.installEventFilter(self.lienzo)          # H9: letras con el foco fuera del lienzo (ver `Lienzo.eventFilter`)
         v.entrada_plugins.vigilar(self.lienzo)          # después: Qt lo llama antes que a la tríada
         self.paleta.b_triada.clicked.connect(self.interaccion3d.reiniciar)
         self.paleta.checks["boceto3d"].setChecked(any(self.boceto.geo3d.values()))

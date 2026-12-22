@@ -1047,6 +1047,24 @@ class LienzoInteraccionMixin:
             return self.entrada is not None      # B-689: la caja abierta recibe lo tecleado en el Lienzo
         return bool(self._claves_vivas()) or self._cota_elegida() is not None
 
+    def _letra_a_medias(self, e):
+        """H9: con una figura a medias (o una caja abierta) una letra es de la medida o de nadie, nunca un atajo de la
+        ventana, que sacaba del boceto. Los atajos propios (L, R, C…) siguen; un nombre que empiece así va con «(»."""
+        t = e.text()
+        return ((t.isalpha() or t == "_")
+                and not e.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)
+                and bool(self.clics or self.entrada is not None or self.figura_3d()
+                         or (self.herramienta in ("circulo_2t", "circulo_3t") and self.picks))
+                and QKeySequence(e.keyCombination()) not in self.atajos_propios())
+
+    def _insertar_en_caja(self, texto):
+        """Lo tecleado con el foco en el lienzo entra en la caja abierta (un valor intacto se reemplaza)."""
+        campo = self.entrada.campos[0]
+        campo.setFocus()
+        if campo.text() == self._texto_inicial:
+            campo.selectAll()
+        campo.insert(texto)
+
     def _cota_elegida(self):
         """B-652: id de la única cota con driving elegida (teclear un número la edita, como Fusion), o None."""
         if self.herramienta != "seleccionar" or self.entrada is not None or len(self.seleccion) != 1:
@@ -1069,8 +1087,8 @@ class LienzoInteraccionMixin:
             self.entrada.campos[1].selectAll()
             return True
         if e.type() == e.Type.ShortcutOverride and (
-                self._admite_entrada(e) or e.key() in (Qt.Key_Delete, Qt.Key_Backspace, Qt.Key_Escape,
-                                                       Qt.Key_Return, Qt.Key_Enter)
+                self._admite_entrada(e) or self._letra_a_medias(e)
+                or e.key() in (Qt.Key_Delete, Qt.Key_Backspace, Qt.Key_Escape, Qt.Key_Return, Qt.Key_Enter)
                 or e.matches(QKeySequence.SelectAll)
                 # Ctrl+Z / Ctrl+Y del boceto: los atiende el lienzo (B-705), no el atajo de la ventana (evita doble).
                 or (e.modifiers() & Qt.ControlModifier and e.key() in (Qt.Key_Z, Qt.Key_Y))
@@ -1088,6 +1106,15 @@ class LienzoInteraccionMixin:
             return True
         return super().event(e)
 
+    def eventFilter(self, obj, e):
+        """H9, filtro de la ventana: con el foco en una casilla de la paleta o en el navegador, la letra que ese control
+        no usa sube hasta acá; vuelve el foco al lienzo, que es quien recibe la tecla (un campo de texto se la queda)."""
+        if e.type() == QEvent.ShortcutOverride and self._letra_a_medias(e):
+            self.setFocus()
+            e.accept()
+            return True
+        return False
+
     def keyPressEvent(self, e):
         if self._teclado_en_texto(e):
             return
@@ -1098,13 +1125,17 @@ class LienzoInteraccionMixin:
             self._refrescar_cursor()
         if h == "cota" and self._admite_entrada(e):
             if self.entrada is not None:
-                campo = self.entrada.campos[0]
-                campo.setFocus()
-                if campo.text() == self._texto_inicial:
-                    campo.selectAll()
-                campo.insert(e.text())
+                self._insertar_en_caja(e.text())
             e.accept()                       # sin geometría elegida aún, no hay valor que editar
             return
+        if self._letra_a_medias(e):
+            if self.entrada is not None:
+                self._insertar_en_caja(e.text())
+            elif self._claves_vivas():
+                self._editar_campo_vivo(e.text())
+            elif h == "circulo_2t" and len(self.picks) == 2:
+                self._entrada_dinamica(e.text())
+            return                           # sin caja en este paso, la letra no hace nada
         # B-689: la caja de la espiral queda abierta tras los 2 clics y el foco puede quedar en el Lienzo;
         # lo tecleado entra en «Vueltas» y Enter la crea (con lo escrito o los valores por defecto, como Fusion).
         if h == "espiral" and self.entrada is not None:
