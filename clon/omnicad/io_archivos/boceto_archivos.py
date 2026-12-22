@@ -68,6 +68,26 @@ def caja_primitivas(primitivas):
     return (float(a[:, 0].min()), float(a[:, 1].min())), (float(a[:, 0].max()), float(a[:, 1].max()))
 
 
+def _fuera_de_rango(primitivas, caja, f, escala):
+    """True si algo del dibujo ya transformado pasa de MEDIDA_MAXIMA (1 km): su caja, los centros de arcos y
+    elipses y los polos de las Bézier (pueden caer fuera de la caja), los radios y el alto de los textos."""
+    puntos = [(x, y) for x in (caja[0][0], caja[1][0]) for y in (caja[0][1], caja[1][1])]
+    largos = []
+    for prim in primitivas:
+        if prim[0] in ("circulo", "arco"):
+            puntos.append(prim[1])
+            largos.append(prim[2])
+        elif prim[0] in ("elipse", "arco_elipse"):
+            puntos.append(prim[1])
+            largos += prim[2:4]
+        elif prim[0] == "bezier":
+            puntos += prim[1]
+        elif prim[0] == "texto":
+            largos.append(prim[2])
+    return not (all(abs(v) <= MEDIDA_MAXIMA for q in puntos for v in f(q))       # «not all»: también NaN
+                and all(r * escala <= MEDIDA_MAXIMA for r in largos))
+
+
 def boceto_desde_primitivas(primitivas, *, escala=1.0, desplazamiento=(0.0, 0.0), angulo=0.0, tolerancia=1e-6,
                             voltear_h=False, voltear_v=False, ancho=None, destino=None):
     """Boceto con las primitivas de `dxf.leer_dxf` / `svg.leer_svg`, volteadas (alrededor del centro de su
@@ -83,15 +103,13 @@ def boceto_desde_primitivas(primitivas, *, escala=1.0, desplazamiento=(0.0, 0.0)
     if not escala > 0:
         raise ValueError("La escala tiene que ser positiva.")
     centro = ((caja[0][0] + caja[1][0]) / 2, (caja[0][1] + caja[1][1]) / 2) if caja else (0.0, 0.0)
-    if caja:                                                # B-703: el mismo tope de 1 km que las cotas
-        radio = escala * math.hypot(caja[1][0] - caja[0][0], caja[1][1] - caja[0][1]) / 2 + math.hypot(*desplazamiento)
-        if not radio <= MEDIDA_MAXIMA:
-            raise ValueError(f"El dibujo pasaría de {MEDIDA_MAXIMA:,.0f} mm del origen".replace(",", ".") + ": elegí una escala o un "
-                             "desplazamiento menor.")
+    f = _transformacion(escala, desplazamiento, angulo, (voltear_h, voltear_v), centro)
+    if caja and _fuera_de_rango(primitivas, caja, f, escala):        # B-703 y H46: antes de tocar el destino
+        raise ValueError(f"El dibujo pasaría de {MEDIDA_MAXIMA:,.0f} mm del origen".replace(",", ".") + " (1 km): elegí "
+                         "una escala o un desplazamiento menor.")
     b = destino if destino is not None else Boceto()
     antes = len(b.curvas)
     espejo = bool(voltear_h) != bool(voltear_v)             # un espejo invierte el sentido de los arcos
-    f = _transformacion(escala, desplazamiento, angulo, (voltear_h, voltear_v), centro)
     puntos = {}
     por_grupo = {}
     sentidos = {}

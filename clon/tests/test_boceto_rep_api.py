@@ -513,3 +513,28 @@ def test_h45_el_arco_tangente_arranca_en_el_extremo_redondeado():
     s, cid, e = _curva_inclinada({"type": "line", "start": [0, 0], "end": [10.000049, 7.333349]})
     r = api.llamar(s, "draw_arc", {"tangent_to": cid, "start_x": e["end"][0], "start_y": e["end"][1], "end_x": 20, "end_y": 0})
     assert r["ok"] is True, r
+
+
+# ---------------------------------------------------------------- H46: importar no pasa del kilómetro
+@pytest.mark.parametrize("entidad, mas", [
+    (_ent("LINE", (10, 900000), (20, 0), (11, 900000), (21, 10)), {"scale": 10}),        # lejos del origen, escalado
+    (_ent("LINE", (10, 900000), (20, 0), (11, 900000), (21, 10)), {"x": 200000}),        # movido
+    (_ent("LINE", (10, 0), (20, 0), (11, 10), (21, 10)), {"width": 2000000}),           # ajustado a un ancho enorme
+    (_ent("ARC", (10, 0), (20, 500000), (40, 500000), (50, 269), (51, 271)), {"scale": 3}),     # el centro, lejos
+    (_ent("CIRCLE", (10, 0), (20, 0), (40, 10)), {"scale": 200000}),
+])
+def test_h46_importar_no_pasa_de_un_kilometro(tmp_path, entidad, mas):
+    ruta = tmp_path / "l.dxf"
+    ruta.write_text(_dxf(entidad), encoding="utf-8")
+    s = api.Sesion()
+    r = api.llamar(s, "insert_dxf", {"path": str(ruta), "plane": "XY", **mas})
+    assert r["ok"] is False and "1.000.000 mm del origen (1 km)" in r["mensaje"], r
+    assert not s.doc.operaciones
+
+
+def test_h46_dentro_del_tope_sigue_entrando(tmp_path):
+    ruta = tmp_path / "l.dxf"
+    ruta.write_text(_dxf(_ent("LINE", (10, 900000), (20, 0), (11, 900000), (21, 10))), encoding="utf-8")
+    s = api.Sesion()
+    assert api.llamar(s, "insert_dxf", {"path": str(ruta), "plane": "XY"})["ok"]
+    assert api.llamar(s, "insert_dxf", {"path": str(ruta), "plane": "XY", "scale": 0.5, "x": 100000})["ok"]
