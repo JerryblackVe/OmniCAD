@@ -944,3 +944,13 @@ def test_h113_dos_puntos_casi_iguales_se_unen_aunque_caigan_en_casillas_distinta
     else:
         ba.agregar_geometria(b, [("linea", None, p, q) for p, q in lados])
     assert len(b.puntos) == 3
+
+
+def test_h114_lejos_del_origen_una_curva_abierta_sale_abierta():
+    from omnicad.io_archivos.boceto_archivos import primitivas_dxf_de_boceto
+    from omnicad.restricciones.boceto import Boceto
+    b = Boceto()
+    ids = [b.agregar_punto(*p) for p in ((100000, 0), (100000.5, 0.5), (100001, 0))]
+    b.agregar_spline(ids, modo="ajuste", grado=3, cerrada=False)
+    ((_capa, (_tipo, pts, cerrada)),) = primitivas_dxf_de_boceto(b)
+    assert not cerrada and pts[-1] == pytest.approx([100001, 0], abs=1e-6)

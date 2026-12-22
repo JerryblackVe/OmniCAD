@@ -302,7 +302,7 @@ def primitivas_dxf_de_boceto(boceto, incluir_construccion=False):
             dxf = ("elipse", prim[2], (a * math.cos(giro), a * math.sin(giro)), b / a, t0, t1)
         else:
             pts = puntos_primitiva(prim)
-            cerrada = len(pts) > 2 and np.allclose(pts[0], pts[-1])
+            cerrada = len(pts) > 2 and math.dist(pts[0], pts[-1]) <= 1e-6      # H114: sin tolerancia relativa
             dxf = ("polilinea", [tuple(p) for p in (pts[:-1] if cerrada else pts)], cerrada)
         salida.append((capa, dxf))
     return salida
