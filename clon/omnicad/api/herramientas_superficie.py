@@ -95,7 +95,7 @@ def create_surface_extrude(sesion, profiles: Seleccion, distance: Expr = "10 mm"
                            start_offset: Expr = 0, start_object: Referencia | None = None,
                            extent: Literal["distance", "to_object", "all"] = "distance",
                            to: Referencia | None = None, to_offset: Expr = 0, flip: bool = False,
-                           chain: bool = True):
+                           chain: bool = True, to_mode: Literal["face", "extend", "chain"] = "face"):
     """
     profiles: curvas {"sketch": "Boceto1", "curve": [1, 2]} (un texto de una línea da todos sus trazos), perfiles {"sketch": "Boceto1", "profile": 0}, caras, aristas o cuerpos; admite listas, ids y selectores.
     distance: distancia en mm o expresión; negativa invierte el sentido (con sides=one_side).
@@ -114,6 +114,7 @@ def create_surface_extrude(sesion, profiles: Seleccion, distance: Expr = "10 mm"
     to_offset: desfase en mm sobre el «hasta» (positivo = más lejos); con extent=to_object.
     flip: true invierte el sentido de la extrusión (el de la normal del boceto o de direction).
     chain: true toma la cadena tangente entera de cada arista o curva de boceto de profiles (Chaining de Fusion, encendido por defecto); false usa solo las elegidas.
+    to_mode: con extent=to_object y una cara en to (Extend Faces / Chain Faces de Fusion): face = solo esa cara, extend = el plano de la cara plana, chain = la cara y las que comparten arista con ella.
     """
     clase = ops.OpSupExtruir
     params = {"lados": "simetrica" if symmetric else {"one_side": "un_lado", "two_sides": "dos_lados",
@@ -132,7 +133,8 @@ def create_surface_extrude(sesion, profiles: Seleccion, distance: Expr = "10 mm"
         if to is None:
             raise error("INVALID_ARGUMENTS", "extent=to_object necesita to (una cara, un plano o un cuerpo).")
         params.update(extension="objeto", desfase_hasta=texto_expr(to_offset),
-                      hasta=_referencia(sesion, to, {"cara", "plano", "cuerpo"}, body))
+                      hasta=_referencia(sesion, to, {"cara", "plano", "cuerpo"}, body),
+                      hasta_modo={"face": "cara", "extend": "extender", "chain": "cadena"}[to_mode])
     elif extent == "all":
         params["extension"] = "todo"
     return _crear(sesion, clase, curvas=_seleccion_curvas(sesion, clase, "curvas", profiles, body),

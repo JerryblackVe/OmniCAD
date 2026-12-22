@@ -60,6 +60,8 @@ class SupExtruir(Comando):
                 Opciones("extension", "Tipo de extensión", {"distancia": "Distancia", "objeto": "A objeto", "todo": "Todo"}),
                 Expresion("distancia", "Distancia", "0 mm", visible_si=lambda v: v.get("extension") == "distancia"),
                 Seleccion("hasta", "Objeto límite", {"cara", "plano", "cuerpo"}, visible_si=objeto),
+                Opciones("hasta_modo", "Caras", {"cara": "Solo la cara", "extender": "Extender caras", "cadena": "Encadenar caras"},
+                         visible_si=objeto, ayuda="Extender: el plano de la cara. Encadenar: la cara y las que la rodean."),
                 Expresion("desfase_hasta", "Desfase del límite", "0 mm", visible_si=objeto),
                 Casilla("invertir", "Invertir dirección", visible_si=lambda v: v.get("extension") != "distancia"),
                 Expresion("distancia2", "Distancia del lado 2", "0 mm", visible_si=dos),
@@ -82,7 +84,7 @@ class SupExtruir(Comando):
         if lados == "dos_lados" and ctx.evaluar(v.get("distancia2") or "0") == 0:
             raise ErrorComando("La distancia del lado 2 no puede ser cero.")
         params = {k: v[k] for k in ("distancia", "conicidad", "medida", "inicio", "desfase_inicio", "extension",
-                                    "desfase_hasta", "distancia2", "invertir", "cadena")}
+                                    "desfase_hasta", "distancia2", "invertir", "cadena", "hasta_modo")}
         return self.crear_op(OpSupExtruir, v, ctx, curvas=refs(v, "curvas"), direccion=ref1(v, "direccion"),
                              simetrica=False, lados=lados, inicio_objeto=ref1(v, "inicio_objeto"),
                              hasta=ref1(v, "hasta"), **params)

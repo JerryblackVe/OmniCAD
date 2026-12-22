@@ -4210,6 +4210,7 @@ Extruye curvas abiertas o cerradas (o un texto de una línea) en una superficie.
   - `to_offset` (número o expresión; opcional, por defecto `0`): desfase en mm sobre el «hasta» (positivo = más lejos); con extent=to_object.
   - `flip` (true/false; opcional, por defecto `false`): true invierte el sentido de la extrusión (el de la normal del boceto o de direction).
   - `chain` (true/false; opcional, por defecto `true`): true toma la cadena tangente entera de cada arista o curva de boceto de profiles (Chaining de Fusion, encendido por defecto); false usa solo las elegidas.
+  - `to_mode` ("face" | "extend" | "chain"; opcional, por defecto `"face"`): con extent=to_object y una cara en to (Extend Faces / Chain Faces de Fusion): face = solo esa cara, extend = el plano de la cara plana, chain = la cara y las que comparten arista con ella.
 - CLI: `omnicad call create_surface_extrude --doc pieza.omnicad profiles=…`
 
 ### `create_surface_revolve`

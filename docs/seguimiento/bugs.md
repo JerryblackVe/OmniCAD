@@ -208,6 +208,7 @@ Cada fila salió de comparar la pestaña SÓLIDO (y PLÁSTICO, CONSTRUIR, INSPEC
 | B-1743 | Barrido › Sólido dice «Distancia» y Superficie «Fracción de la ruta» para el mismo campo | Abierto | Baja | Un solo nombre en las dos tarjetas | `clon/omnicad/ui/comandos/crear.py`; `clon/omnicad/ui/comandos/superficie.py` | 2026-12-22 |
 | B-1744 | Tests › `test_fl9_precalentar::test_b418_*` (2) fallan corridos en un proceso con otros 19 archivos y pasan solos (12 de 12, antes y después de la tanda 7) | Abierto | Baja | Ver qué estado del trabajador deja otro test | `clon/tests/test_fl9_precalentar.py` | 2026-12-22 |
 | B-1745 | Bocetos › terminar un boceto en el que se renombró una cota recalcula en el hilo de la ventana: en un proyecto pesado la traba como antes de B-880 | Sin verificar | Media | Medir con un proyecto pesado y pasar ese camino por el cálculo aparte | `clon/omnicad/ui/ventana.py` › `_guardar_boceto` (`en_un_paso`); visto leyendo en la revisión de BOCETO-REP-1 | 2026-12-22 |
+| B-1810 | Superficie › `test_api_superficie::test_reglada_que_se_cruza_a_si_misma_se_rechaza` falla (B-1403: la reglada a 135° sobre un extruido cónico −5° ya no se rechaza; ok=True) corrido solo; pasa dentro del lote de 14 archivos de superficie. Falla también sin los cambios de H-82: depende del orden | Abierto | Media | Ver qué estado deja otro test para que pase en lote, y por qué solo no se rechaza | `clon/tests/test_api_superficie.py:560` | 2026-12-22 |
 
 ## Ensamblar (auditoría contra Fusion, 2026-10-25)
 
