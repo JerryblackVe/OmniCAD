@@ -1773,20 +1773,20 @@ def _apta_para_integral_fina(forma, polos_reglados=0):
     return True
 
 
-def _por_malla(forma, funcion, deflexion, relativa):
+def _por_malla(forma, funcion, deflexion, relativa, angulo=0.2):
     """GProp de volumen o área sobre la malla de una COPIA (la malla de la vista no se toca). None si una cara no se malló o
     su malla quedó vacía (B-172: integrar una malla vacía o rota en GProp puede violar el acceso en TKernel y cerrar la
     app; quien llama sigue con la integración exacta)."""
     division = _dividir_para_malla(forma)
     if division is not None:
-        valor = _integrar_malla(division[0], funcion, deflexion, relativa, exigir_completa=True)
+        valor = _integrar_malla(division[0], funcion, deflexion, relativa, angulo, exigir_completa=True)
         if valor is not None:
             return valor
-    return _integrar_malla(BRepBuilderAPI_Copy(forma).Shape(), funcion, deflexion, relativa)
+    return _integrar_malla(BRepBuilderAPI_Copy(forma).Shape(), funcion, deflexion, relativa, angulo)
 
 
-def _integrar_malla(copia, funcion, deflexion, relativa, exigir_completa=False):
-    BRepMesh_IncrementalMesh(copia, deflexion, relativa, 0.2, True)
+def _integrar_malla(copia, funcion, deflexion, relativa, angulo=0.2, exigir_completa=False):
+    BRepMesh_IncrementalMesh(copia, deflexion, relativa, angulo, True)
     for c in caras(copia):
         malla = BRep_Tool.Triangulation_s(c, TopLoc_Location())
         if (malla is None or malla.NbTriangles() == 0 or malla.NbNodes() == 0
@@ -1859,6 +1859,13 @@ def _tramos_borde_spline(cara):
     return total if total > 1 else 0
 
 
+def _tramos_curvos(forma):
+    """Tramos (nU × nV) de cada cara con nudos (las analíticas redondas no tienen)."""
+    sin_nudos = (GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone, GeomAbs_Sphere, GeomAbs_Torus)
+    cn = GeomAbs_Shape.GeomAbs_CN
+    return [a.NbUIntervals(cn) * a.NbVIntervals(cn) for a in map(BRepAdaptor_Surface, caras(forma)) if a.GetType() not in sin_nudos]
+
+
 def _partida_en_nudos(forma):
     """`forma` lista para integrar: una copia con las caras curvas partidas en los nudos de sus splines. OpenCascade
     integra con pocos puntos por cara y, con un spline de varios tramos, erraba aunque la forma estuviera bien (B-1245:
@@ -1868,12 +1875,10 @@ def _partida_en_nudos(forma):
     guardada = _PARTIDAS.get(forma)
     if guardada is not None and guardada[0] == hijos:
         return guardada[1]
-    sin_nudos = (GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone, GeomAbs_Sphere, GeomAbs_Torus)
     partida = forma
     try:
         cn = GeomAbs_Shape.GeomAbs_CN
-        curvas = [a for a in map(BRepAdaptor_Surface, caras(forma)) if a.GetType() not in sin_nudos]
-        tramos = [a.NbUIntervals(cn) * a.NbVIntervals(cn) for a in curvas]
+        tramos = _tramos_curvos(forma)
         # B-1261: una cara plana con borde spline de varios tramos da el área y el centro mal; ahí también se parten
         # las pcurvas de los bordes en sus nudos (con el criterio C0 no se parten). Solo si no hay caras curvas: con ellas
         # el criterio CN movía el centro de una solevación vaciada (B-1245) y sus caras ya parten las pcurvas.
@@ -1918,7 +1923,10 @@ def _gprop_propiedades(forma, funcion):
         # B-386: 1e-6 corrige el 2 % de la rosca sin la malla; la solevación libre grande conserva su control (B-129).
         return _gprop_integral(exacta, funcion, 1e-6)
     exacto = _gprop_integral(exacta, funcion)
-    control = _por_malla(forma, funcion, _CONTROL_RELATIVO, True)
+    # B-1550: con más tramos que el tope de partir, la malla de control de 1e-3 y 0,2 rad tarda de 1,4 a 47 s (una
+    # solevación con pliegue: 799×21 polos); con 1e-2 y 0,5 rad tarda 0,4 s y sigue dentro de 0,5 % de la exacta.
+    muchos = sum(_tramos_curvos(forma)) > _TOPE_TRAMOS
+    control = _por_malla(forma, funcion, _CONTROL_RELATIVO * 10 if muchos else _CONTROL_RELATIVO, True, 0.5 if muchos else 0.2)
     # R3-B03: el desfase de una cara libre (vaciado hacia afuera de una solevación) la integra mal sin avisar (0,4 % del
     # volumen y 0,7 mm de centro, bajo el 5 % de abajo) y partirla en nudos no la toca (tiene 1 tramo): vale la malla fina.
     desfasada = _tiene_cara_desfasada(forma)

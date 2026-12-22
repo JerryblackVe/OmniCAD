@@ -185,6 +185,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Inspeccionar › Mapa de desviación:** elegir la referencia o cambiar la tolerancia ya no deja la ventana sin responder: el mapa se mide aparte, la tarjeta dice «Calculando el mapa…» y lo pinta al terminar (antes 1,1 a 1,6 s con la ventana quieta; ahora ninguna acción pasa de 100 ms).
+- **Área de una superficie con pliegue:** informar el área de una solevación plegada (miles de tramos en una cara) es más rápido porque el control de la malla usa una malla más gruesa (de 1,4 a 0,2 s en la solevación de prueba, Linux; con la PC cargada la malla de antes llegaba a 22 s).
 - **Objetos vectoriales y texto:** abrir un diseño con varios bocetos de vectores o textos ya no arma el panel de cada uno al cargar (en Windows trababa la ventana unos 800 ms); el panel aparece al elegir el primer objeto, como siempre.
 - **Tarjetas › Aceptar con error:** cuando la previa falla (un Agujero con el punto fuera, un Empalme que no entra) el botón Aceptar queda gris en vez de verde sin hacer nada; vuelve a encenderse al corregir el valor.
 - **Plugins › motores nativos aislados entre sí:** cada motor nativo corre confinado en su propio perfil de Windows, así el motor de un plugin no puede leer ni reescribir la carpeta de trabajo de otro; y un plugin que pide los dibujos de la vista recibe solo los suyos, no los de los demás.
