@@ -7,7 +7,7 @@ lo que se intentó).
 | Hallazgo | Gravedad | Estado | Causa | Test | Commit |
 |---|---|---|---|---|---|
 | H1 | bloqueante | Reparado | `terminar` desarmaba el editor antes de saber si el documento tomaba el boceto | `clon/tests/test_boceto_reparacion.py::test_h1_cita_circular_el_editor_sigue_con_todo` (y los otros `test_h1_*`) | 3d57fff3, e5fc2591, f1d84257, 5131c262, cbfafab4 |
-| H2 | alta | Pendiente | | | |
+| H2 | alta | Reparado | Cada letra se guardaba solo con firma y centroide: al cambiar el texto se repartían por cercanía | `clon/tests/test_boceto_texto_extruido.py::test_h2_el_texto_entero_sigue_al_texto` (y los otros `test_h2_*`) | 5cf12161 |
 | H3 | alta | Pendiente | | | |
 | H4 | alta | Pendiente | | | |
 | H5 | alta | Pendiente | | | |
