@@ -18,9 +18,10 @@ from ..restricciones.boceto import MEDIDA_MINIMA, Texto, _validar_opciones_texto
 from ..timeline.operaciones import OpBoceto, _contenido_texto, texto_con_valores
 from ..timeline.parametros import ESCALAR, ErrorExpresion, TablaParametros
 from .errores import error
-from .herramientas_boceto import (_dibujar, _exigir_finitos, _exigir_tamano, _paso, _valor_expr, boceto_activo,
-                                  boceto_resuelto, estado_solver, ligar_parametro_texto, nombre_nuevo, op_boceto,
-                                  plano_o_cara, valores_cotas)
+from .herramientas_boceto import (_dibujar, _exigir_finitos, _exigir_tamano, _paso, _sincronizar_con_solver,
+                                  _valor_expr, boceto_activo, boceto_resuelto, estado_solver,
+                                  ligar_parametro_texto, nombre_nuevo, op_boceto, plano_o_cara,
+                                  valores_cotas)
 from .registro import Expr, herramienta
 
 _ALINEACION = {"left": "izq", "center": "centro", "right": "der"}
@@ -469,7 +470,7 @@ def edit_text(sesion, entity: int, text: str | None = None, x: float | None = No
             px, py = b.coords(t.punto)
             b.mover_punto(t.punto, px if x is None else x, py if y is None else y) \
                 if hasattr(b, "mover_punto") else _mover(b, t.punto, px if x is None else x, py if y is None else y)
-    return _dibujar(sesion, sketch, cambiar, desde_solver=True)
+    return _dibujar(sesion, sketch, cambiar)
 
 
 def _mover(b, pid, x, y):
@@ -829,6 +830,7 @@ def _volcar(sesion, op, br, formas, borrar, area):
         raise error("INVALID_GEOMETRY", "La operación no dejó curvas.")
     nueva = op.copia()
     b = nueva.boceto
+    _sincronizar_con_solver(sesion, op, b)
     borradas = 0
     for cid in sorted(borrar):
         if cid in b.curvas:
@@ -1045,7 +1047,7 @@ def move_sketch_point(sesion, point: int, x: float, y: float, sketch: str | None
         res = resolver(b, valores_cotas(sesion, b), arrastrado=point)
         if not res.ok and (previo is None or previo.solver.ok):
             raise ErrorBoceto(f"No se pudo mover el punto {point}: {res.descripcion()}")
-    r = _dibujar(sesion, sketch, mover, desde_solver=True)
+    r = _dibujar(sesion, sketch, mover)
     br = boceto_resuelto(sesion, op_boceto(sesion, r["sketch"]["id"]))
     px, py = (br.boceto if br is not None else op_boceto(sesion, r["sketch"]["id"]).boceto).coords(point)
     r["point"] = {"id": point, "x": round(px, 4) + 0.0, "y": round(py, 4) + 0.0}
