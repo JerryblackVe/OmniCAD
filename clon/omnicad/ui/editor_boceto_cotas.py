@@ -964,7 +964,7 @@ class LienzoCotasMixin:
                     cota.nombre = nombre
                 if not referencia and self._sobre_restringe(cota.id):   # Fusion: la que sobra entra de referencia
                     cota.referencia, cota.expresion = True, repr(actual)
-                    self.mensaje.emit("La cota sobraba: quedó como cota de referencia.")
+                    self.mensaje.emit("La medida sobraba: quedó solo informando.")
             self.aplicar_cambio(crear)
             self.picks, self._opc_cota = [], {}
             self._esperando_ubicacion = False
@@ -1000,7 +1000,7 @@ class LienzoCotasMixin:
                 a = m.addAction(texto, lambda c=clave, x=valor: elegir(c, x))
                 a.setCheckable(True)
                 a.setChecked(actual == valor)
-        grupo("referencia", ((False, "Cota conductora (driving)"), (True, "Cota de referencia (driven)")),
+        grupo("referencia", ((False, "La medida manda"), (True, "La medida solo informa")),
               opc.get("referencia", False))
         if abierta is not None:
             tipo, ents, _ = abierta
@@ -1110,7 +1110,7 @@ class LienzoCotasMixin:
             cota.referencia = not cota.referencia
             cota.expresion = repr(self.b.medir(cota))
             if not cota.referencia and self._sobre_restringe(cid):
-                raise ErrorBoceto("La cota sobre-restringe: sigue de referencia.")
+                raise ErrorBoceto("La medida sobra: sigue solo informando.")
         self.aplicar_cambio(cambiar)
 
     def _menu_cota(self, cid, pos=None):
@@ -1124,7 +1124,7 @@ class LienzoCotasMixin:
         m.addAction("Editar valor…", lambda: self.editar_cota(cid, centro))
         m.addAction("Renombrar parámetro…", lambda: self.renombrar_cota(cid))
         m.addSeparator()
-        a = m.addAction("Cota de referencia", lambda: self.alternar_referencia(cid))
+        a = m.addAction("La medida solo informa", lambda: self.alternar_referencia(cid))
         a.setCheckable(True)
         a.setChecked(cota.referencia)
         m.addSeparator()

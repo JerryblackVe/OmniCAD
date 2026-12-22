@@ -10,6 +10,8 @@ TIPOS_RESTRICCION = {
     "colineal": "Colineal", "simetrica": "Simetría", "curvatura": "Curvatura", "poligono": "Polígono regular",
     "desfase": "Desfase", "patron": "Patrón",
 }
+NOMBRES_ENTIDAD = {"punto": "punto", "linea": "línea", "circulo": "círculo", "arco": "arco", "elipse": "elipse",
+                   "arco_elipse": "arco de elipse", "spline": "spline", "conica": "cónica", "texto": "texto"}
 # Restricciones que se pueden cambiar una por otra sobre las mismas entidades (paralela → perpendicular, horizontal →
 # vertical…). Las demás (fijo, simetría, curvatura, polígono…) piden otras entidades o tienen datos propios.
 CAMBIABLES = ("horizontal", "vertical", "coincidente", "paralela", "perpendicular", "igual", "tangente", "concentrica",

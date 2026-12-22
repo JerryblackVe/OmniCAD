@@ -129,8 +129,8 @@ TIPOS_POR_FAMILIA = {
 OPCIONES_HERRAMIENTA = {
     "spline_control": [("grado_spline", "Grado", [(5, "5"), (3, "3")])],
     "curva_fusion": [("continuidad", "Continuidad", [("G1", "Tangente"), ("G2", "Curvatura")])],
-    "proyectar": [("filtro_proyectar", "Filtro", [("entidades", "Entidades especificadas"), ("cuerpos", "Cuerpos")])],
-    "intersecar": [("filtro_proyectar", "Filtro", [("entidades", "Entidades especificadas"), ("cuerpos", "Cuerpos")])],
+    "proyectar": [("filtro_proyectar", "Filtro", [("entidades", "Lo que elijas"), ("cuerpos", "Cuerpos")])],
+    "intersecar": [("filtro_proyectar", "Filtro", [("entidades", "Lo que elijas"), ("cuerpos", "Cuerpos")])],
     "desfase": [("direccion_desfase", "Dirección", [("un", "Un lado"), ("dos", "Dos lados"), ("simetrico", "Simétrico")])],
     "perfil_giratorio": [("eje_giro", "Eje", [("X", "Eje X"), ("Y", "Eje Y"), ("Z", "Eje Z"),
                                               ("arista", "Arista recta o eje (primer clic)")])],
@@ -1486,7 +1486,7 @@ class ModoBoceto(QObject):
                 ("sk_autorestringir_referencia", "Restricciones automáticas desde referencia", None, "r_autorestringir",
                  self._autorestringir_desde_referencia,
                  "Elegí primero el punto de partida con un clic en el dibujo: las medidas se toman desde ahí."),
-                ("sk_terminar_auto", "Terminar con AutoConstrain", None, "terminar", self.terminar_con_autorestringir,
+                ("sk_terminar_auto", "Terminar y restringir", None, "terminar", self.terminar_con_autorestringir,
                  "Restringe el boceto automáticamente y lo termina. Si no se puede "
                  "(vacío o con más de 250 cosas dibujadas), lo termina igual."),
                 ("sk_conflictos", "Qué choca", "F5", "boceto_conflicto", self._conflictos,
@@ -1753,7 +1753,7 @@ class ModoBoceto(QObject):
         if 0 < n <= TOPE_TERMINAR_AUTO:
             agregado = lz.auto_restringir()
         else:
-            lz.mensaje.emit("Terminar con AutoConstrain: "
+            lz.mensaje.emit("Terminar y restringir: "
                             + ("el boceto está vacío" if n == 0 else f"el boceto tiene {n} cosas (el tope es "
                                                                      f"{TOPE_TERMINAR_AUTO})") + "; se termina sin restringir.")
         return self.terminar(), agregado

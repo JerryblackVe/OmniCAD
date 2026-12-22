@@ -129,3 +129,32 @@ def test_h93_aceptar_termina_un_comando_de_plugin_o_deja_su_error(ventana, monke
         assert len(lz.b.curvas) == 2 and lz.herramienta == "seleccionar"
     else:                                                 # como Enter: el plugin dice qué falta y la herramienta sigue
         assert not lz.b.curvas and lz.herramienta == nombre and any("2 puntos" in m for m in dichos)
+
+
+# ------------------------------------------------------------ H62: textos a la vista sin jerga
+def test_h62_la_lista_de_restringir_automaticamente_no_muestra_codigos():
+    from omnicad.restricciones import Boceto, auto_restringir, sugerir_auto_restricciones
+    b = Boceto()
+    b.agregar_rectangulo((10, 10), (40, 30))
+    nombres = [r.nombre for r in sugerir_auto_restricciones(b, resultados=9)]
+    textos = [s.descripcion for s in auto_restringir(b)]
+    assert "Distancia horizontal: origen y punto 1" in textos
+    assert any(t.startswith("Largo: línea ") for t in textos) and not any("_" in t for t in textos)
+    assert any(n.startswith("Desde el punto ") for n in nombres) and not any("Datum" in n for n in nombres)
+
+
+def test_h62_la_medida_que_sobra_lo_dice_sin_jerga(ventana):
+    lz = _boceto(ventana, preparar=lambda b: b.agregar_linea((0, 0), (20, 0)))
+    linea = _curvas(lz, "linea")[0].id
+    lz.b.agregar_cota("distancia", [linea], "20")
+    otra = lz.b.agregar_cota("distancia", [linea], "20", referencia=True)
+    dichos = _mensajes(lz)
+    lz.alternar_referencia(otra)
+    assert "La medida sobra: sigue solo informando." in dichos and lz.b.cotas[otra].referencia
+
+
+def test_h62_terminar_y_restringir_y_el_filtro_de_proyectar():
+    from omnicad.api import catalogo_atajos
+    from omnicad.ui.modo_boceto import OPCIONES_HERRAMIENTA
+    assert "Terminar y restringir" in str(catalogo_atajos.CATALOGO)
+    assert OPCIONES_HERRAMIENTA["proyectar"][0][2][0] == ("entidades", "Lo que elijas")

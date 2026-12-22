@@ -33,6 +33,7 @@ from . import auto_candidatos, diario
 from .boceto import (CIRCULARES, ELIPTICAS, Arco, ArcoElipse, Circulo, Elipse, ErrorBoceto, Linea, Spline,
                      Cota, _numero, distancia_con_circulo, dominio, evaluar_primitiva, mas_cercano, primitivas_entidad,
                      puntos_primitiva, signos_cuadrante)
+from .boceto_entidades import NOMBRES_ENTIDAD, TIPOS_COTA, TIPOS_RESTRICCION
 from .boceto_geometria import MAX_PUNTOS_SENSIBILIDAD, sensibilidad_spline
 
 TOLERANCIA = 1e-6
@@ -2728,6 +2729,17 @@ class ResultadoAuto:
         return self.gdl == 0
 
 
+def _describir(b, clase, tipo, entidades):
+    """Lo que se lee en la lista de Restringir automáticamente, sin códigos (H62):
+    «Distancia horizontal: origen y punto 2»."""
+    fijas = {b.ORIGEN: "origen", b.EJE_X: "eje X", b.EJE_Y: "eje Y"}
+    *resto, ultimo = [fijas.get(i) or f"{NOMBRES_ENTIDAD.get(b.tipo_de(i), b.tipo_de(i))} {i}" for i in entidades]
+    nombre = TIPOS_RESTRICCION[tipo] if clase == "restriccion" else TIPOS_COTA[tipo]
+    if clase == "cota" and tipo == "distancia" and not resto:
+        nombre = "Largo"
+    return f"{nombre}: " + (", ".join(resto) + " y " if resto else "") + ultimo
+
+
 def contar_entidades(b):
     """Curvas más puntos sueltos: lo que cuenta el tope de AutoConstrain."""
     en_curvas = {p for c in b.curvas.values() for p in c.puntos()}
@@ -2757,7 +2769,7 @@ def _auto(b, valores_cotas, tol_angulo, tol_distancia, tipos, limite, datum, exc
     def terminado():
         return gdl == 0 or (limite is not None and len(salida) >= limite)
 
-    def probar(tipo, entidades, descripcion, valor=None):
+    def probar(tipo, entidades, valor=None):
         nonlocal gdl
         clase = "restriccion" if valor is None else "cota"
         if terminado() or ("cota" if clase == "cota" or tipo == "fijo" else tipo) not in tipos:
@@ -2775,7 +2787,7 @@ def _auto(b, valores_cotas, tol_angulo, tol_distancia, tipos, limite, datum, exc
         nuevo = calcular_gdl(ident, (tol_distancia, sen) if valor is None else None)
         if nuevo < gdl:
             gdl = nuevo
-            salida.append(Sugerencia(clase, tipo, tuple(entidades), valor, descripcion, gdl))
+            salida.append(Sugerencia(clase, tipo, tuple(entidades), valor, _describir(b, clase, tipo, entidades), gdl))
             return True
         b.eliminar(ident)
         valores.pop(ident, None)
@@ -2786,8 +2798,8 @@ def _auto(b, valores_cotas, tol_angulo, tol_distancia, tipos, limite, datum, exc
             break
         if tipos.isdisjoint(produce):
             continue
-        for tipo, entidades, descripcion in etapa(b, tol_angulo, tol_distancia, tipos):
-            probar(tipo, entidades, descripcion)
+        for tipo, entidades in etapa(b, tol_angulo, tol_distancia, tipos):
+            probar(tipo, entidades)
             if terminado():
                 break
     if "cota" in tipos and not terminado():
@@ -2802,24 +2814,24 @@ def _cotas_auto(b, probar, tol_distancia, datum):
     if not b.puntos_fijos().intersection(puntos) and puntos:
         dato = datum if datum is not None else min(puntos, key=lambda p: math.hypot(*b.coords(p)))
         if math.hypot(*b.coords(dato)) < tol_distancia:
-            probar("fijo", [dato], f"fijo {dato}")
+            probar("fijo", [dato])
         else:
             origen = b.ORIGEN
             b.asegurar_referencias([origen])
             for tipo in ("distancia_h", "distancia_v"):
-                probar(tipo, [origen, dato], f"{tipo} origen-{dato}", round(b.medir_cota(tipo, [origen, dato]), 4))
+                probar(tipo, [origen, dato], round(b.medir_cota(tipo, [origen, dato]), 4))
     for ln in lineas:
-        probar("distancia", [ln.id], f"largo {ln.id}", round(math.dist(*b._extremos_linea(ln.id)), 4))
+        probar("distancia", [ln.id], round(math.dist(*b._extremos_linea(ln.id)), 4))
     for c in list(b.curvas.values()):
         if c.tipo in CIRCULARES and not c.proyectada:
             tipo = "diametro" if c.tipo == "circulo" else "radio"
-            probar(tipo, [c.id], f"{tipo} {c.id}", round(b.medir_cota(tipo, [c.id]), 4))
+            probar(tipo, [c.id], round(b.medir_cota(tipo, [c.id]), 4))
     for i, l1 in enumerate(lineas):
         for l2 in lineas[i + 1:]:
             if set(l1.puntos()) & set(l2.puntos()):
                 v = round(b.medir_cota("angulo", [l1.id, l2.id]), 4)
                 if 1e-3 < v < 180 - 1e-3:
-                    probar("angulo", [l1.id, l2.id], f"ángulo {l1.id}-{l2.id}", v)
+                    probar("angulo", [l1.id, l2.id], v)
     fijos = sorted(b.puntos_fijos().intersection(puntos))
     if not fijos and b.ORIGEN in b.puntos:
         fijos = [b.ORIGEN]
@@ -2827,14 +2839,12 @@ def _cotas_auto(b, probar, tol_distancia, datum):
         referencia = fijos[0]
         if datum is not None and datum != referencia:       # el datum se ubica respecto del dato y ordena el resto
             for tipo in ("distancia_h", "distancia_v"):
-                probar(tipo, [referencia, datum], f"{tipo} {referencia}-{datum}",
-                       round(b.medir_cota(tipo, [referencia, datum]), 4))
+                probar(tipo, [referencia, datum], round(b.medir_cota(tipo, [referencia, datum]), 4))
             referencia = datum
         for p in list(b.puntos):
             if p != referencia:
                 for tipo in ("distancia_h", "distancia_v"):
-                    probar(tipo, [referencia, p], f"{tipo} {referencia}-{p}",
-                           round(b.medir_cota(tipo, [referencia, p]), 4))
+                    probar(tipo, [referencia, p], round(b.medir_cota(tipo, [referencia, p]), 4))
 
 
 def auto_restringir(boceto, valores_cotas=None, tol_angulo=1.0, tol_distancia=1e-3, tipos=None, limite=None,
@@ -2858,7 +2868,7 @@ def _variantes(b, opciones):
     yield "Estricto", {"tol_angulo": opciones["tol_angulo"] / 10, "tol_distancia": opciones["tol_distancia"] / 10}
     for p in sorted((p for p in b.puntos if not b.puntos[p].proyectado and p != opciones["datum"]),
                     key=lambda p: (math.hypot(*b.coords(p)), p)):
-        yield f"Datum en el punto {p}", {"datum": p}
+        yield f"Desde el punto {p}", {"datum": p}
 
 
 def sugerir_auto_restricciones(boceto, valores_cotas=None, resultados=1, tol_angulo=1.0, tol_distancia=1e-3,

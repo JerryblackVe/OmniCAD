@@ -19,6 +19,7 @@ from ..restricciones import (Boceto, ErrorBoceto, TIPOS_COTA, TIPOS_RESTRICCION,
                              resolver)
 from ..restricciones.solver import (acomodar_segunda, acomodar_tangente, restricciones_en_conflicto, restricciones_redundantes,
                                      restriccion_quita_grados)
+from ..restricciones.boceto_entidades import NOMBRES_ENTIDAD
 from ..restricciones.inferencia import Indice, TIPOS_INFERENCIA, inferencias, proyectar_bloqueo
 from ..restricciones.boceto import (Arco, Circulo, Conica, Cota, Linea, Spline, Texto, agregar_linea_medio, agregar_rectangulo_3p,
                                     aviso_radio_empalme, aviso_tangencias_fuera,
@@ -245,8 +246,6 @@ ICONO_RESTRICCION = {"horizontal": "r_horizontal", "vertical": "r_vertical",
 LADO_SIMBOLO = 22      # px: el cuadrito de cada restricción. A 18 px el glifo quedaba en 14 px y no se leía sobre la cara del perfil
 # Relaciones entre dos curvas: el símbolo aparece junto a cada una (Fusion), no solo junto a la primera
 RELACION_ENTRE_DOS = ("paralela", "perpendicular", "igual", "colineal", "tangente", "concentrica", "curvatura")
-NOMBRES_ENTIDAD = {"punto": "punto", "linea": "línea", "circulo": "círculo", "arco": "arco", "elipse": "elipse",
-                   "arco_elipse": "arco de elipse", "spline": "spline", "conica": "cónica", "texto": "texto"}
 # Herramientas que piden curvas (clic sobre la geometría): cuántas y de qué tipos.
 PICKS = {"circulo_2t": (2, ("linea",)), "circulo_3t": (3, ("linea",)), "empalme": (2, ("linea", "arco", "circulo")),
          "chaflan": (2, ("linea",)), "chaflan_dist_angulo": (2, ("linea",)), "chaflan_dos_dist": (2, ("linea",)),

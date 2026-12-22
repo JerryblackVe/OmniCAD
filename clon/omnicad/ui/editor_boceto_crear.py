@@ -128,7 +128,7 @@ class LienzoCrearMixin:
         if self.seleccion:
             boceto_plugins.aplicar(self, h, [])
         else:
-            self.mensaje.emit("Elegí las entidades y después apretá el botón")
+            self.mensaje.emit("Elegí lo dibujado y después apretá el botón")
         self.set_herramienta("seleccionar")
         return True
 

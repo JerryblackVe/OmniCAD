@@ -43,7 +43,7 @@ def test_boc4_circulos_concentricos_dan_concentrica():
     assert _tipos(b) == ["concentrica"]
     assert "coincidente" not in _tipos(b)
     assert sorted(_cotas(b)) == ["diametro", "diametro", "distancia_h", "distancia_v"]
-    assert agregado[0].descripcion.startswith("concentrica")
+    assert agregado[0].descripcion.startswith("Concéntrica: círculo")
     _sin_mover(b)
 
 

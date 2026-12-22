@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""B-795: Ctrl+Z (teclado simulado) después de «Terminar con AutoConstrain». Un solo deshacer tiene que volver a las
+"""B-795: Ctrl+Z (teclado simulado) después de «Terminar y restringir». Un solo deshacer tiene que volver a las
 restricciones de antes (0), con el boceto abierto o cerrado; Ctrl+Y las rehace. Eventos simulados; nunca el cursor real."""
 import arnes as A
 from omnicad import api

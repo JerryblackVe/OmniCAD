@@ -48,7 +48,7 @@ def test_boc14_match_topology_limita_la_distancia_al_tope_sin_perder_segmentos(s
                                                  "match_topology": True}))
     cota = next(k for k in boceto(s)["dimensions"] if k["type"] == "offset")
     assert cota["value"] == pytest.approx(2, abs=0.01)                  # se frena justo antes de perder un segmento
-    assert len(r["result"]["entities"]) == 4 and any("Match Topology" in a for a in r["avisos"])
+    assert len(r["result"]["entities"]) == 4 and any("Sin perder tramos" in a for a in r["avisos"])
 
 
 def test_boc14_match_topology_no_toca_un_desfase_que_ya_conserva_la_topologia(s):
