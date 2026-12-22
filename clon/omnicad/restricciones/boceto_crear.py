@@ -508,7 +508,7 @@ class _Crear:
             L = math.dist(a, b)
             if tipo == "total":
                 if L <= 2 * w + 1e-9:
-                    raise ErrorBoceto("La ranura es más angosta que su ancho.")
+                    raise ErrorBoceto("La ranura es más corta que su ancho.")
                 ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L
                 a, b = (a[0] + ux * w, a[1] + uy * w), (b[0] - ux * w, b[1] - uy * w)
             if math.dist(a, b) < 1e-9:

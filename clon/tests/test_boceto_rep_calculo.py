@@ -804,3 +804,9 @@ def test_h67_el_chaflan_no_admite_la_segunda_distancia_sin_largo(segunda):
     lineas = b.agregar_rectangulo((0, 0), (40, 30))
     with pytest.raises(ErrorBoceto, match="debe ser positiva"):
         b.chaflan(lineas[0], lineas[1], 8, segunda)
+
+
+# ------------------------------------------------------------ H70: el mensaje de la ranura total
+def test_h70_la_ranura_total_corta_lo_dice():
+    with pytest.raises(ErrorBoceto, match="más corta que su ancho"):
+        Boceto().agregar_ranura("total", [(0, 0), (5, 0)], 8)
