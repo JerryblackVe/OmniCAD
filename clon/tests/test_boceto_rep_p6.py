@@ -231,10 +231,27 @@ def test_h91_con_solo_puntos_o_solo_3d_no_pide_elegir_una_herramienta(ventana):
 
 
 # ------------------------------------------------------------ H94, H95 y H127
-def test_h94_que_choca_esta_en_el_menu_de_restricciones():
-    from omnicad.ui.cinta_boceto import GRUPOS_BOCETO
-    menu = next(items for nombre, _a_la_vista, items in GRUPOS_BOCETO if nombre == "RESTRICCIONES")
-    assert "sk_conflictos" in repr(menu)
+def test_h94_que_choca_esta_en_el_menu_de_restricciones_y_nombra_lo_que_choca(ventana):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QToolButton
+    lz = _boceto(ventana, "seleccionar", _triangulo_imposible)
+    lz.resolver()
+    lz.conflictos                                              # espera el diagnóstico
+    _procesar()
+    titulo = next(t for t in ventana.cinta.findChildren(QToolButton)
+                  if t.isVisible() and t.menu() is not None and any("choca" in a.text() for a in t.menu().actions()))
+    menu = titulo.menu()
+    accion = next(a for a in menu.actions() if "choca" in a.text())
+    assert accion.isEnabled()
+    dichos = []
+    lz.mensaje.connect(dichos.append)
+    menu.popup(titulo.mapToGlobal(titulo.rect().bottomLeft()))
+    _procesar()
+    QTest.mouseClick(menu, Qt.LeftButton, Qt.NoModifier, menu.actionGeometry(accion).center())
+    _procesar()
+    menu.hide()
+    assert any(d.startswith("Chocan:") and "cota distancia = 200" in d for d in dichos), dichos
 
 
 def test_h95_los_archivos_del_boceto_no_traen_colores_sueltos():

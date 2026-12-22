@@ -468,7 +468,7 @@ def test_la_pestana_boceto_no_tiene_items_grisados(app_qt):
                                                 "sk_autorestringir_referencia",
                                                 "parametros", "sk_soltar_desfase", "sk_editar_patron",
                                                 "sk_romper_vinculo", "sk_proyecciones_perdidas",
-                                                "sk_proyectar_superficie", "sk_curva_interseccion"}
+                                                "sk_proyectar_superficie", "sk_curva_interseccion", "sk_conflictos"}
 
     def items(lista):
         for it in lista:
