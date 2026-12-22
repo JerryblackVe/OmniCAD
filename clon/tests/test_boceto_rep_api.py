@@ -1037,3 +1037,12 @@ def test_resto_exportar_dxf_avisa_las_curvas_que_salen_como_polilineas(tmp_path)
     assert any("2 " in a and "polil" in a for a in s.avisos_de_la_ultima)
     ok("export_sketch", sketch="S", path=str(tmp_path / "a.svg"))
     assert not s.avisos_de_la_ultima
+
+
+def test_resto_insertar_svg_avisa_las_imagenes(tmp_path):
+    ok, _falla, s = _sesion()
+    svg = tmp_path / "a.svg"
+    svg.write_text('<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0 L10 0"/>'
+                   '<image href="foto.png" width="10" height="10"/></svg>', encoding="utf-8")
+    ok("insert_svg", sketch="S", path=str(svg))
+    assert any("1 imagen" in a for a in s.avisos_de_la_ultima)
