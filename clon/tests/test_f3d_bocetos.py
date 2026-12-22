@@ -293,3 +293,34 @@ def test_los_bocetos_de_la_raiz_van_en_el_mundo(tmp_path):
     bocetos = []
     _, avisos = f3d_nativo.leer_componentes(f3d, bocetos=bocetos)
     assert len(bocetos) == 4 and not any("no se importaron" in a for a in avisos)
+
+
+# ---------------------------------------------------------------- H51: las aristas que no entran se avisan
+def _abrir(tmp_path):
+    return api.llamar(api.Sesion(), "open_document", {"path": str(_f3d_con_bocetos(tmp_path))})
+
+
+def test_h51_pasado_el_tope_de_trazos_se_dice_cuantos_faltan(tmp_path, monkeypatch):
+    monkeypatch.setattr(f3d_bocetos, "CURVAS_MAX", 3)
+    r = _abrir(tmp_path)
+    assert r["ok"] and any("no se pudieron traer 4 aristas: 4 por pasar el tope de 3" in a for a in r["avisos"]), r
+
+
+def test_h51_una_arista_que_falla_o_de_un_tipo_desconocido_se_avisa(tmp_path, monkeypatch):
+    def roto(*_a):
+        raise ValueError("arista dañada")
+
+    nuevo = _Modelo.nuevo
+    monkeypatch.setattr(_Modelo, "nuevo", lambda self, tipo, *a: nuevo(self, tipo.replace("ellipse-", "rara-"), *a))
+    monkeypatch.setattr(f3d_bocetos._Constructor, "_linea", roto)
+    bocetos, avisos = f3d_bocetos.leer_bocetos(_sab(_sab_perfiles().r), "pieza")
+    assert bocetos == [] and len(avisos) == 1                    # no entró nada: se dice igual
+    assert "no se pudieron traer 7 aristas: 5 con datos que no se pudieron leer, 2 de un tipo" in avisos[0]
+
+
+def test_h51_la_tapa_repetida_no_duplica_la_cuenta(monkeypatch):
+    monkeypatch.setattr(f3d_bocetos, "CURVAS_MAX", 3)
+    copias = [b for z in (0.0, -0.5) for b in f3d_bocetos.leer_bocetos(_sab(_sab_perfiles(z=z).r))[0]]
+    avisos = []
+    f3d_bocetos.limitar(f3d_bocetos.sin_repetidos(copias), avisos, "pieza")
+    assert len(avisos) == 1 and "traer 4 aristas" in avisos[0]

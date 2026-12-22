@@ -38,6 +38,7 @@ from .boceto_geometria import MAX_PUNTOS_SENSIBILIDAD, sensibilidad_spline
 TOLERANCIA = 1e-6
 TOLERANCIA_ACEPTA_ARRASTRE = 1e-3  # mm: un movimiento del ratón se da por bueno con este residuo (soltar vuelve a exigir TOLERANCIA)
 TOLERANCIA_ARRASTRE = 1e-10  # de Levenberg-Marquardt en un evento de arrastre: soltar vuelve a resolver todo a 1e-14
+_DERIVADA = 1 << 40            # operando de la cinta: coordenada de una copia de patrón (`_Sistema._describir_copia`)
 _PESO_REGULARIZACION = 1e-8  # No sesgar las restricciones de cadenas largas durante el arrastre.
 # B-466: al agregar una tangente o una curvatura con el comando (`acomodar_tangente`), la primera corrida prefiere el
 # menor cambio (con 1e-8 la spline se estiraba fuera de la vista); el pulido con `_PESO_REGULARIZACION` quita el sesgo.
@@ -200,6 +201,7 @@ class _Sistema:
         self.x0 = np.array(x0, dtype=float)
         self.largos_angulo = []     # B-786: (línea, largo inicial) de las cotas de ángulo
         self.giros = []              # H6: el residuo de cada cota de ángulo, para saber si hay que girar
+        self.planos = []             # H37: (término, residuo) de las cotas de ángulo de 0° o 180° (`_jacobiano_rango`)
         self._extra = []
         self._tramos_tangencia = {}
         self.originales = set()      # curvas con una copia desfasada (`_resolver_grupo` no las mueve si puede evitarlo)
@@ -207,6 +209,7 @@ class _Sistema:
         self._dvar = {}              # (madre, copia) de un desfase de curva libre → índice de su distancia (incógnita)
         self.terminos = []
         self._desc, self._fijos_rs, self._sin_cinta, self._cinta = [], [], False, None     # P-10b-f: la cinta de Rust (`_c`)
+        self._copias, self._ops_copia = [], {}                                             # H56: copias de patrón en la cinta
         self._armar()
         if self._extra:
             self.x0 = np.concatenate([self.x0, np.array(self._extra, dtype=float)])
@@ -293,6 +296,21 @@ class _Sistema:
                         quietas.update(self.idx_p.get(self.b.curvas[c].centro, ()))
                         vertices |= extremos
         return quietas, vertices
+
+    def _ranuras_de_arco(self):
+        """B-1674: incógnitas de cada ranura de arco: el recorrido (el arco cuyos extremos son los centros de dos tapas
+        «igual») y las tapas, de donde salen los lados."""
+        tapas = {}
+        for r in self._restricciones:
+            if r.tipo == "igual" and len(r.entidades) == 2 and all(self.b.tipo_de(k) == "arco" for k in r.entidades):
+                a, c = (self.b.curvas[k] for k in r.entidades)
+                tapas[frozenset((a.centro, c.centro))] = a, c
+        puntos = set()
+        for eje in self._curvas if tapas else ():
+            par = frozenset((eje.inicio, eje.fin)) if isinstance(eje, Arco) else None
+            if par in tapas:
+                puntos.update(eje.puntos(), *(t.puntos() for t in tapas[par]))
+        return [i for p in puntos for i in self.idx_p.get(p, ())]
 
     def _derivar(self, grupo, quieto):
         """BOC-61: la copia de un patrón no es incógnita: `P` la calcula desde su original (y el centro) con el giro o
@@ -753,6 +771,8 @@ class _Sistema:
                     return [math.remainder(math.atan2(cruz, punto) - lado * v, math.tau) * escala]     # H6: con signo
                 T.append(f)
                 self.giros.append(f)
+                if math.radians(v) in (0.0, math.pi):
+                    self.planos.append((len(T) - 1, f))
                 self._c(_ANG, self._ol(e[0]) + self._ol(e[1]),
                         (*signos_cuadrante(c.datos.get("cuadrante")), math.radians(v), escala0))
             elif t in ("distancia_h", "distancia_v"):
@@ -1269,12 +1289,30 @@ class _Sistema:
         """Operandos (x, y) de un punto: el índice de su incógnita o, si es fijo, -(k+1) de la constante k."""
         if pid in self.idx_p:
             return list(self.idx_p[pid])
-        if pid in self.deriva:            # la copia de un patrón se calcula en Python (`_copia`)
-            self._sin_cinta = True
-            return [0, 0]
+        if pid in self.deriva:            # H56: la copia de un patrón es un valor que la cinta calcula antes de los términos
+            return list(self._ops_copia.get(pid) or self._describir_copia(pid))
         k = len(self._fijos_rs)
         self._fijos_rs += list(self.b.coords(pid))
         return [-k - 1, -k - 2]
+
+    def _describir_copia(self, pid):
+        """Las cuentas de `_copia` para Rust: (giro, operandos del original y del centro, cos y sen o dx y dy). Sus dos
+        coordenadas son operandos desde `_DERIVADA` (se corren a continuación de x al compilar: x0 todavía crece)."""
+        r = self.deriva[pid]
+        ops, d = self._op(r.entidades[0]), r.datos           # primero el original: puede ser otra copia
+        giro = len(r.entidades) == 3 or d.get("centro") is not None
+        if giro:
+            if len(r.entidades) == 3:
+                ops += self._op(r.entidades[2])
+            else:
+                ops += self._ofijo(d["centro"][0]) + self._ofijo(d["centro"][1])
+            a, b = math.cos(d.get("angulo", 0.0)), math.sin(d.get("angulo", 0.0))
+        else:
+            a, b = d.get("dx", 0.0), d.get("dy", 0.0)
+        j = _DERIVADA + 2 * len(self._copias)
+        self._copias.append((giro, ops, float(a), float(b)))
+        self._ops_copia[pid] = j, j + 1
+        return j, j + 1
 
     def _ol(self, lid):
         ln = self.b.curvas[lid]
@@ -1399,12 +1437,12 @@ class _Sistema:
         rs = nativo.disponible()
         if (self._sin_cinta or not self.terminos or not hasattr(rs, "CintaBoceto")
                 or [d[0] for d in self._desc] != sorted(d[0] for d in self._desc)
-                or {d[0] for d in self._desc} != set(range(len(self.terminos)))):
+                or {d[0] for d in self._desc} != set(range(len(self.terminos)))
+                or self.deriva and self._tramos_tangencia):      # la cinta no recorta el contacto al derivar (`_jacobiano`)
             return None
         try:   # vía rápida: si algo no cierra, cae sola a Python (CLAUDE.md, «Toda vía rápida o caché»)
-            cinta = rs.CintaBoceto([d[1] for d in self._desc], [o for d in self._desc for o in d[2]],
-                                   [v for d in self._desc for v in d[3]], [float(v) for v in self._fijos_rs],
-                                   len(self.x0))
+            cinta = self._cinta_de([d[1] for d in self._desc], [o for d in self._desc for o in d[2]],
+                                   [v for d in self._desc for v in d[3]], self._fijos_rs)
             x = np.ascontiguousarray(self.x0, dtype=float)
             python = np.concatenate([np.asarray(f(x), dtype=float) for f in self.terminos])
             if python.shape == (cinta.filas,) and np.max(np.abs(cinta.residuos(x) - python)) <= 1e-9:
@@ -1412,6 +1450,18 @@ class _Sistema:
         except Exception:
             pass
         return None
+
+    def _cinta_de(self, tipos, ops, ks, fijos):
+        """La cinta de Rust sobre las incógnitas y las copias de este sistema. Un `_rs` viejo no acepta las copias: falla
+        y el que llama sigue en Python."""
+        n = len(self.x0)
+
+        def correr(o):
+            return [n + j - _DERIVADA if j >= _DERIVADA else j for j in o]
+        args = [tipos, correr(ops), ks, [float(v) for v in fijos], n]
+        if self._copias:
+            args.append([(giro, correr(o), a, b) for giro, o, a, b in self._copias])
+        return nativo.disponible().CintaBoceto(*args)
 
     def residuos(self, x):
         if self._cinta is not None:
@@ -1465,10 +1515,9 @@ def _jacobiano(sis, x, h=1e-7):
         for j, (a, z) in tramos.items():
             x[j] = min(max(x[j], a), z)
             hj = pasos[j]
-            if x[j] + hj > z:
-                pasos[j] = -min(hj, x[j] - a) if x[j] - a > z - x[j] else z - x[j]
-    patron, inicio, lee = _patron(sis, x)
-    f0 = sis.residuos(x)
+            if not a <= x[j] + hj <= z:
+                pasos[j] = -hj if a <= x[j] - hj <= z else (z - x[j] if z - x[j] >= x[j] - a else a - x[j])
+    patron, inicio, lee, f0 = _patron(sis, x)
     J = np.zeros(patron.shape)
     clave = (patron.shape, patron.tobytes())
     if getattr(sis, "_coloreo", (None,))[0] != clave:     # P-184: el patrón casi nunca cambia entre iteraciones
@@ -1492,10 +1541,28 @@ def _jacobiano(sis, x, h=1e-7):
     return J
 
 
+def _jacobiano_rango(sis, x):
+    """Jacobiano para contar el rango (grados de libertad), no para resolver: diferencias centradas. Las de un solo lado
+    con paso 1e-7 dejaban más de 1e-6 de error en líneas de metros (redondeo) y en piezas de centésimas (curvatura), y
+    una restricción repetida contaba como nueva (H37). Donde adelante y atrás no coinciden (un quiebre: distancia 0,
+    valor absoluto) queda la de adelante, como antes."""
+    h = 1e-5 * max(1.0, float(np.ptp(x)) / 1e4) if len(x) else 1e-5
+    adelante, atras = _jacobiano(sis, x, h), _jacobiano(sis, x, -h)
+    J = np.where(np.abs(adelante - atras) < 2e-2, (adelante + atras) / 2, adelante)
+    for i, f in sis.planos:
+        # En 0° y 180° el residuo sin signo tiene el quiebre justo en la solución y su derivada pierde el signo: una
+        # paralela repetida contaba como otra restricción. Con signo (mismos ceros) es lisa; solo para contar el rango,
+        # al resolver queda como está.
+        fila = sum(len(t(x)) for t in sis.terminos[:i])
+        for j, paso in enumerate(np.eye(len(x)) * h):
+            J[fila, j] = (f(x + paso, lado=1.0)[0] - f(x - paso, lado=1.0)[0]) / (2 * h)
+    return J
+
+
 def _patron(sis, x):
     """(matriz booleana filas de residuos × incógnitas: qué incógnitas lee cada término al evaluarlo en x; primera fila
-    de cada término; matriz término × incógnitas). Todo término lee x solo con `x[i]`, así que basta una evaluación
-    con un lector que anota los índices."""
+    de cada término; matriz término × incógnitas; residuos en x). Todo término lee x solo con `x[i]`, así que basta una
+    evaluación con un lector que anota los índices, y sus valores son los residuos (no se evalúa otra vez: H56)."""
     leidos = set()
 
     class _Lector:
@@ -1506,10 +1573,12 @@ def _patron(sis, x):
         def __len__(self):
             return len(x)
 
-    lector, filas, inicio, lee = _Lector(), [], [], []
+    lector, filas, inicio, lee, valores = _Lector(), [], [], [], []
     for f in sis.terminos:
         leidos.clear()
-        k = len(f(lector))
+        r = f(lector)
+        valores.extend(r)
+        k = len(r)
         inicio.append(len(filas))
         lee.append(tuple(leidos))
         propias, mias = getattr(f, "propias", None), [tuple(leidos)] * k
@@ -1529,7 +1598,7 @@ def _patron(sis, x):
     por_termino = np.zeros((len(lee), len(x)), dtype=bool)
     for t, cols in enumerate(lee):
         por_termino[t, list(cols)] = True
-    return patron, inicio, por_termino
+    return patron, inicio, por_termino, np.array(valores, dtype=float)
 
 
 def _colorear(patron):
@@ -2147,6 +2216,7 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
         pesos = _PESO_MENOR_CAMBIO * np.sqrt(sis.cuenta)
     if arrastrado is None:
         _acomodar_cotas(sis, ancla)
+        pesos[sis._ranuras_de_arco()] = _PESO_ORIGINAL   # B-1674: menor cambio: el ancho no mueve el recorrido
         for cid in sis.originales:
             ij = [j for pid in sis.b.curvas[cid].puntos() for j in sis.idx_p.get(pid, ())]
             pesos[ij + ([sis.idx_r[cid]] if cid in sis.idx_r else [])] = _PESO_ORIGINAL
@@ -2260,7 +2330,7 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
         x = _preferir_traslacion(sis, x)
         x = _trasladar_arcos_concentricos(sis, x)
         err = float(np.max(np.abs(sis.residuos(x)), initial=0.0))
-    J = _jacobiano(sis, x)
+    J = _jacobiano_rango(sis, x)
     with un_hilo():     # P-201: con la máquina cargada, los hilos de OpenBLAS duplicaban el tiempo de estas cuentas
         rango = int(np.linalg.matrix_rank(J, tol=1e-6)) if J.size else 0
     return x, err, J, rango
@@ -2319,8 +2389,23 @@ class _QuietasCopias:
         self.terminos = [lambda x, p=p, a=sis.P(ancla, p): [_PESO_REGULARIZACION * (v - c) for v, c in zip(sis.P(x, p), a,
                                                                                                          strict=True)]
                          for p in sis.deriva]
+        self._cinta = None
+        if sis.deriva and sis._cinta is not None:       # H56: las mismas filas en Rust (`_DIF`: s·(copia − ancla) − 0)
+            try:
+                pares = [(sis._op(p), sis.P(ancla, p)) for p in sis.deriva]     # `_op` puede sumar constantes: primero
+                ops, fijos = [], list(sis._fijos_rs)
+                for js, anclas in pares:
+                    for j, c in zip(js, anclas, strict=True):
+                        fijos.append(c)
+                        ops += [j, -len(fijos)]
+                filas = len(ops) // 2
+                self._cinta = sis._cinta_de([_DIF] * filas, ops, [_PESO_REGULARIZACION, 0.0] * filas, fijos)
+            except Exception:   # vía rápida: si algo falla, Python
+                self._cinta = None
 
     def residuos(self, x):
+        if self._cinta is not None:
+            return self._cinta.residuos(np.ascontiguousarray(x, dtype=float))
         return np.array([v for f in self.terminos for v in f(x)], dtype=float)
 
 
@@ -2487,7 +2572,7 @@ def grados_de_libertad(boceto, valores_cotas=None, previo=None):
         if not sis.terminos:
             gdl += len(sis.x0)
             continue
-        J = _jacobiano(sis, sis.x0)
+        J = _jacobiano_rango(sis, sis.x0)
         with un_hilo():     # P-201
             gdl += len(sis.x0) - int(np.linalg.matrix_rank(J, tol=1e-6))
     return gdl
@@ -2507,7 +2592,7 @@ class _GradosAuto:
         n = len(self.sis.x0)
         self.base = np.empty((n, n))
         self.rango = 0
-        J = _jacobiano(self.sis, self.sis.x0)
+        J = _jacobiano_rango(self.sis, self.sis.x0)
         if J.size:
             _, s, vt = np.linalg.svd(J, full_matrices=False)
             self.rango = int(np.count_nonzero(s > 1e-6))
@@ -2544,7 +2629,7 @@ class _GradosAuto:
             for pid in local.idx_p:
                 columnas.extend(self.sis.idx_p[pid])
             columnas.extend(self.sis.idx_r[cid] for cid in local.idx_r)
-            J = _jacobiano(local, local.x0)
+            J = _jacobiano_rango(local, local.x0)
             if J.shape[1] > local.n_base:
                 # Contactos con parámetro auxiliar (B-564, B-650): se elimina proyectando las filas sobre lo que el
                 # parámetro no puede absorber. shortcut: un parámetro clavado en el borde (columna nula) no suma su

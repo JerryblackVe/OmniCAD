@@ -346,8 +346,8 @@ def test_boc4_rendimiento_440_lineas_inclinadas_aisladas():
     with patch.object(solver, "_jacobiano", wraps=solver._jacobiano) as jacobiano:
         b = correr()
     print(f"BOC-4 440 inclinadas: {jacobiano.call_count} jacobianos; {len(b.restricciones)} restr.", flush=True)
-    # B-388: trabajo del solver, independiente de la carga; base 3075 + 25 % de margen.
-    assert jacobiano.call_count <= 3850
+    # B-388: trabajo del solver, independiente de la carga; base 6150 (cada rango son dos jacobianos, H37) + 25 %.
+    assert jacobiano.call_count <= 7690
     assert "paralela" in _tipos(b)
     assert grados_de_libertad(b, _valores(b)) == 0
 

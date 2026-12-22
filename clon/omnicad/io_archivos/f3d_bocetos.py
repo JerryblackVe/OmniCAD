@@ -13,6 +13,7 @@ entra con sus trazos partidos en los cruces.
 Unidades: Fusion guarda centímetros; el boceto sale en milímetros. Sin Qt.
 """
 import math
+from collections import Counter
 
 import numpy as np
 
@@ -40,12 +41,24 @@ def leer_bocetos(datos_smb, nombre="Fusion"):
     if len(archivo.de_tipo("face")) > CARAS_MAX:
         return [], [f"Los bocetos de {nombre} son demasiado grandes ({len(archivo.de_tipo('face'))} caras): no se importan."]
     conv = acis_occ._Convertidor(archivo)
-    bocetos = []
+    bocetos, sueltas = [], Counter()
     for cuerpo in archivo.de_tipo("body"):
         r = _boceto_del_cuerpo(conv, cuerpo)
-        if r is not None and r["curvas"]:
+        if r is None:
+            continue
+        if r["curvas"]:
             bocetos.append(r)
-    return bocetos, []
+        else:                                          # no entró ni un trazo: el boceto no sale, pero se dice
+            sueltas += r["perdidas"]
+    return bocetos, _aviso_perdidas(sueltas, nombre)
+
+
+def _aviso_perdidas(perdidas, nombre):
+    """H51: un renglón con las aristas de los perfiles que no entraron y por qué; nada si entraron todas."""
+    if not perdidas:
+        return []
+    motivos = ", ".join(f"{n} {motivo}" for motivo, n in perdidas.most_common())
+    return [f"De los bocetos de {nombre} no se pudieron traer {sum(perdidas.values())} aristas: {motivos}."]
 
 
 # ---------------------------------------------------------------- un cuerpo → un boceto
@@ -81,10 +94,11 @@ def _boceto_del_cuerpo(conv, cuerpo):
                     continue
                 vistas.add(arista.indice)
                 if len(b.boceto.curvas) >= CURVAS_MAX:
-                    break
+                    b.perdidas[f"por pasar el tope de {CURVAS_MAX} trazos por boceto"] += 1
+                    continue
                 b.arista(conv, arista)
     return {"marco": {k: [float(x) for x in v] for k, v in plano.items()}, "boceto": b.boceto, "caras": len(caras),
-            "curvas": len(b.boceto.curvas)}
+            "curvas": len(b.boceto.curvas), "perdidas": b.perdidas}
 
 
 def _matriz(conv, ent):
@@ -121,6 +135,7 @@ class _Constructor:
         self.v = np.cross(self.n, self.u)
         self.M, self.t = M, t
         self.celdas = {}
+        self.perdidas = Counter()           # motivo → aristas que no entraron
 
     # --- puntos
     def a_2d(self, p3):
@@ -152,8 +167,10 @@ class _Constructor:
                 self._elipse(conv, ent, curva)
             elif curva.tipo == "intcurve-curve":
                 self._spline(conv, ent, curva)
+            else:
+                self.perdidas["de un tipo de curva que no se lee"] += 1
         except (rb.ErrorBoceto, acis_occ.ErrorACIS, ValueError, IndexError, TypeError, ZeroDivisionError):
-            pass                                                   # una arista rara no tumba el resto del boceto
+            self.perdidas["con datos que no se pudieron leer"] += 1    # una arista rara no tumba el resto del boceto
 
     def _extremos(self, conv, ent):
         return [self.a_2d(conv._c(conv._ent(conv._c(conv._ent(conv._c(ent, k)), 5)), 3)) for k in (3, 5)]
@@ -250,6 +267,7 @@ def limitar(bocetos, avisos, nombre="Fusion"):
             break
         salida.append(b)
         curvas += b["curvas"]
+    avisos += _aviso_perdidas(sum((b["perdidas"] for b in salida), Counter()), nombre)    # después de sin_repetidos
     if len(salida) < len(bocetos):
         avisos.append(f"{nombre} trae {len(bocetos)} bocetos: se importan los primeros {len(salida)} (tope de "
                       f"{BOCETOS_MAX} bocetos y {CURVAS_TOTAL_MAX} trazos por archivo).")

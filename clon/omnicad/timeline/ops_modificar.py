@@ -107,7 +107,9 @@ def _bocetos_transformados(op, estado, ids, matriz, copiar, factor=None):
         if factor is not None:
             boceto = br.boceto.copia()
             try:
-                boceto.escalar(list(boceto.curvas), (0.0, 0.0), factor)
+                usados = {p for c in boceto.curvas.values() for p in c.puntos()} | boceto.puntos_fijos()
+                sueltos = [p for p in boceto.puntos if p > 0 and p not in usados]    # H101; el fijo se queda
+                boceto.escalar([*boceto.curvas, *sueltos], (0.0, 0.0), factor)
             except ErrorBoceto as e:
                 raise ErrorOperacion(f"«{br.nombre}»: {e}") from e
         nuevo = f"{op.id}.b{n}" if copiar else bid

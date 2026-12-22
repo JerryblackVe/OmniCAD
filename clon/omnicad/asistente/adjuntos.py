@@ -86,6 +86,9 @@ def _muestras(prim):
     tipo = prim[0]
     if tipo == "linea":
         return [prim[1], prim[2]]
+    if tipo in ("elipse", "arco_elipse"):
+        from ..restricciones.boceto import puntos_primitiva
+        return puntos_primitiva((tipo, None, *prim[1:]), 32)
     if tipo in ("polilinea", "curva"):
         pts = list(prim[1])
         return pts + pts[:1] if prim[2] else pts

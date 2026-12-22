@@ -709,6 +709,21 @@ def _ecuaciones(b, valores, aux):
     return fs
 
 
+def _jacobiano_rango(r, x, patron):
+    """Como `solver._jacobiano_rango` (H38): diferencias centradas, y adelante en un quiebre. `patron` (qué incógnitas
+    lee cada ecuación) sale del jacobiano de `least_squares`: las que no comparten ninguna se perturban juntas."""
+    from .solver import _colorear
+    h = 1e-5 * max(1.0, float(np.ptp(x)) / 1e4)
+    f0 = r(x)
+    adelante, atras = np.zeros(patron.shape), np.zeros(patron.shape)
+    for cols in _colorear(patron):
+        for jac, paso in ((adelante, h), (atras, -h)):
+            xp = x.copy()
+            xp[cols] += paso
+            jac[:, cols] = (r(xp) - f0)[:, None] / paso * patron[:, cols]
+    return np.where(np.abs(adelante - atras) < 2e-2, (adelante + atras) / 2, adelante)
+
+
 def resolver(b, valores, quietas=(), medidas=None):
     """Resuelve la geometría 3D de `b` EN EL LUGAR con las cotas `valores` ({id: mm o grados}). Si queda en conflicto
     no mueve nada y devuelve ok=False. Grados de libertad: coordenadas libres − rango del jacobiano. `quietas` (curvas que
@@ -783,7 +798,7 @@ def resolver(b, valores, quietas=(), medidas=None):
                     return Resultado3D(False, None, "Restricciones o cotas 3D en conflicto.")
                 x[cols], jac = sol.x, sol.jac
             if not acomodar:
-                gdl -= int(np.linalg.matrix_rank(jac, tol=1e-8))
+                gdl -= int(np.linalg.matrix_rank(_jacobiano_rango(r, x[cols], np.atleast_2d(jac) != 0), tol=1e-6))
     except ErrorBoceto as e:
         return Resultado3D(False, None, str(e))
     for p, v in puntos(x).items():

@@ -274,7 +274,8 @@ def test_el_perfil_giratorio_repetido_tampoco_deja_paso_de_deshacer(sesion):
 def test_api_crea_y_reutiliza(sesion):
     s = sesion
     _llamar(s, "create_box", width=10, length=10, height=5, x=40, name="Caja")
-    r = _llamar(s, "project_to_sketch", sketch="Tapa", bodies=["Caja"])
+    _llamar(s, "create_sketch", plane="XY", name="Despues")     # H120: solo se proyecta lo anterior al boceto
+    r = _llamar(s, "project_to_sketch", sketch="Despues", bodies=["Caja"])
     assert r["result"] == "created" and len(r["entities"]) == 4
 
 

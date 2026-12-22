@@ -149,7 +149,7 @@ def _poligono(kind, radio_vertice):
 
 
 def poligono_arista(s):
-    L(s, "create_polygon", sides=4, kind="edge", edge_points=[[0, 0], [10, 0], [5, 5]], radius=1)
+    L(s, "create_polygon", sides=4, kind="edge", edge_points=[[0, 0], [10, 0], [5, 5]])
     lados = _de(s, "line")
     assert len(lados) == 4 and {round(e["length"], 6) for e in lados} == {10}
     assert _areas(s) == [_ap(100)]
