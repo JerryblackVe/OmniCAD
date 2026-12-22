@@ -181,6 +181,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Inspeccionar › Radio mínimo:** teclear un radio máximo enorme (por ejemplo «1e9») ya no deja una falla escondida en el panel.
 - **Bocetos › cota en conflicto:** una cota que deja el boceto en un conflicto casi imposible de resolver ya no lo intenta durante minutos: dice «en conflicto» mucho antes (caso de 40 curvas: 124 s → ~5 s, medido en el servidor Linux).
 - **Bocetos › cota de ángulo en un boceto grande:** cambiar una cota de ángulo en un boceto con más de cien puntos unidos ya no se queda esperando (118 incógnitas: 11 s → 0,5 s, medido en el servidor Linux).
 - **Bocetos sobre cilindros y conos:** al dibujar directo sobre la pieza, lo ya dibujado que se sale de la cara ahora se ve en rojo (antes quedaba del color de la curva).
