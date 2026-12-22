@@ -1890,7 +1890,7 @@ class ModoBoceto(QObject):
         el contorno de la cara desenrollado sobre la hoja y la caja donde el dibujo cabe."""
         self._mapa = self._caja_hoja = None
         self._aviso_fuera = False
-        from ..nucleo.envolver import borde_en_hoja, hoja_de_cara
+        from ..nucleo.envolver import borde_en_hoja, caja_de_hoja, hoja_de_cara
         from ..timeline import entidades as ent
         d = self.datos or {}
         op = d.get("op")
@@ -1908,14 +1908,7 @@ class ModoBoceto(QObject):
         if mapa is None:
             return
         borde = borde_en_hoja(mapa, forma) if forma is not None else []
-        if borde:
-            todo = np.vstack(borde)
-            (x0, y0), (x1, y1) = todo.min(axis=0), todo.max(axis=0)
-            if x1 - x0 >= 1.9 * mapa.limite_x:        # shortcut: una cara de vuelta entera (el muestreo deja un hueco en la costura)
-                x0, x1 = -mapa.limite_x, mapa.limite_x
-            self._caja_hoja = (max(x0, -mapa.limite_x), min(x1, mapa.limite_x), y0, y1)
-        else:
-            self._caja_hoja = (-mapa.limite_x, mapa.limite_x, -1e9, 1e9)
+        self._caja_hoja = caja_de_hoja(mapa, forma, borde)
         self._mapa = mapa
         ch = self.paleta.checks["sobre_pieza"]
         for w in self.paleta.filas_opcion["sobre_pieza"]:

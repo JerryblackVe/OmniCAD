@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-22 · BOCETOS-5.** B-1463/B-1466 cerrados: `envolver_triangulos` recorta a la caja antes de partir; el relleno del boceto terminado y la previa del comando la llevan (`br.caja_hoja`). B-1362 ya estaba en 0fd33345: test con ventana real. B-1361: test del largo. Tests: test_p76_f2_interfaz, test_b619d, test_restricciones_ui.
 - **2026-12-22 · Integración tanda 3 (PC).** 5 ramas en main. Deshecho el `cinta.py` de TARJETAS-2 (partía títulos; b423 y b533 en rojo): B-1416 Parcial. B-1462: `por_fila` se valida también sin `iconos`. Mensajes de B-1401/B-1410 a 1 renglón. Altas B-1463 a B-1466.
 - **2026-12-22 · CONSTRUIR-1.** Tortura de Construir/Inspeccionar/Ensamblar: API 0 fallas con valores raros; B-1460 cerrado (Radio mínimo con radio enorme desbordaba el deslizador; test_b1460); alta B-1461; prueba_ui construir/ensamblar/inspeccionar al día (menú de grupo, Activar).
 - **2026-12-22 · TARJETAS-2.** B-1422 cerrada: 3 combos más sin rueda (`_ComboSinRueda`). B-1416 sigue Parcial: títulos de cinta a 1000 px entran a 120 % y a 150 % salvo MALLA/PLÁSTICO (no caben). Causa: el título entero engrosaba el grupo al medir. `tests/test_tarjetas1.py`.

@@ -146,6 +146,7 @@ def propiedades_cuerpo(propiedades, cuerpo):
 class BocetoResuelto:
     solver3d = None          # Resultado3D de la geometría 3D del boceto (None si no tiene)
     envuelto = None          # {"cara": referencia, "ancla": [u, v]} si el boceto está sobre la hoja de una cara curva (P-76)
+    caja_hoja = None         # (x0, x1, y0, y1) de la hoja donde cabe el dibujo (`caja_de_hoja`): el relleno se recorta a ella (B-1466)
     mapa = None              # el `MapaDeCara` de ese boceto envuelto (solo números: viaja del cálculo aislado); la vista pone el dibujo sobre la cara (P-76 F2)
 
     def __init__(self, op_id, nombre, boceto, plano, perfiles, solver):
@@ -1314,8 +1315,10 @@ class OpBoceto(Operacion):
         br = BocetoResuelto(self.id, self.nombre, boceto, plano, perfiles, res)
         if self.p.get("ancla") and self.p["plano"] == "cara":
             br.envuelto = {"cara": self.p["cara"], "ancla": list(self.p["ancla"])}
-            from ..nucleo.envolver import hoja_de_cara
-            br.mapa = hoja_de_cara(ent.resolver(self.p["cara"], estado).forma, self.p["ancla"])
+            from ..nucleo.envolver import caja_de_hoja, hoja_de_cara
+            forma = ent.resolver(self.p["cara"], estado).forma
+            br.mapa = hoja_de_cara(forma, self.p["ancla"])
+            br.caja_hoja = tuple(float(v) for v in caja_de_hoja(br.mapa, forma))
         if any(boceto.geo3d.values()):                 # Boceto 3D: su propio solver, sobre la misma copia
             from ..restricciones import boceto3d
             estado.bocetos[self.id] = br               # una curva fuente puede ser de este mismo boceto

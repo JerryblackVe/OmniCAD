@@ -3,6 +3,7 @@ como eje del giro (Fusion: «select an axis»); antes solo valían aristas y un 
 import os
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -70,3 +71,41 @@ def test_un_eje_que_no_existe_avisa_y_no_elige_nada(lienzo):
     lz._clic_proyectar(QPointF(100, 100))
     lz.visor = None
     assert lz._eje_giro is None and mensajes
+
+
+def test_b1362_clic_en_el_eje_z_del_origen_en_la_ventana_real_elige_el_eje(tmp_path):
+    """Con la ventana real y el visor real (que da el hit del eje SIN «forma»), el clic en el eje Z del origen elige el eje y no tira
+    excepción (antes: KeyError 'forma' en `_usar_entidad`)."""
+    from PySide6.QtCore import QPoint, QSettings
+    from PySide6.QtTest import QTest
+
+    from omnicad import api
+    from omnicad.ui.preferencias import Preferencias
+    from omnicad.ui.ventana import VentanaPrincipal
+    QApplication.instance() or QApplication([])
+    v = VentanaPrincipal(prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
+    try:
+        v.resize(1200, 800)
+        v.show()
+        v.nuevo()
+        api.llamar(api.Sesion(v.doc), "create_sphere", {"radius": 10})
+        QTest.qWait(200)
+        v.crear_boceto()
+        v._plano_por_nombre("XZ")
+        QTest.qWait(100)
+        v.visor.config.origen["z"] = True                       # Origen visible, como en el reporte
+        lz = v.modo_boceto.lienzo
+        lz.set_herramienta("perfil_giratorio")
+        lz.opciones["eje_giro"] = "arista"
+        v.visor.encuadrar()
+        px = v.visor.proyectar(np.array([0.0, 0.0, v.visor._tam_planos() * 1.2]))
+        pos = lz.mapFromGlobal(v.visor.mapToGlobal(QPoint(int(px.x()), int(px.y()))))
+        mensajes = []
+        lz.mensaje.connect(mensajes.append)
+        lz._clic_proyectar(QPointF(pos))
+        assert lz._eje_giro is not None and lz._eje_giro[1] == {"tipo": "eje", "id": "Z"}, mensajes
+        v.modo_boceto.cancelar()
+    finally:
+        for p in v._pestanas:
+            p.doc.modificado = False
+        v.close()
