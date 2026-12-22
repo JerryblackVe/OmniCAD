@@ -3,11 +3,12 @@
 
 Los números H son los de `docs/auditorias/reparacion_boceto_2026-12.md`."""
 import math
+import time
 
 import pytest
 
 from omnicad import api
-from omnicad.restricciones import Boceto, resolver
+from omnicad.restricciones import Boceto, objetos, resolver
 from omnicad.restricciones.boceto import ErrorBoceto, Linea, Texto, intersecciones
 
 
@@ -442,3 +443,41 @@ def test_h40_recortar_un_rasante():
     largos = sorted(math.dist(*b._extremos_linea(k)) for k, c in b.curvas.items() if isinstance(c, Linea))
     assert len(largos) == 2
     assert sum(largos) == pytest.approx(200 - 2 * math.sqrt(1000 ** 2 - 999.7 ** 2), abs=1e-6)
+
+
+# ------------------------------------------------------------ C3: importar un mapa no es cuadrático
+def test_c3_puntos_de_conserva_el_orden_y_no_repite():
+    b = Boceto()
+    a, c, d, suelto = (b.agregar_punto(*q) for q in [(0, 0), (1, 0), (1, 1), (5, 5)])
+    l1, l2 = b.agregar_linea(c, d), b.agregar_linea(a, c)
+    assert b.puntos_de([l1, suelto, 999, l2, d]) == [c, d, suelto, a]
+
+
+def test_c3_puntos_de_con_muchos_puntos():
+    b = Boceto()
+    ids = [b.agregar_punto(i, 0) for i in range(60000)]
+    t = time.process_time()
+    assert b.puntos_de(ids) == ids
+    assert time.process_time() - t < 2.0          # con la lista eran más de 10 s
+
+
+def test_c3_agrupar_muchos_trazos():
+    """Cada `crear` volvía a juntar todo lo ya agrupado: 200 objetos sobre 60.000 trazos tardaban lo que 200 pasadas."""
+    b = Boceto()
+    lineas = [b.agregar_linea((i, 0), (i, 1)) for i in range(60200)]
+    objetos.crear(b, lineas[:60000])
+    t = time.process_time()
+    for _ in range(20):
+        {i for o in b.objetos.values() for i in o["entidades"]}
+    pasada = (time.process_time() - t) / 20      # se mide contra la máquina en la que corre, cargada o no
+    t = time.process_time()
+    nuevos = [objetos.crear(b, [i]) for i in lineas[60000:]]
+    assert time.process_time() - t < 40 * pasada
+    for ocupada in (lineas[5], lineas[-1]):
+        with pytest.raises(ErrorBoceto, match="ya pertenecen"):
+            objetos.crear(b, [ocupada])
+    grupo = objetos.crear(b, nuevos[-2:])
+    with pytest.raises(ErrorBoceto, match="ya pertenecen"):
+        objetos.crear(b, nuevos[-1:])
+    objetos.desagrupar(b, grupo)                 # lo que se suelta se puede volver a agrupar
+    objetos.crear(b, nuevos[-2:])
