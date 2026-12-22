@@ -1047,13 +1047,15 @@ class LienzoInteraccionMixin:
         return bool(self._claves_vivas()) or self._cota_elegida() is not None
 
     def _letra_a_medias(self, e):
-        """H9: con una figura a medias (o una caja abierta) una letra es de la medida o de nadie, nunca un atajo de la
-        ventana, que sacaba del boceto. Los atajos propios (L, R, C…) siguen; un nombre que empiece así va con «(»."""
+        """H9: con la caja de medida a la vista, toda letra es de la medida (se escribe «largo» o «radio/2»); para cambiar de
+        herramienta, primero Esc. Con la figura a medias y sin caja, los atajos del boceto (L, R, C…) siguen y las demás
+        letras no hacen nada: eran atajos de la ventana y sacaban del boceto."""
         t = e.text()
-        return ((t.isalpha() or t == "_")
-                and not e.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)
-                and bool(self.clics or self.entrada is not None or self.figura_3d()
-                         or (self.herramienta in ("circulo_2t", "circulo_3t") and self.picks))
+        if not (t.isalpha() or t == "_") or e.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier):
+            return False
+        if self.entrada is not None or self._claves_vivas():
+            return True
+        return (bool(self.clics or self.figura_3d() or (self.herramienta in ("circulo_2t", "circulo_3t") and self.picks))
                 and QKeySequence(e.keyCombination()) not in self.atajos_propios())
 
     def _insertar_en_caja(self, texto):

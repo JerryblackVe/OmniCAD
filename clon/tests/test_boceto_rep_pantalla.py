@@ -360,3 +360,109 @@ def test_con_empalme_editar_una_cota_y_hacer_clic_afuera_la_cancela(ventana):
     _escribir(lz, "25")
     _clic(lz, 0, -20)
     assert lz.entrada is None and lz.b.cotas[cid].expresion == "40"
+
+
+# ------------------------------------------------------------ H9: con la caja de medida a la vista, toda letra es suya
+_LETRAS = "lrcdtopmxV"                                         # los atajos del boceto (V va con Mayús)
+_CAJA_VIVA = (
+    ("linea", 1), ("linea_medio", 1), ("rectangulo", 1), ("rectangulo_3p", 1), ("rectangulo_3p", 2),
+    ("rectangulo_centro", 1), ("circulo", 1), ("circulo_2p", 1), ("arco", 1), ("arco", 2), ("arco_centro", 1),
+    ("poligono_inscrito", 1), ("poligono_circunscrito", 1), ("poligono_arista", 1), ("estrella", 1), ("elipse", 1),
+    ("elipse", 2), ("ranura_centro", 1), ("ranura_centro", 2), ("ranura_total", 1), ("ranura_punto", 2),
+    ("ranura_arco_3p", 3), ("ranura_arco_centro", 3))
+_CON_CAJA = ("espiral", "conica", "empalme", "chaflan", "chaflan_dist_angulo", "chaflan_dos_dist", "desfase", "cota",
+             "editar_cota")
+
+
+def _con_caja(v, caso):
+    """Boceto con la caja de `caso` abierta y el foco en el lienzo."""
+    if caso in _CAJA_AL_FINAL:
+        lz = _boceto(v, caso)
+        for p in _CAJA_AL_FINAL[caso]:
+            _clic(lz, *p)
+    elif caso == "editar_cota":
+        lz = _boceto(v, "seleccionar", lambda b: b.agregar_cota("distancia", [b.agregar_linea((-20, 0), (20, 0))], "40"))
+        (cid,) = lz.b.cotas
+        lz.editar_cota(cid, lz.a_px(0, 8))
+    else:
+        lz = _boceto(v, caso, _rectangulo)
+        _clic(lz, -30, -20) if caso.startswith(("empalme", "chaflan")) else _clic(lz, 8, -20)
+        if caso == "cota":
+            _clic(lz, 0, -30)
+    assert lz.entrada is not None
+    lz.setFocus()
+    return lz
+
+
+@pytest.mark.parametrize("herramienta,clics", _CAJA_VIVA)
+def test_h9_toda_letra_va_a_la_caja_de_la_figura(ventana, herramienta, clics):
+    lz = _dibujando(ventana, herramienta, clics)
+    base._teclado(ventana, _LETRAS)
+    base._sigue_dibujando(ventana, lz, herramienta)
+    assert lz.entrada.campos[0].text() == _LETRAS and len(lz.clics) == clics
+
+
+@pytest.mark.parametrize("caso", _CON_CAJA)
+def test_h9_toda_letra_va_a_la_caja_abierta(ventana, caso):
+    lz = _con_caja(ventana, caso)
+    herramienta = lz.herramienta
+    base._teclado(ventana, _LETRAS)
+    base._sigue_dibujando(ventana, lz, herramienta)
+    assert lz.entrada.campos[0].text() == _LETRAS
+
+
+@pytest.mark.parametrize("caso", _CON_CAJA)
+def test_h9_un_solo_esc_cierra_la_caja_con_algo_escrito_y_vuelven_los_atajos(ventana, caso):
+    from PySide6.QtCore import Qt
+    lz = _con_caja(ventana, caso)
+    _escribir(lz, "7")
+    _tecla(lz.entrada.campos[0], Qt.Key_Escape)
+    assert lz.entrada is None and lz.clics == []
+    base._teclado(ventana, "r")
+    # en Cota sin caja ninguna letra es atajo (B-831: admite expresiones), como antes
+    assert lz.herramienta == ("cota" if caso == "cota" else "rectangulo")
+
+
+def test_h9_en_una_cadena_de_lineas_un_solo_esc_y_despues_la_letra(ventana):
+    from PySide6.QtCore import Qt
+    lz = _boceto(ventana, "linea")
+    for p in ((-30, -10), (20, -10), (5, 20)):
+        _clic(lz, *p)
+    lz.setFocus()
+    _tecla(lz, Qt.Key_Escape)
+    base._teclado(ventana, "r")
+    assert lz.herramienta == "rectangulo" and len(lz.b.curvas) == 2
+
+
+def test_h9_en_un_paso_sin_caja_los_atajos_siguen(ventana):
+    lz = _dibujando(ventana, "circulo_3p", 2)
+    base._teclado(ventana, "l")
+    base._sigue_dibujando(ventana, lz, "linea")
+
+
+@pytest.mark.parametrize("herramienta,nombre,mide", [("linea", "largo", 20), ("circulo", "radio", 20),
+                                                     ("rectangulo", "ancho", 20)])
+def test_h9_un_nombre_que_empieza_como_un_atajo_queda_como_cota(ventana, herramienta, nombre, mide):
+    from PySide6.QtCore import Qt
+    if nombre not in ventana.doc.parametros.valores():
+        ventana.doc.parametros.agregar(nombre, "40 mm")
+    lz = _dibujando(ventana, herramienta, 1)
+    base._teclado(ventana, f"{nombre}/2")
+    _tecla(lz.entrada.campos[0], Qt.Key_Return)
+    cota = next(c for c in lz.b.cotas.values() if c.expresion == f"{nombre}/2")
+    assert lz.b.medir(cota) == pytest.approx(mide, abs=1e-6)
+
+
+@pytest.mark.parametrize("herramienta,clics", [("linea", 1), ("circulo", 1), ("espiral", 2)])
+def test_h9_un_nombre_que_no_existe_avisa_y_la_figura_sigue(ventana, herramienta, clics):
+    from PySide6.QtCore import Qt
+    lz = _dibujando(ventana, herramienta, clics)
+    avisos = []
+    lz.mensaje.connect(avisos.append)
+    lz.setFocus()
+    base._teclado(ventana, "noexiste")
+    caja = lz.entrada.campos[0]
+    _tecla(caja, Qt.Key_Return)
+    assert lz.entrada is not None and caja is lz.entrada.campos[0] and caja.styleSheet()
+    assert avisos and "\n" not in avisos[-1] and len(avisos[-1]) <= 60, avisos
+    assert len(lz.clics) == clics and not lz.b.curvas

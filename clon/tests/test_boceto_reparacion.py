@@ -1559,8 +1559,11 @@ def test_h9_se_escribe_un_parametro_y_queda_como_cota(ventana, escrito, mide):
 
 
 @pytest.mark.parametrize("letra,queda", [("r", "rectangulo"), ("c", "circulo"), ("t", "recortar")])
-def test_h9_los_atajos_del_boceto_siguen_cambiando_de_herramienta(ventana, letra, queda):
+def test_h9_los_atajos_del_boceto_cambian_de_herramienta_despues_de_esc(ventana, letra, queda):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
     lz = _dibujando(ventana, "linea", 1)
+    QTest.keyClick(lz, Qt.Key_Escape)                          # con la caja a la vista la letra es de la medida
     _teclado(ventana, letra)
     _sigue_dibujando(ventana, lz, queda)
 
