@@ -954,7 +954,7 @@ def _empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=
                 mf.Add(r, e)
             elif tipo == "cuerda":
                 c = float(grupo.get("cuerda", 0))
-                phi = _angulo_entre_caras(forma, e)
+                phi = _angulo_entre_caras(forma, e, vecinas)
                 if c <= 0 or phi < 1e-6:
                     raise geo.ErrorGeometria("⚠ Cuerda positiva y arista no tangente")
                 r = c / (2 * math.sin(phi / 2))

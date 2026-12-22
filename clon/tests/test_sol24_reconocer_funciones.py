@@ -283,3 +283,28 @@ def test_una_revolucion_parcial_no_se_rehace_y_dice_por_que(tmp_path):
     r = api.llamar(s, "rebuild_features", {"types": ["revolve"]})
     assert r["ok"] and not r["result"]["rebuilt"]
     assert "360" in r["result"]["not_rebuilt"][0]["reason"]
+
+
+def test_b1804_reconocer_arma_el_mapa_de_vecinas_una_vez_y_no_por_arista(monkeypatch):
+    from omnicad.nucleo import solidos_modificar as sm
+    s = api.Sesion()
+    assert api.llamar(s, "create_box", {"length": 40, "width": 40, "height": 20})["ok"]
+    assert api.llamar(s, "fillet", {"edges": "|Z", "radius": 4})["ok"]
+    assert api.llamar(s, "chamfer", {"edges": "<Z", "distance": 1.5})["ok"]
+    llamadas, original = [], sm._ancestros
+    monkeypatch.setattr(sm, "_ancestros", lambda *a: llamadas.append(a) or original(*a))
+    r = rf.reconocer_funciones(_cuerpo(s).forma, LOCALES)
+    assert r["features"] and len(llamadas) == 3          # agujeros, empalmes y chaflanes: uno cada uno
+
+
+def test_b1804_un_intento_deshecho_no_vuelve_a_reconocer_el_cuerpo(monkeypatch):
+    from omnicad.api import herramientas_reconocer as hr
+    s = api.Sesion()
+    assert api.llamar(s, "create_box", {"length": 40, "width": 40, "height": 20, "name": "Caja"})["ok"]
+    for x in (-10, 10):                                   # dos huecos cerrados: ninguno se puede rehacer
+        assert api.llamar(s, "create_cylinder", {"height": 6, "radius": 3, "x": x, "z": 7, "operation": "cut",
+                                                 "target": "Caja"})["ok"]
+    llamadas, original = [], hr._reconocer
+    monkeypatch.setattr(hr, "_reconocer", lambda *a: llamadas.append(a) or original(*a))
+    r = api.llamar(s, "rebuild_features", {"types": ["hole"]})["result"]
+    assert r["rebuilt"] == [] and len(r["not_rebuilt"]) == 2 and len(llamadas) == 1

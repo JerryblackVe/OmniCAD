@@ -174,7 +174,7 @@ def _empalmes(forma, caras):
         tangentes = 0
         for e in sm._aristas(cara):
             try:
-                if len(sm._padres(vecinas, e)) == 2 and sm._angulo_entre_caras(forma, e) < TOL_TANGENTE:
+                if len(sm._padres(vecinas, e)) == 2 and sm._angulo_entre_caras(forma, e, vecinas) < TOL_TANGENTE:
                     tangentes += 1
             except geo.ErrorGeometria:
                 continue
@@ -207,7 +207,7 @@ def _chaflanes(forma, caras):
             if len(otros) != 1 or _superficie(otros[0]).GetType() != GeomAbs_Plane or largo < 1e-9:
                 continue
             try:
-                quiebre = math.degrees(sm._angulo_entre_caras(forma, e))
+                quiebre = math.degrees(sm._angulo_entre_caras(forma, e, vecinas))
             except geo.ErrorGeometria:
                 continue
             if 20 <= quiebre <= 70:
@@ -248,7 +248,7 @@ def _cadenas(forma, caras, chaflanes, vecinas):
                     if j in vistos or not (j in planos or _superficie(g).GetType() == GeomAbs_Cone):
                         continue
                     try:
-                        if sm._angulo_entre_caras(forma, e) < TOL_TANGENTE:
+                        if sm._angulo_entre_caras(forma, e, vecinas) < TOL_TANGENTE:
                             pila.append(j)
                     except geo.ErrorGeometria:
                         continue

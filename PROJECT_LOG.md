@@ -2,6 +2,7 @@
 - **2026-12-22 · Boceto H4/H132.** La API edita el boceto sobre la geometría resuelta. `test_boceto_rep_api.py`.
 - **2026-12-22 · Boceto P1.** H21, H22, H126, H26, H27, H43 y H9: el editor no se traba ni pierde lo escrito. `test_boceto_rep_pantalla.py`.
 - **2026-12-22 · Boceto C1.** H20, H32 a H35 en restricciones/; 1534 resultados de boceto sin cambios (informado por la sesión). `test_boceto_rep_calculo.py`.
+- **2026-12-22 · SOLIDO-11 (B-1804).** Reconocer funciones rearmaba el mapa arista→caras por cada arista y repetía tras un intento deshecho. Receta del cazador 403→76 s. `test_sol24_reconocer_funciones.py::test_b1804_*`.
 - **2026-12-22 · Boceto H8/H9.** La cota de ancho de la ranura de arco va en la tapa; con una figura a medias las letras van a la medida. `test_boceto_reparacion.py::test_h8_*` y `test_h9_*`; ruff OK.
 - **2026-12-22 · Traspaso SOLIDO-10 a 12.** `item/SOLIDO-10` cerrado (B-986, B-989). Faltan SOLIDO-11 (B-1804) y SOLIDO-12 (B-1803, caso en `corpus_caza`). Arial: core fonts + cabextract en scratchpad, `OMNICAD_FUENTES`. Rojos previos: B-1673, B-1810, B-1860.
 - **2026-12-22 · SOLIDO-10.** B-986: booleanas de la banda con fuzzy 1e-5 (extremo a 5e-7 mm de la pared). B-989: `sin_perder_validez` y tolerancias de la huella en 1e-12. `test_b986_aleta.py`, `test_b503_arroba.py` (Arial 2.82 de core fonts en scratchpad). Alta P-581.

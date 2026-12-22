@@ -187,6 +187,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Reconocer funciones › rehacer:** en piezas con miles de caras (por ejemplo una Voronoi) termina mucho antes: en una de 2.400 caras, de 403 a 76 segundos.
 - **Ranura de arco:** el ancho que escribís es el que sale, también con anchos grandes; si no entra, el aviso dice el máximo.
 - **Medidas al dibujar:** podés escribir nombres de parámetros; una letra ya no te saca del boceto. Con la caja a la vista, todas las letras van a la caja; para cambiar de herramienta, primero Esc.
 - **Cajas de medida:** ya no traban la herramienta ni pierden lo escrito al hacer clic afuera.
