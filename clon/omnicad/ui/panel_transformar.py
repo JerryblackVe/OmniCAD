@@ -9,12 +9,13 @@ from PySide6.QtWidgets import QCheckBox
 
 from .formulario import poner_estado
 from .iconos import icono
-from .panel_patron import PanelPatron
+from .panel_patron import PanelPatron, estilo_mal
 from .transformar_boceto import DEFECTO
 
 TITULOS = {"escala": "ESCALA", "mover": "MOVER/COPIAR"}
 ICONOS = {"escala": "escala_boceto", "mover": "mover"}
-ESTILO_MAL = "border: 1px solid #d9534f;"
+AYUDAS = {"escala": "Agranda o achica lo elegido desde un punto. 2 es el doble; 0,5, la mitad.",
+          "mover": "Mueve o gira lo elegido. «Crear copia» deja también el original."}
 
 
 class PanelTransformar(PanelPatron):
@@ -66,6 +67,7 @@ class PanelTransformar(PanelPatron):
 
     def configurar(self, tipo, editando=False):
         """Muestra las filas de la herramienta `tipo`."""
+        self._poner_ayuda(tipo, AYUDAS[tipo])
         self.tipo = tipo
         self.titulo.setText(TITULOS[tipo])
         self.icono.setPixmap(icono(ICONOS[tipo]).pixmap(18, 18))
@@ -83,7 +85,7 @@ class PanelTransformar(PanelPatron):
                 fila.boton.setText(e["etiquetas"][clave])
         self.poner(e["campos"])
         for clave, c in self.campos.items():
-            c.setStyleSheet(ESTILO_MAL if clave in e["malos"] else "")
+            c.setStyleSheet(estilo_mal() if clave in e["malos"] else "")
         self._revisar_mas(e)
         antes = self.size()
         self.boton_ok.setEnabled(e["valido"])
