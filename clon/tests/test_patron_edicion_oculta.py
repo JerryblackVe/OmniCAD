@@ -51,6 +51,8 @@ def test_las_copias_viejas_se_ocultan_mientras_dura_el_panel_y_vuelven_al_cancel
     original_dibujo = lz._dibujar_polilinea
     lz._dibujar_polilinea = lambda p, pts, *a, **k: (dibujadas.append(max(q[0] for q in pts)),
                                                      original_dibujo(p, pts, *a, **k))[1]
+    trazar = lz._poli_rala                                                  # las curvas guardadas salen por acá (H55)
+    lz._poli_rala = lambda pts: (dibujadas.append(max(q[0] for q in pts)), trazar(pts))[1]
     lz.grab()
     assert any(abs(x - 22) < 0.1 for x in dibujadas)                         # el original se dibuja
     assert not any(abs(x - 62) < 0.1 for x in dibujadas)                     # la copia vieja de x = 60 ya no
