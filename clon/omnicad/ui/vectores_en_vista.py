@@ -25,9 +25,22 @@ class LienzoVectorial(Lienzo):
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.valores_parametros = lambda: v.doc.parametros.valores()
         self.mensaje.connect(v.mensaje)
-        self.objetos.panel = PanelObjetos(self.objetos, v.area)
+        self.objetos.armar_panel = self._armar_panel     # B-970: armarlo al abrir el archivo trababa la ventana (uno por boceto)
         self.cargar(br)
         self.hide()
+
+    def _armar_panel(self):
+        """El panel de objetos se arma al elegir el primero (ver `ControlObjetos.notificar`), no al abrir el archivo."""
+        panel = PanelObjetos(self.objetos, self.gestor.v.area)
+        if self.gestor.activo is self:
+            self.gestor.v.area.panel_objetos = panel
+
+    def quitar_panel(self, borrar=False):
+        panel = self.objetos.panel
+        if panel is not None:
+            panel.hide()
+            if borrar:
+                panel.deleteLater()
 
     def cargar(self, br):
         if self.br is br:
@@ -157,8 +170,7 @@ class VectoresEnVista(QObject):
             self.activo = None
             for lz in [*self.capas.values(), *self.dormidas.values()]:
                 lz.hide()
-                lz.objetos.panel.hide()
-                lz.objetos.panel.deleteLater()
+                lz.quitar_panel(borrar=True)
                 lz.deleteLater()
             self.capas.clear()
             self.dormidas.clear()
@@ -171,13 +183,13 @@ class VectoresEnVista(QObject):
                 if self.activo is lz:
                     self.activo = None
                     self.v.area.panel_objetos = None
-                lz.objetos.panel.hide()
+                lz.quitar_panel()
                 lz.hide()
                 # B-440: al salir de editar el boceto se rearmaba con otro solver y su panel (~70 ms por texto)
                 self.dormidas[k] = lz
         for k in [k for k in self.dormidas if k not in con_boceto]:     # se borró el paso
             lz = self.dormidas.pop(k)
-            lz.objetos.panel.deleteLater()
+            lz.quitar_panel(borrar=True)
             lz.deleteLater()
         if self.disponible():
             for k, br in vivos.items():
@@ -188,7 +200,8 @@ class VectoresEnVista(QObject):
             mostrar = self.disponible() and lz is self.activo
             lz.setGeometry(self.v.visor.geometry())
             lz.setVisible(mostrar)
-            lz.objetos.panel.setVisible(mostrar and bool(lz.objetos.seleccion()))     # B-734: sin selección no queda un panel vacío
+            if lz.objetos.panel is not None:
+                lz.objetos.panel.setVisible(mostrar and bool(lz.objetos.seleccion()))     # B-734: sin selección no queda un panel vacío
             if mostrar:
                 lz.raise_()
                 lz.objetos.notificar()
@@ -216,7 +229,7 @@ class VectoresEnVista(QObject):
             if self.activo is not None:
                 self.activo.objetos.cancelar()
                 self.activo.hide()
-                self.activo.objetos.panel.hide()
+                self.activo.quitar_panel()
             self.activo = lz
             self.v.area.panel_objetos = lz.objetos.panel
             self.v._seleccionar([])
