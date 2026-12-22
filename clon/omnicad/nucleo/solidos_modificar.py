@@ -345,7 +345,7 @@ def _analisis(forma, tol_ang):
     try:
         return BRepOffset_Analyse(forma, math.radians(tol_ang))
     except Exception as e:  # noqa: BLE001 — OCC corta en inglés con una curva sin dirección en la punta (B-1861)
-        raise geo.ErrorGeometria("Una curva del cuerpo no tiene dirección en su punta: redibujala y repetí.") from e
+        raise geo.ErrorGeometria("Curva sin dirección en la punta: redibujala.") from e
 
 
 def _tipos_arista(analisis, arista):

@@ -1069,16 +1069,14 @@ def copiar_cuerpos(op, estado, trsfs, ctx):
     """Copias de los cuerpos de `op.p["cuerpos"]` con cada gp_Trsf de `trsfs`: cuerpos nuevos (heredan aspecto,
     material y nombre, con « (copia)») o, con `combinar`, unidas al original. Con `ligeras` las copias son instancias
     (`solidos_crear.instanciar`: comparten la geometría del original); al combinar se unen de verdad."""
-    from OCP.gp import gp_Pnt
     copiar = _sc().instanciar if op.p.get("ligeras") and not op.p["combinar"] else _sc().aplicar
     nombrar, k = estado.nombres_de_copia(), None
     for cid in op.p["cuerpos"]:
         c = estado.cuerpo(cid)
         copias = [copiar(c.forma, t) for t in trsfs]
-        centro = gp_Pnt(*map(float, geo.centro_directo(c.forma)))
         # el centro transformado es gratis: la comparación entera solo si la copia no se corrió (5000 copias)
-        if any(centro.Distance(centro.Transformed(t)) < 1e-6 and _coincide(c.forma, copia)
-               for t, copia in zip(trsfs, copias, strict=True)):
+        if any(quieto and _coincide(c.forma, copia)
+               for quieto, copia in zip(geo.centro_quieto(c.forma, trsfs), copias, strict=True)):
             ctx.aviso(f"Hay copias de «{c.nombre}» encimadas con el original: cambiá el eje, el ángulo o la cantidad.")
         if copiar is _sc().aplicar and not op.p["combinar"]:
             for copia, t in zip(copias, trsfs, strict=True):

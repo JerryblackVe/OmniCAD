@@ -2027,6 +2027,12 @@ def centro_directo(forma):
     return (c.X(), c.Y(), c.Z())
 
 
+def centro_quieto(forma, trsfs):
+    """Por cada gp_Trsf, si deja el centro de `forma` en su lugar (la copia puede quedar encimada)."""
+    c = gp_Pnt(*centro_directo(forma))
+    return [c.Distance(c.Transformed(t)) < 1e-6 for t in trsfs]
+
+
 # forma → (hijos, caja). La caja exacta de un cuerpo de 400 caras cuesta ~50 ms y la ventana la pedía 10 a 16 veces
 # al aceptar un comando (P-121). La clave incluye la ubicación; `hijos` detecta un compuesto al que se le agregó algo.
 _CAJAS, _TOPE_CAJAS = {}, 16      # chico: cada entrada retiene una forma vieja con su malla (memoria de la PC)
