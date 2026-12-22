@@ -3,11 +3,15 @@
 
 Los números H son los de `docs/auditorias/reparacion_boceto_2026-12.md`."""
 import math
+import random
+import time
+from unittest.mock import patch
 
 import pytest
 
 from omnicad import api
-from omnicad.restricciones import Boceto, resolver
+from omnicad.restricciones import Boceto, auto_restringir, boceto3d, objetos, resolver, solver
+from omnicad.restricciones.solver import grados_de_libertad, restricciones_redundantes
 from omnicad.restricciones.boceto import ErrorBoceto, Linea, Texto, intersecciones
 
 
@@ -442,3 +446,126 @@ def test_h40_recortar_un_rasante():
     largos = sorted(math.dist(*b._extremos_linea(k)) for k, c in b.curvas.items() if isinstance(c, Linea))
     assert len(largos) == 2
     assert sum(largos) == pytest.approx(200 - 2 * math.sqrt(1000 ** 2 - 999.7 ** 2), abs=1e-6)
+
+
+# ------------------------------------------------------------ C3: importar un mapa no es cuadrático
+def test_c3_puntos_de_conserva_el_orden_y_no_repite():
+    b = Boceto()
+    a, c, d, suelto = (b.agregar_punto(*q) for q in [(0, 0), (1, 0), (1, 1), (5, 5)])
+    l1, l2 = b.agregar_linea(c, d), b.agregar_linea(a, c)
+    assert b.puntos_de([l1, suelto, 999, l2, d]) == [c, d, suelto, a]
+
+
+def test_c3_puntos_de_con_muchos_puntos():
+    b = Boceto()
+    ids = [b.agregar_punto(i, 0) for i in range(60000)]
+    t = time.process_time()
+    assert b.puntos_de(ids) == ids
+    assert time.process_time() - t < 2.0          # con la lista eran más de 10 s
+
+
+def test_c3_agrupar_muchos_trazos():
+    """Cada `crear` volvía a juntar todo lo ya agrupado: 200 objetos sobre 60.000 trazos tardaban lo que 200 pasadas."""
+    b = Boceto()
+    lineas = [b.agregar_linea((i, 0), (i, 1)) for i in range(60200)]
+    objetos.crear(b, lineas[:60000])
+    t = time.process_time()
+    for _ in range(20):
+        {i for o in b.objetos.values() for i in o["entidades"]}
+    pasada = (time.process_time() - t) / 20      # se mide contra la máquina en la que corre, cargada o no
+    t = time.process_time()
+    nuevos = [objetos.crear(b, [i]) for i in lineas[60000:]]
+    assert time.process_time() - t < 40 * pasada
+    for ocupada in (lineas[5], lineas[-1]):
+        with pytest.raises(ErrorBoceto, match="ya pertenecen"):
+            objetos.crear(b, [ocupada])
+    grupo = objetos.crear(b, nuevos[-2:])
+    with pytest.raises(ErrorBoceto, match="ya pertenecen"):
+        objetos.crear(b, nuevos[-1:])
+    objetos.desagrupar(b, grupo)                 # lo que se suelta se puede volver a agrupar
+    objetos.crear(b, nuevos[-2:])
+
+
+# ------------------------------------------------------------ C3: gemelo de H19, cambiar los puntos de una spline con Simetría
+@pytest.mark.parametrize("modo, cerrada, operacion", [
+    ("ajuste", False, lambda b, s: b.insertar_punto_spline(s, (7, 3))),
+    ("control", False, lambda b, s: b.insertar_punto_spline(s, (7, 3))),
+    ("ajuste", False, lambda b, s: b.cerrar_spline(s, True)),
+    ("ajuste", True, lambda b, s: b.cerrar_spline(s, False)),           # antes borraba la Simetría sin avisar
+    ("control", False, lambda b, s: b.cambiar_grado_spline(s, 5)),
+])
+def test_c3_spline_con_simetria_avisa_sin_tocar_nada(modo, cerrada, operacion):
+    b = Boceto()
+    eje = b.agregar_linea((0, -20), (0, 20), construccion=True)
+    pts = [(2, 0), (5, 4), (9, 1), (12, 5), (8, 9), (5, 10)]
+    a, gemela = (b.agregar_spline([b.agregar_punto(signo * x, y) for x, y in pts], modo=modo, grado=3, cerrada=cerrada)
+                 for signo in (1, -1))
+    b.agregar_restriccion("simetrica", [a, gemela, eje])
+    antes = b.a_dict()
+    for sid in (a, gemela):
+        with pytest.raises(ErrorBoceto, match="Quitá la Simetría"):
+            operacion(b, sid)
+    assert b.a_dict() == antes
+
+
+# ------------------------------------------------------------ H41: Restringir automáticamente no iguala medidas distintas
+@pytest.mark.parametrize("otra, iguala", [(100.05, False), (100.002, False), (100.0004, True), (100.0, True)])
+def test_h41_igual_usa_la_tolerancia_en_mm(otra, iguala):
+    b = Boceto()
+    largos = [b.agregar_linea((0, 0), (100, 0)), b.agregar_linea((0, 50), (otra, 50))]
+    radios = [b.agregar_circulo((0, 200), 100), b.agregar_circulo((500, 200), otra)]
+    hechas = [(s.tipo, set(s.entidades)) for s in auto_restringir(b, tipos=["igual"])]
+    assert (("igual", set(largos)) in hechas) == iguala
+    assert (("igual", set(radios)) in hechas) == iguala
+    resolver(b, {})
+    assert math.dist(*b._extremos_linea(largos[1])) == pytest.approx(100.0 if iguala else otra, abs=1e-3)
+
+
+# ------------------------------------------------------------ H37 y H38: grados de libertad en tamaños grandes y chicos
+@pytest.mark.parametrize("largo, lineas", [(1, 3), (1000, 3), (3000, 3), (100000, 3), (3000, 50)])
+def test_h37_una_paralela_repetida_no_quita_libertad(largo, lineas):
+    b = Boceto()
+    u = (math.cos(.3), math.sin(.3))
+    ls = [b.agregar_linea((0, i * 1.07 * largo), ((1 + i % 3 / 4) * largo * u[0], (i * 1.07 + (1 + i % 3 / 4) * u[1]) * largo))
+          for i in range(lineas)]
+    for a, c in [*zip(ls, ls[1:], strict=False), (ls[0], ls[-1])]:
+        b.agregar_restriccion("paralela", [a, c])
+    assert grados_de_libertad(b) == resolver(b, {}).gdl == 4 * lineas - (lineas - 1)      # la última sobra
+    assert len(restricciones_redundantes(b)) == 1
+
+
+@pytest.mark.parametrize("lado", [0.05, 100, 5000])
+def test_h37_un_rectangulo_chico_o_grande_tiene_cinco(lado):
+    b = Boceto()
+    c, s = math.cos(.4), math.sin(.4)
+    p = [b.agregar_punto(x * c - y * s, x * s + y * c)
+         for x, y in ((0, 0), (lado, 0), (lado, lado / 2), (0, lado / 2))]
+    ls = [b.agregar_linea(p[i], p[(i + 1) % 4]) for i in range(4)]
+    for tipo, a, o in (("paralela", 0, 2), ("paralela", 1, 3), ("perpendicular", 0, 1), ("perpendicular", 2, 3)):
+        b.agregar_restriccion(tipo, [ls[a], ls[o]])
+    assert grados_de_libertad(b) == resolver(b, {}).gdl == 5      # posición (2), giro y los dos lados
+
+
+@pytest.mark.parametrize("largo", [1, 100, 3000, 100000])
+def test_h38_punto_sobre_linea_3d(largo):
+    r = random.Random(1)
+    for _ in range(12):
+        b = Boceto()
+        u = [r.uniform(-1, 1) * largo for _ in range(3)]
+        linea = boceto3d.agregar_linea(b, (0, 0, 0), u)
+        punto = boceto3d.agregar_punto(b, tuple(.3 * x + r.uniform(-1, 1) * largo / 100 for x in u), unir=False)
+        boceto3d.agregar_restriccion(b, "coincidente", [punto, linea])
+        assert boceto3d.resolver(b, {}).gdl == 7
+
+
+# ------------------------------------------------------------ H56: el jacobiano no evalúa dos veces los términos en x
+def test_h56_el_jacobiano_no_repite_los_residuos():
+    b = Boceto()
+    linea = b.agregar_linea((0, 0), (10, 1))
+    b.agregar_restriccion("horizontal", [linea])
+    b.agregar_cota("distancia", [linea], "10")
+    sis = solver._Sistema(b, {k: 10.0 for k in b.cotas})
+    sis._cinta = None                                     # la cinta de Rust va por otro camino
+    with patch.object(sis, "residuos", wraps=sis.residuos) as residuos:
+        solver._jacobiano(sis, sis.x0)
+    assert residuos.call_count == 0

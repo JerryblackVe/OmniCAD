@@ -1465,10 +1465,9 @@ def _jacobiano(sis, x, h=1e-7):
         for j, (a, z) in tramos.items():
             x[j] = min(max(x[j], a), z)
             hj = pasos[j]
-            if x[j] + hj > z:
-                pasos[j] = -min(hj, x[j] - a) if x[j] - a > z - x[j] else z - x[j]
-    patron, inicio, lee = _patron(sis, x)
-    f0 = sis.residuos(x)
+            if not a <= x[j] + hj <= z:
+                pasos[j] = -hj if a <= x[j] - hj <= z else (z - x[j] if z - x[j] >= x[j] - a else a - x[j])
+    patron, inicio, lee, f0 = _patron(sis, x)
     J = np.zeros(patron.shape)
     clave = (patron.shape, patron.tobytes())
     if getattr(sis, "_coloreo", (None,))[0] != clave:     # P-184: el patrón casi nunca cambia entre iteraciones
@@ -1492,10 +1491,20 @@ def _jacobiano(sis, x, h=1e-7):
     return J
 
 
+def _jacobiano_rango(sis, x):
+    """Jacobiano para contar el rango (grados de libertad), no para resolver: diferencias centradas. Las de un solo lado
+    con paso 1e-7 dejaban más de 1e-6 de error en líneas de metros (redondeo) y en piezas de centésimas (curvatura), y
+    una restricción repetida contaba como nueva (H37). Donde adelante y atrás no coinciden (un quiebre: distancia 0,
+    valor absoluto) queda la de adelante, como antes."""
+    h = 1e-5 * max(1.0, float(np.ptp(x)) / 1e4) if len(x) else 1e-5
+    adelante, atras = _jacobiano(sis, x, h), _jacobiano(sis, x, -h)
+    return np.where(np.abs(adelante - atras) < 2e-2, (adelante + atras) / 2, adelante)
+
+
 def _patron(sis, x):
     """(matriz booleana filas de residuos × incógnitas: qué incógnitas lee cada término al evaluarlo en x; primera fila
-    de cada término; matriz término × incógnitas). Todo término lee x solo con `x[i]`, así que basta una evaluación
-    con un lector que anota los índices."""
+    de cada término; matriz término × incógnitas; residuos en x). Todo término lee x solo con `x[i]`, así que basta una
+    evaluación con un lector que anota los índices, y sus valores son los residuos (no se evalúa otra vez: H56)."""
     leidos = set()
 
     class _Lector:
@@ -1506,10 +1515,12 @@ def _patron(sis, x):
         def __len__(self):
             return len(x)
 
-    lector, filas, inicio, lee = _Lector(), [], [], []
+    lector, filas, inicio, lee, valores = _Lector(), [], [], [], []
     for f in sis.terminos:
         leidos.clear()
-        k = len(f(lector))
+        r = f(lector)
+        valores.extend(r)
+        k = len(r)
         inicio.append(len(filas))
         lee.append(tuple(leidos))
         propias, mias = getattr(f, "propias", None), [tuple(leidos)] * k
@@ -1529,7 +1540,7 @@ def _patron(sis, x):
     por_termino = np.zeros((len(lee), len(x)), dtype=bool)
     for t, cols in enumerate(lee):
         por_termino[t, list(cols)] = True
-    return patron, inicio, por_termino
+    return patron, inicio, por_termino, np.array(valores, dtype=float)
 
 
 def _colorear(patron):
@@ -2260,7 +2271,7 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
         x = _preferir_traslacion(sis, x)
         x = _trasladar_arcos_concentricos(sis, x)
         err = float(np.max(np.abs(sis.residuos(x)), initial=0.0))
-    J = _jacobiano(sis, x)
+    J = _jacobiano_rango(sis, x)
     with un_hilo():     # P-201: con la máquina cargada, los hilos de OpenBLAS duplicaban el tiempo de estas cuentas
         rango = int(np.linalg.matrix_rank(J, tol=1e-6)) if J.size else 0
     return x, err, J, rango
@@ -2487,7 +2498,7 @@ def grados_de_libertad(boceto, valores_cotas=None, previo=None):
         if not sis.terminos:
             gdl += len(sis.x0)
             continue
-        J = _jacobiano(sis, sis.x0)
+        J = _jacobiano_rango(sis, sis.x0)
         with un_hilo():     # P-201
             gdl += len(sis.x0) - int(np.linalg.matrix_rank(J, tol=1e-6))
     return gdl
@@ -2507,7 +2518,7 @@ class _GradosAuto:
         n = len(self.sis.x0)
         self.base = np.empty((n, n))
         self.rango = 0
-        J = _jacobiano(self.sis, self.sis.x0)
+        J = _jacobiano_rango(self.sis, self.sis.x0)
         if J.size:
             _, s, vt = np.linalg.svd(J, full_matrices=False)
             self.rango = int(np.count_nonzero(s > 1e-6))
@@ -2544,7 +2555,7 @@ class _GradosAuto:
             for pid in local.idx_p:
                 columnas.extend(self.sis.idx_p[pid])
             columnas.extend(self.sis.idx_r[cid] for cid in local.idx_r)
-            J = _jacobiano(local, local.x0)
+            J = _jacobiano_rango(local, local.x0)
             if J.shape[1] > local.n_base:
                 # Contactos con parámetro auxiliar (B-564, B-650): se elimina proyectando las filas sobre lo que el
                 # parámetro no puede absorber. shortcut: un parámetro clavado en el borde (columna nula) no suma su

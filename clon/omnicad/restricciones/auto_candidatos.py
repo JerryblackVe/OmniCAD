@@ -277,7 +277,7 @@ def iguales(b, tol_angulo, tol_distancia, tipos):
         vistos = []
         for k in items:
             m = medida(k)
-            base = next((g for g in vistos if abs(g[1] - m) < tol_distancia * max(1.0, m)), None)
+            base = next((g for g in vistos if abs(g[1] - m) < tol_distancia), None)     # H41: en mm, como dice el diálogo
             if base is None:
                 vistos.append((k, m))
             else:
