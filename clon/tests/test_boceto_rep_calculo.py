@@ -373,3 +373,20 @@ def test_h19_por_la_api():
     c = pedir("draw_spline", points=[[-5, 0], [-10, 8], [-18, 10]])
     pedir("add_constraint", sketch="Boceto1", type="symmetry", entities=[a["entities"][0]["id"], c["entities"][0]["id"], eje])
     pedir("edit_sketch_spline", sketch="Boceto1", entity=a["entities"][0]["id"], action="activate_handle", point=a["points"][1])
+
+
+# ------------------------------------------------------------ H39: Alargar llega a las curvas grandes o lejanas
+@pytest.mark.parametrize("lejos", ["circulo", "arco", "elipse", "spline"])
+def test_h39_alargar_llega_a_una_curva_grande(lejos):
+    b = Boceto()
+    linea = b.agregar_linea((0, 0), (10, 0))
+    if lejos == "circulo":
+        b.agregar_circulo((0, 0), 5000)
+    elif lejos == "arco":
+        b.agregar_arco_centro((0, 0), (0, -5000), (0, 5000))
+    elif lejos == "elipse":
+        b.agregar_elipse((0, 0), (5000, 0), 100)
+    else:       # sus puntos de control quedan lejos de los puntos del resto
+        b.agregar_spline([(5000, -100), (5000, 0), (5000, 100)])
+    b.alargar(linea, (10, 0))
+    assert b.coords(b.curvas[linea].p2) == pytest.approx((5000, 0), abs=1e-6)

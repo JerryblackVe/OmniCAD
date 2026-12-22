@@ -362,8 +362,10 @@ class _Cortes:
         extremo = fin if lado_fin else ini
         if extremo in self.puntos_fijos():      # Fusion: lo fijo se suelta antes de editarlo (B-237)
             raise ErrorBoceto("Extremo fijo: quitá «Fijo» para alargar.")
-        xs = [p.x for p in self.puntos.values()]
-        ys = [p.y for p in self.puntos.values()]
+        cajas = [caja_primitiva(q) for k, o in self.curvas.items() if not isinstance(o, Texto)
+                 for q in self.primitivas(k)]          # H39: un círculo grande no tiene puntos en su borde
+        xs = [p.x for p in self.puntos.values()] + [v for k in cajas for v in (k[0], k[2])]
+        ys = [p.y for p in self.puntos.values()] + [v for k in cajas for v in (k[1], k[3])]
         grande = 10 * (max(xs) - min(xs) + max(ys) - min(ys)) + 1000
         if isinstance(c, Linea):
             a, b = self.coords(ini), self.coords(fin)
