@@ -113,18 +113,28 @@ def test_h32_por_la_api():
 
 # ------------------------------------------------------------ H33: empalme y chaflán entre líneas que no se tocan
 @pytest.mark.parametrize("operacion", ["empalme", "chaflan"])
-@pytest.mark.parametrize("x1, x2", [(8, 10), (12, 10)])      # la primera línea no llega a la esquina, o la pasa
-def test_h33_la_cota_de_largo_sigue_midiendo_lo_mismo(operacion, x1, x2):
+def test_h33_la_cota_de_largo_sigue_midiendo_lo_mismo(operacion):
     b = Boceto()
-    l1 = b.agregar_linea((0, 0), (x1, 0))
-    l2 = b.agregar_linea((x2, 2), (x2, 10))
-    cota = b.agregar_cota("distancia", [l1], str(x1))
-    getattr(b, operacion)(l1, l2, 1, pick1=(2, 0), pick2=(x2, 8))
-    assert b.medir_cota("distancia", b.cotas[cota].entidades) == pytest.approx(x1, abs=1e-9)
+    l1 = b.agregar_linea((0, 0), (8, 0))          # no llega a la esquina (10, 0)
+    l2 = b.agregar_linea((10, 2), (10, 10))
+    cota = b.agregar_cota("distancia", [l1], "8")
+    getattr(b, operacion)(l1, l2, 1, pick1=(2, 0), pick2=(10, 8))
+    assert b.medir_cota("distancia", b.cotas[cota].entidades) == pytest.approx(8, abs=1e-9)
     valores = {k: float(c.expresion) for k, c in b.cotas.items() if c.expresion.replace(".", "").isdigit()}
     antes = {p: b.coords(p) for p in b.puntos}
     assert resolver(b, valores).ok
     assert all(math.dist(antes[p], b.coords(p)) < 1e-6 for p in b.puntos)      # nada se tuerce al resolver
+
+
+@pytest.mark.parametrize("operacion", ["empalme", "chaflan"])
+def test_h33_si_la_linea_pasaba_la_esquina_la_cota_se_va_con_el_cabo(operacion):
+    b = Boceto()
+    l1 = b.agregar_linea((0, 0), (12, 0))
+    l2 = b.agregar_linea((10, -2), (10, 10))
+    cota = b.agregar_cota("distancia", [l1], "12")
+    getattr(b, operacion)(l1, l2, 1, pick1=(2, 0), pick2=(10, 8))
+    assert cota not in b.cotas
+    assert all(b.coords(p) != (12, 0) for p in b.puntos)
 
 
 def test_h33_con_las_lineas_tocandose_la_cota_va_a_la_esquina():

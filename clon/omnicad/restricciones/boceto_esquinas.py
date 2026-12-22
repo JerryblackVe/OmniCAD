@@ -67,11 +67,20 @@ class _Esquinas:
                 r.entidades = [punto, *self.curvas[lid].extremos()]
             elif r.tipo == "igual":
                 r.entidades = [p for lid in r.entidades for p in self.curvas[lid].extremos()]
-        # H33: una línea que no llegaba a la esquina (o la pasaba) sigue midiendo el lado entero: su punta vieja
-        # queda como punto sobre la línea, con las cotas y restricciones que tenía.
-        quedan = {lid: v for lid, v in ((l1, c1), (l2, c2))
-                  if c1 != c2 and math.dist(self.coords(v), X) > 1e-6
-                  and (self._punto_referenciado(v) or any(k.entidades == [lid] for k in cotas_largo))}
+        # H33: la cota de largo nunca pasa a medir otra cosa. Si la línea no llegaba a la esquina, su punta vieja
+        # queda como punto sobre la línea, con lo que tenía puesto; si la pasaba, el cabo se va (B-233) y la cota con él.
+        quedan = {}
+        for lid, cerca, lejos in ((l1, c1, f1), (l2, c2, f2)):
+            a, z = self.coords(cerca), self.coords(lejos)
+            if c1 == c2 or math.dist(a, X) <= 1e-6:
+                continue
+            suyas = [k for k in cotas_largo if k.entidades == [lid]]
+            if (X[0] - a[0]) * (a[0] - z[0]) + (X[1] - a[1]) * (a[1] - z[1]) < 0:
+                for k in suyas:
+                    del self.cotas[k.id]
+                    cotas_largo.remove(k)
+            elif suyas or self._punto_referenciado(cerca):
+                quedan[lid] = cerca
         for lid, cerca, nuevo in ((l1, c1, pt1), (l2, c2, pt2)):
             ln = self.curvas[lid]
             if ln.p1 == cerca:
