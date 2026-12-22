@@ -738,6 +738,8 @@ class _Sistema:
                 self._c(_RK, rad, (bandera, k, v))
             elif t == "desfase":
                 self.originales.add(e[0])
+                if tipos[1] == "elipse" and (e[0], e[1]) not in self._dvar:    # B-1686: la copia trae la cota sola
+                    self._desfase_libre(e[0], e[1], c.datos.get("lado"))
                 if (e[0], e[1]) in self._dvar:             # BOC-72: la restricción trae la distancia, la cota la fija
                     T.append(lambda x, j=self._dvar[e[0], e[1]], v=v: [x[j] - v])
                     self._fijos_rs.append(0.0)

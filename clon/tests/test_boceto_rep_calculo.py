@@ -726,3 +726,47 @@ def test_b1674_acotar_el_recorrido_no_estira_el_ancho_libre(caso):
     b.agregar_cota("radio", [ids[-1]], str(1.3 * b.radio(ids[-1])))
     _resolver_cotas(b)
     assert 2 * b.radio(ids[3]) == pytest.approx(20, abs=1)
+
+
+# ------------------------------------------------------------ B-1686: copiar una elipse con desfase como elipse
+def _c5_boceto():
+    s = api.Sesion()
+    _c5(s, "create_sketch", name="S", plane="XY")
+    return s
+
+
+def _c5(s, herramienta, **args):
+    r = api.llamar(s, herramienta, args)
+    assert r["ok"], r
+    return r
+
+
+def _c5_resuelto(s):
+    from omnicad.api.herramientas_boceto import boceto_resuelto, op_boceto
+    return boceto_resuelto(s, op_boceto(s, "S")).boceto
+
+
+def _c5_semiejes(b):
+    return {k: (math.dist(b.coords(c.centro), b.coords(c.mayor)), c.radio_menor)
+            for k, c in b.curvas.items() if c.tipo == "elipse"}
+
+
+@pytest.mark.parametrize("espejo", ["vertical", "horizontal", "none"])
+def test_b1686_copiar_una_elipse_con_desfase_elipse(espejo):
+    s = _c5_boceto()
+    _c5(s, "draw_ellipse", major_radius=20, minor_radius=10, center_x=30, center_y=5, angle=30)
+    madre = next(iter(_c5_semiejes(_c5_resuelto(s))))
+    _c5(s, "offset_sketch_curves", entity=madre, distance=3, ellipse_result="ellipse")
+    originales = set(_c5_resuelto(s).cotas)
+    _c5(s, "transform_sketch", mirror=espejo, copy=True, center_x=0, center_y=0, dx=100 if espejo == "none" else 0)
+    b = _c5_resuelto(s)
+    cota, = set(b.cotas) - originales
+    _c5(s, "edit_dimension", dimension=cota, value=7)
+    b = _c5_resuelto(s)
+    copia = b.cotas[cota].entidades
+    madre_c, hija_c = (b.curvas[i] for i in copia)
+    centro = {"vertical": (30, -5), "horizontal": (-30, 5), "none": (130, 5)}[espejo]
+    for c, (a, menor) in ((madre_c, (20, 10)), (hija_c, (27, 17))):
+        assert b.coords(c.centro) == pytest.approx(centro, abs=1e-6)
+        assert _c5_semiejes(b)[c.id] == pytest.approx((a, menor), abs=1e-6)
+    assert sorted(_c5_semiejes(b).values())[1:3] == [pytest.approx((20, 10), abs=1e-6), pytest.approx((23, 13), abs=1e-6)]
