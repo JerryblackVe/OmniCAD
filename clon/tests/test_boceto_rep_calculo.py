@@ -880,3 +880,19 @@ def test_h96_cortar_o_alargar_una_spline_se_lleva_sus_manijas(comando, punto):
     assert {k for k, c in b.curvas.items() if c.tipo == "linea"} == bordes
     assert set(b.puntos) == {p for c in b.curvas.values() for p in c.puntos()}
     assert resolver(b, {}).ok
+
+
+# ------------------------------------------------------------ H78: tope de isoparamétricas
+@pytest.mark.parametrize("pedido", [{"cantidad": 5_000_000}, {"distancia": 1e-7}])
+def test_h78_demasiadas_isoparametricas_se_rechazan_enseguida(pedido):
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+
+    from omnicad.nucleo import curvas3d
+    cara = TopoDS.Face(TopExp_Explorer(BRepPrimAPI_MakeBox(10, 10, 10).Shape(), TopAbs_FACE).Current())
+    inicio = time.perf_counter()
+    with pytest.raises(geo.ErrorGeometria, match="tope"):
+        curvas3d.isoparametricas(cara, (0, 5, 5), "u", "distributed", **pedido)
+    assert time.perf_counter() - inicio < 0.5
