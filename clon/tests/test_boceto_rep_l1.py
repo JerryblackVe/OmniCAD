@@ -120,6 +120,59 @@ def test_h71_al_cambiar_el_ancho_el_largo_total_queda(ventana, ancho):
     assert lz.b.medir(tapa) == pytest.approx(5.0, abs=1e-6) and total == pytest.approx(25.4, abs=1e-6)
 
 
+def _ranura_total_escrita(v):
+    lz = _boceto(v, "ranura_total")
+    _clic(lz, -20, 0)
+    lz.cursor = (20, 0)
+    _teclear(lz, "40")
+    _enter(lz)
+    lz.cursor = (0, 6)
+    _teclear(lz, "10")
+    _enter(lz)
+    lz.set_herramienta("seleccionar")
+    lz.encuadrar()
+    lz.grab()
+    (ancho,), (largo,) = _cotas(lz, "diametro"), _cotas(lz, "distancia")
+    return lz, ancho, largo
+
+
+def test_h71_el_doble_clic_muestra_la_cuenta(ventana):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    lz, ancho, largo = _ranura_total_escrita(ventana)
+    QTest.mouseDClick(lz, Qt.LeftButton, Qt.NoModifier, lz._zonas_cotas[largo.id].center().toPoint())
+    assert lz.entrada.campos[0].text() == f"(40) - {ancho.nombre}"
+    _enter(lz)
+    assert lz.b.medir(lz.b.cotas[largo.id]) == pytest.approx(30, abs=1e-6) and lz.resultado.ok
+
+
+@pytest.mark.parametrize("como", ["menu de la cota", "suprimir la tapa"])
+def test_h71_borrar_el_ancho_no_deja_rota_la_del_largo(ventana, como):
+    from PySide6.QtCore import Qt
+    lz, ancho, largo = _ranura_total_escrita(ventana)
+    if como == "menu de la cota":
+        next(a for a in lz._menu_cota(ancho.id).actions() if a.text() == "Borrar").trigger()
+    else:
+        lz.seleccion = list(ancho.entidades)
+        _tecla(lz, Qt.Key_Delete)
+    assert ancho.id not in lz.b.cotas
+    if largo.id in lz.b.cotas:
+        assert float(lz.b.cotas[largo.id].expresion) == pytest.approx(30, abs=1e-6)
+    lz.valores_cotas()                                       # ninguna expresión cita una cota que ya no está
+    assert lz.resultado.ok
+
+
+def test_h71_terminar_y_volver_a_abrir_conserva_la_cuenta(ventana):
+    _lz, ancho, largo = _ranura_total_escrita(ventana)
+    assert ventana.modo_boceto.terminar()
+    op = ventana.doc.operaciones[-1]
+    ventana.editar_operacion(op.id)
+    lz = ventana.modo_boceto.lienzo
+    (despues,) = _cotas(lz, "distancia")
+    assert despues.expresion == f"(40) - {ancho.nombre}" and lz.resultado.ok
+    assert lz.b.medir(despues) == pytest.approx(30, abs=1e-6)
+
+
 def test_h71_en_pulgadas_el_largo_total_queda(ventana):
     ventana.doc.fijar_unidades(longitud="in")
     try:
