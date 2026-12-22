@@ -824,7 +824,7 @@ class _AgarreTamano(QWidget):
 
     def paintEvent(self, _e):
         p = QPainter(self)
-        p.setPen(QPen(QColor(150, 150, 160), 1))
+        p.setPen(QPen(QColor(temas.color("texto_tenue")), 1))
         for k in (5, 9, 13):
             p.drawLine(0, 16 - k, k, 16)
 

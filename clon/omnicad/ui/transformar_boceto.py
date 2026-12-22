@@ -18,7 +18,7 @@ from PySide6.QtGui import QColor, QPen
 from ..restricciones import ErrorBoceto
 from ..restricciones.boceto import MEDIDA_MAXIMA
 from ..timeline.parametros import ANGULO, ESCALAR, LONGITUD, ErrorExpresion
-from . import formato
+from . import colores_boceto, formato
 from .asas_boceto import GestorAsas2D, asas_escala, asas_mover, centro_de, polilineas_de
 from .patron_boceto import _Mal
 
@@ -320,7 +320,7 @@ class ControlTransformar:
         l, r = self.l, self.calcular()
         if self.base is not None:
             q = l.a_px(*self.base)
-            p.setPen(QPen(QColor(255, 140, 0), 2))
+            p.setPen(QPen(QColor(colores_boceto.hex("transform_previa")), 2))
             p.drawEllipse(q, 7, 7)
             p.drawLine(QPointF(q.x() - 11, q.y()), QPointF(q.x() + 11, q.y()))
             p.drawLine(QPointF(q.x(), q.y() - 11), QPointF(q.x(), q.y() + 11))

@@ -11,7 +11,7 @@ from PySide6.QtCore import QEvent, QPoint, QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import (QAbstractButton, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QPushButton, QScrollArea, QToolButton, QVBoxLayout, QWidget)
 
-from . import formato
+from . import formato, temas
 from .campo_medida import CampoMedida
 from .comando import _FilaSeleccion
 from .formulario import ANCHOS, Seccion, armar_cabecera, armar_estado, poner_estado, recordar_en_experto
@@ -24,7 +24,13 @@ MODOS = (("extension", "Extensión", "La distancia es la total: de la primera a 
 DISTRIBUCIONES = (("completo", "Completa (360°)", "Reparte las copias en la vuelta entera."),
                   ("parcial", "Ángulo", "Reparte las copias en el ángulo total, la primera y la última en los extremos."),
                   ("simetrico", "Simétrica", "Como Ángulo, pero el original queda en el medio."))
-ESTILO_MAL = "border: 1px solid #d9534f;"
+# H61: lo que dice el «?» (la ayuda de la herramienta), por tipo de panel
+AYUDAS = {"rectangular": "Repite lo elegido en filas. Escribí cuántas copias y a qué distancia.",
+          "circular": "Repite lo elegido alrededor de un punto. Escribí cuántas copias."}
+
+
+def estilo_mal():
+    return f"border: 1px solid {temas.color('error')};"
 
 
 class _Campo(CampoMedida):
@@ -382,7 +388,7 @@ class PanelPatron(QFrame):
             self.campos[clave].setEnabled(not e["conteos"]["dir" + clave[-1]])
         self.campos["angulo_total"].setEnabled(e["campos"].get("distribucion") != "completo")
         for clave, c in self.campos.items():
-            c.setStyleSheet(ESTILO_MAL if clave in e["malos"] else "")
+            c.setStyleSheet(estilo_mal() if clave in e["malos"] else "")
         self._revisar_mas(e)
         antes = self.size()
         self.boton_ok.setEnabled(e["valido"])
