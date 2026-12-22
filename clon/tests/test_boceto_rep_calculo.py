@@ -961,3 +961,14 @@ def test_h102_partir_un_arco_no_agrega_restricciones_que_sobran(cortes, piezas):
     cota = b.agregar_cota("radio", [ids[0]], "12")
     assert resolver(b, {cota: 12.0}).ok
     assert [b.radio(k) for k in ids] == pytest.approx([12] * piezas, abs=1e-6)
+
+
+# ------------------------------------------------------------ H118: una elipse fija sigue por la vía Rust
+def test_h118_una_elipse_fija_no_pierde_la_via_rust():
+    if not hasattr(nativo.disponible(), "CintaBoceto"):
+        pytest.skip("sin el módulo de Rust")
+    b = Boceto()
+    elipse = b.agregar_elipse(b.agregar_punto(0, 0), b.agregar_punto(20, 0), 8)
+    b.agregar_restriccion("coincidente", [b.agregar_punto(0, 9), elipse])
+    b.agregar_restriccion("fijo", [elipse])
+    assert solver._Sistema(b, {})._cinta is not None
