@@ -6532,7 +6532,7 @@ Cualquier operación, receta, código y guía.
 | [`list_plugins`](#list_plugins) | no | Lista los plugins instalados o autorizados: si cargaron, el motivo si no cargaron, si viene de fábrica (`factory`), su versión, descripción e ícono propio (`icon`: formato y tamaño, null = genérico; también sin cargar), los plugins que necesita (`requires`) y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los plugins nativos (.omplugin) con sus tareas, permisos, licencias y si la persona los autorizó. |
 | [`design_plugins`](#design_plugins) | no | Los plugins que usa el diseño abierto con la versión con que se guardó, y cuáles faltan (sus pasos quedan congelados): `state` es active, error (no cargó), off (instalado, sin activar) o missing. |
 | [`get_plugin_overlays`](#get_plugin_overlays) | no | Lo que los plugins dejaron dibujado en la vista del documento abierto (Plugin.mostrar): cada capa con sus líneas, marcas, rellenos, medidas y rótulos en milímetros, fantasmas y siluetas (solo la cantidad de triángulos), mallas de campo (cantidades y rango) y lo dibujado en la pantalla («pantalla», en píxeles). |
-| [`ray_hit_bodies`](#ray_hit_bodies) | no | Dónde toca un rayo (origen y dirección en mm, como get_cursor_ray) el primer cuerpo del diseño: el punto, el cuerpo y la distancia; hit=false si no toca ninguno. |
+| [`ray_hit_bodies`](#ray_hit_bodies) | no | Dónde toca un rayo (origen y dirección en mm, como get_cursor_ray) el primer cuerpo del diseño: el punto, el cuerpo, la distancia y la normal de la cara tocada (SDK 1.85); hit=false si no toca ninguno. |
 | [`simplify_stroke`](#simplify_stroke) | no | Quita los puntos que sobran de un trazo (Douglas-Peucker): deja el primero, el último y los que se apartan más de la tolerancia de la recta entre sus vecinos. |
 | [`show_field_mesh`](#show_field_mesh) | sí | Dibuja sobre el modelo una malla de triángulos pintada con un campo escalar (tensiones, temperaturas…): un valor por vértice, color continuo de azul (mínimo) a rojo (máximo) y una leyenda con el rango. |
 | [`clear_plugin_overlays`](#clear_plugin_overlays) | sí | Borra los dibujos que los plugins dejaron en la vista (todos o los de uno). |
@@ -6727,7 +6727,7 @@ Lo que los plugins dejaron dibujado en la vista del documento abierto (Plugin.mo
 
 ### `ray_hit_bodies`
 
-Dónde toca un rayo (origen y dirección en mm, como get_cursor_ray) el primer cuerpo del diseño: el punto, el cuerpo y la distancia; hit=false si no toca ninguno. Es lo que hace sdk.rayo_contra_cuerpos en un plugin para apoyar un trazo del mouse sobre el cuerpo que hay bajo el cursor. No cambia el diseño.
+Dónde toca un rayo (origen y dirección en mm, como get_cursor_ray) el primer cuerpo del diseño: el punto, el cuerpo, la distancia y la normal de la cara tocada (SDK 1.85); hit=false si no toca ninguno. Es lo que hace sdk.rayo_contra_cuerpos en un plugin para apoyar un trazo del mouse sobre el cuerpo que hay bajo el cursor. No cambia el diseño.
 
 - Modifica el documento: no.
 - Parámetros:

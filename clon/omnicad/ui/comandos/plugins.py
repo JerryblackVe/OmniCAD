@@ -1,11 +1,12 @@
 """Adapta declaraciones del SDK a las tarjetas nativas, sin duplicar la geometría."""
+import re
 import os
 from contextlib import suppress
 from copy import deepcopy
 
 import numpy as np
 from PySide6.QtCore import QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QImage
+from PySide6.QtGui import QColor, QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
@@ -69,6 +70,8 @@ def _inicial_de_preferencia(preferencias, tipo_campo, extras, defecto):
     valor = preferencias[extras["inicial_de"]]
     if "opciones" in extras and valor not in extras["opciones"]:
         return defecto
+    if tipo_campo == "color" and not re.fullmatch("#[0-9A-Fa-f]{6}", valor):
+        return defecto
     if tipo_campo == "entero" and not extras.get("minimo", 0) <= valor <= extras.get("maximo", 100000):
         return defecto
     return valor
@@ -127,10 +130,11 @@ class _ComandoPlugin(Comando):
             defecto = self._defectos().get(clave)     # un «calculado» no es parámetro
             if "inicial_de" in extras and ctx.op is None:     # SDK 1.84: al crear arranca con la preferencia, al editar manda el paso
                 defecto = _inicial_de_preferencia(preferencias, tipo, extras, defecto)
-            kw = {"ayuda": extras.get("ayuda", ""), "avanzado": a_la_vista.get(paso, 0) >= CAMPOS_VISIBLES}
+            fijo = extras.get("a_la_vista", False)        # P-580: un campo condicional que no va a «Más opciones» ni ocupa cupo
+            kw = {"ayuda": extras.get("ayuda", ""), "avanzado": not fijo and a_la_vista.get(paso, 0) >= CAMPOS_VISIBLES}
             if extras.get("oculto"):      # P-527: vive en PARAMS y en `valores`, pero nunca se dibuja
                 kw["visible_si"] = lambda v: False
-            else:
+            elif not fijo:
                 a_la_vista[paso] = a_la_vista.get(paso, 0) + 1
             if "grupo" in extras:
                 kw["grupo"] = extras["grupo"]
@@ -155,7 +159,7 @@ class _ComandoPlugin(Comando):
             if tipo == "calculado":
                 campo = Info(clave, etiqueta, lambda v, ctx, f=extras["calcular"]: self._calculado(f, v, ctx), **kw)
             elif tipo == "color":
-                campo = Personalizado(clave, etiqueta, lambda p, c=clave, t=etiqueta: _color(p, c, t),
+                campo = Personalizado(clave, etiqueta, lambda p, c=clave, t=etiqueta, m=extras.get("muestras"): _color(p, c, t, m),
                                       defecto=defecto, **kw)
             elif tipo == "archivo":
                 campo = Personalizado(clave, etiqueta, lambda p, c=clave, e=extras: _archivo(p, c, e),
@@ -192,6 +196,8 @@ class _ComandoPlugin(Comando):
                 dibujos = {k: _icono_comando(f"{self.CLAVE}:{clave}:{k}", extras["iconos"][k]) for k in extras["opciones"]}
                 campo = Botones(clave, etiqueta, {k: (t, dibujos[k]) for k, t in extras["opciones"].items()}, defecto,
                                 lado=32, por_fila=extras.get("por_fila", 6), **kw)
+            elif tipo == "opciones" and "por_fila" in extras:      # P-580: botones con el nombre escrito
+                campo = Botones(clave, etiqueta, extras["opciones"], defecto, por_fila=extras["por_fila"], **kw)
             elif tipo == "opciones":
                 campo = Opciones(clave, etiqueta, extras["opciones"], defecto, **kw)
             else:
@@ -793,12 +799,41 @@ class _AccionPlugin(_ComandoPlugin):
             raise ErrorComando(_renglon(motivo)) from exc
 
 
-def _color(panel, clave, titulo):
+def _color(panel, clave, titulo, muestras=None):
     """La muestra de color de la app (sin códigos a la vista); guarda «#rrggbb»."""
     boton = BotonColor(QColor(panel.valores[clave]).getRgbF()[:3], titulo)
     boton.cambiado.connect(lambda rgb: panel._cambiar(clave, QColor.fromRgbF(*rgb).name()))
     boton.poner = lambda hexa: boton.set_color(QColor(hexa).getRgbF()[:3])
-    return boton
+    if not muestras:
+        return boton
+    fila = QWidget()                        # P-580: colores a un clic y, al final, el selector de siempre
+    caja = QGridLayout(fila)                # las muestras en un renglón y el selector abajo: entra en el panel
+    caja.setContentsMargins(0, 0, 0, 0)
+    botones = []
+
+    def marcar(elegido):
+        for boton_muestra, hexa in zip(botones, muestras, strict=True):
+            boton_muestra.setChecked(QColor(hexa) == QColor(elegido))
+
+    def elegir(hexa):
+        boton.poner(hexa)
+        panel._cambiar(clave, QColor(hexa).name())
+        marcar(hexa)
+
+    for i, hexa in enumerate(muestras):
+        muestra = QToolButton(objectName="opcion_texto", checkable=True, toolTip="Color", accessibleName="Color")
+        dibujo = QPixmap(16, 16)
+        dibujo.fill(QColor(hexa))
+        muestra.setIcon(QIcon(dibujo))
+        muestra.clicked.connect(lambda _=False, h=hexa: elegir(h))
+        botones.append(muestra)
+        caja.addWidget(muestra, 0, i)
+    boton.cambiado.connect(lambda rgb: marcar(QColor.fromRgbF(*rgb).name()))
+    caja.addWidget(boton, 1, 0, 1, len(muestras))
+    caja.setColumnStretch(len(muestras), 1)
+    marcar(panel.valores[clave])
+    fila.poner = lambda hexa: (boton.poner(hexa), marcar(hexa))
+    return fila
 
 
 def _archivo(panel, clave, extras):

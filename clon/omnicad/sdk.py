@@ -10,6 +10,7 @@ import numbers
 import os
 import re
 import sys
+import threading
 import time
 from collections import Counter
 from contextlib import contextmanager, suppress
@@ -33,7 +34,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, MallaDeCa
                         rayo_contra_cuerpos, silueta, simplificar_trazo)
 
 VERSION_API = 2
-VERSION_SDK = "1.84"
+VERSION_SDK = "1.85"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -71,9 +72,10 @@ _AMPLIAR = {"cadena": ("la cadena tangente", "chain", ("arista", "cara", "curva_
 _TOPE_MOTIVO = 80
 _EXTRAS = ("ayuda", "opciones", "minimo", "maximo", "opcional", "asa", "visible_si", "modo", "filtro", "decimales",
            "ampliar", "lista", "habilitado_si", "motivo", "calcular", "visor", "columnas", "filas", "iconos", "por_fila", "oculto", "paso",
+           "a_la_vista", "muestras",
            "grupo", "etiqueta_si", "grupo_hint", "etiqueta_arriba", "al_lado", "campos", "inicial_de")
 # SDK 1.84: tipo de campo → tipos de valor de una preferencia que puede darle su valor inicial
-_INICIAL_DE = {**dict.fromkeys(_TIPOS_EXPRESION, (int, float, str)), "entero": (int,), "casilla": (bool,), "texto": (str,),
+_INICIAL_DE = {**dict.fromkeys(_TIPOS_EXPRESION, (int, float, str)), "entero": (int,), "casilla": (bool,), "texto": (str,), "color": (str,),
                "opciones": (str,)}
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
 CAMPOS_VISIBLES = 5   # protocolo UX: el resto va a «Más opciones»
@@ -487,7 +489,8 @@ CAPACIDADES = {
     "color_libre_en_dibujos": "1.81", "dibujos_con_alfa": "1.81", "rotulo_con_letra_y_fondo": "1.81",
     "capas_fijas": "1.81", "trazo_simplificado": "1.81", "rayo_contra_cuerpos": "1.81",
     "guardar_datos_en_gesto": "1.82", "geo_mapa_de_cara_curva": "1.83",
-    "valor_inicial_de_preferencia": "1.84",
+    "valor_inicial_de_preferencia": "1.84", "rayo_con_normal": "1.85",
+    "botones_de_texto_y_muestras": "1.85", "guardar_preferencias_propias": "1.85",
 }
 
 
@@ -516,25 +519,40 @@ def _valor_preferencia(defecto, valor, extra=None):
         return valor
     if type(valor) is bool or not isinstance(valor, (int, float)) or (type(defecto) is int and type(valor) is not int):
         raise ValueError
+    if not -_TOPE_NUMERO <= valor <= _TOPE_NUMERO:     # fuera quedan NaN, inf y lo que no entra en un QSpinBox
+        raise ValueError
     return type(defecto)(valor)
 
 
-def _leer_preferencias():
+_TOPE_NUMERO = 1_000_000_000          # una preferencia numérica: finita y dentro de ±1e9
+_TOPE_ARCHIVO_PREFERENCIAS = 1 << 20     # el archivo es común a todos los plugins: nadie puede dejarlo ilegible
+_TOPE_PREFERENCIAS_PLUGIN = 1 << 16      # y ninguno se lleva más que esto
+_TOPE_CLAVES_PREFERENCIAS = 100
+_CERROJO_PREFERENCIAS = threading.RLock()
+
+
+def _leer_preferencias(estricto=False):
+    """Todo lo guardado; {} si no hay archivo. Si no se puede leer, {} para mostrar y, con `estricto` (antes de
+    escribir), ValueError: reescribirlo borraría las preferencias y los secretos de todos."""
     try:
         with (carpeta_datos() / _PREFERENCIAS).open(encoding="utf-8") as archivo:
-            datos = json.loads(archivo.read(1 << 20))
-        return datos if isinstance(datos, dict) else {}
+            texto = archivo.read(_TOPE_ARCHIVO_PREFERENCIAS + 1)
+        if len(texto) <= _TOPE_ARCHIVO_PREFERENCIAS and isinstance(datos := json.loads(texto), dict):
+            return datos
+        _LOG.error("Las preferencias de plugins pasan el tope o no son un objeto")
     except FileNotFoundError:
         return {}
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         _LOG.exception("No se pudieron leer las preferencias de plugins")
-        return {}
+    if estricto:
+        raise ValueError("No se pudieron leer las preferencias guardadas: no se cambia nada para no borrarlas")
+    return {}
 
 
-def preferencias_de(nombre):
+def preferencias_de(nombre, todas=None):
     """{clave: valor} de un plugin cargado: lo guardado si sigue siendo válido, si no el valor por defecto."""
     plugin = _cargado(nombre)
-    guardadas = _leer_preferencias().get(nombre)
+    guardadas = (_leer_preferencias() if todas is None else todas).get(nombre)
     guardadas = guardadas if isinstance(guardadas, dict) else {}
     resultado = {}
     for clave, (_etiqueta, defecto, _ayuda) in plugin._preferencias.items():
@@ -567,21 +585,28 @@ def guardar_preferencias(nombre, valores):
     plugin = _cargado(nombre)
     if not isinstance(valores, dict):
         raise ValueError("Las preferencias van como {clave: valor}")
-    nuevas = preferencias_de(nombre)
-    for clave, valor in valores.items():
-        if clave not in plugin._preferencias:
-            raise ValueError(f"El plugin {nombre} no tiene la preferencia «{clave}»; tiene: "
-                             f"{', '.join(plugin._preferencias) or 'ninguna'}")
-        defecto, extra = plugin._preferencias[clave][1], plugin._pref_tipos.get(clave)
-        if extra and extra["tipo"] == "secreto" and valor == MASCARA_SECRETO:
-            continue      # lo que mostraron las pantallas y la API en lugar del secreto: no lo pisa
-        try:
-            nuevas[clave] = _valor_preferencia(defecto, valor, extra)
-        except ValueError:
-            raise ValueError(_esperaba(clave, defecto, extra)) from None
-    todas = _leer_preferencias()
-    todas[nombre] = nuevas     # shortcut: el secreto queda en texto plano en este archivo de la carpeta del usuario; llavero del sistema si hace falta
-    _escribir_json(carpeta_datos() / _PREFERENCIAS, todas)
+    with _CERROJO_PREFERENCIAS:      # leer, cambiar y escribir sin que otro guardado se meta en el medio
+        todas = _leer_preferencias(estricto=True)
+        nuevas = preferencias_de(nombre, todas)
+        for clave, valor in valores.items():
+            if clave not in plugin._preferencias:
+                raise ValueError(f"El plugin {nombre} no tiene la preferencia «{clave}»; tiene: "
+                                 f"{', '.join(plugin._preferencias) or 'ninguna'}")
+            defecto, extra = plugin._preferencias[clave][1], plugin._pref_tipos.get(clave)
+            if extra and extra["tipo"] == "secreto" and valor == MASCARA_SECRETO:
+                continue      # lo que mostraron las pantallas y la API en lugar del secreto: no lo pisa
+            try:
+                nuevas[clave] = _valor_preferencia(defecto, valor, extra)
+            except ValueError:
+                raise ValueError(_esperaba(clave, defecto, extra)) from None
+        if len(json.dumps(nuevas, indent=2)) > _TOPE_PREFERENCIAS_PLUGIN:
+            raise ValueError(f"Las preferencias de {nombre} pasan de {_TOPE_PREFERENCIAS_PLUGIN // 1024} KB")
+        if todas.get(nombre) == nuevas:
+            return nuevas
+        todas[nombre] = nuevas     # shortcut: el secreto queda en texto plano en este archivo de la carpeta del usuario; llavero del sistema si hace falta
+        if len(json.dumps(todas, indent=2)) > _TOPE_ARCHIVO_PREFERENCIAS:
+            raise ValueError("Las preferencias de todos los plugins pasan de 1 MB: no se guardó")
+        _escribir_json(carpeta_datos() / _PREFERENCIAS, todas)
     return nuevas
 
 
@@ -1554,6 +1579,10 @@ class Plugin:
             return preferencias_de(self.id)
         return {clave: defecto for clave, (_e, defecto, _a) in self._preferencias.items()}
 
+    def guardar_preferencias(self, valores):
+        """SDK 1.85: guarda opciones propias ya declaradas (p. ej. lo último que se eligió); devuelve las resultantes."""
+        return guardar_preferencias(self._id_cargado(), valores)
+
     def preferencia(self, clave, etiqueta, defecto, *, ayuda="", tipo=None, opciones=None):
         """Declara una opción persistente (bool, int, float o str) que se edita en Archivo › Plugins › Preferencias
         y con `set_plugin_settings`. SDK 1.54, `tipo` (el valor por defecto es siempre un `str`): «secreto» (clave o
@@ -1562,6 +1591,10 @@ class Plugin:
         vacío = ninguna)."""
         if not _id_valido(clave) or clave in self._preferencias:
             raise ValueError(f"Clave de preferencia inválida o repetida: {clave!r}")
+        if type(defecto) in (int, float) and not -_TOPE_NUMERO <= defecto <= _TOPE_NUMERO:
+            raise ValueError(f"Preferencia «{clave}»: el valor por defecto tiene que ser finito y estar entre ±1e9")
+        if len(self._preferencias) >= _TOPE_CLAVES_PREFERENCIAS:
+            raise ValueError(f"Un plugin declara como mucho {_TOPE_CLAVES_PREFERENCIAS} preferencias")
         if type(defecto) not in (bool, int, float, str) or not isinstance(etiqueta, str) or not etiqueta.strip():
             raise ValueError(f"Preferencia «{clave}»: falta la etiqueta o el valor no es bool, int, float ni str")
         if not isinstance(ayuda, str):
@@ -2135,7 +2168,7 @@ def _validar_campo(clase, campo, anteriores=()):
                          "o una función `grupo_hint(valores) -> str`")
     if "etiqueta_si" in extras and not callable(extras["etiqueta_si"]):
         raise ValueError(f"{donde}: «etiqueta_si» es una función `etiqueta_si(valores) -> str`")
-    for _extra_bool in ("etiqueta_arriba", "al_lado"):
+    for _extra_bool in ("etiqueta_arriba", "al_lado", "a_la_vista"):
         if _extra_bool in extras and type(extras[_extra_bool]) is not bool:
             raise ValueError(f"{donde}: «{_extra_bool}» es True o False")
     if "visible_si" in extras:
@@ -2155,8 +2188,10 @@ def _validar_campo(clase, campo, anteriores=()):
         raise ValueError(f"{donde}: no está en PARAMS")
     if "iconos" in extras and tipo != "opciones":
         raise ValueError(f"{donde}: «iconos» solo vale en un campo «opciones»")
-    if "por_fila" in extras and "iconos" not in extras:
-        raise ValueError(f"{donde}: «por_fila» solo vale en un campo «opciones» con «iconos»")
+    if "por_fila" in extras and tipo != "opciones":
+        raise ValueError(f"{donde}: «por_fila» solo vale en un campo «opciones»")
+    if "muestras" in extras and (tipo != "color" or not all(re.fullmatch("#[0-9A-Fa-f]{6}", str(c)) for c in extras["muestras"])):
+        raise ValueError(f"{donde}: «muestras» es una lista de colores «#RRGGBB» de un campo «color»")
     if "campos" in extras and tipo != "repetible":
         raise ValueError(f"{donde}: «campos» solo vale en un campo «repetible»")
     if "opcional" in extras and (type(extras["opcional"]) is not bool

@@ -193,6 +193,9 @@ QComboBox[lista_corta="true"] { combobox-popup: 0; }
 #opcion_cmd { border: 1px solid transparent; background: transparent; padding: 3px 6px; border-radius: 6px; }
 #opcion_cmd:hover { background: $activo; }
 #opcion_cmd:checked { border: 1px solid $enlace; background: $activo; }
+#opcion_texto { border: 1px solid $borde; background: transparent; padding: 3px 6px; border-radius: 6px; }
+#opcion_texto:hover { background: $activo; }
+#opcion_texto:checked { border: 2px solid $enlace; background: $activo; }
 #alternar_cmd { border: 1px solid $borde; border-radius: 3px; background: transparent; padding: 2px; }
 #alternar_cmd:hover { background: $activo; }
 #alternar_cmd:checked { border: 1px solid $enlace; background: $activo; }

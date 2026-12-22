@@ -486,7 +486,8 @@ def _flecha(desde, hasta, plana=False):
     largo = math.hypot(*v)
     u = _unitario(_cruz(v, (0.0, 0.0, 1.0))) if plana else _perpendiculares(v)[0]     # en la pantalla, sin salirse
     base = _suma(hasta, _unitario(v), -0.12 * largo)
-    return [desde, hasta, hasta, _suma(base, u, 0.05 * largo), hasta, _suma(base, u, -0.05 * largo)]
+    puntas = [u] if plana else [u, _perpendiculares(v)[1]]     # en 3D, dos planos: la punta se ve desde cualquier lado
+    return [desde, hasta, *[p for w in puntas for s in (0.05, -0.05) for p in (hasta, _suma(base, w, s * largo))]]
 
 
 def _con_alfa(capa, d):
@@ -683,8 +684,10 @@ _CORTADORES = {}        # id de la forma → (forma, cortador de rayos): se reha
 
 def rayo_contra_cuerpos(doc, rayo):
     """SDK 1.81 · Dónde toca el `rayo` (`detalle["rayo"]`: [origen, dirección] en mm) el primer cuerpo del diseño de `doc`:
-    `{"punto": [x, y, z], "cuerpo": id, "distancia": mm}`, o None si no toca ninguno. Sirve para poner un trazo del mouse
-    a la profundidad del cuerpo que hay bajo el cursor. Mira todos los cuerpos del diseño (también los ocultos)."""
+    `{"punto": [x, y, z], "cuerpo": id, "distancia": mm, "normal": [x, y, z]}`, o None si no toca ninguno. Sirve para poner un trazo del mouse
+    a la profundidad del cuerpo que hay bajo el cursor. Mira todos los cuerpos del diseño (también los ocultos).
+    SDK 1.83: además `"normal": [x, y, z]`, la normal unitaria de la cara tocada en el punto (hacia afuera del material;
+    si no se puede evaluar, la opuesta a la dirección del rayo). Sirve para proyectar un trazo en el plano de esa cara."""
     from .nucleo import construccion
     try:
         origen, direccion = (np.asarray(v, float) for v in rayo)
@@ -706,7 +709,8 @@ def rayo_contra_cuerpos(doc, rayo):
             guardado = _CORTADORES[id(cuerpo.forma)] = (cuerpo.forma, construccion.cortador_de_rayos(cuerpo.forma))
         corte = construccion.primer_corte(guardado[1], origen, direccion)
         if corte is not None and (mejor is None or corte[0] < mejor[0]):
-            mejor = (corte[0], cuerpo.id)
+            mejor = (corte[0], cuerpo.id, corte[2])
     if mejor is None:
         return None
-    return {"punto": [float(c) for c in origen + direccion * mejor[0]], "cuerpo": mejor[1], "distancia": float(mejor[0])}
+    return {"punto": [float(c) for c in origen + direccion * mejor[0]], "cuerpo": mejor[1],
+            "distancia": float(mejor[0]), "normal": [float(c) for c in mejor[2]]}

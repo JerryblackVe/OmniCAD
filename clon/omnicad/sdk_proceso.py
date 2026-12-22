@@ -831,6 +831,10 @@ class Anfitrion:
             from .timeline import operaciones
             self._exigir("cambia", "aplicar un resultado")
             return self._enc(operaciones.aplicar_resultado(self._asa(m["h"]), self._asa(m["c"]), *self._dec(m["a"])))
+        if op == "guardar_preferencias":     # SDK 1.85: siempre las de este plugin, nunca las de otro
+            from . import sdk
+            self._exigir("datos", "guardar sus preferencias")
+            return self._enc(sdk.guardar_preferencias(self.nombre, self._dec(m["v"])))
         if op == "mostrar":
             self._exigir("lee", "mostrar un dibujo")
             return self._enc(self.plugin.mostrar(self._asa(m["h"]), m["nombre"], self._dec(m["d"]), bool(m.get("fija"))))
@@ -1129,6 +1133,10 @@ def construir_plugin(host):
         if atributo not in ATRIBUTOS_PLUGIN:
             raise ErrorPlugin(f"El plugin declaró un atributo que no existe: {atributo}")
         setattr(plugin, atributo, valor)
+    if len(plugin._preferencias) > sdk._TOPE_CLAVES_PREFERENCIAS or not all(     # el manifiesto lo arma el hijo
+            type(d) in (bool, str) or (type(d) in (int, float) and -sdk._TOPE_NUMERO <= d <= sdk._TOPE_NUMERO)
+            for _etiqueta, d, _ayuda in plugin._preferencias.values()):
+        raise ErrorPlugin("El plugin declaró preferencias fuera de los topes")
     plugin._herramientas = {
         nombre: (descripcion, modifica, _funcion_sombra(host, m["herr"][nombre], m["firmas"][nombre]))
         for nombre, (descripcion, modifica, _f) in plugin._herramientas.items()}

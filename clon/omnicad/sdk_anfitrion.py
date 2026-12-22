@@ -234,6 +234,12 @@ def _guardar_datos(self, sesion, datos, cuerpo=None):
     ORILLA.pedir("guardar_datos", h=sesion._h, cuerpo=cuerpo, d=_enviar(datos))
 
 
+def _guardar_preferencias(self, valores):
+    nuevas = _recibir(ORILLA.pedir("guardar_preferencias", v=_enviar(valores)))     # solo las propias: lo fija el anfitrión
+    PREFERENCIAS.update(nuevas)
+    return nuevas
+
+
 def _preferencias(nombre):
     """Lo guardado sobre los valores por defecto que el plugin declaró."""
     from . import sdk
@@ -252,6 +258,7 @@ def _conectar(sdk):
     sdk.preferencias_de = _preferencias
     sdk._comprobar_dependencia = lambda nombre, minima: ORILLA.pedir("dependencia", n=nombre, v=minima)   # lo decide OmniCAD
     sdk.Plugin.mostrar, sdk.Plugin.datos, sdk.Plugin.guardar_datos = _mostrar, _datos, _guardar_datos
+    sdk.Plugin.guardar_preferencias = _guardar_preferencias
     sdk.aplicar_resultado = _aplicar_resultado
     sdk.rayo_contra_cuerpos = _rayo_contra_cuerpos
     _parchar_operaciones_al_importar()

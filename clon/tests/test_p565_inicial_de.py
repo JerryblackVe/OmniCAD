@@ -94,7 +94,7 @@ def test_una_declaracion_mala_se_rechaza(campo, motivo):
 
 def test_solo_en_tipos_con_un_valor_simple():
     with pytest.raises(ValueError, match="solo vale en un campo"):
-        sdk._validar_campo(_Corte, ("holgura", "H", "color", {"inicial_de": "x"}))
+        sdk._validar_campo(_Corte, ("holgura", "H", "deslizador", {"inicial_de": "x", "minimo": 0, "maximo": 1}))
 
 
 def test_sin_guardar_arranca_con_la_preferencia_por_defecto(cargado):
