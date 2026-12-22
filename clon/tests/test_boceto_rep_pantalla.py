@@ -539,3 +539,102 @@ def test_h28_con_un_conflicto_no_dice_totalmente_restringido(ventana):
     assert "conflicto" in texto and "Totalmente" not in texto
     assert lz.aplicar_cambio(lambda: lz.b.cotas.pop(max(lz.b.cotas)))          # resuelto, la lista vuelve a decir qué falta
     assert lz.resultado.ok and lz.subrestringidas()
+
+# ------------------------------------------------------------ H29: documento en pulgadas, una sola unidad en toda caja
+@pytest.fixture
+def pulgadas(ventana):
+    ventana.doc.fijar_unidades(longitud="in")
+    yield ventana
+    ventana.doc.fijar_unidades(longitud="mm")
+
+
+def _cota_de_40(b):
+    b.agregar_cota("distancia", [b.agregar_linea((-20, 0), (20, 0))], "40")
+
+
+def _abrir_cota(lz):
+    (cid,) = lz.b.cotas
+    lz.editar_cota(cid, lz.a_px(0, 8))
+    return cid, lz.entrada.campos[0]
+
+
+def test_h29_la_cota_se_edita_en_la_unidad_que_se_lee(pulgadas):
+    lz = _boceto(pulgadas, "seleccionar", _cota_de_40)
+    cid, caja = _abrir_cota(lz)
+    assert caja.displayText() == "1.574803 in"
+    _enter(lz)                                                           # sin tocar nada, la cota no cambia
+    assert lz.b.cotas[cid].expresion == "40"
+    cid, caja = _abrir_cota(lz)
+    _escribir(lz, "2")
+    _enter(lz)
+    cota = lz.b.cotas[cid]
+    assert cota.expresion == "2 in" and lz.b.medir(cota) == pytest.approx(50.8, abs=1e-6)
+    assert lz._texto_cota(cota, lz.b.medir(cota)).endswith(" in") and not lz._texto_cota(cota, 50.8).startswith("fx")
+
+
+@pytest.mark.parametrize("escrito,guardado,mm", [
+    ("40 mm", "40 mm", 40), ("2,5", "2,5 in", 63.5), ("1+1", "1 in+1 in", 50.8), ("2^2", "4 in", 101.6), ("10 mm + 2", "10 mm + 2 in", 60.8),
+    ("ancho + 1", "ancho + 1 in", 35.4), ("ancho/2", "ancho/2", 5), ("2*ancho", "2*ancho", 20)])
+def test_h29_lo_escrito_sin_unidad_es_de_la_unidad_del_documento(pulgadas, escrito, guardado, mm):
+    if "ancho" not in pulgadas.doc.parametros.valores():
+        pulgadas.doc.parametros.agregar("ancho", "10 mm")
+    lz = _boceto(pulgadas, "seleccionar", _cota_de_40)
+    cid, _caja = _abrir_cota(lz)
+    _escribir(lz, escrito)
+    _enter(lz)
+    cota = lz.b.cotas[cid]
+    assert cota.expresion == guardado and lz.b.medir(cota) == pytest.approx(mm, abs=1e-6)
+
+
+def test_h29_dibujando_lo_escrito_son_pulgadas_y_se_ve(pulgadas):
+    lz = _dibujando(pulgadas, "circulo", 1)
+    (campo,) = lz._campos_vivos()
+    from omnicad.ui.editor_boceto_comun import texto_valor
+    assert texto_valor(25.4) == "1.000 in" and campo.clave == "diametro"
+    base._teclado(pulgadas, "2")
+    _tecla(lz.entrada.campos[0], _enter_qt())
+    (cota,) = lz.b.cotas.values()
+    assert cota.expresion == "2 in" and lz.b.medir(cota) == pytest.approx(50.8, abs=1e-6)
+
+
+def _enter_qt():
+    from PySide6.QtCore import Qt
+    return Qt.Key_Return
+
+
+@pytest.mark.parametrize("herramienta", ("empalme", "chaflan", "chaflan_dos_dist", "desfase"))
+def test_h29_las_cajas_de_modificar_proponen_y_leen_pulgadas(pulgadas, herramienta):
+    lz = _con_caja(pulgadas, herramienta)
+    assert all(c.displayText().endswith(" in") or c.displayText() == "0" for c in lz.entrada.campos)
+    for i in range(len(lz.entrada.campos)):
+        _escribir(lz, "0.1", i)
+    assert [c.text() for c in lz.entrada.campos] == ["0.1 in"] * len(lz.entrada.campos)
+    antes = set(lz.b.curvas)
+    _enter(lz)
+    assert set(lz.b.curvas) - antes
+
+
+def test_h29_el_patron_muestra_y_lee_pulgadas(pulgadas):
+    lz = _boceto(pulgadas, "seleccionar", lambda b: b.agregar_circulo((0, 0), 2))
+    lz.seleccion = list(lz.b.curvas)
+    lz.set_herramienta("patron_rectangular")
+    panel = pulgadas.modo_boceto.patron
+    campo = panel.campos["distancia1"]
+    assert campo.displayText() == "1.181102" and campo.text() == "30"
+    assert [r.text() for c, r, _a in panel._largos if c is campo] == ["in"]
+    campo.selectAll()
+    campo.insert("2")
+    assert lz.patron.textos["distancia1"] == "2 in"
+    assert lz.patron.aceptar()
+    xs = sorted(lz.b.puntos[c.centro].x for c in lz.b.curvas.values())
+    assert xs[-1] - xs[0] == pytest.approx(50.8, abs=1e-6)
+
+
+def test_h29_en_milimetros_las_cajas_no_cambian(ventana):
+    lz = _boceto(ventana, "seleccionar", _cota_de_40)
+    cid, caja = _abrir_cota(lz)
+    assert caja.displayText() == "40"
+    _escribir(lz, "2")
+    assert caja.text() == "2"
+    _enter(lz)
+    assert lz.b.cotas[cid].expresion == "2"

@@ -1,6 +1,7 @@
 """LienzoDibujoMixin: métodos del lienzo por tema."""
 
 from . import boceto_plugins, colores_boceto, iconos, iconos_tema
+from .campo_medida import literal
 from .editor_boceto_comun import (pasos_segun_zoom, 
     Boceto,
     COMANDO_PROYECCION,
@@ -24,7 +25,6 @@ from .editor_boceto_comun import (pasos_segun_zoom,
     Spline,
     TRANSFORMAR,
     Texto,
-    _es_numero,
     _numero,
     _tenido,
     _unitario,
@@ -468,7 +468,7 @@ class LienzoDibujoMixin:
         texto = f"{prefijo}{formato.numero(valor if angular else formato.longitud(valor), angular=angular)}{unidad}"
         if c.referencia:
             return f"({texto})"
-        return texto if _es_numero(c.expresion) else f"fx: {texto}"
+        return texto if literal(c.expresion) else f"fx: {texto}"       # «2 in» es un número en ese documento (H29)
 
     def _zonas_tapadas(self):
         """P-475: cajas (en px del lienzo) donde un texto de cota no se ve o se cruza: los paneles flotantes que

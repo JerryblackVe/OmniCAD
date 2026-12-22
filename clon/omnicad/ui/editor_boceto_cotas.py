@@ -1,5 +1,6 @@
 """LienzoCotasMixin: métodos del lienzo por tema."""
 
+from .campo_medida import en_pantalla, literal
 from .editor_boceto_comun import (
     ANGULARES,
     ANGULO,
@@ -28,7 +29,6 @@ from .editor_boceto_comun import (
     _barrido,
     color_lienzo,
     _es_numero,
-    _numero,
     _rotar,
     _tipo_valor,
     _unitario,
@@ -58,12 +58,12 @@ PASO_SIGUIENTE = {"rectangulo": "clic en la esquina opuesta", "rectangulo_centro
                   "circulo": "clic para fijar el radio", "rectangulo_3p": "clic para el segundo punto del lado"}
 
 class LienzoCotasMixin:
-    def _abrir_entrada(self, etiquetas, textos, pos, al_aceptar, asas=None):
+    def _abrir_entrada(self, etiquetas, textos, pos, al_aceptar, asas=None, medidas=(), tecleado=False):
         """Barra de valores de la herramienta. `asas`: (asas, tipos, previa) de `ui/asas_boceto.py`: se pueden tirar con
         el ratón y escriben en las cajas."""
         self._cerrar_entrada()
         self._texto_inicial = textos[0] if textos else None
-        self.entrada = EntradaValor(etiquetas, textos, self)
+        self.entrada = EntradaValor(etiquetas, textos, self, medidas, tecleado)
 
         def aceptar(valores):
             try:
@@ -190,7 +190,7 @@ class LienzoCotasMixin:
                 r = self.evaluar(v[0])
                 return self._aplicar_y_limpiar(lambda: self.b.agregar_circulo_tangente(lineas, self.cursor, r, None,
                                                                                        self.construccion))
-            self._abrir_entrada(["R"], [primera], pos, aceptar)
+            self._abrir_entrada(["R"], [primera], pos, aceptar, medidas=(0,), tecleado=True)
 
     def _reiniciar_vivo(self):
         if self._editando is not None:
@@ -548,7 +548,8 @@ class LienzoCotasMixin:
         caja = next((r for c, _t, r, _z in self._disponer_campos(campos) if c.clave == campo.clave), None)
         self._cerrar_entrada()
         self._editando, self._texto_inicial = campo.clave, None      # lo tecleado no es un valor propuesto: no se pisa
-        ed = self.entrada = EntradaValor([""], [primera], self)
+        largo = campo.clave not in ANGULARES and not campo.entero
+        ed = self.entrada = EntradaValor([""], [primera], self, (0,) if largo else (), True)
         ed.tab_externo = True
         ed.aceptado.connect(lambda v: self._fin_edicion_viva(v[0], confirmar=True))
         ed.tabulado.connect(lambda texto, paso: self._fin_edicion_viva(texto, paso=paso))
@@ -717,7 +718,9 @@ class LienzoCotasMixin:
             for clave, lid in (("radio_mayor", lineas[0]), ("radio_menor", lineas[1])):
                 if clave in texto:
                     t = texto[clave]
-                    cota("distancia", [lid], formato.numero(2 * _numero(t)) if _es_numero(t) else f"2 * ({t})")
+                    n = literal(t)
+                    cota("distancia", [lid], f"2 * ({t})" if n is None else
+                         f"{2 * n[0]:.10g}{n[1]}" if n[1] else formato.numero(2 * n[0]))
             self._horizontal_o_vertical(lineas[:1], bloqueos)
         elif h == "poligono_arista" and lineas:
             if "largo" in texto:
@@ -742,9 +745,10 @@ class LienzoCotasMixin:
             if "largo" in texto and lineas:
                 largo = texto["largo"]
                 if h == "ranura_total":                    # la cota va entre centros: largo total − ancho
-                    ancho = texto.get("ancho") or formato.numero(2 * self.b.radio(tapa))
-                    largo = (formato.numero(_numero(largo) - _numero(ancho)) if _es_numero(largo) and _es_numero(ancho)
-                             else f"({largo}) - ({ancho})")
+                    ancho = texto.get("ancho") or en_pantalla(formato.numero(2 * self.b.radio(tapa)))
+                    n, m = literal(largo), literal(ancho)
+                    largo = (f"({largo}) - ({ancho})" if n is None or m is None or n[1] != m[1] else
+                             f"{n[0] - m[0]:.10g}{n[1]}" if n[1] else formato.numero(n[0] - m[0]))
                 cota("distancia", [lineas[-1]], largo)      # el eje de construcción, entre los centros
 
     def _color_cota(self):
@@ -908,7 +912,8 @@ class LienzoCotasMixin:
             self._esperando_ubicacion = False
         unidad = "°" if tipo == "angulo" else ""
         self._abrir_entrada([TIPOS_COTA[tipo] + (f" ({unidad})" if unidad else "")],
-                            [f"{actual:.3f}".rstrip("0").rstrip(".")], pos, aceptar)
+                            [f"{actual:.3f}".rstrip("0").rstrip(".")], pos, aceptar,
+                            medidas=() if tipo == "angulo" else (0,))
         self._cota_abierta = original
         # cota lineal, de radio o de diámetro (B-439, como Fusion): se dibuja con sus líneas mientras se escribe
         if self.b.ejes_cota(previa) is not None or tipo in ("radio", "diametro"):
@@ -996,11 +1001,12 @@ class LienzoCotasMixin:
             cota = self.b.cotas[cid]
             angular = cota.tipo == "angulo"
             try:
-                valor = formato.numero(self.b.medir(cota), angular=angular)
+                medida = self.b.medir(cota)
+                valor = formato.numero(medida if angular else formato.longitud(medida), angular=angular)
             except (ErrorBoceto, KeyError, ZeroDivisionError):
                 return
             QToolTip.showText(self.mapToGlobal(pos.toPoint()),
-                              f"{cota.nombre or self._nombre_libre()} : {valor}{'°' if angular else ' mm'}")
+                              f"{cota.nombre or self._nombre_libre()} : {valor}{'°' if angular else f' {formato.sufijo()}'}")
             if citando:
                 self.setCursor(Qt.PointingHandCursor)
         self.update()

@@ -1510,6 +1510,7 @@ class ModoBoceto(QObject):
 
     def _armar_patron(self, area):              # Objetos, dirección o centro, cantidades, Vista previa, Aceptar y Cancelar
         control, panel = self.lienzo.patron, PanelPatron(area)
+        panel.usar_medidas(self.lienzo.evaluar)
         panel.campo.connect(control.elegir_campo)
         panel.limpiar.connect(control.limpiar_campo)
         panel.cambio.connect(control.recibir)
@@ -1521,6 +1522,7 @@ class ModoBoceto(QObject):
 
     def _armar_transformar(self, area):         # Escala y Mover/copiar: Objetos, Punto base, valores, Vista previa
         control, panel = self.lienzo.transformar, PanelTransformar(area)
+        panel.usar_medidas(self.lienzo.evaluar)
         panel.campo.connect(control.elegir_campo)
         panel.limpiar.connect(control.limpiar_campo)
         panel.cambio.connect(control.recibir)

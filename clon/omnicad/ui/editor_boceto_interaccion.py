@@ -1200,7 +1200,8 @@ class LienzoInteraccionMixin:
             elif (cid := self._cota_elegida()) is not None:
                 self.editar_cota(cid, self._zonas_cotas[cid].center())     # B-652: el número abre la caja de la cota
                 if self.entrada is not None:
-                    self.entrada.campos[0].setText(e.text())
+                    self.entrada.campos[0].clear()
+                    self.entrada.campos[0].insert(e.text())        # tecleado, no propuesto: toma la unidad (H29)
             else:
                 self._entrada_dinamica(e.text())
         else:

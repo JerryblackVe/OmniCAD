@@ -100,7 +100,8 @@ class LienzoRestriccionesMixin:
                 if nombre:
                     self._poner_nombre(cota, nombre)
             self.aplicar_cambio(cambiar)
-        self._abrir_entrada([TIPOS_COTA[cota.tipo]], [cota.expresion], pos, aceptar)
+        self._abrir_entrada([TIPOS_COTA[cota.tipo]], [cota.expresion], pos, aceptar,
+                            medidas=() if cota.tipo == "angulo" else (0,))
         self._cota_editada = cid             # mientras se edita, la caja con borde reemplaza al texto
         zona = self._zonas_cotas.get(cid)
         if zona is not None:

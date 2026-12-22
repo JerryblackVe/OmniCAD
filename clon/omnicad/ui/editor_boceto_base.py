@@ -5,6 +5,7 @@ import sys
 import threading
 
 from .. import nativo
+from ..timeline.parametros import evaluar as evaluar_expresion
 from ..restricciones import objetos as _objetos
 from .editor_boceto_comun import (
     AVISO_BORRADAS,
@@ -258,11 +259,11 @@ class LienzoBaseMixin:
         self.resolver()
         self._emitir_proyeccion()
 
-    def evaluar(self, expr, tipo=LONGITUD, estricto=False):
+    def evaluar(self, expr, tipo=LONGITUD, estricto=False, unidad=None):
         """Evalúa contra el documento, pero una cota de ESTE boceto vale lo que dice acá (H15): al reabrir, la tabla del
         documento tiene el valor de antes, y una nombrada al citarla todavía no está (entra al terminar). Una referencia
         circular entre ellas es un error de expresión. `estricto`: lo que se acaba de teclear; además exige la magnitud
-        del campo."""
+        del campo. `unidad`: la que toman los números pelados, si no es la interna (H29)."""
         usadas = nombres_usados(expr) if isinstance(expr, str) else set()
         propias = {k.nombre: k for k in self.b.cotas.values() if k.nombre} if usadas else {}
         for nombre in usadas & propias.keys():
@@ -276,6 +277,8 @@ class LienzoBaseMixin:
                 self._evaluando.discard(nombre)
             unidad = "deg" if cota.tipo == "angulo" else "mm"
             expr = re.sub(rf"\b{re.escape(nombre)}\b", f"({valor!r} {unidad})", expr)
+        if unidad:
+            return evaluar_expresion(expr, tipo, self.valores_parametros(), estricto, unidad)
         return self._evaluar_doc(expr, tipo, True) if estricto else self._evaluar_doc(expr, tipo)
 
     def valores_cotas(self):
