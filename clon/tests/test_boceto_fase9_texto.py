@@ -81,7 +81,7 @@ def test_pivote_invalido_es_atomico(sesion, herramienta, opciones):
     if herramienta == "add_text":
         argumentos.update(text="I", frame=marco)
     else:
-        argumentos["entity"] = agregar(sesion, frame=marco, box_width=40, frame_height=10)
+        argumentos["entity"] = agregar(sesion, frame=marco, box_width=40, frame_height=10 if marco else 0)
     antes = sesion.doc.a_dict()
     respuesta = api.llamar(sesion, herramienta, argumentos)
     assert not respuesta["ok"] and respuesta["error_kind"] in ("INVALID_ARGUMENTS", "INVALID_GEOMETRY"), respuesta

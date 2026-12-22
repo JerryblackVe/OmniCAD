@@ -56,17 +56,20 @@ def test_cabecera_capas_y_tipos_de_linea():
     assert t.rstrip().endswith("EOF")
 
 
-def test_elipse_spline_y_solido_se_leen_como_polilineas():
+def test_elipse_se_lee_como_elipse_y_spline_y_solido_como_polilineas():
     ents = [("elipse", (20.0, 0.0), (5.0, 0.0), 0.5, 0.0, 2 * math.pi),
             ("spline", [(0.0, 0.0), (1.0, 1.0), (2.0, 0.0)]),
             ("solido", [(0.0, 0.0), (3.0, 0.5), (3.0, -0.5)])]
     for version in ("2000", "R12"):
         elipse, spline, solido = dxf.leer_dxf_texto(dxf.a_texto_dxf(ents, version=version))
-        assert elipse[0] == "polilinea" and elipse[2] is True
-        xs = [p[0] for p in elipse[1]]
-        ys = [p[1] for p in elipse[1]]
-        assert (min(xs), max(xs)) == pytest.approx((15, 25), abs=1e-6)
-        assert (min(ys), max(ys)) == pytest.approx((-2.5, 2.5), abs=0.02)
+        if version == "2000":
+            assert elipse == ("elipse", (20.0, 0.0), 5.0, 2.5, 0.0)
+        else:                                    # R12 no tiene ELLIPSE: el escritor la manda como polilínea
+            assert elipse[0] == "polilinea" and elipse[2] is True
+            xs = [p[0] for p in elipse[1]]
+            ys = [p[1] for p in elipse[1]]
+            assert (min(xs), max(xs)) == pytest.approx((15, 25), abs=1e-6)
+            assert (min(ys), max(ys)) == pytest.approx((-2.5, 2.5), abs=0.02)
         assert spline[1] == [(0.0, 0.0), (1.0, 1.0), (2.0, 0.0)]
         assert solido[2] is True and len(solido[1]) == 3
 
@@ -79,12 +82,9 @@ def _dxf(*entidades, cabecera=""):
 def test_lwpolyline_con_bulge_es_un_semicirculo():
     # de (0,0) a (10,0) con bulge 1 = media vuelta antihoraria, centro (5,0), radio 5
     texto = _dxf("0\nLWPOLYLINE\n8\nA\n90\n2\n70\n0\n10\n0\n20\n0\n42\n1\n10\n10\n20\n0\n")
-    (prim,) = dxf.leer_dxf_texto(texto)
-    assert prim[0] == "polilinea" and len(prim[1]) > 10
-    for x, y in prim[1]:
-        assert math.hypot(x - 5, y) == pytest.approx(5)
-        assert y <= 1e-9                     # antihoraria de (0,0) a (10,0): pasa por abajo
-    assert _cerca(prim[1][-1], (10, 0))
+    (arco,) = dxf.leer_dxf_texto(texto)
+    assert arco[0] == "arco" and _cerca(arco[1], (5, 0)) and arco[2] == pytest.approx(5)
+    assert arco[3:] == pytest.approx((math.pi, 2 * math.pi))         # de (0,0) a (10,0) pasa por abajo
 
 
 def test_unidades_en_pulgadas_pasan_a_mm():

@@ -216,12 +216,11 @@ class _Consultas:
 
     def puntos_de(self, ids):
         """Puntos usados por las curvas de `ids` más los puntos sueltos de `ids`."""
-        salida = []
+        salida = {}                     # dict como conjunto ordenado: con lista, importar un mapa era cuadrático
         for i in ids:
-            for p in ([i] if i in self.puntos else self.curvas[i].puntos() if i in self.curvas else []):
-                if p not in salida:
-                    salida.append(p)
-        return salida
+            salida.update(dict.fromkeys([i] if i in self.puntos else
+                                        self.curvas[i].puntos() if i in self.curvas else []))
+        return list(salida)
 
     def _con_vertices_virtuales(self, ids, pts):
         """`pts` más los puntos sueltos (de ninguna curva) atados solo a lo elegido, como el vértice virtual de un

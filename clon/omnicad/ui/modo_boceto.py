@@ -36,6 +36,7 @@ from .campo_medida import CampoMedida
 from .editor_boceto import (AYUDA_RESTRICCION, DETALLE_RESTRICCION, CAPA_PROYECCION, COMANDO_PROYECCION, HERRAMIENTAS, NOMBRES_RESTRICCION,
                             RESTRICCIONES_HERRAMIENTA, Lienzo, ajustes_inferencia)
 from . import boceto_plugins, navegador_boceto
+from ..timeline.entidades import aviso_contorno_fuera
 from ..timeline.parametros import ESCALAR, LONGITUD, ErrorExpresion
 from .formulario import armar_cabecera, NumeroDecimal, Seccion, recordar_en_experto
 from .iconos import icono
@@ -1377,6 +1378,7 @@ class ModoBoceto(QObject):
         self.plano = None
         self.boceto = None
         self._mapa, self._caja_hoja, self._aviso_fuera = None, None, False      # P-76: boceto sobre una cara curva
+        self._espera_aviso = None          # H79: (documento, oyente) hasta que el boceto terminado entra
         self._t_perfiles = QTimer(self, singleShot=True, interval=60)
         self._t_perfiles.timeout.connect(self._actualizar_perfiles)
         self._marca_historial = (0, 0)      # SDK 1.14: «boceto_cambiado» sale una vez por cambio, no por movimiento
@@ -1462,6 +1464,7 @@ class ModoBoceto(QObject):
     # ------------------------------------------------------------ entrar / salir
     def iniciar(self, boceto, plano, datos, mirar=True):
         v = self.v
+        self._olvidar_aviso()          # H79: se siguió editando (o volvió por un rechazo): el de antes ya no va
         self.boceto, self.plano, self.datos = boceto.copia(), plano, datos
         area, visor = v.area, v.visor
         area.set_vistas_multiples(False)
@@ -1607,6 +1610,27 @@ class ModoBoceto(QObject):
         panel.cancelado.connect(control.cancelar)
         return panel
 
+    def _avisar_cuando_entre(self, doc, previo, curvas):
+        """H79: el aviso sale cuando el boceto terminado llega al documento, con los perfiles que dejó ese recálculo (puede
+        ir en otro proceso y llegar después: acá no se detecta nada). Una sola vez, y no si para entonces ya se siguió con
+        otra cosa: otro boceto (ver `iniciar`), un comando abierto, o el rechazo que vuelve al editor."""
+        def al_cambiar():
+            br = doc.estado_final.bocetos.get(previo.op_id)
+            if br is None or set(br.boceto.curvas) != curvas:
+                return                                                 # todavía no entró
+            self._olvidar_aviso()
+            if self.v.panel is None and (aviso := aviso_contorno_fuera(doc.operaciones, previo, br)):
+                self.v.aviso_flotante(aviso, "info")
+        self._olvidar_aviso()
+        doc.suscribir(al_cambiar)
+        self._espera_aviso = (doc, al_cambiar)
+
+    def _olvidar_aviso(self):
+        if self._espera_aviso is not None:
+            doc, oyente = self._espera_aviso
+            self._espera_aviso = None
+            doc.desuscribir(oyente)
+
     def terminar(self):
         """Guarda el boceto y cierra el editor. False si el editor queda abierto (el usuario no quiso, o H1: el
         documento lo rechazó; el motivo queda en `rechazo`)."""
@@ -1623,6 +1647,10 @@ class ModoBoceto(QObject):
         nota = self.lienzo.descartar_proyeccion()    # Terminar boceto no es Aceptar Proyectar
         self._avisar_cambio()
         boceto, datos, entidades = self.boceto, self.datos, contar_entidades(self.boceto)
+        op, doc = (datos or {}).get("op"), self.v.doc    # H79: el boceto de antes de esta edición
+        previo = None if op is None else doc.estado_final.bocetos.get(op.id)
+        if previo is not None and set(boceto.curvas) - set(previo.boceto.curvas):
+            self._avisar_cuando_entre(doc, previo, set(boceto.curvas))    # antes de emitir: puede entrar al instante
         self.reabrir = self._para_reabrir()
         self._limpiar()
         self.terminado.emit(boceto, datos)

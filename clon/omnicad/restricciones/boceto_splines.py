@@ -215,12 +215,18 @@ class _Splines:
             if any(g[0] == q for g in self.curvas[otra].manijas):
                 self.desactivar_manija(otra, q)
 
+    def _exigir_sin_simetria(self, sid, accion):
+        """La Simetría empareja los puntos de las dos splines: cambiarle los puntos o cerrar solo una la rompe."""
+        if any(r.tipo == "simetrica" and sid in r.entidades[:2] for r in self.restricciones.values()):
+            raise ErrorBoceto(f"Quitá la Simetría antes de {accion}.")
+
     def cerrar_spline(self, sid, cerrada=True):
         """Abrir / cerrar una spline de ajuste. Al cerrar, si el último punto cae sobre el primero se une con él; al
         abrir, se corta en el primer punto (queda un punto final nuevo encima)."""
         c = self._spline(sid, "ajuste")
         if c.cerrada == bool(cerrada):
             raise ErrorBoceto(f"La spline ya está {'cerrada' if cerrada else 'abierta'}.")
+        self._exigir_sin_simetria(sid, "abrir o cerrar la spline")
         if cerrada:
             if c.manijas:
                 raise ErrorBoceto("Desactivá las manijas antes de cerrar.")
@@ -240,6 +246,7 @@ class _Splines:
         """Insertar punto de ajuste (en la de ajuste, sobre la curva, cerca de `q`) o punto de control (inserción de
         un nudo: la forma no cambia). Devuelve el id del punto nuevo."""
         c = self._spline(sid)
+        self._exigir_sin_simetria(sid, "insertar un punto")
         prim = self.primitivas(sid)[0]
         t, _d, sobre = mas_cercano(prim, q)
         t0, t1, _ = dominio(prim)
@@ -288,6 +295,7 @@ class _Splines:
         polos, nudos, p0 = prim[2], prim[3], prim[4]
         if grado == p0:
             raise ErrorBoceto(f"La spline ya es de grado {grado}.")
+        self._exigir_sin_simetria(sid, "cambiar el grado")
         t0, t1, _ = dominio(prim)
         if grado > p0:
             interiores = list(nudos[p0 + 1:len(nudos) - p0 - 1])

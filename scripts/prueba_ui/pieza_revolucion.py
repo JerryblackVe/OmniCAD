@@ -13,6 +13,7 @@ from pathlib import Path
 import arnes as A
 from omnicad import api
 from omnicad.nucleo import geometria as geo
+from omnicad.ui import temas
 from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractButton, QFileDialog, QLineEdit, QScrollArea
@@ -243,7 +244,7 @@ def valor_invalido():
         estilo = campo.styleSheet()
         mensaje = v.timeline.estado.toolTip()
         A.reg(AR, "«abc» queda en rojo, con mensaje en el timeline y caja abierta",
-              abierta and "#5c2a2d" in estilo.lower() and "abc" in mensaje.lower(),
+              abierta and temas.color("campo_error") in estilo and "abc" in mensaje.lower(),
               f"abierta={abierta}; estilo={estilo!r}; mensaje={mensaje!r}")
         foto("cota_abc")
         cota = lienzo.b.cotas[cota_radio]

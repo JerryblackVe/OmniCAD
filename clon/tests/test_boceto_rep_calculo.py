@@ -3,11 +3,16 @@
 
 Los números H son los de `docs/auditorias/reparacion_boceto_2026-12.md`."""
 import math
+import random
+import time
+from unittest.mock import patch
 
+import numpy as np
 import pytest
 
-from omnicad import api
-from omnicad.restricciones import Boceto, resolver
+from omnicad import api, nativo
+from omnicad.restricciones import Boceto, auto_restringir, boceto3d, objetos, resolver, solver
+from omnicad.restricciones.solver import grados_de_libertad, restricciones_redundantes
 from omnicad.restricciones.boceto import ErrorBoceto, Linea, Texto, intersecciones
 
 
@@ -442,3 +447,282 @@ def test_h40_recortar_un_rasante():
     largos = sorted(math.dist(*b._extremos_linea(k)) for k, c in b.curvas.items() if isinstance(c, Linea))
     assert len(largos) == 2
     assert sum(largos) == pytest.approx(200 - 2 * math.sqrt(1000 ** 2 - 999.7 ** 2), abs=1e-6)
+
+
+# ------------------------------------------------------------ C3: importar un mapa no es cuadrático
+def test_c3_puntos_de_conserva_el_orden_y_no_repite():
+    b = Boceto()
+    a, c, d, suelto = (b.agregar_punto(*q) for q in [(0, 0), (1, 0), (1, 1), (5, 5)])
+    l1, l2 = b.agregar_linea(c, d), b.agregar_linea(a, c)
+    assert b.puntos_de([l1, suelto, 999, l2, d]) == [c, d, suelto, a]
+
+
+def test_c3_puntos_de_con_muchos_puntos():
+    b = Boceto()
+    ids = [b.agregar_punto(i, 0) for i in range(60000)]
+    t = time.process_time()
+    assert b.puntos_de(ids) == ids
+    assert time.process_time() - t < 2.0          # con la lista eran más de 10 s
+
+
+def test_c3_agrupar_muchos_trazos():
+    """Cada `crear` volvía a juntar todo lo ya agrupado: 200 objetos sobre 60.000 trazos tardaban lo que 200 pasadas."""
+    b = Boceto()
+    lineas = [b.agregar_linea((i, 0), (i, 1)) for i in range(60200)]
+    objetos.crear(b, lineas[:60000])
+    t = time.process_time()
+    for _ in range(20):
+        {i for o in b.objetos.values() for i in o["entidades"]}
+    pasada = (time.process_time() - t) / 20      # se mide contra la máquina en la que corre, cargada o no
+    t = time.process_time()
+    nuevos = [objetos.crear(b, [i]) for i in lineas[60000:]]
+    assert time.process_time() - t < 40 * pasada
+    for ocupada in (lineas[5], lineas[-1]):
+        with pytest.raises(ErrorBoceto, match="ya pertenecen"):
+            objetos.crear(b, [ocupada])
+    grupo = objetos.crear(b, nuevos[-2:])
+    with pytest.raises(ErrorBoceto, match="ya pertenecen"):
+        objetos.crear(b, nuevos[-1:])
+    objetos.desagrupar(b, grupo)                 # lo que se suelta se puede volver a agrupar
+    objetos.crear(b, nuevos[-2:])
+
+
+# ------------------------------------------------------------ C3: gemelo de H19, cambiar los puntos de una spline con Simetría
+@pytest.mark.parametrize("modo, cerrada, operacion", [
+    ("ajuste", False, lambda b, s: b.insertar_punto_spline(s, (7, 3))),
+    ("control", False, lambda b, s: b.insertar_punto_spline(s, (7, 3))),
+    ("ajuste", False, lambda b, s: b.cerrar_spline(s, True)),
+    ("ajuste", True, lambda b, s: b.cerrar_spline(s, False)),           # antes borraba la Simetría sin avisar
+    ("control", False, lambda b, s: b.cambiar_grado_spline(s, 5)),
+])
+def test_c3_spline_con_simetria_avisa_sin_tocar_nada(modo, cerrada, operacion):
+    b = Boceto()
+    eje = b.agregar_linea((0, -20), (0, 20), construccion=True)
+    pts = [(2, 0), (5, 4), (9, 1), (12, 5), (8, 9), (5, 10)]
+    a, gemela = (b.agregar_spline([b.agregar_punto(signo * x, y) for x, y in pts], modo=modo, grado=3, cerrada=cerrada)
+                 for signo in (1, -1))
+    b.agregar_restriccion("simetrica", [a, gemela, eje])
+    antes = b.a_dict()
+    for sid in (a, gemela):
+        with pytest.raises(ErrorBoceto, match="Quitá la Simetría"):
+            operacion(b, sid)
+    assert b.a_dict() == antes
+
+
+# ------------------------------------------------------------ H41: Restringir automáticamente no iguala medidas distintas
+@pytest.mark.parametrize("otra, iguala", [(100.05, False), (100.002, False), (100.0004, True), (100.0, True)])
+def test_h41_igual_usa_la_tolerancia_en_mm(otra, iguala):
+    b = Boceto()
+    largos = [b.agregar_linea((0, 0), (100, 0)), b.agregar_linea((0, 50), (otra, 50))]
+    radios = [b.agregar_circulo((0, 200), 100), b.agregar_circulo((500, 200), otra)]
+    hechas = [(s.tipo, set(s.entidades)) for s in auto_restringir(b, tipos=["igual"])]
+    assert (("igual", set(largos)) in hechas) == iguala
+    assert (("igual", set(radios)) in hechas) == iguala
+    resolver(b, {})
+    assert math.dist(*b._extremos_linea(largos[1])) == pytest.approx(100.0 if iguala else otra, abs=1e-3)
+
+
+# ------------------------------------------------------------ H37 y H38: grados de libertad en tamaños grandes y chicos
+@pytest.mark.parametrize("largo, lineas", [(1, 3), (1000, 3), (3000, 3), (100000, 3), (3000, 50)])
+def test_h37_una_paralela_repetida_no_quita_libertad(largo, lineas):
+    b = Boceto()
+    u = (math.cos(.3), math.sin(.3))
+    ls = [b.agregar_linea((0, i * 1.07 * largo), ((1 + i % 3 / 4) * largo * u[0], (i * 1.07 + (1 + i % 3 / 4) * u[1]) * largo))
+          for i in range(lineas)]
+    for a, c in [*zip(ls, ls[1:], strict=False), (ls[0], ls[-1])]:
+        b.agregar_restriccion("paralela", [a, c])
+    assert grados_de_libertad(b) == resolver(b, {}).gdl == 4 * lineas - (lineas - 1)      # la última sobra
+    assert len(restricciones_redundantes(b)) == 1
+
+
+@pytest.mark.parametrize("lado", [0.05, 100, 5000])
+def test_h37_un_rectangulo_chico_o_grande_tiene_cinco(lado):
+    b = Boceto()
+    c, s = math.cos(.4), math.sin(.4)
+    p = [b.agregar_punto(x * c - y * s, x * s + y * c)
+         for x, y in ((0, 0), (lado, 0), (lado, lado / 2), (0, lado / 2))]
+    ls = [b.agregar_linea(p[i], p[(i + 1) % 4]) for i in range(4)]
+    for tipo, a, o in (("paralela", 0, 2), ("paralela", 1, 3), ("perpendicular", 0, 1), ("perpendicular", 2, 3)):
+        b.agregar_restriccion(tipo, [ls[a], ls[o]])
+    assert grados_de_libertad(b) == resolver(b, {}).gdl == 5      # posición (2), giro y los dos lados
+
+
+@pytest.mark.parametrize("largo", [1, 100, 3000, 100000])
+def test_h38_punto_sobre_linea_3d(largo):
+    r = random.Random(1)
+    for _ in range(12):
+        b = Boceto()
+        u = [r.uniform(-1, 1) * largo for _ in range(3)]
+        linea = boceto3d.agregar_linea(b, (0, 0, 0), u)
+        punto = boceto3d.agregar_punto(b, tuple(.3 * x + r.uniform(-1, 1) * largo / 100 for x in u), unir=False)
+        boceto3d.agregar_restriccion(b, "coincidente", [punto, linea])
+        assert boceto3d.resolver(b, {}).gdl == 7
+
+
+# ------------------------------------------------------------ H56: el jacobiano no evalúa dos veces los términos en x
+def test_h56_el_jacobiano_no_repite_los_residuos():
+    b = Boceto()
+    linea = b.agregar_linea((0, 0), (10, 1))
+    b.agregar_restriccion("horizontal", [linea])
+    b.agregar_cota("distancia", [linea], "10")
+    sis = solver._Sistema(b, {k: 10.0 for k in b.cotas})
+    sis._cinta = None                                     # la cinta de Rust va por otro camino
+    with patch.object(sis, "residuos", wraps=sis.residuos) as residuos:
+        solver._jacobiano(sis, sis.x0)
+    assert residuos.call_count == 0
+
+
+# ------------------------------------------------------------ H37 (resto): cotas de ángulo de 0° y de 180°
+@pytest.mark.parametrize("sin_rust", ["0", "1"])
+@pytest.mark.parametrize("largos", [(30, 30), (3000, 10)])
+@pytest.mark.parametrize("angulo", [0, 180])
+def test_h37_una_paralela_repite_la_cota_de_0_o_180(angulo, largos, sin_rust, monkeypatch):
+    """La app no deja crear estas cotas (entre 0 y 180); el núcleo las resuelve y tiene que contarlas bien."""
+    monkeypatch.setenv("OMNICAD_SIN_RUST", sin_rust)
+    d = math.radians(45)
+    b = Boceto()
+    l1, l2 = (b.agregar_linea(p, (p[0] + L * math.cos(a), p[1] + L * math.sin(a)))
+              for p, L, a in (((3, 7), largos[0], d), ((20, -11), largos[1], d + math.radians(angulo + 3))))
+    cota = b.agregar_cota("angulo", [l1, l2], "90")
+    b.cotas[cota].expresion = str(angulo)
+    b.agregar_restriccion("paralela", [l1, l2])
+    valores = {cota: float(angulo)}
+    r = resolver(b, valores)
+    assert r.ok, r.mensaje
+    assert r.gdl == grados_de_libertad(b, valores) == 7
+    assert len(restricciones_redundantes(b, valores)) == 1
+
+
+# ------------------------------------------------------------ H56: las copias de patrón van por la cinta de Rust
+def _con_patrones():
+    """Rectángulo con una esquina ya redondeada (paso anterior), patrón circular de un círculo, patrón rectangular de una
+    de sus copias (copia de copia), tangencia y cotas."""
+    b = Boceto()
+    lados = [b.agregar_linea(p, q) for p, q in (((0, 0), (40, 0)), ((40, 0), (40, 30)), ((40, 30), (0, 30)),
+                                                ((0, 30), (0, 0)))]
+    b.agregar_restriccion("horizontal", [lados[0]])
+    b.empalme(lados[0], lados[1], 4)
+    circulo = b.agregar_circulo((60, 10), 5)
+    copias = b.patron_circular([circulo], (55, 40), 6)
+    b.patron_circular([circulo], b.agregar_punto(80, 10), 3)          # con punto de centro
+    otras = b.patron_rectangular([copias[1]], 3, 40)
+    linea = b.agregar_linea((50, 4.5), (75, 5.5))
+    b.agregar_restriccion("tangente", [linea, copias[0]])            # términos que leen copias
+    b.agregar_cota("distancia", [b.curvas[copias[2]].centro, b.curvas[otras[0]].centro], "70")
+    cota = b.agregar_cota("radio", [circulo], "5")
+    b.agregar_cota("distancia", [lados[2]], "40")
+    _resolver_cotas(b)
+    b.cotas[cota].expresion = "6.5"
+    return b
+
+
+def _sistema(b):
+    return solver._Sistema(b, {k: float(c.expresion) for k, c in b.cotas.items()}, fusionar=True, derivar=True)
+
+
+def _con_cinta():
+    try:                                        # un `_rs` viejo no acepta la lista de copias
+        nativo.disponible().CintaBoceto([], [], [], [], 0, [])
+    except (AttributeError, TypeError):
+        pytest.skip("omnicad._rs sin compilar o viejo: hay que recompilar")
+    sis = _sistema(_con_patrones())
+    assert sis._cinta is not None
+    return sis
+
+
+def test_h56_la_cinta_con_copias_da_lo_mismo_bit_a_bit_que_python(monkeypatch):
+    monkeypatch.delenv("OMNICAD_SIN_RUST", raising=False)
+    sis = _con_cinta()
+    assert any(r.entidades[0] in sis.deriva for r in sis.deriva.values()) and sis._copias   # copias de copias, leídas
+    x = sis.x0 + np.random.default_rng(56).normal(0, 0.3, len(sis.x0))
+    reg = solver._QuietasCopias(sis, sis.x0)
+    assert reg._cinta is not None
+    rust = [sis.residuos(x), solver._jacobiano(sis, x), reg.residuos(x), solver._jacobiano(reg, x)]
+    sis._cinta = reg._cinta = None
+    python = [sis.residuos(x), solver._jacobiano(sis, x), reg.residuos(x), solver._jacobiano(reg, x)]
+    for r, p in zip(rust, python, strict=True):
+        np.testing.assert_array_equal(r, p)
+
+
+def _puntos(b):
+    return [(p.x, p.y) for _, p in sorted(b.puntos.items())]
+
+
+def test_h56_resolver_da_lo_mismo_con_y_sin_rust(monkeypatch):
+    monkeypatch.delenv("OMNICAD_SIN_RUST", raising=False)
+    _con_cinta()
+    con = _con_patrones()
+    _resolver_cotas(con)
+    monkeypatch.setenv("OMNICAD_SIN_RUST", "1")
+    sin = _con_patrones()
+    assert _sistema(sin)._cinta is None
+    _resolver_cotas(sin)
+    assert np.array(_puntos(con)) == pytest.approx(np.array(_puntos(sin)), abs=1e-9)
+
+
+def test_h56_un_rs_viejo_cae_a_python_sin_error(monkeypatch):
+    """El `_rs` de antes no acepta las copias (5 argumentos): el boceto se resuelve igual, en Python."""
+    real = getattr(nativo.disponible(), "CintaBoceto", None)
+
+    class Viejo:
+        def __getattr__(self, nombre):
+            return getattr(nativo._rs, nombre)
+
+        def CintaBoceto(self, tipos, ops, ks, fijos, n):
+            return real(tipos, ops, ks, fijos, n)
+
+    monkeypatch.delenv("OMNICAD_SIN_RUST", raising=False)
+    if real is None:
+        pytest.skip("omnicad._rs sin compilar")
+    monkeypatch.setattr(nativo, "disponible", lambda: Viejo())
+    b = _con_patrones()
+    sis = _sistema(b)
+    assert sis._cinta is None and solver._QuietasCopias(sis, sis.x0)._cinta is None
+    _resolver_cotas(b)
+
+
+# ------------------------------------------------------------ B-1674: cambiar el ancho de una ranura de arco
+_RANURAS = {"arco_centro": [(3, 3), (20, 5), (5, 20)], "arco_3p": [(10, 5), (40, 12), (22, 30)],
+            "grande": [(100, -50), (600, -50), (100, 450)]}
+
+
+def _ranura(caso, construccion=False):
+    b = Boceto()
+    ids = b.agregar_ranura("arco_centro" if caso == "grande" else caso, _RANURAS[caso], 20, construccion=construccion)
+    return b, ids
+
+
+def _resolver_cotas(b):
+    r = resolver(b, {k: float(c.expresion) for k, c in b.cotas.items()})
+    assert r.ok, r.mensaje
+    return r
+
+
+def _recorrido(b, ids):
+    eje = b.curvas[ids[-1]]
+    return b.radio(eje.id), b.coords(eje.centro), b.coords(eje.inicio), b.coords(eje.fin)
+
+
+@pytest.mark.parametrize("construccion", [False, True])
+@pytest.mark.parametrize("caso", sorted(_RANURAS))
+def test_b1674_el_ancho_no_mueve_el_recorrido(caso, construccion):
+    b, ids = _ranura(caso, construccion)
+    cota = b.agregar_cota("diametro", [ids[3]], "20")
+    _resolver_cotas(b)
+    radio, *puntos = _recorrido(b, ids)
+    for ancho in (12, 24, 8, 30, 20):
+        b.cotas[cota].expresion = str(ancho)
+        _resolver_cotas(b)
+        r, *ahora = _recorrido(b, ids)
+        assert r == pytest.approx(radio, abs=1e-3)
+        assert [math.dist(a, c) for a, c in zip(ahora, puntos, strict=True)] == pytest.approx([0, 0, 0], abs=1e-3)
+        assert 2 * b.radio(ids[3]) == pytest.approx(ancho, abs=1e-6)
+
+
+@pytest.mark.parametrize("caso", sorted(_RANURAS))
+def test_b1674_acotar_el_recorrido_no_estira_el_ancho_libre(caso):
+    """Sin cota de ancho (ranura hecha por la API), al acotar el recorrido el ancho queda cerca del dibujado."""
+    b, ids = _ranura(caso)
+    b.agregar_cota("radio", [ids[-1]], str(1.3 * b.radio(ids[-1])))
+    _resolver_cotas(b)
+    assert 2 * b.radio(ids[3]) == pytest.approx(20, abs=1)

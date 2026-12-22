@@ -14,10 +14,13 @@ Primitivas 2D (mm):
                                         acepta además alineación ('izq' | 'centro' | 'der'): ('texto', p, h, t, rot, alin)
   Solo escritor:
   ('elipse', (cx, cy), (mx, my), razon, t0, t1)   semieje mayor (mx, my) relativo al centro, t en radianes
+                                                  (el lector la devuelve como se indica abajo)
   ('spline', [(x, y), ...])                        se escribe como polilínea por esos puntos
   ('solido', [(x, y), ...])                        triángulo o cuadrilátero relleno (SOLID)
-El lector devuelve solo las cinco primeras: elipses, splines, curvas de polilíneas (bulge), sólidos y
-MTEXT se convierten. Los bloques (INSERT, con sus filas y columnas, y DIMENSION) se expanden; las unidades
+El lector devuelve las cinco primeras y, para ELLIPSE, las del lector SVG:
+  ('elipse', (cx, cy), a, b, giro)  y  ('arco_elipse', (cx, cy), a, b, giro, t0, t1)   (a mayor; radianes)
+Las curvas de polilínea (bulge) pasan a 'arco'; las splines y los sólidos, a polilíneas; MTEXT, a texto. Los
+bloques (INSERT, con sus filas y columnas, y DIMENSION) se expanden; las unidades
 ($INSUNITS) pasan a mm. Lo que no tiene equivalente (sombreados, imágenes, puntos…) se cuenta en `.aviso`.
 """
 import math
@@ -25,6 +28,8 @@ import re
 from bisect import bisect_right
 from collections import Counter
 from pathlib import Path
+
+import numpy as np
 
 from .topes_2d import TOPE_ANIDADO, TOPE_DXF, TOPE_TRAMOS, Cuenta, tramos
 
@@ -579,20 +584,51 @@ def _puntos_bulge(p0, p1, bulge):
     return pts + [p1]
 
 
-def _polilinea_con_bulges(vertices, cerrada):
-    """vertices: [(x, y, bulge)] → ('polilinea', puntos, cerrada) con los arcos aproximados."""
-    if not vertices:
+def _arco_bulge(p0, p1, bulge):
+    """('arco', …) del tramo p0→p1 de curvatura `bulge`; None si es recto (flecha de menos de 0,000001 mm) o si el
+    centro o el radio no entran en el tope de coordenadas."""
+    cuerda = math.dist(p0, p1)
+    if not abs(bulge) * cuerda / 2 >= 1e-6:
         return None
-    pts = [(vertices[0][0], vertices[0][1])]
+    media = 2.0 * math.atan(bulge)                                 # medio ángulo del arco, con signo
+    d = (cuerda / 2) / math.tan(media)
+    ux, uy = (p1[0] - p0[0]) / cuerda, (p1[1] - p0[1]) / cuerda
+    c = ((p0[0] + p1[0]) / 2 - uy * d, (p0[1] + p1[1]) / 2 + ux * d)
+    r = math.dist(c, p0)
+    if not max(abs(c[0]), abs(c[1]), r) <= COORDENADA_MAXIMA:
+        return None
+    a0, a1 = (math.atan2(p[1] - c[1], p[0] - c[0]) for p in (p0, p1))
+    return _arco_normalizado(c, r, a1, a0) if bulge < 0 else _arco_normalizado(c, r, a0, a1)
+
+
+def _polilinea_con_bulges(vertices, cerrada):
+    """vertices: [(x, y, bulge)] → primitivas. Sin arcos, una 'polilinea'; con arcos (H49), cada arco como 'arco' y
+    las rectas seguidas entre ellos como polilíneas abiertas."""
+    if not vertices:
+        return []
+    salida, rectas, puntos = [], [(vertices[0][0], vertices[0][1])], 1
     tramos = list(zip(vertices, vertices[1:] + ([vertices[0]] if cerrada else []), strict=False))
-    for k, (a, b) in enumerate(tramos):
-        nuevos = _puntos_bulge((a[0], a[1]), (b[0], b[1]), a[2])
-        if cerrada and k == len(tramos) - 1:
-            nuevos = nuevos[:-1]      # el último vuelve al primero: no se repite
-        pts += nuevos
-        if len(pts) > TOPE_TRAMOS:
+    for a, b in tramos:
+        p0, p1 = (a[0], a[1]), (b[0], b[1])
+        arco = _arco_bulge(p0, p1, a[2])
+        if arco is None:
+            nuevos = _puntos_bulge(p0, p1, a[2])
+            rectas += nuevos
+            puntos += len(nuevos)
+        else:
+            if len(rectas) > 1:
+                salida.append(("polilinea", rectas, False))
+            salida.append(arco)
+            rectas = [p1]
+        if puntos + len(salida) > TOPE_TRAMOS:
             raise Cuenta(ErrorDXF, "DXF").demasiados_tramos()
-    return ("polilinea", pts, cerrada)
+    if not salida:
+        if cerrada:
+            rectas = rectas[:-1]          # el último vuelve al primero: no se repite
+        return [("polilinea", rectas, cerrada)]
+    if len(rectas) > 1:
+        salida.append(("polilinea", rectas, False))
+    return salida
 
 
 def _de_boor(grado, nudos, ctrl, u):
@@ -645,9 +681,17 @@ def _elipse(datos):
     t0, t1 = _f(datos, 41, 0.0), _f(datos, 42, 2 * math.pi)
     resto = (t1 - t0) % (2 * math.pi)
     completa = resto < 1e-5 or 2 * math.pi - resto < 1e-5     # los parámetros llegan redondeados
-    t1 = t0 + (2 * math.pi if completa else resto)           # nunca más de una vuelta de muestras
-    pts = _puntos_elipse(c, m, razon, t0, t1, _f(datos, 230, 1.0))
-    return ("polilinea", pts[:-1] if completa else pts, completa)
+    t1 = t0 + (2 * math.pi if completa else resto)           # nunca más de una vuelta
+    a, nz = math.hypot(*m), _f(datos, 230, 1.0)
+    if not (a > 1e-9 and razon * a > 1e-9):                   # aplastada o dañada: como siempre, por puntos
+        pts = _puntos_elipse(c, m, razon, t0, t1, nz)
+        return ("polilinea", pts[:-1] if completa else pts, completa)
+    elipse = (c, a, razon * a, math.atan2(m[1], m[0]))
+    if completa:
+        return ("elipse", *elipse)
+    if nz < 0:                                               # extrusión hacia abajo: se recorre en sentido horario
+        t0, t1 = -t1, -t0
+    return ("arco_elipse", *elipse, t0 % (2 * math.pi), t0 % (2 * math.pi) + (t1 - t0))
 
 
 def _arco_normalizado(c, r, a0, a1):
@@ -670,6 +714,14 @@ def _transformar(prim, f, escala, espejo):
         return ("linea", f(prim[1]), f(prim[2]))
     if t == "polilinea":
         return ("polilinea", [f(p) for p in prim[1]], prim[2])
+    if t in ("elipse", "arco_elipse"):                     # exacta también con escala desigual o espejo
+        from ..restricciones.objetos import transformar_primitiva
+        o, x, y = f((0.0, 0.0)), f((1.0, 0.0)), f((0.0, 1.0))
+        m = np.array([[x[0] - o[0], y[0] - o[0], o[0]], [x[1] - o[1], y[1] - o[1], o[1]], [0.0, 0.0, 1.0]])
+        p = transformar_primitiva((t, None, *prim[1:]), m)
+        if p[0] == "arco":                                 # los dos ejes quedaron iguales
+            return _arco_normalizado(p[2], p[3], p[4], p[5])
+        return (p[0], *p[2:])
     if t == "texto":        # alto y giro salen de transformar sus dos direcciones (vale con escala desigual)
         a = math.radians(prim[4]) if len(prim) > 4 else 0.0
         (x, y), c, s = prim[1], math.cos(a), math.sin(a)
@@ -791,15 +843,14 @@ def _hoja(tipo, datos, extra):
                 vertices[-1][1] = float(v)
             elif c == 42 and vertices:
                 vertices[-1][2] = float(v)
-        p = _polilinea_con_bulges([tuple(x) for x in vertices], bool(int(_f(datos, 70, 0)) & 1))
-        return [_ocs(p, datos)] if p else []
+        return [_ocs(p, datos)
+                for p in _polilinea_con_bulges([tuple(x) for x in vertices], bool(int(_f(datos, 70, 0)) & 1))]
     if tipo == "POLYLINE":
         banderas = int(_f(datos, 70, 0))
         if banderas & (16 | 64):     # mallas 3D y caras múltiples: no son geometría 2D
             return None
         vertices = [(_f(d, 10), _f(d, 20), _f(d, 42)) for d in extra]
-        p = _polilinea_con_bulges(vertices, bool(banderas & 1))
-        return [_ocs(p, datos)] if p else []
+        return [_ocs(p, datos) for p in _polilinea_con_bulges(vertices, bool(banderas & 1))]
     if tipo == "ELLIPSE":
         return [_elipse(datos)]
     if tipo == "SPLINE":
