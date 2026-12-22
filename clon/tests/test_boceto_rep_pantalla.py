@@ -3,6 +3,8 @@
 
 Todo se prueba como un usuario, con eventos simulados de mouse y teclado sobre el lienzo de la ventana."""
 
+import math
+
 import pytest
 
 import test_boceto_reparacion as base
@@ -727,3 +729,65 @@ def test_h42_soltar_una_es_un_solo_paso_de_deshacer(ventana):
     lz.aplicar_restriccion("fijo", [a])
     lz.deshacer()
     assert _fijadas(lz.b) == [a, b]
+
+
+# ------------------------------------------------------------ H59: al arrastrar un punto con las ayudas, sigue al mouse
+def _raton(lz, tipo, pos, botones):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+    boton = Qt.LeftButton if tipo != QMouseEvent.MouseMove else Qt.NoButton
+    QApplication.sendEvent(lz, QMouseEvent(tipo, pos, lz.mapToGlobal(QPoint(int(pos.x()), int(pos.y()))), boton,
+                                           botones, Qt.NoModifier))
+
+
+def _arrastrar(lz, pid, destino, pasos=20):
+    """Lleva el punto `pid` a `destino` en `pasos` movimientos parejos: [(mouse, punto)] en mm, uno por movimiento."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QMouseEvent
+    x0, y0 = lz.b.coords(pid)
+    _raton(lz, QMouseEvent.MouseButtonPress, lz.a_px(x0, y0), Qt.LeftButton)
+    recorrido = []
+    for i in range(1, pasos + 1):
+        pos = lz.a_px(x0 + (destino[0] - x0) * i / pasos, y0 + (destino[1] - y0) * i / pasos)
+        _raton(lz, QMouseEvent.MouseMove, pos, Qt.LeftButton)
+        recorrido.append((lz.a_mm(pos), lz.b.coords(pid)))
+    _raton(lz, QMouseEvent.MouseButtonRelease, pos, Qt.NoButton)
+    return recorrido
+
+
+def _rectangulo_dibujado(ventana, empalme=False):
+    """Rectángulo suelto hecho con la herramienta (con sus H/V) y, con `empalme`, una esquina redondeada al lado."""
+    lz = _boceto(ventana, "rectangulo")
+    _clic(lz, 10, 10)
+    _clic(lz, 50, 40)
+    if empalme:
+        abajo, derecha = list(lz.b.curvas)[0], list(lz.b.curvas)[1]
+        assert lz.aplicar_cambio(lambda: lz.b.empalme(abajo, derecha, 6.0, (30, 10), (50, 25)))
+    lz.set_herramienta("seleccionar")
+    esquina = min(lz.b.puntos, key=lambda i: math.dist(lz.b.coords(i), (50, 40)))
+    return lz, esquina
+
+
+def _medidas(recorrido):
+    saltos = [math.dist(a[1], b[1]) for a, b in zip(recorrido, recorrido[1:], strict=False)]
+    return max(saltos), max(math.dist(m, p) for m, p in recorrido), math.dist(*recorrido[-1])
+
+
+@pytest.mark.parametrize("empalme", (False, True))
+def test_h59_el_punto_arrastrado_sigue_al_mouse(ventana, empalme):
+    lz, esquina = _rectangulo_dibujado(ventana, empalme)
+    assert lz.ajustes_inf["inferencias"]                                    # con las ayudas prendidas
+    paso = math.dist((50, 40), (65, 55)) / 20
+    salto, atraso, final = _medidas(_arrastrar(lz, esquina, (65, 55)))
+    print(f"H59 empalme={empalme}: salto mayor {salto:.2f} mm (paso del mouse {paso:.2f}), atraso {atraso:.2f}, "
+          f"final {final:.2f}")
+    assert salto < 1.5 * paso and atraso < 0.5 and final < 0.5
+
+
+def test_h59_las_ayudas_siguen_enganchando_con_lo_quieto(ventana):
+    lz, esquina = _rectangulo_dibujado(ventana)
+    quieto = lz.b.agregar_punto(80, 58)                                     # un punto suelto, ajeno al rectángulo
+    lz.resolver()
+    _arrastrar(lz, esquina, (65, 58.3))
+    assert lz.b.coords(esquina)[1] == pytest.approx(58.0, abs=1e-6) and lz.b.coords(quieto) == (80, 58)

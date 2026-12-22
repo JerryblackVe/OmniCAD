@@ -888,7 +888,7 @@ class LienzoBaseMixin:
             return None
         d = np.hypot(x - pos.x(), y - pos.y())
         if excluir is not None:
-            d[ids == excluir] = np.inf
+            d[np.isin(ids, excluir)] = np.inf
         ocultos = self._ocultos()[1]
         if ocultos:
             d[np.isin(ids, list(ocultos))] = np.inf
@@ -1103,6 +1103,7 @@ class LienzoBaseMixin:
         previa = self.inf_actual
         self.inf_actual = self.inferencia = None
         self.inf_lista = []
+        excluir = [] if excluir is None else [excluir, *self._acompanan_a(excluir)]
         pid = self._punto_cercano(pos, excluir)
         if pid is not None:
             xy = self.b.coords(pid)
@@ -1126,8 +1127,7 @@ class LienzoBaseMixin:
                 self.inf_actual = externo
                 return None, externo.xy
         x, y = self.a_mm(pos)
-        excluidos = [excluir] if excluir is not None else []
-        excluidos += self._ocultos()[0]
+        excluidos = [*excluir, *self._ocultos()[0]]
         if self.herramienta == "linea" and self.clics and self._ultima_linea is not None:
             excluidos.append(self._ultima_linea)
         # Ctrl mantenido apaga las ayudas un momento (como Fusion); en Seleccionar solo ayudan al arrastrar; al elegir

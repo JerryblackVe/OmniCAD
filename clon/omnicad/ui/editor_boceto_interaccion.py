@@ -448,7 +448,7 @@ class LienzoInteraccionMixin:
                 self.mensaje.emit("Ese punto está totalmente restringido: no se puede arrastrar.")
                 return
             self._arrastre = ent
-            self._foto_arrastre = None
+            self._foto_arrastre = self._acompanan = None
             self._caja_movida = self._puntos_previos = None      # REN-09: cada arrastre arranca sin restos
         elif ent in self.b.curvas:
             c = self.b.curvas[ent]
@@ -556,6 +556,23 @@ class LienzoInteraccionMixin:
                 return
         self._ultimo = cur
         self.resolver(arrastrado=ref)
+
+    def _acompanan_a(self, pid):
+        """H59: los puntos que se mueven cuando se arrastra `pid` (se prueba una vez por arrastre, en una copia). Las
+        ayudas no se enganchan a ellos: huyen con el cursor y el punto avanzaba a tirones."""
+        if getattr(self, "_acompanan", None) is None:
+            copia, paso = self.b.copia(), 10.0 / max(self.px_por_mm(), 1e-9)
+            copia.puntos[pid].x += paso
+            copia.puntos[pid].y += 0.7 * paso
+            try:
+                resolver(copia, self.valores_cotas(), pid, referencia=foto(self.b))
+            except (ErrorExpresion, ErrorBoceto):
+                pass                                     # sin poder probar, quedan las ayudas de siempre
+            arcos = {q for c in self.b.curvas.values() if isinstance(c, Arco) and c.centro == pid
+                     for q in (c.inicio, c.fin)}          # `_mover_punto` se los lleva consigo
+            self._acompanan = [i for i, q in copia.puntos.items() if i != pid and
+                               (i in arcos or math.dist((q.x, q.y), self.b.coords(i)) > 1e-6)]
+        return self._acompanan
 
     def _mover_punto(self, pid, cur):
         """Arrastra un punto; si es el centro de arcos, el arco entero lo acompaña."""
