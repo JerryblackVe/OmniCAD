@@ -16,7 +16,7 @@ import re
 import time
 
 import numpy as np
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtGui import QValidator, QAction, QActionGroup, QColor, QFont, QKeySequence, QPainter, QPen
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QCheckBox, QComboBox, QCompleter, QFormLayout, QFrame,
                                QGridLayout, QHBoxLayout, QLabel, QLayout, QLineEdit, QMessageBox, QPushButton,
@@ -37,7 +37,7 @@ from .editor_boceto import (AYUDA_RESTRICCION, DETALLE_RESTRICCION, CAPA_PROYECC
                             RESTRICCIONES_HERRAMIENTA, Lienzo, ajustes_inferencia)
 from . import boceto_plugins, navegador_boceto
 from ..timeline.parametros import ESCALAR, LONGITUD, ErrorExpresion
-from .formulario import armar_cabecera, NumeroDecimal
+from .formulario import armar_cabecera, NumeroDecimal, Seccion, recordar_en_experto
 from .iconos import icono
 from .panel_patron import PanelPatron
 from .panel_transformar import PanelTransformar
@@ -148,6 +148,9 @@ ENTEROS_HERRAMIENTA = {"isoparametrica": [("iso_cantidad", "Cantidad", 1, 200)],
 _VINCULO = ("vinculo_proyeccion", "Vínculo de proyección")
 TOPE_CURVAS_ENVUELTAS = 1000
 COLOR_ENVUELTO, COLOR_FUERA, COLOR_HOJA = (0.2, 0.55, 1.0), (0.92, 0.22, 0.2), (0.62, 0.62, 0.62)   # P-76: dibujo, límite y borde
+# H53 (UX-5): las opciones de poco uso de cada herramienta, bajo «Más opciones» de su tarjeta
+MAS_HERRAMIENTA = {"perfil_giratorio": ("tolerancia_giro", "vinculo_proyeccion", "proyectar_eje"),
+                   "isoparametrica": ("vinculo_proyeccion",), "estrella": ("circulos_estrella",)}
 CASILLAS_HERRAMIENTA = {"proyectar": [_VINCULO], "intersecar": [_VINCULO],
                         "desfase": [("seleccion_cadena", "Selección de cadena"), ("match_topology", "Igualar topología")],
                         "perfil_giratorio": [("invertir_giro", "Invertir"), _VINCULO,
@@ -547,6 +550,9 @@ class TarjetaHerramienta(QFrame):
         self.setObjectName("panel_comando")
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.posicion_usuario = None   # dónde la dejó la persona (None: al lado de la paleta)
+        self.prefs = None
+        self.mas = None                # «Más opciones» de la herramienta activa, si tiene
+        self._mas_abiertas = {}        # herramienta → como la dejó la persona en este boceto
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(0)
@@ -620,7 +626,8 @@ class TarjetaHerramienta(QFrame):
         opciones = opciones or {}
         while self.form_contexto.rowCount():
             self.form_contexto.removeRow(0)
-        self.referencias = None
+        self.referencias = self.mas = None
+        por_clave = {}                  # clave de opción → (etiqueta, su control); las filas se agregan al final
         texto, ico = TARJETAS.get(h, (HERRAMIENTAS.get(h, (h,))[0], "seleccionar"))
         self.titulo.setText(texto.upper())
         self.icono.setPixmap(icono(ico).pixmap(18, 18))
@@ -655,7 +662,7 @@ class TarjetaHerramienta(QFrame):
                 combo.addItem(texto, valor)
             combo.setCurrentIndex(max(0, combo.findData(opciones.get(clave))))
             combo.currentIndexChanged.connect(lambda _i, cb=combo, k=clave: self.ajuste.emit(k, cb.currentData()))
-            self.form_contexto.addRow(etiqueta, combo)
+            por_clave[clave] = etiqueta, combo
         for clave, etiqueta, minimo, maximo, paso, sufijo in NUMEROS_HERRAMIENTA.get(h, []):
             sp = _NumeroExpresion(lambda t, tp=LONGITUD if "mm" in sufijo else ESCALAR: self.lienzo.evaluar(t, tp, True),
                                   lambda m: self.lienzo.mensaje.emit(m), etiqueta,
@@ -666,21 +673,66 @@ class TarjetaHerramienta(QFrame):
             aviso = lambda m, e=etiqueta: (self.mensaje.setText(f"⚠ {e} fuera de rango: {m:g} mm.".replace(",", ".")), self.mensaje.setVisible(True))
             sp.excedido.connect(aviso)
             sp.insuficiente.connect(aviso)
-            self.form_contexto.addRow(etiqueta, sp)
+            por_clave[clave] = etiqueta, sp
         for clave, etiqueta, minimo, maximo in ENTEROS_HERRAMIENTA.get(h, []):
             sp = QSpinBox(minimum=minimo, maximum=maximo)
             sp.setValue(int(opciones.get(clave, minimo)))
             sp.setObjectName(clave)
             sp.valueChanged.connect(lambda x, k=clave: self.ajuste.emit(k, int(x)))
-            self.form_contexto.addRow(etiqueta, sp)
+            por_clave[clave] = etiqueta, sp
         for clave, etiqueta in CASILLAS_HERRAMIENTA.get(h, []):
             ch = self._sin_foco(QCheckBox())
             ch.setChecked(bool(opciones.get(clave, clave in ("contorno_exterior", "circulos_estrella"))))
             ch.toggled.connect(lambda valor, k=clave: self.ajuste.emit(k, valor))
-            self.form_contexto.addRow(etiqueta, ch)
+            por_clave[clave] = etiqueta, ch
+        self._agregar_filas(h, opciones, por_clave)
         self.sin_tapar = h in COMANDO_PROYECCION          # H52: estas piden elegir del modelo
         self._comando(h in COMANDO_PROYECCION)
         self.ajustar()
+
+    def _agregar_filas(self, h, opciones, por_clave):
+        """Las filas de la herramienta; las de poco uso, al final y bajo «Más opciones» (H53, UX-5). La sección se abre
+        sola si alguna no está de fábrica."""
+        extra = list(MAS_HERRAMIENTA.get(h, ()))
+        de_otro_modo = []
+        if h == "isoparametrica":       # la distancia y la cantidad, a la vista solo cuando cuentan
+            de_otro_modo = [f"iso_{t}" for t in ("distancia", "cantidad") if opciones.get("iso_tipo") != t]
+            extra += de_otro_modo
+        for clave, (etiqueta, control) in por_clave.items():
+            if clave not in extra:
+                self.form_contexto.addRow(etiqueta, control)
+        if not extra:
+            return
+        fabrica = getattr(getattr(self, "lienzo", None), "opciones_fabrica", {})
+        self.mas = Seccion("Más opciones")
+        self.mas.boton.setFocusPolicy(Qt.NoFocus)
+        self.form_contexto.addRow(self.mas)
+        controles = []
+        for clave, (etiqueta, control) in por_clave.items():
+            if clave in extra:
+                self.form_contexto.addRow(etiqueta, control)
+                controles.append(control)
+
+        def cambiadas():
+            ahora = getattr(getattr(self, "lienzo", None), "opciones", opciones)
+            return [por_clave[c][0] for c in por_clave if c in extra and c not in de_otro_modo and c in fabrica
+                    and ahora.get(c, fabrica[c]) != fabrica[c]]
+
+        def ver(abierta):
+            resumen = cambiadas()
+            self.mas.set_resumen(f"Cambiado: {', '.join(resumen)}" if resumen else "")
+            for control in controles:
+                self.form_contexto.setRowVisible(control, abierta)
+            self.ajustar()
+        recordada = recordar_en_experto(self.mas, self.prefs, f"boceto_{h}")
+        with QSignalBlocker(self.mas):
+            self.mas.boton.setChecked(bool(cambiadas()) or self._mas_abiertas.get(h, recordada))
+
+        def alternada(abierta, h=h):
+            self._mas_abiertas[h] = abierta
+            ver(abierta)
+        self.mas.plegada.connect(alternada)
+        ver(self.mas.abierta)
 
     def mostrar(self, e):
         """Pinta lo que manda el Lienzo (`estado_proyeccion`): referencias, resultado provisional y si se puede aceptar."""
@@ -1441,6 +1493,7 @@ class ModoBoceto(QObject):
         self.paleta.resaltar.connect(lambda i: self.lienzo.resaltar([i]))
         self.paleta.borrar_sub.connect(self._borrar_subrestringida)
         self.tarjeta = TarjetaHerramienta(area)
+        self.tarjeta.prefs = v.prefs
         self.tarjeta.lienzo = self.lienzo     # opciones de la herramienta activa; en Proyectar, también su selección
         self.tarjeta.herramienta.connect(self.herramienta)
         self.tarjeta.lados.connect(lambda n: self.lienzo.cambiar_lados(n))
@@ -1528,6 +1581,7 @@ class ModoBoceto(QObject):
     def _armar_patron(self, area):              # Objetos, dirección o centro, cantidades, Vista previa, Aceptar y Cancelar
         control, panel = self.lienzo.patron, PanelPatron(area)
         panel.usar_medidas(self.lienzo.evaluar)
+        panel.usar_preferencias(self.v.prefs)
         panel.campo.connect(control.elegir_campo)
         panel.limpiar.connect(control.limpiar_campo)
         panel.cambio.connect(control.recibir)
@@ -1540,6 +1594,7 @@ class ModoBoceto(QObject):
     def _armar_transformar(self, area):         # Escala y Mover/copiar: Objetos, Punto base, valores, Vista previa
         control, panel = self.lienzo.transformar, PanelTransformar(area)
         panel.usar_medidas(self.lienzo.evaluar)
+        panel.usar_preferencias(self.v.prefs)
         panel.campo.connect(control.elegir_campo)
         panel.limpiar.connect(control.limpiar_campo)
         panel.cambio.connect(control.recibir)
@@ -1748,6 +1803,12 @@ class ModoBoceto(QObject):
         self.tarjeta.set_herramienta(h, self.lienzo.lados, self.lienzo.opcion_cota, self.lienzo.opciones)
         self.tarjeta.setVisible(self.tarjeta.form_contexto.rowCount() > (1 if _familia(h) else 0))
 
+    def _rearmar_tarjeta(self):
+        if self.activo:
+            self._mostrar_tarjeta(self.lienzo.herramienta)
+            self.lienzo._emitir_proyeccion()                 # la tarjeta nueva vuelve a listar lo elegido
+            self.v.area.reubicar()
+
     def _mostrar_caracter(self, visible):
         """El panel «Carácter» se ve con la herramienta Texto (o al editar un texto) y arranca con sus opciones."""
         panel = self._panel("caracter") if visible else self._paneles.get("caracter")
@@ -1878,6 +1939,8 @@ class ModoBoceto(QObject):
                 self.lienzo.opciones[clave] = valor
                 if clave.startswith("iso_"):
                     self.lienzo.programar_previa_iso()       # la isoparamétrica se ve con el valor nuevo
+                    if clave == "iso_tipo":                  # H53: cambia qué campo está a la vista (diferido: es su combo)
+                        QTimer.singleShot(0, self.tarjeta, self._rearmar_tarjeta)
                 elif clave.endswith("_estrella") or clave in ("redondeo_puntas", "redondeo_valles"):
                     self.lienzo.rehacer_figura()             # la previa o la estrella recién dibujada (P-154)
                 elif clave in ("filtro_proyectar", "vinculo_proyeccion", "eje_giro"):

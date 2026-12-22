@@ -1078,3 +1078,78 @@ def test_b1661_el_aviso_no_tapa_la_tarjeta_ni_la_barra_de_vista(angosta):
     aviso = area.toast.geometry()
     assert not aviso.intersects(tarjeta.geometry()) and not aviso.intersects(area.barra.geometry())
     assert not aviso.intersects(angosta.modo_boceto.paleta.geometry())
+
+
+# ------------------------------------------------------------ H53: 5 campos a la vista y el resto en «Más opciones»
+def _a_la_vista(tarjeta):
+    """Filas con un control a la vista (sin contar «Más opciones»)."""
+    if hasattr(tarjeta, "filas"):
+        return [c for c, (_e, w) in tarjeta.filas.items() if w.isVisibleTo(tarjeta)]
+    f = tarjeta.form_contexto
+    return [f.itemAt(i, f.ItemRole.LabelRole).widget().text() for i in range(f.rowCount())
+            if f.itemAt(i, f.ItemRole.LabelRole) is not None and f.itemAt(i, f.ItemRole.FieldRole).widget().isVisibleTo(tarjeta)]
+
+
+def _tarjeta_de(ventana, herramienta):
+    m = ventana.modo_boceto
+    m.herramienta(herramienta)
+    _procesar()
+    nombre = {"patron_rectangular": "patron", "patron_circular": "patron", "mover": "transformar",
+              "escala": "transformar"}.get(herramienta)
+    return m._paneles[nombre] if nombre else m.tarjeta
+
+
+@pytest.mark.parametrize(("herramienta", "todas"), [("mover", 10), ("escala", 6), ("patron_rectangular", 10),
+                                                    ("patron_circular", 9), ("perfil_giratorio", 8),
+                                                    ("isoparametrica", 7), ("estrella", 6)])
+def test_h53_cada_tarjeta_abre_con_5_campos_y_no_pierde_ninguno(ventana, herramienta, todas):
+    _boceto(ventana)
+    tarjeta = _tarjeta_de(ventana, herramienta)
+    assert tarjeta.isVisible() and not tarjeta.mas.abierta and 0 < len(_a_la_vista(tarjeta)) <= 5, _a_la_vista(tarjeta)
+    tarjeta.mas.boton.click()
+    _procesar()
+    assert len(_a_la_vista(tarjeta)) == todas, _a_la_vista(tarjeta)
+    tarjeta.mas.boton.click()
+    _procesar()
+    assert len(_a_la_vista(tarjeta)) <= 5
+
+
+def test_h53_editar_un_patron_con_algo_escondido_cambiado_abre_mas_opciones(ventana):
+    lz = _boceto(ventana, "seleccionar", lambda b: b.agregar_circulo((0, 0), 2))
+    lz.seleccion = [c for c in lz.b.curvas if c > 0]
+    panel = _tarjeta_de(ventana, "patron_rectangular")
+    assert not panel.mas.abierta
+    panel.mas.boton.click()
+    _teclear(panel.campos["angulo1"], "30")
+    panel.mas.boton.click()                                        # cerrada, dice lo que tiene puesto
+    assert "30" in panel.mas.resumen.text() and not panel.mas.abierta
+    panel.aceptado.emit()
+    assert lz.herramienta == "seleccionar"
+    ident = lz.b.patrones[0]["id"]
+    lz.editar_patron(ident)
+    _procesar()
+    assert panel.isVisible() and panel.mas.abierta and panel.campos["angulo1"].isVisible()
+    lz.set_herramienta("seleccionar")
+    _procesar()
+    assert not _tarjeta_de(ventana, "patron_rectangular").mas.abierta      # uno nuevo, de fábrica: plegada
+
+
+def test_h53_la_estrella_con_algo_escondido_cambiado_vuelve_abierta(ventana):
+    lz = _boceto(ventana)
+    tarjeta = _tarjeta_de(ventana, "estrella")
+    lz.opciones["circulos_estrella"] = False
+    ventana.modo_boceto.herramienta("seleccionar")
+    tarjeta = _tarjeta_de(ventana, "estrella")
+    assert tarjeta.mas.abierta
+
+
+def test_h53_la_isoparametrica_pone_a_la_vista_el_campo_que_cuenta(ventana):
+    from PySide6.QtWidgets import QComboBox
+    _boceto(ventana)
+    tarjeta = _tarjeta_de(ventana, "isoparametrica")
+    assert "Distancia" not in _a_la_vista(tarjeta)
+    combo = next(c for c in tarjeta.contexto.findChildren(QComboBox) if c.findData("distancia") >= 0)
+    combo.setCurrentIndex(combo.findData("distancia"))
+    _procesar()
+    assert "Distancia" in _a_la_vista(tarjeta) and "Cantidad" not in _a_la_vista(tarjeta)
+    assert len(_a_la_vista(tarjeta)) <= 5
