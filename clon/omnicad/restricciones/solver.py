@@ -645,6 +645,8 @@ class _Sistema:
                 for a, c in self._pares_simetricos(e, tipos):
                     T.append(lambda x, a=a, c=c, l=e[2]: self._simetria(x, a, c, l))
                     self._c(_SIMET, self._op(a) + self._op(c) + self._ol(e[2]))
+                if tipos[0] == "spline":
+                    self._manijas_simetricas(*e)
                 if tipos[0] in CIRCULARES:
                     T.append(lambda x, c1=e[0], c2=e[1]: [self.R(x, c1) - self.R(x, c2)])
                     self._radios_iguales(e)
@@ -1210,7 +1212,9 @@ class _Sistema:
             return [(e[0], e[1])]
         d = lambda p, q: math.dist(self._reflejar(self.x0, self.P(self.x0, p), e[2]), self.P(self.x0, q))  # noqa: E731
         ca, cb = self.b.curvas[e[0]], self.b.curvas[e[1]]
-        if tipos[0] in ("linea", "spline", "conica"):
+        if tipos[0] == "spline":
+            return self.b.pares_spline(*e)[0]
+        if tipos[0] in ("linea", "conica"):
             pa, pb = ca.puntos(), cb.puntos()
             directo = sum(d(p, q) for p, q in zip(pa, pb, strict=True))
             inverso = sum(d(p, q) for p, q in zip(pa, pb[::-1], strict=True))
@@ -1222,6 +1226,25 @@ class _Sistema:
         if tipos[0] == "arco_elipse":           # el reflejo invierte el sentido: inicio ↔ fin
             return [(ca.centro, cb.centro), (ca.mayor, cb.mayor), (ca.inicio, cb.fin), (ca.fin, cb.inicio)]
         return [(ca.centro, cb.centro)]
+
+    def _manijas_simetricas(self, a, b, eje):
+        """H19: las puntas de las manijas de dos splines simétricas. Recorrida al revés, la tangente de la segunda es la
+        opuesta del reflejo: su punta y el reflejo de la otra quedan a los dos lados del punto de ajuste. Una manija
+        sin pareja queda libre."""
+        pares, al_reves = self.b.pares_spline(a, b, eje)
+        de_a, de_b = ({m[0]: m[1] for m in self.b.curvas[k].manijas} for k in (a, b))
+        for p, q in pares:
+            if p not in de_a or q not in de_b:
+                continue
+            ta, tb = de_a[p], de_b[q]
+            if not al_reves:
+                self.terminos.append(lambda x, ta=ta, tb=tb: self._simetria(x, ta, tb, eje))
+                self._c(_SIMET, self._op(ta) + self._op(tb) + self._ol(eje))
+                continue
+            self._sin_cinta = True
+            self.terminos.append(lambda x, ta=ta, tb=tb, q=q: [
+                r + t - 2 * c for r, t, c in zip(self._reflejar(x, self.P(x, ta), eje), self.P(x, tb), self.P(x, q),
+                                                 strict=True)])
 
     def _reflejar(self, x, p, lid):
         (ax, ay), (bx, by) = self.L(x, lid)

@@ -17,6 +17,8 @@ class _Consultas:
         if primero:          # la ventana, la API y el MCP aceptan cualquier orden de selección (B-224)
             entidades = sorted(entidades, key=lambda e: self.tipo_de(e) != primero)
         self._validar_restriccion(tipo, entidades)
+        if tipo == "simetrica" and self.tipo_de(entidades[0]) == "spline":
+            self.igualar_manijas(*entidades)
         if tipo == "fijo":
             for r in self.restricciones.values():
                 if r.tipo == tipo and set(r.entidades) == set(entidades):

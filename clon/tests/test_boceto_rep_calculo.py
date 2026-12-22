@@ -281,3 +281,95 @@ def test_h36_el_texto_copiado_sin_su_curva_queda_recto(como):
     nuevo = max(k for k, c in b.curvas.items() if isinstance(c, Texto))
     assert b.curvas[nuevo].camino is None
     assert b.coords(b.curvas[nuevo].punto) == pytest.approx((100, 20), abs=1e-6)
+
+
+# ------------------------------------------------------------ H19: Simetría entre splines y manijas
+def _splines_simetricas(invertida=False, con_restriccion=True):
+    """Dos splines espejadas respecto del eje Y; con `invertida`, la segunda recorrida al revés."""
+    b = Boceto()
+    eje = b.agregar_linea((0, -10), (0, 30), construccion=True)
+    puntos = [(5, 0), (10, 8), (18, 10), (25, 4)]
+    espejo = [(-x, y) for x, y in puntos]
+    a = b.agregar_spline(puntos)
+    c = b.agregar_spline(espejo[::-1] if invertida else espejo)
+    if con_restriccion:
+        b.agregar_restriccion("simetrica", [a, c, eje])
+    return b, eje, a, c
+
+
+def _es_espejo(b, a, c):
+    """La spline `c` es el reflejo de `a` respecto del eje Y (en cualquiera de los dos sentidos)."""
+    from omnicad.restricciones.boceto_geometria import dominio, evaluar_primitiva, mas_cercano
+    prim, otra = b.primitivas(a)[0], b.primitivas(c)[0]
+    t0, t1, _ = dominio(prim)
+    for i in range(21):
+        x, y = evaluar_primitiva(prim, t0 + (t1 - t0) * i / 20)[0]
+        assert mas_cercano(otra, (-x, y))[1] < 1e-3
+
+
+@pytest.mark.parametrize("invertida", [False, True])
+def test_h19_la_manija_se_activa_en_las_dos(invertida):
+    b, _eje, a, c = _splines_simetricas(invertida)
+    punto = b.curvas[a].pts[1]
+    b.activar_manija(a, punto)
+    assert len(b.curvas[a].manijas) == len(b.curvas[c].manijas) == 1
+    assert resolver(b, {}).estado != "conflicto"
+    _es_espejo(b, a, c)
+    b.editar_manija(a, punto, angulo=80, largo=6, curvatura=0.05)
+    assert resolver(b, {}).estado != "conflicto"
+    fx, fy = b.coords(punto)
+    px, py = b.coords(b.curvas[a].manijas[0][1])
+    assert math.hypot(px - fx, py - fy) == pytest.approx(6, abs=1e-4)     # lo escrito no se promedia con la otra
+    _es_espejo(b, a, c)
+    b.desactivar_manija(a, punto)
+    assert not b.curvas[a].manijas and not b.curvas[c].manijas
+
+
+@pytest.mark.parametrize("invertida", [False, True])
+def test_h19_simetria_sobre_una_spline_que_ya_tiene_manija(invertida):
+    b, eje, a, c = _splines_simetricas(invertida, con_restriccion=False)
+    b.activar_manija(a, b.curvas[a].pts[1], angulo=80, largo=6, curvatura=0.05)
+    b.agregar_restriccion("simetrica", [a, c, eje])
+    assert len(b.curvas[c].manijas) == 1
+    assert resolver(b, {}).estado != "conflicto"
+    _es_espejo(b, a, c)
+
+
+def test_h19_una_manija_suelta_no_da_error_interno():
+    """Un boceto ya guardado con una manija de un solo lado se resuelve: esa punta queda libre."""
+    b, _eje, a, c = _splines_simetricas()
+    b.activar_manija(a, b.curvas[a].pts[1])
+    b.curvas[c].manijas.clear()
+    assert resolver(b, {}).estado != "conflicto"
+
+
+@pytest.mark.parametrize("primero_la_manija", [False, True])
+def test_h19_si_la_otra_no_admite_manija_lo_dice_y_no_toca_nada(primero_la_manija):
+    b, eje, a, c = _splines_simetricas(con_restriccion=False)
+    b.curvas[c].modo = "control"
+    if primero_la_manija:
+        b.activar_manija(a, b.curvas[a].pts[1])
+    else:
+        b.agregar_restriccion("simetrica", [a, c, eje])
+    antes = b.a_dict()
+    with pytest.raises(ErrorBoceto, match="de ajuste y abiertas"):
+        if primero_la_manija:
+            b.agregar_restriccion("simetrica", [a, c, eje])
+        else:
+            b.activar_manija(a, b.curvas[a].pts[1])
+    assert b.a_dict() == antes
+
+
+def test_h19_por_la_api():
+    s = api.Sesion()
+
+    def pedir(nombre, **argumentos):
+        r = api.llamar(s, nombre, argumentos)
+        assert r["ok"], r
+        return r["result"]
+    pedir("create_sketch", plane="XY")
+    eje = pedir("draw_line", start_x=0, start_y=-10, end_x=0, end_y=30, construction=True)["entities"][0]["id"]
+    a = pedir("draw_spline", points=[[5, 0], [10, 8], [18, 10]])
+    c = pedir("draw_spline", points=[[-5, 0], [-10, 8], [-18, 10]])
+    pedir("add_constraint", sketch="Boceto1", type="symmetry", entities=[a["entities"][0]["id"], c["entities"][0]["id"], eje])
+    pedir("edit_sketch_spline", sketch="Boceto1", entity=a["entities"][0]["id"], action="activate_handle", point=a["points"][1])
