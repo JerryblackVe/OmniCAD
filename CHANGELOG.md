@@ -183,6 +183,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Sólido › Vaciado:** dejar vacío el espesor ya no se pinta de rojo: usa el valor de la regla de plástico y lo muestra como ayuda.
+- **Sólido › Empalme:** elegir la costura de un cilindro dice que esa arista no tiene esquina, en vez de «no pertenecen al cuerpo».
 - **Inspeccionar › Radio mínimo:** teclear un radio máximo enorme (por ejemplo «1e9») ya no deja una falla escondida en el panel.
 - **Superficie › bobina enorme:** una bobina o espiral de más de 20 m de hélice (por ejemplo, altura de un kilómetro) ahora dice «demasiado grande» en vez de dejar la app sin responder al pedir sus medidas.
 - **Celosía al reabrir:** guardar y reabrir un archivo con una celosía deja la pieza exactamente igual (antes cambiaba su volumen un 0,1 %).
