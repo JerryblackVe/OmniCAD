@@ -18,6 +18,7 @@ solver (la que muestra get_sketch), como el editor de la interfaz, y la guardan 
 `restricciones.boceto.Boceto` (la misma que usa la interfaz): acá solo se valida y se informa.
 """
 import math
+import numbers
 from typing import Literal
 
 import numpy as np
@@ -68,7 +69,11 @@ TOL_SOBRE_CURVA = 5e-4       # mm
 
 def texto_expr(valor):
     """Número (mm o grados) o expresión de texto → texto de expresión del timeline."""
-    return valor.strip() if isinstance(valor, str) else repr(float(valor) + 0.0)         # + 0.0: el −0.0 sale «0.0»
+    if isinstance(valor, str):
+        return valor.strip()
+    if isinstance(valor, bool) or not isinstance(valor, numbers.Real):       # H77: true no es 1 mm
+        raise error("INVALID_ARGUMENTS", f"El valor tiene que ser un número o una expresión de texto (llegó {valor!r}).")
+    return repr(float(valor) + 0.0)                                          # + 0.0: el −0.0 sale «0.0»
 
 
 # ---------------------------------------------------------------- búsqueda de planos y bocetos

@@ -728,3 +728,37 @@ def test_h50_la_vista_previa_dibuja_la_elipse():
     from omnicad.asistente.adjuntos import _muestras
     assert len(_muestras(("elipse", (0.0, 0.0), 5.0, 2.0, 0.0))) > 8
     assert len(_muestras(("arco_elipse", (0.0, 0.0), 5.0, 2.0, 0.0, 0.0, 1.0))) > 2
+
+
+# ---------------------------------------------------------------- paso I3
+# ---------------------------------------------------------------- paso I3
+def _sesion(boceto=True):
+    """(ok, falla, sesión): `falla` devuelve el error y exige que la llamada no salga bien."""
+    s = api.Sesion()
+    s.avisos_de_la_ultima = []
+
+    def ok(nombre, **a):
+        r = api.llamar(s, nombre, a)
+        assert r["ok"], r
+        s.avisos_de_la_ultima = r.get("avisos", [])
+        return r["result"]
+
+    def falla(nombre, kind="INVALID_ARGUMENTS", **a):
+        r = api.llamar(s, nombre, a)
+        assert not r["ok"] and r["error_kind"] == kind, r
+        return r["mensaje"]
+    if boceto:
+        ok("create_sketch", name="S", plane="XY")
+    return ok, falla, s
+
+
+def _linea(ok, x1, y1, x2, y2, **a):
+    return ok("draw_line", sketch="S", start_x=x1, start_y=y1, end_x=x2, end_y=y2, **a)["entities"][0]["id"]
+
+
+@pytest.mark.parametrize("valor", [True, False, [10], {"mm": 10}])
+def test_h77_una_cota_no_acepta_lo_que_no_es_numero_ni_expresion(valor):
+    _ok, falla, s = _sesion(boceto=False)
+    falla("sketch_from_spec", entities=[{"type": "line", "start": [0, 0], "end": [10, 0]}],
+          dimensions=[{"type": "distance", "entities": ["e0"], "value": valor}])
+    assert not s.doc.operaciones
