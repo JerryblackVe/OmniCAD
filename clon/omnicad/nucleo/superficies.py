@@ -1954,6 +1954,39 @@ def _piel_desfasada(forma, distancia, junta):
     return _simplificar(off.Shape()) if off.IsDone() and not off.Shape().IsNull() else None
 
 
+def _se_pliega(forma, distancia):
+    """B-1780: True si en algún punto la lámina se curva hacia el lado del desfase con un radio menor que la distancia:
+    ahí el desfase se da vuelta sobre sí mismo (el kernel tardaba 112 s en decirlo). Una muestra de 21 × 21 por cara."""
+    from OCP.BRepLProp import BRepLProp_SLProps
+    from OCP.BRepClass import BRepClass_FaceClassifier
+    from OCP.gp import gp_Pnt2d
+    from OCP.TopAbs import TopAbs_OUT
+    for cara in geo.caras(forma):
+        superficie = BRepAdaptor_Surface(cara)
+        u0, u1, v0, v1 = BRepTools.UVBounds_s(cara)
+        hacia = -distancia if cara.Orientation() == TopAbs_REVERSED else distancia
+        for u in np.linspace(u0, u1, 21):
+            for v in np.linspace(v0, v1, 21):
+                # En una cara recortada no vale lo que se quitó.
+                if BRepClass_FaceClassifier(cara, gp_Pnt2d(float(u), float(v)), 1e-9).State() == TopAbs_OUT:
+                    continue
+                punto = BRepLProp_SLProps(superficie, float(u), float(v), 2, 1e-9)
+                if punto.IsCurvatureDefined() and max(hacia * punto.MaxCurvature(), hacia * punto.MinCurvature()) > 1.001:
+                    return True
+    return False
+
+
+def _por_banda(forma, armar):
+    """B-1780: en una lámina con aristas tangentes en un tramo y vivas en otro (`_arista_mixta`: la solevación de un
+    círculo a un polígono) la unión afilada del kernel tarda de 2 s a minutos y da una piel inválida o cruzada; ahí
+    `armar(engrosar_reglada, copia)` la construye parche por parche. None (no salió): sigue el kernel."""
+    try:
+        from . import engrosar_reglada
+        return armar(engrosar_reglada, BRepBuilderAPI_Copy(forma).Shape())
+    except Exception:  # noqa: BLE001 — vía rápida: el camino de siempre conserva el error útil
+        return None
+
+
 def desfasar_superficie(forma, distancia, *, tipo="agudo", avisos=None):
     """Superficie desfasada [SFC-OFFSET] (BRepOffsetAPI_MakeOffsetShape). Distancia positiva = hacia
     la normal. `tipo`: "agudo" (Sharp Offset) o "redondeado" (Rounded Offset)."""
@@ -1964,6 +1997,19 @@ def desfasar_superficie(forma, distancia, *, tipo="agudo", avisos=None):
         raise geo.ErrorGeometria(f"Tipo de desfase desconocido: {tipo}")
     if _punta_de_cono(forma):
         raise geo.ErrorGeometria("El desfase falló: " + _PUNTA_DE_CONO)
+    from . import revision                  # local: revision carga medio núcleo
+    from .solidos_modificar import _arista_mixta    # local: solidos_modificar carga medio núcleo
+    if tipo == "agudo" and _arista_mixta(forma):
+        banda = _por_banda(forma, lambda er, f: er.desfasar_banda(f, distancia))
+        if banda is not None and not _desfase_imposible(forma, banda, distancia):
+            cantidad, problemas, completo = revision._autointersecciones_seguras(banda, 1, 5.0)
+            if not cantidad:
+                if not completo and avisos is not None and problemas:
+                    avisos.append(problemas[0]["mensaje"])
+                return banda
+        # En un sólido las tapas podrían recortar el pliegue: ahí decide el kernel.
+        if not geo.solidos(forma) and _se_pliega(forma, distancia):
+            raise geo.ErrorGeometria(f"Desfase de {abs(distancia):g} mm: se cruza sola.")
     resultado = _piel_desfasada(forma, distancia, junta)
     mal = resultado is None or _desfase_imposible(forma, resultado, distancia)
     if mal:
@@ -1974,7 +2020,6 @@ def desfasar_superficie(forma, distancia, *, tipo="agudo", avisos=None):
         if partir.Perform():
             resultado = _piel_desfasada(partir.Result(), distancia, junta)
             mal = resultado is None or _desfase_imposible(forma, resultado, distancia)
-    from . import revision                  # local: revision carga medio núcleo
     # B-171: un desfase enorme puede cruzarse consigo mismo sin que lo vea _desfase_imposible.
     # B-855: si el análisis no llega (frío), no se rechaza (una operación que hoy anda no puede fallar porque la
     # compuerta no llegó a contar): con `avisos` queda el aviso de 1 renglón, igual frío y caliente.
@@ -2653,6 +2698,18 @@ def engrosar_superficie(forma, espesor, *, simetrica=False, tipo="agudo", diferi
     # topología con los perfiles cacheados y lo que se dibuje después nace degenerado (el Vaciado del loft
     # rectángulo → círculo fallaba tras Engrosar en el mismo proceso). Sobre una copia, como ShapeFix (B-39).
     base = BRepBuilderAPI_Copy(base).Shape()
+    from .solidos_modificar import _arista_mixta
+    if simetrica and tipo == "agudo" and _arista_mixta(base):
+        mitad = abs(espesor) / 2
+        banda = _por_banda(base, lambda er, f: er.engrosar_banda(f, mitad, desde=-mitad))
+        if banda is not None and geo.volumen_exacto(banda) > 0 \
+                and not _desfase_imposible(base, banda, mitad, engrosado=True):
+            if diferir_libres:
+                return banda
+            from . import revision
+            cantidad, _, completo = revision._autointersecciones_seguras(banda, 1, PLAZO_AUTOINTERSECCIONES_ENGROSAR)
+            if completo and not cantidad:
+                return banda
     if simetrica:
         base = desfasar_superficie(base, -abs(espesor) / 2, tipo=tipo)
         espesor = abs(espesor)

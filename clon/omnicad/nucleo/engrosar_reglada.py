@@ -96,8 +96,10 @@ def _engrosar_cara_lisa(base, espesor, revisar=True):
     return resultado if completo and not cantidad else None
 
 
-def engrosar_banda(base, espesor):
-    """Solo una vuelta de parches UV enteros, sin recortes. None si no se pueden coser a la piel original."""
+def _paredes_desfasadas(base, espesor):
+    """[(cara, superficie, superficie desfasada `espesor` hacia la normal, u0, u1, v0, v1)] de una vuelta de parches
+    reglados enteros, sin recortes, con las costuras resueltas en la intersección de las paredes vecinas. None si no
+    es esa vuelta o la aproximación no llega a 0,001 mm."""
     from OCP.Approx import Approx_IsoParametric
     from OCP.collections import Array2_gp_Pnt
     from OCP.Geom import Geom_OffsetSurface
@@ -123,7 +125,7 @@ def engrosar_banda(base, espesor):
             for lado, u in enumerate((u0, u1)):
                 if max(abs(ini.X() - u), abs(fin.X() - u)) < 1e-9 and abs(abs(fin.Y() - ini.Y()) - (v1-v0)) < 1e-9:
                     costuras.setdefault(mapa.FindIndex(arista), []).append(((i, lado), (b, pared, u, v0, v1)))
-        parches.append((b, pared, u0, u1, v0, v1))
+        parches.append((cara, b, pared, u0, u1, v0, v1))
     bordes = {}
     for par in costuras.values():
         if len(par) != 2:
@@ -136,9 +138,9 @@ def engrosar_banda(base, espesor):
     if len(bordes) != 2 * len(caras):
         return None
 
-    tapas, lados = list(caras), []
+    desfasadas = []
     nodos = muestras[::2]
-    for i, (b, pared, u0, u1, v0, v1) in enumerate(parches):
+    for i, (cara, b, pared, u0, u1, v0, v1) in enumerate(parches):
         puntos = Array2_gp_Pnt(1, len(nodos), 1, len(nodos))
         izquierda, derecha = bordes[i, 0], bordes[i, 1]
         for j, t in enumerate(nodos, 1):
@@ -152,14 +154,48 @@ def engrosar_banda(base, espesor):
             for z, uv in zip(muestras[1::2], (1-t)*izquierda[1::2] + t*derecha[1::2], strict=True):
                 if exterior.Value(t, z).Distance(pared.Value(*uv)) > min(1e-3, abs(espesor)*1e-3):
                     return None
-        tapas.append(sf.BRepBuilderAPI_MakeFace(exterior, sf._TOL).Face())
+        desfasadas.append((cara, b, exterior, u0, u1, v0, v1))
+    return desfasadas
+
+
+def _tapa(superficie):
+    return sf.BRepBuilderAPI_MakeFace(superficie, sf._TOL).Face()
+
+
+def desfasar_banda(base, distancia):
+    """B-1780: la piel desfasada con juntas agudas de una vuelta de parches reglados. None si no sale cosida."""
+    paredes = _paredes_desfasadas(base, distancia)
+    if paredes is None:
+        return None
+    caras = [_tapa(e).Reversed() if cara.Orientation() == sf.TopAbs_REVERSED else _tapa(e)
+             for cara, _b, e, *_ in paredes]
+    cosido = sf.coser(caras, sf._TOL)
+    # Cosidas todas las costuras quedan libres solo los dos bordes de cada parche.
+    if cosido["es_solido"] or cosido["aristas_libres"] != 2 * len(caras) or not sf.geo.es_valida(cosido["forma"]):
+        return None
+    return cosido["forma"]
+
+
+def engrosar_banda(base, espesor, desde=0.0):
+    """Sólido entre la lámina (o su desfase `desde`, para el simétrico, B-1780) y su desfase `espesor`. Solo una vuelta
+    de parches UV enteros. None si no se pueden coser."""
+    fuera = _paredes_desfasadas(base, espesor)
+    dentro = _paredes_desfasadas(base, desde) if desde and fuera is not None else None
+    if fuera is None or (desde and dentro is None):
+        return None
+    tapas = [_tapa(e) for _c, _b, e, *_ in dentro] if dentro else sf.geo.caras(base)
+    lados = []
+    for i, (_cara, b, exterior, u0, u1, v0, v1) in enumerate(fuera):
+        tapas.append(_tapa(exterior))
         for v, z in ((v0, 0.), (v1, 1.)):
             lejos = sf.BRepBuilderAPI_MakeEdge(exterior.VIso(z)).Edge()
-            lados.append((b, v, lejos, u0, u1))
+            cerca = sf.BRepBuilderAPI_MakeEdge(dentro[i][2].VIso(z)).Edge() if dentro else None
+            lados.append((cerca, lejos, b, v, u0, u1))
     # Con los bordes livianos; si así no sale un sólido válido, con los exactos de siempre.
     for arista in (_arista_liviana, _arista_exacta):
         try:
-            paredes = [sf.BRepFill.Face_s(arista(b, v, a, z), lejos) for b, v, lejos, a, z in lados]
+            paredes = [sf.BRepFill.Face_s(arista(b, v, a, z) if cerca is None else cerca, lejos)
+                       for cerca, lejos, b, v, a, z in lados]
             cosido = sf.coser(tapas + paredes, sf._TOL)
         except Exception:  # noqa: BLE001 — vía rápida: queda el intento con los bordes exactos
             continue
