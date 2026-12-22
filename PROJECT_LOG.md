@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-22 · Tanda 7 (PC).** Integradas 8 ramas; sacado el tope de malla de B-1610 (bobina moteada). Windows: B-1630 cerrada, B-1751 y B-1652 cerradas; B-515/477/549/594/1610/1750 siguen; altas B-1740 a B-1745. `test_sdk_contenedor_windows` al día; evidencias/reportes_pc/2026-12-22_tanda7.
 - **2026-12-22 · BOCETO-REP-2 (H2).** Un texto ya usado por un paso se sigue al cambiarlo o avisa; recetas viejas anotadas al abrir. 5cf12161; test_boceto_texto_extruido.py; 5175 OK, ruff limpio.
 - **2026-12-22 · Boceto H1/H13/H14/H15.** Rechazo al terminar no pierde nada; cotas citadas al borrar, renombrar y reabrir. `test_boceto_reparacion.py` 26, ruff OK. Registro: docs/auditorias/reparacion_boceto_2026-12.md.
 - **2026-12-22 · SDK-1750.** B-1750: el sondeo de Linux y el estado de Windows solo sueltan ante causas conocidas (memoria, procesos, 30 s, MemoryError ya no). B-1751: se pregunta por toda rueda nueva sin aislar, también al aprobar una cambiada; tarjeta «red o programas aprobados» (Linux); tooltips escapados. `test_sdk1630_aislamiento_visible.py`; alta B-1752.
@@ -2995,6 +2996,8 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-22] Cambio de teselado: comparar captura antes/después al 100 % antes de integrar; contar triángulos no ve el moteado. · Evidencia: B-1610, `b1610_antes_vs_ahora_100.png`.
+- [2026-12-22] Para medir «antes» en la ventana, correr la copia de `git archive` con `OMNICAD_CODIGO`: un monkeypatch no llega al proceso aparte y la comparación da idéntica. · Evidencia: `evidencias/reportes_pc/2026-12-22_tanda7/b1610.py`.
 - [2026-12-22] En la ventana, nada de funciones locales que se llaman a sí mismas (dejan un ciclo con el widget): método + `functools.partial`. Una excepción en un slot de Qt no hace fallar el test. · Evidencia: test_h1_terminar_no_deja_ciclos_con_la_ventana
 - [2026-12-22] Una prueba que muestra una ventana la cierra (`yield` + `close`): `QTest.mouseMove` va a la ventana que esté bajo el cursor y una olvidada en (2, 2) le roba el mouse al lienzo de las pruebas siguientes. · Evidencia: `test_b541_enter_acepta_el_comando.py` + `test_raro_sk_ranura_punto.py` juntos.
 - [2026-12-22] `ShapeUpgrade_UnifySameDomain` con caras y aristas a la vez deja inválida una cara esférica partida por la costura (común de dos esferas = esfera entera); si la cantidad de caras esféricas baja y el resultado no es válido, repetir sin juntar aristas. · Evidencia: `tests/test_b575_comun_esferas.py`.
