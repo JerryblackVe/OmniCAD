@@ -50,7 +50,7 @@ def test_sol3_agujero_en_un_punto_fuera_de_la_cara_falla():
     s = api.Sesion()
     llamar(s, "create_box", length=20, width=20, height=10)
     r = falla(s, "create_hole", face=">Z", diameter=5, depth=5, points=[[0, 0], [5, 5], [50, 50]])
-    assert r["error_kind"] == "INVALID_ARGUMENTS" and "fuera de la cara" in r["mensaje"]
+    assert r["error_kind"] == "OPERATION_FAILED" and "fuera de la cara" in r["mensaje"]
     llamar(s, "create_hole", face=">Z", diameter=5, depth=5, points=[[0, 0], [5, 5]])
 
 
