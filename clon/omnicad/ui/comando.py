@@ -317,7 +317,7 @@ class Comando:
     PREVIA = True            # mostrar la vista previa del resultado
     PREVIA_SOBRE = ()        # claves de campos de selección que muestran la previa al pasar el cursor (Preview On Hover)
     TEXTO_ACEPTAR = "Aceptar"
-    ERROR_APAGA_ACEPTAR = False   # P-566: si la previa da error con estos valores, Aceptar queda gris (falla igual al aceptar)
+    ERROR_APAGA_ACEPTAR = True    # P-566, B-1522: si la previa da error con estos valores, Aceptar queda gris (falla igual al aceptar)
     ERROR_EN_UN_RENGLON = False   # UX-9: el error del panel se acorta a 1 renglón y el texto entero queda en el tooltip
     SIN_OP = False           # comandos que no agregan un paso al timeline (aspecto, medir…): usan `aplicar`
     # PL2 (Plasticity: teclas de opción a la vista): lo que hace cada tecla MIENTRAS el comando está

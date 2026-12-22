@@ -78,10 +78,11 @@ def test_empalme_de_la_caja_ya_achaflanada_no_abre_el_proceso_aparte(ventana, mo
     p._t_previa.stop()
     p._calcular_previa()
     assert not p._previa_ok and not p._previa_aparte and "entra" in p.mensaje.text()
+    assert not p.boton_ok.isEnabled()          # B-1522: con el error a la vista Aceptar no queda verde
     p.set_valor("radio", "5 mm")
     p._t_previa.stop()
     p._calcular_previa()
-    assert p._previa_ok and not p._previa_aparte
+    assert p._previa_ok and not p._previa_aparte and p.boton_ok.isEnabled()
     p.aceptar()
     assert len(ventana.doc.operaciones) == pasos + 1 and ventana.doc.resultados[-1].estado == "ok"
 
