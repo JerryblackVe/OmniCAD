@@ -394,3 +394,16 @@ def test_h92_ctrl_mayus_z_rehace(ventana):
     assert len(lz.b.curvas) == 1
     _tecla(lz, Qt.Key_Z, Qt.ControlModifier | Qt.ShiftModifier)
     assert len(lz.b.curvas) == 2
+
+
+# ------------------------------------------------------------ H115 y H116: lo que falla se dice
+def test_h115_si_los_perfiles_fallan_el_clic_avisa(ventana, monkeypatch):
+    from omnicad.nucleo import perfiles
+
+    def romper(*a, **k):
+        raise RuntimeError("OCC se rompió")
+    lz = _boceto(ventana, preparar=rep._rectangulo)
+    monkeypatch.setattr(perfiles, "detectar_boceto", romper)
+    dichos = _mensajes(lz)
+    _clic(lz, 5, 5)
+    assert any("perfil" in m for m in dichos), dichos
