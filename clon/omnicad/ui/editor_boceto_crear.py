@@ -482,9 +482,12 @@ class LienzoCrearMixin:
         except ErrorExpresion as e:
             raise ErrorBoceto(f"«{nombre}»: {e}") from e
 
-    def _espiral(self, centro, inicio, vueltas, paso):
+    def _tope_espiral(self, centro, inicio, vueltas, paso):
         if math.dist(centro, inicio) + abs(paso * vueltas) > MEDIDA_MAXIMA:        # B-715
             raise ErrorBoceto(f"«Paso»: la espiral pasa de {formato.numero(MEDIDA_MAXIMA)} mm.")
+
+    def _espiral(self, centro, inicio, vueltas, paso):
+        self._tope_espiral(centro, inicio, vueltas, paso)
         pts = puntos_espiral(centro, inicio, vueltas, paso)
         return self.b.agregar_spline(pts, "ajuste", 3, False, construccion=self.construccion)
 
@@ -738,7 +741,13 @@ class LienzoCrearMixin:
             (_, ce), (_, ini) = c
 
             def aceptar(v):
-                vueltas, paso = self._escalar("Vueltas", v[0] or "3"), self.evaluar(v[1] or "2")
+                vueltas = self._escalar("Vueltas", v[0] or "3")
+                try:
+                    paso = self.evaluar(v[1] or "2")
+                    self._tope_espiral(ce, ini, vueltas, paso)
+                except (ErrorExpresion, ErrorBoceto, ValueError) as e:
+                    e.caja = 1
+                    raise
                 ok = self.aplicar_cambio(lambda: self._espiral(ce, ini, vueltas, paso))
                 self.clics = []
                 return ok

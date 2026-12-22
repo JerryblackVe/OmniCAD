@@ -71,10 +71,12 @@ class LienzoCotasMixin:
                 ok = al_aceptar(valores)
             except (ErrorExpresion, ValueError, ErrorBoceto) as e:
                 self.mensaje.emit(str(e))
-                self.entrada.marcar_error()
+                self.entrada.marcar_error(getattr(e, "caja", 0))        # H66: la caja que está mal
                 return
             if ok is not False:
                 self._cerrar_entrada()
+            elif not any(c.styleSheet() for c in self.entrada.campos):
+                self.entrada.marcar_error()                             # H65: rechazado al aplicar: rojo y mensaje juntos
         self.entrada.aceptado.connect(aceptar)
         self.entrada.cancelado.connect(self._cancelar_entrada)
         if asas is not None:
