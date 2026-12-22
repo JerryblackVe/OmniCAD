@@ -988,3 +988,27 @@ def test_h120_la_curva_de_fusion_con_una_arista_posterior_tambien_se_rechaza():
     pasos = len(s.doc._deshacer)
     assert "link=false" in falla("draw_blend_curve", sketch="S", entity1=linea, entity2=arista)
     assert len(s.doc._deshacer) == pasos
+
+def test_resto_importar_muchos_textos_no_es_cuadratico():
+    from omnicad.io_archivos.boceto_archivos import boceto_desde_primitivas
+
+    class Objetos(dict):
+        leidos = 0
+
+        def items(self):
+            Objetos.leidos += len(self)
+            return super().items()
+
+    from omnicad.restricciones.boceto import Boceto
+    prims = _Prims(("texto", (float(i) * 20, 0.0), 5.0, "A") for i in range(200))
+    b = Boceto()
+    b.objetos = Objetos()
+    boceto_desde_primitivas(prims, destino=b)
+    assert len(b.objetos) == 201 and Objetos.leidos < 200 * 20
+    grupo = next(o for o in b.objetos.values() if "texto_automatico" not in o)
+    assert len(grupo["entidades"]) == 200 and all("texto_automatico" in b.objetos[i] for i in grupo["entidades"])
+
+
+class _Prims(list):
+    """Lo mínimo de unas primitivas de DXF que se agrupan como objeto."""
+    como_objeto, grupos, formas, nombre, tipo_origen, aviso = True, None, None, "D", "DXF", ""

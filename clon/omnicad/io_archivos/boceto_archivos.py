@@ -199,10 +199,7 @@ def boceto_desde_primitivas(primitivas, *, escala=1.0, desplazamiento=(0.0, 0.0)
                 sentidos.update({str(i): forma.get("sentido", 1) * (-1 if espejo and tipo in ("arco", "arco_elipse") else 1)
                                  for i in nuevos})
             else:
-                # Un TEXT ya nace como objeto editable; el DXF lo agrupa sin apropiarse dos veces de su curva.
-                elementos = [next((oid for oid, o in b.objetos.items() if o.get("texto_automatico") == i), i)
-                             if b.curvas[i].tipo == "texto" else i for i in nuevos]
-                por_grupo.setdefault(capa, []).extend(elementos)
+                por_grupo.setdefault(capa, []).extend(nuevos)
     if len(b.curvas) == antes:
         aviso = getattr(primitivas, "aviso", "")
         raise ValueError(f"El archivo no tiene geometría para el boceto. {aviso}".strip())
@@ -220,6 +217,11 @@ def boceto_desde_primitivas(primitivas, *, escala=1.0, desplazamiento=(0.0, 0.0)
                     b.objetos[oid]["sentidos_svg"] = {str(i): sentidos[str(i)] for i in ids}
                     grupos.setdefault(capa, []).append(oid)
             por_grupo = grupos
+        else:
+            # Un TEXT ya nace como objeto editable; el DXF lo agrupa sin apropiarse dos veces de su curva. Un solo
+            # recorrido de los objetos: buscarlo por cada texto era cuadrático.
+            automaticos = {o["texto_automatico"]: oid for oid, o in b.objetos.items() if "texto_automatico" in o}
+            por_grupo = {capa: [automaticos.get(i, i) for i in ids] for capa, ids in por_grupo.items()}
         # Primero las hojas, después sus padres: los ids de las curvas no se reemplazan.
         for capa in sorted(list(por_grupo), key=len, reverse=True):
             for n in range(len(capa) - 1, -1, -1):
