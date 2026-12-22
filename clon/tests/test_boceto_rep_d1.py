@@ -74,7 +74,8 @@ def _de_cero(lz):
 def _diferencia(a, b):
     """La mayor diferencia de un canal entre dos imágenes iguales de tamaño."""
     assert a.size() == b.size()
-    x, y = (bytes(i.convertToFormat(QImage.Format_RGBA8888).constBits()) for i in (a, b))
+    a, b = (i.convertToFormat(QImage.Format_RGBA8888) for i in (a, b))   # con nombre: suelta, se leía ya liberada
+    x, y = bytes(a.constBits()), bytes(b.constBits())
     return max((abs(p - q) for p, q in zip(x, y, strict=True) if p != q), default=0)
 
 
