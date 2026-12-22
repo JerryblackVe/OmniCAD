@@ -157,7 +157,8 @@ def boceto_desde_primitivas(primitivas, *, escala=1.0, desplazamiento=(0.0, 0.0)
         elif tipo == "texto":
             (x, y), altura, texto = prim[1], prim[2], prim[3]
             if str(texto).strip():
-                b.agregar_texto(f((x, y)), texto, altura=altura * escala, angulo=angulo)
+                giro = prim[4] if len(prim) > 4 else 0.0        # con un solo volteo el giro se invierte
+                b.agregar_texto(f((x, y)), texto, altura=altura * escala, angulo=angulo + (-giro if espejo else giro))
         if anteriores is not None:
             capa = tuple(primitivas.grupos[numero]) if primitivas.grupos else ()
             nuevos = [i for i in range(anteriores, b._siguiente) if i in b.curvas]
@@ -172,7 +173,8 @@ def boceto_desde_primitivas(primitivas, *, escala=1.0, desplazamiento=(0.0, 0.0)
                              if b.curvas[i].tipo == "texto" else i for i in nuevos]
                 por_grupo.setdefault(capa, []).extend(elementos)
     if len(b.curvas) == antes:
-        raise ValueError("El archivo no tiene geometría para el boceto.")
+        aviso = getattr(primitivas, "aviso", "")
+        raise ValueError(f"El archivo no tiene geometría para el boceto. {aviso}".strip())
     if por_grupo:
         from ..restricciones import objetos
         if getattr(primitivas, "formas", None):
