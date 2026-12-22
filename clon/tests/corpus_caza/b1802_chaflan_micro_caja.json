@@ -1,0 +1,59 @@
+{
+ "id": "B-1802",
+ "firma": "esperado|chamfer|caja_crece",
+ "pasos": [
+  {
+   "tool": "create_sketch",
+   "args": {
+    "plane": "XZ"
+   }
+  },
+  {
+   "tool": "draw_rectangle",
+   "args": {
+    "x1": 0,
+    "y1": 0,
+    "x2": 60,
+    "y2": 40
+   }
+  },
+  {
+   "tool": "draw_circle",
+   "args": {
+    "center_x": 30,
+    "center_y": 20,
+    "radius": 8
+   }
+  },
+  {
+   "tool": "extrude",
+   "args": {
+    "sketch": "Boceto1",
+    "profile": "all",
+    "distance": 45,
+    "taper_angle": -30
+   }
+  },
+  {
+   "tool": "shell",
+   "args": {
+    "body": "Cuerpo1",
+    "thickness": 3,
+    "faces": "<Z"
+   }
+  },
+  {
+   "tool": "chamfer",
+   "args": {
+    "body": "op2.c2",
+    "edges": [
+     "Cuerpo2/E5",
+     "Cuerpo2/E1",
+     "Cuerpo2/E6"
+    ],
+    "distance": 0.0022,
+    "angle": 360
+   }
+  }
+ ]
+}

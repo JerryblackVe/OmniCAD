@@ -283,9 +283,12 @@ def movible(args):
         and all(sirve(v) for v in args.values())
 
 
+SIN_MOVER = {"project_to_sketch"}     # escribe en el último boceto, que ya alimenta un extruir: mover la pieza cambia lo proyectado y, con ello, el perfil
+
+
 def juez_mover(api, rehacer, tool, args, f):
     """Mover la pieza entera antes del paso no le cambia el volumen."""
-    if not movible(args) or not f:
+    if tool in SIN_MOVER or not movible(args) or not f:
         return None
     props = next((h["esquema"]["properties"] for h in api.catalogo() if h["nombre"] == tool), {})
     if any(k not in args and p.get("default") in ("XY", "XZ", "YZ") for k, p in props.items()):

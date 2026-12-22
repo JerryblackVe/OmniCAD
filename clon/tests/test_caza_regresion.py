@@ -296,3 +296,9 @@ def test_caza1_el_signo_de_una_descripcion_no_vuelve_invalido_el_cero():
     assert not pos("mm; positivo agranda la región, negativo la achica.")
     assert pos("tamaño en X (mm, positivo).")
     assert pos("porcentaje, mayor que 0 y menor que 100.")
+
+
+def test_mover_no_juzga_project_to_sketch():
+    """project_to_sketch escribe en el último boceto (el del extruir): mover la pieza cambia el perfil, no es un bug."""
+    assert "project_to_sketch" in j.SIN_MOVER
+    assert j.juez_mover(None, None, "project_to_sketch", {"bodies": ["op2.c1"]}, {"Cuerpo1": {"v": 1.0}}) is None
