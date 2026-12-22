@@ -810,3 +810,14 @@ def test_h67_el_chaflan_no_admite_la_segunda_distancia_sin_largo(segunda):
 def test_h70_la_ranura_total_corta_lo_dice():
     with pytest.raises(ErrorBoceto, match="más corta que su ancho"):
         Boceto().agregar_ranura("total", [(0, 0), (5, 0)], 8)
+
+
+# ------------------------------------------------------------ H73: patrón con las dos direcciones iguales
+def test_h73_patron_con_direcciones_iguales_por_linea_se_rechaza():
+    b = Boceto()
+    linea = b.agregar_linea((0, 0), (30, 0))
+    circulo = b.agregar_circulo((0, 20), 3)
+    with pytest.raises(ErrorBoceto, match="Direcciones paralelas"):
+        b.patron_rectangular([circulo], 2, 10, 2, 10, dir2=(1.0, 0.0), modo="espaciado", linea1=linea)
+    assert len(b.curvas) == 2
+    b.patron_rectangular([circulo], 2, 10, 1, 0, dir2=(1.0, 0.0), modo="espaciado", linea1=linea)   # una sola fila vale
