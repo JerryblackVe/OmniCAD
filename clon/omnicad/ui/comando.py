@@ -1603,6 +1603,9 @@ class PanelComando(QFrame):
         # Aceptar, un clic en su lugar de antes caía en el vacío (E11, tanda 13: el primer Aceptar «no hizo nada»).
         if self._zona_mensaje.isVisible():           # sin mostrar todavía, su alto no es el real
             self._zona_mensaje.setMinimumHeight(self._zona_mensaje.height())
+        frase = self.banner_simple
+        if frase is not None and frase.isVisible():   # B-1465: SetFixedSize no mira `heightForWidth`: la frase en 2 renglones encimaba el mensaje
+            frase.setMinimumHeight(frase.heightForWidth(frase.width()))
         self.adjustSize()
         if hasattr(self.parent(), "reubicar"):
             self.parent().reubicar()

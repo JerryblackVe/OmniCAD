@@ -2215,6 +2215,9 @@ class GestorManipuladores(QObject):
             if caja is None:
                 nuevas = True
                 caja = self.cajas[clave] = CajaValor(self, clave)
+                campo = getattr(self.panel, "_por_clave", {}).get(clave)     # B-1450: vacío muestra en gris el valor que se usa
+                if getattr(campo, "vacio_ok", False):
+                    caja.setPlaceholderText(str(campo.defecto or ""))
                 if clave == "escala" and self.comando.CLAVE in CON_ESCALA:
                     caja.setAlignment(Qt.AlignCenter)
             caja.punto = np.asarray(punto, float)

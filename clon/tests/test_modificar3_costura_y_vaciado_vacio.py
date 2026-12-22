@@ -45,3 +45,15 @@ def test_b1450_espesor_vacio_sin_rojo_y_con_ayuda():
     panel._validar_expresiones()
     assert w.styleSheet() == "" and "espesor_interior" not in panel.invalidos
     assert w.placeholderText() == "1 mm"
+    panel.cancelar()
+
+
+def test_b1450_la_caja_flotante_vacia_muestra_el_valor_en_gris():
+    """La caja junto a la flecha no queda blanca y vacía (visto en la captura de Windows de la integración)."""
+    from omnicad.ui.comandos import CATALOGO
+    from test_manipuladores import _cara_de_arriba, _panel
+    doc = Documento()
+    doc.agregar(OpPrimitiva("op1", forma="caja", ancho="20", largo="20", alto="20"))
+    panel, _visor, _ = _panel(CATALOGO["vaciado"](), doc, {"caras": [_cara_de_arriba(doc)]})
+    assert panel.manipuladores.cajas["espesor_interior"].placeholderText() == "1 mm"
+    panel.cancelar()
