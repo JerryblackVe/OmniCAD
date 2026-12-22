@@ -119,7 +119,7 @@ def test_un_sondeo_que_falla_dice_el_motivo_y_se_repite(monkeypatch, tmp_path):
 @pytest.mark.skipif(sys.platform != "linux", reason="el aislamiento por namespaces es de Linux")
 def test_si_no_se_puede_aislar_el_plugin_corre_y_el_motivo_queda_dicho(monkeypatch):
     from omnicad import sdk_proceso
-    monkeypatch.setattr(sdk_proceso, "_arranque_linux", lambda *a: (_ for _ in ()).throw(OSError("sin userns")))
+    monkeypatch.setattr(sdk_proceso, "_arranque_linux", lambda *a: (_ for _ in ()).throw(sdk_proceso.SinAislamiento("sin userns")))
     monkeypatch.setattr(sdk_proceso.subprocess, "Popen", lambda *a, **kw: "proceso")
     trabajo = sdk_proceso._Trabajo()
     assert trabajo._crear_posix(["p"], None, {}, {"nombre": "x", "ruta": "r", "red": False, "programas": False}) == "proceso"
