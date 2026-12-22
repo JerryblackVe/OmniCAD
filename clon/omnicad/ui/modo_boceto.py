@@ -1384,6 +1384,7 @@ class PanelCaracter(QFrame):
             for sp, clave, defecto in ((self.grosor, "grosor_decoracion", 0.0), (self.base, "desfase_base", 0.0),
                                        (self.camino_desfase, "camino_desfase", 0.0),
                                        (self.inclinacion, "inclinacion", 0.0), (self.escala_h, "escala_h", 100.0),
+                                       (self.angulo, "angulo_texto", 0.0),
                                        (self.escala_v, "escala_v", 100.0), (self.altura, "altura_texto", 5.0),
                                        (self.interlineado, "interlineado", 1.0)):
                 sp.setValue(float(o.get(clave, defecto)))
@@ -1922,6 +1923,9 @@ class ModoBoceto(QObject):
             self._mostrar_caracter(True)
             if lz.entrada is not None:
                 self.caracter.ligar_contenido(lz.entrada.campos[0])
+                pendiente = lz.opciones.get("angulo_texto")      # H82: un texto nuevo nace con el ángulo elegido antes
+                if pendiente and (lz._previa_texto or {}).get("existente") is None:
+                    lz.entrada.campos[2].setText(formato.numero(pendiente, True))
                 try:
                     self.caracter.angulo.blockSignals(True)
                     self.caracter.angulo.setValue(float(lz.entrada.campos[2].text().replace(",", ".")))
@@ -2017,7 +2021,10 @@ class ModoBoceto(QObject):
             elif clave in ("altura_texto", "espaciado", "interlineado"):
                 self.lienzo.aplicar_opcion_texto(clave, valor)       # van también a la barra del texto abierto
             elif clave == "angulo_texto":
-                if self.lienzo.entrada is not None and self.lienzo._previa_texto is not None:
+                abierto = self.lienzo.entrada is not None and self.lienzo._previa_texto is not None
+                if not abierto or self.lienzo._previa_texto.get("existente") is None:
+                    self.lienzo.opciones[clave] = valor          # H82: es el del próximo texto nuevo
+                if abierto:
                     self.lienzo.entrada.campos[2].setText(formato.numero(valor, True))      # la barra oculta es donde se lee al aceptar
                 return
             elif clave == "kerning_par":

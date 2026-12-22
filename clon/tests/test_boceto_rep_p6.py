@@ -199,6 +199,23 @@ def test_h81_el_interior_de_la_estrella_avisa_en_porcentaje_y_se_borra_al_correg
     assert not tarjeta.mensaje.isVisible()
 
 
+# ------------------------------------------------------------ H82: el ángulo puesto antes de crear el texto
+def test_h82_el_angulo_elegido_antes_de_crear_el_texto_vale(ventana):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    lz = _boceto(ventana, "texto")
+    panel = ventana.modo_boceto.caracter
+    panel.angulo.setValue(30.0)
+    _clic(lz, 0, 0)
+    _clic(lz, 30, 10)                                          # el marco del texto: dos esquinas
+    _procesar()
+    assert lz.entrada is not None and panel.angulo.value() == 30.0
+    QTest.keyClicks(lz, "AB")
+    QTest.keyClick(lz, Qt.Key_Return, Qt.ControlModifier)
+    (texto,) = [c for c in lz.b.curvas.values() if type(c).__name__ == "Texto"]
+    assert texto.angulo == pytest.approx(30.0, abs=1e-6)
+
+
 # ------------------------------------------------------------ H91: con puntos sueltos hay dibujo
 def test_h91_con_solo_puntos_o_solo_3d_no_pide_elegir_una_herramienta(ventana):
     from omnicad.restricciones.boceto3d import agregar_punto
