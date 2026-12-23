@@ -1,8 +1,11 @@
 # -*- coding: utf-8 -*-
 """Comandos de INSPECCIONAR: Medir, Interferencia y los análisis que quedan guardados en el navegador (sección, cebra,
 mapa de entorno, desmoldeo, curvatura, peine, isocurva, accesibilidad, radio mínimo y centro de masa)."""
+import ctypes
+import sys
+
 import numpy as np
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QColorDialog, QFrame, QHBoxLayout, QHeaderView, QLabel,
                                QMessageBox, QProgressDialog, QPushButton, QTableWidget, QTableWidgetItem, QToolButton,
@@ -13,7 +16,7 @@ from ...nucleo import geometria as geo
 from ...timeline import entidades as ent
 from ...timeline.analisis_vista import COLOR_SECCION, _segmentos, centro_de_masa
 from ...timeline.parametros import ANGULO, ErrorExpresion, TEXTO, unidad_de
-from .. import analisis_vista, formato
+from .. import analisis_vista, basura, formato
 from ..formulario import armar_cabecera
 from ..iconos import icono
 from .comunes import ESCALA_PEINE_MAX, campos_cebra, campos_iso, campos_mapa, params_cebra, params_iso, params_mapa
@@ -86,7 +89,6 @@ class _TablaResultados(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setMinimumHeight(300)
         self.filas, self._titulos = [], []
         self.marco = QVBoxLayout(self)
         self.marco.setContentsMargins(0, 6, 0, 0)
@@ -134,12 +136,12 @@ class Medir(Comando):
         guardada = prefs["medir/secundarias"] if prefs is not None else "ninguno"
         return [Seleccion("a", "Selección 1", GEOMETRIA, oculta=True), Seleccion("b", "Selección 2", GEOMETRIA, minimo=0, oculta=True),
                 Botones("filtro", "Filtro de selección", FILTROS_MEDIR),
-                Opciones("precision", "Precisión", PRECISIONES, 3),
-                Opciones("secundarias", "Unidades secundarias", SECUNDARIAS, guardada if guardada in SECUNDARIAS else "ninguno"),
+                Opciones("precision", "Precisión", PRECISIONES, 3, avanzado=True),
+                Opciones("secundarias", "Unidades secundarias", SECUNDARIAS, guardada if guardada in SECUNDARIAS else "ninguno", avanzado=True),
                 Personalizado("borrar", "Borrar selección", self._boton_borrar),
                 Casilla("forzado", "Mostrar puntos de forzado", visible_si=lambda v: v.get("filtro") == "geometria",
-                        ayuda="Ctrl fija al punto; Mayús los oculta."),
-                Casilla("centro", "Centro a centro", ayuda="Mide entre los centros de dos círculos, arcos o cilindros."),
+                        ayuda="Ctrl fija al punto; Mayús los oculta.", avanzado=True),
+                Casilla("centro", "Centro a centro", ayuda="Mide entre los centros de dos círculos, arcos o cilindros.", avanzado=True),
                 Botones("delta", "XYZ Delta", DELTAS, visible_si=lambda v: self._dos_puntos(v)),
                 Personalizado("resultados", "", self._tabla, ancho_completo=True)]
 
@@ -365,6 +367,7 @@ class Medir(Comando):
         panel = getattr(self, "_panel", None)
         if panel is not None:
             panel.widgets["resultados"].poner(self._secciones(v, ctx))
+            panel._reubicar()          # VENT-24: la tarjeta crece recién cuando hay resultados (no reserva el hueco)
         if visor is None:
             return
         if not getattr(self, "_escuchando", False):        # valor en vivo de lo que está bajo el cursor
@@ -668,7 +671,7 @@ class ReconocerFunciones(Comando):
 
     def campos(self, ctx):
         return [Seleccion("cuerpo", "Cuerpo sólido", {"cuerpo"}),
-                *(Casilla(c, texto, True, grupo="Qué reconocer") for _t, c, texto in self._CASILLAS),
+                *(Casilla(c, texto, True, avanzado=True) for _t, c, texto in self._CASILLAS),
                 Casilla("rehacer", "Rehacer en el timeline", False, grupo="Rehacer",
                         ayuda="Aceptar crea los pasos Agujero, Empalme y Chaflán que rehacen lo encontrado."),
                 Casilla("rehacer_extrusion", "Rehacer la extrusión o revolución (reemplaza el cuerpo)", False, grupo="Rehacer",
@@ -824,7 +827,7 @@ class BarridoParametros(Comando):
                 Expresion("hasta", "Hasta", "30 mm", ayuda="Último valor, en la unidad del parámetro."),
                 Entero("pasos", "Pasos", 5, 2, 50, ayuda="Cantidad de valores entre Desde y Hasta, ambos incluidos."),
                 Casilla("interferencia", "Buscar interferencia",
-                        ayuda="Con cada valor busca choques entre los cuerpos sólidos (más lento)."),
+                        ayuda="Con cada valor busca choques entre los cuerpos sólidos (más lento).", avanzado=True),
                 Personalizado("calcular", "Calcular", self._boton_calcular)]
 
     def verificar(self, ctx):
@@ -888,6 +891,12 @@ class BarridoParametros(Comando):
 
 
 # ---------------------------------------------------------------- análisis guardados en el navegador
+INTERVALO_HILOS = sys.getswitchinterval()
+# B-515, ajustes de la espera del GIL mientras el análisis calcula en su hilo (se pueden cambiar al medir). En Windows
+# CPython pasa la espera a milisegundos enteros (`condvar.h`): menos de 1 ms es 0 y quien espera gira sin dormir (elegir
+# empeoraba); con los 5 ms de siempre abrir volvía a tardar. Y sin pedir el reloj fino, 1 ms puede durar unos 15.
+INTERVALO_CALCULO_S = 0.001 if sys.platform == "win32" else 0.0002
+RELOJ_FINO = sys.platform == "win32"
 ANALISIS_POR_TIPO = {}             # tipo guardado en el documento → comando que lo crea y lo edita (`Editar` del navegador)
 
 
@@ -895,6 +904,54 @@ class _Analisis(Comando):
     TIPO_ANALISIS = ""
     SIN_OP = True
     editando = None                # nombre del análisis que se reabrió desde la carpeta Análisis
+    ESPERA_S = 0.1                 # lo que la vista previa espera al cálculo antes de dejarlo solo en su hilo (B-515)
+    _panel = _hilo = _hecho = _reloj = None
+
+    def preparar_panel(self, panel):
+        self._panel = panel
+
+    def datos_previa(self, v, ctx):
+        """Lo que el análisis dibuja en la vista previa, calculado en otro hilo (B-1040, B-515): si tarda, la ventana sigue
+        respondiendo, Aceptar queda gris con «Calculando…» y la vista previa se repite sola al terminar."""
+        p = self.params(v, ctx)
+        propiedades = ctx.ventana.propiedades_analisis(ctx.estado)
+        clave = repr((p, propiedades))
+        if (self._hecho is None or self._hecho[0] != clave) and (self._hilo is None or not self._hilo.is_alive()):
+            def calcular():
+                # La ventana vuelve a Python muchas veces y con 5 ms por vez se traba 0,4 s
+                sys.setswitchinterval(INTERVALO_CALCULO_S)
+                reloj = ctypes.windll.winmm if RELOJ_FINO else None
+                if reloj:
+                    reloj.timeBeginPeriod(1)
+                try:
+                    self._hecho = clave, analisis_vista.calcular(self.TIPO_ANALISIS, p, ctx.estado, propiedades), None
+                except Exception as e:  # noqa: BLE001 — se muestra en el panel, no tumba el hilo
+                    self._hecho = clave, None, e
+                finally:
+                    sys.setswitchinterval(INTERVALO_HILOS)     # fijo: dos tarjetas seguidas no se pisan el valor
+                    if reloj:
+                        reloj.timeEndPeriod(1)
+
+            self._hilo = basura.hilo(calcular)
+            self._hilo.start()
+            self._hilo.join(self.ESPERA_S)
+        if self._hecho is None or self._hecho[0] != clave:
+            if self._reloj is None:
+                self._reloj = QTimer(self._panel, interval=50)
+                self._reloj.timeout.connect(self._mirar)
+            self._reloj.start()
+            raise ErrorComando("Calculando…")
+        _clave, datos, fallo = self._hecho
+        if fallo is not None:
+            raise fallo
+        return datos
+
+    def _mirar(self):
+        if self._hilo.is_alive():
+            return
+        self._reloj.stop()
+        if self._panel is not None:
+            self._panel._t_previa.start()
 
     def construir(self, v, ctx):
         return None
@@ -913,9 +970,7 @@ class _Analisis(Comando):
     def mostrar(self, v, ctx):
         if ctx.ventana is None:
             return
-        datos = analisis_vista.calcular(self.TIPO_ANALISIS, self.params(v, ctx), ctx.estado,
-                                        ctx.ventana.propiedades_analisis(ctx.estado))
-        analisis_vista.aplicar(ctx.ventana.visor, datos)
+        analisis_vista.aplicar(ctx.ventana.visor, self.datos_previa(v, ctx))
 
     def aplicar(self, v, ctx):
         if self.editando:
@@ -924,20 +979,24 @@ class _Analisis(Comando):
             ctx.doc.agregar_analisis(self.TIPO_ANALISIS, self.params(v, ctx))
 
     def al_cerrar(self, ctx):
+        if self._reloj is not None:
+            self._reloj.stop()
+        self._hecho = self._reloj = None
         if ctx.ventana is not None:
             ctx.ventana.aplicar_analisis()
 
 
 def _hits_cuerpos(ids, ctx):
-    return hits([{"tipo": "cuerpo", "cuerpo": c} for c in ids or []], ctx.estado)
+    mallas = ctx.ventana.mallas_visor() if ctx.ventana else None
+    return [hit_desde_ref({"tipo": "cuerpo", "cuerpo": c}, ctx.estado, mallas) for c in ids or []]
 
 
 def _cuerpos_campo(etiqueta="Cuerpos", filtros=("cuerpo",)):
     return Seleccion("cuerpos", etiqueta, set(filtros), minimo=0, maximo=None, ayuda="Sin selección: todos.", sin_resalte=True)
 
 
-def _opacidad():
-    return Deslizador("opacidad", "Opacidad", 100, 0, 100)
+def _opacidad(avanzado=False):
+    return Deslizador("opacidad", "Opacidad", 100, 0, 100, avanzado=avanzado)
 
 
 class Seccion(_Analisis):
@@ -1003,8 +1062,7 @@ class Seccion(_Analisis):
             return
         if not v.get("plano"):
             raise ErrorComando("Elegí: Plano de corte")        # UX-7: Aceptar gris con el motivo
-        datos = analisis_vista.calcular(self.TIPO_ANALISIS, self.params(v, ctx), ctx.estado,
-                                        ctx.ventana.propiedades_analisis(ctx.estado))
+        datos = self.datos_previa(v, ctx)
         if not any(len(capa[1]) for capa in datos["capas"]):
             datos["cortes"].clear()
             analisis_vista.aplicar(ctx.ventana.visor, datos)
@@ -1062,11 +1120,11 @@ class AnguloDesmoldeo(_Analisis):
     def campos(self, ctx):
         return [_cuerpos_campo("Cuerpo"), Seleccion("direccion", "Dirección", {"cara_plana", "plano", "eje", "arista_lineal"},
                                                     minimo=0, ayuda="Sin selección: eje Z."),
-                Casilla("invertir", "Invertir dirección", visible_si=lambda v: bool(v.get("direccion"))),
+                Casilla("invertir", "Invertir dirección", visible_si=lambda v: bool(v.get("direccion")), avanzado=True),
                 DosTopes("angulo", "Ángulo de desmoldeo", (-2.0, 2.0), -90.0, 90.0, sufijo="deg"),
                 Casilla("zona", "Zona de tolerancia", True),
                 DosTopes("tolerancia", "Tolerancia", (-0.5, 0.5), -90.0, 90.0, sufijo="deg", visible_si=lambda v: bool(v.get("zona"))),
-                _opacidad(), Casilla("alta_calidad", "Calidad alta")]
+                _opacidad(avanzado=True), Casilla("alta_calidad", "Calidad alta", avanzado=True)]
 
     def params(self, v, ctx):
         p = {"cuerpos": [h["ref"]["cuerpo"] for h in v.get("cuerpos") or []], "direccion": ref1(v, "direccion"),
@@ -1184,6 +1242,7 @@ class RadioMinimo(_Analisis):
                 _opacidad(), Casilla("afilados", "Bordes afilados", ayuda="Incluye los rincones vivos: radio 0.")]
 
     def preparar_panel(self, panel):
+        super().preparar_panel(panel)
         self.al_cambiar(panel, "radio_max")
 
     def al_cambiar(self, panel, clave):

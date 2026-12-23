@@ -188,7 +188,14 @@ def test_ninguna_seleccion_vive_en_mas_opciones():
         # y ese botón la activa solo; una preselección va siempre a «Aristas», que no es avanzada
         if clave == "empalme_3d":
             opcional = "c_aristas"
-        malas += [f"{clave}.{c.clave}" for c in campos if isinstance(c, Seleccion) and c.avanzado and c.clave != opcional]
+        # B-1385 (UX-5): opcionales que no definen la operación; con algo elegido, la sección se abre sola
+        opcional = {"apoyo": "caras_superiores", "engranaje": "centro", "nervio": "direccion_desmoldeo", "red": "direccion_desmoldeo",
+                    "reticula_volumetrica": "zonas"}.get(clave, opcional)
+        # B-1386: el segundo sentido del patrón y los objetivos del geométrico son opcionales
+        opcionales = {"patron_rectangular_3d": ("dir2", "plano_dir2"), "patron_circular_3d": ("dir2", "plano_dir2"),
+                      "patron_ruta": ("dir2", "plano_dir2"), "patron_puntos": ("dir2", "plano_dir2"),
+                      "multitransformar": ("t_dir2", "t_plano_dir2"), "patron_geometrico": ("objetivos",)}.get(clave, (opcional,))
+        malas += [f"{clave}.{c.clave}" for c in campos if isinstance(c, Seleccion) and c.avanzado and c.clave not in opcionales]
     assert vistos > 100, vistos                      # que el «except» no deje la comprobación vacía
     assert not malas, malas
 

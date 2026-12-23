@@ -72,13 +72,53 @@ class _Ocupadas:
         for k in self._claves(caja):
             self.celdas.setdefault(k, []).append(caja)
 
-    def choca(self, caja):
+    def tocadas(self, caja):
+        """Las cajas ocupadas que pisan `caja` (una puede salir más de una vez)."""
         celdas = self.celdas
         for k in self._claves(caja):
             for o in celdas.get(k, ()):
                 if caja.intersects(o):
-                    return True
-        return False
+                    yield o
+
+    def choca(self, caja):
+        return next(self.tocadas(caja), None) is not None
+
+
+def _rotulo(caja, w, h, giro):
+    """El fondo de un texto de cota como rectángulo girado: (centro x, y, medio ancho, medio alto, coseno, seno)."""
+    a = math.radians(giro)
+    return caja.center().x(), caja.center().y(), w / 2 + 3, h / 2 + 2, math.cos(a), math.sin(a)
+
+
+def _apartar(rotulo, caja, puestas):
+    """B-1998: cuánto correr `rotulo` (con su caja recta `caja`) para que no pise los de `puestas` (`_Ocupadas` de
+    cajas rectas, {id(caja): rótulo}, cada uno en su lugar propio). Suma, por cada uno que pisa, lo justo para
+    separarse en la dirección que une sus centros, hasta su propio largo. Cada parte crece desde cero y no cambia de
+    lado, así que con el zoom no salta; dos textos quedan separados y muchos apiñados, encimados cerca de su cota."""
+    ocupadas, datos = puestas
+    cx, cy, mw, mh, ux, uy = rotulo
+    x = y = 0.0
+    vistas = set()                                        # una caja grande sale una vez por celda
+    for otra in ocupadas.tocadas(caja):
+        if id(otra) in vistas:
+            continue
+        vistas.add(id(otra))
+        ox, oy, ow, oh, vx, vy = datos[id(otra)]
+        rx, ry = cx - ox, cy - oy
+        paralelo, cruzado = abs(ux * vx + uy * vy), abs(ux * vy - uy * vx)
+        ejes = ((ux, uy, mw + ow * paralelo + oh * cruzado), (-uy, ux, mh + ow * cruzado + oh * paralelo),
+                (vx, vy, ow + mw * paralelo + mh * cruzado), (-vy, vx, oh + mw * cruzado + mh * paralelo))
+        if any(abs(rx * nx + ry * ny) >= junto for nx, ny, junto in ejes):
+            continue                                      # hay un eje que los separa: no se pisan
+        d = math.hypot(rx, ry)
+        dx, dy = (rx / d, ry / d) if d > 1e-6 else (0.0, 1.0)
+        paso = 0.5 + min((junto - (rx * nx + ry * ny) * math.copysign(1, s)) / abs(s)
+                         for nx, ny, junto in ejes if abs(s := dx * nx + dy * ny) > 1e-6)
+        x, y = x + dx * paso, y + dy * paso
+    largo, tope = math.hypot(x, y), 2 * (mw + mh)
+    if largo > tope:
+        x, y = x * tope / largo, y * tope / largo
+    return QPointF(x, y)
 
 
 def icono(*args, **kwargs):
@@ -532,7 +572,8 @@ class LienzoDibujoMixin:
         oscuro, pizarra sobre claro/verde) y línea en el acento al elegirla o pasar el ratón —salvo color propio
         de «Línea de la medida» en Preferencias, que manda—, el valor SIN caja, al costado de la línea de cota, con un fondo redondeado del color
         del lienzo para que se lea sobre cualquier línea. La caja con borde aparece solo al editarla
-        (doble clic). Los textos no se pisan (ni entre ellos ni con los íconos de restricción)."""
+        (doble clic). Los textos no se pisan (ni entre ellos ni con los íconos de restricción). Acá se dibujan las
+        rayas; los textos, todos juntos al final (`_dibujar_textos_cotas`)."""
         zonas = {}
         viva = self._cota_viva()
         cotas = [*self.b.cotas.values(), *([viva] if viva is not None else [])]
@@ -540,6 +581,7 @@ class LienzoDibujoMixin:
                               *self._zonas_tapadas()] if cotas else ())      # H55: sin cotas no hay qué esquivar
         trazos = self._trazos_cotas = {}              # por cota, las rayas donde se puede agarrar (no el texto)
         fondos = self._fondos_cotas = {}              # por cota, la caja del fondo de su texto
+        textos = {}                                   # por cota, su texto en su lugar propio (antes de acomodar)
         actual = []
 
         def raya(a, b):
@@ -548,7 +590,7 @@ class LienzoDibujoMixin:
         base = self._color_cota()
         linea = color_lienzo("cota_linea", self._oscuro())
         fondo_normal = QColor(colores_boceto.fondo_cota(self._color_fondo().name(), base.name()))
-        en_conflicto = set(self.conflictos_sin_esperar()) if self.resultado is not None and not self.resultado.ok else set()
+        en_conflicto = self.cotas_en_rojo()
         desfase = 22 / max(self.px_por_mm(), 1e-9)       # 22 px expresados en mm del boceto
         # ranura total: su largo se mide de punta a punta por el eje, así que el borde queda a medio ancho de ahí
         self._medio_ancho = {r.entidades[0]: self.b.radio(r.entidades[1])
@@ -564,7 +606,7 @@ class LienzoDibujoMixin:
         pintor, plan, imagen = p, [(p, c) for c in cotas], None
         if self._arrastre is not None:
             try:
-                plan, imagen = self._plan_cotas_arrastre(p, cotas, ocupadas, zonas, trazos, fondos)
+                plan, imagen = self._plan_cotas_arrastre(p, cotas, textos, trazos)
             except Exception:                         # vía rápida: si falla, el camino normal (sin avisar)
                 self._cache_cotas, plan, imagen = None, [(p, c) for c in cotas], None
         else:
@@ -574,8 +616,8 @@ class LienzoDibujoMixin:
                 p.end()
                 pintor.drawImage(QPointF(0, 0), imagen)
                 cache, ids = self._cache_cotas, self._cache_cotas["ids"]
-                cache.update(zonas={i: zonas[i] for i in ids if i in zonas}, cajas=[zonas[i] for i in ids if i in zonas],
-                             trazos={i: trazos[i] for i in ids if i in trazos}, fondos={i: fondos[i] for i in ids if i in fondos})
+                cache.update(textos={i: textos[i] for i in ids if i in textos},
+                             trazos={i: trazos[i] for i in ids if i in trazos})
                 continue
             actual.clear()
             girar = None                             # ángulo del texto (grados) en las cotas lineales
@@ -649,6 +691,9 @@ class LienzoDibujoMixin:
                                   o[1] + r * math.sin(t0 + (t1 - t0) * i / pasos)) for i in range(pasos + 1)]
                 for a, b in zip(arco, arco[1:], strict=False):
                     raya(a, b)
+                if (te := self.b.rayo_angulo(c, o, t0, t1)) is not None:      # B-2025: el eje, corrido hasta el arco
+                    largo = r + 4 / max(self.px_por_mm(), 1e-9)
+                    raya(self.a_px(*o), self.a_px(o[0] + largo * math.cos(te), o[1] + largo * math.sin(te)))
                 if abs(t1 - t0) > 0.15:
                     self._flecha(p, arco[0], arco[1])
                     self._flecha(p, arco[-1], arco[-2])
@@ -689,46 +734,110 @@ class LienzoDibujoMixin:
                 caja.moveCenter(centro)
             else:
                 caja = QRectF(centro.x() - w / 2, centro.y() - h / 2, w, h)
-            paso = QPointF(afuera.x() * (w + 4), afuera.y() * (h + 2))
-            if math.hypot(paso.x(), paso.y()) < 1:
-                paso = QPointF(0, h + 2)
-            for _ in range(0 if "texto" in c.datos or "ubic" in c.datos else 20):   # un texto ubicado no se corre
-                if not ocupadas.choca(caja):
-                    break
-                caja.translate(paso)
-            ocupadas.agregar(caja)
             if c.id >= 0:
-                zonas[c.id] = caja
                 trazos[c.id] = list(actual)
-            if c.id != self._cota_editada:
-                girado = girar is not None and abs(girar) > 1
-                fondo = QRectF(-w / 2 - 3, -h / 2 - 2, w + 6, h + 4) if girado else caja.adjusted(-3, -2, 3, 2)
-                if c.id >= 0:
-                    if girado:
-                        cos, sin = abs(math.cos(math.radians(girar))), abs(math.sin(math.radians(girar)))
-                        fondos[c.id] = QRectF(0, 0, (w + 6) * cos + (h + 4) * sin, (w + 6) * sin + (h + 4) * cos)
-                        fondos[c.id].moveCenter(caja.center())
-                    else:
-                        fondos[c.id] = QRectF(fondo)
-                p.save()
-                if girado:
-                    p.translate(caja.center())
-                    p.rotate(girar)
-                p.setPen(Qt.NoPen)
-                p.setBrush(fondo_normal if color_texto == base else
-                           QColor(colores_boceto.fondo_cota(fondo_normal.name(), color_texto.name())))
-                p.drawRoundedRect(fondo, 3, 3)
-                if resaltada:
-                    tinte = self._color_resalte()
-                    tinte.setAlpha(32)
-                    p.setBrush(tinte)
-                    p.drawRoundedRect(fondo, 3, 3)
-                p.setPen(color_texto)
-                p.setBrush(color_texto)
-                p.drawText(QRectF(-w / 2, -h / 2, w, h) if girado else caja, Qt.AlignCenter, texto)
-                p.restore()
+            textos[c.id] = (c, texto, caja, w, h, girar, afuera, color_texto, resaltada)
+        self._dibujar_textos_cotas(pintor, cotas, textos, ocupadas, zonas, fondos, base, fondo_normal)
         pintor.setBrush(Qt.NoBrush)
         return zonas
+
+    def _dibujar_textos_cotas(self, p, cotas, textos, ocupadas, zonas, fondos, base, fondo_normal):
+        """Acomoda y pinta los textos, siempre en el orden de la lista (arrastrando también: así no saltan al soltar).
+        Primero los que ubicó la persona: quedan donde los dejó y, si dos se pisan (con la vista alejada), el de la
+        cota más nueva se aparta lo justo (B-1998; la posición guardada no cambia). Después los demás, por pasos."""
+        puestas, cajas = (_Ocupadas(()), {}), {}
+        for ubicado in (True, False):
+            for c in cotas:
+                if c.id not in textos or ("texto" in c.datos or "ubic" in c.datos) is not ubicado:
+                    continue
+                _c, _texto, propia, w, h, girar, afuera, *_ = textos[c.id]
+                caja = cajas[c.id] = QRectF(propia)          # la propia puede venir de la imagen guardada: no se toca
+                if girar is not None and abs(girar) > 1:
+                    cos, sin = abs(math.cos(math.radians(girar))), abs(math.sin(math.radians(girar)))
+                    fondo = QRectF(0, 0, (w + 6) * cos + (h + 4) * sin, (w + 6) * sin + (h + 4) * cos)
+                    fondo.moveCenter(caja.center())
+                else:
+                    fondo = caja.adjusted(-3, -2, 3, 2)
+                if ubicado:
+                    rotulo = _rotulo(caja, w, h, girar or 0.0)
+                    corre = _apartar(rotulo, fondo, puestas)
+                    propio = QRectF(fondo)                   # los que siguen se apartan de su lugar propio
+                    puestas[0].agregar(propio)
+                    puestas[1][id(propio)] = rotulo
+                    caja.translate(corre)
+                    fondo.translate(corre)
+                else:
+                    paso = QPointF(afuera.x() * (w + 4), afuera.y() * (h + 2))
+                    if math.hypot(paso.x(), paso.y()) < 1:
+                        paso = QPointF(0, h + 2)
+                    for _ in range(20):
+                        if not ocupadas.choca(caja):
+                            break
+                        caja.translate(paso)
+                        fondo.translate(paso)
+                ocupadas.agregar(caja)
+                if c.id >= 0:
+                    zonas[c.id] = caja
+                    if c.id != self._cota_editada:
+                        fondos[c.id] = fondo
+        pendientes = cajas
+        if self._cache_cotas is not None:
+            try:
+                pendientes = self._textos_quietos(p, textos, cajas, base, fondo_normal)
+            except Exception:                         # vía rápida: si falla, se pintan todos (sin avisar)
+                self._cache_cotas = None
+        for i in pendientes:
+            self._pintar_texto_cota(p, textos[i], cajas[i], base, fondo_normal)
+
+    def _textos_quietos(self, p, textos, cajas, base, fondo_normal):
+        """P-182: arrastrando, los textos de las cotas quietas también salen de una imagen, que se rehace solo si alguno
+        tiene que moverse para esquivar a otro. Devuelve las cotas cuyo texto falta pintar."""
+        cache = self._cache_cotas
+        donde = {i: cajas[i].getRect() for i in cache["ids"] if i in cajas}
+        if cache.get("donde") != donde:
+            imagen, q = self._lamina(p)
+            for i in donde:
+                self._pintar_texto_cota(q, textos[i], cajas[i], base, fondo_normal)
+            q.end()
+            cache.update(rotulos=imagen, donde=donde)
+        p.drawImage(QPointF(0, 0), cache["rotulos"])
+        return [i for i in cajas if i not in donde]
+
+    def _lamina(self, p):
+        """Imagen transparente del tamaño del lienzo y su pintor, con los ajustes de `p`."""
+        from PySide6.QtGui import QImage
+        dpr = self.devicePixelRatioF()
+        imagen = QImage(round(self.width() * dpr), round(self.height() * dpr), QImage.Format_ARGB32_Premultiplied)
+        imagen.setDevicePixelRatio(dpr)
+        imagen.fill(Qt.transparent)
+        q = QPainter(imagen)
+        q.setRenderHints(p.renderHints())
+        q.setFont(p.font())
+        return imagen, q
+
+    def _pintar_texto_cota(self, p, datos, caja, base, fondo_normal):
+        c, texto, _propia, w, h, girar, _afuera, color_texto, resaltada = datos
+        if c.id == self._cota_editada:
+            return
+        girado = girar is not None and abs(girar) > 1
+        fondo = QRectF(-w / 2 - 3, -h / 2 - 2, w + 6, h + 4) if girado else caja.adjusted(-3, -2, 3, 2)
+        p.save()
+        if girado:
+            p.translate(caja.center())
+            p.rotate(girar)
+        p.setPen(Qt.NoPen)
+        p.setBrush(fondo_normal if color_texto == base else
+                   QColor(colores_boceto.fondo_cota(fondo_normal.name(), color_texto.name())))
+        p.drawRoundedRect(fondo, 3, 3)
+        if resaltada:
+            tinte = self._color_resalte()
+            tinte.setAlpha(32)
+            p.setBrush(tinte)
+            p.drawRoundedRect(fondo, 3, 3)
+        p.setPen(color_texto)
+        p.setBrush(color_texto)
+        p.drawText(QRectF(-w / 2, -h / 2, w, h) if girado else caja, Qt.AlignCenter, texto)
+        p.restore()
 
     def _firma_cota(self, c):
         """Lo que define cómo se ve una cota: sus puntos (y radios), su expresión y sus datos."""
@@ -742,37 +851,26 @@ class LienzoDibujoMixin:
                 f.append((getattr(cu, "radio", None), getattr(cu, "radio_menor", None)))
         return tuple(f), c.tipo, c.expresion, c.referencia, repr(sorted(c.datos.items()))
 
-    def _plan_cotas_arrastre(self, p, cotas, ocupadas, zonas, trazos, fondos):
-        """P-182: mientras se arrastra, las cotas que no cambiaron desde el cuadro anterior se dibujan una vez en una
-        imagen y después se copian; cada cuadro rehace solo las que se mueven (el solver mueve una ventana alrededor del
-        punto). Devuelve (plan [(pintor, cota)], imagen nueva o None); (pintor, None) en el plan = copiar la imagen.
-        Las quietas se acomodan entre ellas y las que se mueven las esquivan (el orden cambia solo durante el arrastre)."""
-        from PySide6.QtGui import QImage
+    def _plan_cotas_arrastre(self, p, cotas, textos, trazos):
+        """P-182: mientras se arrastra, las rayas de las cotas que no cambiaron desde el cuadro anterior se dibujan una
+        vez en una imagen y después se copian; cada cuadro rehace solo las que se mueven (el solver mueve una ventana
+        alrededor del punto). Devuelve (plan [(pintor, cota)], imagen nueva o None); (pintor, None) en el plan = copiar
+        la imagen. Los textos de las quietas se acomodan en cada cuadro y van en otra imagen (`_textos_quietos`)."""
         firmas = {c.id: self._firma_cota(c) for c in cotas if c.id >= 0}
         clave = (self._firma_camara(), self.width(), self.height(), self.devicePixelRatioF(), self._oscuro(),
                  frozenset(self.seleccion), self._zona_sobre, self._cita_sobre, self.entrada is None,
-                 self._cota_editada, frozenset(self.conflictos_sin_esperar()) if self.resultado is not None
-                 and not self.resultado.ok else None, temas.grosor("cotas"))
+                 self._cota_editada, frozenset(self.cotas_en_rojo()), temas.grosor("cotas"))
         cache = getattr(self, "_cache_cotas", None)
         if cache is not None and cache["clave"] == clave and all(firmas.get(i) == f for i, f in cache["firmas"].items()):
             p.drawImage(QPointF(0, 0), cache["imagen"])
-            for caja in cache["cajas"]:
-                ocupadas.agregar(caja)
-            zonas.update(cache["zonas"])
+            textos.update(cache["textos"])
             trazos.update(cache["trazos"])
-            fondos.update(cache["fondos"])
             return [(p, c) for c in cotas if c.id not in cache["firmas"]], None
         previas, self._firmas_cotas, self._cache_cotas = getattr(self, "_firmas_cotas", None) or {}, firmas, None
         quietas = [c for c in cotas if c.id >= 0 and previas.get(c.id) == firmas[c.id]]
         if not quietas:
             return [(p, c) for c in cotas], None
-        dpr = self.devicePixelRatioF()
-        imagen = QImage(round(self.width() * dpr), round(self.height() * dpr), QImage.Format_ARGB32_Premultiplied)
-        imagen.setDevicePixelRatio(dpr)
-        imagen.fill(Qt.transparent)
-        q = QPainter(imagen)
-        q.setRenderHints(p.renderHints())
-        q.setFont(p.font())
+        imagen, q = self._lamina(p)
         ids = {c.id for c in quietas}
         self._cache_cotas = {"clave": clave, "firmas": {i: firmas[i] for i in ids}, "imagen": imagen, "ids": ids}
         return [(q, c) for c in quietas] + [(q, None)] + [(p, c) for c in cotas if c.id not in ids], imagen

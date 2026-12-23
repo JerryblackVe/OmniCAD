@@ -254,6 +254,10 @@ def _grupos_de(datos, ids):
     return salida
 
 
+class ReferenciaCircular(ErrorExpresion):
+    """Una cota cita una referencia que ella misma mueve."""
+
+
 class CalculoDiferido(Exception):
     """FL-3b: con `Documento.diferir_calculo`, un cambio que necesita el proceso aparte no espera en la ventana: se lanza
     antes de tocar el documento, con lo que hay que calcular. La ventana lo calcula en otro hilo (`calcular_aparte`), lo
@@ -1282,6 +1286,22 @@ class Documento:
         self._medir_referencias(tabla, cotas)
         return tabla, contador
 
+    def cierra_circulo(self, boceto, op_id=None):
+        """B-2033: True si con `boceto` en el paso `op_id` (None: un boceto nuevo) `agregar` o `reemplazar` van a
+        rechazar una referencia circular. No cambia el documento."""
+        bocetos = [boceto, *(o.boceto for o in self.operaciones if isinstance(o, OpBoceto))]
+        if not (any(c.referencia for b in bocetos for c in b.cotas.values())       # sin esto, cada edición pagaba la tabla
+                and any(nombres_usados(c.expresion) for c in boceto.cotas.values() if not c.referencia)):
+            return False
+        op = OpBoceto(op_id or "nuevo", "Boceto", boceto=boceto.copia())
+        try:
+            self._tabla_cotas([o for o in self.operaciones if o.id != op.id] + [op])
+        except ReferenciaCircular:
+            return True
+        except (ErrorExpresion, ErrorBoceto):
+            pass                # otro problema: lo dice Terminar
+        return False
+
     @staticmethod
     def _medir_referencias(tabla, cotas):
         """Resuelve los dN de referencia en orden de dependencia geométrica, sin alterar las recetas.
@@ -1297,17 +1317,37 @@ class Documento:
         grupos = {id(b): _grupos(b) for b, _ in referencias.values()}
         resueltos, en_curso = {}, set()
 
+        def cita_referencia(expresion):
+            return any(n in referencias or n in tabla and cita_referencia(tabla.obtener(n).expresion)
+                       for n in nombres_usados(expresion))
+
+        def influye(b, c, cotas, cid):
+            """B-2003: True si cambiar la cota `cid` cambia lo que mide `c` (o no se puede comprobar)."""
+            valores = {i: b.medir(k) for i, k in cotas.items()}
+            medidas = []
+            for suyo in (valores[cid], valores[cid] * 1.01 + 0.1):
+                copia = b.copia()
+                copia.cotas = {i: copia.cotas[i] for i in cotas}
+                if not resolver(copia, {**valores, cid: suyo}).ok:
+                    return True
+                medidas.append(copia.medir(c))
+            return abs(medidas[1] - medidas[0]) > 1e-6
+
         def valor(nombre):
             if nombre in resueltos:
                 return resueltos[nombre]
             if nombre in en_curso:
-                raise ErrorExpresion(f"Referencia circular en el parámetro '{nombre}' (cota de referencia).")
+                raise ReferenciaCircular(f"Referencia circular en el parámetro '{nombre}' (cota de referencia).")
             en_curso.add(nombre)
             if nombre in referencias:
                 b, c = referencias[nombre]
                 puntos = set(b.puntos_de(c.entidades))
                 necesarias = {k.id: k for g in grupos[id(b)]
                               if puntos & g["p"] or set(c.entidades) & g["r"] for k in g["cotas"]}
+                # Citar una referencia solo es circular si la cota mueve lo medido: el ancho de un rectángulo puede
+                # citar su alto. La que no lo mueve queda fuera de la cuenta.
+                necesarias = {i: k for i, k in necesarias.items()
+                              if not cita_referencia(k.expresion) or influye(b, c, necesarias, i)}
                 valores = {i: valor(k.nombre) for i, k in necesarias.items()}
                 copia = b.copia()
                 copia.cotas = {i: copia.cotas[i] for i in necesarias}

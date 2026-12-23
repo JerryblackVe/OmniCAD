@@ -37,6 +37,7 @@ from pathlib import Path
 from .. import NOMBRE_APP, VERSION, carpeta_datos, sdk
 from ..nucleo import geometria as geo
 from ..nucleo import intercambio
+from ..nucleo import referencias as refs
 from ..reintentos import reintentar
 from ..timeline.documento import Documento, ErrorDocumento
 from ..timeline.operaciones import ErrorOperacion
@@ -494,7 +495,8 @@ def abrir(ruta, esperar=None, aparte=False, trabajador=False):
     if trabajador and calculo is None:
         aislado.precalentar(archivo=str(ruta.resolve()))
     try:
-        doc = Documento.desde_dict(receta, cache, _calculo=calculo)
+        with refs.sin_dudas():
+            doc = Documento.desde_dict(receta, cache, _calculo=calculo)
     except ErrorOperacion as e:
         if "Tipo de operación desconocido" in str(e):
             raise ErrorProyecto(f"El proyecto tiene una operación que esta OmniCAD ({VERSION}) no conoce "
@@ -509,6 +511,8 @@ def abrir(ruta, esperar=None, aparte=False, trabajador=False):
         _guardar_cache_local(ruta_cache, doc, texto_receta)
     if local:
         doc._abierto_de_cache_local = True      # el trabajador lee la misma caché (`aislado.precalentar`)
+    if cache is not None and calculo is None:
+        doc._abierto_de_cache = True            # B-1045: el trabajador no le mandó nada (`aislado.precalentar`)
     if aislado.MALLAR is not None:
         # y la ventana no malla: Brazo, 257 cuerpos en 6 s. B-914e: tampoco uno chico (paleta, 1,65 s en Windows)
         from ..nucleo.render_cpu import es_malla

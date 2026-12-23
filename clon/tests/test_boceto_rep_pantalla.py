@@ -11,6 +11,8 @@ import pytest
 
 import test_boceto_reparacion as base
 from omnicad.restricciones import resolver
+from omnicad.ui.cinta_boceto import GRUPOS_BOCETO
+from omnicad.ui.modo_boceto import ACCIONES_BOCETO
 
 app_qt, ventana_del_modulo, ventana = base.app_qt, base.ventana_del_modulo, base.ventana      # las mismas fixtures
 _dibujando = base._dibujando
@@ -28,6 +30,7 @@ def _boceto(v, herramienta="seleccionar", preparar=None):
 
 
 def _px(lz, x, y):
+    lz._camara()    # la matriz de ahora: la del último pintado queda vieja si `encuadrar` movió la cámara y aún no repintó
     return lz.a_px(x, y).toPoint()
 
 
@@ -1035,6 +1038,14 @@ def _procesar():
     QTest.qWait(60)
 
 
+def _esperar(condicion, segundos=5):
+    """Atiende los eventos hasta que `condicion` se cumpla: con el servidor cargado un tiempo fijo no alcanza."""
+    from PySide6.QtTest import QTest
+    limite = time.monotonic() + segundos
+    while not condicion() and time.monotonic() < limite:
+        QTest.qWait(10)
+
+
 @pytest.fixture
 def angosta(ventana):
     """La ventana de la auditoría (1024×700); después vuelve al tamaño que tenía."""
@@ -1152,7 +1163,7 @@ def test_h53_la_isoparametrica_pone_a_la_vista_el_campo_que_cuenta(ventana):
     assert "Distancia" not in _a_la_vista(tarjeta)
     combo = next(c for c in tarjeta.contexto.findChildren(QComboBox) if c.findData("distancia") >= 0)
     combo.setCurrentIndex(combo.findData("distancia"))
-    _procesar()
+    _esperar(lambda: "Distancia" in _a_la_vista(tarjeta))     # la tarjeta se rearma diferida (es su combo)
     assert "Distancia" in _a_la_vista(tarjeta) and "Cantidad" not in _a_la_vista(tarjeta)
     assert len(_a_la_vista(tarjeta)) <= 5
 
@@ -1451,3 +1462,1158 @@ def test_b1745_cancelar_rechazo_y_falla_del_calculo_aparte(pesado, monkeypatch, 
         return
     assert v.modo_boceto.activo and v.modo_boceto.lienzo.b.a_dict() == boceto and base._foto(v.doc) == doc
     assert ("Cálculo cancelado" if caso == "cancelar" else "No entra.") in v.area.toast.texto.text()
+
+
+# ------------------------------------------------------------ B-1662: la caja de cota rechaza la cita circular
+@pytest.mark.parametrize("texto", ["d2", "d1/2", "ANCHO=d2", "d2 + 1"])
+def test_b1662_la_caja_de_cota_rechaza_la_cita_circular(ventana, texto):
+    lz, *_, d1, d2 = base._empezar(ventana)                  # d1 = 40, d2 = d1/2
+    boceto, pasos, dichos = lz.b.a_dict(), len(lz.historial), []
+    lz.mensaje.connect(dichos.append)
+    base._editar(lz, d1, texto)
+    assert lz.entrada is not None and lz.entrada.campos[0].styleSheet()          # la caja sigue, en rojo
+    assert dichos[-1].startswith("Referencia circular") and "\n" not in dichos[-1]
+    assert lz.b.a_dict() == boceto and len(lz.historial) == pasos
+    lz.entrada.aceptado.emit(["50"])                          # se corrige ahí mismo
+    assert lz.entrada is None and lz.b.cotas[d1].expresion == "50"
+    base._editar(lz, d2, "d1/4")                              # citar a otra cota sigue andando
+    assert lz.b.cotas[d2].expresion == "d1/4" and ventana.modo_boceto.terminar() is True
+
+
+def _reabrir_con_parametros(v, parametros):
+    """El boceto de `_empezar` (d1 = 40, d2 = d1/2) terminado, con esos parámetros de usuario, y reabierto."""
+    from omnicad import api
+    base._empezar(v)
+    assert v.modo_boceto.terminar() is True
+    for nombre, expresion in parametros:
+        r = api.llamar(api.Sesion(v.doc), "create_parameter", {"name": nombre, "expression": expresion})
+        assert r["ok"], r
+    (op,) = [o for o in v.doc.operaciones if o.TIPO == "boceto"]
+    v.editar_operacion(op.id)
+    lz = v.modo_boceto.lienzo
+    return lz, {k.nombre: i for i, k in lz.b.cotas.items()}
+
+
+@pytest.mark.parametrize("parametros, texto", [
+    ([("P", "d1")], "P/2"),
+    ([("P", "d2")], "P"),                                   # por el parámetro y después por otra cota
+    ([("P", "d1"), ("Q", "P * 2")], "ANCHO=Q"),             # dos parámetros en el medio
+])
+def test_b1662_la_cita_circular_a_traves_de_un_parametro(ventana, parametros, texto):
+    lz, ids = _reabrir_con_parametros(ventana, parametros)
+    boceto, pasos, dichos = lz.b.a_dict(), len(lz.historial), []
+    lz.mensaje.connect(dichos.append)
+    base._editar(lz, ids["d1"], texto)
+    assert lz.entrada is not None and lz.entrada.campos[0].styleSheet()          # la caja sigue, en rojo
+    assert dichos[-1] == "Referencia circular: la cota d1 depende de sí misma."
+    assert lz.b.a_dict() == boceto and len(lz.historial) == pasos
+    lz.entrada.aceptado.emit(["50"])
+    assert lz.entrada is None and ventana.modo_boceto.terminar() is True
+
+
+def test_b1662_citar_un_parametro_sin_circulo_sigue_andando(ventana):
+    lz, ids = _reabrir_con_parametros(ventana, [("P", "d1")])
+    base._editar(lz, ids["d2"], "P/4")
+    assert lz.entrada is None and lz.b.cotas[ids["d2"]].expresion == "P/4"
+    assert ventana.modo_boceto.terminar() is True
+
+
+# ------------------------------------------------------------ B-1663: el rechazo marca en rojo la cota que cita
+def _pixeles_rojos(lz, cid):
+    """Píxeles del color de conflicto en la caja del texto de la cota, tal como se ve."""
+    from omnicad.ui.editor_boceto_comun import color_lienzo
+    imagen, rojo = lz.grab().toImage(), color_lienzo("conflicto")
+    zona, n = lz._zonas_cotas[cid].toRect(), 0
+    for x in range(zona.left(), zona.right() + 1):
+        for y in range(zona.top(), zona.bottom() + 1):
+            c = imagen.pixelColor(x, y)
+            n += abs(c.red() - rojo.red()) + abs(c.green() - rojo.green()) + abs(c.blue() - rojo.blue()) < 60
+    return n
+
+
+@pytest.mark.parametrize("de_d1, de_d2, culpables", [
+    ("d2", "d1/2", None),           # ciclo: el motivo nombra una de las dos cotas
+    ("40", "nada/2", "d2"),         # el motivo nombra algo que no es una cota: se marca la que lo usa
+])
+def test_b1663_el_rechazo_al_terminar_marca_la_cota_que_cita(ventana, de_d1, de_d2, culpables):
+    lz, *_, d1, d2 = base._empezar(ventana)
+
+    def romper():
+        lz.b.cotas[d1].expresion, lz.b.cotas[d2].expresion = de_d1, de_d2
+    lz.aplicar_cambio(romper)
+    assert ventana.modo_boceto.terminar() is False
+    lz, motivo = ventana.modo_boceto.lienzo, ventana.modo_boceto.rechazo
+    marcadas = {i for i, k in lz.b.cotas.items() if k.nombre == culpables or f"'{k.nombre}'" in motivo}
+    assert len(marcadas) == 1 and lz.cotas_en_rojo() == marcadas, motivo
+    (mala,) = marcadas
+    assert _pixeles_rojos(lz, mala) > 5 and _pixeles_rojos(lz, ({d1, d2} - marcadas).pop()) == 0
+    base._editar(lz, mala, "20")                             # al corregirla se va el rojo
+    assert lz.cotas_en_rojo() == set() and _pixeles_rojos(lz, mala) == 0
+    assert ventana.modo_boceto.terminar() is True
+
+
+def test_b1663_un_rechazo_que_no_nombra_cotas_no_marca_ninguna(ventana, monkeypatch):
+    base._empezar(ventana)
+    base._rechazar(monkeypatch, ventana)
+    assert ventana.modo_boceto.terminar() is False
+    assert ventana.modo_boceto.lienzo.cotas_en_rojo() == set()
+
+
+# ------------------------------------------------------------ B-1664: cambiar el contenido de un texto es un paso
+def _texto_guardado(v):
+    """Un boceto con el texto «AB» terminado (queda ligado a su parámetro), reabierto y con su cuadro abierto."""
+    from PySide6.QtCore import Qt
+    lz = _boceto(v, "texto")
+    _clic(lz, 0, 0)
+    _clic(lz, 30, 15)
+    _teclear_texto(lz, "AB")
+    assert v.modo_boceto.terminar()
+    (op,) = [o for o in v.doc.operaciones if o.TIPO == "boceto"]
+    v.editar_operacion(op.id)
+    lz = v.modo_boceto.lienzo
+    (tid,) = [i for i, c in lz.b.curvas.items() if c.tipo == "texto"]
+    lz.editar_texto(tid, lz.a_px(2, 2))
+    assert lz.focusPolicy() != Qt.NoFocus and lz.entrada is not None
+    return lz, tid
+
+
+def _teclear_texto(lz, texto):
+    """Reemplaza todo lo del cuadro de texto del lienzo y acepta con Ctrl+Enter."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    _tecla(lz, Qt.Key_A, Qt.ControlModifier)
+    QTest.keyClicks(lz, texto)
+    _tecla(lz, Qt.Key_Return, Qt.ControlModifier)
+
+
+def _dice(v):
+    return v.doc.parametros.obtener("Text").expresion
+
+
+def _por_el_panel(v, lz, texto):
+    """Como en «Contenido» del panel Carácter: se escribe, el campo pierde el foco y se acepta con ✓."""
+    panel = v.modo_boceto.caracter
+    panel.valor_parametro_texto.setText(texto)
+    panel.valor_parametro_texto.editingFinished.emit()
+    panel.aceptado.emit()
+    assert lz.entrada is None
+
+
+@pytest.mark.parametrize("donde", ["cuadro", "panel"])
+def test_b1664_un_solo_deshacer_vuelve_el_texto(ventana, donde):
+    lz, _tid = _texto_guardado(ventana)
+    pasos = len(ventana.doc._deshacer)
+    _teclear_texto(lz, "XY") if donde == "cuadro" else _por_el_panel(ventana, lz, "XY")
+    assert _dice(ventana) == "XY" and len(lz.historial) == 1
+    for _vuelta in range(2):
+        ventana.acciones["deshacer"].trigger()
+        assert _dice(ventana) == "AB" and not lz.historial and len(ventana.doc._deshacer) == pasos
+        ventana.acciones["rehacer"].trigger()
+        assert _dice(ventana) == "XY" and len(lz.historial) == 1 and len(ventana.doc._deshacer) == pasos + 1
+
+
+def test_b1664_aceptar_el_texto_sin_cambiarlo_no_deja_un_paso_vacio(ventana):
+    from PySide6.QtCore import Qt
+    lz, _tid = _texto_guardado(ventana)
+    pasos = len(ventana.doc._deshacer)
+    _tecla(lz, Qt.Key_Return, Qt.ControlModifier)
+    assert lz.entrada is None and not lz.historial and len(ventana.doc._deshacer) == pasos
+
+
+def test_b1664_con_otro_cambio_en_el_medio_deshacer_vuelve_solo_el_texto(ventana):
+    from omnicad import api
+    lz, _tid = _texto_guardado(ventana)
+    _teclear_texto(lz, "XY")
+    assert api.llamar(api.Sesion(ventana.doc), "create_parameter", {"name": "ancho", "expression": "7"})["ok"]
+    ventana.acciones["deshacer"].trigger()
+    assert _dice(ventana) == "AB" and ventana.doc.parametros.obtener("ancho").expresion == "7"
+
+
+def test_b1664_despues_de_terminar_tambien_alcanza_un_deshacer(ventana):
+    lz, _tid = _texto_guardado(ventana)
+    assert ventana.modo_boceto.terminar()                          # sin cambios: ningún paso vacío
+    pasos = len(ventana.doc._deshacer)
+    (op,) = [o for o in ventana.doc.operaciones if o.TIPO == "boceto"]
+    ventana.editar_operacion(op.id)
+    assert ventana.modo_boceto.terminar() and len(ventana.doc._deshacer) == pasos
+    ventana.editar_operacion(op.id)
+    lz = ventana.modo_boceto.lienzo
+    (tid,) = [i for i, c in lz.b.curvas.items() if c.tipo == "texto"]
+    lz.editar_texto(tid, lz.a_px(2, 2))
+    _teclear_texto(lz, "XY")
+    assert ventana.modo_boceto.terminar() and _dice(ventana) == "XY"
+    ventana.acciones["deshacer"].trigger()
+    assert _dice(ventana) == "AB"
+
+
+@pytest.mark.parametrize("con_marco", [False, True])
+def test_b1664_un_texto_viejo_sin_parametro_no_pierde_nada_al_terminar(ventana, con_marco):
+    from omnicad.restricciones import Boceto
+    from omnicad.timeline.operaciones import OpBoceto
+    b = Boceto()
+    tid = b.agregar_texto((10, 20), "Viejo")                # como en los proyectos viejos: sin parámetro ligado
+    if con_marco:
+        b.marco_texto_ajustado(tid)
+    ventana.doc.agregar(OpBoceto(ventana.doc.nuevo_id(), "Boceto1", plano="XY", boceto=b))
+    op_id, antes = ventana.doc.operaciones[-1].id, base._foto(ventana.doc)
+
+    def abrir():
+        ventana.editar_operacion(op_id)
+        return ventana.modo_boceto.lienzo
+
+    def guardado():
+        t = base._guardado(ventana).curvas[tid]
+        return t.texto, t.altura, t.parametro_texto
+
+    original = guardado()
+    abrir()
+    assert ventana.modo_boceto.terminar() and base._foto(ventana.doc) == antes      # sin cambios: ni un paso
+    for texto, altura in (("Viejo", 12.0), ("Nuevo", 12.0)):     # primero solo la altura, después solo el contenido
+        lz, previo = abrir(), guardado()
+        lz.editar_texto(tid, lz.a_px(10, 20))
+        lz.entrada.campos[1].setText(f"{altura:g}")
+        _teclear_texto(lz, texto)
+        assert ventana.modo_boceto.terminar() and guardado() == (texto, altura, None)
+        ventana.acciones["deshacer"].trigger()                                     # un solo paso
+        assert guardado() == previo
+        ventana.acciones["rehacer"].trigger()
+        assert guardado() == (texto, altura, None)
+    assert original[0] == "Viejo" and original[1] != 12.0
+
+
+@pytest.mark.parametrize("como", ["en_el_mismo_cuadro", "en_dos_veces", "solo_contenido_dos_veces",
+                                  "con_deshacer_y_rehacer_adentro"])
+def test_b1664_varios_cambios_de_un_texto_ligado_se_deshacen_de_una_al_terminar(ventana, como):
+    lz, tid = _texto_guardado(ventana)
+    pasos, altura = len(ventana.doc._deshacer), lz.b.curvas[tid].altura
+
+    def estado():
+        return _dice(ventana), base._guardado(ventana).curvas[tid].altura
+
+    def editar(contenido, alto=None):
+        if lz.entrada is None:
+            lz.editar_texto(tid, lz.a_px(2, 2))
+        if alto:
+            lz.entrada.campos[1].setText(alto)
+        _teclear_texto(lz, contenido)
+
+    if como == "en_el_mismo_cuadro":
+        editar("XY", "12")
+    elif como == "solo_contenido_dos_veces":
+        editar("ZZ")
+        editar("XY")
+    else:
+        editar("XY")
+        editar("XY", "12")
+    if como == "con_deshacer_y_rehacer_adentro":
+        for accion in ("deshacer", "deshacer", "rehacer", "rehacer"):
+            ventana.acciones[accion].trigger()
+    final = ("XY", altura if como == "solo_contenido_dos_veces" else 12.0)
+    assert ventana.modo_boceto.terminar() is True and estado() == final
+    assert len(ventana.doc._deshacer) == pasos + 1
+    ventana.acciones["deshacer"].trigger()                                          # un solo Ctrl+Z
+    assert estado() == ("AB", altura)
+    ventana.acciones["rehacer"].trigger()
+    assert estado() == final
+
+
+def test_b1664_texto_y_altura_de_una_tambien_con_el_calculo_aparte(pesado):
+    from PySide6.QtTest import QTest
+    v, lz, op, _d1, hilos = pesado
+    lz.aplicar_cambio(lambda: lz.b.agregar_texto((5, 30), "AB", 4.0))
+    _terminar_y_esperar(v)                                  # entra y queda ligado a «Text» y «Text_height»
+    v.editar_operacion(op)
+    lz = v.modo_boceto.lienzo
+    (tid,) = [i for i, c in lz.b.curvas.items() if c.tipo == "texto"]
+    deshacer = len(v.doc._deshacer)
+    lz.editar_texto(tid, lz.a_px(7, 32))
+    lz.entrada.campos[1].setText("9")
+    _teclear_texto(lz, "XY")
+    hilos.clear()
+    v.modo_boceto.terminar()
+
+    def valores():
+        return v.doc.parametros.obtener("Text").expresion, v.doc.parametros.evaluar("Text_height")
+    limite = time.monotonic() + 60
+    while (v.modo_boceto.activo or valores() != ("XY", 9)) and time.monotonic() < limite:
+        QTest.qWait(20)
+    QTest.qWait(50)
+    assert hilos and not any(hilos) and not v.modo_boceto.activo and not v.cuadros
+    assert len(v.doc._deshacer) == deshacer + 1
+    v.doc.deshacer()
+    assert valores() == ("AB", 4)
+
+
+# ------------------------------------------------------------ B-2002: en Boceto 3D manda la herramienta de la cinta
+def _con_3d(v, avisos=None):
+    """Boceto nuevo con la casilla «Boceto 3D» marcada, sin tocar la lista de la paleta."""
+    from PySide6.QtWidgets import QApplication
+    _boceto(v)
+    m = v.modo_boceto
+    m.paleta.checks["boceto3d"].setChecked(True)
+    QApplication.processEvents()
+    if avisos is not None:
+        v.mensaje = lambda texto, ms=5000: avisos.append(texto)
+    return m, m.interaccion3d
+
+
+@pytest.fixture
+def sin_avisos_pegados(ventana):
+    yield ventana
+    ventana.__dict__.pop("mensaje", None)          # la ventana es la del módulo
+
+
+@pytest.mark.parametrize("accion,en_3d,clics,tipos", [
+    ("sk_circulo", "circulo", [(10, 10), (30, 10)], ["circulo"]),
+    ("sk_rectangulo", "rectangulo", [(-30, -20), (10, 15)], ["linea"] * 4),
+    ("sk_arco", "arco", [(-20, 0), (20, 0), (0, 15)], ["arco"]),
+    ("sk_elipse", "elipse", [(0, 0), (30, 0), (0, 12)], ["elipse"]),
+    ("sk_conica", "conica", [(-20, 0), (20, 0), (0, 15)], ["conica"]),
+])
+def test_b2002_la_cinta_cambia_la_herramienta_del_boceto_3d(ventana, accion, en_3d, clics, tipos):
+    m, it = _con_3d(ventana)
+    m.acciones["sk_linea"].trigger()
+    m.acciones[accion].trigger()
+    assert m.paleta.h3d.currentData() == en_3d and it.herramienta == en_3d and m.acciones[accion].isChecked()
+    for c in clics:
+        _clic3d(m, it, *c)
+    assert [c["tipo"] for c in _curvas3d(m)] == tipos and not m.boceto.curvas
+
+
+def test_b2002_el_atajo_tambien_la_cambia(ventana):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    m, it = _con_3d(ventana)
+    m.acciones["sk_linea"].trigger()
+    QTest.keyClick(m.lienzo, Qt.Key_C)
+    _clic3d(m, it, 10, 10)
+    _clic3d(m, it, 30, 10)
+    assert m.paleta.h3d.currentData() == "circulo" and [c["tipo"] for c in _curvas3d(m)] == ["circulo"]
+
+
+def test_b2002_la_lista_de_la_paleta_marca_el_boton_de_la_cinta(ventana):
+    m, _it = _con_3d(ventana)
+    for clave, boton in (("circulo", "sk_circulo"), ("spline", "sk_spline_ajuste"), ("punto", "sk_punto")):
+        _herramienta3d(m, clave)
+        assert m.acciones[boton].isChecked() and f"sk_{m.lienzo.herramienta}" == boton
+    _herramienta3d(m, "seleccionar")
+    assert not any(a.isChecked() for k, a in m.acciones.items() if k in ("sk_circulo", "sk_punto", "sk_spline_ajuste"))
+    assert m.lienzo.herramienta == "seleccionar"
+
+
+@pytest.mark.parametrize("como", ["esc", "cinta"])
+def test_b2002_seleccionar_y_esc_dejan_de_dibujar_y_supr_borra(ventana, como):
+    from PySide6.QtCore import Qt
+    m, it = _con_3d(ventana)
+    m.acciones["sk_linea"].trigger()
+    _clic3d(m, it, 10, 10)
+    _clic3d(m, it, 40, 10)
+    if como == "esc":
+        _tecla(m.lienzo, Qt.Key_Escape)                 # corta la cadena: sigue en Línea
+        assert it.picks == [] and m.paleta.h3d.currentData() == "linea"
+        _tecla(m.lienzo, Qt.Key_Escape)                 # sin figura a medias: sale de la herramienta
+    else:
+        ventana.acciones["seleccionar"].trigger()
+    assert m.paleta.h3d.currentData() == "seleccionar" and not m.acciones["sk_linea"].isChecked()
+    _clic3d(m, it, 30, 10)                              # elige la línea, no dibuja
+    assert len(_curvas3d(m)) == 1 and it.picks == [] and it.seleccion
+    _tecla(m.lienzo, Qt.Key_Delete)
+    assert not _curvas3d(m)
+
+
+@pytest.mark.parametrize("accion", ["sk_rectangulo_3p", "sk_linea_medio", "sk_cota", "sk_recortar",
+                                    "sk_r_horizontal_vertical"])
+def test_b2002_lo_que_no_esta_en_3d_queda_en_gris_y_no_cambia_lo_que_dibuja(sin_avisos_pegados, accion):
+    avisos = []
+    m, it = _con_3d(sin_avisos_pegados, avisos)
+    m.acciones["sk_linea"].trigger()
+    avisos.clear()
+    assert not m.acciones[accion].isEnabled()                      # P-588
+    m.acciones[accion].trigger()
+    assert not avisos and m.lienzo.herramienta == "linea" and m.paleta.h3d.currentData() == "linea"
+    _clic3d(m, it, 10, 10)
+    _clic3d(m, it, 40, 25)
+    assert [c["tipo"] for c in _curvas3d(m)] == ["linea"] and not m.boceto.curvas
+
+
+def test_b2002_una_restriccion_sobre_lo_2d_elegido_se_aplica_igual(sin_avisos_pegados):
+    from PySide6.QtCore import Qt
+    avisos = []
+    m, it = _con_3d(sin_avisos_pegados, avisos)
+    linea = m.boceto.agregar_linea((-40, -30), (-10, -29))
+    _tecla(m.lienzo, Qt.Key_A, Qt.ControlModifier)
+    m.lienzo.seleccion = [linea]
+    m.lienzo._notificar_seleccion()                          # como la app en cada cambio de selección (P-588)
+    m.acciones["sk_r_horizontal_vertical"].trigger()
+    assert any(r.tipo == "horizontal" for r in m.boceto.restricciones.values())
+    assert not any("Boceto 3D" in a for a in avisos), avisos
+    assert it.herramienta == "seleccionar"
+
+
+def test_b2002_prender_y_apagar_no_cambia_la_herramienta_en_la_mano(ventana):
+    from PySide6.QtWidgets import QApplication
+    lz = _boceto(ventana, "seleccionar")
+    m = ventana.modo_boceto
+    casilla = m.paleta.checks["boceto3d"]
+    m.acciones["sk_circulo"].trigger()
+    _clic(lz, 0, 0)                                     # un círculo 2D a medias: se descarta al pasar a 3D
+    casilla.setChecked(True)
+    QApplication.processEvents()
+    assert lz.clics == [] and m.paleta.h3d.currentData() == "circulo" and m.acciones["sk_circulo"].isChecked()
+    casilla.setChecked(False)
+    assert lz.herramienta == "circulo" and m.acciones["sk_circulo"].isChecked()
+    _clic(lz, 0, 0)
+    _clic(lz, 15, 0)
+    assert len(lz.b.curvas) == 1 and not _curvas3d(m)   # en 2D, como siempre
+
+
+def test_b2002_marcar_sin_herramienta_dibuja_con_la_de_la_paleta_y_al_apagar_vuelve(ventana):
+    m, it = _con_3d(ventana)
+    assert m.paleta.h3d.currentData() == "linea" and m.acciones["sk_linea"].isChecked()
+    _clic3d(m, it, 10, 10)
+    _clic3d(m, it, 40, 10)
+    assert len(_curvas3d(m)) == 1
+    m.acciones["sk_romper_vinculo"].trigger()           # comandos que no cambian la herramienta: sigue prestada
+    m.acciones["sk_proyectar_eje"].trigger()
+    m.paleta.checks["boceto3d"].setChecked(False)
+    assert m.lienzo.herramienta == "seleccionar" and not m.acciones["sk_linea"].isChecked()
+
+
+def test_b2002_spline_punto_y_texto_desde_la_cinta(ventana):
+    from PySide6.QtCore import Qt
+    m, it = _con_3d(ventana)
+    m.acciones["sk_spline_ajuste"].trigger()
+    for c in ((-30, 0), (0, 20), (30, 0)):
+        _clic3d(m, it, *c)
+    _tecla(m.lienzo, Qt.Key_Return)
+    assert [c["tipo"] for c in _curvas3d(m)] == ["spline"]
+    n = len(m.boceto.geo3d["puntos"])
+    m.acciones["sk_punto"].trigger()
+    _clic3d(m, it, 40, -30)
+    assert len(m.boceto.geo3d["puntos"]) == n + 1
+    n = len(_curvas3d(m))
+    m.acciones["sk_texto"].trigger()
+    assert m._paneles["caracter"].isHidden()             # la tarjeta de letras 2D no vale en 3D
+    _clic3d(m, it, -60, -40)
+    assert len(_curvas3d(m)) > n and not m.boceto.curvas
+
+
+def test_b2002_desde_la_paleta_el_foco_no_salta_al_lienzo(ventana):
+    from PySide6.QtCore import Qt
+    m, _it = _con_3d(ventana)
+    ventana.activateWindow()
+    m.paleta.h3d.setFocus()
+    _tecla(m.paleta.h3d, Qt.Key_Down)                   # de Línea a Spline, con el teclado
+    _tecla(m.paleta.h3d, Qt.Key_Down)
+    assert m.paleta.h3d.currentData() == "punto" and m.paleta.h3d.hasFocus() and m.lienzo.herramienta == "punto"
+
+
+def test_b2002_reabrir_un_boceto_con_dibujo_3d_arranca_en_seleccionar(ventana):
+    from omnicad.restricciones import Boceto
+    from omnicad.restricciones import boceto3d as b3
+    boceto = Boceto()
+    b3.agregar_linea(boceto, (30, 30, 0), (60, 30, 0))
+    ventana._iniciar_boceto(boceto, base.PLANO, {"op": None, "plano": "XY", "marco": None})
+    m = ventana.modo_boceto
+    it = m.interaccion3d
+    assert m.paleta.checks["boceto3d"].isChecked() and m.paleta.h3d.currentData() == "seleccionar"
+    _clic3d(m, it, 45, 30)
+    assert len(_curvas3d(m)) == 1 and it.picks == [] and it.seleccion
+
+
+# ------------------------------------------------------------ B-2002: TODAS las herramientas, sacadas de la app
+def _claves_sk(items):
+    """Las claves `sk_*` de un grupo de la cinta, con sus submenús."""
+    if isinstance(items, str):
+        return [items] if items.startswith("sk_") else []
+    if isinstance(items, (list, tuple)):
+        return [k for x in items for k in _claves_sk(x)]
+    return _claves_sk(list(items.values())) if isinstance(items, dict) else []
+
+
+_HERRAMIENTAS = [(clave, h) for clave, _t, h, _a, _i in ACCIONES_BOCETO]
+_COMANDOS_CREAR = sorted({k for nombre, _f, items in GRUPOS_BOCETO if nombre == "CREAR" for k in _claves_sk(items)}
+                         - {clave for clave, _h in _HERRAMIENTAS})
+_LEJOS = [(-60, -40), (-20, -20), (-50, 20)]           # lejos entre sí y de la tríada, sin alinearse
+
+
+@pytest.mark.parametrize("clave,h", _HERRAMIENTAS, ids=[h for _c, h in _HERRAMIENTAS])
+def test_b2002_cada_herramienta_dibuja_lo_suyo_o_esta_en_gris(sin_avisos_pegados, clave, h):
+    from PySide6.QtCore import Qt
+    from omnicad.ui.triada3d import EN_3D, PUNTOS_HERRAMIENTA
+    v, avisos = sin_avisos_pegados, []
+    m, it = _con_3d(v, avisos)
+    m.acciones["sk_linea"].trigger()                    # con algo en la mano: lo peor sería que siga dibujando eso
+    avisos.clear()
+    antes = m.boceto.a_dict()
+    m.acciones[clave].trigger()
+    if h == "proyectar_eje":                            # actúa en el acto: no es una herramienta que quede en la mano
+        assert m.lienzo.herramienta == "linea"
+        return
+    if h in EN_3D:
+        en_3d = EN_3D[h]
+        assert m.paleta.h3d.currentData() == en_3d and m.acciones[clave].isChecked()
+        for c in _LEJOS[:3 if en_3d == "spline" else PUNTOS_HERRAMIENTA[en_3d]]:
+            _clic3d(m, it, *c)
+        if en_3d == "spline":
+            _tecla(m.lienzo, Qt.Key_Return)
+        tipos = {"punto": set(), "rectangulo": {"linea"}}.get(en_3d, {en_3d})
+        assert {c["tipo"] for c in _curvas3d(m)} == tipos and m.boceto.geo3d["puntos"] and not m.boceto.curvas
+    else:                                               # P-588: en gris; pulsarla no cambia nada de lo que está en la mano
+        assert not m.acciones[clave].isEnabled() and m.lienzo.herramienta == "linea"
+        assert m.boceto.a_dict() == antes and it.picks == [] and not avisos, avisos
+        return
+    for salir in ("esc", "cinta"):
+        m.acciones[clave].trigger()
+        _clic3d(m, it, 60, 40)                          # una figura a medias (o un punto)
+        if salir == "esc":
+            _tecla(m.lienzo, Qt.Key_Escape)
+            _tecla(m.lienzo, Qt.Key_Escape)
+        else:
+            v.acciones["seleccionar"].trigger()
+        assert m.paleta.h3d.currentData() == "seleccionar", salir
+        antes = m.boceto.a_dict()
+        for c in ((60, -40), (20, 45), (65, -15)):      # donde no hay nada: ni dibuja ni elige
+            _clic3d(m, it, *c)
+        assert m.boceto.a_dict() == antes and it.picks == [], salir
+
+
+@pytest.mark.parametrize("clave", _COMANDOS_CREAR)
+def test_b2002_los_comandos_de_crear_no_dejan_dibujando_otra_cosa(sin_avisos_pegados, clave):
+    from PySide6.QtCore import Qt
+    v, avisos = sin_avisos_pegados, []
+    m, it = _con_3d(v, avisos)
+    m.acciones["sk_linea"].trigger()
+    avisos.clear()
+    (m.acciones.get(clave) or v.acciones[clave]).trigger()
+    if v.panel is None:                                 # actuó sobre lo elegido (sigue Línea) o avisó
+        assert it.herramienta == "linea" or (it.herramienta == "seleccionar" and "Boceto 3D" in avisos[-1]), avisos
+        return
+    assert m.lienzo.testAttribute(Qt.WA_TransparentForMouseEvents)     # el clic es del panel: no llega al Boceto 3D
+    v.panel.cancelar()
+
+
+@pytest.mark.parametrize("clave", ["sk_proyectar_superficie", "sk_curva_interseccion"])
+def test_b2002_con_un_panel_abierto_el_clic_elige_para_el_panel(sin_avisos_pegados, clave):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    v = sin_avisos_pegados
+    m, it = _con_3d(v)
+    assert m.lienzo.aplicar_cambio(lambda: m.boceto.agregar_linea((-60, -40), (-20, -40)), anclar=False)
+    m.acciones["sk_linea"].trigger()
+    px = it.a_pantalla((-40, -40, 0)).toPoint()
+    v.acciones[clave].trigger()
+    # como el mouse de verdad: el lienzo es transparente y el clic cae en la vista 3D de abajo
+    QTest.mouseClick(v.visor, Qt.LeftButton, Qt.NoModifier, v.visor.mapFromGlobal(m.lienzo.mapToGlobal(px)))
+    assert v.panel.valores.get("curvas"), v.panel.valores
+    assert not m.boceto.geo3d.get("curvas")
+    v.panel.cancelar()
+
+
+# ------------------------------------------------------------ B-1998: con la vista alejada, dos textos de cota no se pisan
+def _dos_cotas_vecinas():
+    from omnicad.nucleo import geometria as g
+    from omnicad.restricciones import Boceto
+    from omnicad.timeline.parametros import TablaParametros
+    from omnicad.ui.editor_boceto import Lienzo
+    b = Boceto()
+    cids = []
+    for x0 in (0, 22):                                   # dos tramos seguidos, con su texto donde lo deja el clic
+        k = b.agregar_cota("distancia", [b.agregar_linea((x0, 0), (x0 + 20, 0))], "20")
+        cid = getattr(k, "id", k)
+        b.cotas[cid].datos.update(desfase=-6.0, texto=0.0)
+        cids.append(cid)
+    lz = Lienzo(b, TablaParametros().evaluar, plano=g.Plano("XY"))
+    lz.ajustar_grilla = False
+    lz.resize(800, 500)
+    lz.resolver()
+    return lz, cids
+
+
+def _corrido(lz, cid, x_mm):
+    """Cuántos px quedó el texto de `cid` de su lugar propio (el medio de su tramo)."""
+    lz.grab()
+    return lz._zonas_cotas[cid].center().x() - lz.a_px(x_mm, 0).x()
+
+
+def test_b1998_con_la_vista_alejada_los_textos_no_se_pisan(app_qt):
+    lz, (vieja, nueva) = _dos_cotas_vecinas()
+    guardado = {i: dict(c.datos) for i, c in lz.b.cotas.items()}
+    lz.escala = 8.0                                       # de cerca cada uno queda donde se lo dejó
+    assert abs(_corrido(lz, vieja, 10)) < 0.6 and abs(_corrido(lz, nueva, 32)) < 0.6
+    lz.escala = 1.5
+    lz.grab()
+    assert not lz._fondos_cotas[vieja].intersects(lz._fondos_cotas[nueva])
+    assert abs(_corrido(lz, vieja, 10)) < 0.6             # la más vieja no se mueve
+    assert _corrido(lz, nueva, 32) > 3                    # la más nueva se aparta hacia su lado
+    assert {i: c.datos for i, c in lz.b.cotas.items()} == guardado
+    assert lz._zona_en(lz._zonas_cotas[nueva].center()) == nueva     # el clic va al texto donde se ve
+
+
+@pytest.mark.parametrize("tercera", [None, (10, 4)], ids=["dos", "tres encimados"])
+def test_b1998_al_alejar_de_a_poco_el_texto_no_salta(app_qt, tercera):
+    lz, (_vieja, nueva) = _dos_cotas_vecinas()
+    if tercera is not None:
+        x, y = tercera
+        k = lz.b.agregar_cota("distancia", [lz.b.agregar_linea((x, y), (x + 20, y))], "20")
+        lz.b.cotas[getattr(k, "id", k)].datos.update(desfase=-6.0, texto=0.0)
+        lz.resolver()
+    escala, corridos = 8.0, []
+    while escala > 0.5:
+        lz.escala = escala
+        corridos.append(_corrido(lz, nueva, 32))
+        escala *= 0.99
+    assert max(corridos) > 20                             # llegó a apartarse
+    assert max(abs(a - b) for a, b in zip(corridos, corridos[1:], strict=False)) < 2
+
+
+def test_b1998_arrastrando_los_textos_quedan_como_al_soltar(app_qt):
+    lz, (vieja, nueva) = _dos_cotas_vecinas()
+    otra = lz.b.agregar_linea((0, 30), (10, 30))
+    lz.escala = 1.5
+    punto = lz.b.curvas[otra].p2
+    for arrastrada in (punto, ("cota", vieja, None)):     # con la imagen de las quietas y con la vieja moviéndose
+        lz._arrastre = arrastrada
+        for i in range(3):
+            if arrastrada == punto:
+                lz._mover_punto(punto, (10.0 + i, 30.0))
+            else:
+                lz.b.mover_cota(lz.b.cotas[vieja], (12.0 + i, -6.0))
+            lz.grab()
+            arrastrando = {k: z.getRect() for k, z in lz._zonas_cotas.items()}
+            assert not lz._fondos_cotas[vieja].intersects(lz._fondos_cotas[nueva])
+        lz._arrastre = None
+        lz.grab()
+        assert {k: z.getRect() for k, z in lz._zonas_cotas.items()} == arrastrando
+
+
+def test_b1998_agarrar_el_texto_apartado_lo_lleva_al_cursor(app_qt):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    lz, (_vieja, nueva) = _dos_cotas_vecinas()
+    lz.escala = 1.5
+    lz.show()
+    lz.grab()
+    desde = lz._zonas_cotas[nueva].center().toPoint()
+    hasta = desde + QPoint(60, 40)
+    QTest.mousePress(lz, Qt.LeftButton, Qt.NoModifier, desde)
+    QTest.mouseMove(lz, desde + QPoint(30, 20))
+    QTest.mouseMove(lz, hasta)
+    QTest.mouseRelease(lz, Qt.LeftButton, Qt.NoModifier, hasta)
+    lz.grab()
+    centro = lz._zonas_cotas[nueva].center()
+    lz.close()
+    assert abs(centro.x() - hasta.x()) < 2 and abs(centro.y() - hasta.y()) < 16     # el texto va sobre la línea
+
+
+def test_b1998_si_la_imagen_de_los_textos_falla_se_pintan_igual(app_qt, monkeypatch):
+    lz, (vieja, nueva) = _dos_cotas_vecinas()
+
+    def falla(*_a):
+        raise RuntimeError("caché rota")
+    monkeypatch.setattr(type(lz), "_textos_quietos", falla)
+    lz.escala = 1.5
+    lz.grab()
+    quieto = lz.grab().toImage()
+    lz._arrastre = lz.b.curvas[lz.b.agregar_linea((0, 30), (10, 30))].p2
+    lz.grab()
+    zonas = lz._zonas_cotas
+    assert zonas[vieja].isValid() and zonas[nueva].isValid() and lz.grab().toImage().size() == quieto.size()
+
+
+def test_b1998_dos_textos_girados_que_no_se_tocan_no_se_mueven(app_qt):
+    from omnicad.nucleo import geometria as g
+    from omnicad.restricciones import Boceto
+    from omnicad.timeline.parametros import TablaParametros
+    from omnicad.ui.editor_boceto import Lienzo
+    b = Boceto()
+    cids = []
+    for x0 in (0.0, 8.0):                                # dos cotas paralelas a 45°: sus cajas rectas se cruzan
+        k = b.agregar_cota("distancia", [b.agregar_linea((x0, 0), (x0 + 20, 20))], "28.284", referencia=True)
+        cid = getattr(k, "id", k)
+        b.cotas[cid].datos.update(desfase=4.0, texto=0.0)
+        cids.append(cid)
+    lz = Lienzo(b, TablaParametros().evaluar, plano=g.Plano("XY"))
+    lz.resize(800, 500)
+    lz.escala = 6.0                                      # 34 px entre una y otra: los rótulos (19 px) no se tocan
+    lz.grab()
+    a, c = (lz._fondos_cotas[i] for i in cids)
+    assert a.intersects(c)
+    assert lz._zonas_cotas[cids[1]].center().x() - lz._zonas_cotas[cids[0]].center().x() == pytest.approx(8 * 6.0, abs=0.6)
+
+
+def test_b1998_apinadas_con_la_vista_muy_lejos_no_se_van_lejos_de_su_cota(app_qt):
+    lz, (vieja, nueva) = _dos_cotas_vecinas()
+    linea = lz.b.cotas[vieja].entidades[0]
+    for _ in range(30):                                   # 30 cotas de referencia en el mismo lugar
+        k = lz.b.agregar_cota("distancia", [linea], "20", referencia=True)
+        lz.b.cotas[getattr(k, "id", k)].datos.update(desfase=-6.0, texto=0.0)
+    lz.escala = 1.5
+    lz.grab()
+    propio = lz._zonas_cotas[vieja].center()
+    iguales = [z.center() for i, z in lz._zonas_cotas.items() if i != nueva]
+    lejos = max(math.hypot(q.x() - propio.x(), q.y() - propio.y()) for q in iguales)
+    assert 15 < lejos < 160                               # las primeras se separan; ninguna se va lejos
+
+
+# ------------------------------------------------------------ B-1996: citar una referencia que mide lo que se mueve
+def _rectangulo_con_referencia(lado_ref):
+    """Rectángulo con d1 = 20 en el primer lado y la cota de referencia d3 en `lado_ref`, más una línea suelta."""
+    def preparar(b):
+        lados = b.agregar_rectangulo((0, 0), (20, 10))
+        suelta = b.agregar_linea((0, 30), (15, 30))
+        for nombre, linea, texto, ref in (("d1", lados[0], "20", False), ("d3", lados[lado_ref], "20", True),
+                                          ("d4", suelta, "15", True)):
+            k = b.agregar_cota("distancia", [linea], texto if not ref else "0", referencia=ref)
+            b.cotas[getattr(k, "id", k)].nombre = nombre
+    return preparar
+
+
+def _ids(lz):
+    return {k.nombre: i for i, k in lz.b.cotas.items()}
+
+
+@pytest.mark.parametrize("lado_ref", [0, 2, 1], ids=["la misma línea", "el lado opuesto", "el alto"])
+def test_b1996_citar_la_referencia_de_su_figura_se_rechaza_en_la_caja(ventana, lado_ref):
+    lz = _boceto(ventana, preparar=_rectangulo_con_referencia(lado_ref))
+    boceto, dichos = lz.b.a_dict(), []
+    lz.mensaje.connect(dichos.append)
+    base._editar(lz, _ids(lz)["d1"], "d3")
+    assert lz.entrada is not None and lz.entrada.campos[0].styleSheet()
+    assert dichos[-1] == "Referencia circular: d3 mide la figura que esta cota mueve."
+    assert lz.b.a_dict() == boceto
+    lz.entrada.aceptado.emit(["30"])
+    assert lz.entrada is None and ventana.modo_boceto.terminar() is True
+
+
+def test_b1996_citar_la_referencia_de_otra_figura_sigue_andando(ventana):
+    lz = _boceto(ventana, preparar=_rectangulo_con_referencia(0))
+    d1 = _ids(lz)["d1"]
+    base._editar(lz, d1, "d4")
+    assert lz.entrada is None and lz.b.cotas[d1].expresion == "d4"
+    assert ventana.modo_boceto.terminar() is True
+    assert ventana.doc.parametros.evaluar("d1") == pytest.approx(15)
+
+
+def test_b1996_al_crear_una_cota_tambien(ventana):
+    from PySide6.QtCore import QPointF
+    lz = _boceto(ventana, preparar=_rectangulo_con_referencia(0))
+    alto = [i for i, c in lz.b.curvas.items() if c.tipo == "linea"][1]
+    antes, dichos = set(lz.b.cotas), []
+    lz.mensaje.connect(dichos.append)
+    lz._abrir_cota("distancia", [alto], QPointF(500, 200))
+    lz.entrada.aceptado.emit(["d3"])
+    assert lz.entrada is not None and dichos[-1] == "Referencia circular: d3 mide la figura que esta cota mueve."
+    assert set(lz.b.cotas) == antes
+    lz.entrada.aceptado.emit(["d4"])
+    assert lz.entrada is None and len(lz.b.cotas) == len(antes) + 1 and ventana.modo_boceto.terminar() is True
+
+
+def test_b1996_la_cota_que_sobra_entra_informando_como_antes(ventana):
+    from PySide6.QtCore import QPointF
+    lz = _boceto(ventana, preparar=_rectangulo_con_referencia(0))
+    abajo = next(i for i, c in lz.b.curvas.items() if c.tipo == "linea")
+    antes = set(lz.b.cotas)
+    lz._abrir_cota("distancia", [abajo], QPointF(500, 300))
+    lz.entrada.aceptado.emit(["d3"])
+    assert lz.entrada is None
+    (nueva,) = set(lz.b.cotas) - antes
+    assert lz.b.cotas[nueva].referencia and ventana.modo_boceto.terminar() is True
+
+
+def test_b1996_la_medida_tecleada_al_dibujar_tambien(ventana):
+    from PySide6.QtTest import QTest
+    lz = _boceto(ventana, "linea", preparar=_rectangulo_con_referencia(0))
+    antes, dichos = (len(lz.b.curvas), set(lz.b.cotas)), []
+    lz.mensaje.connect(dichos.append)
+    _clic(lz, 20, 0)                       # arranca en la esquina: la línea nueva queda unida al rectángulo
+    lz.cursor = (35.0, -5.0)
+    QTest.keyClicks(lz, "d")
+    _escribir(lz, "d3")
+    _enter(lz)
+    assert "Referencia circular: d3 mide la figura que esta cota mueve." in dichos
+    assert (len(lz.b.curvas), set(lz.b.cotas)) == antes
+    _clic(lz, 20, 0)                       # la herramienta quedó libre: otra medida (la de otra figura) entra
+    lz.cursor = (35.0, -5.0)
+    QTest.keyClicks(lz, "d")
+    _escribir(lz, "d4")
+    _enter(lz)
+    assert len(lz.b.curvas) == antes[0] + 1 and ventana.modo_boceto.terminar() is True
+
+
+def test_b1996_el_valor_que_choca_entra_informando_como_antes(ventana):
+    from PySide6.QtCore import QPointF
+    lz = _boceto(ventana, preparar=_rectangulo_con_referencia(0))
+    abajo, lado = [c for c in lz.b.curvas.values() if c.tipo == "linea"][:2]
+    antes = set(lz.b.cotas)
+    lz._abrir_cota("distancia", [abajo.p1, lado.p2], QPointF(500, 200))     # la diagonal no puede medir el ancho
+    lz.entrada.aceptado.emit(["d3"])
+    assert lz.entrada is None
+    (nueva,) = set(lz.b.cotas) - antes
+    assert lz.b.cotas[nueva].referencia and ventana.modo_boceto.terminar() is True
+
+
+# ------------------------------------------------------------ B-1997: un parámetro que usa una cota que se está editando
+def test_b1997_la_cota_que_usa_un_parametro_ve_la_cota_como_esta_ahora(ventana):
+    lz, ids = _reabrir_con_parametros(ventana, [("P", "d1"), ("Q", "P * 2")])
+    d2 = ids["d2"]
+    base._editar(lz, d2, "Q/4")                                    # d1 = 40: d2 = 20
+    base._editar(lz, ids["d1"], "60")
+    assert lz.b.medir(lz.b.cotas[d2]) == pytest.approx(30)         # no los 20 del d1 de antes de abrir
+    assert lz.evaluar("Q + 1 mm") == pytest.approx(121)
+    assert ventana.modo_boceto.terminar() is True
+    assert ventana.doc.parametros.evaluar("d2") == pytest.approx(30)
+
+
+# ------------------------------------------------------------ B-2000 y B-2021: elegir en un submenú cierra todo el menú
+def _elegir_en_submenu(v, seccion, submenu, accion):
+    """Título del grupo › fila del submenú › herramienta, a clics sobre la cinta de verdad. Devuelve (panel, submenú)."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QToolButton
+    from omnicad.ui.cinta import _FilaMenu, _PanelMenuGrupo
+    titulo = next(b for b in v.cinta.pila.currentWidget().findChildren(QToolButton, "titulo_grupo")
+                  if b.property("seccion_cinta") == seccion)
+    # offscreen deja en la cola la desactivación que quedó del test anterior: si llega después del clic, cierra el emergente
+    QApplication.processEvents()
+    v.activateWindow()
+    assert QTest.qWaitForWindowActive(v)
+    QTest.mouseClick(titulo, Qt.LeftButton)
+    QApplication.processEvents()
+    panel = next(w for w in QApplication.topLevelWidgets() if isinstance(w, _PanelMenuGrupo) and w.isVisible())
+    fila = next(f for f in panel.findChildren(_FilaMenu) if f.submenu is not None and f.boton.text() == submenu)
+    QTest.mouseClick(fila.boton, Qt.LeftButton)
+    QApplication.processEvents()
+    sub = fila.submenu
+    assert sub.isVisible() and v.acciones[accion] in sub.actions()
+    sub.setActiveAction(v.acciones[accion])
+    QTest.keyClick(sub, Qt.Key_Return)
+    QApplication.processEvents()
+    return panel, sub
+
+
+@pytest.mark.parametrize("submenu,accion", [
+    ("Spline", "sk_spline_ajuste"), ("Ranura", "sk_ranura_total"), ("Arco", "sk_arco_centro"), ("Texto", "sk_texto"),
+])
+def test_b2000_elegir_en_un_submenu_cierra_el_menu_y_el_primer_clic_cuenta(ventana, submenu, accion):
+    from PySide6.QtWidgets import QApplication
+    lz = _boceto(ventana)
+    panel, sub = _elegir_en_submenu(ventana, "BOCETO/CREAR", submenu, accion)
+    assert not sub.isVisible() and not panel.isVisible() and QApplication.activePopupWidget() is None
+    assert f"sk_{lz.herramienta}" == accion
+    _clic(lz, 10, 10)
+    assert lz.clics
+
+
+def test_b2000_lo_mismo_en_un_submenu_de_solido(ventana, monkeypatch):
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: None)        # sin cuerpos, el comando solo avisa
+    panel, sub = _elegir_en_submenu(ventana, "SÓLIDO/MODIFICAR", "Simplificar", "eliminar_caras")
+    assert not sub.isVisible() and not panel.isVisible() and QApplication.activePopupWidget() is None
+
+
+# ------------------------------------------------------------ B-2001: la paleta del boceto no tapa la tarjeta de un comando
+def _arrastrar_tarjeta(panel, dx, dy):
+    """Arrastra la tarjeta por su cabecera, como con el mouse (eventos al widget: el cursor real no se mueve)."""
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication, QFrame
+    cabecera = panel.findChild(QFrame, "cabecera_comando")
+    inicio = QPointF(cabecera.mapToGlobal(cabecera.rect().center()))
+    for tipo, destino, boton, apretados in (
+            (QEvent.MouseButtonPress, inicio, Qt.LeftButton, Qt.LeftButton),
+            (QEvent.MouseMove, inicio + QPointF(dx, dy), Qt.NoButton, Qt.LeftButton),
+            (QEvent.MouseButtonRelease, inicio + QPointF(dx, dy), Qt.LeftButton, Qt.NoButton)):
+        QApplication.sendEvent(cabecera, QMouseEvent(tipo, cabecera.mapFromGlobal(destino), destino, boton, apretados,
+                                                     Qt.NoModifier))
+    QApplication.processEvents()
+
+
+def _botones_tapados(v):
+    """Los botones de Aceptar y Cancelar de la tarjeta que no se pueden tocar porque algo quedó encima."""
+    from PySide6.QtWidgets import QPushButton
+    botones = [b for b in v.panel.findChildren(QPushButton) if b.text() in ("Aceptar", "Cancelar")]
+    assert len(botones) == 2
+    return [b.text() for b in botones if v.area.childAt(b.mapTo(v.area, b.rect().center())) is not b]
+
+
+def _insertar_dxf(v, ruta, monkeypatch):
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QFileDialog
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(ruta), ""))
+    v.acciones["insertar_dxf"].trigger()
+    QTest.qWait(50)
+
+
+def _dxf_de_prueba(tmp_path):
+    """Un rectángulo de líneas y un círculo, como el DXF que manda un usuario."""
+    def linea(a, c):
+        return f"0\nLINE\n8\n0\n10\n{a[0]}\n20\n{a[1]}\n11\n{c[0]}\n21\n{c[1]}\n"
+    p = [(-60, -20), (-20, -20), (-20, 20), (-60, 20)]
+    ruta = tmp_path / "prueba.dxf"
+    ruta.write_text("0\nSECTION\n2\nENTITIES\n" + "".join(linea(p[i], p[(i + 1) % 4]) for i in range(4))
+                    + "0\nCIRCLE\n8\n0\n10\n30\n20\n0\n40\n20\n0\nENDSEC\n0\nEOF\n", "ascii")
+    return ruta
+
+
+@pytest.mark.parametrize("ancho,alto", [(1456, 819), (1024, 700)])
+def test_b2001_la_paleta_no_tapa_la_tarjeta_de_insertar_dxf(ventana, tmp_path, monkeypatch, ancho, alto):
+    from PySide6.QtTest import QTest
+    monkeypatch.setattr(ventana.area, "posicion_panel", None)
+    antes = ventana.size()
+    ventana.resize(ancho, alto)
+    try:
+        _boceto(ventana)
+        QTest.qWait(50)
+        ruta = _dxf_de_prueba(tmp_path)
+        _insertar_dxf(ventana, ruta, monkeypatch)
+        paleta = ventana.modo_boceto.paleta
+        assert not _botones_tapados(ventana)                              # donde nace
+        _arrastrar_tarjeta(ventana.panel, 2000, 0)                        # la persona la lleva contra el borde derecho
+        ventana.area.reubicar()                                           # un aviso o un cambio de tamaño no la corre
+        assert ventana.panel.geometry().intersects(paleta.geometry())     # ahí queda, por encima de la paleta
+        assert not _botones_tapados(ventana)
+        ventana.panel.cancelar()
+        _insertar_dxf(ventana, ruta, monkeypatch)                         # la próxima recuerda el lugar, sin meterse abajo
+        assert not _botones_tapados(ventana) and not ventana.panel.geometry().intersects(paleta.geometry())
+        ventana.panel.cancelar()
+    finally:
+        ventana.prefs["vista/posicion_panel_comando"] = ""
+        ventana.resize(antes)
+
+
+# ------------------------------------------------------------ B-2004: el modo «perfiles CAD» nunca queda sin casilla
+def _perfiles_cad(ventana, tmp_path, monkeypatch):
+    """Boceto con un DXF insertado (queda elegido, con su tarjeta) y «Seleccionar perfiles CAD» tildada con el mouse."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QPushButton
+    monkeypatch.setattr(ventana.area, "posicion_panel", None)
+    lz = _boceto(ventana)
+    _insertar_dxf(ventana, _dxf_de_prueba(tmp_path), monkeypatch)
+    aceptar = next(b for b in ventana.panel.findChildren(QPushButton) if b.text() == "Aceptar")
+    QTest.mouseClick(aceptar, Qt.LeftButton)
+    QTest.qWait(50)
+    lz.encuadrar()
+    tarjeta = ventana.modo_boceto.objetos
+    QTest.mouseClick(tarjeta.perfiles, Qt.LeftButton)
+    QTest.qWait(50)
+    assert lz.objetos.modo_perfiles
+    return lz, tarjeta
+
+
+def _arrastra_la_esquina(lz):
+    """Arrastra la esquina de arriba a la izquierda del rectángulo del DXF. ¿Se movió algo?"""
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+    antes = lz.b.a_dict()
+    a, c = QPointF(_px(lz, -60, 20)), QPointF(_px(lz, -80, 40))
+    for tipo, destino, boton, apretados in (
+            (QEvent.MouseButtonPress, a, Qt.LeftButton, Qt.LeftButton),
+            (QEvent.MouseMove, c, Qt.NoButton, Qt.LeftButton),
+            (QEvent.MouseButtonRelease, c, Qt.LeftButton, Qt.NoButton)):
+        QApplication.sendEvent(lz, QMouseEvent(tipo, destino, lz.mapToGlobal(destino), boton, apretados, Qt.NoModifier))
+    return antes != lz.b.a_dict()      # un objeto vectorial se mueve con su matriz, no con sus puntos
+
+
+def test_b2004_la_casilla_de_perfiles_sigue_a_la_vista_y_se_puede_destildar(ventana, tmp_path, monkeypatch):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    lz, tarjeta = _perfiles_cad(ventana, tmp_path, monkeypatch)
+    assert tarjeta.isVisible() and tarjeta.perfiles.isChecked()
+    _clic(lz, 30, 0)                                                      # elige la región del círculo
+    assert lz.objetos.modo_perfiles and lz.perfiles_sel and tarjeta.isVisible()
+    QTest.mouseClick(tarjeta.perfiles, Qt.LeftButton)
+    assert not lz.objetos.modo_perfiles and _arrastra_la_esquina(lz)
+
+
+@pytest.mark.parametrize("foco", ["casilla", "dibujo"])
+def test_b2004_esc_apaga_el_modo_de_perfiles(ventana, tmp_path, monkeypatch, foco):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+    lz, tarjeta = _perfiles_cad(ventana, tmp_path, monkeypatch)
+    if foco == "dibujo":
+        _clic(lz, 30, 0)
+        lz.setFocus()
+    else:
+        tarjeta.perfiles.setFocus()
+    _tecla(QApplication.focusWidget() or tarjeta.perfiles, Qt.Key_Escape)
+    assert not lz.objetos.modo_perfiles and not tarjeta.perfiles.isChecked()
+    assert _arrastra_la_esquina(lz)
+
+
+def test_b2004_al_tomar_otra_herramienta_se_cierra_la_tarjeta_y_el_modo(ventana, tmp_path, monkeypatch):
+    lz, tarjeta = _perfiles_cad(ventana, tmp_path, monkeypatch)
+    ventana.acciones["sk_linea"].trigger()
+    assert not tarjeta.isVisible() and not lz.objetos.modo_perfiles
+    lz.set_herramienta("seleccionar")
+    assert _arrastra_la_esquina(lz)
+
+
+# ------------------------------------------------------------ B-2027: el clic derecho no tira lo armado en una tarjeta
+def _derecho(lz, x=30, y=30):
+    """Clic derecho de verdad (apretar y soltar, sin arrastrar) sobre el dibujo."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+    QTest.mouseClick(lz, Qt.RightButton, Qt.NoModifier, _px(lz, x, y))
+    QApplication.processEvents()
+
+
+def _menu_abierto(v):
+    menu = getattr(v, "_menu_radial", None)
+    try:
+        return menu if menu is not None and menu.isVisible() else None
+    except RuntimeError:                                    # se borra al cerrarse
+        return None
+
+
+def _aceptar_en_el_menu(v):
+    """Clic izquierdo sobre «Aceptar», a la derecha del menú radial."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+    menu = _menu_abierto(v)
+    assert menu is not None and menu.items[2].texto == "Aceptar"
+    QTest.mouseClick(menu, Qt.LeftButton, Qt.NoModifier, menu._rect(2, menu.items[2]).center().toPoint())
+    QApplication.processEvents()
+
+
+def _circulo_y_linea(b):
+    b.agregar_circulo((0, 10), 3)
+    b.agregar_linea((0, 0), (20, 0))
+
+
+def _armar(v, herramienta):
+    """La herramienta con su tarjeta y algo armado, todo con clics."""
+    lz = _boceto(v, herramienta, _circulo_y_linea)
+    lz._camara()                                            # antes de pedir píxeles: la vista ya quedó de frente
+    if herramienta.startswith("spline"):
+        for p in ((-20, -10), (-10, -20), (0, -10)):
+            _clic(lz, *p)
+        return lz
+    if herramienta == "desfase":
+        _clic(lz, 10, 0)
+        assert lz.entrada is not None
+        return lz
+    circulo = next(i for i, curva in lz.b.curvas.items() if curva.tipo == "circulo")
+    _clic(lz, 3, 10)                                        # el círculo
+    assert lz.seleccion == [circulo]
+    if herramienta == "patron_rectangular":
+        lz.patron.elegir_campo("dir1")
+        _clic(lz, 10, 0)
+    elif herramienta == "patron_circular":
+        lz.patron.elegir_campo("centro")
+        _clic(lz, 20, 0)
+        assert lz.patron.estado()["valido"]
+    elif herramienta == "simetria":
+        lz.elegir_campo_simetria("eje")
+        _clic(lz, 10, 0)
+    elif herramienta == "mover":
+        lz.transformar.textos["dy"] = "15"
+    elif herramienta == "escala":
+        lz.transformar.elegir_campo("base")
+        _clic(lz, 0, 0)
+        assert lz.transformar.estado()["valido"]
+    return lz
+
+
+@pytest.mark.parametrize("herramienta", ("patron_rectangular", "patron_circular", "simetria", "mover", "escala",
+                                         "desfase", "spline_ajuste", "spline_control"))
+def test_b2027_clic_derecho_con_algo_armado_abre_el_menu_y_aceptar_lo_acepta(ventana, herramienta):
+    lz = _armar(ventana, herramienta)
+    antes, seleccion = lz.b.a_dict(), list(lz.seleccion)
+    for _ in range(3):
+        _derecho(lz)
+        assert _menu_abierto(ventana) is not None and lz.herramienta == herramienta
+        assert lz.b.a_dict() == antes and lz.seleccion == seleccion
+        _menu_abierto(ventana).close()                      # clic afuera o Esc: lo armado sigue
+    _derecho(lz)
+    _aceptar_en_el_menu(ventana)
+    assert lz.herramienta == "seleccionar" and lz.b.a_dict() != antes and lz.resultado.ok
+
+
+def test_b2027_clic_derecho_no_suelta_lo_elegido_en_proyectar(ventana):
+    ventana.vis["origen"] = True
+    ventana._refrescar_visibilidad()
+    lz = _boceto(ventana, "proyectar")
+    lz._camara()
+    _clic(lz, 30, 0)                                        # el eje X del origen
+    assert len(lz._elegidos_proy) == 1
+    _derecho(lz)
+    assert _menu_abierto(ventana) is not None and lz.herramienta == "proyectar" and len(lz._elegidos_proy) == 1
+    _menu_abierto(ventana).close()
+
+
+@pytest.mark.parametrize("herramienta", ("patron_rectangular", "patron_circular", "simetria", "mover", "escala",
+                                         "desfase", "proyectar", "spline_ajuste"))
+def test_b2027_sin_nada_armado_el_clic_derecho_sale_como_siempre(ventana, herramienta):
+    lz = _boceto(ventana, herramienta, _circulo_y_linea)
+    _derecho(lz)
+    assert lz.herramienta == "seleccionar" and _menu_abierto(ventana) is None
+
+
+def test_b2027_clic_derecho_con_texto_a_medias_lo_deja_puesto(ventana):
+    from PySide6.QtTest import QTest
+    lz = _boceto(ventana, "texto")
+    lz._camara()
+    _clic(lz, -20, -10)                                     # las dos esquinas de la caja del texto
+    _clic(lz, 20, 10)
+    assert lz.entrada is not None
+    QTest.keyClicks(lz.entrada.campos[0], "Hola")
+    _derecho(lz)
+    assert [c.tipo for c in lz.b.curvas.values()].count("texto") == 1
+
+
+# ------------------------------------------------------------ B-2028 y B-2010: la tarjeta de objetos vectoriales
+def _tarjetas_objetos(v):
+    from PySide6.QtWidgets import QApplication
+    from omnicad.ui.objetos_vectoriales import PanelObjetos
+    QApplication.processEvents()
+    return [p for p in v.area.findChildren(PanelObjetos) if p.isVisible()]
+
+
+def _insertar_dxf_en_la_vista(v, carpeta):
+    """Insertar DXF sin boceto abierto: crea el boceto y deja el dibujo elegido, con su tarjeta en la vista."""
+    from omnicad.ui.comando import hit_desde_ref
+    from omnicad.ui.comandos import CATALOGO
+    ruta = carpeta / "d.dxf"
+    ruta.write_text("0\nSECTION\n2\nENTITIES\n0\nCIRCLE\n8\n0\n10\n10\n20\n10\n40\n5\n0\nENDSEC\n0\nEOF\n",
+                    encoding="utf-8")
+    plano = [hit_desde_ref({"tipo": "plano", "id": "XY"}, v.doc.estado_final)]
+    v.ejecutar_comando(CATALOGO["insertar_dxf"](), valores={"archivo": str(ruta), "plano": plano}).aceptar()
+    assert _tarjetas_objetos(v)
+
+
+@pytest.mark.parametrize("salida", ("terminar", "cancelar"))
+def test_b2028_la_tarjeta_de_objetos_no_vuelve_al_cerrar_el_boceto(ventana, tmp_path, salida):
+    ventana.show()
+    _insertar_dxf_en_la_vista(ventana, tmp_path)
+    lz = _boceto(ventana, "linea")
+    lz._camara()
+    _clic(lz, -20, -20)
+    _clic(lz, 20, -20)
+    assert not _tarjetas_objetos(ventana)
+    getattr(ventana.modo_boceto, salida)()
+    assert not ventana.modo_boceto.activo and not _tarjetas_objetos(ventana)
+
+
+@pytest.mark.parametrize("pct", (100, 150))
+def test_b2010_la_tarjeta_de_objetos_entra_entera_con_la_letra_grande(ventana, tmp_path, pct):
+    from PySide6.QtWidgets import QPushButton
+    ventana.show()
+    antes = ventana.prefs["interfaz/tamano_pct"]
+    ventana.prefs["interfaz/tamano_pct"] = pct
+    try:
+        ventana.aplicar_tema()
+        _insertar_dxf_en_la_vista(ventana, tmp_path)
+        panel = _tarjetas_objetos(ventana)[0]
+        ancho = panel.desplazador.viewport().width()
+        for boton in panel.findChildren(QPushButton):
+            if boton.isVisible():
+                assert boton.mapTo(panel.desplazador.widget(), boton.rect().topRight()).x() < ancho, boton.text()
+                assert boton.width() >= boton.sizeHint().width(), boton.text()
+    finally:
+        ventana.prefs["interfaz/tamano_pct"] = antes
+        ventana.aplicar_tema()

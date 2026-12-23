@@ -11,6 +11,7 @@ El resto de la aplicación no importa OCP directamente: todo pasa por este módu
 por `perfiles.py`, así la capa de kernel queda aislada.
 """
 import contextlib
+import hashlib
 import io
 import itertools
 import math
@@ -28,6 +29,10 @@ import numpy as np
 # (reusa formas entre hilos). La ventana lo apaga al arrancar (`OmniCAD._booleanas_en_serie`); los procesos aparte
 # leen solo esta variable y siguen en paralelo.
 PARALELO = os.environ.get("OMNICAD_SIN_PARALELO", "").strip().lower() not in ("1", "si", "sí", "true", "on")
+# Con varias corridas a la vez (scripts/turno.py en el servidor) cada una usaba un hilo por núcleo y se pisaban.
+if os.environ.get("OMNICAD_HILOS", "").isdigit():
+    from OCP.OSD import OSD_ThreadPool
+    OSD_ThreadPool.DefaultPool_s().Init(int(os.environ["OMNICAD_HILOS"]))
 # REN-15: «completa» revisa siempre el cuerpo entero; «comparar» revisa por partes Y entero, devuelve lo del entero y
 # anota en DISCREPANCIAS cada «válido» por partes que el entero desmiente (la suite de la noche lo exige vacío).
 VALIDACION = os.environ.get("OMNICAD_VALIDACION", "").strip().lower()
@@ -56,7 +61,7 @@ def _iniciar_opencascade():
     global BRepAdaptor_Curve, BRepAdaptor_Surface, BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
     global ShapeFix_Shape
     global BRepBndLib, BRepBuilderAPI_Copy, BRepBuilderAPI_GTransform, BRepBuilderAPI_NurbsConvert
-    global BRepBuilderAPI_Transform, BRepCheck_Analyzer, BinTools
+    global BRepBuilderAPI_Transform, BRepCheck_Analyzer, BinTools, BinTools_FormatVersion
     global BRepClass3d_SolidClassifier, BRepExtrema_DistShapeShape, BRepGProp, BRepMesh_IncrementalMesh
     global BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakePrism, BRepPrimAPI_MakeRevol
     global BRepPrimAPI_MakeSphere, BRepPrimAPI_MakeTorus, BRepTools, BRepTools_WireExplorer, BRep_Builder, BRep_Tool, Bnd_Box
@@ -73,7 +78,7 @@ def _iniciar_opencascade():
     from OCP.BRep import BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
-    from OCP.BinTools import BinTools
+    from OCP.BinTools import BinTools, BinTools_FormatVersion
     from OCP.BRepBndLib import BRepBndLib
     from OCP.BRepBuilderAPI import (BRepBuilderAPI_Copy, BRepBuilderAPI_GTransform, BRepBuilderAPI_NurbsConvert,
                                     BRepBuilderAPI_Transform)
@@ -617,6 +622,9 @@ _REINTENTOS_BOOLEANA = (
 # de 1,9 s (con la máquina quieta: el tope deja el triple para la carga); con caras libres que el kernel no logra unir,
 # los 13 reintentos tardaban 34 s antes del error.
 _TOPE_REINTENTOS_S = 6.0
+# B-594: con una primera pasada así de lenta y como único problema aristas compartidas por más de dos caras, no se
+# reintenta (roscas que se tocan: el reintento sin paralelo tardaba 7 s y todos daban las mismas aristas).
+_PASADA_LENTA_S = 1.0
 _TOPE_VOLUMEN_BOOLEANA = 1e-3     # parte del volumen de la pieza más chica que se tolera de más o de menos (más 1e-6 del total)
 _RESOLUCION_BOOLEANA = 1e-5       # mm: debajo de esto una herramienta deja autointersecciones o partes sueltas (B-128)
 _MUESTRAS_AFUERA = 16
@@ -1476,7 +1484,10 @@ def _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos, **
     if problema is None:
         return resultado
     mejor, peor_problema = resultado, problema
-    hasta = time.monotonic() + max(_TOPE_REINTENTOS_S, 2 * (time.monotonic() - inicio))
+    duracion = time.monotonic() - inicio
+    solo_compartidas = problema[0] == 1 and problema[1].startswith("0 aristas libres") and "inválido" not in problema[1]
+    hasta = inicio if solo_compartidas and duracion > _PASADA_LENTA_S else inicio + duracion + max(_TOPE_REINTENTOS_S,
+                                                                                                   2 * duracion)
     for intento in _REINTENTOS_BOOLEANA:
         if time.monotonic() > hasta:
             break                   # B-567: el kernel insiste en fallar; el error llega en segundos, no en 30-45
@@ -2446,16 +2457,18 @@ def se_tocan(a, b, tolerancia=1e-6):
         grosera = _caja_occ(fa, tolerancia, holgada=True)
         if grosera is None or grosera.IsOut(bb):
             continue
-        xa = _caja_occ(fa, tolerancia)
-        if xa is None or xa.IsOut(bb):
-            continue
         for j, fb, xb in cercanas_b:
-            if not xa.IsOut(xb) and (not con_malla or (i, j) in pares):
-                pendientes.append((_distancia_rala(fa, fb, cajas_tri) if con_malla else 0.0, len(pendientes), fa, fb))
-    for _, _, fa, fb in sorted(pendientes, key=lambda p: p[:2]):     # primero las más cercanas: la que toca suele ser la primera
+            if not grosera.IsOut(xb) and (not con_malla or (i, j) in pares):
+                pendientes.append((_distancia_rala(fa, fb, cajas_tri) if con_malla else 0.0, len(pendientes), i, fa, fb, xb))
+    # VEL-28: la caja exacta de una cara B-spline cuesta ~7 ms; se pide recién al llegar a su par (300 caras eran 2 s)
+    exacta = lru_cache(maxsize=None)(lambda i: _caja_occ(caras_a[i], tolerancia))
+    for _, _, i, fa, fb, xb in sorted(pendientes, key=lambda p: p[:2]):     # primero las más cercanas: la que toca suele ser la primera
         if con_malla and _mallas_lejanas(fa, fb, tolerancia + 4 * _DEFLEXION_MALLA_SE_TOCAN, cajas_tri):
             continue     # la malla gruesa ya las separa: dos tapas planas de un logo a 10 mm costaban 0,3 s exactas
         if not con_malla and _lejos_de_cara_grande(fa, fb, tolerancia + 4 * _DEFLEXION_MALLA_SE_TOCAN, cajas_tri):
+            continue
+        xa = exacta(i)
+        if xa is None or xa.IsOut(bb) or xa.IsOut(xb):
             continue
         d = BRepExtrema_DistShapeShape(fa, fb)
         if d.IsDone() and d.Value() <= tolerancia:
@@ -2642,7 +2655,9 @@ def _adentro(a, b, tolerancia):
     sols = solidos(a)
     if not sols:
         return False
-    cajas = [_caja_occ(s, tolerancia) for s in sols]  # B-578: el clasificador de una rosca modelada tarda 44 ms
+    # B-578: el clasificador de una rosca modelada tarda 44 ms. VEL-28: caja barata (más grande: solo descarta); la
+    # exacta de una tapa de 873 caras B-spline costaba 2 s
+    cajas = [_caja_occ(s, tolerancia, holgada=True) for s in sols]
     for pieza in solidos(b) or [b]:
         v = next(_explorar(pieza, TopAbs_VERTEX), None)
         if v is None:
@@ -3044,12 +3059,32 @@ def _triangulaciones_vista(forma, deflexion, angular, rehacer=False, liso=False)
         yield cara, cara, tri, loc
 
 
-def teselar_por_cara(forma, deflexion=0.05, angular=0.3, rehacer=False):
+CARAS_HUELLA = 16
+
+
+def huella_forma(forma):
+    """B-1610: huella del contenido (sin su malla) de una forma de pocas caras, para reconocer un recálculo idéntico. None
+    si tiene más de `CARAS_HUELLA` caras o no se pudo escribir: se malla como siempre."""
+    try:
+        caras_vistas, explorador = 0, TopExp_Explorer(forma, TopAbs_FACE)
+        while explorador.More():
+            caras_vistas += 1
+            if caras_vistas > CARAS_HUELLA:
+                return None
+            explorador.Next()
+        datos = io.BytesIO()
+        BinTools.Write_s(forma, datos, False, False, BinTools_FormatVersion.BinTools_FormatVersion_CURRENT)
+        return hashlib.sha1(datos.getvalue()).digest()
+    except Exception:  # noqa: BLE001 — vía rápida: sin huella se malla como siempre
+        return None
+
+
+def teselar_por_cara(forma, deflexion=0.05, angular=0.3, rehacer=False, liso=False):
     """[(cara, triángulos Kx3x3)]: sirve para elegir caras con el ratón (picking). OpenCascade guarda la malla en la
     forma y, si ya tiene una MÁS FINA, la reusa aunque se pida una más gruesa (cilindro: 88 triángulos pedidos, 396
     devueltos); `rehacer=True` la borra antes para que el detalle pedido se respete."""
     grupos = {}
-    for cara, parche, tri, loc in _triangulaciones_vista(forma, deflexion, angular, rehacer):
+    for cara, parche, tri, loc in _triangulaciones_vista(forma, deflexion, angular, rehacer, liso):
         grupos.setdefault(cara, []).append(_triangulos_cara(parche, tri, loc))
     return [(cara, partes[0] if len(partes) == 1 else np.concatenate(partes)) for cara, partes in grupos.items()]
 
@@ -3067,6 +3102,7 @@ def _triangulaciones(forma, deflexion, angular, rehacer=False):
     análisis) recibe una malla con agujeros."""
     if rehacer:
         BRepTools.Clean_s(forma)
+    mallar_tapas(forma, deflexion, angular)
     BRepMesh_IncrementalMesh(forma, deflexion, False, angular, True)
     for cara in caras(forma):
         loc = TopLoc_Location()
@@ -3076,6 +3112,29 @@ def _triangulaciones(forma, deflexion, angular, rehacer=False):
         if _cara_incompleta(tri):
             tri, loc = _reparar_cara(cara, tri, loc, deflexion, angular)
         yield cara, tri, loc
+
+
+CONTORNOS_TAPA = 32     # una cara plana con más contornos que estos se malla aparte, con Delabella
+
+
+def mallar_tapas(forma, deflexion, angular):
+    """VEL-21 (B-1045): el mallador de siempre (Watson) tarda al cuadrado de los agujeros de una cara plana: 2,7 s una
+    tapa de 484, contra 0,26 s con Delabella (mismos triángulos, sin grietas). La malla queda en la cara y el mallado del
+    cuerpo que viene después la conserva. Si falla no deja nada y esa cara se malla como siempre (B-453)."""
+    from OCP.IMeshTools import IMeshTools_MeshAlgoType, IMeshTools_Parameters
+    for cara in caras(forma):
+        if _contar(cara, TopAbs_WIRE) <= CONTORNOS_TAPA or plano_de_cara(cara) is None:
+            continue
+        try:
+            p = IMeshTools_Parameters()
+            p.Deflection, p.Angle, p.InParallel = deflexion, angular, True
+            p.MeshAlgo = IMeshTools_MeshAlgoType.IMeshTools_MeshAlgoType_Delabella
+            BRepMesh_IncrementalMesh(cara, p)
+            tri = BRep_Tool.Triangulation_s(cara, TopLoc_Location())
+            if tri is not None and _cara_incompleta(tri):
+                BRep_Builder().UpdateFace(cara, None)
+        except Exception:  # noqa: BLE001 — vía rápida: el mallado de siempre se ocupa de la cara
+            BRep_Builder().UpdateFace(cara, None)
 
 
 def _cara_incompleta(tri):

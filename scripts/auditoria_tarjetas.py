@@ -14,11 +14,15 @@ import time
 
 TOPE_CAMPOS = 5            # UX-5
 TOPE_MENSAJE = 60          # UX-9
+TAMANO = (1400, 900)       # ventana en la que se arman las tarjetas
 _CODIGO = re.compile(r"#[0-9a-fA-F]{6}\b|\b0x[0-9a-fA-F]+\b|\b[a-z]+_[a-z0-9_]+\b")
 
 
 def _codigos(*textos):
     return sorted({m for t in textos if t for m in _CODIGO.findall(str(t))})
+
+
+PAUSA = 0.02       # segundos entre vueltas de eventos al abrir cada tarjeta; el test de VENT-24 la pone en 0
 
 
 def medir(panel):
@@ -103,7 +107,7 @@ def _auditar(claves, contexto):
     carpeta = tempfile.mkdtemp()
     doc = contexto() if contexto is not None and contexto is not _en_boceto else crear_documento_ejemplo()
     ventana = VentanaPrincipal(doc, prefs=Preferencias(QSettings(carpeta + "/p.ini", QSettings.IniFormat)))
-    ventana.resize(1400, 900)
+    ventana.resize(*TAMANO)
     ventana.show()
     if contexto is _en_boceto:
         contexto(ventana)
@@ -126,7 +130,7 @@ def _auditar(claves, contexto):
             ventana.ejecutar_comando(CATALOGO[clave]())
             for _ in range(15):
                 app.processEvents()
-                time.sleep(0.02)
+                time.sleep(PAUSA)
             panel = ventana.panel
             if panel is None:
                 resultado[clave] = {"violaciones": [], "error": "no abrió tarjeta"}

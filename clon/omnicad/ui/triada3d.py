@@ -134,6 +134,12 @@ def _dentro(q, esquinas):
     return all(c >= 0 for c in lados) or all(c <= 0 for c in lados)
 
 
+# B-2002: herramienta del boceto (cinta, menús, atajos, Esc) → la del Boceto 3D. Las que no están acá no existen en 3D.
+EN_3D = {"linea": "linea", "spline_ajuste": "spline", "punto": "punto", "seleccionar": "seleccionar", "arco": "arco",
+         "circulo": "circulo", "rectangulo": "rectangulo", "elipse": "elipse", "conica": "conica", "texto": "texto"}
+A_2D = {en_3d: en_2d for en_2d, en_3d in EN_3D.items()}
+
+
 class Interaccion3D(QObject):
     """Dibujo y edición del Boceto 3D con el ratón y la tríada (filtro de eventos del lienzo del boceto)."""
 
@@ -156,7 +162,8 @@ class Interaccion3D(QObject):
 
     @property
     def herramienta(self):
-        return self.modo.paleta.h3d.currentData() if self.modo.paleta is not None else None
+        """La que está en la mano en el boceto (la paleta del Boceto 3D la refleja); None: no hace nada en 3D."""
+        return EN_3D.get(self.modo.lienzo.herramienta) if self.modo.lienzo is not None else None
 
     def activar(self, valor):
         self.activo, self.arrastre = bool(valor), None
@@ -329,7 +336,7 @@ class Interaccion3D(QObject):
         if t == QEvent.MouseButtonRelease and ev.button() == Qt.LeftButton:
             return self.soltar()
         if t == QEvent.KeyPress:
-            return self.tecla(ev.key())
+            return self.modo.atajo_en_gris(ev) or self.tecla(ev.key())
         return False
 
     def presionar(self, pos, doble=False):

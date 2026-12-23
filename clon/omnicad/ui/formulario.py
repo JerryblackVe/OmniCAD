@@ -72,7 +72,8 @@ _SINGULAR = {"cara": "cara", "arista": "arista", "vertice": "vértice", "cuerpo"
              "curva_boceto": "curva de boceto", "punto_boceto": "punto de boceto", "plano": "plano", "eje": "eje",
              "punto": "punto", "boceto": "boceto", "forzado": "punto de forzado"}
 _FORZADOS = {"centro_cara": "Centro", "tangencial": "Punto tangencial", "lugar_cara": "Punto", "centro_arista": "Centro",
-             "en_arista": "Punto", "lugar_plano": "Punto"}
+             "en_arista": "Punto", "lugar_plano": "Punto",
+             "centro_hueco": "Centro del hueco"}
 
 
 def _nombre_op(ctx, op_id):
@@ -139,7 +140,13 @@ def describir_ref(ref, ctx):
     if t == "boceto":
         return f"Boceto {_nombre_op(ctx, ref.get('boceto'))}"
     if t == "forzado":
-        return f"{_FORZADOS.get(ref.get('modo'), 'Punto')} de {describir_ref(ref.get('base') or {}, ctx)}"
+        base = ref.get('base') or {}
+        nombre = _FORZADOS.get(ref.get('modo'), 'Punto')
+        if ref.get('modo') == "centro_arista" and (base.get('firma') or {}).get('geom') not in (None, "circulo", "elipse"):
+            nombre = "Punto medio"
+        if nombre in ("Punto medio", "Centro del hueco") and base.get("cuerpo"):   # corto, como «Vértice · Cuerpo1»
+            return f"{nombre} · {_nombre_cuerpo(ctx, base['cuerpo'])}"
+        return f"{nombre} de {describir_ref(base, ctx)}"
     if t == "componente":
         return str(ctx.estado.componentes.get(ref.get("componente"), {}).get("nombre", ref.get("componente")))
     if t == "centro_masa":
@@ -173,6 +180,8 @@ _NOMBRE_FILTRO = {"cara_plana": "cara plana", "arista_lineal": "arista recta", "
 def texto_filtros(filtros, varios=False):
     """«Elegir perfil o cara plana»: lo que el campo espera, para la fila vacía (el filtro del visor ya impide elegir otra
     cosa). Si hay un tipo general (cara) no se repite su variante (cara plana). `varios` no cambia el texto: lo dice el tooltip."""
+    if "punto_cara" in filtros:      # B-1197: se elige un punto, aunque se llegue tocando una cara o una arista
+        return "Elegir punto"
     orden = ("perfil", "cara", "cara_plana", "arista", "arista_lineal", "arista_circular", "vertice", "cuerpo",
              "curva_boceto", "punto_boceto", "boceto", "plano", "eje", "punto")
     general = {"cara_plana": "cara", "arista_lineal": "arista", "arista_circular": "arista"}

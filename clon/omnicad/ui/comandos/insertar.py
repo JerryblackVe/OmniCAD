@@ -27,8 +27,8 @@ class _InsertarArchivo2D(Comando):
     def campos(self, ctx):
         return [Seleccion("plano", "Plano o cara", {"plano", "cara_plana"}),
                 Texto("archivo", "Archivo", ""), Expresion("escala", "Escala", "1", ESCALAR, rango=(0, 1e6)),
-                Expresion("dx", "Desplazamiento X", "0 mm"), Expresion("dy", "Desplazamiento Y", "0 mm"),
-                Expresion("angulo", "Ángulo", "0 deg", ANGULO),
+                Expresion("dx", "Desplazamiento X", "0 mm", avanzado=True), Expresion("dy", "Desplazamiento Y", "0 mm", avanzado=True),
+                Expresion("angulo", "Ángulo", "0 deg", ANGULO, avanzado=True),
                 Casilla("voltear_h", "Volteo horizontal", avanzado=True),
                 Casilla("voltear_v", "Volteo vertical", avanzado=True)]
 
@@ -145,9 +145,9 @@ class VectorizarImagen(_InsertarArchivo2D):
                 Casilla("invertir", "Tinta clara", grupo="Trazado", ayuda="Invierte el trazado: la tinta es más clara "
                                                                           "que el fondo."),
                 Casilla("curvas", "Curvas suaves", grupo="Trazado", ayuda="Ajusta splines en vez de segmentos."),
-                Expresion("dx", "Desplazamiento X", "0 mm", grupo="Posición"),
-                Expresion("dy", "Desplazamiento Y", "0 mm", grupo="Posición"),
-                Expresion("angulo", "Ángulo", "0 deg", ANGULO, grupo="Posición"),
+                Expresion("dx", "Desplazamiento X", "0 mm", avanzado=True),
+                Expresion("dy", "Desplazamiento Y", "0 mm", avanzado=True),
+                Expresion("angulo", "Ángulo", "0 deg", ANGULO, avanzado=True),
                 # Más opciones (sin grupo: ver el comentario de Engranaje.campos)
                 Entero("umbral", "Umbral (0 = auto)", 0, 0, 254, avanzado=True),
                 Entero("suavizado", "Suavizado (px)", 1, 0, 10, avanzado=True),
@@ -204,10 +204,10 @@ class Lienzo(Comando):
                 Entero("opacidad", "Opacidad (%)", 50, 0, 100, grupo="Imagen"),
                 Expresion("ancho", "Ancho real", "100 mm", grupo="Tamaño"),
                 Expresion("alto", "Altura", "0 mm", grupo="Tamaño"),
-                Casilla("mantener_proporcion", "Mantener proporción", True, grupo="Tamaño"),
-                Expresion("dx", "Desplazamiento X", "0 mm", grupo="Posición"),
-                Expresion("dy", "Desplazamiento Y", "0 mm", grupo="Posición"),
-                Expresion("angulo", "Ángulo", "0 deg", ANGULO, grupo="Posición"),
+                Casilla("mantener_proporcion", "Mantener proporción", True, avanzado=True),
+                Expresion("dx", "Desplazamiento X", "0 mm", avanzado=True),
+                Expresion("dy", "Desplazamiento Y", "0 mm", avanzado=True),
+                Expresion("angulo", "Ángulo", "0 deg", ANGULO, avanzado=True),
                 # Más opciones (sin grupo: ver el comentario de Engranaje.campos)
                 Expresion("escala", "Factor de escala", "1.00", ESCALAR, avanzado=True),
                 Casilla("voltear", "Voltear horizontal", avanzado=True),
@@ -372,14 +372,14 @@ class Calcomania(Lienzo):
 
     def campos(self, ctx):
         return [Texto("archivo", "Imagen", grupo="Imagen"), Seleccion("plano", "Cara", {"cara"}, grupo="Imagen"),
-                Casilla("encadenar", "Encadenar caras", True, grupo="Imagen"),
+                Casilla("encadenar", "Encadenar caras", True, avanzado=True),
                 Porcentaje("opacidad", "Opacidad", grupo="Imagen"),
                 Expresion("ancho", "Anchura", "0 mm", grupo="Tamaño"),
                 Expresion("alto", "Altura", "0 mm", grupo="Tamaño"),
-                Casilla("mantener_proporcion", "Mantener proporción", True, grupo="Tamaño"),
-                Expresion("dx", "Distancia X", "0 mm", grupo="Posición"),
-                Expresion("dy", "Distancia Y", "0 mm", grupo="Posición"),
-                Expresion("angulo", "Ángulo Z", "0 deg", ANGULO, grupo="Posición"),
+                Casilla("mantener_proporcion", "Mantener proporción", True, avanzado=True),
+                Expresion("dx", "Distancia X", "0 mm", avanzado=True),
+                Expresion("dy", "Distancia Y", "0 mm", avanzado=True),
+                Expresion("angulo", "Ángulo Z", "0 deg", ANGULO, avanzado=True),
                 # Más opciones (sin grupo: ver el comentario de Engranaje.campos)
                 Expresion("escala", "Factor de escala", "1.00", ESCALAR, avanzado=True),
                 Casilla("voltear", "Volteo horizontal", avanzado=True),

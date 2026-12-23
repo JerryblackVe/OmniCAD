@@ -42,7 +42,7 @@ def _iniciar_opencascade():
 
 _iniciar_opencascade()
 
-from .geometria import ErrorGeometria, caras, solidos
+from .geometria import ErrorGeometria, caras, mallar_tapas, solidos
 
 
 def _silenciar_kernel():
@@ -602,6 +602,14 @@ def brep_binario(forma):
     return memoria.getvalue()
 
 
+def leer_brep_binario(ruta):
+    forma = TopoDS_Shape()
+    BinTools.Read_s(forma, str(ruta))
+    if forma.IsNull():
+        raise ErrorGeometria(f"No se pudo leer el BREP: {ruta}")
+    return forma
+
+
 def partes_de_brep(ruta, binario=None):
     """Las formas de un BREP que guardó un compuesto (`escribir_brep(geo.compuesto(formas), ruta)`), en el mismo
     orden en que entraron. `binario`: en lugar de `ruta`, los bytes de `brep_binario`."""
@@ -695,6 +703,7 @@ def clave_orientada(forma):
 def mallar_en_hilos(forma, deflexion, angular):
     """Malla de OCC de `forma` (deflexión absoluta, en paralelo por caras)."""
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    mallar_tapas(forma, deflexion, angular)
     BRepMesh_IncrementalMesh(forma, deflexion, False, angular, True)
 
 

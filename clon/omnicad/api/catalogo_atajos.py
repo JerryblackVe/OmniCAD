@@ -247,6 +247,7 @@ CATALOGO = {
     'sk_incluir_3d': ('Incluir geometría 3D', ''),
     'sk_intersecar': ('Intersecar', ''),
     'sk_isoparametrica': ('Curva isoparamétrica', ''),
+    'sk_limpiar': ('Limpiar geometría', ''),
     'sk_linea': ('Línea', 'L'),
     'sk_linea_medio': ('Línea de punto medio', ''),
     'sk_manija': ('Manija de spline', ''),

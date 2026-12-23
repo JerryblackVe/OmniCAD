@@ -14,6 +14,7 @@ from ..restricciones.boceto import Texto, puntos_primitiva
 from ..timeline.parametros import ANGULO, ESCALAR, LONGITUD, ErrorExpresion, nombres_usados
 from . import colores_boceto, formato, temas
 from .formulario import Seccion, armar_cabecera
+from .iconos import icono
 
 ETIQUETAS = {"x": "Posición X (mm)", "y": "Posición Y (mm)", "ancho": "Ancho (mm)", "alto": "Alto (mm)",
              "angulo": "Ángulo (°)", "sx": "Escala X", "sy": "Escala Y", "px": "Pivote X (mm)", "py": "Pivote Y (mm)"}
@@ -575,7 +576,9 @@ class PanelObjetos(QFrame):
         menu.addAction("Seleccionar todos los objetos", self._todos)
         menu.addAction("Deseleccionar", self._ninguno)
         self.opciones.setMenu(menu)
-        cab, _icono, titulo = armar_cabecera(self, None, extras=(self.opciones,))
+        cab, insignia, titulo = armar_cabecera(self, None, extras=(self.opciones,))
+        self.insignia = insignia
+        self._poner_icono()                                      # B-1583: sin ícono quedaba un cuadrado vacío
         titulo.setText("Objetos vectoriales y texto")
         titulo.setToolTip("Objetos vectoriales y texto")
         lay.addWidget(cab)
@@ -747,6 +750,8 @@ class PanelObjetos(QFrame):
 
     def ajustar_alto(self, disponible):
         self._disponible = disponible
+        cuerpo, barra = self.desplazador.widget(), self.desplazador.verticalScrollBar()
+        self.setFixedWidth(max(296, cuerpo.minimumSizeHint().width() + barra.sizeHint().width() + 14))   # B-2010
         natural = self.desplazador.widget().sizeHint().height() + self.layout().itemAt(0).widget().sizeHint().height() + 16
         self.setFixedHeight(max(80, min(natural, disponible)))
 
@@ -772,7 +777,12 @@ class PanelObjetos(QFrame):
         libres = [i for i in control.l.seleccion if i in b.curvas and i not in ob.indice(b)]
         # P-74: como en Fusion, elegir curvas comunes no abre el panel; solo un objeto vectorial o un texto.
         editando = getattr(control.l, "_previa_texto", None) is not None      # P-188: con un texto abierto manda UNA tarjeta (Carácter)
-        self.setVisible(bool(ids) and control.l.herramienta == "seleccionar" and not self._suspendido and not editando)
+        en_uso = control.l.herramienta == "seleccionar" and not self._suspendido and not editando
+        if control.modo_perfiles and not (en_uso and b.objetos):
+            control.set_modo_perfiles(False)     # B-2004: sin la tarjeta a la vista no queda casilla para apagarlo
+            return
+        # B-2004: en el modo de perfiles no hay objetos elegidos, pero la tarjeta se queda: es donde se apaga
+        self.setVisible((bool(ids) or control.modo_perfiles) and en_uso)
         bloqueo = any(b.objetos[i]["bloqueado"] for i in ids)
         self.principal.setVisible(bool(ids) or bool(libres))
         self.lista.setVisible(not ids or len(roots) > 1)
@@ -858,6 +868,14 @@ class PanelObjetos(QFrame):
             "Distribuir requiere tres objetos o dos con separación exacta." if distribuir else
             "Elegí varios objetos o la referencia al origen.")
 
+    def _poner_icono(self):
+        self.insignia.setPixmap(icono("texto").pixmap(18, 18))
+
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        if e.type() == QEvent.StyleChange and hasattr(self, "insignia"):     # el panel sigue vivo al cambiar de tema
+            self._poner_icono()
+
     def _todos(self):
         self.control.l.seleccion = ob.raices(self.control.l.b)
         self.control.l._notificar_seleccion()
@@ -877,6 +895,12 @@ class PanelObjetos(QFrame):
                 texto = formato.numero(v)
                 if texto != self.campos[k].text():
                     self.campos[k].setText(texto)
+
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key_Escape and self.control.modo_perfiles:      # B-2004: Esc también con el foco en la tarjeta
+            self.control.set_modo_perfiles(False)
+            return
+        super().keyPressEvent(e)
 
     def eventFilter(self, campo, e):
         if campo in self.campos.values() and e.type() == QEvent.ShortcutOverride and e.key() == Qt.Key_Escape:

@@ -212,7 +212,7 @@ class EditarCara(Comando):
     AYUDA = ("Deforma una cara con una grilla de control: elegí puntos, aristas o cuadros de la grilla y movelos. Si movés el "
              "contorno, las caras vecinas lo siguen. Pulsá Alt al arrastrar para extruir: suma cuadros alrededor. Dividir caras suma puntos.")
     CLASE_OP = OpEditarCara
-    PLEGADAS = (OPCIONES_SEL, "Entradas numéricas")
+    PLEGADAS = (OPCIONES_SEL, "Entradas numéricas", "Dividir caras", "Curvatura en peines", "Simetría")
     ANCHO_PANEL = "normal"
 
     def __init__(self):

@@ -6,6 +6,7 @@ import threading
 from itertools import accumulate, chain, product
 
 from .. import nativo
+from ..timeline.parametros import TEXTO, Magnitud, unidad_de
 from ..timeline.parametros import evaluar as evaluar_expresion
 from ..restricciones import objetos as _objetos
 from .editor_boceto_comun import (
@@ -234,20 +235,30 @@ class LienzoBaseMixin:
 
     def deshacer(self):
         self._terminar_arrastre()
-        if not self.historial:
-            return
-        self.pila_rehacer.append(self.b.a_dict())
-        self._restaurar(self.historial.pop())
-        self._tras_deshacer()
+        if self.historial:
+            self._moverse(self.historial, self.pila_rehacer, atras=True)
 
     def rehacer(self):
         """Ctrl+Y dentro del boceto: vuelve lo último que se deshizo (cualquier cambio nuevo vacía la pila)."""
         self._terminar_arrastre()
-        if not self.pila_rehacer:
-            return
-        self.historial.append(self.b.a_dict())
-        self._restaurar(self.pila_rehacer.pop())
+        if self.pila_rehacer:
+            self._moverse(self.pila_rehacer, self.historial, atras=False)
+
+    def _moverse(self, desde, hacia, atras):
+        datos, actual = desde.pop(), self.b.a_dict()
+        if mover := datos.get("mover_documento"):     # B-1664: ese paso también cambió un parámetro del documento
+            actual["mover_documento"] = mover
+            mover(atras)
+        hacia.append(actual)
+        self._restaurar(datos)
         self._tras_deshacer()
+
+    def anotar_cambio_de_documento(self, mover):
+        """B-1664: el documento cambió con el boceto abierto: un paso del historial, que Deshacer revierte con
+        `mover(True)` y Rehacer repite con `mover(False)`."""
+        self._instantanea()
+        self.historial[-1]["mover_documento"] = mover
+        self.pila_rehacer.clear()
 
     def _quitar_proyecciones(self, n):
         """B-256: saca las últimas `n` proyecciones de la Curva de fusión sin dejarlas para rehacer (no se completó)."""
@@ -275,9 +286,11 @@ class LienzoBaseMixin:
         """Evalúa contra el documento, pero una cota de ESTE boceto vale lo que dice acá (H15): al reabrir, la tabla del
         documento tiene el valor de antes, y una nombrada al citarla todavía no está (entra al terminar). Una referencia
         circular entre ellas es un error de expresión. `estricto`: lo que se acaba de teclear; además exige la magnitud
-        del campo. `unidad`: la que toman los números pelados, si no es la interna (H29)."""
+        del campo. `unidad`: la que toman los números pelados, si no es la interna (H29). Un parámetro que sale de una
+        cota de acá se recalcula con ella (B-1997)."""
         usadas = nombres_usados(expr) if isinstance(expr, str) else set()
         propias = {k.nombre: k for k in self.b.cotas.values() if k.nombre} if usadas else {}
+        de_aca = [n for n in usadas - propias.keys() if self._usa_lo_de_aca(n, propias, set())] if propias else []
         for nombre in usadas & propias.keys():
             cota = propias[nombre]
             if nombre in self._evaluando:
@@ -289,9 +302,41 @@ class LienzoBaseMixin:
                 self._evaluando.discard(nombre)
             unidad = "deg" if cota.tipo == "angulo" else "mm"
             expr = re.sub(rf"\b{re.escape(nombre)}\b", f"({valor!r} {unidad})", expr)
+        if de_aca:
+            nombres = self.valores_parametros()
+            for n in de_aca:
+                p = self.parametro(n)
+                valor = self.evaluar(p.expresion, p.tipo, unidad=p.unidad)
+                nombres[n] = Magnitud(valor, unidad_de(p.tipo, p.unidad).dim)
+            return evaluar_expresion(expr, tipo, nombres, estricto, unidad)
         if unidad:
             return evaluar_expresion(expr, tipo, self.valores_parametros(), estricto, unidad)
         return self._evaluar_doc(expr, tipo, True) if estricto else self._evaluar_doc(expr, tipo)
+
+    def _usa_lo_de_aca(self, nombre, propias, vistos):
+        """¿El parámetro del documento se calcula, directa o indirectamente, con una cota de este boceto?"""
+        p = self.parametro(nombre)
+        if p is None or p.tipo == TEXTO or nombre in vistos:
+            return False
+        vistos.add(nombre)
+        return any(n in propias or self._usa_lo_de_aca(n, propias, vistos) for n in nombres_usados(p.expresion))
+
+    _rechazadas = (None, frozenset())     # B-1663: (generación, cotas que cita el último rechazo)
+
+    def marcar_rechazadas(self, motivo):
+        """B-1663: en rojo las cotas que nombra el motivo (o, si nombra otra cosa, las que la usan), hasta que el
+        boceto cambie."""
+        citados = set(re.findall(r"'([^']+)'", motivo))
+        ids = ({i for i, k in self.b.cotas.items() if k.nombre in citados}
+               or {i for i, k in self.b.cotas.items() if nombres_usados(k.expresion) & citados})
+        self._rechazadas = (self._generacion, frozenset(ids))
+        self.update()
+
+    def cotas_en_rojo(self):
+        """Las cotas en conflicto y las que el documento rechazó."""
+        rojas = set(self.conflictos_sin_esperar()) if self.resultado is not None and not self.resultado.ok else set()
+        generacion, rechazadas = self._rechazadas
+        return rojas | rechazadas if generacion == self._generacion else rojas
 
     def valores_cotas(self):
         return {c.id: self.evaluar(c.expresion, _tipo_valor(c.tipo)) for c in self.b.cotas.values()}
@@ -618,6 +663,7 @@ class LienzoBaseMixin:
         antes = set(self.b.curvas)
         puntos_antes = set(self.b.puntos)
         vinculos = set(self.b.restricciones) | set(self.b.cotas)
+        circular = self.cierra_circulo(self.b)         # uno que ya venía así se puede seguir arreglando
         self._instantanea()
         self.b.tomar_avisos()
         con_nombre, sueltas = self._valores_con_nombre(), []
@@ -641,11 +687,20 @@ class LienzoBaseMixin:
                     c = self.b.curvas[cid]
                     if not c.construccion and not isinstance(c, Texto):
                         c.eje = True
+            for cid in set(self.b.cotas) - vinculos:     # B-1996: lo tecleado al dibujar, ya con la figura unida
+                k = self.b.cotas[cid]
+                if not k.referencia:
+                    self._exigir_sin_circulo(k.expresion, k)
             r = self.resolver(quieta=quieta, tangentes=tangentes)
             if estaba_ok and not r.ok:
                 self._restaurar(self.historial.pop())
                 self.resolver()
                 self.mensaje.emit("Choca con otra restricción: se deshizo.")
+                return False
+            if not circular and self.cierra_circulo(self.b):      # B-2033: Terminar lo iba a rechazar recién al final
+                self._restaurar(self.historial.pop())
+                self.resolver()
+                self.mensaje.emit("Referencia circular: no se cambió nada.")
                 return False
         except (ErrorBoceto, ErrorExpresion) as e:
             self._restaurar(self.historial.pop())

@@ -56,6 +56,7 @@ def QMenu(*args, **kwargs):
     return editor_boceto.QMenu(*args, **kwargs)
 
 
+FORMA_MINIMA = 1e-3      # mm: lo más chico que una cota muestra distinto de 0 (3 decimales)
 PASO_SIGUIENTE = {"rectangulo": "clic en la esquina opuesta", "rectangulo_centro": "clic en una esquina",
                   "circulo": "clic para fijar el radio", "rectangulo_3p": "clic para el segundo punto del lado"}
 
@@ -191,7 +192,7 @@ class LienzoCotasMixin:
             lineas = list(self.picks)
 
             def aceptar(v):
-                r = self.evaluar(v[0])
+                r = self._evaluar_campo("radio", v[0])
                 return self._aplicar_y_limpiar(lambda: self.b.agregar_circulo_tangente(lineas, self.cursor, r, None,
                                                                                        self.construccion))
             self._abrir_entrada(["R"], [primera], pos, aceptar, medidas=(0,), tecleado=True)
@@ -255,6 +256,8 @@ class LienzoCotasMixin:
                 raise ErrorBoceto("El barrido no puede ser 0° ni 360°.")
         else:                               # lo escrito se vuelve cota: mayor que cero y hasta 1 km, igual que al editarla
             validar_valor_cota(clave if clave in ("radio", "diametro") else "distancia", valor)
+            if valor < FORMA_MINIMA:        # B-2019: la figura salía con cotas «0 mm» y sin aviso
+                raise ErrorBoceto("Muy chica: mínimo 0,001 mm.")
             if clave == "radio" and self.herramienta == "arco" and len(self.clics) == 2:     # H84: no llega a los extremos
                 minimo = math.dist(self.clics[0][1], self.clics[1][1]) / 2
                 visible = formato.numero(formato.longitud(minimo))     # escribir lo que dice el mensaje tiene que valer
@@ -959,6 +962,7 @@ class LienzoCotasMixin:
             texto = texto or formato.numero(actual, angular=tipo == "angulo")
             self._comprobar_nombre_cota(nombre)
             if not referencia:
+                self._exigir_sin_circulo(texto, previa)
                 validar_valor_cota(tipo, self.evaluar(texto, _tipo_valor(tipo), estricto=True))     # −5 o 0: la caja queda en rojo
 
             def crear():

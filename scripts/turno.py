@@ -20,6 +20,7 @@ Sale con el código del comando; 124 si venció el plazo.
 """
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -112,7 +113,9 @@ def _leer_opciones(args):
         sys.exit("falta el comando después de --")
     if os.path.isfile(comando[0]):              # Windows no encuentra rutas relativas con «/» (.venv/Scripts/…)
         comando[0] = os.path.abspath(comando[0])
-    return plazo, max(1, lugares), comando
+    # Tope: un lugar cada 3 hilos (4 en el servidor). OpenCascade usa todos los hilos en cada corrida; con 6 lugares
+    # la carga pasó de 30 en 12 hilos y los tests con tope de tiempo fallaban de mentira (2026-12-23).
+    return plazo, max(1, min(lugares, (os.cpu_count() or 3) // 3)), comando
 
 
 def _memoria_libre_mb():
@@ -153,12 +156,15 @@ def _esperar_memoria(minimo_mb, plazo_s=900):
     print("[turno] sigue faltando memoria: arranco igual", file=sys.stderr)
 
 
-def _soy_el_primero(carpeta, mio):
-    """True si no hay un número vivo antes que `mio`. Los números sin candado (su dueño murió) se borran."""
+def _reservados(carpeta, mio):
+    """Cuántos de los primeros lugares esperan los números vivos anteriores a `mio` (0 = soy el primero): quien pidió
+    `--lugares 1` solo puede usar el lugar 0, así que no frena a quien puede usar otro. Los números sin candado (su
+    dueño murió) se borran."""
+    reservados = 0
     for nombre in sorted(n for n in os.listdir(carpeta) if n.startswith("omnicad_turno_fila_")):
         ruta = os.path.join(carpeta, nombre)
         if ruta == mio:
-            return True
+            break
         try:
             with open(ruta, "a+") as otro:
                 vivo = not _tomar(otro)
@@ -167,33 +173,34 @@ def _soy_el_primero(carpeta, mio):
         except OSError:          # Windows: se está borrando
             continue
         if vivo:
-            return False
+            pedidos = re.search(r"_L(\d+)\.lock$", nombre)
+            reservados = max(reservados, int(pedidos[1]) if pedidos else sys.maxsize)   # sin _L: turno.py viejo
+            continue
         try:
             os.remove(ruta)
         except OSError:          # otro lo está mirando o ya lo borró
             pass
-    return True
+    return reservados
 
 
 def _esperar_lugar(lugares):
-    """Fila por orden de llegada: cada pedido saca un número (archivo con candado mientras espera) y solo el número
-    vivo más bajo prueba los lugares; así quien llega último no le gana el lugar a quien ya esperaba (P-131)."""
+    """Fila por orden de llegada: cada pedido saca un número (archivo con candado mientras espera) y solo prueba
+    los lugares que no espera nadie de antes; así quien llega último no le gana el lugar a quien ya esperaba (P-131)."""
     carpeta = tempfile.gettempdir()
     archivos = [open(os.path.join(carpeta, f"omnicad_turno_{i}.lock"), "a+") for i in range(lugares)]
-    numero = open(os.path.join(carpeta, f"omnicad_turno_fila_{time.time_ns():020d}_{os.getpid()}.lock"), "a+")
+    numero = open(os.path.join(carpeta, f"omnicad_turno_fila_{time.time_ns():020d}_{os.getpid()}_L{lugares}.lock"), "a+")
     _tomar(numero)
     avisado, inicio = False, time.monotonic()
     try:
         while True:
-            if _soy_el_primero(carpeta, numero.name):
-                for f in archivos:
-                    if _tomar(f):
-                        for otro in archivos:
-                            if otro is not f:
-                                otro.close()
-                        if avisado:
-                            print(f"[turno] arranca tras {time.monotonic() - inicio:.0f} s de espera", file=sys.stderr)
-                        return f
+            for f in archivos[_reservados(carpeta, numero.name):]:
+                if _tomar(f):
+                    for otro in archivos:
+                        if otro is not f:
+                            otro.close()
+                    if avisado:
+                        print(f"[turno] arranca tras {time.monotonic() - inicio:.0f} s de espera", file=sys.stderr)
+                    return f
             if not avisado:
                 print("[turno] hay otro comando pesado corriendo: espero mi turno…", file=sys.stderr, flush=True)
                 avisado = True

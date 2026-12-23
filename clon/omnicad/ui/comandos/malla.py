@@ -60,7 +60,7 @@ Limpiar = _clase("limpiar_malla", "Limpiar", "limpiar_malla", OpLimpiarMalla,
                                     visible_si=lambda v: v.get("sueltos"), avanzado=True,
                                     ayuda="Fracción del área total de la malla; 0 = no se borran partes por tamaño."),
                   lambda: Casilla("normales", "Normales hacia afuera", True,
-                                  ayuda="Recalcula la orientación de las normales hacia afuera."),
+                                  ayuda="Recalcula la orientación de las normales hacia afuera.", avanzado=True),
                   lambda: Casilla("rellenar", "Rellenar huecos"),
                   lambda: Entero("lados", "Lados del hueco (0 = todos)", 0, 0, 100_000,
                                  visible_si=lambda v: v.get("rellenar"), avanzado=True,
@@ -139,7 +139,7 @@ Remallar = _clase("remallar", "Remallar", "remallar", OpRemallar, "Rehace los tr
                    lambda: Casilla("preservar_aristas_vivas", "Conservar aristas vivas", True)],
                   lambda v, ctx: {k: v[k] for k in ("densidad", "preservar_bordes", "preservar_aristas_vivas")})
 Vaciado = _clase("vaciado_malla", "Vaciado", "vaciado_malla", OpVaciadoMalla, "Ahueca la malla con un espesor.",
-                 [lambda: Expresion("espesor", "Espesor", "2 mm")], lambda v, ctx: {"espesor": v["espesor"]})
+                 [lambda: Expresion("espesor", "Espesor", "2 mm")], lambda v, ctx: {"espesor": v["espesor"], "exigir_hueco": True})
 Suavizar = _clase("suavizar_malla", "Suavizar", "suavizar_malla", OpSuavizarMalla, "Suaviza la malla sin encogerla.",
                   [lambda: Expresion("intensidad", "Intensidad", "0.5", ESCALAR),
                    lambda: Entero("iteraciones", "Iteraciones", 10, 1, 500)],
@@ -227,7 +227,7 @@ class CortarPlano(Comando):
                 Seleccion("plano", "Plano de corte", {"plano", "cara_plana"}),
                 Expresion("desfase", "Distancia al plano", "0 mm"),
                 Casilla("rellenar", "Rellenar", True, ayuda="Tapa el corte con una cara nueva."),
-                Casilla("invertir", "Invertir"),
+                Casilla("invertir", "Invertir", avanzado=True),
                 Expresion("angulo", "Ángulo del plano", "0 deg", ANGULO, avanzado=True)]
 
     def construir(self, v, ctx):

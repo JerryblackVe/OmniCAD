@@ -446,12 +446,15 @@ class _PanelMenuGrupo(QFrame):
         if it[0] == "sub":
             sub = QMenu(self)
             sub.setToolTipsVisible(True)
+            sub.triggered.connect(self.hide)    # B-2000: el submenú se cierra solo; la tarjeta, si no, se come el clic siguiente
             for s in it[2]:
                 if s != SEP:
                     sub.addAction(self.cinta._item(s))
             sub.setEnabled(any(s[2] for s in it[2] if s != SEP))
-            accion = self.cinta._accion((it[1], it[3]))
-            if not it[2]:
+            if it[2]:           # B-1336: con comandos adentro no es «no disponible»: su tooltip es el nombre
+                accion = QAction(icono(it[3] or ""), it[1], self)
+            else:
+                accion = self.cinta._accion((it[1], it[3]))
                 accion.setToolTip(deshabilitado.motivo_sin_comando(it[1], ""))
             fila = _FilaMenu(self.cinta, self, accion, None, submenu=sub)
             fila.boton.setProperty("submenu", sub)
@@ -862,7 +865,7 @@ class Cinta(QWidget):
         botones = pagina.findChildren(QToolButton, "boton_cinta") if pagina is not None and self.isVisible() else []
         if not botones:
             return
-        grupos = {b.parentWidget() for b in botones}
+        grupos = list(dict.fromkeys(b.parentWidget() for b in botones))     # B-1972: en orden; un set desempataba al azar
         titulos = [x for x in pagina.findChildren(QToolButton, "titulo_grupo") if x.property("titulo_completo")]
         self._apretar(pagina, grupos, titulos, False)
         for x in titulos:               # se mide con el nombre entero; el recorte (más abajo) se decide con el ancho final
@@ -951,7 +954,7 @@ class Cinta(QWidget):
                         if b is None:
                             continue
                         orden = (g.sizeHint().width(), g is not primero)
-                        if mejor is None or orden > mejor[0]:
+                        if mejor is None or orden >= mejor[0]:     # a igual ancho, cede el de más a la derecha
                             mejor = (orden, b)
                     if mejor is None:
                         break

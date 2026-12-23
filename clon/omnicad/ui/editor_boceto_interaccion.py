@@ -805,7 +805,10 @@ class LienzoInteraccionMixin:
         if self._derecho is not None and e.button() == Qt.RightButton:
             self._t_derecho.stop()
             self._derecho = None
-            self.cancelar()
+            if self.visor is not None and self._hay_armado():   # B-2027: menú radial (Aceptar / Cancelar), sin perder nada
+                self.visor.menu_contextual.emit(None, e.globalPosition().toPoint())
+            else:
+                self.cancelar()
             return
         if self._reenvio is not None:
             boton, inicio = self._reenvio
@@ -1073,9 +1076,10 @@ class LienzoInteraccionMixin:
     def _letra_a_medias(self, e):
         """H9: con la caja de medida a la vista, toda letra es de la medida (se escribe «largo» o «radio/2»); para cambiar de
         herramienta, primero Esc. Con la figura a medias y sin caja, los atajos del boceto (L, R, C…) siguen y las demás
-        letras no hacen nada: eran atajos de la ventana y sacaban del boceto."""
+        letras no hacen nada: eran atajos de la ventana y sacaban del boceto. B-2024: los números también (1, 2 y 3 son
+        los modos de selección de la ventana)."""
         t = e.text()
-        if not (t.isalpha() or t == "_") or e.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier):
+        if not (t.isalnum() or t == "_") or e.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier):
             return False
         if self.entrada is not None or self._claves_vivas():
             return True

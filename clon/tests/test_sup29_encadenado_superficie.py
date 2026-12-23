@@ -192,7 +192,8 @@ def test_el_paso_no_encadena_por_defecto_para_no_mover_las_recetas_viejas():
 @pytest.mark.parametrize("clave", CLAVES_PANEL)
 def test_la_casilla_del_panel_viene_encendida_como_en_fusion(clave):
     campos = {c.clave: c for c in CATALOGO[clave]().campos(ContextoComando(_doc_u()))}
-    assert campos["cadena"].defecto is True and not campos["cadena"].avanzado, clave
+    assert campos["cadena"].defecto is True, clave
+    assert campos["cadena"].avanzado == (clave in ("sup_extruir", "sup_revolucion")), clave    # B-1387: tope de 5
 
 
 @pytest.mark.parametrize("nombre", HERRAMIENTAS)

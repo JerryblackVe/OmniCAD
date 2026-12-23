@@ -251,7 +251,7 @@ class Union(Comando):
                   Seleccion("origen1", "Componente 1: ajuste", SNAP),
                   Seleccion("origen1b", "Componente 1: segundo ajuste", SNAP, visible_si=otro(1),
                             ayuda="La segunda cara o la segunda arista del modo elegido."),
-                  Opciones("clave1", "Punto de ajuste 1", CLAVES, visible_si=simple(1))]
+                  Opciones("clave1", "Punto de ajuste 1", CLAVES, visible_si=simple(1), avanzado=True)]
         if self.COMO_ESTA:
             campos += [Seleccion("origen2", "Componente 2", {"cuerpo"}, ayuda="Elegí un cuerpo del componente 2.")]
         else:
@@ -259,15 +259,15 @@ class Union(Comando):
                        Seleccion("origen2", "Componente 2: ajuste", SNAP),
                        Seleccion("origen2b", "Componente 2: segundo ajuste", SNAP, visible_si=otro(2),
                                  ayuda="La segunda cara o la segunda arista del modo elegido."),
-                       Opciones("clave2", "Punto de ajuste 2", CLAVES, visible_si=simple(2)),
+                       Opciones("clave2", "Punto de ajuste 2", CLAVES, visible_si=simple(2), avanzado=True),
                        Expresion("angulo", "Ángulo de ajuste", "0 deg", ANGULO),
                        Expresion("dx", "Desfase X", "0 mm", avanzado=True),
                        Expresion("dy", "Desfase Y", "0 mm", avanzado=True),
                        Expresion("dz", "Desfase Z", "0 mm", avanzado=True), Casilla("voltear", "Voltear", avanzado=True)]
         # Pestañas de Fusion: Posición (Componente 1, Componente 2, Alineación) y Movimiento (con el Tipo).
         secciones = {"modo1": "Componente 1", "origen1": "Componente 1", "origen1b": "Componente 1",
-                     "clave1": "Componente 1", "modo2": "Componente 2", "origen2": "Componente 2",
-                     "origen2b": "Componente 2", "clave2": "Componente 2", "angulo": "Alineación"}
+                     "modo2": "Componente 2", "origen2": "Componente 2",
+                     "origen2b": "Componente 2", "angulo": "Alineación"}
         for c in campos:
             c.seccion = secciones.get(c.clave)
         movimiento = _campos_movimiento()
@@ -342,16 +342,16 @@ class RestriccionComponentes(Comando):
                           ayuda="Entre dos planos, la distancia; entre dos ejes, el corrimiento sobre el eje."),
                 Expresion("angulo", "Ángulo", "0 deg", ANGULO, visible_si=angular,
                           ayuda="El ángulo entre las dos geometrías (entre caras, el de sus normales)."),
-                Expresion("minimo", "Límite mínimo", "", visible_si=lambda v: alinear(v) or angular(v), avanzado=True,
+                Expresion("minimo", "Límite mínimo", "", visible_si=lambda v: alinear(v) or angular(v), avanzado=True, vacio_ok=True,
                           ayuda="Offset Limits › Min: el desfase (o ángulo) no baja de acá. Vacío = sin tope. En Ángulo pide una referencia de ángulo."),
-                Expresion("maximo", "Límite máximo", "", visible_si=lambda v: alinear(v) or angular(v), avanzado=True,
+                Expresion("maximo", "Límite máximo", "", visible_si=lambda v: alinear(v) or angular(v), avanzado=True, vacio_ok=True,
                           ayuda="Offset Limits › Max: el desfase (o ángulo) no pasa de acá. Vacío = sin tope."),
                 Casilla("apoyo", "Usar desfase como apoyo", visible_si=lambda v: alinear(v) or angular(v), avanzado=True,
                         ayuda="Use Offset as Rest: el desfase es el reposo y tiene que estar dentro de los límites (si no, error en vez de recortar)."),
                 Casilla("todas_caras", "Todas las caras", True, visible_si=lambda v: v.get("tipo") == "tangente",
                         ayuda="Activo: la superficie entera de la cara. Apagado: las dos caras tienen que llegar a tocarse."),
-                Casilla("voltear", "Voltear", ayuda="Invierte la orientación que sale sola (al ras ↔ enfrentadas; en Ángulo, da vuelta la geometría 1)."),
-                Texto("nombre_fila", "Nombre de la restricción", ayuda="Cómo se llama esta fila en el conjunto (vacío = «Restricción n»)."),
+                Casilla("voltear", "Voltear", avanzado=True, ayuda="Invierte la orientación que sale sola (al ras ↔ enfrentadas; en Ángulo, da vuelta la geometría 1)."),
+                Texto("nombre_fila", "Nombre de la restricción", avanzado=True, ayuda="Cómo se llama esta fila en el conjunto (vacío = «Restricción n»)."),
                 Casilla("resolver_todas", "Resolver todas las restricciones", avanzado=True,
                         ayuda="Solve All Constraints: al terminar, las restricciones anteriores del timeline se vuelven a cumplir (lo atado a lo que "
                               "movés lo sigue). Si se contradicen, avisa. Con esto encendido no hay vista previa al pasar el cursor."),
@@ -518,8 +518,8 @@ class OrigenUnion(Comando):
                 Seleccion("origen_b", "Segundo ajuste", SNAP, visible_si=lambda v: v.get("modo", "simple") != "simple",
                           ayuda="La segunda cara o la segunda arista del modo elegido."),
                 Opciones("clave", "Punto de ajuste", CLAVES, visible_si=lambda v: v.get("modo", "simple") == "simple"),
-                Expresion("angulo", "Ángulo", "0 deg", ANGULO), Expresion("dx", "Desfase X", "0 mm"),
-                Expresion("dy", "Desfase Y", "0 mm"), Expresion("dz", "Desfase Z", "0 mm")]
+                Expresion("angulo", "Ángulo", "0 deg", ANGULO), Expresion("dx", "Desfase X", "0 mm", avanzado=True),
+                Expresion("dy", "Desfase Y", "0 mm", avanzado=True), Expresion("dz", "Desfase Z", "0 mm", avanzado=True)]
 
     def construir(self, v, ctx):
         exigir(v, "origen", "Seleccioná dónde va el origen.")
@@ -740,9 +740,9 @@ class VinculoMovimiento(Comando):
             return listar
 
         return [Opciones("union1", "Unión 1", uniones),
-                OpcionesVivas("mov1", "Movimiento de la unión 1", movimientos("union1")),
+                OpcionesVivas("mov1", "Movimiento de la unión 1", movimientos("union1"), avanzado=True),
                 Opciones("union2", "Unión 2", uniones, list(uniones)[-1] if uniones else None),
-                OpcionesVivas("mov2", "Movimiento de la unión 2", movimientos("union2")),
+                OpcionesVivas("mov2", "Movimiento de la unión 2", movimientos("union2"), avanzado=True),
                 Expresion("factor", "Relación 2 / 1", "1", "escalar",
                           ayuda="Relación entre los movimientos: unión 2 / unión 1."), Casilla("invertir", "Invertir"),
                 Personalizado("animar", "", lambda panel: self._boton_animar(panel, ctx), ancho_completo=True)]
@@ -872,8 +872,9 @@ class PosicionInicial(Comando):
     def campos(self, ctx):
         return [Seleccion("cuerpos", "Componente", {"cuerpo"}, ayuda="Elegí un cuerpo del componente."),
                 Expresion("x", "Distancia X", "0 mm"), Expresion("y", "Distancia Y", "0 mm"),
-                Expresion("z", "Distancia Z", "0 mm"), Expresion("rx", "Ángulo X", "0 deg", ANGULO),
-                Expresion("ry", "Ángulo Y", "0 deg", ANGULO), Expresion("rz", "Ángulo Z", "0 deg", ANGULO)]
+                Expresion("z", "Distancia Z", "0 mm"), Expresion("rx", "Ángulo X", "0 deg", ANGULO, avanzado=True),
+                Expresion("ry", "Ángulo Y", "0 deg", ANGULO, avanzado=True),
+                Expresion("rz", "Ángulo Z", "0 deg", ANGULO, avanzado=True)]
 
     def construir(self, v, ctx):
         comps = _componentes_de(v, ctx)

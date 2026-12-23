@@ -1057,3 +1057,14 @@ def test_resto_insertar_svg_avisa_las_imagenes(tmp_path):
                    '<image href="foto.png" width="10" height="10"/></svg>', encoding="utf-8")
     ok("insert_svg", sketch="S", path=str(svg))
     assert any("1 imagen" in a for a in s.avisos_de_la_ultima)
+
+
+def test_b1981_get_sketch_da_el_mismo_angulo_a_los_dos_lados_del_corte():
+    """−180° y 180° son el mismo ángulo y de qué lado cae lo decide un ruido de 1e-15: tras Deshacer cambiaba."""
+    s = api.Sesion()
+    assert api.llamar(s, "create_sketch", {"name": "S", "plane": "XY"})["ok"]
+    r = api.llamar(s, "draw_arc", {"sketch": "S", "center_x": 0, "center_y": 0, "start_x": -10, "start_y": -1e-12,
+                                   "sweep_angle": 90})
+    assert r["ok"], r
+    arco = next(e for e in api.llamar(s, "get_sketch", {"sketch": "S"})["result"]["entities"] if e["type"] == "arc")
+    assert 180.0 in (arco["start_angle"], arco["end_angle"]) and -180.0 not in (arco["start_angle"], arco["end_angle"])

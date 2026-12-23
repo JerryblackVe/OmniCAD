@@ -23,7 +23,7 @@ def _iniciar_opencascade():
     global BRepGProp, BRepLProp_CLProps, BRepLProp_SLProps, BRepPrimAPI_MakeBox, BRepTools, BRep_Tool
     global BRepLib_ToolTriangulatedShape, GProp_GProps, GeomAbs_Circle, GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Line, GeomAbs_Plane
     global GeomAbs_Sphere, GeomAbs_Torus, IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher
-    global IntTools_FClass2d, TopAbs_EDGE, TopAbs_FACE, TopAbs_FORWARD, TopAbs_OUT, TopAbs_REVERSED
+    global GCPnts_TangentialDeflection, IntTools_FClass2d, TopAbs_EDGE, TopAbs_FACE, TopAbs_FORWARD, TopAbs_OUT, TopAbs_REVERSED
     global TopAbs_VERTEX, TopAbs_WIRE, TopExp, TopExp_Explorer, TopLoc_Location, TopoDS, TopoDS_Shape, gp_Ax2
     global gp_Ax3, gp_Dir, gp_Pln, gp_Pnt, gp_Pnt2d, gp_Vec
     from OCP.BRep import BRep_Tool
@@ -41,6 +41,7 @@ def _iniciar_opencascade():
     from OCP.GProp import GProp_GProps
     from OCP.IntTools import IntTools_FClass2d
     from OCP.OCP.collections import IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher
+    from OCP.GCPnts import GCPnts_TangentialDeflection
     from OCP.TopAbs import (TopAbs_EDGE, TopAbs_FACE, TopAbs_FORWARD, TopAbs_OUT, TopAbs_REVERSED, TopAbs_VERTEX,
                             TopAbs_WIRE)
     from OCP.TopExp import TopExp, TopExp_Explorer
@@ -1269,19 +1270,20 @@ def peine_curvatura(aristas, *, densidad=30, escala=1.0):
 
 
 # ---------------------------------------------------------------- isocurvas
-RAPIDA_ISOCURVAS = True    # B-515: plano o cilindro sin recorte → sin clasificar puntos y con los puntos en numpy
+RAPIDA_ISOCURVAS = True    # B-515: plano, cilindro o toro sin recorte → sin clasificar puntos y con los puntos en numpy
 
 
 def _evaluador_rapido(cara, sup, u0, u1, v0, v1):
-    """Para un plano o un cilindro SIN recorte (el área de la cara es la de su rectángulo U×V): función (us, vs) → Nx3
-    en numpy. Otra cara, o cualquier falla → None (camino de siempre)."""
+    """Para un plano, un cilindro o un toro SIN recorte (el área de la cara es la de su rectángulo U×V): función
+    (us, vs) → Nx3 en numpy. Otra cara, o cualquier falla → None (camino de siempre)."""
     try:
         tipo = sup.GetType()
         if tipo == GeomAbs_Plane:
             pl = sup.Plane()
-            o, a, b, k = _np(pl.Location()), _np(pl.XAxis().Direction()), _np(pl.YAxis().Direction()), 1.0
+            o, a, b = _np(pl.Location()), _np(pl.XAxis().Direction()), _np(pl.YAxis().Direction())
             def ev(us, vs):
                 return o + us[:, None] * a + vs[:, None] * b
+            area = (u1 - u0) * (v1 - v0)
         elif tipo == GeomAbs_Cylinder:
             cil = sup.Cylinder()
             k = cil.Radius()
@@ -1289,11 +1291,20 @@ def _evaluador_rapido(cara, sup, u0, u1, v0, v1):
                           _np(cil.Axis().Direction()))
             def ev(us, vs):
                 return o + k * (np.cos(us)[:, None] * a + np.sin(us)[:, None] * b) + vs[:, None] * d
+            area = k * (u1 - u0) * (v1 - v0)
+        elif tipo == GeomAbs_Torus:    # el filete de un borde redondo: 150 en la placa de B-515, casi todo el tiempo
+            toro = sup.Torus()
+            mayor, menor = toro.MajorRadius(), toro.MinorRadius()
+            o, a, b, d = (_np(toro.Location()), _np(toro.XAxis().Direction()), _np(toro.YAxis().Direction()),
+                          _np(toro.Axis().Direction()))
+            def ev(us, vs):
+                radio = (mayor + menor * np.cos(vs))[:, None]
+                return o + radio * (np.cos(us)[:, None] * a + np.sin(us)[:, None] * b) + (menor * np.sin(vs))[:, None] * d
+            area = menor * (u1 - u0) * (mayor * (v1 - v0) + menor * (math.sin(v1) - math.sin(v0)))
         else:
             return None
         props = GProp_GProps()
         BRepGProp.SurfaceProperties_s(cara, props)
-        area = k * (u1 - u0) * (v1 - v0)
         return ev if abs(abs(props.Mass()) - area) <= 1e-7 * max(area, 1e-9) else None
     except Exception:
         return None
@@ -1339,6 +1350,49 @@ def _isocurva(sup, clasif, fijo, desde, hasta, puntos, en_u, ev=None):
     return [np.array([_np(sup.Value(*uv(t))) for t in tramo], np.float32) for tramo in tramos if len(tramo) >= 2]
 
 
+def _bordes_planos(cara, sup):
+    """B-515: (o, ejes, A, B) de una cara PLANA recortada, con sus bordes como segmentos A→B (Mx2) en UV; None: camino de
+    siempre. Clasificar punto por punto las dos caras de 150 agujeros de una placa tardaba 0,7 s."""
+    try:
+        if sup.GetType() != GeomAbs_Plane:
+            return None
+        pl = sup.Plane()
+        o, ejes = _np(pl.Location()), np.array([_np(pl.XAxis().Direction()), _np(pl.YAxis().Direction())])
+        a, b = [], []
+        for e in geo._explorar(cara, TopAbs_EDGE):
+            if e.Orientation() not in (TopAbs_FORWARD, TopAbs_REVERSED):      # una arista interna no recorta la cara
+                continue
+            d = GCPnts_TangentialDeflection(BRepAdaptor_Curve(TopoDS.Edge(e)), 0.05, 0.005)   # más fina que la del dibujo
+            p = np.array([_np(d.Value(i)) for i in range(1, d.NbPoints() + 1)])
+            if len(p) < 2:
+                return None
+            uv = (p - o) @ ejes.T
+            a.append(uv[:-1])
+            b.append(uv[1:])
+        return o, ejes, np.concatenate(a), np.concatenate(b)
+    except Exception:  # noqa: BLE001 — vía rápida (B-453): el clasificador se ocupa
+        return None
+
+
+def _isocurva_plana(bordes, fijo, desde, hasta, puntos, en_u):
+    """Como `_isocurva`, cruzando la recta con los bordes (par-impar): no se saltea un agujero que cae entre dos muestras.
+    None si los cruces no cierran en pares."""
+    o, ejes, a, b = bordes
+    libre, quieto = (0, 1) if en_u else (1, 0)
+    cruza = (a[:, quieto] <= fijo) != (b[:, quieto] <= fijo)
+    a, b = a[cruza], b[cruza]
+    if len(a) % 2:
+        return None
+    x = np.sort(a[:, libre] + (fijo - a[:, quieto]) / (b[:, quieto] - a[:, quieto]) * (b[:, libre] - a[:, libre]))
+    ts = np.linspace(desde, hasta, puntos)
+    tramos = []
+    for entra, sale in zip(np.maximum(x[::2], desde), np.minimum(x[1::2], hasta), strict=True):
+        if sale - entra > 1e-7:
+            t = np.r_[entra, ts[(ts > entra) & (ts < sale)], sale]
+            tramos.append((o + t[:, None] * ejes[libre] + fijo * ejes[quieto]).astype(np.float32))
+    return tramos
+
+
 def isocurvas(forma, *, n_u=10, n_v=10, puntos=48):
     """Inspeccionar > Análisis de isocurvas → {"u": [Kx3], "v": [Kx3]}.
 
@@ -1352,11 +1406,17 @@ def isocurvas(forma, *, n_u=10, n_v=10, puntos=48):
         if not all(map(math.isfinite, (u0, u1, v0, v1))):
             continue
         ev = _evaluador_rapido(cara, sup, u0, u1, v0, v1) if RAPIDA_ISOCURVAS else None
-        clasif = None if ev else IntTools_FClass2d(cara, 1e-7)
-        for j in range(1, n_u + 1):
-            salida["u"] += _isocurva(sup, clasif, v0 + (v1 - v0) * j / (n_u + 1), u0, u1, puntos, True, ev)
-        for j in range(1, n_v + 1):
-            salida["v"] += _isocurva(sup, clasif, u0 + (u1 - u0) * j / (n_v + 1), v0, v1, puntos, False, ev)
+        bordes = None if ev or not RAPIDA_ISOCURVAS else _bordes_planos(cara, sup)
+        clasif = None
+        lineas = [("u", v0 + (v1 - v0) * j / (n_u + 1), u0, u1) for j in range(1, n_u + 1)]
+        lineas += [("v", u0 + (u1 - u0) * j / (n_v + 1), v0, v1) for j in range(1, n_v + 1)]
+        for eje, fijo, desde, hasta in lineas:
+            tramos = _isocurva_plana(bordes, fijo, desde, hasta, puntos, eje == "u") if bordes else None
+            if tramos is None:
+                if not ev and clasif is None:
+                    clasif = IntTools_FClass2d(cara, 1e-7)
+                tramos = _isocurva(sup, clasif, fijo, desde, hasta, puntos, eje == "u", ev)
+            salida[eje] += tramos
     return salida
 
 

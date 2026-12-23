@@ -5,7 +5,7 @@
 set -u
 D=$1; shift; mkdir -p "$D/solo"; rm -f "$D"/*.txt "$D"/*.xml "$D"/solo/* "$D"/LISTO
 PY=${OMNICAD_PY:-$HOME/OmniCAD/clon/.venv/bin/python}
-export OMNICAD_TURNOS=${OMNICAD_TURNOS:-6}   # turno.py sin la variable deja pasar de a 1 (p. ej. desde cron)
+export OMNICAD_TURNOS=${OMNICAD_TURNOS:-4}   # turno.py sin la variable deja pasar de a 1 (p. ej. desde cron)
 export PY OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMNICAD_VALIDACION=comparar
 if [ $# -gt 0 ]; then printf '%s\n' "$@"; else ls tests/test_*.py; fi > "$D/lista"
 uno() {  # carpeta archivo

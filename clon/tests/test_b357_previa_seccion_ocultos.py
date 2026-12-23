@@ -11,7 +11,8 @@ from omnicad.ui.preferencias import Preferencias
 from omnicad.ui.ventana import VentanaPrincipal
 
 
-def test_la_previa_de_la_seccion_no_corta_la_carpeta_cuerpos_oculta(tmp_path):
+def test_la_previa_de_la_seccion_no_corta_la_carpeta_cuerpos_oculta(tmp_path, monkeypatch):
+    monkeypatch.setattr(Seccion, "ESPERA_S", 30)        # B-515: el cálculo va en otro hilo; acá se lo espera
     s = api.Sesion()
     for x in (0, 30):
         assert api.llamar(s, "create_box", {"length": 10, "width": 10, "height": 10, "x": x})["ok"]

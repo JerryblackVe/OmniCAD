@@ -113,6 +113,7 @@ class LienzoCrearMixin:
         if nota:
             texto = f"{nota} {texto}" if len(nota) + len(texto) < 60 else nota
         self.mensaje.emit(texto)
+        self.objetos.notificar()                 # B-2004: la tarjeta de objetos (y su modo) solo vive en Seleccionar
         if h == "estrella" and self._tomar_estrella_elegida():
             self.mensaje.emit("Estrella elegida: Puntas, Interior y redondeos la rehacen.")
         self._emitir_simetria()
@@ -137,6 +138,21 @@ class LienzoCrearMixin:
         abiertos, o una fase de la herramienta."""
         return bool(self.clics or self.picks or self.entrada is not None or self._tangente is not None
                     or self.fase not in (None, "seleccion"))
+
+    def _hay_armado(self):
+        """Lo armado que salir de la herramienta tiraría (B-2027): con eso, el clic derecho no cancela."""
+        h = self.herramienta
+        if h in PATRON:
+            return bool(self.patron._ids()) or self.patron.editando is not None
+        if h in SELECCION:                          # Simetría, Escala y Mover/copiar
+            return bool(self._seleccion_util()) or h == "simetria" and self._eje_simetria is not None
+        if self._hay_tarjeta_proyeccion():
+            return bool(self._elegidos_proy)
+        if h == "desfase":
+            return bool(self.picks) or self.entrada is not None
+        if h in SPLINES:
+            return len(self.clics) >= 2
+        return boceto_plugins.confirmable(self) and bool(self.clics)
 
     def aceptar_herramienta(self):
         """«Aceptar» del menú radial: con una tarjeta abierta acepta lo armado, como su botón; con una figura a medias la
@@ -197,6 +213,9 @@ class LienzoCrearMixin:
         if self._marco is not None:                # H86: el del marco todavía no tocó el boceto: se suelta
             self._marco = None
             self.update()
+            return
+        if self.objetos.modo_perfiles:             # B-2004: Esc sale de «Seleccionar perfiles CAD»
+            self.objetos.set_modo_perfiles(False)
             return
         if self.herramienta in ("desfase", "texto") or self.herramienta in RESTRICCIONES_HERRAMIENTA:
             if self.herramienta == "texto" and self.entrada is not None:

@@ -1,4 +1,46 @@
 ## Registro
+- **2026-12-23 · TANDA-22, cierre.** Suite en 58f6d748: 1404 archivos, 6 rojos (3 REF-2, 2 ORG-21, 1 test viejo). Final sin REF-2: 786 + 58 directos, 1 rojo corregido (mensaje de 46 letras). Recetas: 328/332 como se guardaron (main 72).
+- **2026-12-23 · TANDA-22, ORG-21.** `turno.py` ya no fija `OMNICAD_HILOS=3`: un empalme de 10,01 salía bien y engrosar tardaba 48→67 s. Queda el tope de lugares. B-2057.
+- **2026-12-23 · MODIFICAR-10 (B-2036, B-2037, B-2040, B-2008).** Vaciado nunca ok con pieza mala; BREP binario desde el proceso aparte (arregló B-2040). `test_vaciado_control.py`.
+- **2026-12-23 · SOLIDO-32 (B-2035).** Detector de abolladuras en el loft. `test_solido32_solevacion_abolladuras.py`.
+- **2026-12-23 · Boceto (P-589, B-2033).** Limpiar no toca normales con centrales o construcción (tampoco `clean_sketch`); cierre de círculo se rechaza al agregar. `test_boceto_cola_22a.py`.
+- **2026-12-23 · TANDA-22.** ORG-21, SOLIDO-31/32, SUP-1, MODIFICAR-9 y Boceto en `item/TANDA-22`. Choques: `superficies.py` (argumentos `con_esquinas` y `vieja`) y dos tests de solevación; se conservan las dos partes.
+- **2026-12-23 · ORG-21.** Bajo `turno.py` en Linux, 3 hilos de OpenCascade por corrida y un lugar cada 3 hilos. `test_turno.py`.
+- **2026-12-23 · REF-2 (B-2022), fuera de la tanda 22.** Peor que main en 65 de 1.917 y avisa de más en 126: su mezcla se revirtió. Para la 23: revertir el revert y unir REF-3.
+- **2026-12-23 · SOLIDO-31 (B-2015, B-2016).** Receta vieja con la forma de antes; mezcla entre rieles sin quiebre. `test_solido31_rieles_viejos.py`, `test_solido31_rieles.py`.
+- **2026-12-23 · SOLIDO-32 (B-2034).** Peso alto coaxial sin retroceso; version_solevacion 3. `test_solido32_solevacion_peso_alto.py`.
+- **2026-12-23 · SUP-1 (B-1697).** La reglada cruzada se rechaza también en máquinas lentas; sin conteo, avisa. `test_b1697_reglada_sin_conteo.py`.
+- **2026-12-23 · MODIFICAR-9 (B-1197, falta Windows).** Enganche «punto_cara» y modo «centro_hueco» en Mover/copiar. `test_b1197_punto_a_punto.py`.
+- **2026-12-23 · Boceto (B-2005, B-2024, B-2028, B-2010).** Manija igual en espejada y copias; número a medias no cancela; tarjeta de vectores se va con el boceto. `test_b2005_manija_espejada.py`.
+- **2026-12-23 · Boceto (B-2003, B-1979, B-2025).** Cota que cita su referencia; en 3D gira solo la línea nueva; cota de ángulo junto a la línea. `test_boceto_rep_calculo.py`.
+- **2026-12-23 · Boceto (B-2019, B-2020, P-588, P-589 Parcial).** «Muy chica»; tarjeta de texto en ventana chica; gris en 3D; botón «Limpiar geometría». `test_boceto_cola_22b.py`.
+- **2026-12-23 · TANDA-21, cierre.** Suite 1395 archivos, 19849 tests: 19547 pasan, 301 saltados, 1 rojo (el de REF-1B). Con REF-1B: 106 archivos, 2112 pasan, 6 saltados, 0 rojos. 215 diseños guardados: mismos cuerpos.
+- **2026-12-23 · REF-1B.** REF-1 aceptaba otro tipo de cara o arista por vecindad (rompía solidos_crear); ahora manda el tipo de la firma. `test_ref1_referencias.py`.
+- **2026-12-23 · Boceto (B-2000, 2001, 2004, 2021).** Elegir en un submenú cierra todo el menú; la paleta no tapa la tarjeta; «perfiles CAD» nunca queda prendido sin casilla. `test_boceto_rep_pantalla.py` (`b2000_`, `b2001_`, `b2004_`).
+- **2026-12-23 · B-2027.** Con una tarjeta de boceto armada, el clic derecho abre el menú con Aceptar/Cancelar en vez de cancelar. `test_boceto_rep_pantalla.py` (`b2027_`).
+- **2026-12-23 · SOLIDO-31 (B-2013).** Esquinas emparejadas sin la inclinación; red contra pieza retorcida. `test_solido31_linea_central_con_esquinas.py`.
+- **2026-12-23 · TANDA-21.** SOLIDO-29/30, B-2002/1996/1997, VENT-27, ORG-11 y REF-1. Cerradas B-1957, 1963, 1972, 1996, 1997, 2000-2002, 2004, 2013, 2027; B-2022 Parcial. Altas B-2019, 2020, 2024-2026, 2028-2033, P-588 a 592.
+- **2026-12-23 · REF-1 (B-2022, Parcial).** Referencias con «entorno» topológico: sonda 1404/1404; las viejas igual, con aviso tras editar. `test_ref1_referencias.py`, `test_vel28_referencias_viejas.py`.
+- **2026-12-23 · SOLIDO-29/30.** Solevación vieja: avisos y aviso al editar; línea central en S que abre el tubo da error. B-1957 y B-1963. `test_solido29_*`, `test_solido30_*`.
+- **2026-12-23 · Boceto (B-2002, 1996, 1997).** En Boceto 3D manda la cinta; referencia citada se rechaza en la caja; cotas con parámetro al día. `test_boceto_rep_pantalla.py` (`b2002_`, `b1996`, `b1997`).
+- **2026-12-23 · VENT-27 (B-1972) y ORG-11.** La cinta esconde siempre los mismos botones. `turno.py`: un pedido de 1 lugar no traba a los de 6. `test_b1972_cinta_desempate_fijo.py`, `test_turno.py`.
+- **2026-12-23 · TANDA-20, cierre.** Suite 1389 archivos, 19671 tests: 19369 pasan, 301 saltados, 1 rojo intermitente también en main (`test_ren04`, B-2023). Windows: 1556 OK. Altas además B-2013 a B-2018 (Auditor) y B-2022.
+- **2026-12-23 · TANDA-20.** VEL-24/25/27/28, SOLIDO-27/28, VENT-22/23/25/26, B-1530B y B-1998. Cerradas B-759, 915, 1386, 1390, 1582, 1583, 1955, 1961, 1998; B-1685 y 1810 en B-1697. VEL-26 afuera. Altas B-2000 a B-2012.
+- **2026-12-23 · TANDA-20, controles.** 76 recetas viejas de Solevación: salida igual a la de la tanda 19. Test de VENT-24 sin dormir entre tarjetas: ~la mitad del tiempo (Linux).
+- **2026-12-23 · VEL-25/28 (B-1045, Parcial).** Windows, paleta con caché: cuerpo listo 10,4 → 6,9 s y `datos_cuerpo` 41 → 1. VEL-28: Extruir › Unir con tapa de 873 caras 8,5 → 1,8 s (Oracle). `test_vel25_*`, `test_vel28_*`.
+- **2026-12-23 · SOLIDO-27/28.** B-1961 (perfiles que giran más de 90°) y B-1955 (Tangente/Suave a cilindro coaxial exactas). `test_solido27_*`, `test_solido28_*`.
+- **2026-12-23 · B-1530B (Parcial) y B-1998.** Copia del desfase leída de su madre: 2–23 s → 30–120 ms (150 puntos); textos de cota vecinos sin pisarse. `test_b1530_*`, `test_boceto_rep_pantalla.py`.
+- **2026-12-23 · VENT-22/23/25/26, VEL-27.** 13 tarjetas con 5 campos; Navegador según la letra; referencias del Agujero; aviso de previa comprobado; isocurvas en toros 236 → 138 ms (B-515, Parcial).
+- **2026-12-23 · TANDA-19, suite.** 1380 archivos, 3 rojos propios corregidos: mensaje de Vaciado de malla, firma de B-802 en la caza y test de Revolución (Dirección plegada). VENT-24 mezclada; SOLIDO-27/28 van a la tanda 20.
+- **2026-12-23 · TANDA-19.** SOLIDO-21/22/24–26, VEL-16–23, VENT-16–21, B-1662–1664 y B-1981; VEL-24 fuera (Windows: no mejora). Cerradas B-802, 971, 1336, 1662–1664, 1695, 1910, 1923, 1960, 1962, 1965, 1981, 1984, 1985, 1387. Altas B-1991–1999.
+- **2026-12-23 · TANDA-19, controles.** 76 recetas viejas de Solevación contra main: tri→hexágono con riel daba error (corregido, `test_solido23`). «Sin clase» de Rosca plegada no abría «Más opciones» (corregido, `test_b1385`).
+- **2026-12-23 · SOLIDO-21/22/24.** B-1965 y B-1984 cerradas; B-1956, B-1966, B-1967 Parcial (`test_b1965_solevacion_rieles.py`, `test_solido24_*`).
+- **2026-12-23 · SOLIDO-25/26.** B-1960 cerrada; B-1958 y B-1959 Parcial (`test_solido25_*`, `test_solido26_*`).
+- **2026-12-23 · VEL-16/20 (B-515, Parcial).** Análisis en otro hilo; Windows: elegir 64–90 ms, curvatura 247–326, radio 210–214, isocurvas 350–391 ms.
+- **2026-12-23 · VEL-17/18/19.** B-802 cerrada. Windows: B-1610 679–728 → 163–181 ms (primer Deshacer 562); B-594 gatoRL 17,1 → 5,2 s. Ambas Parcial.
+- **2026-12-23 · VEL-21/22/23.** B-1045 Parcial (VEL-21 no mejora la paleta); editar ~820 → 40–86 ms y B-475 177 → 32 ms (Oracle).
+- **2026-12-23 · VENT-16–21.** B-971, 1336, 1387, 1695, 1910, 1923 cerradas; B-773, 1385, 1388 Parcial. Windows sin ver.
+- **2026-12-23 · Boceto B-1662–1664 y B-1981 cerradas (`test_boceto_rep_pantalla.**py`, `test_b1981_*`).
 - **2026-12-23 · TANDA-18.** SOLIDO-18 a 20 y 23, VENT-8 a 15, B-1530 y B-1745 sin conflictos. Cerradas B-411, B-608, B-920, B-955, B-964/965, B-1235, B-1297, B-1689, B-1745, B-1912, B-1950 a B-1954; altas B-1982 a B-1990. `medir_unir.py`: perfil con su boceto.
 - **2026-12-23 · SOLIDO-18/B-1204 (Parcial).** Volumen informado de solevaciones de muchos tramos = malla fina (`_ERROR_SIN_PARTIR`); `volumen_exacto` queda sin partir. `test_solevacion_lisa.py`.
 - **2026-12-23 · SOLIDO-19 y 20.** Solevación: agujeros siempre, también con riel, línea central o punta (`test_b1950_solevacion_agujeros.py`); la línea central se recorta a los perfiles (`test_b1954_solevacion_linea_central_larga.py`).
@@ -3105,6 +3147,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-23] Al cambiar cómo se arma una forma, corré recetas viejas en main y en la rama: sacar el camino de reserva dejó triángulo→hexágono con riel sin cuerpo. · Evidencia: `test_solido23` › `test_receta_vieja_con_un_riel_…`.
 - [2026-12-22] `img.constBits()` no retiene la `QImage`: guardarla en una variable antes de `np.frombuffer`, nunca sobre un temporal. · Evidencia: `tests/test_b1932_icono_imagen_viva.py`.
 - [2026-12-22] En `ui/`, un hilo que capture la ventana, el documento o un panel se arma con `basura.hilo`, no con `threading.Thread`; incluye callbacks entregados a hilos de otros módulos. · Evidencia: `tests/test_b1591_hilos_sin_widget.py`.
 - [2026-12-22] El teselador de OpenCascade desempata diagonales y orden según el ruido de las coordenadas: nada aleatorio puede depender del índice de un triángulo sin fijarlo antes. · Evidencia: `test_celosias.py::test_b1803_*`.

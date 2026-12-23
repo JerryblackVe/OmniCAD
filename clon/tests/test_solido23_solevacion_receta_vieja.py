@@ -122,3 +122,21 @@ def test_solido23_editar_en_el_dialogo_pasa_a_las_reglas_de_hoy():
     vieja = OpSolevacion("v", version_solevacion=1)
     nueva = Comando.crear_op(None, OpSolevacion, {}, SimpleNamespace(op=vieja))
     assert nueva.p["version_solevacion"] == 3
+
+
+def test_receta_vieja_con_un_riel_y_perfiles_de_distintas_esquinas_da_cuerpo():
+    """Triángulo a hexágono con un riel: partido por esquinas el kernel no cierra; cae al contorno liso, como antes."""
+    sesion = Sesion()
+    secciones = []
+    for z, lados in ((0, 3), (40, 6)):
+        puntos = [[10 * math.cos(2 * math.pi * i / lados), 10 * math.sin(2 * math.pi * i / lados)] for i in range(lados)]
+        plano = _ok(sesion, "create_construction_plane", plane="XY", offset=z)["plane"]["id"] if z else "XY"
+        secciones.append(_ok(sesion, "sketch_from_spec", plane=plano, entities=[
+            {"type": "line", "start": a, "end": b} for a, b in zip(puntos, puntos[1:] + puntos[:1], strict=True)
+        ])["sketch"]["id"])
+    riel = _ok(sesion, "sketch_from_spec", plane="XZ",
+               entities=[{"type": "spline", "points": [[10, 0], [13, 20], [10, 40]]}])["sketch"]["id"]
+    doc, resultado, _op = _vieja(sesion, "solevacion", {"secciones": [_perfil(sesion, b) for b in secciones],
+                                                        "carriles": [_curva(sesion, riel)]})
+    assert resultado.estado != "error", resultado.mensaje
+    assert _volumen(doc) == pytest.approx(7813, rel=0.01)

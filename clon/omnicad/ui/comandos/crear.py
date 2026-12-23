@@ -72,25 +72,25 @@ class Barrido(Comando):
                 Seleccion("carril", "Carril guía", CURVA, maximo=None, visible_si=carril),
                 Seleccion("superficie_guia", "Superficie guía", {"cara"}, maximo=None, visible_si=superficie),
                 Opciones("extension", "Extensión", {"perpendicular": "Perpendicular a la ruta", "completa": "Extensión completa"},
-                         visible_si=carril),
+                         visible_si=carril, avanzado=True),
                 Expresion("distancia", "Distancia", "1", ESCALAR,
-                          ayuda="Parte de la ruta que recorre el barrido: de 0 a 1."),
+                          ayuda="Parte de la ruta que recorre el barrido: de 0 a 1.", avanzado=True),
                 Expresion("distancia_carril", "Fracción del carril", "1", ESCALAR, ayuda="Fracción del carril guía que se usa, entre 0 y 1.",
-                          visible_si=lambda v: carril(v) and v.get("extension") == "completa"),
+                          visible_si=lambda v: carril(v) and v.get("extension") == "completa", avanzado=True),
                 # P-141: como el diálogo de Fusion (Distance, Taper Angle, Twist Angle), a la vista
-                Expresion("conicidad", "Ángulo de conicidad", "0 deg", ANGULO, visible_si=lambda v: not cuerpo(v)),
-                Expresion("torsion", "Ángulo de torsión", "0 deg", ANGULO, visible_si=lambda v: not cuerpo(v)),
+                Expresion("conicidad", "Ángulo de conicidad", "0 deg", ANGULO, visible_si=lambda v: not cuerpo(v), avanzado=True),
+                Expresion("torsion", "Ángulo de torsión", "0 deg", ANGULO, visible_si=lambda v: not cuerpo(v), avanzado=True),
                 Opciones("orientacion", "Orientación", {"perpendicular": ("Perpendicular", "ori_perpendicular"),
                                                         "paralela": ("Paralelo", "ori_paralela"),
                                                         "alineada": ("Alineada", "ori_alineada")},
-                         visible_si=lambda v: not carril(v) and not superficie(v)),
+                         visible_si=lambda v: not carril(v) and not superficie(v), avanzado=True),
                 Seleccion("eje_alineado", "Eje de alineación", {"eje", "arista_lineal", "plano", "cara_plana"},
                           visible_si=lambda v: v.get("orientacion") == "alineada" and not carril(v) and not superficie(v)),
                 Opciones("escala_carril", "Escala del perfil",
                          {"escalar": "Escalar", "estirar": "Estirar", "ninguna": "Ninguna"},
                          visible_si=carril,
                          ayuda="Escalar: el perfil crece en las dos direcciones con la distancia entre la ruta y el "
-                               "carril. Estirar: solo hacia el carril. Ninguna: el carril solo lo orienta."),
+                               "carril. Estirar: solo hacia el carril. Ninguna: el carril solo lo orienta.", avanzado=True),
                 campo_operacion(), campo_objetivos()]
 
     def construir(self, v, ctx):
@@ -196,8 +196,8 @@ class Solevacion(Comando):
                 ListaSeleccion("carriles", "Raíles", CURVA, minimo=0, visible_si=lambda v: v.get("guia") == "carriles"),
                 ListaSeleccion("linea_central", "Línea central", CURVA, minimo=0, visible_si=lambda v: v.get("guia") == "linea_central"),
                 Casilla("cadena", "Selección de cadena", True, ayuda="Suma a cada arista de un cuerpo o curva de boceto las que le siguen tangentes."),
-                Casilla("cerrada", "Cerrado"),
-                Botones("aristas_tangentes", "Aristas tangentes", {"fusionar": ("Fusionar", "tan_fusionar"), "mantener": ("Mantener", "tan_mantener")}),
+                Casilla("cerrada", "Cerrado", avanzado=True),
+                Botones("aristas_tangentes", "Aristas tangentes", {"fusionar": ("Fusionar", "tan_fusionar"), "mantener": ("Mantener", "tan_mantener")}, avanzado=True),
                 Casilla("reglada", "Tramos rectos", avanzado=True),
                 Texto("medias", "Perfiles intermedios", "", visible_si=lambda v: False,
                       ayuda="Dirección en los perfiles de en medio. Por ejemplo «2:60:1; 3:90:1.5»: el n.º cuenta desde 1 (el primer perfil) y solo vale entre el 2.º y el penúltimo."),
@@ -365,13 +365,13 @@ class _NervioRed(Comando):
                                                             "profundidad": ("Distancia", "ext_distancia")}),
                 Expresion("profundidad", "Distancia", "10 mm",
                           visible_si=lambda v: v.get("extension") == "profundidad"),
-                Alternar("invertir", "Cambiar dirección", "cambiar_direccion"),
-                Expresion("angulo_desmoldeo", "Ángulo de desmoldeo", angulo_desmoldeo_plastico(ctx.estado), ANGULO),
+                Alternar("invertir", "Cambiar dirección", "cambiar_direccion", avanzado=True),
+                Expresion("angulo_desmoldeo", "Ángulo de desmoldeo", angulo_desmoldeo_plastico(ctx.estado), ANGULO, avanzado=True),
                 Seleccion("direccion_desmoldeo", "Dirección de extracción", {"plano", "cara_plana", "eje", "arista_lineal"},
-                          minimo=0, visible_si=lambda v: nervio),
-                Casilla("invertir_desmoldeo", "Invertir extracción", visible_si=lambda v: nervio),
-                Expresion("radio_empalme", "Radio del empalme", radio_nominal_plastico(ctx.estado)),
-                Casilla("extender", "Alargar curvas", True, visible_si=lambda v: red),
+                          minimo=0, visible_si=lambda v: nervio, avanzado=True),
+                Casilla("invertir_desmoldeo", "Invertir extracción", visible_si=lambda v: nervio, avanzado=True),
+                Expresion("radio_empalme", "Radio del empalme", radio_nominal_plastico(ctx.estado), avanzado=True),
+                Casilla("extender", "Alargar curvas", True, visible_si=lambda v: red, avanzado=True),
                 Seleccion("objetivo", "Cuerpo", {"cuerpo"}, minimo=0, ayuda="Sin selección: el más cercano.")]
 
     def construir(self, v, ctx):
@@ -606,7 +606,7 @@ def _lista_designaciones(v, clave_tipo, automatico):
         d: d.split(" ", 1)[1] if fam in sc.tablas_rosca.FAMILIAS else d for d in des}
 
 
-def _campos_rosca(clave_tipo, familias, visible, defectos, automatico=False, clases=True, grupo=None, seccion=None, tipos=None):
+def _campos_rosca(clave_tipo, familias, visible, defectos, automatico=False, clases=True, grupo=None, seccion=None, tipos=None, clase_avanzada=False):
     """Tipo, Tamaño (uno por familia), Designación (lista viva) y Clase (si la familia tiene). `defectos`: valores
     iniciales (lo recordado); `automatico`: el tamaño puede ser «Automático» (según la cara); `tipos(v)`: lista viva de tipos."""
     sc = _sc()
@@ -622,7 +622,7 @@ def _campos_rosca(clave_tipo, familias, visible, defectos, automatico=False, cla
         tamanos.append(Opciones(f"tam_{fam}", "Tamaño", opciones, defecto=defecto, visible_si=de_fam, grupo=grupo, seccion=seccion))
         if clases and fam in _CLASES:
             clase_por_fam.append(Opciones(f"clase_{fam}", "Clase", _CLASES[fam], defecto=defectos.get(f"clase_{fam}", "auto"),
-                                          grupo=grupo, seccion=seccion, visible_si=lambda v, fam=fam, de_fam=de_fam: de_fam(v) and
+                                          grupo=grupo, seccion=seccion, avanzado=clase_avanzada, visible_si=lambda v, fam=fam, de_fam=de_fam: de_fam(v) and
                                           clases(v) if callable(clases) else de_fam(v)))
     des = OpcionesVivas(f"des_{clave_tipo}", "Designación", lambda v: _lista_designaciones(v, clave_tipo, automatico),
                         defectos.get(f"des_{clave_tipo}") or ("auto" if automatico else ""), visible_si=visible, grupo=grupo,
@@ -1048,15 +1048,15 @@ class Rosca(Comando):
         recuerdo = dict(Rosca._recuerdo)
         return [Seleccion("caras", "Caras", {"cara"}, maximo=None),
                 Casilla("modelada", "Modelado"),
-                Casilla("largo_completo", "Longitud completa", True),
-                Expresion("desfase", "Desfase", "0 mm", visible_si=lambda v: not v.get("largo_completo")),
-                Expresion("longitud", "Longitud", "10 mm", visible_si=lambda v: not v.get("largo_completo")),
-                Personalizado("biblioteca", "Biblioteca", self._fila_biblioteca),
-                *_campos_rosca("tipo_rosca", _familias(), lambda v: True, recuerdo, automatico=True,
+                Casilla("largo_completo", "Longitud completa", True, avanzado=True),
+                Expresion("desfase", "Desfase", "0 mm", visible_si=lambda v: not v.get("largo_completo"), avanzado=True),
+                Expresion("longitud", "Longitud", "10 mm", visible_si=lambda v: not v.get("largo_completo"), avanzado=True),
+                Personalizado("biblioteca", "Biblioteca", self._fila_biblioteca, avanzado=True),
+                *_campos_rosca("tipo_rosca", _familias(), lambda v: True, recuerdo, automatico=True, clase_avanzada=True,
                                tipos=lambda v: _tipos_rosca(v, ctx)),
                 Info("info_rosca", "Detalle de rosca", self._info, compacta=True),
-                Opciones("mano", "Dirección", {"derecha": "Mano derecha", "izquierda": "Mano izquierda"}),
-                Casilla("recordar", "Recordar tamaño", bool(recuerdo)),
+                Opciones("mano", "Dirección", {"derecha": "Mano derecha", "izquierda": "Mano izquierda"}, avanzado=True),
+                Casilla("recordar", "Recordar tamaño", bool(recuerdo), avanzado=True),
                 Casilla("invertir", "Invertir", avanzado=True),
                 *_campo_holgura(ctx, modelada)]
 
@@ -1138,19 +1138,19 @@ class Bobina(Comando):
                 Seleccion("centro", "Centro", {"punto", "vertice"}, minimo=0, visible_si=lambda v: bool(v.get("centro")),
                           ayuda="Un paso viejo con su centro en un punto."),
                 Opciones("tipo", "Tipo", {"rev_altura": "Revolución y altura", "rev_paso": "Revolución y paso",
-                                          "altura_paso": "Altura y paso", "espiral": "Espiral"}),
-                Alternar("horario", "Giro", "cambiar_direccion", ayuda="Cambia el sentido de giro: horario o antihorario."),
+                                          "altura_paso": "Altura y paso", "espiral": "Espiral"}, avanzado=True),
+                Alternar("horario", "Giro", "cambiar_direccion", ayuda="Cambia el sentido de giro: horario o antihorario.", avanzado=True),
                 Expresion("diametro", "Diámetro", "20 mm"),
                 Expresion("revoluciones", "Revoluciones", "5", ESCALAR, visible_si=t("rev_altura", "rev_paso", "espiral")),
                 Expresion("altura", "Altura", "30 mm", visible_si=t("rev_altura", "altura_paso")),
                 Expresion("paso", "Paso", "6 mm", visible_si=t("rev_paso", "altura_paso", "espiral")),
-                Expresion("angulo", "Ángulo", "0 deg", ANGULO, visible_si=lambda v: v.get("tipo") != "espiral"),
-                Opciones("seccion", "Sección", SECCIONES_BOBINA),
+                Expresion("angulo", "Ángulo", "0 deg", ANGULO, visible_si=lambda v: v.get("tipo") != "espiral", avanzado=True),
+                Opciones("seccion", "Sección", SECCIONES_BOBINA, avanzado=True),
                 Opciones("posicion", "Posición de sección", {"sobre": ("En el centro", "pos_centro"),
                                                              "dentro": ("Interior", "pos_interior"),
-                                                             "fuera": ("Exterior", "pos_exterior")}),
+                                                             "fuera": ("Exterior", "pos_exterior")}, avanzado=True),
                 Expresion("tamano", "Tamaño de sección", "3 mm"),
-                campo_operacion(), campo_objetivos(),
+                campo_operacion(avanzado=True), campo_objetivos(),
                 Casilla("girar", "Rotar 90° en Y local", ayuda="Rota la bobina 90° alrededor de su eje Y local.", avanzado=True)]
 
     @staticmethod
@@ -1193,7 +1193,7 @@ class Tuberia(Comando):
     CLASE_OP = OpTuberia
 
     def campos(self, ctx):
-        return [Seleccion("ruta", "Ruta", CURVA, maximo=None), Casilla("cadena", "Selección de cadena", True),
+        return [Seleccion("ruta", "Ruta", CURVA, maximo=None), Casilla("cadena", "Selección de cadena", True, avanzado=True),
                 Opciones("seccion", "Sección", {"circular": ("Circular", "sec_circular"), "cuadrada": ("Cuadrado", "sec_cuadrada"),
                                                 "triangular": ("Triangular", "sec_tri_externa")}),
                 Expresion("tamano", "Tamaño de la sección", "5 mm"),
@@ -1453,6 +1453,11 @@ def _info_puntos(v, ctx):
             "Un boceto entero aporta solo sus puntos sueltos, no los extremos de sus curvas.")
 
 
+# B-1386 (UX-5): segundo sentido, simetría y lo que casi no se cambia van en «Más opciones»
+_PATRON_PLEGADOS = ("distribucion", "simetrico", "dir2", "n2", "plano_dir2", "info_dir2", "d2", "simetrico2", "r_simetrico",
+                    "orientacion")
+
+
 def campos_patron(pre="", forma=None):
     """Campos de cada tipo de patrón (rectangular, circular, en trayectoria y en puntos) con las claves prefijadas con
     `pre`; `forma(v)` dice qué tipo está activo. Los usan el diálogo del Patrón y cada transformación de la
@@ -1468,7 +1473,7 @@ def campos_patron(pre="", forma=None):
     modo = lambda *ms: (lambda v: v.get(k("modo"), "completo") in ms)          # noqa: E731
     dist = lambda v: v.get(k("distribucion"), "extension")                      # noqa: E731
     total = lambda v: "Extensión total" if dist(v) == "extension" else "Separación entre instancias"   # noqa: E731
-    return [
+    campos = [
         Opciones(k("distribucion"), "Distribución", {"extension": "Extensión", "espaciado": "Espaciado"},
                  visible_si=en("rectangular", "ruta"),
                  ayuda="Extensión: la distancia es el largo total de la primera a la última copia. Espaciado: es la "
@@ -1532,6 +1537,10 @@ def campos_patron(pre="", forma=None):
                     "trayectoria: el paso (negativo = el otro lado). En puntos: el n.º del punto (1 = el primero). "
                     "Cada número sigue a SU copia aunque cambies las cantidades."),
     ]
+    plegados = {k(c) for c in _PATRON_PLEGADOS}
+    for c in campos:
+        c.avanzado = c.avanzado or c.clave in plegados
+    return campos
 
 
 def params_patron(v, forma, pre="", estricto=True):
@@ -1607,12 +1616,12 @@ class _Patron(Comando):
     COPIAS_EN_PREVIA = True        # B-1257: las cajas de valor esquivan la pieza, sus copias y su dibujo de previa
 
     def campos(self, ctx):
-        return ([Opciones("forma", "Tipo de patrón", FORMAS_PATRON, self.FORMA)]
+        return ([Opciones("forma", "Tipo de patrón", FORMAS_PATRON, self.FORMA, avanzado=True)]
                 + campos_objeto()
                 + campos_patron("")
                 + [Casilla("ver_casillas", "Elegir copias a suprimir en la vista", avanzado=True,
                            ayuda="Dibuja una casilla sobre cada copia: tocala para suprimirla o restaurarla."),
-                   Casilla("combinar", "Unir al original", visible_si=_de_cuerpos),
+                   Casilla("combinar", "Unir al original", visible_si=_de_cuerpos, avanzado=True),
                    Casilla("ligeras", "Copias ligeras (comparten la geometría)", avanzado=True,
                            visible_si=lambda v: _de_cuerpos(v) and not v.get("combinar"),
                            ayuda="Cada copia es la MISMA geometría con otra ubicación: pesa casi nada en memoria "
@@ -1895,7 +1904,7 @@ class Saliente(Comando):
                 Expresion("diametro_exterior", "Diámetro exterior", "8 mm"),
                 Expresion("diametro_agujero", "Diámetro del agujero", "3 mm"),
                 Expresion("altura", "Altura (vacío = auto)", "", ayuda="Vacío: hasta el cuerpo."),
-                Expresion("angulo_desmoldeo", "Ángulo de desmoldeo", "0 deg", ANGULO), Casilla("invertir", "Invertir")]
+                Expresion("angulo_desmoldeo", "Ángulo de desmoldeo", "0 deg", ANGULO, avanzado=True), Casilla("invertir", "Invertir")]
 
     def construir(self, v, ctx):
         exigir(v, "posiciones", "Seleccioná los puntos.")
@@ -1925,8 +1934,8 @@ class Labio(Comando):
                           visible_si=lambda v: v.get("tipo") == "labio y acanalado",
                           ayuda="El cuerpo que recibe la ranura del labio; tiene que tocar al del labio."),
                 Expresion("ancho", "Ancho", "1 mm"), Expresion("alto", "Alto", "1.5 mm"),
-                Expresion("holgura", "Holgura", "0.1 mm", visible_si=lambda v: v.get("tipo") != "labio"),
-                Casilla("invertir", "Invertir"),
+                Expresion("holgura", "Holgura", "0.1 mm", visible_si=lambda v: v.get("tipo") != "labio", avanzado=True),
+                Casilla("invertir", "Invertir", avanzado=True),
                 Seleccion("direccion", "Dirección de tirado", {"plano", "cara_plana", "eje", "arista_lineal"}, minimo=0)]
 
     def construir(self, v, ctx):
@@ -1955,10 +1964,10 @@ class PlacaHolguras(Comando):
     def campos(self, ctx):
         return [Expresion("diametro", "Diámetro del perno", "5 mm"),
                 Expresion("holgura_inicial", "Primera holgura", "0.1 mm"),
-                Expresion("paso", "Salto entre agujeros", "0.1 mm"),
+                Expresion("paso", "Salto entre agujeros", "0.1 mm", avanzado=True),
                 Entero("cantidad", "Agujeros", 5, 1, 20),
-                Expresion("espesor", "Espesor", "3 mm"),
-                Casilla("etiquetas", "Grabar el valor", True),
+                Expresion("espesor", "Espesor", "3 mm", avanzado=True),
+                Casilla("etiquetas", "Grabar el valor", True, avanzado=True),
                 OpcionesVivas("elegido", "Encaja mejor", lambda v: self._agujeros(v, ctx)),
                 Personalizado("usar", "", self._boton_usar, ancho_completo=True)]
 

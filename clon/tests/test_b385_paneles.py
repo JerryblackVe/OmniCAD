@@ -125,6 +125,8 @@ def test_barrido_con_carril_extension_y_fraccion_reabren(ventana, extension, fra
     p = v.ejecutar_comando(Barrido())
     _elegir_opcion(p, "tipo", "ruta_carril")
     assert "extension" in p.widgets, "Falta Extensión en el barrido con rail"
+    p.seccion.boton.setChecked(True)                           # B-1385: la extensión va en «Más opciones»
+    QTest.qWait(50)
     w = p.widgets["extension"]
     assert w.isVisible() and w.currentData() == "perpendicular"
     assert [w.itemText(i) for i in range(w.count())] == ["Perpendicular a la ruta", "Extensión completa"]
@@ -175,6 +177,8 @@ def test_solevacion_punto_tangente_crea_cupula_y_reabre(ventana):
 def test_nervio_radio_empalme_e_invertir_extraccion_reabren(ventana):
     s, v = ventana
     p = v.ejecutar_comando(Nervio())
+    p.seccion.boton.setChecked(True)                           # B-1385: radio y extracción van en «Más opciones»
+    QTest.qWait(50)
     assert p.widgets["radio_empalme"].isVisible(), "Falta Radio del empalme en Nervio"
     assert "invertir_desmoldeo" in p.widgets and p.widgets["invertir_desmoldeo"].isVisible()
     _tocar(p, s, "curvas", _curva(s, "Nervio"))
@@ -184,6 +188,8 @@ def test_nervio_radio_empalme_e_invertir_extraccion_reabren(ventana):
     assert sin_empalme == pytest.approx(26700, rel=1e-6)
     v.editar_operacion(op.id)
     q = v.panel
+    q.seccion.boton.setChecked(True)
+    QTest.qWait(50)
     _teclear(q, "radio_empalme", "1 mm")
     QTest.mouseClick(q.widgets["invertir_desmoldeo"], Qt.LeftButton, pos=QPoint(8, 7))
     assert q.valores["invertir_desmoldeo"] is True
@@ -194,7 +200,10 @@ def test_nervio_radio_empalme_e_invertir_extraccion_reabren(ventana):
     v.editar_operacion(op.id)
     q = v.panel
     assert q.valores["radio_empalme"] == "1 mm" and q.widgets["invertir_desmoldeo"].isChecked()
+    assert q.seccion.abierta, "editar un paso con una opción plegada en uso tiene que mostrarla"
     q.cancelar()
     p = v.ejecutar_comando(Red())
+    p.seccion.boton.setChecked(True)
+    QTest.qWait(50)
     assert p.widgets["radio_empalme"].isVisible()
     assert not p.widgets["invertir_desmoldeo"].isVisible()

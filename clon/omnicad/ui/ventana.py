@@ -958,6 +958,7 @@ class VentanaPrincipal(QMainWindow):
             finally:
                 self.setUpdatesEnabled(True)
             if hasattr(self, "area"):                      # ya hay ventana armada: repintar lo que pinta a mano
+                self.navegador.ajustar_ancho()
                 for v in self.area.visores:
                     v.refrescar_apariencia()
                 for arbol in self.findChildren(QTreeWidget):
@@ -1669,6 +1670,7 @@ class VentanaPrincipal(QMainWindow):
 
     def _mostrar_documento(self, doc, pestana=None):
         """Pone `doc` a la vista. Con `pestana` vuelve a su cámara y a lo que tenía elegido (sin recalcular nada)."""
+        self.visor.guardadas = {}                        # VEL-22: las del documento anterior no se arrastran
         if self.doc is not None and self._actualizar in self.doc._oyentes:
             self.doc.desuscribir(self._actualizar)       # queda abierto en su pestaña: sus cambios no repintan este
         if self.dlg_parametros is not None:
@@ -2461,7 +2463,7 @@ class VentanaPrincipal(QMainWindow):
             self.ejecutar_comando(clase(), valores={"archivo": ruta})
 
     def guardar_boceto_dxf(self, op_id):
-        from ..io_archivos.boceto_archivos import primitivas_dxf_de_boceto
+        from ..io_archivos.boceto_archivos import aviso_polilineas, primitivas_dxf_de_boceto
         from ..io_archivos.dxf import ErrorDXF, escribir_dxf
         br = self.doc.estado_final.bocetos.get(op_id)
         if br is None:
@@ -2470,9 +2472,11 @@ class VentanaPrincipal(QMainWindow):
         if not ruta:
             return
         try:
-            escribir_dxf(ruta, primitivas_dxf_de_boceto(br.boceto, incluir_construccion=True),
-                         capas={"CONSTRUCCION": {"color": 30, "tipo": "trazos"}})
+            prims = primitivas_dxf_de_boceto(br.boceto, incluir_construccion=True)
+            escribir_dxf(ruta, prims, capas={"CONSTRUCCION": {"color": 30, "tipo": "trazos"}})
             self.mensaje(f"Boceto guardado en {ruta}", 5000)
+            if aviso := aviso_polilineas(prims):
+                self.aviso_flotante(aviso)
         except (ErrorDXF, OSError) as e:
             QMessageBox.critical(self, "No se pudo guardar", str(e))
 
@@ -2491,20 +2495,6 @@ class VentanaPrincipal(QMainWindow):
             self.mensaje(f"Boceto guardado en {ruta}", 5000)
         except (ErrorSVG, OSError) as e:
             QMessageBox.critical(self, "No se pudo guardar", str(e))
-
-    def limpiar_boceto(self, op_id):
-        """Quita curvas repetidas, cierra huecos de 0,01 mm y junta líneas alineadas (lo típico de un DXF/SVG)."""
-        op = next((o for o in self.doc.operaciones if o.id == op_id), None)
-        if op is None or not hasattr(op, "boceto"):
-            return
-        nueva = op.copia()
-        hecho = nueva.boceto.limpiar(0.01)
-        if not any(hecho.values()):
-            self.mensaje(f"{op.nombre}: no había nada para limpiar.", 5000)
-            return
-        texto = (f"{op.nombre}: {hecho['duplicadas']} repetidas borradas, {hecho['huecos']} huecos cerrados, "
-                 f"{hecho['colineales']} líneas unidas.")
-        self._cambio_aparte(lambda: (self._reemplazar(nueva), self.mensaje(texto, 8000)))     # B-892
 
     def insertar_diseno(self):
         from ..timeline.ops_ensamblar import OpInsertarDiseno
@@ -2612,11 +2602,16 @@ class VentanaPrincipal(QMainWindow):
         self.visor.set_modo(None if self.visor.modo == modo else modo)
         self.visor.setFocus()
 
+    def mallas_visor(self):
+        """{id de cuerpo: triángulos que el visor ya tiene, se vea o no}: con ellos `hit_desde_ref` no vuelve a mallar
+        (B-883, B-515, VEL-22)."""
+        cache = self.visor._cache
+        return {cid: cache[id(c.forma)][1] for cid, c in self._estado_visible().cuerpos.items() if id(c.forma) in cache}
+
     def _hits_cuerpos(self, ids, estado=None):
         from .comando import hit_desde_ref
         estado = self._estado_visible() if estado is None else estado
-        # B-883: el visor ya tiene la malla de cada cuerpo; teselarlos de nuevo para resaltarlos trababa la ventana
-        mallas = {m["id"]: m["v"] for m in self.visor._mallas}
+        mallas = self.mallas_visor()
         return [hit_desde_ref({"tipo": "cuerpo", "cuerpo": c}, estado, mallas) for c in ids]
 
     def _subformas_en_region(self, tipos, poligono, cruce, estado):
@@ -2955,7 +2950,7 @@ class VentanaPrincipal(QMainWindow):
             refs = [r for r in actuales if r not in refs]
         from .comando import hit_desde_ref
         estado = self._estado_visible()
-        mallas = {m["id"]: m["v"] for m in self.visor._mallas}      # B-883: sin volver a teselar los cuerpos
+        mallas = self.mallas_visor()
         self._seleccionar([hit_desde_ref(r, estado, mallas) for r in refs])
 
     def capturar_visor(self, ancho=None, alto=None):
@@ -3375,8 +3370,6 @@ class VentanaPrincipal(QMainWindow):
             self.guardar_boceto_dxf(clave)
         elif accion == "boceto_svg":
             self.guardar_boceto_svg(clave)
-        elif accion == "boceto_limpiar":
-            self.limpiar_boceto(clave)
         elif accion == "animar_union":
             self.animar_union(clave)
         elif accion == "accionar_union":
@@ -3557,7 +3550,7 @@ class VentanaPrincipal(QMainWindow):
         else:
             return False
         assert isinstance(self.panel.activa, Seleccion)
-        self.panel._elegida(hit_desde_ref(ref, estado))
+        self.panel._elegida(hit_desde_ref(ref, estado, self.mallas_visor()))
         return True
 
     def _modo_contactos(self, modo):
@@ -3899,7 +3892,9 @@ class VentanaPrincipal(QMainWindow):
         self.area.set_vistas_multiples(False)
         if op is not None:                     # al editar se ve el modelo como estaba antes de ese paso
             self._estado_previa = ctx.estado
+            antes = dict(self.visor._cache)
             self._refrescar_visibilidad()
+            self.visor.guardadas = {**antes, **self.visor._cache}   # VEL-22: cerrar y reabrir no vuelve a mallar
         panel = PanelComando(comando, ctx, self.visor, valores, self.area)
         panel.confirmar = lambda nueva: self._comando_aceptado(nueva, op is not None, panel._previa_aparte)
         panel.previa.connect(self._previa_comando)
@@ -4168,12 +4163,14 @@ class VentanaPrincipal(QMainWindow):
         self._actualizar_deshacer()
         self._actualizar_sugerencias()
         op = datos.get("op")
+        pasos = datos.get("pasos_texto", [])   # B-1664: lo que cambiar el contenido de un texto ya dejó en Deshacer
         if op is None and not boceto.puntos and not any(boceto.geo3d.values()):
             self.mensaje("El boceto quedó vacío: no se agregó al timeline.")
             self._refrescar_visibilidad()
             return
-        if (op is not None and not any(c.tipo == "texto" for c in boceto.curvas.values())
+        if (op is not None
                 and _casi_igual(OpBoceto(op.id, op.nombre, op.suprimida, boceto=boceto, **op.p).a_dict(), op.a_dict())):
+            self.doc.agrupar_deshacer(0, pasos)
             self._refrescar_visibilidad()   # REN-10: sin cambios no se recalcula el timeline (GRANDE: 1256 ms en frío)
             return
         textos = [c for c in boceto.curvas.values() if c.tipo == "texto" and c.parametro_texto is None
@@ -4208,11 +4205,16 @@ class VentanaPrincipal(QMainWindow):
                 if op is not None:
                     soltar_parametros_texto(self.doc, antes, boceto)
 
+        con_parametros = bool(textos or sueltos or renombra)
+
+        def guardar(hacer=en_un_paso if con_parametros else cambiar):
+            hacer()
+            self.doc.agrupar_deshacer(0, [*pasos, *self.doc._deshacer[-1:]])   # B-1664: texto y boceto, un solo paso
+
         cambio = []
         self.doc.suscribir(oyente := lambda: cambio.append(True))
         try:
-            con_parametros = bool(textos or sueltos or renombra)
-            self._guardar_o_volver(en_un_paso if con_parametros else cambiar, volver, motivo, reintentar=con_parametros)
+            self._guardar_o_volver(guardar, volver, motivo, reintentar=con_parametros)
         finally:
             self.doc.desuscribir(oyente)
         if not cambio:          # P-124: si el documento avisó, `_actualizar` ya redibujó con el estado nuevo
@@ -4241,6 +4243,7 @@ class VentanaPrincipal(QMainWindow):
     def _avisar_rechazo(self, motivo):
         """H1: por qué no se guardó el boceto, en un renglón; entero en «Más información»."""
         self.modo_boceto.rechazo = motivo
+        self.modo_boceto.lienzo.marcar_rechazadas(motivo)      # B-1663: en rojo la cota que cita
         corto = motivo if len(motivo) <= 60 else motivo[:59].rstrip() + "…"
         self.aviso_flotante(corto, "error", f"{motivo}\n\nEl boceto sigue abierto, con todo como estaba.")
 

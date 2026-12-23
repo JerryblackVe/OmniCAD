@@ -53,7 +53,10 @@ def _marca(b, c, desfase, centroide):
         pts = [(o[0] + r * math.cos(t0 + (t1 - t0) * i / pasos), o[1] + r * math.sin(t0 + (t1 - t0) * i / pasos))
                for i in range(pasos + 1)]
         tm = (t0 + t1) / 2
-        return list(zip(pts, pts[1:], strict=False)), (o[0] + r * math.cos(tm), o[1] + r * math.sin(tm))
+        segmentos = list(zip(pts, pts[1:], strict=False))
+        if (te := b.rayo_angulo(c, o, t0, t1)) is not None:                  # B-2025: el eje, corrido hasta el arco
+            segmentos.append((o, (o[0] + r * math.cos(te), o[1] + r * math.sin(te))))
+        return segmentos, (o[0] + r * math.cos(tm), o[1] + r * math.sin(tm))
     seg = b.segmento_cota(c)
     if seg is None:
         return None

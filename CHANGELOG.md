@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Limpiar geometría:** botón en Boceto › MODIFICAR: borra curvas repetidas, cierra huecos de hasta 0,01 mm y une líneas alineadas; un Ctrl+Z lo deshace. Además ya no deforma curvas hechas de muchos tramos y respeta la tolerancia pedida. Las líneas centrales y de construcción ya no borran ni se funden con las normales, tampoco al limpiar desde un agente (antes por ahí borraba de más).
 - **Guardar un componente como malla:** clic derecho en un componente › Guardar como malla guarda solo sus cuerpos.
 - **Extruir superficie › A objeto:** ahora se elige «Solo la cara», «Extender caras» (el plano de la cara) o «Encadenar caras» (la cara y las que la rodean), como en Fusion.
 - **Plugins › leer una cara libre y cortar con muchas piezas a la vez:** una herramienta hecha con plugin puede preguntarle a cualquier cara (también curva o libre) el punto más cercano, hacia dónde mira y si cae dentro de ella, y juntar muchas piezas para cortar o unir con UNA sola operación.
@@ -153,13 +154,22 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
 
 ### Cambiado
+- **Boceto 3D:** las herramientas que ahí no existen se ven en gris con su motivo.
+- **Unir en piezas reabiertas:** con el proyecto ya abierto antes, una pieza con mucho texto queda lista en 6,9 s en vez de 12,2 al Unir, y la ventana no se traba (Windows).
+- **Extruir › Unir sobre piezas con tapas curvas:** en una pieza de prueba con una tapa de 873 caras baja de 8,5 a 1,8 s (Linux).
+- **Análisis de Inspeccionar:** en piezas con muchas caras la ventana ya no se traba al abrirlos; se ve «Calculando…» y se pinta solo. En una placa con muchos agujeros, abrir curvatura o radio mínimo baja de unos 1,6 s a 0,2–0,3 s, isocurvas de 0,8 a 0,4 s, y elegir el cuerpo tarda menos de 0,1 s (Windows). Las isocurvas en piezas con muchos bordes redondeados aparecen en la mitad del tiempo (Linux).
+- **Editar un paso:** abrir la tarjeta de un paso con cuerpos elegidos ya no traba la ventana (de 0,8 a menos de 0,1 s, medido en Linux).
+- **Unir roscas:** unir un tornillo con su tuerca cuando se tocan baja de 17 a 5 s (Windows).
+- **Caras con muchos agujeros:** en una pieza de prueba de 484 agujeros, Aceptar un Unir baja de 4,5 a 2,0 s y abrirla de 8,5 a 3,3 s (Linux).
+- **Empalme en muchas aristas:** redondear todas las aristas de una caja tarda mucho menos en revisarse (de 0,18 a 0,03 s, Linux).
+- **Tarjetas con lo principal a la vista:** las de Sólido › Crear, Superficie, Desmoldeo, Insertar, Medir, Reconocer funciones y otras dejan lo secundario en «Más opciones»; no se quitó ninguna opción. También las de Patrones, Alinear, Malla y Ensamblar.
 - **Aspecto:** el relieve y el corte de imagen se ven en gris porque todavía no se dibujan.
 - **Boceto, medidas:** Enter con la caja de medida vacía usa la medida de donde está el mouse.
 - **Bocetos grandes:** con 400 curvas, arrastrar y mover la vista van bastante más fluidos.
 - **Boceto, tarjetas:** muestran lo principal y el resto en «Más opciones». Mover/copiar tiene flechas en el centro de lo elegido para arrastrarlo sin fijar un punto base.
 - **Boceto, contornos nuevos:** si un contorno nuevo no entra en la pieza, avisa en qué paso elegirlo.
-- **Bobina fina más liviana:** la vista de una Bobina de sección chica (Ø20, 2 mm, 5 vueltas) usa 39 000 triángulos en vez de 93 000, con brillos más lisos; con dos en la escena, Deshacer y Rehacer bajan de 2,9 a 0,6 s (Windows).
-- **Bocetos › desfase de una spline larga:** cambiar la cota del desfase de una spline de 150 puntos tarda 1,9 s (antes 5,6 s) y con 400 puntos 9,4 s (antes 20,9 s) (Linux). Y si ninguna cota ni restricción usa la copia, ya no traba la app: 150 puntos 2,4 → 0,02 s y 400 puntos 10,6 → 0,06 s (Linux).
+- **Bobina fina más liviana:** la vista de una Bobina de sección chica (Ø20, 2 mm, 5 vueltas) usa 39 000 triángulos en vez de 93 000, con brillos más lisos; con dos en la escena, Deshacer y Rehacer bajan de 2,9 a 0,6 s y después a unos 0,17 s (Windows; el primer Deshacer 0,56 s). Pasar el mouse por primera vez ya no traba la ventana.
+- **Bocetos › desfase de una spline larga:** cambiar la cota del desfase de una spline de 150 puntos tarda 1,9 s (antes 5,6 s) y con 400 puntos 9,4 s (antes 20,9 s) (Linux). Y si ninguna cota ni restricción usa la copia, ya no traba la app: 150 puntos 2,4 → 0,02 s y 400 puntos 10,6 → 0,06 s (Linux). Con la copia usada por una medida, o arrastrando un punto de la spline, casi no traba: con 150 puntos, de 2–20 s a menos de 0,2 s (Linux).
 - **Repujado:** el panel muestra lo principal (tipo, perfiles, caras, profundidad y envolver) y deja invertir, cadena tangente, desfases y giro en «Más opciones».
 - **Atajos de teclado:** los comandos que se llaman igual (por ejemplo tres «Simetría») ahora muestran dónde viven, como «Simetría (Boceto › Restricciones)», y se pueden buscar por esa área.
 - **Tarjetas de comandos › accesibilidad:** un lector de pantalla ahora dice el nombre de cada campo (Ancho, Largo, Alto…) y el botón «?» de ayuda se alcanza con la tecla Tab, después de Cancelar.
@@ -185,7 +195,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins nativos:** instalar un plugin ya no guarda una segunda copia del paquete en disco (hasta 8 GiB de más); las copias de instalaciones anteriores se borran al abrir OmniCAD.
 - **Un solo motor 3D:** Preferencias ya no tiene la sección «Geometría»; OmniCAD usa solo OpenCascade, y los diseños guardados con el otro motor abren normal.
 - **Plugins:** un archivo que usa un plugin que no tenés activo ahora abre igual y se ve como lo guardaste; ese paso queda congelado y vuelve a calcularse al activar el plugin.
-- **Solevación:** una solevación cerrada (por ejemplo cuatro círculos en anillo) ya no se rechaza por un cruce falso; si el kernel no puede solevar, el aviso dice qué probar; el Ángulo de despegue ya no tiene signo, como en Fusion (−30° da lo mismo que 30°): antes un ángulo negativo iba hacia adentro y los archivos que lo tengan ahora abren con la solevación hacia afuera; su anillo va de 0° a 90°. La vista previa de un codo entre dos planos que se cruzan baja de ~85 a ~47 ms (Windows).
+- **Solevación:** una solevación cerrada (por ejemplo cuatro círculos en anillo) ya no se rechaza por un cruce falso; si el kernel no puede solevar, el aviso dice qué probar; el Ángulo de despegue ya no tiene signo, como en Fusion (−30° da lo mismo que 30°): antes un ángulo negativo iba hacia adentro y los archivos que lo tengan ahora abren con la solevación hacia afuera; su anillo va de 0° a 90°. La vista previa de un codo entre dos planos que se cruzan baja de ~85 a ~47 ms (Windows). Muchos perfiles que van girando más de 90° en total ya dan la pieza; «Tangente» y «Suave» contra un cilindro ya no dejan caras diminutas al unir y la pieza se puede vaciar.
 - **Engrosar superficies:** la solevación de círculo a rectángulo de la prueba baja de 9,9 a 2,6 s (Windows) sin perder la comprobación de cruces.
 - **Navegador y tarjetas:** íconos distintos para sólidos, superficies y mallas; el Navegador indica si la superficie está abierta o cerrada y cuántos triángulos tiene la malla.
 - **Voronoi orgánico:** más rápido, con celdas de tamaños distintos y pared mínima garantizada para imprimir.
@@ -193,6 +203,28 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Vaciado:** ya no dice que salió bien cuando la pieza queda maciza o mala (avisa y la deja como estaba), y un vaciado de malla guardado antes sin hueco vuelve a abrir con aviso.
+- **Mover/copiar de punto a punto:** tocar una cara o una arista toma un punto (vértice, medio, centro o centro de un hueco), que se ve marcado antes del clic.
+- **Boceto, números y figuras:** escribir un número con una figura a medias ya no la cancela, y una medida demasiado chica avisa «Muy chica» en vez de crear una figura de 0 mm.
+- **Boceto, cotas:** la medida de referencia del alto sirve para fijar el ancho del mismo rectángulo, y la cota de ángulo aparece junto a su línea. Lo que cierra un círculo con una medida de referencia avisa en el momento, no al terminar el boceto.
+- **Boceto 3D, ángulos:** al cambiar el ángulo entre dos líneas gira solo la más nueva y ninguna cambia de largo.
+- **Boceto, tarjetas:** la de objetos vectoriales ya no queda en pantalla al terminar ni corta botones con letra grande, y la del texto no tapa el dibujo en ventana chica.
+- **Editar cotas:** un empalme o un agujero hecho después ya no salta a otra arista o cara sin avisar; en diseños guardados antes, el paso avisa si pudo haber tomado otra.
+- **Cotas:** con la vista alejada, los números de dos cotas vecinas ya no se enciman.
+- **Agujero por referencias:** ahora se lee la arista elegida y de qué cuerpo es.
+- **Navegador y objetos vectoriales:** con la letra agrandada el Navegador se ensancha y no corta los nombres; la fila elegida ya no deja un bloque de color suelto y el panel de vectores muestra su ícono.
+- **Restricción de componentes:** los límites vacíos ya no aparecen marcados como error.
+- **Solevación con raíles:** las esquinas y los lados rectos de los perfiles ya no se redondean, y con varios raíles el volumen queda a menos de 1 % de lo esperado en las piezas medidas. El Empalme y el Vaciado vuelven a andar sobre esas piezas.
+- **Solevación cerrada:** el anillo queda liso, sin quiebre en el primer perfil.
+- **Solevación, diseños guardados antes:** los que tienen raíles o son cerrados vuelven a abrir con la misma forma. Uno guardado antes avisa si algo se calcula distinto, y una línea central que rompe la pared de un tubo da error en vez de dejarlo abierto.
+- **Solevación:** una línea central muy curva ya da la pieza; «Aristas tangentes › Fusionar» deja una sola cara en perfiles como la ranura; si los raíles angostan la pieza más que un agujero, o «Tramos rectos» no se puede usar con raíl o línea central, lo avisa. Al reordenar o quitar perfiles, la condición de cada uno se va con él, y los errores dicen qué campo o qué perfil corregir. Un perfil con esquinas sobre una línea así ya no sale retorcido. Con perfiles que giran mucho la pared ya no sale abollada.
+- **Análisis de isocurvas:** una isocurva ya no se dibuja por encima de un agujero chico.
+- **Vaciado de malla:** si el espesor no deja hueco, lo dice y deja la pieza como estaba, en vez de entregar una malla rota.
+- **DXF y SVG:** OmniCAD avisa si una curva cambia al exportar a DXF o si un adjunto no entra entero.
+- **Cinta:** los submenús que andan ya no dicen «No disponible» al pasar el mouse. Y al elegir una herramienta desde un submenú se cierra todo el menú: el primer clic en el dibujo ya dibuja.
+- **Letra grande:** el título de los avisos y las opciones de los desplegables ya no salen cortados.
+- **Cotas:** una cota que termina citándose a sí misma se rechaza al escribirla, con su motivo; si un boceto no se puede terminar, la cota culpable queda en rojo. También se avisa al escribirla si usa otra «solo informa» que mide su misma figura, y las que usan un parámetro salido de otra cota se actualizan al instante.
+- **Texto y Deshacer en bocetos:** un solo Deshacer vuelve el texto anterior, dentro o fuera del boceto, y Deshacer y Rehacer ya no dejan el dibujo corrido unas milésimas.
 - **Bocetos:** terminar un boceto en el que renombraste una cota o cambiaste un texto ya no traba la ventana en proyectos pesados.
 - **Volumen:** las solevaciones de muchos tramos o con condición de borde informan el volumen real.
 - **Solevación, agujeros y línea central:** los agujeros de los perfiles se hacen siempre, también con raíl, línea central o punta, y si un perfil tiene distinta cantidad lo avisa (antes salía macizo o la app se cerraba). Una línea central más larga que los perfiles ya no alarga la pieza, y si no llega hasta ellos lo avisa. Un diseño guardado antes abre con la misma pieza y avisa qué agujeros o línea central no se aplicaron.
@@ -208,11 +240,11 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Computadoras de muchos núcleos:** OmniCAD ya no reparte sus cuentas cortas entre todos los núcleos, que se quedaban esperándose: una de esas cuentas pasa de 3,1 a 0,2 ms (Windows) y el programa reserva menos memoria.
 - **Íconos:** algunos ya no salen más chicos de golpe.
 - **Boceto, valores escritos:** un valor rechazado se marca en rojo, el ángulo escrito queda como cota, la ranura total muestra su largo y lo conserva al cambiar el ancho, sin que la medida quede encima del borde, y Esc corta los arrastres.
-- **Boceto, paleta y tarjetas:** se leen enteras con letra grande, dicen qué choca en un renglón, tienen ayuda «?», palabras simples (también en las cotas, las restricciones automáticas y «Terminar y restringir») y Aceptar a la derecha; «Qué choca» está en el menú de restricciones.
+- **Boceto, paleta y tarjetas:** se leen enteras con letra grande, dicen qué choca en un renglón, tienen ayuda «?», palabras simples (también en las cotas, las restricciones automáticas y «Terminar y restringir») y Aceptar a la derecha; «Qué choca» está en el menú de restricciones. La Paleta de boceto ya no tapa Aceptar ni Cancelar; el clic derecho no descarta lo armado en una tarjeta (abre el menú con «Aceptar» y «Cancelar»); y «Seleccionar perfiles CAD» queda a la vista mientras está activo y se apaga con Esc.
 - **Boceto, cálculo:** empalmar paralelas, limpiar splines, poner tangencias y partir arcos dejan de fallar o de agregar de más, y un archivo dañado avisa las curvas que quitó.
 - **Desfase:** la copia de un objeto movido queda junto al original, y una distancia casi cero se rechaza.
 - **Cerrar una ventana:** en Linux la app ya no puede cerrarse sola poco después de cerrar una ventana.
-- **Boceto 3D:** cambiar de herramienta ya no usa clics viejos, Supr borra lo elegido en un solo paso de deshacer y se puede dibujar junto a las asas.
+- **Boceto 3D:** cambiar de herramienta ya no usa clics viejos, Supr borra lo elegido en un solo paso de deshacer y se puede dibujar junto a las asas. Elegir una herramienta en la cinta o por atajo ya dibuja esa figura, y con Seleccionar o Esc se puede elegir y borrar.
 - **Boceto 3D › Agregar:** hace la figura elegida y el Largo acepta coma, unidades y parámetros.
 - **Arco:** con un barrido escrito de más de 180° ya no queda una cota con otro número.
 - **Importar:** los SVG y DXF grandes entran al boceto en segundos en vez de minutos; 2.000 textos de un DXF, 1,8 → 0,3 s. Los contornos casi cerrados cierran y las curvas abiertas salen abiertas.
@@ -237,7 +269,6 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cajas de medida:** ya no traban la herramienta ni pierden lo escrito al hacer clic afuera.
 - **Teclas al arrastrar:** Supr y Ctrl+Z ya no dan error ni deshacen de más.
 - **Qué choca (F5):** funciona también con la herramienta Cota.
-- **Limpiar geometría:** ya no deforma curvas hechas de muchos tramos; respeta la tolerancia pedida.
 - **Desfase:** si no entra, lo dice y no deja restos.
 - **Empalme y chaflán:** una cota de largo ya no pasa a medir otra cosa, y un radio muy grande ya no da vuelta la línea.
 - **Espejar:** el desfase de una spline queda del lado correcto.
@@ -248,7 +279,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Fijar:** lo que se fijó en grupo se suelta de a uno.
 - **Arrastrar puntos:** el punto sigue al mouse sin tirones.
 - **Buscar subrestringidos:** con un conflicto avisa que hay que resolverlo, en vez de «Totalmente restringido».
-- **Splines simétricas:** las manijas se usan sin error y quedan iguales en las dos.
+- **Splines simétricas:** las manijas se usan sin error y quedan iguales en las dos. La manija también se mueve igual en las espejadas y en las copias de un patrón.
 - **Texto en curva:** al copiarlo junto con su curva, la copia sigue a la curva copiada; sin la curva, queda recto.
 - **Insertar DXF y SVG:** un archivo que se multiplica da un error en vez de colgar la app. El DXF trae filas y columnas de bloques, textos girados y sus unidades, y avisa lo que no puede traer; el SVG trae las esquinas redondeadas.
 - **Patrones de boceto:** mover, girar, escalar o espejar un patrón completo lo mantiene armado; editarlo ya no borra las líneas unidas a las copias y avisa lo que se pierde. Al girar la línea que guía un patrón rectangular, las copias giran con ella.
@@ -285,17 +316,17 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Inspeccionar › Radio mínimo:** teclear un radio máximo enorme (por ejemplo «1e9») ya no deja una falla escondida en el panel.
 - **Superficie › bobina enorme:** una bobina o espiral de más de 20 m de hélice (por ejemplo, altura de un kilómetro) ahora dice «demasiado grande» en vez de dejar la app sin responder al pedir sus medidas.
 - **Celosía al reabrir:** guardar y reabrir un archivo con una celosía deja la pieza exactamente igual (antes cambiaba su volumen un 0,1 %).
-- **Solevación con peso:** el peso de las condiciones Tangente, Suave y Dirección va de 0 a 5, también en la solevación sólida (con 10 o 1000 el área explotaba, la app se congelaba o el paso fallaba); los diseños guardados con un peso o una bobina más grandes abren y se calculan como antes, y el tope vale cuando se editan.
+- **Solevación con peso:** el peso de las condiciones Tangente, Suave y Dirección va de 0 a 5, también en la solevación sólida (con 10 o 1000 el área explotaba, la app se congelaba o el paso fallaba); los diseños guardados con un peso o una bobina más grandes abren y se calculan como antes, y el tope vale cuando se editan. Contra un cilindro, un peso alto en Tangente o Suave ya no pasa de largo ni se pisa: se usa el máximo posible y se avisa.
 - **Campos con un «-» solo:** al salir de un campo que quedó con un signo menos sin número, se pone en rojo y dice qué pasa (antes quedaba sin aviso con Aceptar apagado).
 - **Bocetos › cota en conflicto:** una cota que deja el boceto en un conflicto casi imposible de resolver ya no lo intenta durante minutos: dice «en conflicto» mucho antes (caso de 40 curvas: 124 s → ~5 s, medido en el servidor Linux).
 - **Bocetos › cota de ángulo en un boceto grande:** cambiar una cota de ángulo en un boceto con más de cien puntos unidos ya no se queda esperando (118 incógnitas: 11 s → 0,5 s, medido en el servidor Linux).
 - **Bocetos sobre cilindros y conos:** al dibujar directo sobre la pieza, lo que se sale de la cara se ve en rojo, también la vista previa que sigue al mouse (con su aviso), y el relleno del dibujo va pegado a la cara en vez de flotar plano fuera de la pieza, también con el boceto ya terminado y con un círculo mucho más grande que la cara (antes faltaba parte del relleno o no se veía).
 - **Boceto 3D › Alineado:** dibujando una línea, con el cursor cerca del punto de partida, «Horizontal» y «Alineado con el eje» aparecen aunque ahí esté el asa de la tríada.
 - **Tarjetas:** la rueda del mouse sobre un menú desplegable de una tarjeta (p. ej. Empalme › Tipo de radio) ya no cambia el valor: desplaza la tarjeta.
-- **Cinta con la ventana chica:** a 1000 px y con la letra al 100 %, ningún grupo (Malla, Plástico, Boceto) queda solo con «▾»: todos conservan su título.
+- **Cinta con la ventana chica:** a 1000 px y con la letra al 100 %, ningún grupo (Malla, Plástico, Boceto) queda solo con «▾»: todos conservan su título. Y esconde siempre los mismos botones.
 - **Preferencias:** con «Crear un parámetro (d1, d2…)» apagada, un Cilindro, una Caja y el resto de las operaciones nuevas ya no crean parámetros.
 - **Temas:** cambiar de tema se aplica más rápido y, en Alto contraste, el botón Aceptar deshabilitado se distingue de Cancelar (borde punteado). Si la app está ocupada con otra cosa, ya no se arrastra: de 4-14 s a 1,1-2,8 (medido en Linux).
-- **Superficie › Extender, Coser y Reglada:** Extender «Natural» ahora alarga una superficie extruida de una curva (antes decía OK sin cambiar nada); Coser no junta en un solo cuerpo superficies que no se tocan; una reglada que se cruza a sí misma se rechaza con un aviso en vez de crear una superficie rota.
+- **Superficie › Extender, Coser y Reglada:** Extender «Natural» ahora alarga una superficie extruida de una curva (antes decía OK sin cambiar nada); Coser no junta en un solo cuerpo superficies que no se tocan; una reglada que se cruza a sí misma se rechaza con un aviso en vez de crear una superficie rota. La reglada cruzada se rechaza también en máquinas lentas; si no se puede comprobar, avisa.
 - **Plugins por MCP y CLI:** si un plugin se detiene en plena llamada, el error dice que es del plugin y qué hacer (repetir o recargarlo), en vez de «falla interna de OmniCAD».
 - **Revolución, Nervio y Red:** si el eje de la Revolución no es válido o la profundidad del Nervio o la Red es 0, sale un aviso claro en español en vez de «invalid literal for int()» o de un resultado enorme.
 - **Tarjetas de Empalme y Vaciado:** la tarjeta de Empalme ya no tiene una caja vacía bajo Radio («Otros conjuntos» está en «Más opciones»; 515 → 426 px de alto).

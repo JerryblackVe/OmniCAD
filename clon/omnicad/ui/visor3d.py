@@ -241,7 +241,7 @@ ESCALA_EXTENDIDO = 2.5                        # Redimensionar › Extendido: cu�
 # Filtros de selección que entiende `elegir_entidad` (los diálogos de comando piden uno o varios).
 FILTROS = ("cara", "cara_plana", "arista", "arista_lineal", "arista_circular", "vertice", "cuerpo", "perfil",
            "curva_boceto", "punto_boceto", "boceto", "plano", "eje", "punto", "forzado", "centro_masa",
-           "sin_construccion")
+           "punto_cara", "sin_construccion")
 
 
 def es_curva_construccion(boceto, cid):
@@ -349,6 +349,9 @@ def _malla_hecha_valida(preparada):
         return np.shape(v)[1:] == (3,) and np.shape(n) == np.shape(v) and np.shape(seg)[1:] == (3,)
     except (TypeError, ValueError):
         return False
+
+
+MALLA_CARA_S, MALLAS_GUARDADAS = 0.05, 8       # B-1610: qué mallas vale la pena guardar por huella, y cuántas
 
 
 def teselar_cuerpo(forma, deflexion, angular=0.3, rehacer=True, *, _previa=False):
@@ -824,7 +827,9 @@ class Visor3D(QOpenGLWidget):
         self._hover = None                 # ("plano", ref) | ("cara", triángulos)
         self._limpiar_malla = False        # True tras cambiar la calidad: la próxima vez se tesela desde cero
         self._cache = {}                   # id(forma) → (forma, v, n, aristas, centro, radio, deflexión)
+        self._por_huella = {}              # B-1610: (huella, detalle) → lo mismo sin la forma, de las mallas caras
         self._por_usar = {}                # las de `precargar` que todavía no se dibujaron
+        self.guardadas = {}                # VEL-22: como `_cache`, los dos modelos entre los que alterna editar un paso
         self._previa_gruesa = set()        # claves que tienen que recuperar la malla fina al terminar el arrastre
         self._modelo_por_refinar = None
         self._t_refinar_previa = QTimer(self, singleShot=True, interval=120)
@@ -945,10 +950,11 @@ class Visor3D(QOpenGLWidget):
         for i, c in enumerate(estado.cuerpos.values()):
             clave = id(c.forma)
             geometria = (c.forma.TShape(), c.forma.Orientation()) if hasattr(c.forma, "TShape") else None
-            preparada = None if clave in self._cache else (getattr(estado, "_mallas_previa", {}).get(c.id)
-                                                            or getattr(estado, "_mallas_hijo", {}).get(c.id))   # B-337
-            if clave in self._cache:
-                datos = self._cache[clave]
+            hechos = self._cache.get(clave) or self.guardadas.get(clave)
+            preparada = None if hechos else (getattr(estado, "_mallas_previa", {}).get(c.id)
+                                             or getattr(estado, "_mallas_hijo", {}).get(c.id))   # B-337
+            if hechos:
+                datos = hechos
             elif preparada is None and geometria in mallas_de:    # copia que solo cambia de lugar: su malla, movida
                 ubicacion, base = mallas_de[geometria]
                 datos = _datos_movidos(c.forma, c.forma.Location().Transformation().Multiplied(
@@ -1048,11 +1054,22 @@ class Visor3D(QOpenGLWidget):
         defl = self._deflexion(forma)
         if preparada is not None and not _malla_hecha_valida(preparada):
             preparada = None            # B-337 (regla de B-453): una malla de afuera rota se ignora y se malla acá
+        clave = None      # B-1610: rehacer tras Deshacer da otra forma con el mismo contenido: su malla cara se reusa
+        if preparada is None and not gruesa and not es_malla(forma) and (huella := geo.huella_forma(forma)):
+            clave = huella, defl, self.config.angular
+            if guardada := self._por_huella.get(clave):
+                return (forma, *guardada)
+        inicio = time.perf_counter()
         v, n = (preparada[:2] if preparada is not None else
                 teselar_cuerpo(forma, defl, self.config.angular, self._limpiar_malla, _previa=gruesa))
         mn, mx = caja_columnas(v) if len(v) else (np.zeros(3), np.zeros(3))
-        return (forma, v, n, preparada[2] if preparada is not None else aristas_cuerpo(forma),
-                (mn + mx) / 2, float(np.linalg.norm(mx - mn)) / 2, defl, (mn, mx))
+        datos = (forma, v, n, preparada[2] if preparada is not None else aristas_cuerpo(forma),
+                 (mn + mx) / 2, float(np.linalg.norm(mx - mn)) / 2, defl, (mn, mx))
+        if clave is not None and time.perf_counter() - inicio > MALLA_CARA_S:
+            self._por_huella[clave] = datos[1:]
+            while len(self._por_huella) > MALLAS_GUARDADAS:
+                self._por_huella.pop(next(iter(self._por_huella)), None)      # la precarga también escribe (otro hilo)
+        return datos
 
     def _datos_de_copia(self, forma, cache):
         """B-425: los datos de una copia rígida de patrón, movidos desde los de su original ya mallado en este cuadro o
@@ -1133,7 +1150,8 @@ class Visor3D(QOpenGLWidget):
         """Tras cambiar la calidad del teselado ("Valor predefinido de gráficos")."""
         self._limpiar_malla = True
         self._cache, self._pick, self._lod, self._lod_pendientes = {}, {}, {}, {}
-        self._por_usar = {}
+        self._por_usar, self._por_huella = {}, {}
+        self.guardadas = {}
         self._lod_lote = None              # lo que traiga el cálculo en curso es del detalle viejo
 
     # ------------------------------------------------------------ mallas en la placa de video y detalle a la distancia
@@ -1694,7 +1712,7 @@ class Visor3D(QOpenGLWidget):
             tris = np.asarray(forma.vertices, float)[np.asarray(forma.caras, int)]
             self._pick[id(forma)] = ([], tris, np.zeros(len(tris), int))
         if id(forma) not in self._pick:
-            caras = geo.teselar_por_cara(forma, self._deflexion(forma), self.config.angular)   # la misma malla que se ve
+            caras = geo.teselar_por_cara(forma, self._deflexion(forma), self.config.angular, liso=True)   # la que se ve
             if caras:
                 tris = np.concatenate([t for _, t in caras])
                 indice = np.concatenate([np.full(len(t), i) for i, (_, t) in enumerate(caras)])
@@ -2034,7 +2052,7 @@ class Visor3D(QOpenGLWidget):
         clave = ("mapa", id(forma), refs.tipo_topologico(sub))
         if clave not in self._pick:
             self._pick[clave] = None if es_malla(forma) else refs.mapa_de_subformas(forma, clave[2])
-        return refs.referencia(cid, sub, caja=self._caja(cid), mapa=self._pick[clave])
+        return refs.referencia(cid, sub, None if self._pick[clave] is None else forma, self._caja(cid), self._pick[clave])
 
     def _caja(self, cid):
         forma = self._formas[cid]
@@ -2321,7 +2339,11 @@ class Visor3D(QOpenGLWidget):
                                             float((p - o) @ d), p))
             if mejor[1] is not None:
                 return mejor[1]
-        if "forzado" in filtros:
+        if "punto_cara" in filtros:
+            h = self._elegir_punto(pos, q, mvp, cara_hit, a_la_vista, a_traves, _hit)
+            if h is not None:
+                return h
+        elif "forzado" in filtros:
             h = self._elegir_forzado(pos, q, mvp, cara_hit, a_la_vista, a_traves, _hit)
             if h is not None:
                 return h
@@ -2507,6 +2529,55 @@ class Visor3D(QOpenGLWidget):
             except geo.ErrorGeometria:          # una cara que no se puede evaluar no ofrece puntos
                 self._pick[clave] = []
         return self._pick[clave]
+
+    def _enganches(self, cid, sub, calcular):
+        """Los puntos de enganche de una cara o arista, calculados una vez."""
+        clave = ("enganche", cid, id(sub))
+        if clave not in self._pick:
+            try:
+                self._pick[clave] = calcular()
+            except Exception:  # noqa: BLE001 — una forma que no se puede evaluar no ofrece puntos
+                self._pick[clave] = []
+        return self._pick[clave]
+
+    def _elegir_punto(self, pos, q, mvp, cara_hit, visible, a_traves, _hit):
+        """B-1197 · Mover/copiar › Origen y Destino: un clic sobre una arista o una cara toma su punto con sentido más
+        cercano (los vértices al alcance ya los tomó el paso anterior). Sobre un círculo, su centro; sobre el borde de un
+        hueco, el centro del hueco salvo que se toque su punto medio."""
+        from ..nucleo import construccion as cs
+        a = self.elegir_entidad(pos, {"arista"}, a_traves)
+        if a is not None:
+            cid = a["cuerpo"]
+            huecos = self._enganches(cid, self._formas[cid], lambda: list(cs.huecos_de(self._formas[cid])))
+            puntos = [(m, s, {}, p) for m, s, p in self._enganches(
+                cid, a["forma"], lambda: cs.puntos_enganche_arista(a["forma"], huecos))]
+        elif cara_hit is not None and cara_hit[1] is not None:
+            cid = cara_hit[0]
+            puntos = self._enganches(cid, cara_hit[1], lambda: cs.puntos_enganche_cara(cara_hit[1]))
+        else:
+            puntos = []
+        self._marcas_forzado = np.array([x[3] for x in puntos]) if puntos else None
+        if not puntos:
+            return None
+        s, ok = self._a_pantalla(np.array([x[3] for x in puntos]), mvp)
+        dist = np.where(ok, np.linalg.norm(s - q, axis=1), np.inf)
+        if a is not None and any(x[0] == "centro_hueco" for x in puntos):
+            medio = next(i for i, x in enumerate(puntos) if x[0] == "centro_arista")
+            dist = np.where([x[0] == "centro_hueco" for x in puntos], TOL_PX_VERTICE, np.inf)
+            s_medio = float(np.linalg.norm(s[medio] - q)) if ok[medio] else math.inf
+            if s_medio < TOL_PX_VERTICE:
+                dist[medio] = s_medio
+        # de cerca a lejos hasta el primero a la vista: comprobar todos en cada movimiento es lento en caras de muchas aristas
+        i = next((int(j) for j in np.argsort(dist) if math.isfinite(dist[j]) and visible(puntos[j][3])), None)
+        if i is None:
+            return None
+        modo, sub, datos, p = puntos[i]
+        ref = self._referencia(cid, sub)
+        if modo != "vertice":
+            ref = {"tipo": "forzado", "modo": modo, "base": ref, **datos}
+        o, d = self.rayo(pos)
+        return _hit(ref["tipo"], ref, [("puntos", np.asarray(p, float).reshape(1, 3), None, 11)],
+                    float((p - o) @ d), p, cuerpo=cid)
 
     def _elegir_forzado(self, pos, q, mvp, cara_hit, visible, a_traves, _hit):
         """Punto de forzado bajo el cursor: el de la cara si está cerca (con Ctrl, el más cercano de la cara, esté donde

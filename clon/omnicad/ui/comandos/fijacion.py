@@ -59,7 +59,7 @@ class InsertarFijacion(Comando):
                       ayuda="Aristas circulares de agujeros, caras cilíndricas o cónicas, o puntos: una fijación por "
                             "cada una."),
             Casilla("similares", "Seleccionar similares", True, grupo="Ubicación",
-                    ayuda="Agrega los agujeros iguales de la misma cara (aristas del mismo radio en el mismo plano)."),
+                    ayuda="Agrega los agujeros iguales de la misma cara (aristas del mismo radio en el mismo plano).", avanzado=True),
             Seleccion("direccion", "Dirección", {"eje", "arista_lineal", "cara_plana", "plano"}, minimo=0,
                       visible_si=_hay_punto, grupo="Ubicación",
                       ayuda="Eje de la fijación en los puntos. Sin selección: la normal del boceto o +Z."),

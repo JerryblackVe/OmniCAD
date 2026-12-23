@@ -1,7 +1,9 @@
 """LienzoRestriccionesMixin: métodos del lienzo por tema."""
 
+from ..restricciones.solver import _grupos
 from .editor_boceto_comun import (
     ErrorBoceto,
+    ErrorExpresion,
     PORTAPAPELES,
     RESTRICCIONES_HERRAMIENTA,
     TIPOS_COTA,
@@ -10,6 +12,7 @@ from .editor_boceto_comun import (
     _tipo_valor,
     aviso_tangencias_fuera,
     grados_de_libertad,
+    nombres_usados,
     restriccion_quita_grados,
     separar_nombre,
     validar_valor_cota,
@@ -91,6 +94,7 @@ class LienzoRestriccionesMixin:
         def aceptar(v):
             nombre, texto = separar_nombre(v[0])
             self._comprobar_nombre_cota(nombre, cota)
+            self._exigir_sin_circulo(texto, cota)
             validar_valor_cota(cota.tipo, self.evaluar(texto, _tipo_valor(cota.tipo), estricto=True))
 
             def cambiar():
@@ -105,6 +109,57 @@ class LienzoRestriccionesMixin:
         zona = self._zonas_cotas.get(cid)
         if zona is not None:
             self.entrada.move(int(zona.left()) - 4, int(zona.top()) - 4)
+
+    def _exigir_sin_circulo(self, texto, cota):
+        """B-1662: lo tecleado no puede citar a su propia cota, ni a través de otras cotas o de parámetros. Una cota
+        de referencia depende de las que gobiernan lo que mide (B-1996)."""
+        propias = {k.nombre: k for k in self.b.cotas.values() if k.nombre}
+        pendientes, vistos = set(nombres_usados(texto)), set()
+        while pendientes:
+            nombre = pendientes.pop()
+            if nombre == cota.nombre:
+                raise ErrorExpresion(f"Referencia circular: la cota {nombre} depende de sí misma.")
+            if nombre in vistos:
+                continue
+            vistos.add(nombre)
+            k = propias.get(nombre)       # la de acá manda: la del documento es la de antes de abrir
+            if k is None:
+                p = self.parametro(nombre)
+                pendientes |= nombres_usados(p.expresion if p else "")
+            elif not k.referencia:
+                pendientes |= nombres_usados(k.expresion)
+            else:
+                mandan = self._cotas_que_mueven(k, cota)
+                if cota in mandan:
+                    if cota.id < 0 and self._sobraria(cota, texto):
+                        continue      # entra solo informando: no manda nada, así que no cierra ningún círculo
+                    raise ErrorExpresion(f"Referencia circular: {nombre} mide la figura que esta cota mueve.")
+                for otra in mandan:
+                    pendientes |= nombres_usados(otra.expresion)
+
+    def _cotas_que_mueven(self, referencia, nueva):
+        """Las cotas que gobiernan lo que mide `referencia`: la misma cuenta que hace «Terminar boceto»
+        (`Documento._medir_referencias`), con la cota `nueva` todavía sin crear incluida."""
+        falta = nueva.id not in self.b.cotas
+        if falta:
+            self.b.cotas[nueva.id] = nueva
+        try:
+            puntos = set(self.b.puntos_de(referencia.entidades))
+            return [k for g in _grupos(self.b) if puntos & g["p"] or set(referencia.entidades) & g["r"]
+                    for k in g["cotas"]]
+        finally:
+            if falta:
+                del self.b.cotas[nueva.id]
+
+    def _sobraria(self, nueva, texto):
+        """¿La cota a medio crear va a quedar de referencia? La misma prueba que al crearla, con lo tecleado."""
+        antes, self.b.cotas[nueva.id] = nueva.expresion, nueva
+        try:
+            nueva.expresion = texto
+            return self._sobre_restringe(nueva.id)
+        finally:
+            nueva.expresion = antes
+            del self.b.cotas[nueva.id]
 
     def aplicar_restriccion(self, tipo, ents):
         """Aplica una restricción a las entidades, en el orden en que se eligieron. Devuelve True si quedó."""
@@ -175,18 +230,23 @@ class LienzoRestriccionesMixin:
             self.mensaje.emit(aviso_tangencias_fuera() if fuera else f"Restricción agregada: {TIPOS_RESTRICCION.get(tipo, tipo)}.")
         return ok
 
-    def _restriccion_con_seleccion(self):
-        tipo, n = RESTRICCIONES_HERRAMIENTA[self.herramienta]
+    def entidades_para(self, herramienta):
+        """Lo elegido, si con eso la restricción `herramienta` se aplica en el acto; si no, []."""
+        tipo, n = RESTRICCIONES_HERRAMIENTA[herramienta]
         ents = [i for i in self.seleccion if i in self.b.puntos or i in self.b.curvas]
         listo = (len(ents) == n
                  or (tipo == "horizontal_vertical" and (len(ents) == 2 or all(self.b.tipo_de(i) == "linea" for i in ents)))
                  or (tipo == "fijo" and len(ents) >= 1) or (tipo == "poligono" and len(ents) >= 3))
-        if ents and listo:
-            self.aplicar_restriccion(tipo, ents)
-            self.seleccion = []
-            self.update()
-            return True
-        return False
+        return ents if listo else []
+
+    def _restriccion_con_seleccion(self):
+        ents = self.entidades_para(self.herramienta)
+        if not ents:
+            return False
+        self.aplicar_restriccion(RESTRICCIONES_HERRAMIENTA[self.herramienta][0], ents)
+        self.seleccion = []
+        self.update()
+        return True
 
     def _clic_restriccion(self, pos):
         ent = self.entidad_en(pos)

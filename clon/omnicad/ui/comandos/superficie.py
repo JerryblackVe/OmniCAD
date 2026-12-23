@@ -49,23 +49,23 @@ class SupExtruir(Comando):
                           ayuda="Curvas de boceto, aristas, perfiles cerrados o caras planas. Un texto de una sola línea "
                                 "extruye todos sus trazos."),
                 Casilla("cadena", "Selección de cadena", True,
-                        ayuda="Suma a cada arista o curva elegida las que le siguen tangentes."),
-                Opciones("inicio", "Inicio", {"plano": "Plano de perfil", "desfase": "Plano de desfase", "objeto": "Desde objeto"}),
-                Expresion("desfase_inicio", "Desfase de inicio", "0 mm", visible_si=lambda v: v.get("inicio") in ("desfase", "objeto")),
+                        ayuda="Suma a cada arista o curva elegida las que le siguen tangentes.", avanzado=True),
+                Opciones("inicio", "Inicio", {"plano": "Plano de perfil", "desfase": "Plano de desfase", "objeto": "Desde objeto"}, avanzado=True),
+                Expresion("desfase_inicio", "Desfase de inicio", "0 mm", visible_si=lambda v: v.get("inicio") in ("desfase", "objeto"), avanzado=True),
                 Seleccion("inicio_objeto", "Objeto de inicio", {"cara_plana", "plano"},
                           visible_si=lambda v: v.get("inicio") == "objeto"),
                 Opciones("lados", "Dirección", DIRECCIONES_UI),
                 Opciones("medida", "Medida", {"mitad": "Media longitud", "total": "Longitud total"}, defecto="total",
-                         visible_si=lambda v: v.get("lados") == "simetrica"),
+                         visible_si=lambda v: v.get("lados") == "simetrica", avanzado=True),
                 Opciones("extension", "Tipo de extensión", {"distancia": "Distancia", "objeto": "A objeto", "todo": "Todo"}),
                 Expresion("distancia", "Distancia", "0 mm", visible_si=lambda v: v.get("extension") == "distancia"),
                 Seleccion("hasta", "Objeto límite", {"cara", "plano", "cuerpo"}, visible_si=objeto),
                 Opciones("hasta_modo", "Caras", {"cara": "Solo la cara", "extender": "Extender caras", "cadena": "Encadenar caras"},
-                         visible_si=objeto, ayuda="Extender: el plano de la cara. Encadenar: la cara y las que la rodean."),
-                Expresion("desfase_hasta", "Desfase del límite", "0 mm", visible_si=objeto),
-                Casilla("invertir", "Invertir dirección", visible_si=lambda v: v.get("extension") != "distancia"),
+                         visible_si=objeto, ayuda="Extender: el plano de la cara. Encadenar: la cara y las que la rodean.", avanzado=True),
+                Expresion("desfase_hasta", "Desfase del límite", "0 mm", visible_si=objeto, avanzado=True),
+                Casilla("invertir", "Invertir dirección", visible_si=lambda v: v.get("extension") != "distancia", avanzado=True),
                 Expresion("distancia2", "Distancia del lado 2", "0 mm", visible_si=dos),
-                Expresion("conicidad", "Ángulo de conicidad", "0 deg", ANGULO),       # P-141: a la vista, como Fusion
+                Expresion("conicidad", "Ángulo de conicidad", "0 deg", ANGULO, avanzado=True),       # P-141: a la vista, como Fusion
                 Seleccion("direccion", "Eje de dirección", {"plano", "cara_plana", "eje", "arista_lineal"}, minimo=0,
                           ayuda="Sin selección: perpendicular al plano del boceto.")]
 
@@ -107,7 +107,7 @@ class SupRevolucion(Comando):
         return [Seleccion("curvas", "Perfil", PERFILES_SUPERFICIE, maximo=None,
                           ayuda="Perfiles cerrados, curvas de boceto, aristas o caras planas."),
                 Casilla("cadena", "Selección de cadena", True,
-                        ayuda="Suma a cada arista o curva elegida las que le siguen tangentes."),
+                        ayuda="Suma a cada arista o curva elegida las que le siguen tangentes.", avanzado=True),
                 Seleccion("eje", "Eje", {"eje"}),
                 Opciones("extension", "Tipo de extensión", {"angulo": "Ángulo", "objeto": "A objeto", "completa": "Completo"}),
                 Seleccion("hasta", "Objeto límite", {"vertice", "cara", "plano", "cuerpo"},
@@ -161,17 +161,17 @@ class SupBarrido(Comando):
                 Seleccion("superficie_guia", "Superficie guía", {"cara"}, maximo=None,
                           visible_si=lambda v: v.get("tipo") == "ruta_superficie"),
                 Opciones("extension", "Extensión", {"perpendicular": "Perpendicular a la ruta", "completa": "Extensión completa"},
-                         visible_si=carril),
+                         visible_si=carril, avanzado=True),
                 Expresion("distancia", "Fracción de la ruta", "1", ESCALAR,
-                          ayuda="Fin del barrido sobre la ruta: fracción entre 0 y 1 (1 = el 100 % de la ruta)."),
+                          ayuda="Fin del barrido sobre la ruta: fracción entre 0 y 1 (1 = el 100 % de la ruta).", avanzado=True),
                 Expresion("distancia_carril", "Fracción del carril", "1", ESCALAR, ayuda="Fracción del carril guía que se usa, entre 0 y 1.",
-                          visible_si=lambda v: carril(v) and v.get("extension") == "completa"),
+                          visible_si=lambda v: carril(v) and v.get("extension") == "completa", avanzado=True),
                 Opciones("escala_carril", "Escala del perfil", {"escalar": "Escalar", "estirar": "Estirar", "ninguna": "Ninguna"},
                          visible_si=carril, ayuda="Escalar: el perfil crece en las dos direcciones con la distancia entre la ruta y el "
-                                                  "carril. Estirar: solo hacia el carril. Ninguna: el carril solo lo orienta."),
+                                                  "carril. Estirar: solo hacia el carril. Ninguna: el carril solo lo orienta.", avanzado=True),
                 Opciones("orientacion", "Orientación", {"perpendicular": "Perpendicular", "paralela": "Paralela"}, visible_si=ruta),
-                Expresion("conicidad", "Ángulo de conicidad", "0 deg", ANGULO, visible_si=perpendicular),
-                Expresion("torsion", "Ángulo de torsión", "0 deg", ANGULO, visible_si=perpendicular)]
+                Expresion("conicidad", "Ángulo de conicidad", "0 deg", ANGULO, visible_si=perpendicular, avanzado=True),
+                Expresion("torsion", "Ángulo de torsión", "0 deg", ANGULO, visible_si=perpendicular, avanzado=True)]
 
     def construir(self, v, ctx):
         tipo = v.get("tipo")
@@ -585,7 +585,7 @@ class Engrosar(Comando):
 
     def campos(self, ctx):
         return [Seleccion("caras", "Caras/cuerpos", {"cara", "cuerpo"}, maximo=None),
-                Casilla("cadena", "Selección de cadena", True),
+                Casilla("cadena", "Selección de cadena", True, avanzado=True),
                 Expresion("espesor", "Grosor", espesor_plastico(ctx.estado, (), "2 mm")),
                 Opciones("direccion", "Dirección", {"un_lado": ("Un lado", "dir_un_lado"), "simetrica": ("Simétrico", "dir_simetrica")}),
                 Botones("tipo", "Tipo de engrosado",
@@ -642,7 +642,7 @@ class SupEmpalme(Comando):
                 Seleccion("caras_b", "Caras 2", {"cara"}, maximo=None,
                           visible_si=lambda v: reglas(v) and v.get("regla") == "entre"),
                 Opciones("redondeos", "Topología", {"ambos": "Redondeos y empalmes", "redondeos": "Solo redondeos",
-                                                    "empalmes": "Solo empalmes"}, visible_si=reglas),
+                                                    "empalmes": "Solo empalmes"}, visible_si=reglas, avanzado=True),
                 Opciones("tipo_radio", "Tipo de radio", {"constante": "Constante", "cuerda": "Longitud de cuerda",
                                                          "variable": "Variable", "asimetrico": "Asimétrico"},
                          visible_si=empalme),
@@ -659,18 +659,18 @@ class SupEmpalme(Comando):
                           visible_si=lambda v: chaflan(v) and v.get("tipo_chaflan") == "dos_distancias"),
                 Expresion("angulo", "Ángulo", "45 deg", ANGULO,
                           visible_si=lambda v: chaflan(v) and v.get("tipo_chaflan") == "distancia_angulo"),
-                Casilla("voltear", "Voltear", visible_si=lambda v: chaflan(v) and v.get("tipo_chaflan") != "distancia_igual"),
+                Casilla("voltear", "Voltear", visible_si=lambda v: chaflan(v) and v.get("tipo_chaflan") != "distancia_igual", avanzado=True),
                 Opciones("continuidad", "Continuidad", {"g1": "Tangente (G1)", "g2": "Curvatura (G2)"},
                          visible_si=lambda v: empalme(v) and v.get("tipo_radio") in ("constante", "asimetrico"),
-                         ayuda="G2 y el radio asimétrico solo se hacen en aristas rectas entre dos caras planas."),
-                Casilla("cadena_tangente", "Cadena tangente", True, visible_si=lambda v: empalme(v) or chaflan(v)),
+                         ayuda="G2 y el radio asimétrico solo se hacen en aristas rectas entre dos caras planas.", avanzado=True),
+                Casilla("cadena_tangente", "Cadena tangente", True, visible_si=lambda v: empalme(v) or chaflan(v), avanzado=True),
                 Opciones("esquina", "Esquina", {"bola": "Bola rodante", "setback": "Setback"},
-                         visible_si=lambda v: empalme(v) and v.get("tipo_radio") == "constante"),
+                         visible_si=lambda v: empalme(v) and v.get("tipo_radio") == "constante", avanzado=True),
                 Expresion("setback", "Distancia de setback", "2 mm",
                           visible_si=lambda v: empalme(v) and v.get("tipo_radio") == "constante"
-                          and v.get("esquina") == "setback"),
+                          and v.get("esquina") == "setback", avanzado=True),
                 Opciones("esquina_chaflan", "Esquina", {"chaflan": "Chaflán", "inglete": "Inglete", "mezcla": "Mezcla"},
-                         visible_si=chaflan)]
+                         visible_si=chaflan, avanzado=True)]
 
     def construir(self, v, ctx):
         tipo = v["tipo"]

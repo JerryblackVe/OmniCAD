@@ -24,6 +24,8 @@ from .aspecto import Aspecto  # noqa: F401  (el comando vive en aspecto.py; se s
 from .comunes import OPCIONES_OPERACION, evaluar_o_cero
 from .crear import EJE_GIRO, _campo_holgura, _holgura_3d, _holgura_paso
 
+# B-1197: un clic en una cara o arista toma su punto con sentido más cercano («punto_cara»), no la cara entera
+PUNTO_MOVER = {"vertice", "punto", "cara", "arista", "forzado", "punto_cara"}
 TIPOS_DESPLAZAMIENTO = {"libre": ("Desplazamiento libre", "mov_libre"), "traslacion": ("Trasladar", "mov_trasladar"),
                         "rotacion": ("Rotar", "mov_rotar"), "punto_a_punto": ("De punto a punto", "mov_punto_punto"),
                         "punto_a_posicion": ("De punto a posición", "mov_punto_posicion")}
@@ -459,24 +461,24 @@ class Desmoldeo(Comando):
                       ayuda="Plano fijo o dirección de extracción. Con «Línea de partición» define la dirección de extracción."),
             # P-141: el orden del diálogo de Fusion (Pull Direction, Angle Mode, Faces, Tangent Chain, Flip Pull Direction)
             Opciones("modo_angulo", "Modo de ángulo", {"relativo": "Relativo", "absoluto": "Absoluto"}, "relativo",
-                     ayuda="Relativo suma el ángulo al desmoldeo que la cara ya tiene; absoluto lo mide desde la dirección."),
+                     ayuda="Relativo suma el ángulo al desmoldeo que la cara ya tiene; absoluto lo mide desde la dirección.", avanzado=True),
             Seleccion("herramienta_particion", "Herramienta de partición", {"cara_plana", "plano", "arista", "curva_boceto"},
                       visible_si=particion, ayuda="Plano, cara plana o curva plana por donde pasa la línea de partición."),
             Seleccion("caras", "Caras", {"cara"}, maximo=None),
-            Casilla("cadena_tangente", "Cadena tangente", True),
+            Casilla("cadena_tangente", "Cadena tangente", True, avanzado=True),
             Casilla("voltear", "Invertir dirección de extracción"),
             Opciones("linea", "Tipo de línea de partición", {"fija": "Fijar línea de partición", "mover": "Mover línea de partición"},
                      visible_si=particion, grupo="Línea de partición",
-                     ayuda="Mover: cada cara gira entera alrededor de su borde del lado contrario."),
+                     ayuda="Mover: cada cara gira entera alrededor de su borde del lado contrario.", avanzado=True),
             Opciones("lado_mover", "Sentido del ángulo", {"arriba": "Ángulo arriba", "ambos": "Ambos", "abajo": "Ángulo abajo"},
-                     visible_si=lambda v: particion(v) and v.get("linea") == "mover", grupo="Línea de partición"),
+                     visible_si=lambda v: particion(v) and v.get("linea") == "mover", grupo="Línea de partición", avanzado=True),
             Seleccion("aristas_fijas", "Aristas fijas", {"arista"}, minimo=0, maximo=None, grupo="Línea de partición",
                       visible_si=lambda v: particion(v) and v.get("linea") == "mover",
                       ayuda="Arista que no se deforma: la bisagra del desmoldeo."),
             Opciones("lados", "Lados del dibujo", {"uno": ("Un lado", "lado_uno"), "dos": ("Dos lados", "lado_dos"),
-                                                   "simetrico": ("Simétrico", "lado_simetrico")}, grupo="Ángulo"),
+                                                   "simetrico": ("Simétrico", "lado_simetrico")}, grupo="Ángulo", avanzado=True),
             Expresion("angulo", "Ángulo", "3 deg", ANGULO, grupo="Ángulo"),
-            Expresion("angulo2", "Ángulo 2", "3 deg", ANGULO, visible_si=lambda v: v.get("lados") == "dos", grupo="Ángulo"),
+            Expresion("angulo2", "Ángulo 2", "3 deg", ANGULO, visible_si=lambda v: v.get("lados") == "dos", grupo="Ángulo", avanzado=True),
         ]
 
     def construir(self, v, ctx):
@@ -522,22 +524,22 @@ class ReticulaVolumetrica(Comando):
                       ayuda="Cada barra: x1 y1 z1 x2 y2 z2 (de 0 a 1), separadas con «;»."),
                 Expresion("tamano", "Tamaño de celda", "5 mm", grupo="Celda",
                           etiqueta_si=lambda v: "Tamaño en X" if no_uniforme(v) else "Tamaño de celda"),
-                Casilla("no_uniforme", "Proporciones no uniformes", grupo="Celda"),
-                Expresion("tamano_y", "Tamaño en Y", "5 mm", visible_si=no_uniforme, grupo="Celda"),
-                Expresion("tamano_z", "Tamaño en Z", "5 mm", visible_si=no_uniforme, grupo="Celda"),
+                Casilla("no_uniforme", "Proporciones no uniformes", avanzado=True),
+                Expresion("tamano_y", "Tamaño en Y", "5 mm", visible_si=no_uniforme, avanzado=True),
+                Expresion("tamano_z", "Tamaño en Z", "5 mm", visible_si=no_uniforme, avanzado=True),
                 Opciones("distribucion", "Distribución", {"uniforme": "Uniforme", "gradiente": "Gradiente por una ruta"},
                          grupo="Solidez"),
                 Expresion("solidez", "Solidez (%)", "30", ESCALAR, grupo="Solidez"),
                 Expresion("solidez_final", "Solidez al final (%)", "60", ESCALAR, visible_si=gradiente, grupo="Solidez"),
                 Seleccion("ruta", "Ruta", {"arista", "curva_boceto", "vertice", "punto", "punto_boceto"}, maximo=None,
                           visible_si=gradiente, grupo="Solidez"),
-                Casilla("con_desfase", "Zona de desfase", grupo="Desfase"),
+                Casilla("con_desfase", "Zona de desfase", avanzado=True),
                 Seleccion("zonas", "Zona", {"cara", "arista", "vertice", "punto"}, minimo=0, maximo=None,
-                          visible_si=desfase, grupo="Desfase", ayuda="Vacío = todas las caras."),
-                Expresion("desfase", "Desfase", "1 mm", visible_si=desfase, grupo="Desfase"),
+                          visible_si=desfase, avanzado=True, ayuda="Vacío = todas las caras."),
+                Expresion("desfase", "Desfase", "1 mm", visible_si=desfase, avanzado=True),
                 Expresion("solidez_desfase", "Solidez del desfase (%)", "100", ESCALAR, visible_si=desfase,
-                          grupo="Desfase"),
-                Expresion("mezcla", "Distancia de mezcla", "1 mm", visible_si=desfase, grupo="Desfase"),
+                          avanzado=True),
+                Expresion("mezcla", "Distancia de mezcla", "1 mm", visible_si=desfase, avanzado=True),
                 Casilla("mover_celdas", "Mover / girar las celdas", avanzado=True),
                 *(Expresion(k, f"{'Mover' if k[0] == 'm' else 'Girar'} en {k[-1].upper()}",
                             "0 mm" if k[0] == "m" else "0 deg", visible_si=mover, avanzado=True,
@@ -1089,9 +1091,8 @@ class MoverCopiar(Comando):
             Expresion("rz", "Ángulo Z", "0 deg", ANGULO, visible_si=t("libre"), grupo="Rotación", avanzado=True),
             Seleccion("eje", "Eje", EJE_GIRO, visible_si=t("rotacion")),
             Expresion("angulo", "Ángulo", "90 deg", ANGULO, visible_si=t("rotacion"), avanzado=True),
-            Seleccion("origen", "Origen", {"vertice", "punto", "cara", "arista"},
-                      visible_si=t("punto_a_punto", "punto_a_posicion")),
-            Seleccion("destino", "Destino", {"vertice", "punto", "cara", "arista"}, visible_si=t("punto_a_punto")),
+            Seleccion("origen", "Origen", PUNTO_MOVER, visible_si=t("punto_a_punto", "punto_a_posicion")),
+            Seleccion("destino", "Destino", PUNTO_MOVER, visible_si=t("punto_a_punto")),
             Expresion("x", "Posición X", "0 mm", visible_si=t("punto_a_posicion"), grupo="Posición", avanzado=True),
             Expresion("y", "Posición Y", "0 mm", visible_si=t("punto_a_posicion"), grupo="Posición", avanzado=True),
             Expresion("z", "Posición Z", "0 mm", visible_si=t("punto_a_posicion"), grupo="Posición", avanzado=True),
@@ -1416,10 +1417,10 @@ class Alinear(Comando):
         if ctx.op is not None:                  # un paso hecho por la API puede girar cualquier ángulo: no se pierde al reabrir
             actual = f"{float(ctx.op.p.get('angulo') or 0):g}"
             giros.setdefault(actual, f"{actual}°")
-        return [Opciones("objeto", "Objeto", {"cuerpos": ("Cuerpos", "cuerpo"), "componentes": "Componentes"}),
+        return [Opciones("objeto", "Objeto", {"cuerpos": ("Cuerpos", "cuerpo"), "componentes": "Componentes"}, avanzado=True),
                 Seleccion("origen", "Desde", geom),
                 Seleccion("destino", "A", geom), Casilla("voltear", "Voltear"),
-                Opciones("angulo", "Girar", giros), Casilla("copiar", "Crear copia"),
+                Opciones("angulo", "Girar", giros), Casilla("copiar", "Crear copia", avanzado=True),
                 Seleccion("cuerpos", "Otros cuerpos", {"cuerpo"}, minimo=0, maximo=None,
                           ayuda="Se alinean junto con el cuerpo de «Desde». Sin selección: solo ese.")]
 

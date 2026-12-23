@@ -124,6 +124,7 @@ def test_panel_a_objeto_muestra_un_lado_y_dos_lados(ventana):
         _tocar(p, s, "perfiles", _hit_perfil(s))
     _tocar(p, s, "eje", {"tipo": "eje", "id": "Z"})
     _elegir_opcion(p, "extension", "objeto")
+    p.seccion.boton.setChecked(True)        # B-1385: la Dirección va en «Más opciones» (tope de 5 campos)
     direccion = p.widgets["direccion"]
     assert direccion.isVisible(), "Fusion muestra la Dirección con «A objeto»"
     assert [direccion.itemData(i) for i in range(direccion.count())] == ["un_lado", "dos_lados"]

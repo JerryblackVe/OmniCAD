@@ -17,12 +17,13 @@ import os
 import re
 import logging
 import time
+from contextvars import ContextVar
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAccessible, QColor, QKeySequence, QPainter
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout,
                                QHBoxLayout, QHeaderView, QLabel, QLayout, QLineEdit, QMenu, QPlainTextEdit, QPushButton, QScrollArea,
-                               QSizePolicy, QSlider, QSpinBox, QTabBar, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout,
+                               QSizePolicy, QSlider, QSpinBox, QStyle, QStyleOptionButton, QTabBar, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout,
                                QWidget)
 
 from ..timeline.documento import ErrorDocumento
@@ -453,6 +454,10 @@ class Comando:
         return False
 
 
+# Las mallas del visor mientras una tarjeta lee la operación que se edita: los `desde_op` no las tienen a mano (VEL-22)
+_mallas_de_edicion = ContextVar("mallas_de_edicion", default=None)
+
+
 def hit_desde_ref(ref, estado, mallas=None):
     """Selección (como la que arma el visor al hacer clic) a partir de una referencia guardada: sirve
     para mostrar lo elegido al editar una operación y para la preselección. `mallas`: {id de cuerpo: triángulos} ya
@@ -472,7 +477,7 @@ def hit_desde_ref(ref, estado, mallas=None):
         hit["construccion"] = es_curva_construccion(e.boceto.boceto, ref["curva"])
     try:
         if e.tipo == "cuerpo":
-            tris = (mallas or {}).get(ref.get("cuerpo"))
+            tris = (mallas or _mallas_de_edicion.get() or {}).get(ref.get("cuerpo"))
             hit["dibujo"] = [("tris", teselar_cuerpo(e.forma, 0.1)[0] if tris is None else tris, None, 0.35)]
         elif e.tipo in ("cara", "perfil", "componente") and e.forma is not None:
             tris = geo.teselar(e.forma)[0]
@@ -513,7 +518,7 @@ def buscar_misma(lista, hit, estado):
     Lo tocado sobre una previa que cambia el cuerpo (Unir) trae otra firma para la misma cara del modelo (B-338).
     `hit` se resuelve una vez; lo elegido ya trae su forma (resolver cada uno costaba ~3 ms)."""
     r = hit["ref"]
-    pelada = lambda x: {k: v for k, v in x.items() if k != "texto"} if isinstance(x, dict) else x  # noqa: E731 — H2: con o sin «texto» es la misma letra
+    pelada = lambda x: {k: v for k, v in x.items() if k not in ("texto", "entorno")} if isinstance(x, dict) else x  # noqa: E731 — H2: con o sin «texto» es la misma letra
     igual = next((h for h in lista if pelada(h["ref"]) == pelada(r)), None)
     if igual is not None or not isinstance(r, dict) or r.get("cuerpo") is None:   # una ref de texto («Destino A») no tiene subforma
         return igual
@@ -767,8 +772,16 @@ class _BotonElidido(QPushButton):
 
     def _pintar(self):
         if self._elidir and self.width() > 60:
-            # B-282: se corta el final (el cuerpo), nunca el rasgo que distingue lo elegido; el nombre entero, en el tooltip
-            self.setText(self.fontMetrics().elidedText(self._completo, Qt.ElideRight, self.width() - 34))
+            op = QStyleOptionButton()
+            self.initStyleOption(op)
+            # B-1582: el ancho útil lo da el estilo (con ancho fijo de margen, el «…» quedaba fuera del botón)
+            util = QWidget.style(self).subElementRect(QStyle.SE_PushButtonContents, op, self).width() - self.iconSize().width() - 6
+            fm = self.fontMetrics()
+            partes = [self._completo]
+            if fm.horizontalAdvance(self._completo) > util:
+                partes = self._completo.split(" · ", 1)       # el cuerpo baja a un segundo renglón y se lee
+            # B-282: cada renglón se corta al final, nunca el rasgo que distingue lo elegido; el nombre entero, en el tooltip
+            self.setText("\n".join(fm.elidedText(p, Qt.ElideRight, util) for p in partes))
         else:
             self.setText(self._completo)
 
@@ -798,7 +811,7 @@ class _FilaLista(QWidget):
         self.tabla.horizontalHeader().hide()
         self.tabla.verticalHeader().hide()
         self.tabla.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
-        self.tabla.setMaximumHeight(92)
+        self.tabla.setMaximumHeight(32)        # VENT-24: vacía, un renglón
         self.tabla.itemSelectionChanged.connect(self._fila_elegida)
         caja.addWidget(self.tabla)
         pie = QHBoxLayout()
@@ -833,6 +846,7 @@ class _FilaLista(QWidget):
         self._items = firma
         self.tabla.blockSignals(True)
         self.tabla.setRowCount(n)
+        self.tabla.setMaximumHeight(92 if n else 32)
         for i, texto in enumerate(items):
             item = QTableWidgetItem(texto)
             if i < len(iconos_items) and iconos_items[i]:
@@ -1037,7 +1051,12 @@ class PanelComando(QFrame):
         self.campos = comando.campos(ctx)
         self.valores = {c.clave: (list(c.defecto) if isinstance(c.defecto, list) else c.defecto) for c in self.campos}
         if ctx.op is not None:
-            self.valores.update(comando.desde_op(ctx.op, ctx))
+            mallas = getattr(ctx.ventana, "mallas_visor", None)   # el visor ya muestra `ctx.estado`
+            token = _mallas_de_edicion.set(mallas() if mallas else None)
+            try:
+                self.valores.update(comando.desde_op(ctx.op, ctx))
+            finally:
+                _mallas_de_edicion.reset(token)
         self.valores.update(preajustes_ui.valores_iniciales(self))          # predeterminado del comando (preajustes)
         if valores:
             self.valores.update(valores)
@@ -1222,6 +1241,8 @@ class PanelComando(QFrame):
         # B-105: en una ventana chica el cuerpo se desplaza con una barra y Aceptar/Cancelar quedan siempre visibles.
         self.desplazador = QScrollArea(widgetResizable=True, frameShape=QFrame.NoFrame)
         self.desplazador.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)     # solo si un widget propio no entra: no se recorta en silencio
+        if temas.letra_pct() > 100 and not self.tarjeta_chica:     # B-971: con letra grande, la opción entra entera
+            self._ensanchar_para_los_combos(cuerpo)
         self.desplazador.setFixedWidth(self.ancho_panel)
         self.barra_pestanas = None
         if self.paginas:
@@ -1358,7 +1379,9 @@ class PanelComando(QFrame):
         """La sección plegable `titulo`, creada la primera vez que aparece."""
         s = self.plegables.get(titulo)
         if s is None:
-            s = self.plegables[titulo] = Seccion(titulo, abierta=titulo not in self.comando.PLEGADAS)
+            en_uso = any(c.seccion == titulo and isinstance(c, (Casilla, Entero, Expresion))       # B-1387: al editar, a la vista
+                         and self.valores.get(c.clave) not in (None, "", c.defecto) for c in self.campos)
+            s = self.plegables[titulo] = Seccion(titulo, abierta=titulo not in self.comando.PLEGADAS or en_uso)
             s.plegada.connect(lambda _a: self._reubicar())        # plegar no recalcula: solo cambia lo que se ve
             marco.insertWidget(self._antes_de_mas_opciones(marco), s)
         return s
@@ -1591,6 +1614,18 @@ class PanelComando(QFrame):
         self.ancho_panel = max(self.ancho_panel, resto + palabra)
         self._resto_cabecera = resto
 
+    def _ensanchar_para_los_combos(self, cuerpo):
+        """La tarjeta crece (hasta «ancho») lo que pida el desplegable con la opción más larga."""
+        resto = ANCHO_ETIQUETA + 30 + 36      # márgenes y separación de la grilla + relleno y flecha del desplegable
+        for w in cuerpo.findChildren(_ComboSinRueda):
+            w.ensurePolished()               # la letra de la hoja de estilo recién está puesta acá
+            for i in range(w.count()):
+                icono_w = 0 if w.itemIcon(i).isNull() else w.iconSize().width() + 4
+                ancho = w.fontMetrics().horizontalAdvance(w.itemText(i)) + icono_w + resto
+                self.ancho_panel = max(self.ancho_panel, min(ANCHOS["ancho"], ancho))
+        self.titulo.setMinimumHeight(0)      # el alto del título se había medido con el ancho anterior
+        self.titulo.setMinimumHeight(self.titulo.heightForWidth(self.ancho_panel - self._resto_cabecera))
+
     def showEvent(self, e):
         super().showEvent(e)
         self._t_pie.start()
@@ -1633,12 +1668,15 @@ class PanelComando(QFrame):
         """Lo que está activo (distinto de su valor por defecto) dentro de «Más opciones»: «Invertir, Conicidad: 5 deg»."""
         partes = []
         for c in self.campos:
-            if not c.avanzado or isinstance(c, (Seleccion, Info, Personalizado)) or not self._visible(c):
+            if not c.avanzado or isinstance(c, (Info, Personalizado)) or not self._visible(c):
                 continue
             valor = self.valores.get(c.clave)
-            if valor == c.defecto or valor in (None, "", []):
+            if valor == c.defecto or valor in (None, []) or (valor == "" and not isinstance(c, Opciones)):
+                continue                    # en una lista, "" es una elección («Sin clase»)
+            if isinstance(c, Seleccion):
+                partes.append(c.etiqueta)
                 continue
-            partes.append(c.etiqueta if isinstance(c, Casilla) else f"{c.etiqueta}: {self._texto_valor(c, valor)}")
+            partes.append((c.etiqueta if valor else f"{c.etiqueta}: no") if isinstance(c, Casilla) else f"{c.etiqueta}: {self._texto_valor(c, valor)}")
         return ", ".join(partes)
 
     # ------------------------------------------------------------ valores
@@ -1650,6 +1688,9 @@ class PanelComando(QFrame):
         otros = self.height() - self.desplazador.height()
         self.desplazador.setFixedHeight(max(40, min(natural, disponible - otros)))
         self.adjustSize()
+        interior = self.desplazador.widget().layout()     # sin esto queda acomodado para el alto anterior (Medir: B-1388)
+        interior.invalidate()
+        interior.activate()
 
     def _visible(self, campo):
         return campo.visible_si is None or bool(campo.visible_si(self.valores))

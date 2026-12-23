@@ -11,9 +11,9 @@ import time
 
 from shiboken6 import isValid
 from PySide6.QtCore import QEvent, QItemSelectionModel, QPointF, QRectF, QSignalBlocker, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPen, QPolygonF
+from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPalette, QPen, QPolygonF
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QStyle, QStyledItemDelegate,
-                               QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
+                               QStyleOptionViewItem, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
 from . import formato, iconos, iconos_tema, temas
 from .editor_boceto_comun import maneras
@@ -279,6 +279,12 @@ class _Arbol(QTreeWidget):
             e.ignore()
         self._arrastre = None
 
+    def drawRow(self, p, option, index):
+        # B-1583: Qt rellenaba con el color de selección la zona de la flecha (un bloque suelto a la izquierda)
+        sin_relleno = QStyleOptionViewItem(option)
+        sin_relleno.palette.setColor(QPalette.Highlight, Qt.transparent)
+        super().drawRow(p, sin_relleno, index)
+
     def drawBranches(self, p, rect, index):
         item = self.itemFromIndex(index)
         if item is None or not item.childCount():
@@ -354,7 +360,7 @@ class Navegador(QFrame):
         self.filas_plugins = None    # fn(lugar) → [(título, función)] del clic derecho de plugins (P-513)
         self.setObjectName("navegador")      # UX-TARJETAS: tarjeta flotante con esquinas redondeadas
         self.setAttribute(Qt.WA_StyledBackground, True)
-        self.setFixedWidth(300)
+        self.ajustar_ancho()
         cabecera = QFrame(objectName="cabecera_navegador")
         h = QHBoxLayout(cabecera)
         h.setContentsMargins(8, 1, 2, 1)
@@ -400,6 +406,10 @@ class Navegador(QFrame):
         self._expandidos = set(EXPANDIDOS_INICIALES)
         self._items = {}
         self._orden_seleccion = []
+
+    def ajustar_ancho(self):
+        """B-915: con la letra agrandada el navegador se ensancha, para no cortar «Configuración del documento»."""
+        self.setFixedWidth(max(300, round(250 * temas.tipografia()["tamano_pct"] / 100)))
 
     def _filtrar(self, texto):
         """PL11 (Plasticity: buscador en el Outliner): lo que no contiene el texto (ni tiene un hijo
