@@ -1552,25 +1552,19 @@ def test_b2003_dos_referencias_cruzadas_no_dependen_del_orden(al_reves):
     assert [op.boceto.medir(k[n]) for n in ("d1", "d2", "d3", "d4")] == pytest.approx([15.0] * 4, abs=1e-6)
 
 
-@pytest.mark.parametrize("caso", ["su propio ancho", "lados iguales", "ancho igual al alto del otro", "tres puntos"])
+@pytest.mark.parametrize("caso", ["su propio ancho", "lados iguales", "ancho igual al alto del otro"])
 def test_b2003_lo_circular_se_sigue_rechazando(caso):
     b = Boceto()
-    if caso == "tres puntos":   # sin horizontal ni vertical el solver mueve el alto al cambiar el ancho
-        antes = set(b.curvas)
-        agregar_rectangulo_3p(b, (0, 0), (40, 0), (40, 20))
-        lados = [c for c in b.curvas if c not in antes]
-        medida, citante = lados[1], lados[0]
+    lados = b.agregar_rectangulo((0, 0), (40, 20))
+    medida, citante = lados[1], lados[0]
+    if caso == "su propio ancho":
+        medida, citante = lados[0], lados[2]
+    elif caso == "lados iguales":
+        b.agregar_restriccion("igual", [lados[0], lados[1]])
     else:
-        lados = b.agregar_rectangulo((0, 0), (40, 20))
-        medida, citante = lados[1], lados[0]
-        if caso == "su propio ancho":
-            medida, citante = lados[0], lados[2]
-        elif caso == "lados iguales":
-            b.agregar_restriccion("igual", [lados[0], lados[1]])
-        else:
-            otro = b.agregar_rectangulo((60, 0), (90, 15))
-            medida = otro[1]
-            b.agregar_restriccion("igual", [lados[0], otro[1]])
+        otro = b.agregar_rectangulo((60, 0), (90, 15))
+        medida = otro[1]
+        b.agregar_restriccion("igual", [lados[0], otro[1]])
     d2 = b.agregar_cota("distancia", [medida], "0", referencia=True)
     d1 = b.agregar_cota("distancia", [citante], "d2")
     b.cotas[d2].nombre, b.cotas[d1].nombre = "d2", "d1"
@@ -1730,3 +1724,191 @@ def test_b2033_la_cota_tecleada_que_cierra_un_circulo_tampoco_entra(ventana):
     rep.base._editar(lz, d1, "d4")
     assert lz.b.a_dict() == antes
     assert ventana.modo_boceto.terminar()
+
+
+# ------------------------------------------------------------ B-2049: el ancho de un rectángulo de 3 puntos no mueve el alto
+def _rect3p(grados, derecha=None):
+    """Rectángulo de 3 puntos de 40×20 girado `grados`; `derecha` es la H/V que el editor pone en el primer lado."""
+    t = math.radians(grados)
+    u, n = (math.cos(t), math.sin(t)), (-math.sin(t), math.cos(t))
+    b = Boceto()
+    ls = agregar_rectangulo_3p(b, (3, 7), (3 + 40 * u[0], 7 + 40 * u[1]), (3 + 20 * n[0], 7 + 20 * n[1]))
+    if derecha:
+        b.agregar_restriccion(derecha, [ls[0]])
+    return b, ls
+
+
+def _resolver_cotas(b):
+    r = resolver(b, {i: float(c.expresion) for i, c in b.cotas.items() if not c.referencia})
+    assert r.ok, r.mensaje
+
+
+def _vector(b, linea):
+    (x1, y1), (x2, y2) = (b.coords(p) for p in b.curvas[linea].puntos())
+    return x2 - x1, y2 - y1
+
+
+def _comprobar(b, ls, grados, ancho, alto):
+    """Los cuatro lados con su largo y la dirección de antes (ni un corrimiento en el alto ni un giro)."""
+    for i, linea in enumerate(ls):
+        t = math.radians(grados + 90 * i)
+        largo = ancho if i % 2 == 0 else alto
+        assert _vector(b, linea) == pytest.approx((largo * math.cos(t), largo * math.sin(t)), abs=1e-6)
+
+
+@pytest.mark.parametrize("grados,derecha", [(0, None), (30, None), (137, None), (0, "horizontal"), (90, "vertical")])
+@pytest.mark.parametrize("lado", range(4))
+def test_b2049_cada_cota_cambia_solo_su_medida(grados, derecha, lado):
+    b, ls = _rect3p(grados, derecha)
+    cota = b.agregar_cota("distancia", [ls[lado]], "40" if lado % 2 == 0 else "20")
+    _resolver_cotas(b)
+    viejo = min(b.curvas[ls[lado]].puntos())
+    donde = b.coords(viejo)
+    b.cotas[cota].expresion = "30"
+    _resolver_cotas(b)
+    _comprobar(b, ls, grados, *((30, 20) if lado % 2 == 0 else (40, 30)))
+    assert b.coords(viejo) == pytest.approx(donde, abs=1e-3)       # B-413: el punto más viejo de la cota se queda
+
+
+@pytest.mark.parametrize("esquina", range(4))
+@pytest.mark.parametrize("lado,ancho,alto", [(0, 30, 20), (1, 40, 10)])
+def test_b2049_con_una_esquina_fija(esquina, lado, ancho, alto):
+    b, ls = _rect3p(0)
+    b.agregar_restriccion("fijo", [b.curvas[ls[esquina]].p1])
+    cota = b.agregar_cota("distancia", [ls[lado]], "40" if lado == 0 else "20")
+    _resolver_cotas(b)
+    b.cotas[cota].expresion = str(ancho if lado == 0 else alto)
+    _resolver_cotas(b)
+    _comprobar(b, ls, 0, ancho, alto)
+
+
+@pytest.mark.parametrize("nuevo_ancho,nuevo_alto", [(400, 2), (0.5, 300), (30, 10)])
+def test_b2049_ancho_y_alto_a_la_vez_no_giran(nuevo_ancho, nuevo_alto):
+    b, ls = _rect3p(20)
+    ancho, alto = b.agregar_cota("distancia", [ls[0]], "40"), b.agregar_cota("distancia", [ls[1]], "20")
+    _resolver_cotas(b)
+    b.cotas[ancho].expresion, b.cotas[alto].expresion = str(nuevo_ancho), str(nuevo_alto)
+    _resolver_cotas(b)
+    _comprobar(b, ls, 20, nuevo_ancho, nuevo_alto)
+
+
+@pytest.mark.parametrize("tipo,lado,ancho,alto", [("distancia", 0, 30, 20), ("distancia_h", 0, 30, 20),
+                                                   ("distancia_v", 1, 40, 15)])
+def test_b2049_cota_entre_dos_puntos(tipo, lado, ancho, alto):
+    b, ls = _rect3p(0)
+    cota = b.agregar_cota(tipo, b.curvas[ls[lado]].puntos(), "40" if lado == 0 else "20")
+    _resolver_cotas(b)
+    b.cotas[cota].expresion = str(ancho if lado == 0 else alto)
+    _resolver_cotas(b)
+    _comprobar(b, ls, 0, ancho, alto)
+
+
+@pytest.mark.parametrize("que", ["agujero", "punto_sobre_el_lado", "punto_medio", "linea_interna"])
+def test_b2049_lo_apoyado_en_el_rectangulo_no_cambia_el_alto(que):
+    b, ls = _rect3p(0)
+    if que == "agujero":                    # acotado contra el borde que se mueve y el de abajo
+        centro = b.curvas[b.agregar_circulo((33, 13), 3)].centro
+        for linea in (ls[1], ls[0]):
+            b.agregar_cota("distancia", [centro, linea], repr(b.medir_cota("distancia", [centro, linea])))
+    elif que == "punto_sobre_el_lado":
+        b.agregar_restriccion("coincidente", [b.agregar_punto(43, 15), ls[1]])
+    elif que == "punto_medio":              # del lado de arriba: se corre la mitad
+        b.agregar_restriccion("punto_medio", [b.agregar_punto(23, 27), ls[2]])
+    else:
+        abajo, arriba = b.agregar_punto(18, 7), b.agregar_punto(18, 27)
+        interna = b.agregar_linea(abajo, arriba)
+        for r, e in (("coincidente", [abajo, ls[0]]), ("coincidente", [arriba, ls[2]]), ("paralela", [interna, ls[1]])):
+            b.agregar_restriccion(r, e)
+    cota = b.agregar_cota("distancia", [ls[0]], "40")
+    _resolver_cotas(b)
+    b.cotas[cota].expresion = "30"
+    _resolver_cotas(b)
+    _comprobar(b, ls, 0, 30, 20)
+
+
+@pytest.mark.parametrize("operacion", ["empalme", "chaflan"])
+@pytest.mark.parametrize("lado", range(4))
+def test_b2049_con_la_esquina_redondeada_o_achaflanada(operacion, lado):
+    b, ls = _rect3p(15)
+    getattr(b, operacion)(ls[0], ls[1], 4)
+
+    def medidas():
+        return [math.hypot(*_vector(b, linea)) for linea in ls]
+    antes = medidas()
+    cota = b.agregar_cota("distancia", [ls[lado]], repr(antes[lado]))
+    _resolver_cotas(b)
+    b.cotas[cota].expresion = repr(antes[lado] - 6)
+    _resolver_cotas(b)
+    esperadas = [largo - 6 if i % 2 == lado % 2 else largo for i, largo in enumerate(antes)]
+    assert medidas() == pytest.approx(esperadas, abs=1e-6)
+
+
+def test_b2049_en_un_boceto_guardado():
+    b, ls = _rect3p(30)
+    cota = b.agregar_cota("distancia", [ls[0]], "40")
+    _resolver_cotas(b)
+    b = Boceto.desde_dict(b.a_dict())
+    b.cotas[cota].expresion = "30"
+    _resolver_cotas(b)
+    _comprobar(b, ls, 30, 30, 20)
+
+
+def test_b2049_no_cambia_el_tamano_del_chaflan():
+    """La cota del chaflán corre el corte, no un lado: queda como antes de B-2049 (ver la fila del informe)."""
+    b, ls = _rect3p(0)
+    b.chaflan(ls[0], ls[1], 3)
+    sis = solver._Sistema(b, {i: 5.0 for i in b.cotas})
+    solver._acomodar_cotas(sis, sis.x0.copy())
+    assert b.cotas and not sis.medidas
+
+
+def test_b2049_el_cuadrado_con_igual_sigue_cuadrado():
+    b, ls = _rect3p(20)
+    b.agregar_restriccion("igual", [ls[0], ls[1]])
+    cota = b.agregar_cota("distancia", [ls[0]], "20")
+    _resolver_cotas(b)
+    b.cotas[cota].expresion = "30"
+    _resolver_cotas(b)
+    assert [math.hypot(*_vector(b, linea)) for linea in ls] == pytest.approx([30] * 4, abs=1e-6)
+
+
+@pytest.mark.parametrize("angulo_nuevo", [None, 55])
+def test_b2049_con_una_cota_de_angulo(angulo_nuevo):
+    """Sin cambiar el ángulo, el alto caía a 0,50 mm; cambiando los dos, sigue mandando el giro de H6."""
+    b, ls = _rect3p(20)
+    base = b.agregar_linea((0, -10), (50, -10))
+    b.agregar_restriccion("fijo", [base])
+    angulo = b.agregar_cota("angulo", [base, ls[0]], repr(b.medir_cota("angulo", [base, ls[0]])))
+    ancho = b.agregar_cota("distancia", [ls[0]], "40")
+    _resolver_cotas(b)
+    b.cotas[ancho].expresion = "30"
+    if angulo_nuevo:
+        b.cotas[angulo].expresion = str(angulo_nuevo)
+    _resolver_cotas(b)
+    _comprobar(b, ls, angulo_nuevo or 20, 30, 20)
+
+
+@pytest.mark.parametrize("lado,ancho,alto", [(0, 30, 20), (1, 40, 10)])
+def test_b2049_con_un_desfase(lado, ancho, alto):
+    b, ls = _rect3p(20)
+    b.desfase(ls[0], 3)
+    cota = b.agregar_cota("distancia", [ls[lado]], "40" if lado == 0 else "20")
+    _resolver_cotas(b)
+    b.cotas[cota].expresion = str(ancho if lado == 0 else alto)
+    _resolver_cotas(b)
+    _comprobar(b, ls, 20, ancho, alto)
+    copias = [i for i, c in b.curvas.items() if isinstance(c, Linea) and i not in ls]
+    assert sorted(math.hypot(*_vector(b, i)) for i in copias) == pytest.approx(sorted([ancho + 6, alto + 6] * 2), abs=1e-6)
+
+
+@pytest.mark.parametrize("grados", [0, 30])
+def test_b2049_el_ancho_cita_la_referencia_del_alto(grados):
+    """Con el alto quieto ya no es circular (antes: «Referencia circular en el parámetro 'd2'»)."""
+    b, ls = _rect3p(grados)
+    d2 = b.agregar_cota("distancia", [ls[1]], "0", referencia=True)
+    d1 = b.agregar_cota("distancia", [ls[0]], "d2 * 1.5")
+    b.cotas[d2].nombre, b.cotas[d1].nombre = "d2", "d1"
+    assert resolver(b, {d1: 30.0}).ok            # como lo deja el editor antes de Terminar
+    doc, op = _terminar(b)
+    k = {c.nombre: c for c in op.boceto.cotas.values()}
+    assert [op.boceto.medir(k[n]) for n in ("d1", "d2")] == pytest.approx([30, 20], abs=1e-6)
