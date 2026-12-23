@@ -245,6 +245,7 @@ QComboBox[lista_corta="true"] { combobox-popup: 0; }
 
 QLabel[rol="tenue"] { color: #aab4c0; }
 QLabel[rol="titulo"] { font-weight: bold; }
+QLabel[rol="hallado"] { background: #173c34; border: 1px solid #10b981; padding: 1px 4px; }
 QLabel[rol="encabezado"] { font-size: 8pt; letter-spacing: 0.4px; color: #aab4c0; }
 QLabel[rol="seccion"] { font-weight: 600; padding-top: 4px; border-bottom: 1px solid #2a323d; }
 QLabel[rol="error"] { color: #f87171; }

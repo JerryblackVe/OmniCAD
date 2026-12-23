@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (QBoxLayout, QCheckBox, QComboBox, QDialog, QDoubl
                                QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSlider, QSpinBox,
                                QInputDialog, QMenu, QMessageBox, QStackedWidget, QToolButton, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
                                QSizePolicy, QWidget)
+from shiboken6 import isValid
 
 from .formulario import NumeroDecimal, Seccion, recordar_en_experto     # B-202: acepta «0.25» y «0,25»
 from .. import NOMBRE_APP
@@ -722,6 +723,8 @@ class DialogoPreferencias(QDialog):
         items = {}
         self._items = items
         self._indice_busqueda = []
+        for _clave, nombre, _propio in temas.disponibles()[0]:     # B-965: «oscuro» lleva a su tema (primero en la lista)
+            self._indexar("mis_temas", f"Tema · {nombre}", "", "general/tema")
         for pagina, padre, titulo, descripcion, filas in PAGINAS:
             it = QTreeWidgetItem([titulo])
             indice = self.pila.count()
@@ -744,6 +747,7 @@ class DialogoPreferencias(QDialog):
                     ayuda = colores_boceto.GRUPOS[opciones][-1] if tipo == "lienzo" else ""
                     self._indexar(pagina, f"{zona} · {etiqueta}" if zona else etiqueta, ayuda, clave)
         self.arbol.expandAll()
+        self._resaltada = None                  # etiqueta de la fila que marcó el buscador
         self.buscar = QLineEdit(objectName="buscar_preferencias", placeholderText="Buscar en preferencias…",
                                 clearButtonEnabled=True)
         self.coincidencias = QComboBox(accessibleName="Ajustes encontrados")
@@ -907,6 +911,7 @@ class DialogoPreferencias(QDialog):
 
     def _buscar(self, texto):
         palabras = self._normalizar(texto).replace("_", " ").split()
+        self._resaltar(None)
         self.coincidencias.clear()
         paginas = set()
         if palabras:
@@ -947,6 +952,16 @@ class DialogoPreferencias(QDialog):
             self.pagina_asas.elegir(clave)
         elif clave and (control := self.controles.get(clave)) and control.parentWidget():
             self.desplazador.ensureWidgetVisible(control)
+            self._resaltar(control)
+
+    def _resaltar(self, control):
+        """B-965: marca la etiqueta de la fila a la que llevó el buscador (una sola a la vez)."""
+        if self._resaltada is not None and isValid(self._resaltada):
+            temas.poner_rol(self._resaltada, "")
+        formulario = control.parentWidget().layout() if control is not None else None
+        self._resaltada = formulario.labelForField(control) if isinstance(formulario, QFormLayout) else None
+        if self._resaltada is not None:
+            temas.poner_rol(self._resaltada, "hallado")
 
     def _pagina(self, filas, descripcion):
         w = QWidget()
