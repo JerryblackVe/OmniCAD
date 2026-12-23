@@ -372,6 +372,26 @@ def _loft(alambres, solido, reglada, cerrada, compatibilizar=True, _suavizar=Tru
     return _loft_directo(alambres, solido, reglada, cerrada, compatibilizar)
 
 
+def _arranque_y_sentido(w):
+    """(arranque respecto del centro, vector de área) de un contorno cerrado: dónde cae su costura y para dónde gira."""
+    from OCP.TopoDS import TopoDS
+
+    from .superficies import _muestras
+    p = _muestras(TopoDS.Wire(w), 200)
+    p = p - p.mean(axis=0)
+    return p[0], np.cross(p, np.roll(p, -1, axis=0)).sum(axis=0)
+
+
+def _costuras_seguidas(alambres):
+    """¿Se puede solevar sin el ajuste de compatibilidad? Contornos cerrados con la misma cantidad de aristas, que giran
+    para el mismo lado y con cada arranque a menos de 90° del anterior; si no, la pared se retorcería."""
+    contornos = [f for t, f in alambres if t != "vertice"]
+    if not all(_es_cerrado(w) for w in contornos) or len({len(_aristas_de(w)) for w in contornos}) != 1:
+        return False
+    marcas = [_arranque_y_sentido(w) for w in contornos]
+    return all(a @ b > 0 and u @ v > 0 for (a, u), (b, v) in zip(marcas, marcas[1:], strict=False))
+
+
 def _loft_directo(alambres, solido, reglada, cerrada, compatibilizar=True):
     ts = BRepOffsetAPI_ThruSections(solido, reglada)
     ts.CheckCompatibility(compatibilizar)
@@ -381,6 +401,9 @@ def _loft_directo(alambres, solido, reglada, cerrada, compatibilizar=True):
         ts.AddWire(alambres[0][1])
     ts.Build()
     if not ts.IsDone():
+        # B-1961: con perfiles lisos que suman más de 90° de giro el ajuste del kernel no termina; sin él salen bien
+        if compatibilizar and _costuras_seguidas(list(alambres) + list(alambres[:1] if cerrada else [])):
+            return _loft_directo(alambres, solido, reglada, cerrada, False)
         raise geo.ErrorGeometria("Perfiles muy finos o juntos: probá otros.")      # B-1065: la causa probable y qué hacer, 1 renglón
     forma = ts.Shape()
     # Con distinta cantidad de aristas (rectángulo → círculo) el ajuste es imprescindible: no hay otra versión.
@@ -723,7 +746,7 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
                 espina = recortada
         forma = _por_linea_central(espina, exteriores, solido, avisos is not None)
     else:
-        forma = (sfc._solevar_coaxial(exteriores, condicion_inicio, condicion_fin, condiciones_medias, solido)
+        forma = (sfc._solevar_coaxial(exteriores, condicion_inicio, condicion_fin, condiciones_medias, solido, avisos is None)
                  if condicion_exacta and not (cerrada or reglada) and not any(s[2] for s in secs if s[0] == "alambre")
                  else None)
         if forma is None and condiciones:
@@ -955,10 +978,8 @@ def _secciones_giradas(espina, perfiles, por_tramo=16):
         resto = tangentes[i + 1] - uno @ tangentes[i]
         marcos.append((np.eye(3) - 2.0 * np.outer(resto, resto) / (resto @ resto)) @ uno @ marcos[i])
 
-    def giro(f, lugar):     # vector de área del contorno (su sentido), en el marco del arranque
-        p = _muestras(TopoDS.Wire(f), 200)
-        p = p - p.mean(axis=0)
-        return np.cross(p, np.roll(p, -1, axis=0)).sum(axis=0) @ marcos[lugar]
+    def giro(f, lugar):     # para dónde gira el contorno, en el marco del arranque
+        return _arranque_y_sentido(f)[1] @ marcos[lugar]
 
     sentidos = [giro(f, k) for (_t, f), k in zip(perfiles, lugares, strict=True)]
     if not any(a @ b < 0 < (a @ tangentes[0]) * (b @ tangentes[0]) for a, b in zip(sentidos, sentidos[1:], strict=False)):
