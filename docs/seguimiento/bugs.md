@@ -168,7 +168,7 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 | B-1971 | Bocetos › patrón rectangular creado con la línea guía ya inclinada: la dirección 2 nace a 90° absolutos, no perpendicular a la línea | Abierto | Baja | `angulo2` (`ui/patron_boceto.py`) y `angle2` (`api/herramientas_boceto.py`): por defecto, ángulo de la línea + 90 | D2 | 2026-12-22 |
 | B-1972 | Cinta › entre grupos iguales, el botón que se esconde cambia de una corrida a otra | Abierto | Baja | Desempatar siempre igual | P7 (ya pasaba antes) | 2026-12-22 |
 | B-1973 | Tests › `test_b48_prevuelo_ui` es intermitente con la máquina cargada (solo pasa 8 de 8) | Abierto | Baja | Esperar el hecho en vez de un tiempo fijo | D2 | 2026-12-22 |
-| B-1974 | Bocetos › «Restringir automáticamente»: la lista muestra nombres internos («distancia_h origen-2») y los mosaicos se cortan («0 /…») | Sin verificar | Baja | Ver si los textos de L3 ya lo cubrieron | P7 | 2026-12-22 |
+| B-1974 | Bocetos › «Restringir automáticamente»: los mosaicos se cortan («0 /…») | Sin verificar | Baja | Reproducir y ensanchar (la lista ya se lee en palabras) | P7 | 2026-12-22 |
 | B-1975 | Render y Capturar imagen › una ruta tecleada con «~» crea una carpeta llamada «~» en lugar de usar la personal | Abierto | Baja | `ui/render.py` › `renderizar`: expandir como hace el aviso de carpeta | VENT-1 | 2026-12-22 |
 
 ## Boceto (auditoría contra Fusion, 2026-10-23)

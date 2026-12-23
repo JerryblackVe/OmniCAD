@@ -15,6 +15,8 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 
 Tanda 16 (`item/TANDA-16`): SOLIDO-15 y 16, VEL-5, 6 y 7, VENT-1, BOCETO-REP L3, D2 y el registro, B-1932. Falta ver en Windows: Boceto (ranura total, menú radial, cinta al 150 %, patrones), Guardar como malla, Vaciado (ondulado y cadena tangente) y abrir un STEP grande; de la 15 y la 14, mirar la interfaz, recompilar `_rs` si no se hizo y la prueba del novato de las tarjetas de P6 y L1.
 
+Para la tanda 17: `item/VEL-8` (63db3712), el STEP va al proceso aparte en un archivo (P-583); llegó con la suite de la 16 ya corriendo.
+
 ## Sigue (en orden, por sesión)
 
 | Sesión | Ítems |
