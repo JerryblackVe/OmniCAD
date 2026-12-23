@@ -246,12 +246,10 @@ def _validar(forma, operacion):
     if forma is None or forma.IsNull() or geo.esta_vacia(forma):
         raise geo.ErrorGeometria(f"{operacion}: el kernel devolvió una forma vacía.")
     if not geo.es_valida(forma):
-        antes = len(geo.solidos(forma))
         arreglo = ShapeFix_Shape(forma)
         arreglo.Perform()
         forma = arreglo.Shape()
-        # B-2057: a un resultado roto ShapeFix a veces le saca el sólido y lo da por válido (una cáscara al revés)
-        if not geo.es_valida(forma) or len(geo.solidos(forma)) < antes:
+        if not geo.es_valida(forma):
             raise geo.ErrorGeometria(f"{operacion}: el resultado no es un sólido válido.")
     return forma
 
@@ -997,12 +995,11 @@ def _empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=
         if desbordado is not None:
             return desbordado
         raise geo.ErrorGeometria("El radio no entra: achicalo.")
-    try:
-        resultado = _validar(mf.Shape(), "Empalme")
-    except geo.ErrorGeometria as e:
-        raise geo.ErrorGeometria("Empalme: el radio no entra.") from e
+    resultado = _validar(mf.Shape(), "Empalme")
     # BRepCheck puede dar válido y estanco aunque el empalme atraviese la pared de una cavidad.
-    if ((geo.solidos(resultado) and geo.volumen_exacto(resultado) <= 0)
+    # B-2057: a un resultado roto `_validar` (ShapeFix) a veces le saca el sólido y lo da por válido (cáscara al revés)
+    if (len(geo.solidos(resultado)) < len(geo.solidos(forma))
+            or (geo.solidos(resultado) and geo.volumen_exacto(resultado) <= 0)
             or _cruza_mas_que(forma, resultado, avisos) or _volumen_al_reves(forma, resultado, empalmadas, vecinas)):
         raise geo.ErrorGeometria("Empalme: el radio no entra.")
     return resultado
