@@ -527,14 +527,15 @@ class Documento:
 
         return de
 
-    def _sellar_giros(self, op, indice, previas=()):
-        """Las referencias recién elegidas anotan con qué giros está su cuerpo (ver `refs.anotar_dudas`)."""
+    def _sellar_giros(self, op, indice):
+        """Las referencias recién elegidas anotan con qué giros está su cuerpo, aunque sean ninguno (ver
+        `refs.anotar_dudas`): así volver a elegir la misma arista después de girar no hereda lo anotado antes."""
         de = self._giro_de(indice, self._valores_o_nada() or {})
 
         def sellar(r):
-            if "giro" in r or any(r == p for p in previas) or not (g := de(r.get("cuerpo"))):
+            if "giro" in r or "completada" in r:
                 return r
-            return {**r, "giro": g}
+            return type(r)({**r, "giro": de(r.get("cuerpo"))})
 
         _refs_de(op, sellar)
 
@@ -911,9 +912,7 @@ class Documento:
         tabla, contador = self._tabla_cotas(self.operaciones[:i] + [nueva] + self.operaciones[i + 1:])
         desde = min(i, self._primer_afectado(tabla))
         self.completar_referencias(desde, nueva)
-        previas = []
-        _refs_de(anterior, lambda r: previas.append(r) or r)
-        self._sellar_giros(nueva, i, previas)
+        self._sellar_giros(nueva, i)
         cambio = {"tipo": "reemplazar", "indice": i, "operacion": nueva.a_dict()}
         # P-444: sin booleanas en lo que se recalcula (todo barato, `_barata`) no hay caída nativa que aislar: fijar un
         # componente tras 150 pasos esperaba 1,5-3,5 s al proceso aparte para unos milisegundos de matrices.
@@ -956,7 +955,6 @@ class Documento:
         if original := next((k for k, o in enumerate(self.operaciones) if o.id == receta.get("id")), None):
             self.completar_referencias(original)
             self._completadas[nueva.id] = self._completadas.get(receta.get("id"))
-        _refs_de(nueva, lambda r: r if "giro" in r else {**r, "giro": []})
         try:
             self.agregar(nueva)
         except Exception:      # B-900: al repetir tras calcular aparte, la copia lleva el mismo id que lo calculado

@@ -225,6 +225,12 @@ def test_elegida_con_el_cuerpo_ya_girado_no_avisa_hasta_que_cambia_el_giro(tmp_p
     assert not _avisados(s)
     _llamar(s, "set_parameter", name="g", expression="270 deg")
     assert _avisados(s) == ["chaflan"]
+    paso = s.doc.operaciones[-1]                 # volver a elegir la arista con el cuerpo ya girado quita el aviso
+    (cid, cuerpo), = s.doc.estado_en(s.doc.indice(paso.id)).cuerpos.items()
+    r = paso.p["aristas"][0]
+    nueva = refs.referencia(cid, refs.resolver(cuerpo.forma, r), cuerpo.forma)
+    s.doc.reemplazar(paso.id, type(paso)(paso.id, **{**paso.p, "aristas": [nueva]}))
+    assert not _avisados(s)
 
 
 def test_la_dudosa_al_abrir_no_se_completa_y_no_se_reintenta():
