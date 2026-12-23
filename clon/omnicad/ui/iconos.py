@@ -101,7 +101,8 @@ def _escala_de_margen(nombre):
     p.scale(2, 2)
     funcion(p)
     p.end()
-    alfa = np.frombuffer(pm.toImage().convertToFormat(QImage.Format_ARGB32).constBits(), np.uint8).reshape(64, 64, 4)[..., 3]
+    img = pm.toImage().convertToFormat(QImage.Format_ARGB32)     # variable: constBits() no la retiene (B-1932)
+    alfa = np.frombuffer(img.constBits(), np.uint8).reshape(64, 64, 4)[..., 3]
     ys, xs = np.where(alfa > 60)
     if not len(xs):
         return 1.0

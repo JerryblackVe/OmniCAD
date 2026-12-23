@@ -35,6 +35,7 @@ def _iniciar_opencascade():
     global BRepOffset_Analyse, BRepOffset_MakeOffset, BRepOffset_Skin, BRepPrimAPI_MakePrism, BRepTools
     global BRep_Tool, ChFiDS_Concave, ChFiDS_Convex, ChFiDS_Tangential, Geom2dAPI_PointsToBSpline
     global GeomAPI_ProjectPointOnSurf, GeomAbs_Arc, GeomAbs_C2, GeomAbs_Cone, GeomAbs_Cylinder
+    global GeomAbs_BSplineSurface, GeomAbs_BezierSurface
     global GeomAbs_Intersection, GeomAbs_Line, GeomAbs_Plane, GeomAbs_Sphere, GeomAbs_Torus
     global IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher
     global IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher, List_TopoDS_Shape, ShapeFix_Face, ShapeFix_Shape
@@ -60,8 +61,9 @@ def _iniciar_opencascade():
     from OCP.BRepTools import BRepTools
     from OCP.ChFiDS import ChFiDS_Concave, ChFiDS_Convex, ChFiDS_Tangential
     from OCP.Geom2dAPI import Geom2dAPI_PointsToBSpline
-    from OCP.GeomAbs import (GeomAbs_Arc, GeomAbs_C2, GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Intersection,
-                             GeomAbs_Line, GeomAbs_Plane, GeomAbs_Sphere, GeomAbs_Torus)
+    from OCP.GeomAbs import (GeomAbs_Arc, GeomAbs_BezierSurface, GeomAbs_BSplineSurface, GeomAbs_C2, GeomAbs_Cone,
+                             GeomAbs_Cylinder, GeomAbs_Intersection, GeomAbs_Line, GeomAbs_Plane, GeomAbs_Sphere,
+                             GeomAbs_Torus)
     from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
     from OCP.OCP.collections import (Array1_gp_Pnt2d, IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher,
                                      IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher, List_TopoDS_Shape)
@@ -1490,8 +1492,6 @@ def _cascara(forma, caras, espesor, union):
         if not geo.solidos(resultado) or _resultado_imposible(forma, resultado, espesor):
             raise geo.ErrorGeometria(_falla_kernel(forma, espesor))
         return resultado
-    except _DesfaseNoTermina:
-        raise                       # B-1063: el kernel ya gastó el tope; los planes B parten del mismo desfase
     except geo.ErrorGeometria as e:
         alternativo = (_cascara_por_desfase(forma, caras, -espesor) if espesor < 0
                        else _cascara_exterior_por_desfase(forma, caras, espesor))
@@ -1509,7 +1509,7 @@ def _cascara(forma, caras, espesor, union):
 def _cascara_del_kernel(forma, caras, espesor, union):
     if union == GeomAbs_Intersection and geo.es_forma_libre(forma) and _arista_mixta(forma):
         raise geo.ErrorGeometria(_falla_kernel(forma, espesor))     # B-1015: sigue el plan B sin esperar al kernel
-    return _en_el_origen(forma, lambda f, cs: _cascara_acotada(f, cs, espesor, union), caras)
+    return _en_el_origen(forma, lambda f, cs: _cascara_una_vez(f, cs, espesor, union), caras)
 
 
 def _arista_mixta(forma):
@@ -1687,6 +1687,9 @@ class _DesfaseNoTermina(geo.ErrorGeometria):
 
 TOPE_DESFASE = 60.0    # s; B-1076: la tina círculo → ranura (pared de 4527 polos) tarda 18–21 s sana y con carga pasaba los 25 s; la de B-1063 no termina (> 75 s)
 _NO_TERMINA_DESFASE = "No se pudo vaciar: el kernel no termina con este espesor. Probá otro."
+# B-1754: un solo tope para TODO el vaciado de un cuerpo libre (kernel, plan B, booleanas y cruces); uno sano: 14–40 s
+TOPE_VACIADO = 90.0
+_NO_TERMINA_VACIADO = "No se pudo vaciar: probá un espesor menor."
 
 
 def _desfase_acotado(forma, distancia, union):
@@ -1695,7 +1698,7 @@ def _desfase_acotado(forma, distancia, union):
     `TOPE_DESFASE` s con un error de 1 renglón. Los prismas y primitivas (sin caras libres) siguen en el proceso.
     shortcut: un desfase libre sano que pase de `TOPE_DESFASE` s también se rechaza; subir el tope si aparece."""
     from . import aislado, intercambio
-    if aislado.EN_PREVIA or not geo.es_forma_libre(forma):      # la previa ya tiene su propio corte (PACIENCIA_PREVIA)
+    if aislado.EN_PREVIA or aislado.EN_VACIADO or not geo.es_forma_libre(forma):  # la previa ya tiene su propio corte
         return _desfase_una_vez(forma, distancia, union)
     with tempfile.TemporaryDirectory(prefix="omnicad_desfase_", ignore_cleanup_errors=True) as tmp:
         salida = os.path.join(tmp, "desfase.brep")
@@ -1723,40 +1726,82 @@ def _desfase_aparte(forma, distancia, redondeada, salida):
     return None
 
 
-def _cascara_acotada(forma, caras, espesor, union):
-    """B-1063 (gemelo con caras quitadas): `_cascara_una_vez` con tope. `MakeThickSolid` en la misma solevación tampoco
-    termina (más de 75 s y Aceptar esperaba 900 s): un cuerpo libre se vacía en un proceso aparte que se corta a los
-    `TOPE_DESFASE` s con el error de 1 renglón. Los prismas y primitivas siguen en el proceso."""
+def _vaciado_acotado(forma, caras, ti, te, union, avisos):
+    """B-1063 y B-1754: `_vaciar` de un cuerpo libre en un proceso aparte que se corta a los `TOPE_VACIADO` s con un error de
+    1 renglón. El kernel no se corta desde Python, y no termina ni `MakeThickSolid` ni las booleanas del plan B que corre
+    cuando falla (spline ondulada de 144 puntos: más de 420 s)."""
     from . import aislado, intercambio
-    if aislado.EN_PREVIA or not geo.es_forma_libre(forma):      # la previa ya tiene su propio corte (PACIENCIA_PREVIA)
-        return _cascara_una_vez(forma, caras, espesor, union)
     todas = geo.caras(forma)
     indices = [next(i for i, t in enumerate(todas) if t.IsSame(c)) for c in caras]
-    with tempfile.TemporaryDirectory(prefix="omnicad_cascara_", ignore_cleanup_errors=True) as tmp:
-        salida = os.path.join(tmp, "cascara.brep")
+    with tempfile.TemporaryDirectory(prefix="omnicad_vaciado_", ignore_cleanup_errors=True) as tmp:
+        salida = os.path.join(tmp, "vaciado.brep")
         try:
-            error = aislado.correr("cascara_de_cuerpo", forma, TOPE_DESFASE, indices=indices, espesor=float(espesor),
+            hecho = aislado.correr("vaciado_de_cuerpo", forma, TOPE_VACIADO, indices=indices, ti=ti, te=te,
                                    redondeada=union == GeomAbs_Arc, salida=salida)
         except aislado.TiempoAgotado as e:
-            raise _DesfaseNoTermina(_NO_TERMINA_DESFASE) from e
+            raise geo.ErrorGeometria(_NO_TERMINA_VACIADO) from e
         except aislado.TareaAislada as e:
-            raise geo.ErrorGeometria(_falla_kernel(forma, espesor)) from e
-        if error is not None:
-            raise geo.ErrorGeometria(error)
+            raise geo.ErrorGeometria(_falla_kernel(forma, -ti if ti else te, hueco=not caras)) from e
+        if avisos is not None:
+            avisos.extend(hecho["avisos"])
+        if hecho["error"] is not None:
+            raise geo.ErrorGeometria(hecho["error"])
         return intercambio.leer_brep(salida)
 
 
-def _cascara_aparte(forma, indices, espesor, redondeada, salida):
-    """Lo que corre el proceso aparte de `_cascara_acotada`: deja la cáscara en `salida` (BREP) y devuelve None, o el
-    texto de su error."""
-    from . import intercambio
-    todas = geo.caras(forma)
+def _vaciado_aparte(forma, indices, ti, te, redondeada, salida):
+    """Lo que corre el proceso aparte de `_vaciado_acotado`: deja el cuerpo vaciado en `salida` (BREP) y devuelve sus avisos
+    y el texto de su error (None si salió)."""
+    from . import aislado, intercambio
+    todas, avisos = geo.caras(forma), []
+    aislado.EN_VACIADO = True
     try:
-        union = GeomAbs_Arc if redondeada else GeomAbs_Intersection
-        intercambio.escribir_brep(_cascara_una_vez(forma, [todas[i] for i in indices], espesor, union), salida)
+        union = GeomAbs_Arc if redondeada else GeomAbs_Intersection        # el enum no viaja por JSON
+        intercambio.escribir_brep(_vaciar(forma, [todas[i] for i in indices], ti, te, union, avisos), salida)
     except geo.ErrorGeometria as e:
-        return str(e)
-    return None
+        return {"error": str(e), "avisos": avisos}
+    finally:
+        aislado.EN_VACIADO = False      # el trabajador sigue vivo para otras tareas
+    return {"error": None, "avisos": avisos}
+
+
+def _exigir_radio(forma, quitadas, ti, te):
+    """B-1754: si buena parte de una cara grande curva más cerrado que la pared, el desfase se cruza consigo mismo y el
+    kernel no termina: se avisa enseguida en vez de esperar el tope. `ti` mira las zonas convexas (la pared va hacia
+    adentro) y `te` las cóncavas. Solo lo claramente imposible: no cuentan las caras chicas (un empalme de 0,9 mm sí se
+    vacía con 1 mm, B-616), las puntas sueltas (menos del 10 % de la cara) ni hasta un 20 % de pared sobre el radio."""
+    from OCP.BRepLProp import BRepLProp_SLProps
+    from OCP.TopAbs import TopAbs_REVERSED
+
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+
+    def area(cara):     # la integral rápida del kernel: `geo.area` (exacta) tardaba 19 s en la pared ondulada
+        props = GProp_GProps()
+        BRepGProp.SurfaceProperties_s(cara, props)
+        return props.Mass()
+
+    for cara in geo.caras(forma):
+        sup = BRepAdaptor_Surface(cara)
+        if _contiene(quitadas, cara) or sup.GetType() not in (GeomAbs_BSplineSurface, GeomAbs_BezierSurface):
+            continue
+        u0, u1, v0, v1 = BRepTools.UVBounds_s(cara)
+        hacia_afuera = -1.0 if cara.Orientation() == TopAbs_REVERSED else 1.0
+        props = BRepLProp_SLProps(sup, 2, 1e-7)
+        curvaturas = []
+        for u in np.linspace(u0, u1, 130)[1:-1]:
+            for v in np.linspace(v0, v1, 18)[1:-1]:
+                props.SetParameters(float(u), float(v))
+                if props.IsCurvatureDefined():
+                    curvaturas.append(sorted((hacia_afuera * props.MaxCurvature(), hacia_afuera * props.MinCurvature())))
+        if not curvaturas:
+            continue
+        minima, maxima = np.array(curvaturas).T
+        for espesor, doblez in ((ti, -minima), (te, maxima)):     # convexa: curvatura negativa con la normal hacia afuera
+            percentil = float(np.percentile(doblez, 90))
+            if espesor and percentil * espesor > 1.2 and area(cara) >= 0.2 * sum(map(area, geo.caras(forma))):
+                radio = math.floor(10 / percentil) / 10 or round(1 / percentil, 2)      # hacia abajo: con ese espesor el aviso no salta
+                raise geo.ErrorGeometria(f"Curvas de {radio:g} mm: usá menos espesor.")
 
 
 def _desfase_una_vez(forma, distancia, union):
@@ -1808,7 +1853,8 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
 
     direccion: "interior" | "exterior" | "ambos" (usa espesor_interior / espesor_exterior).
     Sin caras = cuerpo hueco cerrado (cavidad interna, opción Body de Fusion).
-    tangente: suma las caras tangentes a las elegidas (Tangent Chain).
+    tangente: suma las caras tangentes a las elegidas (Tangent Chain); si la cadena se lleva casi todo el cuerpo y así
+    no sale, se quitan solo las elegidas y se avisa (B-1755).
     tipo: "afilado" (Sharp Offset) | "redondeado" (Rounded Offset).
     """
     if direccion not in ("interior", "exterior", "ambos"):
@@ -1823,13 +1869,36 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
     if any(map(_es_filete, geo.caras(forma))):   # B-306 (gemelo): el kernel también tarda minutos (M8: 124 s) y falla
         raise geo.ErrorGeometria("Rosca modelada: no se puede vaciar.")
     elegidas = list(caras_quitar or [])
-    caras = (caras_en_cadena(forma, elegidas) if tangente
-             else [c for i, c in enumerate(elegidas) if not _contiene(elegidas[:i], c)])
-    if caras and len(caras) >= len(geo.caras(forma)):
-        # B-536: con todo empalmado, la cadena de una tapa llega a todas las caras (en Fusion también: se desmarca)
-        if len(caras) > len(elegidas):
-            raise geo.ErrorGeometria("⚠ Todo es tangente: desmarcá Cadena tangente")
+    caras = [c for i, c in enumerate(elegidas) if not _contiene(elegidas[:i], c)]
+    cadena = caras_en_cadena(forma, elegidas) if tangente else caras
+    total, sumo = len(geo.caras(forma)), len(cadena) > len(caras)
+    if len(cadena) < total:
+        try:
+            return _vaciar_elegidas(forma, cadena, ti, te, union, avisos)
+        except geo.ErrorGeometria:
+            if not sumo or 2 * len(cadena) <= total:
+                raise
+    elif not sumo:
         raise geo.ErrorGeometria("No quedó pared: elegí menos caras.")
+    # B-536/B-1755: con empalmes, la cadena de una tapa se lleva el cuerpo (9 de 10 caras) y no queda qué vaciar
+    resultado = _vaciar_elegidas(forma, caras, ti, te, union, avisos)
+    if avisos is not None:
+        avisos.append("Sin Cadena tangente: tomaba casi todo.")
+    return resultado
+
+
+def _vaciar_elegidas(forma, caras, ti, te, union, avisos):
+    """`_vaciar` con las caras definitivas; una forma libre va con su control de radio y su tope de tiempo."""
+    if geo.es_forma_libre(forma):
+        from . import aislado
+        _exigir_radio(forma, caras, ti, te)
+        if not aislado.EN_PREVIA:                   # la previa ya tiene su propio corte (PACIENCIA_PREVIA)
+            return _vaciado_acotado(forma, caras, ti, te, union, avisos)
+    return _vaciar(forma, caras, ti, te, union, avisos)
+
+
+def _vaciar(forma, caras, ti, te, union, avisos):
+    """El vaciado en sí, con las caras ya elegidas y los espesores interior (`ti`) y exterior (`te`)."""
     if caras:
         partes = []
         if ti:

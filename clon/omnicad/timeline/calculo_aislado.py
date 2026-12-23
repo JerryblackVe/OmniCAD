@@ -375,8 +375,12 @@ def _empaquetar(doc, previa=None, mallar=None, perfiles_diferidos=False, mallas_
         if not perfiles_diferidos:
             raise
         calculo = _codificar(datos, estados[:iguales])          # volver al BREP si no se pudo armar el mensaje
+    receta = doc.a_dict()
+    # P-233: sin los parámetros de los pasos, que el padre ya tiene y no lee de acá. Con un STEP importado su texto era
+    # 58 de los 68 MB, y el `json.loads` del padre retiene el GIL: la ventana quedaba 0,2 s sin pulso.
+    receta["operaciones"] = [{k: v for k, v in op.items() if k != "params"} for op in receta["operaciones"]]
     salida = {"errores": sum(r.estado == "error" for r in doc.resultados), "pasos": len(doc.operaciones),
-              "cuerpos": len(doc.estado_final.cuerpos), "receta": doc.a_dict(),
+              "cuerpos": len(doc.estado_final.cuerpos), "receta": receta,
               "calculo": calculo}
     if aislado.formas_enviadas is not None:
         aislado.estados_enviados = list(estados)

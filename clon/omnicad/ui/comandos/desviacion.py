@@ -2,7 +2,6 @@
 """INSPECCIONAR › Mapa de desviación (F10 y SC13): pinta un cuerpo según cuánto se aparta de otro, con la escala, el mínimo,
 el máximo y el valor bajo el cursor. El cálculo vive en `nucleo/comparar_malla.py`; la herramienta `compare_to_mesh` da los
 mismos números a un agente."""
-import threading
 
 import numpy as np
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer
@@ -11,7 +10,7 @@ from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from ...nucleo import comparar_malla as cm
 from ...timeline.parametros import LONGITUD
-from .. import analisis_vista
+from .. import analisis_vista, basura
 from ..comando import ErrorComando, Expresion, Info, Personalizado, Seleccion
 from ..visor3d import rayo_triangulos
 from . import registrar
@@ -180,7 +179,7 @@ class MapaDesviacion(_Analisis):
                 self._fallo = (clave, e)
 
         self._fallo = None
-        self._hilo = threading.Thread(target=medir, daemon=True)
+        self._hilo = basura.hilo(medir)
         self._hilo.start()
         if self._reloj is None:
             self._reloj = QTimer(self._panel, interval=50)

@@ -53,7 +53,7 @@ from ..asistente.herramientas import MODOS, Herramientas
 from ..asistente.prompt import armar_sistema, cargar_prompts, resumen_seleccion
 from ..asistente.proveedores.agente_local import AgenteLocal, matar
 from ..asistente.proveedores.base import ErrorProveedor, PedidoHerramienta
-from . import iconos, temas
+from . import basura, iconos, temas
 from .preferencias import CampoInstrucciones
 from .puente import PuenteAgentes
 
@@ -1165,7 +1165,7 @@ class PanelAsistente(QDockWidget):
         self._ocupado(True)
         self.pensando.empezar()
         # Hilo de Python y no QThread: un pedido en vuelo al cerrar la app no aborta el proceso (daemon).
-        threading.Thread(target=self.trabajo.correr, daemon=True, name="asistente").start()
+        basura.hilo(self.trabajo.correr, name="asistente").start()
         return True
 
     def cancelar(self):

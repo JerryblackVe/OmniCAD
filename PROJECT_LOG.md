@@ -1,4 +1,16 @@
 ## Registro
+- **2026-12-23 · Boceto L3.** «Aceptar» del menú radial termina lo que está a medias, textos sin jerga, cota de la ranura fuera de la figura, Enter vacío = mouse. `test_boceto_rep_l3.py`. Falta Windows y prueba del novato.
+- **2026-12-23 · Boceto D2.** H97: el patrón rectangular sigue a su línea guía; ranura total otra vez por Rust (PMA, recompilar `_rs`). `test_boceto_rep_d2.py`.
+- **2026-12-23 · VENT-1 (B-947, B-946).** «Guardar como» completa la extensión antes de preguntar (`ui/guardar_archivo.py`); el menú de componente suma «Guardar como malla».
+- **2026-12-22 · Boceto H55 (D1).** Proyección en bloque y capas al arrastrar; reposo 14,7 → 7,2 ms (400 curvas). `test_boceto_rep_d1.py`. Bloqueado: rearmar 72 ms en Windows (P-584).
+- **2026-12-22 · Boceto P7.** H61, H62, H64: con letra grande se leen los grupos de la cinta y textos sin jerga. B-1416 sigue Parcial (Malla 150 %, 800-900 px). `test_boceto_rep_p7.py`.
+- **2026-12-22 · Boceto L2.** H93 (menú radial) y H71 (ranura total: cota de largo total, también en la API; cierra B-1931). `test_boceto_rep_l1.py` y `l2.py`. Falta Windows.
+- **2026-12-22 · TANDA-16.** SOLIDO-15/16, VEL-5/6/7, VENT-1 y BOCETO-REP L3/D2/registro unidas sobre main; cerrada B-1932 (`test_b1932_icono_imagen_viva.py`); altas B-1950 a B-1975 y P-583 a P-585.
+- **2026-12-22 · VEL-7 (P-233).** La receta vuelve del proceso aparte sin parámetros: STEP 57 MB, respuesta 67,8 → 9,6 MB, hueco 119-205 → 20-30 ms (Oracle). Falta Windows. `test_p233_respuesta_sin_el_step.py`.
+- **2026-12-22 · VEL-6 (P-244).** `OPENBLAS_NUM_THREADS=1` al importar `omnicad` (respeta la del usuario): solve 200×200 399-566 → 0,27 ms (Oracle). `test_p244_un_hilo_al_arrancar.py`. Windows (PC, 22/12): 3,14 → 0,19 ms.
+- **2026-12-23 · SOLIDO-16 (B-1755).** `vaciado()` quita solo lo elegido si la cadena tangente se lleva el cuerpo, y avisa (cambia B-536). `test_b1755_vaciado_cadena_casi_todo.py`. Falta Windows y Fusion real.
+- **2026-12-23 · SOLIDO-15 (B-1754).** `_vaciado_acotado` (tope 90 s) y aviso al instante si la pared no entra: 2 mm >480 s → 0 s. `test_b1754_vaciado_ondulado.py`. Falta Windows.
+- **2026-12-22 · VEL-5 (B-1592).** `Thread` suelta su función en su propio hilo: los que capturan ventana, documento o panel se arman con `ui/basura.hilo` y los suelta el reloj de Qt; el autoguardado recibe la señal. `test_b1591_hilos_sin_widget.py`.
 - **2026-12-22 · TANDA-15.** Unidas REP-C6, P6, L1, registro y ORG-20; cerradas B-1913 y B-1916, B-1908 Parcial; altas B-1928 a B-1931 y P-582. H68 revertido por decisión de Gerardo, 22/12. Falta Windows y novato.
 - **2026-12-22 · BOCETO-REP C6.** H98–H102, H118, H125, resto de H76 y desfase de objeto movido; H129/H130 ya no pasaban. Test: `test_boceto_rep_calculo.py`.
 - **2026-12-22 · BOCETO-REP P6.** Conflicto en 1 renglón, H60–H62, H64 (paleta y tarjetas), H69, H81, H82, H91, H94, H95, H127; H63 ya no pasaba. Test: `test_boceto_rep_p6.py`.
@@ -3073,6 +3085,8 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-22] `img.constBits()` no retiene la `QImage`: guardarla en una variable antes de `np.frombuffer`, nunca sobre un temporal. · Evidencia: `tests/test_b1932_icono_imagen_viva.py`.
+- [2026-12-22] En `ui/`, un hilo que capture la ventana, el documento o un panel se arma con `basura.hilo`, no con `threading.Thread`; incluye callbacks entregados a hilos de otros módulos. · Evidencia: `tests/test_b1591_hilos_sin_widget.py`.
 - [2026-12-22] El teselador de OpenCascade desempata diagonales y orden según el ruido de las coordenadas: nada aleatorio puede depender del índice de un triángulo sin fijarlo antes. · Evidencia: `test_celosias.py::test_b1803_*`.
 - [2026-12-22] Antes de acelerar un rechazo del kernel, comprobar que la operación sea de verdad imposible: el «se cruza sola» a 1 mm salía en una lámina cuyo desfase existe (radio mínimo 8,4 mm). · Evidencia: `clon/tests/test_b1780_desfase_banda.py`.
 - [2026-12-23] Probar lo tecleado en la caja del asa saliendo SIN Enter y empezando desde la vista: un dígito puede ser un atajo global. · Evidencia: `test_b475_caja_no_pierde_lo_tecleado.py`.

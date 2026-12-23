@@ -109,7 +109,8 @@ def test_el_transporte_conserva_perfiles_formas_y_referencias_compartidas():
 
     doc = crear_documento_ejemplo()
     datos = _leer_calculo(_empaquetar(doc))
-    assert datos["receta"] == doc.a_dict()
+    sin_params = [{k: v for k, v in o.items() if k != "params"} for o in doc.a_dict()["operaciones"]]
+    assert datos["receta"] == dict(doc.a_dict(), operaciones=sin_params)    # P-233: el padre ya tiene los parámetros
     estados = datos["estados"]
     assert [geo.volumen(c.forma) for c in estados[-1].cuerpos.values()] == pytest.approx(_volumenes(doc))
     for estado in estados:

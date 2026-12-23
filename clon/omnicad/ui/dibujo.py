@@ -23,7 +23,7 @@ import numpy as np
 from PySide6.QtCore import QMarginsF, QPointF, QRectF, QSizeF, Qt, QTimer, Signal
 from PySide6.QtGui import (QAction, QColor, QFont, QFontMetricsF, QIcon, QKeySequence, QPageLayout,
                            QPageSize, QPainter, QPainterPath, QPdfWriter, QPen, QPixmap, QPolygonF)
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                                QFormLayout, QFrame, QGraphicsItem, QGraphicsRectItem, QGraphicsScene,
                                QGraphicsView, QHBoxLayout, QInputDialog, QLineEdit, QListWidget, QListWidgetItem,
                                QMainWindow, QMenu, QMessageBox, QToolButton, QVBoxLayout, QWidget)
@@ -34,6 +34,7 @@ from ..nucleo import dibujo as nd
 from ..nucleo.geometria import ErrorGeometria
 from . import colores_boceto, temas
 from .cinta import ESPACIOS, accion_secundaria, grupo_secundario
+from .guardar_archivo import pedir_ruta
 
 FONDO_LIENZO = colores_boceto.fabrica("fondo_dibujo")     # de fábrica; el vigente sale de la tabla en cada uso
 _PATRONES = {"trazos": (3.0, 1.5), "trazo_punto": (12.0, 3.0, 2.0, 3.0)}
@@ -1871,10 +1872,7 @@ class VentanaDibujo(QMainWindow):
     def _ruta_salida(self, filtro, extension):
         nombre = (self.dibujo.cajetin.get("titulo") or self.doc.nombre or "dibujo").strip() + extension
         base = os.path.dirname(self.doc.ruta) if getattr(self.doc, "ruta", None) else os.path.expanduser("~")
-        ruta, _ = QFileDialog.getSaveFileName(self, "Exportar", os.path.join(base, nombre), filtro)
-        if ruta and not ruta.lower().endswith(extension):
-            ruta += extension
-        return ruta
+        return pedir_ruta(self, "Exportar", os.path.join(base, nombre), filtro)[0]
 
     def dialogo_exportar_pdf(self):
         ruta = self._ruta_salida("PDF (*.pdf)", ".pdf")

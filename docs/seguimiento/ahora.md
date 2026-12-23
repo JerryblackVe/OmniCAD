@@ -7,27 +7,24 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 
 | Sesión | Ítem | Qué |
 |---|---|---|
-| Chat maestro | TANDA-15 | Integrar la tanda 15 |
-| Sólido | SOLIDO-15 y SOLIDO-16 | Vaciado |
-| Velocidad | VEL-5 | B-1592: los hilos de la ventana guardan widgets |
-| Boceto | D1 | H55 (B-1906): repintado con 400 curvas |
-| Boceto | P7 | H62 y H64: «driving», «datum», «Buscar subrestringidos» y la cinta al 150 % (B-1416) |
-| Boceto | L2 | H71 (cota de largo total entre las tapas; la ranura pegada cita el ancho de la original; B-1931) y H93 |
-| Boceto | D2 | H97: las copias del patrón giran con su línea (Gerardo, 22/12) |
+| Chat maestro | TANDA-16 | Integrar la tanda 16 |
+| Sólido | SOLIDO-17 | En curso (`item/SOLIDO-17`) |
 
 ## Esperan integrar
 
-Tanda 15 (`item/TANDA-15`): BOCETO-REP-C6, P6, L1, el registro y ORG-20. Falta mirar la interfaz en Windows (y, de la 14, recompilar `_rs` si no se hizo) y la prueba del novato de las tarjetas de P6 y L1.
+Tanda 16 (`item/TANDA-16`): SOLIDO-15 y 16, VEL-5, 6 y 7, VENT-1, BOCETO-REP L3, D2 y el registro, B-1932. Falta ver en Windows: Boceto (ranura total, menú radial, cinta al 150 %, patrones), Guardar como malla, Vaciado (ondulado y cadena tangente) y abrir un STEP grande; de la 15 y la 14, mirar la interfaz, recompilar `_rs` si no se hizo y la prueba del novato de las tarjetas de P6 y L1.
+
+Para la tanda 17: `item/VEL-8` (63db3712), el STEP va al proceso aparte en un archivo (P-583); llegó con la suite de la 16 ya corriendo.
 
 ## Sigue (en orden, por sesión)
 
 | Sesión | Ítems |
 |---|---|
-| Sólido | B-1754 → B-1755 → B-647 → B-678 → B-1753 (B-1753 a B-1755: filas todavía sin commitear en la PC) |
-| Velocidad | P-244 → B-1045 → B-972 → P-233 → P-232 |
+| Sólido | SOLIDO-19 (B-1950 a B-1953) → SOLIDO-20 (B-1954) → SOLIDO-21 (B-1964 a B-1967: `_solevar_con_rieles` en `nucleo/superficies.py`) → SOLIDO-22 (B-1956) → SOLIDO-18 (B-1204) → B-647 → B-678 → B-1753 (fila de B-1753 todavía sin commitear en la PC) |
+| Velocidad | B-1045 → B-972 → P-232 |
 | Boceto Cálculo | B-1667 → B-1668 → B-1690 → B-1381 → B-1530 → bajos de Cálculo y API |
 | Boceto Pantalla | B-1745 → B-411 → B-1662 → B-1663 → B-1664 → bajos de Pantalla |
-| Ventana y archivos | B-947 → B-946 → B-1204 → B-1810 → B-1451 |
+| Ventana y archivos | B-1810 → B-1451 |
 
 ## Esperan algo
 
