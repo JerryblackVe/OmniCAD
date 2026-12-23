@@ -2375,3 +2375,72 @@ def test_b2001_la_paleta_no_tapa_la_tarjeta_de_insertar_dxf(ventana, tmp_path, m
     finally:
         ventana.prefs["vista/posicion_panel_comando"] = ""
         ventana.resize(antes)
+
+
+# ------------------------------------------------------------ B-2004: el modo «perfiles CAD» nunca queda sin casilla
+def _perfiles_cad(ventana, tmp_path, monkeypatch):
+    """Boceto con un DXF insertado (queda elegido, con su tarjeta) y «Seleccionar perfiles CAD» tildada con el mouse."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QPushButton
+    monkeypatch.setattr(ventana.area, "posicion_panel", None)
+    lz = _boceto(ventana)
+    _insertar_dxf(ventana, _dxf_de_prueba(tmp_path), monkeypatch)
+    aceptar = next(b for b in ventana.panel.findChildren(QPushButton) if b.text() == "Aceptar")
+    QTest.mouseClick(aceptar, Qt.LeftButton)
+    QTest.qWait(50)
+    lz.encuadrar()
+    tarjeta = ventana.modo_boceto.objetos
+    QTest.mouseClick(tarjeta.perfiles, Qt.LeftButton)
+    QTest.qWait(50)
+    assert lz.objetos.modo_perfiles
+    return lz, tarjeta
+
+
+def _arrastra_la_esquina(lz):
+    """Arrastra la esquina de arriba a la izquierda del rectángulo del DXF. ¿Se movió algo?"""
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+    antes = lz.b.a_dict()
+    a, c = QPointF(_px(lz, -60, 20)), QPointF(_px(lz, -80, 40))
+    for tipo, destino, boton, apretados in (
+            (QEvent.MouseButtonPress, a, Qt.LeftButton, Qt.LeftButton),
+            (QEvent.MouseMove, c, Qt.NoButton, Qt.LeftButton),
+            (QEvent.MouseButtonRelease, c, Qt.LeftButton, Qt.NoButton)):
+        QApplication.sendEvent(lz, QMouseEvent(tipo, destino, lz.mapToGlobal(destino), boton, apretados, Qt.NoModifier))
+    return antes != lz.b.a_dict()      # un objeto vectorial se mueve con su matriz, no con sus puntos
+
+
+def test_b2004_la_casilla_de_perfiles_sigue_a_la_vista_y_se_puede_destildar(ventana, tmp_path, monkeypatch):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    lz, tarjeta = _perfiles_cad(ventana, tmp_path, monkeypatch)
+    assert tarjeta.isVisible() and tarjeta.perfiles.isChecked()
+    _clic(lz, 30, 0)                                                      # elige la región del círculo
+    assert lz.objetos.modo_perfiles and lz.perfiles_sel and tarjeta.isVisible()
+    QTest.mouseClick(tarjeta.perfiles, Qt.LeftButton)
+    assert not lz.objetos.modo_perfiles and _arrastra_la_esquina(lz)
+
+
+@pytest.mark.parametrize("foco", ["casilla", "dibujo"])
+def test_b2004_esc_apaga_el_modo_de_perfiles(ventana, tmp_path, monkeypatch, foco):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+    lz, tarjeta = _perfiles_cad(ventana, tmp_path, monkeypatch)
+    if foco == "dibujo":
+        _clic(lz, 30, 0)
+        lz.setFocus()
+    else:
+        tarjeta.perfiles.setFocus()
+    _tecla(QApplication.focusWidget() or tarjeta.perfiles, Qt.Key_Escape)
+    assert not lz.objetos.modo_perfiles and not tarjeta.perfiles.isChecked()
+    assert _arrastra_la_esquina(lz)
+
+
+def test_b2004_al_tomar_otra_herramienta_se_cierra_la_tarjeta_y_el_modo(ventana, tmp_path, monkeypatch):
+    lz, tarjeta = _perfiles_cad(ventana, tmp_path, monkeypatch)
+    ventana.acciones["sk_linea"].trigger()
+    assert not tarjeta.isVisible() and not lz.objetos.modo_perfiles
+    lz.set_herramienta("seleccionar")
+    assert _arrastra_la_esquina(lz)
