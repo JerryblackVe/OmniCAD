@@ -10,6 +10,7 @@ import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 from test_abrir_externo import _step_con_estructura
+from test_p225_texto_step_una_vez import bytes_mandados
 
 from omnicad import api
 from omnicad.nucleo import aislado
@@ -49,7 +50,7 @@ def test_b335_abrir_step_no_le_reenvia_la_receta_al_trabajador(tmp_path, monkeyp
 
     def enviar(self, tarea, datos):
         original(self, tarea, datos)
-        envios.append((tarea, (self.carpeta / "args.json").stat().st_size))
+        envios.append((tarea, bytes_mandados(self.carpeta)))
 
     monkeypatch.setattr(aislado._Trabajador, "enviar", enviar)
     # P-225: el trabajador ya armó el STEP; escribirle la caché (Write_s retiene el GIL) no le sirve de nada
