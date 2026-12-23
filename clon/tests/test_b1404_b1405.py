@@ -22,6 +22,15 @@ def test_empalme_radio_justo_sigue_dando_error_normal():
     assert not r["ok"]
 
 
+def test_empalme_que_no_entra_falla_sin_depender_de_la_revision_de_cruces(monkeypatch):
+    """B-2057: el kernel da un resultado inválido y ShapeFix lo dejaba como cáscara al revés (0 sólidos, volumen
+    negativo); que se rechazara dependía de si la revisión de cruces (tope de 5 s) llegaba a terminar."""
+    monkeypatch.setattr(sm, "_cruza_mas_que", lambda *a, **k: False)     # como una PC lenta: no llegó a contar
+    caja = geo.caja(40, 30, 20)
+    with pytest.raises(geo.ErrorGeometria, match="el radio no entra"):
+        sm.empalme(caja, [{"aristas": sm._aristas(caja), "radio": 10.01}])
+
+
 @pytest.mark.parametrize("valor", [-1])
 def test_holgura_negativa_se_rechaza(valor):
     s = api.Sesion()
