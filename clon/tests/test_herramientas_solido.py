@@ -166,7 +166,8 @@ def _doc(lado=20):
 def test_valores_por_defecto_del_panel_como_fusion(clave, campo, valor):
     campos = {c.clave: c for c in CATALOGO[clave]().campos(ContextoComando(_doc()))}
     assert campos[campo].defecto is valor or campos[campo].defecto == valor
-    assert not campos[campo].avanzado
+    plegados = {("revolucion", "proyectar_eje"), ("red", "extender"), ("engrosar", "cadena")}   # B-1385: tope de 5 campos (UX-5)
+    assert campos[campo].avanzado == ((clave, campo) in plegados)
 
 
 # Lo que Fusion trae al abrir el panel, igual en el panel y en la herramienta del MCP/CLI (H-92).

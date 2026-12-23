@@ -45,6 +45,8 @@ def test_p135_flechas_de_desfase_y_longitud_sobre_la_pared(tmp_path):
         assert len(panel.manipuladores.manips) == 1
         assert isinstance(panel.manipuladores.manips[0], mp.AsaTamanoRosca)  # sin flechas axiales
 
+        panel.seccion.boton.setChecked(True)                   # B-1385: «Longitud completa» va en «Más opciones»
+        QTest.qWait(100)
         casilla = panel.widgets["largo_completo"]
         QTest.mouseClick(casilla, Qt.LeftButton, pos=QPoint(8, casilla.height() // 2))
         QTest.qWait(100)

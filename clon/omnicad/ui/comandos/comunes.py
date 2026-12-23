@@ -127,9 +127,9 @@ def con_analisis(clase):
     return clase
 
 
-def campo_operacion(defecto="nuevo", componente=False):
+def campo_operacion(defecto="nuevo", componente=False, avanzado=False):
     opciones = {**OPCIONES_OPERACION, "componente_nuevo": ("Componente nuevo", "op_nuevo")} if componente else OPCIONES_OPERACION
-    return Opciones("operacion", "Operación", opciones, defecto)
+    return Opciones("operacion", "Operación", opciones, defecto, avanzado=avanzado)
 
 
 def solidos_visibles(ctx):

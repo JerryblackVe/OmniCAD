@@ -185,17 +185,17 @@ class Apoyo(Comando):
         return [Seleccion("perfiles", "Perfiles", PERFIL, maximo=None),
                 Seleccion("cuerpo", "Cuerpo", {"cuerpo"}),
                 Expresion("desfase", "Desfase de posición", "0 mm",
-                          ayuda="Desde el plano del boceto; el signo es hacia el cuerpo."),
+                          ayuda="Desde el plano del boceto; el signo es hacia el cuerpo.", avanzado=True),
                 Expresion("grosor", "Grosor", "2 mm", ayuda="Tiene que ser la suma de los lados 1 y 2."),
                 Expresion("lado1", "Lado 1", "2 mm", ayuda="0 = sin pared de ese lado."),
                 Expresion("lado2", "Lado 2", "0 mm", ayuda="0 = sin pared de ese lado."),
-                Expresion("angulo_desmoldeo", "Ángulo de desmoldeo", "0 deg", ANGULO),
-                Casilla("invertir", "Invertir"),
-                Opciones("extension", "Tipo de extensión", {"todo": "Todo", "objeto": "Hasta objeto"}),
-                Seleccion("caras_superiores", "Caras superiores", {"cara"}, minimo=0, grupo="Avanzado",
-                          ayuda="El apoyo solo se crea bajo las caras elegidas y termina en ellas."),
-                Casilla("recortar", "Recortar", True, grupo="Avanzado",
-                        ayuda="Quita el área del apoyo que sobresale del cuerpo.")]
+                Expresion("angulo_desmoldeo", "Ángulo de desmoldeo", "0 deg", ANGULO, avanzado=True),
+                Casilla("invertir", "Invertir", avanzado=True),
+                Opciones("extension", "Tipo de extensión", {"todo": "Todo", "objeto": "Hasta objeto"}, avanzado=True),
+                Seleccion("caras_superiores", "Caras superiores", {"cara"}, minimo=0,
+                          ayuda="El apoyo solo se crea bajo las caras elegidas y termina en ellas.", avanzado=True),
+                Casilla("recortar", "Recortar", True,
+                        ayuda="Quita el área del apoyo que sobresale del cuerpo.", avanzado=True)]
 
     def construir(self, v, ctx):
         exigir(v, "perfiles", "Seleccioná los perfiles cerrados del apoyo.")
@@ -223,20 +223,20 @@ class Grampa(Comando):
         return [Seleccion("posiciones", "Puntos", {"punto", "vertice"}, maximo=None),
                 Opciones("tipo", "Tipo", {"paralelo": "Gancho y ranurado paralelos",
                                           "perpendicular": "Gancho y ranurado perpendiculares",
-                                          "contorno": "Gancho y contorno"}),
+                                          "contorno": "Gancho y contorno"}, avanzado=True),
                 Seleccion("cuerpo_gancho", "Cuerpo del gancho", {"cuerpo"}),
                 Seleccion("cuerpo_ranura", "Cuerpo de la ranura", {"cuerpo"}, minimo=0),
                 Expresion("largo", "Largo del brazo", "10 mm", grupo="Gancho"),
                 Expresion("ancho", "Ancho", "4 mm", grupo="Gancho"),
-                Expresion("espesor", "Espesor", "1.5 mm", grupo="Gancho"),
-                Expresion("alto_gancho", "Alto del gancho", "1 mm", grupo="Gancho"),
-                Expresion("holgura", "Holgura de la ranura", "0.1 mm", grupo="Ranura"),
-                Expresion("angulo", "Ángulo de giro", "0 deg", ANGULO),
+                Expresion("espesor", "Espesor", "1.5 mm", grupo="Gancho", avanzado=True),
+                Expresion("alto_gancho", "Alto del gancho", "1 mm", grupo="Gancho", avanzado=True),
+                Expresion("holgura", "Holgura de la ranura", "0.1 mm", grupo="Ranura", avanzado=True),
+                Expresion("angulo", "Ángulo de giro", "0 deg", ANGULO, avanzado=True),
                 Opciones("extension", "Tipo de extensión", {"siguiente": "Hasta el siguiente",
-                                                            "distancia": "Distancia"}),
+                                                            "distancia": "Distancia"}, avanzado=True),
                 Expresion("distancia", "Distancia", "12 mm",
-                          visible_si=lambda v: v.get("extension") == "distancia"),
-                Casilla("invertir", "Invertir")]
+                          visible_si=lambda v: v.get("extension") == "distancia", avanzado=True),
+                Casilla("invertir", "Invertir", avanzado=True)]
 
     def construir(self, v, ctx):
         exigir(v, "posiciones", "Seleccioná los puntos donde van las grampas.")

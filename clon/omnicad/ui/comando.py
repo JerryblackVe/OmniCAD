@@ -1629,10 +1629,13 @@ class PanelComando(QFrame):
         """Lo que está activo (distinto de su valor por defecto) dentro de «Más opciones»: «Invertir, Conicidad: 5 deg»."""
         partes = []
         for c in self.campos:
-            if not c.avanzado or isinstance(c, (Seleccion, Info, Personalizado)) or not self._visible(c):
+            if not c.avanzado or isinstance(c, (Info, Personalizado)) or not self._visible(c):
                 continue
             valor = self.valores.get(c.clave)
             if valor == c.defecto or valor in (None, "", []):
+                continue
+            if isinstance(c, Seleccion):
+                partes.append(c.etiqueta)
                 continue
             partes.append((c.etiqueta if valor else f"{c.etiqueta}: no") if isinstance(c, Casilla) else f"{c.etiqueta}: {self._texto_valor(c, valor)}")
         return ", ".join(partes)
