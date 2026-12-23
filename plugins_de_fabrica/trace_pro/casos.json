@@ -10,7 +10,7 @@
       "name": "sintetica rapida en centimetros -> solo SVG",
       "tool": "trace_pro",
       "args": {"values": {"imagen": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\sintetica.png", "salida": "svg", "tipo": "automatico", "calidad": "rapida", "detalle": 50, "ancho_final": "6 cm", "reemplazar": true, "destino": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\salida.svg"}},
-      "expect": {"result": {"result": {"salida": "svg", "regiones": 2, "contornos": 3, "ancho_dibujo_mm": 60}}}
+      "expect": {"tolerance": 0.01, "result": {"result": {"salida": "svg", "regiones": 2, "contornos": 3, "ancho_dibujo_mm": 60, "hoja_ancho_mm": 60}}}
     },
     {
       "name": "estadio -> boceto y SVG",
@@ -80,7 +80,7 @@
       "name": "sombras 100 en un dibujo plano no cambia nada (SVG)",
       "tool": "trace_pro",
       "args": {"values": {"imagen": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\sintetica.png", "salida": "svg", "calidad": "rapida", "detalle": 50, "sombras": 100, "ancho_final": "6 cm", "reemplazar": true, "destino": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\salida.svg"}},
-      "expect": {"result": {"result": {"salida": "svg", "regiones": 2, "contornos": 3, "ancho_dibujo_mm": 60}}}
+      "expect": {"tolerance": 0.01, "result": {"result": {"salida": "svg", "regiones": 2, "contornos": 3, "ancho_dibujo_mm": 60, "hoja_ancho_mm": 60}}}
     },
     {
       "name": "sombras que no es un numero da error de un renglon",

@@ -3,7 +3,21 @@ from dataclasses import dataclass, replace
 
 
 class ErrorTrazado(ValueError):
-    """Error de trazado con mensaje de una línea para la persona."""
+    """Error de trazado: `mensaje` corto (cabe en la tarjeta, 45 letras) y `detalle` largo solo para MCP/CLI."""
+
+    def __init__(self, mensaje, detalle=""):
+        super().__init__(mensaje)
+        self.detalle = detalle
+
+
+class ErrorAPI(ValueError):
+    """Lleva el detalle a las `pistas` de MCP/CLI. El plugin aislado manda sus errores como datos por el NOMBRE de la clase
+    (`sdk_anfitrion._datos_de` lee `error_kind` y `pistas`) y OmniCAD rearma su `ErrorAPI`. `sdk.error` no sirve acá: dentro del
+    proceso aislado se cuelga 30 s. Si el nombre dejara de valer, la persona ve igual el mensaje corto, sin las pistas."""
+
+    def __init__(self, mensaje, detalle):
+        super().__init__(mensaje)
+        self.error_kind, self.pistas = "INVALID_ARGUMENTS", [detalle]
 
 
 def _una_linea(texto):

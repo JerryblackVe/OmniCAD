@@ -7,7 +7,7 @@ que para un ingeniero: una sola tarjeta, cinco campos.
 ## Instalación (3 pasos)
 
 1. En OmniCAD: **Archivo › Plugins › Instalar plugin…** y elegir la rueda
-   `omnicad_plugin_trace_pro-1.4.1-py3-none-any.whl`. Marcarlo y aceptar.
+   `omnicad_plugin_trace_pro-1.4.2-py3-none-any.whl`. Marcarlo y aceptar.
 2. Abrir la única herramienta **Trace PRO** y elegir una imagen.
 3. Elegir «¿Qué querés crear?» (Boceto, SVG o Ambos), comprobar «Ancho final» y Aceptar.
 
@@ -20,12 +20,14 @@ Una sola tarjeta, todo en un lugar:
 - **¿Qué querés crear?**: Boceto editable (un solo paso de deshacer), Archivo SVG, o Ambos.
 - **Archivo SVG**: dónde guardarlo; aparece solo con SVG o Ambos.
 - **Ancho final** (1.4.1): el ancho del **dibujo** (lo trazado), no el de la imagen entera: pedir 60 mm da un dibujo de 60 mm
-  de ancho, con o sin márgenes en la imagen. Vale igual para la vista previa, el boceto y el SVG (en el SVG la hoja es la
-  imagen entera, a esa escala). Sin unidad es en mm; también acepta cm, m, in y ft (por ejemplo «6 cm»). Máximo 100 m. Un
+  de ancho, con o sin márgenes en la imagen. Vale igual para la vista previa, el boceto y el SVG: la hoja del SVG es la caja del
+  dibujo (1.4.2), así un corte láser la abre del tamaño pedido, sin el margen blanco de la imagen. Sin unidad es en mm; también acepta cm, m, in y ft (por ejemplo «6 cm»). Máximo 100 m. Un
   dibujo sin ancho (por ejemplo, una sola línea vertical con «Solo trazo») da un aviso en vez de un resultado.
 - **Reemplazar si existe** (1.4.1; en «Más opciones», solo con SVG o Ambos): apagada por defecto. Si el archivo SVG ya existe y
-  la casilla está apagada, la herramienta avisa «Ya existe ese SVG» y no toca nada (tampoco crea el boceto); con la casilla
+  la casilla está apagada, la herramienta avisa «Ese SVG ya existe» y no toca nada (tampoco crea el boceto); con la casilla
   prendida lo reemplaza. Por MCP y CLI el parámetro es `reemplazar`.
+- **Mensajes de error** (1.4.2): en la tarjeta son de 45 letras como mucho; el detalle largo (qué se recibió, qué formatos
+  vale usar) viaja en las `pistas` del resultado de MCP y CLI.
 - **Plano o cara** (justo debajo de Ancho final; solo con Boceto o Ambos): tocá en el visor un
   plano de origen, uno de construcción o una cara plana del modelo; vacío = XY. La previa se
   dibuja sobre ese mismo plano o cara.

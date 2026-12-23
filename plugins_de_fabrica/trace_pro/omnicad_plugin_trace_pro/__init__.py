@@ -15,6 +15,7 @@ from omnicad import sdk
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from . import motor
+from .base import ErrorAPI
 from .icono_b64 import PNG as _ICONO
 
 plugin = sdk.Plugin(sdk.VERSION_API, sdk_minimo="1.68",
@@ -71,8 +72,7 @@ def _ancho_mm_accion(sesion, valores):
         return float(sesion.doc.parametros.evaluar(crudo))
     except Exception as exc:  # noqa: BLE001 — se reformula en una línea, no se tapa
         detalle = " ".join(str(exc).split())[:120]
-        raise ValueError(
-            f"El ancho final no se pudo evaluar como medida del documento: {crudo!r} ({detalle})") from None
+        raise motor.ErrorTrazado("El ancho final no es una medida válida.", f"{crudo!r} ({detalle})") from None
 
 
 def _resumen(modelo):
@@ -119,7 +119,8 @@ def _rotulo(texto):
 
 
 def _no_disponible(motivo):
-    return (_rotulo(f"No disponible: {motivo}"),)
+    motivo = " ".join(str(motivo).split())
+    return (_rotulo(f"No disponible: {motivo if len(motivo) <= 45 else motivo[:44] + '…'}"),)    # con el prefijo, 60 en total
 
 
 def _ancho_previa(crudo):
@@ -150,7 +151,7 @@ def _miniatura(ruta):
     with Image.open(ruta, formats=motor.FORMATOS) as original:
         ancho_px, alto_px = original.size
         if ancho_px * alto_px > motor._PIXELES_MAX:
-            raise motor.ErrorTrazado("la imagen es enorme (más de 40 millones de píxeles)")
+            raise motor.ErrorTrazado("La imagen es enorme: achicala.")
         original.draft(original.mode, (_LADO_VISTA, _LADO_VISTA))   # JPEG: decodifica ya achicado
         original.load()
         img = ImageOps.exif_transpose(original)
@@ -287,30 +288,40 @@ def _vista(valores, estado):
                valores=_VALORES)
 def trace_pro(sesion, valores):
     """Imagen -> modelo vectorial -> boceto y/o SVG, según «¿Qué querés crear?»."""
+    try:
+        return _trazar(sesion, valores)
+    except motor.ErrorTrazado as exc:
+        if not exc.detalle:
+            raise
+        # la tarjeta muestra el mensaje corto; el detalle viaja en las pistas del resultado de MCP/CLI
+        raise ErrorAPI(str(exc), exc.detalle) from None
+
+
+def _trazar(sesion, valores):
     salida = valores.get("salida", "boceto")
     if salida not in ("boceto", "svg", "ambos"):
-        raise ValueError("La salida tiene que ser boceto, SVG o ambos.")
+        raise motor.ErrorTrazado("La salida es boceto, SVG o ambos.")
     destino = str(valores.get("destino") or "")
     if salida in ("svg", "ambos") and not destino.strip():
-        raise ValueError("Guardado cancelado: elegí dónde guardar el SVG (campo «Archivo SVG»).")
+        raise motor.ErrorTrazado("Elegí dónde guardar el SVG.", "Falta el campo «Archivo SVG» (destino).")
     if salida in ("svg", "ambos") and os.path.splitext(destino)[1].lower() != ".svg":
-        raise ValueError("El archivo del SVG tiene que terminar en .svg.")     # antes de crear el boceto de «ambos»
+        raise motor.ErrorTrazado("El SVG tiene que terminar en .svg.")     # antes de crear el boceto de «ambos»
     reemplazar = valores.get("reemplazar", False)
     if not isinstance(reemplazar, bool):
-        raise ValueError("«Reemplazar si existe» tiene que ser sí o no.")  # noqa: TRY004 — como el resto de las validaciones de la acción
+        raise motor.ErrorTrazado("«Reemplazar» tiene que ser sí o no.")
     if salida in ("svg", "ambos") and not reemplazar and os.path.exists(destino):
-        raise ValueError("Ya existe ese SVG: marcá «Reemplazar si existe».")     # 49 letras: la tarjeta corta a 60
+        raise motor.ErrorTrazado("Ese SVG ya existe: marcá «Reemplazar».", "Marcá «Reemplazar si existe» (reemplazar=true) para pisarlo.")
     try:
         detalle = float(valores.get("detalle", 50))
     except (TypeError, ValueError):
-        raise ValueError("El detalle tiene que ser un número entre 0 y 100.") from None
+        raise motor.ErrorTrazado("El detalle va de 0 a 100.") from None
     try:
         sombras = float(valores.get("sombras", 0))
     except (TypeError, ValueError):
-        raise ValueError("Las sombras tienen que ser un número entre 0 y 100.") from None
+        raise motor.ErrorTrazado("Las sombras van de 0 a 100.") from None
     solo_trazo = valores.get("solo_trazo", False)
     if not isinstance(solo_trazo, bool):
-        raise ValueError("«Solo trazo» tiene que ser sí o no.")  # noqa: TRY004 — como el resto de las validaciones de la acción
+        raise motor.ErrorTrazado("«Solo trazo» tiene que ser sí o no.")
     if salida == "boceto" or solo_trazo:
         sombras = 0     # el campo solo se ve con SVG: un valor viejo no cambia el boceto; «Solo trazo» no usa colores
     modelo = motor.vectorizar(valores.get("imagen", ""), _ancho_mm_accion(sesion, valores),
@@ -321,7 +332,7 @@ def trace_pro(sesion, valores):
     if salida in ("boceto", "ambos"):
         entidades = motor.entidades_boceto(modelo)
         if not entidades:
-            raise ValueError("El trazado no produjo entidades para el boceto.")
+            raise motor.ErrorTrazado("No se generó ninguna entidad.")
         plane_arg, body_arg = _plano_para_spec(valores.get("plano"), sesion)
         resultado["plano"] = plane_arg
         args_spec = {"plane": plane_arg, "entities": entidades, "name": "Trace PRO"}

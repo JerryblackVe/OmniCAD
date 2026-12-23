@@ -731,7 +731,7 @@ def trazar(tinta, nivel, escala, alto_px, tol, avisar=None):
     paso(0.25, "Buscando la tinta…")
     tinta_px = _mascara(tinta, nivel)
     if not tinta_px.any():
-        raise ErrorTrazado("No se encontró nada para trazar: probá con otra imagen o más detalle.")
+        raise ErrorTrazado("No se encontró nada para trazar.", "Probá con otra imagen o con más detalle.")
     ys, xs = np.nonzero(tinta_px)
     y0, x0 = int(ys.min()) - 1, int(xs.min()) - 1       # con 1 px de fondo alrededor: una recta suelta no queda como un rectángulo entero
     tinta_px = np.pad(tinta_px[y0 + 1:int(ys.max()) + 1, x0 + 1:int(xs.max()) + 1], 1)
@@ -749,9 +749,9 @@ def trazar(tinta, nivel, escala, alto_px, tol, avisar=None):
     trazos = [t for t in trazos if t["a"] is not None or t["b"] is not None
               or _largo(t["pts"]) >= max(6.0, 1.5 * ancho_trazo)]
     if not trazos:
-        raise ErrorTrazado("No se encontró nada para trazar: probá con otra imagen o más detalle.")
+        raise ErrorTrazado("No se encontró nada para trazar.", "Probá con otra imagen o con más detalle.")
     if len(trazos) > MAX_TRAZOS:
-        raise ErrorTrazado(f"Hay {len(trazos)} trazos: «Solo trazo» llega hasta {MAX_TRAZOS}. Probá con una imagen más simple.")
+        raise ErrorTrazado(f"Hay {len(trazos)} trazos: el tope es {MAX_TRAZOS}.", "«Solo trazo» no sigue más trazos que ese tope: probá con una imagen más simple.")
     avisos = []
     if len(trazos) > TRAZOS_LENTOS:
         avisos.append(f"Hay {len(trazos)} trazos: «Solo trazo» va a tardar un rato.")
@@ -819,6 +819,6 @@ def trazar(tinta, nivel, escala, alto_px, tol, avisar=None):
         contornos.append({"id": len(contornos), "padre": None, "agujero": False, "abierto": abierto,
                           "area_mm2": 0.0, "segmentos": segs})
     if not contornos:
-        raise ErrorTrazado("No se encontró nada para trazar: probá con otra imagen o más detalle.")
+        raise ErrorTrazado("No se encontró nada para trazar.", "Probá con otra imagen o con más detalle.")
     return contornos, {"nodos": len(nodo_mm), "circulos": len(circulos), "grosor_px": round(ancho_trazo, 2),
                        "avisos": avisos}

@@ -42,7 +42,7 @@ from .red import (
     suavizar,
     zonas_conexas,
 )
-from .salida import entidades_boceto, guardar_svg, texto_svg
+from .salida import caja_del_dibujo, entidades_boceto, guardar_svg, texto_svg
 
 __all__ = [
     "CALIDADES",
@@ -78,7 +78,7 @@ _RONDAS_AREA = 4            # veces que se vuelve a trazar al fundir zonas que q
 _LADO_MAX = 2560
 _PIXELES_MAX = 40_000_000
 FORMATOS = ["PNG", "JPEG", "BMP", "GIF", "WEBP", "TIFF"]     # Image.open no prueba los demás (un «.png» que por dentro es EPS pide Ghostscript)
-_FORMATO_NO_ADMITIDO = "Formato no reconocido: usá PNG, JPG, BMP, GIF, WEBP o TIFF."     # 59 letras: la tarjeta corta a 60
+_FORMATO_NO_ADMITIDO = "Formato no reconocido."     # los mensajes de la tarjeta, de 45 letras como mucho; lo largo va en `detalle`
 _UNIDADES = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4, "ft": 304.8}
 _SIN_MEMORIA = "La imagen tiene demasiado detalle: achicala."     # 44 letras: entra con «No disponible: » en 60
 ANCHO_MAX_MM = 100_000.0     # 100 m: con 1e9 mm numpy pedía 48,9 GiB; el mensaje entra en la vista (60 letras con «No disponible: »)
@@ -90,11 +90,11 @@ def parsear_longitud_mm(valor):
         return float(valor)
     m = re.fullmatch(r"\s*([0-9]+(?:[.,][0-9]*)?)\s*([a-z]*)\s*", str(valor).strip().lower())
     if not m:
-        raise ErrorTrazado(f"Ancho final no válido: {valor!r}")
+        raise ErrorTrazado("Ancho final no válido.", f"Recibido: {_una_linea(repr(valor))[:80]}")
     numero = float(m.group(1).replace(",", "."))
     unidad = m.group(2) or "mm"
     if unidad not in _UNIDADES:
-        raise ErrorTrazado(f"Unidad no soportada: {unidad} (usá mm, cm, m, in o ft).")
+        raise ErrorTrazado("Unidad no válida (mm, cm, m, in, ft).", f"Recibida: {unidad[:20]}")
     return numero * _UNIDADES[unidad]
 
 
@@ -108,20 +108,20 @@ def cargar_imagen(ruta):
         with Image.open(ruta, formats=FORMATOS) as original:
             ancho, alto = original.size       # del encabezado: se chequea antes de decodificar
             if ancho * alto > _PIXELES_MAX:
-                raise ErrorTrazado("La imagen es enorme (más de 40 millones de píxeles): reducila antes de trazar.")
+                raise ErrorTrazado("La imagen es enorme: achicala.", "Tiene más de 40 millones de píxeles: reducila antes de trazar.")
             original.load()
             img = ImageOps.exif_transpose(original)      # una foto de celular viene girada y lo dice el EXIF
             ancho, alto = img.size
     except ErrorTrazado:
         raise
     except FileNotFoundError:
-        raise ErrorTrazado(f"No se encontró la imagen: {ruta}") from None
+        raise ErrorTrazado("No se encontró la imagen.", f"Ruta: {_una_linea(ruta)}") from None
     except UnidentifiedImageError:
-        raise ErrorTrazado(_FORMATO_NO_ADMITIDO) from None
+        raise ErrorTrazado(_FORMATO_NO_ADMITIDO, "Usá PNG, JPG, BMP, GIF, WEBP o TIFF.") from None
     except MemoryError:
         raise ErrorTrazado(_SIN_MEMORIA) from None
     except Exception as exc:  # noqa: BLE001 — Pillow lanza de todo según el formato
-        raise ErrorTrazado(f"No se pudo leer la imagen: {_una_linea(exc)}") from None
+        raise ErrorTrazado("No se pudo leer la imagen.", _una_linea(exc)) from None
     if ancho < 2 or alto < 2:
         raise ErrorTrazado("La imagen es demasiado chica para trazar.")
     if max(ancho, alto) > _LADO_MAX:
@@ -147,7 +147,7 @@ def _tinta_desde_rgba(rgba):
     borde = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
     dist = np.linalg.norm(rgb - np.median(borde, axis=0), axis=2)
     if float(dist.max()) < 8.0:
-        raise ErrorTrazado("La imagen no tiene nada visible para trazar (todo de un solo color).")
+        raise ErrorTrazado("No hay nada visible para trazar.", "La imagen es de un solo color o transparente.")
     return dist * (255.0 / float(dist.max()))
 
 
@@ -224,13 +224,8 @@ def _ancho_de_lazos(lazos):
 def _ancho_del_dibujo(modelo):
     """Ancho (x) de la caja de todo lo trazado: las rectas por sus extremos; arcos, círculos y splines muestreados
     (un arco o una spline se pasan de sus extremos)."""
-    paso = max(0.005, modelo["ancho_mm"] / 2000)
-    xs = []
-    for contorno in modelo["contornos"]:
-        for seg in contorno["segmentos"]:
-            puntos = (seg["p1"], seg["p2"]) if seg["tipo"] == "linea" else muestrear_segmento(seg, paso)
-            xs.extend(p[0] for p in puntos)
-    return max(xs) - min(xs)
+    x0, _y0, x1, _y1 = caja_del_dibujo(modelo)
+    return x1 - x0
 
 
 def _escalar_modelo(modelo, k):
@@ -267,9 +262,9 @@ def _trazar_validado(rgba, ancho_px, alto_px, ancho_mm, tipo, calidad, detalle, 
     if not isinstance(solo_trazo, bool):
         raise ErrorTrazado("«Solo trazo» tiene que ser sí o no.")
     if tipo not in TIPOS:
-        raise ErrorTrazado(f"Tipo no válido: {tipo} (usá automático, logotipo o técnico).")
+        raise ErrorTrazado("Tipo no válido.", f"Recibido: {_una_linea(tipo)[:30]}. Usá automático, logotipo o técnico.")
     if calidad not in CALIDADES:
-        raise ErrorTrazado(f"Calidad no válida: {calidad} (usá rápida, alta o ultra).")
+        raise ErrorTrazado("Calidad no válida.", f"Recibida: {_una_linea(calidad)[:30]}. Usá rápida, alta o ultra.")
     ancho_mm = parsear_longitud_mm(ancho_mm)
     if not ancho_mm > 0:
         raise ErrorTrazado("El ancho final tiene que ser mayor que cero.")
@@ -279,7 +274,7 @@ def _trazar_validado(rgba, ancho_px, alto_px, ancho_mm, tipo, calidad, detalle, 
     try:
         sombras = round(max(0.0, min(100.0, float(sombras))))
     except (TypeError, ValueError, OverflowError):
-        raise ErrorTrazado("Las sombras tienen que ser un número entre 0 y 100.") from None
+        raise ErrorTrazado("Las sombras van de 0 a 100.") from None
     tol = CALIDADES[calidad] * (10.0 ** ((50.0 - detalle) * 0.01))
     inicio = time.monotonic()
 
@@ -307,7 +302,7 @@ def _trazar_validado(rgba, ancho_px, alto_px, ancho_mm, tipo, calidad, detalle, 
     avisar(0.2, "Buscando el umbral…")
     nivel = _otsu(tinta)
     if not 0.0 < nivel < 255.0:
-        raise ErrorTrazado("No se pudo calcular el umbral: la imagen no tiene contraste.")
+        raise ErrorTrazado("La imagen no tiene contraste.", "No se pudo calcular el umbral.")
     avisar(0.3, "Siguiendo los contornos…")
     crudos = []       # [(crudo, simplificado)]: se ajusta en crudo, la jerarquía usa el simplificado
     for lazo in _contornos_ms(tinta, nivel):
@@ -319,7 +314,7 @@ def _trazar_validado(rgba, ancho_px, alto_px, ancho_mm, tipo, calidad, detalle, 
             continue
         crudos.append((pts, simp))
     if not crudos:
-        raise ErrorTrazado("No se encontró nada para trazar: probá con otra imagen o más detalle.")
+        raise ErrorTrazado("No se encontró nada para trazar.", "Probá con otra imagen o con más detalle.")
     if solo_contornos:
         # casi el crudo: la previa se ve suave (cada lazo cerrado: el primer punto al final)
         return [_cerrar(_simplificar_cerrado(pts, 0.1 * escala)) for pts, _simp in crudos]
@@ -351,7 +346,7 @@ def _vectorizar_trazo(rgba, ancho_px, alto_px, ancho_mm, tipo, calidad, detalle,
     tinta = _tinta_desde_rgba(rgba)
     nivel = _otsu(tinta)
     if not 0.0 < nivel < 255.0:
-        raise ErrorTrazado("No se pudo calcular el umbral: la imagen no tiene contraste.")
+        raise ErrorTrazado("La imagen no tiene contraste.", "No se pudo calcular el umbral.")
     contornos, info = lineas.trazar(tinta, nivel, escala, alto_px, max(tol_rdp, 0.9 * escala), avisar)
     avisar(1.0, "Listo.")
     return {"version": VERSION_MODELO, "modo": "trazo", "ancho_mm": round(ancho_mm, 5),
@@ -468,7 +463,7 @@ def _vectorizar_color(mapa, ancho_px, alto_px, ancho_mm, tipo, calidad, detalle,
     def seguir_bordes(zonas):
         cadenas = cadenas_de_bordes(zonas, escala, alto_px)
         if not cadenas:
-            raise ErrorTrazado("No se encontró nada para trazar: probá con un ancho final más grande o más detalle.")
+            raise ErrorTrazado("No se encontró nada para trazar.", "Probá con un ancho final más grande o con más detalle.")
         for c in cadenas:
             c["pts"] = suavizar(c["pts"], sigma, c["cerrada"], c["fijos"], _DESPLAZ_MAX_PX * escala)
         return cadenas
@@ -503,7 +498,7 @@ def _vectorizar_color(mapa, ancho_px, alto_px, ancho_mm, tipo, calidad, detalle,
         try:
             regiones = armar_regiones(cadenas, zonas, rgb, afuera, etiquetas)
         except KeyError:         # bordes que no cierran: error de un renglón, no una excepción en la tarjeta
-            raise ErrorTrazado("No se pudieron cerrar las regiones de esta imagen: probá con menos detalle.") from None
+            raise ErrorTrazado("No se pudieron cerrar las regiones.", "Probá con menos detalle.") from None
         chicas = [r["zona"] for r in regiones if area_de_region(bordes, r["lazos"]) < minimo]
         bajo_minimo = len(chicas)         # lo que la última ronda deja pasar: sale en el diagnóstico
         if cruzados and not chicas:

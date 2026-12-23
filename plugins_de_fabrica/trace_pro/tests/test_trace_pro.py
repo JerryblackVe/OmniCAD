@@ -65,7 +65,8 @@ def test_svg_se_relee_y_coincide_con_el_modelo(m, tmp_path):
     info = m.guardar_svg(modelo, str(destino))
     assert info["regiones"] == 2 and info["contornos"] == 3
     texto = destino.read_text(encoding="utf-8")
-    ancho, alto = modelo["ancho_mm"], modelo["alto_mm"]      # la página del SVG es la imagen entera, a la escala del dibujo
+    ancho, alto = info["hoja_ancho_mm"], info["hoja_alto_mm"]      # la hoja es la caja del dibujo, sin el margen de la imagen
+    assert ancho == pytest.approx(ANCHO_SINTETICA, abs=1e-3) and alto < modelo["alto_mm"]
     assert f'width="{ancho:.4f}mm"' in texto and f'viewBox="0 0 {ancho:.4f} {alto:.4f}"' in texto
     assert 'fill-rule="evenodd"' in texto and "<image" not in texto and "<script" not in texto
     assert "<!DOCTYPE" not in texto and texto.count("http") == 1 and "href" not in texto
@@ -113,9 +114,9 @@ def test_ancho_en_pulgadas_segun_documento():
     assert pkg._ancho_mm_accion(sesion, {"ancho_final": "2 in"}) == pytest.approx(50.8)
     assert pkg._ancho_mm_accion(sesion, {"ancho_final": "2"}) == pytest.approx(2.0)   # pelado = mm, siempre
     assert pkg._ancho_mm_accion(sesion, {"ancho_final": "25.4 mm"}) == pytest.approx(25.4)
-    with pytest.raises(ValueError, match="no se pudo evaluar") as exc:
+    with pytest.raises(ValueError, match="no es una medida válida") as exc:
         pkg._ancho_mm_accion(sesion, {"ancho_final": "mucho"})
-    assert "\n" not in str(exc.value)
+    assert "\n" not in str(exc.value) and "mucho" in exc.value.detalle
 
 
 def test_vista_previa_cachea_y_dibuja(m, tmp_path):
@@ -1154,7 +1155,7 @@ def test_archivo_png_que_por_dentro_es_eps_no_se_abre(m, tmp_path):
     ruta.write_bytes(b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 100 100\n0 0 100 100 rectfill\nshowpage\n")
     with pytest.raises(m.ErrorTrazado, match="Formato no reconocido") as exc:
         m.vectorizar(str(ruta), 60)
-    assert "\n" not in str(exc.value) and "PNG" in str(exc.value)
+    assert "\n" not in str(exc.value) and "PNG" in exc.value.detalle
 
 
 def test_vista_de_formato_no_admitido_avisa_en_un_renglon(tmp_path):
@@ -1611,8 +1612,15 @@ def _paneles(tmp_path, matiz=True, ruido=0.0):
 
 
 def _sha_svg(m, modelo):
+    """sha256 del SVG con la hoja de 1.3.x (la imagen entera): los hashes de oro vienen de antes de recortar la hoja."""
     import hashlib
-    return hashlib.sha256(m.texto_svg(modelo).encode()).hexdigest()
+    salida = sys.modules[m.texto_svg.__module__]
+    original = salida.caja_del_dibujo
+    salida.caja_del_dibujo = lambda mod: (0.0, 0.0, mod["ancho_mm"], mod["alto_mm"])
+    try:
+        return hashlib.sha256(m.texto_svg(modelo).encode()).hexdigest()
+    finally:
+        salida.caja_del_dibujo = original
 
 
 def test_sombras_cero_deja_el_resultado_identico_a_1_3_12(m, tmp_path):
@@ -2064,8 +2072,9 @@ def test_el_formato_no_reconocido_entra_entero_en_la_tarjeta(m, tmp_path):
     with pytest.raises(m.ErrorTrazado) as exc:
         m.vectorizar(str(ruta), 60)
     mensaje = str(exc.value)
-    assert mensaje == "Formato no reconocido: usá PNG, JPG, BMP, GIF, WEBP o TIFF."
-    assert len(mensaje) <= 60          # la tarjeta corta a 60 letras (`un_renglon`): antes salía «…usá PNG, JPG, B…»
+    assert mensaje == "Formato no reconocido."
+    assert len(mensaje) <= 45          # entra con «No disponible: » en las 60 letras de la tarjeta; antes salía «…usá PNG, JPG, B…»
+    assert exc.value.detalle == "Usá PNG, JPG, BMP, GIF, WEBP o TIFF."      # lo largo va aparte, a MCP/CLI
 
 
 # --- 1.4.1: un SVG que ya existe no se pisa sin «Reemplazar si existe» ---
@@ -2073,13 +2082,15 @@ def test_un_svg_existente_no_se_pisa_salvo_que_se_pida(tmp_path):
     _clon_o_salta()
     from omnicad import api
     pkg = _paquete_real()
+    ErrorAPI = pkg.ErrorAPI
     destino = tmp_path / "ya_esta.svg"
     destino.write_text("lo de antes", encoding="utf-8")
     for salida in ("svg", "ambos"):                # «ambos»: el error llega antes de crear el boceto
         valores = {"salida": salida, "imagen": str(SINTETICA), "ancho_final": "48 mm", "destino": str(destino)}
-        with pytest.raises(ValueError, match="Ya existe ese SVG") as exc:
+        with pytest.raises(ErrorAPI, match="Ese SVG ya existe") as exc:
             pkg.trace_pro(api.Sesion(), valores)
-        assert "\n" not in str(exc.value) and len(str(exc.value)) <= 60
+        assert "\n" not in str(exc.value) and len(str(exc.value)) <= 45
+        assert "reemplazar=true" in exc.value.pistas[0]      # el detalle viaja en las pistas de MCP/CLI
         assert destino.read_text(encoding="utf-8") == "lo de antes"
     pkg.trace_pro(api.Sesion(), {"salida": "svg", "imagen": str(SINTETICA), "ancho_final": "48 mm",
                                  "destino": str(destino), "reemplazar": True})
@@ -2189,3 +2200,82 @@ def test_la_accion_informa_el_ancho_del_dibujo():
     pkg = _paquete_real()
     res = pkg.trace_pro(api.Sesion(), {"salida": "boceto", "imagen": str(SINTETICA), "ancho_final": "60 mm"})
     assert res["ancho_dibujo_mm"] == 60.0 and res["ancho_mm"] > 60.0
+
+
+# --- 1.4.2: la hoja del SVG es la caja del dibujo ---
+def test_la_hoja_del_svg_mide_el_ancho_pedido_aunque_la_imagen_sea_enorme(m, tmp_path):
+    ruta = tmp_path / "mota.png"
+    im = Image.new("RGB", (1500, 1500), "white")
+    ImageDraw.Draw(im).ellipse((700, 700, 706, 706), fill="black")      # una mota de 7 px en una imagen grande
+    im.save(ruta)
+    modelo = m.vectorizar(str(ruta), 60.0)
+    info = m.guardar_svg(modelo, str(tmp_path / "mota.svg"))
+    texto = (tmp_path / "mota.svg").read_text(encoding="utf-8")
+    assert info["hoja_ancho_mm"] == pytest.approx(60.0, abs=1e-3)
+    assert info["hoja_alto_mm"] == pytest.approx(60.0, abs=1e-3)           # la mota es redonda
+    assert 'width="60.0000mm"' in texto and 'viewBox="0 0 60.0000 60.0000"' in texto
+    assert modelo["ancho_mm"] > 1000                                       # el modelo (y el boceto) siguen a la escala de la imagen entera
+
+
+@pytest.mark.parametrize("ruta", [SINTETICA, RAIZ / "tests" / "fixtures" / "estadio.png", LAMPARA])
+def test_todo_lo_trazado_cae_dentro_de_la_hoja(m, tmp_path, ruta):
+    for kw in ({}, {"solo_trazo": True}):
+        modelo = m.vectorizar(str(ruta), 60.0, **kw)
+        info = m.guardar_svg(modelo, str(tmp_path / "hoja.svg"))
+        assert info["hoja_ancho_mm"] == pytest.approx(60.0, abs=1e-3)
+        x0, y0, x1, y1 = m.caja_del_dibujo(modelo)
+        assert (x1 - x0, y1 - y0) == pytest.approx((info["hoja_ancho_mm"], info["hoja_alto_mm"]), abs=1e-3)
+        d = " ".join(re.findall(r' d="([^"]+)"', (tmp_path / "hoja.svg").read_text(encoding="utf-8")))
+        numeros = [float(v) for v in re.findall(r"-?\d+\.\d+", d)]
+        assert min(numeros) >= -1e-3 and max(numeros) <= max(info["hoja_ancho_mm"], info["hoja_alto_mm"]) + 5.0   # (los radios de arco no pasan de ahí)
+
+
+def test_el_boceto_no_cambia_con_la_hoja_recortada(m, tmp_path):
+    modelo = m.vectorizar(str(SINTETICA), 48.0)
+    antes = m.entidades_boceto(modelo)
+    m.guardar_svg(modelo, str(tmp_path / "x.svg"))
+    assert m.entidades_boceto(modelo) == antes and modelo["ancho_mm"] == pytest.approx(59.9025, abs=0.01)
+
+
+# --- 1.4.2: los mensajes de error entran en la tarjeta (45 letras) y el detalle va aparte ---
+def test_todo_error_de_trazado_entra_en_45_letras():
+    """Revisa cada `ErrorTrazado("…")` del paquete: el mensaje (con 9999 en cada {dato}) no pasa de 45 letras."""
+    import ast
+    revisados = 0
+    for archivo in (RAIZ / "omnicad_plugin_trace_pro").glob("*.py"):
+        for nodo in ast.walk(ast.parse(archivo.read_text(encoding="utf-8"))):
+            if not (isinstance(nodo, ast.Call) and getattr(nodo.func, "attr", getattr(nodo.func, "id", "")) == "ErrorTrazado"
+                    and nodo.args):
+                continue
+            arg = nodo.args[0]
+            if isinstance(arg, ast.JoinedStr):
+                texto = "".join(v.value if isinstance(v, ast.Constant) else "9999" for v in arg.values)
+            elif isinstance(arg, ast.Constant):
+                texto = arg.value
+            else:
+                continue                 # una constante del módulo: la revisan los tests de _FORMATO_NO_ADMITIDO y _SIN_MEMORIA
+            revisados += 1
+            assert len(texto) <= 45, (archivo.name, nodo.lineno, texto)
+    assert revisados >= 30
+
+
+def test_el_detalle_viaja_en_las_pistas_y_no_en_el_mensaje(tmp_path):
+    _clon_o_salta()
+    from omnicad import api
+    pkg = _paquete_real()
+    falso = tmp_path / "falso.png"
+    falso.write_bytes(b"%!PS-Adobe-3.0 EPSF-3.0\nshowpage\n")
+    with pytest.raises(pkg.ErrorAPI) as exc:
+        pkg.trace_pro(api.Sesion(), {"salida": "boceto", "imagen": str(falso), "ancho_final": "60 mm"})
+    assert str(exc.value) == "Formato no reconocido." and exc.value.pistas == ["Usá PNG, JPG, BMP, GIF, WEBP o TIFF."]
+    assert exc.value.error_kind == "INVALID_ARGUMENTS" and type(exc.value).__name__ == "ErrorAPI"   # el nombre es lo que lee el anfitrión
+    with pytest.raises(pkg.ErrorAPI) as exc:
+        pkg.trace_pro(api.Sesion(), {"salida": "boceto", "imagen": str(SINTETICA), "ancho_final": "3 furlong"})
+    assert str(exc.value) == "El ancho final no es una medida válida." and "furlong" in exc.value.pistas[0]
+
+
+def test_la_vista_previa_recorta_el_motivo_a_45_letras(tmp_path):
+    _clon_o_salta()
+    pkg = _paquete_real()
+    largo = pkg._no_disponible("x" * 100)[0]
+    assert len(largo.texto) <= 60 and largo.texto.startswith("No disponible: ") and largo.texto.endswith("…")
