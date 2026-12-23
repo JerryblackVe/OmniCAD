@@ -154,6 +154,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
 
 ### Cambiado
+- **Bocetos muy cargados:** al terminar el boceto la ventana responde enseguida (de 2,2–4 a 0,2 s con 1350 splines, Windows).
 - **Boceto 3D:** las herramientas que ahí no existen se ven en gris con su motivo.
 - **Unir en piezas reabiertas:** con el proyecto ya abierto antes, una pieza con mucho texto queda lista en 6,9 s en vez de 12,2 al Unir, y la ventana no se traba (Windows).
 - **Extruir › Unir sobre piezas con tapas curvas:** en una pieza de prueba con una tapa de 873 caras baja de 8,5 a 1,8 s (Linux).

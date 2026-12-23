@@ -36,7 +36,7 @@ Windows 11 IoT LTSC de evaluación (90 días) en QEMU/KVM, en `~/winvm` del serv
 - En el servidor, con `scripts/winvm/winvm.sh`: `arrancar`, `apagar`, `estado`, `foto`, `codigo <rev>` (copia ese commit a `C:\omnicad`), `preparar` (Python, OpenGL y venv; repetible) y `ssh <comando>`.
 - Sirve para pytest en Windows y pruebas de ventana con su propio mouse. **No sirve para medir velocidad ni juzgar el aspecto**: no tiene placa de video (OpenGL por procesador, Mesa). Eso sigue en la PC.
 - **Una corrida por vez** en cada VM y apagarla al terminar: cada una usa 4 hilos y 10 GB del servidor compartido.
-- Segunda VM, para probar con mouse: el mismo script con `WINVM_DIR=~/winvm-mouse WINVM_SSH=2223 WINVM_VNC=2`.
+- Segunda VM (`~/winvm-mouse`), para ventana y mouse: el mismo script con `WINVM_DIR=~/winvm-mouse WINVM_SSH=2223 WINVM_VNC=2`. El escritorio de `~/winvm` no se toca mientras corre la suite.
 - `scripts/winvm/vm_mouse.py` (mouse, teclado y foto por VNC en 127.0.0.1; `--puerto` 5902 por defecto). La suite corre
   las 6 partes de `ci_tests.py`, 3 a la vez, y repite de a una las que fallen antes de darlas por rojas.
 - El módulo de Rust es el `.pyd` de la PC (`~/winvm/rs.pyd` y `rs.arbol`); `codigo` avisa si quedó viejo.
