@@ -1844,7 +1844,9 @@ def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), li
             forma = sc._loft(secs, False, bool(reglada), cerrada, _suavizar=not condiciones, version=version)
         except geo.ErrorGeometria:
             raise geo.ErrorGeometria("No se pudo crear: revisá orden y forma.") from None
-        from .solidos_crear_solevacion import _anillo_quebrado
+        from .solidos_crear_solevacion import ANGOSTADA, _anillo_quebrado, _estrangulada
+        if notas is not None and not reglada and _estrangulada(forma, secs):
+            notas.append(ANGOSTADA)
         if cerrada and not reglada and avisos is None and _anillo_quebrado(forma, secs):
             forma = _solevar_con_rieles(secs, [], cerrada=True)      # B-1956
     forma = _simplificar(forma)

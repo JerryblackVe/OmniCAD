@@ -392,22 +392,22 @@ def _costuras_seguidas(alambres):
     return all(a @ b > 0 and u @ v > 0 for (a, u), (b, v) in zip(marcas, marcas[1:], strict=False))
 
 
-def _hueco_de_envolvente(puntos):
-    """Cuánto (%) le falta a un contorno cerrado (n, 3) para llenar su envolvente convexa, en su plano medio. Estirar o
+def _area_y_hueco(puntos):
+    """(área, hueco) de un contorno cerrado (n, 3). El hueco es cuánto (%) le falta para llenar su envolvente convexa, en su plano medio. Estirar o
     girar el contorno no lo cambia, así que una pared bien hecha conserva en cada corte el de sus perfiles."""
     from scipy.spatial import ConvexHull
     p = puntos - puntos.mean(axis=0)
     p = p @ np.linalg.svd(p, full_matrices=False)[2][:2].T
     area = abs(p[:, 0] @ np.roll(p[:, 1], -1) - p[:, 1] @ np.roll(p[:, 0], -1)) / 2
-    return 100 * (1 - area / ConvexHull(p).volume)
+    return area, 100 * (1 - area / ConvexHull(p).volume)
 
 
-def _abolladura(forma):
-    """El mayor hueco de envolvente entre 48 cortes de la pared lisa (una cara por arista, de punta a punta): los arcos de
+def _cortes(forma):
+    """(área, hueco) de 48 cortes de la pared lisa (una cara por arista, de punta a punta): los arcos de
     cada corte se empalman por sus puntas."""
     caras = [BRepAdaptor_Surface(c) for c in geo.caras(forma)]
     caras = [s for s in caras if s.GetType() != GeomAbs_Plane]
-    cuantos, peor = max(12, 96 // max(len(caras), 1)), 0.0
+    cuantos, salida = max(12, 96 // max(len(caras), 1)), []
     for k in np.linspace(0, 1, 50)[1:-1]:
         arcos = []
         for s in caras:
@@ -419,8 +419,28 @@ def _abolladura(forma):
             _, i, paso = min((np.linalg.norm(a[0 if paso == 1 else -1] - corte[-1]), i, paso)
                              for i, a in enumerate(arcos) for paso in (1, -1))
             corte.extend(arcos.pop(i)[::paso])
-        peor = max(peor, _hueco_de_envolvente(np.array(corte)))
-    return peor
+        salida.append(_area_y_hueco(np.array(corte)))
+    return salida
+
+
+def _abolladura(forma):
+    return max(hueco for _area, hueco in _cortes(forma))
+
+
+def _estrangulada(forma, secs):
+    """¿Algún corte de la pared queda con menos de 3/4 del área del perfil más chico? (B-2039: elipses que giran 90° por paso
+    llegaban al 7 %). Solo entre perfiles de una sola arista; si no se puede medir, no."""
+    from .superficies import _muestras
+    if any(s[0] != "alambre" or len(geo._aristas_unicas(s[1])) != 1 or not _es_cerrado(s[1]) for s in secs):
+        return False
+    try:
+        menor = min(_area_y_hueco(_muestras(TopoDS.Wire(s[1]), 200))[0] for s in secs)
+        return min(area for area, _hueco in _cortes(forma)) < 0.75 * menor
+    except Exception:  # noqa: BLE001 — sin medida no hay aviso
+        return False
+
+
+ANGOSTADA = "La pared se angosta mucho: girá menos."
 
 
 def _sin_abolladuras(forma, otra, alambres):
@@ -428,7 +448,7 @@ def _sin_abolladuras(forma, otra, alambres):
     30–45° por paso quedaban hundidas hasta 47 %). Si algo no se puede medir, no."""
     from .superficies import _muestras
     try:
-        tope = max(_hueco_de_envolvente(_muestras(TopoDS.Wire(w), 200)) for t, w in alambres if t != "vertice") + 0.5
+        tope = max(_area_y_hueco(_muestras(TopoDS.Wire(w), 200))[1] for t, w in alambres if t != "vertice") + 0.5
         return _abolladura(forma) > tope >= _abolladura(otra)
     except Exception:  # noqa: BLE001 — queda la forma de siempre
         return False
@@ -820,6 +840,8 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
                 forma = _loft(exteriores, solido, reglada, cerrada,
                               _tolerancia_volumen=0.001 if condiciones and len(secs) == 2 else None,
                               _revisar_anterior=condiciones, version=version)
+    if notas is not None and not (reglada or carriles or linea_central is not None) and _estrangulada(forma, exteriores):
+        notas.append(ANGOSTADA)
     # B-1956: si el kernel no lo cerró periódico queda un quiebre en el primer perfil; solo entonces se rehace (y sus agujeros).
     periodica = (avisos is None and cerrada and not (reglada or carriles) and len(secs) > 2
                  and not (solido and geo.sin_volumen(forma)) and _anillo_quebrado(forma, exteriores))
