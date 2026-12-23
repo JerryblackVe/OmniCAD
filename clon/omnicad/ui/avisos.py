@@ -83,6 +83,9 @@ class AvisoFlotante(QFrame):
         self.icono.setPixmap(_icono_aviso(nivel))
         self.show()
         # con la letra grande `adjustSize` no contaba los renglones del ajuste de línea y el texto salía cortado
+        self.titulo.ensurePolished()                                            # B-1910: el título entra entero
+        self.titulo.setMinimumWidth(self.titulo.sizeHint().width())
+        self.setFixedWidth(max(250, self.layout().minimumSize().width()))
         self.setFixedHeight(self.layout().totalHeightForWidth(self.width()))
         self.raise_()
         if self.parentWidget() is not None and hasattr(self.parentWidget(), "reubicar"):

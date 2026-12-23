@@ -1229,6 +1229,8 @@ class PanelComando(QFrame):
         # B-105: en una ventana chica el cuerpo se desplaza con una barra y Aceptar/Cancelar quedan siempre visibles.
         self.desplazador = QScrollArea(widgetResizable=True, frameShape=QFrame.NoFrame)
         self.desplazador.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)     # solo si un widget propio no entra: no se recorta en silencio
+        if temas.letra_pct() > 100 and not self.tarjeta_chica:     # B-971: con letra grande, la opción entra entera
+            self._ensanchar_para_los_combos(cuerpo)
         self.desplazador.setFixedWidth(self.ancho_panel)
         self.barra_pestanas = None
         if self.paginas:
@@ -1597,6 +1599,18 @@ class PanelComando(QFrame):
         palabra = max(map(self.titulo.fontMetrics().horizontalAdvance, completo.split()), default=0)
         self.ancho_panel = max(self.ancho_panel, resto + palabra)
         self._resto_cabecera = resto
+
+    def _ensanchar_para_los_combos(self, cuerpo):
+        """La tarjeta crece (hasta «ancho») lo que pida el desplegable con la opción más larga."""
+        resto = ANCHO_ETIQUETA + 30 + 36      # márgenes y separación de la grilla + relleno y flecha del desplegable
+        for w in cuerpo.findChildren(_ComboSinRueda):
+            w.ensurePolished()               # la letra de la hoja de estilo recién está puesta acá
+            for i in range(w.count()):
+                icono_w = 0 if w.itemIcon(i).isNull() else w.iconSize().width() + 4
+                ancho = w.fontMetrics().horizontalAdvance(w.itemText(i)) + icono_w + resto
+                self.ancho_panel = max(self.ancho_panel, min(ANCHOS["ancho"], ancho))
+        self.titulo.setMinimumHeight(0)      # el alto del título se había medido con el ancho anterior
+        self.titulo.setMinimumHeight(self.titulo.heightForWidth(self.ancho_panel - self._resto_cabecera))
 
     def showEvent(self, e):
         super().showEvent(e)
