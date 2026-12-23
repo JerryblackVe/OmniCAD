@@ -54,3 +54,33 @@ def test_bobina_ya_cortada_cae_al_mallado_normal():
     partes = _por_cara(forma, liso=True)
     assert sum(len(t) for _c, t in partes) > 1000
     assert geo.es_valida(forma)
+
+
+def test_una_bobina_recalculada_reusa_su_malla_y_la_seleccion_usa_la_que_se_ve():
+    """B-1610: rehacer tras Deshacer devuelve otra forma con el mismo contenido: el visor no la vuelve a mallar."""
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad.ui.visor3d import Visor3D
+    QApplication.instance() or QApplication([])
+    visor = Visor3D()
+    primera = visor.datos_cuerpo(_bobina())
+    otra = _bobina()
+    t = time.perf_counter()
+    repetida = visor.datos_cuerpo(otra)
+    assert time.perf_counter() - t < 0.05
+    assert repetida[0] is otra and repetida[1] is primera[1]
+    # una forma cambiada por un paso posterior no hereda la malla vieja
+    cortada = geo.cortar_varias(_bobina(), [geo.caja(30, 30, 10, (-15, -15, 5))])
+    assert visor.datos_cuerpo(cortada)[1] is not primera[1]
+    visor.invalidar_teselado()                      # cambiar la calidad de gráficos sí vuelve a mallar
+    assert visor.datos_cuerpo(_bobina())[1] is not primera[1]
+    visor._formas = {1: otra}
+    assert 15000 < len(visor._datos_pick(1)[1]) < 60000      # la misma grilla que se dibuja, no los 93 000 de BRepMesh
+    visor.deleteLater()
+
+
+def test_sin_huella_se_malla_como_siempre():
+    assert geo.huella_forma(None) is None
+    assert geo.huella_forma(geo.caja(1, 1, 1)) == geo.huella_forma(geo.caja(1, 1, 1))
+    muchas = geo.compuesto([geo.caja(1, 1, 1, (i * 3, 0, 0)) for i in range(4)])
+    assert geo.huella_forma(muchas) is None          # 24 caras: fuera del tope
