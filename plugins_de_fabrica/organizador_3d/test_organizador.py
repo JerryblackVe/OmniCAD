@@ -225,6 +225,15 @@ def de_punta_a_punta(carpeta):
         print(f"llenar, vuelta {vuelta}: {total} piezas en {time.perf_counter() - inicio:.1f} s")
 
 
+# UX-1: a la vista, 5 controles como mucho en cada modo (los 5 primeros campos, más los de a_la_vista).
+primeros = [c for c in org.CAMPOS if not c[3].get("a_la_vista")][:5]
+for modo in ("cantidad", "llenar"):
+    vistos = [c[0] for c in primeros + [c for c in org.CAMPOS if c[3].get("a_la_vista")]
+              if all(modo in ([v] if isinstance(v, str) else v) for k, v in c[3].get("visible_si", {}).items() if k == "modo")]
+    assert len(vistos) <= 5, (modo, vistos)
+assert "margen" not in [c[0] for c in primeros]
+
+
 # En Linux el plugin aislado tiene su propio /tmp: la carpeta de la prueba va en el home, que sí ve.
 with TemporaryDirectory(ignore_cleanup_errors=True, dir=None if sys.platform == "win32" else Path.home()) as temporal:
     de_punta_a_punta(Path(temporal))

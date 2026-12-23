@@ -7,7 +7,7 @@ guardar un archivo 3MF para OrcaSlicer con las placas ya armadas.
 
 1. UTILIDADES › COMPLEMENTOS › **Acomodar para imprimir**.
 2. Elegí **Mi impresora** (o «Otra» y escribí las medidas en «Más opciones»).
-3. Mirá **Resultado**: cuántas piezas y cuántas placas salen. La vista dibuja cada placa en línea cortada.
+3. Abrí **Más opciones** y mirá **Resultado**: cuántas piezas y cuántas placas salen. La vista dibuja cada placa en línea cortada.
 4. **Aceptar**. Un solo Ctrl+Z lo deshace todo.
 
 - **Acomodar mis piezas**: todas, o solo las que toques en «Solo estas piezas». «Copias de cada una» repite; «Piezas

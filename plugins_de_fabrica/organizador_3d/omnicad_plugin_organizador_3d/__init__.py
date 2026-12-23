@@ -19,7 +19,7 @@ import numpy as np
 
 from omnicad.sdk import EnVista, Plugin, Polilinea, Rotulo, llamar, error, fantasma, preguntar, geo
 
-plugin = Plugin(2, sdk_minimo="1.85", descripcion="Organiza y repite piezas en placas de impresión 3D.")
+plugin = Plugin(2, sdk_minimo="1.62", descripcion="Organiza y repite piezas en placas de impresión 3D.")
 
 # Ícono elegido por el usuario: opción 2 «placa ordenada».
 # El SDK acepta el ícono como bytes PNG cuadrados (README del SDK).
@@ -587,7 +587,7 @@ CAMPOS = [
     ("impresora", "Mi impresora", "opciones", {"opciones": OPCIONES_IMPRESORA, "ayuda": "Elegí el modelo de tu impresora 3D."}),
     ("modo", "¿Qué hago?", "opciones", {"opciones": {"cantidad": "Acomodar mis piezas", "llenar": "Llenar la placa con una pieza"}}),
     ("cantidad", "Copias de cada una", "entero", {"minimo": 1, "maximo": LIMITE, "visible_si": {"modo": "cantidad"}, "ayuda": "Cuántas querés imprimir de cada pieza. 1 es solo la que ya tenés."}),
-    ("cuerpos", "Piezas", "cuerpos", {"a_la_vista": True, "opcional": True, "ayuda": "Tocá las piezas en el dibujo. Acomodar: si no tocás ninguna, van todas. Llenar: la pieza con la que se llena."}),
+    ("cuerpos", "Piezas", "cuerpos", {"opcional": True, "ayuda": "Tocá las piezas en el dibujo. Acomodar: si no tocás ninguna, van todas. Llenar: la pieza con la que se llena."}),
     ("archivo", "Guardar para imprimir", "archivo", {"modo": "guardar", "filtro": "Impresión 3D (*.3mf)", "opcional": True, "ayuda": "El archivo 3MF se abre en OrcaSlicer. Sin archivo, solo acomoda las piezas."}),
     ("resumen", "Resultado", "calculado", {"calcular": resumen, "ayuda": "Lo que va a salir al aceptar."}),
     ("repetir", "Piezas que van más veces", "cuerpos", {"grupo": "Algunas, más veces", "opcional": True, "visible_si": {"modo": "cantidad"}, "ayuda": "Tocá en el dibujo las piezas que necesitás repetir."}),
