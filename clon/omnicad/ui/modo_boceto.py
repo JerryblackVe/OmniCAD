@@ -1883,7 +1883,8 @@ class ModoBoceto(QObject):
             self.lienzo.herramienta = "seleccionar"
             return
         self.lienzo.set_herramienta("seleccionar")
-        self.v.mensaje(f"⚠ Apagá Boceto 3D para «{TARJETAS.get(h, ('eso',))[0]}».", 7000)
+        accion = self.acciones.get(f"sk_{h}")
+        self.v.mensaje(f"⚠ Apagá Boceto 3D para «{accion.property('titulo') if accion else 'eso'}».", 7000)
 
     def _elegir_en_paleta_3d(self):
         """La lista del Boceto 3D pone su herramienta en el boceto, y con ella queda marcado el botón de la cinta."""
@@ -2075,7 +2076,9 @@ class ModoBoceto(QObject):
 
     def _en_lienzo(self, metodo):
         if self.activo:
+            self._entrada = self._prestada = None
             getattr(self.lienzo, metodo)()
+            self._salir_si_no_hay_en_3d(self.lienzo.herramienta)     # «Editar patrón» deja una herramienta 2D
 
     def _ajuste(self, clave, valor):
         if self.activo:

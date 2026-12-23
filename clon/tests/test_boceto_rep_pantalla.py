@@ -11,6 +11,8 @@ import pytest
 
 import test_boceto_reparacion as base
 from omnicad.restricciones import resolver
+from omnicad.ui.cinta_boceto import GRUPOS_BOCETO
+from omnicad.ui.modo_boceto import ACCIONES_BOCETO
 
 app_qt, ventana_del_modulo, ventana = base.app_qt, base.ventana_del_modulo, base.ventana      # las mismas fixtures
 _dibujando = base._dibujando
@@ -1906,3 +1908,99 @@ def test_b2002_reabrir_un_boceto_con_dibujo_3d_arranca_en_seleccionar(ventana):
     assert m.paleta.checks["boceto3d"].isChecked() and m.paleta.h3d.currentData() == "seleccionar"
     _clic3d(m, it, 45, 30)
     assert len(_curvas3d(m)) == 1 and it.picks == [] and it.seleccion
+
+
+# ------------------------------------------------------------ B-2002: TODAS las herramientas, sacadas de la app
+def _claves_sk(items):
+    """Las claves `sk_*` de un grupo de la cinta, con sus submenús."""
+    if isinstance(items, str):
+        return [items] if items.startswith("sk_") else []
+    if isinstance(items, (list, tuple)):
+        return [k for x in items for k in _claves_sk(x)]
+    return _claves_sk(list(items.values())) if isinstance(items, dict) else []
+
+
+_HERRAMIENTAS = [(clave, h) for clave, _t, h, _a, _i in ACCIONES_BOCETO]
+_COMANDOS_CREAR = sorted({k for nombre, _f, items in GRUPOS_BOCETO if nombre == "CREAR" for k in _claves_sk(items)}
+                         - {clave for clave, _h in _HERRAMIENTAS})
+_LEJOS = [(-60, -40), (-20, -20), (-50, 20)]           # lejos entre sí y de la tríada, sin alinearse
+
+
+def _clics_sueltos(m, it):
+    for c in _LEJOS:
+        _clic3d(m, it, *c)
+
+
+@pytest.mark.parametrize("clave,h", _HERRAMIENTAS, ids=[h for _c, h in _HERRAMIENTAS])
+def test_b2002_cada_herramienta_dibuja_lo_suyo_o_avisa_y_no_dibuja(sin_avisos_pegados, clave, h):
+    from PySide6.QtCore import Qt
+    from omnicad.ui.triada3d import EN_3D, PUNTOS_HERRAMIENTA
+    v, avisos = sin_avisos_pegados, []
+    m, it = _con_3d(v, avisos)
+    m.acciones["sk_linea"].trigger()                    # con algo en la mano: lo peor sería que siga dibujando eso
+    avisos.clear()
+    antes = m.boceto.a_dict()
+    m.acciones[clave].trigger()
+    if h == "proyectar_eje":                            # actúa en el acto: no es una herramienta que quede en la mano
+        assert m.lienzo.herramienta == "linea"
+        return
+    if h in EN_3D:
+        en_3d = EN_3D[h]
+        assert m.paleta.h3d.currentData() == en_3d and m.acciones[clave].isChecked()
+        for c in _LEJOS[:3 if en_3d == "spline" else PUNTOS_HERRAMIENTA[en_3d]]:
+            _clic3d(m, it, *c)
+        if en_3d == "spline":
+            _tecla(m.lienzo, Qt.Key_Return)
+        tipos = {"punto": set(), "rectangulo": {"linea"}}.get(en_3d, {en_3d})
+        assert {c["tipo"] for c in _curvas3d(m)} == tipos and m.boceto.geo3d["puntos"] and not m.boceto.curvas
+    else:
+        aviso = avisos[-1]
+        assert aviso.startswith("⚠") and "Boceto 3D" in aviso and "\n" not in aviso and len(aviso) <= 60, avisos
+        assert m.lienzo.herramienta == "seleccionar" and m.paleta.h3d.currentData() == "seleccionar"
+        _clics_sueltos(m, it)
+        assert m.boceto.a_dict() == antes and it.picks == []
+    for salir in ("esc", "cinta"):
+        m.acciones[clave].trigger()
+        _clic3d(m, it, 60, 40)                          # una figura a medias (o un punto)
+        if salir == "esc":
+            _tecla(m.lienzo, Qt.Key_Escape)
+            _tecla(m.lienzo, Qt.Key_Escape)
+        else:
+            v.acciones["seleccionar"].trigger()
+        assert m.paleta.h3d.currentData() == "seleccionar", salir
+        antes = m.boceto.a_dict()
+        for c in ((60, -40), (20, 45), (65, -15)):      # donde no hay nada: ni dibuja ni elige
+            _clic3d(m, it, *c)
+        assert m.boceto.a_dict() == antes and it.picks == [], salir
+
+
+@pytest.mark.parametrize("clave", _COMANDOS_CREAR)
+def test_b2002_los_comandos_de_crear_no_dejan_dibujando_otra_cosa(sin_avisos_pegados, clave):
+    from PySide6.QtCore import Qt
+    v, avisos = sin_avisos_pegados, []
+    m, it = _con_3d(v, avisos)
+    m.acciones["sk_linea"].trigger()
+    avisos.clear()
+    (m.acciones.get(clave) or v.acciones[clave]).trigger()
+    if v.panel is None:                                 # actuó sobre lo elegido (sigue Línea) o avisó
+        assert it.herramienta == "linea" or (it.herramienta == "seleccionar" and "Boceto 3D" in avisos[-1]), avisos
+        return
+    assert m.lienzo.testAttribute(Qt.WA_TransparentForMouseEvents)     # el clic es del panel: no llega al Boceto 3D
+    v.panel.cancelar()
+
+
+@pytest.mark.parametrize("clave", ["sk_proyectar_superficie", "sk_curva_interseccion"])
+def test_b2002_con_un_panel_abierto_el_clic_elige_para_el_panel(sin_avisos_pegados, clave):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    v = sin_avisos_pegados
+    m, it = _con_3d(v)
+    assert m.lienzo.aplicar_cambio(lambda: m.boceto.agregar_linea((-60, -40), (-20, -40)), anclar=False)
+    m.acciones["sk_linea"].trigger()
+    px = it.a_pantalla((-40, -40, 0)).toPoint()
+    v.acciones[clave].trigger()
+    # como el mouse de verdad: el lienzo es transparente y el clic cae en la vista 3D de abajo
+    QTest.mouseClick(v.visor, Qt.LeftButton, Qt.NoModifier, v.visor.mapFromGlobal(m.lienzo.mapToGlobal(px)))
+    assert v.panel.valores.get("curvas"), v.panel.valores
+    assert not m.boceto.geo3d.get("curvas")
+    v.panel.cancelar()
