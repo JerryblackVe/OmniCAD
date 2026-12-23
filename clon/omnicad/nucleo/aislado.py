@@ -68,6 +68,9 @@ EN_HIJO = False
 # B-644: calculando una vista previa visual en el trabajador. Lo que se dibuja no se acepta (Aceptar recalcula el paso
 # con todas sus revisiones), así que ahí no se abre otro proceso para contar cruces ni se pega lo que solo se ve igual.
 EN_PREVIA = False
+# B-1754: en el proceso del vaciado de un cuerpo libre: su tope cubre el kernel (no se abre otro para el desfase) y la
+# revisión de cruces (BOPAlgo, puede no terminar) sí lleva ahí su proceso con plazo.
+EN_VACIADO = False
 # En el trabajador: el documento al día y lo que el padre ya tiene (id(objeto) → (número, huella, objeto); huella → número),
 # que no se vuelve a mandar. `formas_enviadas` es None en un hijo de una sola tarea. Las mantiene `_codificar`.
 documento_vivo = None
@@ -173,14 +176,14 @@ def _desfase_de_cuerpo(forma, distancia, redondeada, salida):
     return solidos_modificar._desfase_aparte(forma, distancia, redondeada, salida)
 
 
-def _cascara_de_cuerpo(forma, indices, espesor, redondeada, salida):
+def _vaciado_de_cuerpo(forma, indices, ti, te, redondeada, salida):
     from . import solidos_modificar
-    return solidos_modificar._cascara_aparte(forma, indices, espesor, redondeada, salida)
+    return solidos_modificar._vaciado_aparte(forma, indices, ti, te, redondeada, salida)
 
 
 _TAREAS = {"autointersecciones": _autointersecciones, "proyeccion_exacta": _proyeccion_exacta,
            "silueta_exacta": _silueta_exacta, "empalme_de_siempre": _empalme_de_siempre,
-           "desfase_de_cuerpo": _desfase_de_cuerpo, "cascara_de_cuerpo": _cascara_de_cuerpo}
+           "desfase_de_cuerpo": _desfase_de_cuerpo, "vaciado_de_cuerpo": _vaciado_de_cuerpo}
 
 
 def _documento(receta, cache=None):
