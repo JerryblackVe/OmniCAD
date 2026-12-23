@@ -1,7 +1,8 @@
 ## Registro
-- **2026-12-23 · TANDA-18.** SOLIDO-18 a 20, VENT-8 a 15, B-1530 y B-1745 sin conflictos. Cerradas B-411, B-608, B-920, B-955, B-964/965, B-1235, B-1297, B-1689, B-1745, B-1912, B-1950 a B-1954; altas B-1982 a B-1989. `medir_unir.py`: perfil con su boceto.
+- **2026-12-23 · TANDA-18.** SOLIDO-18 a 20 y 23, VENT-8 a 15, B-1530 y B-1745 sin conflictos. Cerradas B-411, B-608, B-920, B-955, B-964/965, B-1235, B-1297, B-1689, B-1745, B-1912, B-1950 a B-1954; altas B-1982 a B-1990. `medir_unir.py`: perfil con su boceto.
 - **2026-12-23 · SOLIDO-18/B-1204 (Parcial).** Volumen informado de solevaciones de muchos tramos = malla fina (`_ERROR_SIN_PARTIR`); `volumen_exacto` queda sin partir. `test_solevacion_lisa.py`.
 - **2026-12-23 · SOLIDO-19 y 20.** Solevación: agujeros siempre, también con riel, línea central o punta (`test_b1950_solevacion_agujeros.py`); la línea central se recorta a los perfiles (`test_b1954_solevacion_linea_central_larga.py`).
+- **2026-12-23 · SOLIDO-23.** Receta vieja de Solevación (`version_solevacion`): mismo cuerpo y aviso en vez de error (agujeros, línea central corta). `test_solido23_solevacion_receta_vieja.py`.
 - **2026-12-23 · VENT-8 a 11.** Diálogos en la unidad del documento (`test_b1689_unidad_en_dialogos.py`); bocetos de .f3d ocultos (`test_f3d_bocetos.py`); B-948 es de `grab()`; B-920 cerrada (`test_b920_acabados.py`).
 - **2026-12-23 · VENT-12 a 15.** Abre con la vista guardada (`test_b1235_estilo_al_abrir.py`); escala en la unidad (`test_regla_escala.py`); Preferencias halla temas (`test_vent14_preferencias.py`); relieve y corte en gris (`test_aspecto_panel.py`).
 - **2026-12-23 · B-1745.** Terminar un boceto con cota renombrada o texto cambiado calcula aparte (Oracle, 150 booleanas: 1272→53 ms). `test_b1745_*` en `test_boceto_rep_pantalla.py`.

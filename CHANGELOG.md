@@ -195,7 +195,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ### Corregido
 - **Bocetos:** terminar un boceto en el que renombraste una cota o cambiaste un texto ya no traba la ventana en proyectos pesados.
 - **Volumen:** las solevaciones de muchos tramos o con condición de borde informan el volumen real.
-- **Solevación, agujeros y línea central:** los agujeros de los perfiles se hacen siempre, también con raíl, línea central o punta, y si un perfil tiene distinta cantidad lo avisa (antes salía macizo o la app se cerraba). Una línea central más larga que los perfiles ya no alarga la pieza, y si no llega hasta ellos lo avisa.
+- **Solevación, agujeros y línea central:** los agujeros de los perfiles se hacen siempre, también con raíl, línea central o punta, y si un perfil tiene distinta cantidad lo avisa (antes salía macizo o la app se cerraba). Una línea central más larga que los perfiles ya no alarga la pieza, y si no llega hasta ellos lo avisa. Un diseño guardado antes abre con la misma pieza y avisa qué agujeros o línea central no se aplicaron.
 - **Documentos en pulgadas:** en las tarjetas, un número sin unidad ya vale en pulgadas, como en el boceto; y la barra de escala de la vista 3D muestra pulgadas o cm si el diseño está en esas unidades.
 - **Abrir un diseño:** se ve con el estilo visual, la luz y la cámara que tenía guardados, y los bocetos de un .f3d entran ocultos y ya no tapan el modelo.
 - **Preferencias, buscador y atajos:** el buscador encuentra los temas por su nombre y marca la opción hallada; en Atajos alcanza con hacer clic en un comando y pulsar la tecla.

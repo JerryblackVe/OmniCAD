@@ -12,7 +12,7 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 
 ## Esperan integrar
 
-Tanda 18 (`item/TANDA-18`): SOLIDO-18 a 20, VENT-8 a 15, B-1530 y B-1745. Falta ver en Windows: números sin unidad en un documento en pulgadas, abrir `ABANICO REDONDO.f3d` (B-1043), el Navegador en tema claro (B-948), la barra de escala, Preferencias (buscador y Atajos), el Aspecto en gris y la solevación con agujeros y línea central. Sigue pendiente de la 17 y anteriores: mallas del Brazo (`scripts/medir_mallas.py`), STEP grande, vaciado ondulado, tema, casillas del menú ⋮, ocurrencias del .f3d de Prusa, Capturar imagen con «~», Boceto (ranura total, menú radial, patrones), Guardar como malla, Vaciado (cadena tangente) y la prueba del novato de las tarjetas de P6 y L1.
+Tanda 18 (`item/TANDA-18`): SOLIDO-18 a 20 y 23, VENT-8 a 15, B-1530 y B-1745. Falta ver en Windows: números sin unidad en un documento en pulgadas, abrir `ABANICO REDONDO.f3d` (B-1043), el Navegador en tema claro (B-948), la barra de escala, Preferencias (buscador y Atajos), el Aspecto en gris y la solevación con agujeros y línea central. Sigue pendiente de la 17 y anteriores: mallas del Brazo (`scripts/medir_mallas.py`), STEP grande, vaciado ondulado, tema, casillas del menú ⋮, ocurrencias del .f3d de Prusa, Capturar imagen con «~», Boceto (ranura total, menú radial, patrones), Guardar como malla, Vaciado (cadena tangente) y la prueba del novato de las tarjetas de P6 y L1.
 
 ## Sigue (en orden, por sesión)
 
