@@ -39,6 +39,7 @@ AYUDANTES = min(3, (os.cpu_count() or 2) // 2)
 TOPE_AYUDANTE = 300     # segundos; pasado eso, el trabajador malla lo que falte
 _ayudantes = []         # [(proceso, carpeta)], ver `preparar_ayudantes`
 _mallas_por_guardar = None     # B-914: (ruta, mallas, cuerpos) de la última apertura, ver `guardar_mallas`
+_formas_sin_malla = None        # B-1045: (formas, (deflexión, ángulo)) para `mallar_leidas`
 _mallar_ayudantes = None    # (deflexión, angular) de `preparar_ayudantes`
 mallas_listas = {}      # {hash de la forma: [(forma, malla)]} que dejó `_leer_step_repartido` para `_empaquetar`
 
@@ -220,6 +221,30 @@ def mallar_bases():
     _bases_malladas = hechas
 
 
+def pedir_mallas(cuerpos, mallar):
+    """Anota para `mallar_leidas` los `cuerpos` que el trabajador tiene sin malla, con el detalle `mallar` del visor."""
+    global _formas_sin_malla
+    from ..nucleo.render_cpu import es_malla
+    _formas_sin_malla = [c.forma for c in cuerpos if not es_malla(c.forma)], tuple(mallar)
+
+
+def mallar_leidas():
+    """B-1045: con la caché de apertura las mallas salen del disco y las formas del trabajador quedan sin triangulación:
+    el primer Aceptar mallaba el cuerpo entero (paleta: 10,3 s contra 6,6 sin caché). Se mallan en su rato libre, con el
+    mismo mallado que hace una apertura sin caché; abrir ya está contestado."""
+    global _formas_sin_malla
+    pendiente, _formas_sin_malla = _formas_sin_malla, None
+    if pendiente is None:
+        return
+    formas, mallar = pendiente
+    revisadas = [f for f in formas if geo._huella(f) is not None]     # como `mallar_bases`: mallar apaga Checked
+    _mallar_juntos(formas, *mallar)
+    for forma in formas:
+        _malla(forma, *mallar)
+    for forma in revisadas:
+        geo._huella(forma, marcar=True)
+
+
 def guardar_mallas():
     """B-914: guarda, con el padre ya contestado, las mallas que la última apertura hizo y no estaban en la caché local."""
     global _mallas_por_guardar
@@ -360,6 +385,8 @@ def _empaquetar(doc, previa=None, mallar=None, perfiles_diferidos=False, mallas_
             from ..io_archivos.proyecto import leer_mallas_local
             hechas = leer_mallas_local(mallas_en, formas)
         faltan = {cid: f for cid, f in formas.items() if cid not in hechas}
+        if hechas:
+            pedir_mallas([c for cid, c in doc.estado_final.cuerpos.items() if cid in hechas], mallar)
         datos["mallas"] = hechas | {cid: m for cid, f in faltan.items() if (m := _malla_lista(f)) is not None}
         datos["mallas"].update(_mallas_repartidas({cid: f for cid, f in faltan.items() if cid not in datos["mallas"]},
                                                   mallar))
