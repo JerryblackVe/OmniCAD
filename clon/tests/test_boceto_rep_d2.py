@@ -165,11 +165,9 @@ def test_un_conflicto_en_otra_parte_no_congela_las_copias():
     b.agregar_cota("distancia", [a], "10")
     b.agregar_cota("distancia", [a], "25")
     valores = {k.id: float(k.expresion) for k in b.cotas.values()}
-    previo = resolver(b, valores)
-    assert not previo.ok
     fin = b.curvas[linea].p2
-    b.puntos[fin].x, b.puntos[fin].y = 0.0, 90.0
-    resolver(b, valores, fin, previo)
+    b.puntos[fin].x, b.puntos[fin].y = 0.0, 90.0        # la línea cambia sin arrastrar (cota, parámetro o la API)
+    assert not resolver(b, valores).ok                   # el conflicto sigue ahí
     cerca(centros(b), [(0, 20), (0, 40)])
 
 
