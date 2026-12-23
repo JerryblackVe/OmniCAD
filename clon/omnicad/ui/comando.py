@@ -1367,7 +1367,9 @@ class PanelComando(QFrame):
         """La sección plegable `titulo`, creada la primera vez que aparece."""
         s = self.plegables.get(titulo)
         if s is None:
-            s = self.plegables[titulo] = Seccion(titulo, abierta=titulo not in self.comando.PLEGADAS)
+            en_uso = any(c.seccion == titulo and isinstance(c, (Casilla, Entero, Expresion))       # B-1387: al editar, a la vista
+                         and self.valores.get(c.clave) not in (None, "", c.defecto) for c in self.campos)
+            s = self.plegables[titulo] = Seccion(titulo, abierta=titulo not in self.comando.PLEGADAS or en_uso)
             s.plegada.connect(lambda _a: self._reubicar())        # plegar no recalcula: solo cambia lo que se ve
             marco.insertWidget(self._antes_de_mas_opciones(marco), s)
         return s

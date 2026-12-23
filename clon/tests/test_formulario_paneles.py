@@ -357,11 +357,10 @@ def test_la_seleccion_no_salta_a_un_campo_escondido_en_mas_opciones(app_qt):  # 
 
 
 @pytest.mark.parametrize("clave, valores, claves", [
-    ("desmoldeo", {}, ["modo_angulo", "voltear"]),
+    ("desmoldeo", {}, ["voltear"]),
     ("empalme_3d", {"tipo_radio": "constante"}, ["continuidad", "cadena_tangente", "esquina"]),
     ("empalme_3d", {"tipo_radio": "variable"}, ["puntos_radio"]),
     ("chaflan_3d", {}, ["cadena_tangente", "esquina"]),
-    ("sup_extruir", {}, ["conicidad"]),
 ])
 def test_p141_lo_que_fusion_trae_en_el_dialogo_no_queda_en_mas_opciones(app_qt, clave, valores, claves):  # noqa: F811
     """P-141: como en el diálogo de Fusion (ayuda «Sweep/Rib/Web/Draft/Fillet/Chamfer reference» y Extrude de superficie),

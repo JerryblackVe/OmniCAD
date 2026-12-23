@@ -166,7 +166,8 @@ def _doc(lado=20):
 def test_valores_por_defecto_del_panel_como_fusion(clave, campo, valor):
     campos = {c.clave: c for c in CATALOGO[clave]().campos(ContextoComando(_doc()))}
     assert campos[campo].defecto is valor or campos[campo].defecto == valor
-    plegados = {("revolucion", "proyectar_eje"), ("red", "extender"), ("engrosar", "cadena")}   # B-1385: tope de 5 campos (UX-5)
+    plegados = {("revolucion", "proyectar_eje"), ("red", "extender"), ("engrosar", "cadena"),
+                ("desmoldeo", "cadena_tangente")}   # B-1385 y B-1387: tope de 5 campos (UX-5)
     assert campos[campo].avanzado == ((clave, campo) in plegados)
 
 
@@ -1054,7 +1055,7 @@ def test_panel_editar_cara_filas_de_fusion(app_qt):
     _s, comando, p, _v = _panel_cara()
     assert p.valores["filtro"] == "todo" and p.widgets["modo"].count() == 4 and p.widgets["espacio"].count() == 4
     assert set(p.plegables) == {"Opciones de selección", "Dividir caras", "Curvatura en peines", "Simetría", "Entradas numéricas"}
-    assert not p.plegables["Opciones de selección"].abierta and p.plegables["Dividir caras"].abierta
+    assert not p.plegables["Opciones de selección"].abierta and not p.plegables["Dividir caras"].abierta      # B-1387: tope de 5 campos
     assert [m.ident for m in p.manipuladores.manips] == ["grilla_cara"]
     p.set_valor("comprobar", True)
     assert not p.manipuladores.manips

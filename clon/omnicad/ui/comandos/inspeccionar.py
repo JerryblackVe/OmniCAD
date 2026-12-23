@@ -995,8 +995,8 @@ def _cuerpos_campo(etiqueta="Cuerpos", filtros=("cuerpo",)):
     return Seleccion("cuerpos", etiqueta, set(filtros), minimo=0, maximo=None, ayuda="Sin selección: todos.", sin_resalte=True)
 
 
-def _opacidad():
-    return Deslizador("opacidad", "Opacidad", 100, 0, 100)
+def _opacidad(avanzado=False):
+    return Deslizador("opacidad", "Opacidad", 100, 0, 100, avanzado=avanzado)
 
 
 class Seccion(_Analisis):
@@ -1120,11 +1120,11 @@ class AnguloDesmoldeo(_Analisis):
     def campos(self, ctx):
         return [_cuerpos_campo("Cuerpo"), Seleccion("direccion", "Dirección", {"cara_plana", "plano", "eje", "arista_lineal"},
                                                     minimo=0, ayuda="Sin selección: eje Z."),
-                Casilla("invertir", "Invertir dirección", visible_si=lambda v: bool(v.get("direccion"))),
+                Casilla("invertir", "Invertir dirección", visible_si=lambda v: bool(v.get("direccion")), avanzado=True),
                 DosTopes("angulo", "Ángulo de desmoldeo", (-2.0, 2.0), -90.0, 90.0, sufijo="deg"),
                 Casilla("zona", "Zona de tolerancia", True),
                 DosTopes("tolerancia", "Tolerancia", (-0.5, 0.5), -90.0, 90.0, sufijo="deg", visible_si=lambda v: bool(v.get("zona"))),
-                _opacidad(), Casilla("alta_calidad", "Calidad alta")]
+                _opacidad(avanzado=True), Casilla("alta_calidad", "Calidad alta", avanzado=True)]
 
     def params(self, v, ctx):
         p = {"cuerpos": [h["ref"]["cuerpo"] for h in v.get("cuerpos") or []], "direccion": ref1(v, "direccion"),
