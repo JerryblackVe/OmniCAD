@@ -167,3 +167,40 @@ def test_p591_en_3d_no_se_ve_el_marcador_del_lienzo(ventana, herramienta):
     limpio = lz.grab().toImage()
     base._raton(lz, QMouseEvent.MouseMove, QPointF(lz.width() * 0.31, lz.height() * 0.27), Qt.NoButton)
     assert lz.grab().toImage() != limpio        # en 2D el marcador sigue
+
+
+# ------------------------------------------------------------ P-592: con letra al 150 % la herramienta se lee entera
+
+def _hueco_del_texto(combo):
+    """Cuánto ancho tiene la lista cerrada para su texto."""
+    from PySide6.QtWidgets import QStyle, QStyleOptionComboBox
+    opcion = QStyleOptionComboBox()
+    combo.initStyleOption(opcion)
+    return combo.style().subControlRect(QStyle.CC_ComboBox, opcion, QStyle.SC_ComboBoxEditField, combo).width()
+
+
+@pytest.mark.parametrize("pct", [125, 150])
+def test_p592_la_herramienta_del_boceto_3d_se_lee_entera(ventana, pct):
+    antes = ventana.prefs["interfaz/tamano_pct"]
+    ventana.prefs["interfaz/tamano_pct"] = pct
+    ventana.aplicar_tema()
+    try:
+        m, _it = base._boceto3d(ventana, "seleccionar")
+        m.paleta.plegar_por_ventana(False)
+        base._procesar()
+        combo = m.paleta.h3d
+        assert combo.fontMetrics().horizontalAdvance("Seleccionar y arrastrar") <= _hueco_del_texto(combo)
+        assert m.paleta.opciones.widget().minimumSizeHint().width() <= m.paleta.opciones.viewport().width()   # H64
+        m.paleta.checks["boceto3d"].setChecked(False)
+    finally:
+        ventana.prefs["interfaz/tamano_pct"] = antes
+        ventana.aplicar_tema()
+        base._procesar()
+
+
+def test_p592_a_100_la_lista_no_cambia(ventana):
+    from PySide6.QtWidgets import QComboBox
+    m, _it = base._boceto3d(ventana, "seleccionar")
+    combo = m.paleta.h3d
+    assert combo.minimumSizeHint() == QComboBox.minimumSizeHint(combo)
+    m.paleta.checks["boceto3d"].setChecked(False)

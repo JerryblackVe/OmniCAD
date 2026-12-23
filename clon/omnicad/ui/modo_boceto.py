@@ -17,11 +17,12 @@ import re
 import time
 
 import numpy as np
-from PySide6.QtCore import QObject, QSignalBlocker, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QSignalBlocker, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QValidator, QAction, QActionGroup, QColor, QFont, QKeySequence, QPainter, QPen
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QCheckBox, QComboBox, QCompleter, QFormLayout, QFrame,
                                QGridLayout, QHBoxLayout, QLabel, QLayout, QLineEdit, QMessageBox, QPushButton,
-                               QScrollArea, QSpinBox, QToolButton, QToolTip, QVBoxLayout, QWidget)
+                               QScrollArea, QSpinBox, QStyle, QStyleOptionComboBox, QToolButton, QToolTip, QVBoxLayout,
+                               QWidget)
 
 from .. import NOMBRE_APP, deshabilitado
 from .. import registro_uso as _ru
@@ -212,6 +213,20 @@ def _familia(h):
     return None
 
 
+class _ListaFigura3D(QComboBox):
+    """P-592: con letra grande reclama el ancho de «Seleccionar y arrastrar», y el formulario la baja de renglón."""
+
+    def minimumSizeHint(self):
+        medida = super().minimumSizeHint()
+        if temas.letra_pct() > 100:
+            opcion = QStyleOptionComboBox()
+            self.initStyleOption(opcion)
+            texto = QSize(self.fontMetrics().horizontalAdvance("Seleccionar y arrastrar "), medida.height())
+            entera = self.style().sizeFromContents(QStyle.CT_ComboBox, opcion, texto, self).width()
+            medida.setWidth(max(medida.width(), entera))
+        return medida
+
+
 class PaletaBoceto(QFrame):
     """Panel flotante a la derecha del lienzo, con las opciones de la Paleta de boceto de Fusion."""
     terminar = Signal()
@@ -329,7 +344,7 @@ class PaletaBoceto(QFrame):
         f3 = QFormLayout(self.panel3d)
         f3.setContentsMargins(0, 2, 0, 2)
         f3.setRowWrapPolicy(QFormLayout.WrapLongRows)      # H64: con letra grande el campo baja de renglón, no se sale
-        self.h3d, self.bloqueo3d = QComboBox(), QComboBox()
+        self.h3d, self.bloqueo3d = _ListaFigura3D(), QComboBox()
         for clave, texto in (("linea", "Línea"), ("spline", "Spline"), ("punto", "Punto"),
                              ("seleccionar", "Seleccionar y arrastrar (ratón)"), ("arco", "Arco"),
                              ("circulo", "Círculo"), ("rectangulo", "Rectángulo"),
