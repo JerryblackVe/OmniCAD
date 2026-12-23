@@ -34,6 +34,7 @@ from ..registro_uso.ganchos import calculo as registrar_calculo
 from ..nucleo import consultas, intercambio
 from ..nucleo.geometria import ErrorGeometria
 from ..nucleo.perfiles import referencia
+from ..nucleo.solidos_crear_solevacion import NO_APLICADO
 from ..restricciones import ErrorBoceto
 from . import congelado
 from .entidades import ErrorReferencia, es_de_texto, problema_perfil
@@ -768,6 +769,9 @@ class Documento:
         nueva.id = op_id
         self._fijar_ocultos(nueva)
         anterior = self.operaciones[i]
+        # SOLIDO-29: la receta vieja avisaba de algo que no aplicaba; si la edición pasa a las reglas de hoy, se dice
+        cambia = (anterior.p.get("version_solevacion") == 1 and nueva.p.get("version_solevacion") == 2
+                  and NO_APLICADO in self.resultados[i].mensaje)
         if isinstance(anterior, OpBoceto) and isinstance(nueva, OpBoceto):      # H13: el editor ya lo hace; esto cubre la API
             valores = self.parametros.valores()
             fijar_cotas_borradas(nueva.boceto, {k.nombre: (valores[k.nombre], "deg" if k.tipo == "angulo" else "mm")
@@ -788,6 +792,8 @@ class Documento:
         self._terminar_recalculo(desde, calculo, revisar_autointersecciones)
         sdk.emitir("paso_editado", self, nueva)
         self._avisar_parametros(antes)
+        if cambia and self.resultados[i].estado == "ok":
+            self.resultados[i] = ResultadoPaso("aviso", "La pieza cambió: se aplican las reglas de hoy.")
         return self.resultados[i]
 
     def pegar(self, receta, usa=()):

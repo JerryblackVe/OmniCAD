@@ -662,6 +662,10 @@ def _con_condiciones(exteriores, inicio, fin, medias=None, signo_fin=1.0):
     return salida
 
 
+# Cola de los avisos de reglas que una receta vieja no aplica: al editarla se aplican (`Documento.reemplazar`)
+NO_APLICADO = "paso de una versión anterior"
+
+
 def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido=True, reglada=False,
             condicion_inicio=None, condicion_fin=None, fusionar_tangentes=False, condiciones_medias=None,
             condicion_exacta=False, avisos=None):
@@ -700,7 +704,7 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
     cantidades = {len(s[2]) for s in secs if s[0] == "alambre"}
     huecos = solido and any(cantidades)
     if huecos and avisos is not None and (carriles or linea_central is not None or len(cantidades) > 1):
-        avisos.append("Los agujeros de los perfiles no se hicieron: el paso es de una versión anterior.")
+        avisos.append(f"Los agujeros de los perfiles no se hicieron: {NO_APLICADO}.")
         huecos = False              # antes solo se hacían sin guías y con la misma cantidad en todos
     if huecos and len(cantidades) > 1:
         raise geo.ErrorGeometria("Solevado: distinta cantidad de agujeros.")
@@ -719,7 +723,7 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
     if reglada and (carriles or linea_central is not None):    # B-1958: la guía ya curva la pared
         if avisos is None:
             raise geo.ErrorGeometria("Tramos rectos: sin rieles ni línea central.")
-        avisos.append("Tramos rectos no se aplica con rieles ni línea central (paso de una versión anterior).")
+        avisos.append(f"Tramos rectos no se aplica con rieles ni línea central ({NO_APLICADO}).")
     if cerrada and linea_central is not None:
         raise geo.ErrorGeometria("⚠ Cerrado no va con línea central.")
     from . import superficies as sfc       # H-91: la superficie ya combina las condiciones con rieles y línea central
@@ -734,16 +738,19 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
             raise geo.ErrorGeometria("Punto tangente: sin línea central.")  # las secciones de la cúpula se cruzarían
         if condiciones:
             exteriores = sfc._con_condiciones(exteriores, condicion_inicio, condicion_fin, condiciones_medias)
+        from .solidos_crear import _longitud
         espina = _alambre(linea_central)
         try:
             recortada = _linea_hasta_los_perfiles(espina, [(s[0], s[1]) for s in secs])
         except geo.ErrorGeometria:
             if avisos is None:
                 raise
-            avisos.append("La línea central no llega a los perfiles (paso de una versión anterior): se usó como antes.")
+            avisos.append(f"La línea central no llega a los perfiles ({NO_APLICADO}): se usó como antes.")
         else:
             if avisos is None:      # una receta vieja la usa entera
                 espina = recortada
+            elif _longitud(espina) - _longitud(recortada) > 0.01:
+                avisos.append(f"La línea central pasa los perfiles ({NO_APLICADO}): se usó entera.")
         forma = _por_linea_central(espina, exteriores, solido, avisos is not None)
     else:
         forma = (sfc._solevar_coaxial(exteriores, condicion_inicio, condicion_fin, condiciones_medias, solido, avisos is None)
@@ -770,13 +777,19 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
                  and not (solido and geo.sin_volumen(forma)) and _anillo_quebrado(forma, exteriores))
     if periodica:
         forma = sfc._solevar_con_rieles(exteriores, [], cerrada=True, solido=solido)
-    for cadena in _cadenas_de_huecos(secs) if huecos else ():
+    cadenas = _cadenas_de_huecos(secs) if huecos else []
+    if avisos is not None and huecos and _agujeros_de_otra_forma(secs, cadenas):
+        avisos.append("Los agujeros se hacen distinto que en la versión anterior: la pieza cambió.")
+    pared = _por_linea_central(espina, exteriores, False) if cadenas and linea_central is not None else None
+    for cadena in cadenas:
         if fundir:
             cadena = _fundir_tangentes(cadena)
         if carriles:        # los rieles tocan el exterior: el agujero acompaña su corrimiento
             hueco = sfc._solevar_con_rieles(cadena, [], cerrada=bool(cerrada), solido=True, arrastre=derivas[0])
-        elif linea_central is not None:
-            hueco = _por_linea_central(espina, cadena, True, avisos is not None)
+        elif linea_central is not None:     # sin avisos: una receta vieja no hace agujeros con línea central
+            hueco = _por_linea_central(espina, cadena, True)
+            if _se_cruzan(pared, _por_linea_central(espina, cadena, False)):
+                raise geo.ErrorGeometria("Con esa línea central la pared se abre.")
         elif periodica:
             hueco = sfc._solevar_con_rieles(cadena, [], cerrada=True, solido=True)
         else:
@@ -1097,6 +1110,28 @@ def _cadenas_de_huecos(secs):
     antes = [secs[0]] if secs[0][0] == "vertice" else []
     despues = [secs[-1]] if secs[-1][0] == "vertice" else []
     return [antes + c + despues for c in cadenas]
+
+
+def _se_cruzan(pared, otra):
+    """SOLIDO-29: ¿dos paredes (sin tapas) se cortan? Juntarse en una punta no cuenta: no deja arista."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Section
+    from OCP.TopAbs import TopAbs_EDGE
+    corte = BRepAlgoAPI_Section(pared, otra)
+    corte.Build()
+    return corte.IsDone() and any(True for _ in geo._explorar(corte.Shape(), TopAbs_EDGE))
+
+
+def _agujeros_de_otra_forma(secs, cadenas):
+    """Antes cada agujero iba al más cercano del perfil siguiente, aunque dos fueran al mismo, y no llegaban a la
+    punta: ¿la pieza que se guardó así tenía otras cadenas?"""
+    if any(s[0] == "vertice" for s in secs):
+        return True
+    for cadena in cadenas:
+        for i, (_t, elegido) in enumerate(cadena[1:], 1):
+            centro = _centro_alambre(cadena[i - 1][1])
+            if min(secs[i][2], key=lambda w: np.linalg.norm(_centro_alambre(w) - centro)) is not elegido:
+                return True
+    return False
 
 
 def _exigir_puntos_utiles(secs):
