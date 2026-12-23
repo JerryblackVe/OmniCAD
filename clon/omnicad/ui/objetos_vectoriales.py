@@ -750,6 +750,8 @@ class PanelObjetos(QFrame):
 
     def ajustar_alto(self, disponible):
         self._disponible = disponible
+        cuerpo, barra = self.desplazador.widget(), self.desplazador.verticalScrollBar()
+        self.setFixedWidth(max(296, cuerpo.minimumSizeHint().width() + barra.sizeHint().width() + 14))   # B-2010
         natural = self.desplazador.widget().sizeHint().height() + self.layout().itemAt(0).widget().sizeHint().height() + 16
         self.setFixedHeight(max(80, min(natural, disponible)))
 

@@ -601,6 +601,20 @@ class LienzoModificarMixin:
                 raise ErrorBoceto("Soltar desfase: elegí una curva del desfase.")
         return self.aplicar_cambio(soltar, anclar=False)
 
+    def limpiar_geometria(self):
+        """«Limpiar geometría» (P-589, lo mismo que `clean_sketch`) sobre el boceto abierto: un solo paso de Deshacer."""
+        self.set_herramienta("seleccionar")      # la figura a medias puede estar enganchada a un punto que se va a fundir
+        hecho = {}
+
+        def limpiar():
+            hecho.update(self.b.limpiar(0.01))
+            if not any(hecho.values()):
+                raise ErrorBoceto("Limpieza: no había nada para limpiar.")
+        if self.aplicar_cambio(limpiar, anclar=False):
+            self.seleccion = [i for i in self.seleccion if i in self.b.curvas or i in self.b.puntos]
+            self.mensaje.emit(f"Limpiado: repetidas {hecho['duplicadas']} · huecos {hecho['huecos']} · "
+                              f"unidas {hecho['colineales']}.")
+
     def patron_de(self, ids):
         """Id del patrón que tiene alguna de las entidades `ids` (original o copia), o None."""
         ids = set(ids)

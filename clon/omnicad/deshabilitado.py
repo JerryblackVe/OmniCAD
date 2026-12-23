@@ -42,6 +42,11 @@ SIN_COMANDO: dict[str, tuple[str, str]] = {
 }
 
 
+# P-588: en Boceto 3D lo que ahí no existe sale en gris. No es un bug (no lleva ID), es el modo; qué existe lo dice
+# `ui/triada3d.EN_3D`.
+EN_BOCETO_3D = "No disponible en Boceto 3D"
+
+
 def entrada(clave):
     """(motivo, id de bug) de lo deshabilitado, o None si anda."""
     return DESHABILITADO.get(clave)

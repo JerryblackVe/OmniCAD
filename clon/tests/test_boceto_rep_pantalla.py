@@ -30,6 +30,7 @@ def _boceto(v, herramienta="seleccionar", preparar=None):
 
 
 def _px(lz, x, y):
+    lz._camara()    # la matriz de ahora: la del último pintado queda vieja si `encuadrar` movió la cámara y aún no repintó
     return lz.a_px(x, y).toPoint()
 
 
@@ -1037,6 +1038,14 @@ def _procesar():
     QTest.qWait(60)
 
 
+def _esperar(condicion, segundos=5):
+    """Atiende los eventos hasta que `condicion` se cumpla: con el servidor cargado un tiempo fijo no alcanza."""
+    from PySide6.QtTest import QTest
+    limite = time.monotonic() + segundos
+    while not condicion() and time.monotonic() < limite:
+        QTest.qWait(10)
+
+
 @pytest.fixture
 def angosta(ventana):
     """La ventana de la auditoría (1024×700); después vuelve al tamaño que tenía."""
@@ -1154,7 +1163,7 @@ def test_h53_la_isoparametrica_pone_a_la_vista_el_campo_que_cuenta(ventana):
     assert "Distancia" not in _a_la_vista(tarjeta)
     combo = next(c for c in tarjeta.contexto.findChildren(QComboBox) if c.findData("distancia") >= 0)
     combo.setCurrentIndex(combo.findData("distancia"))
-    _procesar()
+    _esperar(lambda: "Distancia" in _a_la_vista(tarjeta))     # la tarjeta se rearma diferida (es su combo)
     assert "Distancia" in _a_la_vista(tarjeta) and "Cantidad" not in _a_la_vista(tarjeta)
     assert len(_a_la_vista(tarjeta)) <= 5
 
@@ -1814,18 +1823,17 @@ def test_b2002_seleccionar_y_esc_dejan_de_dibujar_y_supr_borra(ventana, como):
 
 @pytest.mark.parametrize("accion", ["sk_rectangulo_3p", "sk_linea_medio", "sk_cota", "sk_recortar",
                                     "sk_r_horizontal_vertical"])
-def test_b2002_lo_que_no_esta_en_3d_avisa_y_no_dibuja_otra_cosa(sin_avisos_pegados, accion):
+def test_b2002_lo_que_no_esta_en_3d_queda_en_gris_y_no_cambia_lo_que_dibuja(sin_avisos_pegados, accion):
     avisos = []
     m, it = _con_3d(sin_avisos_pegados, avisos)
     m.acciones["sk_linea"].trigger()
     avisos.clear()
+    assert not m.acciones[accion].isEnabled()                      # P-588
     m.acciones[accion].trigger()
-    assert "Boceto 3D" in avisos[-1] and "\n" not in avisos[-1] and len(avisos[-1]) <= 60, avisos
-    assert m.lienzo.herramienta == "seleccionar" and m.paleta.h3d.currentData() == "seleccionar"
+    assert not avisos and m.lienzo.herramienta == "linea" and m.paleta.h3d.currentData() == "linea"
     _clic3d(m, it, 10, 10)
     _clic3d(m, it, 40, 25)
-    _clic3d(m, it, 5, 30)
-    assert not _curvas3d(m) and not m.boceto.curvas and it.picks == []
+    assert [c["tipo"] for c in _curvas3d(m)] == ["linea"] and not m.boceto.curvas
 
 
 def test_b2002_una_restriccion_sobre_lo_2d_elegido_se_aplica_igual(sin_avisos_pegados):
@@ -1835,6 +1843,7 @@ def test_b2002_una_restriccion_sobre_lo_2d_elegido_se_aplica_igual(sin_avisos_pe
     linea = m.boceto.agregar_linea((-40, -30), (-10, -29))
     _tecla(m.lienzo, Qt.Key_A, Qt.ControlModifier)
     m.lienzo.seleccion = [linea]
+    m.lienzo._notificar_seleccion()                          # como la app en cada cambio de selección (P-588)
     m.acciones["sk_r_horizontal_vertical"].trigger()
     assert any(r.tipo == "horizontal" for r in m.boceto.restricciones.values())
     assert not any("Boceto 3D" in a for a in avisos), avisos
@@ -1928,13 +1937,8 @@ _COMANDOS_CREAR = sorted({k for nombre, _f, items in GRUPOS_BOCETO if nombre == 
 _LEJOS = [(-60, -40), (-20, -20), (-50, 20)]           # lejos entre sí y de la tríada, sin alinearse
 
 
-def _clics_sueltos(m, it):
-    for c in _LEJOS:
-        _clic3d(m, it, *c)
-
-
 @pytest.mark.parametrize("clave,h", _HERRAMIENTAS, ids=[h for _c, h in _HERRAMIENTAS])
-def test_b2002_cada_herramienta_dibuja_lo_suyo_o_avisa_y_no_dibuja(sin_avisos_pegados, clave, h):
+def test_b2002_cada_herramienta_dibuja_lo_suyo_o_esta_en_gris(sin_avisos_pegados, clave, h):
     from PySide6.QtCore import Qt
     from omnicad.ui.triada3d import EN_3D, PUNTOS_HERRAMIENTA
     v, avisos = sin_avisos_pegados, []
@@ -1955,12 +1959,10 @@ def test_b2002_cada_herramienta_dibuja_lo_suyo_o_avisa_y_no_dibuja(sin_avisos_pe
             _tecla(m.lienzo, Qt.Key_Return)
         tipos = {"punto": set(), "rectangulo": {"linea"}}.get(en_3d, {en_3d})
         assert {c["tipo"] for c in _curvas3d(m)} == tipos and m.boceto.geo3d["puntos"] and not m.boceto.curvas
-    else:
-        aviso = avisos[-1]
-        assert aviso.startswith("⚠") and "Boceto 3D" in aviso and "\n" not in aviso and len(aviso) <= 60, avisos
-        assert m.lienzo.herramienta == "seleccionar" and m.paleta.h3d.currentData() == "seleccionar"
-        _clics_sueltos(m, it)
-        assert m.boceto.a_dict() == antes and it.picks == []
+    else:                                               # P-588: en gris; pulsarla no cambia nada de lo que está en la mano
+        assert not m.acciones[clave].isEnabled() and m.lienzo.herramienta == "linea"
+        assert m.boceto.a_dict() == antes and it.picks == [] and not avisos, avisos
+        return
     for salir in ("esc", "cinta"):
         m.acciones[clave].trigger()
         _clic3d(m, it, 60, 40)                          # una figura a medias (o un punto)
@@ -2272,7 +2274,10 @@ def _elegir_en_submenu(v, seccion, submenu, accion):
     from omnicad.ui.cinta import _FilaMenu, _PanelMenuGrupo
     titulo = next(b for b in v.cinta.pila.currentWidget().findChildren(QToolButton, "titulo_grupo")
                   if b.property("seccion_cinta") == seccion)
-    QTest.qWait(50)                 # la ventana termina de acomodarse: lo pendiente del test anterior cierra el emergente
+    # offscreen deja en la cola la desactivación que quedó del test anterior: si llega después del clic, cierra el emergente
+    QApplication.processEvents()
+    v.activateWindow()
+    assert QTest.qWaitForWindowActive(v)
     QTest.mouseClick(titulo, Qt.LeftButton)
     QApplication.processEvents()
     panel = next(w for w in QApplication.topLevelWidgets() if isinstance(w, _PanelMenuGrupo) and w.isVisible())
@@ -2559,3 +2564,56 @@ def test_b2027_clic_derecho_con_texto_a_medias_lo_deja_puesto(ventana):
     QTest.keyClicks(lz.entrada.campos[0], "Hola")
     _derecho(lz)
     assert [c.tipo for c in lz.b.curvas.values()].count("texto") == 1
+
+
+# ------------------------------------------------------------ B-2028 y B-2010: la tarjeta de objetos vectoriales
+def _tarjetas_objetos(v):
+    from PySide6.QtWidgets import QApplication
+    from omnicad.ui.objetos_vectoriales import PanelObjetos
+    QApplication.processEvents()
+    return [p for p in v.area.findChildren(PanelObjetos) if p.isVisible()]
+
+
+def _insertar_dxf_en_la_vista(v, carpeta):
+    """Insertar DXF sin boceto abierto: crea el boceto y deja el dibujo elegido, con su tarjeta en la vista."""
+    from omnicad.ui.comando import hit_desde_ref
+    from omnicad.ui.comandos import CATALOGO
+    ruta = carpeta / "d.dxf"
+    ruta.write_text("0\nSECTION\n2\nENTITIES\n0\nCIRCLE\n8\n0\n10\n10\n20\n10\n40\n5\n0\nENDSEC\n0\nEOF\n",
+                    encoding="utf-8")
+    plano = [hit_desde_ref({"tipo": "plano", "id": "XY"}, v.doc.estado_final)]
+    v.ejecutar_comando(CATALOGO["insertar_dxf"](), valores={"archivo": str(ruta), "plano": plano}).aceptar()
+    assert _tarjetas_objetos(v)
+
+
+@pytest.mark.parametrize("salida", ("terminar", "cancelar"))
+def test_b2028_la_tarjeta_de_objetos_no_vuelve_al_cerrar_el_boceto(ventana, tmp_path, salida):
+    ventana.show()
+    _insertar_dxf_en_la_vista(ventana, tmp_path)
+    lz = _boceto(ventana, "linea")
+    lz._camara()
+    _clic(lz, -20, -20)
+    _clic(lz, 20, -20)
+    assert not _tarjetas_objetos(ventana)
+    getattr(ventana.modo_boceto, salida)()
+    assert not ventana.modo_boceto.activo and not _tarjetas_objetos(ventana)
+
+
+@pytest.mark.parametrize("pct", (100, 150))
+def test_b2010_la_tarjeta_de_objetos_entra_entera_con_la_letra_grande(ventana, tmp_path, pct):
+    from PySide6.QtWidgets import QPushButton
+    ventana.show()
+    antes = ventana.prefs["interfaz/tamano_pct"]
+    ventana.prefs["interfaz/tamano_pct"] = pct
+    try:
+        ventana.aplicar_tema()
+        _insertar_dxf_en_la_vista(ventana, tmp_path)
+        panel = _tarjetas_objetos(ventana)[0]
+        ancho = panel.desplazador.viewport().width()
+        for boton in panel.findChildren(QPushButton):
+            if boton.isVisible():
+                assert boton.mapTo(panel.desplazador.widget(), boton.rect().topRight()).x() < ancho, boton.text()
+                assert boton.width() >= boton.sizeHint().width(), boton.text()
+    finally:
+        ventana.prefs["interfaz/tamano_pct"] = antes
+        ventana.aplicar_tema()

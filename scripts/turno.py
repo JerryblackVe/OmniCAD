@@ -113,7 +113,9 @@ def _leer_opciones(args):
         sys.exit("falta el comando después de --")
     if os.path.isfile(comando[0]):              # Windows no encuentra rutas relativas con «/» (.venv/Scripts/…)
         comando[0] = os.path.abspath(comando[0])
-    return plazo, max(1, lugares), comando
+    # Tope: un lugar cada 3 hilos (4 en el servidor). OpenCascade usa todos los hilos en cada corrida; con 6 lugares
+    # la carga pasó de 30 en 12 hilos y los tests con tope de tiempo fallaban de mentira (2026-12-23).
+    return plazo, max(1, min(lugares, (os.cpu_count() or 3) // 3)), comando
 
 
 def _memoria_libre_mb():

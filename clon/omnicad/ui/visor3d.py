@@ -241,7 +241,7 @@ ESCALA_EXTENDIDO = 2.5                        # Redimensionar › Extendido: cu�
 # Filtros de selección que entiende `elegir_entidad` (los diálogos de comando piden uno o varios).
 FILTROS = ("cara", "cara_plana", "arista", "arista_lineal", "arista_circular", "vertice", "cuerpo", "perfil",
            "curva_boceto", "punto_boceto", "boceto", "plano", "eje", "punto", "forzado", "centro_masa",
-           "sin_construccion")
+           "punto_cara", "sin_construccion")
 
 
 def es_curva_construccion(boceto, cid):
@@ -2339,7 +2339,11 @@ class Visor3D(QOpenGLWidget):
                                             float((p - o) @ d), p))
             if mejor[1] is not None:
                 return mejor[1]
-        if "forzado" in filtros:
+        if "punto_cara" in filtros:
+            h = self._elegir_punto(pos, q, mvp, cara_hit, a_la_vista, a_traves, _hit)
+            if h is not None:
+                return h
+        elif "forzado" in filtros:
             h = self._elegir_forzado(pos, q, mvp, cara_hit, a_la_vista, a_traves, _hit)
             if h is not None:
                 return h
@@ -2525,6 +2529,55 @@ class Visor3D(QOpenGLWidget):
             except geo.ErrorGeometria:          # una cara que no se puede evaluar no ofrece puntos
                 self._pick[clave] = []
         return self._pick[clave]
+
+    def _enganches(self, cid, sub, calcular):
+        """Los puntos de enganche de una cara o arista, calculados una vez."""
+        clave = ("enganche", cid, id(sub))
+        if clave not in self._pick:
+            try:
+                self._pick[clave] = calcular()
+            except Exception:  # noqa: BLE001 — una forma que no se puede evaluar no ofrece puntos
+                self._pick[clave] = []
+        return self._pick[clave]
+
+    def _elegir_punto(self, pos, q, mvp, cara_hit, visible, a_traves, _hit):
+        """B-1197 · Mover/copiar › Origen y Destino: un clic sobre una arista o una cara toma su punto con sentido más
+        cercano (los vértices al alcance ya los tomó el paso anterior). Sobre un círculo, su centro; sobre el borde de un
+        hueco, el centro del hueco salvo que se toque su punto medio."""
+        from ..nucleo import construccion as cs
+        a = self.elegir_entidad(pos, {"arista"}, a_traves)
+        if a is not None:
+            cid = a["cuerpo"]
+            huecos = self._enganches(cid, self._formas[cid], lambda: list(cs.huecos_de(self._formas[cid])))
+            puntos = [(m, s, {}, p) for m, s, p in self._enganches(
+                cid, a["forma"], lambda: cs.puntos_enganche_arista(a["forma"], huecos))]
+        elif cara_hit is not None and cara_hit[1] is not None:
+            cid = cara_hit[0]
+            puntos = self._enganches(cid, cara_hit[1], lambda: cs.puntos_enganche_cara(cara_hit[1]))
+        else:
+            puntos = []
+        self._marcas_forzado = np.array([x[3] for x in puntos]) if puntos else None
+        if not puntos:
+            return None
+        s, ok = self._a_pantalla(np.array([x[3] for x in puntos]), mvp)
+        dist = np.where(ok, np.linalg.norm(s - q, axis=1), np.inf)
+        if a is not None and any(x[0] == "centro_hueco" for x in puntos):
+            medio = next(i for i, x in enumerate(puntos) if x[0] == "centro_arista")
+            dist = np.where([x[0] == "centro_hueco" for x in puntos], TOL_PX_VERTICE, np.inf)
+            s_medio = float(np.linalg.norm(s[medio] - q)) if ok[medio] else math.inf
+            if s_medio < TOL_PX_VERTICE:
+                dist[medio] = s_medio
+        # de cerca a lejos hasta el primero a la vista: comprobar todos en cada movimiento es lento en caras de muchas aristas
+        i = next((int(j) for j in np.argsort(dist) if math.isfinite(dist[j]) and visible(puntos[j][3])), None)
+        if i is None:
+            return None
+        modo, sub, datos, p = puntos[i]
+        ref = self._referencia(cid, sub)
+        if modo != "vertice":
+            ref = {"tipo": "forzado", "modo": modo, "base": ref, **datos}
+        o, d = self.rayo(pos)
+        return _hit(ref["tipo"], ref, [("puntos", np.asarray(p, float).reshape(1, 3), None, 11)],
+                    float((p - o) @ d), p, cuerpo=cid)
 
     def _elegir_forzado(self, pos, q, mvp, cara_hit, visible, a_traves, _hit):
         """Punto de forzado bajo el cursor: el de la cara si está cerca (con Ctrl, el más cercano de la cara, esté donde

@@ -246,8 +246,6 @@ Pedido de Gerardo: «tomá como prioridad mejorar el rendimiento, debe ir todo f
 | P-585 | UX › «Topología» a la vista en las tarjetas de Sólido y Superficie (redondeos) | Abierto | Baja | Palabra común en `ui/comandos/modificar.py` y `superficie.py` | L3 | 2026-12-22 |
 | P-586 | 🚨 Prioridad 1 · Velocidad › con varias vistas, las vistas extra no reciben las mallas precargadas: cada una malla en el hilo de la ventana | Abierto | Media | Pasarles lo precargado (`ui/superposiciones.py`, `extras`) | VEL-9 | 2026-12-23 |
 | P-587 | 🚨 Prioridad 1 · Velocidad › elegir con el mouse y los análisis (`teselar_por_cara`) todavía leen la triangulación de a un nodo y un triángulo | Abierto | Media | Usar `geometria._leer_en_bloque` | VEL-11 | 2026-12-23 |
-| P-588 | Boceto 3D › las 55 herramientas que no existen ahí, en gris con «No disponible en Boceto 3D» | Abierto | Media | Lista central de deshabilitados, sin perder las restricciones sobre algo 2D ya elegido | Entrega de Boceto, tanda 21 | 2026-12-23 |
-| P-589 | Boceto › «Limpiar geometría» no tiene botón en la app | Abierto | Media | Ponerle botón | Entrega de Boceto, tanda 21 | 2026-12-23 |
 | P-590 | 🚨 Prioridad 1 · Velocidad › la primera referencia de un cuerpo grande calcula su vecindad (1192 caras: 0,18 s en Oracle) | Abierto | Media | Calcular solo lo que se pide, o en Rust | REF-1 | 2026-12-23 |
 | P-591 | Boceto 3D › con una herramienta de dibujo se ve además el marcador de cursor del lienzo 2D | Abierto | Baja | Ocultarlo en 3D | B-2002 | 2026-12-23 |
 | P-592 | Boceto › con letra al 150 % la Paleta corta «Seleccionar y arrastrar» en la lista «Herramienta» | Abierto | Baja | Que se lea entera | B-2002 | 2026-12-23 |

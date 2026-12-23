@@ -350,7 +350,7 @@ def shell_mesh(sesion, bodies: Cuerpos, thickness: Expr = 2, name: str | None = 
     """
     _positivo(thickness, "thickness")
     ids = [c.id for c in _cuerpos(sesion, bodies)]
-    return _agregar(sesion, _paso(sesion, OpVaciadoMalla, name, "Vaciado de malla", cuerpos=ids,
+    return _agregar(sesion, _paso(sesion, OpVaciadoMalla, name, "Vaciado de malla", cuerpos=ids, exigir_hueco=True,
                                   espesor=texto_expr(thickness)))
 
 

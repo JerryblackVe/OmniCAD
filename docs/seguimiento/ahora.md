@@ -3,11 +3,13 @@
 La única cola de trabajo. Lo que no está acá no se toma. Ordena este archivo, no la columna «Dificultad» de las listas.
 Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJECT_LOG.md`. Quién toma qué: [secciones.md](secciones.md).
 
+**Para la versión nueva (Gerardo, 23/12) faltan:** tanda 22, B-1333 y B-1419 (rojos de plugins en Windows), B-48, B-607, B-1085, suite completa de Windows, humo e instalador.
+
 ## Ahora
 
 | Sesión | Ítem | Qué |
 |---|---|---|
-| Chat maestro | TANDA-21 | Integrar la tanda 21 |
+| Chat maestro | TANDA-22 | Integrar la tanda 22 |
 
 ## Esperan integrar
 
@@ -17,15 +19,16 @@ Tanda 20 (`item/TANDA-20`): SOLIDO-27 y 28, VENT-22, 23, 25 y 26, B-1530B, B-199
 
 Tanda 21 (`item/TANDA-21`): SOLIDO-29 y 30, B-2013, B-1996, B-1997, B-2000 a B-2002, B-2004, B-2027, VENT-27, ORG-11 y REF-1. Falta ver en Windows: tarjeta de Solevación (reordenar y quitar perfiles; tema oscuro y 150 %), cinta angosta, Boceto 3D con la cinta y Esc, cotas con parámetro, submenús de la cinta, Insertar DXF bajo la paleta, clic derecho con una tarjeta armada, y editar una cota con Empalme o Agujero detrás. `item/VEL-26` y `item/VEL-29` NO entran: la unión rápida no se sostiene.
 
+Tanda 22 (`item/TANDA-22`): ORG-21, SOLIDO-31 (B-2015, B-2016), SOLIDO-32 (B-2034), SUP-1, MODIFICAR-9, MODIFICAR-10, SOLIDO-32 (B-2035) y Boceto. Falta ver en Windows: la prueba del novato de Mover/copiar (UX punto 14), «Limpiar geometría», Boceto 3D en gris, figura muy chica, tarjetas de texto y de vectores en ventana chica y al 150 %, cota de ángulo contra un eje, y Empalme y Vaciado sobre solevación con rieles.
+
 ## Sigue (en orden, por sesión)
 
 | Sesión | Ítems |
 |---|---|
-| Sólido | SOLIDO-31 (B-2016, B-2015) → SOLIDO-32 (B-2006, B-2007, B-2008, B-2017, B-2018); B-2014 después de medir en Fusion |
-| Velocidad | REF-2 (B-2022) → B-1028 |
-| Ventana | SUP-1 (B-1697) |
-| Boceto | B-2028 y B-2010 → B-2024 y B-2025 si se confirman → P-589 → P-588 → B-2020 → B-2005 → B-2019 y B-2026 |
-| Boceto Cálculo | resto de B-1530 |
+| Sólido | SOLIDO-32 (B-2038 con B-2009, B-2039) → B-2006, B-2007, B-2017, B-2018; B-2014 después de medir en Fusion |
+| Velocidad | REF-3 (B-2022) → B-1028 |
+| Ventana | B-1976 |
+| Boceto | B-1530 (`c24a2582`, para la tanda 23) → B-2026 (va a la vuelta con mouse real) |
 | Boceto Pantalla | bajos de Pantalla |
 
 ## Esperan algo

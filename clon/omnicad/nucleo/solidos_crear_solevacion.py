@@ -14,7 +14,7 @@ if TYPE_CHECKING:
         BRepAdaptor_Curve, BRepAdaptor_Surface, BRepBuilderAPI_Copy, BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace,
         BRepBuilderAPI_MakeVertex, BRepClass_FaceClassifier, BRepGProp, BRepLib, BRepOffsetAPI_MakePipeShell,
         BRepOffsetAPI_ThruSections, BRepTools, BRep_Builder, BRep_Tool, ElCLib, GProp_GProps, GeomAPI_Interpolate,
-        GeomAbs_Line, GeomLib_IsPlanarSurface, Geom_Circle, Geom_Line, Geom_Plane, HArray1_gp_Pnt,
+        GeomAbs_Line, GeomAbs_Plane, GeomLib_IsPlanarSurface, Geom_Circle, Geom_Line, Geom_Plane, HArray1_gp_Pnt,
         ShapeAnalysis_CanonicalRecognition, TopAbs_FACE, TopAbs_IN, TopAbs_ON, TopAbs_VERTEX, TopAbs_WIRE,
         TopLoc_Location, TopoDS, _CURVAS_LIBRES, _SUPERFICIES_LIBRES, gp_Ax2, gp_Ax3, gp_Circ, gp_Dir, gp_Lin, gp_Pln,
         gp_Pnt, gp_Vec,
@@ -292,16 +292,16 @@ def _secciones_lisas(alambres, desplazamiento=0.0, _validar=True, comun=False):
 
 
 def _loft(alambres, solido, reglada, cerrada, compatibilizar=True, _suavizar=True,
-          _tolerancia_volumen=None, _revisar_anterior=False):
+          _tolerancia_volumen=None, _revisar_anterior=False, version=3):
     comun = solido and len(alambres) == 2           # B-1184: pared liviana solo donde se midió que vacía y desfasa bien
     lisas = _secciones_lisas(alambres, comun=comun) if _suavizar else alambres
     if lisas is alambres:
-        return _loft_directo(alambres, solido, reglada, cerrada, compatibilizar)
+        return _loft_directo(alambres, solido, reglada, cerrada, compatibilizar, version)
     tol = (0.005 if len(alambres) == 2 else 0.0) if _tolerancia_volumen is None else _tolerancia_volumen
     anterior = None
     medidas = {}
     if solido and tol:
-        anterior = _loft(alambres, solido, reglada, cerrada, compatibilizar, _suavizar=False)
+        anterior = _loft(alambres, solido, reglada, cerrada, compatibilizar, _suavizar=False, version=version)
         if _revisar_anterior and _plegada(anterior):
             return anterior                         # B-243: una variante lisa no puede ocultar un loft ya plegado
         v0 = geo.volumen_exacto(anterior)
@@ -336,7 +336,7 @@ def _loft(alambres, solido, reglada, cerrada, compatibilizar=True, _suavizar=Tru
 
     for ajuste in ((False, True) if len(alambres) == 2 else (False,)):
         try:
-            candidata = _loft_directo(lisas, solido, reglada, cerrada, ajuste)
+            candidata = _loft_directo(lisas, solido, reglada, cerrada, ajuste, version)
             if geo.esta_vacia(candidata) or not geo.es_valida(candidata):
                 continue
             if not solido or not tol:
@@ -369,7 +369,7 @@ def _loft(alambres, solido, reglada, cerrada, compatibilizar=True, _suavizar=Tru
                     return candidata
     if anterior is not None:
         return anterior
-    return _loft_directo(alambres, solido, reglada, cerrada, compatibilizar)
+    return _loft_directo(alambres, solido, reglada, cerrada, compatibilizar, version)
 
 
 def _arranque_y_sentido(w):
@@ -392,7 +392,49 @@ def _costuras_seguidas(alambres):
     return all(a @ b > 0 and u @ v > 0 for (a, u), (b, v) in zip(marcas, marcas[1:], strict=False))
 
 
-def _loft_directo(alambres, solido, reglada, cerrada, compatibilizar=True):
+def _hueco_de_envolvente(puntos):
+    """Cuánto (%) le falta a un contorno cerrado (n, 3) para llenar su envolvente convexa, en su plano medio. Estirar o
+    girar el contorno no lo cambia, así que una pared bien hecha conserva en cada corte el de sus perfiles."""
+    from scipy.spatial import ConvexHull
+    p = puntos - puntos.mean(axis=0)
+    p = p @ np.linalg.svd(p, full_matrices=False)[2][:2].T
+    area = abs(p[:, 0] @ np.roll(p[:, 1], -1) - p[:, 1] @ np.roll(p[:, 0], -1)) / 2
+    return 100 * (1 - area / ConvexHull(p).volume)
+
+
+def _abolladura(forma):
+    """El mayor hueco de envolvente entre 48 cortes de la pared lisa (una cara por arista, de punta a punta): los arcos de
+    cada corte se empalman por sus puntas."""
+    caras = [BRepAdaptor_Surface(c) for c in geo.caras(forma)]
+    caras = [s for s in caras if s.GetType() != GeomAbs_Plane]
+    cuantos, peor = max(12, 96 // max(len(caras), 1)), 0.0
+    for k in np.linspace(0, 1, 50)[1:-1]:
+        arcos = []
+        for s in caras:
+            v = s.FirstVParameter() + k * (s.LastVParameter() - s.FirstVParameter())
+            arcos.append(np.array([_xyz(s.Value(float(u), float(v)))
+                                   for u in np.linspace(s.FirstUParameter(), s.LastUParameter(), cuantos)]))
+        corte = list(arcos.pop(0))
+        while arcos:
+            _, i, paso = min((np.linalg.norm(a[0 if paso == 1 else -1] - corte[-1]), i, paso)
+                             for i, a in enumerate(arcos) for paso in (1, -1))
+            corte.extend(arcos.pop(i)[::paso])
+        peor = max(peor, _hueco_de_envolvente(np.array(corte)))
+    return peor
+
+
+def _sin_abolladuras(forma, otra, alambres):
+    """¿El ajuste de compatibilidad abolló la pared (`forma`) y sin él (`otra`) sale sana? (B-2035: elipses que giran
+    30–45° por paso quedaban hundidas hasta 47 %). Si algo no se puede medir, no."""
+    from .superficies import _muestras
+    try:
+        tope = max(_hueco_de_envolvente(_muestras(TopoDS.Wire(w), 200)) for t, w in alambres if t != "vertice") + 0.5
+        return _abolladura(forma) > tope >= _abolladura(otra)
+    except Exception:  # noqa: BLE001 — queda la forma de siempre
+        return False
+
+
+def _loft_directo(alambres, solido, reglada, cerrada, compatibilizar=True, version=3):
     ts = BRepOffsetAPI_ThruSections(solido, reglada)
     ts.CheckCompatibility(compatibilizar)
     for tipo, forma in alambres:
@@ -420,6 +462,9 @@ def _loft_directo(alambres, solido, reglada, cerrada, compatibilizar=True):
     v1, v2 = medida(forma), medida(otra)
     if abs(v1 - v2) <= 1e-6 * max(abs(v1), abs(v2), 1.0):
         return forma
+    if (version >= 3 and not reglada and _costuras_seguidas(list(alambres) + list(alambres[:1] if cerrada else []))
+            and _sin_abolladuras(forma, otra, alambres) and not _plegada(otra, solido)):
+        return otra
     # B-855: sin conteo (frío) no se rechaza (principio de Gerardo: una operación que hoy anda no puede fallar porque
     # la compuerta no llegó a contar): None cuenta como «no plegada», como antes de B-855.
     # B-1066: `otra` solo importa si la primera se pliega; si está sana no se paga su revisión (~2 s en un solevado libre).
@@ -563,7 +608,7 @@ def _normal_fija_el_final(exteriores):
     return abs(float(cuerda @ normal)) > 0.05   # ~3°: cerca de perpendicular el sentido lo decide el ruido; ahí, el análisis
 
 
-def _loft_liso(exteriores, solido, reglada, cerrada):
+def _loft_liso(exteriores, solido, reglada, cerrada, version=3):
     """B-618: solevación lisa entre dos secciones en planos que se cruzan. La reglada se mete en la tapa (la superficie
     es tangente al plano de la tapa y la cruza); Fusion soleva liso. Se agregan dos secciones auxiliares perpendiculares
     a los perfiles. P-181: el sentido de la del final lo fija la normal de la tapa orientada hacia el otro perfil, sin
@@ -577,13 +622,13 @@ def _loft_liso(exteriores, solido, reglada, cerrada):
     if fija:
         try:
             return _loft(_con_condiciones(exteriores, _CONDICION_PERPENDICULAR, _CONDICION_PERPENDICULAR),
-                         solido, reglada, cerrada, _suavizar=False)
+                         solido, reglada, cerrada, _suavizar=False, version=version)
         except geo.ErrorGeometria:
             return None
     for signo in (1.0, -1.0):
         try:
             forma = _loft(_con_condiciones(exteriores, _CONDICION_PERPENDICULAR, _CONDICION_PERPENDICULAR,
-                                           signo_fin=signo), solido, reglada, cerrada, _suavizar=False)
+                                           signo_fin=signo), solido, reglada, cerrada, _suavizar=False, version=version)
         except geo.ErrorGeometria:
             return None
         if _cruces_de_caras(forma) == 0:
@@ -669,7 +714,7 @@ NO_APLICADO = "paso de una versión anterior"
 
 def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido=True, reglada=False,
             condicion_inicio=None, condicion_fin=None, fusionar_tangentes=False, condiciones_medias=None,
-            condicion_exacta=False, avisos=None):
+            condicion_exacta=False, avisos=None, version=3, notas=None):
     """Solevado (Loft) de Fusion [SLD-LOFT-SOLID].
 
     `condicion_inicio` / `condicion_fin` (End Conditions de la primera y la última sección): {"tipo": "libre"},
@@ -733,7 +778,8 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
     derivas = []
     if carriles:
         forma = sfc._solevar_con_rieles(exteriores, [_alambre(c) for c in carriles], condicion_inicio, condicion_fin,
-                                        condiciones_medias, bool(cerrada), exacta, solido=solido, derivas=derivas)
+                                        condiciones_medias, bool(cerrada), exacta, solido=solido, derivas=derivas,
+                                        vieja=avisos is not None)       # B-2015: la receta vieja, con la forma de antes
     elif linea_central is not None:
         if any(c and c.get("tipo") == "punto_tangente" for c in (condicion_inicio, condicion_fin)):
             raise geo.ErrorGeometria("Punto tangente: sin línea central.")  # las secciones de la cúpula se cruzarían
@@ -754,7 +800,8 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
                 avisos.append(f"La línea central pasa los perfiles ({NO_APLICADO}): se usó entera.")
         forma = _por_linea_central(espina, exteriores, solido, avisos is not None)
     else:
-        forma = (sfc._solevar_coaxial(exteriores, condicion_inicio, condicion_fin, condiciones_medias, solido, avisos is None)
+        forma = (sfc._solevar_coaxial(exteriores, condicion_inicio, condicion_fin, condiciones_medias, solido, avisos is None,
+                                      version, notas)
                  if condicion_exacta and not (cerrada or reglada) and not any(s[2] for s in secs if s[0] == "alambre")
                  else None)
         if forma is None and condiciones:
@@ -767,14 +814,14 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
                 exteriores = _con_condiciones(exteriores, condicion_inicio, condicion_fin, condiciones_medias)
             elif (solido and not reglada and len(exteriores) == 2
                   and all(t == "alambre" for t, _ in exteriores) and not _planos_paralelos(exteriores)):
-                forma = _loft_liso(exteriores, solido, reglada, cerrada)
+                forma = _loft_liso(exteriores, solido, reglada, cerrada, version)
             if forma is None:
                 # B-243: la condición exige 0,1 %; si el loft anterior ya se pliega no se reemplaza por uno que lo oculte.
                 forma = _loft(exteriores, solido, reglada, cerrada,
                               _tolerancia_volumen=0.001 if condiciones and len(secs) == 2 else None,
-                              _revisar_anterior=condiciones)
+                              _revisar_anterior=condiciones, version=version)
     # B-1956: si el kernel no lo cerró periódico queda un quiebre en el primer perfil; solo entonces se rehace (y sus agujeros).
-    periodica = (cerrada and not (reglada or carriles) and len(secs) > 2
+    periodica = (avisos is None and cerrada and not (reglada or carriles) and len(secs) > 2
                  and not (solido and geo.sin_volumen(forma)) and _anillo_quebrado(forma, exteriores))
     if periodica:
         forma = sfc._solevar_con_rieles(exteriores, [], cerrada=True, solido=solido)
@@ -794,7 +841,7 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
         elif periodica:
             hueco = sfc._solevar_con_rieles(cadena, [], cerrada=True, solido=True)
         else:
-            hueco = _loft(cadena, True, reglada, cerrada)
+            hueco = _loft(cadena, True, reglada, cerrada, version=version)
         antes, forma = forma, geo.booleano(forma, hueco, "cortar")
         # El agujero que asoma quita menos que su volumen y deja la pared abierta (OCC la da por válida).
         # shortcut: por volumen no ve una rendija que quite menos de 5e-5 del agujero (el ruido medido llega a 2e-5)

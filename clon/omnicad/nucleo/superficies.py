@@ -1081,10 +1081,11 @@ def _sigue_al_cilindro(cara, circulo, hacia):
             and (np.mean(geo.caja_envolvente(cara), axis=0) - centro) @ hacia < -_TOL)
 
 
-def _solevar_coaxial(secs, inicio, fin, medias, solido, seguir=False):
+def _solevar_coaxial(secs, inicio, fin, medias, solido, seguir=False, version=3, notas=None):
     """Solevación [SFC-LOFT] entre círculos coaxiales: girar el meridiano sin volver a muestrearlo. Con `seguir` (pasos
     nuevos), Tangente y Suave a un cilindro coaxial salen por acá y el borde queda el círculo mismo (B-1955: muestreado
-    dejaba caras astilla al unir)."""
+    dejaba caras astilla al unir). Desde la `version` 3, si con el peso pedido la curva vuelve para atrás, se usa el peso
+    más grande que no lo hace y se dice en `notas` (B-2034)."""
     from OCP.Geom import Geom_BSplineCurve
     from OCP.GeomAbs import GeomAbs_Circle
     from OCP.OCP.collections import Array1_gp_Pnt, Array1_int
@@ -1128,38 +1129,62 @@ def _solevar_coaxial(secs, inicio, fin, medias, solido, seguir=False):
     if any(suaves) and len(secs) > 2:
         return None
 
-    def condicion(cond):
+    def condicion(cond, usado):
+        """La condición de borde de un extremo, con la parte `usado` (0 = peso 1, 1 = todo) del peso pedido."""
         if not cond or cond.get("tipo", "libre") == "libre":
             return "not-a-knot"
         angulo = float(cond.get("angulo", 0)) if cond["tipo"] == "direccion" else 0.0
         angulo, peso = (angulo + 180) % 360 - 180, float(cond.get("peso", 1))
         _exigir_peso(cond["tipo"], peso)
+        peso = 1 + usado * (peso - 1)
         if not -90 < angulo < 90:
             raise geo.ErrorGeometria("El ángulo de despegue va de −90° a 90°.")
         a = math.radians(abs(angulo))      # Fusion no mira el signo, y en los dos extremos inclina hacia afuera al avanzar
         return 1, peso * np.array([math.sin(a), math.cos(a)])
 
-    bc = condicion(inicio), condicion(fin)
-    curva = CubicSpline(z, datos, bc_type=bc)
-    if len(z) == 2 and sum(isinstance(b, str) for b in bc) == 1:
-        derivadas = curva(z, 1)
-        libre = 0 if isinstance(bc[0], str) else 1
-        peso = float((fin if libre == 0 else inicio).get("peso", 1))
-        derivadas[libre] = _derivada_libre(datos[1] - datos[0], derivadas[1 - libre], z[-1], peso, libre == 0)
-        if derivadas[libre][1] > 0:        # shortcut: con peso > ~3 el libre volvería atrás; Fusion medido solo hasta 3
+    def meridiano(usado):
+        bc = condicion(inicio, usado), condicion(fin, usado)
+        curva = CubicSpline(z, datos, bc_type=bc)
+        if len(z) == 2 and sum(isinstance(b, str) for b in bc) == 1:
+            derivadas = curva(z, 1)
+            libre = 0 if isinstance(bc[0], str) else 1
+            peso = 1 + usado * (float((fin if libre == 0 else inicio).get("peso", 1)) - 1)
+            derivadas[libre] = _derivada_libre(datos[1] - datos[0], derivadas[1 - libre], z[-1], peso, libre == 0)
+            if derivadas[libre][1] > 0:        # shortcut: con peso > ~3 el libre volvería atrás; Fusion medido solo hasta 3
+                curva = CubicHermiteSpline(z, datos, derivadas)
+        if len(z) == 2 and np.any(curva(z, 1)[:, 1] <= 0):
+            # Con un extremo libre, la parábola puede volver hacia atrás. Darle al libre la dirección de la cuerda.
+            derivadas = curva(z, 1)
+            cuerda = (datos[-1] - datos[0]) / z[-1]
+            for i, borde in enumerate(bc):
+                if isinstance(borde, str):
+                    derivadas[i] = cuerda
             curva = CubicHermiteSpline(z, datos, derivadas)
-    if len(z) == 2 and np.any(curva(z, 1)[:, 1] <= 0):
-        # Con un extremo libre, la parábola puede volver hacia atrás. Darle al libre la dirección de la cuerda.
-        derivadas = curva(z, 1)
-        cuerda = (datos[-1] - datos[0]) / z[-1]
-        for i, borde in enumerate(bc):
-            if isinstance(borde, str):
-                derivadas[i] = cuerda
-        curva = CubicHermiteSpline(z, datos, derivadas)
-    extremos = [[(1, curva(h, 1))] + ([(2, np.zeros(2))] if s else []) for h, s in zip(z[[0, -1]], suaves, strict=True)]
-    spline = make_interp_spline(z, datos, k=3 + any(suaves) + all(suaves), bc_type=tuple(extremos))
+        extremos = [[(1, curva(h, 1))] + ([(2, np.zeros(2))] if s else []) for h, s in zip(z[[0, -1]], suaves, strict=True)]
+        spline = make_interp_spline(z, datos, k=3 + any(suaves) + all(suaves), bc_type=tuple(extremos))
+        return spline
+
+    def retrocede(spline):
+        return np.any(spline.derivative()(np.linspace(z[0], z[-1], 4001))[:, 1] < -1e-9)
+
+    spline = meridiano(1.0)
+    # B-2034: peso alto = la pared se pasaba del plano final y volvía. shortcut: desde el tope la forma ya no cambia
+    if version >= 3 and retrocede(spline) and not retrocede(meridiano(0.0)):
+        bueno, malo = 0.0, 1.0
+        for _ in range(30):
+            medio = (bueno + malo) / 2
+            bueno, malo = (bueno, medio) if retrocede(meridiano(medio)) else (medio, malo)
+        spline = meridiano(bueno)
+        if notas is not None:
+            for cond in (c for c in bordes if c and c.get("tipo", "libre") != "libre"):
+                pedido = float(cond.get("peso", 1))
+                if pedido != 1:
+                    tope = math.floor((1 + bueno * (pedido - 1)) * 100) / 100
+                    a, b = (f"{x:g}".replace(".", ",") for x in (pedido, tope))
+                    notas.append(f"{_nombre_peso(cond['tipo'])} {a} hacía volver la pared hacia atrás: se usó {b}.")
+                    break
     if np.any(spline(np.linspace(z[0], z[-1], 400))[:, 0] <= _TOL):
-        if len(z) == 2 and any(not isinstance(b, str) for b in bc):   # el camino general no clava el ángulo acá
+        if len(z) == 2 and any(c and c.get("tipo", "libre") != "libre" for c in bordes):   # el general no clava el ángulo
             raise geo.ErrorGeometria("La pared toca el eje: bajá el peso.")
         return None  # no girar un meridiano que corta el eje
     nudos, multiplicidades = np.unique(spline.t, return_counts=True)
@@ -1170,8 +1195,8 @@ def _solevar_coaxial(secs, inicio, fin, medias, solido, seguir=False):
     for i, (k, m) in enumerate(zip(nudos, multiplicidades, strict=True), 1):
         ks.SetValue(i, float(k))
         ms.SetValue(i, int(m))
-    meridiano = BRepBuilderAPI_MakeEdge(Geom_BSplineCurve(puntos, ks, ms, spline.k)).Edge()
-    pared = BRepPrimAPI_MakeRevol(meridiano, gp_Ax1(_pnt(c), gp_Dir(*n)), True).Shape()
+    perfil = BRepBuilderAPI_MakeEdge(Geom_BSplineCurve(puntos, ks, ms, spline.k)).Edge()
+    pared = BRepPrimAPI_MakeRevol(perfil, gp_Ax1(_pnt(c), gp_Dir(*n)), True).Shape()
     if not solido:
         return pared
     tapas = [BRepBuilderAPI_MakeFace(secs[i][1], True).Face() for i in (0, -1)]
@@ -1267,7 +1292,7 @@ def _tangente_de(e, al_final):
     return _unitario(_np(v) * (-1.0 if al_reves else 1.0), "El perfil")
 
 
-def _esquinas(alambre, n):
+def _esquinas(alambre, n, vieja=False):
     """Índices de las `n` muestras de `alambre` donde la tangente salta más de 5° entre dos aristas."""
     from . import solidos_crear as sc
     aristas = sc._aristas_de(alambre)
@@ -1275,7 +1300,9 @@ def _esquinas(alambre, n):
     salida = [0] if BRep_Tool.IsClosed_s(alambre) and len(aristas) > 1 else []
 
     for i, f in enumerate(np.cumsum(largos)[:-1] / largos.sum()):
-        if float(_tangente_de(aristas[i], True) @ _tangente_de(aristas[i + 1], False)) < math.cos(math.radians(5.0)):
+        a, b = ((sc._punto_en(alambre, f - 1e-5)[1], sc._punto_en(alambre, f + 1e-5)[1]) if vieja
+                else (_tangente_de(aristas[i], True), _tangente_de(aristas[i + 1], False)))
+        if float(a @ b) < math.cos(math.radians(5.0)):
             salida.append(int(round(f * (n - 1))))
     return salida
 
@@ -1284,9 +1311,10 @@ _MUESTRAS_PERFIL = 721    # puntos por perfil para ubicar los rieles y repartir 
 _SECCIONES_TRAMO = 6      # secciones por las que pasa la superficie entre dos perfiles
 _BANDA_RIEL = 0.1         # fracción del contorno, a cada lado de un riel, donde la superficie vuelve a él
 _ESQUINAS_JUNTAS = 0.02   # fracción de un tramo entre rieles: esquinas de dos perfiles más cerca que esto son la misma
-# Cuánto del reparto entre rieles sigue una spline periódica (el resto, la recta). Ajustado con tres volúmenes de Fusion
-# (2026-12-22: 4 rieles 15208,7; dos desparejos 11886,7; tres a 120° 15229,5 mm³), los tres a menos de 1 %; fuera de ellos sin comprobar.
-_MEZCLA_RIEL = 0.7
+# Reparto entre rieles: sobre el riel sigue una spline periódica (sin quiebre: con uno leve el Empalme fallaba, B-2016) y
+# a mitad de camino baja este tanto hacia la recta. Ajustado con tres volúmenes de Fusion (2026-12-22: 4 rieles 15208,7;
+# dos desparejos 11886,7; tres a 120° 15229,5 mm³), los tres a menos de 1 %; fuera de ellos sin comprobar.
+_BAJA_ENTRE_RIELES = 0.47
 
 
 def _derivadas(q, auxiliares, sentido, peso):
@@ -1305,7 +1333,7 @@ def _derivadas(q, auxiliares, sentido, peso):
 
 
 def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrada=False, exacta=False, *, solido=False,
-                        derivas=None, arrastre=None, con_esquinas=True):
+                        derivas=None, arrastre=None, con_esquinas=True, vieja=False):
     """Rails de la solevación [SFC-REF-LOFT-DLG]: cualquier cantidad de rieles, que tocan cada perfil y terminan en el
     primero y el último (o más allá). OCC admite uno solo y con perfiles lisos, así que se arman secciones intermedias:
     cada una es la interpolación de los perfiles más un corrimiento que la lleva hasta los rieles, repartido entre ellos
@@ -1322,7 +1350,10 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
     si los perfiles son compatibles (`_exacta_posible`). `solido` agrega las tapas sobre las mismas secciones reconstruidas.
 
     Agujeros: en `derivas` (lista) queda `f(i, t)`, cuánto corren en promedio los rieles la sección a la fracción `t` del
-    tramo `i`; con ese `f` como `arrastre`, otra solevación (la de un agujero, sin rieles) se mueve junto con esta."""
+    tramo `i`; con ese `f` como `arrastre`, otra solevación (la de un agujero, sin rieles) se mueve junto con esta.
+
+    `vieja` (B-2015, recetas sin `version_solevacion`): el reparto de antes de B-1965 y B-1967, para que un diseño
+    guardado abra con la misma pieza."""
     from scipy.interpolate import CubicSpline, make_interp_spline
 
     from . import solidos_crear as sc
@@ -1339,7 +1370,7 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
                  for t, f in secs]
     for contorno, (t, f) in zip(contornos, secs, strict=True):   # la muestra de cada esquina, justo en el vértice: no lo recorta
         vertices = np.array([_np(BRep_Tool.Pnt_s(TopoDS.Vertex(v))) for v in geo._explorar(f, TopAbs_VERTEX)]) if t == "alambre" else None
-        for q in _esquinas(f, _MUESTRAS_PERFIL) if t == "alambre" else ():
+        for q in _esquinas(f, _MUESTRAS_PERFIL, vieja) if t == "alambre" else ():
             contorno[q % len(contorno)] = vertices[np.argmin(np.linalg.norm(vertices - contorno[q % len(contorno)], axis=1))]
     originales = list(contornos)
     n = len(secs)
@@ -1366,7 +1397,7 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
             continue
         arranque = toques[0, i] if rieles else 0
         if i and not rieles:                       # empieza en la esquina más cercana al arranque del perfil anterior: así se emparejan
-            lugares = sorted({q % m for q in _esquinas(f, _MUESTRAS_PERFIL)}) or list(range(m))
+            lugares = sorted({q % m for q in _esquinas(f, _MUESTRAS_PERFIL, vieja)}) or list(range(m))
             arranque = lugares[int(np.argmin(np.linalg.norm(contornos[i][lugares] - contornos[i - 1][0], axis=1)))]
         candidatos = [np.roll(o, -int(np.nonzero(o == arranque)[0][0])) if anillo else o for o in (np.arange(m), np.arange(m)[::-1])]
 
@@ -1382,19 +1413,27 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
         contornos[i] = contornos[i][orden]
         toques[:, i] = lugar[toques[:, i]]
         ordenes.append(orden)
-        esquinas.append({int(lugar[q % m]) for q in _esquinas(f, _MUESTRAS_PERFIL)})
+        esquinas.append({int(lugar[q % m]) for q in _esquinas(f, _MUESTRAS_PERFIL, vieja)})
     for i, (t, _f) in enumerate(secs):
         if t == "vertice":                         # un punto se reparte igual que el perfil de al lado
             vecino = 1 if i == 0 else i - 1
             toques[:, i], esquinas[i] = toques[:, vecino], esquinas[vecino]
 
-    def marcas():
+    def marcas(con_esquinas):
+        """Índices que parten cada contorno en los toques (y las esquinas), o None si no se pueden emparejar así."""
+        salida = []
+        for i in range(n):
+            cortes = {int(x) for x in toques[:, i]} | (esquinas[i] if con_esquinas else set())
+            salida.append(sorted(cortes | ({0, m} if anillo else {0, m - 1})))
+        lugares = {tuple(c.index(int(x)) for x in toques[:, i]) for i, c in enumerate(salida)}
+        return salida if len(lugares) == 1 and len({len(c) for c in salida}) == 1 else None
+
+    def marcas_por_fraccion():
         """Índices que parten cada contorno en tramos, o None si los rieles no tienen el mismo orden en todos los perfiles.
         Entre riel y riel se emparejan las esquinas en orden; si un perfil tiene menos (un círculo frente a una estrella),
         se lo parte a la misma fracción del tramo, como Fusion (B-1965: ninguna esquina se redondea)."""
-        base = [sorted({int(x) for x in toques[:, i]} | ({0, m} if anillo else {0, m - 1})) for i in range(n)]
-        lugares = {tuple(c.index(int(x)) for x in toques[:, i]) for i, c in enumerate(base)}
-        if len(lugares) != 1 or len({len(c) for c in base}) != 1:
+        base = marcas(False)
+        if base is None:
             return None
         if not con_esquinas:
             return base
@@ -1413,7 +1452,7 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
                 salida[i] += [*propias[i], base[i][j + 1]]
         return salida
 
-    tramos = marcas()
+    tramos = (marcas(True) or marcas(False)) if vieja else marcas_por_fraccion()
     if tramos is None:
         raise geo.ErrorGeometria("Los rieles se cruzan: mantené el orden.")
     k = len(tramos[0]) - 1
@@ -1524,6 +1563,9 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
                          for j, riel in enumerate(rieles)])
 
     pasos = _SECCIONES_TRAMO * (3 if con_condicion else 1)
+    # donde todos los perfiles ya tienen esquina en el riel no hay quiebre que suavizar: la mezcla solo abombaba los
+    # lados y el Vaciado dejaba de andar (B-2016)
+    en_esquina = all(int(toques[j, i]) % m in esquinas[i] for j in range(len(rieles)) for i in range(n))
     ts = BRepOffsetAPI_ThruSections(solido, False)
     primera = None
     tramos_x = n if cerrada else n - 1
@@ -1541,9 +1583,11 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
                 corrimiento = correr(base, i, f)
                 reparto = np.stack([np.interp(coordenada, gs, corrimiento[orden, c], period=1.0 if anillo else None) for c in range(3)], axis=-1)
                 # B-1967: en línea recta entre riel y riel se perdía empuje (ver _MEZCLA_RIEL). Dos rieles en el mismo punto: recta.
-                if anillo and len(gs) > 1 and np.all(np.diff(gs) > 0):
+                if not (vieja or en_esquina) and anillo and len(gs) > 1 and np.all(np.diff(gs) > 0):
                     vuelta = CubicSpline(np.r_[gs, gs[0] + 1.0], corrimiento[np.r_[orden, orden[0]]], bc_type="periodic", axis=0)
-                    reparto += _MEZCLA_RIEL * (vuelta(gs[0] + (coordenada - gs[0]) % 1.0) - reparto)
+                    x = gs[0] + (coordenada - gs[0]) % 1.0
+                    entre = np.interp(x, np.r_[gs, gs[0] + 1.0], np.arange(len(gs) + 1.0)) % 1.0    # 0 en un riel
+                    reparto += (1.0 - _BAJA_ENTRE_RIELES * np.sin(np.pi * entre) ** 2)[..., None] * (vuelta(x) - reparto)
             if con_condicion is None:
                 puntos = base + reparto
             else:
@@ -1551,8 +1595,9 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
                 puntos = base + peso * (con_condicion(s) - base) + reparto * (1.0 - peso * en_condicion(s))
             if arrastre is not None:
                 puntos = puntos + arrastre(i, f)
-            if k == 1 and anillo:
-                w = sc._alambre([_interpolar(puntos[0, :-1], True)])
+            # sin esquinas, una sola cara lisa: partida en los rieles, el quiebre leve rompía Vaciado y Empalme (B-2016)
+            if (k == 1 or (rieles and not vieja and not any(esquinas))) and anillo:
+                w = sc._alambre([_interpolar(np.concatenate(list(puntos[:, :-1])), True)])
             else:
                 w = sc._alambre([_interpolar(t) for t in puntos])
             ts.AddWire(w)
@@ -1609,7 +1654,7 @@ def _exacta_posible(secs, condiciones):
 
 def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), linea_central=None, condicion_inicio=None,
                        condicion_fin=None, condiciones_medias=None, fusionar_tangentes=False, condicion_exacta=False,
-                       avisos=None):
+                       avisos=None, version=3, notas=None):
     """Solevado (loft) de superficie entre secciones [SFC-LOFT, SFC-REF-LOFT-DLG].
 
     Cada sección es una curva/alambre o un punto (numpy (3,), gp_Pnt o vértice) — los puntos solo
@@ -1667,16 +1712,17 @@ def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), li
     forma = None
     if condicion_exacta and not (guiada or cerrada or reglada):
         from . import solidos_crear_solevacion as sl
-        forma = _solevar_coaxial(secs, condicion_inicio, condicion_fin, condiciones_medias, False, avisos is None)
+        forma = _solevar_coaxial(secs, condicion_inicio, condicion_fin, condiciones_medias, False, avisos is None,
+                                 version, notas)
         if (forma is None and not condiciones and len(secs) == 2 and all(t == "alambre" for t, _ in secs)
                 and not sl._planos_paralelos(secs)):
-            forma = sl._loft_liso(secs, False, False, False)  # codo: la pared tampoco debe cruzar su borde
+            forma = sl._loft_liso(secs, False, False, False, version)  # codo: la pared tampoco debe cruzar su borde
     if forma is not None:
         forma = _simplificar(forma)
         return _simplificar(geo.unificar_caras(forma)) if fusionar_tangentes else forma
     if rieles or exacta:
         forma = _solevar_con_rieles(secs, [_alambre_unico(r, "El riel") for r in rieles], condicion_inicio, condicion_fin,
-                                    condiciones_medias, cerrada, exacta)
+                                    condiciones_medias, cerrada, exacta, vieja=avisos is not None)
     elif linea_central is not None:
         from . import solidos_crear as sc
         secs = _con_condiciones(secs, condicion_inicio, condicion_fin, condiciones_medias) if condiciones else secs
@@ -1692,11 +1738,11 @@ def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), li
         # B-419: con la misma cantidad de aristas puede correr la costura y plegarla: _loft prueba sin el ajuste.
         # B-243: con condiciones de borde no se suaviza (la lisa no reproduce el volumen de la seta).
         try:
-            forma = sc._loft(secs, False, bool(reglada), cerrada, _suavizar=not condiciones)
+            forma = sc._loft(secs, False, bool(reglada), cerrada, _suavizar=not condiciones, version=version)
         except geo.ErrorGeometria:
             raise geo.ErrorGeometria("No se pudo crear: revisá orden y forma.") from None
         from .solidos_crear_solevacion import _anillo_quebrado
-        if cerrada and not reglada and _anillo_quebrado(forma, secs):
+        if cerrada and not reglada and avisos is None and _anillo_quebrado(forma, secs):
             forma = _solevar_con_rieles(secs, [], cerrada=True)      # B-1956
     forma = _simplificar(forma)
     return _simplificar(geo.unificar_caras(forma)) if fusionar_tangentes else forma
@@ -1985,19 +2031,38 @@ def reglada(aristas, distancia, angulo=0.0, *, tipo="normal", direccion=None, re
     if resultado.IsNull() or not geo.es_valida(resultado):
         raise geo.ErrorGeometria("Reglada inválida: cambiá distancia o ángulo.")
     if distancia < 0:
-        from . import revision
-        cantidad, problemas, completo = revision._autointersecciones_seguras(resultado, 1, 5.0)
-        if cantidad:
-            raise geo.ErrorGeometria("La reglada se cruza: reducí la distancia.")
-        if not completo and avisos is not None and problemas:
-            avisos.append(problemas[0]["mensaje"])
-    elif avisos is not None and distancia < 1e4 and len(caras) == 1 and geo.es_forma_libre(resultado):    # solo el comando Reglada (`avisos`), no Extender
-        # B-1403: ángulo fuerte sobre una arista curva. Una cara sola (con varias, las vecinas se tocan y cuentan de más);
-        # shortcut: tope de 2 s (si no llega, no se rechaza) y no se revisa pasando de 10 m (B-1400: una reglada enorme se guardaba y reabría con 2 s más cada vez).
-        from . import revision
-        if revision._autointersecciones_seguras(resultado, 1, 2.0)[0]:
-            raise geo.ErrorGeometria("La reglada se cruza: bajá ángulo o distancia.")
+        _exigir_sin_cruces(resultado, 5.0, "La reglada se cruza: reducí la distancia.", avisos)
+    elif avisos is not None and len(caras) == 1 and geo.es_forma_libre(resultado):    # solo el comando Reglada (`avisos`), no Extender
+        # B-1403: ángulo fuerte sobre una arista curva. Una cara sola (con varias, las vecinas se tocan y cuentan de más).
+        # shortcut: pasando de 10 m no se revisa (B-1400: una reglada enorme tardaba 2 s más al guardar y reabrir); avisa.
+        if distancia < 1e4:
+            _exigir_sin_cruces(resultado, 2.0, "La reglada se cruza: bajá ángulo o distancia.", avisos)
+        else:
+            avisos.append(SIN_REVISAR_CRUCES)
     return resultado
+
+
+SIN_REVISAR_CRUCES = "No se comprobó si la reglada se cruza."
+_POLOS_REGLADA_CHICA = 200      # B-1697: la del caso tiene 78 y se analiza en 0,4 s
+_PLAZO_REGLADA_CHICA = 10.0     # s, con el arranque del proceso aparte (varios segundos en una máquina lenta)
+
+
+def _exigir_sin_cruces(forma, plazo, mensaje, avisos):
+    """Rechaza la reglada que se cruza sola. B-1697: con 2 s, contando el arranque del proceso aparte, en una máquina
+    lenta o cargada no había conteo y la reglada cruzada se aceptaba sin decir nada: una chica espera más, una grande
+    sigue con `plazo` (BOPAlgo puede tardar minutos aun en caras chicas: el tope no se saca). Sin conteo, se avisa."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_BSplineSurface
+    from . import aislado, revision
+    sups = [BRepAdaptor_Surface(c) for c in geo.caras(forma)]
+    polos = sum(s.BSpline().NbUPoles() * s.BSpline().NbVPoles() for s in sups if s.GetType() == GeomAbs_BSplineSurface)
+    if polos <= _POLOS_REGLADA_CHICA:
+        plazo = max(plazo, _PLAZO_REGLADA_CHICA)
+    cantidad, _, completo = revision._autointersecciones_seguras(forma, 1, plazo)
+    if cantidad:
+        raise geo.ErrorGeometria(mensaje)
+    if not completo and avisos is not None and not aislado.EN_PREVIA:     # B-644: la previa no analiza; avisa Aceptar
+        avisos.append(SIN_REVISAR_CRUCES)
 
 
 def direccion_reglada(arista, referencia, tipo, angulo=0.0):

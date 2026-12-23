@@ -265,11 +265,12 @@ class OpCortarPlanoMalla(_OpMalla):
 class OpVaciadoMalla(_OpMallaSimple):
     """MODIFICAR › Vaciado de malla [MESH-SHELL]."""
     TIPO, ETIQUETA, ICONO = "vaciado_malla", "Vaciado de malla", "▢"
-    PARAMS = {"cuerpos": [], "espesor": "2 mm"}
+    # exigir_hueco: False = recetas anteriores (avisaban sin hueco); la herramienta y el diálogo crean con True (B-2008).
+    PARAMS = {"cuerpos": [], "espesor": "2 mm", "exigir_hueco": False}
     EXPRESIONES = ("espesor",)
 
     def transformar(self, m, ctx):
-        return _ml().vaciar(m, ctx.evaluar(self.p["espesor"]))
+        return _ml().vaciar(m, ctx.evaluar(self.p["espesor"]), exigir_hueco=self.p["exigir_hueco"])
 
 
 class OpCombinarMallas(_OpMalla):

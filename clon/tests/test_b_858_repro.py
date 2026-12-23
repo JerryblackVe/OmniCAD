@@ -26,7 +26,7 @@ def test_reglada_sin_analisis_no_rechaza_y_avisa():
     with patch.object(revision, "_autointersecciones_seguras", return_value=(None, [aviso], False)):
         forma = _reglada(20, -10, avisos)
     assert geo.es_valida(forma) and geo.area(forma) == pytest.approx(300 * math.pi)
-    assert avisos == [aviso["mensaje"]]
+    assert avisos == [sf.SIN_REVISAR_CRUCES]
 
 
 def test_reglada_con_cruce_comprobado_sigue_rechazando():
