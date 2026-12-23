@@ -108,14 +108,14 @@ class EtiquetasPlanos(QWidget):
 class ReglaEscala(QWidget):
     """P-476: barra con un largo redondo («10 mm») que sigue al zoom. Solo en vista ortográfica: en perspectiva la
     escala cambia con la profundidad y una regla mentiría. No toma el mouse.
-    shortcut: siempre en mm (como el resto de las medidas del visor); si se quiere seguir la unidad del documento, pasarla a `largo`."""
+    B-1912: el largo es redondo en la unidad del documento («0.5 in»), como el paso de la rejilla."""
 
     ANCHO_IDEAL, ALTO, MARGEN, ENCIMA_COMENTARIOS = 110, 22, 14, 36      # abajo a la izquierda, sobre la barra COMENTARIOS
 
     def __init__(self, visor):
         super().__init__(visor)
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.visor, self.mm, self.px = visor, 0.0, 0
+        self.visor, self.mm, self.px, self._texto = visor, 0.0, 0, ""
         self.hide()
 
     def actualizar(self):
@@ -123,10 +123,11 @@ class ReglaEscala(QWidget):
         v = self.visor
         mm = px = 0
         if v.ortografica:
-            mm = paso_lindo(self.ANCHO_IDEAL / v.px_por_mm())
+            u = 1.0 / formato.longitud(1.0)     # mm por unidad del documento
+            mm = paso_lindo(self.ANCHO_IDEAL / v.px_por_mm() / u) * u
             px = round(mm * v.px_por_mm())
-        if (mm, px) != (self.mm, self.px):
-            self.mm, self.px = mm, px
+        if (mm, px, self.texto(mm)) != (self.mm, self.px, self._texto):     # mm→cm: mismo largo, otro rótulo
+            self.mm, self.px, self._texto = mm, px, self.texto(mm)
             self.update()
         medidas = QFontMetrics(temas.letra("vista"))
         alto = max(self.ALTO, medidas.height() + 11)
@@ -134,8 +135,8 @@ class ReglaEscala(QWidget):
         self.setGeometry(self.MARGEN, v.height() - alto - self.MARGEN - self.ENCIMA_COMENTARIOS, ancho, alto)
         self.setVisible(bool(px))
 
-    def texto(self):
-        return f"{self.mm:g} mm"
+    def texto(self, mm=None):
+        return f"{formato.longitud(self.mm if mm is None else mm):g} {formato.sufijo()}"
 
     def paintEvent(self, _e):
         p = QPainter(self)
