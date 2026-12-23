@@ -21,7 +21,7 @@ Tanda 17 (`item/TANDA-17`): VEL-8 a VEL-11, SOLIDO-17, VENT-2 a VENT-7, B-1667, 
 |---|---|
 | Sólido | SOLIDO-19 (B-1950 a B-1953) → SOLIDO-20 (B-1954) → SOLIDO-21 (B-1964 a B-1967: `_solevar_con_rieles` en `nucleo/superficies.py`) → SOLIDO-22 (B-1956) → B-1451 → B-647 → B-678 → B-1753 (fila de B-1753 todavía sin commitear en la PC) |
 | Velocidad | VEL-12 (B-1560) → VEL-13 (B-608) → VEL-14 (B-620) → VEL-15 (B-1028) |
-| Boceto Cálculo | B-1381 → bajos de Cálculo y API |
+| Boceto Cálculo | bajos de Cálculo y API |
 | Boceto Pantalla | B-1745 → B-411 → B-1662 → B-1663 → B-1664 → bajos de Pantalla |
 | Ventana y archivos | VENT-8 (B-1689) → VENT-9 (B-948) → VENT-10 (B-1043) → VENT-11 (B-920) |
 | Superficie (espera lugar) | B-1810 |

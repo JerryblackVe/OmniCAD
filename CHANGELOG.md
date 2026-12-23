@@ -421,7 +421,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Texto:** si una fuente trae versión normal y angosta, se usa la normal.
 - **Plugins con programa propio en Linux:** ya arrancan en Ubuntu 22.04 y otros sistemas con esa versión de systemd.
 - **Bocetos, copiar y borrar:** copiar o espejar curvas desfasadas, borrar puntos, cortar splines con manijas y los patrones con direcciones iguales ya no fallan ni dejan restos.
-- **Bocetos con patrones:** editar una cota o dibujar tarda mucho menos (1,65 → 0,11 s).
+- **Bocetos con patrones:** editar una cota o dibujar tarda mucho menos (1,65 → 0,11 s). En un boceto con cotas, un empalme y un patrón circular, el paso más lento bajó de 11,1 a 0,10 s.
 - **Boceto en ventana chica:** las tarjetas y los avisos ya no tapan lo que hay que elegir; los avisos entran en un renglón.
 - **Boceto, datos y vista:** un punto base mal escrito se marca y no mueve nada; la rejilla muestra pulgadas; las cotas en conflicto se leen en el tema claro; pasar el mouse por bocetos grandes responde más rápido.
 - **Boceto, escalar y proyectar:** escalar un boceto entero escala también los puntos sueltos; el perfil giratorio de piezas grandes sale con la tolerancia pedida; un texto vuelve cuando su letra se puede leer; pasar un boceto de una cara curva a una plana ya no lo deja en error.
