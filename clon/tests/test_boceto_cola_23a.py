@@ -219,3 +219,81 @@ def test_boceto_3d_el_menu_de_mantener_apretado_tambien_los_pone_en_gris(ventana
     assert not submenus("MODIFICAR")["Chaflán"] and not submenus("CREAR")["Polígono"] and submenus("CREAR")["Círculo"]
     casilla.setChecked(False)
     assert submenus("MODIFICAR")["Chaflán"] and submenus("CREAR")["Polígono"]
+
+
+# ------------------------------------------------------------ 5: «Limpiar geometría» con la Horizontal/Vertical sola
+def _hv(b, cid):
+    """Tipos de Horizontal/Vertical que tiene la línea `cid`."""
+    return [r.tipo for r in b.restricciones.values() if r.tipo in ("horizontal", "vertical") and r.entidades == [cid]]
+
+
+@pytest.mark.parametrize("fin, tipo", [((30, 10), "horizontal"), ((5, 35), "vertical")])
+def test_limpiar_borra_la_repetida_con_horizontal_o_vertical_automatica(ventana, fin, tipo):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+    lz = _boceto(ventana, "linea")
+    for _vez in range(2):
+        lz.set_herramienta("linea")
+        _clic(lz, 5, 10)
+        _clic(lz, *fin)
+        for _esc in range(2):
+            rep._tecla(QApplication.focusWidget() or lz, Qt.Key_Escape)
+    primera, segunda = sorted(lz.b.curvas)
+    assert _hv(lz.b, primera) == [tipo] and not _hv(lz.b, segunda)   # la puso el dibujo, y solo a la primera
+    antes = lz.b.a_dict()
+    ventana.modo_boceto.acciones["sk_limpiar"].trigger()
+    assert list(lz.b.curvas) == [primera] and _hv(lz.b, primera) == [tipo]
+    assert [r.entidades for r in lz.b.restricciones.values() if r.tipo == tipo] == [[primera]]
+    lz.deshacer()
+    assert lz.b.a_dict() == antes
+
+
+@pytest.mark.parametrize("con_hv", ["las_dos", "la_primera", "la_segunda"])
+def test_clean_sketch_borra_la_repetida_y_queda_una_sola_horizontal(con_hv):
+    s, b = c22._por_la_api()
+    queda, sale = b.agregar_linea((0, 5), (10, 5)), b.agregar_linea((0, 5), (10, 5))
+    for cid, cual in ((queda, "la_primera"), (sale, "la_segunda")):
+        if con_hv in ("las_dos", cual):
+            b.agregar_restriccion("horizontal", [cid])
+    c22._limpiar_por_la_api(s)
+    b = c22._boceto_de(s)
+    assert list(b.curvas) == [queda] and _hv(b, queda) == ["horizontal"] and len(b.restricciones) == 1
+
+
+@pytest.mark.parametrize("atar", ["cota", "otra_figura"])
+def test_clean_sketch_no_borra_la_repetida_con_cota_o_atada_a_otra_figura(atar):
+    s, b = c22._por_la_api()
+    otra = b.agregar_linea((0, 20), (10, 20))
+    a, c = b.agregar_linea((0, 5), (10, 5)), b.agregar_linea((0, 5), (10, 5))
+    b.agregar_restriccion("horizontal", [c])
+    if atar == "cota":
+        b.agregar_cota("distancia", [c], "10")
+    else:
+        b.agregar_restriccion("igual", [c, otra])
+    c22._limpiar_por_la_api(s)
+    assert set(c22._boceto_de(s).curvas) == {otra, a, c}
+
+
+@pytest.mark.parametrize("con_hv", ["las_dos", "la_primera", "la_segunda"])
+def test_clean_sketch_une_dos_lineas_seguidas_horizontales(con_hv):
+    s, b = c22._por_la_api()
+    m = b.agregar_punto(10, 0)
+    a, c = b.agregar_linea((0, 0), m), b.agregar_linea(m, (25, 0))
+    for cid, cual in ((a, "la_primera"), (c, "la_segunda")):
+        if con_hv in ("las_dos", cual):
+            b.agregar_restriccion("horizontal", [cid])
+    c22._limpiar_por_la_api(s)
+    b = c22._boceto_de(s)
+    (queda,) = b.curvas
+    assert _hv(b, queda) == ["horizontal"] and len(b.restricciones) == 1
+
+
+def test_clean_sketch_no_une_si_la_horizontal_no_vale_para_la_linea_entera():
+    """Un tramo horizontal cortito y uno inclinado «pasan» por el mismo punto: unidos, la H acostaría el largo."""
+    s, b = c22._por_la_api()
+    m = b.agregar_punto(0.005, 0)
+    a, c = b.agregar_linea((0, 0), m), b.agregar_linea(m, (10, 5))
+    b.agregar_restriccion("horizontal", [a])
+    c22._limpiar_por_la_api(s)
+    assert set(c22._boceto_de(s).curvas) == {a, c}
+

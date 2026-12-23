@@ -135,9 +135,10 @@ class _Transformar:
         return objetos_ids + list(ids)
 
     # ------------------------------------------------------------ limpiar geometría importada
-    def _referencias(self):
-        """Ids usados por alguna restricción o cota (eso no se toca al limpiar)."""
-        return {e for t in (self.restricciones, self.cotas) for v in t.values() for e in v.entidades}
+    def _referencias(self, sueltas=()):
+        """Ids usados por alguna restricción o cota (eso no se toca al limpiar). `sueltas`: ids que no atan."""
+        return {e for t in (self.restricciones, self.cotas) for k, v in t.items() if k not in sueltas
+                for e in v.entidades}
 
     def _usos_de_puntos(self):
         usos = {}
@@ -190,13 +191,24 @@ class _Transformar:
 
     def limpiar(self, tolerancia=0.01, duplicados=True, huecos=True, colineales=True):
         """Limpieza de geometría importada (SVG, DXF, imagen vectorizada), sin tocar lo que tiene restricciones o
-        cotas: borra curvas repetidas, une extremos sueltos que quedaron a menos de `tolerancia` mm (cierra
-        huecos para que los contornos formen perfiles) y junta líneas seguidas que están alineadas en una sola.
+        cotas (la Horizontal o Vertical de una línea sola no cuenta: la hereda la que queda): borra curvas
+        repetidas, une extremos sueltos que quedaron a menos de `tolerancia` mm (cierra huecos para que los contornos
+        formen perfiles) y junta líneas seguidas que están alineadas en una sola.
         Cada tipo (normal, construcción, línea central) se limpia solo consigo mismo.
         Devuelve {"duplicadas": n, "huecos": n, "colineales": n}."""
         if not tolerancia > 0:
             raise ErrorBoceto("La tolerancia tiene que ser positiva.")
-        refs = self._referencias()
+        propias = {}    # línea → sus Horizontal/Vertical (las pone el dibujo): no la atan a nada (P-589)
+        for r in self.restricciones.values():
+            if r.tipo in ("horizontal", "vertical") and len(r.entidades) == 1 and r.entidades[0] in self.curvas:
+                propias.setdefault(r.entidades[0], []).append(r)
+        refs = self._referencias({r.id for rs in propias.values() for r in rs})
+
+        def heredar(queda, sale):       # si la que queda no tenía H/V, se lleva la de la que se va
+            if queda not in propias and sale in propias:
+                propias[queda] = propias[sale]
+                for r in propias[queda]:
+                    r.entidades = [queda]
         salida = {"duplicadas": 0, "huecos": 0, "colineales": 0}
         estilo = lambda c: (c.construccion, c.eje)  # noqa: E731    una guía nunca reemplaza ni se funde con lo normal
         absorbidos = {}     # H20: línea → puntos originales que reemplaza; el desvío no se acumula de unión en unión
@@ -209,6 +221,7 @@ class _Transformar:
                     continue
                 clave = (clave, estilo(c))
                 if clave in vistas:
+                    heredar(vistas[clave], cid)
                     self.eliminar(cid)
                     salida["duplicadas"] += 1
                 else:
@@ -258,6 +271,9 @@ class _Transformar:
                     qa, qb, qp = self.coords(a), self.coords(b), self.coords(p)
                     if (qp[0] - qa[0]) * (qb[0] - qp[0]) + (qp[1] - qa[1]) * (qb[1] - qp[1]) <= 0:
                         continue                       # vuelve para atrás: no es una sola recta
+                    ejes = {1 if r.tipo == "horizontal" else 0 for k in (l1.id, l2.id) for r in propias.get(k, [])}
+                    if any(abs(qa[i] - qb[i]) > tolerancia for i in ejes):
+                        continue                       # la H/V de un tramo no vale para la línea entera
                     viejos = np.concatenate([np.reshape(absorbidos.get(k, []), (-1, 2)) for k in (l1.id, l2.id)] + [[qp]])
                     dx, dy = qb[0] - qa[0], qb[1] - qa[1]
                     if np.any(np.abs(dx * (viejos[:, 1] - qa[1]) - dy * (viejos[:, 0] - qa[0]))
@@ -267,6 +283,7 @@ class _Transformar:
                         l1.p1 = b
                     else:
                         l1.p2 = b
+                    heredar(l1.id, l2.id)
                     self.curvas.pop(l2.id)
                     self.puntos.pop(p, None)
                     absorbidos[l1.id] = viejos
