@@ -1286,9 +1286,10 @@ _MUESTRAS_PERFIL = 721    # puntos por perfil para ubicar los rieles y repartir 
 _SECCIONES_TRAMO = 6      # secciones por las que pasa la superficie entre dos perfiles
 _BANDA_RIEL = 0.1         # fracción del contorno, a cada lado de un riel, donde la superficie vuelve a él
 _ESQUINAS_JUNTAS = 0.02   # fracción de un tramo entre rieles: esquinas de dos perfiles más cerca que esto son la misma
-# Cuánto del reparto entre rieles sigue una spline periódica (el resto, la recta). Ajustado con tres volúmenes de Fusion
-# (2026-12-22: 4 rieles 15208,7; dos desparejos 11886,7; tres a 120° 15229,5 mm³), los tres a menos de 1 %; fuera de ellos sin comprobar.
-_MEZCLA_RIEL = 0.7
+# Reparto entre rieles: sobre el riel sigue una spline periódica (sin quiebre: con uno leve el Empalme fallaba, B-2016) y
+# a mitad de camino baja este tanto hacia la recta. Ajustado con tres volúmenes de Fusion (2026-12-22: 4 rieles 15208,7;
+# dos desparejos 11886,7; tres a 120° 15229,5 mm³), los tres a menos de 1 %; fuera de ellos sin comprobar.
+_BAJA_ENTRE_RIELES = 0.47
 
 
 def _derivadas(q, auxiliares, sentido, peso):
@@ -1537,6 +1538,9 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
     if derivas is not None:
         derivas.append(lambda i, f: correr(sin_condicion(x_reales[i] + (x_reales[i + 1] - x_reales[i]) * f), i, f).mean(axis=0))
     pasos = _SECCIONES_TRAMO * (3 if con_condicion else 1)
+    # donde todos los perfiles ya tienen esquina en el riel no hay quiebre que suavizar: la mezcla solo abombaba los
+    # lados y el Vaciado dejaba de andar (B-2016)
+    en_esquina = all(int(toques[j, i]) % m in esquinas[i] for j in range(len(rieles)) for i in range(n))
     ts = BRepOffsetAPI_ThruSections(solido, False)
     primera = None
     tramos_x = n if cerrada else n - 1
@@ -1554,9 +1558,11 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
                 corrimiento = correr(base, i, f)
                 reparto = np.stack([np.interp(coordenada, gs, corrimiento[orden, c], period=1.0 if anillo else None) for c in range(3)], axis=-1)
                 # B-1967: en línea recta entre riel y riel se perdía empuje (ver _MEZCLA_RIEL). Dos rieles en el mismo punto: recta.
-                if not vieja and anillo and len(gs) > 1 and np.all(np.diff(gs) > 0):
+                if not (vieja or en_esquina) and anillo and len(gs) > 1 and np.all(np.diff(gs) > 0):
                     vuelta = CubicSpline(np.r_[gs, gs[0] + 1.0], corrimiento[np.r_[orden, orden[0]]], bc_type="periodic", axis=0)
-                    reparto += _MEZCLA_RIEL * (vuelta(gs[0] + (coordenada - gs[0]) % 1.0) - reparto)
+                    x = gs[0] + (coordenada - gs[0]) % 1.0
+                    entre = np.interp(x, np.r_[gs, gs[0] + 1.0], np.arange(len(gs) + 1.0)) % 1.0    # 0 en un riel
+                    reparto += (1.0 - _BAJA_ENTRE_RIELES * np.sin(np.pi * entre) ** 2)[..., None] * (vuelta(x) - reparto)
             if con_condicion is None:
                 puntos = base + reparto
             else:
@@ -1564,8 +1570,9 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
                 puntos = base + peso * (con_condicion(s) - base) + reparto * (1.0 - peso * en_condicion(s))
             if arrastre is not None:
                 puntos = puntos + arrastre(i, f)
-            if k == 1 and anillo:
-                w = sc._alambre([_interpolar(puntos[0, :-1], True)])
+            # sin esquinas, una sola cara lisa: partida en los rieles, el quiebre leve rompía Vaciado y Empalme (B-2016)
+            if (k == 1 or (rieles and not vieja and not any(esquinas))) and anillo:
+                w = sc._alambre([_interpolar(np.concatenate(list(puntos[:, :-1])), True)])
             else:
                 w = sc._alambre([_interpolar(t) for t in puntos])
             ts.AddWire(w)
