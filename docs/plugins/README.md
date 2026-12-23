@@ -926,7 +926,7 @@ Un dibujo no es geometría: no se elige, no cuenta como paso y no se guarda. Coo
 | `sdk.Circunferencia(centro, radio)` | `normal`, `ancho`, `alfa` (SDK 1.81) |
 | `sdk.Vector(desde, hasta)` | Flecha que solo se ve (la que se arrastra es el asa); `alfa` (SDK 1.81) |
 | `sdk.Medida(desde, hasta, texto=None)` | Cota; sin `texto`, la distancia en mm |
-| `sdk.Rotulo(punto, texto)` | Cartel; `letra` (tamaño en píxeles, de 8 a 96) y `fondo` (`"ninguno"` o un color), SDK 1.81 |
+| `sdk.Rotulo(punto, texto)` | Cartel; `letra` (tamaño en píxeles, de 8 a 96) y `fondo` (`"ninguno"` o un color), SDK 1.81. Un texto de más de 60 letras se pinta acortado con «…» |
 | `sdk.MallaDeCampo(vertices, triangulos, campo)` | Malla pintada con un campo escalar (SDK 1.79, capacidad `malla_de_campo`); `minimo`, `maximo`, `titulo`, `unidad`, `alfa` |
 
 Todos aceptan `color`: `"acento"`, `"ok"`, `"aviso"`, `"error"` o `"guia"` (los pone el tema) o, desde SDK 1.81, uno libre `"#RRGGBB"` (seis dígitos). Hasta 1000 dibujos (SDK 1.56; antes 200).
