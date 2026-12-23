@@ -506,6 +506,18 @@ def exigir_sin_corte(problemas, accion):
         raise geo.ErrorRecursos(f"{accion}: {problemas[0]['corte']}.")
 
 
+def _cruce_solo_por_tolerancia(forma, plazo):
+    """B-2037: en una pared desfasada los vértices quedan más finos (1e-7) que sus aristas y BOPAlgo marca cruces que no
+    existen (la L que gira, vaciada 1 mm: 2; con malla de 0,005 mm, 0). Si con 0,1 µm de tolerancia desaparecen todos,
+    era ruido."""
+    try:
+        copia = BRepBuilderAPI_Copy(forma).Shape()
+        ShapeFix_ShapeTolerance().LimitTolerance(copia, 1e-4)
+        return _autointersecciones_seguras(copia, 1, plazo)[0] == 0
+    except Exception:  # noqa: BLE001 — sin la copia, el hallazgo queda como estaba
+        return False
+
+
 # ---------------------------------------------------------------- revisar (B-rep)
 def _revisar_brep(forma, autointersecciones, tolerancia_maxima, max_problemas, plazo):
     _exigir_forma(forma)
@@ -538,6 +550,8 @@ def _revisar_brep(forma, autointersecciones, tolerancia_maxima, max_problemas, p
         try:
             partir = valido and topo["cerrado"] and forma.ShapeType() == TopAbs_SOLID and len(caras) == 3
             n_auto, extra, completo = _autointersecciones_seguras(forma, max_problemas, plazo, partir=partir)
+            if n_auto and completo and _cruce_solo_por_tolerancia(forma, plazo):
+                n_auto, extra = 0, []
             problemas += extra
         except Exception:  # noqa: BLE001 — el análisis booleano puede fallar en formas muy rotas
             n_auto, completo = None, False

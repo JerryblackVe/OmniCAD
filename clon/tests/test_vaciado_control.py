@@ -5,6 +5,7 @@ import pytest
 from OCP.TopAbs import TopAbs_SHELL
 from omnicad import api
 from omnicad.nucleo import geometria as geo
+from omnicad.nucleo import revision
 from omnicad.nucleo import solidos_modificar as sm
 
 
@@ -79,7 +80,8 @@ def test_b2037_el_resultado_del_proceso_aparte_vuelve_valido(espesor):
     antes = geo.volumen_exacto(s.cuerpo(nombre).forma)
     r = api.llamar(s, "shell", {"body": nombre, "faces": ">Z or <Z", "thickness": espesor})
     forma = s.cuerpo(nombre).forma
-    assert _ok(s, "check_geometry", self_intersection=False)["all_valid"]
+    informe = _ok(s, "check_geometry")
+    assert informe["all_valid"] and informe["bodies"][0]["self_intersections"] == 0, informe     # ruido de tolerancias
     assert r["ok"] and 0 < geo.volumen_exacto(forma) < antes, r
 
 
@@ -123,3 +125,9 @@ def test_b2085_vaciado_sin_la_cara_de_abajo_de_una_suave_de_peso_alto(espesor, d
     _ok(s, "shell", body="Cuerpo1", faces="<Z", thickness=espesor, direction=direccion)
     cuerpo = _ok(s, "check_geometry")["bodies"][0]
     assert cuerpo["solids"] == 1 and not cuerpo["issues"], cuerpo
+
+
+def test_un_cruce_real_se_sigue_informando():
+    """El descarte de cruces por ruido de tolerancias no tapa dos cajas encimadas."""
+    cajas = geo.compuesto([geo.caja(10, 10, 10), geo.caja(10, 10, 10, origen=(5, 5, 5))])
+    assert revision.revisar(cajas)["autointersecciones"] > 0
