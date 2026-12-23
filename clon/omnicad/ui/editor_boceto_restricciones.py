@@ -91,7 +91,11 @@ class LienzoRestriccionesMixin:
         def aceptar(v):
             nombre, texto = separar_nombre(v[0])
             self._comprobar_nombre_cota(nombre, cota)
-            validar_valor_cota(cota.tipo, self.evaluar(texto, _tipo_valor(cota.tipo), estricto=True))
+            self._evaluando.add(cota.nombre)     # B-1662: lo tecleado no puede citar, ni a través de otra, a su cota
+            try:
+                validar_valor_cota(cota.tipo, self.evaluar(texto, _tipo_valor(cota.tipo), estricto=True))
+            finally:
+                self._evaluando.discard(cota.nombre)
 
             def cambiar():
                 cota.expresion = texto

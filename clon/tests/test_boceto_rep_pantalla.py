@@ -1451,3 +1451,19 @@ def test_b1745_cancelar_rechazo_y_falla_del_calculo_aparte(pesado, monkeypatch, 
         return
     assert v.modo_boceto.activo and v.modo_boceto.lienzo.b.a_dict() == boceto and base._foto(v.doc) == doc
     assert ("Cálculo cancelado" if caso == "cancelar" else "No entra.") in v.area.toast.texto.text()
+
+
+# ------------------------------------------------------------ B-1662: la caja de cota rechaza la cita circular
+@pytest.mark.parametrize("texto", ["d2", "d1/2", "ANCHO=d2", "d2 + 1"])
+def test_b1662_la_caja_de_cota_rechaza_la_cita_circular(ventana, texto):
+    lz, *_, d1, d2 = base._empezar(ventana)                  # d1 = 40, d2 = d1/2
+    boceto, pasos, dichos = lz.b.a_dict(), len(lz.historial), []
+    lz.mensaje.connect(dichos.append)
+    base._editar(lz, d1, texto)
+    assert lz.entrada is not None and lz.entrada.campos[0].styleSheet()          # la caja sigue, en rojo
+    assert dichos[-1].startswith("Referencia circular") and "\n" not in dichos[-1]
+    assert lz.b.a_dict() == boceto and len(lz.historial) == pasos
+    lz.entrada.aceptado.emit(["50"])                          # se corrige ahí mismo
+    assert lz.entrada is None and lz.b.cotas[d1].expresion == "50"
+    base._editar(lz, d2, "d1/4")                              # citar a otra cota sigue andando
+    assert lz.b.cotas[d2].expresion == "d1/4" and ventana.modo_boceto.terminar() is True
