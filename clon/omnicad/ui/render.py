@@ -2151,6 +2151,8 @@ class VentanaRender(QMainWindow):
         base = Path(self.doc.ruta).parent if getattr(self.doc, "ruta", None) else Path.home()
         n = len(self.renders) + 1
         nombre = "".join(c if c.isalnum() or c in " -_" else "_" for c in self.doc.nombre).strip() or "render"
+        while (base / f"{nombre}_{sufijo}{n}.png").exists():      # B-947: lo propuesto no pide reemplazar nada
+            n += 1
         return base / f"{nombre}_{sufijo}{n}.png"
 
     def _tam_ventana(self):

@@ -152,3 +152,12 @@ def test_secuencia_png_no_pisa_cuadros_sin_preguntar(ventana, tmp_path, respuest
     preguntas = _pulsar_aceptar(d, respuesta)
     assert len(preguntas) == 1 and (d.result() == QDialog.Accepted) == (respuesta == QMessageBox.Yes)
     d.close()
+
+
+def test_render_propone_un_nombre_libre(tmp_path, ventana):
+    ventana.doc.ruta = str(tmp_path / "pieza.omnicad")
+    espacio = render.VentanaRender(ventana.doc)
+    primero = espacio._ruta_defecto("captura")
+    primero.write_bytes(b"ajeno")
+    assert espacio._ruta_defecto("captura") != primero and not espacio._ruta_defecto("captura").exists()
+    espacio.deleteLater()
