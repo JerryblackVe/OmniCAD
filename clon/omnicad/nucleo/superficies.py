@@ -1451,8 +1451,12 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
     el perfil (la segunda en Suave), y así se cumplen en el perfil, con el peso como velocidad de salida. También sirve sin rieles,
     si los perfiles son compatibles (`_exacta_posible`). `solido` agrega las tapas sobre las mismas secciones reconstruidas.
 
-    Agujeros: en `derivas` (lista) queda `f(i, t)`, cuánto corren en promedio los rieles la sección a la fracción `t` del
-    tramo `i`; con ese `f` como `arrastre`, otra solevación (la de un agujero, sin rieles) se mueve junto con esta.
+    Agujeros: en `derivas` (lista) queda `(giro, f)`: el giro de los planos (o None) y `f(i, t)`, cuánto corren en promedio
+    los rieles la sección a la fracción `t` del tramo `i`; pasado como `arrastre`, otra solevación (la de un agujero, sin
+    rieles) se mueve junto con esta.
+
+    B-1967 (desde la `version` 5): con un solo riel y perfiles en planos distintos la sección gira de un plano al otro a
+    medida que avanza por el riel (`_giro_de_planos`), como en Fusion; antes solo se trasladaba y un codo perdía el 14 %.
 
     `vieja` (B-2015, recetas sin `version_solevacion`): el reparto de antes de B-1965 y B-1967, para que un diseño
     guardado abra con la misma pieza. Desde la `version` 3, entre círculos y sin rieles la pared exacta no se muestrea
@@ -1491,6 +1495,11 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
         en_riel = np.unwrap(np.column_stack([en_riel, en_riel[:, 0]]) * 2 * math.pi, axis=1) / (2 * math.pi)
         if np.any(np.abs(np.abs(en_riel[:, -1] - en_riel[:, 0]) - 1.0) > 1e-3):
             raise geo.ErrorGeometria("Cada riel debe pasar por todos los perfiles.")
+    giro = arrastre[0] if arrastre is not None else None
+    condicionado = any(c and c.get("tipo", "libre") != "libre" for c in (inicio, fin, *(medias or {}).values()))
+    if len(rieles) == 1 and version >= 5 and not (cerrada or vieja or condicionado):
+        giro = _giro_de_planos(secs, rieles[0], en_riel[0])
+    quieto = [np.eye(3)] * n if giro is None else [giro(i, 0.0) for i in range(n)]     # cuánto hay girado en cada perfil
     # Cada perfil se recorre desde el primer riel y en el sentido en que más se parece al anterior.
     esquinas, ordenes = [], []
     for i, (t, f) in enumerate(secs):
@@ -1506,7 +1515,7 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
 
         def parecido(o, i=i):
             a, b = contornos[i][o], contornos[i - 1]
-            return float(np.linalg.norm((a - a.mean(axis=0)) - (b - b.mean(axis=0))))
+            return float(np.linalg.norm((a - a.mean(axis=0)) @ quieto[i] - (b - b.mean(axis=0)) @ quieto[i - 1]))
 
         orden = min(candidatos, key=parecido) if i else candidatos[0]
         if cerrada and not rieles and i:
@@ -1589,8 +1598,14 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
     if np.any(np.diff(x_reales) < 1e-9):
         raise geo.ErrorGeometria("Hay dos perfiles en el mismo lugar.")
     grilla = np.array([[tramo(contornos[i], tramos[i], j) for j in range(k)] for i in range(n)])     # perfil, tramo, punto, xyz
-    sin_condicion = CubicSpline(x_reales, np.concatenate([grilla, grilla[:1]]) if cerrada else grilla, axis=0,
+    enderezada = grilla if giro is None else np.array([g @ m for g, m in zip(grilla, quieto, strict=True)])
+    sin_condicion = CubicSpline(x_reales, np.concatenate([enderezada, enderezada[:1]]) if cerrada else enderezada, axis=0,
                                 bc_type="periodic" if cerrada else "not-a-knot")
+
+    def en_tramo(i, f):
+        """La sección a la fracción `f` del tramo `i`, sin condiciones ni corrimiento (girada, si los planos giran)."""
+        base = sin_condicion(x_reales[i] + (x_reales[i + 1] - x_reales[i]) * f)
+        return base if giro is None else base @ giro(i, f).T
     con_condicion = None
 
     def contorno_aux(sec):
@@ -1689,7 +1704,7 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
                 ts.AddVertex(secs[indice][1])
                 continue
             s = x_reales[i] + (x_reales[i + 1] - x_reales[i]) * f
-            base = sin_condicion(s)
+            base = en_tramo(i, f)
             reparto = 0.0
             if rieles:
                 corrimiento = correr(base, i, f)
@@ -1706,7 +1721,7 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
                 peso = libre[..., None]
                 puntos = base + peso * (con_condicion(s) - base) + reparto * (1.0 - peso * en_condicion(s))
             if arrastre is not None:
-                puntos = puntos + arrastre(i, f)
+                puntos = puntos + arrastre[1](i, f)
             # sin esquinas, una sola cara lisa: partida en los rieles, el quiebre leve rompía Vaciado y Empalme (B-2016)
             if (k == 1 or (rieles and not vieja and not any(esquinas))) and anillo:
                 w = sc._alambre([_interpolar(np.concatenate(list(puntos[:, :-1])), True, pareja)])
@@ -1727,8 +1742,56 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
             return lisa
         raise geo.ErrorGeometria("No se pudo crear con esos rieles.")
     if derivas is not None:
-        derivas.append(lambda i, f: correr(sin_condicion(x_reales[i] + (x_reales[i + 1] - x_reales[i]) * f), i, f).mean(axis=0))
+        derivas.append((giro, lambda i, f: correr(en_tramo(i, f), i, f).mean(axis=0)))
     return ts.Shape()
+
+
+def _giro_de_planos(secs, riel, en_riel):
+    """B-1967: `giro(i, f)`, la rotación desde el primer perfil hasta la fracción `f` del tramo `i`, llevando el plano de
+    cada perfil al del siguiente; None si son paralelos o no se sabe (perfil punto o no plano, riel acostado sobre uno)."""
+    from scipy.spatial.transform import Rotation
+
+    from . import solidos_crear as sc
+    avance = 1.0 if en_riel[-1] >= en_riel[0] else -1.0      # el riel puede ir al revés
+    normales, toques = [], []
+    for (tipo, forma), f in zip(secs, en_riel, strict=True):
+        plano = BRepBuilderAPI_FindPlane(forma, 1e-6) if tipo == "alambre" else None
+        if plano is None or not plano.Found():
+            return None
+        d = plano.Plane().Axis().Direction()
+        normal = np.array([d.X(), d.Y(), d.Z()])
+        punto, tangente = sc._punto_en(riel, f)
+        sentido = float(normal @ tangente) * avance
+        if abs(sentido) < 0.1:
+            return None
+        normales.append(normal if sentido > 0 else -normal)
+        toques.append(np.asarray(punto, float))
+    vueltas, hechas = [], [np.eye(3)]
+    for i in range(len(secs) - 1):
+        a, b = normales[i], normales[i + 1]
+        eje = np.cross(a, b)
+        angulo = math.atan2(float(np.linalg.norm(eje)), float(a @ b))
+        if angulo > math.pi - 1e-3:                    # codo en U: el eje lo da hacia dónde avanza el riel
+            eje = np.cross(a, toques[i + 1] - toques[i])
+        largo = float(np.linalg.norm(eje))
+        if angulo > 1e-6 and largo > 1e-9:
+            vuelta = eje / largo * angulo
+            medio = sc._punto_en(riel, (en_riel[i] + en_riel[i + 1]) / 2)[1] * avance
+            if float(Rotation.from_rotvec(vuelta / 2).apply(a) @ medio) < -0.5:    # más de 180°: el riel va por el otro lado
+                vuelta = eje / largo * (angulo - 2 * math.pi)
+        else:
+            vuelta = np.zeros(3)
+        vueltas.append(vuelta)
+        hechas.append(Rotation.from_rotvec(vueltas[i]).as_matrix() @ hechas[i])
+    if not any(np.any(v) for v in vueltas):
+        return None
+
+    def giro(i, f):
+        if i == len(vueltas):
+            return hechas[i]
+        return Rotation.from_rotvec(vueltas[i] * f).as_matrix() @ hechas[i]
+
+    return giro
 
 
 def _sin_retorcer(secs, contornos, i, anillo, esquinas):
@@ -1769,7 +1832,7 @@ def _exacta_posible(secs, condiciones):
 
 def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), linea_central=None, condicion_inicio=None,
                        condicion_fin=None, condiciones_medias=None, fusionar_tangentes=False, condicion_exacta=False,
-                       avisos=None, version=3, notas=None):
+                       avisos=None, version=5, notas=None):
     """Solevado (loft) de superficie entre secciones [SFC-LOFT, SFC-REF-LOFT-DLG].
 
     Cada sección es una curva/alambre o un punto (numpy (3,), gp_Pnt o vértice) — los puntos solo

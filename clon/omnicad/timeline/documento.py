@@ -776,6 +776,9 @@ class Documento:
         # SOLIDO-29: la receta vieja avisaba de algo que no aplicaba; si la edición pasa a las reglas de hoy, se dice
         cambia = (anterior.p.get("version_solevacion") == 1 and nueva.p.get("version_solevacion") != 1
                   and NO_APLICADO in self.resultados[i].mensaje)
+        # SOLIDO-35: con un solo riel las reglas de hoy pueden dar otra forma (B-1967); guardado sin tocar no cambia
+        renueva = (anterior.p.get("version_solevacion") in (1, 2, 3, 4) and nueva.p.get("version_solevacion") == 5
+                   and len(nueva.p.get("carriles") or ()) == 1)
         if isinstance(anterior, OpBoceto) and isinstance(nueva, OpBoceto):      # H13: el editor ya lo hace; esto cubre la API
             valores = self.parametros.valores()
             fijar_cotas_borradas(nueva.boceto, {k.nombre: (valores[k.nombre], "deg" if k.tipo == "angulo" else "mm")
@@ -798,6 +801,8 @@ class Documento:
         self._avisar_parametros(antes)
         if cambia and self.resultados[i].estado == "ok":
             self.resultados[i] = ResultadoPaso("aviso", "La pieza cambió: se aplican las reglas de hoy.")
+        elif renueva and self.resultados[i].estado == "ok":
+            self.resultados[i] = ResultadoPaso("aviso", "Ahora usa las reglas de hoy: revisá la forma.")
         return self.resultados[i]
 
     def pegar(self, receta, usa=()):

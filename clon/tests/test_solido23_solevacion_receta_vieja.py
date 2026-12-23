@@ -121,7 +121,7 @@ def test_solido23_editar_en_el_dialogo_pasa_a_las_reglas_de_hoy():
     from omnicad.ui.comando import Comando
     vieja = OpSolevacion("v", version_solevacion=1)
     nueva = Comando.crear_op(None, OpSolevacion, {}, SimpleNamespace(op=vieja))
-    assert nueva.p["version_solevacion"] == 4
+    assert nueva.p["version_solevacion"] == 5
 
 
 def test_receta_vieja_con_un_riel_y_perfiles_de_distintas_esquinas_da_cuerpo():
