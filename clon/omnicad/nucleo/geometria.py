@@ -1488,7 +1488,13 @@ def _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos, **
     o el doble de la primera pasada. `modo`: va a cada pasada."""
     inicio = _reloj()
     revision = []
-    resultado, intactas = _booleana(objetivo, herramienta, operacion, con_historial=True, revision_aristas=revision, **modo)
+    try:
+        resultado, intactas = _booleana(objetivo, herramienta, operacion, con_historial=True, revision_aristas=revision,
+                                        **modo)
+    except ErrorGeometria:
+        # B-2056: la pasada en paralelo a veces falla en el kernel con lo mismo que en serie sale (b341, en Windows)
+        resultado, intactas = _booleana(objetivo, herramienta, operacion, con_historial=True, revision_aristas=revision,
+                                        **{**modo, "paralelo": False})
     problema = _problema_booleana(objetivo, herramienta, operacion, resultado, volumenes, intactas,
                                  revision_aristas=revision)
     if problema is None:
