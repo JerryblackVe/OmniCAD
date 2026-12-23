@@ -171,10 +171,41 @@ def _derivadas_manijas(c, pts, P):
     return salida
 
 
-def primitivas_entidad(c, P, R=None, curvas=None):
+_AJUSTES = {}            # B-1988: datos de una spline de ajuste → (polos, nudos, grado)
+_puntos_guardados = 0
+TOPE_PUNTOS_AJUSTE = 100_000      # ~0,7 KB por punto: 70 MB como mucho
+
+
+def _ajuste(c, pts, P):
+    polos, nudos, p = interpolar_spline(pts, c.grado, c.cerrada, _derivadas_manijas(c, pts, P))
+    return tuple(polos), tuple(nudos), p
+
+
+def _ajuste_guardado(c, pts, P):
+    """B-1988: `_ajuste` recordado por sus datos exactos. Cada redibujo (abrir o terminar un boceto de 1350 splines) las
+    interpolaba todas otra vez, también las que volvían iguales del proceso aparte (~1 s en el hilo de la ventana)."""
+    global _puntos_guardados
+    try:
+        clave = (tuple(pts), c.grado, c.cerrada,
+                 tuple((c.pts.index(a), P(b), k) for a, b, k in c.manijas if a in c.pts))
+        guardado = _AJUSTES.get(clave)
+    except TypeError:           # vía rápida: datos que no sirven de clave, el camino de siempre
+        return _ajuste(c, pts, P)
+    if guardado is None:
+        guardado = _ajuste(c, pts, P)
+        if _puntos_guardados + len(pts) > TOPE_PUNTOS_AJUSTE:
+            _AJUSTES.clear()
+            _puntos_guardados = 0
+        _AJUSTES[clave] = guardado
+        _puntos_guardados += len(pts)
+    return guardado
+
+
+def primitivas_entidad(c, P, R=None, curvas=None, guardar=False):
     """Primitivas 2D de una curva. `P(pid)` → (u, v); `R(cid)` → radio del círculo o radio menor de la
     elipse (por defecto, el guardado). El solver pasa sus propios accesores. `curvas` (las del boceto) hace
-    falta para el texto en curva; sin ellas, el texto se dibuja recto."""
+    falta para el texto en curva; sin ellas, el texto se dibuja recto. `guardar`: la interpolación de las splines de
+    ajuste se recuerda (B-1988); no lo usa el solver, que la pide con coordenadas de prueba."""
     if R is None:
         R = lambda _cid: c.radio if isinstance(c, Circulo) else c.radio_menor  # noqa: E731
     if isinstance(c, Linea):
@@ -196,8 +227,8 @@ def primitivas_entidad(c, P, R=None, curvas=None):
     if isinstance(c, Spline):
         pts = [P(p) for p in c.pts]
         if c.modo == "ajuste":
-            polos, nudos, p = interpolar_spline(pts, c.grado, c.cerrada, _derivadas_manijas(c, pts, P))
-            return [("spline", c.id, tuple(polos), tuple(nudos), p, None)]
+            polos, nudos, p = (_ajuste_guardado if guardar else _ajuste)(c, pts, P)
+            return [("spline", c.id, polos, nudos, p, None)]
         p = min(c.grado, len(pts) - 1)
         nudos = c.nudos if c.nudos is not None and len(c.nudos) == len(pts) + p + 1 else nudos_uniformes(len(pts), p)
         pesos = tuple(c.pesos) if c.pesos and len(c.pesos) == len(pts) else None    # B-320: proyectos viejos descuadrados

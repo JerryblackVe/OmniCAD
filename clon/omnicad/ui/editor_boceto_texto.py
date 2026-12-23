@@ -148,6 +148,7 @@ class LienzoTextoMixin:
     def confirmar_texto_pendiente(self):
         """Acepta el texto que está abierto en el cuadro (si hay uno): al salir del boceto, cambiar de herramienta
         o usar el menú radial no se pierde lo escrito."""
+        self._cortar_tandas()       # B-1530: pasa antes de Terminar boceto y de cambiar de herramienta
         if self._previa_texto is not None and self.entrada is not None:
             self.entrada.aceptado.emit([c.text().strip() for c in self.entrada.campos])
 

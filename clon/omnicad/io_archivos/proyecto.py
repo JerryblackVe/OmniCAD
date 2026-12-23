@@ -134,7 +134,7 @@ def cache_a_carpeta(doc, carpeta):
     formas = []
     pasos = _indexar_pasos(doc, formas)
     if pasos:
-        intercambio.escribir_brep(geo.compuesto(formas), Path(carpeta) / "cuerpos.brep")
+        intercambio.escribir_brep_binario(geo.compuesto(formas), Path(carpeta) / "cuerpos.brep")
     return pasos
 
 
@@ -196,7 +196,7 @@ def _escribir_cache(z, doc, receta, *, solo_pasos=False):
         fd, brep = tempfile.mkstemp(suffix=".brep")
         os.close(fd)
         try:
-            intercambio.escribir_brep(geo.compuesto(formas), brep)
+            intercambio.escribir_brep_binario(geo.compuesto(formas), brep)
             z.write(brep, "cache/cuerpos.brep")
         finally:
             os.remove(brep)

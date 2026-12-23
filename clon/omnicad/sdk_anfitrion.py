@@ -261,7 +261,18 @@ def _conectar(sdk):
     sdk.Plugin.guardar_preferencias = _guardar_preferencias
     sdk.aplicar_resultado = _aplicar_resultado
     sdk.rayo_contra_cuerpos = _rayo_contra_cuerpos
+    # B-1333: acá adentro vive solo ESTE plugin. Sin esto, el primer `omnicad.api` (errores, selectores, trabajos) cargaba
+    # los plugins autorizados e instalaba los de fábrica dentro del aislamiento, y el pedido no contestaba
+    sdk._cargar_plugins = lambda *a, **k: None
     _parchar_operaciones_al_importar()
+
+
+def _temporales_que_el_plugin_pueda_usar():
+    """B-1333: en Windows `tempfile` crea sus carpetas con modo 0o700, que desde Python 3.12.4 es una lista de permisos
+    para el dueño, SYSTEM y administradores: el AppContainer queda afuera y `mkdtemp` reintenta sin fin. Sin ese modo,
+    la carpeta hereda los permisos de la carpeta del plugin (la persona y su perfil), igual que el resto."""
+    crear = os.mkdir
+    os.mkdir = lambda ruta, mode=0o777, **k: crear(ruta, 0o777 if mode == 0o700 else mode, **k)
 
 
 def _parchar_operaciones_al_importar():
@@ -411,10 +422,15 @@ def principal(argv):
     _vigilar_padre(_pid_de_omnicad(argv))
     ruta, nombre = argv[0], argv[1]
     entrada, salida = os.fdopen(os.dup(0), "rb"), os.fdopen(os.dup(1), "wb")
-    nulo = os.open(os.devnull, os.O_RDWR)
-    os.dup2(nulo, 0)
-    os.dup2(nulo, 1)                              # lo que el plugin imprime no puede mezclarse con el canal
-    sys.stdin, sys.stdout = open(os.devnull), sys.stderr
+    # B-1333: sin `os.devnull`: en Windows el AppContainer puede no dejar abrir NUL (lo decide el permiso del dispositivo)
+    vacia, punta = os.pipe()                      # la entrada del plugin: una tubería ya cerrada da fin de archivo
+    os.close(punta)
+    os.dup2(vacia, 0)
+    os.close(vacia)
+    os.dup2(2, 1)                                 # lo que el plugin imprime no puede mezclarse con el canal
+    sys.stdin, sys.stdout = open(0, closefd=False), sys.stderr
+    if sys.platform == "win32":
+        _temporales_que_el_plugin_pueda_usar()
     ORILLA = _Orilla(entrada, salida)
     ORILLA.atender = _atender
     logging.getLogger().addHandler(_RegistroAlAnfitrion())

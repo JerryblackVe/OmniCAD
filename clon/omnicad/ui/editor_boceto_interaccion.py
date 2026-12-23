@@ -2,6 +2,8 @@
 
 
 import contextlib
+import time
+from functools import partial
 
 import numpy as np
 from PySide6.QtGui import QBrush
@@ -28,6 +30,7 @@ from .editor_boceto_comun import (
     QPointF,
     QPolygonF,
     QRectF,
+    QTimer,
     QToolTip,
     Qt,
     RESTRICCIONES_HERRAMIENTA,
@@ -54,6 +57,8 @@ from .editor_boceto_comun import (
 )
 from ..restricciones.solver import _grupos, _volver, foto
 from .visor3d import ZOOM_MUESCA
+
+TANDA_AL_SOLTAR_S = 0.03      # B-1530: cada tanda al soltar traba esto más una vuelta del solver (150 puntos: <100 ms)
 
 
 class LienzoInteraccionMixin:
@@ -84,6 +89,8 @@ class LienzoInteraccionMixin:
     def mousePressEvent(self, e):
         pos = e.position()
         self._modificadores_raton = e.modifiers()
+        if e.button() == Qt.LeftButton:
+            self._cortar_tandas()       # B-1530: lo que este clic agarre o dibuje, sobre la forma ya resuelta
         if self.objetos.arrastre is not None:
             self.objetos.cancelar()
             return
@@ -774,8 +781,33 @@ class LienzoInteraccionMixin:
             self.historial.pop()
         else:
             self.pila_rehacer.clear()
-            self.resolver()
+            if sigue := getattr(self.resultado, "hess_desfase", {}).pop("sigue", None):
+                # B-1530: el último evento cortó sin converger. El `resolver` de soltar va después de las tandas: antes
+                # puede rehacer los puntos de la copia (B-711)
+                self._soltando = [sigue, self.b.a_dict()]
+                self.update()
+                QTimer.singleShot(0, self, partial(self._tanda_al_soltar, self._soltando))
+            else:
+                self.resolver()
         self._arrastre = self._foto_arrastre = None
+
+    def _tanda_al_soltar(self, estado):
+        """B-1530: tras soltar, la forma termina de acomodarse de a tandas, sin trabar la ventana. La última vuelta del
+        temporizador resuelve como al soltar."""
+        if estado is not self._soltando:      # cortada, o de un arrastre anterior
+            return
+        sigue, quedo = estado
+        if sigue is None or self.b.a_dict() != quedo:      # terminó (o lo cambiaron sin resolver)
+            self._cortar_tandas()
+            return
+        try:
+            listo = sigue(time.perf_counter() + TANDA_AL_SOLTAR_S)
+        except Exception:                     # vía rápida: queda la última forma que cumple, sin aviso
+            listo = True
+        self._cache_cortes, self._indice_inf = {}, None
+        estado[:] = None if listo else sigue, self.b.a_dict()
+        self.update()
+        QTimer.singleShot(0, self, partial(self._tanda_al_soltar, estado))
 
     def mouseReleaseEvent(self, e):
         pos = e.position()

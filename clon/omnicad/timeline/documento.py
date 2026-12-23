@@ -774,7 +774,7 @@ class Documento:
         self._fijar_ocultos(nueva)
         anterior = self.operaciones[i]
         # SOLIDO-29: la receta vieja avisaba de algo que no aplicaba; si la edición pasa a las reglas de hoy, se dice
-        cambia = (anterior.p.get("version_solevacion") == 1 and nueva.p.get("version_solevacion") == 2
+        cambia = (anterior.p.get("version_solevacion") == 1 and nueva.p.get("version_solevacion") != 1
                   and NO_APLICADO in self.resultados[i].mensaje)
         if isinstance(anterior, OpBoceto) and isinstance(nueva, OpBoceto):      # H13: el editor ya lo hace; esto cubre la API
             valores = self.parametros.valores()

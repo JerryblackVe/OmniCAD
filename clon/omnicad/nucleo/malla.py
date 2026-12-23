@@ -2226,11 +2226,12 @@ def cortar_plano(m, punto, normal, *, tipo="recortar", rellenar=True, invertir=F
     return arriba, abajo
 
 
-def vaciar(m, espesor):
+def vaciar(m, espesor, *, exigir_hueco=True):
     """Vaciar [MESH-SHELL] (aproximado): cada vértice se desplaza hacia adentro `espesor` mm (el desfase que
     mejor respeta los planos de sus caras, así las paredes planas quedan exactas), esa copia se invierte
     y se suma como cáscara interior (grupos nuevos). No resuelve autointersecciones: avisa con
-    AvisoMalla si la cáscara interior se pliega o se acerca a la exterior, y falla si no puede quedar hueco."""
+    AvisoMalla si la cáscara interior se pliega o se acerca a la exterior, y falla si no puede quedar hueco
+    (`exigir_hueco=False`, los pasos guardados antes de B-802: avisa y hace la malla como entonces, B-2008)."""
     if espesor <= 0:
         raise geo.ErrorGeometria("El espesor tiene que ser positivo.")
     if not m.es_cerrada():
@@ -2242,7 +2243,10 @@ def vaciar(m, espesor):
     ejes = np.vstack([np.eye(3), np.linalg.eigh(np.cov(puntos.T))[1].T])
     ancho = float(np.ptp(puntos @ ejes.T, axis=0).min())
     if 2 * espesor >= ancho * (1 - 1e-9):
-        raise geo.ErrorGeometria(f"Sin hueco: usá menos de {ancho / 2:.4g} mm.")
+        mensaje = f"Sin hueco: usá menos de {ancho / 2:.4g} mm."
+        if exigir_hueco:
+            raise geo.ErrorGeometria(mensaje)
+        warnings.warn(mensaje, AvisoMalla, stacklevel=2)
     nf = m.normales_caras(False)
     nu = nf / np.maximum(np.linalg.norm(nf, axis=1), 1e-300)[:, None]
     # Pesos = ángulo de cada cara en el vértice (no depende de cómo esté teselada cada cara).

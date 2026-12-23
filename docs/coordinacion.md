@@ -9,7 +9,7 @@ Procedimientos completos que antes vivían en `CLAUDE.md` (movidos el 2026-11-13
 - Aislamiento de plugins (B-1262): el servidor tiene el perfil `/etc/apparmor.d/omnicad-unshare`, que da `userns` solo a `/usr/bin/unshare`. Revertir: `sudo apparmor_parser -R` de ese archivo y borrarlo.
 - Traer a la PC (remoto `oracle`, el servidor no tiene claves de GitHub): `git fetch oracle` y `git merge oracle/item/<ID>`.
 - `~/suite.sh` (solo en el servidor, sin versionar) corre ruff, suite y humo juntos y deja todo en `~/suite/`.
-- El servidor tiene 6 núcleos (12 hilos): lo que limita es la CPU, no la memoria. Matar procesos solo por PID.
+- El servidor tiene 6 núcleos (12 hilos): lo que limita es la CPU, no la memoria. `turno.py` pone el tope de corridas a la vez (un lugar cada 3 hilos), pida lo que pida la variable. `OMNICAD_HILOS` (opcional, a mano) limita los hilos de OpenCascade; no va por defecto: con 3 hilos cambiaban resultados (un empalme que debe fallar salía bien) y engrosar tardaba 40 % más (tanda 22).
 - Estado de la PC y del servidor, sin gastar tokens: `scripts/estado.py` (en la PC). Lo corre el chat maestro al empezar el día y al cerrar cada tanda; el cupo semanal lo mira con `get_usage` en ese momento.
 
 ## Tandas de integración (una verificación por rama)
@@ -30,6 +30,17 @@ Procedimientos completos que antes vivían en `CLAUDE.md` (movidos el 2026-11-13
 > **Historia: hasta 2026-11-23 existió una VPS** (`omnicad-vps`, Google Cloud, Ubuntu 24.04, 8 núcleos, 32 GB; ahí vivía `main` y corría `scripts/vigia_opencode.sh` en la crontab de la VPS, cada 20 min). Desde 2026-11-27 vuelve como banco de pruebas: ver «VPS» abajo.
 - `main` vive en GitHub (remoto `origin`); la copia de trabajo es la PC de Gerardo (Windows, `D:\PROGRAMA`), con el Python
   del venv: `clon/.venv/Scripts/python.exe`. La app, las mediciones en ms y lo propio de Windows corren directo en la PC.
+
+## Windows de prueba dentro del servidor de Oracle (Gerardo, 2026-12-23)
+Windows 11 IoT LTSC de evaluación (90 días) en QEMU/KVM, en dos VM del servidor: `~/winvm` para la suite y `~/winvm-mouse` para ventana y mouse. Muere con la prueba de Oracle.
+- En el servidor, con `scripts/winvm/winvm.sh`: `arrancar`, `apagar`, `estado`, `foto`, `codigo <rev>` (copia ese commit a `C:\omnicad`), `preparar` (Python, OpenGL y venv; repetible) y `ssh <comando>`.
+- **Qué se prueba ahí (Gerardo, 2026-12-23):** todo lo de ventana, mouse y teclado de Windows, **sin pedirle OK** (no es su mouse). En la PC quedan solo: medir ms, juzgar el aspecto, Fusion, las piezas reales y el instalador. `ventana <cmd>` corre en el escritorio de esa máquina; `suite [rev]` corre ahí la humo y la suite completa y deja `~/winvm/ultima.txt` (termina en «FIN»).
+- Sirve para pytest en Windows y pruebas de ventana con su propio mouse. **No sirve para medir velocidad ni juzgar el aspecto**: no tiene placa de video (OpenGL por procesador, Mesa). Eso sigue en la PC.
+- **Una corrida por vez** en cada VM y apagarla al terminar: cada una usa 4 hilos y 10 GB del servidor compartido.
+- El escritorio de `~/winvm` no se toca mientras corre `suite`. Para la segunda VM, el mismo script con `WINVM_DIR=~/winvm-mouse WINVM_SSH=2223 WINVM_VNC=2`.
+- `scripts/winvm/vm_mouse.py` (mouse, teclado y foto por VNC en 127.0.0.1; `--puerto` 5902 por defecto). La suite corre
+  las 6 partes de `ci_tests.py`, 3 a la vez, y repite de a una las que fallen antes de darlas por rojas.
+- El módulo de Rust es el `.pyd` de la PC (`~/winvm/rs.pyd` y `rs.arbol`); `codigo` avisa si quedó viejo.
 
 ## Pruebas pesadas en GitHub Actions (reemplazan a la VPS)
 - Lanzar: `git push origin HEAD:refs/heads/pruebas/<nombre>` (gitleaks y ruff antes: el repo es público). Leer: `gh run list --workflow pruebas.yml`, `gh run view <id>` y `gh run view <id> --log-failed` (`.github/workflows/pruebas.yml`). El botón manual y `gh workflow run` solo andan cuando ese archivo está en `main`.

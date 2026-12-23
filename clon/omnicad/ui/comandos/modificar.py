@@ -24,6 +24,8 @@ from .aspecto import Aspecto  # noqa: F401  (el comando vive en aspecto.py; se s
 from .comunes import OPCIONES_OPERACION, evaluar_o_cero
 from .crear import EJE_GIRO, _campo_holgura, _holgura_3d, _holgura_paso
 
+# B-1197: un clic en una cara o arista toma su punto con sentido más cercano («punto_cara»), no la cara entera
+PUNTO_MOVER = {"vertice", "punto", "cara", "arista", "forzado", "punto_cara"}
 TIPOS_DESPLAZAMIENTO = {"libre": ("Desplazamiento libre", "mov_libre"), "traslacion": ("Trasladar", "mov_trasladar"),
                         "rotacion": ("Rotar", "mov_rotar"), "punto_a_punto": ("De punto a punto", "mov_punto_punto"),
                         "punto_a_posicion": ("De punto a posición", "mov_punto_posicion")}
@@ -1089,9 +1091,8 @@ class MoverCopiar(Comando):
             Expresion("rz", "Ángulo Z", "0 deg", ANGULO, visible_si=t("libre"), grupo="Rotación", avanzado=True),
             Seleccion("eje", "Eje", EJE_GIRO, visible_si=t("rotacion")),
             Expresion("angulo", "Ángulo", "90 deg", ANGULO, visible_si=t("rotacion"), avanzado=True),
-            Seleccion("origen", "Origen", {"vertice", "punto", "cara", "arista"},
-                      visible_si=t("punto_a_punto", "punto_a_posicion")),
-            Seleccion("destino", "Destino", {"vertice", "punto", "cara", "arista"}, visible_si=t("punto_a_punto")),
+            Seleccion("origen", "Origen", PUNTO_MOVER, visible_si=t("punto_a_punto", "punto_a_posicion")),
+            Seleccion("destino", "Destino", PUNTO_MOVER, visible_si=t("punto_a_punto")),
             Expresion("x", "Posición X", "0 mm", visible_si=t("punto_a_posicion"), grupo="Posición", avanzado=True),
             Expresion("y", "Posición Y", "0 mm", visible_si=t("punto_a_posicion"), grupo="Posición", avanzado=True),
             Expresion("z", "Posición Z", "0 mm", visible_si=t("punto_a_posicion"), grupo="Posición", avanzado=True),

@@ -175,13 +175,13 @@ def test_cambiar_la_cota_de_la_spline_larga_sigue_exacto_y_rapido():
     madre = b.agregar_spline([(i * 30, 15 * (-1) ** i) for i in range(12)])
     copia, = b.desfase(madre, 3)
     cota = next(k for k, c in b.cotas.items() if c.tipo == "desfase")
-    ts = next(r for r in b.restricciones.values() if r.tipo == "desfase").datos["parametros"]
+    rest = next(r for r in b.restricciones.values() if r.tipo == "desfase")     # B-2081: `parametros` es otro al rehacer
 
     def exacto(d):
         prim = b.primitivas(madre)[0]
         for p in b.curvas[copia].pts:
             t, dist, _q = mas_cercano(prim, b.coords(p))
-            assert abs(dist - d) < 1e-6 and abs(t - ts[str(p)]) < 1e-6
+            assert abs(dist - d) < 1e-6 and abs(t - rest.datos["parametros"][str(p)]) < 1e-6
     t = time.perf_counter()
     for d in (4.0, 5.0):
         assert resolver(b, {cota: d}).ok
@@ -261,7 +261,7 @@ def test_cambiar_la_cota_rehace_la_copia_dentro_de_la_tolerancia():
     madre = b.agregar_spline([(i * 30, 15 * (-1) ** i) for i in range(12)])
     copia, = b.desfase(madre, 3)
     cota = next(k for k, c in b.cotas.items() if c.tipo == "desfase")
-    ts = next(r for r in b.restricciones.values() if r.tipo == "desfase").datos["parametros"]
+    rest = next(r for r in b.restricciones.values() if r.tipo == "desfase")     # B-2081: `parametros` es otro al rehacer
     viejos = list(b.curvas[copia].pts)
 
     def densos(cid, n):
@@ -272,7 +272,8 @@ def test_cambiar_la_cota_rehace_la_copia_dentro_de_la_tolerancia():
         assert resolver(b, {cota: d}).ok
         assert np.abs(cKDTree(densos(madre, 200000)).query(densos(copia, 3000))[0] - d).max() < 0.01
         pts = b.curvas[copia].pts
-        assert (pts[0], pts[-1]) == (viejos[0], viejos[-1]) and set(ts) == {str(p) for p in pts}
+        assert (pts[0], pts[-1]) == (viejos[0], viejos[-1]) and set(rest.datos["parametros"]) == {str(p) for p in pts}
+        ts = rest.datos["parametros"]
         assert [ts[str(p)] for p in pts] == sorted(ts.values()) and set(pts) <= set(b.puntos)
     assert len(b.puntos) == len(b.curvas[madre].pts) + len(pts)    # los que sobraban se borraron
     medio = pts[len(pts) // 2]

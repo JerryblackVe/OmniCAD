@@ -255,7 +255,7 @@ class OpSupSolevacion(_OpSuperficie):
     TIPO, ETIQUETA, ICONO = "sup_solevacion", "Solevación de superficie", "⌓"
     PARAMS = {"secciones": [], "cerrada": False, "reglada": False, "carriles": [], "linea_central": [],
               "condicion_inicio": None, "condicion_fin": None, "condiciones_medias": {}, "fusionar_tangentes": False,
-              "cadena": False, "condicion_exacta": False, "version_angulo": 2, "version_tope": 2, "version_solevacion": 2,
+              "cadena": False, "condicion_exacta": False, "version_angulo": 2, "version_tope": 2, "version_solevacion": 3,
               "operacion": "nuevo"}
     OPCIONES = {"operacion": {"nuevo": "Cuerpo nuevo", "componente_nuevo": "Componente nuevo"}}
     REFS = ("secciones", "carriles", "linea_central")
@@ -304,10 +304,11 @@ class OpSupSolevacion(_OpSuperficie):
             if not any(a.IsSame(x) for otro in rieles for x in otro for a in riel):     # otro tramo de una cadena ya elegida
                 rieles.append(riel)
         central = _curvas(p["linea_central"], estado, "la línea central")[1] if p["linea_central"] else None
-        avisos = [] if _version_de(p, "version_solevacion") == 1 else None
+        version = _version_de(p, "version_solevacion", 3)
+        avisos, notas = [] if version == 1 else None, []
         try:
             forma = _sf().solevar_superficie(
-                secciones, avisos=avisos, cerrada=p["cerrada"], reglada=p["reglada"], rieles=rieles, linea_central=central,
+                secciones, avisos=avisos, version=version, notas=notas, cerrada=p["cerrada"], reglada=p["reglada"], rieles=rieles, linea_central=central,
                 condicion_inicio=self._condicion(p["condicion_inicio"], ents, 0, ctx, estado),
                 condicion_fin=self._condicion(p["condicion_fin"], ents, -1, ctx, estado),
                 condiciones_medias={int(k): self._condicion(c, ents, int(k), ctx, estado)
@@ -315,7 +316,7 @@ class OpSupSolevacion(_OpSuperficie):
                 fusionar_tangentes=p["fusionar_tangentes"], condicion_exacta=p["condicion_exacta"])
         except geo.ErrorGeometria as e:
             raise con_nombre_de_perfil(e, p["secciones"], estado) from None
-        for texto in avisos or ():
+        for texto in [*(avisos or ()), *notas]:
             ctx.aviso(texto)
         _exigir_sin_autointersecciones(ctx, forma, "La lámina", "reordená los perfiles.", superficie=True)
         self._nuevo(estado, ctx, forma)

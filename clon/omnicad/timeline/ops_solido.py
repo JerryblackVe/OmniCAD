@@ -284,7 +284,7 @@ class OpSolevacion(_OpCrear):
     PARAMS = {"secciones": [], "carriles": [], "linea_central": [], "cerrada": False, "reglada": False,
               "operacion": "nuevo", "objetivos": [], "condicion_inicio": None, "condicion_fin": None,
               "fusionar_tangentes": False, "condiciones_medias": {}, "cadena": False, "version_angulo": 2,
-              "condicion_exacta": False, "version_tope": 2, "version_solevacion": 2}      # H-91: las recetas viejas siguen con secciones auxiliares
+              "condicion_exacta": False, "version_tope": 2, "version_solevacion": 4}      # H-91: las recetas viejas siguen con secciones auxiliares
     OPCIONES = {"operacion": {**OPERACIONES_CUERPO, "componente_nuevo": "Componente nuevo"}}
     REFS = ("secciones", "carriles", "linea_central")
     # P-147d: el ángulo de despegue, desde la normal
@@ -331,9 +331,10 @@ class OpSolevacion(_OpCrear):
             if not any(a.IsSame(x) for otro in carriles for x in otro for a in riel):    # otro tramo de una cadena ya elegida
                 carriles.append(riel)
         central = _aristas(self.p["linea_central"], estado)[1] if self.p["linea_central"] else None
-        avisos = [] if _version_de(self.p, "version_solevacion") == 1 else None    # None: lo que no se puede, es error
+        version = _version_de(self.p, "version_solevacion", 4)
+        avisos, notas = [] if version == 1 else None, []       # avisos None: lo que no se puede, es error
         try:
-            forma = _sc().solevar(secciones, avisos=avisos, carriles=[c[0] if len(c) == 1 else c for c in carriles], linea_central=central,
+            forma = _sc().solevar(secciones, avisos=avisos, version=version, notas=notas, carriles=[c[0] if len(c) == 1 else c for c in carriles], linea_central=central,
                                   cerrada=self.p["cerrada"], reglada=self.p["reglada"],
                                   condicion_inicio=self._condicion("condicion_inicio", ctx, estado),
                                   condicion_fin=self._condicion("condicion_fin", ctx, estado),
@@ -343,7 +344,7 @@ class OpSolevacion(_OpCrear):
                                   condicion_exacta=bool(self.p.get("condicion_exacta")))
         except geo.ErrorGeometria as e:
             raise con_nombre_de_perfil(e, self.p["secciones"], estado) from None
-        for texto in avisos or ():
+        for texto in [*(avisos or ()), *notas]:
             ctx.aviso(texto)
         if geo.sin_volumen(forma):
             raise ErrorOperacion("La solevación no encierra volumen.")

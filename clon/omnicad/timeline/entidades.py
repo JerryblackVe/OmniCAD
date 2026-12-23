@@ -17,7 +17,8 @@ Tipos de referencia (dicts serializables):
   - {"tipo": "forzado", "modo": ..., "base": referencia, ...}           punto de forzado sobre una cara, arista o plano:
         centro_cara, tangencial ("indice"), lugar_cara ("uv": fracción del rango de la cara), centro_arista,
         en_arista ("fraccion" del largo), lugar_plano ("uv": coordenadas del plano) o en_eje ("distancia" en mm
-        desde el punto del eje), o centro_circulo (el centro de una arista circular, también de un arco)
+        desde el punto del eje), o centro_circulo (el centro de una arista circular, también de un arco); centro_hueco (lo que encierra el
+        hueco que bordea la arista)
 `resolver` devuelve una `Entidad` con lo que cada operación necesita (forma OCC, plano, eje o
 punto) y `dependencias` dice de qué pasos del timeline depende la referencia.
 """
@@ -109,7 +110,7 @@ def _problema_forzado(ref):
     elif modo == "tangencial":
         if not isinstance(ref.get("indice"), int):
             return "el modo «tangencial» necesita «indice»: un entero"
-    elif modo not in ("centro_cara", "centro_arista", "centro_circulo"):
+    elif modo not in ("centro_cara", "centro_arista", "centro_circulo", "centro_hueco"):
         return f"modo de punto de forzado desconocido: «{modo}»"
     return None
 
@@ -415,6 +416,12 @@ def _punto_forzado(ref, estado):
         return puntos[ref["indice"]]
     if modo == "centro_arista":
         return cs.centro_arista(base.forma)
+    if modo == "centro_hueco":
+        cuerpo = estado.cuerpos.get(base.cuerpo)
+        centro = None if cuerpo is None else cs.centro_hueco(cuerpo.forma, base.forma)
+        if centro is None:
+            raise ErrorReferencia("El centro del hueco se perdió: esa arista ya no bordea un hueco.")
+        return centro
     if modo == "centro_circulo":                 # B-1056: el centro de un arco (empalme, ranura), no su medio
         return cs.punto_centro(base.forma)
     return cs.punto_en_ruta(base.forma, ref["fraccion"])
