@@ -154,6 +154,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
 
 ### Cambiado
+- **Bocetos:** al soltar el arrastre de una curva con desfase, la forma termina de acomodarse sola, sin trabar la ventana (150 puntos: antes quedaba hasta 0,6 mm corrida).
 - **Bocetos muy cargados:** al terminar el boceto la ventana responde enseguida (de 2,2–4 a 0,2 s con 1350 splines, Windows).
 - **Boceto 3D:** las herramientas que ahí no existen se ven en gris con su motivo.
 - **Unir en piezas reabiertas:** con el proyecto ya abierto antes, una pieza con mucho texto queda lista en 6,9 s en vez de 12,2 al Unir, y la ventana no se traba (Windows).
@@ -204,10 +205,11 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Resultados iguales en cualquier PC:** con la PC cargada, Vaciado, Engrosar y Empalme ya no fallan ni cambian; si algo se corta por tiempo o memoria, se dice.
 - **Plugins (Windows):** ya no se detienen con «no respondió en 30 s» al lanzar un trabajo, dar un error o usar archivos temporales, y cargan también donde antes no abrían.
 - **Solevación Tangente o Suave entre círculos:** la pieza sale limpia al unir y se puede vaciar.
 - **Solevación angostada:** ahora avisa cuando la pared queda muy angosta entre perfiles.
-- **Vaciado:** ya no dice que salió bien cuando la pieza queda maciza o mala (avisa y la deja como estaba), y un vaciado de malla guardado antes sin hueco vuelve a abrir con aviso.
+- **Vaciado:** ya no dice que salió bien cuando la pieza queda maciza o mala (avisa y la deja como estaba), y un vaciado de malla guardado antes sin hueco vuelve a abrir con aviso. Tampoco deja la pieza partida en dos al vaciar sobre una Solevación «Suave» con peso alto.
 - **Mover/copiar de punto a punto:** tocar una cara o una arista toma un punto (vértice, medio, centro o centro de un hueco), que se ve marcado antes del clic.
 - **Boceto, números y figuras:** escribir un número con una figura a medias ya no la cancela, y una medida demasiado chica avisa «Muy chica» en vez de crear una figura de 0 mm.
 - **Boceto, cotas:** la medida de referencia del alto sirve para fijar el ancho del mismo rectángulo, y la cota de ángulo aparece junto a su línea. Lo que cierra un círculo con una medida de referencia avisa en el momento, no al terminar el boceto.
