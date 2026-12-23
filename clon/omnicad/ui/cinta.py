@@ -866,6 +866,7 @@ class Cinta(QWidget):
         titulos = [x for x in pagina.findChildren(QToolButton, "titulo_grupo") if x.property("titulo_completo")]
         self._apretar(pagina, grupos, titulos, False)
         for x in titulos:               # se mide con el nombre entero; el recorte (más abajo) se decide con el ancho final
+            x.setMaximumWidth(16777215)     # sin el tope del último intento (`con_nombres(cortos=True)`)
             x.setText(x.property("titulo_completo"))
 
         def ancho_pagina():
@@ -964,9 +965,13 @@ class Cinta(QWidget):
             self._titulos_enteros(pagina, titulos)
             return all(x.text() != "▾" for x in titulos)
 
-        def con_nombres():      # B-1416: primero cada grupo con su título; si así no entra ni compactado, como antes
-            for x in titulos:   # se mide siempre con el nombre entero, no con el «▾» de una pasada anterior
-                x.setText(x.property("titulo_completo"))
+        def con_nombres(cortos=False):  # B-1416: primero cada grupo con su título; si así no entra ni compactado, como antes
+            for x in titulos:   # se mide siempre con el nombre, no con el «▾» de una pasada anterior
+                completo = x.property("titulo_completo")
+                texto = CORTOS.get(completo, completo) if cortos else completo
+                x.setText(texto)
+                # Qt le suma ~13 px de aire al título: en el último intento el grupo mide lo que mide su nombre
+                x.setMaximumWidth(x.fontMetrics().horizontalAdvance(texto) + 4 if cortos else 16777215)
             con_piso = compactar(True)
             if not con_piso:
                 compactar(False)
@@ -976,9 +981,10 @@ class Cinta(QWidget):
         # no cambian); si ni así entran todos, queda como siempre. Con ventanas donde seguro no entran, ni se prueba.
         if not con_nombres() and sum(max(ancho_nombre(t) + 8, ANCHO_SOLO_ICONO + 4) + 2 for t in titulos) <= disponible:
             self._apretar(pagina, grupos, titulos, True)
-            if not con_nombres():
+            # B-1416: el nombre entero ensancha el grupo aunque después se lea la palabra corta: último intento con ellas
+            if not con_nombres() and not con_nombres(cortos=True):
                 self._apretar(pagina, grupos, titulos, False)
-                con_nombres()
+                con_nombres()           # también quita el tope de ancho
         for grupo in grupos:        # B-1201: un grupo que quedó en un solo botón lo usa para abrir su lista
             bs = grupo.findChildren(QToolButton, "boton_cinta")
             vis = [b for b in bs if not b.isHidden()]

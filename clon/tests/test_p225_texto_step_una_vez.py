@@ -2,6 +2,7 @@
 """P-225: el texto de un STEP importado (48 MB en el Extrusor) viaja una sola vez al trabajador: en los pedidos
 siguientes (precalentar, la primera previa, cada edición) va como referencia y el trabajador lo repone. Precalentar
 el documento que el trabajador ya armó no le arma la caché ni le deja la del documento anterior."""
+import json
 import re
 
 import pytest
@@ -14,15 +15,22 @@ from omnicad.nucleo import aislado
 TOPE = aislado.TOPE_PREVUELO_PARAMETROS
 
 
+def bytes_mandados(carpeta):
+    """Lo que pesa un pedido: args.json más los textos grandes que van aparte (VEL-8)."""
+    args = carpeta / "args.json"
+    aparte = len(json.loads(args.read_text(encoding="utf-8")).get("_textos", ()))
+    return args.stat().st_size + sum((carpeta / f"texto_{n}.txt").stat().st_size for n in range(aparte))
+
+
 @pytest.fixture
 def envios(monkeypatch):
-    """(tarea, bytes de args.json) de cada pedido al trabajador."""
+    """(tarea, bytes mandados: args.json y los textos que van aparte) de cada pedido al trabajador."""
     monkeypatch.setattr(aislado, "TRABAJADOR", True)
     hechos, original = [], aislado._Trabajador.enviar
 
     def enviar(self, tarea, datos):
         original(self, tarea, datos)
-        hechos.append((tarea, (self.carpeta / "args.json").stat().st_size))
+        hechos.append((tarea, bytes_mandados(self.carpeta)))
 
     monkeypatch.setattr(aislado._Trabajador, "enviar", enviar)
     aislado.cerrar_trabajador()

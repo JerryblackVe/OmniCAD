@@ -14,6 +14,7 @@ QMenu::right-arrow { width: 8px; height: 8px; }
 
 QToolButton { border: 1px solid transparent; border-radius: 6px; background: transparent; padding: 1px; }
 QLineEdit, QComboBox, QSpinBox { border-radius: 6px; }
+QDialogButtonBox { button-layout: 3; }
 QPushButton { border-radius: 6px; background: #303740; border: 1px solid #353e48; color: #e7ebf0; padding: 4px 12px; }
 QPushButton:hover { background: #3a4350; border-color: #46515d; }
 QPushButton:pressed { background: #173c34; }

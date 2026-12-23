@@ -3766,10 +3766,6 @@ class VentanaPrincipal(QMainWindow):
                 doc.diferir_avisos, avisar, doc._aviso_diferido = False, doc._aviso_diferido, False
                 if avisar and (pendiente is None or doc.estado_final is not antes):    # volvió a la foto: ya está a la vista
                     self._intentar(doc._notificar)
-            if hecho and self._mallas_aparte:
-                # B-1066: la previa del panel, aún a la vista, saca de la caché del visor (también al avisar) las mallas hechas
-                # aparte; sin esto Aceptar las rehacía en la ventana (solevación círculo→ranura: 310 ms de parada)
-                self.visor.precargar(self._mallas_aparte)
         resultado = {}
 
         def cortar(_segundos=0):

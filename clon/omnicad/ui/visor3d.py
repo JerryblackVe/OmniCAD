@@ -823,6 +823,7 @@ class Visor3D(QOpenGLWidget):
         self._hover = None                 # ("plano", ref) | ("cara", triángulos)
         self._limpiar_malla = False        # True tras cambiar la calidad: la próxima vez se tesela desde cero
         self._cache = {}                   # id(forma) → (forma, v, n, aristas, centro, radio, deflexión)
+        self._por_usar = {}                # las de `precargar` que todavía no se dibujaron
         self._previa_gruesa = set()        # claves que tienen que recuperar la malla fina al terminar el arrastre
         self._modelo_por_refinar = None
         self._t_refinar_previa = QTimer(self, singleShot=True, interval=120)
@@ -982,7 +983,9 @@ class Visor3D(QOpenGLWidget):
         self._lod_pendientes = {k: v for k, v in self._lod_pendientes.items() if k[0] in cache}
         self._lod_datos = (np.array([d[0] for d in lod], float).reshape(-1, 3), np.array([d[1] for d in lod], float),
                            np.array([d[2] for d in lod], float))
-        self._cache, self._mallas, self._formas = cache, nuevas, formas
+        # B-1045: un redibujado intermedio (la previa, con la tarjeta aún abierta) no tira lo precargado
+        self._por_usar = {k: d for k, d in self._por_usar.items() if k not in cache}
+        self._cache, self._mallas, self._formas = {**self._por_usar, **cache}, nuevas, formas
         vars(estado).pop("_mallas_hijo", None)      # B-337: se usan una vez; otro detalle (Preferencias) vuelve a mallar
         self._previa_gruesa.intersection_update(cache)
         if self._previa_gruesa:
@@ -1066,8 +1069,10 @@ class Visor3D(QOpenGLWidget):
             return None
 
     def precargar(self, datos):
-        """FL-3: suma a la caché las mallas que `datos_cuerpo` hizo en otro hilo ({id de la forma: datos})."""
+        """FL-3: suma a la caché las mallas que `datos_cuerpo` hizo en otro hilo ({id de la forma: datos}). Quedan hasta
+        que su cuerpo se dibuje, aunque antes se redibuje otro estado; la tanda siguiente las reemplaza."""
         self._cache.update(datos)
+        self._por_usar = dict(datos)
 
     def actualizar_prismas(self, estado, mallas):
         """Actualiza únicamente los arrays de la previa lineal; no reconstruye cuerpos ni bocetos."""
@@ -1127,6 +1132,7 @@ class Visor3D(QOpenGLWidget):
         """Tras cambiar la calidad del teselado ("Valor predefinido de gráficos")."""
         self._limpiar_malla = True
         self._cache, self._pick, self._lod, self._lod_pendientes = {}, {}, {}, {}
+        self._por_usar = {}
         self._lod_lote = None              # lo que traiga el cálculo en curso es del detalle viejo
 
     # ------------------------------------------------------------ mallas en la placa de video y detalle a la distancia

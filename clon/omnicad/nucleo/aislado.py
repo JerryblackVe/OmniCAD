@@ -704,6 +704,40 @@ def _prioridad_normal():
         k32.SetPriorityClass(k32.GetCurrentProcess(), subprocess.NORMAL_PRIORITY_CLASS)
 
 
+def _escribir_texto(ruta, texto):
+    with ruta.open("w", encoding="utf-8", errors="surrogatepass", newline="") as f:
+        for i in range(0, len(texto), TEXTO_GRANDE):     # por tramos: codificar 57 MB de una retiene el GIL
+            f.write(texto[i:i + TEXTO_GRANDE])
+
+
+def _leer_texto(ruta):
+    with ruta.open(encoding="utf-8", errors="surrogatepass", newline="") as f:
+        return f.read()
+
+
+def _escribir_args(carpeta, datos):
+    """`args.json` del pedido. Cada texto grande de la receta va en su archivo y se anota en `_textos`, fuera de la
+    receta (así lo que traiga un archivo ajeno no hace leer nada): como JSON, 57 MB retenían el GIL ~0,2 s y la ventana
+    se quedaba quieta (VEL-8)."""
+    receta = datos.get("receta")
+    textos = _textos_grandes(receta) if isinstance(receta, dict) else {}
+    if textos:
+        ops = list(receta["operaciones"])
+        for n, ((i, k), texto) in enumerate(textos.items()):
+            reintentar(_escribir_texto, carpeta / f"texto_{n}.txt", texto)
+            ops[i] = dict(ops[i], params=dict(ops[i]["params"], **{k: ""}))
+        datos = dict(datos, receta=dict(receta, operaciones=ops), _textos=list(textos))
+    reintentar((carpeta / "args.json").write_text, json.dumps(datos, default=_a_json), encoding="utf-8", newline="\n")
+
+
+def _leer_args(carpeta):
+    """En el hijo: el pedido de `_escribir_args`, con sus textos repuestos."""
+    args = json.loads(reintentar((carpeta / "args.json").read_text, encoding="utf-8"))
+    for n, (i, k) in enumerate(args.pop("_textos", ())):
+        args["receta"]["operaciones"][i]["params"][k] = reintentar(_leer_texto, carpeta / f"texto_{n}.txt")
+    return args
+
+
 def _trabajar(carpeta):
     """El bucle del trabajador: un pedido por línea de la entrada, hasta que el padre la cierra (también si muere).
     `args.json` trae el pedido; `listo` avisa que `salida.json` ya está completa."""
@@ -723,7 +757,7 @@ def _trabajar(carpeta):
         vigia = threading.Timer(PLAZO_PILA, faulthandler.dump_traceback, kwargs={"file": pila})
         vigia.daemon = True
         vigia.start()
-        args = json.loads(reintentar((carpeta / "args.json").read_text, encoding="utf-8"))
+        args = _leer_args(carpeta)
         tope = args.pop("_tope_mb")
         salida = _atender(linea.decode("ascii").strip(), args)
         if _memoria_mb() > tope:
@@ -757,7 +791,7 @@ def principal(argv):
         from ..timeline import calculo_aislado
         return calculo_aislado.ayudante_mallas(carpeta)
     next(pedidos_del_padre())     # B-397: vigila la tubería también durante una sola tarea
-    args = json.loads(reintentar((carpeta / "args.json").read_text, encoding="utf-8"))
+    args = _leer_args(carpeta)
     if tarea in _TAREAS_JSON:
         os.chdir(args.pop("_cwd"))     # las rutas relativas del documento (derivaciones) valen desde el padre
         _fijar_parametros_de_pasos(args)
@@ -953,8 +987,7 @@ class _Trabajador:
         if textos:
             datos = dict(datos, receta=_receta_liviana(receta, textos, self.textos))
         try:
-            reintentar((self.carpeta / "args.json").write_text, json.dumps(datos, default=_a_json), encoding="utf-8",
-                       newline="\n")
+            _escribir_args(self.carpeta, datos)
         except OSError as e:
             raise ArchivoTrabado() from e
         if textos is not None:          # como `_receta_completa` en el trabajador
@@ -1341,8 +1374,7 @@ class CalculoPendiente:
     def _arrancar_hijo(self):
         self.temporal = tempfile.TemporaryDirectory(prefix="omnicad_previa_", ignore_cleanup_errors=True)
         self.carpeta = Path(self.temporal.name)
-        reintentar((self.carpeta / "args.json").write_text, json.dumps(self.datos, default=_a_json), encoding="utf-8",
-                   newline="\n")
+        _escribir_args(self.carpeta, self.datos)
         self.errores = (self.carpeta / "errores.txt").open("wb")
         self.proceso = subprocess.Popen(_comando(self.tarea, self.carpeta), cwd=_RAIZ, bufsize=0,
                                         stdin=subprocess.PIPE, stdout=SALIDA_VIDA,
@@ -1494,7 +1526,7 @@ def _correr(tarea, tope, args, forma=None, esperar=None):
         try:
             if forma is not None:
                 intercambio.escribir_brep(forma, carpeta / "forma.brep")
-            reintentar((carpeta / "args.json").write_text, json.dumps(args, default=_a_json), encoding="utf-8", newline="\n")
+            _escribir_args(carpeta, args)
             hijo = _ejecutar(_comando(tarea, carpeta), tope, esperar)
         except subprocess.TimeoutExpired:         # run() ya mató al hijo
             raise TiempoAgotado(f"pasó de {tope:.3g} s y se cortó".replace(".", ",")) from None

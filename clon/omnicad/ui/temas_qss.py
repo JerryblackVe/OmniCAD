@@ -34,6 +34,7 @@ QMenu::right-arrow { width: 8px; height: 8px; }
 
 QToolButton { border: 1px solid transparent; border-radius: 6px; background: transparent; padding: 1px; }
 QLineEdit, QComboBox, QSpinBox { border-radius: 6px; }
+QDialogButtonBox { button-layout: 3; }
 QPushButton { border-radius: 6px; background: $entrada; border: 1px solid $borde; color: $texto; padding: 4px 12px; }
 QPushButton:hover { background: $hover; border-color: $hover_borde; }
 QPushButton:pressed { background: $seleccion; }

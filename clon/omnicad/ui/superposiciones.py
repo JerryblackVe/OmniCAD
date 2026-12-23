@@ -357,6 +357,8 @@ class ViewCube(QWidget):
             p.setPen(QColor(colores_boceto.hex(color)))
             lado = max(20, p.fontMetrics().height() + 2)
             caja = QRectF(b.x() + fuera[0] - lado / 2, b.y() + fuera[1] - lado / 2, lado, lado)
+            caja.moveLeft(min(max(caja.left(), 0.0), self.width() - lado))   # girada la vista, la punta del eje cae en el
+            caja.moveTop(min(max(caja.top(), 0.0), self.height() - lado))    # borde: la letra no se sale del recuadro
             casa = self._rect_casa()
             if caja.intersects(casa):          # la casita no tapa la letra (la «Y» en la vista Superior): se corre a su lado
                 caja.moveLeft(casa.right())
