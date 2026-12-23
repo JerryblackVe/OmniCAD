@@ -641,7 +641,7 @@ def _con_condiciones(exteriores, inicio, fin, medias=None, signo_fin=1.0):
 
 def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido=True, reglada=False,
             condicion_inicio=None, condicion_fin=None, fusionar_tangentes=False, condiciones_medias=None,
-            condicion_exacta=False):
+            condicion_exacta=False, avisos=None):
     """Solevado (Loft) de Fusion [SLD-LOFT-SOLID].
 
     `condicion_inicio` / `condicion_fin` (End Conditions de la primera y la última sección): {"tipo": "libre"},
@@ -651,7 +651,8 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
     con el carril y la línea central (H-91, como la superficie); no con cerrada ni reglada. Con `condicion_exacta`
     Dirección, Tangente y Suave de los extremos fijan la derivada de salida (`superficies._exacta_posible`); sin ella
     (recetas viejas) se aproximan con secciones auxiliares. `fusionar_tangentes` (Tangent Edges › Merge) une
-    las caras que quedan tangentes entre sí.
+    las caras que quedan tangentes entre sí. Con `avisos` (lista: solo recetas viejas), en vez de fallar o cambiar el
+    cuerpo de antes, no hace los agujeros que no se hacían, usa entera la línea central y anota el aviso.
 
     secciones: caras (los agujeros se hacen siempre, también con guías y punta; todos los perfiles necesitan la misma
     cantidad), alambres/aristas, o un punto/vértice como primera o última sección. `cerrada` une la última sección con la primera. Con
@@ -675,6 +676,9 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
     exteriores = [(s[0], s[1]) for s in secs]
     cantidades = {len(s[2]) for s in secs if s[0] == "alambre"}
     huecos = solido and any(cantidades)
+    if huecos and avisos is not None and (carriles or linea_central is not None or len(cantidades) > 1):
+        avisos.append("Los agujeros de los perfiles no se hicieron: el paso es de una versión anterior.")
+        huecos = False              # antes solo se hacían sin guías y con la misma cantidad en todos
     if huecos and len(cantidades) > 1:
         raise geo.ErrorGeometria("Solevado: distinta cantidad de agujeros.")
     if not (carriles or linea_central is not None or cerrada):
@@ -699,7 +703,16 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
             raise geo.ErrorGeometria("Punto tangente: sin línea central.")  # las secciones de la cúpula se cruzarían
         if condiciones:
             exteriores = sfc._con_condiciones(exteriores, condicion_inicio, condicion_fin, condiciones_medias)
-        espina = _linea_hasta_los_perfiles(_alambre(linea_central), [(s[0], s[1]) for s in secs])
+        espina = _alambre(linea_central)
+        try:
+            recortada = _linea_hasta_los_perfiles(espina, [(s[0], s[1]) for s in secs])
+        except geo.ErrorGeometria:
+            if avisos is None:
+                raise
+            avisos.append("La línea central no llega a los perfiles (paso de una versión anterior): se usó como antes.")
+        else:
+            if avisos is None:      # una receta vieja la usa entera
+                espina = recortada
         forma = _por_linea_central(espina, exteriores, solido)
     else:
         forma = (sfc._solevar_coaxial(exteriores, condicion_inicio, condicion_fin, condiciones_medias, solido)

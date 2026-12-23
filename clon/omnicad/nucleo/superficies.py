@@ -1506,7 +1506,8 @@ def _exacta_posible(secs, condiciones):
 
 
 def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), linea_central=None, condicion_inicio=None,
-                       condicion_fin=None, condiciones_medias=None, fusionar_tangentes=False, condicion_exacta=False):
+                       condicion_fin=None, condiciones_medias=None, fusionar_tangentes=False, condicion_exacta=False,
+                       avisos=None):
     """Solevado (loft) de superficie entre secciones [SFC-LOFT, SFC-REF-LOFT-DLG].
 
     Cada sección es una curva/alambre o un punto (numpy (3,), gp_Pnt o vértice) — los puntos solo
@@ -1577,7 +1578,8 @@ def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), li
     elif linea_central is not None:
         from . import solidos_crear as sc
         secs = _con_condiciones(secs, condicion_inicio, condicion_fin, condiciones_medias) if condiciones else secs
-        forma = sc.solevar([x[1] for x in secs], linea_central=_alambre_unico(linea_central, "La línea central"), solido=False)
+        forma = sc.solevar([x[1] for x in secs], linea_central=_alambre_unico(linea_central, "La línea central"), solido=False,
+                           avisos=avisos)
     elif condiciones and (cupula := _cupula(secs, condicion_inicio, condicion_fin, False)) is not None:
         forma = cupula
     else:

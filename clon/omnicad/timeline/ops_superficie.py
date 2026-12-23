@@ -14,7 +14,7 @@ from .operaciones import (ANGULO, OPERACIONES_CUERPO, ErrorOperacion, Operacion,
                           _migrador, _resolver, _resolver_todas, _version_de, aplicar_resultado, en_componente_nuevo,
                           espesor_plastico, registrar_operacion)
 from .ops_modificar import OpEmpalme, empalme_de_reglas
-from .ops_solido import PESO_MAXIMO, OpBobina, _migrar_tope, OpTuberia, _en_cadena, angulo_sin_signo, _exigir_sin_autointersecciones, _migrar_angulo_despegue
+from .ops_solido import PESO_MAXIMO, OpBobina, _migrar_solevacion, OpTuberia, _en_cadena, angulo_sin_signo, _exigir_sin_autointersecciones, _migrar_angulo_despegue
 
 LADOS = {"un_lado": "Un lado", "dos_lados": "Dos lados", "simetrica": "Simétrica"}
 
@@ -255,12 +255,13 @@ class OpSupSolevacion(_OpSuperficie):
     TIPO, ETIQUETA, ICONO = "sup_solevacion", "Solevación de superficie", "⌓"
     PARAMS = {"secciones": [], "cerrada": False, "reglada": False, "carriles": [], "linea_central": [],
               "condicion_inicio": None, "condicion_fin": None, "condiciones_medias": {}, "fusionar_tangentes": False,
-              "cadena": False, "condicion_exacta": False, "version_angulo": 2, "version_tope": 2, "operacion": "nuevo"}
+              "cadena": False, "condicion_exacta": False, "version_angulo": 2, "version_tope": 2, "version_solevacion": 2,
+              "operacion": "nuevo"}
     OPCIONES = {"operacion": {"nuevo": "Cuerpo nuevo", "componente_nuevo": "Componente nuevo"}}
     REFS = ("secciones", "carriles", "linea_central")
     REVISA_AUTOINTERSECCIONES = True
-    # P-147d: el ángulo de despegue, desde la normal; B-1464: un diseño guardado sin `version_tope` sigue sin tope de peso
-    migrar_receta = staticmethod(lambda d: _migrar_tope(_migrar_angulo_despegue(d)))
+    # P-147d: el ángulo de despegue, desde la normal
+    migrar_receta = staticmethod(lambda d: _migrar_solevacion(_migrar_angulo_despegue(d)))
 
     def dependencias(self):
         caras = [c.get("cara") for c in (self.p["condicion_inicio"], self.p["condicion_fin"]) if c]
@@ -303,13 +304,16 @@ class OpSupSolevacion(_OpSuperficie):
             if not any(a.IsSame(x) for otro in rieles for x in otro for a in riel):     # otro tramo de una cadena ya elegida
                 rieles.append(riel)
         central = _curvas(p["linea_central"], estado, "la línea central")[1] if p["linea_central"] else None
+        avisos = [] if _version_de(p, "version_solevacion") == 1 else None
         forma = _sf().solevar_superficie(
-            secciones, cerrada=p["cerrada"], reglada=p["reglada"], rieles=rieles, linea_central=central,
+            secciones, avisos=avisos, cerrada=p["cerrada"], reglada=p["reglada"], rieles=rieles, linea_central=central,
             condicion_inicio=self._condicion(p["condicion_inicio"], ents, 0, ctx, estado),
             condicion_fin=self._condicion(p["condicion_fin"], ents, -1, ctx, estado),
             condiciones_medias={int(k): self._condicion(c, ents, int(k), ctx, estado)
                                 for k, c in p["condiciones_medias"].items()},
             fusionar_tangentes=p["fusionar_tangentes"], condicion_exacta=p["condicion_exacta"])
+        for texto in avisos or ():
+            ctx.aviso(texto)
         _exigir_sin_autointersecciones(ctx, forma, "La lámina", "reordená los perfiles.", superficie=True)
         self._nuevo(estado, ctx, forma)
 

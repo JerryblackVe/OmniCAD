@@ -21,7 +21,8 @@ from typing import Literal
 
 from .. import VERSION, sdk
 from ..timeline.documento import VERSION_RECETA, datos_plugins_de
-from ..timeline.operaciones import TIPOS_OPERACION, OpExtrusion, OpOperacionBase, operacion_desde_dict
+from ..timeline.operaciones import (TIPOS_OPERACION, VERSIONES_QUE_SE_RENUEVAN, OpExtrusion, OpOperacionBase,
+                                    operacion_desde_dict)
 from . import selectores as sl
 from .errores import ErrorAPI, desde_mensaje, error, cercanos
 from .registro import Imagen, _a_json, herramienta, llamar
@@ -578,6 +579,7 @@ def run_operation(sesion, type: str, params: dict | None = None, name: str | Non
         params = dict(params, cuerpos=OpOperacionBase.desde_cuerpos("_", [sesion.cuerpo(c) for c in cuerpos]).p["cuerpos"])
     params, traducidos = traducir_referencias(sesion, clase, params)
     sdk._permitir_archivos(clase.TIPO, params)     # P-424: la ruta la puso quien llama, no un archivo
+    params = {**{k: 2 for k in VERSIONES_QUE_SE_RENUEVAN if k in clase.PARAMS}, **params}   # nuevo: no es receta vieja
     doc = sesion.doc
     antes = set(doc.estado_final.cuerpos)
     op = operacion_desde_dict({"tipo": clase.TIPO, "id": doc.nuevo_id(), "nombre": name or None, "params": params})
