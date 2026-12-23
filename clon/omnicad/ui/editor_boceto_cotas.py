@@ -147,7 +147,7 @@ class LienzoCotasMixin:
             if self.entrada is not None:
                 return True                                # el valor no sirve: la caja sigue, en rojo
             self._clic_pick(pos)                           # y la otra abre su caja con el mismo valor (como Fusion)
-        elif escrito and herramienta == "espiral":
+        elif herramienta == "circulo_2t" and textos[0].strip() or escrito and herramienta == "espiral":   # H68: vacía, el mouse
             self.entrada.aceptado.emit([t.strip() for t in textos])
             return self.entrada is not None                # creada: el clic sigue y empieza la siguiente
         else:
@@ -196,6 +196,8 @@ class LienzoCotasMixin:
                 return self._aplicar_y_limpiar(lambda: self.b.agregar_circulo_tangente(lineas, self.cursor, r, None,
                                                                                        self.construccion))
             self._abrir_entrada(["R"], [primera], pos, aceptar, medidas=(0,), tecleado=True)
+            self.entrada.campos[0].deselect()
+            self.entrada.campos[0].end(False)    # se sigue escribiendo: la 2ª tecla pisaba la 1ª («-5» → «5»)
 
     def _reiniciar_vivo(self):
         if self._editando is not None:

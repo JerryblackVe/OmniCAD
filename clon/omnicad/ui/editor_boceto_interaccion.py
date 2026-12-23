@@ -131,8 +131,10 @@ class LienzoInteraccionMixin:
         if self.entrada is not None and e.button() == Qt.LeftButton:
             if self._editando is not None:          # clic con una caja a medio escribir: el valor queda fijo
                 texto = self.entrada.campos[0].text()
-                if not self._fin_edicion_viva(texto):
-                    self._cerrar_entrada()
+                if not self._fin_edicion_viva(texto):       # no sirve: no se crea nada y la caja sigue, en rojo
+                    self.entrada.campos[0].setFocus()
+                    self.entrada.campos[0].selectAll()
+                    return
             elif self._clic_con_caja(pos):
                 return
         zona = self._zona_en(pos) if e.button() == Qt.RightButton and not self.clics else None
