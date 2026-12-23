@@ -1,0 +1,916 @@
+{
+ "cases": [
+  {
+   "name": "clavija suelta",
+   "setup": [
+    {
+     "call": "create_box",
+     "args": {
+      "length": 120,
+      "width": 60,
+      "height": 40,
+      "anchor": "center",
+      "name": "Pieza"
+     }
+    }
+   ],
+   "tool": "split_and_connect",
+   "args": {
+    "cut": "YZ",
+    "piece": "Pieza",
+    "joint_type": "clavija_suelta",
+    "width": "10 mm",
+    "depth": "6 mm",
+    "clearance": "0.1 mm"
+   },
+   "expect": {
+    "volume": 287665.85,
+    "bbox": [
+     120,
+     60,
+     40
+    ],
+    "tolerance": 2e-05
+   }
+  },
+  {
+   "name": "clavija integral",
+   "setup": [
+    {
+     "call": "create_box",
+     "args": {
+      "length": 120,
+      "width": 60,
+      "height": 40,
+      "anchor": "center",
+      "name": "Pieza"
+     }
+    }
+   ],
+   "tool": "split_and_connect",
+   "args": {
+    "cut": "YZ",
+    "piece": "Pieza",
+    "joint_type": "clavija_integral",
+    "width": "10 mm",
+    "depth": "6 mm",
+    "clearance": "0.1 mm"
+   },
+   "expect": {
+    "volume": 287842.68,
+    "bbox": [
+     120,
+     60,
+     40
+    ],
+    "tolerance": 2e-05
+   }
+  },
+  {
+   "name": "llave de cola de milano",
+   "setup": [
+    {
+     "call": "create_box",
+     "args": {
+      "length": 120,
+      "width": 60,
+      "height": 40,
+      "anchor": "center",
+      "name": "Pieza"
+     }
+    }
+   ],
+   "tool": "split_and_connect",
+   "args": {
+    "cut": "YZ",
+    "piece": "Pieza",
+    "joint_type": "llave_suelta",
+    "width": "10 mm",
+    "depth": "6 mm",
+    "clearance": "0.1 mm"
+   },
+   "expect": {
+    "volume": 287751.41,
+    "bbox": [
+     120,
+     60,
+     40
+    ],
+    "tolerance": 2e-05
+   }
+  },
+  {
+   "name": "riel de cola de milano",
+   "setup": [
+    {
+     "call": "create_box",
+     "args": {
+      "length": 120,
+      "width": 60,
+      "height": 40,
+      "anchor": "center",
+      "name": "Pieza"
+     }
+    }
+   ],
+   "tool": "split_and_connect",
+   "args": {
+    "cut": "YZ",
+    "piece": "Pieza",
+    "joint_type": "riel",
+    "width": "10 mm",
+    "depth": "6 mm",
+    "clearance": "0.1 mm"
+   },
+   "expect": {
+    "volume": 287875.71,
+    "bbox": [
+     120,
+     60,
+     40
+    ],
+    "tolerance": 2e-05
+   }
+  },
+  {
+   "name": "el plano fuera de la pieza avisa",
+   "setup": [
+    {
+     "call": "create_box",
+     "args": {
+      "length": 120,
+      "width": 60,
+      "height": 40,
+      "anchor": "center",
+      "name": "Pieza"
+     }
+    }
+   ],
+   "tool": "split_and_connect",
+   "args": {
+    "cut": "YZ",
+    "piece": "Pieza",
+    "position": "500 mm"
+   },
+   "expect": {
+    "error_kind": "OPERATION_FAILED"
+   }
+  },
+  {
+   "name": "ancho cero",
+   "setup": [
+    {
+     "call": "create_box",
+     "args": {
+      "length": 120,
+      "width": 60,
+      "height": 40,
+      "anchor": "center",
+      "name": "Pieza"
+     }
+    }
+   ],
+   "tool": "split_and_connect",
+   "args": {
+    "cut": "YZ",
+    "piece": "Pieza",
+    "width": "0 mm"
+   },
+   "expect": {
+    "error_kind": "OPERATION_FAILED"
+   }
+  },
+  {
+   "name": "riel sin soportes (flancos a 30 grados)",
+   "tool": "check_joint_printability",
+   "args": {
+    "joint_type": "riel",
+    "width": 10,
+    "depth": 6,
+    "clearance": 0.1
+   },
+   "expect": {
+    "result": {
+     "prints_without_supports": true,
+     "worst_angle_deg": 30.0
+    }
+   }
+  },
+  {
+   "name": "llave sin soportes (flancos a 30 grados)",
+   "tool": "check_joint_printability",
+   "args": {
+    "joint_type": "llave_suelta",
+    "width": 10,
+    "depth": 6,
+    "clearance": 0.1
+   },
+   "expect": {
+    "result": {
+     "prints_without_supports": true,
+     "worst_angle_deg": 30.0
+    }
+   }
+  },
+  {
+   "name": "el paso del timeline, con la pieza por su id",
+   "setup": [
+    {
+     "call": "create_box",
+     "args": {
+      "length": 120,
+      "width": 60,
+      "height": 40,
+      "anchor": "center",
+      "name": "Pieza"
+     }
+    }
+   ],
+   "operation": "cortar_unir_v1",
+   "args": {
+    "corte": "YZ",
+    "pieza": "op1.c1",
+    "tipo": "riel",
+    "ancho": "10 mm",
+    "profundidad": "6 mm",
+    "holgura": "0.1 mm"
+   },
+   "expect": {
+    "volume": 287875.71,
+    "bbox": [
+     120,
+     60,
+     40
+    ],
+    "tolerance": 2e-05
+   }
+  },
+  {
+   "name": "imán: bolsillos del tamaño del imán",
+   "setup": [
+    {
+     "call": "create_box",
+     "args": {
+      "length": 120,
+      "width": 60,
+      "height": 40,
+      "anchor": "center",
+      "name": "Pieza"
+     }
+    }
+   ],
+   "tool": "split_and_connect",
+   "args": {
+    "cut": "YZ",
+    "piece": "Pieza",
+    "joint_type": "iman",
+    "width": "8 mm",
+    "depth": "3 mm",
+    "clearance": "0.1 mm"
+   },
+   "expect": {
+    "volume": 287345.15,
+    "tolerance": 2e-05,
+    "bbox": [
+     120,
+     60,
+     40
+    ]
+   }
+  },
+  {
+   "name": "llave en cruz",
+   "setup": [
+    {
+     "call": "create_box",
+     "args": {
+      "length": 120,
+      "width": 60,
+      "height": 40,
+      "anchor": "center",
+      "name": "Pieza"
+     }
+    }
+   ],
+   "tool": "split_and_connect",
+   "args": {
+    "cut": "YZ",
+    "piece": "Pieza",
+    "joint_type": "cruz",
+    "width": "10 mm",
+    "depth": "6 mm",
+    "clearance": "0.1 mm"
+   },
+   "expect": {
+    "volume": 287879.2,
+    "tolerance": 2e-05,
+    "bbox": [
+     120,
+     60,
+     40
+    ]
+   }
+  },
+  {
+   "name": "lengüeta y ranura",
+   "setup": [
+    {
+     "call": "create_box",
+     "args": {
+      "length": 120,
+      "width": 60,
+      "height": 40,
+      "anchor": "center",
+      "name": "Pieza"
+     }
+    }
+   ],
+   "tool": "split_and_connect",
+   "args": {
+    "cut": "YZ",
+    "piece": "Pieza",
+    "joint_type": "lengueta",
+    "width": "12 mm",
+    "depth": "6 mm",
+    "clearance": "0.1 mm",
+    "count": 1
+   },
+   "expect": {
+    "volume": 287920.61,
+    "tolerance": 2e-05,
+    "bbox": [
+     120,
+     60,
+     40
+    ]
+   }
+  },
+  {
+   "name": "bayoneta",
+   "setup": [
+    {
+     "call": "create_box",
+     "args": {
+      "length": 120,
+      "width": 60,
+      "height": 40,
+      "anchor": "center",
+      "name": "Pieza"
+     }
+    }
+   ],
+   "tool": "split_and_connect",
+   "args": {
+    "cut": "YZ",
+    "piece": "Pieza",
+    "joint_type": "bayoneta",
+    "width": "12 mm",
+    "depth": "8 mm",
+    "clearance": "0.1 mm"
+   },
+   "expect": {
+    "volume": 287782.25,
+    "tolerance": 2e-05,
+    "bbox": [
+     120,
+     60,
+     40
+    ]
+   }
+  },
+  {
+   "name": "encastre con dedos",
+   "setup": [
+    {
+     "call": "create_box",
+     "args": {
+      "length": 120,
+      "width": 60,
+      "height": 40,
+      "anchor": "center",
+      "name": "Pieza"
+     }
+    }
+   ],
+   "tool": "split_and_connect",
+   "args": {
+    "cut": "YZ",
+    "piece": "Pieza",
+    "joint_type": "encastre",
+    "width": "12 mm",
+    "depth": "6 mm",
+    "clearance": "0.1 mm"
+   },
+   "expect": {
+    "volume": 287550.4225,
+    "tolerance": 2e-05,
+    "bbox": [
+     120,
+     60,
+     40
+    ]
+   }
+  },
+  {
+   "name": "cuatro tarugos en fila a 12 mm",
+   "setup": [
+    {
+     "call": "create_box",
+     "args": {
+      "length": 120,
+      "width": 60,
+      "height": 40,
+      "anchor": "center",
+      "name": "Pieza"
+     }
+    }
+   ],
+   "tool": "split_and_connect",
+   "args": {
+    "cut": "YZ",
+    "piece": "Pieza",
+    "joint_type": "clavija_suelta",
+    "width": "6 mm",
+    "depth": "6 mm",
+    "clearance": "0.1 mm",
+    "count": 4,
+    "spacing": "12 mm"
+   },
+   "expect": {
+    "volume": 287702.73,
+    "tolerance": 2e-05,
+    "bbox": [
+     120,
+     60,
+     40
+    ]
+   }
+  },
+  {
+   "name": "seis imanes repartidos solos",
+   "setup": [
+    {
+     "call": "create_box",
+     "args": {
+      "length": 120,
+      "width": 60,
+      "height": 40,
+      "anchor": "center",
+      "name": "Pieza"
+     }
+    }
+   ],
+   "tool": "split_and_connect",
+   "args": {
+    "cut": "YZ",
+    "piece": "Pieza",
+    "joint_type": "iman",
+    "width": "8 mm",
+    "depth": "3 mm",
+    "clearance": "0.1 mm",
+    "count": 6
+   },
+   "expect": {
+    "volume": 286035.46,
+    "tolerance": 2e-05,
+    "bbox": [
+     120,
+     60,
+     40
+    ]
+   }
+  },
+  {
+   "name": "el saliente en la otra parte",
+   "setup": [
+    {
+     "call": "create_box",
+     "args": {
+      "length": 120,
+      "width": 60,
+      "height": 40,
+      "anchor": "center",
+      "name": "Pieza"
+     }
+    }
+   ],
+   "tool": "split_and_connect",
+   "args": {
+    "cut": "YZ",
+    "piece": "Pieza",
+    "joint_type": "clavija_integral",
+    "width": "8 mm",
+    "depth": "6 mm",
+    "clearance": "0.1 mm",
+    "swap": true
+   },
+   "expect": {
+    "volume": 287887.17,
+    "tolerance": 2e-05,
+    "bbox": [
+     120,
+     60,
+     40
+    ]
+   }
+  },
+  {
+   "name": "conector propio: un cuerpo cualquiera",
+   "setup": [
+    {
+     "call": "create_box",
+     "args": {
+      "length": 120,
+      "width": 60,
+      "height": 40,
+      "anchor": "center",
+      "name": "Pieza"
+     }
+    },
+    {
+     "call": "create_box",
+     "args": {
+      "length": 10,
+      "width": 10,
+      "height": 20,
+      "anchor": "center",
+      "name": "Mi conector",
+      "x": 200
+     }
+    }
+   ],
+   "tool": "split_and_connect",
+   "args": {
+    "cut": "YZ",
+    "piece": "Pieza",
+    "joint_type": "propio",
+    "width": "8 mm",
+    "depth": "6 mm",
+    "clearance": "0.1 mm",
+    "connector": "Mi conector"
+   },
+   "expect": {
+    "volume": 289895.34,
+    "tolerance": 2e-05
+   }
+  },
+  {
+   "name": "tres tarugos en puntos elegidos",
+   "setup": [
+    {
+     "call": "create_box",
+     "args": {
+      "length": 120,
+      "width": 60,
+      "height": 40,
+      "anchor": "center",
+      "name": "Pieza"
+     }
+    },
+    {
+     "call": "create_sketch",
+     "args": {
+      "plane": "YZ",
+      "name": "Lugares"
+     }
+    },
+    {
+     "call": "draw_point",
+     "args": {
+      "x": -12,
+      "y": 20,
+      "sketch": "Lugares"
+     }
+    },
+    {
+     "call": "draw_point",
+     "args": {
+      "x": -3,
+      "y": 20,
+      "sketch": "Lugares"
+     }
+    },
+    {
+     "call": "draw_point",
+     "args": {
+      "x": 14,
+      "y": 20,
+      "sketch": "Lugares"
+     }
+    }
+   ],
+   "tool": "split_and_connect",
+   "args": {
+    "cut": "YZ",
+    "piece": "Pieza",
+    "joint_type": "clavija_integral",
+    "width": "6 mm",
+    "depth": "6 mm",
+    "clearance": "0.1 mm",
+    "points": [
+     {
+      "tipo": "punto_boceto",
+      "boceto": "op2",
+      "punto": 1
+     },
+     {
+      "tipo": "punto_boceto",
+      "boceto": "op2",
+      "punto": 2
+     },
+     {
+      "tipo": "punto_boceto",
+      "boceto": "op2",
+      "punto": 3
+     }
+    ]
+   },
+   "expect": {
+    "volume": 287893.84,
+    "tolerance": 2e-05,
+    "bbox": [
+     120,
+     60,
+     40
+    ]
+   }
+  },
+  {
+   "name": "separación muy chica",
+   "setup": [
+    {
+     "call": "create_box",
+     "args": {
+      "length": 120,
+      "width": 60,
+      "height": 40,
+      "anchor": "center",
+      "name": "Pieza"
+     }
+    }
+   ],
+   "tool": "split_and_connect",
+   "args": {
+    "cut": "YZ",
+    "piece": "Pieza",
+    "joint_type": "clavija_integral",
+    "width": "6 mm",
+    "depth": "6 mm",
+    "count": 3,
+    "spacing": "3 mm"
+   },
+   "expect": {
+    "error_kind": "OPERATION_FAILED"
+   }
+  },
+  {
+   "name": "más de 12 conectores",
+   "setup": [
+    {
+     "call": "create_box",
+     "args": {
+      "length": 120,
+      "width": 60,
+      "height": 40,
+      "anchor": "center",
+      "name": "Pieza"
+     }
+    }
+   ],
+   "tool": "split_and_connect",
+   "args": {
+    "cut": "YZ",
+    "piece": "Pieza",
+    "joint_type": "clavija_integral",
+    "width": "6 mm",
+    "depth": "6 mm",
+    "count": 13
+   },
+   "expect": {
+    "error_kind": "OPERATION_FAILED"
+   }
+  },
+  {
+   "name": "tarugo sin soportes (chaflán bajo 45°)",
+   "tool": "check_joint_printability",
+   "args": {
+    "joint_type": "clavija_suelta",
+    "width": 10,
+    "depth": 6,
+    "clearance": 0.1
+   },
+   "expect": {
+    "result": {
+     "prints_without_supports": true,
+     "worst_angle_deg": 41.1
+    }
+   }
+  },
+  {
+   "name": "imán sin soportes",
+   "tool": "check_joint_printability",
+   "args": {
+    "joint_type": "iman",
+    "width": 8,
+    "depth": 3,
+    "clearance": 0.1
+   },
+   "expect": {
+    "result": {
+     "prints_without_supports": true,
+     "worst_angle_deg": 0.0
+    }
+   }
+  },
+  {
+   "name": "cruz sin soportes",
+   "tool": "check_joint_printability",
+   "args": {
+    "joint_type": "cruz",
+    "width": 10,
+    "depth": 6,
+    "clearance": 0.1
+   },
+   "expect": {
+    "result": {
+     "prints_without_supports": true,
+     "worst_angle_deg": 0.0
+    }
+   }
+  },
+  {
+   "name": "lengüeta sin soportes",
+   "tool": "check_joint_printability",
+   "args": {
+    "joint_type": "lengueta",
+    "width": 12,
+    "depth": 6,
+    "clearance": 0.1
+   },
+   "expect": {
+    "result": {
+     "prints_without_supports": true,
+     "worst_angle_deg": 0.0
+    }
+   }
+  },
+  {
+   "name": "cilindro con perno fijo",
+   "setup": [
+    {
+     "call": "create_cylinder",
+     "args": {
+      "height": 80,
+      "radius": 30,
+      "name": "Pieza"
+     }
+    }
+   ],
+   "tool": "split_and_connect",
+   "args": {
+    "cut": "XY",
+    "piece": "Pieza",
+    "position": "40 mm",
+    "joint_type": "clavija_integral",
+    "width": "10 mm",
+    "depth": "6 mm",
+    "clearance": "0.1 mm"
+   },
+   "expect": {
+    "volume": 226037.3523,
+    "tolerance": 2e-05
+   }
+  },
+  {
+   "name": "pieza en escalón: el perno queda sobre la columna",
+   "setup": [
+    {
+     "call": "create_box",
+     "args": {
+      "length": 40,
+      "width": 40,
+      "height": 50,
+      "name": "Pieza"
+     }
+    },
+    {
+     "call": "create_box",
+     "args": {
+      "length": 100,
+      "width": 100,
+      "height": 20,
+      "x": -30,
+      "y": -30,
+      "z": 50,
+      "operation": "join",
+      "target": "Pieza"
+     }
+    }
+   ],
+   "tool": "split_and_connect",
+   "args": {
+    "cut": "XY",
+    "piece": "Pieza",
+    "position": "50 mm",
+    "joint_type": "clavija_integral",
+    "width": "8 mm",
+    "depth": "6 mm",
+    "clearance": "0.1 mm"
+   },
+   "expect": {
+    "volume": 279887.1659,
+    "tolerance": 2e-05
+   }
+  },
+  {
+   "name": "unir dos piezas con perno fijo",
+   "setup": [
+    {
+     "call": "create_box",
+     "args": {
+      "length": 40,
+      "width": 40,
+      "height": 30,
+      "anchor": "corner",
+      "name": "Columna"
+     }
+    },
+    {
+     "call": "create_box",
+     "args": {
+      "length": 40,
+      "width": 40,
+      "height": 20,
+      "anchor": "corner",
+      "name": "Tapa",
+      "z": 30,
+      "operation": "new_body"
+     }
+    }
+   ],
+   "tool": "connect_bodies",
+   "args": {
+    "piece_a": "Columna",
+    "piece_b": "Tapa",
+    "joint_type": "clavija_integral",
+    "width": "8 mm",
+    "depth": "8 mm",
+    "clearance": "0.1 mm"
+   },
+   "expect": {
+    "volume": 79876.987,
+    "bbox": [
+     40,
+     40,
+     50
+    ],
+    "tolerance": 2e-05
+   }
+  },
+  {
+   "name": "el paso de unir dos piezas, con los cuerpos por su id",
+   "setup": [
+    {
+     "call": "create_box",
+     "args": {
+      "length": 40,
+      "width": 40,
+      "height": 30,
+      "anchor": "corner",
+      "name": "Columna"
+     }
+    },
+    {
+     "call": "create_box",
+     "args": {
+      "length": 40,
+      "width": 40,
+      "height": 20,
+      "anchor": "corner",
+      "name": "Tapa",
+      "z": 30,
+      "operation": "new_body"
+     }
+    }
+   ],
+   "operation": "unir_piezas_v1",
+   "args": {
+    "pieza_a": "op1.c1",
+    "pieza_b": "op2.c1",
+    "tipo": "clavija_integral",
+    "ancho": "8 mm",
+    "profundidad": "8 mm",
+    "holgura": "0.1 mm"
+   },
+   "expect": {
+    "volume": 79876.987,
+    "bbox": [
+     40,
+     40,
+     50
+    ],
+    "tolerance": 2e-05
+   }
+  }
+ ]
+}
