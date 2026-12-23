@@ -1,5 +1,6 @@
 ## Registro
-- **2026-12-23 · TANDA-21.** SOLIDO-29/30, B-2002/1996/1997, VENT-27, ORG-11 y REF-1. Cerradas B-1957, 1963, 1972, 1996, 1997, 2002; B-2022 Parcial. Altas B-2019, 2020, 2024 a 2033, P-588 a 592.
+- **2026-12-23 · SOLIDO-31 (B-2013).** Esquinas emparejadas sin la inclinación; red contra pieza retorcida. `test_solido31_linea_central_con_esquinas.py`.
+- **2026-12-23 · TANDA-21.** SOLIDO-29/30, B-2002/1996/1997, VENT-27, ORG-11 y REF-1. Cerradas B-1957, 1963, 1972, 1996, 1997, 2002, 2013; B-2022 Parcial. Altas B-2019, 2020, 2024 a 2033, P-588 a 592.
 - **2026-12-23 · REF-1 (B-2022, Parcial).** Referencias con «entorno» topológico: sonda 1404/1404; las viejas igual, con aviso tras editar. `test_ref1_referencias.py`, `test_vel28_referencias_viejas.py`.
 - **2026-12-23 · SOLIDO-29/30.** Solevación vieja: avisos y aviso al editar; línea central en S que abre el tubo da error. B-1957 y B-1963. `test_solido29_*`, `test_solido30_*`.
 - **2026-12-23 · Boceto (B-2002, 1996, 1997).** En Boceto 3D manda la cinta; referencia citada se rechaza en la caja; cotas con parámetro al día. `test_boceto_rep_pantalla.py` (`b2002_`, `b1996`, `b1997`).

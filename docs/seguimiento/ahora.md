@@ -15,13 +15,13 @@ Tanda 19 (`item/TANDA-19`): SOLIDO-21, 22, 24 a 26, VEL-16 a 23, VENT-16 a 21 y 
 
 Tanda 20 (`item/TANDA-20`): SOLIDO-27 y 28, VENT-22, 23, 25 y 26, B-1530B, B-1998, VEL-24, 25, 27 y 28. Falta ver en Windows: isocurvas (B-515), Navegador y panel de vectores al 150 %, tarjetas de Patrones, Alinear, Malla y Ensamblar plegadas, referencias del Agujero, textos de cotas con la vista alejada.
 
-Tanda 21 (`item/TANDA-21`): SOLIDO-29 y 30, B-1996, B-1997, B-2002, VENT-27, ORG-11 y REF-1. Falta ver en Windows: tarjeta de Solevación (reordenar y quitar perfiles; tema oscuro y 150 %), cinta angosta, Boceto 3D con la cinta y Esc, cotas con parámetro, y editar una cota con Empalme o Agujero detrás. `item/VEL-26` y `item/VEL-29` NO entran: la unión rápida no se sostiene.
+Tanda 21 (`item/TANDA-21`): SOLIDO-29 y 30, B-2013, B-1996, B-1997, B-2002, VENT-27, ORG-11 y REF-1. Falta ver en Windows: tarjeta de Solevación (reordenar y quitar perfiles; tema oscuro y 150 %), cinta angosta, Boceto 3D con la cinta y Esc, cotas con parámetro, y editar una cota con Empalme o Agujero detrás. `item/VEL-26` y `item/VEL-29` NO entran: la unión rápida no se sostiene.
 
 ## Sigue (en orden, por sesión)
 
 | Sesión | Ítems |
 |---|---|
-| Sólido | SOLIDO-31 (B-2013, B-2016, B-2015) → SOLIDO-32 (B-2006, B-2007, B-2008, B-2017, B-2018); B-2014 después de medir en Fusion |
+| Sólido | SOLIDO-31 (B-2016, B-2015) → SOLIDO-32 (B-2006, B-2007, B-2008, B-2017, B-2018); B-2014 después de medir en Fusion |
 | Velocidad | REF-2 (B-2022) → B-1028 |
 | Ventana | SUP-1 (B-1697) |
 | Boceto | B-2000 y B-2001 (esperan integrar) → B-2027 → B-2004, B-2028 y B-2010 → B-2024 y B-2025 si se confirman → P-589 → P-588 → B-2020 → B-2005 → B-2019 y B-2026 |
