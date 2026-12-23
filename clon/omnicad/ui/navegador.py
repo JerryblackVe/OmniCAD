@@ -354,7 +354,7 @@ class Navegador(QFrame):
         self.filas_plugins = None    # fn(lugar) → [(título, función)] del clic derecho de plugins (P-513)
         self.setObjectName("navegador")      # UX-TARJETAS: tarjeta flotante con esquinas redondeadas
         self.setAttribute(Qt.WA_StyledBackground, True)
-        self.setFixedWidth(300)
+        self.ajustar_ancho()
         cabecera = QFrame(objectName="cabecera_navegador")
         h = QHBoxLayout(cabecera)
         h.setContentsMargins(8, 1, 2, 1)
@@ -400,6 +400,10 @@ class Navegador(QFrame):
         self._expandidos = set(EXPANDIDOS_INICIALES)
         self._items = {}
         self._orden_seleccion = []
+
+    def ajustar_ancho(self):
+        """B-915: con la letra agrandada el navegador se ensancha, para no cortar «Configuración del documento»."""
+        self.setFixedWidth(max(300, round(250 * temas.tipografia()["tamano_pct"] / 100)))
 
     def _filtrar(self, texto):
         """PL11 (Plasticity: buscador en el Outliner): lo que no contiene el texto (ni tiene un hijo
