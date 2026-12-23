@@ -1250,3 +1250,40 @@ def test_b1668_la_spline_de_control_cerrada_vuelve_al_primer_punto(repite, pesos
     assert math.dist(evaluar_primitiva(prim, 0)[0], evaluar_primitiva(prim, 1)[0]) < 1e-9
     assert pesos is None or prim[5] == (1, 2, 1, 2, 1)
     assert len(perfiles.detectar(b.geometria(), geo.Plano("XY"))) == 1
+
+
+# ------------------------------------------------------------ B-1690: una cota de ángulo gira una línea, no las dos
+def _direccion(b, linea):
+    (x1, y1), (x2, y2) = (b.coords(p) for p in b.curvas[linea].puntos())
+    return math.degrees(math.atan2(y2 - y1, x2 - x1))
+
+
+@pytest.mark.parametrize("orden", [(0, 1), (1, 0)], ids=["vieja primero", "nueva primero"])
+@pytest.mark.parametrize("vieja, nueva, esquina", [
+    (((0, 0), (30, 0)), ((5, 10), (31, 25.3)), False),
+    (((0, 0), (30, 0)), ((0, 0), (26, 15.3)), True),
+    (((0, 0), (3, 0)), ((5, 10), (400, 250)), False),        # corta contra larga
+], ids=["sueltas", "en esquina", "corta y larga"])
+def test_b1690_la_cota_de_angulo_gira_solo_la_linea_nueva(vieja, nueva, esquina, orden):
+    b = Boceto()
+    a = b.agregar_linea(*vieja)
+    n = b.agregar_linea(b.curvas[a].puntos()[0] if esquina else nueva[0], nueva[1])
+    antes = [b.coords(p) for p in b.curvas[a].puntos()]
+    largo = math.dist(*(b.coords(p) for p in b.curvas[n].puntos()))
+    lineas = [(a, n)[i] for i in orden]
+    cota = b.agregar_cota("angulo", lineas, str(b.medir_cota("angulo", lineas)))
+    for grados in (45, 75, 150, 5):
+        assert resolver(b, {cota: grados}).ok
+        assert max(math.dist(q, b.coords(p)) for q, p in zip(antes, b.curvas[a].puntos(), strict=True)) < 1e-6
+        assert b.medir_cota("angulo", lineas) == pytest.approx(grados, abs=1e-6)
+        assert math.dist(*(b.coords(p) for p in b.curvas[n].puntos())) == pytest.approx(largo, abs=1e-6)
+
+
+def test_b1690_con_la_nueva_atada_gira_la_vieja():
+    b = Boceto()
+    a = b.agregar_linea((0, 0), (30, 15))
+    n = b.agregar_linea((5, 10), (35, 10))
+    b.agregar_restriccion("horizontal", [n])
+    cota = b.agregar_cota("angulo", [a, n], str(b.medir_cota("angulo", [a, n])))
+    assert resolver(b, {cota: 45}).ok
+    assert _direccion(b, n) == pytest.approx(0, abs=1e-6) and abs(_direccion(b, a)) == pytest.approx(45, abs=1e-6)
