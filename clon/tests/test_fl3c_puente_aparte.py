@@ -219,19 +219,22 @@ def test_b1066_apply_recipe_sin_nuevos_aparte_o_barata_no_lo_manda_aparte(monkey
 
 def test_b1066_aceptar_conserva_las_mallas_hechas_aparte_aunque_la_ventana_se_redibuje(ventana):
     """Al aceptar, el aviso diferido redibuja la previa del panel y vaciaba la caché del visor: la malla hecha aparte se
-    rehacía en la ventana (solevación círculo→ranura: 310 ms de parada). Tienen que quedar al terminar `_cambio_aparte`."""
+    rehacía en la ventana (solevación círculo→ranura: 310 ms de parada). Tienen que quedar al terminar `_cambio_aparte` y
+    ante cualquier redibujado posterior (B-1045), hasta la tanda siguiente."""
     ventana.set_documento(Documento())
     doc, visor = ventana.doc, ventana.visor
     centinela = {123456789: ("malla hecha aparte",)}
-    visor.precargar(centinela)
-    doc._notificar()
-    assert 123456789 not in visor._cache                 # el redibujo de la ventana sí vacía lo que no está en el modelo
+    visor.precargar(centinela)                           # como al volver del cálculo aparte
     doc._precalculo, ventana._mallas_aparte = [("tarea", {}, {})], centinela
     try:
         assert ventana._cambio_aparte(lambda: doc._notificar() or True)
     finally:
         doc._precalculo = ventana._mallas_aparte = None
+    doc._notificar()
     assert 123456789 in visor._cache
+    visor.precargar({})
+    doc._notificar()
+    assert 123456789 not in visor._cache                 # la tanda siguiente las reemplaza: no se acumulan
 
 
 def test_b1066_execute_code_manda_aparte_solo_los_pasos_costosos(ventana, monkeypatch):
