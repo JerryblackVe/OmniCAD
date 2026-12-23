@@ -787,7 +787,7 @@ def _empalme_aparte(forma, grupos, indices, cadena_tangente, salida):
     todas = _aristas(forma)
     grupos = [dict(g, aristas=[todas[i] for i in idx]) for g, idx in zip(grupos, indices, strict=True)]
     try:
-        intercambio.escribir_brep(empalme(forma, grupos, cadena_tangente=cadena_tangente, via_punta=False), salida)
+        intercambio.escribir_brep_binario(empalme(forma, grupos, cadena_tangente=cadena_tangente, via_punta=False), salida)
     except geo.ErrorGeometria as e:
         return str(e)
     return None

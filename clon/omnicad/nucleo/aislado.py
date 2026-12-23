@@ -856,7 +856,7 @@ def correr(tarea, forma, tope, **args):
     with tempfile.TemporaryDirectory(prefix="omnicad_forma_", ignore_cleanup_errors=True) as tmp:
         ruta = Path(tmp) / "forma.brep"
         try:
-            intercambio.escribir_brep(forma, ruta)
+            intercambio.escribir_brep_binario(forma, ruta)
         except intercambio.ErrorGeometria as e:
             raise TareaAislada(f"no pudo arrancar el proceso aparte ({e})") from e
         return correr_json("con_forma", dict(args, tarea=tarea, ruta=str(ruta)), tope)["resultado"]
@@ -1554,9 +1554,9 @@ def _correr(tarea, tope, args, forma=None, esperar=None):
         carpeta = Path(tmp)
         try:
             if forma is not None:
-                intercambio.escribir_brep(forma, carpeta / "forma.brep")
+                intercambio.escribir_brep_binario(forma, carpeta / "forma.brep")
             _escribir_args(carpeta, args)
-            hijo = _ejecutar(_comando(tarea, carpeta), tope, esperar)
+            hijo = _ejecutar(_comando(tarea, carpeta), tope + ARRANQUE_HIJO, esperar)
         except subprocess.TimeoutExpired:         # run() ya mató al hijo
             raise TiempoAgotado(f"pasó de {tope:.3g} s y se cortó".replace(".", ",")) from None
         except (OSError, TypeError, ValueError, intercambio.ErrorGeometria) as e:
