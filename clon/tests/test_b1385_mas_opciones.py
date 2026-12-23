@@ -35,3 +35,13 @@ def test_b1385_una_seleccion_plegada_con_algo_elegido_abre_la_seccion():
     assert panel._resumen_avanzados() == ""
     panel.valores["direccion_desmoldeo"] = [{"ref": {"tipo": "cuerpo", "cuerpo": "c1"}}]
     assert panel._resumen_avanzados() == "Dirección de extracción"
+
+
+def test_b1385_sin_clase_de_rosca_plegada_abre_la_seccion():
+    """«Sin clase» vale "" y es una elección: editar el paso tiene que mostrarla."""
+    comando = CATALOGO["rosca"]()
+    panel = PanelComando.__new__(PanelComando)
+    panel.campos = comando.campos(ContextoComando(crear_documento_ejemplo(), None))
+    panel.valores = {c.clave: c.defecto for c in panel.campos}
+    panel.valores["clase_iso_metrica"] = ""
+    assert "Clase" in panel._resumen_avanzados()

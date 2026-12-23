@@ -1657,8 +1657,8 @@ class PanelComando(QFrame):
             if not c.avanzado or isinstance(c, (Info, Personalizado)) or not self._visible(c):
                 continue
             valor = self.valores.get(c.clave)
-            if valor == c.defecto or valor in (None, "", []):
-                continue
+            if valor == c.defecto or valor in (None, []) or (valor == "" and not isinstance(c, Opciones)):
+                continue                    # en una lista, "" es una elección («Sin clase»)
             if isinstance(c, Seleccion):
                 partes.append(c.etiqueta)
                 continue
