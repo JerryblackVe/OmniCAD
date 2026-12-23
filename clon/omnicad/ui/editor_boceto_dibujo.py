@@ -567,6 +567,22 @@ class LienzoDibujoMixin:
         texto = f"No se dibuja la cota {cota.nombre or cota.id}: no se puede medir."
         QTimer.singleShot(0, self, lambda: self.mensaje.emit(texto))
 
+    def _matrices_objetos(self):
+        """B-1929: {curva o punto de un objeto vectorial: su matriz}. Sus cotas viven sin ella (B-1680)."""
+        if not self.b.objetos:
+            return {}
+        from ..restricciones import objetos
+        salida = {}
+        for cid, (_raiz, _objeto, m) in objetos.indice(self.b).items():
+            salida[cid] = m
+            salida.update(dict.fromkeys(self.b.curvas[cid].puntos(), m))
+        return salida
+
+    @staticmethod
+    def _matriz_cota(c, matrices):
+        """La matriz del objeto vectorial que contiene la cota `c`; None si la cota está suelta."""
+        return next((matrices[e] for e in c.entidades if e in matrices), None)
+
     def _dibujar_cotas(self, p):
         """Cotas como las de Fusion en mecánica: texto legible contra la pastilla del fondo real (claro sobre
         oscuro, pizarra sobre claro/verde) y línea en el acento al elegirla o pasar el ratón —salvo color propio
@@ -603,6 +619,7 @@ class LienzoDibujoMixin:
         fm = p.fontMetrics()
         pts = [self.b.coords(k) for k in self.b.puntos]
         centroide = (sum(x for x, _ in pts) / len(pts), sum(y for _, y in pts) / len(pts)) if pts else (0.0, 0.0)
+        matrices = self._matrices_objetos() if cotas else {}
         pintor, plan, imagen = p, [(p, c) for c in cotas], None
         if self._arrastre is not None:
             try:
@@ -618,6 +635,14 @@ class LienzoDibujoMixin:
                 cache, ids = self._cache_cotas, self._cache_cotas["ids"]
                 cache.update(textos={i: textos[i] for i in ids if i in textos},
                              trazos={i: trazos[i] for i in ids if i in trazos})
+                continue
+            m = self._matriz_cota(c, matrices)
+            if m is None:
+                a_px = self.a_px
+            elif np.allclose(m[:2, :2] @ m[:2, :2].T, np.eye(2), atol=1e-9):
+                def a_px(x, y, m=m):                  # B-1929: la cota va donde se ve su objeto
+                    return self.a_px(m[0, 0] * x + m[0, 1] * y + m[0, 2], m[1, 0] * x + m[1, 1] * y + m[1, 2])
+            else:                                     # escalado: la medida ya no es la que se ve (como sus íconos)
                 continue
             actual.clear()
             girar = None                             # ángulo del texto (grados) en las cotas lineales
@@ -650,7 +675,7 @@ class LienzoDibujoMixin:
                 da = (u[0] * ua + n[0] * s, u[1] * ua + n[1] * s)
                 db = (u[0] * ub + n[0] * s, u[1] * ub + n[1] * s)
                 um = (ua + ub) / 2 + c.datos.get("texto", 0.0)
-                qa, qb, pa, pb = self.a_px(*da), self.a_px(*db), self.a_px(*a), self.a_px(*b)
+                qa, qb, pa, pb = a_px(*da), a_px(*db), a_px(*a), a_px(*b)
                 auxiliares = [self._auxiliar_cota(pa, qa), self._auxiliar_cota(pb, qb)]
                 for aux in auxiliares:
                     if aux is not None:
@@ -659,7 +684,7 @@ class LienzoDibujoMixin:
                 actual.extend(aux for aux in auxiliares if aux is not None)
                 self._flecha(p, qa, qb)
                 self._flecha(p, qb, qa)
-                q = self.a_px(u[0] * um + n[0] * s, u[1] * um + n[1] * s)
+                q = a_px(u[0] * um + n[0] * s, u[1] * um + n[1] * s)
                 d = (qa + qb) / 2 - (pa + pb) / 2
                 largo = math.hypot(d.x(), d.y())
                 if largo > 1e-6:
@@ -675,36 +700,38 @@ class LienzoDibujoMixin:
                 ubic = c.datos.get("ubic")              # arrastrada: la línea sale hacia donde se la dejó
                 ang = math.atan2(ubic[1] - cent[1], ubic[0] - cent[0]) if ubic else math.pi / 4
                 dx, dy = math.cos(ang), math.sin(ang)
-                borde = self.a_px(cent[0] + r * dx, cent[1] + r * dy)
-                q = self.a_px(*ubic) if ubic else borde + QPointF(26, -18)
-                raya(self.a_px(*cent) if c.tipo == "radio" else self.a_px(cent[0] - r * dx, cent[1] - r * dy), borde)
+                borde = a_px(cent[0] + r * dx, cent[1] + r * dy)
+                q = a_px(*ubic) if ubic else borde + QPointF(26, -18)
+                medio = a_px(*cent)
+                raya(medio if c.tipo == "radio" else a_px(cent[0] - r * dx, cent[1] - r * dy), borde)
                 if q != borde:
                     raya(borde, q)
-                self._flecha(p, borde, self.a_px(*cent))
-                afuera = QPointF(dx, -dy) if ubic else QPointF(1, 0)
+                self._flecha(p, borde, medio)
+                d = borde - medio                                    # en px: sale girado si el objeto lo está
+                afuera = d / (math.hypot(d.x(), d.y()) or 1.0) if ubic else QPointF(1, 0)
             elif c.tipo == "angulo" and self._arco_cota(c) is not None:
                 o, t0, t1 = self._arco_cota(c)
                 ubic = c.datos.get("ubic")              # arrastrada: el radio del arco llega hasta donde se la dejó
                 r = max(math.dist(o, ubic), 1e-6) if ubic else 40 / max(self.px_por_mm(), 1e-9)
                 pasos = max(4, int(abs(t1 - t0) / 0.08))
-                arco = [self.a_px(o[0] + r * math.cos(t0 + (t1 - t0) * i / pasos),
-                                  o[1] + r * math.sin(t0 + (t1 - t0) * i / pasos)) for i in range(pasos + 1)]
+                arco = [a_px(o[0] + r * math.cos(t0 + (t1 - t0) * i / pasos),
+                              o[1] + r * math.sin(t0 + (t1 - t0) * i / pasos)) for i in range(pasos + 1)]
                 for a, b in zip(arco, arco[1:], strict=False):
                     raya(a, b)
                 if (te := self.b.rayo_angulo(c, o, t0, t1)) is not None:      # B-2025: el eje, corrido hasta el arco
                     largo = r + 4 / max(self.px_por_mm(), 1e-9)
-                    raya(self.a_px(*o), self.a_px(o[0] + largo * math.cos(te), o[1] + largo * math.sin(te)))
+                    raya(a_px(*o), a_px(o[0] + largo * math.cos(te), o[1] + largo * math.sin(te)))
                 if abs(t1 - t0) > 0.15:
                     self._flecha(p, arco[0], arco[1])
                     self._flecha(p, arco[-1], arco[-2])
                 tm = (t0 + t1) / 2
-                q = self.a_px(o[0] + r * math.cos(tm), o[1] + r * math.sin(tm))
-                d = q - self.a_px(*o)
+                q = a_px(o[0] + r * math.cos(tm), o[1] + r * math.sin(tm))
+                d = q - a_px(*o)
                 afuera = d / (math.hypot(d.x(), d.y()) or 1.0)
             else:
                 seg = self.b.segmento_cota(c)
                 if seg is not None:                     # BOC-37: la línea de cota con sus flechas, entre lo que mide
-                    qa, qb = self.a_px(*seg[0]), self.a_px(*seg[1])
+                    qa, qb = a_px(*seg[0]), a_px(*seg[1])
                     raya(qa, qb)
                     self._flecha(p, qa, qb)
                     self._flecha(p, qb, qa)
@@ -721,8 +748,8 @@ class LienzoDibujoMixin:
                     q = sum(anclas[1:], anclas[0]) / len(anclas) + QPointF(0, 12)
                     afuera = QPointF(0, 1)
                 if "ubic" in c.datos:                   # arrastrada: el texto va donde se la dejó, con una guía fina
-                    p.drawLine(q, self.a_px(*c.datos["ubic"]))
-                    q, afuera, girar = self.a_px(*c.datos["ubic"]), QPointF(0, 0), None
+                    p.drawLine(q, a_px(*c.datos["ubic"]))
+                    q, afuera, girar = a_px(*c.datos["ubic"]), QPointF(0, 0), None
             w, h = fm.horizontalAdvance(texto) + 4, fm.height()
             if girar is not None:                    # texto a lo largo de la línea: se aleja medio alto
                 centro = q + afuera * (h / 2 + 1)

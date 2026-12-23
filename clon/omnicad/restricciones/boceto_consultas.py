@@ -337,7 +337,7 @@ class _Consultas:
                     seg = (hacia(centro, radio, q) if tangente else centro), q
             elif sorted(t) == ["punto", "spline"]:
                 punto = c.entidades[t.index("punto")]
-                seg = mas_cercano(self.primitivas(c.entidades[t.index("spline")])[0], P(punto))[2], P(punto)
+                seg = mas_cercano(self.primitiva_propia(c.entidades[t.index("spline")]), P(punto))[2], P(punto)
             elif sorted(t) == ["linea", "punto"]:
                 punto = c.entidades[t.index("punto")]
                 seg = pie(P(punto), c.entidades[t.index("linea")]), P(punto)
@@ -464,7 +464,7 @@ class _Consultas:
                                              self.radio, self._extremos_linea))
         if tipo == "distancia" and sorted(t) == ["punto", "spline"]:
             p, s = entidades if t[0] == "punto" else entidades[::-1]
-            return mas_cercano(self.primitivas(s)[0], self.coords(p))[1]
+            return mas_cercano(self.primitiva_propia(s), self.coords(p))[1]
         if tipo in ("radio", "diametro"):
             r = self.radio(entidades[0])
             return r if tipo == "radio" else 2 * r
