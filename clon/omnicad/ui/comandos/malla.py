@@ -60,7 +60,7 @@ Limpiar = _clase("limpiar_malla", "Limpiar", "limpiar_malla", OpLimpiarMalla,
                                     visible_si=lambda v: v.get("sueltos"), avanzado=True,
                                     ayuda="Fracción del área total de la malla; 0 = no se borran partes por tamaño."),
                   lambda: Casilla("normales", "Normales hacia afuera", True,
-                                  ayuda="Recalcula la orientación de las normales hacia afuera."),
+                                  ayuda="Recalcula la orientación de las normales hacia afuera.", avanzado=True),
                   lambda: Casilla("rellenar", "Rellenar huecos"),
                   lambda: Entero("lados", "Lados del hueco (0 = todos)", 0, 0, 100_000,
                                  visible_si=lambda v: v.get("rellenar"), avanzado=True,
@@ -227,7 +227,7 @@ class CortarPlano(Comando):
                 Seleccion("plano", "Plano de corte", {"plano", "cara_plana"}),
                 Expresion("desfase", "Distancia al plano", "0 mm"),
                 Casilla("rellenar", "Rellenar", True, ayuda="Tapa el corte con una cara nueva."),
-                Casilla("invertir", "Invertir"),
+                Casilla("invertir", "Invertir", avanzado=True),
                 Expresion("angulo", "Ángulo del plano", "0 deg", ANGULO, avanzado=True)]
 
     def construir(self, v, ctx):

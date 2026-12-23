@@ -11,8 +11,7 @@ from omnicad.ui.comandos import CATALOGO
 from omnicad.ui.ventana import VentanaPrincipal
 
 RUTA = Path(__file__).resolve().parents[2] / "scripts" / "auditoria_tarjetas.py"
-# Las resuelve VENT-22 (B-1386), que pliega campos en esas tarjetas; al integrarlo se borran de acá.
-EXCEPCIONES = {"multitransformar": "12 campos a la vista", "patron_rectangular_3d": "11 campos a la vista"}
+EXCEPCIONES = {}       # clave de tarjeta: motivo por el que se acepta que quede tapado
 
 
 def _medir(panel):
