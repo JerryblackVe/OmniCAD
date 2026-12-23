@@ -1711,7 +1711,7 @@ def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), li
                                  version, notas)
         if (forma is None and not condiciones and len(secs) == 2 and all(t == "alambre" for t, _ in secs)
                 and not sl._planos_paralelos(secs)):
-            forma = sl._loft_liso(secs, False, False, False)  # codo: la pared tampoco debe cruzar su borde
+            forma = sl._loft_liso(secs, False, False, False, version)  # codo: la pared tampoco debe cruzar su borde
     if forma is not None:
         forma = _simplificar(forma)
         return _simplificar(geo.unificar_caras(forma)) if fusionar_tangentes else forma
@@ -1733,7 +1733,7 @@ def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), li
         # B-419: con la misma cantidad de aristas puede correr la costura y plegarla: _loft prueba sin el ajuste.
         # B-243: con condiciones de borde no se suaviza (la lisa no reproduce el volumen de la seta).
         try:
-            forma = sc._loft(secs, False, bool(reglada), cerrada, _suavizar=not condiciones)
+            forma = sc._loft(secs, False, bool(reglada), cerrada, _suavizar=not condiciones, version=version)
         except geo.ErrorGeometria:
             raise geo.ErrorGeometria("No se pudo crear: revisá orden y forma.") from None
         from .solidos_crear_solevacion import _anillo_quebrado
