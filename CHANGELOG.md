@@ -192,6 +192,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Ventana en blanco (Windows):** si la placa de video no muestra la ventana, OmniCAD se da cuenta, se vuelve a abrir solo y dibuja con el procesador. También se elige en Preferencias › Gráficos.
 - **Menú radial:** «Aceptar» termina lo que está a medias en vez de descartarlo; si faltan puntos, avisa.
 - **Guardar y exportar:** si escribís el nombre sin extensión, OmniCAD ya no reemplaza un archivo sin preguntar (proyecto, malla, exportar, dibujo, render y video).
 - **Computadoras de muchos núcleos:** OmniCAD ya no reparte sus cuentas cortas entre todos los núcleos, que se quedaban esperándose: una de esas cuentas pasa de 3,1 a 0,2 ms (Windows) y el programa reserva menos memoria.

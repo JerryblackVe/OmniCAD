@@ -129,6 +129,8 @@ def main(argv=None):
     _verificar_dependencias()
 
     import omnicad.ui  # noqa: F401 — en Linux elige la plataforma de Qt y la de OpenGL ANTES de crear la aplicación
+    from omnicad.ui import sin_placa
+    sin_la_placa = not args.prueba_humo and sin_placa.preparar()      # B-488: antes de la QApplication y de OpenGL
     from PySide6.QtCore import QLibraryInfo, QTranslator
     from PySide6.QtGui import QSurfaceFormat
     from PySide6.QtWidgets import QApplication
@@ -178,7 +180,16 @@ def main(argv=None):
         if not args.puente:                      # con el puente, la persona mira como el agente arma el modelo
             ventana.mostrar_inicio()             # B-1042: sin archivo se arranca en Inicio
         ventana.verificar_autoguardado_huerfano(solo_avisar=args.puente)    # con el puente, un diálogo modal lo bloquearía
-    return app.exec()
+    if sys.platform == "win32" and not sin_la_placa:
+        sin_placa.vigilar(ventana)
+    elif os.environ.pop(sin_placa.AVISO, None):
+        ventana.aviso_flotante("Tu placa de video no mostraba la ventana. Ahora dibuja el procesador.", detalle=(
+            "Se arregla actualizando el driver de la placa de video: OmniCAD vuelve a usarla solo.\n"
+            "Para probarla antes: Preferencias › Gráficos › Dibujar sin la placa de video."))
+    codigo = app.exec()
+    if sin_placa.reabrir:
+        sin_placa.abrir_de_nuevo(str(RAIZ / "OmniCAD.py"), sys.argv[1:] if argv is None else list(argv))
+    return codigo
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-23 · B-488, ventana en blanco (Windows).** Es el driver AMD: una ventana Qt mínima también sale blanca. `ui/sin_placa.py` mira la pantalla y reabre por software; con otro driver prueba la placa. PC real: blanco→dibujada sola; paleta 17 ms/cuadro. `test_sin_placa.py`.
 - **2026-12-23 · Boceto L3.** «Aceptar» del menú radial termina lo que está a medias, textos sin jerga, cota de la ranura fuera de la figura, Enter vacío = mouse. `test_boceto_rep_l3.py`. Falta Windows y prueba del novato.
 - **2026-12-23 · Boceto D2.** H97: el patrón rectangular sigue a su línea guía; ranura total otra vez por Rust (PMA, recompilar `_rs`). `test_boceto_rep_d2.py`.
 - **2026-12-23 · VENT-1 (B-947, B-946).** «Guardar como» completa la extensión antes de preguntar (`ui/guardar_archivo.py`); el menú de componente suma «Guardar como malla».
