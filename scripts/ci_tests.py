@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Corre una tanda de tests archivo por archivo, cada uno en su proceso y con tope: en CI un test trabado no se lleva
-puesto el registro ni al runner (v0.2.0). Uso desde clon/: .venv/Scripts/python.exe ../scripts/ci_tests.py <parte>"""
+puesto el registro ni al runner (v0.2.0). Uso desde clon/: .venv/Scripts/python.exe ../scripts/ci_tests.py <parte | archivos...>"""
 import os
 import signal
 import subprocess
@@ -27,7 +27,11 @@ def correr(archivo):
 
 def main():
     fallos = []
-    for archivo in sorted(Path("tests").glob("test_*.py"))[int(sys.argv[1])::TANDAS]:
+    if sys.argv[1].endswith(".py"):    # archivos sueltos: para repetir de a uno los que fallaron
+        archivos = [Path(a) for a in sys.argv[1:]]
+    else:
+        archivos = sorted(Path("tests").glob("test_*.py"))[int(sys.argv[1])::TANDAS]
+    for archivo in archivos:
         print(f"=== {archivo.name}", flush=True)
         salida = correr(archivo)
         if salida not in (0, 5):        # 5: todo el archivo se saltea (falta un módulo opcional)

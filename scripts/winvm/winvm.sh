@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Windows 11 de prueba dentro del servidor de Oracle (QEMU/KVM). Se corre EN el servidor.
 # Uso: winvm.sh instalar | arrancar | apagar | estado | foto [png] | ssh [cmd] | codigo [rev] | preparar | ventana <cmd> | suite [rev]
-# Todo vive en ~/winvm (fuera del repo). Puertos solo en 127.0.0.1: SSH 2222, pantalla VNC 5901.
+# Todo vive en ~/winvm (fuera del repo). Puertos solo en 127.0.0.1: SSH 2222 (WINVM_SSH), pantalla VNC 5901
+# (WINVM_VNC=1 es 5900+1). Segunda VM: WINVM_DIR=~/winvm-mouse WINVM_SSH=2223 WINVM_VNC=2.
 set -euo pipefail
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 DIR="${WINVM_DIR:-$HOME/winvm}"
 NUCLEOS="${WINVM_NUCLEOS:-4}"
 MEMORIA="${WINVM_MEMORIA:-10G}"
+PUERTO="${WINVM_SSH:-2222}"
+VNC="${WINVM_VNC:-1}"
 
 viva() { [ -f "$DIR/qemu.pid" ] && kill -0 "$(cat "$DIR/qemu.pid")" 2>/dev/null; }
 
@@ -33,9 +36,9 @@ arrancar() {  # args extra para qemu (CD de instalacion)
         -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
         -drive if=pflash,format=raw,file="$DIR/uefi_vars.fd" \
         -drive if=none,id=disco,file="$DIR/disco.qcow2",format=qcow2 -device ide-hd,drive=disco,bus=ide.0,bootindex=0 \
-        -netdev user,id=red,hostfwd=tcp:127.0.0.1:2222-:22 -device e1000e,netdev=red \
+        -netdev user,id=red,hostfwd=tcp:127.0.0.1:"$PUERTO"-:22 -device e1000e,netdev=red \
         -device VGA,edid=on,xres=1920,yres=1080 -device qemu-xhci -device usb-tablet \
-        -display none -vnc 127.0.0.1:1 \
+        -display none -vnc 127.0.0.1:"$VNC" \
         -monitor unix:"$DIR/mon.sock",server,nowait -pidfile "$DIR/qemu.pid" -daemonize "$@"
 }
 
@@ -63,12 +66,12 @@ apagar() {
 }
 
 entrar() {
-    ssh -i "$DIR/id_vm" -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+    ssh -i "$DIR/id_vm" -p "$PUERTO" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
         -o LogLevel=ERROR -o ConnectTimeout=30 -o ServerAliveInterval=60 tester@127.0.0.1 "$@"
 }
 
 subir() {  # subir <archivo local> <destino en Windows, con />
-    scp -q -i "$DIR/id_vm" -P 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+    scp -q -i "$DIR/id_vm" -P "$PUERTO" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
         "$1" "tester@127.0.0.1:$2"
 }
 
@@ -109,9 +112,21 @@ suite() {
     { echo "commit $(git -C "${WINVM_REPO:-$HOME/OmniCAD}" rev-parse --short "$rev")  $(date)"
       codigo "$rev"
       echo "== humo"; ventana "$py OmniCAD.py --prueba-humo" || echo "humo FALLA ($?)"
-      echo "== suite (cada archivo en su proceso)"
-      WINVM_PLAZO=21600 WINVM_VER="Select-String C:\\tarea.log -Pattern '^=== (FALLA|Fallas)|^FAILED' | % Line" \
-          ventana "(for %%p in (0 1 2 3 4 5) do $py ..\\scripts\\ci_tests.py %%p)" || echo "suite salida $?"
+      echo "== suite (6 partes, 3 a la vez, cada archivo en su proceso)"
+      entrar "Remove-Item C:\\suite_*.log -ErrorAction SilentlyContinue"
+      local ci="$py ..\\scripts\\ci_tests.py" ver="-Pattern '^=== (FALLA|Fallas)|^FAILED' | % Line" carriles="" n
+      for n in 0 1 2; do carriles+="${carriles:+ | }($ci $n & $ci $((n + 3))) > C:\\suite_$n.log 2>&1"; done
+      WINVM_PLAZO=43200 WINVM_VER="Select-String C:\\suite_?.log $ver" ventana "($carriles)" >"$DIR/carriles.txt" ||
+          echo "suite salida $?"
+      cat "$DIR/carriles.txt"
+      n="$(grep -c '^=== Fallas' "$DIR/carriles.txt" || true)"
+      [ "$n" = 6 ] || echo "⚠ suite INCOMPLETA: terminaron $n de 6 partes (registros en C:\\suite_*.log)"
+      # Lo que fallo en paralelo se repite de a una: solo lo que falle aca queda rojo.
+      local rojos; rojos="$(sed -n 's|^=== FALLA \(test_[^:]*\.py\):.*|tests/\1|p' "$DIR/carriles.txt" | tr '\n' ' ')"
+      if [ -n "$rojos" ]; then
+          echo "== de a una las que fallaron en paralelo"
+          WINVM_PLAZO=43200 WINVM_VER="Select-String C:\\tarea.log $ver" ventana "$ci $rojos" || echo "rojas, salida $?"
+      fi
       echo "FIN $(date)"
     } >"$DIR/ultima.txt" 2>&1
 }
@@ -127,5 +142,5 @@ case "${1:-}" in
     estado) if viva; then echo "prendida (PID $(cat "$DIR/qemu.pid"))"; else echo apagada; fi ;;
     foto) viva || { echo apagada >&2; exit 1; }; monitor screendump "${2:-$DIR/pantalla.png}" -f png; echo "${2:-$DIR/pantalla.png}" ;;
     ssh) shift; entrar "$@" ;;
-    *) sed -n '2,4p' "$0" >&2; exit 2 ;;
+    *) sed -n '2,5p' "$0" >&2; exit 2 ;;
 esac
