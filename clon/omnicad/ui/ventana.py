@@ -2603,11 +2603,14 @@ class VentanaPrincipal(QMainWindow):
         self.visor.set_modo(None if self.visor.modo == modo else modo)
         self.visor.setFocus()
 
+    def mallas_visor(self):
+        """{id de cuerpo: triángulos que el visor ya tiene}: con ellos `hit_desde_ref` no vuelve a mallar (B-883, B-515)."""
+        return {m["id"]: m["v"] for m in self.visor._mallas}
+
     def _hits_cuerpos(self, ids, estado=None):
         from .comando import hit_desde_ref
         estado = self._estado_visible() if estado is None else estado
-        # B-883: el visor ya tiene la malla de cada cuerpo; teselarlos de nuevo para resaltarlos trababa la ventana
-        mallas = {m["id"]: m["v"] for m in self.visor._mallas}
+        mallas = self.mallas_visor()
         return [hit_desde_ref({"tipo": "cuerpo", "cuerpo": c}, estado, mallas) for c in ids]
 
     def _subformas_en_region(self, tipos, poligono, cruce, estado):
@@ -2946,7 +2949,7 @@ class VentanaPrincipal(QMainWindow):
             refs = [r for r in actuales if r not in refs]
         from .comando import hit_desde_ref
         estado = self._estado_visible()
-        mallas = {m["id"]: m["v"] for m in self.visor._mallas}      # B-883: sin volver a teselar los cuerpos
+        mallas = self.mallas_visor()
         self._seleccionar([hit_desde_ref(r, estado, mallas) for r in refs])
 
     def capturar_visor(self, ancho=None, alto=None):
@@ -3548,7 +3551,7 @@ class VentanaPrincipal(QMainWindow):
         else:
             return False
         assert isinstance(self.panel.activa, Seleccion)
-        self.panel._elegida(hit_desde_ref(ref, estado))
+        self.panel._elegida(hit_desde_ref(ref, estado, self.mallas_visor()))
         return True
 
     def _modo_contactos(self, modo):

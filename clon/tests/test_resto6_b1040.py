@@ -1,16 +1,18 @@
 """B-1040 y B-515: la vista previa de un análisis de Inspeccionar se calcula en otro hilo: la ventana no espera, Aceptar
 queda gris con «Calculando…» y la tarjeta se pinta sola al terminar."""
+import ctypes
 import sys
 import time
 
 import pytest
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QPoint, QSettings, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from omnicad import api
 from omnicad.ui import analisis_vista
 from omnicad.ui.comando import ContextoComando, ErrorComando, PanelComando
-from omnicad.ui.comandos import CATALOGO
+from omnicad.ui.comandos import CATALOGO, inspeccionar
 
 LENTO_S = 0.8
 
@@ -84,6 +86,38 @@ def test_un_analisis_lento_no_traba_la_ventana_y_se_pinta_solo(ventana, monkeypa
         panel.deleteLater()
 
 
+@pytest.mark.parametrize("reloj_fino", [False, True])
+def test_el_calculo_acorta_la_espera_del_gil_y_la_deja_como_estaba(ventana, monkeypatch, reloj_fino):
+    original, vistos, pedidos = analisis_vista.calcular, [], []
+
+    class Winmm:                                               # el de Windows, para correr esa rama en cualquier lado
+        def timeBeginPeriod(self, ms):
+            pedidos.append(("pide", ms))
+
+        def timeEndPeriod(self, ms):
+            pedidos.append(("suelta", ms))
+
+    def mirar(*a, **k):
+        vistos.append((sys.getswitchinterval(), list(pedidos)))
+        return original(*a, **k)
+
+    monkeypatch.setattr(analisis_vista, "calcular", mirar)
+    monkeypatch.setattr(inspeccionar, "RELOJ_FINO", reloj_fino)
+    monkeypatch.setattr(ctypes, "windll", type("Dll", (), {"winmm": Winmm()}), raising=False)
+    monkeypatch.setattr(inspeccionar, "INTERVALO_CALCULO_S", 0.001)
+    cmd, panel = _abrir(ventana, "mapa_curvatura")
+    monkeypatch.setattr(type(cmd), "ESPERA_S", 30)
+    antes = sys.getswitchinterval()
+    try:
+        cmd.mostrar(panel.valores, panel.ctx)
+        assert vistos[0] == (pytest.approx(0.001), [("pide", 1)] if reloj_fino else [])
+        assert sys.getswitchinterval() == antes
+        assert pedidos == ([("pide", 1), ("suelta", 1)] if reloj_fino else []) * len(vistos)
+    finally:
+        panel.cancelar()
+        panel.deleteLater()
+
+
 def test_un_calculo_que_falla_se_dice_en_la_tarjeta(ventana, monkeypatch):
     def rompe(*a, **k):
         raise ValueError("la cara no se puede medir")
@@ -107,3 +141,27 @@ def test_una_pieza_chica_se_pinta_en_el_acto(ventana, monkeypatch):
     finally:
         panel.cancelar()
         panel.deleteLater()
+
+
+@pytest.mark.parametrize("clave", ["mapa_curvatura", "isocurva"])
+def test_elegir_el_cuerpo_reusa_la_malla_del_visor(ventana, monkeypatch, clave):
+    from omnicad.ui import visor3d
+
+    cuerpo = next(iter(ventana.doc.estado_final.cuerpos))
+    ventana.ejecutar_comando(CATALOGO[clave]())
+    llamadas = []                                              # `hit_desde_ref` se traga los errores: se cuentan
+    monkeypatch.setattr(visor3d, "teselar_cuerpo", lambda *a, **k: llamadas.append(1))
+    try:
+        assert ventana._elegido_en_navegador(cuerpo)
+        assert [h["ref"]["cuerpo"] for h in ventana.panel.valores["cuerpos"]] == [cuerpo]
+        assert not llamadas
+        ventana.panel.set_valor("cuerpos", [])
+        visor, clics = ventana.visor, []
+        visor.encuadrar()
+        QApplication.processEvents()
+        visor.entidad_elegida.connect(clics.append)
+        QTest.mouseClick(visor, Qt.LeftButton, pos=visor.rect().center() + QPoint(40, 40))     # el clic de una persona
+        assert clics and ventana.panel.valores["cuerpos"]
+        assert not llamadas
+    finally:
+        ventana.panel.cancelar()

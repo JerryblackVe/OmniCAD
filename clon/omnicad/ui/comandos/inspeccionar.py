@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Comandos de INSPECCIONAR: Medir, Interferencia y los análisis que quedan guardados en el navegador (sección, cebra,
 mapa de entorno, desmoldeo, curvatura, peine, isocurva, accesibilidad, radio mínimo y centro de masa)."""
+import ctypes
 import sys
 
 import numpy as np
@@ -891,6 +892,11 @@ class BarridoParametros(Comando):
 
 # ---------------------------------------------------------------- análisis guardados en el navegador
 INTERVALO_HILOS = sys.getswitchinterval()
+# B-515, ajustes de la espera del GIL mientras el análisis calcula en su hilo (se pueden cambiar al medir). En Windows
+# CPython pasa la espera a milisegundos enteros (`condvar.h`): menos de 1 ms es 0 y quien espera gira sin dormir (elegir
+# empeoraba); con los 5 ms de siempre abrir volvía a tardar. Y sin pedir el reloj fino, 1 ms puede durar unos 15.
+INTERVALO_CALCULO_S = 0.001 if sys.platform == "win32" else 0.0002
+RELOJ_FINO = sys.platform == "win32"
 ANALISIS_POR_TIPO = {}             # tipo guardado en el documento → comando que lo crea y lo edita (`Editar` del navegador)
 
 
@@ -912,16 +918,19 @@ class _Analisis(Comando):
         clave = repr((p, propiedades))
         if (self._hecho is None or self._hecho[0] != clave) and (self._hilo is None or not self._hilo.is_alive()):
             def calcular():
-                # La ventana vuelve a Python muchas veces y con 5 ms por vez se traba 0,4 s. En Windows no: CPython pasa la
-                # espera a milisegundos enteros (`condvar.h`), menos de 1 ms es 0 y quien espera gira sin dormir.
-                if sys.platform != "win32":
-                    sys.setswitchinterval(0.0002)
+                # La ventana vuelve a Python muchas veces y con 5 ms por vez se traba 0,4 s
+                sys.setswitchinterval(INTERVALO_CALCULO_S)
+                reloj = ctypes.windll.winmm if RELOJ_FINO else None
+                if reloj:
+                    reloj.timeBeginPeriod(1)
                 try:
                     self._hecho = clave, analisis_vista.calcular(self.TIPO_ANALISIS, p, ctx.estado, propiedades), None
                 except Exception as e:  # noqa: BLE001 — se muestra en el panel, no tumba el hilo
                     self._hecho = clave, None, e
                 finally:
                     sys.setswitchinterval(INTERVALO_HILOS)     # fijo: dos tarjetas seguidas no se pisan el valor
+                    if reloj:
+                        reloj.timeEndPeriod(1)
 
             self._hilo = basura.hilo(calcular)
             self._hilo.start()
@@ -978,7 +987,8 @@ class _Analisis(Comando):
 
 
 def _hits_cuerpos(ids, ctx):
-    return hits([{"tipo": "cuerpo", "cuerpo": c} for c in ids or []], ctx.estado)
+    mallas = ctx.ventana.mallas_visor() if ctx.ventana else None
+    return [hit_desde_ref({"tipo": "cuerpo", "cuerpo": c}, ctx.estado, mallas) for c in ids or []]
 
 
 def _cuerpos_campo(etiqueta="Cuerpos", filtros=("cuerpo",)):
