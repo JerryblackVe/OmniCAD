@@ -1910,7 +1910,7 @@ def _ahuecado(forma, resultado, te, cerrado):
 def _control_final(forma, resultado, te, cerrado):
     """Por acá pasa todo lo que devuelve `vaciado`, venga del camino que venga: nunca ok con una pieza mala."""
     if not _ahuecado(forma, resultado, te, cerrado):
-        raise geo.ErrorGeometria("⚠ El vaciado no salió bien: probá otro espesor")
+        raise geo.ErrorGeometria("⚠ El vaciado salió mal: probá otro espesor")
 
 
 def _vaciar_elegidas(forma, caras, ti, te, union, avisos):
