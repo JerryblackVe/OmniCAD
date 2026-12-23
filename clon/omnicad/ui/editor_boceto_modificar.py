@@ -692,4 +692,6 @@ class LienzoModificarMixin:
 
     def hideEvent(self, e):
         self._terminar_eleccion()                    # salir del boceto no deja colgada la espera del clic
+        if not e.spontaneous():                      # minimizar no es salir
+            self._soltando = None                    # B-1530: ni una tanda sobre el boceto ya entregado
         super().hideEvent(e)

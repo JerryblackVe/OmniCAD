@@ -10,6 +10,7 @@ resuelve con Gauss-Newton: la matriz H = diag(w²) + Dqᵀ·diag(w²)·Dq es apr
 anterior) y el gradiente y las filas de las restricciones son exactos (adjunta de la spline), así que el punto al que
 converge es el exacto (un evento de arrastre puede cortar antes: `MAX_PASOS_ARRASTRE`). Si algo no cierra,
 `resolver` devuelve None y rige el sistema entero."""
+import time
 from types import SimpleNamespace
 
 import numpy as np
@@ -21,6 +22,10 @@ from .boceto_geometria import MAX_PUNTOS_SENSIBILIDAD, sensibilidad_spline
 MAX_PASOS = 100            # con algo clavado a la copia converge lineal (falta la curvatura de la restricción en H)
 MAX_PASOS_ARRASTRE = 25    # tope por evento del ratón: con 150 puntos, más no entra en `bloqueo_ui_ms`
 VUELTAS_CON_H_VIEJA = 10   # pasadas estas, la madre cambió demasiado: rearmar H sale más barato que seguir
+# Al soltar (B-1530), en tandas, como eventos seguidos con el ratón quieto: termina si converge, si en una ventana la mejor
+# forma se movió menos de 1e-3 mm, o en el tope.
+MAX_PASOS_SOLTAR = 400
+VENTANA_SOLTAR = 100       # varios eventos: un atasco tiene antes varios rearmados de H
 MAX_INCOGNITAS = 2500      # H es densa: más allá conviene el sistema entero (disperso)
 MAX_AJENAS = 200           # incógnitas y ecuaciones fuera de las madres: un boceto grande va por ventana o disperso
 
@@ -150,7 +155,8 @@ class _Inversa:
 def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=None, previo=None):
     """(vista, y, error, A, rango) de la parte `g`, como `solver._resolver_parte`, o None si no se puede o no converge.
     Escribe en el boceto solo si cumple. Con `arrastrado` (un evento del ratón) no calcula A ni el rango. `previo`: dict
-    donde se guarda H, con sus correcciones, entre los eventos de un arrastre."""
+    donde se guarda H, con sus correcciones, entre los eventos de un arrastre y, si el evento cortó sin converger,
+    `previo["sigue"](plazo)` para terminarlo al soltar."""
     sis = S._Sistema(boceto, valores, g, quieto=arrastrado, fijos=fijos, desfases="incognitas")
     if (not sis.directas or sis.giros or sis.largos_angulo or sis._tramos_tangencia
             or any(r.tipo == "concentrica" for r in sis._restricciones)):      # posprocesos del sistema entero
@@ -232,63 +238,97 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
         vieja = inversa is not None      # de un evento anterior: si no alcanza, se rehace (una vez)
         if inversa is None:
             inversa = _Inversa(armar(x))
-        antes, lam = None, None          # (y, gradiente, filas) del paso anterior, para corregir H
-        errores = []
-        for _ in range(MAX_PASOS_ARRASTRE if arrastre else MAX_PASOS):
-            err = float(np.max(np.abs(F), initial=0.0))
-            # B-1981: un dibujo que ya cumple no se corre al volver a resolverlo (Deshacer, abrir el archivo)
-            if not (arrastre or errores) and err < cumple and np.max(np.abs(x - sis.x0), initial=0.0) < cumple:
-                break
-            g_y = por_la_copia((w2 * (x - ancla))[:, None])[:, 0]
-            A = por_la_copia(S._jacobiano(sis, x).T).T if len(F) else np.zeros((0, ny))
-            if antes is not None:
-                inversa.corregir(y - antes[0], g_y + A.T @ lam - (antes[1] + antes[2].T @ lam))
-            delta = -inversa(g_y[:, None])[:, 0]
-            lam = np.zeros(len(F))
-            if len(F):
-                Z = inversa(A.T)
-                M = A @ Z
-                escala = 1 / np.sqrt(np.maximum(np.diag(M), 1e-300))
-                lam = escala * np.linalg.lstsq(escala[:, None] * M * escala, escala * (-F - A @ delta), rcond=None)[0]
-                delta = delta + Z @ lam
-            paso = float(np.max(np.abs(delta), initial=0.0))
-            if not np.isfinite(paso):
-                return None
-            if paso < paso_tol and err < cumple:
-                break
-            errores.append(err)
-            if vieja and len(errores) > VUELTAS_CON_H_VIEJA:
-                inversa, vieja, antes, errores = _Inversa(armar(x)), False, None, []
-                continue
-            if len(errores) > 10 and err >= cumple and err > 0.5 * errores[-11]:
-                return None                                # no va a cumplir (un conflicto): que lo diga el sistema entero
-            # búsqueda de línea: con la copia muy curvada el paso entero se pasa de largo
-            rho = 2.0 * float(np.max(np.abs(lam), initial=0.0)) + 1.0
-            actual = valor(x, F, rho)
-            antes, alfa = (y, g_y, A), 1.0
-            while True:
-                nuevo = y + alfa * delta
-                x, F = evaluar(nuevo)
-                if valor(x, F, rho) <= actual * (1 + 1e-12) or paso * alfa < paso_tol:
-                    y = nuevo
+        antes, lam, errores = None, None, []        # antes: (y, gradiente, filas) del paso anterior, para corregir H
+        mejor = marca = None            # solo al soltar: (objetivo, x que cumple) y (vuelta, x) de la ventana
+        vueltas = 0
+
+        def iterar(pasos, plazo=None):
+            """Hasta `pasos` vueltas (o hasta `plazo`): True convergió, False quedó a medias, None no va a cumplir."""
+            nonlocal y, x, F, inversa, vieja, antes, lam, errores, vueltas, mejor, marca
+            for _ in range(pasos):
+                if plazo is not None and time.perf_counter() > plazo:
                     break
-                if vieja:                                 # se descarta el paso y se rehace H donde estábamos
-                    x, F = evaluar(y)
-                    inversa, vieja, antes = _Inversa(armar(x)), False, None
-                    break
-                alfa /= 4
-        else:
-            # shortcut: en un tirón que cruza la copia la cola converge lineal y el sistema entero tarda segundos. El evento
-            # escribe lo que llevó (cumple, y la búsqueda de línea no lo empeoró) y el siguiente sigue desde ahí.
-            # Con 150 puntos queda a lo sumo ~1 mm del mínimo; si hiciera falta menos, converger al soltar.
-            err = float(np.max(np.abs(F), initial=0.0))
-            if not (arrastre and err < cumple):
-                return None
+                vueltas += 1
+                err = float(np.max(np.abs(F), initial=0.0))
+                if mejor is not None:           # el objetivo puede subir (la normal de la madre salta): se guarda la mejor
+                    if vueltas % MAX_PASOS_ARRASTRE == 0:     # otro evento: sin correcciones viejas (daban pasos de metros)
+                        antes, errores, vieja = None, [], True
+                    if err < cumple and (f := valor(x, F, 0.0)) < mejor[0]:
+                        mejor = f, x
+                    if vueltas - marca[0] >= VENTANA_SOLTAR:
+                        if np.max(np.abs(mejor[1] - marca[1])) < 1e-3:
+                            return True
+                        marca = vueltas, mejor[1]
+                # B-1981: un dibujo que ya cumple no se corre al volver a resolverlo (Deshacer, abrir el archivo)
+                if not (arrastre or errores) and err < cumple and np.max(np.abs(x - sis.x0), initial=0.0) < cumple:
+                    return True
+                g_y = por_la_copia((w2 * (x - ancla))[:, None])[:, 0]
+                A = por_la_copia(S._jacobiano(sis, x).T).T if len(F) else np.zeros((0, ny))
+                if antes is not None:
+                    inversa.corregir(y - antes[0], g_y + A.T @ lam - (antes[1] + antes[2].T @ lam))
+                delta = -inversa(g_y[:, None])[:, 0]
+                lam = np.zeros(len(F))
+                if len(F):
+                    Z = inversa(A.T)
+                    M = A @ Z
+                    escala = 1 / np.sqrt(np.maximum(np.diag(M), 1e-300))
+                    lam = escala * np.linalg.lstsq(escala[:, None] * M * escala, escala * (-F - A @ delta), rcond=None)[0]
+                    delta = delta + Z @ lam
+                paso = float(np.max(np.abs(delta), initial=0.0))
+                if not np.isfinite(paso):
+                    return None
+                if paso < paso_tol and err < cumple:
+                    return True
+                errores.append(err)
+                if vieja and len(errores) > VUELTAS_CON_H_VIEJA:
+                    inversa, vieja, antes, errores = _Inversa(armar(x)), False, None, []
+                    continue
+                if len(errores) > 10 and err >= cumple and err > 0.5 * errores[-11]:
+                    return None                                # no va a cumplir (un conflicto): que lo diga el sistema entero
+                # búsqueda de línea: con la copia muy curvada el paso entero se pasa de largo
+                rho = 2.0 * float(np.max(np.abs(lam), initial=0.0)) + 1.0
+                actual = valor(x, F, rho)
+                antes, alfa = (y, g_y, A), 1.0
+                while True:
+                    nuevo = y + alfa * delta
+                    x, F = evaluar(nuevo)
+                    if valor(x, F, rho) <= actual * (1 + 1e-12) or paso * alfa < paso_tol:
+                        y = nuevo
+                        break
+                    if vieja:                                 # se descarta el paso y se rehace H donde estábamos
+                        x, F = evaluar(y)
+                        inversa, vieja, antes = _Inversa(armar(x)), False, None
+                        break
+                    alfa /= 4
+            return False
+
+        convergio = iterar(MAX_PASOS_ARRASTRE if arrastre else MAX_PASOS)
+        # shortcut: en un tirón que cruza la copia la cola converge lineal y el sistema entero tarda segundos. El evento
+        # escribe lo que llevó (cumple, y la búsqueda de línea no lo empeoró) y el siguiente, o soltar, sigue desde ahí.
+        if convergio is None or not (convergio or arrastre and np.max(np.abs(F), initial=0.0) < cumple):
+            return None
+        err = float(np.max(np.abs(F), initial=0.0))
         if previo is not None:
             previo.clear()
             previo[clave] = inversa
+
+        def seguir(plazo):
+            """Al soltar: el mismo evento, desde donde quedó, hasta `plazo`. Escribe la mejor forma que cumple y devuelve
+            True cuando no hay más que hacer (convergió, no puede o llegó a `MAX_PASOS_SOLTAR`)."""
+            nonlocal mejor, marca, vueltas
+            with S.un_hilo():
+                if mejor is None:
+                    vueltas, mejor, marca = 0, (valor(x, F, 0.0), x), (0, x)
+                listo = iterar(MAX_PASOS_SOLTAR - vueltas, plazo)
+                if listo and np.max(np.abs(F), initial=0.0) < cumple and valor(x, F, 0.0) < mejor[0]:
+                    mejor = valor(x, F, 0.0), x
+            sis.escribir(mejor[1])
+            return listo is not False or vueltas >= MAX_PASOS_SOLTAR
+
         if arrastre:
             sis.escribir(x)
+            if not convergio and previo is not None:
+                previo["sigue"] = seguir
             return None, None, err, None, None
         # grados de libertad y entidades determinadas, con las filas exactas de las restricciones
         A = por_la_copia(S._jacobiano_rango(sis, x).T).T if sis.terminos else np.zeros((0, ny))

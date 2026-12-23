@@ -2243,6 +2243,7 @@ def _resolver_arrastre(boceto, valores, grupos, arrastrado, previo, referencia=N
     `previo`). `arrastrado` también puede ser un círculo cuyo radio se arrastra (REN-02): sin ventana."""
     err, sin_ventana, usada_parte_entera = 0.0, getattr(previo, "sin_ventana", False), False
     hess = getattr(previo, "hess_desfase", {})     # B-1530: la matriz de `solver_desfase` sirve entre eventos
+    hess.pop("sigue", None)                        # lo que faltaba del evento anterior ya no vale
     for g in grupos:
         if arrastrado in g["p"] or arrastrado in g["r"]:
             if (rapido := _arrastrar_desfase(boceto, valores, g, arrastrado, referencia, hess)) is not None:
