@@ -903,7 +903,8 @@ def _sin_tapas(solido, puntas):
 
 def _separacion(a, b):
     from OCP.BRepExtrema import BRepExtrema_DistShapeShape
-    return BRepExtrema_DistShapeShape(a, b).Value()
+    medida = BRepExtrema_DistShapeShape(a, b)
+    return medida.Value() if medida.IsDone() else math.inf      # sin medida no se rechaza
 
 
 def _fundir_tangentes(perfiles):
