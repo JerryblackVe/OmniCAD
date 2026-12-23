@@ -33,16 +33,18 @@ def _iniciar_opencascade():
     global GeomAbs_BSplineCurve, GeomAbs_BSplineSurface, GeomAbs_Circle, GeomAbs_Cone, GeomAbs_Cylinder
     global GeomAbs_Ellipse, GeomAbs_Line, GeomAbs_Plane, GeomAbs_Sphere, GeomAbs_Torus
     global IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher, TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED
-    global TopAbs_VERTEX, TopExp, TopoDS, _CURVAS, _SUPERFICIES, _TIPOS_TOPO
+    global BRepClass3d_SolidClassifier, gp_Pnt, TopAbs_OUT, TopAbs_VERTEX, TopExp, TopoDS, _CURVAS, _SUPERFICIES, _TIPOS_TOPO
     from OCP.BRep import BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
     from OCP.BRepGProp import BRepGProp
     from OCP.GeomAbs import (GeomAbs_BSplineCurve, GeomAbs_BSplineSurface, GeomAbs_Circle, GeomAbs_Cone,
                              GeomAbs_Cylinder, GeomAbs_Ellipse, GeomAbs_Line, GeomAbs_Plane, GeomAbs_Sphere,
                              GeomAbs_Torus)
+    from OCP.gp import gp_Pnt
     from OCP.GProp import GProp_GProps
     from OCP.OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
-    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED, TopAbs_VERTEX
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_OUT, TopAbs_REVERSED, TopAbs_VERTEX
     from OCP.TopExp import TopExp
     from OCP.TopoDS import TopoDS
     _SUPERFICIES = {GeomAbs_Plane: "plano", GeomAbs_Cylinder: "cilindro", GeomAbs_Cone: "cono",
@@ -209,7 +211,8 @@ def referencia(cuerpo_id, sub, forma=None, caja=None, mapa=None):
                 vecina = None
                 if len(iguales) > 1:
                     vecina = [round(float(x), 6) for x in medidas[ref["tipo"]][iguales[m - 1 if m else 1]][3:]]
-                ref["entorno"] = [*propio, *cuerpo, ordenes, [*rigidas, _huella_geometria(forma)], vecina]
+                ref["entorno"] = [*propio, *cuerpo, ordenes, [*rigidas, _huella_geometria(forma)], vecina,
+                                  _familia(medidas[ref["tipo"]], posicion - 1)]
     return Referencia(ref)
 
 
@@ -359,6 +362,19 @@ def _movida(ref, medidas, firmas, i, reordenado):
     return bool(otras and (not iguales[i] or reordenado))
 
 
+def _familia(medidas, i):
+    """Dónde están las subformas del mismo tamaño y radio que la `i`, ella incluida (las instancias de un patrón son de
+    la misma familia): una huella por lugar, o una sola de todas si son muchas, para no inflar el archivo."""
+    iguales = np.isclose(medidas[:, :2], medidas[i, :2], rtol=1e-6, atol=1e-5).all(axis=1)
+    lugares = sorted(_huella(x) for x in (np.round(medidas[iguales, 3:], 3) + 0.0).tolist())
+    return lugares if len(lugares) <= 64 else [_huella(lugares)]
+
+
+def _fuera(forma, punto):
+    """True si el punto ya no toca el cuerpo: ahí se pudo haber quitado material."""
+    return BRepClass3d_SolidClassifier(forma, gp_Pnt(*punto), 1e-6).State() == TopAbs_OUT
+
+
 # ---------------------------------------------------------------- avisos de una referencia dudosa
 _DUDAS = ContextVar("dudas_de_referencia", default=None)
 _ABRIENDO = ContextVar("abriendo_proyecto", default=False)
@@ -410,16 +426,18 @@ def _anotar_si_es_dudosa(ref, i, distancias, siempre=False):
 
 
 def _cambios_de_historia(ref):
-    """(se giró distinto, hay un corte nuevo) entre la historia de `ref` y la de hoy; ver `anotar_dudas`."""
+    """(se giró distinto, hay un corte nuevo, un patrón cambió de cantidad) entre la historia de `ref` y la de hoy; ver
+    `anotar_dudas`."""
     dudas = _DUDAS.get()
     if not (dudas and dudas[2]):
-        return False, False
+        return False, False, False
     hoy = dudas[2](ref.get("cuerpo"))
     antes = ref.get("historia")          # del archivo: puede venir cualquier cosa
     antes = antes if isinstance(antes, dict) else {}
     cortes = antes.get("cortes")
     cortes = cortes if isinstance(cortes, list) else []
-    return antes.get("giros", []) != hoy["giros"], any(c not in cortes for c in hoy["cortes"])
+    return (antes.get("giros", []) != hoy["giros"], any(c not in cortes for c in hoy["cortes"]),
+            antes.get("patrones", []) != hoy["patrones"])
 
 
 # ---------------------------------------------------------------- búsqueda
@@ -517,6 +535,8 @@ def _mismo_soporte(f, g):
     def igual(clave):
         return clave in f and clave in g and np.allclose(f[clave], g[clave], rtol=1e-9, atol=1e-6)
 
+    if geom == "punto":
+        return igual("punto")
     if geom == "linea":
         d = np.subtract(*f["extremos"])
         return sobre(np.subtract(g["medio"], f["medio"]), d) and sobre(np.subtract(*g["extremos"]), d)
@@ -567,7 +587,7 @@ def resolver(forma, ref, umbral=0.35):
         entorno = None
     avisar = False      # True: avisa siempre; False: solo si la geometría la hace dudosa
     seguro = reordenado = faltan = False
-    movido, cortado = _cambios_de_historia(ref)
+    movido, cortado, repartido = _cambios_de_historia(ref)
     # La geometría del cuerpo no cambió (a lo sumo el orden de sus caras) y la referida está en su lugar: es esa, sin
     # calcular el entorno ni avisar.
     if entorno and not movido and i is not None and distancias[i] <= 1e-6 and entorno[8][3] == _huella_geometria(forma):
@@ -588,6 +608,16 @@ def resolver(forma, ref, umbral=0.35):
         if tope and entorno[9] is not None and entorno[7][tope - 1][1] != hondo.count(tope):
             quedan = medidas[tipo][[n == tope for n in hondo], 3:]
             avisar = avisar or not np.isclose(quedan, entorno[9][:3], rtol=0, atol=1e-5).all(axis=1).any()
+        # Idéntica y en su lugar (medida absoluta, no dentro de la caja): es esa si ninguna de su tamaño se corrió
+        # (como mucho aparecieron o desaparecieron, y sin que un patrón cambiara de cantidad). Si alguna se corrió o el
+        # patrón se repartió de nuevo, otra pudo caer en su lugar y sigue el camino de abajo.
+        if not (movido or girado or reordenado):
+            quietas = [k for k, g in enumerate(firmas)
+                       if _quieta(ref, g, con_tamano=True) and _mismo_soporte(ref["firma"], g)]
+            if len(quietas) == 1:
+                antes, hoy = set(entorno[10]), set(_familia(medidas[tipo], quietas[0]))
+                if antes == hoy or not repartido and (antes <= hoy or hoy <= antes):
+                    return subs[quietas[0]]
         # Idéntica y en su lugar, sin que el cuerpo girara: es esa. El entorno desempata, no la destrona (un agujero en
         # una cara vecina le cambia la vecindad y ganaba otra que no se le parece). Entre instancias iguales a fondo
         # (un patrón) sigue mandando el número de orden: otra pudo caer en su lugar.
@@ -612,7 +642,9 @@ def resolver(forma, ref, umbral=0.35):
             # Está exacta, pero en la posición que tenía hay ahora otra igual: otra instancia cayó donde estaba la
             # referida, o el cuerpo se giró.
             avisar = distancias[i] <= 1e-6 and _gemelas(firmas[i], firmas[j])
-    avisar = avisar or movido or cortado and not _quieta(ref, firmas[i], con_tamano=True)
+    # Con un corte nuevo, la elegida que no está donde estaba es dudosa si el corte pudo llevarse ese lugar.
+    avisar = avisar or movido or (cortado and not _quieta(ref, firmas[i], con_tamano=True)
+                                  and _fuera(forma, ref["firma"][_PUNTO_REPRESENTATIVO[tipo]]))
     if avisar or not (seguro or (en_su_posicion and _quieta(ref, firmas[i], con_tamano=True))):
         _anotar_si_es_dudosa(ref, i, distancias, avisar)
     return subs[i]
@@ -635,7 +667,7 @@ def _gemelas(f, g):
 
 def _entorno_valido(e):
     """Lo que viene de un archivo puede ser cualquier cosa: sin la forma esperada se ignora."""
-    if not (isinstance(e, list) and len(e) == 10):
+    if not (isinstance(e, list) and len(e) == 11 and isinstance(e[10], list) and all(type(x) is str for x in e[10])):
         return False
     ordenes, rigidas, vecina = e[7], e[8], e[9]
 
@@ -669,13 +701,19 @@ def _por_entorno(ref, firmas, distancias, i, hondo, cuerpo):
         return (i if i == k else None), False, falta
     if i not in mejores:
         return None, False, False      # la firma no la encuentra entre las iguales: se perdió
+    # El número de orden desempata entre gemelas (las instancias de un patrón). Si la que señala no tiene la misma
+    # forma que la de la firma, y esta se parece mucho más a la referida, comparten solo una vecindad pobre.
+    if orden is not None and not _gemelas(firmas[i], firmas[orden]) and distancias[i] < 0.5 * distancias[orden]:
+        return i, False, False
     if orden is not None:
         if i == orden:
             # La cara o arista se movió (ni en su lugar ni en su lugar dentro de la caja) y hay otras iguales: el orden
             # que da OpenCascade depende a veces de la posición, así que ni el número de orden la asegura.
             f, g = ref["firma"], firmas[i]
             quieta = _quieta(ref, g) or ("rel" in f and math.dist(f["rel"], g["rel"]) <= 0.01)
-            return i, False, not quieta
+            # La firma, el número de orden y la posición entre todas señalan la misma, y hay las mismas iguales: es esa.
+            entera = cuantas == len(mejores) and ref.get("de") == len(distancias) and ref.get("indice") == i
+            return i, False, not (quieta or entera)
         exacta = distancias[i] <= 1e-6
         reordenado = ref.get("de") == len(distancias) and entorno[6] != cuerpo[3]
         if exacta and (cuantas != len(mejores) or reordenado):   # el que sigue en su lugar

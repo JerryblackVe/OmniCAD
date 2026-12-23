@@ -331,3 +331,71 @@ def test_una_completada_mal_formada_del_archivo_no_pasa(tmp_path):
     _todas(doc)[0]["completada"] = {"firma": {"geom": "linea"}}
     doc.recalcular(0)
     assert any(r.estado == "error" and "firma" in r.mensaje for r in doc.resultados)
+
+
+# ---------------------------------------------------------------- cuándo hay duda de verdad
+def _agujereada(posiciones):
+    forma = geo.caja(100, 40, 6, (-50, -20, -3))
+    for x, y in posiciones:
+        forma = geo.booleano(forma, geo.cilindro(3, 20, (x, y, -10)), "cortar")
+    return forma
+
+
+def _borde_en(forma, x, y, z=3.0):
+    for a in refs.subformas(forma, "arista"):
+        f = refs.firma(a)
+        if f["geom"] == "circulo" and math.dist(f["centro"], (x, y, z)) < 1e-6:
+            return a
+    raise AssertionError(f"no hay agujero en {x}, {y}")
+
+
+def _resolver_con(forma, ref, patrones=(), cortes=()):
+    """(subforma, avisos) como en un paso cuya historia de hoy es la dada."""
+    avisos = []
+    hoy = {"giros": [], "cortes": list(cortes), "patrones": list(patrones)}
+    with refs.anotar_dudas(avisos, "p", lambda cuerpo: hoy):
+        return refs.resolver(forma, ref), avisos
+
+
+@pytest.mark.parametrize("patrones,avisa", [([], False), ([["patron1", 3, 1, 2]], True)],
+                         ids=["lo_borro_un_corte", "lo_saco_el_patron"])
+def test_la_que_sigue_en_su_lugar_avisa_solo_si_el_patron_cambio_de_cantidad(patrones, avisa):
+    cuatro = [(-20, -10), (20, -10), (-20, 10), (20, 10)]
+    antes, despues = _agujereada(cuatro), _agujereada(cuatro[1:])
+    ref = refs.referencia("c", _borde_en(antes, -20, 10), antes)
+    ref["historia"] = {"giros": [], "cortes": [], "patrones": [["patron1", 3, 1, 4]] if avisa else []}
+    sub, avisos = _resolver_con(despues, ref, patrones)
+    assert sub.IsSame(_borde_en(despues, -20, 10)) and bool(avisos) is avisa
+
+
+@pytest.mark.parametrize("largo,avisa", [(100, False), (60, True)], ids=["sigue_habiendo_material", "lugar_quitado"])
+def test_con_un_corte_nuevo_la_que_se_movio_avisa_solo_si_su_lugar_quedo_fuera(largo, avisa):
+    antes, despues = geo.caja(80, 50, 20, (-40, -25, 0)), geo.caja(largo, 50, 20, (-largo / 2, -25, 0))
+
+    def arista(forma, x):
+        return next(a for a in refs.subformas(forma, "arista") if math.dist(refs.firma(a)["medio"], (x, 0, 20)) < 1e-6)
+
+    ref = refs.referencia("c", arista(antes, -40), antes)
+    sub, avisos = _resolver_con(despues, ref, cortes=["corte1"])
+    assert sub.IsSame(arista(despues, -largo / 2)) and bool(avisos) is avisa
+
+
+def test_el_numero_de_orden_no_pasa_por_encima_de_una_arista_de_otra_forma():
+    """Media pieza reflejada con un corte en la esquina: la arista larga se acorta y su vecindad solo coincide al
+    nivel más pobre, donde el número de orden señalaba la arista corta de un taco."""
+    s = Sesion()
+    _llamar(s, "create_box", length=60, width=40, height=10, x=0, y=-20, anchor="corner")
+    _llamar(s, "create_box", length=12, width=16, height=15, x=20, y=0, z=9, operation="join")
+    _llamar(s, "create_cylinder", radius=4, height=60, x=48, y=0, z=-10, operation="cut")
+    _llamar(s, "mirror", bodies=["Cuerpo1"], plane="YZ", combine=True)
+    indice = len(s.doc.operaciones)
+    larga = next(e for e in _llamar(s, "find_edges", selector="|X")["edges"]
+                 if abs(e["center"][1] - 20) < .1 and abs(e["center"][2] - 10) < .1)
+    _llamar(s, "chamfer", edges=[larga["id"]], distance=1)
+    _llamar(s, "create_box", length=20, width=10, height=60, x=60, y=20, z=-10, operation="cut")
+    _llamar(s, "move_feature", feature=s.doc.operaciones[-1].id, index=indice)
+    assert [r.estado for r in s.doc.resultados if r.estado == "error"] == []
+    chaflan = s.doc.operaciones[-1]
+    cuerpo, = s.doc.estado_en(s.doc.indice(chaflan.id)).cuerpos.values()
+    elegida = refs.firma(refs.resolver(cuerpo.forma, chaflan.p["aristas"][0]))
+    assert elegida["medio"][1] == pytest.approx(20) and elegida["largo"] > 90

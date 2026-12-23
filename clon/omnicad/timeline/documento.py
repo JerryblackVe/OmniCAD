@@ -38,7 +38,8 @@ from ..nucleo.perfiles import referencia
 from ..nucleo.solidos_crear_solevacion import NO_APLICADO
 from ..restricciones import ErrorBoceto
 from . import congelado
-from .entidades import ErrorReferencia, cambiar_refs, completar, es_de_texto, problema_perfil
+from .entidades import (ErrorReferencia, cambiar_refs, completar, entorno_en_componente, es_de_texto,
+                        problema_perfil)
 from .operaciones import (HEREDABLES, TIPOS_OPERACION, TODAS, Contexto, Cuerpo, ErrorOperacion, EstadoModelo, OpBoceto,
                           OpCongelada, OpQuitada, clase_de_paso, clase_operacion, es_tipo_plugin, exigir_nombre, operacion_desde_dict,
                           propiedades_cuerpo, _deps_objetivo, fijar_cotas_borradas)
@@ -506,8 +507,8 @@ class Documento:
 
     # ------------------------------------------------------------ deshacer / rehacer
     def _historia(self, indice, valores):
-        """REF-3: función(id de cuerpo) → {"giros": [[paso, giro…]] que giraron ese cuerpo, "cortes": [pasos que cortan]},
-        de los pasos activos antes de `indice`."""
+        """REF-3: función(id de cuerpo) → {"giros": [[paso, giro…]] que giraron ese cuerpo, "cortes": [pasos que cortan],
+        "patrones": [[paso, cantidades…]]}, de los pasos activos antes de `indice`."""
         def evaluar_angulo(expr):
             return evaluar(expr, ANGULO, valores)
 
@@ -526,7 +527,10 @@ class Documento:
                     continue
                 if g:
                     giros.append([op.id, *g])
-            return {"giros": giros, "cortes": cortes}
+            patrones = [[op.id, *(op.p.get(k) for k in ("n1", "n2", "n")),
+                         *(len(op.p.get(k) or ()) for k in ("suprimir", "puntos", "coordenadas"))]
+                        for op in self.operaciones[:indice] if not op.suprimida and op.TIPO == "patron"]
+            return {"giros": giros, "cortes": cortes, "patrones": patrones}
 
         return de
 
@@ -538,7 +542,7 @@ class Documento:
         def sellar(r):
             if "historia" in r or "completada" in r:
                 return r
-            return type(r)({**r, "historia": de(r.get("cuerpo"))})
+            return type(r)({**r, **entorno_en_componente(r, self.estado_en(indice)), "historia": de(r.get("cuerpo"))})
 
         _refs_de(op, sellar)
 

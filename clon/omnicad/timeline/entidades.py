@@ -257,6 +257,20 @@ def _resolver_en_componente(cuerpo, ref, estado):
     return None if i is None else refs.subformas(cuerpo.forma, ref["tipo"])[i]
 
 
+def entorno_en_componente(ref, estado):
+    """REF-3: en un componente que una unión movió, la vecindad de una referencia recién elegida tomada como la va a
+    buscar `resolver` (en las coordenadas del componente): si no, mover la unión parece girar el cuerpo. {} si no se
+    movió o no hay vecindad."""
+    cuerpo = estado.cuerpos.get(ref.get("cuerpo"))
+    local = None if cuerpo is None or "entorno" not in ref else _forma_local(cuerpo, estado)
+    if local is None:
+        return {}
+    subs = refs.subformas(local, ref["tipo"])
+    if ref.get("de") != len(subs):
+        return {}
+    return {"entorno": refs.referencia(ref["cuerpo"], subs[ref["indice"]], local)["entorno"]}
+
+
 def cambiar_refs(x, f):
     """`x` (parámetros de un paso) con `f` aplicada a cada referencia vieja a una cara, arista o vértice. Sin cambios
     devuelve el mismo objeto; no toca el original."""
