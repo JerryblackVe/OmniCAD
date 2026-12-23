@@ -302,7 +302,7 @@ def _ensayar_lectura(ruta, formato):
     return {"ok": True}
 
 
-def _calentar(receta=None, cache=None, ruta=None, mallar=None):
+def _calentar(receta=None, cache=None, ruta=None):
     """FL-9: arma el documento en el trabajador antes de la primera previa (ver `precalentar`). `cache`: {carpeta, pasos}
     de `_cache_para_trabajador`; la carpeta se borra acá. `ruta` (B-914): el proyecto que la ventana abrió de su caché
     local; el trabajador lo abre de esa misma caché."""
@@ -321,9 +321,6 @@ def _calentar(receta=None, cache=None, ruta=None, mallar=None):
             documento_vivo = None
         if receta is not None:          # P-253: sin receta, abre `ruta` a la vez que la ventana
             _documento(receta, pasos)
-        if mallar is not None and documento_vivo is not None:
-            from ..timeline.calculo_aislado import pedir_mallas
-            pedir_mallas(documento_vivo.estado_final.cuerpos.values(), mallar)     # B-1045
     finally:
         if cache:
             shutil.rmtree(cache["carpeta"], ignore_errors=True)
@@ -779,10 +776,6 @@ def _trabajar(carpeta):
             calculo_aislado.guardar_mallas()     # B-914: la próxima apertura de ese archivo no malla
         except Exception:  # noqa: BLE001 — sin esa caché, la próxima apertura malla como siempre
             pass
-        try:
-            calculo_aislado.mallar_leidas()      # B-1045: lo abierto de la caché queda como lo calculado acá
-        except Exception:  # noqa: BLE001 — vía rápida (B-453): sin esas mallas, el próximo pedido malla lo que use
-            pass
         vigia.cancel()
 
 
@@ -1188,8 +1181,7 @@ def precalentar(receta=None, doc=None, archivo=None):
     cache = None if armado or ruta else _cache_para_trabajador(doc)
     try:
         calculo = CalculoPendiente("calentar", {"receta": receta, **({"cache": cache} if cache else {}),
-                                                **({"ruta": ruta} if ruta else {}),
-                                                **({"mallar": list(MALLAR)} if MALLAR is not None else {})})
+                                                **({"ruta": ruta} if ruta else {})})
     except TareaAislada:
         calculo = None                  # la primera previa lo vuelve a intentar e informa
     if calculo is None or calculo.trabajador is None:
