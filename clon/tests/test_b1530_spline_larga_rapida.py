@@ -476,3 +476,38 @@ def test_el_arrastre_no_rearma_la_matriz_en_cada_evento(monkeypatch):
         b.puntos[pid].x, b.puntos[pid].y = x + 0.1 * i, y + 0.15 * i
         r = resolver(b, {cota: 3.0}, arrastrado=pid, previo=r, referencia=ref)
     assert len(vias) == 8 and len(armadas) <= 2, (len(vias), len(armadas))   # antes: casi una por evento, ~150 ms cada una
+
+
+def test_un_tiron_que_cruza_la_copia_no_cae_al_sistema_entero(monkeypatch):
+    """Al cruzarse la copia la cola converge lineal: pasado el tope, ese evento y los que siguen iban al sistema entero."""
+    def tirar(tope):
+        monkeypatch.setattr(SD, "MAX_PASOS_ARRASTRE", tope)
+        b, madre, cota = _boceto(n=60)
+        b.puntos[b.curvas[madre].pts[5]].y += 4       # la madre ya modificada por un paso anterior
+        r = resolver(b, {cota: 3.0})
+        pid = b.curvas[madre].pts[30]
+        x, y, ref = *b.coords(pid), foto(b)
+        for i in range(1, 6):
+            b.puntos[pid].x, b.puntos[pid].y = x, y + i
+            r = resolver(b, {cota: 3.0}, arrastrado=pid, previo=r, referencia=ref)
+            assert r.ok, r.mensaje
+        return _coords(b)
+
+    tope, hechas = SD.MAX_PASOS_ARRASTRE, _espiar(monkeypatch)
+    con_tope = tirar(tope)
+    assert hechas == [True] * 5          # los cinco eventos, ninguno cae al sistema entero
+    convergido = tirar(200)
+    assert max(math.dist(con_tope[p], convergido[p]) for p in convergido) < 0.05      # medido: 0,02 mm
+
+
+def test_al_tope_no_se_escribe_un_arrastre_que_no_cumple(monkeypatch):
+    monkeypatch.setattr(SD, "MAX_PASOS_ARRASTRE", 1)      # con una vuelta la cota sobre la copia todavía no cierra
+    b, madre, copia, valores = _usado("punto_fijo", n=12)
+    r = resolver(b, valores)
+    hechas, pid = _espiar(monkeypatch), b.curvas[madre].pts[1]
+    x, y = b.coords(pid)
+    b.puntos[pid].x, b.puntos[pid].y = x + 2, y + 5
+    r = resolver(b, valores, arrastrado=pid, previo=r, referencia=foto(b))
+    (cota,) = [k for k, c in b.cotas.items() if c.tipo == "distancia"]
+    medido = math.dist(*(b.coords(p) for p in b.cotas[cota].entidades))
+    assert hechas == [False] and r.ok and math.isclose(medido, valores[cota], abs_tol=1e-3)

@@ -8,7 +8,8 @@ entero (mismos pesos y anclas; las ecuaciones del desfase se cumplen solas):
 donde y son las incógnitas sin las coordenadas de la copia y x(y) agrega la copia: C(t) + lado·d·N(t) de la madre. Se
 resuelve con Gauss-Newton: la matriz H = diag(w²) + Dqᵀ·diag(w²)·Dq es aproximada (Dq = derivada de la copia, de un x
 anterior) y el gradiente y las filas de las restricciones son exactos (adjunta de la spline), así que el punto al que
-converge es el exacto. Si algo no cierra, `resolver` devuelve None y rige el sistema entero."""
+converge es el exacto (un evento de arrastre puede cortar antes: `MAX_PASOS_ARRASTRE`). Si algo no cierra,
+`resolver` devuelve None y rige el sistema entero."""
 from types import SimpleNamespace
 
 import numpy as np
@@ -18,7 +19,7 @@ from .boceto import Spline
 from .boceto_geometria import MAX_PUNTOS_SENSIBILIDAD, sensibilidad_spline
 
 MAX_PASOS = 100            # con algo clavado a la copia converge lineal (falta la curvatura de la restricción en H)
-MAX_PASOS_ARRASTRE = 40    # un evento del ratón que no converge antes (la copia se cruza sola) va al sistema entero
+MAX_PASOS_ARRASTRE = 25    # tope por evento del ratón: con 150 puntos, más no entra en `bloqueo_ui_ms`
 VUELTAS_CON_H_VIEJA = 10   # pasadas estas, la madre cambió demasiado: rearmar H sale más barato que seguir
 MAX_INCOGNITAS = 2500      # H es densa: más allá conviene el sistema entero (disperso)
 MAX_AJENAS = 200           # incógnitas y ecuaciones fuera de las madres: un boceto grande va por ventana o disperso
@@ -244,7 +245,12 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
                     break
                 alfa /= 4
         else:
-            return None
+            # shortcut: en un tirón que cruza la copia la cola converge lineal y el sistema entero tarda segundos. El evento
+            # escribe lo que llevó (cumple, y la búsqueda de línea no lo empeoró) y el siguiente sigue desde ahí.
+            # Con 150 puntos queda a lo sumo ~1 mm del mínimo; si hiciera falta menos, converger al soltar.
+            err = float(np.max(np.abs(F), initial=0.0))
+            if not (arrastre and err < cumple):
+                return None
         if previo is not None:
             previo.clear()
             previo[clave] = inversa
