@@ -21,3 +21,17 @@ def test_abrir_aplica_el_estilo_guardado_y_cambiar_de_pestana_lo_suelta():
     v.doc.modificado = False
     v.close()
     app.processEvents()
+
+
+def test_un_archivo_con_la_vista_rota_se_abre_igual():
+    app = QApplication.instance() or QApplication([])
+    v = VentanaPrincipal()
+    for visor in ({"camara": {"R": [1, 2]}}, {"camara": {"x": 1}}, {"estilo": "abc"}, {"vistas_cara": 3}, "abc"):
+        doc = Documento()
+        doc.espacios["visor"] = visor
+        v.abrir_en_pestana(doc, reemplazar_vacio=False)
+        assert v.doc is doc and v.visor.R.shape == (3, 3)
+    for i in range(6):                                       # volver por las pestañas tampoco rompe
+        assert v.cambiar_pestana(i)
+    v.close()
+    app.processEvents()

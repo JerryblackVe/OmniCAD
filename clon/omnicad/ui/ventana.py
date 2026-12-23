@@ -1694,13 +1694,18 @@ class VentanaPrincipal(QMainWindow):
         doc.suscribir(self._actualizar)
         self._actualizar()
         self._seleccionar([])           # lo elegido era del documento anterior (y la tira de sugeridos con ello)
-        self.aplicar_estado_visor()     # B-1235: estilo, entorno, efectos y cámara que guarda el documento
+        camara_guardada = False
+        try:                            # B-1235: estilo, entorno, efectos y cámara que guarda el documento
+            self.aplicar_estado_visor()
+            camara_guardada = bool(self._visor_aplicado.get("camara"))
+        except (AttributeError, KeyError, TypeError, ValueError):     # archivo ajeno con datos rotos: se abre igual
+            self.mensaje("La vista guardada en el archivo está dañada: se muestra la vista normal.", 8000)
         if hasattr(self, "comentarios"):
             self.comentarios.set_documento(doc)
         if self.asistente is not None:
             self.asistente.revisar_instrucciones()
         if pestana is None or pestana.camara is None:
-            if not (doc.espacios.get("visor") or {}).get("camara"):     # con cámara guardada no se encuadra encima
+            if not camara_guardada:     # con cámara guardada no se encuadra encima
                 QTimer.singleShot(0, self.visor, self.visor.encuadrar)
             return
         self.visor._poner_camara(pestana.camara)
@@ -2317,7 +2322,8 @@ class VentanaPrincipal(QMainWindow):
         al borrarlo (clear o deshacer) vuelve a lo que eligió la persona en las preferencias. Solo se toca lo que
         cambió: no pisa la cámara que la persona movió. La oclusión ambiental solo existe en las imágenes de la API."""
         from ..nucleo.render_estilos import ESTILOS as ESTILOS_API
-        datos = self.doc.espacios.get("visor") or {}
+        datos = self.doc.espacios.get("visor")
+        datos = datos if isinstance(datos, dict) else {}
         previo, self._visor_aplicado = getattr(self, "_visor_aplicado", {}), datos
         c, p = self.visor.config, self.prefs
         estilo = datos.get("estilo") or {}
@@ -2346,8 +2352,8 @@ class VentanaPrincipal(QMainWindow):
         self.visor.home, self.visor.vistas_cara = datos.get("home"), dict(datos.get("vistas_cara") or {})
         cam = datos.get("camara")
         if cam and cam != previo.get("camara"):
-            self.visor.R = np.asarray(cam["R"], float)
-            self.visor.objetivo = np.asarray(cam["objetivo"], float)
+            self.visor.R = np.asarray(cam["R"], float).reshape(3, 3)     # reshape: otra forma falla acá, no al dibujar
+            self.visor.objetivo = np.asarray(cam["objetivo"], float).reshape(3)
             self.visor.distancia = float(cam["distancia"])
             c.camara = "ortografica" if cam.get("ortografica") else "perspectiva"
         for v in self.area.visores:
