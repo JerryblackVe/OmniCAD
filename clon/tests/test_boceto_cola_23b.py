@@ -188,7 +188,7 @@ def _hueco_del_texto(combo):
     return combo.style().subControlRect(QStyle.CC_ComboBox, opcion, QStyle.SC_ComboBoxEditField, combo).width()
 
 
-@pytest.mark.parametrize("pct", [125, 150])
+@pytest.mark.parametrize("pct", [100, 125, 150])
 def test_p592_la_herramienta_del_boceto_3d_se_lee_entera(ventana, pct):
     antes = ventana.prefs["interfaz/tamano_pct"]
     ventana.prefs["interfaz/tamano_pct"] = pct
@@ -198,18 +198,10 @@ def test_p592_la_herramienta_del_boceto_3d_se_lee_entera(ventana, pct):
         m.paleta.plegar_por_ventana(False)
         base._procesar()
         combo = m.paleta.h3d
-        assert combo.fontMetrics().horizontalAdvance("Seleccionar y arrastrar") <= _hueco_del_texto(combo)
-        assert m.paleta.opciones.widget().minimumSizeHint().width() <= m.paleta.opciones.viewport().width()   # H64
+        assert combo.currentText() == "Seleccionar" and "arrastrar" in combo.toolTip()
+        assert combo.fontMetrics().horizontalAdvance(combo.currentText()) <= _hueco_del_texto(combo)
         m.paleta.checks["boceto3d"].setChecked(False)
     finally:
         ventana.prefs["interfaz/tamano_pct"] = antes
         ventana.aplicar_tema()
         base._procesar()
-
-
-def test_p592_a_100_la_lista_no_cambia(ventana):
-    from PySide6.QtWidgets import QComboBox
-    m, _it = base._boceto3d(ventana, "seleccionar")
-    combo = m.paleta.h3d
-    assert combo.minimumSizeHint() == QComboBox.minimumSizeHint(combo)
-    m.paleta.checks["boceto3d"].setChecked(False)

@@ -1026,10 +1026,10 @@ def test_h31_en_mover_los_dos_campos_vacios_son_sin_punto_base(ventana):
     assert panel.boton_ok.isEnabled() and lz.transformar.base is None
 
 
-def test_h25_solo_dice_raton_lo_que_agregar_no_hace(ventana):
+def test_h25_ninguna_figura_dice_raton(ventana):
     m, _it = _boceto3d(ventana, "linea")
     h3d = m.paleta.h3d
-    assert [h3d.itemData(i) for i in range(h3d.count()) if "(ratón)" in h3d.itemText(i)] == ["seleccionar"]
+    assert not [h3d.itemText(i) for i in range(h3d.count()) if "(ratón)" in h3d.itemText(i)]     # B-1902
 
 
 # ------------------------------------------------------------ H52 y B-1661: las tarjetas y el aviso no tapan
