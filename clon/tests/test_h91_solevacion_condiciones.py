@@ -79,7 +79,8 @@ def test_la_condicion_exacta_fija_la_salida_y_la_receta_vieja_no_cambia():
     assert caja_exacta[0] > 13 and caja_aprox[0] > 13                                     # se abre en los dos
     tangente, caja = _solevar(secciones=[circulo(10), circulo(8, 30)], condicion_exacta=True,
                               condicion_inicio={"tipo": "tangente", "cara": _lateral()})
-    assert caja[0] == pytest.approx(10, abs=0.01) and tangente == pytest.approx(7958.1, rel=0.02)   # sube vertical
+    # sube vertical; a un cilindro coaxial es lo mismo que Dirección 0° (SOLIDO-28; muestreada daba 7958,1)
+    assert caja[0] == pytest.approx(10, abs=0.01) and tangente == pytest.approx(8243.5, rel=1e-3)
 
     s = api.Sesion()
     for nombre, z in (("Base", 0), ("Tapa", 30)):

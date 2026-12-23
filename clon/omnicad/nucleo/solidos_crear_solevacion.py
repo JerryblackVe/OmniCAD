@@ -746,7 +746,7 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
                 espina = recortada
         forma = _por_linea_central(espina, exteriores, solido, avisos is not None)
     else:
-        forma = (sfc._solevar_coaxial(exteriores, condicion_inicio, condicion_fin, condiciones_medias, solido)
+        forma = (sfc._solevar_coaxial(exteriores, condicion_inicio, condicion_fin, condiciones_medias, solido, avisos is None)
                  if condicion_exacta and not (cerrada or reglada) and not any(s[2] for s in secs if s[0] == "alambre")
                  else None)
         if forma is None and condiciones:
