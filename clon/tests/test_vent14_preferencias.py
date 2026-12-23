@@ -28,6 +28,9 @@ def test_b964_b965_busca_sin_tildes_halla_temas_y_marca_la_fila(dialogo):
     d.buscar.setText("autoguardado")
     fila = d._resaltada
     assert fila is not None and fila.property("rol") == "hallado"
+    d.buscar.setText("trazo del simbolo")                    # una página de Apariencia también marca su fila
+    assert d._resaltada is not None and d._resaltada.property("rol") == "hallado"
+    fila = d._resaltada
     d.buscar.setText("")
     assert d._resaltada is None and fila.property("rol") == ""
 

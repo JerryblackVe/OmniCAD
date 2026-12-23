@@ -948,6 +948,7 @@ class DialogoPreferencias(QDialog):
         self.arbol.setCurrentItem(self._items[pagina])
         if clave and pagina in self.paginas_visuales:
             self.paginas_visuales[pagina].elegir(clave, enfocar)
+            self._resaltar(self.controles[clave])
         elif clave in CLAVES_ASAS:
             self.pagina_asas.elegir(clave)
         elif clave and (control := self.controles.get(clave)) and control.parentWidget():
