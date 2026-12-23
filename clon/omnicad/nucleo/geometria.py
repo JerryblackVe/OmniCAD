@@ -2356,7 +2356,12 @@ def _lejos_de_cara_grande(fa, fb, margen, cache):
         clave = ("copia", id(otra))
         if clave not in cache:
             cache[clave] = (otra, _copia_mallada(otra))
-        return _mallas_lejanas(copia, cache[clave][1], margen, ChainMap(cache, datos))
+        lejos = _mallas_lejanas(copia, cache[clave][1], margen, ChainMap(cache, datos))
+        # un ChainMap escribe en `cache`, que muere con la llamada: las muestras de la tapa y sus árboles se rearmaban
+        # para cada cuerpo (VEL-10: 130 → 95 ms por consulta)
+        if (muestras := cache.pop(("muestras", id(copia)), None)) is not None:
+            datos["muestras", id(copia)] = muestras
+        return lejos
     except Exception:  # noqa: BLE001 — vía rápida (B-453): si falla, decide la distancia exacta
         return False
 
