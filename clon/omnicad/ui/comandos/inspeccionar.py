@@ -89,7 +89,6 @@ class _TablaResultados(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setMinimumHeight(300)
         self.filas, self._titulos = [], []
         self.marco = QVBoxLayout(self)
         self.marco.setContentsMargins(0, 6, 0, 0)
@@ -368,6 +367,7 @@ class Medir(Comando):
         panel = getattr(self, "_panel", None)
         if panel is not None:
             panel.widgets["resultados"].poner(self._secciones(v, ctx))
+            panel._reubicar()          # VENT-24: la tarjeta crece recién cuando hay resultados (no reserva el hueco)
         if visor is None:
             return
         if not getattr(self, "_escuchando", False):        # valor en vivo de lo que está bajo el cursor
