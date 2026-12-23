@@ -113,6 +113,7 @@ class LienzoCrearMixin:
         if nota:
             texto = f"{nota} {texto}" if len(nota) + len(texto) < 60 else nota
         self.mensaje.emit(texto)
+        self.objetos.notificar()                 # B-2004: la tarjeta de objetos (y su modo) solo vive en Seleccionar
         if h == "estrella" and self._tomar_estrella_elegida():
             self.mensaje.emit("Estrella elegida: Puntas, Interior y redondeos la rehacen.")
         self._emitir_simetria()
@@ -197,6 +198,9 @@ class LienzoCrearMixin:
         if self._marco is not None:                # H86: el del marco todavía no tocó el boceto: se suelta
             self._marco = None
             self.update()
+            return
+        if self.objetos.modo_perfiles:             # B-2004: Esc sale de «Seleccionar perfiles CAD»
+            self.objetos.set_modo_perfiles(False)
             return
         if self.herramienta in ("desfase", "texto") or self.herramienta in RESTRICCIONES_HERRAMIENTA:
             if self.herramienta == "texto" and self.entrada is not None:

@@ -2261,3 +2261,186 @@ def test_b1997_la_cota_que_usa_un_parametro_ve_la_cota_como_esta_ahora(ventana):
     assert lz.evaluar("Q + 1 mm") == pytest.approx(121)
     assert ventana.modo_boceto.terminar() is True
     assert ventana.doc.parametros.evaluar("d2") == pytest.approx(30)
+
+
+# ------------------------------------------------------------ B-2000 y B-2021: elegir en un submenú cierra todo el menú
+def _elegir_en_submenu(v, seccion, submenu, accion):
+    """Título del grupo › fila del submenú › herramienta, a clics sobre la cinta de verdad. Devuelve (panel, submenú)."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QToolButton
+    from omnicad.ui.cinta import _FilaMenu, _PanelMenuGrupo
+    titulo = next(b for b in v.cinta.pila.currentWidget().findChildren(QToolButton, "titulo_grupo")
+                  if b.property("seccion_cinta") == seccion)
+    QTest.qWait(50)                 # la ventana termina de acomodarse: lo pendiente del test anterior cierra el emergente
+    QTest.mouseClick(titulo, Qt.LeftButton)
+    QApplication.processEvents()
+    panel = next(w for w in QApplication.topLevelWidgets() if isinstance(w, _PanelMenuGrupo) and w.isVisible())
+    fila = next(f for f in panel.findChildren(_FilaMenu) if f.submenu is not None and f.boton.text() == submenu)
+    QTest.mouseClick(fila.boton, Qt.LeftButton)
+    QApplication.processEvents()
+    sub = fila.submenu
+    assert sub.isVisible() and v.acciones[accion] in sub.actions()
+    sub.setActiveAction(v.acciones[accion])
+    QTest.keyClick(sub, Qt.Key_Return)
+    QApplication.processEvents()
+    return panel, sub
+
+
+@pytest.mark.parametrize("submenu,accion", [
+    ("Spline", "sk_spline_ajuste"), ("Ranura", "sk_ranura_total"), ("Arco", "sk_arco_centro"), ("Texto", "sk_texto"),
+])
+def test_b2000_elegir_en_un_submenu_cierra_el_menu_y_el_primer_clic_cuenta(ventana, submenu, accion):
+    from PySide6.QtWidgets import QApplication
+    lz = _boceto(ventana)
+    panel, sub = _elegir_en_submenu(ventana, "BOCETO/CREAR", submenu, accion)
+    assert not sub.isVisible() and not panel.isVisible() and QApplication.activePopupWidget() is None
+    assert f"sk_{lz.herramienta}" == accion
+    _clic(lz, 10, 10)
+    assert lz.clics
+
+
+def test_b2000_lo_mismo_en_un_submenu_de_solido(ventana, monkeypatch):
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: None)        # sin cuerpos, el comando solo avisa
+    panel, sub = _elegir_en_submenu(ventana, "SÓLIDO/MODIFICAR", "Simplificar", "eliminar_caras")
+    assert not sub.isVisible() and not panel.isVisible() and QApplication.activePopupWidget() is None
+
+
+# ------------------------------------------------------------ B-2001: la paleta del boceto no tapa la tarjeta de un comando
+def _arrastrar_tarjeta(panel, dx, dy):
+    """Arrastra la tarjeta por su cabecera, como con el mouse (eventos al widget: el cursor real no se mueve)."""
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication, QFrame
+    cabecera = panel.findChild(QFrame, "cabecera_comando")
+    inicio = QPointF(cabecera.mapToGlobal(cabecera.rect().center()))
+    for tipo, destino, boton, apretados in (
+            (QEvent.MouseButtonPress, inicio, Qt.LeftButton, Qt.LeftButton),
+            (QEvent.MouseMove, inicio + QPointF(dx, dy), Qt.NoButton, Qt.LeftButton),
+            (QEvent.MouseButtonRelease, inicio + QPointF(dx, dy), Qt.LeftButton, Qt.NoButton)):
+        QApplication.sendEvent(cabecera, QMouseEvent(tipo, cabecera.mapFromGlobal(destino), destino, boton, apretados,
+                                                     Qt.NoModifier))
+    QApplication.processEvents()
+
+
+def _botones_tapados(v):
+    """Los botones de Aceptar y Cancelar de la tarjeta que no se pueden tocar porque algo quedó encima."""
+    from PySide6.QtWidgets import QPushButton
+    botones = [b for b in v.panel.findChildren(QPushButton) if b.text() in ("Aceptar", "Cancelar")]
+    assert len(botones) == 2
+    return [b.text() for b in botones if v.area.childAt(b.mapTo(v.area, b.rect().center())) is not b]
+
+
+def _insertar_dxf(v, ruta, monkeypatch):
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QFileDialog
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(ruta), ""))
+    v.acciones["insertar_dxf"].trigger()
+    QTest.qWait(50)
+
+
+def _dxf_de_prueba(tmp_path):
+    """Un rectángulo de líneas y un círculo, como el DXF que manda un usuario."""
+    def linea(a, c):
+        return f"0\nLINE\n8\n0\n10\n{a[0]}\n20\n{a[1]}\n11\n{c[0]}\n21\n{c[1]}\n"
+    p = [(-60, -20), (-20, -20), (-20, 20), (-60, 20)]
+    ruta = tmp_path / "prueba.dxf"
+    ruta.write_text("0\nSECTION\n2\nENTITIES\n" + "".join(linea(p[i], p[(i + 1) % 4]) for i in range(4))
+                    + "0\nCIRCLE\n8\n0\n10\n30\n20\n0\n40\n20\n0\nENDSEC\n0\nEOF\n", "ascii")
+    return ruta
+
+
+@pytest.mark.parametrize("ancho,alto", [(1456, 819), (1024, 700)])
+def test_b2001_la_paleta_no_tapa_la_tarjeta_de_insertar_dxf(ventana, tmp_path, monkeypatch, ancho, alto):
+    from PySide6.QtTest import QTest
+    monkeypatch.setattr(ventana.area, "posicion_panel", None)
+    antes = ventana.size()
+    ventana.resize(ancho, alto)
+    try:
+        _boceto(ventana)
+        QTest.qWait(50)
+        ruta = _dxf_de_prueba(tmp_path)
+        _insertar_dxf(ventana, ruta, monkeypatch)
+        paleta = ventana.modo_boceto.paleta
+        assert not _botones_tapados(ventana)                              # donde nace
+        _arrastrar_tarjeta(ventana.panel, 2000, 0)                        # la persona la lleva contra el borde derecho
+        ventana.area.reubicar()                                           # un aviso o un cambio de tamaño no la corre
+        assert ventana.panel.geometry().intersects(paleta.geometry())     # ahí queda, por encima de la paleta
+        assert not _botones_tapados(ventana)
+        ventana.panel.cancelar()
+        _insertar_dxf(ventana, ruta, monkeypatch)                         # la próxima recuerda el lugar, sin meterse abajo
+        assert not _botones_tapados(ventana) and not ventana.panel.geometry().intersects(paleta.geometry())
+        ventana.panel.cancelar()
+    finally:
+        ventana.prefs["vista/posicion_panel_comando"] = ""
+        ventana.resize(antes)
+
+
+# ------------------------------------------------------------ B-2004: el modo «perfiles CAD» nunca queda sin casilla
+def _perfiles_cad(ventana, tmp_path, monkeypatch):
+    """Boceto con un DXF insertado (queda elegido, con su tarjeta) y «Seleccionar perfiles CAD» tildada con el mouse."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QPushButton
+    monkeypatch.setattr(ventana.area, "posicion_panel", None)
+    lz = _boceto(ventana)
+    _insertar_dxf(ventana, _dxf_de_prueba(tmp_path), monkeypatch)
+    aceptar = next(b for b in ventana.panel.findChildren(QPushButton) if b.text() == "Aceptar")
+    QTest.mouseClick(aceptar, Qt.LeftButton)
+    QTest.qWait(50)
+    lz.encuadrar()
+    tarjeta = ventana.modo_boceto.objetos
+    QTest.mouseClick(tarjeta.perfiles, Qt.LeftButton)
+    QTest.qWait(50)
+    assert lz.objetos.modo_perfiles
+    return lz, tarjeta
+
+
+def _arrastra_la_esquina(lz):
+    """Arrastra la esquina de arriba a la izquierda del rectángulo del DXF. ¿Se movió algo?"""
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+    antes = lz.b.a_dict()
+    a, c = QPointF(_px(lz, -60, 20)), QPointF(_px(lz, -80, 40))
+    for tipo, destino, boton, apretados in (
+            (QEvent.MouseButtonPress, a, Qt.LeftButton, Qt.LeftButton),
+            (QEvent.MouseMove, c, Qt.NoButton, Qt.LeftButton),
+            (QEvent.MouseButtonRelease, c, Qt.LeftButton, Qt.NoButton)):
+        QApplication.sendEvent(lz, QMouseEvent(tipo, destino, lz.mapToGlobal(destino), boton, apretados, Qt.NoModifier))
+    return antes != lz.b.a_dict()      # un objeto vectorial se mueve con su matriz, no con sus puntos
+
+
+def test_b2004_la_casilla_de_perfiles_sigue_a_la_vista_y_se_puede_destildar(ventana, tmp_path, monkeypatch):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    lz, tarjeta = _perfiles_cad(ventana, tmp_path, monkeypatch)
+    assert tarjeta.isVisible() and tarjeta.perfiles.isChecked()
+    _clic(lz, 30, 0)                                                      # elige la región del círculo
+    assert lz.objetos.modo_perfiles and lz.perfiles_sel and tarjeta.isVisible()
+    QTest.mouseClick(tarjeta.perfiles, Qt.LeftButton)
+    assert not lz.objetos.modo_perfiles and _arrastra_la_esquina(lz)
+
+
+@pytest.mark.parametrize("foco", ["casilla", "dibujo"])
+def test_b2004_esc_apaga_el_modo_de_perfiles(ventana, tmp_path, monkeypatch, foco):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+    lz, tarjeta = _perfiles_cad(ventana, tmp_path, monkeypatch)
+    if foco == "dibujo":
+        _clic(lz, 30, 0)
+        lz.setFocus()
+    else:
+        tarjeta.perfiles.setFocus()
+    _tecla(QApplication.focusWidget() or tarjeta.perfiles, Qt.Key_Escape)
+    assert not lz.objetos.modo_perfiles and not tarjeta.perfiles.isChecked()
+    assert _arrastra_la_esquina(lz)
+
+
+def test_b2004_al_tomar_otra_herramienta_se_cierra_la_tarjeta_y_el_modo(ventana, tmp_path, monkeypatch):
+    lz, tarjeta = _perfiles_cad(ventana, tmp_path, monkeypatch)
+    ventana.acciones["sk_linea"].trigger()
+    assert not tarjeta.isVisible() and not lz.objetos.modo_perfiles
+    lz.set_herramienta("seleccionar")
+    assert _arrastra_la_esquina(lz)

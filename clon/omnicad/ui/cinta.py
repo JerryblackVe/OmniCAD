@@ -446,6 +446,7 @@ class _PanelMenuGrupo(QFrame):
         if it[0] == "sub":
             sub = QMenu(self)
             sub.setToolTipsVisible(True)
+            sub.triggered.connect(self.hide)    # B-2000: el submenú se cierra solo; la tarjeta, si no, se come el clic siguiente
             for s in it[2]:
                 if s != SEP:
                     sub.addAction(self.cinta._item(s))
