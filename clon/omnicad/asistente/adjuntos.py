@@ -40,6 +40,7 @@ class Adjunto:
     nombre: str
     clase: str       # "imagen", "pdf", "svg" o "dxf"
     bloques: list    # neutrales (proveedores/base.py): el primero es el texto que lo presenta
+    aviso: str = ""  # lo que el lector de un SVG o DXF no pudo traer (B-1695)
 
     @property
     def miniatura(self):
@@ -127,8 +128,8 @@ def vista_previa(primitivas):
 
 
 def _vectorial(ruta, nombre, clase, datos):
-    """Texto (cuántas primitivas, tamaño y cómo insertarlo) y la vista previa. Un archivo dañado no falla: va
-    el motivo (y, en un SVG, su texto recortado) para que la IA igual sepa qué es."""
+    """(bloques, aviso): texto (cuántas primitivas, tamaño y cómo insertarlo) y la vista previa. Un archivo dañado
+    no falla: va el motivo (y, en un SVG, su texto recortado) para que la IA igual sepa qué es."""
     from ..io_archivos.boceto_archivos import caja_primitivas
     herramienta = "insert_svg" if clase == "svg" else "insert_dxf"
     try:
@@ -143,16 +144,17 @@ def _vectorial(ruta, nombre, clase, datos):
         texto = f"No se pudo leer su geometría ({type(e).__name__}: {str(e)[:200]})."
         if clase == "svg":
             texto += " Texto del archivo (recortado):\n" + datos[:TOPE_TEXTO_SVG].decode("utf-8", "replace")
-        return [{"tipo": "texto", "texto": f"Adjunto «{nombre}»: {NOMBRES[clase]} en {ruta}. {texto}"}]
+        return [{"tipo": "texto", "texto": f"Adjunto «{nombre}»: {NOMBRES[clase]} en {ruta}. {texto}"}], ""
     tam = f", {caja[1][0] - caja[0][0]:.1f} × {caja[1][1] - caja[0][1]:.1f} mm" if caja else ""
     recorte = f" (la vista previa dibuja las primeras {TOPE_PRIMITIVAS})" if len(prims) > TOPE_PRIMITIVAS else ""
     bloques = [{"tipo": "texto", "texto": f"Adjunto «{nombre}»: {NOMBRES[clase]} con {len(prims)} primitivas{tam}"
                                           f"{recorte}, en {ruta}. Para pasarlo a un boceto: "
-                                          f"{herramienta}(path={json.dumps(str(ruta), ensure_ascii=False)})."}]
+                                          f"{herramienta}(path={json.dumps(str(ruta), ensure_ascii=False)})."
+                                          f"{' ' + prims.aviso if prims.aviso else ''}"}]
     if vista is not None:
         png, ancho, alto = vista
         bloques.append({"tipo": "imagen", "png": png, "ancho": ancho, "alto": alto, "adjunto": nombre})
-    return bloques
+    return bloques, prims.aviso
 
 
 def preparar(ruta, cantidad=0):
@@ -175,6 +177,7 @@ def preparar(ruta, cantidad=0):
         raise ErrorAdjunto(f"«{nombre}» pesa más de {_mb(tope)} MB, el máximo para {NOMBRES[clase]}.")
     if not datos:
         raise ErrorAdjunto(f"«{nombre}» está vacío.")
+    aviso = ""
     if clase == "pdf":
         if not datos.startswith(b"%PDF-"):
             raise ErrorAdjunto(f"«{nombre}» no es un PDF válido.")
@@ -186,5 +189,5 @@ def preparar(ruta, cantidad=0):
         bloques = [{"tipo": "texto", "texto": f"Adjunto «{nombre}»: imagen de {ancho0}×{alto0} px{achicada}, en {ruta}."},
                    {"tipo": "imagen", "png": png, "ancho": ancho, "alto": alto, "adjunto": nombre}]
     else:
-        bloques = _vectorial(ruta, nombre, clase, datos)
-    return Adjunto(str(ruta), nombre, clase, bloques)
+        bloques, aviso = _vectorial(ruta, nombre, clase, datos)
+    return Adjunto(str(ruta), nombre, clase, bloques, aviso)

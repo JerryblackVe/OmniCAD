@@ -1213,8 +1213,10 @@ class PanelAsistente(QDockWidget):
             # shortcut: lee y dibuja en el hilo de la interfaz (un DXF de 10 MB la congela ~1 s); pasarlo a un hilo
             # si molesta.
             try:
-                self.adjuntos.append(adjuntos.preparar(ruta, len(self.adjuntos)))
+                self.adjuntos.append(adjunto := adjuntos.preparar(ruta, len(self.adjuntos)))
                 sumados += 1
+                if adjunto.aviso:
+                    self._agregar_texto(f"⚠ «{adjunto.nombre}»: {adjunto.aviso}", "aviso")
             except adjuntos.ErrorAdjunto as e:
                 self._agregar_texto(f"⚠ {e}", "aviso")
         self._mostrar_fichas()

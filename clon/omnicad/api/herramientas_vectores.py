@@ -805,7 +805,7 @@ def export_sketch(sesion, path: str, sketch: str | None = None, include_construc
     include_construction: true para incluir las curvas de construcción.
     overwrite: true para reemplazar el archivo si ya existe.
     """
-    from ..io_archivos.boceto_archivos import primitivas_dxf_de_boceto
+    from ..io_archivos.boceto_archivos import aviso_polilineas, primitivas_dxf_de_boceto
     from ..io_archivos.dxf import ErrorDXF, escribir_dxf
     from ..io_archivos.svg import ErrorSVG, escribir_svg
     ruta = Path(str(path)).expanduser()
@@ -822,8 +822,10 @@ def export_sketch(sesion, path: str, sketch: str | None = None, include_construc
         raise error("NOTHING_TO_EXPORT", f"El boceto «{op.nombre}» no tiene geometría para guardar.")
     try:
         if ext == ".dxf":
-            escribir_dxf(ruta, primitivas_dxf_de_boceto(br.boceto, incluir_construccion=include_construction),
-                         capas={"CONSTRUCCION": {"color": 30, "tipo": "trazos"}})
+            prims_dxf = primitivas_dxf_de_boceto(br.boceto, incluir_construccion=include_construction)
+            escribir_dxf(ruta, prims_dxf, capas={"CONSTRUCCION": {"color": 30, "tipo": "trazos"}})
+            if aviso := aviso_polilineas(prims_dxf):
+                sesion.avisar(aviso)
             ancho = alto = None
         else:
             construccion = [c.id for c in br.boceto.curvas.values() if c.construccion]
