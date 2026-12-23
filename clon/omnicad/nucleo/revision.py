@@ -509,11 +509,12 @@ def exigir_sin_corte(problemas, accion):
 def _cruce_solo_por_tolerancia(forma, plazo):
     """B-2037: en una pared desfasada los vértices quedan más finos (1e-7) que sus aristas y BOPAlgo marca cruces que no
     existen (la L que gira, vaciada 1 mm: 2; con malla de 0,005 mm, 0). Si con 0,1 µm de tolerancia desaparecen todos,
-    era ruido."""
+    era ruido. Un análisis cortado no alcanza para decirlo."""
     try:
         copia = BRepBuilderAPI_Copy(forma).Shape()
         ShapeFix_ShapeTolerance().LimitTolerance(copia, 1e-4)
-        return _autointersecciones_seguras(copia, 1, plazo)[0] == 0
+        cantidad, _, completo = _autointersecciones_seguras(copia, 1, plazo)
+        return completo and cantidad == 0
     except Exception:  # noqa: BLE001 — sin la copia, el hallazgo queda como estaba
         return False
 

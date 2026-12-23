@@ -131,3 +131,10 @@ def test_un_cruce_real_se_sigue_informando():
     """El descarte de cruces por ruido de tolerancias no tapa dos cajas encimadas."""
     cajas = geo.compuesto([geo.caja(10, 10, 10), geo.caja(10, 10, 10, origen=(5, 5, 5))])
     assert revision.revisar(cajas)["autointersecciones"] > 0
+
+
+@pytest.mark.parametrize("salida,ruido", [((0, [], True), True), ((0, [], False), False), ((None, [], False), False),
+                                          ((2, [], True), False)])
+def test_b2037_un_analisis_cortado_no_descarta_cruces(monkeypatch, salida, ruido):
+    monkeypatch.setattr(revision, "_autointersecciones_seguras", lambda *a, **k: salida)
+    assert revision._cruce_solo_por_tolerancia(geo.caja(10, 10, 10), 5.0) is ruido
