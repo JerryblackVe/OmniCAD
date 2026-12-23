@@ -51,3 +51,42 @@ def test_las_construcciones_nunca_son_previa_pesada(tipo):
     panel.ctx = type("C", (), {"doc": type("D", (), {"motor": "opencascade"})()})()
     assert not panel._previa_pesada(_Op())
     assert OpPlano.TIPO in comando.TIPOS_LIVIANOS
+
+
+@pytest.mark.parametrize("clave,campo,valores", [("mover_copiar", "cuerpos", {"dx": "5 mm"}), ("vaciado", "caras", {})])
+def test_el_aviso_de_calculando_se_va_cuando_llega_la_previa_aparte(app_qt, monkeypatch, clave, campo, valores):
+    import time
+
+    from PySide6.QtTest import QTest
+
+    from omnicad.nucleo import aislado
+    from omnicad.ui.comando import ContextoComando, PanelComando, hit_desde_ref
+    from omnicad.ui.comandos import CATALOGO
+    from omnicad.ui.visor3d import Visor3D
+    # en un worktree, el hijo importaría el omnicad de main
+    monkeypatch.setenv("PYTHONPATH", os.path.dirname(os.path.dirname(os.path.dirname(aislado.__file__))))
+    monkeypatch.setattr(comando, "PREVIA_APARTE", True)
+    monkeypatch.setattr(PanelComando, "_previa_pesada", lambda *a, **k: True)
+    aislado.cerrar_trabajador()
+    doc = Documento()
+    doc.agregar(OpPrimitiva(doc.nuevo_id(), forma="caja", ancho="20", largo="20", alto="20"))
+    visor = Visor3D()
+    visor.set_modelo(doc.estado_final)
+    cuerpo = hit_desde_ref({"tipo": "cuerpo", "cuerpo": next(iter(doc.estado_final.cuerpos))}, doc.estado_final)
+    panel = PanelComando(CATALOGO[clave](), ContextoComando(doc, None), visor, {})
+    try:
+        panel.set_valor(campo, [cuerpo])
+        for k, v in valores.items():
+            panel.set_valor(k, v)
+        panel._t_previa.stop()
+        panel._calcular_previa()
+        assert "Calculando" in panel.mensaje.text()
+        limite = time.monotonic() + 60
+        while (panel._t_previa.isActive() or panel._hijo_previa is not None) and time.monotonic() < limite:
+            QTest.qWait(50)
+        assert panel._hijo_previa is None and panel._previa_ok, panel.mensaje.text()
+        assert "Calculando" not in panel.mensaje.text()
+    finally:
+        panel.cancelar()
+        visor.close()
+        aislado.cerrar_trabajador()

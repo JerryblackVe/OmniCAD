@@ -87,17 +87,19 @@ class Multitransformar(Comando):
     # ------------------------------------------------------------ campos
     def campos(self, ctx):
         tipo = lambda v: v.get("t_tipo", "rectangular")                         # noqa: E731
-        return (campos_objeto()
+        objeto, *resto = campos_objeto()
+        objeto.avanzado = True                                                  # B-1386 (UX-5)
+        return ([objeto, *resto]
                 + [Personalizado("lista", "Transformaciones", self._crear_lista, ancho_completo=True),
                    Info("etapa", "", self._info_etapa),
-                   Opciones("t_tipo", "Tipo de transformación", TIPOS_TRANSFORMACION, "rectangular")]
+                   Opciones("t_tipo", "Tipo de transformación", TIPOS_TRANSFORMACION, "rectangular", avanzado=True)]
                 + campos_patron("t_", forma=tipo)
                 + [Seleccion("t_plano", "Plano de simetría", {"plano", "cara_plana"},
                              visible_si=lambda v: tipo(v) == "simetria"),
                    Expresion("t_factor", "Factor de escala", "2", ESCALAR, visible_si=lambda v: tipo(v) == "escala",
                              ayuda="La copia k queda escalada factor^k respecto del origen de coordenadas."),
                    Entero("t_n_escala", "Instancias (con el original)", 2, 2, visible_si=lambda v: tipo(v) == "escala"),
-                   Casilla("combinar", "Unir al original", visible_si=_de_cuerpos),
+                   Casilla("combinar", "Unir al original", visible_si=_de_cuerpos, avanzado=True),
                    Casilla("ligeras", "Copias ligeras (comparten la geometría)", avanzado=True,
                            visible_si=lambda v: _de_cuerpos(v) and not v.get("combinar"),
                            ayuda="Las copias rígidas comparten la geometría del original (las simetrías, no).")])

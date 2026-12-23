@@ -1416,10 +1416,10 @@ class Alinear(Comando):
         if ctx.op is not None:                  # un paso hecho por la API puede girar cualquier ángulo: no se pierde al reabrir
             actual = f"{float(ctx.op.p.get('angulo') or 0):g}"
             giros.setdefault(actual, f"{actual}°")
-        return [Opciones("objeto", "Objeto", {"cuerpos": ("Cuerpos", "cuerpo"), "componentes": "Componentes"}),
+        return [Opciones("objeto", "Objeto", {"cuerpos": ("Cuerpos", "cuerpo"), "componentes": "Componentes"}, avanzado=True),
                 Seleccion("origen", "Desde", geom),
                 Seleccion("destino", "A", geom), Casilla("voltear", "Voltear"),
-                Opciones("angulo", "Girar", giros), Casilla("copiar", "Crear copia"),
+                Opciones("angulo", "Girar", giros), Casilla("copiar", "Crear copia", avanzado=True),
                 Seleccion("cuerpos", "Otros cuerpos", {"cuerpo"}, minimo=0, maximo=None,
                           ayuda="Se alinean junto con el cuerpo de «Desde». Sin selección: solo ese.")]
 

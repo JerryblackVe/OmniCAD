@@ -30,8 +30,9 @@ MOVIMIENTO = {
     "bola": ["ref_eje_giro", "eje_cabeceo", "ref_eje_cabeceo", "eje_guinada", "ref_eje_guinada",
              "giro", "giro2", "giro3"],
 }
-POSICION = {"union": ["modo1", "origen1", "clave1", "modo2", "origen2", "clave2", "angulo"],
-            "construida": ["modo1", "origen1", "clave1", "origen2"]}
+# B-1390 (UX-5): los puntos de ajuste van plegados en «Más opciones», antes de los desfases
+POSICION = {"union": ["modo1", "origen1", "modo2", "origen2", "angulo"],
+            "construida": ["modo1", "origen1", "origen2"]}
 
 
 def _visibles(cmd, tipo, avanzado=False):
@@ -44,7 +45,7 @@ def _visibles(cmd, tipo, avanzado=False):
 
 def _limites_esperados(tipo, sin_desfases=False):
     dof = sum(MOVIMIENTOS[tipo], [])
-    esperado = [] if sin_desfases else ["dx", "dy", "dz", "voltear"]
+    esperado = ["clave1"] if sin_desfases else ["clave1", "clave2", "dx", "dy", "dz", "voltear"]
     if dof:
         esperado += ["minimo", "maximo"]
     for clave in CLAVES_MOVIMIENTO:
