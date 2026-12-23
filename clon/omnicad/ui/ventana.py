@@ -14,6 +14,7 @@ BOCETO y la paleta de boceto, y "Terminar boceto" guarda el paso en el timeline.
 se muestra el modelo como estaba en ese punto del timeline.
 Esta capa no hace geometría: arma operaciones con los diálogos y se las pasa al Documento.
 """
+import copy
 import functools
 import gc
 import logging
@@ -1694,12 +1695,19 @@ class VentanaPrincipal(QMainWindow):
         doc.suscribir(self._actualizar)
         self._actualizar()
         self._seleccionar([])           # lo elegido era del documento anterior (y la tira de sugeridos con ello)
+        camara_guardada = False
+        try:                            # B-1235: estilo, entorno, efectos y cámara que guarda el documento
+            self.aplicar_estado_visor()
+            camara_guardada = bool(self._visor_aplicado.get("camara"))
+        except (AttributeError, KeyError, TypeError, ValueError):     # archivo ajeno con datos rotos: se abre igual
+            self.mensaje("La vista guardada en el archivo está dañada: se muestra la vista normal.", 8000)
         if hasattr(self, "comentarios"):
             self.comentarios.set_documento(doc)
         if self.asistente is not None:
             self.asistente.revisar_instrucciones()
         if pestana is None or pestana.camara is None:
-            QTimer.singleShot(0, self.visor, self.visor.encuadrar)
+            if not camara_guardada:     # con cámara guardada no se encuadra encima
+                QTimer.singleShot(0, self.visor, self.visor.encuadrar)
             return
         self.visor._poner_camara(pestana.camara)
         self.visor._orto_cara = pestana.orto_cara
@@ -2315,7 +2323,8 @@ class VentanaPrincipal(QMainWindow):
         al borrarlo (clear o deshacer) vuelve a lo que eligió la persona en las preferencias. Solo se toca lo que
         cambió: no pisa la cámara que la persona movió. La oclusión ambiental solo existe en las imágenes de la API."""
         from ..nucleo.render_estilos import ESTILOS as ESTILOS_API
-        datos = self.doc.espacios.get("visor") or {}
+        datos = self.doc.espacios.get("visor")
+        datos = datos if isinstance(datos, dict) else {}
         previo, self._visor_aplicado = getattr(self, "_visor_aplicado", {}), datos
         c, p = self.visor.config, self.prefs
         estilo = datos.get("estilo") or {}
@@ -2344,8 +2353,8 @@ class VentanaPrincipal(QMainWindow):
         self.visor.home, self.visor.vistas_cara = datos.get("home"), dict(datos.get("vistas_cara") or {})
         cam = datos.get("camara")
         if cam and cam != previo.get("camara"):
-            self.visor.R = np.asarray(cam["R"], float)
-            self.visor.objetivo = np.asarray(cam["objetivo"], float)
+            self.visor.R = np.asarray(cam["R"], float).reshape(3, 3)     # reshape: otra forma falla acá, no al dibujar
+            self.visor.objetivo = np.asarray(cam["objetivo"], float).reshape(3)
             self.visor.distancia = float(cam["distancia"])
             c.camara = "ortografica" if cam.get("ortografica") else "perspectiva"
         for v in self.area.visores:
@@ -3765,10 +3774,6 @@ class VentanaPrincipal(QMainWindow):
                 doc.diferir_avisos, avisar, doc._aviso_diferido = False, doc._aviso_diferido, False
                 if avisar and (pendiente is None or doc.estado_final is not antes):    # volvió a la foto: ya está a la vista
                     self._intentar(doc._notificar)
-            if hecho and self._mallas_aparte:
-                # B-1066: la previa del panel, aún a la vista, saca de la caché del visor (también al avisar) las mallas hechas
-                # aparte; sin esto Aceptar las rehacía en la ventana (solevación círculo→ranura: 310 ms de parada)
-                self.visor.precargar(self._mallas_aparte)
         resultado = {}
 
         def cortar(_segundos=0):
@@ -4185,13 +4190,19 @@ class VentanaPrincipal(QMainWindow):
                           marco=datos.get("marco"), cara=datos.get("cara"), ancla=datos.get("ancla"), boceto=boceto) if op is None
                  else OpBoceto(op.id, op.nombre, op.suprimida, boceto=boceto, **op.p))
         cambiar = (lambda: self._agregar(nueva)) if op is None else (lambda: self._reemplazar(nueva))
+        como_estaban = [(t, t.texto, t.parametro_texto, t.parametro_altura, t.altura_expr)
+                        for t in boceto.curvas.values() if t.tipo == "texto"]
         def en_un_paso():
+            for t, *antes_del_intento in como_estaban:    # B-1745: el cálculo aparte la repite; ligar los cambia
+                t.texto, t.parametro_texto, t.parametro_altura, t.altura_expr = antes_del_intento
             with sesion.transaccion():    # los parámetros y el boceto: un solo deshacer
                 sesion.tolerar_errores = True
                 for t in textos:
                     ligar_parametro_texto(self.doc, t, t.texto)
                 sincronizar_alturas_texto(self.doc, boceto)
                 if renombra:
+                    # renombrar cambia la tabla de configuraciones en el lugar: sin copia, volver atrás no la recupera (B-1745)
+                    self.doc.configuraciones = copy.deepcopy(self.doc.configuraciones)
                     renombrar_cotas(self.doc, op.boceto, boceto)
                 cambiar()
                 if op is not None:
@@ -4200,22 +4211,26 @@ class VentanaPrincipal(QMainWindow):
         cambio = []
         self.doc.suscribir(oyente := lambda: cambio.append(True))
         try:
-            if not (textos or sueltos or renombra):
-                self._guardar_o_volver(cambiar, volver, motivo)
-            elif not self._intentar(en_un_paso, al_rechazar=motivo.append):
-                volver()
+            con_parametros = bool(textos or sueltos or renombra)
+            self._guardar_o_volver(en_un_paso if con_parametros else cambiar, volver, motivo, reintentar=con_parametros)
         finally:
             self.doc.desuscribir(oyente)
         if not cambio:          # P-124: si el documento avisó, `_actualizar` ya redibujó con el estado nuevo
             self._refrescar_visibilidad()
 
 
-    def _guardar_o_volver(self, cambiar, volver, motivo):
+    def _guardar_o_volver(self, cambiar, volver, motivo, reintentar=False):
         """El boceto entra al documento (B-880: cálculo y rearmado aparte, como Aceptar de un comando; trababa la ventana
         2,35 s) o se vuelve al editor. Es un método y no una función local que se llame a sí misma: eso deja un ciclo que
         retiene la ventana, y si lo suelta el recolector en otro hilo la app se cae (B-1057)."""
-        otra_vez = functools.partial(self._guardar_o_volver, cambiar, volver, motivo)
-        if self._cambio_aparte(cambiar, al_terminar=otra_vez, al_fallar=volver, al_rechazar=motivo.append) is False:
+        otra_vez = functools.partial(self._guardar_o_volver, cambiar, volver, motivo, reintentar)
+        def al_fallar():
+            if reintentar and motivo:    # B-1745: falló el cálculo aparte (Cancelar no deja motivo): como antes, en la ventana
+                motivo.clear()
+                if self._intentar(cambiar, al_rechazar=motivo.append):
+                    return
+            volver()
+        if self._cambio_aparte(cambiar, al_terminar=otra_vez, al_fallar=al_fallar, al_rechazar=motivo.append) is False:
             volver()
 
     def _volver_al_boceto(self, reabrir, motivo):

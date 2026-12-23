@@ -1,7 +1,7 @@
 """Boceto 2D: cortes."""
 import math
 
-from .boceto_entidades import Arco, ArcoElipse, Circulo, Elipse, ErrorBoceto, Linea, Spline, Texto
+from .boceto_entidades import CIRCULARES, Arco, ArcoElipse, Circulo, Elipse, ErrorBoceto, Linea, Spline, Texto
 from .boceto_geometria import (caja_primitiva, dominio, evaluar_primitiva, intersecciones, mas_cercano,
                                tramo_bspline_ciclico)
 
@@ -177,6 +177,47 @@ class _Cortes:
                         r.entidades = [mejor if e == cid else e for e in r.entidades]
                     elif spline:
                         del tabla[k]
+        # B-1667: tangencia, curvatura o normal pasan al pedazo que tiene el contacto. En el otro, el solver movía la
+        # línea (o la spline) hasta él. Lo que se quitó sigue sobre la recta, el círculo o la elipse enteros.
+        for k, r in list(self.restricciones.items()):
+            normal = spline and r.tipo == "perpendicular"
+            if cid not in r.entidades or not (normal or r.tipo in ("tangente", "curvatura")):
+                continue
+            otra = next(e for e in r.entidades if e != cid)
+            xy = self._contacto(original, otra, normal)
+            d = {i: mas_cercano(self.primitivas(i)[0], xy)[1] for i in trozos}
+            mejor = min(trozos, key=lambda i: round(d[i], 6))
+            if d[mejor] <= 1e-6:
+                r.entidades = [mejor if e == cid else e for e in r.entidades]
+            elif spline or original[0] == "linea" and self.primitivas(otra)[0][0] not in CIRCULARES:
+                del self.restricciones[k]
+
+    def _contacto(self, prim, otra, normal=False):
+        """Punto de `prim` donde toca, tangente, a la curva `otra`; con `normal`, donde la recta `otra` la cruza a
+        90° (no hace falta que el segmento llegue)."""
+        from scipy.optimize import minimize_scalar
+
+        from .solver import _ESCALA_TANGENTE            # solver importa boceto, que importa este módulo
+        q = self.primitivas(otra)[0]
+
+        def desajuste(t):
+            C, D = evaluar_primitiva(prim, t, 1)
+            if normal:
+                (x1, y1), (x2, y2) = q[2], q[3]
+                E = (x2 - x1, y2 - y1)
+                d = abs((C[0] - x1) * E[1] - (C[1] - y1) * E[0]) / (math.hypot(*E) or 1e-18)
+            else:
+                s, d, _ = mas_cercano(q, C)
+                E = evaluar_primitiva(q, s, 1)[1]
+            giro = D[0] * E[0] + D[1] * E[1] if normal else D[0] * E[1] - D[1] * E[0]
+            return d + abs(giro) / (math.hypot(*D) * math.hypot(*E) or 1e-18) * _ESCALA_TANGENTE
+
+        t0, t1, _ = dominio(prim)
+        paso = (t1 - t0) / 96
+        t = min((t0 + paso * i for i in range(97)), key=desajuste)
+        fino = minimize_scalar(desajuste, bounds=(max(t0, t - paso), min(t1, t + paso)), method="bounded",
+                               options={"xatol": (t1 - t0) * 1e-10}).x
+        return evaluar_primitiva(prim, min((t, fino), key=desajuste))[0]
 
     def _atar_extremos_soltados(self, cid, viejos, trozos=None):
         """P-77: el extremo que `cid` soltó al recortarse o alargarse y que sigue en otra curva (la esquina de un
@@ -344,13 +385,6 @@ class _Cortes:
             if self.tipo_de(cid) != "arco":      # H102: partido, un arco comparte centro y puntas: el Igual sobraba
                 for otro in ids[1:]:
                     self._vincular_tramos(cid, otro)
-            # B-255: la tangencia sigue con el tramo que toca la otra curva (comparte su extremo), no con el que
-            # quedó lejos: si no, ese tramo pierde la tangencia y la unión queda libre.
-            for r in [r for r in self.restricciones.values() if r.tipo == "tangente" and cid in r.entidades]:
-                k = next(e for e in r.entidades if e != cid)
-                tramo = next((t for t in ids if self.extremo_comun(t, k) is not None), None)
-                if tramo is not None and tramo != cid and self.extremo_comun(cid, k) is None:
-                    r.entidades = [tramo if e == cid else e for e in r.entidades]
         self._sin_simetria(cid)
         self._repartir_sobre(cid, ids, prim)
         self._coincidencias_de_corte(nuevos)

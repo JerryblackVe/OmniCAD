@@ -129,6 +129,12 @@ def test_abrir_un_f3d_crea_un_paso_boceto_con_su_plano(tmp_path):
         == pytest.approx(1000.0, rel=1e-9)
 
 
+def test_b1043_los_bocetos_de_un_f3d_entran_ocultos(tmp_path):
+    doc, avisos = documento_desde_archivo(_f3d_con_bocetos(tmp_path))
+    assert doc.propiedad("__navegador__", "ocultos", []) == [doc.operaciones[1].id]
+    assert list(doc.estado_final.bocetos) == [doc.operaciones[1].id] and any("ocultos" in a for a in avisos)
+
+
 def test_el_boceto_desplazado_va_sobre_su_marco(tmp_path):
     doc, _ = documento_desde_archivo(_f3d_con_bocetos(tmp_path, z=2.0))
     op = doc.operaciones[1]

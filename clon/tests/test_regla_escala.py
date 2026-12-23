@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QApplication
 
 from omnicad.timeline.documento import Documento
 from omnicad.timeline.operaciones import OpPrimitiva
+from omnicad.ui import formato
 from omnicad.ui import visor3d as vis
 
 
@@ -54,3 +55,17 @@ def test_en_ortografica_mide_un_largo_redondo_que_sigue_al_zoom(visor):
     assert abs(r.px - r.mm * visor.px_por_mm()) <= 1
     visor.set_ortografica(False)                   # vuelve a perspectiva: se va
     assert not _regla(visor).isVisible()
+
+
+def test_b1912_sigue_la_unidad_del_documento(visor):
+    visor.set_ortografica(True)
+    try:
+        for unidad, factor in (("in", 25.4), ("cm", 10.0), ("mm", 1.0)):
+            formato.configurar_unidades(unidad)
+            r = _regla(visor)
+            largo = r.mm / factor
+            assert r.texto() == f"{largo:g} {unidad}"
+            assert round(largo / 10 ** math.floor(math.log10(largo)), 6) in (1.0, 2.0, 5.0)
+            assert abs(r.px - r.mm * visor.px_por_mm()) <= 1
+    finally:
+        formato.configurar_unidades()

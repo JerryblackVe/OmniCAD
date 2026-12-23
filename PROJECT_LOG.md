@@ -1,4 +1,23 @@
 ## Registro
+- **2026-12-23 · TANDA-18.** SOLIDO-18 a 20 y 23, VENT-8 a 15, B-1530 y B-1745 sin conflictos. Cerradas B-411, B-608, B-920, B-955, B-964/965, B-1235, B-1297, B-1689, B-1745, B-1912, B-1950 a B-1954; altas B-1982 a B-1990. `medir_unir.py`: perfil con su boceto.
+- **2026-12-23 · SOLIDO-18/B-1204 (Parcial).** Volumen informado de solevaciones de muchos tramos = malla fina (`_ERROR_SIN_PARTIR`); `volumen_exacto` queda sin partir. `test_solevacion_lisa.py`.
+- **2026-12-23 · SOLIDO-19 y 20.** Solevación: agujeros siempre, también con riel, línea central o punta (`test_b1950_solevacion_agujeros.py`); la línea central se recorta a los perfiles (`test_b1954_solevacion_linea_central_larga.py`).
+- **2026-12-23 · SOLIDO-23.** Receta vieja de Solevación (`version_solevacion`): mismo cuerpo y aviso en vez de error (agujeros, línea central corta). `test_solido23_solevacion_receta_vieja.py`.
+- **2026-12-23 · VENT-8 a 11.** Diálogos en la unidad del documento (`test_b1689_unidad_en_dialogos.py`); bocetos de .f3d ocultos (`test_f3d_bocetos.py`); B-948 es de `grab()`; B-920 cerrada (`test_b920_acabados.py`).
+- **2026-12-23 · VENT-12 a 15.** Abre con la vista guardada (`test_b1235_estilo_al_abrir.py`); escala en la unidad (`test_regla_escala.py`); Preferencias halla temas (`test_vent14_preferencias.py`); relieve y corte en gris (`test_aspecto_panel.py`).
+- **2026-12-23 · B-1745.** Terminar un boceto con cota renombrada o texto cambiado calcula aparte (Oracle, 150 booleanas: 1272→53 ms). `test_b1745_*` en `test_boceto_rep_pantalla.py`.
+- **2026-12-23 · B-411 (Windows, con B-1745).** Hueco máx.: boceto sobre cilindro 387/281 (13/11)→185 ms la 1.ª, luego 51–131; reentrar a uno simple 105–122, luego ~70; 120 cuerpos y 312 curvas 153, luego 94–106. Tope 250 ms (`bloqueo_ui_ms`).
+- **2026-12-23 · B-1530 (Parcial).** El desfase de una spline ya no resuelve los puntos de la copia: cambio de cota 150 pts 2366→20 ms (Oracle), 2009→12 ms (Windows). `test_b1530_spline_larga_rapida.py`.
+- **2026-12-23 · Traspaso Velocidad y pruebas.** VEL-8 a 11 unidas en `item/TANDA-17`. Falta medir en Windows (`scripts/medir_unir.py`, `medir_mallas.py`). Si Aceptar de Unir pasa de 5 s, queda `se_tocan` (`operaciones.py` › `_toca`). Sigue VEL-12.
+- **2026-12-23 · Traspaso Ventana y archivos.** VENT-2 a 7 unidas en `item/TANDA-17`. Falta mirar en la PC: tema (B-1374/B-928), cinta al 150 % (B-1416), ocurrencias del .f3d de Prusa (B-363), OK de B-398/399. Sigue VENT-8.
+- **2026-12-23 · B-1381 cerrada.** Peor paso de `fuzz.py 20 21`: Oracle 11,1 (código viejo) → 0,10 s; Windows con `_rs` nuevo 0,07 s (tope 250 ms; 60 secuencias: 180 ms). Sin código: H56. `test_h56_la_cinta_con_copias_da_lo_mismo_bit_a_bit_que_python`.
+- **2026-12-23 · TANDA-17.** VEL-8 a 11, SOLIDO-17, VENT-2 a 7 y B-1667/1668/1690 unidas sin conflictos. Cerradas B-936, B-768, B-771, B-1968, P-583 y B-1381; altas B-1976 a B-1981, P-586 y P-587.
+- **2026-12-23 · VEL-8/9/10.** STEP al proceso aparte en archivo (207 → 2 ms); Aceptar Unir sin remallar (B-1045: 3118 → <290 ms); tapa de Unir guarda muestras (B-972: 130 → 95 ms). Oracle; falta Windows (`scripts/medir_unir.py`).
+- **2026-12-23 · VEL-11 (P-232).** `malla_suave` lee en bloque: 4,8 → 1,8 s en 257 cuerpos, idéntico bit a bit. `test_p232_malla_suave_rapida.py`. Falta Windows (`scripts/medir_mallas.py`).
+- **2026-12-23 · SOLIDO-17.** `geo.medida_lenta` + malla en mm para desfasadas pesadas y caché; `shell` >750 → 30 s. `test_solido17_volumen_desfasada_pesada.py`. Falta Windows.
+- **2026-12-23 · VENT-2 a 5.** B-363 ya abre (faltan ocurrencias); B-768 ya estaba; cinta al 150 % con nombres cortos (`test_b1416_letra_150.py`); letras del ViewCube dentro (`test_viewcube.py`). Falta Windows.
+- **2026-12-23 · VENT-6 y 7.** Tema con hilo ocupado 4-14 → 1,1-2,8 s (`test_b1374_tema_hilo_ocupado.py`); Render expande «~» (`test_vent7_render_ruta_personal.py`). Falta Windows.
+- **2026-12-23 · B-1667/1668/1690.** Partir/recortar respeta la tangencia; spline de control cerrada cierra; cota de ángulo gira solo la línea nueva. `test_boceto_rep_calculo.py`.
 - **2026-12-23 · B-488, ventana en blanco (Windows).** Es el driver AMD: una ventana Qt mínima también sale blanca. `ui/sin_placa.py` mira la pantalla y reabre por software; con otro driver prueba la placa. PC real: blanco→dibujada sola; paleta 17 ms/cuadro. `test_sin_placa.py`.
 - **2026-12-23 · Boceto L3.** «Aceptar» del menú radial termina lo que está a medias, textos sin jerga, cota de la ranura fuera de la figura, Enter vacío = mouse. `test_boceto_rep_l3.py`. Falta Windows y prueba del novato.
 - **2026-12-23 · Boceto D2.** H97: el patrón rectangular sigue a su línea guía; ranura total otra vez por Rust (PMA, recompilar `_rs`). `test_boceto_rep_d2.py`.

@@ -14,6 +14,7 @@ QMenu::right-arrow { width: 8px; height: 8px; }
 
 QToolButton { border: 1px solid transparent; border-radius: 6px; background: transparent; padding: 1px; }
 QLineEdit, QComboBox, QSpinBox { border-radius: 6px; }
+QDialogButtonBox { button-layout: 3; }
 QPushButton { border-radius: 6px; background: #303740; border: 1px solid #353e48; color: #e7ebf0; padding: 4px 12px; }
 QPushButton:hover { background: #3a4350; border-color: #46515d; }
 QPushButton:pressed { background: #173c34; }
@@ -245,6 +246,7 @@ QComboBox[lista_corta="true"] { combobox-popup: 0; }
 
 QLabel[rol="tenue"] { color: #aab4c0; }
 QLabel[rol="titulo"] { font-weight: bold; }
+QLabel[rol="hallado"] { background: #173c34; border: 1px solid #10b981; padding: 1px 4px; }
 QLabel[rol="encabezado"] { font-size: 8pt; letter-spacing: 0.4px; color: #aab4c0; }
 QLabel[rol="seccion"] { font-weight: 600; padding-top: 4px; border-bottom: 1px solid #2a323d; }
 QLabel[rol="error"] { color: #f87171; }

@@ -5,7 +5,7 @@ mismo que las herramientas `set_shortcut` / `reset_shortcuts` (la preferencia `a
 """
 import json
 
-from PySide6.QtCore import QSignalBlocker, Qt, Signal
+from PySide6.QtCore import QEvent, QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QKeySequence
 from PySide6.QtWidgets import (QHBoxLayout, QKeySequenceEdit, QLabel, QLineEdit, QPushButton, QSizePolicy, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
@@ -56,6 +56,10 @@ class PaginaAtajos(QWidget):
         self.buscar.textChanged.connect(self._filtrar)
         self.arbol.currentItemChanged.connect(self._elegido)
         self.editor.keySequenceChanged.connect(self._tecla_pulsada)
+        self.editor.editingFinished.connect(self._rotular)
+        self.arbol.itemClicked.connect(lambda *_: self.editor.setFocus(Qt.OtherFocusReason))  # B-955: clic y pulsar
+        for w in (self.editor, self.editor.findChild(QLineEdit)):
+            w.installEventFilter(self)
         self.b_quitar.clicked.connect(lambda: self._poner(self._clave(), ""))
         self.b_fabrica.clicked.connect(self._fabrica)
         self._elegido()                    # sin fila elegida, la tecla y los dos botones nacen apagados (B-1176)
@@ -81,6 +85,18 @@ class PaginaAtajos(QWidget):
         it = self.arbol.currentItem()
         return it.data(0, Qt.UserRole) if it is not None else None
 
+    def eventFilter(self, objeto, evento):
+        """B-955: con el foco que llega solo, Esc y Enter salen del campo en vez de quedar como atajo del comando."""
+        if (evento.type() == QEvent.KeyPress and evento.key() in (Qt.Key_Escape, Qt.Key_Return, Qt.Key_Enter)
+                and not evento.modifiers() & ~Qt.KeypadModifier):
+            self.arbol.setFocus(Qt.OtherFocusReason)
+            return True
+        return super().eventFilter(objeto, evento)
+
+    def _rotular(self):
+        """B-1297: Qt repone «Press shortcut» (sin traducir) cada vez que se cambia la tecla."""
+        self.editor.findChild(QLineEdit).setPlaceholderText("Pulsá la tecla")
+
     def _fabrica(self):
         if (clave := self._clave()) in at.CATALOGO:
             self._poner(clave, at.CATALOGO[clave][1])
@@ -97,6 +113,7 @@ class PaginaAtajos(QWidget):
         clave = self._clave()
         with QSignalBlocker(self.editor):
             self.editor.setKeySequence(QKeySequence(self._efectivo[clave] if clave else ""))
+        self._rotular()
         self.editor.setEnabled(clave is not None)
         self.b_quitar.setEnabled(clave is not None)
         self.b_fabrica.setEnabled(clave is not None)
@@ -113,6 +130,7 @@ class PaginaAtajos(QWidget):
         self._efectivo[clave] = at.normalizar(texto) or ""
         with QSignalBlocker(self.editor):
             self.editor.setKeySequence(QKeySequence(self._efectivo[clave]))
+        self._rotular()
         self._refrescar()
         self.cambiado.emit()
 

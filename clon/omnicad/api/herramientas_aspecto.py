@@ -362,6 +362,8 @@ def edit_appearance(sesion, appearance: str, scope: Literal["design", "mine"] = 
         cambios["relieve"] = dict(previo, cantidad=cantidad)
     if name is not None and not str(name).strip():
         raise error("INVALID_ARGUMENTS", "El nombre del aspecto no puede estar vacío.")
+    if cambios.get("relieve") or cambios.get("corte"):     # B-1183: el dato se guarda, pero no se ve
+        sesion.avisar("El relieve y el corte se guardan en el diseño, pero todavía no se dibujan en el visor ni en el render.")
     try:
         if create:
             return _crear(doc, appearance, scope, base, name, cambios)

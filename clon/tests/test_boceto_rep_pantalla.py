@@ -4,6 +4,8 @@
 Todo se prueba como un usuario, con eventos simulados de mouse y teclado sobre el lienzo de la ventana."""
 
 import math
+import threading
+import time
 
 import pytest
 
@@ -1324,3 +1326,128 @@ def test_la_etiqueta_de_una_cota_en_conflicto_sigue_al_lienzo_y_se_lee():
         pastilla = cb.fondo_cota(cb.fondo_cota(lienzo, cb.hex("cota", not claro)), rojo)
         assert temas.razon_contraste(pastilla, rojo) >= temas.MIN_CONTRASTE, nombre
         assert (temas.luminancia(pastilla) >= 0.179) is claro, (nombre, lienzo, pastilla)   # nada negro sobre lo claro
+
+
+# ------------------------------------------------------------ B-1745: terminar con cota renombrada o textos, sin trabar
+@pytest.fixture
+def pesado(ventana, monkeypatch):
+    """Documento «grande» (todo cambio va al proceso aparte) con `d1` citada por un parámetro y por otro paso, y el
+    boceto abierto. `hilos`: por cada cálculo aparte, True si se hizo en el hilo de la ventana."""
+    from omnicad import api
+    from omnicad.nucleo import aislado
+    from omnicad.timeline import documento
+    v = ventana
+    *_, d1, _d2 = base._empezar(v)
+    lz, op = base._reabrir(v)
+    assert v.modo_boceto.terminar() is True
+    v.doc.parametros.agregar("alto", "d1 * 2")
+    assert api.llamar(api.Sesion(v.doc), "create_construction_plane", {"plane": "XY", "offset": "d1/4"})["ok"]
+    monkeypatch.setattr(aislado, "UMBRAL_PREVUELO_PARAMETROS", 1)
+    hilos, original = [], documento.Documento.calcular_aparte
+    monkeypatch.setattr(documento.Documento, "calcular_aparte", lambda self, *a, **k: (
+        hilos.append(threading.current_thread() is threading.main_thread()), original(self, *a, **k))[1])
+    v.editar_operacion(op)
+    yield v, v.modo_boceto.lienzo, op, d1, hilos
+    aislado.cerrar_trabajador()
+
+
+def _terminar_y_esperar(v):
+    """Terminar boceto y esperar a que entre (un paso de deshacer más: los intentos diferidos vuelven atrás) o a que
+    vuelva el editor."""
+    from PySide6.QtTest import QTest
+    n, limite = len(v.doc._deshacer), time.monotonic() + 60
+    v.modo_boceto.terminar()
+    while not (v.modo_boceto.activo or len(v.doc._deshacer) > n) and time.monotonic() < limite:
+        QTest.qWait(20)
+    QTest.qWait(50)
+
+
+def _renombrada(v, op):
+    return (sorted(k.nombre for k in v.doc.operacion(op).boceto.cotas.values()),
+            v.doc.parametros.obtener("alto").expresion, v.doc.operaciones[-1].expresiones().count("ANCHO/4"))
+
+
+@pytest.mark.parametrize("configuracion", [False, True])
+def test_b1745_renombrar_una_cota_calcula_fuera_del_hilo_de_la_ventana(pesado, monkeypatch, configuracion):
+    from omnicad import api
+    v, lz, op, d1, hilos = pesado
+    if configuracion:              # la tabla de configuraciones también cita la cota
+        r = api.llamar(api.Sesion(v.doc), "manage_configurations",
+                       {"action": "set", "columns": [{"type": "parameter", "name": "d1"}],
+                        "rows": [{"name": "A", "values": ["40"]}]})
+        assert r["ok"], r.get("mensaje")
+    base._renombrar(monkeypatch, lz, d1, "ANCHO")
+    hilos.clear()
+    antes, deshacer = v.doc.a_dict(), len(v.doc._deshacer)
+    _terminar_y_esperar(v)
+    assert hilos and not any(hilos) and not v.modo_boceto.activo and not v.cuadros
+    assert _renombrada(v, op) == (["ANCHO", "d2"], "ANCHO * 2", 1)
+    if configuracion:
+        assert v.doc.configuraciones["columnas"][0]["nombre"] == "ANCHO"
+    assert len(v.doc._deshacer) == deshacer + 1                    # un solo Ctrl+Z
+    v.doc.deshacer()
+    despues = v.doc.a_dict()
+    assert {**despues, "contador": 0} == {**antes, "contador": 0}
+
+
+def test_b1745_los_textos_no_se_ligan_dos_veces_al_repetir(pesado, monkeypatch):
+    v, lz, op, d1, hilos = pesado
+    lz.aplicar_cambio(lambda: lz.b.agregar_texto((5, 30), "AB", 4.0))
+    base._renombrar(monkeypatch, lz, d1, "ANCHO")
+    _terminar_y_esperar(v)
+    assert not any(hilos) and not v.modo_boceto.activo and not v.cuadros
+    (texto,) = [c for c in v.doc.operacion(op).boceto.curvas.values() if c.tipo == "texto"]
+    assert (texto.texto, texto.parametro_texto, texto.parametro_altura) == ("{Text}", "Text", "Text_height")
+    assert v.doc.parametros.obtener("Text").expresion == "AB"
+    assert "Text_1" not in v.doc.parametros
+    v.editar_operacion(op)                             # la altura escrita a mano llega a «Text height» (también aparte)
+    lz = v.modo_boceto.lienzo
+    (texto,) = [c for c in lz.b.curvas.values() if c.tipo == "texto"]
+    lz.aplicar_cambio(lambda: setattr(texto, "altura_expr", "9 mm"))
+    hilos.clear()
+    _terminar_y_esperar(v)
+    assert hilos and not any(hilos) and not v.modo_boceto.activo and not v.cuadros
+    assert v.doc.parametros.evaluar("Text_height") == pytest.approx(9)
+    v.editar_operacion(op)                             # borrado, sus parámetros se sueltan con el boceto ya reemplazado
+    lz = v.modo_boceto.lienzo
+    (texto,) = [c for c in lz.b.curvas.values() if c.tipo == "texto"]
+    lz.aplicar_cambio(lambda: lz.b.eliminar(texto.id))
+    hilos.clear()
+    deshacer = len(v.doc._deshacer)
+    _terminar_y_esperar(v)
+    assert hilos and not any(hilos) and not v.modo_boceto.activo and not v.cuadros
+    assert "Text" not in v.doc.parametros and "Text_height" not in v.doc.parametros
+    assert len(v.doc._deshacer) == deshacer + 1
+
+
+@pytest.mark.parametrize("caso", ["cancelar", "rechazo", "falla_aparte"])
+def test_b1745_cancelar_rechazo_y_falla_del_calculo_aparte(pesado, monkeypatch, caso):
+    from omnicad.nucleo import aislado
+    from omnicad.timeline import documento
+    from omnicad.timeline.documento import ErrorDocumento
+    v, lz, op, d1, _hilos = pesado
+    base._renombrar(monkeypatch, lz, d1, "ANCHO")
+    boceto, doc = lz.b.a_dict(), base._foto(v.doc)
+    original = documento.Documento.calcular_aparte
+
+    def calcular(self, *a, **k):
+        if threading.current_thread() is threading.main_thread():
+            return original(self, *a, **k)                 # el camino de siempre
+        if caso == "cancelar":
+            v._espera.cancelado = True                     # Esc en plena espera
+            time.sleep(0.2)
+            raise aislado.Cancelado("lo cancelaste")
+        if caso == "falla_aparte":
+            raise ErrorDocumento("No se pudo calcular.")
+        return original(self, *a, **k)
+    monkeypatch.setattr(documento.Documento, "calcular_aparte", calcular)
+    if caso == "cancelar":
+        monkeypatch.setattr(aislado, "cerrar_trabajador", lambda **k: None)
+    if caso == "rechazo":
+        base._rechazar(monkeypatch, v, que="reemplazar")
+    _terminar_y_esperar(v)
+    if caso == "falla_aparte":
+        assert not v.modo_boceto.activo and not v.cuadros and _renombrada(v, op) == (["ANCHO", "d2"], "ANCHO * 2", 1)
+        return
+    assert v.modo_boceto.activo and v.modo_boceto.lienzo.b.a_dict() == boceto and base._foto(v.doc) == doc
+    assert ("Cálculo cancelado" if caso == "cancelar" else "No entra.") in v.area.toast.texto.text()

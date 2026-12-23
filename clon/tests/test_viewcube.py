@@ -5,8 +5,8 @@ import itertools
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt
+from PySide6.QtGui import QFontMetrics, QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -336,3 +336,37 @@ def test_la_casita_no_tapa_la_letra_de_ningun_eje(cubo, monkeypatch):
         _pintar(cubo)
         letras = [r for r, t in cajas if t in ("X", "Y", "Z")]
         assert all(not r.intersects(casa) for r in letras), (vista, letras, casa)
+
+
+def test_b399_las_letras_de_los_ejes_no_se_salen_del_recuadro(cubo):
+    cajas = []
+
+    class Pintor:                                   # solo anota dónde se escribiría cada letra
+        def setFont(self, f):
+            self.f = f
+
+        def fontMetrics(self):
+            return QFontMetrics(self.f)
+
+        def setPen(self, *_a):
+            pass
+
+        def drawLine(self, *_a):
+            pass
+
+        def drawText(self, caja, _alineacion, letra):
+            cajas.append((letra, caja))
+
+    cubo._zonas = []
+    centro = QPointF(cubo.width() * 0.5, cubo.height() * 0.47)
+    for az, el in itertools.product(range(0, 360, 15), range(-75, 90, 15)):
+        a, e = np.radians(az), np.radians(el)
+        atras = np.array([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)])
+        der = np.cross((0, 0, 1), atras) / np.linalg.norm(np.cross((0, 0, 1), atras))
+        rot = np.array([der, np.cross(atras, der), atras])
+        pintor = Pintor()
+        cubo._dibujar_ejes(pintor, rot, centro, cubo.width() * 0.3, False)     # deja la letra elegida en el pintor
+        cubo._letras_ejes(pintor, rot, centro, cubo.width() * 0.3)
+    assert cajas
+    fuera = [(letra, c) for letra, c in cajas if not QRectF(cubo.rect()).contains(c)]
+    assert not fuera, fuera[:3]

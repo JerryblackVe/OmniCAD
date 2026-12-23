@@ -108,14 +108,14 @@ class EtiquetasPlanos(QWidget):
 class ReglaEscala(QWidget):
     """P-476: barra con un largo redondo («10 mm») que sigue al zoom. Solo en vista ortográfica: en perspectiva la
     escala cambia con la profundidad y una regla mentiría. No toma el mouse.
-    shortcut: siempre en mm (como el resto de las medidas del visor); si se quiere seguir la unidad del documento, pasarla a `largo`."""
+    B-1912: el largo es redondo en la unidad del documento («0.5 in»), como el paso de la rejilla."""
 
     ANCHO_IDEAL, ALTO, MARGEN, ENCIMA_COMENTARIOS = 110, 22, 14, 36      # abajo a la izquierda, sobre la barra COMENTARIOS
 
     def __init__(self, visor):
         super().__init__(visor)
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.visor, self.mm, self.px = visor, 0.0, 0
+        self.visor, self.mm, self.px, self._texto = visor, 0.0, 0, ""
         self.hide()
 
     def actualizar(self):
@@ -123,10 +123,11 @@ class ReglaEscala(QWidget):
         v = self.visor
         mm = px = 0
         if v.ortografica:
-            mm = paso_lindo(self.ANCHO_IDEAL / v.px_por_mm())
+            u = 1.0 / formato.longitud(1.0)     # mm por unidad del documento
+            mm = paso_lindo(self.ANCHO_IDEAL / v.px_por_mm() / u) * u
             px = round(mm * v.px_por_mm())
-        if (mm, px) != (self.mm, self.px):
-            self.mm, self.px = mm, px
+        if (mm, px, self.texto(mm)) != (self.mm, self.px, self._texto):     # mm→cm: mismo largo, otro rótulo
+            self.mm, self.px, self._texto = mm, px, self.texto(mm)
             self.update()
         medidas = QFontMetrics(temas.letra("vista"))
         alto = max(self.ALTO, medidas.height() + 11)
@@ -134,8 +135,8 @@ class ReglaEscala(QWidget):
         self.setGeometry(self.MARGEN, v.height() - alto - self.MARGEN - self.ENCIMA_COMENTARIOS, ancho, alto)
         self.setVisible(bool(px))
 
-    def texto(self):
-        return f"{self.mm:g} mm"
+    def texto(self, mm=None):
+        return f"{formato.longitud(self.mm if mm is None else mm):g} {formato.sufijo()}"
 
     def paintEvent(self, _e):
         p = QPainter(self)
@@ -823,6 +824,7 @@ class Visor3D(QOpenGLWidget):
         self._hover = None                 # ("plano", ref) | ("cara", triángulos)
         self._limpiar_malla = False        # True tras cambiar la calidad: la próxima vez se tesela desde cero
         self._cache = {}                   # id(forma) → (forma, v, n, aristas, centro, radio, deflexión)
+        self._por_usar = {}                # las de `precargar` que todavía no se dibujaron
         self._previa_gruesa = set()        # claves que tienen que recuperar la malla fina al terminar el arrastre
         self._modelo_por_refinar = None
         self._t_refinar_previa = QTimer(self, singleShot=True, interval=120)
@@ -982,7 +984,9 @@ class Visor3D(QOpenGLWidget):
         self._lod_pendientes = {k: v for k, v in self._lod_pendientes.items() if k[0] in cache}
         self._lod_datos = (np.array([d[0] for d in lod], float).reshape(-1, 3), np.array([d[1] for d in lod], float),
                            np.array([d[2] for d in lod], float))
-        self._cache, self._mallas, self._formas = cache, nuevas, formas
+        # B-1045: un redibujado intermedio (la previa, con la tarjeta aún abierta) no tira lo precargado
+        self._por_usar = {k: d for k, d in self._por_usar.items() if k not in cache}
+        self._cache, self._mallas, self._formas = {**self._por_usar, **cache}, nuevas, formas
         vars(estado).pop("_mallas_hijo", None)      # B-337: se usan una vez; otro detalle (Preferencias) vuelve a mallar
         self._previa_gruesa.intersection_update(cache)
         if self._previa_gruesa:
@@ -1066,8 +1070,10 @@ class Visor3D(QOpenGLWidget):
             return None
 
     def precargar(self, datos):
-        """FL-3: suma a la caché las mallas que `datos_cuerpo` hizo en otro hilo ({id de la forma: datos})."""
+        """FL-3: suma a la caché las mallas que `datos_cuerpo` hizo en otro hilo ({id de la forma: datos}). Quedan hasta
+        que su cuerpo se dibuje, aunque antes se redibuje otro estado; la tanda siguiente las reemplaza."""
         self._cache.update(datos)
+        self._por_usar = dict(datos)
 
     def actualizar_prismas(self, estado, mallas):
         """Actualiza únicamente los arrays de la previa lineal; no reconstruye cuerpos ni bocetos."""
@@ -1127,6 +1133,7 @@ class Visor3D(QOpenGLWidget):
         """Tras cambiar la calidad del teselado ("Valor predefinido de gráficos")."""
         self._limpiar_malla = True
         self._cache, self._pick, self._lod, self._lod_pendientes = {}, {}, {}, {}
+        self._por_usar = {}
         self._lod_lote = None              # lo que traiga el cálculo en curso es del detalle viejo
 
     # ------------------------------------------------------------ mallas en la placa de video y detalle a la distancia

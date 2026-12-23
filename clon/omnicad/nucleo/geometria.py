@@ -11,10 +11,12 @@ El resto de la aplicación no importa OCP directamente: todo pasa por este módu
 por `perfiles.py`, así la capa de kernel queda aislada.
 """
 import contextlib
+import io
 import itertools
 import math
 import os
 import random
+import struct
 import time
 import weakref
 from collections import ChainMap
@@ -54,7 +56,7 @@ def _iniciar_opencascade():
     global BRepAdaptor_Curve, BRepAdaptor_Surface, BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
     global ShapeFix_Shape
     global BRepBndLib, BRepBuilderAPI_Copy, BRepBuilderAPI_GTransform, BRepBuilderAPI_NurbsConvert
-    global BRepBuilderAPI_Transform, BRepCheck_Analyzer
+    global BRepBuilderAPI_Transform, BRepCheck_Analyzer, BinTools
     global BRepClass3d_SolidClassifier, BRepExtrema_DistShapeShape, BRepGProp, BRepMesh_IncrementalMesh
     global BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakePrism, BRepPrimAPI_MakeRevol
     global BRepPrimAPI_MakeSphere, BRepPrimAPI_MakeTorus, BRepTools, BRepTools_WireExplorer, BRep_Builder, BRep_Tool, Bnd_Box
@@ -71,6 +73,7 @@ def _iniciar_opencascade():
     from OCP.BRep import BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+    from OCP.BinTools import BinTools
     from OCP.BRepBndLib import BRepBndLib
     from OCP.BRepBuilderAPI import (BRepBuilderAPI_Copy, BRepBuilderAPI_GTransform, BRepBuilderAPI_NurbsConvert,
                                     BRepBuilderAPI_Transform)
@@ -1751,6 +1754,7 @@ _DEFLEXION_FINA = 6e-5            # malla fina: de la diagonal de la caja (~0,02
                                   # 3e-5 daba 2-6e-5 menos de volumen en 2,5 veces el tiempo, 2-5 s en el Brazo Robótico)
 _DEFLEXION_MINIMA = 0.01          # mm: menos hace fallar el mallado de algunas B-spline (queda una cara sin malla)
 _ERROR_GROSERO = 0.05             # diferencia relativa a partir de la cual la integración exacta se descarta
+_ERROR_SIN_PARTIR = 0.005         # lo mismo si una cara pasa el tope de partir en nudos: ahí erra de 1 a 3 % (B-1204)
 _EPS_VOLUMEN = 1e-8               # error relativo de la integración adaptativa del volumen de una forma libre (B-129)
 _CARAS_FINAS = 300                # caras de la forma hasta las que se integra fino (cada una cuesta de 0,4 a unos 10 ms)
 # Polos de una cara B-spline hasta los que la integración adaptativa es rápida y confiable. Medido en las piezas de
@@ -1822,11 +1826,16 @@ def _gprop_integral(forma, funcion, eps=None):
     (solo volumen) la integración es adaptativa hasta ese error relativo estimado; si el kernel falla en una forma
     rota, vale la integración por defecto (sin esa precisión, pero con un número). B-578: recuerda las últimas; una
     booleana verificaba con 8 integrales de las mismas formas (20 ms cada una con una rosca modelada)."""
-    clave, hijos = (forma, funcion, eps), forma.NbChildren()
+    return _recordada((forma, funcion, eps), lambda: _integrar(forma, funcion, eps))
+
+
+def _recordada(clave, calcular):
+    """`calcular()` recordado en `_INTEGRALES`; se rehace si a la forma (`clave[0]`) se le agregaron hijos."""
+    hijos = clave[0].NbChildren()
     guardada = _INTEGRALES.get(clave)
     if guardada is not None and guardada[0] == hijos:
         return guardada[1]
-    valor = _integrar(forma, funcion, eps)
+    valor = calcular()
     if len(_INTEGRALES) >= _TOPE_CAJAS:
         try:
             _INTEGRALES.pop(next(iter(_INTEGRALES)), None)
@@ -1918,6 +1927,11 @@ def _propiedades(forma, funcion):
 
 
 def _gprop_propiedades(forma, funcion):
+    """`_medir` recordada: la malla fina cuesta segundos y el informe de `shell` medía dos veces el mismo vaciado."""
+    return _recordada((forma, funcion, "medir"), lambda: _medir(forma, funcion))
+
+
+def _medir(forma, funcion):
     """Volumen o área. La integración de OpenCascade es exacta y rápida con caras analíticas y con la mayoría de las
     libres (barridos, recubrimientos, bobinas), pero en superficies libres muy recortadas puede errar mucho: el fuelle
     de un .f3d de Fusion daba 180 791 mm³ contra 124 672 de Fusion (con tolerancia, 125 050 en 27 s). Con caras libres
@@ -1936,14 +1950,23 @@ def _gprop_propiedades(forma, funcion):
         # B-386: 1e-6 corrige el 2 % de la rosca sin la malla; la solevación libre grande conserva su control (B-129).
         return _gprop_integral(exacta, funcion, 1e-6)
     exacto = _gprop_integral(exacta, funcion)
+    if medida_lenta(forma):
+        # Ni la malla de control (relativa) malla entera esa cara (vaciado de 60 mm de alto: 38 787 por 17 250 mm³) ni
+        # la fina termina: vale una sola malla en mm, y solo si salió completa.
+        malla = _integrar_malla(BRepBuilderAPI_Copy(forma).Shape(), funcion, _DEFLEXION_PESADA, False, exigir_completa=True)
+        if malla is not None:
+            return malla
     # B-1550: con más tramos que el tope de partir, la malla de control de 1e-3 y 0,2 rad tarda de 1,4 a 47 s (una
     # solevación con pliegue: 799×21 polos); con 1e-2 y 0,5 rad tarda 0,4 s y sigue dentro de 0,5 % de la exacta.
-    muchos = sum(_tramos_curvos(forma)) > _TOPE_TRAMOS
+    tramos = _tramos_curvos(forma)
+    muchos = sum(tramos) > _TOPE_TRAMOS
+    # shortcut: con `muchos` sigue el 5 %: ahí la malla fina puede tardar minutos.
+    tope = _ERROR_SIN_PARTIR if not muchos and max(tramos, default=0) > _TOPE_TRAMOS_CARA else _ERROR_GROSERO
     control = _por_malla(forma, funcion, _CONTROL_RELATIVO * 10 if muchos else _CONTROL_RELATIVO, True, 0.5 if muchos else 0.2)
     # R3-B03: el desfase de una cara libre (vaciado hacia afuera de una solevación) la integra mal sin avisar (0,4 % del
     # volumen y 0,7 mm de centro, bajo el 5 % de abajo) y partirla en nudos no la toca (tiene 1 tramo): vale la malla fina.
     desfasada = _tiene_cara_desfasada(forma)
-    if control is None or (not desfasada and abs(exacto.Mass() - control.Mass()) <= _ERROR_GROSERO * abs(control.Mass())):
+    if control is None or (not desfasada and abs(exacto.Mass() - control.Mass()) <= tope * abs(control.Mass())):
         return exacto
     caja = caja_envolvente(forma)
     fino = _por_malla(forma, funcion, max(_DEFLEXION_MINIMA, math.dist(*caja) * _DEFLEXION_FINA if caja else 0), False)
@@ -1953,6 +1976,26 @@ def _gprop_propiedades(forma, funcion):
 def _tiene_cara_desfasada(forma):
     from OCP.GeomAbs import GeomAbs_OffsetSurface
     return any(BRepAdaptor_Surface(c).GetType() == GeomAbs_OffsetSurface for c in caras(forma))
+
+
+# Polos de la B-spline base de una cara desfasada desde los que la malla fina no tiene tope. Medido (vaciado de 1 mm de
+# solevaciones de splines onduladas): con 1825 polos tarda de 5 a 16 s; con 3625, de 20 s a más de 750 s, y a veces ni
+# malla la cara. Ahí vale `_DEFLEXION_PESADA` (8 a 10 s), a 0,3 % de la malla más fina probada.
+_POLOS_DESFASADA = 2000
+_DEFLEXION_PESADA = 0.05
+
+
+def medida_lenta(forma):
+    """True si medir el volumen o el área de `forma` tarda varios segundos: una cara desfasada de una B-spline de más de
+    `_POLOS_DESFASADA` polos (vaciado de una solevación de splines onduladas). La barra de estado no la mide."""
+    from OCP.GeomAbs import GeomAbs_BSplineSurface, GeomAbs_OffsetSurface
+    for c in caras(forma):
+        sup = BRepAdaptor_Surface(c)
+        if sup.GetType() == GeomAbs_OffsetSurface:
+            base = sup.BasisSurface()
+            if base.GetType() == GeomAbs_BSplineSurface and base.NbUPoles() * base.NbVPoles() > _POLOS_DESFASADA:
+                return True
+    return False
 
 
 def volumen(forma):
@@ -1967,7 +2010,7 @@ def propiedades_volumen(forma):
 
 def volumen_exacto(forma, eps=None):
     """Volumen por integración exacta, sin malla (barato aun con B-spline): para comparar dos formas o descartar las
-    degeneradas. Para informar un volumen, `volumen`. `eps`: integración adaptativa hasta ese error relativo (la de
+    degeneradas. Para informar un volumen, `volumen`: en paredes de spline sin `eps` esta erra hasta 12 % (B-1204). `eps`: integración adaptativa hasta ese error relativo (la de
     por defecto erra un 15 % en un barrido helicoidal de 40 vueltas: B-249)."""
     return _integral(forma, BRepGProp.VolumeProperties_s, eps)
 
@@ -2362,7 +2405,12 @@ def _lejos_de_cara_grande(fa, fb, margen, cache):
         clave = ("copia", id(otra))
         if clave not in cache:
             cache[clave] = (otra, _copia_mallada(otra))
-        return _mallas_lejanas(copia, cache[clave][1], margen, ChainMap(cache, datos))
+        lejos = _mallas_lejanas(copia, cache[clave][1], margen, ChainMap(cache, datos))
+        # un ChainMap escribe en `cache`, que muere con la llamada: las muestras de la tapa y sus árboles se rearmaban
+        # para cada cuerpo (VEL-10: 130 → 95 ms por consulta)
+        if (muestras := cache.pop(("muestras", id(copia)), None)) is not None:
+            datos["muestras", id(copia)] = muestras
+        return lejos
     except Exception:  # noqa: BLE001 — vía rápida (B-453): si falla, decide la distancia exacta
         return False
 
@@ -3164,10 +3212,48 @@ def _nodos_mundo(tri, loc):
                      (tri.Node(i).Transformed(trsf) for i in range(1, tri.NbNodes() + 1))], float)
 
 
-def _indices_cara(cara, tri, loc, nodos=None):
+def _leer_en_bloque(triangulaciones):
+    """[(nodos Nx3 sin ubicar, triángulos Kx3 desde 0)] de una lista de `Poly_Triangulation`, o None.
+    VEL-11 (P-232): OCC → Python pedía una llamada por nodo y por triángulo (3 s de 4,8 en 1,8 M de triángulos). El
+    escritor binario de OCC vuelca esas tablas en C++ y numpy las lee de una vez. Vía rápida (B-453): ante cualquier
+    sorpresa del formato (o una triangulación repetida, que se escribe una sola vez), None y se lee de a uno."""
+    # shortcut: el volcado retiene el GIL ~0,1 s por millón de triángulos; si un cuerpo pasa los 2 millones, partir la tanda
+    if not triangulaciones:
+        return []
+    try:
+        compuesto, armador = TopoDS_Compound(), BRep_Builder()
+        armador.MakeCompound(compuesto)
+        for tri in triangulaciones:
+            cara = TopoDS_Face()
+            armador.MakeFace(cara, tri)      # cara sin superficie: solo lleva la malla, la original no se toca
+            armador.Add(compuesto, cara)
+        salida = io.BytesIO()
+        BinTools.Write_s(compuesto, salida)
+        datos = salida.getvalue()
+        marca = b"\nSurfaces 0\nTriangulations %d\n" % len(triangulaciones)
+        p = datos.index(marca) + len(marca)
+        partes = []
+        for tri in triangulaciones:
+            # nodos, triángulos, ¿UV?, ¿normales?, deflexión (8 bytes)
+            n, k, uv, normales = struct.unpack_from("<iibb", datos, p)
+            p += 18
+            if (n, k) != (tri.NbNodes(), tri.NbTriangles()):
+                return None
+            nodos = np.frombuffer(datos, "<f8", 3 * n, p).reshape(-1, 3).astype(float)
+            p += (40 if uv else 24) * n
+            idx = np.frombuffer(datos, "<i4", 3 * k, p).reshape(-1, 3).astype(int) - 1
+            p += 12 * k + (12 * n if normales else 0)
+            partes.append((nodos, idx))
+        return partes if datos.startswith(b"\nTShapes ", p) else None
+    except Exception:  # noqa: BLE001 — vía rápida: se lee de a uno sin mostrar el error
+        return None
+
+
+def _indices_cara(cara, tri, loc, nodos=None, crudos=None):
     """Índices Kx3 de los triángulos de la cara con su orientación, sin los que apuntan a un nodo sin llenar.
-    `nodos`: los de `_nodos_mundo`, si ya están."""
-    idx = np.array([tri.Triangle(i).Get() for i in range(1, tri.NbTriangles() + 1)], int).reshape(-1, 3) - 1
+    `nodos`: los de `_nodos_mundo`, si ya están. `crudos`: los de `_leer_en_bloque`."""
+    idx = crudos if crudos is not None else (
+        np.array([tri.Triangle(i).Get() for i in range(1, tri.NbTriangles() + 1)], int).reshape(-1, 3) - 1)
     usados = np.zeros(tri.NbNodes(), bool)
     usados[idx] = True                      # P-232: más barato que np.unique
     if not usados.all():
@@ -3177,10 +3263,11 @@ def _indices_cara(cara, tri, loc, nodos=None):
     return idx
 
 
-def _malla_cara(cara, tri, loc):
-    """(triángulos Kx3x3 en coordenadas del mundo, índices Kx3): los índices se calculan una sola vez por cara (REN-06)."""
-    nodos = _nodos_mundo(tri, loc)
-    idx = _indices_cara(cara, tri, loc, nodos)
+def _malla_cara(cara, tri, loc, leida=None):
+    """(triángulos Kx3x3 en coordenadas del mundo, índices Kx3): los índices se calculan una sola vez por cara (REN-06).
+    `leida`: su par de `_leer_en_bloque`; con ubicación propia se lee de a uno, como siempre."""
+    nodos, crudos = leida if leida is not None and loc.IsIdentity() else (_nodos_mundo(tri, loc), None)
+    idx = _indices_cara(cara, tri, loc, nodos, crudos)
     return nodos[idx], idx
 def _triangulos_cara(cara, tri, loc):
     """Triángulos Kx3x3 en coordenadas del mundo, con el mismo orden y precisión de OCC."""

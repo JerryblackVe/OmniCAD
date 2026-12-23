@@ -27,6 +27,7 @@ def _pared_con_pliegue():
 def test_la_malla_de_control_es_gruesa_con_muchos_tramos_y_el_area_sale_igual(monkeypatch):
     f = _pared_con_pliegue()
     assert sum(g._tramos_curvos(f)) > g._TOPE_TRAMOS
+    g._INTEGRALES.clear()      # el informe de la API ya midió esta cara
     llamadas = []
     original = g._por_malla
     monkeypatch.setattr(g, "_por_malla", lambda *a, **k: llamadas.append(a[2:]) or original(*a, **k))

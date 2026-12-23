@@ -4,7 +4,7 @@
 
 | Sección | Sesión | Toma | A la vez |
 |---|---|---|---|
-| Boceto | BOCETO BUGS VPS y sus carriles | Boceto 2D y 3D, texto, cotas, restricciones y solver | 2 |
+| Boceto | BOCETO BUGS VPS y sus carriles | Boceto 2D y 3D, texto, cotas, restricciones y solver | 1 |
 | Sólido | OmniCAD · Sólido | Crear y Modificar de Sólido | 1 |
 | Velocidad | OmniCAD · Velocidad y pruebas | Lentitud, trabas, caídas de la app y tests | 1 |
 | Archivos | OmniCAD · Ventana y archivos | Abrir y exportar, cinta, navegador, visor, preferencias | 1 |

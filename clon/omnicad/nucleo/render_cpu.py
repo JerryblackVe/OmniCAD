@@ -636,7 +636,7 @@ def _mallas_por_cara(forma, deflexion, angular, rehacer=False):
     """[(cara OCC, vértices, normales)] de un cuerpo B-rep con la normal exacta de la superficie en cada vértice."""
     from OCP.BRep import BRep_Tool
     from .analisis import _props_nodos
-    salida = []
+    pendientes, salida = [], []
     for original, cara, tri, loc in geo._triangulaciones_vista(forma, deflexion, angular, rehacer, liso=True):
         ubicacion = cara.Location()
         local = cara
@@ -645,14 +645,20 @@ def _mallas_por_cara(forma, deflexion, angular, rehacer=False):
             loc = geo.TopLoc_Location()
             tri = BRep_Tool.Triangulation_s(local, loc)
         clave = _clave_malla_cara(local, tri, deflexion, angular)
-        datos = None if rehacer else _leer_malla_cara(clave)
+        pendientes.append((original, ubicacion, local, tri, loc, clave, None if rehacer else _leer_malla_cara(clave)))
+    leidas = iter(geo._leer_en_bloque([p[3] for p in pendientes if p[6] is None]) or ())     # VEL-11: todas juntas
+    hechas = {}
+    for original, ubicacion, local, tri, loc, clave, datos in pendientes:
         if datos is None:
-            tris, idx = geo._malla_cara(local, tri, loc)
+            leida = next(leidas, None)                   # una por cada cara sin caché, en orden
+            datos = None if rehacer else hechas.get(clave)          # otra cara igual de este mismo cuerpo
+        if datos is None:
+            tris, idx = geo._malla_cara(local, tri, loc, leida)
             if BRep_Tool.Surface_s(local) is None:
                 n = normales_suaves(tris, None, 60.0)[1]
             else:
                 n = _props_nodos(local, tri, idx, tris, False)[0][idx].reshape(-1, 3)
-            datos = tris.reshape(-1, 3), n
+            datos = hechas[clave] = tris.reshape(-1, 3), n
             _guardar_malla_cara(clave, *datos)
         v, n = datos
         if not ubicacion.IsIdentity():

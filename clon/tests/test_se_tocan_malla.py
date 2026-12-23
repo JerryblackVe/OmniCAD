@@ -282,3 +282,23 @@ def test_cara_de_muchas_aristas_se_malla_en_la_segunda_consulta(monkeypatch, mal
     assert sum(grandes) == (primera if malla_rota else 0)
     assert geo.se_tocan(placa, geo.cilindro(7, 4, (20, 12, -1)))      # contra la pared del hueco
     assert geo.se_tocan(placa, geo.cilindro(5, 4, (60, 12, 2)))       # apoyado sobre la tapa
+
+
+def test_las_muestras_de_la_tapa_se_arman_una_sola_vez(monkeypatch):
+    """VEL-10: la tapa mallada se guardaba, pero sus puntos de muestra y árboles se rearmaban para cada cuerpo."""
+    placa = _tapa_de_muchas_aristas()
+    diseno = geo.cilindro(5, 4, (20, 12, -1))           # a 2 mm de la pared: no alcanzan cajas ni planos
+    monkeypatch.setattr(geo, "_CARAS_GRANDES", [])
+    original, de_la_tapa = geo._muestras_cara, []
+
+    def espia(cara, tri, cache):
+        nueva = ("muestras", id(cara)) not in cache
+        datos = original(cara, tri, cache)
+        if nueva and any(cara is copia for copia, _ in (g[2] for g in geo._CARAS_GRANDES if g[2])):
+            de_la_tapa.append(cara)
+        return datos
+
+    monkeypatch.setattr(geo, "_muestras_cara", espia)
+    for _ in range(4):
+        assert not geo.se_tocan(placa, diseno)
+    assert de_la_tapa and len(de_la_tapa) == len({id(c) for c in de_la_tapa})

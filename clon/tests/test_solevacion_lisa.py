@@ -17,7 +17,10 @@ from omnicad.nucleo import solidos_modificar as sm
 from omnicad.nucleo import superficies as sf
 
 ALTO = 85.34
-VOLUMEN_TINA_ANTERIOR = 420763.8117431697
+VOLUMEN_TINA_ANTERIOR = 420763.8117431697     # loft de una cara por arista; malla fina 420 721
+# B-1204: la pared lisa mide 4,2 % menos que el loft anterior. Las cifras de antes (≈ la anterior) eran error de Gauss sin
+# partir en los nudos; malla fina 403 261 mm³.
+VOLUMEN_TINA = 403272.339
 
 
 def _alambre(aristas):
@@ -95,7 +98,7 @@ def tina():
 def test_tina_tiene_una_cara_lateral_y_conserva_el_perfil(tina):
     assert geo.es_valida(tina)
     assert len(geo.caras(tina)) == 3                    # dos tapas y UNA pared lateral
-    assert geo.volumen_exacto(tina) == pytest.approx(VOLUMEN_TINA_ANTERIOR, rel=0.005)
+    assert geo.volumen(tina) == pytest.approx(VOLUMEN_TINA, rel=0.005)
     tapa = _tapa(tina)
     assert geo.area(tapa) == pytest.approx(110 * 50 + 25**2 * 3.141592653589793, rel=0.005)
     minimo, maximo = geo.caja_envolvente(tapa)
@@ -127,14 +130,14 @@ def test_la_tapa_de_la_tina_se_desfasa(tina):
 def test_ranura_a_circulo_tambien_es_lisa_y_vaciable():
     forma = sc.solevar([_ranura(0), _circulo(30, ALTO)])
     assert geo.es_valida(forma) and len(geo.caras(forma)) == 3
-    assert geo.volumen_exacto(forma) == pytest.approx(VOLUMEN_TINA_ANTERIOR, rel=0.005)
+    assert geo.volumen(forma) == pytest.approx(VOLUMEN_TINA, rel=0.005)
     _comprobar_vaciado(forma)
 
 
 def test_rectangulo_redondeado_a_circulo_no_se_deforma_y_se_vacia():
     forma = sc.solevar([_redondeado(0), _circulo(30, ALTO)])
     assert geo.es_valida(forma) and len(geo.caras(forma)) == 4
-    assert geo.volumen_exacto(forma) == pytest.approx(254527.427438, rel=0.005)
+    assert geo.volumen(forma) == pytest.approx(256706.881, rel=0.005)     # malla fina 256 695
     _comprobar_vaciado(forma)
 
 
@@ -149,14 +152,14 @@ def test_tres_secciones_tienen_una_pared_lisa_y_se_vacian():
     forma = sc.solevar([_circulo(30, 0), _ranura(ALTO), _circulo(25, 2 * ALTO)])
     assert geo.es_valida(forma) and len(geo.solidos(forma)) == 1
     assert len(geo.caras(forma)) == 3                    # dos tapas y UNA pared lateral
-    assert geo.volumen_exacto(forma) == pytest.approx(977466.582622, rel=1e-6)
+    assert geo.volumen(forma) == pytest.approx(923702.264, rel=1e-6)      # malla fina 923 676
     _comprobar_vaciado(forma, medir_volumen=False)
 
 
 def test_reglada_tambien_usa_la_pared_lisa():
     forma = sc.solevar([_circulo(30, 0), _ranura(ALTO)], reglada=True)
     assert geo.es_valida(forma) and len(geo.caras(forma)) == 3
-    assert geo.volumen_exacto(forma) == pytest.approx(VOLUMEN_TINA_ANTERIOR, rel=0.005)
+    assert geo.volumen(forma) == pytest.approx(VOLUMEN_TINA, rel=0.005)
     _comprobar_vaciado(forma)
 
 
@@ -164,18 +167,19 @@ def test_cerrada_tiene_una_sola_pared_periodica():
     forma = sc.solevar([_circulo(30, 0), _ranura(ALTO), _circulo(30, 2 * ALTO)], cerrada=True)
     assert geo.es_valida(forma) and len(geo.solidos(forma)) == 1
     assert len(geo.caras(forma)) == 1
-    assert geo.volumen_exacto(forma) == pytest.approx(619271.904681, rel=1e-6)
+    assert geo.volumen(forma) == pytest.approx(554813.949, rel=1e-6)      # malla fina 554 807
 
 
-@pytest.mark.parametrize("extremo,esperado", [("condicion_inicio", 342214.179504),
-                                              ("condicion_fin", 510135.737459)])
+@pytest.mark.parametrize("extremo,esperado", [("condicion_inicio", 349798.481),
+                                              ("condicion_fin", 513920.801)])
 def test_condiciones_conservan_el_volumen_con_una_pared_lisa(extremo, esperado):
-    """B-243: la condición conserva el volumen del loft anterior sin volver a las caras partidas."""
+    """B-243: la condición conserva el volumen sin volver a las caras partidas. B-1204: 754 tramos por cara, arriba del
+    tope de partir, así que informa la malla fina (349 804 y 513 960 con otra deflexión; antes 342 214 y 510 136)."""
     forma = sc.solevar([_circulo(30, 0), _ranura(ALTO)],
                        **{extremo: {"tipo": "direccion", "angulo": 0, "peso": 1}})
     assert geo.es_valida(forma) and len(geo.solidos(forma)) == 1
     assert len(geo.caras(forma)) == 3
-    assert geo.volumen_exacto(forma) == pytest.approx(esperado, rel=0.005)
+    assert geo.volumen(forma) == pytest.approx(esperado, rel=0.001)
 
 
 def test_rectangulo_con_esquinas_vivas_sigue_el_camino_anterior():
@@ -250,4 +254,4 @@ def test_una_cara_suelta_de_la_superficie_lisa_engrosa_como_el_cascaron():
     lamina = sc.solevar([_circulo(30, 0), _ranura(ALTO)], solido=False)
     resultado = sf.engrosar_superficie(geo.caras(lamina)[0], 2.0)
     assert geo.es_valida(resultado) and len(geo.solidos(resultado)) == 1
-    assert geo.volumen_exacto(resultado) == pytest.approx(36241.284, rel=1e-3)
+    assert geo.volumen(resultado) == pytest.approx(49169.407, rel=1e-3)      # malla fina 49 168

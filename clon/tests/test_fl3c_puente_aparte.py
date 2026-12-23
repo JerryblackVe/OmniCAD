@@ -198,8 +198,10 @@ def test_b1066_apply_recipe_en_vivo_calcula_aparte_y_da_el_mismo_cuerpo(monkeypa
     ok(s, "apply_recipe", recipe=receta)
     assert tareas == ["recalcular_documento"]
     assert [r.estado for r in s.doc.resultados] == ["ok"] * 4
-    # B-1184 cambió la pared (medida por malla: 63 295 -> 62 973 mm³, -0,5 %); volumen_exacto yerra en ella (B-1204)
-    assert _volumen(s.doc) == pytest.approx(64718.58, rel=1e-6)
+    # B-1204: 986 tramos por cara, sin partir en nudos (partir tarda 30 s): lo informado sale de la malla fina (con otra
+    # deflexión, 62 973); antes se informaba 64 719, un 2,8 % de más.
+    (cuerpo,) = s.doc.estado_final.cuerpos.values()
+    assert geo.volumen(cuerpo.forma) == pytest.approx(62971.28, rel=1e-4)
 
 
 def test_b1066_apply_recipe_sin_nuevos_aparte_o_barata_no_lo_manda_aparte(monkeypatch):
@@ -219,19 +221,22 @@ def test_b1066_apply_recipe_sin_nuevos_aparte_o_barata_no_lo_manda_aparte(monkey
 
 def test_b1066_aceptar_conserva_las_mallas_hechas_aparte_aunque_la_ventana_se_redibuje(ventana):
     """Al aceptar, el aviso diferido redibuja la previa del panel y vaciaba la caché del visor: la malla hecha aparte se
-    rehacía en la ventana (solevación círculo→ranura: 310 ms de parada). Tienen que quedar al terminar `_cambio_aparte`."""
+    rehacía en la ventana (solevación círculo→ranura: 310 ms de parada). Tienen que quedar al terminar `_cambio_aparte` y
+    ante cualquier redibujado posterior (B-1045), hasta la tanda siguiente."""
     ventana.set_documento(Documento())
     doc, visor = ventana.doc, ventana.visor
     centinela = {123456789: ("malla hecha aparte",)}
-    visor.precargar(centinela)
-    doc._notificar()
-    assert 123456789 not in visor._cache                 # el redibujo de la ventana sí vacía lo que no está en el modelo
+    visor.precargar(centinela)                           # como al volver del cálculo aparte
     doc._precalculo, ventana._mallas_aparte = [("tarea", {}, {})], centinela
     try:
         assert ventana._cambio_aparte(lambda: doc._notificar() or True)
     finally:
         doc._precalculo = ventana._mallas_aparte = None
+    doc._notificar()
     assert 123456789 in visor._cache
+    visor.precargar({})
+    doc._notificar()
+    assert 123456789 not in visor._cache                 # la tanda siguiente las reemplaza: no se acumulan
 
 
 def test_b1066_execute_code_manda_aparte_solo_los_pasos_costosos(ventana, monkeypatch):

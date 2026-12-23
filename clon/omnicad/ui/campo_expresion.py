@@ -6,8 +6,9 @@ from PySide6.QtCore import QElapsedTimer, QStringListModel, Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QCompleter, QLineEdit
 
-from ..timeline.parametros import ErrorExpresion
+from ..timeline.parametros import LONGITUD, ErrorExpresion, evaluar
 from . import formato
+from .campo_medida import CampoMedida
 from .iconos import icono
 
 _PALABRA = re.compile(r'[^\W\d][\w$"°µ]*$')
@@ -48,14 +49,21 @@ def autocompletar(campo, nombres):
     return lista
 
 
-class CampoExpresion(QLineEdit):
+def evaluador(ctx):
+    """El `evaluar(texto, tipo, estricto, unidad)` que piden `campo_medida` y sus cajas, contra los parámetros de `ctx`."""
+    return lambda t, tipo, estricto=False, unidad=None: evaluar(t, tipo, ctx.parametros.valores(), estricto, unidad)
+
+
+class CampoExpresion(CampoMedida):
     """Con el ícono fx apretado se ve el valor, y `text()` sigue dando la expresión: nada se reescribe."""
     foco_perdido = Signal()      # B-1414: un «-» a medio teclear deja de serlo al salir del campo
 
     def __init__(self, texto, ctx, tipo):
-        super().__init__(texto)
+        super().__init__()
         self.ctx, self.tipo = ctx, tipo
         self._expresion = None
+        if tipo == LONGITUD:          # B-1689: en un documento en pulgadas, un número pelado son pulgadas, como en el boceto
+            self.evaluar = evaluador(ctx)
         self._doble_clic = QElapsedTimer()
         self.accion_fx = QAction(icono("parametros"), "", self)    # creada en Python: la que devuelve addAction(ícono, …)
         self.addAction(self.accion_fx, QLineEdit.ActionPosition.TrailingPosition)   # puede traer un envoltorio viejo
@@ -63,6 +71,7 @@ class CampoExpresion(QLineEdit):
         self.accion_fx.setToolTip("Alternar entre la expresión y su valor")
         self.accion_fx.toggled.connect(self._alternar)
         self.lista = autocompletar(self, lambda: nombres_sugeridos(ctx.parametros))
+        self.setText(texto)
 
     def mouseDoubleClickEvent(self, evento):
         super().mouseDoubleClickEvent(evento)

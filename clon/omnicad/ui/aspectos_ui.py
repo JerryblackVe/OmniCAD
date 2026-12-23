@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, QFr
                                QPushButton, QScrollArea, QSizePolicy, QSlider, QStackedWidget, QStyle, QStyleOptionSlider,
                                QStylePainter, QTabBar, QToolButton, QVBoxLayout, QWidget)
 
+from .. import deshabilitado
 from ..nucleo import aspectos as asp
 from . import temas
 from .formulario import NumeroDecimal, Seccion
@@ -651,6 +652,14 @@ class EditorMateriales(QDialog):
             g.toggled.connect(lambda activo, k=clave: None if activo else self.poner_imagen(k, None))
             self.imagenes[clave] = (g, etiqueta)
             v.addWidget(g)
+            if (motivo := deshabilitado.motivo(f"aspecto.{clave}")):     # P-169 (B-1183)
+                g.setEnabled(False)
+                g.setToolTip(motivo)
+                aviso = QLabel(motivo, wordWrap=True)
+                temas.poner_rol(aviso, "tenue")
+                v.addWidget(aviso)
+                for w in (g, aviso):     # sin esto el alto sobrante separa el aviso de su casilla
+                    w.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
 
         avanzado = QGroupBox("Controles avanzados de resaltes")
         f = QFormLayout(avanzado)
