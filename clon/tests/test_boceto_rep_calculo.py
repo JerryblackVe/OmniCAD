@@ -1136,3 +1136,101 @@ def test_la_copia_no_entra_a_un_objeto_bloqueado_ni_de_texto(clave, valor):
     objetos.invalidar(b)
     with pytest.raises(ErrorBoceto, match="Desbloqueá el objeto"):
         b.desfasar(circulo, 3)
+
+
+# ------------------------------------------------------------ B-1667: el contacto interior sigue con su pedazo
+_B1667 = [(0, 0), (10, 10), (20, 0), (30, -10), (40, 0)]
+
+
+def _quieta(b, linea, antes):
+    assert resolver(b, {}).ok
+    return max(math.dist(a, b.coords(p)) for a, p in zip(antes, b.curvas[linea].puntos(), strict=True))
+
+
+@pytest.mark.parametrize("modo", ["ajuste", "control"])
+@pytest.mark.parametrize("comando, cortes, clic", [("partir", [3], (20, 0)), ("partir", [3, 30], (20, 0)),
+                                                  ("partir", [30], (10, 10)), ("recortar", [3], (0, 0))])
+def test_b1667_cortar_una_spline_no_mueve_su_tangente(modo, comando, cortes, clic):
+    b = Boceto()
+    s = b.agregar_spline(_B1667, modo=modo)
+    linea = b.agregar_linea((5, 12), (15, 12))
+    b.agregar_restriccion("tangente", [linea, s])
+    assert resolver(b, {}).ok
+    antes = [b.coords(p) for p in b.curvas[linea].puntos()]
+    for x in cortes:
+        b.agregar_linea((x, -15), (x, 15))
+    getattr(b, comando)(s, clic)
+    assert any(r.tipo == "tangente" for r in b.restricciones.values())
+    assert _quieta(b, linea, antes) < 1e-6
+
+
+def test_b1667_recortar_el_tramo_del_contacto_borra_la_tangencia():
+    b = Boceto()
+    s = b.agregar_spline(_B1667)
+    linea = b.agregar_linea((5, 12), (15, 12))
+    b.agregar_restriccion("tangente", [linea, s])
+    assert resolver(b, {}).ok
+    antes = [b.coords(p) for p in b.curvas[linea].puntos()]
+    for x in (3, 30):
+        b.agregar_linea((x, -15), (x, 15))
+    b.recortar(s, (10, 10))
+    assert not any(r.tipo == "tangente" for r in b.restricciones.values())
+    assert _quieta(b, linea, antes) < 1e-6
+
+
+@pytest.mark.parametrize("comando", ["partir", "recortar"])
+def test_b1667_cortar_la_linea_no_mueve_la_spline_tangente(comando):
+    b = Boceto()
+    s = b.agregar_spline(_B1667)
+    linea = b.agregar_linea((-5, 12), (25, 12))
+    b.agregar_restriccion("tangente", [linea, s])
+    assert resolver(b, {}).ok
+    antes = [b.coords(p) for p in b.curvas[s].puntos()]
+    b.agregar_linea((0, -15), (0, 25))
+    getattr(b, comando)(linea, (20, 12) if comando == "partir" else (-4, 12))
+    assert any(r.tipo == "tangente" for r in b.restricciones.values())
+    assert resolver(b, {}).ok
+    assert max(math.dist(a, b.coords(p)) for a, p in zip(antes, b.curvas[s].puntos(), strict=True)) < 1e-6
+
+
+def test_b1667_recortar_el_tramo_de_linea_del_contacto_borra_la_tangencia():
+    b = Boceto()
+    s = b.agregar_spline(_B1667)
+    linea = b.agregar_linea((-5, 12), (25, 12))
+    b.agregar_restriccion("tangente", [linea, s])
+    assert resolver(b, {}).ok
+    antes = [b.coords(p) for p in b.curvas[s].puntos()]
+    for x in (0, 20):
+        b.agregar_linea((x, -15), (x, 25))
+    b.recortar(linea, (10, 12))
+    assert not any(r.tipo == "tangente" for r in b.restricciones.values())
+    assert resolver(b, {}).ok
+    assert max(math.dist(a, b.coords(p)) for a, p in zip(antes, b.curvas[s].puntos(), strict=True)) < 1e-6
+
+
+def test_b1667_partir_una_spline_pasa_la_perpendicular_al_pedazo_del_pie():
+    b = Boceto()
+    s = b.agregar_spline(_B1667)
+    linea = b.agregar_linea((11.5, 12), (13, 17))       # normal a la spline cerca de x = 10,6, sin llegar a tocarla
+    b.agregar_restriccion("perpendicular", [linea, s])
+    assert resolver(b, {}).ok
+    antes = [b.coords(p) for p in b.curvas[linea].puntos()]
+    b.agregar_linea((3, -15), (3, 15))
+    ids = b.partir(s, (30, -10))
+    assert [r.entidades for r in b.restricciones.values() if r.tipo == "perpendicular"] == [[linea, ids[1]]]
+    assert _quieta(b, linea, antes) < 1e-6
+
+
+@pytest.mark.parametrize("comando", ["partir", "recortar"])
+def test_b1667_la_curvatura_sigue_con_el_tramo_de_la_union(comando):
+    b = Boceto()
+    s = b.agregar_spline(_B1667)
+    b.agregar_arco_centro((40, 10), b.curvas[s].puntos()[-1], (50, 10))
+    arco = list(b.curvas)[-1]
+    b.agregar_restriccion("curvatura", [s, arco])
+    assert resolver(b, {}).ok
+    for x in (10, 20):
+        b.agregar_linea((x, -15), (x, 15))
+    getattr(b, comando)(s, (15, 5))
+    otra = next(e for r in b.restricciones.values() if r.tipo == "curvatura" for e in r.entidades if e != arco)
+    assert b.extremo_comun(otra, arco) is not None
