@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QCheckBox, QCo
                                QGridLayout, QHBoxLayout, QLabel, QLayout, QLineEdit, QMessageBox, QPushButton,
                                QScrollArea, QSpinBox, QToolButton, QToolTip, QVBoxLayout, QWidget)
 
-from .. import NOMBRE_APP
+from .. import NOMBRE_APP, deshabilitado
 from .. import registro_uso as _ru
 from .. import sdk
 from ..nucleo import fuentes
@@ -1456,6 +1456,7 @@ class ModoBoceto(QObject):
         self._cambios, self._costo_relleno = 0, 0.0
         self._tapadas = []          # acciones de la ventana con el mismo atajo que una del boceto (p. ej. M)
         self.acciones = {}
+        self._grises = {}           # P-588: acción en gris por el Boceto 3D → su globo de siempre
         self.grupo = QActionGroup(self)
         for clave, texto, herramienta, atajo, ico in ACCIONES_BOCETO:
             a = QAction(icono(ico), texto, ventana, checkable=herramienta != "proyectar_eje")
@@ -1494,6 +1495,9 @@ class ModoBoceto(QObject):
                 ("sk_conflictos", "Qué choca", "F5", "boceto_conflicto", self._conflictos,
                  "Lista las restricciones y cotas en conflicto (en rojo en el boceto): quitando una se resuelve. Sin conflicto, "
                  "dice cuáles sobran (no fijan nada nuevo) y las deja elegidas."),
+                ("sk_limpiar", "Limpiar geometría", None, "limpiar_malla", lambda: self._en_lienzo("limpiar_geometria"),
+                 "Para lo importado (SVG, DXF, imagen): en todo el boceto borra curvas repetidas, cierra huecos de hasta "
+                 "0,01 mm y junta líneas alineadas. No toca lo que tiene restricciones o cotas."),
                 ("sk_soltar_desfase", "Soltar desfase", None, "desfase", lambda: self._en_lienzo("soltar_desfase"),
                  "Suelta la asociación del desfase de lo seleccionado: la copia deja de seguir a la original."),
                 ("sk_editar_patron", "Editar patrón", None, "patron_rectangular",
@@ -1547,6 +1551,7 @@ class ModoBoceto(QObject):
         self.lienzo.aviso_suave.connect(lambda t: v.mensaje_suave(t, 7000))
         self.lienzo.cambio.connect(self._cambio)
         self.lienzo.seleccion_cambiada.connect(lambda: navegador_boceto.seleccion_editor(self.v))
+        self.lienzo.seleccion_cambiada.connect(self._gris_en_3d)
         self.lienzo.herramienta_cambiada.connect(self._sincronizar_herramienta)
         self.lienzo.opcion_movida.connect(self._opcion_movida)
         self.lienzo.texto_en_edicion.connect(self._opciones_de_texto)
@@ -1852,6 +1857,9 @@ class ModoBoceto(QObject):
         self.v.visor.set_plano_boceto(None)
         self.v.cinta.ocultar_contextual("BOCETO")
         self.v.info_seleccion("")
+        while self._grises:
+            clave, globo = self._grises.popitem()
+            self.acciones[clave].setToolTip(globo)
         for a in self.acciones.values():
             a.setEnabled(False)
             a.setChecked(False)
@@ -1872,8 +1880,35 @@ class ModoBoceto(QObject):
             self._prestada = None
             self.lienzo.set_herramienta(h)
             self._salir_si_no_hay_en_3d(h)
+        self._gris_en_3d()                      # P-588: una restricción gasta lo elegido
         if foco:                                # desde la paleta el foco se queda: se sigue con el teclado
             self.lienzo.setFocus()
+
+    def _gris_en_3d(self):
+        """P-588: con Boceto 3D, en gris con su motivo las herramientas que ahí no existen. Siguen activas las que actúan
+        en el acto sobre lo 2D: «Proyectar eje» y una restricción a la que lo elegido le alcance."""
+        from .triada3d import EN_3D
+        if not self.activo:
+            return
+        en_3d = self.interaccion3d is not None and self.interaccion3d.activo
+        for clave, _texto, h, _atajo, _ico in ACCIONES_BOCETO:
+            a = self.acciones[clave]
+            if (en_3d and h not in EN_3D and h != "proyectar_eje"
+                    and not (h in RESTRICCIONES_HERRAMIENTA and self.lienzo.entidades_para(h))):
+                self._grises.setdefault(clave, a.toolTip())
+                a.setToolTip(f"<b>{a.property('titulo')}</b><br>{deshabilitado.EN_BOCETO_3D}")
+                a.setEnabled(False)
+            elif clave in self._grises:
+                a.setToolTip(self._grises.pop(clave))
+                a.setEnabled(True)
+
+    def atajo_en_gris(self, evento):
+        """El atajo de algo en gris no queda mudo: dice por qué (lo llama el filtro de teclas del Boceto 3D)."""
+        tecla = QKeySequence(evento.keyCombination())
+        a = next((self.acciones[k] for k in self._grises if self.acciones[k].shortcut() == tecla), None)
+        if a is not None:
+            self.v.mensaje(f"⚠ Apagá Boceto 3D para «{a.property('titulo')}».", 7000)
+        return a is not None
 
     def _salir_si_no_hay_en_3d(self, h):
         """B-2002: con el Boceto 3D, una herramienta que ahí no existe avisa y deja «Seleccionar»: no dibuja otra cosa."""
@@ -2147,6 +2182,7 @@ class ModoBoceto(QObject):
             self.paleta.panel3d.setVisible(valor)
             self.interaccion3d.activar(valor)
             self._cambiar_modo_3d(valor)
+            self._gris_en_3d()
             self.paleta.ajustar()
             self.v.area.reubicar()
             self._capa3d()
