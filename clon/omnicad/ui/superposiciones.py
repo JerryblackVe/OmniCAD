@@ -1192,14 +1192,17 @@ class AreaVisor(QWidget):
             self.paleta.move(g.right() - self.paleta.width() - 10,
                              max(g.top() + 4, min(y, g.bottom() - self.paleta.height() - 8)))
             self.paleta.raise_()
-            if fija is None and self.panel is not None and self.panel.isVisible():
-                # B-342: con el boceto abierto el panel de un comando va a la izquierda de la paleta, como las tarjetas
-                # (en columna la paleta, que es alta, lo tapaba junto con su Aceptar).
-                if hasattr(self.panel, "ajustar_alto"):
-                    self.panel.ajustar_alto(abajo - g.top() - 4)
-                self.panel.move(max(g.left() + 4, self.paleta.x() - self.panel.width() - 8),
-                                max(g.top() + 4, min(y, abajo - self.panel.height())))
-                self.panel.raise_()
+            if self.panel is not None and self.panel.isVisible():
+                izquierda = max(g.left() + 4, self.paleta.x() - self.panel.width() - 8)
+                if fija is None:
+                    # B-342: con el boceto abierto el panel de un comando va a la izquierda de la paleta, como las tarjetas
+                    # (en columna la paleta, que es alta, lo tapaba junto con su Aceptar).
+                    if hasattr(self.panel, "ajustar_alto"):
+                        self.panel.ajustar_alto(abajo - g.top() - 4)
+                    self.panel.move(izquierda, max(g.top() + 4, min(y, abajo - self.panel.height())))
+                elif self.panel.posicion_usuario is None and self.panel.geometry().intersects(self.paleta.geometry()):
+                    self.panel.move(izquierda, self.panel.y())           # B-2001: el lugar recordado cae sobre la paleta
+                self.panel.raise_()                                      # B-2001: nunca debajo de la paleta
             for lateral in self.laterales:
                 if lateral.isVisible():
                     if hasattr(lateral, "ajustar_alto"):

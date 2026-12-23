@@ -2305,3 +2305,72 @@ def test_b2000_lo_mismo_en_un_submenu_de_solido(ventana, monkeypatch):
     monkeypatch.setattr(QMessageBox, "information", lambda *a: None)        # sin cuerpos, el comando solo avisa
     panel, sub = _elegir_en_submenu(ventana, "SÓLIDO/MODIFICAR", "Simplificar", "eliminar_caras")
     assert not sub.isVisible() and not panel.isVisible() and QApplication.activePopupWidget() is None
+
+
+# ------------------------------------------------------------ B-2001: la paleta del boceto no tapa la tarjeta de un comando
+def _arrastrar_tarjeta(panel, dx, dy):
+    """Arrastra la tarjeta por su cabecera, como con el mouse (eventos al widget: el cursor real no se mueve)."""
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication, QFrame
+    cabecera = panel.findChild(QFrame, "cabecera_comando")
+    inicio = QPointF(cabecera.mapToGlobal(cabecera.rect().center()))
+    for tipo, destino, boton, apretados in (
+            (QEvent.MouseButtonPress, inicio, Qt.LeftButton, Qt.LeftButton),
+            (QEvent.MouseMove, inicio + QPointF(dx, dy), Qt.NoButton, Qt.LeftButton),
+            (QEvent.MouseButtonRelease, inicio + QPointF(dx, dy), Qt.LeftButton, Qt.NoButton)):
+        QApplication.sendEvent(cabecera, QMouseEvent(tipo, cabecera.mapFromGlobal(destino), destino, boton, apretados,
+                                                     Qt.NoModifier))
+    QApplication.processEvents()
+
+
+def _botones_tapados(v):
+    """Los botones de Aceptar y Cancelar de la tarjeta que no se pueden tocar porque algo quedó encima."""
+    from PySide6.QtWidgets import QPushButton
+    botones = [b for b in v.panel.findChildren(QPushButton) if b.text() in ("Aceptar", "Cancelar")]
+    assert len(botones) == 2
+    return [b.text() for b in botones if v.area.childAt(b.mapTo(v.area, b.rect().center())) is not b]
+
+
+def _insertar_dxf(v, ruta, monkeypatch):
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QFileDialog
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(ruta), ""))
+    v.acciones["insertar_dxf"].trigger()
+    QTest.qWait(50)
+
+
+def _dxf_de_prueba(tmp_path):
+    """Un rectángulo de líneas y un círculo, como el DXF que manda un usuario."""
+    def linea(a, c):
+        return f"0\nLINE\n8\n0\n10\n{a[0]}\n20\n{a[1]}\n11\n{c[0]}\n21\n{c[1]}\n"
+    p = [(-60, -20), (-20, -20), (-20, 20), (-60, 20)]
+    ruta = tmp_path / "prueba.dxf"
+    ruta.write_text("0\nSECTION\n2\nENTITIES\n" + "".join(linea(p[i], p[(i + 1) % 4]) for i in range(4))
+                    + "0\nCIRCLE\n8\n0\n10\n30\n20\n0\n40\n20\n0\nENDSEC\n0\nEOF\n", "ascii")
+    return ruta
+
+
+@pytest.mark.parametrize("ancho,alto", [(1456, 819), (1024, 700)])
+def test_b2001_la_paleta_no_tapa_la_tarjeta_de_insertar_dxf(ventana, tmp_path, monkeypatch, ancho, alto):
+    from PySide6.QtTest import QTest
+    monkeypatch.setattr(ventana.area, "posicion_panel", None)
+    antes = ventana.size()
+    ventana.resize(ancho, alto)
+    try:
+        _boceto(ventana)
+        QTest.qWait(50)
+        ruta = _dxf_de_prueba(tmp_path)
+        _insertar_dxf(ventana, ruta, monkeypatch)
+        paleta = ventana.modo_boceto.paleta
+        assert not _botones_tapados(ventana)                              # donde nace
+        _arrastrar_tarjeta(ventana.panel, 2000, 0)                        # la persona la lleva contra el borde derecho
+        assert ventana.panel.geometry().intersects(paleta.geometry())     # ahí queda, por encima de la paleta
+        assert not _botones_tapados(ventana)
+        ventana.panel.cancelar()
+        _insertar_dxf(ventana, ruta, monkeypatch)                         # la próxima recuerda el lugar, sin meterse abajo
+        assert not _botones_tapados(ventana) and not ventana.panel.geometry().intersects(paleta.geometry())
+        ventana.panel.cancelar()
+    finally:
+        ventana.prefs["vista/posicion_panel_comando"] = ""
+        ventana.resize(antes)
