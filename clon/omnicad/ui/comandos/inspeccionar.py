@@ -137,12 +137,12 @@ class Medir(Comando):
         guardada = prefs["medir/secundarias"] if prefs is not None else "ninguno"
         return [Seleccion("a", "Selección 1", GEOMETRIA, oculta=True), Seleccion("b", "Selección 2", GEOMETRIA, minimo=0, oculta=True),
                 Botones("filtro", "Filtro de selección", FILTROS_MEDIR),
-                Opciones("precision", "Precisión", PRECISIONES, 3),
-                Opciones("secundarias", "Unidades secundarias", SECUNDARIAS, guardada if guardada in SECUNDARIAS else "ninguno"),
+                Opciones("precision", "Precisión", PRECISIONES, 3, avanzado=True),
+                Opciones("secundarias", "Unidades secundarias", SECUNDARIAS, guardada if guardada in SECUNDARIAS else "ninguno", avanzado=True),
                 Personalizado("borrar", "Borrar selección", self._boton_borrar),
                 Casilla("forzado", "Mostrar puntos de forzado", visible_si=lambda v: v.get("filtro") == "geometria",
-                        ayuda="Ctrl fija al punto; Mayús los oculta."),
-                Casilla("centro", "Centro a centro", ayuda="Mide entre los centros de dos círculos, arcos o cilindros."),
+                        ayuda="Ctrl fija al punto; Mayús los oculta.", avanzado=True),
+                Casilla("centro", "Centro a centro", ayuda="Mide entre los centros de dos círculos, arcos o cilindros.", avanzado=True),
                 Botones("delta", "XYZ Delta", DELTAS, visible_si=lambda v: self._dos_puntos(v)),
                 Personalizado("resultados", "", self._tabla, ancho_completo=True)]
 
@@ -671,7 +671,7 @@ class ReconocerFunciones(Comando):
 
     def campos(self, ctx):
         return [Seleccion("cuerpo", "Cuerpo sólido", {"cuerpo"}),
-                *(Casilla(c, texto, True, grupo="Qué reconocer") for _t, c, texto in self._CASILLAS),
+                *(Casilla(c, texto, True, avanzado=True) for _t, c, texto in self._CASILLAS),
                 Casilla("rehacer", "Rehacer en el timeline", False, grupo="Rehacer",
                         ayuda="Aceptar crea los pasos Agujero, Empalme y Chaflán que rehacen lo encontrado."),
                 Casilla("rehacer_extrusion", "Rehacer la extrusión o revolución (reemplaza el cuerpo)", False, grupo="Rehacer",
@@ -827,7 +827,7 @@ class BarridoParametros(Comando):
                 Expresion("hasta", "Hasta", "30 mm", ayuda="Último valor, en la unidad del parámetro."),
                 Entero("pasos", "Pasos", 5, 2, 50, ayuda="Cantidad de valores entre Desde y Hasta, ambos incluidos."),
                 Casilla("interferencia", "Buscar interferencia",
-                        ayuda="Con cada valor busca choques entre los cuerpos sólidos (más lento)."),
+                        ayuda="Con cada valor busca choques entre los cuerpos sólidos (más lento).", avanzado=True),
                 Personalizado("calcular", "Calcular", self._boton_calcular)]
 
     def verificar(self, ctx):

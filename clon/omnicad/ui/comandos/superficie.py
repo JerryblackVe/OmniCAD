@@ -585,7 +585,7 @@ class Engrosar(Comando):
 
     def campos(self, ctx):
         return [Seleccion("caras", "Caras/cuerpos", {"cara", "cuerpo"}, maximo=None),
-                Casilla("cadena", "Selección de cadena", True),
+                Casilla("cadena", "Selección de cadena", True, avanzado=True),
                 Expresion("espesor", "Grosor", espesor_plastico(ctx.estado, (), "2 mm")),
                 Opciones("direccion", "Dirección", {"un_lado": ("Un lado", "dir_un_lado"), "simetrica": ("Simétrico", "dir_simetrica")}),
                 Botones("tipo", "Tipo de engrosado",
