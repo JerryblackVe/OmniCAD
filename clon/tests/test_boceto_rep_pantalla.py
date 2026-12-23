@@ -1469,6 +1469,44 @@ def test_b1662_la_caja_de_cota_rechaza_la_cita_circular(ventana, texto):
     assert lz.b.cotas[d2].expresion == "d1/4" and ventana.modo_boceto.terminar() is True
 
 
+def _reabrir_con_parametros(v, parametros):
+    """El boceto de `_empezar` (d1 = 40, d2 = d1/2) terminado, con esos parámetros de usuario, y reabierto."""
+    from omnicad import api
+    base._empezar(v)
+    assert v.modo_boceto.terminar() is True
+    for nombre, expresion in parametros:
+        r = api.llamar(api.Sesion(v.doc), "create_parameter", {"name": nombre, "expression": expresion})
+        assert r["ok"], r
+    (op,) = [o for o in v.doc.operaciones if o.TIPO == "boceto"]
+    v.editar_operacion(op.id)
+    lz = v.modo_boceto.lienzo
+    return lz, {k.nombre: i for i, k in lz.b.cotas.items()}
+
+
+@pytest.mark.parametrize("parametros, texto", [
+    ([("P", "d1")], "P/2"),
+    ([("P", "d2")], "P"),                                   # por el parámetro y después por otra cota
+    ([("P", "d1"), ("Q", "P * 2")], "ANCHO=Q"),             # dos parámetros en el medio
+])
+def test_b1662_la_cita_circular_a_traves_de_un_parametro(ventana, parametros, texto):
+    lz, ids = _reabrir_con_parametros(ventana, parametros)
+    boceto, pasos, dichos = lz.b.a_dict(), len(lz.historial), []
+    lz.mensaje.connect(dichos.append)
+    base._editar(lz, ids["d1"], texto)
+    assert lz.entrada is not None and lz.entrada.campos[0].styleSheet()          # la caja sigue, en rojo
+    assert dichos[-1] == "Referencia circular: la cota d1 depende de sí misma."
+    assert lz.b.a_dict() == boceto and len(lz.historial) == pasos
+    lz.entrada.aceptado.emit(["50"])
+    assert lz.entrada is None and ventana.modo_boceto.terminar() is True
+
+
+def test_b1662_citar_un_parametro_sin_circulo_sigue_andando(ventana):
+    lz, ids = _reabrir_con_parametros(ventana, [("P", "d1")])
+    base._editar(lz, ids["d2"], "P/4")
+    assert lz.entrada is None and lz.b.cotas[ids["d2"]].expresion == "P/4"
+    assert ventana.modo_boceto.terminar() is True
+
+
 # ------------------------------------------------------------ B-1663: el rechazo marca en rojo la cota que cita
 def _pixeles_rojos(lz, cid):
     """Píxeles del color de conflicto en la caja del texto de la cota, tal como se ve."""

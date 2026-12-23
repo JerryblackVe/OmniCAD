@@ -297,6 +297,7 @@ class Lienzo(_LienzoBaseMixin,
         self._texto_oculto = None                  # texto existente en edición: en su lugar se dibuja la previa
         self.editar_parametro_texto = None         # el modo usa set_parameter sobre el documento
         self.valores_parametros = lambda: {}
+        self.expresion_parametro = lambda nombre: ""     # la de un parámetro del documento, o "" si no está
         self._caret = None                         # segmento del cursor de escritura, en coordenadas del boceto
         self._caret_on = True
         self._t_caret = QTimer(self)
