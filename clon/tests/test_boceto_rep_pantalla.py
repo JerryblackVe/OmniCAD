@@ -30,6 +30,7 @@ def _boceto(v, herramienta="seleccionar", preparar=None):
 
 
 def _px(lz, x, y):
+    lz._camara()    # la matriz de ahora: la del último pintado queda vieja si `encuadrar` movió la cámara y aún no repintó
     return lz.a_px(x, y).toPoint()
 
 
@@ -1037,6 +1038,14 @@ def _procesar():
     QTest.qWait(60)
 
 
+def _esperar(condicion, segundos=5):
+    """Atiende los eventos hasta que `condicion` se cumpla: con el servidor cargado un tiempo fijo no alcanza."""
+    from PySide6.QtTest import QTest
+    limite = time.monotonic() + segundos
+    while not condicion() and time.monotonic() < limite:
+        QTest.qWait(10)
+
+
 @pytest.fixture
 def angosta(ventana):
     """La ventana de la auditoría (1024×700); después vuelve al tamaño que tenía."""
@@ -1154,7 +1163,7 @@ def test_h53_la_isoparametrica_pone_a_la_vista_el_campo_que_cuenta(ventana):
     assert "Distancia" not in _a_la_vista(tarjeta)
     combo = next(c for c in tarjeta.contexto.findChildren(QComboBox) if c.findData("distancia") >= 0)
     combo.setCurrentIndex(combo.findData("distancia"))
-    _procesar()
+    _esperar(lambda: "Distancia" in _a_la_vista(tarjeta))     # la tarjeta se rearma diferida (es su combo)
     assert "Distancia" in _a_la_vista(tarjeta) and "Cantidad" not in _a_la_vista(tarjeta)
     assert len(_a_la_vista(tarjeta)) <= 5
 
@@ -2265,7 +2274,10 @@ def _elegir_en_submenu(v, seccion, submenu, accion):
     from omnicad.ui.cinta import _FilaMenu, _PanelMenuGrupo
     titulo = next(b for b in v.cinta.pila.currentWidget().findChildren(QToolButton, "titulo_grupo")
                   if b.property("seccion_cinta") == seccion)
-    QTest.qWait(50)                 # la ventana termina de acomodarse: lo pendiente del test anterior cierra el emergente
+    # offscreen deja en la cola la desactivación que quedó del test anterior: si llega después del clic, cierra el emergente
+    QApplication.processEvents()
+    v.activateWindow()
+    assert QTest.qWaitForWindowActive(v)
     QTest.mouseClick(titulo, Qt.LeftButton)
     QApplication.processEvents()
     panel = next(w for w in QApplication.topLevelWidgets() if isinstance(w, _PanelMenuGrupo) and w.isVisible())
