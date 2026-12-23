@@ -505,13 +505,16 @@ class Documento:
         return [o for o in self.operaciones if op_id in o.dependencias()]
 
     # ------------------------------------------------------------ deshacer / rehacer
-    def _giro_de(self, indice, valores):
-        """REF-3: función(id de cuerpo) → [[paso, giro…]] de los pasos activos antes de `indice` que giraron ese cuerpo."""
+    def _historia(self, indice, valores):
+        """REF-3: función(id de cuerpo) → {"giros": [[paso, giro…]] que giraron ese cuerpo, "cortes": [pasos que cortan]},
+        de los pasos activos antes de `indice`."""
         def evaluar_angulo(expr):
             return evaluar(expr, ANGULO, valores)
 
         def de(cid):
             giros = []
+            cortes = [op.id for op in self.operaciones[:indice]
+                      if not op.suprimida and op.p.get("operacion") == "cortar"]
             for op in self.operaciones[:indice]:
                 if op.suprimida or not (op.p.get("cuerpos") if isinstance(op.p.get("cuerpos"), list) else None):
                     continue
@@ -523,19 +526,19 @@ class Documento:
                     continue
                 if g:
                     giros.append([op.id, *g])
-            return giros
+            return {"giros": giros, "cortes": cortes}
 
         return de
 
-    def _sellar_giros(self, op, indice):
-        """Las referencias recién elegidas anotan con qué giros está su cuerpo, aunque sean ninguno (ver
-        `refs.anotar_dudas`): así volver a elegir la misma arista después de girar no hereda lo anotado antes."""
-        de = self._giro_de(indice, self._valores_o_nada() or {})
+    def _sellar_historia(self, op, indice):
+        """Las referencias recién elegidas anotan la historia de su cuerpo, aunque esté vacía (ver `refs.anotar_dudas`):
+        así volver a elegir la misma arista después de girar no hereda lo anotado antes."""
+        de = self._historia(indice, self._valores_o_nada() or {})
 
         def sellar(r):
-            if "giro" in r or "completada" in r:
+            if "historia" in r or "completada" in r:
                 return r
-            return type(r)({**r, "giro": de(r.get("cuerpo"))})
+            return type(r)({**r, "historia": de(r.get("cuerpo"))})
 
         _refs_de(op, sellar)
 
@@ -553,13 +556,13 @@ class Documento:
             if estado is None:
                 _heredar_completadas(op, self._completadas.get(op.id))
                 continue
-            de = self._giro_de(next(i for i, o in enumerate(self.operaciones) if o.id == op.id),
-                               self._valores_o_nada() or {})
+            de = self._historia(next(i for i, o in enumerate(self.operaciones) if o.id == op.id),
+                                self._valores_o_nada() or {})
 
             def una(r, e=estado, de=de):
                 hecha = completar(r, e)
-                if (datos := hecha.get("completada")) and (g := de(r.get("cuerpo"))):
-                    datos["giro"] = g
+                if datos := hecha.get("completada"):
+                    datos["historia"] = de(r.get("cuerpo"))
                 return hecha
 
             try:
@@ -815,7 +818,7 @@ class Documento:
         tabla, contador = self._tabla_cotas(self.operaciones[:self.marcador] + [op] + self.operaciones[self.marcador:])
         desde = min(self.marcador, self._primer_afectado(tabla))
         self.completar_referencias(desde, op)
-        self._sellar_giros(op, self.marcador)
+        self._sellar_historia(op, self.marcador)
         cambio = {"tipo": "agregar", "indice": self.marcador, "operacion": op.a_dict()}
         # B-1066: un paso al final solo calcula aparte él mismo (los anteriores ya están hechos aquí): un boceto con proyecciones
         # antes no lo deja en la ventana (solevar círculo→ranura la congelaba ~11 s).
@@ -912,7 +915,7 @@ class Documento:
         tabla, contador = self._tabla_cotas(self.operaciones[:i] + [nueva] + self.operaciones[i + 1:])
         desde = min(i, self._primer_afectado(tabla))
         self.completar_referencias(desde, nueva)
-        self._sellar_giros(nueva, i)
+        self._sellar_historia(nueva, i)
         cambio = {"tipo": "reemplazar", "indice": i, "operacion": nueva.a_dict()}
         # P-444: sin booleanas en lo que se recalcula (todo barato, `_barata`) no hay caída nativa que aislar: fijar un
         # componente tras 150 pasos esperaba 1,5-3,5 s al proceso aparte para unos milisegundos de matrices.
@@ -1834,7 +1837,7 @@ class Documento:
         estado = entrada.copia()
         estado.anotar_lecturas()
         ctx = Contexto(valores, op.id not in self._sin_partir)
-        ctx.giro = self._giro_de(indice, valores)
+        ctx.historia = self._historia(indice, valores)
         ctx.previa_aproximada = aproximada
         if self.al_calcular is not None:
             self.al_calcular(op)
@@ -1943,7 +1946,7 @@ class Documento:
                 nuevo.anotar_lecturas()
                 ctx = Contexto(valores, op.id not in self._sin_partir)
                 ctx.revisar_autointersecciones = revisar
-                ctx.giro = self._giro_de(i, valores)
+                ctx.historia = self._historia(i, valores)
                 usados = ctx.usados
                 if self.al_calcular is not None:
                     self.al_calcular(op)

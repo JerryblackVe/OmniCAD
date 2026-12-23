@@ -217,7 +217,7 @@ def test_elegida_con_el_cuerpo_ya_girado_no_avisa_hasta_que_cambia_el_giro(tmp_p
     _llamar(s, "create_parameter", name="g", expression="90 deg")
     _llamar(s, "move_body", body="Cuerpo1", translate=[0, 0, 0], rotate=[0, 0, "g"], pivot="origin")
     _llamar(s, "chamfer", edges=">Y and >Z", distance=2)
-    assert s.doc.operaciones[-1].p["aristas"][0]["giro"] == [[s.doc.operaciones[1].id, 0.0, 0.0, 90.0]]
+    assert s.doc.operaciones[-1].p["aristas"][0]["historia"]["giros"] == [[s.doc.operaciones[1].id, 0.0, 0.0, 90.0]]
     ruta = tmp_path / "girado.omnicad"
     proyecto.guardar(s.doc, ruta, incluir_cache=False)
     s.doc = proyecto.abrir(ruta)
@@ -231,6 +231,47 @@ def test_elegida_con_el_cuerpo_ya_girado_no_avisa_hasta_que_cambia_el_giro(tmp_p
     nueva = refs.referencia(cid, refs.resolver(cuerpo.forma, r), cuerpo.forma)
     s.doc.reemplazar(paso.id, type(paso)(paso.id, **{**paso.p, "aristas": [nueva]}))
     assert not _avisados(s)
+
+
+# ---------------------------------------------------------------- un paso insertado antes
+@pytest.mark.parametrize("comando", ["fillet", "chamfer"])
+@pytest.mark.parametrize("como", ["activar", "insertar"])
+def test_un_agujero_lejos_no_le_quita_la_arista_a_la_que_sigue_en_su_lugar(comando, como):
+    """Media pieza reflejada y unida: el agujero cambiaba la vecindad y el empalme saltaba a la arista del taco."""
+    s = Sesion()
+    _llamar(s, "create_box", length=60, width=40, height=10, x=0, y=-20, anchor="corner")
+    _llamar(s, "create_box", length=12, width=16, height=15, x=20, y=0, z=9, operation="join")
+    _llamar(s, "mirror", bodies=["Cuerpo1"], plane="YZ", combine=True)
+    indice = len(s.doc.operaciones)
+    agujero = dict(radius=4, height=60, x=0, y=5, z=-10, operation="cut")
+    if como == "activar":
+        _llamar(s, "create_cylinder", **agujero)
+        paso = s.doc.operaciones[-1].id
+        _llamar(s, "suppress_feature", feature=paso)
+    arista = next(e for e in _llamar(s, "find_edges", selector="|X")["edges"]
+                  if abs(e["center"][1] - 20) < .1 and abs(e["center"][2] - 10) < .1)
+    _llamar(s, comando, edges=[arista["id"]], **({"radius": 1} if comando == "fillet" else {"distance": 1}))
+    if como == "activar":
+        _llamar(s, "suppress_feature", feature=paso, suppressed=False)
+    else:
+        _llamar(s, "create_cylinder", **agujero)
+        _llamar(s, "move_feature", feature=s.doc.operaciones[-1].id, index=indice)
+    assert [r.estado for r in s.doc.resultados] == ["ok"] * len(s.doc.operaciones)
+    caja = geo.caja_envolvente(next(iter(s.doc.estado_final.cuerpos.values())).forma)
+    assert caja[1][2] == pytest.approx(24)          # el taco sigue entero: lo redondeado es la arista larga
+    largas = [e for e in _llamar(s, "find_edges", selector="|X")["edges"]
+              if abs(e["center"][1] - 19) < .1 and abs(e["center"][2] - 10) < .1]
+    assert largas
+
+
+@pytest.mark.parametrize("comando", ["fillet", "chamfer"])
+def test_un_corte_insertado_antes_que_borra_la_arista_elegida_avisa(comando):
+    s = Sesion()
+    _llamar(s, "create_box", length=80, width=50, height=20)
+    _llamar(s, comando, edges=">Y and >Z", **({"radius": 2} if comando == "fillet" else {"distance": 2}))
+    _llamar(s, "create_box", length=200, width=30, height=80, x=0, y=30, z=-20, operation="cut")
+    _llamar(s, "move_feature", feature=s.doc.operaciones[-1].id, index=1)
+    assert _avisados(s) == [s.doc.operaciones[-1].TIPO]
 
 
 def test_la_dudosa_al_abrir_no_se_completa_y_no_se_reintenta():

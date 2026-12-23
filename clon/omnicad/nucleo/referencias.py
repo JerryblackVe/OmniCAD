@@ -156,7 +156,7 @@ def firma(sub, caja=None):
     return f
 
 
-_NO_CUENTAN = ("entorno", "completada", "giro")
+_NO_CUENTAN = ("entorno", "completada", "historia")
 
 
 class Referencia(dict):
@@ -377,11 +377,14 @@ def sin_dudas():
 
 
 @contextmanager
-def anotar_dudas(avisos, paso="este paso", giro=None):
+def anotar_dudas(avisos, paso="este paso", historia=None):
     """Mientras dura, toda referencia que `resolver` tome con duda deja en la lista `avisos` un renglón que nombra el
-    `paso` a mirar. `giro(cuerpo)` da los giros que hoy tiene el cuerpo antes del paso: si no son los que tenía al elegir
-    la referencia ("giro" en ella), avisa siempre: un cuerpo simétrico girado es idéntico a otro y la geometría no lo dice."""
-    ficha = _DUDAS.set((avisos, paso, giro))
+    `paso` a mirar.
+
+    `historia(cuerpo)` = {"giros": […], "cortes": […]} de los pasos de antes, para lo que la geometría no dice (la
+    referencia guarda la de cuando se eligió, "historia"): con otros giros avisa siempre (un cuerpo simétrico girado es
+    idéntico a otro); con un corte nuevo avisa si lo elegido ya no está donde estaba (el corte pudo borrar la referida)."""
+    ficha = _DUDAS.set((avisos, paso, historia))
     try:
         yield
     finally:
@@ -399,11 +402,24 @@ def _anotar_si_es_dudosa(ref, i, distancias, siempre=False):
     posicion = ref.get("indice", i) if ref.get("de") == len(distancias) else i
     if otra >= _RAZON_DUDA * d and posicion == i and not siempre:
         return
-    avisos, paso, _giro = dudas
+    avisos, paso, _historia = dudas
     otra_vez = {"cara": "otra cara", "arista": "otra arista", "vertice": "otro vértice"}[ref["tipo"]]
     texto = f"Revisá «{paso}»: puede haber tomado {otra_vez}."
     if texto not in avisos:
         avisos.append(texto)
+
+
+def _cambios_de_historia(ref):
+    """(se giró distinto, hay un corte nuevo) entre la historia de `ref` y la de hoy; ver `anotar_dudas`."""
+    dudas = _DUDAS.get()
+    if not (dudas and dudas[2]):
+        return False, False
+    hoy = dudas[2](ref.get("cuerpo"))
+    antes = ref.get("historia")          # del archivo: puede venir cualquier cosa
+    antes = antes if isinstance(antes, dict) else {}
+    cortes = antes.get("cortes")
+    cortes = cortes if isinstance(cortes, list) else []
+    return antes.get("giros", []) != hoy["giros"], any(c not in cortes for c in hoy["cortes"])
 
 
 # ---------------------------------------------------------------- búsqueda
@@ -483,7 +499,7 @@ def _al_dia(ref):
     c = ref.get("completada")
     if not isinstance(c, dict):
         return ref
-    return {**ref, **{k: c[k] for k in ("firma", "indice", "de", "entorno", "giro") if k in c}}
+    return {**ref, **{k: c[k] for k in ("firma", "indice", "de", "entorno", "historia") if k in c}}
 
 
 def _mismo_soporte(f, g):
@@ -551,8 +567,7 @@ def resolver(forma, ref, umbral=0.35):
         entorno = None
     avisar = False      # True: avisa siempre; False: solo si la geometría la hace dudosa
     seguro = reordenado = faltan = False
-    dudas = _DUDAS.get()
-    movido = bool(dudas and dudas[2]) and ref.get("giro", []) != dudas[2](ref.get("cuerpo"))
+    movido, cortado = _cambios_de_historia(ref)
     # La geometría del cuerpo no cambió (a lo sumo el orden de sus caras) y la referida está en su lugar: es esa, sin
     # calcular el entorno ni avisar.
     if entorno and not movido and i is not None and distancias[i] <= 1e-6 and entorno[8][3] == _huella_geometria(forma):
@@ -573,6 +588,12 @@ def resolver(forma, ref, umbral=0.35):
         if tope and entorno[9] is not None and entorno[7][tope - 1][1] != hondo.count(tope):
             quedan = medidas[tipo][[n == tope for n in hondo], 3:]
             avisar = avisar or not np.isclose(quedan, entorno[9][:3], rtol=0, atol=1e-5).all(axis=1).any()
+        # Idéntica y en su lugar, sin que el cuerpo girara: es esa. El entorno desempata, no la destrona (un agujero en
+        # una cara vecina le cambia la vecindad y ganaba otra que no se le parece). Entre instancias iguales a fondo
+        # (un patrón) sigue mandando el número de orden: otra pudo caer en su lugar.
+        if (not (movido or girado or reordenado) and i is not None and distancias[i] <= 1e-6
+                and (hondo[i] < tope or entorno[7][2][1] == 1)):
+            return subs[i]
         if tope and not girado:
             i, seguro, dudosa = _por_entorno(ref, firmas, distancias, i, hondo, cuerpo)
             avisar = avisar or dudosa
@@ -591,7 +612,7 @@ def resolver(forma, ref, umbral=0.35):
             # Está exacta, pero en la posición que tenía hay ahora otra igual: otra instancia cayó donde estaba la
             # referida, o el cuerpo se giró.
             avisar = distancias[i] <= 1e-6 and _gemelas(firmas[i], firmas[j])
-    avisar = avisar or movido
+    avisar = avisar or movido or cortado and not _quieta(ref, firmas[i], con_tamano=True)
     if avisar or not (seguro or (en_su_posicion and _quieta(ref, firmas[i], con_tamano=True))):
         _anotar_si_es_dudosa(ref, i, distancias, avisar)
     return subs[i]

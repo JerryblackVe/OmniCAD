@@ -378,7 +378,7 @@ class Contexto:
         self.ocultos = ()         # lo oculto al crear el paso (`Operacion.calcular`): sin objetos elegidos no se toca
         self.delta_activo = None  # B-1150: cuánto se movió el componente activo desde que se creó el paso (None: nada)
         self.herramienta_movida = False  # B-1150: `aplicar_resultado` ya llevó la herramienta con el componente
-        self.giro = None          # REF-3: función(id de cuerpo) con los giros que tiene antes de este paso
+        self.historia = None      # REF-3: función(id de cuerpo) → giros y cortes de antes (`refs.anotar_dudas`)
 
     def evaluar(self, expr, tipo=LONGITUD):
         """Valor de `expr` para un paso: una longitud de más de 1 km o un ángulo de más de 1e6° es un error. Una
@@ -866,7 +866,7 @@ class Operacion:
                 raise ErrorOperacion(aviso)
         antes = dict(dict.items(estado.cuerpos)) if es_tipo_plugin(self.TIPO) else None   # `dict.items`: no cuenta como leer todos
         try:
-            with refs.anotar_dudas(ctx.avisos, self.nombre, ctx.giro):
+            with refs.anotar_dudas(ctx.avisos, self.nombre, ctx.historia):
                 self.ejecutar(estado, ctx)
             if antes is not None:
                 self._exigir_cuerpos_del_plugin(estado, antes)
