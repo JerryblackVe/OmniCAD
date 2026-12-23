@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Windows 11 de prueba dentro del servidor de Oracle (QEMU/KVM). Se corre EN el servidor.
-# Uso: winvm.sh instalar | arrancar | apagar | estado | foto [archivo.png] | ssh [comando] | codigo [rev] | preparar
+# Uso: winvm.sh instalar | arrancar | apagar | estado | foto [png] | ssh [cmd] | codigo [rev] | preparar | ventana <cmd> | suite [rev]
 # Todo vive en ~/winvm (fuera del repo). Puertos solo en 127.0.0.1: SSH 2222, pantalla VNC 5901.
 set -euo pipefail
 AQUI="$(cd "$(dirname "$0")" && pwd)"
@@ -64,7 +64,7 @@ apagar() {
 
 entrar() {
     ssh -i "$DIR/id_vm" -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-        -o LogLevel=ERROR -o ConnectTimeout=10 tester@127.0.0.1 "$@"
+        -o LogLevel=ERROR -o ConnectTimeout=30 -o ServerAliveInterval=60 tester@127.0.0.1 "$@"
 }
 
 subir() {  # subir <archivo local> <destino en Windows, con />
@@ -91,7 +91,34 @@ preparar() {
     entrar "powershell -NoProfile -ExecutionPolicy Bypass -File C:\\provisionar.ps1"
 }
 
+# Desde SSH no se ven ventanas: lo que abre la app corre como tarea en el escritorio con sesion iniciada.
+ventana() {
+    printf '@echo off\r\ncd /d C:\\omnicad\\clon\r\n%s > C:\\tarea.log 2>&1\r\necho %%errorlevel%% > C:\\tarea.fin\r\n' "$*" >"$DIR/tarea.cmd"
+    subir "$DIR/tarea.cmd" C:/tarea.cmd
+    entrar "Remove-Item C:\\tarea.fin -ErrorAction SilentlyContinue
+            schtasks /create /tn omnicad /tr C:\\tarea.cmd /sc once /st 00:00 /it /rl highest /f | Out-Null
+            schtasks /run /tn omnicad | Out-Null
+            for (\$i = 0; \$i -lt ${WINVM_PLAZO:-900} -and -not (Test-Path C:\\tarea.fin); \$i += 5) { Start-Sleep 5 }
+            ${WINVM_VER:-Get-Content C:\\tarea.log -Tail 30}
+            if (-not (Test-Path C:\\tarea.fin)) { 'SIN TERMINAR'; exit 124 }; exit [int](Get-Content C:\\tarea.fin)"
+}
+
+# Humo y suite completa de un commit, informe en $DIR/ultima.txt. Lanzar con nohup: tarda horas.
+suite() {
+    local rev="${1:-main}" py='.venv\Scripts\python.exe'
+    { echo "commit $(git -C "${WINVM_REPO:-$HOME/OmniCAD}" rev-parse --short "$rev")  $(date)"
+      codigo "$rev"
+      echo "== humo"; ventana "$py OmniCAD.py --prueba-humo" || echo "humo FALLA ($?)"
+      echo "== suite (cada archivo en su proceso)"
+      WINVM_PLAZO=21600 WINVM_VER="Select-String C:\\tarea.log -Pattern '^=== (FALLA|Fallas)|^FAILED' | % Line" \
+          ventana "(for %%p in (0 1 2 3 4 5) do $py ..\\scripts\\ci_tests.py %%p)" || echo "suite salida $?"
+      echo "FIN $(date)"
+    } >"$DIR/ultima.txt" 2>&1
+}
+
 case "${1:-}" in
+    suite) suite "${2:-main}" ;;
+    ventana) shift; ventana "$@" ;;
     instalar) instalar ;;
     codigo) codigo "${2:-main}" ;;
     preparar) preparar ;;
