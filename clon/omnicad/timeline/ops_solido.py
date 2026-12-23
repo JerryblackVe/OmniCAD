@@ -284,7 +284,7 @@ class OpSolevacion(_OpCrear):
     PARAMS = {"secciones": [], "carriles": [], "linea_central": [], "cerrada": False, "reglada": False,
               "operacion": "nuevo", "objetivos": [], "condicion_inicio": None, "condicion_fin": None,
               "fusionar_tangentes": False, "condiciones_medias": {}, "cadena": False, "version_angulo": 2,
-              "condicion_exacta": False, "version_tope": 2, "version_solevacion": 3}      # H-91: las recetas viejas siguen con secciones auxiliares
+              "condicion_exacta": False, "version_tope": 2, "version_solevacion": 4}      # H-91: las recetas viejas siguen con secciones auxiliares
     OPCIONES = {"operacion": {**OPERACIONES_CUERPO, "componente_nuevo": "Componente nuevo"}}
     REFS = ("secciones", "carriles", "linea_central")
     # P-147d: el ángulo de despegue, desde la normal
@@ -331,7 +331,7 @@ class OpSolevacion(_OpCrear):
             if not any(a.IsSame(x) for otro in carriles for x in otro for a in riel):    # otro tramo de una cadena ya elegida
                 carriles.append(riel)
         central = _aristas(self.p["linea_central"], estado)[1] if self.p["linea_central"] else None
-        version = _version_de(self.p, "version_solevacion", 3)
+        version = _version_de(self.p, "version_solevacion", 4)
         avisos, notas = [] if version == 1 else None, []       # avisos None: lo que no se puede, es error
         try:
             forma = _sc().solevar(secciones, avisos=avisos, version=version, notas=notas, carriles=[c[0] if len(c) == 1 else c for c in carriles], linea_central=central,

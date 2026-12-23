@@ -29,17 +29,24 @@ def arista_recta(p, q):
     return BRepBuilderAPI_MakeEdge(_pnt(p), _pnt(q)).Edge()
 
 
-def arista_spline(pts, tangentes=None, cerrada=False):
+def arista_spline(pts, tangentes=None, cerrada=False, pareja=False):
     """Arista spline por los puntos 3D `pts`; `tangentes` {índice: vector} fija la dirección en esos puntos; `cerrada`
-    la cierra suave (periódica) del último punto al primero."""
+    la cierra suave (periódica) del último punto al primero. `pareja`: el parámetro es el número de punto y no el largo
+    de cuerda, así todas las curvas con la misma cantidad de puntos comparten nudos (B-2017)."""
     from OCP.GeomAPI import GeomAPI_Interpolate
     from OCP.gp import gp_Vec
-    from OCP.OCP.collections import Array1_gp_Vec, HArray1_bool, HArray1_gp_Pnt
+    from OCP.OCP.collections import Array1_gp_Vec, HArray1_bool, HArray1_double, HArray1_gp_Pnt
     tangentes = tangentes or {}
     arr = HArray1_gp_Pnt(1, len(pts))
     for i, p in enumerate(pts):
         arr.SetValue(i + 1, _pnt(p))
-    interp = GeomAPI_Interpolate(arr, bool(cerrada), 1e-9)
+    if pareja:
+        params = HArray1_double(1, len(pts) + bool(cerrada))      # la periódica lleva uno más: donde vuelve al primero
+        for i in range(params.Length()):
+            params.SetValue(i + 1, i / (params.Length() - 1))
+        interp = GeomAPI_Interpolate(arr, params, bool(cerrada), 1e-9)
+    else:
+        interp = GeomAPI_Interpolate(arr, bool(cerrada), 1e-9)
     if tangentes:
         vecs, flags = Array1_gp_Vec(1, len(pts)), HArray1_bool(1, len(pts))
         for i in range(len(pts)):
