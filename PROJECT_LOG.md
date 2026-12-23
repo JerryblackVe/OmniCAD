@@ -1,5 +1,5 @@
 ## Registro
-- **2026-12-23 · TANDA-23.** SDK-WIN + SOLIDO-32. `winvm.sh suite`: 6 partes de a 3 y repite solas las rojas; puertos por variables y `vm_mouse.py`. Altas B-2061 a B-2067.
+- **2026-12-23 · TANDA-23.** SDK-WIN + SOLIDO-32. `winvm.sh suite`: 6 partes de a 3 y repite solas las rojas; puertos por variables y `vm_mouse.py`. Altas B-2061 a B-2070.
 - **2026-12-23 · SDK-WIN (B-1333, B-1419).** Plugins en Windows: sin `nul`, sin cargar plugins en el hijo, `tempfile` usable. `test_b1333_proceso_del_plugin.py`. VM, tanda 23: 118 verdes y 11 rojos en dependencias; las filas siguen.
 - **2026-12-23 · SOLIDO-32 B-2038/B-2009.** Pared exacta entre círculos. `test_solido32_solevacion_circulos.py`.
 - **2026-12-23 · SOLIDO-32 B-2039.** Aviso de pared angostada. `test_solido32_solevacion_abolladuras.py`.
