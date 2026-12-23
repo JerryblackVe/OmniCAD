@@ -3,9 +3,9 @@
 - **2026-12-23 · MODIFICAR-10 (B-2036, B-2037, B-2040, B-2008).** Vaciado nunca ok con pieza mala; BREP binario desde el proceso aparte (arregló B-2040). `test_vaciado_control.py`.
 - **2026-12-23 · SOLIDO-32 (B-2035).** Detector de abolladuras en el loft. `test_solido32_solevacion_abolladuras.py`.
 - **2026-12-23 · Boceto (P-589, B-2033).** Limpiar no toca normales con centrales o construcción (tampoco `clean_sketch`); cierre de círculo se rechaza al agregar. `test_boceto_cola_22a.py`.
-- **2026-12-23 · TANDA-22.** ORG-21, REF-2, SOLIDO-31/32, SUP-1, MODIFICAR-9 y Boceto en `item/TANDA-22`. Choques: `superficies.py` (argumentos `con_esquinas` y `vieja`) y dos tests de solevación; se conservan las dos partes.
+- **2026-12-23 · TANDA-22.** ORG-21, SOLIDO-31/32, SUP-1, MODIFICAR-9 y Boceto en `item/TANDA-22`. Choques: `superficies.py` (argumentos `con_esquinas` y `vieja`) y dos tests de solevación; se conservan las dos partes.
 - **2026-12-23 · ORG-21.** Bajo `turno.py` en Linux, 3 hilos de OpenCascade por corrida y un lugar cada 3 hilos. `test_turno.py`.
-- **2026-12-23 · REF-2 (B-2022, Parcial).** Orden entre iguales, vecina y medidas rígidas en el «entorno»; calladas con giro+reorden 478 → 0. `test_ref2_referencias.py`.
+- **2026-12-23 · REF-2 (B-2022), fuera de la tanda 22.** Peor que main en 65 de 1.917 y avisa de más en 126: su mezcla se revirtió. Para la 23: revertir el revert y unir REF-3.
 - **2026-12-23 · SOLIDO-31 (B-2015, B-2016).** Receta vieja con la forma de antes; mezcla entre rieles sin quiebre. `test_solido31_rieles_viejos.py`, `test_solido31_rieles.py`.
 - **2026-12-23 · SOLIDO-32 (B-2034).** Peso alto coaxial sin retroceso; version_solevacion 3. `test_solido32_solevacion_peso_alto.py`.
 - **2026-12-23 · SUP-1 (B-1697).** La reglada cruzada se rechaza también en máquinas lentas; sin conteo, avisa. `test_b1697_reglada_sin_conteo.py`.
