@@ -265,10 +265,13 @@ def entorno_en_componente(ref, estado):
     local = None if cuerpo is None or "entorno" not in ref else _forma_local(cuerpo, estado)
     if local is None:
         return {}
-    subs = refs.subformas(local, ref["tipo"])
-    if ref.get("de") != len(subs):
+    subs, k = refs.subformas(local, ref["tipo"]), ref.get("indice")
+    if ref.get("de") != len(subs) or type(k) is not int or not 0 <= k < len(subs):
         return {}
-    return {"entorno": refs.referencia(ref["cuerpo"], subs[ref["indice"]], local)["entorno"]}
+    # La referencia tiene que ser de ESTE cuerpo: en su índice está hoy la misma, no otra con la misma cantidad.
+    if not refs._quieta(ref, refs.firma(refs.subformas(cuerpo.forma, ref["tipo"])[k]), con_tamano=True):
+        return {}
+    return {"entorno": refs.referencia(ref["cuerpo"], subs[k], local)["entorno"]}
 
 
 def cambiar_refs(x, f):

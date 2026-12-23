@@ -528,7 +528,7 @@ class Documento:
                 if g:
                     giros.append([op.id, *g])
             patrones = [[op.id, *(op.p.get(k) for k in ("n1", "n2", "n")),
-                         *(len(op.p.get(k) or ()) for k in ("suprimir", "puntos", "coordenadas"))]
+                         *(len(v) if isinstance(v := op.p.get(k), list) else 0 for k in ("suprimir", "puntos", "coordenadas"))]
                         for op in self.operaciones[:indice] if not op.suprimida and op.TIPO == "patron"]
             return {"giros": giros, "cortes": cortes, "patrones": patrones}
 
