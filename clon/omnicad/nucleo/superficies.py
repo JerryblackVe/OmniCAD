@@ -1269,7 +1269,7 @@ def _derivadas(q, auxiliares, sentido, peso):
 
 
 def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrada=False, exacta=False, *, solido=False,
-                        derivas=None, arrastre=None):
+                        derivas=None, arrastre=None, con_esquinas=True):
     """Rails de la solevación [SFC-REF-LOFT-DLG]: cualquier cantidad de rieles, que tocan cada perfil y terminan en el
     primero y el último (o más allá). OCC admite uno solo y con perfiles lisos, así que se arman secciones intermedias:
     cada una es la interpolación de los perfiles más un corrimiento que la lleva hasta los rieles, repartido entre ellos
@@ -1360,6 +1360,8 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
         lugares = {tuple(c.index(int(x)) for x in toques[:, i]) for i, c in enumerate(base)}
         if len(lugares) != 1 or len({len(c) for c in base}) != 1:
             return None
+        if not con_esquinas:
+            return base
         salida = [c[:1] for c in base]
         for j in range(len(base[0]) - 1):
             propias = [sorted(q for q in esquinas[i] if c[j] < q < c[j + 1]) for i, c in enumerate(base)]
@@ -1485,8 +1487,6 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
                          - (base[donde[j], 0] if donde[j] < k else base[k - 1, -1])
                          for j, riel in enumerate(rieles)])
 
-    if derivas is not None:
-        derivas.append(lambda i, f: correr(sin_condicion(x_reales[i] + (x_reales[i + 1] - x_reales[i]) * f), i, f).mean(axis=0))
     pasos = _SECCIONES_TRAMO * (3 if con_condicion else 1)
     ts = BRepOffsetAPI_ThruSections(solido, False)
     primera = None
@@ -1526,7 +1526,12 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
     ts.CheckCompatibility(False)              # todas tienen las mismas aristas, en el mismo orden
     ts.Build()
     if not ts.IsDone():
+        if con_esquinas and any(esquinas):      # partido por esquinas no cerró: liso entre riel y riel, como antes de B-1965
+            return _solevar_con_rieles(secs, rieles, inicio, fin, medias, cerrada, exacta, solido=solido, derivas=derivas,
+                                       arrastre=arrastre, con_esquinas=False)
         raise geo.ErrorGeometria("No se pudo crear con esos rieles.")
+    if derivas is not None:
+        derivas.append(lambda i, f: correr(sin_condicion(x_reales[i] + (x_reales[i + 1] - x_reales[i]) * f), i, f).mean(axis=0))
     return ts.Shape()
 
 
