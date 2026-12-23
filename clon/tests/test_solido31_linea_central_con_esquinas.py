@@ -42,6 +42,14 @@ def test_b2013_con_esquinas_no_sale_retorcida(perfil, area, flecha):
     assert geo.volumen(forma) == pytest.approx(area * circulo, rel=3e-3)
 
 
+@pytest.mark.parametrize("abajo,arriba", [(_rect(16, 16), _rect(16, 16, 45)),
+                                          (_lados([(10, 0), (-5, 8.66), (-5, -8.66)]),
+                                           _lados([(5, 8.66), (-10, 0), (5, -8.66)]))],
+                         ids=["cuadrado_45", "triangulo_60"])
+def test_b2013_un_giro_a_proposito_no_es_retorcida(abajo, arriba):
+    assert geo.volumen(_correr(*_con_perfiles(abajo, arriba, 20))) > 0
+
+
 def _lente(giro):
     """Dos arcos entre dos esquinas: emparejadas como sea, a 90° quedan cruzadas."""
     c, s = math.cos(math.radians(giro)), math.sin(math.radians(giro))

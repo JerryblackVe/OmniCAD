@@ -1267,7 +1267,7 @@ def _tangente_de(e, al_final):
     return _unitario(_np(v) * (-1.0 if al_reves else 1.0), "El perfil")
 
 
-def _esquinas(alambre, n):
+def _esquinas(alambre, n, vieja=False):
     """Índices de las `n` muestras de `alambre` donde la tangente salta más de 5° entre dos aristas."""
     from . import solidos_crear as sc
     aristas = sc._aristas_de(alambre)
@@ -1275,7 +1275,9 @@ def _esquinas(alambre, n):
     salida = [0] if BRep_Tool.IsClosed_s(alambre) and len(aristas) > 1 else []
 
     for i, f in enumerate(np.cumsum(largos)[:-1] / largos.sum()):
-        if float(_tangente_de(aristas[i], True) @ _tangente_de(aristas[i + 1], False)) < math.cos(math.radians(5.0)):
+        a, b = ((sc._punto_en(alambre, f - 1e-5)[1], sc._punto_en(alambre, f + 1e-5)[1]) if vieja
+                else (_tangente_de(aristas[i], True), _tangente_de(aristas[i + 1], False)))
+        if float(a @ b) < math.cos(math.radians(5.0)):
             salida.append(int(round(f * (n - 1))))
     return salida
 
@@ -1284,9 +1286,10 @@ _MUESTRAS_PERFIL = 721    # puntos por perfil para ubicar los rieles y repartir 
 _SECCIONES_TRAMO = 6      # secciones por las que pasa la superficie entre dos perfiles
 _BANDA_RIEL = 0.1         # fracción del contorno, a cada lado de un riel, donde la superficie vuelve a él
 _ESQUINAS_JUNTAS = 0.02   # fracción de un tramo entre rieles: esquinas de dos perfiles más cerca que esto son la misma
-# Cuánto del reparto entre rieles sigue una spline periódica (el resto, la recta). Ajustado con tres volúmenes de Fusion
-# (2026-12-22: 4 rieles 15208,7; dos desparejos 11886,7; tres a 120° 15229,5 mm³), los tres a menos de 1 %; fuera de ellos sin comprobar.
-_MEZCLA_RIEL = 0.7
+# Reparto entre rieles: sobre el riel sigue una spline periódica (sin quiebre: con uno leve el Empalme fallaba, B-2016) y
+# a mitad de camino baja este tanto hacia la recta. Ajustado con tres volúmenes de Fusion (2026-12-22: 4 rieles 15208,7;
+# dos desparejos 11886,7; tres a 120° 15229,5 mm³), los tres a menos de 1 %; fuera de ellos sin comprobar.
+_BAJA_ENTRE_RIELES = 0.47
 
 
 def _derivadas(q, auxiliares, sentido, peso):
@@ -1305,7 +1308,7 @@ def _derivadas(q, auxiliares, sentido, peso):
 
 
 def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrada=False, exacta=False, *, solido=False,
-                        derivas=None, arrastre=None, con_esquinas=True):
+                        derivas=None, arrastre=None, con_esquinas=True, vieja=False):
     """Rails de la solevación [SFC-REF-LOFT-DLG]: cualquier cantidad de rieles, que tocan cada perfil y terminan en el
     primero y el último (o más allá). OCC admite uno solo y con perfiles lisos, así que se arman secciones intermedias:
     cada una es la interpolación de los perfiles más un corrimiento que la lleva hasta los rieles, repartido entre ellos
@@ -1322,7 +1325,10 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
     si los perfiles son compatibles (`_exacta_posible`). `solido` agrega las tapas sobre las mismas secciones reconstruidas.
 
     Agujeros: en `derivas` (lista) queda `f(i, t)`, cuánto corren en promedio los rieles la sección a la fracción `t` del
-    tramo `i`; con ese `f` como `arrastre`, otra solevación (la de un agujero, sin rieles) se mueve junto con esta."""
+    tramo `i`; con ese `f` como `arrastre`, otra solevación (la de un agujero, sin rieles) se mueve junto con esta.
+
+    `vieja` (B-2015, recetas sin `version_solevacion`): el reparto de antes de B-1965 y B-1967, para que un diseño
+    guardado abra con la misma pieza."""
     from scipy.interpolate import CubicSpline, make_interp_spline
 
     from . import solidos_crear as sc
@@ -1339,7 +1345,7 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
                  for t, f in secs]
     for contorno, (t, f) in zip(contornos, secs, strict=True):   # la muestra de cada esquina, justo en el vértice: no lo recorta
         vertices = np.array([_np(BRep_Tool.Pnt_s(TopoDS.Vertex(v))) for v in geo._explorar(f, TopAbs_VERTEX)]) if t == "alambre" else None
-        for q in _esquinas(f, _MUESTRAS_PERFIL) if t == "alambre" else ():
+        for q in _esquinas(f, _MUESTRAS_PERFIL, vieja) if t == "alambre" else ():
             contorno[q % len(contorno)] = vertices[np.argmin(np.linalg.norm(vertices - contorno[q % len(contorno)], axis=1))]
     originales = list(contornos)
     n = len(secs)
@@ -1366,7 +1372,7 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
             continue
         arranque = toques[0, i] if rieles else 0
         if i and not rieles:                       # empieza en la esquina más cercana al arranque del perfil anterior: así se emparejan
-            lugares = sorted({q % m for q in _esquinas(f, _MUESTRAS_PERFIL)}) or list(range(m))
+            lugares = sorted({q % m for q in _esquinas(f, _MUESTRAS_PERFIL, vieja)}) or list(range(m))
             arranque = lugares[int(np.argmin(np.linalg.norm(contornos[i][lugares] - contornos[i - 1][0], axis=1)))]
         candidatos = [np.roll(o, -int(np.nonzero(o == arranque)[0][0])) if anillo else o for o in (np.arange(m), np.arange(m)[::-1])]
 
@@ -1382,19 +1388,27 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
         contornos[i] = contornos[i][orden]
         toques[:, i] = lugar[toques[:, i]]
         ordenes.append(orden)
-        esquinas.append({int(lugar[q % m]) for q in _esquinas(f, _MUESTRAS_PERFIL)})
+        esquinas.append({int(lugar[q % m]) for q in _esquinas(f, _MUESTRAS_PERFIL, vieja)})
     for i, (t, _f) in enumerate(secs):
         if t == "vertice":                         # un punto se reparte igual que el perfil de al lado
             vecino = 1 if i == 0 else i - 1
             toques[:, i], esquinas[i] = toques[:, vecino], esquinas[vecino]
 
-    def marcas():
+    def marcas(con_esquinas):
+        """Índices que parten cada contorno en los toques (y las esquinas), o None si no se pueden emparejar así."""
+        salida = []
+        for i in range(n):
+            cortes = {int(x) for x in toques[:, i]} | (esquinas[i] if con_esquinas else set())
+            salida.append(sorted(cortes | ({0, m} if anillo else {0, m - 1})))
+        lugares = {tuple(c.index(int(x)) for x in toques[:, i]) for i, c in enumerate(salida)}
+        return salida if len(lugares) == 1 and len({len(c) for c in salida}) == 1 else None
+
+    def marcas_por_fraccion():
         """Índices que parten cada contorno en tramos, o None si los rieles no tienen el mismo orden en todos los perfiles.
         Entre riel y riel se emparejan las esquinas en orden; si un perfil tiene menos (un círculo frente a una estrella),
         se lo parte a la misma fracción del tramo, como Fusion (B-1965: ninguna esquina se redondea)."""
-        base = [sorted({int(x) for x in toques[:, i]} | ({0, m} if anillo else {0, m - 1})) for i in range(n)]
-        lugares = {tuple(c.index(int(x)) for x in toques[:, i]) for i, c in enumerate(base)}
-        if len(lugares) != 1 or len({len(c) for c in base}) != 1:
+        base = marcas(False)
+        if base is None:
             return None
         if not con_esquinas:
             return base
@@ -1413,7 +1427,7 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
                 salida[i] += [*propias[i], base[i][j + 1]]
         return salida
 
-    tramos = marcas()
+    tramos = (marcas(True) or marcas(False)) if vieja else marcas_por_fraccion()
     if tramos is None:
         raise geo.ErrorGeometria("Los rieles se cruzan: mantené el orden.")
     k = len(tramos[0]) - 1
@@ -1524,6 +1538,9 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
                          for j, riel in enumerate(rieles)])
 
     pasos = _SECCIONES_TRAMO * (3 if con_condicion else 1)
+    # donde todos los perfiles ya tienen esquina en el riel no hay quiebre que suavizar: la mezcla solo abombaba los
+    # lados y el Vaciado dejaba de andar (B-2016)
+    en_esquina = all(int(toques[j, i]) % m in esquinas[i] for j in range(len(rieles)) for i in range(n))
     ts = BRepOffsetAPI_ThruSections(solido, False)
     primera = None
     tramos_x = n if cerrada else n - 1
@@ -1541,9 +1558,11 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
                 corrimiento = correr(base, i, f)
                 reparto = np.stack([np.interp(coordenada, gs, corrimiento[orden, c], period=1.0 if anillo else None) for c in range(3)], axis=-1)
                 # B-1967: en línea recta entre riel y riel se perdía empuje (ver _MEZCLA_RIEL). Dos rieles en el mismo punto: recta.
-                if anillo and len(gs) > 1 and np.all(np.diff(gs) > 0):
+                if not (vieja or en_esquina) and anillo and len(gs) > 1 and np.all(np.diff(gs) > 0):
                     vuelta = CubicSpline(np.r_[gs, gs[0] + 1.0], corrimiento[np.r_[orden, orden[0]]], bc_type="periodic", axis=0)
-                    reparto += _MEZCLA_RIEL * (vuelta(gs[0] + (coordenada - gs[0]) % 1.0) - reparto)
+                    x = gs[0] + (coordenada - gs[0]) % 1.0
+                    entre = np.interp(x, np.r_[gs, gs[0] + 1.0], np.arange(len(gs) + 1.0)) % 1.0    # 0 en un riel
+                    reparto += (1.0 - _BAJA_ENTRE_RIELES * np.sin(np.pi * entre) ** 2)[..., None] * (vuelta(x) - reparto)
             if con_condicion is None:
                 puntos = base + reparto
             else:
@@ -1551,8 +1570,9 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
                 puntos = base + peso * (con_condicion(s) - base) + reparto * (1.0 - peso * en_condicion(s))
             if arrastre is not None:
                 puntos = puntos + arrastre(i, f)
-            if k == 1 and anillo:
-                w = sc._alambre([_interpolar(puntos[0, :-1], True)])
+            # sin esquinas, una sola cara lisa: partida en los rieles, el quiebre leve rompía Vaciado y Empalme (B-2016)
+            if (k == 1 or (rieles and not vieja and not any(esquinas))) and anillo:
+                w = sc._alambre([_interpolar(np.concatenate(list(puntos[:, :-1])), True)])
             else:
                 w = sc._alambre([_interpolar(t) for t in puntos])
             ts.AddWire(w)
@@ -1676,7 +1696,7 @@ def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), li
         return _simplificar(geo.unificar_caras(forma)) if fusionar_tangentes else forma
     if rieles or exacta:
         forma = _solevar_con_rieles(secs, [_alambre_unico(r, "El riel") for r in rieles], condicion_inicio, condicion_fin,
-                                    condiciones_medias, cerrada, exacta)
+                                    condiciones_medias, cerrada, exacta, vieja=avisos is not None)
     elif linea_central is not None:
         from . import solidos_crear as sc
         secs = _con_condiciones(secs, condicion_inicio, condicion_fin, condiciones_medias) if condiciones else secs
@@ -1696,7 +1716,7 @@ def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), li
         except geo.ErrorGeometria:
             raise geo.ErrorGeometria("No se pudo crear: revisá orden y forma.") from None
         from .solidos_crear_solevacion import _anillo_quebrado
-        if cerrada and not reglada and _anillo_quebrado(forma, secs):
+        if cerrada and not reglada and avisos is None and _anillo_quebrado(forma, secs):
             forma = _solevar_con_rieles(secs, [], cerrada=True)      # B-1956
     forma = _simplificar(forma)
     return _simplificar(geo.unificar_caras(forma)) if fusionar_tangentes else forma

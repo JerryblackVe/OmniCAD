@@ -733,7 +733,8 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
     derivas = []
     if carriles:
         forma = sfc._solevar_con_rieles(exteriores, [_alambre(c) for c in carriles], condicion_inicio, condicion_fin,
-                                        condiciones_medias, bool(cerrada), exacta, solido=solido, derivas=derivas)
+                                        condiciones_medias, bool(cerrada), exacta, solido=solido, derivas=derivas,
+                                        vieja=avisos is not None)       # B-2015: la receta vieja, con la forma de antes
     elif linea_central is not None:
         if any(c and c.get("tipo") == "punto_tangente" for c in (condicion_inicio, condicion_fin)):
             raise geo.ErrorGeometria("Punto tangente: sin línea central.")  # las secciones de la cúpula se cruzarían
@@ -774,7 +775,7 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
                               _tolerancia_volumen=0.001 if condiciones and len(secs) == 2 else None,
                               _revisar_anterior=condiciones)
     # B-1956: si el kernel no lo cerró periódico queda un quiebre en el primer perfil; solo entonces se rehace (y sus agujeros).
-    periodica = (cerrada and not (reglada or carriles) and len(secs) > 2
+    periodica = (avisos is None and cerrada and not (reglada or carriles) and len(secs) > 2
                  and not (solido and geo.sin_volumen(forma)) and _anillo_quebrado(forma, exteriores))
     if periodica:
         forma = sfc._solevar_con_rieles(exteriores, [], cerrada=True, solido=solido)
