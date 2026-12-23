@@ -281,6 +281,7 @@ Cada fila salió de comparar la pestaña SÓLIDO (y PLÁSTICO, CONSTRUIR, INSPEC
 | B-2016 | Sólido › Solevación › Empalme de 0,5 y 1 y Vaciado de 1 que andaban sobre piezas con rieles ahora fallan; un archivo viejo abre con el Empalme en rojo; el Vaciado del cuadrado con 4 rieles pasa de 6 a 60 s | Abierto | Alta | Que vuelvan a andar y en el mismo tiempo | Informe del Auditor (2026-12-23) sobre la tanda 19; `clon/omnicad/nucleo/solidos_crear_solevacion.py` | 2026-12-23 |
 | B-2017 | Sólido › Solevación › la solevación cerrada tarda 4 a 8 veces más y a veces corta la revisión de autointersecciones | Abierto | Baja | Volver al tiempo de antes | Informe del Auditor (2026-12-23) sobre la tanda 19; `clon/omnicad/nucleo/solidos_crear_solevacion.py` | 2026-12-23 |
 | B-2018 | Sólido › Solevación › acepta rieles que dejan la pared del tubo en cero (10/6 con rieles a 6 mm) | Abierto | Baja | Rechazarlo con un mensaje | Informe del Auditor (2026-12-23) sobre la tanda 19; `clon/omnicad/nucleo/solidos_crear_solevacion.py` | 2026-12-23 |
+| B-2022 | Referencias › al editar una cota, un Empalme o Agujero posterior puede tomar otra arista o cara sin avisar (sonda taco + placa: 78 de 1404 sin cambiar el tipo de unión, 112 al pasar de apoyado a solapado) | Abierto | Alta | Que la referencia se resuelva bien o avise | commit a0341995 (`item/VEL-29`) | 2026-12-23 |
 
 ## Ensamblar (auditoría contra Fusion, 2026-10-25)
 

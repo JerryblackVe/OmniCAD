@@ -15,19 +15,18 @@ Tanda 19 (`item/TANDA-19`): SOLIDO-21, 22, 24 a 26, VEL-16 a 23, VENT-16 a 21 y 
 
 Tanda 20 (`item/TANDA-20`): SOLIDO-27 y 28, VENT-22, 23, 25 y 26, B-1530B, B-1998, VEL-24, 25, 27 y 28. Falta ver en Windows: isocurvas (B-515), Navegador y panel de vectores al 150 %, tarjetas de Patrones, Alinear, Malla y Ensamblar plegadas, referencias del Agujero, textos de cotas con la vista alejada.
 
-Para la tanda 21: `item/SOLIDO-29`, `item/SOLIDO-30`, VENT-27 y B-1996/B-1997. `item/VEL-26` queda afuera: no mejora la paleta y falta probar que no cambie referencias viejas.
+Para la tanda 21: `item/SOLIDO-29`, `item/SOLIDO-30`, VENT-27 (4b8b99a3), ORG-11 (eadd2b93) y B-1996/B-1997. `item/VEL-26` y `item/VEL-29` NO entran: la unión rápida no se sostiene.
 
 ## Sigue (en orden, por sesión)
 
 | Sesión | Ítems |
 |---|---|
 | Sólido | SOLIDO-29 (B-1991, B-1992, B-1993) → SOLIDO-30 (B-1957, B-1963) → SOLIDO-31 (B-2013, B-2016, B-2015) → SOLIDO-32 (B-2006, B-2007, B-2008, B-2017, B-2018); B-2014 después de medir en Fusion |
-| Velocidad | VEL-29 (B-1045, booleana de la paleta) |
-| Ventana | VENT-27 (B-1972) → B-621 |
+| Velocidad | REF-1 (B-2022) |
+| Ventana | B-1697 → B-621 |
 | Boceto | B-1996, B-1997 → B-2000 → B-2001 → B-2004 → B-2005 |
 | Boceto Cálculo | resto de B-1530 |
 | Boceto Pantalla | bajos de Pantalla |
-| Superficie (espera lugar) | B-1697 |
 
 ## Esperan algo
 
