@@ -691,6 +691,9 @@ class LienzoDibujoMixin:
                                   o[1] + r * math.sin(t0 + (t1 - t0) * i / pasos)) for i in range(pasos + 1)]
                 for a, b in zip(arco, arco[1:], strict=False):
                     raya(a, b)
+                if (te := self.b.rayo_angulo(c, o, t0, t1)) is not None:      # B-2025: el eje, corrido hasta el arco
+                    largo = r + 4 / max(self.px_por_mm(), 1e-9)
+                    raya(self.a_px(*o), self.a_px(o[0] + largo * math.cos(te), o[1] + largo * math.sin(te)))
                 if abs(t1 - t0) > 0.15:
                     self._flecha(p, arco[0], arco[1])
                     self._flecha(p, arco[-1], arco[-2])

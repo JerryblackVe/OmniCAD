@@ -336,7 +336,7 @@ class Interaccion3D(QObject):
         if t == QEvent.MouseButtonRelease and ev.button() == Qt.LeftButton:
             return self.soltar()
         if t == QEvent.KeyPress:
-            return self.tecla(ev.key())
+            return self.modo.atajo_en_gris(ev) or self.tecla(ev.key())
         return False
 
     def presionar(self, pos, doble=False):

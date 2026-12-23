@@ -141,7 +141,7 @@ HERRAMIENTAS = {
     "sk_proyectar_superficie": "project_to_surface", "sk_curva_interseccion": "intersect_curves",
     "sk_romper_vinculo": "break_projection_link",
     "sk_proyecciones_perdidas": "manage_lost_projections", "sk_editar_patron": "edit_sketch_pattern",
-    "sk_soltar_desfase": "release_offset",
+    "sk_soltar_desfase": "release_offset", "sk_limpiar": "clean_sketch",
     "sk_alargar": "extend_sketch_curve", "sk_partir": "split_sketch_curve", "sk_manija": "edit_sketch_spline", "capturar": "capture_viewport",
 }
 

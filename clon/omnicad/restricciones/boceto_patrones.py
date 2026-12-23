@@ -88,10 +88,12 @@ class _Patrones:
         ids = [i for i in ids if not encimada(i)]
         if not ids and not obj:
             raise ErrorBoceto("Ya está sobre el eje: nada que reflejar.")
+        ids = self._con_manijas(ids)
+        puntas = {m[1] for i in ids if isinstance(self.curvas.get(i), Spline) for m in self.curvas[i].manijas}
         mapa = {}
         for p in self.puntos_de(ids):
             q = self.coords(p)
-            if sobre(q):
+            if sobre(q) and p not in puntas:    # la punta de una manija nunca se comparte: cada curva mueve la suya
                 mapa[p] = p
             else:
                 mapa[p] = self.agregar_punto(*reflejo(q))
@@ -582,7 +584,7 @@ class _Patrones:
             for i in (i for i in lista if i in self.curvas):
                 libres.setdefault((type(self.curvas[i]), *self.curvas[i].puntos()), []).append(i)
             sin_par = []
-            for o in (i for i in registro["ids"] if i in self.curvas):
+            for o in (i for i in self._con_manijas(registro["ids"]) if i in self.curvas):
                 clave = (type(self.curvas[o]), *(puntos.get(p, p) for p in self.curvas[o].puntos()))
                 if libres.get(clave):
                     pares[n, o] = libres[clave].pop(0)

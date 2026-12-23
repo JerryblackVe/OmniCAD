@@ -51,6 +51,7 @@ class _Transformar:
         `compartidos` no se duplican). El texto en curva sigue a la copia de su curva; si la curva no se copia, queda
         recto. Devuelve (mapa de puntos nuevos, mapa de curvas)."""
         origen = origen or self
+        ids = origen._con_manijas(ids)
         pts = origen.puntos_de(ids)
         if restricciones:                       # el vértice virtual de un chaflán viaja con sus cotas (B-236)
             pts = origen._con_vertices_virtuales(ids, pts)
