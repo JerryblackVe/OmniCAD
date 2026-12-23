@@ -165,6 +165,7 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 | B-1996 | Boceto › citar en una cota una cota de referencia que mide su propia geometría (d1 = d3) se acepta en la caja y recién se rechaza al terminar | Abierto | Baja | Rechazarla en la caja con su motivo | Entrega de Boceto B-1662B | 2026-12-23 |
 | B-1997 | Boceto › con P = d1, una cota que usa P muestra el valor viejo de d1 hasta terminar el boceto | Sin verificar | Baja | Reproducir | Visto en el código (entrega de Boceto B-1662B) | 2026-12-23 |
 | B-1998 | Boceto › con la vista alejada, los textos de dos cotas vecinas se pisan («40 mm» y «20 mm») | Abierto | Baja | Que no se encimen | Entrega de Boceto B-1662 (captura b1663) | 2026-12-23 |
+| B-1999 | Tests › `test_ren04_previa_sin_reinicio::test_abrir_el_panel_y_aceptar_no_esperan` es intermitente: pasó en la suite y después falló en `main` y en la rama (`_hijo_previa` en None) | Abierto | Baja | Ver por qué a veces no lanza el cálculo aparte | Suite de la tanda 19, Oracle; `clon/tests/test_ren04_previa_sin_reinicio.py` | 2026-12-23 |
 
 ## Boceto (auditoría contra Fusion, 2026-10-23)
 

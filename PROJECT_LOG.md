@@ -1,5 +1,6 @@
 ## Registro
-- **2026-12-23 · TANDA-19.** SOLIDO-21/22/24–26, VEL-16–23, VENT-16–21, B-1662–1664 y B-1981; VEL-24 fuera (Windows: no mejora). Cerradas B-802, 971, 1336, 1662–1664, 1695, 1910, 1923, 1960, 1962, 1965, 1981, 1984, 1985, 1387. Altas B-1991–1998.
+- **2026-12-23 · TANDA-19, suite.** 1380 archivos, 3 rojos propios corregidos: mensaje de Vaciado de malla, firma de B-802 en la caza y test de Revolución (Dirección plegada). VENT-24 mezclada; SOLIDO-27/28 van a la tanda 20.
+- **2026-12-23 · TANDA-19.** SOLIDO-21/22/24–26, VEL-16–23, VENT-16–21, B-1662–1664 y B-1981; VEL-24 fuera (Windows: no mejora). Cerradas B-802, 971, 1336, 1662–1664, 1695, 1910, 1923, 1960, 1962, 1965, 1981, 1984, 1985, 1387. Altas B-1991–1999.
 - **2026-12-23 · TANDA-19, controles.** 76 recetas viejas de Solevación contra main: tri→hexágono con riel daba error (corregido, `test_solido23`). «Sin clase» de Rosca plegada no abría «Más opciones» (corregido, `test_b1385`).
 - **2026-12-23 · SOLIDO-21/22/24.** B-1965 y B-1984 cerradas; B-1956, B-1966, B-1967 Parcial (`test_b1965_solevacion_rieles.py`, `test_solido24_*`).
 - **2026-12-23 · SOLIDO-25/26.** B-1960 cerrada; B-1958 y B-1959 Parcial (`test_solido25_*`, `test_solido26_*`).
