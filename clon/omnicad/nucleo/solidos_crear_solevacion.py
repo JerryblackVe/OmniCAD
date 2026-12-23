@@ -734,7 +734,7 @@ NO_APLICADO = "paso de una versión anterior"
 
 def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido=True, reglada=False,
             condicion_inicio=None, condicion_fin=None, fusionar_tangentes=False, condiciones_medias=None,
-            condicion_exacta=False, avisos=None, version=3, notas=None):
+            condicion_exacta=False, avisos=None, version=4, notas=None):
     """Solevado (Loft) de Fusion [SLD-LOFT-SOLID].
 
     `condicion_inicio` / `condicion_fin` (End Conditions de la primera y la última sección): {"tipo": "libre"},
@@ -851,6 +851,9 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
     if avisos is not None and huecos and _agujeros_de_otra_forma(secs, cadenas):
         avisos.append("Los agujeros se hacen distinto que en la versión anterior: la pieza cambió.")
     pared = _por_linea_central(espina, exteriores, False) if cadenas and linea_central is not None else None
+    # B-2018 (desde la versión 4: lo guardado antes sigue abriendo). Con punta la pared llega a cero a propósito.
+    lisas = (_sin_tapas(forma, () if cerrada else (exteriores[0][1], exteriores[-1][1]))
+             if cadenas and carriles and version >= 4 and all(s[0] == "alambre" for s in secs) else None)
     for cadena in cadenas:
         if fundir:
             cadena = _fundir_tangentes(cadena)
@@ -869,6 +872,9 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
         # shortcut: por volumen no ve una rendija que quite menos de 5e-5 del agujero (el ruido medido llega a 2e-5)
         if carriles and geo.volumen_exacto(antes) - geo.volumen_exacto(forma) < (1 - 5e-5) * geo.volumen_exacto(hueco):
             raise geo.ErrorGeometria("Los rieles abren la pared por el agujero.")
+        # el agujero solo acompaña el corrimiento promedio: con rieles opuestos la pared llega a cero sin asomar
+        if lisas is not None and _separacion(lisas, _sin_tapas(hueco, () if cerrada else (cadena[0][1], cadena[-1][1]))) < 0.01:
+            raise geo.ErrorGeometria("Los rieles dejan la pared en cero.")
     forma = _canonizar(forma)
     if fusionar_tangentes:
         forma = geo.unificar_caras(forma)
@@ -882,6 +888,22 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
     if condiciones and solido and not guiada and rv._autointersecciones_seguras(forma, 0, 10)[0]:
         raise geo.ErrorGeometria("Solevado: el sólido se autointersecta.")
     return forma
+
+
+def _sin_tapas(solido, puntas):
+    """Las caras de `solido` menos las tapas: las planas que pasan por el centro de un alambre de `puntas`."""
+    centros = [gp_Pnt(*_centro_alambre(w)) for w in puntas]
+
+    def tapa(cara):
+        s = BRepAdaptor_Surface(cara)
+        return s.GetType() == GeomAbs_Plane and any(s.Plane().Distance(c) < 1e-4 for c in centros)
+
+    return geo.compuesto([c for c in geo.caras(solido) if not tapa(c)])
+
+
+def _separacion(a, b):
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    return BRepExtrema_DistShapeShape(a, b).Value()
 
 
 def _fundir_tangentes(perfiles):

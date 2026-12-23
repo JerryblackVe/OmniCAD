@@ -579,7 +579,7 @@ def run_operation(sesion, type: str, params: dict | None = None, name: str | Non
         params = dict(params, cuerpos=OpOperacionBase.desde_cuerpos("_", [sesion.cuerpo(c) for c in cuerpos]).p["cuerpos"])
     params, traducidos = traducir_referencias(sesion, clase, params)
     sdk._permitir_archivos(clase.TIPO, params)     # P-424: la ruta la puso quien llama, no un archivo
-    params = {**{k: 2 for k in VERSIONES_QUE_SE_RENUEVAN if k in clase.PARAMS}, **params}   # nuevo: no es receta vieja
+    params = {**{k: clase.PARAMS[k] for k in VERSIONES_QUE_SE_RENUEVAN if k in clase.PARAMS}, **params}   # nuevo: no es receta vieja
     doc = sesion.doc
     antes = set(doc.estado_final.cuerpos)
     op = operacion_desde_dict({"tipo": clase.TIPO, "id": doc.nuevo_id(), "nombre": name or None, "params": params})

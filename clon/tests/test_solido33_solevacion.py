@@ -1,9 +1,12 @@
-"""SOLIDO-33: B-2006 (esquinas redondeadas sin aviso)."""
+"""SOLIDO-33: B-2006 (esquinas redondeadas sin aviso) y B-2018 (rieles que dejan la pared en cero)."""
 import math
 
-from test_solido23_solevacion_receta_vieja import Sesion, _curva, _ok, _perfil
+import pytest
+from test_solido23_solevacion_receta_vieja import TUBO, Sesion, _circulos, _curva, _ok, _perfil, _volumen
 
+from omnicad.api import llamar
 from omnicad.nucleo import superficies as sfc
+from omnicad.timeline.documento import Documento
 
 
 def _poligonos_con_riel():
@@ -46,3 +49,43 @@ def test_b2006_el_contorno_liso_de_respaldo_avisa(monkeypatch):
     assert len(intentos) == 2
     assert liso["status"] == "aviso" and sfc.ESQUINAS_REDONDEADAS in str(liso), liso
     assert len(sfc.ESQUINAS_REDONDEADAS) <= 45
+
+
+def _cintura(x):
+    """Tubo 10/6 de 40 de alto con dos rieles opuestos que lo angostan `x` mm a media altura."""
+    sesion = Sesion()
+    secciones = [_circulos(sesion, 0, 10, 6), _circulos(sesion, 40, 10, 6)]
+    rieles = [_ok(sesion, "sketch_from_spec", plane="XZ", entities=[
+        {"type": "spline", "points": [[10 * lado, 0], [(10 - x) * lado, 20], [10 * lado, 40]]}])["sketch"]["id"]
+        for lado in (1, -1)]
+    return sesion, {"secciones": [_perfil(sesion, b) for b in secciones], "carriles": [_curva(sesion, r) for r in rieles]}
+
+
+def test_b2018_rieles_que_dejan_la_pared_en_cero_se_rechazan():
+    sesion, params = _cintura(4)
+    r = llamar(sesion, "run_operation", {"type": "solevacion", "params": params})
+    assert not r["ok"] and "Los rieles dejan la pared en cero." in r["mensaje"], r
+    sesion, params = _cintura(3.9)                          # queda 0,1 mm: vale
+    assert _ok(sesion, "run_operation", type="solevacion", params=params)["status"] == "ok"
+    assert 0 < _volumen(sesion.doc) < TUBO
+
+
+@pytest.mark.parametrize("version", [2, 3])
+def test_b2018_lo_guardado_sigue_abriendo(version):
+    sesion, params = _cintura(4)
+    receta = sesion.doc.a_dict()
+    receta["operaciones"].append({"tipo": "solevacion", "id": "guardado", "nombre": "Guardada",
+                                  "params": {**params, "version_tope": 2, "version_solevacion": version}})
+    receta["marcador"] = len(receta["operaciones"])
+    doc = Documento.desde_dict(receta)
+    assert doc.resultados[-1].estado == "ok", doc.resultados[-1].mensaje
+    assert _volumen(doc) > 0
+
+
+def test_b2018_el_paso_creado_o_editado_por_la_api_usa_la_version_de_hoy():
+    sesion, params = _cintura(3)
+    paso = _ok(sesion, "run_operation", type="solevacion", params=params)["id"]
+    assert sesion.doc.operaciones[-1].p["version_solevacion"] == 4
+    sesion.doc.operaciones[-1].p["version_solevacion"] = 2
+    _ok(sesion, "edit_feature", feature=paso, params={"cadena": True})
+    assert sesion.doc.operaciones[-1].p["version_solevacion"] == 4
