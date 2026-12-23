@@ -153,12 +153,18 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
 
 ### Cambiado
+- **Análisis de Inspeccionar:** en piezas con muchas caras la ventana ya no se traba al abrirlos; se ve «Calculando…» y se pinta solo. En una placa con muchos agujeros, abrir curvatura o radio mínimo baja de unos 1,6 s a 0,2–0,3 s, isocurvas de 0,8 a 0,4 s, y elegir el cuerpo tarda menos de 0,1 s (Windows).
+- **Editar un paso:** abrir la tarjeta de un paso con cuerpos elegidos ya no traba la ventana (de 0,8 a menos de 0,1 s, medido en Linux).
+- **Unir roscas:** unir un tornillo con su tuerca cuando se tocan baja de 17 a 5 s (Windows).
+- **Caras con muchos agujeros:** en una pieza de prueba de 484 agujeros, Aceptar un Unir baja de 4,5 a 2,0 s y abrirla de 8,5 a 3,3 s (Linux).
+- **Empalme en muchas aristas:** redondear todas las aristas de una caja tarda mucho menos en revisarse (de 0,18 a 0,03 s, Linux).
+- **Tarjetas con lo principal a la vista:** las de Sólido › Crear, Insertar, Medir, Reconocer funciones y otras dejan lo secundario en «Más opciones»; no se quitó ninguna opción.
 - **Aspecto:** el relieve y el corte de imagen se ven en gris porque todavía no se dibujan.
 - **Boceto, medidas:** Enter con la caja de medida vacía usa la medida de donde está el mouse.
 - **Bocetos grandes:** con 400 curvas, arrastrar y mover la vista van bastante más fluidos.
 - **Boceto, tarjetas:** muestran lo principal y el resto en «Más opciones». Mover/copiar tiene flechas en el centro de lo elegido para arrastrarlo sin fijar un punto base.
 - **Boceto, contornos nuevos:** si un contorno nuevo no entra en la pieza, avisa en qué paso elegirlo.
-- **Bobina fina más liviana:** la vista de una Bobina de sección chica (Ø20, 2 mm, 5 vueltas) usa 39 000 triángulos en vez de 93 000, con brillos más lisos; con dos en la escena, Deshacer y Rehacer bajan de 2,9 a 0,6 s (Windows).
+- **Bobina fina más liviana:** la vista de una Bobina de sección chica (Ø20, 2 mm, 5 vueltas) usa 39 000 triángulos en vez de 93 000, con brillos más lisos; con dos en la escena, Deshacer y Rehacer bajan de 2,9 a 0,6 s y después a unos 0,17 s (Windows; el primer Deshacer 0,56 s). Pasar el mouse por primera vez ya no traba la ventana.
 - **Bocetos › desfase de una spline larga:** cambiar la cota del desfase de una spline de 150 puntos tarda 1,9 s (antes 5,6 s) y con 400 puntos 9,4 s (antes 20,9 s) (Linux). Y si ninguna cota ni restricción usa la copia, ya no traba la app: 150 puntos 2,4 → 0,02 s y 400 puntos 10,6 → 0,06 s (Linux).
 - **Repujado:** el panel muestra lo principal (tipo, perfiles, caras, profundidad y envolver) y deja invertir, cadena tangente, desfases y giro en «Más opciones».
 - **Atajos de teclado:** los comandos que se llaman igual (por ejemplo tres «Simetría») ahora muestran dónde viven, como «Simetría (Boceto › Restricciones)», y se pueden buscar por esa área.
@@ -193,6 +199,17 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Solevación con raíles:** las esquinas y los lados rectos de los perfiles ya no se redondean, y con varios raíles el volumen queda a menos de 1 % de lo esperado en las piezas medidas.
+- **Solevación cerrada:** el anillo queda liso, sin quiebre en el primer perfil.
+- **Solevación, diseños guardados antes:** una solevación con raíles o cerrada puede cambiar un poco de forma al recalcular, porque ahora respeta las esquinas (en las pruebas, hasta 10 % de volumen).
+- **Solevación:** una línea central muy curva ya da la pieza; «Aristas tangentes › Fusionar» deja una sola cara en perfiles como la ranura; si los raíles angostan la pieza más que un agujero, o «Tramos rectos» no se puede usar con raíl o línea central, lo avisa.
+- **Análisis de isocurvas:** una isocurva ya no se dibuja por encima de un agujero chico.
+- **Vaciado de malla:** si el espesor no deja hueco, lo dice y deja la pieza como estaba, en vez de entregar una malla rota.
+- **DXF y SVG:** OmniCAD avisa si una curva cambia al exportar a DXF o si un adjunto no entra entero.
+- **Cinta:** los submenús que andan ya no dicen «No disponible» al pasar el mouse.
+- **Letra grande:** el título de los avisos y las opciones de los desplegables ya no salen cortados.
+- **Cotas:** una cota que termina citándose a sí misma se rechaza al escribirla, con su motivo; si un boceto no se puede terminar, la cota culpable queda en rojo.
+- **Texto y Deshacer en bocetos:** un solo Deshacer vuelve el texto anterior, dentro o fuera del boceto, y Deshacer y Rehacer ya no dejan el dibujo corrido unas milésimas.
 - **Bocetos:** terminar un boceto en el que renombraste una cota o cambiaste un texto ya no traba la ventana en proyectos pesados.
 - **Volumen:** las solevaciones de muchos tramos o con condición de borde informan el volumen real.
 - **Solevación, agujeros y línea central:** los agujeros de los perfiles se hacen siempre, también con raíl, línea central o punta, y si un perfil tiene distinta cantidad lo avisa (antes salía macizo o la app se cerraba). Una línea central más larga que los perfiles ya no alarga la pieza, y si no llega hasta ellos lo avisa. Un diseño guardado antes abre con la misma pieza y avisa qué agujeros o línea central no se aplicaron.

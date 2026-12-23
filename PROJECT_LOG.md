@@ -1,4 +1,13 @@
 ## Registro
+- **2026-12-23 · TANDA-19.** SOLIDO-21/22/24–26, VEL-16–23, VENT-16–20, B-1662–1664 y B-1981; VEL-24 fuera (Windows: no mejora). Cerradas B-802, 971, 1336, 1662–1664, 1695, 1910, 1923, 1960, 1962, 1965, 1981, 1984, 1985. Altas B-1991–1998.
+- **2026-12-23 · TANDA-19, controles.** 76 recetas viejas de Solevación contra main: tri→hexágono con riel daba error (corregido, `test_solido23`). «Sin clase» de Rosca plegada no abría «Más opciones» (corregido, `test_b1385`).
+- **2026-12-23 · SOLIDO-21/22/24.** B-1965 y B-1984 cerradas; B-1956, B-1966, B-1967 Parcial (`test_b1965_solevacion_rieles.py`, `test_solido24_*`).
+- **2026-12-23 · SOLIDO-25/26.** B-1960 cerrada; B-1958 y B-1959 Parcial (`test_solido25_*`, `test_solido26_*`).
+- **2026-12-23 · VEL-16/20 (B-515, Parcial).** Análisis en otro hilo; Windows: elegir 64–90 ms, curvatura 247–326, radio 210–214, isocurvas 350–391 ms.
+- **2026-12-23 · VEL-17/18/19.** B-802 cerrada. Windows: B-1610 679–728 → 163–181 ms (primer Deshacer 562); B-594 gatoRL 17,1 → 5,2 s. Ambas Parcial.
+- **2026-12-23 · VEL-21/22/23.** B-1045 Parcial (VEL-21 no mejora la paleta); editar ~820 → 40–86 ms y B-475 177 → 32 ms (Oracle).
+- **2026-12-23 · VENT-16–20.** B-971, 1336, 1695, 1910, 1923 cerradas; B-773, 1385, 1388 Parcial. Windows sin ver.
+- **2026-12-23 · Boceto B-1662–1664 y B-1981 cerradas (`test_boceto_rep_pantalla.**py`, `test_b1981_*`).
 - **2026-12-23 · TANDA-18.** SOLIDO-18 a 20 y 23, VENT-8 a 15, B-1530 y B-1745 sin conflictos. Cerradas B-411, B-608, B-920, B-955, B-964/965, B-1235, B-1297, B-1689, B-1745, B-1912, B-1950 a B-1954; altas B-1982 a B-1990. `medir_unir.py`: perfil con su boceto.
 - **2026-12-23 · SOLIDO-18/B-1204 (Parcial).** Volumen informado de solevaciones de muchos tramos = malla fina (`_ERROR_SIN_PARTIR`); `volumen_exacto` queda sin partir. `test_solevacion_lisa.py`.
 - **2026-12-23 · SOLIDO-19 y 20.** Solevación: agujeros siempre, también con riel, línea central o punta (`test_b1950_solevacion_agujeros.py`); la línea central se recorta a los perfiles (`test_b1954_solevacion_linea_central_larga.py`).
@@ -3105,6 +3114,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-23] Al cambiar cómo se arma una forma, corré recetas viejas en main y en la rama: sacar el camino de reserva dejó triángulo→hexágono con riel sin cuerpo. · Evidencia: `test_solido23` › `test_receta_vieja_con_un_riel_…`.
 - [2026-12-22] `img.constBits()` no retiene la `QImage`: guardarla en una variable antes de `np.frombuffer`, nunca sobre un temporal. · Evidencia: `tests/test_b1932_icono_imagen_viva.py`.
 - [2026-12-22] En `ui/`, un hilo que capture la ventana, el documento o un panel se arma con `basura.hilo`, no con `threading.Thread`; incluye callbacks entregados a hilos de otros módulos. · Evidencia: `tests/test_b1591_hilos_sin_widget.py`.
 - [2026-12-22] El teselador de OpenCascade desempata diagonales y orden según el ruido de las coordenadas: nada aleatorio puede depender del índice de un triángulo sin fijarlo antes. · Evidencia: `test_celosias.py::test_b1803_*`.
