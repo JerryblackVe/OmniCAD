@@ -11,6 +11,7 @@ El resto de la aplicación no importa OCP directamente: todo pasa por este módu
 por `perfiles.py`, así la capa de kernel queda aislada.
 """
 import contextlib
+import hashlib
 import io
 import itertools
 import math
@@ -56,7 +57,7 @@ def _iniciar_opencascade():
     global BRepAdaptor_Curve, BRepAdaptor_Surface, BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
     global ShapeFix_Shape
     global BRepBndLib, BRepBuilderAPI_Copy, BRepBuilderAPI_GTransform, BRepBuilderAPI_NurbsConvert
-    global BRepBuilderAPI_Transform, BRepCheck_Analyzer, BinTools
+    global BRepBuilderAPI_Transform, BRepCheck_Analyzer, BinTools, BinTools_FormatVersion
     global BRepClass3d_SolidClassifier, BRepExtrema_DistShapeShape, BRepGProp, BRepMesh_IncrementalMesh
     global BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakePrism, BRepPrimAPI_MakeRevol
     global BRepPrimAPI_MakeSphere, BRepPrimAPI_MakeTorus, BRepTools, BRepTools_WireExplorer, BRep_Builder, BRep_Tool, Bnd_Box
@@ -73,7 +74,7 @@ def _iniciar_opencascade():
     from OCP.BRep import BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
-    from OCP.BinTools import BinTools
+    from OCP.BinTools import BinTools, BinTools_FormatVersion
     from OCP.BRepBndLib import BRepBndLib
     from OCP.BRepBuilderAPI import (BRepBuilderAPI_Copy, BRepBuilderAPI_GTransform, BRepBuilderAPI_NurbsConvert,
                                     BRepBuilderAPI_Transform)
@@ -3040,12 +3041,32 @@ def _triangulaciones_vista(forma, deflexion, angular, rehacer=False, liso=False)
         yield cara, cara, tri, loc
 
 
-def teselar_por_cara(forma, deflexion=0.05, angular=0.3, rehacer=False):
+CARAS_HUELLA = 16
+
+
+def huella_forma(forma):
+    """B-1610: huella del contenido (sin su malla) de una forma de pocas caras, para reconocer un recálculo idéntico. None
+    si tiene más de `CARAS_HUELLA` caras o no se pudo escribir: se malla como siempre."""
+    try:
+        caras_vistas, explorador = 0, TopExp_Explorer(forma, TopAbs_FACE)
+        while explorador.More():
+            caras_vistas += 1
+            if caras_vistas > CARAS_HUELLA:
+                return None
+            explorador.Next()
+        datos = io.BytesIO()
+        BinTools.Write_s(forma, datos, False, False, BinTools_FormatVersion.BinTools_FormatVersion_CURRENT)
+        return hashlib.sha1(datos.getvalue()).digest()
+    except Exception:  # noqa: BLE001 — vía rápida: sin huella se malla como siempre
+        return None
+
+
+def teselar_por_cara(forma, deflexion=0.05, angular=0.3, rehacer=False, liso=False):
     """[(cara, triángulos Kx3x3)]: sirve para elegir caras con el ratón (picking). OpenCascade guarda la malla en la
     forma y, si ya tiene una MÁS FINA, la reusa aunque se pida una más gruesa (cilindro: 88 triángulos pedidos, 396
     devueltos); `rehacer=True` la borra antes para que el detalle pedido se respete."""
     grupos = {}
-    for cara, parche, tri, loc in _triangulaciones_vista(forma, deflexion, angular, rehacer):
+    for cara, parche, tri, loc in _triangulaciones_vista(forma, deflexion, angular, rehacer, liso):
         grupos.setdefault(cara, []).append(_triangulos_cara(parche, tri, loc))
     return [(cara, partes[0] if len(partes) == 1 else np.concatenate(partes)) for cara, partes in grupos.items()]
 

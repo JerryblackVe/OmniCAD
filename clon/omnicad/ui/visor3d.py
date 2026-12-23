@@ -350,6 +350,9 @@ def _malla_hecha_valida(preparada):
         return False
 
 
+MALLA_CARA_S, MALLAS_GUARDADAS = 0.05, 8       # B-1610: qué mallas vale la pena guardar por huella, y cuántas
+
+
 def teselar_cuerpo(forma, deflexion, angular=0.3, rehacer=True, *, _previa=False):
     """(vǸrtices, normales) de triǭngulos sueltos para dibujar un cuerpo B-rep o de malla."""
     from ..nucleo import render_cpu as rc
@@ -823,6 +826,7 @@ class Visor3D(QOpenGLWidget):
         self._hover = None                 # ("plano", ref) | ("cara", triángulos)
         self._limpiar_malla = False        # True tras cambiar la calidad: la próxima vez se tesela desde cero
         self._cache = {}                   # id(forma) → (forma, v, n, aristas, centro, radio, deflexión)
+        self._por_huella = {}              # B-1610: (huella, detalle) → lo mismo sin la forma, de las mallas caras
         self._por_usar = {}                # las de `precargar` que todavía no se dibujaron
         self._previa_gruesa = set()        # claves que tienen que recuperar la malla fina al terminar el arrastre
         self._modelo_por_refinar = None
@@ -1047,11 +1051,22 @@ class Visor3D(QOpenGLWidget):
         defl = self._deflexion(forma)
         if preparada is not None and not _malla_hecha_valida(preparada):
             preparada = None            # B-337 (regla de B-453): una malla de afuera rota se ignora y se malla acá
+        clave = None      # B-1610: rehacer tras Deshacer da otra forma con el mismo contenido: su malla cara se reusa
+        if preparada is None and not gruesa and not es_malla(forma) and (huella := geo.huella_forma(forma)):
+            clave = huella, defl, self.config.angular
+            if guardada := self._por_huella.get(clave):
+                return (forma, *guardada)
+        inicio = time.perf_counter()
         v, n = (preparada[:2] if preparada is not None else
                 teselar_cuerpo(forma, defl, self.config.angular, self._limpiar_malla, _previa=gruesa))
         mn, mx = caja_columnas(v) if len(v) else (np.zeros(3), np.zeros(3))
-        return (forma, v, n, preparada[2] if preparada is not None else aristas_cuerpo(forma),
-                (mn + mx) / 2, float(np.linalg.norm(mx - mn)) / 2, defl, (mn, mx))
+        datos = (forma, v, n, preparada[2] if preparada is not None else aristas_cuerpo(forma),
+                 (mn + mx) / 2, float(np.linalg.norm(mx - mn)) / 2, defl, (mn, mx))
+        if clave is not None and time.perf_counter() - inicio > MALLA_CARA_S:
+            self._por_huella[clave] = datos[1:]
+            while len(self._por_huella) > MALLAS_GUARDADAS:
+                self._por_huella.pop(next(iter(self._por_huella)), None)      # la precarga también escribe (otro hilo)
+        return datos
 
     def _datos_de_copia(self, forma, cache):
         """B-425: los datos de una copia rígida de patrón, movidos desde los de su original ya mallado en este cuadro o
@@ -1132,7 +1147,7 @@ class Visor3D(QOpenGLWidget):
         """Tras cambiar la calidad del teselado ("Valor predefinido de gráficos")."""
         self._limpiar_malla = True
         self._cache, self._pick, self._lod, self._lod_pendientes = {}, {}, {}, {}
-        self._por_usar = {}
+        self._por_usar, self._por_huella = {}, {}
         self._lod_lote = None              # lo que traiga el cálculo en curso es del detalle viejo
 
     # ------------------------------------------------------------ mallas en la placa de video y detalle a la distancia
@@ -1693,7 +1708,7 @@ class Visor3D(QOpenGLWidget):
             tris = np.asarray(forma.vertices, float)[np.asarray(forma.caras, int)]
             self._pick[id(forma)] = ([], tris, np.zeros(len(tris), int))
         if id(forma) not in self._pick:
-            caras = geo.teselar_por_cara(forma, self._deflexion(forma), self.config.angular)   # la misma malla que se ve
+            caras = geo.teselar_por_cara(forma, self._deflexion(forma), self.config.angular, liso=True)   # la que se ve
             if caras:
                 tris = np.concatenate([t for _, t in caras])
                 indice = np.concatenate([np.full(len(t), i) for i, (_, t) in enumerate(caras)])
