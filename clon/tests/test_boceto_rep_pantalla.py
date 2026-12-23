@@ -1814,18 +1814,17 @@ def test_b2002_seleccionar_y_esc_dejan_de_dibujar_y_supr_borra(ventana, como):
 
 @pytest.mark.parametrize("accion", ["sk_rectangulo_3p", "sk_linea_medio", "sk_cota", "sk_recortar",
                                     "sk_r_horizontal_vertical"])
-def test_b2002_lo_que_no_esta_en_3d_avisa_y_no_dibuja_otra_cosa(sin_avisos_pegados, accion):
+def test_b2002_lo_que_no_esta_en_3d_queda_en_gris_y_no_cambia_lo_que_dibuja(sin_avisos_pegados, accion):
     avisos = []
     m, it = _con_3d(sin_avisos_pegados, avisos)
     m.acciones["sk_linea"].trigger()
     avisos.clear()
+    assert not m.acciones[accion].isEnabled()                      # P-588
     m.acciones[accion].trigger()
-    assert "Boceto 3D" in avisos[-1] and "\n" not in avisos[-1] and len(avisos[-1]) <= 60, avisos
-    assert m.lienzo.herramienta == "seleccionar" and m.paleta.h3d.currentData() == "seleccionar"
+    assert not avisos and m.lienzo.herramienta == "linea" and m.paleta.h3d.currentData() == "linea"
     _clic3d(m, it, 10, 10)
     _clic3d(m, it, 40, 25)
-    _clic3d(m, it, 5, 30)
-    assert not _curvas3d(m) and not m.boceto.curvas and it.picks == []
+    assert [c["tipo"] for c in _curvas3d(m)] == ["linea"] and not m.boceto.curvas
 
 
 def test_b2002_una_restriccion_sobre_lo_2d_elegido_se_aplica_igual(sin_avisos_pegados):
@@ -1835,6 +1834,7 @@ def test_b2002_una_restriccion_sobre_lo_2d_elegido_se_aplica_igual(sin_avisos_pe
     linea = m.boceto.agregar_linea((-40, -30), (-10, -29))
     _tecla(m.lienzo, Qt.Key_A, Qt.ControlModifier)
     m.lienzo.seleccion = [linea]
+    m.lienzo._notificar_seleccion()                          # como la app en cada cambio de selección (P-588)
     m.acciones["sk_r_horizontal_vertical"].trigger()
     assert any(r.tipo == "horizontal" for r in m.boceto.restricciones.values())
     assert not any("Boceto 3D" in a for a in avisos), avisos
@@ -1928,13 +1928,8 @@ _COMANDOS_CREAR = sorted({k for nombre, _f, items in GRUPOS_BOCETO if nombre == 
 _LEJOS = [(-60, -40), (-20, -20), (-50, 20)]           # lejos entre sí y de la tríada, sin alinearse
 
 
-def _clics_sueltos(m, it):
-    for c in _LEJOS:
-        _clic3d(m, it, *c)
-
-
 @pytest.mark.parametrize("clave,h", _HERRAMIENTAS, ids=[h for _c, h in _HERRAMIENTAS])
-def test_b2002_cada_herramienta_dibuja_lo_suyo_o_avisa_y_no_dibuja(sin_avisos_pegados, clave, h):
+def test_b2002_cada_herramienta_dibuja_lo_suyo_o_esta_en_gris(sin_avisos_pegados, clave, h):
     from PySide6.QtCore import Qt
     from omnicad.ui.triada3d import EN_3D, PUNTOS_HERRAMIENTA
     v, avisos = sin_avisos_pegados, []
@@ -1955,12 +1950,10 @@ def test_b2002_cada_herramienta_dibuja_lo_suyo_o_avisa_y_no_dibuja(sin_avisos_pe
             _tecla(m.lienzo, Qt.Key_Return)
         tipos = {"punto": set(), "rectangulo": {"linea"}}.get(en_3d, {en_3d})
         assert {c["tipo"] for c in _curvas3d(m)} == tipos and m.boceto.geo3d["puntos"] and not m.boceto.curvas
-    else:
-        aviso = avisos[-1]
-        assert aviso.startswith("⚠") and "Boceto 3D" in aviso and "\n" not in aviso and len(aviso) <= 60, avisos
-        assert m.lienzo.herramienta == "seleccionar" and m.paleta.h3d.currentData() == "seleccionar"
-        _clics_sueltos(m, it)
-        assert m.boceto.a_dict() == antes and it.picks == []
+    else:                                               # P-588: en gris; pulsarla no cambia nada de lo que está en la mano
+        assert not m.acciones[clave].isEnabled() and m.lienzo.herramienta == "linea"
+        assert m.boceto.a_dict() == antes and it.picks == [] and not avisos, avisos
+        return
     for salir in ("esc", "cinta"):
         m.acciones[clave].trigger()
         _clic3d(m, it, 60, 40)                          # una figura a medias (o un punto)

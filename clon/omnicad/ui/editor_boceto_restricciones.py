@@ -230,18 +230,23 @@ class LienzoRestriccionesMixin:
             self.mensaje.emit(aviso_tangencias_fuera() if fuera else f"Restricción agregada: {TIPOS_RESTRICCION.get(tipo, tipo)}.")
         return ok
 
-    def _restriccion_con_seleccion(self):
-        tipo, n = RESTRICCIONES_HERRAMIENTA[self.herramienta]
+    def entidades_para(self, herramienta):
+        """Lo elegido, si con eso la restricción `herramienta` se aplica en el acto; si no, []."""
+        tipo, n = RESTRICCIONES_HERRAMIENTA[herramienta]
         ents = [i for i in self.seleccion if i in self.b.puntos or i in self.b.curvas]
         listo = (len(ents) == n
                  or (tipo == "horizontal_vertical" and (len(ents) == 2 or all(self.b.tipo_de(i) == "linea" for i in ents)))
                  or (tipo == "fijo" and len(ents) >= 1) or (tipo == "poligono" and len(ents) >= 3))
-        if ents and listo:
-            self.aplicar_restriccion(tipo, ents)
-            self.seleccion = []
-            self.update()
-            return True
-        return False
+        return ents if listo else []
+
+    def _restriccion_con_seleccion(self):
+        ents = self.entidades_para(self.herramienta)
+        if not ents:
+            return False
+        self.aplicar_restriccion(RESTRICCIONES_HERRAMIENTA[self.herramienta][0], ents)
+        self.seleccion = []
+        self.update()
+        return True
 
     def _clic_restriccion(self, pos):
         ent = self.entidad_en(pos)
