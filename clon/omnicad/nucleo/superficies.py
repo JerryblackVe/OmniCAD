@@ -840,10 +840,10 @@ def _es_punto(s):
         return False
 
 
-def _interpolar(puntos, periodica=False):
+def _interpolar(puntos, periodica=False, pareja=False):
     """Arista por `puntos`; recta si son dos."""
     from .curvas3d import arista_recta, arista_spline
-    return arista_recta(*puntos) if len(puntos) == 2 else arista_spline(puntos, cerrada=periodica)
+    return arista_recta(*puntos) if len(puntos) == 2 else arista_spline(puntos, cerrada=periodica, pareja=pareja)
 
 
 def _auxiliar_puntos(w, direccion, delta, superficie=None):
@@ -1416,6 +1416,7 @@ _ESQUINAS_JUNTAS = 0.02   # fracción de un tramo entre rieles: esquinas de dos 
 # a mitad de camino baja este tanto hacia la recta. Ajustado con tres volúmenes de Fusion (2026-12-22: 4 rieles 15208,7;
 # dos desparejos 11886,7; tres a 120° 15229,5 mm³), los tres a menos de 1 %; fuera de ellos sin comprobar.
 _BAJA_ENTRE_RIELES = 0.47
+ESQUINAS_REDONDEADAS = "Las esquinas salieron redondeadas."
 
 
 def _derivadas(q, auxiliares, sentido, peso):
@@ -1434,7 +1435,7 @@ def _derivadas(q, auxiliares, sentido, peso):
 
 
 def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrada=False, exacta=False, *, solido=False,
-                        derivas=None, arrastre=None, con_esquinas=True, vieja=False, version=3, notas=None):
+                         derivas=None, arrastre=None, con_esquinas=True, vieja=False, version=3, notas=None):
     """Rails de la solevación [SFC-REF-LOFT-DLG]: cualquier cantidad de rieles, que tocan cada perfil y terminan en el
     primero y el último (o más allá). OCC admite uno solo y con perfiles lisos, así que se arman secciones intermedias:
     cada una es la interpolación de los perfiles más un corrimiento que la lleva hasta los rieles, repartido entre ellos
@@ -1676,6 +1677,9 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
     en_esquina = all(int(toques[j, i]) % m in esquinas[i] for j in range(len(rieles)) for i in range(n))
     ts = BRepOffsetAPI_ThruSections(solido, False)
     primera = None
+    # B-2017: cada sección por largo de cuerda dejaba nudos apenas distintos y el kernel los juntaba todos (403 polos a lo
+    # ancho en vez de 48): revisar las autointersecciones tardaba de 6 a 30 s. Los puntos ya vienen parejos.
+    pareja = cerrada and not rieles and version >= 4      # la forma se mueve hasta 0,013 mm: lo guardado queda igual
     tramos_x = n if cerrada else n - 1
     for i in range(tramos_x):
         for paso in range(pasos + (i == tramos_x - 1 and not cerrada)):
@@ -1705,9 +1709,9 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
                 puntos = puntos + arrastre(i, f)
             # sin esquinas, una sola cara lisa: partida en los rieles, el quiebre leve rompía Vaciado y Empalme (B-2016)
             if (k == 1 or (rieles and not vieja and not any(esquinas))) and anillo:
-                w = sc._alambre([_interpolar(np.concatenate(list(puntos[:, :-1])), True)])
+                w = sc._alambre([_interpolar(np.concatenate(list(puntos[:, :-1])), True, pareja)])
             else:
-                w = sc._alambre([_interpolar(t) for t in puntos])
+                w = sc._alambre([_interpolar(t, pareja=pareja) for t in puntos])
             ts.AddWire(w)
             primera = primera or w
     if cerrada:
@@ -1716,8 +1720,11 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
     ts.Build()
     if not ts.IsDone():
         if con_esquinas and any(esquinas):      # partido por esquinas no cerró: liso entre riel y riel, como antes de B-1965
-            return _solevar_con_rieles(secs, rieles, inicio, fin, medias, cerrada, exacta, solido=solido, derivas=derivas,
+            lisa = _solevar_con_rieles(secs, rieles, inicio, fin, medias, cerrada, exacta, solido=solido, derivas=derivas,
                                        arrastre=arrastre, con_esquinas=False, version=version, notas=notas)
+            if notas is not None and ESQUINAS_REDONDEADAS not in notas:     # B-2006
+                notas.append(ESQUINAS_REDONDEADAS)
+            return lisa
         raise geo.ErrorGeometria("No se pudo crear con esos rieles.")
     if derivas is not None:
         derivas.append(lambda i, f: correr(sin_condicion(x_reales[i] + (x_reales[i + 1] - x_reales[i]) * f), i, f).mean(axis=0))
@@ -1853,7 +1860,7 @@ def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), li
         if notas is not None and not reglada and _estrangulada(forma, secs):
             notas.append(ANGOSTADA)
         if cerrada and not reglada and avisos is None and _anillo_quebrado(forma, secs):
-            forma = _solevar_con_rieles(secs, [], cerrada=True)      # B-1956
+            forma = _solevar_con_rieles(secs, [], cerrada=True, notas=notas)      # B-1956
     forma = _simplificar(forma)
     return _simplificar(geo.unificar_caras(forma)) if fusionar_tangentes else forma
 

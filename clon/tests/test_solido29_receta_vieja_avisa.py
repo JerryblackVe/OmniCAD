@@ -14,7 +14,7 @@ def test_solido29_linea_larga_vieja_avisa_al_abrir_y_al_editar():
     sesion.doc, resultado, _ = _vieja(sesion, tipo, params)
     assert resultado.estado == "aviso" and "pasa los perfiles" in resultado.mensaje, resultado.mensaje
     assert _volumen(sesion.doc) == pytest.approx(math.pi * 100 * 60, rel=1e-3)
-    editado = llamar(sesion, "edit_feature", {"feature": "viejo", "params": {"cadena": False}})
+    editado = llamar(sesion, "edit_feature", {"feature": "viejo", "params": {"cadena": True}})
     assert editado["ok"] and "La pieza cambió" in str(editado["avisos"]), editado
     assert sesion.doc.resultados[-1].estado == "aviso"         # es lo que la ventana muestra al Aceptar
     assert _volumen(sesion.doc) == pytest.approx(math.pi * 100 * 40, rel=1e-3)
