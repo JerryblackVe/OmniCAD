@@ -1,4 +1,6 @@
 ## Registro
+- **2026-12-23 · TANDA-21, cierre.** Suite 1395 archivos, 19849 tests: 19547 pasan, 301 saltados, 1 rojo (el de REF-1B). Con REF-1B: 106 archivos, 2112 pasan, 6 saltados, 0 rojos. 215 diseños guardados: mismos cuerpos.
+- **2026-12-23 · REF-1B.** REF-1 aceptaba otro tipo de cara o arista por vecindad (rompía solidos_crear); ahora manda el tipo de la firma. `test_ref1_referencias.py`.
 - **2026-12-23 · Boceto (B-2000, 2001, 2004, 2021).** Elegir en un submenú cierra todo el menú; la paleta no tapa la tarjeta; «perfiles CAD» nunca queda prendido sin casilla. `test_boceto_rep_pantalla.py` (`b2000_`, `b2001_`, `b2004_`).
 - **2026-12-23 · B-2027.** Con una tarjeta de boceto armada, el clic derecho abre el menú con Aceptar/Cancelar en vez de cancelar. `test_boceto_rep_pantalla.py` (`b2027_`).
 - **2026-12-23 · SOLIDO-31 (B-2013).** Esquinas emparejadas sin la inclinación; red contra pieza retorcida. `test_solido31_linea_central_con_esquinas.py`.
