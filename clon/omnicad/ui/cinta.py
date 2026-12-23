@@ -450,8 +450,10 @@ class _PanelMenuGrupo(QFrame):
                 if s != SEP:
                     sub.addAction(self.cinta._item(s))
             sub.setEnabled(any(s[2] for s in it[2] if s != SEP))
-            accion = self.cinta._accion((it[1], it[3]))
-            if not it[2]:
+            if it[2]:           # B-1336: con comandos adentro no es «no disponible»: su tooltip es el nombre
+                accion = QAction(icono(it[3] or ""), it[1], self)
+            else:
+                accion = self.cinta._accion((it[1], it[3]))
                 accion.setToolTip(deshabilitado.motivo_sin_comando(it[1], ""))
             fila = _FilaMenu(self.cinta, self, accion, None, submenu=sub)
             fila.boton.setProperty("submenu", sub)
