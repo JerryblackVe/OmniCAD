@@ -1,4 +1,10 @@
 ## Registro
+- **2026-12-23 · TANDA-20.** VEL-24/25/27/28, SOLIDO-27/28, VENT-22/23/25/26, B-1530B y B-1998. Cerradas B-759, 915, 1386, 1390, 1582, 1583, 1955, 1961, 1998; B-1685 y 1810 en B-1697. VEL-26 afuera. Altas B-2000 a B-2012.
+- **2026-12-23 · TANDA-20, controles.** 76 recetas viejas de Solevación: salida igual a la de la tanda 19. Test de VENT-24 sin dormir entre tarjetas: ~la mitad del tiempo (Linux).
+- **2026-12-23 · VEL-25/28 (B-1045, Parcial).** Windows, paleta con caché: cuerpo listo 10,4 → 6,9 s y `datos_cuerpo` 41 → 1. VEL-28: Extruir › Unir con tapa de 873 caras 8,5 → 1,8 s (Oracle). `test_vel25_*`, `test_vel28_*`.
+- **2026-12-23 · SOLIDO-27/28.** B-1961 (perfiles que giran más de 90°) y B-1955 (Tangente/Suave a cilindro coaxial exactas). `test_solido27_*`, `test_solido28_*`.
+- **2026-12-23 · B-1530B (Parcial) y B-1998.** Copia del desfase leída de su madre: 2–23 s → 30–120 ms (150 puntos); textos de cota vecinos sin pisarse. `test_b1530_*`, `test_boceto_rep_pantalla.py`.
+- **2026-12-23 · VENT-22/23/25/26, VEL-27.** 13 tarjetas con 5 campos; Navegador según la letra; referencias del Agujero; aviso de previa comprobado; isocurvas en toros 236 → 138 ms (B-515, Parcial).
 - **2026-12-23 · TANDA-19, suite.** 1380 archivos, 3 rojos propios corregidos: mensaje de Vaciado de malla, firma de B-802 en la caza y test de Revolución (Dirección plegada). VENT-24 mezclada; SOLIDO-27/28 van a la tanda 20.
 - **2026-12-23 · TANDA-19.** SOLIDO-21/22/24–26, VEL-16–23, VENT-16–21, B-1662–1664 y B-1981; VEL-24 fuera (Windows: no mejora). Cerradas B-802, 971, 1336, 1662–1664, 1695, 1910, 1923, 1960, 1962, 1965, 1981, 1984, 1985, 1387. Altas B-1991–1999.
 - **2026-12-23 · TANDA-19, controles.** 76 recetas viejas de Solevación contra main: tri→hexágono con riel daba error (corregido, `test_solido23`). «Sin clase» de Rosca plegada no abría «Más opciones» (corregido, `test_b1385`).

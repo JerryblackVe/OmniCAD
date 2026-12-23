@@ -153,19 +153,21 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
 
 ### Cambiado
-- **Análisis de Inspeccionar:** en piezas con muchas caras la ventana ya no se traba al abrirlos; se ve «Calculando…» y se pinta solo. En una placa con muchos agujeros, abrir curvatura o radio mínimo baja de unos 1,6 s a 0,2–0,3 s, isocurvas de 0,8 a 0,4 s, y elegir el cuerpo tarda menos de 0,1 s (Windows).
+- **Unir en piezas reabiertas:** con el proyecto ya abierto antes, una pieza con mucho texto queda lista en 6,9 s en vez de 12,2 al Unir, y la ventana no se traba (Windows).
+- **Extruir › Unir sobre piezas con tapas curvas:** en una pieza de prueba con una tapa de 873 caras baja de 8,5 a 1,8 s (Linux).
+- **Análisis de Inspeccionar:** en piezas con muchas caras la ventana ya no se traba al abrirlos; se ve «Calculando…» y se pinta solo. En una placa con muchos agujeros, abrir curvatura o radio mínimo baja de unos 1,6 s a 0,2–0,3 s, isocurvas de 0,8 a 0,4 s, y elegir el cuerpo tarda menos de 0,1 s (Windows). Las isocurvas en piezas con muchos bordes redondeados aparecen en la mitad del tiempo (Linux).
 - **Editar un paso:** abrir la tarjeta de un paso con cuerpos elegidos ya no traba la ventana (de 0,8 a menos de 0,1 s, medido en Linux).
 - **Unir roscas:** unir un tornillo con su tuerca cuando se tocan baja de 17 a 5 s (Windows).
 - **Caras con muchos agujeros:** en una pieza de prueba de 484 agujeros, Aceptar un Unir baja de 4,5 a 2,0 s y abrirla de 8,5 a 3,3 s (Linux).
 - **Empalme en muchas aristas:** redondear todas las aristas de una caja tarda mucho menos en revisarse (de 0,18 a 0,03 s, Linux).
-- **Tarjetas con lo principal a la vista:** las de Sólido › Crear, Superficie, Desmoldeo, Insertar, Medir, Reconocer funciones y otras dejan lo secundario en «Más opciones»; no se quitó ninguna opción.
+- **Tarjetas con lo principal a la vista:** las de Sólido › Crear, Superficie, Desmoldeo, Insertar, Medir, Reconocer funciones y otras dejan lo secundario en «Más opciones»; no se quitó ninguna opción. También las de Patrones, Alinear, Malla y Ensamblar.
 - **Aspecto:** el relieve y el corte de imagen se ven en gris porque todavía no se dibujan.
 - **Boceto, medidas:** Enter con la caja de medida vacía usa la medida de donde está el mouse.
 - **Bocetos grandes:** con 400 curvas, arrastrar y mover la vista van bastante más fluidos.
 - **Boceto, tarjetas:** muestran lo principal y el resto en «Más opciones». Mover/copiar tiene flechas en el centro de lo elegido para arrastrarlo sin fijar un punto base.
 - **Boceto, contornos nuevos:** si un contorno nuevo no entra en la pieza, avisa en qué paso elegirlo.
 - **Bobina fina más liviana:** la vista de una Bobina de sección chica (Ø20, 2 mm, 5 vueltas) usa 39 000 triángulos en vez de 93 000, con brillos más lisos; con dos en la escena, Deshacer y Rehacer bajan de 2,9 a 0,6 s y después a unos 0,17 s (Windows; el primer Deshacer 0,56 s). Pasar el mouse por primera vez ya no traba la ventana.
-- **Bocetos › desfase de una spline larga:** cambiar la cota del desfase de una spline de 150 puntos tarda 1,9 s (antes 5,6 s) y con 400 puntos 9,4 s (antes 20,9 s) (Linux). Y si ninguna cota ni restricción usa la copia, ya no traba la app: 150 puntos 2,4 → 0,02 s y 400 puntos 10,6 → 0,06 s (Linux).
+- **Bocetos › desfase de una spline larga:** cambiar la cota del desfase de una spline de 150 puntos tarda 1,9 s (antes 5,6 s) y con 400 puntos 9,4 s (antes 20,9 s) (Linux). Y si ninguna cota ni restricción usa la copia, ya no traba la app: 150 puntos 2,4 → 0,02 s y 400 puntos 10,6 → 0,06 s (Linux). Con la copia usada por una medida, o arrastrando un punto de la spline, casi no traba: con 150 puntos, de 2–20 s a menos de 0,2 s (Linux).
 - **Repujado:** el panel muestra lo principal (tipo, perfiles, caras, profundidad y envolver) y deja invertir, cadena tangente, desfases y giro en «Más opciones».
 - **Atajos de teclado:** los comandos que se llaman igual (por ejemplo tres «Simetría») ahora muestran dónde viven, como «Simetría (Boceto › Restricciones)», y se pueden buscar por esa área.
 - **Tarjetas de comandos › accesibilidad:** un lector de pantalla ahora dice el nombre de cada campo (Ancho, Largo, Alto…) y el botón «?» de ayuda se alcanza con la tecla Tab, después de Cancelar.
@@ -191,7 +193,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins nativos:** instalar un plugin ya no guarda una segunda copia del paquete en disco (hasta 8 GiB de más); las copias de instalaciones anteriores se borran al abrir OmniCAD.
 - **Un solo motor 3D:** Preferencias ya no tiene la sección «Geometría»; OmniCAD usa solo OpenCascade, y los diseños guardados con el otro motor abren normal.
 - **Plugins:** un archivo que usa un plugin que no tenés activo ahora abre igual y se ve como lo guardaste; ese paso queda congelado y vuelve a calcularse al activar el plugin.
-- **Solevación:** una solevación cerrada (por ejemplo cuatro círculos en anillo) ya no se rechaza por un cruce falso; si el kernel no puede solevar, el aviso dice qué probar; el Ángulo de despegue ya no tiene signo, como en Fusion (−30° da lo mismo que 30°): antes un ángulo negativo iba hacia adentro y los archivos que lo tengan ahora abren con la solevación hacia afuera; su anillo va de 0° a 90°. La vista previa de un codo entre dos planos que se cruzan baja de ~85 a ~47 ms (Windows).
+- **Solevación:** una solevación cerrada (por ejemplo cuatro círculos en anillo) ya no se rechaza por un cruce falso; si el kernel no puede solevar, el aviso dice qué probar; el Ángulo de despegue ya no tiene signo, como en Fusion (−30° da lo mismo que 30°): antes un ángulo negativo iba hacia adentro y los archivos que lo tengan ahora abren con la solevación hacia afuera; su anillo va de 0° a 90°. La vista previa de un codo entre dos planos que se cruzan baja de ~85 a ~47 ms (Windows). Muchos perfiles que van girando más de 90° en total ya dan la pieza; «Tangente» y «Suave» contra un cilindro ya no dejan caras diminutas al unir y la pieza se puede vaciar.
 - **Engrosar superficies:** la solevación de círculo a rectángulo de la prueba baja de 9,9 a 2,6 s (Windows) sin perder la comprobación de cruces.
 - **Navegador y tarjetas:** íconos distintos para sólidos, superficies y mallas; el Navegador indica si la superficie está abierta o cerrada y cuántos triángulos tiene la malla.
 - **Voronoi orgánico:** más rápido, con celdas de tamaños distintos y pared mínima garantizada para imprimir.
@@ -199,6 +201,10 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Cotas:** con la vista alejada, los números de dos cotas vecinas ya no se enciman.
+- **Agujero por referencias:** ahora se lee la arista elegida y de qué cuerpo es.
+- **Navegador y objetos vectoriales:** con la letra agrandada el Navegador se ensancha y no corta los nombres; la fila elegida ya no deja un bloque de color suelto y el panel de vectores muestra su ícono.
+- **Restricción de componentes:** los límites vacíos ya no aparecen marcados como error.
 - **Solevación con raíles:** las esquinas y los lados rectos de los perfiles ya no se redondean, y con varios raíles el volumen queda a menos de 1 % de lo esperado en las piezas medidas.
 - **Solevación cerrada:** el anillo queda liso, sin quiebre en el primer perfil.
 - **Solevación, diseños guardados antes:** una solevación con raíles o cerrada puede cambiar un poco de forma al recalcular, porque ahora respeta las esquinas (en las pruebas, hasta 10 % de volumen).
