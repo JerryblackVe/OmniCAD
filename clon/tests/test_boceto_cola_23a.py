@@ -158,3 +158,64 @@ def test_limpiar_no_colapsa_una_guia_cortita_entre_dos_puntas(estilo):
     c22._limpiar_por_la_api(s)
     c = c22._boceto_de(s).curvas.get(guia)
     assert c is None or c.p1 != c.p2
+
+
+# ------------------------------------------------------------ 4: en Boceto 3D, los submenús sin nada activo en gris
+def _titulo(v, grupo):
+    """El título visible del grupo, por su nombre completo (con la ventana angosta «MODIFICAR» se lee «EDITAR»)."""
+    from PySide6.QtWidgets import QToolButton
+    return next(t for t in v.findChildren(QToolButton, "titulo_grupo")
+                if t.isVisible() and str(t.property("titulo_completo")).startswith(grupo))
+
+
+def _filas(v, grupo):
+    """Las filas del menú de `grupo`, abriéndolo con un clic como el usuario."""
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QLabel
+
+    from omnicad.ui.cinta import _FilaMenu, _PanelMenuGrupo
+    QTest.qWait(200)      # que no quede un evento de los tests de antes: cierra el panel recién abierto
+    titulo = _titulo(v, grupo)
+    titulo.click()
+    QTest.qWait(30)
+    panel = next(w for w in QApplication.topLevelWidgets() if isinstance(w, _PanelMenuGrupo) and w.isVisible())
+    filas = {f.boton.text(): (f.boton.isEnabled(), f.boton.toolTip(), [x.text() for x in f.findChildren(QLabel)])
+             for f in panel.findChildren(_FilaMenu)}
+    panel.hide()
+    return filas
+
+
+_EN_GRIS = [("CREAR", "Polígono"), ("CREAR", "Ranura"), ("MODIFICAR", "Chaflán")]
+_ACTIVOS = [("CREAR", "Rectángulo"), ("CREAR", "Círculo"), ("CREAR", "Arco"), ("CREAR", "Spline")]
+
+
+def test_boceto_3d_el_submenu_sin_nada_activo_sale_en_gris_y_vuelve(ventana):
+    _boceto(ventana)
+    casilla = ventana.modo_boceto.paleta.checks["boceto3d"]
+    casilla.setChecked(True)
+    for grupo, nombre in _EN_GRIS:
+        activo, globo, rotulos = _filas(ventana, grupo)[nombre]
+        assert not activo and "No disponible en Boceto 3D" in globo and "No disponible" in rotulos, nombre
+    for grupo, nombre in _ACTIVOS:
+        activo, _globo, rotulos = _filas(ventana, grupo)[nombre]
+        assert activo and "No disponible" not in rotulos, nombre
+    casilla.setChecked(False)
+    for grupo, nombre in _EN_GRIS:
+        activo, globo, rotulos = _filas(ventana, grupo)[nombre]
+        assert activo and "No disponible" not in globo and "No disponible" not in rotulos, nombre
+
+
+def test_boceto_3d_el_menu_de_mantener_apretado_tambien_los_pone_en_gris(ventana):
+    from PySide6.QtWidgets import QMenu
+    _boceto(ventana)
+    casilla = ventana.modo_boceto.paleta.checks["boceto3d"]
+
+    def submenus(grupo):
+        titulo = _titulo(ventana, grupo)
+        titulo.menu().aboutToShow.emit()
+        return {s.title(): s.isEnabled() for s in titulo.menu().findChildren(QMenu)}
+
+    casilla.setChecked(True)
+    assert not submenus("MODIFICAR")["Chaflán"] and not submenus("CREAR")["Polígono"] and submenus("CREAR")["Círculo"]
+    casilla.setChecked(False)
+    assert submenus("MODIFICAR")["Chaflán"] and submenus("CREAR")["Polígono"]
