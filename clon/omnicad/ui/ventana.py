@@ -4164,7 +4164,7 @@ class VentanaPrincipal(QMainWindow):
             self.mensaje("El boceto quedó vacío: no se agregó al timeline.")
             self._refrescar_visibilidad()
             return
-        if (op is not None and not any(c.tipo == "texto" for c in boceto.curvas.values())
+        if (op is not None
                 and _casi_igual(OpBoceto(op.id, op.nombre, op.suprimida, boceto=boceto, **op.p).a_dict(), op.a_dict())):
             self._refrescar_visibilidad()   # REN-10: sin cambios no se recalcula el timeline (GRANDE: 1256 ms en frío)
             return

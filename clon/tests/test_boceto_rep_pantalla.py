@@ -1578,3 +1578,55 @@ def test_b1664_con_otro_cambio_en_el_medio_deshacer_vuelve_solo_el_texto(ventana
     assert api.llamar(api.Sesion(ventana.doc), "create_parameter", {"name": "ancho", "expression": "7"})["ok"]
     ventana.acciones["deshacer"].trigger()
     assert _dice(ventana) == "AB" and ventana.doc.parametros.obtener("ancho").expresion == "7"
+
+
+def test_b1664_despues_de_terminar_tambien_alcanza_un_deshacer(ventana):
+    lz, _tid = _texto_guardado(ventana)
+    assert ventana.modo_boceto.terminar()                          # sin cambios: ningún paso vacío
+    pasos = len(ventana.doc._deshacer)
+    (op,) = [o for o in ventana.doc.operaciones if o.TIPO == "boceto"]
+    ventana.editar_operacion(op.id)
+    assert ventana.modo_boceto.terminar() and len(ventana.doc._deshacer) == pasos
+    ventana.editar_operacion(op.id)
+    lz = ventana.modo_boceto.lienzo
+    (tid,) = [i for i, c in lz.b.curvas.items() if c.tipo == "texto"]
+    lz.editar_texto(tid, lz.a_px(2, 2))
+    _teclear_texto(lz, "XY")
+    assert ventana.modo_boceto.terminar() and _dice(ventana) == "XY"
+    ventana.acciones["deshacer"].trigger()
+    assert _dice(ventana) == "AB"
+
+
+@pytest.mark.parametrize("con_marco", [False, True])
+def test_b1664_un_texto_viejo_sin_parametro_no_pierde_nada_al_terminar(ventana, con_marco):
+    from omnicad.restricciones import Boceto
+    from omnicad.timeline.operaciones import OpBoceto
+    b = Boceto()
+    tid = b.agregar_texto((10, 20), "Viejo")                # como en los proyectos viejos: sin parámetro ligado
+    if con_marco:
+        b.marco_texto_ajustado(tid)
+    ventana.doc.agregar(OpBoceto(ventana.doc.nuevo_id(), "Boceto1", plano="XY", boceto=b))
+    op_id, antes = ventana.doc.operaciones[-1].id, base._foto(ventana.doc)
+
+    def abrir():
+        ventana.editar_operacion(op_id)
+        return ventana.modo_boceto.lienzo
+
+    def guardado():
+        t = base._guardado(ventana).curvas[tid]
+        return t.texto, t.altura, t.parametro_texto
+
+    original = guardado()
+    abrir()
+    assert ventana.modo_boceto.terminar() and base._foto(ventana.doc) == antes      # sin cambios: ni un paso
+    for texto, altura in (("Viejo", 12.0), ("Nuevo", 12.0)):     # primero solo la altura, después solo el contenido
+        lz, previo = abrir(), guardado()
+        lz.editar_texto(tid, lz.a_px(10, 20))
+        lz.entrada.campos[1].setText(f"{altura:g}")
+        _teclear_texto(lz, texto)
+        assert ventana.modo_boceto.terminar() and guardado() == (texto, altura, None)
+        ventana.acciones["deshacer"].trigger()                                     # un solo paso
+        assert guardado() == previo
+        ventana.acciones["rehacer"].trigger()
+        assert guardado() == (texto, altura, None)
+    assert original[0] == "Viejo" and original[1] != 12.0
