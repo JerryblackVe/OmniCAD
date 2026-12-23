@@ -290,7 +290,7 @@ def shell(sesion, body: str, faces: Elementos, thickness: Expr = "", direction: 
     faces: caras a quitar: selector (">Z" = la tapa), id de find_faces ("Cuerpo1/F6") o lista; [] = hueco cerrado.
     thickness: espesor de pared en mm (número o expresión con parámetros); es el interior, y también el exterior si no se da outside_thickness; vacío = el de la regla de plástico del componente (Fusion: la regla da Thickness y lo usa Shell).
     direction: "inside", "outside" o "both".
-    tangent_chain: true (por defecto) quita también las caras tangentes encadenadas a las elegidas.
+    tangent_chain: true (por defecto) quita también las caras tangentes encadenadas a las elegidas; si la cadena se lleva casi todo el cuerpo y así no sale, quita solo las elegidas y avisa.
     outside_thickness: espesor exterior en mm distinto del interior (con direction=both u outside); vacío = el mismo que thickness.
     corners: "sharp" (desfase afilado, por defecto) o "rounded" (desfase redondeado en las esquinas).
     """

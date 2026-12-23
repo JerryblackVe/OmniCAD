@@ -37,6 +37,7 @@ requiere_bvh = pytest.mark.skipif(not hasattr(nativo.disponible(), "Bvh"), reaso
 def _sin_tope_del_kernel(monkeypatch):
     """B-1133: en un runner cargado el desfase de la tina pasó los 25 s; aquí no se prueba ese tope (lo cubre test_b1063)."""
     monkeypatch.setattr(sm, "TOPE_DESFASE", 120.0)
+    monkeypatch.setattr(sm, "_vaciado_acotado", sm._vaciar)     # B-1754: los espías de acá no llegan a otro proceso
 
 
 def _sin_llegar():
