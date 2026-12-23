@@ -11,9 +11,9 @@ import time
 
 from shiboken6 import isValid
 from PySide6.QtCore import QEvent, QItemSelectionModel, QPointF, QRectF, QSignalBlocker, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPen, QPolygonF
+from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPalette, QPen, QPolygonF
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QStyle, QStyledItemDelegate,
-                               QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
+                               QStyleOptionViewItem, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
 from . import formato, iconos, iconos_tema, temas
 from .editor_boceto_comun import maneras
@@ -278,6 +278,12 @@ class _Arbol(QTreeWidget):
         else:
             e.ignore()
         self._arrastre = None
+
+    def drawRow(self, p, option, index):
+        # B-1583: Qt rellenaba con el color de selección la zona de la flecha (un bloque suelto a la izquierda)
+        sin_relleno = QStyleOptionViewItem(option)
+        sin_relleno.palette.setColor(QPalette.Highlight, Qt.transparent)
+        super().drawRow(p, sin_relleno, index)
 
     def drawBranches(self, p, rect, index):
         item = self.itemFromIndex(index)
