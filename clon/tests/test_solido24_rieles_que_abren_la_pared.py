@@ -18,7 +18,7 @@ def _arco(x, medio):
 
 @pytest.mark.parametrize("cintura", [4, 5.9])           # el agujero es de radio 6
 def test_solido24_pared_mas_angosta_que_el_agujero(cintura):
-    with pytest.raises(geo.ErrorGeometria, match="el agujero la abre") as error:
+    with pytest.raises(geo.ErrorGeometria, match="la pared por el agujero") as error:
         sc.solevar([_anillo(0), _anillo(40)], carriles=[_arco(10, cintura), _arco(-10, -cintura)])
     assert "\n" not in str(error.value)
 
