@@ -244,7 +244,7 @@ def render_image(sesion, width: int = 1280, height: int = 720,
         ancho_muestra, alto_muestra, ss_render = width, height, int(ss)
     else:
         ancho_muestra, alto_muestra, ss_render = round(width * ss), round(height * ss), 1
-    ruta = Path(path) if path is not None else None
+    ruta = Path(path).expanduser() if path is not None else None
     if ruta is not None:
         if ruta.suffix.lower() != ".png":
             raise error("INVALID_ARGUMENTS", "La ruta tiene que terminar en .png.")

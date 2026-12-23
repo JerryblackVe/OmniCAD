@@ -2210,10 +2210,11 @@ class VentanaRender(QMainWindow):
                 self.lienzo.set_escena(esc_previa)
         segundos = time.perf_counter() - t0
         usado = self.lienzo.ultimo_motor or "CPU"
+        ruta = os.path.expanduser(ruta) if ruta else None      # «~/x.png» es la carpeta personal, no una carpeta «~»
         render = {"nombre": f"Render {len(self.renders) + 1}" if a_galeria else "Captura", "imagen": img,
                   "ancho": int(ancho), "alto": int(alto), "motor": f"Local ({usado}, {supermuestreo}×)",
                   "segundos": segundos, "escena": dict(escena or esc_previa), "camara": camara or cam_previa,
-                  "supermuestreo": supermuestreo, "fondo_transparente": fondo_transparente, "ruta": ruta or None}
+                  "supermuestreo": supermuestreo, "fondo_transparente": fondo_transparente, "ruta": ruta}
         if ruta:
             try:
                 os.makedirs(os.path.dirname(os.path.abspath(ruta)), exist_ok=True)
