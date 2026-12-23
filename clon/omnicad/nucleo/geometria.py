@@ -1754,6 +1754,7 @@ _DEFLEXION_FINA = 6e-5            # malla fina: de la diagonal de la caja (~0,02
                                   # 3e-5 daba 2-6e-5 menos de volumen en 2,5 veces el tiempo, 2-5 s en el Brazo Robótico)
 _DEFLEXION_MINIMA = 0.01          # mm: menos hace fallar el mallado de algunas B-spline (queda una cara sin malla)
 _ERROR_GROSERO = 0.05             # diferencia relativa a partir de la cual la integración exacta se descarta
+_ERROR_SIN_PARTIR = 0.005         # lo mismo si una cara pasa el tope de partir en nudos: ahí erra de 1 a 3 % (B-1204)
 _EPS_VOLUMEN = 1e-8               # error relativo de la integración adaptativa del volumen de una forma libre (B-129)
 _CARAS_FINAS = 300                # caras de la forma hasta las que se integra fino (cada una cuesta de 0,4 a unos 10 ms)
 # Polos de una cara B-spline hasta los que la integración adaptativa es rápida y confiable. Medido en las piezas de
@@ -1957,12 +1958,15 @@ def _medir(forma, funcion):
             return malla
     # B-1550: con más tramos que el tope de partir, la malla de control de 1e-3 y 0,2 rad tarda de 1,4 a 47 s (una
     # solevación con pliegue: 799×21 polos); con 1e-2 y 0,5 rad tarda 0,4 s y sigue dentro de 0,5 % de la exacta.
-    muchos = sum(_tramos_curvos(forma)) > _TOPE_TRAMOS
+    tramos = _tramos_curvos(forma)
+    muchos = sum(tramos) > _TOPE_TRAMOS
+    # shortcut: con `muchos` sigue el 5 %: ahí la malla fina puede tardar minutos.
+    tope = _ERROR_SIN_PARTIR if not muchos and max(tramos, default=0) > _TOPE_TRAMOS_CARA else _ERROR_GROSERO
     control = _por_malla(forma, funcion, _CONTROL_RELATIVO * 10 if muchos else _CONTROL_RELATIVO, True, 0.5 if muchos else 0.2)
     # R3-B03: el desfase de una cara libre (vaciado hacia afuera de una solevación) la integra mal sin avisar (0,4 % del
     # volumen y 0,7 mm de centro, bajo el 5 % de abajo) y partirla en nudos no la toca (tiene 1 tramo): vale la malla fina.
     desfasada = _tiene_cara_desfasada(forma)
-    if control is None or (not desfasada and abs(exacto.Mass() - control.Mass()) <= _ERROR_GROSERO * abs(control.Mass())):
+    if control is None or (not desfasada and abs(exacto.Mass() - control.Mass()) <= tope * abs(control.Mass())):
         return exacto
     caja = caja_envolvente(forma)
     fino = _por_malla(forma, funcion, max(_DEFLEXION_MINIMA, math.dist(*caja) * _DEFLEXION_FINA if caja else 0), False)
@@ -2006,7 +2010,7 @@ def propiedades_volumen(forma):
 
 def volumen_exacto(forma, eps=None):
     """Volumen por integración exacta, sin malla (barato aun con B-spline): para comparar dos formas o descartar las
-    degeneradas. Para informar un volumen, `volumen`. `eps`: integración adaptativa hasta ese error relativo (la de
+    degeneradas. Para informar un volumen, `volumen`: en paredes de spline sin `eps` esta erra hasta 12 % (B-1204). `eps`: integración adaptativa hasta ese error relativo (la de
     por defecto erra un 15 % en un barrido helicoidal de 40 vueltas: B-249)."""
     return _integral(forma, BRepGProp.VolumeProperties_s, eps)
 

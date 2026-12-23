@@ -1255,7 +1255,8 @@ def _derivadas(q, auxiliares, sentido, peso):
     return sentido * peso * d / np.maximum(np.linalg.norm(d, axis=-1, keepdims=True), 1e-12), peso * peso * curva
 
 
-def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrada=False, exacta=False, *, solido=False):
+def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrada=False, exacta=False, *, solido=False,
+                        derivas=None, arrastre=None):
     """Rails de la solevación [SFC-REF-LOFT-DLG]: cualquier cantidad de rieles, que tocan cada perfil y terminan en el
     primero y el último (o más allá). OCC admite uno solo y con perfiles lisos, así que se arman secciones intermedias:
     cada una es la interpolación de los perfiles más un corrimiento que la lleva hasta los rieles, repartido entre ellos
@@ -1269,7 +1270,10 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
 
     Con `exacta` Dirección, Tangente y Suave no pasan por las auxiliares: de ellas sale la derivada con que la interpolación deja
     el perfil (la segunda en Suave), y así se cumplen en el perfil, con el peso como velocidad de salida. También sirve sin rieles,
-    si los perfiles son compatibles (`_exacta_posible`). `solido` agrega las tapas sobre las mismas secciones reconstruidas."""
+    si los perfiles son compatibles (`_exacta_posible`). `solido` agrega las tapas sobre las mismas secciones reconstruidas.
+
+    Agujeros: en `derivas` (lista) queda `f(i, t)`, cuánto corren en promedio los rieles la sección a la fracción `t` del
+    tramo `i`; con ese `f` como `arrastre`, otra solevación (la de un agujero, sin rieles) se mueve junto con esta."""
     from scipy.interpolate import CubicSpline, make_interp_spline
 
     from . import solidos_crear as sc
@@ -1445,6 +1449,15 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
                     salida = max(salida, (1.0 - t) ** 2 * (1.0 + 2.0 * t))
         return salida
 
+    def correr(base, i, f):
+        """Cuánto falta, en cada riel, para que la sección `base` (fracción `f` del tramo `i`) llegue hasta él."""
+        return np.array([sc._punto_en(riel, (en_riel[j, i] + (en_riel[j, i + 1] - en_riel[j, i]) * f) % 1.0 if cerrada
+                                      else en_riel[j, i] + (en_riel[j, i + 1] - en_riel[j, i]) * f)[0]
+                         - (base[donde[j], 0] if donde[j] < k else base[k - 1, -1])
+                         for j, riel in enumerate(rieles)])
+
+    if derivas is not None:
+        derivas.append(lambda i, f: correr(sin_condicion(x_reales[i] + (x_reales[i + 1] - x_reales[i]) * f), i, f).mean(axis=0))
     pasos = _SECCIONES_TRAMO * (3 if con_condicion else 1)
     ts = BRepOffsetAPI_ThruSections(solido, False)
     primera = None
@@ -1460,16 +1473,15 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
             base = sin_condicion(s)
             reparto = 0.0
             if rieles:
-                corrimiento = np.array([sc._punto_en(riel, (en_riel[j, i] + (en_riel[j, i + 1] - en_riel[j, i]) * f) % 1.0 if cerrada
-                                                     else en_riel[j, i] + (en_riel[j, i + 1] - en_riel[j, i]) * f)[0]
-                                        - (base[donde[j], 0] if donde[j] < k else base[k - 1, -1])
-                                        for j, riel in enumerate(rieles)])
+                corrimiento = correr(base, i, f)
                 reparto = np.stack([np.interp(coordenada, gs, corrimiento[orden, c], period=1.0 if anillo else None) for c in range(3)], axis=-1)
             if con_condicion is None:
                 puntos = base + reparto
             else:
                 peso = libre[..., None]
                 puntos = base + peso * (con_condicion(s) - base) + reparto * (1.0 - peso * en_condicion(s))
+            if arrastre is not None:
+                puntos = puntos + arrastre(i, f)
             if k == 1 and anillo:
                 w = sc._alambre([_interpolar(puntos[0, :-1], True)])
             else:
@@ -1494,7 +1506,8 @@ def _exacta_posible(secs, condiciones):
 
 
 def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), linea_central=None, condicion_inicio=None,
-                       condicion_fin=None, condiciones_medias=None, fusionar_tangentes=False, condicion_exacta=False):
+                       condicion_fin=None, condiciones_medias=None, fusionar_tangentes=False, condicion_exacta=False,
+                       avisos=None):
     """Solevado (loft) de superficie entre secciones [SFC-LOFT, SFC-REF-LOFT-DLG].
 
     Cada sección es una curva/alambre o un punto (numpy (3,), gp_Pnt o vértice) — los puntos solo
@@ -1565,7 +1578,8 @@ def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), li
     elif linea_central is not None:
         from . import solidos_crear as sc
         secs = _con_condiciones(secs, condicion_inicio, condicion_fin, condiciones_medias) if condiciones else secs
-        forma = sc.solevar([x[1] for x in secs], linea_central=_alambre_unico(linea_central, "La línea central"), solido=False)
+        forma = sc.solevar([x[1] for x in secs], linea_central=_alambre_unico(linea_central, "La línea central"), solido=False,
+                           avisos=avisos)
     elif condiciones and (cupula := _cupula(secs, condicion_inicio, condicion_fin, False)) is not None:
         forma = cupula
     else:

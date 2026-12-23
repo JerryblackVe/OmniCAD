@@ -158,7 +158,9 @@ def main():
     pulso.start()
     etapa[0] = "previa"
     panel = v.ejecutar_comando(Extruir())
-    panel._elegida(hit_desde_ref(OpExtrusion.referencia_perfil(perfil), panel.ctx.estado))
+    br = estado.bocetos[boceto.id]
+    panel._elegida(hit_desde_ref({"tipo": "perfil", "boceto": boceto.id,
+                                  **OpExtrusion.referencia_perfil(perfil, br)}, panel.ctx.estado))
     t = time.perf_counter()
     panel.set_valor("distancia", f"{a.mm} mm")
     panel.set_valor("operacion", "unir")

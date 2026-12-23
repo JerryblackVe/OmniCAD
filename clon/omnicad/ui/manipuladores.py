@@ -30,7 +30,8 @@ from shiboken6 import isValid
 
 from ..timeline.parametros import ANGULO, ESCALAR, LONGITUD
 from . import colores_boceto, estilo_asas, temas
-from .campo_expresion import autocompletar, nombres_sugeridos
+from .campo_expresion import autocompletar, evaluador, nombres_sugeridos
+from .campo_medida import en_pantalla, en_unidad
 from .iconos import icono
 
 log = logging.getLogger(__name__)
@@ -2359,7 +2360,8 @@ class GestorManipuladores(QObject):
         """Texto del campo (la escala, con dos decimales)."""
         if caja.clave == "escala" and self.comando.CLAVE in CON_ESCALA:
             return f"{self.valor(caja.clave):.2f}"
-        return str(self.panel.valores.get(caja.clave, ""))
+        texto = str(self.panel.valores.get(caja.clave, ""))
+        return en_pantalla(texto) if self.tipo(caja.clave) == LONGITUD else texto
 
     # ------------------------------------------------------------ «⋮» › Medir (P-144)
     def medir_en_caja(self, clave):
@@ -2414,6 +2416,9 @@ class GestorManipuladores(QObject):
 
     def aplicar_caja(self, caja):
         texto = caja.text().strip()
+        if self.tipo(caja.clave) == LONGITUD:       # B-1689: la caja muestra y lee en la unidad del documento
+            guardado = str(self.panel.valores.get(caja.clave, ""))
+            texto = guardado if texto == en_pantalla(guardado) else en_unidad(texto, evaluador(self.ctx))
         try:
             valor = self.ctx.evaluar(texto, self.tipo(caja.clave))
             if caja.clave == "escala" and self.comando.CLAVE in CON_ESCALA and valor <= 0:

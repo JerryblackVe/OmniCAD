@@ -1248,3 +1248,13 @@ def test_p213_tarjeta_adaptable_en_simple_y_experto(v):
         v.prefs["interfaz/tamano_pct"] = fuente
         v.aplicar_tema()
         v.resize(tam)
+
+
+def test_b1183_relieve_y_corte_en_gris_con_su_motivo(v):
+    from PySide6.QtWidgets import QLabel
+    from omnicad.ui.aspectos_ui import EditorMateriales
+    ed = EditorMateriales(asp.BIBLIOTECA["Goma - Gris"])
+    assert not ed.imagenes["relieve"][0].isEnabled() and not ed.imagenes["corte"][0].isEnabled()
+    textos = [w.text() for w in ed.findChildren(QLabel)]
+    assert "No disponible: el relieve aún no se dibuja" in textos and "No disponible: el corte aún no se dibuja" in textos
+    assert ed.g_emi.isEnabled()                              # lo demás sigue andando

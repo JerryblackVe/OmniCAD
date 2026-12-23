@@ -153,12 +153,13 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
 
 ### Cambiado
+- **Aspecto:** el relieve y el corte de imagen se ven en gris porque todavía no se dibujan.
 - **Boceto, medidas:** Enter con la caja de medida vacía usa la medida de donde está el mouse.
 - **Bocetos grandes:** con 400 curvas, arrastrar y mover la vista van bastante más fluidos.
 - **Boceto, tarjetas:** muestran lo principal y el resto en «Más opciones». Mover/copiar tiene flechas en el centro de lo elegido para arrastrarlo sin fijar un punto base.
 - **Boceto, contornos nuevos:** si un contorno nuevo no entra en la pieza, avisa en qué paso elegirlo.
 - **Bobina fina más liviana:** la vista de una Bobina de sección chica (Ø20, 2 mm, 5 vueltas) usa 39 000 triángulos en vez de 93 000, con brillos más lisos; con dos en la escena, Deshacer y Rehacer bajan de 2,9 a 0,6 s (Windows).
-- **Bocetos › desfase de una spline larga:** cambiar la cota del desfase de una spline de 150 puntos tarda 1,9 s (antes 5,6 s) y con 400 puntos 9,4 s (antes 20,9 s) (Linux).
+- **Bocetos › desfase de una spline larga:** cambiar la cota del desfase de una spline de 150 puntos tarda 1,9 s (antes 5,6 s) y con 400 puntos 9,4 s (antes 20,9 s) (Linux). Y si ninguna cota ni restricción usa la copia, ya no traba la app: 150 puntos 2,4 → 0,02 s y 400 puntos 10,6 → 0,06 s (Linux).
 - **Repujado:** el panel muestra lo principal (tipo, perfiles, caras, profundidad y envolver) y deja invertir, cadena tangente, desfases y giro en «Más opciones».
 - **Atajos de teclado:** los comandos que se llaman igual (por ejemplo tres «Simetría») ahora muestran dónde viven, como «Simetría (Boceto › Restricciones)», y se pueden buscar por esa área.
 - **Tarjetas de comandos › accesibilidad:** un lector de pantalla ahora dice el nombre de cada campo (Ancho, Largo, Alto…) y el botón «?» de ayuda se alcanza con la tecla Tab, después de Cancelar.
@@ -192,6 +193,12 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Bocetos:** terminar un boceto en el que renombraste una cota o cambiaste un texto ya no traba la ventana en proyectos pesados.
+- **Volumen:** las solevaciones de muchos tramos o con condición de borde informan el volumen real.
+- **Solevación, agujeros y línea central:** los agujeros de los perfiles se hacen siempre, también con raíl, línea central o punta, y si un perfil tiene distinta cantidad lo avisa (antes salía macizo o la app se cerraba). Una línea central más larga que los perfiles ya no alarga la pieza, y si no llega hasta ellos lo avisa. Un diseño guardado antes abre con la misma pieza y avisa qué agujeros o línea central no se aplicaron.
+- **Documentos en pulgadas:** en las tarjetas, un número sin unidad ya vale en pulgadas, como en el boceto; y la barra de escala de la vista 3D muestra pulgadas o cm si el diseño está en esas unidades.
+- **Abrir un diseño:** se ve con el estilo visual, la luz y la cámara que tenía guardados, y los bocetos de un .f3d entran ocultos y ya no tapan el modelo.
+- **Preferencias, buscador y atajos:** el buscador encuentra los temas por su nombre y marca la opción hallada; en Atajos alcanza con hacer clic en un comando y pulsar la tecla.
 - **Abrir archivos con muchos cuerpos:** armar la malla en pantalla de cuerpos ya calculados tarda menos de la mitad: de 4,8 a 1,8 s en 257 cuerpos (medido en Linux).
 - **Vaciado de solevaciones muy onduladas:** el volumen aparece en segundos y elegir el cuerpo ya no traba la ventana.
 - **Render:** una ruta que empieza con «~» guarda la imagen en tu carpeta personal.
@@ -369,7 +376,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Abrir un STEP grande:** si uno de los procesos que ayudan se queda sin memoria, ya no se vuelve a leer y mallar todo el archivo; la impresora tardaba hasta 53,5 s en ese caso y ahora 30,5 s (Windows). Al abrirlos y al cambiar algo después, la ventana ya no se queda quieta un instante mientras llega el resultado: de 0,2 a 0,02 s en un STEP de 57 MB (medido en Linux). Tampoco mientras manda el archivo a calcular: de 0,2 a menos de 0,01 s (medido en Linux).
 - **Revisar geometría:** tras aceptar un cambio, revisar un cuerpo ya no espera hasta 15 minutos a que termine el cálculo de fondo: a los 2 segundos sigue por su cuenta.
 - **Vaciar una solevación grande:** vaciar la tina de círculo a ranura ya no falla con «el kernel no termina» cuando la PC está ocupada (tarda unos 20 s; el límite de espera sube de 25 a 60 s).
-- **Unir sobre una pieza grande:** Aceptar un Unir apoyado en la pieza de donde nace tarda menos (7,9 → 7,1 s en «paleta lucia», Windows); también con un contorno lleno de agujeros. Y cuando llega el resultado de Aceptar un Extruir › Unir, la ventana ya no se queda trabada: de 3,1 s a menos de 0,3 (medido en Linux).
+- **Unir sobre una pieza grande:** Aceptar un Unir apoyado en la pieza de donde nace tarda menos (7,9 → 7,1 s en «paleta lucia», Windows); también con un contorno lleno de agujeros. Y cuando llega el resultado de Aceptar un Extruir › Unir, la ventana ya no se queda trabada: de 3,1 s a menos de 0,3 (medido en Linux). La ventana ya casi no se traba al Aceptar: 2,0 → 0,4 s en una pieza con mucho texto (Windows).
 - **Mover/copiar:** al combinar giros, cada anillo gira sobre el eje correcto (antes con Y cerca de 90° el anillo X giraba sobre Z).
 - **Guardar:** un diseño con un paso de plugin que no puede leer su archivo (no lo elegiste en esta PC) conserva la foto buena del paso en vez de reemplazarla por el error.
 - **Derivación:** un diseño que trae una derivación a un archivo que no elegiste en esta PC no lo lee (tampoco de la red) hasta que lo elijas; antes lo abría sin avisar.

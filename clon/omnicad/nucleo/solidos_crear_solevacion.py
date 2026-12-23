@@ -5,7 +5,8 @@ from . import geometria as geo
 from . import revision as rv
 import math
 from .solidos_crear_occ import _registrar_tema
-from .solidos_crear_comun import _alambre, _aristas_de, _caras_de, _explorar, _lista, _pnt, _unit, _validar, _xyz
+from .solidos_crear_comun import (_alambre, _aristas_de, _caras_de, _es_cerrado, _explorar, _lista, _pnt, _recortar_alambre,
+                                  _unit, _validar, _xyz)
 from .solidos_crear_repujado import _normal_orientada
 
 if TYPE_CHECKING:
@@ -640,7 +641,7 @@ def _con_condiciones(exteriores, inicio, fin, medias=None, signo_fin=1.0):
 
 def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido=True, reglada=False,
             condicion_inicio=None, condicion_fin=None, fusionar_tangentes=False, condiciones_medias=None,
-            condicion_exacta=False):
+            condicion_exacta=False, avisos=None):
     """Solevado (Loft) de Fusion [SLD-LOFT-SOLID].
 
     `condicion_inicio` / `condicion_fin` (End Conditions de la primera y la última sección): {"tipo": "libre"},
@@ -650,10 +651,11 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
     con el carril y la línea central (H-91, como la superficie); no con cerrada ni reglada. Con `condicion_exacta`
     Dirección, Tangente y Suave de los extremos fijan la derivada de salida (`superficies._exacta_posible`); sin ella
     (recetas viejas) se aproximan con secciones auxiliares. `fusionar_tangentes` (Tangent Edges › Merge) une
-    las caras que quedan tangentes entre sí.
+    las caras que quedan tangentes entre sí. Con `avisos` (lista: solo recetas viejas), en vez de fallar o cambiar el
+    cuerpo de antes, no hace los agujeros que no se hacían, usa entera la línea central y anota el aviso.
 
-    secciones: caras (se respetan los agujeros si todas tienen la misma cantidad), alambres/aristas, o un
-    punto/vértice como primera o última sección. `cerrada` une la última sección con la primera. Con
+    secciones: caras (los agujeros se hacen siempre, también con guías y punta; todos los perfiles necesitan la misma
+    cantidad), alambres/aristas, o un punto/vértice como primera o última sección. `cerrada` une la última sección con la primera. Con
     `linea_central` se usa MakePipeShell con todas las secciones. Con `carriles` (cualquier cantidad, como Fusion) se comparte
     la construcción de secciones intermedias de la solevación de superficie, conservando las esquinas;
     el sólido se cierra con tapas sobre esas mismas secciones. Los contornos y carriles curvos se aproximan
@@ -672,6 +674,13 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
     if carriles and linea_central is not None:
         raise geo.ErrorGeometria("⚠ Carriles o línea central, no los dos.")
     exteriores = [(s[0], s[1]) for s in secs]
+    cantidades = {len(s[2]) for s in secs if s[0] == "alambre"}
+    huecos = solido and any(cantidades)
+    if huecos and avisos is not None and (carriles or linea_central is not None or len(cantidades) > 1):
+        avisos.append("Los agujeros de los perfiles no se hicieron: el paso es de una versión anterior.")
+        huecos = False              # antes solo se hacían sin guías y con la misma cantidad en todos
+    if huecos and len(cantidades) > 1:
+        raise geo.ErrorGeometria("Solevado: distinta cantidad de agujeros.")
     if not (carriles or linea_central is not None or cerrada):
         _exigir_ida(exteriores)
     condiciones = any(c and c.get("tipo", "libre") != "libre"
@@ -685,29 +694,26 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
     from . import superficies as sfc       # H-91: la superficie ya combina las condiciones con rieles y línea central
     exacta = (condicion_exacta and condiciones and not condiciones_medias and linea_central is None
               and sfc._exacta_posible(exteriores, (condicion_inicio, condicion_fin)))
+    derivas = []
     if carriles:
         forma = sfc._solevar_con_rieles(exteriores, [_alambre(c) for c in carriles], condicion_inicio, condicion_fin,
-                                        condiciones_medias, bool(cerrada), exacta, solido=solido)
+                                        condiciones_medias, bool(cerrada), exacta, solido=solido, derivas=derivas)
     elif linea_central is not None:
         if any(c and c.get("tipo") == "punto_tangente" for c in (condicion_inicio, condicion_fin)):
             raise geo.ErrorGeometria("Punto tangente: sin línea central.")  # las secciones de la cúpula se cruzarían
         if condiciones:
             exteriores = sfc._con_condiciones(exteriores, condicion_inicio, condicion_fin, condiciones_medias)
         espina = _alambre(linea_central)
-        ps = BRepOffsetAPI_MakePipeShell(espina)
-        ps.SetMode(False)
-        for _t, f in exteriores:
-            ps.Add(f, False, False)
         try:
-            ps.Build()
-            hecho = ps.IsDone()
-        except Exception:  # noqa: BLE001 — OCC lanza Standard_ConstructionError en los casos que no resuelve
-            hecho = False
-        if not hecho:
-            raise geo.ErrorGeometria("⚠ No se pudo solevar con esa línea central.")
-        if solido:
-            ps.MakeSolid()
-        forma = ps.Shape()
+            recortada = _linea_hasta_los_perfiles(espina, [(s[0], s[1]) for s in secs])
+        except geo.ErrorGeometria:
+            if avisos is None:
+                raise
+            avisos.append("La línea central no llega a los perfiles (paso de una versión anterior): se usó como antes.")
+        else:
+            if avisos is None:      # una receta vieja la usa entera
+                espina = recortada
+        forma = _por_linea_central(espina, exteriores, solido)
     else:
         forma = (sfc._solevar_coaxial(exteriores, condicion_inicio, condicion_fin, condiciones_medias, solido)
                  if condicion_exacta and not (cerrada or reglada) and not any(s[2] for s in secs if s[0] == "alambre")
@@ -728,15 +734,14 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
                 forma = _loft(exteriores, solido, reglada, cerrada,
                               _tolerancia_volumen=0.001 if condiciones and len(secs) == 2 else None,
                               _revisar_anterior=condiciones)
-        huecos = [s[2] for s in secs if s[0] == "alambre"]
-        if solido and huecos and all(huecos) and len({len(h) for h in huecos}) == 1:
-            for k in range(len(huecos[0])):
-                cadena = [("alambre", huecos[0][k])]
-                for siguiente in huecos[1:]:   # empareja cada agujero con el más cercano de la sección siguiente
-                    c = _centro_alambre(cadena[-1][1])
-                    cercano = min(siguiente, key=lambda w, c=c: np.linalg.norm(_centro_alambre(w) - c))
-                    cadena.append(("alambre", cercano))
-                forma = geo.booleano(forma, _loft(cadena, True, reglada, cerrada), "cortar")
+    for cadena in _cadenas_de_huecos(secs) if huecos else ():
+        if carriles:        # los rieles tocan el exterior: el agujero acompaña su corrimiento
+            hueco = sfc._solevar_con_rieles(cadena, [], cerrada=bool(cerrada), solido=True, arrastre=derivas[0])
+        elif linea_central is not None:
+            hueco = _por_linea_central(espina, cadena, True)
+        else:
+            hueco = _loft(cadena, True, reglada, cerrada)
+        forma = geo.booleano(forma, hueco, "cortar")
     forma = _canonizar(forma)
     if fusionar_tangentes:
         forma = geo.unificar_caras(forma)
@@ -750,6 +755,74 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
     if condiciones and solido and not guiada and rv._autointersecciones_seguras(forma, 0, 10)[0]:
         raise geo.ErrorGeometria("Solevado: el sólido se autointersecta.")
     return forma
+
+
+def _linea_hasta_los_perfiles(espina, perfiles):
+    """B-1954: la línea central guía, no alarga: se usa el tramo entre los perfiles, como Fusion. Cada perfil la cruza con
+    su plano; un punto, o un perfil sin plano, se proyecta sobre ella."""
+    from .desfase_aristas import plano_de_aristas
+    from .superficies import _muestras
+    if _es_cerrado(espina):
+        return espina
+    puntos = _muestras(espina, 1441)
+    pasos = np.arange(len(puntos))
+    hallados = []
+    for tipo, f in perfiles:
+        centro = _xyz(BRep_Tool.Pnt_s(f)) if tipo == "vertice" else _centro_alambre(f)
+        try:
+            plano = None if tipo == "vertice" else plano_de_aristas(geo._aristas_unicas(f))
+        except geo.ErrorGeometria:
+            plano = None                               # perfil alabeado o recto
+        if plano is None:
+            i = int(np.argmin(np.linalg.norm(puntos - centro, axis=1)))
+            corta = i in (0, len(puntos) - 1) and float((centro - puntos[i]) @ _unit(
+                puntos[i] - puntos[1 if i == 0 else -2], "tangente de la línea central")) > 0.01
+            cruces = [] if corta else [i]
+        else:
+            d = (puntos - plano.origen) @ plano.normal
+            cruces = list(pasos[np.abs(d) <= 0.01])
+            cruces += [i + d[i] / (d[i] - d[i + 1]) for i in np.nonzero(d[:-1] * d[1:] < 0)[0]]
+        if not cruces:
+            raise geo.ErrorGeometria("La línea central no llega a los perfiles.")
+        lugares = np.column_stack([np.interp(cruces, pasos, puntos[:, c]) for c in range(3)])
+        hallados.append(cruces[int(np.argmin(np.linalg.norm(lugares - centro, axis=1)))] / (len(puntos) - 1))
+    desde, hasta = min(hallados), max(hallados)
+    if hasta - desde <= 1e-6:                          # codo corto: el plano solo lo cruza en la otra rama
+        raise geo.ErrorGeometria("La línea central no llega a los perfiles.")
+    return _recortar_alambre(espina, hasta, desde if desde > 1e-9 else 0.0)
+
+
+def _por_linea_central(espina, perfiles, solido):
+    ps = BRepOffsetAPI_MakePipeShell(espina)
+    ps.SetMode(False)
+    for _t, f in perfiles:
+        ps.Add(f, False, False)
+    try:
+        ps.Build()
+        hecho = ps.IsDone()
+    except Exception:  # noqa: BLE001 — OCC lanza Standard_ConstructionError en los casos que no resuelve
+        hecho = False
+    if not hecho:
+        raise geo.ErrorGeometria("⚠ No se pudo solevar con esa línea central.")
+    if solido:
+        ps.MakeSolid()
+    return ps.Shape()
+
+
+def _cadenas_de_huecos(secs):
+    """Una cadena de secciones por agujero. Cada agujero va con su par, sin repetir (el reparto de menor recorrido, medido
+    desde el centro de su perfil); un punto de extremo cierra todas las cadenas."""
+    from scipy.optimize import linear_sum_assignment
+    perfiles = [s for s in secs if s[0] == "alambre"]
+    cadenas = [[("alambre", h)] for h in perfiles[0][2]]
+    for anterior, siguiente in zip(perfiles, perfiles[1:], strict=False):
+        desde = [_centro_alambre(c[-1][1]) - _centro_alambre(anterior[1]) for c in cadenas]
+        hasta = [_centro_alambre(h) - _centro_alambre(siguiente[1]) for h in siguiente[2]]
+        for i, j in zip(*linear_sum_assignment([[np.linalg.norm(a - b) for b in hasta] for a in desde]), strict=True):
+            cadenas[i].append(("alambre", siguiente[2][j]))
+    antes = [secs[0]] if secs[0][0] == "vertice" else []
+    despues = [secs[-1]] if secs[-1][0] == "vertice" else []
+    return [antes + c + despues for c in cadenas]
 
 
 def _exigir_puntos_utiles(secs):

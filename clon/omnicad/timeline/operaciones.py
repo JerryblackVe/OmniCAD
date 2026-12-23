@@ -722,6 +722,10 @@ def _migrador(*claves):
     return staticmethod(migrar)
 
 
+# Versiones que no se conservan al editar ni al crear por `run_operation`: el paso pasa a las reglas de hoy (B-1464, SOLIDO-23)
+VERSIONES_QUE_SE_RENUEVAN = ("version_tope", "version_solevacion")
+
+
 def _version_de(p, clave):
     """La versión de cálculo guardada en `clave` (1 o 2). Otro valor (texto, lista, None, 3…) es un error que
     nombra el campo."""
