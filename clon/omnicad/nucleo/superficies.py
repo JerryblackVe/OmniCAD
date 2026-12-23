@@ -1222,20 +1222,24 @@ def _con_condiciones(secs, inicio, fin, medias):
     return salida
 
 
+def _tangente_de(e, al_final):
+    """Tangente unitaria de la arista `e` en su punta de salida o de llegada, según su sentido. De la arista misma: con
+    `_punto_en` a ±1e-5 una spline caía antes de la unión por los dos lados."""
+    curva, al_reves = BRepAdaptor_Curve(e), e.Orientation() == TopAbs_REVERSED
+    p, v = gp_Pnt(), gp_Vec()
+    curva.D1(curva.LastParameter() if al_final != al_reves else curva.FirstParameter(), p, v)
+    return _unitario(_np(v) * (-1.0 if al_reves else 1.0), "El perfil")
+
+
 def _esquinas(alambre, n):
     """Índices de las `n` muestras de `alambre` donde la tangente salta más de 5° entre dos aristas."""
     from . import solidos_crear as sc
     aristas = sc._aristas_de(alambre)
     largos = np.array([sc._longitud(e) for e in aristas])
     salida = [0] if BRep_Tool.IsClosed_s(alambre) and len(aristas) > 1 else []
-    def tangente(e, al_final):     # de la arista misma: con `_punto_en` a ±1e-5 una spline caía antes de la unión por los dos lados
-        curva, al_reves = BRepAdaptor_Curve(e), e.Orientation() == TopAbs_REVERSED
-        p, v = gp_Pnt(), gp_Vec()
-        curva.D1(curva.LastParameter() if al_final != al_reves else curva.FirstParameter(), p, v)
-        return _unitario(_np(v) * (-1.0 if al_reves else 1.0), "El perfil")
 
     for i, f in enumerate(np.cumsum(largos)[:-1] / largos.sum()):
-        if float(tangente(aristas[i], True) @ tangente(aristas[i + 1], False)) < math.cos(math.radians(5.0)):
+        if float(_tangente_de(aristas[i], True) @ _tangente_de(aristas[i + 1], False)) < math.cos(math.radians(5.0)):
             salida.append(int(round(f * (n - 1))))
     return salida
 

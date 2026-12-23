@@ -683,12 +683,20 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
         raise geo.ErrorGeometria("Solevado: distinta cantidad de agujeros.")
     if not (carriles or linea_central is not None or cerrada):
         _exigir_ida(exteriores)
+    # una receta vieja conserva sus caras (hay pasos que las usan); con rieles, unir correría la pared
+    fundir = fusionar_tangentes and avisos is None and not carriles
+    if fundir:
+        exteriores = _fundir_tangentes(exteriores)
     condiciones = any(c and c.get("tipo", "libre") != "libre"
                       for c in (condicion_inicio, condicion_fin, *(condiciones_medias or {}).values()))
     if condiciones and cerrada:
         raise geo.ErrorGeometria("Cerrada: sin condición de borde.")      # no tiene perfiles extremos
     if condiciones and reglada:
         raise geo.ErrorGeometria("Tramos rectos: sin condición de borde.")  # un tramo recto no sale con otra dirección
+    if reglada and (carriles or linea_central is not None):    # B-1958: la guía ya curva la pared
+        if avisos is None:
+            raise geo.ErrorGeometria("Tramos rectos: sin rieles ni línea central.")
+        avisos.append("Tramos rectos no se aplica con rieles ni línea central (paso de una versión anterior).")
     if cerrada and linea_central is not None:
         raise geo.ErrorGeometria("⚠ Cerrado no va con línea central.")
     from . import superficies as sfc       # H-91: la superficie ya combina las condiciones con rieles y línea central
@@ -740,6 +748,8 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
     if periodica:
         forma = sfc._solevar_con_rieles(exteriores, [], cerrada=True, solido=solido)
     for cadena in _cadenas_de_huecos(secs) if huecos else ():
+        if fundir:
+            cadena = _fundir_tangentes(cadena)
         if carriles:        # los rieles tocan el exterior: el agujero acompaña su corrimiento
             hueco = sfc._solevar_con_rieles(cadena, [], cerrada=bool(cerrada), solido=True, arrastre=derivas[0])
         elif linea_central is not None:
@@ -766,6 +776,73 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
     if condiciones and solido and not guiada and rv._autointersecciones_seguras(forma, 0, 10)[0]:
         raise geo.ErrorGeometria("Solevado: el sólido se autointersecta.")
     return forma
+
+
+def _fundir_tangentes(perfiles):
+    """B-1959 (Fusion › Aristas tangentes › Fusionar): cada tramo de aristas tangentes pasa a ser una sola arista, la
+    misma curva (a 1e-5 mm), y sale una cara por tramo y no una por arista; una esquina en cualquiera corta el tramo en
+    todos. Solo con la misma cantidad de aristas (con distinta las reparte OCC) y perfiles proporcionales: si no, los
+    puntos se emparejan por el largo de todo el contorno y la pared se corre."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeWire
+    from OCP.BRepFill import BRepFill_CompatibleWires
+    from OCP.collections import Sequence_TopoDS_Shape
+    from OCP.Geom import Geom_TrimmedCurve
+    from OCP.GeomAbs import GeomAbs_C1
+    from OCP.GeomConvert import GeomConvert, GeomConvert_ApproxCurve, GeomConvert_CompCurveToBSplineCurve
+    from OCP.TopAbs import TopAbs_REVERSED
+
+    from .solidos_crear import _longitud
+    from .superficies import _tangente_de
+    alambres = [f for t, f in perfiles if t == "alambre"]
+    cantidades = {len(_aristas_de(w)) for w in alambres}
+    if len(alambres) < 2 or len(cantidades) != 1 or min(cantidades) < 2 or not all(_es_cerrado(w) for w in alambres):
+        return perfiles
+    secuencia = Sequence_TopoDS_Shape()
+    for w in alambres:
+        secuencia.Append(w)
+    alineados = BRepFill_CompatibleWires(secuencia)     # mismo arranque y sentido en todos
+    alineados.Perform()
+    if not alineados.IsDone():
+        return perfiles
+    aristas = [_aristas_de(alineados.Shape().Value(i + 1)) for i in range(len(alambres))]
+    n = min(cantidades)
+    if any(len(a) != n for a in aristas):
+        return perfiles
+    esquinas = [i for i in range(n) if any(
+        float(_tangente_de(a[i - 1], True) @ _tangente_de(a[i], False)) < math.cos(math.radians(0.1)) for a in aristas)]
+    medidas = np.array([[_longitud(e) for e in a] for a in aristas])
+    if len(esquinas) == n or np.ptp(medidas / medidas.sum(axis=1, keepdims=True), axis=0).max() > 1e-4:
+        return perfiles
+    inicios = esquinas or [0]
+    largos = [(inicios[(k + 1) % len(inicios)] - i) % n or n for k, i in enumerate(inicios)]
+
+    def unida(lista):
+        junta = None
+        for e in lista:
+            desde, hasta = BRep_Tool.Range_s(e)
+            curva = GeomConvert.CurveToBSplineCurve_s(Geom_TrimmedCurve(BRep_Tool.Curve_s(e, 0.0, 1.0), desde, hasta))
+            if e.Orientation() == TopAbs_REVERSED:
+                curva.Reverse()
+            if junta is None:
+                junta = GeomConvert_CompCurveToBSplineCurve(curva)
+            elif not junta.Add(curva, 1e-4, True):
+                raise geo.ErrorGeometria("No se pudo fusionar. Probá Mantener.")
+        curva = junta.BSplineCurve()
+        if len(lista) > 1:      # la junta exacta es racional con nudos C0 y el Vaciado la rechaza: se ajusta una suave
+            ajuste = GeomConvert_ApproxCurve(curva, 1e-6, GeomAbs_C1, 200, 5)
+            if not (ajuste.HasResult() and ajuste.MaxError() <= 1e-5):
+                raise geo.ErrorGeometria("No se pudo fusionar. Probá Mantener.")
+            curva = ajuste.Curve()
+        return BRepBuilderAPI_MakeEdge(curva).Edge()
+
+    nuevos = []
+    for a in aristas:
+        hacer = BRepBuilderAPI_MakeWire()
+        for i, largo in zip(inicios, largos, strict=True):
+            hacer.Add(unida([a[(i + j) % n] for j in range(largo)]))
+        nuevos.append(hacer.Wire())
+    siguiente = iter(nuevos)
+    return [(t, next(siguiente) if t == "alambre" else f) for t, f in perfiles]
 
 
 def _linea_hasta_los_perfiles(espina, perfiles):
