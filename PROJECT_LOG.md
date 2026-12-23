@@ -1,4 +1,14 @@
 ## Registro
+- **2026-12-23 · TANDA-22.** ORG-21, REF-2, SOLIDO-31/32, SUP-1, MODIFICAR-9 y Boceto en `item/TANDA-22`. Choques: `superficies.py` (argumentos `con_esquinas` y `vieja`) y dos tests de solevación; se conservan las dos partes.
+- **2026-12-23 · ORG-21.** Bajo `turno.py` en Linux, 3 hilos de OpenCascade por corrida y un lugar cada 3 hilos. `test_turno.py`.
+- **2026-12-23 · REF-2 (B-2022, Parcial).** Orden entre iguales, vecina y medidas rígidas en el «entorno»; calladas con giro+reorden 478 → 0. `test_ref2_referencias.py`.
+- **2026-12-23 · SOLIDO-31 (B-2015, B-2016).** Receta vieja con la forma de antes; mezcla entre rieles sin quiebre. `test_solido31_rieles_viejos.py`, `test_solido31_rieles.py`.
+- **2026-12-23 · SOLIDO-32 (B-2034).** Peso alto coaxial sin retroceso; version_solevacion 3. `test_solido32_solevacion_peso_alto.py`.
+- **2026-12-23 · SUP-1 (B-1697).** La reglada cruzada se rechaza también en máquinas lentas; sin conteo, avisa. `test_b1697_reglada_sin_conteo.py`.
+- **2026-12-23 · MODIFICAR-9 (B-1197, falta Windows).** Enganche «punto_cara» y modo «centro_hueco» en Mover/copiar. `test_b1197_punto_a_punto.py`.
+- **2026-12-23 · Boceto (B-2005, B-2024, B-2028, B-2010).** Manija igual en espejada y copias; número a medias no cancela; tarjeta de vectores se va con el boceto. `test_b2005_manija_espejada.py`.
+- **2026-12-23 · Boceto (B-2003, B-1979, B-2025).** Cota que cita su referencia; en 3D gira solo la línea nueva; cota de ángulo junto a la línea. `test_boceto_rep_calculo.py`.
+- **2026-12-23 · Boceto (B-2019, B-2020, P-588, P-589 Parcial).** «Muy chica»; tarjeta de texto en ventana chica; gris en 3D; botón «Limpiar geometría». `test_boceto_cola_22b.py`.
 - **2026-12-23 · TANDA-21, cierre.** Suite 1395 archivos, 19849 tests: 19547 pasan, 301 saltados, 1 rojo (el de REF-1B). Con REF-1B: 106 archivos, 2112 pasan, 6 saltados, 0 rojos. 215 diseños guardados: mismos cuerpos.
 - **2026-12-23 · REF-1B.** REF-1 aceptaba otro tipo de cara o arista por vecindad (rompía solidos_crear); ahora manda el tipo de la firma. `test_ref1_referencias.py`.
 - **2026-12-23 · Boceto (B-2000, 2001, 2004, 2021).** Elegir en un submenú cierra todo el menú; la paleta no tapa la tarjeta; «perfiles CAD» nunca queda prendido sin casilla. `test_boceto_rep_pantalla.py` (`b2000_`, `b2001_`, `b2004_`).
