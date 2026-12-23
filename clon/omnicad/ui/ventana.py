@@ -3336,6 +3336,12 @@ class VentanaPrincipal(QMainWindow):
                    bodies=None if clave == "__raiz__" else [clave])
         elif accion == "buscar_ventana":
             self.buscar_en_ventana(list(estado.cuerpos) if clave == "__raiz__" else [clave])
+        elif accion == "exportar_malla" and clave in estado.componentes:      # B-946: solo lo suyo, con subcomponentes
+            suyos = {c for c, cu in estado.cuerpos.items() if cu.componente in familia(estado, clave)}
+            if suyos:
+                self.exportar_malla(elegidos=suyos)
+            else:
+                self.mensaje("Ese componente no tiene cuerpos para guardar.")
         elif accion in ("exportar_malla", "exportar"):
             from .acciones_navegador import elementos
             self._seleccion_desde_navegador([] if clave == "__raiz__" else elementos(self, clave))
@@ -4696,15 +4702,16 @@ class VentanaPrincipal(QMainWindow):
         if self._salir_de_boceto():         # P-255: en su pestaña; el que estaba abierto queda en la suya
             self.abrir_en_pestana(doc)
 
-    def exportar_malla(self):
+    def exportar_malla(self, *, elegidos=None):
         from .guardar_malla import DialogoGuardarMalla
         cuerpos = list(self.doc.estado_final.cuerpos.values())
         if not cuerpos:
             QMessageBox.information(self, NOMBRE_APP, "No hay cuerpos para exportar.")
             return
-        elegidos = {h["ref"].get("cuerpo") for h in self.seleccion}
+        if elegidos is None:
+            elegidos = {h["ref"].get("cuerpo") for h in self.seleccion} - {None}
         nombres = {c.id: self.doc.propiedades.get(c.id, {}).get("nombre", c.nombre) for c in cuerpos}
-        caja = DialogoGuardarMalla(cuerpos, elegidos - {None}, nombres, self)
+        caja = DialogoGuardarMalla(cuerpos, elegidos, nombres, self)
         if not caja.exec():
             return
         opciones = caja.opciones()
