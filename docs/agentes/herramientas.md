@@ -2742,7 +2742,7 @@ Mueve, gira, escala y/o espeja curvas de un boceto (un paso de deshacer): lo imp
 
 ### `clean_sketch`
 
-Limpia geometría importada (SVG, DXF, imagen vectorizada): borra curvas repetidas, une extremos sueltos a menos de tolerance mm (cierra huecos para que los contornos formen perfiles) y junta líneas seguidas alineadas en una sola. No toca nada que tenga restricciones o cotas.
+Limpia geometría importada (SVG, DXF, imagen vectorizada): borra curvas repetidas, une extremos sueltos a menos de tolerance mm (cierra huecos para que los contornos formen perfiles) y junta líneas seguidas alineadas en una sola. No toca nada que tenga restricciones o cotas, y las líneas de construcción y centrales solo se limpian entre las de su mismo tipo.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
