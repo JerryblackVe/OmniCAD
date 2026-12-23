@@ -189,10 +189,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
-- **Vaciado:** en superficies onduladas ya no se queda calculando sin fin; si la pared no entra, lo dice.
-- **Vaciado:** en piezas con aristas redondeadas ya podés ahuecar la tapa sin apagar «Cadena tangente»; avisa que no la aplicó.
 - **Computadoras de muchos núcleos:** OmniCAD ya no reparte sus cuentas cortas entre todos los núcleos, que se quedaban esperándose: una de esas cuentas pasa de 3,1 a 0,2 ms (Windows) y el programa reserva menos memoria.
-- **Archivos STEP grandes:** al abrirlos y al cambiar algo después, la ventana ya no se queda quieta un instante mientras llega el resultado: de 0,2 a 0,02 s en un STEP de 57 MB (medido en Linux).
 - **Íconos:** algunos ya no salen más chicos de golpe.
 - **Boceto, valores escritos:** un valor rechazado se marca en rojo, el ángulo escrito queda como cota, la ranura conserva su largo total y Esc corta los arrastres.
 - **Boceto, paleta y tarjetas:** se leen enteras con letra grande, dicen qué choca en un renglón, tienen ayuda «?», palabras simples y Aceptar a la derecha; «Qué choca» está en el menú de restricciones.
@@ -360,7 +357,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins con asa propia:** el asa de un plugin vuelve a arrastrarse con el mouse y a mover el objeto.
 - **Bocetos:** el punto del origen ya no se pone violeta al tocarlo con el mouse: se ve siempre igual.
 - **Vaciado de una solevación círculo → ranura (tina):** pasa de unos 14 s a menos de 3 s (Windows), con 0,5, 1 y 2 mm.
-- **Abrir un STEP grande:** si uno de los procesos que ayudan se queda sin memoria, ya no se vuelve a leer y mallar todo el archivo; la impresora tardaba hasta 53,5 s en ese caso y ahora 30,5 s (Windows).
+- **Abrir un STEP grande:** si uno de los procesos que ayudan se queda sin memoria, ya no se vuelve a leer y mallar todo el archivo; la impresora tardaba hasta 53,5 s en ese caso y ahora 30,5 s (Windows). Al abrirlos y al cambiar algo después, la ventana ya no se queda quieta un instante mientras llega el resultado: de 0,2 a 0,02 s en un STEP de 57 MB (medido en Linux).
 - **Revisar geometría:** tras aceptar un cambio, revisar un cuerpo ya no espera hasta 15 minutos a que termine el cálculo de fondo: a los 2 segundos sigue por su cuenta.
 - **Vaciar una solevación grande:** vaciar la tina de círculo a ranura ya no falla con «el kernel no termina» cuando la PC está ocupada (tarda unos 20 s; el límite de espera sube de 25 a 60 s).
 - **Unir sobre una pieza grande:** Aceptar un Unir apoyado en la pieza de donde nace tarda menos (7,9 → 7,1 s en «paleta lucia», Windows); también con un contorno lleno de agujeros.
@@ -400,7 +397,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins:** en los campos con decimales el punto y la coma valen igual: en español, «2.5» ya no queda como 25.
 - **Plugins nativos:** exportar a 3MF un resultado con muchísimos grupos ya no congela la ventana, y la CLI mantiene su salida JSON válida al rechazar un BREP dañado.
 - **Solevación pesada:** crear la solevación de círculo a ranura (desde un agente, aplicando una receta o con el botón Aceptar) ya no deja la ventana sin responder: se calcula aparte y la malla no se rehace al aceptar.
-- **Vaciado:** ya podés abrir una cara lateral curva al vaciar hacia adentro una solevación de círculo a rectángulo. En una solevación de secciones desfasadas, un espesor que el motor no puede calcular ya no deja la app esperando 15 minutos: avisa en 1 renglón «No se pudo vaciar» a los pocos segundos, también cuando se quita una cara.
+- **Vaciado:** ya podés abrir una cara lateral curva al vaciar hacia adentro una solevación de círculo a rectángulo. En una solevación de secciones desfasadas, un espesor que el motor no puede calcular ya no deja la app esperando 15 minutos: avisa en 1 renglón «No se pudo vaciar» a los pocos segundos, también cuando se quita una cara. En superficies onduladas ya no se queda calculando sin fin; si la pared no entra, lo dice. En piezas con aristas redondeadas ya podés ahuecar la tapa sin apagar «Cadena tangente»; avisa que no la aplicó.
 - **Engrosar:** si no se puede comprobar el resultado, Aceptar deja el documento como estaba y muestra el error en el panel.
 - **Solevación:** con «Selección de cadena» el carril y las curvas de boceto suman todos sus tramos tangentes, la solevación cerrada acepta un carril en lazo (un toro) y la vista previa ya no deja elegir sus propias aristas como carril.
 - **Solevación:** los perfiles circulares coaxiales conservan el ángulo al cambiar el peso de despegue, y Superficie rechaza las láminas cuando detecta paredes que se cruzan. Con «Dirección» o un peso en perfiles con esquinas (cuadrado, rectángulo, triángulo) el sólido y la superficie salen iguales que en Fusion (mismo volumen y área), y en el perfil final la pared llega desde adentro como en Fusion.
