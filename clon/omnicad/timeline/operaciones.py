@@ -861,7 +861,8 @@ class Operacion:
                 raise ErrorOperacion(aviso)
         antes = dict(dict.items(estado.cuerpos)) if es_tipo_plugin(self.TIPO) else None   # `dict.items`: no cuenta como leer todos
         try:
-            self.ejecutar(estado, ctx)
+            with refs.anotar_dudas(ctx.avisos):
+                self.ejecutar(estado, ctx)
             if antes is not None:
                 self._exigir_cuerpos_del_plugin(estado, antes)
         except (ParametroMalFormado, ent.ReferenciaMalFormada) as e:

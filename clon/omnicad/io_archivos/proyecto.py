@@ -37,6 +37,7 @@ from pathlib import Path
 from .. import NOMBRE_APP, VERSION, carpeta_datos, sdk
 from ..nucleo import geometria as geo
 from ..nucleo import intercambio
+from ..nucleo import referencias as refs
 from ..reintentos import reintentar
 from ..timeline.documento import Documento, ErrorDocumento
 from ..timeline.operaciones import ErrorOperacion
@@ -494,7 +495,8 @@ def abrir(ruta, esperar=None, aparte=False, trabajador=False):
     if trabajador and calculo is None:
         aislado.precalentar(archivo=str(ruta.resolve()))
     try:
-        doc = Documento.desde_dict(receta, cache, _calculo=calculo)
+        with refs.sin_dudas():
+            doc = Documento.desde_dict(receta, cache, _calculo=calculo)
     except ErrorOperacion as e:
         if "Tipo de operación desconocido" in str(e):
             raise ErrorProyecto(f"El proyecto tiene una operación que esta OmniCAD ({VERSION}) no conoce "

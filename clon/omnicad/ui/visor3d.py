@@ -2052,7 +2052,7 @@ class Visor3D(QOpenGLWidget):
         clave = ("mapa", id(forma), refs.tipo_topologico(sub))
         if clave not in self._pick:
             self._pick[clave] = None if es_malla(forma) else refs.mapa_de_subformas(forma, clave[2])
-        return refs.referencia(cid, sub, caja=self._caja(cid), mapa=self._pick[clave])
+        return refs.referencia(cid, sub, None if self._pick[clave] is None else forma, self._caja(cid), self._pick[clave])
 
     def _caja(self, cid):
         forma = self._formas[cid]
