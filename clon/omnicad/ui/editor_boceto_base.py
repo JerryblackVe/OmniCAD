@@ -293,6 +293,23 @@ class LienzoBaseMixin:
             return evaluar_expresion(expr, tipo, self.valores_parametros(), estricto, unidad)
         return self._evaluar_doc(expr, tipo, True) if estricto else self._evaluar_doc(expr, tipo)
 
+    _rechazadas = (None, frozenset())     # B-1663: (generación, cotas que cita el último rechazo)
+
+    def marcar_rechazadas(self, motivo):
+        """B-1663: en rojo las cotas que nombra el motivo (o, si nombra otra cosa, las que la usan), hasta que el
+        boceto cambie."""
+        citados = set(re.findall(r"'([^']+)'", motivo))
+        ids = ({i for i, k in self.b.cotas.items() if k.nombre in citados}
+               or {i for i, k in self.b.cotas.items() if nombres_usados(k.expresion) & citados})
+        self._rechazadas = (self._generacion, frozenset(ids))
+        self.update()
+
+    def cotas_en_rojo(self):
+        """Las cotas en conflicto y las que el documento rechazó."""
+        rojas = set(self.conflictos_sin_esperar()) if self.resultado is not None and not self.resultado.ok else set()
+        generacion, rechazadas = self._rechazadas
+        return rojas | rechazadas if generacion == self._generacion else rojas
+
     def valores_cotas(self):
         return {c.id: self.evaluar(c.expresion, _tipo_valor(c.tipo)) for c in self.b.cotas.values()}
 

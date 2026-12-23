@@ -4233,6 +4233,7 @@ class VentanaPrincipal(QMainWindow):
     def _avisar_rechazo(self, motivo):
         """H1: por qué no se guardó el boceto, en un renglón; entero en «Más información»."""
         self.modo_boceto.rechazo = motivo
+        self.modo_boceto.lienzo.marcar_rechazadas(motivo)      # B-1663: en rojo la cota que cita
         corto = motivo if len(motivo) <= 60 else motivo[:59].rstrip() + "…"
         self.aviso_flotante(corto, "error", f"{motivo}\n\nEl boceto sigue abierto, con todo como estaba.")
 

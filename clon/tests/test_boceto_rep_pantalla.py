@@ -1467,3 +1467,44 @@ def test_b1662_la_caja_de_cota_rechaza_la_cita_circular(ventana, texto):
     assert lz.entrada is None and lz.b.cotas[d1].expresion == "50"
     base._editar(lz, d2, "d1/4")                              # citar a otra cota sigue andando
     assert lz.b.cotas[d2].expresion == "d1/4" and ventana.modo_boceto.terminar() is True
+
+
+# ------------------------------------------------------------ B-1663: el rechazo marca en rojo la cota que cita
+def _pixeles_rojos(lz, cid):
+    """Píxeles del color de conflicto en la caja del texto de la cota, tal como se ve."""
+    from omnicad.ui.editor_boceto_comun import color_lienzo
+    imagen, rojo = lz.grab().toImage(), color_lienzo("conflicto")
+    zona, n = lz._zonas_cotas[cid].toRect(), 0
+    for x in range(zona.left(), zona.right() + 1):
+        for y in range(zona.top(), zona.bottom() + 1):
+            c = imagen.pixelColor(x, y)
+            n += abs(c.red() - rojo.red()) + abs(c.green() - rojo.green()) + abs(c.blue() - rojo.blue()) < 60
+    return n
+
+
+@pytest.mark.parametrize("de_d1, de_d2, culpables", [
+    ("d2", "d1/2", None),           # ciclo: el motivo nombra una de las dos cotas
+    ("40", "nada/2", "d2"),         # el motivo nombra algo que no es una cota: se marca la que lo usa
+])
+def test_b1663_el_rechazo_al_terminar_marca_la_cota_que_cita(ventana, de_d1, de_d2, culpables):
+    lz, *_, d1, d2 = base._empezar(ventana)
+
+    def romper():
+        lz.b.cotas[d1].expresion, lz.b.cotas[d2].expresion = de_d1, de_d2
+    lz.aplicar_cambio(romper)
+    assert ventana.modo_boceto.terminar() is False
+    lz, motivo = ventana.modo_boceto.lienzo, ventana.modo_boceto.rechazo
+    marcadas = {i for i, k in lz.b.cotas.items() if k.nombre == culpables or f"'{k.nombre}'" in motivo}
+    assert len(marcadas) == 1 and lz.cotas_en_rojo() == marcadas, motivo
+    (mala,) = marcadas
+    assert _pixeles_rojos(lz, mala) > 5 and _pixeles_rojos(lz, ({d1, d2} - marcadas).pop()) == 0
+    base._editar(lz, mala, "20")                             # al corregirla se va el rojo
+    assert lz.cotas_en_rojo() == set() and _pixeles_rojos(lz, mala) == 0
+    assert ventana.modo_boceto.terminar() is True
+
+
+def test_b1663_un_rechazo_que_no_nombra_cotas_no_marca_ninguna(ventana, monkeypatch):
+    base._empezar(ventana)
+    base._rechazar(monkeypatch, ventana)
+    assert ventana.modo_boceto.terminar() is False
+    assert ventana.modo_boceto.lienzo.cotas_en_rojo() == set()
