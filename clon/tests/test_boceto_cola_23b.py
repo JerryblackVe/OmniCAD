@@ -309,6 +309,7 @@ def test_api_no_acota_de_un_objeto_a_algo_de_afuera():
     assert "salir del objeto" in r["mensaje"]
     assert not boceto_activo(s, None)[1].boceto.cotas
 
+
 # ------------------------------------------------------------ B-2078: la barra tras cortar la línea con clic derecho
 
 
@@ -324,6 +325,7 @@ def test_b2078_tras_el_clic_derecho_la_barra_pide_el_primer_punto(ventana):
     QTest.mouseClick(lz, Qt.RightButton, Qt.NoModifier, base._px(lz, 30, 20))
     assert lz.herramienta == "linea" and not lz.clics and len(lz.b.curvas) == 1
     assert avisos[-1] == "Línea: clic en el primer punto."
+
 
 # ------------------------------------------------------------ B-2079: la vista previa del Círculo de 3 puntos
 
@@ -341,3 +343,26 @@ def test_b2079_con_dos_puntos_la_previa_es_el_circulo(ventana, monkeypatch):
     redondas = [c for c in polis if len(c) > 30 and all(math.dist(q, circ[:2]) == pytest.approx(circ[2]) for q in c)]
     assert redondas, [len(c) for c in polis]
     assert not [c for c in polis if len(c) == 3]                     # ya no son las dos rectas
+
+
+# ------------------------------------------------------------ B-2080: «Elegir cara plana o plano» con letra grande
+
+
+@pytest.mark.parametrize("letra", [100, 150])
+def test_b2080_lo_que_pide_la_tarjeta_de_insertar_dxf_se_lee_entero(ventana, tmp_path, monkeypatch, letra):
+    from PySide6.QtTest import QTest
+
+    from omnicad.ui.comando import _BotonElidido
+
+    antes = ventana.prefs["interfaz/tamano_pct"]
+    ventana.prefs["interfaz/tamano_pct"] = letra
+    ventana.aplicar_tema()
+    try:
+        base._insertar_dxf(ventana, base._dxf_de_prueba(tmp_path), monkeypatch)
+        QTest.qWait(100)
+        boton = next(b for b in ventana.findChildren(_BotonElidido) if b.isVisible() and b.text().startswith("Elegir"))
+        assert " ".join(boton.text().split()) == "Elegir cara plana o plano"
+        assert boton.height() >= boton.sizeHint().height()           # los dos renglones entran de alto
+    finally:
+        ventana.prefs["interfaz/tamano_pct"] = antes
+        ventana.aplicar_tema()
