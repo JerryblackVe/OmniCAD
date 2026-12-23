@@ -148,3 +148,22 @@ def test_b1741_arrastrando_el_texto_afuera_la_linea_se_estira_con_el_mouse(venta
     lz.grab()
     desde, hasta, centro = _sobre_la_linea(lz, cid)
     assert centro > 1 and desde < centro < hasta
+
+
+# ------------------------------------------------------------ P-591: en Boceto 3D, sin el marcador del lienzo 2D
+
+@pytest.mark.parametrize("herramienta", ["linea", "circulo"])
+def test_p591_en_3d_no_se_ve_el_marcador_del_lienzo(ventana, herramienta):
+    m, _it = base._boceto3d(ventana, herramienta)
+    lz = m.lienzo
+    lz.cursor = lz.inf_actual = None
+    limpio = lz.grab().toImage()
+    base._raton(lz, QMouseEvent.MouseMove, QPointF(lz.width() * 0.31, lz.height() * 0.27), Qt.NoButton)
+    assert lz.ayuda_3d is None                  # ahí no hay ayuda 3D que dibujar
+    assert lz.grab().toImage() == limpio
+    m.paleta.checks["boceto3d"].setChecked(False)
+    m.herramienta(herramienta)                  # al apagarlo, la herramienta «prestada» por el 3D se suelta
+    lz.cursor = lz.inf_actual = None
+    limpio = lz.grab().toImage()
+    base._raton(lz, QMouseEvent.MouseMove, QPointF(lz.width() * 0.31, lz.height() * 0.27), Qt.NoButton)
+    assert lz.grab().toImage() != limpio        # en 2D el marcador sigue

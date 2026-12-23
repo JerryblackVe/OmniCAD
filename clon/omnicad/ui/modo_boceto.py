@@ -1588,6 +1588,7 @@ class ModoBoceto(QObject):
         self.lienzo.installEventFilter(self.interaccion3d)
         self.paleta.h3d.currentIndexChanged.connect(self._elegir_en_paleta_3d)
         self.lienzo.figura_3d = lambda: self.interaccion3d.activo and bool(self.interaccion3d.picks)
+        self.lienzo.en_3d = lambda i=self.interaccion3d: i.activo
         v.installEventFilter(self.lienzo)          # H9: letras con el foco fuera del lienzo (ver `Lienzo.eventFilter`)
         v.entrada_plugins.vigilar(self.lienzo)          # después: Qt lo llama antes que a la tríada
         self.paleta.b_triada.clicked.connect(self.interaccion3d.reiniciar)

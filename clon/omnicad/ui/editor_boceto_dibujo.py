@@ -960,7 +960,8 @@ class LienzoDibujoMixin:
         return [puntos_primitiva(prim) for prim in tmp.geometria(incluir_construccion=True)]
 
     def _dibujar_previa(self, p):
-        h, cur = self.herramienta, self._cursor_efectivo()      # con los valores escritos ya aplicados
+        # con los valores escritos ya aplicados; P-591: en 3D el cursor y sus ayudas son los de la tríada, no estos
+        h, cur = self.herramienta, None if self.en_3d() else self._cursor_efectivo()
         # Fusion dibuja la vista previa como geometría sin restringir: azul y continua
         acento = color_lienzo("libre", self._oscuro())
         if h == "simetria":
