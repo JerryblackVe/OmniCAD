@@ -25,7 +25,7 @@ Tanda 22 (`item/TANDA-22`): ORG-21, SOLIDO-31 (B-2015, B-2016), SOLIDO-32 (B-203
 
 | Sesión | Ítems |
 |---|---|
-| Sólido | SOLIDO-32 (B-2038 con B-2009, B-2039) → B-2006, B-2007, B-2017, B-2018; B-2014 después de medir en Fusion |
+| Sólido | B-2006, B-2007, B-2017, B-2018; B-2014 después de medir en Fusion |
 | Velocidad | REF-3 (B-2022) → B-1028 |
 | Ventana | B-1976 |
 | Boceto | B-1530 (`c24a2582`, para la tanda 23) → B-2026 (va a la vuelta con mouse real) |

@@ -203,6 +203,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Plugins (Windows):** ya no se detienen con «no respondió en 30 s» al lanzar un trabajo, dar un error o usar archivos temporales, y cargan también donde antes no abrían.
+- **Solevación Tangente o Suave entre círculos:** la pieza sale limpia al unir y se puede vaciar.
+- **Solevación angostada:** ahora avisa cuando la pared queda muy angosta entre perfiles.
 - **Vaciado:** ya no dice que salió bien cuando la pieza queda maciza o mala (avisa y la deja como estaba), y un vaciado de malla guardado antes sin hueco vuelve a abrir con aviso.
 - **Mover/copiar de punto a punto:** tocar una cara o una arista toma un punto (vértice, medio, centro o centro de un hueco), que se ve marcado antes del clic.
 - **Boceto, números y figuras:** escribir un número con una figura a medias ya no la cancela, y una medida demasiado chica avisa «Muy chica» en vez de crear una figura de 0 mm.
