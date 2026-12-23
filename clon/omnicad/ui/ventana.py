@@ -2462,7 +2462,7 @@ class VentanaPrincipal(QMainWindow):
             self.ejecutar_comando(clase(), valores={"archivo": ruta})
 
     def guardar_boceto_dxf(self, op_id):
-        from ..io_archivos.boceto_archivos import primitivas_dxf_de_boceto
+        from ..io_archivos.boceto_archivos import aviso_polilineas, primitivas_dxf_de_boceto
         from ..io_archivos.dxf import ErrorDXF, escribir_dxf
         br = self.doc.estado_final.bocetos.get(op_id)
         if br is None:
@@ -2471,9 +2471,11 @@ class VentanaPrincipal(QMainWindow):
         if not ruta:
             return
         try:
-            escribir_dxf(ruta, primitivas_dxf_de_boceto(br.boceto, incluir_construccion=True),
-                         capas={"CONSTRUCCION": {"color": 30, "tipo": "trazos"}})
+            prims = primitivas_dxf_de_boceto(br.boceto, incluir_construccion=True)
+            escribir_dxf(ruta, prims, capas={"CONSTRUCCION": {"color": 30, "tipo": "trazos"}})
             self.mensaje(f"Boceto guardado en {ruta}", 5000)
+            if aviso := aviso_polilineas(prims):
+                self.aviso_flotante(aviso)
         except (ErrorDXF, OSError) as e:
             QMessageBox.critical(self, "No se pudo guardar", str(e))
 

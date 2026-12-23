@@ -309,3 +309,11 @@ def primitivas_dxf_de_boceto(boceto, incluir_construccion=False):
             dxf = ("polilinea", [tuple(p) for p in (pts[:-1] if cerrada else pts)], cerrada)
         salida.append((capa, dxf))
     return salida
+
+
+def aviso_polilineas(prims):
+    """B-1923: qué cambió de forma al pasar un boceto a DXF (`primitivas_dxf_de_boceto`); "" si nada."""
+    n = sum(1 for _capa, p in prims if p[0] == "polilinea")
+    if not n:
+        return ""
+    return "1 spline o cónica salió como polilínea." if n == 1 else f"{n} splines o cónicas salieron como polilíneas."
