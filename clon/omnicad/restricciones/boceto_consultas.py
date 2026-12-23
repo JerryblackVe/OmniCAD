@@ -123,6 +123,8 @@ class _Consultas:
             datos["signo"] = 1.0 if d >= 0 else -1.0
         if "cuadrante" in datos:
             _validar_cuadrante(tipo, datos["cuadrante"])
+        if tipo == "angulo" and sum(e in (self.EJE_X, self.EJE_Y) for e in entidades) == 1:
+            datos.setdefault("en_linea", True)      # B-2025: se dibuja junto a su línea (las ya guardadas no se mueven)
         if referencia:
             expresion = repr(self.medir_cota(tipo, entidades, modo, datos.get("cuadrante"))
                              * (2 if datos.get("diametral") else 1))
@@ -349,7 +351,7 @@ class _Consultas:
         `punto` (x, y) y el texto queda a su altura (con `con_texto` falso, el texto no se corre). No cambia el
         valor ni la geometría."""
         if c.tipo == "angulo":                # BOC-25: el cuadrante bajo el cursor elige qué ángulo se mide
-            c.datos["cuadrante"] = self.cuadrante_angulo(*c.entidades, punto)
+            c.datos["cuadrante"] = self.cuadrante_angulo(*c.entidades, punto, self._extremo_del_angulo(c))
             return
         marco = self.ejes_cota(c)
         if marco is not None:
@@ -369,12 +371,35 @@ class _Consultas:
             self.ubicar_cota(c, punto, con_texto)
         else:
             if c.tipo == "angulo":              # arrastrarla a otro cuadrante cambia el ángulo que mide (Fusion)
-                self.cambiar_cota(c.id, cuadrante=self.cuadrante_angulo(*c.entidades, punto))
+                self.cambiar_cota(c.id, cuadrante=self.cuadrante_angulo(*c.entidades, punto, self._extremo_del_angulo(c)))
             c.datos["ubic"] = [round(punto[0], 6), round(punto[1], 6)]
 
+    def _extremo_del_angulo(self, c, signo=1):
+        """B-2025: en una cota de ángulo contra un eje, si el cruce cae fuera de la línea, el vértice del arco es un
+        extremo de la propia línea (un eje corrido mide lo mismo) y no queda lejos, sobre el eje. `signo`: el de la línea
+        en el cuadrante, para que el arco apoye sobre ella. None: va en el cruce de las rectas. Solo en las cotas con
+        «en_linea» y en la provisional (id < 0)."""
+        lineas = [e for e in c.entidades if e not in (self.EJE_X, self.EJE_Y)]
+        if len(lineas) != 1 or not (c.id < 0 or c.datos.get("en_linea")):
+            return None
+        p, q = self._extremos_linea(lineas[0])
+        k = 1 if self.EJE_X in c.entidades else 0           # la coordenada que se anula sobre ese eje
+        if abs(q[k] - p[k]) < 1e-9 or -1e-9 <= -p[k] / (q[k] - p[k]) <= 1 + 1e-9:
+            return None
+        return p if signo > 0 else q
+
+    def rayo_angulo(self, c, o, t0, t1):
+        """Dirección (radianes) del tramo auxiliar paralelo al eje que hay que dibujar desde `o` cuando el arco no está
+        sobre ese eje (B-2025); None si no hace falta."""
+        for e, t in zip(c.entidades, (t0, t1), strict=True):
+            if e in (self.EJE_X, self.EJE_Y) and abs(o[1 if e == self.EJE_X else 0]) > 1e-9:
+                return t
+        return None
+
     def arco_angulo(self, c):
-        """(vértice, t0, t1) del arco de una cota de ángulo: el cruce de las dos rectas y los ángulos (radianes) de
-        las semirrectas del cuadrante elegido, con t1 − t0 entre −π y π."""
+        """(vértice, t0, t1) del arco de una cota de ángulo: el cruce de las dos rectas (o, contra un eje, el extremo de
+        la línea: `_extremo_del_angulo`) y los ángulos (radianes) de las semirrectas del cuadrante elegido, con t1 − t0
+        entre −π y π."""
         l1, l2 = c.entidades
         (a, _), (b, _) = self._extremos_linea(l1), self._extremos_linea(l2)
         d1, d2 = self._direccion(l1), self._direccion(l2)
@@ -384,7 +409,8 @@ class _Consultas:
         s = ((b[0] - a[0]) * d2[1] - (b[1] - a[1]) * d2[0]) / det
         s1, s2 = signos_cuadrante(c.datos.get("cuadrante"))
         t0, t1 = math.atan2(s1 * d1[1], s1 * d1[0]), math.atan2(s2 * d2[1], s2 * d2[0])
-        return (a[0] + s * d1[0], a[1] + s * d1[1]), t0, t0 + (t1 - t0 + math.pi) % (2 * math.pi) - math.pi
+        o = self._extremo_del_angulo(c, s2 if l1 in (self.EJE_X, self.EJE_Y) else s1) or (a[0] + s * d1[0], a[1] + s * d1[1])
+        return o, t0, t0 + (t1 - t0 + math.pi) % (2 * math.pi) - math.pi
 
     def separacion(self, original, desfasada):
         """Distancia entre una curva y su desfase; en curvas libres mide el primer punto de ajuste."""
@@ -413,7 +439,7 @@ class _Consultas:
         medida = self.medir_cota(cota.tipo, cota.entidades, cota.datos.get("modo", "centro"), cota.datos.get("cuadrante"))
         return medida * 2 if cota.datos.get("diametral") else medida     # cota con la línea central: diámetro
 
-    def cuadrante_angulo(self, l1, l2, punto):
+    def cuadrante_angulo(self, l1, l2, punto, desde=None):
         """Cuadrante (0..3) entre las rectas de l1 y l2 que contiene `punto` (x, y), como Fusion elige el ángulo
         con el cursor: 0 entre +d1 y +d2, 1 entre −d1 y +d2, 2 entre −d1 y −d2, 3 entre +d1 y −d2 (d = p1→p2)."""
         (a, _), (c, _) = self._extremos_linea(l1), self._extremos_linea(l2)
@@ -423,7 +449,7 @@ class _Consultas:
             raise ErrorBoceto("Las líneas son paralelas: no forman ángulo.")
         # Cruce de las rectas: a + s·d1 = c + t·d2. Después, el punto en la base (d1, d2) desde el cruce.
         s = ((c[0] - a[0]) * d2[1] - (c[1] - a[1]) * d2[0]) / det
-        o = (a[0] + s * d1[0], a[1] + s * d1[1])
+        o = desde or (a[0] + s * d1[0], a[1] + s * d1[1])      # `desde`: el vértice donde se ve el arco (B-2025)
         v = (punto[0] - o[0], punto[1] - o[1])
         k1 = (v[0] * d2[1] - v[1] * d2[0]) / det
         k2 = (d1[0] * v[1] - d1[1] * v[0]) / det
