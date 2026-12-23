@@ -1694,12 +1694,14 @@ class VentanaPrincipal(QMainWindow):
         doc.suscribir(self._actualizar)
         self._actualizar()
         self._seleccionar([])           # lo elegido era del documento anterior (y la tira de sugeridos con ello)
+        self.aplicar_estado_visor()     # B-1235: estilo, entorno, efectos y cámara que guarda el documento
         if hasattr(self, "comentarios"):
             self.comentarios.set_documento(doc)
         if self.asistente is not None:
             self.asistente.revisar_instrucciones()
         if pestana is None or pestana.camara is None:
-            QTimer.singleShot(0, self.visor, self.visor.encuadrar)
+            if not (doc.espacios.get("visor") or {}).get("camara"):     # con cámara guardada no se encuadra encima
+                QTimer.singleShot(0, self.visor, self.visor.encuadrar)
             return
         self.visor._poner_camara(pestana.camara)
         self.visor._orto_cara = pestana.orto_cara
