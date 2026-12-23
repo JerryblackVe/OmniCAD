@@ -101,8 +101,8 @@ def refinar_desfases(b):
         for pid, q in zip(ids, nuevos, strict=True):
             b.puntos[pid].x, b.puntos[pid].y = float(q[0]), float(q[1])
         c.pts = ids
-        par.clear()
-        par.update({str(p): float(t) for p, t in zip(ids, ts, strict=True)})
+        # nuevo, no `par.clear()`: las fotos de Deshacer comparten el anterior (Rehacer no hallaba la copia y colgaba)
+        r.datos["parametros"] = {str(p): float(t) for p, t in zip(ids, ts, strict=True)}
         cambio = True
     return cambio
 

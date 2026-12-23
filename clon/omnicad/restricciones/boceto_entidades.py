@@ -409,7 +409,7 @@ class Restriccion:
         self.id, self.tipo, self.entidades, self.datos = id, tipo, list(entidades), dict(datos or {})
 
     def a_dict(self):
-        return {"id": self.id, "tipo": self.tipo, "entidades": self.entidades, "datos": self.datos}
+        return {"id": self.id, "tipo": self.tipo, "entidades": self.entidades, "datos": dict(self.datos)}
 
 
 class Cota:
