@@ -45,3 +45,11 @@ def test_b2035_las_que_salian_bien_no_cambian(total, paso):
     nueva = sc.solevar(_elipses(total, paso), condicion_exacta=True)
     anterior = sc.solevar(_elipses(total, paso), condicion_exacta=True, version=2)
     assert geo.volumen_exacto(nueva) == pytest.approx(geo.volumen_exacto(anterior), rel=1e-9)
+
+
+@pytest.mark.parametrize("total,paso,avisa", [(540, 90, True), (720, 90, True), (360, 90, False), (360, 30, False)])
+def test_b2039_aviso_cuando_la_pared_se_angosta(total, paso, avisa):
+    for crear in (sc.solevar, sf.solevar_superficie):
+        notas = []
+        crear(_elipses(total, paso), condicion_exacta=True, notas=notas)
+        assert notas == ([sl.ANGOSTADA] if avisa else [])
