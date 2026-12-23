@@ -9,7 +9,7 @@ Procedimientos completos que antes vivían en `CLAUDE.md` (movidos el 2026-11-13
 - Aislamiento de plugins (B-1262): el servidor tiene el perfil `/etc/apparmor.d/omnicad-unshare`, que da `userns` solo a `/usr/bin/unshare`. Revertir: `sudo apparmor_parser -R` de ese archivo y borrarlo.
 - Traer a la PC (remoto `oracle`, el servidor no tiene claves de GitHub): `git fetch oracle` y `git merge oracle/item/<ID>`.
 - `~/suite.sh` (solo en el servidor, sin versionar) corre ruff, suite y humo juntos y deja todo en `~/suite/`.
-- El servidor tiene 6 núcleos (12 hilos): lo que limita es la CPU, no la memoria. `turno.py` pone el tope de corridas a la vez (un lugar cada 3 hilos), pida lo que pida la variable, y en el servidor deja cada corrida con 3 hilos de OpenCascade (`OMNICAD_HILOS`); todo lo pesado pasa por él (también las revisiones sueltas). Matar procesos solo por PID.
+- El servidor tiene 6 núcleos (12 hilos): lo que limita es la CPU, no la memoria. `turno.py` pone el tope de corridas a la vez (un lugar cada 3 hilos), pida lo que pida la variable. `OMNICAD_HILOS` (opcional, a mano) limita los hilos de OpenCascade; no va por defecto: con 3 hilos cambiaban resultados (un empalme que debe fallar salía bien) y engrosar tardaba 40 % más (tanda 22).
 - Estado de la PC y del servidor, sin gastar tokens: `scripts/estado.py` (en la PC). Lo corre el chat maestro al empezar el día y al cerrar cada tanda; el cupo semanal lo mira con `get_usage` en ese momento.
 
 ## Tandas de integración (una verificación por rama)
