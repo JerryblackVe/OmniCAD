@@ -189,12 +189,13 @@ class _Transformar:
             return ("spline", c.modo, c.grado, c.cerrada, manijas, min(forma(s) for s in sentidos))
         return None
 
-    def limpiar(self, tolerancia=0.01, duplicados=True, huecos=True, colineales=True):
+    def limpiar(self, tolerancia=0.01, duplicados=True, huecos=True, colineales=True, solo=None):
         """Limpieza de geometría importada (SVG, DXF, imagen vectorizada), sin tocar lo que tiene restricciones o
         cotas (la Horizontal o Vertical de una línea sola no cuenta: la hereda la que queda): borra curvas
         repetidas, une extremos sueltos que quedaron a menos de `tolerancia` mm (cierra huecos para que los contornos
         formen perfiles) y junta líneas seguidas que están alineadas en una sola.
         Cada tipo (normal, construcción, línea central) se limpia solo consigo mismo.
+        `solo`: las repetidas se buscan únicamente entre esas curvas.
         Devuelve {"duplicadas": n, "huecos": n, "colineales": n}."""
         if not tolerancia > 0:
             raise ErrorBoceto("La tolerancia tiene que ser positiva.")
@@ -213,19 +214,24 @@ class _Transformar:
         estilo = lambda c: (c.construccion, c.eje)  # noqa: E731    una guía nunca reemplaza ni se funde con lo normal
         absorbidos = {}     # H20: línea → puntos originales que reemplaza; el desvío no se acumula de unión en unión
         if duplicados:
-            vistas = {}
-            for cid in list(self.curvas):
+            usos = self._usos_de_puntos()
+
+            def atada(k):       # algo propio: cota o restricción en la curva, o en una punta que es solo suya
+                return k in refs or any(p in refs and len(usos[p]) == 1 for p in self.curvas[k].puntos())
+            vistas = {}         # las atadas van primero: no se borran ni cambian, pero sirven como la que queda
+            for cid in sorted((k for k in self.curvas if solo is None or k in solo), key=lambda k: not atada(k)):
                 c = self.curvas[cid]
-                clave = None if cid in refs or c.proyectada else self._clave_curva(c, tolerancia)
+                clave = None if c.proyectada else self._clave_curva(c, tolerancia)
                 if clave is None:
                     continue
                 clave = (clave, estilo(c))
-                if clave in vistas:
-                    heredar(vistas[clave], cid)
+                if clave not in vistas:
+                    vistas[clave] = cid
+                elif not atada(cid):
+                    if not atada(vistas[clave]):
+                        heredar(vistas[clave], cid)
                     self.eliminar(cid)
                     salida["duplicadas"] += 1
-                else:
-                    vistas[clave] = cid
         if huecos:
             todos = self._usos_de_puntos()
             usos = {}       # (punto, estilo) → curvas: la punta de una línea es suelta aunque una guía también llegue ahí

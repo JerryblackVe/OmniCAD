@@ -260,18 +260,90 @@ def test_clean_sketch_borra_la_repetida_y_queda_una_sola_horizontal(con_hv):
     assert list(b.curvas) == [queda] and _hv(b, queda) == ["horizontal"] and len(b.restricciones) == 1
 
 
-@pytest.mark.parametrize("atar", ["cota", "otra_figura"])
-def test_clean_sketch_no_borra_la_repetida_con_cota_o_atada_a_otra_figura(atar):
+def _dos_iguales(atada_va):
+    """Dos líneas encimadas y, lejos, una tercera; devuelve cuál de las dos se va a atar."""
     s, b = c22._por_la_api()
     otra = b.agregar_linea((0, 20), (10, 20))
-    a, c = b.agregar_linea((0, 5), (10, 5)), b.agregar_linea((0, 5), (10, 5))
-    b.agregar_restriccion("horizontal", [c])
+    ids = [b.agregar_linea((0, 5), (10, 5)), b.agregar_linea((0, 5), (10, 5))]
+    atada = ids.pop(atada_va)
+    return s, b, otra, atada, ids[0]
+
+
+@pytest.mark.parametrize("atada_va", [0, 1], ids=["la_atada_primero", "la_atada_segundo"])
+@pytest.mark.parametrize("atar", ["cota", "otra_figura"])
+def test_clean_sketch_borra_la_copia_suelta_y_no_toca_la_atada(atar, atada_va):
+    s, b, otra, atada, copia = _dos_iguales(atada_va)
+    b.agregar_restriccion("horizontal", [copia])
     if atar == "cota":
-        b.agregar_cota("distancia", [c], "10")
+        b.agregar_cota("distancia", [atada], "10")
     else:
-        b.agregar_restriccion("igual", [c, otra])
+        b.agregar_restriccion("igual", [atada, otra])
     c22._limpiar_por_la_api(s)
-    assert set(c22._boceto_de(s).curvas) == {otra, a, c}
+    b = c22._boceto_de(s)
+    assert set(b.curvas) == {otra, atada} and not _hv(b, atada)      # «no se toca»: tampoco hereda la H
+    assert len(b.cotas) + len(b.restricciones) == 1
+
+
+@pytest.mark.parametrize("atada_va", [0, 1], ids=["primero", "segundo"])
+def test_clean_sketch_no_borra_ninguna_si_las_dos_estan_atadas(atada_va):
+    s, b, otra, una, dos = _dos_iguales(atada_va)
+    b.agregar_cota("distancia", [una], "10")
+    b.agregar_restriccion("igual", [dos, otra])
+    c22._limpiar_por_la_api(s)
+    assert set(c22._boceto_de(s).curvas) == {otra, una, dos}
+
+
+@pytest.mark.parametrize("atada_va", [0, 1], ids=["primero", "segundo"])
+def test_clean_sketch_una_cota_en_una_punta_propia_tambien_ata(atada_va):
+    """La cota va a una punta que es solo de esa línea: borrarla se llevaría la cota."""
+    s, b, otra, atada, copia = _dos_iguales(atada_va)
+    b.agregar_cota("distancia", [b.curvas[atada].p1, b.curvas[otra].p1], "15")
+    c22._limpiar_por_la_api(s)
+    b = c22._boceto_de(s)
+    assert set(b.curvas) == {otra, atada} and len(b.cotas) == 1
+
+
+def test_clean_sketch_borra_la_copia_sobre_un_circulo_acotado():
+    s, b = c22._por_la_api()
+    b.agregar_circulo((0, 0), 5)                    # la copia, que va primero
+    acotado = b.agregar_circulo((0, 0), 5)
+    b.agregar_cota("diametro", [acotado], "10")
+    c22._limpiar_por_la_api(s)
+    b = c22._boceto_de(s)
+    assert list(b.curvas) == [acotado] and len(b.cotas) == 1
+
+
+@pytest.mark.parametrize("orden", ["acotar_y_redibujar", "redibujar_y_acotar"])
+def test_limpiar_borra_la_copia_dibujada_sobre_una_linea_acotada(ventana, orden):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+    lz = _boceto(ventana, "linea")
+
+    def dibujar():
+        lz.set_herramienta("linea")
+        _clic(lz, 5, 10)
+        _clic(lz, 45, 10)
+        for _esc in range(2):
+            rep._tecla(QApplication.focusWidget() or lz, Qt.Key_Escape)
+
+    def acotar():
+        lz.set_herramienta("cota")
+        _clic(lz, 15, 10)
+        _clic(lz, 15, 24)
+        rep._escribir(lz, "40")
+        rep._enter(lz)
+        lz.set_herramienta("seleccionar")
+
+    for paso in (dibujar, acotar, dibujar) if orden == "acotar_y_redibujar" else (dibujar, dibujar, acotar):
+        paso()
+    (cota,) = lz.b.cotas.values()
+    assert len(lz.b.curvas) == 2
+    (acotada,) = [c for c in lz.b.curvas if c in cota.entidades]
+    antes = lz.b.a_dict()
+    ventana.modo_boceto.acciones["sk_limpiar"].trigger()
+    assert list(lz.b.curvas) == [acotada] and list(lz.b.cotas) == [cota.id]
+    lz.deshacer()
+    assert lz.b.a_dict() == antes
 
 
 @pytest.mark.parametrize("con_hv", ["las_dos", "la_primera", "la_segunda"])
@@ -297,3 +369,15 @@ def test_clean_sketch_no_une_si_la_horizontal_no_vale_para_la_linea_entera():
     c22._limpiar_por_la_api(s)
     assert set(c22._boceto_de(s).curvas) == {a, c}
 
+
+
+def test_simplificar_objeto_no_borra_su_linea_porque_la_pise_una_de_afuera():
+    """«Simplificar objeto» usa la misma limpieza: lo de afuera no puede servir como «la que queda»."""
+    from omnicad.restricciones import Boceto, objetos
+    b = Boceto()
+    pts = [b.agregar_punto(*q) for q in ((0, 0), (10, 0), (10, 10), (0, 10))]
+    lados = [b.agregar_linea(pts[i], pts[(i + 1) % 4]) for i in range(4)]
+    afuera = b.agregar_linea((0, 0), (10, 0))
+    oid = objetos.crear(b, lados)
+    objetos.simplificar(b, oid)
+    assert set(b.curvas) == {*lados, afuera}
