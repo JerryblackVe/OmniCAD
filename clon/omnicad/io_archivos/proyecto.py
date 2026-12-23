@@ -509,6 +509,8 @@ def abrir(ruta, esperar=None, aparte=False, trabajador=False):
         _guardar_cache_local(ruta_cache, doc, texto_receta)
     if local:
         doc._abierto_de_cache_local = True      # el trabajador lee la misma caché (`aislado.precalentar`)
+    if cache is not None and calculo is None:
+        doc._abierto_de_cache = True            # B-1045: el trabajador no le mandó nada (`aislado.precalentar`)
     if aislado.MALLAR is not None:
         # y la ventana no malla: Brazo, 257 cuerpos en 6 s. B-914e: tampoco uno chico (paleta, 1,65 s en Windows)
         from ..nucleo.render_cpu import es_malla

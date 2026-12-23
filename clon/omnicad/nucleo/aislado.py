@@ -548,8 +548,15 @@ def _atender(tarea, args):
     """Un pedido del trabajador. Un error (una previa con un valor imposible) no lo mata: vuelve como texto, y solo si
     el documento quedó a medias se descarta (el próximo pedido lo arma de la receta)."""
     global documento_vivo, formas_enviadas, huellas_enviadas
-    if args.pop("_marca") != marca_enviada:
+    marca = args.pop("_marca")
+    if marca != marca_enviada:
         formas_enviadas, huellas_enviadas = {}, {}
+        if marca and marca.startswith("apertura:"):
+            try:            # B-1045, vía rápida (B-453): si falla, se manda todo como siempre
+                from ..timeline.calculo_aislado import acordar_trabajador
+                acordar_trabajador(marca)
+            except Exception:  # noqa: BLE001, S110
+                pass
     os.chdir(args.pop("_cwd"))     # las rutas relativas del documento (derivaciones) valen desde el padre
     _fijar_parametros_de_pasos(args)
     try:
@@ -1154,6 +1161,18 @@ def _cache_para_trabajador(doc):
     return {"carpeta": carpeta, "pasos": pasos}
 
 
+def _acordar_apertura(receta, doc):
+    """B-1045: una sola vez, con el documento tal como salió de la caché (`calculo_aislado.acordar_ventana`)."""
+    if receta is None or not getattr(doc, "_abierto_de_cache", False):
+        return
+    doc._abierto_de_cache = False
+    try:            # vía rápida (B-453): sin acuerdo, el trabajador manda todo como siempre
+        from ..timeline.calculo_aislado import acordar_ventana
+        acordar_ventana(receta, doc._estados)
+    except Exception:  # noqa: BLE001, S110
+        pass
+
+
 def precalentar(receta=None, doc=None, archivo=None):
     """FL-9: el trabajador arranca y arma `receta` ya, para que la primera previa no espere abrir el proceso, importar OCP
     y rehacer el documento (2,3 s con un barrido sencillo). Sin `receta`, solo lo abre (en la portada). `doc`: el documento de
@@ -1167,10 +1186,12 @@ def precalentar(receta=None, doc=None, archivo=None):
         # Un calentado ya contestado queda «en curso» hasta que alguien recoge su respuesta: sin esto, abrir un
         # proyecto después del calentado del arranque no calentaba nada y la 1.ª previa armaba todo («paleta»: 25 s)
         _soltar_previa()
+        if _previa_en_curso is None:
+            _trabajador_vivo()
+            _abrir_repuesto()           # REN-05: despierto antes de la 1.ª previa, por si hay que cortarla al teclear
+        _acordar_apertura(receta, doc)  # después: `_trabajador_vivo` vacía las tablas cuando arranca uno
         if _previa_en_curso is not None:
             return
-        _trabajador_vivo()
-        _abrir_repuesto()               # REN-05: despierto antes de la 1.ª previa, por si hay que cortarla al teclear
     except TareaAislada:
         return                          # la primera previa lo vuelve a intentar e informa
     finally:

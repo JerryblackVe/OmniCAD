@@ -6,6 +6,7 @@ Solo se reconstruyen clases conocidas del modelo. No admite pickle, nombres de m
 """
 import base64
 import contextlib
+import hashlib
 import json
 import math
 import os
@@ -200,6 +201,61 @@ def completar_huellas():
             huella = intercambio.huella_visual(dato[2])
             tabla[clave] = dato[0], huella, dato[2]
             aislado.huellas_enviadas[huella] = dato[0]
+
+
+def _compartibles(estados):
+    """(lugar, objeto) de lo que `_codificar` puede mandar por número: los estados y sus cuerpos, bocetos y planos."""
+    for i, e in enumerate(estados):
+        yield (i,), e
+        for k, c in e.cuerpos.items():
+            yield (i, "cuerpo", k), c.forma
+        for k, b in e.bocetos.items():
+            yield (i, "boceto", k), b
+        for k, p in e.planos.items():
+            yield (i, "plano", k), p
+
+
+def _marca_de_apertura(receta, estados):
+    """B-1045: la marca de un documento recién abierto de la caché: los pasos de su receta, qué hay en cada lugar y
+    cuántas caras tiene cada cuerpo. Sin el nombre ni el contador, que no cambian la geometría."""
+    grandes, caras = aislado._textos_grandes(receta), {}
+    pasos = [dict(op, params={k: hashlib.sha256(v.encode("utf-8", "surrogatepass")).hexdigest()
+                              if (i, k) in grandes else v for k, v in (op.get("params") or {}).items()})
+             for i, op in enumerate(receta.get("operaciones") or ())]
+
+    def tamano(o):
+        if not consultas.es_forma(o):
+            return len(o.vertices) if hasattr(o, "vertices") else type(o).__name__
+        if id(o) not in caras:
+            caras[id(o)] = len(geo.caras(o))
+        return caras[id(o)]
+
+    datos = [[receta.get(k) for k in ("parametros", "marcador", "sin_partir")], pasos,
+             [(lugar, tamano(o)) for lugar, o in _compartibles(estados)]]
+    return "apertura:" + hashlib.sha256(json.dumps(datos, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def acordar_ventana(receta, estados):
+    """B-1045: la ventana abrió de la caché y el trabajador arma lo mismo por su lado, sin haberle mandado nada: el primer
+    Aceptar volvía con todos los cuerpos (paleta: 41, con 41 mallas). Anota lo suyo como ya recibido, numerado por lugar;
+    el trabajador hace lo mismo (`acordar_trabajador`) solo si su marca coincide, y si no, manda todo como antes."""
+    marca = _marca_de_apertura(receta, estados)
+    aislado.formas_recibidas = dict(enumerate(o for _, o in _compartibles(estados)))
+    aislado.estados_recibidos = list(estados)
+    aislado.marca_recibida = marca
+
+
+def acordar_trabajador(marca):
+    """El lado del trabajador de `acordar_ventana`: con su documento en la misma `marca`, da lo de cada lugar por ya
+    enviado con el mismo número."""
+    doc = aislado.documento_vivo
+    if doc is None or _marca_de_apertura(doc.a_dict(), doc._estados) != marca:
+        return
+    objetos = [o for _, o in _compartibles(doc._estados)]
+    aislado.proxima_forma = max(aislado.proxima_forma, len(objetos))
+    aislado.formas_enviadas = {id(o): (n, None, o) for n, o in enumerate(objetos)}    # repetido: vale su último lugar
+    aislado.huellas_enviadas, aislado.huellas_pendientes = {}, []
+    aislado.estados_enviados, aislado.marca_enviada = list(doc._estados), marca
 
 
 def mallar_bases():
