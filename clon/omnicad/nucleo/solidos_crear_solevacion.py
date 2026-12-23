@@ -808,7 +808,7 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
             forma = sfc._cupula(secs, condicion_inicio, condicion_fin, solido)
         if forma is None and exacta:
             forma = sfc._solevar_con_rieles(exteriores, [], condicion_inicio, condicion_fin, None, False, True,
-                                            solido=solido)
+                                            solido=solido, version=version, notas=notas)
         if forma is None:
             if condiciones:         # receta vieja (sin `condicion_exacta`) o perfiles que no se emparejan: auxiliares
                 exteriores = _con_condiciones(exteriores, condicion_inicio, condicion_fin, condiciones_medias)
