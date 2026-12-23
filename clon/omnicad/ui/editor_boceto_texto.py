@@ -93,16 +93,21 @@ class LienzoTextoMixin:
             rehacer = self.pila_rehacer[:]
             if not self.aplicar_cambio(cambiar):
                 return False
-            texto = v[0].replace("\\n", "\n")
+            texto, mover = v[0].replace("\\n", "\n"), None
             if t.parametro_texto and self.editar_parametro_texto is not None and texto != self.opciones["valor_parametro_texto"]:
                 try:
-                    self.editar_parametro_texto(t.parametro_texto, texto)
+                    mover = self.editar_parametro_texto(t.parametro_texto, texto)
                 except ErrorBoceto as e:
                     self._restaurar(self.historial.pop())
                     self.pila_rehacer[:] = rehacer
                     self.resolver()
                     self.mensaje.emit(str(e))
                     return False
+            if mover:                                   # B-1664: un solo Deshacer vuelve el texto
+                self.historial[-1]["mover_documento"] = mover
+            elif self.historial[-1] == self.b.a_dict():      # nada cambió acá: sin paso vacío
+                self.historial.pop()
+                self.pila_rehacer[:] = rehacer
             return True
         self._abrir_entrada(["Texto", "Altura", "∠", "Espaciado (%)", "Interlineado"],
                             [t.texto.replace("\n", "\\n"), formato.numero(t.altura), formato.numero(t.angulo, True),

@@ -2,6 +2,7 @@
 
 from .editor_boceto_comun import (
     ErrorBoceto,
+    ErrorExpresion,
     PORTAPAPELES,
     RESTRICCIONES_HERRAMIENTA,
     TIPOS_COTA,
@@ -10,6 +11,7 @@ from .editor_boceto_comun import (
     _tipo_valor,
     aviso_tangencias_fuera,
     grados_de_libertad,
+    nombres_usados,
     restriccion_quita_grados,
     separar_nombre,
     validar_valor_cota,
@@ -91,6 +93,7 @@ class LienzoRestriccionesMixin:
         def aceptar(v):
             nombre, texto = separar_nombre(v[0])
             self._comprobar_nombre_cota(nombre, cota)
+            self._exigir_sin_circulo(texto, cota)
             validar_valor_cota(cota.tipo, self.evaluar(texto, _tipo_valor(cota.tipo), estricto=True))
 
             def cambiar():
@@ -105,6 +108,23 @@ class LienzoRestriccionesMixin:
         zona = self._zonas_cotas.get(cid)
         if zona is not None:
             self.entrada.move(int(zona.left()) - 4, int(zona.top()) - 4)
+
+    def _exigir_sin_circulo(self, texto, cota):
+        """B-1662: lo tecleado no puede citar a su propia cota, ni a través de otras cotas o de parámetros."""
+        propias = {k.nombre: k for k in self.b.cotas.values() if k.nombre}
+        pendientes, vistos = set(nombres_usados(texto)), set()
+        while pendientes:
+            nombre = pendientes.pop()
+            if nombre == cota.nombre:
+                raise ErrorExpresion(f"Referencia circular: la cota {nombre} depende de sí misma.")
+            if nombre in vistos:
+                continue
+            vistos.add(nombre)
+            k = propias.get(nombre)       # la de acá manda: la del documento es la de antes de abrir
+            if k is None:
+                pendientes |= nombres_usados(self.expresion_parametro(nombre))
+            elif not k.referencia:
+                pendientes |= nombres_usados(k.expresion)
 
     def aplicar_restriccion(self, tipo, ents):
         """Aplica una restricción a las entidades, en el orden en que se eligieron. Devuelve True si quedó."""

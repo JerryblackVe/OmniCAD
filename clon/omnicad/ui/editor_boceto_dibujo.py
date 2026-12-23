@@ -548,7 +548,7 @@ class LienzoDibujoMixin:
         base = self._color_cota()
         linea = color_lienzo("cota_linea", self._oscuro())
         fondo_normal = QColor(colores_boceto.fondo_cota(self._color_fondo().name(), base.name()))
-        en_conflicto = set(self.conflictos_sin_esperar()) if self.resultado is not None and not self.resultado.ok else set()
+        en_conflicto = self.cotas_en_rojo()
         desfase = 22 / max(self.px_por_mm(), 1e-9)       # 22 px expresados en mm del boceto
         # ranura total: su largo se mide de punta a punta por el eje, así que el borde queda a medio ancho de ahí
         self._medio_ancho = {r.entidades[0]: self.b.radio(r.entidades[1])
@@ -751,8 +751,7 @@ class LienzoDibujoMixin:
         firmas = {c.id: self._firma_cota(c) for c in cotas if c.id >= 0}
         clave = (self._firma_camara(), self.width(), self.height(), self.devicePixelRatioF(), self._oscuro(),
                  frozenset(self.seleccion), self._zona_sobre, self._cita_sobre, self.entrada is None,
-                 self._cota_editada, frozenset(self.conflictos_sin_esperar()) if self.resultado is not None
-                 and not self.resultado.ok else None, temas.grosor("cotas"))
+                 self._cota_editada, frozenset(self.cotas_en_rojo()), temas.grosor("cotas"))
         cache = getattr(self, "_cache_cotas", None)
         if cache is not None and cache["clave"] == clave and all(firmas.get(i) == f for i, f in cache["firmas"].items()):
             p.drawImage(QPointF(0, 0), cache["imagen"])

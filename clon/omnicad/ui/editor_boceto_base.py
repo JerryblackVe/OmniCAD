@@ -234,20 +234,30 @@ class LienzoBaseMixin:
 
     def deshacer(self):
         self._terminar_arrastre()
-        if not self.historial:
-            return
-        self.pila_rehacer.append(self.b.a_dict())
-        self._restaurar(self.historial.pop())
-        self._tras_deshacer()
+        if self.historial:
+            self._moverse(self.historial, self.pila_rehacer, atras=True)
 
     def rehacer(self):
         """Ctrl+Y dentro del boceto: vuelve lo último que se deshizo (cualquier cambio nuevo vacía la pila)."""
         self._terminar_arrastre()
-        if not self.pila_rehacer:
-            return
-        self.historial.append(self.b.a_dict())
-        self._restaurar(self.pila_rehacer.pop())
+        if self.pila_rehacer:
+            self._moverse(self.pila_rehacer, self.historial, atras=False)
+
+    def _moverse(self, desde, hacia, atras):
+        datos, actual = desde.pop(), self.b.a_dict()
+        if mover := datos.get("mover_documento"):     # B-1664: ese paso también cambió un parámetro del documento
+            actual["mover_documento"] = mover
+            mover(atras)
+        hacia.append(actual)
+        self._restaurar(datos)
         self._tras_deshacer()
+
+    def anotar_cambio_de_documento(self, mover):
+        """B-1664: el documento cambió con el boceto abierto: un paso del historial, que Deshacer revierte con
+        `mover(True)` y Rehacer repite con `mover(False)`."""
+        self._instantanea()
+        self.historial[-1]["mover_documento"] = mover
+        self.pila_rehacer.clear()
 
     def _quitar_proyecciones(self, n):
         """B-256: saca las últimas `n` proyecciones de la Curva de fusión sin dejarlas para rehacer (no se completó)."""
@@ -292,6 +302,23 @@ class LienzoBaseMixin:
         if unidad:
             return evaluar_expresion(expr, tipo, self.valores_parametros(), estricto, unidad)
         return self._evaluar_doc(expr, tipo, True) if estricto else self._evaluar_doc(expr, tipo)
+
+    _rechazadas = (None, frozenset())     # B-1663: (generación, cotas que cita el último rechazo)
+
+    def marcar_rechazadas(self, motivo):
+        """B-1663: en rojo las cotas que nombra el motivo (o, si nombra otra cosa, las que la usan), hasta que el
+        boceto cambie."""
+        citados = set(re.findall(r"'([^']+)'", motivo))
+        ids = ({i for i, k in self.b.cotas.items() if k.nombre in citados}
+               or {i for i, k in self.b.cotas.items() if nombres_usados(k.expresion) & citados})
+        self._rechazadas = (self._generacion, frozenset(ids))
+        self.update()
+
+    def cotas_en_rojo(self):
+        """Las cotas en conflicto y las que el documento rechazó."""
+        rojas = set(self.conflictos_sin_esperar()) if self.resultado is not None and not self.resultado.ok else set()
+        generacion, rechazadas = self._rechazadas
+        return rojas | rechazadas if generacion == self._generacion else rojas
 
     def valores_cotas(self):
         return {c.id: self.evaluar(c.expresion, _tipo_valor(c.tipo)) for c in self.b.cotas.values()}

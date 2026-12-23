@@ -1287,3 +1287,32 @@ def test_b1690_con_la_nueva_atada_gira_la_vieja():
     cota = b.agregar_cota("angulo", [a, n], str(b.medir_cota("angulo", [a, n])))
     assert resolver(b, {cota: 45}).ok
     assert _direccion(b, n) == pytest.approx(0, abs=1e-6) and abs(_direccion(b, a)) == pytest.approx(45, abs=1e-6)
+
+
+# ------------------------------------------------------------ B-1981: lo que ya cumple no se vuelve a mover
+def test_b1981_resolver_no_mueve_una_parte_que_ya_cumple():
+    """Un punto a 5 mm de A y de B, con AB = 10: a 2 µm de la recta las cotas ya cumplen (error 4e-7 mm). Cada
+    resolución lo corría otro poco, así que Deshacer (que resuelve de nuevo lo guardado) no mostraba lo que se vio."""
+    b = Boceto()
+    a, c, p = b.agregar_punto(0, 0), b.agregar_punto(10, 0), b.agregar_punto(5, 2e-3)
+    for fijo in (a, c):
+        b.agregar_restriccion("fijo", [fijo])
+    b.agregar_cota("distancia", [a, p], "5")
+    b.agregar_cota("distancia", [c, p], "5")
+    assert resolver(b, {k.id: 5.0 for k in b.cotas.values()}).ok
+    assert b.coords(p) == (5, 2e-3)
+
+
+def test_b1981_lo_que_una_coincidencia_junta_se_sigue_moviendo():
+    """Las horizontales llevan los dos centros a y=1 y ahí el error ya da 0 (el arco es simétrico): igual hay que
+    escribirlo y correr el arco entero, no dejar sus extremos y achicarle el radio."""
+    b = Boceto()
+    arco = b.curvas[b.agregar_arco_centro((0, 0), (4, 3), (-4, 3))]
+    circulo = b.agregar_circulo((0, 0), 10)
+    p = b.agregar_punto(20, 3)
+    b.agregar_restriccion("concentrica", [arco.id, circulo])
+    b.agregar_restriccion("horizontal", [arco.centro, p])
+    b.agregar_restriccion("horizontal", [b.curvas[circulo].centro, p])
+    assert resolver(b, {}).ok
+    assert b.coords(arco.centro) == pytest.approx((0, 1), abs=1e-6)
+    assert [math.dist(b.coords(arco.centro), b.coords(q)) for q in arco.extremos()] == pytest.approx([5, 5], abs=1e-6)

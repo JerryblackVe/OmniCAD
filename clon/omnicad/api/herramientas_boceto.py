@@ -62,6 +62,12 @@ def _r(x):
     return round(float(x), 4) + 0.0
 
 
+def _grados(y, x):
+    """atan2 en grados redondeado; -180 sale como 180: es el mismo ángulo y de qué lado cae lo decide un ruido de 1e-15 (B-1981)."""
+    a = _r(math.degrees(math.atan2(y, x)))
+    return 180.0 if a == -180.0 else a
+
+
 # H45: las coordenadas salen redondeadas a 4 decimales (_r); un punto armado con ellas queda hasta unas 0,0002 mm de
 # la curva y tiene que valer.
 TOL_SOBRE_CURVA = 5e-4       # mm
@@ -876,15 +882,15 @@ def _info_curva(b, c):
     elif c.tipo == "arco":
         (cx, cy), (sx, sy), (ex, ey) = b.coords(c.centro), b.coords(c.inicio), b.coords(c.fin)
         d.update(center=xy(c.centro), radius=_r(b.radio(c.id)), start=xy(c.inicio), end=xy(c.fin),
-                 start_angle=_r(math.degrees(math.atan2(sy - cy, sx - cx))),
-                 end_angle=_r(math.degrees(math.atan2(ey - cy, ex - cx))))
+                 start_angle=_grados(sy - cy, sx - cx),
+                 end_angle=_grados(ey - cy, ex - cx))
     elif c.tipo == "spline":
         d.update(spline_type="control_points" if c.modo == "control" else "fit_points", degree=c.grado,
                  closed=c.cerrada, vertices=[xy(p) for p in c.pts])
     elif c.tipo in ("elipse", "arco_elipse"):
         (cx, cy), (mx, my) = b.coords(c.centro), b.coords(c.mayor)
         d.update(center=xy(c.centro), major_point=xy(c.mayor), major_radius=_r(math.hypot(mx - cx, my - cy)),
-                 minor_radius=_r(c.radio_menor), angle=_r(math.degrees(math.atan2(my - cy, mx - cx))))
+                 minor_radius=_r(c.radio_menor), angle=_grados(my - cy, mx - cx))
         if c.tipo == "arco_elipse":
             d.update(start=xy(c.inicio), end=xy(c.fin))
     elif c.tipo == "conica":
@@ -918,7 +924,7 @@ def _info_curva(b, c):
             d["angle"] = _r(math.degrees(ang))
             d["frame"] = {"lines": b._lineas_auxiliares(c), "width": _r(ancho), "height": _r(alto)}
     if c.tipo == "spline" and c.manijas:
-        d["handles"] = [{"point": a, "end": e, "angle": _r(math.degrees(math.atan2(ey - fy, ex - fx))),
+        d["handles"] = [{"point": a, "end": e, "angle": _grados(ey - fy, ex - fx),
                          "length": _r(math.hypot(ex - fx, ey - fy)), "curvature": None if k is None else _r(k)}
                         for a, e, k in c.manijas for (fx, fy), (ex, ey) in [(b.coords(a), b.coords(e))]]
     return d
@@ -1053,7 +1059,7 @@ def _parametros_patron(r):
     if r["tipo"] == "circular":
         return {"count": p["cantidad"], "total_angle": _r(p["angulo_total"]), "symmetric": p["simetrico"],
                 "center": p["centro"] if isinstance(p["centro"], int) else [_r(c) for c in p["centro"]]}
-    angulo = lambda v: _r(math.degrees(math.atan2(v[1], v[0])))  # noqa: E731
+    angulo = lambda v: _grados(v[1], v[0])  # noqa: E731
     return {"count1": p["cantidad1"], "distance1": _r(p["distancia1"]), "count2": p["cantidad2"],
             "distance2": _r(p["distancia2"]), "spacing": "extent" if p["modo"] == "extension" else "spacing",
             "angle": angulo(p["dir1"]), "angle2": angulo(p["dir2"]), "direction1_line": p.get("linea1"),

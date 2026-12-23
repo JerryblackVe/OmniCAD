@@ -2464,6 +2464,7 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
     if arrastrado is None:
         x = _preferir_traslacion(sis, x)
         x = _trasladar_arcos_concentricos(sis, x)
+        x = _sin_corrimiento(sis, x)
         err = float(np.max(np.abs(sis.residuos(x)), initial=0.0))
     J = _jacobiano_rango(sis, x)
     with un_hilo():     # P-201: con la máquina cargada, los hilos de OpenBLAS duplicaban el tiempo de estas cuentas
@@ -2611,6 +2612,20 @@ def _preferir_traslacion(sis, x):
     candidata = trasladar(r.x)
     if float(np.max(np.abs(sis.residuos(candidata)), initial=0.0)) < TOLERANCIA:
         return candidata
+    return x
+
+
+def _sin_corrimiento(sis, x):
+    """B-1981: un dibujo que ya cumple no se corre. En un contacto casi degenerado cada resolución lo movía unos µm más,
+    y lo visto al editar (reusado de `previo`) no era lo que Deshacer recalculaba. Un retoque menor que TOLERANCIA queda.
+    Los puntos que una coincidencia junta cuentan: si todavía no están juntos, hay que moverlos."""
+    # shortcut: un contacto o la distancia de un desfase se prueban con el valor hallado en `x`; si el corrimiento los
+    # cambia más que TOLERANCIA, queda `x`. Ajustarlos con el dibujo quieto si aparece un boceto así que se corra.
+    dibujo = np.concatenate([sis.x0[:sis.n_base], x[sis.n_base:]])
+    if (np.max(np.abs(x - dibujo), initial=0.0) >= TOLERANCIA
+            and all(math.dist(sis.P(sis.x0, p), sis.b.coords(p)) < TOLERANCIA for p in sis.idx_p)
+            and np.max(np.abs(sis.residuos(dibujo)), initial=0.0) < TOLERANCIA):
+        return dibujo
     return x
 
 

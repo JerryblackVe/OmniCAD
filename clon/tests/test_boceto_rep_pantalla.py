@@ -1451,3 +1451,283 @@ def test_b1745_cancelar_rechazo_y_falla_del_calculo_aparte(pesado, monkeypatch, 
         return
     assert v.modo_boceto.activo and v.modo_boceto.lienzo.b.a_dict() == boceto and base._foto(v.doc) == doc
     assert ("Cálculo cancelado" if caso == "cancelar" else "No entra.") in v.area.toast.texto.text()
+
+
+# ------------------------------------------------------------ B-1662: la caja de cota rechaza la cita circular
+@pytest.mark.parametrize("texto", ["d2", "d1/2", "ANCHO=d2", "d2 + 1"])
+def test_b1662_la_caja_de_cota_rechaza_la_cita_circular(ventana, texto):
+    lz, *_, d1, d2 = base._empezar(ventana)                  # d1 = 40, d2 = d1/2
+    boceto, pasos, dichos = lz.b.a_dict(), len(lz.historial), []
+    lz.mensaje.connect(dichos.append)
+    base._editar(lz, d1, texto)
+    assert lz.entrada is not None and lz.entrada.campos[0].styleSheet()          # la caja sigue, en rojo
+    assert dichos[-1].startswith("Referencia circular") and "\n" not in dichos[-1]
+    assert lz.b.a_dict() == boceto and len(lz.historial) == pasos
+    lz.entrada.aceptado.emit(["50"])                          # se corrige ahí mismo
+    assert lz.entrada is None and lz.b.cotas[d1].expresion == "50"
+    base._editar(lz, d2, "d1/4")                              # citar a otra cota sigue andando
+    assert lz.b.cotas[d2].expresion == "d1/4" and ventana.modo_boceto.terminar() is True
+
+
+def _reabrir_con_parametros(v, parametros):
+    """El boceto de `_empezar` (d1 = 40, d2 = d1/2) terminado, con esos parámetros de usuario, y reabierto."""
+    from omnicad import api
+    base._empezar(v)
+    assert v.modo_boceto.terminar() is True
+    for nombre, expresion in parametros:
+        r = api.llamar(api.Sesion(v.doc), "create_parameter", {"name": nombre, "expression": expresion})
+        assert r["ok"], r
+    (op,) = [o for o in v.doc.operaciones if o.TIPO == "boceto"]
+    v.editar_operacion(op.id)
+    lz = v.modo_boceto.lienzo
+    return lz, {k.nombre: i for i, k in lz.b.cotas.items()}
+
+
+@pytest.mark.parametrize("parametros, texto", [
+    ([("P", "d1")], "P/2"),
+    ([("P", "d2")], "P"),                                   # por el parámetro y después por otra cota
+    ([("P", "d1"), ("Q", "P * 2")], "ANCHO=Q"),             # dos parámetros en el medio
+])
+def test_b1662_la_cita_circular_a_traves_de_un_parametro(ventana, parametros, texto):
+    lz, ids = _reabrir_con_parametros(ventana, parametros)
+    boceto, pasos, dichos = lz.b.a_dict(), len(lz.historial), []
+    lz.mensaje.connect(dichos.append)
+    base._editar(lz, ids["d1"], texto)
+    assert lz.entrada is not None and lz.entrada.campos[0].styleSheet()          # la caja sigue, en rojo
+    assert dichos[-1] == "Referencia circular: la cota d1 depende de sí misma."
+    assert lz.b.a_dict() == boceto and len(lz.historial) == pasos
+    lz.entrada.aceptado.emit(["50"])
+    assert lz.entrada is None and ventana.modo_boceto.terminar() is True
+
+
+def test_b1662_citar_un_parametro_sin_circulo_sigue_andando(ventana):
+    lz, ids = _reabrir_con_parametros(ventana, [("P", "d1")])
+    base._editar(lz, ids["d2"], "P/4")
+    assert lz.entrada is None and lz.b.cotas[ids["d2"]].expresion == "P/4"
+    assert ventana.modo_boceto.terminar() is True
+
+
+# ------------------------------------------------------------ B-1663: el rechazo marca en rojo la cota que cita
+def _pixeles_rojos(lz, cid):
+    """Píxeles del color de conflicto en la caja del texto de la cota, tal como se ve."""
+    from omnicad.ui.editor_boceto_comun import color_lienzo
+    imagen, rojo = lz.grab().toImage(), color_lienzo("conflicto")
+    zona, n = lz._zonas_cotas[cid].toRect(), 0
+    for x in range(zona.left(), zona.right() + 1):
+        for y in range(zona.top(), zona.bottom() + 1):
+            c = imagen.pixelColor(x, y)
+            n += abs(c.red() - rojo.red()) + abs(c.green() - rojo.green()) + abs(c.blue() - rojo.blue()) < 60
+    return n
+
+
+@pytest.mark.parametrize("de_d1, de_d2, culpables", [
+    ("d2", "d1/2", None),           # ciclo: el motivo nombra una de las dos cotas
+    ("40", "nada/2", "d2"),         # el motivo nombra algo que no es una cota: se marca la que lo usa
+])
+def test_b1663_el_rechazo_al_terminar_marca_la_cota_que_cita(ventana, de_d1, de_d2, culpables):
+    lz, *_, d1, d2 = base._empezar(ventana)
+
+    def romper():
+        lz.b.cotas[d1].expresion, lz.b.cotas[d2].expresion = de_d1, de_d2
+    lz.aplicar_cambio(romper)
+    assert ventana.modo_boceto.terminar() is False
+    lz, motivo = ventana.modo_boceto.lienzo, ventana.modo_boceto.rechazo
+    marcadas = {i for i, k in lz.b.cotas.items() if k.nombre == culpables or f"'{k.nombre}'" in motivo}
+    assert len(marcadas) == 1 and lz.cotas_en_rojo() == marcadas, motivo
+    (mala,) = marcadas
+    assert _pixeles_rojos(lz, mala) > 5 and _pixeles_rojos(lz, ({d1, d2} - marcadas).pop()) == 0
+    base._editar(lz, mala, "20")                             # al corregirla se va el rojo
+    assert lz.cotas_en_rojo() == set() and _pixeles_rojos(lz, mala) == 0
+    assert ventana.modo_boceto.terminar() is True
+
+
+def test_b1663_un_rechazo_que_no_nombra_cotas_no_marca_ninguna(ventana, monkeypatch):
+    base._empezar(ventana)
+    base._rechazar(monkeypatch, ventana)
+    assert ventana.modo_boceto.terminar() is False
+    assert ventana.modo_boceto.lienzo.cotas_en_rojo() == set()
+
+
+# ------------------------------------------------------------ B-1664: cambiar el contenido de un texto es un paso
+def _texto_guardado(v):
+    """Un boceto con el texto «AB» terminado (queda ligado a su parámetro), reabierto y con su cuadro abierto."""
+    from PySide6.QtCore import Qt
+    lz = _boceto(v, "texto")
+    _clic(lz, 0, 0)
+    _clic(lz, 30, 15)
+    _teclear_texto(lz, "AB")
+    assert v.modo_boceto.terminar()
+    (op,) = [o for o in v.doc.operaciones if o.TIPO == "boceto"]
+    v.editar_operacion(op.id)
+    lz = v.modo_boceto.lienzo
+    (tid,) = [i for i, c in lz.b.curvas.items() if c.tipo == "texto"]
+    lz.editar_texto(tid, lz.a_px(2, 2))
+    assert lz.focusPolicy() != Qt.NoFocus and lz.entrada is not None
+    return lz, tid
+
+
+def _teclear_texto(lz, texto):
+    """Reemplaza todo lo del cuadro de texto del lienzo y acepta con Ctrl+Enter."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    _tecla(lz, Qt.Key_A, Qt.ControlModifier)
+    QTest.keyClicks(lz, texto)
+    _tecla(lz, Qt.Key_Return, Qt.ControlModifier)
+
+
+def _dice(v):
+    return v.doc.parametros.obtener("Text").expresion
+
+
+def _por_el_panel(v, lz, texto):
+    """Como en «Contenido» del panel Carácter: se escribe, el campo pierde el foco y se acepta con ✓."""
+    panel = v.modo_boceto.caracter
+    panel.valor_parametro_texto.setText(texto)
+    panel.valor_parametro_texto.editingFinished.emit()
+    panel.aceptado.emit()
+    assert lz.entrada is None
+
+
+@pytest.mark.parametrize("donde", ["cuadro", "panel"])
+def test_b1664_un_solo_deshacer_vuelve_el_texto(ventana, donde):
+    lz, _tid = _texto_guardado(ventana)
+    pasos = len(ventana.doc._deshacer)
+    _teclear_texto(lz, "XY") if donde == "cuadro" else _por_el_panel(ventana, lz, "XY")
+    assert _dice(ventana) == "XY" and len(lz.historial) == 1
+    for _vuelta in range(2):
+        ventana.acciones["deshacer"].trigger()
+        assert _dice(ventana) == "AB" and not lz.historial and len(ventana.doc._deshacer) == pasos
+        ventana.acciones["rehacer"].trigger()
+        assert _dice(ventana) == "XY" and len(lz.historial) == 1 and len(ventana.doc._deshacer) == pasos + 1
+
+
+def test_b1664_aceptar_el_texto_sin_cambiarlo_no_deja_un_paso_vacio(ventana):
+    from PySide6.QtCore import Qt
+    lz, _tid = _texto_guardado(ventana)
+    pasos = len(ventana.doc._deshacer)
+    _tecla(lz, Qt.Key_Return, Qt.ControlModifier)
+    assert lz.entrada is None and not lz.historial and len(ventana.doc._deshacer) == pasos
+
+
+def test_b1664_con_otro_cambio_en_el_medio_deshacer_vuelve_solo_el_texto(ventana):
+    from omnicad import api
+    lz, _tid = _texto_guardado(ventana)
+    _teclear_texto(lz, "XY")
+    assert api.llamar(api.Sesion(ventana.doc), "create_parameter", {"name": "ancho", "expression": "7"})["ok"]
+    ventana.acciones["deshacer"].trigger()
+    assert _dice(ventana) == "AB" and ventana.doc.parametros.obtener("ancho").expresion == "7"
+
+
+def test_b1664_despues_de_terminar_tambien_alcanza_un_deshacer(ventana):
+    lz, _tid = _texto_guardado(ventana)
+    assert ventana.modo_boceto.terminar()                          # sin cambios: ningún paso vacío
+    pasos = len(ventana.doc._deshacer)
+    (op,) = [o for o in ventana.doc.operaciones if o.TIPO == "boceto"]
+    ventana.editar_operacion(op.id)
+    assert ventana.modo_boceto.terminar() and len(ventana.doc._deshacer) == pasos
+    ventana.editar_operacion(op.id)
+    lz = ventana.modo_boceto.lienzo
+    (tid,) = [i for i, c in lz.b.curvas.items() if c.tipo == "texto"]
+    lz.editar_texto(tid, lz.a_px(2, 2))
+    _teclear_texto(lz, "XY")
+    assert ventana.modo_boceto.terminar() and _dice(ventana) == "XY"
+    ventana.acciones["deshacer"].trigger()
+    assert _dice(ventana) == "AB"
+
+
+@pytest.mark.parametrize("con_marco", [False, True])
+def test_b1664_un_texto_viejo_sin_parametro_no_pierde_nada_al_terminar(ventana, con_marco):
+    from omnicad.restricciones import Boceto
+    from omnicad.timeline.operaciones import OpBoceto
+    b = Boceto()
+    tid = b.agregar_texto((10, 20), "Viejo")                # como en los proyectos viejos: sin parámetro ligado
+    if con_marco:
+        b.marco_texto_ajustado(tid)
+    ventana.doc.agregar(OpBoceto(ventana.doc.nuevo_id(), "Boceto1", plano="XY", boceto=b))
+    op_id, antes = ventana.doc.operaciones[-1].id, base._foto(ventana.doc)
+
+    def abrir():
+        ventana.editar_operacion(op_id)
+        return ventana.modo_boceto.lienzo
+
+    def guardado():
+        t = base._guardado(ventana).curvas[tid]
+        return t.texto, t.altura, t.parametro_texto
+
+    original = guardado()
+    abrir()
+    assert ventana.modo_boceto.terminar() and base._foto(ventana.doc) == antes      # sin cambios: ni un paso
+    for texto, altura in (("Viejo", 12.0), ("Nuevo", 12.0)):     # primero solo la altura, después solo el contenido
+        lz, previo = abrir(), guardado()
+        lz.editar_texto(tid, lz.a_px(10, 20))
+        lz.entrada.campos[1].setText(f"{altura:g}")
+        _teclear_texto(lz, texto)
+        assert ventana.modo_boceto.terminar() and guardado() == (texto, altura, None)
+        ventana.acciones["deshacer"].trigger()                                     # un solo paso
+        assert guardado() == previo
+        ventana.acciones["rehacer"].trigger()
+        assert guardado() == (texto, altura, None)
+    assert original[0] == "Viejo" and original[1] != 12.0
+
+
+@pytest.mark.parametrize("como", ["en_el_mismo_cuadro", "en_dos_veces", "solo_contenido_dos_veces",
+                                  "con_deshacer_y_rehacer_adentro"])
+def test_b1664_varios_cambios_de_un_texto_ligado_se_deshacen_de_una_al_terminar(ventana, como):
+    lz, tid = _texto_guardado(ventana)
+    pasos, altura = len(ventana.doc._deshacer), lz.b.curvas[tid].altura
+
+    def estado():
+        return _dice(ventana), base._guardado(ventana).curvas[tid].altura
+
+    def editar(contenido, alto=None):
+        if lz.entrada is None:
+            lz.editar_texto(tid, lz.a_px(2, 2))
+        if alto:
+            lz.entrada.campos[1].setText(alto)
+        _teclear_texto(lz, contenido)
+
+    if como == "en_el_mismo_cuadro":
+        editar("XY", "12")
+    elif como == "solo_contenido_dos_veces":
+        editar("ZZ")
+        editar("XY")
+    else:
+        editar("XY")
+        editar("XY", "12")
+    if como == "con_deshacer_y_rehacer_adentro":
+        for accion in ("deshacer", "deshacer", "rehacer", "rehacer"):
+            ventana.acciones[accion].trigger()
+    final = ("XY", altura if como == "solo_contenido_dos_veces" else 12.0)
+    assert ventana.modo_boceto.terminar() is True and estado() == final
+    assert len(ventana.doc._deshacer) == pasos + 1
+    ventana.acciones["deshacer"].trigger()                                          # un solo Ctrl+Z
+    assert estado() == ("AB", altura)
+    ventana.acciones["rehacer"].trigger()
+    assert estado() == final
+
+
+def test_b1664_texto_y_altura_de_una_tambien_con_el_calculo_aparte(pesado):
+    from PySide6.QtTest import QTest
+    v, lz, op, _d1, hilos = pesado
+    lz.aplicar_cambio(lambda: lz.b.agregar_texto((5, 30), "AB", 4.0))
+    _terminar_y_esperar(v)                                  # entra y queda ligado a «Text» y «Text_height»
+    v.editar_operacion(op)
+    lz = v.modo_boceto.lienzo
+    (tid,) = [i for i, c in lz.b.curvas.items() if c.tipo == "texto"]
+    deshacer = len(v.doc._deshacer)
+    lz.editar_texto(tid, lz.a_px(7, 32))
+    lz.entrada.campos[1].setText("9")
+    _teclear_texto(lz, "XY")
+    hilos.clear()
+    v.modo_boceto.terminar()
+
+    def valores():
+        return v.doc.parametros.obtener("Text").expresion, v.doc.parametros.evaluar("Text_height")
+    limite = time.monotonic() + 60
+    while (v.modo_boceto.activo or valores() != ("XY", 9)) and time.monotonic() < limite:
+        QTest.qWait(20)
+    QTest.qWait(50)
+    assert hilos and not any(hilos) and not v.modo_boceto.activo and not v.cuadros
+    assert len(v.doc._deshacer) == deshacer + 1
+    v.doc.deshacer()
+    assert valores() == ("AB", 4)

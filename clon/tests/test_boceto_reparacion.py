@@ -124,7 +124,8 @@ def _guardado(v):
 
 # ------------------------------------------------------------ H1: el documento rechaza el boceto
 def _circular(lz, d1):
-    _editar(lz, d1, "d2")          # d1 = d2 y d2 = d1/2
+    # d1 = d2 y d2 = d1/2. La caja lo rechaza (B-1662): acá entra directo, como podría llegar por otro camino
+    lz.aplicar_cambio(lambda: setattr(lz.b.cotas[d1], "expresion", "d2"))
 
 
 @pytest.mark.parametrize("reabierto", [False, True])

@@ -1536,6 +1536,7 @@ class ModoBoceto(QObject):
         self.lienzo.estado_referencias = v._estado_visible      # al reeditar un boceto, lo que se ve y se elige es su paso
         self.lienzo.valores_parametros = lambda: v.doc.parametros.valores()
         self.lienzo.nombres_parametros = lambda: nombres_sugeridos(v.doc.parametros)
+        self.lienzo.expresion_parametro = lambda n: v.doc.parametros.obtener(n).expresion if n in v.doc.parametros else ""
         self.lienzo.editar_parametro_texto = self._editar_parametro_texto
         self.lienzo.atajos_propios = lambda: [a.shortcut() for a in self.acciones.values() if not a.shortcut().isEmpty()]
         self.lienzo.perdidas = list(getattr((datos or {}).get("op"), "perdidas", []))
@@ -1937,14 +1938,39 @@ class ModoBoceto(QObject):
             self.v.area.reubicar()
 
     def _editar_parametro_texto(self, nombre, valor):
+        """Cambia el parámetro de un texto. Devuelve cómo deshacerlo y rehacerlo (B-1664), o None si no cambió nada."""
         from .. import api
         from ..restricciones import ErrorBoceto
-        if nombre in self.v.doc.parametros and self.v.doc.parametros.obtener(nombre).expresion == valor:
-            return
-        r = api.llamar(api.Sesion(self.v.doc), "set_parameter", {"name": nombre, "expression": valor, "keep_errors": True})
-        if not r["ok"]:
-            raise ErrorBoceto(r.get("mensaje") or r.get("error") or "No se pudo cambiar el texto.")
+        doc = self.v.doc
+        antes = doc.parametros.obtener(nombre).expresion if nombre in doc.parametros else None
+        if antes == valor:
+            return None
+
+        # lo que esta sesión deja en Deshacer: al terminar, uno solo (sin `datos` no hay dónde juntarlo)
+        pasos = [] if self.datos is None else self.datos.setdefault("pasos_texto", [])
+
+        def poner(expresion):
+            r = api.llamar(api.Sesion(doc), "set_parameter", {"name": nombre, "expression": expresion, "keep_errors": True})
+            if not r["ok"]:
+                raise ErrorBoceto(r.get("mensaje") or r.get("error") or "No se pudo cambiar el texto.")
+            pasos.append(doc._deshacer[-1])
+        poner(valor)
         self.lienzo.opciones["valor_parametro_texto"] = valor
+        marcas = [doc._deshacer[-1], None]      # lo que este cambio deja arriba de Deshacer y de Rehacer
+
+        def mover(atras):
+            pila, i = (doc._deshacer, 0) if atras else (doc._rehacer, 1)
+            if pila and pila[-1] is marcas[i]:     # sigue arriba: el Deshacer del documento, sin pasos de más
+                doc.deshacer() if atras else doc.rehacer()
+                marcas[1 - i] = (doc._rehacer if atras else doc._deshacer)[-1]
+                if not atras:
+                    pasos.append(doc._deshacer[-1])
+                return
+            try:                                   # hubo otro cambio afuera (Parámetros): solo se repone el texto
+                poner(antes if atras else valor)
+            except ErrorBoceto as e:
+                self.v.mensaje(str(e), 7000)
+        return mover
 
     def _tipo_de_linea(self):
         self.paleta.b_construccion.setChecked(self.lienzo.construccion)
@@ -2008,7 +2034,8 @@ class ModoBoceto(QObject):
                 if not nombre:
                     return
                 try:
-                    self._editar_parametro_texto(nombre, valor.replace("\\n", "\n"))
+                    if mover := self._editar_parametro_texto(nombre, valor.replace("\\n", "\n")):
+                        self.lienzo.anotar_cambio_de_documento(mover)
                 except ErrorBoceto as e:
                     self.v.mensaje(str(e), 7000)
                     previo = self.lienzo.opciones["valor_parametro_texto"].replace("\n", "\\n")

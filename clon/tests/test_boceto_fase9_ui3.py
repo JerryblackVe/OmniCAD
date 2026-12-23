@@ -59,7 +59,6 @@ def test_editar_texto_ligado_sincroniza_el_parametro(modo_texto):
     lz.deshacer()
     assert lz.b.curvas[tid].texto == "{Text}"
     assert _contenido_texto(lz.b.curvas[tid], s.doc.parametros.valores()) == s.doc.parametros.valores()["Text"]
-    # el paso de deshacer del documento devuelve el valor original del parámetro
-    assert api.llamar(s, "undo", {})["ok"]
+    # ese mismo Deshacer devuelve el valor original del parámetro (B-1664: antes pedía otro en el documento)
     assert s.doc.parametros.valores()["Text"] == "Hola"
     assert _texto_real(s, tid) == "Hola"
