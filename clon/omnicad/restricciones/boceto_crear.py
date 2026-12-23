@@ -450,6 +450,11 @@ class _Crear:
         if modo not in ("ajuste", "control"):
             raise ErrorBoceto(f"Tipo de spline desconocido: {modo}")
         if modo == "control":
+            if cerrada:     # B-1668: no es periódica (Fusion no la cierra): vuelve al primer polo, como la importada (H5)
+                if math.dist(primero, self.coords(ids[-1])) > 1e-9:
+                    ids.append(ids[0])
+                if pesos and len(pesos) == len(ids) - 1:
+                    pesos = [*pesos, pesos[0]]
             grado = min(grado, len(ids) - 1)
         else:
             grado = 5           # B-463: la de ajuste es la quíntica de Fusion; las guardadas con grado 3 siguen cúbicas

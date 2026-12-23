@@ -12,6 +12,7 @@ import pytest
 
 from omnicad import api, nativo
 from omnicad.nucleo import geometria as geo
+from omnicad.nucleo import perfiles
 from omnicad.restricciones import Boceto, auto_restringir, boceto3d, objetos, resolver, solver
 from omnicad.restricciones.boceto_geometria import dominio, evaluar_primitiva, mas_cercano
 from omnicad.restricciones.solver import grados_de_libertad, restricciones_redundantes
@@ -1136,3 +1137,153 @@ def test_la_copia_no_entra_a_un_objeto_bloqueado_ni_de_texto(clave, valor):
     objetos.invalidar(b)
     with pytest.raises(ErrorBoceto, match="Desbloqueá el objeto"):
         b.desfasar(circulo, 3)
+
+
+# ------------------------------------------------------------ B-1667: el contacto interior sigue con su pedazo
+_B1667 = [(0, 0), (10, 10), (20, 0), (30, -10), (40, 0)]
+
+
+def _quieta(b, linea, antes):
+    assert resolver(b, {}).ok
+    return max(math.dist(a, b.coords(p)) for a, p in zip(antes, b.curvas[linea].puntos(), strict=True))
+
+
+@pytest.mark.parametrize("modo", ["ajuste", "control"])
+@pytest.mark.parametrize("comando, cortes, clic", [("partir", [3], (20, 0)), ("partir", [3, 30], (20, 0)),
+                                                  ("partir", [30], (10, 10)), ("recortar", [3], (0, 0))])
+def test_b1667_cortar_una_spline_no_mueve_su_tangente(modo, comando, cortes, clic):
+    b = Boceto()
+    s = b.agregar_spline(_B1667, modo=modo)
+    linea = b.agregar_linea((5, 12), (15, 12))
+    b.agregar_restriccion("tangente", [linea, s])
+    assert resolver(b, {}).ok
+    antes = [b.coords(p) for p in b.curvas[linea].puntos()]
+    for x in cortes:
+        b.agregar_linea((x, -15), (x, 15))
+    getattr(b, comando)(s, clic)
+    assert any(r.tipo == "tangente" for r in b.restricciones.values())
+    assert _quieta(b, linea, antes) < 1e-6
+
+
+def test_b1667_recortar_el_tramo_del_contacto_borra_la_tangencia():
+    b = Boceto()
+    s = b.agregar_spline(_B1667)
+    linea = b.agregar_linea((5, 12), (15, 12))
+    b.agregar_restriccion("tangente", [linea, s])
+    assert resolver(b, {}).ok
+    antes = [b.coords(p) for p in b.curvas[linea].puntos()]
+    for x in (3, 30):
+        b.agregar_linea((x, -15), (x, 15))
+    b.recortar(s, (10, 10))
+    assert not any(r.tipo == "tangente" for r in b.restricciones.values())
+    assert _quieta(b, linea, antes) < 1e-6
+
+
+@pytest.mark.parametrize("comando", ["partir", "recortar"])
+def test_b1667_cortar_la_linea_no_mueve_la_spline_tangente(comando):
+    b = Boceto()
+    s = b.agregar_spline(_B1667)
+    linea = b.agregar_linea((-5, 12), (25, 12))
+    b.agregar_restriccion("tangente", [linea, s])
+    assert resolver(b, {}).ok
+    antes = [b.coords(p) for p in b.curvas[s].puntos()]
+    b.agregar_linea((0, -15), (0, 25))
+    getattr(b, comando)(linea, (20, 12) if comando == "partir" else (-4, 12))
+    assert any(r.tipo == "tangente" for r in b.restricciones.values())
+    assert resolver(b, {}).ok
+    assert max(math.dist(a, b.coords(p)) for a, p in zip(antes, b.curvas[s].puntos(), strict=True)) < 1e-6
+
+
+def test_b1667_recortar_el_tramo_de_linea_del_contacto_borra_la_tangencia():
+    b = Boceto()
+    s = b.agregar_spline(_B1667)
+    linea = b.agregar_linea((-5, 12), (25, 12))
+    b.agregar_restriccion("tangente", [linea, s])
+    assert resolver(b, {}).ok
+    antes = [b.coords(p) for p in b.curvas[s].puntos()]
+    for x in (0, 20):
+        b.agregar_linea((x, -15), (x, 25))
+    b.recortar(linea, (10, 12))
+    assert not any(r.tipo == "tangente" for r in b.restricciones.values())
+    assert resolver(b, {}).ok
+    assert max(math.dist(a, b.coords(p)) for a, p in zip(antes, b.curvas[s].puntos(), strict=True)) < 1e-6
+
+
+def test_b1667_partir_una_spline_pasa_la_perpendicular_al_pedazo_del_pie():
+    b = Boceto()
+    s = b.agregar_spline(_B1667)
+    linea = b.agregar_linea((11.5, 12), (13, 17))       # normal a la spline cerca de x = 10,6, sin llegar a tocarla
+    b.agregar_restriccion("perpendicular", [linea, s])
+    assert resolver(b, {}).ok
+    antes = [b.coords(p) for p in b.curvas[linea].puntos()]
+    b.agregar_linea((3, -15), (3, 15))
+    ids = b.partir(s, (30, -10))
+    assert [r.entidades for r in b.restricciones.values() if r.tipo == "perpendicular"] == [[linea, ids[1]]]
+    assert _quieta(b, linea, antes) < 1e-6
+
+
+@pytest.mark.parametrize("comando", ["partir", "recortar"])
+def test_b1667_la_curvatura_sigue_con_el_tramo_de_la_union(comando):
+    b = Boceto()
+    s = b.agregar_spline(_B1667)
+    b.agregar_arco_centro((40, 10), b.curvas[s].puntos()[-1], (50, 10))
+    arco = list(b.curvas)[-1]
+    b.agregar_restriccion("curvatura", [s, arco])
+    assert resolver(b, {}).ok
+    for x in (10, 20):
+        b.agregar_linea((x, -15), (x, 15))
+    getattr(b, comando)(s, (15, 5))
+    otra = next(e for r in b.restricciones.values() if r.tipo == "curvatura" for e in r.entidades if e != arco)
+    assert b.extremo_comun(otra, arco) is not None
+
+
+# ------------------------------------------------------------ B-1668: la spline de control con cerrada=True, cerrada
+@pytest.mark.parametrize("repite", [False, True], ids=["sin repetir", "repite el primero"])
+@pytest.mark.parametrize("pesos", [None, [1, 2, 1, 2]], ids=["sin pesos", "con pesos"])
+def test_b1668_la_spline_de_control_cerrada_vuelve_al_primer_punto(repite, pesos):
+    puntos = [(0, 0), (10, 0), (10, 10), (0, 10)]
+    b = Boceto()
+    s = b.agregar_spline(puntos + puntos[:repite], modo="control", cerrada=True, pesos=pesos)
+    pts = b.curvas[s].pts
+    assert len(pts) == 5 and (repite or pts[0] == pts[-1])     # repetido: el último polo ya está sobre el primero
+    prim = b.primitivas(s)[0]
+    assert math.dist(evaluar_primitiva(prim, 0)[0], evaluar_primitiva(prim, 1)[0]) < 1e-9
+    assert pesos is None or prim[5] == (1, 2, 1, 2, 1)
+    assert len(perfiles.detectar(b.geometria(), geo.Plano("XY"))) == 1
+
+
+# ------------------------------------------------------------ B-1690: una cota de ángulo gira una línea, no las dos
+def _direccion(b, linea):
+    (x1, y1), (x2, y2) = (b.coords(p) for p in b.curvas[linea].puntos())
+    return math.degrees(math.atan2(y2 - y1, x2 - x1))
+
+
+@pytest.mark.parametrize("orden", [(0, 1), (1, 0)], ids=["vieja primero", "nueva primero"])
+@pytest.mark.parametrize("vieja, nueva, esquina", [
+    (((0, 0), (30, 0)), ((5, 10), (31, 25.3)), False),
+    (((0, 0), (30, 0)), ((0, 0), (26, 15.3)), True),
+    (((0, 0), (3, 0)), ((5, 10), (400, 250)), False),        # corta contra larga
+], ids=["sueltas", "en esquina", "corta y larga"])
+def test_b1690_la_cota_de_angulo_gira_solo_la_linea_nueva(vieja, nueva, esquina, orden):
+    b = Boceto()
+    a = b.agregar_linea(*vieja)
+    n = b.agregar_linea(b.curvas[a].puntos()[0] if esquina else nueva[0], nueva[1])
+    antes = [b.coords(p) for p in b.curvas[a].puntos()]
+    largo = math.dist(*(b.coords(p) for p in b.curvas[n].puntos()))
+    lineas = [(a, n)[i] for i in orden]
+    cota = b.agregar_cota("angulo", lineas, str(b.medir_cota("angulo", lineas)))
+    for grados in (45, 75, 150, 5):
+        assert resolver(b, {cota: grados}).ok
+        assert max(math.dist(q, b.coords(p)) for q, p in zip(antes, b.curvas[a].puntos(), strict=True)) < 1e-6
+        assert b.medir_cota("angulo", lineas) == pytest.approx(grados, abs=1e-6)
+        assert math.dist(*(b.coords(p) for p in b.curvas[n].puntos())) == pytest.approx(largo, abs=1e-6)
+
+
+def test_b1690_con_la_nueva_atada_gira_la_vieja():
+    b = Boceto()
+    a = b.agregar_linea((0, 0), (30, 15))
+    n = b.agregar_linea((5, 10), (35, 10))
+    b.agregar_restriccion("horizontal", [n])
+    cota = b.agregar_cota("angulo", [a, n], str(b.medir_cota("angulo", [a, n])))
+    assert resolver(b, {cota: 45}).ok
+    assert _direccion(b, n) == pytest.approx(0, abs=1e-6) and abs(_direccion(b, a)) == pytest.approx(45, abs=1e-6)

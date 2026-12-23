@@ -206,6 +206,7 @@ class _Sistema:
         self._extra = []
         self._tramos_tangencia = {}
         self.originales = set()      # curvas con una copia desfasada (`_resolver_grupo` no las mueve si puede evitarlo)
+        self.ancladas = set()        # B-1690: la línea más vieja de un par de líneas suelto con cota de ángulo
         self.quietas, self.inscritos = self._centros_inscritos()     # pesan como un radio: spline con Perpendicular (B-667), centro de polígono (B-991)
         self._dvar = {}              # (madre, copia) de un desfase de curva libre → índice de su distancia (incógnita)
         self.terminos = []
@@ -776,6 +777,12 @@ class _Sistema:
                     return [math.remainder(math.atan2(cruz, punto) - lado * v, math.tau) * escala]     # H6: con signo
                 T.append(f)
                 self.giros.append(f)
+                pts = {p for l in e for p in b.curvas[l].puntos()}
+                if (pts.isdisjoint(self.fijos_p)     # «fijo» no entra en los grupos: se mira aparte
+                        and all(r.tipo == "coincidente" and pts.issuperset(r.entidades) for r in self._restricciones)
+                        and all(k.tipo == "angulo" and set(k.entidades) == set(e) for k in self._cotas)
+                        and all(k.id in e for k in b.curvas.values() if pts.intersection(k.puntos()))):
+                    self.ancladas.add(min(e))    # dos líneas sin nada más: gira la más nueva, no las dos
                 if math.radians(v) in (0.0, math.pi):
                     self.planos.append((len(T) - 1, f))
                 self._c(_ANG, self._ol(e[0]) + self._ol(e[1]),
@@ -2282,6 +2289,8 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
         for cid in sis.originales:
             ij = [j for pid in sis.b.curvas[cid].puntos() for j in sis.idx_p.get(pid, ())]
             pesos[ij + ([sis.idx_r[cid]] if cid in sis.idx_r else [])] = _PESO_ORIGINAL
+        for cid in sis.ancladas:     # con menos peso, una vieja corta contra una nueva larga todavía giraba
+            pesos[[j for pid in sis.b.curvas[cid].puntos() for j in sis.idx_p.get(pid, ())]] = _PESO_ARRASTRE
     # B-585: si un punto suelto puede ir a la curva, va él y el círculo no se agranda (como Fusion). También sobre
     # el radio de un original: así sigue pesando más que el de su copia desfasada. B-649: también al arrastrar (mover
     # el centro de un círculo tangente lo agrandaba); arrastrar el borde cambia el radio antes de resolver.
