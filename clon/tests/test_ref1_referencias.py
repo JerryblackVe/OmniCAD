@@ -176,5 +176,6 @@ def test_al_abrir_no_avisa_y_al_editar_si(tmp_path):
 
     abierto = proyecto.abrir(ruta)
     assert [r.estado for r in abierto.resultados] == ["ok"] * len(abierto.operaciones)
+    abierto._origen = {}       # REF-3 las completaría; esto es la que no se pudo completar
     _editar(abierto, "extrusion", distancia="3 mm")
     assert "aviso" in [r.estado for r in abierto.resultados]

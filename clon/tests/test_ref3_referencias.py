@@ -163,6 +163,70 @@ def test_de_cache_y_con_el_trabajador_da_lo_mismo_que_recalcular(tmp_path, monke
         assert hecha["firma"]["rel"] == pytest.approx(otra["firma"]["rel"])
 
 
+# ---------------------------------------------------------------- giros: un cuerpo simétrico girado es idéntico a otro
+def _llamar(sesion, herramienta, **args):
+    r = api.llamar(sesion, herramienta, args)
+    assert r["ok"], (herramienta, r["mensaje"])
+    return r["result"]
+
+
+def _placa_con_chaflan(*antes):
+    """Placa 100x60x8 con dos agujeros, un giro en 0 (parámetro «g») y un chaflán en la esquina (x-, y-)."""
+    s = Sesion()
+    _llamar(s, "create_box", length=100, width=60, height=8)
+    for x, y in ((-38, -18), (38, 18)):
+        _llamar(s, "create_cylinder", radius=3, height=60, x=x, y=y, z=-10, operation="cut")
+    for herramienta, args in antes:
+        _llamar(s, herramienta, **args)
+    _llamar(s, "create_parameter", name="g", expression="0 deg")
+    _llamar(s, "move_body", body="Cuerpo1", translate=[0, 0, 0], rotate=[0, 0, "g"], pivot="origin")
+    _llamar(s, "chamfer", edges="|Z and <X and <Y", distance=3)
+    return s
+
+
+def _avisados(sesion):
+    return [o.TIPO for o, r in zip(sesion.doc.operaciones, sesion.doc.resultados, strict=True) if _DUDA in r.mensaje]
+
+
+@pytest.mark.parametrize("cambio", [None, ("suppress_feature", True), ("suppress_feature", False)],
+                         ids=["solo_giro", "suprimir_y_girar", "activar_y_girar"])
+def test_girar_un_cuerpo_con_referencias_avisa(cambio):
+    s = _placa_con_chaflan()
+    paso = s.doc.operaciones[2].id
+    if cambio:
+        if not cambio[1]:
+            _llamar(s, "suppress_feature", feature=paso)
+        _llamar(s, "suppress_feature", feature=paso, suppressed=cambio[1])
+    assert not _avisados(s)
+    _llamar(s, "set_parameter", name="g", expression="180 deg")
+    assert _avisados(s) == ["chaflan"]
+
+
+def test_insertar_el_giro_antes_de_un_vaciado_avisa():
+    s = Sesion()
+    _llamar(s, "create_box", length=80, width=50, height=20)
+    _llamar(s, "shell", body="Cuerpo1", faces="<X", thickness=2)
+    _llamar(s, "move_body", body="Cuerpo1", rotate=[0, 0, 180], translate=[0, 0, 0], pivot="origin")
+    _llamar(s, "move_feature", feature=s.doc.operaciones[-1].id, index=1)
+    assert _avisados(s) == ["vaciado"]
+
+
+def test_elegida_con_el_cuerpo_ya_girado_no_avisa_hasta_que_cambia_el_giro(tmp_path):
+    s = Sesion()
+    _llamar(s, "create_box", length=80, width=50, height=20)
+    _llamar(s, "create_parameter", name="g", expression="90 deg")
+    _llamar(s, "move_body", body="Cuerpo1", translate=[0, 0, 0], rotate=[0, 0, "g"], pivot="origin")
+    _llamar(s, "chamfer", edges=">Y and >Z", distance=2)
+    assert s.doc.operaciones[-1].p["aristas"][0]["giro"] == [[s.doc.operaciones[1].id, 0.0, 0.0, 90.0]]
+    ruta = tmp_path / "girado.omnicad"
+    proyecto.guardar(s.doc, ruta, incluir_cache=False)
+    s.doc = proyecto.abrir(ruta)
+    _llamar(s, "edit_feature", feature=s.doc.operaciones[-1].id, params={"distancia": "3 mm"})
+    assert not _avisados(s)
+    _llamar(s, "set_parameter", name="g", expression="270 deg")
+    assert _avisados(s) == ["chaflan"]
+
+
 def test_la_dudosa_al_abrir_no_se_completa_y_no_se_reintenta():
     forma = geo.caja(20, 20, 10)
     arista = next(a for a in refs.subformas(forma, "arista") if refs.firma(a)["extremos"][0][2]

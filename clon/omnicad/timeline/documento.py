@@ -226,6 +226,22 @@ def _tiene_viejas(op):
     return any(cambiar_refs(x, lambda r: None) is not x for x in partes)
 
 
+def _refs_de(op, f):
+    """Aplica `f` a CADA referencia a una cara, arista o vértice de los parámetros de `op` (copiando lo que cambia)."""
+    def cambiar(x):
+        if isinstance(x, dict):
+            if x.get("tipo") in ("cara", "arista", "vertice") and isinstance(x.get("firma"), dict):
+                return f(x)
+            y = {k: cambiar(v) for k, v in x.items()}
+            return x if all(y[k] is x[k] for k in x) else y
+        if isinstance(x, list):
+            y = [cambiar(v) for v in x]
+            return x if all(a is b for a, b in zip(x, y, strict=True)) else y
+        return x
+
+    op.p = cambiar(op.p)
+
+
 def _barata(d):
     """FL-5: el paso (en forma de receta) no necesita el ensayo aparte: una primitiva como cuerpo nuevo, mover cuerpos
     enteros (solo una matriz, sin booleanas: 25 ms en la ventana contra 185 ms ida y vuelta en motor_impreso), un paso
@@ -489,6 +505,39 @@ class Documento:
         return [o for o in self.operaciones if op_id in o.dependencias()]
 
     # ------------------------------------------------------------ deshacer / rehacer
+    def _giro_de(self, indice, valores):
+        """REF-3: función(id de cuerpo) → [[paso, giro…]] de los pasos activos antes de `indice` que giraron ese cuerpo."""
+        def evaluar_angulo(expr):
+            return evaluar(expr, ANGULO, valores)
+
+        def de(cid):
+            giros = []
+            for op in self.operaciones[:indice]:
+                if op.suprimida or not (op.p.get("cuerpos") if isinstance(op.p.get("cuerpos"), list) else None):
+                    continue
+                if not (str(cid).split(".")[0] == op.id if op.p.get("copiar") else cid in op.p["cuerpos"]):
+                    continue
+                try:
+                    g = op.giro(evaluar_angulo)
+                except (ErrorExpresion, KeyError, TypeError, ValueError):
+                    continue
+                if g:
+                    giros.append([op.id, *g])
+            return giros
+
+        return de
+
+    def _sellar_giros(self, op, indice, previas=()):
+        """Las referencias recién elegidas anotan con qué giros está su cuerpo (ver `refs.anotar_dudas`)."""
+        de = self._giro_de(indice, self._valores_o_nada() or {})
+
+        def sellar(r):
+            if "giro" in r or any(r == p for p in previas) or not (g := de(r.get("cuerpo"))):
+                return r
+            return {**r, "giro": g}
+
+        _refs_de(op, sellar)
+
     def completar_referencias(self, desde=0, *nuevas):
         """REF-3 (B-2022): antes de cambiar un diseño abierto, completa las referencias viejas de los pasos desde `desde`
         (los que se van a recalcular) y de las versiones `nuevas` de pasos, contra el cuerpo tal como se abrió; desde ahí
@@ -503,8 +552,17 @@ class Documento:
             if estado is None:
                 _heredar_completadas(op, self._completadas.get(op.id))
                 continue
+            de = self._giro_de(next(i for i, o in enumerate(self.operaciones) if o.id == op.id),
+                               self._valores_o_nada() or {})
+
+            def una(r, e=estado, de=de):
+                hecha = completar(r, e)
+                if (datos := hecha.get("completada")) and (g := de(r.get("cuerpo"))):
+                    datos["giro"] = g
+                return hecha
+
             try:
-                cambio = _cambiar_refs_del_paso(op, lambda r, e=estado: completar(r, e))
+                cambio = _cambiar_refs_del_paso(op, una)
             except Exception:  # noqa: BLE001 — una mejora (B-453): sin ella el paso resuelve como siempre
                 log.warning("No se completaron las referencias de %s:\n%s", op.id, traceback.format_exc())
                 continue
@@ -756,6 +814,7 @@ class Documento:
         tabla, contador = self._tabla_cotas(self.operaciones[:self.marcador] + [op] + self.operaciones[self.marcador:])
         desde = min(self.marcador, self._primer_afectado(tabla))
         self.completar_referencias(desde, op)
+        self._sellar_giros(op, self.marcador)
         cambio = {"tipo": "agregar", "indice": self.marcador, "operacion": op.a_dict()}
         # B-1066: un paso al final solo calcula aparte él mismo (los anteriores ya están hechos aquí): un boceto con proyecciones
         # antes no lo deja en la ventana (solevar círculo→ranura la congelaba ~11 s).
@@ -852,6 +911,9 @@ class Documento:
         tabla, contador = self._tabla_cotas(self.operaciones[:i] + [nueva] + self.operaciones[i + 1:])
         desde = min(i, self._primer_afectado(tabla))
         self.completar_referencias(desde, nueva)
+        previas = []
+        _refs_de(anterior, lambda r: previas.append(r) or r)
+        self._sellar_giros(nueva, i, previas)
         cambio = {"tipo": "reemplazar", "indice": i, "operacion": nueva.a_dict()}
         # P-444: sin booleanas en lo que se recalcula (todo barato, `_barata`) no hay caída nativa que aislar: fijar un
         # componente tras 150 pasos esperaba 1,5-3,5 s al proceso aparte para unos milisegundos de matrices.
@@ -894,6 +956,7 @@ class Documento:
         if original := next((k for k, o in enumerate(self.operaciones) if o.id == receta.get("id")), None):
             self.completar_referencias(original)
             self._completadas[nueva.id] = self._completadas.get(receta.get("id"))
+        _refs_de(nueva, lambda r: r if "giro" in r else {**r, "giro": []})
         try:
             self.agregar(nueva)
         except Exception:      # B-900: al repetir tras calcular aparte, la copia lleva el mismo id que lo calculado
@@ -1773,6 +1836,7 @@ class Documento:
         estado = entrada.copia()
         estado.anotar_lecturas()
         ctx = Contexto(valores, op.id not in self._sin_partir)
+        ctx.giro = self._giro_de(indice, valores)
         ctx.previa_aproximada = aproximada
         if self.al_calcular is not None:
             self.al_calcular(op)
@@ -1881,6 +1945,7 @@ class Documento:
                 nuevo.anotar_lecturas()
                 ctx = Contexto(valores, op.id not in self._sin_partir)
                 ctx.revisar_autointersecciones = revisar
+                ctx.giro = self._giro_de(i, valores)
                 usados = ctx.usados
                 if self.al_calcular is not None:
                     self.al_calcular(op)
