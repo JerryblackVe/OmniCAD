@@ -2261,3 +2261,47 @@ def test_b1997_la_cota_que_usa_un_parametro_ve_la_cota_como_esta_ahora(ventana):
     assert lz.evaluar("Q + 1 mm") == pytest.approx(121)
     assert ventana.modo_boceto.terminar() is True
     assert ventana.doc.parametros.evaluar("d2") == pytest.approx(30)
+
+
+# ------------------------------------------------------------ B-2000 y B-2021: elegir en un submenú cierra todo el menú
+def _elegir_en_submenu(v, seccion, submenu, accion):
+    """Título del grupo › fila del submenú › herramienta, a clics sobre la cinta de verdad. Devuelve (panel, submenú)."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QToolButton
+    from omnicad.ui.cinta import _FilaMenu, _PanelMenuGrupo
+    titulo = next(b for b in v.cinta.pila.currentWidget().findChildren(QToolButton, "titulo_grupo")
+                  if b.property("seccion_cinta") == seccion)
+    QTest.qWait(50)                 # la ventana termina de acomodarse: lo pendiente del test anterior cierra el emergente
+    QTest.mouseClick(titulo, Qt.LeftButton)
+    QApplication.processEvents()
+    panel = next(w for w in QApplication.topLevelWidgets() if isinstance(w, _PanelMenuGrupo) and w.isVisible())
+    fila = next(f for f in panel.findChildren(_FilaMenu) if f.submenu is not None and f.boton.text() == submenu)
+    QTest.mouseClick(fila.boton, Qt.LeftButton)
+    QApplication.processEvents()
+    sub = fila.submenu
+    assert sub.isVisible() and v.acciones[accion] in sub.actions()
+    sub.setActiveAction(v.acciones[accion])
+    QTest.keyClick(sub, Qt.Key_Return)
+    QApplication.processEvents()
+    return panel, sub
+
+
+@pytest.mark.parametrize("submenu,accion", [
+    ("Spline", "sk_spline_ajuste"), ("Ranura", "sk_ranura_total"), ("Arco", "sk_arco_centro"), ("Texto", "sk_texto"),
+])
+def test_b2000_elegir_en_un_submenu_cierra_el_menu_y_el_primer_clic_cuenta(ventana, submenu, accion):
+    from PySide6.QtWidgets import QApplication
+    lz = _boceto(ventana)
+    panel, sub = _elegir_en_submenu(ventana, "BOCETO/CREAR", submenu, accion)
+    assert not sub.isVisible() and not panel.isVisible() and QApplication.activePopupWidget() is None
+    assert f"sk_{lz.herramienta}" == accion
+    _clic(lz, 10, 10)
+    assert lz.clics
+
+
+def test_b2000_lo_mismo_en_un_submenu_de_solido(ventana, monkeypatch):
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: None)        # sin cuerpos, el comando solo avisa
+    panel, sub = _elegir_en_submenu(ventana, "SÓLIDO/MODIFICAR", "Simplificar", "eliminar_caras")
+    assert not sub.isVisible() and not panel.isVisible() and QApplication.activePopupWidget() is None
