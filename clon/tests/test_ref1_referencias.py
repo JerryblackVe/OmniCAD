@@ -106,6 +106,19 @@ def test_cuerpo_girado_no_elige_por_entorno_y_avisa():
                 assert avisos
 
 
+def test_el_entorno_no_elige_otro_tipo_de_superficie_ni_de_curva():
+    """Con el cuerpo reconocido, la vecindad daba una cara aunque la firma fuera de otro tipo de superficie o curva."""
+    forma = _cuerpo(4, 2)
+    for tipo, geoms in (("cara", ("plano", "cilindro", "cono", "esfera", "toro")),
+                        ("arista", ("linea", "circulo", "elipse"))):
+        for sub in refs.subformas(forma, tipo):
+            ref = refs.referencia("c", sub, forma)
+            for geom in geoms:
+                if geom != ref["firma"]["geom"]:
+                    res = _resolver(forma, dict(ref, firma=dict(ref["firma"], geom=geom)))[0]
+                    assert res is None or refs.firma(res)["geom"] == geom
+
+
 def test_entre_agujeros_iguales_no_elige_otro_en_silencio():
     def placa(ancho):
         forma = geo.caja(ancho, 40, 4)

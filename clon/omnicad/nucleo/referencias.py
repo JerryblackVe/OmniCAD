@@ -407,7 +407,9 @@ def resolver(forma, ref, umbral=0.35):
         niveles, cuerpo = _entornos(forma)
         # Girado: las normales del entorno ya no dicen nada; vale la firma sola y el paso queda con aviso siempre.
         girado = entorno[5] == cuerpo[2] and entorno[6] != cuerpo[3]
-        hondo = [next((n for n in (3, 2, 1) if list(e[:n]) == entorno[:n]), 0) for e in niveles[tipo]]
+        geom = ref["firma"]["geom"]       # otra superficie o curva no compite (salvo las firmas libres viejas)
+        hondo = [next((n for n in (3, 2, 1) if list(e[:n]) == entorno[:n]), 0)
+                 if geom in (g["geom"], *_GEOM_LIBRE) else 0 for e, g in zip(niveles[tipo], firmas, strict=True)]
         if any(hondo) and not girado:
             i, seguro = _por_entorno(ref, firmas, distancias, i, hondo, entorno[3] == cuerpo[0])
             if seguro:
