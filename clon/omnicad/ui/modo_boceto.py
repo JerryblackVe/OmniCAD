@@ -1436,6 +1436,8 @@ class ModoBoceto(QObject):
         self.v = ventana
         self._paneles = {}
         self.lienzo = None
+        self.interaccion3d = None
+        self._entrada = self._prestada = None      # B-2002: herramienta recién puesta / puesta por «Boceto 3D»
         self.paleta = None
         self.tarjeta = None
         self.datos = None
@@ -1536,7 +1538,7 @@ class ModoBoceto(QObject):
         self.lienzo.estado_referencias = v._estado_visible      # al reeditar un boceto, lo que se ve y se elige es su paso
         self.lienzo.valores_parametros = lambda: v.doc.parametros.valores()
         self.lienzo.nombres_parametros = lambda: nombres_sugeridos(v.doc.parametros)
-        self.lienzo.expresion_parametro = lambda n: v.doc.parametros.obtener(n).expresion if n in v.doc.parametros else ""
+        self.lienzo.parametro = lambda n: v.doc.parametros.obtener(n) if n in v.doc.parametros else None
         self.lienzo.editar_parametro_texto = self._editar_parametro_texto
         self.lienzo.atajos_propios = lambda: [a.shortcut() for a in self.acciones.values() if not a.shortcut().isEmpty()]
         self.lienzo.perdidas = list(getattr((datos or {}).get("op"), "perdidas", []))
@@ -1578,7 +1580,7 @@ class ModoBoceto(QObject):
         from .triada3d import Interaccion3D
         self.interaccion3d = Interaccion3D(self)        # tríada y ratón del Boceto 3D (filtra eventos del lienzo)
         self.lienzo.installEventFilter(self.interaccion3d)
-        self.paleta.h3d.currentIndexChanged.connect(self.interaccion3d.cambiar_herramienta)
+        self.paleta.h3d.currentIndexChanged.connect(self._elegir_en_paleta_3d)
         self.lienzo.figura_3d = lambda: self.interaccion3d.activo and bool(self.interaccion3d.picks)
         v.installEventFilter(self.lienzo)          # H9: letras con el foco fuera del lienzo (ver `Lienzo.eventFilter`)
         v.entrada_plugins.vigilar(self.lienzo)          # después: Qt lo llama antes que a la tríada
@@ -1859,17 +1861,59 @@ class ModoBoceto(QObject):
         navegador_boceto.refrescar(self.v)   # fuera del boceto el navegador vuelve a su forma normal
 
     # ------------------------------------------------------------ herramientas y opciones
-    def herramienta(self, h):
+    def herramienta(self, h, foco=True):
         if not self.activo:
             return
+        self._entrada = None
         if h == "proyectar_eje":
             self.lienzo.confirmar_texto_pendiente()
             self.lienzo.proyectar_eje()
         else:
+            self._prestada = None
             self.lienzo.set_herramienta(h)
-        self.lienzo.setFocus()
+            self._salir_si_no_hay_en_3d(h)
+        if foco:                                # desde la paleta el foco se queda: se sigue con el teclado
+            self.lienzo.setFocus()
+
+    def _salir_si_no_hay_en_3d(self, h):
+        """B-2002: con el Boceto 3D, una herramienta que ahí no existe avisa y deja «Seleccionar»: no dibuja otra cosa."""
+        from .triada3d import EN_3D
+        if self.interaccion3d is None or not self.interaccion3d.activo or self.lienzo.herramienta in EN_3D:
+            return
+        if self._entrada != h:                    # una restricción que actuó en el acto sobre lo elegido: sin aviso
+            self.lienzo.herramienta = "seleccionar"
+            return
+        self.lienzo.set_herramienta("seleccionar")
+        accion = self.acciones.get(f"sk_{h}")
+        self.v.mensaje(f"⚠ Apagá Boceto 3D para «{accion.property('titulo') if accion else 'eso'}».", 7000)
+
+    def _elegir_en_paleta_3d(self):
+        """La lista del Boceto 3D pone su herramienta en el boceto, y con ella queda marcado el botón de la cinta."""
+        from .triada3d import A_2D, EN_3D
+        h = self.paleta.h3d.currentData()
+        if self.interaccion3d.activo and EN_3D.get(self.lienzo.herramienta) != h:
+            self.herramienta(A_2D[h], foco=False)
+
+    def _cambiar_modo_3d(self, activo):
+        """B-2002: prender o apagar «Boceto 3D» no cambia la herramienta en la mano. Sin ninguna, al prender se toma la de
+        la paleta (marcar la casilla y dibujar) y al apagar se suelta."""
+        from .triada3d import A_2D
+        h = self.lienzo.herramienta
+        if not activo:
+            if self._prestada == h:
+                self.herramienta("seleccionar", foco=False)
+            else:
+                self._sincronizar_herramienta(h)          # vuelve la tarjeta 2D
+            return
+        de_la_paleta = A_2D[self.paleta.h3d.currentData()]
+        if h == "seleccionar" and de_la_paleta != h:
+            self.herramienta(de_la_paleta, foco=False)
+            self._prestada = de_la_paleta
+        else:
+            self.herramienta(h, foco=False)               # la figura 2D a medias se descarta (H23)
 
     def _sincronizar_herramienta(self, h):
+        self._entrada = h
         clave = f"sk_{h}"
         for k, a in self.acciones.items():
             if a.isCheckable():
@@ -1883,7 +1927,19 @@ class ModoBoceto(QObject):
                 panel = self._panel(nombre) if visible else self._paneles.get(nombre)
                 if panel is not None:
                     panel.setVisible(visible)
+            self._sincronizar_3d(h)
             self.v.area.reubicar()
+
+    def _sincronizar_3d(self, h):
+        """La paleta del Boceto 3D muestra la herramienta del boceto; las tarjetas 2D no valen en 3D."""
+        from .triada3d import EN_3D
+        if self.interaccion3d is None:
+            return
+        if self.interaccion3d.activo and h in EN_3D:
+            self.tarjeta.hide()
+            self._mostrar_caracter(False)
+            self.paleta.h3d.setCurrentIndex(self.paleta.h3d.findData(EN_3D[h]))
+        self.interaccion3d.cambiar_herramienta()           # la figura a medias se descarta (H23)
 
     def _opcion_movida(self, clave, valor):
         """Un asa de plugin movió un valor: la tarjeta lo muestra sin volver a avisar."""
@@ -2021,7 +2077,9 @@ class ModoBoceto(QObject):
 
     def _en_lienzo(self, metodo):
         if self.activo:
+            self._entrada = None
             getattr(self.lienzo, metodo)()
+            self._salir_si_no_hay_en_3d(self.lienzo.herramienta)     # «Editar patrón» deja una herramienta 2D
 
     def _ajuste(self, clave, valor):
         if self.activo:
@@ -2088,6 +2146,7 @@ class ModoBoceto(QObject):
         elif clave == "boceto3d":
             self.paleta.panel3d.setVisible(valor)
             self.interaccion3d.activar(valor)
+            self._cambiar_modo_3d(valor)
             self.paleta.ajustar()
             self.v.area.reubicar()
             self._capa3d()
