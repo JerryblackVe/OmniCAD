@@ -34,7 +34,7 @@ def test_el_estilo_no_se_repone_en_cada_llamada(qapp):
     estilo = qapp._estilo_omni
     temas.aplicar_a_app(qapp)
     assert qapp._estilo_omni is estilo                  # cambiar de estilo repinta toda la app: solo la 1.ª vez
-    assert estilo.baseStyle().objectName().lower() == "fusion"
+    assert estilo.objectName().lower() == "fusion"
 
 
 def test_un_dialogo_real_con_caja_de_botones(qapp):

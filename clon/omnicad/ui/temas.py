@@ -20,6 +20,7 @@ Este módulo no importa Qt al cargarse (solo `aplicar_a_app` y `paleta` lo hacen
 import json
 import os
 import re
+import sys
 from functools import lru_cache
 from pathlib import Path
 
@@ -799,22 +800,9 @@ def qss_activo():
     return generar_qss(activo(), _tipografia)
 
 
-@lru_cache(maxsize=None)
-def _clase_estilo():
-    """Fusion con el orden de botones de los diálogos igual en todos los sistemas: Cancelar a la izquierda de Aceptar (UX-6).
-    Sin esto Qt los pone al revés en Windows y KDE (Aceptar, Cancelar)."""
-    from PySide6.QtWidgets import QDialogButtonBox, QProxyStyle, QStyle
-
-    class EstiloOmni(QProxyStyle):
-        def styleHint(self, pista, opcion=None, widget=None, dato=None):
-            if pista == QStyle.SH_DialogButtonLayout:
-                return QDialogButtonBox.ButtonLayout.GnomeLayout.value     # Ayuda, Aplicar, Cancelar, Aceptar
-            return super().styleHint(pista, opcion, widget, dato)
-    return EstiloOmni
-
-
 def aplicar_a_app(app):
     """Estilo Fusion (respeta la paleta en todos los widgets) + paleta + QSS del tema activo en la aplicación."""
+    from PySide6.QtWidgets import QStyleFactory
     from shiboken6 import isValid
 
     from . import iconos_tema
@@ -870,13 +858,20 @@ def aplicar_a_app(app):
     filtros = tuple(f for f in getattr(app, "_filtros_registro_uso", ()) if isValid(f)) + (app._filtro_radio_tarjetas,)
     for filtro in filtros:
         app.removeEventFilter(filtro)
+    # B-1374: cada vuelta de Qt a Python (miles al aplicar) espera el turno del intérprete; con otro hilo ocupado
+    # (plugins, registro) eran 10-13 s en vez de 0,5 s. Con turnos cortos se reparte enseguida.
+    turno = sys.getswitchinterval()
+    sys.setswitchinterval(5e-5)
     try:
         if not (hasattr(app, "_estilo_omni") and isValid(app._estilo_omni)):  # con el QSS puesto, app.style() es otro objeto: no sirve compararlo
-            app._estilo_omni = _clase_estilo()("Fusion")        # la app no es dueña del objeto Python: sin esto el recolector lo borra
+            # Sin estilo propio en Python: Qt le preguntaba 28 000 veces por cambio de tema. El orden Cancelar/Aceptar
+            # (UX-6) va en la hoja de estilo (`button-layout`).
+            app._estilo_omni = QStyleFactory.create("Fusion")
             app.setStyle(app._estilo_omni)
         app.setPalette(paleta(activo()))
         app.setStyleSheet(qss_activo())
     finally:
+        sys.setswitchinterval(turno)
         for filtro in filtros:
             if isValid(filtro) and (filtro is app._filtro_radio_tarjetas or filtro in app._filtros_registro_uso):
                 app.installEventFilter(filtro)
