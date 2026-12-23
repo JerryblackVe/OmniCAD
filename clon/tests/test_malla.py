@@ -283,10 +283,26 @@ def test_vaciar():
     r = ml.vaciar(cubo(), 1.0)
     assert r.volumen() == pytest.approx(1000 - 8 ** 3) and r.es_cerrada()
     assert ml.analizar(r)["cascaras"] == 2
-    with pytest.warns(RuntimeWarning):
-        ml.vaciar(cubo(), 6.0)
     with pytest.raises(g.ErrorGeometria):
         ml.vaciar(ml.Malla(V_CUBO, F_CUBO[:-1]), 1.0)
+
+
+@pytest.mark.parametrize("espesor", [5.0, 6.0, 40.0])
+def test_b802_un_espesor_que_no_deja_hueco_falla_sin_tocar_la_malla(espesor):
+    m = cubo()                                            # 10 mm: a partir de 5 no queda hueco
+    with pytest.raises(g.ErrorGeometria, match="usá menos de 5 mm"):
+        ml.vaciar(m, espesor)
+    assert m.volumen() == pytest.approx(1000) and ml.analizar(m)["degenerados"] == 0
+    hueco = ml.vaciar(m, 4.9)
+    assert hueco.volumen() == pytest.approx(1000 - 0.2 ** 3) and ml.analizar(hueco)["degenerados"] == 0
+
+
+def test_b802_una_placa_girada_tambien_se_reconoce():
+    c, s = np.cos(0.7), np.sin(0.7)
+    giro = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]]) @ np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+    placa = ml.Malla(np.asarray(V_CUBO, float) * (8, 5, 2) @ giro.T, F_CUBO)       # 80 × 50 × 20, girada
+    with pytest.raises(g.ErrorGeometria, match="usá menos de 10 mm"):
+        ml.vaciar(placa, 26)
 
 
 # ---------------------------------------------------------------- combinar
@@ -539,8 +555,8 @@ def test_timeline_avisa_y_no_recalcula_reducir_ni_remallar_si_la_entrada_no_camb
     assert llamadas == {"remallar": 2, "reducir": 1}
     doc.reemplazar("op3", OpReducirMalla("op3", cuerpos=["op1.c1"], proporcion="0.4"))
     assert llamadas == {"remallar": 2, "reducir": 2}
-    res = doc.agregar(OpVaciadoMalla(doc.nuevo_id(), cuerpos=["op1.c1"], espesor="20 mm"))
-    assert res.estado == "aviso" and res.mensaje.count("Vaciar: con 20") == 1                # un solo aviso
+    res = doc.agregar(OpVaciadoMalla(doc.nuevo_id(), cuerpos=["op1.c1"], espesor="3 mm"))
+    assert res.estado == "aviso" and res.mensaje.count("Vaciar: con 3") == 1                 # un solo aviso
 
 
 # ---------------------------------------------------------------- limpieza (Malla › Limpiar de Blender)
