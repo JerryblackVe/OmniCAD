@@ -140,15 +140,43 @@ def _contacto_exacto(pa, pb, ta, tb):
     return _afinar_contacto(residuo, [ta, tb])
 
 
+def _desfases_de(boceto, valores, restricciones, cotas, fijos_p):
+    """B-1530: los desfases de spline con sus t (B-231) y su cota, que definen su copia: cada punto es C(t) + lado·d·N(t)
+    de la madre. Devuelve [(restricción, cota, (madre, puntos de la copia, ts, lado, d), sola)]; `sola`: nada más usa la
+    copia."""
+    hallados = []
+    for r in restricciones:
+        if r.tipo != "desfase" or len(r.entidades) != 2:
+            continue
+        madre, cid = r.entidades
+        copia, par, lado = boceto.curvas.get(cid), r.datos.get("parametros") or {}, r.datos.get("lado")
+        if not (isinstance(copia, Spline) and copia.modo == "ajuste" and not copia.manijas and lado is not None
+                and all(str(p) in par for p in copia.pts) and not fijos_p.intersection(copia.pts)):
+            continue
+        suyas = [c for c in cotas if c.tipo == "desfase" and c.entidades == r.entidades]
+        if len(suyas) != 1 or suyas[0].id not in valores:
+            continue
+        suyos = {cid, *copia.pts}
+        pegadas = [k for k in boceto.curvas.values() if k is not copia and suyos.intersection(k.puntos())]
+        suyos.update(k.id for k in pegadas)      # una línea que cierra la punta no suma ecuaciones: solo si la restringen
+        sola = not (any(isinstance(k, (Arco, ArcoElipse)) for k in pegadas)     # traen su ecuación (el radio)
+                    or any(o is not r and o is not suyas[0] and suyos.intersection(o.entidades)
+                           for o in (*restricciones, *cotas)))
+        ts = np.array([par[str(p)] for p in copia.pts], dtype=float)
+        hallados.append((r, suyas[0], (madre, copia.pts, ts, lado, valores[suyas[0].id]), sola))
+    return hallados
+
+
 class _Sistema:
     """Arma el vector de incógnitas y la función de residuos de un boceto."""
 
-    def __init__(self, boceto, valores_cotas, grupo=None, fusionar=False, quieto=None, derivar=False, fijos=None, directo=False):
+    def __init__(self, boceto, valores_cotas, grupo=None, fusionar=False, quieto=None, derivar=False, fijos=None, desfases=None):
         """`grupo` (de `_grupos`) limita el sistema a una parte independiente del boceto: sus incógnitas y
         sus términos. Sin grupo, el boceto entero (como siempre). `fusionar` (SC4): ver `_fusionar`. `derivar`: las
         copias de los patrones no son incógnitas (`_derivar`), salvo el punto `quieto` (el arrastrado). `fijos`: el
-        resultado de `_fijos(boceto)` ya calculado (con ~500 grupos, recorrer el boceto por cada uno costaba). `directo`:
-        las copias de desfase que nada más usa no son incógnitas (`_desfases_directos`)."""
+        resultado de `_fijos(boceto)` ya calculado (con ~500 grupos, recorrer el boceto por cada uno costaba). `desfases`
+        (B-1530, `_desfases_directos`): las copias de desfase de spline salen de sus ecuaciones; "calculadas": las que nada
+        más usa tampoco son incógnitas (se calculan al final); "incognitas": todas siguen en x (`solver_desfase`)."""
         self.b = boceto
         self.valores = valores_cotas
         self.quieto = quieto           # el punto arrastrado (B-667b: la línea perpendicular gira alrededor de él)
@@ -168,11 +196,11 @@ class _Sistema:
         raiz, self._cumplidas = self._fusionar() if fusionar else ((lambda k: k), set())
         self._cumplidas |= {r.id for r in self.deriva.values()} | set(mismo_radio.values())
         self._cumplidas |= self._implicadas_poligono()
-        self.directas = self._desfases_directos() if directo else []
+        self.directas = self._desfases_directos(desfases == "calculadas") if desfases else []
         # idx_p[pid] = (índice de x, índice de y). Fusionadas, varias coordenadas comparten una incógnita, que
         # arranca en su promedio; `cuenta` dice cuántas coordenadas representa cada incógnita.
         self.idx_p, self.idx_r, x0, cuenta, var = {}, {}, [], [], {}
-        calculados = {pid for _madre, pids, *_resto in self.directas for pid in pids}
+        calculados = {pid for _madre, pids, *_resto in self.directas for pid in pids} if desfases == "calculadas" else set()
         for pid in (boceto.puntos if grupo is None else sorted(grupo["p"])):      # el grupo no recorre todo el boceto
             p = boceto.puntos[pid]
             if pid not in self.fijos_p and pid not in self.deriva and pid not in calculados:
@@ -353,32 +381,15 @@ class _Sistema:
             return ox + ca * (px - ox) - sa * (py - oy), oy + sa * (px - ox) + ca * (py - oy)
         return px + d.get("dx", 0.0), py + d.get("dy", 0.0)
 
-    def _desfases_directos(self):
-        """B-1530: un desfase de spline con sus t (B-231) y su cota, cuya copia nada más usa, no se resuelve: cada punto
-        es C(t) + lado·d·N(t) de la madre. Saca esas restricciones y cotas del sistema (quedan cumplidas) y devuelve
-        [(madre, puntos de la copia, ts, lado, d)]. Con 150 puntos un cambio de cota tardaba 2 s; con 900, no terminaba."""
+    def _desfases_directos(self, solas):
+        """B-1530: saca del sistema las restricciones y cotas de los desfases de `_desfases_de` (quedan cumplidas) y
+        devuelve [(madre, puntos de la copia, ts, lado, d)]. Con `solas`, solo los de copias que nada más usa."""
         directas, sobran = [], set()
-        for r in self._restricciones:
-            if r.tipo != "desfase" or len(r.entidades) != 2:
+        for r, cota, directa, sola in _desfases_de(self.b, self.valores, self._restricciones, self._cotas, self.fijos_p):
+            if (solas and not sola) or self.deriva.keys() & set(directa[1]):
                 continue
-            madre, cid = r.entidades
-            copia, par, lado = self.b.curvas.get(cid), r.datos.get("parametros") or {}, r.datos.get("lado")
-            if not (isinstance(copia, Spline) and copia.modo == "ajuste" and not copia.manijas and lado is not None
-                    and all(str(p) in par for p in copia.pts) and not self.fijos_p.intersection(copia.pts)
-                    and not self.deriva.keys() & set(copia.pts)):
-                continue
-            suyos = {cid, *copia.pts}
-            pegadas = [k for k in self.b.curvas.values() if k is not copia and suyos.intersection(k.puntos())]
-            if any(isinstance(k, (Arco, ArcoElipse)) for k in pegadas):     # traen su ecuación (el radio)
-                continue
-            suyos.update(k.id for k in pegadas)      # una línea que cierra la punta no suma ecuaciones: solo si la restringen
-            otros = [o for o in (*self._restricciones, *self._cotas) if o is not r and suyos.intersection(o.entidades)]
-            if not (len(otros) == 1 and isinstance(otros[0], Cota) and otros[0].tipo == "desfase"
-                    and otros[0].entidades == r.entidades and otros[0].id in self.valores):
-                continue
-            directas.append((madre, copia.pts, np.array([par[str(p)] for p in copia.pts], dtype=float), lado,
-                             self.valores[otros[0].id]))
-            sobran |= {id(r), id(otros[0])}
+            directas.append(directa)
+            sobran |= {id(r), id(cota)}
         if sobran:
             self._restricciones = [o for o in self._restricciones if id(o) not in sobran]
             self._cotas = [o for o in self._cotas if id(o) not in sobran]
@@ -1977,31 +1988,39 @@ def _firma_segura(b, g, valores, fijos):
 
 
 def _resolver_parte(boceto, valores, g, arrastrado, menor_cambio, fijos):
-    """(sistema, x, error, jacobiano, rango) de la parte `g`. Sin arrastre, primero con las copias de desfase calculadas
-    aparte (`_desfases_directos`, B-1530); si eso falla o no cumple, el sistema entero."""
+    """(sistema, x, error, jacobiano, rango) de la parte `g`. Sin arrastre, los desfases de spline no resuelven su copia
+    (B-1530): si nada más la usa, se calcula al final; si algo la usa, se lee de su madre (`solver_desfase`). Si eso falla
+    o no cumple, el sistema entero."""
     if arrastrado is None:
         antes = _foto(boceto, g)
         try:
-            salida = _afinar_parte(boceto, valores, g, None, menor_cambio, fijos, directo=True)
-            sis, x, err = salida[:3]
-            if not sis.directas or err < TOLERANCIA and np.isfinite(list(sis.copias(x).values())).all():
-                return salida
+            hallados = _desfases_de(boceto, valores, g["restricciones"], g["cotas"], fijos[0])
+            if not all(h[3] for h in hallados):       # algo usa una copia
+                from . import solver_desfase
+                salida = solver_desfase.resolver(boceto, valores, g, None, menor_cambio, fijos)
+                if salida is not None:
+                    return salida
+            if any(h[3] for h in hallados):
+                salida = _afinar_parte(boceto, valores, g, None, menor_cambio, fijos, desfases="calculadas")
+                sis, x, err = salida[:3]
+                if not sis.directas or err < TOLERANCIA and np.isfinite(list(sis.copias(x).values())).all():
+                    return salida
         except Exception:   # vía rápida: cae sola al camino normal
             pass
         _volver(boceto, antes)      # el afinado de B-658 escribe entre corridas: el camino normal parte del dibujo
     return _afinar_parte(boceto, valores, g, arrastrado, menor_cambio, fijos)
 
 
-def _afinar_parte(boceto, valores, g, arrastrado, menor_cambio, fijos, directo=False):
+def _afinar_parte(boceto, valores, g, arrastrado, menor_cambio, fijos, desfases=None):
     """`_resolver_parte` sobre un sistema. Un residuo apenas sobre TOLERANCIA (Curvatura, diferencias finitas) se afina
     desde ahí (B-658)."""
-    sis = _Sistema(boceto, valores, g, fusionar=True, quieto=arrastrado, derivar=True, fijos=fijos, directo=directo)
+    sis = _Sistema(boceto, valores, g, fusionar=True, quieto=arrastrado, derivar=True, fijos=fijos, desfases=desfases)
     x, err, J, rango = _resolver_grupo(sis, arrastrado, menor_cambio=menor_cambio)
     for _ in range(3):
         if x is None or not TOLERANCIA <= err < TOLERANCIA_ACEPTA_ARRASTRE:
             break
         sis.escribir(x)
-        otro = _Sistema(boceto, valores, g, fusionar=True, quieto=arrastrado, derivar=True, fijos=fijos, directo=directo)
+        otro = _Sistema(boceto, valores, g, fusionar=True, quieto=arrastrado, derivar=True, fijos=fijos, desfases=desfases)
         x2, err2, J2, rango2 = _resolver_grupo(otro, arrastrado, menor_cambio=menor_cambio)
         if x2 is None or err2 >= err:
             break
@@ -2223,8 +2242,12 @@ def _resolver_arrastre(boceto, valores, grupos, arrastrado, previo, referencia=N
     ya van directo a la parte entera (`sin_ventana`, que pasa de un resultado al siguiente). Soltar resuelve todo (sin
     `previo`). `arrastrado` también puede ser un círculo cuyo radio se arrastra (REN-02): sin ventana."""
     err, sin_ventana, usada_parte_entera = 0.0, getattr(previo, "sin_ventana", False), False
+    hess = getattr(previo, "hess_desfase", {})     # B-1530: la matriz de `solver_desfase` sirve entre eventos
     for g in grupos:
         if arrastrado in g["p"] or arrastrado in g["r"]:
+            if (rapido := _arrastrar_desfase(boceto, valores, g, arrastrado, referencia, hess)) is not None:
+                err = rapido
+                break
             es_punto = arrastrado in g["p"]
             posicion = (lambda: boceto.coords(arrastrado)) if es_punto else (lambda: (boceto.radio(arrastrado),))
             objetivo = posicion()
@@ -2261,8 +2284,27 @@ def _resolver_arrastre(boceto, valores, grupos, arrastrado, previo, referencia=N
         elif r.ok:
             r.buena = foto(boceto)
     r.sin_ventana = sin_ventana or (usada_parte_entera and err < TOLERANCIA_ACEPTA_ARRASTRE)   # solo si la parte entera cumplió
+    r.hess_desfase = hess
     r.por_grupo = getattr(previo, "por_grupo", {})  # REN-03: la parte arrastrada ya tiene otra firma; soltar resuelve solo esa
     return r
+
+
+def _arrastrar_desfase(boceto, valores, g, arrastrado, referencia, hess):
+    """B-1530: el error de un evento de arrastre en una parte con un desfase de spline sin resolver su copia
+    (`solver_desfase`); None si no hay ninguno o no se puede: rige el camino de siempre, y en el resto de ese arrastre
+    (`hess` pasa de un evento al siguiente) no se vuelve a intentar."""
+    try:
+        if "no" in hess or not any(r.tipo == "desfase" for r in g["restricciones"]):
+            return None             # sin recorrer el boceto en cada evento de cualquier otro arrastre
+        fijos = _fijos(boceto)
+        from . import solver_desfase
+        salida = solver_desfase.resolver(boceto, valores, g, arrastrado, False, fijos, referencia, hess)
+        if salida is not None:
+            return salida[2]
+        hess["no"] = True
+        return None
+    except Exception:   # vía rápida: cae sola al camino normal (no escribió nada)
+        return None
 
 
 def _resolver_sub(boceto, valores, sub, arrastrado, referencia=None):
@@ -2338,10 +2380,8 @@ def _acomodar_cotas(sis, ancla):
             ancla[i], ancla[j] = ax + (bx - ax) * v / d, ay + (by - ay) * v / d
 
 
-def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referencia=None):
-    """(x resuelto o None, error máximo, jacobiano, rango) de un grupo. Sin `con_rango`, el jacobiano y el rango
-    quedan en None (un evento de arrastre no los usa)."""
-    n = len(sis.x0)
+def _pesos_y_ancla(sis, arrastrado, menor_cambio, referencia):
+    """(pesos de la regularización, ancla, arranque) de cada incógnita de `sis`."""
     # Una incógnita fusionada vale por `cuenta` coordenadas: misma regularización que si estuvieran separadas.
     base = _PESO_REGULARIZACION * np.sqrt(sis.cuenta)
     pesos, ancla = base.copy(), sis.x0.copy()
@@ -2378,6 +2418,15 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
             v = next((r for r in referencia[1].get(cid, ()) if r is not None), None)      # radio (o el menor)
             if v is not None:
                 ancla[j] = v
+    return pesos, ancla, inicio
+
+
+def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referencia=None):
+    """(x resuelto o None, error máximo, jacobiano, rango) de un grupo. Sin `con_rango`, el jacobiano y el rango
+    quedan en None (un evento de arrastre no los usa)."""
+    n = len(sis.x0)
+    pesos, ancla, inicio = _pesos_y_ancla(sis, arrastrado, menor_cambio, referencia)
+    base = _PESO_REGULARIZACION * np.sqrt(sis.cuenta)
     if n == 0 or not sis.terminos:
         r = sis.residuos(sis.x0) if sis.terminos else np.zeros(0)
         err = float(np.max(np.abs(r))) if len(r) else 0.0
@@ -2656,6 +2705,7 @@ def _libres(sis, J, rango, tol=1e-6):
     for madre, pids, *_resto in getattr(sis, "directas", ()):      # B-1530: la copia calculada queda libre si su madre lo está
         if madre in radios or puntos.intersection(sis.b.curvas[madre].puntos()):
             puntos.update(pids)
+    puntos -= getattr(sis, "copias_determinadas", set())     # B-1530: las fijadas a algo (`solver_desfase`)
     return puntos, radios
 
 

@@ -1731,3 +1731,149 @@ def test_b1664_texto_y_altura_de_una_tambien_con_el_calculo_aparte(pesado):
     assert len(v.doc._deshacer) == deshacer + 1
     v.doc.deshacer()
     assert valores() == ("AB", 4)
+
+
+# ------------------------------------------------------------ B-1998: con la vista alejada, dos textos de cota no se pisan
+def _dos_cotas_vecinas():
+    from omnicad.nucleo import geometria as g
+    from omnicad.restricciones import Boceto
+    from omnicad.timeline.parametros import TablaParametros
+    from omnicad.ui.editor_boceto import Lienzo
+    b = Boceto()
+    cids = []
+    for x0 in (0, 22):                                   # dos tramos seguidos, con su texto donde lo deja el clic
+        k = b.agregar_cota("distancia", [b.agregar_linea((x0, 0), (x0 + 20, 0))], "20")
+        cid = getattr(k, "id", k)
+        b.cotas[cid].datos.update(desfase=-6.0, texto=0.0)
+        cids.append(cid)
+    lz = Lienzo(b, TablaParametros().evaluar, plano=g.Plano("XY"))
+    lz.ajustar_grilla = False
+    lz.resize(800, 500)
+    lz.resolver()
+    return lz, cids
+
+
+def _corrido(lz, cid, x_mm):
+    """Cuántos px quedó el texto de `cid` de su lugar propio (el medio de su tramo)."""
+    lz.grab()
+    return lz._zonas_cotas[cid].center().x() - lz.a_px(x_mm, 0).x()
+
+
+def test_b1998_con_la_vista_alejada_los_textos_no_se_pisan(app_qt):
+    lz, (vieja, nueva) = _dos_cotas_vecinas()
+    guardado = {i: dict(c.datos) for i, c in lz.b.cotas.items()}
+    lz.escala = 8.0                                       # de cerca cada uno queda donde se lo dejó
+    assert abs(_corrido(lz, vieja, 10)) < 0.6 and abs(_corrido(lz, nueva, 32)) < 0.6
+    lz.escala = 1.5
+    lz.grab()
+    assert not lz._fondos_cotas[vieja].intersects(lz._fondos_cotas[nueva])
+    assert abs(_corrido(lz, vieja, 10)) < 0.6             # la más vieja no se mueve
+    assert _corrido(lz, nueva, 32) > 3                    # la más nueva se aparta hacia su lado
+    assert {i: c.datos for i, c in lz.b.cotas.items()} == guardado
+    assert lz._zona_en(lz._zonas_cotas[nueva].center()) == nueva     # el clic va al texto donde se ve
+
+
+@pytest.mark.parametrize("tercera", [None, (10, 4)], ids=["dos", "tres encimados"])
+def test_b1998_al_alejar_de_a_poco_el_texto_no_salta(app_qt, tercera):
+    lz, (_vieja, nueva) = _dos_cotas_vecinas()
+    if tercera is not None:
+        x, y = tercera
+        k = lz.b.agregar_cota("distancia", [lz.b.agregar_linea((x, y), (x + 20, y))], "20")
+        lz.b.cotas[getattr(k, "id", k)].datos.update(desfase=-6.0, texto=0.0)
+        lz.resolver()
+    escala, corridos = 8.0, []
+    while escala > 0.5:
+        lz.escala = escala
+        corridos.append(_corrido(lz, nueva, 32))
+        escala *= 0.99
+    assert max(corridos) > 20                             # llegó a apartarse
+    assert max(abs(a - b) for a, b in zip(corridos, corridos[1:], strict=False)) < 2
+
+
+def test_b1998_arrastrando_los_textos_quedan_como_al_soltar(app_qt):
+    lz, (vieja, nueva) = _dos_cotas_vecinas()
+    otra = lz.b.agregar_linea((0, 30), (10, 30))
+    lz.escala = 1.5
+    punto = lz.b.curvas[otra].p2
+    for arrastrada in (punto, ("cota", vieja, None)):     # con la imagen de las quietas y con la vieja moviéndose
+        lz._arrastre = arrastrada
+        for i in range(3):
+            if arrastrada == punto:
+                lz._mover_punto(punto, (10.0 + i, 30.0))
+            else:
+                lz.b.mover_cota(lz.b.cotas[vieja], (12.0 + i, -6.0))
+            lz.grab()
+            arrastrando = {k: z.getRect() for k, z in lz._zonas_cotas.items()}
+            assert not lz._fondos_cotas[vieja].intersects(lz._fondos_cotas[nueva])
+        lz._arrastre = None
+        lz.grab()
+        assert {k: z.getRect() for k, z in lz._zonas_cotas.items()} == arrastrando
+
+
+def test_b1998_agarrar_el_texto_apartado_lo_lleva_al_cursor(app_qt):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    lz, (_vieja, nueva) = _dos_cotas_vecinas()
+    lz.escala = 1.5
+    lz.show()
+    lz.grab()
+    desde = lz._zonas_cotas[nueva].center().toPoint()
+    hasta = desde + QPoint(60, 40)
+    QTest.mousePress(lz, Qt.LeftButton, Qt.NoModifier, desde)
+    QTest.mouseMove(lz, desde + QPoint(30, 20))
+    QTest.mouseMove(lz, hasta)
+    QTest.mouseRelease(lz, Qt.LeftButton, Qt.NoModifier, hasta)
+    lz.grab()
+    centro = lz._zonas_cotas[nueva].center()
+    lz.close()
+    assert abs(centro.x() - hasta.x()) < 2 and abs(centro.y() - hasta.y()) < 16     # el texto va sobre la línea
+
+
+def test_b1998_si_la_imagen_de_los_textos_falla_se_pintan_igual(app_qt, monkeypatch):
+    lz, (vieja, nueva) = _dos_cotas_vecinas()
+
+    def falla(*_a):
+        raise RuntimeError("caché rota")
+    monkeypatch.setattr(type(lz), "_textos_quietos", falla)
+    lz.escala = 1.5
+    lz.grab()
+    quieto = lz.grab().toImage()
+    lz._arrastre = lz.b.curvas[lz.b.agregar_linea((0, 30), (10, 30))].p2
+    lz.grab()
+    zonas = lz._zonas_cotas
+    assert zonas[vieja].isValid() and zonas[nueva].isValid() and lz.grab().toImage().size() == quieto.size()
+
+
+def test_b1998_dos_textos_girados_que_no_se_tocan_no_se_mueven(app_qt):
+    from omnicad.nucleo import geometria as g
+    from omnicad.restricciones import Boceto
+    from omnicad.timeline.parametros import TablaParametros
+    from omnicad.ui.editor_boceto import Lienzo
+    b = Boceto()
+    cids = []
+    for x0 in (0.0, 8.0):                                # dos cotas paralelas a 45°: sus cajas rectas se cruzan
+        k = b.agregar_cota("distancia", [b.agregar_linea((x0, 0), (x0 + 20, 20))], "28.284", referencia=True)
+        cid = getattr(k, "id", k)
+        b.cotas[cid].datos.update(desfase=4.0, texto=0.0)
+        cids.append(cid)
+    lz = Lienzo(b, TablaParametros().evaluar, plano=g.Plano("XY"))
+    lz.resize(800, 500)
+    lz.escala = 6.0                                      # 34 px entre una y otra: los rótulos (19 px) no se tocan
+    lz.grab()
+    a, c = (lz._fondos_cotas[i] for i in cids)
+    assert a.intersects(c)
+    assert lz._zonas_cotas[cids[1]].center().x() - lz._zonas_cotas[cids[0]].center().x() == pytest.approx(8 * 6.0, abs=0.6)
+
+
+def test_b1998_apinadas_con_la_vista_muy_lejos_no_se_van_lejos_de_su_cota(app_qt):
+    lz, (vieja, nueva) = _dos_cotas_vecinas()
+    linea = lz.b.cotas[vieja].entidades[0]
+    for _ in range(30):                                   # 30 cotas de referencia en el mismo lugar
+        k = lz.b.agregar_cota("distancia", [linea], "20", referencia=True)
+        lz.b.cotas[getattr(k, "id", k)].datos.update(desfase=-6.0, texto=0.0)
+    lz.escala = 1.5
+    lz.grab()
+    propio = lz._zonas_cotas[vieja].center()
+    iguales = [z.center() for i, z in lz._zonas_cotas.items() if i != nueva]
+    lejos = max(math.hypot(q.x() - propio.x(), q.y() - propio.y()) for q in iguales)
+    assert 15 < lejos < 160                               # las primeras se separan; ninguna se va lejos
