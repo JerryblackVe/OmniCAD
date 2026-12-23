@@ -118,6 +118,15 @@ class ErrorGeometria(RuntimeError):
     pass
 
 
+class ErrorRecursos(ErrorGeometria):
+    """Se cortó por tiempo o faltó memoria: no es que el valor no se pueda (B-2056). Ningún plan B se lo traga."""
+
+
+def sin_memoria(e):
+    """¿La excepción `e` (de Python o de OpenCascade) es por falta de memoria?"""
+    return isinstance(e, MemoryError) or any(t in f"{type(e).__name__} {e}" for t in ("OutOfMemory", "bad_alloc"))
+
+
 # ---------------------------------------------------------------- planos de boceto
 class Plano:
     """Plano de boceto: origen + ejes u, v y normal (como los planos de construcción de Fusion)."""
@@ -1473,23 +1482,38 @@ def _cortar_de_a_una(objetivo, herramientas, avisos=None):
     return objetivo
 
 
+def _reloj():
+    return time.monotonic(), time.process_time()
+
+
+def _gastado(desde):
+    """Segundos desde `desde` (`_reloj`), sin contar la espera por CPU: el menor entre el reloj y lo que el proceso
+    trabajó. B-2056: con la PC cargada un presupuesto de reloj cortaba los reintentos antes y el resultado cambiaba."""
+    return min(time.monotonic() - desde[0], time.process_time() - desde[1])
+
+
 def _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos, **modo):
     """Corre el kernel y verifica el resultado; si no es creíble, reintenta (ver `booleano`) hasta `_TOPE_REINTENTOS_S`
     o el doble de la primera pasada. `modo`: va a cada pasada."""
-    inicio = time.monotonic()
+    inicio = _reloj()
     revision = []
-    resultado, intactas = _booleana(objetivo, herramienta, operacion, con_historial=True, revision_aristas=revision, **modo)
+    try:
+        resultado, intactas = _booleana(objetivo, herramienta, operacion, con_historial=True, revision_aristas=revision,
+                                        **modo)
+    except ErrorGeometria:
+        # B-2056: la pasada en paralelo a veces falla en el kernel con lo mismo que en serie sale (b341, en Windows)
+        resultado, intactas = _booleana(objetivo, herramienta, operacion, con_historial=True, revision_aristas=revision,
+                                        **{**modo, "paralelo": False})
     problema = _problema_booleana(objetivo, herramienta, operacion, resultado, volumenes, intactas,
                                  revision_aristas=revision)
     if problema is None:
         return resultado
     mejor, peor_problema = resultado, problema
-    duracion = time.monotonic() - inicio
+    duracion = _gastado(inicio)
     solo_compartidas = problema[0] == 1 and problema[1].startswith("0 aristas libres") and "inválido" not in problema[1]
-    hasta = inicio if solo_compartidas and duracion > _PASADA_LENTA_S else inicio + duracion + max(_TOPE_REINTENTOS_S,
-                                                                                                   2 * duracion)
+    tope = 0 if solo_compartidas and duracion > _PASADA_LENTA_S else duracion + max(_TOPE_REINTENTOS_S, 2 * duracion)
     for intento in _REINTENTOS_BOOLEANA:
-        if time.monotonic() > hasta:
+        if _gastado(inicio) > tope:
             break                   # B-567: el kernel insiste en fallar; el error llega en segundos, no en 30-45
         if intento.get("invertir") and operacion == "cortar":
             continue

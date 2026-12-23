@@ -92,7 +92,8 @@ def _engrosar_cara_lisa(base, espesor, revisar=True):
     if not revisar:
         return resultado
     from . import revision
-    cantidad, _, completo = revision._autointersecciones_seguras(resultado, 1, 30.0)
+    cantidad, problemas, completo = revision._autointersecciones_seguras(resultado, 1, sf.PLAZO_AUTOINTERSECCIONES_ENGROSAR)
+    revision.exigir_sin_corte(problemas, "No se pudo comprobar")
     return resultado if completo and not cantidad else None
 
 

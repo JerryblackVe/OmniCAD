@@ -589,6 +589,14 @@ def _sin_stdout_nativo():
 
 
 def leer_brep(ruta):
+    """BREP de texto o binario, según el encabezado (B-2059: lo nuestro va binario; los proyectos viejos traen texto)."""
+    try:
+        with open(ruta, "rb") as f:
+            binario = f.read(64).startswith(b"\nOpen CASCADE Topology")
+    except OSError as e:
+        raise ErrorGeometria(f"No se pudo leer el BREP: {ruta}") from e
+    if binario:
+        return leer_brep_binario(ruta)
     forma = TopoDS_Shape()
     with _sin_stdout_nativo():
         leido = BRepTools.Read_s(forma, str(ruta), BRep_Builder())
@@ -607,7 +615,10 @@ def brep_binario(forma):
 
 def leer_brep_binario(ruta):
     forma = TopoDS_Shape()
-    BinTools.Read_s(forma, str(ruta))
+    try:
+        BinTools.Read_s(forma, str(ruta))
+    except Exception as e:  # noqa: BLE001 — OCC levanta Standard_Failure con un binario dañado
+        raise ErrorGeometria(f"No se pudo leer el BREP: {ruta}") from e
     if forma.IsNull():
         raise ErrorGeometria(f"No se pudo leer el BREP: {ruta}")
     return forma
@@ -688,8 +699,10 @@ def binario_a_brep(texto):
 
 
 def escribir_brep_binario(forma, ruta):
-    """El BREP binario de OCC en el archivo `ruta`, sin comprimir (lo lee el proceso de las mallas gruesas)."""
-    BinTools.Write_s(forma, str(ruta), False, False, BinTools_FormatVersion.BinTools_FormatVersion_CURRENT)
+    """El BREP binario de OCC en el archivo `ruta`, sin comprimir. Es el formato para pasar formas entre procesos y
+    guardar la caché: el de texto pierde precisión y volvía inválidos sólidos válidos (B-2037, B-2059)."""
+    if not BinTools.Write_s(forma, str(ruta), False, False, BinTools_FormatVersion.BinTools_FormatVersion_CURRENT):
+        raise ErrorGeometria(f"No se pudo escribir el BREP: {ruta}")
 
 
 def clave_sin_ubicacion(forma):
