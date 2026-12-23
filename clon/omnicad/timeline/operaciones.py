@@ -727,12 +727,12 @@ def _migrador(*claves):
 VERSIONES_QUE_SE_RENUEVAN = ("version_tope", "version_solevacion")
 
 
-def _version_de(p, clave):
-    """La versión de cálculo guardada en `clave` (1 o 2). Otro valor (texto, lista, None, 3…) es un error que
+def _version_de(p, clave, ultima=2):
+    """La versión de cálculo guardada en `clave` (de 1 a `ultima`). Otro valor (texto, lista, None…) es un error que
     nombra el campo."""
     v = p.get(clave)
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or v not in (1, 2):
-        raise ErrorOperacion(f"«{clave}» tiene que ser 1 o 2: llegó {v!r}.")
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v not in range(1, ultima + 1):
+        raise ErrorOperacion(f"«{clave}» va de 1 a {ultima}: llegó {v!r}.")
     return int(v)
 
 

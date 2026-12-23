@@ -1081,10 +1081,11 @@ def _sigue_al_cilindro(cara, circulo, hacia):
             and (np.mean(geo.caja_envolvente(cara), axis=0) - centro) @ hacia < -_TOL)
 
 
-def _solevar_coaxial(secs, inicio, fin, medias, solido, seguir=False):
+def _solevar_coaxial(secs, inicio, fin, medias, solido, seguir=False, version=3, notas=None):
     """Solevación [SFC-LOFT] entre círculos coaxiales: girar el meridiano sin volver a muestrearlo. Con `seguir` (pasos
     nuevos), Tangente y Suave a un cilindro coaxial salen por acá y el borde queda el círculo mismo (B-1955: muestreado
-    dejaba caras astilla al unir)."""
+    dejaba caras astilla al unir). Desde la `version` 3, si con el peso pedido la curva vuelve para atrás, se usa el peso
+    más grande que no lo hace y se dice en `notas` (B-2034)."""
     from OCP.Geom import Geom_BSplineCurve
     from OCP.GeomAbs import GeomAbs_Circle
     from OCP.OCP.collections import Array1_gp_Pnt, Array1_int
@@ -1128,38 +1129,62 @@ def _solevar_coaxial(secs, inicio, fin, medias, solido, seguir=False):
     if any(suaves) and len(secs) > 2:
         return None
 
-    def condicion(cond):
+    def condicion(cond, usado):
+        """La condición de borde de un extremo, con la parte `usado` (0 = peso 1, 1 = todo) del peso pedido."""
         if not cond or cond.get("tipo", "libre") == "libre":
             return "not-a-knot"
         angulo = float(cond.get("angulo", 0)) if cond["tipo"] == "direccion" else 0.0
         angulo, peso = (angulo + 180) % 360 - 180, float(cond.get("peso", 1))
         _exigir_peso(cond["tipo"], peso)
+        peso = 1 + usado * (peso - 1)
         if not -90 < angulo < 90:
             raise geo.ErrorGeometria("El ángulo de despegue va de −90° a 90°.")
         a = math.radians(abs(angulo))      # Fusion no mira el signo, y en los dos extremos inclina hacia afuera al avanzar
         return 1, peso * np.array([math.sin(a), math.cos(a)])
 
-    bc = condicion(inicio), condicion(fin)
-    curva = CubicSpline(z, datos, bc_type=bc)
-    if len(z) == 2 and sum(isinstance(b, str) for b in bc) == 1:
-        derivadas = curva(z, 1)
-        libre = 0 if isinstance(bc[0], str) else 1
-        peso = float((fin if libre == 0 else inicio).get("peso", 1))
-        derivadas[libre] = _derivada_libre(datos[1] - datos[0], derivadas[1 - libre], z[-1], peso, libre == 0)
-        if derivadas[libre][1] > 0:        # shortcut: con peso > ~3 el libre volvería atrás; Fusion medido solo hasta 3
+    def meridiano(usado):
+        bc = condicion(inicio, usado), condicion(fin, usado)
+        curva = CubicSpline(z, datos, bc_type=bc)
+        if len(z) == 2 and sum(isinstance(b, str) for b in bc) == 1:
+            derivadas = curva(z, 1)
+            libre = 0 if isinstance(bc[0], str) else 1
+            peso = 1 + usado * (float((fin if libre == 0 else inicio).get("peso", 1)) - 1)
+            derivadas[libre] = _derivada_libre(datos[1] - datos[0], derivadas[1 - libre], z[-1], peso, libre == 0)
+            if derivadas[libre][1] > 0:        # shortcut: con peso > ~3 el libre volvería atrás; Fusion medido solo hasta 3
+                curva = CubicHermiteSpline(z, datos, derivadas)
+        if len(z) == 2 and np.any(curva(z, 1)[:, 1] <= 0):
+            # Con un extremo libre, la parábola puede volver hacia atrás. Darle al libre la dirección de la cuerda.
+            derivadas = curva(z, 1)
+            cuerda = (datos[-1] - datos[0]) / z[-1]
+            for i, borde in enumerate(bc):
+                if isinstance(borde, str):
+                    derivadas[i] = cuerda
             curva = CubicHermiteSpline(z, datos, derivadas)
-    if len(z) == 2 and np.any(curva(z, 1)[:, 1] <= 0):
-        # Con un extremo libre, la parábola puede volver hacia atrás. Darle al libre la dirección de la cuerda.
-        derivadas = curva(z, 1)
-        cuerda = (datos[-1] - datos[0]) / z[-1]
-        for i, borde in enumerate(bc):
-            if isinstance(borde, str):
-                derivadas[i] = cuerda
-        curva = CubicHermiteSpline(z, datos, derivadas)
-    extremos = [[(1, curva(h, 1))] + ([(2, np.zeros(2))] if s else []) for h, s in zip(z[[0, -1]], suaves, strict=True)]
-    spline = make_interp_spline(z, datos, k=3 + any(suaves) + all(suaves), bc_type=tuple(extremos))
+        extremos = [[(1, curva(h, 1))] + ([(2, np.zeros(2))] if s else []) for h, s in zip(z[[0, -1]], suaves, strict=True)]
+        spline = make_interp_spline(z, datos, k=3 + any(suaves) + all(suaves), bc_type=tuple(extremos))
+        return spline
+
+    def retrocede(spline):
+        return np.any(spline.derivative()(np.linspace(z[0], z[-1], 4001))[:, 1] < -1e-9)
+
+    spline = meridiano(1.0)
+    # B-2034: peso alto = la pared se pasaba del plano final y volvía. shortcut: desde el tope la forma ya no cambia
+    if version >= 3 and retrocede(spline) and not retrocede(meridiano(0.0)):
+        bueno, malo = 0.0, 1.0
+        for _ in range(30):
+            medio = (bueno + malo) / 2
+            bueno, malo = (bueno, medio) if retrocede(meridiano(medio)) else (medio, malo)
+        spline = meridiano(bueno)
+        if notas is not None:
+            for cond in (c for c in bordes if c and c.get("tipo", "libre") != "libre"):
+                pedido = float(cond.get("peso", 1))
+                if pedido != 1:
+                    tope = math.floor((1 + bueno * (pedido - 1)) * 100) / 100
+                    a, b = (f"{x:g}".replace(".", ",") for x in (pedido, tope))
+                    notas.append(f"{_nombre_peso(cond['tipo'])} {a} hacía volver la pared hacia atrás: se usó {b}.")
+                    break
     if np.any(spline(np.linspace(z[0], z[-1], 400))[:, 0] <= _TOL):
-        if len(z) == 2 and any(not isinstance(b, str) for b in bc):   # el camino general no clava el ángulo acá
+        if len(z) == 2 and any(c and c.get("tipo", "libre") != "libre" for c in bordes):   # el general no clava el ángulo
             raise geo.ErrorGeometria("La pared toca el eje: bajá el peso.")
         return None  # no girar un meridiano que corta el eje
     nudos, multiplicidades = np.unique(spline.t, return_counts=True)
@@ -1170,8 +1195,8 @@ def _solevar_coaxial(secs, inicio, fin, medias, solido, seguir=False):
     for i, (k, m) in enumerate(zip(nudos, multiplicidades, strict=True), 1):
         ks.SetValue(i, float(k))
         ms.SetValue(i, int(m))
-    meridiano = BRepBuilderAPI_MakeEdge(Geom_BSplineCurve(puntos, ks, ms, spline.k)).Edge()
-    pared = BRepPrimAPI_MakeRevol(meridiano, gp_Ax1(_pnt(c), gp_Dir(*n)), True).Shape()
+    perfil = BRepBuilderAPI_MakeEdge(Geom_BSplineCurve(puntos, ks, ms, spline.k)).Edge()
+    pared = BRepPrimAPI_MakeRevol(perfil, gp_Ax1(_pnt(c), gp_Dir(*n)), True).Shape()
     if not solido:
         return pared
     tapas = [BRepBuilderAPI_MakeFace(secs[i][1], True).Face() for i in (0, -1)]
@@ -1629,7 +1654,7 @@ def _exacta_posible(secs, condiciones):
 
 def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), linea_central=None, condicion_inicio=None,
                        condicion_fin=None, condiciones_medias=None, fusionar_tangentes=False, condicion_exacta=False,
-                       avisos=None):
+                       avisos=None, version=3, notas=None):
     """Solevado (loft) de superficie entre secciones [SFC-LOFT, SFC-REF-LOFT-DLG].
 
     Cada sección es una curva/alambre o un punto (numpy (3,), gp_Pnt o vértice) — los puntos solo
@@ -1687,7 +1712,8 @@ def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), li
     forma = None
     if condicion_exacta and not (guiada or cerrada or reglada):
         from . import solidos_crear_solevacion as sl
-        forma = _solevar_coaxial(secs, condicion_inicio, condicion_fin, condiciones_medias, False, avisos is None)
+        forma = _solevar_coaxial(secs, condicion_inicio, condicion_fin, condiciones_medias, False, avisos is None,
+                                 version, notas)
         if (forma is None and not condiciones and len(secs) == 2 and all(t == "alambre" for t, _ in secs)
                 and not sl._planos_paralelos(secs)):
             forma = sl._loft_liso(secs, False, False, False)  # codo: la pared tampoco debe cruzar su borde
