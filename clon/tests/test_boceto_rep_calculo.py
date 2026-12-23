@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import numpy as np
 import pytest
+import test_boceto_rep_pantalla as rep
 
 from omnicad import api, nativo
 from omnicad.nucleo import geometria as geo
@@ -21,6 +22,8 @@ from omnicad.restricciones.boceto_crear import agregar_rectangulo_3p
 from omnicad.timeline.documento import Documento
 from omnicad.timeline.operaciones import OpBoceto
 from omnicad.timeline.parametros import ErrorExpresion, Parametro
+
+app_qt, ventana_del_modulo, ventana = rep.app_qt, rep.ventana_del_modulo, rep.ventana      # las mismas fixtures
 
 
 def _segmento(q, a, b):
@@ -1669,3 +1672,61 @@ def test_b1979_dos_lineas_encimadas_dan_conflicto_sin_reventar():
     a, n = boceto3d.agregar_linea(b, (0, 0, 0), (30, 0, 0)), boceto3d.agregar_linea(b, (30, 0, 0), (0, 0, 0))
     cota = boceto3d.agregar_cota(b, [a, n], "45", tipo="angulo")
     assert not boceto3d.resolver(b, {cota: 45}).ok
+
+
+# ------------------------------------------------------------ B-2033: el círculo con una referencia se rechaza al cerrarlo
+def _ancho_citado(v, guardado):
+    """Dos rectángulos de ancho 30: `d4` mide el del segundo y el ancho del primero es `d1 = d4`. Con `guardado`, el
+    boceto ya está en el documento y se vuelve a abrir."""
+    def dos(b):
+        b.agregar_rectangulo((0, 0), (30, 20))
+        b.agregar_rectangulo((60, 0), (90, 15))
+    lz = rep._boceto(v, preparar=dos)
+    a, o = [list(lz.b.curvas)[i:i + 4] for i in (0, 4)]
+    lz.b.cotas[lz.b.agregar_cota("distancia", [o[0]], "0", referencia=True)].nombre = "d4"
+    lz.b.cotas[lz.b.agregar_cota("distancia", [a[0]], "d4")].nombre = "d1"
+    lz.resolver()
+    if guardado:
+        assert v.modo_boceto.terminar()
+        v.editar_operacion(next(op.id for op in v.doc.operaciones if isinstance(op, OpBoceto)))
+        lz = v.modo_boceto.lienzo
+        lz.encuadrar()
+    return lz, a, o
+
+
+def _igualar(v, lz, una, otra):
+    v.modo_boceto.acciones["sk_r_igual"].trigger()
+    for linea in (una, otra):
+        p, q = lz.b._extremos_linea(linea)
+        rep._clic(lz, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
+
+
+@pytest.mark.parametrize("guardado", [False, True], ids=["boceto nuevo", "boceto guardado"])
+def test_b2033_la_restriccion_que_cierra_un_circulo_se_rechaza_al_agregarla(ventana, guardado):
+    lz, a, o = _ancho_citado(ventana, guardado)
+    antes, pasos, mensajes = lz.b.a_dict(), len(lz.historial), []
+    lz.mensaje.connect(mensajes.append)
+    _igualar(ventana, lz, a[0], o[0])
+    assert lz.b.a_dict() == antes and len(lz.historial) == pasos
+    assert "Referencia circular: no se cambió nada." in mensajes
+    assert ventana.modo_boceto.terminar()
+
+
+@pytest.mark.parametrize("guardado", [False, True], ids=["boceto nuevo", "boceto guardado"])
+def test_b2033_la_que_no_cierra_un_circulo_se_agrega(ventana, guardado):
+    lz, a, o = _ancho_citado(ventana, guardado)
+    restricciones = len(lz.b.restricciones)
+    _igualar(ventana, lz, a[1], o[1])                  # los altos: `d4` mide un ancho
+    assert len(lz.b.restricciones) == restricciones + 1
+    assert ventana.modo_boceto.terminar()
+
+
+def test_b2033_la_cota_tecleada_que_cierra_un_circulo_tampoco_entra(ventana):
+    lz, a, o = _ancho_citado(ventana, False)
+    d1 = next(i for i, c in lz.b.cotas.items() if c.nombre == "d1")
+    rep.base._editar(lz, d1, "30")
+    _igualar(ventana, lz, a[0], o[0])                  # ahora `d4` lo manda `d1`
+    antes = lz.b.a_dict()
+    rep.base._editar(lz, d1, "d4")
+    assert lz.b.a_dict() == antes
+    assert ventana.modo_boceto.terminar()
