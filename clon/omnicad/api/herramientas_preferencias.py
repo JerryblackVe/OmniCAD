@@ -70,6 +70,7 @@ _OPCIONES = {
     "graficos/luces": ("una", ["una", "tres"]),
     "graficos/tamano_planos": ("normal", ["chico", "normal", "grande"]),
     "graficos/indicador_giro": (True, [False, True]),
+    "graficos/sin_placa": (False, [False, True]),       # Windows, al volver a abrir (ui/sin_placa.py)
     "unidades/precision": (3, list(range(6))),
     "unidades/precision_angular": (1, list(range(4))),
     "unidades/ocultar_ceros": (True, [False, True]),

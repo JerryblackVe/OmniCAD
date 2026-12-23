@@ -196,6 +196,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Abrir archivos con muchos cuerpos:** armar la malla en pantalla de cuerpos ya calculados tarda menos de la mitad: de 4,8 a 1,8 s en 257 cuerpos (medido en Linux).
 - **Vaciado de solevaciones muy onduladas:** ahora termina (de más de 12 minutos a 30 s, medido en Linux) y elegir el cuerpo ya no traba la ventana.
 - **Render:** una ruta que empieza con «~» guarda la imagen en tu carpeta personal.
+- **Ventana en blanco (Windows):** si la placa de video no muestra la ventana, OmniCAD se da cuenta, se vuelve a abrir solo y dibuja con el procesador. También se elige en Preferencias › Gráficos.
 - **Menú radial:** «Aceptar» termina lo que está a medias en vez de descartarlo; si faltan puntos, avisa.
 - **Guardar y exportar:** si escribís el nombre sin extensión, OmniCAD ya no reemplaza un archivo sin preguntar (proyecto, malla, exportar, dibujo, render y video).
 - **Computadoras de muchos núcleos:** OmniCAD ya no reparte sus cuentas cortas entre todos los núcleos, que se quedaban esperándose: una de esas cuentas pasa de 3,1 a 0,2 ms (Windows) y el programa reserva menos memoria.
