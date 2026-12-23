@@ -1,5 +1,8 @@
 """`scripts/turno.py`: la fila respeta el orden de llegada (P-131)."""
 import importlib.util
+import os
+import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -71,3 +74,12 @@ def test_los_lugares_tienen_tope_segun_los_hilos(monkeypatch):
     assert turno._leer_opciones(["--lugares", "2", "--", "x"])[1] == 2
     monkeypatch.delenv("OMNICAD_TURNOS")          # la PC no define la variable: de a 1
     assert turno._leer_opciones(["--", "x"])[1] == 1
+
+
+def test_con_omnicad_hilos_opencascade_usa_esa_cantidad():
+    codigo = ("from omnicad.nucleo import geometria\n"
+              "from OCP.OSD import OSD_ThreadPool\n"
+              "print(OSD_ThreadPool.DefaultPool_s().NbThreads())")
+    salida = subprocess.run([sys.executable, "-c", codigo], env={**os.environ, "OMNICAD_HILOS": "2"},
+                            cwd=SCRIPT.parents[1] / "clon", capture_output=True, text=True, check=True).stdout
+    assert salida.split()[-1] == "2"

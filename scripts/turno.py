@@ -218,6 +218,8 @@ def main(args):
     if hasattr(sys.stderr, "reconfigure"):
         sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     plazo, lugares, comando = _leer_opciones(args)
+    if os.name != "nt":                                 # servidor compartido: 3 hilos de OpenCascade por corrida
+        os.environ.setdefault("OMNICAD_HILOS", "3")     # (la PC corre de a una y usa todos)
     candado = _esperar_lugar(lugares)
     _esperar_memoria(int(os.environ.get("OMNICAD_TURNO_MB", "1200")))
     try:
