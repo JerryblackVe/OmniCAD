@@ -5,6 +5,7 @@ import pytest
 from OCP.TopAbs import TopAbs_SHELL
 from omnicad import api
 from omnicad.nucleo import geometria as geo
+from omnicad.nucleo import solidos_modificar as sm
 
 
 def _ok(s, nombre, **args):
@@ -80,3 +81,14 @@ def test_b2037_el_resultado_del_proceso_aparte_vuelve_valido(espesor):
     forma = s.cuerpo(nombre).forma
     assert _ok(s, "check_geometry", self_intersection=False)["all_valid"]
     assert r["ok"] and 0 < geo.volumen_exacto(forma) < antes, r
+
+
+def test_cuerpo_de_dos_solidos_con_uno_solo_hueco_no_pasa():
+    s = api.Sesion()
+    for x in (0, 40):
+        _ok(s, "create_box", length=10, width=10, height=10, x=x)
+    a, b = (c.forma for c in s.doc.estado_final.cuerpos.values())
+    original = geo.compuesto([a, b])
+    medio = geo.compuesto([sm.vaciado(a, [], espesor_interior=1), b])
+    assert not sm._ahuecado(original, medio, 0, True)
+    assert sm._ahuecado(original, geo.compuesto([sm.vaciado(f, [], espesor_interior=1) for f in (a, b)]), 0, True)
