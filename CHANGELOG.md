@@ -158,7 +158,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Unir roscas:** unir un tornillo con su tuerca cuando se tocan baja de 17 a 5 s (Windows).
 - **Caras con muchos agujeros:** en una pieza de prueba de 484 agujeros, Aceptar un Unir baja de 4,5 a 2,0 s y abrirla de 8,5 a 3,3 s (Linux).
 - **Empalme en muchas aristas:** redondear todas las aristas de una caja tarda mucho menos en revisarse (de 0,18 a 0,03 s, Linux).
-- **Tarjetas con lo principal a la vista:** las de Sólido › Crear, Insertar, Medir, Reconocer funciones y otras dejan lo secundario en «Más opciones»; no se quitó ninguna opción.
+- **Tarjetas con lo principal a la vista:** las de Sólido › Crear, Superficie, Desmoldeo, Insertar, Medir, Reconocer funciones y otras dejan lo secundario en «Más opciones»; no se quitó ninguna opción.
 - **Aspecto:** el relieve y el corte de imagen se ven en gris porque todavía no se dibujan.
 - **Boceto, medidas:** Enter con la caja de medida vacía usa la medida de donde está el mouse.
 - **Bocetos grandes:** con 400 curvas, arrastrar y mover la vista van bastante más fluidos.

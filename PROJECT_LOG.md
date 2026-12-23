@@ -1,12 +1,12 @@
 ## Registro
-- **2026-12-23 · TANDA-19.** SOLIDO-21/22/24–26, VEL-16–23, VENT-16–20, B-1662–1664 y B-1981; VEL-24 fuera (Windows: no mejora). Cerradas B-802, 971, 1336, 1662–1664, 1695, 1910, 1923, 1960, 1962, 1965, 1981, 1984, 1985. Altas B-1991–1998.
+- **2026-12-23 · TANDA-19.** SOLIDO-21/22/24–26, VEL-16–23, VENT-16–21, B-1662–1664 y B-1981; VEL-24 fuera (Windows: no mejora). Cerradas B-802, 971, 1336, 1662–1664, 1695, 1910, 1923, 1960, 1962, 1965, 1981, 1984, 1985, 1387. Altas B-1991–1998.
 - **2026-12-23 · TANDA-19, controles.** 76 recetas viejas de Solevación contra main: tri→hexágono con riel daba error (corregido, `test_solido23`). «Sin clase» de Rosca plegada no abría «Más opciones» (corregido, `test_b1385`).
 - **2026-12-23 · SOLIDO-21/22/24.** B-1965 y B-1984 cerradas; B-1956, B-1966, B-1967 Parcial (`test_b1965_solevacion_rieles.py`, `test_solido24_*`).
 - **2026-12-23 · SOLIDO-25/26.** B-1960 cerrada; B-1958 y B-1959 Parcial (`test_solido25_*`, `test_solido26_*`).
 - **2026-12-23 · VEL-16/20 (B-515, Parcial).** Análisis en otro hilo; Windows: elegir 64–90 ms, curvatura 247–326, radio 210–214, isocurvas 350–391 ms.
 - **2026-12-23 · VEL-17/18/19.** B-802 cerrada. Windows: B-1610 679–728 → 163–181 ms (primer Deshacer 562); B-594 gatoRL 17,1 → 5,2 s. Ambas Parcial.
 - **2026-12-23 · VEL-21/22/23.** B-1045 Parcial (VEL-21 no mejora la paleta); editar ~820 → 40–86 ms y B-475 177 → 32 ms (Oracle).
-- **2026-12-23 · VENT-16–20.** B-971, 1336, 1695, 1910, 1923 cerradas; B-773, 1385, 1388 Parcial. Windows sin ver.
+- **2026-12-23 · VENT-16–21.** B-971, 1336, 1387, 1695, 1910, 1923 cerradas; B-773, 1385, 1388 Parcial. Windows sin ver.
 - **2026-12-23 · Boceto B-1662–1664 y B-1981 cerradas (`test_boceto_rep_pantalla.**py`, `test_b1981_*`).
 - **2026-12-23 · TANDA-18.** SOLIDO-18 a 20 y 23, VENT-8 a 15, B-1530 y B-1745 sin conflictos. Cerradas B-411, B-608, B-920, B-955, B-964/965, B-1235, B-1297, B-1689, B-1745, B-1912, B-1950 a B-1954; altas B-1982 a B-1990. `medir_unir.py`: perfil con su boceto.
 - **2026-12-23 · SOLIDO-18/B-1204 (Parcial).** Volumen informado de solevaciones de muchos tramos = malla fina (`_ERROR_SIN_PARTIR`); `volumen_exacto` queda sin partir. `test_solevacion_lisa.py`.

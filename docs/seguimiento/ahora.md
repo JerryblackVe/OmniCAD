@@ -11,7 +11,7 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 
 ## Esperan integrar
 
-Tanda 19 (`item/TANDA-19`): SOLIDO-21, 22, 24 a 26, VEL-16 a 23, VENT-16 a 20, B-1662 a B-1664 y B-1981. Falta ver en Windows: editar un paso con muchos agujeros, empalme en 12 aristas (B-475), tarjetas y avisos con letra al 150 %, tarjetas plegadas, avisos de DXF y SVG, menú de la cinta y la solevación con rieles y cerrada. Sigue pendiente de la 18: números sin unidad en un documento en pulgadas, abrir `ABANICO REDONDO.f3d` (B-1043), el Navegador en tema claro (B-948), la barra de escala, Preferencias (buscador y Atajos), el Aspecto en gris y la solevación con agujeros y línea central. Sigue pendiente de la 17 y anteriores: mallas del Brazo (`scripts/medir_mallas.py`), STEP grande, vaciado ondulado, tema, casillas del menú ⋮, ocurrencias del .f3d de Prusa, Capturar imagen con «~», Boceto (ranura total, menú radial, patrones), Guardar como malla, Vaciado (cadena tangente) y la prueba del novato de las tarjetas de P6 y L1.
+Tanda 19 (`item/TANDA-19`): SOLIDO-21, 22, 24 a 26, VEL-16 a 23, VENT-16 a 21, B-1662 a B-1664 y B-1981. Falta ver en Windows: editar un paso con muchos agujeros, empalme en 12 aristas (B-475), tarjetas y avisos con letra al 150 %, tarjetas plegadas, avisos de DXF y SVG, menú de la cinta y la solevación con rieles y cerrada. Sigue pendiente de la 18: números sin unidad en un documento en pulgadas, abrir `ABANICO REDONDO.f3d` (B-1043), el Navegador en tema claro (B-948), la barra de escala, Preferencias (buscador y Atajos), el Aspecto en gris y la solevación con agujeros y línea central. Sigue pendiente de la 17 y anteriores: mallas del Brazo (`scripts/medir_mallas.py`), STEP grande, vaciado ondulado, tema, casillas del menú ⋮, ocurrencias del .f3d de Prusa, Capturar imagen con «~», Boceto (ranura total, menú radial, patrones), Guardar como malla, Vaciado (cadena tangente) y la prueba del novato de las tarjetas de P6 y L1.
 
 ## Sigue (en orden, por sesión)
 
@@ -19,7 +19,7 @@ Tanda 19 (`item/TANDA-19`): SOLIDO-21, 22, 24 a 26, VEL-16 a 23, VENT-16 a 20, B
 |---|---|
 | Sólido | SOLIDO-27 (B-1961) → SOLIDO-29 (B-1991, B-1992, B-1993) → SOLIDO-28 (B-1955) |
 | Velocidad | B-1045 y B-515 (lo que queda) → B-1560 |
-| Ventana | VENT-21 (B-1387) → VENT-22 (B-1386, B-1390) → VENT-23 (B-915) |
+| Ventana | VENT-22 (B-1386, B-1390) → VENT-23 (B-915) |
 | Boceto Cálculo | resto de B-1530 |
 | Boceto Pantalla | bajos de Pantalla |
 | Superficie (espera lugar) | B-1810 |
