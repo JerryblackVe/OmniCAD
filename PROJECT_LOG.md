@@ -1,4 +1,10 @@
 ## Registro
+- **2026-12-23 · TANDA-18.** SOLIDO-18 a 20, VENT-8 a 15 y B-1530 sin conflictos. Cerradas B-608, B-920, B-955, B-964/965, B-1235, B-1297, B-1689, B-1912, B-1950 a B-1954; altas B-1982 a B-1987. `medir_unir.py`: perfil con su boceto.
+- **2026-12-23 · SOLIDO-18/B-1204 (Parcial).** Volumen informado de solevaciones de muchos tramos = malla fina (`_ERROR_SIN_PARTIR`); `volumen_exacto` queda sin partir. `test_solevacion_lisa.py`.
+- **2026-12-23 · SOLIDO-19 y 20.** Solevación: agujeros siempre, también con riel, línea central o punta (`test_b1950_solevacion_agujeros.py`); la línea central se recorta a los perfiles (`test_b1954_solevacion_linea_central_larga.py`).
+- **2026-12-23 · VENT-8 a 11.** Diálogos en la unidad del documento (`test_b1689_unidad_en_dialogos.py`); bocetos de .f3d ocultos (`test_f3d_bocetos.py`); B-948 es de `grab()`; B-920 cerrada (`test_b920_acabados.py`).
+- **2026-12-23 · VENT-12 a 15.** Abre con la vista guardada (`test_b1235_estilo_al_abrir.py`); escala en la unidad (`test_regla_escala.py`); Preferencias halla temas (`test_vent14_preferencias.py`); relieve y corte en gris (`test_aspecto_panel.py`).
+- **2026-12-23 · B-1530 (Parcial).** El desfase de una spline ya no resuelve los puntos de la copia: cambio de cota 150 pts 2366→20 ms (Oracle), 2009→12 ms (Windows). `test_b1530_spline_larga_rapida.py`.
 - **2026-12-23 · Traspaso Velocidad y pruebas.** VEL-8 a 11 unidas en `item/TANDA-17`. Falta medir en Windows (`scripts/medir_unir.py`, `medir_mallas.py`). Si Aceptar de Unir pasa de 5 s, queda `se_tocan` (`operaciones.py` › `_toca`). Sigue VEL-12.
 - **2026-12-23 · Traspaso Ventana y archivos.** VENT-2 a 7 unidas en `item/TANDA-17`. Falta mirar en la PC: tema (B-1374/B-928), cinta al 150 % (B-1416), ocurrencias del .f3d de Prusa (B-363), OK de B-398/399. Sigue VENT-8.
 - **2026-12-23 · B-1381 cerrada.** Peor paso de `fuzz.py 20 21`: Oracle 11,1 (código viejo) → 0,10 s; Windows con `_rs` nuevo 0,07 s (tope 250 ms; 60 secuencias: 180 ms). Sin código: H56. `test_h56_la_cinta_con_copias_da_lo_mismo_bit_a_bit_que_python`.
