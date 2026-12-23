@@ -1,5 +1,6 @@
 """LienzoRestriccionesMixin: métodos del lienzo por tema."""
 
+from ..restricciones.solver import _grupos
 from .editor_boceto_comun import (
     ErrorBoceto,
     ErrorExpresion,
@@ -110,7 +111,8 @@ class LienzoRestriccionesMixin:
             self.entrada.move(int(zona.left()) - 4, int(zona.top()) - 4)
 
     def _exigir_sin_circulo(self, texto, cota):
-        """B-1662: lo tecleado no puede citar a su propia cota, ni a través de otras cotas o de parámetros."""
+        """B-1662: lo tecleado no puede citar a su propia cota, ni a través de otras cotas o de parámetros. Una cota
+        de referencia depende de las que gobiernan lo que mide (B-1996)."""
         propias = {k.nombre: k for k in self.b.cotas.values() if k.nombre}
         pendientes, vistos = set(nombres_usados(texto)), set()
         while pendientes:
@@ -125,6 +127,38 @@ class LienzoRestriccionesMixin:
                 pendientes |= nombres_usados(self.expresion_parametro(nombre))
             elif not k.referencia:
                 pendientes |= nombres_usados(k.expresion)
+            else:
+                mandan = self._cotas_que_mueven(k, cota)
+                if cota in mandan:
+                    if cota.id < 0 and self._sobraria(cota, texto):
+                        continue      # entra solo informando: no manda nada, así que no cierra ningún círculo
+                    raise ErrorExpresion(f"Referencia circular: {nombre} mide la figura que esta cota mueve.")
+                for otra in mandan:
+                    pendientes |= nombres_usados(otra.expresion)
+
+    def _cotas_que_mueven(self, referencia, nueva):
+        """Las cotas que gobiernan lo que mide `referencia`: la misma cuenta que hace «Terminar boceto»
+        (`Documento._medir_referencias`), con la cota `nueva` todavía sin crear incluida."""
+        falta = nueva.id not in self.b.cotas
+        if falta:
+            self.b.cotas[nueva.id] = nueva
+        try:
+            puntos = set(self.b.puntos_de(referencia.entidades))
+            return [k for g in _grupos(self.b) if puntos & g["p"] or set(referencia.entidades) & g["r"]
+                    for k in g["cotas"]]
+        finally:
+            if falta:
+                del self.b.cotas[nueva.id]
+
+    def _sobraria(self, nueva, texto):
+        """¿La cota a medio crear va a quedar de referencia? La misma prueba que al crearla, con lo tecleado."""
+        antes, self.b.cotas[nueva.id] = nueva.expresion, nueva
+        try:
+            nueva.expresion = texto
+            return self._sobre_restringe(nueva.id)
+        finally:
+            nueva.expresion = antes
+            del self.b.cotas[nueva.id]
 
     def aplicar_restriccion(self, tipo, ents):
         """Aplica una restricción a las entidades, en el orden en que se eligieron. Devuelve True si quedó."""

@@ -959,6 +959,7 @@ class LienzoCotasMixin:
             texto = texto or formato.numero(actual, angular=tipo == "angulo")
             self._comprobar_nombre_cota(nombre)
             if not referencia:
+                self._exigir_sin_circulo(texto, previa)
                 validar_valor_cota(tipo, self.evaluar(texto, _tipo_valor(tipo), estricto=True))     # −5 o 0: la caja queda en rojo
 
             def crear():

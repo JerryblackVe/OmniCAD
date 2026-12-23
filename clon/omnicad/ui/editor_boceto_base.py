@@ -668,6 +668,10 @@ class LienzoBaseMixin:
                     c = self.b.curvas[cid]
                     if not c.construccion and not isinstance(c, Texto):
                         c.eje = True
+            for cid in set(self.b.cotas) - vinculos:     # B-1996: lo tecleado al dibujar, ya con la figura unida
+                k = self.b.cotas[cid]
+                if not k.referencia:
+                    self._exigir_sin_circulo(k.expresion, k)
             r = self.resolver(quieta=quieta, tangentes=tangentes)
             if estaba_ok and not r.ok:
                 self._restaurar(self.historial.pop())

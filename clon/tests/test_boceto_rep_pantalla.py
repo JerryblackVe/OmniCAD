@@ -1877,3 +1877,100 @@ def test_b1998_apinadas_con_la_vista_muy_lejos_no_se_van_lejos_de_su_cota(app_qt
     iguales = [z.center() for i, z in lz._zonas_cotas.items() if i != nueva]
     lejos = max(math.hypot(q.x() - propio.x(), q.y() - propio.y()) for q in iguales)
     assert 15 < lejos < 160                               # las primeras se separan; ninguna se va lejos
+
+
+# ------------------------------------------------------------ B-1996: citar una referencia que mide lo que se mueve
+def _rectangulo_con_referencia(lado_ref):
+    """Rectángulo con d1 = 20 en el primer lado y la cota de referencia d3 en `lado_ref`, más una línea suelta."""
+    def preparar(b):
+        lados = b.agregar_rectangulo((0, 0), (20, 10))
+        suelta = b.agregar_linea((0, 30), (15, 30))
+        for nombre, linea, texto, ref in (("d1", lados[0], "20", False), ("d3", lados[lado_ref], "20", True),
+                                          ("d4", suelta, "15", True)):
+            k = b.agregar_cota("distancia", [linea], texto if not ref else "0", referencia=ref)
+            b.cotas[getattr(k, "id", k)].nombre = nombre
+    return preparar
+
+
+def _ids(lz):
+    return {k.nombre: i for i, k in lz.b.cotas.items()}
+
+
+@pytest.mark.parametrize("lado_ref", [0, 2, 1], ids=["la misma línea", "el lado opuesto", "el alto"])
+def test_b1996_citar_la_referencia_de_su_figura_se_rechaza_en_la_caja(ventana, lado_ref):
+    lz = _boceto(ventana, preparar=_rectangulo_con_referencia(lado_ref))
+    boceto, dichos = lz.b.a_dict(), []
+    lz.mensaje.connect(dichos.append)
+    base._editar(lz, _ids(lz)["d1"], "d3")
+    assert lz.entrada is not None and lz.entrada.campos[0].styleSheet()
+    assert dichos[-1] == "Referencia circular: d3 mide la figura que esta cota mueve."
+    assert lz.b.a_dict() == boceto
+    lz.entrada.aceptado.emit(["30"])
+    assert lz.entrada is None and ventana.modo_boceto.terminar() is True
+
+
+def test_b1996_citar_la_referencia_de_otra_figura_sigue_andando(ventana):
+    lz = _boceto(ventana, preparar=_rectangulo_con_referencia(0))
+    d1 = _ids(lz)["d1"]
+    base._editar(lz, d1, "d4")
+    assert lz.entrada is None and lz.b.cotas[d1].expresion == "d4"
+    assert ventana.modo_boceto.terminar() is True
+    assert ventana.doc.parametros.evaluar("d1") == pytest.approx(15)
+
+
+def test_b1996_al_crear_una_cota_tambien(ventana):
+    from PySide6.QtCore import QPointF
+    lz = _boceto(ventana, preparar=_rectangulo_con_referencia(0))
+    alto = [i for i, c in lz.b.curvas.items() if c.tipo == "linea"][1]
+    antes, dichos = set(lz.b.cotas), []
+    lz.mensaje.connect(dichos.append)
+    lz._abrir_cota("distancia", [alto], QPointF(500, 200))
+    lz.entrada.aceptado.emit(["d3"])
+    assert lz.entrada is not None and dichos[-1] == "Referencia circular: d3 mide la figura que esta cota mueve."
+    assert set(lz.b.cotas) == antes
+    lz.entrada.aceptado.emit(["d4"])
+    assert lz.entrada is None and len(lz.b.cotas) == len(antes) + 1 and ventana.modo_boceto.terminar() is True
+
+
+def test_b1996_la_cota_que_sobra_entra_informando_como_antes(ventana):
+    from PySide6.QtCore import QPointF
+    lz = _boceto(ventana, preparar=_rectangulo_con_referencia(0))
+    abajo = next(i for i, c in lz.b.curvas.items() if c.tipo == "linea")
+    antes = set(lz.b.cotas)
+    lz._abrir_cota("distancia", [abajo], QPointF(500, 300))
+    lz.entrada.aceptado.emit(["d3"])
+    assert lz.entrada is None
+    (nueva,) = set(lz.b.cotas) - antes
+    assert lz.b.cotas[nueva].referencia and ventana.modo_boceto.terminar() is True
+
+
+def test_b1996_la_medida_tecleada_al_dibujar_tambien(ventana):
+    from PySide6.QtTest import QTest
+    lz = _boceto(ventana, "linea", preparar=_rectangulo_con_referencia(0))
+    antes, dichos = (len(lz.b.curvas), set(lz.b.cotas)), []
+    lz.mensaje.connect(dichos.append)
+    _clic(lz, 20, 0)                       # arranca en la esquina: la línea nueva queda unida al rectángulo
+    lz.cursor = (35.0, -5.0)
+    QTest.keyClicks(lz, "d")
+    _escribir(lz, "d3")
+    _enter(lz)
+    assert "Referencia circular: d3 mide la figura que esta cota mueve." in dichos
+    assert (len(lz.b.curvas), set(lz.b.cotas)) == antes
+    _clic(lz, 20, 0)                       # la herramienta quedó libre: otra medida (la de otra figura) entra
+    lz.cursor = (35.0, -5.0)
+    QTest.keyClicks(lz, "d")
+    _escribir(lz, "d4")
+    _enter(lz)
+    assert len(lz.b.curvas) == antes[0] + 1 and ventana.modo_boceto.terminar() is True
+
+
+def test_b1996_el_valor_que_choca_entra_informando_como_antes(ventana):
+    from PySide6.QtCore import QPointF
+    lz = _boceto(ventana, preparar=_rectangulo_con_referencia(0))
+    abajo, lado = [c for c in lz.b.curvas.values() if c.tipo == "linea"][:2]
+    antes = set(lz.b.cotas)
+    lz._abrir_cota("distancia", [abajo.p1, lado.p2], QPointF(500, 200))     # la diagonal no puede medir el ancho
+    lz.entrada.aceptado.emit(["d3"])
+    assert lz.entrada is None
+    (nueva,) = set(lz.b.cotas) - antes
+    assert lz.b.cotas[nueva].referencia and ventana.modo_boceto.terminar() is True
