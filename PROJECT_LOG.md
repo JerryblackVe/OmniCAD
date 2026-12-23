@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-23 · TANDA-22, cierre.** Suite en 58f6d748: 1404 archivos, 6 rojos (3 REF-2, 2 ORG-21, 1 test viejo). Final sin REF-2: 786 + 58 directos, 1 rojo corregido (mensaje de 46 letras). Recetas: 328/332 como se guardaron (main 72).
 - **2026-12-23 · TANDA-22, ORG-21.** `turno.py` ya no fija `OMNICAD_HILOS=3`: un empalme de 10,01 salía bien y engrosar tardaba 48→67 s. Queda el tope de lugares. B-2057.
 - **2026-12-23 · MODIFICAR-10 (B-2036, B-2037, B-2040, B-2008).** Vaciado nunca ok con pieza mala; BREP binario desde el proceso aparte (arregló B-2040). `test_vaciado_control.py`.
 - **2026-12-23 · SOLIDO-32 (B-2035).** Detector de abolladuras en el loft. `test_solido32_solevacion_abolladuras.py`.
