@@ -7,16 +7,17 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 
 | Sesión | Ítem | Qué |
 |---|---|---|
-| Chat maestro | TANDA-14 | Integrar la tanda 14 |
-| Sólido | libre | Sigue B-1754 (fila todavía sin commitear en la PC): Vaciado que no termina a los 420 s |
+| Chat maestro | TANDA-15 | Integrar la tanda 15 |
+| Sólido | SOLIDO-15 y SOLIDO-16 | Vaciado |
 | Velocidad | VEL-5 | B-1592: los hilos de la ventana guardan widgets |
-| Boceto Pantalla | BOCETO-REP-P6 | Tarjetas; primero el conflicto cortado |
-| Boceto Lienzo | BOCETO-REP-L1 | H72 y lienzo |
-| Boceto Cálculo | BOCETO-REP-C6 | Aviso al abrir de H76 y lo que sigue de Cálculo |
+| Boceto | D1 | H55 (B-1906): repintado con 400 curvas |
+| Boceto | P7 | H62 y H64: «driving», «datum», «Buscar subrestringidos» y la cinta al 150 % (B-1416) |
+| Boceto | L2 | H71 (cota de largo total entre las tapas; la ranura pegada cita el ancho de la original; B-1931) y H93 |
+| Boceto | D2 | H97: las copias del patrón giran con su línea (Gerardo, 22/12) |
 
 ## Esperan integrar
 
-Tanda 14 (incluye la 13): BOCETO-REP-C4, C5, P4, P5, I3, I4 y el registro; VEL-4; SOLIDO-13 y 14; ORG. Falta recompilar `_rs` en Windows y mirar la interfaz.
+Tanda 15 (`item/TANDA-15`): BOCETO-REP-C6, P6, L1, el registro y ORG-20. Falta mirar la interfaz en Windows (y, de la 14, recompilar `_rs` si no se hizo) y la prueba del novato de las tarjetas de P6 y L1.
 
 ## Sigue (en orden, por sesión)
 

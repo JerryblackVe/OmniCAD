@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Reparación de Boceto, paso L1 (el lienzo): escribir medidas (H65, H66, H68, H71, H72, H83, H84, H85) y dibujar y
+"""Reparación de Boceto, paso L1 (el lienzo): escribir medidas (H65, H66, H71, H72, H83, H84, H85) y dibujar y
 arrastrar (H80, H86 a H90, H92, H115, H116, H124 y H128).
 
 Todo se prueba como un usuario, con eventos simulados de mouse y teclado sobre el lienzo de la ventana."""
