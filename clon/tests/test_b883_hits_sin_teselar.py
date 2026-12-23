@@ -37,6 +37,7 @@ def test_hits_de_cuerpos_reusan_la_malla_del_visor(tmp_path, monkeypatch):
             assert tipo == "tris" and np.array_equal(tris, malla[h["ref"]["cuerpo"]])
         # un cuerpo que el visor no tiene se sigue teselando para el resalte
         monkeypatch.setattr(v.visor, "_mallas", [])
+        monkeypatch.setattr(v.visor, "_cache", {})                    # VEL-22: las mallas salen de la caché, ocultos incluidos
         assert len(v._hits_cuerpos(ids[:1])[0]["dibujo"][0][1]) and len(llamadas) == 1
     finally:
         v.doc.modificado = False
