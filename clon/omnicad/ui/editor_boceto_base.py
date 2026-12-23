@@ -6,6 +6,7 @@ import threading
 from itertools import accumulate, chain, product
 
 from .. import nativo
+from ..timeline.parametros import TEXTO, Magnitud, unidad_de
 from ..timeline.parametros import evaluar as evaluar_expresion
 from ..restricciones import objetos as _objetos
 from .editor_boceto_comun import (
@@ -285,9 +286,11 @@ class LienzoBaseMixin:
         """Evalúa contra el documento, pero una cota de ESTE boceto vale lo que dice acá (H15): al reabrir, la tabla del
         documento tiene el valor de antes, y una nombrada al citarla todavía no está (entra al terminar). Una referencia
         circular entre ellas es un error de expresión. `estricto`: lo que se acaba de teclear; además exige la magnitud
-        del campo. `unidad`: la que toman los números pelados, si no es la interna (H29)."""
+        del campo. `unidad`: la que toman los números pelados, si no es la interna (H29). Un parámetro que sale de una
+        cota de acá se recalcula con ella (B-1997)."""
         usadas = nombres_usados(expr) if isinstance(expr, str) else set()
         propias = {k.nombre: k for k in self.b.cotas.values() if k.nombre} if usadas else {}
+        de_aca = [n for n in usadas - propias.keys() if self._usa_lo_de_aca(n, propias, set())] if propias else []
         for nombre in usadas & propias.keys():
             cota = propias[nombre]
             if nombre in self._evaluando:
@@ -299,9 +302,24 @@ class LienzoBaseMixin:
                 self._evaluando.discard(nombre)
             unidad = "deg" if cota.tipo == "angulo" else "mm"
             expr = re.sub(rf"\b{re.escape(nombre)}\b", f"({valor!r} {unidad})", expr)
+        if de_aca:
+            nombres = self.valores_parametros()
+            for n in de_aca:
+                p = self.parametro(n)
+                valor = self.evaluar(p.expresion, p.tipo, unidad=p.unidad)
+                nombres[n] = Magnitud(valor, unidad_de(p.tipo, p.unidad).dim)
+            return evaluar_expresion(expr, tipo, nombres, estricto, unidad)
         if unidad:
             return evaluar_expresion(expr, tipo, self.valores_parametros(), estricto, unidad)
         return self._evaluar_doc(expr, tipo, True) if estricto else self._evaluar_doc(expr, tipo)
+
+    def _usa_lo_de_aca(self, nombre, propias, vistos):
+        """¿El parámetro del documento se calcula, directa o indirectamente, con una cota de este boceto?"""
+        p = self.parametro(nombre)
+        if p is None or p.tipo == TEXTO or nombre in vistos:
+            return False
+        vistos.add(nombre)
+        return any(n in propias or self._usa_lo_de_aca(n, propias, vistos) for n in nombres_usados(p.expresion))
 
     _rechazadas = (None, frozenset())     # B-1663: (generación, cotas que cita el último rechazo)
 
@@ -668,6 +686,10 @@ class LienzoBaseMixin:
                     c = self.b.curvas[cid]
                     if not c.construccion and not isinstance(c, Texto):
                         c.eje = True
+            for cid in set(self.b.cotas) - vinculos:     # B-1996: lo tecleado al dibujar, ya con la figura unida
+                k = self.b.cotas[cid]
+                if not k.referencia:
+                    self._exigir_sin_circulo(k.expresion, k)
             r = self.resolver(quieta=quieta, tangentes=tangentes)
             if estaba_ok and not r.ok:
                 self._restaurar(self.historial.pop())

@@ -2006,3 +2006,258 @@ def test_b2002_con_un_panel_abierto_el_clic_elige_para_el_panel(sin_avisos_pegad
     assert v.panel.valores.get("curvas"), v.panel.valores
     assert not m.boceto.geo3d.get("curvas")
     v.panel.cancelar()
+
+
+# ------------------------------------------------------------ B-1998: con la vista alejada, dos textos de cota no se pisan
+def _dos_cotas_vecinas():
+    from omnicad.nucleo import geometria as g
+    from omnicad.restricciones import Boceto
+    from omnicad.timeline.parametros import TablaParametros
+    from omnicad.ui.editor_boceto import Lienzo
+    b = Boceto()
+    cids = []
+    for x0 in (0, 22):                                   # dos tramos seguidos, con su texto donde lo deja el clic
+        k = b.agregar_cota("distancia", [b.agregar_linea((x0, 0), (x0 + 20, 0))], "20")
+        cid = getattr(k, "id", k)
+        b.cotas[cid].datos.update(desfase=-6.0, texto=0.0)
+        cids.append(cid)
+    lz = Lienzo(b, TablaParametros().evaluar, plano=g.Plano("XY"))
+    lz.ajustar_grilla = False
+    lz.resize(800, 500)
+    lz.resolver()
+    return lz, cids
+
+
+def _corrido(lz, cid, x_mm):
+    """Cuántos px quedó el texto de `cid` de su lugar propio (el medio de su tramo)."""
+    lz.grab()
+    return lz._zonas_cotas[cid].center().x() - lz.a_px(x_mm, 0).x()
+
+
+def test_b1998_con_la_vista_alejada_los_textos_no_se_pisan(app_qt):
+    lz, (vieja, nueva) = _dos_cotas_vecinas()
+    guardado = {i: dict(c.datos) for i, c in lz.b.cotas.items()}
+    lz.escala = 8.0                                       # de cerca cada uno queda donde se lo dejó
+    assert abs(_corrido(lz, vieja, 10)) < 0.6 and abs(_corrido(lz, nueva, 32)) < 0.6
+    lz.escala = 1.5
+    lz.grab()
+    assert not lz._fondos_cotas[vieja].intersects(lz._fondos_cotas[nueva])
+    assert abs(_corrido(lz, vieja, 10)) < 0.6             # la más vieja no se mueve
+    assert _corrido(lz, nueva, 32) > 3                    # la más nueva se aparta hacia su lado
+    assert {i: c.datos for i, c in lz.b.cotas.items()} == guardado
+    assert lz._zona_en(lz._zonas_cotas[nueva].center()) == nueva     # el clic va al texto donde se ve
+
+
+@pytest.mark.parametrize("tercera", [None, (10, 4)], ids=["dos", "tres encimados"])
+def test_b1998_al_alejar_de_a_poco_el_texto_no_salta(app_qt, tercera):
+    lz, (_vieja, nueva) = _dos_cotas_vecinas()
+    if tercera is not None:
+        x, y = tercera
+        k = lz.b.agregar_cota("distancia", [lz.b.agregar_linea((x, y), (x + 20, y))], "20")
+        lz.b.cotas[getattr(k, "id", k)].datos.update(desfase=-6.0, texto=0.0)
+        lz.resolver()
+    escala, corridos = 8.0, []
+    while escala > 0.5:
+        lz.escala = escala
+        corridos.append(_corrido(lz, nueva, 32))
+        escala *= 0.99
+    assert max(corridos) > 20                             # llegó a apartarse
+    assert max(abs(a - b) for a, b in zip(corridos, corridos[1:], strict=False)) < 2
+
+
+def test_b1998_arrastrando_los_textos_quedan_como_al_soltar(app_qt):
+    lz, (vieja, nueva) = _dos_cotas_vecinas()
+    otra = lz.b.agregar_linea((0, 30), (10, 30))
+    lz.escala = 1.5
+    punto = lz.b.curvas[otra].p2
+    for arrastrada in (punto, ("cota", vieja, None)):     # con la imagen de las quietas y con la vieja moviéndose
+        lz._arrastre = arrastrada
+        for i in range(3):
+            if arrastrada == punto:
+                lz._mover_punto(punto, (10.0 + i, 30.0))
+            else:
+                lz.b.mover_cota(lz.b.cotas[vieja], (12.0 + i, -6.0))
+            lz.grab()
+            arrastrando = {k: z.getRect() for k, z in lz._zonas_cotas.items()}
+            assert not lz._fondos_cotas[vieja].intersects(lz._fondos_cotas[nueva])
+        lz._arrastre = None
+        lz.grab()
+        assert {k: z.getRect() for k, z in lz._zonas_cotas.items()} == arrastrando
+
+
+def test_b1998_agarrar_el_texto_apartado_lo_lleva_al_cursor(app_qt):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    lz, (_vieja, nueva) = _dos_cotas_vecinas()
+    lz.escala = 1.5
+    lz.show()
+    lz.grab()
+    desde = lz._zonas_cotas[nueva].center().toPoint()
+    hasta = desde + QPoint(60, 40)
+    QTest.mousePress(lz, Qt.LeftButton, Qt.NoModifier, desde)
+    QTest.mouseMove(lz, desde + QPoint(30, 20))
+    QTest.mouseMove(lz, hasta)
+    QTest.mouseRelease(lz, Qt.LeftButton, Qt.NoModifier, hasta)
+    lz.grab()
+    centro = lz._zonas_cotas[nueva].center()
+    lz.close()
+    assert abs(centro.x() - hasta.x()) < 2 and abs(centro.y() - hasta.y()) < 16     # el texto va sobre la línea
+
+
+def test_b1998_si_la_imagen_de_los_textos_falla_se_pintan_igual(app_qt, monkeypatch):
+    lz, (vieja, nueva) = _dos_cotas_vecinas()
+
+    def falla(*_a):
+        raise RuntimeError("caché rota")
+    monkeypatch.setattr(type(lz), "_textos_quietos", falla)
+    lz.escala = 1.5
+    lz.grab()
+    quieto = lz.grab().toImage()
+    lz._arrastre = lz.b.curvas[lz.b.agregar_linea((0, 30), (10, 30))].p2
+    lz.grab()
+    zonas = lz._zonas_cotas
+    assert zonas[vieja].isValid() and zonas[nueva].isValid() and lz.grab().toImage().size() == quieto.size()
+
+
+def test_b1998_dos_textos_girados_que_no_se_tocan_no_se_mueven(app_qt):
+    from omnicad.nucleo import geometria as g
+    from omnicad.restricciones import Boceto
+    from omnicad.timeline.parametros import TablaParametros
+    from omnicad.ui.editor_boceto import Lienzo
+    b = Boceto()
+    cids = []
+    for x0 in (0.0, 8.0):                                # dos cotas paralelas a 45°: sus cajas rectas se cruzan
+        k = b.agregar_cota("distancia", [b.agregar_linea((x0, 0), (x0 + 20, 20))], "28.284", referencia=True)
+        cid = getattr(k, "id", k)
+        b.cotas[cid].datos.update(desfase=4.0, texto=0.0)
+        cids.append(cid)
+    lz = Lienzo(b, TablaParametros().evaluar, plano=g.Plano("XY"))
+    lz.resize(800, 500)
+    lz.escala = 6.0                                      # 34 px entre una y otra: los rótulos (19 px) no se tocan
+    lz.grab()
+    a, c = (lz._fondos_cotas[i] for i in cids)
+    assert a.intersects(c)
+    assert lz._zonas_cotas[cids[1]].center().x() - lz._zonas_cotas[cids[0]].center().x() == pytest.approx(8 * 6.0, abs=0.6)
+
+
+def test_b1998_apinadas_con_la_vista_muy_lejos_no_se_van_lejos_de_su_cota(app_qt):
+    lz, (vieja, nueva) = _dos_cotas_vecinas()
+    linea = lz.b.cotas[vieja].entidades[0]
+    for _ in range(30):                                   # 30 cotas de referencia en el mismo lugar
+        k = lz.b.agregar_cota("distancia", [linea], "20", referencia=True)
+        lz.b.cotas[getattr(k, "id", k)].datos.update(desfase=-6.0, texto=0.0)
+    lz.escala = 1.5
+    lz.grab()
+    propio = lz._zonas_cotas[vieja].center()
+    iguales = [z.center() for i, z in lz._zonas_cotas.items() if i != nueva]
+    lejos = max(math.hypot(q.x() - propio.x(), q.y() - propio.y()) for q in iguales)
+    assert 15 < lejos < 160                               # las primeras se separan; ninguna se va lejos
+
+
+# ------------------------------------------------------------ B-1996: citar una referencia que mide lo que se mueve
+def _rectangulo_con_referencia(lado_ref):
+    """Rectángulo con d1 = 20 en el primer lado y la cota de referencia d3 en `lado_ref`, más una línea suelta."""
+    def preparar(b):
+        lados = b.agregar_rectangulo((0, 0), (20, 10))
+        suelta = b.agregar_linea((0, 30), (15, 30))
+        for nombre, linea, texto, ref in (("d1", lados[0], "20", False), ("d3", lados[lado_ref], "20", True),
+                                          ("d4", suelta, "15", True)):
+            k = b.agregar_cota("distancia", [linea], texto if not ref else "0", referencia=ref)
+            b.cotas[getattr(k, "id", k)].nombre = nombre
+    return preparar
+
+
+def _ids(lz):
+    return {k.nombre: i for i, k in lz.b.cotas.items()}
+
+
+@pytest.mark.parametrize("lado_ref", [0, 2, 1], ids=["la misma línea", "el lado opuesto", "el alto"])
+def test_b1996_citar_la_referencia_de_su_figura_se_rechaza_en_la_caja(ventana, lado_ref):
+    lz = _boceto(ventana, preparar=_rectangulo_con_referencia(lado_ref))
+    boceto, dichos = lz.b.a_dict(), []
+    lz.mensaje.connect(dichos.append)
+    base._editar(lz, _ids(lz)["d1"], "d3")
+    assert lz.entrada is not None and lz.entrada.campos[0].styleSheet()
+    assert dichos[-1] == "Referencia circular: d3 mide la figura que esta cota mueve."
+    assert lz.b.a_dict() == boceto
+    lz.entrada.aceptado.emit(["30"])
+    assert lz.entrada is None and ventana.modo_boceto.terminar() is True
+
+
+def test_b1996_citar_la_referencia_de_otra_figura_sigue_andando(ventana):
+    lz = _boceto(ventana, preparar=_rectangulo_con_referencia(0))
+    d1 = _ids(lz)["d1"]
+    base._editar(lz, d1, "d4")
+    assert lz.entrada is None and lz.b.cotas[d1].expresion == "d4"
+    assert ventana.modo_boceto.terminar() is True
+    assert ventana.doc.parametros.evaluar("d1") == pytest.approx(15)
+
+
+def test_b1996_al_crear_una_cota_tambien(ventana):
+    from PySide6.QtCore import QPointF
+    lz = _boceto(ventana, preparar=_rectangulo_con_referencia(0))
+    alto = [i for i, c in lz.b.curvas.items() if c.tipo == "linea"][1]
+    antes, dichos = set(lz.b.cotas), []
+    lz.mensaje.connect(dichos.append)
+    lz._abrir_cota("distancia", [alto], QPointF(500, 200))
+    lz.entrada.aceptado.emit(["d3"])
+    assert lz.entrada is not None and dichos[-1] == "Referencia circular: d3 mide la figura que esta cota mueve."
+    assert set(lz.b.cotas) == antes
+    lz.entrada.aceptado.emit(["d4"])
+    assert lz.entrada is None and len(lz.b.cotas) == len(antes) + 1 and ventana.modo_boceto.terminar() is True
+
+
+def test_b1996_la_cota_que_sobra_entra_informando_como_antes(ventana):
+    from PySide6.QtCore import QPointF
+    lz = _boceto(ventana, preparar=_rectangulo_con_referencia(0))
+    abajo = next(i for i, c in lz.b.curvas.items() if c.tipo == "linea")
+    antes = set(lz.b.cotas)
+    lz._abrir_cota("distancia", [abajo], QPointF(500, 300))
+    lz.entrada.aceptado.emit(["d3"])
+    assert lz.entrada is None
+    (nueva,) = set(lz.b.cotas) - antes
+    assert lz.b.cotas[nueva].referencia and ventana.modo_boceto.terminar() is True
+
+
+def test_b1996_la_medida_tecleada_al_dibujar_tambien(ventana):
+    from PySide6.QtTest import QTest
+    lz = _boceto(ventana, "linea", preparar=_rectangulo_con_referencia(0))
+    antes, dichos = (len(lz.b.curvas), set(lz.b.cotas)), []
+    lz.mensaje.connect(dichos.append)
+    _clic(lz, 20, 0)                       # arranca en la esquina: la línea nueva queda unida al rectángulo
+    lz.cursor = (35.0, -5.0)
+    QTest.keyClicks(lz, "d")
+    _escribir(lz, "d3")
+    _enter(lz)
+    assert "Referencia circular: d3 mide la figura que esta cota mueve." in dichos
+    assert (len(lz.b.curvas), set(lz.b.cotas)) == antes
+    _clic(lz, 20, 0)                       # la herramienta quedó libre: otra medida (la de otra figura) entra
+    lz.cursor = (35.0, -5.0)
+    QTest.keyClicks(lz, "d")
+    _escribir(lz, "d4")
+    _enter(lz)
+    assert len(lz.b.curvas) == antes[0] + 1 and ventana.modo_boceto.terminar() is True
+
+
+def test_b1996_el_valor_que_choca_entra_informando_como_antes(ventana):
+    from PySide6.QtCore import QPointF
+    lz = _boceto(ventana, preparar=_rectangulo_con_referencia(0))
+    abajo, lado = [c for c in lz.b.curvas.values() if c.tipo == "linea"][:2]
+    antes = set(lz.b.cotas)
+    lz._abrir_cota("distancia", [abajo.p1, lado.p2], QPointF(500, 200))     # la diagonal no puede medir el ancho
+    lz.entrada.aceptado.emit(["d3"])
+    assert lz.entrada is None
+    (nueva,) = set(lz.b.cotas) - antes
+    assert lz.b.cotas[nueva].referencia and ventana.modo_boceto.terminar() is True
+
+
+# ------------------------------------------------------------ B-1997: un parámetro que usa una cota que se está editando
+def test_b1997_la_cota_que_usa_un_parametro_ve_la_cota_como_esta_ahora(ventana):
+    lz, ids = _reabrir_con_parametros(ventana, [("P", "d1"), ("Q", "P * 2")])
+    d2 = ids["d2"]
+    base._editar(lz, d2, "Q/4")                                    # d1 = 40: d2 = 20
+    base._editar(lz, ids["d1"], "60")
+    assert lz.b.medir(lz.b.cotas[d2]) == pytest.approx(30)         # no los 20 del d1 de antes de abrir
+    assert lz.evaluar("Q + 1 mm") == pytest.approx(121)
+    assert ventana.modo_boceto.terminar() is True
+    assert ventana.doc.parametros.evaluar("d2") == pytest.approx(30)
