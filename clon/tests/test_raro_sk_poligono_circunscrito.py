@@ -19,13 +19,13 @@ from omnicad.ui import editor_boceto  # noqa: E402
 
 
 CASOS = [
-    ("radio", "", False),
+    ("radio", "", True),
     ("radio", "0", False),
     ("radio", "-5", False),
     ("radio", "2000000", False),
     ("radio", "20 mm", True),
     ("radio", "5*2", True),
-    ("lados", "", False),
+    ("lados", "", True),
     ("lados", "0", False),
     ("lados", "-5", False),
     ("lados", "100", False),

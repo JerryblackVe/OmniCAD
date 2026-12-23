@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Reparación de Boceto, paso L1 (el lienzo): escribir medidas (H65, H66, H68, H71, H72, H83, H84, H85) y dibujar y
+"""Reparación de Boceto, paso L1 (el lienzo): escribir medidas (H65, H66, H71, H72, H83, H84, H85) y dibujar y
 arrastrar (H80, H86 a H90, H92, H115, H116, H124 y H128).
 
 Todo se prueba como un usuario, con eventos simulados de mouse y teclado sobre el lienzo de la ventana."""
@@ -85,33 +85,6 @@ def test_h66_la_espiral_pinta_la_caja_equivocada_de_verdad(ventana, caja, texto)
     from PySide6.QtCore import Qt
     _tecla(lz.entrada.campos[caja], Qt.Key_Return)
     assert lz.entrada is not None and _rojas(lz) == [caja] and not lz.b.curvas
-
-
-# ------------------------------------------------------------ H68: Enter con la caja vacía no crea
-@pytest.mark.parametrize("herramienta", ["circulo", "rectangulo", "linea", "poligono_inscrito"])
-def test_h68_enter_con_la_caja_vacia_no_crea_con_el_valor_del_mouse(ventana, herramienta):
-    from PySide6.QtCore import Qt
-    lz = _boceto(ventana, herramienta)
-    dichos = _mensajes(lz)
-    _clic(lz, 0, 0)
-    lz.cursor = (12, 7)
-    _teclear(lz, "5")
-    _tecla(lz.entrada.campos[0], Qt.Key_Backspace)
-    _enter(lz)
-    assert not lz.b.curvas and lz.entrada is not None and _rojas(lz) == [0] and "Expresión vacía." in dichos
-
-
-def test_h68_sin_abrir_ninguna_caja_nada_cambia(ventana):
-    """Enter sin caja abierta ni valor escrito sigue soltando la figura (como antes); el clic crea con el ratón."""
-    from PySide6.QtCore import Qt
-    lz = _boceto(ventana, "circulo")
-    _clic(lz, 0, 0)
-    _tecla(lz, Qt.Key_Return)
-    assert not lz.b.curvas and not lz.clics
-    _clic(lz, 0, 0)
-    _clic(lz, 12, 0)
-    (c,) = _curvas(lz, "circulo")
-    assert lz.b.radio(c.id) == pytest.approx(12, abs=0.3)
 
 
 # ------------------------------------------------------------ H71: la ranura total conserva el largo total

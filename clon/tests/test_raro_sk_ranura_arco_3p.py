@@ -21,7 +21,7 @@ CURSOR_ANCHO = (0.0, 12.0)
 
 
 CASOS = [
-    pytest.param("ancho", "", False, id="ancho_vacio"),
+    pytest.param("ancho", "", True, id="ancho_vacio"),
     pytest.param("ancho", "0", False, id="ancho_cero"),
     pytest.param("ancho", "-5", False, id="ancho_negativo"),
     pytest.param("ancho", "2000000", False, id="ancho_enorme"),

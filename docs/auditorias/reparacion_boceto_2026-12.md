@@ -73,7 +73,7 @@ lo que se intentó).
 | H65 | baja | Falta ver en Windows | El error no llegaba a la caja que lo causaba | `clon/tests/test_boceto_rep_l1.py::test_h65_un_valor_rechazado_pone_roja_su_caja` (y los otros `test_h65_*`) | a13c5701, fe5fd077 |
 | H66 | baja | Falta ver en Windows | El rojo iba a Vueltas y el error era de Paso | `clon/tests/test_boceto_rep_l1.py::test_h66_la_espiral_pinta_la_caja_equivocada_de_verdad` (y los otros `test_h66_*`) | a13c5701 |
 | H67 | baja | Reparado | El núcleo no miraba la segunda distancia | `clon/tests/test_boceto_rep_calculo.py::test_h67_el_chaflan_no_admite_la_segunda_distancia_sin_largo` (y los otros `test_h67_*`) | 721b80fd |
-| H68 | baja | Falta ver en Windows | Solo Elipse y Ranura de arco rechazaban la caja vacía | `clon/tests/test_boceto_rep_l1.py::test_h68_enter_con_la_caja_vacia_no_crea_con_el_valor_del_mouse` (y los otros `test_h68_*`) | cb8f9b84, 1f06ea04 |
+| H68 | baja | Bloqueado | Revertido por decisión de Gerardo (22/12): con la caja vacía, Enter usa la posición del mouse, como Fusion; Elipse y Ranura de arco siguen avisando hasta que Boceto las unifique | | cb8f9b84 (revertido) |
 | H69 | baja | Falta ver en Windows | Aceptar guardaba aunque nada hubiera cambiado | `clon/tests/test_boceto_rep_p6.py::test_h69_aceptar_sin_cambiar_nada_no_suma_un_paso_de_deshacer` (y los otros `test_h69_*`) | 34b2823d |
 | H70 | baja | Reparado | El texto decía «angosta» en vez de «corta» | `clon/tests/test_boceto_rep_calculo.py::test_h70_la_ranura_total_corta_lo_dice` (y los otros `test_h70_*`) | a50f76ed |
 | H71 | baja | Pendiente | | | |

@@ -189,7 +189,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
-- **Boceto, valores escritos:** un valor rechazado se marca en rojo, Enter con la caja vacía avisa y ya no crea con la medida del mouse, el ángulo escrito queda como cota, la ranura conserva su largo total y Esc corta los arrastres.
+- **Boceto, valores escritos:** un valor rechazado se marca en rojo, el ángulo escrito queda como cota, la ranura conserva su largo total y Esc corta los arrastres.
 - **Boceto, paleta y tarjetas:** se leen enteras con letra grande, dicen qué choca en un renglón, tienen ayuda «?», palabras simples y Aceptar a la derecha; «Qué choca» está en el menú de restricciones.
 - **Boceto, cálculo:** empalmar paralelas, limpiar splines, poner tangencias y partir arcos dejan de fallar o de agregar de más, y un archivo dañado avisa las curvas que quitó.
 - **Desfase:** la copia de un objeto movido queda junto al original, y una distancia casi cero se rechaza.

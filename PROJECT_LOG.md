@@ -1,8 +1,8 @@
 ## Registro
-- **2026-12-22 · TANDA-15.** Unidas REP-C6, P6, L1, registro y ORG-20; cerradas B-1913 y B-1916, B-1908 Parcial; altas B-1928 a B-1931 y P-582. H68: 14 pruebas solo cambian lo esperado de caja vacía. Falta Windows y novato.
+- **2026-12-22 · TANDA-15.** Unidas REP-C6, P6, L1, registro y ORG-20; cerradas B-1913 y B-1916, B-1908 Parcial; altas B-1928 a B-1931 y P-582. H68 revertido por decisión de Gerardo, 22/12. Falta Windows y novato.
 - **2026-12-22 · BOCETO-REP C6.** H98–H102, H118, H125, resto de H76 y desfase de objeto movido; H129/H130 ya no pasaban. Test: `test_boceto_rep_calculo.py`.
 - **2026-12-22 · BOCETO-REP P6.** Conflicto en 1 renglón, H60–H62, H64 (paleta y tarjetas), H69, H81, H82, H91, H94, H95, H127; H63 ya no pasaba. Test: `test_boceto_rep_p6.py`.
-- **2026-12-22 · BOCETO-REP L1.** 18 hallazgos (H65–H128); H68: caja vacía + Enter avisa en toda figura; H71 Parcial, H93 sin tocar. Falta tema claro, 150 % y novato. Test: `test_boceto_rep_l1.py`.
+- **2026-12-22 · BOCETO-REP L1.** 17 hallazgos (H65–H128); H68 revertido por decisión de Gerardo, 22/12; H71 Parcial, H93 sin tocar. Falta tema claro, 150 % y novato. Test: `test_boceto_rep_l1.py`.
 - **2026-12-22 · BOCETO-REP C4, C5.** B-1674, B-1680, B-1686, H37, H56, H67, H70, H73–H76, H78, H96; H72 pasa a Lienzo. Falta recompilar `_rs` en Windows. Test: `test_boceto_rep_calculo.py`.
 - **2026-12-22 · BOCETO-REP P4, P5.** H31, H52 (B-1661), H53, H54, Mover, rejilla en pulgadas y cota en conflicto; H55 Parcial (B-1906). Falta Windows y prueba del novato. Test: `test_boceto_rep_pantalla.py`.
 - **2026-12-22 · BOCETO-REP I3, I4.** H77–H131 de API e importar y H79, H101–H123; falta Windows (aviso de H79, piezas de H121) y prueba del novato del aviso. Test: `test_boceto_rep_api.py`, `test_boceto_rep_i4.py`.
