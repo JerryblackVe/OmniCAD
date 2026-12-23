@@ -35,7 +35,7 @@ from ..registro_uso.ganchos import error as registrar_error
 from . import formato, preajustes_ui, tarjeta_simple, temas
 from .campo_expresion import CampoExpresion
 from .campo_medida import en_pantalla
-from .formulario import (ANCHO_ETIQUETA, ANCHOS, NumeroDecimal, Seccion, armar_cabecera, describir_ref, recordar_en_experto,
+from .formulario import (ANCHO_ETIQUETA, ANCHOS, NumeroDecimal, NumeroEntero, Seccion, armar_cabecera, describir_ref, recordar_en_experto,
                          describir_seleccion, fila_mensaje, poner_mensaje, texto_filtros, un_renglon)
 from .iconos import icono
 from .tipos_cuerpo import icono_cuerpo
@@ -1532,7 +1532,7 @@ class PanelComando(QFrame):
             fila.setContentsMargins(0, 0, 0, 0)
             casilla = QCheckBox()
             casilla.setChecked(bool(self.valores.get("usar_opacidad", True)))
-            numero = QSpinBox(minimum=0, maximum=100)
+            numero = NumeroEntero(minimum=0, maximum=100)
             deslizador = QSlider(Qt.Horizontal, minimum=0, maximum=100)
             numero.setValue(int(val))
             deslizador.setValue(int(val))
@@ -1551,7 +1551,7 @@ class PanelComando(QFrame):
             escala = 10 ** campo.decimales
             numero = (NumeroDecimal(decimals=campo.decimales, minimum=campo.minimo, maximum=campo.maximo,
                                      suffix=f" {campo.sufijo}" if campo.sufijo else "") if campo.decimales
-                      else QSpinBox(minimum=campo.minimo, maximum=campo.maximo))
+                      else NumeroEntero(minimum=campo.minimo, maximum=campo.maximo))
             deslizador = QSlider(Qt.Horizontal, minimum=int(campo.minimo * escala), maximum=int(campo.maximo * escala))
             numero.setValue(val)
             deslizador.setValue(round(val * escala))
@@ -1572,7 +1572,7 @@ class PanelComando(QFrame):
             w.cambiado.connect(lambda a, b, c=campo: self._cambiar(c.clave, [a, b]))
             return w
         if isinstance(campo, Entero):
-            w = QSpinBox(minimum=campo.minimo, maximum=campo.maximo)
+            w = NumeroEntero(minimum=campo.minimo, maximum=campo.maximo)
             w.setValue(int(val))
             w.valueChanged.connect(lambda n, c=campo: self._cambiar(c.clave, n))
             if campo.validar is not None:
@@ -1882,6 +1882,11 @@ class PanelComando(QFrame):
                                 if not self.valores.get(k) and self._a_la_vista(self._por_clave[k])), None))
         self._refrescar_seleccion()
 
+    def revisar_enteros(self):
+        """B-2092: lo tecleado en un entero marca (o borra) su error y pide la previa."""
+        self._validar_expresiones(solo_reglas=True)
+        self._programar(tecleo=True)
+
     def _validar_expresiones(self, solo_reglas=False):
         """Marca en rojo las expresiones inválidas (con el motivo en su tooltip). Devuelve la primera, para llevar a ella.
         `solo_reglas`: al teclear (previa), solo los campos con regla del núcleo (`validar`): los opcionales
@@ -1892,6 +1897,18 @@ class PanelComando(QFrame):
             self.invalidos = set()
         for c in self.campos:
             numerico = isinstance(c, Expresion) or isinstance(c, Entero) and c.validar is not None
+            w = dict.get(self.widgets, c.clave)      # sin armar la fila de un campo oculto (B-545)
+            if w is not None and not isinstance(c, Expresion):      # B-2092: el campo, o los enteros que lleva dentro
+                enteros = [w] if isinstance(w, NumeroEntero) else w.findChildren(NumeroEntero)
+                if enteros:
+                    malo = next((m for e in enteros if (m := e.motivo())), None) if self._visible(c) else None
+                    w.setStyleSheet(f"background: {temas.color('campo_error')};" if malo else "")
+                    w.setToolTip(f"{c.etiqueta}: {malo}" if malo else "")
+                    if malo:
+                        primera = primera or c
+                        self.invalidos.add(c.clave)
+                        continue
+                    self.invalidos.discard(c.clave)
             if solo_reglas and (not numerico or (c.validar is None and getattr(c, "rango", None) is None)):
                 continue
             if solo_reglas:
@@ -2361,13 +2378,15 @@ class PanelComando(QFrame):
         self._previa_ok = False
         self._previa_aparte = False
         if self.comando.SIN_OP:
-            self._validar_expresiones(solo_reglas=True)     # re-enciende Aceptar si los valores sirven (UX-7)
+            invalido = self._validar_expresiones(solo_reglas=True)     # re-enciende Aceptar si los valores sirven (UX-7)
             # Sin `mostrar` propio nadie más dice qué falta (los que lo tienen, como Aspecto, lo dicen con ErrorComando); «Cerrar» no necesita datos
             propio = type(self.comando).mostrar is not Comando.mostrar or self.comando.TEXTO_ACEPTAR == "Cerrar"
             falta = None if propio else next(
                 (c for c in self.campos if isinstance(c, Seleccion) and not c.oculta and self._visible(c)
                  and _cuantos(self.valores.get(c.clave)) < c.minimo), None)
             try:
+                if invalido is not None:      # B-2092: el motivo no lo tapa el «sin mensaje» de abajo
+                    raise ErrorExpresion(self.widgets[invalido.clave].toolTip())
                 self.comando.mostrar(self.valores, self.ctx)
                 if falta is None:
                     self._mostrar("")

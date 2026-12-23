@@ -15,10 +15,56 @@ import math
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QValidator
-from PySide6.QtWidgets import QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel, QSizePolicy, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel, QSpinBox, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 
 from . import temas
 from .superposiciones import CabeceraMovible
+
+
+class NumeroEntero(QSpinBox):
+    """B-2092: queda lo que la persona teclea, aunque no valga (el QSpinBox de Qt descarta dígitos y vuelve al valor
+    anterior); el valor no cambia y la tarjeta dice por qué (`motivo`). Flechas, rueda y `setValue` siguen como siempre."""
+    _crudo = None      # lo tecleado que no es un entero dentro de los topes
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.lineEdit().textEdited.connect(self._tecleado)     # llega antes de que Qt mire el texto
+
+    def _entero(self, texto):
+        try:
+            n = int(texto)
+        except ValueError:
+            return None
+        return n if self.minimum() <= n <= self.maximum() else None
+
+    def validate(self, texto, pos):
+        return (QValidator.Intermediate if self._entero(texto) is None else QValidator.Acceptable), texto, pos
+
+    def valueFromText(self, texto):
+        n = self._entero(texto)
+        return self.value() if n is None else n
+
+    def textFromValue(self, valor):
+        return super().textFromValue(valor) if self._crudo is None else self._crudo
+
+    def setValue(self, valor):
+        self._crudo = None
+        super().setValue(valor)
+
+    def stepBy(self, pasos):
+        self._crudo = None
+        super().stepBy(pasos)
+
+    def motivo(self):
+        return None if self._crudo is None else f"un entero de {self.minimum()} a {self.maximum()}"
+
+    def _tecleado(self, texto):
+        self._crudo = None if self._entero(texto) is not None else texto
+        panel = self.parentWidget()
+        while panel is not None and not hasattr(panel, "revisar_enteros"):
+            panel = panel.parentWidget()
+        if panel is not None:
+            panel.revisar_enteros()
 
 
 class NumeroDecimal(QDoubleSpinBox):

@@ -8,7 +8,7 @@ import numpy as np
 from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-                               QSizePolicy, QSpinBox, QToolButton, QVBoxLayout, QWidget)
+                               QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
 from ... import sdk as _sdk
 from ...sdk import (_SUBTIPOS_SELECCION, CAMPOS_VISIBLES, VISTAS, Accion, AnilloAngulo, Angulo, AsaPropia, AsaRadial, CajaValor, Flecha, Triada,
@@ -30,7 +30,7 @@ from ..panel_plugins import contenido
 from ..vista_plugins import ControlesEnVista, capas_de_visor
 from ..comando import (_ComboSinRueda, Botones, Casilla, Comando, Deslizador, DosTopes, Entero, ErrorComando, Expresion, Info, ListaSeleccion,
                        Opciones, Personalizado, Seleccion, Texto, buscar_misma, hit_desde_ref, hits, hits_cuerpos)
-from ..formulario import describir_ref, texto_filtros, un_renglon
+from ..formulario import NumeroEntero, describir_ref, texto_filtros, un_renglon
 from ..iconos import DIBUJOS, icono as icono_ui
 
 _UNIDADES = {"longitud": LONGITUD, "angulo": ANGULO, "escalar": ESCALAR}
@@ -948,7 +948,7 @@ def _repetible(panel, clave, extras):
     def editor(i, c):
         sub, _etiqueta, tipo, ex = c[0], c[1], c[2], partes_campo(c)[3]
         if tipo == "entero":
-            e = QSpinBox()
+            e = NumeroEntero()
             e.setRange(ex.get("minimo", 0), ex.get("maximo", 100000))
             e.setValue(filas[i][sub])
             e.valueChanged.connect(lambda v: (filas[i].__setitem__(sub, v), guardar()))
