@@ -912,7 +912,10 @@ class _Analisis(Comando):
         clave = repr((p, propiedades))
         if (self._hecho is None or self._hecho[0] != clave) and (self._hilo is None or not self._hilo.is_alive()):
             def calcular():
-                sys.setswitchinterval(0.0002)       # la ventana vuelve a Python muchas veces y con 5 ms por vez se traba 0,4 s
+                # La ventana vuelve a Python muchas veces y con 5 ms por vez se traba 0,4 s. En Windows no: CPython pasa la
+                # espera a milisegundos enteros (`condvar.h`), menos de 1 ms es 0 y quien espera gira sin dormir.
+                if sys.platform != "win32":
+                    sys.setswitchinterval(0.0002)
                 try:
                     self._hecho = clave, analisis_vista.calcular(self.TIPO_ANALISIS, p, ctx.estado, propiedades), None
                 except Exception as e:  # noqa: BLE001 — se muestra en el panel, no tumba el hilo
