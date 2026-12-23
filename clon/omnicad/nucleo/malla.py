@@ -2242,8 +2242,7 @@ def vaciar(m, espesor):
     ejes = np.vstack([np.eye(3), np.linalg.eigh(np.cov(puntos.T))[1].T])
     ancho = float(np.ptp(puntos @ ejes.T, axis=0).min())
     if 2 * espesor >= ancho * (1 - 1e-9):
-        raise geo.ErrorGeometria(f"Vaciar: con {espesor:g} mm no queda hueco; usá menos de {ancho / 2:.4g} mm "
-                                 "(la mitad del lado más angosto).")
+        raise geo.ErrorGeometria(f"Sin hueco: usá menos de {ancho / 2:.4g} mm.")
     nf = m.normales_caras(False)
     nu = nf / np.maximum(np.linalg.norm(nf, axis=1), 1e-300)[:, None]
     # Pesos = ángulo de cada cara en el vértice (no depende de cómo esté teselada cada cara).
