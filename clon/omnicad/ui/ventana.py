@@ -3789,7 +3789,7 @@ class VentanaPrincipal(QMainWindow):
 
         barra, app = self.timeline.barra_espera, QApplication.instance()
         barra.setRange(0, 0)
-        hilo, reloj, cancelada = threading.Thread(target=trabajo, daemon=True), QTimer(self, interval=20), []
+        hilo, reloj, cancelada = basura.hilo(trabajo), QTimer(self, interval=20), []
 
         def mirar():
             if self._espera.cancelado and not cancelada:
@@ -4407,7 +4407,7 @@ class VentanaPrincipal(QMainWindow):
                 except aislado.Cancelado:
                     pass
 
-            hilo_previa = threading.Thread(target=armar_previa, daemon=True)
+            hilo_previa = basura.hilo(armar_previa)
             hilo_previa.start()
             try:
                 doc = proyecto.abrir(origen, aparte=True, trabajador=_previa_aparte())
@@ -4467,7 +4467,7 @@ class VentanaPrincipal(QMainWindow):
         espera.setWindowTitle(NOMBRE_APP)
         espera.setWindowModality(Qt.WindowModal)
         espera.setMinimumDuration(0)
-        hilo, reloj = threading.Thread(target=trabajo, daemon=True), QTimer(espera, interval=50)
+        hilo, reloj = basura.hilo(trabajo), QTimer(espera, interval=50)
 
         def mirar():
             if vista:
@@ -4579,7 +4579,7 @@ class VentanaPrincipal(QMainWindow):
         espera.setWindowTitle(NOMBRE_APP)
         espera.setWindowModality(Qt.WindowModal)
         espera.setMinimumDuration(300)
-        hilo = threading.Thread(target=trabajo, daemon=True)
+        hilo = basura.hilo(trabajo)
         hilo.start()
         while hilo.is_alive():           # el hilo de Python no tiene bucle de Qt: se espera atendiendo la interfaz
             if resultado.get("texto") not in (None, texto):
@@ -4650,7 +4650,7 @@ class VentanaPrincipal(QMainWindow):
                 continue
             p.por_autoguardar = False
             try:
-                proyecto.autoguardar_en_hilo(doc, lambda destino, error: self._autoguardado_listo.emit(destino, error),
+                proyecto.autoguardar_en_hilo(doc, self._autoguardado_listo.emit,     # B-1592: el hilo no guarda `self`
                                              self.visor.captura_png() if doc is self.doc else None)
             except (OSError, RuntimeError) as e:      # al leer la receta o crear la carpeta, antes del hilo
                 self._al_autoguardar(None, e)

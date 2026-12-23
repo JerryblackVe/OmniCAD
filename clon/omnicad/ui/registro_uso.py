@@ -17,6 +17,7 @@ from .. import VERSION
 from .. import registro_uso as registro
 from ..registro_uso.sistema import ram_total
 from ..registro_uso.ganchos import error, pila_de
+from . import basura
 from .iconos import icono
 
 
@@ -151,8 +152,8 @@ class RegistroVentana(QObject):
         self._parar_vigia = threading.Event()          # uno por encendido: el hilo de antes termina con el suyo
         self._pila_vigia = None
         # El hilo de Qt, no el que llamó: `set_usage_logging` puede llegar desde el puente en otro hilo.
-        self._hilo_vigia = threading.Thread(target=self._vigia, args=(self._parar_vigia, self._hilo_qt()),
-                                            name="registro_uso_vigia", daemon=True)
+        self._hilo_vigia = basura.hilo(self._vigia, args=(self._parar_vigia, self._hilo_qt()),
+                                       name="registro_uso_vigia")
         self._hilo_vigia.start()
         self.reloj.start()
 

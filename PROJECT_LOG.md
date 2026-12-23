@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-22 · VEL-5 (B-1592).** `Thread` suelta su función en su propio hilo: los que capturan ventana, documento o panel se arman con `ui/basura.hilo` y los suelta el reloj de Qt; el autoguardado recibe la señal. `test_b1591_hilos_sin_widget.py`.
 - **2026-12-22 · TANDA-15.** Unidas REP-C6, P6, L1, registro y ORG-20; cerradas B-1913 y B-1916, B-1908 Parcial; altas B-1928 a B-1931 y P-582. H68 revertido por decisión de Gerardo, 22/12. Falta Windows y novato.
 - **2026-12-22 · BOCETO-REP C6.** H98–H102, H118, H125, resto de H76 y desfase de objeto movido; H129/H130 ya no pasaban. Test: `test_boceto_rep_calculo.py`.
 - **2026-12-22 · BOCETO-REP P6.** Conflicto en 1 renglón, H60–H62, H64 (paleta y tarjetas), H69, H81, H82, H91, H94, H95, H127; H63 ya no pasaba. Test: `test_boceto_rep_p6.py`.
@@ -3073,6 +3074,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-22] En `ui/`, un hilo que capture la ventana, el documento o un panel se arma con `basura.hilo`, no con `threading.Thread`; incluye callbacks entregados a hilos de otros módulos. · Evidencia: `tests/test_b1591_hilos_sin_widget.py`.
 - [2026-12-22] El teselador de OpenCascade desempata diagonales y orden según el ruido de las coordenadas: nada aleatorio puede depender del índice de un triángulo sin fijarlo antes. · Evidencia: `test_celosias.py::test_b1803_*`.
 - [2026-12-22] Antes de acelerar un rechazo del kernel, comprobar que la operación sea de verdad imposible: el «se cruza sola» a 1 mm salía en una lámina cuyo desfase existe (radio mínimo 8,4 mm). · Evidencia: `clon/tests/test_b1780_desfase_banda.py`.
 - [2026-12-23] Probar lo tecleado en la caja del asa saliendo SIN Enter y empezando desde la vista: un dígito puede ser un atajo global. · Evidencia: `test_b475_caja_no_pierde_lo_tecleado.py`.
