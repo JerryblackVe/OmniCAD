@@ -8,10 +8,12 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 | Sesión | Ítem | Qué |
 |---|---|---|
 | Chat maestro | TANDA-18 | Integrar la tanda 18 |
+| Boceto Pantalla | B-1664 | En curso |
+| Chat maestro | B-411 | Midiendo en Windows |
 
 ## Esperan integrar
 
-Tanda 18 (`item/TANDA-18`): SOLIDO-18 a 20, VENT-8 a 15 y B-1530. Falta ver en Windows: números sin unidad en un documento en pulgadas, abrir `ABANICO REDONDO.f3d` (B-1043), el Navegador en tema claro (B-948), la barra de escala, Preferencias (buscador y Atajos), el Aspecto en gris y la solevación con agujeros y línea central. Sigue pendiente de la 17 y anteriores: mallas del Brazo (`scripts/medir_mallas.py`), STEP grande, vaciado ondulado, tema, casillas del menú ⋮, ocurrencias del .f3d de Prusa, Capturar imagen con «~», Boceto (ranura total, menú radial, patrones), Guardar como malla, Vaciado (cadena tangente) y la prueba del novato de las tarjetas de P6 y L1.
+Tanda 18 (`item/TANDA-18`): SOLIDO-18 a 20, VENT-8 a 15, B-1530 y B-1745. Falta ver en Windows: números sin unidad en un documento en pulgadas, abrir `ABANICO REDONDO.f3d` (B-1043), el Navegador en tema claro (B-948), la barra de escala, Preferencias (buscador y Atajos), el Aspecto en gris y la solevación con agujeros y línea central. Sigue pendiente de la 17 y anteriores: mallas del Brazo (`scripts/medir_mallas.py`), STEP grande, vaciado ondulado, tema, casillas del menú ⋮, ocurrencias del .f3d de Prusa, Capturar imagen con «~», Boceto (ranura total, menú radial, patrones), Guardar como malla, Vaciado (cadena tangente) y la prueba del novato de las tarjetas de P6 y L1.
 
 ## Sigue (en orden, por sesión)
 
@@ -20,7 +22,7 @@ Tanda 18 (`item/TANDA-18`): SOLIDO-18 a 20, VENT-8 a 15 y B-1530. Falta ver en W
 | Sólido | SOLIDO-21 (B-1964 a B-1967: `_solevar_con_rieles` en `nucleo/superficies.py`) → SOLIDO-22 (B-1956) → B-1451 → B-647 → B-678 |
 | Velocidad | VEL-16 (B-515) → VEL-17 (B-1610) → VEL-18 (B-802) → VEL-19 (B-594) → B-1560 |
 | Boceto Cálculo | bajos de Cálculo y API |
-| Boceto Pantalla | B-1745 → B-411 → B-1662 → B-1663 → B-1664 → bajos de Pantalla |
+| Boceto Pantalla | B-1662 → B-1663 → B-1664 → bajos de Pantalla |
 | Ventana y archivos | B-1183 (dibujar relieve y corte) |
 | Superficie (espera lugar) | B-1810 |
 

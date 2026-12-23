@@ -193,6 +193,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Bocetos:** terminar un boceto en el que renombraste una cota o cambiaste un texto ya no traba la ventana en proyectos pesados.
 - **Volumen:** las solevaciones de muchos tramos o con condición de borde informan el volumen real.
 - **Solevación, agujeros y línea central:** los agujeros de los perfiles se hacen siempre, también con raíl, línea central o punta, y si un perfil tiene distinta cantidad lo avisa (antes salía macizo o la app se cerraba). Una línea central más larga que los perfiles ya no alarga la pieza, y si no llega hasta ellos lo avisa.
 - **Documentos en pulgadas:** en las tarjetas, un número sin unidad ya vale en pulgadas, como en el boceto; y la barra de escala de la vista 3D muestra pulgadas o cm si el diseño está en esas unidades.
