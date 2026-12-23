@@ -721,7 +721,7 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
         else:
             if avisos is None:      # una receta vieja la usa entera
                 espina = recortada
-        forma = _por_linea_central(espina, exteriores, solido)
+        forma = _por_linea_central(espina, exteriores, solido, avisos is not None)
     else:
         forma = (sfc._solevar_coaxial(exteriores, condicion_inicio, condicion_fin, condiciones_medias, solido)
                  if condicion_exacta and not (cerrada or reglada) and not any(s[2] for s in secs if s[0] == "alambre")
@@ -753,7 +753,7 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
         if carriles:        # los rieles tocan el exterior: el agujero acompaña su corrimiento
             hueco = sfc._solevar_con_rieles(cadena, [], cerrada=bool(cerrada), solido=True, arrastre=derivas[0])
         elif linea_central is not None:
-            hueco = _por_linea_central(espina, cadena, True)
+            hueco = _por_linea_central(espina, cadena, True, avisos is not None)
         elif periodica:
             hueco = sfc._solevar_con_rieles(cadena, [], cerrada=True, solido=True)
         else:
@@ -786,10 +786,8 @@ def _fundir_tangentes(perfiles):
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeWire
     from OCP.BRepFill import BRepFill_CompatibleWires
     from OCP.collections import Sequence_TopoDS_Shape
-    from OCP.Geom import Geom_TrimmedCurve
     from OCP.GeomAbs import GeomAbs_C1
-    from OCP.GeomConvert import GeomConvert, GeomConvert_ApproxCurve, GeomConvert_CompCurveToBSplineCurve
-    from OCP.TopAbs import TopAbs_REVERSED
+    from OCP.GeomConvert import GeomConvert_ApproxCurve, GeomConvert_CompCurveToBSplineCurve
 
     from .solidos_crear import _longitud
     from .superficies import _tangente_de
@@ -819,10 +817,7 @@ def _fundir_tangentes(perfiles):
     def unida(lista):
         junta = None
         for e in lista:
-            desde, hasta = BRep_Tool.Range_s(e)
-            curva = GeomConvert.CurveToBSplineCurve_s(Geom_TrimmedCurve(BRep_Tool.Curve_s(e, 0.0, 1.0), desde, hasta))
-            if e.Orientation() == TopAbs_REVERSED:
-                curva.Reverse()
+            curva = _bspline_de_arista(e)
             if junta is None:
                 junta = GeomConvert_CompCurveToBSplineCurve(curva)
             elif not junta.Add(curva, 1e-4, True):
@@ -845,35 +840,55 @@ def _fundir_tangentes(perfiles):
     return [(t, next(siguiente) if t == "alambre" else f) for t, f in perfiles]
 
 
+def _bspline_de_arista(e):
+    """La arista como B-spline, recortada a su tramo y en el sentido en que se recorre."""
+    from OCP.Geom import Geom_TrimmedCurve
+    from OCP.GeomConvert import GeomConvert
+    from OCP.TopAbs import TopAbs_REVERSED
+    desde, hasta = BRep_Tool.Range_s(e)
+    curva = GeomConvert.CurveToBSplineCurve_s(Geom_TrimmedCurve(BRep_Tool.Curve_s(e, 0.0, 1.0), desde, hasta))
+    if e.Orientation() == TopAbs_REVERSED:
+        curva.Reverse()
+    return curva
+
+
+def _lugar_en_la_linea(puntos, tipo, f):
+    """Índice (con decimales) de `puntos` de la línea central donde va el perfil: donde su plano la cruza, y si es un punto
+    o no tiene plano, su proyección. None si la línea no llega."""
+    from .desfase_aristas import plano_de_aristas
+    centro = _xyz(BRep_Tool.Pnt_s(f)) if tipo == "vertice" else _centro_alambre(f)
+    try:
+        plano = None if tipo == "vertice" else plano_de_aristas(geo._aristas_unicas(f))
+    except geo.ErrorGeometria:
+        plano = None                               # perfil alabeado o recto
+    if plano is None:
+        i = int(np.argmin(np.linalg.norm(puntos - centro, axis=1)))
+        corta = i in (0, len(puntos) - 1) and float((centro - puntos[i]) @ _unit(
+            puntos[i] - puntos[1 if i == 0 else -2], "tangente de la línea central")) > 0.01
+        return None if corta else i
+    pasos = np.arange(len(puntos))
+    d = (puntos - plano.origen) @ plano.normal
+    cruces = list(pasos[np.abs(d) <= 0.01])
+    cruces += [i + d[i] / (d[i] - d[i + 1]) for i in np.nonzero(d[:-1] * d[1:] < 0)[0]]
+    if not cruces:
+        return None
+    lugares = np.column_stack([np.interp(cruces, pasos, puntos[:, c]) for c in range(3)])
+    return cruces[int(np.argmin(np.linalg.norm(lugares - centro, axis=1)))]
+
+
 def _linea_hasta_los_perfiles(espina, perfiles):
     """B-1954: la línea central guía, no alarga: se usa el tramo entre los perfiles, como Fusion. Cada perfil la cruza con
     su plano; un punto, o un perfil sin plano, se proyecta sobre ella."""
-    from .desfase_aristas import plano_de_aristas
     from .superficies import _muestras
     if _es_cerrado(espina):
         return espina
     puntos = _muestras(espina, 1441)
-    pasos = np.arange(len(puntos))
     hallados = []
     for tipo, f in perfiles:
-        centro = _xyz(BRep_Tool.Pnt_s(f)) if tipo == "vertice" else _centro_alambre(f)
-        try:
-            plano = None if tipo == "vertice" else plano_de_aristas(geo._aristas_unicas(f))
-        except geo.ErrorGeometria:
-            plano = None                               # perfil alabeado o recto
-        if plano is None:
-            i = int(np.argmin(np.linalg.norm(puntos - centro, axis=1)))
-            corta = i in (0, len(puntos) - 1) and float((centro - puntos[i]) @ _unit(
-                puntos[i] - puntos[1 if i == 0 else -2], "tangente de la línea central")) > 0.01
-            cruces = [] if corta else [i]
-        else:
-            d = (puntos - plano.origen) @ plano.normal
-            cruces = list(pasos[np.abs(d) <= 0.01])
-            cruces += [i + d[i] / (d[i] - d[i + 1]) for i in np.nonzero(d[:-1] * d[1:] < 0)[0]]
-        if not cruces:
+        lugar = _lugar_en_la_linea(puntos, tipo, f)
+        if lugar is None:
             raise geo.ErrorGeometria("La línea central no llega a los perfiles.")
-        lugares = np.column_stack([np.interp(cruces, pasos, puntos[:, c]) for c in range(3)])
-        hallados.append(cruces[int(np.argmin(np.linalg.norm(lugares - centro, axis=1)))] / (len(puntos) - 1))
+        hallados.append(lugar / (len(puntos) - 1))
     desde, hasta = min(hallados), max(hallados)
     if hasta - desde <= 1e-6:                          # codo corto: el plano solo lo cruza en la otra rama
         raise geo.ErrorGeometria("La línea central no llega a los perfiles.")
@@ -907,7 +922,130 @@ def _quiebra(forma, grados=5.0):
     return False
 
 
-def _por_linea_central(espina, perfiles, solido):
+def _secciones_giradas(espina, perfiles, por_tramo=16):
+    """B-1960: cuando las tangentes de la línea central en dos perfiles seguidos difieren más de 90°, el barrido del
+    kernel da vuelta uno (compara los perfiles entre sí y no contra la línea) y la pared se cruza. Devuelve secciones a lo
+    largo de la línea, cada una el promedio de los dos perfiles llevados hasta ahí con el marco de la línea (como el
+    barrido), para solevarlas; None si el kernel no invierte nada."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeWire
+    from OCP.BRepFill import BRepFill_CompatibleWires
+    from OCP.collections import Sequence_TopoDS_Shape
+    from OCP.Geom import Geom_BSplineCurve
+    from OCP.GeomFill import GeomFill_Profiler
+    from OCP.OCP.collections import Array1_double, Array1_gp_Pnt, Array1_int
+    from OCP.TopoDS import TopoDS
+
+    from .superficies import _muestras
+    if len(perfiles) < 2 or not all(t == "alambre" and _es_cerrado(f) for t, f in perfiles):
+        return None
+    puntos = _muestras(TopoDS.Wire(espina), 361)     # alcanza para el giro; 1441 sumaba 0,1 s a toda línea central
+    lugares = [_lugar_en_la_linea(puntos, t, f) for t, f in perfiles]
+    if any(v is None for v in lugares):
+        return None
+    lugares = [int(round(float(v))) for v in lugares]
+    pasos = np.diff(lugares)
+    if not (np.all(pasos > 0) or np.all(pasos < 0)):
+        return None
+    tangentes = np.gradient(puntos, axis=0, edge_order=2)
+    tangentes /= np.linalg.norm(tangentes, axis=1, keepdims=True)
+    marcos = [np.eye(3)]        # giro mínimo desde el arranque (doble reflexión)
+    for i in range(len(puntos) - 1):
+        cuerda = puntos[i + 1] - puntos[i]
+        uno = np.eye(3) - 2.0 * np.outer(cuerda, cuerda) / (cuerda @ cuerda)
+        resto = tangentes[i + 1] - uno @ tangentes[i]
+        marcos.append((np.eye(3) - 2.0 * np.outer(resto, resto) / (resto @ resto)) @ uno @ marcos[i])
+
+    def giro(f, lugar):     # vector de área del contorno (su sentido), en el marco del arranque
+        p = _muestras(TopoDS.Wire(f), 200)
+        p = p - p.mean(axis=0)
+        return np.cross(p, np.roll(p, -1, axis=0)).sum(axis=0) @ marcos[lugar]
+
+    sentidos = [giro(f, k) for (_t, f), k in zip(perfiles, lugares, strict=True)]
+    if not any(a @ b < 0 < (a @ tangentes[0]) * (b @ tangentes[0]) for a, b in zip(sentidos, sentidos[1:], strict=False)):
+        return None
+
+    secuencia = Sequence_TopoDS_Shape()
+    for _t, f in perfiles:
+        secuencia.Append(f)
+    alineados = BRepFill_CompatibleWires(secuencia)     # la misma cantidad de aristas y arranques enfrentados
+    alineados.Perform()
+    if not alineados.IsDone():
+        return None
+    contornos = [[_bspline_de_arista(e) for e in _aristas_de(alineados.Shape().Value(i + 1))]
+                 for i in range(len(perfiles))]
+    n = len(contornos[0])
+    if any(len(c) != n for c in contornos):
+        return None
+
+    def inicio(curva, lugar):
+        return (_xyz(curva.StartPoint()) - puntos[lugar]) @ marcos[lugar]
+
+    primero = None
+    for i, contorno in enumerate(contornos):
+        sentido = giro(alineados.Shape().Value(i + 1), lugares[i]) @ tangentes[0]
+        if primero is None:
+            primero = sentido
+            continue
+        if sentido * primero < 0:       # el kernel lo había dado vuelta
+            for curva in contorno:
+                curva.Reverse()
+            contorno.reverse()
+        antes = [inicio(c, lugares[i - 1]) for c in contornos[i - 1]]
+        aqui = [inicio(c, lugares[i]) for c in contorno]
+        k = min(range(n), key=lambda k: sum(np.linalg.norm(antes[j] - aqui[(j + k) % n]) for j in range(n)))
+        contornos[i] = contorno[k:] + contorno[:k]
+
+    aristas = []        # por arista: (grado, nudos, multiplicidades, [(polos locales, pesos) de cada perfil])
+    for j in range(n):
+        juntas = GeomFill_Profiler()
+        for contorno in contornos:
+            contorno[j].SetNotPeriodic()
+            juntas.AddCurve(contorno[j])
+        juntas.Perform(1e-9)
+        polos, pesos = Array1_gp_Pnt(1, juntas.NbPoles()), Array1_double(1, juntas.NbPoles())
+        nudos, veces = Array1_double(1, juntas.NbKnots()), Array1_int(1, juntas.NbKnots())
+        juntas.KnotsAndMults(nudos, veces)
+        datos = []
+        for i, lugar in enumerate(lugares):
+            juntas.Poles(i + 1, polos)
+            juntas.Weights(i + 1, pesos)
+            local = (np.array([_xyz(polos.Value(m + 1)) for m in range(polos.Length())]) - puntos[lugar]) @ marcos[lugar]
+            datos.append((local, np.array([pesos.Value(m + 1) for m in range(pesos.Length())])))
+        aristas.append((juntas.Degree(), nudos, veces, datos))
+
+    def seccion(tramo, parte, lugar):
+        alambre = BRepBuilderAPI_MakeWire()
+        for grado, nudos, veces, datos in aristas:
+            (p0, w0), (p1, w1) = datos[tramo], datos[tramo + 1]
+            w = (1.0 - parte) * w0 + parte * w1
+            p = (1.0 - parte) * p0 + parte * p1     # los polos tal cual: las puntas de dos aristas vecinas siguen juntas
+            p = p @ marcos[lugar].T + puntos[lugar]
+            polos, pesos = Array1_gp_Pnt(1, len(p)), Array1_double(1, len(p))
+            for m, punto in enumerate(p):
+                polos.SetValue(m + 1, _pnt(punto))
+                pesos.SetValue(m + 1, float(w[m]))
+            alambre.Add(BRepBuilderAPI_MakeEdge(Geom_BSplineCurve(polos, pesos, nudos, veces, grado)).Edge())
+        # ThruSections sin revisar compatibilidad se cae (segfault) con un contorno abierto o con otra cantidad de aristas
+        if not (alambre.IsDone() and len(_aristas_de(alambre.Wire())) == n and _es_cerrado(alambre.Wire())):
+            raise geo.ErrorGeometria("⚠ No se pudo solevar con esa línea central.")
+        return ("alambre", alambre.Wire())
+
+    salida = []
+    for tramo, (a, b) in enumerate(zip(lugares, lugares[1:], strict=False)):
+        cortes = np.unique(np.linspace(a, b, por_tramo + 1).round().astype(int))[::1 if b > a else -1]
+        salida += [seccion(tramo, (k - a) / (b - a), k) for k in cortes[:-1]]
+    return salida + [seccion(len(lugares) - 2, 1.0, lugares[-1])]
+
+
+def _por_linea_central(espina, perfiles, solido, vieja=False):
+    # shortcut: entre perfiles intermedios la mezcla es recta (quiebre suave); una receta vieja queda como estaba
+    if not vieja:
+        try:
+            giradas = _secciones_giradas(espina, perfiles)
+            if giradas is not None:
+                return _loft_directo(giradas, solido, False, False, False)
+        except Exception:  # noqa: BLE001 — si algo falla sigue el barrido del kernel, como antes
+            pass
     ps = BRepOffsetAPI_MakePipeShell(espina)
     ps.SetMode(False)
     for _t, f in perfiles:
