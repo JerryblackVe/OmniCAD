@@ -2444,3 +2444,118 @@ def test_b2004_al_tomar_otra_herramienta_se_cierra_la_tarjeta_y_el_modo(ventana,
     assert not tarjeta.isVisible() and not lz.objetos.modo_perfiles
     lz.set_herramienta("seleccionar")
     assert _arrastra_la_esquina(lz)
+
+
+# ------------------------------------------------------------ B-2027: el clic derecho no tira lo armado en una tarjeta
+def _derecho(lz, x=30, y=30):
+    """Clic derecho de verdad (apretar y soltar, sin arrastrar) sobre el dibujo."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+    QTest.mouseClick(lz, Qt.RightButton, Qt.NoModifier, _px(lz, x, y))
+    QApplication.processEvents()
+
+
+def _menu_abierto(v):
+    menu = getattr(v, "_menu_radial", None)
+    try:
+        return menu if menu is not None and menu.isVisible() else None
+    except RuntimeError:                                    # se borra al cerrarse
+        return None
+
+
+def _aceptar_en_el_menu(v):
+    """Clic izquierdo sobre «Aceptar», a la derecha del menú radial."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+    menu = _menu_abierto(v)
+    assert menu is not None and menu.items[2].texto == "Aceptar"
+    QTest.mouseClick(menu, Qt.LeftButton, Qt.NoModifier, menu._rect(2, menu.items[2]).center().toPoint())
+    QApplication.processEvents()
+
+
+def _circulo_y_linea(b):
+    b.agregar_circulo((0, 10), 3)
+    b.agregar_linea((0, 0), (20, 0))
+
+
+def _armar(v, herramienta):
+    """La herramienta con su tarjeta y algo armado, todo con clics."""
+    lz = _boceto(v, herramienta, _circulo_y_linea)
+    lz._camara()                                            # antes de pedir píxeles: la vista ya quedó de frente
+    if herramienta.startswith("spline"):
+        for p in ((-20, -10), (-10, -20), (0, -10)):
+            _clic(lz, *p)
+        return lz
+    if herramienta == "desfase":
+        _clic(lz, 10, 0)
+        assert lz.entrada is not None
+        return lz
+    circulo = next(i for i, curva in lz.b.curvas.items() if curva.tipo == "circulo")
+    _clic(lz, 3, 10)                                        # el círculo
+    assert lz.seleccion == [circulo]
+    if herramienta == "patron_rectangular":
+        lz.patron.elegir_campo("dir1")
+        _clic(lz, 10, 0)
+    elif herramienta == "patron_circular":
+        lz.patron.elegir_campo("centro")
+        _clic(lz, 20, 0)
+        assert lz.patron.estado()["valido"]
+    elif herramienta == "simetria":
+        lz.elegir_campo_simetria("eje")
+        _clic(lz, 10, 0)
+    elif herramienta == "mover":
+        lz.transformar.textos["dy"] = "15"
+    elif herramienta == "escala":
+        lz.transformar.elegir_campo("base")
+        _clic(lz, 0, 0)
+        assert lz.transformar.estado()["valido"]
+    return lz
+
+
+@pytest.mark.parametrize("herramienta", ("patron_rectangular", "patron_circular", "simetria", "mover", "escala",
+                                         "desfase", "spline_ajuste", "spline_control"))
+def test_b2027_clic_derecho_con_algo_armado_abre_el_menu_y_aceptar_lo_acepta(ventana, herramienta):
+    lz = _armar(ventana, herramienta)
+    antes, seleccion = lz.b.a_dict(), list(lz.seleccion)
+    for _ in range(3):
+        _derecho(lz)
+        assert _menu_abierto(ventana) is not None and lz.herramienta == herramienta
+        assert lz.b.a_dict() == antes and lz.seleccion == seleccion
+        _menu_abierto(ventana).close()                      # clic afuera o Esc: lo armado sigue
+    _derecho(lz)
+    _aceptar_en_el_menu(ventana)
+    assert lz.herramienta == "seleccionar" and lz.b.a_dict() != antes and lz.resultado.ok
+
+
+def test_b2027_clic_derecho_no_suelta_lo_elegido_en_proyectar(ventana):
+    ventana.vis["origen"] = True
+    ventana._refrescar_visibilidad()
+    lz = _boceto(ventana, "proyectar")
+    lz._camara()
+    _clic(lz, 30, 0)                                        # el eje X del origen
+    assert len(lz._elegidos_proy) == 1
+    _derecho(lz)
+    assert _menu_abierto(ventana) is not None and lz.herramienta == "proyectar" and len(lz._elegidos_proy) == 1
+    _menu_abierto(ventana).close()
+
+
+@pytest.mark.parametrize("herramienta", ("patron_rectangular", "patron_circular", "simetria", "mover", "escala",
+                                         "desfase", "proyectar", "spline_ajuste"))
+def test_b2027_sin_nada_armado_el_clic_derecho_sale_como_siempre(ventana, herramienta):
+    lz = _boceto(ventana, herramienta, _circulo_y_linea)
+    _derecho(lz)
+    assert lz.herramienta == "seleccionar" and _menu_abierto(ventana) is None
+
+
+def test_b2027_clic_derecho_con_texto_a_medias_lo_deja_puesto(ventana):
+    from PySide6.QtTest import QTest
+    lz = _boceto(ventana, "texto")
+    lz._camara()
+    _clic(lz, -20, -10)                                     # las dos esquinas de la caja del texto
+    _clic(lz, 20, 10)
+    assert lz.entrada is not None
+    QTest.keyClicks(lz.entrada.campos[0], "Hola")
+    _derecho(lz)
+    assert [c.tipo for c in lz.b.curvas.values()].count("texto") == 1

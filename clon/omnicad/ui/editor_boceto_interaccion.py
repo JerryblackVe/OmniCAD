@@ -805,7 +805,10 @@ class LienzoInteraccionMixin:
         if self._derecho is not None and e.button() == Qt.RightButton:
             self._t_derecho.stop()
             self._derecho = None
-            self.cancelar()
+            if self.visor is not None and self._hay_armado():   # B-2027: menú radial (Aceptar / Cancelar), sin perder nada
+                self.visor.menu_contextual.emit(None, e.globalPosition().toPoint())
+            else:
+                self.cancelar()
             return
         if self._reenvio is not None:
             boton, inicio = self._reenvio

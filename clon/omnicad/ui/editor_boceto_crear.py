@@ -139,6 +139,21 @@ class LienzoCrearMixin:
         return bool(self.clics or self.picks or self.entrada is not None or self._tangente is not None
                     or self.fase not in (None, "seleccion"))
 
+    def _hay_armado(self):
+        """Lo armado que salir de la herramienta tiraría (B-2027): con eso, el clic derecho no cancela."""
+        h = self.herramienta
+        if h in PATRON:
+            return bool(self.patron._ids()) or self.patron.editando is not None
+        if h in SELECCION:                          # Simetría, Escala y Mover/copiar
+            return bool(self._seleccion_util()) or h == "simetria" and self._eje_simetria is not None
+        if self._hay_tarjeta_proyeccion():
+            return bool(self._elegidos_proy)
+        if h == "desfase":
+            return bool(self.picks) or self.entrada is not None
+        if h in SPLINES:
+            return len(self.clics) >= 2
+        return boceto_plugins.confirmable(self) and bool(self.clics)
+
     def aceptar_herramienta(self):
         """«Aceptar» del menú radial: con una tarjeta abierta acepta lo armado, como su botón; con una figura a medias la
         termina como Enter y sale (H93). Si falta algo, avisa y sigue ahí sin borrar nada."""
