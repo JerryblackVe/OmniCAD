@@ -1,0 +1,34 @@
+# Acomodar para imprimir (Organizador 3D)
+
+Plugin de OmniCAD. Acomoda tus piezas en la placa de tu impresora 3D, usa más placas si no entran y puede
+guardar un archivo 3MF para OrcaSlicer con las placas ya armadas.
+
+## Cómo se usa
+
+1. UTILIDADES › COMPLEMENTOS › **Acomodar para imprimir**.
+2. Elegí **Mi impresora** (o «Otra» y escribí las medidas en «Más opciones»).
+3. Mirá **Resultado**: cuántas piezas y cuántas placas salen. La vista dibuja cada placa en línea cortada.
+4. **Aceptar**. Un solo Ctrl+Z lo deshace todo.
+
+- **Acomodar mis piezas**: todas, o solo las que toques en «Solo estas piezas». «Copias de cada una» repite; «Piezas
+  que van más veces» repite solo las que toques.
+- **Llenar la placa con una pieza**: tocá la pieza en el dibujo y entran todas las copias que caben.
+- **Guardar para imprimir**: opcional. Escribe un .3mf con una placa por hoja, listo para OrcaSlicer.
+- **Girar para que entren**, **Entre piezas** y **Desde el borde** (en «Más opciones») ajustan el espacio.
+
+Corre una segunda vez sin duplicar: el plugin anota en el archivo qué copias hizo y las rehace. Una pieza que copiaste
+o renombraste vos, aunque se llame «X · copia 2», no se toca.
+
+## Límites
+
+- Hasta 150 piezas por vez. Placas de 10 a 2000 mm.
+- Solo sólidos y mallas. Las piezas apoyan en la placa tal como están (no cambia la cara de apoyo).
+- Una pieza que no entra en la placa se avisa por su nombre; no se achica.
+- En archivos hechos con la versión 0.5.0 o anterior no hay nota de las copias: la primera vez se reconocen por el
+  nombre «X · copia N» (mismo tipo y volumen que «X»); desde ahí, por la nota.
+- El renglón «Resultado» no puede leer esa nota y cuenta por nombre: si renombraste una pieza como «X · copia N», el
+  renglón la cuenta de menos; al aceptar no se borra.
+
+## Licencia
+
+GPL-3.0-or-later (archivo LICENSE). Código propio; usa las bibliotecas numpy y scipy.
