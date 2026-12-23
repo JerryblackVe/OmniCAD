@@ -1068,17 +1068,34 @@ def _inglete(puntos, avance, angulo, peso, rectos, fr):
     return _lineal(peso * d / np.maximum(np.linalg.norm(d, axis=-1, keepdims=True), 1e-12), rectos, fr)
 
 
-def _solevar_coaxial(secs, inicio, fin, medias, solido):
-    """Solevación [SFC-LOFT] entre círculos coaxiales: girar el meridiano sin volver a muestrearlo."""
+def _sigue_al_cilindro(cara, circulo, hacia):
+    """¿`cara` es un cilindro que termina en `circulo`, coaxial y del lado contrario a `hacia`? Ahí seguirla (tangente o
+    suave) es salir derecho por el eje."""
+    superficie = BRepAdaptor_Surface(cara)
+    if superficie.GetType() != GeomAbs_Cylinder:
+        return False
+    cilindro = superficie.Cylinder()
+    eje, centro = _np(cilindro.Axis().Direction()), _np(circulo.Location())
+    return (abs(cilindro.Radius() - circulo.Radius()) <= _TOL
+            and np.linalg.norm(np.cross(eje, _np(circulo.Axis().Direction()))) <= 1e-9
+            and np.linalg.norm(np.cross(centro - _np(cilindro.Location()), eje)) <= _TOL
+            and (np.mean(geo.caja_envolvente(cara), axis=0) - centro) @ hacia < -_TOL)
+
+
+def _solevar_coaxial(secs, inicio, fin, medias, solido, seguir=False):
+    """Solevación [SFC-LOFT] entre círculos coaxiales: girar el meridiano sin volver a muestrearlo. Con `seguir` (pasos
+    nuevos), Tangente y Suave a un cilindro coaxial salen por acá y el borde queda el círculo mismo (B-1955: muestreado
+    dejaba caras astilla al unir)."""
     from OCP.Geom import Geom_BSplineCurve
     from OCP.GeomAbs import GeomAbs_Circle
     from OCP.OCP.collections import Array1_gp_Pnt, Array1_int
     from scipy.interpolate import CubicHermiteSpline, CubicSpline, make_interp_spline
 
     bordes = (inicio, fin)
-    if any(c and c.get("tipo", "libre") not in ("libre", "direccion") for c in bordes):
+    guiados = ("direccion", "tangente", "suave") if seguir else ("direccion",)
+    if any(c and c.get("tipo", "libre") not in ("libre", *guiados) for c in bordes):
         return None
-    if medias or (len(secs) < 4 and not any(c and c.get("tipo") == "direccion" for c in bordes)):
+    if medias or (len(secs) < 4 and not any(c and c.get("tipo") in guiados for c in bordes)):
         return None
     circulos = []
     for tipo, perfil in secs:
@@ -1103,11 +1120,20 @@ def _solevar_coaxial(secs, inicio, fin, medias, solido):
             or any(not eje.IsParallel(q.Axis().Direction(), 1e-9) for q in circulos)):
         return None
     datos = np.column_stack(([q.Radius() for q in circulos], z))
+    for i, cond, hacia in ((0, inicio, n), (-1, fin, -n)):
+        if (cond and cond.get("tipo") in ("tangente", "suave")
+                and not (cond.get("cara") is not None and _sigue_al_cilindro(cond["cara"], circulos[i], hacia))):
+            return None
+    # Suave además sin curvatura (la del cilindro a lo largo): grado 4. shortcut: con más de dos secciones, camino general
+    suaves = [bool(c and c.get("tipo") == "suave") for c in bordes]
+    if any(suaves) and len(secs) > 2:
+        return None
 
     def condicion(cond):
         if not cond or cond.get("tipo", "libre") == "libre":
             return "not-a-knot"
-        angulo, peso = (float(cond.get("angulo", 0)) + 180) % 360 - 180, float(cond.get("peso", 1))
+        angulo = float(cond.get("angulo", 0)) if cond["tipo"] == "direccion" else 0.0
+        angulo, peso = (angulo + 180) % 360 - 180, float(cond.get("peso", 1))
         if not -90 < angulo < 90 or not peso > 0:
             raise geo.ErrorGeometria("Ángulo entre −90° y 90°; peso positivo.")
         a = math.radians(abs(angulo))      # Fusion no mira el signo, y en los dos extremos inclina hacia afuera al avanzar
@@ -1130,7 +1156,8 @@ def _solevar_coaxial(secs, inicio, fin, medias, solido):
             if isinstance(borde, str):
                 derivadas[i] = cuerda
         curva = CubicHermiteSpline(z, datos, derivadas)
-    spline = make_interp_spline(z, datos, bc_type=([(1, curva(z[0], 1))], [(1, curva(z[-1], 1))]))
+    extremos = [[(1, curva(h, 1))] + ([(2, np.zeros(2))] if s else []) for h, s in zip(z[[0, -1]], suaves, strict=True)]
+    spline = make_interp_spline(z, datos, k=3 + any(suaves) + all(suaves), bc_type=tuple(extremos))
     if np.any(spline(np.linspace(z[0], z[-1], 400))[:, 0] <= _TOL):
         if len(z) == 2 and any(not isinstance(b, str) for b in bc):   # el camino general no clava el ángulo acá
             raise geo.ErrorGeometria("La pared toca el eje: bajá el peso.")
@@ -1631,7 +1658,7 @@ def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), li
     forma = None
     if condicion_exacta and not (guiada or cerrada or reglada):
         from . import solidos_crear_solevacion as sl
-        forma = _solevar_coaxial(secs, condicion_inicio, condicion_fin, condiciones_medias, False)
+        forma = _solevar_coaxial(secs, condicion_inicio, condicion_fin, condiciones_medias, False, avisos is None)
         if (forma is None and not condiciones and len(secs) == 2 and all(t == "alambre" for t, _ in secs)
                 and not sl._planos_paralelos(secs)):
             forma = sl._loft_liso(secs, False, False, False)  # codo: la pared tampoco debe cruzar su borde

@@ -22,6 +22,9 @@ def _codigos(*textos):
     return sorted({m for t in textos if t for m in _CODIGO.findall(str(t))})
 
 
+PAUSA = 0.02       # segundos entre vueltas de eventos al abrir cada tarjeta; el test de VENT-24 la pone en 0
+
+
 def medir(panel):
     """Lo que dice cada regla de una tarjeta ya armada. Devuelve {'campos': [...], 'aceptar_sin_datos': [...],
     'mensaje': str, 'codigos': [...]}."""
@@ -127,7 +130,7 @@ def _auditar(claves, contexto):
             ventana.ejecutar_comando(CATALOGO[clave]())
             for _ in range(15):
                 app.processEvents()
-                time.sleep(0.02)
+                time.sleep(PAUSA)
             panel = ventana.panel
             if panel is None:
                 resultado[clave] = {"violaciones": [], "error": "no abrió tarjeta"}

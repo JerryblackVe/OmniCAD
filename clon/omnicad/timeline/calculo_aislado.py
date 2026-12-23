@@ -6,6 +6,7 @@ Solo se reconstruyen clases conocidas del modelo. No admite pickle, nombres de m
 """
 import base64
 import contextlib
+import hashlib
 import json
 import math
 import os
@@ -39,6 +40,7 @@ AYUDANTES = min(3, (os.cpu_count() or 2) // 2)
 TOPE_AYUDANTE = 300     # segundos; pasado eso, el trabajador malla lo que falte
 _ayudantes = []         # [(proceso, carpeta)], ver `preparar_ayudantes`
 _mallas_por_guardar = None     # B-914: (ruta, mallas, cuerpos) de la última apertura, ver `guardar_mallas`
+_formas_sin_malla = None        # B-1045: (formas, (deflexión, ángulo)) para `mallar_leidas`
 _mallar_ayudantes = None    # (deflexión, angular) de `preparar_ayudantes`
 mallas_listas = {}      # {hash de la forma: [(forma, malla)]} que dejó `_leer_step_repartido` para `_empaquetar`
 
@@ -201,6 +203,61 @@ def completar_huellas():
             aislado.huellas_enviadas[huella] = dato[0]
 
 
+def _compartibles(estados):
+    """(lugar, objeto) de lo que `_codificar` puede mandar por número: los estados y sus cuerpos, bocetos y planos."""
+    for i, e in enumerate(estados):
+        yield (i,), e
+        for k, c in e.cuerpos.items():
+            yield (i, "cuerpo", k), c.forma
+        for k, b in e.bocetos.items():
+            yield (i, "boceto", k), b
+        for k, p in e.planos.items():
+            yield (i, "plano", k), p
+
+
+def _marca_de_apertura(receta, estados):
+    """B-1045: la marca de un documento recién abierto de la caché: los pasos de su receta, qué hay en cada lugar y
+    cuántas caras tiene cada cuerpo. Sin el nombre ni el contador, que no cambian la geometría."""
+    grandes, caras = aislado._textos_grandes(receta), {}
+    pasos = [dict(op, params={k: hashlib.sha256(v.encode("utf-8", "surrogatepass")).hexdigest()
+                              if (i, k) in grandes else v for k, v in (op.get("params") or {}).items()})
+             for i, op in enumerate(receta.get("operaciones") or ())]
+
+    def tamano(o):
+        if not consultas.es_forma(o):
+            return len(o.vertices) if hasattr(o, "vertices") else type(o).__name__
+        if id(o) not in caras:
+            caras[id(o)] = len(geo.caras(o))
+        return caras[id(o)]
+
+    datos = [[receta.get(k) for k in ("parametros", "marcador", "sin_partir")], pasos,
+             [(lugar, tamano(o)) for lugar, o in _compartibles(estados)]]
+    return "apertura:" + hashlib.sha256(json.dumps(datos, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def acordar_ventana(receta, estados):
+    """B-1045: la ventana abrió de la caché y el trabajador arma lo mismo por su lado, sin haberle mandado nada: el primer
+    Aceptar volvía con todos los cuerpos (paleta: 41, con 41 mallas). Anota lo suyo como ya recibido, numerado por lugar;
+    el trabajador hace lo mismo (`acordar_trabajador`) solo si su marca coincide, y si no, manda todo como antes."""
+    marca = _marca_de_apertura(receta, estados)
+    aislado.formas_recibidas = dict(enumerate(o for _, o in _compartibles(estados)))
+    aislado.estados_recibidos = list(estados)
+    aislado.marca_recibida = marca
+
+
+def acordar_trabajador(marca):
+    """El lado del trabajador de `acordar_ventana`: con su documento en la misma `marca`, da lo de cada lugar por ya
+    enviado con el mismo número."""
+    doc = aislado.documento_vivo
+    if doc is None or _marca_de_apertura(doc.a_dict(), doc._estados) != marca:
+        return
+    objetos = [o for _, o in _compartibles(doc._estados)]
+    aislado.proxima_forma = max(aislado.proxima_forma, len(objetos))
+    aislado.formas_enviadas = {id(o): (n, None, o) for n, o in enumerate(objetos)}    # repetido: vale su último lugar
+    aislado.huellas_enviadas, aislado.huellas_pendientes = {}, []
+    aislado.estados_enviados, aislado.marca_enviada = list(doc._estados), marca
+
+
 def mallar_bases():
     """B-840: malla, en el rato libre del trabajador, los cuerpos de partida que cambió la última previa. La booleana de
     la previa siguiente copia la triangulación de las caras intactas y `render_cpu` reusa su malla (logo: 482 → 47
@@ -218,6 +275,30 @@ def mallar_bases():
                 geo._huella(forma, marcar=True)
         hechas.append((forma, (d, angular)))
     _bases_malladas = hechas
+
+
+def pedir_mallas(cuerpos, mallar):
+    """Anota para `mallar_leidas` los `cuerpos` que el trabajador tiene sin malla, con el detalle `mallar` del visor."""
+    global _formas_sin_malla
+    from ..nucleo.render_cpu import es_malla
+    _formas_sin_malla = [c.forma for c in cuerpos if not es_malla(c.forma)], tuple(mallar)
+
+
+def mallar_leidas():
+    """B-1045: con la caché de apertura las mallas salen del disco y las formas del trabajador quedan sin triangulación:
+    el primer Aceptar mallaba el cuerpo entero (paleta: 10,3 s contra 6,6 sin caché). Se mallan en su rato libre, con el
+    mismo mallado que hace una apertura sin caché; abrir ya está contestado."""
+    global _formas_sin_malla
+    pendiente, _formas_sin_malla = _formas_sin_malla, None
+    if pendiente is None:
+        return
+    formas, mallar = pendiente
+    revisadas = [f for f in formas if geo._huella(f) is not None]     # como `mallar_bases`: mallar apaga Checked
+    _mallar_juntos(formas, *mallar)
+    for forma in formas:
+        _malla(forma, *mallar)
+    for forma in revisadas:
+        geo._huella(forma, marcar=True)
 
 
 def guardar_mallas():
@@ -360,6 +441,8 @@ def _empaquetar(doc, previa=None, mallar=None, perfiles_diferidos=False, mallas_
             from ..io_archivos.proyecto import leer_mallas_local
             hechas = leer_mallas_local(mallas_en, formas)
         faltan = {cid: f for cid, f in formas.items() if cid not in hechas}
+        if hechas:
+            pedir_mallas([c for cid, c in doc.estado_final.cuerpos.items() if cid in hechas], mallar)
         datos["mallas"] = hechas | {cid: m for cid, f in faltan.items() if (m := _malla_lista(f)) is not None}
         datos["mallas"].update(_mallas_repartidas({cid: f for cid, f in faltan.items() if cid not in datos["mallas"]},
                                                   mallar))

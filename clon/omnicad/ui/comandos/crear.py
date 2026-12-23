@@ -1423,6 +1423,11 @@ def _info_puntos(v, ctx):
             "Un boceto entero aporta solo sus puntos sueltos, no los extremos de sus curvas.")
 
 
+# B-1386 (UX-5): segundo sentido, simetría y lo que casi no se cambia van en «Más opciones»
+_PATRON_PLEGADOS = ("distribucion", "simetrico", "dir2", "n2", "plano_dir2", "info_dir2", "d2", "simetrico2", "r_simetrico",
+                    "orientacion")
+
+
 def campos_patron(pre="", forma=None):
     """Campos de cada tipo de patrón (rectangular, circular, en trayectoria y en puntos) con las claves prefijadas con
     `pre`; `forma(v)` dice qué tipo está activo. Los usan el diálogo del Patrón y cada transformación de la
@@ -1438,7 +1443,7 @@ def campos_patron(pre="", forma=None):
     modo = lambda *ms: (lambda v: v.get(k("modo"), "completo") in ms)          # noqa: E731
     dist = lambda v: v.get(k("distribucion"), "extension")                      # noqa: E731
     total = lambda v: "Extensión total" if dist(v) == "extension" else "Separación entre instancias"   # noqa: E731
-    return [
+    campos = [
         Opciones(k("distribucion"), "Distribución", {"extension": "Extensión", "espaciado": "Espaciado"},
                  visible_si=en("rectangular", "ruta"),
                  ayuda="Extensión: la distancia es el largo total de la primera a la última copia. Espaciado: es la "
@@ -1502,6 +1507,10 @@ def campos_patron(pre="", forma=None):
                     "trayectoria: el paso (negativo = el otro lado). En puntos: el n.º del punto (1 = el primero). "
                     "Cada número sigue a SU copia aunque cambies las cantidades."),
     ]
+    plegados = {k(c) for c in _PATRON_PLEGADOS}
+    for c in campos:
+        c.avanzado = c.avanzado or c.clave in plegados
+    return campos
 
 
 def params_patron(v, forma, pre="", estricto=True):
@@ -1577,12 +1586,12 @@ class _Patron(Comando):
     COPIAS_EN_PREVIA = True        # B-1257: las cajas de valor esquivan la pieza, sus copias y su dibujo de previa
 
     def campos(self, ctx):
-        return ([Opciones("forma", "Tipo de patrón", FORMAS_PATRON, self.FORMA)]
+        return ([Opciones("forma", "Tipo de patrón", FORMAS_PATRON, self.FORMA, avanzado=True)]
                 + campos_objeto()
                 + campos_patron("")
                 + [Casilla("ver_casillas", "Elegir copias a suprimir en la vista", avanzado=True,
                            ayuda="Dibuja una casilla sobre cada copia: tocala para suprimirla o restaurarla."),
-                   Casilla("combinar", "Unir al original", visible_si=_de_cuerpos),
+                   Casilla("combinar", "Unir al original", visible_si=_de_cuerpos, avanzado=True),
                    Casilla("ligeras", "Copias ligeras (comparten la geometría)", avanzado=True,
                            visible_si=lambda v: _de_cuerpos(v) and not v.get("combinar"),
                            ayuda="Cada copia es la MISMA geometría con otra ubicación: pesa casi nada en memoria "

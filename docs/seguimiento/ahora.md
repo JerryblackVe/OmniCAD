@@ -7,32 +7,34 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 
 | Sesión | Ítem | Qué |
 |---|---|---|
-| Chat maestro | TANDA-19 | Integrar la tanda 19 |
+| Chat maestro | TANDA-20 | Integrar la tanda 20 |
 
 ## Esperan integrar
 
 Tanda 19 (`item/TANDA-19`): SOLIDO-21, 22, 24 a 26, VEL-16 a 23, VENT-16 a 21 y 24, B-1662 a B-1664 y B-1981. Falta ver en Windows: editar un paso con muchos agujeros, empalme en 12 aristas (B-475), tarjetas y avisos con letra al 150 %, tarjetas plegadas, avisos de DXF y SVG, menú de la cinta y la solevación con rieles y cerrada. Sigue pendiente de la 18: números sin unidad en un documento en pulgadas, abrir `ABANICO REDONDO.f3d` (B-1043), el Navegador en tema claro (B-948), la barra de escala, Preferencias (buscador y Atajos), el Aspecto en gris y la solevación con agujeros y línea central. Sigue pendiente de la 17 y anteriores: mallas del Brazo (`scripts/medir_mallas.py`), STEP grande, vaciado ondulado, tema, casillas del menú ⋮, ocurrencias del .f3d de Prusa, Capturar imagen con «~», Boceto (ranura total, menú radial, patrones), Guardar como malla, Vaciado (cadena tangente) y la prueba del novato de las tarjetas de P6 y L1.
 
-Tanda 20 (con su propia suite): `item/SOLIDO-27`, `SOLIDO-28`, `VENT-22`, `VENT-23`, `B-1530B`, `VEL-24`, `VEL-25` y `VEL-26`.
+Tanda 20 (`item/TANDA-20`): SOLIDO-27 y 28, VENT-22, 23, 25 y 26, B-1530B, B-1998, VEL-24, 25, 27 y 28. Falta ver en Windows: isocurvas (B-515), Navegador y panel de vectores al 150 %, tarjetas de Patrones, Alinear, Malla y Ensamblar plegadas, referencias del Agujero, textos de cotas con la vista alejada.
+
+Para la tanda 21: `item/SOLIDO-29`, `item/SOLIDO-30`, VENT-27 (4b8b99a3), ORG-11 (eadd2b93) y B-1996/B-1997. `item/VEL-26` y `item/VEL-29` NO entran: la unión rápida no se sostiene.
 
 ## Sigue (en orden, por sesión)
 
 | Sesión | Ítems |
 |---|---|
-| Sólido | SOLIDO-29 (B-1991, B-1992, B-1993) → SOLIDO-30 (B-1957, B-1963) |
-| Velocidad | VEL-27 (B-515) → VEL-28 |
-| Ventana | VENT-25 (B-1582, B-1583) → VENT-26 (B-759, B-621) → VENT-27 (B-1972) |
+| Sólido | SOLIDO-29 (B-1991, B-1992, B-1993) → SOLIDO-30 (B-1957, B-1963) → SOLIDO-31 (B-2013, B-2016, B-2015) → SOLIDO-32 (B-2006, B-2007, B-2008, B-2017, B-2018); B-2014 después de medir en Fusion |
+| Velocidad | REF-1 (B-2022) |
+| Ventana | B-1697 |
+| Boceto | B-1996, B-1997 → B-2000 → B-2001 → B-2004 → B-2005 |
 | Boceto Cálculo | resto de B-1530 |
 | Boceto Pantalla | bajos de Pantalla |
-| Superficie (espera lugar) | B-1810 |
 
 ## Esperan algo
 
 | Qué espera | Ítems |
 |---|---|
 | Windows con mouse real (OK de Gerardo) | «Falta ver en Windows» de Boceto; Mover y copiar; B-48; B-1416; B-1072; B-738; P-232 (medir); B-363; B-1374 y B-928 (medir) |
-| Medir en Fusion | B-1451, B-1964, B-1956, codo de B-1967, B-1620, B-1623, B-1625 |
-| La PC | B-647, B-678 |
+| Medir en Fusion | B-1451, B-1964, B-1956, codo de B-1967, B-1620, B-1623, B-1625, B-2014; Tangente/Suave contra un cilindro (casos en el commit de SOLIDO-28) |
+| La PC | B-647, B-678, B-621 |
 | Hardware de Gerardo | P-268 (VM limpia) |
 | Diseño nuevo | SDK-1224: B-1224 y B-1223 (`item/SDK-1223` no pasó la revisión de seguridad) |
 

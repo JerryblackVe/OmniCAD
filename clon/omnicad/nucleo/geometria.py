@@ -2453,16 +2453,18 @@ def se_tocan(a, b, tolerancia=1e-6):
         grosera = _caja_occ(fa, tolerancia, holgada=True)
         if grosera is None or grosera.IsOut(bb):
             continue
-        xa = _caja_occ(fa, tolerancia)
-        if xa is None or xa.IsOut(bb):
-            continue
         for j, fb, xb in cercanas_b:
-            if not xa.IsOut(xb) and (not con_malla or (i, j) in pares):
-                pendientes.append((_distancia_rala(fa, fb, cajas_tri) if con_malla else 0.0, len(pendientes), fa, fb))
-    for _, _, fa, fb in sorted(pendientes, key=lambda p: p[:2]):     # primero las más cercanas: la que toca suele ser la primera
+            if not grosera.IsOut(xb) and (not con_malla or (i, j) in pares):
+                pendientes.append((_distancia_rala(fa, fb, cajas_tri) if con_malla else 0.0, len(pendientes), i, fa, fb, xb))
+    # VEL-28: la caja exacta de una cara B-spline cuesta ~7 ms; se pide recién al llegar a su par (300 caras eran 2 s)
+    exacta = lru_cache(maxsize=None)(lambda i: _caja_occ(caras_a[i], tolerancia))
+    for _, _, i, fa, fb, xb in sorted(pendientes, key=lambda p: p[:2]):     # primero las más cercanas: la que toca suele ser la primera
         if con_malla and _mallas_lejanas(fa, fb, tolerancia + 4 * _DEFLEXION_MALLA_SE_TOCAN, cajas_tri):
             continue     # la malla gruesa ya las separa: dos tapas planas de un logo a 10 mm costaban 0,3 s exactas
         if not con_malla and _lejos_de_cara_grande(fa, fb, tolerancia + 4 * _DEFLEXION_MALLA_SE_TOCAN, cajas_tri):
+            continue
+        xa = exacta(i)
+        if xa is None or xa.IsOut(bb) or xa.IsOut(xb):
             continue
         d = BRepExtrema_DistShapeShape(fa, fb)
         if d.IsDone() and d.Value() <= tolerancia:
@@ -2649,7 +2651,9 @@ def _adentro(a, b, tolerancia):
     sols = solidos(a)
     if not sols:
         return False
-    cajas = [_caja_occ(s, tolerancia) for s in sols]  # B-578: el clasificador de una rosca modelada tarda 44 ms
+    # B-578: el clasificador de una rosca modelada tarda 44 ms. VEL-28: caja barata (más grande: solo descarta); la
+    # exacta de una tapa de 873 caras B-spline costaba 2 s
+    cajas = [_caja_occ(s, tolerancia, holgada=True) for s in sols]
     for pieza in solidos(b) or [b]:
         v = next(_explorar(pieza, TopAbs_VERTEX), None)
         if v is None:

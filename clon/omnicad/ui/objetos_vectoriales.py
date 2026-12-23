@@ -14,6 +14,7 @@ from ..restricciones.boceto import Texto, puntos_primitiva
 from ..timeline.parametros import ANGULO, ESCALAR, LONGITUD, ErrorExpresion, nombres_usados
 from . import colores_boceto, formato, temas
 from .formulario import Seccion, armar_cabecera
+from .iconos import icono
 
 ETIQUETAS = {"x": "Posición X (mm)", "y": "Posición Y (mm)", "ancho": "Ancho (mm)", "alto": "Alto (mm)",
              "angulo": "Ángulo (°)", "sx": "Escala X", "sy": "Escala Y", "px": "Pivote X (mm)", "py": "Pivote Y (mm)"}
@@ -575,7 +576,9 @@ class PanelObjetos(QFrame):
         menu.addAction("Seleccionar todos los objetos", self._todos)
         menu.addAction("Deseleccionar", self._ninguno)
         self.opciones.setMenu(menu)
-        cab, _icono, titulo = armar_cabecera(self, None, extras=(self.opciones,))
+        cab, insignia, titulo = armar_cabecera(self, None, extras=(self.opciones,))
+        self.insignia = insignia
+        self._poner_icono()                                      # B-1583: sin ícono quedaba un cuadrado vacío
         titulo.setText("Objetos vectoriales y texto")
         titulo.setToolTip("Objetos vectoriales y texto")
         lay.addWidget(cab)
@@ -862,6 +865,14 @@ class PanelObjetos(QFrame):
         self.b_alinear.setToolTip("Aplicar a la selección" if aplica else
             "Distribuir requiere tres objetos o dos con separación exacta." if distribuir else
             "Elegí varios objetos o la referencia al origen.")
+
+    def _poner_icono(self):
+        self.insignia.setPixmap(icono("texto").pixmap(18, 18))
+
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        if e.type() == QEvent.StyleChange and hasattr(self, "insignia"):     # el panel sigue vivo al cambiar de tema
+            self._poner_icono()
 
     def _todos(self):
         self.control.l.seleccion = ob.raices(self.control.l.b)

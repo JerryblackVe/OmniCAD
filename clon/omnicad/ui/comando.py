@@ -23,7 +23,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAccessible, QColor, QKeySequence, QPainter
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout,
                                QHBoxLayout, QHeaderView, QLabel, QLayout, QLineEdit, QMenu, QPlainTextEdit, QPushButton, QScrollArea,
-                               QSizePolicy, QSlider, QSpinBox, QTabBar, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout,
+                               QSizePolicy, QSlider, QSpinBox, QStyle, QStyleOptionButton, QTabBar, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout,
                                QWidget)
 
 from ..timeline.documento import ErrorDocumento
@@ -769,8 +769,16 @@ class _BotonElidido(QPushButton):
 
     def _pintar(self):
         if self._elidir and self.width() > 60:
-            # B-282: se corta el final (el cuerpo), nunca el rasgo que distingue lo elegido; el nombre entero, en el tooltip
-            self.setText(self.fontMetrics().elidedText(self._completo, Qt.ElideRight, self.width() - 34))
+            op = QStyleOptionButton()
+            self.initStyleOption(op)
+            # B-1582: el ancho útil lo da el estilo (con ancho fijo de margen, el «…» quedaba fuera del botón)
+            util = QWidget.style(self).subElementRect(QStyle.SE_PushButtonContents, op, self).width() - self.iconSize().width() - 6
+            fm = self.fontMetrics()
+            partes = [self._completo]
+            if fm.horizontalAdvance(self._completo) > util:
+                partes = self._completo.split(" · ", 1)       # el cuerpo baja a un segundo renglón y se lee
+            # B-282: cada renglón se corta al final, nunca el rasgo que distingue lo elegido; el nombre entero, en el tooltip
+            self.setText("\n".join(fm.elidedText(p, Qt.ElideRight, util) for p in partes))
         else:
             self.setText(self._completo)
 

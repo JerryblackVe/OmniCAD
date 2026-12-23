@@ -421,7 +421,8 @@ def _toca(c, herramienta, cara=None, apoyos=(), clasificar=None):
     B-972: `clasificar`, función que da `geo.clasificadores_rayo(herramienta)` (armados una vez para todos los cuerpos): un
     vértice del cuerpo adentro o sobre la herramienta basta."""
     caja = geo.caja_envolvente(herramienta)
-    if not geo.cajas_se_tocan(geo.caja_envolvente(c.forma), caja):
+    # VEL-28: del cuerpo, la caja barata (más grande: descarta solo lo que la exacta también); la exacta costaba 2 s
+    if not geo.cajas_se_tocan(geo.caja_aproximada(c.forma), caja):
         return False
     try:
         # shortcut: tolerancia de 1e-3 (la de B-281, el punto sale de una malla float32), no la de 1e-6 de se_tocan
@@ -569,8 +570,8 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
                 puntos_apoyo = None
             clasificar = functools.cache(lambda: _clasificadores_o_nada(herramienta))
 
-            def toca(c):
-                return _toca(c, herramienta, (limites or {}).get(c.id), puntos_apoyo or (), clasificar)
+            def toca(c, apoyos=puntos_apoyo or ()):
+                return _toca(c, herramienta, (limites or {}).get(c.id), apoyos, clasificar)
             if ctx.previa_aproximada:
                 # B-840: la previa aproximada dibuja solo la herramienta (abajo); basta saber si toca alguno, para el aviso
                 # de «No tocó». Medir los demás costaba 0,17-0,24 s en el logo: un cuerpo cerca que no toca pagaba
@@ -582,13 +583,15 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
                     # B-403: un lejano no paga `punto_toca`
                     bases = [c for c in objetivos if geo.cajas_holgadas_tocan(c.forma, herramienta)
                              and geo.apoyos_tocan(c.forma, puntos_apoyo or (), 1e-3)]
+                    medidos = ()      # VEL-28: ya se midieron los apoyos en todos; `_toca` no los repite (0,35 s)
                 except Exception:  # noqa: BLE001 — sin bases se une con todo lo que toca, como antes
-                    bases = []
+                    bases, medidos = [], puntos_apoyo or ()
                 # P-257: como Join de Fusion, la herramienta se une al cuerpo de donde nace y a los que comparten volumen
                 # con ella; los que solo se apoyan (un plano los separa) quedan aparte («paleta lucia»: 25 diseños, 9 s).
                 # B-972b: sin medirlos (`_toca` de los 26 diseños, 0,69 s); la base toca: tiene un punto del perfil
                 objetivos = [c for c in objetivos
-                             if c in bases or not (bases and geo._separadas_por_plano(c.forma, herramienta)) and toca(c)]
+                             if c in bases
+                             or not (bases and geo._separadas_por_plano(c.forma, herramienta)) and toca(c, medidos)]
     if not objetivos:
         # B-549: si el cuerpo está pero oculto, el mensaje dice la causa (regla 14: un renglón, sin jerga)
         ocultos = [] if lista else [c for c in solidos if c.id in ctx.ocultos or c.componente in ctx.ocultos]
@@ -607,7 +610,7 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
             # (4 s con la Placa de «paleta lucia», 3-6 s con 15 letras). La unión exacta, sus avisos y sus errores son
             # de Aceptar y de reconstruir
             return [estado.nuevo_cuerpo(op_id, s) for s in geo.solidos(herramienta) or [herramienta]]
-        resultado, avisos, puntos = None, [], puntos_apoyo
+        resultado, avisos = None, []
         if len(objetivos) >= UNIR_DE_UNA or (bases and objetivos == bases[:1]):   # B-972: la base sola también
             try:
                 una_cara = [] if lista else _solo_una_cara(herramienta, objetivos, bases, clasificar)
@@ -633,11 +636,9 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
                 # no se absorbe un cuerpo ajeno en silencio (el join sobre la cara es lo normal).
                 v_antes = v_previa + v_c
                 if v_nueva >= v_antes - max(v_antes, 1.0) * 1e-7:
-                    if puntos is None:
-                        puntos = apoyos() if apoyos else []
-                    # B-281: el cuerpo de donde nace la herramienta siempre comparte esa cara; no es un cuerpo ajeno
-                    # tolerancia de 1e-3: el punto sale de una malla float32 y a 100+ mm de origen cae ~1e-6 fuera de la cara
-                    if not geo.apoyos_tocan(c.forma, puntos, 1e-3):
+                    # B-281: el cuerpo de donde nace la herramienta siempre comparte esa cara; no es un cuerpo ajeno. Ya está
+                    # en `bases` (VEL-28: no se mide otra vez)
+                    if not (c in bases or geo.apoyos_tocan(c.forma, medidos, 1e-3)):
                         ctx.aviso(SOLO_UNA_CARA.format(c.nombre))
             # Una unión no puede pesar menos que lo que ya había (B-52: unir una primitiva a un cuerpo
             # compuesto descartaba en silencio un sólido entero — la espiral, −3.194 mm³).

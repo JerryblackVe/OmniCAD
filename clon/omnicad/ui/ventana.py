@@ -958,6 +958,7 @@ class VentanaPrincipal(QMainWindow):
             finally:
                 self.setUpdatesEnabled(True)
             if hasattr(self, "area"):                      # ya hay ventana armada: repintar lo que pinta a mano
+                self.navegador.ajustar_ancho()
                 for v in self.area.visores:
                     v.refrescar_apariencia()
                 for arbol in self.findChildren(QTreeWidget):

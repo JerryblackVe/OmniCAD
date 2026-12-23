@@ -9,12 +9,13 @@ from test_superficie_guias import circulo
 
 
 def _pared_con_pliegue():
-    """Cilindro r5 de 10 mm y solevación Suave peso 3 hasta un círculo r5 diez mm más arriba (B-1451): una cara de 799×21 polos."""
+    """Cilindro r5 de 10 mm y solevación Suave peso 3 hasta un círculo r5 diez mm más arriba (B-1451): una cara de 799×21 polos.
+    El de arriba va corrido 0,5 mm: coaxial sale como revolución exacta y liviana (SOLIDO-28)."""
     s = api.Sesion()
     cuerpo = None
     for tool, args in [("create_sketch", {}), ("draw_circle", {"radius": 5}), ("extrude", {"sketch": "Boceto1", "distance": 10}),
                        ("create_construction_plane", {"plane": "XY", "offset": 20, "name": "P20"}),
-                       ("create_sketch", {"plane": "P20"}), ("draw_circle", {"radius": 5})]:
+                       ("create_sketch", {"plane": "P20"}), ("draw_circle", {"radius": 5, "center_x": 0.5})]:
         r = api.llamar(s, tool, args)
         assert r["ok"], r
         cuerpo = cuerpo or (r["result"].get("bodies_created") or [{}])[0].get("id")
