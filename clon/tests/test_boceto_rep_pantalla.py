@@ -1668,3 +1668,66 @@ def test_b1664_un_texto_viejo_sin_parametro_no_pierde_nada_al_terminar(ventana, 
         ventana.acciones["rehacer"].trigger()
         assert guardado() == (texto, altura, None)
     assert original[0] == "Viejo" and original[1] != 12.0
+
+
+@pytest.mark.parametrize("como", ["en_el_mismo_cuadro", "en_dos_veces", "solo_contenido_dos_veces",
+                                  "con_deshacer_y_rehacer_adentro"])
+def test_b1664_varios_cambios_de_un_texto_ligado_se_deshacen_de_una_al_terminar(ventana, como):
+    lz, tid = _texto_guardado(ventana)
+    pasos, altura = len(ventana.doc._deshacer), lz.b.curvas[tid].altura
+
+    def estado():
+        return _dice(ventana), base._guardado(ventana).curvas[tid].altura
+
+    def editar(contenido, alto=None):
+        if lz.entrada is None:
+            lz.editar_texto(tid, lz.a_px(2, 2))
+        if alto:
+            lz.entrada.campos[1].setText(alto)
+        _teclear_texto(lz, contenido)
+
+    if como == "en_el_mismo_cuadro":
+        editar("XY", "12")
+    elif como == "solo_contenido_dos_veces":
+        editar("ZZ")
+        editar("XY")
+    else:
+        editar("XY")
+        editar("XY", "12")
+    if como == "con_deshacer_y_rehacer_adentro":
+        for accion in ("deshacer", "deshacer", "rehacer", "rehacer"):
+            ventana.acciones[accion].trigger()
+    final = ("XY", altura if como == "solo_contenido_dos_veces" else 12.0)
+    assert ventana.modo_boceto.terminar() is True and estado() == final
+    assert len(ventana.doc._deshacer) == pasos + 1
+    ventana.acciones["deshacer"].trigger()                                          # un solo Ctrl+Z
+    assert estado() == ("AB", altura)
+    ventana.acciones["rehacer"].trigger()
+    assert estado() == final
+
+
+def test_b1664_texto_y_altura_de_una_tambien_con_el_calculo_aparte(pesado):
+    from PySide6.QtTest import QTest
+    v, lz, op, _d1, hilos = pesado
+    lz.aplicar_cambio(lambda: lz.b.agregar_texto((5, 30), "AB", 4.0))
+    _terminar_y_esperar(v)                                  # entra y queda ligado a «Text» y «Text_height»
+    v.editar_operacion(op)
+    lz = v.modo_boceto.lienzo
+    (tid,) = [i for i, c in lz.b.curvas.items() if c.tipo == "texto"]
+    deshacer = len(v.doc._deshacer)
+    lz.editar_texto(tid, lz.a_px(7, 32))
+    lz.entrada.campos[1].setText("9")
+    _teclear_texto(lz, "XY")
+    hilos.clear()
+    v.modo_boceto.terminar()
+
+    def valores():
+        return v.doc.parametros.obtener("Text").expresion, v.doc.parametros.evaluar("Text_height")
+    limite = time.monotonic() + 60
+    while (v.modo_boceto.activo or valores() != ("XY", 9)) and time.monotonic() < limite:
+        QTest.qWait(20)
+    QTest.qWait(50)
+    assert hilos and not any(hilos) and not v.modo_boceto.activo and not v.cuadros
+    assert len(v.doc._deshacer) == deshacer + 1
+    v.doc.deshacer()
+    assert valores() == ("AB", 4)

@@ -4160,12 +4160,14 @@ class VentanaPrincipal(QMainWindow):
         self._actualizar_deshacer()
         self._actualizar_sugerencias()
         op = datos.get("op")
+        pasos = datos.get("pasos_texto", [])   # B-1664: lo que cambiar el contenido de un texto ya dejó en Deshacer
         if op is None and not boceto.puntos and not any(boceto.geo3d.values()):
             self.mensaje("El boceto quedó vacío: no se agregó al timeline.")
             self._refrescar_visibilidad()
             return
         if (op is not None
                 and _casi_igual(OpBoceto(op.id, op.nombre, op.suprimida, boceto=boceto, **op.p).a_dict(), op.a_dict())):
+            self.doc.agrupar_deshacer(0, pasos)
             self._refrescar_visibilidad()   # REN-10: sin cambios no se recalcula el timeline (GRANDE: 1256 ms en frío)
             return
         textos = [c for c in boceto.curvas.values() if c.tipo == "texto" and c.parametro_texto is None
@@ -4200,11 +4202,16 @@ class VentanaPrincipal(QMainWindow):
                 if op is not None:
                     soltar_parametros_texto(self.doc, antes, boceto)
 
+        con_parametros = bool(textos or sueltos or renombra)
+
+        def guardar(hacer=en_un_paso if con_parametros else cambiar):
+            hacer()
+            self.doc.agrupar_deshacer(0, [*pasos, *self.doc._deshacer[-1:]])   # B-1664: texto y boceto, un solo paso
+
         cambio = []
         self.doc.suscribir(oyente := lambda: cambio.append(True))
         try:
-            con_parametros = bool(textos or sueltos or renombra)
-            self._guardar_o_volver(en_un_paso if con_parametros else cambiar, volver, motivo, reintentar=con_parametros)
+            self._guardar_o_volver(guardar, volver, motivo, reintentar=con_parametros)
         finally:
             self.doc.desuscribir(oyente)
         if not cambio:          # P-124: si el documento avisó, `_actualizar` ya redibujó con el estado nuevo

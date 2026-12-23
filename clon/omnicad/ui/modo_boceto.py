@@ -1946,10 +1946,13 @@ class ModoBoceto(QObject):
         if antes == valor:
             return None
 
+        pasos = self.datos.setdefault("pasos_texto", [])   # lo que esta sesión deja en Deshacer: al terminar, uno solo
+
         def poner(expresion):
             r = api.llamar(api.Sesion(doc), "set_parameter", {"name": nombre, "expression": expresion, "keep_errors": True})
             if not r["ok"]:
                 raise ErrorBoceto(r.get("mensaje") or r.get("error") or "No se pudo cambiar el texto.")
+            pasos.append(doc._deshacer[-1])
         poner(valor)
         self.lienzo.opciones["valor_parametro_texto"] = valor
         marcas = [doc._deshacer[-1], None]      # lo que este cambio deja arriba de Deshacer y de Rehacer
@@ -1959,6 +1962,8 @@ class ModoBoceto(QObject):
             if pila and pila[-1] is marcas[i]:     # sigue arriba: el Deshacer del documento, sin pasos de más
                 doc.deshacer() if atras else doc.rehacer()
                 marcas[1 - i] = (doc._rehacer if atras else doc._deshacer)[-1]
+                if not atras:
+                    pasos.append(doc._deshacer[-1])
                 return
             try:                                   # hubo otro cambio afuera (Parámetros): solo se repone el texto
                 poner(antes if atras else valor)
