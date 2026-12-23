@@ -1,0 +1,222 @@
+# -*- coding: utf-8 -*-
+"""REF-3 (B-2022): las referencias de un diseño viejo se completan antes del primer cambio y dejan de avisar de más.
+
+«Viejo» acá es un archivo sin «entorno», guardado DESPUÉS de editarlo: sus firmas ya no coinciden exacto."""
+import json
+import math
+import zipfile
+
+import pytest
+
+from omnicad import api
+from omnicad.api.sesion import Sesion
+from omnicad.io_archivos import proyecto
+from omnicad.nucleo import aislado, geometria as geo, referencias as refs
+from omnicad.restricciones.boceto import Boceto
+from omnicad.timeline import documento as modulo_documento, operaciones as ops
+
+from test_vel28_referencias_viejas import _editar, _en_su_lugar, _guardar
+
+_DUDA = "puede haber tomado"
+
+
+def _refs(x):
+    if isinstance(x, dict):
+        if x.get("tipo") in ("cara", "arista") and "firma" in x:
+            yield x
+            return
+        x = list(x.values())
+    if isinstance(x, list):
+        for v in x:
+            yield from _refs(v)
+
+
+def _todas(doc):
+    return [r for o in doc.operaciones for r in _refs(o.p)]
+
+
+def _viejo(tmp_path, monkeypatch=None, cache=False):
+    """Diseño sin «entorno», editado y vuelto a guardar como lo guardaba la versión anterior."""
+    ruta = tmp_path / "viejo.omnicad"
+    _guardar(ruta)
+    with zipfile.ZipFile(ruta) as z:
+        partes = {n: z.read(n) for n in z.namelist()}
+    receta = json.loads(partes["receta.json"])
+    for op in receta["operaciones"]:
+        for r in _refs(op["params"]):
+            del r["entorno"]
+    partes["receta.json"] = json.dumps(receta).encode()
+    with zipfile.ZipFile(ruta, "w") as z:
+        for nombre, datos in partes.items():
+            z.writestr(nombre, datos)
+    doc = proyecto.abrir(ruta)
+    doc._origen = {}                 # como la versión anterior: edita sin completar
+    _editar(doc, "extrusion", distancia="14 mm")
+    if cache:
+        monkeypatch.setattr(modulo_documento, "_SEGUNDOS_CACHE", 0)
+    proyecto.guardar(doc, ruta, incluir_cache=cache)
+    return ruta
+
+
+def _sin_dudas(doc):
+    assert not [r.mensaje for r in doc.resultados if _DUDA in r.mensaje]
+
+
+def test_abrir_no_completa_y_el_primer_cambio_no_avisa(tmp_path):
+    doc = proyecto.abrir(_viejo(tmp_path))
+    _sin_dudas(doc)
+    assert not any("completada" in r for r in _todas(doc))
+    _editar(doc, "extrusion", distancia="9 mm")
+    _sin_dudas(doc)
+    _en_su_lugar(doc)
+    assert [bool(r["completada"]) for r in _todas(doc)] == [True, True]
+    assert not any("entorno" in r for r in _todas(doc))          # la referencia guardada queda como estaba
+
+
+def test_sin_completar_ese_mismo_cambio_avisaba(tmp_path):
+    doc = proyecto.abrir(_viejo(tmp_path))
+    doc._origen = {}
+    _editar(doc, "extrusion", distancia="9 mm")
+    assert any(_DUDA in r.mensaje for r in doc.resultados)
+
+
+def test_completar_no_vuelve_a_calcular_lo_que_no_cambio(tmp_path):
+    doc = proyecto.abrir(_viejo(tmp_path))
+    corridos = []
+    doc.al_calcular = lambda op: corridos.append(op.TIPO)
+    _editar(doc, "agujero", diametro="3 mm")
+    assert corridos == ["agujero"]
+    _sin_dudas(doc)
+
+
+def test_el_proceso_aparte_no_completa_por_su_cuenta(tmp_path, monkeypatch):
+    doc = proyecto.abrir(_viejo(tmp_path))
+    monkeypatch.setattr(aislado, "EN_HIJO", True)
+    doc.recalcular(0)
+    assert not any("completada" in r for r in _todas(doc))
+
+
+def test_una_herramienta_de_la_api_completa_y_deshacer_no_avisa(tmp_path):
+    sesion = Sesion()
+    sesion.doc = proyecto.abrir(_viejo(tmp_path))
+    paso = next(o for o in sesion.doc.operaciones if o.TIPO == "extrusion")
+    assert api.llamar(sesion, "edit_feature", {"feature": paso.id, "params": {"distancia": "9 mm"}})["ok"]
+    assert api.llamar(sesion, "undo", {})["ok"]
+    _sin_dudas(sesion.doc)
+
+
+def test_deshacer_pegar_guardar_y_reabrir(tmp_path):
+    ruta = _viejo(tmp_path)
+    doc = proyecto.abrir(ruta)
+    volumen = geo.volumen(next(iter(doc.estado_final.cuerpos.values())).forma)
+    _editar(doc, "extrusion", distancia="9 mm")
+    doc.deshacer()
+    _sin_dudas(doc)
+    assert geo.volumen(next(iter(doc.estado_final.cuerpos.values())).forma) == pytest.approx(volumen)
+    doc.rehacer()
+    _sin_dudas(doc)
+    agujero = doc.operaciones[-1]
+    doc.pegar(agujero.a_dict())
+    _sin_dudas(doc)
+    assert all(r["completada"] for r in _refs(doc.operaciones[-1].p))
+    doc.eliminar(doc.operaciones[-1].id)
+    proyecto.guardar(doc, ruta, incluir_cache=False)
+    otro = proyecto.abrir(ruta)
+    _editar(otro, "extrusion", distancia="3 mm")
+    _sin_dudas(otro)
+    _en_su_lugar(otro)
+
+
+def test_la_tarjeta_abierta_antes_de_completar_no_pierde_lo_completado(tmp_path):
+    doc = proyecto.abrir(_viejo(tmp_path))
+    op = next(o for o in doc.operaciones if o.TIPO == "empalme")
+    nueva = type(op)(op.id, **{**op.p, "radio": "2 mm"})          # con las referencias de antes de completar
+    _estado, avisos = doc.previsualizar(nueva, doc.indice(op.id), en_vivo=True)
+    doc.completar_referencias()
+    doc.reemplazar(op.id, type(op)(op.id, **{**nueva.p, "aristas": [
+        {k: v for k, v in r.items() if k != "completada"} for r in nueva.p["aristas"]]}))
+    assert doc.operaciones[doc.indice(op.id)].p["aristas"][0]["completada"]
+    _sin_dudas(doc)
+
+
+@pytest.mark.parametrize("cache, aparte", [(True, False), (False, True), (True, True)],
+                         ids=["de_cache", "trabajador", "cache_y_trabajador"])
+def test_de_cache_y_con_el_trabajador_da_lo_mismo_que_recalcular(tmp_path, monkeypatch, cache, aparte):
+    referencia = proyecto.abrir(_viejo(tmp_path))
+    _editar(referencia, "extrusion", distancia="9 mm")
+
+    ruta = _viejo(tmp_path, monkeypatch, cache)
+    with zipfile.ZipFile(ruta) as z:
+        assert any(n.startswith("cache/") for n in z.namelist()) == cache
+    pedidos, correr = [], aislado.correr_json
+    monkeypatch.setattr(aislado, "correr_json", lambda tarea, *a: (pedidos.append(tarea), correr(tarea, *a))[1])
+    if aparte:
+        monkeypatch.setattr(aislado, "UMBRAL_PREVUELO_PARAMETROS", 1)
+    doc = proyecto.abrir(ruta)
+    _editar(doc, "extrusion", distancia="9 mm")
+    assert ("prevuelo_cambio" in pedidos) == aparte
+    _sin_dudas(doc)
+    _en_su_lugar(doc)
+    for hecha, otra in zip(_todas(doc), _todas(referencia), strict=True):
+        hecha, otra = hecha["completada"], otra["completada"]
+        assert (hecha["entorno"], hecha["indice"], hecha["de"]) == (otra["entorno"], otra["indice"], otra["de"])
+        assert hecha["firma"]["rel"] == pytest.approx(otra["firma"]["rel"])
+
+
+def test_la_dudosa_al_abrir_no_se_completa_y_no_se_reintenta():
+    forma = geo.caja(20, 20, 10)
+    arista = next(a for a in refs.subformas(forma, "arista") if refs.firma(a)["extremos"][0][2]
+                  != refs.firma(a)["extremos"][1][2])
+    ref = dict(refs.referencia("c", arista, forma))
+    del ref["entorno"]
+    medio = [10.0, 10.0, 5.0]        # el eje de la caja: igual de cerca de las cuatro verticales y sobre ninguna
+    ref["firma"] = {**ref["firma"], "medio": medio, "extremos": [[10, 10, 0], [10, 10, 10]], "rel": [0.5, 0.5, 0.5]}
+    del ref["indice"], ref["de"]
+    hecha = refs.completar(forma, ref)
+    assert hecha["completada"] is None
+    assert not refs.es_vieja(hecha)
+
+
+def test_completar_no_depende_de_que_se_este_abriendo():
+    forma = geo.caja(20, 20, 10)
+    ref = dict(refs.referencia("c", refs.subformas(forma, "arista")[0], forma))
+    del ref["entorno"]
+    ref["firma"] = {**ref["firma"], "medio": [10.0, 10.0, 5.0], "extremos": [[10, 10, 0], [10, 10, 10]],
+                    "rel": [0.5, 0.5, 0.5]}
+    del ref["indice"], ref["de"]
+    with refs.sin_dudas():
+        assert refs.completar(forma, ref)["completada"] is None
+
+
+def test_soporte_alargada_corrida_o_en_otro_lado():
+    base = {"geom": "linea", "medio": [2, 2, 5], "extremos": [[2, 2, 4], [2, 2, 6]]}
+    assert refs._mismo_soporte(base, {**base, "medio": [2, 2, 11], "extremos": [[2, 2, 4], [2, 2, 18]]})
+    assert not refs._mismo_soporte(base, {**base, "medio": [3, 2, 5], "extremos": [[3, 2, 4], [3, 2, 6]]})
+    cara = {"geom": "plano", "centro": [1, 1, 6], "normal": [0, 0, 1], "area": 400}
+    assert refs._mismo_soporte(cara, {**cara, "centro": [1, 1, 18]})
+    assert not refs._mismo_soporte(cara, {**cara, "centro": [1, 1, 18], "area": 300})
+    assert not refs._mismo_soporte(cara, {**cara, "centro": [9, 1, 6]})
+    tubo = {"geom": "cilindro", "centro": [0, 0, 5], "eje": [0, 0, 1], "radio": 3}
+    assert refs._mismo_soporte(tubo, {**tubo, "centro": [0, 0, 9]})
+    assert not refs._mismo_soporte(tubo, {**tubo, "radio": math.pi})
+
+
+def test_las_proyecciones_de_un_boceto_tambien_se_completan():
+    boceto = Boceto()
+    op = ops.OpBoceto("op1", "b", boceto=boceto)
+    forma = geo.caja(20, 20, 10)
+    ref = dict(refs.referencia("c", refs.subformas(forma, "arista")[0], forma))
+    del ref["entorno"]
+    boceto.proyecciones = [{"id": 1, "refs": [ref]}]
+    assert modulo_documento._tiene_viejas(op)
+    assert modulo_documento._cambiar_refs_del_paso(op, lambda r: refs.completar(forma, r))
+    assert op.boceto.proyecciones[0]["refs"][0]["completada"]
+    assert "completada" not in ref and "completada" not in boceto.proyecciones[0]["refs"][0]
+
+
+def test_una_completada_mal_formada_del_archivo_no_pasa(tmp_path):
+    ruta = _viejo(tmp_path)
+    doc = proyecto.abrir(ruta)
+    _todas(doc)[0]["completada"] = {"firma": {"geom": "linea"}}
+    doc.recalcular(0)
+    assert any(r.estado == "error" and "firma" in r.mensaje for r in doc.resultados)

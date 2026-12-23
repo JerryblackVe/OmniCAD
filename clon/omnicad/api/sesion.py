@@ -195,6 +195,7 @@ class Sesion:
     def transaccion(self):
         doc = self.doc
         self.tolerar_errores = False       # una herramienta lo prende dentro de su llamada para dejar pasos en rojo
+        doc.completar_referencias()        # REF-3: antes de la foto, o deshacer volvería a las referencias sin completar
         antes = json.dumps(doc.a_dict())
         pila, pila_rehacer, modificado = list(doc._deshacer), list(doc._rehacer), doc.modificado
         unidades = dict(doc.unidades)    # no entran en deshacer (set_document_units): se restauran a mano

@@ -16,7 +16,8 @@ Formato serializable de una referencia: {"tipo": "cara" | "arista" | "vertice", 
 B-2022: la referencia guarda además su "entorno" (qué caras la rodean, sin medidas): no cambia al editar una cota y
 desempata donde la firma confunde; si no hay candidata clara, la referencia se pierde. Entre varias de igual entorno
 (las instancias de un patrón) manda el número de orden. Sus medidas que un giro no cambia delatan un cuerpo girado.
-Las referencias viejas (sin entorno) resuelven como siempre y el paso queda con aviso si la elegida es dudosa.
+Las referencias viejas (sin entorno) resuelven como siempre y el paso queda con aviso si la elegida es dudosa. Antes
+del primer cambio de un diseño abierto se les guarda en "completada" los datos de una nueva (`completar`).
 """
 import hashlib
 import math
@@ -155,6 +156,9 @@ def firma(sub, caja=None):
     return f
 
 
+_NO_CUENTAN = ("entorno", "completada")
+
+
 class Referencia(dict):
     """Una referencia recién creada. Es un dict, pero el "entorno" no cuenta al compararla: es la MISMA que la
     guardada sin él (un paso viejo), así la selección quita con un clic la cara que ya estaba elegida."""
@@ -162,7 +166,8 @@ class Referencia(dict):
     def __eq__(self, otra):
         if not isinstance(otra, dict):
             return NotImplemented
-        return {k: v for k, v in self.items() if k != "entorno"} == {k: v for k, v in otra.items() if k != "entorno"}
+        return ({k: v for k, v in self.items() if k not in _NO_CUENTAN}
+                == {k: v for k, v in otra.items() if k not in _NO_CUENTAN})
 
     def __ne__(self, otra):
         igual = self.__eq__(otra)
@@ -466,9 +471,75 @@ def _firmas(forma, tipo, con_caja):
     return e[1:]
 
 
+def es_vieja(ref):
+    """Referencia a una cara, arista o vértice sin "entorno" y que todavía no se intentó completar."""
+    return (isinstance(ref, dict) and ref.get("tipo") in ("cara", "arista", "vertice")
+            and isinstance(ref.get("firma"), dict) and not any(k in ref for k in _NO_CUENTAN))
+
+
+def _al_dia(ref):
+    """La referencia con lo de su "completada" en el lugar (del archivo solo se toman estos cuatro datos)."""
+    c = ref.get("completada")
+    if not isinstance(c, dict):
+        return ref
+    return {**ref, **{k: c[k] for k in ("firma", "indice", "de", "entorno") if k in c}}
+
+
+def _mismo_soporte(f, g):
+    """¿La firma `g` es de la misma recta, plano o eje que la guardada `f`? Una cota editada alarga la arista sobre su
+    recta, corre la cara plana por su normal (igual de grande) o el cilindro por su eje; es raro que otra caiga ahí."""
+    geom = f["geom"]
+    if g["geom"] != geom:
+        return False
+
+    def sobre(v, direccion):
+        d = np.asarray(direccion, float)
+        largo = np.linalg.norm(d)
+        return largo > 1e-9 and np.linalg.norm(np.cross(v, d / largo)) <= 1e-6
+
+    def igual(clave):
+        return clave in f and clave in g and np.allclose(f[clave], g[clave], rtol=1e-9, atol=1e-6)
+
+    if geom == "linea":
+        d = np.subtract(*f["extremos"])
+        return sobre(np.subtract(g["medio"], f["medio"]), d) and sobre(np.subtract(*g["extremos"]), d)
+    if geom == "plano":
+        return igual("normal") and igual("area") and sobre(np.subtract(g["centro"], f["centro"]), f["normal"])
+    if geom == "cilindro":
+        return igual("radio") and "eje" in f and sobre(g["eje"], f["eje"]) and sobre(
+            np.subtract(g["centro"], f["centro"]), f["eje"])
+    return geom == "circulo" and igual("radio") and igual("centro")
+
+
+def completar(forma, ref):
+    """La referencia vieja `ref` con "completada": lo que guardaría hoy una nueva de la subforma que resuelve en `forma`,
+    el cuerpo tal como se abrió. Se da por segura si hoy no avisaría o si es la única subforma sobre su recta, plano o
+    eje (un diseño guardado después de editarlo ya no coincide exacto). Si no, "completada" queda en None: sigue como
+    vieja y no se vuelve a intentar contra un cuerpo ya editado."""
+    dudas, ficha = [], _ABRIENDO.set(False)      # acá la duda cuenta aunque se esté abriendo
+    try:
+        with anotar_dudas(dudas):
+            sub = resolver(forma, ref)
+    finally:
+        _ABRIENDO.reset(ficha)
+    datos = None
+    if sub is not None and dudas:
+        _caja, subs, firmas = _firmas(forma, ref["tipo"], "rel" in ref["firma"])
+        mismas = [s for s, g in zip(subs, firmas, strict=True) if _mismo_soporte(ref["firma"], g)]
+        dudas = [] if len(mismas) == 1 and mismas[0].IsSame(sub) else dudas
+    if sub is not None and not dudas:
+        nueva = referencia(ref.get("cuerpo"), sub, forma)
+        datos = {k: nueva[k] for k in ("firma", "indice", "de", "entorno") if k in nueva}
+        igual = resolver(forma, {**ref, **datos})
+        if igual is None or not igual.IsSame(sub):
+            datos = None
+    return {**ref, "completada": datos}
+
+
 def resolver(forma, ref, umbral=0.35):
     """Subforma de `forma` que corresponde a la referencia, o None si ninguna se puede dar por buena. Con "entorno"
     manda la vecindad (`_por_entorno`); sin él, la firma sola (`_por_firma`), con aviso si es dudosa."""
+    ref = _al_dia(ref)
     tipo = ref["tipo"]
     caja, subs, firmas = _firmas(forma, tipo, "rel" in ref["firma"])
     escala = max(math.dist(caja[0], caja[1]), 1e-6) if caja else 1.0
@@ -634,6 +705,7 @@ def es_dudosa(forma, ref, i):
     """Para quien no puede quedarse con «la más parecida» (las tarjetas de plugin): True si la subforma `i` que dio
     `resolver` puede no ser la referida, porque otra se parece casi igual o porque cambió la cantidad de subformas y la
     elegida ya no está en el mismo lugar (una cara plana: en el mismo plano)."""
+    ref = _al_dia(ref)
     tipo, f = ref["tipo"], ref["firma"]
     caja, subs, firmas = _firmas(forma, tipo, "rel" in f)
     # Con la misma cantidad de subformas, la única igual dentro del cuerpo es esa, aunque el cuerpo se haya movido
