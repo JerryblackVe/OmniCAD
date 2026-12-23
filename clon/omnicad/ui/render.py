@@ -56,6 +56,7 @@ from .comandos.aspecto import Aspecto
 from .formulario import NumeroDecimal     # B-202: acepta «0.25» y «0,25»
 from .cinta import ESPACIOS, accion_secundaria, grupo_secundario
 from .formulario import ANCHOS, armar_cabecera, fila_mensaje, poner_mensaje
+from .guardar_archivo import con_extension, confirmar_reemplazo, pedir_ruta
 from .iconos import icono
 from .superposiciones import AreaVisor
 from ..nucleo.render_cpu import ENTORNOS, cielo_de, color_y_acabado, malla_suave, malla_suave_aparte  # noqa: F401 — se re-exportan (tests, animación)
@@ -1526,6 +1527,9 @@ CALIDADES = [("Borrador (1×)", 1), ("Estándar (2×)", 2), ("Final (3×)", 3)]
 MPX_LENTO = 16          # megapíxeles desde los que el diálogo avisa que el render tarda
 
 
+FILTRO_PNG = "Imagen PNG (*.png)"
+
+
 class DialogoRenderizar(QDialog):
     """RENDERIZAR › Renderizar [GUID-AFA42779] (renderizador local) y Capturar imagen [GUID-BF31CE62]."""
 
@@ -1572,6 +1576,7 @@ class DialogoRenderizar(QDialog):
         self.ruta = QLineEdit(str(ruta_defecto))
         examinar = QToolButton(text="…")
         examinar.clicked.connect(self._examinar)
+        self._confirmada = ""                # la que ya se aceptó reemplazar en el diálogo de «…»
         fila = QHBoxLayout()
         fila.addWidget(self.ruta, 1)
         fila.addWidget(examinar)
@@ -1648,9 +1653,20 @@ class DialogoRenderizar(QDialog):
             self._relacion = self.ancho.value() / max(self.alto.value(), 1)
 
     def _examinar(self):
-        ruta, _f = QFileDialog.getSaveFileName(self, "Guardar imagen", self.ruta.text(), "Imagen PNG (*.png)")
+        ruta, _f = pedir_ruta(self, "Guardar imagen", self.ruta.text(), FILTRO_PNG)
         if ruta:
-            self.ruta.setText(ruta if ruta.lower().endswith(".png") else ruta + ".png")
+            self._confirmada = ruta
+            self.ruta.setText(ruta)
+
+    def accept(self):
+        """La ruta tecleada se completa con «.png» y no pisa un archivo sin preguntar (B-947)."""
+        ruta = self.ruta.text().strip()
+        if ruta:
+            ruta = con_extension(ruta, FILTRO_PNG)
+            if ruta != self._confirmada and Path(ruta).is_file() and not confirmar_reemplazo(self, [Path(ruta)]):
+                return
+            self.ruta.setText(ruta)
+        super().accept()
 
     def valores(self):
         return {"ancho": self.ancho.value(), "alto": self.alto.value(), "motor": self.motor.currentData(),

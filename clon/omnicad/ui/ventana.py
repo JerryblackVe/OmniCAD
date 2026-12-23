@@ -64,6 +64,7 @@ from .arrastre_componente import ArrastreComponente
 from .cinta import Cinta
 from .comando import ContextoComando, PanelComando
 from .formulario import un_renglon
+from .guardar_archivo import confirmar_reemplazo, pedir_ruta
 from .comandos import CATALOGO, comando_para
 from .dialogo_parametros import DialogoParametros
 from .dialogos import DialogoIncrementos, DialogoRecuperados, DialogoRejilla
@@ -4604,7 +4605,7 @@ class VentanaPrincipal(QMainWindow):
         return self._guardar_en(self.doc.ruta)
 
     def guardar_como(self):
-        ruta, _ = QFileDialog.getSaveFileName(self, "Guardar proyecto", f"{self.doc.nombre}.omnicad", FILTRO_PROYECTO)
+        ruta, _ = pedir_ruta(self, "Guardar proyecto", f"{self.doc.nombre}.omnicad", FILTRO_PROYECTO)
         return self._guardar_en(ruta) if ruta else False
 
     def _guardar_en(self, ruta):
@@ -4715,19 +4716,17 @@ class VentanaPrincipal(QMainWindow):
             carpeta.mkdir(exist_ok=True)
             ruta = str(carpeta / f"{self.doc.nombre}.{extension}")
         else:
-            ruta, _ = QFileDialog.getSaveFileName(self, "Guardar como malla", f"{self.doc.nombre}.{extension}",
-                                                 f"{ex.FORMATOS_MALLA[formato]} (*.{extension})")
+            ruta, _ = pedir_ruta(self, "Guardar como malla", f"{self.doc.nombre}.{extension}",
+                                 f"{ex.FORMATOS_MALLA[formato]} (*.{extension})")
         if not ruta:
             return
-        if Path(ruta).suffix.lower() != f".{extension}":
-            ruta += f".{extension}"
         try:
             cuerpos = caja.cuerpos_elegidos()
             rutas = ex.rutas_malla(cuerpos, ruta, formato=formato, estructura=opciones["estructura"])
-            # Con un solo archivo, «Guardar como» ya preguntó por él, pero no por el `.mtl` de un OBJ.
+            # Con un solo archivo, `pedir_ruta` ya preguntó por él, pero no por el `.mtl` de un OBJ.
             existentes = [a for r in rutas for a in ex.archivos_de_malla(r)
                           if a.exists() and (opciones["estructura"] == "uno_por_cuerpo" or a != r)]
-            if existentes and not utilidad and not self._confirmar_reemplazo(existentes):
+            if existentes and not utilidad and not confirmar_reemplazo(self, existentes):
                 return
         except (geo.ErrorGeometria, ex.ErrorExportacion, RuntimeError, OSError) as e:
             QMessageBox.critical(self, "No se pudo guardar la malla", str(e))
@@ -4769,11 +4768,6 @@ class VentanaPrincipal(QMainWindow):
         except Exception as e:
             QMessageBox.critical(self, "No se pudo guardar la malla", str(e))
 
-    def _confirmar_reemplazo(self, existentes):
-        mas = f" y {len(existentes) - 1} más" if len(existentes) > 1 else ""
-        return QMessageBox.question(self, "Reemplazar archivos", f"Ya existe «{existentes[0].name}»{mas}. ¿Reemplazar?",
-                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes
-
     def exportar(self, formato_salida=None):
         cuerpos = list(self.doc.estado_final.cuerpos.values())
         if not cuerpos:
@@ -4784,13 +4778,10 @@ class VentanaPrincipal(QMainWindow):
         else:
             formatos = [formato_salida] if formato_salida else list(ex.formatos())
         filtros = ";;".join(f"{ex.formatos()[f]} (*.{f})" for f in formatos)
-        ruta, filtro = QFileDialog.getSaveFileName(self, "Exportar", f"{self.doc.nombre}.{formatos[0]}", filtros)
+        ruta, _ = pedir_ruta(self, "Exportar", f"{self.doc.nombre}.{formatos[0]}", filtros)
         if not ruta:
             return
         sufijo = Path(ruta).suffix.lower().lstrip(".")
-        if sufijo not in formatos:                    # sin extensión: la del filtro elegido
-            sufijo = next((f for f in formatos if f"(*.{f})" in filtro), formatos[0])
-            ruta = f"{ruta}.{sufijo}"
         afuera = ""
         if ex.lleva_solo_visibles(sufijo):            # B-942: mallas y formatos de plugin llevan solo lo visible
             from .guardar_malla import ocultos_de_ventana
@@ -4802,7 +4793,7 @@ class VentanaPrincipal(QMainWindow):
             afuera = f"; {len(cuerpos) - len(visibles)} oculto(s) quedaron afuera" if len(visibles) < len(cuerpos) else ""
             cuerpos = visibles
         mtl = [a for a in ex.archivos_de_malla(ruta)[1:] if a.exists()]
-        if mtl and not self._confirmar_reemplazo(mtl):
+        if mtl and not confirmar_reemplazo(self, mtl):
             return
         opciones = None
         formato_plugin = sdk_formatos_archivo.de(ruta, "exportar")
