@@ -367,6 +367,10 @@ class Comando:
     def crear_op(self, clase, v, ctx, **params):
         """Arma la operación nueva o la versión editada (conserva id, nombre y supresión)."""
         if ctx.op is not None:          # una versión de cálculo se conserva: editar no le cambia el cálculo a una receta vieja (salvo las que se renuevan)
+            # Aceptar sin tocar nada no renueva: el paso guardado vuelve tal cual (la pieza cambiaba hasta un 12 % sin avisar)
+            if (any(ctx.op.p.get(k) != clase.PARAMS[k] for k in VERSIONES_QUE_SE_RENUEVAN if k in clase.PARAMS)
+                    and _sin_tocar(getattr(ctx, "al_abrir", None), v)):
+                return ctx.op.copia()
             versiones = {k: v for k, v in ctx.op.p.items() if k.startswith("version_") and k not in VERSIONES_QUE_SE_RENUEVAN and k in clase.PARAMS}
             return clase(ctx.op.id, ctx.op.nombre, ctx.op.suprimida, **{**versiones, **params})
         return clase(ctx.doc.nuevo_id(), self.nombre_nuevo(ctx), **params)
@@ -1033,6 +1037,14 @@ def _cuantos(valor):
     return len(valor) if isinstance(valor, (list, tuple)) else int(bool(valor))
 
 
+def _sin_tocar(al_abrir, v):
+    """¿Los campos siguen como al abrir? Lo elegido que no se tocó es el mismo objeto, así que no se comparan formas."""
+    try:
+        return al_abrir is not None and bool(al_abrir == v)
+    except (ValueError, TypeError):      # otra elección con arrays dentro: no se puede comparar, o sea cambió
+        return False
+
+
 class PanelComando(QFrame):
     """Panel flotante de un comando. Emite `aceptado(op)` o `cancelado()`."""
     aceptado = Signal(object)
@@ -1321,6 +1333,8 @@ class PanelComando(QFrame):
         self._activar(primera)
         recordar_en_experto(self.seccion, getattr(ctx.ventana, "prefs", None), comando.CLAVE)   # UX-16
         comando.preparar_panel(self)
+        if ctx.op is not None:      # cómo quedaron los campos al abrir: ver `Comando.crear_op`
+            ctx.al_abrir = {k: list(x) if isinstance(x, list) else x for k, x in self.valores.items()}
         self._programar()
         self._registrar_uso("comando_abierto")
         self._avisar_plugins("tarjeta_abierta")

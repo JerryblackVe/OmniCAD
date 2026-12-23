@@ -856,7 +856,8 @@ def edit_feature(sesion, feature: str, params: dict):
                         "(p. ej. shell con faces=\">Z\"), o deshacelo con undo si recién lo creaste.")
     nueva = op.copia()
     nueva.p.update(copy.deepcopy(params))
-    nueva.p.update({k: nueva.PARAMS[k] for k in VERSIONES_QUE_SE_RENUEVAN if k in nueva.PARAMS})     # B-1464, SOLIDO-23
+    if nueva.p != op.p:          # sin cambiar nada, la forma guardada queda: no se renueva el cálculo
+        nueva.p.update({k: nueva.PARAMS[k] for k in VERSIONES_QUE_SE_RENUEVAN if k in nueva.PARAMS})     # B-1464, SOLIDO-23
     if (nueva.TIPO == "plano" and nueva.p.get("tipo") == "angulo" and nueva.p.get("refs")
             and nueva.p["refs"] != op.p.get("refs") and "eje_0" not in params):
         from ..timeline.entidades import como_eje, resolver
