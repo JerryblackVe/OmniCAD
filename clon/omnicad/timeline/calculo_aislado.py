@@ -21,6 +21,7 @@ from pathlib import Path
 import numpy as np
 
 from ..nucleo import aislado, consultas, geometria as geo, intercambio
+from ..nucleo.referencias import Referencia
 from ..restricciones.boceto import Boceto
 from ..restricciones.boceto3d import Resultado3D
 from ..restricciones.solver import ResultadoSolver
@@ -104,7 +105,7 @@ def _codificar(raiz, conservar=(), transporte=True, perfiles_diferidos=False):
         i = indices[id(v)] = len(nodos)
         retenidos.append(v)              # impide reciclar ids de los diccionarios temporales de a_dict()
         nodos.append(None)
-        if type(v) is dict:
+        if type(v) in (dict, Referencia):
             nodo = ["dict", [[guardar(k), guardar(x)] for k, x in v.items()]]
         elif type(v) in (list, tuple, set, frozenset):
             nodo = [type(v).__name__, [guardar(x) for x in v]]
