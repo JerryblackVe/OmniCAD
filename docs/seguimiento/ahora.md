@@ -9,7 +9,6 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 |---|---|---|
 | Chat maestro | TANDA-18 | Integrar la tanda 18 |
 | Boceto Pantalla | B-1664 | En curso |
-| Chat maestro | B-411 | Midiendo en Windows |
 
 ## Esperan integrar
 
