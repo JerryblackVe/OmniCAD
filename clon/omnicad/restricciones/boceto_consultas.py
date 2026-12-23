@@ -691,11 +691,11 @@ class _Consultas:
     # ------------------------------------------------------------ geometría para perfiles y dibujo
     def primitiva_propia(self, cid):
         """La primitiva sin la matriz de su objeto vectorial: el espacio de `coords`, el solver y las cotas (B-1680)."""
-        return primitivas_entidad(self.curvas[cid], self.coords, curvas=self.curvas)[0]
+        return primitivas_entidad(self.curvas[cid], self.coords, curvas=self.curvas, guardar=True)[0]
 
     def primitivas(self, cid):
         """Primitivas 2D de una curva (un texto da varias; las demás, una)."""
-        prims = primitivas_entidad(self.curvas[cid], self.coords, curvas=self.curvas)
+        prims = primitivas_entidad(self.curvas[cid], self.coords, curvas=self.curvas, guardar=True)
         if self.objetos:
             from . import objetos
             return objetos.aplicar_a_primitivas(self, cid, prims)
