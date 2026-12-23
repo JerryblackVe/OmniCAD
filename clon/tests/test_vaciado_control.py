@@ -109,3 +109,17 @@ def test_vaciado_cerrado_no_parte_la_pieza_en_dos(peso, espesor):
     forma = s.cuerpo("Cuerpo1").forma
     assert geo.es_valida(forma) and len(geo.solidos(forma)) == 1 and _cascaras(forma) == 2
     assert 0 < geo.volumen_exacto(forma) < antes * 0.5
+
+
+@pytest.mark.parametrize("espesor,direccion", [(0.5, "inside"), (1, "inside"), (0.5, "both")])
+def test_b2085_vaciado_sin_la_cara_de_abajo_de_una_suave_de_peso_alto(espesor, direccion):
+    """El kernel dejaba un vértice con tolerancia mayor que la pared: autointersección, y hacia ambos lados 2 sólidos."""
+    s = api.Sesion()
+    _ok(s, "create_cylinder", radius=10, height=20)
+    b = _boceto(s, 50, {"type": "circle", "center": [0, 0], "radius": 5}, 1)
+    lado = _ok(s, "find_faces", body="Cuerpo1", selector="not (>Z or <Z)")["faces"][0]["id"]
+    _ok(s, "loft", sections=[">Z", {"sketch": b, "profile": 0}], operation="join", body="Cuerpo1",
+        start_condition={"type": "smooth", "face": lado, "weight": 3})
+    _ok(s, "shell", body="Cuerpo1", faces="<Z", thickness=espesor, direction=direccion)
+    cuerpo = _ok(s, "check_geometry")["bodies"][0]
+    assert cuerpo["solids"] == 1 and not cuerpo["issues"], cuerpo
