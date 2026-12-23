@@ -14,6 +14,7 @@ import time
 
 TOPE_CAMPOS = 5            # UX-5
 TOPE_MENSAJE = 60          # UX-9
+TAMANO = (1400, 900)       # ventana en la que se arman las tarjetas
 _CODIGO = re.compile(r"#[0-9a-fA-F]{6}\b|\b0x[0-9a-fA-F]+\b|\b[a-z]+_[a-z0-9_]+\b")
 
 
@@ -103,7 +104,7 @@ def _auditar(claves, contexto):
     carpeta = tempfile.mkdtemp()
     doc = contexto() if contexto is not None and contexto is not _en_boceto else crear_documento_ejemplo()
     ventana = VentanaPrincipal(doc, prefs=Preferencias(QSettings(carpeta + "/p.ini", QSettings.IniFormat)))
-    ventana.resize(1400, 900)
+    ventana.resize(*TAMANO)
     ventana.show()
     if contexto is _en_boceto:
         contexto(ventana)

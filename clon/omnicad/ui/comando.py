@@ -800,7 +800,7 @@ class _FilaLista(QWidget):
         self.tabla.horizontalHeader().hide()
         self.tabla.verticalHeader().hide()
         self.tabla.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
-        self.tabla.setMaximumHeight(92)
+        self.tabla.setMaximumHeight(32)        # VENT-24: vacía, un renglón
         self.tabla.itemSelectionChanged.connect(self._fila_elegida)
         caja.addWidget(self.tabla)
         pie = QHBoxLayout()
@@ -835,6 +835,7 @@ class _FilaLista(QWidget):
         self._items = firma
         self.tabla.blockSignals(True)
         self.tabla.setRowCount(n)
+        self.tabla.setMaximumHeight(92 if n else 32)
         for i, texto in enumerate(items):
             item = QTableWidgetItem(texto)
             if i < len(iconos_items) and iconos_items[i]:
