@@ -959,6 +959,10 @@ def _quiebra(forma, grados=5.0):
     return False
 
 
+class _Retorcida(geo.ErrorGeometria):
+    """La mezcla de secciones saldría retorcida: es un error, no se cae al barrido del kernel (que la cruza)."""
+
+
 def _secciones_giradas(espina, perfiles, por_tramo=16):
     """B-1960: cuando las tangentes de la línea central en dos perfiles seguidos difieren más de 90°, el barrido del
     kernel da vuelta uno (compara los perfiles entre sí y no contra la línea) y la pared se cruza. Devuelve secciones a lo
@@ -1012,23 +1016,41 @@ def _secciones_giradas(espina, perfiles, por_tramo=16):
     if any(len(c) != n for c in contornos):
         return None
 
-    def inicio(curva, lugar):
-        return (_xyz(curva.StartPoint()) - puntos[lugar]) @ marcos[lugar]
+    def de_frente(i):
+        """Puntos de cada arista del perfil `i` como se ven con su plano mirando de frente a la línea (giro mínimo), con el
+        centro en cero. Sin esto el perfil del otro extremo llega inclinado y «la esquina más cercana» es la de al lado."""
+        normal = giro(alineados.Shape().Value(i + 1), lugares[i])
+        normal /= math.copysign(float(np.linalg.norm(normal)), float(normal @ tangentes[0]))
+        suma = normal + tangentes[0]
+        rotar = np.eye(3) + 2.0 * np.outer(tangentes[0], normal) - np.outer(suma, suma) / (1.0 + normal @ tangentes[0])
+        q = np.array([[_xyz(c.Value(t)) for t in np.linspace(c.FirstParameter(), c.LastParameter(), 12, endpoint=False)]
+                      for c in contornos[i]])
+        q = (q - puntos[lugares[i]]) @ marcos[lugares[i]] @ rotar.T
+        return q - q.mean(axis=(0, 1))
+
+    def area(q):            # con signo, mirando por la línea
+        q = q.reshape(-1, 3)
+        return float(np.cross(q, np.roll(q, -1, axis=0)).sum(axis=0) @ tangentes[0]) / 2.0
 
     primero = None
     for i, contorno in enumerate(contornos):
         sentido = giro(alineados.Shape().Value(i + 1), lugares[i]) @ tangentes[0]
         if primero is None:
-            primero = sentido
+            primero, antes = sentido, de_frente(i)
             continue
         if sentido * primero < 0:       # el kernel lo había dado vuelta
             for curva in contorno:
                 curva.Reverse()
             contorno.reverse()
-        antes = [inicio(c, lugares[i - 1]) for c in contornos[i - 1]]
-        aqui = [inicio(c, lugares[i]) for c in contorno]
-        k = min(range(n), key=lambda k: sum(np.linalg.norm(antes[j] - aqui[(j + k) % n]) for j in range(n)))
+        aqui = de_frente(i)
+        k = min(range(n), key=lambda k: np.linalg.norm(antes - np.roll(aqui, -k, axis=0), axis=2).sum())
         contornos[i] = contorno[k:] + contorno[:k]
+        aqui = np.roll(aqui, -k, axis=0)
+        # red (B-2013): retorcida, la sección del medio se angosta (a 90° queda en la mitad)
+        lados = math.sqrt(abs(area(antes))) + math.sqrt(abs(area(aqui)))
+        if area((antes + aqui) / 2.0) * math.copysign(1.0, area(antes)) < 0.7 * (lados / 2.0) ** 2:
+            raise _Retorcida("⚠ La pieza sale retorcida: usá una línea central menos curva.")
+        antes = aqui
 
     aristas = []        # por arista: (grado, nudos, multiplicidades, [(polos locales, pesos) de cada perfil])
     for j in range(n):
@@ -1079,6 +1101,8 @@ def _por_linea_central(espina, perfiles, solido, vieja=False):
             giradas = _secciones_giradas(espina, perfiles)
             if giradas is not None:
                 return _loft_directo(giradas, solido, False, False, False)
+        except _Retorcida:
+            raise
         except Exception:  # noqa: BLE001 — si algo falla sigue el barrido del kernel, como antes
             pass
     ps = BRepOffsetAPI_MakePipeShell(espina)
