@@ -13,7 +13,7 @@ Se aplican antes que cualquier otra regla, en el coordinador, E1–E11, OpenCode
 4. **Eficiencia**: modelo y esfuerzo justos; solo `tests_afectados.py --correr`, con turno («Dónde se trabaja»), sin repetir; mensajes cortos; leer solo la sección necesaria. Esfuerzo mínimo que alcance, se sube solo si hace falta (Protocolo de ahorro, punto 3). **Si `tests_afectados.py` elige más de 15 grupos** (cambios en el núcleo), la sesión corre solo los tests de su ítem y los de los archivos que importan directo lo que tocó, y la suite completa queda para el cierre nocturno (Gerardo, 2026-11-15, por la cola de tests). `tests_afectados.py` avisa cuando pasa de 15 grupos.
 5. **Nada es «listo» sin verificar**: ruff y `tests_afectados.py --correr` en verde con la salida real, y `ponytail-review`; la suite completa y la humo corren cada noche («Pruebas pesadas de noche»).
 6. **Inspirarse en Fusion, no copiarlo (Gerardo, 2026-12-13 y 17)**: un chico de 10 años tiene que manejarlo sin que pierda potencia (regla 14). Antes de arreglar, leer `docs/fusion_docs` como referencia; si hacerlo igual que Fusion lo complica, gana lo simple.
-7. **Probar como una persona**: mouse, teclado, valores raros; E11 con mouse real solo con el OK de Gerardo.
+7. **Probar como una persona**: mouse, teclado, valores raros; mouse real en la PC solo con el OK de Gerardo (en el Windows del servidor, sin pedirlo).
 8. **Seguridad**: sin push, gasto, borrado (las sesiones terminadas se archivan, no se borran) ni archivos privados sin el OK de Gerardo; credenciales nunca a la vista; MCP solo en 127.0.0.1.
 9. **Solo OpenCascade**.
 10. **Todo en MCP y CLI**: cada herramienta nueva con su versión para agentes, test y doc.
@@ -67,9 +67,9 @@ Se aplican antes que cualquier otra regla, en el coordinador, E1–E11, OpenCode
   cierra) entra en el momento, o antes si Gerardo dice «mandá».
 
 ## Dónde se trabaja: en el servidor de Oracle (Gerardo, 2026-12-17)
-> **Servidor de Oracle desde 2026-12-17 (Gerardo: «vamos a pasar toda la programación y las pruebas al vps»).** La programación y las pruebas van en `ssh omnicad-oracle` (Ubuntu 24.04); la PC queda para lo propio de Windows (app, medidas, instalador, E11) y como copia principal de `main`, que trae los commits del servidor con `git fetch` (el servidor no tiene claves de GitHub). Los ítems ya empezados en la PC se terminan ahí. Es la prueba de Oracle (USD 300, vence cerca del 2027-01-16): no pasar la cuenta a pago. Se copian `main`, ramas `item/*` y `docs/fusion_docs/`; nunca `historial-local`, `privado/`, `analisis/` ni `evidencias/`. La VPS de Google sigue muerta: lo que otros documentos digan de ella no vale para esta.
+> **Servidor de Oracle desde 2026-12-17 (Gerardo: «vamos a pasar toda la programación y las pruebas al vps»).** La programación y las pruebas van en `ssh omnicad-oracle` (Ubuntu 24.04); la PC queda para medidas, instalador, piezas reales y Fusion (ventana y mouse de Windows se prueban en el [Windows del servidor](docs/coordinacion.md)) y como copia principal de `main`, que trae los commits del servidor con `git fetch` (el servidor no tiene claves de GitHub). Los ítems ya empezados en la PC se terminan ahí. Es la prueba de Oracle (USD 300, vence cerca del 2027-01-16): no pasar la cuenta a pago. Se copian `main`, ramas `item/*` y `docs/fusion_docs/`; nunca `historial-local`, `privado/`, `analisis/` ni `evidencias/`. La VPS de Google sigue muerta: lo que otros documentos digan de ella no vale para esta.
 - `main` vive en GitHub (remoto `origin`); la copia de trabajo es la PC de Gerardo (Windows, `D:\PROGRAMA`), con el
-  Python del venv: `clon/.venv/Scripts/python.exe`. La app, las mediciones en ms y lo propio de Windows se miden en la PC.
+  Python del venv: `clon/.venv/Scripts/python.exe`. Las mediciones en ms se hacen en la PC.
 - Un worktree por ítem: `bash scripts/worktree_item.sh crear <ID>` (rama `item/<ID>`, carpeta `<repo>/.worktrees/<ID>`, dentro
   del repo).
 - Tests de a 1 con `scripts/turno.py` (`OMNICAD_TURNOS=1`, a mano en la PC: una sola corrida pesada a la vez por la
@@ -133,7 +133,7 @@ Se aplican antes que cualquier otra regla, en el coordinador, E1–E11, OpenCode
 - Al probar la app se simula a una persona que la usa todos los días: mouse (elegir en el visor, arrastrar asas,
   hover, doble clic), botones, Enter, Esc, Tab y **teclear en los campos** (unidades, expresiones, vacío, 0, negativo,
   enormes), mirando dónde aparece lo escrito y qué mensaje sale. Llamar a la API no reemplaza esto.
-- Eventos simulados al widget, nunca el cursor real (skill `omnicad-test`, sección 4b); la única excepción es E11 (ver «Agente de Computer Use»).
+- Eventos simulados al widget, nunca el cursor real (skill `omnicad-test`, sección 4b); las excepciones son E11 (ver «Agente de Computer Use») y el Windows del servidor.
 - Una prueba de la app está completa solo si cubre los 10 puntos de la lista (cinta, comandos, campos, asas,
   timeline y visor, atajos, guardar/deshacer, ventana chica, pieza real con capturas, sin excepciones en slots de Qt).
   Lo que no se pudo se dice con ⚠. Lista completa y `scripts/prueba_ui/`: [docs/coordinacion.md](docs/coordinacion.md).
@@ -240,12 +240,12 @@ agregar»), sin cortar sesiones en curso, avisando el costo. Los números 1 a 6 
 - Sin el recurso, sigue con lo que puede y anota el caso para después.
 
 ## Agente de Computer Use: E11 en la PC (Gerardo, 2026-11-13)
-- **E11** corre en la PC (Fusion, la ventana de Windows y `mcp__computer-use`). Sonnet medio por defecto.
+- **E11** corre en la PC (Fusion, la ventana de Windows y `mcp__computer-use`). Sonnet medio por defecto. Lo que no necesite Fusion ni medir velocidad va en el Windows del servidor, sin pedir OK.
 - Usa OmniCAD y Fusion como un usuario real: mouse, teclado, menús, diálogos y asas. Modela de verdad, captura
   imágenes, graba video si hace falta y compara contra Fusion.
 - Cada falla va a `evidencias/reportes_pc/<fecha>_<tema>/` con capturas y pasos reproducibles. Avisa al coordinador,
   que asigna, recibe y decide. Si se bloquea, pide ayuda en vez de insistir.
-- Complementa `scripts/prueba_ui` y la skill `omnicad-test`, no los reemplaza. Mueve el cursor real (única excepción a
+- Complementa `scripts/prueba_ui` y la skill `omnicad-test`, no los reemplaza. En la PC mueve el cursor real (única excepción a
   «eventos simulados»): corre solo con el OK de Gerardo. No toca código.
 - Detalle: [docs/coordinacion.md](docs/coordinacion.md).
 

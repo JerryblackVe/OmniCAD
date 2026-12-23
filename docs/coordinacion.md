@@ -34,6 +34,7 @@ Procedimientos completos que antes vivían en `CLAUDE.md` (movidos el 2026-11-13
 ## Windows de prueba dentro del servidor de Oracle (Gerardo, 2026-12-23)
 Windows 11 IoT LTSC de evaluación (90 días) en QEMU/KVM, en `~/winvm` del servidor. Muere con la prueba de Oracle.
 - En el servidor, con `scripts/winvm/winvm.sh`: `arrancar`, `apagar`, `estado`, `foto`, `codigo <rev>` (copia ese commit a `C:\omnicad`), `preparar` (Python, OpenGL y venv; repetible) y `ssh <comando>`.
+- **Qué se prueba ahí (Gerardo, 2026-12-23):** todo lo de ventana, mouse y teclado de Windows, **sin pedirle OK** (no es su mouse). En la PC quedan solo: medir ms, juzgar el aspecto, Fusion, las piezas reales y el instalador. `ventana <cmd>` corre en el escritorio de esa máquina; `suite [rev]` corre ahí la humo y la suite completa y deja `~/winvm/ultima.txt` (termina en «FIN»). Mientras corre `suite`, no tocar ese escritorio.
 - Sirve para pytest en Windows y pruebas de ventana con su propio mouse. **No sirve para medir velocidad ni juzgar el aspecto**: no tiene placa de video (OpenGL por procesador, Mesa). Eso sigue en la PC.
 - **Una corrida por vez** en cada VM y apagarla al terminar: cada una usa 4 hilos y 10 GB del servidor compartido.
 - Segunda VM (`~/winvm-mouse`), para ventana y mouse: el mismo script con `WINVM_DIR=~/winvm-mouse WINVM_SSH=2223 WINVM_VNC=2`. El escritorio de `~/winvm` no se toca mientras corre la suite.
