@@ -263,7 +263,9 @@ def _migrar_angulo_despegue(d):
 # lo más alto medido contra Fusion (5, en la cúpula); con 10 el área de la superficie saltaba de 314 a 25 840 mm² y con 1000 a
 # 6·10⁸; en la solevación sólida, Tangente con 10 o 1000 falla y Suave da un sólido de 1,8·10⁵ mm² sin sentido.
 PESO_MAXIMO = 5.0
-_migrar_tope = _migrador("version_tope")     # B-1464: un diseño guardado antes del tope (sin `version_tope`) abre como antes
+# Un diseño guardado sin estas claves abre como antes: sin tope de peso (B-1464), y sin error ni geometría nueva por
+# agujeros o línea central corta (SOLIDO-23)
+_migrar_solevacion = _migrador("version_tope", "version_solevacion")
 
 
 class OpSolevacion(_OpCrear):
@@ -275,11 +277,11 @@ class OpSolevacion(_OpCrear):
     PARAMS = {"secciones": [], "carriles": [], "linea_central": [], "cerrada": False, "reglada": False,
               "operacion": "nuevo", "objetivos": [], "condicion_inicio": None, "condicion_fin": None,
               "fusionar_tangentes": False, "condiciones_medias": {}, "cadena": False, "version_angulo": 2,
-              "condicion_exacta": False, "version_tope": 2}      # H-91: las recetas viejas siguen con secciones auxiliares
+              "condicion_exacta": False, "version_tope": 2, "version_solevacion": 2}      # H-91: las recetas viejas siguen con secciones auxiliares
     OPCIONES = {"operacion": {**OPERACIONES_CUERPO, "componente_nuevo": "Componente nuevo"}}
     REFS = ("secciones", "carriles", "linea_central")
-    # P-147d: el ángulo de despegue, desde la normal; B-1464: un diseño guardado sin `version_tope` sigue sin tope de peso
-    migrar_receta = staticmethod(lambda d: _migrar_tope(_migrar_angulo_despegue(d)))
+    # P-147d: el ángulo de despegue, desde la normal
+    migrar_receta = staticmethod(lambda d: _migrar_solevacion(_migrar_angulo_despegue(d)))
 
     def dependencias(self):
         caras = [c.get("cara") for c in (self.p.get("condicion_inicio"), self.p.get("condicion_fin")) if c]
@@ -321,7 +323,8 @@ class OpSolevacion(_OpCrear):
             if not any(a.IsSame(x) for otro in carriles for x in otro for a in riel):    # otro tramo de una cadena ya elegida
                 carriles.append(riel)
         central = _aristas(self.p["linea_central"], estado)[1] if self.p["linea_central"] else None
-        forma = _sc().solevar(secciones, carriles=[c[0] if len(c) == 1 else c for c in carriles], linea_central=central,
+        avisos = [] if _version_de(self.p, "version_solevacion") == 1 else None    # None: lo que no se puede, es error
+        forma = _sc().solevar(secciones, avisos=avisos, carriles=[c[0] if len(c) == 1 else c for c in carriles], linea_central=central,
                               cerrada=self.p["cerrada"], reglada=self.p["reglada"],
                               condicion_inicio=self._condicion("condicion_inicio", ctx, estado),
                               condicion_fin=self._condicion("condicion_fin", ctx, estado),
@@ -329,6 +332,8 @@ class OpSolevacion(_OpCrear):
                                                   for k, cond in (self.p.get("condiciones_medias") or {}).items()},
                               fusionar_tangentes=bool(self.p.get("fusionar_tangentes")),
                               condicion_exacta=bool(self.p.get("condicion_exacta")))
+        for texto in avisos or ():
+            ctx.aviso(texto)
         if geo.sin_volumen(forma):
             raise ErrorOperacion("La solevación no encierra volumen.")
         _exigir_sin_autointersecciones(
