@@ -32,7 +32,7 @@ from PySide6.QtGui import QAction, QActionGroup, QCursor, QGuiApplication, QIcon
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QDialog, QFileDialog, QHBoxLayout, QInputDialog, QMainWindow, QMenu,
                                QMessageBox, QSizePolicy, QStackedWidget, QToolButton, QTreeWidget, QVBoxLayout, QWidget)
 
-from .. import (NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk, sdk_comandos_nativos, sdk_formatos_archivo,
+from .. import (NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk, sdk_comandos_nativos, sdk_fabrica, sdk_formatos_archivo,
                 sdk_interfaz)
 from ..ejemplo import crear_documento_ejemplo
 from .. import informes_error
@@ -62,6 +62,7 @@ from ..timeline.ops_insertar import calcomanias_vigentes
 from . import basura, colores_boceto, dialogos_formato, estilo_asas, formato, temas
 from .medidas import NOMBRES as _NOMBRES_ENTIDAD
 from .arrastre_componente import ArrastreComponente
+from .avisos import AvisoFlotante
 from .cinta import Cinta
 from .comando import ContextoComando, PanelComando
 from .formulario import un_renglon
@@ -1584,6 +1585,24 @@ class VentanaPrincipal(QMainWindow):
     def aviso_flotante(self, texto, nivel="advertencia", detalle=None):
         """Aviso abajo a la derecha de la vista ("1 advertencia(s)" + texto + "Más información")."""
         self.area.toast.mostrar(texto, nivel, detalle)
+
+    def avisar_plugins(self):
+        """Al abrir: un plugin activo que no cargó (antes solo faltaban sus botones) o uno de fábrica sin actualizar."""
+        def nombres(ids):
+            return f"«{ids[0]}»" if len(ids) == 1 else f"{len(ids)} plugins"
+        if fallos := sorted(sdk.ERRORES_CARGA):
+            texto = f"No cargó {nombres(fallos)}: ver Archivo › Plugins"
+            detalle = "\n".join(f"{n}: {sdk.ERRORES_CARGA[n]}" for n in fallos)
+        elif nuevos := [n for n in sorted(sdk_fabrica.PENDIENTES) if sdk_fabrica.pide_permisos(n)]:
+            texto = f"Actualizar {nombres(nuevos)} pide tu permiso"
+            detalle = "Archivo › Plugins › Actualizar… (si está activo, destildalo y reiniciá)."
+        else:
+            return
+        if self.paginas.currentWidget() is not self.pagina_inicio:
+            return self.aviso_flotante(texto[:60], detalle=detalle)
+        aviso = AvisoFlotante(self.pagina_inicio)      # el de la vista queda tapado por Inicio
+        self.pagina_inicio.layout().addWidget(aviso, 0, Qt.AlignRight)
+        aviso.mostrar(texto[:60], "advertencia", detalle)
 
     def _anunciar_avisos(self):
         """Cuando un paso del timeline pasa a tener aviso o error, lo anuncia con el aviso flotante."""
