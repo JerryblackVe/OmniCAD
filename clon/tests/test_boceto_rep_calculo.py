@@ -12,6 +12,7 @@ import pytest
 
 from omnicad import api, nativo
 from omnicad.nucleo import geometria as geo
+from omnicad.nucleo import perfiles
 from omnicad.restricciones import Boceto, auto_restringir, boceto3d, objetos, resolver, solver
 from omnicad.restricciones.boceto_geometria import dominio, evaluar_primitiva, mas_cercano
 from omnicad.restricciones.solver import grados_de_libertad, restricciones_redundantes
@@ -1234,3 +1235,18 @@ def test_b1667_la_curvatura_sigue_con_el_tramo_de_la_union(comando):
     getattr(b, comando)(s, (15, 5))
     otra = next(e for r in b.restricciones.values() if r.tipo == "curvatura" for e in r.entidades if e != arco)
     assert b.extremo_comun(otra, arco) is not None
+
+
+# ------------------------------------------------------------ B-1668: la spline de control con cerrada=True, cerrada
+@pytest.mark.parametrize("repite", [False, True], ids=["sin repetir", "repite el primero"])
+@pytest.mark.parametrize("pesos", [None, [1, 2, 1, 2]], ids=["sin pesos", "con pesos"])
+def test_b1668_la_spline_de_control_cerrada_vuelve_al_primer_punto(repite, pesos):
+    puntos = [(0, 0), (10, 0), (10, 10), (0, 10)]
+    b = Boceto()
+    s = b.agregar_spline(puntos + puntos[:repite], modo="control", cerrada=True, pesos=pesos)
+    pts = b.curvas[s].pts
+    assert len(pts) == 5 and (repite or pts[0] == pts[-1])     # repetido: el último polo ya está sobre el primero
+    prim = b.primitivas(s)[0]
+    assert math.dist(evaluar_primitiva(prim, 0)[0], evaluar_primitiva(prim, 1)[0]) < 1e-9
+    assert pesos is None or prim[5] == (1, 2, 1, 2, 1)
+    assert len(perfiles.detectar(b.geometria(), geo.Plano("XY"))) == 1
