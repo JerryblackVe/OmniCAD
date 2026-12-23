@@ -96,7 +96,7 @@ def test_solido23_paso_nuevo_o_editado_da_el_error(abajo, arriba, largo, texto):
     nuevo = llamar(sesion, "run_operation", {"type": tipo, "params": params})
     assert not nuevo["ok"] and texto in nuevo["mensaje"], nuevo
     sesion.doc, _, _ = _vieja(sesion, tipo, params)
-    editado = llamar(sesion, "edit_feature", {"feature": "viejo", "params": {"reglada": True}})
+    editado = llamar(sesion, "edit_feature", {"feature": "viejo", "params": {"cadena": True}})
     assert texto in str(editado), editado
 
 

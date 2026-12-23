@@ -629,7 +629,7 @@ def loft(sesion, sketches: list[str] | None = None, profiles: list[int | str] | 
     sketches: ids o nombres de los bocetos, en el orden de las secciones; vacío si se da sections.
     profiles: un perfil por boceto (índice o "largest"); vacío = el perfil 0 de cada boceto.
     operation: "new_body", "new_component" (el sólido en un componente nuevo, en el mismo paso), "join", "cut" o "intersect".
-    ruled: true para tramos rectos entre secciones.
+    ruled: true para tramos rectos entre secciones; no con rails, center_line ni condiciones de borde.
     closed: true para cerrar el sólido uniendo la última sección con la primera.
     target: cuerpo(s) afectados por join, cut o intersect (id o nombre); vacío = los sólidos visibles que toca (join: sin los que solo se apoyan).
     sections: secciones en orden, en lugar de sketches: {"sketch": id, "profile": índice} (profile 0 por defecto), una cara o arista (selector o id de find_faces / find_edges), un vértice [x, y, z] o un punto de construcción (id o nombre). Mínimo dos.
@@ -639,7 +639,7 @@ def loft(sesion, sketches: list[str] | None = None, profiles: list[int | str] | 
     start_condition: condición de borde de la primera sección: {"type": "free" | "direction" | "tangent" | "smooth" | "point_tangent", "angle": grados desde la normal de la sección (0 = perpendicular, por defecto, como Fusion; menos de 90; el signo no cuenta), "weight": número (1 por defecto), "face": cara (selector o id; solo con tangent y smooth)}; point_tangent solo en un punto (cúpula; sin condición queda agudo).
     end_condition: lo mismo para la última sección.
     section_conditions: condiciones direction en secciones intermedias: {"2": {"type": "direction", "angle": 60}} (el número es la posición de la sección, 1 = la primera; no vale tangent).
-    merge_tangent_edges: true une las caras que quedan tangentes entre sí (Tangent Edges › Merge).
+    merge_tangent_edges: true une las caras que quedan tangentes entre sí (Tangent Edges › Merge); las de aristas tangentes de los perfiles, solo si son proporcionales y sin rails.
     chain: true suma a cada arista de sections las que le siguen tangentes (Chain Selection).
     """
     if rails and center_line:
