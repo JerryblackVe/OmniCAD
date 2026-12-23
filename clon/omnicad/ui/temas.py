@@ -500,6 +500,11 @@ def tipografia():
     return dict(_tipografia)
 
 
+def letra_pct():
+    """Tamaño de letra activo de la interfaz, en % (100 = el de siempre)."""
+    return _tipografia.get("tamano_pct", 100)
+
+
 def activar_tipografia(valores=None):
     """Fija la tipografía ACTIVA (la usan qss_activo y qfont_cotas). Sin argumento vuelve a la de fábrica."""
     global _tipografia
