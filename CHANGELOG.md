@@ -201,20 +201,21 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Editar cotas:** un empalme o un agujero hecho después ya no salta a otra arista o cara sin avisar; en diseños guardados antes, el paso avisa si pudo haber tomado otra.
 - **Cotas:** con la vista alejada, los números de dos cotas vecinas ya no se enciman.
 - **Agujero por referencias:** ahora se lee la arista elegida y de qué cuerpo es.
 - **Navegador y objetos vectoriales:** con la letra agrandada el Navegador se ensancha y no corta los nombres; la fila elegida ya no deja un bloque de color suelto y el panel de vectores muestra su ícono.
 - **Restricción de componentes:** los límites vacíos ya no aparecen marcados como error.
 - **Solevación con raíles:** las esquinas y los lados rectos de los perfiles ya no se redondean, y con varios raíles el volumen queda a menos de 1 % de lo esperado en las piezas medidas.
 - **Solevación cerrada:** el anillo queda liso, sin quiebre en el primer perfil.
-- **Solevación, diseños guardados antes:** una solevación con raíles o cerrada puede cambiar un poco de forma al recalcular, porque ahora respeta las esquinas (en las pruebas, hasta 10 % de volumen).
-- **Solevación:** una línea central muy curva ya da la pieza; «Aristas tangentes › Fusionar» deja una sola cara en perfiles como la ranura; si los raíles angostan la pieza más que un agujero, o «Tramos rectos» no se puede usar con raíl o línea central, lo avisa.
+- **Solevación, diseños guardados antes:** una solevación con raíles o cerrada puede cambiar un poco de forma al recalcular, porque ahora respeta las esquinas (en las pruebas, hasta 10 % de volumen). Uno guardado antes avisa si algo se calcula distinto, y una línea central que rompe la pared de un tubo da error en vez de dejarlo abierto.
+- **Solevación:** una línea central muy curva ya da la pieza; «Aristas tangentes › Fusionar» deja una sola cara en perfiles como la ranura; si los raíles angostan la pieza más que un agujero, o «Tramos rectos» no se puede usar con raíl o línea central, lo avisa. Al reordenar o quitar perfiles, la condición de cada uno se va con él, y los errores dicen qué campo o qué perfil corregir.
 - **Análisis de isocurvas:** una isocurva ya no se dibuja por encima de un agujero chico.
 - **Vaciado de malla:** si el espesor no deja hueco, lo dice y deja la pieza como estaba, en vez de entregar una malla rota.
 - **DXF y SVG:** OmniCAD avisa si una curva cambia al exportar a DXF o si un adjunto no entra entero.
 - **Cinta:** los submenús que andan ya no dicen «No disponible» al pasar el mouse.
 - **Letra grande:** el título de los avisos y las opciones de los desplegables ya no salen cortados.
-- **Cotas:** una cota que termina citándose a sí misma se rechaza al escribirla, con su motivo; si un boceto no se puede terminar, la cota culpable queda en rojo.
+- **Cotas:** una cota que termina citándose a sí misma se rechaza al escribirla, con su motivo; si un boceto no se puede terminar, la cota culpable queda en rojo. También se avisa al escribirla si usa otra «solo informa» que mide su misma figura, y las que usan un parámetro salido de otra cota se actualizan al instante.
 - **Texto y Deshacer en bocetos:** un solo Deshacer vuelve el texto anterior, dentro o fuera del boceto, y Deshacer y Rehacer ya no dejan el dibujo corrido unas milésimas.
 - **Bocetos:** terminar un boceto en el que renombraste una cota o cambiaste un texto ya no traba la ventana en proyectos pesados.
 - **Volumen:** las solevaciones de muchos tramos o con condición de borde informan el volumen real.
@@ -235,7 +236,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Boceto, cálculo:** empalmar paralelas, limpiar splines, poner tangencias y partir arcos dejan de fallar o de agregar de más, y un archivo dañado avisa las curvas que quitó.
 - **Desfase:** la copia de un objeto movido queda junto al original, y una distancia casi cero se rechaza.
 - **Cerrar una ventana:** en Linux la app ya no puede cerrarse sola poco después de cerrar una ventana.
-- **Boceto 3D:** cambiar de herramienta ya no usa clics viejos, Supr borra lo elegido en un solo paso de deshacer y se puede dibujar junto a las asas.
+- **Boceto 3D:** cambiar de herramienta ya no usa clics viejos, Supr borra lo elegido en un solo paso de deshacer y se puede dibujar junto a las asas. Elegir una herramienta en la cinta o por atajo ya dibuja esa figura, y con Seleccionar o Esc se puede elegir y borrar.
 - **Boceto 3D › Agregar:** hace la figura elegida y el Largo acepta coma, unidades y parámetros.
 - **Arco:** con un barrido escrito de más de 180° ya no queda una cota con otro número.
 - **Importar:** los SVG y DXF grandes entran al boceto en segundos en vez de minutos; 2.000 textos de un DXF, 1,8 → 0,3 s. Los contornos casi cerrados cierran y las curvas abiertas salen abiertas.
@@ -315,7 +316,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Bocetos sobre cilindros y conos:** al dibujar directo sobre la pieza, lo que se sale de la cara se ve en rojo, también la vista previa que sigue al mouse (con su aviso), y el relleno del dibujo va pegado a la cara en vez de flotar plano fuera de la pieza, también con el boceto ya terminado y con un círculo mucho más grande que la cara (antes faltaba parte del relleno o no se veía).
 - **Boceto 3D › Alineado:** dibujando una línea, con el cursor cerca del punto de partida, «Horizontal» y «Alineado con el eje» aparecen aunque ahí esté el asa de la tríada.
 - **Tarjetas:** la rueda del mouse sobre un menú desplegable de una tarjeta (p. ej. Empalme › Tipo de radio) ya no cambia el valor: desplaza la tarjeta.
-- **Cinta con la ventana chica:** a 1000 px y con la letra al 100 %, ningún grupo (Malla, Plástico, Boceto) queda solo con «▾»: todos conservan su título.
+- **Cinta con la ventana chica:** a 1000 px y con la letra al 100 %, ningún grupo (Malla, Plástico, Boceto) queda solo con «▾»: todos conservan su título. Y esconde siempre los mismos botones.
 - **Preferencias:** con «Crear un parámetro (d1, d2…)» apagada, un Cilindro, una Caja y el resto de las operaciones nuevas ya no crean parámetros.
 - **Temas:** cambiar de tema se aplica más rápido y, en Alto contraste, el botón Aceptar deshabilitado se distingue de Cancelar (borde punteado). Si la app está ocupada con otra cosa, ya no se arrastra: de 4-14 s a 1,1-2,8 (medido en Linux).
 - **Superficie › Extender, Coser y Reglada:** Extender «Natural» ahora alarga una superficie extruida de una curva (antes decía OK sin cambiar nada); Coser no junta en un solo cuerpo superficies que no se tocan; una reglada que se cruza a sí misma se rechaza con un aviso en vez de crear una superficie rota.

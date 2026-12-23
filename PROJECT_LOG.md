@@ -1,4 +1,9 @@
 ## Registro
+- **2026-12-23 · TANDA-21.** SOLIDO-29/30, B-2002/1996/1997, VENT-27, ORG-11 y REF-1. Cerradas B-1957, 1963, 1972, 1996, 1997, 2002; B-2022 Parcial. Altas B-2019, 2020, 2024 a 2033, P-588 a 592.
+- **2026-12-23 · REF-1 (B-2022, Parcial).** Referencias con «entorno» topológico: sonda 1404/1404; las viejas igual, con aviso tras editar. `test_ref1_referencias.py`, `test_vel28_referencias_viejas.py`.
+- **2026-12-23 · SOLIDO-29/30.** Solevación vieja: avisos y aviso al editar; línea central en S que abre el tubo da error. B-1957 y B-1963. `test_solido29_*`, `test_solido30_*`.
+- **2026-12-23 · Boceto (B-2002, 1996, 1997).** En Boceto 3D manda la cinta; referencia citada se rechaza en la caja; cotas con parámetro al día. `test_boceto_rep_pantalla.py` (`b2002_`, `b1996`, `b1997`).
+- **2026-12-23 · VENT-27 (B-1972) y ORG-11.** La cinta esconde siempre los mismos botones. `turno.py`: un pedido de 1 lugar no traba a los de 6. `test_b1972_cinta_desempate_fijo.py`, `test_turno.py`.
 - **2026-12-23 · TANDA-20, cierre.** Suite 1389 archivos, 19671 tests: 19369 pasan, 301 saltados, 1 rojo intermitente también en main (`test_ren04`, B-2023). Windows: 1556 OK. Altas además B-2013 a B-2018 (Auditor) y B-2022.
 - **2026-12-23 · TANDA-20.** VEL-24/25/27/28, SOLIDO-27/28, VENT-22/23/25/26, B-1530B y B-1998. Cerradas B-759, 915, 1386, 1390, 1582, 1583, 1955, 1961, 1998; B-1685 y 1810 en B-1697. VEL-26 afuera. Altas B-2000 a B-2012.
 - **2026-12-23 · TANDA-20, controles.** 76 recetas viejas de Solevación: salida igual a la de la tanda 19. Test de VENT-24 sin dormir entre tarjetas: ~la mitad del tiempo (Linux).
