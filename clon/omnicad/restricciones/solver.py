@@ -56,7 +56,7 @@ TOPE_TERMINAR_AUTO = 250      # «Terminar con AutoConstrain» de Fusion no corr
 # P-10b-f: códigos de los términos que Rust evalúa (`rust/src/solver.rs`, mismos números y mismas cuentas)
 _DIF, _DIST, _DIST2, _DSIG, _PARPERP, _MEDIO, _SIMET, _ROT, _RK, _RDIF, _PCIRC, _ANG, _TANG, _CURV, _TPERP, _TLA, _TLC, _CC, \
     _SPT, _SDIST, _SPERP, _LIBRE_21, _SEPV, _SEP2, _DESL, _DESC, _ELI, _ELN, _ELT, _ELA, \
-    _EDES, _DESN, _CONT = range(33)
+    _EDES, _DESN, _CONT, _PMA = range(34)
 TROZO_EVALUACIONES = 60     # evaluaciones por tramo de Levenberg-Marquardt (ver `_resolver_grupo`)
 VENTANA_MESETA = 4       # trozos seguidos con los que se mide el ritmo de bajada del costo: si no va a cumplir, se corta (`_resolver_grupo`)
 PUNTOS_QUINTICA_RUST = 20   # hasta acá la quíntica va por Rust (densa, O(n³)); con más, la dispersa de Python es más rápida
@@ -646,6 +646,8 @@ class _Sistema:
                     m = evaluar_primitiva(prim, dominio(prim)[1] / 2)[0]
                     return [q[0] - m[0], q[1] - m[1]]
                 T.append(f)
+                arco = b.curvas[e[1]]
+                self._c(_PMA, self._op(e[0]) + self._op(arco.centro) + self._op(arco.inicio) + self._op(arco.fin))
             elif t == "punto_medio":
                 extremos = e[1:] if len(e) == 3 else self.b.curvas[e[1]].extremos()
                 def f(x, p=e[0], a=extremos[0], c=extremos[1]):
@@ -1778,11 +1780,57 @@ def resolver(boceto, valores_cotas=None, arrastrado=None, previo=None, menor_cam
         if arrastrado is None and diario.activo() else None     # P-22b: los arrastres no se graban
     t0 = time.perf_counter()
     grupos = _grupos(boceto)
+    quietos = boceto.guias_quietas() if boceto.patrones else ()    # H97: antes de que el solver mueva nada
     r = _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referencia, grupos, quieta, tangentes)
+    if boceto.patrones:        # también con un conflicto: puede ser de otra parte del boceto
+        r = _seguir_guias(boceto, valores_cotas or {}, r, grupos, quietos, arrastrado, previo, referencia)
     r.grupos = len(grupos)           # REN-01: el registro de uso anota cuántas partes independientes se resolvieron
     if pedido is not None:
         diario.anotar(pedido, r, time.perf_counter() - t0)
     return r
+
+
+def _seguir_guias(boceto, valores, r, grupos, quietos, arrastrado, previo, referencia):
+    """H97: las copias de un patrón guiado por una línea van a la dirección con la que la línea quedó resuelta. Ninguna
+    restricción las une a ella, así que se recalculan acá; si algo propio cuelga de una copia movida, su parte se vuelve a
+    resolver (y la línea puede volver a girar: hasta 3 pasadas)."""
+    for _ in range(3):
+        movidos = boceto.seguir_guias(quietos)
+        citan = []
+        if movidos:
+            copias = {i for registro in boceto.patrones for copia in registro["copias"].values() for i in copia}
+            citan = [g for g in grupos if movidos & g["p"] and _cuelga(boceto, g, movidos, copias)]
+        if not citan:
+            break
+        if previo is not None and arrastrado is not None:      # arrastrando: solo las partes que la citan
+            err = max(_resolver_sub(boceto, valores, g, arrastrado if arrastrado in g["p"] | g["r"] else None, referencia)
+                      for g in citan)
+            if err >= TOLERANCIA_ACEPTA_ARRASTRE:
+                r.estado, r.error, r.mensaje = "inconsistente", err, "Revisá las últimas restricciones o cotas."
+        else:
+            r = _resolver(boceto, valores, arrastrado, r if arrastrado is None else None, False, referencia, grupos)
+        if not r.ok:
+            return r
+    giran = set()                   # una copia solo está definida si la dirección de su línea también
+    for registro in boceto.patrones:
+        for k in (registro.get("guia") or {}):
+            linea = registro.get("params", {}).get(f"linea{k}")
+            if linea in boceto.curvas and not (set(boceto.curvas[linea].puntos()) <= r.determinadas or any(
+                    v.tipo in ("horizontal", "vertical") and v.entidades == [linea] for v in boceto.restricciones.values())):
+                giran.update(i for copia in registro.get("copias", {}).values() for i in copia)
+    if giran:
+        r.determinadas = r.determinadas - giran
+    return r
+
+
+def _cuelga(b, g, movidos, copias):
+    """¿Algo de la parte `g` que no es copia depende de dónde están los puntos `movidos`? Una restricción, una cota, un arco
+    propio que use uno de ellos o un patrón hecho sobre las copias. Las del patrón que se movió y los «igual» se cumplen
+    solas con una traslación."""
+    return (any(q in movidos for v in [*g["restricciones"], *g["cotas"]]
+                if v.tipo != "igual" and not (v.tipo == "patron" and v.entidades[1] in movidos)
+                for e in v.entidades for clase, q in _claves(b, e) if clase == "p")
+            or any(c.id not in copias and movidos.intersection(c.puntos()) for c in g["curvas"]))
 
 
 def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referencia, grupos, quieta=None, tangentes=()):
