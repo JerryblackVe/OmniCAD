@@ -60,23 +60,23 @@ lo que se intentó).
 | H52 | media | Falta ver en Windows | La tarjeta nacía siempre junto a la paleta, encima del dibujo | `clon/tests/test_boceto_rep_pantalla.py::test_h52_en_ventana_angosta_la_tarjeta_no_tapa_el_dibujo` (y los otros `test_h52_*`) | 550366e4, 0ba178a8 |
 | H53 | media | Falta ver en Windows | Las tarjetas no tenían «Más opciones» | `clon/tests/test_boceto_rep_pantalla.py::test_h53_cada_tarjeta_abre_con_5_campos_y_no_pierde_ninguno` (y los otros `test_h53_*`) | a3cfd5b8, 5bc94537 |
 | H54 | media | Falta ver en Windows | Las ayudas y los avisos no tenían tope de largo | `clon/tests/test_boceto_rep_pantalla.py::test_h54_ningun_aviso_del_boceto_pasa_de_un_renglon` (y los otros `test_h54_*`) | 4788d874 |
-| H55 | media | Pendiente | | | |
+| H55 | media | Bloqueado | Casi todo se rehacía en Python en cada cuadro. Con 400 curvas en Windows: repintar 19-33 → 10-12 ms y rearmar 93 → 72 ms; arrastrar (servidor) 40 → 7 ms. Rearmar no llega a los 8 ms: solo trazar las curvas con QPainter cuesta unos 30; tres intentos distintos en D1 y uno en P5. Bajarlo pide dibujar con la placa de video | `clon/tests/test_boceto_rep_d1.py::test_h55_arrastrando_solo_se_retraza_lo_que_se_mueve` | 759fb9b9, 77261874 |
 | H56 | media | Reparado | Con copias de patrón todo el solver corría en Python (1,65 s; ahora 0,11 s con Rust) | `clon/tests/test_boceto_rep_calculo.py::test_h56_el_jacobiano_no_repite_los_residuos` (y los otros `test_h56_*`) | cfa949ae, 19f7e8c8 |
 | H57 | media | Reparado | Las siete piezas no estaban en `PIEZAS`; una además no pasaba en minimizada (activaba la ventana sin `A.activar`) | `clon/tests/test_tests_afectados.py::test_h57_las_piezas_de_boceto_siguen_en_la_lista_de_ventana` | 8fab0c3c |
 | H58 | media | Falta ver en Windows | Las asas de plano vistas de canto tomaban el clic de al lado | `clon/tests/test_boceto_rep_pantalla.py::test_h58_un_clic_junto_al_asa_dibuja` (y los otros `test_h58_*`) | 41f20bcf |
 | H59 | media | Falta ver en Windows | El punto se enganchaba a puntos que se movían con él | `clon/tests/test_boceto_rep_pantalla.py::test_h59_el_punto_arrastrado_sigue_al_mouse` (y los otros `test_h59_*`) | e413a84e |
 | H60 | baja | Falta ver en Windows | Boceto ponía Aceptar antes que Cancelar, al revés que Sólido | `clon/tests/test_boceto_rep_p6.py::test_h60_aceptar_va_a_la_derecha_de_cancelar` (y los otros `test_h60_*`) | b0ce95af |
 | H61 | baja | Falta ver en Windows | Las tarjetas de Boceto no usaban la ayuda común | `clon/tests/test_boceto_rep_p6.py::test_h61_cada_tarjeta_tiene_su_ayuda` (y los otros `test_h61_*`) | 3817f285, dbce194e |
-| H62 | baja | Pendiente | | | |
+| H62 | baja | Falta ver en Windows | Palabras de programa en la paleta, tarjetas, globos y listas | `clon/tests/test_boceto_rep_l3.py::test_h62_la_lista_de_restringir_automaticamente_no_muestra_codigos` (y los otros `test_h62_*`) | bbc06f5d, 12984c8d, 739a0130 |
 | H63 | baja | Ya no pasa | Resuelto con H53 | `clon/tests/test_boceto_rep_p6.py::test_h63_la_isoparametrica_de_una_sola_no_muestra_distancia_ni_cantidad` (y los otros `test_h63_*`) | d5b75ace |
-| H64 | baja | Pendiente | | | |
+| H64 | baja | Falta ver en Windows | La paleta tenía ancho fijo y la cinta soltaba el nombre antes que el aire entre tarjetas | `clon/tests/test_boceto_rep_p7.py::test_h64_en_ventana_chica_cada_grupo_de_la_cinta_dice_su_nombre_entero` (y los otros `test_h64_*`) | 4dc75c78, e50952cd |
 | H65 | baja | Falta ver en Windows | El error no llegaba a la caja que lo causaba | `clon/tests/test_boceto_rep_l1.py::test_h65_un_valor_rechazado_pone_roja_su_caja` (y los otros `test_h65_*`) | a13c5701, fe5fd077 |
 | H66 | baja | Falta ver en Windows | El rojo iba a Vueltas y el error era de Paso | `clon/tests/test_boceto_rep_l1.py::test_h66_la_espiral_pinta_la_caja_equivocada_de_verdad` (y los otros `test_h66_*`) | a13c5701 |
 | H67 | baja | Reparado | El núcleo no miraba la segunda distancia | `clon/tests/test_boceto_rep_calculo.py::test_h67_el_chaflan_no_admite_la_segunda_distancia_sin_largo` (y los otros `test_h67_*`) | 721b80fd |
-| H68 | baja | Bloqueado | Revertido por decisión de Gerardo (22/12): con la caja vacía, Enter usa la posición del mouse, como Fusion; Elipse y Ranura de arco siguen avisando hasta que Boceto las unifique | | cb8f9b84 (revertido) |
+| H68 | baja | Falta ver en Windows | Cada figura hacía algo distinto. Por decisión de Gerardo (22/12), la caja vacía usa la medida del mouse en todas | `clon/tests/test_boceto_rep_l3.py::test_enter_con_la_caja_vacia_toma_la_medida_del_raton` | d6c82585, 75870d46 |
 | H69 | baja | Falta ver en Windows | Aceptar guardaba aunque nada hubiera cambiado | `clon/tests/test_boceto_rep_p6.py::test_h69_aceptar_sin_cambiar_nada_no_suma_un_paso_de_deshacer` (y los otros `test_h69_*`) | 34b2823d |
 | H70 | baja | Reparado | El texto decía «angosta» en vez de «corta» | `clon/tests/test_boceto_rep_calculo.py::test_h70_la_ranura_total_corta_lo_dice` (y los otros `test_h70_*`) | a50f76ed |
-| H71 | baja | Pendiente | | | |
+| H71 | baja | Falta ver en Windows | La cota iba entre centros, no de punta a punta | `clon/tests/test_boceto_rep_l1.py::test_h71_la_cota_dice_el_largo_total_y_el_doble_clic_lo_muestra` (y los otros `test_h71_*`) | 98567673, c8a1af33, 9e432823, d8b0ef2a |
 | H72 | baja | Falta ver en Windows | La cota se guardaba redondeada para mostrar | `clon/tests/test_boceto_rep_l1.py::test_h72_una_elipse_muy_chica_no_dice_que_choca` (y los otros `test_h72_*`) | 98567673 |
 | H73 | baja | Reparado | No se comparaban las direcciones dadas por una línea | `clon/tests/test_boceto_rep_calculo.py::test_h73_patron_con_direcciones_iguales_por_linea_se_rechaza` (y los otros `test_h73_*`) | a2ec55ea |
 | H74 | baja | Reparado | Borrar un punto no seguía la cascada de borrar su curva | `clon/tests/test_boceto_rep_calculo.py::test_h74_borrar_un_extremo_no_deja_el_otro_suelto` (y los otros `test_h74_*`) | f1bfeb59 |
@@ -98,11 +98,11 @@ lo que se intentó).
 | H90 | baja | Falta ver en Windows | El arco sin solución salía en silencio | `clon/tests/test_boceto_rep_l1.py::test_h90_el_arco_tangente_alineado_avisa` (y los otros `test_h90_*`) | 398736f6 |
 | H91 | baja | Falta ver en Windows | El estado solo contaba curvas 2D | `clon/tests/test_boceto_rep_p6.py::test_h91_un_conflicto_en_3d_no_se_tapa` (y los otros `test_h91_*`) | 6467ca4e |
 | H92 | baja | Falta ver en Windows | El atajo no miraba Mayús | `clon/tests/test_boceto_rep_l1.py::test_h92_ctrl_mayus_z_rehace` (y los otros `test_h92_*`) | 0fd027b4 |
-| H93 | baja | Pendiente | | | |
+| H93 | baja | Falta ver en Windows | «Aceptar» del menú radial solo cambiaba de herramienta | `clon/tests/test_boceto_rep_l2.py::test_h93_aceptar_del_menu_radial_acepta_lo_armado` (y los otros `test_h93_*`) | b0ddd55b, 35f9c70d, f594b577 |
 | H94 | baja | Falta ver en Windows | El comando no estaba en el menú Restricciones | `clon/tests/test_boceto_rep_p6.py::test_h94_que_choca_esta_en_el_menu_de_restricciones_y_nombra_lo_que_choca` (y los otros `test_h94_*`) | e0ebb7f2, f18118a9, c7d870ad |
 | H95 | baja | Falta ver en Windows | Colores escritos a mano fuera de temas.py | `clon/tests/test_boceto_rep_p6.py::test_h95_los_archivos_del_boceto_no_traen_colores_sueltos` (y los otros `test_h95_*`) | 4829abba |
 | H96 | baja | Falta ver en Windows | Las líneas de las manijas quedaban al cambiar la spline | `clon/tests/test_boceto_rep_calculo.py::test_h96_cortar_o_alargar_una_spline_se_lleva_sus_manijas` (y los otros `test_h96_*`) | 465b2710 |
-| H97 | baja | Pendiente | | | |
+| H97 | baja | Falta ver en Windows | Ninguna restricción unía las copias con la línea guía | `clon/tests/test_boceto_rep_d2.py::test_arrastrar_la_linea_gira_las_copias` | 399835f8 |
 | H98 | baja | Reparado | Corte exacto de 1e-12 para decidir si dos líneas son paralelas | `clon/tests/test_boceto_rep_calculo.py::test_h98_paralelas_casi_exactas_admiten_el_empalme` (y los otros `test_h98_*`) | 71aef24b |
 | H99 | baja | Reparado | Limpiar comparaba splines sin mirar sus pesos | `clon/tests/test_boceto_rep_calculo.py::test_h99_limpiar_conserva_splines_de_distinta_forma` (y los otros `test_h99_*`) | 051681a3 |
 | H100 | baja | Reparado | La guarda de Tangente solo miraba «coincidente», no la cuerda | `clon/tests/test_boceto_rep_calculo.py::test_h100_la_cuerda_de_un_arco_no_admite_tangente` (y los otros `test_h100_*`) | 57661d0d |
