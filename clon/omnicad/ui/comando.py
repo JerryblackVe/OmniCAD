@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QC
                                QWidget)
 
 from ..timeline.documento import ErrorDocumento
+from ..timeline.operaciones import VERSIONES_QUE_SE_RENUEVAN
 from ..timeline.parametros import ANGULO, ESCALAR, LONGITUD, SIN_DIMENSION, ErrorExpresion, acotar, evaluar
 from .. import deshabilitado, registro_uso, sdk
 from ..registro_uso.ganchos import aviso as registrar_aviso
@@ -363,8 +364,8 @@ class Comando:
 
     def crear_op(self, clase, v, ctx, **params):
         """Arma la operación nueva o la versión editada (conserva id, nombre y supresión)."""
-        if ctx.op is not None:          # una versión de cálculo se conserva: editar no le cambia el cálculo a una receta vieja (salvo `version_tope`: lo editado vuelve a tener los topes, B-1464)
-            versiones = {k: v for k, v in ctx.op.p.items() if k.startswith("version_") and k != "version_tope" and k in clase.PARAMS}
+        if ctx.op is not None:          # una versión de cálculo se conserva: editar no le cambia el cálculo a una receta vieja (salvo las que se renuevan)
+            versiones = {k: v for k, v in ctx.op.p.items() if k.startswith("version_") and k not in VERSIONES_QUE_SE_RENUEVAN and k in clase.PARAMS}
             return clase(ctx.op.id, ctx.op.nombre, ctx.op.suprimida, **{**versiones, **params})
         return clase(ctx.doc.nuevo_id(), self.nombre_nuevo(ctx), **params)
 

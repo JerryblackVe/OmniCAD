@@ -16,7 +16,7 @@ from .. import sdk, sdk_formatos_archivo
 from ..nucleo import geometria as geo
 from ..timeline import parametros
 from ..timeline.documento import ErrorDocumento
-from ..timeline.operaciones import OpCongelada
+from ..timeline.operaciones import VERSIONES_QUE_SE_RENUEVAN, OpCongelada
 from .registro import herramienta
 from .errores import ErrorAPI, desde_mensaje, error
 from .herramientas_guardar_malla import cuerpos_a_exportar
@@ -856,8 +856,7 @@ def edit_feature(sesion, feature: str, params: dict):
                         "(p. ej. shell con faces=\">Z\"), o deshacelo con undo si recién lo creaste.")
     nueva = op.copia()
     nueva.p.update(copy.deepcopy(params))
-    if "version_tope" in nueva.PARAMS:
-        nueva.p["version_tope"] = 2     # B-1464: lo editado vuelve a tener los topes
+    nueva.p.update({k: 2 for k in VERSIONES_QUE_SE_RENUEVAN if k in nueva.PARAMS})     # B-1464, SOLIDO-23
     if (nueva.TIPO == "plano" and nueva.p.get("tipo") == "angulo" and nueva.p.get("refs")
             and nueva.p["refs"] != op.p.get("refs") and "eje_0" not in params):
         from ..timeline.entidades import como_eje, resolver
