@@ -1976,19 +1976,38 @@ def reglada(aristas, distancia, angulo=0.0, *, tipo="normal", direccion=None, re
     if resultado.IsNull() or not geo.es_valida(resultado):
         raise geo.ErrorGeometria("Reglada inválida: cambiá distancia o ángulo.")
     if distancia < 0:
-        from . import revision
-        cantidad, problemas, completo = revision._autointersecciones_seguras(resultado, 1, 5.0)
-        if cantidad:
-            raise geo.ErrorGeometria("La reglada se cruza: reducí la distancia.")
-        if not completo and avisos is not None and problemas:
-            avisos.append(problemas[0]["mensaje"])
-    elif avisos is not None and distancia < 1e4 and len(caras) == 1 and geo.es_forma_libre(resultado):    # solo el comando Reglada (`avisos`), no Extender
-        # B-1403: ángulo fuerte sobre una arista curva. Una cara sola (con varias, las vecinas se tocan y cuentan de más);
-        # shortcut: tope de 2 s (si no llega, no se rechaza) y no se revisa pasando de 10 m (B-1400: una reglada enorme se guardaba y reabría con 2 s más cada vez).
-        from . import revision
-        if revision._autointersecciones_seguras(resultado, 1, 2.0)[0]:
-            raise geo.ErrorGeometria("La reglada se cruza: bajá ángulo o distancia.")
+        _exigir_sin_cruces(resultado, 5.0, "La reglada se cruza: reducí la distancia.", avisos)
+    elif avisos is not None and len(caras) == 1 and geo.es_forma_libre(resultado):    # solo el comando Reglada (`avisos`), no Extender
+        # B-1403: ángulo fuerte sobre una arista curva. Una cara sola (con varias, las vecinas se tocan y cuentan de más).
+        # shortcut: pasando de 10 m no se revisa (B-1400: una reglada enorme tardaba 2 s más al guardar y reabrir); avisa.
+        if distancia < 1e4:
+            _exigir_sin_cruces(resultado, 2.0, "La reglada se cruza: bajá ángulo o distancia.", avisos)
+        else:
+            avisos.append(SIN_REVISAR_CRUCES)
     return resultado
+
+
+SIN_REVISAR_CRUCES = "No se comprobó si la reglada se cruza."
+_POLOS_REGLADA_CHICA = 200      # B-1697: la del caso tiene 78 y se analiza en 0,4 s
+_PLAZO_REGLADA_CHICA = 10.0     # s, con el arranque del proceso aparte (varios segundos en una máquina lenta)
+
+
+def _exigir_sin_cruces(forma, plazo, mensaje, avisos):
+    """Rechaza la reglada que se cruza sola. B-1697: con 2 s, contando el arranque del proceso aparte, en una máquina
+    lenta o cargada no había conteo y la reglada cruzada se aceptaba sin decir nada: una chica espera más, una grande
+    sigue con `plazo` (BOPAlgo puede tardar minutos aun en caras chicas: el tope no se saca). Sin conteo, se avisa."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_BSplineSurface
+    from . import aislado, revision
+    sups = [BRepAdaptor_Surface(c) for c in geo.caras(forma)]
+    polos = sum(s.BSpline().NbUPoles() * s.BSpline().NbVPoles() for s in sups if s.GetType() == GeomAbs_BSplineSurface)
+    if polos <= _POLOS_REGLADA_CHICA:
+        plazo = max(plazo, _PLAZO_REGLADA_CHICA)
+    cantidad, _, completo = revision._autointersecciones_seguras(forma, 1, plazo)
+    if cantidad:
+        raise geo.ErrorGeometria(mensaje)
+    if not completo and avisos is not None and not aislado.EN_PREVIA:     # B-644: la previa no analiza; avisa Aceptar
+        avisos.append(SIN_REVISAR_CRUCES)
 
 
 def direccion_reglada(arista, referencia, tipo, angulo=0.0):
