@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-"""B-515: las isocurvas de un plano o un cilindro sin recorte salen sin clasificar puntos y con numpy; el resultado
-es el mismo que por el camino de siempre (cuerpos ya cortados y girados incluidos) y el tiempo baja."""
+"""B-515: las isocurvas de un plano o un cilindro sin recorte salen sin clasificar puntos y con numpy, y las de un plano
+recortado, cruzando cada recta con sus bordes; el resultado es el mismo que por el camino de siempre (cuerpos ya cortados
+y girados incluidos) y el tiempo baja."""
 import time
 
 import numpy as np
@@ -22,14 +23,24 @@ def _girada(forma):
     return BRepBuilderAPI_Transform(forma, t, True).Shape()
 
 
+def _extremos(curvas):
+    return np.array([c[i] for c in curvas for i in (0, -1)])
+
+
+def _largo(curvas):
+    return sum(float(np.linalg.norm(np.diff(c, axis=0), axis=1).sum()) for c in curvas)
+
+
 def _comparar(forma, monkeypatch):
     rapida = analisis.isocurvas(forma)
     monkeypatch.setattr(analisis, "RAPIDA_ISOCURVAS", False)
     lenta = analisis.isocurvas(forma)
     for eje in ("u", "v"):
-        assert len(rapida[eje]) == len(lenta[eje])
-        for a, b in zip(rapida[eje], lenta[eje], strict=True):
-            assert a.shape == b.shape and np.allclose(a, b, atol=1e-3)
+        a, b = rapida[eje], lenta[eje]
+        assert len(a) >= len(b)        # puede haber más tramos: el muestreo se saltea un agujero que cae entre dos puntos
+        extremos = _extremos(a)
+        assert max(np.linalg.norm(extremos - p, axis=1).min() for p in _extremos(b)) < 0.05     # 0,05 mm: la bisección
+        assert 0.99 * _largo(b) < _largo(a) < _largo(b) + 0.05 * len(a)
     return rapida
 
 
@@ -61,3 +72,15 @@ def test_la_placa_con_64_agujeros_es_mas_rapida(monkeypatch):
     t = time.perf_counter()
     analisis.isocurvas(forma)
     assert rapida < 0.8 * (time.perf_counter() - t)
+
+
+def test_un_agujero_entre_dos_muestras_tambien_corta_la_isocurva():
+    centro = np.array([-55.3, -100 + 200 / 11])          # sobre la primera isocurva, entre dos de sus 48 muestras
+    forma = geo.cortar_varias(geo.caja(200, 200, 10, (-100, -100, 0)), [geo.cilindro(1, 10, (*centro, 0))])
+    curvas = analisis.isocurvas(forma)
+    tapas = [c for e in ("u", "v") for c in curvas[e] if np.ptp(c[:, 2]) < 1e-6]
+    assert tapas
+    for c in tapas:
+        a, b = c[:-1, :2], c[1:, :2]
+        t = np.clip(((centro - a) * (b - a)).sum(1) / ((b - a) ** 2).sum(1), 0, 1)
+        assert np.linalg.norm(a + t[:, None] * (b - a) - centro, axis=1).min() > 0.95
