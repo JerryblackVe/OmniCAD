@@ -307,3 +307,19 @@ def test_api_no_acota_de_un_objeto_a_algo_de_afuera():
     assert not r["ok"] and r["error_kind"] == "INVALID_DIMENSION", r
     assert "salir del objeto" in r["mensaje"]
     assert not boceto_activo(s, None)[1].boceto.cotas
+
+# ------------------------------------------------------------ B-2078: la barra tras cortar la línea con clic derecho
+
+
+def test_b2078_tras_el_clic_derecho_la_barra_pide_el_primer_punto(ventana):
+    from PySide6.QtTest import QTest
+
+    lz = base._boceto(ventana, "linea")
+    avisos = []
+    lz.mensaje.connect(avisos.append)
+    base._clic(lz, 5, 5)
+    base._clic(lz, 30, 5)
+    assert "siguiente punto" in avisos[-1]
+    QTest.mouseClick(lz, Qt.RightButton, Qt.NoModifier, base._px(lz, 30, 20))
+    assert lz.herramienta == "linea" and not lz.clics and len(lz.b.curvas) == 1
+    assert avisos[-1] == "Línea: clic en el primer punto."

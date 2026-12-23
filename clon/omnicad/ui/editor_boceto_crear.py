@@ -247,6 +247,11 @@ class LienzoCrearMixin:
             self._reiniciar_vivo()
             if self.fase is not None:
                 self.fase = "seleccion"
+            # B-2078: lo cortado ya no tiene «siguiente punto»: la barra vuelve a lo del principio
+            pista = ("Línea: clic en el primer punto." if self.herramienta == "linea"
+                     else PISTAS.get(self.herramienta))
+            if pista:
+                self.mensaje.emit(pista)
         elif self.herramienta != "seleccionar":
             self.set_herramienta("seleccionar")
         else:
