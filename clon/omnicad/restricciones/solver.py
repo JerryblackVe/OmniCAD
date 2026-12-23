@@ -55,7 +55,7 @@ TOPE_TERMINAR_AUTO = 250      # «Terminar con AutoConstrain» de Fusion no corr
 # P-10b-f: códigos de los términos que Rust evalúa (`rust/src/solver.rs`, mismos números y mismas cuentas)
 _DIF, _DIST, _DIST2, _DSIG, _PARPERP, _MEDIO, _SIMET, _ROT, _RK, _RDIF, _PCIRC, _ANG, _TANG, _CURV, _TPERP, _TLA, _TLC, _CC, \
     _SPT, _SDIST, _SPERP, _LIBRE_21, _SEPV, _SEP2, _DESL, _DESC, _ELI, _ELN, _ELT, _ELA, \
-    _EDES, _DESN, _CONT = range(33)
+    _EDES, _DESN, _CONT, _PMA = range(34)
 TROZO_EVALUACIONES = 60     # evaluaciones por tramo de Levenberg-Marquardt (ver `_resolver_grupo`)
 VENTANA_MESETA = 4       # trozos seguidos con los que se mide el ritmo de bajada del costo: si no va a cumplir, se corta (`_resolver_grupo`)
 PUNTOS_QUINTICA_RUST = 20   # hasta acá la quíntica va por Rust (densa, O(n³)); con más, la dispersa de Python es más rápida
@@ -645,6 +645,8 @@ class _Sistema:
                     m = evaluar_primitiva(prim, dominio(prim)[1] / 2)[0]
                     return [q[0] - m[0], q[1] - m[1]]
                 T.append(f)
+                arco = b.curvas[e[1]]
+                self._c(_PMA, self._op(e[0]) + self._op(arco.centro) + self._op(arco.inicio) + self._op(arco.fin))
             elif t == "punto_medio":
                 extremos = e[1:] if len(e) == 3 else self.b.curvas[e[1]].extremos()
                 def f(x, p=e[0], a=extremos[0], c=extremos[1]):

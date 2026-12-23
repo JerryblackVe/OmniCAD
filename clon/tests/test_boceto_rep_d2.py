@@ -1,4 +1,5 @@
-"""Paso D2 de la reparación de Boceto, H97: las copias de un patrón siguen a la línea guía."""
+"""Paso D2 de la reparación de Boceto: H97 (las copias de un patrón siguen a la línea guía) y la ranura total en la vía
+rápida de Rust."""
 import math
 import os
 import zipfile
@@ -8,10 +9,10 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import test_boceto_interaccion as T
-from omnicad import api
+from omnicad import api, nativo
 from omnicad.restricciones import resolver
 from omnicad.restricciones.boceto import Boceto
-from omnicad.restricciones.solver import foto
+from omnicad.restricciones.solver import _Sistema, _grupos, foto
 
 A30 = math.radians(30)
 
@@ -361,6 +362,65 @@ def test_api_arrastre_igual_que_la_ventana():
     resolver(b, {}, fin, previo)
     for p, q in zip(sorted(copias_api(s)), sorted(centros(b)), strict=True):
         assert math.dist(p, q) < 1e-3
+
+
+# ---------------------------------------------------------------- ranura total por la vía rápida
+def ranura_total():
+    s = api.Sesion()
+    api.llamar(s, "create_sketch", {"name": "U"})
+    llamar(s, "draw_slot", points=[[0, 0], [40, 10]], width=8, kind="overall")
+    llamar(s, "draw_line", start_x=0, start_y=-20, end_x=30, end_y=-20)
+    return s.doc.operaciones[-1].boceto
+
+
+def mover_punta(b):
+    """Corre una punta y devuelve todas las coordenadas resueltas."""
+    previo = resolver(b, {})
+    punta = next(r.entidades[0] for r in b.restricciones.values() if r.datos.get("punta"))
+    b.puntos[punta].x += 3.0
+    b.puntos[punta].y += 1.0
+    assert resolver(b, {}, punta, previo).ok
+    assert resolver(b, {}).ok
+    return [v for p in sorted(b.puntos) for v in b.coords(p)]
+
+
+def sistemas(b):
+    valores = {c.id: float(c.expresion.split()[0]) for c in b.cotas.values()}
+    return [_Sistema(b, valores, g, fusionar=True, derivar=True) for g in _grupos(b)]
+
+
+def test_ranura_total_va_por_rust_y_da_lo_mismo(monkeypatch):
+    if not hasattr(nativo.disponible(), "CintaBoceto"):
+        pytest.skip("sin el módulo de Rust")
+    try:
+        nativo.disponible().CintaBoceto([33], list(range(8)), [], [], 8)
+    except ValueError:
+        pytest.skip("el _rs compilado es anterior al término PMA: recompilar")
+    base = ranura_total()
+    con = sistemas(base)
+    assert con and all(s._cinta is not None for s in con), "un _rs sin PMA deja la ranura total en Python"
+    rapido = mover_punta(base.copia())
+    monkeypatch.setattr(nativo, "disponible", lambda: None)
+    assert mover_punta(base.copia()) == pytest.approx(rapido, abs=1e-7)
+
+
+def test_un_rs_viejo_cae_solo_a_python(monkeypatch):
+    real = nativo.disponible()
+
+    class Viejo:
+        def __getattr__(self, nombre):
+            return getattr(real, nombre)
+
+        def CintaBoceto(self, tipos, *args):
+            if 33 in tipos:
+                raise ValueError("Término del solver desconocido.")
+            return real.CintaBoceto(tipos, *args)
+    if real is None:
+        pytest.skip("sin el módulo de Rust")
+    base = ranura_total()
+    monkeypatch.setattr(nativo, "disponible", Viejo)
+    assert any(s._cinta is None for s in sistemas(base))
+    mover_punta(base)
 
 
 # ---------------------------------------------------------------- la ventana, con el ratón
