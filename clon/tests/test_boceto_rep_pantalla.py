@@ -2365,6 +2365,7 @@ def test_b2001_la_paleta_no_tapa_la_tarjeta_de_insertar_dxf(ventana, tmp_path, m
         paleta = ventana.modo_boceto.paleta
         assert not _botones_tapados(ventana)                              # donde nace
         _arrastrar_tarjeta(ventana.panel, 2000, 0)                        # la persona la lleva contra el borde derecho
+        ventana.area.reubicar()                                           # un aviso o un cambio de tamaño no la corre
         assert ventana.panel.geometry().intersects(paleta.geometry())     # ahí queda, por encima de la paleta
         assert not _botones_tapados(ventana)
         ventana.panel.cancelar()

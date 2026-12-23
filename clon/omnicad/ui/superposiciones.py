@@ -1098,6 +1098,7 @@ class AreaVisor(QWidget):
         else:
             self.posicion_panel = (g.right() - (tarjeta.x() + tarjeta.width()), tarjeta.y() - g.top())
             tarjeta.posicion_usuario = None            # en adelante manda la recordada, anclada al borde derecho
+            tarjeta.puesta_a_mano = True               # B-2001: la que la persona acaba de poner no se corre sola
         if self.al_mover_panel is not None:
             self.al_mover_panel(self.posicion_panel)
 
@@ -1200,7 +1201,8 @@ class AreaVisor(QWidget):
                     if hasattr(self.panel, "ajustar_alto"):
                         self.panel.ajustar_alto(abajo - g.top() - 4)
                     self.panel.move(izquierda, max(g.top() + 4, min(y, abajo - self.panel.height())))
-                elif self.panel.posicion_usuario is None and self.panel.geometry().intersects(self.paleta.geometry()):
+                elif (self.panel.posicion_usuario is None and not getattr(self.panel, "puesta_a_mano", False)
+                        and self.panel.geometry().intersects(self.paleta.geometry())):
                     self.panel.move(izquierda, self.panel.y())           # B-2001: el lugar recordado cae sobre la paleta
                 self.panel.raise_()                                      # B-2001: nunca debajo de la paleta
             for lateral in self.laterales:
