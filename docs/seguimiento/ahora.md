@@ -19,16 +19,16 @@ Tanda 20 (`item/TANDA-20`): SOLIDO-27 y 28, VENT-22, 23, 25 y 26, B-1530B, B-199
 
 Tanda 21 (`item/TANDA-21`): SOLIDO-29 y 30, B-2013, B-1996, B-1997, B-2000 a B-2002, B-2004, B-2027, VENT-27, ORG-11 y REF-1. Falta ver en Windows: tarjeta de Solevación (reordenar y quitar perfiles; tema oscuro y 150 %), cinta angosta, Boceto 3D con la cinta y Esc, cotas con parámetro, submenús de la cinta, Insertar DXF bajo la paleta, clic derecho con una tarjeta armada, y editar una cota con Empalme o Agujero detrás. `item/VEL-26` y `item/VEL-29` NO entran: la unión rápida no se sostiene.
 
-Tanda 22 (`item/TANDA-22`): ORG-21, REF-2, SOLIDO-31 (B-2015, B-2016), SOLIDO-32 (B-2034), SUP-1, MODIFICAR-9 y Boceto. Falta ver en Windows: Mover/copiar › Punto a punto con mouse (y su prueba del novato, UX punto 14), «Limpiar geometría», Boceto 3D en gris, figura muy chica, tarjetas de texto y de vectores en ventana chica y al 150 %, cota de ángulo contra un eje, y Empalme y Vaciado sobre solevación con rieles.
+Tanda 22 (`item/TANDA-22`): ORG-21, REF-2, SOLIDO-31 (B-2015, B-2016), SOLIDO-32 (B-2034), SUP-1, MODIFICAR-9, MODIFICAR-10, SOLIDO-32 (B-2035) y Boceto. Falta ver en Windows: la prueba del novato de Mover/copiar (UX punto 14), «Limpiar geometría», Boceto 3D en gris, figura muy chica, tarjetas de texto y de vectores en ventana chica y al 150 %, cota de ángulo contra un eje, y Empalme y Vaciado sobre solevación con rieles.
 
 ## Sigue (en orden, por sesión)
 
 | Sesión | Ítems |
 |---|---|
-| Sólido | SOLIDO-32 (B-2035, B-2038 con B-2009, B-2039) → B-2006, B-2007, B-2017, B-2018; B-2014 después de medir en Fusion |
+| Sólido | SOLIDO-32 (B-2038 con B-2009, B-2039) → B-2006, B-2007, B-2017, B-2018; B-2014 después de medir en Fusion |
 | Velocidad | REF-3 (B-2022) → B-1028 |
-| Ventana | MODIFICAR-10 (B-2036, B-2037, B-2040, B-2008) → B-1976 |
-| Boceto | P-589 (no borrar la línea normal) → B-2026 → resto de B-1530 |
+| Ventana | B-1976 |
+| Boceto | B-1530 (`c24a2582`, para la tanda 23) → B-2026 (va a la vuelta con mouse real) |
 | Boceto Pantalla | bajos de Pantalla |
 
 ## Esperan algo

@@ -9,7 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
-- **Limpiar geometría:** botón en Boceto › MODIFICAR: borra curvas repetidas, cierra huecos de hasta 0,01 mm y une líneas alineadas; un Ctrl+Z lo deshace. Además ya no deforma curvas hechas de muchos tramos y respeta la tolerancia pedida.
+- **Limpiar geometría:** botón en Boceto › MODIFICAR: borra curvas repetidas, cierra huecos de hasta 0,01 mm y une líneas alineadas; un Ctrl+Z lo deshace. Además ya no deforma curvas hechas de muchos tramos y respeta la tolerancia pedida. Las líneas centrales y de construcción ya no borran ni se funden con las normales, tampoco al limpiar desde un agente (antes por ahí borraba de más).
 - **Guardar un componente como malla:** clic derecho en un componente › Guardar como malla guarda solo sus cuerpos.
 - **Extruir superficie › A objeto:** ahora se elige «Solo la cara», «Extender caras» (el plano de la cara) o «Encadenar caras» (la cara y las que la rodean), como en Fusion.
 - **Plugins › leer una cara libre y cortar con muchas piezas a la vez:** una herramienta hecha con plugin puede preguntarle a cualquier cara (también curva o libre) el punto más cercano, hacia dónde mira y si cae dentro de ella, y juntar muchas piezas para cortar o unir con UNA sola operación.
@@ -203,9 +203,10 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Vaciado:** ya no dice que salió bien cuando la pieza queda maciza o mala (avisa y la deja como estaba), y un vaciado de malla guardado antes sin hueco vuelve a abrir con aviso.
 - **Mover/copiar de punto a punto:** tocar una cara o una arista toma un punto (vértice, medio, centro o centro de un hueco), que se ve marcado antes del clic.
 - **Boceto, números y figuras:** escribir un número con una figura a medias ya no la cancela, y una medida demasiado chica avisa «Muy chica» en vez de crear una figura de 0 mm.
-- **Boceto, cotas:** la medida de referencia del alto sirve para fijar el ancho del mismo rectángulo, y la cota de ángulo aparece junto a su línea.
+- **Boceto, cotas:** la medida de referencia del alto sirve para fijar el ancho del mismo rectángulo, y la cota de ángulo aparece junto a su línea. Lo que cierra un círculo con una medida de referencia avisa en el momento, no al terminar el boceto.
 - **Boceto 3D, ángulos:** al cambiar el ángulo entre dos líneas gira solo la más nueva y ninguna cambia de largo.
 - **Boceto, tarjetas:** la de objetos vectoriales ya no queda en pantalla al terminar ni corta botones con letra grande, y la del texto no tapa el dibujo en ventana chica.
 - **Editar cotas:** un empalme o un agujero hecho después ya no salta a otra arista o cara sin avisar; en diseños guardados antes, el paso avisa si pudo haber tomado otra. Tampoco al cambiar un patrón, quitar un agujero o girar la pieza, y el aviso dice qué paso mirar.
@@ -216,7 +217,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Solevación con raíles:** las esquinas y los lados rectos de los perfiles ya no se redondean, y con varios raíles el volumen queda a menos de 1 % de lo esperado en las piezas medidas. El Empalme y el Vaciado vuelven a andar sobre esas piezas.
 - **Solevación cerrada:** el anillo queda liso, sin quiebre en el primer perfil.
 - **Solevación, diseños guardados antes:** los que tienen raíles o son cerrados vuelven a abrir con la misma forma. Uno guardado antes avisa si algo se calcula distinto, y una línea central que rompe la pared de un tubo da error en vez de dejarlo abierto.
-- **Solevación:** una línea central muy curva ya da la pieza; «Aristas tangentes › Fusionar» deja una sola cara en perfiles como la ranura; si los raíles angostan la pieza más que un agujero, o «Tramos rectos» no se puede usar con raíl o línea central, lo avisa. Al reordenar o quitar perfiles, la condición de cada uno se va con él, y los errores dicen qué campo o qué perfil corregir. Un perfil con esquinas sobre una línea así ya no sale retorcido.
+- **Solevación:** una línea central muy curva ya da la pieza; «Aristas tangentes › Fusionar» deja una sola cara en perfiles como la ranura; si los raíles angostan la pieza más que un agujero, o «Tramos rectos» no se puede usar con raíl o línea central, lo avisa. Al reordenar o quitar perfiles, la condición de cada uno se va con él, y los errores dicen qué campo o qué perfil corregir. Un perfil con esquinas sobre una línea así ya no sale retorcido. Con perfiles que giran mucho la pared ya no sale abollada.
 - **Análisis de isocurvas:** una isocurva ya no se dibuja por encima de un agujero chico.
 - **Vaciado de malla:** si el espesor no deja hueco, lo dice y deja la pieza como estaba, en vez de entregar una malla rota.
 - **DXF y SVG:** OmniCAD avisa si una curva cambia al exportar a DXF o si un adjunto no entra entero.

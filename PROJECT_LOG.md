@@ -1,4 +1,8 @@
 ## Registro
+- **2026-12-23 · TANDA-22, ORG-21.** `turno.py` ya no fija `OMNICAD_HILOS=3`: un empalme de 10,01 salía bien y engrosar tardaba 48→67 s. Queda el tope de lugares. B-2057.
+- **2026-12-23 · MODIFICAR-10 (B-2036, B-2037, B-2040, B-2008).** Vaciado nunca ok con pieza mala; BREP binario desde el proceso aparte (arregló B-2040). `test_vaciado_control.py`.
+- **2026-12-23 · SOLIDO-32 (B-2035).** Detector de abolladuras en el loft. `test_solido32_solevacion_abolladuras.py`.
+- **2026-12-23 · Boceto (P-589, B-2033).** Limpiar no toca normales con centrales o construcción (tampoco `clean_sketch`); cierre de círculo se rechaza al agregar. `test_boceto_cola_22a.py`.
 - **2026-12-23 · TANDA-22.** ORG-21, REF-2, SOLIDO-31/32, SUP-1, MODIFICAR-9 y Boceto en `item/TANDA-22`. Choques: `superficies.py` (argumentos `con_esquinas` y `vieja`) y dos tests de solevación; se conservan las dos partes.
 - **2026-12-23 · ORG-21.** Bajo `turno.py` en Linux, 3 hilos de OpenCascade por corrida y un lugar cada 3 hilos. `test_turno.py`.
 - **2026-12-23 · REF-2 (B-2022, Parcial).** Orden entre iguales, vecina y medidas rígidas en el «entorno»; calladas con giro+reorden 478 → 0. `test_ref2_referencias.py`.
