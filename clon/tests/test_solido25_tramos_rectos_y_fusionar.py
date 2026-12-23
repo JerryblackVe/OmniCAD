@@ -4,9 +4,11 @@ from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeWire
 from OCP.GC import GC_MakeArcOfCircle, GC_MakeSegment
 from OCP.gp import gp_Pnt
 
+from omnicad.api import llamar
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import solidos_crear as sc
 from omnicad.nucleo import solidos_modificar as sm
+from test_solido23_solevacion_receta_vieja import _curva, _ok, _pieza, _vieja, _volumen
 
 
 def _alambre(*curvas):
@@ -76,3 +78,18 @@ def test_b1958_tramos_rectos_con_guia(guia):
     vieja = sc.solevar(secciones, reglada=True, avisos=avisos, **guia)
     assert len(avisos) == 1 and "Tramos rectos" in avisos[0]
     assert geo.volumen(vieja) == pytest.approx(geo.volumen(sc.solevar(secciones, avisos=[], **guia)), rel=1e-6)
+
+
+@pytest.mark.parametrize("guia", ["carriles", "linea_central"])
+def test_b1958_diseno_viejo_recalcula_igual_y_avisa(guia):
+    """Receta sin `version_solevacion`: cono de r10 a r6 con «Tramos rectos» y guía; volumen medido en main (8210)."""
+    sesion, tipo, params = _pieza((10,), (6,))
+    linea = _ok(sesion, "sketch_from_spec", plane="XZ", entities=[
+        {"type": "line", "start": [10, 0] if guia == "carriles" else [0, 0],
+         "end": [6, 40] if guia == "carriles" else [0, 40]}])["sketch"]["id"]
+    params.update({"reglada": True, guia: [_curva(sesion, linea)]})
+    nuevo = llamar(sesion, "run_operation", {"type": tipo, "params": params})
+    assert not nuevo["ok"] and "sin rieles ni línea central" in nuevo["mensaje"], nuevo
+    doc, resultado, _ = _vieja(sesion, tipo, params)
+    assert resultado.estado == "aviso" and "Tramos rectos" in resultado.mensaje, resultado.mensaje
+    assert _volumen(doc) == pytest.approx(8210.0, rel=1e-4)
