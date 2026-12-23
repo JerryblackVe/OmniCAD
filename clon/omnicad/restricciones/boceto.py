@@ -89,6 +89,7 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
         self.proyecciones = []
         self.patrones = []             # patrones de boceto editables (ver `_patron`)
         self.ultimo_patron = None
+        self._guias_viejas = {}        # H97, no se guarda: ver `guias_quietas`
         self.avisos_patron = []        # no se guarda: ver `tomar_avisos`
         self.geo3d = {}                # geometría fuera del plano (Boceto 3D de Fusion): ver restricciones.boceto3d
         self.partidas = {}             # curva → veces que se partió: las tarjetas de plugin la piden de nuevo
@@ -281,6 +282,10 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
             d["proyecciones"] = copy.deepcopy(self.proyecciones)
         if self.patrones:
             d["patrones"] = copy.deepcopy(self.patrones)
+            tocados = set(self._guias_viejas) - set(self.guias_quietas())
+            for r in d["patrones"]:
+                if r["id"] in tocados:
+                    r.setdefault("guia", {})       # H97: ya no es «como se abrió»: al volver a abrir, sigue a su línea
         if self.objetos:
             # B-899: pickle copia igual que deepcopy estos datos JSON, 4 veces más rápido (1360 splines: 4 → 1 ms)
             d["objetos"] = pickle.loads(pickle.dumps(list(self.objetos.values()), -1))
@@ -332,4 +337,5 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
         todos += [i for tabla in b.geo3d.values() for i in tabla]
         b._siguiente = max([b._siguiente] + [i + 1 for i in todos])
         b._depurar()          # un .omnicad es un archivo de otro: lo que cita algo inexistente o ya no aplica, se descarta
+        b.anotar_guias_viejas()
         return b

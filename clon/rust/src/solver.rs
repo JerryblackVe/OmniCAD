@@ -45,6 +45,7 @@ const EDES: u8 = 30; // 3 filas: copia de una elipse desfasada (`_desfase_libre`
 // RS-R4: con una curva cualquiera (`curva_en`; k = [tipo, 0, operandos], sus operandos primero)
 const DESN: u8 = 31; // 2 filas: p − C(t) ± lado·distancia·normal de la madre (k[3] = 1: t incógnita; si no, t = k[4])
 const CONT: u8 = 32; // 3 filas: contacto general de dos curvas, Ca(ta) = Cb(tb) y tangentes paralelas (`_tangencia`)
+const PMA: u8 = 33; // 2 filas: q − punto medio del arco (centro, inicio, fin)
 const MAX_OPS: usize = 12;
 const ESCALA_TANGENTE: f64 = 10.0; // `_ESCALA_TANGENTE`
 const ESCALA_CURVATURA: f64 = 100.0; // `_ESCALA_CURVATURA`
@@ -83,6 +84,7 @@ fn forma(tipo: u8) -> Option<(usize, usize, usize)> {
         EDES => (11, 1, 3),
         DESN => (0, 6, 2), // operandos: la madre, t si k[3] = 1, p y la distancia
         CONT => (0, 6, 3),
+        PMA => (8, 0, 2),
         _ => return None,
     })
 }
@@ -453,6 +455,15 @@ fn evaluar(tipo: u8, o: &[f64], k: &[f64], f: &mut [f64], cache: &mut Cache) {
             f[0] = ca[0] - cb[0];
             f[1] = ca[1] - cb[1];
             f[2] = (ua0 * ub1 - ua1 * ub0) * ESCALA_TANGENTE;
+        }
+        PMA => {
+            // `evaluar_primitiva` del arco en `dominio / 2`, con las mismas cuentas
+            let (cx, cy) = (o[2], o[3]);
+            let a0 = (o[5] - cy).atan2(o[4] - cx);
+            let a = barrido(a0, (o[7] - cy).atan2(o[6] - cx)) / 2.0 + a0;
+            let r = hypot(o[4] - cx, o[5] - cy);
+            f[0] = o[0] - (cx + r * a.cos());
+            f[1] = o[1] - (cy + r * a.sin());
         }
         EDES => {
             let a1 = hypot(o[2] - o[0], o[3] - o[1]);

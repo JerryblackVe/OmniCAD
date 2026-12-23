@@ -30,7 +30,7 @@ devuelve arrays. Sin módulo compilado se usa la referencia Python. `OMNICAD_SIN
   y tangencia o curvatura con splines de ajuste abiertas (`TANG`, `CURV`, `extremo`); punto sobre spline, distancia y
   perpendicular a spline (`SPT`, `SDIST`, `SPERP`: Rust interpola la spline, iguales a Python con tolerancia 1e-6 mm,
   no bit a bit); polígono regular (`ROT` y `TLA`, B-994) y desfases de rectas y arcos (`SEPV`, `SEP2`, `DESL`, `DESC`); elipses (`ELI`, `ELN`,
-  `ELT`, `ELA`) y desfases de elipses (`ELD`, `EDES`); lo demás (splines cerradas o con manijas, desfases con madre
+  `ELT`, `ELA`) y desfases de elipses (`ELD`, `EDES`); punto medio de un arco (`PMA`, la ranura total); lo demás (splines cerradas o con manijas, desfases con madre
   spline, tangencias de contacto general con elipses o splines), Python.
   Arrastrar el polígono de 24: 8,3 → 2,5 ms por evento. Paridad 1e-9 contra la referencia grabada: `tests/test_p10bf_solver_rust.py`.
 - **Splines del boceto** (`src/spline.rs`, R5): `bspline_evaluar` (detrás de `evaluar_bspline`: C, C' y C''), `bspline_puntos` y
