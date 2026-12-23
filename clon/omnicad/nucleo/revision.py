@@ -35,13 +35,15 @@ def _iniciar_opencascade():
     global IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher, ShapeFix_Shape, ShapeFix_ShapeTolerance
     global TopAbs_COMPOUND, TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID, TopAbs_VERTEX, TopAbs_WIRE
     global TopExp, TopoDS, TopoDS_Edge, TopoDS_Shape, _NOMBRE_TIPO, gp_Pnt
+    global BRepAdaptor_Surface, GeomAbs_Circle, GeomAbs_Cylinder, GeomAbs_Line, GeomAbs_Sphere
     from OCP.BOPAlgo import BOPAlgo_ArgumentAnalyzer, BOPAlgo_CheckStatus
     from OCP.BRep import BRep_Tool
-    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
     from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy, BRepBuilderAPI_MakeVertex
     from OCP.BRepCheck import BRepCheck_Analyzer, BRepCheck_Face, BRepCheck_Shell, BRepCheck_Status, BRepCheck_Wire
     from OCP.BRepExtrema import BRepExtrema_DistShapeShape
     from OCP.BRepGProp import BRepGProp
+    from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Cylinder, GeomAbs_Line, GeomAbs_Sphere
     from OCP.GProp import GProp_GProps
     from OCP.OCP.collections import (IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher,
                                      IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher)
@@ -313,6 +315,56 @@ def _analizador_autointersecciones(forma, paralelo=False):
     return analizador
 
 
+def _es_redondeo_de_esquina(cara_esfera, esfera, cara_cilindro, cilindro):
+    """B-475: True si la cara esférica y la cilíndrica solo pueden tocarse en el arco que comparten. Con el mismo radio y
+    el centro sobre el eje, las dos superficies se tocan únicamente en el círculo del centro (la distancia de un punto de
+    la esfera al eje es r·sen θ). Basta entonces que la cara cilíndrica (bordes: rectas paralelas al eje y arcos
+    perpendiculares) quede de un solo lado de ese círculo y que sus arcos sobre él sean aristas de la cara esférica."""
+    eje = cilindro.Axis()
+    origen, d = np.array(eje.Location().Coord()), np.array(eje.Direction().Coord())
+    centro = np.array(esfera.Location().Coord()) - origen
+    altura = centro @ d
+    if abs(cilindro.Radius() - esfera.Radius()) > 1e-7 or np.linalg.norm(centro - altura * d) > 1e-7:
+        return False
+    de_la_esfera = list(geo._explorar(cara_esfera, TopAbs_EDGE))
+    lados, compartidas = set(), False
+    for a in geo._explorar(cara_cilindro, TopAbs_EDGE):
+        curva = BRepAdaptor_Curve(TopoDS.Edge(a))
+        if curva.GetType() == GeomAbs_Line and abs(np.dot(curva.Line().Direction().Coord(), d)) > 1 - 1e-12:
+            continue
+        if curva.GetType() != GeomAbs_Circle or abs(np.dot(curva.Circle().Axis().Direction().Coord(), d)) < 1 - 1e-12:
+            return False
+        h = (np.array(curva.Circle().Location().Coord()) - origen) @ d - altura
+        if abs(h) > 1e-7:
+            lados.add(h > 0)
+        elif any(a.IsSame(b) for b in de_la_esfera):
+            compartidas = True
+        else:
+            return False
+    return compartidas and len(lados) < 2
+
+
+def _sin_esquinas_redondeadas(forma):
+    """B-475: dos compuestos que juntos cubren todos los pares de caras de `forma` menos esfera–cilindro, o None. Solo si
+    TODO par esfera–cilindro que se puede tocar es el redondeo de una esquina (no puede cruzarse): esos pares tangentes
+    eran el 80-95 % del análisis de un empalme en todas las aristas (131 → 14 ms en una caja, r39). Solo para caras sueltas
+    (lo que arma el control del empalme): con sólidos, BOPAlgo además ve uno metido dentro de otro."""
+    if geo.solidos(forma):
+        return None
+    caras = [(c, BRepAdaptor_Surface(c)) for c in geo.caras(forma)]
+    esferas = [(c, s.Sphere()) for c, s in caras if s.GetType() == GeomAbs_Sphere]
+    cilindros = [(c, s.Cylinder(), geo.caja_aproximada(c)) for c, s in caras if s.GetType() == GeomAbs_Cylinder]
+    if not esferas or not cilindros:
+        return None
+    for cara_e, esfera in esferas:
+        caja = geo.caja_aproximada(cara_e)
+        for cara_c, cilindro, caja_c in cilindros:
+            if geo.cajas_se_tocan(caja, caja_c, 1e-3) and not _es_redondeo_de_esquina(cara_e, esfera, cara_c, cilindro):
+                return None
+    return tuple(geo.compuesto([c for c, s in caras if s.GetType() != tipo])
+                 for tipo in (GeomAbs_Sphere, GeomAbs_Cylinder))
+
+
 def _autointersecciones(forma, limite, *, partir=False):
     """(cantidad, problemas, completo) del análisis de autointersección de BOPAlgo_ArgumentAnalyzer (el que usa
     FreeCAD en Check Geometry › «Run BOP check»)."""
@@ -326,6 +378,13 @@ def _autointersecciones(forma, limite, *, partir=False):
                     return 0, [], True
             except Exception:  # noqa: BLE001 — si el análisis de la copia falla, se usa el original
                 pass
+    try:
+        mitades = _sin_esquinas_redondeadas(forma)
+        # solo vale el «limpio»: con un hallazgo se cuenta y ubica sobre la forma entera, como siempre
+        if mitades and not any(_analizador_autointersecciones(m).HasFaulty() for m in mitades):
+            return 0, [], True
+    except Exception:  # noqa: BLE001 — vía rápida (B-453): si falla, el análisis entero
+        pass
     # B-1062: en una forma libre el análisis en paralelo es ~5 veces más rápido; si no llega a completarse
     # (la cadena de una rosca lo aborta), se repite en serie como siempre.
     paralelo = geo.PARALELO and geo.es_forma_libre(forma)
