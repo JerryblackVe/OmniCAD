@@ -135,6 +135,34 @@ def _base_derivada(nudos, p, t, k, d):
     return salida
 
 
+def _bases_varias(nudos, p, t, d):
+    """(k, N): `_tramo` y `_base_derivada` (d = 0 o 1) para un array de t a la vez, con las mismas operaciones (da lo mismo
+    bit a bit). B-1530: punto por punto era un tercio de cada reinterpolación de una spline larga."""
+    u, n = np.asarray(nudos, dtype=float), len(nudos) - p - 2
+    k = np.clip(np.searchsorted(u, t, side="right") - 1, p, n)
+    k[t >= u[n + 1]] = _tramo(nudos, p, n, u[n + 1])
+    q = p - d
+    N, izq, der = (np.zeros((len(t), q + 1)) for _ in range(3))
+    N[:, 0] = 1.0
+    for j in range(1, q + 1):
+        izq[:, j] = t - u[k + 1 - j]
+        der[:, j] = u[k + j] - t
+        salvado = np.zeros(len(t))
+        for r in range(j):
+            den = der[:, r + 1] + izq[:, j - r]
+            temp = np.divide(N[:, r], den, out=np.zeros_like(den), where=den != 0)
+            N[:, r] = salvado + der[:, r + 1] * temp
+            salvado = izq[:, j - r] * temp
+        N[:, j] = salvado
+    if not d:
+        return k, N
+    baja = np.pad(N, ((0, 0), (1, 1)))
+    i = k[:, None] + np.arange(-p, 1)
+    d1, d2 = u[i + p] - u[i], u[i + p + 1] - u[i + 1]
+    return k, p * (np.divide(baja[:, :-1], d1, out=np.zeros_like(d1), where=d1 != 0)
+                   - np.divide(baja[:, 1:], d2, out=np.zeros_like(d2), where=d2 != 0))
+
+
 def parametros_cuerda(Q, grado=3):
     """Parámetro 0-1 de cada punto de ajuste (largo de cuerda acumulado; la cerrada repite el primero al final).
     Grado 5 (la spline de ajuste de Fusion, B-463): centrípeto regularizado, sqrt(cuerda + 1,1·h) con la cuerda en cm
@@ -276,19 +304,21 @@ def _quintica_fusion(Q, cerrar, derivadas, sensible=False):
     nudos, H2 = _energia_quintica(m)
     nudos = list(nudos)
     n = len(nudos) - p - 1                                  # cantidad de polos
-    filas = [(u, 0, q) for u, q in zip(ub, Q, strict=True)]
-    filas += [(ub[i], orden, v) for i, par in sorted((derivadas or {}).items()) if 0 <= i <= m
-              for orden, v in enumerate(par, 1) if v is not None]
-    fa, ca, va = [], [], []                                 # B-1364: A es de banda (p + 1 por fila): por entradas, no densa
-    B = np.zeros((len(filas) + (4 if cerrar else 0), 2))
-    for fila, (u, orden, v) in enumerate(filas):
+    filas = [(ub[i], orden, v) for i, par in sorted((derivadas or {}).items()) if 0 <= i <= m
+             for orden, v in enumerate(par, 1) if v is not None]     # las de las manijas, después de las de los puntos
+    k, N = _bases_varias(nudos, p, np.asarray(ub), 0)
+    fa, ca = np.repeat(np.arange(m + 1), p + 1).tolist(), (k[:, None] + np.arange(-p, 1)).ravel().tolist()
+    va = N.ravel().tolist()                                 # B-1364: A es de banda (p + 1 por fila): por entradas, no densa
+    B = np.zeros((m + 1 + len(filas) + (4 if cerrar else 0), 2))
+    B[:m + 1] = Q
+    for fila, (u, orden, v) in enumerate(filas, m + 1):
         k = _tramo(nudos, p, n - 1, u)
         fa += [fila] * (p + 1)
         ca += range(k - p, k + 1)
         va += list(_base_derivada(nudos, p, u, k, orden))
         B[fila] = v
     if cerrar:                                              # misma derivada 1.ª a 4.ª a los dos lados de la costura
-        for fila, orden in enumerate(range(1, 5), len(filas)):
+        for fila, orden in enumerate(range(1, 5), m + 1 + len(filas)):
             fa += [fila] * (2 * p + 2)
             ca += [*range(p + 1), *range(n - p - 1, n)]
             va += [*_base_derivada(nudos, p, 0.0, p, orden), *(-x for x in _base_derivada(nudos, p, 1.0, n - 1, orden))]
@@ -309,7 +339,7 @@ def _quintica_fusion(Q, cerrar, derivadas, sensible=False):
         if sensible:
             raise
         Z = _resolver_lineal(K.toarray(), D)
-    polos = [(float(x), float(y)) for x, y in Z[:n]]
+    polos = list(map(tuple, Z[:n].tolist()))
     if not sensible:
         return polos, nudos, p
     derivar = _adjunta_quintica if sensible == "adjunta" else _derivada_quintica
@@ -317,69 +347,71 @@ def _quintica_fusion(Q, cerrar, derivadas, sensible=False):
 
 
 def _partes_derivada(Q, ub, nudos, n, p, escala, Z):
-    """(N1, DU, λ, N1·P) del sistema de Lagrange de la quíntica: lo que comparten su derivada y la adjunta. N1 son las
-    derivadas primeras de la base en cada parámetro (a la escala de las filas) y DU[q, j] = d u_j / d coordenada q."""
+    """(N1, du_por, λ, N1·P) del sistema de Lagrange de la quíntica: lo que comparten su derivada y la adjunta. N1 son las
+    derivadas primeras de la base en cada parámetro (a la escala de las filas) y du_por(H), con H (puntos × k), da
+    (puntos × 2 × k) = Σ_j du_j/dQ[r, c] · H[j]. No arma du (puntos × 2·puntos, densa): con parámetros por cuerda, mover el
+    punto r da un escalón, du_j = (g_{r−1} − g_r)·([j > r] − u_j) + g_{r−1}·[j = r], o sea una suma acumulada."""
     from scipy import sparse
     m = len(Q) - 1
     Qa = np.asarray(Q, dtype=float)
     dif = Qa[1:] - Qa[:-1]
     d = np.hypot(dif[:, 0], dif[:, 1])
     cu = np.sqrt(d / 10.0 + 1.1 / (5 * m))                 # las cuerdas de `parametros_cuerda` (grado 5)
-    e = np.divide(dif, d[:, None], out=np.zeros_like(dif), where=d[:, None] > 0)
-    dc = np.zeros((m, m + 1, 2))                            # d cuerda_i / d Q[r, c]
-    g = (e / (20.0 * cu[:, None]))
-    dc[np.arange(m), np.arange(1, m + 1)] = g
-    dc[np.arange(m), np.arange(m)] = -g
-    dS, T = np.cumsum(dc, axis=0), cu.sum()
-    u = np.asarray(ub[1:])[:, None, None]
-    du = np.zeros((m + 1, m + 1, 2))                        # d u_j / d Q[r, c]
-    du[1:] = (dS - u * dS[-1]) / T
-    du[m] = 0.0                                             # `parametros_cuerda` fija la última en 1
-    fj, cj, vj = [], [], []                                 # B-1510: N1 es de banda (p + 1 por fila): dispersa, no m × n densa
-    for j, uj in enumerate(ub):
-        k = _tramo(nudos, p, n - 1, uj)
-        fj += [j] * (p + 1)
-        cj += range(k - p, k + 1)
-        vj += list(_base_derivada(nudos, p, uj, k, 1))
-    N1 = sparse.diags(escala[:, 0]) @ sparse.csr_matrix((vj, (fj, cj)), shape=(m + 1, n))
-    return N1, du.reshape(m + 1, -1).T, Z[n:n + m + 1], N1 @ Z[:n]
+    g = np.divide(dif, d[:, None], out=np.zeros_like(dif), where=d[:, None] > 0) / (20.0 * cu[:, None] * cu.sum())
+    previo = np.vstack([(0.0, 0.0), g])
+    salto = previo - np.vstack([g, (0.0, 0.0)])
+    u = np.asarray(ub, dtype=float)
+
+    def du_por(H):
+        H = np.array(H, dtype=float)
+        H[-1] = 0.0                                         # `parametros_cuerda` fija la última en 1
+        cola = np.cumsum(H[::-1], axis=0)[::-1] - H - u @ H
+        return salto[:, :, None] * cola[:, None, :] + previo[:, :, None] * H[:, None, :]
+
+    k, N = _bases_varias(nudos, p, u, 1)                    # B-1510: N1 es de banda (p + 1 por fila): dispersa, no m × n densa
+    N1 = sparse.csr_matrix((N.ravel(), (np.repeat(np.arange(m + 1), p + 1), (k[:, None] + np.arange(-p, 1)).ravel())),
+                           shape=(m + 1, n))
+    N1 = sparse.diags(escala[:, 0]) @ N1
+    return N1, du_por, Z[n:n + m + 1], N1 @ Z[:n]
 
 
 def _adjunta_quintica(Q, ub, nudos, n, p, escala, Z, lu):
     """B-1530: el producto por la traspuesta de `_derivada_quintica`. Devuelve f(V), con V (n × 2 × k) derivadas respecto
     de los polos, que da (puntos × 2 × k) derivadas respecto de Q con UNA resolución por columna (K es simétrica) en vez
-    de armar la derivada densa, que con 400 puntos tarda 135 ms. Las partes se arman recién al usarla (la búsqueda de
-    línea solo quiere los polos)."""
+    de armar la derivada densa. Las partes se arman recién al usarla (la búsqueda de línea solo quiere los polos)."""
     m, partes = len(Q) - 1, []
 
     def producto(V):
         if not partes:
             partes.extend(_partes_derivada(Q, ub, nudos, n, p, escala, Z))
-        N1, DU, lam, NP = partes
+        N1, du_por, lam, NP = partes
         k = V.shape[2]
         rhs = np.zeros((len(Z), 2 * k))
         rhs[:n] = V.reshape(n, 2 * k)
         a = lu.solve(rhs, trans="T")
         a1, a2 = a[:n], a[n:n + m + 1].reshape(m + 1, 2, k)
         h = ((N1 @ a1).reshape(m + 1, 2, k) * lam[:, :, None] + a2 * NP[:, :, None]).sum(1)
-        return -(DU @ h).reshape(m + 1, 2, k) + escala[:, :, None] * a2
+        return -du_por(h) + escala[:, :, None] * a2
     return producto
 
 
 def _derivada_quintica(Q, ub, nudos, n, p, escala, Z, lu):
     """P-185b: dP[r, c] (n × 2), derivada de los polos de la quíntica sin manijas respecto de la coordenada c de la fila
     r de Q. Derivada implícita del sistema de Lagrange K·z = D: K·dz = [−dAᵀλ; dB − dA·P], con dA = N'(u)·du (los
-    parámetros por cuerda se mueven con cada punto) y la misma factorización para todas las columnas."""
-    N1, DU, lam, NP = _partes_derivada(Q, ub, nudos, n, p, escala, Z)
-    m = len(Q) - 1
-    rhs = np.zeros((len(Z), DU.shape[0], 2))
-    for c in (0, 1):                                        # N1ᵀ·(DU·λ_c) por columna, con N1 dispersa
-        rhs[:n, :, c] = -(N1.T @ (DU.T * lam[:, c:c + 1]))
-    rhs[n:n + m + 1] = -np.einsum("qj,jc->jqc", DU, NP)
-    q = np.arange(DU.shape[0])
-    rhs[n + q // 2, q, q % 2] += escala[q // 2, 0]           # dB: el punto movido
-    dZ = lu.solve(rhs.reshape(len(Z), -1)).reshape(len(Z), -1, 2)
-    return dZ[:n].transpose(1, 0, 2).reshape(m + 1, 2, n, 2)
+    parámetros por cuerda se mueven con cada punto) y la misma factorización para todas las columnas. B-1530: con du en
+    escalón (`_partes_derivada`) alcanza con resolver dos columnas por punto (X: N1ᵀ; Y: su fila), no cuatro."""
+    N1, du_por, lam, NP = _partes_derivada(Q, ub, nudos, n, p, escala, Z)
+    m1 = len(Q)
+    rhs = np.zeros((len(Z), 2 * m1))
+    rhs[:n, :m1] = N1.T.toarray()
+    rhs[n + np.arange(m1), m1 + np.arange(m1)] = 1.0
+    sol = lu.solve(rhs)[:n]
+    X, Y = sol[:, :m1], sol[:, m1:]
+    dP = np.empty((m1, 2, n, 2))
+    for c in (0, 1):                                        # la coordenada c de los polos
+        dP[:, :, :, c] = du_por(-(X * lam[:, c] + Y * NP[:, c]).T)
+        dP[:, c, :, c] += (Y * escala[:, 0]).T              # dB: el punto movido
+    return dP
 
 
 MAX_PUNTOS_SENSIBILIDAD = 800   # B-1510: dP es densa (≈ 160·m² bytes: 800 pts ≈ 260 MB, 2000 ≈ 1,7 GB); más allá, que reinterpole

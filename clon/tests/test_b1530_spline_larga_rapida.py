@@ -433,3 +433,46 @@ def test_si_un_arrastre_no_converge_no_se_vuelve_a_intentar_hasta_soltar(monkeyp
     resolver(b, valores, previo=r)                 # soltar
     _arrastrar(b, valores, pid, resolver(b, valores), eventos=1)
     assert llamadas.count(pid) == 2
+
+
+# ---- B-1530 (resto): arrastrar 400 puntos
+
+
+def test_las_bases_de_a_muchas_dan_lo_mismo_bit_a_bit():
+    from omnicad.restricciones import boceto_geometria as G
+    nudos = [0.0] * 6 + [0.1, 0.1, 0.35, 0.8] + [1.0] * 6
+    t = np.array([0.0, 0.05, 0.1, 0.35, 0.5, 0.999, 1.0, -0.1, 1.2])
+    for d in (0, 1):
+        k, N = G._bases_varias(nudos, 5, t, d)
+        for j, u in enumerate(t):
+            uno = G._tramo(nudos, 5, len(nudos) - 7, u)
+            assert k[j] == uno and list(N[j]) == G._base_derivada(nudos, 5, u, uno, d)
+
+
+@pytest.mark.parametrize("cerrada", [False, True])
+def test_la_derivada_de_la_spline_es_la_de_reinterpolar(cerrada):
+    b, madre, _c = _boceto(n=20, cerrada=cerrada)
+    pts = np.array([b.coords(p) for p in b.curvas[madre].pts], dtype=float)
+    pts[5] += (1.5, 4.0)                       # ya modificada por un paso anterior
+    dP = sensibilidad_spline(pts, cerrada)[3]
+    for k in (0, 5, len(pts) - 1):
+        for c in (0, 1):
+            h = np.zeros_like(pts)
+            h[k, c] = 1e-5
+            mas, menos = (np.array(sensibilidad_spline(pts + s * h, cerrada)[0]) for s in (1, -1))
+            assert np.abs(dP[k, c] - (mas - menos) / 2e-5).max() < 1e-4
+
+
+def test_el_arrastre_no_rearma_la_matriz_en_cada_evento(monkeypatch):
+    b, madre, cota = _boceto(n=150)
+    b.puntos[b.curvas[madre].pts[20]].y += 4   # ya modificada por un paso anterior
+    r = resolver(b, {cota: 3.0})
+    armadas, original = [], SD._Copia.derivada
+    monkeypatch.setattr(SD._Copia, "derivada", lambda self, x: armadas.append(1) or original(self, x))
+    vias = _espiar(monkeypatch)
+    pid = b.curvas[madre].pts[75]
+    x, y, ref = *b.coords(pid), foto(b)
+    for i in range(1, 9):
+        b.puntos[pid].x, b.puntos[pid].y = x + 0.1 * i, y + 0.15 * i
+        r = resolver(b, {cota: 3.0}, arrastrado=pid, previo=r, referencia=ref)
+    assert len(vias) == 8 and len(armadas) <= 2, (len(vias), len(armadas))   # antes: casi una por evento, ~150 ms cada una

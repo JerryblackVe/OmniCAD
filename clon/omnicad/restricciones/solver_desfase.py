@@ -19,6 +19,7 @@ from .boceto_geometria import MAX_PUNTOS_SENSIBILIDAD, sensibilidad_spline
 
 MAX_PASOS = 100            # con algo clavado a la copia converge lineal (falta la curvatura de la restricción en H)
 MAX_PASOS_ARRASTRE = 40    # un evento del ratón que no converge antes (la copia se cruza sola) va al sistema entero
+VUELTAS_CON_H_VIEJA = 10   # pasadas estas, la madre cambió demasiado: rearmar H sale más barato que seguir
 MAX_INCOGNITAS = 2500      # H es densa: más allá conviene el sistema entero (disperso)
 MAX_AJENAS = 200           # incógnitas y ecuaciones fuera de las madres: un boceto grande va por ventana o disperso
 
@@ -107,7 +108,7 @@ class _Inversa:
     def corregir(self, s, y):
         sy = float(s @ y)
         if sy > 1e-12 * float(np.linalg.norm(s) * np.linalg.norm(y)):
-            self.pares = [*self.pares[-11:], (s, y, 1.0 / sy)]
+            self.pares = [*self.pares[-23:], (s, y, 1.0 / sy)]
 
     def __call__(self, V):
         from scipy.linalg import cho_solve
@@ -125,7 +126,7 @@ class _Inversa:
 def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=None, previo=None):
     """(vista, y, error, A, rango) de la parte `g`, como `solver._resolver_parte`, o None si no se puede o no converge.
     Escribe en el boceto solo si cumple. Con `arrastrado` (un evento del ratón) no calcula A ni el rango. `previo`: dict
-    donde se guarda H entre los eventos de un arrastre."""
+    donde se guarda H, con sus correcciones, entre los eventos de un arrastre."""
     sis = S._Sistema(boceto, valores, g, quieto=arrastrado, fijos=fijos, desfases="incognitas")
     if (not sis.directas or sis.giros or sis.largos_angulo or sis._tramos_tangencia
             or any(r.tipo == "concentrica" for r in sis._restricciones)):      # posprocesos del sistema entero
@@ -181,7 +182,7 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
     arrastre = arrastrado is not None
     paso_tol, cumple = (2e-5, S.TOLERANCIA_ACEPTA_ARRASTRE) if arrastre else (1e-5, S.TOLERANCIA)
     clave = (libre.tobytes(), tuple((tuple(c.madre), tuple(c.pids), c.d, c.lado) for c in copias), w2.tobytes())
-    H = previo.get(clave) if previo is not None else None
+    inversa = previo.get(clave) if previo is not None else None
     y = inicio[libre]
 
     def evaluar(y):
@@ -194,11 +195,10 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
 
     with S.un_hilo():
         x, F = evaluar(y)
-        vieja = H is not None            # de un evento anterior: si no alcanza, se rehace (una vez)
-        if H is None:
-            H = armar(x)
-        inversa = _Inversa(H)
-        antes, lam, anterior = None, None, np.inf      # (y, gradiente, filas) del paso anterior, para corregir H
+        vieja = inversa is not None      # de un evento anterior: si no alcanza, se rehace (una vez)
+        if inversa is None:
+            inversa = _Inversa(armar(x))
+        antes, lam = None, None          # (y, gradiente, filas) del paso anterior, para corregir H
         errores = []
         for _ in range(MAX_PASOS_ARRASTRE if arrastre else MAX_PASOS):
             err = float(np.max(np.abs(F), initial=0.0))
@@ -223,13 +223,11 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
             if paso < paso_tol and err < cumple:
                 break
             errores.append(err)
+            if vieja and len(errores) > VUELTAS_CON_H_VIEJA:
+                inversa, vieja, antes, errores = _Inversa(armar(x)), False, None, []
+                continue
             if len(errores) > 10 and err >= cumple and err > 0.5 * errores[-11]:
                 return None                                # no va a cumplir (un conflicto): que lo diga el sistema entero
-            if vieja and paso > 0.3 * anterior:           # la madre cambió de forma: converge lento
-                H, vieja, antes, anterior = armar(x), False, None, np.inf
-                inversa = _Inversa(H)
-                continue
-            anterior = paso
             # búsqueda de línea: con la copia muy curvada el paso entero se pasa de largo
             rho = 2.0 * float(np.max(np.abs(lam), initial=0.0)) + 1.0
             actual = valor(x, F, rho)
@@ -242,15 +240,14 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
                     break
                 if vieja:                                 # se descarta el paso y se rehace H donde estábamos
                     x, F = evaluar(y)
-                    H, vieja, antes, anterior = armar(x), False, None, np.inf
-                    inversa = _Inversa(H)
+                    inversa, vieja, antes = _Inversa(armar(x)), False, None
                     break
                 alfa /= 4
         else:
             return None
         if previo is not None:
             previo.clear()
-            previo[clave] = H
+            previo[clave] = inversa
         if arrastre:
             sis.escribir(x)
             return None, None, err, None, None
