@@ -170,7 +170,7 @@ def _barra(ventana, campo, texto):
     return lz, avisos, fallos
 
 
-@pytest.mark.parametrize("texto, esperado", [("30 mm", 30.0), ("3+2", 5.0)])
+@pytest.mark.parametrize("texto, esperado", [("", 20.0), ("30 mm", 30.0), ("3+2", 5.0)])
 def test_radio_con_valor_raro_valido_dibuja_la_estrella(ventana, texto, esperado):
     lz, avisos, fallos = _barra(ventana, "radio", texto)
     _sin_rotura(ventana, lz, avisos, fallos)
@@ -178,14 +178,6 @@ def test_radio_con_valor_raro_valido_dibuja_la_estrella(ventana, texto, esperado
     exterior = max((c for c in lz.b.curvas.values() if c.tipo == "circulo"), key=lambda c: c.radio)
     assert exterior.radio == pytest.approx(esperado)
     assert len(_lineas(lz)) == 10
-
-
-@pytest.mark.parametrize("campo", ["radio", "puntas"])
-def test_la_caja_vacia_avisa_no_dibuja_y_sigue_abierta(ventana, campo):              # H68
-    lz, avisos, fallos = _barra(ventana, campo, "")
-    _sin_rotura(ventana, lz, avisos, fallos)
-    assert avisos == ["Expresión vacía."], avisos
-    assert lz.entrada is not None and not lz.b.curvas
 
 
 def test_giro_escrito_pone_la_primera_punta_en_ese_angulo(ventana):
@@ -205,7 +197,7 @@ def test_radio_fuera_de_rango_avisa_y_no_dibuja(ventana, texto):
     assert "radio" in _un_renglon(avisos).lower()
 
 
-@pytest.mark.parametrize("texto, esperado", [("6", 6)])
+@pytest.mark.parametrize("texto, esperado", [("", 5), ("6", 6)])
 def test_puntas_con_valor_raro_valido_dibuja_la_estrella(ventana, texto, esperado):
     lz, avisos, fallos = _barra(ventana, "puntas", texto)
     _sin_rotura(ventana, lz, avisos, fallos)

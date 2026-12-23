@@ -87,20 +87,6 @@ def test_h66_la_espiral_pinta_la_caja_equivocada_de_verdad(ventana, caja, texto)
     assert lz.entrada is not None and _rojas(lz) == [caja] and not lz.b.curvas
 
 
-# ------------------------------------------------------------ H68: Enter con la caja vacía no crea
-@pytest.mark.parametrize("herramienta", ["circulo", "rectangulo", "linea", "poligono_inscrito"])
-def test_h68_enter_con_la_caja_vacia_no_crea_con_el_valor_del_mouse(ventana, herramienta):
-    from PySide6.QtCore import Qt
-    lz = _boceto(ventana, herramienta)
-    dichos = _mensajes(lz)
-    _clic(lz, 0, 0)
-    lz.cursor = (12, 7)
-    _teclear(lz, "5")
-    _tecla(lz.entrada.campos[0], Qt.Key_Backspace)
-    _enter(lz)
-    assert not lz.b.curvas and lz.entrada is not None and _rojas(lz) == [0] and "Expresión vacía." in dichos
-
-
 def test_h68_sin_abrir_ninguna_caja_nada_cambia(ventana):
     """Enter sin caja abierta ni valor escrito sigue soltando la figura (como antes); el clic crea con el ratón."""
     from PySide6.QtCore import Qt

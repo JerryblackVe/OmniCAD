@@ -25,7 +25,7 @@ from omnicad.ui import editor_boceto  # noqa: E402
 # (campo, valor tecleado, ¿queda abierta la barra porque se rechazó?)
 # «5 mm» es largo válido pero ángulo ajeno; «90 deg» es ángulo válido pero largo ajeno.
 CASOS = [
-    ("largo", "", True),
+    ("largo", "", False),
     ("largo", "0", True),
     ("largo", "-5", True),
     ("largo", "1e9", True),
@@ -33,7 +33,7 @@ CASOS = [
     ("largo", "90 deg", True),
     ("largo", "5*2", False),
     ("largo", "ang", True),
-    ("angulo", "", True),
+    ("angulo", "", False),
     ("angulo", "0", False),
     ("angulo", "-5", False),
     ("angulo", "1e9", True),            # B-719: pasa de ANGULO_MAXIMO

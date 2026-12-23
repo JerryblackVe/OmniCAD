@@ -19,7 +19,7 @@ from omnicad.ui import editor_boceto  # noqa: E402
 
 # El ancho es una cota de distancia: > 0 y hasta 1 km (validar_valor_cota).
 CASOS = [
-    pytest.param("", False, None, id="ancho_vacio"),
+    pytest.param("", True, 20.0, id="ancho_vacio"),
     pytest.param("0", False, None, id="ancho_cero"),
     pytest.param("-5", False, None, id="ancho_negativo"),
     pytest.param("2000000", False, None, id="ancho_enorme"),

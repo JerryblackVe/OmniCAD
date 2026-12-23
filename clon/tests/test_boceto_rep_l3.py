@@ -2,6 +2,8 @@
 """Reparación de Boceto, paso L3: H93 con herramientas de varios clics («Aceptar» del menú radial no pierde lo marcado)
 y H62 (textos a la vista sin jerga)."""
 
+import math
+
 import pytest
 
 import test_boceto_rep_l1 as l1
@@ -181,3 +183,98 @@ def test_h71_al_cambiar_el_ancho_la_cota_del_largo_se_redibuja_en_el_arrastre(ve
     l1._enter(lz)
     lz.grab()
     assert lz._firma_cota(largo) != antes
+
+
+# ------------------------------------------------------------ Enter con la caja de medida vacía: manda el ratón
+def _enter_vacio(lz, x, y):
+    """Lleva el ratón a (x, y), abre la caja activa, la vacía y da Enter."""
+    from PySide6.QtCore import Qt
+    rep._mover(lz, (x, y))
+    rep._tecla(lz, "5")
+    rep._tecla(lz.entrada.campos[0], Qt.Key_Backspace)
+    rep._tecla(lz.entrada.campos[0], Qt.Key_Return)
+
+
+def _largos(lz):
+    lineas = [c for c in _curvas(lz, "linea") if not c.construccion]
+    return sorted(round(math.dist(lz.b.coords(c.p1), lz.b.coords(c.p2)), 3) for c in lineas)
+
+
+def _radios(lz, tipo):
+    return sorted(round(lz.b.radio(c.id), 3) for c in _curvas(lz, tipo))
+
+
+# (herramienta, clics, puntos donde queda el ratón en cada Enter vacío, qué medir, lo que tiene que salir)
+FIGURAS = [
+    ("circulo", [(0, 0)], [(12, 0)], lambda lz: _radios(lz, "circulo"), [12]),
+    ("circulo_2p", [(0, 0)], [(20, 0)], lambda lz: _radios(lz, "circulo"), [10]),
+    ("linea", [(0, 0)], [(30, 40)], _largos, [50]),
+    ("linea_medio", [(0, 0)], [(15, 20)], _largos, [50]),
+    ("rectangulo", [(0, 0)], [(30, 20)], _largos, [20, 20, 30, 30]),
+    ("rectangulo_centro", [(0, 0)], [(15, 10)], _largos, [20, 20, 30, 30]),
+    ("rectangulo_3p", [(0, 0)], [(30, 0), (30, 20)], _largos, [20, 20, 30, 30]),
+    ("poligono_inscrito", [(0, 0)], [(20, 0)], lambda lz: _radios(lz, "circulo"), [20]),
+    ("poligono_circunscrito", [(0, 0)], [(20, 0)], lambda lz: _radios(lz, "circulo"), [20]),
+    ("poligono_arista", [(0, 0)], [(20, 0)], _largos, [20] * 6),        # después, el clic que elige el lado
+    ("arco", [(0, 0)], [(40, 0), (20, 20)], lambda lz: _radios(lz, "arco"), [20]),
+    ("arco_centro", [(0, 0)], [(20, 0), (0, 20)], lambda lz: _radios(lz, "arco"), [20]),
+    ("elipse", [(0, 0)], [(30, 0), (0, 12)],
+     lambda lz: sorted(round(v, 3) for v in next(g for g in lz.b.geometria() if g[0] == "elipse")[3:5]), [12, 30]),
+    ("ranura_centro", [(-20, 0)], [(20, 0), (0, 6)], lambda lz: _radios(lz, "arco"), [6, 6]),
+    ("ranura_total", [(-20, 0)], [(20, 0), (0, 6)], lambda lz: _radios(lz, "arco"), [6, 6]),
+    ("ranura_punto", [(0, 0)], [(20, 0), (0, 6)], lambda lz: _radios(lz, "arco"), [6, 6]),
+    ("ranura_arco_3p", [(-20, 0), (20, 0), (0, 20)], [(0, 26)], lambda lz: min(_radios(lz, "arco")), 6),
+    ("ranura_arco_centro", [(0, 0), (20, 0), (0, 20)], [(30, 0)], lambda lz: min(_radios(lz, "arco")), 10),
+    ("estrella", [(0, 0)], [(20, 0)], lambda lz: (_radios(lz, "circulo")[-1], len(_largos(lz))), (20, 10)),
+]
+
+
+@pytest.mark.parametrize("herramienta, clics, ratones, medir, esperado", FIGURAS, ids=[f[0] for f in FIGURAS])
+def test_enter_con_la_caja_vacia_toma_la_medida_del_raton(ventana, herramienta, clics, ratones, medir, esperado):
+    lz = _boceto(ventana, herramienta)
+    lz.ajustes_inf["inferencias"] = False
+    lz.ajustar_grilla = False
+    try:
+        dichos = _mensajes(lz)
+        for x, y in clics:
+            _clic(lz, x, y)
+        for x, y in ratones:
+            _enter_vacio(lz, x, y)
+        if herramienta == "poligono_arista":
+            _clic(lz, 10, 30)
+        assert medir(lz) == pytest.approx(esperado, abs=0.5) and lz.entrada is None      # el ratón cae en píxeles enteros
+        assert "Expresión vacía." not in dichos
+    finally:
+        lz.ajustes_inf["inferencias"] = True
+
+
+def test_enter_con_puntas_vacio_usa_las_de_la_caja(ventana):
+    from PySide6.QtCore import Qt
+    lz = _boceto(ventana, "estrella")
+    _clic(lz, 0, 0)
+    rep._mover(lz, (20, 0))
+    rep._tecla(lz, Qt.Key_Tab)                              # radio → ángulo → puntas
+    rep._tecla(lz, "7")
+    rep._tecla(lz.entrada.campos[0], Qt.Key_Backspace)
+    rep._tecla(lz.entrada.campos[0], Qt.Key_Return)
+    assert len(_largos(lz)) == 10                           # 5 puntas, las de fábrica
+
+
+@pytest.mark.parametrize("herramienta", ["circulo", "linea", "rectangulo", "poligono_inscrito", "elipse"])
+def test_enter_vacio_con_el_raton_sobre_el_primer_clic_avisa_y_no_crea(ventana, herramienta):
+    lz = _boceto(ventana, herramienta)
+    _clic(lz, 0, 0)
+    dichos = _mensajes(lz)
+    _enter_vacio(lz, 0, 0)
+    assert not lz.b.curvas and lz.entrada is not None and dichos
+
+
+def test_vaciar_una_caja_ya_fijada_con_tab_vuelve_al_raton(ventana):
+    from PySide6.QtCore import Qt
+    lz = _marcando(ventana, "rectangulo", (0, 0))
+    rep._tecla(lz, "2")
+    rep._tecla(lz.entrada.campos[0], "5")
+    rep._tecla(lz.entrada.campos[0], Qt.Key_Tab)            # ancho 25 fijado
+    rep._tecla(lz, Qt.Key_Tab)                              # vuelve al ancho
+    _enter_vacio(lz, 40, 30)
+    assert _largos(lz) == pytest.approx([30, 30, 40, 40], abs=0.2)

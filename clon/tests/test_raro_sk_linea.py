@@ -58,13 +58,13 @@ def _escribir(widget, texto):
 
 
 CASOS = [
-    ("largo", "", False),
+    ("largo", "", True),
     ("largo", "0", False),
     ("largo", "-5", False),
     ("largo", "2000000", False),
     ("largo", "20 mm", True),
     ("largo", "5*2", True),
-    ("angulo", "", False),
+    ("angulo", "", True),
     ("angulo", "0", True),
     ("angulo", "-5", True),
     pytest.param("angulo", "2000000", False),

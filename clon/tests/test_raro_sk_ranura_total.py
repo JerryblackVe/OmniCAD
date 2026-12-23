@@ -56,21 +56,21 @@ def _mover_y_esperar(lz, x, y):
 
 CASOS = [
     # (campo, texto, valido)
-    ("largo", "", False),
+    ("largo", "", True),
     ("largo", "0", False),
     ("largo", "-5", False),
     ("largo", "2000000", False),
     ("largo", "20 mm", True),
     ("largo", "30 deg", False),
     ("largo", "5*2", True),
-    ("angulo", "", False),
+    ("angulo", "", True),
     ("angulo", "0", True),
     ("angulo", "-5", True),
     ("angulo", "2000000", False),
     ("angulo", "30 deg", True),
     ("angulo", "5 mm", False),
     ("angulo", "5*2", True),
-    ("ancho", "", False),
+    ("ancho", "", True),
     ("ancho", "0", False),
     ("ancho", "-5", False),
     ("ancho", "2000000", False),
@@ -183,7 +183,7 @@ def test_b1022_ancho_cero_avisa_y_conserva_los_extremos_y_el_largo(app_qt, con_c
     QApplication.instance().processEvents()
     assert not lz.b.curvas
     assert [xy for _, xy in lz.clics] == [(0.0, 0.0), (40.0, 0.0)]
-    assert mensajes[-1] == ("La ranura necesita un ancho." if con_clic else "Expresión vacía.")      # H68
+    assert mensajes[-1] == ("La ranura necesita un ancho." if con_clic else "Expresión vacía.")      # medida 0
     T._clic(lz, 10, 3)
     QApplication.instance().processEvents()
     assert len(lz.b.curvas) == 5

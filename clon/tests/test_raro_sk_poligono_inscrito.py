@@ -81,11 +81,12 @@ def _un_renglon(avisos):
 
 # ---------------------------------------------------------------- VACÍO
 @pytest.mark.parametrize("campo", ["radio", "lados"])
-def test_campo_vacio_avisa_y_no_crea(app_qt, campo):              # H68
+def test_campo_vacio_usa_el_valor_del_raton(app_qt, campo):
     lz, avisos, fallos = _abrir(app_qt, campo, "")
     _sin_rotura(lz, avisos, fallos)
-    assert avisos == ["Expresión vacía."], avisos
-    assert not _lineas(lz) and lz.entrada is not None and len(lz.clics) == 1
+    assert not avisos, avisos
+    assert len(_lineas(lz)) == 6 and _radio(lz) == pytest.approx(10)
+    assert lz.entrada is None and not lz.clics
 
 
 # ---------------------------------------------------------------- CERO, NEGATIVO Y ENORME

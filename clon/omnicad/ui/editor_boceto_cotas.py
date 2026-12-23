@@ -580,11 +580,14 @@ class LienzoCotasMixin:
     def _fin_edicion_viva(self, texto, confirmar=False, paso=0):
         """Tab / Enter / clic sobre la caja que se escribe: bloquea el valor (y Enter crea la geometría)."""
         clave = self._editando
-        if clave is not None and not texto.strip() and confirmar:
-            self.mensaje.emit("Expresión vacía.")        # B-717/B-818/H68: Enter con la caja vacía no crea con el valor del ratón
-            if self.entrada is not None:
-                self.entrada.marcar_error()
-            return False
+        if clave is not None and not texto.strip():     # caja vacía: manda el ratón (Gerardo), también sobre lo fijado
+            self._bloqueos.pop(clave, None)
+            if confirmar and any(c.valor < 1e-6 and not (c.angular or c.entero or c.clave in self._bloqueos)
+                                 for c in self._campos_vivos()):
+                self.mensaje.emit("Expresión vacía.")    # ratón encima del primer clic: no hay figura sin tamaño
+                if self.entrada is not None:
+                    self.entrada.marcar_error()
+                return False
         if clave is not None and texto.strip():
             try:
                 valor = self._evaluar_campo(clave, texto)

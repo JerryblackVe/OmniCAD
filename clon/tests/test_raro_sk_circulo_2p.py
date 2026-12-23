@@ -24,7 +24,7 @@ PRIMERO = (0.0, 0.0)
 RATON = (30.0, 0.0)                      # diámetro de 30 mm si no se escribe nada
 
 CASOS = [
-    ("", None),                          # H68: la caja vacía avisa; no crea con el valor del ratón
+    ("", 15.0),                          # sin diámetro: lo dan los dos puntos del ratón, como Fusion
     ("0", None),
     ("-5", None),
     ("2000000", None),                   # por encima del tope de 1 km
