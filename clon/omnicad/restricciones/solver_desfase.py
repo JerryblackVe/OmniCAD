@@ -1,0 +1,288 @@
+"""B-1530: resolver un grupo con la copia de un desfase de spline como función de su madre, no como incógnita.
+
+Sirve cuando algo usa la copia (cota, restricción, arco pegado) o al arrastrar. El problema es el MISMO que el del sistema
+entero (mismos pesos y anclas; las ecuaciones del desfase se cumplen solas):
+
+    mín Σ w²·(x(y) − ancla)²   con   F(x(y)) = 0
+
+donde y son las incógnitas sin las coordenadas de la copia y x(y) agrega la copia: C(t) + lado·d·N(t) de la madre. Se
+resuelve con Gauss-Newton: la matriz H = diag(w²) + Dqᵀ·diag(w²)·Dq es aproximada (Dq = derivada de la copia, de un x
+anterior) y el gradiente y las filas de las restricciones son exactos (adjunta de la spline), así que el punto al que
+converge es el exacto. Si algo no cierra, `resolver` devuelve None y rige el sistema entero."""
+from types import SimpleNamespace
+
+import numpy as np
+
+from . import solver as S
+from .boceto import Spline
+from .boceto_geometria import MAX_PUNTOS_SENSIBILIDAD, sensibilidad_spline
+
+MAX_PASOS = 100            # con algo clavado a la copia converge lineal (falta la curvatura de la restricción en H)
+MAX_PASOS_ARRASTRE = 40    # un evento del ratón que no converge antes (la copia se cruza sola) va al sistema entero
+MAX_INCOGNITAS = 2500      # H es densa: más allá conviene el sistema entero (disperso)
+MAX_AJENAS = 200           # incógnitas y ecuaciones fuera de las madres: un boceto grande va por ventana o disperso
+
+
+class _Copia:
+    """La copia de un desfase: q(x) = C(t) + lado·d·N(t) de su madre, su derivada y la adjunta."""
+
+    def __init__(self, sis, directa):
+        madre, pids, self.ts, self.lado, self.d = directa
+        c = sis.b.curvas[madre]
+        if not (isinstance(c, Spline) and c.modo == "ajuste" and c.grado == 5 and not c.manijas
+                and len(c.pts) <= MAX_PUNTOS_SENSIBILIDAD):
+            raise ValueError("madre sin derivada exacta")
+        self.cerrada, self.madre = c.cerrada, c.pts
+        self.fija = np.array([sis.b.coords(p) for p in c.pts], dtype=float)
+        ix = np.array([sis.idx_p.get(p, (-1, -1)) for p in c.pts]).ravel()
+        self.libre = ix >= 0                  # coordenadas de la madre que son incógnitas
+        self.xm = ix[self.libre]
+        self.iq = np.array([sis.idx_p[p] for p in pids]).ravel()
+        self.pids, self.bases = pids, None
+
+    def puntos(self, x):
+        m = self.fija.copy().ravel()
+        m[self.libre] = x[self.xm]
+        return m.reshape(-1, 2)
+
+    def _curva(self, x):
+        """((C'/|C'|, |C'|) en cada t, adjunta de los polos, q) de la madre en x; deja armadas las bases B y B' en los t."""
+        from scipy import sparse
+        from scipy.interpolate import BSpline
+        polos, nudos, p, producto = sensibilidad_spline(self.puntos(x), self.cerrada, adjunta=True)
+        polos = np.asarray(polos, dtype=float)
+        if self.bases is None:                # los nudos solo dependen de la cantidad de puntos y los t son fijos
+            t0, t1 = nudos[p], nudos[-p - 1]
+            ts = self.ts if self.cerrada else np.clip(self.ts, t0, t1)
+            base = BSpline(np.asarray(nudos, dtype=float), np.eye(len(polos)), p)
+            self.bases = sparse.csr_matrix(base(ts)), sparse.csr_matrix(base(ts, 1)), np.asarray(nudos), p
+        B, B1 = self.bases[:2]
+        C, D = B @ polos, B1 @ polos
+        n = np.hypot(D[:, 0], D[:, 1])
+        n[n == 0] = 1.0
+        tau = D / n[:, None]
+        N = np.column_stack([-tau[:, 1], tau[:, 0]])
+        return (tau, n), producto, C + self.lado * self.d * N
+
+    def q(self, x):
+        tau_n, producto, q = self._curva(x)
+        self.estado = tau_n, producto
+        return q.ravel()
+
+    def adjunta(self, G):
+        """Gᵀ·dq/dm en el x del último `q`: G (2·copia × k) → (2·madre × k)."""
+        (tau, n), producto = self.estado
+        B, B1 = self.bases[:2]
+        k = G.shape[1]
+        G = G.reshape(-1, 2, k)
+        # dN = R·(I − ττᵀ)/|C'| · dC', con R el giro de 90°: su traspuesta es (I − ττᵀ)/|C'| · Rᵀ
+        g = np.stack([G[:, 1], -G[:, 0]], axis=1)
+        g = (g - tau[:, :, None] * (tau[:, :, None] * g).sum(1, keepdims=True)) * (self.lado * self.d / n)[:, None, None]
+        V = (B.T @ G.reshape(len(n), 2 * k) + B1.T @ g.reshape(len(n), 2 * k)).reshape(-1, 2, k)
+        return producto(V).reshape(-1, k)
+
+    def derivada(self, x):
+        """dq/dm densa (2·copia × 2·madre) en x: solo para armar H."""
+        from scipy.interpolate import BSpline
+        self.q(x)
+        (tau, n), _producto = self.estado
+        _polos, _nudos, _p, dP = sensibilidad_spline(self.puntos(x), self.cerrada)
+        S3 = dP.reshape(2 * len(self.madre), -1, 2).transpose(1, 2, 0)
+        nudos, p = self.bases[2:]
+        t0, t1 = nudos[p], nudos[-p - 1]
+        curva = BSpline(nudos, S3, p)
+        ts = self.ts if self.cerrada else np.clip(self.ts, t0, t1)
+        dC, dD = curva(ts), curva(ts, 1)
+        dtau = (dD - tau[:, :, None] * (tau[:, :, None] * dD).sum(1, keepdims=True)) / n[:, None, None]
+        dN = np.stack([-dtau[:, 1], dtau[:, 0]], axis=1)
+        return (dC + self.lado * self.d * dN).reshape(2 * len(tau), -1)
+
+
+class _Inversa:
+    """v → B⁻¹·v (columnas), con B la matriz H corregida por los pasos dados (L-BFGS): H sola ignora la curvatura de la copia."""
+
+    def __init__(self, H):
+        self.H, self.pares = H, []
+
+    def corregir(self, s, y):
+        sy = float(s @ y)
+        if sy > 1e-12 * float(np.linalg.norm(s) * np.linalg.norm(y)):
+            self.pares = [*self.pares[-11:], (s, y, 1.0 / sy)]
+
+    def __call__(self, V):
+        from scipy.linalg import cho_solve
+        V, usados = V.copy(), []
+        for s, y, r in reversed(self.pares):
+            a = r * (s @ V)
+            V -= np.outer(y, a)
+            usados.append(a)
+        V = cho_solve(self.H, V)
+        for (s, y, r), a in zip(self.pares, reversed(usados), strict=True):
+            V += np.outer(s, a - r * (y @ V))
+        return V
+
+
+def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=None, previo=None):
+    """(vista, y, error, A, rango) de la parte `g`, como `solver._resolver_parte`, o None si no se puede o no converge.
+    Escribe en el boceto solo si cumple. Con `arrastrado` (un evento del ratón) no calcula A ni el rango. `previo`: dict
+    donde se guarda H entre los eventos de un arrastre."""
+    sis = S._Sistema(boceto, valores, g, quieto=arrastrado, fijos=fijos, desfases="incognitas")
+    if (not sis.directas or sis.giros or sis.largos_angulo or sis._tramos_tangencia
+            or any(r.tipo == "concentrica" for r in sis._restricciones)):      # posprocesos del sistema entero
+        return None
+    pids_copia = {p for d in sis.directas for p in d[1]}
+    curva = boceto.curvas.get(arrastrado)
+    if pids_copia.intersection(curva.puntos() if curva else [arrastrado]):
+        return None                       # arrastrar la copia deforma la madre: lo hace el sistema entero
+    if arrastrado is not None and S._quietos(boceto, g, arrastrado):
+        return None                       # B-707: hay una spline que se prefiere quieta
+    if any(pids_copia.intersection(boceto.curvas[d[0]].puntos()) for d in sis.directas):
+        return None             # desfase de un desfase: la copia del medio pesa como madre y no da lo mismo (0,1 mm)
+    try:
+        copias = [_Copia(sis, d) for d in sis.directas]
+    except ValueError:                    # una madre sin derivada exacta (elipse, manijas, demasiados puntos)
+        return None
+    iq = np.concatenate([c.iq for c in copias])
+    libre = np.ones(len(sis.x0), bool)
+    libre[iq] = False
+    ny = int(libre.sum())
+    ajenas = ny - len(np.unique(np.concatenate([c.xm for c in copias])))
+    if not ny or ny > MAX_INCOGNITAS or ajenas > MAX_AJENAS or len(sis.terminos) > MAX_AJENAS:
+        return None
+    pos = np.cumsum(libre) - 1            # índice de x → índice de y
+    pesos, ancla, inicio = S._pesos_y_ancla(sis, arrastrado, menor_cambio, referencia)
+    w2 = (pesos / S._PESO_REGULARIZACION) ** 2
+
+    def completar(y):
+        x = np.zeros(len(sis.x0))
+        x[libre] = y
+        for c in copias:
+            x[c.iq] = c.q(x)
+        return x
+
+    def por_la_copia(G):
+        """Eᵀ·G con E = dx/dy: las filas de la copia bajan a su madre por la adjunta."""
+        salida = G[libre]
+        for c in copias:
+            if np.any(G[c.iq]):
+                salida[pos[c.xm]] += c.adjunta(G[c.iq])[c.libre]
+        return salida
+
+    def armar(x):
+        from scipy.linalg import cho_factor
+        H = np.diag(w2[libre])
+        for c in copias:
+            if np.min(w2[libre][pos[c.xm]], initial=np.inf) > 1e6 * np.max(w2[c.iq]):
+                continue        # la madre pesa como original (cambio de cota): Dqᵀ·Dq no llega a 1e-6 de su diagonal
+            Dq = c.derivada(x)[:, c.libre]
+            H[np.ix_(pos[c.xm], pos[c.xm])] += Dq.T @ (w2[c.iq, None] * Dq)
+        return cho_factor(H, overwrite_a=True)
+
+    arrastre = arrastrado is not None
+    paso_tol, cumple = (2e-5, S.TOLERANCIA_ACEPTA_ARRASTRE) if arrastre else (1e-5, S.TOLERANCIA)
+    clave = (libre.tobytes(), tuple((tuple(c.madre), tuple(c.pids), c.d, c.lado) for c in copias), w2.tobytes())
+    H = previo.get(clave) if previo is not None else None
+    y = inicio[libre]
+
+    def evaluar(y):
+        x = completar(y)
+        F = sis.residuos(x) if sis.terminos else np.zeros(0)
+        return x, F
+
+    def valor(x, F, rho):
+        return 0.5 * float(np.sum(w2 * (x - ancla) ** 2)) + rho * float(np.abs(F).sum())
+
+    with S.un_hilo():
+        x, F = evaluar(y)
+        vieja = H is not None            # de un evento anterior: si no alcanza, se rehace (una vez)
+        if H is None:
+            H = armar(x)
+        inversa = _Inversa(H)
+        antes, lam, anterior = None, None, np.inf      # (y, gradiente, filas) del paso anterior, para corregir H
+        errores = []
+        for _ in range(MAX_PASOS_ARRASTRE if arrastre else MAX_PASOS):
+            err = float(np.max(np.abs(F), initial=0.0))
+            # B-1981: un dibujo que ya cumple no se corre al volver a resolverlo (Deshacer, abrir el archivo)
+            if not (arrastre or errores) and err < cumple and np.max(np.abs(x - sis.x0), initial=0.0) < cumple:
+                break
+            g_y = por_la_copia((w2 * (x - ancla))[:, None])[:, 0]
+            A = por_la_copia(S._jacobiano(sis, x).T).T if len(F) else np.zeros((0, ny))
+            if antes is not None:
+                inversa.corregir(y - antes[0], g_y + A.T @ lam - (antes[1] + antes[2].T @ lam))
+            delta = -inversa(g_y[:, None])[:, 0]
+            lam = np.zeros(len(F))
+            if len(F):
+                Z = inversa(A.T)
+                M = A @ Z
+                escala = 1 / np.sqrt(np.maximum(np.diag(M), 1e-300))
+                lam = escala * np.linalg.lstsq(escala[:, None] * M * escala, escala * (-F - A @ delta), rcond=None)[0]
+                delta = delta + Z @ lam
+            paso = float(np.max(np.abs(delta), initial=0.0))
+            if not np.isfinite(paso):
+                return None
+            if paso < paso_tol and err < cumple:
+                break
+            errores.append(err)
+            if len(errores) > 10 and err >= cumple and err > 0.5 * errores[-11]:
+                return None                                # no va a cumplir (un conflicto): que lo diga el sistema entero
+            if vieja and paso > 0.3 * anterior:           # la madre cambió de forma: converge lento
+                H, vieja, antes, anterior = armar(x), False, None, np.inf
+                inversa = _Inversa(H)
+                continue
+            anterior = paso
+            # búsqueda de línea: con la copia muy curvada el paso entero se pasa de largo
+            rho = 2.0 * float(np.max(np.abs(lam), initial=0.0)) + 1.0
+            actual = valor(x, F, rho)
+            antes, alfa = (y, g_y, A), 1.0
+            while True:
+                nuevo = y + alfa * delta
+                x, F = evaluar(nuevo)
+                if valor(x, F, rho) <= actual * (1 + 1e-12) or paso * alfa < paso_tol:
+                    y = nuevo
+                    break
+                if vieja:                                 # se descarta el paso y se rehace H donde estábamos
+                    x, F = evaluar(y)
+                    H, vieja, antes, anterior = armar(x), False, None, np.inf
+                    inversa = _Inversa(H)
+                    break
+                alfa /= 4
+        else:
+            return None
+        if previo is not None:
+            previo.clear()
+            previo[clave] = H
+        if arrastre:
+            sis.escribir(x)
+            return None, None, err, None, None
+        # grados de libertad y entidades determinadas, con las filas exactas de las restricciones
+        A = por_la_copia(S._jacobiano_rango(sis, x).T).T if sis.terminos else np.zeros((0, ny))
+        rango = int(np.linalg.matrix_rank(A, tol=1e-6)) if A.size else 0
+        determinadas = _copias_determinadas(sis, copias, A, rango, x, pos) if rango else set()
+    if any(x[i] < 0 for i in sis.idx_r.values()):
+        return None                       # el radio negativo (B-582) lo informa el sistema entero
+    sis.escribir(x)
+    vista = SimpleNamespace(
+        b=boceto, x0=y, deriva={}, directas=sis.directas, copias_determinadas=determinadas,
+        idx_p={p: (pos[i], pos[j]) for p, (i, j) in sis.idx_p.items() if p not in pids_copia},
+        idx_r={c: pos[i] for c, i in sis.idx_r.items()}, escribir=lambda _y: None)
+    return vista, y, err, A, rango
+
+
+def _copias_determinadas(sis, copias, A, rango, x, pos):
+    """Puntos de la copia que las restricciones fijan (p. ej. coincidente con un punto fijo): su derivada está en el
+    espacio de filas de A. Solo pueden serlo los que alguna ecuación usa; los demás siguen a su madre."""
+    J = S._jacobiano(sis, x)
+    usados = [(c, k, p) for c in copias for k, p in enumerate(c.pids) if np.any(J[:, c.iq[2 * k:2 * k + 2]])]
+    if not usados:
+        return set()
+    Q = np.linalg.svd(A.T, full_matrices=False)[0][:, :rango]     # no QR: puede haber filas repetidas
+    salida = set()
+    for c, k, pid in usados:
+        c.q(x)
+        G = np.zeros((2 * len(c.pids), 2))
+        G[2 * k, 0] = G[2 * k + 1, 1] = 1.0
+        D = np.zeros((A.shape[1], 2))
+        D[pos[c.xm]] = c.adjunta(G)[c.libre]
+        if np.all(np.linalg.norm(D - Q @ (Q.T @ D), axis=0) <= 1e-5 * np.maximum(np.linalg.norm(D, axis=0), 1e-12)):
+            salida.add(pid)
+    return salida

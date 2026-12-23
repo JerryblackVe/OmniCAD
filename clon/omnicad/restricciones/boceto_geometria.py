@@ -312,13 +312,13 @@ def _quintica_fusion(Q, cerrar, derivadas, sensible=False):
     polos = [(float(x), float(y)) for x, y in Z[:n]]
     if not sensible:
         return polos, nudos, p
-    return polos, nudos, p, _derivada_quintica(Q, ub, nudos, n, p, escala[:m + 1], Z, lu)
+    derivar = _adjunta_quintica if sensible == "adjunta" else _derivada_quintica
+    return polos, nudos, p, derivar(Q, ub, nudos, n, p, escala[:m + 1], Z, lu)
 
 
-def _derivada_quintica(Q, ub, nudos, n, p, escala, Z, lu):
-    """P-185b: dP[r, c] (n × 2), derivada de los polos de la quíntica sin manijas respecto de la coordenada c de la fila
-    r de Q. Derivada implícita del sistema de Lagrange K·z = D: K·dz = [−dAᵀλ; dB − dA·P], con dA = N'(u)·du (los
-    parámetros por cuerda se mueven con cada punto) y la misma factorización para todas las columnas."""
+def _partes_derivada(Q, ub, nudos, n, p, escala, Z):
+    """(N1, DU, λ, N1·P) del sistema de Lagrange de la quíntica: lo que comparten su derivada y la adjunta. N1 son las
+    derivadas primeras de la base en cada parámetro (a la escala de las filas) y DU[q, j] = d u_j / d coordenada q."""
     from scipy import sparse
     m = len(Q) - 1
     Qa = np.asarray(Q, dtype=float)
@@ -342,9 +342,36 @@ def _derivada_quintica(Q, ub, nudos, n, p, escala, Z, lu):
         cj += range(k - p, k + 1)
         vj += list(_base_derivada(nudos, p, uj, k, 1))
     N1 = sparse.diags(escala[:, 0]) @ sparse.csr_matrix((vj, (fj, cj)), shape=(m + 1, n))
-    P, lam = Z[:n], Z[n:n + m + 1]
-    NP = N1 @ P
-    DU = du.reshape(m + 1, -1).T                            # (fila r · coordenada c) × u_j
+    return N1, du.reshape(m + 1, -1).T, Z[n:n + m + 1], N1 @ Z[:n]
+
+
+def _adjunta_quintica(Q, ub, nudos, n, p, escala, Z, lu):
+    """B-1530: el producto por la traspuesta de `_derivada_quintica`. Devuelve f(V), con V (n × 2 × k) derivadas respecto
+    de los polos, que da (puntos × 2 × k) derivadas respecto de Q con UNA resolución por columna (K es simétrica) en vez
+    de armar la derivada densa, que con 400 puntos tarda 135 ms. Las partes se arman recién al usarla (la búsqueda de
+    línea solo quiere los polos)."""
+    m, partes = len(Q) - 1, []
+
+    def producto(V):
+        if not partes:
+            partes.extend(_partes_derivada(Q, ub, nudos, n, p, escala, Z))
+        N1, DU, lam, NP = partes
+        k = V.shape[2]
+        rhs = np.zeros((len(Z), 2 * k))
+        rhs[:n] = V.reshape(n, 2 * k)
+        a = lu.solve(rhs, trans="T")
+        a1, a2 = a[:n], a[n:n + m + 1].reshape(m + 1, 2, k)
+        h = ((N1 @ a1).reshape(m + 1, 2, k) * lam[:, :, None] + a2 * NP[:, :, None]).sum(1)
+        return -(DU @ h).reshape(m + 1, 2, k) + escala[:, :, None] * a2
+    return producto
+
+
+def _derivada_quintica(Q, ub, nudos, n, p, escala, Z, lu):
+    """P-185b: dP[r, c] (n × 2), derivada de los polos de la quíntica sin manijas respecto de la coordenada c de la fila
+    r de Q. Derivada implícita del sistema de Lagrange K·z = D: K·dz = [−dAᵀλ; dB − dA·P], con dA = N'(u)·du (los
+    parámetros por cuerda se mueven con cada punto) y la misma factorización para todas las columnas."""
+    N1, DU, lam, NP = _partes_derivada(Q, ub, nudos, n, p, escala, Z)
+    m = len(Q) - 1
     rhs = np.zeros((len(Z), DU.shape[0], 2))
     for c in (0, 1):                                        # N1ᵀ·(DU·λ_c) por columna, con N1 dispersa
         rhs[:n, :, c] = -(N1.T @ (DU.T * lam[:, c:c + 1]))
@@ -358,10 +385,11 @@ def _derivada_quintica(Q, ub, nudos, n, p, escala, Z, lu):
 MAX_PUNTOS_SENSIBILIDAD = 800   # B-1510: dP es densa (≈ 160·m² bytes: 800 pts ≈ 260 MB, 2000 ≈ 1,7 GB); más allá, que reinterpole
 
 
-def sensibilidad_spline(puntos, cerrada=False):
+def sensibilidad_spline(puntos, cerrada=False, adjunta=False):
     """P-185b: (polos, nudos, grado, dP) de la quíntica de ajuste SIN manijas que pasa por `puntos`; dP[k, c] (n × 2) es
     la derivada de los polos respecto de la coordenada c del punto k. El jacobiano del solver mueve los polos con ella
-    en vez de reinterpolar la spline en cada columna suya. Falla (ErrorBoceto o de numpy) si el sistema es singular."""
+    en vez de reinterpolar la spline en cada columna suya. Falla (ErrorBoceto o de numpy) si el sistema es singular.
+    Con `adjunta`, en lugar de dP devuelve su producto por la traspuesta (`_adjunta_quintica`)."""
     Q = [(float(x), float(y)) for x, y in puntos]
     cerrar = cerrada and len(Q) >= 3
     if cerrar:
@@ -370,9 +398,16 @@ def sensibilidad_spline(puntos, cerrada=False):
         raise ErrorBoceto("Una spline necesita al menos dos puntos.")
     if len(Q) > MAX_PUNTOS_SENSIBILIDAD:
         raise ErrorBoceto("Spline demasiado larga para la vía rápida.")
-    polos, nudos, p, dP = _quintica_fusion(Q, cerrar, None, sensible=True)
+    polos, nudos, p, dP = _quintica_fusion(Q, cerrar, None, sensible="adjunta" if adjunta else True)
     if cerrar:                                              # el último es el primero repetido
-        dP = np.concatenate([dP[:1] + dP[-1:], dP[1:-1]])
+        if adjunta:
+            producto = dP
+
+            def dP(V):
+                g = producto(V)
+                return np.concatenate([g[:1] + g[-1:], g[1:-1]])
+        else:
+            dP = np.concatenate([dP[:1] + dP[-1:], dP[1:-1]])
     return polos, nudos, p, dP
 
 
