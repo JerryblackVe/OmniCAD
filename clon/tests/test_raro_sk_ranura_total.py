@@ -183,7 +183,7 @@ def test_b1022_ancho_cero_avisa_y_conserva_los_extremos_y_el_largo(app_qt, con_c
     QApplication.instance().processEvents()
     assert not lz.b.curvas
     assert [xy for _, xy in lz.clics] == [(0.0, 0.0), (40.0, 0.0)]
-    assert mensajes[-1] == ("La ranura necesita un ancho." if con_clic else "Expresión vacía.")      # medida 0
+    assert mensajes[-1] == ("La ranura necesita un ancho." if con_clic else "Alejá el mouse o escribí una medida.")      # medida 0
     T._clic(lz, 10, 3)
     QApplication.instance().processEvents()
     assert len(lz.b.curvas) == 5

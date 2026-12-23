@@ -266,7 +266,7 @@ def test_enter_vacio_con_el_raton_sobre_el_primer_clic_avisa_y_no_crea(ventana, 
     _clic(lz, 0, 0)
     dichos = _mensajes(lz)
     _enter_vacio(lz, 0, 0)
-    assert not lz.b.curvas and lz.entrada is not None and dichos
+    assert not lz.b.curvas and lz.entrada is not None and dichos[-1] == "Alejá el mouse o escribí una medida."
 
 
 def test_vaciar_una_caja_ya_fijada_con_tab_vuelve_al_raton(ventana):

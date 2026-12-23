@@ -584,7 +584,7 @@ class LienzoCotasMixin:
             self._bloqueos.pop(clave, None)
             if confirmar and any(c.valor < 1e-6 and not (c.angular or c.entero or c.clave in self._bloqueos)
                                  for c in self._campos_vivos()):
-                self.mensaje.emit("Expresión vacía.")    # ratón encima del primer clic: no hay figura sin tamaño
+                self.mensaje.emit("Alejá el mouse o escribí una medida.")    # ratón encima del primer clic: no hay figura sin tamaño
                 if self.entrada is not None:
                     self.entrada.marcar_error()
                 return False
