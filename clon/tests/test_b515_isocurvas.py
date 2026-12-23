@@ -5,8 +5,14 @@ y girados incluidos) y el tiempo baja."""
 import time
 
 import numpy as np
+from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
 from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
-from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf
+from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
+from OCP.BRepTools import BRepTools
+from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Torus
+from OCP.gp import gp_Ax1, gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf
+from OCP.TopAbs import TopAbs_EDGE
+from OCP.TopoDS import TopoDS
 
 from omnicad.nucleo import analisis
 from omnicad.nucleo import geometria as geo
@@ -53,8 +59,6 @@ def test_misma_salida_que_el_camino_de_siempre_en_una_placa_ya_cortada_y_girada(
 def test_un_cilindro_con_muesca_no_usa_la_via_rapida(monkeypatch):
     cil = geo.cortar_varias(geo.cilindro(10, 20), [geo.caja(8, 30, 30, (0, -15, -5))])
     _comparar(cil, monkeypatch)
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.BRepTools import BRepTools
     usadas = []
     for cara in geo.caras(cil):
         u0, u1, v0, v1 = BRepTools.UVBounds_s(cara)
@@ -84,3 +88,37 @@ def test_un_agujero_entre_dos_muestras_tambien_corta_la_isocurva():
         a, b = c[:-1, :2], c[1:, :2]
         t = np.clip(((centro - a) * (b - a)).sum(1) / ((b - a) ** 2).sum(1), 0, 1)
         assert np.linalg.norm(a + t[:, None] * (b - a) - centro, axis=1).min() > 0.95
+
+
+def _placa_con_filetes():
+    forma = geo.cortar_varias(geo.caja(60, 30, 10, (-30, -15, 0)), [geo.cilindro(4, 10, (x, 0, 0)) for x in (-15, 15)])
+    mf = BRepFilletAPI_MakeFillet(forma)
+    for e in map(TopoDS.Edge, geo._explorar(forma, TopAbs_EDGE)):
+        if BRepAdaptor_Curve(e).GetType() == GeomAbs_Circle:
+            mf.Add(1.0, e)
+    return mf.Shape()
+
+
+def _rapidas_por_tipo(forma):
+    salida = []
+    for cara in geo.caras(forma):
+        sup = BRepAdaptor_Surface(cara)
+        salida.append((sup.GetType(), analisis._evaluador_rapido(cara, sup, *BRepTools.UVBounds_s(cara)) is not None))
+    return salida
+
+
+def test_los_filetes_redondos_van_por_la_via_rapida_tambien_girados_y_espejados(monkeypatch):
+    espejo = gp_Trsf()
+    espejo.SetMirror(gp_Ax2(gp_Pnt(3, 4, 5), gp_Dir(1, 1, 2)))
+    for forma in (_girada(_placa_con_filetes()), BRepBuilderAPI_Transform(_placa_con_filetes(), espejo, True).Shape()):
+        toros = [rapida for tipo, rapida in _rapidas_por_tipo(forma) if tipo == GeomAbs_Torus]
+        assert len(toros) == 4 and all(toros)
+        monkeypatch.setattr(analisis, "RAPIDA_ISOCURVAS", True)
+        _comparar(forma, monkeypatch)
+
+
+def test_un_toro_recortado_no_usa_la_via_rapida(monkeypatch):
+    forma = geo.cortar_varias(_placa_con_filetes(), [geo.caja(10, 30, 30, (17, -15, -5))])      # corta el aro fuera de su eje
+    toros = [rapida for tipo, rapida in _rapidas_por_tipo(forma) if tipo == GeomAbs_Torus]
+    assert any(toros) and not all(toros)
+    _comparar(forma, monkeypatch)
