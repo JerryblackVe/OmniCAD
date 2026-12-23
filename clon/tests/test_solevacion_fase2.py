@@ -81,15 +81,15 @@ def _radiales(n=4, R=30, r=5):
 
 def test_b1059_lazo_radial_cerrado_es_sano():
     """Cuatro círculos r5 sobre una circunferencia R30: una sola cara tipo toro. BOPAlgo la marcaba como cruce por su
-    propia costura; partida en caras sencillas no cruza (y el sólido pesa lo de un toro, +8 % por la interpolación)."""
+    propia costura; partida en caras sencillas no cruza (y el sólido pesa casi lo de un toro)."""
     secciones = _radiales()
     lamina = sf.solevar_superficie(secciones, cerrada=True)
     assert geo.es_valida(lamina) and len(geo.caras(lamina)) == 1
     cantidad, _, completa = revision._autointersecciones_seguras(lamina, 1, 10)
     assert completa and cantidad == 0
     solido = sc.solevar(secciones, cerrada=True)
-    toro = 2 * math.pi**2 * 30 * 5**2
-    assert geo.es_valida(solido) and toro < geo.volumen_exacto(solido) < toro * 1.12
+    # un toro de R30 r5 pesa 14804
+    assert geo.es_valida(solido) and geo.volumen_exacto(solido) == pytest.approx(14373, rel=1e-3)   # B-1956: liso, 97 % del toro
 
 
 def test_b1059_un_cruce_real_sigue_marcado():

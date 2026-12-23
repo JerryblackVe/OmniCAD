@@ -1335,6 +1335,8 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
             return float(np.linalg.norm((a - a.mean(axis=0)) - (b - b.mean(axis=0))))
 
         orden = min(candidatos, key=parecido) if i else candidatos[0]
+        if cerrada and not rieles and i:
+            orden = _sin_retorcer(secs, contornos, i, anillo, sorted({q % m for q in _esquinas(f, _MUESTRAS_PERFIL)}))
         lugar = np.empty(m, int)
         lugar[orden] = np.arange(m)
         contornos[i] = contornos[i][orden]
@@ -1524,6 +1526,34 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
     return ts.Shape()
 
 
+def _sin_retorcer(secs, contornos, i, anillo, esquinas):
+    """Cerrada sin rieles (B-1956): en qué orden recorrer el perfil `i` para que no se tuerza respecto del anterior. Se gira el
+    anterior con el plano de los perfiles (un anillo da 90° por tramo) y se busca el arranque más cercano, entre las
+    esquinas si las tiene. Comparar posiciones sin girar daba una pieza retorcida."""
+    from . import solidos_crear as sc
+    n, m = len(secs), len(contornos[i])
+
+    def normal(j):
+        centros = [sc._centro_alambre(secs[q % n][1]) for q in (j - 1, j + 1)]
+        return _normal_seccion(secs[j][1], centros[1] - centros[0])
+
+    a, b = normal(i - 1), normal(i)
+    if float(a @ b) < -0.99:
+        b = -b
+    v, c = np.cross(a, b), float(a @ b)
+    antisim = np.array([[0.0, -v[2], v[1]], [v[2], 0.0, -v[0]], [-v[1], v[0], 0.0]])
+    giro = np.eye(3) + antisim + antisim @ antisim / (1.0 + c)
+    previo = (contornos[i - 1] - contornos[i - 1].mean(axis=0)) @ giro.T
+    actual = contornos[i] - contornos[i].mean(axis=0)
+    if anillo:
+        lugares = esquinas or list(range(m))
+        s = lugares[int(np.argmin(np.linalg.norm(actual[lugares] - previo[0], axis=1)))]
+        candidatos = [np.roll(np.arange(m), -s), np.roll(np.arange(m)[::-1], s + 1)]
+    else:
+        candidatos = [np.arange(m), np.arange(m)[::-1]]
+    return min(candidatos, key=lambda o: float(np.linalg.norm(actual[o] - previo)))
+
+
 def _exacta_posible(secs, condiciones):
     """¿Las condiciones se pueden cumplir con derivadas? Hace falta que sean de los extremos, que no haya perfiles punto y que los
     perfiles se puedan emparejar: todos abiertos o todos cerrados y con las mismas esquinas. Si no, quedan las secciones auxiliares."""
@@ -1618,6 +1648,9 @@ def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), li
             forma = sc._loft(secs, False, bool(reglada), cerrada, _suavizar=not condiciones)
         except geo.ErrorGeometria:
             raise geo.ErrorGeometria("No se pudo crear: revisá orden y forma.") from None
+        from .solidos_crear_solevacion import _anillo_quebrado
+        if cerrada and not reglada and _anillo_quebrado(forma, secs):
+            forma = _solevar_con_rieles(secs, [], cerrada=True)      # B-1956
     forma = _simplificar(forma)
     return _simplificar(geo.unificar_caras(forma)) if fusionar_tangentes else forma
 

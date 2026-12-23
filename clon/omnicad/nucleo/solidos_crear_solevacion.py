@@ -721,11 +721,18 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
                 forma = _loft(exteriores, solido, reglada, cerrada,
                               _tolerancia_volumen=0.001 if condiciones and len(secs) == 2 else None,
                               _revisar_anterior=condiciones)
+    # B-1956: si el kernel no lo cerró periódico queda un quiebre en el primer perfil; solo entonces se rehace (y sus agujeros).
+    periodica = (cerrada and not (reglada or carriles) and len(secs) > 2
+                 and not (solido and geo.sin_volumen(forma)) and _anillo_quebrado(forma, exteriores))
+    if periodica:
+        forma = sfc._solevar_con_rieles(exteriores, [], cerrada=True, solido=solido)
     for cadena in _cadenas_de_huecos(secs) if huecos else ():
         if carriles:        # los rieles tocan el exterior: el agujero acompaña su corrimiento
             hueco = sfc._solevar_con_rieles(cadena, [], cerrada=bool(cerrada), solido=True, arrastre=derivas[0])
         elif linea_central is not None:
             hueco = _por_linea_central(espina, cadena, True)
+        elif periodica:
+            hueco = sfc._solevar_con_rieles(cadena, [], cerrada=True, solido=True)
         else:
             hueco = _loft(cadena, True, reglada, cerrada)
         forma = geo.booleano(forma, hueco, "cortar")
@@ -777,6 +784,33 @@ def _linea_hasta_los_perfiles(espina, perfiles):
     if hasta - desde <= 1e-6:                          # codo corto: el plano solo lo cruza en la otra rama
         raise geo.ErrorGeometria("La línea central no llega a los perfiles.")
     return _recortar_alambre(espina, hasta, desde if desde > 1e-9 else 0.0)
+
+
+def _anillo_quebrado(forma, perfiles):
+    """B-1956: ¿es un anillo (centros que no están en línea: ida y vuelta no lo es) y el kernel lo dejó quebrado?"""
+    centros = np.array([_centro_alambre(f) for _t, f in perfiles])
+    valores = np.linalg.svd(centros - centros.mean(axis=0), compute_uv=False)
+    return bool(len(valores) > 1 and valores[1] > 1e-6 * max(valores[0], 1.0)) and _quiebra(forma)
+
+
+def _quiebra(forma, grados=5.0):
+    """¿Alguna cara se junta consigo misma con un quiebre? Así sale el cerrado que el kernel no armó periódico."""
+    for cara in geo.caras(forma):
+        superficie = BRep_Tool.Surface_s(cara)
+        u0, u1, v0, v1 = BRepTools.UVBounds_s(cara)
+        for k in range(8):
+            u, v = u0 + (k + 0.5) / 8 * (u1 - u0), v0 + (k + 0.5) / 8 * (v1 - v0)
+            for orillas in (((u0, v), (u1, v)), ((u, v0), (u, v1))):
+                puntos, normales = [], []
+                for a, b in orillas:
+                    p, du, dv = gp_Pnt(), gp_Vec(), gp_Vec()
+                    superficie.D1(a, b, p, du, dv)
+                    puntos.append(p)
+                    normales.append(du.Crossed(dv))
+                if (puntos[0].Distance(puntos[1]) < 1e-3 and min(n.Magnitude() for n in normales) > 1e-9
+                        and normales[0].Angle(normales[1]) > math.radians(grados)):
+                    return True
+    return False
 
 
 def _por_linea_central(espina, perfiles, solido):
