@@ -41,6 +41,9 @@ def texto_medidas(hits, estado=None):
                 if len(tipos_cuerpos) > 1:
                     return cabecera
                 tipo = "superficie"
+        if tipo in ("cara", "perfil", "superficie", "cuerpo") and any(geo.medida_lenta(f) for f in formas):
+            # tardaría segundos en el hilo de la ventana: se mide solo si se pide
+            return f"{cabecera} | Volumen: en Propiedades" if tipo == "cuerpo" else cabecera
         if tipo in ("cara", "perfil", "superficie"):
             return f"{cabecera} | Área: {formato.longitud(sum(geo.area(f) for f in formas), 2):.3f} {formato.sufijo(2, True)}"
         if tipo in ("arista", "curva_boceto"):
