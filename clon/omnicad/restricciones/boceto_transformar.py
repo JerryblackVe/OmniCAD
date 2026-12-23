@@ -214,25 +214,31 @@ class _Transformar:
                 else:
                     vistas[clave] = cid
         if huecos:
-            usos = self._usos_de_puntos()
-            sueltos = [p for p, cs in usos.items() if len(cs) == 1 and p not in refs
+            todos = self._usos_de_puntos()
+            usos = {}       # (punto, estilo) → curvas: la punta de una línea es suelta aunque una guía también llegue ahí
+            for p, cs in todos.items():
+                for k in cs:
+                    usos.setdefault((p, estilo(self.curvas[k])), []).append(k)
+            sueltos = [(p, e) for (p, e), cs in usos.items() if len(cs) == 1 and p not in refs
                        and self.curvas[cs[0]].extremos() and p in self.curvas[cs[0]].extremos()
                        and not self.puntos[p].proyectado]
+            sueltos.sort(key=lambda s: s[1])          # lo normal primero: una guía no le gana la punta
             hechos = set()
-            for i, a in enumerate(sueltos):
+            for i, (a, e) in enumerate(sueltos):
                 if a in hechos:
                     continue
                 qa = self.coords(a)
-                for b in sueltos[i + 1:]:
-                    if (b in hechos or usos[b] == usos[a]
-                            or estilo(self.curvas[usos[a][0]]) != estilo(self.curvas[usos[b][0]])):
+                for b, otro in sueltos[i + 1:]:
+                    if b in hechos or otro != e or math.dist(qa, self.coords(b)) > tolerancia:
                         continue
-                    if math.dist(qa, self.coords(b)) <= tolerancia:
-                        absorbidos.setdefault(usos[b][0], []).append(self.coords(b))
-                        self._fusionar_punto(a, b)
-                        hechos.update((a, b))
-                        salida["huecos"] += 1
-                        break
+                    if set(todos[a]) & set(todos[b]):     # una misma curva (guía o no) quedaría de largo cero
+                        continue
+                    for k in todos[b]:
+                        absorbidos.setdefault(k, []).append(self.coords(b))
+                    self._fusionar_punto(a, b)
+                    hechos.update((a, b))
+                    salida["huecos"] += 1
+                    break
         if colineales:
             cambio = True
             while cambio:

@@ -4,6 +4,7 @@ submenús en gris en Boceto 3D. Se prueba como un usuario, con eventos simulados
 
 import pytest
 
+import test_boceto_cola_22a as c22
 import test_boceto_rep_l1 as l1
 import test_boceto_rep_pantalla as rep
 
@@ -114,3 +115,46 @@ def test_poner_una_cota_nueva_muy_chica_avisa_y_no_la_crea(ventana):
     rep._escribir(lz, "0,0001")
     rep._enter(lz)
     assert dichos[-1] == _MUY_CHICA and l1._rojas(lz) == [0] and not lz.b.cotas
+
+
+# ------------------------------------------------------------ 3: una guía en la punta no impide cerrar el hueco
+def _esquina(b, ids, estilo):
+    """Dos líneas con un hueco de 0,005 mm en la esquina y una guía que comparte una de las dos puntas."""
+    p, q = b.agregar_punto(10, 0), b.agregar_punto(10.005, 0)
+    ids["uno"] = b.agregar_linea((0, 0), p)
+    ids["dos"] = b.agregar_linea(q, (10, 10))
+    ids["guia"] = b.agregar_linea(p if ids["en"] == "p" else q, (30, 30), **estilo)
+
+
+@pytest.mark.parametrize("en", ["p", "q"])
+@pytest.mark.parametrize("estilo", c22._GUIAS, ids=["central", "construccion"])
+def test_limpiar_cierra_la_esquina_aunque_una_guia_comparta_la_punta(ventana, estilo, en):
+    ids = {"en": en}
+    lz = _boceto(ventana, preparar=lambda b: _esquina(b, ids, estilo))
+    ventana.modo_boceto.acciones["sk_limpiar"].trigger()
+    uno, dos, guia = (lz.b.curvas[ids[k]] for k in ("uno", "dos", "guia"))
+    assert uno.p2 == dos.p1 and guia.p1 == uno.p2
+    assert (guia.construccion, guia.eje) == (bool(estilo.get("construccion")), bool(estilo.get("eje")))
+
+
+@pytest.mark.parametrize("estilo", c22._GUIAS, ids=["central", "construccion"])
+def test_clean_sketch_cierra_la_esquina_con_una_guia_en_la_punta(estilo):
+    s, b = c22._por_la_api()
+    ids = {"en": "p"}
+    _esquina(b, ids, estilo)
+    r = c22._limpiar_por_la_api(s)
+    b = c22._boceto_de(s)
+    assert r["gaps_closed"] == 1 and b.curvas[ids["uno"]].p2 == b.curvas[ids["dos"]].p1
+
+
+@pytest.mark.parametrize("estilo", c22._GUIAS, ids=["central", "construccion"])
+def test_limpiar_no_colapsa_una_guia_cortita_entre_dos_puntas(estilo):
+    """Una guía de 0,005 mm que une las dos puntas del hueco no queda de largo cero."""
+    s, b = c22._por_la_api()
+    p, q = b.agregar_punto(10, 0), b.agregar_punto(10.005, 0)
+    b.agregar_linea((0, 0), p)
+    b.agregar_linea(q, (10, 10))
+    guia = b.agregar_linea(p, q, **estilo)
+    c22._limpiar_por_la_api(s)
+    c = c22._boceto_de(s).curvas.get(guia)
+    assert c is None or c.p1 != c.p2
