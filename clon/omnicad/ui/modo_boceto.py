@@ -1494,6 +1494,9 @@ class ModoBoceto(QObject):
                 ("sk_conflictos", "Qué choca", "F5", "boceto_conflicto", self._conflictos,
                  "Lista las restricciones y cotas en conflicto (en rojo en el boceto): quitando una se resuelve. Sin conflicto, "
                  "dice cuáles sobran (no fijan nada nuevo) y las deja elegidas."),
+                ("sk_limpiar", "Limpiar geometría", None, "limpiar_malla", lambda: self._en_lienzo("limpiar_geometria"),
+                 "Para lo importado (SVG, DXF, imagen): en todo el boceto borra curvas repetidas, cierra huecos de hasta "
+                 "0,01 mm y junta líneas alineadas. No toca lo que tiene restricciones o cotas."),
                 ("sk_soltar_desfase", "Soltar desfase", None, "desfase", lambda: self._en_lienzo("soltar_desfase"),
                  "Suelta la asociación del desfase de lo seleccionado: la copia deja de seguir a la original."),
                 ("sk_editar_patron", "Editar patrón", None, "patron_rectangular",
