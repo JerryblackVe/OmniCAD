@@ -230,3 +230,80 @@ def test_b2003_el_ancho_cita_la_referencia_del_alto_hasta_terminar(ventana, como
     b = ventana.doc.operaciones[-1].boceto
     largo = {i: math.dist(*(b.coords(p) for p in b.curvas[i].puntos())) for i in (ancho, alto)}
     assert largo[ancho] == pytest.approx(largo[alto], abs=1e-6)
+
+
+# ------------------------------------------------------------ una cota no sale de un objeto vectorial
+
+
+def _objeto_y_afuera():
+    """Una línea dentro de un objeto y otra suelta: (boceto, línea del objeto, línea suelta)."""
+    from omnicad.restricciones import Boceto
+
+    b = Boceto()
+    dentro = b.agregar_linea((0, 0.5), (20, 0.5))
+    afuera = b.agregar_linea((0, 10), (20, 10))
+    objetos.crear(b, [dentro])
+    return b, dentro, afuera
+
+
+def test_cota_no_sale_de_un_objeto_vectorial():
+    from omnicad.restricciones import ErrorBoceto
+
+    b, dentro, afuera = _objeto_y_afuera()
+    p_dentro, p_afuera = b.curvas[dentro].p1, b.curvas[afuera].p1
+    for entidades in ([dentro, afuera], [p_dentro, p_afuera], [b.ORIGEN, p_dentro]):
+        b.asegurar_referencias(entidades)
+        with pytest.raises(ErrorBoceto, match="salir del objeto") as e:
+            b.agregar_cota("distancia", entidades, "10")
+        assert len(str(e.value)) <= 45
+    assert not b.cotas
+    b.agregar_cota("distancia", [dentro], "20")                     # adentro, o afuera, sigue como antes
+    b.agregar_cota("distancia", [b.ORIGEN, p_afuera], "10")
+    otra = b.agregar_linea((0, 20), (20, 20))
+    objetos.crear(b, [otra])
+    with pytest.raises(ErrorBoceto, match="salir del objeto"):      # dos objetos: cada uno tiene su matriz
+        b.agregar_cota("distancia", [dentro, otra], "20")
+
+
+def test_cota_vieja_que_sale_de_un_objeto_sigue_abriendo():
+    from omnicad.restricciones import Boceto
+
+    b, dentro, afuera = _objeto_y_afuera()
+    cid = b.agregar_cota("distancia", [dentro, afuera], "9.5", de_herramienta=True)     # como la guardaba antes
+    leido = Boceto.desde_dict(b.a_dict())
+    assert resolver(leido).ok and leido.cotas[cid].expresion == "9.5"
+    leido._depurar()                                                # modificar geometría no la borra
+    assert cid in leido.cotas
+
+
+@pytest.mark.parametrize("herramienta", ["desfase", "chaflan"])
+def test_desfase_y_chaflan_siguen_andando_sobre_un_objeto(herramienta):
+    from omnicad.restricciones import Boceto
+
+    b = Boceto()
+    a = b.agregar_linea((0, 0.5), (20, 0.5))
+    c = b.agregar_linea(b.curvas[a].p2, (20, 15))
+    oid = objetos.crear(b, [a, c])
+    if herramienta == "chaflan":
+        b.chaflan(a, c, 3, angulo=30)
+    else:
+        b.objetos[oid]["bloqueado"] = True                          # la copia no entra al objeto: queda afuera
+        b.desfase(a, 2)
+    assert b.cotas and resolver(b).ok
+
+
+def test_api_no_acota_de_un_objeto_a_algo_de_afuera():
+    from omnicad import api
+    from omnicad.api.herramientas_boceto import boceto_activo
+
+    s = api.Sesion()
+    assert api.llamar(s, "create_sketch", {"plane": "XY"})["ok"]
+    for y in (0.5, 10):
+        r = api.llamar(s, "draw_line", {"start_x": 0, "start_y": y, "end_x": 20, "end_y": y})
+        assert r["ok"], r
+    dentro, afuera = [i for i, c in boceto_activo(s, None)[1].boceto.curvas.items() if c.tipo == "linea"]
+    assert api.llamar(s, "create_vector_object", {"entities": [dentro]})["ok"]
+    r = api.llamar(s, "add_dimension", {"sketch": "op1", "type": "distance", "entities": [dentro, afuera], "value": 20})
+    assert not r["ok"] and r["error_kind"] == "INVALID_DIMENSION", r
+    assert "salir del objeto" in r["mensaje"]
+    assert not boceto_activo(s, None)[1].boceto.cotas

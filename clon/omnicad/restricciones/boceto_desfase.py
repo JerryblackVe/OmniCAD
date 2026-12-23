@@ -247,7 +247,7 @@ class _Desfase:
             if not fuera:
                 _exigir_radio_positivo(r, distancia, "del círculo")
             nuevo = self.agregar_circulo(c0.centro, r + distancia if fuera else r - distancia, c0.construccion)
-            self.agregar_cota("desfase", [cid, nuevo], expresion or _numero(distancia), datos)
+            self.agregar_cota("desfase", [cid, nuevo], expresion or _numero(distancia), datos, de_herramienta=True)
             return [nuevo]
         if any(not isinstance(self.curvas[k], (Linea, Arco)) for k, _ in cadena):
             raise ErrorBoceto("El desfase funciona con curvas del boceto.")
@@ -362,7 +362,7 @@ class _Desfase:
         if not cerrada:
             self.agregar_restriccion("desfase", [elems[0][0], elems[0][5], extremos[0][0]], {"grupo": grupo})
             self.agregar_restriccion("desfase", [elems[-1][0], elems[-1][6], extremos[-1][1]], {"grupo": grupo})
-        self.agregar_cota("desfase", [k0, n0], expresion or _numero(distancia), datos)
+        self.agregar_cota("desfase", [k0, n0], expresion or _numero(distancia), datos, de_herramienta=True)
         return nuevos
 
     def desfase_con_topologia(self, cid, distancia, punto_lado=None, invertir=False, cadena=True, elipse=False,
@@ -425,7 +425,7 @@ class _Desfase:
         ({id de punto como texto: t de la madre}) ata cada punto de la copia a su lugar (B-231)."""
         self.agregar_restriccion("desfase", [madre, copia], {"grupo": self._siguiente, "lado": lado}
                                  | ({"parametros": parametros} if parametros else {}))
-        self.agregar_cota("desfase", [madre, copia], expresion, {"lado": lado, **(datos or {})})
+        self.agregar_cota("desfase", [madre, copia], expresion, {"lado": lado, **(datos or {})}, de_herramienta=True)
 
     def _desfase_elipse(self, cid, d, punto_lado, invertir, expresion, datos):
         """Desfase de una elipse que da otra elipse concéntrica de semiejes a ± d y b ± d (Fusion, elegida cerca de
