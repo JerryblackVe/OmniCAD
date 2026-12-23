@@ -109,7 +109,7 @@ def test_dibujo_sin_extension_pregunta(ventana, tmp_path, respuesta):
     hoja = VentanaDibujo(ventana.doc)
     rutas = []
     preguntas = _como_usuario(lambda: rutas.append(hoja._ruta_salida("PDF (*.pdf)", ".pdf")), "plano", respuesta, tmp_path)
-    assert len(preguntas) == 1 and rutas == [str(destino) if respuesta == QMessageBox.Yes else ""]
+    assert len(preguntas) == 1 and rutas == [destino.as_posix() if respuesta == QMessageBox.Yes else ""]
     hoja.deleteLater()
 
 
