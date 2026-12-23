@@ -4,7 +4,7 @@
 - **2026-12-23 · VENT-1 (B-947, B-946).** «Guardar como» completa la extensión antes de preguntar (`ui/guardar_archivo.py`); el menú de componente suma «Guardar como malla».
 - **2026-12-22 · Boceto H55 (D1).** Proyección en bloque y capas al arrastrar; reposo 14,7 → 7,2 ms (400 curvas). `test_boceto_rep_d1.py`. Bloqueado: rearmar 72 ms en Windows (P-584).
 - **2026-12-22 · Boceto P7.** H61, H62, H64: con letra grande se leen los grupos de la cinta y textos sin jerga. B-1416 sigue Parcial (Malla 150 %, 800-900 px). `test_boceto_rep_p7.py`.
-- **2026-12-22 · Boceto L2.** H93 (menú radial) y H71 (ranura total: cota de largo total, también en la API; cierra B-1931). `test_boceto_rep_l2.py`. Falta Windows.
+- **2026-12-22 · Boceto L2.** H93 (menú radial) y H71 (ranura total: cota de largo total, también en la API; cierra B-1931). `test_boceto_rep_l1.py` y `l2.py`. Falta Windows.
 - **2026-12-22 · TANDA-16.** SOLIDO-15/16, VEL-5/6/7, VENT-1 y BOCETO-REP L3/D2/registro unidas sobre main; cerrada B-1932 (`test_b1932_icono_imagen_viva.py`); altas B-1950 a B-1975 y P-583 a P-585.
 - **2026-12-22 · VEL-7 (P-233).** La receta vuelve del proceso aparte sin parámetros: STEP 57 MB, respuesta 67,8 → 9,6 MB, hueco 119-205 → 20-30 ms (Oracle). Falta Windows. `test_p233_respuesta_sin_el_step.py`.
 - **2026-12-22 · VEL-6 (P-244).** `OPENBLAS_NUM_THREADS=1` al importar `omnicad` (respeta la del usuario): solve 200×200 399-566 → 0,27 ms (Oracle). `test_p244_un_hilo_al_arrancar.py`. Windows (PC, 22/12): 3,14 → 0,19 ms.

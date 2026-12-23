@@ -9,7 +9,6 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 |---|---|---|
 | Chat maestro | TANDA-16 | Integrar la tanda 16 |
 | Sólido | SOLIDO-17 | En curso (`item/SOLIDO-17`) |
-| Velocidad | VEL-8 | El envío del STEP al proceso aparte (P-583) |
 
 ## Esperan integrar
 
