@@ -52,6 +52,11 @@ def accion_secundaria(owner, acciones, no_disponibles, ref):
     return a
 
 
+def _segun_sus_acciones(sub):
+    """Un submenú sin nada activo adentro queda en gris."""
+    sub.setEnabled(any(a.isEnabled() for a in sub.actions() if not a.isSeparator()))
+
+
 class _EstiloMenuGrupo(QProxyStyle):
     """El menú largo se recorre con flechas y rueda sin cambiar de tamaño (si no, Qt lo estira sobre la cinta)."""
     def styleHint(self, pista, opcion=None, widget=None, dato=None):
@@ -450,9 +455,12 @@ class _PanelMenuGrupo(QFrame):
             for s in it[2]:
                 if s != SEP:
                     sub.addAction(self.cinta._item(s))
-            sub.setEnabled(any(s[2] for s in it[2] if s != SEP))
+            _segun_sus_acciones(sub)
             if it[2]:           # B-1336: con comandos adentro no es «no disponible»: su tooltip es el nombre
                 accion = QAction(icono(it[3] or ""), it[1], self)
+                motivos = {a.toolTip().partition("<br>")[2] for a in sub.actions()}
+                if not sub.isEnabled() and len(motivos) == 1:       # todo en gris por lo mismo (Boceto 3D): se dice acá
+                    accion.setToolTip(f"<b>{it[1]}</b><br>{motivos.pop()}")
             else:
                 accion = self.cinta._accion((it[1], it[3]))
                 accion.setToolTip(deshabilitado.motivo_sin_comando(it[1], ""))
@@ -811,8 +819,10 @@ class Cinta(QWidget):
                     sub.menuAction().setToolTip(deshabilitado.motivo_sin_comando(it[1], ""))
                 for s in it[2]:
                     sub.addAction(self._item(s))
-                # habilitado si tiene algún comando real (las acciones del boceto se activan después)
+                # habilitado si tiene algún comando real (las acciones del boceto se activan después); al abrirse, si
+                # alguno está activo (mantener apretado el título muestra este menú)
                 sub.setEnabled(any(s[2] for s in it[2] if s != SEP))
+                m.aboutToShow.connect(lambda sub=sub: _segun_sus_acciones(sub))
             else:
                 m.addAction(self._item(it))
         return m
