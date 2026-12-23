@@ -609,7 +609,7 @@ class LienzoModificarMixin:
         def limpiar():
             hecho.update(self.b.limpiar(0.01))
             if not any(hecho.values()):
-                raise ErrorBoceto("Limpiar geometría: no había nada para limpiar.")
+                raise ErrorBoceto("Limpieza: no había nada para limpiar.")
         if self.aplicar_cambio(limpiar, anclar=False):
             self.seleccion = [i for i in self.seleccion if i in self.b.curvas or i in self.b.puntos]
             self.mensaje.emit(f"Limpiado: repetidas {hecho['duplicadas']} · huecos {hecho['huecos']} · "
