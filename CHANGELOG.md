@@ -209,7 +209,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Boceto, cotas:** la medida de referencia del alto sirve para fijar el ancho del mismo rectángulo, y la cota de ángulo aparece junto a su línea. Lo que cierra un círculo con una medida de referencia avisa en el momento, no al terminar el boceto.
 - **Boceto 3D, ángulos:** al cambiar el ángulo entre dos líneas gira solo la más nueva y ninguna cambia de largo.
 - **Boceto, tarjetas:** la de objetos vectoriales ya no queda en pantalla al terminar ni corta botones con letra grande, y la del texto no tapa el dibujo en ventana chica.
-- **Editar cotas:** un empalme o un agujero hecho después ya no salta a otra arista o cara sin avisar; en diseños guardados antes, el paso avisa si pudo haber tomado otra. Tampoco al cambiar un patrón, quitar un agujero o girar la pieza, y el aviso dice qué paso mirar.
+- **Editar cotas:** un empalme o un agujero hecho después ya no salta a otra arista o cara sin avisar; en diseños guardados antes, el paso avisa si pudo haber tomado otra.
 - **Cotas:** con la vista alejada, los números de dos cotas vecinas ya no se enciman.
 - **Agujero por referencias:** ahora se lee la arista elegida y de qué cuerpo es.
 - **Navegador y objetos vectoriales:** con la letra agrandada el Navegador se ensancha y no corta los nombres; la fila elegida ya no deja un bloque de color suelto y el panel de vectores muestra su ícono.

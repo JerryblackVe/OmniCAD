@@ -19,7 +19,7 @@ Tanda 20 (`item/TANDA-20`): SOLIDO-27 y 28, VENT-22, 23, 25 y 26, B-1530B, B-199
 
 Tanda 21 (`item/TANDA-21`): SOLIDO-29 y 30, B-2013, B-1996, B-1997, B-2000 a B-2002, B-2004, B-2027, VENT-27, ORG-11 y REF-1. Falta ver en Windows: tarjeta de Solevación (reordenar y quitar perfiles; tema oscuro y 150 %), cinta angosta, Boceto 3D con la cinta y Esc, cotas con parámetro, submenús de la cinta, Insertar DXF bajo la paleta, clic derecho con una tarjeta armada, y editar una cota con Empalme o Agujero detrás. `item/VEL-26` y `item/VEL-29` NO entran: la unión rápida no se sostiene.
 
-Tanda 22 (`item/TANDA-22`): ORG-21, REF-2, SOLIDO-31 (B-2015, B-2016), SOLIDO-32 (B-2034), SUP-1, MODIFICAR-9, MODIFICAR-10, SOLIDO-32 (B-2035) y Boceto. Falta ver en Windows: la prueba del novato de Mover/copiar (UX punto 14), «Limpiar geometría», Boceto 3D en gris, figura muy chica, tarjetas de texto y de vectores en ventana chica y al 150 %, cota de ángulo contra un eje, y Empalme y Vaciado sobre solevación con rieles.
+Tanda 22 (`item/TANDA-22`): ORG-21, SOLIDO-31 (B-2015, B-2016), SOLIDO-32 (B-2034), SUP-1, MODIFICAR-9, MODIFICAR-10, SOLIDO-32 (B-2035) y Boceto. Falta ver en Windows: la prueba del novato de Mover/copiar (UX punto 14), «Limpiar geometría», Boceto 3D en gris, figura muy chica, tarjetas de texto y de vectores en ventana chica y al 150 %, cota de ángulo contra un eje, y Empalme y Vaciado sobre solevación con rieles.
 
 ## Sigue (en orden, por sesión)
 
