@@ -10,6 +10,7 @@ dependen de la nube o de licencias (Tokens, Red, Recopilación de datos…) no s
 import functools
 import json
 import subprocess
+import sys
 import threading
 import unicodedata
 from pathlib import Path
@@ -107,6 +108,7 @@ DEFECTOS = {
     "graficos/luces": "una",                 # iluminación del visor: una (la de siempre) o tres (tres puntos)
     "graficos/tamano_planos": "normal",
     "graficos/indicador_giro": True,         # cruz en el centro de giro mientras se orbita (como Fusion)
+    "graficos/sin_placa": False,             # B-488: Windows, lo lee ui/sin_placa.py al arrancar
     **estilo_asas.DEFECTOS,                  # P-149: color, tamaño y opacidad de asas y superposiciones del visor
     **colores_boceto.DEFECTOS,               # colores del boceto y el lienzo (ui/colores_boceto.py)
     "unidades/precision": 3,
@@ -540,6 +542,8 @@ PAGINAS = [
          [("chico", "Chico"), ("normal", "Normal"), ("grande", "Grande")]),
         ("graficos/indicador_giro", "Mostrar el centro de giro al orbitar", "check", None),
         ("vista/efecto_aa", "Anti-aliasing", "check", None),
+        *([("graficos/sin_placa", "Dibujar sin la placa de video (más lento; al volver a abrir)", "check", None)]
+          if sys.platform == "win32" else []),
     ]),
     ("valores", None, "Visualización de unidad y valor", "Preferencias que controlan cómo se muestran las unidades y los valores", [
         ("unidades/precision", "Precisión general", "combo",
