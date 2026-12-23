@@ -192,6 +192,10 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Archivos STEP grandes:** al abrirlos, la ventana ya no se queda quieta mientras manda el archivo a calcular: de 0,2 a menos de 0,01 s en un STEP de 57 MB (medido en Linux).
+- **Abrir archivos con muchos cuerpos:** armar la malla en pantalla de cuerpos ya calculados tarda menos de la mitad: de 4,8 a 1,8 s en 257 cuerpos (medido en Linux).
+- **Vaciado de solevaciones muy onduladas:** ahora termina (de más de 12 minutos a 30 s, medido en Linux) y elegir el cuerpo ya no traba la ventana.
+- **Render:** una ruta que empieza con «~» guarda la imagen en tu carpeta personal.
 - **Menú radial:** «Aceptar» termina lo que está a medias en vez de descartarlo; si faltan puntos, avisa.
 - **Guardar y exportar:** si escribís el nombre sin extensión, OmniCAD ya no reemplaza un archivo sin preguntar (proyecto, malla, exportar, dibujo, render y video).
 - **Computadoras de muchos núcleos:** OmniCAD ya no reparte sus cuentas cortas entre todos los núcleos, que se quedaban esperándose: una de esas cuentas pasa de 3,1 a 0,2 ms (Windows) y el programa reserva menos memoria.
@@ -241,8 +245,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Texto en curva:** al copiarlo junto con su curva, la copia sigue a la curva copiada; sin la curva, queda recto.
 - **Insertar DXF y SVG:** un archivo que se multiplica da un error en vez de colgar la app. El DXF trae filas y columnas de bloques, textos girados y sus unidades, y avisa lo que no puede traer; el SVG trae las esquinas redondeadas.
 - **Patrones de boceto:** mover, girar, escalar o espejar un patrón completo lo mantiene armado; editarlo ya no borra las líneas unidas a las copias y avisa lo que se pierde. Al girar la línea que guía un patrón rectangular, las copias giran con ella.
-- **Boceto, Recortar y Partir:** cortan splines cerradas, no mueven los puntos apoyados en la curva y, si la curva tiene Simetría, hacen el corte pedido y la quitan con un aviso. Si algo falla, el boceto queda como estaba. Junto con Alargar, ven los cruces rasantes y las tangencias con círculos y arcos; Alargar además llega a círculos grandes.
-- **Cota de ángulo:** las líneas giran y conservan su largo.
+- **Boceto, Recortar y Partir:** cortan splines cerradas, no mueven los puntos apoyados en la curva y, si la curva tiene Simetría, hacen el corte pedido y la quitan con un aviso. Si algo falla, el boceto queda como estaba. Junto con Alargar, ven los cruces rasantes y las tangencias con círculos y arcos; Alargar además llega a círculos grandes. Partir o recortar una curva con una tangencia en el medio ya no mueve la otra figura, y una spline de control cerrada vuelve al primer punto.
+- **Cota de ángulo:** las líneas giran y conservan su largo. Entre dos líneas sueltas gira solo la que dibujaste última.
 - **Tangente:** dos círculos o arcos iguales quedan lado a lado en vez de uno encima del otro.
 - **Extruir con ahusado:** si extruís todos los perfiles con ángulo y después sumás al boceto una figura que cruza esos perfiles, la pieza sigue igual que antes (ya no queda partida en dos sólidos pegados por una arista).
 - **Abrir proyectos viejos con chapa metálica:** un proyecto con un paso de chapa (que ya no está en OmniCAD) se abre igual: el paso queda sin calcular y marcado con su aviso, el resto se calcula y al guardar el paso no se pierde.
@@ -283,7 +287,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Tarjetas:** la rueda del mouse sobre un menú desplegable de una tarjeta (p. ej. Empalme › Tipo de radio) ya no cambia el valor: desplaza la tarjeta.
 - **Cinta con la ventana chica:** a 1000 px y con la letra al 100 %, ningún grupo (Malla, Plástico, Boceto) queda solo con «▾»: todos conservan su título.
 - **Preferencias:** con «Crear un parámetro (d1, d2…)» apagada, un Cilindro, una Caja y el resto de las operaciones nuevas ya no crean parámetros.
-- **Temas:** cambiar de tema se aplica más rápido y, en Alto contraste, el botón Aceptar deshabilitado se distingue de Cancelar (borde punteado).
+- **Temas:** cambiar de tema se aplica más rápido y, en Alto contraste, el botón Aceptar deshabilitado se distingue de Cancelar (borde punteado). Si la app está ocupada con otra cosa, ya no se arrastra: de 4-14 s a 1,1-2,8 (medido en Linux).
 - **Superficie › Extender, Coser y Reglada:** Extender «Natural» ahora alarga una superficie extruida de una curva (antes decía OK sin cambiar nada); Coser no junta en un solo cuerpo superficies que no se tocan; una reglada que se cruza a sí misma se rechaza con un aviso en vez de crear una superficie rota.
 - **Plugins por MCP y CLI:** si un plugin se detiene en plena llamada, el error dice que es del plugin y qué hacer (repetir o recargarlo), en vez de «falla interna de OmniCAD».
 - **Revolución, Nervio y Red:** si el eje de la Revolución no es válido o la profundidad del Nervio o la Red es 0, sale un aviso claro en español en vez de «invalid literal for int()» o de un resultado enorme.
@@ -293,7 +297,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Boceto › Patrones:** el máximo de 1000 copias vale para todo el boceto: un segundo patrón que lo pasa avisa al instante «máx. 1000 copias por boceto» en vez de trabarse unos 20 segundos.
 - **Desfase de un círculo chico:** desfasar hacia adentro una arista circular de 1 mm de radio o menos ya no cierra la app.
 - **Guardar con una pieza enorme:** guardar (y dibujar la miniatura) un diseño con una pieza de cientos de metros ya no deja la app colgada.
-- **Letra grande en la cinta:** con la letra al 150 % el botón «DISEÑO» (y los de DIBUJO y RENDERIZAR) se ve entero en vez de «DIS…». Con letra grande también se leen más nombres de los grupos.
+- **Letra grande en la cinta:** con la letra al 150 % el botón «DISEÑO» (y los de DIBUJO y RENDERIZAR) se ve entero en vez de «DIS…». Con letra grande también se leen más nombres de los grupos. Con la letra al 150 % y la ventana de 1000 px, Malla y Plástico muestran el nombre de cada grupo.
 - **Tarjetas y diálogos:** Cancelar queda siempre a la izquierda de Aceptar (antes, en muchos comandos y diálogos estaba al revés según el sistema). En Suprimir, Fijar componente, Material físico, Reconocer funciones y similares, Aceptar queda gris hasta elegir lo obligatorio y dice «Elegí: …».
 - **Estudio de movimiento:** la pose ya no depende del orden en que se crearon las uniones; con la unión de la pieza hija creada antes que la de su padre, la hija se quedaba quieta.
 - **Cinta:** con la ventana chica, el botón que queda de un grupo colapsado (p. ej. Modificar) abre la lista del grupo en vez de ejecutar su primera herramienta.
@@ -309,7 +313,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Bocetos › Perfil giratorio:** elegir un eje del origen con «Arista recta o eje» ya no cierra el programa con un error.
 - **Bocetos › restricción repetida:** el aviso es corto y se lee entero en la barra de estado.
 - **Lienzo › Calibrar con dos puntos:** al arrastrar A o B la imagen ya no se reescala en vivo; el tamaño nuevo se aplica al aceptar.
-- **ViewCube:** la casita ya no tapa la letra del eje (la «Y» en la vista Superior).
+- **ViewCube:** la casita ya no tapa la letra del eje (la «Y» en la vista Superior). Las letras de los ejes tampoco salen cortadas al girar la vista.
 - **Ayuda:** en los globos de los comandos, la tecla y el aviso «Pulse … para obtener más ayuda» ya no son grises fijos: usan el color de texto del tema y se leen en los nueve.
 - **Ayuda:** si cambiás o quitás la tecla de «Ayuda del comando», los globos y los menús usan la tecla nueva (antes seguían diciendo y respondiendo a Ctrl+/).
 - **Bocetos › elipse tangente a un lado prolongado:** una elipse que ya es tangente a la prolongación de las líneas de un polígono se resuelve sin cambios; antes decía «Revisá las últimas restricciones» y movía todo.
@@ -365,7 +369,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Abrir un STEP grande:** si uno de los procesos que ayudan se queda sin memoria, ya no se vuelve a leer y mallar todo el archivo; la impresora tardaba hasta 53,5 s en ese caso y ahora 30,5 s (Windows). Al abrirlos y al cambiar algo después, la ventana ya no se queda quieta un instante mientras llega el resultado: de 0,2 a 0,02 s en un STEP de 57 MB (medido en Linux).
 - **Revisar geometría:** tras aceptar un cambio, revisar un cuerpo ya no espera hasta 15 minutos a que termine el cálculo de fondo: a los 2 segundos sigue por su cuenta.
 - **Vaciar una solevación grande:** vaciar la tina de círculo a ranura ya no falla con «el kernel no termina» cuando la PC está ocupada (tarda unos 20 s; el límite de espera sube de 25 a 60 s).
-- **Unir sobre una pieza grande:** Aceptar un Unir apoyado en la pieza de donde nace tarda menos (7,9 → 7,1 s en «paleta lucia», Windows); también con un contorno lleno de agujeros.
+- **Unir sobre una pieza grande:** Aceptar un Unir apoyado en la pieza de donde nace tarda menos (7,9 → 7,1 s en «paleta lucia», Windows); también con un contorno lleno de agujeros. Y cuando llega el resultado de Aceptar un Extruir › Unir, la ventana ya no se queda trabada: de 3,1 s a menos de 0,3 (medido en Linux).
 - **Mover/copiar:** al combinar giros, cada anillo gira sobre el eje correcto (antes con Y cerca de 90° el anillo X giraba sobre Z).
 - **Guardar:** un diseño con un paso de plugin que no puede leer su archivo (no lo elegiste en esta PC) conserva la foto buena del paso en vez de reemplazarla por el error.
 - **Derivación:** un diseño que trae una derivación a un archivo que no elegiste en esta PC no lo lee (tampoco de la red) hasta que lo elijas; antes lo abría sin avisar.
