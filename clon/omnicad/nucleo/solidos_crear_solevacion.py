@@ -454,7 +454,25 @@ def _sin_abolladuras(forma, otra, alambres):
         return False
 
 
-def _loft_directo(alambres, solido, reglada, cerrada, compatibilizar=True, version=3):
+def _ajustados(alambres):
+    """Los perfiles con la misma cantidad de aristas, arranque y sentido (lo que ThruSections hace por dentro). None si
+    alguno es un punto o el kernel no puede."""
+    from OCP.BRepFill import BRepFill_CompatibleWires
+    from OCP.collections import Sequence_TopoDS_Shape
+    from OCP.TopoDS import TopoDS
+    if any(t == "vertice" for t, _ in alambres):
+        return None
+    secuencia = Sequence_TopoDS_Shape()
+    for _, w in alambres:
+        secuencia.Append(w)
+    ajuste = BRepFill_CompatibleWires(secuencia)
+    ajuste.Perform()
+    if not ajuste.IsDone():
+        return None
+    return [("alambre", TopoDS.Wire(ajuste.Shape().Value(i + 1))) for i in range(len(alambres))]
+
+
+def _armar_loft(alambres, solido, reglada, cerrada, compatibilizar):
     ts = BRepOffsetAPI_ThruSections(solido, reglada)
     ts.CheckCompatibility(compatibilizar)
     for tipo, forma in alambres:
@@ -462,11 +480,22 @@ def _loft_directo(alambres, solido, reglada, cerrada, compatibilizar=True, versi
     if cerrada:
         ts.AddWire(alambres[0][1])
     ts.Build()
+    return ts
+
+
+def _loft_directo(alambres, solido, reglada, cerrada, compatibilizar=True, version=3):
+    ts = _armar_loft(alambres, solido, reglada, cerrada, compatibilizar)
     if not ts.IsDone():
         # B-1961: con perfiles lisos que suman más de 90° de giro el ajuste del kernel no termina; sin él salen bien
         if compatibilizar and _costuras_seguidas(list(alambres) + list(alambres[:1] if cerrada else [])):
             return _loft_directo(alambres, solido, reglada, cerrada, False)
-        raise geo.ErrorGeometria("Perfiles muy finos o juntos: probá otros.")      # B-1065: la causa probable y qué hacer, 1 renglón
+        # SOLIDO-34: en la cerrada el ajuste propio de ThruSections falla al azar (círculo, cuadrado, círculo: según el
+        # proceso, hasta 99 de 100 veces). Ajustados aparte y sin ese ajuste sale siempre, y la misma forma. Va último:
+        # lo que ya salía por el camino de arriba no cambia.
+        if cerrada and compatibilizar and (parejos := _ajustados(alambres)):
+            ts = _armar_loft(parejos, solido, reglada, cerrada, False)
+        if not ts.IsDone():
+            raise geo.ErrorGeometria("Perfiles muy finos o juntos: probá otros.")   # B-1065: causa probable y qué hacer
     forma = ts.Shape()
     # Con distinta cantidad de aristas (rectángulo → círculo) el ajuste es imprescindible: no hay otra versión.
     if not compatibilizar or len({len(geo._aristas_unicas(f)) for t, f in alambres if t != "vertice"}) > 1:
