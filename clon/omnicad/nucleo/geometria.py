@@ -1825,11 +1825,16 @@ def _gprop_integral(forma, funcion, eps=None):
     (solo volumen) la integración es adaptativa hasta ese error relativo estimado; si el kernel falla en una forma
     rota, vale la integración por defecto (sin esa precisión, pero con un número). B-578: recuerda las últimas; una
     booleana verificaba con 8 integrales de las mismas formas (20 ms cada una con una rosca modelada)."""
-    clave, hijos = (forma, funcion, eps), forma.NbChildren()
+    return _recordada((forma, funcion, eps), lambda: _integrar(forma, funcion, eps))
+
+
+def _recordada(clave, calcular):
+    """`calcular()` recordado en `_INTEGRALES`; se rehace si a la forma (`clave[0]`) se le agregaron hijos."""
+    hijos = clave[0].NbChildren()
     guardada = _INTEGRALES.get(clave)
     if guardada is not None and guardada[0] == hijos:
         return guardada[1]
-    valor = _integrar(forma, funcion, eps)
+    valor = calcular()
     if len(_INTEGRALES) >= _TOPE_CAJAS:
         try:
             _INTEGRALES.pop(next(iter(_INTEGRALES)), None)
@@ -1921,6 +1926,11 @@ def _propiedades(forma, funcion):
 
 
 def _gprop_propiedades(forma, funcion):
+    """`_medir` recordada: la malla fina cuesta segundos y el informe de `shell` medía dos veces el mismo vaciado."""
+    return _recordada((forma, funcion, "medir"), lambda: _medir(forma, funcion))
+
+
+def _medir(forma, funcion):
     """Volumen o área. La integración de OpenCascade es exacta y rápida con caras analíticas y con la mayoría de las
     libres (barridos, recubrimientos, bobinas), pero en superficies libres muy recortadas puede errar mucho: el fuelle
     de un .f3d de Fusion daba 180 791 mm³ contra 124 672 de Fusion (con tolerancia, 125 050 en 27 s). Con caras libres
@@ -1939,6 +1949,12 @@ def _gprop_propiedades(forma, funcion):
         # B-386: 1e-6 corrige el 2 % de la rosca sin la malla; la solevación libre grande conserva su control (B-129).
         return _gprop_integral(exacta, funcion, 1e-6)
     exacto = _gprop_integral(exacta, funcion)
+    if medida_lenta(forma):
+        # Ni la malla de control (relativa) malla entera esa cara (vaciado de 60 mm de alto: 38 787 por 17 250 mm³) ni
+        # la fina termina: vale una sola malla en mm, y solo si salió completa.
+        malla = _integrar_malla(BRepBuilderAPI_Copy(forma).Shape(), funcion, _DEFLEXION_PESADA, False, exigir_completa=True)
+        if malla is not None:
+            return malla
     # B-1550: con más tramos que el tope de partir, la malla de control de 1e-3 y 0,2 rad tarda de 1,4 a 47 s (una
     # solevación con pliegue: 799×21 polos); con 1e-2 y 0,5 rad tarda 0,4 s y sigue dentro de 0,5 % de la exacta.
     muchos = sum(_tramos_curvos(forma)) > _TOPE_TRAMOS
@@ -1956,6 +1972,26 @@ def _gprop_propiedades(forma, funcion):
 def _tiene_cara_desfasada(forma):
     from OCP.GeomAbs import GeomAbs_OffsetSurface
     return any(BRepAdaptor_Surface(c).GetType() == GeomAbs_OffsetSurface for c in caras(forma))
+
+
+# Polos de la B-spline base de una cara desfasada desde los que la malla fina no tiene tope. Medido (vaciado de 1 mm de
+# solevaciones de splines onduladas): con 1825 polos tarda de 5 a 16 s; con 3625, de 20 s a más de 750 s, y a veces ni
+# malla la cara. Ahí vale `_DEFLEXION_PESADA` (8 a 10 s), a 0,3 % de la malla más fina probada.
+_POLOS_DESFASADA = 2000
+_DEFLEXION_PESADA = 0.05
+
+
+def medida_lenta(forma):
+    """True si medir el volumen o el área de `forma` tarda varios segundos: una cara desfasada de una B-spline de más de
+    `_POLOS_DESFASADA` polos (vaciado de una solevación de splines onduladas). La barra de estado no la mide."""
+    from OCP.GeomAbs import GeomAbs_BSplineSurface, GeomAbs_OffsetSurface
+    for c in caras(forma):
+        sup = BRepAdaptor_Surface(c)
+        if sup.GetType() == GeomAbs_OffsetSurface:
+            base = sup.BasisSurface()
+            if base.GetType() == GeomAbs_BSplineSurface and base.NbUPoles() * base.NbVPoles() > _POLOS_DESFASADA:
+                return True
+    return False
 
 
 def volumen(forma):
