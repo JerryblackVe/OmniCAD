@@ -180,12 +180,14 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
                     k.expresion = borrada.expresion
             return
         if id in self.curvas:
-            curva = self.curvas.pop(id)
-            pts = curva.puntos()
+            curva = self.curvas[id]
             if isinstance(curva, Linea):             # borrar la línea de una manija la desactiva
                 for s in self.curvas.values():
-                    if isinstance(s, Spline):
-                        s.manijas = [m for m in s.manijas if {m[0], m[1]} != {curva.p1, curva.p2}]
+                    m = next((m for m in s.manijas if {m[0], m[1]} == {curva.p1, curva.p2}), None) if isinstance(s, Spline) else None
+                    if m is not None:
+                        return self.desactivar_manija(s.id, m[0])   # también en su espejada o copia (B-2005)
+            del self.curvas[id]
+            pts = curva.puntos()
             for lid in self._lineas_auxiliares(curva):   # las manijas y el marco se van con su curva
                 pts += self.curvas.pop(lid).puntos()
             for p in pts:
@@ -215,6 +217,11 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
         else:
             return []
         return [l.id for l in self.curvas.values() if isinstance(l, Linea) and {l.p1, l.p2} in pares]
+
+    def _con_manijas(self, ids):
+        """`ids` más las líneas de las manijas de sus splines: se copian con su curva."""
+        return list(dict.fromkeys([*ids, *(lid for i in ids if isinstance(self.curvas.get(i), Spline)
+                                           for lid in self._lineas_auxiliares(self.curvas[i]))]))
 
     def _quitar_huerfanas(self):
         for cid in [k for k in self.props_curvas if k not in self.curvas]:

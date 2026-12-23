@@ -1316,3 +1316,170 @@ def test_b1981_lo_que_una_coincidencia_junta_se_sigue_moviendo():
     assert resolver(b, {}).ok
     assert b.coords(arco.centro) == pytest.approx((0, 1), abs=1e-6)
     assert [math.dist(b.coords(arco.centro), b.coords(q)) for q in arco.extremos()] == pytest.approx([5, 5], abs=1e-6)
+
+
+# ------------------------------------------------------------ B-2005: la manija también en la copia punto a punto
+_COPIAS = {"simetria": lambda b, s, eje: b.simetria([s], eje),
+           "rectangular": lambda b, s, eje: b.patron_rectangular([s], 3, 90.0),
+           "circular": lambda b, s, eje: b.patron_circular([s], (0, -40), 3, 180.0)}
+
+
+def _spline_y_copia(comando, manija_antes=False, puntos=((0, 10), (10, 20), (20, 12))):
+    b = Boceto()
+    s = b.agregar_spline(list(puntos))
+    eje = b.agregar_linea((-5, 0), (30, 0))
+    if manija_antes:
+        b.activar_manija(s, b.curvas[s].pts[1], angulo=30, largo=5)
+    copias = [k for k in _COPIAS[comando](b, s, eje) if b.curvas[k].tipo == "spline"]
+    return b, s, copias, eje
+
+
+def _misma_forma(b, comando, s, copias, eje):
+    """Cada copia sigue siendo el espejo, la traslación o el giro de `s`, medido sobre la curva. Con otro giro (o un eje
+    inclinado) la curva difiere aunque las manijas sean espejo: `escala_manija` usa la caja alineada a X e Y (B-463)."""
+    from omnicad.restricciones.boceto_geometria import dominio, evaluar_primitiva
+    for n, c in enumerate(copias, 1):
+        prim, otra = b.primitivas(s)[0], b.primitivas(c)[0]
+        t0, t1, _ = dominio(prim)
+        u0, u1, _ = dominio(otra)
+        for i in range(11):
+            x, y = evaluar_primitiva(prim, t0 + (t1 - t0) * i / 10)[0]
+            if comando == "simetria":
+                ya = b.coords(b.curvas[eje].p1)[1]
+                esperado = (x, 2 * ya - y)
+            elif comando == "rectangular":
+                esperado = (x + 45 * n, y)
+            else:
+                a = math.radians(90 * n)     # paso de 90°: ver la nota de `_misma_forma`
+                esperado = (x * math.cos(a) - (y + 40) * math.sin(a), x * math.sin(a) + (y + 40) * math.cos(a) - 40)
+            assert evaluar_primitiva(otra, u0 + (u1 - u0) * i / 10)[0] == pytest.approx(esperado, abs=1e-3)
+
+
+def _arrastrar_punta(b, s, dx=3.0, dy=4.0):
+    """El mismo camino que el editor: eventos de arrastre con `previo` y al soltar se resuelve todo."""
+    r, ref = resolver(b, {}), solver.foto(b)
+    punta = b.curvas[s].manijas[0][1]
+    x, y = b.coords(punta)
+    for i in range(1, 6):
+        b.puntos[punta].x, b.puntos[punta].y = x + dx * i / 5, y + dy * i / 5
+        r = resolver(b, {}, arrastrado=punta, previo=r, referencia=ref)
+    assert r.ok and resolver(b, {}).ok
+    assert b.coords(punta) == pytest.approx((x + dx, y + dy), abs=0.05)
+
+
+@pytest.mark.parametrize("comando", _COPIAS)
+@pytest.mark.parametrize("en_la_copia", [False, True], ids=["en el original", "en la copia"])
+def test_b2005_la_manija_hace_lo_mismo_en_todas(comando, en_la_copia):
+    b, s, copias, eje = _spline_y_copia(comando)
+    donde = copias[-1] if en_la_copia else s
+    todas = [s, *copias]
+    punto = b.curvas[donde].pts[1]
+    b.activar_manija(donde, punto)
+    assert [len(b.curvas[k].manijas) for k in todas] == [1] * len(todas)
+    assert all(b._lineas_auxiliares(b.curvas[k]) for k in todas)
+    assert resolver(b, {}).ok
+    _misma_forma(b, comando, s, copias, eje)
+    b.editar_manija(donde, punto, angulo=70, largo=6)
+    assert resolver(b, {}).ok
+    _misma_forma(b, comando, s, copias, eje)
+    ajuste = {p: b.coords(p) for k in todas for p in b.curvas[k].pts}
+    _arrastrar_punta(b, donde)
+    assert all(b.coords(p) == pytest.approx(q, abs=1e-6) for p, q in ajuste.items())   # las curvas y el eje, quietos
+    _misma_forma(b, comando, s, copias, eje)
+    b.desactivar_manija(donde, punto)
+    assert not any(b.curvas[k].manijas for k in todas)
+    assert set(b.puntos) == {p for c in b.curvas.values() for p in c.puntos()}
+    assert all(set(r.entidades) <= set(b.puntos) | set(b.curvas) for r in b.restricciones.values())
+
+
+@pytest.mark.parametrize("comando", _COPIAS)
+def test_b2005_copiar_una_spline_con_manija_copia_la_linea_y_borrarla_quita_todas(comando):
+    b, s, copias, eje = _spline_y_copia(comando, manija_antes=True)
+    lineas = [b._lineas_auxiliares(b.curvas[k]) for k in (s, *copias)]
+    assert [len(x) for x in lineas] == [1] * (1 + len(copias))
+    _arrastrar_punta(b, copias[0])
+    _misma_forma(b, comando, s, copias, eje)
+    b.eliminar(lineas[-1][0])                               # Supr sobre la línea de la manija de la copia
+    assert not any(b.curvas[k].manijas for k in (s, *copias))
+    assert set(b.puntos) == {p for c in b.curvas.values() for p in c.puntos()}
+
+
+@pytest.mark.parametrize("comando", ["rectangular", "circular"])
+def test_b2005_editar_el_patron_conserva_la_manija_puesta_despues(comando):
+    b, s, copias, eje = _spline_y_copia(comando)
+    b.activar_manija(s, b.curvas[s].pts[1], angulo=80, largo=6)
+    linea = b._lineas_auxiliares(b.curvas[copias[0]])
+    assert linea
+    b.editar_patron(b.patrones[0]["id"], **({"distancia1": 120.0} if comando == "rectangular" else {"angulo_total": 60.0}))
+    assert resolver(b, {}).ok
+    assert [len(b.curvas[k].manijas) for k in (s, *copias)] == [1, 1, 1]
+    assert b._lineas_auxiliares(b.curvas[copias[0]]) == linea
+    _arrastrar_punta(b, s)
+    tangentes = [math.atan2(*(np.subtract(b.coords(m[1]), b.coords(m[0]))[::-1])) for k in (s, *copias)
+                 for m in b.curvas[k].manijas]
+    paso = math.radians(30) if comando == "circular" else 0.0
+    assert [t - tangentes[0] for t in tangentes] == pytest.approx([0, paso, 2 * paso], abs=1e-6)
+
+
+def test_b2005_extremo_compartido_sobre_el_eje():
+    b, s, copias, eje = _spline_y_copia("simetria", puntos=((0, 0), (10, 20), (20, 12)))
+    punto = b.curvas[s].pts[0]
+    assert b.curvas[copias[0]].pts[0] == punto
+    b.activar_manija(s, punto, angulo=60, largo=5)
+    assert len(b.curvas[s].manijas) == 2 - 1 and len(b.curvas[copias[0]].manijas) == 1
+    assert resolver(b, {}).ok
+    _misma_forma(b, "simetria", s, copias, eje)
+
+
+def test_b2005_con_simetria_entre_splines_el_arrastre_no_corre_el_eje():
+    b, eje, a, c = _splines_simetricas()
+    b.activar_manija(a, b.curvas[a].pts[1])
+    antes = [b.coords(p) for k in (a, c) for p in b.curvas[k].pts] + [b.coords(p) for p in b.curvas[eje].puntos()]
+    _arrastrar_punta(b, a)
+    assert [b.coords(p) for k in (a, c) for p in b.curvas[k].pts] + [b.coords(p) for p in b.curvas[eje].puntos()] \
+        == [pytest.approx(q, abs=1e-6) for q in antes]
+    _es_espejo(b, a, c)
+
+
+def test_b2005_cortar_la_copia_no_le_quita_la_manija_al_original():
+    b, s, copias, _eje = _spline_y_copia("rectangular")
+    b.activar_manija(s, b.curvas[s].pts[1])
+    b.agregar_linea((105, -30), (105, 40))
+    b.recortar(copias[-1], (108, 19))
+    assert len(b.curvas[s].manijas) == len(b.curvas[copias[0]].manijas) == 1
+
+
+def test_b2005_si_una_copia_no_admite_manija_lo_dice_y_no_toca_nada():
+    b, s, copias, _eje = _spline_y_copia("rectangular")
+    b.curvas[copias[-1]].modo = "control"
+    antes = b.a_dict()
+    with pytest.raises(ErrorBoceto, match="de ajuste abiertas"):
+        b.activar_manija(s, b.curvas[s].pts[1])
+    assert b.a_dict() == antes
+
+
+def test_b2005_puntos_atados_al_reves_lo_dice_y_no_toca_nada():
+    b, eje, a, c = _splines_simetricas(invertida=True, con_restriccion=False)
+    for p, q in zip(b.curvas[a].pts, b.curvas[c].pts[::-1], strict=True):
+        b.agregar_restriccion("simetrica", [p, q, eje])
+    antes = b.a_dict()
+    with pytest.raises(ErrorBoceto, match="sentidos opuestos"):
+        b.activar_manija(a, b.curvas[a].pts[1])
+    assert b.a_dict() == antes
+
+
+def test_b2005_punta_compartida_de_un_archivo_anterior_se_separa_al_editar():
+    """Antes, Simetría compartía la punta que caía sobre el eje: editar movía las dos sin espejar."""
+    b, s, copias, eje = _spline_y_copia("simetria", puntos=((0, 0), (10, 20), (20, 12)))
+    punto = b.curvas[s].pts[0]
+    b.activar_manija(s, punto, angulo=0, largo=5)
+    copia = b.curvas[copias[0]]
+    sobra = copia.manijas[0][1]
+    copia.manijas[0][1] = b.curvas[s].manijas[0][1]
+    for k in [k for k, r in b.restricciones.items() if sobra in r.entidades]:
+        del b.restricciones[k]
+    b.eliminar(sobra)
+    b.editar_manija(s, punto, angulo=60, largo=5)
+    assert resolver(b, {}).ok
+    assert b.coords(b.curvas[s].manijas[0][1]) == pytest.approx((2.5, 5 * math.sin(math.radians(60))), abs=1e-6)
+    _misma_forma(b, "simetria", s, copias, eje)

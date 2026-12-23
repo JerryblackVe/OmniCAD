@@ -111,7 +111,9 @@ class _Cortes:
     def _soltar_manijas(self, c, viejos):
         """H96: la spline cortada o alargada pasa a puntos de control, sin manijas: sus líneas se van con ellas."""
         viejos.extend(c.puntos())
-        for lid in self._lineas_auxiliares(c):
+        lineas = self._lineas_auxiliares(c)
+        c.manijas = []          # primero: borrar su línea no le quita la manija a la espejada (B-2005)
+        for lid in lineas:
             self.eliminar(lid)
 
     def _tramo(self, cid, prim, ini, fin, nuevo, nuevos, viejos):

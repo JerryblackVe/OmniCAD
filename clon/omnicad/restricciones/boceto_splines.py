@@ -6,7 +6,7 @@ import numpy as np
 from .boceto_entidades import ErrorBoceto, Linea, Spline
 from .boceto_geometria import (
     dominio, escala_manija, evaluar_primitiva, _funciones_base, _insertar_nudo, mas_cercano, nudos_uniformes,
-    parametros_cuerda, _tramo,
+    parametros_cuerda, _rot, _tramo,
 )
 
 
@@ -87,7 +87,7 @@ class _Splines:
             largo = math.hypot(*d) / escala_manija(Q, c.pts.index(pid), (math.cos(a), math.sin(a)), c.grado)
         return a, largo
 
-    # ---- H19: dos splines con Simetría llevan las mismas manijas
+    # ---- H19 / B-2005: una spline, su espejada y sus copias llevan las mismas manijas
     def pares_spline(self, a, b, eje):
         """(puntos de ajuste emparejados, al revés) de dos splines simétricas respecto de `eje`: se empareja cada punto
         con el más cercano a su reflejo; `al revés` si la segunda se recorre en sentido contrario."""
@@ -105,9 +105,40 @@ class _Splines:
         t = ((q[0] - ax) * dx + (q[1] - ay) * dy) / (dx * dx + dy * dy or 1e-12)
         return 2 * (ax + t * dx) - q[0], 2 * (ay + t * dy) - q[1]
 
-    def _gemelas(self, sid, pid):
-        """[(spline, punto, eje, al revés)] que la Simetría empareja con el punto de ajuste `pid` de `sid`."""
-        salida = []
+    def _transformacion(self, r, directo=True):
+        """punto → su espejo (Simetría) o su lugar en la copia (Patrón; con `directo` False, de la copia al original)."""
+        if r.tipo == "simetrica":
+            return lambda q: self._reflejo(q, r.entidades[2])
+        d, s = r.datos, 1 if directo else -1
+        centro = self.coords(r.entidades[2]) if len(r.entidades) == 3 else d.get("centro")
+        if centro is None:
+            return lambda q: (q[0] + s * d.get("dx", 0.0), q[1] + s * d.get("dy", 0.0))
+
+        def girado(q):
+            x, y = _rot(q[0] - centro[0], q[1] - centro[1], s * d.get("angulo", 0.0))
+            return centro[0] + x, centro[1] + y
+        return girado
+
+    def _lazos_puntos(self):
+        """{punto: {lazo: (imagen, restricción, del original a la copia)}}: la Simetría de puntos y el Patrón."""
+        lazos = {}
+        for r in self.restricciones.values():
+            if r.tipo == "simetrica" and r.entidades[0] in self.puntos:
+                a, b, eje = r.entidades
+                lazos.setdefault(a, {})["simetrica", eje] = (b, r, True)
+                lazos.setdefault(b, {})["simetrica", eje] = (a, r, True)
+            elif r.tipo == "patron":
+                p, q = r.entidades[:2]
+                lazos.setdefault(p, {})["patron", str(r.datos)] = (q, r, True)
+                lazos.setdefault(q, {})["original", str(r.datos)] = (p, r, False)
+        return lazos
+
+    def _gemelas(self, sid, pid, lazos):
+        """[(spline, punto, vínculo)]: las que llevan en `punto` el espejo o la copia de `pid` de `sid`, por Simetría
+        entre las dos splines o porque Simetría o Patrón atan cada punto de ajuste de una con uno de la otra (uno
+        compartido, sobre el eje, es su propia imagen). `vínculo`: (transformación, si espeja, si va al revés,
+        (restricción, sentido) con la que se atan las puntas, o None si las ata el solver)."""
+        salida = {}
         for r in self.restricciones.values():
             if r.tipo != "simetrica" or sid not in r.entidades[:2]:
                 continue
@@ -116,25 +147,93 @@ class _Splines:
                 continue
             pares, al_reves = self.pares_spline(a, b, eje)
             if sid == b:
-                pares, a, b = [(q, p) for p, q in pares], b, a
-            salida += [(b, q, eje, al_reves) for p, q in pares if p == pid]
-        return salida
+                pares, b = [(q, p) for p, q in pares], a
+            salida.update({(b, q): (self._transformacion(r), True, al_reves, None) for p, q in pares if p == pid})
+        pts = self.curvas[sid].pts
+        for lazo in dict.fromkeys(k for p in pts for k in lazos.get(p, ())):
+            imagen = [lazos.get(p, {}).get(lazo, (p,))[0] for p in pts]
+            r, directo = next(lazos[p][lazo][1:] for p in pts if lazo in lazos.get(p, {}))
+            f = self._transformacion(r, directo)
+            if any(p == q and math.dist(f(self.coords(p)), self.coords(p)) > 1e-6 for p, q in zip(pts, imagen, strict=True)):
+                continue
+            for c in self.curvas.values():
+                if c.id != sid and isinstance(c, Spline) and imagen in (c.pts, c.pts[::-1]):
+                    vinculo = (f, r.tipo == "simetrica", imagen != c.pts, (r, directo))
+                    salida.setdefault((c.id, imagen[pts.index(pid)]), vinculo)
+        return [(otra, q, vinculo) for (otra, q), vinculo in salida.items()]
+
+    def _familia(self, sid, pid, exigir=True):
+        """[(spline, punto, otra, su punto, vínculo)]: el camino desde la manija de `pid` a cada espejada y copia.
+        Con `exigir`, si alguna no puede llevarla, ErrorBoceto antes de tocar nada."""
+        cola, vistas, pasos, lazos = [(sid, pid)], {(sid, pid)}, [], self._lazos_puntos()
+        for s, p in cola:                       # crece mientras se recorre
+            for otra, q, vinculo in self._gemelas(s, p, lazos):
+                if (otra, q) in vistas:
+                    continue
+                if exigir:
+                    self._exigir_admiten_manija([otra])
+                    if vinculo[2] and vinculo[3]:
+                        raise ErrorBoceto("Manijas: las dos splines van en sentidos opuestos.")
+                cola.append((otra, q))
+                vistas.add((otra, q))
+                pasos.append((s, p, otra, q, vinculo))
+        return pasos
 
     def _exigir_admiten_manija(self, splines):
         """Antes de tocar nada: las que van a recibir la manija espejada tienen que poder llevarla."""
         if any(self.curvas[k].modo != "ajuste" or self.curvas[k].cerrada for k in splines):
             raise ErrorBoceto("Manijas: solo en splines de ajuste abiertas.")
 
-    def _manija_espejada(self, sid, pid, otra, q, eje, al_reves):
-        """(ángulo en grados, largo, curvatura) que en `q` de `otra` espeja la manija de `pid` de `sid`."""
+    def _manija_espejada(self, sid, pid, vinculo):
+        """(ángulo en grados, largo, curvatura) que en la gemela espeja o copia la manija de `pid` de `sid`."""
         m = self._manija(self.curvas[sid], pid)
-        (fx, fy), (ex, ey) = self.coords(pid), self.coords(m[1])
-        (rx, ry), (ox, oy) = self._reflejo((ex, ey), eje), self._reflejo((fx, fy), eje)
+        f, espeja, al_reves, _atadura = vinculo
+        (ox, oy), (rx, ry) = f(self.coords(pid)), f(self.coords(m[1]))
         dx, dy = rx - ox, ry - oy
         if al_reves:                # recorrida al revés, la tangente apunta al otro lado y el giro no cambia de signo
             dx, dy = -dx, -dy
-        k = None if m[2] is None else (m[2] if al_reves else -m[2])
+        k = None if m[2] is None else (-m[2] if espeja != al_reves else m[2])
         return math.degrees(math.atan2(dy, dx)), math.hypot(dx, dy), k
+
+    def _poner_manija(self, c, pid, angulo, largo, curvatura):
+        """Punta y línea de construcción de una manija (`angulo` en radianes). Devuelve el id de la línea."""
+        fx, fy = self.coords(pid)
+        punta = self.agregar_punto(fx + largo * math.cos(angulo), fy + largo * math.sin(angulo))
+        c.manijas.append([pid, punta, None if curvatura is None else float(curvatura)])
+        return self.agregar_linea(pid, punta, construccion=True)
+
+    def _llevar_a_familia(self, pasos):
+        """Pone en cada gemela de `_familia` la manija que corresponde (la activa si falta) y ata las puntas."""
+        atadas = {(r.tipo, frozenset(r.entidades)) for r in self.restricciones.values()}
+        for sid, pid, otra, q, vinculo in pasos:
+            angulo, largo, k = self._manija_espejada(sid, pid, vinculo)
+            angulo = math.radians(angulo)
+            gemela = next((g for g in self.curvas[otra].manijas if g[0] == q), None)
+            if gemela is not None and gemela[1] == self._manija(self.curvas[sid], pid)[1]:
+                self.curvas[otra].manijas.remove(gemela)    # punta compartida de un archivo anterior: cada una la suya
+                gemela = None
+            if gemela is None:
+                self._poner_manija(self.curvas[otra], q, angulo, largo, k)
+            else:
+                punta, (fx, fy) = self.puntos[gemela[1]], self.coords(q)
+                punta.x, punta.y = fx + largo * math.cos(angulo), fy + largo * math.sin(angulo)
+                gemela[2] = k
+            if vinculo[3] is not None:
+                self._atar_puntas(sid, pid, otra, q, *vinculo[3], atadas)
+
+    def _atar_puntas(self, sid, pid, otra, q, r, directo, atadas):
+        """La misma Simetría o Patrón que ata los puntos ata las puntas: arrastrar una mueve la otra."""
+        puntas = [self._manija(self.curvas[sid], pid)[1], self._manija(self.curvas[otra], q)[1]]
+        if not directo:
+            puntas.reverse()                    # el patrón va del original a la copia
+        entidades = puntas + r.entidades[2:]
+        if (r.tipo, frozenset(entidades)) in atadas:
+            return
+        self.agregar_restriccion(r.tipo, entidades, dict(r.datos))
+        if r.tipo == "patron":                  # la punta es de la copia: editar o mover el patrón la lleva
+            copia = otra if directo else sid
+            for lista in (l for reg in self.patrones for l in reg["copias"].values() if copia in l):
+                lista += [i for i in (puntas[1], *self._lineas_auxiliares(self.curvas[copia])) if i not in lista]
 
     def igualar_manijas(self, a, b, eje):
         """Antes de poner Simetría entre dos splines: activa en cada una las manijas que solo tiene la otra."""
@@ -143,8 +242,9 @@ class _Splines:
         faltan = [(a, p, b, q) for p, q in pares if p in con_a and q not in con_b]
         faltan += [(b, q, a, p) for p, q in pares if q in con_b and p not in con_a]
         self._exigir_admiten_manija(otra for _sid, _pid, otra, _q in faltan)
+        vinculo = (lambda q: self._reflejo(q, eje), True, al_reves, None)
         for sid, pid, otra, q in faltan:
-            self.activar_manija(otra, q, *self._manija_espejada(sid, pid, otra, q, eje, al_reves))
+            self.activar_manija(otra, q, *self._manija_espejada(sid, pid, vinculo))
 
     def punta_manija_natural(self, sid, pid):
         """(x, y) de la punta que tendría la manija de `pid` al activarla, o None si ahí no se puede (B-784)."""
@@ -169,15 +269,9 @@ class _Splines:
         a, largo = self._manija_natural(c, pid, angulo, largo)
         if not 1e-6 < largo < math.inf:
             raise ErrorBoceto("El largo de la manija tiene que ser positivo.")
-        gemelas = self._gemelas(sid, pid)
-        self._exigir_admiten_manija(g[0] for g in gemelas)
-        fx, fy = self.coords(pid)
-        punta = self.agregar_punto(fx + largo * math.cos(a), fy + largo * math.sin(a))
-        c.manijas.append([pid, punta, None if curvatura is None else float(curvatura)])
-        linea = self.agregar_linea(pid, punta, construccion=True)
-        for otra, q, eje, al_reves in gemelas:
-            if not any(m[0] == q for m in self.curvas[otra].manijas):
-                self.activar_manija(otra, q, *self._manija_espejada(sid, pid, otra, q, eje, al_reves))
+        pasos = self._familia(sid, pid)
+        linea = self._poner_manija(c, pid, a, largo, curvatura)
+        self._llevar_a_familia(pasos)
         return linea
 
     def editar_manija(self, sid, pid, angulo=None, largo=None, curvatura=None):
@@ -189,31 +283,27 @@ class _Splines:
         largo = math.hypot(ex - fx, ey - fy) if largo is None else largo
         if not 1e-6 < largo < math.inf:
             raise ErrorBoceto("El largo de la manija tiene que ser positivo.")
+        pasos = self._familia(sid, pid)
         q = self.puntos[m[1]]
         q.x, q.y = fx + largo * math.cos(a), fy + largo * math.sin(a)
         if curvatura is not None:
             m[2] = float(curvatura)
-        for otra, q, eje, al_reves in self._gemelas(sid, pid):   # si no, el solver promedia lo escrito con la otra
-            gemela = next((g for g in self.curvas[otra].manijas if g[0] == q), None)
-            if gemela is not None:
-                angulo, largo, k = self._manija_espejada(sid, pid, otra, q, eje, al_reves)
-                punta, t = self.puntos[gemela[1]], math.radians(angulo)
-                punta.x, punta.y = self.coords(q)[0] + largo * math.cos(t), self.coords(q)[1] + largo * math.sin(t)
-                gemela[2] = k
+        self._llevar_a_familia(pasos)           # si no, el solver promedia lo escrito con la otra
 
     def desactivar_manija(self, sid, pid):
-        """Quita la manija del punto `pid` (su línea y su punta): la tangente vuelve a la natural."""
-        c = self._spline(sid, "ajuste")
-        m = self._manija(c, pid)
-        gemelas = self._gemelas(sid, pid)
-        c.manijas.remove(m)
-        for lid in [l.id for l in self.curvas.values() if isinstance(l, Linea) and {l.p1, l.p2} == {m[0], m[1]}]:
-            self.eliminar(lid)
-        if m[1] in self.puntos and not self._punto_en_uso(m[1]):
-            self.eliminar(m[1])
-        for otra, q, _eje, _al_reves in gemelas:
-            if any(g[0] == q for g in self.curvas[otra].manijas):
-                self.desactivar_manija(otra, q)
+        """Quita la manija del punto `pid` (su línea y su punta), y la de sus espejadas y copias: la tangente vuelve a
+        la natural."""
+        self._manija(self._spline(sid, "ajuste"), pid)
+        for s, p in [(sid, pid)] + [paso[2:4] for paso in self._familia(sid, pid, exigir=False)]:
+            c = self.curvas[s]
+            m = next((m for m in c.manijas if m[0] == p), None)
+            if m is None:
+                continue
+            c.manijas.remove(m)                 # antes que su línea: borrarla ya no vuelve a entrar acá
+            for lid in [l.id for l in self.curvas.values() if isinstance(l, Linea) and {l.p1, l.p2} == {m[0], m[1]}]:
+                self.eliminar(lid)
+            if m[1] in self.puntos and not self._punto_en_uso(m[1]):
+                self.eliminar(m[1])
 
     def _exigir_sin_simetria(self, sid, accion):
         """La Simetría empareja los puntos de las dos splines: cambiarle los puntos o cerrar solo una la rompe."""
