@@ -220,7 +220,17 @@ class LienzoBaseMixin:
             self.escala = min(self.width() / (ancho * 1.4), self.height() / (alto * 1.4))
         self.update()
 
+    _soltando = None            # B-1530: [seguir | None, boceto como quedó] mientras se acomoda lo soltado
+
+    def _cortar_tandas(self):
+        """B-1530: antes de cambiar el boceto o entregarlo, lo que se estaba acomodando queda como está (cumple) y se
+        resuelve como al soltar."""
+        if self._soltando is not None:
+            self._soltando = None
+            self.resolver()
+
     def _instantanea(self):
+        self._cortar_tandas()
         self.historial.append(self.b.a_dict())
         if self._recorte_arrastre is not True:     # los recortes siguientes usan una foto temporal para revertir errores
             del self.historial[:-(200 if len(self.b.puntos) < 3000 else 100)]    # un boceto enorme pesa MB por instantánea
@@ -235,12 +245,14 @@ class LienzoBaseMixin:
 
     def deshacer(self):
         self._terminar_arrastre()
+        self._cortar_tandas()
         if self.historial:
             self._moverse(self.historial, self.pila_rehacer, atras=True)
 
     def rehacer(self):
         """Ctrl+Y dentro del boceto: vuelve lo último que se deshizo (cualquier cambio nuevo vacía la pila)."""
         self._terminar_arrastre()
+        self._cortar_tandas()
         if self.pila_rehacer:
             self._moverse(self.pila_rehacer, self.historial, atras=False)
 
@@ -351,6 +363,7 @@ class LienzoBaseMixin:
         except (ErrorExpresion, ErrorBoceto) as e:
             self.mensaje.emit(f"Hay una cota o patrón con expresión inválida: {e}")
             valores = {}
+        self._soltando = None         # B-1530: lo que faltaba acomodar del último arrastre ya no vale
         previo = self.resultado if rapido or arrastrado is None else None
         t0 = time.perf_counter()
         self.resultado = resolver(self.b, valores, arrastrado, previo, referencia=referencia, quieta=quieta,
@@ -658,6 +671,7 @@ class LienzoBaseMixin:
         como Fusion. `quieta`: la figura que no se mueve al cumplir una Concéntrica, Punto medio o Igual (B-657).
         `tangentes`: las entidades de cada Tangente o Curvatura recién agregada (FL-20, `solver.resolver`)."""
         self._terminar_arrastre()      # H26: un cambio en pleno arrastre (Supr, Ctrl+V) no se mezcla con él
+        self._cortar_tandas()          # B-1530: ni con lo que aún se acomoda del anterior
         estaba_ok = self.resultado is None or self.resultado.ok
         foto_uso = _foto_uso(self)
         antes = set(self.b.curvas)

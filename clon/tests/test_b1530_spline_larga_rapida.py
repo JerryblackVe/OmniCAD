@@ -10,6 +10,7 @@ from omnicad import api
 from omnicad.restricciones import solver as S
 from omnicad.restricciones import solver_desfase as SD
 from omnicad.restricciones.boceto import Boceto
+from omnicad.restricciones.boceto_desfase import _normales
 from omnicad.restricciones.boceto_geometria import sensibilidad_spline
 from omnicad.restricciones.solver import foto, resolver
 
@@ -250,7 +251,10 @@ def test_arrastrar_la_madre_con_algo_atado_a_la_copia(monkeypatch, que):
         hechas.clear()
         _arrastrar(b, valores, b.curvas[madre].pts[6], r, referencia=foto(b))
         salidas.append(_coords(b))
-    assert max(abs(np.subtract(salidas[0][p], salidas[1][p])).max() for p in salidas[0]) < 1e-4
+    # con el punto clavado las dos ramas van por el sistema entero, que corta antes de converger (B-2011): para en uno de
+    # dos puntos a ~5e-4 mm y el redondeo decide cuál (mover la entrada 1e-15 mm alcanza; en Windows daba 4,9e-4)
+    tope = 1e-4 if que == "punto_fijo" else 1e-3
+    assert max(abs(np.subtract(salidas[0][p], salidas[1][p])).max() for p in salidas[0]) < tope
 
 
 def _minimo_exacto(b, madre, copia, valores, pid, destino):
@@ -313,14 +317,94 @@ def test_la_cota_y_el_arrastre_no_resuelven_el_sistema_entero(monkeypatch):
     _arrastrar(b, {**valores, next(k for k, c in b.cotas.items() if c.tipo == "desfase"): 4.0}, b.curvas[madre].pts[70], r, 2)
 
 
-def test_un_desfase_de_un_desfase_va_por_el_sistema_entero(monkeypatch):
-    b, madre, cota = _boceto(12)
-    copia = next(i for i in b.curvas if i != madre)
-    otra = b.desfase(copia, 2)[0]
+def _cadena(n=12):
+    """(boceto, madre, [copia, copia de la copia], valores) con la madre ya modificada por un paso anterior."""
+    b, madre, cota = _boceto(n)
+    primera = next(i for i in b.curvas if i != madre)
+    segunda = b.desfase(primera, 2)[0]
     valores = {cota: 3.0, max(k for k, c in b.cotas.items() if c.tipo == "desfase"): 2.0}
-    hechas = _espiar(monkeypatch)
+    b.puntos[b.curvas[madre].pts[5]].y += 1
     assert resolver(b, valores).ok
-    assert hechas == [False] and b.curvas[otra].pts
+    return b, madre, [primera, segunda], valores
+
+
+def _desfasada(b, valores, directa):
+    """Los puntos que la copia de `directa` tiene que tener según su madre tal como está, sin pasar por el solver."""
+    madre, _pids, ts, lado, d = directa
+    C, N = _normales(b.primitiva_propia(madre), ts)
+    return C + lado * d * N
+
+
+def _directas(b, valores):
+    return [h[2] for h in S._desfases_de(b, valores, list(b.restricciones.values()), list(b.cotas.values()), set())]
+
+
+def test_arrastrar_la_madre_de_un_desfase_de_un_desfase_da_el_cambio_minimo(monkeypatch):
+    b, madre, copias, valores = _cadena()
+    r = resolver(b, valores)
+    ids = [p for c in [madre, *copias] for p in b.curvas[c].pts]
+    pid, antes = b.curvas[madre].pts[0], np.array([b.coords(p) for p in ids])
+    destino = np.add(b.coords(pid), (0.1, 0.4))
+    hechas = _espiar(monkeypatch)
+    monkeypatch.setattr(S, "_resolver_grupo", lambda *a, **k: pytest.fail("se resolvió el sistema entero"))
+    b.puntos[pid].x, b.puntos[pid].y = map(float, destino)
+    assert resolver(b, valores, arrastrado=pid, previo=r).ok and hechas == [True]
+    final = np.array([b.coords(p) for p in ids])
+    for directa in _directas(b, valores):                       # cada copia es exactamente el desfase de su madre
+        assert np.abs(np.array([b.coords(p) for p in directa[1]]) - _desfasada(b, valores, directa)).max() < 1e-4
+
+    def costo(m):                       # cambio mínimo con las copias calculadas desde la madre `m`
+        for p, (x, y) in zip(b.curvas[madre].pts, m, strict=True):
+            b.puntos[p].x, b.puntos[p].y = float(x), float(y)
+        for directa in _directas(b, valores):
+            for p, (x, y) in zip(directa[1], _desfasada(b, valores, directa), strict=True):
+                b.puntos[p].x, b.puntos[p].y = float(x), float(y)
+        return (np.array([b.coords(p) for p in ids]) - antes)[1:].ravel()
+
+    n = len(b.curvas[madre].pts)
+    m, libres = final[:n].ravel().copy(), range(2, 2 * n)       # el punto 0 es el arrastrado
+    base = costo(m.reshape(-1, 2))
+    J = np.zeros((base.size, len(libres)))
+    for c, i in enumerate(libres):
+        otra = m.copy()
+        otra[i] += 1e-6
+        J[:, c] = (costo(otra.reshape(-1, 2)) - base) / 1e-6
+    paso = np.linalg.lstsq(J, -base, rcond=None)[0]             # lo que falta para el mínimo (Gauss-Newton desde el resultado)
+    assert np.abs(paso).max() < 1e-3
+
+
+def test_la_cota_de_un_desfase_de_un_desfase_no_resuelve_el_sistema_entero(monkeypatch):
+    """Antes: 9 a 12 s por cada cambio de cota, también con 4 puntos."""
+    b, madre, copias, valores = _cadena()
+    punta = b.curvas[copias[1]].pts[0]
+    fijo = b.agregar_punto(-10.0, 1.0)
+    b.agregar_restriccion("fijo", [fijo])
+    cota = b.agregar_cota("distancia", [fijo, punta], "1")
+    valores[cota] = math.dist(b.coords(fijo), b.coords(punta))
+    hechas = _espiar(monkeypatch)
+    monkeypatch.setattr(S, "_resolver_grupo", lambda *a, **k: pytest.fail("se resolvió el sistema entero"))
+    r = resolver(b, {**valores, min(valores): 3.5})
+    assert r.ok and hechas == [True], r.mensaje
+    assert r.gdl == 2 * len(b.curvas[madre].pts) - 1            # la cota sobre la segunda copia le quita uno a la madre
+    assert math.isclose(math.dist(b.coords(fijo), b.coords(punta)), valores[cota], abs_tol=1e-4)
+
+
+def test_un_punto_clavado_en_la_segunda_copia_cuenta_como_determinado(monkeypatch):
+    b, _madre, copias, valores = _cadena()
+    punto = b.curvas[copias[1]].pts[6]
+    fijo = b.agregar_punto(*b.coords(punto))
+    b.agregar_restriccion("fijo", [fijo])
+    b.agregar_restriccion("coincidente", [punto, fijo])
+    hechas = _espiar(monkeypatch)
+    r = resolver(b, valores)
+    assert r.ok and hechas == [True] and punto in r.determinadas
+
+
+def test_copias_que_hacen_un_ciclo_no_van_por_la_via_rapida():
+    b, _madre, (primera, segunda), valores = _cadena(6)
+    uno, dos = _directas(b, valores)
+    assert SD._en_orden(b, [dos, uno]) == [uno, dos]            # la madre antes, vengan como vengan
+    assert SD._en_orden(b, [(segunda, *uno[1:]), (primera, *dos[1:])]) is None
 
 
 @pytest.mark.parametrize("donde", ["cota", "arrastre"])
@@ -433,3 +517,81 @@ def test_si_un_arrastre_no_converge_no_se_vuelve_a_intentar_hasta_soltar(monkeyp
     resolver(b, valores, previo=r)                 # soltar
     _arrastrar(b, valores, pid, resolver(b, valores), eventos=1)
     assert llamadas.count(pid) == 2
+
+
+# ---- B-1530 (resto): arrastrar 400 puntos
+
+
+def test_las_bases_de_a_muchas_dan_lo_mismo_bit_a_bit():
+    from omnicad.restricciones import boceto_geometria as G
+    nudos = [0.0] * 6 + [0.1, 0.1, 0.35, 0.8] + [1.0] * 6
+    t = np.array([0.0, 0.05, 0.1, 0.35, 0.5, 0.999, 1.0, -0.1, 1.2])
+    for d in (0, 1):
+        k, N = G._bases_varias(nudos, 5, t, d)
+        for j, u in enumerate(t):
+            uno = G._tramo(nudos, 5, len(nudos) - 7, u)
+            assert k[j] == uno and list(N[j]) == G._base_derivada(nudos, 5, u, uno, d)
+
+
+@pytest.mark.parametrize("cerrada", [False, True])
+def test_la_derivada_de_la_spline_es_la_de_reinterpolar(cerrada):
+    b, madre, _c = _boceto(n=20, cerrada=cerrada)
+    pts = np.array([b.coords(p) for p in b.curvas[madre].pts], dtype=float)
+    pts[5] += (1.5, 4.0)                       # ya modificada por un paso anterior
+    dP = sensibilidad_spline(pts, cerrada)[3]
+    for k in (0, 5, len(pts) - 1):
+        for c in (0, 1):
+            h = np.zeros_like(pts)
+            h[k, c] = 1e-5
+            mas, menos = (np.array(sensibilidad_spline(pts + s * h, cerrada)[0]) for s in (1, -1))
+            assert np.abs(dP[k, c] - (mas - menos) / 2e-5).max() < 1e-4
+
+
+def test_el_arrastre_no_rearma_la_matriz_en_cada_evento(monkeypatch):
+    b, madre, cota = _boceto(n=150)
+    b.puntos[b.curvas[madre].pts[20]].y += 4   # ya modificada por un paso anterior
+    r = resolver(b, {cota: 3.0})
+    armadas, original = [], SD._Copia.derivada
+    monkeypatch.setattr(SD._Copia, "derivada", lambda self, x: armadas.append(1) or original(self, x))
+    vias = _espiar(monkeypatch)
+    pid = b.curvas[madre].pts[75]
+    x, y, ref = *b.coords(pid), foto(b)
+    for i in range(1, 9):
+        b.puntos[pid].x, b.puntos[pid].y = x + 0.1 * i, y + 0.15 * i
+        r = resolver(b, {cota: 3.0}, arrastrado=pid, previo=r, referencia=ref)
+    assert len(vias) == 8 and len(armadas) <= 2, (len(vias), len(armadas))   # antes: casi una por evento, ~150 ms cada una
+
+
+def test_un_tiron_que_cruza_la_copia_no_cae_al_sistema_entero(monkeypatch):
+    """Al cruzarse la copia la cola converge lineal: pasado el tope, ese evento y los que siguen iban al sistema entero."""
+    def tirar(tope):
+        monkeypatch.setattr(SD, "MAX_PASOS_ARRASTRE", tope)
+        b, madre, cota = _boceto(n=60)
+        b.puntos[b.curvas[madre].pts[5]].y += 4       # la madre ya modificada por un paso anterior
+        r = resolver(b, {cota: 3.0})
+        pid = b.curvas[madre].pts[30]
+        x, y, ref = *b.coords(pid), foto(b)
+        for i in range(1, 6):
+            b.puntos[pid].x, b.puntos[pid].y = x, y + i
+            r = resolver(b, {cota: 3.0}, arrastrado=pid, previo=r, referencia=ref)
+            assert r.ok, r.mensaje
+        return _coords(b)
+
+    tope, hechas = SD.MAX_PASOS_ARRASTRE, _espiar(monkeypatch)
+    con_tope = tirar(tope)
+    assert hechas == [True] * 5          # los cinco eventos, ninguno cae al sistema entero
+    convergido = tirar(200)
+    assert max(math.dist(con_tope[p], convergido[p]) for p in convergido) < 0.05      # medido: 0,02 mm
+
+
+def test_al_tope_no_se_escribe_un_arrastre_que_no_cumple(monkeypatch):
+    monkeypatch.setattr(SD, "MAX_PASOS_ARRASTRE", 1)      # con una vuelta la cota sobre la copia todavía no cierra
+    b, madre, copia, valores = _usado("punto_fijo", n=12)
+    r = resolver(b, valores)
+    hechas, pid = _espiar(monkeypatch), b.curvas[madre].pts[1]
+    x, y = b.coords(pid)
+    b.puntos[pid].x, b.puntos[pid].y = x + 2, y + 5
+    r = resolver(b, valores, arrastrado=pid, previo=r, referencia=foto(b))
+    (cota,) = [k for k, c in b.cotas.items() if c.tipo == "distancia"]
+    medido = math.dist(*(b.coords(p) for p in b.cotas[cota].entidades))
+    assert hechas == [False] and r.ok and math.isclose(medido, valores[cota], abs_tol=1e-3)
