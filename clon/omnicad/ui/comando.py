@@ -32,6 +32,7 @@ from ..registro_uso.ganchos import aviso as registrar_aviso
 from ..registro_uso.ganchos import error as registrar_error
 from . import formato, preajustes_ui, tarjeta_simple, temas
 from .campo_expresion import CampoExpresion
+from .campo_medida import en_pantalla
 from .formulario import (ANCHO_ETIQUETA, ANCHOS, NumeroDecimal, Seccion, armar_cabecera, describir_ref, recordar_en_experto,
                          describir_seleccion, fila_mensaje, poner_mensaje, texto_filtros, un_renglon)
 from .iconos import icono
@@ -1441,8 +1442,9 @@ class PanelComando(QFrame):
         if isinstance(campo, Expresion):
             w = CampoExpresion(str(val), self.ctx, campo.tipo)
             if campo.vacio_ok:
-                w.setPlaceholderText(str(campo.defecto or ""))     # B-1450: vacío usa este valor
-            w.textChanged.connect(lambda t, c=campo: self._cambiar(c.clave, t.strip()))
+                defecto = str(campo.defecto or "")                 # B-1450: vacío usa este valor
+                w.setPlaceholderText(en_pantalla(defecto) if campo.tipo == LONGITUD else defecto)
+            w.textChanged.connect(lambda _t, c=campo, w=w: self._cambiar(c.clave, w.text().strip()))
             w.foco_perdido.connect(lambda w=w: self._sin_foco(w))
             return w
         if isinstance(campo, Botones):
