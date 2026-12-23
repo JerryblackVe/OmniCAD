@@ -1020,7 +1020,8 @@ def transform_sketch(sesion, entities: list[int] | None = None, dx: float = 0.0,
 @herramienta("clean_sketch", "vectores",
              "Limpia geometría importada (SVG, DXF, imagen vectorizada): borra curvas repetidas, une extremos sueltos "
              "a menos de tolerance mm (cierra huecos para que los contornos formen perfiles) y junta líneas seguidas "
-             "alineadas en una sola. No toca nada que tenga restricciones o cotas.", modifica=True)
+             "alineadas en una sola. No toca nada que tenga restricciones o cotas, y las líneas de construcción y "
+             "centrales solo se limpian entre las de su mismo tipo.", modifica=True)
 def clean_sketch(sesion, tolerance: float = 0.01, remove_duplicates: bool = True, close_gaps: bool = True,
                  merge_collinear: bool = True, sketch: str | None = None):
     """

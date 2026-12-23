@@ -192,11 +192,13 @@ class _Transformar:
         """Limpieza de geometría importada (SVG, DXF, imagen vectorizada), sin tocar lo que tiene restricciones o
         cotas: borra curvas repetidas, une extremos sueltos que quedaron a menos de `tolerancia` mm (cierra
         huecos para que los contornos formen perfiles) y junta líneas seguidas que están alineadas en una sola.
+        Cada tipo (normal, construcción, línea central) se limpia solo consigo mismo.
         Devuelve {"duplicadas": n, "huecos": n, "colineales": n}."""
         if not tolerancia > 0:
             raise ErrorBoceto("La tolerancia tiene que ser positiva.")
         refs = self._referencias()
         salida = {"duplicadas": 0, "huecos": 0, "colineales": 0}
+        estilo = lambda c: (c.construccion, c.eje)  # noqa: E731    una guía nunca reemplaza ni se funde con lo normal
         absorbidos = {}     # H20: línea → puntos originales que reemplaza; el desvío no se acumula de unión en unión
         if duplicados:
             vistas = {}
@@ -205,7 +207,7 @@ class _Transformar:
                 clave = None if cid in refs or c.proyectada else self._clave_curva(c, tolerancia)
                 if clave is None:
                     continue
-                clave = (clave, c.construccion)
+                clave = (clave, estilo(c))
                 if clave in vistas:
                     self.eliminar(cid)
                     salida["duplicadas"] += 1
@@ -222,7 +224,8 @@ class _Transformar:
                     continue
                 qa = self.coords(a)
                 for b in sueltos[i + 1:]:
-                    if b in hechos or usos[b] == usos[a]:
+                    if (b in hechos or usos[b] == usos[a]
+                            or estilo(self.curvas[usos[a][0]]) != estilo(self.curvas[usos[b][0]])):
                         continue
                     if math.dist(qa, self.coords(b)) <= tolerancia:
                         absorbidos.setdefault(usos[b][0], []).append(self.coords(b))
@@ -239,7 +242,7 @@ class _Transformar:
                     if len(cs) != 2 or p in refs or self.puntos[p].proyectado:
                         continue
                     l1, l2 = (self.curvas.get(k) for k in cs)
-                    if not (isinstance(l1, Linea) and isinstance(l2, Linea)) or l1.construccion != l2.construccion \
+                    if not (isinstance(l1, Linea) and isinstance(l2, Linea)) or estilo(l1) != estilo(l2) \
                             or l1.id in refs or l2.id in refs:
                         continue
                     a = l1.p1 if l1.p2 == p else l1.p2
