@@ -441,6 +441,7 @@ def _estrangulada(forma, secs):
 
 
 ANGOSTADA = "La pared se angosta mucho: girá menos."
+ANGOSTADA_POR_LINEA = "La pared se angosta mucho: curvá menos."
 
 
 def _sin_abolladuras(forma, otra, alambres):
@@ -890,8 +891,13 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
             hueco = sfc._solevar_con_rieles(cadena, [], cerrada=bool(cerrada), solido=True, arrastre=derivas[0], notas=notas)
         elif linea_central is not None:     # sin avisos: una receta vieja no hace agujeros con línea central
             hueco = _por_linea_central(espina, cadena, True)
-            if _se_cruzan(pared, _por_linea_central(espina, cadena, False)):
+            lado = _por_linea_central(espina, cadena, False)
+            if _se_cruzan(pared, lado):
                 raise geo.ErrorGeometria("Con esa línea central la pared se abre.")
+            # B-1993: sin cortarse puede quedar finísima (4 → 0,29 mm). Con punta llega a cero a propósito.
+            if (notas is not None and ANGOSTADA_POR_LINEA not in notas and all(s[0] == "alambre" for s in secs)
+                    and _separacion(pared, lado) < 0.5 * min(_separacion(s[1], h) for s in secs for h in s[2])):
+                notas.append(ANGOSTADA_POR_LINEA)
         elif periodica:
             hueco = sfc._solevar_con_rieles(cadena, [], cerrada=True, solido=True, version=version, notas=notas)
         else:
