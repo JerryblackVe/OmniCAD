@@ -205,3 +205,28 @@ def test_p592_la_herramienta_del_boceto_3d_se_lee_entera(ventana, pct):
         ventana.prefs["interfaz/tamano_pct"] = antes
         ventana.aplicar_tema()
         base._procesar()
+
+
+# ------------------------------------------------------------ B-2003: el ancho puede citar la referencia del alto
+
+@pytest.mark.parametrize("como", ["editando", "creando"])
+def test_b2003_el_ancho_cita_la_referencia_del_alto_hasta_terminar(ventana, como):
+    from PySide6.QtCore import QPointF
+
+    lz = base._boceto(ventana, preparar=base._rectangulo_con_referencia(1))        # d1 = ancho, d3 = alto en referencia
+    ids = base._ids(lz)
+    ancho, alto = [i for i, c in lz.b.curvas.items() if c.tipo == "linea"][:2]
+    if como == "editando":
+        base.base._editar(lz, ids["d1"], "d3")
+        cota = ids["d1"]
+    else:
+        del lz.b.cotas[ids["d1"]]
+        antes = set(lz.b.cotas)
+        lz._abrir_cota("distancia", [ancho], QPointF(500, 200))
+        lz.entrada.aceptado.emit(["d3"])
+        (cota,) = set(lz.b.cotas) - antes
+    assert lz.entrada is None and lz.b.cotas[cota].expresion == "d3" and not lz.b.cotas[cota].referencia
+    assert ventana.modo_boceto.terminar() is True
+    b = ventana.doc.operaciones[-1].boceto
+    largo = {i: math.dist(*(b.coords(p) for p in b.curvas[i].puntos())) for i in (ancho, alto)}
+    assert largo[ancho] == pytest.approx(largo[alto], abs=1e-6)
