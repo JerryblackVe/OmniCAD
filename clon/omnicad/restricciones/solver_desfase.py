@@ -100,6 +100,29 @@ class _Copia:
         return (dC + self.lado * self.d * dN).reshape(2 * len(tau), -1)
 
 
+def _en_orden(boceto, directas):
+    """Las copias con la madre antes que la hija (desfase de un desfase); None si dos comparten puntos o hacen un ciclo."""
+    de = {pid: k for k, d in enumerate(directas) for pid in d[1]}
+    orden, vistas = [], set()
+
+    def poner(k):
+        if k not in vistas:
+            vistas.add(k)
+            for pid in boceto.curvas[directas[k][0]].puntos():
+                if pid in de:
+                    poner(de[pid])
+            orden.append(directas[k])
+
+    for k in range(len(directas)):
+        poner(k)
+    hechas = set()
+    for madre, pids, *_resto in orden:
+        if hechas.intersection(pids) or any(q in de and q not in hechas for q in boceto.curvas[madre].puntos()):
+            return None
+        hechas.update(pids)
+    return orden
+
+
 class _Inversa:
     """v → B⁻¹·v (columnas), con B la matriz H corregida por los pasos dados (L-BFGS): H sola ignora la curvatura de la copia."""
 
@@ -138,8 +161,9 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
         return None                       # arrastrar la copia deforma la madre: lo hace el sistema entero
     if arrastrado is not None and S._quietos(boceto, g, arrastrado):
         return None                       # B-707: hay una spline que se prefiere quieta
-    if any(pids_copia.intersection(boceto.curvas[d[0]].puntos()) for d in sis.directas):
-        return None             # desfase de un desfase: la copia del medio pesa como madre y no da lo mismo (0,1 mm)
+    if (orden := _en_orden(boceto, sis.directas)) is None:
+        return None
+    sis.directas = orden
     try:
         copias = [_Copia(sis, d) for d in sis.directas]
     except ValueError:                    # una madre sin derivada exacta (elipse, manijas, demasiados puntos)
@@ -148,7 +172,9 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
     libre = np.ones(len(sis.x0), bool)
     libre[iq] = False
     ny = int(libre.sum())
-    ajenas = ny - len(np.unique(np.concatenate([c.xm for c in copias])))
+    xm = np.unique(np.concatenate([c.xm for c in copias]))
+    encadenadas = not libre[xm].all()     # una madre es a su vez una copia
+    ajenas = ny - int(libre[xm].sum())
     if not ny or ny > MAX_INCOGNITAS or ajenas > MAX_AJENAS or len(sis.terminos) > MAX_AJENAS:
         return None
     pos = np.cumsum(libre) - 1            # índice de x → índice de y
@@ -163,17 +189,24 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
         return x
 
     def por_la_copia(G):
-        """Eᵀ·G con E = dx/dy: las filas de la copia bajan a su madre por la adjunta."""
-        salida = G[libre]
-        for c in copias:
+        """Eᵀ·G con E = dx/dy: las filas de cada copia bajan a su madre por la adjunta, la hija antes que la madre."""
+        G = G.copy()
+        for c in reversed(copias):
             if np.any(G[c.iq]):
-                salida[pos[c.xm]] += c.adjunta(G[c.iq])[c.libre]
-        return salida
+                G[c.xm] += c.adjunta(G[c.iq])[c.libre]
+        return G[libre]
 
     def armar(x):
         from scipy.linalg import cho_factor
         H = np.diag(w2[libre])
+        if encadenadas:     # dx/dy: la derivada de la hija pasa por la de su madre. shortcut: densa (len(x) × ny)
+            E = np.zeros((len(libre), ny))
+            E[libre] = np.eye(ny)
         for c in copias:
+            if encadenadas:
+                E[c.iq] = Dq = c.derivada(x)[:, c.libre] @ E[c.xm]
+                H += Dq.T @ (w2[c.iq, None] * Dq)
+                continue
             if np.min(w2[libre][pos[c.xm]], initial=np.inf) > 1e6 * np.max(w2[c.iq]):
                 continue        # la madre pesa como original (cambio de cota): Dqᵀ·Dq no llega a 1e-6 de su diagonal
             Dq = c.derivada(x)[:, c.libre]
@@ -260,7 +293,7 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
         # grados de libertad y entidades determinadas, con las filas exactas de las restricciones
         A = por_la_copia(S._jacobiano_rango(sis, x).T).T if sis.terminos else np.zeros((0, ny))
         rango = int(np.linalg.matrix_rank(A, tol=1e-6)) if A.size else 0
-        determinadas = _copias_determinadas(sis, copias, A, rango, x, pos) if rango else set()
+        determinadas = _copias_determinadas(sis, copias, A, rango, x, por_la_copia) if rango else set()
     if any(x[i] < 0 for i in sis.idx_r.values()):
         return None                       # el radio negativo (B-582) lo informa el sistema entero
     sis.escribir(x)
@@ -271,7 +304,7 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
     return vista, y, err, A, rango
 
 
-def _copias_determinadas(sis, copias, A, rango, x, pos):
+def _copias_determinadas(sis, copias, A, rango, x, por_la_copia):
     """Puntos de la copia que las restricciones fijan (p. ej. coincidente con un punto fijo): su derivada está en el
     espacio de filas de A. Solo pueden serlo los que alguna ecuación usa; los demás siguen a su madre."""
     J = S._jacobiano(sis, x)
@@ -279,13 +312,13 @@ def _copias_determinadas(sis, copias, A, rango, x, pos):
     if not usados:
         return set()
     Q = np.linalg.svd(A.T, full_matrices=False)[0][:, :rango]     # no QR: puede haber filas repetidas
+    for c in copias:
+        c.q(x)                    # deja el estado de la adjunta en x
     salida = set()
     for c, k, pid in usados:
-        c.q(x)
-        G = np.zeros((2 * len(c.pids), 2))
-        G[2 * k, 0] = G[2 * k + 1, 1] = 1.0
-        D = np.zeros((A.shape[1], 2))
-        D[pos[c.xm]] = c.adjunta(G)[c.libre]
+        G = np.zeros((len(x), 2))
+        G[c.iq[2 * k], 0] = G[c.iq[2 * k + 1], 1] = 1.0
+        D = por_la_copia(G)
         if np.all(np.linalg.norm(D - Q @ (Q.T @ D), axis=0) <= 1e-5 * np.maximum(np.linalg.norm(D, axis=0), 1e-12)):
             salida.add(pid)
     return salida
