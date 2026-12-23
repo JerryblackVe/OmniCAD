@@ -52,7 +52,7 @@ def _con_cache(clave, funcion, forma):
     if guardada is None:
         if len(_cache) > 200:
             _cache.clear()
-        # sin volver a leer `_cache`: el hilo del mapa de desviación (B-1040) y la ventana la comparten
+        # sin volver a leer `_cache`: el hilo de la vista previa de un análisis (B-1040, B-515) y la ventana la comparten
         guardada = _cache[clave] = (forma, funcion())
     return guardada[1]
 
@@ -141,19 +141,6 @@ def _pares_desviacion(params, cuerpos, estado):
 def _mapa_desviacion(forma, referencia, tol):
     return _con_cache(("desviacion", id(forma), id(referencia), tol), lambda: cm.mapa(forma, referencia, tolerancia=tol),
                       (forma, referencia))
-
-
-def desviacion_pendiente(params, estado, propiedades=None):
-    """True si `calcular` del mapa de desviación de `params` todavía tiene que medir (de 1 a 2 s con dos placas): quien
-    tiene una ventana lo hace antes con `precalcular_desviacion` en otro hilo (B-1040) y `calcular` ya sale de la caché."""
-    return any(("desviacion", id(f), id(r), tol) not in _cache
-               for _c, f, r, tol in _pares_desviacion(params, _cuerpos(params, estado, propiedades), estado))
-
-
-def precalcular_desviacion(params, estado, propiedades=None):
-    """Mide el mapa de desviación y lo deja en la caché. Sin Qt: se puede correr en otro hilo (casi todo es numpy)."""
-    for _c, f, r, tol in _pares_desviacion(params, _cuerpos(params, estado, propiedades), estado):
-        _mapa_desviacion(f, r, tol)
 
 
 def _desviacion(params, cuerpos, estado, salida):

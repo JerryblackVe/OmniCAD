@@ -46,13 +46,14 @@ def test_la_seccion_de_una_rosca_modelada_sale_en_menos_de_tres_segundos():
     assert _area_tapa(datos) == pytest.approx(142.909, rel=5e-3)        # el corte exacto (an.seccion) da 142,909 mm²
 
 
-def test_en_la_ventana_cada_cambio_de_desfase_responde_rapido(tmp_path):
+def test_en_la_ventana_cada_cambio_de_desfase_responde_rapido(tmp_path, monkeypatch):
     """Como Gerardo: abre Análisis de sección sobre el eje roscado y teclea varias distancias (antes 12–14 s cada una)."""
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QApplication
 
     from omnicad.ui.comando import hits
     from omnicad.ui.comandos.inspeccionar import Seccion
+    monkeypatch.setattr(Seccion, "ESPERA_S", 30)        # B-515: acá se mide el cálculo entero, no la tarjeta «Calculando…»
     from omnicad.ui.preferencias import Preferencias
     from omnicad.ui.ventana import VentanaPrincipal
     s = api.Sesion()

@@ -8,7 +8,8 @@ from omnicad.ui.comando import ErrorComando
 from omnicad.ui.comandos.inspeccionar import Seccion
 
 
-def test_seccion_en_base_avisa_y_conserva_cuerpo():
+def test_seccion_en_base_avisa_y_conserva_cuerpo(monkeypatch):
+    monkeypatch.setattr(Seccion, "ESPERA_S", 30)        # B-515: el cálculo va en otro hilo; acá se lo espera
     forma = geo.caja(10, 10, 10)
     estado = SimpleNamespace(cuerpos={"c": SimpleNamespace(forma=forma)})
     visor = SimpleNamespace(set_capa=lambda *_: None)

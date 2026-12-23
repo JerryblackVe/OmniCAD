@@ -17,6 +17,7 @@ import os
 import re
 import logging
 import time
+from contextvars import ContextVar
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAccessible, QColor, QKeySequence, QPainter
@@ -450,6 +451,10 @@ class Comando:
         return False
 
 
+# Las mallas del visor mientras una tarjeta lee la operación que se edita: los `desde_op` no las tienen a mano (VEL-22)
+_mallas_de_edicion = ContextVar("mallas_de_edicion", default=None)
+
+
 def hit_desde_ref(ref, estado, mallas=None):
     """Selección (como la que arma el visor al hacer clic) a partir de una referencia guardada: sirve
     para mostrar lo elegido al editar una operación y para la preselección. `mallas`: {id de cuerpo: triángulos} ya
@@ -469,7 +474,7 @@ def hit_desde_ref(ref, estado, mallas=None):
         hit["construccion"] = es_curva_construccion(e.boceto.boceto, ref["curva"])
     try:
         if e.tipo == "cuerpo":
-            tris = (mallas or {}).get(ref.get("cuerpo"))
+            tris = (mallas or _mallas_de_edicion.get() or {}).get(ref.get("cuerpo"))
             hit["dibujo"] = [("tris", teselar_cuerpo(e.forma, 0.1)[0] if tris is None else tris, None, 0.35)]
         elif e.tipo in ("cara", "perfil", "componente") and e.forma is not None:
             tris = geo.teselar(e.forma)[0]
@@ -1034,7 +1039,12 @@ class PanelComando(QFrame):
         self.campos = comando.campos(ctx)
         self.valores = {c.clave: (list(c.defecto) if isinstance(c.defecto, list) else c.defecto) for c in self.campos}
         if ctx.op is not None:
-            self.valores.update(comando.desde_op(ctx.op, ctx))
+            mallas = getattr(ctx.ventana, "mallas_visor", None)   # el visor ya muestra `ctx.estado`
+            token = _mallas_de_edicion.set(mallas() if mallas else None)
+            try:
+                self.valores.update(comando.desde_op(ctx.op, ctx))
+            finally:
+                _mallas_de_edicion.reset(token)
         self.valores.update(preajustes_ui.valores_iniciales(self))          # predeterminado del comando (preajustes)
         if valores:
             self.valores.update(valores)

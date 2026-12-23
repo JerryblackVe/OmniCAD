@@ -1669,6 +1669,7 @@ class VentanaPrincipal(QMainWindow):
 
     def _mostrar_documento(self, doc, pestana=None):
         """Pone `doc` a la vista. Con `pestana` vuelve a su cámara y a lo que tenía elegido (sin recalcular nada)."""
+        self.visor.guardadas = {}                        # VEL-22: las del documento anterior no se arrastran
         if self.doc is not None and self._actualizar in self.doc._oyentes:
             self.doc.desuscribir(self._actualizar)       # queda abierto en su pestaña: sus cambios no repintan este
         if self.dlg_parametros is not None:
@@ -2612,11 +2613,16 @@ class VentanaPrincipal(QMainWindow):
         self.visor.set_modo(None if self.visor.modo == modo else modo)
         self.visor.setFocus()
 
+    def mallas_visor(self):
+        """{id de cuerpo: triángulos que el visor ya tiene, se vea o no}: con ellos `hit_desde_ref` no vuelve a mallar
+        (B-883, B-515, VEL-22)."""
+        cache = self.visor._cache
+        return {cid: cache[id(c.forma)][1] for cid, c in self._estado_visible().cuerpos.items() if id(c.forma) in cache}
+
     def _hits_cuerpos(self, ids, estado=None):
         from .comando import hit_desde_ref
         estado = self._estado_visible() if estado is None else estado
-        # B-883: el visor ya tiene la malla de cada cuerpo; teselarlos de nuevo para resaltarlos trababa la ventana
-        mallas = {m["id"]: m["v"] for m in self.visor._mallas}
+        mallas = self.mallas_visor()
         return [hit_desde_ref({"tipo": "cuerpo", "cuerpo": c}, estado, mallas) for c in ids]
 
     def _subformas_en_region(self, tipos, poligono, cruce, estado):
@@ -2955,7 +2961,7 @@ class VentanaPrincipal(QMainWindow):
             refs = [r for r in actuales if r not in refs]
         from .comando import hit_desde_ref
         estado = self._estado_visible()
-        mallas = {m["id"]: m["v"] for m in self.visor._mallas}      # B-883: sin volver a teselar los cuerpos
+        mallas = self.mallas_visor()
         self._seleccionar([hit_desde_ref(r, estado, mallas) for r in refs])
 
     def capturar_visor(self, ancho=None, alto=None):
@@ -3557,7 +3563,7 @@ class VentanaPrincipal(QMainWindow):
         else:
             return False
         assert isinstance(self.panel.activa, Seleccion)
-        self.panel._elegida(hit_desde_ref(ref, estado))
+        self.panel._elegida(hit_desde_ref(ref, estado, self.mallas_visor()))
         return True
 
     def _modo_contactos(self, modo):
@@ -3899,7 +3905,9 @@ class VentanaPrincipal(QMainWindow):
         self.area.set_vistas_multiples(False)
         if op is not None:                     # al editar se ve el modelo como estaba antes de ese paso
             self._estado_previa = ctx.estado
+            antes = dict(self.visor._cache)
             self._refrescar_visibilidad()
+            self.visor.guardadas = {**antes, **self.visor._cache}   # VEL-22: cerrar y reabrir no vuelve a mallar
         panel = PanelComando(comando, ctx, self.visor, valores, self.area)
         panel.confirmar = lambda nueva: self._comando_aceptado(nueva, op is not None, panel._previa_aparte)
         panel.previa.connect(self._previa_comando)

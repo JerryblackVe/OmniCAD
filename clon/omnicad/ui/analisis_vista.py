@@ -14,7 +14,7 @@ También arma las cotas guía de Medir (`cota_guia`, `cota_diametro`): líneas c
 """
 import numpy as np
 
-from ..timeline.analisis_vista import _cache, _con_cache, calcular, combinar, desviacion_pendiente, precalcular_desviacion  # noqa: F401 — los usa la ventana y las pruebas
+from ..timeline.analisis_vista import _cache, _con_cache, calcular, combinar  # noqa: F401 — los usa la ventana y las pruebas
 
 # ---------------------------------------------------------------- cotas guía de Medir
 COLOR_COTA = (0.95, 0.55, 0.10)          # naranja, como la cota de Medir de Fusion

@@ -829,6 +829,7 @@ class Visor3D(QOpenGLWidget):
         self._cache = {}                   # id(forma) → (forma, v, n, aristas, centro, radio, deflexión)
         self._por_huella = {}              # B-1610: (huella, detalle) → lo mismo sin la forma, de las mallas caras
         self._por_usar = {}                # las de `precargar` que todavía no se dibujaron
+        self.guardadas = {}                # VEL-22: como `_cache`, los dos modelos entre los que alterna editar un paso
         self._previa_gruesa = set()        # claves que tienen que recuperar la malla fina al terminar el arrastre
         self._modelo_por_refinar = None
         self._t_refinar_previa = QTimer(self, singleShot=True, interval=120)
@@ -949,10 +950,11 @@ class Visor3D(QOpenGLWidget):
         for i, c in enumerate(estado.cuerpos.values()):
             clave = id(c.forma)
             geometria = (c.forma.TShape(), c.forma.Orientation()) if hasattr(c.forma, "TShape") else None
-            preparada = None if clave in self._cache else (getattr(estado, "_mallas_previa", {}).get(c.id)
-                                                            or getattr(estado, "_mallas_hijo", {}).get(c.id))   # B-337
-            if clave in self._cache:
-                datos = self._cache[clave]
+            hechos = self._cache.get(clave) or self.guardadas.get(clave)
+            preparada = None if hechos else (getattr(estado, "_mallas_previa", {}).get(c.id)
+                                             or getattr(estado, "_mallas_hijo", {}).get(c.id))   # B-337
+            if hechos:
+                datos = hechos
             elif preparada is None and geometria in mallas_de:    # copia que solo cambia de lugar: su malla, movida
                 ubicacion, base = mallas_de[geometria]
                 datos = _datos_movidos(c.forma, c.forma.Location().Transformation().Multiplied(
@@ -1149,6 +1151,7 @@ class Visor3D(QOpenGLWidget):
         self._limpiar_malla = True
         self._cache, self._pick, self._lod, self._lod_pendientes = {}, {}, {}, {}
         self._por_usar, self._por_huella = {}, {}
+        self.guardadas = {}
         self._lod_lote = None              # lo que traiga el cálculo en curso es del detalle viejo
 
     # ------------------------------------------------------------ mallas en la placa de video y detalle a la distancia

@@ -4,13 +4,13 @@ el máximo y el valor bajo el cursor. El cálculo vive en `nucleo/comparar_malla
 mismos números a un agente."""
 
 import numpy as np
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPainter
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from ...nucleo import comparar_malla as cm
 from ...timeline.parametros import LONGITUD
-from .. import analisis_vista, basura
+from .. import analisis_vista
 from ..comando import ErrorComando, Expresion, Info, Personalizado, Seleccion
 from ..visor3d import rayo_triangulos
 from . import registrar
@@ -80,10 +80,6 @@ class MapaDesviacion(_Analisis):
     def __init__(self):
         super().__init__()
         self._tris, self._valores, self._sonda, self._cursor, self._panel = None, None, None, None, None
-        self._hilo, self._fallo, self._reloj = None, None, None
-
-    def preparar_panel(self, panel):
-        self._panel = panel
 
     def campos(self, ctx):
         return [Seleccion("cuerpos", "Cuerpo", {"cuerpo"}, sin_resalte=True),
@@ -146,12 +142,7 @@ class MapaDesviacion(_Analisis):
             raise ErrorComando("Elegí: Cuerpo y Referencia")      # UX-7: Aceptar gris con el motivo
         self.construir(v, ctx)
         p = self.params(v, ctx)
-        propiedades = ctx.ventana.propiedades_analisis(ctx.estado)
-        if analisis_vista.desviacion_pendiente(p, ctx.estado, propiedades):
-            # B-1040: medir tarda de 1 a 2 s; en otro hilo la ventana sigue respondiendo (Aceptar gris con el motivo)
-            self._medir_aparte(p, ctx, propiedades)
-            raise ErrorComando("Calculando el mapa…")
-        datos = analisis_vista.calcular(self.TIPO_ANALISIS, p, ctx.estado, ctx.ventana.propiedades_analisis(ctx.estado))
+        datos = self.datos_previa(v, ctx)
         analisis_vista.aplicar(ctx.ventana.visor, datos)
         cuerpo = p["cuerpos"][0]
         vertices, valores = datos["valores"][cuerpo]
@@ -162,36 +153,6 @@ class MapaDesviacion(_Analisis):
             self._panel.widgets["extremos"].setText(self._extremos(v, ctx))
         if self._sonda is None:
             self._sonda = _Sonda(ctx.ventana.visor, self)
-
-    def _medir_aparte(self, p, ctx, propiedades):
-        """Mide en un hilo y, al terminar, pide otra vista previa (ya sale de la caché). Si la tarjeta cambió mientras tanto,
-        la vista previa nueva espera a que termine este hilo y lo pendiente se mide después. Un fallo se muestra una vez."""
-        if self._hilo is not None and self._hilo.is_alive():
-            return
-        clave = repr(p)
-        if self._fallo is not None and self._fallo[0] == clave:
-            raise self._fallo[1]
-
-        def medir():
-            try:
-                analisis_vista.precalcular_desviacion(p, ctx.estado, propiedades)
-            except Exception as e:  # noqa: BLE001 — se muestra en el panel, no tumba el hilo
-                self._fallo = (clave, e)
-
-        self._fallo = None
-        self._hilo = basura.hilo(medir)
-        self._hilo.start()
-        if self._reloj is None:
-            self._reloj = QTimer(self._panel, interval=50)
-            self._reloj.timeout.connect(self._mirar)
-        self._reloj.start()
-
-    def _mirar(self):
-        if self._hilo is not None and self._hilo.is_alive():
-            return
-        self._reloj.stop()
-        if self._panel is not None:
-            self._panel._t_previa.start()
 
     def sondear(self, visor, pos):
         """Valor bajo el cursor: en la caja del panel y en una etiqueta junto a la pieza."""
@@ -218,8 +179,6 @@ class MapaDesviacion(_Analisis):
     def al_cerrar(self, ctx):
         super().al_cerrar(ctx)
         self._tris = self._valores = None
-        if self._reloj is not None:
-            self._reloj.stop()
         if ctx.ventana is not None:
             ctx.ventana.visor.set_capa(_CAPA, [])
             ctx.ventana.visor.set_etiquetas(_CAPA, [])
