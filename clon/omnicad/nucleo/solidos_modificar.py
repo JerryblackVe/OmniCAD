@@ -1598,7 +1598,7 @@ def _desfase_cuerpo(forma, distancia, union):
         raise geo.ErrorGeometria(mensaje)
     try:
         return _desfase_acotado(forma, distancia, union)
-    except _DesfaseNoTermina:
+    except geo.ErrorRecursos:
         raise                       # B-1063: ya gastó todo el tope; reintentar con otra unión lo duplicaría
     except geo.ErrorGeometria:
         if distancia < 0 and union != GeomAbs_Arc:
@@ -1613,6 +1613,8 @@ def agrandar_con_holgura(forma, holgura):
     try:
         agrandados = [_prisma_agrandado(s, float(holgura)) or _desfase_cuerpo(s, float(holgura), GeomAbs_Arc)
                       for s in geo.solidos(forma)]
+    except geo.ErrorRecursos as e:      # el motivo del corte, sin hablar de «vaciar» (error de tarjeta: 45 letras)
+        raise geo.ErrorRecursos(f"Holgura de {float(holgura):g} mm: {str(e).rsplit(': ', 1)[-1]}") from e
     except geo.ErrorGeometria as e:     # los avisos del desfase hablan de «vaciar»: acá es la holgura
         raise geo.ErrorGeometria(f"No se pudo dejar {float(holgura):g} mm de holgura.") from e
     return agrandados[0] if len(agrandados) == 1 else geo.compuesto(agrandados)
@@ -1626,7 +1628,7 @@ def _en_el_origen(forma, kernel, caras=()):
     error del camino normal."""
     try:
         return kernel(forma, list(caras))
-    except _DesfaseNoTermina:
+    except geo.ErrorRecursos:
         raise                       # B-1063: ya gastó el tope; centrar el cuerpo no lo hace terminar y duplicaría la espera
     except geo.ErrorGeometria as normal:
         caja = geo.caja_envolvente(forma)
@@ -1832,12 +1834,16 @@ def _desfase_en_su_lugar(forma, distancia, union):
         desfasado = _desfase_intento(forma, distancia, union, False)
         if union != GeomAbs_Arc or distancia > 0 or geo.es_valida(desfasado):    # solo hacia adentro (lo medido)
             return desfasado
+    except geo.ErrorRecursos:
+        raise
     except geo.ErrorGeometria as e:
         if union != GeomAbs_Arc:
             raise
         error = e
     try:
         return _desfase_intento(forma, distancia, union, True)
+    except geo.ErrorRecursos:
+        raise
     except geo.ErrorGeometria:
         if desfasado is None:
             raise error from None

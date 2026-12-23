@@ -82,3 +82,20 @@ def test_una_booleana_que_falla_en_el_kernel_se_repite_en_serie(monkeypatch):
     monkeypatch.setattr(geo, "_problema_booleana", lambda *a, **k: None)
     assert geo._booleana_verificada(geo.caja(10, 10, 10), geo.caja(5, 5, 5), "unir", None, None) is not None
     assert modos == [True, False]
+
+
+@pytest.mark.parametrize("llamar, texto", [
+    (lambda: sm.agrandar_con_holgura(geo.caja(10, 10, 10), 0.2), "Holgura de 0.2 mm: se cortó por tiempo."),
+    (lambda: sm._desfase_en_su_lugar(geo.caja(10, 10, 10), -1.0, sm.GeomAbs_Arc), sm._NO_TERMINA_DESFASE),
+])
+def test_un_corte_por_recursos_no_se_reintenta_ni_se_reemplaza(monkeypatch, llamar, texto):
+    veces = []
+
+    def cortado(*_a, **_k):
+        veces.append(1)
+        raise geo.ErrorRecursos(sm._NO_TERMINA_DESFASE)
+    monkeypatch.setattr(sm, "_prisma_agrandado", lambda *a: None)
+    monkeypatch.setattr(sm, "_desfase_intento", cortado)
+    with pytest.raises(geo.ErrorRecursos) as caido:
+        llamar()
+    assert str(caido.value) == texto and len(texto) <= 45 and len(veces) == 1
