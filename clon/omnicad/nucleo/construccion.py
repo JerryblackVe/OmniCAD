@@ -587,26 +587,76 @@ def centro_hueco(forma, arista):
     """P-434: si `arista` es del contorno interior (un hueco) de una cara plana de `forma`, el centro de lo que ese contorno
     encierra (centroide de su región, también si no es circular); None si no es de un hueco. El centroide de la cara
     entera no sirve: un marco asimétrico lo tiene lejos del hueco."""
+    return _centro_en(huecos_de(forma), arista)
+
+
+def huecos_de(forma):
+    """(aristas, centro) de cada hueco de cada cara plana de `forma`, de a uno."""
+    from . import referencias as refs
+    for cara in refs.subformas(forma, "cara"):
+        yield from _huecos(cara)
+
+
+def _centro_en(huecos, arista):
+    return next((centro for aristas, centro in huecos if any(a.IsSame(arista) for a in aristas)), None)
+
+
+def _huecos(cara):
+    """[(aristas, centro)] de cada contorno interior de una cara plana; [] si es curva o no tiene huecos."""
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
     from OCP.TopExp import TopExp_Explorer
 
-    from . import referencias as refs
-    for cara in refs.subformas(forma, "cara"):
-        if geo.plano_de_cara(cara) is None:
+    if geo.plano_de_cara(cara) is None:
+        return []
+    externo = BRepTools.OuterWire_s(cara)
+    alambres, salida = TopExp_Explorer(cara, TopAbs_WIRE), []
+    while alambres.More():
+        alambre = TopoDS.Wire(alambres.Current())
+        alambres.Next()
+        if alambre.IsSame(externo):
             continue
-        externo = BRepTools.OuterWire_s(cara)
-        alambres = TopExp_Explorer(cara, TopAbs_WIRE)
-        while alambres.More():
-            alambre = TopoDS.Wire(alambres.Current())
-            alambres.Next()
-            if alambre.IsSame(externo):
-                continue
-            aristas = TopExp_Explorer(alambre, TopAbs_EDGE)
-            while aristas.More():
-                if aristas.Current().IsSame(arista):
-                    return np.array(geo.centro_masa(BRepBuilderAPI_MakeFace(alambre, True).Face(), superficie=True), float)
-                aristas.Next()
-    return None
+        ex, aristas = TopExp_Explorer(alambre, TopAbs_EDGE), []
+        while ex.More():
+            aristas.append(TopoDS.Edge(ex.Current()))
+            ex.Next()
+        cara_hueco = BRepBuilderAPI_MakeFace(alambre, True).Face()
+        salida.append((aristas, np.array(geo.centro_masa(cara_hueco, superficie=True), float)))
+    return salida
+
+
+def _cerrada_con_centro(arista):
+    c = BRepAdaptor_Curve(arista)
+    return c.GetType() in (GeomAbs_Circle, GeomAbs_Ellipse) and BRep_Tool.IsClosed_s(arista)
+
+
+def puntos_enganche_arista(arista, huecos=()):
+    """[(modo, subforma, punto)] de una arista para Mover/copiar (B-1197): un círculo o elipse cerrados dan su centro; las
+    demás, sus extremos y su punto medio; si bordea un hueco (`huecos`, de `huecos_de`), también el centro del hueco.
+    `modo` es «vertice» o el de la referencia «forzado»."""
+    arista = _arista(arista)
+    if BRep_Tool.Degenerated_s(arista):
+        return []
+    if _cerrada_con_centro(arista):
+        return [("centro_arista", arista, centro_arista(arista))]
+    from . import referencias as refs
+    salida = [("vertice", v, _np(BRep_Tool.Pnt_s(v))) for v in refs.subformas(arista, "vertice")]
+    salida.append(("centro_arista", arista, centro_arista(arista)))
+    hueco = _centro_en(huecos, arista)
+    if hueco is not None:
+        salida.append(("centro_hueco", arista, hueco))
+    return salida
+
+
+def puntos_enganche_cara(cara):
+    """[(modo, subforma, datos, punto)] de una cara para Mover/copiar (B-1197): vértices, medios de arista, centros de
+    círculos y huecos, el centro de la cara y los tangenciales de una curva."""
+    from . import referencias as refs
+    cara = _cara(cara)
+    salida = [(m, cara, d, p) for m, d, p in puntos_forzado_cara(cara)]
+    for a in refs.subformas(cara, "arista"):
+        salida += [(m, s, {}, p) for m, s, p in puntos_enganche_arista(a)]
+    salida += [("centro_hueco", aristas[0], {}, centro) for aristas, centro in _huecos(cara)]
+    return salida
 
 
 def cortador_de_rayos(forma):
