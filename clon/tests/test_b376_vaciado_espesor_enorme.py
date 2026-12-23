@@ -50,9 +50,9 @@ def test_b524_vaciar_de_nuevo_un_cuerpo_hueco_no_agranda_el_volumen():
     assert geo.volumen(next(iter(sesion.doc.estado_final.cuerpos.values())).forma) == antes
 
 
-def test_b536_barrido_empalmado_la_cadena_toma_todo_y_sin_cadena_se_vacia():
-    """B-536: tras empalmar todo un barrido, la cadena tangente de una tapa llega a todas las caras (como en Fusion);
-    el error dice qué desmarcar, y sin cadena el vaciado de 1 mm anda."""
+def test_b536_barrido_empalmado_la_cadena_toma_todo_y_se_vacia_sin_ella():
+    """B-536 y B-1755: tras empalmar todo un barrido, la cadena tangente de una tapa llega a todas las caras; desde B-1755
+    no se aplica sola (antes pedía desmarcarla) y el vaciado de 1 mm anda con y sin la casilla."""
     sesion = api.Sesion()
     for nombre, args in (("create_sketch", {"plane": "XY", "name": "perfil"}), ("draw_circle", {"radius": 5}),
                          ("create_sketch", {"plane": "XZ", "name": "ruta"}),
@@ -64,7 +64,8 @@ def test_b536_barrido_empalmado_la_cadena_toma_todo_y_sin_cadena_se_vacia():
     tapa = [f["id"] for f in caras if f["type"] == "plane"][0]
     antes = geo.volumen(next(iter(sesion.doc.estado_final.cuerpos.values())).forma)
     r = api.llamar(sesion, "shell", {"body": "Cuerpo1", "faces": [tapa], "thickness": 1})
-    assert not r["ok"] and "desmarcá Cadena tangente" in r["mensaje"], r
+    assert r["ok"] and "Sin Cadena tangente" in str(r), r
+    assert api.llamar(sesion, "undo", {})["ok"]
     r = api.llamar(sesion, "shell", {"body": "Cuerpo1", "faces": [tapa], "thickness": 1, "tangent_chain": False})
     assert r["ok"], r
     forma = next(iter(sesion.doc.estado_final.cuerpos.values())).forma

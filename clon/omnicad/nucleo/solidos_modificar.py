@@ -1853,7 +1853,8 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
 
     direccion: "interior" | "exterior" | "ambos" (usa espesor_interior / espesor_exterior).
     Sin caras = cuerpo hueco cerrado (cavidad interna, opción Body de Fusion).
-    tangente: suma las caras tangentes a las elegidas (Tangent Chain).
+    tangente: suma las caras tangentes a las elegidas (Tangent Chain); si la cadena se lleva casi todo el cuerpo y así
+    no sale, se quitan solo las elegidas y se avisa (B-1755).
     tipo: "afilado" (Sharp Offset) | "redondeado" (Rounded Offset).
     """
     if direccion not in ("interior", "exterior", "ambos"):
@@ -1868,13 +1869,26 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
     if any(map(_es_filete, geo.caras(forma))):   # B-306 (gemelo): el kernel también tarda minutos (M8: 124 s) y falla
         raise geo.ErrorGeometria("Rosca modelada: no se puede vaciar.")
     elegidas = list(caras_quitar or [])
-    caras = (caras_en_cadena(forma, elegidas) if tangente
-             else [c for i, c in enumerate(elegidas) if not _contiene(elegidas[:i], c)])
-    if caras and len(caras) >= len(geo.caras(forma)):
-        # B-536: con todo empalmado, la cadena de una tapa llega a todas las caras (en Fusion también: se desmarca)
-        if len(caras) > len(elegidas):
-            raise geo.ErrorGeometria("⚠ Todo es tangente: desmarcá Cadena tangente")
+    caras = [c for i, c in enumerate(elegidas) if not _contiene(elegidas[:i], c)]
+    cadena = caras_en_cadena(forma, elegidas) if tangente else caras
+    total, sumo = len(geo.caras(forma)), len(cadena) > len(caras)
+    if len(cadena) < total:
+        try:
+            return _vaciar_elegidas(forma, cadena, ti, te, union, avisos)
+        except geo.ErrorGeometria:
+            if not sumo or 2 * len(cadena) <= total:
+                raise
+    elif not sumo:
         raise geo.ErrorGeometria("No quedó pared: elegí menos caras.")
+    # B-536/B-1755: con empalmes, la cadena de una tapa se lleva el cuerpo (9 de 10 caras) y no queda qué vaciar
+    resultado = _vaciar_elegidas(forma, caras, ti, te, union, avisos)
+    if avisos is not None:
+        avisos.append("Sin Cadena tangente: tomaba casi todo.")
+    return resultado
+
+
+def _vaciar_elegidas(forma, caras, ti, te, union, avisos):
+    """`_vaciar` con las caras definitivas; una forma libre va con su control de radio y su tope de tiempo."""
     if geo.es_forma_libre(forma):
         from . import aislado
         _exigir_radio(forma, caras, ti, te)
