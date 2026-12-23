@@ -139,7 +139,7 @@ Remallar = _clase("remallar", "Remallar", "remallar", OpRemallar, "Rehace los tr
                    lambda: Casilla("preservar_aristas_vivas", "Conservar aristas vivas", True)],
                   lambda v, ctx: {k: v[k] for k in ("densidad", "preservar_bordes", "preservar_aristas_vivas")})
 Vaciado = _clase("vaciado_malla", "Vaciado", "vaciado_malla", OpVaciadoMalla, "Ahueca la malla con un espesor.",
-                 [lambda: Expresion("espesor", "Espesor", "2 mm")], lambda v, ctx: {"espesor": v["espesor"]})
+                 [lambda: Expresion("espesor", "Espesor", "2 mm")], lambda v, ctx: {"espesor": v["espesor"], "exigir_hueco": True})
 Suavizar = _clase("suavizar_malla", "Suavizar", "suavizar_malla", OpSuavizarMalla, "Suaviza la malla sin encogerla.",
                   [lambda: Expresion("intensidad", "Intensidad", "0.5", ESCALAR),
                    lambda: Entero("iteraciones", "Iteraciones", 10, 1, 500)],
