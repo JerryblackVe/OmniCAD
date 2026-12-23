@@ -864,7 +864,7 @@ class Cinta(QWidget):
         botones = pagina.findChildren(QToolButton, "boton_cinta") if pagina is not None and self.isVisible() else []
         if not botones:
             return
-        grupos = {b.parentWidget() for b in botones}
+        grupos = list(dict.fromkeys(b.parentWidget() for b in botones))     # B-1972: en orden; un set desempataba al azar
         titulos = [x for x in pagina.findChildren(QToolButton, "titulo_grupo") if x.property("titulo_completo")]
         self._apretar(pagina, grupos, titulos, False)
         for x in titulos:               # se mide con el nombre entero; el recorte (más abajo) se decide con el ancho final
@@ -953,7 +953,7 @@ class Cinta(QWidget):
                         if b is None:
                             continue
                         orden = (g.sizeHint().width(), g is not primero)
-                        if mejor is None or orden > mejor[0]:
+                        if mejor is None or orden >= mejor[0]:     # a igual ancho, cede el de más a la derecha
                             mejor = (orden, b)
                     if mejor is None:
                         break
