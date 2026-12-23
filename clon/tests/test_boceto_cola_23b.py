@@ -10,6 +10,7 @@ from PySide6.QtGui import QMouseEvent
 
 import test_boceto_rep_pantalla as base
 from omnicad.restricciones import objetos, resolver
+from omnicad.restricciones.boceto_entidades import circunferencia_3_puntos
 
 app_qt, ventana_del_modulo, ventana = base.app_qt, base.ventana_del_modulo, base.ventana      # las mismas fixtures
 
@@ -323,3 +324,20 @@ def test_b2078_tras_el_clic_derecho_la_barra_pide_el_primer_punto(ventana):
     QTest.mouseClick(lz, Qt.RightButton, Qt.NoModifier, base._px(lz, 30, 20))
     assert lz.herramienta == "linea" and not lz.clics and len(lz.b.curvas) == 1
     assert avisos[-1] == "Línea: clic en el primer punto."
+
+# ------------------------------------------------------------ B-2079: la vista previa del Círculo de 3 puntos
+
+
+def test_b2079_con_dos_puntos_la_previa_es_el_circulo(ventana, monkeypatch):
+    lz = base._boceto(ventana, "circulo_3p")
+    base._clic(lz, 10, 10)
+    base._clic(lz, 30, 10)
+    base._raton(lz, QMouseEvent.MouseMove, QPointF(base._px(lz, 20, 22)), Qt.NoButton)
+    polis, original = [], lz._dibujar_polilinea
+    monkeypatch.setattr(lz, "_dibujar_polilinea", lambda p, pts: (polis.append(list(pts)), original(p, pts)))
+    lz.grab()
+    puntos = [q for _, q in lz.clics] + [lz._cursor_efectivo()]
+    circ = circunferencia_3_puntos(*puntos)
+    redondas = [c for c in polis if len(c) > 30 and all(math.dist(q, circ[:2]) == pytest.approx(circ[2]) for q in c)]
+    assert redondas, [len(c) for c in polis]
+    assert not [c for c in polis if len(c) == 3]                     # ya no son las dos rectas

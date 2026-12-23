@@ -2,7 +2,7 @@
 
 from . import boceto_plugins, colores_boceto, iconos, iconos_tema
 from .campo_medida import literal
-from .editor_boceto_comun import (_es_numero, pasos_segun_zoom, 
+from .editor_boceto_comun import (_es_numero, pasos_segun_zoom, circunferencia_3_puntos,
     Boceto,
     COMANDO_PROYECCION,
     Conica,
@@ -1135,6 +1135,8 @@ class LienzoDibujoMixin:
                                         medio[1] + rho * (vertice[1] - medio[1]))
                         p.drawRect(QRectF(asa.x() - 4, asa.y() - 4, 8, 8))
                         p.setPen(QPen(acento, 2.0))
+            elif h == "circulo_3p" and len(pts) == 2 and (circ := circunferencia_3_puntos(*pts, cur)):
+                self._dibujar_polilinea(p, self._circulo_vista(circ[:2], circ[2]))       # B-2079: el círculo que va a quedar
             elif h in ("circulo_3p", "arco", "arco_centro", "arco_tangente", "poligono_arista", "conica") \
                     or h.startswith("ranura_"):
                 self._dibujar_polilinea(p, pts + [cur])
