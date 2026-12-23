@@ -1062,8 +1062,10 @@ class AreaVisor(QWidget):
         self.panel._lado_libre = (g.size(), izq)
         return izq if izq is not None else x
 
-    def _lado_sin_tapar(self, tarjeta, x, y, pts, g):
-        """Dónde poner `tarjeta` para tapar lo menos posible de `pts` (px de la vista); None si `x` ya es lo mejor."""
+    def _lado_sin_tapar(self, tarjeta, x, y, pts, g, sobre_navegador=0.0):
+        """Dónde poner `tarjeta` para tapar lo menos posible de `pts` (px de la vista); None si `x` ya es lo mejor. Va
+        sobre el navegador solo si ahí tapa, como mucho, `sobre_navegador` veces lo que taparía en el mejor de los otros
+        lados (0: solo si no tapa nada)."""
         xs, ys = [p.x() for p in pts], [p.y() for p in pts]
         pieza = QRectF(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))      # lo que se ve de la pieza en pantalla
         w, h = tarjeta.width(), tarjeta.height()
@@ -1072,9 +1074,11 @@ class AreaVisor(QWidget):
             t = QRectF(cx - 8, y - 8, w + 16, h + 16).intersected(pieza)
             return t.width() * t.height()
         libre = max((r.geometry().right() for r in self.arriba_izq if r.isVisible()), default=g.left()) + 8
-        # a la derecha, o en el lateral izquierdo libre; sobre el navegador solo si así no tapa nada de la pieza
-        otros = [c for c in (libre, *((g.left() + 6,) if tapa(g.left() + 6) == 0 else ())) if c < x]   # más a la
-        mejor = min((x, *otros), key=tapa)                                       # derecha de `x` quedaría bajo la paleta
+        otros = [x, *((libre,) if libre < x else ())]        # más a la derecha de `x` quedaría bajo la paleta
+        izquierda = g.left() + 6                             # sobre el navegador
+        if izquierda < x and tapa(izquierda) <= sobre_navegador * min(map(tapa, otros)):
+            otros.append(izquierda)
+        mejor = min(otros, key=tapa)
         return mejor if tapa(mejor) < tapa(x) else None
 
     def _x_lateral_sin_tapar(self, lateral, x, y, g):
@@ -1084,7 +1088,10 @@ class AreaVisor(QWidget):
         decidido = getattr(lateral, "_lado_libre", None)
         if decidido is None or decidido[0] != g.size():
             pts = [p + QPointF(self.capa.pos()) for p in getattr(self.capa, "puntos_a_no_tapar", list)()]
-            decidido = lateral._lado_libre = (g.size(), self._lado_sin_tapar(lateral, x, y, pts, g) if pts else None)
+            medio = QPointF(g.width() / 8, g.height() / 8)     # B-2020: sin nada dibujado se deja libre el centro,
+            pts = pts or [QPointF(g.center()) - medio, QPointF(g.center()) + medio]        # donde se empieza a dibujar
+            # B-2020: cubrir el navegador vale si libera al menos la mitad de lo que se taparía del dibujo
+            decidido = lateral._lado_libre = (g.size(), self._lado_sin_tapar(lateral, x, y, pts, g, sobre_navegador=0.5))
         return x if decidido[1] is None else decidido[1]
 
     def posicion_cambiada(self, tarjeta, restablecida=False):
