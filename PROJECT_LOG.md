@@ -1,9 +1,13 @@
 ## Registro
+- **2026-12-23 · BOCETO-24A (B-2081).** Deshacer y Rehacer tras tirar de una curva con desfase colgaba (las fotos compartían datos con el boceto). Rehacer > 90 s → 81 ms. `test_b2081_rehacer_desfase.py`.
+- **2026-12-23 · SOLIDO-33.** B-2006, B-2007 (no se cruza), B-2017 (30 → 1,35 s) y B-2018. `version_solevacion` 4. `test_solido33_solevacion.py`.
+- **2026-12-23 · SOLIDO-33, Aceptar sin tocar (B-2073).** Ya no cambia la pieza de un diseño viejo. `test_solido33_aceptar_sin_cambios.py`.
+- **2026-12-23 · BOCETO-23A (B-2052, B-2053, B-2060).** Valor inválido no crea con un clic, cota chica avisa y «Limpiar» cierra esquinas con guías. `test_boceto_cola_23a.py`.
 - **2026-12-23 · DET-1 (B-2056, B-2057, B-2059).** Un corte por tiempo o memoria es `ErrorRecursos` y ningún plan B se lo traga; el arranque del proceso no cuenta en su tope. `test_b2056_sin_reloj`, `test_b2059_brep_binario`.
 - **2026-12-23 · B-1530 (Parcial).** Al soltar, la madre de un desfase converge por tandas (150 pts: 0,62 → 0,00002 mm, peor tanda 98 ms). `test_b1530_soltar.py`. Falta: arrastre de 100 pts tras cambiar la cota; 400 pts traban más de 100 ms.
 - **2026-12-23 · MODIFICAR-11 (B-2072).** Vaciado cerrado partido en 2 sólidos (Suave peso 3+): se exige la misma cantidad y sale redondeado. `test_vaciado_control.py`.
 - **2026-12-23 · B-1988.** La interpolación de las splines de ajuste se recuerda: terminar 1350 splines pasa de 2,2–4 a 0,2 s (Windows). `test_b1988_terminar_muchas_splines.py`.
-- **2026-12-23 · TANDA-23.** SDK-WIN + SOLIDO-32. `winvm.sh suite`: 6 partes de a 3 y repite solas las rojas; puertos por variables y `vm_mouse.py`. Altas B-2061 a B-2085, BOC-86, P-593 y P-594; vuelve B-2037.
+- **2026-12-23 · TANDA-23.** SDK-WIN + SOLIDO-32. `winvm.sh suite`: 6 partes de a 3 y repite solas las rojas; puertos por variables y `vm_mouse.py`. Altas B-2061 a B-2088, BOC-86, P-593 y P-594; vuelve B-2037.
 - **2026-12-23 · SDK-WIN (B-1333, B-1419).** Plugins en Windows: sin `nul`, sin cargar plugins en el hijo, `tempfile` usable. `test_b1333_proceso_del_plugin.py`. VM, tanda 23: 118 verdes y 11 rojos en dependencias; las filas siguen.
 - **2026-12-23 · SOLIDO-32 B-2038/B-2009.** Pared exacta entre círculos. `test_solido32_solevacion_circulos.py`.
 - **2026-12-23 · SOLIDO-32 B-2039.** Aviso de pared angostada. `test_solido32_solevacion_abolladuras.py`.

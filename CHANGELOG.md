@@ -205,6 +205,12 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Deshacer y rehacer un desfase:** después de arrastrar una curva con desfase ya no dejan la aplicación colgada.
+- **Solevación que avisa:** dice cuando las esquinas salen redondeadas, rechaza rieles que dejan la pared del tubo en cero, y la cerrada se revisa mucho más rápido (30 s → 1,4 s en un anillo con agujero, Linux).
+- **Solevación por MCP y CLI:** los pasos nuevos o editados usan las mismas reglas que la ventana.
+- **Editar un paso:** Aceptar sin cambiar nada ya no modifica una Solevación guardada por una versión anterior.
+- **Boceto, medidas que no sirven:** el clic ya no crea la figura con la medida del mouse (en el círculo de 2 tangentes vale el radio escrito) y una cota demasiado chica ya no se acepta para mostrarse como «0 mm».
+- **Boceto, huecos en las esquinas:** «Limpiar geometría» también los cierra donde llega una línea central o de construcción.
 - **Resultados iguales en cualquier PC:** con la PC cargada, Vaciado, Engrosar y Empalme ya no fallan ni cambian; si algo se corta por tiempo o memoria, se dice.
 - **Plugins (Windows):** ya no se detienen con «no respondió en 30 s» al lanzar un trabajo, dar un error o usar archivos temporales, y cargan también donde antes no abrían.
 - **Solevación Tangente o Suave entre círculos:** la pieza sale limpia al unir y se puede vaciar.

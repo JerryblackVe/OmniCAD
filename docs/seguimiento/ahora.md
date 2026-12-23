@@ -3,7 +3,7 @@
 La única cola de trabajo. Lo que no está acá no se toma. Ordena este archivo, no la columna «Dificultad» de las listas.
 Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJECT_LOG.md`. Quién toma qué: [secciones.md](secciones.md).
 
-**Para la versión nueva (Gerardo, 23/12) faltan:** B-1333 y B-1419 (rojos de plugins en Windows), B-48, B-607, B-1085, B-2081 (Ctrl+Y cuelga), referencias (REF-3, B-2022), P-571 y después los plugins de fábrica Cortar y unir, Trazador y Organizador (P-593), con Anotaciones ya de fábrica y todos probados como usuario, suite completa de Windows, humo e instalador.
+**Para la versión nueva (Gerardo, 23/12) faltan:** B-1333 y B-1419 (rojos de plugins en Windows), B-48, B-607, B-1085, referencias (REF-3, B-2022), P-571 y después los plugins de fábrica Cortar y unir, Trazador y Organizador (P-593), con Anotaciones ya de fábrica y todos probados como usuario, suite completa de Windows, humo e instalador.
 
 ## Ahora
 
@@ -25,7 +25,7 @@ Tanda 22 (`item/TANDA-22`): ORG-21, SOLIDO-31 (B-2015, B-2016), SOLIDO-32 (B-203
 
 | Sesión | Ítems |
 |---|---|
-| Sólido | B-2006, B-2007, B-2017, B-2018; B-2014 después de medir en Fusion |
+| Sólido | B-2014 después de medir en Fusion |
 | Velocidad | REF-3 (B-2022) → B-1028 |
 | Ventana | B-1976 |
 | Boceto | B-1530 (`c24a2582`, para la tanda 23) → B-2026 (va a la vuelta con mouse real) |
