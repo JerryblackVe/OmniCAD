@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-23 · TANDA-20, cierre.** Suite 1389 archivos, 19671 tests: 19369 pasan, 301 saltados, 1 rojo pasa sin el TMPDIR propio (`test_ren04`). Windows: 1556 OK. Altas además B-2013 a B-2018 (Auditor) y B-2022.
 - **2026-12-23 · TANDA-20.** VEL-24/25/27/28, SOLIDO-27/28, VENT-22/23/25/26, B-1530B y B-1998. Cerradas B-759, 915, 1386, 1390, 1582, 1583, 1955, 1961, 1998; B-1685 y 1810 en B-1697. VEL-26 afuera. Altas B-2000 a B-2012.
 - **2026-12-23 · TANDA-20, controles.** 76 recetas viejas de Solevación: salida igual a la de la tanda 19. Test de VENT-24 sin dormir entre tarjetas: ~la mitad del tiempo (Linux).
 - **2026-12-23 · VEL-25/28 (B-1045, Parcial).** Windows, paleta con caché: cuerpo listo 10,4 → 6,9 s y `datos_cuerpo` 41 → 1. VEL-28: Extruir › Unir con tapa de 873 caras 8,5 → 1,8 s (Oracle). `test_vel25_*`, `test_vel28_*`.

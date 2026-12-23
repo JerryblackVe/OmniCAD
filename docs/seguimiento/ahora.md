@@ -23,7 +23,7 @@ Para la tanda 21: `item/SOLIDO-29`, `item/SOLIDO-30`, VENT-27 (4b8b99a3), ORG-11
 |---|---|
 | Sólido | SOLIDO-29 (B-1991, B-1992, B-1993) → SOLIDO-30 (B-1957, B-1963) → SOLIDO-31 (B-2013, B-2016, B-2015) → SOLIDO-32 (B-2006, B-2007, B-2008, B-2017, B-2018); B-2014 después de medir en Fusion |
 | Velocidad | REF-1 (B-2022) |
-| Ventana | B-1697 → B-621 |
+| Ventana | B-1697 |
 | Boceto | B-1996, B-1997 → B-2000 → B-2001 → B-2004 → B-2005 |
 | Boceto Cálculo | resto de B-1530 |
 | Boceto Pantalla | bajos de Pantalla |
@@ -34,7 +34,7 @@ Para la tanda 21: `item/SOLIDO-29`, `item/SOLIDO-30`, VENT-27 (4b8b99a3), ORG-11
 |---|---|
 | Windows con mouse real (OK de Gerardo) | «Falta ver en Windows» de Boceto; Mover y copiar; B-48; B-1416; B-1072; B-738; P-232 (medir); B-363; B-1374 y B-928 (medir) |
 | Medir en Fusion | B-1451, B-1964, B-1956, codo de B-1967, B-1620, B-1623, B-1625, B-2014; Tangente/Suave contra un cilindro (casos en el commit de SOLIDO-28) |
-| La PC | B-647, B-678 |
+| La PC | B-647, B-678, B-621 |
 | Hardware de Gerardo | P-268 (VM limpia) |
 | Diseño nuevo | SDK-1224: B-1224 y B-1223 (`item/SDK-1223` no pasó la revisión de seguridad) |
 
