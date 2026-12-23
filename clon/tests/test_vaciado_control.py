@@ -1,4 +1,6 @@
 """El Vaciado nunca contesta ok con una pieza mala (B-2036, B-2037)."""
+import math
+
 import pytest
 from OCP.TopAbs import TopAbs_SHELL
 from omnicad import api
@@ -16,7 +18,7 @@ def _boceto(s, z, entidad, i):
     if z:
         plano = f"P{i}"
         _ok(s, "create_construction_plane", plane="XY", offset=z, name=plano)
-    _ok(s, "sketch_from_spec", plane=plano, name=f"S{i}", entities=[entidad])
+    _ok(s, "sketch_from_spec", plane=plano, name=f"S{i}", entities=entidad if isinstance(entidad, list) else [entidad])
     return f"S{i}"
 
 
@@ -58,3 +60,23 @@ def test_b2036_cerrado_sobre_elipses_que_giran_no_miente(escala_final):
     _ok(s, "loft", sketches=bocetos, ruled=escala_final == 1.0)
     cuerpo = next(iter(s.doc.estado_final.cuerpos.values()))
     _o_hueco_o_intacto(s, cuerpo.nombre, geo.volumen_exacto(cuerpo.forma))
+
+
+@pytest.mark.parametrize("espesor", [1.0, 0.8])
+def test_b2037_el_resultado_del_proceso_aparte_vuelve_valido(espesor):
+    """L que gira 180° con dos tapas: válido adentro e inválido al volver por el BREP de texto."""
+    s = api.Sesion()
+    puntos = [(-8, -8), (8, -8), (8, -3), (-3, -3), (-3, 8), (-8, 8)]
+    bocetos = []
+    for i in range(7):
+        c, n = math.cos(math.radians(30 * i)), math.sin(math.radians(30 * i))
+        q = [[round(x * c - y * n, 9), round(x * n + y * c, 9)] for x, y in puntos]
+        lineas = [{"type": "line", "start": q[k], "end": q[(k + 1) % 6]} for k in range(6)]
+        bocetos.append(_boceto(s, 10 * i, lineas, i + 1))
+    _ok(s, "loft", sketches=bocetos)
+    nombre = next(iter(s.doc.estado_final.cuerpos.values())).nombre
+    antes = geo.volumen_exacto(s.cuerpo(nombre).forma)
+    r = api.llamar(s, "shell", {"body": nombre, "faces": ">Z or <Z", "thickness": espesor})
+    forma = s.cuerpo(nombre).forma
+    assert _ok(s, "check_geometry", self_intersection=False)["all_valid"]
+    assert r["ok"] and 0 < geo.volumen_exacto(forma) < antes, r

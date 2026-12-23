@@ -1711,7 +1711,7 @@ def _desfase_acotado(forma, distancia, union):
             raise geo.ErrorGeometria(_falla_kernel(forma, distancia, hueco=True)) from e
         if error is not None:
             raise geo.ErrorGeometria(error)           # el mismo error que daría el desfase en el proceso
-        return intercambio.leer_brep(salida)
+        return intercambio.leer_brep_binario(salida)
 
 
 def _desfase_aparte(forma, distancia, redondeada, salida):
@@ -1720,7 +1720,7 @@ def _desfase_aparte(forma, distancia, redondeada, salida):
     from . import intercambio
     try:
         union = GeomAbs_Arc if redondeada else GeomAbs_Intersection        # el enum no viaja por JSON
-        intercambio.escribir_brep(_desfase_una_vez(forma, distancia, union), salida)
+        intercambio.escribir_brep_binario(_desfase_una_vez(forma, distancia, union), salida)
     except geo.ErrorGeometria as e:
         return str(e)
     return None
@@ -1746,7 +1746,7 @@ def _vaciado_acotado(forma, caras, ti, te, union, avisos):
             avisos.extend(hecho["avisos"])
         if hecho["error"] is not None:
             raise geo.ErrorGeometria(hecho["error"])
-        return intercambio.leer_brep(salida)
+        return intercambio.leer_brep_binario(salida)
 
 
 def _vaciado_aparte(forma, indices, ti, te, redondeada, salida):
@@ -1757,7 +1757,7 @@ def _vaciado_aparte(forma, indices, ti, te, redondeada, salida):
     aislado.EN_VACIADO = True
     try:
         union = GeomAbs_Arc if redondeada else GeomAbs_Intersection        # el enum no viaja por JSON
-        intercambio.escribir_brep(_vaciar(forma, [todas[i] for i in indices], ti, te, union, avisos), salida)
+        intercambio.escribir_brep_binario(_vaciar(forma, [todas[i] for i in indices], ti, te, union, avisos), salida)
     except geo.ErrorGeometria as e:
         return {"error": str(e), "avisos": avisos}
     finally:
