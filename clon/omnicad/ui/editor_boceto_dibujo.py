@@ -567,15 +567,20 @@ class LienzoDibujoMixin:
         texto = f"No se dibuja la cota {cota.nombre or cota.id}: no se puede medir."
         QTimer.singleShot(0, self, lambda: self.mensaje.emit(texto))
 
-    def _matrices_objetos(self):
-        """B-1929: {curva o punto de un objeto vectorial: su matriz}. Sus cotas viven sin ella (B-1680)."""
-        if not self.b.objetos:
+    _aviso_escala = False    # B-1929: ya se dijo que hay cotas de un objeto escalado sin dibujar
+
+    def _matrices_objetos(self, cotas):
+        """B-1929: {curva o punto que citan `cotas` y es de un objeto vectorial: su matriz}. Las cotas viven sin ella
+        (B-1680)."""
+        if not self.b.objetos or not cotas:
             return {}
         from ..restricciones import objetos
-        salida = {}
-        for cid, (_raiz, _objeto, m) in objetos.indice(self.b).items():
-            salida[cid] = m
-            salida.update(dict.fromkeys(self.b.curvas[cid].puntos(), m))
+        indice = objetos.indice(self.b)
+        citadas = {e for c in cotas for e in c.entidades}
+        salida = {e: indice[e][2] for e in citadas if e in indice}
+        if puntos := {e for e in citadas if e in self.b.puntos}:      # los puntos se buscan en las curvas de los objetos
+            for cid, (_raiz, _objeto, m) in indice.items():
+                salida.update(dict.fromkeys(puntos.intersection(self.b.curvas[cid].puntos()), m))
         return salida
 
     @staticmethod
@@ -619,7 +624,8 @@ class LienzoDibujoMixin:
         fm = p.fontMetrics()
         pts = [self.b.coords(k) for k in self.b.puntos]
         centroide = (sum(x for x, _ in pts) / len(pts), sum(y for _, y in pts) / len(pts)) if pts else (0.0, 0.0)
-        matrices = self._matrices_objetos() if cotas else {}
+        matrices = self._matrices_objetos(cotas)
+        escaladas = False
         pintor, plan, imagen = p, [(p, c) for c in cotas], None
         if self._arrastre is not None:
             try:
@@ -643,6 +649,7 @@ class LienzoDibujoMixin:
                 def a_px(x, y, m=m):                  # B-1929: la cota va donde se ve su objeto
                     return self.a_px(m[0, 0] * x + m[0, 1] * y + m[0, 2], m[1, 0] * x + m[1, 1] * y + m[1, 2])
             else:                                     # escalado: la medida ya no es la que se ve (como sus íconos)
+                escaladas = True
                 continue
             actual.clear()
             girar = None                             # ángulo del texto (grados) en las cotas lineales
@@ -774,6 +781,9 @@ class LienzoDibujoMixin:
             if c.id >= 0:
                 trazos[c.id] = list(actual)
             textos[c.id] = (c, texto, caja, w, h, girar, afuera, color_texto, resaltada)
+        if escaladas and not self._aviso_escala:      # una vez, hasta que vuelvan a verse todas
+            QTimer.singleShot(0, self, lambda: self.mensaje.emit("Cotas ocultas por la escala: «Restablecer»."))
+        self._aviso_escala = escaladas
         self._dibujar_textos_cotas(pintor, cotas, textos, ocupadas, zonas, fondos, base, fondo_normal)
         pintor.setBrush(Qt.NoBrush)
         return zonas

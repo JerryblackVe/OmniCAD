@@ -59,11 +59,20 @@ def test_b1929_las_cotas_siguen_al_objeto(ventana, cambio):
         assert ahora == pytest.approx(esperado, abs=1e-3), lz.b.cotas[c].tipo
 
 
-def test_b1929_con_el_objeto_escalado_no_se_dibuja_una_medida_falsa(ventana):
+def test_b1929_con_el_objeto_escalado_avisa_y_al_volver_a_escala_1_reaparecen(ventana):
     lz, cotas, oid = _cotas_en_objeto(ventana)
+    avisos = []
+    lz.mensaje.connect(avisos.append)
     _mover_objeto(lz, oid, objetos.afin(sx=2, sy=2))
     lz.grab()
+    lz.grab()
+    base._procesar()
     assert not set(cotas) & set(lz._trazos_cotas) and not set(cotas) & set(lz._zonas_cotas)
+    assert [a for a in avisos if "escala" in a] == ["Cotas ocultas por la escala: «Restablecer»."]      # una sola vez
+    objetos.restablecer(lz.b, [oid])
+    lz.grab()
+    assert set(cotas) <= set(lz._trazos_cotas)
+    lz.mensaje.disconnect(avisos.append)
 
 
 def test_b1929_arrastrar_la_cota_de_un_objeto_girado_la_lleva_al_cursor(ventana):

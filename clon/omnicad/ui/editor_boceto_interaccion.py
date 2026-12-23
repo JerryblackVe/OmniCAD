@@ -747,7 +747,7 @@ class LienzoInteraccionMixin:
                 self._movio = True
             elif cid in self.b.cotas:
                 cota, mm = self.b.cotas[cid], self.a_mm(pos)
-                if (m := self._matriz_cota(cota, self._matrices_objetos())) is not None:      # B-1929
+                if (m := self._matriz_cota(cota, self._matrices_objetos([cota]))) is not None:      # B-1929
                     mm = tuple((np.linalg.inv(m) @ (*mm, 1.0))[:2])
                 self.b.mover_cota(cota, mm, con_texto=modo != "linea")
                 self._movio = True
