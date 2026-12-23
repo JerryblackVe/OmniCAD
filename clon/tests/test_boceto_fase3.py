@@ -833,17 +833,17 @@ def test_boc3_ui_menu_de_cota_y_herramienta_con_curvas():
     assert (cota.tipo, cota.datos["modo"], lz.b.medir(cota)) == ("distancia", "centro", pytest.approx(10))
     menu = lz._menu_cota(cota.id)
     assert [a.text() for a in menu.actions() if a.text()] == ["Editar valor…", "Renombrar parámetro…",
-                                                             "Cota de referencia", "Centro", "Tangente", "Borrar"]
+                                                             "La medida solo informa", "Centro", "Tangente", "Borrar"]
     next(a for a in menu.actions() if a.text() == "Tangente").trigger()
     cota = lz.b.cotas[cota.id]
     assert cota.datos["modo"] == "tangente" and lz.b.medir(cota) == pytest.approx(10)
     assert math.dist(lz.b.coords(p), (60, 0)) == pytest.approx(13)
-    next(a for a in lz._menu_cota(cota.id).actions() if a.text() == "Cota de referencia").trigger()
+    next(a for a in lz._menu_cota(cota.id).actions() if a.text() == "La medida solo informa").trigger()
     assert lz.b.cotas[cota.id].referencia
     radio = lz.b.agregar_cota("radio", [c], "3", referencia=True)
     menu = lz._menu_cota(radio)
     assert [a.text() for a in menu.actions() if a.text()] == ["Editar valor…", "Renombrar parámetro…",
-                                                             "Cota de referencia", "Radio", "Diámetro", "Borrar"]
+                                                             "La medida solo informa", "Radio", "Diámetro", "Borrar"]
     next(a for a in menu.actions() if a.text() == "Diámetro").trigger()
     assert lz.b.cotas[radio].tipo == "diametro" and float(lz.b.cotas[radio].expresion) == pytest.approx(6)
     next(a for a in lz._menu_cota(radio).actions() if a.text() == "Borrar").trigger()
@@ -1005,13 +1005,13 @@ def test_boc7_navegador_candado_y_marca_roja_segun_el_solver():
     ok0, ok2 = ResultadoSolver("ok", 0, 0.0), ResultadoSolver("ok", 2, 0.0)
     mal = ResultadoSolver("inconsistente", 0, 1.0)
     assert estado_boceto(ok0)[0] == "boceto_bloqueado" and estado_boceto(mal)[0] == "boceto_conflicto"
-    assert estado_boceto(ok2) == ("boceto", "Boceto sub-restringido: faltan 2 grado(s) de libertad.")
+    assert estado_boceto(ok2) == ("boceto", "Boceto sin terminar de fijar: se puede mover de 2 maneras.")
     assert estado_boceto(None) == ("boceto", "")
     nav = Navegador()
     vis = {k: True for k in ("todo", "origen", "planos", "cuerpos", "bocetos", "calcomanias")}
     nav.actualizar("Doc", [], [("op1", "Boceto1", *estado_boceto(ok0))], set(), vis)
     it = nav.item("op1")
-    assert it.data(0, ROL_ICONO) == "boceto_bloqueado" and it.toolTip(0) == "Boceto totalmente restringido."
+    assert it.data(0, ROL_ICONO) == "boceto_bloqueado" and it.toolTip(0) == "Boceto todo fijo."
     nav.marcar_boceto("op1", mal)                              # al editar: se actualiza en el lugar
     assert it.data(0, ROL_ICONO) == "boceto_conflicto" and "conflicto" in it.toolTip(0)
 
@@ -1083,12 +1083,12 @@ def test_boc34_menu_antes_de_ubicar_radio_diametro_y_referencia(monkeypatch):
     assert lz.entrada.campos[0].text() == "6"
     _derecho_mantenido(lz, QPointF(50, 50).toPoint())                # clic derecho mantenido, sin cota creada
     assert not lz.b.cotas and lz.picks == [c]
-    assert list(_tildados(menus[-1])) == ["Cota conductora (driving)", "Cota de referencia (driven)", "Radio",
+    assert list(_tildados(menus[-1])) == ["La medida manda", "La medida solo informa", "Radio",
                                           "Diámetro"]
     next(a for a in menus[-1].actions() if a.text() == "Radio").trigger()
     assert lz.entrada.campos[0].text() == "3"                       # la caja se rehace con el radio
-    next(a for a in menus[-1].actions() if a.text() == "Cota de referencia (driven)").trigger()
-    assert _tildados(lz._menu_cota_previa())["Cota de referencia (driven)"]
+    next(a for a in menus[-1].actions() if a.text() == "La medida solo informa").trigger()
+    assert _tildados(lz._menu_cota_previa())["La medida solo informa"]
     lz.entrada.aceptado.emit(["99"])                                 # una referencia ignora lo escrito
     cota = next(iter(lz.b.cotas.values()))
     assert (cota.tipo, cota.referencia) == ("radio", True) and float(cota.expresion) == pytest.approx(3)

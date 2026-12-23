@@ -310,7 +310,7 @@ def test_ranuras_con_largo_y_ancho_escritos(app_qt):
     tapas = [c for c in lz.b.curvas.values() if c.tipo == "arco"]
     assert [lz.b.radio(t.id) for t in tapas] == pytest.approx([4, 4])
 
-    lz = _lienzo(app_qt)                                        # ranura total: la cota va entre centros
+    lz = _lienzo(app_qt)                                        # ranura total: la cota es el largo total (H71)
     lz.set_herramienta("ranura_total")
     _clic(lz, 0, 0)
     _mover(lz, 20, 0)
@@ -319,9 +319,8 @@ def test_ranuras_con_largo_y_ancho_escritos(app_qt):
     _mover(lz, 10, 3)
     _escribir(lz, "10")
     _tecla_campo(lz, Qt.Key_Return)
-    nombre = next(c.nombre for c in lz.b.cotas.values() if c.tipo == "diametro")           # H71: el total cita al ancho
-    assert _cotas(lz) == [("diametro", "10"), ("distancia", f"(40) - {nombre}")] and lz.resultado.ok
-    assert sorted(lz.b.medir(c) for c in lz.b.cotas.values()) == pytest.approx([10, 30])     # entre centros; total 40
+    assert _cotas(lz) == [("diametro", "10"), ("distancia", "40")] and lz.resultado.ok
+    assert sorted(lz.b.medir(c) for c in lz.b.cotas.values()) == pytest.approx([10, 40])
 
 
 def test_valor_invalido_no_se_bloquea(app_qt):
@@ -368,7 +367,7 @@ def test_arrastrar_respeta_lo_restringido(app_qt):
     _arrastrar(lz, (10, 0), (10, 6))                            # totalmente restringido: no se mueve
     _arrastrar(lz, (20, 10), (26, 16))                          # tampoco un vértice
     assert {p.id: (p.x, p.y) for p in lz.b.puntos.values()} == antes
-    assert any("restringid" in t for t in avisos)
+    assert any("está fij" in t for t in avisos)
 
 
 def test_arrastrar_circulo_y_arco(app_qt):

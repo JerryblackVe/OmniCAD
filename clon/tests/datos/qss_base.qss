@@ -59,6 +59,7 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 #pestana:hover { background: #3a4350; border-color: #46515d; border-bottom: 2px solid #353e48; }
 #pestana:checked { background: #173c34; border: 1px solid #10b981; border-bottom: 2px solid #10b981; }
 #titulo_grupo { font-size: 8pt; padding: 0 6px; border-radius: 0; }
+#titulo_grupo[apretado="true"] { padding: 0 1px; }
 #boton_cinta { font-size: 8pt; padding: 3px 4px 1px 4px; border-radius: 4px; }
 #listo_reorg { font-size: 8pt; padding: 0 10px; border-radius: 4px; border: 1px solid #10b981;
                background: #10b981; color: #0f231e; }      /* P-421: termina de reorganizar */

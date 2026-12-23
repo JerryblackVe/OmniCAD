@@ -3148,7 +3148,7 @@ class VentanaPrincipal(QMainWindow):
                          icono(clase.ICONO), panel.boton_ok.isEnabled())
         elif self.modo_boceto.activo and self.modo_boceto.lienzo.herramienta != "seleccionar":
             lienzo = self.modo_boceto.lienzo
-            items[2] = I("Aceptar", lambda: self.modo_boceto.herramienta("seleccionar"), icono("terminar"))
+            items[2] = I("Aceptar", lienzo.aceptar_herramienta, icono("terminar"))
             items[6] = I("Cancelar", lienzo.cancelar, icono("cancelar"))
         return items
 

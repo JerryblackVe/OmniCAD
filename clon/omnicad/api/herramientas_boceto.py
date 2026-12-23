@@ -579,9 +579,22 @@ RANURAS = {"center_to_center": ("centro", 2), "overall": ("total", 2), "center_p
            "arc_three_points": ("arco_3p", 3), "arc_center": ("arco_centro", 3)}
 
 
+def puntas_ranura(b, tapas):
+    """H71: un punto en la punta de cada tapa de una ranura recta, atado como punto medio de su arco (no agrega grados
+    de libertad ni puede saltar al otro lado). La cota de la ranura total es la distancia entre los dos."""
+    centros = [b.coords(b.curvas[k].centro) for k in tapas]
+    puntas = []
+    for k, c, otro in zip(tapas, centros, centros[::-1], strict=True):
+        f = b.radio(k) / math.dist(c, otro)
+        puntas.append(b.agregar_punto(c[0] + (c[0] - otro[0]) * f, c[1] + (c[1] - otro[1]) * f))
+        b.agregar_restriccion("punto_medio", [puntas[-1], k], {"punta": True})     # se va con su tapa
+    return puntas
+
+
 def _ranura(b, tipo, puntos, ancho, construccion=False):
     """Ranura de la interfaz (líneas y arcos tangentes + eje de construcción). Alias: side1, end2, side2, end1 (los
-    dos lados y los dos extremos curvos), axis (eje), center1 y center2 (centros de los extremos)."""
+    dos lados y los dos extremos curvos), axis (eje), center1 y center2 (centros de los extremos); la total suma tip1
+    y tip2 (las puntas), con la cota del largo total entre ellas."""
     if tipo not in RANURAS:
         raise ErrorBoceto(f"Ranura desconocida: {tipo}; tipos: {', '.join(RANURAS)}.")
     interno, n = RANURAS[tipo]
@@ -595,6 +608,12 @@ def _ranura(b, tipo, puntos, ancho, construccion=False):
     ids = b.agregar_ranura(interno, pts, float(ancho), construccion)
     alias = dict(zip(("side1", "end2", "side2", "end1", "axis"), ids, strict=True))
     alias.update(center1=b.curvas[ids[3]].centro, center2=b.curvas[ids[1]].centro)
+    if interno == "total":                  # como la ventana al escribir el largo: la cota es el largo total (H71)
+        tip1, tip2 = puntas_ranura(b, [ids[3], ids[1]])
+        largo = math.dist(*pts)
+        validar_valor_cota("distancia", largo)
+        b.agregar_cota("distancia", [tip1, tip2], f"{largo:.10g}")
+        alias.update(tip1=tip1, tip2=tip2)
     return alias
 
 
@@ -2256,7 +2275,7 @@ def _citar(token, alias, b, que):
              "(value puede ser una expresión con parámetros). Citas: 'id' (la curva), 'id.start', 'id.end', "
              "'id.center', en un rectángulo 'id.bottom/right/top/left' (líneas) y 'id.c1..c4' (esquinas), en un "
              "polígono 'id.side1..', 'id.v1..' y 'id.circle', en una elipse 'id.major' y 'id.major_axis/minor_axis', "
-             "en una ranura 'id.side1/side2/end1/end2/axis/center1/center2'; un entero cita un id de "
+             "en una ranura 'id.side1/side2/end1/end2/axis/center1/center2' (la total, además 'id.tip1/tip2'); un entero cita un id de "
              "entidad ya existente (origen 0, eje X -1, eje Y -2). Una clave que no corresponde se rechaza. "
              "Sin id, la entidad se cita 'e0', 'e1'… según su posición en la lista. plane es un "
              "plano o una cara plana (selector '>Z' o id de find_faces), con los mismos ejes que create_sketch sobre "
@@ -2421,7 +2440,8 @@ def draw_ellipse(sesion, major_radius: float, minor_radius: float, center_x: flo
 @herramienta("draw_slot", "boceto",
              "Dibuja una ranura (Fusion: Ranura): dos lados y dos extremos redondos tangentes, más el eje de "
              "construcción. kind y points (cada uno [x, y] en mm): center_to_center = [centro de un extremo, centro "
-             "del otro]; overall = [punta de un extremo, punta del otro] (largo total); center_point = [centro de la "
+             "del otro]; overall = [punta de un extremo, punta del otro] (largo total: queda como cota entre un "
+             "punto en cada punta y se conserva al cambiar el ancho); center_point = [centro de la "
              "ranura, centro de un extremo]; arc_three_points = [centro de un extremo, centro del otro, un punto del "
              "arco del eje]; arc_center = [centro del arco, centro de un extremo, punto en la dirección del otro "
              "extremo] (antihorario). width es el ancho total. Forma un perfil cerrado.", modifica=True)

@@ -140,8 +140,8 @@ class _Desfase:
             if topologia:
                 tope = self.desfase_con_topologia(cid, valor, punto_lado, inv, cadena, elipse, entre)
                 if tope < valor:
-                    avisos.append(f"Match Topology: la distancia se limitó de {valor:g} a {tope:.4g} mm para "
-                                  "conservar todos los segmentos.")
+                    avisos.append(f"Sin perder tramos: la distancia se limitó de {valor:g} a {tope:.4g} mm para "
+                                  "conservar todos los tramos.")
                     valor, texto = round(tope, 6), None
             ligada = primera if direccion == "simetrico" and texto is not None and not avisos else None   # Match Topology
             nuevos += self.desfase(cid, valor, punto_lado, texto, invertir=inv, cadena=cadena, igual_a=ligada,   # la limitó: no

@@ -87,101 +87,227 @@ def test_h66_la_espiral_pinta_la_caja_equivocada_de_verdad(ventana, caja, texto)
     assert lz.entrada is not None and _rojas(lz) == [caja] and not lz.b.curvas
 
 
-# ------------------------------------------------------------ H71: la ranura total conserva el largo total
+def test_h68_sin_abrir_ninguna_caja_nada_cambia(ventana):
+    """Enter sin caja abierta ni valor escrito sigue soltando la figura (como antes); el clic crea con el ratón."""
+    from PySide6.QtCore import Qt
+    lz = _boceto(ventana, "circulo")
+    _clic(lz, 0, 0)
+    _tecla(lz, Qt.Key_Return)
+    assert not lz.b.curvas and not lz.clics
+    _clic(lz, 0, 0)
+    _clic(lz, 12, 0)
+    (c,) = _curvas(lz, "circulo")
+    assert lz.b.radio(c.id) == pytest.approx(12, abs=0.3)
+
+
+# ------------------------------------------------------------ H71: la cota de la ranura total es el largo total
+def _puntas(lz):
+    return [r.entidades[0] for r in lz.b.restricciones.values() if r.datos.get("punta")]
+
+
 def _largo_total(lz):
-    eje = next(c for c in _curvas(lz, "linea") if c.construccion)
-    (tapa,) = _cotas(lz, "diametro")
-    return math.dist(lz.b.coords(eje.p1), lz.b.coords(eje.p2)) + lz.b.medir(tapa), tapa
+    return math.dist(*[lz.b.coords(p) for p in _puntas(lz)])
 
 
-@pytest.mark.parametrize("ancho", ["8", ""])
-def test_h71_al_cambiar_el_ancho_el_largo_total_queda(ventana, ancho):
-    lz = _boceto(ventana, "ranura_total")
+def _ranura_total_escrita(v, largo="40", ancho="10"):
+    """Clic, largo escrito y Enter; después el ancho escrito (o un clic, con `ancho` vacío)."""
+    lz = _boceto(v, "ranura_total")
     _clic(lz, -20, 0)
     lz.cursor = (20, 0)
-    _teclear(lz, "1 in")
+    _teclear(lz, largo)
     _enter(lz)
     if ancho:
-        lz.cursor = (0, 4)
+        lz.cursor = (0, 6)
         _teclear(lz, ancho)
         _enter(lz)
     else:
         _clic(lz, 0, 4)
-    total, tapa = _largo_total(lz)
-    assert total == pytest.approx(25.4, abs=1e-6)
-    lz.editar_cota(tapa.id, rep._px(lz, 0, 4).toPointF())
-    rep._escribir(lz, "5")
-    _enter(lz)
-    total, tapa = _largo_total(lz)
-    assert lz.b.medir(tapa) == pytest.approx(5.0, abs=1e-6) and total == pytest.approx(25.4, abs=1e-6)
-
-
-def _ranura_total_escrita(v):
-    lz = _boceto(v, "ranura_total")
-    _clic(lz, -20, 0)
-    lz.cursor = (20, 0)
-    _teclear(lz, "40")
-    _enter(lz)
-    lz.cursor = (0, 6)
-    _teclear(lz, "10")
-    _enter(lz)
     lz.set_herramienta("seleccionar")
     lz.encuadrar()
     lz.grab()
-    (ancho,), (largo,) = _cotas(lz, "diametro"), _cotas(lz, "distancia")
-    return lz, ancho, largo
+    return lz
 
 
-def test_h71_el_doble_clic_muestra_la_cuenta(ventana):
+def _doble_clic(lz, cota):
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
-    lz, ancho, largo = _ranura_total_escrita(ventana)
-    QTest.mouseDClick(lz, Qt.LeftButton, Qt.NoModifier, lz._zonas_cotas[largo.id].center().toPoint())
-    assert lz.entrada.campos[0].text() == f"(40) - {ancho.nombre}"
+    QTest.mouseDClick(lz, Qt.LeftButton, Qt.NoModifier, lz._zonas_cotas[cota.id].center().toPoint())
+
+
+def test_h71_la_cota_dice_el_largo_total_y_el_doble_clic_lo_muestra(ventana):
+    lz = _ranura_total_escrita(ventana)
+    (largo,) = _cotas(lz, "distancia")
+    assert largo.expresion == "40" and lz.b.medir(largo) == pytest.approx(40, abs=1e-6)
+    _doble_clic(lz, largo)
+    assert lz.entrada.campos[0].text() == "40"
+    rep._escribir(lz, "50")
     _enter(lz)
-    assert lz.b.medir(lz.b.cotas[largo.id]) == pytest.approx(30, abs=1e-6) and lz.resultado.ok
+    assert _largo_total(lz) == pytest.approx(50, abs=1e-6) and lz.resultado.ok
+
+
+@pytest.mark.parametrize("ancho", ["0.001", "0.5", "25", "39.999"])
+def test_h71_al_cambiar_el_ancho_el_largo_total_queda(ventana, ancho):
+    lz = _ranura_total_escrita(ventana)
+    (cota,), (largo,) = _cotas(lz, "diametro"), _cotas(lz, "distancia")
+    lz.editar_cota(cota.id, rep._px(lz, 0, 8).toPointF())
+    rep._escribir(lz, ancho)
+    _enter(lz)
+    assert lz.b.medir(lz.b.cotas[cota.id]) == pytest.approx(float(ancho), abs=1e-6)
+    assert _largo_total(lz) == pytest.approx(40, abs=1e-6) and lz.b.cotas[largo.id].expresion == "40" and lz.resultado.ok
+    a, c = sorted(lz.b.coords(p)[0] for p in _puntas(lz))       # cada punta por fuera de su centro: no saltó de lado
+    centros = sorted(lz.b.coords(v.centro)[0] for v in _curvas(lz, "arco"))
+    assert a < centros[0] and c > centros[-1]
+
+
+def test_h71_con_el_ancho_a_clic_solo_queda_la_cota_del_largo(ventana):
+    lz = _ranura_total_escrita(ventana, ancho="")
+    (largo,) = lz.b.cotas.values()
+    assert largo.expresion == "40"
+    rep._arrastrar(lz, _curvas(lz, "arco")[0].inicio, (-16, 9))
+    assert _largo_total(lz) == pytest.approx(40, abs=1e-6) and lz.resultado.ok
 
 
 @pytest.mark.parametrize("como", ["menu de la cota", "suprimir la tapa"])
-def test_h71_borrar_el_ancho_no_deja_rota_la_del_largo(ventana, como):
+def test_h71_borrar_el_ancho_o_una_tapa_no_deja_nada_colgado(ventana, como):
     from PySide6.QtCore import Qt
-    lz, ancho, largo = _ranura_total_escrita(ventana)
+    lz = _ranura_total_escrita(ventana)
+    (ancho,), (largo,) = _cotas(lz, "diametro"), _cotas(lz, "distancia")
     if como == "menu de la cota":
         next(a for a in lz._menu_cota(ancho.id).actions() if a.text() == "Borrar").trigger()
+        assert largo.id in lz.b.cotas and len(_puntas(lz)) == 2
     else:
-        lz.seleccion = list(ancho.entidades)
+        lz.seleccion = list(ancho.entidades)                    # la tapa: se va con su punta y la cota del largo
         _tecla(lz, Qt.Key_Delete)
-    assert ancho.id not in lz.b.cotas
-    if largo.id in lz.b.cotas:
-        assert float(lz.b.cotas[largo.id].expresion) == pytest.approx(30, abs=1e-6)
-    lz.valores_cotas()                                       # ninguna expresión cita una cota que ya no está
-    assert lz.resultado.ok
+        assert largo.id not in lz.b.cotas and len(_puntas(lz)) == 1
+    assert ancho.id not in lz.b.cotas and lz.resultado.ok
 
 
-def test_h71_terminar_y_volver_a_abrir_conserva_la_cuenta(ventana):
-    _lz, ancho, largo = _ranura_total_escrita(ventana)
+def test_h71_borrar_las_curvas_no_deja_las_puntas(ventana):
+    from PySide6.QtCore import Qt
+    lz = _ranura_total_escrita(ventana)
+    lz.seleccion = list(lz.b.curvas)
+    _tecla(lz, Qt.Key_Delete)
+    assert not lz.b.curvas and not lz.b.cotas and not lz.b.puntos
+
+
+def test_h71_recortar_la_tapa_contra_una_linea_no_deja_la_punta(ventana):
+    lz = _ranura_total_escrita(ventana)
+    lz.b.agregar_linea((-30, 2), (-10, 2))                      # cruza la tapa izquierda
+    lz.set_herramienta("recortar")
+    lz.resolver()
+    _clic(lz, -18.54, -3.54)                                    # la tapa, por debajo de la línea
+    assert len(_puntas(lz)) == 1 and not _cotas(lz, "distancia") and lz.resultado.ok
+
+
+@pytest.mark.parametrize("ancho", ["40", "50"])
+def test_h71_un_ancho_que_no_entra_en_el_largo_no_da_vuelta_la_ranura(ventana, ancho):
+    lz = _ranura_total_escrita(ventana)
+    dichos = _mensajes(lz)
+    (cota,) = _cotas(lz, "diametro")
+    antes = [lz.b.coords(p) for p in _puntas(lz)]
+    lz.editar_cota(cota.id, rep._px(lz, 0, 8).toPointF())
+    rep._escribir(lz, ancho)
+    _enter(lz)
+    assert lz.b.cotas[cota.id].expresion == "10" and dichos
+    assert [lz.b.coords(p) for p in _puntas(lz)] == pytest.approx(antes)
+
+
+def test_h71_arrastrar_un_centro_no_pasa_la_punta(ventana):
+    lz = _ranura_total_escrita(ventana, ancho="")
+    centro = max(_curvas(lz, "arco"), key=lambda v: lz.b.coords(v.centro)[0]).centro
+    rep._arrastrar(lz, centro, (30, 0))                       # la punta derecha está en x = 20
+    a, c = sorted(lz.b.coords(p)[0] for p in _puntas(lz))
+    centros = sorted(lz.b.coords(v.centro)[0] for v in _curvas(lz, "arco"))
+    assert a < centros[0] and c > centros[-1] and _largo_total(lz) == pytest.approx(40, abs=1e-6) and lz.resultado.ok
+
+
+@pytest.mark.parametrize("copiar", [False, True])
+def test_h71_mover_las_curvas_lleva_las_puntas(ventana, copiar):
+    lz = _ranura_total_escrita(ventana)
+    lz.seleccion = list(lz.b.curvas)                            # sin elegir las puntas
+    antes = {p: lz.b.coords(p) for p in _puntas(lz)}
+    lz.set_herramienta("mover")
+    lz.transformar.textos.update(dy="30", copiar=copiar)
+    assert lz.transformar.aceptar()
+    ys = sorted(round(lz.b.coords(p)[1], 6) for p in _puntas(lz))
+    assert ys == ([0, 0, 30, 30] if copiar else [30, 30]) and lz.resultado.ok
+    assert copiar or all(math.dist(lz.b.coords(p), (q[0], q[1] + 30)) < 1e-6 for p, q in antes.items())
+
+
+def test_h71_la_copia_pegada_no_depende_del_ancho_de_la_original(ventana):
+    from PySide6.QtCore import Qt
+    lz = _ranura_total_escrita(ventana)
+    viejas = set(lz.b.cotas)
+    lz.seleccion = list(lz.b.curvas)
+    _tecla(lz, Qt.Key_C, Qt.ControlModifier)
+    _tecla(lz, Qt.Key_V, Qt.ControlModifier)
+    nuevas = [c for k, c in lz.b.cotas.items() if k not in viejas]
+    nombres = {c.nombre for k, c in lz.b.cotas.items() if k in viejas}
+    assert sorted(c.tipo for c in nuevas) == ["diametro", "distancia"]
+    assert not any(n and n in c.expresion for c in nuevas for n in nombres)
+    (largo,) = [c for c in nuevas if c.tipo == "distancia"]
+    assert largo.expresion == "40" and lz.b.medir(largo) == pytest.approx(40, abs=1e-6) and lz.resultado.ok
+
+
+def test_h71_terminar_y_volver_a_abrir_conserva_el_largo(ventana):
+    _ranura_total_escrita(ventana)
     assert ventana.modo_boceto.terminar()
     op = ventana.doc.operaciones[-1]
     ventana.editar_operacion(op.id)
     lz = ventana.modo_boceto.lienzo
-    (despues,) = _cotas(lz, "distancia")
-    assert despues.expresion == f"(40) - {ancho.nombre}" and lz.resultado.ok
-    assert lz.b.medir(despues) == pytest.approx(30, abs=1e-6)
+    (largo,) = _cotas(lz, "distancia")
+    assert largo.expresion == "40" and len(_puntas(lz)) == 2 and lz.resultado.ok
+    assert _largo_total(lz) == pytest.approx(40, abs=1e-6)
 
 
 def test_h71_en_pulgadas_el_largo_total_queda(ventana):
     ventana.doc.fijar_unidades(longitud="in")
     try:
-        lz = _boceto(ventana, "ranura_total")
-        _clic(lz, -20, 0)
-        lz.cursor = (20, 0)
-        _teclear(lz, "1")
-        _enter(lz)
-        _clic(lz, 0, 4)
-        total, _tapa = _largo_total(lz)
-        assert total == pytest.approx(25.4, abs=1e-6) and lz.resultado.ok
+        lz = _ranura_total_escrita(ventana, largo="1", ancho="")
+        assert _largo_total(lz) == pytest.approx(25.4, abs=1e-6) and lz.resultado.ok
     finally:
         ventana.doc.fijar_unidades(longitud="mm")
+
+
+def _api_ok(sesion, nombre, **args):
+    r = api.llamar(sesion, nombre, args)
+    assert r["ok"], r
+    return r["result"]
+
+
+@pytest.mark.parametrize("por_spec", [False, True])
+def test_h71_la_ranura_total_de_la_api_tambien_conserva_el_largo(por_spec):
+    s = api.Sesion()
+    if por_spec:
+        _api_ok(s, "sketch_from_spec", name="S", plane="XY",
+                entities=[{"id": "r", "type": "slot", "kind": "overall", "points": [[-20, 0], [20, 0]], "width": 10}])
+    else:
+        _api_ok(s, "create_sketch", name="S", plane="XY")
+        _api_ok(s, "draw_slot", sketch="S", points=[[-20, 0], [20, 0]], width=10, kind="overall")
+    g = _api_ok(s, "get_sketch", sketch="S")
+    (largo,) = g["dimensions"]
+    assert largo["type"] == "distance" and largo["value"] == pytest.approx(40, abs=1e-6)
+    tapa = next(c["entities"][1] for c in g["constraints"] if c["type"] == "midpoint")
+    _api_ok(s, "add_dimension", sketch="S", type="diameter", entities=[tapa], value=10)
+    g = _api_ok(s, "get_sketch", sketch="S")
+    cid = next(d["id"] for d in g["dimensions"] if d["type"] == "diameter")
+    for w in (25, 0.5):
+        _api_ok(s, "edit_dimension", sketch="S", dimension=cid, value=w)
+        g = _api_ok(s, "get_sketch", sketch="S")
+        puntos = {p["id"]: (p["x"], p["y"]) for p in g["points"]}
+        assert math.dist(*[puntos[k] for k in largo["entities"]]) == pytest.approx(40, abs=1e-4) and not g["conflicts"]
+
+
+@pytest.mark.parametrize("cota", [("diameter", 50), ("distance", 50)])
+def test_h71_la_api_no_da_vuelta_la_ranura_total(cota):
+    """Ancho 50 o centros a 50 con largo total 40: conflicto, no una ranura cruzada."""
+    tipo, valor = cota
+    s = api.Sesion()
+    r = api.llamar(s, "sketch_from_spec", {"name": "S", "plane": "XY",
+                   "entities": [{"id": "r", "type": "slot", "kind": "overall", "points": [[-20, 0], [20, 0]], "width": 10}],
+                   "dimensions": [{"type": tipo, "entities": ["r.end1"] if tipo == "diameter" else
+                                   ["r.center1", "r.center2"], "value": valor}]})
+    assert not r["ok"] or r["result"]["status"] == "over_constrained", r
 
 
 # ------------------------------------------------------------ H72: una elipse muy chica no «choca»

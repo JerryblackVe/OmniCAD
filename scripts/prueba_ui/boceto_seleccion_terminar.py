@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """BOCETO · grupo «sin ninguna prueba» (PRUEBA-CMDS, E7): Selección en ventana / forma libre, Seleccionar todo, Invertir,
-por nombre, por tamaño, Terminar con AutoConstrain (normal, vacío y con más de 250 entidades) y los comandos de otras
+por nombre, por tamaño, Terminar y restringir (normal, vacío y con más de 250 entidades) y los comandos de otras
 pestañas que se tocan con el boceto abierto (Mostrar tabla de configuración, Barrido de parámetros, Buscar similares, Revisar
 geometría). Contra Fusion: Selection Window / Free-form / Select All / Finish with AutoConstrain. Eventos simulados al Lienzo."""
 import sys
@@ -132,29 +132,29 @@ for clave, texto in (("seleccion_nombre", "por nombre"), ("seleccion_tamano", "p
           and v.modo_boceto.activo, "")
 salir()
 
-# ------------------------------------------------ Terminar con AutoConstrain
+# ------------------------------------------------ Terminar y restringir
 lz = entrar()
 n0 = len(lz.b.restricciones)
 activar("sk_terminar_auto")
 op = next(o for o in v.doc.operaciones if o.id == ID["T"])
-A.reg(AR, "Terminar con AutoConstrain: restringe y termina el boceto, con aviso", not v.modo_boceto.activo
+A.reg(AR, "Terminar y restringir: restringe y termina el boceto, con aviso", not v.modo_boceto.activo
       and len(op.boceto.restricciones) > n0 and any("restricc" in m.lower() for m in MS[-3:]), f"{len(op.boceto.restricciones)} restricciones; {MS[-1:]}")
 A.activar(v)
 A.esperar(150)
 QTest.keyClick(v, Qt.Key_Z, Qt.ControlModifier)
 A.esperar(500)
-A.reg(AR, "Ctrl+Z deshace AutoConstrain y el terminar en un paso razonable (el boceto vuelve a sus 0 restricciones o queda abierto)",
+A.reg(AR, "Ctrl+Z deshace el restringir y el terminar en un paso razonable (el boceto vuelve a sus 0 restricciones o queda abierto)",
       len(next(o for o in v.doc.operaciones if o.id == ID["T"]).boceto.restricciones) == n0 or v.modo_boceto.activo,
       len(next(o for o in v.doc.operaciones if o.id == ID["T"]).boceto.restricciones))
 salir()
 lz = entrar("Vacio")
 MS.clear()
 activar("sk_terminar_auto")
-A.reg(AR, "Terminar con AutoConstrain en un boceto vacío termina y lo dice", not v.modo_boceto.activo and any("vacío" in m for m in MS), MS[-1:])
+A.reg(AR, "Terminar y restringir en un boceto vacío termina y lo dice", not v.modo_boceto.activo and any("vacío" in m for m in MS), MS[-1:])
 lz = entrar("Grande")
 MS.clear()
 activar("sk_terminar_auto")
-A.reg(AR, "Terminar con AutoConstrain con más del tope de entidades termina sin restringir y dice el tope",
+A.reg(AR, "Terminar y restringir con más del tope de entidades termina sin restringir y dice el tope",
       not v.modo_boceto.activo and any("tope" in m for m in MS), MS[-1:])
 
 # ------------------------------------------------ comandos de otras pestañas con el boceto abierto

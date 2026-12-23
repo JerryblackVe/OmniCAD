@@ -34,6 +34,7 @@ from ..restricciones import TOPE_TERMINAR_AUTO, contar_entidades
 from . import temas
 from .campo_expresion import nombres_sugeridos
 from .campo_medida import CampoMedida
+from .editor_boceto_comun import maneras
 from .editor_boceto import (AYUDA_RESTRICCION, DETALLE_RESTRICCION, CAPA_PROYECCION, COMANDO_PROYECCION, HERRAMIENTAS, NOMBRES_RESTRICCION,
                             RESTRICCIONES_HERRAMIENTA, Lienzo, ajustes_inferencia)
 from . import boceto_plugins, navegador_boceto
@@ -128,8 +129,8 @@ TIPOS_POR_FAMILIA = {
 OPCIONES_HERRAMIENTA = {
     "spline_control": [("grado_spline", "Grado", [(5, "5"), (3, "3")])],
     "curva_fusion": [("continuidad", "Continuidad", [("G1", "Tangente"), ("G2", "Curvatura")])],
-    "proyectar": [("filtro_proyectar", "Filtro", [("entidades", "Entidades especificadas"), ("cuerpos", "Cuerpos")])],
-    "intersecar": [("filtro_proyectar", "Filtro", [("entidades", "Entidades especificadas"), ("cuerpos", "Cuerpos")])],
+    "proyectar": [("filtro_proyectar", "Filtro", [("entidades", "Lo que elijas"), ("cuerpos", "Cuerpos")])],
+    "intersecar": [("filtro_proyectar", "Filtro", [("entidades", "Lo que elijas"), ("cuerpos", "Cuerpos")])],
     "desfase": [("direccion_desfase", "Dirección", [("un", "Un lado"), ("dos", "Dos lados"), ("simetrico", "Simétrico")])],
     "perfil_giratorio": [("eje_giro", "Eje", [("X", "Eje X"), ("Y", "Eje Y"), ("Z", "Eje Z"),
                                               ("arista", "Arista recta o eje (primer clic)")])],
@@ -382,8 +383,8 @@ class PaletaBoceto(QFrame):
         c.addWidget(self.panel3d)
         self._estado_agregar()
         c.addStretch(1)
-        self.b_buscar_sub = QPushButton("Buscar subrestringidos")
-        self.b_buscar_sub.setToolTip("<b>Buscar subrestringidos</b><br>Lista lo que todavía se puede mover. "
+        self.b_buscar_sub = QPushButton("Ver qué falta fijar")
+        self.b_buscar_sub.setToolTip("<b>Ver qué falta fijar</b><br>Lista lo que todavía se puede mover. "
                                      "Un clic en la lista lo resalta y lo acerca; su ✕ lo "
                                      "borra. La lista y el estado se actualizan mientras seguís trabajando.")
         self.b_buscar_sub.clicked.connect(self.buscar_sub)
@@ -393,7 +394,7 @@ class PaletaBoceto(QFrame):
                                    "fijo y qué se puede mover.")
         self.b_calcular.clicked.connect(self.calcular)
         externo.addWidget(self.b_calcular)
-        self.lista_sub = QWidget()                     # las filas de Buscar subrestringidos
+        self.lista_sub = QWidget()                     # las filas de «Ver qué falta fijar»
         self.lista_sub.setVisible(False)
         self._filas_sub = QVBoxLayout(self.lista_sub)
         self._filas_sub.setContentsMargins(0, 0, 0, 0)
@@ -465,7 +466,7 @@ class PaletaBoceto(QFrame):
         return True
 
     def mostrar_subrestringidos(self, filas, sin_curvas=False):
-        """Llena la lista de Buscar subrestringidos con [(id, texto)]; sin filas, el boceto está totalmente
+        """Llena la lista de «Ver qué falta fijar» con [(id, texto)]; sin filas, el boceto está totalmente
         restringido. `filas` None: hay un conflicto y no se puede saber."""
         while self._filas_sub.count():
             w = self._filas_sub.takeAt(0).widget()
@@ -475,7 +476,7 @@ class PaletaBoceto(QFrame):
             vacio = QLabel("Todavía no dibujaste nada." if sin_curvas      # P-472: con 0 curvas no hay nada restringido
                            else "Hay dibujo en 3D." if self.solo_3d
                            else "Primero resolvé el conflicto." if filas is None
-                           else "Totalmente restringido: no queda geometría subrestringida.")
+                           else "Todo está fijo: no falta nada.")
             vacio.setWordWrap(True)
             temas.poner_rol(vacio, "ayuda")
             self._filas_sub.addWidget(vacio)
@@ -516,11 +517,10 @@ class PaletaBoceto(QFrame):
             self.estado.setText("Hay dibujo en 3D.")
             temas.poner_rol(self.estado, "tenue")
         elif resultado.gdl == 0:
-            self.estado.setText("Totalmente restringido.")
+            self.estado.setText("Todo está fijo.")
             temas.poner_rol(self.estado, "ok")
         else:
-            maneras = "1 manera" if resultado.gdl == 1 else f"{resultado.gdl} maneras"
-            self.estado.setText(f"Todavía se puede mover de {maneras}.")
+            self.estado.setText(f"Todavía se puede mover de {maneras(resultado.gdl)}.")
             temas.poner_rol(self.estado, "tenue")
         self.ajustar()
 
@@ -1486,12 +1486,12 @@ class ModoBoceto(QObject):
                 ("sk_autorestringir_referencia", "Restricciones automáticas desde referencia", None, "r_autorestringir",
                  self._autorestringir_desde_referencia,
                  "Elegí primero el punto de partida con un clic en el dibujo: las medidas se toman desde ahí."),
-                ("sk_terminar_auto", "Terminar con AutoConstrain", None, "terminar", self.terminar_con_autorestringir,
+                ("sk_terminar_auto", "Terminar y restringir", None, "terminar", self.terminar_con_autorestringir,
                  "Restringe el boceto automáticamente y lo termina. Si no se puede "
-                 "(vacío o más de 250 entidades), lo termina igual."),
+                 "(vacío o con más de 250 cosas dibujadas), lo termina igual."),
                 ("sk_conflictos", "Qué choca", "F5", "boceto_conflicto", self._conflictos,
                  "Lista las restricciones y cotas en conflicto (en rojo en el boceto): quitando una se resuelve. Sin conflicto, "
-                 "dice cuáles sobran (no quitan ningún grado de libertad) y las deja elegidas."),
+                 "dice cuáles sobran (no fijan nada nuevo) y las deja elegidas."),
                 ("sk_soltar_desfase", "Soltar desfase", None, "desfase", lambda: self._en_lienzo("soltar_desfase"),
                  "Suelta la asociación del desfase de lo seleccionado: la copia deja de seguir a la original."),
                 ("sk_editar_patron", "Editar patrón", None, "patron_rectangular",
@@ -1753,8 +1753,8 @@ class ModoBoceto(QObject):
         if 0 < n <= TOPE_TERMINAR_AUTO:
             agregado = lz.auto_restringir()
         else:
-            lz.mensaje.emit("Terminar con AutoConstrain: "
-                            + ("el boceto está vacío" if n == 0 else f"el boceto tiene {n} entidades (el tope es "
+            lz.mensaje.emit("Terminar y restringir: "
+                            + ("el boceto está vacío" if n == 0 else f"el boceto tiene {n} cosas (el tope es "
                                                                      f"{TOPE_TERMINAR_AUTO})") + "; se termina sin restringir.")
         return self.terminar(), agregado
 

@@ -213,7 +213,7 @@ def editar_y_menu():
     A.reg(AR, "clic derecho en la cota abre su menú", bool(textos), str(textos))
     QTest.mouseDClick(lz, Qt.LeftButton, Qt.ShiftModifier, centro)
     A.esperar(150)
-    A.reg(AR, "Mayús + doble clic la pasa a referencia (driven)", lz.b.cotas[c.id].referencia, "")
+    A.reg(AR, "Mayús + doble clic la pasa a que solo informe", lz.b.cotas[c.id].referencia, "")
     lz.deshacer()
     lz.deshacer()
     A.esperar(100)
@@ -296,10 +296,10 @@ def menu_previo_y_citar():
         A.esperar(80)
         A.reg(AR, "elegir Radio rehace la caja con el radio (5)", lz.entrada is not None and lz.entrada.campos[0].text() == "5",
               lz.entrada.campos[0].text() if lz.entrada is not None else "sin caja")
-        next(a for a in A.MENUS[-1].actions() if "(driven)" in a.text()).trigger()
+        next(a for a in A.MENUS[-1].actions() if a.text() == "La medida solo informa").trigger()
         escribir("99")
         c = cota_nueva(antes)
-        A.reg(AR, "con «driven» elegido, Enter crea una cota de radio de referencia que mide 5",
+        A.reg(AR, "con «La medida solo informa» elegido, Enter crea una cota de radio de referencia que mide 5",
               c is not None and c.tipo == "radio" and c.referencia and abs(float(c.expresion) - 5) < 1e-6,
               str(c and (c.tipo, c.referencia, c.expresion)))
         lz.deshacer()

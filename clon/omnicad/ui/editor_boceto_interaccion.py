@@ -1,7 +1,10 @@
 """LienzoInteraccionMixin: métodos del lienzo por tema."""
 
 
+import contextlib
+
 import numpy as np
+from PySide6.QtGui import QBrush
 
 from . import boceto_plugins
 from .editor_boceto_comun import (
@@ -449,7 +452,7 @@ class LienzoInteraccionMixin:
                 self.mensaje.emit("Punto fijo o proyectado: quitá «Fijo» para moverlo.")
                 return
             if self._determinada(ent):
-                self.mensaje.emit("Punto totalmente restringido: no se puede arrastrar.")
+                self.mensaje.emit("Ese punto está fijo: no se puede arrastrar.")
                 return
             self._arrastre = ent
             self._foto_arrastre = self._acompanan = None
@@ -471,7 +474,7 @@ class LienzoInteraccionMixin:
             if not isinstance(c, (Linea, Circulo, Arco, Texto)) or c.proyectada:
                 return
             if set(c.puntos()) <= fijos or self._determinada(ent):
-                self.mensaje.emit("Curva restringida o fija: no se puede arrastrar.")
+                self.mensaje.emit("Esa curva está fija: no se puede arrastrar.")
                 return
             self._arrastre = ("curva", ent, self._modo_arrastre(ent))
             self._ultimo = self.a_mm(pos)
@@ -840,7 +843,7 @@ class LienzoInteraccionMixin:
                 if res is not None:
                     aid, punto_fin = res
                     self.clics = [(punto_fin, self.b.coords(punto_fin))]
-                    self._ultima_linea = None
+                    self._ultima_linea, self._clic_de_arco = None, self.clics[0]
                     self._reiniciar_vivo()
                     self.mensaje.emit("Arco tangente creado. Seguí con la línea o Esc.")
             else:
@@ -1246,7 +1249,7 @@ class LienzoInteraccionMixin:
             return temas.luminancia(color_lienzo("fondo_lienzo").name()) < .179
         return temas.colores_lienzo()[2]   # el mismo fondo que pinta _color_fondo, también en la previa
 
-    def _color_curva(self, c, determinadas, fijos, en_conflicto=frozenset(), sobre=True):
+    def _color_curva(self, c, determinadas, fijos, en_conflicto=frozenset(), sobre=True, oscuro=None):
         # Los anchos base se multiplican por el grosor elegido (Preferencias › Apariencia, 100 = siempre).
         f = temas.grosor("lineas")
         if c.id == self._eje_simetria and self.herramienta == "simetria":
@@ -1257,15 +1260,19 @@ class LienzoInteraccionMixin:
             return color_lienzo("hover"), 3.0 * f        # lo que se agarraría al hacer clic
         if c.id in en_conflicto or set(c.puntos()) & en_conflicto:
             return color_lienzo("conflicto"), 2.5 * f
+        if oscuro is None:                      # al pintar llega calculado: por curva era un cuarto de armar la lista
+            oscuro = self._oscuro()
         if c.construccion:                      # los colores viven en colores_boceto (Preferencias › Colores del boceto)
-            return color_lienzo("construccion", self._oscuro()), 1.5 * f   # también la proyectada
+            return color_lienzo("construccion", oscuro), 1.5 * f   # también la proyectada
         if c.proyectada:
             return color_lienzo("proyectada"), 2.0 * f
         if set(c.puntos()) <= fijos:
             return color_lienzo("fija"), 2.0 * f
         if c.id in determinadas:
-            return color_lienzo("restringida", self._oscuro()), 2.0 * f
-        return color_lienzo("libre", self._oscuro()), 2.0 * f
+            return color_lienzo("restringida", oscuro), 2.0 * f
+        return color_lienzo("libre", oscuro), 2.0 * f
+
+    _capas_arrastre = None       # H55: las imágenes de lo que no se mueve, solo mientras se arrastra
 
     def _dibujar_capa_curvas(self, p, capa, cuadros):
         """RS-X3: las curvas y los puntos se dibujan en una imagen guardada y después se pegan: el cursor y el hover repintan
@@ -1274,21 +1281,18 @@ class LienzoInteraccionMixin:
         selección, conflictos, tema o capas visibles cambia algún elemento y rearma la imagen (el hover no: H55, va encima)."""
         dpr = self.devicePixelRatioF()
         fuera = self._tramos_fuera()
+        if self._arrastre is not None and fuera is None:
+            try:
+                self._pintar_capa_arrastrando(p, capa, cuadros)
+                return
+            except Exception:                         # vía rápida: si falla, el camino normal (sin avisar)
+                pass
+        self._capas_arrastre = None
         clave = (self._firma_camara(), self.width(), self.height(), dpr, tuple(capa), tuple(cuadros), self.caja_hoja,
                  None if fuera is None else fuera[0].tobytes())
         if clave != self._capa_clave:
-            img = QPixmap(max(1, round(self.width() * dpr)), max(1, round(self.height() * dpr)))
-            img.setDevicePixelRatio(dpr)
-            img.fill(Qt.transparent)
-            q = QPainter(img)
-            q.setRenderHint(QPainter.Antialiasing)
-            for cid, rgba, ancho, estilo, polis, extra in capa:
-                self._trazar_curva(q, cid, rgba, ancho, estilo, polis)
-                if extra is not None and extra[0] == "marco":
-                    q.setPen(QPen(color_lienzo("marco_control"), 1, Qt.DotLine))      # marco de control, como Fusion
-                    self._dibujar_polilinea(q, list(extra[1]))
-                elif extra is not None:
-                    self._dibujar_guias_conica(q, *extra[1:])
+            img, q = self._imagen_capa()
+            self._trazar_capa(q, capa)
             if fuera is not None:        # B-1377: lo que sale de la cara va en rojo, encima del color de la curva
                 (ax, ay), (bx, by) = self._uv_px(fuera[0]), self._uv_px(fuera[1])
                 q.setPen(QPen(color_lienzo("conflicto"), 3.5))
@@ -1298,6 +1302,60 @@ class LienzoInteraccionMixin:
             q.end()
             self._capa_clave, self._capa_img = clave, img
         p.drawPixmap(0, 0, self._capa_img)
+
+    def _imagen_capa(self):
+        """(imagen transparente del tamaño del lienzo en píxeles de pantalla, pintor sobre ella)."""
+        dpr = self.devicePixelRatioF()
+        img = QPixmap(max(1, round(self.width() * dpr)), max(1, round(self.height() * dpr)))
+        img.setDevicePixelRatio(dpr)
+        img.fill(Qt.transparent)
+        q = QPainter(img)
+        q.setRenderHint(QPainter.Antialiasing)
+        return img, q
+
+    def _trazar_capa(self, q, capa):
+        with contextlib.suppress(Exception):         # vía rápida: si falla, `_trazar_curva` las proyecta de a una
+            self._ralear([m for cid, _r, _a, _e, polis, _x in capa
+                          if not isinstance(self.b.curvas.get(cid), Texto) for m in polis])
+        for cid, rgba, ancho, estilo, polis, extra in capa:
+            self._trazar_curva(q, cid, rgba, ancho, estilo, polis)
+            if extra is not None and extra[0] == "marco":
+                q.setPen(QPen(color_lienzo("marco_control"), 1, Qt.DotLine))      # marco de control, como Fusion
+                self._dibujar_polilinea(q, list(extra[1]))
+            elif extra is not None:
+                self._dibujar_guias_conica(q, *extra[1:])
+
+    def _pintar_capa_arrastrando(self, p, capa, cuadros):
+        """H55: arrastrando, las curvas y los puntos que no se movieron quedan en dos imágenes y cada cuadro traza solo lo
+        demás (encima de las curvas quietas). Lo que se movió una vez sigue aparte hasta soltar: las imágenes se rearman
+        solo cuando empieza a moverse algo más o cambia la cámara. Al soltar se arma la imagen entera, como siempre."""
+        base = (self._firma_camara(), self.width(), self.height(), self.devicePixelRatioF(), self.caja_hoja,
+                len(capa), len(cuadros))
+        s = self._capas_arrastre
+        if s is None or s["base"] != base:
+            s = {"base": base, "capa": capa, "cuadros": cuadros, "curvas": set(), "puntos": set(), "imagenes": None}
+        for clave, antes, ahora in (("curvas", s["capa"], capa), ("puntos", s["cuadros"], cuadros)):
+            nuevos = {i for i, (a, b) in enumerate(zip(antes, ahora, strict=True)) if a != b} - s[clave]
+            if nuevos:
+                s[clave] |= nuevos
+                s["imagenes"] = None
+        if s["imagenes"] is None:
+            curvas, q = self._imagen_capa()
+            self._trazar_capa(q, [e for i, e in enumerate(capa) if i not in s["curvas"]])
+            q.end()
+            puntos, q = self._imagen_capa()
+            self._dibujar_cuadros(q, [c for i, c in enumerate(cuadros) if i not in s["puntos"]])
+            q.end()
+            s["imagenes"] = (curvas, puntos)
+        self._capas_arrastre = s
+        p.save()
+        try:
+            p.drawPixmap(0, 0, s["imagenes"][0])
+            self._trazar_capa(p, [capa[i] for i in sorted(s["curvas"])])
+            p.drawPixmap(0, 0, s["imagenes"][1])
+            self._dibujar_cuadros(p, [cuadros[i] for i in sorted(s["puntos"])])
+        finally:
+            p.restore()
 
     def _trazar_curva(self, q, cid, rgba, ancho, estilo, polis):
         """Halo oscuro bajo el trazo y su color encima: un color claro (celeste al seleccionar, gris de construcción en
@@ -1311,14 +1369,18 @@ class LienzoInteraccionMixin:
 
     def _dibujar_cuadros(self, q, cuadros):
         """Los puntos del boceto: (x, y, borde, relleno)."""
+        halo = color_lienzo("halo")
+        halo.setAlpha(255)      # halo oscuro: el punto se ve sobre fondo oscuro y sobre una cara clara
+        halo, plumas = QBrush(halo), {}                       # una pluma por color, no dos colores nuevos por punto
         for x, y, borde, relleno in cuadros:
             q.setPen(Qt.NoPen)
-            _halo = color_lienzo("halo")
-            _halo.setAlpha(255)
-            q.setBrush(_halo)     # halo oscuro: el punto se ve sobre fondo oscuro y sobre una cara clara
+            q.setBrush(halo)
             q.drawRect(QRectF(x - 4, y - 4, 8, 8))
-            q.setPen(QPen(QColor.fromRgba(borde), 1))
-            q.setBrush(QColor.fromRgba(relleno))
+            par = plumas.get((borde, relleno))
+            if par is None:
+                par = plumas[borde, relleno] = (QPen(QColor.fromRgba(borde), 1), QBrush(QColor.fromRgba(relleno)))
+            q.setPen(par[0])
+            q.setBrush(par[1])
             q.drawRect(QRectF(x - 3, y - 3, 6, 6))
 
     def _dibujar_polilinea(self, p, puntos):

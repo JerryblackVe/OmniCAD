@@ -183,10 +183,10 @@ def test_b1022_ancho_cero_avisa_y_conserva_los_extremos_y_el_largo(app_qt, con_c
     QApplication.instance().processEvents()
     assert not lz.b.curvas
     assert [xy for _, xy in lz.clics] == [(0.0, 0.0), (40.0, 0.0)]
-    assert mensajes[-1] == "La ranura necesita un ancho."
+    assert mensajes[-1] == ("La ranura necesita un ancho." if con_clic else "Alejá el mouse o escribí una medida.")      # medida 0
     T._clic(lz, 10, 3)
     QApplication.instance().processEvents()
     assert len(lz.b.curvas) == 5
-    # el largo escrito sigue: su cota entre centros es 40 − 6 de ancho (H71: citando la cota del ancho)
+    # el largo escrito sigue: su cota es el largo total, de punta a punta (H71)
     (largo,) = [k for k in lz.b.cotas.values() if k.tipo == "distancia"]
-    assert largo.expresion.startswith("(40) - d") and lz.b.medir(largo) == pytest.approx(34)
+    assert largo.expresion == "40" and lz.b.medir(largo) == pytest.approx(40)

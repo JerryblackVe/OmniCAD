@@ -66,9 +66,9 @@ def coincidencias(b, tol_angulo, tol_distancia, tipos):
             a, c = centro_de.get(p), centro_de.get(q)
             if a is not None and c is not None and "concentrica" in tipos:
                 if a != c:
-                    yield "concentrica", [a, c], f"concentrica {a}-{c}"
+                    yield "concentrica", [a, c]
             else:
-                yield "coincidente", [p, q], f"coincidente {p}-{q}"
+                yield "coincidente", [p, q]
 
 
 # ---------------------------------------------------------------- líneas
@@ -76,9 +76,9 @@ def horizontales_verticales(b, tol_angulo, tol_distancia, tipos):
     for ln in _lineas(b):
         ang = _angulo(b, ln.id)
         if min(ang, 180 - ang) < tol_angulo:
-            yield "horizontal", [ln.id], f"horizontal {ln.id}"
+            yield "horizontal", [ln.id]
         elif abs(ang - 90) < tol_angulo:
-            yield "vertical", [ln.id], f"vertical {ln.id}"
+            yield "vertical", [ln.id]
 
 
 def colineales(b, tol_angulo, tol_distancia, tipos):
@@ -93,7 +93,7 @@ def colineales(b, tol_angulo, tol_distancia, tipos):
         for rep, (ox, oy), (ux, uy), a0 in clases:
             if (_diferencia(ang, a0) < tol_angulo and abs(ux * (y1 - oy) - uy * (x1 - ox)) < tol_distancia
                     and abs(ux * (y2 - oy) - uy * (x2 - ox)) < tol_distancia):
-                yield "colineal", [rep, ln.id], f"colineal {rep}-{ln.id}"
+                yield "colineal", [rep, ln.id]
                 break
         else:
             clases.append((ln.id, (x1, y1), u, ang))
@@ -119,7 +119,7 @@ def _clases_de_angulo(b, tol_angulo, omitir_ejes):
 def paralelas(b, tol_angulo, tol_distancia, tipos):
     for _ang, rep, miembros in _clases_de_angulo(b, tol_angulo, _fijan_ejes(tipos)):
         for m in miembros:
-            yield "paralela", [rep, m], f"paralela {rep}-{m}"
+            yield "paralela", [rep, m]
 
 
 def perpendiculares(b, tol_angulo, tol_distancia, tipos):
@@ -137,11 +137,11 @@ def perpendiculares(b, tol_angulo, tol_distancia, tipos):
         for a, c in combinations(lineas, 2):
             if abs(_diferencia(angulos[a], angulos[c]) - 90) < tol_angulo and (a, c) not in vistos:
                 vistos.add((a, c))
-                yield "perpendicular", [a, c], f"perpendicular {a}-{c}"
+                yield "perpendicular", [a, c]
     clases = _clases_de_angulo(b, tol_angulo, omitir_ejes)
     for c1, c2 in combinations(clases, 2):
         if abs(_diferencia(c1[0], c2[0]) - 90) < tol_angulo:
-            yield "perpendicular", [c1[1], c2[1]], f"perpendicular {c1[1]}-{c2[1]}"
+            yield "perpendicular", [c1[1], c2[1]]
 
 
 # ---------------------------------------------------------------- tangencias
@@ -218,7 +218,7 @@ def tangentes(b, tol_angulo, tol_distancia, tipos):
     vistos = set()
     for a, c in _encadenadas(b, tol_angulo):
         vistos.add((a, c))
-        yield "tangente", [a, c], f"tangente {a}-{c}"
+        yield "tangente", [a, c]
     curvas = [c for c in b.curvas.values() if c.tipo in ("linea", *CIRCULARES, *ELIPTICAS)]
     lineas = [c for c in curvas if isinstance(c, Linea)]
     redondas = [c for c in curvas if c.tipo in CIRCULARES]
@@ -241,12 +241,12 @@ def tangentes(b, tol_angulo, tol_distancia, tipos):
                 if (mas_cercano(pl, contacto)[1] < tol_distancia
                         and (c.tipo == "circulo" or mas_cercano(_prim(b, c.id), contacto)[1] < tol_distancia)
                         and b.extremo_comun(ln.id, c.id) is None):
-                    yield "tangente", [ln.id, c.id], f"tangente {ln.id}-{c.id}"
+                    yield "tangente", [ln.id, c.id]
             else:
                 _o, a, bb, ang = _elipse(b, c.id)
                 nu, nv = nx * math.cos(ang) + ny * math.sin(ang), -nx * math.sin(ang) + ny * math.cos(ang)
                 if abs(abs(firmada) - math.hypot(a * nu, bb * nv)) < tol_distancia and b.extremo_comun(ln.id, c.id) is None:
-                    yield "tangente", [ln.id, c.id], f"tangente {ln.id}-{c.id}"
+                    yield "tangente", [ln.id, c.id]
     for c1, c2 in combinations(redondas, 2):
         if (c1.id, c2.id) in vistos:
             continue
@@ -260,7 +260,7 @@ def tangentes(b, tol_angulo, tol_distancia, tipos):
             contacto = (x1 + s * r1 * (x2 - x1) / d, y1 + s * r1 * (y2 - y1) / d)
             if (all(c.tipo == "circulo" or mas_cercano(_prim(b, c.id), contacto)[1] < tol_distancia for c in (c1, c2))
                     and b.extremo_comun(c1.id, c2.id) is None):
-                yield "tangente", [c1.id, c2.id], f"tangente {c1.id}-{c2.id}"
+                yield "tangente", [c1.id, c2.id]
 
 
 def _elipse(b, cid):
@@ -281,7 +281,7 @@ def iguales(b, tol_angulo, tol_distancia, tipos):
             if base is None:
                 vistos.append((k, m))
             else:
-                yield "igual", [base[0], k], f"igual {base[0]}-{k}"
+                yield "igual", [base[0], k]
     yield from grupos([ln.id for ln in _lineas(b) if not ln.construccion], lambda k: math.dist(*b._extremos_linea(k)))
     yield from grupos([c.id for c in b.curvas.values() if c.tipo in CIRCULARES and not c.proyectada], b.radio)
 
@@ -304,7 +304,7 @@ def puntos_medios(b, tol_angulo, tol_distancia, tipos):
             continue
         for j in np.nonzero(np.hypot(xy[:, 0] - medio[0], xy[:, 1] - medio[1]) < tol_distancia)[0]:
             if ids[j] not in c.puntos():
-                yield "punto_medio", [ids[j], c.id], f"punto_medio {ids[j]}-{c.id}"
+                yield "punto_medio", [ids[j], c.id]
 
 
 # ---------------------------------------------------------------- simetría
@@ -347,7 +347,7 @@ def simetrias(b, tol_angulo, tol_distancia, tipos):
             d = np.maximum(_dist(r1, extremos[:, :2]), _dist(r2, extremos[:, 2:]))
             d = np.minimum(d, np.maximum(_dist(r1, extremos[:, 2:]), _dist(r2, extremos[:, :2])))
             for i, j in _pares(d, tol_distancia):
-                yield "simetrica", [lineas[i].id, lineas[j].id, eje.id], f"simetrica {lineas[i].id}-{lineas[j].id}/{eje.id}"
+                yield "simetrica", [lineas[i].id, lineas[j].id, eje.id]
         for c1, c2 in combinations(redondas, 2):
             if c1.tipo != c2.tipo or abs(b.radio(c1.id) - b.radio(c2.id)) >= tol_distancia:
                 continue
@@ -359,12 +359,12 @@ def simetrias(b, tol_angulo, tol_distancia, tipos):
                 if (np.hypot(*(p - b.coords(c2.fin))) >= tol_distancia
                         or np.hypot(*(f - b.coords(c2.inicio))) >= tol_distancia):
                     continue
-            yield "simetrica", [c1.id, c2.id, eje.id], f"simetrica {c1.id}-{c2.id}/{eje.id}"
+            yield "simetrica", [c1.id, c2.id, eje.id]
         reflejo = _reflejar(xy, a, u)
         d = _dist(reflejo, xy)
         d[sobre_eje, :] = np.inf
         for i, j in _pares(d, tol_distancia):
-            yield "simetrica", [ids[i], ids[j], eje.id], f"simetrica {ids[i]}-{ids[j]}/{eje.id}"
+            yield "simetrica", [ids[i], ids[j], eje.id]
 
 
 # (función, tipos que produce): en este orden se prueban

@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFrame, QHBoxLay
                                QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
 from . import formato, iconos, iconos_tema, temas
+from .editor_boceto_comun import maneras
 from .iconos import icono
 from .insignias import pixmap_con_insignia
 from .sugerencias import agregar_filas
@@ -317,8 +318,8 @@ def estado_boceto(resultado):
     if not resultado.ok:
         return "boceto_conflicto", "Boceto en conflicto: hay restricciones o cotas que chocan (F5 dentro del boceto las lista)."
     if resultado.gdl == 0:
-        return "boceto_bloqueado", "Boceto totalmente restringido."
-    return "boceto", f"Boceto sub-restringido: faltan {resultado.gdl} grado(s) de libertad."
+        return "boceto_bloqueado", "Boceto todo fijo."
+    return "boceto", f"Boceto sin terminar de fijar: se puede mover de {maneras(resultado.gdl)}."
 
 
 class Navegador(QFrame):

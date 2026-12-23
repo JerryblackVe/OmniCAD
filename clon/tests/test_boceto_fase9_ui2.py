@@ -86,7 +86,7 @@ def test_match_topology_casilla_limita_y_avisa(lienzo, direccion):
     cotas = sorted(lz.evaluar(c.expresion) for c in lz.b.cotas.values() if c.tipo == "desfase")
     assert len(cotas) == (1 if direccion == "un" else 2)
     assert any(abs(c - 2) < 0.01 for c in cotas)
-    assert any("Match Topology" in m and "limit" in m for m in mensajes)
+    assert any("Sin perder tramos" in m and "limit" in m for m in mensajes)
     assert len(lz.b.curvas) == (8 if direccion == "un" else 12)
 
 

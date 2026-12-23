@@ -19,6 +19,7 @@ from ..restricciones import (Boceto, ErrorBoceto, TIPOS_COTA, TIPOS_RESTRICCION,
                              resolver)
 from ..restricciones.solver import (acomodar_segunda, acomodar_tangente, restricciones_en_conflicto, restricciones_redundantes,
                                      restriccion_quita_grados)
+from ..restricciones.boceto_entidades import NOMBRES_ENTIDAD
 from ..restricciones.inferencia import Indice, TIPOS_INFERENCIA, inferencias, proyectar_bloqueo
 from ..restricciones.boceto import (Arco, Circulo, Conica, Cota, Linea, Spline, Texto, agregar_linea_medio, agregar_rectangulo_3p,
                                     aviso_radio_empalme, aviso_tangencias_fuera,
@@ -42,7 +43,7 @@ from .transformar_boceto import ControlTransformar
 
 HERRAMIENTAS = {
     "seleccionar": ("Seleccionar", "Clic: seleccionar (Ctrl o Mayús suman); doble clic: toda la cadena unida. "
-                    "Arrastrá un punto, una línea, un círculo o un arco para moverlo (lo restringido no se mueve); "
+                    "Arrastrá un punto, una línea, un círculo o un arco para moverlo (lo fijo no se mueve); "
                     "arrastrá en vacío para seleccionar con ventana. Supr borra, X alterna construcción."),
     "linea": ("Línea", "Clic, clic… encadena segmentos. Arrastrá desde el último punto para un arco tangente. "
               "Escribí un número para la longitud (Tab: ángulo). Esc termina."),
@@ -98,19 +99,19 @@ HERRAMIENTAS = {
                    "como curvas y puntos 3D (para llevarlos al plano, Proyectar)."),
     "proyectar_eje": ("Proyectar eje", "Proyecta el eje del perfil giratorio elegido en la tarjeta sobre el plano "
                       "del boceto, con el vínculo de proyección elegido."),
-    "isoparametrica": ("Curva isoparamétrica", "Clic en un punto de una cara del modelo: saca sus curvas U, V o ambas "
-                       "(una sola o distribuidas) como curvas 3D del boceto. Opciones en la tarjeta."),
+    "isoparametrica": ("Curva isoparamétrica", "Clic en un punto de una cara del modelo: copia al boceto las líneas que "
+                       "la recorren en un sentido, en el otro o en los dos (una sola o varias repartidas), en 3D. Opciones en la tarjeta."),
     "perfil_giratorio": ("Perfil giratorio", "Clic en aristas, caras o cuerpos del modelo: se giran alrededor del "
                          "eje de la tarjeta y su perfil queda en el boceto. Con eje «Arista», el primer clic elige "
                          "una arista recta como eje."),
-    "cota": ("Cota de boceto", "Clic en una línea, círculo o arco (o en dos entidades) y clic para ubicar; "
-             "escribí el valor o una expresión y Enter. Mayús + doble clic en una cota: de referencia ↔ driving."),
+    "cota": ("Cota de boceto", "Clic en una línea, círculo o arco (o en dos cosas) y clic para ubicar; "
+             "escribí el valor o una expresión y Enter. Mayús + doble clic en una cota: la medida solo informa (otra vez: vuelve a mandar)."),
     "empalme": ("Empalme", "Clic en un vértice o dos curvas; escribí el radio y Enter."),
     "chaflan": ("Chaflán de distancias iguales", "Clic en un vértice o dos líneas; escribí la distancia y Enter."),
     "chaflan_dist_angulo": ("Chaflán de distancia y ángulo", "Clic en un vértice o dos líneas; escribí distancia y ángulo."),
     "chaflan_dos_dist": ("Chaflán de dos distancias", "Clic en un vértice o dos líneas; escribí las dos distancias."),
-    "curva_fusion": ("Curva de fusión", "Clic cerca del extremo de una curva y cerca del extremo de otra "
-                     "(G1 o G2 en la tarjeta)."),
+    "curva_fusion": ("Curva de fusión", "Clic cerca del extremo de una curva y cerca del extremo de otra: "
+                     "las une con una curva suave."),
     "desfase": ("Desfase", "Clic en una curva (se toma la cadena conectada), arrastrá el asa o escribí la distancia "
                 "(negativa = al otro lado) y Enter."),
     "recortar": ("Recortar", "Clic en el tramo a quitar (hasta las intersecciones más cercanas)."),
@@ -132,6 +133,13 @@ RESTRICCIONES_HERRAMIENTA = {
     "r_concentrica": ("concentrica", 2), "r_colineal": ("colineal", 2), "r_simetria": ("simetrica", 3),
     "r_curvatura": ("curvatura", 2), "r_poligono": ("poligono", 1),
 }
+
+
+def maneras(gdl):
+    """Los grados de libertad que faltan fijar, en palabras de un chico (H62)."""
+    return "1 manera" if gdl == 1 else f"{gdl} maneras"
+
+
 NOMBRES_RESTRICCION = {"r_horizontal_vertical": "Horizontal/Vertical", "r_coincidente": "Coincidente",
                        "r_tangente": "Tangente", "r_igual": "Igual", "r_paralela": "Paralelo",
                        "r_perpendicular": "Perpendicular", "r_fijo": "Fijar/anular fijación",
@@ -150,7 +158,7 @@ AYUDA_RESTRICCION = {
     "r_concentrica": "elegí dos círculos, arcos o elipses: comparten el centro.",
     "r_colineal": "elegí dos líneas: quedan sobre la misma recta.",
     "r_simetria": "elegí dos puntos (o dos curvas del mismo tipo) y al final la línea de simetría.",
-    "r_curvatura": "elegí una spline y la curva que se une a ella por un extremo: la unión queda suave (G2).",
+    "r_curvatura": "elegí una spline y la curva que se une a ella por un extremo: la unión queda suave.",
     "r_poligono": "elegí un lado de una cadena cerrada de líneas: queda un polígono regular (lados y vértices iguales).",
 }
 # H54 (UX-9): lo que dice la barra de abajo, en un renglón. La explicación entera (`HERRAMIENTAS`) va en el globo del botón.
@@ -238,8 +246,6 @@ ICONO_RESTRICCION = {"horizontal": "r_horizontal", "vertical": "r_vertical",
 LADO_SIMBOLO = 22      # px: el cuadrito de cada restricción. A 18 px el glifo quedaba en 14 px y no se leía sobre la cara del perfil
 # Relaciones entre dos curvas: el símbolo aparece junto a cada una (Fusion), no solo junto a la primera
 RELACION_ENTRE_DOS = ("paralela", "perpendicular", "igual", "colineal", "tangente", "concentrica", "curvatura")
-NOMBRES_ENTIDAD = {"punto": "punto", "linea": "línea", "circulo": "círculo", "arco": "arco", "elipse": "elipse",
-                   "arco_elipse": "arco de elipse", "spline": "spline", "conica": "cónica", "texto": "texto"}
 # Herramientas que piden curvas (clic sobre la geometría): cuántas y de qué tipos.
 PICKS = {"circulo_2t": (2, ("linea",)), "circulo_3t": (3, ("linea",)), "empalme": (2, ("linea", "arco", "circulo")),
          "chaflan": (2, ("linea",)), "chaflan_dist_angulo": (2, ("linea",)), "chaflan_dos_dist": (2, ("linea",)),

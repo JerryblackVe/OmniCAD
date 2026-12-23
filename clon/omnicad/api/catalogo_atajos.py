@@ -291,7 +291,7 @@ CATALOGO = {
     'sk_spline_ajuste': ('Spline de ajuste de puntos', ''),
     'sk_spline_control': ('Spline de puntos de control', ''),
     'sk_terminar': ('Terminar boceto', ''),
-    'sk_terminar_auto': ('Terminar con AutoConstrain', ''),
+    'sk_terminar_auto': ('Terminar y restringir', ''),
     'sk_texto': ('Texto', ''),
     'solevacion': ('Solevación', ''),
     'suavizar_malla': ('Suavizar', ''),

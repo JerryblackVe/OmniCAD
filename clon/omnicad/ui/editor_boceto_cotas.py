@@ -1,5 +1,6 @@
 """LienzoCotasMixin: métodos del lienzo por tema."""
 
+from ..api.herramientas_boceto import puntas_ranura
 from .campo_medida import literal
 from .editor_boceto_comun import (
     ANGULARES,
@@ -579,11 +580,14 @@ class LienzoCotasMixin:
     def _fin_edicion_viva(self, texto, confirmar=False, paso=0):
         """Tab / Enter / clic sobre la caja que se escribe: bloquea el valor (y Enter crea la geometría)."""
         clave = self._editando
-        if clave is not None and not texto.strip() and confirmar and self.herramienta in ("elipse", "ranura_arco_centro"):
-            self.mensaje.emit("Expresión vacía.")        # B-717/B-818: Enter con la caja vacía no crea con el valor del ratón
-            if self.entrada is not None:
-                self.entrada.marcar_error()
-            return False
+        if clave is not None and not texto.strip():     # caja vacía: manda el ratón (Gerardo), también sobre lo fijado
+            self._bloqueos.pop(clave, None)
+            if confirmar and any(c.valor < 1e-6 and not (c.angular or c.entero or c.clave in self._bloqueos)
+                                 for c in self._campos_vivos()):
+                self.mensaje.emit("Alejá el mouse o escribí una medida.")    # ratón encima del primer clic: no hay figura sin tamaño
+                if self.entrada is not None:
+                    self.entrada.marcar_error()
+                return False
         if clave is not None and texto.strip():
             try:
                 valor = self._evaluar_campo(clave, texto)
@@ -790,16 +794,12 @@ class LienzoCotasMixin:
             if lineas:
                 self._angulo_contra_x(lineas[-1], bloqueos)
             centros = [self.b.curvas[k].centro for k in arcos]      # las tapas tienen centro propio; los dos arcos del
-            tapa = next(k for k in arcos if centros.count(self.b.curvas[k].centro) == 1)   # recorrido lo comparten
-            total = h == "ranura_total" and "largo" in texto and bool(lineas)
-            if "ancho" in texto or total:       # el largo total cita al ancho: sin su cota no se puede conservar (H71)
-                ancho = cota("diametro", [tapa], texto.get("ancho") or f"{2 * self.b.radio(tapa):.10g}")
-            if "largo" in texto and lineas:
-                largo = texto["largo"]
-                if total:                           # la cota va entre centros: largo total − la cota del ancho
-                    nombre = self.b.cotas[ancho].nombre = self._nombre_libre()
-                    largo = f"({largo}) - {nombre}"
-                cota("distancia", [lineas[-1]], largo)      # el eje de construcción, entre los centros
+            tapas = [k for k in arcos if centros.count(self.b.curvas[k].centro) == 1]      # recorrido lo comparten
+            if "ancho" in texto:
+                cota("diametro", [tapas[0]], texto["ancho"])
+            if "largo" in texto and lineas:                # centro a centro: el eje; total: de punta a punta (H71)
+                largo_de = puntas_ranura(self.b, tapas) if h == "ranura_total" else [lineas[-1]]
+                cota("distancia", largo_de, texto["largo"])
 
     def _cota_barrido(self, arco, texto, valor):
         """H30: el barrido escrito queda como cota, de ángulo entre dos radios de construcción (no hay cota de arco).
@@ -967,7 +967,7 @@ class LienzoCotasMixin:
                     cota.nombre = nombre
                 if not referencia and self._sobre_restringe(cota.id):   # Fusion: la que sobra entra de referencia
                     cota.referencia, cota.expresion = True, repr(actual)
-                    self.mensaje.emit("La cota sobraba: quedó como cota de referencia.")
+                    self.mensaje.emit("La medida sobraba: quedó solo informando.")
             self.aplicar_cambio(crear)
             self.picks, self._opc_cota = [], {}
             self._esperando_ubicacion = False
@@ -1003,7 +1003,7 @@ class LienzoCotasMixin:
                 a = m.addAction(texto, lambda c=clave, x=valor: elegir(c, x))
                 a.setCheckable(True)
                 a.setChecked(actual == valor)
-        grupo("referencia", ((False, "Cota conductora (driving)"), (True, "Cota de referencia (driven)")),
+        grupo("referencia", ((False, "La medida manda"), (True, "La medida solo informa")),
               opc.get("referencia", False))
         if abierta is not None:
             tipo, ents, _ = abierta
@@ -1113,7 +1113,7 @@ class LienzoCotasMixin:
             cota.referencia = not cota.referencia
             cota.expresion = repr(self.b.medir(cota))
             if not cota.referencia and self._sobre_restringe(cid):
-                raise ErrorBoceto("La cota sobre-restringe: sigue de referencia.")
+                raise ErrorBoceto("La medida sobra: sigue solo informando.")
         self.aplicar_cambio(cambiar)
 
     def _menu_cota(self, cid, pos=None):
@@ -1127,7 +1127,7 @@ class LienzoCotasMixin:
         m.addAction("Editar valor…", lambda: self.editar_cota(cid, centro))
         m.addAction("Renombrar parámetro…", lambda: self.renombrar_cota(cid))
         m.addSeparator()
-        a = m.addAction("Cota de referencia", lambda: self.alternar_referencia(cid))
+        a = m.addAction("La medida solo informa", lambda: self.alternar_referencia(cid))
         a.setCheckable(True)
         a.setChecked(cota.referencia)
         m.addSeparator()

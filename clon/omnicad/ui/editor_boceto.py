@@ -382,6 +382,7 @@ class Lienzo(_LienzoBaseMixin,
         self._pan = None
         self._reenvio = None
         self._ultima_linea = None
+        self._clic_de_arco = None      # el clic que deja un arco tangente arrastrado (H93)
         self._zonas_cotas, self._zonas_glifos, self._trazos_cotas = {}, {}, {}
         self._zonas_glifos_extra = []     # [(id, caja)]: el símbolo de la 2.ª entidad de una relación (el 1.º va en _zonas_glifos)
         self._fondos_cotas = {}          # cota → caja del fondo de su texto (para las pruebas y el repintado)
