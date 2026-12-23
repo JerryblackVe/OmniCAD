@@ -518,8 +518,8 @@ class OrigenUnion(Comando):
                 Seleccion("origen_b", "Segundo ajuste", SNAP, visible_si=lambda v: v.get("modo", "simple") != "simple",
                           ayuda="La segunda cara o la segunda arista del modo elegido."),
                 Opciones("clave", "Punto de ajuste", CLAVES, visible_si=lambda v: v.get("modo", "simple") == "simple"),
-                Expresion("angulo", "Ángulo", "0 deg", ANGULO), Expresion("dx", "Desfase X", "0 mm"),
-                Expresion("dy", "Desfase Y", "0 mm"), Expresion("dz", "Desfase Z", "0 mm")]
+                Expresion("angulo", "Ángulo", "0 deg", ANGULO), Expresion("dx", "Desfase X", "0 mm", avanzado=True),
+                Expresion("dy", "Desfase Y", "0 mm", avanzado=True), Expresion("dz", "Desfase Z", "0 mm", avanzado=True)]
 
     def construir(self, v, ctx):
         exigir(v, "origen", "Seleccioná dónde va el origen.")

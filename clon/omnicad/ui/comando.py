@@ -1634,7 +1634,7 @@ class PanelComando(QFrame):
             valor = self.valores.get(c.clave)
             if valor == c.defecto or valor in (None, "", []):
                 continue
-            partes.append(c.etiqueta if isinstance(c, Casilla) else f"{c.etiqueta}: {self._texto_valor(c, valor)}")
+            partes.append((c.etiqueta if valor else f"{c.etiqueta}: no") if isinstance(c, Casilla) else f"{c.etiqueta}: {self._texto_valor(c, valor)}")
         return ", ".join(partes)
 
     # ------------------------------------------------------------ valores
@@ -1646,6 +1646,9 @@ class PanelComando(QFrame):
         otros = self.height() - self.desplazador.height()
         self.desplazador.setFixedHeight(max(40, min(natural, disponible - otros)))
         self.adjustSize()
+        interior = self.desplazador.widget().layout()     # sin esto queda acomodado para el alto anterior (Medir: B-1388)
+        interior.invalidate()
+        interior.activate()
 
     def _visible(self, campo):
         return campo.visible_si is None or bool(campo.visible_si(self.valores))

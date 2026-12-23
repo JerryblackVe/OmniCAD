@@ -187,7 +187,7 @@ class GeometriaConstruccion(Comando):
                 Expresion("angulo", "Ángulo", "0 deg", ANGULO, visible_si=_ve_angulo),
                 Expresion("desfase", "Desfase", "0 mm", visible_si=_ve_desfase,
                           etiqueta_si=lambda v: "Distancia" if v.get("metodo") == "plano_perpendicular" else "Desfase"),
-                Casilla("cadena_tangente", "Cadena tangente", True, visible_si=_ve_tipo_distancia),
+                Casilla("cadena_tangente", "Cadena tangente", True, visible_si=_ve_tipo_distancia, avanzado=True),
                 Opciones("tipo_extension", "Tipo de extensión", EXTENSION, visible_si=_ve_tipo_extension,
                          etiqueta_si=lambda v: "Extensión" if v.get("metodo") == "plano_perpendicular" else "Tipo de extensión"),
                 Expresion("medida", "Medida", "0 mm", visible_si=_ve_medida, ayuda="Lado del plano o largo del eje. 0 = el que sale de lo elegido."),

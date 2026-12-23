@@ -33,7 +33,7 @@ def campos_cebra(pre="", visible=SIEMPRE, **kw):
     kw["visible_si"] = visible
     return [Botones(f"{pre}orientacion", "Dirección", {"vertical": ("Vertical", "rayas_v"), "horizontal": ("Horizontal", "rayas_h")}, **kw),
             Deslizador(f"{pre}frecuencia", "Repetición", 20, 1, 100, **kw), Deslizador(f"{pre}opacidad", "Opacidad", 100, 0, 100, **kw),
-            Casilla(f"{pre}bloquear", "Bloquear rayas", **kw), Casilla(f"{pre}alta_calidad", "Calidad alta", **kw)]
+            Casilla(f"{pre}bloquear", "Bloquear rayas", **kw), Casilla(f"{pre}alta_calidad", "Calidad alta", **{"avanzado": not pre, **kw})]
 
 
 def params_cebra(v, ctx, pre=""):
@@ -58,7 +58,7 @@ def campos_mapa(pre="", visible=SIEMPRE, **kw):
                       etiqueta_si=lambda v: "Límite máximo" if tipo(v) == "minima" else "Límite mínimo",
                       ayuda="Curvatura (1/mm) desde la que la zona se pinta de rojo.", **kw),
             Deslizador(f"{pre}opacidad_mapa", "Opacidad", 100, 0, 100, visible_si=visible, **kw),
-            Casilla(f"{pre}alta_calidad_mapa", "Calidad alta", visible_si=visible, **kw)]
+            Casilla(f"{pre}alta_calidad_mapa", "Calidad alta", visible_si=visible, **{"avanzado": not pre, **kw})]
 
 
 def params_mapa(v, ctx, pre=""):

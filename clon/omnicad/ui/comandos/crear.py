@@ -1925,10 +1925,10 @@ class PlacaHolguras(Comando):
     def campos(self, ctx):
         return [Expresion("diametro", "Diámetro del perno", "5 mm"),
                 Expresion("holgura_inicial", "Primera holgura", "0.1 mm"),
-                Expresion("paso", "Salto entre agujeros", "0.1 mm"),
+                Expresion("paso", "Salto entre agujeros", "0.1 mm", avanzado=True),
                 Entero("cantidad", "Agujeros", 5, 1, 20),
-                Expresion("espesor", "Espesor", "3 mm"),
-                Casilla("etiquetas", "Grabar el valor", True),
+                Expresion("espesor", "Espesor", "3 mm", avanzado=True),
+                Casilla("etiquetas", "Grabar el valor", True, avanzado=True),
                 OpcionesVivas("elegido", "Encaja mejor", lambda v: self._agujeros(v, ctx)),
                 Personalizado("usar", "", self._boton_usar, ancho_completo=True)]
 
