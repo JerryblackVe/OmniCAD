@@ -11,10 +11,12 @@ El resto de la aplicación no importa OCP directamente: todo pasa por este módu
 por `perfiles.py`, así la capa de kernel queda aislada.
 """
 import contextlib
+import io
 import itertools
 import math
 import os
 import random
+import struct
 import time
 import weakref
 from collections import ChainMap
@@ -54,7 +56,7 @@ def _iniciar_opencascade():
     global BRepAdaptor_Curve, BRepAdaptor_Surface, BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
     global ShapeFix_Shape
     global BRepBndLib, BRepBuilderAPI_Copy, BRepBuilderAPI_GTransform, BRepBuilderAPI_NurbsConvert
-    global BRepBuilderAPI_Transform, BRepCheck_Analyzer
+    global BRepBuilderAPI_Transform, BRepCheck_Analyzer, BinTools
     global BRepClass3d_SolidClassifier, BRepExtrema_DistShapeShape, BRepGProp, BRepMesh_IncrementalMesh
     global BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakePrism, BRepPrimAPI_MakeRevol
     global BRepPrimAPI_MakeSphere, BRepPrimAPI_MakeTorus, BRepTools, BRepTools_WireExplorer, BRep_Builder, BRep_Tool, Bnd_Box
@@ -71,6 +73,7 @@ def _iniciar_opencascade():
     from OCP.BRep import BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+    from OCP.BinTools import BinTools
     from OCP.BRepBndLib import BRepBndLib
     from OCP.BRepBuilderAPI import (BRepBuilderAPI_Copy, BRepBuilderAPI_GTransform, BRepBuilderAPI_NurbsConvert,
                                     BRepBuilderAPI_Transform)
@@ -3169,10 +3172,48 @@ def _nodos_mundo(tri, loc):
                      (tri.Node(i).Transformed(trsf) for i in range(1, tri.NbNodes() + 1))], float)
 
 
-def _indices_cara(cara, tri, loc, nodos=None):
+def _leer_en_bloque(triangulaciones):
+    """[(nodos Nx3 sin ubicar, triángulos Kx3 desde 0)] de una lista de `Poly_Triangulation`, o None.
+    VEL-11 (P-232): OCC → Python pedía una llamada por nodo y por triángulo (3 s de 4,8 en 1,8 M de triángulos). El
+    escritor binario de OCC vuelca esas tablas en C++ y numpy las lee de una vez. Vía rápida (B-453): ante cualquier
+    sorpresa del formato (o una triangulación repetida, que se escribe una sola vez), None y se lee de a uno."""
+    # shortcut: el volcado retiene el GIL ~0,1 s por millón de triángulos; si un cuerpo pasa los 2 millones, partir la tanda
+    if not triangulaciones:
+        return []
+    try:
+        compuesto, armador = TopoDS_Compound(), BRep_Builder()
+        armador.MakeCompound(compuesto)
+        for tri in triangulaciones:
+            cara = TopoDS_Face()
+            armador.MakeFace(cara, tri)      # cara sin superficie: solo lleva la malla, la original no se toca
+            armador.Add(compuesto, cara)
+        salida = io.BytesIO()
+        BinTools.Write_s(compuesto, salida)
+        datos = salida.getvalue()
+        marca = b"\nSurfaces 0\nTriangulations %d\n" % len(triangulaciones)
+        p = datos.index(marca) + len(marca)
+        partes = []
+        for tri in triangulaciones:
+            # nodos, triángulos, ¿UV?, ¿normales?, deflexión (8 bytes)
+            n, k, uv, normales = struct.unpack_from("<iibb", datos, p)
+            p += 18
+            if (n, k) != (tri.NbNodes(), tri.NbTriangles()):
+                return None
+            nodos = np.frombuffer(datos, "<f8", 3 * n, p).reshape(-1, 3).astype(float)
+            p += (40 if uv else 24) * n
+            idx = np.frombuffer(datos, "<i4", 3 * k, p).reshape(-1, 3).astype(int) - 1
+            p += 12 * k + (12 * n if normales else 0)
+            partes.append((nodos, idx))
+        return partes if datos.startswith(b"\nTShapes ", p) else None
+    except Exception:  # noqa: BLE001 — vía rápida: se lee de a uno sin mostrar el error
+        return None
+
+
+def _indices_cara(cara, tri, loc, nodos=None, crudos=None):
     """Índices Kx3 de los triángulos de la cara con su orientación, sin los que apuntan a un nodo sin llenar.
-    `nodos`: los de `_nodos_mundo`, si ya están."""
-    idx = np.array([tri.Triangle(i).Get() for i in range(1, tri.NbTriangles() + 1)], int).reshape(-1, 3) - 1
+    `nodos`: los de `_nodos_mundo`, si ya están. `crudos`: los de `_leer_en_bloque`."""
+    idx = crudos if crudos is not None else (
+        np.array([tri.Triangle(i).Get() for i in range(1, tri.NbTriangles() + 1)], int).reshape(-1, 3) - 1)
     usados = np.zeros(tri.NbNodes(), bool)
     usados[idx] = True                      # P-232: más barato que np.unique
     if not usados.all():
@@ -3182,10 +3223,11 @@ def _indices_cara(cara, tri, loc, nodos=None):
     return idx
 
 
-def _malla_cara(cara, tri, loc):
-    """(triángulos Kx3x3 en coordenadas del mundo, índices Kx3): los índices se calculan una sola vez por cara (REN-06)."""
-    nodos = _nodos_mundo(tri, loc)
-    idx = _indices_cara(cara, tri, loc, nodos)
+def _malla_cara(cara, tri, loc, leida=None):
+    """(triángulos Kx3x3 en coordenadas del mundo, índices Kx3): los índices se calculan una sola vez por cara (REN-06).
+    `leida`: su par de `_leer_en_bloque`; con ubicación propia se lee de a uno, como siempre."""
+    nodos, crudos = leida if leida is not None and loc.IsIdentity() else (_nodos_mundo(tri, loc), None)
+    idx = _indices_cara(cara, tri, loc, nodos, crudos)
     return nodos[idx], idx
 def _triangulos_cara(cara, tri, loc):
     """Triángulos Kx3x3 en coordenadas del mundo, con el mismo orden y precisión de OCC."""
