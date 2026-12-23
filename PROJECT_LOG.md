@@ -1,7 +1,13 @@
 ## Registro
-- **2026-12-22 · TANDA-16.** SOLIDO-15/16 y VEL-5/6/7 unidas sobre main; cerrada B-1932 (`test_b1932_icono_imagen_viva.py`); altas B-1950 a B-1970 y P-583. Faltan las ramas de Boceto y la suite completa.
+- **2026-12-23 · Boceto L3.** «Aceptar» del menú radial termina lo que está a medias, textos sin jerga, cota de la ranura fuera de la figura, Enter vacío = mouse. `test_boceto_rep_l3.py`. Falta Windows y prueba del novato.
+- **2026-12-23 · Boceto D2.** H97: el patrón rectangular sigue a su línea guía; ranura total otra vez por Rust (PMA, recompilar `_rs`). `test_boceto_rep_d2.py`.
+- **2026-12-23 · VENT-1 (B-947, B-946).** «Guardar como» completa la extensión antes de preguntar (`ui/guardar_archivo.py`); el menú de componente suma «Guardar como malla».
+- **2026-12-22 · Boceto H55 (D1).** Proyección en bloque y capas al arrastrar; reposo 14,7 → 7,2 ms (400 curvas). `test_boceto_rep_d1.py`. Bloqueado: rearmar 72 ms en Windows (P-584).
+- **2026-12-22 · Boceto P7.** H61, H62, H64: con letra grande se leen los grupos de la cinta y textos sin jerga. B-1416 sigue Parcial (Malla 150 %, 800-900 px). `test_boceto_rep_p7.py`.
+- **2026-12-22 · Boceto L2.** H93 (menú radial) y H71 (ranura total: cota de largo total, también en la API; cierra B-1931). `test_boceto_rep_l2.py`. Falta Windows.
+- **2026-12-22 · TANDA-16.** SOLIDO-15/16, VEL-5/6/7, VENT-1 y BOCETO-REP L3/D2/registro unidas sobre main; cerrada B-1932 (`test_b1932_icono_imagen_viva.py`); altas B-1950 a B-1975 y P-583 a P-585.
 - **2026-12-22 · VEL-7 (P-233).** La receta vuelve del proceso aparte sin parámetros: STEP 57 MB, respuesta 67,8 → 9,6 MB, hueco 119-205 → 20-30 ms (Oracle). Falta Windows. `test_p233_respuesta_sin_el_step.py`.
-- **2026-12-22 · VEL-6 (P-244).** `OPENBLAS_NUM_THREADS=1` al importar `omnicad` (respeta la del usuario): solve 200×200 399-566 → 0,27 ms (Oracle). `test_p244_un_hilo_al_arrancar.py`.
+- **2026-12-22 · VEL-6 (P-244).** `OPENBLAS_NUM_THREADS=1` al importar `omnicad` (respeta la del usuario): solve 200×200 399-566 → 0,27 ms (Oracle). `test_p244_un_hilo_al_arrancar.py`. Windows (PC, 22/12): 3,14 → 0,19 ms.
 - **2026-12-23 · SOLIDO-16 (B-1755).** `vaciado()` quita solo lo elegido si la cadena tangente se lleva el cuerpo, y avisa (cambia B-536). `test_b1755_vaciado_cadena_casi_todo.py`. Falta Windows y Fusion real.
 - **2026-12-23 · SOLIDO-15 (B-1754).** `_vaciado_acotado` (tope 90 s) y aviso al instante si la pared no entra: 2 mm >480 s → 0 s. `test_b1754_vaciado_ondulado.py`. Falta Windows.
 - **2026-12-22 · VEL-5 (B-1592).** `Thread` suelta su función en su propio hilo: los que capturan ventana, documento o panel se arman con `ui/basura.hilo` y los suelta el reloj de Qt; el autoguardado recibe la señal. `test_b1591_hilos_sin_widget.py`.

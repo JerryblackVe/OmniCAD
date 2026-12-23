@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Componentes:** clic derecho en un componente › Guardar como malla guarda solo sus cuerpos.
 - **Extruir superficie › A objeto:** ahora se elige «Solo la cara», «Extender caras» (el plano de la cara) o «Encadenar caras» (la cara y las que la rodean), como en Fusion.
 - **Plugins › leer una cara libre y cortar con muchas piezas a la vez:** una herramienta hecha con plugin puede preguntarle a cualquier cara (también curva o libre) el punto más cercano, hacia dónde mira y si cae dentro de ella, y juntar muchas piezas para cortar o unir con UNA sola operación.
 - **Plugins › asa en un punto calculado:** el asa de una herramienta hecha con plugin puede salir de un punto que la herramienta calcula con lo que hay en la tarjeta (por ejemplo el hueco entre dos copias o el borde de una cara), y lo sigue cuando se cambian los valores.
@@ -152,6 +153,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
 
 ### Cambiado
+- **Boceto, textos:** las cotas, las restricciones automáticas y «Terminar y restringir» se leen en palabras comunes.
+- **Boceto, medidas:** Enter con la caja de medida vacía usa la medida de donde está el mouse.
+- **Bocetos grandes:** con 400 curvas, arrastrar y mover la vista van bastante más fluidos.
 - **Boceto, tarjetas:** muestran lo principal y el resto en «Más opciones». Mover/copiar tiene flechas en el centro de lo elegido para arrastrarlo sin fijar un punto base.
 - **Boceto, contornos nuevos:** si un contorno nuevo no entra en la pieza, avisa en qué paso elegirlo.
 - **Bobina fina más liviana:** la vista de una Bobina de sección chica (Ø20, 2 mm, 5 vueltas) usa 39 000 triángulos en vez de 93 000, con brillos más lisos; con dos en la escena, Deshacer y Rehacer bajan de 2,9 a 0,6 s (Windows).
@@ -189,6 +193,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Ranura total:** la medida muestra el largo total, se mantiene al cambiar el ancho y ya no queda encima del borde.
+- **Menú radial:** «Aceptar» termina lo que está a medias en vez de descartarlo; si faltan puntos, avisa.
+- **Guardar y exportar:** si escribís el nombre sin extensión, OmniCAD ya no reemplaza un archivo sin preguntar (proyecto, malla, exportar, dibujo, render y video).
 - **Computadoras de muchos núcleos:** OmniCAD ya no reparte sus cuentas cortas entre todos los núcleos, que se quedaban esperándose: una de esas cuentas pasa de 3,1 a 0,2 ms (Windows) y el programa reserva menos memoria.
 - **Íconos:** algunos ya no salen más chicos de golpe.
 - **Boceto, valores escritos:** un valor rechazado se marca en rojo, el ángulo escrito queda como cota, la ranura conserva su largo total y Esc corta los arrastres.
@@ -235,7 +242,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Splines simétricas:** las manijas se usan sin error y quedan iguales en las dos.
 - **Texto en curva:** al copiarlo junto con su curva, la copia sigue a la curva copiada; sin la curva, queda recto.
 - **Insertar DXF y SVG:** un archivo que se multiplica da un error en vez de colgar la app. El DXF trae filas y columnas de bloques, textos girados y sus unidades, y avisa lo que no puede traer; el SVG trae las esquinas redondeadas.
-- **Patrones de boceto:** mover, girar, escalar o espejar un patrón completo lo mantiene armado; editarlo ya no borra las líneas unidas a las copias y avisa lo que se pierde.
+- **Patrones de boceto:** mover, girar, escalar o espejar un patrón completo lo mantiene armado; editarlo ya no borra las líneas unidas a las copias y avisa lo que se pierde. Al girar la línea que guía un patrón rectangular, las copias giran con ella.
 - **Boceto, Recortar y Partir:** cortan splines cerradas, no mueven los puntos apoyados en la curva y, si la curva tiene Simetría, hacen el corte pedido y la quitan con un aviso. Si algo falla, el boceto queda como estaba. Junto con Alargar, ven los cruces rasantes y las tangencias con círculos y arcos; Alargar además llega a círculos grandes.
 - **Cota de ángulo:** las líneas giran y conservan su largo.
 - **Tangente:** dos círculos o arcos iguales quedan lado a lado en vez de uno encima del otro.
@@ -288,7 +295,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Boceto › Patrones:** el máximo de 1000 copias vale para todo el boceto: un segundo patrón que lo pasa avisa al instante «máx. 1000 copias por boceto» en vez de trabarse unos 20 segundos.
 - **Desfase de un círculo chico:** desfasar hacia adentro una arista circular de 1 mm de radio o menos ya no cierra la app.
 - **Guardar con una pieza enorme:** guardar (y dibujar la miniatura) un diseño con una pieza de cientos de metros ya no deja la app colgada.
-- **Letra grande en la cinta:** con la letra al 150 % el botón «DISEÑO» (y los de DIBUJO y RENDERIZAR) se ve entero en vez de «DIS…».
+- **Letra grande en la cinta:** con la letra al 150 % el botón «DISEÑO» (y los de DIBUJO y RENDERIZAR) se ve entero en vez de «DIS…». Con letra grande también se leen más nombres de los grupos.
 - **Tarjetas y diálogos:** Cancelar queda siempre a la izquierda de Aceptar (antes, en muchos comandos y diálogos estaba al revés según el sistema). En Suprimir, Fijar componente, Material físico, Reconocer funciones y similares, Aceptar queda gris hasta elegir lo obligatorio y dice «Elegí: …».
 - **Estudio de movimiento:** la pose ya no depende del orden en que se crearon las uniones; con la unión de la pieza hija creada antes que la de su padre, la hija se quedaba quieta.
 - **Cinta:** con la ventana chica, el botón que queda de un grupo colapsado (p. ej. Modificar) abre la lista del grupo en vez de ejecutar su primera herramienta.
