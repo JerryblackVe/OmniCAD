@@ -1,0 +1,92 @@
+{
+  "cases": [
+    {
+      "name": "sintetica -> solo boceto",
+      "tool": "trace_pro",
+      "args": {"values": {"imagen": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\sintetica.png", "salida": "boceto", "tipo": "automatico", "calidad": "alta", "detalle": 50, "ancho_final": "60 mm"}},
+      "expect": {"result": {"result": {"salida": "boceto", "plano": "XY", "contornos": 3, "agujeros": 1, "entidades_total": 9, "ancho_dibujo_mm": 60}}}
+    },
+    {
+      "name": "sintetica rapida en centimetros -> solo SVG",
+      "tool": "trace_pro",
+      "args": {"values": {"imagen": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\sintetica.png", "salida": "svg", "tipo": "automatico", "calidad": "rapida", "detalle": 50, "ancho_final": "6 cm", "reemplazar": true, "destino": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\salida.svg"}},
+      "expect": {"result": {"result": {"salida": "svg", "regiones": 2, "contornos": 3, "ancho_dibujo_mm": 60}}}
+    },
+    {
+      "name": "estadio -> boceto y SVG",
+      "tool": "trace_pro",
+      "args": {"values": {"imagen": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\estadio.png", "salida": "ambos", "tipo": "automatico", "calidad": "alta", "detalle": 50, "ancho_final": "60 mm", "reemplazar": true, "destino": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\salida_estadio.svg"}},
+      "expect": {"result": {"result": {"salida": "ambos", "contornos": 1, "entidades_total": 4, "regiones": 1}}}
+    },
+    {
+      "name": "lampara con Solo trazo -> una linea por trazo en el boceto",
+      "tool": "trace_pro",
+      "args": {"values": {"imagen": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\lampara.png", "salida": "boceto", "solo_trazo": true, "tipo": "automatico", "calidad": "alta", "detalle": 50, "ancho_final": "60 mm"}},
+      "expect": {"result": {"result": {"salida": "boceto", "plano": "XY", "solo_trazo": true, "contornos": 24, "regiones": 0, "entidades_total": 36, "ancho_dibujo_mm": 60}}}
+    },
+    {
+      "name": "lampara con Solo trazo -> SVG de caminos sin relleno",
+      "tool": "trace_pro",
+      "args": {"values": {"imagen": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\lampara.png", "salida": "svg", "solo_trazo": true, "tipo": "automatico", "calidad": "alta", "detalle": 50, "ancho_final": "60 mm", "reemplazar": true, "destino": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\salida_lampara.svg"}},
+      "expect": {"result": {"result": {"salida": "svg", "solo_trazo": true, "regiones": 24, "contornos": 24, "ancho_dibujo_mm": 60}}}
+    },
+    {
+      "name": "Solo trazo que no es booleano da error de un renglon",
+      "tool": "trace_pro",
+      "args": {"values": {"imagen": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\lampara.png", "salida": "boceto", "solo_trazo": "si"}},
+      "expect": {"ok": false}
+    },
+    {
+      "name": "SVG cancelado (sin destino) da error de un renglon",
+      "tool": "trace_pro",
+      "args": {"values": {"imagen": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\sintetica.png", "salida": "svg", "destino": ""}},
+      "expect": {"ok": false}
+    },
+    {
+      "name": "boceto sobre la cara plana superior de una caja",
+      "setup": [{"call": "create_box", "args": {"length": 10, "width": 10, "height": 10, "name": "Caja"}}],
+      "tool": "trace_pro",
+      "args": {"values": {"imagen": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\sintetica.png", "salida": "boceto", "plano": "Caja/F6", "calidad": "alta", "detalle": 50, "ancho_final": "60 mm"}},
+      "expect": {"result": {"result": {"salida": "boceto", "plano": "Caja/F6", "contornos": 3, "entidades_total": 9}}}
+    },
+    {
+      "name": "boceto sobre un plano de construccion",
+      "setup": [{"call": "create_box", "args": {"length": 10, "width": 10, "height": 10, "name": "Caja"}},
+                {"call": "create_construction_plane", "args": {"plane": "XY", "offset": "5 mm", "name": "MiPlano"}}],
+      "tool": "trace_pro",
+      "args": {"values": {"imagen": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\estadio.png", "salida": "boceto", "plano": {"tipo": "plano", "id": "op2"}, "calidad": "alta", "detalle": 50, "ancho_final": "60 mm"}},
+      "expect": {"result": {"result": {"salida": "boceto", "plano": "op2", "contornos": 1, "entidades_total": 4}}}
+    },
+    {
+      "name": "ancho en pulgadas con el documento en pulgadas",
+      "setup": [{"call": "set_document_units", "args": {"length": "in"}}],
+      "tool": "trace_pro",
+      "args": {"values": {"imagen": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\sintetica.png", "salida": "boceto", "ancho_final": "2.3622 in"}},
+      "expect": {"tolerance": 0.01, "result": {"result": {"salida": "boceto", "ancho_dibujo_mm": 60}}}
+    },
+    {
+      "name": "ancho invalido da error de un renglon",
+      "tool": "trace_pro",
+      "args": {"values": {"imagen": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\sintetica.png", "salida": "boceto", "ancho_final": "mucho"}},
+      "expect": {"ok": false}
+    },
+    {
+      "name": "imagen corrupta da error",
+      "tool": "trace_pro",
+      "args": {"values": {"imagen": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\corrupta.png", "salida": "boceto", "ancho_final": "60 mm"}},
+      "expect": {"ok": false}
+    },
+    {
+      "name": "sombras 100 en un dibujo plano no cambia nada (SVG)",
+      "tool": "trace_pro",
+      "args": {"values": {"imagen": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\sintetica.png", "salida": "svg", "calidad": "rapida", "detalle": 50, "sombras": 100, "ancho_final": "6 cm", "reemplazar": true, "destino": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\salida.svg"}},
+      "expect": {"result": {"result": {"salida": "svg", "regiones": 2, "contornos": 3, "ancho_dibujo_mm": 60}}}
+    },
+    {
+      "name": "sombras que no es un numero da error de un renglon",
+      "tool": "trace_pro",
+      "args": {"values": {"imagen": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\sintetica.png", "salida": "svg", "sombras": "mucho", "reemplazar": true, "destino": "D:\\PROGRAMA\\plugins_de_fabrica\\trace_pro\\tests\\fixtures\\salida.svg"}},
+      "expect": {"ok": false}
+    }
+  ]
+}
