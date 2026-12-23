@@ -145,6 +145,8 @@ class _Patrones:
             nuevos += list(mapa_c.values())
         registro = {"id": pid if pid is not None else self._nuevo_id(), "tipo": tipo, "ids": list(ids),
                     "params": params, "suprimidos": sorted(suprimidos), "copias": copias}
+        if tipo == "rectangular" and (guia := self._guias(params)):
+            registro["guia"] = guia                 # H97: la dirección con la que quedaron las copias
         self.patrones = [r for r in self.patrones if r["id"] != registro["id"]] + [registro]
         self.ultimo_patron = registro["id"]
         return nuevos
@@ -357,24 +359,126 @@ class _Patrones:
             if nuevo == p:
                 continue
             trans, _cp, _ids = self.comprobar_patron(registro["tipo"], nuevo, registro["ids"], registro["id"])
-            for n, copia in registro["copias"].items():
-                f, angulo, _extra, datos = trans[int(n)]
-                puntos = set(copia) & self.puntos.keys()
-                for r in self.restricciones.values():
-                    if r.tipo == "patron" and r.entidades[1] in puntos:
-                        r.datos = {**datos, "grupo": r.datos["grupo"]}
-                        q = self.puntos[r.entidades[1]]
-                        q.x, q.y = f(self.coords(r.entidades[0]))
-                for original, cid in zip((i for i in registro["ids"] if i in self.curvas),
-                                         (i for i in copia if i in self.curvas), strict=False):
+            self._mover_copias(registro, trans)
+            registro["params"] = nuevo          # «guia» no se toca: `seguir_guias` todavía tiene que ver el giro
+
+    def _mover_copias(self, registro, trans):
+        """Lleva las copias ya creadas de un patrón a sus transformaciones nuevas, sin cambiar ningún id. Devuelve los
+        puntos de copia que se movieron."""
+        movidos = set()
+        ataduras = {}                     # punto copia → sus restricciones de patrón
+        for r in self.restricciones.values():
+            if r.tipo == "patron":
+                ataduras.setdefault(r.entidades[1], []).append(r)
+        curvas = [i for i in registro["ids"] if i in self.curvas]
+        textos = any(isinstance(self.curvas[i], Texto) for i in curvas)
+        objs = [i for i in registro["ids"] if i in self.objetos]
+        for n, copia in registro["copias"].items():
+            f, angulo, _extra, datos = trans[int(n)]
+            for r in (r for i in copia if i in self.puntos for r in ataduras.get(i, ())):
+                r.datos = {**datos, "grupo": r.datos["grupo"]}
+                q = self.puntos[r.entidades[1]]
+                x, y = f(self.coords(r.entidades[0]))
+                if math.dist((x, y), (q.x, q.y)) > 1e-9:
+                    movidos.add(q.id)
+                q.x, q.y = x, y
+            if textos:
+                for original, cid in zip(curvas, (i for i in copia if i in self.curvas), strict=False):
                     if isinstance(self.curvas[cid], Texto):
                         self.curvas[cid].angulo = self.curvas[original].angulo + angulo
-                for original, oid in zip((i for i in registro["ids"] if i in self.objetos),
-                                         (i for i in copia if i in self.objetos), strict=False):
+            if objs:
+                for original, oid in zip(objs, (i for i in copia if i in self.objetos), strict=False):
                     self.objetos[oid]["matriz"] = (_matriz_de(f) @ np.asarray(self.objetos[original]["matriz"])).tolist()
-            registro["params"] = nuevo
-            from . import objetos
-            objetos.invalidar(self)
+        from . import objetos
+        objetos.invalidar(self)
+        return movidos
+
+    # ------------------------------------------------------------ H97: las copias siguen a la línea guía
+    def _guias(self, p):
+        """{"1": [ux, uy], "2": …}: dirección unitaria de cada línea guía de un patrón rectangular (sin la línea borrada
+        ni la de largo casi 0)."""
+        guias = {}
+        for k in (1, 2):
+            linea = p.get(f"linea{k}")
+            if linea in self.curvas:
+                dx, dy = self._dir_patron(None, linea)
+                largo = math.hypot(dx, dy)
+                if largo >= MEDIDA_MINIMA:
+                    guias[str(k)] = [dx / largo, dy / largo]
+        return guias
+
+    def seguir_guias(self, quietos=()):
+        """H97 (Fusion guarda la línea en la restricción: directionOneEntity / directionTwoEntity): cada patrón guiado por
+        una línea lleva sus copias a la dirección que la línea tiene ahora, sin volver a editarlo. La otra dirección, si no
+        tiene línea y era perpendicular a ella, sigue perpendicular. Una línea borrada o de largo casi 0, o dos
+        direcciones que quedarían paralelas, dejan las copias donde están. `quietos`: patrones que no se tocan. Devuelve
+        los puntos de copia que se movieron."""
+        movidos, fijos = set(), None
+        for registro in self.patrones:
+            try:
+                p = registro["params"]
+                if registro["tipo"] != "rectangular" or registro["id"] in quietos:
+                    continue
+                ahora, antes = self._guias(p), registro.get("guia") or {}
+                if all(math.dist(u, antes.get(k, (0.0, 0.0))) < 1e-9 for k, u in ahora.items()):
+                    continue
+                fijos = self.puntos_fijos() if fijos is None else fijos
+                if fijos.intersection(i for copia in registro["copias"].values() for i in copia if i in self.puntos):
+                    continue                        # una copia «fija» no se mueve: el patrón espera a que se suelte
+                movidos |= self._seguir_guia(registro, ahora, antes)
+            except (ErrorBoceto, KeyError, IndexError, TypeError, ValueError):
+                continue        # línea de largo casi 0 o registro dañado de un archivo: el patrón queda como está
+        return movidos
+
+    def _seguir_guia(self, registro, ahora, antes):
+        """Un patrón de `seguir_guias`: su línea pasó de la dirección `antes` a `ahora`."""
+        p = registro["params"]
+        nuevo, expresiones = dict(p), dict(p.get("expresiones", {}))
+        for k, otra in (("1", "2"), ("2", "1")):
+            if k not in ahora or p.get(f"linea{otra}") is not None:
+                continue
+            (ax, ay), (wx, wy) = antes.get(k) or p[f"dir{k}"], p[f"dir{otra}"]
+            if abs(ax * wx + ay * wy) > 1e-6 * math.hypot(ax, ay) * math.hypot(wx, wy):
+                continue                        # su ángulo se eligió aparte: queda como estaba
+            lado = 1.0 if ax * wy - ay * wx > 0 else -1.0
+            perpendicular = [-lado * ahora[k][1], lado * ahora[k][0]]
+            if math.dist(perpendicular, (wx, wy)) > 1e-9:
+                nuevo[f"dir{otra}"] = perpendicular
+                expresiones.pop(f"angulo{otra}", None)      # si no, el recálculo lo volvería a su ángulo viejo
+        if "expresiones" in p:
+            nuevo["expresiones"] = expresiones
+        calculo = dict(nuevo)
+        for k in ("1", "2"):
+            if k not in ahora and k in antes:                # la otra línea se borró: queda su última dirección
+                calculo[f"linea{k}"], calculo[f"dir{k}"] = None, antes[k]
+        if p["cantidad1"] > 1 and p["cantidad2"] > 1:
+            (a, b), (c, d) = (self._dir_patron(calculo[f"dir{k}"], calculo.get(f"linea{k}")) for k in (1, 2))
+            if abs(a * d - b * c) <= 1e-9 * math.hypot(a, b) * math.hypot(c, d):
+                return set()
+        movidos = self._mover_copias(registro, self._trans_rectangular(calculo))
+        registro["params"], registro["guia"] = nuevo, {**antes, **ahora}
+        return movidos
+
+    def _firma_dibujo(self):
+        """Distingue un boceto tocado de uno recién abierto (H97): puntos, radios, curvas, restricciones y cotas."""
+        return hash((tuple((i, round(p.x, 6), round(p.y, 6)) for i, p in self.puntos.items()),
+                     tuple((i, round(getattr(c, "radio", 0.0), 6)) for i, c in self.curvas.items()),
+                     tuple(self.restricciones), tuple((i, c.expresion) for i, c in self.cotas.items())))
+
+    def anotar_guias_viejas(self):
+        """Al abrir: un patrón guiado guardado sin «guia» (versión anterior) no se toca hasta que cambie su boceto."""
+        viejos = [r for r in self.patrones if r.get("tipo") == "rectangular" and "guia" not in r
+                  and any(r.get("params", {}).get(k) is not None for k in ("linea1", "linea2"))]
+        if viejos:
+            firma = self._firma_dibujo()
+            self._guias_viejas = {r["id"]: firma for r in viejos}
+
+    def guias_quietas(self):
+        """Ids de los patrones de una versión anterior cuyo boceto sigue como se abrió (ver `seguir_guias`)."""
+        if not self._guias_viejas:
+            return ()
+        firma = self._firma_dibujo()
+        return {pid for pid, vieja in self._guias_viejas.items() if vieja == firma}
 
     def tomar_avisos(self):
         """Avisos de un renglón que dejó el último cambio (un patrón que perdió un vínculo…); al leerlos se borran."""
@@ -423,6 +527,9 @@ class _Patrones:
                     if abs(math.remainder(a1 - a0, 360.0)) < 1e-9:
                         continue                                   # la dirección no cambió
                     nuevo[f"dir{k}"] = (despues / np.linalg.norm(despues)).tolist()
+                    if str(k) in registro.get("guia", {}):        # H97: la guía gira con lo que se transforma
+                        g = m @ registro["guia"][str(k)]
+                        registro["guia"] = {**registro["guia"], str(k): (g / np.linalg.norm(g)).tolist()}
                     if linea is not None and not va(linea):       # la línea queda quieta: ya no puede mandar
                         nuevo[f"linea{k}"] = None
                         if p[f"cantidad{k}"] > 1:
