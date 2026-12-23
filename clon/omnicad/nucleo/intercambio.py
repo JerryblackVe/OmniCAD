@@ -565,13 +565,16 @@ def _sin_stdout_nativo():
     /dev/null; el resto de los errores de otras operaciones no se toca. shortcut: el descriptor es del proceso, así
     que un hilo que imprima justo en ese instante pierde la línea (las lecturas entre sí van con cerrojo); Windows sin probar (ucrtbase)."""
     with _CERROJO_STDOUT:
+        guardado = None
         try:
             sys.stdout.flush()
             guardado = os.dup(1)
-        except (OSError, ValueError, AttributeError):       # sin descriptor 1 (pythonw, stdout cerrado)
+            nulo = os.open(os.devnull, os.O_WRONLY)
+        except (OSError, ValueError, AttributeError):       # sin descriptor 1 (pythonw, stdout cerrado) o sin NUL (B-1333)
+            if guardado is not None:
+                os.close(guardado)
             yield
             return
-        nulo = os.open(os.devnull, os.O_WRONLY)
         try:
             os.dup2(nulo, 1)
             yield
