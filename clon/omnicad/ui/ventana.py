@@ -14,6 +14,7 @@ BOCETO y la paleta de boceto, y "Terminar boceto" guarda el paso en el timeline.
 se muestra el modelo como estaba en ese punto del timeline.
 Esta capa no hace geometría: arma operaciones con los diálogos y se las pasa al Documento.
 """
+import copy
 import functools
 import gc
 import logging
@@ -4189,13 +4190,19 @@ class VentanaPrincipal(QMainWindow):
                           marco=datos.get("marco"), cara=datos.get("cara"), ancla=datos.get("ancla"), boceto=boceto) if op is None
                  else OpBoceto(op.id, op.nombre, op.suprimida, boceto=boceto, **op.p))
         cambiar = (lambda: self._agregar(nueva)) if op is None else (lambda: self._reemplazar(nueva))
+        como_estaban = [(t, t.texto, t.parametro_texto, t.parametro_altura, t.altura_expr)
+                        for t in boceto.curvas.values() if t.tipo == "texto"]
         def en_un_paso():
+            for t, *antes_del_intento in como_estaban:    # B-1745: el cálculo aparte la repite; ligar los cambia
+                t.texto, t.parametro_texto, t.parametro_altura, t.altura_expr = antes_del_intento
             with sesion.transaccion():    # los parámetros y el boceto: un solo deshacer
                 sesion.tolerar_errores = True
                 for t in textos:
                     ligar_parametro_texto(self.doc, t, t.texto)
                 sincronizar_alturas_texto(self.doc, boceto)
                 if renombra:
+                    # renombrar cambia la tabla de configuraciones en el lugar: sin copia, volver atrás no la recupera (B-1745)
+                    self.doc.configuraciones = copy.deepcopy(self.doc.configuraciones)
                     renombrar_cotas(self.doc, op.boceto, boceto)
                 cambiar()
                 if op is not None:
@@ -4204,22 +4211,26 @@ class VentanaPrincipal(QMainWindow):
         cambio = []
         self.doc.suscribir(oyente := lambda: cambio.append(True))
         try:
-            if not (textos or sueltos or renombra):
-                self._guardar_o_volver(cambiar, volver, motivo)
-            elif not self._intentar(en_un_paso, al_rechazar=motivo.append):
-                volver()
+            con_parametros = bool(textos or sueltos or renombra)
+            self._guardar_o_volver(en_un_paso if con_parametros else cambiar, volver, motivo, reintentar=con_parametros)
         finally:
             self.doc.desuscribir(oyente)
         if not cambio:          # P-124: si el documento avisó, `_actualizar` ya redibujó con el estado nuevo
             self._refrescar_visibilidad()
 
 
-    def _guardar_o_volver(self, cambiar, volver, motivo):
+    def _guardar_o_volver(self, cambiar, volver, motivo, reintentar=False):
         """El boceto entra al documento (B-880: cálculo y rearmado aparte, como Aceptar de un comando; trababa la ventana
         2,35 s) o se vuelve al editor. Es un método y no una función local que se llame a sí misma: eso deja un ciclo que
         retiene la ventana, y si lo suelta el recolector en otro hilo la app se cae (B-1057)."""
-        otra_vez = functools.partial(self._guardar_o_volver, cambiar, volver, motivo)
-        if self._cambio_aparte(cambiar, al_terminar=otra_vez, al_fallar=volver, al_rechazar=motivo.append) is False:
+        otra_vez = functools.partial(self._guardar_o_volver, cambiar, volver, motivo, reintentar)
+        def al_fallar():
+            if reintentar and motivo:    # B-1745: falló el cálculo aparte (Cancelar no deja motivo): como antes, en la ventana
+                motivo.clear()
+                if self._intentar(cambiar, al_rechazar=motivo.append):
+                    return
+            volver()
+        if self._cambio_aparte(cambiar, al_terminar=otra_vez, al_fallar=al_fallar, al_rechazar=motivo.append) is False:
             volver()
 
     def _volver_al_boceto(self, reabrir, motivo):
