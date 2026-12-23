@@ -614,17 +614,18 @@ def _con_condiciones(exteriores, inicio, fin, medias=None, signo_fin=1.0):
             vecino = exteriores[1] if pos == 0 else exteriores[-2]
             if tipo != "vertice" or pos not in (0, len(exteriores) - 1) or vecino[0] != "alambre":
                 raise geo.ErrorGeometria("⚠ «Punto tangente» necesita un perfil punto.")
-            if float(cond.get("peso", 1.0)) <= 0:
-                raise geo.ErrorGeometria("⚠ El peso de la condición debe ser positivo.")
-            from .superficies import _domo
+            from .superficies import _domo, _exigir_peso
+            _exigir_peso("punto_tangente", float(cond.get("peso", 1.0)))
             (delante if pos == 0 else detras)[pos] = _domo(_xyz(BRep_Tool.Pnt_s(w)), vecino[1], float(cond.get("peso", 1.0)))
             continue
         if tipo != "alambre":
             raise geo.ErrorGeometria("⚠ La condición de borde necesita un contorno.")
         # P-147d: como Fusion, se mide desde la normal (0 = perpendicular) y da vueltas; acá, desde el plano de la sección
         angulo, peso = (90.0 - float(cond.get("angulo", 0.0))) % 360.0, float(cond.get("peso", 1.0))
-        if not 0 < angulo < 180 or peso <= 0:
-            raise geo.ErrorGeometria("Ángulo de borde entre −90° y 90°; peso > 0.")
+        from .superficies import _exigir_peso
+        _exigir_peso(cond["tipo"], peso)
+        if not 0 < angulo < 180:
+            raise geo.ErrorGeometria("El ángulo de despegue va de −90° a 90°.")
         es_extremo = pos in (0, len(exteriores) - 1)
         if cond["tipo"] in ("tangente", "suave") and not es_extremo:
             raise geo.ErrorGeometria(f"⚠ Condición {'Tangente' if cond['tipo'] == 'tangente' else 'Suave'}: solo en los extremos.")
@@ -1168,7 +1169,9 @@ def _exigir_ida(secciones):
     avance = [float(np.dot(x - c[0], eje)) for x in c]
     for i in range(len(c) - 1):
         if avance[i + 1] < avance[i] - 1e-9 * float(np.dot(eje, eje)):
-            raise geo.ErrorGeometria(f"Solevado: la sección {i + 2} va hacia atrás.")
+            error = geo.ErrorGeometria(f"Solevado: la sección {i + 2} va hacia atrás.")
+            error.seccion = i + 2
+            raise error
 
 
 def _centro_alambre(w):

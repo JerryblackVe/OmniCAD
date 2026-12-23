@@ -268,6 +268,13 @@ PESO_MAXIMO = 5.0
 _migrar_solevacion = _migrador("version_tope", "version_solevacion")
 
 
+def con_nombre_de_perfil(exc, refs, estado):
+    """B-1963: «la sección 3» no dice cuál es: se suma el boceto, que es lo que muestra su fila en el panel."""
+    k = getattr(exc, "seccion", None)
+    br = estado.bocetos.get(refs[k - 1].get("boceto")) if k and k <= len(refs) else None
+    return geo.ErrorGeometria(str(exc).replace(f"sección {k}", f"sección {k} (boceto {br.nombre})")) if br else exc
+
+
 class OpSolevacion(_OpCrear):
     """Solevación de Fusion [SLD-LOFT-SOLID]: perfiles en orden (o un punto en los extremos), carril o
     línea central, cerrada y tramos rectos. `cadena` (Chain Selection): una arista de un cuerpo o una curva de boceto,
@@ -295,7 +302,8 @@ class OpSolevacion(_OpCrear):
             return None
         peso = ctx.evaluar(str(c.get("peso", "1")), "escalar")
         if peso > PESO_MAXIMO and _version_de(self.p, "version_tope") == 2:
-            raise ErrorOperacion(f"El peso de la condición: {PESO_MAXIMO:g} o menos.")
+            from ..nucleo.superficies import _nombre_peso
+            raise ErrorOperacion(f"{_nombre_peso(c.get('tipo'))}: {PESO_MAXIMO:g} o menos.")
         salida = {"tipo": c.get("tipo", "libre"), "angulo": angulo_sin_signo(ctx.evaluar(str(c.get("angulo", "0 deg")), ANGULO)),
                   "peso": peso}
         if salida["tipo"] in ("tangente", "suave"):
@@ -324,14 +332,17 @@ class OpSolevacion(_OpCrear):
                 carriles.append(riel)
         central = _aristas(self.p["linea_central"], estado)[1] if self.p["linea_central"] else None
         avisos = [] if _version_de(self.p, "version_solevacion") == 1 else None    # None: lo que no se puede, es error
-        forma = _sc().solevar(secciones, avisos=avisos, carriles=[c[0] if len(c) == 1 else c for c in carriles], linea_central=central,
-                              cerrada=self.p["cerrada"], reglada=self.p["reglada"],
-                              condicion_inicio=self._condicion("condicion_inicio", ctx, estado),
-                              condicion_fin=self._condicion("condicion_fin", ctx, estado),
-                              condiciones_medias={int(k): self._condicion(None, ctx, estado, cond)
-                                                  for k, cond in (self.p.get("condiciones_medias") or {}).items()},
-                              fusionar_tangentes=bool(self.p.get("fusionar_tangentes")),
-                              condicion_exacta=bool(self.p.get("condicion_exacta")))
+        try:
+            forma = _sc().solevar(secciones, avisos=avisos, carriles=[c[0] if len(c) == 1 else c for c in carriles], linea_central=central,
+                                  cerrada=self.p["cerrada"], reglada=self.p["reglada"],
+                                  condicion_inicio=self._condicion("condicion_inicio", ctx, estado),
+                                  condicion_fin=self._condicion("condicion_fin", ctx, estado),
+                                  condiciones_medias={int(k): self._condicion(None, ctx, estado, cond)
+                                                      for k, cond in (self.p.get("condiciones_medias") or {}).items()},
+                                  fusionar_tangentes=bool(self.p.get("fusionar_tangentes")),
+                                  condicion_exacta=bool(self.p.get("condicion_exacta")))
+        except geo.ErrorGeometria as e:
+            raise con_nombre_de_perfil(e, self.p["secciones"], estado) from None
         for texto in avisos or ():
             ctx.aviso(texto)
         if geo.sin_volumen(forma):

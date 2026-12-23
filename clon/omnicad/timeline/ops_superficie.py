@@ -14,7 +14,7 @@ from .operaciones import (ANGULO, OPERACIONES_CUERPO, ErrorOperacion, Operacion,
                           _migrador, _resolver, _resolver_todas, _version_de, aplicar_resultado, en_componente_nuevo,
                           espesor_plastico, registrar_operacion)
 from .ops_modificar import OpEmpalme, empalme_de_reglas
-from .ops_solido import PESO_MAXIMO, OpBobina, _migrar_solevacion, OpTuberia, _en_cadena, angulo_sin_signo, _exigir_sin_autointersecciones, _migrar_angulo_despegue
+from .ops_solido import PESO_MAXIMO, OpBobina, _migrar_solevacion, OpTuberia, _en_cadena, angulo_sin_signo, con_nombre_de_perfil, _exigir_sin_autointersecciones, _migrar_angulo_despegue
 
 LADOS = {"un_lado": "Un lado", "dos_lados": "Dos lados", "simetrica": "Simétrica"}
 
@@ -274,7 +274,7 @@ class OpSupSolevacion(_OpSuperficie):
             return None
         peso = ctx.evaluar(str(cond.get("peso", "1")), "escalar")
         if peso > PESO_MAXIMO and _version_de(self.p, "version_tope") == 2:
-            raise ErrorOperacion(f"El peso de la condición: {PESO_MAXIMO:g} o menos.")
+            raise ErrorOperacion(f"{_sf()._nombre_peso(cond.get('tipo'))}: {PESO_MAXIMO:g} o menos.")
         salida = {"tipo": cond.get("tipo", "libre"), "angulo": angulo_sin_signo(ctx.evaluar(str(cond.get("angulo", "0 deg")), ANGULO)),
                   "peso": peso, "alineacion": cond.get("alineacion", "libre")}
         if salida["tipo"] in ("tangente", "suave"):
@@ -305,13 +305,16 @@ class OpSupSolevacion(_OpSuperficie):
                 rieles.append(riel)
         central = _curvas(p["linea_central"], estado, "la línea central")[1] if p["linea_central"] else None
         avisos = [] if _version_de(p, "version_solevacion") == 1 else None
-        forma = _sf().solevar_superficie(
-            secciones, avisos=avisos, cerrada=p["cerrada"], reglada=p["reglada"], rieles=rieles, linea_central=central,
-            condicion_inicio=self._condicion(p["condicion_inicio"], ents, 0, ctx, estado),
-            condicion_fin=self._condicion(p["condicion_fin"], ents, -1, ctx, estado),
-            condiciones_medias={int(k): self._condicion(c, ents, int(k), ctx, estado)
-                                for k, c in p["condiciones_medias"].items()},
-            fusionar_tangentes=p["fusionar_tangentes"], condicion_exacta=p["condicion_exacta"])
+        try:
+            forma = _sf().solevar_superficie(
+                secciones, avisos=avisos, cerrada=p["cerrada"], reglada=p["reglada"], rieles=rieles, linea_central=central,
+                condicion_inicio=self._condicion(p["condicion_inicio"], ents, 0, ctx, estado),
+                condicion_fin=self._condicion(p["condicion_fin"], ents, -1, ctx, estado),
+                condiciones_medias={int(k): self._condicion(c, ents, int(k), ctx, estado)
+                                    for k, c in p["condiciones_medias"].items()},
+                fusionar_tangentes=p["fusionar_tangentes"], condicion_exacta=p["condicion_exacta"])
+        except geo.ErrorGeometria as e:
+            raise con_nombre_de_perfil(e, p["secciones"], estado) from None
         for texto in avisos or ():
             ctx.aviso(texto)
         _exigir_sin_autointersecciones(ctx, forma, "La lámina", "reordená los perfiles.", superficie=True)

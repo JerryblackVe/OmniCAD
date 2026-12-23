@@ -986,8 +986,7 @@ def _cupula(secs, inicio, fin, solido):
     from OCP.OCP.collections import Array1_double, Array1_int, Array2_double, Array2_gp_Pnt
     from . import solidos_crear as sc
     peso, p = float(cond.get("peso", 1.0)), _np(BRep_Tool.Pnt_s(punta))
-    if peso <= 0:
-        raise geo.ErrorGeometria("El peso debe ser positivo.")
+    _exigir_peso("punto_tangente", peso)
     c = sc._centro_alambre(perfil)
     n = _normal_seccion(perfil, p - c)
     q = p - float((p - c) @ n) * n
@@ -1134,8 +1133,9 @@ def _solevar_coaxial(secs, inicio, fin, medias, solido, seguir=False):
             return "not-a-knot"
         angulo = float(cond.get("angulo", 0)) if cond["tipo"] == "direccion" else 0.0
         angulo, peso = (angulo + 180) % 360 - 180, float(cond.get("peso", 1))
-        if not -90 < angulo < 90 or not peso > 0:
-            raise geo.ErrorGeometria("Ángulo entre −90° y 90°; peso positivo.")
+        _exigir_peso(cond["tipo"], peso)
+        if not -90 < angulo < 90:
+            raise geo.ErrorGeometria("El ángulo de despegue va de −90° a 90°.")
         a = math.radians(abs(angulo))      # Fusion no mira el signo, y en los dos extremos inclina hacia afuera al avanzar
         return 1, peso * np.array([math.sin(a), math.cos(a)])
 
@@ -1179,14 +1179,23 @@ def _solevar_coaxial(secs, inicio, fin, medias, solido, seguir=False):
     return resultado["forma"] if resultado["es_solido"] else None
 
 
+def _nombre_peso(tipo):
+    """El campo del peso, como lo llama el panel."""
+    return "El peso de despegue" if tipo == "direccion" else "El peso de tangencia"
+
+
+def _exigir_peso(tipo, peso):
+    if not peso > 0:
+        raise geo.ErrorGeometria(f"{_nombre_peso(tipo)} tiene que ser mayor que 0.")
+
+
 def _auxiliares(sec, otra, cond, signo, exacta=False):
     """Secciones auxiliares de la condición `cond` del perfil `sec` hacia su vecino `otra`, de la más cercana a la más
     lejana. La solevación pasa por ellas: así sale con la dirección pedida (aproximación, como en la solevación sólida).
     Con `exacta` un perfil cerrado también se corre punto por punto, y el ángulo vale en todo el contorno."""
     from . import solidos_crear as sc
     tipo, peso = cond["tipo"], float(cond.get("peso", 1.0))
-    if peso <= 0:
-        raise geo.ErrorGeometria("El peso debe ser positivo.")
+    _exigir_peso(tipo, peso)
 
     def centro(s):
         return _np(BRep_Tool.Pnt_s(s[1])) if s[0] == "vertice" else sc._centro_alambre(s[1])

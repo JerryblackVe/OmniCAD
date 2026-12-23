@@ -240,11 +240,39 @@ class Solevacion(Comando):
                 return
             filas = self._filas_medias(panel.valores)
             filas.pop(str(i), None)
+            getattr(panel, "_de_extremo", {}).pop(id(panel.valores["secciones"][i]), None)     # eligió otra
             if w.currentData() == "direccion":
                 filas[str(i)] = ["0 deg", "1"]
             self._poner_medias(panel, filas)
         w.currentIndexChanged.connect(cambio)
         return w
+
+    def al_reordenar(self, panel, clave, nueva):
+        """B-1957: la condición es del perfil y no de la fila: al reordenar o quitar, se va con él."""
+        v = panel.valores
+        antes = v.get(clave) or []
+        orden = [next((i for i, h in enumerate(antes) if h is x), None) for x in nueva]
+        if clave != "secciones" or None in orden or orden == list(range(len(antes))):   # entró otro: es otra elección
+            return
+        libre = {"condicion": "libre", "angulo": "0 deg", "peso": "1", "cara": [], "alineacion": "libre"}
+        medias = self._filas_medias(v)
+        # Tangente y Suave no existen en el medio: mientras el perfil está ahí, su condición se guarda con él
+        guardadas = getattr(panel, "_de_extremo", {})
+
+        def de(i):
+            lado = "inicio" if i == 0 else "fin" if i == len(antes) - 1 else None
+            if lado:
+                return {k: v.get(f"{k}_{lado}", x) for k, x in libre.items()}
+            if str(i) in medias:
+                return dict(libre, condicion="direccion", angulo=medias[str(i)][0], peso=medias[str(i)][1])
+            return guardadas.get(id(antes[i]), libre)
+        conds = [de(i) for i in orden]
+        extremos = {"inicio": conds[0] if conds else libre, "fin": conds[-1] if len(conds) > 1 else libre}
+        nuevos = {f"{k}_{lado}": x for lado, c in extremos.items() for k, x in c.items() if f"{k}_{lado}" in v}
+        panel._de_extremo = {id(nueva[i]): c for i, c in enumerate(conds[1:-1], 1) if c["condicion"] in ("tangente", "suave")}
+        nuevos["medias"] = "; ".join(f"{i + 1}:{c['angulo']}:{c['peso']}" for i, c in enumerate(conds[1:-1], 1)
+                                     if c["condicion"] == "direccion")
+        panel.set_valores(nuevos)
 
     def al_cambiar(self, panel, clave):
         fila = panel.valores.get("fila_secciones")
@@ -252,9 +280,11 @@ class Solevacion(Comando):
             n, filas = len(panel.valores.get("secciones") or []), self._filas_medias(panel.valores)
             if any(not 0 < int(k) < n - 1 for k in filas):
                 self._poner_medias(panel, {k: x for k, x in filas.items() if 0 < int(k) < n - 1})
-        elif clave == "fila_secciones" and _fila_media(panel.valores) and str(fila) in self._filas_medias(panel.valores):
-            angulo, peso = self._filas_medias(panel.valores)[str(fila)]
-            panel.set_valores({"angulo_medio": angulo, "peso_medio": peso})
+        if clave in ("secciones", "fila_secciones"):     # al quitar una fila, la elegida pasa a ser otro perfil
+            filas = self._filas_medias(panel.valores)
+            if _fila_media(panel.valores) and str(fila) in filas:
+                angulo, peso = filas[str(fila)]
+                panel.set_valores({"angulo_medio": angulo, "peso_medio": peso})
         elif clave in ("angulo_medio", "peso_medio") and _fila_media(panel.valores):
             filas = self._filas_medias(panel.valores)
             if str(fila) in filas:

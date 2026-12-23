@@ -405,6 +405,9 @@ class Comando:
     def preparar_panel(self, panel):
         """Conecta controles dependientes después de crear todos los campos."""
 
+    def al_reordenar(self, panel, clave, nueva):
+        """Antes de que las filas de `clave` queden como `nueva` (▲▼, ✕ o clic sobre algo ya elegido)."""
+
     def al_cambiar(self, panel, clave):
         """Gancho después de cambiar el valor de `clave` (a mano, con un asa o por código): permite ajustar otros
         campos o refrescar un widget propio. No debe cambiar `clave` otra vez sin cuidar la recursión."""
@@ -2027,6 +2030,7 @@ class PanelComando(QFrame):
         lista = list(self.valores.get(campo.clave) or [])
         if 0 <= i < len(lista):
             del lista[i]
+            self.comando.al_reordenar(self, campo.clave, lista)
             self.valores[campo.clave] = lista
             self._refrescar_seleccion()
             self._actualizar_visibles()
@@ -2038,6 +2042,7 @@ class PanelComando(QFrame):
         lista = list(self.valores.get(campo.clave) or [])
         if 0 <= j < len(lista):
             lista[i], lista[j] = lista[j], lista[i]
+            self.comando.al_reordenar(self, campo.clave, lista)
             self.valores[campo.clave] = lista
             self._refrescar_seleccion()
             self.filas_sel[campo.clave].tabla.selectRow(j)
@@ -2146,6 +2151,7 @@ class PanelComando(QFrame):
             lista = [hit]
         elif campo.maximo is None or len(lista) < campo.maximo:
             lista.append(hit)
+        self.comando.al_reordenar(self, campo.clave, lista)
         self.valores[campo.clave] = lista
         self._refrescar_seleccion()
         if campo.maximo is not None and len(lista) >= campo.maximo:
