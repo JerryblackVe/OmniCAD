@@ -1731,3 +1731,178 @@ def test_b1664_texto_y_altura_de_una_tambien_con_el_calculo_aparte(pesado):
     assert len(v.doc._deshacer) == deshacer + 1
     v.doc.deshacer()
     assert valores() == ("AB", 4)
+
+
+# ------------------------------------------------------------ B-2002: en Boceto 3D manda la herramienta de la cinta
+def _con_3d(v, avisos=None):
+    """Boceto nuevo con la casilla «Boceto 3D» marcada, sin tocar la lista de la paleta."""
+    from PySide6.QtWidgets import QApplication
+    _boceto(v)
+    m = v.modo_boceto
+    m.paleta.checks["boceto3d"].setChecked(True)
+    QApplication.processEvents()
+    if avisos is not None:
+        v.mensaje = lambda texto, ms=5000: avisos.append(texto)
+    return m, m.interaccion3d
+
+
+@pytest.fixture
+def sin_avisos_pegados(ventana):
+    yield ventana
+    ventana.__dict__.pop("mensaje", None)          # la ventana es la del módulo
+
+
+@pytest.mark.parametrize("accion,en_3d,clics,tipos", [
+    ("sk_circulo", "circulo", [(10, 10), (30, 10)], ["circulo"]),
+    ("sk_rectangulo", "rectangulo", [(-30, -20), (10, 15)], ["linea"] * 4),
+    ("sk_arco", "arco", [(-20, 0), (20, 0), (0, 15)], ["arco"]),
+    ("sk_elipse", "elipse", [(0, 0), (30, 0), (0, 12)], ["elipse"]),
+    ("sk_conica", "conica", [(-20, 0), (20, 0), (0, 15)], ["conica"]),
+])
+def test_b2002_la_cinta_cambia_la_herramienta_del_boceto_3d(ventana, accion, en_3d, clics, tipos):
+    m, it = _con_3d(ventana)
+    m.acciones["sk_linea"].trigger()
+    m.acciones[accion].trigger()
+    assert m.paleta.h3d.currentData() == en_3d and it.herramienta == en_3d and m.acciones[accion].isChecked()
+    for c in clics:
+        _clic3d(m, it, *c)
+    assert [c["tipo"] for c in _curvas3d(m)] == tipos and not m.boceto.curvas
+
+
+def test_b2002_el_atajo_tambien_la_cambia(ventana):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    m, it = _con_3d(ventana)
+    m.acciones["sk_linea"].trigger()
+    QTest.keyClick(m.lienzo, Qt.Key_C)
+    _clic3d(m, it, 10, 10)
+    _clic3d(m, it, 30, 10)
+    assert m.paleta.h3d.currentData() == "circulo" and [c["tipo"] for c in _curvas3d(m)] == ["circulo"]
+
+
+def test_b2002_la_lista_de_la_paleta_marca_el_boton_de_la_cinta(ventana):
+    m, _it = _con_3d(ventana)
+    for clave, boton in (("circulo", "sk_circulo"), ("spline", "sk_spline_ajuste"), ("punto", "sk_punto")):
+        _herramienta3d(m, clave)
+        assert m.acciones[boton].isChecked() and f"sk_{m.lienzo.herramienta}" == boton
+    _herramienta3d(m, "seleccionar")
+    assert not any(a.isChecked() for k, a in m.acciones.items() if k in ("sk_circulo", "sk_punto", "sk_spline_ajuste"))
+    assert m.lienzo.herramienta == "seleccionar"
+
+
+@pytest.mark.parametrize("como", ["esc", "cinta"])
+def test_b2002_seleccionar_y_esc_dejan_de_dibujar_y_supr_borra(ventana, como):
+    from PySide6.QtCore import Qt
+    m, it = _con_3d(ventana)
+    m.acciones["sk_linea"].trigger()
+    _clic3d(m, it, 10, 10)
+    _clic3d(m, it, 40, 10)
+    if como == "esc":
+        _tecla(m.lienzo, Qt.Key_Escape)                 # corta la cadena: sigue en Línea
+        assert it.picks == [] and m.paleta.h3d.currentData() == "linea"
+        _tecla(m.lienzo, Qt.Key_Escape)                 # sin figura a medias: sale de la herramienta
+    else:
+        ventana.acciones["seleccionar"].trigger()
+    assert m.paleta.h3d.currentData() == "seleccionar" and not m.acciones["sk_linea"].isChecked()
+    _clic3d(m, it, 30, 10)                              # elige la línea, no dibuja
+    assert len(_curvas3d(m)) == 1 and it.picks == [] and it.seleccion
+    _tecla(m.lienzo, Qt.Key_Delete)
+    assert not _curvas3d(m)
+
+
+@pytest.mark.parametrize("accion", ["sk_rectangulo_3p", "sk_linea_medio", "sk_cota", "sk_recortar",
+                                    "sk_r_horizontal_vertical"])
+def test_b2002_lo_que_no_esta_en_3d_avisa_y_no_dibuja_otra_cosa(sin_avisos_pegados, accion):
+    avisos = []
+    m, it = _con_3d(sin_avisos_pegados, avisos)
+    m.acciones["sk_linea"].trigger()
+    avisos.clear()
+    m.acciones[accion].trigger()
+    assert "Boceto 3D" in avisos[-1] and "\n" not in avisos[-1] and len(avisos[-1]) <= 60, avisos
+    assert m.lienzo.herramienta == "seleccionar" and m.paleta.h3d.currentData() == "seleccionar"
+    _clic3d(m, it, 10, 10)
+    _clic3d(m, it, 40, 25)
+    _clic3d(m, it, 5, 30)
+    assert not _curvas3d(m) and not m.boceto.curvas and it.picks == []
+
+
+def test_b2002_una_restriccion_sobre_lo_2d_elegido_se_aplica_igual(sin_avisos_pegados):
+    from PySide6.QtCore import Qt
+    avisos = []
+    m, it = _con_3d(sin_avisos_pegados, avisos)
+    linea = m.boceto.agregar_linea((-40, -30), (-10, -29))
+    _tecla(m.lienzo, Qt.Key_A, Qt.ControlModifier)
+    m.lienzo.seleccion = [linea]
+    m.acciones["sk_r_horizontal_vertical"].trigger()
+    assert any(r.tipo == "horizontal" for r in m.boceto.restricciones.values())
+    assert not any("Boceto 3D" in a for a in avisos), avisos
+    assert it.herramienta == "seleccionar"
+
+
+def test_b2002_prender_y_apagar_no_cambia_la_herramienta_en_la_mano(ventana):
+    from PySide6.QtWidgets import QApplication
+    lz = _boceto(ventana, "seleccionar")
+    m = ventana.modo_boceto
+    casilla = m.paleta.checks["boceto3d"]
+    m.acciones["sk_circulo"].trigger()
+    _clic(lz, 0, 0)                                     # un círculo 2D a medias: se descarta al pasar a 3D
+    casilla.setChecked(True)
+    QApplication.processEvents()
+    assert lz.clics == [] and m.paleta.h3d.currentData() == "circulo" and m.acciones["sk_circulo"].isChecked()
+    casilla.setChecked(False)
+    assert lz.herramienta == "circulo" and m.acciones["sk_circulo"].isChecked()
+    _clic(lz, 0, 0)
+    _clic(lz, 15, 0)
+    assert len(lz.b.curvas) == 1 and not _curvas3d(m)   # en 2D, como siempre
+
+
+def test_b2002_marcar_sin_herramienta_dibuja_con_la_de_la_paleta_y_al_apagar_vuelve(ventana):
+    m, it = _con_3d(ventana)
+    assert m.paleta.h3d.currentData() == "linea" and m.acciones["sk_linea"].isChecked()
+    _clic3d(m, it, 10, 10)
+    _clic3d(m, it, 40, 10)
+    assert len(_curvas3d(m)) == 1
+    m.paleta.checks["boceto3d"].setChecked(False)
+    assert m.lienzo.herramienta == "seleccionar" and not m.acciones["sk_linea"].isChecked()
+
+
+def test_b2002_spline_punto_y_texto_desde_la_cinta(ventana):
+    from PySide6.QtCore import Qt
+    m, it = _con_3d(ventana)
+    m.acciones["sk_spline_ajuste"].trigger()
+    for c in ((-30, 0), (0, 20), (30, 0)):
+        _clic3d(m, it, *c)
+    _tecla(m.lienzo, Qt.Key_Return)
+    assert [c["tipo"] for c in _curvas3d(m)] == ["spline"]
+    n = len(m.boceto.geo3d["puntos"])
+    m.acciones["sk_punto"].trigger()
+    _clic3d(m, it, 40, -30)
+    assert len(m.boceto.geo3d["puntos"]) == n + 1
+    n = len(_curvas3d(m))
+    m.acciones["sk_texto"].trigger()
+    assert m._paneles["caracter"].isHidden()             # la tarjeta de letras 2D no vale en 3D
+    _clic3d(m, it, -60, -40)
+    assert len(_curvas3d(m)) > n and not m.boceto.curvas
+
+
+def test_b2002_desde_la_paleta_el_foco_no_salta_al_lienzo(ventana):
+    from PySide6.QtCore import Qt
+    m, _it = _con_3d(ventana)
+    ventana.activateWindow()
+    m.paleta.h3d.setFocus()
+    _tecla(m.paleta.h3d, Qt.Key_Down)                   # de Línea a Spline, con el teclado
+    _tecla(m.paleta.h3d, Qt.Key_Down)
+    assert m.paleta.h3d.currentData() == "punto" and m.paleta.h3d.hasFocus() and m.lienzo.herramienta == "punto"
+
+
+def test_b2002_reabrir_un_boceto_con_dibujo_3d_arranca_en_seleccionar(ventana):
+    from omnicad.restricciones import Boceto
+    from omnicad.restricciones import boceto3d as b3
+    boceto = Boceto()
+    b3.agregar_linea(boceto, (30, 30, 0), (60, 30, 0))
+    ventana._iniciar_boceto(boceto, base.PLANO, {"op": None, "plano": "XY", "marco": None})
+    m = ventana.modo_boceto
+    it = m.interaccion3d
+    assert m.paleta.checks["boceto3d"].isChecked() and m.paleta.h3d.currentData() == "seleccionar"
+    _clic3d(m, it, 45, 30)
+    assert len(_curvas3d(m)) == 1 and it.picks == [] and it.seleccion
