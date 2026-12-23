@@ -646,6 +646,7 @@ class LienzoDibujoMixin:
                 continue
             actual.clear()
             girar = None                             # ángulo del texto (grados) en las cotas lineales
+            cola = None                              # (flecha, texto en la recta) si el texto pasa de un extremo
             try:
                 valor = self.b.medir(c)
             except (ErrorBoceto, KeyError, ZeroDivisionError):
@@ -685,6 +686,11 @@ class LienzoDibujoMixin:
                 self._flecha(p, qa, qb)
                 self._flecha(p, qb, qa)
                 q = a_px(u[0] * um + n[0] * s, u[1] * um + n[1] * s)
+                eje = qb - qa
+                if (largo2 := QPointF.dotProduct(eje, eje)) > 1e-6:
+                    t = QPointF.dotProduct(q - qa, eje) / largo2
+                    if t < 0 or t > 1:
+                        cola = (qa if t < 0 else qb), q
                 d = (qa + qb) / 2 - (pa + pb) / 2
                 largo = math.hypot(d.x(), d.y())
                 if largo > 1e-6:
@@ -751,6 +757,10 @@ class LienzoDibujoMixin:
                     p.drawLine(q, a_px(*c.datos["ubic"]))
                     q, afuera, girar = a_px(*c.datos["ubic"]), QPointF(0, 0), None
             w, h = fm.horizontalAdvance(texto) + 4, fm.height()
+            if cola:                                 # B-1741: la línea de cota se estira hasta el texto, como Fusion
+                flecha, medio_texto = cola
+                d = medio_texto - flecha
+                raya(flecha, medio_texto + d * (w / 2 / math.hypot(d.x(), d.y())))
             if girar is not None:                    # texto a lo largo de la línea: se aleja medio alto
                 centro = q + afuera * (h / 2 + 1)
             else:

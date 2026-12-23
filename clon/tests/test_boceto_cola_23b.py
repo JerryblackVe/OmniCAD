@@ -5,6 +5,8 @@ import math
 
 import numpy as np
 import pytest
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import QMouseEvent
 
 import test_boceto_rep_pantalla as base
 from omnicad.restricciones import objetos, resolver
@@ -65,9 +67,6 @@ def test_b1929_con_el_objeto_escalado_no_se_dibuja_una_medida_falsa(ventana):
 
 
 def test_b1929_arrastrar_la_cota_de_un_objeto_girado_la_lleva_al_cursor(ventana):
-    from PySide6.QtCore import QPointF, Qt
-    from PySide6.QtGui import QMouseEvent
-
     lz, cotas, oid = _cotas_en_objeto(ventana)
     _mover_objeto(lz, oid, objetos.afin(angulo=90))
     lz.grab()
@@ -94,3 +93,58 @@ def test_b1929_punto_y_spline_miden_igual_despues_de_mover():
     objetos.transformar(b, [oid], objetos.afin(dy=50))
     assert b.medir(b.cotas[cid]) == pytest.approx(antes, abs=1e-6)
     assert np.array(b.segmento_cota(b.cotas[cid])) == pytest.approx(np.array(tramo), abs=1e-6)
+
+
+# ------------------------------------------------------------ B-1741: el texto de la cota pasado un extremo
+
+def _cota_de_linea(v, fin, **datos):
+    ids = {}
+
+    def preparar(b):
+        linea = b.agregar_linea((0, 0), fin)
+        ids["cota"] = b.agregar_cota("distancia", [linea], "20", datos=datos)
+
+    lz = base._boceto(v, preparar=preparar)
+    lz.grab()
+    return lz, ids["cota"]
+
+
+def _sobre_la_linea(lz, cid):
+    """Hasta dónde llega lo dibujado sobre la recta de la línea de cota, en fracciones de su largo (0..1 = entre
+    flechas), y en qué fracción está el centro del texto."""
+    rayas = lz._trazos_cotas[cid]
+    qa, qb = rayas[0]
+    eje = qb - qa
+    largo2 = QPointF.dotProduct(eje, eje)
+    fraccion = lambda q: QPointF.dotProduct(q - qa, eje) / largo2
+    encima = [q for raya in rayas for q in raya
+              if abs((q - qa).x() * eje.y() - (q - qa).y() * eje.x()) < 0.01 * math.sqrt(largo2)]
+    fracciones = [fraccion(q) for q in encima]
+    return min(fracciones), max(fracciones), fraccion(lz._zonas_cotas[cid].center())
+
+
+@pytest.mark.parametrize("fin", [(20, 0), (0, 20), (12, 16)], ids=["horizontal", "vertical", "inclinada"])
+@pytest.mark.parametrize("texto", [25, -25], ids=["pasado_b", "pasado_a"])
+def test_b1741_la_linea_de_cota_llega_hasta_el_texto(ventana, fin, texto):
+    lz, cid = _cota_de_linea(ventana, fin, desfase=-8, texto=texto)
+    desde, hasta, centro = _sobre_la_linea(lz, cid)
+    assert not 0 <= centro <= 1
+    assert desde < centro < hasta, (desde, centro, hasta)
+
+
+def test_b1741_con_el_texto_entre_las_flechas_la_linea_no_cambia(ventana):
+    lz, cid = _cota_de_linea(ventana, (20, 0), desfase=-8, texto=5)
+    desde, hasta, _centro = _sobre_la_linea(lz, cid)
+    assert (desde, hasta) == pytest.approx((0, 1), abs=1e-6) and len(lz._trazos_cotas[cid]) == 3
+
+
+def test_b1741_arrastrando_el_texto_afuera_la_linea_se_estira_con_el_mouse(ventana):
+    lz, cid = _cota_de_linea(ventana, (20, 0))
+    agarre = lz._zonas_cotas[cid].center()
+    destino = agarre + (lz.a_px(30, 0) - lz.a_px(0, 0))
+    base._raton(lz, QMouseEvent.MouseButtonPress, agarre, Qt.LeftButton)
+    base._raton(lz, QMouseEvent.MouseMove, destino, Qt.LeftButton)
+    base._raton(lz, QMouseEvent.MouseButtonRelease, destino, Qt.NoButton)
+    lz.grab()
+    desde, hasta, centro = _sobre_la_linea(lz, cid)
+    assert centro > 1 and desde < centro < hasta
