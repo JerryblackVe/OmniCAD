@@ -49,7 +49,9 @@ def hijo(argv):
         setattr(objeto, nombre, medido)
 
     cronometrar(Operacion, "calcular", lambda op, *a: f"paso {op.TIPO}")
-    cronometrar(geo, "booleano")
+    # Unir entra por `_booleana` (pegado), no por `booleano`; lo demás de un paso es casi siempre revisar el resultado
+    for nombre in ("booleano", "_booleana", "_brepcheck_estable"):
+        cronometrar(geo, nombre)
     for nombre in ("_empaquetar", "_mallar_juntos", "_mallas_repartidas", "_codificar"):
         cronometrar(calculo_aislado, nombre)
 
