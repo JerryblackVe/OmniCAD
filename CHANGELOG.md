@@ -189,6 +189,11 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Vaciado:** en superficies onduladas ya no se queda calculando sin fin; si la pared no entra, lo dice.
+- **Vaciado:** en piezas con aristas redondeadas ya podés ahuecar la tapa sin apagar «Cadena tangente»; avisa que no la aplicó.
+- **Computadoras de muchos núcleos:** OmniCAD ya no reparte sus cuentas cortas entre todos los núcleos, que se quedaban esperándose: una de esas cuentas pasa de 3,1 a 0,2 ms (Windows) y el programa reserva menos memoria.
+- **Archivos STEP grandes:** al abrirlos y al cambiar algo después, la ventana ya no se queda quieta un instante mientras llega el resultado: de 0,2 a 0,02 s en un STEP de 57 MB (medido en Linux).
+- **Íconos:** algunos ya no salen más chicos de golpe.
 - **Boceto, valores escritos:** un valor rechazado se marca en rojo, el ángulo escrito queda como cota, la ranura conserva su largo total y Esc corta los arrastres.
 - **Boceto, paleta y tarjetas:** se leen enteras con letra grande, dicen qué choca en un renglón, tienen ayuda «?», palabras simples y Aceptar a la derecha; «Qué choca» está en el menú de restricciones.
 - **Boceto, cálculo:** empalmar paralelas, limpiar splines, poner tangencias y partir arcos dejan de fallar o de agregar de más, y un archivo dañado avisa las curvas que quitó.

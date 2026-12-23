@@ -11,6 +11,7 @@
 | Superficie | OmniCAD · Superficie | Crear y Modificar de Superficie | espera lugar |
 | Construir | OmniCAD · Construir y ensamblar | Construir, Inspeccionar y Ensamblar | espera lugar |
 | SDK | OmniCAD · Sistema de plugins | El sistema de plugins de la app | espera lugar |
+| Auditoría | OmniCAD · Auditor | Prueba una sección por vez como usuario; no arregla | 1 |
 
 ## Reglas
 - **Tope: 5 sesiones de ejecución a la vez.** Cuando una sección se queda sin bugs graves, su lugar pasa a la siguiente que espera.

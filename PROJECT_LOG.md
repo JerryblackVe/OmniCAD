@@ -1,4 +1,9 @@
 ## Registro
+- **2026-12-22 · TANDA-16.** SOLIDO-15/16 y VEL-5/6/7 unidas sobre main; cerrada B-1932 (`test_b1932_icono_imagen_viva.py`); altas B-1950 a B-1970 y P-583. Faltan las ramas de Boceto y la suite completa.
+- **2026-12-22 · VEL-7 (P-233).** La receta vuelve del proceso aparte sin parámetros: STEP 57 MB, respuesta 67,8 → 9,6 MB, hueco 119-205 → 20-30 ms (Oracle). Falta Windows. `test_p233_respuesta_sin_el_step.py`.
+- **2026-12-22 · VEL-6 (P-244).** `OPENBLAS_NUM_THREADS=1` al importar `omnicad` (respeta la del usuario): solve 200×200 399-566 → 0,27 ms (Oracle). `test_p244_un_hilo_al_arrancar.py`.
+- **2026-12-23 · SOLIDO-16 (B-1755).** `vaciado()` quita solo lo elegido si la cadena tangente se lleva el cuerpo, y avisa (cambia B-536). `test_b1755_vaciado_cadena_casi_todo.py`. Falta Windows y Fusion real.
+- **2026-12-23 · SOLIDO-15 (B-1754).** `_vaciado_acotado` (tope 90 s) y aviso al instante si la pared no entra: 2 mm >480 s → 0 s. `test_b1754_vaciado_ondulado.py`. Falta Windows.
 - **2026-12-22 · VEL-5 (B-1592).** `Thread` suelta su función en su propio hilo: los que capturan ventana, documento o panel se arman con `ui/basura.hilo` y los suelta el reloj de Qt; el autoguardado recibe la señal. `test_b1591_hilos_sin_widget.py`.
 - **2026-12-22 · TANDA-15.** Unidas REP-C6, P6, L1, registro y ORG-20; cerradas B-1913 y B-1916, B-1908 Parcial; altas B-1928 a B-1931 y P-582. H68 revertido por decisión de Gerardo, 22/12. Falta Windows y novato.
 - **2026-12-22 · BOCETO-REP C6.** H98–H102, H118, H125, resto de H76 y desfase de objeto movido; H129/H130 ya no pasaban. Test: `test_boceto_rep_calculo.py`.
@@ -3074,6 +3079,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-22] `img.constBits()` no retiene la `QImage`: guardarla en una variable antes de `np.frombuffer`, nunca sobre un temporal. · Evidencia: `tests/test_b1932_icono_imagen_viva.py`.
 - [2026-12-22] En `ui/`, un hilo que capture la ventana, el documento o un panel se arma con `basura.hilo`, no con `threading.Thread`; incluye callbacks entregados a hilos de otros módulos. · Evidencia: `tests/test_b1591_hilos_sin_widget.py`.
 - [2026-12-22] El teselador de OpenCascade desempata diagonales y orden según el ruido de las coordenadas: nada aleatorio puede depender del índice de un triángulo sin fijarlo antes. · Evidencia: `test_celosias.py::test_b1803_*`.
 - [2026-12-22] Antes de acelerar un rechazo del kernel, comprobar que la operación sea de verdad imposible: el «se cruza sola» a 1 mm salía en una lámina cuyo desfase existe (radio mínimo 8,4 mm). · Evidencia: `clon/tests/test_b1780_desfase_banda.py`.
