@@ -92,3 +92,20 @@ def test_cuerpo_de_dos_solidos_con_uno_solo_hueco_no_pasa():
     medio = geo.compuesto([sm.vaciado(a, [], espesor_interior=1), b])
     assert not sm._ahuecado(original, medio, 0, True)
     assert sm._ahuecado(original, geo.compuesto([sm.vaciado(f, [], espesor_interior=1) for f in (a, b)]), 0, True)
+
+
+@pytest.mark.parametrize("peso,espesor", [(3, 1), (3, 0.5), (5, 1)])
+def test_vaciado_cerrado_no_parte_la_pieza_en_dos(peso, espesor):
+    """Cilindro con una Solevación «Suave» de peso alto encima: el desfase afilado dejaba 2 sólidos unidos por una arista
+    y contestaba ok. Sale por el redondeado, en un solo sólido."""
+    s = api.Sesion()
+    _ok(s, "create_cylinder", radius=10, height=20)
+    b = _boceto(s, 50, {"type": "circle", "center": [0, 0], "radius": 5}, 1)
+    lado = _ok(s, "find_faces", body="Cuerpo1", selector="not (>Z or <Z)")["faces"][0]["id"]
+    _ok(s, "loft", sections=[">Z", {"sketch": b, "profile": 0}], operation="join", body="Cuerpo1",
+        start_condition={"type": "smooth", "face": lado, "weight": peso})
+    antes = geo.volumen_exacto(s.cuerpo("Cuerpo1").forma)
+    _ok(s, "shell", body="Cuerpo1", faces=[], thickness=espesor)
+    forma = s.cuerpo("Cuerpo1").forma
+    assert geo.es_valida(forma) and len(geo.solidos(forma)) == 1 and _cascaras(forma) == 2
+    assert 0 < geo.volumen_exacto(forma) < antes * 0.5
