@@ -115,6 +115,9 @@ def documento_desde_archivo(ruta, unidades="mm", progreso=None, esperar=None):
         raise ErrorAbrir(f"No se pudo leer {ruta.name}: {r.mensaje}")
     if r.estado == "aviso":
         avisos.append(r.mensaje)
+    if bocetos:          # B-1043: como en Fusion, los bocetos que ya dieron forma no tapan el modelo; quedan en el Navegador
+        ocultos += [p.id for p in doc.operaciones[1:]]
+        avisos.append("Los bocetos entran ocultos: se encienden con su ojo en el Navegador.")
     if ocultos:                                       # los cuerpos con el ojo cerrado en Fusion, cerrados acá también
         doc.propiedades.setdefault("__navegador__", {})["ocultos"] = sorted(ocultos)
     if fusion is not None:
