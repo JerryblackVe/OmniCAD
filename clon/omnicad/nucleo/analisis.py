@@ -1270,19 +1270,20 @@ def peine_curvatura(aristas, *, densidad=30, escala=1.0):
 
 
 # ---------------------------------------------------------------- isocurvas
-RAPIDA_ISOCURVAS = True    # B-515: plano o cilindro sin recorte → sin clasificar puntos y con los puntos en numpy
+RAPIDA_ISOCURVAS = True    # B-515: plano, cilindro o toro sin recorte → sin clasificar puntos y con los puntos en numpy
 
 
 def _evaluador_rapido(cara, sup, u0, u1, v0, v1):
-    """Para un plano o un cilindro SIN recorte (el área de la cara es la de su rectángulo U×V): función (us, vs) → Nx3
-    en numpy. Otra cara, o cualquier falla → None (camino de siempre)."""
+    """Para un plano, un cilindro o un toro SIN recorte (el área de la cara es la de su rectángulo U×V): función
+    (us, vs) → Nx3 en numpy. Otra cara, o cualquier falla → None (camino de siempre)."""
     try:
         tipo = sup.GetType()
         if tipo == GeomAbs_Plane:
             pl = sup.Plane()
-            o, a, b, k = _np(pl.Location()), _np(pl.XAxis().Direction()), _np(pl.YAxis().Direction()), 1.0
+            o, a, b = _np(pl.Location()), _np(pl.XAxis().Direction()), _np(pl.YAxis().Direction())
             def ev(us, vs):
                 return o + us[:, None] * a + vs[:, None] * b
+            area = (u1 - u0) * (v1 - v0)
         elif tipo == GeomAbs_Cylinder:
             cil = sup.Cylinder()
             k = cil.Radius()
@@ -1290,11 +1291,20 @@ def _evaluador_rapido(cara, sup, u0, u1, v0, v1):
                           _np(cil.Axis().Direction()))
             def ev(us, vs):
                 return o + k * (np.cos(us)[:, None] * a + np.sin(us)[:, None] * b) + vs[:, None] * d
+            area = k * (u1 - u0) * (v1 - v0)
+        elif tipo == GeomAbs_Torus:    # el filete de un borde redondo: 150 en la placa de B-515, casi todo el tiempo
+            toro = sup.Torus()
+            mayor, menor = toro.MajorRadius(), toro.MinorRadius()
+            o, a, b, d = (_np(toro.Location()), _np(toro.XAxis().Direction()), _np(toro.YAxis().Direction()),
+                          _np(toro.Axis().Direction()))
+            def ev(us, vs):
+                radio = (mayor + menor * np.cos(vs))[:, None]
+                return o + radio * (np.cos(us)[:, None] * a + np.sin(us)[:, None] * b) + (menor * np.sin(vs))[:, None] * d
+            area = menor * (u1 - u0) * (mayor * (v1 - v0) + menor * (math.sin(v1) - math.sin(v0)))
         else:
             return None
         props = GProp_GProps()
         BRepGProp.SurfaceProperties_s(cara, props)
-        area = k * (u1 - u0) * (v1 - v0)
         return ev if abs(abs(props.Mass()) - area) <= 1e-7 * max(area, 1e-9) else None
     except Exception:
         return None
