@@ -1297,6 +1297,22 @@ class Documento:
         grupos = {id(b): _grupos(b) for b, _ in referencias.values()}
         resueltos, en_curso = {}, set()
 
+        def cita_referencia(expresion):
+            return any(n in referencias or n in tabla and cita_referencia(tabla.obtener(n).expresion)
+                       for n in nombres_usados(expresion))
+
+        def influye(b, c, cotas, cid):
+            """B-2003: True si cambiar la cota `cid` cambia lo que mide `c` (o no se puede comprobar)."""
+            valores = {i: b.medir(k) for i, k in cotas.items()}
+            medidas = []
+            for suyo in (valores[cid], valores[cid] * 1.01 + 0.1):
+                copia = b.copia()
+                copia.cotas = {i: copia.cotas[i] for i in cotas}
+                if not resolver(copia, {**valores, cid: suyo}).ok:
+                    return True
+                medidas.append(copia.medir(c))
+            return abs(medidas[1] - medidas[0]) > 1e-6
+
         def valor(nombre):
             if nombre in resueltos:
                 return resueltos[nombre]
@@ -1308,6 +1324,10 @@ class Documento:
                 puntos = set(b.puntos_de(c.entidades))
                 necesarias = {k.id: k for g in grupos[id(b)]
                               if puntos & g["p"] or set(c.entidades) & g["r"] for k in g["cotas"]}
+                # Citar una referencia solo es circular si la cota mueve lo medido: el ancho de un rectángulo puede
+                # citar su alto. La que no lo mueve queda fuera de la cuenta.
+                necesarias = {i: k for i, k in necesarias.items()
+                              if not cita_referencia(k.expresion) or influye(b, c, necesarias, i)}
                 valores = {i: valor(k.nombre) for i, k in necesarias.items()}
                 copia = b.copia()
                 copia.cotas = {i: copia.cotas[i] for i in necesarias}

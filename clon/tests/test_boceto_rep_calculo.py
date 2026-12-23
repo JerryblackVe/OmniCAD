@@ -17,6 +17,10 @@ from omnicad.restricciones import Boceto, auto_restringir, boceto3d, objetos, re
 from omnicad.restricciones.boceto_geometria import dominio, evaluar_primitiva, mas_cercano
 from omnicad.restricciones.solver import grados_de_libertad, restricciones_redundantes
 from omnicad.restricciones.boceto import ErrorBoceto, Linea, Texto, intersecciones
+from omnicad.restricciones.boceto_crear import agregar_rectangulo_3p
+from omnicad.timeline.documento import Documento
+from omnicad.timeline.operaciones import OpBoceto
+from omnicad.timeline.parametros import ErrorExpresion, Parametro
 
 
 def _segmento(q, a, b):
@@ -1316,3 +1320,352 @@ def test_b1981_lo_que_una_coincidencia_junta_se_sigue_moviendo():
     assert resolver(b, {}).ok
     assert b.coords(arco.centro) == pytest.approx((0, 1), abs=1e-6)
     assert [math.dist(b.coords(arco.centro), b.coords(q)) for q in arco.extremos()] == pytest.approx([5, 5], abs=1e-6)
+
+
+# ------------------------------------------------------------ B-2005: la manija también en la copia punto a punto
+_COPIAS = {"simetria": lambda b, s, eje: b.simetria([s], eje),
+           "rectangular": lambda b, s, eje: b.patron_rectangular([s], 3, 90.0),
+           "circular": lambda b, s, eje: b.patron_circular([s], (0, -40), 3, 180.0)}
+
+
+def _spline_y_copia(comando, manija_antes=False, puntos=((0, 10), (10, 20), (20, 12))):
+    b = Boceto()
+    s = b.agregar_spline(list(puntos))
+    eje = b.agregar_linea((-5, 0), (30, 0))
+    if manija_antes:
+        b.activar_manija(s, b.curvas[s].pts[1], angulo=30, largo=5)
+    copias = [k for k in _COPIAS[comando](b, s, eje) if b.curvas[k].tipo == "spline"]
+    return b, s, copias, eje
+
+
+def _misma_forma(b, comando, s, copias, eje):
+    """Cada copia sigue siendo el espejo, la traslación o el giro de `s`, medido sobre la curva. Con otro giro (o un eje
+    inclinado) la curva difiere aunque las manijas sean espejo: `escala_manija` usa la caja alineada a X e Y (B-463)."""
+    from omnicad.restricciones.boceto_geometria import dominio, evaluar_primitiva
+    for n, c in enumerate(copias, 1):
+        prim, otra = b.primitivas(s)[0], b.primitivas(c)[0]
+        t0, t1, _ = dominio(prim)
+        u0, u1, _ = dominio(otra)
+        for i in range(11):
+            x, y = evaluar_primitiva(prim, t0 + (t1 - t0) * i / 10)[0]
+            if comando == "simetria":
+                ya = b.coords(b.curvas[eje].p1)[1]
+                esperado = (x, 2 * ya - y)
+            elif comando == "rectangular":
+                esperado = (x + 45 * n, y)
+            else:
+                a = math.radians(90 * n)     # paso de 90°: ver la nota de `_misma_forma`
+                esperado = (x * math.cos(a) - (y + 40) * math.sin(a), x * math.sin(a) + (y + 40) * math.cos(a) - 40)
+            assert evaluar_primitiva(otra, u0 + (u1 - u0) * i / 10)[0] == pytest.approx(esperado, abs=1e-3)
+
+
+def _arrastrar_punta(b, s, dx=3.0, dy=4.0):
+    """El mismo camino que el editor: eventos de arrastre con `previo` y al soltar se resuelve todo."""
+    r, ref = resolver(b, {}), solver.foto(b)
+    punta = b.curvas[s].manijas[0][1]
+    x, y = b.coords(punta)
+    for i in range(1, 6):
+        b.puntos[punta].x, b.puntos[punta].y = x + dx * i / 5, y + dy * i / 5
+        r = resolver(b, {}, arrastrado=punta, previo=r, referencia=ref)
+    assert r.ok and resolver(b, {}).ok
+    assert b.coords(punta) == pytest.approx((x + dx, y + dy), abs=0.05)
+
+
+@pytest.mark.parametrize("comando", _COPIAS)
+@pytest.mark.parametrize("en_la_copia", [False, True], ids=["en el original", "en la copia"])
+def test_b2005_la_manija_hace_lo_mismo_en_todas(comando, en_la_copia):
+    b, s, copias, eje = _spline_y_copia(comando)
+    donde = copias[-1] if en_la_copia else s
+    todas = [s, *copias]
+    punto = b.curvas[donde].pts[1]
+    b.activar_manija(donde, punto)
+    assert [len(b.curvas[k].manijas) for k in todas] == [1] * len(todas)
+    assert all(b._lineas_auxiliares(b.curvas[k]) for k in todas)
+    assert resolver(b, {}).ok
+    _misma_forma(b, comando, s, copias, eje)
+    b.editar_manija(donde, punto, angulo=70, largo=6)
+    assert resolver(b, {}).ok
+    _misma_forma(b, comando, s, copias, eje)
+    ajuste = {p: b.coords(p) for k in todas for p in b.curvas[k].pts}
+    _arrastrar_punta(b, donde)
+    assert all(b.coords(p) == pytest.approx(q, abs=1e-6) for p, q in ajuste.items())   # las curvas y el eje, quietos
+    _misma_forma(b, comando, s, copias, eje)
+    b.desactivar_manija(donde, punto)
+    assert not any(b.curvas[k].manijas for k in todas)
+    assert set(b.puntos) == {p for c in b.curvas.values() for p in c.puntos()}
+    assert all(set(r.entidades) <= set(b.puntos) | set(b.curvas) for r in b.restricciones.values())
+
+
+@pytest.mark.parametrize("comando", _COPIAS)
+def test_b2005_copiar_una_spline_con_manija_copia_la_linea_y_borrarla_quita_todas(comando):
+    b, s, copias, eje = _spline_y_copia(comando, manija_antes=True)
+    lineas = [b._lineas_auxiliares(b.curvas[k]) for k in (s, *copias)]
+    assert [len(x) for x in lineas] == [1] * (1 + len(copias))
+    _arrastrar_punta(b, copias[0])
+    _misma_forma(b, comando, s, copias, eje)
+    b.eliminar(lineas[-1][0])                               # Supr sobre la línea de la manija de la copia
+    assert not any(b.curvas[k].manijas for k in (s, *copias))
+    assert set(b.puntos) == {p for c in b.curvas.values() for p in c.puntos()}
+
+
+@pytest.mark.parametrize("comando", ["rectangular", "circular"])
+def test_b2005_editar_el_patron_conserva_la_manija_puesta_despues(comando):
+    b, s, copias, eje = _spline_y_copia(comando)
+    b.activar_manija(s, b.curvas[s].pts[1], angulo=80, largo=6)
+    linea = b._lineas_auxiliares(b.curvas[copias[0]])
+    assert linea
+    b.editar_patron(b.patrones[0]["id"], **({"distancia1": 120.0} if comando == "rectangular" else {"angulo_total": 60.0}))
+    assert resolver(b, {}).ok
+    assert [len(b.curvas[k].manijas) for k in (s, *copias)] == [1, 1, 1]
+    assert b._lineas_auxiliares(b.curvas[copias[0]]) == linea
+    _arrastrar_punta(b, s)
+    tangentes = [math.atan2(*(np.subtract(b.coords(m[1]), b.coords(m[0]))[::-1])) for k in (s, *copias)
+                 for m in b.curvas[k].manijas]
+    paso = math.radians(30) if comando == "circular" else 0.0
+    assert [t - tangentes[0] for t in tangentes] == pytest.approx([0, paso, 2 * paso], abs=1e-6)
+
+
+def test_b2005_extremo_compartido_sobre_el_eje():
+    b, s, copias, eje = _spline_y_copia("simetria", puntos=((0, 0), (10, 20), (20, 12)))
+    punto = b.curvas[s].pts[0]
+    assert b.curvas[copias[0]].pts[0] == punto
+    b.activar_manija(s, punto, angulo=60, largo=5)
+    assert len(b.curvas[s].manijas) == 2 - 1 and len(b.curvas[copias[0]].manijas) == 1
+    assert resolver(b, {}).ok
+    _misma_forma(b, "simetria", s, copias, eje)
+
+
+def test_b2005_con_simetria_entre_splines_el_arrastre_no_corre_el_eje():
+    b, eje, a, c = _splines_simetricas()
+    b.activar_manija(a, b.curvas[a].pts[1])
+    antes = [b.coords(p) for k in (a, c) for p in b.curvas[k].pts] + [b.coords(p) for p in b.curvas[eje].puntos()]
+    _arrastrar_punta(b, a)
+    assert [b.coords(p) for k in (a, c) for p in b.curvas[k].pts] + [b.coords(p) for p in b.curvas[eje].puntos()] \
+        == [pytest.approx(q, abs=1e-6) for q in antes]
+    _es_espejo(b, a, c)
+
+
+def test_b2005_cortar_la_copia_no_le_quita_la_manija_al_original():
+    b, s, copias, _eje = _spline_y_copia("rectangular")
+    b.activar_manija(s, b.curvas[s].pts[1])
+    b.agregar_linea((105, -30), (105, 40))
+    b.recortar(copias[-1], (108, 19))
+    assert len(b.curvas[s].manijas) == len(b.curvas[copias[0]].manijas) == 1
+
+
+def test_b2005_si_una_copia_no_admite_manija_lo_dice_y_no_toca_nada():
+    b, s, copias, _eje = _spline_y_copia("rectangular")
+    b.curvas[copias[-1]].modo = "control"
+    antes = b.a_dict()
+    with pytest.raises(ErrorBoceto, match="de ajuste abiertas"):
+        b.activar_manija(s, b.curvas[s].pts[1])
+    assert b.a_dict() == antes
+
+
+def test_b2005_puntos_atados_al_reves_lo_dice_y_no_toca_nada():
+    b, eje, a, c = _splines_simetricas(invertida=True, con_restriccion=False)
+    for p, q in zip(b.curvas[a].pts, b.curvas[c].pts[::-1], strict=True):
+        b.agregar_restriccion("simetrica", [p, q, eje])
+    antes = b.a_dict()
+    with pytest.raises(ErrorBoceto, match="sentidos opuestos"):
+        b.activar_manija(a, b.curvas[a].pts[1])
+    assert b.a_dict() == antes
+
+
+def test_b2005_punta_compartida_de_un_archivo_anterior_se_separa_al_editar():
+    """Antes, Simetría compartía la punta que caía sobre el eje: editar movía las dos sin espejar."""
+    b, s, copias, eje = _spline_y_copia("simetria", puntos=((0, 0), (10, 20), (20, 12)))
+    punto = b.curvas[s].pts[0]
+    b.activar_manija(s, punto, angulo=0, largo=5)
+    copia = b.curvas[copias[0]]
+    sobra = copia.manijas[0][1]
+    copia.manijas[0][1] = b.curvas[s].manijas[0][1]
+    for k in [k for k, r in b.restricciones.items() if sobra in r.entidades]:
+        del b.restricciones[k]
+    b.eliminar(sobra)
+    b.editar_manija(s, punto, angulo=60, largo=5)
+    assert resolver(b, {}).ok
+    assert b.coords(b.curvas[s].manijas[0][1]) == pytest.approx((2.5, 5 * math.sin(math.radians(60))), abs=1e-6)
+    _misma_forma(b, "simetria", s, copias, eje)
+
+
+# ------------------------------------------------------------ B-2003: citar la referencia de otra medida de la misma parte
+def _rectangulo_que_se_cita(expresion, otro=None, unir=None):
+    """Rectángulo de 40 × 20 con el alto en referencia (`d2`) y el ancho `d1 = expresion`; `otro` suma un segundo
+    rectángulo de 30 × 15 y entonces `d2` es SU alto."""
+    b = Boceto()
+    lados = medido = b.agregar_rectangulo((0, 0), (40, 20))
+    if otro:
+        medido = b.agregar_rectangulo((60, 0), (90, 15))
+    if unir:
+        b.agregar_restriccion(unir, [lados[0], medido[0]])
+    d2 = b.agregar_cota("distancia", [medido[1]], "0", referencia=True)
+    d1 = b.agregar_cota("distancia", [lados[0]], expresion)
+    b.cotas[d2].nombre, b.cotas[d1].nombre = "d2", "d1"
+    valor = b.medir(b.cotas[d2])
+    assert resolver(b, {d1: eval(expresion, {"d2": valor})}).ok
+    return b, lados[0], medido
+
+
+def _terminar(b):
+    doc = Documento()
+    op = OpBoceto(doc.nuevo_id(), "Boceto1", boceto=b)
+    resultado = doc.agregar(op)
+    assert resultado.estado == "ok", resultado.mensaje
+    return doc, op
+
+
+@pytest.mark.parametrize("expresion, otro, unir, ancho", [
+    ("d2", False, None, 20.0),
+    ("d2 / 2", False, None, 10.0),
+    ("d2 * 3", False, None, 60.0),
+    ("d2", True, None, 15.0),
+    ("d2", True, "colineal", 15.0),          # la restricción junta las dos figuras sin atar las medidas
+    ("d2", True, "igual", 15.0),             # los dos anchos iguales: el alto del otro sigue libre
+])
+def test_b2003_el_ancho_puede_citar_la_referencia_del_alto(expresion, otro, unir, ancho):
+    b, base, _ = _rectangulo_que_se_cita(expresion, otro, unir)
+    doc, op = _terminar(b)
+    k = {c.nombre: c for c in op.boceto.cotas.values()}
+    assert op.boceto.medir(k["d1"]) == pytest.approx(ancho, abs=1e-6)
+    assert k["d1"].expresion == expresion and k["d2"].referencia
+    assert doc.parametros.valores()["d2"] == pytest.approx(op.boceto.medir(k["d2"]), abs=1e-6)
+
+
+@pytest.mark.parametrize("al_reves", [False, True])
+def test_b2003_dos_referencias_cruzadas_no_dependen_del_orden(al_reves):
+    """Ancho A = alto B (ref d2) y ancho B = ancho A medido arriba (ref d3): no hay ciclo, en cualquier orden."""
+    b = Boceto()
+    a, o = b.agregar_rectangulo((0, 0), (40, 20)), b.agregar_rectangulo((60, 0), (90, 15))
+    b.agregar_restriccion("colineal", [a[0], o[0]])
+    refs = [("d2", o[1]), ("d3", a[2])]
+    for nombre, linea in refs[::-1] if al_reves else refs:
+        b.cotas[b.agregar_cota("distancia", [linea], "0", referencia=True)].nombre = nombre
+    for nombre, linea, expresion in (("d1", a[0], "d2"), ("d4", o[0], "d3")):
+        b.cotas[b.agregar_cota("distancia", [linea], expresion)].nombre = nombre
+    assert resolver(b, {i: 15.0 for i, c in b.cotas.items() if not c.referencia}).ok   # como lo deja el editor
+    doc, op = _terminar(b)
+    k = {c.nombre: c for c in op.boceto.cotas.values()}
+    assert [op.boceto.medir(k[n]) for n in ("d1", "d2", "d3", "d4")] == pytest.approx([15.0] * 4, abs=1e-6)
+
+
+@pytest.mark.parametrize("caso", ["su propio ancho", "lados iguales", "ancho igual al alto del otro", "tres puntos"])
+def test_b2003_lo_circular_se_sigue_rechazando(caso):
+    b = Boceto()
+    if caso == "tres puntos":   # sin horizontal ni vertical el solver mueve el alto al cambiar el ancho
+        antes = set(b.curvas)
+        agregar_rectangulo_3p(b, (0, 0), (40, 0), (40, 20))
+        lados = [c for c in b.curvas if c not in antes]
+        medida, citante = lados[1], lados[0]
+    else:
+        lados = b.agregar_rectangulo((0, 0), (40, 20))
+        medida, citante = lados[1], lados[0]
+        if caso == "su propio ancho":
+            medida, citante = lados[0], lados[2]
+        elif caso == "lados iguales":
+            b.agregar_restriccion("igual", [lados[0], lados[1]])
+        else:
+            otro = b.agregar_rectangulo((60, 0), (90, 15))
+            medida = otro[1]
+            b.agregar_restriccion("igual", [lados[0], otro[1]])
+    d2 = b.agregar_cota("distancia", [medida], "0", referencia=True)
+    d1 = b.agregar_cota("distancia", [citante], "d2")
+    b.cotas[d2].nombre, b.cotas[d1].nombre = "d2", "d1"
+    with pytest.raises(ErrorExpresion, match="Referencia circular en el parámetro 'd2'"):
+        Documento().agregar(OpBoceto("o1", "Boceto1", boceto=b))
+
+
+def test_b2003_dos_parametros_que_se_citan_avisan_y_no_revientan():
+    """Un archivo dañado con a = b y b = a: la tabla lo rechaza antes de mirar qué cota cita una referencia."""
+    doc = Documento()
+    for nombre, expresion in (("a", "b"), ("b", "a")):
+        doc.parametros._params[nombre] = Parametro(nombre, expresion)
+    b = Boceto()
+    lados = b.agregar_rectangulo((0, 0), (40, 20))
+    b.cotas[b.agregar_cota("distancia", [lados[1]], "0", referencia=True)].nombre = "d2"
+    b.cotas[b.agregar_cota("distancia", [lados[0]], "a")].nombre = "d1"
+    with pytest.raises(ErrorExpresion, match="Referencia circular en el parámetro"):
+        doc.agregar(OpBoceto("o1", "Boceto1", boceto=b))
+
+
+# ------------------------------------------------------------ B-1979: el ángulo en Boceto 3D gira la línea nueva
+def _puntos3d(b, linea):
+    g = boceto3d.datos(b)
+    return np.array([g["puntos"][p] for p in g["curvas"][linea]["puntos"]], float)
+
+
+def _largo3d(b, linea):
+    return float(np.linalg.norm(np.diff(_puntos3d(b, linea), axis=0)))
+
+
+def _angulo3d(b, a, c):
+    u, w = (np.diff(_puntos3d(b, k), axis=0)[0] for k in (a, c))
+    return math.degrees(math.atan2(np.linalg.norm(np.cross(u, w)), u @ w))
+
+
+@pytest.mark.parametrize("orden", [(0, 1), (1, 0)])
+@pytest.mark.parametrize("vieja, nueva", [
+    (((0, 0, 0), (30, 0, 0)), ((5, 10, 0), (30.857, 25.213, 0))),     # sueltas, a 30,47°
+    (((0, 0, 0), (30, 0, 0)), ((0, 0, 0), (20, 12, 0))),              # en esquina (el mismo punto)
+    (((0, 0, 0), (3, 0, 0)), ((5, 10, 7), (400, 250, -30))),          # corta contra larga, fuera del plano
+], ids=["sueltas", "en esquina", "corta y larga"])
+def test_b1979_la_cota_de_angulo_3d_gira_solo_la_linea_nueva(vieja, nueva, orden):
+    b = Boceto()
+    a, n = boceto3d.agregar_linea(b, *vieja), boceto3d.agregar_linea(b, *nueva)
+    antes, largo = _puntos3d(b, a), _largo3d(b, n)
+    cota = boceto3d.agregar_cota(b, [(a, n)[i] for i in orden], "45", tipo="angulo")
+    for grados in (45, 75, 150, 5):
+        assert boceto3d.resolver(b, {cota: grados}).ok
+        assert np.abs(_puntos3d(b, a) - antes).max() < 1e-6
+        assert _angulo3d(b, a, n) == pytest.approx(grados, abs=1e-4)
+        assert _largo3d(b, n) == pytest.approx(largo, abs=1e-6)
+
+
+def test_b1979_dos_lineas_unidas_por_una_coincidencia_giran_sin_estirarse():
+    b = Boceto()
+    a, n = boceto3d.agregar_linea(b, (0, 0, 0), (30, 0, 0)), boceto3d.agregar_linea(b, (1, 1, 0), (20, 15, 0))
+    g = boceto3d.datos(b)
+    boceto3d.agregar_restriccion(b, "coincidente", [g["curvas"][n]["puntos"][0], g["curvas"][a]["puntos"][1]])
+    cota = boceto3d.agregar_cota(b, [a, n], "90", tipo="angulo")
+    antes, largo = _puntos3d(b, a), _largo3d(b, n)
+    assert boceto3d.resolver(b, {cota: 90}).ok
+    assert np.abs(_puntos3d(b, a) - antes).max() < 1e-6 and _largo3d(b, n) == pytest.approx(largo, abs=1e-6)
+
+
+@pytest.mark.parametrize("grados", [30, 90, 150])
+def test_b1979_una_cadena_conserva_los_largos(grados):
+    b = Boceto()
+    lineas = [boceto3d.agregar_linea(b, p, q) for p, q in
+              (((0, 0, 0), (30, 0, 0)), ((30, 0, 0), (45, 20, 0)), ((45, 20, 0), (80, 20, 0)))]
+    cota = boceto3d.agregar_cota(b, lineas[:2], "60", tipo="angulo")
+    antes = [_largo3d(b, k) for k in lineas]
+    assert boceto3d.resolver(b, {cota: grados}).ok
+    assert [_largo3d(b, k) for k in lineas] == pytest.approx(antes, abs=1e-5)
+    assert _angulo3d(b, *lineas[:2]) == pytest.approx(grados, abs=1e-4)
+
+
+def test_b1979_con_la_nueva_atada_gira_la_vieja_sin_estirarse():
+    b = Boceto()
+    a, n = boceto3d.agregar_linea(b, (0, 0, 0), (30, 15, 0)), boceto3d.agregar_linea(b, (5, 10, 0), (35, 10, 0))
+    boceto3d.agregar_restriccion(b, "eje", [n], eje="x")
+    cota = boceto3d.agregar_cota(b, [a, n], "45", tipo="angulo")
+    largo = _largo3d(b, a)
+    assert boceto3d.resolver(b, {cota: 45}).ok
+    assert np.abs(np.diff(_puntos3d(b, n), axis=0)[0][1:]).max() < 1e-6
+    assert _largo3d(b, a) == pytest.approx(largo, abs=1e-5) and _angulo3d(b, a, n) == pytest.approx(45, abs=1e-4)
+
+
+def test_b1979_el_largo_que_pide_una_cota_manda():
+    b = Boceto()
+    a, n = boceto3d.agregar_linea(b, (0, 0, 0), (30, 0, 0)), boceto3d.agregar_linea(b, (5, 10, 0), (25, 22, 0))
+    cota = boceto3d.agregar_cota(b, [a, n], "90", tipo="angulo")
+    largo = boceto3d.agregar_cota(b, [n], "50")
+    assert boceto3d.resolver(b, {cota: 90, largo: 50.0}).ok
+    assert _largo3d(b, n) == pytest.approx(50, abs=1e-6) and _largo3d(b, a) == pytest.approx(30, abs=1e-5)
+
+
+def test_b1979_dos_lineas_encimadas_dan_conflicto_sin_reventar():
+    b = Boceto()
+    a, n = boceto3d.agregar_linea(b, (0, 0, 0), (30, 0, 0)), boceto3d.agregar_linea(b, (30, 0, 0), (0, 0, 0))
+    cota = boceto3d.agregar_cota(b, [a, n], "45", tipo="angulo")
+    assert not boceto3d.resolver(b, {cota: 45}).ok

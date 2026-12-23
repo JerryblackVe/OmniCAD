@@ -2318,7 +2318,11 @@ def _resolver_sub(boceto, valores, sub, arrastrado, referencia=None):
 
 def _quietos(boceto, g, arrastrado):
     """B-707: puntos de las splines con Perpendicular a una línea en la parte `g` (los que Fusion no mueve al arrastrar
-    la línea). Ninguno si el arrastrado es uno de ellos."""
+    la línea). Ninguno si el arrastrado es uno de ellos. B-2005: al arrastrar la punta de una manija, los puntos de ajuste
+    de las splines con manijas: la espejada sigue a la punta sin correr las curvas ni el eje de la Simetría."""
+    splines = [c for c in boceto.curvas.values() if isinstance(c, Spline) and c.manijas]
+    if any(arrastrado == m[1] for c in splines for m in c.manijas):
+        return {p for c in splines for p in c.pts} & g["p"]
     q = set()
     for r in g["restricciones"]:
         tipos = [boceto.tipo_de(e) for e in r.entidades]
