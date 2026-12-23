@@ -1896,12 +1896,14 @@ def _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos):
 
 def _ahuecado(forma, resultado, te, cerrado):
     """¿`resultado` es `forma` vaciada? Sólidos válidos y cerrados con volumen; sin desfase exterior (`te`), menos volumen
-    que antes; sin caras quitadas, además una cavidad por sólido. B-2036: con un desfase basura el corte devolvía la
-    pieza maciza y el vaciado contestaba ok."""
+    que antes; sin caras quitadas, además una cavidad por sólido y los mismos sólidos que entraron. B-2036: con un
+    desfase basura el corte devolvía la pieza maciza y el vaciado contestaba ok. Con el desfase afilado sobre una
+    Solevación «Suave» de peso alto, la pieza salía partida en 2 sólidos unidos por una arista."""
     cascaras = _unicos(resultado, TopAbs_SHELL)
     if not geo.solidos(resultado) or not geo.es_valida(resultado) or not all(map(BRep_Tool.IsClosed_s, cascaras)):
         return False
-    if cerrado and len(cascaras) < len(_unicos(forma, TopAbs_SHELL)) + len(geo.solidos(forma)):
+    if cerrado and (len(cascaras) < len(_unicos(forma, TopAbs_SHELL)) + len(geo.solidos(forma))
+                    or len(geo.solidos(resultado)) != len(geo.solidos(forma))):
         return False
     volumen = geo.volumen_exacto(resultado)
     return volumen > 0 and (te > 0 or volumen < geo.volumen_exacto(forma) * (1 - 1e-9))
