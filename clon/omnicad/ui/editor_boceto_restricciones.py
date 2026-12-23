@@ -124,7 +124,8 @@ class LienzoRestriccionesMixin:
             vistos.add(nombre)
             k = propias.get(nombre)       # la de acá manda: la del documento es la de antes de abrir
             if k is None:
-                pendientes |= nombres_usados(self.expresion_parametro(nombre))
+                p = self.parametro(nombre)
+                pendientes |= nombres_usados(p.expresion if p else "")
             elif not k.referencia:
                 pendientes |= nombres_usados(k.expresion)
             else:

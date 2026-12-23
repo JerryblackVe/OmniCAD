@@ -1974,3 +1974,15 @@ def test_b1996_el_valor_que_choca_entra_informando_como_antes(ventana):
     assert lz.entrada is None
     (nueva,) = set(lz.b.cotas) - antes
     assert lz.b.cotas[nueva].referencia and ventana.modo_boceto.terminar() is True
+
+
+# ------------------------------------------------------------ B-1997: un parámetro que usa una cota que se está editando
+def test_b1997_la_cota_que_usa_un_parametro_ve_la_cota_como_esta_ahora(ventana):
+    lz, ids = _reabrir_con_parametros(ventana, [("P", "d1"), ("Q", "P * 2")])
+    d2 = ids["d2"]
+    base._editar(lz, d2, "Q/4")                                    # d1 = 40: d2 = 20
+    base._editar(lz, ids["d1"], "60")
+    assert lz.b.medir(lz.b.cotas[d2]) == pytest.approx(30)         # no los 20 del d1 de antes de abrir
+    assert lz.evaluar("Q + 1 mm") == pytest.approx(121)
+    assert ventana.modo_boceto.terminar() is True
+    assert ventana.doc.parametros.evaluar("d2") == pytest.approx(30)
