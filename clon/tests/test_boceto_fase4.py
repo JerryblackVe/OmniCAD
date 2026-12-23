@@ -517,7 +517,7 @@ def test_boc5_terminar_con_autoconstrain_en_la_ventana(v, tmp_path):
     puente = PuenteAgentes(v, archivo=tmp_path / "puente.json")
     assert puente.ejecutar("sketch_view", {"sketch": ident, "action": "edit"})["ok"]
     r = puente.ejecutar("sketch_view", {"sketch": ident, "action": "finish_with_auto_constrain"})
-    assert r["ok"] and any(a.startswith("tangente") for a in r["result"]["added"]), r
+    assert r["ok"] and any(a.startswith("Tangente: ") for a in r["result"]["added"]), r
     assert not v.modo_boceto.activo
     assert v.doc.estado_final.bocetos[ident].solver.totalmente_restringido
 
