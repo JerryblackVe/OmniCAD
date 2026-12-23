@@ -1508,3 +1508,73 @@ def test_b1663_un_rechazo_que_no_nombra_cotas_no_marca_ninguna(ventana, monkeypa
     base._rechazar(monkeypatch, ventana)
     assert ventana.modo_boceto.terminar() is False
     assert ventana.modo_boceto.lienzo.cotas_en_rojo() == set()
+
+
+# ------------------------------------------------------------ B-1664: cambiar el contenido de un texto es un paso
+def _texto_guardado(v):
+    """Un boceto con el texto «AB» terminado (queda ligado a su parámetro), reabierto y con su cuadro abierto."""
+    from PySide6.QtCore import Qt
+    lz = _boceto(v, "texto")
+    _clic(lz, 0, 0)
+    _clic(lz, 30, 15)
+    _teclear_texto(lz, "AB")
+    assert v.modo_boceto.terminar()
+    (op,) = [o for o in v.doc.operaciones if o.TIPO == "boceto"]
+    v.editar_operacion(op.id)
+    lz = v.modo_boceto.lienzo
+    (tid,) = [i for i, c in lz.b.curvas.items() if c.tipo == "texto"]
+    lz.editar_texto(tid, lz.a_px(2, 2))
+    assert lz.focusPolicy() != Qt.NoFocus and lz.entrada is not None
+    return lz, tid
+
+
+def _teclear_texto(lz, texto):
+    """Reemplaza todo lo del cuadro de texto del lienzo y acepta con Ctrl+Enter."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    _tecla(lz, Qt.Key_A, Qt.ControlModifier)
+    QTest.keyClicks(lz, texto)
+    _tecla(lz, Qt.Key_Return, Qt.ControlModifier)
+
+
+def _dice(v):
+    return v.doc.parametros.obtener("Text").expresion
+
+
+def _por_el_panel(v, lz, texto):
+    """Como en «Contenido» del panel Carácter: se escribe, el campo pierde el foco y se acepta con ✓."""
+    panel = v.modo_boceto.caracter
+    panel.valor_parametro_texto.setText(texto)
+    panel.valor_parametro_texto.editingFinished.emit()
+    panel.aceptado.emit()
+    assert lz.entrada is None
+
+
+@pytest.mark.parametrize("donde", ["cuadro", "panel"])
+def test_b1664_un_solo_deshacer_vuelve_el_texto(ventana, donde):
+    lz, _tid = _texto_guardado(ventana)
+    pasos = len(ventana.doc._deshacer)
+    _teclear_texto(lz, "XY") if donde == "cuadro" else _por_el_panel(ventana, lz, "XY")
+    assert _dice(ventana) == "XY" and len(lz.historial) == 1
+    for _vuelta in range(2):
+        ventana.acciones["deshacer"].trigger()
+        assert _dice(ventana) == "AB" and not lz.historial and len(ventana.doc._deshacer) == pasos
+        ventana.acciones["rehacer"].trigger()
+        assert _dice(ventana) == "XY" and len(lz.historial) == 1 and len(ventana.doc._deshacer) == pasos + 1
+
+
+def test_b1664_aceptar_el_texto_sin_cambiarlo_no_deja_un_paso_vacio(ventana):
+    from PySide6.QtCore import Qt
+    lz, _tid = _texto_guardado(ventana)
+    pasos = len(ventana.doc._deshacer)
+    _tecla(lz, Qt.Key_Return, Qt.ControlModifier)
+    assert lz.entrada is None and not lz.historial and len(ventana.doc._deshacer) == pasos
+
+
+def test_b1664_con_otro_cambio_en_el_medio_deshacer_vuelve_solo_el_texto(ventana):
+    from omnicad import api
+    lz, _tid = _texto_guardado(ventana)
+    _teclear_texto(lz, "XY")
+    assert api.llamar(api.Sesion(ventana.doc), "create_parameter", {"name": "ancho", "expression": "7"})["ok"]
+    ventana.acciones["deshacer"].trigger()
+    assert _dice(ventana) == "AB" and ventana.doc.parametros.obtener("ancho").expresion == "7"
