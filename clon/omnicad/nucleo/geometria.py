@@ -1473,10 +1473,20 @@ def _cortar_de_a_una(objetivo, herramientas, avisos=None):
     return objetivo
 
 
+def _reloj():
+    return time.monotonic(), time.process_time()
+
+
+def _gastado(desde):
+    """Segundos desde `desde` (`_reloj`), sin contar la espera por CPU: el menor entre el reloj y lo que el proceso
+    trabajó. B-2056: con la PC cargada un presupuesto de reloj cortaba los reintentos antes y el resultado cambiaba."""
+    return min(time.monotonic() - desde[0], time.process_time() - desde[1])
+
+
 def _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos, **modo):
     """Corre el kernel y verifica el resultado; si no es creíble, reintenta (ver `booleano`) hasta `_TOPE_REINTENTOS_S`
     o el doble de la primera pasada. `modo`: va a cada pasada."""
-    inicio = time.monotonic()
+    inicio = _reloj()
     revision = []
     resultado, intactas = _booleana(objetivo, herramienta, operacion, con_historial=True, revision_aristas=revision, **modo)
     problema = _problema_booleana(objetivo, herramienta, operacion, resultado, volumenes, intactas,
@@ -1484,12 +1494,11 @@ def _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos, **
     if problema is None:
         return resultado
     mejor, peor_problema = resultado, problema
-    duracion = time.monotonic() - inicio
+    duracion = _gastado(inicio)
     solo_compartidas = problema[0] == 1 and problema[1].startswith("0 aristas libres") and "inválido" not in problema[1]
-    hasta = inicio if solo_compartidas and duracion > _PASADA_LENTA_S else inicio + duracion + max(_TOPE_REINTENTOS_S,
-                                                                                                   2 * duracion)
+    tope = 0 if solo_compartidas and duracion > _PASADA_LENTA_S else duracion + max(_TOPE_REINTENTOS_S, 2 * duracion)
     for intento in _REINTENTOS_BOOLEANA:
-        if time.monotonic() > hasta:
+        if _gastado(inicio) > tope:
             break                   # B-567: el kernel insiste en fallar; el error llega en segundos, no en 30-45
         if intento.get("invertir") and operacion == "cortar":
             continue
