@@ -1946,7 +1946,8 @@ class ModoBoceto(QObject):
         if antes == valor:
             return None
 
-        pasos = self.datos.setdefault("pasos_texto", [])   # lo que esta sesión deja en Deshacer: al terminar, uno solo
+        # lo que esta sesión deja en Deshacer: al terminar, uno solo (sin `datos` no hay dónde juntarlo)
+        pasos = [] if self.datos is None else self.datos.setdefault("pasos_texto", [])
 
         def poner(expresion):
             r = api.llamar(api.Sesion(doc), "set_parameter", {"name": nombre, "expression": expresion, "keep_errors": True})
