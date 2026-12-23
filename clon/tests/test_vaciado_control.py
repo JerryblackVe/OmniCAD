@@ -1,0 +1,94 @@
+"""El Vaciado nunca contesta ok con una pieza mala (B-2036, B-2037)."""
+import math
+
+import pytest
+from OCP.TopAbs import TopAbs_SHELL
+from omnicad import api
+from omnicad.nucleo import geometria as geo
+from omnicad.nucleo import solidos_modificar as sm
+
+
+def _ok(s, nombre, **args):
+    r = api.llamar(s, nombre, args)
+    assert r["ok"], r
+    return r["result"]
+
+
+def _boceto(s, z, entidad, i):
+    plano = "XY"
+    if z:
+        plano = f"P{i}"
+        _ok(s, "create_construction_plane", plane="XY", offset=z, name=plano)
+    _ok(s, "sketch_from_spec", plane=plano, name=f"S{i}", entities=entidad if isinstance(entidad, list) else [entidad])
+    return f"S{i}"
+
+
+def _cascaras(forma):
+    return len(list(geo._explorar(forma, TopAbs_SHELL)))
+
+
+def _o_hueco_o_intacto(s, nombre, antes):
+    r = api.llamar(s, "shell", {"body": nombre, "faces": [], "thickness": 1})
+    forma = s.cuerpo(nombre).forma
+    if r["ok"]:
+        assert _cascaras(forma) == 2 and geo.volumen_exacto(forma) < antes * 0.9
+    else:
+        assert "\n" not in r["mensaje"] and geo.volumen_exacto(forma) == pytest.approx(antes, rel=1e-9)
+    assert geo.es_valida(forma)
+
+
+def test_b2036_cerrado_suave_que_cortaba_nada_no_miente():
+    """El desfase afilado sale bien y el corte devuelve la pieza maciza."""
+    s = api.Sesion()
+    _ok(s, "create_cylinder", radius=10, height=20)
+    b = _boceto(s, 50, {"type": "circle", "center": [0, 0], "radius": 5}, 1)
+    lado = _ok(s, "find_faces", body="Cuerpo1", selector="not (>Z or <Z)")["faces"][0]["id"]
+    _ok(s, "loft", sections=[">Z", {"sketch": b, "profile": 0}], operation="join", body="Cuerpo1",
+        start_condition={"type": "smooth", "face": lado, "weight": 3})
+    _o_hueco_o_intacto(s, "Cuerpo1", geo.volumen_exacto(s.cuerpo("Cuerpo1").forma))
+
+
+@pytest.mark.parametrize("escala_final", [1.0, 0.4])
+def test_b2036_cerrado_sobre_elipses_que_giran_no_miente(escala_final):
+    """Con un desfase de volumen casi nulo el corte no quitaba nada y contestaba ok: ahora hueco de verdad o error
+    con la pieza como estaba."""
+    s = api.Sesion()
+    bocetos = []
+    for i in range(7):
+        e = 1 + (escala_final - 1) * i / 6
+        bocetos.append(_boceto(s, 10 * i, {"type": "ellipse", "center": [0, 0], "major_radius": 10 * e,
+                                           "minor_radius": 6 * e, "angle": 30 * i}, i + 1))
+    _ok(s, "loft", sketches=bocetos, ruled=escala_final == 1.0)
+    cuerpo = next(iter(s.doc.estado_final.cuerpos.values()))
+    _o_hueco_o_intacto(s, cuerpo.nombre, geo.volumen_exacto(cuerpo.forma))
+
+
+@pytest.mark.parametrize("espesor", [1.0, 0.8])
+def test_b2037_el_resultado_del_proceso_aparte_vuelve_valido(espesor):
+    """L que gira 180° con dos tapas: válido adentro e inválido al volver por el BREP de texto."""
+    s = api.Sesion()
+    puntos = [(-8, -8), (8, -8), (8, -3), (-3, -3), (-3, 8), (-8, 8)]
+    bocetos = []
+    for i in range(7):
+        c, n = math.cos(math.radians(30 * i)), math.sin(math.radians(30 * i))
+        q = [[round(x * c - y * n, 9), round(x * n + y * c, 9)] for x, y in puntos]
+        lineas = [{"type": "line", "start": q[k], "end": q[(k + 1) % 6]} for k in range(6)]
+        bocetos.append(_boceto(s, 10 * i, lineas, i + 1))
+    _ok(s, "loft", sketches=bocetos)
+    nombre = next(iter(s.doc.estado_final.cuerpos.values())).nombre
+    antes = geo.volumen_exacto(s.cuerpo(nombre).forma)
+    r = api.llamar(s, "shell", {"body": nombre, "faces": ">Z or <Z", "thickness": espesor})
+    forma = s.cuerpo(nombre).forma
+    assert _ok(s, "check_geometry", self_intersection=False)["all_valid"]
+    assert r["ok"] and 0 < geo.volumen_exacto(forma) < antes, r
+
+
+def test_cuerpo_de_dos_solidos_con_uno_solo_hueco_no_pasa():
+    s = api.Sesion()
+    for x in (0, 40):
+        _ok(s, "create_box", length=10, width=10, height=10, x=x)
+    a, b = (c.forma for c in s.doc.estado_final.cuerpos.values())
+    original = geo.compuesto([a, b])
+    medio = geo.compuesto([sm.vaciado(a, [], espesor_interior=1), b])
+    assert not sm._ahuecado(original, medio, 0, True)
+    assert sm._ahuecado(original, geo.compuesto([sm.vaciado(f, [], espesor_interior=1) for f in (a, b)]), 0, True)
