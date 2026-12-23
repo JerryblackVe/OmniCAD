@@ -17,6 +17,10 @@ from omnicad.restricciones import Boceto, auto_restringir, boceto3d, objetos, re
 from omnicad.restricciones.boceto_geometria import dominio, evaluar_primitiva, mas_cercano
 from omnicad.restricciones.solver import grados_de_libertad, restricciones_redundantes
 from omnicad.restricciones.boceto import ErrorBoceto, Linea, Texto, intersecciones
+from omnicad.restricciones.boceto_crear import agregar_rectangulo_3p
+from omnicad.timeline.documento import Documento
+from omnicad.timeline.operaciones import OpBoceto
+from omnicad.timeline.parametros import ErrorExpresion, Parametro
 
 
 def _segmento(q, a, b):
@@ -1483,3 +1487,102 @@ def test_b2005_punta_compartida_de_un_archivo_anterior_se_separa_al_editar():
     assert resolver(b, {}).ok
     assert b.coords(b.curvas[s].manijas[0][1]) == pytest.approx((2.5, 5 * math.sin(math.radians(60))), abs=1e-6)
     _misma_forma(b, "simetria", s, copias, eje)
+
+
+# ------------------------------------------------------------ B-2003: citar la referencia de otra medida de la misma parte
+def _rectangulo_que_se_cita(expresion, otro=None, unir=None):
+    """Rectángulo de 40 × 20 con el alto en referencia (`d2`) y el ancho `d1 = expresion`; `otro` suma un segundo
+    rectángulo de 30 × 15 y entonces `d2` es SU alto."""
+    b = Boceto()
+    lados = medido = b.agregar_rectangulo((0, 0), (40, 20))
+    if otro:
+        medido = b.agregar_rectangulo((60, 0), (90, 15))
+    if unir:
+        b.agregar_restriccion(unir, [lados[0], medido[0]])
+    d2 = b.agregar_cota("distancia", [medido[1]], "0", referencia=True)
+    d1 = b.agregar_cota("distancia", [lados[0]], expresion)
+    b.cotas[d2].nombre, b.cotas[d1].nombre = "d2", "d1"
+    valor = b.medir(b.cotas[d2])
+    assert resolver(b, {d1: eval(expresion, {"d2": valor})}).ok
+    return b, lados[0], medido
+
+
+def _terminar(b):
+    doc = Documento()
+    op = OpBoceto(doc.nuevo_id(), "Boceto1", boceto=b)
+    resultado = doc.agregar(op)
+    assert resultado.estado == "ok", resultado.mensaje
+    return doc, op
+
+
+@pytest.mark.parametrize("expresion, otro, unir, ancho", [
+    ("d2", False, None, 20.0),
+    ("d2 / 2", False, None, 10.0),
+    ("d2 * 3", False, None, 60.0),
+    ("d2", True, None, 15.0),
+    ("d2", True, "colineal", 15.0),          # la restricción junta las dos figuras sin atar las medidas
+    ("d2", True, "igual", 15.0),             # los dos anchos iguales: el alto del otro sigue libre
+])
+def test_b2003_el_ancho_puede_citar_la_referencia_del_alto(expresion, otro, unir, ancho):
+    b, base, _ = _rectangulo_que_se_cita(expresion, otro, unir)
+    doc, op = _terminar(b)
+    k = {c.nombre: c for c in op.boceto.cotas.values()}
+    assert op.boceto.medir(k["d1"]) == pytest.approx(ancho, abs=1e-6)
+    assert k["d1"].expresion == expresion and k["d2"].referencia
+    assert doc.parametros.valores()["d2"] == pytest.approx(op.boceto.medir(k["d2"]), abs=1e-6)
+
+
+@pytest.mark.parametrize("al_reves", [False, True])
+def test_b2003_dos_referencias_cruzadas_no_dependen_del_orden(al_reves):
+    """Ancho A = alto B (ref d2) y ancho B = ancho A medido arriba (ref d3): no hay ciclo, en cualquier orden."""
+    b = Boceto()
+    a, o = b.agregar_rectangulo((0, 0), (40, 20)), b.agregar_rectangulo((60, 0), (90, 15))
+    b.agregar_restriccion("colineal", [a[0], o[0]])
+    refs = [("d2", o[1]), ("d3", a[2])]
+    for nombre, linea in refs[::-1] if al_reves else refs:
+        b.cotas[b.agregar_cota("distancia", [linea], "0", referencia=True)].nombre = nombre
+    for nombre, linea, expresion in (("d1", a[0], "d2"), ("d4", o[0], "d3")):
+        b.cotas[b.agregar_cota("distancia", [linea], expresion)].nombre = nombre
+    assert resolver(b, {i: 15.0 for i, c in b.cotas.items() if not c.referencia}).ok   # como lo deja el editor
+    doc, op = _terminar(b)
+    k = {c.nombre: c for c in op.boceto.cotas.values()}
+    assert [op.boceto.medir(k[n]) for n in ("d1", "d2", "d3", "d4")] == pytest.approx([15.0] * 4, abs=1e-6)
+
+
+@pytest.mark.parametrize("caso", ["su propio ancho", "lados iguales", "ancho igual al alto del otro", "tres puntos"])
+def test_b2003_lo_circular_se_sigue_rechazando(caso):
+    b = Boceto()
+    if caso == "tres puntos":   # sin horizontal ni vertical el solver mueve el alto al cambiar el ancho
+        antes = set(b.curvas)
+        agregar_rectangulo_3p(b, (0, 0), (40, 0), (40, 20))
+        lados = [c for c in b.curvas if c not in antes]
+        medida, citante = lados[1], lados[0]
+    else:
+        lados = b.agregar_rectangulo((0, 0), (40, 20))
+        medida, citante = lados[1], lados[0]
+        if caso == "su propio ancho":
+            medida, citante = lados[0], lados[2]
+        elif caso == "lados iguales":
+            b.agregar_restriccion("igual", [lados[0], lados[1]])
+        else:
+            otro = b.agregar_rectangulo((60, 0), (90, 15))
+            medida = otro[1]
+            b.agregar_restriccion("igual", [lados[0], otro[1]])
+    d2 = b.agregar_cota("distancia", [medida], "0", referencia=True)
+    d1 = b.agregar_cota("distancia", [citante], "d2")
+    b.cotas[d2].nombre, b.cotas[d1].nombre = "d2", "d1"
+    with pytest.raises(ErrorExpresion, match="Referencia circular en el parámetro 'd2'"):
+        Documento().agregar(OpBoceto("o1", "Boceto1", boceto=b))
+
+
+def test_b2003_dos_parametros_que_se_citan_avisan_y_no_revientan():
+    """Un archivo dañado con a = b y b = a: la tabla lo rechaza antes de mirar qué cota cita una referencia."""
+    doc = Documento()
+    for nombre, expresion in (("a", "b"), ("b", "a")):
+        doc.parametros._params[nombre] = Parametro(nombre, expresion)
+    b = Boceto()
+    lados = b.agregar_rectangulo((0, 0), (40, 20))
+    b.cotas[b.agregar_cota("distancia", [lados[1]], "0", referencia=True)].nombre = "d2"
+    b.cotas[b.agregar_cota("distancia", [lados[0]], "a")].nombre = "d1"
+    with pytest.raises(ErrorExpresion, match="Referencia circular en el parámetro"):
+        doc.agregar(OpBoceto("o1", "Boceto1", boceto=b))
