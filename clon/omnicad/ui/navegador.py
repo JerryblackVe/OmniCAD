@@ -846,6 +846,7 @@ class Navegador(QFrame):
             m.addAction("Volver al componente predeterminado" if activo else "Activar componente",
                         lambda: self.accion.emit("activar_componente", "" if activo else clave))
             m.addAction("Propiedades", lambda: self.accion.emit("propiedades", clave))
+            m.addAction("Guardar como malla", lambda: self.accion.emit("exportar_malla", clave))   # B-946
             m.addAction("Fijar / liberar", lambda: self.accion.emit("fijar_componente", clave))
             m.addAction("Anclar / desanclar", lambda: self.accion.emit("anclar_componente", clave))
             m.addAction("Editar posición inicial…", lambda: self.accion.emit("posicion_inicial_componente", clave))

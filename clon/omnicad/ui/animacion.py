@@ -45,6 +45,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDia
                                QTabBar, QToolButton, QVBoxLayout, QWidget)
 
 from .formulario import NumeroDecimal     # B-202: acepta «0.25» y «0,25»
+from .guardar_archivo import con_extension, confirmar_reemplazo, pedir_ruta
 from .. import NOMBRE_APP
 from ..nucleo import render_cpu as rc
 from ..nucleo.animacion import (DURACION_DEFECTO, TIPOS, Guion, centros_de, calcular_explosion, cuadro_gif,
@@ -678,6 +679,9 @@ class DialogoAccion(QDialog):
         return v
 
 
+FILTRO_GIF = "GIF animado (*.gif)"
+
+
 class DialogoPublicar(QDialog):
     """PUBLICAR › Publicar video [GUID-5C687D49]: alcance, resolución, cuadros por segundo y formato."""
     RESOLUCIONES = [("Tamaño de la ventana actual", 0, 0), ("640 × 360", 640, 360), ("854 × 480", 854, 480),
@@ -724,6 +728,7 @@ class DialogoPublicar(QDialog):
         self.motor.addItem("CPU (software)", "cpu")
         f.addRow("Renderizador", self.motor)
         self.ruta = QLineEdit(str(ruta))
+        self._confirmada = ""                # la que ya se aceptó reemplazar en el diálogo de «…»
         examinar = QToolButton(text="…")
         examinar.clicked.connect(self._examinar)
         fr = QHBoxLayout()
@@ -759,11 +764,26 @@ class DialogoPublicar(QDialog):
 
     def _examinar(self):
         if self.formato.currentData() == "gif":
-            ruta, _f = QFileDialog.getSaveFileName(self, "Publicar video", self.ruta.text(), "GIF animado (*.gif)")
+            ruta, _f = pedir_ruta(self, "Publicar video", self.ruta.text(), FILTRO_GIF)
+            self._confirmada = ruta
         else:
             ruta = QFileDialog.getExistingDirectory(self, "Carpeta para la secuencia PNG", self.ruta.text())
         if ruta:
             self.ruta.setText(ruta)
+
+    def accept(self):
+        """La ruta tecleada se completa con «.gif» y no se pisa nada sin preguntar (B-947), tampoco los cuadros."""
+        ruta = self.ruta.text().strip()
+        if ruta:
+            if self.formato.currentData() == "gif":
+                ruta = con_extension(ruta, FILTRO_GIF)
+                existentes = [Path(ruta)] if ruta != self._confirmada and Path(ruta).is_file() else []
+            else:
+                existentes = sorted(Path(ruta).glob("cuadro_*.png"))
+            if existentes and not confirmar_reemplazo(self, existentes):
+                return
+            self.ruta.setText(ruta)
+        super().accept()
 
     def valores(self):
         return {"ruta": self.ruta.text().strip(), "formato": self.formato.currentData(), "ancho": self.ancho.value(),
