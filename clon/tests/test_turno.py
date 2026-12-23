@@ -62,3 +62,12 @@ def test_quien_pide_un_solo_lugar_no_frena_a_quien_puede_usar_otro(tmp_path, mon
     for f in (ocupado, primero, candado, viejo):
         turno._soltar(f)
         f.close()
+
+
+def test_los_lugares_tienen_tope_segun_los_hilos(monkeypatch):
+    monkeypatch.setattr(turno.os, "cpu_count", lambda: 12)
+    monkeypatch.setenv("OMNICAD_TURNOS", "6")
+    assert turno._leer_opciones(["--", "x"])[1] == 4
+    assert turno._leer_opciones(["--lugares", "2", "--", "x"])[1] == 2
+    monkeypatch.delenv("OMNICAD_TURNOS")          # la PC no define la variable: de a 1
+    assert turno._leer_opciones(["--", "x"])[1] == 1
