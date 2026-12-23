@@ -799,7 +799,7 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
     if carriles:
         forma = sfc._solevar_con_rieles(exteriores, [_alambre(c) for c in carriles], condicion_inicio, condicion_fin,
                                         condiciones_medias, bool(cerrada), exacta, solido=solido, derivas=derivas,
-                                        vieja=avisos is not None)       # B-2015: la receta vieja, con la forma de antes
+                                        vieja=avisos is not None, notas=notas)       # B-2015: la receta vieja, con la forma de antes
     elif linea_central is not None:
         if any(c and c.get("tipo") == "punto_tangente" for c in (condicion_inicio, condicion_fin)):
             raise geo.ErrorGeometria("Punto tangente: sin línea central.")  # las secciones de la cúpula se cruzarían
@@ -846,7 +846,7 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
     periodica = (avisos is None and cerrada and not (reglada or carriles) and len(secs) > 2
                  and not (solido and geo.sin_volumen(forma)) and _anillo_quebrado(forma, exteriores))
     if periodica:
-        forma = sfc._solevar_con_rieles(exteriores, [], cerrada=True, solido=solido)
+        forma = sfc._solevar_con_rieles(exteriores, [], cerrada=True, solido=solido, notas=notas)
     cadenas = _cadenas_de_huecos(secs) if huecos else []
     if avisos is not None and huecos and _agujeros_de_otra_forma(secs, cadenas):
         avisos.append("Los agujeros se hacen distinto que en la versión anterior: la pieza cambió.")
@@ -855,13 +855,13 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
         if fundir:
             cadena = _fundir_tangentes(cadena)
         if carriles:        # los rieles tocan el exterior: el agujero acompaña su corrimiento
-            hueco = sfc._solevar_con_rieles(cadena, [], cerrada=bool(cerrada), solido=True, arrastre=derivas[0])
+            hueco = sfc._solevar_con_rieles(cadena, [], cerrada=bool(cerrada), solido=True, arrastre=derivas[0], notas=notas)
         elif linea_central is not None:     # sin avisos: una receta vieja no hace agujeros con línea central
             hueco = _por_linea_central(espina, cadena, True)
             if _se_cruzan(pared, _por_linea_central(espina, cadena, False)):
                 raise geo.ErrorGeometria("Con esa línea central la pared se abre.")
         elif periodica:
-            hueco = sfc._solevar_con_rieles(cadena, [], cerrada=True, solido=True)
+            hueco = sfc._solevar_con_rieles(cadena, [], cerrada=True, solido=True, notas=notas)
         else:
             hueco = _loft(cadena, True, reglada, cerrada, version=version)
         antes, forma = forma, geo.booleano(forma, hueco, "cortar")

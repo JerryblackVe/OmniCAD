@@ -1416,6 +1416,7 @@ _ESQUINAS_JUNTAS = 0.02   # fracción de un tramo entre rieles: esquinas de dos 
 # a mitad de camino baja este tanto hacia la recta. Ajustado con tres volúmenes de Fusion (2026-12-22: 4 rieles 15208,7;
 # dos desparejos 11886,7; tres a 120° 15229,5 mm³), los tres a menos de 1 %; fuera de ellos sin comprobar.
 _BAJA_ENTRE_RIELES = 0.47
+ESQUINAS_REDONDEADAS = "Las esquinas salieron redondeadas."
 
 
 def _derivadas(q, auxiliares, sentido, peso):
@@ -1716,8 +1717,11 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
     ts.Build()
     if not ts.IsDone():
         if con_esquinas and any(esquinas):      # partido por esquinas no cerró: liso entre riel y riel, como antes de B-1965
-            return _solevar_con_rieles(secs, rieles, inicio, fin, medias, cerrada, exacta, solido=solido, derivas=derivas,
-                                       arrastre=arrastre, con_esquinas=False)
+            lisa = _solevar_con_rieles(secs, rieles, inicio, fin, medias, cerrada, exacta, solido=solido, derivas=derivas,
+                                       arrastre=arrastre, con_esquinas=False, version=version, notas=notas)
+            if notas is not None and ESQUINAS_REDONDEADAS not in notas:     # B-2006
+                notas.append(ESQUINAS_REDONDEADAS)
+            return lisa
         raise geo.ErrorGeometria("No se pudo crear con esos rieles.")
     if derivas is not None:
         derivas.append(lambda i, f: correr(sin_condicion(x_reales[i] + (x_reales[i + 1] - x_reales[i]) * f), i, f).mean(axis=0))
@@ -1853,7 +1857,7 @@ def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), li
         if notas is not None and not reglada and _estrangulada(forma, secs):
             notas.append(ANGOSTADA)
         if cerrada and not reglada and avisos is None and _anillo_quebrado(forma, secs):
-            forma = _solevar_con_rieles(secs, [], cerrada=True)      # B-1956
+            forma = _solevar_con_rieles(secs, [], cerrada=True, notas=notas)      # B-1956
     forma = _simplificar(forma)
     return _simplificar(geo.unificar_caras(forma)) if fusionar_tangentes else forma
 
