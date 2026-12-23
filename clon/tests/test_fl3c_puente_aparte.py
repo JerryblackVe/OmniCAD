@@ -198,8 +198,10 @@ def test_b1066_apply_recipe_en_vivo_calcula_aparte_y_da_el_mismo_cuerpo(monkeypa
     ok(s, "apply_recipe", recipe=receta)
     assert tareas == ["recalcular_documento"]
     assert [r.estado for r in s.doc.resultados] == ["ok"] * 4
-    # B-1184 cambió la pared (medida por malla: 63 295 -> 62 973 mm³, -0,5 %); volumen_exacto yerra en ella (B-1204)
-    assert _volumen(s.doc) == pytest.approx(64718.58, rel=1e-6)
+    # B-1204: 986 tramos por cara, sin partir en nudos (partir tarda 30 s): lo informado sale de la malla fina (con otra
+    # deflexión, 62 973); antes se informaba 64 719, un 2,8 % de más.
+    (cuerpo,) = s.doc.estado_final.cuerpos.values()
+    assert geo.volumen(cuerpo.forma) == pytest.approx(62971.28, rel=1e-4)
 
 
 def test_b1066_apply_recipe_sin_nuevos_aparte_o_barata_no_lo_manda_aparte(monkeypatch):
