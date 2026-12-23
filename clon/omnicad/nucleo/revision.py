@@ -408,7 +408,7 @@ def _autointersecciones_seguras(forma, limite, plazo, *, partir=False):
     perdía en cada revisión)."""
     if not geo.es_forma_libre(forma):
         return _autointersecciones(forma, limite)
-    if aislado.EN_HIJO and (geo._apta_para_integral_fina(forma) or _pocos_polos(forma)):
+    if aislado.EN_HIJO and not aislado.EN_VACIADO and (geo._apta_para_integral_fina(forma) or _pocos_polos(forma)):
         # B-462: ya en el proceso aparte, una forma libre chica se analiza ahí (otro proceso más costaba ~1,5-2 s por
         # paso al abrir, recalcular o editar un documento: FL-15); las de muchos polos (roscas modeladas, T-01) siguen
         # aisladas. Si el análisis falla acá, va al proceso aparte como siempre.

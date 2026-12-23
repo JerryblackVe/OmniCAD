@@ -1,6 +1,6 @@
 """B-1063: el vaciado de un cuerpo cerrado (sin caras quitadas) de una solevación de secciones desfasadas no terminaba: el
 desfase del kernel (`BRepOffsetAPI_MakeOffsetShape`) pasa de 280 s, y Aceptar esperaba 900 s. Ahora un cuerpo libre se
-desfasa en un proceso aparte con tope (`TOPE_DESFASE`) y sale un error de 1 renglón."""
+vacía en un proceso aparte con tope (`TOPE_VACIADO`, B-1754: cubre todas las etapas) y sale un error de 1 renglón."""
 import json
 import time
 from pathlib import Path
@@ -18,7 +18,7 @@ RECETA = json.loads((Path(__file__).parent / "datos" / "b1063_receta.json").read
 def test_el_vaciado_que_el_kernel_no_termina_se_corta_con_un_error_corto(monkeypatch):
     (forma,) = (c.forma for c in Documento.desde_dict(RECETA).estado_final.cuerpos.values())
     assert geo.es_forma_libre(forma)
-    monkeypatch.setattr(sm, "TOPE_DESFASE", 3.0)
+    monkeypatch.setattr(sm, "TOPE_VACIADO", 3.0)
     t = time.monotonic()
     with pytest.raises(geo.ErrorGeometria, match="No se pudo vaciar") as e:
         sm.vaciado(forma, [], espesor_interior=1.0)
@@ -29,11 +29,11 @@ def test_el_vaciado_que_el_kernel_no_termina_se_corta_con_un_error_corto(monkeyp
 def test_el_vaciado_con_cara_quitada_que_el_kernel_no_termina_se_corta_igual(monkeypatch):
     """Gemelo visto en la ventana: con una cara quitada el kernel (`MakeThickSolid`) tampoco termina en esa solevación."""
     (forma,) = (c.forma for c in Documento.desde_dict(RECETA).estado_final.cuerpos.values())
-    monkeypatch.setattr(sm, "TOPE_DESFASE", 3.0)
+    monkeypatch.setattr(sm, "TOPE_VACIADO", 3.0)
     t = time.monotonic()
     with pytest.raises(geo.ErrorGeometria, match="No se pudo vaciar") as e:
         sm.vaciado(forma, [geo.caras(forma)[3]], espesor_interior=1.0)
-    assert time.monotonic() - t < 3.0 + 4.0     # un solo tope: el respaldo en el origen no repite la espera
+    assert time.monotonic() - t < 3.0 + 4.0     # un solo tope: ni el respaldo en el origen ni el plan B repiten la espera
     assert "\n" not in str(e.value) and len(str(e.value)) < 90
 
 
@@ -41,7 +41,7 @@ def test_la_cascara_de_un_cuerpo_libre_sano_sale_del_proceso_aparte():
     """Sin regresión: una caja pasada a B-spline vaciada con una cara quitada da la caja hueca."""
     forma = BRepBuilderAPI_NurbsConvert(geo.caja(40, 30, 20), True).Shape()
     assert geo.es_forma_libre(forma)
-    hueco = sm._cascara_acotada(forma, [geo.caras(forma)[0]], -2.0, sm.GeomAbs_Arc)
+    hueco = sm.vaciado(forma, [geo.caras(forma)[0]], espesor_interior=2.0)
     assert geo.es_valida(hueco) and 0 < geo.volumen_exacto(hueco) < geo.volumen_exacto(forma)
 
 
@@ -98,16 +98,16 @@ def _kernel_que_tarda(monkeypatch, segundos):
 
 def test_un_vaciado_sano_que_tarda_30_s_con_la_pc_cargada_no_se_corta(monkeypatch):
     """B-1076: con el tope de 25 s, el kernel de la tina (≈ 20 s) pasaba de largo en cuanto la PC se cargaba: un
-    resultado sano se rechazaba con «el kernel no termina». Con 60 s entra con 3× de margen."""
+    resultado sano se rechazaba con «el kernel no termina». El tope del vaciado entero (90 s) lo deja pasar."""
     forma = BRepBuilderAPI_NurbsConvert(geo.caja(40, 30, 20), True).Shape()
     topes = _kernel_que_tarda(monkeypatch, 30.0)
-    hueco = sm._cascara_acotada(forma, [geo.caras(forma)[0]], -2.0, sm.GeomAbs_Arc)
+    hueco = sm.vaciado(forma, [geo.caras(forma)[0]], espesor_interior=2.0)
     assert topes and geo.es_valida(hueco) and 0 < geo.volumen_exacto(hueco) < geo.volumen_exacto(forma)
 
 
-def test_un_vaciado_que_tarda_80_s_sigue_cortandose(monkeypatch):
-    """B-1076: el tope más alto no vuelve a esperar lo que B-1063 cortó (más de 75 s: el kernel no termina)."""
+def test_un_vaciado_que_tarda_100_s_sigue_cortandose(monkeypatch):
+    """B-1076: el tope tiene fin: lo que B-1063 y B-1754 cortaron (más de 280 s y de 420 s) no vuelve a esperarse."""
     forma = BRepBuilderAPI_NurbsConvert(geo.caja(40, 30, 20), True).Shape()
-    _kernel_que_tarda(monkeypatch, 80.0)
-    with pytest.raises(sm._DesfaseNoTermina, match="No se pudo vaciar"):
-        sm._cascara_acotada(forma, [geo.caras(forma)[0]], -2.0, sm.GeomAbs_Arc)
+    _kernel_que_tarda(monkeypatch, 100.0)
+    with pytest.raises(geo.ErrorGeometria, match="No se pudo vaciar"):
+        sm.vaciado(forma, [geo.caras(forma)[0]], espesor_interior=2.0)
