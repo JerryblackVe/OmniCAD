@@ -3069,6 +3069,7 @@ def _triangulaciones(forma, deflexion, angular, rehacer=False):
     análisis) recibe una malla con agujeros."""
     if rehacer:
         BRepTools.Clean_s(forma)
+    mallar_tapas(forma, deflexion, angular)
     BRepMesh_IncrementalMesh(forma, deflexion, False, angular, True)
     for cara in caras(forma):
         loc = TopLoc_Location()
@@ -3078,6 +3079,29 @@ def _triangulaciones(forma, deflexion, angular, rehacer=False):
         if _cara_incompleta(tri):
             tri, loc = _reparar_cara(cara, tri, loc, deflexion, angular)
         yield cara, tri, loc
+
+
+CONTORNOS_TAPA = 32     # una cara plana con más contornos que estos se malla aparte, con Delabella
+
+
+def mallar_tapas(forma, deflexion, angular):
+    """VEL-21 (B-1045): el mallador de siempre (Watson) tarda al cuadrado de los agujeros de una cara plana: 2,7 s una
+    tapa de 484, contra 0,26 s con Delabella (mismos triángulos, sin grietas). La malla queda en la cara y el mallado del
+    cuerpo que viene después la conserva. Si falla no deja nada y esa cara se malla como siempre (B-453)."""
+    from OCP.IMeshTools import IMeshTools_MeshAlgoType, IMeshTools_Parameters
+    for cara in caras(forma):
+        if _contar(cara, TopAbs_WIRE) <= CONTORNOS_TAPA or plano_de_cara(cara) is None:
+            continue
+        try:
+            p = IMeshTools_Parameters()
+            p.Deflection, p.Angle, p.InParallel = deflexion, angular, True
+            p.MeshAlgo = IMeshTools_MeshAlgoType.IMeshTools_MeshAlgoType_Delabella
+            BRepMesh_IncrementalMesh(cara, p)
+            tri = BRep_Tool.Triangulation_s(cara, TopLoc_Location())
+            if tri is not None and _cara_incompleta(tri):
+                BRep_Builder().UpdateFace(cara, None)
+        except Exception:  # noqa: BLE001 — vía rápida: el mallado de siempre se ocupa de la cara
+            BRep_Builder().UpdateFace(cara, None)
 
 
 def _cara_incompleta(tri):
