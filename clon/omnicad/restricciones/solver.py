@@ -3083,3 +3083,25 @@ def sugerir_auto_restricciones(boceto, valores_cotas=None, resultados=1, tol_ang
             vistos.add(huella)
             salida.append(ResultadoAuto(nombre, sugerencias, inicial, final, {**opciones, **cambios}))
     return salida
+
+
+def cotas_que_gobiernan(b, c, cita, grupos=None):
+    """{id: cota} de las que mandan sobre lo que mide la cota de referencia `c`: las de sus grupos, menos las que citan
+    una referencia (`cita(cota)`) y no mueven lo medido: el ancho de un rectángulo puede citar su alto (B-2003)."""
+    puntos = set(b.puntos_de(c.entidades))
+    cotas = {k.id: k for g in (_grupos(b) if grupos is None else grupos)
+             if puntos & g["p"] or set(c.entidades) & g["r"] for k in g["cotas"]}
+
+    def influye(cid):
+        """True si cambiar la cota `cid` cambia lo que mide `c` (o no se puede comprobar)."""
+        valores = {i: b.medir(k) for i, k in cotas.items()}
+        medidas = []
+        for suyo in (valores[cid], valores[cid] * 1.01 + 0.1):
+            copia = b.copia()
+            copia.cotas = {i: copia.cotas[i] for i in cotas}
+            if not resolver(copia, {**valores, cid: suyo}).ok:
+                return True
+            medidas.append(copia.medir(c))
+        return abs(medidas[1] - medidas[0]) > 1e-6
+
+    return {i: k for i, k in cotas.items() if not cita(k) or influye(i)}

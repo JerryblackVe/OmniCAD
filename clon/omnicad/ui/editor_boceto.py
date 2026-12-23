@@ -289,6 +289,7 @@ class Lienzo(_LienzoBaseMixin,
         self.estado_referencias = lambda: None     # el modo consulta el estado actual del documento
         self.atajos_propios = lambda: ()           # H9: los atajos del boceto (L, R, C…), que siguen a mitad de figura
         self.figura_3d = lambda: False             # H9: hay una figura del Boceto 3D a medias (la dibuja el modo)
+        self.en_3d = lambda: False                 # P-591: con el Boceto 3D, el cursor lo dibuja la tríada
         self._sel_texto = []                       # cuadriláteros de lo seleccionado en el texto que se escribe
         self._arrastre_texto = False               # se está seleccionando texto arrastrando el ratón
         self._paleta_texto = False                 # la paleta muestra las opciones del texto que se edita
