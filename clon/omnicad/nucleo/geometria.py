@@ -118,6 +118,15 @@ class ErrorGeometria(RuntimeError):
     pass
 
 
+class ErrorRecursos(ErrorGeometria):
+    """Se cortó por tiempo o faltó memoria: no es que el valor no se pueda (B-2056). Ningún plan B se lo traga."""
+
+
+def sin_memoria(e):
+    """¿La excepción `e` (de Python o de OpenCascade) es por falta de memoria?"""
+    return isinstance(e, MemoryError) or any(t in f"{type(e).__name__} {e}" for t in ("OutOfMemory", "bad_alloc"))
+
+
 # ---------------------------------------------------------------- planos de boceto
 class Plano:
     """Plano de boceto: origen + ejes u, v y normal (como los planos de construcción de Fusion)."""

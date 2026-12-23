@@ -63,6 +63,7 @@ MALLAR = None
 _TAREAS_MALLAN = {"prevuelo_parametros", "prevuelo_cambio", "prevuelo_abrir", "recalcular_documento"}
 TEXTO_GRANDE = 1 << 20      # P-225: un texto de un paso más largo (el STEP importado: 48 MB) viaja una sola vez al trabajador
 ESPERA_MAXIMA_FORMA = 2               # segundos que una tarea sobre una forma espera a una previa cancelada antes de ir a un hijo propio
+ARRANQUE_HIJO = 5                     # B-1697: segundos que un hijo de una tarea tarda en arrancar; no son parte de su tope
 PACIENCIA_PREVIA = 10               # segundos para una previa vieja antes de cerrar al trabajador (rehacer el documento cuesta más)
 EN_HIJO = False
 # B-644: calculando una vista previa visual en el trabajador. Lo que se dibuja no se acepta (Aceptar recalcula el paso
@@ -95,6 +96,8 @@ _ultimo_avance = 0.0
 class TareaAislada(Exception):
     """El hijo no pudo hacer la tarea (no arrancó, falló o devolvió basura)."""
 
+    motivo = None       # B-2056: «se cortó por tiempo» o «faltó memoria»: eso se le dice al usuario, no otra cosa
+
 
 class ArchivoTrabado(TareaAislada):
     """B-562: un archivo del intercambio siguió trabado tras los reintentos (Windows): se repite en un hijo nuevo."""
@@ -124,6 +127,8 @@ def _leer_errores(ruta):
 class TiempoAgotado(TareaAislada):
     """El hijo pasó el tope y se lo mató."""
 
+    motivo = "se cortó por tiempo"
+
 
 class LecturaColgada(TiempoAgotado):
     """B-1863: el lector de OpenCascade pasó su plazo y el hijo se terminó solo (`intercambio._con_plazo`)."""
@@ -131,6 +136,12 @@ class LecturaColgada(TiempoAgotado):
 
 class CaidaNativa(TareaAislada):
     """El hijo murió por un error nativo del kernel (B-48), sin dejar resultado."""
+
+
+class SinMemoria(CaidaNativa):
+    """El hijo se quedó sin memoria (o el sistema lo mató por eso)."""
+
+    motivo = "faltó memoria"
 
 
 class FalloDelCalculo(TareaAislada):
@@ -1033,9 +1044,12 @@ class _Trabajador:
     def pedir(self, tarea, datos, tope, esperar):
         self.enviar(tarea, datos)
         inicio = aviso = mirado = time.monotonic()
+        frio = not (self.carpeta / "despierto").exists()
         while not self.termino():
             ahora = time.monotonic()
-            if ahora - inicio > tope:
+            if frio and (self.carpeta / "despierto").exists():
+                frio, inicio = False, ahora         # B-1697: el arranque del proceso no es parte del tope
+            if not frio and ahora - inicio > tope:    # mientras arranca decide `perdido`
                 self.cerrar()
                 raise TiempoAgotado(f"pasó de {tope:.3g} s y se cortó".replace(".", ","))
             if ahora - mirado >= 0.1 and self.perdido():       # cada décima: mira hasta tres archivos
@@ -1053,7 +1067,9 @@ class _Trabajador:
         if resultado.get("_texto") and self.proceso.poll() is None:
             return self.pedir(tarea, datos, tope, esperar)     # P-225: `recoger` vació los textos: ahora va entero
         if "_fallo" in resultado:
-            raise TareaAislada(f"el proceso aparte falló ({resultado['_fallo']})")
+            fallo = str(resultado["_fallo"])
+            sin = any(t in fallo for t in ("MemoryError", "OutOfMemory", "bad_alloc"))
+            raise (SinMemoria if sin else TareaAislada)(f"el proceso aparte falló ({fallo})")
         return resultado
 
     def recoger(self):
@@ -1535,6 +1551,9 @@ def _caida(codigo, errores):
     """La excepción de un hijo que terminó sin resultado. `errores`: lo que dejó en stderr."""
     if b"Timeout (0:" in (errores or b""):       # lo escribe el reloj de `intercambio._con_plazo` antes de salir
         return LecturaColgada("el lector no terminó de leerlo y se cortó")
+    # 0xC0000017: STATUS_NO_MEMORY de Windows. Un -9 de Linux no dice por qué lo mataron.
+    if codigo == 0xC0000017 or any(t in (errores or b"") for t in (b"MemoryError", b"OutOfMemory", b"bad_alloc")):
+        return SinMemoria("el proceso aparte se quedó sin memoria")
     if codigo < 0 or codigo >= 0x80000000:
         # B-48: caída nativa del kernel (p. ej. 0xC0000005 en TKernel). Acá llega como error en español
         # y la app sigue viva; sin el proceso aparte mataba a todo el programa.

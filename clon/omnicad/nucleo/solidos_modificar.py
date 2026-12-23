@@ -734,8 +734,8 @@ class _NoEntraEnLaPunta(geo.ErrorGeometria):
 
 _PUNTA_AGOTADA = {}         # B-975: (hash de la forma, aristas) → (forma, menor radio que pasó del tope)
 _MAX_PUNTA_AGOTADA = 8
-_SIN_PREVIA_PUNTA = "⚠ Sin vista previa con este radio cerca de la punta: achicalo"
-_NO_TERMINA_PUNTA = "⚠ El empalme no termina con este radio cerca de la punta: achicalo"
+_SIN_PREVIA_PUNTA = "⚠ Sin vista previa cerca de la punta: tarda mucho"
+_NO_TERMINA_PUNTA = "⚠ El empalme no termina con este radio cerca de la punta: se cortó por tiempo"
 
 
 def tope_punta_previa():
@@ -774,6 +774,8 @@ def _de_siempre_aparte(forma, grupos, cadena_tangente, desde=None):
                 _PUNTA_AGOTADA[clave] = (forma, radio)        # guarda la forma: su dirección no se reutiliza mientras esté
                 while len(_PUNTA_AGOTADA) > _MAX_PUNTA_AGOTADA:
                     del _PUNTA_AGOTADA[next(iter(_PUNTA_AGOTADA))]
+            if isinstance(e, aislado.SinMemoria):
+                raise geo.ErrorRecursos(f"Empalme: {e.motivo}.") from e
             raise _NoEntraEnLaPunta(aviso) from e
         if error is not None:
             raise geo.ErrorGeometria(error)           # el mismo error que daría Aceptar
@@ -1396,6 +1398,8 @@ def _cascara_por_desfase(forma, caras, espesor):
                               or any(geo.se_tocan(prisma, c) for c in geo.caras(forma) if not c.IsSame(cara))):
                     return None
                 herramientas.append(prisma)
+    except geo.ErrorRecursos:
+        raise
     except Exception:  # noqa: BLE001 — cualquier fallo del plan B deja el error original del kernel, que es el que se informa
         return None
     antes = geo.volumen_exacto(forma)
@@ -1479,6 +1483,8 @@ def _cascara_exterior_por_desfase(forma, caras, espesor):
                 or geo.volumen_exacto(resultado) > abs(geo.volumen_exacto(exterior)) - geo.volumen_exacto(forma)
                 + 1e-6 * abs(geo.volumen_exacto(exterior))):
             return None
+    except geo.ErrorRecursos:
+        raise
     except Exception:  # noqa: BLE001 — cualquier fallo del plan B deja el error original del kernel, que es el que se informa
         return None
     if not geo.es_valida(resultado) or _resultado_imposible(forma, resultado, espesor):
@@ -1499,6 +1505,8 @@ def _cascara(forma, caras, espesor, union):
                        else _cascara_exterior_por_desfase(forma, caras, espesor))
         if alternativo is not None:
             return alternativo
+        if isinstance(e, geo.ErrorRecursos):
+            raise
         if espesor > 0 and geo.es_forma_libre(forma):
             raise geo.ErrorGeometria(
                 f"Vaciado hacia afuera: {espesor:g} mm no entra.") from e
@@ -1683,15 +1691,15 @@ def _prisma_agrandado(solido, holgura):
     return None
 
 
-class _DesfaseNoTermina(geo.ErrorGeometria):
+class _DesfaseNoTermina(geo.ErrorRecursos):
     """El desfase del kernel pasó de `TOPE_DESFASE` s y se cortó."""
 
 
 TOPE_DESFASE = 60.0    # s; B-1076: la tina círculo → ranura (pared de 4527 polos) tarda 18–21 s sana y con carga pasaba los 25 s; la de B-1063 no termina (> 75 s)
-_NO_TERMINA_DESFASE = "No se pudo vaciar: el kernel no termina con este espesor. Probá otro."
+_NO_TERMINA_DESFASE = "No se pudo vaciar: se cortó por tiempo."
 # B-1754: un solo tope para TODO el vaciado de un cuerpo libre (kernel, plan B, booleanas y cruces); uno sano: 14–40 s
 TOPE_VACIADO = 90.0
-_NO_TERMINA_VACIADO = "No se pudo vaciar: probá un espesor menor."
+_NO_TERMINA_VACIADO = "No se pudo vaciar: se cortó por tiempo."
 
 
 def _desfase_acotado(forma, distancia, union):
@@ -1710,6 +1718,8 @@ def _desfase_acotado(forma, distancia, union):
         except aislado.TiempoAgotado as e:
             raise _DesfaseNoTermina(_NO_TERMINA_DESFASE) from e
         except aislado.TareaAislada as e:
+            if e.motivo:
+                raise geo.ErrorRecursos(f"No se pudo vaciar: {e.motivo}.") from e
             raise geo.ErrorGeometria(_falla_kernel(forma, distancia, hueco=True)) from e
         if error is not None:
             raise geo.ErrorGeometria(error)           # el mismo error que daría el desfase en el proceso
@@ -1723,6 +1733,8 @@ def _desfase_aparte(forma, distancia, redondeada, salida):
     try:
         union = GeomAbs_Arc if redondeada else GeomAbs_Intersection        # el enum no viaja por JSON
         intercambio.escribir_brep_binario(_desfase_una_vez(forma, distancia, union), salida)
+    except geo.ErrorRecursos as e:
+        raise MemoryError(str(e)) from e            # solo lo levanta la falta de memoria: el padre lo reconoce
     except geo.ErrorGeometria as e:
         return str(e)
     return None
@@ -1743,11 +1755,13 @@ def _vaciado_acotado(forma, caras, ti, te, union, avisos):
         except aislado.TiempoAgotado as e:
             raise geo.ErrorGeometria(_NO_TERMINA_VACIADO) from e
         except aislado.TareaAislada as e:
+            if e.motivo:
+                raise geo.ErrorRecursos(f"No se pudo vaciar: {e.motivo}.") from e
             raise geo.ErrorGeometria(_falla_kernel(forma, -ti if ti else te, hueco=not caras)) from e
         if avisos is not None:
             avisos.extend(hecho["avisos"])
         if hecho["error"] is not None:
-            raise geo.ErrorGeometria(hecho["error"])
+            raise (geo.ErrorRecursos if hecho.get("corte") else geo.ErrorGeometria)(hecho["error"])
         return intercambio.leer_brep_binario(salida)
 
 
@@ -1761,7 +1775,7 @@ def _vaciado_aparte(forma, indices, ti, te, redondeada, salida):
         union = GeomAbs_Arc if redondeada else GeomAbs_Intersection        # el enum no viaja por JSON
         intercambio.escribir_brep_binario(_vaciar(forma, [todas[i] for i in indices], ti, te, union, avisos), salida)
     except geo.ErrorGeometria as e:
-        return {"error": str(e), "avisos": avisos}
+        return {"error": str(e), "avisos": avisos, "corte": isinstance(e, geo.ErrorRecursos)}
     finally:
         aislado.EN_VACIADO = False      # el trabajador sigue vivo para otras tareas
     return {"error": None, "avisos": avisos}
@@ -1835,6 +1849,8 @@ def _desfase_intento(forma, distancia, union, interseccion):
     try:
         mo.PerformByJoin(forma, float(distancia), TOL, BRepOffset_Skin, interseccion, False, union)
     except Exception as e:  # noqa: BLE001 — fallos de OCC sin texto útil
+        if geo.sin_memoria(e):
+            raise geo.ErrorRecursos("No se pudo vaciar: faltó memoria.") from e
         raise geo.ErrorGeometria(_falla_kernel(forma, distancia, hueco=True)) from e
     if not mo.IsDone():
         raise geo.ErrorGeometria(_falla_kernel(forma, distancia, hueco=True))
@@ -1884,6 +1900,8 @@ def _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos):
     if len(cadena) < total:
         try:
             return _vaciar_elegidas(forma, cadena, ti, te, union, avisos)
+        except geo.ErrorRecursos:
+            raise           # quitar menos caras cambiaría la pieza según la carga
         except geo.ErrorGeometria:
             if not sumo or 2 * len(cadena) <= total:
                 raise

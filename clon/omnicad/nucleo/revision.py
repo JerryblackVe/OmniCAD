@@ -494,8 +494,16 @@ def _autointersecciones_seguras(forma, limite, plazo, *, partir=False):
         aviso = _problema("autointerseccion_omitida", "aviso", f"No se revisaron las autointersecciones: {e}. "
                           "Pasa con roscas modeladas y superficies B-spline muy densas; se puede desactivar esta "
                           "revisión para no esperar.")
+        if e.motivo:
+            aviso["corte"] = e.motivo
         return None, [aviso], False
     return cantidad, [{**p, "punto": None if p["punto"] is None else tuple(p["punto"])} for p in problemas], completo
+
+
+def exigir_sin_corte(problemas, accion):
+    """B-2056: para quien rechaza sin conteo: si la revisión se cortó por tiempo o memoria, el error dice eso."""
+    if problemas and problemas[0].get("corte"):
+        raise geo.ErrorRecursos(f"{accion}: {problemas[0]['corte']}.")
 
 
 # ---------------------------------------------------------------- revisar (B-rep)

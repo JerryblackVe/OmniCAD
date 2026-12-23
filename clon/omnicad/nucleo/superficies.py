@@ -2909,6 +2909,8 @@ def engrosar_superficie(forma, espesor, *, simetrica=False, tipo="agudo", diferi
             resultado = _engrosar_cara_lisa(banda, espesor, revisar=not diferir_libres)
             if resultado is not None:
                 return resultado
+        except geo.ErrorRecursos:
+            raise
         except Exception:  # noqa: BLE001 — vía rápida: el camino de siempre conserva el error útil
             pass
     vistos = []                 # B-1033: el mismo resultado se juzgaba hasta 3 veces (3 × 0,34 s); se recuerda el último
@@ -2961,9 +2963,10 @@ def engrosar_superficie(forma, espesor, *, simetrica=False, tipo="agudo", diferi
     # Aceptar corre aparte con tope de 900 s; la previa (30 s) no la espera y lo deja para Aceptar (`diferir_libres`).
     if diferir_libres and geo.es_forma_libre(resultado):
         return resultado
-    cantidad, _, completo = revision._autointersecciones_seguras(resultado, 1, PLAZO_AUTOINTERSECCIONES_ENGROSAR)
+    cantidad, problemas, completo = revision._autointersecciones_seguras(resultado, 1, PLAZO_AUTOINTERSECCIONES_ENGROSAR)
     if cantidad:
         raise geo.ErrorGeometria("No se pudo engrosar: probá menos espesor.")
     if not completo:
+        revision.exigir_sin_corte(problemas, "No se pudo comprobar")
         raise geo.ErrorGeometria("No se pudo comprobar: probá menos espesor.")
     return resultado
