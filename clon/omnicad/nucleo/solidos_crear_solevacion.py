@@ -735,7 +735,11 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
             hueco = sfc._solevar_con_rieles(cadena, [], cerrada=True, solido=True)
         else:
             hueco = _loft(cadena, True, reglada, cerrada)
-        forma = geo.booleano(forma, hueco, "cortar")
+        antes, forma = forma, geo.booleano(forma, hueco, "cortar")
+        # El agujero que asoma quita menos que su volumen y deja la pared abierta (OCC la da por válida).
+        # shortcut: por volumen no ve una rendija que quite menos de 5e-5 del agujero (el ruido medido llega a 2e-5)
+        if carriles and geo.volumen_exacto(antes) - geo.volumen_exacto(forma) < (1 - 5e-5) * geo.volumen_exacto(hueco):
+            raise geo.ErrorGeometria("Los rieles angostan la pared y el agujero la abre.")
     forma = _canonizar(forma)
     if fusionar_tangentes:
         forma = geo.unificar_caras(forma)
