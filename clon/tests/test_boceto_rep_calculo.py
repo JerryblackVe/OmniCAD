@@ -1586,3 +1586,86 @@ def test_b2003_dos_parametros_que_se_citan_avisan_y_no_revientan():
     b.cotas[b.agregar_cota("distancia", [lados[0]], "a")].nombre = "d1"
     with pytest.raises(ErrorExpresion, match="Referencia circular en el parámetro"):
         doc.agregar(OpBoceto("o1", "Boceto1", boceto=b))
+
+
+# ------------------------------------------------------------ B-1979: el ángulo en Boceto 3D gira la línea nueva
+def _puntos3d(b, linea):
+    g = boceto3d.datos(b)
+    return np.array([g["puntos"][p] for p in g["curvas"][linea]["puntos"]], float)
+
+
+def _largo3d(b, linea):
+    return float(np.linalg.norm(np.diff(_puntos3d(b, linea), axis=0)))
+
+
+def _angulo3d(b, a, c):
+    u, w = (np.diff(_puntos3d(b, k), axis=0)[0] for k in (a, c))
+    return math.degrees(math.atan2(np.linalg.norm(np.cross(u, w)), u @ w))
+
+
+@pytest.mark.parametrize("orden", [(0, 1), (1, 0)])
+@pytest.mark.parametrize("vieja, nueva", [
+    (((0, 0, 0), (30, 0, 0)), ((5, 10, 0), (30.857, 25.213, 0))),     # sueltas, a 30,47°
+    (((0, 0, 0), (30, 0, 0)), ((0, 0, 0), (20, 12, 0))),              # en esquina (el mismo punto)
+    (((0, 0, 0), (3, 0, 0)), ((5, 10, 7), (400, 250, -30))),          # corta contra larga, fuera del plano
+], ids=["sueltas", "en esquina", "corta y larga"])
+def test_b1979_la_cota_de_angulo_3d_gira_solo_la_linea_nueva(vieja, nueva, orden):
+    b = Boceto()
+    a, n = boceto3d.agregar_linea(b, *vieja), boceto3d.agregar_linea(b, *nueva)
+    antes, largo = _puntos3d(b, a), _largo3d(b, n)
+    cota = boceto3d.agregar_cota(b, [(a, n)[i] for i in orden], "45", tipo="angulo")
+    for grados in (45, 75, 150, 5):
+        assert boceto3d.resolver(b, {cota: grados}).ok
+        assert np.abs(_puntos3d(b, a) - antes).max() < 1e-6
+        assert _angulo3d(b, a, n) == pytest.approx(grados, abs=1e-4)
+        assert _largo3d(b, n) == pytest.approx(largo, abs=1e-6)
+
+
+def test_b1979_dos_lineas_unidas_por_una_coincidencia_giran_sin_estirarse():
+    b = Boceto()
+    a, n = boceto3d.agregar_linea(b, (0, 0, 0), (30, 0, 0)), boceto3d.agregar_linea(b, (1, 1, 0), (20, 15, 0))
+    g = boceto3d.datos(b)
+    boceto3d.agregar_restriccion(b, "coincidente", [g["curvas"][n]["puntos"][0], g["curvas"][a]["puntos"][1]])
+    cota = boceto3d.agregar_cota(b, [a, n], "90", tipo="angulo")
+    antes, largo = _puntos3d(b, a), _largo3d(b, n)
+    assert boceto3d.resolver(b, {cota: 90}).ok
+    assert np.abs(_puntos3d(b, a) - antes).max() < 1e-6 and _largo3d(b, n) == pytest.approx(largo, abs=1e-6)
+
+
+@pytest.mark.parametrize("grados", [30, 90, 150])
+def test_b1979_una_cadena_conserva_los_largos(grados):
+    b = Boceto()
+    lineas = [boceto3d.agregar_linea(b, p, q) for p, q in
+              (((0, 0, 0), (30, 0, 0)), ((30, 0, 0), (45, 20, 0)), ((45, 20, 0), (80, 20, 0)))]
+    cota = boceto3d.agregar_cota(b, lineas[:2], "60", tipo="angulo")
+    antes = [_largo3d(b, k) for k in lineas]
+    assert boceto3d.resolver(b, {cota: grados}).ok
+    assert [_largo3d(b, k) for k in lineas] == pytest.approx(antes, abs=1e-5)
+    assert _angulo3d(b, *lineas[:2]) == pytest.approx(grados, abs=1e-4)
+
+
+def test_b1979_con_la_nueva_atada_gira_la_vieja_sin_estirarse():
+    b = Boceto()
+    a, n = boceto3d.agregar_linea(b, (0, 0, 0), (30, 15, 0)), boceto3d.agregar_linea(b, (5, 10, 0), (35, 10, 0))
+    boceto3d.agregar_restriccion(b, "eje", [n], eje="x")
+    cota = boceto3d.agregar_cota(b, [a, n], "45", tipo="angulo")
+    largo = _largo3d(b, a)
+    assert boceto3d.resolver(b, {cota: 45}).ok
+    assert np.abs(np.diff(_puntos3d(b, n), axis=0)[0][1:]).max() < 1e-6
+    assert _largo3d(b, a) == pytest.approx(largo, abs=1e-5) and _angulo3d(b, a, n) == pytest.approx(45, abs=1e-4)
+
+
+def test_b1979_el_largo_que_pide_una_cota_manda():
+    b = Boceto()
+    a, n = boceto3d.agregar_linea(b, (0, 0, 0), (30, 0, 0)), boceto3d.agregar_linea(b, (5, 10, 0), (25, 22, 0))
+    cota = boceto3d.agregar_cota(b, [a, n], "90", tipo="angulo")
+    largo = boceto3d.agregar_cota(b, [n], "50")
+    assert boceto3d.resolver(b, {cota: 90, largo: 50.0}).ok
+    assert _largo3d(b, n) == pytest.approx(50, abs=1e-6) and _largo3d(b, a) == pytest.approx(30, abs=1e-5)
+
+
+def test_b1979_dos_lineas_encimadas_dan_conflicto_sin_reventar():
+    b = Boceto()
+    a, n = boceto3d.agregar_linea(b, (0, 0, 0), (30, 0, 0)), boceto3d.agregar_linea(b, (30, 0, 0), (0, 0, 0))
+    cota = boceto3d.agregar_cota(b, [a, n], "45", tipo="angulo")
+    assert not boceto3d.resolver(b, {cota: 45}).ok

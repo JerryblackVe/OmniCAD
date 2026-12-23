@@ -447,6 +447,38 @@ def _grupos(fs, P, libres):
     return [(ecs, sorted(cs)) for ecs, cs in grupos.values()]
 
 
+def _quietos_del_giro(g, a, c, fijos):
+    """B-1979 (como B-1690 en 2D): si las líneas `a` y `c` no tienen nada más que su cota de ángulo, los puntos de la más
+    vieja, que no se mueven (gira la más nueva, no las dos). Con cualquier otro vínculo, ninguno."""
+    lineas = {a, c}
+    pts = {p for k in lineas for p in g["curvas"][k]["puntos"]}
+    toca = lambda v: bool((pts | lineas) & set(v["entidades"]))  # noqa: E731
+    if (pts & fijos
+            or any(toca(r) and not (r["tipo"] == "coincidente" and pts.issuperset(r["entidades"]))
+                   for r in g["restricciones"].values())
+            or any(toca(k) and not (k.get("tipo") == "angulo" and set(k["entidades"]) == lineas)
+                   for k in g["cotas"].values())
+            or any(i not in lineas and pts.intersection(k["puntos"]) for i, k in g["curvas"].items())
+            or set(g["curvas"][max(a, c)]["puntos"]) <= set(g["curvas"][min(a, c)]["puntos"])):  # encimadas
+        return set()
+    return set(g["curvas"][min(a, c)]["puntos"])
+
+
+def _largos_a_conservar(g, giros, puntos):
+    """B-1979: (punto, punto, largo, peso) de las líneas que la pasada previa de un giro trata de no cambiar, como el 2D
+    (`solver._Giro`): las del ángulo, y con menos peso las demás de la parte. La que tiene cota de largo no: manda la cota."""
+    from .solver import _PESO_LARGO_AJENO
+    del_angulo = {k for par in giros for k in par}
+    medidos = [set(k["entidades"]) for k in g["cotas"].values() if k.get("tipo") != "angulo"]
+    salida = []
+    for i, k in g["curvas"].items():
+        ext = k["puntos"]
+        if k["tipo"] == "linea" and puntos.intersection(ext) and {i} not in medidos and set(ext) not in medidos:
+            a, c = (np.array(g["puntos"][p], float) for p in (ext[0], ext[-1]))
+            salida.append((ext[0], ext[-1], float(np.linalg.norm(c - a)), 1.0 if i in del_angulo else _PESO_LARGO_AJENO))
+    return salida
+
+
 def puntos_fijos(b):
     g = datos(b)
     fijos = set()
@@ -703,6 +735,7 @@ def _ecuaciones(b, valores, aux):
         if cota.get("tipo") == "angulo":
             fs.append(lambda P, a=e[0], c=e[1], v=math.radians(v): [math.atan2(
                 np.linalg.norm(_cruz(u(d(P, a)), u(d(P, c)))), float(u(d(P, a)) @ u(d(P, c)))) - v])
+            fs[-1].giro = (e[0], e[1])
             continue
         a, c = (ext(e[0])[0], ext(e[0])[1]) if len(e) == 1 else e
         fs.append(lambda P, a=a, c=c, v=v: [np.linalg.norm(P[c] - P[a]) - v])
@@ -793,10 +826,35 @@ def resolver(b, valores, quietas=(), medidas=None):
                     continue
                 jac = approx_derivative(r, x[cols], method="2-point", f0=r0)     # el mismo de `least_squares`
             else:
-                sol = least_squares(r, x[cols], method="trf", xtol=1e-14, ftol=1e-14, gtol=1e-14, max_nfev=2000)
-                if float(np.max(np.abs(r(sol.x)))) > _TOL:
+                # B-1979 (como B-786 en 2D): si cambia un ángulo, primero se gira conservando el largo de sus líneas
+                # y la solución exacta sale de ahí; si otro vínculo pide otro largo, manda el vínculo.
+                giros = [f.giro for f in ecs if hasattr(f, "giro") and abs(f(P)[0]) > _TOL]
+                quietos = set().union(*(_quietos_del_giro(g, *par, fijos) for par in giros))
+                mueven = [k for k, c in enumerate(cols) if not (c < n and libres[c // 3] in quietos)]
+                inicio = x[cols]
+
+                def parcial(xm, r=r, inicio=inicio, mueven=mueven):
+                    xc = inicio.copy()
+                    xc[mueven] = xm
+                    return r(xc)
+                if giros:
+                    conservar = _largos_a_conservar(g, giros, {libres[c // 3] for c in cols if c < n})
+
+                    def conservando(xm, P=P, parcial=parcial, conservar=conservar):
+                        e = parcial(xm)             # primero: deja en P los puntos de `xm`
+                        return np.concatenate([e, [w * (np.linalg.norm(P[c] - P[a]) - v) for a, c, v, w in conservar]])
+                    try:
+                        inicio[mueven] = least_squares(conservando, inicio[mueven], method="trf", xtol=1e-14,
+                                                       ftol=1e-14, gtol=1e-14, max_nfev=2000).x
+                    except ValueError:   # la pasada previa es solo una ayuda: si falla, sigue la corrida normal
+                        pass
+                sol = least_squares(parcial, inicio[mueven], method="trf", xtol=1e-14, ftol=1e-14, gtol=1e-14,
+                                    max_nfev=2000)
+                if float(np.max(np.abs(parcial(sol.x)))) > _TOL:
                     return Resultado3D(False, None, "Restricciones o cotas 3D en conflicto.")
-                x[cols], jac = sol.x, sol.jac
+                x[cols] = inicio
+                x[np.array(cols)[mueven]] = sol.x
+                jac = sol.jac if not quietos else approx_derivative(r, x[cols], method="2-point", f0=r(x[cols]))
             if not acomodar:
                 gdl -= int(np.linalg.matrix_rank(_jacobiano_rango(r, x[cols], np.atleast_2d(jac) != 0), tol=1e-6))
     except ErrorBoceto as e:
