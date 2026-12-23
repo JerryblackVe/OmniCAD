@@ -1864,11 +1864,12 @@ class ModoBoceto(QObject):
     def herramienta(self, h, foco=True):
         if not self.activo:
             return
-        self._entrada = self._prestada = None
+        self._entrada = None
         if h == "proyectar_eje":
             self.lienzo.confirmar_texto_pendiente()
             self.lienzo.proyectar_eje()
         else:
+            self._prestada = None
             self.lienzo.set_herramienta(h)
             self._salir_si_no_hay_en_3d(h)
         if foco:                                # desde la paleta el foco se queda: se sigue con el teclado
@@ -2076,7 +2077,7 @@ class ModoBoceto(QObject):
 
     def _en_lienzo(self, metodo):
         if self.activo:
-            self._entrada = self._prestada = None
+            self._entrada = None
             getattr(self.lienzo, metodo)()
             self._salir_si_no_hay_en_3d(self.lienzo.herramienta)     # «Editar patrón» deja una herramienta 2D
 

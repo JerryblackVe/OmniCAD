@@ -1864,6 +1864,8 @@ def test_b2002_marcar_sin_herramienta_dibuja_con_la_de_la_paleta_y_al_apagar_vue
     _clic3d(m, it, 10, 10)
     _clic3d(m, it, 40, 10)
     assert len(_curvas3d(m)) == 1
+    m.acciones["sk_romper_vinculo"].trigger()           # comandos que no cambian la herramienta: sigue prestada
+    m.acciones["sk_proyectar_eje"].trigger()
     m.paleta.checks["boceto3d"].setChecked(False)
     assert m.lienzo.herramienta == "seleccionar" and not m.acciones["sk_linea"].isChecked()
 
