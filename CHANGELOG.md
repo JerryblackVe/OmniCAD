@@ -9,7 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
-- **Limpiar geometría:** botón en Boceto › MODIFICAR: borra curvas repetidas, cierra huecos de hasta 0,01 mm y une líneas alineadas; un Ctrl+Z lo deshace.
+- **Limpiar geometría:** botón en Boceto › MODIFICAR: borra curvas repetidas, cierra huecos de hasta 0,01 mm y une líneas alineadas; un Ctrl+Z lo deshace. Además ya no deforma curvas hechas de muchos tramos y respeta la tolerancia pedida.
 - **Guardar un componente como malla:** clic derecho en un componente › Guardar como malla guarda solo sus cuerpos.
 - **Extruir superficie › A objeto:** ahora se elige «Solo la cara», «Extender caras» (el plano de la cara) o «Encadenar caras» (la cara y las que la rodean), como en Fusion.
 - **Plugins › leer una cara libre y cortar con muchas piezas a la vez:** una herramienta hecha con plugin puede preguntarle a cualquier cara (también curva o libre) el punto más cercano, hacia dónde mira y si cae dentro de ella, y juntar muchas piezas para cortar o unir con UNA sola operación.
@@ -268,7 +268,6 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cajas de medida:** ya no traban la herramienta ni pierden lo escrito al hacer clic afuera.
 - **Teclas al arrastrar:** Supr y Ctrl+Z ya no dan error ni deshacen de más.
 - **Qué choca (F5):** funciona también con la herramienta Cota.
-- **Limpiar geometría:** ya no deforma curvas hechas de muchos tramos; respeta la tolerancia pedida.
 - **Desfase:** si no entra, lo dice y no deja restos.
 - **Empalme y chaflán:** una cota de largo ya no pasa a medir otra cosa, y un radio muy grande ya no da vuelta la línea.
 - **Espejar:** el desfase de una spline queda del lado correcto.
