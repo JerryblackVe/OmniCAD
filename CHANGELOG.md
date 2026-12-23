@@ -213,7 +213,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Análisis de isocurvas:** una isocurva ya no se dibuja por encima de un agujero chico.
 - **Vaciado de malla:** si el espesor no deja hueco, lo dice y deja la pieza como estaba, en vez de entregar una malla rota.
 - **DXF y SVG:** OmniCAD avisa si una curva cambia al exportar a DXF o si un adjunto no entra entero.
-- **Cinta:** los submenús que andan ya no dicen «No disponible» al pasar el mouse.
+- **Cinta:** los submenús que andan ya no dicen «No disponible» al pasar el mouse. Y al elegir una herramienta desde un submenú se cierra todo el menú: el primer clic en el dibujo ya dibuja.
 - **Letra grande:** el título de los avisos y las opciones de los desplegables ya no salen cortados.
 - **Cotas:** una cota que termina citándose a sí misma se rechaza al escribirla, con su motivo; si un boceto no se puede terminar, la cota culpable queda en rojo. También se avisa al escribirla si usa otra «solo informa» que mide su misma figura, y las que usan un parámetro salido de otra cota se actualizan al instante.
 - **Texto y Deshacer en bocetos:** un solo Deshacer vuelve el texto anterior, dentro o fuera del boceto, y Deshacer y Rehacer ya no dejan el dibujo corrido unas milésimas.
@@ -232,7 +232,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Computadoras de muchos núcleos:** OmniCAD ya no reparte sus cuentas cortas entre todos los núcleos, que se quedaban esperándose: una de esas cuentas pasa de 3,1 a 0,2 ms (Windows) y el programa reserva menos memoria.
 - **Íconos:** algunos ya no salen más chicos de golpe.
 - **Boceto, valores escritos:** un valor rechazado se marca en rojo, el ángulo escrito queda como cota, la ranura total muestra su largo y lo conserva al cambiar el ancho, sin que la medida quede encima del borde, y Esc corta los arrastres.
-- **Boceto, paleta y tarjetas:** se leen enteras con letra grande, dicen qué choca en un renglón, tienen ayuda «?», palabras simples (también en las cotas, las restricciones automáticas y «Terminar y restringir») y Aceptar a la derecha; «Qué choca» está en el menú de restricciones.
+- **Boceto, paleta y tarjetas:** se leen enteras con letra grande, dicen qué choca en un renglón, tienen ayuda «?», palabras simples (también en las cotas, las restricciones automáticas y «Terminar y restringir») y Aceptar a la derecha; «Qué choca» está en el menú de restricciones. La Paleta de boceto ya no tapa Aceptar ni Cancelar; el clic derecho no descarta lo armado en una tarjeta (abre el menú con «Aceptar» y «Cancelar»); y «Seleccionar perfiles CAD» queda a la vista mientras está activo y se apaga con Esc.
 - **Boceto, cálculo:** empalmar paralelas, limpiar splines, poner tangencias y partir arcos dejan de fallar o de agregar de más, y un archivo dañado avisa las curvas que quitó.
 - **Desfase:** la copia de un objeto movido queda junto al original, y una distancia casi cero se rechaza.
 - **Cerrar una ventana:** en Linux la app ya no puede cerrarse sola poco después de cerrar una ventana.
