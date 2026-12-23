@@ -173,7 +173,7 @@ class _Splines:
                 if exigir:
                     self._exigir_admiten_manija([otra])
                     if vinculo[2] and vinculo[3]:
-                        raise ErrorBoceto("Manijas: las dos splines van en sentidos opuestos.")
+                        raise ErrorBoceto("Manijas: splines en sentidos opuestos.")
                 cola.append((otra, q))
                 vistas.add((otra, q))
                 pasos.append((s, p, otra, q, vinculo))
