@@ -29,6 +29,10 @@ import numpy as np
 # (reusa formas entre hilos). La ventana lo apaga al arrancar (`OmniCAD._booleanas_en_serie`); los procesos aparte
 # leen solo esta variable y siguen en paralelo.
 PARALELO = os.environ.get("OMNICAD_SIN_PARALELO", "").strip().lower() not in ("1", "si", "sí", "true", "on")
+# Con varias corridas a la vez (scripts/turno.py en el servidor) cada una usaba un hilo por núcleo y se pisaban.
+if os.environ.get("OMNICAD_HILOS", "").isdigit():
+    from OCP.OSD import OSD_ThreadPool
+    OSD_ThreadPool.DefaultPool_s().Init(int(os.environ["OMNICAD_HILOS"]))
 # REN-15: «completa» revisa siempre el cuerpo entero; «comparar» revisa por partes Y entero, devuelve lo del entero y
 # anota en DISCREPANCIAS cada «válido» por partes que el entero desmiente (la suite de la noche lo exige vacío).
 VALIDACION = os.environ.get("OMNICAD_VALIDACION", "").strip().lower()

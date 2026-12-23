@@ -113,7 +113,9 @@ def _leer_opciones(args):
         sys.exit("falta el comando después de --")
     if os.path.isfile(comando[0]):              # Windows no encuentra rutas relativas con «/» (.venv/Scripts/…)
         comando[0] = os.path.abspath(comando[0])
-    return plazo, max(1, lugares), comando
+    # Tope: un lugar cada 3 hilos (4 en el servidor). OpenCascade usa todos los hilos en cada corrida; con 6 lugares
+    # la carga pasó de 30 en 12 hilos y los tests con tope de tiempo fallaban de mentira (2026-12-23).
+    return plazo, max(1, min(lugares, (os.cpu_count() or 3) // 3)), comando
 
 
 def _memoria_libre_mb():
@@ -216,6 +218,8 @@ def main(args):
     if hasattr(sys.stderr, "reconfigure"):
         sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     plazo, lugares, comando = _leer_opciones(args)
+    if os.name != "nt":                                 # servidor compartido: 3 hilos de OpenCascade por corrida
+        os.environ.setdefault("OMNICAD_HILOS", "3")     # (la PC corre de a una y usa todos)
     candado = _esperar_lugar(lugares)
     _esperar_memoria(int(os.environ.get("OMNICAD_TURNO_MB", "1200")))
     try:
