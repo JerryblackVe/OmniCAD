@@ -15,7 +15,6 @@ from .editor_boceto_comun import (
     nombres_usados,
     restriccion_quita_grados,
     separar_nombre,
-    validar_valor_cota,
 )
 
 
@@ -95,7 +94,7 @@ class LienzoRestriccionesMixin:
             nombre, texto = separar_nombre(v[0])
             self._comprobar_nombre_cota(nombre, cota)
             self._exigir_sin_circulo(texto, cota)
-            validar_valor_cota(cota.tipo, self.evaluar(texto, _tipo_valor(cota.tipo), estricto=True))
+            self._validar_medida(cota.tipo, self.evaluar(texto, _tipo_valor(cota.tipo), estricto=True))
 
             def cambiar():
                 cota.expresion = texto

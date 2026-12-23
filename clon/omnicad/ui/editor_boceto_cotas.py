@@ -48,6 +48,7 @@ from .editor_boceto_comun import (
     validar_valor_cota,
     warnings,
 )
+from ..restricciones.boceto import COTAS_POSITIVAS
 from ..timeline.parametros import acotar
 
 
@@ -147,7 +148,7 @@ class LienzoCotasMixin:
             if self.entrada is not None:
                 return True                                # el valor no sirve: la caja sigue, en rojo
             self._clic_pick(pos)                           # y la otra abre su caja con el mismo valor (como Fusion)
-        elif escrito and herramienta == "espiral":
+        elif herramienta == "circulo_2t" and textos[0].strip() or escrito and herramienta == "espiral":   # H68: vacía, el mouse
             self.entrada.aceptado.emit([t.strip() for t in textos])
             return self.entrada is not None                # creada: el clic sigue y empieza la siguiente
         else:
@@ -196,6 +197,8 @@ class LienzoCotasMixin:
                 return self._aplicar_y_limpiar(lambda: self.b.agregar_circulo_tangente(lineas, self.cursor, r, None,
                                                                                        self.construccion))
             self._abrir_entrada(["R"], [primera], pos, aceptar, medidas=(0,), tecleado=True)
+            self.entrada.campos[0].deselect()
+            self.entrada.campos[0].end(False)    # se sigue escribiendo: la 2ª tecla pisaba la 1ª («-5» → «5»)
 
     def _reiniciar_vivo(self):
         if self._editando is not None:
@@ -255,15 +258,19 @@ class LienzoCotasMixin:
             if clave == "barrido" and not 1e-9 < abs(valor) < 360 - 1e-6:          # H30: un arco sin largo no es un arco
                 raise ErrorBoceto("El barrido no puede ser 0° ni 360°.")
         else:                               # lo escrito se vuelve cota: mayor que cero y hasta 1 km, igual que al editarla
-            validar_valor_cota(clave if clave in ("radio", "diametro") else "distancia", valor)
-            if valor < FORMA_MINIMA:        # B-2019: la figura salía con cotas «0 mm» y sin aviso
-                raise ErrorBoceto("Muy chica: mínimo 0,001 mm.")
+            self._validar_medida(clave if clave in ("radio", "diametro") else "distancia", valor)
             if clave == "radio" and self.herramienta == "arco" and len(self.clics) == 2:     # H84: no llega a los extremos
                 minimo = math.dist(self.clics[0][1], self.clics[1][1]) / 2
                 visible = formato.numero(formato.longitud(minimo))     # escribir lo que dice el mensaje tiene que valer
                 if valor < minimo - 1e-3 and formato.numero(formato.longitud(valor)) != visible:
                     raise ErrorBoceto(f"El radio mínimo es {visible} {formato.sufijo()}.")
         return valor
+
+    def _validar_medida(self, tipo, valor):
+        """Lo que se escribe para una cota: `validar_valor_cota` y que al mostrarla no diga «0 mm» (B-2019)."""
+        validar_valor_cota(tipo, valor)
+        if tipo in COTAS_POSITIVAS and abs(valor) < FORMA_MINIMA:
+            raise ErrorBoceto("Muy chica: mínimo 0,001 mm.")
 
     def _radio_empalme(self, texto, picks):
         """Radio escrito del Empalme. Entre dos rectas paralelas lo manda la separación y el pedido se ignora con un
@@ -963,7 +970,7 @@ class LienzoCotasMixin:
             self._comprobar_nombre_cota(nombre)
             if not referencia:
                 self._exigir_sin_circulo(texto, previa)
-                validar_valor_cota(tipo, self.evaluar(texto, _tipo_valor(tipo), estricto=True))     # −5 o 0: la caja queda en rojo
+                self._validar_medida(tipo, self.evaluar(texto, _tipo_valor(tipo), estricto=True))     # −5 o 0: la caja queda en rojo
 
             def crear():
                 cota = self.b.cotas[self.b.agregar_cota(tipo, entidades, texto, previa.datos, referencia=referencia)]
