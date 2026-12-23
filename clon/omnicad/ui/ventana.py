@@ -2496,20 +2496,6 @@ class VentanaPrincipal(QMainWindow):
         except (ErrorSVG, OSError) as e:
             QMessageBox.critical(self, "No se pudo guardar", str(e))
 
-    def limpiar_boceto(self, op_id):
-        """Quita curvas repetidas, cierra huecos de 0,01 mm y junta líneas alineadas (lo típico de un DXF/SVG)."""
-        op = next((o for o in self.doc.operaciones if o.id == op_id), None)
-        if op is None or not hasattr(op, "boceto"):
-            return
-        nueva = op.copia()
-        hecho = nueva.boceto.limpiar(0.01)
-        if not any(hecho.values()):
-            self.mensaje(f"{op.nombre}: no había nada para limpiar.", 5000)
-            return
-        texto = (f"{op.nombre}: {hecho['duplicadas']} repetidas borradas, {hecho['huecos']} huecos cerrados, "
-                 f"{hecho['colineales']} líneas unidas.")
-        self._cambio_aparte(lambda: (self._reemplazar(nueva), self.mensaje(texto, 8000)))     # B-892
-
     def insertar_diseno(self):
         from ..timeline.ops_ensamblar import OpInsertarDiseno
         if not self._salir_de_boceto():
@@ -3384,8 +3370,6 @@ class VentanaPrincipal(QMainWindow):
             self.guardar_boceto_dxf(clave)
         elif accion == "boceto_svg":
             self.guardar_boceto_svg(clave)
-        elif accion == "boceto_limpiar":
-            self.limpiar_boceto(clave)
         elif accion == "animar_union":
             self.animar_union(clave)
         elif accion == "accionar_union":

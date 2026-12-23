@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """Cola 22a de Boceto (carril Pantalla): P-589, P-588 y B-2026."""
 
+import pytest
 import test_boceto_rep_pantalla as rep
+from omnicad import api
 from omnicad.ui.cinta_boceto import GRUPOS_BOCETO
 from omnicad.ui.modo_boceto import ACCIONES_BOCETO
 from omnicad.ui.triada3d import EN_3D
@@ -55,6 +57,75 @@ def test_p589_con_una_figura_a_medias_la_suelta_antes_de_limpiar(ventana):
     assert lz.clics
     ventana.modo_boceto.acciones["sk_limpiar"].trigger()
     assert lz.herramienta == "seleccionar" and lz.clics == [] and len(lz.b.curvas) == 2
+
+
+# ------------------------------------------------------------ LIMPIAR-CENTRAL: central y construcción no pisan lo normal
+_GUIAS = [dict(eje=True), dict(construccion=True)]
+
+
+def _curvas_de(b, forma, **estilo):
+    cid = (b.agregar_linea((0, 0), (10, 0)) if forma == "linea" else b.agregar_circulo((0, 0), 5) if forma == "circulo"
+           else b.agregar_arco_centro((0, 0), (5, 0), (0, 5)))
+    for nombre, valor in estilo.items():         # círculo y arco no reciben `eje` al crearse: como Paleta, se marca
+        setattr(b.curvas[cid], nombre, valor)
+    return cid
+
+
+@pytest.mark.parametrize("estilo", _GUIAS, ids=["central", "construccion"])
+@pytest.mark.parametrize("forma", ["linea", "circulo", "arco"])
+def test_limpiar_guia_encimada_no_reemplaza_a_la_normal(ventana, forma, estilo):
+    """La guía va primero, que era la que se quedaba: el botón de la cinta no borra ninguna de las dos."""
+    ids = []
+    lz = _boceto(ventana, preparar=lambda b: ids.extend((_curvas_de(b, forma, **estilo), _curvas_de(b, forma))))
+    ventana.modo_boceto.acciones["sk_limpiar"].trigger()
+    assert set(ids) <= set(lz.b.curvas)
+
+
+@pytest.mark.parametrize("estilo", _GUIAS, ids=["central", "construccion"])
+def test_limpiar_no_une_una_guia_alineada_con_una_normal(estilo):
+    s, b = _por_la_api()
+    medio = b.agregar_punto(10, 0)
+    normal = b.agregar_linea((0, 0), medio)
+    guia = b.agregar_linea(medio, (20, 0), **estilo)
+    r = _limpiar_por_la_api(s)
+    b = _boceto_de(s)
+    assert r["lines_merged"] == 0 and {normal, guia} <= set(b.curvas)
+
+
+@pytest.mark.parametrize("estilo", _GUIAS, ids=["central", "construccion"])
+def test_limpiar_la_punta_de_una_guia_no_le_quita_el_cierre_al_perfil(estilo):
+    s, b = _por_la_api()
+    guia = b.agregar_linea((10, 0.004), (30, 30), **estilo)      # primera: se llevaba la punta normal de al lado
+    uno = b.agregar_linea((0, 0), (10, 0))
+    dos = b.agregar_linea((10.005, 0), (10, 10))
+    r = _limpiar_por_la_api(s)
+    b = _boceto_de(s)
+    assert r["gaps_closed"] == 1 and b.curvas[uno].p2 == b.curvas[dos].p1
+    assert b.coords(b.curvas[uno].p2) == (10, 0) and b.coords(b.curvas[guia].p1) == (10, 0.004)
+
+
+def test_limpiar_las_guias_repetidas_entre_ellas_si_se_borran():
+    s, b = _por_la_api()
+    for estilo in _GUIAS:
+        _curvas_de(b, "linea", **estilo)
+        _curvas_de(b, "linea", **estilo)
+    assert _limpiar_por_la_api(s)["duplicates_removed"] == 2
+
+
+def _boceto_de(s):
+    return next(op for op in s.doc.operaciones if op.nombre == "S").boceto
+
+
+def _por_la_api():
+    s = api.Sesion()
+    assert api.llamar(s, "create_sketch", {"name": "S", "plane": "XY"})["ok"]
+    return s, _boceto_de(s)
+
+
+def _limpiar_por_la_api(s):
+    r = api.llamar(s, "clean_sketch", {"sketch": "S", "tolerance": 0.01})
+    assert r["ok"], r
+    return r["result"]
 
 
 # ------------------------------------------------------------ P-588: en Boceto 3D, en gris lo que ahí no existe

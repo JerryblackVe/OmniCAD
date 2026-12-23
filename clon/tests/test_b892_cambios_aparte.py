@@ -75,7 +75,9 @@ def _hacer(v, camino, tmp_path, monkeypatch):
         v.seleccion = [{"ref": {"tipo": "cuerpo", "cuerpo": cuerpo}}]
         v.operacion_base()
     elif camino == "limpiar_boceto":
-        v.limpiar_boceto(next(o.id for o in doc.operaciones if o.TIPO == "boceto"))
+        v.editar_operacion(next(o.id for o in doc.operaciones if o.TIPO == "boceto"))
+        v.modo_boceto.acciones["sk_limpiar"].trigger()
+        assert v.modo_boceto.terminar()
     elif camino == "fijar_componente":
         v._accion_navegador("fijar_componente", next(o.id for o in doc.operaciones if o.TIPO == "componente"))
     elif camino == "insertar_diseno":
