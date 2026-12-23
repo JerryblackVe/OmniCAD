@@ -14,8 +14,9 @@ Formato serializable de una referencia: {"tipo": "cara" | "arista" | "vertice", 
 "firma": {...}}. Las referencias a planos, ejes, puntos y bocetos las resuelve `operaciones`.
 
 B-2022: la referencia guarda además su "entorno" (qué caras la rodean, sin medidas): no cambia al editar una cota y
-desempata donde la firma confunde; si no hay candidata clara, la referencia se pierde. Las referencias viejas (sin
-entorno) resuelven como siempre y el paso queda con aviso si la elegida es dudosa.
+desempata donde la firma confunde; si no hay candidata clara, la referencia se pierde. Entre varias de igual entorno
+(las instancias de un patrón) manda el número de orden. Sus medidas que un giro no cambia delatan un cuerpo girado.
+Las referencias viejas (sin entorno) resuelven como siempre y el paso queda con aviso si la elegida es dudosa.
 """
 import hashlib
 import math
@@ -191,8 +192,19 @@ def referencia(cuerpo_id, sub, forma=None, caja=None, mapa=None):
         if posicion:
             ref["indice"], ref["de"] = posicion - 1, mapa.Size()
             if forma is not None:
-                niveles, cuerpo = _entornos(forma)
-                ref["entorno"] = [*niveles[ref["tipo"]][posicion - 1], *cuerpo]
+                niveles, cuerpo, medidas = _entornos(forma)
+                nivel = niveles[ref["tipo"]]
+                propio = nivel[posicion - 1]
+                ordenes = []        # [n.º de orden entre las iguales, cuántas son] para vecindades de 1, 2 y 3 pasos
+                for hasta in (1, 2, 3):
+                    iguales = [k for k, n in enumerate(nivel) if n[:hasta] == propio[:hasta]]
+                    ordenes.append([iguales.index(posicion - 1), len(iguales)])
+                rigidas = [round(float(x), 6) for x in medidas[ref["tipo"]][posicion - 1][:3]]
+                m = ordenes[-1][0]      # dónde está la igual anterior (o la siguiente): delata que las demás se movieron
+                vecina = None
+                if len(iguales) > 1:
+                    vecina = [round(float(x), 6) for x in medidas[ref["tipo"]][iguales[m - 1 if m else 1]][3:]]
+                ref["entorno"] = [*propio, *cuerpo, ordenes, [*rigidas, _huella_geometria(forma)], vecina]
     return Referencia(ref)
 
 
@@ -216,12 +228,17 @@ def _con_vecinas(color, de_cara, caras_de):
 
 
 def _entornos(forma):
-    """({tipo: [(e0, e1, e2) por subforma, en el orden de `subformas`]}, huellas del cuerpo). `e0` es el tipo de
+    """({tipo: [(e0, e1, e2) por subforma, en el orden de `subformas`]}, huellas del cuerpo, {tipo: medidas}).
+    `e0` es el tipo de
     superficie o curva, su orientación y las caras de al lado; cada nivel suma las vecinas de un paso más. No usa
     medidas (ni posición, ni tamaño, ni radio): una cota editada no lo cambia, aunque reordene la topología.
 
     Del cuerpo van cuatro: sus vecindades sin orden, sus ejes del más corto al más largo y sus caras en orden, con y
-    sin orientación. Si en orden coinciden sin orientación pero no con ella, el cuerpo se giró."""
+    sin orientación. Si en orden coinciden sin orientación pero no con ella, el cuerpo se giró.
+
+    Las medidas son (tamaño, radio, distancia al centro del cuerpo, x, y, z del medio) por subforma, sacadas de sus
+    vértices: girar o trasladar el cuerpo no cambia las tres primeras, venga en el orden que venga, y no cuestan una
+    integral por cara."""
     e = _ENTORNOS.get(id(forma))
     if e is not None and e[0] is forma:
         _ENTORNOS.move_to_end(id(forma))
@@ -241,14 +258,18 @@ def _entornos(forma):
         for k in propias:
             caras_de[k].append(i)
     aristas_de = [[] for _ in range(mapa_v.Size())]
-    base_a = []
+    base_a, puntos = [], _puntos(mapa_v)
+
+    de_vertices, radios_a = [], []
     for k, a in enumerate(aristas):
-        for v in hijas(a, mapa_v, "vertice"):
+        de_vertices.append(hijas(a, mapa_v, "vertice"))
+        for v in de_vertices[k]:
             aristas_de[v].append(k)
         c = None if es_degenerada(a) else BRepAdaptor_Curve(a)
         geom = None if c is None else _CURVAS.get(c.GetType(), "otra")
         base_a.append((geom, _direccion(direccion_curva(a), False) if geom == "linea" else None))
-    color, libre = [], []
+        radios_a.append(c.Circle().Radius() if geom == "circulo" else 0.0)
+    color, libre, radios_c = [], [], []
     for c in caras:
         sup = BRepAdaptor_Surface(c)
         geom = _SUPERFICIES.get(sup.GetType(), "otra")
@@ -262,6 +283,8 @@ def _entornos(forma):
             resto = (_direccion(_xyz(eje.Direction()), False), al_reves)
         else:
             resto = al_reves
+        radios_c.append(sup.Cylinder().Radius() if geom == "cilindro" else
+                        sup.Sphere().Radius() if geom == "esfera" else 0.0)
         color.append(_huella((geom, resto)))
         libre.append((geom, al_reves and geom != "plano", len(de_cara[len(libre)])))
     orientado = _huella(color)
@@ -275,10 +298,60 @@ def _entornos(forma):
     mn, mx = (np.asarray(p, float) for p in caja_envolvente(forma))
     ejes = np.argsort(np.round(mx - mn, 6), kind="stable").tolist()
     cuerpo = (_huella(sorted(niveles["cara"][2])), ejes, _huella(libre), orientado)
-    e = _ENTORNOS[id(forma)] = (forma, {t: list(zip(*v, strict=True)) for t, v in niveles.items()}, cuerpo)
+    de_cara_v = [sorted({v for k in propias for v in de_vertices[k]}) for propias in de_cara]
+    medidas = {"cara": _medidas(puntos, de_cara_v, radios_c), "arista": _medidas(puntos, de_vertices, radios_a),
+               "vertice": _medidas(puntos, [[v] for v in range(len(puntos))], [0.0] * len(puntos))}
+    e = _ENTORNOS[id(forma)] = (forma, {t: list(zip(*v, strict=True)) for t, v in niveles.items()}, cuerpo, medidas)
     while len(_ENTORNOS) > 16:
         _ENTORNOS.popitem(last=False)
     return e[1:]
+
+
+def _puntos(mapa_de_vertices):
+    """Coordenadas de los vértices del mapa, en su orden."""
+    n = mapa_de_vertices.Size()
+    return np.array([_xyz(BRep_Tool.Pnt_s(TopoDS.Vertex(mapa_de_vertices.FindKey(i)))) for i in range(1, n + 1)],
+                    float).reshape(n, 3)
+
+
+def _medidas(puntos, grupos, radios):
+    """(tamaño, radio, distancia al centro, medio) de cada subforma, dados los índices de sus vértices en `puntos`."""
+    n = len(grupos)
+    cuantos = np.array([len(g) for g in grupos], int)
+    de_quien = np.repeat(np.arange(n), cuantos)
+    p = puntos[np.array([v for g in grupos for v in g], int)]
+    medio = np.zeros((n, 3))
+    np.add.at(medio, de_quien, p)
+    medio /= np.maximum(cuantos, 1)[:, None]
+    tamano = np.bincount(de_quien, np.linalg.norm(p - medio[de_quien], axis=1), minlength=n)
+    centro = puntos.mean(axis=0) if len(puntos) else np.zeros(3)
+    lejos = np.where(cuantos > 0, np.linalg.norm(medio - centro, axis=1), 0.0)
+    return np.column_stack([tamano, np.asarray(radios, float), lejos, medio])
+
+
+_GEOMETRIAS = OrderedDict()     # id(forma) → (forma, huella); ver `_huella_geometria`
+
+
+def _huella_geometria(forma):
+    """Dónde están los vértices del cuerpo, sin orden: igual aunque las caras vengan en otro orden, distinta si el
+    cuerpo se giró, se movió o cambió una cota."""
+    e = _GEOMETRIAS.get(id(forma))
+    if e is None or e[0] is not forma:
+        puntos = np.round(_puntos(mapa_de_subformas(forma, "vertice")), 3) + 0.0
+        e = _GEOMETRIAS[id(forma)] = (forma, _huella(sorted(puntos.tolist())))
+        while len(_GEOMETRIAS) > 16:
+            _GEOMETRIAS.popitem(last=False)
+    return e[1]
+
+
+def _movida(ref, medidas, firmas, i, reordenado):
+    """True si el cuerpo pudo haberse girado sin que lo vean las orientaciones del entorno (las caras vinieron en otro
+    orden): hay subformas con las medidas rígidas de la referida y la elegida no es ninguna, o hay varias y las caras
+    se reordenaron (con la elegida por su lugar, puede ser cualquiera de ellas)."""
+    iguales = np.isclose(medidas[:, :3], ref["entorno"][8][:3], rtol=1e-6, atol=1e-5).all(axis=1)
+    iguales &= np.array([g["geom"] == ref["firma"]["geom"] for g in firmas])
+    otras = int(iguales.sum()) - bool(iguales[i])
+    return bool(otras and (not iguales[i] or reordenado))
 
 
 # ---------------------------------------------------------------- avisos de una referencia dudosa
@@ -299,9 +372,10 @@ def sin_dudas():
 
 
 @contextmanager
-def anotar_dudas(avisos):
-    """Mientras dura, toda referencia que `resolver` tome con duda deja su aviso en la lista `avisos`."""
-    ficha = _DUDAS.set(avisos)
+def anotar_dudas(avisos, paso="este paso"):
+    """Mientras dura, toda referencia que `resolver` tome con duda deja en la lista `avisos` un renglón que nombra el
+    `paso` a mirar."""
+    ficha = _DUDAS.set((avisos, paso))
     try:
         yield
     finally:
@@ -311,16 +385,17 @@ def anotar_dudas(avisos):
 def _anotar_si_es_dudosa(ref, i, distancias, siempre=False):
     """Lo que el entorno no asegura (y las referencias viejas, que no lo tienen) resuelve como siempre; si la elegida
     no es exacta y otra se le parece, o la posición dice otra, el paso queda con aviso."""
-    avisos = _DUDAS.get()
+    dudas = _DUDAS.get()
     d = distancias[i]
-    if avisos is None or _ABRIENDO.get() or (d <= 1e-6 and not siempre):
+    if dudas is None or _ABRIENDO.get() or (d <= 1e-6 and not siempre):
         return
     otra = min((x for k, x in enumerate(distancias) if k != i), default=math.inf)
     posicion = ref.get("indice", i) if ref.get("de") == len(distancias) else i
     if otra >= _RAZON_DUDA * d and posicion == i and not siempre:
         return
-    nombre = {"cara": "una cara", "arista": "una arista", "vertice": "un vértice"}[ref["tipo"]]
-    texto = f"Revisá la referencia a {nombre}: la geometría cambió y puede haber tomado otra."
+    avisos, paso = dudas
+    otra_vez = {"cara": "otra cara", "arista": "otra arista", "vertice": "otro vértice"}[ref["tipo"]]
+    texto = f"Revisá «{paso}»: puede haber tomado {otra_vez}."
     if texto not in avisos:
         avisos.append(texto)
 
@@ -400,45 +475,120 @@ def resolver(forma, ref, umbral=0.35):
     distancias = [_distancia(tipo, ref["firma"], g, escala) for g in firmas]
     i = _por_firma(ref, subs, firmas, distancias, umbral)
     entorno = ref.get("entorno")
-    girado = False
-    # Idéntica y en su misma posición (el recálculo sin cambios): es esa, sin calcular el entorno.
-    intacta = i is not None and distancias[i] <= 1e-6 and ref.get("indice") == i and ref.get("de") == len(subs)
-    if isinstance(entorno, list) and len(entorno) == 7 and not intacta:
-        niveles, cuerpo = _entornos(forma)
+    if not _entorno_valido(entorno):
+        entorno = None
+    avisar = False      # True: avisa siempre; False: solo si la geometría la hace dudosa
+    seguro = reordenado = faltan = False
+    # La geometría del cuerpo no cambió (a lo sumo el orden de sus caras) y la referida está en su lugar: es esa, sin
+    # calcular el entorno ni avisar.
+    if entorno and i is not None and distancias[i] <= 1e-6 and entorno[8][3] == _huella_geometria(forma):
+        return subs[i]
+    if entorno:
+        niveles, cuerpo, medidas = _entornos(forma)
         # Girado: las normales del entorno ya no dicen nada; vale la firma sola y el paso queda con aviso siempre.
-        girado = entorno[5] == cuerpo[2] and entorno[6] != cuerpo[3]
+        girado = avisar = entorno[5] == cuerpo[2] and entorno[6] != cuerpo[3]
+        reordenado = ref.get("de") == len(subs) and entorno[6] != cuerpo[3]
         geom = ref["firma"]["geom"]       # otra superficie o curva no compite (salvo las firmas libres viejas)
         hondo = [next((n for n in (3, 2, 1) if list(e[:n]) == entorno[:n]), 0)
                  if geom in (g["geom"], *_GEOM_LIBRE) else 0 for e, g in zip(niveles[tipo], firmas, strict=True)]
-        if any(hondo) and not girado:
-            i, seguro = _por_entorno(ref, firmas, distancias, i, hondo, entorno[3] == cuerpo[0])
-            if seguro:
-                if entorno[4] != cuerpo[1]:     # cambió cuál es el lado más largo: podría ser un giro
-                    _anotar_si_es_dudosa(ref, i, distancias)
-                return subs[i]
+        # Quedan menos iguales que antes (o ninguna con su vecindad): la referida puede no estar.
+        tope = max(hondo, default=0)
+        faltan = not tope or entorno[7][tope - 1][1] > hondo.count(tope)
+        # Cambió cuántas iguales hay y la vecina ya no está: las instancias se repartieron de nuevo (patrón circular
+        # de 4 a 6: en el lugar de la referida cae otra).
+        if tope and entorno[9] is not None and entorno[7][tope - 1][1] != hondo.count(tope):
+            quedan = medidas[tipo][[n == tope for n in hondo], 3:]
+            avisar = avisar or not np.isclose(quedan, entorno[9][:3], rtol=0, atol=1e-5).all(axis=1).any()
+        if tope and not girado:
+            i, seguro, dudosa = _por_entorno(ref, firmas, distancias, i, hondo, cuerpo)
+            avisar = avisar or dudosa
     if i is None:
         return None
-    _anotar_si_es_dudosa(ref, i, distancias, girado)
+    if faltan and not _quieta(ref, firmas[i]):      # y la elegida no está donde estaba: es otra o se movió
+        avisar = True
+    if entorno and _movida(ref, medidas[tipo], firmas, i, reordenado):
+        avisar = True
+    en_su_posicion = ref.get("de") == len(subs) and ref.get("indice") == i
+    if not entorno and ref.get("de") is not None:
+        j = ref.get("indice")
+        if ref["de"] != len(subs):      # referencia vieja: cambió la cantidad y la elegida no está donde estaba
+            avisar = not _quieta(ref, firmas[i])
+        elif type(j) is int and j != i and 0 <= j < len(subs):
+            # Está exacta, pero en la posición que tenía hay ahora otra igual: otra instancia cayó donde estaba la
+            # referida, o el cuerpo se giró.
+            avisar = distancias[i] <= 1e-6 and _gemelas(firmas[i], firmas[j])
+    if avisar or not (seguro or (en_su_posicion and _quieta(ref, firmas[i], con_tamano=True))):
+        _anotar_si_es_dudosa(ref, i, distancias, avisar)
     return subs[i]
 
 
-def _por_entorno(ref, firmas, distancias, i, hondo, mismo_cuerpo):
-    """(índice o None, seguro) entre las subformas cuya vecindad coincide hasta más lejos. `i` es la que daría la sola
-    firma. Con el cuerpo reconocido (`mismo_cuerpo`), la única de su vecindad es la referida (seguro). En lo demás
-    solo se acepta `i`, y sigue sujeta al aviso de duda; entre iguales (dos agujeros idénticos) la firma además tiene
-    que ser clara o coincidir con la posición."""
-    mejores = [k for k, n in enumerate(hondo) if n == max(hondo)]
+def _quieta(ref, g, con_tamano=False):
+    """True si la subforma de firma `g` está donde estaba la referida (su centro) y, con `con_tamano`, mide lo mismo."""
+    f, punto = ref["firma"], _PUNTO_REPRESENTATIVO[ref["tipo"]]
+    if math.dist(f.get("centro", f[punto]), g.get("centro", g[punto])) > 1e-6:
+        return False
+    clave = "area" if ref["tipo"] == "cara" else "largo"
+    return not con_tamano or abs(f.get(clave, 0.0) - g.get(clave, 0.0)) <= 1e-6
+
+
+def _gemelas(f, g):
+    """Dos subformas del mismo tipo, tamaño y radio."""
+    return f["geom"] == g["geom"] and all(math.isclose(f.get(k, 0.0), g.get(k, 0.0), rel_tol=1e-6, abs_tol=1e-6)
+                                          for k in ("area", "largo", "radio"))
+
+
+def _entorno_valido(e):
+    """Lo que viene de un archivo puede ser cualquier cosa: sin la forma esperada se ignora."""
+    if not (isinstance(e, list) and len(e) == 10):
+        return False
+    ordenes, rigidas, vecina = e[7], e[8], e[9]
+
+    def numeros(x, n):
+        return isinstance(x, list) and len(x) >= n and all(type(v) in (int, float) and abs(v) < 1e15 for v in x[:n])
+
+    return ((vecina is None or numeros(vecina, 3)) and isinstance(ordenes, list) and len(ordenes) == 3
+            and all(isinstance(o, list) and len(o) == 2 and all(type(x) is int and x >= 0 for x in o) for o in ordenes)
+            and numeros(rigidas, 3) and len(rigidas) == 4)
+
+
+def _por_entorno(ref, firmas, distancias, i, hondo, cuerpo):
+    """(índice o None, seguro, avisar) entre las subformas cuya vecindad coincide hasta más lejos. `i` es la que daría
+    la sola firma.
+
+    Entre iguales (las instancias de un patrón, dos agujeros idénticos) manda el número de orden: mover, repetir o
+    achicar las instancias no lo cambia, y el lugar sí (otra instancia cae donde estaba la referida). Si el orden y el
+    lugar dicen cosas distintas, avisa. Vale el lugar, si es exacto, cuando cambió cuántas iguales hay o las caras del
+    cuerpo vinieron en otro orden."""
+    entorno = ref["entorno"]
+    tope = max(hondo)
+    mejores = [k for k, n in enumerate(hondo) if n == tope]
+    m, cuantas = entorno[7][tope - 1]
+    orden = mejores[m] if m < len(mejores) else None
+    falta = orden is None       # quedan menos iguales que su número de orden: puede no estar
     if len(mejores) == 1:
         k = mejores[0]
-        if mismo_cuerpo:
-            return k, True
-        return (i if i == k else None), False
+        if entorno[3] == cuerpo[0]:
+            # Cambió cuál es el lado más largo: podría ser un giro, y entonces se mira si es dudosa.
+            return k, entorno[4] == cuerpo[1], falta
+        return (i if i == k else None), False, falta
     if i not in mejores:
-        return None, False
+        return None, False, False      # la firma no la encuentra entre las iguales: se perdió
+    if orden is not None:
+        if i == orden:
+            # La cara o arista se movió (ni en su lugar ni en su lugar dentro de la caja) y hay otras iguales: el orden
+            # que da OpenCascade depende a veces de la posición, así que ni el número de orden la asegura.
+            f, g = ref["firma"], firmas[i]
+            quieta = _quieta(ref, g) or ("rel" in f and math.dist(f["rel"], g["rel"]) <= 0.01)
+            return i, False, not quieta
+        exacta = distancias[i] <= 1e-6
+        reordenado = ref.get("de") == len(distancias) and entorno[6] != cuerpo[3]
+        if exacta and (cuantas != len(mejores) or reordenado):   # el que sigue en su lugar
+            return i, False, True
+        return orden, False, True
     otra = min(distancias[k] for k in mejores if k != i)
     clara = distancias[i] <= 1e-6 or distancias[i] < 0.5 * otra
     misma_posicion = ref.get("de") == len(distancias) and ref.get("indice") == i
-    return (i if clara or misma_posicion else None), False
+    return (i if clara or misma_posicion else None), False, falta
 
 
 def _por_firma(ref, subs, firmas, distancias, umbral):
