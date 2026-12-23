@@ -669,7 +669,7 @@ NO_APLICADO = "paso de una versión anterior"
 
 def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido=True, reglada=False,
             condicion_inicio=None, condicion_fin=None, fusionar_tangentes=False, condiciones_medias=None,
-            condicion_exacta=False, avisos=None):
+            condicion_exacta=False, avisos=None, version=3, notas=None):
     """Solevado (Loft) de Fusion [SLD-LOFT-SOLID].
 
     `condicion_inicio` / `condicion_fin` (End Conditions de la primera y la última sección): {"tipo": "libre"},
@@ -755,7 +755,8 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
                 avisos.append(f"La línea central pasa los perfiles ({NO_APLICADO}): se usó entera.")
         forma = _por_linea_central(espina, exteriores, solido, avisos is not None)
     else:
-        forma = (sfc._solevar_coaxial(exteriores, condicion_inicio, condicion_fin, condiciones_medias, solido, avisos is None)
+        forma = (sfc._solevar_coaxial(exteriores, condicion_inicio, condicion_fin, condiciones_medias, solido, avisos is None,
+                                      version, notas)
                  if condicion_exacta and not (cerrada or reglada) and not any(s[2] for s in secs if s[0] == "alambre")
                  else None)
         if forma is None and condiciones:
