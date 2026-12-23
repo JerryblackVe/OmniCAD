@@ -43,3 +43,25 @@ def test_b567_una_primera_pasada_lenta_deja_el_doble_para_reintentar(monkeypatch
     monkeypatch.setattr(geo, "_problema_booleana", problema)
     geo.booleano(geo.caja(10, 10, 10), geo.caja(10, 10, 10, origen=(5, 5, 5)), "unir")    # el 4.º reintento rescata
     assert len(pasadas) == 5
+
+
+@pytest.mark.parametrize("texto, lenta_s, pasadas_esperadas", [
+    ("0 aristas libres y 22 no manifold", 1.2, 1),                      # B-594: roscas que se tocan, pasada lenta
+    ("0 aristas libres y 22 no manifold", 0.0, 2),                      # rápida: se sigue reintentando
+    ("0 aristas libres y 22 no manifold y sólido inválido", 1.2, 2),    # inválido: se reintenta igual
+    ("3 aristas libres y 0 no manifold", 1.2, 2),
+])
+def test_b594_solo_aristas_compartidas_en_una_pasada_lenta_no_reintenta(monkeypatch, texto, lenta_s, pasadas_esperadas):
+    pasadas, original = [], geo._booleana
+
+    def lenta(*a, **k):
+        pasadas.append(k)
+        time.sleep(lenta_s if len(pasadas) == 1 else 0)
+        return original(*a, **k)
+    monkeypatch.setattr(geo, "_booleana", lenta)
+    # el primer reintento sale bien: así se cuenta si hubo reintentos
+    monkeypatch.setattr(geo, "_problema_booleana", lambda *a, **k: (1, texto, 22.0, 0.0) if len(pasadas) == 1 else None)
+    avisos = []
+    r = geo.booleano(geo.caja(10, 10, 10), geo.caja(10, 10, 10, origen=(5, 5, 5)), "unir", avisos)
+    assert len(pasadas) == pasadas_esperadas and geo.es_valida(r)
+    assert geo.volumen(r) == pytest.approx(1875)

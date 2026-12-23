@@ -618,6 +618,9 @@ _REINTENTOS_BOOLEANA = (
 # de 1,9 s (con la máquina quieta: el tope deja el triple para la carga); con caras libres que el kernel no logra unir,
 # los 13 reintentos tardaban 34 s antes del error.
 _TOPE_REINTENTOS_S = 6.0
+# B-594: con una primera pasada así de lenta y como único problema aristas compartidas por más de dos caras, no se
+# reintenta (roscas que se tocan: el reintento sin paralelo tardaba 7 s y todos daban las mismas aristas).
+_PASADA_LENTA_S = 1.0
 _TOPE_VOLUMEN_BOOLEANA = 1e-3     # parte del volumen de la pieza más chica que se tolera de más o de menos (más 1e-6 del total)
 _RESOLUCION_BOOLEANA = 1e-5       # mm: debajo de esto una herramienta deja autointersecciones o partes sueltas (B-128)
 _MUESTRAS_AFUERA = 16
@@ -1477,7 +1480,10 @@ def _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos, **
     if problema is None:
         return resultado
     mejor, peor_problema = resultado, problema
-    hasta = time.monotonic() + max(_TOPE_REINTENTOS_S, 2 * (time.monotonic() - inicio))
+    duracion = time.monotonic() - inicio
+    solo_compartidas = problema[0] == 1 and problema[1].startswith("0 aristas libres") and "inválido" not in problema[1]
+    hasta = inicio if solo_compartidas and duracion > _PASADA_LENTA_S else inicio + duracion + max(_TOPE_REINTENTOS_S,
+                                                                                                   2 * duracion)
     for intento in _REINTENTOS_BOOLEANA:
         if time.monotonic() > hasta:
             break                   # B-567: el kernel insiste en fallar; el error llega en segundos, no en 30-45
@@ -3088,6 +3094,7 @@ def _triangulaciones(forma, deflexion, angular, rehacer=False):
     análisis) recibe una malla con agujeros."""
     if rehacer:
         BRepTools.Clean_s(forma)
+    mallar_tapas(forma, deflexion, angular)
     BRepMesh_IncrementalMesh(forma, deflexion, False, angular, True)
     for cara in caras(forma):
         loc = TopLoc_Location()
@@ -3097,6 +3104,29 @@ def _triangulaciones(forma, deflexion, angular, rehacer=False):
         if _cara_incompleta(tri):
             tri, loc = _reparar_cara(cara, tri, loc, deflexion, angular)
         yield cara, tri, loc
+
+
+CONTORNOS_TAPA = 32     # una cara plana con más contornos que estos se malla aparte, con Delabella
+
+
+def mallar_tapas(forma, deflexion, angular):
+    """VEL-21 (B-1045): el mallador de siempre (Watson) tarda al cuadrado de los agujeros de una cara plana: 2,7 s una
+    tapa de 484, contra 0,26 s con Delabella (mismos triángulos, sin grietas). La malla queda en la cara y el mallado del
+    cuerpo que viene después la conserva. Si falla no deja nada y esa cara se malla como siempre (B-453)."""
+    from OCP.IMeshTools import IMeshTools_MeshAlgoType, IMeshTools_Parameters
+    for cara in caras(forma):
+        if _contar(cara, TopAbs_WIRE) <= CONTORNOS_TAPA or plano_de_cara(cara) is None:
+            continue
+        try:
+            p = IMeshTools_Parameters()
+            p.Deflection, p.Angle, p.InParallel = deflexion, angular, True
+            p.MeshAlgo = IMeshTools_MeshAlgoType.IMeshTools_MeshAlgoType_Delabella
+            BRepMesh_IncrementalMesh(cara, p)
+            tri = BRep_Tool.Triangulation_s(cara, TopLoc_Location())
+            if tri is not None and _cara_incompleta(tri):
+                BRep_Builder().UpdateFace(cara, None)
+        except Exception:  # noqa: BLE001 — vía rápida: el mallado de siempre se ocupa de la cara
+            BRep_Builder().UpdateFace(cara, None)
 
 
 def _cara_incompleta(tri):

@@ -250,7 +250,8 @@ def hit_arista(v, cid, lineal=True, orden=0, paralela=None, cerca=None):
 
 def hit_cuerpo(v, cid):
     from omnicad.ui.comando import hit_desde_ref
-    return hit_desde_ref({"tipo": "cuerpo", "cuerpo": cid}, v.doc.estado_final)
+    mallas = {m["id"]: m["v"] for m in v.visor._mallas}      # como un clic: sin ellas rehacía la malla y falseaba la medida
+    return hit_desde_ref({"tipo": "cuerpo", "cuerpo": cid}, v.doc.estado_final, mallas)
 
 
 def hit_plano(v, ident):
