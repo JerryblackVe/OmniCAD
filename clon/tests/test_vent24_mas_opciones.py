@@ -28,6 +28,7 @@ def test_vent24_mas_opciones_a_la_vista_al_abrir():
     auditoria = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(auditoria)
     auditoria.TAMANO = (1366, 900)
+    auditoria.PAUSA = 0       # la mitad del tiempo era dormir: `_medir` ya espera 50 ms y mide lo mismo
     auditoria.medir = _medir
     auditoria.violaciones = lambda m: [("v", m)] if m and m[0] > m[1] else []
     tapados = {k: r["violaciones"][0][1] for k, r in auditoria.auditar().items() if r["violaciones"] and k not in EXCEPCIONES}
