@@ -8,11 +8,14 @@ y en los mapas de desviación de la ingeniería inversa, ver `nucleo/comparar_ma
 hace: un caso numérico (una caja corrida 2 mm: abajo sobra +2, arriba falta −2) y el caso borde (los argumentos
 con los que no se puede pintar nada). No cambia código de la app.
 """
+import time
+
 import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
 from omnicad import api
+from omnicad.ui import analisis_vista
 from omnicad.ui.comando import ContextoComando, ErrorComando, PanelComando
 from omnicad.ui.comandos import CATALOGO
 
@@ -47,7 +50,7 @@ def ventana(tmp_path_factory):
     app.processEvents()
 
 
-def test_una_caja_corrida_2_mm_pinta_mas_2_y_menos_2_y_lo_dice_en_el_panel(ventana):
+def test_una_caja_corrida_2_mm_pinta_mas_2_y_menos_2_y_lo_dice_en_el_panel(ventana, monkeypatch):
     """El caso numérico: la cara de abajo del cuerpo queda afuera de la referencia (+2, rojo: sobra material) y
     la de arriba adentro (−2, azul: falta); el panel muestra el mínimo y el máximo y la referencia no se dibuja
     (coincidiría con el cuerpo y taparía los colores, dice la ayuda del comando)."""
@@ -57,6 +60,8 @@ def test_una_caja_corrida_2_mm_pinta_mas_2_y_menos_2_y_lo_dice_en_el_panel(venta
     cmd = CATALOGO["mapa_desviacion"]()
     ctx = ContextoComando(s.doc, ventana)
     valores = cmd.desde_params({"cuerpos": [a], "referencia": b, "tolerancia": 0.1}, ctx)
+    original = analisis_vista.calcular
+    monkeypatch.setattr(analisis_vista, "calcular", lambda *p: (time.sleep(0.5), original(*p))[1])
     panel = PanelComando(cmd, ctx, ventana.visor, valores)
     try:
         with pytest.raises(ErrorComando, match="Calculando"):      # B-1040: se mide en otro hilo, la ventana no espera
