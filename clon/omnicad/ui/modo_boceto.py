@@ -1535,6 +1535,7 @@ class ModoBoceto(QObject):
         self.lienzo.ajustes_inf = ajustes_inferencia(v.prefs)
         self.lienzo.estado_referencias = v._estado_visible      # al reeditar un boceto, lo que se ve y se elige es su paso
         self.lienzo.valores_parametros = lambda: v.doc.parametros.valores()
+        self.lienzo.cierra_circulo = lambda b: v.doc.cierra_circulo(b, self.lienzo.op_boceto)
         self.lienzo.nombres_parametros = lambda: nombres_sugeridos(v.doc.parametros)
         self.lienzo.expresion_parametro = lambda n: v.doc.parametros.obtener(n).expresion if n in v.doc.parametros else ""
         self.lienzo.editar_parametro_texto = self._editar_parametro_texto

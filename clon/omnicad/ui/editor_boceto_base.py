@@ -645,6 +645,7 @@ class LienzoBaseMixin:
         antes = set(self.b.curvas)
         puntos_antes = set(self.b.puntos)
         vinculos = set(self.b.restricciones) | set(self.b.cotas)
+        circular = self.cierra_circulo(self.b)         # uno que ya venía así se puede seguir arreglando
         self._instantanea()
         self.b.tomar_avisos()
         con_nombre, sueltas = self._valores_con_nombre(), []
@@ -673,6 +674,11 @@ class LienzoBaseMixin:
                 self._restaurar(self.historial.pop())
                 self.resolver()
                 self.mensaje.emit("Choca con otra restricción: se deshizo.")
+                return False
+            if not circular and self.cierra_circulo(self.b):      # B-2033: Terminar lo iba a rechazar recién al final
+                self._restaurar(self.historial.pop())
+                self.resolver()
+                self.mensaje.emit("Referencia circular: no se cambió nada.")
                 return False
         except (ErrorBoceto, ErrorExpresion) as e:
             self._restaurar(self.historial.pop())
