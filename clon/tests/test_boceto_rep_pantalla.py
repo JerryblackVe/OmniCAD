@@ -2559,3 +2559,56 @@ def test_b2027_clic_derecho_con_texto_a_medias_lo_deja_puesto(ventana):
     QTest.keyClicks(lz.entrada.campos[0], "Hola")
     _derecho(lz)
     assert [c.tipo for c in lz.b.curvas.values()].count("texto") == 1
+
+
+# ------------------------------------------------------------ B-2028 y B-2010: la tarjeta de objetos vectoriales
+def _tarjetas_objetos(v):
+    from PySide6.QtWidgets import QApplication
+    from omnicad.ui.objetos_vectoriales import PanelObjetos
+    QApplication.processEvents()
+    return [p for p in v.area.findChildren(PanelObjetos) if p.isVisible()]
+
+
+def _insertar_dxf_en_la_vista(v, carpeta):
+    """Insertar DXF sin boceto abierto: crea el boceto y deja el dibujo elegido, con su tarjeta en la vista."""
+    from omnicad.ui.comando import hit_desde_ref
+    from omnicad.ui.comandos import CATALOGO
+    ruta = carpeta / "d.dxf"
+    ruta.write_text("0\nSECTION\n2\nENTITIES\n0\nCIRCLE\n8\n0\n10\n10\n20\n10\n40\n5\n0\nENDSEC\n0\nEOF\n",
+                    encoding="utf-8")
+    plano = [hit_desde_ref({"tipo": "plano", "id": "XY"}, v.doc.estado_final)]
+    v.ejecutar_comando(CATALOGO["insertar_dxf"](), valores={"archivo": str(ruta), "plano": plano}).aceptar()
+    assert _tarjetas_objetos(v)
+
+
+@pytest.mark.parametrize("salida", ("terminar", "cancelar"))
+def test_b2028_la_tarjeta_de_objetos_no_vuelve_al_cerrar_el_boceto(ventana, tmp_path, salida):
+    ventana.show()
+    _insertar_dxf_en_la_vista(ventana, tmp_path)
+    lz = _boceto(ventana, "linea")
+    lz._camara()
+    _clic(lz, -20, -20)
+    _clic(lz, 20, -20)
+    assert not _tarjetas_objetos(ventana)
+    getattr(ventana.modo_boceto, salida)()
+    assert not ventana.modo_boceto.activo and not _tarjetas_objetos(ventana)
+
+
+@pytest.mark.parametrize("pct", (100, 150))
+def test_b2010_la_tarjeta_de_objetos_entra_entera_con_la_letra_grande(ventana, tmp_path, pct):
+    from PySide6.QtWidgets import QPushButton
+    ventana.show()
+    antes = ventana.prefs["interfaz/tamano_pct"]
+    ventana.prefs["interfaz/tamano_pct"] = pct
+    try:
+        ventana.aplicar_tema()
+        _insertar_dxf_en_la_vista(ventana, tmp_path)
+        panel = _tarjetas_objetos(ventana)[0]
+        ancho = panel.desplazador.viewport().width()
+        for boton in panel.findChildren(QPushButton):
+            if boton.isVisible():
+                assert boton.mapTo(panel.desplazador.widget(), boton.rect().topRight()).x() < ancho, boton.text()
+                assert boton.width() >= boton.sizeHint().width(), boton.text()
+    finally:
+        ventana.prefs["interfaz/tamano_pct"] = antes
+        ventana.aplicar_tema()

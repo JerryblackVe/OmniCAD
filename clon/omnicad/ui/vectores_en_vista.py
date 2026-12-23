@@ -175,6 +175,11 @@ class VectoresEnVista(QObject):
             self.capas.clear()
             self.dormidas.clear()
             self.v.area.panel_objetos = None
+        if self.activo is not None and self.v.modo_boceto.activo:    # B-2028: el boceto se lleva el contexto; al salir
+            self.activo.objetos.cancelar()                           # (Terminar o cancelar) la tarjeta no vuelve
+            self.activo.objetos.modo_perfiles = False
+            self.activo.seleccion = []
+            self.activo = self.v.area.panel_objetos = None
         con_boceto = {o.id for o in self.v.doc.operaciones if hasattr(o, "boceto")}
         vivos = {k: br for k, br in estado.bocetos.items() if br.boceto.objetos and k not in ocultos and k in con_boceto}
         for k in list(self.capas):
