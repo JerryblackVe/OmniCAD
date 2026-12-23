@@ -846,7 +846,7 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
     periodica = (avisos is None and cerrada and not (reglada or carriles) and len(secs) > 2
                  and not (solido and geo.sin_volumen(forma)) and _anillo_quebrado(forma, exteriores))
     if periodica:
-        forma = sfc._solevar_con_rieles(exteriores, [], cerrada=True, solido=solido, notas=notas)
+        forma = sfc._solevar_con_rieles(exteriores, [], cerrada=True, solido=solido, version=version, notas=notas)
     cadenas = _cadenas_de_huecos(secs) if huecos else []
     if avisos is not None and huecos and _agujeros_de_otra_forma(secs, cadenas):
         avisos.append("Los agujeros se hacen distinto que en la versión anterior: la pieza cambió.")
@@ -864,7 +864,7 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
             if _se_cruzan(pared, _por_linea_central(espina, cadena, False)):
                 raise geo.ErrorGeometria("Con esa línea central la pared se abre.")
         elif periodica:
-            hueco = sfc._solevar_con_rieles(cadena, [], cerrada=True, solido=True, notas=notas)
+            hueco = sfc._solevar_con_rieles(cadena, [], cerrada=True, solido=True, version=version, notas=notas)
         else:
             hueco = _loft(cadena, True, reglada, cerrada, version=version)
         antes, forma = forma, geo.booleano(forma, hueco, "cortar")

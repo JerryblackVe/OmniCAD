@@ -1,10 +1,13 @@
-"""SOLIDO-33: B-2006 (esquinas redondeadas sin aviso) y B-2018 (rieles que dejan la pared en cero)."""
+"""SOLIDO-33: B-2006 (esquinas redondeadas sin aviso), B-2018 (rieles que dejan la pared en cero) y B-2017 (la cerrada
+tardaba en revisarse)."""
 import math
 
 import pytest
+from OCP.BRep import BRep_Tool
 from test_solido23_solevacion_receta_vieja import TUBO, Sesion, _circulos, _curva, _ok, _perfil, _volumen
 
 from omnicad.api import llamar
+from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import superficies as sfc
 from omnicad.timeline.documento import Documento
 
@@ -89,3 +92,22 @@ def test_b2018_el_paso_creado_o_editado_por_la_api_usa_la_version_de_hoy():
     sesion.doc.operaciones[-1].p["version_solevacion"] = 2
     _ok(sesion, "edit_feature", feature=paso, params={"cadena": True})
     assert sesion.doc.operaciones[-1].p["version_solevacion"] == 4
+
+
+@pytest.mark.parametrize("version,polos,volumen", [(4, 51, 11096.3), (3, 403, 11094.1)])
+def test_b2017_la_cerrada_nueva_comparte_los_nudos(version, polos, volumen):
+    """Anillo 6/3 cerrado por tres planos. Con 403 polos a lo ancho, revisar las autointersecciones pasaba de 30 s; la
+    versión 3 (lo guardado) queda como estaba."""
+    sesion = Sesion()
+    bocetos = [_ok(sesion, "sketch_from_spec", plane=plano, entities=[
+        {"type": "circle", "center": [x, 0], "radius": r} for r in (6, 3)])["sketch"]["id"]
+        for plano, x in (("XZ", 30), ("YZ", 30), ("XZ", -30))]
+    receta = sesion.doc.a_dict()
+    receta["operaciones"].append({"tipo": "solevacion", "id": "anillo", "nombre": "Anillo", "params": {
+        "secciones": [_perfil(sesion, b) for b in bocetos], "cerrada": True, "version_tope": 2, "version_solevacion": version}})
+    receta["marcador"] = len(receta["operaciones"])
+    doc = Documento.desde_dict(receta)
+    (cuerpo,) = doc.estado_final.cuerpos.values()
+    assert geo.es_valida(cuerpo.forma) and geo.volumen_exacto(cuerpo.forma) == pytest.approx(volumen, abs=0.3)
+    sfc._iniciar_opencascade()
+    assert [BRep_Tool.Surface_s(c).NbUPoles() for c in geo.caras(cuerpo.forma)] == [polos, polos]

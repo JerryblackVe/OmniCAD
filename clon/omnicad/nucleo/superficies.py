@@ -840,10 +840,10 @@ def _es_punto(s):
         return False
 
 
-def _interpolar(puntos, periodica=False):
+def _interpolar(puntos, periodica=False, pareja=False):
     """Arista por `puntos`; recta si son dos."""
     from .curvas3d import arista_recta, arista_spline
-    return arista_recta(*puntos) if len(puntos) == 2 else arista_spline(puntos, cerrada=periodica)
+    return arista_recta(*puntos) if len(puntos) == 2 else arista_spline(puntos, cerrada=periodica, pareja=pareja)
 
 
 def _auxiliar_puntos(w, direccion, delta, superficie=None):
@@ -1677,6 +1677,9 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
     en_esquina = all(int(toques[j, i]) % m in esquinas[i] for j in range(len(rieles)) for i in range(n))
     ts = BRepOffsetAPI_ThruSections(solido, False)
     primera = None
+    # B-2017: cada sección por largo de cuerda dejaba nudos apenas distintos y el kernel los juntaba todos (403 polos a lo
+    # ancho en vez de 48): revisar las autointersecciones tardaba de 6 a 30 s. Los puntos ya vienen parejos.
+    pareja = cerrada and not rieles and version >= 4      # la forma se mueve hasta 0,013 mm: lo guardado queda igual
     tramos_x = n if cerrada else n - 1
     for i in range(tramos_x):
         for paso in range(pasos + (i == tramos_x - 1 and not cerrada)):
@@ -1706,9 +1709,9 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
                 puntos = puntos + arrastre(i, f)
             # sin esquinas, una sola cara lisa: partida en los rieles, el quiebre leve rompía Vaciado y Empalme (B-2016)
             if (k == 1 or (rieles and not vieja and not any(esquinas))) and anillo:
-                w = sc._alambre([_interpolar(np.concatenate(list(puntos[:, :-1])), True)])
+                w = sc._alambre([_interpolar(np.concatenate(list(puntos[:, :-1])), True, pareja)])
             else:
-                w = sc._alambre([_interpolar(t) for t in puntos])
+                w = sc._alambre([_interpolar(t, pareja=pareja) for t in puntos])
             ts.AddWire(w)
             primera = primera or w
     if cerrada:
