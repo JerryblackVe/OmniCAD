@@ -2578,3 +2578,18 @@ def test_b1920_con_un_conflicto_get_sketch_no_marca_las_entidades_como_libres():
     info = api.llamar(s, "get_sketch", {"sketch": "En conflicto"})["result"]
     assert info["status"] == "over_constrained"
     assert {e["state"] for e in [*info["entities"], *info["points"]]} == {"conflict"}
+
+
+@pytest.mark.parametrize("vieja, nueva", [(((0, 0, 0), (10, 0, 0)), ((0, 5, 0), (10, 5, 0))),
+                                          (((0, 0, 0), (10, 0, 0)), ((10, 5, 0), (0, 5, 0))),
+                                          (((0, 0, 0), (0, 0, 10)), ((5, 0, 0), (5, 0, 8)))],
+                         ids=["paralelas", "antiparalelas", "paralelas al eje z"])
+def test_b2051_la_cota_de_angulo_3d_entre_paralelas_se_puede_cambiar(vieja, nueva):
+    for grados in (30, 90, 170):
+        b = Boceto()
+        a, n = boceto3d.agregar_linea(b, *vieja), boceto3d.agregar_linea(b, *nueva)
+        antes, largo = _puntos3d(b, a), _largo3d(b, n)
+        cota = boceto3d.agregar_cota(b, [a, n], "90", tipo="angulo")
+        assert boceto3d.resolver(b, {cota: grados}).ok
+        assert np.abs(_puntos3d(b, a) - antes).max() < 1e-6 and _largo3d(b, n) == pytest.approx(largo, abs=1e-6)
+        assert _angulo3d(b, a, n) == pytest.approx(grados, abs=1e-4)
