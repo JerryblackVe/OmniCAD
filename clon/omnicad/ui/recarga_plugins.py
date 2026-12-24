@@ -11,7 +11,7 @@ from .comandos import CATALOGO, POR_TIPO, registrar
 from .comandos.plugins import crear_comando
 
 
-def recargar(v, nombre, ruta=None):
+def recargar(v, nombre, ruta=None, aceptados=()):
     """Recarga `nombre` en la ventana `v`; con `ruta`, antes cambia su .whl por ese. ValueError si no se puede."""
     if v.panel is not None or v.modo_boceto.activo or v._eleccion is not None:
         raise ValueError("Cerrá el comando o el boceto abierto antes de recargar")
@@ -21,7 +21,7 @@ def recargar(v, nombre, ruta=None):
     en_uso = {op.TIPO for d in docs for op in d.operaciones}
     QApplication.setOverrideCursor(Qt.WaitCursor)
     try:
-        resultado = (sdk_recarga.actualizar_activo(nombre, ruta, en_uso) if ruta
+        resultado = (sdk_recarga.actualizar_activo(nombre, ruta, en_uso, aceptados) if ruta
                      else sdk_recarga.recargar(nombre, en_uso))
         _comandos(v, f"plugin_{nombre}__")
         for doc in docs:

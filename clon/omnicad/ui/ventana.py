@@ -1373,10 +1373,10 @@ class VentanaPrincipal(QMainWindow):
         caja.exec()
         return botones.get(caja.clickedButton())
 
-    def recargar_plugin(self, nombre, ruta=None):
+    def recargar_plugin(self, nombre, ruta=None, aceptados=()):
         """P-407 (ver `recarga_plugins`): lo usan Archivo › Plugins y, para agentes, la herramienta reload_plugin."""
         from . import recarga_plugins
-        return recarga_plugins.recargar(self, nombre, ruta)
+        return recarga_plugins.recargar(self, nombre, ruta, aceptados)
 
     def preferencias(self, _marcado=False, pagina="general"):
         dlg = DialogoPreferencias(self.prefs, self, pagina)
