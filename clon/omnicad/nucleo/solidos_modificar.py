@@ -20,6 +20,7 @@ import os
 import tempfile
 import time
 from contextvars import ContextVar
+from typing import NamedTuple
 
 import numpy as np
 
@@ -2048,12 +2049,34 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
         return resorte
     antes = _VIVA.set(bool(esquina_viva) and union == GeomAbs_Intersection), _NUEVO.set(bool(esquina_viva))
     try:
-        resultado = _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos, rapido)
+        return _vaciar_controlado(forma, elegidas, ti, te, union, tangente, avisos, rapido, abierta_es_error)
     finally:
         _VIVA.reset(antes[0])
         _NUEVO.reset(antes[1])
-    _control_final(forma, resultado, te, not elegidas)
-    _control_bordes(forma, resultado, abierta_es_error, avisos)
+
+
+def _vaciar_controlado(forma, elegidas, ti, te, union, tangente, avisos, rapido, abierta_es_error):
+    """El camino de siempre con sus controles y, cuando falla hacia adentro, el de `_sin_lo_fino` (B-2163, B-2164)."""
+    marca = len(avisos) if avisos is not None else 0
+    try:
+        resultado = _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos, rapido)
+        _control_final(forma, resultado, te, not elegidas)
+        _control_bordes(forma, resultado, abierta_es_error, avisos)
+    except geo.ErrorRecursos:
+        raise
+    except geo.ErrorGeometria as error:
+        # un corte por tiempo no se reintenta: duplicaría la espera
+        reintentar = ti and str(error) != _NO_TERMINA_VACIADO
+        fino = _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido) if reintentar else None
+        if fino is None:
+            raise
+        if fino.resultado is None:
+            if fino.empalme and not _demasiado_grueso(forma, ti, hueco=not elegidas):
+                raise geo.ErrorGeometria(f"Vaciado: falla por el empalme de {fino.empalme:g} mm.") from error
+            raise
+        if avisos is not None:
+            avisos[marca:] = fino.avisos
+        return fino.resultado
     return resultado
 
 
@@ -2094,6 +2117,130 @@ def _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos, rapid
     if avisos is not None:
         avisos.append("Sin Cadena tangente: tomaba casi todo.")
     return resultado
+
+
+# ---------------------------------------------------------------- lo que el desfase hacia adentro hace desaparecer
+def _radio_saliente(cara):
+    """Radio con que una cara curva sobresale (el mayor que tiene); inf si es plana o si en algún punto dobla hacia
+    adentro. Manda la curvatura más fuerte: en un empalme, la de su sección."""
+    from OCP.BRepLProp import BRepLProp_SLProps
+    from OCP.TopAbs import TopAbs_REVERSED
+    superficie = BRepAdaptor_Surface(cara)
+    if superficie.GetType() == GeomAbs_Plane:
+        return math.inf
+    u0, u1, v0, v1 = BRepTools.UVBounds_s(cara)
+    signo = -1.0 if cara.Orientation() == TopAbs_REVERSED else 1.0
+    props = BRepLProp_SLProps(superficie, 2, 1e-7)
+    radios = []
+    for a in (0.2, 0.5, 0.8):
+        for b in (0.2, 0.5, 0.8):
+            props.SetParameters(u0 + (u1 - u0) * a, v0 + (v1 - v0) * b)
+            if props.IsCurvatureDefined():
+                k = max(signo * props.MaxCurvature(), signo * props.MinCurvature(), key=abs)
+                radios.append(-1 / k if k < -1e-9 else math.inf)
+    return max(radios, default=math.inf)
+
+
+def _empalmes_finos(forma, analisis, espesor):
+    """[(cara, radio)] de los empalmes que sobresalen con un radio que no pasa del espesor: caras curvas de menos de
+    media vuelta en su sección, tangentes a dos vecinas o más."""
+    mapa = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+    finos = []
+    for cara in geo.caras(forma):
+        radio = _radio_saliente(cara)
+        if radio > espesor + 1e-6:
+            continue
+        u0, u1, v0, v1 = BRepTools.UVBounds_s(cara)
+        tipo = BRepAdaptor_Surface(cara).GetType()
+        seccion = v1 - v0 if tipo == GeomAbs_Torus else u1 - u0 if tipo in (GeomAbs_Cylinder, GeomAbs_Sphere) else 0.0
+        if seccion > math.pi - 1e-3:
+            continue
+        tangentes = []
+        for arista in _unicos(cara, TopAbs_EDGE):
+            arista = TopoDS.Edge(arista)
+            if not BRep_Tool.Degenerated_s(arista) and ChFiDS_Tangential in _tipos_arista(analisis, arista):
+                for otra in _padres(mapa, arista):
+                    if not otra.IsSame(cara) and not _contiene(tangentes, otra):
+                        tangentes.append(otra)
+        if len(tangentes) >= 2:
+            finos.append((cara, radio))
+    return finos
+
+
+def _distancia(a, b):
+    medida = BRepExtrema_DistShapeShape(a, b)
+    return medida.Value() if medida.IsDone() else 0.0
+
+
+def _suprimir(forma, quitar, seguir):
+    """`forma` sin las caras de `quitar` (las vecinas cierran) y las caras de `seguir` en la forma nueva; None si no
+    cierra o si una de `seguir` desaparece."""
+    sacar = BRepAlgoAPI_Defeaturing()
+    sacar.SetShape(forma)
+    for cara in quitar:
+        sacar.AddFaceToRemove(cara)
+    sacar.SetRunParallel(False)
+    sacar.Build()
+    if not sacar.IsDone() or not all(map(sacar.IsDeleted, quitar)) or any(map(sacar.IsDeleted, seguir)):
+        return None
+    simple = sacar.Shape()
+    if not geo.es_valida(simple) or len(geo.solidos(simple)) != len(geo.solidos(forma)):
+        return None
+    return simple, [TopoDS.Face(n) for c in seguir for n in (list(sacar.Modified(c)) or [c])]
+
+
+class _Fino(NamedTuple):
+    resultado: object           # None: había algo fino y no salió
+    empalme: float | None       # radio del empalme suprimido
+    avisos: list
+
+
+def _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido):
+    """B-2163/2164: un empalme de radio que no pasa del espesor desaparece al desfasar hacia adentro, y el kernel
+    falla. El hueco sale del cuerpo sin ellos (como Fusion: esquina interior viva) y se resta del cuerpo original.
+    None si no hay nada fino o no se puede medir; nunca da error: con `resultado` None rige el camino de siempre."""
+    empalme, avisos = None, []
+    try:
+        if not any(_radio_saliente(c) <= ti + 1e-6 for c in geo.caras(forma)):
+            return None
+        finos = _empalmes_finos(forma, _analisis(forma, 1.0), ti)
+        if not finos:
+            return None
+        empalme = max(r for _c, r in finos)
+        quitadas = [c for c, _r in finos]
+        if any(_contiene(quitadas, c) for c in elegidas):
+            return None             # se pide abrir justo un empalme: no es este camino
+        hecho = _suprimir(forma, quitadas, list(elegidas))
+        if hecho is None:
+            return _Fino(None, empalme, avisos)
+        simple, abiertas = hecho
+        # la cadena tangente del cuerpo original entra en lo suprimido: acá no se la sigue
+        cortada = tangente and any(_contiene(quitadas, c) for c in caras_en_cadena(forma, elegidas))
+        try:
+            cascara = _vaciar_segun_cadena(simple, abiertas, ti, 0.0, union, tangente, avisos, rapido)
+        except geo.ErrorGeometria:
+            return _Fino(None, None, avisos)        # tampoco sale sin lo fino: el motivo es otro
+        hueco = geo.booleano(simple, cascara, "cortar")
+        abiertas = caras_en_cadena(simple, abiertas) if tangente else abiertas
+        paredes = [c for c in geo.caras(simple) if not _contiene(abiertas, c)]
+        resultado = geo.booleano(forma, hueco, "cortar")
+        antes, vacio = geo.volumen_exacto(forma), geo.volumen_exacto(hueco)
+        # Control: el hueco está entero dentro de la pieza y ninguna pared quedó más fina que lo pedido.
+        if (vacio <= 0 or abs(antes - geo.volumen_exacto(resultado) - vacio) > 1e-6 * antes
+                or _distancia(hueco, geo.compuesto(paredes)) < ti - 1e-4
+                or len(geo.solidos(resultado)) != len(geo.solidos(forma))):
+            return _Fino(None, empalme, avisos)
+        if te:
+            afuera = _vaciar_segun_cadena(forma, elegidas, 0.0, te, union, tangente, avisos, rapido)
+            resultado = _unificar(geo.unir_todos([resultado, afuera]))
+        resultado = _validar(resultado, "Vaciado")
+        _control_final(forma, resultado, te, not elegidas)
+        _control_bordes(forma, resultado, True, avisos)
+        if cortada:
+            avisos.append("Sin Cadena tangente: tomaba casi todo.")
+    except Exception:  # noqa: BLE001 — vía aparte: si falla, rige el camino de siempre
+        return _Fino(None, empalme, avisos) if empalme else None
+    return _Fino(resultado, empalme, avisos)
 
 
 def _ahuecado(forma, resultado, te, cerrado):
