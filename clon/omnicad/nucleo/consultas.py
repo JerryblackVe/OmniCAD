@@ -12,7 +12,8 @@ def _iniciar_opencascade():
     global BRepAdaptor_Curve, BRepAdaptor_Surface, BRepBndLib, BRepBuilderAPI_MakeFace
     global BRepBuilderAPI_MakeVertex, BRepClass3d_SolidClassifier, BRepClass_FaceClassifier
     global BRepBuilderAPI_Copy, BRepExtrema_DistShapeShape, BRepGProp, BRepTools, Bnd_Box, GProp_GProps, GeomAbs_Circle
-    global GeomAbs_Cylinder, TopAbs_COMPOUND, TopAbs_EDGE, TopAbs_FACE, TopAbs_IN, TopAbs_ON, TopExp_Explorer
+    global GeomAbs_Cylinder, TopAbs_COMPOUND, TopAbs_EDGE, TopAbs_FACE, TopAbs_IN, TopAbs_ON, TopAbs_REVERSED
+    global TopExp_Explorer
     global TopoDS, TopoDS_Iterator, TopoDS_Shape, gp_Pnt, gp_Trsf, gp_Vec
     from OCP.Bnd import Bnd_Box
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
@@ -25,7 +26,7 @@ def _iniciar_opencascade():
     from OCP.BRepTools import BRepTools
     from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Cylinder
     from OCP.GProp import GProp_GProps
-    from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_EDGE, TopAbs_FACE, TopAbs_IN, TopAbs_ON
+    from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_EDGE, TopAbs_FACE, TopAbs_IN, TopAbs_ON, TopAbs_REVERSED
     from OCP.TopExp import TopExp_Explorer
     from OCP.TopoDS import TopoDS, TopoDS_Iterator, TopoDS_Shape
     from OCP.gp import gp_Pnt, gp_Trsf, gp_Vec
@@ -180,6 +181,19 @@ def contorno_exterior(cara):
 def cara_del_contorno(contorno, original):
     region = BRepBuilderAPI_MakeFace(contorno, True)
     return region.Face() if region.IsDone() else original
+
+
+def costuras(forma):
+    """Aristas donde una cara se cierra sobre sí misma (la línea de un cilindro o un agujero), como mapa de OCC."""
+    from OCP.BRep import BRep_Tool
+    from OCP.OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    salida = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    for cara in geo.caras(forma):
+        for e in geo._explorar(cara, TopAbs_EDGE):
+            arista = TopoDS.Edge(e)
+            if BRep_Tool.IsClosed_s(arista, cara) and not BRep_Tool.Degenerated_s(arista):
+                salida.Add(arista)
+    return salida
 
 
 def punto_y_tangente(forma, fraccion=0.5):
@@ -344,3 +358,8 @@ def _parametro_cercano(arista, c, punto):
     q = np.asarray(punto, float)
     return min((c.FirstParameter(), c.LastParameter()),
                key=lambda u: float(np.linalg.norm(np.array([c.Value(u).X(), c.Value(u).Y(), c.Value(u).Z()]) - q)))
+
+
+def cara_invertida(cara):
+    """True si la normal hacia afuera del sólido es la contraria a la de la superficie (p. ej., la pared de un agujero)."""
+    return cara.Orientation() == TopAbs_REVERSED

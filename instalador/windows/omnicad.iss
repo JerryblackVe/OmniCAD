@@ -85,5 +85,8 @@ Root: HKA; Subkey: "Software\Classes\.stp\OpenWithProgids"; ValueType: string; V
 Root: HKA; Subkey: "Software\Classes\.stl\OpenWithProgids"; ValueType: string; ValueName: "OmniCAD.Archivo3D"; ValueData: ""; Flags: uninsdeletevalue; Tasks: asociar
 
 [Run]
+; B-2141: para todos, sin administrador la app no puede dar permisos en su carpeta. Los plugins aislados leen con lo que
+; Program Files ya da a los paquetes restringidos; en una carpeta elegida fuera de ahí lo deja el instalador.
+Filename: "{sys}\icacls.exe"; Parameters: """{app}"" /grant *S-1-15-2-2:(OI)(CI)(RX)"; Flags: runhidden; Check: IsAdminInstallMode
 Filename: "{app}\omnicad-cli.exe"; Parameters: "setup --cliente todos --aplicar"; StatusMsg: "{cm:ConectandoAgentes}"; Flags: runhidden; Tasks: agentes
 Filename: "{app}\OmniCAD.exe"; Description: "{cm:LaunchProgram,OmniCAD}"; Flags: nowait postinstall skipifsilent

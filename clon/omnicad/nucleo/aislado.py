@@ -187,9 +187,9 @@ def _desfase_de_cuerpo(forma, distancia, redondeada, salida):
     return solidos_modificar._desfase_aparte(forma, distancia, redondeada, salida)
 
 
-def _vaciado_de_cuerpo(forma, indices, ti, te, redondeada, salida):
+def _vaciado_de_cuerpo(forma, indices, ti, te, redondeada, salida, liviano=False, viva=False, nuevo=False):
     from . import solidos_modificar
-    return solidos_modificar._vaciado_aparte(forma, indices, ti, te, redondeada, salida)
+    return solidos_modificar._vaciado_aparte(forma, indices, ti, te, redondeada, salida, liviano, viva, nuevo)
 
 
 _TAREAS = {"autointersecciones": _autointersecciones, "proyeccion_exacta": _proyeccion_exacta,
@@ -215,7 +215,7 @@ def _documento(receta, cache=None):
     if actual != receta:     # REF-3: el padre completó referencias viejas de algunos pasos: acá las mismas, sin recalcular
         distintos = [op for op, d in zip(documento_vivo.operaciones, receta.get("operaciones") or (), strict=False)
                      if op.a_dict() != d]
-        documento_vivo.completar_referencias(len(documento_vivo.operaciones), *distintos)
+        documento_vivo.completar_referencias(len(documento_vivo.operaciones), *distintos, del_padre=True)
         actual = documento_vivo.a_dict()
     if actual != receta:
         if dict(actual, contador=receta.get("contador")) == receta:

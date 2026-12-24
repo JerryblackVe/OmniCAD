@@ -41,7 +41,7 @@ def test_b2020_la_tarjeta_de_texto_deja_el_dibujo_a_la_vista(angosta, fraccion, 
     tarjeta = _abrir_texto(angosta, lz)
     pieza, paleta = rep._rect_en_area(angosta, lz), angosta.modo_boceto.paleta
     en_el_medio = QRectF(tarjeta.geometry())
-    en_el_medio.moveLeft(paleta.x() - tarjeta.width() - 8)
+    en_el_medio.moveLeft(angosta.area.visor.width() - paleta.ANCHO - 36 - tarjeta.width())    # al lado de la paleta abierta
     assert _tapado(en_el_medio, pieza) > 0.5                  # el caso de la auditoría: ahí tapaba casi todo
     assert _tapado(QRectF(tarjeta.geometry()), pieza) <= tope
 

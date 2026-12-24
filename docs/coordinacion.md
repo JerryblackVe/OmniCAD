@@ -350,12 +350,14 @@ de OpenCode; las demás la enlazan.
   | Tarea | Modelo | Esfuerzo |
   |---|---|---|
   | Mecánica, formato fijo, mucho volumen, leer/buscar | Haiku 5.5 (o OpenCode con GLM) | sin esfuerzo |
-  | Arreglo chico, UI, validaciones, tests, docs | Sonnet 5.5 | bajo o medio |
-  | Feature normal, refactor, revisar un diff | Sonnet 5.5 | medio |
-  | Solver, geometría OCC, núcleo y velocidad (`CLAUDE.md` › Protocolo de ahorro, punto 3); auditoría a fondo | Sonnet 5.5 | alto |
+  | Arreglo chico, UI, validaciones, tests, docs | Sonnet 5.6 | bajo o medio |
+  | Feature normal, refactor, revisar un diff | Sonnet 5.6 | medio |
+  | Solver, geometría OCC, núcleo y velocidad (`CLAUDE.md` › Protocolo de ahorro, punto 3) | Sonnet 5.6 | alto |
+  | Planificar, auditar y coordinar una sección | Sonnet 5.6 | alto |
+  | Lo más sensible: chat maestro (aprueba lo que entra a `main`), seguridad, arquitectura, o lo que Sonnet alto no resolvió | Opus 5.6 | alto |
   | Solo si Gerardo lo pide por nombre | Fable 5.2 | — |
 
-- **Fable no se usa salvo que Gerardo lo pida por nombre (2026-11-01): consume mucho.** El tope es Sonnet alto: nunca Opus (Gerardo, 2026-12-07).
+- **Fable no se usa salvo que Gerardo lo pida por nombre (2026-11-01): consume mucho.** Entre Sonnet y Opus decide el trabajo (`CLAUDE.md` › Protocolo de ahorro, punto 3).
 - **La calidad del código manda**: si la tarea toca solver, geometría, núcleo o es delicada, no se baja el
   esfuerzo para ahorrar. Se ahorra en lo mecánico, no en lo que decide si el código anda.
 - No se cambia el modelo en medio de un ítem salvo que se quede corto. Entre ítems sí: al vaciar la sesión, el

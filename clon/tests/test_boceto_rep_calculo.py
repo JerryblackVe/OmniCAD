@@ -9,16 +9,17 @@ from unittest.mock import patch
 
 import numpy as np
 import pytest
+import test_b1530_spline_larga_rapida as cadena
 import test_boceto_rep_pantalla as rep
 
 from omnicad import api, nativo
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import perfiles
 from omnicad.restricciones import Boceto, auto_restringir, boceto3d, objetos, resolver, solver
-from omnicad.restricciones.boceto_geometria import dominio, evaluar_primitiva, mas_cercano
+from omnicad.restricciones.boceto_geometria import dominio, evaluar_primitiva, mas_cercano, puntos_primitiva
 from omnicad.restricciones.solver import grados_de_libertad, restricciones_redundantes
 from omnicad.restricciones.boceto import ErrorBoceto, Linea, Texto, intersecciones
-from omnicad.restricciones.boceto_crear import agregar_rectangulo_3p
+from omnicad.restricciones.boceto_crear import agregar_poligono, agregar_rectangulo_3p, agregar_rectangulo_centro
 from omnicad.timeline.documento import Documento
 from omnicad.timeline.operaciones import OpBoceto
 from omnicad.timeline.parametros import ErrorExpresion, Parametro
@@ -700,12 +701,6 @@ def _ranura(caso, construccion=False):
     b = Boceto()
     ids = b.agregar_ranura("arco_centro" if caso == "grande" else caso, _RANURAS[caso], 20, construccion=construccion)
     return b, ids
-
-
-def _resolver_cotas(b):
-    r = resolver(b, {k: float(c.expresion) for k, c in b.cotas.items()})
-    assert r.ok, r.mensaje
-    return r
 
 
 def _recorrido(b, ids):
@@ -1930,6 +1925,7 @@ def _corte_en_rect(forma, grados, acotado, operacion, esquinas, **opciones):
     if acotado == "antes":              # al cortar, pasan a medirse desde el vértice virtual
         for i, medida in ((0, "40"), (1, "20")):
             b.agregar_cota("distancia", [ls[i]], medida)
+    corte, cotas = None, []
     for e in esquinas:
         antes = set(b.cotas)
         corte = getattr(b, operacion)(ls[e], ls[(e + 1) % 4], 3, **opciones)
@@ -2222,3 +2218,784 @@ def test_b2120_con_el_boceto_abierto_un_parametro_que_no_entra_no_mueve_nada(ven
     ventana._parametros_aplicados()
     assert lz.resultado.mensaje == solver.NO_ENTRA
     assert _dibujo(lz.b) == {p: pytest.approx(q, abs=1e-9) for p, q in antes.items()}
+
+
+# ------------------------------------------------------------ B-2121: la cota entre dos lados opuestos deja quieto uno
+def _entre_lados(b, l1, l2, delta):
+    """Agrega la cota entre las dos líneas, la cambia en `delta` y resuelve: (puntos de antes, resultado)."""
+    cota = b.agregar_cota("distancia", [l1, l2], repr(b.medir_cota("distancia", [l1, l2])))
+    antes = {p: b.coords(p) for p in b.puntos}
+    valores = {i: b.medir(c) for i, c in b.cotas.items()}
+    valores[cota] += delta
+    return antes, resolver(b, valores)
+
+
+@pytest.mark.parametrize("delta", [10, -10])
+@pytest.mark.parametrize("par", [(1, 3), (3, 1), (0, 2), (2, 0)])
+@pytest.mark.parametrize("corte", [None] + [(o, e) for o in ("chaflan", "empalme") for e in range(4)])
+@pytest.mark.parametrize("forma,grados", [("comun", 0), ("tres", 0), ("tres", 30)])
+def test_b2121_entre_lados_opuestos_queda_quieto_el_mas_viejo(forma, grados, corte, par, delta):
+    b, ls, _, _ = _corte_en_rect(forma, grados, "", corte[0] if corte else "chaflan", (corte[1],) if corte else ())
+    t = math.radians(grados)
+    ancho = par[0] % 2                     # 1: entre el derecho y el izquierdo (queda el izquierdo); 0: entre abajo y arriba
+    n = (math.cos(t), math.sin(t)) if ancho else (-math.sin(t), math.cos(t))
+    medida = 40 if ancho else 20
+    antes, r = _entre_lados(b, ls[par[0]], ls[par[1]], delta)
+    assert r.ok, r.mensaje
+    lejos = {p: (x - 3) * n[0] + (y - 7) * n[1] > medida / 2 for p, (x, y) in antes.items()}   # la mitad de arriba o derecha
+
+    def va(lado):       # ¿se movió entero ese lado (con sus cortes) y el otro quedó quieto?
+        paso = delta if lado else -delta
+        return all(math.dist(b.coords(p), (x + (lejos[p] == lado) * paso * n[0], y + (lejos[p] == lado) * paso * n[1])) < 1e-6
+                   for p, (x, y) in antes.items())
+
+    assert va(True) or va(False), {p: (b.coords(p), q) for p, q in antes.items()}
+    if corte is None:
+        assert va(True)     # el primer punto dibujado (abajo a la izquierda) no se mueve
+
+
+def test_b2121_dos_paralelas_sueltas_queda_la_mas_vieja():
+    b = Boceto()
+    l1, l2 = (b.agregar_linea(b.agregar_punto(0, y), b.agregar_punto(30, y)) for y in (0, 10))
+    for linea in (l1, l2):
+        b.agregar_restriccion("horizontal", [linea])
+    antes, r = _entre_lados(b, l2, l1, 5)
+    assert r.ok
+    assert [b.coords(p) for p in b.curvas[l1].puntos()] == [antes[p] for p in b.curvas[l1].puntos()]
+    assert [b.coords(p)[1] for p in b.curvas[l2].puntos()] == [pytest.approx(15, abs=1e-6)] * 2
+
+
+@pytest.mark.parametrize("figura", ["inscrito", "circunscrito", "ranura", "centro"])
+def test_b2121_lo_que_va_alrededor_de_un_centro_crece_parejo(figura):
+    b = Boceto()
+    if figura == "ranura":
+        b.agregar_ranura("centro", [(0, 0), (30, 0)], 10)
+    elif figura == "centro":
+        agregar_rectangulo_centro(b, (10, 10), (30, 20))
+    else:
+        agregar_poligono(b, (7, 3), 20, 6, 0, circunscrito=figura == "circunscrito")
+    ls = [k for k, c in b.curvas.items() if isinstance(c, Linea) and not c.construccion]
+    otra = ls[{"ranura": 1, "centro": 2}.get(figura, 3)]
+    medio = lambda: np.mean([b.coords(p) for k in (ls[0], otra) for p in b.curvas[k].puntos()], axis=0)   # noqa: E731
+    centro = medio()
+    antes, r = _entre_lados(b, ls[0], otra, 4)
+    assert r.ok, r.mensaje
+    assert medio() == pytest.approx(centro, abs=1e-2)
+
+
+def test_b2121_en_la_ventana_escribir_la_medida_corre_un_solo_lado(ventana):
+    def preparar(b):
+        ls = b.agregar_rectangulo((0, 0), (40, 20))
+        b.agregar_cota("distancia", [ls[1], ls[3]], "40")
+
+    lz = rep._boceto(ventana, "seleccionar", preparar)
+    antes = {p: lz.b.coords(p) for p in lz.b.puntos}
+    rep.base._editar(lz, min(lz.b.cotas), "55")
+    despues = {p: lz.b.coords(p) for p in lz.b.puntos}
+    assert despues == {p: pytest.approx((x + 15 * (x > 20), y), abs=1e-6) for p, (x, y) in antes.items()}
+    assert ventana.modo_boceto.terminar()
+
+
+def test_b2121_por_la_api_queda_el_lado_izquierdo():
+    s = api.Sesion()
+    assert api.llamar(s, "create_sketch", {"name": "S", "plane": "XY"})["ok"]
+    op = lambda: next(o for o in s.doc.operaciones if o.nombre == "S")     # noqa: E731
+    boceto = lambda: s.doc.estado_final.bocetos[op().id].boceto           # noqa: E731
+    assert api.llamar(s, "draw_rectangle", {"sketch": "S", "x1": 5, "y1": 5, "x2": 45, "y2": 25})["ok"]
+    ls = sorted(k for k, c in boceto().curvas.items() if c.tipo == "linea")
+    assert api.llamar(s, "add_dimension", {"sketch": "S", "type": "distance", "entities": [ls[1], ls[3]], "value": 40})["ok"]
+    for valor in (55, 30):
+        assert api.llamar(s, "edit_dimension", {"sketch": "S", "dimension": min(boceto().cotas), "value": valor})["ok"]
+        assert sorted({round(boceto().coords(p)[0], 6) for p in boceto().puntos}) == [5, 5 + valor]
+
+
+@pytest.mark.parametrize("esquina", range(4))
+@pytest.mark.parametrize("operacion", ["empalme", "chaflan"])
+def test_b2121_el_rectangulo_de_centro_con_corte_corre_los_dos_lados(operacion, esquina):
+    b = Boceto()
+    ls = agregar_rectangulo_centro(b, (10, 10), (30, 20))
+    getattr(b, operacion)(ls[esquina], ls[(esquina + 1) % 4], 3)
+    for par in ((1, 3), (0, 2)):
+        antes, r = _entre_lados(b, ls[par[0]], ls[par[1]], 4)
+        assert r.ok, r.mensaje
+        assert all(math.dist(b.coords(p), antes[p]) > 1 for k in par for p in b.curvas[ls[k]].puntos())   # 4 mm entre los dos
+
+
+# ------------------------------------------------------------ B-2047: espejada y copia girada con manijas, curvas iguales
+def _muestras(b, cid, n=40):
+    p = b.primitivas(cid)[0]
+    t0, t1, _ = dominio(p)
+    return [evaluar_primitiva(p, t0 + (t1 - t0) * i / n)[0] for i in range(n + 1)]
+
+
+def _separacion(a, b):
+    """La mayor distancia entre dos muestreos de curvas, en el sentido que mejor las empareja."""
+    return min(max(map(math.dist, a, otra)) for otra in (b, b[::-1]))
+
+
+def _reflejada(b, eje, puntos):
+    (ax, ay), (bx, by) = (b.coords(p) for p in (b.curvas[eje].p1, b.curvas[eje].p2))
+    dx, dy = bx - ax, by - ay
+
+    def f(q):
+        t = ((q[0] - ax) * dx + (q[1] - ay) * dy) / (dx * dx + dy * dy)
+        return 2 * (ax + t * dx) - q[0], 2 * (ay + t * dy) - q[1]
+    return [f(q) for q in puntos]
+
+
+def _espejada_inclinada(manija_antes=True):
+    """(boceto, spline, su espejada, eje): eje a unos 14°, manija en el 2.º punto."""
+    b = Boceto()
+    s = b.agregar_spline([(10, 10), (20, 28), (34, 16), (50, 30)])
+    eje = b.agregar_linea((-10, -5), (60, 12))
+    if manija_antes:
+        b.activar_manija(s, b.curvas[s].pts[1], angulo=40, largo=9)
+    b.simetria([s], eje)
+    o = next(k for k, c in b.curvas.items() if c.tipo == "spline" and k != s)
+    if not manija_antes:
+        b.activar_manija(s, b.curvas[s].pts[1], angulo=40, largo=9)
+    assert resolver(b).ok
+    return b, s, o, eje
+
+
+@pytest.mark.parametrize("manija_antes", [True, False])
+def test_b2047_la_espejada_es_la_misma_curva(manija_antes):
+    b, s, o, eje = _espejada_inclinada(manija_antes)
+    assert _separacion(_reflejada(b, eje, _muestras(b, s)), _muestras(b, o)) < 1e-6
+    p = b.puntos[b.curvas[eje].p2]
+    p.x, p.y = 40.0, 45.0                                                  # girar el eje
+    assert resolver(b, arrastrado=b.curvas[eje].p2).ok
+    assert _separacion(_reflejada(b, eje, _muestras(b, s)), _muestras(b, o)) < 1e-6
+    otro = Boceto.desde_dict(b.a_dict())                                   # guardar y abrir
+    assert otro.curvas[o].caja_de == b.curvas[s].pts and _muestras(otro, o) == _muestras(b, o)
+
+
+def test_b2047_la_manija_puesta_en_la_espejada_no_deforma_ninguna():
+    b = Boceto()
+    s = b.agregar_spline([(10, 10), (20, 28), (34, 16), (50, 30)])
+    eje = b.agregar_linea((-10, -5), (60, 12))
+    b.simetria([s], eje)
+    o = next(k for k, c in b.curvas.items() if c.tipo == "spline" and k != s)
+    b.curvas[o].caja_de = []                                               # como la trae un archivo viejo
+    antes = _muestras(b, s), _muestras(b, o)
+    b.activar_manija(o, b.curvas[o].pts[1])
+    assert resolver(b).ok
+    assert max(map(math.dist, antes[0], _muestras(b, s))) < 1e-6 and max(map(math.dist, antes[1], _muestras(b, o))) < 1e-6
+
+
+def test_b2047_patron_circular_y_borrar_la_original():
+    b = Boceto()
+    s = b.agregar_spline([(10, 10), (20, 28), (34, 16), (50, 30)])
+    b.activar_manija(s, b.curvas[s].pts[1], angulo=40, largo=9)
+    b.patron_circular([s], (70, -10), 6)
+    assert resolver(b).ok
+    copias = [k for k, c in b.curvas.items() if c.tipo == "spline" and k != s]
+    antes = [_muestras(b, k) for k in copias]
+    for k, curva in zip(copias, antes, strict=True):       # cada una, la original girada: mismas distancias entre muestras
+        assert [math.dist(curva[0], q) for q in curva] == pytest.approx(
+            [math.dist(_muestras(b, s)[0], q) for q in _muestras(b, s)], abs=1e-6), k
+    b.eliminar(s)
+    assert resolver(b).ok
+    for k, curva in zip(copias, antes, strict=True):
+        assert max(map(math.dist, curva, _muestras(b, k))) < 1e-6, k
+
+
+@pytest.mark.parametrize("que", ["recortar", "borrar", "copia suelta", "pegar"])
+def test_b2047_la_espejada_no_cambia_de_forma(que):
+    b, s, o, _eje = _espejada_inclinada()
+    antes = _muestras(b, o)
+    if que == "recortar":
+        b.agregar_linea((14, 0), (14, 40))
+        b.recortar(s, _muestras(b, s)[1])
+        ahora = _muestras(b, o)
+    elif que == "borrar":
+        b.eliminar(s)
+        ahora = _muestras(b, o)
+    else:
+        if que == "copia suelta":
+            destino, ids = b, b.transformar([o], 40, 5, copiar=True)
+        else:
+            destino = Boceto()
+            ids = destino.pegar_de(b, [o], 40, 5)
+        k = next(k for k in ids if k in destino.curvas and destino.curvas[k].tipo == "spline")
+        ahora = [(x - 40, y - 5) for x, y in _muestras(destino, k)]
+    assert max(map(math.dist, antes, ahora)) < 1e-6
+
+
+@pytest.mark.parametrize("que", ["insertar un punto en la copia", "renombrar un punto", "borrar una vecina"])
+def test_b2047_cambiar_la_original_no_deforma_la_copia(que):
+    b = Boceto()
+    s = b.agregar_spline([(10, 10), (20, 28), (34, 16), (50, 30)])
+    b.activar_manija(s, b.curvas[s].pts[1], angulo=40, largo=9)
+    otra = b.agregar_spline([(50, 30), (70, 50), (90, 40)])
+    b._fusionar_punto(b.curvas[s].pts[-1], b.curvas[otra].pts[0])         # comparten la punta
+    b.patron_circular([s], (70, -10), 2, angulo_total=60.0)
+    o = max(k for k, c in b.curvas.items() if c.tipo == "spline")
+    antes, ligada = _muestras(b, o), list(b.curvas[o].caja_de)
+    assert ligada
+    if que == "insertar un punto en la copia":                             # queda como una copia suelta igual a ella
+        suelta = next(k for k in b.transformar([o], 0, 0, copiar=True) if k in b.curvas and b.curvas[k].tipo == "spline")
+        q = _muestras(b, o)[10]
+        for k in (suelta, o):
+            b.insertar_punto_spline(k, q)
+        antes = _muestras(b, suelta)
+    elif que == "renombrar un punto":                                      # lo que hace Limpiar geometría
+        viejo = b.curvas[s].pts[0]
+        b._fusionar_punto(b.agregar_punto(*b.coords(viejo)), viejo)
+        assert b.curvas[o].caja_de == b.curvas[s].pts
+    else:
+        b.eliminar(otra)
+        assert b.curvas[o].caja_de == ligada                               # la original sigue: el enlace queda
+    assert max(map(math.dist, antes, _muestras(b, o))) < 1e-6
+
+
+def test_b2047_simetria_entre_dos_splines_que_ya_tenian_manija():
+    b = Boceto()
+    pts = [(10, 10), (20, 28), (34, 16), (50, 30)]
+    s = b.agregar_spline(pts)
+    eje = b.agregar_linea((-10, -5), (60, 12))
+    o = b.agregar_spline(_reflejada(b, eje, pts))
+    for k in (s, o):
+        b.activar_manija(k, b.curvas[k].pts[1])
+    b.editar_manija(s, b.curvas[s].pts[1], angulo=40, largo=9)
+    b.agregar_restriccion("simetrica", [s, o, eje])
+    assert resolver(b).ok
+    assert _separacion(_reflejada(b, eje, _muestras(b, s)), _muestras(b, o)) < 1e-6
+
+
+@pytest.mark.parametrize("angulo", [179.999, 0.001, 0.0])
+def test_b1919_una_paralela_sobre_un_angulo_casi_plano_no_quita_otro_grado(angulo):
+    b = Boceto()
+    l1, l2 = b.agregar_linea((0, 0), (30, 7)), b.agregar_linea((5, 20), (-12, 31))
+    cota = b.agregar_cota("angulo", [l1, l2], "90")
+    antes = resolver(b, {cota: angulo})
+    b.agregar_restriccion("paralela", [l1, l2])
+    r = resolver(b, {cota: angulo})
+    assert antes.ok and r.ok and (antes.gdl, r.gdl) == (7, 7)
+
+
+def test_b2149_soltar_un_desfase_de_un_desfase_no_revienta_con_la_matriz_mal_condicionada(monkeypatch):
+    """En una cúspide de la copia Dq se dispara y H dejaba de ser definida positiva por redondeo (LinAlgError)."""
+    monkeypatch.setattr(solver, "_copias_sueltas", lambda *a: [])     # como una copia sujeta: la que tira de su madre
+    b, madre, _copias, valores = cadena._cadena()     # la madre ya modificada por un paso anterior
+    r = resolver(b, valores)
+    referencia, pid = solver.foto(b), b.curvas[madre].pts[8]
+    x, y = b.coords(pid)
+    for i in (1, 2):
+        b.puntos[pid].x, b.puntos[pid].y = x + 3.6 * i, y + 4.8 * i
+        r = resolver(b, valores, arrastrado=pid, previo=r, referencia=referencia)
+    while not r.hess_desfase["sigue"](math.inf):
+        pass
+    assert all(math.isfinite(v) for p in b.puntos for v in b.coords(p))
+
+
+@pytest.mark.parametrize("tipo, direccion", [("horizontal", (0, 20)), ("horizontal", (0, -20)),
+                                             ("vertical", (20, 0)), ("vertical", (-20, 0))])
+def test_b1918_horizontal_o_vertical_con_cota_de_angulo_gira_la_linea_en_vez_de_colapsarla(tipo, direccion):
+    for semilla, angulo in [(s, a) for s in range(20) for a in (0.0, 180.0)]:
+        azar = random.Random(semilla)
+        b = Boceto()
+        v = b.agregar_linea((3, 7), (3 + direccion[0], 7 + direccion[1]))
+        o = b.agregar_linea(*[(azar.uniform(-50, 50), azar.uniform(-50, 50)) for _ in range(2)])
+        cota = b.agregar_cota("angulo", [v, o], "90")
+        assert resolver(b, {cota: angulo}).ok
+        b.agregar_restriccion(tipo, [v])
+        r = resolver(b, {cota: angulo})
+        assert r.ok, (semilla, angulo, r.mensaje)
+        assert math.dist(*b._extremos_linea(v)) == pytest.approx(20, abs=1), (semilla, angulo)
+
+
+@pytest.mark.parametrize("fija", [(30, 7), (-30, 7), (30, -7)])
+def test_b1671_contra_una_fija_la_horizontal_se_recorre_al_reves_si_el_angulo_lo_pide(fija):
+    b = Boceto()
+    f, h = b.agregar_linea((0, 0), fija), b.agregar_linea((5, 20), (25, 20))
+    b.agregar_restriccion("fijo", [f])
+    b.agregar_restriccion("horizontal", [h])
+    cota = b.agregar_cota("angulo", [f, h], "90")
+    angulo = math.degrees(math.atan2(abs(fija[1]), fija[0]))
+    valores = {cota: 180 - angulo}      # el suplemento del que se ve con la línea dibujada hacia +x
+    r = resolver(b, valores)
+    (p, q) = b._extremos_linea(h)
+    assert r.ok, r.mensaje
+    assert q[0] - p[0] == pytest.approx(-20, abs=1e-4) and q[1] == pytest.approx(p[1], abs=1e-6)
+
+
+@pytest.mark.parametrize("orden", [("concentrica", "tangente"), ("tangente", "concentrica")])
+def test_b1670_concentrica_y_tangente_con_radios_distintos_avisa_sin_cambiar_los_radios(orden):
+    b = Boceto()
+    a, c = b.agregar_circulo((0, 0), 12), b.agregar_circulo((30, 0), 5)
+    for tipo in orden:
+        b.agregar_restriccion(tipo, [a, c])
+        r = resolver(b)
+    assert not r.ok and r.mensaje == "Concéntricas y tangentes: radios distintos."
+    assert (b.radio(a), b.radio(c)) == (pytest.approx(12, abs=1e-4), pytest.approx(5, abs=1e-4))
+    assert math.dist(b.coords(b.curvas[a].centro), b.coords(b.curvas[c].centro)) < 1e-4      # lo demás sí se cumple
+
+
+@pytest.mark.parametrize("centro", [(30, 0), (3, 1)])
+@pytest.mark.parametrize("primera, segunda", [("tangente", "concentrica"), ("concentrica", "tangente")])
+def test_b1670_tampoco_por_el_paso_previo_de_la_ventana(primera, segunda, centro):
+    b = Boceto()
+    a, c = b.agregar_circulo((0, 0), 12), b.agregar_circulo(centro, 5)
+    b.agregar_restriccion(primera, [a, c])
+    resolver(b)
+    b.agregar_restriccion(segunda, [a, c])
+    r = resolver(b, quieta=a)        # como al agregarla desde la ventana (B-657)
+    assert not r.ok
+    assert [b.radio(a), b.radio(c)] == pytest.approx([12, 5], abs=1e-4)
+
+
+def test_b1670_con_radios_iguales_no_se_saca_la_tangencia():
+    b = Boceto()
+    a, c = b.agregar_circulo((0, 0), 12), b.agregar_circulo((30, 0), 5)
+    tangente = b.agregar_restriccion("tangente", [a, c])
+    b.agregar_restriccion("concentrica", [a, c])
+    cotas = [b.agregar_cota("radio", [i], "8") for i in (a, c)]
+    parte = {"restricciones": list(b.restricciones.values()), "cotas": list(b.cotas.values())}
+    assert solver._tangencias_imposibles(b, {}, parte) == {tangente}
+    assert solver._tangencias_imposibles(b, dict.fromkeys(cotas, 8.0), parte) == set()
+
+
+@pytest.mark.parametrize("tipo, angulo, bien", [("paralela", 0.1, False), ("paralela", 179.9, False),
+                                                ("perpendicular", 89.0, False), ("colineal", 30.0, False),
+                                                ("paralela", 0.001, True), ("paralela", 179.999, True),
+                                                ("perpendicular", 89.999, True)])
+def test_un_angulo_y_una_restriccion_sobre_el_mismo_par_no_encogen_las_lineas(tipo, angulo, bien):
+    b = Boceto()
+    l1, l2 = b.agregar_linea((0, 0), (60, 20)), b.agregar_linea((5, 30), (-20, 45))
+    cota = b.agregar_cota("angulo", [l1, l2], "90")
+    valores = {cota: angulo}
+    assert resolver(b, valores).ok
+    largos = [math.dist(*b._extremos_linea(i)) for i in (l1, l2)]
+    b.agregar_restriccion(tipo, [l1, l2])
+    r = resolver(b, valores)
+    assert r.ok is bien, r.mensaje
+    assert bien or r.mensaje == "El ángulo contradice a la restricción."
+    assert [math.dist(*b._extremos_linea(i)) for i in (l1, l2)] == pytest.approx(largos, rel=0.05)
+
+
+def test_b1920_con_un_conflicto_get_sketch_no_marca_las_entidades_como_libres():
+    s = api.Sesion()
+    api.llamar(s, "create_sketch", {"name": "S"})
+    b = Boceto()
+    linea = b.agregar_linea((1, 1), (11, 1))
+    b.agregar_restriccion("horizontal", [linea])
+    b.agregar_cota("distancia", [linea], "10")
+    b.agregar_cota("distancia", [linea], "20")
+    s.doc.agregar(OpBoceto(s.doc.nuevo_id(), "En conflicto", boceto=b))
+    info = api.llamar(s, "get_sketch", {"sketch": "En conflicto"})["result"]
+    assert info["status"] == "over_constrained"
+    assert {e["state"] for e in [*info["entities"], *info["points"]]} == {"conflict"}
+
+
+@pytest.mark.parametrize("vieja, nueva", [(((0, 0, 0), (10, 0, 0)), ((0, 5, 0), (10, 5, 0))),
+                                          (((0, 0, 0), (10, 0, 0)), ((10, 5, 0), (0, 5, 0))),
+                                          (((0, 0, 0), (0, 0, 10)), ((5, 0, 0), (5, 0, 8)))],
+                         ids=["paralelas", "antiparalelas", "paralelas al eje z"])
+def test_b2051_la_cota_de_angulo_3d_entre_paralelas_se_puede_cambiar(vieja, nueva):
+    for grados in (30, 90, 170):
+        b = Boceto()
+        a, n = boceto3d.agregar_linea(b, *vieja), boceto3d.agregar_linea(b, *nueva)
+        antes, largo = _puntos3d(b, a), _largo3d(b, n)
+        cota = boceto3d.agregar_cota(b, [a, n], "90", tipo="angulo")
+        assert boceto3d.resolver(b, {cota: grados}).ok
+        assert np.abs(_puntos3d(b, a) - antes).max() < 1e-6 and _largo3d(b, n) == pytest.approx(largo, abs=1e-6)
+        assert _angulo3d(b, a, n) == pytest.approx(grados, abs=1e-4)
+
+
+@pytest.mark.parametrize("cerrada, copias", [(False, 2), (True, 4)])
+def test_b1679_el_desfase_sigue_las_uniones_por_coincidente(cerrada, copias):
+    b = Boceto()
+    vertices = [(0, 0), (40, 0), (40, 30), (0, 30)]
+    lados = list(zip(vertices, vertices[1:] + vertices[:1], strict=True))[:4 if cerrada else 2]
+    ids = [b.agregar_linea(p, q) for p, q in lados]         # puntos separados, unidos solo por la restricción
+    for i, j in zip(ids, ids[1:] + (ids[:1] if cerrada else []), strict=False):
+        b.agregar_restriccion("coincidente", [b.curvas[i].p2, b.curvas[j].p1])
+    nuevas = b.desfase(ids[0], 3)
+    assert len(nuevas) == copias and resolver(b, {k: 3.0 for k in b.cotas}).ok
+    assert b._extremos_linea(nuevas[0])[1] == pytest.approx(b._extremos_linea(nuevas[1])[0])     # la esquina cierra
+
+
+@pytest.mark.parametrize("caso", ["radios", "angulo"])
+def test_b1670_con_el_boceto_ya_en_conflicto_arrastrar_tampoco_deforma(caso):
+    """Soltar dos veces con `previo` sigue avisando (la caché no guarda la parte sin las restricciones sacadas) y el
+    arrastre no lleva radios ni largos a cero para «cumplir»."""
+    b, valores = Boceto(), {}
+    if caso == "radios":
+        a, c = b.agregar_circulo((0, 0), 12), b.agregar_circulo((30, 0), 5)
+        for tipo in ("tangente", "concentrica"):
+            b.agregar_restriccion(tipo, [a, c])
+        arrastrado, medir = b.curvas[a].centro, lambda: [b.radio(a), b.radio(c)]
+        aviso = solver.RADIOS_DISTINTOS
+    else:
+        l1, l2 = b.agregar_linea((0, 0), (60, 20)), b.agregar_linea((5, 30), (-20, 45))
+        cota = b.agregar_cota("angulo", [l1, l2], "90")
+        valores = {cota: 30.0}
+        resolver(b, valores)
+        b.agregar_restriccion("paralela", [l1, l2])
+        arrastrado, medir = b.curvas[l1].p2, lambda: [math.dist(*b._extremos_linea(l2))]
+        aviso = solver.ANGULO_CONTRADICE
+    r = resolver(b, valores)
+    r = resolver(b, valores, previo=r)
+    assert (r.ok, r.mensaje) == (False, aviso)
+    antes = medir()
+    for _ in range(3):
+        b.puntos[arrastrado].x += 2
+        r = resolver(b, valores, arrastrado, r)
+        assert (r.ok, r.mensaje) == (False, aviso)
+        assert medir() == pytest.approx(antes, abs=0.01)
+
+
+def test_b2149_arrastrar_en_la_ventana_una_copia_que_suma_puntos_no_revienta():
+    """La ventana prueba el arrastre en una copia del boceto: ahí la copia del desfase se rehace con puntos que el boceto
+    todavía no tiene (KeyError). Y los que suma en el arrastre tampoco enganchan el cursor (H59)."""
+    from PySide6.QtCore import QPointF
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad.timeline.parametros import TablaParametros
+    from omnicad.ui.editor_boceto import Lienzo
+
+    QApplication.instance() or QApplication([])
+    b, madre, _copias, _valores = cadena._cadena()
+    lz = Lienzo(b, TablaParametros().evaluar, plano=geo.Plano("XY"))
+    assert lz.resolver().ok
+    pid = b.curvas[madre].pts[8]
+    x, y = b.coords(pid)
+    inicio = set(b.puntos)
+    lz._empezar_arrastre(pid, QPointF(0, 0))
+    for i in range(1, 9):
+        lz._acompanan_a(pid)
+        lz._mover_punto(pid, (x + 0.9 * i, y + 1.2 * i))
+        lz._movio = True
+    nuevos = set(b.puntos) - inicio
+    assert nuevos and nuevos <= set(lz._acompanan_a(pid))
+    lz._terminar_arrastre()
+    assert lz.resultado.ok
+
+
+@pytest.mark.parametrize("centro", [(30, 0), (0, 0), (3, 1)])
+@pytest.mark.parametrize("primera, segunda", [("tangente", "concentrica"), ("concentrica", "tangente")])
+def test_concentrica_y_tangente_con_radios_iguales_no_los_lleva_a_cero(primera, segunda, centro):
+    b = Boceto()
+    a, c = b.agregar_circulo((0, 0), 8), b.agregar_circulo(centro, 8)
+    for tipo in (primera, segunda):
+        b.agregar_restriccion(tipo, [a, c])
+        r = resolver(b)
+    assert r.ok, r.mensaje
+    assert [b.radio(a), b.radio(c)] == pytest.approx([8, 8], abs=1e-4)
+    b.curvas[a].radio = 11                                   # arrastrar el radio: el otro lo sigue
+    r = resolver(b, {}, a, r)
+    assert r.ok and b.radio(c) == pytest.approx(b.radio(a), abs=0.01) and b.radio(a) > 8
+    o = b.curvas[a].centro
+    b.puntos[o].x += 5
+    assert resolver(b, {}, o, r).ok
+    assert math.dist(b.coords(o), b.coords(b.curvas[c].centro)) < 1e-3 and b.radio(a) == pytest.approx(b.radio(c), abs=0.01)
+
+
+@pytest.mark.parametrize("punto", [(-20, -10), (55, -6)])
+def test_una_cota_de_punto_a_spline_pasada_la_punta_mide_hasta_la_punta(punto):
+    """La cota se cumplía contra la prolongación de la curva: decía «ok» y medía hasta 1,5 mm distinto."""
+    b = Boceto()
+    s = b.agregar_spline([(0, 0), (10, 8), (20, 4), (30, 9), (40, 0)])
+    p = b.agregar_punto(*punto)
+    d = b.medir_cota("distancia", [p, s])
+    cota = b.agregar_cota("distancia", [p, s], str(d))
+    assert resolver(b, {cota: d + 3}).ok
+    assert b.medir(b.cotas[cota]) == pytest.approx(d + 3, abs=1e-4)
+
+
+def test_b2149_un_ctrl_z_deshace_el_arrastre_entero_y_rehacer_lo_devuelve(ventana):
+    """La copia suma puntos en pleno arrastre: un solo Ctrl+Z devuelve el dibujo exacto de antes y Ctrl+Y el de después."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    lz = rep._boceto(ventana, preparar=lambda b: b.__dict__.update(cadena._cadena()[0].copia().__dict__))
+    lz.resolver()
+    madre = min(lz.b.curvas)
+    pid = lz.b.curvas[madre].pts[8]
+    x, y = lz.b.coords(pid)
+    antes, puntos = lz.b.a_dict(), len(lz.b.puntos)
+    QTest.mousePress(lz, Qt.LeftButton, Qt.NoModifier, rep._px(lz, x, y))
+    for i in range(1, 9):
+        rep._mover(lz, (x + 0.9 * i, y + 1.2 * i))
+    rep._soltar(lz, (x + 7.2, y + 9.6))
+    while lz._soltando is not None:
+        QApplication.processEvents()
+    despues = lz.b.a_dict()
+    assert math.dist(lz.b.coords(pid), (x, y)) > 5 and len(lz.b.puntos) > puntos
+    rep._tecla(lz, Qt.Key_Z, Qt.ControlModifier)
+    assert lz.b.a_dict() == antes
+    rep._tecla(lz, Qt.Key_Y, Qt.ControlModifier)
+    assert lz.b.a_dict() == despues
+
+
+@pytest.mark.parametrize("orden", [1, -1])
+def test_b1530_volver_a_resolver_una_tangente_a_mitad_de_la_linea_no_mueve_nada(orden):
+    """El contacto se buscaba desde las puntas de la línea: sobre un dibujo ya tangente la curva se deformaba 0,06 mm
+    (y soltar el arrastre tardaba 12 s con su desfase)."""
+    b = Boceto()
+    m = b.agregar_spline([(i * 2.0, 10 * math.sin(i * 0.15)) for i in range(100)])
+    cima = max(b.coords(p)[1] for p in b.curvas[m].pts[:20])
+    linea = b.agregar_linea((12.0, cima + 0.3), (30.0, cima + 0.2))
+    b.agregar_restriccion("tangente", [linea, m][::orden])
+    assert resolver(b, {}).ok
+    antes = np.array([b.coords(p) for p in sorted(b.puntos)])
+    assert resolver(b, {}).ok
+    assert np.abs(np.array([b.coords(p) for p in sorted(b.puntos)]) - antes).max() < 1e-6
+
+
+def test_b1530_soltar_con_la_tangente_en_la_copia_no_resuelve_el_sistema_entero(monkeypatch):
+    """La línea tangente a la copia del desfase mandaba a `solver_desfase` al sistema entero: 7 a 40 s con 100 puntos."""
+    b = Boceto()
+    m = b.agregar_spline([(i * 2.0, 10 * math.sin(i * 0.15)) for i in range(20)])
+    b.desfase(m, 3)
+    copia = next(i for i in b.curvas if i != m)
+    valores = {max(b.cotas): 3.0}
+    cima = max(b.coords(p)[1] for p in b.curvas[copia].pts)
+    linea = b.agregar_linea((12.0, cima + 0.3), (30.0, cima + 0.2))
+    b.agregar_restriccion("tangente", [linea, copia])
+    r, ref = resolver(b, valores), solver.foto(b)
+    pid = b.curvas[m].pts[10]
+    x, y = b.coords(pid)
+    for i in range(1, 4):
+        b.puntos[pid].x, b.puntos[pid].y = x, y + i * 0.5
+        r = resolver(b, valores, arrastrado=pid, previo=r, referencia=ref)
+    antes = np.array([b.coords(p) for p in b.curvas[m].pts])
+    monkeypatch.setattr(solver, "_afinar_parte", lambda *a, **k: pytest.fail("resolvió el sistema entero"))
+    assert r.ok and resolver(b, valores).ok
+    assert np.abs(np.array([b.coords(p) for p in b.curvas[m].pts]) - antes).max() < 1e-3
+
+
+@pytest.mark.parametrize("otra, cerrada, orden", [("linea", False, 1), ("linea", False, -1), ("circulo", False, 1),
+                                                  ("linea", True, 1)])
+def test_b1530_la_derivada_de_la_tangencia_a_una_spline_va_por_los_polos(monkeypatch, otra, cerrada, orden):
+    """Por diferencias finitas cada jacobiano reevaluaba la spline una vez por coordenada (0,6 s por evento de arrastre)."""
+    b = Boceto()
+    puntos = ([(30 * math.cos(i / 40 * math.tau), 20 * math.sin(i / 40 * math.tau)) for i in range(40)] if cerrada
+              else [(i * 2.0, 10 * math.sin(i * 0.15)) for i in range(40)])
+    m = b.agregar_spline(puntos, cerrada=cerrada)
+    cima = max(b.coords(p)[1] for p in b.curvas[m].pts[:20])
+    x = 0.0 if cerrada else 21.0
+    e = (b.agregar_linea((x - 9, cima + 0.3), (x + 9, cima + 0.2)) if otra == "linea"
+         else b.agregar_circulo((x, cima + 5.3), 5))
+    b.agregar_restriccion("tangente", [e, m][::orden])
+    sis = solver._Sistema(b, {}, solver._grupos(b)[0])
+    llamadas, movida = [], solver._Sistema._spline_movida
+    monkeypatch.setattr(solver._Sistema, "_spline_movida", lambda *a: llamadas.append(1) or movida(*a))
+    exacta = solver._jacobiano(sis, sis.x0)
+    assert len(llamadas) < 8
+    monkeypatch.setattr(solver._Sistema, "_exacta_contacto", lambda *a: 1 / 0)     # si falla, cae a diferencias
+    assert np.abs(exacta - solver._jacobiano(sis, sis.x0)).max() < 1e-3
+    monkeypatch.setattr(solver, "SENSIBILIDAD_SPLINES", False)
+    assert np.abs(exacta - solver._jacobiano(sis, sis.x0)).max() < 1e-3
+
+
+def test_b1530_en_conflicto_el_arrastre_no_prueba_dos_veces_cada_evento(monkeypatch):
+    b = Boceto()
+    m = b.agregar_spline([(i * 2.0, 10 * math.sin(i * 0.15)) for i in range(12)])
+    b.desfase(m, 3)
+    cima = max(b.coords(p)[1] for p in b.curvas[m].pts)
+    b.agregar_restriccion("tangente", [b.agregar_linea((12.0, cima + 0.3), (20.0, cima + 0.2)), m])
+    valores = {max(b.cotas): 3.0}
+    assert resolver(b, valores).ok
+    llamadas = []
+    monkeypatch.setattr(solver, "_resolver_grupo", lambda sis, *a, **k: llamadas.append(1) or (sis.x0, 1.0, None, None))
+    hess = {"no": True}
+    for _ in range(3):
+        assert solver._arrastrar_desfase(b, valores, solver._grupos(b)[0], b.curvas[m].pts[5], None, hess) is None
+    assert len(llamadas) == 1
+
+
+def _tangente_sobre_cresta(n):
+    """Spline en onda con una línea tangente a su primera cresta, ya resuelta."""
+    b = Boceto()
+    m = b.agregar_spline([(i * 2.0, 10 * math.sin(i * 0.15)) for i in range(n)])
+    cima = max(b.coords(p)[1] for p in b.curvas[m].pts[:20])
+    linea = b.agregar_linea((12.0, cima + 0.3), (30.0, cima + 0.2))
+    b.agregar_restriccion("tangente", [linea, m])
+    assert resolver(b, {}).ok
+    return b, m, linea
+
+
+def _forma_dibujada(b, spline):
+    """Muestreo denso de la spline: se compara la forma dibujada, no punto con punto."""
+    prim = solver.primitivas_entidad(b.curvas[spline], b.coords, lambda k: b.curvas[k].radio)[0]
+    return np.array(puntos_primitiva(prim, 960))
+
+
+def _separacion_de_formas(a, z):
+    d = np.hypot(*(a[:, None] - z[None]).transpose(2, 0, 1))
+    return max(d.min(0).max(), d.min(1).max())
+
+
+@pytest.mark.parametrize("que, k, paso", [("curva", 10, (0, 1)), ("curva", 20, (0.6, 0.8)),
+                                          ("linea", 0, (0, 1)), ("linea", 1, (0, -1))])
+def test_b1530_el_contacto_no_salta_de_valle_al_arrastrar(que, k, paso):
+    """El contacto se elegía de cero en cada evento: al bajar un extremo de la línea pasaba a la otra punta y la curva
+    saltaba 7 mm con 1 mm de ratón. Al soltar no se corre nada."""
+    b, m, linea = _tangente_sobre_cresta(40)
+    pid = (b.curvas[m].pts if que == "curva" else b.curvas[linea].puntos())[k]
+    (x, y), r, ref, antes = b.coords(pid), resolver(b, {}), solver.foto(b), _forma_dibujada(b, m)
+    for i in range(1, 16):
+        b.puntos[pid].x, b.puntos[pid].y = x + paso[0] * i, y + paso[1] * i
+        r = resolver(b, {}, arrastrado=pid, previo=r, referencia=ref)
+        ahora = _forma_dibujada(b, m)
+        assert r.ok and _separacion_de_formas(antes, ahora) < 1.05, i      # 1 mm de ratón, más el sobrepaso de la spline
+        antes = ahora
+    assert resolver(b, {}).ok
+    assert _separacion_de_formas(antes, _forma_dibujada(b, m)) < 1e-4
+
+
+def test_b1530_arrastrar_usa_el_contacto_a_mitad_de_la_linea():
+    """Arrastrando no se buscaba el contacto a mitad de la línea: tirar un punto lejano mudaba la tangencia junto a una
+    punta y deformaba 0,7 mm la curva lejos del ratón."""
+    b, m, _linea = _tangente_sobre_cresta(100)
+    b.contactos_linea = {}          # como sin memoria del contacto: lo tiene que encontrar solo
+    pid = b.curvas[m].pts[30]
+    x, y = b.coords(pid)
+    r, ref, antes = resolver(b.copia(), {}), solver.foto(b), _forma_dibujada(b, m)
+    b.puntos[pid].y = y + 1
+    assert resolver(b, {}, arrastrado=pid, previo=r, referencia=ref).ok
+    ahora = _forma_dibujada(b, m)
+    assert _separacion_de_formas(antes[antes[:, 0] < x - 8], ahora[ahora[:, 0] < x - 8]) < 0.1
+
+
+# ------------------------------------------------------------ B-2187: girar con una cota al origen no devuelve la figura
+def test_b2187_girar_180_con_cotas_al_origen_deja_la_figura_girada():
+    b = Boceto()
+    a, z = b.agregar_punto(10, 5), b.agregar_punto(30, 9)
+    linea = b.agregar_linea(a, z)
+    b.asegurar_referencias([b.ORIGEN])
+    b.agregar_cota("distancia_h", [b.ORIGEN, a], "10")
+    b.agregar_cota("distancia_v", [b.ORIGEN, a], "5")
+    b.transformar([linea], angulo=180, centro=(0, 0))
+    _resolver_cotas(b)
+    assert b.coords(a) == pytest.approx((-10, -5), abs=1e-6)
+    assert b.coords(z) == pytest.approx((-30, -9), abs=1e-6)
+
+
+# ------------------------------------------------------------ B-2189: un lado casi de canto a la cota gira, no se estira
+@pytest.mark.parametrize("grados,tipo", [(84, "distancia_h"), (89, "distancia_h"), (96, "distancia_h"),
+                                         (1, "distancia_v"), (-6, "distancia_v")])
+@pytest.mark.parametrize("cambio", [1.0, -0.05])
+def test_b2189_un_lado_de_canto_gira_en_vez_de_estirarse(grados, tipo, cambio):
+    b, ls = _rect3p(grados)
+    puntas, eje = b.curvas[ls[0]].puntos(), 0 if tipo == "distancia_h" else 1
+    medido = abs(_vector(b, ls[0])[eje])
+    cota = b.agregar_cota(tipo, puntas, repr(medido))
+    _resolver_cotas(b)
+    donde = b.coords(min(puntas))
+    b.cotas[cota].expresion = repr(medido + cambio)
+    _resolver_cotas(b)
+    assert abs(_vector(b, ls[0])[eje]) == pytest.approx(medido + cambio, abs=1e-6)
+    assert [math.hypot(*_vector(b, k)) for k in ls] == pytest.approx([40, 20, 40, 20], abs=1e-6)
+    assert b.coords(min(puntas)) == pytest.approx(donde, abs=1e-3)
+
+
+@pytest.mark.parametrize("sujeto,largo", [("esquina_opuesta", 40), ("angulo", 97.299)])
+def test_b2189_si_no_puede_girar_no_mueve_el_alto(sujeto, largo):
+    b, ls = _rect3p(89)
+    if sujeto == "angulo":                  # no puede girar: se estira, como antes
+        b.asegurar_referencias([b.EJE_X])
+        b.agregar_cota("angulo", [b.EJE_X, ls[0]], "89")
+    else:
+        b.agregar_restriccion("fijo", [b.curvas[ls[2]].p1])
+    medido = abs(_vector(b, ls[0])[0])
+    cota = b.agregar_cota("distancia_h", b.curvas[ls[0]].puntos(), repr(medido))
+    _resolver_cotas(b)
+    b.cotas[cota].expresion = repr(medido + 1)
+    _resolver_cotas(b)
+    assert abs(_vector(b, ls[0])[0]) == pytest.approx(medido + 1, abs=1e-6)
+    assert math.hypot(*_vector(b, ls[0])) == pytest.approx(largo, abs=1e-3)
+    assert math.hypot(*_vector(b, ls[1])) == pytest.approx(20, abs=1e-6)
+
+
+@pytest.mark.parametrize("cambio", [7.0, -0.5])
+def test_b2189_en_un_rectangulo_de_centro_gira_sobre_el_centro(cambio):
+    b, ls = _rect3p(89)
+    diagonal = b.agregar_linea(b.curvas[ls[0]].p1, b.curvas[ls[2]].p1, True)
+    centro = b.agregar_punto(*np.mean([b.coords(b.curvas[k].p1) for k in ls], axis=0))
+    b.agregar_restriccion("punto_medio", [centro, diagonal])
+    medido, donde = abs(_vector(b, ls[0])[0]), b.coords(centro)
+    cota = b.agregar_cota("distancia_h", b.curvas[ls[0]].puntos(), repr(medido))
+    _resolver_cotas(b)
+    b.cotas[cota].expresion = repr(medido + cambio)
+    _resolver_cotas(b)
+    assert abs(_vector(b, ls[0])[0]) == pytest.approx(medido + cambio, abs=1e-6)
+    assert [math.hypot(*_vector(b, k)) for k in ls] == pytest.approx([40, 20, 40, 20], abs=1e-6)
+    assert b.coords(centro) == pytest.approx(donde, abs=1e-3)
+
+
+def test_b2189_un_boceto_guardado_sigue_como_antes():
+    b, ls = _rect3p(89)
+    b.acomodo = 2
+    cota = b.agregar_cota("distancia_h", b.curvas[ls[0]].puntos(), repr(abs(_vector(b, ls[0])[0])))
+    _resolver_cotas(b)
+    b.cotas[cota].expresion = repr(float(b.cotas[cota].expresion) + 1)
+    _resolver_cotas(b)
+    assert math.hypot(*_vector(b, ls[0])) > 90
+
+
+# ------------------------------------------------------------ B-2191: acotar un polígono lo agranda sin girarlo
+@pytest.mark.parametrize("circunscrito", [False, True])
+@pytest.mark.parametrize("que", ["apotema", "lado"])
+@pytest.mark.parametrize("lados", [3, 6, 8])
+def test_b2191_acotar_un_poligono_no_lo_gira(circunscrito, que, lados):
+    b = Boceto()
+    ls, circulo = agregar_poligono(b, (3, 4), 20, lados, math.radians(17), circunscrito)
+    centro = b.curvas[circulo].centro
+    entidades = [centro, ls[1]] if que == "apotema" else [ls[1]]
+    dibujo = {p: b.coords(p) for p in {p for k in ls for p in b.curvas[k].puntos()}}
+    medido = b.medir_cota("distancia", entidades)
+    cota = b.agregar_cota("distancia", entidades, repr(medido))
+    _resolver_cotas(b)
+    for factor in (1.5, 0.4):
+        b.cotas[cota].expresion = repr(medido * factor)
+        _resolver_cotas(b)
+        for p, (x, y) in dibujo.items():
+            assert b.coords(p) == pytest.approx((3 + factor * (x - 3), 4 + factor * (y - 4)), abs=1e-6)
+
+
+@pytest.mark.parametrize("circunscrito", [False, True])
+def test_b2191_con_el_circulo_fijo_avisa_sin_reventar(circunscrito):
+    b = Boceto()
+    ls, circulo = agregar_poligono(b, (3, 4), 20, 6, math.radians(17), circunscrito)
+    b.agregar_restriccion("fijo", [circulo])
+    entidades = [b.curvas[circulo].centro, ls[1]]
+    medido = b.medir_cota("distancia", entidades)
+    cota = b.agregar_cota("distancia", entidades, repr(medido * 1.5))
+    assert not resolver(b, {cota: medido * 1.5}).ok
+
+
+# ------------------------------------------------------------ Lote 39: mover SIN girar al otro lado del origen
+@pytest.mark.parametrize("dx,dy", [(-200, 0), (0, -200), (-200, -200), (-15, 0)])
+def test_mover_al_otro_lado_del_origen_no_devuelve_la_figura(dx, dy):
+    """Gemelo de B-2187: la cota contra el origen conserva su valor, del lado en que quedó la figura."""
+    b = Boceto()
+    a, z = b.agregar_punto(10, 5), b.agregar_punto(30, 9)
+    linea = b.agregar_linea(a, z)
+    b.asegurar_referencias([b.ORIGEN])
+    b.agregar_cota("distancia_h", [b.ORIGEN, a], "10")
+    b.agregar_cota("distancia_v", [b.ORIGEN, a], "5")
+    b.transformar([linea], dx=dx, dy=dy)
+    _resolver_cotas(b)
+    x, y = (-10 if 10 + dx < 0 else 10), (-5 if 5 + dy < 0 else 5)
+    assert b.coords(a) == pytest.approx((x, y), abs=1e-6)          # del otro lado, a la distancia de la cota
+    assert b.coords(z) == pytest.approx((30 + dx, 9 + dy), abs=1e-6)  # la punta libre queda donde se la dejó
+
+
+@pytest.mark.parametrize("dx,izq,der", [(-20, 10, 50), (-200, -10, -50)])
+def test_mover_con_dos_cotas_al_origen_no_estira_la_figura(dx, izq, der):
+    """Si solo una de las dos caras acotadas cruza el origen, la figura queda donde estaba (voltear una la estiraba)."""
+    b = Boceto()
+    b.asegurar_referencias([b.ORIGEN])
+    ps = [b.agregar_punto(*q) for q in ((10, 5), (50, 5), (50, 9), (10, 9))]
+    ls = [b.agregar_linea(ps[i], ps[(i + 1) % 4]) for i in range(4)]
+    for i, linea in enumerate(ls):
+        b.agregar_restriccion("horizontal" if i % 2 == 0 else "vertical", [linea])
+    b.agregar_cota("distancia_h", [b.ORIGEN, ps[0]], "10")
+    b.agregar_cota("distancia_h", [b.ORIGEN, ps[1]], "50")
+    b.transformar(ls, dx=dx)
+    _resolver_cotas(b)
+    assert (b.coords(ps[0])[0], b.coords(ps[1])[0]) == pytest.approx((izq, der), abs=1e-6)

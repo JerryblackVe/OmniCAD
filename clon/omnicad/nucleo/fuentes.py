@@ -845,7 +845,7 @@ def mapa_texto(texto, fuente="Arial", altura=5.0, negrita=False, cursiva=False, 
     if o["voltear_h"]:
         sesgo = -sesgo
     return {"paradas": paradas, "linea_de": linea_de, "lineas": [(ln["ini"], ln["fin"]) for ln in m["lineas"]],
-            "abajo": abajo, "arriba": arriba, "sesgo": sesgo}
+            "abajo": abajo, "arriba": arriba, "sesgo": sesgo, "ancho": w}
 
 
 # ---------------------------------------------------------------- texto sobre un camino

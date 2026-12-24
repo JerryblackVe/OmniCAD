@@ -37,7 +37,9 @@ from ..nucleo.geometria import ErrorGeometria
 from ..nucleo import referencias as motor_refs
 from ..nucleo.perfiles import referencia
 from ..nucleo.solidos_crear_solevacion import NO_APLICADO
+from ..nucleo.superficies import DIRECCION_VIEJA
 from ..restricciones import ErrorBoceto
+from ..restricciones.boceto import exigir_no_diminuta
 from . import congelado
 from .entidades import (ErrorReferencia, cambiar_refs, completar, entorno_en_componente, es_de_texto,
                         problema_perfil, resolver as resolver_ref)
@@ -569,14 +571,14 @@ class Documento:
 
         _refs_de(op, una)
 
-    def completar_referencias(self, desde=0, *nuevas):
+    def completar_referencias(self, desde=0, *nuevas, del_padre=False):
         """REF-3 (B-2022): antes de cambiar un diseño abierto, completa las referencias viejas de los pasos desde `desde`
         (los que se van a recalcular) y de las versiones `nuevas` de pasos, contra el cuerpo tal como se abrió; desde ahí
         se portan como nuevas. No al abrir (tardaría más) ni al ejecutar un paso. Va al archivo cuando la persona guarda."""
         from ..nucleo import aislado
 
-        # El proceso aparte no completa por su cuenta: solo lo que el padre ya completó (`aislado._documento`, `nuevas`)
-        if not (self._origen or self._completadas) or aislado.EN_HIJO and not nuevas:
+        # El proceso aparte no completa por su cuenta: solo para ponerse igual que el padre (`aislado._documento`)
+        if not (self._origen or self._completadas) or aislado.EN_HIJO and not del_padre:
             return
         for op in (*self.operaciones[desde:], *nuevas):
             estado = self._origen.pop(op.id, None)
@@ -890,8 +892,7 @@ class Documento:
         """P-404: un paso congelado (falta su plugin) no se edita."""
         op = self.operacion(op_id)
         if isinstance(op, OpCongelada):
-            raise ErrorDocumento(f"«{op.nombre}» está congelado: falta el plugin «{op.plugin}». Activalo en "
-                                 "Archivo › Plugins… para editarlo.")
+            raise ErrorDocumento(f"«{op.nombre}» está congelado: {op.motivo}")
         if isinstance(op, OpQuitada):       # B-1740
             raise ErrorDocumento(f"«{op.nombre}» no se edita: {op.motivo} ya no está en OmniCAD.")
 
@@ -908,12 +909,12 @@ class Documento:
 
     def plugins_faltantes(self):
         """P-450: [(id, versión con la que se guardó o None)] de los plugins cuyos pasos quedaron congelados."""
-        ids = sorted({o.plugin for o in self.operaciones if isinstance(o, OpCongelada)})
+        ids = sorted({o.plugin for o in self.operaciones if isinstance(o, OpCongelada)} - set(sdk.PENDIENTES_CARGA))
         return [(i, self.plugins_guardados.get(i, {}).get("version")) for i in ids]
 
     def aviso_congelados(self):
         """El aviso de apertura si hay pasos de plugins que no están, o ""."""
-        faltan = sorted({o.plugin for o in self.operaciones if isinstance(o, OpCongelada)})
+        faltan = [i for i, _v in self.plugins_faltantes()]
         return (f"⚠ Falta el plugin {', '.join(faltan)}: pasos congelados (Archivo › Plugins…)"
                 if faltan else "")
 
@@ -934,11 +935,15 @@ class Documento:
         self._fijar_ocultos(nueva)
         anterior = self.operaciones[i]
         # SOLIDO-29: la receta vieja avisaba de algo que no aplicaba; si la edición pasa a las reglas de hoy, se dice
-        cambia = (anterior.p.get("version_solevacion") == 1 and nueva.p.get("version_solevacion") != 1
-                  and NO_APLICADO in self.resultados[i].mensaje)
-        # SOLIDO-35: con un solo riel las reglas de hoy pueden dar otra forma (B-1967); guardado sin tocar no cambia
-        renueva = (anterior.p.get("version_solevacion") in (1, 2, 3, 4) and nueva.p.get("version_solevacion") == 5
-                   and len(nueva.p.get("carriles") or ()) == 1)
+        # B-2162 / B-1077: lo mismo con la «Dirección» calculada como antes
+        cambia = ((anterior.p.get("version_solevacion") == 1 and nueva.p.get("version_solevacion") != 1
+                   and NO_APLICADO in self.resultados[i].mensaje)
+                  or (anterior.p.get("version_solevacion") != nueva.p.get("version_solevacion")
+                      and DIRECCION_VIEJA in self.resultados[i].mensaje))
+        # SOLIDO-35: con rieles las reglas de hoy pueden dar otra forma (B-1967, B-1964, B-2139); sin editar no cambia
+        renueva = (anterior.p.get("version_solevacion") in (1, 2, 3, 4, 5)
+                   and nueva.p.get("version_solevacion") == nueva.PARAMS.get("version_solevacion")      # la de hoy
+                   and bool(nueva.p.get("carriles")))
         if isinstance(anterior, OpBoceto) and isinstance(nueva, OpBoceto):      # H13: el editor ya lo hace; esto cubre la API
             valores = self.parametros.valores()
             fijar_cotas_borradas(nueva.boceto, {k.nombre: (valores[k.nombre], "deg" if k.tipo == "angulo" else "mm")
@@ -963,10 +968,11 @@ class Documento:
         self._terminar_recalculo(desde, calculo, revisar_autointersecciones)
         sdk.emitir("paso_editado", self, nueva)
         self._avisar_parametros(antes)
-        if cambia and self.resultados[i].estado == "ok":
-            self.resultados[i] = ResultadoPaso("aviso", "La pieza cambió: se aplican las reglas de hoy.")
-        elif renueva and self.resultados[i].estado == "ok":
-            self.resultados[i] = ResultadoPaso("aviso", "Ahora usa las reglas de hoy: revisá la forma.")
+        aviso = ("La pieza cambió: se aplican las reglas de hoy." if cambia
+                 else "Ahora usa las reglas de hoy: revisá la forma." if renueva else "")
+        r = self.resultados[i]      # el aviso del paso no tapa que cambió; si la cuenta corrió aparte, ya lo trae
+        if aviso and r.estado in ("ok", "aviso") and not (r.mensaje or "").startswith(aviso):
+            self.resultados[i] = ResultadoPaso("aviso", f"{aviso} {r.mensaje or ''}".rstrip())
         return self.resultados[i]
 
     def pegar(self, receta, usa=()):
@@ -976,7 +982,7 @@ class Documento:
         que no está antes del marcador, avisa y no pega nada."""
         nueva = operacion_desde_dict(dict(receta))
         if isinstance(nueva, OpCongelada):      # su foto nombra los cuerpos del paso original: la copia los pisaría
-            raise ErrorDocumento(f"«{nueva.nombre}» está congelado (falta el plugin «{nueva.plugin}»): no se pega.")
+            raise ErrorDocumento(f"«{nueva.nombre}» está congelado, no se pega: {nueva.motivo}")
         faltan = sorted((set(nueva.dependencias()) | set(usa)) - {o.id for o in self.operaciones[:self.marcador]})
         if faltan:
             que = ", ".join(faltan)
@@ -1590,6 +1596,20 @@ class Documento:
         self.recalcular(desde)
         self._avisar_parametros(antes)
 
+    def _exigir_cotas_pedidas(self, operaciones, tabla):
+        """B-2087: la tabla no deja una cota que diría «0», tampoco por un parámetro que ella cita (0, negativa o enorme
+        se aceptan y el recálculo avisa). Solo se miran las que cambian de valor: una ya guardada así no frena al resto."""
+        antes, nuevos = self.parametros.valores(), tabla.valores()      # una vez: por cota costaba el cuadrado
+        for op in operaciones:
+            if not isinstance(op, OpBoceto):
+                continue
+            for c in op.boceto.cotas.values():
+                if not c.referencia and c.nombre in antes and nuevos.get(c.nombre) != antes[c.nombre]:
+                    try:
+                        exigir_no_diminuta(c.tipo, tabla.evaluar(c.nombre))
+                    except ErrorBoceto as e:
+                        raise ErrorExpresion(str(e)) from e
+
     def aplicar_parametros(self, tabla):
         """Aplica la tabla (UserParameters de Fusion). En documentos grandes con OpenCascade calcula en un hijo
         y recibe su resultado completo: una caída nativa allí no cierra la aplicación ni se repite en el padre.
@@ -1598,6 +1618,7 @@ class Documento:
         perdido = next((p for p in self.parametros if p.op is not None and p.nombre not in tabla), None)
         operaciones = self._cotas_desde_parametros(tabla)
         tabla, _ = self._tabla_cotas(operaciones, parametros=tabla)
+        self._exigir_cotas_pedidas(operaciones, tabla)
         faltan = {n: pasos for n, pasos in self.parametros_usados().items() if n in self.parametros and n not in tabla}
         if faltan:
             detalle = "; ".join(f"«{n}» (lo usa {', '.join(sorted(p))})" for n, p in sorted(faltan.items()))

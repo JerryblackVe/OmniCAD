@@ -20,7 +20,7 @@ import numpy as np
 from PySide6.QtCore import QObject, QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtGui import QValidator, QAction, QActionGroup, QColor, QFont, QKeySequence, QPainter, QPen
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QCheckBox, QComboBox, QCompleter, QFormLayout, QFrame,
-                               QGridLayout, QHBoxLayout, QLabel, QLayout, QLineEdit, QMessageBox, QPushButton,
+                               QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel, QLayout, QLineEdit, QMessageBox, QPushButton,
                                QScrollArea, QSpinBox, QToolButton, QToolTip, QVBoxLayout, QWidget)
 
 from .. import NOMBRE_APP, deshabilitado
@@ -33,8 +33,8 @@ from ..nucleo.perfiles import detectar_boceto
 from ..restricciones import TOPE_TERMINAR_AUTO, contar_entidades
 from . import temas
 from .campo_expresion import nombres_sugeridos
-from .campo_medida import CampoMedida
-from .editor_boceto_comun import maneras
+from .campo_medida import CampoMedida, NumeroLargo
+from .editor_boceto_comun import gdl_a_la_vista, maneras
 from .editor_boceto import (AYUDA_RESTRICCION, DETALLE_RESTRICCION, CAPA_PROYECCION, COMANDO_PROYECCION, HERRAMIENTAS, NOMBRES_RESTRICCION,
                             RESTRICCIONES_HERRAMIENTA, Lienzo, ajustes_inferencia)
 from . import boceto_plugins, navegador_boceto
@@ -182,6 +182,10 @@ def ayuda_de(herramienta):
     return AYUDAS_TARJETA.get(herramienta) or HERRAMIENTAS.get(herramienta, ("", ""))[1]
 
 
+AYUDA_LIMPIAR = ("Para lo importado (SVG, DXF, imagen): en todo el boceto borra curvas repetidas, cierra huecos de "
+                 "hasta {} y junta líneas alineadas. No toca lo que tiene restricciones o cotas.")
+
+
 def resumen_conflicto(cotas, reglas):
     """Qué choca, en un renglón que dice qué hacer; el detalle va en el globo."""
     total = cotas + reglas
@@ -256,6 +260,7 @@ class PaletaBoceto(QFrame):
         v.setContentsMargins(8, 4, 8, 8)
         v.setSpacing(4)
         cab = QHBoxLayout()
+        self.plegada_por_tarjeta = False       # B-1909: la plegó sola una tarjeta que no entraba al costado
         self.b_plegar = QToolButton(text="–", toolTip="Plegar o desplegar la paleta")
         self.b_plegar.clicked.connect(self._plegar)
         cab.addWidget(self.b_plegar)
@@ -335,10 +340,9 @@ class PaletaBoceto(QFrame):
                              ("circulo", "Círculo"), ("rectangulo", "Rectángulo"),
                              ("elipse", "Elipse"), ("conica", "Cónica"), ("texto", "Texto")):
             self.h3d.addItem(texto, clave)
-        self.texto3d, self.altura3d = QLineEdit("Texto"), NumeroDecimal()
+        self.texto3d, self.altura3d = QLineEdit("Texto"), NumeroLargo()
         self.altura3d.setRange(0.1, 1000.0)
         self.altura3d.setValue(5.0)
-        self.altura3d.setSuffix(" mm")
         for clave, texto in self.BLOQUEOS_3D:
             self.bloqueo3d.addItem(texto, clave)
         for combo in (self.h3d, self.bloqueo3d):      # B-573: el texto más largo no ensancha la paleta (cortaba la derecha)
@@ -346,12 +350,11 @@ class PaletaBoceto(QFrame):
             combo.setMinimumContentsLength(8)
         self.puntos3d, self.largo3d = QLineEdit(), CampoMedida()
         self.puntos3d.setPlaceholderText("0, 0, 0; 0, 0, 20")
-        self.puntos3d.setToolTip("Puntos en coordenadas del boceto (mm): x, y sobre el plano y z sobre la normal, "
-                                 "separados por «;».")
         self.h3d.setToolTip("Qué figura dibujar, o seleccionar y arrastrar.")
         self.h3d.setItemData(self.h3d.findData("seleccionar"), "Seleccionar y arrastrar", Qt.ToolTipRole)
         self.bloqueo3d.setToolTip("Por dónde se mueve el dibujo: libre, un eje o un plano.")
         self.largo3d.setToolTip("Largo de la línea, con un eje elegido.")
+        self.poner_unidad()
         self.texto3d.setToolTip("Lo que va a decir el texto.")
         self.altura3d.setToolTip("Alto de las letras.")
         self.b3d = b3d = QPushButton("Agregar")
@@ -449,9 +452,22 @@ class PaletaBoceto(QFrame):
         return self.sizeHint().height()
 
     def _plegar(self):
-        self.cuerpo.setVisible(not self.cuerpo.isVisible())
-        self.b_plegar.setText("–" if self.cuerpo.isVisible() else "+")
+        self.plegada_por_tarjeta = False       # lo que abre o pliega la persona manda
+        self._ver_cuerpo(self.cuerpo.isHidden())
+
+    def _ver_cuerpo(self, ver):
+        self.cuerpo.setVisible(ver)
+        self.b_plegar.setText("–" if ver else "+")
         self.ajustar()
+
+    def plegar_por_tarjeta(self, plegar):
+        """B-1909: deja la paleta en su título mientras una tarjeta necesita el lugar; solo vuelve a abrir lo que plegó así.
+        Devuelve True si cambió algo."""
+        if self.cuerpo.isHidden() if plegar else not self.plegada_por_tarjeta:
+            return False
+        self._ver_cuerpo(not plegar)
+        self.plegada_por_tarjeta = plegar
+        return True
 
     def _alternar_opciones(self):
         self.opciones.setVisible(self.opciones.isHidden())
@@ -465,6 +481,14 @@ class PaletaBoceto(QFrame):
             return False
         self._alternar_opciones()
         return True
+
+    def poner_unidad(self):
+        """B-1688: la unidad del documento en los campos del Boceto 3D."""
+        u = formato.unidad_longitud()
+        self.altura3d.refrescar_unidad()
+        self.largo3d.setPlaceholderText(f"{u}, con signo")
+        self.puntos3d.setToolTip(f"Puntos en coordenadas del boceto ({u}): x, y sobre el plano y z sobre la normal, "
+                                 "separados por «;».")
 
     def mostrar_subrestringidos(self, filas, sin_curvas=False):
         """Llena la lista de «Ver qué falta fijar» con [(id, texto)]; sin filas, el boceto está totalmente
@@ -499,13 +523,15 @@ class PaletaBoceto(QFrame):
         self.lista_sub.setVisible(True)
         self.ajustar()
 
-    def set_estado(self, resultado, conflictos="", sin_curvas=False, chocan=(0, 0), solo_3d=False):
+    def set_estado(self, resultado, conflictos="", sin_curvas=False, chocan=(0, 0), solo_3d=False, con_herramienta=False,
+                   gdl=None):
         """`conflictos`: qué restricciones o cotas chocan, en palabras (BOC-7); `chocan`: cuántas (cotas, restricciones).
-        `sin_curvas`: boceto vacío (P-472). `solo_3d`: nada en el plano, así que no hay qué contar (H91)."""
+        `sin_curvas`: boceto vacío (P-472). `solo_3d`: nada en el plano, así que no hay qué contar (H91).
+        `gdl`: las maneras que se ven, si no son las del resultado (spline cortada, B-1672)."""
         self.solo_3d = solo_3d
         self.estado.setToolTip("")
         if sin_curvas:
-            self.estado.setText("Elegí una herramienta para empezar.")
+            self.estado.setText("Todavía no dibujaste nada." if con_herramienta else "Elegí una herramienta para empezar.")
             temas.poner_rol(self.estado, "tenue")
         elif resultado is None:
             self.estado.setText("")
@@ -521,7 +547,7 @@ class PaletaBoceto(QFrame):
             self.estado.setText("Todo está fijo.")
             temas.poner_rol(self.estado, "ok")
         else:
-            self.estado.setText(f"Todavía se puede mover de {maneras(resultado.gdl)}.")
+            self.estado.setText(f"Todavía se puede mover de {maneras(resultado.gdl if gdl is None else gdl)}.")
             temas.poner_rol(self.estado, "tenue")
         self.ajustar()
 
@@ -547,7 +573,7 @@ class _Referencia(QFrame):
         h.addWidget(b)
 
 
-class _NumeroExpresion(NumeroDecimal):
+class _NumeroExpresion(NumeroLargo):
     """Número de la tarjeta que además acepta una expresión («0,05*2», «5 mm»): B-815. Si no evalúa, `avisar` y no cambia."""
 
     def __init__(self, evaluar, avisar, etiqueta, **kw):
@@ -555,9 +581,9 @@ class _NumeroExpresion(NumeroDecimal):
         self._evaluar, self._avisar, self._etiqueta = evaluar, avisar, etiqueta
 
     def _valor(self, texto):
-        limpio = texto.removesuffix(self.suffix()).strip().replace(",", ".")
+        limpio = self._tecleado(texto)
         try:
-            return float(limpio)
+            return self._mm(limpio) if self._otra() else float(limpio)
         except ValueError:
             pass
         try:
@@ -729,14 +755,19 @@ class TarjetaHerramienta(QFrame):
             combo.currentIndexChanged.connect(lambda _i, cb=combo, k=clave: self.ajuste.emit(k, cb.currentData()))
             por_clave[clave] = etiqueta, combo
         for clave, etiqueta, minimo, maximo, paso, sufijo in NUMEROS_HERRAMIENTA.get(h, []):
-            sp = _NumeroExpresion(lambda t, tp=LONGITUD if "mm" in sufijo else ESCALAR: self.lienzo.evaluar(t, tp, True),
+            largo = sufijo == " mm"
+            sp = _NumeroExpresion(lambda t, es=largo: self.lienzo.evaluar(t, LONGITUD if es else ESCALAR, True,
+                                                                          formato.unidad_longitud() if es else None),
                                   lambda m: self.lienzo.mensaje.emit(m), etiqueta,
                                   decimals=3, minimum=minimo, maximum=maximo, singleStep=paso, suffix=sufijo)
+            sp.largo = largo
+            sp.refrescar_unidad()
             sp.setValue(float(opciones.get(clave, minimo)))
             sp.setObjectName(clave)
             sp.valueChanged.connect(lambda x, k=clave: self.ajuste.emit(k, float(x)))
-            def aviso(limite, cual, e=etiqueta, u=sufijo):
-                self.mensaje.setText(f"⚠ {e}: {cual} {limite:g}{u}.")
+            def aviso(limite, cual, e=etiqueta, caja=sp):
+                visible = formato.longitud(limite) if caja.largo else limite
+                self.mensaje.setText(f"⚠ {e}: {cual} {visible:g}{caja.suffix()}.")
                 self.mensaje.setVisible(True)
                 self.ajustar()
             sp.excedido.connect(lambda m, a=aviso: a(m, "máximo"))
@@ -998,7 +1029,7 @@ class PanelCaracter(QFrame):
                                "cursiva más cercanos que tenga la familia).")
         self.estilo.currentIndexChanged.connect(self._estilo_elegido)
         self.altura = self._spin("altura_texto", 0.1, 10000.0, 0.5, " mm", "<b>Tamaño</b><br>Altura de la letra "
-                                 "en mm (la misma que «Altura» de la barra del texto).")
+                                 "(la misma que «Altura» de la barra del texto).")
         self.b_kerning = QToolButton(text="V/A")
         self.b_kerning.setCheckable(True)
         self.b_kerning.setToolTip("<b>Kerning de la fuente</b><br>Usa los pares de letras que trae la fuente "
@@ -1021,8 +1052,8 @@ class PanelCaracter(QFrame):
                                        "fuente (0 % = el de la fuente). Negativo las junta.")
         self.interletraje.valueChanged.connect(self._emitir_espaciado)
         self.altura.valueChanged.connect(self._emitir_espaciado)
-        self._AYUDA_PAR = ("<b>Kerning de un par</b><br>Ajusta la distancia entre las dos letras que rodean al cursor "
-                           "(mm). Con el texto abierto, Alt+← / Alt+→ lo ajustan sin salir del teclado.")
+        self._AYUDA_PAR = ("<b>Kerning de un par</b><br>Ajusta la distancia entre las dos letras que rodean al cursor."
+                           " Con el texto abierto, Alt+← / Alt+→ lo ajustan sin salir del teclado.")
         self.par = self._spin("kerning_par", -1000.0, 1000.0, 0.05, " mm", self._AYUDA_PAR)
         self.par.setEnabled(False)
         self.interlineado = self._spin("interlineado", 0.1, 20.0, 0.05, " ×", "<b>Interlineado (leading)</b><br>"
@@ -1185,11 +1216,14 @@ class PanelCaracter(QFrame):
         return cb
 
     def _spin(self, clave, minimo, maximo, paso, sufijo, ayuda):
-        sp = NumeroDecimal()
+        sp = NumeroLargo() if sufijo == " mm" else NumeroDecimal()
         sp.setDecimals(2)
         sp.setRange(minimo, maximo)
         sp.setSingleStep(paso)
-        sp.setSuffix(sufijo)
+        if sufijo == " mm":
+            sp.refrescar_unidad()
+        else:
+            sp.setSuffix(sufijo)
         sp.setAlignment(Qt.AlignRight)
         sp.setMinimumHeight(24)
         sp.setToolTip(ayuda)
@@ -1446,6 +1480,7 @@ class ModoBoceto(QObject):
         self.boceto = None
         self._mapa, self._caja_hoja, self._aviso_fuera = None, None, False      # P-76: boceto sobre una cara curva
         self._espera_aviso = None          # H79: (documento, oyente) hasta que el boceto terminado entra
+        self._doc_unidad = self._unidad = None      # B-1688: el documento del boceto abierto y la unidad de sus cajas
         self._t_perfiles = QTimer(self, singleShot=True, interval=60)
         self._t_perfiles.timeout.connect(self._actualizar_perfiles)
         self._marca_historial = (0, 0)      # SDK 1.14: «boceto_cambiado» sale una vez por cambio, no por movimiento
@@ -1494,11 +1529,10 @@ class ModoBoceto(QObject):
                  "Restringe el boceto automáticamente y lo termina. Si no se puede "
                  "(vacío o con más de 250 cosas dibujadas), lo termina igual."),
                 ("sk_conflictos", "Qué choca", "F5", "boceto_conflicto", self._conflictos,
-                 "Lista las restricciones y cotas en conflicto (en rojo en el boceto): quitando una se resuelve. Sin conflicto, "
-                 "dice cuáles sobran (no fijan nada nuevo) y las deja elegidas."),
+                 "Nombra las restricciones y cotas que chocan (quedan en rojo): quitando una se "
+                 "resuelve. Sin conflicto, dice cuáles sobran (no fijan nada nuevo) y las deja elegidas."),
                 ("sk_limpiar", "Limpiar geometría", None, "limpiar_malla", lambda: self._en_lienzo("limpiar_geometria"),
-                 "Para lo importado (SVG, DXF, imagen): en todo el boceto borra curvas repetidas, cierra huecos de hasta "
-                 "0,01 mm y junta líneas alineadas. No toca lo que tiene restricciones o cotas."),
+                 AYUDA_LIMPIAR.format("0.01 mm")),
                 ("sk_soltar_desfase", "Soltar desfase", None, "desfase", lambda: self._en_lienzo("soltar_desfase"),
                  "Suelta la asociación del desfase de lo seleccionado: la copia deja de seguir a la original."),
                 ("sk_editar_patron", "Editar patrón", None, "patron_rectangular",
@@ -1559,6 +1593,7 @@ class ModoBoceto(QObject):
         self.lienzo.texto_en_edicion.connect(self._opciones_de_texto)
         self.lienzo.info.connect(v.info_seleccion)               # "1 línea de boceto | Longitud: …"
         self.lienzo.aviso.connect(lambda t: v.aviso_flotante(t))
+        self.lienzo.conflictos_nombrados.connect(lambda lista, entera: v.aviso_flotante(lista, "advertencia", entera))
         self.paleta = PaletaBoceto(area)
         self.paleta.terminar.connect(self.terminar)
         self.paleta.mirar_a.connect(lambda: visor.animar_vista(lambda: visor.mirar_a_plano(self.plano)))
@@ -1567,7 +1602,6 @@ class ModoBoceto(QObject):
         self.paleta.eje.connect(self._eje)
         self.paleta.dibujar3d.connect(self._dibujar3d)
         self.paleta.largo3d.evaluar = self.lienzo.evaluar       # H25: unidades, coma decimal y parámetros
-        self.paleta.largo3d.setPlaceholderText(f"{formato.unidad_longitud()}, con signo")
         self.paleta.buscar_sub.connect(self._buscar_subrestringidos)
         self.paleta.calcular.connect(self._calcular_boceto)
         self.paleta.resaltar.connect(lambda i: self.lienzo.resaltar([i]))
@@ -1621,6 +1655,9 @@ class ModoBoceto(QObject):
         area.reubicar()
         self.lienzo.setFocus()
         self.herramienta("seleccionar")
+        self._doc_unidad, self._unidad = v.doc, formato.unidad_longitud()
+        v.doc.suscribir(self._al_cambiar_unidad)         # la ventana ya está suscrita: `formato` llega puesto
+        self._unidad_en_ayudas()
         self._t_perfiles.start(60)      # FL-21: el primer relleno sin la espera que dejó el arrastre del boceto anterior
         self._cambio()
         self._marca_historial = self._marca()
@@ -1645,8 +1682,11 @@ class ModoBoceto(QObject):
         panel.aceptado.connect(lambda: self.lienzo.entrada is not None and self.lienzo.entrada.aceptado.emit(
             [c.text().strip() for c in self.lienzo.entrada.campos]))
         panel.cancelado.connect(lambda: self.lienzo.entrada is not None and self.lienzo.cancelar())
-        panel.altura.excedido.connect(lambda m: self.v.mensaje(f"Tamaño: máximo {m:,.0f} mm.".replace(",", "."), 5000))
-        panel.altura.insuficiente.connect(lambda m: self.v.mensaje(f"Tamaño: mínimo {m:g} mm.", 5000))
+        def limite(cual, mm):
+            visible = f"{formato.longitud(mm):,.6g}".replace(",", ".")          # «10.000», como siempre
+            self.v.mensaje(f"Tamaño: {cual} {visible} {formato.sufijo()}.", 5000)
+        panel.altura.excedido.connect(lambda m: limite("máximo", m))
+        panel.altura.insuficiente.connect(lambda m: limite("mínimo", m))
         return panel
 
     def _armar_simetria(self, area):            # Objetos, Eje de simetría, Vista previa, Aceptar y Cancelar
@@ -1816,6 +1856,27 @@ class ModoBoceto(QObject):
         op = (self.datos or {}).get("op")
         sdk.emitir(evento, self.v.doc, {"boceto": getattr(op, "id", None), **detalle})
 
+    def _unidad_en_ayudas(self):
+        """B-1688: la ayuda de «Limpiar» dice el hueco en la unidad del documento."""
+        a = self.acciones["sk_limpiar"]
+        antes, ahora = a.property("ayuda"), AYUDA_LIMPIAR.format(f"{formato.longitud(0.01):.2g} {formato.sufijo()}")
+        a.setProperty("ayuda", ahora)
+        a.setToolTip(a.toolTip().replace(antes, ahora))
+
+    def _al_cambiar_unidad(self):
+        """B-1688: las cajas ya armadas pasan a la unidad que se acaba de elegir."""
+        if not self.activo or formato.unidad_longitud() == self._unidad:
+            return
+        self._unidad = formato.unidad_longitud()
+        self.paleta.poner_unidad()
+        self._unidad_en_ayudas()
+        for panel in (self.tarjeta, *self._paneles.values()):
+            for caja in panel.findChildren(QDoubleSpinBox):
+                if isinstance(caja, NumeroLargo):
+                    caja.refrescar_unidad()
+        if "caracter" in self._paneles:
+            self._paneles["caracter"].ajustar()          # otro texto, otro ancho de la caja de «Tamaño»
+
     def _marca(self):
         h = self.lienzo.historial
         return len(h), id(h[-1]) if h else 0
@@ -1831,6 +1892,9 @@ class ModoBoceto(QObject):
             self._avisar_plugins("boceto_cambiado")
 
     def _limpiar(self):
+        if self._doc_unidad is not None:
+            self._doc_unidad.desuscribir(self._al_cambiar_unidad)
+            self._doc_unidad = None
         self._t_aviso.stop()
         self._t_relleno.stop()
         if self._relleno is not None:       # B-881: lo que el proceso aparte traiga ya no se muestra
@@ -1889,15 +1953,19 @@ class ModoBoceto(QObject):
 
     def _gris_en_3d(self):
         """P-588: con Boceto 3D, en gris con su motivo las herramientas que ahí no existen. Siguen activas las que actúan
-        en el acto sobre lo 2D: «Proyectar eje» y una restricción a la que lo elegido le alcance."""
+        en el acto sobre lo 2D: «Proyectar eje», una restricción a la que lo elegido le alcance y un comando de plugin
+        sin puntos con algo elegido."""
         from .triada3d import EN_3D
         if not self.activo:
             return
         en_3d = self.interaccion3d is not None and self.interaccion3d.activo
-        for clave, _texto, h, _atajo, _ico in ACCIONES_BOCETO:
+        herramientas = [(clave, h) for clave, _texto, h, _atajo, _ico in ACCIONES_BOCETO]
+        herramientas += [(f"sk_{h}", h) for h in sdk.BOCETOS if f"sk_{h}" in self.acciones]   # B-2055: plugins
+        for clave, h in herramientas:
             a = self.acciones[clave]
             if (en_3d and h not in EN_3D and h != "proyectar_eje"
-                    and not (h in RESTRICCIONES_HERRAMIENTA and self.lienzo.entidades_para(h))):
+                    and not (h in RESTRICCIONES_HERRAMIENTA and self.lienzo.entidades_para(h))
+                    and not (h in sdk.BOCETOS and sdk.BOCETOS[h].puntos == 0 and self.lienzo.seleccion)):
                 self._grises.setdefault(clave, a.toolTip())
                 a.setToolTip(f"<b>{a.property('titulo')}</b><br>{deshabilitado.EN_BOCETO_3D}")
                 a.setEnabled(False)
@@ -1966,7 +2034,7 @@ class ModoBoceto(QObject):
                 if panel is not None:
                     panel.setVisible(visible)
             self._sincronizar_3d(h)
-            self.v.area.reubicar()
+            self._cambio()                  # B-2088: el renglón de estado depende de la herramienta; reubica
 
     def _sincronizar_3d(self, h):
         """La paleta del Boceto 3D muestra la herramienta del boceto; las tarjetas 2D no valen en 3D."""
@@ -2095,6 +2163,7 @@ class ModoBoceto(QObject):
 
     def _conflictos(self):
         if self.activo:
+            self.v.area.toast.hide()    # lo pedido de nuevo no deja la lista vieja ni cuenta como otro aviso
             self.lienzo.mostrar_conflictos()
 
     def _buscar_subrestringidos(self):
@@ -2280,7 +2349,7 @@ class ModoBoceto(QObject):
             bien = mal = np.zeros((0, 3), np.float32)
         self.v.visor.set_capa("envuelto", [("lineas", bien, COLOR_ENVUELTO, 2.5), ("lineas", mal, COLOR_FUERA, 3.5)])
         if len(mal) and not self._aviso_fuera:
-            self.v.mensaje("⚠ En rojo: pasa de media vuelta o se sale de la cara.", 6000)
+            self.v.mensaje("⚠ En rojo: sale de la cara o pasa de 180°.", 6000)
         self._aviso_fuera = bool(len(mal))
 
     def _dibujar3d(self, h, bloqueo, texto, largo):
@@ -2294,7 +2363,7 @@ class ModoBoceto(QObject):
         campo = self.paleta.puntos3d
         try:
             try:
-                pts = [[float(v) for v in t.split(",")] for t in texto.split(";") if t.strip()]
+                pts = [[formato.a_mm(float(v)) for v in t.split(",")] for t in texto.split(";") if t.strip()]
             except ValueError:
                 pts = [[]]
             if any(len(p) != 3 for p in pts):        # B-572: sin la jerga de Python («could not convert…»)
@@ -2311,7 +2380,7 @@ class ModoBoceto(QObject):
                     raise ErrorBoceto(f"Largo: {e}" if largo.strip() else "Falta el largo, con signo.") from None
                 if abs(d) > MEDIDA_MAXIMA:         # B-702: el campo en rojo es el que se pasa
                     campo = self.paleta.largo3d
-                    raise ErrorBoceto(f"Máximo {MEDIDA_MAXIMA:,.0f} mm de largo.".replace(",", "."))
+                    raise ErrorBoceto(f"Máximo {formato.longitud(MEDIDA_MAXIMA):,.0f} {formato.sufijo()} de largo.".replace(",", "."))
                 pts.append([c + d * e for c, e in zip(pts[0], b3.EJES[bloqueo], strict=True)])
             elif bloqueo in ("xy", "yz", "zx"):
                 k = {"xy": 2, "yz": 0, "zx": 1}[bloqueo]
@@ -2369,7 +2438,10 @@ class ModoBoceto(QObject):
             texto = self.lienzo.texto_conflictos()
             ids = self.lienzo.conflictos_sin_esperar() if texto else ()
             chocan = sum(i in b.cotas for i in ids), sum(i in b.restricciones for i in ids)
-            self.paleta.set_estado(self.lienzo.resultado, texto, vacio, chocan, en_3d and not b.curvas and not b.puntos)
+            r = self.lienzo.resultado
+            gdl = gdl_a_la_vista(b, self.lienzo.valores_cotas, r.gdl) if r is not None and r.ok else None
+            self.paleta.set_estado(r, texto, vacio, chocan, en_3d and not b.curvas and not b.puntos,
+                                   self.lienzo.herramienta != "seleccionar", gdl)
             if self.paleta.lista_sub.isVisible():      # la lista de subrestringidos sigue el boceto en vivo
                 self.paleta.mostrar_subrestringidos(self.lienzo.subrestringidas(), vacio)
             self.v.area.reubicar()
@@ -2442,7 +2514,7 @@ class ModoBoceto(QObject):
                 self.v.visor.set_perfiles([])
                 if not getattr(self, "_aviso_relleno_texto", False):
                     self._aviso_relleno_texto = True
-                    self.v.mensaje("Texto largo: no se ve relleno; Extruir igual lo calcula.",
+                    self.v.mensaje("Texto largo: sin relleno, pero se extruye.",
                                    7000)
                 return
             self._aviso_relleno_texto = False

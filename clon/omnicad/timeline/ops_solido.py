@@ -50,18 +50,19 @@ def _cruces(forma):
     return (None if n is None else sum("cara" in p["mensaje"] for p in problemas)), problemas
 
 
-def _exigir_sin_autointersecciones(ctx, forma, que, causa, antes=None, *, superficie=False):
+def _exigir_sin_autointersecciones(ctx, forma, que, causa, antes=None, *, superficie=False, avisar=False):
     """Un paso no deja un cuerpo que se cruza consigo mismo (B-462, como Fusion: ASM_SELF_INTER): es un error, con el
     mismo análisis BOPAlgo que usa el desfase de superficies (`nucleo/superficies.py`). BRepCheck no lo ve: el barrido
     de un perfil r15 en un arco R10 da «válido» con volumen −22206. `que` es lo que creó el paso y `causa` cómo
     evitarlo. `antes`: el cuerpo antes del paso, cuyas autointersecciones no son de este paso (Labio). La vista previa
-    no analiza (es para mirar rápido): ahí solo se rechaza el volumen negativo, que es barato."""
+    no analiza (es para mirar rápido): ahí solo se rechaza el volumen negativo, que es barato. `avisar`: en un paso
+    guardado antes los cruces avisan en vez de fallar (B-2202: la misma receta arma otra pared según el procesador)."""
     if not superficie and antes is None and geo.volumen_exacto(forma) < 0:
         raise ErrorOperacion(f"⚠ {que} se autointerseca: {causa}")
     if not ctx.revisar_autointersecciones:
         if ctx.revisiones is not None:     # REN-14: Aceptar la corre sobre esta misma forma en vez de recalcular
             ctx.revisiones.append(lambda c: _exigir_sin_autointersecciones(c, forma, que, causa, antes,
-                                                                         superficie=superficie))
+                                                                         superficie=superficie, avisar=avisar))
         return
     n, problemas = _cruces(forma)
     if n is None:                                  # no se pudo contar (forma B-spline lenta): tampoco queda callado
@@ -73,7 +74,9 @@ def _exigir_sin_autointersecciones(ctx, forma, que, causa, antes=None, *, superf
             ctx.aviso("Autointersecciones previas sin revisar.")
             return
         n -= n_antes
-    if n > 0:
+    if n > 0 and avisar:
+        ctx.aviso(f"{que} se autointerseca.")
+    elif n > 0:
         raise ErrorOperacion(f"⚠ {que} se autointerseca ({n}): {causa}")
 
 
@@ -284,7 +287,7 @@ class OpSolevacion(_OpCrear):
     PARAMS = {"secciones": [], "carriles": [], "linea_central": [], "cerrada": False, "reglada": False,
               "operacion": "nuevo", "objetivos": [], "condicion_inicio": None, "condicion_fin": None,
               "fusionar_tangentes": False, "condiciones_medias": {}, "cadena": False, "version_angulo": 2,
-              "condicion_exacta": False, "version_tope": 2, "version_solevacion": 5}      # H-91: las recetas viejas siguen con secciones auxiliares
+              "condicion_exacta": False, "version_tope": 2, "version_solevacion": 6}      # H-91: las recetas viejas siguen con secciones auxiliares
     OPCIONES = {"operacion": {**OPERACIONES_CUERPO, "componente_nuevo": "Componente nuevo"}}
     REFS = ("secciones", "carriles", "linea_central")
     # P-147d: el ángulo de despegue, desde la normal
@@ -331,7 +334,7 @@ class OpSolevacion(_OpCrear):
             if not any(a.IsSame(x) for otro in carriles for x in otro for a in riel):    # otro tramo de una cadena ya elegida
                 carriles.append(riel)
         central = _aristas(self.p["linea_central"], estado)[1] if self.p["linea_central"] else None
-        version = _version_de(self.p, "version_solevacion", 5)
+        version = _version_de(self.p, "version_solevacion", self.PARAMS["version_solevacion"])
         avisos, notas = [] if version == 1 else None, []       # avisos None: lo que no se puede, es error
         try:
             forma = _sc().solevar(secciones, avisos=avisos, version=version, notas=notas, carriles=[c[0] if len(c) == 1 else c for c in carriles], linea_central=central,
@@ -351,8 +354,15 @@ class OpSolevacion(_OpCrear):
         _exigir_sin_autointersecciones(
             ctx, forma, "La solevación",
             "la superficie se pisa entre los perfiles. Probá perfiles menos girados entre sí, una línea central más "
-            "abierta o, si es cerrada, perfiles que no obliguen a volver cruzando el cuerpo.")
+            "abierta o, si es cerrada, perfiles que no obliguen a volver cruzando el cuerpo.",
+            avisar=version < self.PARAMS["version_solevacion"])
         self._aplicar(estado, ctx, forma)
+
+
+def _ancho_en(forma, normal):
+    """Cuánto ocupa la caja envolvente de `forma` a lo largo de `normal`."""
+    mn, mx = geo.caja_envolvente(forma)
+    return sum(abs(n) * (b - a) for n, a, b in zip(normal, mn, mx, strict=True))
 
 
 class OpNervio(_OpCrear):
@@ -384,10 +394,14 @@ class OpNervio(_OpCrear):
         angulo = str(self.p["angulo_desmoldeo"] or "").strip() or angulo_desmoldeo_plastico(estado, (cuerpo.id,))
         # Grosor vacío = el de la regla de plástico del componente (Fusion: la regla da Thickness y la usa Rib).
         espesor = str(self.p["espesor"] or "").strip() or espesor_plastico(estado, (cuerpo.id,), "2 mm")
-        forma = _sc().nervio(cuerpo.forma, aristas, plano.normal, ctx.evaluar(espesor), profundidad=prof,
+        grosor = ctx.evaluar(espesor)
+        forma = _sc().nervio(cuerpo.forma, aristas, plano.normal, grosor, profundidad=prof,
                              direccion=self.p["direccion"], invertir=self.p["invertir"], extender=self.p["extender"],
                              angulo_desmoldeo=ctx.evaluar(angulo, ANGULO), direccion_desmoldeo=pull,
                              invertir_desmoldeo=bool(self.p.get("invertir_desmoldeo")))
+        # B-1620: más grueso que todo el cuerpo a lo ancho del boceto, el nervio sale afuera: se avisa (la forma no cambia)
+        if grosor > _ancho_en(cuerpo.forma, plano.normal) * (1 + 1e-9):
+            ctx.aviso("⚠ El grosor pasa el cuerpo: el nervio sobresale")
         # Radio del empalme vacío = el radio nominal de la regla (Fusion: la regla da Nominal Radius).
         radio = str(self.p["radio_empalme"] or "").strip() or radio_nominal_plastico(estado, (cuerpo.id,))
         cuerpo.forma = _sc().unir_con_empalme(cuerpo.forma, forma, ctx.evaluar(radio))
@@ -604,8 +618,17 @@ class OpAgujero(_OpCrear):
             opciones.update(diam_avellanado=L("diam_avellanado"), angulo_avellanado=A("angulo_avellanado"))
         return opciones
 
-    def herramientas(self, estado, ctx, rapido=False, variante=0):
-        """Sólidos a restar, uno por agujero."""
+    def exigir_dentro(self, estado, ctx):
+        """B-1396: al CREAR el paso, un punto fuera de la cara que no corta nada es un error."""
+        fuera = set()
+        self._colocaciones(estado, ctx, fuera)
+        if fuera:
+            self.herramientas(estado, ctx, rapido=True)
+
+    def herramientas(self, estado, ctx, rapido=False, variante=0, omitidos=None):
+        """Sólidos a restar, uno por agujero. Un punto fuera de la cara que no corta nada es un error, salvo que se pase
+        la lista `omitidos`: ahí se anota su índice (su sólido vuelve igual: no corta, pero un patrón puede llevarlo
+        sobre material)."""
         p, sc = self.p, _sc()
         if p["objetivos"]:
             # Solo sus objetivos: el pasante los abarca (cuerpos ajenos no deben alargar el barrido de la rosca) y el
@@ -631,19 +654,31 @@ class OpAgujero(_OpCrear):
                 herramientas.append(sc.herramienta_agujero(punto, direccion, profundidad=ctx.evaluar(p["profundidad"]),
                                                            **opciones))
         # B-1396: fuera de la cara solo es error si no corta nada (un abocardado sobre un agujero ya hecho sí corta)
-        if any(not any(geo.solapan(herramientas[i], s) for s in solidos) for i in fuera):
-            raise ErrorOperacion("⚠ El punto queda fuera de la cara.")
+        sin_cortar = {i for i in fuera if not any(geo.solapan(herramientas[i], s) for s in solidos)}
+        if sin_cortar:
+            if omitidos is None:
+                raise ErrorOperacion("⚠ El punto queda fuera de la cara.")
+            omitidos.extend(sorted(sin_cortar))
         return herramientas
 
     def ejecutar(self, estado, ctx):
         p = self.p
-        herramientas = self.herramientas(estado, ctx)
+        # B-2159: un paso guardado (o una pieza que cambió) no pierde los agujeros buenos por uno que quedó afuera
+        omitidos = []
+        herramientas = self.herramientas(estado, ctx, omitidos=omitidos)
+        if omitidos:
+            ctx.aviso(f"⚠ Puntos fuera de la cara, sin agujero: {len(omitidos)}.")
+            if len(omitidos) == len(herramientas):      # nada que cortar, pero queda anotado para un patrón
+                estado.herramientas[self.id] = ((geo.unir_todos(herramientas), "cortar", p.get("objetivos") or "",
+                                                 "solido"),)
+                self._registrar_usados([])
+                return
         # B-506: los del mismo paso, entre sí. shortcut: con rosca modelada no se mide (dos M8 a 8 mm: 5 s; a 7 mm: 14 s,
         # la distancia entre hélices es lenta). B-521: con las crestas tangentes (M8 a 7,99/8/8,01) el cuerpo queda válido
         # y sin aristas de 3+ caras, y el radio exacto del surco depende de la clase y la holgura: medir contra cilindros
         # de ese radio si aparece un caso que rompa.
         if p["rosca"] != "modelada":
-            _sc().exigir_agujeros_separados(herramientas)
+            _sc().exigir_agujeros_separados([h for i, h in enumerate(herramientas) if i not in omitidos])
         if p["rosca"] == "cosmetica":
             ctx.aviso(f"Rosca cosmética {p['designacion']}: no cambia la geometría.")
         elif p["rosca"] == "conico":
@@ -663,7 +698,7 @@ class OpAgujero(_OpCrear):
         ultimo = len(sc._EXTRAS) - 1 if p["rosca"] == "modelada" else 0
         for variante in range(ultimo + 1):
             if variante:
-                herramientas = self.herramientas(estado, ctx, variante=variante)
+                herramientas = self.herramientas(estado, ctx, variante=variante, omitidos=[])
             afectados = aplicar_resultado(estado, ctx, self.id, geo.unir_todos(herramientas), "cortar",
                                           p.get("objetivos") or "")
             vacios = [nombres[c] for c in afectados if c in antes and c not in estado.cuerpos]

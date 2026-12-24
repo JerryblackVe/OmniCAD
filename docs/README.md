@@ -98,7 +98,7 @@ Al agregar, mover o borrar un documento se actualiza este índice en el mismo co
 | [plan_ia2.md](plan_ia2.md) | IA-2: proveedores por API con streaming y razonamiento de Claude (para OpenCode) |
 | [plan_plugins.md](plan_plugins.md) | Arreglos de plugins: B-954, B-956, B-938, B-968 y B-1012 (para OpenCode) |
 | [plan_plugin_uniones.md](plan_plugin_uniones.md) | Plan del plugin «Cortar y unir»: una tarjeta (corte, tipo, ancho, profundidad, holgura) y conectores imprimibles sin soportes (solo plan) |
-| [plan_boceto_caras_curvas.md](plan_boceto_caras_curvas.md) | Boceto sobre caras curvas (P-76, cierra P-543): hoja tangente + mapa hoja ↔ cara en cilindro y cono; fases F0–F4 con lo medido |
+| [plan_boceto_caras_curvas.md](plan_boceto_caras_curvas.md) | Boceto sobre caras curvas (P-76, cierra P-543): hoja tangente + mapa hoja ↔ cara en cilindro, cono y extrusión; fases F0–F4 con lo medido |
 | [plan_recorte_impresion_3d.md](plan_recorte_impresion_3d.md) | Quitar lo que no sirve para impresión 3D, fase 1 (idea 17): espacios de cinta vacíos, sustentabilidad, fuentes .shx y chapa metálica; orden R1–R6 y condiciones sin huecos en la UI y sin dañar el código |
 | [auditorias/p561_reglas_a_cambiar.md](auditorias/p561_reglas_a_cambiar.md) | P-561: la única línea de `CLAUDE.md` que nombra chapa (prioridad 2) y por qué `AGENTS.md` no cambia; qué menciones de chapa quedan a propósito |
 | [plan_b1056.md](plan_b1056.md) | B-1056: dibujar en 3D enganchado a cualquier punto del modelo y Solevación con guía, como Fusion (para OpenCode) |

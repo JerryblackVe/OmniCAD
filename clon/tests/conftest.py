@@ -114,6 +114,14 @@ def soltar_botones_del_mouse():
 
 
 @pytest.fixture(autouse=True)
+def _unidades_en_mm_despues():
+    """La unidad de pantalla es estado de módulo (formato y avisos del boceto): un documento en pulgadas no se filtra."""
+    yield
+    if "omnicad.ui.formato" in sys.modules:
+        sys.modules["omnicad.ui.formato"].configurar_unidades()
+
+
+@pytest.fixture(autouse=True)
 def _sin_modales_entre_pruebas():
     yield
     cerrar_modales()

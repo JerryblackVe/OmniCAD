@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFrame, QHBoxLay
                                QStyleOptionViewItem, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
 from . import formato, iconos, iconos_tema, temas
-from .editor_boceto_comun import maneras
+from .editor_boceto_comun import gdl_a_la_vista, maneras
 from .iconos import icono
 from .insignias import pixmap_con_insignia
 from .sugerencias import agregar_filas
@@ -316,16 +316,18 @@ TIPOS_BOCETO = {"categoria_boceto", "objeto_boceto", "curva_boceto"}   # filas d
 TOPE_SUELTAS = 200     # filas de curvas sueltas por boceto: más que eso no se lee y rearmarlas frena cada cambio
 
 
-def estado_boceto(resultado):
+def estado_boceto(resultado, boceto=None):
     """(ícono, tooltip) de un boceto en el navegador según su solver (BOC-7, como Fusion): candado si está
-    totalmente restringido, marca roja si está en conflicto. `resultado` None = boceto vacío o sin resolver."""
+    totalmente restringido, marca roja si está en conflicto. `resultado` None = boceto vacío o sin resolver.
+    `boceto`: el resuelto, para no contar los polos ocultos (B-1672)."""
     if resultado is None:
         return "boceto", ""
     if not resultado.ok:
         return "boceto_conflicto", "Boceto en conflicto: hay restricciones o cotas que chocan (F5 dentro del boceto las lista)."
     if resultado.gdl == 0:
         return "boceto_bloqueado", "Boceto todo fijo."
-    return "boceto", f"Boceto sin terminar de fijar: se puede mover de {maneras(resultado.gdl)}."
+    gdl = resultado.gdl if boceto is None else gdl_a_la_vista(boceto, dict, resultado.gdl)   # sin valores: a una spline no se la acota
+    return "boceto", f"Boceto sin terminar de fijar: se puede mover de {maneras(gdl)}."
 
 
 class Navegador(QFrame):

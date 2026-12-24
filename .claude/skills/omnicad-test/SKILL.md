@@ -106,7 +106,7 @@ Una ficha por hallazgo. Dos fallas con la misma causa: una sola.
    ```
 
    El número que sale, más uno. Un ID nunca se reusa.
-2. **Fila** con las 7 columnas: `| ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |`.
+2. **Fila** con las 8 columnas: `| ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |`.
    - Estado `Abierto`, o `Sin verificar` si no se pudo reproducir.
    - Evidencia: `archivo:línea` o un test que exista (`tests/test_seguimiento.py` falla si nombra uno que no
      existe). La ruta de `evidencias/` va en la ficha, porque no está en git.

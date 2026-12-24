@@ -6,6 +6,7 @@ from . import boceto_plugins
 from .editor_boceto_comun import (
     ANGULO,
     AYUDA_RESTRICCION,
+    Boceto,
     COMANDO_PROYECCION,
     CURVA_TEXTO,
     EJES_ORIGEN,
@@ -54,6 +55,10 @@ from .editor_boceto_comun import (
     validar_lados_poligono,
     validar_puntas_estrella,
 )
+
+
+def _largo(mm):
+    return f"{formato.numero(formato.longitud(mm))} {formato.sufijo()}"
 
 
 class LienzoCrearMixin:
@@ -115,7 +120,7 @@ class LienzoCrearMixin:
         self.mensaje.emit(texto)
         self.objetos.notificar()                 # B-2004: la tarjeta de objetos (y su modo) solo vive en Seleccionar
         if h == "estrella" and self._tomar_estrella_elegida():
-            self.mensaje.emit("Estrella elegida: Puntas, Interior y redondeos la rehacen.")
+            self.mensaje.emit("Estrella elegida: sus datos la rehacen.")
         self._emitir_simetria()
         self.herramienta_cambiada.emit(h)
         _registro_uso("boceto_herramienta", {"herramienta": h})
@@ -347,7 +352,7 @@ class LienzoCrearMixin:
         p, salida = self.b._salida_extremo(linea, pid)
         geometria = centro_arco_tangente(p, (p[0] - salida[0], p[1] - salida[1]), xyf)
         if geometria is None:
-            self.mensaje.emit("El arco saldría recto: hacé clic fuera de la línea.")     # H90
+            self.mensaje.emit("Arco recto: clic fuera de la línea.")     # H90
             return None
         nuevo = {}
 
@@ -388,7 +393,7 @@ class LienzoCrearMixin:
             if not any(k.entidades == [ci] for k in self.b.cotas.values()):   # B-496: Interior y Salto valen al rehacer
                 self.b.curvas[ci].radio = interior
             elif abs(self.b.radio(ci) - interior) > 1e-6:                    # BOC-84: con cota propia manda la cota, y se dice
-                self.mensaje.emit(f"⚠ Manda la cota del interior: {formato.numero(self.b.radio(ci))} mm.")
+                self.mensaje.emit(f"⚠ Manda la cota del interior: {_largo(self.b.radio(ci))}.")
             interior = self.b.radio(ci)
         giro = math.atan2(punta[1] - centro[1], punta[0] - centro[0])
         antes = set(self.b.puntos)
@@ -397,8 +402,7 @@ class LienzoCrearMixin:
         pedidos = (o["redondeo_puntas"], o["redondeo_valles"])
         rp, rv = redondeos_estrella(r, interior, puntas, *pedidos)
         if (rp, rv) != pedidos:                  # B-496: achicados, así el redondeo no se come puntas
-            self.mensaje.emit(f"⚠ Redondeo ajustado: puntas {formato.numero(rp)} mm, "
-                              f"valles {formato.numero(rv)} mm.")
+            self.mensaje.emit(f"⚠ Redondeo ajustado: puntas {_largo(rp)}, valles {_largo(rv)}.")
         arcos = redondear_estrella(self.b, ls, rp, rv)
         # sin círculos guía no hay centro ni radio que conservar: no se rehace
         self._ultima_figura = None if ce is None else {"h": "estrella", "lineas": ls, "circulos": [ce, ci],
@@ -543,6 +547,20 @@ class LienzoCrearMixin:
         L = math.dist(a, b) or 1e-9
         return abs((b[0] - a[0]) * (cur[1] - a[1]) - (b[1] - a[1]) * (cur[0] - a[0])) / L
 
+    _ancho_rechazado = None      # el último clic de ancho de una ranura que no se pudo crear
+
+    def _motivo_ranura(self, tipo, puntos, ancho, cur):
+        """B-1676: por qué no se puede crear la ranura de la vista previa ("" si se puede). Sin ancho solo se marca si la
+        mano ya salió del último punto o si ese clic se rechazó: recién puesto el punto no hay nada mal todavía."""
+        sobre_el_punto = math.dist(cur, self.clics[len(puntos) - 1][1]) < 1e-9 and cur != self._ancho_rechazado
+        try:
+            Boceto().agregar_ranura(tipo, puntos, max(ancho, 1e-3) if sobre_el_punto else ancho)
+        except ErrorBoceto as e:
+            return str(e)
+        except (ValueError, ZeroDivisionError, IndexError):     # como `_temporal`: la vista previa no rompe el pintado
+            pass
+        return ""
+
     def _crear_ranura(self, h, c, cur):
         tipo = {"ranura_centro": "centro", "ranura_total": "total", "ranura_punto": "punto",
                 "ranura_arco_3p": "arco_3p", "ranura_arco_centro": "arco_centro"}[h]
@@ -562,7 +580,7 @@ class LienzoCrearMixin:
 
     def _tope_espiral(self, centro, inicio, vueltas, paso):
         if math.dist(centro, inicio) + abs(paso * vueltas) > MEDIDA_MAXIMA:        # B-715
-            raise ErrorBoceto(f"«Paso»: la espiral pasa de {formato.numero(MEDIDA_MAXIMA)} mm.")
+            raise ErrorBoceto(f"«Paso»: la espiral pasa de {_largo(MEDIDA_MAXIMA)}.")
 
     def _espiral(self, centro, inicio, vueltas, paso):
         self._tope_espiral(centro, inicio, vueltas, paso)
@@ -605,7 +623,7 @@ class LienzoCrearMixin:
                     self.clics = []
                 else:                      # espera: un clic de más en el vacío no agrega puntos
                     del c[plugin.puntos:]
-                    self.mensaje.emit("Arrastrá puntos o asas. Enter confirma, Esc cancela.")
+                    self.mensaje.emit("Arrastrá asas. Enter acepta, Esc cancela.")
         elif h == "linea" and len(c) == 2:
             if math.dist(c[0][1], c[1][1]) < 1e-9:
                 c.pop()
@@ -686,7 +704,7 @@ class LienzoCrearMixin:
         elif h == "arco_tangente":
             if len(c) == 1:
                 if c[0][0] is None or not self._curvas_con_extremo(c[0][0]):
-                    self.mensaje.emit("Hacé clic en el extremo de una curva abierta.")
+                    self.mensaje.emit("Clic en la punta de una curva abierta.")
                     self.clics = []
             elif len(c) == 2:
                 pid = c[0][0]
@@ -721,7 +739,7 @@ class LienzoCrearMixin:
             if self._crear_ranura(h, c, c[-1][1]):
                 self.clics = []
             else:
-                c.pop()                 # B-1022: ancho 0 u otro error: avisa y sigue en el paso del ancho
+                self._ancho_rechazado = c.pop()[1]      # B-1022: ancho 0 u otro error: avisa y sigue en el paso del ancho
         elif h in SPLINES and len(c) >= 2:
             if h == "spline_ajuste" and len(c) >= 4 and math.dist(c[-1][1], c[0][1]) < 1e-9:
                 self._terminar_spline(cerrar=True)
@@ -756,7 +774,7 @@ class LienzoCrearMixin:
                 if camino is not None and isinstance(self.b.curvas.get(camino), Texto):
                     camino = None
                 if camino is None:
-                    self.mensaje.emit("Texto: clic en la otra esquina (o el mismo lugar: 5 mm).")
+                    self.mensaje.emit(f"Otra esquina (mismo lugar: {_largo(5)}).")
                     return                              # falta la 2.ª esquina del cuadro
             en_curva, caja, altura_ini, rect = {}, {}, self.opciones["altura_texto"], None
             if camino is not None:
@@ -800,7 +818,7 @@ class LienzoCrearMixin:
                 self.opciones["ajustes_kerning"] = []          # el kerning a mano es de ESE texto
                 return ok
             if camino is not None:
-                self.mensaje.emit("Texto en curva: las letras siguen la curva elegida.")
+                self.mensaje.emit("Las letras siguen la curva elegida.")
             self.opciones["ajustes_kerning"] = []
             from .asas_boceto import asas_texto
             self._abrir_entrada(["Texto", "Altura", "∠", "Espaciado (%)", "Interlineado"],
@@ -860,7 +878,7 @@ class LienzoCrearMixin:
         ids = self._seleccion_util()
         if not ids:
             if avisar:
-                self.mensaje.emit("Seleccioná primero la geometría (clic en las curvas).")
+                self.mensaje.emit("Primero elegí las curvas.")
             return
         if h == "simetria":
             self.elegir_campo_simetria("eje")

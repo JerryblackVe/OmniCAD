@@ -102,6 +102,12 @@ def test_el_proceso_aparte_no_completa_por_su_cuenta(tmp_path, monkeypatch):
     monkeypatch.setattr(aislado, "EN_HIJO", True)
     doc.recalcular(0)
     assert not any("completada" in r for r in _todas(doc))
+    # Tampoco al aplicar el cambio ensayado: completaba uno recién nacido y la duda se callaba según la carga.
+    _editar(doc, "extrusion", distancia="9 mm")
+    assert not any("completada" in r for r in _todas(doc))
+    # Para ponerse igual que el padre (`aislado._documento`) sí completa.
+    doc.completar_referencias(len(doc.operaciones), *doc.operaciones, del_padre=True)
+    assert any(r.get("completada") for r in _todas(doc))
 
 
 def test_una_herramienta_de_la_api_completa_y_deshacer_no_avisa(tmp_path):

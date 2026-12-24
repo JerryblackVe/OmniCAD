@@ -103,6 +103,10 @@ class ErrorComando(ValueError):
     """Faltan datos para armar la operación (se muestra en el panel, no es un error del modelo)."""
 
 
+class ErrorArchivo(ErrorComando):
+    """El archivo elegido no se puede leer o no sirve: es un error, no algo que falte elegir (B-1693)."""
+
+
 class ErrorSeleccion(ErrorComando):
     """La selección no sirve para el campo indicado."""
 
@@ -183,11 +187,13 @@ class Expresion(Campo):
 
 
 class Opciones(Campo):
-    """Lista desplegable. `opciones`: dict clave → texto (o (texto, ícono))."""
+    """Lista desplegable. `opciones`: dict clave → texto (o (texto, ícono)). `motivo_opcion_si(valores, opción)` deja
+    esa sola opción en gris y devuelve por qué (None: habilitada)."""
 
-    def __init__(self, clave, etiqueta, opciones, defecto=None, **kw):
+    def __init__(self, clave, etiqueta, opciones, defecto=None, motivo_opcion_si=None, **kw):
         super().__init__(clave, etiqueta, defecto if defecto is not None else next(iter(opciones)), **kw)
         self.opciones = opciones
+        self.motivo_opcion_si = motivo_opcion_si
 
 
 class OpcionesVivas(Opciones):
@@ -478,6 +484,8 @@ def hit_desde_ref(ref, estado, mallas=None):
     except Exception:  # noqa: BLE001 — la referencia perdida se muestra igual (sin resalte)
         return hit
     hit.update(forma=e.forma, cuerpo=e.cuerpo, plano=e.plano, es_linea=e.tipo != "curva_boceto" or e.eje is not None)
+    if e.punto is not None:
+        hit["punto"] = e.punto       # la medida de un vértice o punto es su posición
     if e.tipo == "curva_boceto":
         hit["construccion"] = es_curva_construccion(e.boceto.boceto, ref["curva"])
     try:
@@ -516,6 +524,45 @@ def _con_forma(hit, estado):
         return dict(hit, forma=ent.resolver(hit["ref"], estado).forma)
     except Exception:  # noqa: BLE001
         return hit
+
+
+def _origen_de(ref, estado):
+    """El objeto del que salen el resalte y la medida de `ref` en `estado` (None si no está): si es otro, se rearma."""
+    if ref.get("cuerpo"):
+        cuerpo = estado.cuerpos.get(ref["cuerpo"])
+        return None if cuerpo is None else cuerpo.forma
+    if ref.get("boceto"):
+        return estado.bocetos.get(ref["boceto"])
+    if ref.get("tipo") in ("plano", "eje", "punto"):
+        return {"plano": estado.planos, "eje": estado.ejes, "punto": estado.puntos}[ref["tipo"]].get(ref.get("id"))
+    return estado        # componente o paso del timeline: salen de varios cuerpos
+
+
+def _mismo_lugar(hit, nuevo):
+    """True si la cara, arista o vértice de `nuevo` sigue donde estaba el de `hit` (misma caja envolvente)."""
+    from ..nucleo import geometria as geo
+    if hit.get("forma") is None or nuevo["forma"] is None:
+        return False
+    a, b = geo.caja_envolvente(hit["forma"]), geo.caja_envolvente(nuevo["forma"])
+    return all(abs(x - y) <= 1e-6 for p, q in zip(a, b, strict=True) for x, y in zip(p, q, strict=True))
+
+
+def hits_al_dia(hits, antes, ahora, mallas=None, estricto=False):
+    """B-2157: `hits` elegidos sobre el estado `antes`, vistos en `ahora`: lo que no cambió queda tal cual, lo que cambió
+    se rearma (resalte y forma nuevos) y lo que ya no existe se saca. Devuelve la MISMA lista si nada cambió.
+    `estricto` (selección sin comando): una cara, arista o vértice que no sigue en su lugar se suelta. La referencia tolera
+    cambios para que las operaciones sigan andando y puede caer en otra cara (la de enfrente), que el usuario no eligió."""
+    salida, cambio = [], False
+    for h in hits:
+        if _origen_de(h["ref"], antes) is _origen_de(h["ref"], ahora):
+            salida.append(h)
+            continue
+        cambio = True
+        nuevo = hit_desde_ref(h["ref"], ahora, mallas)
+        # sin «forma»: la referencia ya no se encuentra
+        if "forma" in nuevo and not (estricto and nuevo["tipo"] in ("cara", "arista", "vertice") and not _mismo_lugar(h, nuevo)):
+            salida.append(nuevo)
+    return salida if cambio else hits
 
 
 def buscar_misma(lista, hit, estado):
@@ -1104,6 +1151,7 @@ class PanelComando(QFrame):
         self._dura_previa, self._previa_limpia = None, False
         self._ms_previa = None          # FL-1: (firma, ms, magnitud B-438) de la última previa, en la ventana o aparte
         self.cerrando = False           # True desde `_cerrar`: la ventana no redibuja el estado viejo antes de cerrar
+        self._aplicando = False         # True mientras la propia tarjeta cambia el documento (Aceptar)
         self._previa_aparte = False     # la última previa pedida se calcula en el hijo: aceptar no espera su malla
         self._t_hijo = QTimer(self, interval=16)
         self._t_hijo.timeout.connect(self._recibir_previa)
@@ -1452,17 +1500,27 @@ class PanelComando(QFrame):
         if deshabilitado.entrada(base):                    # P-169: el campo entero, en gris con su motivo
             w.setEnabled(False)
             w.setToolTip(deshabilitado.motivo(base))
-        for k in getattr(campo, "opciones", ()):           # P-169: una opción de la lista o de la fila de íconos
-            if not deshabilitado.entrada(f"{base}.{k}"):
+        self._poner_opciones_grises(campo, w)
+        return w
+
+    def _poner_opciones_grises(self, campo, w):
+        """Opciones sueltas en gris: las de la lista central (P-169) y las que `motivo_opcion_si` apaga con los valores
+        de ahora. Sin esa función, una opción sana no se toca."""
+        segun = getattr(campo, "motivo_opcion_si", None)
+        for k in getattr(campo, "opciones", ()):
+            texto = deshabilitado.motivo(f"{self.comando.CLAVE}.{campo.clave}.{k}")
+            if texto is None and segun is not None:
+                motivo = segun(self.valores, k)
+                texto = f"No disponible: {motivo}" if motivo else None
+            if texto is None and segun is None:
                 continue
             if isinstance(w, QComboBox):
                 i = w.findData(k)
-                w.model().item(i).setEnabled(False)
-                w.setItemData(i, deshabilitado.motivo(f"{base}.{k}"), Qt.ToolTipRole)
+                w.model().item(i).setEnabled(texto is None)
+                w.setItemData(i, texto, Qt.ToolTipRole)
             elif isinstance(w, _FilaBotones):
-                w.boton(k).setEnabled(False)
-                w.boton(k).setToolTip(deshabilitado.motivo(f"{base}.{k}"))
-        return w
+                w.boton(k).setEnabled(texto is None)
+                w.boton(k).setToolTip(texto or w.itemText(w.findData(k)))
 
     def _motivo_gris(self, campo):
         """Por qué el campo está en gris con los valores de ahora (`motivo_si`), o None."""
@@ -1837,6 +1895,8 @@ class PanelComando(QFrame):
                 self.etiquetas[c.clave].setVisible(vis)
             if c.motivo_si is not None:
                 self._poner_gris(c, self.widgets[c.clave], dict.get(self.etiquetas, c.clave))
+            if getattr(c, "motivo_opcion_si", None) is not None:
+                self._poner_opciones_grises(c, self.widgets[c.clave])
             if isinstance(c, Personalizado):
                 self.widgets[c.clave].update()             # un dibujo que depende de otros valores (FU-2)
             if c.etiqueta_si is not None:
@@ -2050,6 +2110,8 @@ class PanelComando(QFrame):
     def _activar(self, campo):
         self.activa = campo
         self.activada.emit(campo)
+        if (self._uso_error or "").startswith("Elegí"):     # B-2113: la guía sigue al campo que se toca
+            self._programar()
         if self._sobre_hit is not None:     # otro campo: la previa del cursor ya no corresponde
             self._sobre_hit = None
             self._programar()
@@ -2285,6 +2347,9 @@ class PanelComando(QFrame):
                 self._activar(c)
                 self._elegida(hit)
                 return
+        filtros = self._filtros(campo)      # B-2134: el campo pide cara plana y se tocó una curva: decirlo
+        if "cara_plana" in filtros and "cara" not in filtros and self.visor.elegir_entidad(pos, {"cara"}) is not None:
+            self._mostrar("Esa cara es curva: elegí una cara plana", aviso=True)
 
     def _siguiente_seleccion(self, campo):
         sels = [c for c in self.campos if isinstance(c, Seleccion) and self._a_la_vista(c)]
@@ -2415,7 +2480,7 @@ class PanelComando(QFrame):
             except ErrorComando as e:
                 if self.comando.TEXTO_ACEPTAR != "Cerrar":      # UX-7: falta algo por elegir: Aceptar gris y el motivo abajo; «Cerrar» no necesita datos
                     self.boton_ok.setEnabled(False)
-                self._mostrar(str(e), tipo="instruccion")
+                self._mostrar(str(e), tipo="error" if isinstance(e, ErrorArchivo) else "instruccion")
             except ErrorExpresion as e:
                 self._mostrar(str(e), tipo="invalido")
                 self._mostrar_campo_invalido()
@@ -2436,7 +2501,8 @@ class PanelComando(QFrame):
                 self._seleccion_invalida = self.filas_sel[e.campo].boton
                 self._seleccion_invalida.setStyleSheet(f"background: {temas.color('campo_error')};")
             self.boton_ok.setEnabled(False)       # B-1178: si no se puede crear el paso, Aceptar queda gris (como Fusion)
-            self._mostrar(str(e), tipo="invalido" if isinstance(e, (ErrorSeleccion, ErrorExpresion)) else "instruccion")
+            self._mostrar(str(e), tipo="error" if isinstance(e, ErrorArchivo) else
+                          "invalido" if isinstance(e, (ErrorSeleccion, ErrorExpresion)) else "instruccion")
             if isinstance(e, ErrorExpresion):
                 self._mostrar_campo_invalido()
                 self.boton_ok.setEnabled(False)       # B-2094: el error de una fila no marca un campo y lo re-encendía
@@ -2862,6 +2928,12 @@ class PanelComando(QFrame):
         """Estado del panel. `tipo`: instruccion (falta elegir algo), invalido (valor mal escrito), aviso, calculando o error;
         sin `tipo`, `aviso=True` es un aviso y lo demás un error. El símbolo acompaña al color."""
         tipo = tipo or ("aviso" if aviso else "error")
+        if (tipo == "instruccion" and texto.startswith(("Elegí: ", "Elegí al menos")) and isinstance(activo := self.activa, Seleccion) and activo.minimo
+                and self._visible(activo) and _cuantos(self.valores.get(activo.clave)) < activo.minimo
+                # si es el primero que falta, el mensaje ya habla de él y dice más («Elegí: una cara»)
+                and activo is not next((c for c in self.campos if isinstance(c, Seleccion) and not c.oculta and self._visible(c)
+                                        and _cuantos(self.valores.get(c.clave)) < c.minimo), None)):
+            texto = f"Elegí: {activo.etiqueta}"      # B-2113: si al campo activo le falta, se nombra ese y no el primero
         if tipo in ("error", "aviso"):
             texto = texto.lstrip("⚠ ")      # B-611/B-1155: el kernel ya trae su ⚠ y el panel suma su ✖: un solo ícono
         if registro_uso.activo is not None and texto and texto != self._uso_error:
@@ -2929,7 +3001,11 @@ class PanelComando(QFrame):
                 return
             finally:
                 self.comando.aceptando = False
-        confirmado = True if self.confirmar is None else self.confirmar(op)
+        self._aplicando = True
+        try:
+            confirmado = True if self.confirmar is None else self.confirmar(op)
+        finally:
+            self._aplicando = False
         if confirmado is None:          # FL-3b: se calcula aparte; la ventana vuelve a llamar a `aceptar` al terminar
             return
         if not confirmado:
@@ -2966,7 +3042,11 @@ class PanelComando(QFrame):
                     raise                   # Esc en plena espera: lo atiende `_intentar` de la ventana
                 fallo.append(e)
         # B-893: con la ventana, su cálculo aparte va en otro hilo (FL-3b) y se repite al terminar
-        hecho = v._cambio_aparte(aplicar, reintento) if v is not None else aplicar() or True
+        self._aplicando = not self.comando.VIVA      # la viva sigue abierta: su propio cambio también se ve
+        try:
+            hecho = v._cambio_aparte(aplicar, reintento) if v is not None else aplicar() or True
+        finally:
+            self._aplicando = False
         if fallo:
             if v is not None:
                 v.releer_espacios()          # P-400: la transacción volvió atrás lo que la ventana ya había leído
@@ -2974,6 +3054,33 @@ class PanelComando(QFrame):
             self._marcar_campo_de(fallo[0])
             return False
         return True if hecho else None
+
+    def al_cambiar_documento(self):
+        """B-2157: el documento cambió desde afuera con la tarjeta abierta (timeline, parámetros, rehacer): lo elegido, su
+        resalte, su medida y la previa pasan al modelo nuevo. True si la tarjeta cambió de modelo."""
+        if self.cerrando or self._aplicando:
+            return False
+        doc, op = self.ctx.doc, self.ctx.op
+        if op is not None and all(o.id != op.id for o in doc.operaciones):      # se borró el paso que se editaba
+            QTimer.singleShot(0, self, self.cancelar)
+            return False
+        indice = doc.marcador if op is None else doc.indice(op.id)
+        estado, antes = doc.estado_en(indice), self.ctx.estado
+        if estado is antes:
+            return False
+        self.ctx.indice, self.ctx.estado = indice, estado
+        cambio = False
+        for c in self.campos:
+            if isinstance(c, Seleccion) and self.valores.get(c.clave):
+                hits = hits_al_dia(self.valores[c.clave], antes, estado)
+                cambio |= hits is not self.valores[c.clave]
+                self.valores[c.clave] = hits
+        if cambio:
+            self._refrescar_seleccion()
+        if self.comando.VIVA:           # tarjeta viva: sin previa que rehacer, y su mensaje queda
+            return False
+        self._programar()
+        return True
 
     def cancelar(self):
         if self.cerrando:       # B-1031: otro aviso cerraría el panel que la ventana abrió después de este

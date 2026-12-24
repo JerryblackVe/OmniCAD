@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QDialog, QFileDial
                                QMessageBox, QSizePolicy, QStackedWidget, QToolButton, QTreeWidget, QVBoxLayout, QWidget)
 
 from .. import (NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk, sdk_comandos_nativos, sdk_fabrica, sdk_formatos_archivo,
-                sdk_interfaz)
+                sdk_interfaz, sdk_vista)
 from ..ejemplo import crear_documento_ejemplo
 from .. import informes_error
 from ..api import cinta_personal
@@ -63,7 +63,7 @@ from .medidas import NOMBRES as _NOMBRES_ENTIDAD
 from .arrastre_componente import ArrastreComponente
 from .avisos import AvisoFlotante
 from .cinta import Cinta
-from .comando import ContextoComando, PanelComando
+from .comando import ContextoComando, PanelComando, hits_al_dia
 from .formulario import un_renglon
 from .guardar_archivo import confirmar_reemplazo, pedir_ruta
 from .comandos import CATALOGO, comando_para
@@ -428,6 +428,8 @@ class VentanaPrincipal(QMainWindow):
         self.navegador.accion.connect(self._accion_navegador)
         self.navegador.renombrado.connect(self._renombrar_desde_navegador)
         self.visor.plano_elegido.connect(self._plano_elegido)
+        self.visor.cara_no_admitida.connect(
+            lambda: self.area.mostrar_aviso("En esta cara curva todavía no se puede dibujar"))
         self.area.selector_plano.elegido.connect(self._plano_por_nombre)
         self.visor.eleccion_cancelada.connect(self._esc_eleccion)
         self.visor.eleccion_cancelada.connect(lambda: setattr(self, "_herramienta_pendiente", None))
@@ -441,6 +443,7 @@ class VentanaPrincipal(QMainWindow):
         self.visor.seleccion_region.connect(self._seleccion_region)
         self.visor.entidad_pintada.connect(self._entidad_pintada)
         self.seleccion = []                 # lo elegido en la vista sin comando abierto (preselección)
+        self._estado_seleccion = None       # B-2157: el modelo sobre el que se armó `seleccion`
         self._seleccion_avisada = ("", [])  # lo último dicho a los plugins («seleccion_cambiada»)
         self._ultimo_comando = None         # para «Repetir» del menú contextual
         self.visor.set_filtro(FILTRO_SELECCION)
@@ -1359,6 +1362,10 @@ class VentanaPrincipal(QMainWindow):
         if fallos:
             QMessageBox.warning(self, NOMBRE_APP, "\n".join(fallos))
         if antes - set(ahora):
+            docs = {id(d): d for d in (self.doc, *(p.doc for p in self._pestanas))}.values()
+            for doc in docs:        # B-2153: desactivado o desinstalado, sus dibujos (también los fijos) se van ya
+                for nombre in antes - set(ahora):
+                    sdk_vista.quitar_capas_de(doc, nombre)
             QMessageBox.information(self, NOMBRE_APP, "Para quitarlo, cerrá OmniCAD y volvé a abrirlo.")
         elif not fallos:
             self.mensaje("✓ Plugin activado: está en UTILIDADES › COMPLEMENTOS")
@@ -1725,6 +1732,7 @@ class VentanaPrincipal(QMainWindow):
         ocultos = doc.propiedad("__navegador__", "ocultos", [])
         self.ocultos = set(ocultos) if isinstance(ocultos, list) and all(isinstance(i, str) for i in ocultos) else set()
         self._consumidos = {}               # B-755: {id de la extrusión: bocetos que ocultó al aceptarla}
+        self.seleccion = []                 # B-2157: la del documento anterior no se busca (ni se mide) en este
         self.vis = dict(VISIBILIDAD_INICIAL)
         doc.suscribir(self._actualizar)
         self._actualizar()
@@ -1747,7 +1755,8 @@ class VentanaPrincipal(QMainWindow):
         self.visor._orto_cara = pestana.orto_cara
         self.visor.update()
         try:
-            self._seleccionar(pestana.seleccion)
+            self._seleccionar(hits_al_dia(pestana.seleccion, pestana.estado_seleccion, self._estado_visible(),
+                                          self.mallas_visor(), estricto=True) if pestana.seleccion else [])
         except (KeyError, ValueError, AttributeError):  # lo elegido ya no existe: queda sin elegir
             self._seleccionar([])
 
@@ -1768,7 +1777,7 @@ class VentanaPrincipal(QMainWindow):
         p = self._pestanas[self._indice_doc]
         p.por_autoguardar = bool(p.doc.modificado)     # atrás no cambia: un autoguardado más alcanza
         p.camara, p.orto_cara = self.visor._camara(), self.visor._orto_cara
-        p.seleccion = list(self.seleccion)
+        p.seleccion, p.estado_seleccion = list(self.seleccion), self._estado_seleccion
         p.mallas = dict(self.visor._cache)
 
     def _al_elegir_pestana(self, i):
@@ -1951,6 +1960,8 @@ class VentanaPrincipal(QMainWindow):
     def _actualizar(self):
         self._t_basura.start()
         self._actualizar_unidades()
+        if self.panel is not None and not self.modo_boceto.activo and self.panel.al_cambiar_documento():
+            self._estado_previa = self.panel.ctx.estado        # la previa vieja no tapa el modelo nuevo
         estado = self.doc.estado_final
         self.arrastre.sincronizar()
         self._refrescar_visibilidad()
@@ -1974,6 +1985,12 @@ class VentanaPrincipal(QMainWindow):
             self.area.reubicar()
         if self.timeline.estado.toolTip().startswith("Calculando"):
             self._t_mensaje.stop()              # terminó: el aviso de `_calculando` no espera sus 30 s
+        if self.seleccion:          # B-2157: resalte y medida de lo elegido, del modelo que quedó
+            estado_elegido = self._estado_visible()
+            hits = hits_al_dia(self.seleccion, self._estado_seleccion, estado_elegido, self.mallas_visor(), estricto=True)
+            self._estado_seleccion = estado_elegido
+            if hits is not self.seleccion:
+                self._seleccionar(hits, nueva=False)
         if not self._t_mensaje.isActive():
             self._mostrar_estado(self._info_sel or texto)
         self._anunciar_avisos()
@@ -2093,7 +2110,8 @@ class VentanaPrincipal(QMainWindow):
                                            if not k.componente],
                                   [(b.op_id, nombres.get(b.op_id, b.nombre),
                                     *estado_boceto(en_edicion[b.op_id] if b.op_id in en_edicion
-                                                   else b.solver if b.boceto.curvas else None))
+                                                   else b.solver if b.boceto.curvas else None,
+                                                   self.modo_boceto.lienzo.b if b.op_id in en_edicion else b.boceto))
                                    for b in bocetos_nav.values()], self.ocultos, self.vis,
                                   [(i, nombres.get(i, pl.nombre), "plano_desfase") for i, pl in estado_nav.planos.items()] +
                                   [(i, nombres.get(i, n), "eje_arista") for i, (_p, _d, n) in estado_nav.ejes.items()] +
@@ -2939,11 +2957,13 @@ class VentanaPrincipal(QMainWindow):
         if ok:
             self.seleccionar_entidades(conjuntos[nombre])
 
-    def _seleccionar(self, hits):
+    def _seleccionar(self, hits, nueva=True):
+        """`nueva=False`: la misma selección puesta al día tras un cambio del modelo; no abre el navegador ni pisa el aviso."""
         self.seleccion = list(hits)
+        self._estado_seleccion = self._estado_visible()
         claves = [h["ref"].get("cuerpo") or h["ref"].get("boceto") or h["ref"].get("id")
                   for h in self.seleccion]
-        revelar = not self.prefs["navegador/no_desplegar_al_seleccionar"]
+        revelar = nueva and not self.prefs["navegador/no_desplegar_al_seleccionar"]
         self.navegador.seleccionar(claves, revelar=revelar)
         if claves and revelar and self._limpia is None:
             self.acciones["ver_navegador"].setChecked(True)
@@ -2951,7 +2971,11 @@ class VentanaPrincipal(QMainWindow):
         prims = [p for h in self.seleccion for p in (h.get("dibujo") or [])]
         self.visor.set_capa("preseleccion", prims)
         from .medidas import texto_medidas
-        self.info_seleccion(texto_medidas(self.seleccion, self._estado_visible()))
+        texto = texto_medidas(self.seleccion, self._estado_seleccion)
+        if nueva:
+            self.info_seleccion(texto)
+        else:
+            self._info_sel = texto          # lo muestra `_actualizar`, si no hay un aviso a la vista
         self._actualizar_sugerencias()
         self._resaltar_origen()
         if self.asistente is not None:
@@ -3176,7 +3200,7 @@ class VentanaPrincipal(QMainWindow):
             h = self.modo_boceto.lienzo.ultima_herramienta
             accion = self.modo_boceto.acciones.get(f"sk_{h}")
             repetir = I(f"Repetir {HERRAMIENTAS.get(h, (h,))[0]}" if h else "Repetir", self.repetir_ultimo if h else None,
-                        accion.icon() if accion else None, h is not None)
+                        accion.icon() if accion else None, h is not None and (accion is None or accion.isEnabled()))
         else:
             repetir = I(f"Repetir {ultimo.TITULO}" if ultimo else "Repetir", (lambda: self.ejecutar_comando(ultimo()))
                         if ultimo else None, icono(ultimo.ICONO) if ultimo else None, ultimo is not None)
@@ -3203,9 +3227,9 @@ class VentanaPrincipal(QMainWindow):
         from .menu_radial import ItemRadial as I
         mb = self.modo_boceto
 
-        def herramienta(clave):
+        def herramienta(clave):     # en el boceto, en gris como en la cinta; fuera, pide el plano y queda activa
             a = mb.acciones[clave]
-            return I(a.text().split("\t")[0], lambda: self._herramienta_boceto(clave), a.icon(), True)
+            return I(a.text().split("\t")[0], lambda: self._herramienta_boceto(clave), a.icon(), a.isEnabled() or not mb.activo)
 
         return [I("Terminar boceto", mb.terminar, icono("terminar"), mb.activo), herramienta("sk_rectangulo"),
                 herramienta("sk_spline_ajuste"), herramienta("sk_proyectar"), herramienta("sk_linea"),
@@ -3246,7 +3270,8 @@ class VentanaPrincipal(QMainWindow):
         if "apoyar" in CATALOGO and self.doc.estado_final.cuerpos:   # con lo elegido, o con todo si no hay nada
             filas.append((CATALOGO["apoyar"].TITULO, lambda c=CATALOGO["apoyar"]: self._apoyar_en_plano(c)))
         if self.modo_boceto.activo:                     # B-739: la manija de una spline, a un clic del botón derecho
-            filas.append(("Manija de spline", lambda: self._herramienta_boceto("sk_manija")))
+            filas.append(("Manija de spline", lambda: self._herramienta_boceto("sk_manija"), "",
+                          self.modo_boceto.acciones["sk_manija"].isEnabled()))
         if self.seleccion:
             filas.append(("Borrar la selección", lambda: self._seleccionar([])))
         if filas:
@@ -4324,9 +4349,10 @@ class VentanaPrincipal(QMainWindow):
                                         "activalo o corregí su plano de referencia para editarlo.")
                 return
             from ..api.herramientas_boceto import actualizar_alturas_texto, adoptar_resuelto
+            from ..restricciones.boceto import ACOMODO
             boceto = op.rehacer_en(op.boceto.copia())     # con las siluetas rehechas (H-77)
-            if not boceto.acomodo:          # guardado sin los acomodos nuevos: arranca de lo que se ve, así no se mueve
-                adoptar_resuelto(boceto, br)
+            if boceto.acomodo < ACOMODO:    # guardado sin los acomodos nuevos: arranca de lo que se ve, así no se mueve
+                adoptar_resuelto(boceto, br, self)
             actualizar_alturas_texto(boceto, br)
             # La receta guarda fórmulas; el editor arranca en las matrices ya evaluadas que muestra el visor.
             for oid, objeto in boceto.objetos.items():

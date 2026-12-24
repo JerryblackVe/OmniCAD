@@ -117,7 +117,7 @@ Archivo › Plugins y se respeta (no se reinstalan; el id queda en `plugins_de_f
   se guarda en git.**
 - **Lista central:** `DE_FABRICA` en `clon/omnicad/sdk_fabrica.py`: id, versión exacta de su rueda (la de su `pyproject.toml`) y
   **tope de permisos** que se aprueba solo. Sumar un plugin de fábrica = su carpeta + esa entrada. Si la rueda declara más
-  que el tope, queda instalada pero sin activar ni aprobar (decide la persona en Archivo › Plugins). Al activarlo solo se
+  que el tope, queda instalada pero sin activar ni aprobar (decide la persona en Archivo › Plugins, que al tildarlo muestra sus permisos). Al activarlo solo se
   toca a ese id: no se aprueba a otros plugins. Una marca `plugins_de_fabrica.json` ilegible no cuenta como primer arranque.
 - **Desde el código:** al primer arranque se arma la rueda desde la fuente y se instala; **en el instalador y la app
   congelada:** `instalador/armar.py` arma las ruedas en `clon/omnicad/recursos/plugins_de_fabrica/` antes de congelar y no
@@ -326,11 +326,14 @@ def proyectar(alambre, cara, direccion):
     return salida
 ```
 
-Para una cara **cilíndrica o cónica** hay algo más corto y que conserva las medidas: `sdk.geo.mapa_de_cara(cara, ancla)`
+Para una cara **cilíndrica, cónica o de extrusión** hay algo más corto y que conserva las medidas: `sdk.geo.mapa_de_cara(cara, ancla)`
 (SDK 1.78, capacidad `geo_mapa_de_cara`) da un mapa entre una hoja plana (x, y en mm, con su origen en `ancla`, un punto de la
 cara) y la cara: `mapa.a_cara(puntos_2d)` lleva puntos de la hoja a la cara y `mapa.a_hoja(puntos_3d)` los trae de vuelta, y un
 segmento de la hoja mide en la cara lo mismo. `mapa.limite_x` es el ancho (mm, a cada lado del ancla) que cabe sin pasar de
-media vuelta. En un cilindro `x` corre por la circunferencia e `y` por el eje; en un cono, `y` sigue la generatriz.
+media vuelta. En un cilindro `x` corre por la circunferencia e `y` por el eje; en un cono, `y` sigue la generatriz. En la
+**extrusión de una curva** (spline, elipse…; `mapa.tipo == "extrusion"`) `x` es el largo de arco de su sección e `y` la altura;
+`mapa.rango_x` da los dos extremos (abierta, termina en los bordes de la cara). Antes de OmniCAD con P-609 esas caras daban el
+mapa `"forma"`, que estira.
 
 **Esfera y forma libre** (SDK 1.83, capacidad `geo_mapa_de_cara_curva`): la misma función da un mapa que **estira**, porque esas
 caras no se desarrollan en un plano. `mapa.tipo` dice cuál es (`"cilindro"`, `"cono"`, `"esfera"` o `"forma"`) y `mapa.distorsion(puntos_2d)`
@@ -355,7 +358,7 @@ material (también en la pared de un agujero), `m["du"]` y `m["dv"]` tangentes, 
 sobre la misma cara, juntalas con `sdk.geo.compuesto(copias)` y cortá o uní UNA vez: `sdk.geo.booleano(base, compuesto, "cortar")`.
 
 Un boceto sobre una cara curva y su texto (`create_sketch` con la cara en `plane`, `add_text`, `extrude`) ya es un relieve o un
-grabado envuelto (cilindro y cono). «En cara» de Patrones PRO (una cara curva en `referencia` de la tarjeta, rectangular; `en="cara"` lo fuerza por API) usa este mismo
+grabado envuelto (cilindro, cono y extrusión de una curva). «En cara» de Patrones PRO (una cara curva en `referencia` de la tarjeta, rectangular; `en="cara"` lo fuerza por API) usa este mismo
 mapa: cada copia se traslada a su lugar de la hoja y se gira para seguir la cara (con `orientacion="identica"`, solo se traslada).
 
 Para pasar de un punto a las coordenadas (u, v) de cualquier cara está `GeomAPI_ProjectPointOnSurf(gp_Pnt(*punto),
@@ -958,7 +961,7 @@ pone con `MallaDeCampo`.
   `funcion(valores, estado)` devuelve los dibujos; las medidas llegan ya en mm y grados (`None` si lo tecleado no
   vale). Se vuelve a llamar con cada cambio, así que tiene que ser rápida y no tocar el documento.
 - **Que queden:** `plugin.mostrar(sesion.doc, "nombre", dibujos)` deja una capa con nombre; con `()` la quita.
-  Hasta 20 capas por plugin. Una capa es del diseño de cuando se puso (SDK 1.31): si el diseño cambia (un paso, un parámetro, deshacer), se quita sola; para que siga, ponela de nuevo desde el evento que corresponda, o ponela con `fija=True` (SDK 1.81, ver abajo). En la ventana, «✕ Quitar dibujos» (arriba de la vista) las saca. Para los agentes: `get_plugin_overlays` y `clear_plugin_overlays`.
+  Hasta 20 capas por plugin. Una capa es del diseño de cuando se puso (SDK 1.31): si el diseño cambia (un paso, un parámetro, deshacer), se quita sola; para que siga, ponela de nuevo desde el evento que corresponda, o ponela con `fija=True` (SDK 1.81, ver abajo). En la ventana, «✕ Quitar dibujos» (arriba de la vista) las saca, salvo las `fija=True`. Para los agentes: `get_plugin_overlays` y `clear_plugin_overlays`.
 
 ### Anotaciones sobre la vista (SDK 1.81)
 
@@ -970,7 +973,7 @@ datos: el plugin no toca Qt. Ejemplo completo: [`24_anotar`](../../clon/tests/pl
 | `color="#RRGGBB"` | Color libre en cualquier dibujo, además de los del tema; otro texto da error claro | `color_libre_en_dibujos` |
 | `alfa=0.35` | Opacidad de 0 (excluido) a 1 en `Polilinea`, `Marcas`, `Circunferencia` y `Vector` (un resaltador es una `Polilinea` ancha con `alfa`) | `dibujos_con_alfa` |
 | `sdk.Rotulo(punto, texto, letra=20, fondo="ninguno")` | Tamaño de letra en píxeles (8 a 96; 0 = el del tema) y fondo: `None` el del tema, `"ninguno"` sin fondo o un color | `rotulo_con_letra_y_fondo` |
-| `plugin.mostrar(doc, "notas", dibujos, fija=True)` | La capa no se quita cuando el diseño cambia (un paso, un parámetro, deshacer); la saca `plugin.mostrar(doc, "notas", ())`, «✕ Quitar dibujos» o `clear_plugin_overlays` | `capas_fijas` |
+| `plugin.mostrar(doc, "notas", dibujos, fija=True)` | La capa no se quita cuando el diseño cambia (un paso, un parámetro, deshacer); la saca `plugin.mostrar(doc, "notas", ())`, `clear_plugin_overlays` o desactivar o desinstalar el plugin; «✕ Quitar dibujos» no | `capas_fijas` |
 | `sdk.simplificar_trazo(puntos, tolerancia_px)` | Quita los puntos que sobran de un trazo (Douglas-Peucker): deja el primero, el último y los que se apartan más de la tolerancia (en las unidades de los puntos, 0 o más); acepta `(x, y)` y `(x, y, z)`, hasta 10 000 puntos (el peor caso, una sierra de 10 000, tarda ~1,5 s: simplificá mientras se dibuja, no al final) | `trazo_simplificado` |
 | `sdk.rayo_contra_cuerpos(doc, rayo)` | `{"punto": [x, y, z], "cuerpo": id, "distancia": mm, "normal": [x, y, z]}` del primer cuerpo que toca el rayo (el `detalle["rayo"]` de un evento `puntero`) o `None`; incluye los cuerpos ocultos y no mira mallas. La `normal` (SDK 1.83) es la normal unitaria de la cara tocada en el punto, hacia afuera del material: con el punto alcanza para armar el plano de esa cara y proyectar un trazo ahí | `rayo_contra_cuerpos` (la `normal`: `rayo_con_normal`) |
 - **SDK 1.85 · tarjetas** (capacidad `botones_de_texto_y_muestras`): un campo «opciones» con `por_fila` y sin `iconos` se
@@ -1015,7 +1018,7 @@ El extra `visor` pone un campo de la tarjeta, o un botón, flotando al lado de s
 **Botones que crea la `vista` (SDK 1.77, capacidad `vista_con_botones_y_pantalla`).** Los controles de arriba son fijos: uno por
 campo. Cuando hace falta uno por copia, por celda o por lo que haya (más de 16), la función `vista(valores, estado)` puede devolver
 `sdk.BotonVista` mezclados con los dibujos: OmniCAD los pone flotando mientras la tarjeta está abierta y los rehace solo cuando
-cambian. Hasta 200; cada uno con un punto `(x, y, z)` (no un campo), un texto de hasta 30 letras y su `poner`, que escribe los campos
+cambian. Hasta 200; cada uno con un punto `(x, y, z)` (no un campo), un texto de hasta 30 letras (uno más largo se corta con «…») y su `poner`, que escribe los campos
 de la tarjeta. Como `poner` se calcula con los valores de ahora, un botón puede ser un interruptor sin guardar estado aparte:
 
 ```python

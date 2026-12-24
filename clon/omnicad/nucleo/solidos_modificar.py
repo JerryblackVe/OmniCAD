@@ -9,8 +9,8 @@ matrices 4x4 numpy). Milímetros y grados. Los errores salen como `geo.ErrorGeom
 
 Límites del kernel (no los tiene OpenCascade, no se emulan):
 - Empalme: sin esquina "Setback", sin continuidad G2, sin radio asimétrico ni "Full Round".
-  OpenCascade SIEMPRE propaga el empalme/chaflán por la cadena tangente de la arista
-  (`cadena_tangente=False` no puede cortarla).
+  OpenCascade SIEMPRE propaga el empalme/chaflán por la cadena tangente de la arista: el de un solo tramo
+  (`solo_elegidas`) se arma aparte con `_empalme_por_perfil`.
 - Chaflán: el kernel solo hace la esquina "Chamfer" (cara triangular); "Miter" se arma con `_ingletear` y "Blend"
   con `_mezclar` (el inglete con las aristas entre chaflanes redondeadas).
 - Desmoldeo: solo caras planas, cilíndricas o cónicas (BRepOffsetAPI_DraftAngle); sin "Parting Line".
@@ -19,6 +19,8 @@ import math
 import os
 import tempfile
 import time
+from contextvars import ContextVar
+from typing import NamedTuple
 
 import numpy as np
 
@@ -36,9 +38,10 @@ def _iniciar_opencascade():
     global BRep_Tool, ChFiDS_Concave, ChFiDS_Convex, ChFiDS_Tangential, Geom2dAPI_PointsToBSpline
     global GeomAPI_ProjectPointOnSurf, GeomAbs_Arc, GeomAbs_C2, GeomAbs_Cone, GeomAbs_Cylinder
     global GeomAbs_BSplineSurface, GeomAbs_BezierSurface
-    global GeomAbs_Intersection, GeomAbs_Line, GeomAbs_Plane, GeomAbs_Sphere, GeomAbs_Torus
+    global GeomAbs_Circle, GeomAbs_Intersection, GeomAbs_Line, GeomAbs_Plane, GeomAbs_Sphere, GeomAbs_Torus
     global IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher
     global IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher, List_TopoDS_Shape, ShapeFix_Face, ShapeFix_Shape
+    global GeomAbs_C1, ShapeCustom, ShapeCustom_RestrictionParameters
     global ShapeFix_ShapeTolerance
     global ShapeUpgrade_UnifySameDomain, TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_VERTEX, TopExp, TopExp_Explorer
     global TopoDS, TopoDS_Edge, TopoDS_Face, TopoDS_Shape, gp_Ax3, gp_Cylinder, gp_Dir, gp_GTrsf, gp_Lin
@@ -62,12 +65,14 @@ def _iniciar_opencascade():
     from OCP.BRepTools import BRepTools
     from OCP.ChFiDS import ChFiDS_Concave, ChFiDS_Convex, ChFiDS_Tangential
     from OCP.Geom2dAPI import Geom2dAPI_PointsToBSpline
-    from OCP.GeomAbs import (GeomAbs_Arc, GeomAbs_BezierSurface, GeomAbs_BSplineSurface, GeomAbs_C2, GeomAbs_Cone,
+    from OCP.GeomAbs import (GeomAbs_Arc, GeomAbs_BezierSurface, GeomAbs_BSplineSurface, GeomAbs_C1, GeomAbs_C2,
+                             GeomAbs_Circle, GeomAbs_Cone,
                              GeomAbs_Cylinder, GeomAbs_Intersection, GeomAbs_Line, GeomAbs_Plane, GeomAbs_Sphere,
                              GeomAbs_Torus)
     from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
     from OCP.OCP.collections import (Array1_gp_Pnt2d, IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher,
                                      IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher, List_TopoDS_Shape)
+    from OCP.ShapeCustom import ShapeCustom, ShapeCustom_RestrictionParameters
     from OCP.ShapeFix import ShapeFix_Face, ShapeFix_Shape, ShapeFix_ShapeTolerance
     from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
     from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_VERTEX
@@ -567,32 +572,201 @@ def _reubicar_arista(forma, ref):
     raise geo.ErrorGeometria("Empalme asimétrico: hacelos en pasos aparte.")
 
 
-def _empalme_por_perfil(forma, arista, radio1, radio2, continuidad, peso_tangencia=1.0, desborde=False):
+def _separar_sueltas(forma, grupos):
+    """([(grupo, arista)], grupos): aparte las aristas cuya cadena tangente sigue en otras NO elegidas, que
+    OpenCascade se llevaría igual."""
+    pedidas = [e for g in grupos for e in g.get("aristas") or []]
+    sueltas, resto = [], []
+    for g in grupos:
+        demas = []
+        for e in g.get("aristas") or []:
+            if all(_contiene(pedidas, o) for o in aristas_cadena_tangente(forma, e)):
+                demas.append(e)
+            else:
+                sueltas.append((g, e))
+        if demas:
+            resto.append(dict(g, aristas=demas))
+    return sueltas, resto
+
+
+def _ubicar_tramo(forma, e):
+    """La arista `e` en la forma ya cortada: el tramo anterior pudo acortar una que lo toca en una esquina viva."""
+    try:
+        return _reubicar_arista(forma, e)
+    except geo.ErrorGeometria as err:
+        raise geo.ErrorGeometria("Sin cadena: las que se tocan, por separado.") from err
+
+
+def _empalmar_tramos(forma, grupos):
+    """B-2070: «Cadena tangente» apagada. Las aristas cuya cadena sigue en otras NO elegidas se redondean solas, con el
+    extremo plano como en Fusion (OpenCascade se llevaría la cadena entera). Devuelve (forma, grupos para el kernel)."""
+    sueltas, resto = _separar_sueltas(forma, grupos)
+    for g, e in sueltas:
+        tipo = g.get("tipo", "constante")
+        if tipo not in ("constante", "cuerda") or g.get("esquina") == "setback":
+            raise geo.ErrorGeometria("Sin cadena: solo radio fijo o de cuerda.")
+        actual = _ubicar_tramo(forma, e)
+        if tipo == "cuerda":
+            phi, c = _angulo_entre_caras(forma, actual), float(g.get("cuerda", 0))
+            if c <= 0 or phi < 1e-6:
+                raise geo.ErrorGeometria("⚠ Cuerda positiva y arista no tangente")
+            r = c / (2 * math.sin(phi / 2))
+        else:
+            r = float(g.get("radio", 0))
+        if r <= 0:
+            raise geo.ErrorGeometria("El radio del empalme debe ser positivo.")
+        forma = _empalme_por_perfil(forma, actual, r, r, "g1", tramo=True)
+    return forma, [dict(g, aristas=[_ubicar_tramo(forma, e) for e in g["aristas"]]) for g in resto]
+
+
+def _lados_de_chaflan(grupo):
+    """lados(alfa) -> (distancia sobre la cara elegida, sobre la otra) de un conjunto de `chaflan`, en una esquina de
+    ángulo `alfa` entre las caras."""
+    tipo, d1 = grupo.get("tipo", "distancia_igual"), float(grupo.get("distancia", 0))
+    if d1 <= 0:
+        raise geo.ErrorGeometria("La distancia del chaflán debe ser positiva.")
+    if tipo == "distancia_igual":
+        return lambda alfa: (d1, d1)
+    if tipo == "dos_distancias":
+        d2 = float(grupo.get("distancia2", 0))
+        if d2 <= 0:
+            raise geo.ErrorGeometria("⚠ La segunda distancia debe ser positiva")
+        return lambda alfa: (d1, d2)
+    if tipo != "distancia_angulo":
+        raise geo.ErrorGeometria(f"Tipo de chaflán desconocido: {tipo}")
+    ang = float(grupo.get("angulo", 45.0))
+    if not 0 < ang < 90:
+        raise geo.ErrorGeometria("⚠ El ángulo del chaflán va de 0 a 90")
+
+    def lados(alfa):
+        a = math.radians(ang)
+        if alfa + a >= math.pi - 1e-6:
+            raise geo.ErrorGeometria("⚠ Chaflán: el ángulo no cierra ahí")
+        return d1, d1 * math.sin(a) / math.sin(alfa + a)
+    return lados
+
+
+def _chaflanar_tramos(forma, sueltas, resto, esquina, avisos):
+    """B-2142: como `_empalmar_tramos`, con la sección recta del chaflán. Primero `resto` con el kernel (igual que
+    siempre) y después cada arista suelta."""
+    resultado = chaflan(forma, resto, cadena_tangente=False, esquina=esquina, avisos=avisos) if resto else forma
+    mapa = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+    for g, e in sueltas:
+        lados = _lados_de_chaflan(g)
+        actual = _ubicar_tramo(resultado, e)
+        vecinas = _padres(mapa, e)
+        if len(vecinas) != 2:
+            raise geo.ErrorGeometria("La arista del chaflán no separa dos caras.")
+        cara = g.get("cara")
+        if cara is None or not _contiene(vecinas, cara):
+            cara = vecinas[0]
+        if g.get("voltear"):
+            cara = vecinas[1] if cara.IsSame(vecinas[0]) else vecinas[0]
+        resultado = _empalme_por_perfil(resultado, actual, 0, 0, "g1", tramo=True, bisel=(TopoDS.Face(cara), lados))
+    return resultado
+
+
+def _seccion_de_bisel(p1, p2):
+    return BRepBuilderAPI_MakeEdge(gp_Pnt(*map(float, p1)), gp_Pnt(*map(float, p2))).Edge()
+
+
+def _empalme_de_arco(forma, arista, caras, radio, bisel=None):
+    """El tramo de `_empalmar_tramos` sobre un arco entre una cara plana y el cilindro de su mismo eje: la sección de la
+    esquina girada lo que mide el arco. `bisel`, como en `_empalme_por_perfil`."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeWire
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeRevol
+    from OCP.gp import gp_Ax1
+    curva = BRepAdaptor_Curve(arista)
+    circ = curva.Circle()
+    o = np.array(_np(circ.Location()))
+    eje = np.array(_np(circ.Axis().Direction()))
+    t0, t1 = curva.FirstParameter(), curva.LastParameter()
+
+    def radial(p):
+        v = p - o - float((p - o) @ eje) * eje
+        return v / np.linalg.norm(v)
+    a, m = (np.array(_np(curva.Value(t))) for t in (t0, (t0 + t1) / 2))
+    plana = cilindro = None
+    for f in caras:
+        sup = BRepAdaptor_Surface(f)
+        plano = _plano_de_cara(f)
+        if plano is not None and abs(float(np.asarray(plano.normal) @ eje)) > 1 - 1e-7:
+            plana = f
+        elif (sup.GetType() == GeomAbs_Cylinder and abs(sup.Cylinder().Radius() - circ.Radius()) < 1e-6
+              and abs(float(np.asarray(_np(sup.Cylinder().Axis().Direction())) @ eje)) > 1 - 1e-7):
+            cilindro = f
+    if plana is None or cilindro is None:
+        raise geo.ErrorGeometria("Sin cadena: solo arcos de plano a cilindro.")
+    d_plana = d_cil = radio
+    if bisel:
+        cara, lados = bisel
+        d_plana, d_cil = lados(math.pi / 2)
+        if _plano_de_cara(cara) is None:
+            d_plana, d_cil = d_cil, d_plana
+    no_entra = "⚠ Chaflán: distancia muy grande. Achicala." if bisel else "⚠ El radio no entra: achicalo"
+    eps = min(1e-3, min(d_plana, d_cil) / 10)
+    s_r = 1.0 if geo.punto_toca(plana, tuple(m + eps * radial(m)), 1e-6) else -1.0
+    s_z = 1.0 if geo.punto_toca(cilindro, tuple(m + eps * eje), 1e-6) else -1.0
+    u1m, u2 = s_r * radial(m), s_z * eje
+    if ((s_r < 0 and d_plana >= circ.Radius() - 1e-7)
+            or not geo.punto_toca(plana, tuple(m + d_plana * u1m), 1e-6)
+            or not geo.punto_toca(cilindro, tuple(m + d_cil * u2), 1e-6)):
+        raise geo.ErrorGeometria(no_entra)
+    convexa = geo.punto_toca(forma, tuple(m + eps * (u1m + u2) / math.sqrt(2)), 1e-9)
+    p1, p2 = a + d_plana * s_r * radial(a), a + d_cil * u2
+    perfil = BRepBuilderAPI_MakeWire()
+    for e in (BRepBuilderAPI_MakeEdge(gp_Pnt(*map(float, a)), gp_Pnt(*map(float, p1))).Edge(),
+              _seccion_de_bisel(p1, p2) if bisel else _perfil_de_empalme(a, p1, p2, "g1"),
+              BRepBuilderAPI_MakeEdge(gp_Pnt(*map(float, p2)), gp_Pnt(*map(float, a))).Edge()):
+        perfil.Add(e)
+    vuelta = BRepPrimAPI_MakeRevol(BRepBuilderAPI_MakeFace(perfil.Wire()).Face(),
+                                   gp_Ax1(circ.Location(), circ.Axis().Direction()), t1 - t0).Shape()
+    return _recortar_esquina(forma, vuelta, convexa, "Chaflán" if bisel else "Empalme")
+
+
+def _empalme_por_perfil(forma, arista, radio1, radio2, continuidad, peso_tangencia=1.0, desborde=False, tramo=False,
+                        bisel=None, por_centro=False, avisos=None):
     """Empalme de una arista recta entre dos caras planas con la sección que se pide (`_perfil_de_empalme`): radio
     asimétrico (`radio1` sobre la primera cara, `radio2` sobre la segunda) y/o continuidad G2. OpenCascade no los tiene:
     se corta (arista convexa) o se rellena (cóncava) con el prisma de la esquina, de la sección a lo largo de la arista.
     El «radio» de cada lado es el del círculo con esa distancia a la esquina (tangente = r / tan(α/2)); con radios iguales
-    y G1 sale el empalme circular de siempre con peso 1; otro peso ajusta el grosor de tangencia (Tangency Weight)."""
+    y G1 sale el empalme circular de siempre con peso 1; otro peso ajusta el grosor de tangencia (Tangency Weight).
+    `bisel` = (cara, lados) lo vuelve el chaflán de un tramo: sección recta, a `lados(alfa)` sobre esa cara y la otra
+    (los radios no se usan). `por_centro`: receta anterior a B-2143, que se orienta por el centro de la cara (en el borde
+    de un hueco queda del lado contrario: sale igual que entonces y deja un aviso)."""
     caras = [TopoDS.Face(f) for f in _padres(_ancestros(forma, TopAbs_EDGE, TopAbs_FACE), arista)]
     curva = BRepAdaptor_Curve(arista)
+    if tramo and len(caras) == 2 and curva.GetType() == GeomAbs_Circle:
+        return _empalme_de_arco(forma, arista, caras, radio1, bisel)
     if len(caras) != 2 or curva.GetType() != GeomAbs_Line or any(_plano_de_cara(f) is None for f in caras):
-        raise geo.ErrorGeometria("Tangencia: solo en aristas rectas y planas.")
+        raise geo.ErrorGeometria("Sin cadena tangente: solo rectas entre planos y arcos." if tramo else
+                                 "Tangencia: solo en aristas rectas y planas.")
+    if bisel:       # la cara elegida primero; los cortes anteriores no le cambian la normal
+        normal = np.asarray(_plano_de_cara(bisel[0]).normal, float)
+        caras.sort(key=lambda f: -float(np.asarray(_plano_de_cara(f).normal, float) @ normal))
     a, b = (np.array([q.X(), q.Y(), q.Z()]) for q in (curva.Value(curva.FirstParameter()), curva.Value(curva.LastParameter())))
     largo = float(np.linalg.norm(b - a))
     t = (b - a) / largo
-    direcciones = []
+    direcciones, lado_viejo = [], False
     for f in caras:
         n = np.asarray(_plano_de_cara(f).normal, float)
         u = np.cross(n, t)
         u /= np.linalg.norm(u)
-        if float((geo.centro_masa(f, True) - a) @ u) < 0:
+        # B-2070, B-2143: con un agujero en la cara, su centro puede quedar del otro lado de la arista
+        toca = [geo.punto_toca(f, tuple((a + b) / 2 + s * min(1e-3, largo / 10) * u), 1e-6) for s in (1, -1)]
+        centro = float((geo.centro_masa(f, True) - a) @ u) < 0
+        al_reves = not toca[0] and (toca[1] or centro)
+        if por_centro:
+            lado_viejo, al_reves = lado_viejo or centro != al_reves, centro
+        if al_reves:
             u = -u
         direcciones.append(u)
     u1, u2 = direcciones
     alfa = math.acos(max(-1.0, min(1.0, float(u1 @ u2))))
     if alfa < 1e-3 or alfa > math.pi - 1e-3:
         raise geo.ErrorGeometria("⚠ Las caras son tangentes: no hay esquina")
-    d1, d2 = radio1 / math.tan(alfa / 2), radio2 / math.tan(alfa / 2)
+    d1, d2 = bisel[1](alfa) if bisel else (radio1 / math.tan(alfa / 2), radio2 / math.tan(alfa / 2))
+    no_entra = "⚠ Chaflán: distancia muy grande. Achicala." if bisel else "⚠ El radio no entra: achicalo"
     centro = (a + b) / 2
     convexa = geo.punto_toca(forma, tuple(centro + 1e-3 * (u1 + u2) / np.linalg.norm(u1 + u2)), 1e-9)
     p1, p2 = a + d1 * u1, a + d2 * u2
@@ -604,18 +778,24 @@ def _empalme_por_perfil(forma, arista, radio1, radio2, continuidad, peso_tangenc
     excesos = [m for m in medidas if m[1] > m[2] * (1 + 1e-9)]
     if excesos and not (desborde and convexa and len(excesos) == 1
                         and all(m[1] < m[2] * (1 - 1e-9) for m in medidas if m is not excesos[0])):
-        raise geo.ErrorGeometria("⚠ El radio no entra: achicalo")
+        raise geo.ErrorGeometria(no_entra)
     # el prisma recto de la esquina sobraría (o dejaría una astilla) si las caras de los extremos no fueran perpendiculares
     por_vertice = _ancestros(forma, TopAbs_VERTEX, TopAbs_FACE)
+    sigue = _ancestros(forma, TopAbs_VERTEX, TopAbs_EDGE) if tramo else None
     for v in _unicos(arista, TopAbs_VERTEX):
+        # B-2070: donde la cadena sigue tangente, el extremo plano del prisma es el corte que corresponde
+        if tramo and any(not o.IsSame(arista) and np.linalg.norm(np.cross(t, _tangente_en_vertice(TopoDS.Edge(o), v))) < 0.02
+                         for o in _padres(sigue, v)):
+            continue
         for f in _padres(por_vertice, v):
             plano = _plano_de_cara(TopoDS.Face(f))
             if not any(f.IsSame(c) for c in caras) and (plano is None or abs(abs(float(np.asarray(plano.normal) @ t)) - 1) > 1e-6):
-                raise geo.ErrorGeometria("Tangencia: caras planas y perpendiculares.")
+                raise geo.ErrorGeometria("Sin cadena tangente: las caras de los extremos no dejan cortar." if tramo else
+                                         "Tangencia: caras planas y perpendiculares.")
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeWire
     perfil = BRepBuilderAPI_MakeWire()
     for e in (BRepBuilderAPI_MakeEdge(gp_Pnt(*map(float, a)), gp_Pnt(*map(float, p1))).Edge(),
-              _perfil_de_empalme(a, p1, p2, continuidad, peso_tangencia),
+              _seccion_de_bisel(p1, p2) if bisel else _perfil_de_empalme(a, p1, p2, continuidad, peso_tangencia),
               BRepBuilderAPI_MakeEdge(gp_Pnt(*map(float, p2)), gp_Pnt(*map(float, a))).Edge()):
         perfil.Add(e)
     prisma = geo.extruir([BRepBuilderAPI_MakeFace(perfil.Wire()).Face()], tuple(t), largo)
@@ -624,8 +804,11 @@ def _empalme_por_perfil(forma, arista, radio1, radio2, continuidad, peso_tangenc
         borde = geo.Plano.desde_marco(a + ancho * u, u, t)
         mas_alla = geo.extruir([_cara_plana(borde, centro, largo + 2 * d)], tuple(u), d)
         if geo.volumen(BRepAlgoAPI_Common(BRepAlgoAPI_Common(prisma, mas_alla).Shape(), forma).Shape()) > 1e-6:
-            raise geo.ErrorGeometria("⚠ El radio no entra: achicalo")
-    return _recortar_esquina(forma, prisma, convexa, "Empalme")
+            raise geo.ErrorGeometria(no_entra)
+    resultado = _recortar_esquina(forma, prisma, convexa, "Chaflán" if bisel else "Empalme")
+    if lado_viejo and avisos is not None:
+        avisos.append("⚠ Paso viejo, lado equivocado: rehacelo")
+    return resultado
 
 
 FACTOR_SETBACK = 1.6        # cuánto crece el radio justo en la esquina (en la distancia de setback vuelve al radio pedido)
@@ -654,7 +837,7 @@ def _radios_con_setback(arista, radio, setback, esquinas):
     return inicio + medio + final
 
 
-def _empalmar_caras_justas(forma, grupos, cadena_tangente):
+def _empalmar_caras_justas(forma, grupos, cadena_tangente, avisos=None):
     """B-400: un radio constante que se come JUSTO una cara vecina (caja de 20 de alto, radio 20) Fusion lo hace y el
     kernel no. Si la arista es recta entre caras planas y no comparte vértice con otra arista elegida, se hace con
     `_empalme_por_perfil` (el prisma de la esquina) y sale de los grupos; si no, sigue al kernel y al error de B-159.
@@ -673,11 +856,12 @@ def _empalmar_caras_justas(forma, grupos, cadena_tangente):
         propios = _unicos(e, TopAbs_VERTEX)
         if not any(o is not e and any(v.IsSame(w) for v in propios for w in _unicos(o, TopAbs_VERTEX))
                    for _, o in elegidas):
-            candidatas.append((e, r))
+            candidatas.append((e, r, g.get("por_centro")))
     hechas = []
-    for e, r in candidatas:
+    for e, r, por_centro in candidatas:
         try:
-            forma = _empalme_por_perfil(forma, _reubicar_arista(forma, e), r, r, "g1")
+            forma = _empalme_por_perfil(forma, _reubicar_arista(forma, e), r, r, "g1", por_centro=por_centro,
+                                        avisos=avisos)
         except geo.ErrorGeometria:
             continue                # no es recta entre planos (o los extremos no son perpendiculares): error de siempre
         hechas.append(e)
@@ -688,21 +872,22 @@ def _empalmar_caras_justas(forma, grupos, cadena_tangente):
     return forma, [g for g in grupos if g["aristas"]], False
 
 
-def _empalme_desbordado(forma, grupos, cadena_tangente):
+def _empalme_desbordado(forma, grupos, cadena_tangente, avisos=None):
     """B-460: caja de 100×60×40, arista de arriba de 100 mm, r55: el kernel falla porque el radio pasa del alto de la
     cara lateral (40), pero Fusion se la come entera y la base recorta el cilindro. Si todo es radio constante en
     aristas rectas entre caras planas sin vértices compartidos, se hace con el prisma de la esquina
     (`_empalme_por_perfil` con `desborde`). Devuelve la forma, o None para que siga el error de siempre."""
     if any(g.get("tipo", "constante") != "constante" or g.get("esquina") == "setback" for g in grupos):
         return None
-    elegidas = [(e, float(g["radio"])) for g in grupos
+    elegidas = [(e, float(g["radio"]), g.get("por_centro")) for g in grupos
                 for e in _ampliar_tangentes(forma, g.get("aristas") or [], cadena_tangente)]
-    vertices = [v for e, _ in elegidas for v in _unicos(e, TopAbs_VERTEX)]
+    vertices = [v for e, *_ in elegidas for v in _unicos(e, TopAbs_VERTEX)]
     if any(v.IsSame(w) for i, v in enumerate(vertices) for w in vertices[i + 1:]):
         return None
     try:
-        for e, r in elegidas:
-            forma = _empalme_por_perfil(forma, _reubicar_arista(forma, e), r, r, "g1", desborde=True)
+        for e, r, por_centro in elegidas:
+            forma = _empalme_por_perfil(forma, _reubicar_arista(forma, e), r, r, "g1", desborde=True,
+                                        por_centro=por_centro, avisos=avisos)
     except geo.ErrorGeometria:
         return None
     return forma
@@ -872,7 +1057,8 @@ def empalme(forma, grupos, **kw):
     return resultado
 
 
-def _empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=None, via_punta=True):
+def _empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=None, via_punta=True,
+             solo_elegidas=False):
     """Empalme (Fillet, tipo Fillet) por conjuntos de selección, cada uno con su tipo de radio.
 
     grupos: [{"aristas": [TopoDS_Edge], "tipo": "constante" | "variable" | "cuerda",
@@ -906,12 +1092,17 @@ def _empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=
                 e = _reubicar_arista(forma, e)
                 forma = _empalme_por_perfil(forma, e, float(g["radio"]),
                                             float(g["radio2"]) if g.get("tipo") == "asimetrico" else float(g["radio"]),
-                                            g.get("continuidad", "g1"), peso_tangencia)
+                                            g.get("continuidad", "g1"), peso_tangencia,
+                                            por_centro=g.get("por_centro"), avisos=avisos)
         grupos = [dict(g, aristas=[_reubicar_arista(forma, e) for e in g.get("aristas") or []])
                   for g in grupos if all(g is not x for x in por_perfil)]
         if not grupos:
             return forma
-    forma, grupos, sin_justas = _empalmar_caras_justas(forma, grupos, cadena_tangente)
+    if solo_elegidas and not cadena_tangente:
+        forma, grupos = _empalmar_tramos(forma, grupos)
+        if not grupos:
+            return forma
+    forma, grupos, sin_justas = _empalmar_caras_justas(forma, grupos, cadena_tangente, avisos)
     if not grupos:
         return forma
     puntas = via_punta and _puntas(forma, [e for g in grupos
@@ -994,7 +1185,7 @@ def _empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=
     if not mf.IsDone():
         # PL4 (tutorial «Fillet Order of Operations» de Plasticity): el orden de los empalmes es de
         # lo GRANDE a lo chico; un empalme chico hecho primero puede comerse el material del grande.
-        desbordado = _empalme_desbordado(forma, grupos, cadena_tangente)
+        desbordado = _empalme_desbordado(forma, grupos, cadena_tangente, avisos)
         if desbordado is not None:
             return desbordado
         raise geo.ErrorGeometria("El radio no entra: achicalo.")
@@ -1057,15 +1248,25 @@ def _recortar_esquina(forma, herramienta, convexa, operacion):
     if geo.solidos(forma):
         return _validar(geo.booleano(forma, herramienta, "cortar" if convexa else "unir"), operacion)
     costura = BRepBuilderAPI_Sewing(1e-4)
-    costura.Add(geo.booleano(forma, herramienta, "cortar"))
+    cortada = geo.booleano(forma, herramienta, "cortar")
+    costura.Add(cortada)
+
+    def toca(cuerpo, arista):
+        c = BRepAdaptor_Curve(arista)
+        return geo.punto_toca(cuerpo, tuple(_np(c.Value((c.FirstParameter() + c.LastParameter()) / 2))), 1e-6)
     for cara in geo.caras(herramienta):
-        if _plano_de_cara(cara) is None:
+        # Las apoyadas en la superficie (las franjas que se sacaron) no vuelven. Lo curvo entra; lo plano, si se apoya en
+        # dos bordes de lo que quedó: B-2154, el bisel del chaflán y la tapa donde la superficie sigue la cadena tangente
+        if geo.area(geo.booleano(cara, forma, "intersecar")) > geo.area(cara) / 2:
+            continue
+        if _plano_de_cara(cara) is None or sum(toca(cortada, a) for a in _aristas(cara)) >= 2:
             costura.Add(cara)
     costura.Perform()
     return _validar(costura.SewedShape(), operacion)
 
 
-def empalme_reglas(forma, caras_a, caras_b=None, *, radio, tipo="todas", redondeos="ambos"):
+def empalme_reglas(forma, caras_a, caras_b=None, *, radio, tipo="todas", redondeos="ambos", por_centro=False,
+                   avisos=None):
     """Rule Fillet: "todas" = todas las aristas de caras_a; "entre" = aristas compartidas entre
     caras_a y caras_b. redondeos: "ambos" | "redondeos" (solo convexas) | "empalmes" (solo cóncavas)."""
     if tipo not in ("todas", "entre"):
@@ -1093,7 +1294,8 @@ def empalme_reglas(forma, caras_a, caras_b=None, *, radio, tipo="todas", redonde
             elegidas.append(e)
     if not elegidas:
         raise geo.ErrorGeometria("La regla no encontró aristas para empalmar.")
-    return empalme(forma, [{"aristas": elegidas, "tipo": "constante", "radio": radio}], cadena_tangente=False)
+    grupo = {"aristas": elegidas, "tipo": "constante", "radio": radio, "por_centro": por_centro}
+    return empalme(forma, [grupo], cadena_tangente=False, avisos=avisos)
 
 
 # ---------------------------------------------------------------- chaflán
@@ -1197,7 +1399,7 @@ def _sin_contorno(forma, aristas, que):
     return geo.ErrorGeometria("Las aristas elegidas no pertenecen al cuerpo.")
 
 
-def chaflan(forma, grupos, *, cadena_tangente=True, esquina="chaflan", avisos=None):
+def chaflan(forma, grupos, *, cadena_tangente=True, esquina="chaflan", avisos=None, solo_elegidas=False):
     """Chaflán (Chamfer) por conjuntos de selección.
 
     grupos: [{"aristas": [TopoDS_Edge], "tipo": "distancia_igual" | "dos_distancias" | "distancia_angulo",
@@ -1207,11 +1409,16 @@ def chaflan(forma, grupos, *, cadena_tangente=True, esquina="chaflan", avisos=No
     de la arista (orden estable del kernel) y "voltear" pasa a la otra (botón Flip de Fusion).
     `esquina` (Corner Type): "chaflan" (Chamfer: el kernel une los chaflanes con una cara chica), "inglete"
     (Miter: se cortan en un punto, ver `_ingletear`) o "mezcla" (Blend: inglete con la unión redondeada, `_mezclar`).
+    `solo_elegidas`: con la cadena apagada, achaflana de verdad solo lo elegido (B-2142).
     """
     if esquina not in ("chaflan", "inglete", "mezcla"):
         raise geo.ErrorGeometria(f"⚠ Tipo de esquina desconocido: {esquina}")
     if not grupos:
         raise geo.ErrorGeometria("Elegí al menos una arista para el chaflán.")
+    if solo_elegidas and not cadena_tangente:
+        sueltas, resto = _separar_sueltas(forma, grupos)
+        if sueltas:
+            return _chaflanar_tramos(forma, sueltas, resto, esquina, avisos)
     arista_caras = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
     estanco_antes = geo._aristas_defectuosas(forma)[0] == 0
     mc = BRepFilletAPI_MakeChamfer(forma)
@@ -1310,6 +1517,67 @@ def _demasiado_grueso(forma, espesor, hueco=False):
             f"chica es {medida:g} mm).")
 
 
+# B-2166/B-2168: el vaciado en curso pide la esquina de AFUERA viva (afilado, version_vaciado 3); y, si no salió, si quedó
+# redondeada (para avisar). Van por contexto: los lee lo que está 5 llamadas más abajo.
+_VIVA = ContextVar("vaciado_viva", default=False)
+_NUEVO = ContextVar("vaciado_nuevo", default=False)     # version_vaciado 3 (B-2170: el labio)
+_REDONDEADO = ContextVar("vaciado_redondeado", default=None)
+
+
+def _anotar_redondeo(forma, exterior):
+    """El desfase redondeado agrega caras (una por arista o vértice que sobresale): si hay, quedó redondeado."""
+    if (notas := _REDONDEADO.get()) is not None and len(geo.caras(exterior)) > len(geo.caras(forma)):
+        notas.append(True)
+
+
+def _afuera_sin_redondear(forma, espesor):
+    """B-2166: cuando el kernel no hace el desfase hacia afuera con unión afilada (dos cilindros cruzados), se hace el
+    redondeado y se le sacan las caras de redondeo (las vecinas se prolongan hasta cortarse). None si no queda un sólido
+    válido con las mismas caras que el cuerpo."""
+    try:
+        mo = BRepOffsetAPI_MakeOffsetShape()
+        mo.PerformByJoin(forma, float(espesor), TOL, BRepOffset_Skin, False, False, GeomAbs_Arc)
+        if not mo.IsDone():
+            return None
+        redondo = mo.Shape()
+        if redondo.IsNull():        # pedirle el tipo a una forma nula cierra el programa (caja con el borde empalmado)
+            return None
+        if redondo.ShapeType() == TopAbs_SHELL and BRep_Tool.IsClosed_s(redondo):
+            redondo = BRepBuilderAPI_MakeSolid(TopoDS.Shell(redondo)).Solid()
+        puntas = [c for tipo in (TopAbs_EDGE, TopAbs_VERTEX) for e in _unicos(forma, tipo)
+                  for c in mo.Generated(e) if c.ShapeType() == TopAbs_FACE]
+        sacar = BRepAlgoAPI_Defeaturing()
+        sacar.SetShape(redondo)
+        sacar.AddFacesToRemove(_lista_occ(puntas))
+        sacar.Build()
+        vivo = sacar.Shape()
+        if (sacar.IsDone() and len(geo.solidos(vivo)) == len(geo.solidos(forma)) and geo.es_valida(vivo)
+                and len(geo.caras(vivo)) == len(geo.caras(forma))
+                and geo.volumen_exacto(vivo) > geo.volumen_exacto(redondo)):
+            return vivo
+    except Exception:  # noqa: BLE001 — plan B: si falla, se redondea y se avisa
+        pass
+    return None
+
+
+def _desfase_afuera(forma, espesor, union):
+    """`_desfase_cuerpo` hacia afuera que no pierde la esquina viva sin decirlo (B-2166, B-2168)."""
+    try:
+        exterior = _desfase_cuerpo(forma, espesor, union)
+    except geo.ErrorRecursos:
+        raise
+    except geo.ErrorGeometria:
+        if not _VIVA.get():
+            raise
+        if (vivo := _afuera_sin_redondear(forma, espesor)) is not None:
+            return vivo
+        union = GeomAbs_Arc
+        exterior = _desfase_cuerpo(forma, espesor, union)
+    if union == GeomAbs_Arc:
+        _anotar_redondeo(forma, exterior)
+    return exterior
+
+
 def _resultado_imposible(forma, resultado, espesor):
     """True si lo que devolvió el kernel no puede ser el vaciado de `forma`: volumen cero o negativo (un sólido «al
     revés»), o material fuera de donde puede quedar la pared (hacia adentro, dentro de la caja de la pieza y con menos
@@ -1322,7 +1590,8 @@ def _resultado_imposible(forma, resultado, espesor):
     caja, caja_r = geo.caja_envolvente(forma), geo.caja_envolvente(resultado)
     if caja_r is None:
         return True
-    holgura = max(0.0, espesor) + max(1e-4 * math.dist(*caja), 1e-5)
+    # Una esquina viva sobresale más que el espesor (espesor / sen(ángulo/2)): 20 veces cubre hasta unos 6°.
+    holgura = max(0.0, espesor) * (20 if _VIVA.get() else 1) + max(1e-4 * math.dist(*caja), 1e-5)
     if any(r < a - holgura for r, a in zip(caja_r[0], caja[0], strict=True)) or \
             any(r > b + holgura for r, b in zip(caja_r[1], caja[1], strict=True)):
         return True
@@ -1440,7 +1709,7 @@ def _borde_con_bisel(forma, caras, espesor):
     return False
 
 
-def _cascara_exterior_por_desfase(forma, caras, espesor):
+def _cascara_exterior_por_desfase(forma, caras, espesor, afilado=False):
     """Plan B de `_cascara` hacia afuera (`espesor` > 0) cuando MakeThickSolid no puede con caras B-spline (T-04): se
     desfasa el cuerpo ENTERO hacia afuera con unión redondeada, se le resta el cuerpo (queda la pared cerrada) y se
     corta todo lo que pasa del plano de cada cara quitada. Solo vale si cada cara quitada es plana y extrema (el
@@ -1451,12 +1720,18 @@ def _cascara_exterior_por_desfase(forma, caras, espesor):
         return None
     try:
         a, b = geo.caja_envolvente(forma)
-        esquinas = [(x, y, z) for x in (a[0], b[0]) for y in (a[1], b[1]) for z in (a[2], b[2])]
+        if all(_plano_de_cara(c) is not None for c in geo.caras(forma)):
+            # B-2171: con caras planas mandan los vértices; la caja rechazaba la cara inclinada de una cuña
+            esquinas = [_np(BRep_Tool.Pnt_s(TopoDS.Vertex(v))) for v in _unicos(forma, TopAbs_VERTEX)]
+        else:
+            esquinas = [(x, y, z) for x in (a[0], b[0]) for y in (a[1], b[1]) for z in (a[2], b[2])]
         tolerancia = 1e-6 * max(1.0, math.dist(a, b))
         planos = [_plano_de_cara(c) for c in caras]
         if any(max(float((np.asarray(q) - pl.origen) @ pl.normal) for q in esquinas) > tolerancia for pl in planos):
             return None
-        exterior = _desfase_cuerpo(forma, espesor, GeomAbs_Arc)
+        exterior = _afuera_sin_redondear(forma, espesor) if _VIVA.get() else None
+        if exterior is None:
+            exterior = _desfase_cuerpo(forma, espesor, GeomAbs_Arc)
         if not geo.es_valida(exterior):
             volumen = geo.volumen_exacto(exterior)
             costura = BRepBuilderAPI_Sewing(TOL)
@@ -1490,20 +1765,241 @@ def _cascara_exterior_por_desfase(forma, caras, espesor):
         return None
     if not geo.es_valida(resultado) or _resultado_imposible(forma, resultado, espesor):
         return None
+    if afilado:
+        _anotar_redondeo(forma, exterior)
+    return resultado
+
+
+def _boca_suave(forma, caras):
+    """¿Todo el borde de cada cara quitada sigue tangente en una cara que queda (tapa con empalme, media esfera sobre un
+    cilindro)? Ahí la pared de afuera sube más allá del borde."""
+    mapa = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+    for cara in caras:
+        # Solo la boca de arriba de todo: el piso de un rebaje sigue por el camino del kernel, que forra sus paredes.
+        normal = np.asarray(_punto_normal(cara)[1], float)
+        alcance = [max(float(np.dot((x, y, z), normal)) for x in (a[0], b[0]) for y in (a[1], b[1]) for z in (a[2], b[2]))
+                   for a, b in (geo.caja_envolvente(cara), geo.caja_envolvente(forma))]
+        if alcance[0] < alcance[1] - 1e-4:
+            return False
+        for arista in _unicos(cara, TopAbs_EDGE):
+            arista = TopoDS.Edge(arista)
+            if BRep_Tool.Degenerated_s(arista) or BRep_Tool.IsClosed_s(arista, cara):     # costura de la propia cara
+                continue
+            otras = [TopoDS.Face(c) for c in _padres(mapa, arista) if not c.IsSame(cara)]
+            if len(otras) != 1 or _contiene(caras, otras[0]):
+                return False
+            curva = BRepAdaptor_Curve(arista)
+            for t in np.linspace(curva.FirstParameter(), curva.LastParameter(), 5):
+                coseno = float(_normal_en_arista(arista, cara, t) @ _normal_en_arista(arista, otras[0], t))
+                if coseno < math.cos(math.radians(1.0)):
+                    return False
+    return bool(caras)
+
+
+def _cascara_con_labio(forma, caras, espesor, union):
+    """B-2170 y B-2171: hacia afuera con la boca suave. El kernel cortaba la pared en el plano de la cara quitada (el
+    labio quedaba en punta) o fallaba (media esfera). Es el desfase menos el cuerpo y menos lo que está sobre cada cara
+    quitada siguiendo sus normales, así que el labio cierra con una cara de `espesor`. None si no se pudo."""
+    from OCP.BRepOffsetAPI import BRepOffsetAPI_MakeThickSolid
+    try:
+        exterior = _desfase_afuera(forma, espesor, union)
+        resultado = geo.booleano(exterior, forma, "cortar")
+        for cara in caras:
+            sobre = BRepOffsetAPI_MakeThickSolid()
+            sobre.MakeThickSolidBySimple(cara, espesor * 1.5)
+            tapa = sobre.Shape()
+            if geo.volumen_exacto(tapa) < 0:
+                tapa = tapa.Reversed()
+            resultado = geo.booleano(resultado, tapa, "cortar")
+        tope = geo.volumen_exacto(exterior) - geo.volumen_exacto(forma)
+        if (len(geo.solidos(resultado)) == len(geo.solidos(forma)) and geo.es_valida(resultado)
+                and 0 < geo.volumen_exacto(resultado) <= tope * (1 + 1e-6)):
+            return resultado
+    except geo.ErrorRecursos:
+        raise
+    except Exception:  # noqa: BLE001 — vía aparte: si falla, sigue el camino de siempre
+        pass
+    return None
+
+
+def _pared_medida(forma, caras, resultado):
+    """La pared más fina de `resultado`, el vaciado de `forma`: distancia de las caras nuevas (las que no apoyan en el
+    cuerpo de entrada) a las que se conservan. `caras`: las quitadas."""
+    from .consejos_diseno import _puntos_cara
+    entrada = geo.compuesto(geo.caras(forma))
+
+    def apoya(p):
+        return BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(gp_Pnt(*p)).Vertex(), entrada).Value() <= 1e-4
+
+    nuevas = [c for c in geo.caras(resultado) if not all(apoya(p) for p, _ in _puntos_cara(c)[:3])]
+    piel = geo.compuesto([c for c in geo.caras(forma) if not _contiene(caras, c)])
+    return BRepExtrema_DistShapeShape(geo.compuesto(nuevas), piel).Value()
+
+
+def _cascara_por_partes(forma, caras, espesor, union):
+    """Plan C de `_cascara` hacia adentro (`espesor` < 0, B-1966): el kernel no desfasa un vértice donde se juntan 4 caras
+    y la pared entra de un lado y sale del otro (una caja unida a una solevación con un riel). Se parte el cuerpo por el
+    plano de esos vértices, se vacía cada parte quitando también la cara del corte y se unen las paredes: en la unión queda
+    un escalón de menos de 0,04 × espesor. None si no se pudo.
+    shortcut: un solo plano de unión, con sus caras a menos de 15° (más abierto, la pared adelgaza ahí); si hace falta más,
+    desfasar cara por cara. Si no se cumple, queda el error del kernel."""
+    try:
+        de_vertice = _ancestros(forma, TopAbs_VERTEX, TopAbs_FACE)
+        puntos = np.array([_np(BRep_Tool.Pnt_s(TopoDS.Vertex(v))) for v in _unicos(forma, TopAbs_VERTEX)
+                           if len(_padres(de_vertice, v)) >= 4])
+        if len(puntos) < 3:
+            return None
+        centro = puntos.mean(axis=0)
+        n = np.linalg.svd(puntos - centro)[2][-1]
+        holgura = 1e-6 * _diagonal(forma)
+
+        def en_el_plano(p):
+            return abs(float((p - centro) @ n)) <= holgura
+
+        if not all(map(en_el_plano, puntos)):
+            return None
+        de_arista = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+        suaves = 0
+        for arista in _aristas(forma):
+            if BRep_Tool.Degenerated_s(arista):
+                continue
+            curva = BRepAdaptor_Curve(arista)
+            ts = np.linspace(curva.FirstParameter(), curva.LastParameter(), 5)
+            if not all(en_el_plano(_np(curva.Value(t))) for t in ts):
+                continue
+            a, b = (TopoDS.Face(c) for c in _padres(de_arista, arista))
+            if any(_normal_en_arista(arista, a, t) @ _normal_en_arista(arista, b, t) < math.cos(math.radians(15)) for t in ts):
+                return None
+            suaves += 1
+        if suaves < 3:
+            return None
+        corte = _cara_plana(geo.plano_desde_normal(n, centro), centro, 2 * _diagonal(forma))
+        partes = geo.solidos(_partir(forma, [corte]))
+        if len(partes) < 2:
+            return None
+        paredes, halladas = [], 0
+        for parte in partes:
+            quitar = []
+            for cara in geo.caras(parte):
+                pedida = _contiene(caras, cara)
+                halladas += pedida
+                plano = _plano_de_cara(cara)
+                if pedida or (plano is not None and en_el_plano(plano.origen) and abs(float(plano.normal @ n)) > 1 - 1e-9):
+                    quitar.append(cara)
+            # la parte curva, con la unión redondeada del kernel (la del plan B): exacta hasta el corte; el plan B la
+            # barrería en recto y la pared quedaba de 0,92 a 1,22 mm
+            tipo = GeomAbs_Arc if geo.es_forma_libre(parte) else union
+            paredes.append(_cascara(parte, quitar, espesor, tipo))
+        if halladas != len(caras):      # el corte partió una cara pedida: no se sabe qué quitar
+            return None
+        resultado = _unificar(geo.unir_todos(paredes))
+        if len(geo.solidos(resultado)) != 1 or not geo.es_valida(resultado) or _resultado_imposible(forma, resultado, espesor):
+            return None
+        # cada parte no ve las caras de la otra: la pared se mide entera (a 15° queda en 0,966 del espesor)
+        if _pared_medida(forma, caras, resultado) < 0.96 * abs(espesor):
+            return None
+    except geo.ErrorRecursos:
+        raise
+    except Exception:  # noqa: BLE001 — cualquier fallo del plan C deja el error original del kernel, que es el que se informa
+        return None
+    return resultado
+
+
+def _secciones(forma):
+    """Planos de las secciones curvas de una solevación reglada: cada vuelta de vértices donde se juntan 4 caras o más.
+    shortcut: las vueltas se siguen por las aristas curvas (las rectas son las generatrices); secciones poligonales, no."""
+    de_vertice = _ancestros(forma, TopAbs_VERTEX, TopAbs_FACE)
+    sueltos = [_np(BRep_Tool.Pnt_s(TopoDS.Vertex(v))) for v in _unicos(forma, TopAbs_VERTEX)
+               if len(_padres(de_vertice, v)) >= 4]
+    extremos = [[_np(BRep_Tool.Pnt_s(v)) for v in (TopExp.FirstVertex_s(a), TopExp.LastVertex_s(a))]
+                for a in map(TopoDS.Edge, _aristas(forma))
+                if not BRep_Tool.Degenerated_s(a) and BRepAdaptor_Curve(a).GetType() != GeomAbs_Line]
+    holgura, planos = 1e-6 * _diagonal(forma), []
+
+    def cerca(p, puntos):
+        return any(np.linalg.norm(p - q) <= holgura for q in puntos)
+
+    while sueltos:
+        vuelta = [sueltos.pop()]
+        for p in vuelta:        # la lista crece mientras se recorre: los vecinos por una arista
+            for a, b in extremos:
+                for uno, otro in ((a, b), (b, a)):
+                    if np.linalg.norm(uno - p) <= holgura and cerca(otro, sueltos):
+                        vuelta.append(otro)
+                        sueltos = [q for q in sueltos if np.linalg.norm(q - otro) > holgura]
+        puntos = np.array(vuelta)
+        if len(puntos) < 3:
+            return []
+        centro = puntos.mean(axis=0)
+        n = np.linalg.svd(puntos - centro)[2][-1]
+        if np.abs((puntos - centro) @ n).max() > holgura:
+            return []
+        planos.append((n, centro))
+    return planos
+
+
+def _hueco_por_tramos(forma, espesor):
+    """B-2058: el kernel no desfasa entera una solevación reglada de elipses que giran, pero sí cada tramo entre dos
+    secciones. Se parte por las secciones, cada tramo se vacía abierto por las dos puntas, se suman las tapas y se une
+    todo. En las uniones la pared queda hasta un 3 % más fina (se mide). None si no se pudo."""
+    try:
+        planos = _secciones(forma)
+        if not planos:
+            return None
+        cortes = [_cara_plana(geo.plano_desde_normal(n, c), c, 2 * _diagonal(forma)) for n, c in planos]
+        partes = geo.solidos(_partir(forma, cortes))
+        if len(partes) != len(planos) + 1:
+            return None
+        paredes = []
+        for parte in partes:
+            puntas = [c for c in geo.caras(parte) if _plano_de_cara(c) is not None]
+            if len(puntas) != 2:
+                return None
+            paredes.append(_cascara(parte, puntas, -espesor, GeomAbs_Arc))
+        for cara in geo.caras(forma):
+            if (plano := _plano_de_cara(cara)) is not None:    # las tapas del cuerpo: una placa del espesor hacia adentro
+                # con un plano aparte: con el prisma de la propia cara el común del kernel daba vacío
+                base = _cara_plana(plano, plano.origen, 2 * _diagonal(forma))
+                adentro = -espesor * np.asarray(_punto_normal(cara)[1], float)
+                paredes.append(geo.booleano(forma, BRepPrimAPI_MakePrism(base, gp_Vec(*adentro)).Shape(), "intersecar"))
+        resultado = _unificar(geo.unir_todos(paredes))
+        if (not _ahuecado(forma, resultado, 0.0, True) or _resultado_imposible(forma, resultado, -espesor)
+                or _pared_medida(forma, [], resultado) < 0.96 * espesor):
+            return None
+    except geo.ErrorRecursos:
+        raise
+    except Exception:  # noqa: BLE001 — vía aparte: si falla, rige el error de siempre
+        return None
+    if (notas := _REDONDEADO.get()) is not None:
+        notas.append("fina")
     return resultado
 
 
 def _cascara(forma, caras, espesor, union):
+    if espesor > 0:
+        try:
+            suave = _boca_suave(forma, caras)
+        except Exception:  # noqa: BLE001 — si no se puede medir el borde, el camino de siempre
+            suave = False
+        if suave:
+            if not _NUEVO.get():
+                if (notas := _REDONDEADO.get()) is not None:
+                    notas.append("labio")
+            elif (resultado := _cascara_con_labio(forma, caras, espesor, union)) is not None:
+                return resultado
     try:
-        resultado = _validar(_cascara_del_kernel(forma, caras, espesor, union), "Vaciado")
-        # B-470: BRepCheck da por válida una cáscara abierta sin sólido. B-524: ShapeFix «repara» un resultado
-        # inválido y le cambia el volumen (un vaciado hacia adentro salía más grande): se vuelve a controlar.
-        if not geo.solidos(resultado) or _resultado_imposible(forma, resultado, espesor):
-            raise geo.ErrorGeometria(_falla_kernel(forma, espesor))
-        return resultado
+        return _cascara_sana(forma, caras, espesor, union)
     except geo.ErrorGeometria as e:
         alternativo = (_cascara_por_desfase(forma, caras, -espesor) if espesor < 0
-                       else _cascara_exterior_por_desfase(forma, caras, espesor))
+                       else _cascara_exterior_por_desfase(forma, caras, espesor, union == GeomAbs_Intersection))
+        if espesor < 0 and alternativo is not None:
+            alternativo = _sin_pared_fina(forma, caras, espesor, union, alternativo)
+        if alternativo is None and espesor < 0 and not isinstance(e, geo.ErrorRecursos):
+            alternativo = _cascara_por_partes(forma, caras, espesor, union)
+        if (alternativo is None and espesor > 0 and not isinstance(e, geo.ErrorRecursos)
+                and all(_plano_de_cara(c) is None for c in caras)):
+            # B-2171: casquetes (se quita la cara curva): la vía del labio sirve aunque la boca no sea tangente
+            alternativo = _cascara_con_labio(forma, caras, espesor, union)
         if alternativo is not None:
             return alternativo
         if isinstance(e, geo.ErrorRecursos):
@@ -1515,6 +2011,43 @@ def _cascara(forma, caras, espesor, union):
             raise geo.ErrorGeometria(
                 "⚠ Pared o chaflán más fino que el espesor") from e
         raise
+
+
+def _cascara_sana(forma, caras, espesor, union):
+    """El vaciado del kernel, ya controlado."""
+    resultado = _validar(_cascara_del_kernel(forma, caras, espesor, union), "Vaciado")
+    # B-470: BRepCheck da por válida una cáscara abierta sin sólido. B-524: ShapeFix «repara» un resultado
+    # inválido y le cambia el volumen (un vaciado hacia adentro salía más grande): se vuelve a controlar.
+    if not geo.solidos(resultado) or _resultado_imposible(forma, resultado, espesor):
+        raise geo.ErrorGeometria(_falla_kernel(forma, espesor))
+    return resultado
+
+
+def _sin_pared_fina(forma, caras, espesor, union, plan_b):
+    """B-2205: el plan B barre en recto la tapa del hueco y en una solevación la pared podía quedar más fina que lo pedido
+    (0,9 mm en vez de 1 con rieles; hasta 0,01 en otras), con «ok». En un paso nuevo se prueba la unión redondeada del
+    kernel (hacia adentro da la misma pared). Donde no puede, y en lo ya guardado, sale el plan B con aviso: convertirlo en
+    error dejaría sin vaciar piezas que hoy se vacían."""
+    try:
+        # la pared es la distancia de lo sacado a las caras que se conservan: vale con cualquier forma de boca
+        sacado = geo.booleano(forma, plan_b, "cortar")
+        piel = geo.compuesto([c for c in geo.caras(forma) if not _contiene(caras, c)])
+        if BRepExtrema_DistShapeShape(sacado, piel).Value() >= 0.99 * abs(espesor):
+            return plan_b
+    except geo.ErrorRecursos:
+        raise
+    except Exception:  # noqa: BLE001 — si no se puede medir, el resultado de siempre
+        return plan_b
+    if _NUEVO.get() and union != GeomAbs_Arc and geo.es_forma_libre(forma):
+        try:
+            return _cascara_sana(forma, caras, espesor, GeomAbs_Arc)
+        except geo.ErrorRecursos:
+            raise
+        except geo.ErrorGeometria:
+            pass
+    if (notas := _REDONDEADO.get()) is not None:
+        notas.append("fina")
+    return plan_b
 
 
 def _cascara_del_kernel(forma, caras, espesor, union):
@@ -1703,6 +2236,11 @@ _NO_TERMINA_DESFASE = "No se pudo vaciar: se cortó por tiempo."
 # B-1754: un solo tope para TODO el vaciado de un cuerpo libre (kernel, plan B, booleanas y cruces); uno sano: 14–40 s
 TOPE_VACIADO = 90.0
 _NO_TERMINA_VACIADO = "No se pudo vaciar: se cortó por tiempo."
+# B-1982: con una pared así (solevación con condición de dirección: 14 × 2, 9051 × 3 polos) el desfase del kernel no
+# termina; con las superficies bajadas a grado 3, el vaciado entero tarda 7 s
+GRADO_PESADO, POLOS_PESADOS = 3, 4000
+DESVIO_LIVIANO = 0.001    # mm que puede moverse una superficie al bajar el grado (en la tina: 0,00001)
+TOPE_LIVIANO = 60.0
 
 
 def _desfase_acotado(forma, distancia, union):
@@ -1743,7 +2281,7 @@ def _desfase_aparte(forma, distancia, redondeada, salida):
     return None
 
 
-def _vaciado_acotado(forma, caras, ti, te, union, avisos):
+def _vaciado_acotado(forma, caras, ti, te, union, avisos, liviano=False):
     """B-1063 y B-1754: `_vaciar` de un cuerpo libre en un proceso aparte que se corta a los `TOPE_VACIADO` s con un error de
     1 renglón. El kernel no se corta desde Python, y no termina ni `MakeThickSolid` ni las booleanas del plan B que corre
     cuando falla (spline ondulada de 144 puntos: más de 420 s)."""
@@ -1753,8 +2291,9 @@ def _vaciado_acotado(forma, caras, ti, te, union, avisos):
     with tempfile.TemporaryDirectory(prefix="omnicad_vaciado_", ignore_cleanup_errors=True) as tmp:
         salida = os.path.join(tmp, "vaciado.brep")
         try:
-            hecho = aislado.correr("vaciado_de_cuerpo", forma, TOPE_VACIADO, indices=indices, ti=ti, te=te,
-                                   redondeada=union == GeomAbs_Arc, salida=salida)
+            hecho = aislado.correr("vaciado_de_cuerpo", forma, TOPE_LIVIANO if liviano else TOPE_VACIADO,
+                                   indices=indices, ti=ti, te=te, redondeada=union == GeomAbs_Arc, salida=salida,
+                                   liviano=liviano, viva=_VIVA.get(), nuevo=_NUEVO.get())
         except aislado.TiempoAgotado as e:
             raise geo.ErrorGeometria(_NO_TERMINA_VACIADO) from e
         except aislado.TareaAislada as e:
@@ -1768,19 +2307,24 @@ def _vaciado_acotado(forma, caras, ti, te, union, avisos):
         return intercambio.leer_brep_binario(salida)
 
 
-def _vaciado_aparte(forma, indices, ti, te, redondeada, salida):
+def _vaciado_aparte(forma, indices, ti, te, redondeada, salida, liviano=False, viva=False, nuevo=False):
     """Lo que corre el proceso aparte de `_vaciado_acotado`: deja el cuerpo vaciado en `salida` (BREP) y devuelve sus avisos
     y el texto de su error (None si salió)."""
     from . import aislado, intercambio
     todas, avisos = geo.caras(forma), []
     aislado.EN_VACIADO = True
+    antes = _VIVA.set(viva), _NUEVO.set(nuevo)
     try:
         union = GeomAbs_Arc if redondeada else GeomAbs_Intersection        # el enum no viaja por JSON
-        intercambio.escribir_brep_binario(_vaciar(forma, [todas[i] for i in indices], ti, te, union, avisos), salida)
+        caras = [todas[i] for i in indices]
+        hueco = (_vaciar_liviano if liviano else _vaciar)(forma, caras, ti, te, union, avisos)
+        intercambio.escribir_brep_binario(hueco, salida)
     except geo.ErrorGeometria as e:
         return {"error": str(e), "avisos": avisos, "corte": isinstance(e, geo.ErrorRecursos)}
     finally:
         aislado.EN_VACIADO = False      # el trabajador sigue vivo para otras tareas
+        _VIVA.reset(antes[0])
+        _NUEVO.reset(antes[1])
     return {"error": None, "avisos": avisos}
 
 
@@ -1873,7 +2417,7 @@ def _desfase_intento(forma, distancia, union, interseccion):
 
 
 def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, direccion="interior",
-            tangente=True, tipo="afilado", avisos=None, abierta_es_error=True):
+            tangente=True, tipo="afilado", avisos=None, abierta_es_error=True, rapido=False, esquina_viva=True):
     """Vaciado (Shell): quita `caras_quitar` y deja paredes de espesor constante.
 
     direccion: "interior" | "exterior" | "ambos" (usa espesor_interior / espesor_exterior).
@@ -1882,6 +2426,10 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
     no sale, se quitan solo las elegidas y se avisa (B-1755).
     tipo: "afilado" (Sharp Offset) | "redondeado" (Rounded Offset).
     abierta_es_error: un resultado con bordes abiertos es error (B-2115); False, para lo ya guardado, solo avisa.
+    rapido: con una pared pesada (B-1982) va primero por la cavidad aproximada; False, para lo ya guardado, solo la usa
+    si el camino de siempre falla.
+    esquina_viva: con «afilado», hacia afuera las esquinas que no son de 90° quedan vivas (B-2166, B-2168); False, para
+    lo ya guardado, las deja como salían (redondeadas o con error) y avisa.
     """
     if direccion not in ("interior", "exterior", "ambos"):
         raise geo.ErrorGeometria(f"Dirección de vaciado desconocida: {direccion}")
@@ -1892,13 +2440,65 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
     te = float(espesor_exterior) if direccion in ("exterior", "ambos") else 0.0
     if ti < 0 or te < 0 or (direccion != "exterior" and ti <= 0) or (direccion != "interior" and te <= 0):
         raise geo.ErrorGeometria("⚠ Espesores del vaciado deben ser positivos")
-    if any(map(_es_filete, geo.caras(forma))):   # B-306 (gemelo): el kernel también tarda minutos (M8: 124 s) y falla
-        raise geo.ErrorGeometria("Rosca modelada: no se puede vaciar.")
     elegidas = list(caras_quitar or [])
-    resultado = _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos)
-    _control_final(forma, resultado, te, not elegidas)
-    _control_bordes(forma, resultado, abierta_es_error, avisos)
-    return resultado
+    if any(map(_es_filete, geo.caras(forma))):   # B-306 (gemelo): el kernel también tarda minutos (M8: 124 s) y falla
+        from . import vaciado_resorte                # B-2167: un resorte se vacía aparte, sin el desfase del kernel
+        if (resorte := vaciado_resorte.vaciar(forma, elegidas, ti, te)) is None:
+            raise geo.ErrorGeometria("Rosca modelada: no se puede vaciar.")
+        _control_final(forma, resorte, te, not elegidas)
+        return resorte
+    antes = _VIVA.set(bool(esquina_viva) and union == GeomAbs_Intersection), _NUEVO.set(bool(esquina_viva))
+    try:
+        return _vaciar_controlado(forma, elegidas, ti, te, union, tangente, avisos, rapido, abierta_es_error)
+    finally:
+        _VIVA.reset(antes[0])
+        _NUEVO.reset(antes[1])
+
+
+def _vaciar_controlado(forma, elegidas, ti, te, union, tangente, avisos, rapido, abierta_es_error):
+    """El camino de siempre con sus controles y, hacia adentro, el de `_sin_lo_fino`: cuando el de siempre falla
+    (B-2163, B-2164) o, en un paso nuevo y «afilado», cuando deja hueco un saliente que tenía que quedar macizo
+    (B-2165, B-2174; lo ya guardado queda como estaba, con aviso)."""
+    marca = len(avisos) if avisos is not None else 0
+    try:
+        resultado = _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos, rapido)
+        _control_final(forma, resultado, te, not elegidas)
+        _control_bordes(forma, resultado, abierta_es_error, avisos)
+    except geo.ErrorRecursos:
+        raise
+    except geo.ErrorGeometria as error:
+        # un corte por tiempo no se reintenta: duplicaría la espera
+        reintentar = ti and str(error) != _NO_TERMINA_VACIADO
+        fino = _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido) if reintentar else None
+        if fino is None:
+            raise
+        if fino.resultado is None:
+            if fino.empalme and not _demasiado_grueso(forma, ti, hueco=not elegidas):
+                raise geo.ErrorGeometria(f"Vaciado: falla por el empalme de {fino.empalme:g} mm.") from error
+            raise
+        if avisos is not None:
+            avisos[marca:] = fino.avisos
+        return fino.resultado
+    # Con «redondeado» el desfase de siempre es la distancia justa: ahí no hay nada que corregir.
+    if not ti or union != GeomAbs_Intersection:
+        return resultado
+    if not _NUEVO.get():        # lo guardado queda como está: alcanza con avisar, sin pagar el otro camino
+        if avisos is not None and _hay_saliente_fino(forma, ti):
+            avisos.append("Saliente fino mal vaciado: editá el paso.")
+        return resultado
+    fino = _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido, solo_salientes=True)
+    if fino is None:
+        return resultado
+    if fino.resultado is None:
+        if fino.salientes and _pared_fina(forma, resultado, fino.salientes, ti):
+            raise geo.ErrorGeometria("Vaciado: no puedo con el saliente fino.")
+        return resultado
+    volumen = geo.volumen_exacto(resultado)
+    if abs(geo.volumen_exacto(fino.resultado) - volumen) <= 1e-6 * volumen:
+        return resultado
+    if avisos is not None:
+        avisos[marca:] = fino.avisos
+    return fino.resultado
 
 
 def _control_bordes(forma, resultado, abierta_es_error, avisos):
@@ -1913,14 +2513,19 @@ def _control_bordes(forma, resultado, abierta_es_error, avisos):
         avisos.append("El vaciado dejó la pieza abierta: revisala.")
 
 
-def _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos):
+def _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos, rapido=False):
     """`_vaciar_elegidas` con las caras tangentes sumadas o, si así no sale, solo con las elegidas."""
     caras = [c for i, c in enumerate(elegidas) if not _contiene(elegidas[:i], c)]
     cadena = caras_en_cadena(forma, elegidas) if tangente else caras
     total, sumo = len(geo.caras(forma)), len(cadena) > len(caras)
+    limpia, elegidas_limpias = forma, caras
+    if sumo:        # B-2170: el intento con la cadena deja tolerancias cambiadas en el cuerpo y el reintento fallaba
+        copia = BRepBuilderAPI_Copy(forma)
+        limpia = copia.Shape()
+        elegidas_limpias = [TopoDS.Face(copia.ModifiedShape(c)) for c in caras]
     if len(cadena) < total:
         try:
-            return _vaciar_elegidas(forma, cadena, ti, te, union, avisos)
+            return _vaciar_elegidas(forma, cadena, ti, te, union, avisos, rapido)
         except geo.ErrorRecursos:
             raise           # quitar menos caras cambiaría la pieza según la carga
         except geo.ErrorGeometria:
@@ -1929,10 +2534,252 @@ def _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos):
     elif not sumo:
         raise geo.ErrorGeometria("No quedó pared: elegí menos caras.")
     # B-536/B-1755: con empalmes, la cadena de una tapa se lleva el cuerpo (9 de 10 caras) y no queda qué vaciar
-    resultado = _vaciar_elegidas(forma, caras, ti, te, union, avisos)
+    resultado = _vaciar_elegidas(limpia, elegidas_limpias, ti, te, union, avisos, rapido)
     if avisos is not None:
         avisos.append("Sin Cadena tangente: tomaba casi todo.")
     return resultado
+
+
+# ---------------------------------------------------------------- lo que el desfase hacia adentro hace desaparecer
+def _radio_saliente(cara):
+    """Radio con que una cara curva sobresale (el mayor que tiene); inf si es plana o si en algún punto dobla hacia
+    adentro. Manda la curvatura más fuerte: en un empalme, la de su sección."""
+    from OCP.BRepLProp import BRepLProp_SLProps
+    from OCP.TopAbs import TopAbs_REVERSED
+    superficie = BRepAdaptor_Surface(cara)
+    if superficie.GetType() == GeomAbs_Plane:
+        return math.inf
+    u0, u1, v0, v1 = BRepTools.UVBounds_s(cara)
+    signo = -1.0 if cara.Orientation() == TopAbs_REVERSED else 1.0
+    props = BRepLProp_SLProps(superficie, 2, 1e-7)
+    radios = []
+    for a in (0.2, 0.5, 0.8):
+        for b in (0.2, 0.5, 0.8):
+            props.SetParameters(u0 + (u1 - u0) * a, v0 + (v1 - v0) * b)
+            if props.IsCurvatureDefined():
+                k = max(signo * props.MaxCurvature(), signo * props.MinCurvature(), key=abs)
+                radios.append(-1 / k if k < -1e-9 else math.inf)
+    return max(radios, default=math.inf)
+
+
+def _empalmes_finos(forma, analisis, espesor):
+    """[(cara, radio)] de los empalmes que sobresalen con un radio que no pasa del espesor: caras curvas de menos de
+    media vuelta en su sección, tangentes a dos vecinas o más."""
+    mapa = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+    finos = []
+    for cara in geo.caras(forma):
+        radio = _radio_saliente(cara)
+        if radio > espesor + 1e-6:
+            continue
+        u0, u1, v0, v1 = BRepTools.UVBounds_s(cara)
+        tipo = BRepAdaptor_Surface(cara).GetType()
+        seccion = v1 - v0 if tipo == GeomAbs_Torus else u1 - u0 if tipo in (GeomAbs_Cylinder, GeomAbs_Sphere) else 0.0
+        if seccion > math.pi - 1e-3:
+            continue
+        tangentes = []
+        for arista in _unicos(cara, TopAbs_EDGE):
+            arista = TopoDS.Edge(arista)
+            if not BRep_Tool.Degenerated_s(arista) and ChFiDS_Tangential in _tipos_arista(analisis, arista):
+                for otra in _padres(mapa, arista):
+                    if not otra.IsSame(cara) and not _contiene(tangentes, otra):
+                        tangentes.append(otra)
+        if len(tangentes) >= 2:
+            finos.append((cara, radio))
+    return finos
+
+
+def _salientes_finos(forma, analisis, espesor):
+    """Caras de los salientes (pernos, nervios) que el desfase se come enteros: lo que está parado sobre aristas cóncavas
+    (un grupo de caras, o dos planas enfrentadas con su tapa: un nervio a ras de un costado comparte esa cara con el
+    cuerpo) y mide dos espesores o menos a lo ancho."""
+    caras = geo.caras(forma)
+    mapa = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+    indice = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    for cara in caras:
+        indice.Add(cara)
+    padre = list(range(len(caras)))
+    vecinas, concavas = [set() for _ in caras], []       # concavas: (cara, la de al lado, arista)
+
+    def raiz(i):
+        while padre[i] != i:
+            padre[i] = i = padre[padre[i]]
+        return i
+
+    for arista in _aristas(forma):
+        lados = _padres(mapa, arista)
+        if len(lados) != 2:
+            continue
+        a, b = (indice.FindIndex(c) - 1 for c in lados)
+        vecinas[a].add(b)
+        vecinas[b].add(a)
+        arista = TopoDS.Edge(arista)
+        if ChFiDS_Concave in _tipos_arista(analisis, arista):
+            concavas += [(a, b, arista), (b, a, arista)]
+        else:
+            padre[raiz(a)] = raiz(b)
+    grupos = {}
+    for i in range(len(caras)):
+        grupos.setdefault(raiz(i), set()).add(i)
+    candidatos, paradas = list(grupos.values()), {a for a, _b, _e in concavas}
+    for a, b in _enfrentadas(caras, espesor):
+        if a in paradas or b in paradas:        # a ras, solo se quita la cara parada: la otra es del cuerpo
+            tapas = {c for c in vecinas[a] & vecinas[b] - paradas if vecinas[c] <= vecinas[a] | vecinas[b] | {a, b}}
+            if tapas:
+                candidatos.append(tapas | ({a, b} & paradas))
+    sobran = set()
+    for grupo in candidatos:
+        # Hacia dónde está parado: las normales de lo que lo rodea, a lo largo de las aristas cóncavas. Si se anulan
+        # (el fondo de un agujero, una tapa sobre su cuello) no es un saliente.
+        bases = []
+        for a, b, arista in concavas:
+            if a in grupo and b not in grupo:
+                curva, al_lado = BRepAdaptor_Curve(arista), TopoDS.Face(caras[b])
+                bases += [_normal_en_arista(arista, al_lado, float(u))
+                          for u in np.linspace(curva.FirstParameter(), curva.LastParameter(), 8, endpoint=False)]
+        if bases and np.linalg.norm(normal := np.mean(bases, axis=0)) > 0.7:
+            if _ancho([caras[i] for i in grupo], normal) <= 2 * espesor + 1e-6:
+                sobran |= grupo
+    return [caras[i] for i in sorted(sobran)]
+
+
+def _ancho(caras, normal):
+    """El menor ancho de la sombra de las caras mirando a lo largo de `normal`."""
+    puntos = []
+    for arista in _unicos(geo.compuesto(caras), TopAbs_EDGE):
+        arista = TopoDS.Edge(arista)
+        if not BRep_Tool.Degenerated_s(arista):
+            curva = BRepAdaptor_Curve(arista)
+            puntos += [_np(curva.Value(float(u))) for u in np.linspace(curva.FirstParameter(), curva.LastParameter(), 65)]
+    normal = normal / np.linalg.norm(normal)
+    u = np.cross(normal, np.eye(3)[np.argmin(np.abs(normal))])
+    u /= np.linalg.norm(u)
+    angulos = np.linspace(0.0, math.pi, 181)
+    sombra = np.asarray(puntos) @ np.stack([u, np.cross(normal, u)], axis=1) @ np.stack([np.cos(angulos), np.sin(angulos)])
+    return float(np.ptp(sombra, axis=0).min())
+
+
+def _enfrentadas(caras, espesor):
+    """Pares (índices) de caras planas opuestas, con material entre ellas, a dos espesores o menos."""
+    planas = [i for i, c in enumerate(caras) if BRepAdaptor_Surface(c).GetType() == GeomAbs_Plane]
+    if len(planas) < 2:
+        return []
+    puntos, normales = (np.array(x, float) for x in zip(*(_punto_normal(caras[i]) for i in planas), strict=True))
+    hondo = (puntos * normales).sum(1)[:, None] - normales @ puntos.T      # [a, b]: cuánto queda b detrás de a
+    posibles = np.triu((normales @ normales.T < -1 + 1e-6) & (hondo > 1e-6) & (hondo <= 2 * espesor + 1e-6), 1)
+    return [(planas[a], planas[b]) for a, b in zip(*np.nonzero(posibles), strict=True)
+            if _distancia(caras[planas[a]], caras[planas[b]]) <= hondo[a, b] + 1e-6]
+
+
+def _distancia(a, b):
+    medida = BRepExtrema_DistShapeShape(a, b)
+    return medida.Value() if medida.IsDone() else 0.0
+
+
+def _pared_fina(forma, resultado, caras, espesor):
+    """¿El hueco de `resultado` queda a menos del espesor de alguna de `caras`?"""
+    hueco = geo.booleano(forma, resultado, "cortar")
+    return _distancia(hueco, geo.compuesto(caras)) < espesor - 1e-4
+
+
+def _suprimir(forma, quitar, seguir):
+    """`forma` sin las caras de `quitar` (las vecinas cierran) y las caras de `seguir` en la forma nueva; None si no
+    cierra o si una de `seguir` desaparece."""
+    sacar = BRepAlgoAPI_Defeaturing()
+    sacar.SetShape(forma)
+    for cara in quitar:
+        sacar.AddFaceToRemove(cara)
+    sacar.SetRunParallel(False)
+    sacar.Build()
+    if not sacar.IsDone() or not all(map(sacar.IsDeleted, quitar)) or any(map(sacar.IsDeleted, seguir)):
+        return None
+    simple = sacar.Shape()
+    if not geo.es_valida(simple) or len(geo.solidos(simple)) != len(geo.solidos(forma)):
+        return None
+    return simple, [TopoDS.Face(n) for c in seguir for n in (list(sacar.Modified(c)) or [c])]
+
+
+class _Fino(NamedTuple):
+    resultado: object           # None: había algo fino y no salió
+    empalme: float | None       # radio del empalme suprimido
+    salientes: list             # caras de `forma` de los salientes finos
+    avisos: list
+
+
+def _hay_algo_fino(forma, espesor):
+    """Filtro barato: ¿alguna cara curva que sobresale o dos planas enfrentadas así de chicas?"""
+    caras = geo.caras(forma)
+    return any(_radio_saliente(c) <= espesor + 1e-6 for c in caras) or bool(_enfrentadas(caras, espesor))
+
+
+def _hay_saliente_fino(forma, espesor):
+    try:
+        return _hay_algo_fino(forma, espesor) and bool(_salientes_finos(forma, _analisis(forma, 1.0), espesor))
+    except Exception:  # noqa: BLE001 — es solo un aviso
+        return False
+
+
+def _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido, solo_salientes=False):
+    """B-2163/2164/2165/2174: un empalme de radio que no pasa del espesor y un saliente de dos espesores o menos
+    desaparecen al desfasar hacia adentro, y el kernel falla o los ahueca. El hueco sale del cuerpo sin ellos (como
+    Fusion: esquina interior viva, techo plano) y se resta del cuerpo original. None si no hay nada fino o no se
+    puede medir; nunca da error: con `resultado` None rige el camino de siempre."""
+    empalme, quitadas, salientes, avisos = None, [], [], []
+    try:
+        if not _hay_algo_fino(forma, ti):
+            return None
+        simple, abiertas = forma, list(elegidas)
+        if finos := _empalmes_finos(forma, _analisis(forma, 1.0), ti):
+            empalme = max(r for _c, r in finos)
+            quitadas = [c for c, _r in finos]
+            if any(_contiene(quitadas, c) for c in elegidas):
+                return None             # se pide abrir justo un empalme: no es este camino
+            hecho = _suprimir(simple, quitadas, abiertas)
+            if hecho is None:
+                return _Fino(None, empalme, salientes, avisos)
+            simple, abiertas = hecho
+        sobran = _salientes_finos(simple, _analisis(simple, 1.0), ti)
+        if sobran:
+            salientes = [c for c in geo.caras(forma) if _contiene(sobran, c)]
+        if solo_salientes and not sobran:
+            return None
+        if sobran:
+            if any(_contiene(sobran, c) for c in abiertas):
+                return None
+            hecho = _suprimir(simple, sobran, abiertas)
+            if hecho is None:
+                return _Fino(None, empalme, salientes, avisos)
+            simple, abiertas = hecho
+        if simple is forma:
+            return None
+        # la cadena tangente del cuerpo original entra en lo suprimido: acá no se la sigue
+        cortada = tangente and any(_contiene(quitadas + salientes, c) for c in caras_en_cadena(forma, elegidas))
+        if cortada and solo_salientes:
+            return None             # lo de siempre pudo abrir la cadena entera: no hay qué comparar
+        try:
+            cascara = _vaciar_segun_cadena(simple, abiertas, ti, 0.0, union, tangente, avisos, rapido)
+        except geo.ErrorGeometria:
+            return _Fino(None, None, salientes, avisos)        # tampoco sale sin lo fino: el motivo es otro
+        hueco = geo.booleano(simple, cascara, "cortar")
+        abiertas = caras_en_cadena(simple, abiertas) if tangente else abiertas
+        paredes = [c for c in geo.caras(simple) if not _contiene(abiertas, c)]
+        resultado = geo.booleano(forma, hueco, "cortar")
+        antes, vacio = geo.volumen_exacto(forma), geo.volumen_exacto(hueco)
+        # Control: el hueco está entero dentro de la pieza y ninguna pared quedó más fina que lo pedido.
+        if (vacio <= 0 or abs(antes - geo.volumen_exacto(resultado) - vacio) > 1e-6 * antes
+                or _distancia(hueco, geo.compuesto(paredes)) < ti - 1e-4
+                or len(geo.solidos(resultado)) != len(geo.solidos(forma))):
+            return _Fino(None, empalme, salientes, avisos)
+        if te:
+            afuera = _vaciar_segun_cadena(forma, elegidas, 0.0, te, union, tangente, avisos, rapido)
+            resultado = _unificar(geo.unir_todos([resultado, afuera]))
+        resultado = _validar(resultado, "Vaciado")
+        _control_final(forma, resultado, te, not elegidas)
+        _control_bordes(forma, resultado, True, avisos)
+        if cortada:
+            avisos.append("Sin Cadena tangente: tomaba casi todo.")
+    except Exception:  # noqa: BLE001 — vía aparte: si falla, rige el camino de siempre
+        return _Fino(None, empalme, salientes, avisos) if empalme or salientes else None
+    return _Fino(resultado, empalme, salientes, avisos)
 
 
 def _ahuecado(forma, resultado, te, cerrado):
@@ -1956,18 +2803,123 @@ def _control_final(forma, resultado, te, cerrado):
         raise geo.ErrorGeometria("⚠ El vaciado salió mal: probá otro espesor")
 
 
-def _vaciar_elegidas(forma, caras, ti, te, union, avisos):
-    """`_vaciar` con las caras definitivas; una forma libre va con su control de radio y su tope de tiempo."""
-    if geo.es_forma_libre(forma):
-        from . import aislado
-        _exigir_radio(forma, caras, ti, te)
-        if not aislado.EN_PREVIA:                   # la previa ya tiene su propio corte (PACIENCIA_PREVIA)
-            return _vaciado_acotado(forma, caras, ti, te, union, avisos)
-    return _vaciar(forma, caras, ti, te, union, avisos)
+def _vaciar_elegidas(forma, caras, ti, te, union, avisos, rapido=False):
+    """`_vaciar` con las caras definitivas; una forma libre va con su control de radio y su tope de tiempo. Con una pared
+    pesada (B-1982) hay otro camino: primero si es `rapido`, si no solo cuando el de siempre falla."""
+    if not geo.es_forma_libre(forma):
+        return _vaciar(forma, caras, ti, te, union, avisos)
+    from . import aislado
+    _exigir_radio(forma, caras, ti, te)
+    previa = aislado.EN_PREVIA                  # la previa ya tiene su propio corte (PACIENCIA_PREVIA)
+
+    def de_siempre():
+        return (_vaciar if previa else _vaciado_acotado)(forma, caras, ti, te, union, avisos)
+
+    def liviano():
+        if previa:
+            return _vaciar_liviano(forma, caras, ti, te, union, avisos)
+        return _vaciado_acotado(forma, caras, ti, te, union, avisos, liviano=True)
+
+    if not _pared_pesada(forma):
+        return de_siempre()
+    primero, despues = (liviano, de_siempre) if rapido else (de_siempre, liviano)
+    try:
+        return primero()
+    except Exception as e:  # noqa: BLE001 — queda el otro camino
+        try:
+            return despues()
+        except Exception as otro:  # noqa: BLE001 — siempre sale el error del camino de siempre
+            raise (otro if rapido else e) from None
+
+
+def _pared_pesada(forma):
+    """B-1982: ¿alguna cara B-spline de grado alto y miles de polos?"""
+    for cara in geo.caras(forma):
+        superficie = BRepAdaptor_Surface(cara)
+        if superficie.GetType() == GeomAbs_BSplineSurface:
+            b = superficie.BSpline()
+            if max(b.UDegree(), b.VDegree()) > GRADO_PESADO and b.NbUPoles() * b.NbVPoles() > POLOS_PESADOS:
+                return True
+    return False
+
+
+def _se_aparta(vieja, nueva):
+    """B-1982: ¿algún punto de la cara `vieja` queda a más de `DESVIO_LIVIANO` de la superficie de `nueva`?
+    `BSplineRestriction` no garantiza su tolerancia."""
+    u0, u1, v0, v1 = BRepTools.UVBounds_s(vieja)
+    original, aproximada = BRep_Tool.Surface_s(vieja), BRep_Tool.Surface_s(nueva)
+    return any(GeomAPI_ProjectPointOnSurf(original.Value(float(u), float(v)), aproximada).LowerDistance() > DESVIO_LIVIANO
+               for u in np.linspace(u0, u1, 22)[1:-1] for v in np.linspace(v0, v1, 6)[1:-1])
+
+
+def _llega_derecha(forma, cara, normal):
+    """¿Las paredes llegan casi derechas a la boca plana `cara`? Medido en la tina: con la condición en el final se
+    apartan hasta 5° de su normal; con la condición en el inicio, hasta 54°."""
+    mapa = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+    for arista in _unicos(cara, TopAbs_EDGE):
+        arista = TopoDS.Edge(arista)
+        for vecina in _padres(mapa, arista):
+            if vecina.IsSame(cara):
+                continue
+            vecina = TopoDS.Face(vecina)
+            curva = BRepAdaptor_Curve2d(arista, vecina)
+            a, b = curva.FirstParameter(), curva.LastParameter()
+            if any(abs(float(_normal_en_arista(arista, vecina, a + (b - a) * f) @ normal)) > 0.2
+                   for f in (0.1, 0.35, 0.6, 0.85)):
+                return False
+    return True
+
+
+def _vaciar_liviano(forma, caras, ti, te, union, avisos):
+    """B-1982: el vaciado sobre una copia de `forma` con las superficies bajadas a grado 3. Restar la cavidad del cuerpo original no sirve: esa booleana con la pared de grado 14 pasa de 8 min.
+    Hacia adentro con las paredes llegando casi derechas a la boca (condición en el final), la cavidad sale de la copia
+    con la abertura alargada el doble del espesor: ahí `_vaciar` falla a los 4 min, porque su prisma roza la pared."""
+    copia = ShapeCustom.BSplineRestriction_s(BRepBuilderAPI_Copy(forma).Shape(), 1e-4, 1e-5, GRADO_PESADO, 200,
+                                             GeomAbs_C1, GeomAbs_C1, True, False, ShapeCustom_RestrictionParameters())
+    arreglo = ShapeFix_Shape(copia)       # la copia sale con tolerancias cortas y BRepCheck la da por inválida
+    arreglo.Perform()
+    liviana = arreglo.Shape()
+    viejas, nuevas = geo.caras(forma), geo.caras(liviana)
+    if len(nuevas) != len(viejas) or any(map(_se_aparta, viejas, nuevas)):
+        raise geo.ErrorGeometria(_falla_kernel(forma, ti or te))
+    elegidas = [nuevas[i] for c in caras for i, v in enumerate(viejas) if v.IsSame(c)]
+    planos = [_plano_de_cara(c) for c in elegidas]
+    if te or not elegidas or any(p is None or not _llega_derecha(liviana, c, p.normal)
+                                 for c, p in zip(elegidas, planos, strict=True)):
+        resultado = _vaciar(liviana, elegidas, ti, te, union, avisos)
+    else:
+        molde = liviana
+        for cara, plano in zip(elegidas, planos, strict=True):
+            alargue = gp_Vec(*(np.asarray(plano.normal, float) * (2 * ti)))
+            molde = geo.booleano(molde, BRepPrimAPI_MakePrism(cara, alargue).Shape(), "unir")
+        resultado = _validar(geo.booleano(liviana, _desfase_cuerpo(molde, -ti, union), "cortar"), "Vaciado")
+        _exigir_pared_sin_cruces(liviana, resultado, avisos)
+    if avisos is not None:
+        avisos.append("Vaciado: superficie aproximada.")
+    return resultado
 
 
 def _vaciar(forma, caras, ti, te, union, avisos):
-    """El vaciado en sí, con las caras ya elegidas y los espesores interior (`ti`) y exterior (`te`)."""
+    """`_vaciar_en_si` y, si pidió afilado y afuera quedó redondeado, el aviso."""
+    notas = []
+    antes = _REDONDEADO.set(notas)
+    try:
+        resultado = _vaciar_en_si(forma, caras, ti, te, union, avisos)
+    finally:
+        _REDONDEADO.reset(antes)
+    if avisos is not None:
+        if "labio" in notas:
+            avisos.append("Labio en punta: editá el paso para cerrarlo.")
+        if "fina" in notas:
+            avisos.append("Quedó pared más fina que la pedida.")
+        if True in notas and union == GeomAbs_Intersection:
+            avisos.append("Afuera quedó con las esquinas redondeadas." if _VIVA.get()
+                          else "Afuera quedó redondeado: editá para avivar.")
+    return resultado
+
+
+def _vaciar_en_si(forma, caras, ti, te, union, avisos):
+    """El vaciado, con las caras ya elegidas y los espesores interior (`ti`) y exterior (`te`)."""
     if caras:
         partes = []
         if ti:
@@ -1978,11 +2930,21 @@ def _vaciar(forma, caras, ti, te, union, avisos):
     else:
         # Plan B (B-2036): con la unión afilada el kernel puede devolver un desfase basura o un corte que no corta nada.
         for u in dict.fromkeys((union, GeomAbs_Arc)):
-            exterior = _desfase_cuerpo(forma, te, u) if te else forma
-            interior = _desfase_cuerpo(forma, -ti, u) if ti else forma
+            exterior = _desfase_afuera(forma, te, u) if te else forma
+            try:
+                interior = _desfase_cuerpo(forma, -ti, u) if ti else forma
+            except geo.ErrorRecursos:
+                raise
+            except geo.ErrorGeometria:
+                if u != GeomAbs_Arc:
+                    raise
+                # B-2171: el cono con punta no deja la redondeada hacia adentro; la afilada da la cavidad
+                interior = _desfase_cuerpo(forma, -ti, GeomAbs_Intersection)
             resultado = geo.booleano(exterior, interior, "cortar")
             if _ahuecado(forma, resultado, te, True):
                 break
+        if not te and geo.es_forma_libre(forma) and not _ahuecado(forma, resultado, te, True):
+            resultado = _hueco_por_tramos(forma, ti) or resultado
     resultado = _validar(resultado, "Vaciado")
     _exigir_pared_sin_cruces(forma, resultado, avisos)
     return resultado

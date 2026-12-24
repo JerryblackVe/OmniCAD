@@ -147,7 +147,7 @@ class BocetoResuelto:
     solver3d = None          # Resultado3D de la geometría 3D del boceto (None si no tiene)
     envuelto = None          # {"cara": referencia, "ancla": [u, v]} si el boceto está sobre la hoja de una cara curva (P-76)
     caja_hoja = None         # (x0, x1, y0, y1) de la hoja donde cabe el dibujo (`caja_de_hoja`): el relleno se recorta a ella (B-1466)
-    mapa = None              # el `MapaDeCara` de ese boceto envuelto (solo números: viaja del cálculo aislado); la vista pone el dibujo sobre la cara (P-76 F2)
+    mapa = None              # el `MapaDeCara` o `MapaExtrusion` de ese boceto envuelto (solo números: viaja del cálculo aislado); la vista pone el dibujo sobre la cara (P-76 F2)
 
     def __init__(self, op_id, nombre, boceto, plano, perfiles, solver):
         self.op_id, self.nombre, self.boceto, self.plano = op_id, nombre, boceto, plano
@@ -725,7 +725,7 @@ def _migrador(*claves):
 
 
 # Versiones que no se conservan al editar ni al crear por `run_operation`: el paso pasa a las reglas de hoy (B-1464, SOLIDO-23)
-VERSIONES_QUE_SE_RENUEVAN = ("version_tope", "version_solevacion", "version_vaciado")
+VERSIONES_QUE_SE_RENUEVAN = ("version_tope", "version_solevacion", "version_vaciado", "version_escala", "version_perfil")
 
 
 def _version_de(p, clave, ultima=2):
@@ -960,8 +960,8 @@ def _ubicar(p, valor):
 
 
 def _plano_de_cara_asociada(cara, estado, ancla=None):
-    """Plano de la cara (referencia persistente, como la de los empalmes) recalculado en ESTE estado. Una cara cilíndrica
-    o cónica con `ancla` ([u, v] de la cara) da su hoja plana (`nucleo/envolver.py`), que sigue a la cara si cambia."""
+    """Plano de la cara (referencia persistente, como la de los empalmes) recalculado en ESTE estado. Una cara cilíndrica,
+    cónica o de extrusión con `ancla` ([u, v] de la cara) da su hoja plana (`nucleo/envolver.py`), que sigue a la cara si cambia."""
     ent.validar(cara)
     cuerpo = estado.cuerpos.get(cara.get("cuerpo"))
     if cuerpo is None:
@@ -977,7 +977,7 @@ def _plano_de_cara_asociada(cara, estado, ancla=None):
         try:
             return hoja_de_cara(sub, ancla).plano_hoja()
         except geo.ErrorGeometria:
-            raise ErrorOperacion("La cara ya no es cilíndrica ni cónica.") from None
+            raise ErrorOperacion("La cara curva ya no admite el boceto.") from None
     if plano is None:
         raise ErrorOperacion(f"La cara {cuerpo.nombre} del boceto dejó de ser plana.")
     return plano
@@ -1112,7 +1112,7 @@ class OpBoceto(Operacion):
     # tienen los proyectos viejos (boceto con marco congelado).
     # desplazamiento: se conserva por compatibilidad con los proyectos anteriores (bocetos desfasados).
     # angulo_plano: giro del plano alrededor de su eje u, después del desplazamiento (boceto de sección de malla).
-    # ancla: [u, v] de la cara cilíndrica o cónica del boceto (P-76); sin ella la cara tiene que ser plana.
+    # ancla: [u, v] de la cara curva del boceto (cilindro, cono o extrusión: P-76, P-609); sin ella la cara tiene que ser plana.
     PARAMS = {"plano": "XY", "desplazamiento": "0", "marco": None, "cara": None, "angulo_plano": "0 deg", "ancla": None}
     EXPRESIONES = ("desplazamiento", "angulo_plano")
 
@@ -1196,7 +1196,7 @@ class OpBoceto(Operacion):
                 entidades = [ent.resolver(ref, estado) for ref in registro["refs"]]
                 giro = None if registro["modo"] != "giro" else {
                     "eje": ent.como_eje(ent.resolver(registro["eje"], estado)), "tolerancia": registro["tolerancia"],
-                    "invertir": registro["invertir"]}
+                    "invertir": registro["invertir"], "margen": registro.get("margen", 1.25)}
             except (ent.ErrorReferencia, ent.ReferenciaMalFormada):
                 coincide = False
             else:
@@ -1205,13 +1205,17 @@ class OpBoceto(Operacion):
                     primitivas.extend(p)
                     puntos.extend(q)
                 coincide = boceto.reproyectar(registro, primitivas, puntos)
-                if not coincide and registro["modo"] == "silueta" and (primitivas or puntos):
+                rehacer = not coincide and registro["modo"] in ("silueta", "giro") and (primitivas or puntos)  # B-1914
+                # Guardado antes de B-1914 con otra forma de partirlo (rectas donde hoy hay arcos) y el cuerpo no
+                # cambió: queda como en main (sus curvas, marcado perdido); no se rehace.
+                if rehacer and registro["modo"] == "giro" and "margen" not in registro:
+                    rehacer = not boceto.cae_sobre(registro, primitivas)
+                if rehacer:
                     quitadas = boceto.rehacer_proyeccion(registro, primitivas, puntos)       # H-77: como Fusion
                     self.rehechas[registro["id"]] = (primitivas, puntos)
                     coincide = True
                     if quitadas:
-                        ctx.aviso(f"{self.nombre}: la silueta proyectada cambió de forma y se rehízo; se quitaron "
-                                  f"{quitadas} restricciones o cotas de tramos que ya no están.")
+                        ctx.aviso(f"{self.nombre}: cotas o restricciones quitadas: {quitadas}.")
             if not coincide:
                 self.perdidas.append(registro["id"])
                 ctx.aviso(f"{self.nombre}: la proyección ya no coincide con el modelo; queda como estaba.")
@@ -1248,6 +1252,8 @@ class OpBoceto(Operacion):
             puntos = boceto.puntos_de([entidad])
             if not puntos or any(p in fijos for p in puntos):
                 continue
+            if linea not in self.boceto.curvas or puntos[0] not in self.boceto.puntos:
+                continue        # B-1914: tramo rehecho; la cota pasó a uno sobre la misma recta, no hay lado que cuidar
             antes = distancia_punto_recta(self.boceto.coords(puntos[0]), *self.boceto._extremos_linea(linea))
             despues = distancia_punto_recta(boceto.coords(puntos[0]), *boceto._extremos_linea(linea))
             if antes != 0 and antes * despues <= 0:
@@ -1441,9 +1447,9 @@ def _resolver(ref, estado, tipos=()):
     return e
 
 
-def _resolver_todas(lista, estado, tipos=(), de_a_una=False):
+def _resolver_todas(lista, estado, tipos=(), de_a_una=False, tramos=None):
     try:
-        salida = ent.resolver_todas(lista, estado, de_a_una)
+        salida = ent.resolver_todas(lista, estado, de_a_una, tramos)
     except ent.ReferenciaMalFormada as e:
         raise ParametroMalFormado(e.valor, e.detalle) from e
     except ent.ErrorReferencia as e:
@@ -2224,11 +2230,19 @@ class OpCongelada(Operacion):
         return (self._usados | set(self._textos_foto("dependencias"))
                 | {cid.partition(".")[0] for cid in self._textos_foto("previos")})
 
+    @property
+    def motivo(self):
+        """Por qué está congelado, para decírselo a la persona."""
+        from ..sdk import PENDIENTES_CARGA
+        if self.plugin in PENDIENTES_CARGA:      # B-2155: no falta, se está preparando; el paso vuelve solo
+            return f"se está preparando el plugin «{self.plugin}»: el paso se recalcula solo"
+        return f"falta el plugin «{self.plugin}». Activalo en Archivo › Plugins…"
+
     def calcular(self, estado, ctx):
         self.ejecutar(estado, ctx)
 
     def ejecutar(self, estado, ctx):
-        foto, falta = self.foto, f"falta el plugin «{self.plugin}». Activalo en Archivo › Plugins…"
+        foto, falta = self.foto, self.motivo
         if foto.get("error"):
             raise ErrorOperacion(f"Congelado, {falta} (no se guardó: {foto['error']})")
         if "cuerpos" not in foto and not foto.get("sin_calcular"):

@@ -2,6 +2,7 @@
 
 import contextlib
 
+from ..restricciones.boceto import validar_cota_pedida
 from .editor_boceto_comun import (
     ANGULO,
     Boceto,
@@ -10,6 +11,7 @@ from .editor_boceto_comun import (
     PEDIR_DISTANCIA,
     PICKS,
     PISTA_DESFASE,
+    gdl_a_la_vista,
     maneras,
     QDialog,
     QEventLoop,
@@ -28,7 +30,6 @@ from .editor_boceto_comun import (
     mas_cercano,
     math,
     puntos_primitiva,
-    validar_valor_cota,
 )
 
 
@@ -224,7 +225,7 @@ class LienzoModificarMixin:
                 d = self.evaluar(texto)
                 if d <= 0:                                  # antes que el tope de la cota: que el aviso nombre al chaflán
                     raise ErrorBoceto("La distancia del chaflán debe ser positiva.")
-                validar_valor_cota("distancia", d)
+                validar_cota_pedida("distancia", d)
                 return d
 
             def aceptar(v):
@@ -363,7 +364,7 @@ class LienzoModificarMixin:
             self.picks, self.picks_xy = [], []
             self.agregar_pick(cid, self.a_mm(pos), self.entrada.pos() - QPoint(14, 10))
         elif cid is None and de_perfil is None:
-            self.mensaje.emit("Desfase abierto: Enter lo acepta y Esc lo cancela.")
+            self.mensaje.emit("Desfase: Enter acepta, Esc cancela.")
         self.entrada.campos[0].setFocus()
 
     def cambiar_opcion_desfase(self, clave, valor):
@@ -499,7 +500,7 @@ class LienzoModificarMixin:
         nota = {"dos": "Dos lados", "simetrico": "Simétrico"}.get(self._desfase_modo) or self._lado_desfase(polis)
         if self.b.curvas[self.picks[0]].tipo == "elipse" and not self._desfase_perfil:
             nota += " · " + ("Elipse (cerca de un eje)" if self._desfase_elipse else "Óvalo (lejos de los ejes)")
-        return polis, " · ".join([nota, *avisos]), False
+        return polis, " · ".join([*avisos, nota]), False     # el aviso primero: la barra corta por el final
 
     def _campos_que_fallan(self, textos):
         """En Dos lados, cuáles de las dos distancias no se pueden hacer por sí solas (vacío si falla el conjunto)."""
@@ -643,7 +644,8 @@ class LienzoModificarMixin:
             agregado["lista"] = auto_restringir(self.b, self.valores_cotas(), **opciones)
         if self.aplicar_cambio(hacer):
             n = len(agregado.get("lista", []))
-            estado = "todo fijo" if self.resultado.gdl == 0 else f"se puede mover de {maneras(self.resultado.gdl)}"
+            gdl = gdl_a_la_vista(self.b, self.valores_cotas, self.resultado.gdl)
+            estado = "todo fijo" if gdl == 0 else f"se puede mover de {maneras(gdl)}"
             self.mensaje.emit(f"Se agregaron {n} restricciones o cotas ({estado}).")
             return agregado["lista"]
         return []
@@ -658,7 +660,7 @@ class LienzoModificarMixin:
         referencia) manda sobre el punto seleccionado, si hay uno."""
         from .dialogo_autorestringir import ELEGIR_DATUM, DialogoAutoRestringir
         if not self.b.curvas and not self.b.puntos:
-            self.mensaje.emit("Restringir automáticamente: el boceto está vacío.")
+            self.mensaje.emit("Nada que restringir: boceto vacío.")
             return []
         if datum is None:
             puntos = [i for i in self.seleccion if i in self.b.puntos]

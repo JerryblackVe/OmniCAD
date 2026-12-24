@@ -1,6 +1,39 @@
 ## Registro
+- **2026-12-24 · Tanda 26, cierre.** P-609 y B-2201 con mouse 8/8 en Windows, abanico de 40 mm ±0,05 %; B-2202 cerrado. B-2207: Patrones sin copias en el aire (`test_en_cara_pared_extruida_abierta_no_pone_copias_en_el_aire`).
+- **2026-12-24 · Tanda 26.** `item/TANDA-26`: mezcla SOLEV-26, B-2205, B-1982, P-609, BOCETO lotes 35, 37 y 39A y NIVELES. Docs: filas cerradas y B-2237 a B-2253.
+- **2026-12-24 · Solevación.** B-2062, B-1451, B-1964 (Parcial), B-2014, B-2139, B-1077, B-2162, B-2202. version_solevacion 6. Pruebas `test_b1964_*`, `test_b1077_*`, `test_b2162_*`, `test_b2202_*`.
+- **2026-12-24 · Vaciado.** B-2058, B-2166, B-2167, B-2170, B-2171, B-2205, B-1966 y B-2168 (afuera). version_vaciado 3. Pruebas `test_b2166_*`, `test_b2167_*`, `test_b2171_*`, `test_b2205_*`.
+- **2026-12-24 · Vaciado.** B-1982 (copia de grado 3 para paredes pesadas), B-2163, B-2164, B-2165, B-2174. Pruebas `test_b1982_*`, `test_b2163_*`, `test_b2165_*`, `test_b2174_*`.
+- **2026-12-24 · B-2161, P-609, B-2201.** Extruir, boceto y Repujado sobre caras curvas (`envolver.MapaExtrusion`). Pruebas `test_b2161_*`, `test_p609_*`.
+- **2026-12-24 · Boceto, lotes 35, 37 y 39A.** B-1693, B-1694, B-1691, B-1905, B-2026, B-2187 a B-2192, B-2181, B-2182, B-2185; B-1530 y B-1906 siguen. `test_boceto_cola_37b.py`.
+- **2026-12-24 · B-1958 (Cerrado).** Mirado en Windows: «Tramos rectos» y «Aristas tangentes» quedan en gris con riel. `test_b1958_casillas_en_gris.py`.
+- **2026-12-24 · B-2137 (Parcial).** El proceso de un plugin registra sus canales estándar en Windows (`sdk_anfitrion._apartar_canales`). `test_b2137_canales_estandar.py`; falta probar la app instalada.
+- **2026-12-24 · B-2159.** Un agujero guardado con un punto fuera de la cara abre con aviso y conserva los buenos. `test_b2159_agujero_viejo.py`; 12 casos del Auditor iguales a la 0.4.0.
+- **2026-12-24 · TANDA-25, pruebas al día.** La costura salió de «|Z» en 0d345b32 (B-2069): `test_origen_entidad` espera el empalme en las 4 esquinas; `test_b2070`, `qss_base` y arrastre (QPointF).
+- **2026-12-24 · Boceto, lotes 27 y 28.** Desfase, arrastre, patrones, espejo, girar, cotas, Boceto 3D y avisos; `_rs` nuevo (B-1917: recompilar en el instalador). Tests `test_boceto_cola_25b` a `33c`.
+- **2026-12-24 · TANDA-25.** Mezcla SOLIDO-40, B-2135, B-2150 y BOCETO-LOTE28; B-1976 (29d8549e) revertido. B-2113 ya no pisa el motivo propio de la tarjeta; 3 mensajes acortados (p158).
+- **2026-12-24 · SOLIDO-38.** B-2041, B-2069, B-2070 y B-1958 (falta Windows); B-1959 Parcial. `test_b2041_escala_no_uniforme_referencias.py`, `test_b2070_empalme_sin_cadena.py`.
+- **2026-12-24 · SOLIDO-39/40.** B-2142, B-2143, B-2146, B-2154; B-1620 aviso; B-548 Parcial (falta mouse real); B-549 no se reproduce. `test_b2146_arista_partida.py`, `test_b2154_superficie_sin_cadena.py`.
+- **2026-12-24 · B-2135 y B-2144.** El proceso aparte no completa referencias solo; sin placa, RENDERIZAR queda en gris con motivo. `test_ref3_referencias.py`, `test_render.py`.
+- **2026-12-24 · Ventana.** B-2099, B-2101, B-2113, B-2122, B-2147, B-2148 cerrados; B-2102, B-2108, B-2134, B-2150 Parcial. `test_sdk_campos.py`, `test_recuperados.py`.
+- **2026-12-24 · P-603 y PLUG-APP.** Tarjeta viva (SDK 1.89); B-2092 a B-2094, B-2103, B-2104, B-2107, B-2125, B-2127, B-2128. `test_p603_tarjeta_viva.py`, `test_b2127_plugin_no_disponible.py`. B-2127: falta repetir «1.ª previa cortada y Aceptar verde».
+- **2026-12-24 · SIN-PLACA (B-2136), FABRICA-CU y REF-4B.** Abre sin driver de OpenGL; Cortar y unir de fábrica; el «Revisá» solo se confirma al Aceptar. `test_sin_placa.py`, `test_plugins_fabrica.py`. Altas B-2137, B-2138, B-2141 a B-2144 y P-605.
+- **2026-12-24 · TANDA-24, rueda.** `sorted` de rutas ignora mayúsculas solo en Windows y la rueda de Cortar y unir daba otro sha256 en Linux: `sdk_paquetes` ordena igual en los dos. Mis altas pasan a B-2139 y B-2140.
 - **2026-12-24 · SOLIDO-35/36.** B-2115 (Vaciado abierto es error), B-1967 (un riel gira la sección), B-1964 Parcial (avisa); B-607 no se reproduce. `test_solido35_un_riel.py`, `test_vaciado_control.py`.
-- **2026-12-24 · SOLIDO-37.** B-1989 y B-1976 (volumen y área con caras a medias; falta mirar fuelle y Rugged Box en la PC antes de main). `test_b1976_volumen_cara_a_medias.py`, `test_b1989_renombrar_parametro_deshacer.py`.
+- **2026-12-24 · B-620.** Cerrado: uso real del 19 y 20/12, previas de Vaciado 0,09–3,2 s (antes ~19 s); `bench_vaciado.py` en Windows 0,76 y 0,04 s, Aceptar 2,75 s. El video original ya no existe.
+- **2026-12-24 · B-1992.** Cerrado: avisa «Los agujeros se hacen distinto…»; `test_b1950_solevacion_agujeros.py` (test_b1992). El Auditor lo confirmó en 95d3ee9f.
+- **2026-12-24 · Trazador y Organizador.** Cerrados B-2126, B-2131, B-2132 y B-2133 (Trazador 1.4.4, Organizador 0.5.7); B-2111 descartado (0 de 5). `test_plugins_fabrica.py`.
+- **2026-12-24 · B-2155.** Un plugin que requiere a otro todavía preparándose se registra después (antes quedaba «No disponible»). `test_p524_manifiesto_cache.py`.
+- **2026-12-24 · B-2157.** El resaltado y la medida de lo elegido (y de la tarjeta abierta) siguen al modelo al deshacer, rehacer, editar o cambiar de documento. `test_b2157_seleccion_al_dia.py`.
+- **2026-12-24 · P-593.** Gerardo: Trazador y Organizador vienen prendidos con «archivos»; tope = declarado en los 5 (`test_plugins_fabrica.py`), lo puesto a mano se respeta.
+- **2026-12-24 · B-2155.** El primer arranque prepara los plugins de fondo (`test_p524_manifiesto_cache.py`); botones de fábrica de los 5 (`test_plugins_fabrica.py`). Falta medir con instalador. Alta B-2158.
+- **2026-12-24 · B-2156.** Tildar un plugin sin aprobar aprobaba todo sin mostrarlo: ahora pregunta. `test_sdk_dialogo_plugins.py`, `test_plugins_fabrica.py`. UX: diálogo de «Instalar» reusado; claro, oscuro y 150 % capturados; sin novato.
+- **2026-12-24 · FABRICA-4.** Trazador 1.4.4 y Organizador 0.5.7 de fábrica, instalados y apagados («archivos» fuera del tope, decide Gerardo). `test_plugins_fabrica.py`; cinta a 1366 y 1920 sin cortes.
+- **2026-12-24 · B-2153.** «Quitar dibujos» no toca las capas fijas; desactivar o desinstalar quita las del plugin. Cubre B-2100. `test_sdk_vista.py`, `test_p573_anotaciones.py`. Alta B-2154.
+- **2026-12-24 · ANOTA-FABRICA.** Anotaciones 1.0.6 de fábrica (botón «Lado» entero a 150 %, «Dibujar en» se recupera solo). `test_p_anotaciones_fabrica.py`. B-2137 reabierto (frena) y alta B-2153.
+- **2026-12-24 · B-2141.** Windows, plugins aislados sin administrador: `test_sdk_contenedor_windows.py`. Falta compilar el instalador (icacls) y probar «para todos». B-2137 sigue Abierto (633c6129 solo reintenta). Altas B-2151 y B-2152.
+- **2026-12-24 · FABRICA-ANOTA.** B-2145 resuelta (la tarjeta viva anda con plugins aislados) y Anotaciones 1.0.5 de fábrica. `test_p603_tarjeta_viva.py`, `test_p_anotaciones_fabrica.py`. Altas B-2146 a B-2149.
+- **2026-12-24 · SOLIDO-37.** B-1989 (`test_b1989_renombrar_parametro_deshacer.py`). B-1976 (4d97d1a4) rompía 4 Vaciados que main hace bien (b_633, 634, 850, 855); vuelve en la 25.
 - **2026-12-24 · REF-4 (B-2022, Parcial).** REF-3 y cierre del aviso al aceptar (`documento.py`, `referencias.py`, `ventana.py`). `test_ref3_referencias.py`. B-48 cerrada: causa curada y 313 previas sin caídas; la serie de la ventana se deja. Altas B-2135 y P-604.
 - **2026-12-24 · BOCETO-24D (B-2049, B-2097, B-2098, B-2120).** Las pasadas nuevas corren solo en bocetos con `acomodo`; lo guardado se abre igual: portón 0 de 90. `test_boceto_viejo.py`, `test_boceto_rep_calculo.py`.
 - **2026-12-24 · SDK-REL (B-2109, B-2110, B-2116, B-2118, B-2119).** Archivo elegido en Linux confinado, licencias en la app congelada, rutas relativas y un plugin no le abre archivos a otro. `test_sdk_archivo_elegido.py`, `test_b2110_licencias.py`. Falta Windows.

@@ -25,12 +25,17 @@ _LOG = logging.getLogger(__name__)
 # `pyproject.toml`: un test lo comprueba), el sha256 de esa rueda (B-1330: es reproducible; un test lo recalcula y dice el
 # nuevo cuando cambia la fuente) y el TOPE de permisos que se aprueba solo; su carpeta va en `plugins_de_fabrica/`.
 # Si la rueda declara más que el tope queda instalada sin activar ni aprobar: la persona decide desde Archivo › Plugins.
-DE_FABRICA = {"patrones_pro": {"version": "1.15.0", "permisos": ("lee", "cambia", "eventos"),
-                               "sha256": "2ded4098519a422243c58f37ccb24f636d0f3d88b6c29e972401aba516454aca"},
-              "anotaciones": {"version": "1.0.3", "permisos": ("lee", "cambia", "datos", "eventos"),
-                              "sha256": "0e91a095ee5bc4795528a3968645ad9cbf0aaab4c50ffa8b38dad45dac3d478c"},
+DE_FABRICA = {"patrones_pro": {"version": "1.15.1", "permisos": ("lee", "cambia", "eventos"),
+                               "sha256": "7a50275479f4e6eec558ef3c2294cbb559205c520d0119bbe4a070199033725a"},
+              "anotaciones": {"version": "1.0.6", "permisos": ("lee", "cambia", "datos", "eventos"),
+                              "sha256": "7d35b1524e1f8f0b546d8e9a5c7a6f6ef4367d9e7b26a41b3b173168c6af8a6f"},
               "cortar_unir": {"version": "2.1.3", "permisos": ("lee", "cambia"),
-                              "sha256": "cf252b645e000c1a7ae81516884e0833bed9a0a69a886096e22c050f2e6555db"}}
+                              "sha256": "cf252b645e000c1a7ae81516884e0833bed9a0a69a886096e22c050f2e6555db"},
+              # «archivos» en Trazador y Organizador: lo aprobó Gerardo el 2026-12-24 (vienen prendidos)
+              "trace_pro": {"version": "1.4.4", "permisos": ("lee", "cambia", "archivos"),
+                            "sha256": "18e500ff27e7e41bb55161ef4cd711075bd71112671fab6db3f5adc0f634c50f"},
+              "organizador_3d": {"version": "0.5.7", "permisos": ("lee", "cambia", "datos", "eventos", "archivos"),
+                                 "sha256": "d59f9df6c853360647d7898a3878ab99dfcb6d44f30cb4f4b36f636004646366"}}
 IDS_DE_FABRICA = tuple(DE_FABRICA)
 CARPETA_RUEDAS = RECURSOS / "plugins_de_fabrica"            # ruedas armadas (instalador); no van a git
 CARPETA_FUENTES = RECURSOS.parents[2] / "plugins_de_fabrica"    # fuentes en el repo (al correr desde el código)
@@ -46,7 +51,9 @@ ANTERIORES = {
                     "c1ea1e5c5369843d29676db89719e09dfe0f90896e33cac074dd6683f8ccb927",
                     "748ce4adda3c30c11a3a9f1a7f61053e0006fb0a85c401bbc54799d911dc475e",
                     "2b3a2b07356d83f9d1381a2836171542da3e3cbeca98184d0db9dd6cc2c2b344",
-                    "0e91a095ee5bc4795528a3968645ad9cbf0aaab4c50ffa8b38dad45dac3d478c"),
+                    "0e91a095ee5bc4795528a3968645ad9cbf0aaab4c50ffa8b38dad45dac3d478c",
+                    "ad84dffdf1264e879fafd08a1b321de10a8486a56c0a29c1268db2edddf3f818",
+                    "7d35b1524e1f8f0b546d8e9a5c7a6f6ef4367d9e7b26a41b3b173168c6af8a6f"),
 }
 PENDIENTES = {}      # id → permisos que la versión nueva pide de más: no se puso sola
 

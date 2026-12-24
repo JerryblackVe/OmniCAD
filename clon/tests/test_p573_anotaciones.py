@@ -108,7 +108,9 @@ def test_una_capa_fija_sobrevive_al_cambio_de_diseno_y_la_normal_no():
     _caja(doc)
     assert not sdk_vista.capas(doc)
     sdk_vista.poner_capa(doc, "viva", dibujos, fija=True)
-    assert sdk_vista.quitar_capas(doc) == 1 and not sdk_vista.capas(doc)               # «Quitar dibujos» sí la saca
+    sdk_vista.poner_capa(doc, "normal", dibujos)
+    assert sdk_vista.quitar_capas(doc, fijas=False) == 1 and set(sdk_vista.capas(doc)) == {"viva"}   # «Quitar dibujos» no la toca
+    assert sdk_vista.quitar_capas(doc) == 1 and not sdk_vista.capas(doc)
 
 
 def test_el_tope_de_puntos_sube_y_sigue_habiendo_tope():

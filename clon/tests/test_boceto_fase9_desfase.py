@@ -215,6 +215,8 @@ def test_jacobiano_del_desfase_de_spline_por_filas_da_lo_mismo(monkeypatch):
     sis._cinta = None       # el coloreo es el del jacobiano de Python (con la cinta, Rust deriva por su cuenta)
     atados = [f for f in sis.terminos if hasattr(f, "propias")]
     assert atados
+    for f in atados:        # su derivada exacta (B-1530) no perturba columnas: acá se mide el camino por diferencias
+        monkeypatch.delattr(f, "exacta", raising=False)
     J, colores = S._jacobiano(sis, sis.x0), len(sis._coloreo[1])
     for f in atados:
         monkeypatch.delattr(f, "propias")

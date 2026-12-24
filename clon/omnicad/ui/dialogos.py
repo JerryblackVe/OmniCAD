@@ -7,7 +7,7 @@ informe_analisis.md §5): los campos numéricos son EXPRESIONES con unidades que
 Para editar un paso existente se usa el estado del modelo ANTERIOR a ese paso, como hace Fusion
 al editar una feature del timeline.
 """
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
                                QPushButton, QRadioButton, QTableWidget, QTableWidgetItem,
                                QVBoxLayout)
@@ -257,6 +257,11 @@ class DialogoRecuperados(QDialog):
         for i, fila in enumerate(self._filas):
             for c, valor in enumerate((fila["name"], fila["date"], fila["folder"])):
                 self.tabla.setItem(i, c, QTableWidgetItem(valor))
+                self.tabla.item(i, c).setToolTip(valor)
+        # B-2108: la última columna se quedaba con lo que sobraba («C:…»); el diálogo abre a la medida de la tabla
+        self.tabla.setTextElideMode(Qt.ElideMiddle)
+        ancho = sum(max(self.tabla.sizeHintForColumn(c), self.tabla.horizontalHeader().sectionSizeHint(c)) for c in range(3))
+        self.resize(max(640, min(ancho + 80, 1000)), 360)
         self.tabla.selectRow(0)
         v.addWidget(self.tabla, 1)
         nota = QLabel("Para acceder más tarde, seleccione Archivo › Recuperar documentos.")

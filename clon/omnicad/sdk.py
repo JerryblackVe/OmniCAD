@@ -2,6 +2,7 @@
 
 Guía completa para personas e IA: docs/plugins/README.md. `VERSION_API` cambia solo si se rompe algo; `VERSION_SDK`
 sube su segundo número con cada función nueva compatible (un plugin la pide con `Plugin(2, sdk_minimo="1.1")`)."""
+import base64
 import contextvars
 import json
 import logging
@@ -27,7 +28,7 @@ from zipfile import ZipFile
 
 import numpy as np
 
-from . import carpeta_datos, sdk_boceto, sdk_firmas_whl, sdk_formatos_archivo, sdk_interfaz, sdk_macros, sdk_paquetes, sdk_trabajos, sdk_vista
+from . import RECURSOS, carpeta_datos, sdk_boceto, sdk_firmas_whl, sdk_formatos_archivo, sdk_interfaz, sdk_macros, sdk_paquetes, sdk_trabajos, sdk_vista
 from .sdk_acciones import Accion, descripcion as _descripcion_accion, herramienta_de_accion, llamar  # noqa: F401
 from .sdk_boceto import AsaBoceto, Trazo  # noqa: F401
 from .sdk_interfaz import Boton, Grafico, Imagen, Tabla  # noqa: F401
@@ -677,6 +678,84 @@ def _adelantar_aislados(permitidos, entradas):
     futuros = {n: pool.submit(_cargar_aislado, n, rutas[n]) for n in nombres}
     pool.shutdown(wait=False)
     return futuros
+
+
+DIFERIR_SIN_MANIFIESTO = False   # B-2155: la ventana lo prende antes de cargar; la CLI, el MCP y las pruebas esperan
+PENDIENTES_CARGA = {}            # id → rueda que quedó para después de abrir la ventana (`calentar` y recargar)
+TOPE_PRIMER_ARRANQUE = 300.0     # s: recién instalado, el antivirus revisa cada DLL; más que esto es un plugin colgado
+
+
+def _diferir(permitidos, entradas):
+    """B-2155: aparta las ruedas sin manifiesto guardado (primer arranque o recién actualizado), que obligarían a esperar su
+    proceso con la portada puesta. Devuelve las que sí se cargan ahora."""
+    from . import sdk_aprobaciones, sdk_manifiestos
+    for punto, ruta in entradas:
+        if ruta is None or punto.name not in permitidos:
+            continue
+        try:
+            if sdk_manifiestos.leer(punto.name, sdk_aprobaciones.huella(ruta)) is None:
+                PENDIENTES_CARGA[punto.name] = ruta
+        except OSError:
+            pass                 # rueda ilegible: que falle por el camino de siempre, con su motivo
+    return tuple(n for n in permitidos if n not in PENDIENTES_CARGA)
+
+
+def calentar(nombre, ruta):
+    """B-2155: arranca una vez el plugin apartado, sin registrar nada, para dejar su manifiesto guardado. Sin Qt: se llama
+    desde un hilo; después recargar lo registra sin esperar a su proceso. Devuelve los ids que declaró con `requiere`."""
+    from . import sdk_aprobaciones, sdk_proceso
+    plugin = sdk_proceso.cargar_aislado(nombre, ruta, sdk_aprobaciones.permisos_vigentes(nombre, ruta),
+                                        lambda: _preferencias_del_hijo(nombre), TOPE_PRIMER_ARRANQUE)
+    plugin._anfitrion.cerrar()
+    return tuple(plugin._requiere)
+
+
+def botones(nombre):
+    """B-2155: lo que la cinta necesita de los botones de un plugin ya registrado, para ponerlos en gris antes de cargarlo."""
+    salida = {}
+    for clave, (clase, _campos, icono, ayuda) in COMANDOS_VISUALES.items():
+        if not clave.startswith(f"plugin_{nombre}__"):
+            continue
+        dato = {"titulo": clase.ETIQUETA, "ayuda": ayuda}
+        if isinstance(icono, str):
+            dato["icono"] = icono
+        else:
+            dato["png"] = base64.b64encode(icono).decode("ascii")
+        if clave in UBICACIONES:
+            donde, contextos = UBICACIONES[clave]
+            dato["donde"], dato["contextos"] = donde, list(contextos)
+        salida[clave] = dato
+    return salida
+
+
+def _guardar_botones(nombre):
+    try:
+        _escribir_json(carpeta_datos() / "botones" / f"{nombre}.json", botones(nombre))
+    except (OSError, TypeError, ValueError):
+        _LOG.warning("No se pudieron guardar los botones de %s", nombre, exc_info=True)
+
+
+def poner_en_espera(nombre):
+    """B-2155: anota en la cinta los botones de un plugin pendiente (los de la última vez o, recién instalado, los que trae
+    OmniCAD para los de fábrica) y los devuelve como {clave: (título, ícono)}. Recargar los reemplaza por los de verdad."""
+    try:
+        try:
+            datos = json.loads((carpeta_datos() / "botones" / f"{nombre}.json").read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            datos = json.loads((RECURSOS / "botones_de_fabrica.json").read_text(encoding="utf-8")).get(nombre, {})
+        puestos = {}
+        for clave, dato in datos.items():
+            if not clave.startswith(f"plugin_{nombre}__"):
+                continue
+            icono = dato["icono"] if "icono" in dato else base64.b64decode(dato["png"])
+            COMANDOS_VISUALES[clave] = (SimpleNamespace(ETIQUETA=str(dato["titulo"])), (), icono, str(dato["ayuda"]))
+            if "donde" in dato:
+                UBICACIONES[clave] = (dato["donde"], tuple(dato["contextos"]))
+            puestos[clave] = (str(dato["titulo"]), icono)
+        return puestos
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):     # archivo roto: sin botones grises, nada más
+        _LOG.warning("No se pudieron leer los botones de %s", nombre, exc_info=True)
+        return {}
 
 
 def _cerrar_anfitrion(nombre):
@@ -1730,7 +1809,7 @@ class Plugin:
     def mostrar(self, doc, nombre, dibujos, fija=False):
         """Deja a la vista en `doc` la capa `nombre` con estos dibujos (`sdk.Polilinea`, `sdk.Medida`…); con () la
         quita. No es geometría: no se elige ni se guarda con el diseño. SDK 1.81: con `fija=True` la capa sigue aunque
-        cambie el diseño (anotaciones); se quita con () o con «✕ Quitar dibujos»."""
+        cambie el diseño (anotaciones); se quita con () o al desactivar o desinstalar el plugin. «✕ Quitar dibujos» no la toca."""
         if self.id is None:
             raise ValueError("`mostrar` se usa con el plugin ya cargado (desde una herramienta, un evento…)")
         if not _id_valido(nombre):
@@ -1764,9 +1843,7 @@ class Plugin:
         botones = tuple(tuple(b) for b in botones)
         if botones and not viva:
             raise ValueError(f"Acción «{nombre}»: «botones» necesita «viva=True»")
-        if (len(botones) > 6 or len({b[0] for b in botones}) != len(botones)
-                or not all(len(b) == 2 and _id_valido(b[0]) and isinstance(b[1], str) and 0 < len(b[1].strip()) <= 30
-                           for b in botones)):
+        if not _botones_validos(botones):
             raise ValueError(f"Acción «{nombre}»: hasta 6 botones (clave sin repetir, texto de hasta 30 letras)")
         if viva and any(c[0] == "boton" for c in campos):
             raise ValueError(f"Acción «{nombre}»: con «viva», ningún campo puede llamarse «boton»")
@@ -2616,6 +2693,8 @@ def _validar_acciones(plugin, nombre, ocupados):
         accion = Accion(titulo.strip(), funcion, campos, valores)
         accion.__name__ = donde
         if clave in plugin._vivas:
+            if not _botones_validos(plugin._vivas[clave]):     # B-2145: aislado, los botones los manda el hijo
+                raise ValueError(f"{donde}: botones inválidos")
             accion.viva, accion.botones = True, plugin._vivas[clave]
         accion.plugin = nombre          # B-1306: a su perfil de aislamiento se le abren los archivos que la persona elige
         for i, c in enumerate(campos):
@@ -2626,6 +2705,13 @@ def _validar_acciones(plugin, nombre, ocupados):
         sdk_vista.validar_controles(donde, campos, tipos_seleccion)
         resultado[tipo] = (accion, campos, icono, ayuda)
     return resultado
+
+
+def _botones_validos(botones):
+    """Hasta 6 pares (clave sin repetir, texto de 1 a 30 letras): lo que entra en una tarjeta viva."""
+    return (len(botones) <= 6
+            and all(len(b) == 2 and _id_valido(b[0]) and isinstance(b[1], str) and 0 < len(b[1].strip()) <= 30 for b in botones)
+            and len({b[0] for b in botones}) == len(botones))
 
 
 def _validar_vistas(plugin, nombre):
@@ -2727,6 +2813,8 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
         _LOG.exception("No se pudieron descubrir plugins")
         return
     fechas = {}
+    if solo is None and DIFERIR_SIN_MANIFIESTO:
+        permitidos = _diferir(permitidos, entradas)
     adelantados = _adelantar_aislados(permitidos, entradas) if solo is None else {}
     preparados = {}     # id → (Plugin, ruta): se importan todos antes de registrar, para cargar primero lo que otro necesita
     for nombre in permitidos:
@@ -2757,6 +2845,9 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             _LOG.warning("No se pudo cargar el plugin %s: %s", nombre, ERRORES_CARGA[nombre])
     for nombre in _con_dependencias_primero(preparados):
         plugin, ruta = preparados[nombre]
+        if solo is None and ruta is not None and any(d in PENDIENTES_CARGA for d in plugin._requiere):
+            PENDIENTES_CARGA[nombre] = ruta         # B-2155: se registra después de lo que necesita
+            continue
         anterior = catalogo.copy()
         tipos = operaciones.TIPOS_OPERACION if operaciones is not None else None
         anteriores = tipos.copy() if tipos is not None else None
@@ -2829,6 +2920,8 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             plugin.id = nombre
             CARGADOS[nombre] = plugin
             ERRORES_CARGA.pop(nombre, None)
+            if DIFERIR_SIN_MANIFIESTO and ruta is not None:
+                _guardar_botones(nombre)
             emitir("arranque", None, None, solo=nombre)
             if comandos and ruta is not None:
                 with suppress(OSError):

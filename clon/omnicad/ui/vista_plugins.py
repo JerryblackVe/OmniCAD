@@ -153,11 +153,12 @@ def pintar_capas_documento(visor, doc):
         pintar(visor, nombre, dibujos)
     visor._capas_documento = set(capas)
     boton = getattr(visor, "_quitar_dibujos", None)
-    if capas and boton is None:
+    sueltas = bool(capas) and bool(sdk_vista.capas_sueltas(doc))     # B-2153: las fijas no se quitan desde acá
+    if sueltas and boton is None:
         boton = visor._quitar_dibujos = _QuitarDibujos(visor)
     if boton is not None:
         boton.doc = doc
-        boton.setVisible(bool(capas))
+        boton.setVisible(sueltas)
         boton.ubicar()
 
 
@@ -231,7 +232,7 @@ class _QuitarDibujos(_Control):
         super().__init__(visor, ayuda)
         self.doc = None
         boton = QPushButton("✕ Quitar dibujos", objectName="quitar_dibujos")
-        boton.clicked.connect(lambda: sdk_vista.quitar_capas(self.doc))
+        boton.clicked.connect(lambda: sdk_vista.quitar_capas(self.doc, fijas=False))
         self.agregar(ayuda, boton)
         visor.installEventFilter(self)
 

@@ -14,6 +14,7 @@ from .editor_boceto_comun import (
     QPointF,
     Qt,
     SIN_VISTA_PREVIA,
+    TOL_PX,
     YA_PROYECTADA,
     np,
     puntos_primitiva,
@@ -31,7 +32,7 @@ class LienzoProyeccionMixin:
         validas = {r["id"] for r in self.b.proyecciones}
         self._perdidas = [pid for pid in ids if pid in validas]
         if len(self._perdidas) != len(ids):
-            self.mensaje.emit("Algunas proyecciones perdidas ya no existen: se ignoraron.")
+            self.mensaje.emit("Se ignoraron proyecciones que no están.")
 
     def _tanda_proyeccion(self, forma, modo, ref, tipo=None):
         """Argumentos de `Boceto.agregar_proyeccion` para una forma OCC, con el tipo de línea y el vínculo actuales.
@@ -85,6 +86,8 @@ class LienzoProyeccionMixin:
         else:
             self._elegidos_proy.append(info)
         self._nota_proy = ""
+        if self.herramienta == "perfil_giratorio" and self._eje_giro is not None:
+            self._avisar_eje_elegido()      # B-619: el «Ahora clic en lo que se gira» no queda abajo ya elegido
         self._emitir_proyeccion()
 
     def quitar_proyeccion(self, indice):
@@ -96,6 +99,10 @@ class LienzoProyeccionMixin:
     def cambiar_opcion_proyeccion(self):
         """Cambió el filtro o el vínculo. Lo que el filtro nuevo no admite sale de la selección y se dice cuánto: nunca se
         proyecta algo que la tarjeta no muestra."""
+        if self._falta_eje_giro():      # B-619: el filtro de este momento es el del eje, no el de lo que se gira
+            self._nota_proy = ""
+            self._emitir_proyeccion()
+            return
         admitidos = self._filtros_proyeccion()
         quedan = [e for e in self._elegidos_proy if isinstance(e, dict) and e.get("tipo") in admitidos]   # B-799: un valor que no es referencia se descarta
         sacados = len(self._elegidos_proy) - len(quedan)
@@ -307,15 +314,16 @@ class LienzoProyeccionMixin:
         o = self.opciones
         try:
             eje, ref_eje = self._eje_perfil_giratorio()
-            prims, puntos = proyectar_giro_forma(forma, self.plano, eje, o["tolerancia_giro"], o["invertir_giro"])
+            prims, puntos = proyectar_giro_forma(forma, self.plano, eje, o["tolerancia_giro"], o["invertir_giro"],
+                                                 margen=1.0)
         except (geo.ErrorGeometria, ErrorBoceto, ent.ErrorReferencia) as e:
             self.mensaje.emit(str(e))
             return False
         if not prims and not puntos:
-            self.mensaje.emit("Eso no deja ningún perfil sobre el plano del boceto.")
+            self.mensaje.emit("Eso no deja perfil en este plano.")
             return False
         origen = {"modo": "giro", "refs": [ref], "eje": ref_eje, "tolerancia": o["tolerancia_giro"],
-                  "invertir": bool(o["invertir_giro"])}
+                  "invertir": bool(o["invertir_giro"]), "margen": 1.0}
         if o["contorno_exterior"]:
             from ..api.herramientas_boceto import _eje_en_plano
             origen["contorno"] = _eje_en_plano(self.plano, eje)
@@ -334,7 +342,7 @@ class LienzoProyeccionMixin:
         from ..restricciones import boceto3d as b3
         o = self.opciones
         if punto is None:
-            self.mensaje.emit("Clic sobre la cara: ese punto dice dónde va la curva.")
+            self.mensaje.emit("Clic en la cara: dónde va la curva.")
             return False
         p = [float(x) for x in punto]
         self._borrar_previa_iso()
@@ -444,8 +452,9 @@ class LienzoProyeccionMixin:
     def _filtros_proyeccion(self):
         """Tipos de entidad que elige el próximo clic con la herramienta y el filtro actuales."""
         h = self.herramienta
-        if self._revincular is not None:
-            return {"cuerpo", "cara", "arista", "vertice"}
+        if self._revincular is not None:      # lo mismo que admite la herramienta con que se proyectó, como la API
+            trabajo = {"plano", "eje", "punto", "punto_boceto"} if h == "proyectar" else set()
+            return {"cuerpo", "cara", "arista", "vertice", "curva_boceto"} | trabajo
         if h == "incluir_3d" or (h == "perfil_giratorio" and self.opciones["eje_giro"] == "arista"
                                  and self._eje_giro is None):
             return {"arista", "cara", "vertice"} if h == "incluir_3d" else {"arista", "eje"}   # B-619d: un eje también vale
@@ -460,16 +469,31 @@ class LienzoProyeccionMixin:
             comunes |= {"plano", "eje", "punto", "punto_boceto"}
         return comunes | ({"cuerpo"} if h in ("intersecar", "perfil_giratorio") else set())
 
+    def _eje_del_origen_bajo(self, pos):
+        """B-619: el eje del origen que coincide con la línea del eje del boceto bajo `pos` (la roja o la azul que se ve),
+        aunque el Origen esté oculto, el eje sea más corto o el cuerpo lo tape. None si ahí no hay ninguno."""
+        if self.plano is None or self.mapa is not None or not hasattr(self.visor, "interseccion_plano"):
+            return None
+        u, v = self.a_mm(pos)
+        for lejos, d in ((abs(v), self.plano.u), (abs(u), self.plano.v)):
+            k = int(np.argmax(np.abs(d)))
+            if (lejos * self.px_por_mm() <= TOL_PX and abs(d[k]) > 1 - 1e-9
+                    and np.linalg.norm(self.plano.origen - d * float(self.plano.origen @ d)) < 1e-7):
+                return {"tipo": "eje", "ref": {"tipo": "eje", "id": "XYZ"[k]}}
+        return None
+
     def _clic_proyectar(self, pos):
         elegir = getattr(self.visor, "elegir_entidad", None) if self.visor is not None else None
         if elegir is None:
-            self.mensaje.emit("La vista 3D todavía no deja elegir del modelo.")
+            self.mensaje.emit("En 3D todavía no se elige del modelo.")
             return
         q = self.visor.mapFromGlobal(self.mapToGlobal(QPoint(int(pos.x()), int(pos.y()))))
         filtros = self._filtros_proyeccion()
         info = elegir(QPointF(q), filtros)
         if info and info.get("tipo") == "curva_boceto" and info["ref"]["boceto"] == self.op_boceto:
             info = elegir(QPointF(q), filtros - {"curva_boceto"})        # este boceto no se proyecta sobre sí mismo
+        if self._falta_eje_giro() and not (info and info.get("tipo") in ("eje", "arista")):
+            info = self._eje_del_origen_bajo(pos) or info
         if info and info.get("tipo") == "curva_boceto":                  # el visor da la referencia; la forma la da el documento
             from ..timeline import entidades as ent
             info["forma"] = ent.resolver(info["ref"], self.estado_referencias()).forma
@@ -478,14 +502,19 @@ class LienzoProyeccionMixin:
             if (self.herramienta == "perfil_giratorio"
                     and self.opciones.get("eje_giro") == "arista"
                     and self._eje_giro is None):
-                self.mensaje.emit("Hacé clic en una arista recta o un eje del modelo.")
+                self.mensaje.emit("Clic en una arista recta o un eje.")
             else:
-                self.mensaje.emit("Hacé clic en una arista, una cara o un cuerpo del modelo.")
+                self.mensaje.emit("Clic en una arista, cara o cuerpo.")
             return
         if self._hay_tarjeta_proyeccion() and not self._falta_eje_giro():
             self._elegir_proyeccion(info)
         else:
             self._usar_entidad(info)
+
+    def _avisar_eje_elegido(self):
+        """Si lo que se gira ya estaba elegido no se pide otro clic: el segundo clic en lo mismo lo saca."""
+        self.mensaje.emit("Perfil giratorio: eje elegido." + ("" if self._elegidos_proy
+                                                              else " Ahora clic en lo que se gira."))
 
     def _usar_entidad(self, info):
         """Lo elegido en el modelo (dict de `elegir_entidad`) según la herramienta: re-vincular una proyección
@@ -501,7 +530,7 @@ class LienzoProyeccionMixin:
                 except ent.ErrorReferencia as e:
                     self.mensaje.emit(f"Perfil giratorio: {e}")
                     return False
-                self.mensaje.emit("Perfil giratorio: eje elegido. Ahora clic en lo que se gira.")
+                self._avisar_eje_elegido()
                 self._emitir_proyeccion()
                 return True
             from ..nucleo import referencias as refs
@@ -511,7 +540,7 @@ class LienzoProyeccionMixin:
                 return False
             a, b = (np.array(p, float) for p in firma["extremos"])
             self._eje_giro = ((a, (b - a) / np.linalg.norm(b - a)), ref)
-            self.mensaje.emit("Perfil giratorio: eje elegido. Ahora clic en lo que se gira.")
+            self._avisar_eje_elegido()
             self._emitir_proyeccion()
             return True
         if h == "isoparametrica":
@@ -535,7 +564,7 @@ class LienzoProyeccionMixin:
         """Romper vínculo (Fusion: Break Link) de las proyecciones de lo seleccionado."""
         pids = self._proyecciones_de(self.seleccion)
         if not pids:
-            self.mensaje.emit("Romper vínculo: seleccioná geometría proyectada con vínculo.")
+            self.mensaje.emit("Elegí una proyección con vínculo.")
             return False
         ok = self.tratar_perdidas("break", pids)
         if ok:
@@ -560,7 +589,7 @@ class LienzoProyeccionMixin:
             return
         self.set_herramienta("intersecar" if reg["modo"] == "intersect" else "proyectar")
         self._revincular = pid
-        self.mensaje.emit("Re-vincular: clic en lo que reemplaza a la perdida.")
+        self.mensaje.emit("Clic en lo que reemplaza a la perdida.")
 
     def _revincular_con(self, forma, ref):
         from ..nucleo import geometria as geo
@@ -573,17 +602,25 @@ class LienzoProyeccionMixin:
             giro = None
             if reg["modo"] == "giro":
                 giro = {"eje": ent.como_eje(ent.resolver(reg["eje"], self.estado_referencias())),
-                        "tolerancia": reg["tolerancia"], "invertir": reg["invertir"]}
-            prims, puntos = ent.proyectar_entidad(ent.Entidad(ref.get("tipo", "cuerpo"), forma=forma), self.plano,
-                                                  reg["modo"], giro)
+                        "tolerancia": reg["tolerancia"], "invertir": reg["invertir"], "margen": reg.get("margen", 1.25)}
+            # un plano, un eje o un punto de trabajo no traen forma: la entidad sale de la referencia
+            entidad = ent.resolver(ref, self.estado_referencias()) if forma is None else \
+                ent.Entidad(ref.get("tipo", "cuerpo"), forma=forma)
+            prims, puntos = ent.proyectar_entidad(entidad, self.plano, reg["modo"], giro)
+            infinitas = {}           # B-1915: lo que se elige acá solo es infinito si es un eje o la traza de un plano
+            if forma is None and entidad.punto is None and (entidad.eje is not None or entidad.plano is not None):
+                infinitas = {str(k): 0.0 for k in range(len(prims))}
         except (geo.ErrorGeometria, ent.ErrorReferencia, ErrorBoceto) as e:
             self.mensaje.emit(str(e))
             return False
-        if not self.aplicar_cambio(lambda: self.b.revincular(pid, [ref], prims, puntos), anclar=False):
+        quitadas = []
+        if not self.aplicar_cambio(lambda: quitadas.append(self.b.revincular(pid, [ref], prims, puntos, infinitas)),
+                                   anclar=False):
             return False
         self.perdidas = [i for i in self.perdidas if i != pid]
         self._revincular = None
-        self.mensaje.emit("Re-vinculada: ahora sigue a lo que elegiste.")
+        self.mensaje.emit(f"Cotas o restricciones quitadas: {quitadas[0]}." if quitadas[0]
+                          else "Re-vinculada: ahora sigue a lo que elegiste.")
         return True
 
     def atenuar_resto(self, activo):

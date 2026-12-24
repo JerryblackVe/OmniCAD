@@ -42,7 +42,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox,
                                QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox, QTabWidget, QToolButton,
                                QVBoxLayout, QWidget)
 
-from .. import NOMBRE_APP, api
+from .. import NOMBRE_APP, api, deshabilitado
 from ..nucleo import aspectos as asp
 from ..nucleo import render_cpu as rc
 from ..nucleo.geometria import ErrorGeometria
@@ -392,6 +392,11 @@ class _FBO:
 
 
 # =============================================================== lienzo
+def _por_procesador(info_gl):
+    """¿El OpenGL del visor (`Visor3D.info_gl`) lo dibuja el procesador y no una placa de video?"""
+    return any(n in info_gl.lower() for n in ("llvmpipe", "softpipe", "gdi generic"))
+
+
 def _clave_cara(ref):
     return json.dumps(ref, sort_keys=True, default=str)
 
@@ -970,14 +975,19 @@ class LienzoRender(Visor3D):
             ss = max(1, int(self.supermuestreo)) if self.alta_calidad else 1
             proy, vista = self._pintar(self.defaultFramebufferObject(), ancho, alto, True, ss)
         except Exception as e:  # noqa: BLE001 — si algo del camino GLSL falla, el lienzo sigue andando
-            log.exception("Lienzo de render: %s", e)
+            sin_placa = _por_procesador(self.info_gl)
+            if sin_placa:                    # esperado en esa PC: un solo aviso en el registro, sin traza
+                log.warning("Lienzo de render sin placa de video (%s): %s", self.info_gl, e)
+            else:
+                log.exception("Lienzo de render: %s", e)
             self.gl_error = str(e)
             self._gl = None
             GL.glUseProgram(0)
             GL.glBindFramebuffer(GL.GL_FRAMEBUFFER, self.defaultFramebufferObject())
             GL.glViewport(0, 0, ancho, alto)
             super().paintGL()
-            self.estado_render.emit(f"El render en el lienzo no está disponible ({e}); se usa la vista estándar.")
+            self.estado_render.emit(deshabilitado.SIN_PLACA_DE_VIDEO if sin_placa else
+                                    f"El render en el lienzo no está disponible ({e}); se usa la vista estándar.")
             return
         # superposiciones (selección y cursor) con la tubería fija, tapadas por los cuerpos opacos
         GL.glMatrixMode(GL.GL_PROJECTION)
@@ -1887,7 +1897,7 @@ class VentanaRender(QMainWindow):
         self.lienzo.set_filtro({"cuerpo"})
         self.lienzo.entidad_elegida.connect(self._clic_cuerpo)
         self.lienzo.clic_vacio.connect(self._clic_vacio)
-        self.lienzo.estado_render.connect(self.indicar)
+        self.lienzo.estado_render.connect(self._estado_del_lienzo)
         self.panel_escena.set_escena(self.lienzo.escena)
         self.galeria.actualizar(self.renders)
         doc.suscribir(_Oyente(self))
@@ -1929,6 +1939,15 @@ class VentanaRender(QMainWindow):
 
     def indicar(self, texto):
         self.statusBar().showMessage(texto)
+
+    def _estado_del_lienzo(self, texto):
+        if texto == deshabilitado.SIN_PLACA_DE_VIDEO:        # lo que no anda, en gris con su motivo (regla 16)
+            for clave in ("lienzo", "config_lienzo"):
+                accion = self.acciones[clave]
+                accion.setEnabled(False)
+                accion.setChecked(False)
+                accion.setToolTip(f"<b>{accion.text().rstrip('…')}</b><br>{texto}")
+        self.indicar(texto)
 
     # ------------------------------------------------------------ modelo
     def actualizar(self):

@@ -149,6 +149,8 @@ def test_reabrir_el_archivo_devuelve_los_trazos(cargar, tmp_path):
     _llamar(s, "save_document", path=ruta)
     s2 = api.Sesion()
     _llamar(s2, "open_document", path=ruta)
+    _drenar()
+    assert [type(d).__name__ for d in sdk_vista.capas(s2.doc)[NOTAS]] == ["Vector", "Rotulo"]   # se ven sin tocar nada
     assert [t["tipo"] for t in _trazos(s2)] == ["flecha", "texto"]       # guardados en el archivo
     assert _trazos(s2)[1]["texto"] == "Hola"
     assert _anotar(s2, "pincel", "x", "#FF0000", 3)["notes"] == 2         # y vuelven a la vista
@@ -156,21 +158,21 @@ def test_reabrir_el_archivo_devuelve_los_trazos(cargar, tmp_path):
     assert [type(d).__name__ for d in dibujos] == ["Vector", "Rotulo"] and dibujos[1].texto == "Hola"
 
 
-def test_deshacer_el_ultimo_trazo_y_borrar_todo(cargar):
+def test_borrar_todo_y_deshacer_lo_trae_de_vuelta(cargar):
     s = _caja(api.Sesion())
-    _anotar(s, "pincel", "x", "#FF0000", 3)
-    for cantidad in (1, 2):
+    _anotar(s, "flecha", "x", "#FF0000", 3)
+    for _ in (1, 2, 3):
         _llamar(s, "send_plugin_input", events=_eventos(("presionar", -5, 0), ("arrastrar", 5, 0), ("soltar", 5, 0)))
-        assert _anotar(s, "pincel", "x", "#FF0000", 3)["notes"] == cantidad
-        assert len(_trazos(s)) == cantidad
-    r = _anotar(s, "pincel", "x", "#FF0000", 3, quitar="deshacer")
-    assert (r["removed"], r["notes"]) == (1, 1) and len(_trazos(s)) == 1 \
-        and len(sdk_vista.capas(s.doc)[NOTAS]) == 1
-    r = _anotar(s, "ninguna", "x", "#FF0000", 3, quitar="borrar")
-    assert (r["removed"], r["tool"]) == (1, None) and _trazos(s) == [] and NOTAS not in sdk_vista.capas(s.doc)
-    assert s.doc.datos_de_plugin("anotaciones") == {}
-    r = _llamar(s, "send_plugin_input", events=_eventos(("presionar", 0, 0)))
-    assert r["events"][0]["claimed"] is False                            # sin herramienta, el mouse es de OmniCAD
+    r = _anotar(s, "flecha", "x", "#FF0000", 3, boton="borrar")
+    assert (r["removed"], r["notes"], r["tool"]) == (3, 0, "flecha") and _trazos(s) == []
+    assert s.doc.datos_de_plugin("anotaciones") == {} and NOTAS not in sdk_vista.capas(s.doc)
+    pasos = len(s.doc._deshacer)
+    assert _anotar(s, "flecha", "x", "#00FF00", 8, boton="borrar")["removed"] == 0
+    assert len(s.doc._deshacer) == pasos                     # sin trazos (o cambiando el color) no deja paso
+    s.doc.deshacer()
+    assert _anotar(s, "flecha", "x", "#FF0000", 3)["notes"] == 3 and len(sdk_vista.capas(s.doc)[NOTAS]) == 3
+    _llamar(s, "send_plugin_input", events=_eventos(("presionar", -5, 0), ("arrastrar", 5, 0), ("soltar", 5, 0)))
+    assert _anotar(s, "flecha", "x", "#FF0000", 3)["notes"] == 4     # después de borrar y volver se sigue dibujando
 
 
 def test_borrar_y_deshacer_guardan_sin_un_gesto_en_el_medio(cargar, tmp_path):
@@ -183,11 +185,11 @@ def test_borrar_y_deshacer_guardan_sin_un_gesto_en_el_medio(cargar, tmp_path):
     ruta = str(tmp_path / "pieza.omnicad")
     _llamar(s, "save_document", path=ruta)
     _llamar(s, "undo")                                                    # cambio_deshecho
-    r = _anotar(s, "flecha", "x", "#112233", 3, quitar="deshacer")
+    r = _anotar(s, "flecha", "x", "#112233", 3, boton="borrar")
     assert (r["removed"], r["notes"]) == (1, 0)
     s2 = api.Sesion()
     _llamar(s2, "open_document", path=ruta)                               # documento_abierto
-    assert _anotar(s2, "flecha", "x", "#112233", 3, quitar="borrar")["removed"] == 2 and _trazos(s2) == []
+    assert _anotar(s2, "flecha", "x", "#112233", 3, boton="borrar")["removed"] == 2 and _trazos(s2) == []
 
 
 def test_un_archivo_con_trazos_rotos_carga_solo_los_validos(cargar):
@@ -257,17 +259,16 @@ def test_si_el_guardado_falla_el_trazo_no_queda_en_memoria(cargar, monkeypatch):
     assert _anotar(s, "flecha", "x", "#112233", 3)["notes"] == 0 and _trazos(s) == []
 
 
-def test_si_el_guardado_falla_deshacer_y_borrar_no_cambian_la_memoria(cargar, monkeypatch):
-    """Archivo primero, memoria después, también en deshacer y borrar (si no, quedaba notes=0 con el trazo en el archivo)."""
+def test_si_el_guardado_falla_borrar_no_cambia_la_memoria(cargar, monkeypatch):
+    """Archivo primero, memoria después, también al borrar (si no, quedaba notes=0 con el trazo en el archivo)."""
     s = _caja(api.Sesion())
     s.doc.fijar_datos_de_plugin("anotaciones", {"trazos": [{"tipo": "flecha", "desde": [0, 0, 20], "hasta": [5, 5, 20],
                                                            "ancho": 3, "color": "#112233"}]})
     assert _anotar(s, "flecha", "x", "#112233", 3)["notes"] == 1
     original = s.doc.fijar_datos_de_plugin
     monkeypatch.setattr(s.doc, "fijar_datos_de_plugin", lambda *a, **k: (_ for _ in ()).throw(ErrorDocumento("no")))
-    for accion in ("deshacer", "borrar"):
-        valores = {"herramienta": "flecha", "quitar": accion}
-        assert api.llamar(s, "plugin_anotaciones__anotar", {"values": valores})["ok"] is False
+    valores = {"herramienta": "flecha", "boton": "borrar"}
+    assert api.llamar(s, "plugin_anotaciones__anotar", {"values": valores})["ok"] is False
     monkeypatch.setattr(s.doc, "fijar_datos_de_plugin", original)
     assert _anotar(s, "flecha", "x", "#112233", 3)["notes"] == 1 and len(_trazos(s)) == 1
 
@@ -293,7 +294,7 @@ def test_en_un_plano_el_trazo_queda_en_el_plano_y_se_ven_el_plano_y_el_rotulo(ca
     assert (r["mode"], r["offset_mm"]) == ("xy", 5.0)
     capas = sdk_vista.capas(s.doc)
     rotulo = capas[MODO][0]
-    assert rotulo.texto == "Anotando: Pincel · En el plano XY" and rotulo.pantalla and len(rotulo.texto) <= 60
+    assert rotulo.texto == "Anotando: Pincel · En el piso" and rotulo.pantalla and len(rotulo.texto) <= 60
     relleno, *lineas = capas[PLANO]
     assert len(lineas) == 3        # borde y cruz: que se lea como plano
     assert isinstance(relleno, sdk.Relleno) and all(p[2] == pytest.approx(5) for p in relleno.vertices)
@@ -375,20 +376,6 @@ def test_si_el_guardado_falla_no_queda_trazo_en_archivo_ni_memoria_y_vivo_se_lim
     assert _trazos(s) == [] and not sdk_vista.capas(s.doc).get(VIVO)
 
 
-def test_quitar_desde_la_tarjeta_deshace_el_ultimo_y_borra_todo(cargar):
-    s = _caja(api.Sesion())
-    _anotar(s, "flecha", "x", "#112233", 3)
-    for _ in (1, 2):
-        _llamar(s, "send_plugin_input", events=_eventos(("presionar", -5, -5), ("arrastrar", 5, 5), ("soltar", 5, 5)))
-    assert _anotar(s, "pincel", "x", "#FF0000", 3)["notes"] == 2
-    r = _anotar(s, "pincel", "x", "#FF0000", 3, quitar="deshacer")
-    assert r["removed"] == 1 and r["notes"] == 1 and len(_trazos(s)) == 1
-    r = _anotar(s, "pincel", "x", "#FF0000", 3, quitar="borrar")
-    assert r["removed"] == 1 and r["notes"] == 0 and r["tool"] == "pincel" and _trazos(s) == []
-    _llamar(s, "send_plugin_input", events=_eventos(("presionar", -5, 0), ("arrastrar", 5, 0), ("soltar", 5, 0)))
-    assert _anotar(s, "pincel", "x", "#FF0000", 3)["notes"] == 1      # la herramienta siguió activa tras borrar
-
-
 @pytest.mark.parametrize("rayo", [[[0.0, 0.0, 100.0], [1.0, 0.0, 0.0]],          # paralelo al plano
                                   [[0.0, 0.0, 100.0], [0.0, 0.0, 1.0]],          # el plano queda detrás
                                   [[0.0, 0.0, 100.0], [1.0, 0.0, -5e-5]]])       # casi de canto: cruza a más de 1e6 mm
@@ -436,13 +423,42 @@ def test_el_boton_anotar_esta_en_la_cinta_en_modo_simple(cargar, monkeypatch, tm
         assert rapidos.count(tipo) == 1
 
 
-def test_el_plano_se_dibuja_a_la_medida_de_la_pieza_y_salir_no_se_recuerda(cargar):
+def test_la_tarjeta_no_se_corta_con_letra_grande(cargar, monkeypatch, tmp_path):
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad.ui.comandos import CATALOGO
+    from omnicad.ui.comandos.plugins import crear_comando
+    from omnicad.ui.preferencias import Preferencias
+    from omnicad.ui.ventana import VentanaPrincipal
+
+    app = QApplication.instance() or QApplication([])
+    tipo = "plugin_anotaciones__anotar"
+    monkeypatch.setitem(CATALOGO, tipo, crear_comando(tipo, sdk.COMANDOS_VISUALES[tipo]))
+    ini = QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)
+    ini.setValue("interfaz/tamano_pct", 150)
+    v = VentanaPrincipal(prefs=Preferencias(ini))
+    v.show()
+    v.acciones[tipo].trigger()
+    for _ in range(10):
+        app.processEvents()
+    tarjetas = [w for w in app.allWidgets() if getattr(w, "desplazador", None) is not None and w.isVisible()]
+    assert tarjetas and tarjetas[0].desplazador.horizontalScrollBar().maximum() == 0
+    v.close()
+
+
+def test_un_texto_de_mas_de_60_letras_se_avisa_y_no_toca_nada(cargar):
+    s = _caja(api.Sesion())
+    r = api.llamar(s, "plugin_anotaciones__anotar", {"values": {"herramienta": "texto", "texto": "a" * 61}})
+    assert not r["ok"] and "60 letras" in r["mensaje"]
+    assert api.llamar(s, "plugin_anotaciones__anotar", {"values": {"herramienta": "texto", "texto": "a" * 60}})["ok"]
+
+
+def test_el_plano_se_dibuja_a_la_medida_de_la_pieza(cargar):
     s = _caja(api.Sesion())
     _anotar(s, "pincel", "x", "#FF0000", 3, dibujar_en="xy")
     vertices = sdk_vista.capas(s.doc)[PLANO][0].vertices
     assert max(abs(c) for p in vertices for c in p[:2]) < 60      # antes: 150 mm fijos
-    _anotar(s, "ninguna", "x", "#FF0000", 3)
-    assert sdk.preferencias_de("anotaciones")["herramienta"] == "pincel" and PLANO not in sdk_vista.capas(s.doc)
 
 
 def test_con_las_preferencias_ilegibles_anotar_sigue_andando_y_no_pisa_el_archivo(cargar):
@@ -451,3 +467,113 @@ def test_con_las_preferencias_ilegibles_anotar_sigue_andando_y_no_pisa_el_archiv
     archivo.write_text('{"otro": {"clave": "secre', encoding="utf-8")
     r = _anotar(s, "flecha", "x", "#112233", 3)
     assert r["tool"] == "flecha" and archivo.read_text(encoding="utf-8").endswith("secre")
+
+
+def test_esc_deja_de_anotar(cargar):
+    s = _caja(api.Sesion())
+    _anotar(s, "pincel", "x", "#FF0000", 3, dibujar_en="xy")
+    esc = lambda: _llamar(s, "send_plugin_input", events=[{"tecla": "Esc", "donde": "vista"}])["events"][0]["claimed"]  # noqa: E731
+    assert esc() is True
+    r = _llamar(s, "send_plugin_input", events=_eventos(("presionar", 0, 0)))
+    assert r["events"][0]["claimed"] is False and PLANO not in sdk_vista.capas(s.doc) and _trazos(s) == []
+    assert esc() is False      # ya no anota: Esc vuelve a ser de OmniCAD
+
+
+def test_texto_vacio_se_avisa(cargar):
+    s = _caja(api.Sesion())
+    r = api.llamar(s, "plugin_anotaciones__anotar", {"values": {"herramienta": "texto", "texto": "  "}})
+    assert not r["ok"] and "Escribí el texto" in r["mensaje"]
+    r = _llamar(s, "send_plugin_input", events=_eventos(("presionar", 0, 0), ("soltar", 0, 0)))
+    assert r["events"][0]["claimed"] is True and sdk_vista.capas(s.doc)[VIVO][0].texto == "Escribí el texto"
+    assert _trazos(s) == []
+
+
+def test_la_tarjeta_queda_abierta_y_cerrar_no_borra(cargar, monkeypatch, tmp_path):
+    """P-603: como una persona. Se abre, ya se dibuja; el color cambia sin cerrar; «Borrar» y «Deshacer» al momento;
+    Enter no cierra; «Cerrar» y Esc dejan los trazos y devuelven el mouse a OmniCAD."""
+    from PySide6.QtCore import QSettings, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QPushButton
+
+    from omnicad.ui.comandos import CATALOGO
+    from omnicad.ui.comandos.plugins import crear_comando
+    from omnicad.ui.preferencias import Preferencias
+    from omnicad.ui.ventana import VentanaPrincipal
+
+    app = QApplication.instance() or QApplication([])
+    tipo = "plugin_anotaciones__anotar"
+    monkeypatch.setitem(CATALOGO, tipo, crear_comando(tipo, sdk.COMANDOS_VISUALES[tipo]))
+    v = VentanaPrincipal(prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
+    v.show()
+    s = api.Sesion(v.doc)
+
+    def esperar():
+        QTest.qWait(600)
+        _drenar()
+        app.processEvents()
+
+    def abrir():
+        v.acciones[tipo].trigger()
+        esperar()
+        return v.panel
+
+    def trazo():
+        r = _llamar(s, "send_plugin_input", events=_eventos(*_FLECHA))
+        esperar()
+        return r["events"][0]["claimed"]
+
+    try:
+        panel = abrir()
+        assert panel.boton_ok.text() == "Cerrar" and panel.boton_cancelar.isHidden() and "quitar" not in panel.widgets
+        deshacer, borrar = (panel.findChild(QPushButton, f"boton_viva_{c}") for c in ("deshacer", "borrar"))
+        assert trazo() and len(_trazos(s)) == 1
+        panel.set_valor("color", "#0000FF")
+        panel.set_valor("grosor", 8)
+        esperar()
+        for _ in (2, 3):
+            assert trazo()
+        assert v.panel is panel and len(_trazos(s)) == 3
+        assert [(d["color"], d["ancho"]) for d in _trazos(s)] == [("#E53935", 3), ("#0000FF", 8), ("#0000FF", 8)]
+        borrar.click()
+        esperar()
+        assert _trazos(s) == []
+        deshacer.click()
+        esperar()
+        assert len(_trazos(s)) == 3 and v.panel is panel
+        QTest.keyClick(panel, Qt.Key_Return)
+        esperar()
+        assert v.panel is panel
+        panel.boton_ok.click()
+        esperar()
+        assert v.panel is None and len(_trazos(s)) == 3 and trazo() is False
+        assert len(sdk_vista.capas(v.doc)[NOTAS]) == 3 and MODO not in sdk_vista.capas(v.doc)      # se siguen viendo
+        panel = abrir()
+        assert trazo() and len(_trazos(s)) == 4
+        QTest.keyClick(panel, Qt.Key_Escape)
+        esperar()
+        assert v.panel is None and len(_trazos(s)) == 4 and trazo() is False
+        assert len(sdk_vista.capas(v.doc)[NOTAS]) == 4
+    finally:
+        v.doc.modificado = False      # sin el cartel de «¿guardar?»
+        v.close()
+
+
+def test_si_no_se_puede_leer_el_diseno_dibujar_en_se_aplica_igual_y_se_recupera(cargar, monkeypatch):
+    """B-2137: si el proceso aparte no puede leer las piezas, «Dibujar en» vale igual (plano de medida fija) y el próximo
+    cambio de la tarjeta vuelve a medir la pieza, sin reabrirla."""
+    s = _caja(api.Sesion())
+    _anotar(s, "pincel", "x", "#FF0000", 3)
+    original = type(s.doc).estado_final
+
+    def falla(doc):
+        if sys._getframe(1).f_code.co_filename.endswith("sdk_proceso.py"):      # solo lo que pide el plugin
+            raise ErrorDocumento("Una forma nombrada ya no está: mandala de nuevo")
+        return original.fget(doc)
+
+    lado = lambda: max(abs(c) for p in sdk_vista.capas(s.doc)[PLANO][0].vertices for c in p[:2])  # noqa: E731
+    with monkeypatch.context() as m:
+        m.setattr(type(s.doc), "estado_final", property(falla))
+        assert _anotar(s, "pincel", "x", "#FF0000", 3, dibujar_en="xy")["mode"] == "xy"
+        assert lado() == pytest.approx(50)                       # sin pieza que medir: la medida fija
+    _anotar(s, "pincel", "x", "#00FF00", 3, dibujar_en="xy")
+    assert lado() < 40                                           # vuelve a medir la caja de 20 mm

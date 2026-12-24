@@ -74,8 +74,9 @@ def test_la_condicion_exacta_fija_la_salida_y_la_receta_vieja_no_cambia():
     """Exacta: la derivada sale con la dirección pedida, sin pasar por secciones auxiliares (como Fusion). Una receta
     vieja (sin `condicion_exacta`) da lo mismo que antes; la API y la ventana crean pasos exactos."""
     aprox, caja_aprox = _solevar(secciones=[circulo(10), circulo(10, 30)], condicion_inicio=DIRECCION)
-    exacta, caja_exacta = _solevar(secciones=[circulo(10), circulo(10, 30)], condicion_inicio=DIRECCION, condicion_exacta=True)
-    assert aprox == pytest.approx(14156.9, rel=1e-3) and exacta == pytest.approx(14174.94, rel=0.015)   # Fusion, 2026-12-07
+    exacta, caja_exacta = _solevar(secciones=[circulo(10), circulo(10, 30)], condicion_inicio=DIRECCION, condicion_exacta=True,
+                                   version=6)
+    assert aprox == pytest.approx(14156.9, rel=1e-3) and exacta == pytest.approx(14174.94, rel=1e-3)   # Fusion (B-1077)
     assert caja_exacta[0] > 13 and caja_aprox[0] > 13                                     # se abre en los dos
     tangente, caja = _solevar(secciones=[circulo(10), circulo(8, 30)], condicion_exacta=True,
                               condicion_inicio={"tipo": "tangente", "cara": _lateral()})

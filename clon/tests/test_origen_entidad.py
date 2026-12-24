@@ -59,8 +59,9 @@ def test_suprimir_el_agujero_lo_saca_de_las_modificaciones(caja_agujero_empalme)
     s = caja_agujero_empalme
     s.doc.suprimir("op2", True)
     o = origenes(s)
-    # el empalme depende de las aristas del agujero y falla (SC3): queda la caja sin tocar, sin cilindros ni modificaciones
-    assert o == {("plano", 600.0): [("op1", [])] * 2, ("plano", 800.0): [("op1", [])] * 2, ("plano", 1200.0): [("op1", [])] * 2}
+    # B-2069: «|Z» ya no toma la costura del agujero, así que el empalme sigue en las 4 esquinas de la caja
+    assert o == {("plano", 520.0): [("op1", ["op3"])] * 2, ("plano", 720.0): [("op1", ["op3"])] * 2,
+                 ("plano", 1196.6): [("op1", ["op3"])] * 2, ("cilindro", 62.8): [("op3", [])] * 4}
 
 
 def test_extrusion_corte_y_union():

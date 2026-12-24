@@ -394,13 +394,14 @@ def test_rango_encadenado_nearest(caja_con_agujero):
 
 
 def test_selector_eje_aristas_circulares(s):
-    """B-85: en un cilindro, `#Z` elige las dos circunferencias (su eje es Z) y `|Z` la recta."""
+    """B-85: en un cilindro, `#Z` elige las dos circunferencias (su eje es Z). B-2069: su única recta es la costura,
+    que los filtros por dirección no eligen."""
     llamar(s, "create_cylinder", radius=20, height=50)
     r = llamar(s, "find_edges", selector="#Z")
     assert r["count"] == 2 and {e["type"] for e in r["edges"]} == {"circle"}
-    r = llamar(s, "find_edges", selector="|Z")
-    assert r["count"] == 1 and r["edges"][0]["type"] == "line"
-    assert llamar(s, "find_edges", selector="#X")["count"] == 1      # solo la recta; las circunferencias son paralelas a X
+    for selector in ("|Z", "#X"):                                      # las circunferencias son paralelas a X
+        assert api.llamar(s, "find_edges", {"selector": selector})["error_kind"] == "NO_MATCH"
+    assert llamar(s, "find_edges", selector="%LINE")["count"] == 1
 
 
 def test_error_de_paso_dice_que_se_deshizo(s):

@@ -345,7 +345,7 @@ def _descriptor_de_clase(clase):
 
 
 _EVENTOS_RAPIDOS = ("puntero", "tecla", "seleccion_cambiada")      # se disparan muchas veces por segundo
-_ATRIBUTOS = ("_requiere", "_herramientas", "_comandos", "_paneles", "_barras", "_contextos", "_acciones",
+_ATRIBUTOS = ("_requiere", "_herramientas", "_comandos", "_paneles", "_barras", "_contextos", "_acciones", "_vivas",
               "_bocetos", "_vistas", "_ubicaciones", "_siguientes", "_temas", "_menus", "_iconos", "_eventos", "_preferencias",
               "_pref_tipos", "_formatos", "_trabajos", "_clic_derecho", "_datos_version", "_migraciones", "_estilos")
 
@@ -417,11 +417,8 @@ def _vigilar_padre(padre=None):
     threading.Thread(target=esperar, daemon=True, name="vigilar-padre").start()
 
 
-def principal(argv):
-    global ORILLA
-    _vigilar_padre(_pid_de_omnicad(argv))
-    os.environ["OMNICAD_SIN_FABRICA"] = "1"      # B-2096: acá adentro (y en lo que lance) nunca se ponen plugins de fábrica
-    ruta, nombre = argv[0], argv[1]
+def _apartar_canales():
+    """(entrada, salida) del canal con OmniCAD, en descriptores propios; los estándar quedan para el plugin."""
     entrada, salida = os.fdopen(os.dup(0), "rb"), os.fdopen(os.dup(1), "wb")
     # B-1333: sin `os.devnull`: en Windows el AppContainer puede no dejar abrir NUL (lo decide el permiso del dispositivo)
     vacia, punta = os.pipe()                      # la entrada del plugin: una tubería ya cerrada da fin de archivo
@@ -430,6 +427,24 @@ def principal(argv):
     os.close(vacia)
     os.dup2(2, 1)                                 # lo que el plugin imprime no puede mezclarse con el canal
     sys.stdin, sys.stdout = open(0, closefd=False), sys.stderr
+    if sys.platform == "win32":
+        # B-2137: en un proceso de ventana (pythonw, la app instalada) el CRT no le avisa a Windows de `dup2`: los canales
+        # estándar quedaban en el handle ya cerrado y una DLL con su propio runtime de C no se inicializaba (1114, OCP).
+        import ctypes
+        import msvcrt
+        k32 = ctypes.WinDLL("kernel32")
+        k32.SetStdHandle.argtypes = [ctypes.c_ulong, ctypes.c_void_p]
+        for fd in (0, 1, 2):
+            k32.SetStdHandle((-10 - fd) & 0xFFFFFFFF, msvcrt.get_osfhandle(fd))
+    return entrada, salida
+
+
+def principal(argv):
+    global ORILLA
+    _vigilar_padre(_pid_de_omnicad(argv))
+    os.environ["OMNICAD_SIN_FABRICA"] = "1"      # B-2096: acá adentro (y en lo que lance) nunca se ponen plugins de fábrica
+    ruta, nombre = argv[0], argv[1]
+    entrada, salida = _apartar_canales()
     if sys.platform == "win32":
         _temporales_que_el_plugin_pueda_usar()
     ORILLA = _Orilla(entrada, salida)

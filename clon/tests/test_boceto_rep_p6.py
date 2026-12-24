@@ -285,14 +285,16 @@ def test_h94_que_choca_esta_en_el_menu_de_restricciones_y_nombra_lo_que_choca(ve
     menu = titulo.menu()
     accion = next(a for a in menu.actions() if "choca" in a.text())
     assert accion.isEnabled()
-    dichos = []
-    lz.mensaje.connect(dichos.append)
     menu.popup(titulo.mapToGlobal(titulo.rect().bottomLeft()))
     _procesar()
     QTest.mouseClick(menu, Qt.LeftButton, Qt.NoModifier, menu.actionGeometry(accion).center())
     _procesar()
     menu.hide()
-    assert any(d.startswith("Chocan:") and "cota distancia = 200" in d for d in dichos), dichos
+    QTest.qWait(400)                                           # el menú cerrándose no se lleva la lista
+    aviso = ventana.area.toast                                 # la barra es angosta: los nombres van a la vista, acá
+    assert aviso.isVisible() and aviso.texto.isVisible()
+    renglones = aviso.texto.text().replace("\xa0", " ").splitlines()      # espacios duros: un nombre por renglón
+    assert renglones[0] == "Chocan:" and "cota distancia = 200" in renglones, renglones
 
 
 def test_h95_los_archivos_del_boceto_no_traen_colores_sueltos():

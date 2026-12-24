@@ -6,14 +6,18 @@ import threading
 from itertools import accumulate, chain, product
 
 from .. import nativo
-from ..timeline.parametros import TEXTO, Magnitud, unidad_de
+from ..timeline.parametros import TEXTO, Magnitud, texto_resuelto, unidad_de
 from ..timeline.parametros import evaluar as evaluar_expresion
 from ..restricciones import objetos as _objetos
+from ..restricciones.boceto import expresiones_de_texto
+from .formulario import un_renglon
 from .editor_boceto_comun import (
+    ANGULO,
     AVISO_BORRADAS,
     Boceto,
     COMANDO_PROYECCION,
     Circulo,
+    ESCALAR,
     ErrorBoceto,
     ErrorExpresion,
     Indice,
@@ -163,7 +167,9 @@ class LienzoBaseMixin:
 
     def puntos_a_no_tapar(self):
         """H52: lo que una tarjeta no tiene que tapar, en px del lienzo: lo dibujado; sin dibujo, o eligiendo del modelo,
-        también la pieza."""
+        también la pieza. En Mover y Escala manda lo elegido, con sus asas (B-1911)."""
+        if elegido := self.transformar.puntos_a_no_tapar():
+            return elegido
         pts = [self.a_px(*q) for c in self.b.curvas.values() for poli in self._polilineas(c) for q in poli]
         if self.visor is not None and (not pts or self.herramienta in COMANDO_PROYECCION):
             caja = self.visor._caja_escena()
@@ -316,14 +322,40 @@ class LienzoBaseMixin:
             expr = re.sub(rf"\b{re.escape(nombre)}\b", f"({valor!r} {unidad})", expr)
         if de_aca:
             nombres = self.valores_parametros()
-            for n in de_aca:
-                p = self.parametro(n)
-                valor = self.evaluar(p.expresion, p.tipo, unidad=p.unidad)
-                nombres[n] = Magnitud(valor, unidad_de(p.tipo, p.unidad).dim)
+            self._recalcular(nombres, de_aca)
             return evaluar_expresion(expr, tipo, nombres, estricto, unidad)
         if unidad:
             return evaluar_expresion(expr, tipo, self.valores_parametros(), estricto, unidad)
         return self._evaluar_doc(expr, tipo, True) if estricto else self._evaluar_doc(expr, tipo)
+
+    def _recalcular(self, nombres, cuales):
+        for n in cuales:
+            p = self.parametro(n)
+            valor = self.evaluar(p.expresion, p.tipo, unidad=p.unidad)
+            nombres[n] = Magnitud(valor, unidad_de(p.tipo, p.unidad).dim)
+
+    def valores_de_aca(self, texto=None):
+        """`valores_parametros`, con las cotas de ESTE boceto y los parámetros que salen de ellas como están ahora: con
+        eso se dibujan los textos con {fórmula} (B-2031). Con `texto`, solo lo que citan sus {llaves}: se llama al
+        dibujar, y evaluar 150 cotas costaba 9 ms por texto."""
+        valores = self.valores_parametros()
+        propias = {k.nombre: k for k in self.b.cotas.values() if k.nombre}
+        if not propias:
+            return valores
+        usados = valores.keys() | propias.keys()
+        if texto is not None:
+            usados = {n for e in expresiones_de_texto(texto) for n in nombres_usados(e)}
+        derivados = [n for n in usados - propias.keys() if self._usa_lo_de_aca(n, propias, set())]
+        try:
+            for n in usados & propias.keys():
+                cota = propias[n]
+                tipo = _tipo_valor(cota.tipo)
+                dim = unidad_de(tipo, "deg" if cota.tipo == "angulo" else "mm").dim
+                valores[n] = Magnitud(self.evaluar(n, tipo), dim)
+            self._recalcular(valores, derivados)
+        except (ErrorExpresion, ErrorBoceto):
+            pass                    # una expresión rota la avisa `resolver`; se dibuja con lo que había
+        return valores
 
     def _usa_lo_de_aca(self, nombre, propias, vistos):
         """¿El parámetro del documento se calcula, directa o indirectamente, con una cota de este boceto?"""
@@ -361,8 +393,14 @@ class LienzoBaseMixin:
             self.b.evaluar_patrones(self.evaluar)
             valores = self.valores_cotas()
         except (ErrorExpresion, ErrorBoceto) as e:
-            self.mensaje.emit(f"Hay una cota o patrón con expresión inválida: {e}")
+            self.mensaje.emit(f"Expresión inválida en cota o patrón: {e}")
             valores = {}
+        if _objetos.expresiones(self.b):      # B-2031: un objeto vectorial con fórmula sigue a la cota que se edita
+            try:
+                _objetos.evaluar(self.b, lambda v, k: self.evaluar(
+                    v, ANGULO if k == "angulo" else ESCALAR if k in ("sx", "sy") else LONGITUD))
+            except (ErrorExpresion, ErrorBoceto) as e:
+                self.mensaje.emit(str(e))
         self._soltando = None         # B-1530: lo que faltaba acomodar del último arrastre ya no vale
         previo = self.resultado if rapido or arrastrado is None else None
         t0 = time.perf_counter()
@@ -462,7 +500,8 @@ class LienzoBaseMixin:
         self.update()
         if self._mostrar_conflictos_al_llegar:
             self._mostrar_conflictos_al_llegar = False
-            self.mensaje.emit(self.texto_conflictos() or "No hay restricciones ni cotas en conflicto.")
+            self.mensaje.emit(self._aviso_conflictos() or "No hay restricciones ni cotas en conflicto.")
+            self._nombrar_conflictos()
 
     def geometria_en_conflicto(self, esperar=True):
         """Puntos y curvas que tocan las restricciones/cotas en conflicto (se dibujan en rojo)."""
@@ -480,6 +519,12 @@ class LienzoBaseMixin:
             return ""
         if self._diagnostico_agotado:
             return "Boceto muy grande: no se puede ver qué choca."
+        nombres = self._nombres_de(ids)
+        if not nombres:
+            return "Hay que quitar o cambiar varios vínculos."
+        return f"Chocan: {', '.join(nombres)}. Quitá o cambiá uno para resolverlo."
+
+    def _nombres_de(self, ids):
         nombres = []
         for i in ids:
             if i in self.b.cotas:
@@ -487,9 +532,29 @@ class LienzoBaseMixin:
                 nombres.append(f"cota {k.nombre or TIPOS_COTA[k.tipo].lower()} = {k.expresion}")
             elif i in self.b.restricciones:
                 nombres.append(f"{TIPOS_RESTRICCION[self.b.restricciones[i].tipo].lower()} ({i})")
-        if not nombres:
-            return "Hay que quitar o cambiar varios vínculos."
-        return f"Chocan: {', '.join(nombres)}. Quitá o cambiá uno para resolverlo."
+        return nombres
+
+    def _nombrar_conflictos(self):
+        """H94: «Qué choca» deja a la vista los nombres, uno por renglón (la barra de abajo solo dice cuántos)."""
+        texto = self.texto_conflictos()
+        nombres = self._nombres_de(self.conflictos_sin_esperar()) if texto else []
+        if nombres:
+            resto = len(nombres) - 8
+            renglones = nombres[:8] + ([f"y {resto} más"] if resto > 0 else [])
+            # espacios duros: con la letra grande el aviso se ensancha en vez de partir «= 200» a otro renglón
+            renglones = [un_renglon(r, 40).replace(" ", "\xa0") for r in renglones]
+            self.conflictos_nombrados.emit("\n".join(["Chocan:" if len(nombres) > 1 else "Choca:", *renglones]), texto)
+
+    def _aviso_conflictos(self):
+        """B-1908: lo que dice la barra de abajo, que es angosta (con letra al 150 % entran unas 24 letras): cuántas
+        chocan, que ya se ven en rojo. Los nombres salen aparte (`_nombrar_conflictos`) y en el globo del ⚠."""
+        texto = self.texto_conflictos()
+        ids = self.conflictos_sin_esperar() if texto else ()
+        cotas, reglas = sum(i in self.b.cotas for i in ids), sum(i in self.b.restricciones for i in ids)
+        if not cotas + reglas:
+            return texto
+        cosa = "cosa" if cotas and reglas else "cota" if cotas else "regla"
+        return (f"Chocan {cotas + reglas} {cosa}s, en rojo." if cotas + reglas > 1 else f"Choca 1 {cosa}, en rojo.")
 
     def mostrar_conflictos(self):
         """F5 «Qué choca»: lista las restricciones y cotas en conflicto (ya pintadas en rojo)."""
@@ -500,7 +565,8 @@ class LienzoBaseMixin:
             self.mensaje.emit(texto)
             return texto
         texto = self.texto_conflictos() or self.texto_redundantes() or "No hay restricciones ni cotas en conflicto."
-        self.mensaje.emit(texto)
+        self.mensaje.emit(self._aviso_conflictos() or texto)
+        self._nombrar_conflictos()
         self.update()
         return texto
 
@@ -584,7 +650,9 @@ class LienzoBaseMixin:
             return None
         salida = [(c.id, f"{NOMBRES_ENTIDAD.get(c.tipo, c.tipo)} {c.id}")
                   for c in self.b.curvas.values() if c.id not in r.determinadas]
-        salida += [(p.id, f"punto {p.id}") for p in self.b.puntos.values() if p.id not in r.determinadas]
+        polos = self.b.polos_ocultos()      # los polos que no se ven de una spline cortada no se ofrecen (B-1672)
+        salida += [(p.id, f"punto {p.id}") for p in self.b.puntos.values()
+                   if p.id not in r.determinadas and p.id not in polos]
         return salida
 
     def resaltar(self, ids):
@@ -622,12 +690,13 @@ class LienzoBaseMixin:
         finally:
             self.b = b
 
-    def _clic_cota(self, pos):
-        with self._marco_como_se_ve({*self.picks, self.entidad_en(pos)} if self.b.objetos else ()) as error:
+    def _clic_cota(self, pos, ent=None):
+        tocados = {*self.picks, self.entidad_en(pos) if ent is None else ent} if self.b.objetos else ()
+        with self._marco_como_se_ve(tocados) as error:
             if error:
                 self.mensaje.emit(error)
                 return None
-            return super()._clic_cota(pos)
+            return super()._clic_cota(pos, ent)
 
     def _dibujar_cotas(self, p):
         # La cota a medio poner sigue al marco como se ve, igual que al hacer clic.
@@ -726,7 +795,7 @@ class LienzoBaseMixin:
             self.resolver()
             self.update()
             sys.excepthook(*sys.exc_info())     # queda en los informes de error, como cualquier otro
-            self.mensaje.emit("Error inesperado: el boceto quedó como estaba.")
+            self.mensaje.emit("Error inesperado: boceto sin cambios.")
             return False
         if (self._enganche and set(self.b.curvas) - antes and len(self.historial) > 1
                 and self.historial[-2] is self._enganche[1] and self._enganche[2] & {c[0] for c in self.clics}):
@@ -774,11 +843,14 @@ class LienzoBaseMixin:
 
     def _polilineas_con(self, c, pasos_de):
         if isinstance(c, Texto) and c.parametro_texto:
-            from ..timeline.operaciones import _contenido_texto, texto_con_valores
+            from ..timeline.operaciones import _contenido_texto
             valores = self.valores_parametros()
             if c.parametro_texto in valores:
+                contenido = _contenido_texto(c, valores)
+                if "{" in contenido:
+                    valores = self.valores_de_aca(contenido)
                 c = copy.copy(c)
-                c.texto = texto_con_valores(_contenido_texto(c, valores), valores)
+                c.texto = texto_resuelto(contenido, valores)     # una fórmula que ya no da no corta el dibujo
                 from ..restricciones import objetos
                 prims = primitivas_entidad(c, self.b.coords, curvas=self.b.curvas)
                 return [_muestras(p, pasos_de(p)) for p in objetos.aplicar_a_primitivas(self.b, c.id, prims)]
@@ -801,7 +873,8 @@ class LienzoBaseMixin:
         try:
             for c, _texto in ligados:
                 try:
-                    c.texto = texto_con_valores(_contenido_texto(c, valores), valores)
+                    contenido = _contenido_texto(c, valores)
+                    c.texto = texto_con_valores(contenido, self.valores_de_aca(contenido))
                 except ErrorExpresion:       # un {nombre} que no existe: el paso lo avisa; los demás perfiles siguen
                     pass
             return self.b.geometria()
@@ -894,7 +967,7 @@ class LienzoBaseMixin:
         """(curvas, puntos) que no se ven —construcción o proyectadas apagadas, o las copias de un patrón que se
         edita (BOC-60)—: tampoco se pueden capturar. Las esquinas filosas de una estrella redondeada (BOC-84) tampoco:
         no se dibujan, así que la ventana, el clic y la captura no las eligen."""
-        virtuales = frozenset(self._vertices_virtuales_estrella() or ())
+        virtuales = frozenset(self._vertices_virtuales_estrella() or ()) | self.b.polos_ocultos()
         if self.mostrar["construccion"] and self.mostrar["proyectadas"] and not self.copias_en_edicion and not self.b.objetos \
                 and not self.b.props_curvas:
             return frozenset(), virtuales
@@ -1138,7 +1211,7 @@ class LienzoBaseMixin:
         i = self.perfil_en(pos)
         if i is None:
             if self._perfiles_fallaron:              # H115: que el clic no quede mudo
-                self.mensaje.emit("No se pudieron calcular los perfiles del boceto.")
+                self.mensaje.emit("No se pudieron calcular los perfiles.")
             return
         if i in self.perfiles_sel:            # con Ctrl o Mayús, un segundo clic lo quita
             self.perfiles_sel.remove(i)

@@ -104,3 +104,25 @@ def test_el_asa_de_traslacion_cambia_de_signo_al_otro_lado_del_punto_base(ventan
     assert float(panel.campos["dx"].text()) == pytest.approx(-7, abs=0.5)
     assert float(panel.campos["dy"].text()) == pytest.approx(-4, abs=0.5)
     lz.cancelar()
+
+
+@pytest.mark.parametrize("modo", ["campos", "flecha"])
+def test_mover_al_otro_lado_del_origen_una_figura_acotada(ventana, modo):
+    """Lote 39 (gemelo de B-2187): ΔX que pasa la figura al otro lado del origen, por campos y arrastrando el asa."""
+    lz, panel, ctl = ventana
+    ln = lz.b.agregar_linea((10, 0), (20, 0))
+    a = lz.b.curvas[ln].p1
+    lz.b.asegurar_referencias([lz.b.ORIGEN])
+    lz.b.agregar_cota("distancia_h", [lz.b.ORIGEN, a], "10")
+    lz.seleccion = [ln]
+    lz.set_herramienta("mover")
+    lz.encuadrar()
+    ctl.base = (0.0, 0.0)
+    ctl._texto_base()
+    ctl._emitir()
+    if modo == "campos":
+        panel.campos["dx"].setText("-40")
+    else:
+        _arrastrar(lz, lz._asas.asas[0].posicion(lz._asas.valores()), (-40.0, 0.0))
+    assert ctl.aceptar()
+    assert lz.b.coords(a)[0] == pytest.approx(-10, abs=0.5)       # antes volvía a x = 10

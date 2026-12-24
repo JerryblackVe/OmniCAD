@@ -4,6 +4,7 @@ Formato de números en pantalla según Preferencias → Visualización de unidad
 (precisión general, precisión angular y "ocultar ceros finales", como en Fusion).
 Es estado de la interfaz: la ventana lo configura al aplicar las preferencias.
 """
+from ..restricciones.boceto_entidades import unidad_de_avisos
 from ..timeline.parametros import LONGITUDES as _FACTOR_LONGITUD, MASAS as _FACTOR_MASA
 
 _config = {"lineal": 3, "angular": 1, "ocultar_ceros": True}
@@ -30,6 +31,7 @@ _POTENCIAS = {1: "", 2: "²", 3: "³"}
 
 def configurar_unidades(longitud="mm", masa="g"):
     _unidades.update(longitud=longitud if longitud in _FACTOR_LONGITUD else "mm", masa=masa if masa in _FACTOR_MASA else "g")
+    unidad_de_avisos(_unidades["longitud"], _FACTOR_LONGITUD[_unidades["longitud"]])     # B-2182
 
 
 def unidad_longitud():
@@ -49,6 +51,11 @@ def sufijo(potencia=1, caret=False):
 def longitud(mm, potencia=1):
     """Un valor en mm (potencia 1), mm² (2) o mm³ (3) pasado a la unidad de longitud del documento."""
     return mm / _FACTOR_LONGITUD[_unidades["longitud"]] ** potencia
+
+
+def a_mm(valor):
+    """Un largo en la unidad del documento pasado a mm."""
+    return valor * _FACTOR_LONGITUD[_unidades["longitud"]]
 
 
 def masa(gramos):

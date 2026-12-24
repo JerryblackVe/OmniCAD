@@ -4,61 +4,62 @@
 - **Historia (movida de la fila, 2026-11-13):** **Qué:** Nuevo componente vacío y con opciones de Fusion **Queda:** Hecho (2026-11-13): componente vacío (sin cuerpos, por API y por el comando), nombre del componente (campo del comando, `name`), Padre (ya estaba) y «A partir de cuerpos» por API (`from_bodies`: un componente por cuerpo, en un solo deshacer). Hecho (2026-12-12): el menú del navegador «Crear componentes a partir de cuerpos» crea un componente por cuerpo (`tests/test_p23_navegador.py`). Falta: «A partir de cuerpos» en el comando de la tarjeta (un paso por cuerpo: el comando devuelve un solo paso), Tipo de componente (Estándar o Chapa: OmniCAD no tiene componentes de chapa, la chapa es de cada cuerpo), Externo con Tipo de diseño (crea otro archivo: decidir el alcance) y Activar (activate_component ya existe; falta la casilla «Activar» en el comando). **Evidencia:** docs/brechas_ensamblar.md § ASM-18; `tests/test_asm18_nuevo_componente.py`
 Funciones que todavía no existen. La especificación de cada ID está en el `docs/brechas_*.md` que nombra cada sección. Método y columnas: [README](README.md).
 
-Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra el código el 2026-10-20 (secciones Boceto, Superficie y Sólido: 2026-10-24). Total 56: Abierto 32 · Parcial 21 · Bloqueado 0 · Sin verificar 3 (2026-12-19: se cerró BOC-84; se cerró H-70, partes internas de SVG/DXF al abrir la fila; 2026-12-12: ASM-16 pasa a Parcial, queda elegir sin capturar; 2026-12-07: se cerraron H-91 y SUP-13, Dirección y pesos como Fusion; entró H-122, línea central con condiciones; 2026-11-19: se cerró SUP-28, Empalme de reglas, Redondo completo, asimétrico y G2 de superficie; 2026-11-19: SUP-28 pasa a Parcial, Empalme y Chaflán de superficie con las opciones del sólido; 2026-11-12: fusión de H-119; 2026-11-12: fusión de H-97; 2026-11-14: se cerró H-69 (nombre, ocultar, bloquear y «en perfiles» por curva suelta); 2026-11-13: se cerraron H-88 (Revolución «A objeto» con Dos lados, con B-384) y H-90 (Punto tangente de la Solevación sólida, ya hecho en B-385); 2026-11-12: fusión de ASM-19; 2026-11-12: fusión de B-392; 2026-11-12: fusión de BOC-84; 2026-11-13: el cambio 3 pasó las filas de prioridad 2 a despues.md; 2026-11-12: fusión de B-385; 2026-11-13: sumó BOC-84 Estrella; 2026-11-13: ASM-18 pasó a Parcial (componente vacío, nombre y «A partir de cuerpos» por API); 2026-11-13: se cerró CF-15 (Gerardo aprobó el ViewCube); 2026-11-12: fusión de GZ-26; 2026-11-12: fusión de CF-15; 2026-11-13: H-115 nuevo (Grosor de tangencia del Empalme, visto en P-141); 2026-11-12: sumó GZ-26 (flecha de radio de la Rosca, E1); 2026-11-12: sumó CF-15 de Gerardo (ViewCube como el de Fusion); 2026-11-10: entraron H-113 y H-114 de los videos de roscas; 2026-11-07: +H-110 de la fase 2 de CREAR y MODIFICAR; H-109 y H-111 ya cerrados).
+Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra el código el 2026-10-20 (secciones Boceto, Superficie y Sólido: 2026-10-24). Total 70: Abierto 38 · Parcial 27 · Bloqueado 2 · Sin verificar 3 (2026-12-24, tanda 25, recontado sobre las filas: alta P-612; 2026-12-19: se cerró BOC-84; se cerró H-70, partes internas de SVG/DXF al abrir la fila; 2026-12-12: ASM-16 pasa a Parcial, queda elegir sin capturar; 2026-12-07: se cerraron H-91 y SUP-13, Dirección y pesos como Fusion; entró H-122, línea central con condiciones; 2026-11-19: se cerró SUP-28, Empalme de reglas, Redondo completo, asimétrico y G2 de superficie; 2026-11-19: SUP-28 pasa a Parcial, Empalme y Chaflán de superficie con las opciones del sólido; 2026-11-12: fusión de H-119; 2026-11-12: fusión de H-97; 2026-11-14: se cerró H-69 (nombre, ocultar, bloquear y «en perfiles» por curva suelta); 2026-11-13: se cerraron H-88 (Revolución «A objeto» con Dos lados, con B-384) y H-90 (Punto tangente de la Solevación sólida, ya hecho en B-385); 2026-11-12: fusión de ASM-19; 2026-11-12: fusión de B-392; 2026-11-12: fusión de BOC-84; 2026-11-13: el cambio 3 pasó las filas de prioridad 2 a despues.md; 2026-11-12: fusión de B-385; 2026-11-13: sumó BOC-84 Estrella; 2026-11-13: ASM-18 pasó a Parcial (componente vacío, nombre y «A partir de cuerpos» por API); 2026-11-13: se cerró CF-15 (Gerardo aprobó el ViewCube); 2026-11-12: fusión de GZ-26; 2026-11-12: fusión de CF-15; 2026-11-13: H-115 nuevo (Grosor de tangencia del Empalme, visto en P-141); 2026-11-12: sumó GZ-26 (flecha de radio de la Rosca, E1); 2026-11-12: sumó CF-15 de Gerardo (ViewCube como el de Fusion); 2026-11-10: entraron H-113 y H-114 de los videos de roscas; 2026-11-07: +H-110 de la fase 2 de CREAR y MODIFICAR; H-109 y H-111 ya cerrados).
 
 ## Pendientes generales
 
 Abierto 23 · Parcial 5 · Sin verificar 2.
 
-| ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
-|---|---|---|---|---|---|---|
-| ASM-19 | Menú ENSAMBLAR y paneles como Fusion | Parcial | Media | Falta activar contactos (SC6, grisados). Modo de origen ya son tres botones; Relación de tangente no va como comando aparte (ver ficha). | tests/test_ensamblar_asm20.py; docs/brechas_ensamblar.md § ASM-19 | 2026-11-13 |
-| ASM-24 | Nuevo componente: Externo desde la tarjeta | Abierto | Baja | La tarjeta lo muestra en gris («No disponible»). Externo ya anda por MCP/CLI (`create_component external=true`: archivo nuevo junto al diseño, copia sin vínculo vivo) pero la tarjeta no lo pide. | `tests/test_asm18_nuevo_componente.py`; docs/brechas_ensamblar.md § ASM-18 | 2026-12-13 |
-| P-436 | Mover › aviso de choque o contacto en vivo | Parcial | Alta | Hecho: aviso en vivo al arrastrar componentes con contactos prendidos (test_b505). Falta: el gizmo Mover de cuerpos sueltos (sin componente) y medir en Windows con piezas reales | pedido «Smart Gizmo» de Gerardo (fuera del repo) | 2026-12-11 |
-| P-256 | Pantalla de Inicio (Gerardo, 4/12): Empezá, Continuá tu trabajo, Recientes y Recuperar | Parcial | Media | **Hecho (15/12):** rediseño integral sin sección de ejemplos en Inicio (quedan en la API y en Archivo), cabecera con logo y versión, acciones sin banda de ícono ni tarjeta teñida, favoritos, filtros, orden y vista cuadrícula/lista persistidas, menú completo por proyecto, soltar archivos sobre Inicio y accesos secundarios; verificado a 150 % y en temas claro y oscuro. Falta: la prueba del novato (UX-19) y que la miniatura guardada salga limpia sin rejilla ni ejes (hoy se captura del visor tal cual) | clon/omnicad/ui/pantalla_inicio.py; clon/tests/test_p256_pantalla_inicio.py; clon/tests/test_pestanas_documentos.py; capturas antes/despues_inicio en MODIFICADO | 2026-12-15 |
-| P-196 | Nuevo documento: diálogo «¿Qué desea diseñar?» como Fusion: 6 tarjetas (Diseño de piezas, Diseño de ensamblaje, Diseño híbrido, Dibujo, Electrónica, Biblioteca de componentes), panel derecho con descripción, Tipo (pieza, con tooltip) y Sistema de unidades (mm g, cm g, m kg, in oz, ft lb, Personalizar), botones Cancelar / Crear nuevo y «Más información» (las pestañas de documento son P-255). Regla 16: lo no implementado (Electrónica, Biblioteca, etc.) en gris con «No disponible: <motivo>»; regla 14 (protocolo UX) | Abierto | Media | Sin programar. Prioridad 2: entra después de la 1 salvo que Gerardo diga «mandá» | Capturas de Gerardo 20/11: `~/coordinador/reportes/2026-11-20_que_desea_disenar/1-3.png` | 2026-11-20 |
-| P-205 | Boceto › arrastre con «Desplazamiento incremental»: P-202 hizo saltar las asas de los comandos (Extruir, Mover/Copiar, anillos), pero arrastrar puntos y curvas del boceto sigue libre. Falta ver en Fusion si su Incremental Move también salta al arrastrar geometría del boceto, y copiarlo | Abierto | Media | E11 lo mide en Fusion; si salta, `editor_boceto` con el incremento lineal y su test | E6 20/11: `manipuladores.py` `_a_incrementos` (solo asas); la ayuda local solo dice «Moves selected geometry in fixed increments» | 2026-11-20 |
-| P-198 | Barra de navegación del visor (prioridad 2): Órbita libre/restringida, Mirar a, Desplazar, Zoom, Ventana de zoom/Ajustar (F6); Pantalla › Estilo visual (6, Ctrl+4..9), Entorno, Valor predefinido de gráficos, Efectos (cúpula, suelo, sombras, oclusión ambiental, anti-aliasing), Visibilidad del objeto (11 casillas), Cámara (ortogonal / perspectiva / perspectiva con caras ortogonales), Desfase de plano de suelo, Pantalla completa (Ctrl+Mayús+F); Varias vistas (Mayús+1). Lo que no ande, en gris (regla 16) | Sin verificar | Media | Comparar con OmniCAD cuando no quede prioridad 1 | Capturas de Gerardo 20/11: `~/coordinador/reportes/2026-11-20_barra_navegacion/4-14.png`; anotado sin auditar | 2026-11-20 |
-| P-199 | Panel de datos (prioridad 2), adaptado a OmniCAD LOCAL (Gerardo: no copiar Fusion, que trabaja en la nube): «Mis datos recientes» con los `.omnicad` recientes (miniatura, nombre, fecha, versión); ficha de la versión con autor, fecha y carpeta donde está; historial de versiones locales (guardados) con Abrir / Crear hito / Copiar versión; alternar rejilla / lista. Sin nube ni caché sin conexión; lo que no ande, en gris con «No disponible: <motivo>» (regla 16); regla 14 | Sin verificar | Media | Anotado sin auditar; ver qué hay hoy (recientes, autoguardado) antes de especificar | Capturas de Gerardo 20/11: `~/coordinador/reportes/2026-11-20_panel_datos/15-18.png` | 2026-11-20 |
-| P-22a | Modo seguro (contador de arranques fallidos) | Abierto | Media | Sin programar. | grep «modo seguro» y «arranques fallidos» en omnicad/: sin resultados | 2026-10-20 |
-| P-23c3 | c) Grupos anidados (mover un grupo dentro de otro) | Abierto | Media | Opción grisada: sin grupos anidados. | omnicad/ui/acciones_navegador.py | 2026-10-20 |
-| P-25f | f) INSPECCIONAR: análisis de pila de fijadores (Fastener Stack Analysis) | Abierto | Media | No existe. No aparece en las capturas de INSPECCIONAR. | docs/brechas_inspeccionar.md | 2026-11-01 |
-| P-25h | h) SELECCIONAR: arrastre de componentes (casilla) | Abierto | Media | No existe la casilla. | grep «Arrastre de componentes» en omnicad/ui: sin resultados | 2026-10-20 |
-| P-11g | d) Nombres de los cuerpos del .f3d (panel, aro_izq, perno_1) | Abierto | Alta | Están en el flujo de diseño pero no se encontró cómo ligarlos a cada cuerpo del SAB. | PROJECT_LOG.md:32; notas en privado/reportes/upgrades3/notas_flujo_diseno.md | 2026-10-20 |
-| P-23c2 | c) Copiar y Cortar en el navegador (hoy grisados) | Abierto | Alta | No hay portapapeles paramétrico de cuerpos/pasos. | omnicad/ui/acciones_navegador.py:92 | 2026-10-20 |
-| P-25e | e) ENSAMBLAR: Restricción de componentes y Relación de tangente | Abierto | Alta | No existen en la cinta. | omnicad/ui/cinta.py (grep «Restricción de componentes» y «tangente» en ENSAMBLAR: sin resultados) | 2026-10-31 |
-| P-25e2 | e) Conjuntos de contacto y «Activar todos los contactos» (grisados) | Abierto | Alta | Botones grisados; misma brecha que SC6. | omnicad/ui/cinta.py:65 | 2026-10-20 |
-| P-11h | Historial de operaciones del .f3d | Parcial | Muy alta | Descifrar las operaciones y sus referencias a perfiles y aristas. | tests/test_f3d_historial.py; omnicad/io_archivos/f3d_historial.py | 2026-10-26 |
-| P-11m | Trazos abiertos, construcción, cotas, restricciones y nombres de los bocetos de un .f3d | Abierto | Muy alta | Leer esos datos del flujo de diseño propietario. | omnicad/io_archivos/f3d_bocetos.py | 2026-10-26 |
-| P-11i | Referencias externas de un .f3z (diseños hijos referenciados) | Abierto | Muy alta | Se identifican las ocurrencias externas pero no se decodifica su disposición interna. | PROJECT_LOG.md:32 (upgrades3, SIN RESOLVER) | 2026-10-20 |
-| P-12h | Hélice de boceto | Parcial | Media | Existe la espiral 2D; falta la hélice 3D (barrer/roscar a lo largo de ella). | omnicad/ui/modo_boceto.py:54; omnicad/ui/editor_boceto.py:1154; omnicad/ui/cinta_boceto.py:32 | 2026-10-20 |
-| P-262 | Voronoi orgánico (Gerardo, 4/12): el sólido pasa a cáscara hueca de malla estanca, con aristas redondeadas y un agujero redondeado por celda de Voronoi, uniones suaves, lista para imprimir | Parcial | Media | Hecho en núcleo, operación, tarjeta (Sólido › Modificar) y `create_organic_voronoi`; cubo de 40 con 120 celdas: previa 2,8 s y Aceptar 2,2 s en la VPS con carga 11 (~180 mil triángulos; Windows midió 7 y 6 s antes de P-262b). P-262b: 1–2 agujeros enormes por cara mezclados con medianos y chicos, piel alisada; anda en esfera, cilindro, pieza con agujero y piezas reales (1 pieza estanca, < 3 s; motor_cohete 6,4 s); «Espesor mínimo» (Preferencias › impresion/pared_min_mm) y avisos de 1 renglón (grilla al tope, pared fina, partes sueltas). Grilla fina solo cerca de la piel: caja de 200×200×40 y cubo de 120 con 3 pasos en la pared de 2 mm, sin avisos (9 y 7,5 s). Falta: nervios más finos como en su foto, medir en Windows, la prueba de novato y que Gerardo lo mire; con su OK se borra la fila. Aristas cóncavas de piezas no convexas: el signo sale de la normal de la muestra más cercana | tests/test_voronoi_organico.py | 2026-12-04 |
-| P-27-6 | Más formas para insertar (cono, pirámide, cuña, cápsula) | Parcial | Media | Agregar cono, pirámide, cuña y cápsula. La holgura en booleanas ya está: Combinar › Cortar › «Dejar holgura». | omnicad/api/herramientas_solido.py:327 (create_box); herramientas create_cylinder/sphere/torus | 2026-10-20 |
+| ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
+|---|---|---|---|---|---|---|---|
+| ASM-19 | 2 | Menú ENSAMBLAR y paneles como Fusion | Parcial | Media | Falta activar contactos (SC6, grisados). Modo de origen ya son tres botones; Relación de tangente no va como comando aparte (ver ficha). | tests/test_ensamblar_asm20.py; docs/brechas_ensamblar.md § ASM-19 | 2026-11-13 |
+| ASM-24 | 3 | Nuevo componente: Externo desde la tarjeta | Abierto | Baja | La tarjeta lo muestra en gris («No disponible»). Externo ya anda por MCP/CLI (`create_component external=true`: archivo nuevo junto al diseño, copia sin vínculo vivo) pero la tarjeta no lo pide. | `tests/test_asm18_nuevo_componente.py`; docs/brechas_ensamblar.md § ASM-18 | 2026-12-13 |
+| P-436 | 3 | Mover › aviso de choque o contacto en vivo | Parcial | Alta | Hecho: aviso en vivo al arrastrar componentes con contactos prendidos (test_b505). Falta: el gizmo Mover de cuerpos sueltos (sin componente) y medir en Windows con piezas reales | pedido «Smart Gizmo» de Gerardo (fuera del repo) | 2026-12-11 |
+| P-256 | 3 | Pantalla de Inicio (Gerardo, 4/12): Empezá, Continuá tu trabajo, Recientes y Recuperar | Parcial | Media | **Hecho (15/12):** rediseño integral sin sección de ejemplos en Inicio (quedan en la API y en Archivo), cabecera con logo y versión, acciones sin banda de ícono ni tarjeta teñida, favoritos, filtros, orden y vista cuadrícula/lista persistidas, menú completo por proyecto, soltar archivos sobre Inicio y accesos secundarios; verificado a 150 % y en temas claro y oscuro. Falta: la prueba del novato (UX-19) y que la miniatura guardada salga limpia sin rejilla ni ejes (hoy se captura del visor tal cual) | clon/omnicad/ui/pantalla_inicio.py; clon/tests/test_p256_pantalla_inicio.py; clon/tests/test_pestanas_documentos.py; capturas antes/despues_inicio en MODIFICADO | 2026-12-15 |
+| P-196 | 3 | Nuevo documento: diálogo «¿Qué desea diseñar?» como Fusion: 6 tarjetas (Diseño de piezas, Diseño de ensamblaje, Diseño híbrido, Dibujo, Electrónica, Biblioteca de componentes), panel derecho con descripción, Tipo (pieza, con tooltip) y Sistema de unidades (mm g, cm g, m kg, in oz, ft lb, Personalizar), botones Cancelar / Crear nuevo y «Más información» (las pestañas de documento son P-255). Regla 16: lo no implementado (Electrónica, Biblioteca, etc.) en gris con «No disponible: <motivo>»; regla 14 (protocolo UX) | Abierto | Media | Sin programar. Prioridad 2: entra después de la 1 salvo que Gerardo diga «mandá» | Capturas de Gerardo 20/11: `~/coordinador/reportes/2026-11-20_que_desea_disenar/1-3.png` | 2026-11-20 |
+| P-205 | 2 | Boceto › arrastre con «Desplazamiento incremental»: P-202 hizo saltar las asas de los comandos (Extruir, Mover/Copiar, anillos), pero arrastrar puntos y curvas del boceto sigue libre. Falta ver en Fusion si su Incremental Move también salta al arrastrar geometría del boceto, y copiarlo | Abierto | Media | E11 lo mide en Fusion; si salta, `editor_boceto` con el incremento lineal y su test | E6 20/11: `manipuladores.py` `_a_incrementos` (solo asas); la ayuda local solo dice «Moves selected geometry in fixed increments» | 2026-11-20 |
+| P-198 | 3 | Barra de navegación del visor (prioridad 2): Órbita libre/restringida, Mirar a, Desplazar, Zoom, Ventana de zoom/Ajustar (F6); Pantalla › Estilo visual (6, Ctrl+4..9), Entorno, Valor predefinido de gráficos, Efectos (cúpula, suelo, sombras, oclusión ambiental, anti-aliasing), Visibilidad del objeto (11 casillas), Cámara (ortogonal / perspectiva / perspectiva con caras ortogonales), Desfase de plano de suelo, Pantalla completa (Ctrl+Mayús+F); Varias vistas (Mayús+1). Lo que no ande, en gris (regla 16) | Sin verificar | Media | Comparar con OmniCAD cuando no quede prioridad 1 | Capturas de Gerardo 20/11: `~/coordinador/reportes/2026-11-20_barra_navegacion/4-14.png`; anotado sin auditar | 2026-11-20 |
+| P-199 | 3 | Panel de datos (prioridad 2), adaptado a OmniCAD LOCAL (Gerardo: no copiar Fusion, que trabaja en la nube): «Mis datos recientes» con los `.omnicad` recientes (miniatura, nombre, fecha, versión); ficha de la versión con autor, fecha y carpeta donde está; historial de versiones locales (guardados) con Abrir / Crear hito / Copiar versión; alternar rejilla / lista. Sin nube ni caché sin conexión; lo que no ande, en gris con «No disponible: <motivo>» (regla 16); regla 14 | Sin verificar | Media | Anotado sin auditar; ver qué hay hoy (recientes, autoguardado) antes de especificar | Capturas de Gerardo 20/11: `~/coordinador/reportes/2026-11-20_panel_datos/15-18.png` | 2026-11-20 |
+| P-22a | 3 | Modo seguro (contador de arranques fallidos) | Abierto | Media | Sin programar. | grep «modo seguro» y «arranques fallidos» en omnicad/: sin resultados | 2026-10-20 |
+| P-23c3 | 3 | c) Grupos anidados (mover un grupo dentro de otro) | Abierto | Media | Opción grisada: sin grupos anidados. | omnicad/ui/acciones_navegador.py | 2026-10-20 |
+| P-25f | 2 | f) INSPECCIONAR: análisis de pila de fijadores (Fastener Stack Analysis) | Abierto | Media | No existe. No aparece en las capturas de INSPECCIONAR. | docs/brechas_inspeccionar.md | 2026-11-01 |
+| P-25h | 3 | h) SELECCIONAR: arrastre de componentes (casilla) | Abierto | Media | No existe la casilla. | grep «Arrastre de componentes» en omnicad/ui: sin resultados | 2026-10-20 |
+| P-11g | 3 | d) Nombres de los cuerpos del .f3d (panel, aro_izq, perno_1) | Abierto | Alta | Están en el flujo de diseño pero no se encontró cómo ligarlos a cada cuerpo del SAB. | PROJECT_LOG.md:32; notas en privado/reportes/upgrades3/notas_flujo_diseno.md | 2026-10-20 |
+| P-23c2 | 3 | c) Copiar y Cortar en el navegador (hoy grisados) | Abierto | Alta | No hay portapapeles paramétrico de cuerpos/pasos. | omnicad/ui/acciones_navegador.py:92 | 2026-10-20 |
+| P-25e | 2 | e) ENSAMBLAR: Restricción de componentes y Relación de tangente | Abierto | Alta | No existen en la cinta. | omnicad/ui/cinta.py (grep «Restricción de componentes» y «tangente» en ENSAMBLAR: sin resultados) | 2026-10-31 |
+| P-25e2 | 3 | e) Conjuntos de contacto y «Activar todos los contactos» (grisados) | Abierto | Alta | Botones grisados; misma brecha que SC6. | omnicad/ui/cinta.py:65 | 2026-10-20 |
+| P-11h | 3 | Historial de operaciones del .f3d | Parcial | Muy alta | Descifrar las operaciones y sus referencias a perfiles y aristas. | tests/test_f3d_historial.py; omnicad/io_archivos/f3d_historial.py | 2026-10-26 |
+| P-11m | 2 | Trazos abiertos, construcción, cotas, restricciones y nombres de los bocetos de un .f3d | Abierto | Muy alta | Leer esos datos del flujo de diseño propietario. | omnicad/io_archivos/f3d_bocetos.py | 2026-10-26 |
+| P-11i | 3 | Referencias externas de un .f3z (diseños hijos referenciados) | Abierto | Muy alta | Se identifican las ocurrencias externas pero no se decodifica su disposición interna. | PROJECT_LOG.md:32 (upgrades3, SIN RESOLVER) | 2026-10-20 |
+| P-12h | 2 | Hélice de boceto | Parcial | Media | Existe la espiral 2D; falta la hélice 3D (barrer/roscar a lo largo de ella). | omnicad/ui/modo_boceto.py:54; omnicad/ui/editor_boceto.py:1154; omnicad/ui/cinta_boceto.py:32 | 2026-10-20 |
+| P-262 | 3 | Voronoi orgánico (Gerardo, 4/12): el sólido pasa a cáscara hueca de malla estanca, con aristas redondeadas y un agujero redondeado por celda de Voronoi, uniones suaves, lista para imprimir | Parcial | Media | Hecho en núcleo, operación, tarjeta (Sólido › Modificar) y `create_organic_voronoi`; cubo de 40 con 120 celdas: previa 2,8 s y Aceptar 2,2 s en la VPS con carga 11 (~180 mil triángulos; Windows midió 7 y 6 s antes de P-262b). P-262b: 1–2 agujeros enormes por cara mezclados con medianos y chicos, piel alisada; anda en esfera, cilindro, pieza con agujero y piezas reales (1 pieza estanca, < 3 s; motor_cohete 6,4 s); «Espesor mínimo» (Preferencias › impresion/pared_min_mm) y avisos de 1 renglón (grilla al tope, pared fina, partes sueltas). Grilla fina solo cerca de la piel: caja de 200×200×40 y cubo de 120 con 3 pasos en la pared de 2 mm, sin avisos (9 y 7,5 s). Falta: nervios más finos como en su foto, medir en Windows, la prueba de novato y que Gerardo lo mire; con su OK se borra la fila. Aristas cóncavas de piezas no convexas: el signo sale de la normal de la muestra más cercana | tests/test_voronoi_organico.py | 2026-12-04 |
+| P-27-6 | 3 | Más formas para insertar (cono, pirámide, cuña, cápsula) | Parcial | Media | Agregar cono, pirámide, cuña y cápsula. La holgura en booleanas ya está: Combinar › Cortar › «Dejar holgura». | omnicad/api/herramientas_solido.py:327 (create_box); herramientas create_cylinder/sphere/torus | 2026-10-20 |
+| P-612 | 2 | Sólido › Solevación «Suave» contra un cono da «La cara no se prolonga para «Suave»» (la 0.4.0 tampoco la hacía) | Abierto | Baja | Hacerla o explicar por qué no se puede | Auditor, `filas.md` de la tanda 25 | 2026-12-24 |
 
 ## Hallazgos de pruebas de uso
 
 Abierto 5 · Parcial 5 · Sin verificar 1 (recontado con el cierre de H-117).
 
-| ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
-|---|---|---|---|---|---|---|
-| H-105 | Extruir superficie: extensión propia del lado 2 | Sin verificar | Media | Confirmar en Fusion Al objeto y Todo por lado antes de construir. | timeline/ops_superficie.py:100-151; ui/comandos/superficie.py:53-58 | 2026-11-06 |
-| H-83 | Componente nuevo al Extruir, Revolucionar, Barrer y Solevar | Parcial | Media | Hechos: Extruir sólido y Solevar sólido y superficie (diálogo, API extrude/loft/create_surface_loft con operation=new_component, tests UI/API, doc regenerada). Falta Revolución, Barrido y superficie extruida. | timeline/operaciones.py (`en_componente_nuevo`); timeline/ops_solido.py (`_OpCrear._aplicar`); timeline/ops_superficie.py (`_OpSuperficie._nuevo`) | 2026-11-05 |
-| H-84 | Extrusión delgada: cadena tangente y conicidad abierta | Parcial | Baja | Confirmar en Fusion real la conicidad de curvas abiertas (la Cadena tangente ya está) | `clon/tests/test_h84_cadena_tangente.py` | 2026-11-05 |
-| H-121 | Solevación: Ángulo de despegue de 90° o más | Abierto | Media | Fusion acepta 100° y 150° desde la normal (medido; 89° también; 20×20 h30, Dirección w1: 100° → 22192,53 mm³; 150° → 18086,56). OmniCAD rechaza 90° o más en tres lugares: el núcleo (usa la tangente del ángulo), la API (`_condicion_borde`) y el anillo (tope 89,9°). Con 120 el núcleo dice «El ángulo de borde va entre −90° y 90°.» (`nucleo/superficies.py:1109`), que contradice el ángulo sin signo de P-147 (E11, `evidencias/reportes_pc/2026-12-07_solevacion/p147_120.jpg`). Va con B-478 (H-91 ya está en main). | `clon/omnicad/nucleo/solidos_crear_solevacion.py`; `clon/omnicad/api/herramientas_solido.py`; `clon/omnicad/ui/comandos/asas_extra.py`; `clon/tests/test_herramientas_solido.py` | 2026-12-07 |
-| H-122 | Solevación con línea central y condiciones de borde como Fusion | Abierto | Alta | Medido en Fusion (cilindro r10 h30, línea central recta, Dirección 30°): peso 1 → 9738,70 mm³, peso 2 → 10072,45, peso 0,5 → 9579,07; r10→8 con 30°/−20° en los dos extremos → 7810,08; OmniCAD da ~+50 % (secciones auxiliares). Punto tangente con línea central: Fusion 3125,59 (peso 1) y 3875,19 (peso 2); OmniCAD da error. Fusion ignora la condición en la solevación cerrada (12880,53, igual que sin condición): OmniCAD da error claro. Siguen aproximados (venían de SUP-13): Dirección en un perfil del medio, perfiles que no se emparejan (rectángulo a círculo), cerrada con línea central y tramos rectos con guías. Meta ±0,5 %. | `clon/tests/test_h91_solevacion_condiciones.py`; `clon/omnicad/nucleo/superficies.py` | 2026-12-07 |
-| H-19 | Vínculo de movimiento solo lineal | Abierto | Alta | Vínculo no lineal para biela-manivela; depende de resolver los lazos cerrados (H-18). | api/herramientas_ensamble.py:642-659 (valor unión 2 = ratio × unión 1) | 2026-10-20 |
-| H-4 | Insertar: catálogo local y Duplicar con uniones | Parcial | Media | Definir piezas y medidas; ampliar duplicado, asociación y destinos (ver ficha). | tests/test_derivacion.py; tests/test_duplicar_con_uniones.py | 2026-10-31 |
-| H-76 | Exportar STEP y OBJ con colores de cuerpos y caras | Abierto | Media | Confirmar STEP en Fusion y exportar colores en ambos formatos. | clon/omnicad/nucleo/intercambio.py; clon/omnicad/io_archivos/exportar.py | 2026-11-05 |
-| H-114 | Rosca: vista previa cosmética con anillos sobre la cara | Abierto | Media | Dibujar surcos con Modelado sin tildar. | `clon/omnicad/ui/comandos/crear.py`; `evidencias/videos_roscas_2026-11-10/informe.md` | 2026-11-10 |
+| ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
+|---|---|---|---|---|---|---|---|
+| H-105 | 2 | Extruir superficie: extensión propia del lado 2 | Sin verificar | Media | Confirmar en Fusion Al objeto y Todo por lado antes de construir. | timeline/ops_superficie.py:100-151; ui/comandos/superficie.py:53-58 | 2026-11-06 |
+| H-83 | 2 | Componente nuevo al Extruir, Revolucionar, Barrer y Solevar | Parcial | Media | Hechos: Extruir sólido y Solevar sólido y superficie (diálogo, API extrude/loft/create_surface_loft con operation=new_component, tests UI/API, doc regenerada). Falta Revolución, Barrido y superficie extruida. | timeline/operaciones.py (`en_componente_nuevo`); timeline/ops_solido.py (`_OpCrear._aplicar`); timeline/ops_superficie.py (`_OpSuperficie._nuevo`) | 2026-11-05 |
+| H-84 | 2 | Extrusión delgada: cadena tangente y conicidad abierta | Parcial | Baja | Confirmar en Fusion real la conicidad de curvas abiertas (la Cadena tangente ya está) | `clon/tests/test_h84_cadena_tangente.py` | 2026-11-05 |
+| H-121 | 2 | Solevación: Ángulo de despegue de 90° o más | Abierto | Media | Fusion acepta 100° y 150° desde la normal (medido; 89° también; 20×20 h30, Dirección w1: 100° → 22192,53 mm³; 150° → 18086,56). OmniCAD rechaza 90° o más en tres lugares: el núcleo (usa la tangente del ángulo), la API (`_condicion_borde`) y el anillo (tope 89,9°). Con 120 el núcleo dice «El ángulo de borde va entre −90° y 90°.» (`nucleo/superficies.py:1109`), que contradice el ángulo sin signo de P-147 (E11, `evidencias/reportes_pc/2026-12-07_solevacion/p147_120.jpg`). Va con B-478 (H-91 ya está en main). | `clon/omnicad/nucleo/solidos_crear_solevacion.py`; `clon/omnicad/api/herramientas_solido.py`; `clon/omnicad/ui/comandos/asas_extra.py`; `clon/tests/test_herramientas_solido.py` | 2026-12-07 |
+| H-122 | 2 | Solevación con línea central y condiciones de borde como Fusion | Abierto | Alta | Medido en Fusion (cilindro r10 h30, línea central recta, Dirección 30°): peso 1 → 9738,70 mm³, peso 2 → 10072,45, peso 0,5 → 9579,07; r10→8 con 30°/−20° en los dos extremos → 7810,08; OmniCAD da ~+50 % (secciones auxiliares). Punto tangente con línea central: Fusion 3125,59 (peso 1) y 3875,19 (peso 2); OmniCAD da error. Fusion ignora la condición en la solevación cerrada (12880,53, igual que sin condición): OmniCAD da error claro. Siguen aproximados (venían de SUP-13): Dirección en un perfil del medio, perfiles que no se emparejan (rectángulo a círculo), cerrada con línea central y tramos rectos con guías. Meta ±0,5 %. | `clon/tests/test_h91_solevacion_condiciones.py`; `clon/omnicad/nucleo/superficies.py` | 2026-12-07 |
+| H-19 | 2 | Vínculo de movimiento solo lineal | Abierto | Alta | Vínculo no lineal para biela-manivela; depende de resolver los lazos cerrados (H-18). | api/herramientas_ensamble.py:642-659 (valor unión 2 = ratio × unión 1) | 2026-10-20 |
+| H-4 | 2 | Insertar: catálogo local y Duplicar con uniones | Parcial | Media | Definir piezas y medidas; ampliar duplicado, asociación y destinos (ver ficha). | tests/test_derivacion.py; tests/test_duplicar_con_uniones.py | 2026-10-31 |
+| H-76 | 3 | Exportar STEP y OBJ con colores de cuerpos y caras | Abierto | Media | Confirmar STEP en Fusion y exportar colores en ambos formatos. | clon/omnicad/nucleo/intercambio.py; clon/omnicad/io_archivos/exportar.py | 2026-11-05 |
+| H-114 | 2 | Rosca: vista previa cosmética con anillos sobre la cara | Abierto | Media | Dibujar surcos con Modelado sin tildar. | `clon/omnicad/ui/comandos/crear.py`; `evidencias/videos_roscas_2026-11-10/informe.md` | 2026-11-10 |
 
 ## Boceto (auditoría contra la ayuda de Fusion, 2026-10-23)
 
 Abierto 3 (H-110 de la fase 2 de CREAR y MODIFICAR; BOC-85 de REN-03b; BOC-86 de la vuelta de mouse). Plan por fases: [plan_boceto.md](../plan_boceto.md). Cada ID incluye su herramienta MCP/CLI, su test y la doc regenerada.
 
-| ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
-|---|---|---|---|---|---|---|
-| BOC-85 | Arrastrar una elipse o un arco de elipse con el mouse en el editor (moverla y cambiar sus ejes, como Fusion); hoy solo se arrastran líneas, círculos, arcos y textos | Abierto | Media | Leer en `docs/fusion_docs` cómo se arrastra; sumar la rama en `_modo_arrastre` y en `cambiar_radio` (hoy sin rama de elipse: nadie se la pide), con su test | `ui/editor_boceto_interaccion.py` › `_modo_arrastre`; `restricciones/boceto_crear.py` › `cambiar_radio`; `api/herramientas_boceto_extra.py` › `set_circle_radius` rechaza la elipse (REN-03b) | 2026-11-27 |
-| BOC-86 | Boceto 3D: no se puede poner una cota con mouse ni teclado, solo por MCP (`add_dimension_3d`) | Abierto | Media | Cota con mouse y teclado en el editor 3D | `evidencias/boceto_reparacion/mouse/RESULTADO.md` (en la PC) | 2026-12-23 |
+| ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
+|---|---|---|---|---|---|---|---|
+| BOC-85 | 2 | Arrastrar una elipse o un arco de elipse con el mouse en el editor (moverla y cambiar sus ejes, como Fusion); hoy solo se arrastran líneas, círculos, arcos y textos | Abierto | Media | Leer en `docs/fusion_docs` cómo se arrastra; sumar la rama en `_modo_arrastre` y en `cambiar_radio` (hoy sin rama de elipse: nadie se la pide), con su test | `ui/editor_boceto_interaccion.py` › `_modo_arrastre`; `restricciones/boceto_crear.py` › `cambiar_radio`; `api/herramientas_boceto_extra.py` › `set_circle_radius` rechaza la elipse (REN-03b) | 2026-11-27 |
+| BOC-86 | 2 | Boceto 3D: no se puede poner una cota con mouse ni teclado, solo por MCP (`add_dimension_3d`) | Abierto | Media | Cota con mouse y teclado en el editor 3D | `evidencias/boceto_reparacion/mouse/RESULTADO.md` (en la PC) | 2026-12-23 |
 
 ## Superficie (auditoría contra Fusion, 2026-10-24)
 
@@ -66,11 +67,11 @@ Cada fila salió de comparar la pestaña SUPERFICIE con los artículos de la ayu
 
 Parcial 3.
 
-| ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
-|---|---|---|---|---|---|---|
-| SUP-14 | Parche: peso de tangencia por arista | Parcial | Media | Implementar peso real G1/G2 por arista, con relleno parametrizado por el borde. | omnicad/nucleo/superficies.py; tests/test_superficie_fusion.py | 2026-10-31 |
-| SUP-17 | Extender: valor por defecto de Fusion | Parcial | Baja | Usar Free Edges por defecto sin alterar recetas viejas. | omnicad/nucleo/superficies.py; tests/test_superficie_fusion.py | 2026-10-31 |
-| SUP-32 | Superficie reglada sin Esquinas en inglete: Fusion redondea las esquinas entre las caras de aristas vecinas («Check Mitered Corners if you want to create sharp corners instead of rounded corners») | Abierto | Media | OmniCAD deja cada cara con su borde: en un lazo las caras solo se tocan en la esquina (desde B-392 comparten el vértice) y, si se cruzan, se rechaza. Falta la cara de esquina redondeada | `nucleo/superficies.reglada`; `scripts/fusion_docs.py ver "Create a ruled surface body" -s fusion-patch` | 2026-11-13 |
+| ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
+|---|---|---|---|---|---|---|---|
+| SUP-14 | 2 | Parche: peso de tangencia por arista | Parcial | Media | Implementar peso real G1/G2 por arista, con relleno parametrizado por el borde. | omnicad/nucleo/superficies.py; tests/test_superficie_fusion.py | 2026-10-31 |
+| SUP-17 | 2 | Extender: valor por defecto de Fusion | Parcial | Baja | Usar Free Edges por defecto sin alterar recetas viejas. | omnicad/nucleo/superficies.py; tests/test_superficie_fusion.py | 2026-10-31 |
+| SUP-32 | 2 | Superficie reglada sin Esquinas en inglete: Fusion redondea las esquinas entre las caras de aristas vecinas («Check Mitered Corners if you want to create sharp corners instead of rounded corners») | Abierto | Media | OmniCAD deja cada cara con su borde: en un lazo las caras solo se tocan en la esquina (desde B-392 comparten el vértice) y, si se cruzan, se rechaza. Falta la cara de esquina redondeada | `nucleo/superficies.reglada`; `scripts/fusion_docs.py ver "Create a ruled surface body" -s fusion-patch` | 2026-11-13 |
 
 ## Sólido (auditoría contra Fusion, 2026-10-24)
 
@@ -78,32 +79,32 @@ Cada fila salió de comparar la pestaña SÓLIDO (y PLÁSTICO, CONSTRUIR, INSPEC
 
 Abierto 2 · Parcial 3.
 
-| ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
-|---|---|---|---|---|---|---|
-| SOL-8 | Barrido exacto de un cuerpo sólido | Parcial | Alta | Reemplazar la aproximación por copias por un barrido exacto. | omnicad/nucleo/solidos_crear.py › `barrer`; tests/test_sol08_barrido.py | 2026-10-25 |
-| SOL-22 | Retícula volumétrica dentro de un cuerpo | Parcial | Alta | OctetoTruss, Panal, paneles, asas y Restablecer; mejorar aproximaciones (ficha). | omnicad/nucleo/reticula.py; tests/test_sol22_reticula.py | 2026-11-01 |
-| SOL-24 | Reconocer funciones en cuerpos importados | Parcial | Muy alta | Rehacer simetrías, patrones y revoluciones parciales; ampliar reconocimiento (ficha). | omnicad/nucleo/reconocer_funciones.py; tests/test_sol24_reconocer_funciones.py | 2026-10-25 |
+| ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
+|---|---|---|---|---|---|---|---|
+| SOL-8 | 2 | Barrido exacto de un cuerpo sólido | Parcial | Alta | Reemplazar la aproximación por copias por un barrido exacto. | omnicad/nucleo/solidos_crear.py › `barrer`; tests/test_sol08_barrido.py | 2026-10-25 |
+| SOL-22 | 3 | Retícula volumétrica dentro de un cuerpo | Parcial | Alta | OctetoTruss, Panal, paneles, asas y Restablecer; mejorar aproximaciones (ficha). | omnicad/nucleo/reticula.py; tests/test_sol22_reticula.py | 2026-11-01 |
+| SOL-24 | 3 | Reconocer funciones en cuerpos importados | Parcial | Muy alta | Rehacer simetrías, patrones y revoluciones parciales; ampliar reconocimiento (ficha). | omnicad/nucleo/reconocer_funciones.py; tests/test_sol24_reconocer_funciones.py | 2026-10-25 |
 
 ## SUPERFICIE contra capturas de Fusion (2026-11-01)
 
-| ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
-|---|---|---|---|---|---|---|
-| SUP-27 | Cinta de SUPERFICIE como Fusion: ítems y nombres | Abierto | Media | Faltan Derivar, Patrón, Simetría, Llenado, Origen de la unión, Chaflán, Quitar, Material físico, Administrar y Lista de materiales. | docs/brechas_superficie.md § SUP-27; ui/cinta.py:128 | 2026-11-01 |
-| SUP-30 | Valores por defecto de superficie y paneles de material | Abierto | Media | Agrupar, Eje de proyecto, Anular recorte, Alargar y biblioteca de Material físico (el panel Aspecto ya está completo: `tests/test_aspecto_panel.py`). | docs/brechas_superficie.md § SUP-30 | 2026-11-01 |
+| ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
+|---|---|---|---|---|---|---|---|
+| SUP-27 | 2 | Cinta de SUPERFICIE como Fusion: ítems y nombres | Abierto | Media | Faltan Derivar, Patrón, Simetría, Llenado, Origen de la unión, Chaflán, Quitar, Material físico, Administrar y Lista de materiales. | docs/brechas_superficie.md § SUP-27; ui/cinta.py:128 | 2026-11-01 |
+| SUP-30 | 2 | Valores por defecto de superficie y paneles de material | Abierto | Media | Agrupar, Eje de proyecto, Anular recorte, Alargar y biblioteca de Material físico (el panel Aspecto ya está completo: `tests/test_aspecto_panel.py`). | docs/brechas_superficie.md § SUP-30 | 2026-11-01 |
 
 ## ENSAMBLAR contra capturas de Fusion (2026-11-01)
 
-| ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
-|---|---|---|---|---|---|---|
-| ASM-17 | Restricción de componentes | Parcial | Muy alta | Ampliar Tangente (cono, toro o círculo con algo que no sea un plano, curvas libres) y animar/editar límites (ficha). | `tests/test_asm17_alinear.py`; `tests/test_asm17_resolver_todas.py`; `clon/omnicad/timeline/ops_ensamblar.py` | 2026-11-12 |
+| ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
+|---|---|---|---|---|---|---|---|
+| ASM-17 | 2 | Restricción de componentes | Parcial | Muy alta | Ampliar Tangente (cono, toro o círculo con algo que no sea un plano, curvas libres) y animar/editar límites (ficha). | `tests/test_asm17_alinear.py`; `tests/test_asm17_resolver_todas.py`; `clon/omnicad/timeline/ops_ensamblar.py` | 2026-11-12 |
 
 ## Capturas de Fusion sin clasificar (2026-11-02)
 
 Salen de las 674 capturas del escritorio, ya ordenadas en `analisis/capturas_fusion/` (índice: `INDICE.md`; las ya hechas se borraron, ver `borradas.tsv`). Abierto 10 · Bloqueado 2. Especificación: mirar las capturas de su sección y `scripts/fusion_docs.py buscar`.
 
-| ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
-|---|---|---|---|---|---|---|
-| CF-6 | Diálogo «¿Qué desea diseñar?» al crear un diseño | Abierto | Media | Elegir tipo, sistema de unidades y plantilla (H-5). | grep «Qué desea» en omnicad/: sin resultados; capturas `INTERFAZ/Nuevo_diseno*` | 2026-11-02 |
+| ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
+|---|---|---|---|---|---|---|---|
+| CF-6 | 3 | Diálogo «¿Qué desea diseñar?» al crear un diseño | Abierto | Media | Elegir tipo, sistema de unidades y plantilla (H-5). | grep «Qué desea» en omnicad/: sin resultados; capturas `INTERFAZ/Nuevo_diseno*` | 2026-11-02 |
 
 ## Ensamblar (auditoría contra Fusion, 2026-10-25)
 
@@ -111,91 +112,91 @@ Cada fila salió de comparar ENSAMBLAR (uniones, componentes, grupo rígido, ví
 
 Abierto 1 · Parcial 1.
 
-| ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
-|---|---|---|---|---|---|---|
-| ASM-16 | Arrastrar componentes: elegir con algo sin capturar | Parcial | Alta | Lazos cerrados, Ctrl+arrastrar para girar un libre y varios a la vez ya andan. Queda: con algo sin capturar, elegir en el visor sigue en pausa hasta Capturar o Revertir (en Fusion se sigue eligiendo). | omnicad/timeline/posicion.py; tests/test_asm16_arrastre.py; tests/test_asm16_ventana.py | 2026-12-12 |
+| ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
+|---|---|---|---|---|---|---|---|
+| ASM-16 | 2 | Arrastrar componentes: elegir con algo sin capturar | Parcial | Alta | Lazos cerrados, Ctrl+arrastrar para girar un libre y varios a la vez ya andan. Queda: con algo sin capturar, elegir en el visor sigue en pausa hasta Capturar o Revertir (en Fusion se sigue eligiendo). | omnicad/timeline/posicion.py; tests/test_asm16_arrastre.py; tests/test_asm16_ventana.py | 2026-12-12 |
 
 
 ## Asas de arrastre (gizmos) contra la ayuda de Fusion (auditoría 2026-10-26)
 
 Se recorrieron los 148 comandos del catálogo y las cintas: 44 tienen asas (`Comando.manipuladores`) y 104 no. Acá solo están los que **la ayuda de Fusion dice que tienen manipulador** y OmniCAD no (o los tiene incompletos). Los comandos sin asa en Fusion (Alinear, Simetría, Combinar, Dividir, ejes, planos por puntos, análisis de color, etc.) quedan fuera a propósito. Las asas se arman con `ui/manipuladores.py` (Flecha, Angulo, AsaRadial, Posicion, Triada y las de calcomanía: giro, codo de escala y volteos). Cada gizmo lleva su prueba en `tests/` y en la pieza `asas` de `scripts/prueba_ui/`. Ya resueltos (están en el Registro): Lienzo, Calcomanía, las asas de Revolución de superficie y Reglada (SUP-25) y el tope de Extender (SUP-26). El que ya tiene fila propia: FU-4 (asas de Extruir).
 
-| ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
-|---|---|---|---|---|---|---|
+| ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
+|---|---|---|---|---|---|---|---|
 
 ## Fusion 360
 
 Abierto 1 · Parcial 1. Especificación: [brechas_fusion.md](../brechas_fusion.md).
 
-| ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
-|---|---|---|---|---|---|---|
-| FU-14 | Timeline: ocultar pasos inactivos y cambiar a modelado directo | Abierto | Alta | Falta el modo sin historial («Cambiar a modelado directo»); el componente activo con su filtro ya está (ASM-9). | ui/panel_timeline.py; ui/acciones_navegador.py:164 | 2026-10-21 |
-| FU-8 | Historial de pasos al abrir un .f3d | Parcial | Muy alta | Descifrar el flujo de diseño o traducirlo con la API de Fusion (P-11h). | omnicad/io_archivos/f3d_historial.py; integraciones/fusion/OmniCADPuente (parámetros con Fusion) | 2026-10-26 |
+| ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
+|---|---|---|---|---|---|---|---|
+| FU-14 | 2 | Timeline: ocultar pasos inactivos y cambiar a modelado directo | Abierto | Alta | Falta el modo sin historial («Cambiar a modelado directo»); el componente activo con su filtro ya está (ASM-9). | ui/panel_timeline.py; ui/acciones_navegador.py:164 | 2026-10-21 |
+| FU-8 | 3 | Historial de pasos al abrir un .f3d | Parcial | Muy alta | Descifrar el flujo de diseño o traducirlo con la API de Fusion (P-11h). | omnicad/io_archivos/f3d_historial.py; integraciones/fusion/OmniCADPuente (parámetros con Fusion) | 2026-10-26 |
 
 ## FreeCAD
 
 Abierto 1 · Parcial 2 · Bloqueado 1. Especificación: [brechas_freecad.md](../brechas_freecad.md).
 
-| ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
-|---|---|---|---|---|---|---|
-| F6 | Rebanar: N cortes paralelos como curvas, caras o láminas | Abierto | Media | Operación y comando de serie de cortes paralelos con salida a bocetos o cuerpos finos | sin código (grep rebanar/slice); existen dividir_cuerpo y cortar_plano de malla | 2026-10-20 |
-| F2 | Revisar geometría con botón Reparar | Parcial | Media | Lista con clic por problema que resalta la pieza; mapa de color del espesor | 4fca4c7; nucleo/revision.py; ui/comandos/revision.py; api check_geometry, repair_body; tests/test_revision.py; tests/test_api_revision.py | 2026-10-20 |
-| F8 | Uniones de transmisión con relación automática | Parcial | Media | Tipos propios para cremallera-piñón, tornillo y correa. | timeline/ops_ensamblar.py:461; api/herramientas_ensamble.py:642 | 2026-10-20 |
-| F21 | Fragmentos booleanos, XOR, conectar e incrustar forma | Bloqueado | Media | Solo si el usuario lo pide: fragmentos, XOR y conectar/incrustar/recortar forma | sin código (grep xor/fragmento) | 2026-10-20 |
+| ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
+|---|---|---|---|---|---|---|---|
+| F6 | 3 | Rebanar: N cortes paralelos como curvas, caras o láminas | Abierto | Media | Operación y comando de serie de cortes paralelos con salida a bocetos o cuerpos finos | sin código (grep rebanar/slice); existen dividir_cuerpo y cortar_plano de malla | 2026-10-20 |
+| F2 | 3 | Revisar geometría con botón Reparar | Parcial | Media | Lista con clic por problema que resalta la pieza; mapa de color del espesor | 4fca4c7; nucleo/revision.py; ui/comandos/revision.py; api check_geometry, repair_body; tests/test_revision.py; tests/test_api_revision.py | 2026-10-20 |
+| F8 | 3 | Uniones de transmisión con relación automática | Parcial | Media | Tipos propios para cremallera-piñón, tornillo y correa. | timeline/ops_ensamblar.py:461; api/herramientas_ensamble.py:642 | 2026-10-20 |
+| F21 | 3 | Fragmentos booleanos, XOR, conectar e incrustar forma | Bloqueado | Media | Solo si el usuario lo pide: fragmentos, XOR y conectar/incrustar/recortar forma | sin código (grep xor/fragmento) | 2026-10-20 |
 
 ## Plasticity
 
 Parcial 1. Especificación: [brechas_plasticity.md](../referencia/brechas_plasticity.md).
 
-| ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
-|---|---|---|---|---|---|---|
-| PL8 | Instancias que comparten geometría y Realizar instancias | Parcial | Media | Instancias de curvas de boceto y de operaciones del timeline | 4b50c6f; nucleo/solidos_crear.py:2793; api realize_copies; tests/test_pl8_instancias.py | 2026-10-20 |
+| ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
+|---|---|---|---|---|---|---|---|
+| PL8 | 3 | Instancias que comparten geometría y Realizar instancias | Parcial | Media | Instancias de curvas de boceto y de operaciones del timeline | 4b50c6f; nucleo/solidos_crear.py:2793; api realize_copies; tests/test_pl8_instancias.py | 2026-10-20 |
 
 ## Blender
 
 Abierto 2 · Parcial 2. Especificación: [brechas_blender.md](../referencia/brechas_blender.md).
 
-| ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
-|---|---|---|---|---|---|---|
-| B12 | Esparcir copias sobre una superficie | Abierto | Media | Tipo «Sobre superficie» del Patrón con densidad y semilla | timeline/ops_solido.py OpPatron: rectangular, circular, ruta, puntos; sin esparcir | 2026-10-20 |
-| B10 | Ajustar a superficie (Shrinkwrap) | Abierto | Alta | Llevar curvas, mallas o puntos a una superficie (más cercano, eje o normal) | sin código (grep shrinkwrap/ajustar a superficie) | 2026-10-20 |
-| B2 | Revisión de impresión 3D (espesor, voladizos, aristas filosas) | Parcial | Media | Lista con clic por problema y mapa de color sobre la pieza | 4fca4c7; nucleo/revision.py revisar_impresion; api check_printability; tests/test_revision.py; tests/test_api_revision.py | 2026-10-20 |
-| B7 | Imán (snapping) completo en el visor | Parcial | Alta | Barra de imanes: vértice, arista, cara, centro de arista, perpendicular, varios a la vez Gerardo 11/12: enganche al arrastrar la tríada de Mover/copiar (reusar `timeline/enganche.py`). | ui/manipuladores.py:51,297-347 (enganche a centro de cara, esquinas y puntos medios al ubicar); tríada de Mover/copiar con `Modelo` de enganche, esfera y flechas (test_p453_iman_mover); falta la barra de imanes | 2026-10-20 |
+| ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
+|---|---|---|---|---|---|---|---|
+| B12 | 3 | Esparcir copias sobre una superficie | Abierto | Media | Tipo «Sobre superficie» del Patrón con densidad y semilla | timeline/ops_solido.py OpPatron: rectangular, circular, ruta, puntos; sin esparcir | 2026-10-20 |
+| B10 | 3 | Ajustar a superficie (Shrinkwrap) | Abierto | Alta | Llevar curvas, mallas o puntos a una superficie (más cercano, eje o normal) | sin código (grep shrinkwrap/ajustar a superficie) | 2026-10-20 |
+| B2 | 3 | Revisión de impresión 3D (espesor, voladizos, aristas filosas) | Parcial | Media | Lista con clic por problema y mapa de color sobre la pieza | 4fca4c7; nucleo/revision.py revisar_impresion; api check_printability; tests/test_revision.py; tests/test_api_revision.py | 2026-10-20 |
+| B7 | 3 | Imán (snapping) completo en el visor | Parcial | Alta | Barra de imanes: vértice, arista, cara, centro de arista, perpendicular, varios a la vez Gerardo 11/12: enganche al arrastrar la tríada de Mover/copiar (reusar `timeline/enganche.py`). | ui/manipuladores.py:51,297-347 (enganche a centro de cara, esquinas y puntos medios al ubicar); tríada de Mover/copiar con `Modelo` de enganche, esfera y flechas (test_p453_iman_mover); falta la barra de imanes | 2026-10-20 |
 
 ## Rhino 8
 
 Abierto 5 · Parcial 3. Especificación: [brechas_rhino.md](../referencia/brechas_rhino.md).
 
-| ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
-|---|---|---|---|---|---|---|
-| RH1 | Mezcla de superficies con continuidad G0 a G3 | Abierto | Alta | Mezclar bordes con continuidad por lado y radio o tensión variable | sin código (grep mezclar/blend en superficies); existen parche, reglada y sup_empalme | 2026-10-20 |
-| RH2 | Igualar superficie o curva (Match) | Abierto | Alta | Mover un borde hasta coincidir en posición, tangencia o curvatura con otro | sin código (grep); solo reemplazar_cara sin continuidad | 2026-10-20 |
-| RH4 | Desenrollar y solevación desarrollable | Abierto | Alta | Aplanar superficies desarrollables con mapa de distorsión y exportar a DXF | sin Unroll ni Squish (grep) | 2026-10-20 |
-| RH5 | Editar agujeros y caras de un cuerpo sin historial | Abierto | Alta | Mover, copiar y cambiar Ø o profundidad de un agujero existente; mover cara o arista | existen desfase_cara y borrar_caras; sin edición de agujeros existentes (grep) | 2026-10-20 |
-| RH7 | Deformar: fluir, doblar, torcer, cónico, jaula, caída suave | Abierto | Muy alta | Operación Deformar con tipos, vista previa viva y manipulador | sin código (grep deformar/flow/bend/twist) | 2026-10-20 |
-| RH6 | Seleccionar por criterio | Parcial | Media | Duplicados, objetos chicos, malos, no manifold, planos, por color o material | ui/ventana.py:420-421; ui/cinta.py:69-70; api find_edges, find_faces con selectores | 2026-10-20 |
-| RH8 | Más superficies: red de curvas, entre curvas, cortina, por puntos | Parcial | Alta | Red, entre curvas, extrusión a un punto, cortina y por puntos. | ui/comandos/superficie.py:311; tests/test_comandos_superficie.py | 2026-10-20 |
-| RH9 | Editar por puntos de control (curvas y caras) | Parcial | Alta | Mover CV de curvas 3D y caras, insertar nudo, cambiar grado, reconstruir, caída suave | restricciones/boceto.py:198 (spline de control en bocetos con pesos y nudos); ui/editor_boceto.py:2654 | 2026-10-20 |
+| ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
+|---|---|---|---|---|---|---|---|
+| RH1 | 3 | Mezcla de superficies con continuidad G0 a G3 | Abierto | Alta | Mezclar bordes con continuidad por lado y radio o tensión variable | sin código (grep mezclar/blend en superficies); existen parche, reglada y sup_empalme | 2026-10-20 |
+| RH2 | 3 | Igualar superficie o curva (Match) | Abierto | Alta | Mover un borde hasta coincidir en posición, tangencia o curvatura con otro | sin código (grep); solo reemplazar_cara sin continuidad | 2026-10-20 |
+| RH4 | 3 | Desenrollar y solevación desarrollable | Abierto | Alta | Aplanar superficies desarrollables con mapa de distorsión y exportar a DXF | sin Unroll ni Squish (grep) | 2026-10-20 |
+| RH5 | 3 | Editar agujeros y caras de un cuerpo sin historial | Abierto | Alta | Mover, copiar y cambiar Ø o profundidad de un agujero existente; mover cara o arista | existen desfase_cara y borrar_caras; sin edición de agujeros existentes (grep) | 2026-10-20 |
+| RH7 | 3 | Deformar: fluir, doblar, torcer, cónico, jaula, caída suave | Abierto | Muy alta | Operación Deformar con tipos, vista previa viva y manipulador | sin código (grep deformar/flow/bend/twist) | 2026-10-20 |
+| RH6 | 3 | Seleccionar por criterio | Parcial | Media | Duplicados, objetos chicos, malos, no manifold, planos, por color o material | ui/ventana.py:420-421; ui/cinta.py:69-70; api find_edges, find_faces con selectores | 2026-10-20 |
+| RH8 | 3 | Más superficies: red de curvas, entre curvas, cortina, por puntos | Parcial | Alta | Red, entre curvas, extrusión a un punto, cortina y por puntos. | ui/comandos/superficie.py:311; tests/test_comandos_superficie.py | 2026-10-20 |
+| RH9 | 3 | Editar por puntos de control (curvas y caras) | Parcial | Alta | Mover CV de curvas 3D y caras, insertar nudo, cambiar grado, reconstruir, caída suave | restricciones/boceto.py:198 (spline de control en bocetos con pesos y nudos); ui/editor_boceto.py:2654 | 2026-10-20 |
 
 ## SolidCraft
 
 Abierto 4 · Parcial 1. Especificación: [brechas_solidcraft.md](../brechas_solidcraft.md).
 
-| ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
-|---|---|---|---|---|---|---|
-| SC6 | Conjuntos de contacto en uniones y estudio de movimiento | Abierto | Alta | Implementar el contacto; el botón sigue grisado. | omnicad/ui/cinta.py:65 (grisado) | 2026-10-20 |
-| SC8 | Uniones con relación: leva y tornillo | Abierto | Alta | Leva (cuchilla, rodillo, plano) y tornillo; hoy solo engranaje y cremallera. | omnicad/api/herramientas_ensamble.py:645 (create_motion_link solo ratio) | 2026-10-20 |
-| SC3 | Nombres persistentes por historia del kernel | Abierto | Muy alta | Usar Modified/Generated de OpenCascade para nombrar caras y aristas. | omnicad/timeline/entidades.py (firma geométrica tolerante); sin BRepTools_History | 2026-10-20 |
-| SC1 | Suite de piezas de referencia con valores analíticos | Abierto | Media | Faltan esperado.json con fórmulas cerradas (Pappus, Steiner) y la herramienta run_reference_tests. | Los tests comprueban valores sueltos por archivo; [SC1](../brechas_solidcraft.md) | 2026-12-10 |
-| SC5 | Configuraciones: material por cuerpo y renombrado robusto | Parcial | Media | Agregar material/aspecto por cuerpo y robustez al renombrar. | omnicad/timeline/documento.py:168-170,403; tests/test_administrar.py | 2026-10-20 |
+| ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
+|---|---|---|---|---|---|---|---|
+| SC6 | 3 | Conjuntos de contacto en uniones y estudio de movimiento | Abierto | Alta | Implementar el contacto; el botón sigue grisado. | omnicad/ui/cinta.py:65 (grisado) | 2026-10-20 |
+| SC8 | 3 | Uniones con relación: leva y tornillo | Abierto | Alta | Leva (cuchilla, rodillo, plano) y tornillo; hoy solo engranaje y cremallera. | omnicad/api/herramientas_ensamble.py:645 (create_motion_link solo ratio) | 2026-10-20 |
+| SC3 | 3 | Nombres persistentes por historia del kernel | Abierto | Muy alta | Usar Modified/Generated de OpenCascade para nombrar caras y aristas. | omnicad/timeline/entidades.py (firma geométrica tolerante); sin BRepTools_History | 2026-10-20 |
+| SC1 | 3 | Suite de piezas de referencia con valores analíticos | Abierto | Media | Faltan esperado.json con fórmulas cerradas (Pappus, Steiner) y la herramienta run_reference_tests. | Los tests comprueban valores sueltos por archivo; [SC1](../brechas_solidcraft.md) | 2026-12-10 |
+| SC5 | 3 | Configuraciones: material por cuerpo y renombrado robusto | Parcial | Media | Agregar material/aspecto por cuerpo y robustez al renombrar. | omnicad/timeline/documento.py:168-170,403; tests/test_administrar.py | 2026-10-20 |
 
 ## C++
 
 Bloqueado 1. Especificación: [plan_cpp.md](../plan_cpp.md).
 
-| ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
-|---|---|---|---|---|---|---|
-| CPP-F2 | Fase 2 spike C++: módulo que recibe un TopoDS_Shape de OCP | Bloqueado | Media | Falta permiso para bajar cabeceras OCCT 8.0 y pybind11 >= 3. | docs/plan_cpp.md:75-82 | 2026-10-20 |
+| ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
+|---|---|---|---|---|---|---|---|
+| CPP-F2 | 3 | Fase 2 spike C++: módulo que recibe un TopoDS_Shape de OCP | Bloqueado | Media | Falta permiso para bajar cabeceras OCCT 8.0 y pybind11 >= 3. | docs/plan_cpp.md:75-82 | 2026-10-20 |
 
 ## Detalle de lo abierto
 

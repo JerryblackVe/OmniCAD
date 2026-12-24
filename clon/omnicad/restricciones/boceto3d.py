@@ -30,6 +30,7 @@ import numpy as np
 from ..nucleo import curvas3d
 from ..nucleo import geometria as geo
 from .boceto import MEDIDA_MAXIMA, ErrorBoceto, puntos_primitiva
+from .boceto_entidades import largo_de_aviso
 
 EJES = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, 0.0, 1.0)}
 TIPOS_RESTRICCION = ("coincidente", "eje", "paralela", "perpendicular", "tangente", "igual", "punto_medio", "fijo",
@@ -56,7 +57,7 @@ def _xyz(p):
     if not all(math.isfinite(v) for v in (x, y, z)):
         raise ErrorBoceto(f"Coordenadas finitas: llegó {p!r}.")
     if any(abs(v) > MEDIDA_MAXIMA for v in (x, y, z)):     # B-702: el mismo tope que las cotas, 1 km
-        raise ErrorBoceto(f"Máximo {MEDIDA_MAXIMA:,.0f} mm de coordenada.".replace(",", "."))
+        raise ErrorBoceto(f"Máximo {largo_de_aviso(MEDIDA_MAXIMA, f'{MEDIDA_MAXIMA:,.0f}')} de coordenada.".replace(",", "."))
     return [x, y, z]
 
 
@@ -75,6 +76,8 @@ def _positivo(v, nombre):
         raise ErrorBoceto(f"{nombre} tiene que ser un número.") from e
     if not (math.isfinite(v) and v > 0):
         raise ErrorBoceto(f"{nombre} debe ser > 0 (llegó {v:g}).")
+    if v > MEDIDA_MAXIMA:                                   # B-1921: el mismo tope que las cotas y las coordenadas
+        raise ErrorBoceto(f"{nombre}: máximo 1 km.")
     return v
 
 
@@ -479,6 +482,28 @@ def _largos_a_conservar(g, giros, puntos):
     return salida
 
 
+def _sacar_del_paralelo(g, P, giros, inicio, columnas, quietos):
+    """B-2051: con las dos líneas paralelas o antiparalelas, |u×v| no dice hacia dónde girar y la cota daba conflicto.
+    En `inicio` se gira un poco (en XY si se puede) la punta libre de una de las dos; el solver hace el resto."""
+    for a, c in giros:
+        u, w = (P[g["curvas"][k]["puntos"][-1]] - P[g["curvas"][k]["puntos"][0]] for k in (a, c))
+        if np.linalg.norm(_cruz(u, w)) > 1e-6 * np.linalg.norm(u) * np.linalg.norm(w):
+            continue
+        for linea, otra in ((max(a, c), min(a, c)), (min(a, c), max(a, c))):
+            p, q = (g["curvas"][linea]["puntos"][i] for i in (0, -1))
+            compartidos = set(g["curvas"][otra]["puntos"])
+            gira = next((m for m in (q, p) if m in columnas and m not in quietos | compartidos), None)
+            if gira is None:
+                continue
+            v = P[gira] - P[p if gira == q else q]
+            lado = _cruz(np.array([0.0, 0.0, 1.0]), v)
+            if np.linalg.norm(lado) < 1e-6 * np.linalg.norm(v):
+                lado = _cruz(np.array([1.0, 0.0, 0.0]), v)
+            k = columnas[gira]
+            inicio[k:k + 3] = P[gira] - v + v * math.cos(0.05) + lado * (np.linalg.norm(v) * math.sin(0.05) / np.linalg.norm(lado))
+            break
+
+
 def puntos_fijos(b):
     g = datos(b)
     fijos = set()
@@ -832,6 +857,8 @@ def resolver(b, valores, quietas=(), medidas=None):
                 quietos = set().union(*(_quietos_del_giro(g, *par, fijos) for par in giros))
                 mueven = [k for k, c in enumerate(cols) if not (c < n and libres[c // 3] in quietos)]
                 inicio = x[cols]
+                if b.acomodo >= 3:
+                    _sacar_del_paralelo(g, P, giros, inicio, dict(pos), quietos)
 
                 def parcial(xm, r=r, inicio=inicio, mueven=mueven):
                     xc = inicio.copy()

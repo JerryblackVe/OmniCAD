@@ -346,6 +346,17 @@ class ControlTransformar:
                 l._dibujar_polilinea(p, poli)
 
     # ------------------------------------------------------------ asas
+    def puntos_a_no_tapar(self):
+        """B-1911: lo elegido y sus asas, en px del lienzo (la tarjeta no nace encima); vacío sin nada elegido."""
+        ids = self.l._seleccion_util() if self.activo else []
+        if not ids:
+            return []
+        centro = centro_de(self.l, ids)
+        armar, valores = (asas_escala, [1.0]) if self.tipo == "escala" else (asas_mover, [0.0, 0.0, 0.0])
+        mm = [q for poli in polilineas_de(self.l, ids) for q in poli]
+        mm += [asa.posicion(valores) for asa in armar(self.l, ids, centro)[0]]
+        return [self.l.a_px(*q) for q in mm]
+
     def _armar_asas(self):
         """Las asas atadas a los campos del panel: el factor (Escala) o ΔX/ΔY y el ángulo (Mover). Se rehacen solo si cambió
         la geometría o el punto base."""

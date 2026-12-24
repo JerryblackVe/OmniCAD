@@ -1,5 +1,6 @@
 """Boceto 2D: entidades."""
 import math
+import contextlib
 import copy
 
 
@@ -61,6 +62,37 @@ class ErrorBoceto(ValueError):
     pass
 
 
+_UNIDAD_AVISOS = ("mm", 1.0)    # B-2182: la unidad en que los avisos escriben los largos; la pone la ventana (formato)
+
+
+def unidad_de_avisos(sufijo, mm_por_unidad):
+    global _UNIDAD_AVISOS
+    _UNIDAD_AVISOS = (sufijo, mm_por_unidad)
+
+
+_PARA_AGENTE = False
+
+
+@contextlib.contextmanager
+def avisos_en_mm():
+    """Mientras dura, los avisos van en mm: es lo que recibe un agente, porque la API habla en mm."""
+    global _PARA_AGENTE
+    antes, _PARA_AGENTE = _PARA_AGENTE, True
+    try:
+        yield
+    finally:
+        _PARA_AGENTE = antes
+
+
+def largo_de_aviso(mm, en_mm=None):
+    """«12.5 mm», o pasado a la unidad del documento («0.4921 in»). `en_mm`: cómo se escribe el número si es mm."""
+    sufijo, factor = _UNIDAD_AVISOS
+    if _PARA_AGENTE or sufijo == "mm":
+        return f"{en_mm or format(mm, 'g')} mm"
+    v = mm / factor
+    return f"{_numero(round(v, 4) if abs(v) >= 0.01 else v)} {sufijo}"
+
+
 def validar_valor_cota(tipo, valor):
     """Como Fusion, una cota de largo, radio o diámetro tiene que ser mayor que cero (el solver toma el valor absoluto
     del radio: −5 quedaba guardado y dibujaba 5) y de hasta MEDIDA_MAXIMA (1 km; frena valores absurdos como un radio
@@ -74,10 +106,28 @@ def validar_valor_cota(tipo, valor):
     if tipo == "desfase":
         valor = abs(valor)
     if not valor > 0:                                   # también NaN
-        raise ErrorBoceto(f"Cota de {nombre}: mayor que 0 (vale {valor:g}).")
+        raise ErrorBoceto(f"Cota de {nombre}: mayor que 0 (vale {largo_de_aviso(valor).removesuffix(' mm')}).")
     if not valor <= MEDIDA_MAXIMA:                      # también infinito
         miles = f"{MEDIDA_MAXIMA:,.0f}".replace(",", ".")
-        raise ErrorBoceto(f"Cota de {nombre}: máximo {miles} mm.")
+        raise ErrorBoceto(f"Cota de {nombre}: máximo {largo_de_aviso(MEDIDA_MAXIMA, miles)}.")
+
+
+COTA_MINIMA = 1e-3      # mm: lo más chico que una cota muestra distinto de 0 (3 decimales; B-2019)
+
+
+def exigir_no_diminuta(tipo, valor):
+    """B-2087: una medida mayor que 0 pero que se mostraría como 0. Lo demás (0, negativa, enorme) no es asunto suyo."""
+    if tipo == "desfase":
+        valor = abs(valor)
+    if tipo in COTAS_POSITIVAS and 0 < valor < COTA_MINIMA:
+        raise ErrorBoceto(f"Muy chica: mínimo {largo_de_aviso(COTA_MINIMA, '0,001')}.")
+
+
+def validar_cota_pedida(tipo, valor):
+    """`validar_valor_cota` para una medida que alguien pide AHORA (caja, API, desfase): además, que no se muestre como 0
+    (B-2087). Al recalcular un archivo NO se usa: una cota más chica ya guardada sigue abriendo."""
+    validar_valor_cota(tipo, valor)
+    exigir_no_diminuta(tipo, valor)
 
 
 def _exigir_radio_positivo(radio, achica, que):
@@ -85,8 +135,8 @@ def _exigir_radio_positivo(radio, achica, que):
     if achica < radio - MEDIDA_MINIMA:
         return
     if achica <= radio + MEDIDA_MINIMA:
-        raise ErrorBoceto(f"Desfase {achica:g} mm: el radio queda en cero.")
-    raise ErrorBoceto(f"Desfase {achica:g} mm: el radio queda negativo.")
+        raise ErrorBoceto(f"Desfase {largo_de_aviso(achica)}: el radio queda en cero.")
+    raise ErrorBoceto(f"Desfase {largo_de_aviso(achica)}: el radio queda negativo.")
 
 
 def expresion_sin_signo(expresion, valor, evaluar):
@@ -114,8 +164,9 @@ def validar_texto_boceto(texto=None, altura=None):
         if not 0 < altura < math.inf:                   # también NaN
             raise ErrorBoceto("La altura del texto debe ser positiva.")
         if altura > ALTURA_MAXIMA_TEXTO:
-            raise ErrorBoceto(f"La altura del texto no puede pasar de {ALTURA_MAXIMA_TEXTO:,.0f} mm (vale "
-                              f"{altura:g}).".replace(",", "."))
+            tope = largo_de_aviso(ALTURA_MAXIMA_TEXTO, f"{ALTURA_MAXIMA_TEXTO:,.0f}")
+            raise ErrorBoceto(f"La altura del texto no puede pasar de {tope} (vale "
+                              f"{largo_de_aviso(altura).removesuffix(' mm')}).".replace(",", "."))
 
 
 # ---------------------------------------------------------------- entidades
@@ -242,6 +293,8 @@ class Spline(_Curva):
         self.pesos = None if pesos is None else [float(w) for w in pesos]
         self.nudos = None if nudos is None else [float(k) for k in nudos]
         self.manijas = [[int(a), int(b), None if k is None else float(k)] for a, b, k in (manijas or [])]
+        self.caja_de = []      # B-2047: puntos de la spline de la que es espejo o copia (`caja_de_gemela`)
+        self.cortada = False   # B-1672: salió de cortar una de ajuste; sus polos interiores no se muestran
         self._estilo(construccion, eje, proyectada)
 
     def puntos(self):
@@ -261,6 +314,7 @@ class Spline(_Curva):
         c = super().remapear(mapa, nuevo_id)
         c.pts = [mapa.get(p, p) for p in self.pts]
         c.manijas = [[mapa.get(a, a), mapa.get(b, b), k] for a, b, k in self.manijas]
+        c.caja_de = []                  # una copia suelta mide la suya; Simetría y Patrón la ligan (`_ligar_caja`)
         return c
 
 
@@ -440,6 +494,26 @@ def _cambia_orientacion(angulo):
     """True si un giro de `angulo` grados deja de respetar horizontales y verticales (no es múltiplo de 180°)."""
     resto = float(angulo) % 180.0
     return min(resto, 180.0 - resto) > 1e-9
+
+
+_CRUZADAS = {"horizontal": "vertical", "vertical": "horizontal", "distancia_h": "distancia_v", "distancia_v": "distancia_h"}
+
+
+def _tras_girar(tipo, datos, angulo):
+    """(tipo, datos) de una restricción o cota de algo girado `angulo` grados (B-1684): a 180° la orientada sigue igual y
+    a 90° se cruza (horizontal ↔ vertical), con la cota invirtiendo su signo si ahora mide al revés. A cualquier otro
+    ángulo la orientada ya no vale: None."""
+    if tipo not in _CRUZADAS:
+        return tipo, datos
+    if _cambia_orientacion(2 * angulo):
+        return None
+    cruza = _cambia_orientacion(angulo)
+    if tipo in _COTAS_ORIENTADAS:
+        a = math.radians(angulo)
+        sentido = math.cos(a) if not cruza else math.sin(a) if tipo == "distancia_h" else -math.sin(a)
+        if sentido < 0:
+            datos = {**datos, "signo": -datos.get("signo", 1.0)}
+    return (_CRUZADAS[tipo] if cruza else tipo), datos
 
 
 # ---------------------------------------------------------------- utilidades geométricas 2D

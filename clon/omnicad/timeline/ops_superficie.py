@@ -255,7 +255,7 @@ class OpSupSolevacion(_OpSuperficie):
     TIPO, ETIQUETA, ICONO = "sup_solevacion", "Solevación de superficie", "⌓"
     PARAMS = {"secciones": [], "cerrada": False, "reglada": False, "carriles": [], "linea_central": [],
               "condicion_inicio": None, "condicion_fin": None, "condiciones_medias": {}, "fusionar_tangentes": False,
-              "cadena": False, "condicion_exacta": False, "version_angulo": 2, "version_tope": 2, "version_solevacion": 5,
+              "cadena": False, "condicion_exacta": False, "version_angulo": 2, "version_tope": 2, "version_solevacion": 6,
               "operacion": "nuevo"}
     OPCIONES = {"operacion": {"nuevo": "Cuerpo nuevo", "componente_nuevo": "Componente nuevo"}}
     REFS = ("secciones", "carriles", "linea_central")
@@ -304,7 +304,7 @@ class OpSupSolevacion(_OpSuperficie):
             if not any(a.IsSame(x) for otro in rieles for x in otro for a in riel):     # otro tramo de una cadena ya elegida
                 rieles.append(riel)
         central = _curvas(p["linea_central"], estado, "la línea central")[1] if p["linea_central"] else None
-        version = _version_de(p, "version_solevacion", 5)
+        version = _version_de(p, "version_solevacion", self.PARAMS["version_solevacion"])
         avisos, notas = [] if version == 1 else None, []
         try:
             forma = _sf().solevar_superficie(
@@ -318,7 +318,8 @@ class OpSupSolevacion(_OpSuperficie):
             raise con_nombre_de_perfil(e, p["secciones"], estado) from None
         for texto in [*(avisos or ()), *notas]:
             ctx.aviso(texto)
-        _exigir_sin_autointersecciones(ctx, forma, "La lámina", "reordená los perfiles.", superficie=True)
+        _exigir_sin_autointersecciones(ctx, forma, "La lámina", "reordená los perfiles.", superficie=True,
+                                       avisar=version < self.PARAMS["version_solevacion"])
         self._nuevo(estado, ctx, forma)
 
 
@@ -610,7 +611,8 @@ class OpSupEmpalme(_OpSuperficie):
               "tipo_radio": "constante", "radio_fin": "2 mm", "esquina": "bola", "setback": "2 mm",
               "tipo_chaflan": "distancia_igual", "distancia2": "1 mm", "angulo": "45 deg", "voltear": False,
               "esquina_chaflan": "chaflan", "radio2": "1 mm", "continuidad": "g1", "caras_a": [], "caras_b": [],
-              "regla": "todas", "redondeos": "ambos", "central": None, "laterales": []}
+              "regla": "todas", "redondeos": "ambos", "central": None, "laterales": [], "version_perfil": 2,
+              "version_tramos": 2, "version_cadena": 2}
     EXPRESIONES = ("medida", "radio_fin", "setback", "distancia2", "angulo", "radio2")
     OPCIONES = {"tipo": ("empalme", "chaflan", "reglas", "completo"),
                 "tipo_radio": ("constante", "cuerda", "variable", "asimetrico"), "continuidad": ("g1", "g2"),
@@ -622,8 +624,9 @@ class OpSupEmpalme(_OpSuperficie):
     @staticmethod
     def migrar_receta(d):
         params = d.get("params", {})
-        if isinstance(params, dict) and "cadena_tangente" not in params:
-            d = dict(d, params=dict(params, cadena_tangente=False))
+        if isinstance(params, dict):
+            d = dict(d, params={"cadena_tangente": False, "version_perfil": 1, "version_tramos": 1,
+                                  "version_cadena": 1, **params})
         return d
 
     def _grupo(self, ctx, medida):
@@ -645,20 +648,29 @@ class OpSupEmpalme(_OpSuperficie):
 
     def ejecutar(self, estado, ctx):
         if self.p["tipo"] == "reglas":
-            return empalme_de_reglas(self.p, estado, ctx.evaluar(self.p["medida"]))
+            return empalme_de_reglas(self.p, estado, ctx.evaluar(self.p["medida"]), ctx)
         if self.p["tipo"] == "completo":
             return OpEmpalme._completo(self, estado)
         grupos = {}
-        for e in _resolver_todas(self.p["aristas"], estado, ("arista",)):
+        juntar = (_version_de(self.p, "version_tramos") == 2       # B-2146, como en el sólido
+                  and not (self.p["tipo"] == "empalme" and self.p["tipo_radio"] == "variable"))
+        for e in _resolver_todas(self.p["aristas"], estado, ("arista",), tramos=juntar):
             grupos.setdefault(e.cuerpo, []).append(e.forma)
         if not grupos:
             raise ErrorOperacion("Elegí las aristas.")
         medida = ctx.evaluar(self.p["medida"])
         opciones = self._grupo(ctx, medida)
+        avisos = []
+        if (self.p["tipo"] == "empalme" and _version_de(self.p, "version_perfil") == 1
+                and (opciones or self.p["cadena_tangente"])):     # B-2143: por el camino del sólido
+            opciones = dict(opciones or {}, por_centro=True, avisos=avisos)
         for cid, aristas in grupos.items():
             c = estado.cuerpo(cid)
             f = _sf().empalme_superficie if self.p["tipo"] == "empalme" else _sf().chaflan_superficie
-            c.forma = f(c.forma, aristas, medida, opciones, self.p["cadena_tangente"])
+            c.forma = f(c.forma, aristas, medida, opciones, self.p["cadena_tangente"],
+                        solo_elegidas=_version_de(self.p, "version_cadena") == 2)     # B-2154, como en el sólido
+        for texto in dict.fromkeys(avisos):
+            ctx.aviso(texto)
 
 
 class _Cascaron:

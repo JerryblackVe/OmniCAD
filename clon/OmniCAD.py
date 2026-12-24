@@ -160,6 +160,10 @@ def main(argv=None):
     portada = arranque.mostrar_portada(app)      # mientras se importa lo pesado (OCP, OpenGL…), como Fusion
     sin_la_placa = sin_placa.revisar() or sin_la_placa          # B-2136: antes de importar OpenGL
     _booleanas_en_serie()
+    from omnicad import sdk
+    # B-2155: la portada no espera a los plugins que todavía no se prepararon. Con un agente (`--puente`) o la lista fijada
+    # a mano se espera como siempre: nadie puede encontrarse con una herramienta que falta.
+    sdk.DIFERIR_SIN_MANIFIESTO = not args.puente and "OMNICAD_PLUGINS" not in os.environ
     from omnicad.ui import comando
     if comando.PREVIA_APARTE:                    # FL-9: el trabajador de las previas importa a la par de la ventana
         from omnicad.nucleo import aislado
@@ -174,6 +178,8 @@ def main(argv=None):
     os.chdir(os.path.dirname(args.proyecto) if args.proyecto and os.path.isdir(os.path.dirname(args.proyecto))
              else carpeta_de_trabajo(ventana.prefs))
     ventana._proyecto_registro = args.proyecto
+    from omnicad.ui import recarga_plugins
+    recarga_plugins.cargar_pendientes(ventana)      # antes de mostrarla: sus botones ya están, en gris
     ventana.showMaximized()
     if args.registro or ventana.prefs["general/registro_uso"]:
         ventana.registro_uso.configurar(True)

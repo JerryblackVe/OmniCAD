@@ -1,5 +1,6 @@
 """LienzoRestriccionesMixin: métodos del lienzo por tema."""
 
+from ..restricciones.boceto import validar_cota_pedida
 from ..restricciones.solver import cotas_que_gobiernan
 from .editor_boceto_comun import (
     ErrorBoceto,
@@ -87,14 +88,14 @@ class LienzoRestriccionesMixin:
     def editar_cota(self, cid, pos):
         cota = self.b.cotas[cid]
         if cota.referencia:
-            self.mensaje.emit("Esta cota solo mide. Mayús + doble clic la cambia.")
+            self.mensaje.emit("Solo mide: Mayús + doble clic la cambia.")
             return
 
         def aceptar(v):
             nombre, texto = separar_nombre(v[0])
             self._comprobar_nombre_cota(nombre, cota)
             self._exigir_sin_circulo(texto, cota)
-            self._validar_medida(cota.tipo, self.evaluar(texto, _tipo_valor(cota.tipo), estricto=True))
+            validar_cota_pedida(cota.tipo, self.evaluar(texto, _tipo_valor(cota.tipo), estricto=True))
 
             def cambiar():
                 cota.expresion = texto
@@ -135,6 +136,17 @@ class LienzoRestriccionesMixin:
                     raise ErrorExpresion(f"Referencia circular: {nombre} mide la figura que esta cota mueve.")
                 for otra in mandan:
                     pendientes |= nombres_usados(otra.expresion)
+        # B-2032: el círculo también puede pasar por la referencia de OTRO boceto; esa cuenta la tiene el documento (B-2033)
+        falta, antes = cota.id not in self.b.cotas, cota.expresion
+        self.b.cotas[cota.id], cota.expresion = cota, texto
+        try:
+            circular = self.cierra_circulo(self.b)
+        finally:
+            cota.expresion = antes
+            if falta:
+                del self.b.cotas[cota.id]
+        if circular and not (falta and self._sobraria(cota, texto)) and not self.cierra_circulo(self.b):
+            raise ErrorExpresion("Referencia circular con otro boceto.")
 
     def _cotas_que_mueven(self, referencia, nueva):
         """Las cotas que gobiernan lo que mide `referencia`: la misma cuenta que hace «Terminar boceto»
@@ -180,7 +192,7 @@ class LienzoRestriccionesMixin:
             elif len(ents) == 2 and all(self.b.tipo_de(i) == "punto" for i in ents):
                 grupos = [list(ents)]
             else:
-                self.mensaje.emit("Horizontal/Vertical: elegí una o más líneas, o dos puntos.")
+                self.mensaje.emit("Elegí líneas o dos puntos.")
                 return False
             tipos = []
             for g in grupos:
@@ -190,7 +202,7 @@ class LienzoRestriccionesMixin:
             tipo = tipos[0]
             ents = grupos[0]
         elif tipo == "simetrica" and len(ents) == 3 and self.b.tipo_de(ents[-1]) != "linea":
-            self.mensaje.emit("Simetría: elegí los dos elementos y después el eje.")
+            self.mensaje.emit("Simetría: dos elementos y después el eje.")
             return False
         elif tipo == "fijo":
             # H42: si todo lo elegido ya está fijo (solo o en grupo), se suelta eso y el resto del grupo sigue fijo
@@ -207,7 +219,7 @@ class LienzoRestriccionesMixin:
             if len(ents) == 1:            # un clic en un lado: se toma la cadena cerrada de líneas
                 cadena, cerrada = self.b.cadena(ents[0])
                 if not cerrada or any(self.b.tipo_de(k) != "linea" for k, _ in cadena):
-                    self.mensaje.emit("Polígono: clic en un lado de una cadena cerrada.")
+                    self.mensaje.emit("Polígono: clic en una cadena cerrada.")
                     return False
                 ents = [k for k, _ in cadena]
         pedidos = [(tipo, ents)] if grupos is None else list(zip(tipos, grupos, strict=True))
@@ -260,7 +272,7 @@ class LienzoRestriccionesMixin:
     def _clic_restriccion(self, pos):
         ent = self.entidad_en(pos)
         if ent is None:
-            self.mensaje.emit("Hacé clic sobre una curva o un punto del boceto.")
+            self.mensaje.emit("Clic sobre una curva o un punto.")
             return
         tipo, n = RESTRICCIONES_HERRAMIENTA[self.herramienta]
         if ent in self.picks:

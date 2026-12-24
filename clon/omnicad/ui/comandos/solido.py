@@ -21,12 +21,26 @@ from .comunes import (DIRECCIONES_UI, ajustar_operacion, caja_cuerpo, caja_nueva
 
 EXTENSIONES = {"distancia": ("Distancia", "ext_distancia"), "objeto": ("Al objeto", "ext_objeto"),
                "todo": ("Todo", "ext_todo")}
+# B-2161: lo único que vale con un perfil de una cara curva (`OpExtrusion._envuelta`)
+FIJOS_CURVA = {"tipo": "solida", "inicio": "plano", "direccion": "un_lado", "extension": "distancia", "conicidad": "0 deg"}
+
+
+def _sobre_curva(ctx, v):
+    """El boceto resuelto del primer perfil elegido que está dibujado sobre una cara curva (P-76), o None."""
+    for h in v.get("perfiles") or []:
+        ref = h.get("ref", h)
+        br = ctx.estado.bocetos.get(ref.get("boceto")) if ref.get("tipo") == "perfil" else None
+        if br is not None and br.envuelto:
+            return br
+    return None
 
 
 def _otro_plano(v, hit, ctx):
     """B-338, como Fusion («one or more coplanar … planar faces»): con algo ya elegido, una cara de otro plano no se
     suma a los perfiles; pasa a ser el «Hasta objeto»."""
     from .. import manipuladores as mp
+    if _sobre_curva(ctx, v) is not None:     # el «Hasta objeto» no vale sobre una cara curva
+        return None
     firma = hit["ref"].get("firma") or {}
     base = mp.base_perfiles(v.get("perfiles"), ctx.estado) if hit["ref"].get("tipo") == "cara" else None
     if base is None or "normal" not in firma:
@@ -127,12 +141,24 @@ class Extruir(Comando):
     TITULOS_MODO = ("tipo", {"solida": ("Extruir", "extruir"), "delgada": ("Extrusión delgada", "extruir")})
     _herramienta_previa = None      # (estado, índice, receta del paso) → formas de `_formas_herramienta` (P-99)
     _base_asas = None               # (estado, perfiles, base, borde): las asas se rearman en cada tecla (FL-1)
+    _cortar_a_mano = False          # B-2161: «Cortar» elegido sobre una cara curva: la distancia positiva entra
 
     def campos(self, ctx):
         dos = lambda v: v.get("direccion") == "dos_lados"  # noqa: E731
         vacio = not ctx.estado.bocetos and not ctx.estado.cuerpos
+        curva = lambda v: "sobre una cara curva." if _sobre_curva(ctx, v) is not None else None  # noqa: E731
+
+        def motivo_operacion(v, opcion):
+            if curva(v) is None:
+                return None
+            if opcion not in ("unir", "cortar"):
+                return curva(v)
+            return "la distancia va hacia adentro." if opcion == "unir" and _evaluar(ctx, v.get("distancia")) < 0 else None
+        operacion = campo_operacion(componente=True)
+        operacion.motivo_opcion_si = motivo_operacion
         return [
-            Botones("tipo", "Tipo", {"solida": ("Extruir", "extruir"), "delgada": ("Extrusión delgada", "ext_delgada")}),
+            Botones("tipo", "Tipo", {"solida": ("Extruir", "extruir"), "delgada": ("Extrusión delgada", "ext_delgada")},
+                    motivo_opcion_si=lambda v, opcion: curva(v) if opcion == "delgada" else None),
             # B-772: sin boceto el panel abre igual (como Fusion) y avisa acá, sin cuadro modal
             Info("sin_boceto", "", lambda v, c: "Primero creá un boceto con un contorno cerrado.", visible_si=lambda v: vacio),
             Seleccion("perfiles", "Perfiles", {"perfil", "cara_plana", "curva_boceto"}, maximo=None,
@@ -142,14 +168,14 @@ class Extruir(Comando):
                           {"curva_boceto", "sin_construccion"} if v.get("tipo") == "delgada" else set()),
                       desvio=_otro_plano),
             Opciones("inicio", "Inicio", {"plano": ("Plano de perfil", "ini_plano"), "desfase": ("Desfase", "ini_desfase"),
-                                          "objeto": ("Objeto", "ini_objeto")}, avanzado=True),
+                                          "objeto": ("Objeto", "ini_objeto")}, avanzado=True, motivo_si=curva),
             Expresion("desfase_inicio", "Desfase de inicio", "0 mm", visible_si=lambda v: v.get("inicio") in ("desfase", "objeto"), avanzado=True),
             Seleccion("inicio_objeto", "Objeto de inicio", {"cara_plana", "plano"},
                       visible_si=lambda v: v.get("inicio") == "objeto"),
-            Opciones("direccion", "Dirección", DIRECCIONES_UI, avanzado=True),
+            Opciones("direccion", "Dirección", DIRECCIONES_UI, avanzado=True, motivo_si=curva),
             Opciones("medida", "Medida", {"mitad": "Media longitud", "total": "Longitud total"}, defecto="total",
                      visible_si=lambda v: v.get("direccion") == "simetrica", avanzado=True),
-            Opciones("extension", "Tipo de extensión", EXTENSIONES, avanzado=True),
+            Opciones("extension", "Tipo de extensión", EXTENSIONES, avanzado=True, motivo_si=curva),
             Expresion("distancia", "Distancia", "0 mm", visible_si=lambda v: v.get("extension") == "distancia"),
             Seleccion("hasta", "Objeto límite", {"cara", "plano", "cuerpo"}, visible_si=lambda v: v.get("extension") == "objeto"),
             Opciones("hasta_modo", "Extender", {"cara": "Hasta la cara seleccionada", "adyacentes": "Hasta caras adyacentes",
@@ -158,8 +184,8 @@ class Extruir(Comando):
                      visible_si=lambda v: v.get("extension") == "objeto" or (dos(v) and v.get("extension2") == "objeto"), avanzado=True),
             Expresion("desfase_hasta", "Desfase del límite", "0 mm",
                       visible_si=lambda v: v.get("extension") == "objeto" or (dos(v) and v.get("extension2") == "objeto"), avanzado=True),
-            Expresion("conicidad", "Ángulo de conicidad", "0 deg", ANGULO, rango=(-89, 89)),   # P-140: a la vista bajo Distancia, como Fusion
-            Casilla("invertir", "Invertir dirección", avanzado=True),
+            Expresion("conicidad", "Ángulo de conicidad", "0 deg", ANGULO, rango=(-89, 89), motivo_si=curva),   # P-140: a la vista bajo Distancia, como Fusion
+            Casilla("invertir", "Invertir dirección", avanzado=True, motivo_si=curva),
             Opciones("extension2", "Tipo de extensión del lado 2", EXTENSIONES, visible_si=dos, avanzado=True),
             Expresion("distancia2", "Distancia del lado 2", "0 mm",
                       visible_si=lambda v: dos(v) and v.get("extension2") == "distancia", avanzado=True),
@@ -173,7 +199,7 @@ class Extruir(Comando):
             Casilla("cadena", "Cadena tangente", True, visible_si=lambda v: v.get("tipo") == "delgada",
                     ayuda="Al elegir una curva abierta se eligen también las que siguen por tangencia, y al cambiar el "
                           "boceto la pared sigue a las curvas tangentes nuevas (un empalme).", avanzado=True),
-            campo_operacion(componente=True),
+            operacion,
             campo_objetivos(),
         ]
 
@@ -196,6 +222,8 @@ class Extruir(Comando):
         if curvas and v.get("tipo") != "delgada":
             raise ErrorComando("Curva abierta: usá «Extrusión delgada».")
         boceto, perfiles, caras = perfiles_a_params(resto) if resto or not curvas else ("", [], [])
+        if caras and _sobre_curva(ctx, v) is not None:
+            raise ErrorSeleccion("perfiles", "Sobre una cara curva: solo sus perfiles.")
         for clave, tipo in (("distancia", None), ("desfase_inicio", None), ("conicidad", ANGULO)):
             ctx.evaluar(v.get(clave) or "0", tipo or LONGITUD)
         if v.get("extension") == "distancia" and ctx.evaluar(v.get("distancia") or "0") == 0:
@@ -243,6 +271,9 @@ class Extruir(Comando):
         if base is None:
             return []
         centro, plano, formas = base
+        br = _sobre_curva(ctx, v)
+        if br is not None:
+            return self._flecha_curva(ctx, v, br, centro)
         n = mp.unitario(plano.normal) * (-1.0 if v.get("invertir") else 1.0)
         lateral = -mp.unitario(plano.u)
         antes = [mp.Flecha("desfase_inicio", centro, n)] if v.get("inicio") == "desfase" else []
@@ -288,6 +319,19 @@ class Extruir(Comando):
                                               estricto=True), medir, dist)
             for clave, lado_d, t, dist in (("conicidad", "distancia", n, d), ("conicidad2", "distancia2", -n, d2))]
 
+    def _flecha_curva(self, ctx, v, br, centro):
+        """B-2161: la flecha sale del centro del perfil ya puesto sobre la cara, según su normal; sin asa de conicidad."""
+        from .. import manipuladores as mp
+        sobre = mp.base_sobre_cara(br, centro, ctx.estado)
+        if sobre is None:
+            return []
+        punto, n = sobre
+        if not self._cortar_a_mano:
+            return [mp.Flecha("distancia", punto, n)]
+        if _evaluar(ctx, v.get("distancia")) >= 0:
+            return [mp.Flecha("distancia", punto, -n, minimo=0.0)]
+        return [mp.Flecha("distancia", punto, n, maximo=0.0)]
+
     @staticmethod
     def _herramienta(op):
         """La misma extrusión como cuerpo nuevo: el volumen que corta."""
@@ -307,7 +351,7 @@ class Extruir(Comando):
 
     def previa_vista(self, ctx, v, op):
         """Con «Cortar», Fusion muestra en ROJO el volumen de la extrusión mientras el diálogo está abierto."""
-        if op.p.get("operacion") != "cortar":
+        if op.p.get("operacion") != "cortar" or _sobre_curva(ctx, v) is not None:     # la previa ya muestra el corte
             return None
         from .. import manipuladores as mp
         return mp.herramientas_rojas(self._formas_herramienta(ctx, op))
@@ -325,6 +369,10 @@ class Extruir(Comando):
         self._hijo, self._op_hijo = None, None
         self._herramienta_previa = None
         self._t_hijo = None
+        self._cortar_a_mano = (self._fija and panel.valores.get("operacion") == "cortar"
+                               and _evaluar(panel.ctx, panel.valores.get("distancia")) >= 0)
+        panel.widgets["operacion"].activated.connect(
+            lambda i: setattr(self, "_cortar_a_mano", panel.widgets["operacion"].itemData(i) == "cortar"))
         self._unir_si_apoyado(panel)
 
     def al_cambiar(self, panel, clave):
@@ -333,11 +381,34 @@ class Extruir(Comando):
             self._cancelar_hijo()
         elif clave == "perfiles":
             self._unir_si_apoyado(panel)
+        elif clave == "distancia" and _sobre_curva(panel.ctx, panel.valores) is not None:
+            self._seguir_curva(panel)
+
+    def _seguir_curva(self, panel):
+        """B-2161: sobre una cara curva queda «Un lado» con una distancia, y la operación la da el sentido: hacia afuera
+        une, hacia adentro corta (el Repujado de `OpExtrusion._envuelta`). «Cortar» elegido a mano se respeta."""
+        for clave, valor in FIJOS_CURVA.items():
+            if panel.valores.get(clave) != valor:
+                panel.set_valor(clave, valor)
+        adentro = self._cortar_a_mano or _evaluar(panel.ctx, panel.valores.get("distancia")) < 0
+        operacion, actual = "cortar" if adentro else "unir", panel.valores.get("operacion")
+        if operacion == actual:
+            return
+        if self._antes_auto is None:
+            self._antes_auto = actual
+        self._ajustando = True
+        try:
+            panel.set_valor("operacion", operacion)
+        finally:
+            self._ajustando = False
 
     def _unir_si_apoyado(self, panel):
         """B-753: con la distancia en 0 no hay previa y nadie corre `previa_lista`: el perfil de un boceto dibujado sobre un
         sólido ya abre en Unir (video de Gerardo 20/11), sin esperar a que se arrastre la flecha. Una cara del cuerpo elegida
         como perfil sigue en «Cuerpo nuevo» con 0 mm (P-136/B-338b: así lo muestra Fusion) hasta que la previa decida."""
+        if _sobre_curva(panel.ctx, panel.valores) is not None:
+            self._seguir_curva(panel)
+            return
         perfiles = panel.valores.get("perfiles") or []
         if not self._fija and perfiles:
             de_boceto = all(h["ref"].get("tipo") == "perfil" for h in perfiles)
@@ -352,7 +423,7 @@ class Extruir(Comando):
         de hacerlo, vuelve a lo que estaba. Primero las cajas envolventes (con la flecha agarrada,
         sin tocar el kernel); con un cuerpo pesado, el común se calcula en un proceso aparte."""
         op = panel.ultima_op
-        if self._fija or op is None:
+        if self._fija or op is None or _sobre_curva(panel.ctx, panel.valores) is not None:
             return
         ctx = panel.ctx
         cajas, formas = getattr(estado, "_cajas_previa", None), None

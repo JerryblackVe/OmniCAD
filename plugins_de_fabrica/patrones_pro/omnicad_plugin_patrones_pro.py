@@ -295,6 +295,10 @@ def _vertices(forma):
 def _marco_en(mapa, x, y, h=1e-3):
     """(punto, (ex, ey, n)) de la cara en el lugar (x, y) de la hoja del mapa: ex y ey siguen la hoja, n sale de la cara.
     None si ese lugar no cae en la cara (el mapa da NaN)."""
+    if mapa.tipo == "extrusion" and not mapa.cerrada:       # pasado el borde la hoja sigue derecho, en el aire (B-2207)
+        desde, hasta = mapa.rango_x
+        if not desde - 1e-6 <= x <= hasta + 1e-6:
+            return None
     cerca = mapa.a_cara([(x, y), (x + h, y), (x - h, y), (x, y + h), (x, y - h)])
     if not all(math.isfinite(c) for p in cerca for c in p):
         return None
