@@ -209,26 +209,26 @@ def extrude(sesion, sketch: str | None = None, profile: Perfiles = 0, distance: 
     reverse: true para extruir hacia el lado contrario de la normal del plano. Vacío = automático: un cut entra al
         material (sobre una cara, o con faces como único perfil, va contra la normal exterior; en un boceto flotante
         va hacia el lado que tiene material, como Fusion).
-    faces: caras planas (selector o id de find_faces, o lista) usadas como perfil, solas o junto con los perfiles de boceto; tienen que ser coplanares. Extruir solo una cara de un cuerpo: join la empuja hacia afuera (agrega material); cut hacia adentro (corta; ver reverse).
-    thin: true hace una extrusión delgada (pared de wall_thickness) en lugar de sólida.
+    faces: caras planas (selector o id de find_faces, o lista) usadas como perfil, solas o junto con los perfiles de boceto; tienen que ser coplanares. Con solo una cara: join la empuja hacia afuera; cut, hacia adentro (ver reverse).
+    thin: true = extrusión delgada (pared de wall_thickness), no sólida.
     wall_thickness: espesor de la pared en mm (número o expresión); solo con thin. Vacío = el de la regla de
         plástico del componente (1 mm sin regla).
     wall_location: lado del contorno donde va la pared; solo con thin.
-    start: dónde empieza la extrusión: "profile_plane" (el plano del perfil), "offset" (a start_offset de él) o "object" (en la cara plana o plano start_object).
-    start_offset: desfase del inicio en mm según la dirección (número o expresión); con start=offset desde el perfil, con start=object desde el objeto; 0 por defecto.
+    start: dónde empieza: "profile_plane" (plano del perfil), "offset" (a start_offset) u "object" (en start_object).
+    start_offset: desfase del inicio en mm según la dirección (número o expresión); con start=offset desde el perfil, con start=object desde el objeto.
     start_object: cara plana (selector o id) o plano de construcción donde empieza; con start=object.
     symmetric_measure: con direction=symmetric, "total" (distance es el largo total) o "half" (distance es la mitad, a cada lado).
-    extent: hasta dónde llega: "distance" (distance, por defecto), "to_object" (hasta to) o "all" (atraviesa todos los cuerpos; con one_side va hacia el lado donde hay cuerpos y, si hay de los dos, hacia el de reverse).
+    extent: hasta dónde llega: "distance" (distance), "to_object" (hasta to) o "all" (atraviesa todos los cuerpos; con one_side va hacia el lado donde hay cuerpos y, si hay de los dos, hacia el de reverse).
     to: con extent=to_object: cara (selector o id), plano o cuerpo hasta donde llega.
     to_mode: "face" (cara), "adjacent" (cara y vecinas), "body" (cuerpo) o "through" (atravesarlo).
     to_offset: desfase en mm sobre el «hasta» (positivo = más lejos); con extent=to_object.
     taper_angle2: conicidad del lado 2 en grados con direction=two_sides; vacío = la misma que taper_angle.
-    side2_extent: extensión propia del lado 2 con direction=two_sides: distance (distance2), to_object (hasta side2_to) o all.
+    side2_extent: extensión del lado 2 con direction=two_sides: distance (distance2), to_object (hasta side2_to) o all.
     side2_to: cara (selector o id), plano o cuerpo límite del lado 2; obligatorio con side2_extent=to_object. Usa to_mode y to_offset.
     open_curves: ids de curvas ABIERTAS de sketch (get_sketch) para extruir con thin=true; reemplazan a profile.
-    tangent_chain: con open_curves, suma las curvas tangentes a cada una, también al recalcular; true por defecto.
+    tangent_chain: con open_curves, suma las curvas tangentes a cada una, también al recalcular.
     body: cuerpo donde se evalúan los selectores de faces, start_object, to y side2_to; vacío = el único cuerpo.
-    face_shape: con un perfil de un boceto sobre una cara curva: "curved" (lo envuelve en la cara) o "flat" (frente plano y lados paralelos desde el ancla del boceto); join o cut, una distancia.
+    face_shape: sobre cara curva: "curved" (envuelve el perfil) o "flat" (frente plano y lados paralelos; join o cut, una distancia).
     """
     if sketch is None and profiles is None and not faces:
         raise error("INVALID_ARGUMENTS", "Falta el perfil: sketch (con profile), profiles (varios bocetos) o faces "
@@ -621,7 +621,7 @@ def _condicion_borde(cond, sesion=None, body=None):
              "\"face\": cara, \"weight\": 1} (tangente a esa cara, que tiene la sección en su borde). Las condiciones se "
              "pueden usar con una guía, no con ruled ni closed; point_tangent no admite center_line. "
              "section_conditions pone una condición direction en secciones intermedias. "
-             "merge_tangent_edges une las caras tangentes. smooth (G2) es como tangent y sigue también la curvatura de la cara. "
+             "smooth (G2) es como tangent y sigue también la curvatura de la cara. "
              "point_tangent (con weight) crea una cúpula en un extremo que es un punto; sin condición queda agudo.",
              modifica=True)
 def loft(sesion, sketches: list[str] | None = None, profiles: list[int | str] | None = None,
@@ -644,7 +644,7 @@ def loft(sesion, sketches: list[str] | None = None, profiles: list[int | str] | 
     start_condition: condición de borde de la primera sección: {"type": "free" | "direction" | "tangent" | "smooth" | "point_tangent", "angle": grados desde la normal de la sección (0 = perpendicular, por defecto, como Fusion; menos de 90; el signo no cuenta), "weight": número (1 por defecto), "face": cara (selector o id; solo con tangent y smooth)}; point_tangent solo en un punto (cúpula; sin condición queda agudo).
     end_condition: lo mismo para la última sección.
     section_conditions: condiciones direction en secciones intermedias: {"2": {"type": "direction", "angle": 60}} (el número es la posición de la sección, 1 = la primera; no vale tangent).
-    merge_tangent_edges: true une las caras que quedan tangentes entre sí (Tangent Edges › Merge); también las de aristas tangentes de los perfiles, con la misma cantidad en cada uno (con center_line, además proporcionales).
+    merge_tangent_edges: true une las caras tangentes (Tangent Edges › Merge), también las de aristas tangentes de los perfiles (misma cantidad en cada uno; con center_line, proporcionales).
     chain: true suma a cada arista de sections las que le siguen tangentes (Chain Selection).
     """
     if rails and center_line:
