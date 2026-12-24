@@ -24,6 +24,7 @@ from .editor_boceto_comun import (
     RESTRICCIONES_HERRAMIENTA,
     SELECCION,
     SPLINES,
+    TOL_PX,
     TRANSFORMAR,
     Texto,
     _barrido,
@@ -614,6 +615,13 @@ class LienzoCrearMixin:
         else:
             self.clics.pop()
 
+    def _encimado(self, c):
+        """B-2268: el último clic repite el anterior: mismo lugar, o suelto a pocos píxeles de él (p. ej. al querer
+        terminar con un doble clic lento). Lo escrito en las cajas manda."""
+        (_, a), (pid, b) = c[-2], c[-1]
+        d = math.dist(a, b)
+        return d < 1e-9 or pid is None and not self._bloqueos and d * self.px_por_mm() < TOL_PX
+
     def _procesar_clics(self):
         h, c = self.herramienta, self.clics
         if (plugin := boceto_plugins.declaracion(h)) is not None:
@@ -625,7 +633,7 @@ class LienzoCrearMixin:
                     del c[plugin.puntos:]
                     self.mensaje.emit("Arrastrá asas. Enter acepta, Esc cancela.")
         elif h == "linea" and len(c) == 2:
-            if math.dist(c[0][1], c[1][1]) < 1e-9:
+            if self._encimado(c):
                 c.pop()
                 return
             lid = self._crear_linea(c[0], c[1], self.inferencia)
@@ -743,8 +751,10 @@ class LienzoCrearMixin:
         elif h in SPLINES and len(c) >= 2:
             if h == "spline_ajuste" and len(c) >= 4 and math.dist(c[-1][1], c[0][1]) < 1e-9:
                 self._terminar_spline(cerrar=True)
-            elif math.dist(c[-1][1], c[-2][1]) < 1e-9:
+            elif self._encimado(c):
                 c.pop()
+        elif h == "conica" and len(c) == 2 and self._encimado(c):
+            c.pop()
         elif h == "conica" and len(c) == 3:
             def aceptar(v):
                 rho = self._escalar("Rho", v[0] or "0.5")
