@@ -522,9 +522,10 @@ def _plan(piezas, valores):
 def vista(valores, estado):
     """El contorno de cada placa, en línea cortada, donde van a quedar las piezas."""
     ancho, fondo = perfil(valores)[:2]
+    _PLACAS[0] = 1                   # sin plan (aviso, sin piezas) se dibuja una sola placa, no las de la vez anterior
     try:
-        _contar(valores, estado)     # deja `_PLACAS` al día con estos valores (el plan queda en caché: el Resultado ya no recalcula)
-    except Exception:  # noqa: BLE001 - sin plan (p. ej. sin piezas) vale la cantidad de la vez anterior
+        _contar(valores, estado)     # con plan deja `_PLACAS` al día (queda en caché: el Resultado ya no recalcula)
+    except Exception:  # noqa: BLE001 - p. ej. un OmniCAD anterior que no manda las mallas
         pass
     dibujos = []
     for k in range(_PLACAS[0]):

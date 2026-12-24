@@ -170,6 +170,12 @@ def de_punta_a_punta(carpeta):
         dibujos = org.vista(valores_vista, sesion.doc.estado_final)
         placas = int(org.resumen(valores_vista, sesion.doc.estado_final).split(" en ")[1].split()[0])
         assert len(dibujos) == 2 * placas, (cantidad, placas, len(dibujos))
+    # Con un aviso en vez de plan (Llenar sin pieza, más del máximo) la vista no deja las placas de antes.
+    for aviso in ({"modo": "llenar"}, {"cantidad": org.LIMITE + 1}):
+        org.vista({**org.VALORES, "cantidad": 60}, sesion.doc.estado_final)          # antes: 3 placas
+        dibujos = org.vista({**org.VALORES, **aviso}, sesion.doc.estado_final)
+        assert org.resumen({**org.VALORES, **aviso}, sesion.doc.estado_final).startswith("⚠"), aviso
+        assert len(dibujos) == 2, (aviso, len(dibujos))
 
     def cuerpos():
         return sorted(c["name"] for c in pedir(sesion, "get_scene_info")["bodies"])
