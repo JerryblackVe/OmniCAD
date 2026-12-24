@@ -6,7 +6,7 @@ from pathlib import Path
 from ...timeline.operaciones import ErrorOperacion, OpBoceto
 from ...timeline.ops_insertar import OpLienzo
 from ...timeline.parametros import ANGULO, ESCALAR
-from ..comando import (Casilla, Comando, Deslizador, Entero, ErrorComando, Expresion, Opciones,
+from ..comando import (Casilla, Comando, Deslizador, Entero, ErrorArchivo, ErrorComando, Expresion, Opciones,
                        Porcentaje, Seleccion, Texto, exigir)
 from . import registrar
 
@@ -58,23 +58,32 @@ class _InsertarArchivo2D(Comando):
                 "angulo": ctx.evaluar(v["angulo"], ANGULO),
                 "voltear_h": bool(v.get("voltear_h")), "voltear_v": bool(v.get("voltear_v"))}
 
-    def construir(self, v, ctx):
-        from ...io_archivos.boceto_archivos import boceto_desde_primitivas
-        plano = _plano_de_hit(exigir(v, "plano", "Elegí el plano o la cara donde va el dibujo.")[0])
+    def primitivas(self, v):
+        """Lo que trae el archivo elegido, leído una sola vez mientras no cambien el archivo ni el filtro, también si
+        falló (B-1693)."""
         ruta = (v.get("archivo") or "").strip()
         if not ruta or not Path(ruta).is_file():
             raise ErrorComando("Elegí el archivo (Archivo › ruta completa).")
         clave = (ruta, Path(ruta).stat().st_mtime, self.clave_filtro(v))
         if getattr(self, "_clave", None) != clave:
+            self._prims, self._fallo = None, ""
             try:
                 self._prims = self.leer(ruta, v)
             except (ValueError, OSError) as e:
-                raise ErrorComando(f"No se pudo leer el archivo: {e}") from e
+                self._fallo = f"No se pudo leer el archivo: {e}"
             self._clave = clave
+        if self._fallo:
+            raise ErrorArchivo(self._fallo)
+        return self._prims
+
+    def construir(self, v, ctx):
+        from ...io_archivos.boceto_archivos import boceto_desde_primitivas
+        plano = _plano_de_hit(exigir(v, "plano", "Elegí el plano o la cara donde va el dibujo.")[0])
+        prims = self.primitivas(v)
         try:
-            boceto = boceto_desde_primitivas(self._prims, **self.transformacion(v, ctx))
+            boceto = boceto_desde_primitivas(prims, **self.transformacion(v, ctx))
         except ValueError as e:
-            raise ErrorComando(str(e)) from e
+            raise ErrorArchivo(str(e)) from e
         if ctx.op is not None:
             return OpBoceto(ctx.op.id, ctx.op.nombre, ctx.op.suprimida, boceto=boceto, **plano)
         return OpBoceto(ctx.doc.nuevo_id(), self.nombre_nuevo(ctx), boceto=boceto, **plano)
