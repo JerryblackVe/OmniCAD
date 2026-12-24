@@ -607,27 +607,28 @@ class _Patrones:
                     sobran.remove(i)
         return pares
 
-    def _rehacer_esquinas(self, puntas, sitios, copia_de, seguidos, lugar, quedan):
+    def _rehacer_esquinas(self, antes, despues, puntas, copia_de, seguidos, lugar, quedan):
         """B-1666: las copias se rehacen enteras. La que tenía un empalme o un chaflán recupera sus puntas y el arco o la
-        línea que las une viaja con ella (`seguidos`: puntos de copia que ya están en su sitio nuevo), así que salen de
-        `quedan`. Si la unía con algo propio, que no se mueve, solo se sueltan sus tangencias con la copia."""
+        línea que las une viaja con ella, lo que su copia se movió (`antes` y `despues`: transformaciones del patrón), así
+        que salen de `quedan`. Si la unía con algo propio, que no se mueve, solo se sueltan sus tangencias con la copia.
+        `seguidos`: puntos de copia que ya están en su sitio nuevo."""
         recortes = {}                                    # copia → [(curva, punta vieja, punta nueva)]
         for cid, viejas in puntas.items():
             if cid in self.curvas:
                 for v, n in zip(viejas, self.curvas[cid].extremos() or (), strict=True):
                     if v != n and v in self.puntos:      # la punta vieja sigue: la usa algo propio
                         recortes.setdefault(copia_de[cid], []).append((cid, v, n))
+        previas = antes() if recortes else []
         for copia, cortes in recortes.items():
             viejas = {v for _c, v, _n in cortes}
-            quietos = [p for p in sitios if p in seguidos and copia_de.get(p) == copia]
-            a = quietos[0]                               # giro y traslado de esta copia, por dos puntos suyos
-            b = max(quietos, key=lambda p: math.dist(sitios[p], sitios[a]))
-            (ux, uy), (wx, wy) = np.subtract(sitios[b], sitios[a]), np.subtract(self.coords(b), self.coords(a))
-            giro = math.atan2(wy, wx) - math.atan2(uy, ux)
+            quietos = {p for p in seguidos if copia_de.get(p) == copia and p in self.puntos}
+            f0, f1 = previas[int(copia)][0], despues[int(copia)][0]
+            (a0, b0), (a1, b1) = ((f((0.0, 0.0)), f((1.0, 0.0))) for f in (f0, f1))       # giro y traslado de la copia
+            giro = math.atan2(b1[1] - a1[1], b1[0] - a1[0]) - math.atan2(b0[1] - a0[1], b0[0] - a0[0])
             movidos, enteras = set(), set()
             for u in [c for c in self.curvas.values() if c.id not in lugar and viejas & set(c.extremos() or ())]:
-                if set(u.extremos()) <= viejas | set(quietos):
-                    movidos |= set(u.puntos()) - set(quietos)
+                if set(u.extremos()) <= viejas | quietos:
+                    movidos |= set(u.puntos()) - quietos
                     enteras |= viejas & set(u.extremos())
                     continue
                 suyas = {cid for cid, v, _n in cortes if v in u.extremos()}
@@ -635,8 +636,8 @@ class _Patrones:
                           if r.tipo == "tangente" and u.id in r.entidades and suyas & set(r.entidades)]:
                     del self.restricciones[k]
             for p in movidos:
-                x, y = _rot(*map(float, np.subtract(self.coords(p), sitios[a])), giro)
-                self.puntos[p].x, self.puntos[p].y = self.coords(a)[0] + x, self.coords(a)[1] + y
+                x, y = _rot(self.coords(p)[0] - a0[0], self.coords(p)[1] - a0[1], giro)
+                self.puntos[p].x, self.puntos[p].y = a1[0] + x, a1[1] + y
                 quedan.pop(p, None)
             for cid, v, n in cortes:
                 if v in enteras:
@@ -662,11 +663,13 @@ class _Patrones:
         if not ids:
             raise ErrorBoceto("El patrón ya no tiene geometría original.")
         trans, cp, _ids = self.comprobar_patron(registro["tipo"], params, ids, pid)
+        tipo, viejas = registro["tipo"], registro["params"]
+        anteriores = lambda: (self._trans_rectangular(viejas) if tipo == "rectangular"  # noqa: E731
+                              else self._trans_circular(viejas)[0])
         lugar = {i for lista in registro["copias"].values() for i in lista}
         self.exigir_desbloqueadas([i for i in lugar if i in self.curvas], "borrarla")
         antes = self._pares_copias(registro)
         puntas = {i: self.curvas[i].extremos() or () for i in lugar if i in self.curvas}     # B-1666
-        sitios = {i: self.coords(i) for i in {*self.puntos_de(list(puntas)), *(lugar & set(self.puntos))}}
         copia_de = {i: n for n, lista in registro["copias"].items() for i in lista}
         viejos = [i for i in lugar if i in self.objetos]
         if viejos:
@@ -714,7 +717,7 @@ class _Patrones:
             else:
                 que = "restricción" if isinstance(v, Restriccion) else "cota"
                 perdidas.append(f"{que} {v.id} ({v.tipo}{' ' + v.nombre if getattr(v, 'nombre', '') else ''})")
-        self._rehacer_esquinas(puntas, sitios, copia_de, set(mapa.values()), lugar, quedan)
+        self._rehacer_esquinas(anteriores, trans, puntas, copia_de, set(mapa.values()), lugar, quedan)
         self._quitar_huerfanas()
         if quedan:
             self.avisos_patron.append("Se soltaron curvas de una copia: quedaron donde estaban.")

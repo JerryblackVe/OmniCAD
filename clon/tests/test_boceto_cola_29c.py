@@ -261,3 +261,82 @@ def test_b1666_editar_el_patron_no_borra_restricciones_propias_que_no_son_tangen
     b.agregar_restriccion("perpendicular", [propia, copia])
     b.editar_patron(b.patrones[0]["id"], distancia1=50.0)
     assert any(r.tipo == "perpendicular" for r in b.restricciones.values())
+
+
+def _panel_con_guia_inclinada(v):
+    """Patrón rectangular hecho en el panel con una guía a 33,333° como dirección 1 y la 2 sin tocar, a 200 mm."""
+    b = Boceto()
+    g = math.radians(33.333)
+    b.agregar_linea((0, 0), (40 * math.cos(g), 40 * math.sin(g)))
+    circulo = b.agregar_circulo((50, 0), 2)
+    v._iniciar_boceto(b, geo.Plano("XY"), {"op": None, "plano": "XY", "marco": None})
+    QTest.qWait(300)
+    lz = v.modo_boceto.lienzo
+    lz.seleccion = [circulo]
+    lz.set_herramienta("patron_rectangular")
+    control = lz.patron
+    control.elegir_campo("dir1")
+    _clic_mm(v, 20 * math.cos(g), 20 * math.sin(g), 0.0)
+    control.panel.casillas["dos"].setChecked(True)
+    for campo in ("distancia1", "distancia2"):
+        control.panel.campos[campo].selectAll()
+        QTest.keyClicks(control.panel.campos[campo], "200")
+    assert control.aceptar()
+    return lz
+
+
+def _sin_moverse_al_reabrir(b):
+    """Guardar, reabrir y recalcular los patrones (lo que hace cambiar un parámetro): nada se corre."""
+    antes = {p.id: (p.x, p.y) for p in b.puntos.values()}
+    otro = Boceto.desde_dict(b.a_dict())
+    otro.evaluar_patrones(lambda texto, _tipo: float(texto.replace(",", ".")))
+    assert {p.id: (p.x, p.y) for p in otro.puntos.values()} == {i: pytest.approx(q, abs=1e-6) for i, q in antes.items()}
+
+
+def test_b1971_el_redondeo_del_campo_no_corre_las_copias_al_reabrir_ni_al_editar(ventana):
+    lz = _panel_con_guia_inclinada(ventana)
+    g = math.radians(33.333 + 90)
+    assert lz.b.patrones[0]["params"]["dir2"] == [pytest.approx(math.cos(g), abs=1e-9), pytest.approx(math.sin(g), abs=1e-9)]
+    _sin_moverse_al_reabrir(lz.b)
+    antes = {p.id: (p.x, p.y) for p in lz.b.puntos.values()}
+    assert lz.editar_patron(lz.b.patrones[0]["id"]) is not False
+    assert lz.patron.aceptar()                                               # sin tocar nada
+    assert {p.id: (p.x, p.y) for p in lz.b.puntos.values()} == {i: pytest.approx(q, abs=1e-6) for i, q in antes.items()}
+    _sin_moverse_al_reabrir(lz.b)
+
+
+def test_b1666_una_linea_sola_empalmada_en_las_dos_puntas_no_revienta():
+    b = Boceto()
+    linea = b.agregar_linea((20, 0), (40, 0))
+    b.patron_rectangular([linea], 2, 30, dir1=(0.0, 1.0), modo="espaciado")
+    copia = next(i for i in b.patrones[0]["copias"]["0"] if i in b.curvas)
+    p, q = b.curvas[copia].extremos()
+    izq = b.agregar_linea(p, (20, 45))
+    der = b.agregar_linea(q, (40, 45))
+    arcos = [b.empalme(copia, otra, 3) for otra in (izq, der)]
+    b.editar_patron(b.patrones[0]["id"], distancia1=50.0)
+    assert set(arcos) <= set(b.curvas)
+    _resuelto(b)
+
+
+@pytest.mark.parametrize("seguidos", [None, set()], ids=["como_es", "sin_ningun_punto_seguido"])
+def test_b1666_el_radio_copiado_con_su_tapa_gira_entero(seguidos, monkeypatch):
+    """Patrón circular: el arco viaja con el giro exacto de su copia, sin depender de cuántos puntos le queden."""
+    if seguidos is not None:
+        real = Boceto._rehacer_esquinas
+        monkeypatch.setattr(Boceto, "_rehacer_esquinas",
+                            lambda self, antes, despues, puntas, copia_de, _s, *resto:
+                            real(self, antes, despues, puntas, copia_de, seguidos, *resto))
+    """Copia con un solo punto propio y las dos curvas de la esquina copiadas: el arco viaja con el giro correcto."""
+    b = Boceto()
+    centro = b._punto((0, 0))
+    radio = b.agregar_linea(centro, (30, 0))
+    tapa = b.agregar_linea(b.curvas[radio].p2, (30, 20))
+    b.patron_circular([radio, tapa], centro, 2, 90.0)
+    copias = [i for i in b.patrones[0]["copias"]["0"] if i in b.curvas]
+    arco = b.empalme(copias[0], copias[1], 3)
+    antes = [b.coords(p) for p in b.curvas[arco].puntos()]
+    b.editar_patron(b.patrones[0]["id"], angulo_total=120.0)
+    g = math.radians(30)
+    girado = [(x * math.cos(g) - y * math.sin(g), x * math.sin(g) + y * math.cos(g)) for x, y in antes]
+    assert [b.coords(p) for p in b.curvas[arco].puntos()] == [pytest.approx(q, abs=1e-6) for q in girado]
