@@ -55,3 +55,71 @@ def test_el_globo_del_navegador_no_suma_los_polos_ocultos(ventana):
     lz, _paleta = _con_spline_cortada(ventana)
     assert "se puede mover de 7 maneras" in estado_boceto(lz.resultado, lz.b)[1]
     assert lz.resultado.gdl > 8
+
+
+# ------------------------------------------------------------ B-1909: la tarjeta que no entra al costado
+def _placa(b):        # ancha: con la vista encuadrada llega hasta donde caen las tarjetas
+    for a, c in (((-35, -25), (35, -25)), ((35, -25), (35, 25)), ((35, 25), (-35, 25)), ((-35, 25), (-35, -25))):
+        b.agregar_linea(a, c)
+    b.agregar_circulo((0, 0), 10)
+
+
+def _con_tarjeta(v, ancho=1024, herramienta="perfil_giratorio"):
+    v.resize(ancho, 700)
+    lz = rep._boceto(v, "seleccionar", _placa)
+    rep._procesar()
+    lz.encuadrar()                                       # con la ventana ya asentada: el mismo encuadre siempre
+    rep._procesar()
+    lz.set_herramienta(herramienta)
+    v.modo_boceto._cambio()
+    rep._procesar()
+    return lz, v.modo_boceto.paleta, v.modo_boceto.tarjeta
+
+
+def test_si_la_tarjeta_no_entra_al_costado_la_paleta_se_pliega_y_la_tarjeta_va_a_la_derecha(ventana):
+    lz, paleta, tarjeta = _con_tarjeta(ventana)
+    assert tarjeta.isVisible() and paleta.cuerpo.isHidden() and paleta.b_plegar.text() == "+"
+    g = ventana.area.visor.geometry()
+    assert tarjeta.geometry().right() >= g.right() - 12 and tarjeta.y() >= paleta.geometry().bottom()
+    assert tarjeta.geometry().bottom() <= g.bottom()
+    lz.set_herramienta("seleccionar")                    # al cerrarla vuelve sola
+    rep._procesar()
+    assert not tarjeta.isVisible() and not paleta.cuerpo.isHidden() and paleta.b_plegar.text() == "–"
+
+
+def test_en_una_ventana_ancha_la_tarjeta_entra_y_nada_cambia(ventana):
+    _lz, paleta, tarjeta = _con_tarjeta(ventana, ancho=1600)
+    assert tarjeta.isVisible() and not paleta.cuerpo.isHidden()
+    assert tarjeta.geometry().right() < paleta.x()
+
+
+def test_la_paleta_que_plego_la_persona_queda_plegada(ventana):
+    ventana.resize(1024, 700)
+    lz = rep._boceto(ventana, "seleccionar", _placa)
+    paleta = ventana.modo_boceto.paleta
+    paleta.b_plegar.click()
+    lz.set_herramienta("perfil_giratorio")
+    ventana.modo_boceto._cambio()
+    rep._procesar()
+    lz.set_herramienta("seleccionar")
+    rep._procesar()
+    assert paleta.cuerpo.isHidden()
+
+
+def test_la_paleta_que_abre_la_persona_con_la_tarjeta_puesta_queda_abierta(ventana):
+    lz, paleta, tarjeta = _con_tarjeta(ventana)
+    paleta.b_plegar.click()
+    ventana.area.reubicar()
+    rep._procesar()
+    assert not paleta.cuerpo.isHidden() and tarjeta.geometry().right() < paleta.x()
+    lz.set_herramienta("seleccionar")
+    rep._procesar()
+    assert not paleta.cuerpo.isHidden()
+
+
+def test_con_el_boceto_vacio_la_tarjeta_no_pliega_la_paleta(ventana):
+    ventana.resize(1024, 700)
+    lz = rep._boceto(ventana, "seleccionar")
+    lz.set_herramienta("linea")
+    rep._procesar()
+    assert not ventana.modo_boceto.paleta.cuerpo.isHidden()
