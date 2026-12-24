@@ -143,10 +143,10 @@ def _empalme_sin_tocarse(b, cortar):
 
 
 @pytest.mark.parametrize("cortar", ["empalme", "chaflan"])
-@pytest.mark.parametrize(("acomodo", "largo", "punta"), [(2, "25", -27.0), (2, "10", -12.0), (1, "25", -20.0)])
+@pytest.mark.parametrize(("acomodo", "largo", "punta"), [(3, "25", -27.0), (3, "10", -12.0), (2, "25", -20.0)])
 def test_b1692_la_cota_de_una_linea_que_no_llegaba_sigue_moviendo_la_linea(ventana, cortar, acomodo, largo, punta):
     lz = _boceto(ventana, "seleccionar", lambda b: None)
-    lz.b.acomodo = acomodo                                     # 1: un archivo ya guardado se acomoda como antes
+    lz.b.acomodo = acomodo                                     # 2: un archivo ya guardado se acomoda como antes
     hechos = []
     assert lz.aplicar_cambio(lambda: hechos.append(_empalme_sin_tocarse(lz.b, cortar)))
     (linea, cota), = hechos
