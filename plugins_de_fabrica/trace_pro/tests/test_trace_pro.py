@@ -2402,3 +2402,57 @@ def test_la_vista_cae_a_xy_con_aviso_si_no_se_puede_centrar_en_la_cara(monkeypat
     vista = pkg._vista({**pkg._VALORES, "imagen": str(_sintetica(tmp_path)), "plano": ref}, sesion.doc.estado_final)
     assert any("se muestra en XY" in d.texto for d in vista if hasattr(d, "texto"))
     assert {round(p[2], 3) for d in vista if hasattr(d, "puntos") for p in d.puntos} == {0.0}
+
+
+def test_un_svg_vacio_cuenta_como_nuevo_porque_la_app_lo_crea_antes_de_llamar_al_plugin(tmp_path):
+    """La app crea vacío el archivo a guardar (sdk._abrir_elegidos): 0 bytes se escribe sin pedir «Reemplazar»;
+    uno con contenido sigue protegido, y con «Reemplazar» se pisa."""
+    _clon_o_salta()
+    from omnicad import api
+    pkg = _paquete_real()
+    base = {"imagen": str(SINTETICA), "ancho_final": "48 mm"}
+    for salida in ("svg", "ambos"):
+        vacio = tmp_path / f"vacio_{salida}.svg"
+        vacio.touch()
+        assert vacio.stat().st_size == 0
+        pkg.trace_pro(api.Sesion(), {**base, "salida": salida, "destino": str(vacio)})
+        assert "<svg" in vacio.read_text(encoding="utf-8")
+    ocupado = tmp_path / "ocupado.svg"
+    ocupado.write_text("lo de antes", encoding="utf-8")
+    with pytest.raises(pkg.ErrorAPI, match="Ese SVG ya existe"):
+        pkg.trace_pro(api.Sesion(), {**base, "salida": "svg", "destino": str(ocupado)})
+    assert ocupado.read_text(encoding="utf-8") == "lo de antes"
+    pkg.trace_pro(api.Sesion(), {**base, "salida": "svg", "destino": str(ocupado), "reemplazar": True})
+    assert "<svg" in ocupado.read_text(encoding="utf-8")
+
+
+def test_svg_vacio_o_con_contenido_con_el_plugin_aislado(tmp_path):
+    """Lo mismo que la app: el plugin corre en su proceso aislado (`plugin-test` lo carga de la rueda) y un SVG de 0 bytes
+    (el que la app crea antes de llamarlo) se escribe sin «Reemplazar»; uno con contenido se protege y con «Reemplazar» se pisa."""
+    import json
+    import os
+    import subprocess
+    _clon_o_salta()
+    from omnicad import api
+    r = api.llamar(api.Sesion(), "pack_plugin", {"folder": str(RAIZ), "output": str(tmp_path / "dist")})
+    assert r["ok"], r
+    vacio, ocupado, pisado = (tmp_path / n for n in ("vacio.svg", "ocupado.svg", "pisado.svg"))
+    vacio.touch()
+    ocupado.write_text("lo de antes", encoding="utf-8")
+    pisado.write_text("lo de antes", encoding="utf-8")
+
+    def caso(nombre, destino, esperado, **extra):
+        valores = {"imagen": str(SINTETICA), "salida": "svg", "ancho_final": "48 mm", "destino": str(destino), **extra}
+        return {"name": nombre, "tool": "trace_pro", "args": {"values": valores}, "expect": esperado}
+
+    casos = {"cases": [
+        caso("vacio sin reemplazar", vacio, {"result": {"result": {"salida": "svg"}}}),
+        caso("con contenido sin reemplazar", ocupado, {"ok": False, "error_kind": "INVALID_ARGUMENTS"}),
+        caso("con contenido y reemplazar", pisado, {"result": {"result": {"salida": "svg"}}}, reemplazar=True)]}
+    (tmp_path / "casos.json").write_text(json.dumps(casos), encoding="utf-8")
+    entorno = {**os.environ, "LOCALAPPDATA": str(tmp_path / "datos")}
+    p = subprocess.run([sys.executable, "-m", "omnicad.cli", "plugin-test", r["result"]["path"], str(tmp_path / "casos.json"),
+                        "--allow", "archivos"], cwd=r"D:\PROGRAMA\clon", env=entorno, capture_output=True, text=True, timeout=240, check=False)
+    assert p.returncode == 0 and "3 de 3 casos bien" in p.stdout, p.stdout[-600:] + p.stderr[-300:]
+    assert "<svg" in vacio.read_text(encoding="utf-8") and "<svg" in pisado.read_text(encoding="utf-8")
+    assert ocupado.read_text(encoding="utf-8") == "lo de antes"
