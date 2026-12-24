@@ -2647,7 +2647,7 @@ def _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos, rapid
     if sumo:        # B-2170: el intento con la cadena deja tolerancias cambiadas en el cuerpo y el reintento fallaba
         copia = BRepBuilderAPI_Copy(forma)
         limpia = copia.Shape()
-        elegidas_limpias = [TopoDS.Face(copia.ModifiedShape(c)) for c in caras]
+        elegidas_limpias = [geo._cara_copiada(copia, c) for c in caras]     # B-2263: la base queda invertida
     if len(cadena) < total:
         try:
             return _vaciar_elegidas(forma, cadena, ti, te, union, avisos, rapido)
@@ -3132,7 +3132,9 @@ def _juzgar(forma, quitadas, ti, resultado, afilado):
             return esquinas is None or _distancia(v, esquinas) > 1.45 * ti
 
         # ponytail: hasta 40 caras; un lado macizo entero toca muchas
+        # B-2169: justo sobre un plano el clasificador se equivoca; se confirma corrido un pelo
         falta = any(_estado(despues, p) == "dentro" and _estado(antes, p) == "dentro" and lejos(p)
+                    and _estado(despues, p + np.array((.0013, .0017, .0019))) == "dentro"
                     for p in _puntos_de_prueba(quedan[:40], ti))
         redondeado = False
         for _a, m, normales in rincones:

@@ -53,3 +53,14 @@ def test_b2170_lo_guardado_abre_igual_y_avisa():
     _ok(s, "recompute_all")
     assert _volumen(s) == pytest.approx(2822.87, rel=1e-4)
     assert "Labio en punta" in s.doc.resultados[-1].mensaje
+
+
+def test_b2263_sin_cadena_en_la_caja_toda_empalmada():
+    """B-2263: el reintento sin cadena va sobre una copia, y ahí la base quedaba sin invertir."""
+    s = api.Sesion()
+    _ok(s, "create_box", length=40, width=30, height=20, anchor="corner")
+    _ok(s, "fillet", body="Cuerpo1", edges="all", radius=3)
+    tapas = [f["id"] for d in (">Z", "<Z") for f in _ok(s, "find_faces", body="Cuerpo1", selector=d)["result"]["faces"]]
+    r = _ok(s, "shell", body="Cuerpo1", faces=tapas, thickness=1)
+    assert _volumen(s) == pytest.approx(2834.56, rel=1e-4)
+    assert any("Sin Cadena tangente" in str(a) for a in r.get("avisos", []))

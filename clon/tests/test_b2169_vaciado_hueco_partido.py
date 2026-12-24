@@ -142,3 +142,13 @@ def test_b2169_nunca_ok_con_un_lado_macizo():
     """Las dos mitades del hueco se tocan en una línea y el kernel entrega una sola: antes decía ok."""
     with pytest.raises(geo.ErrorGeometria, match="sin vaciar"):
         sm.vaciado(_canal(16), [], espesor_interior=2)
+
+
+@pytest.mark.parametrize("x,y", [(8, 8), (10, 8), (12, 8), (10, 10)])
+def test_b2169_el_control_no_rechaza_cuatro_agujeros(x, y):
+    """El clasificador se equivocaba justo sobre un plano y daba «queda un lado sin vaciar»."""
+    forma = _caja(0, 0, 0, 40, 30, 20)
+    for cx in (x, 40 - x):
+        for cy in (y, 30 - y):
+            forma = geo.booleano(forma, _cilindro(cx, cy, -5, 2, 30), "cortar")
+    assert _medir(forma, _tapa(forma, True), 2, 9765.8) == []
