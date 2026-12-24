@@ -5,6 +5,7 @@ import time
 import pytest
 
 from omnicad.restricciones import Boceto, resolver
+from omnicad.restricciones.solver import dominio, evaluar_primitiva
 import test_boceto_cola_37b as cola
 from test_boceto_cola_37b import _seguir_con
 
@@ -111,3 +112,45 @@ def test_b2138_la_caja_de_la_cota_dice_el_motivo_al_lado(ventana, texto):
     motivo = lz.entrada.error.text()
     assert lz.entrada.error.isVisibleTo(lz.entrada) and motivo.startswith("⚠ ") and len(motivo) > 4, motivo
     assert not motivo.startswith("⚠ ⚠") and "\n" not in motivo
+
+
+
+@pytest.mark.parametrize("cuantas", [1, 5])
+def test_b2234_sin_la_simetria_deformar_la_original_no_mueve_la_ex_gemela(cuantas):
+    b = Boceto()
+    s = b.agregar_spline([(10, 10), (20, 28), (34, 16), (50, 30)])
+    eje = b.agregar_linea((-10, -5), (60, 12))
+    b.activar_manija(s, b.curvas[s].pts[1], angulo=40, largo=9)
+    b.simetria([s], eje)
+    gemela = next(k for k, c in b.curvas.items() if c.tipo == "spline" and k != s)
+    assert resolver(b).ok
+
+    def muestras():
+        prim = b.primitivas(gemela)[0]
+        t0, t1, _ = dominio(prim)
+        return [evaluar_primitiva(prim, t0 + (t1 - t0) * i / 40)[0] for i in range(41)]
+    antes = muestras()
+    simetrias = [r.id for r in b.restricciones.values() if r.tipo == "simetrica"]
+    for rid in simetrias[:cuantas]:
+        if rid in b.restricciones:          # las de las puntas se van con la primera
+            b.eliminar(rid)
+    assert resolver(b).ok
+    assert max(map(math.dist, antes, muestras())) < 1e-6       # quitarla no cambia la forma
+    assert not b.curvas[gemela].caja_de
+    pid = b.curvas[s].pts[0]                                  # quitando solo la del primer punto, ese queda libre
+    b.puntos[pid].x += 1.0
+    assert resolver(b, arrastrado=pid).ok and resolver(b).ok
+    assert max(map(math.dist, antes, muestras())) < 1e-6
+
+
+def test_b2234_la_simetria_entre_dos_splines_tambien_corta_el_enlace():
+    b = Boceto()
+    puntos = [(10, 10), (20, 28), (34, 16), (50, 30)]
+    a = b.agregar_spline(puntos)
+    otra = b.agregar_spline([(x, -y) for x, y in puntos])
+    eje = b.agregar_linea((-10, 0), (60, 0))
+    b.activar_manija(a, b.curvas[a].pts[1], angulo=40, largo=9)
+    rid = b.agregar_restriccion("simetrica", [a, otra, eje])
+    assert resolver(b).ok and (b.curvas[otra].caja_de or b.curvas[a].caja_de)
+    b.eliminar(rid)
+    assert not b.curvas[otra].caja_de and not b.curvas[a].caja_de

@@ -151,9 +151,8 @@ def _medidas_marco(a, b, t):
 
 def caja_de_gemela(c, pts, P):
     """B-2047: los puntos que dan la caja de `escala_manija`. Los de `c.caja_de` (la spline de la que `c` es espejo o
-    copia) mientras sigan siendo la misma figura: si no (se soltó y cambió, o se borró), los propios.
-    shortcut: quitar la Simetría no corta el enlace; si después se deforma la original, la suelta pasa a su caja
-    (hasta 1,7 mm). Si molesta, cortar el enlace al borrar la restricción, con sus ataduras de puntas."""
+    copia) mientras sigan siendo la misma figura: si no (se soltó y cambió, o se borró), los propios. Borrar su Simetría
+    corta el enlace (B-2234)."""
     if not c.caja_de:
         return pts
     try:
