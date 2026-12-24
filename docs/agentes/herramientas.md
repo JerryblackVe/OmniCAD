@@ -2982,7 +2982,7 @@ Solevación: un sólido que pasa por los perfiles de varios bocetos, en el orden
   - `body` (texto; opcional, por defecto `null`): cuerpo donde se evalúan los selectores de sections, rails y center_line; vacío = el único cuerpo.
   - `start_condition` (objeto; opcional, por defecto `null`): condición de borde de la primera sección: {"type": "free" | "direction" | "tangent" | "smooth" | "point_tangent", "angle": grados desde la normal de la sección (0 = perpendicular, por defecto, como Fusion; menos de 90; el signo no cuenta), "weight": número (1 por defecto), "face": cara (selector o id; solo con tangent y smooth)}; point_tangent solo en un punto (cúpula; sin condición queda agudo).
   - `end_condition` (objeto; opcional, por defecto `null`): lo mismo para la última sección.
-  - `merge_tangent_edges` (true/false; opcional, por defecto `false`): true une las caras que quedan tangentes entre sí (Tangent Edges › Merge); las de aristas tangentes de los perfiles, solo si son proporcionales y sin rails.
+  - `merge_tangent_edges` (true/false; opcional, por defecto `false`): true une las caras que quedan tangentes entre sí (Tangent Edges › Merge); también las de aristas tangentes de los perfiles, con la misma cantidad en cada uno (con center_line, además proporcionales).
   - `section_conditions` (objeto; opcional, por defecto `null`): condiciones direction en secciones intermedias: {"2": {"type": "direction", "angle": 60}} (el número es la posición de la sección, 1 = la primera; no vale tangent).
   - `chain` (true/false; opcional, por defecto `false`): true suma a cada arista de sections las que le siguen tangentes (Chain Selection).
 - CLI: `omnicad call loft --doc pieza.omnicad`

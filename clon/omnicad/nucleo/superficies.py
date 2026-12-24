@@ -2176,6 +2176,9 @@ def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), li
         raise geo.ErrorGeometria("Tramos rectos: sin rieles ni condiciones.")
     if cerrada and (condiciones or linea_central is not None):
         raise geo.ErrorGeometria("Cerrada: sin condiciones ni línea central.")
+    if fusionar_tangentes and avisos is None and version >= 6 and linea_central is None:      # B-1959
+        from .solidos_crear_solevacion import _fundir_tangentes
+        secs = _fundir_tangentes(secs)
     exacta = (condicion_exacta and condiciones and not condiciones_medias and linea_central is None
               and _exacta_posible(secs, (condicion_inicio, condicion_fin)))
     forma = None

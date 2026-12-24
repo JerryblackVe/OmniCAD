@@ -5,7 +5,7 @@ from . import geometria as geo
 from . import revision as rv
 import math
 from .solidos_crear_occ import _registrar_tema
-from .solidos_crear_comun import (_alambre, _aristas_de, _caras_de, _es_cerrado, _explorar, _lista, _pnt, _recortar_alambre,
+from .solidos_crear_comun import (_alambre, _aristas_de, _caras_de, _es_cerrado, _explorar, _lista, _pnt, _punto_en, _recortar_alambre,
                                   _unit, _validar, _xyz)
 from .solidos_crear_repujado import _normal_orientada
 
@@ -806,10 +806,12 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
         raise geo.ErrorGeometria("Solevado: distinta cantidad de agujeros.")
     if not (carriles or linea_central is not None or cerrada):
         _exigir_ida(exteriores)
-    # una receta vieja conserva sus caras (hay pasos que las usan); con rieles, unir correría la pared
-    fundir = fusionar_tangentes and avisos is None and not carriles
+    # una receta vieja conserva sus caras (hay pasos que las usan); antes de la 6, con rieles no se unía
+    fundir = fusionar_tangentes and avisos is None and (version >= 6 or not carriles)
+    # con línea central, solo lo de antes: el barrido del kernel deja la pared unida sin poder vaciarse
+    todos = version >= 6 and linea_central is None
     if fundir:
-        exteriores = _fundir_tangentes(exteriores)
+        exteriores = _fundir_tangentes(exteriores, todos)
     condiciones = any(c and c.get("tipo", "libre") != "libre"
                       for c in (condicion_inicio, condicion_fin, *(condiciones_medias or {}).values()))
     if condiciones and cerrada:
@@ -887,7 +889,7 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
              if cadenas and carriles and version >= 4 and all(s[0] == "alambre" for s in secs) else None)
     for cadena in cadenas:
         if fundir:
-            cadena = _fundir_tangentes(cadena)
+            cadena = _fundir_tangentes(cadena, todos)
         if carriles:        # los rieles tocan el exterior: el agujero acompaña su corrimiento
             hueco = sfc._solevar_con_rieles(cadena, [], cerrada=bool(cerrada), solido=True, arrastre=derivas[0], notas=notas,
                                             version=version if version >= 6 else 3)
@@ -944,11 +946,12 @@ def _separacion(a, b):
     return medida.Value() if medida.IsDone() else math.inf      # sin medida no se rechaza
 
 
-def _fundir_tangentes(perfiles):
-    """B-1959 (Fusion › Aristas tangentes › Fusionar): cada tramo de aristas tangentes pasa a ser una sola arista, la
-    misma curva (a 1e-5 mm), y sale una cara por tramo y no una por arista; una esquina en cualquiera corta el tramo en
-    todos. Solo con la misma cantidad de aristas (con distinta las reparte OCC) y perfiles proporcionales: si no, los
-    puntos se emparejan por el largo de todo el contorno y la pared se corre."""
+def _fundir_tangentes(perfiles, todos=True):
+    """B-1959 (Fusion › Aristas tangentes › Fusionar): cada tramo de aristas tangentes pasa a ser una sola arista y sale
+    una cara por tramo y no una por arista; una esquina en cualquier perfil corta el tramo en todos. Perfiles
+    proporcionales: la misma curva (a 1e-5 mm). Si no lo son, cada arista ocupa el mismo trozo en todos, así los puntos se
+    emparejan como sin fusionar (`_curva_pareja`). Sin `todos` (recetas viejas, línea central), solo los proporcionales.
+    Solo con la misma cantidad de aristas en cada perfil (con distinta, unir corría la pared hasta 2 %)."""
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeWire
     from OCP.BRepFill import BRepFill_CompatibleWires
     from OCP.collections import Sequence_TopoDS_Shape
@@ -975,7 +978,9 @@ def _fundir_tangentes(perfiles):
     esquinas = [i for i in range(n) if any(
         float(_tangente_de(a[i - 1], True) @ _tangente_de(a[i], False)) < math.cos(math.radians(0.1)) for a in aristas)]
     medidas = np.array([[_longitud(e) for e in a] for a in aristas])
-    if len(esquinas) == n or np.ptp(medidas / medidas.sum(axis=1, keepdims=True), axis=0).max() > 1e-4:
+    fracciones = medidas / medidas.sum(axis=1, keepdims=True)
+    proporcional = np.ptp(fracciones, axis=0).max() <= 1e-4
+    if len(esquinas) == n or not (todos or proporcional):
         return perfiles
     inicios = esquinas or [0]
     largos = [(inicios[(k + 1) % len(inicios)] - i) % n or n for k, i in enumerate(inicios)]
@@ -997,13 +1002,78 @@ def _fundir_tangentes(perfiles):
         return BRepBuilderAPI_MakeEdge(curva).Edge()
 
     nuevos = []
-    for a in aristas:
-        hacer = BRepBuilderAPI_MakeWire()
-        for i, largo in zip(inicios, largos, strict=True):
-            hacer.Add(unida([a[(i + j) % n] for j in range(largo)]))
-        nuevos.append(hacer.Wire())
+    try:
+        for a, medida in zip(aristas, medidas, strict=True):
+            hacer = BRepBuilderAPI_MakeWire()
+            for i, largo in zip(inicios, largos, strict=True):
+                tramo = [(i + j) % n for j in range(largo)]
+                if proporcional or largo == 1:
+                    hacer.Add(unida([a[j] for j in tramo]))
+                    continue
+                junta = _curva_pareja([a[j] for j in tramo], medida[tramo], fracciones.mean(axis=0)[tramo], not esquinas)
+                if junta is None:
+                    return perfiles
+                hacer.Add(junta)
+            nuevos.append(hacer.Wire())
+    except geo.ErrorGeometria:
+        if not todos:           # receta vieja o línea central: el error de siempre
+            raise
+        return perfiles         # no se pudo unir: quedan las caras sueltas, como «Mantener»
     siguiente = iter(nuevos)
     return [(t, next(siguiente) if t == "alambre" else f) for t, f in perfiles]
+
+
+def _curva_pareja(aristas, largos, partes, vuelta, tol=1e-4):
+    """Una arista B-spline C1 por `aristas` (tangentes entre sí) en la que la arista `j` ocupa `partes[j]` del parámetro,
+    lo mismo en todos los perfiles que se emparejan. En cada unión la velocidad es la media armónica de las dos (con
+    `vuelta`, también en el arranque): sin eso la junta queda C0 y el Vaciado la rechaza. None si no llega a `tol`."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeWire
+    from OCP.collections import Array1_double, Array1_gp_Pnt, Array1_int
+    from OCP.Geom import Geom_BSplineCurve
+    from scipy.interpolate import CubicHermiteSpline
+
+    alambres = [BRepBuilderAPI_MakeWire(e).Wire() for e in aristas]
+    n = len(alambres)
+    media = largos / partes                                     # velocidad pareja de cada arista
+    antes = np.roll(media, 1)
+    en_union = 2.0 * antes * media / (antes + media)
+    velocidad = np.r_[en_union, en_union[0]]
+    if not vuelta:
+        velocidad[0], velocidad[-1] = media[0], media[-1]
+    puntas = [(_punto_en(w, 0.0), _punto_en(w, 1.0)) for w in alambres]
+    tangentes = [puntas[0][0][1], *(_unit(puntas[j - 1][1][1] + puntas[j][0][1], "el perfil") for j in range(1, n)), puntas[-1][1][1]]
+    if vuelta:
+        tangentes[0] = tangentes[-1] = _unit(puntas[-1][1][1] + puntas[0][0][1], "el perfil")
+
+    nudos, polos = [0.0], [puntas[0][0][0]]
+    for j, (w, largo, parte) in enumerate(zip(alambres, largos, partes, strict=True)):
+        avance = CubicHermiteSpline([0.0, 1.0], [0.0, largo], [velocidad[j] * parte, velocidad[j + 1] * parte])
+        # los menos nudos que alcancen: con 16 por arista el Vaciado de la pared tardaba hasta 50 s
+        desde = 0 if BRepAdaptor_Curve(aristas[j]).GetType() == GeomAbs_Line else 2
+        for trozos in (1, 2, 4, 8, 16, 32, 64, 128)[desde:]:
+            t = np.linspace(0.0, 1.0, trozos + 1)
+            puntos = [_punto_en(w, avance(x) / largo) for x in t]
+            derivadas = [tg * float(avance(x, 1)) / parte for (_p, tg), x in zip(puntos, t, strict=True)]
+            derivadas[0], derivadas[-1] = tangentes[j] * velocidad[j], tangentes[j + 1] * velocidad[j + 1]
+            paso = parte / trozos
+            suyos = [[puntos[i][0] + derivadas[i] * paso / 3, puntos[i + 1][0] - derivadas[i + 1] * paso / 3] for i in range(trozos)]
+            error = max(float(np.linalg.norm((1 - x) ** 3 * puntos[i][0] + 3 * (1 - x) ** 2 * x * a + 3 * (1 - x) * x**2 * b
+                                             + x**3 * puntos[i + 1][0] - _punto_en(w, avance(t[i] + x / trozos) / largo)[0]))
+                        for i, (a, b) in enumerate(suyos) for x in (0.25, 0.5, 0.75))
+            if error <= tol:
+                break
+        else:
+            return None
+        polos += [q for par in suyos for q in par]
+        nudos += [nudos[-1] + paso * (i + 1) for i in range(trozos)]
+    polos.append(puntas[-1][1][0])
+    arreglo, donde, veces = Array1_gp_Pnt(1, len(polos)), Array1_double(1, len(nudos)), Array1_int(1, len(nudos))
+    for i, q in enumerate(polos):
+        arreglo.SetValue(i + 1, _pnt(q))
+    for i, u in enumerate(nudos):
+        donde.SetValue(i + 1, float(u))
+        veces.SetValue(i + 1, 4 if i in (0, len(nudos) - 1) else 2)
+    return BRepBuilderAPI_MakeEdge(Geom_BSplineCurve(arreglo, donde, veces, 3)).Edge()
 
 
 def _bspline_de_arista(e):
