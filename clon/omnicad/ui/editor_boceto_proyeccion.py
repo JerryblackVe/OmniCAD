@@ -307,7 +307,8 @@ class LienzoProyeccionMixin:
         o = self.opciones
         try:
             eje, ref_eje = self._eje_perfil_giratorio()
-            prims, puntos = proyectar_giro_forma(forma, self.plano, eje, o["tolerancia_giro"], o["invertir_giro"])
+            prims, puntos = proyectar_giro_forma(forma, self.plano, eje, o["tolerancia_giro"], o["invertir_giro"],
+                                                 margen=1.0)
         except (geo.ErrorGeometria, ErrorBoceto, ent.ErrorReferencia) as e:
             self.mensaje.emit(str(e))
             return False
@@ -315,7 +316,7 @@ class LienzoProyeccionMixin:
             self.mensaje.emit("Eso no deja ningún perfil sobre el plano del boceto.")
             return False
         origen = {"modo": "giro", "refs": [ref], "eje": ref_eje, "tolerancia": o["tolerancia_giro"],
-                  "invertir": bool(o["invertir_giro"])}
+                  "invertir": bool(o["invertir_giro"]), "margen": 1.0}
         if o["contorno_exterior"]:
             from ..api.herramientas_boceto import _eje_en_plano
             origen["contorno"] = _eje_en_plano(self.plano, eje)
@@ -573,17 +574,19 @@ class LienzoProyeccionMixin:
             giro = None
             if reg["modo"] == "giro":
                 giro = {"eje": ent.como_eje(ent.resolver(reg["eje"], self.estado_referencias())),
-                        "tolerancia": reg["tolerancia"], "invertir": reg["invertir"]}
+                        "tolerancia": reg["tolerancia"], "invertir": reg["invertir"], "margen": reg.get("margen", 1.25)}
             prims, puntos = ent.proyectar_entidad(ent.Entidad(ref.get("tipo", "cuerpo"), forma=forma), self.plano,
                                                   reg["modo"], giro)
         except (geo.ErrorGeometria, ent.ErrorReferencia, ErrorBoceto) as e:
             self.mensaje.emit(str(e))
             return False
-        if not self.aplicar_cambio(lambda: self.b.revincular(pid, [ref], prims, puntos), anclar=False):
+        quitadas = []
+        if not self.aplicar_cambio(lambda: quitadas.append(self.b.revincular(pid, [ref], prims, puntos)), anclar=False):
             return False
         self.perdidas = [i for i in self.perdidas if i != pid]
         self._revincular = None
-        self.mensaje.emit("Re-vinculada: ahora sigue a lo que elegiste.")
+        self.mensaje.emit(f"Cotas o restricciones quitadas: {quitadas[0]}." if quitadas[0]
+                          else "Re-vinculada: ahora sigue a lo que elegiste.")
         return True
 
     def atenuar_resto(self, activo):
