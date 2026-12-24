@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from omnicad import api
+from omnicad.restricciones import boceto_geometria as G
 from omnicad.restricciones import solver as S
 from omnicad.restricciones import solver_desfase as SD
 from omnicad.restricciones.boceto import Boceto
@@ -684,3 +685,21 @@ def test_al_tope_no_se_escribe_un_arrastre_que_no_cumple(monkeypatch):
     (cota,) = [k for k, c in b.cotas.items() if c.tipo == "distancia"]
     medido = math.dist(*(b.coords(p) for p in b.cotas[cota].entidades))
     assert hechas == [False] and r.ok and math.isclose(medido, valores[cota], abs_tol=1e-3)
+
+
+@pytest.mark.parametrize("m", [4, 13, 60])
+def test_la_matriz_de_energia_vectorizada_da_los_mismos_bits_que_tramo_por_tramo(m):
+    """B-1530: `_energia_quintica` arma sus tramos a la vez; la referencia, uno por uno con `_base_derivada`."""
+    nudos, H2 = G._energia_quintica.__wrapped__(m)
+    n = len(nudos) - 6
+    esperada = np.zeros((n, n))
+    for s in range(5 * m):      # los tramos del medio comparten la matriz del tramo 5 (P-185)
+        t = 5 if 5 * m > 11 and 5 <= s <= 5 * m - 6 else s
+        a0, a1, L = nudos[5 + t], nudos[6 + t], np.zeros((6, 6))
+        for x, w in zip(G._GAUSS_X, G._GAUSS_W, strict=True):
+            u, jac = 0.5 * (a0 + a1 + (a1 - a0) * x), 0.5 * (a1 - a0) * w
+            for orden in (1, 2, 3):
+                base = np.asarray(G._base_derivada(nudos, 5, u, 5 + t, orden))
+                L += G._PESOS_ENERGIA[orden] * jac * np.outer(base, base)
+        esperada[s:s + 6, s:s + 6] += L
+    assert H2.toarray().tobytes() == (2 * esperada).tobytes()
