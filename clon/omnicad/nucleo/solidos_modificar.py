@@ -1695,6 +1695,76 @@ def _cascara_por_partes(forma, caras, espesor, union):
     return resultado
 
 
+def _secciones(forma):
+    """Planos de las secciones curvas de una solevación reglada: cada vuelta de vértices donde se juntan 4 caras o más.
+    shortcut: las vueltas se siguen por las aristas curvas (las rectas son las generatrices); secciones poligonales, no."""
+    de_vertice = _ancestros(forma, TopAbs_VERTEX, TopAbs_FACE)
+    sueltos = [_np(BRep_Tool.Pnt_s(TopoDS.Vertex(v))) for v in _unicos(forma, TopAbs_VERTEX)
+               if len(_padres(de_vertice, v)) >= 4]
+    extremos = [[_np(BRep_Tool.Pnt_s(v)) for v in (TopExp.FirstVertex_s(a), TopExp.LastVertex_s(a))]
+                for a in map(TopoDS.Edge, _aristas(forma))
+                if not BRep_Tool.Degenerated_s(a) and BRepAdaptor_Curve(a).GetType() != GeomAbs_Line]
+    holgura, planos = 1e-6 * _diagonal(forma), []
+
+    def cerca(p, puntos):
+        return any(np.linalg.norm(p - q) <= holgura for q in puntos)
+
+    while sueltos:
+        vuelta = [sueltos.pop()]
+        for p in vuelta:        # la lista crece mientras se recorre: los vecinos por una arista
+            for a, b in extremos:
+                for uno, otro in ((a, b), (b, a)):
+                    if np.linalg.norm(uno - p) <= holgura and cerca(otro, sueltos):
+                        vuelta.append(otro)
+                        sueltos = [q for q in sueltos if np.linalg.norm(q - otro) > holgura]
+        puntos = np.array(vuelta)
+        if len(puntos) < 3:
+            return []
+        centro = puntos.mean(axis=0)
+        n = np.linalg.svd(puntos - centro)[2][-1]
+        if np.abs((puntos - centro) @ n).max() > holgura:
+            return []
+        planos.append((n, centro))
+    return planos
+
+
+def _hueco_por_tramos(forma, espesor):
+    """B-2058: el kernel no desfasa entera una solevación reglada de elipses que giran, pero sí cada tramo entre dos
+    secciones. Se parte por las secciones, cada tramo se vacía abierto por las dos puntas, se suman las tapas y se une
+    todo. En las uniones la pared queda hasta un 3 % más fina (se mide). None si no se pudo."""
+    try:
+        planos = _secciones(forma)
+        if not planos:
+            return None
+        cortes = [_cara_plana(geo.plano_desde_normal(n, c), c, 2 * _diagonal(forma)) for n, c in planos]
+        partes = geo.solidos(_partir(forma, cortes))
+        if len(partes) != len(planos) + 1:
+            return None
+        paredes = []
+        for parte in partes:
+            puntas = [c for c in geo.caras(parte) if _plano_de_cara(c) is not None]
+            if len(puntas) != 2:
+                return None
+            paredes.append(_cascara(parte, puntas, -espesor, GeomAbs_Arc))
+        for cara in geo.caras(forma):
+            if (plano := _plano_de_cara(cara)) is not None:    # las tapas del cuerpo: una placa del espesor hacia adentro
+                # con un plano aparte: con el prisma de la propia cara el común del kernel daba vacío
+                base = _cara_plana(plano, plano.origen, 2 * _diagonal(forma))
+                adentro = -espesor * np.asarray(_punto_normal(cara)[1], float)
+                paredes.append(geo.booleano(forma, BRepPrimAPI_MakePrism(base, gp_Vec(*adentro)).Shape(), "intersecar"))
+        resultado = _unificar(geo.unir_todos(paredes))
+        if (not _ahuecado(forma, resultado, 0.0, True) or _resultado_imposible(forma, resultado, -espesor)
+                or _pared_medida(forma, [], resultado) < 0.96 * espesor):
+            return None
+    except geo.ErrorRecursos:
+        raise
+    except Exception:  # noqa: BLE001 — vía aparte: si falla, rige el error de siempre
+        return None
+    if (notas := _REDONDEADO.get()) is not None:
+        notas.append("fina")
+    return resultado
+
+
 def _cascara(forma, caras, espesor, union):
     if espesor > 0:
         try:
@@ -2271,6 +2341,8 @@ def _vaciar_en_si(forma, caras, ti, te, union, avisos):
             resultado = geo.booleano(exterior, interior, "cortar")
             if _ahuecado(forma, resultado, te, True):
                 break
+        if not te and geo.es_forma_libre(forma) and not _ahuecado(forma, resultado, te, True):
+            resultado = _hueco_por_tramos(forma, ti) or resultado
     resultado = _validar(resultado, "Vaciado")
     _exigir_pared_sin_cruces(forma, resultado, avisos)
     return resultado
