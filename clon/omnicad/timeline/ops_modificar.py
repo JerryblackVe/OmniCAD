@@ -602,9 +602,11 @@ class OpDesmoldeo(Operacion):
 class OpEscala(Operacion):
     """Escala de Fusion [GUID-D3F6F79B]: cuerpos, punto base, uniforme o no uniforme (X, Y, Z)."""
     TIPO, ETIQUETA, ICONO = "escala", "Escala", "⤢"
-    PARAMS = {"cuerpos": [], "bocetos": [], "punto": None, "tipo": "uniforme", "factor": "1", "fx": "1", "fy": "1", "fz": "1"}
+    PARAMS = {"cuerpos": [], "bocetos": [], "punto": None, "tipo": "uniforme", "factor": "1", "fx": "1", "fy": "1", "fz": "1",
+              "version_escala": 2}
     EXPRESIONES = ("factor", "fx", "fy", "fz")
     OPCIONES = {"tipo": ("uniforme", "no_uniforme")}
+    migrar_receta = _migrador("version_escala")     # B-2041: una receta vieja conserva sus caras B-spline
 
     def dependencias(self):
         return (_deps_objetivo(self.p["cuerpos"]) | set(self.p.get("bocetos") or []) | _deps_refs(self.p["punto"])) - {self.id}
@@ -632,6 +634,9 @@ class OpEscala(Operacion):
                 c.forma = sm.escalar(c.forma, punto, factor=E("factor"))
             else:
                 c.forma = sm.escalar(c.forma, punto, factores=(E("fx"), E("fy"), E("fz")))
+                if _version_de(p, "version_escala") == 2:   # B-2041: lo plano sigue plano; lo recto, recto
+                    from ..nucleo.solidos_crear_solevacion import _canonizar
+                    c.forma = _canonizar(c.forma)
             caja = geo.caja_envolvente(c.forma)
             if caja is not None:                    # el mismo tope de 1 km que mover, crear y extruir
                 acotar(float(np.abs(caja).max()), LONGITUD)

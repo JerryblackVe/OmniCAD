@@ -638,7 +638,7 @@ def resolver(forma, ref, umbral=0.35):
             avisar = avisar or dudosa or bool(repartido and tope == 1 and i != ref.get("indice")
                                               and hondo.count(1) > entorno[7][0][1])
     if i is None:
-        return None
+        return _convertida(ref, subs, firmas)
     if faltan and not _quieta(ref, firmas[i]):      # y la elegida no está donde estaba: es otra o se movió
         avisar = True
     if entorno and _movida(ref, medidas[tipo], firmas, i, reordenado):
@@ -668,6 +668,18 @@ def resolver(forma, ref, umbral=0.35):
     if not firme and (avisar or not (seguro or (en_su_posicion and _quieta(ref, firmas[i], con_tamano=True)))):
         _anotar_si_es_dudosa(ref, i, distancias, avisar)
     return subs[i]
+
+
+def _convertida(ref, subs, firmas):
+    """La subforma que ocupa el mismo lugar de la topología y de la caja que la referida, pero cambió entre curva o
+    superficie analítica y libre (B-2041: una escala no uniforme hace elipse del círculo y no reordena nada), o None."""
+    i, f = ref.get("indice"), ref["firma"]
+    if ref.get("de") != len(subs) or type(i) is not int or not 0 <= i < len(subs):
+        return None
+    g = firmas[i]
+    if (f["geom"] in _GEOM_LIBRE) == (g["geom"] in _GEOM_LIBRE) or "rel" not in f or "rel" not in g:
+        return None
+    return subs[i] if math.dist(f["rel"], g["rel"]) <= 1e-3 else None
 
 
 def _quieta(ref, g, con_tamano=False):
