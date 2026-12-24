@@ -1764,9 +1764,7 @@ class Plugin:
         botones = tuple(tuple(b) for b in botones)
         if botones and not viva:
             raise ValueError(f"Acción «{nombre}»: «botones» necesita «viva=True»")
-        if (len(botones) > 6 or len({b[0] for b in botones}) != len(botones)
-                or not all(len(b) == 2 and _id_valido(b[0]) and isinstance(b[1], str) and 0 < len(b[1].strip()) <= 30
-                           for b in botones)):
+        if not _botones_validos(botones):
             raise ValueError(f"Acción «{nombre}»: hasta 6 botones (clave sin repetir, texto de hasta 30 letras)")
         if viva and any(c[0] == "boton" for c in campos):
             raise ValueError(f"Acción «{nombre}»: con «viva», ningún campo puede llamarse «boton»")
@@ -2616,6 +2614,8 @@ def _validar_acciones(plugin, nombre, ocupados):
         accion = Accion(titulo.strip(), funcion, campos, valores)
         accion.__name__ = donde
         if clave in plugin._vivas:
+            if not _botones_validos(plugin._vivas[clave]):     # B-2145: aislado, los botones los manda el hijo
+                raise ValueError(f"{donde}: botones inválidos")
             accion.viva, accion.botones = True, plugin._vivas[clave]
         accion.plugin = nombre          # B-1306: a su perfil de aislamiento se le abren los archivos que la persona elige
         for i, c in enumerate(campos):
@@ -2626,6 +2626,13 @@ def _validar_acciones(plugin, nombre, ocupados):
         sdk_vista.validar_controles(donde, campos, tipos_seleccion)
         resultado[tipo] = (accion, campos, icono, ayuda)
     return resultado
+
+
+def _botones_validos(botones):
+    """Hasta 6 pares (clave sin repetir, texto de 1 a 30 letras): lo que entra en una tarjeta viva."""
+    return (len(botones) <= 6
+            and all(len(b) == 2 and _id_valido(b[0]) and isinstance(b[1], str) and 0 < len(b[1].strip()) <= 30 for b in botones)
+            and len({b[0] for b in botones}) == len(botones))
 
 
 def _validar_vistas(plugin, nombre):
