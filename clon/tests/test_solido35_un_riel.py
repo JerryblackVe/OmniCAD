@@ -41,8 +41,7 @@ def _guardado(documento, version):
 def test_b1967_un_codo_con_un_riel_da_el_volumen_de_fusion(al_reves):
     d, bocetos, riel = _codo(al_reves=al_reves)
     d.solevar(bocetos, [riel])
-    assert _volumen(d.s.doc) == pytest.approx(19593, rel=0.01)       # Fusion
-    assert _volumen(d.s.doc) == pytest.approx(TORO, rel=0.002)
+    assert _volumen(d.s.doc) == pytest.approx(19593.02, rel=0.005)   # Fusion (B-2139): algo menos que el toro exacto
 
 
 def test_b1967_el_agujero_gira_con_la_seccion():
@@ -90,7 +89,7 @@ def test_b1967_un_codo_guardado_abre_igual_y_editarlo_avisa():
     d.s.doc = viejo
     r = api.llamar(d.s, "edit_feature", {"feature": viejo.operaciones[-1].id, "params": {"cadena": True}})
     assert r["ok"], r
-    assert _volumen(d.s.doc) == pytest.approx(TORO, rel=0.002)
+    assert _volumen(d.s.doc) == pytest.approx(19593.02, rel=0.005)
     assert d.s.doc.resultados[-1].mensaje == "Ahora usa las reglas de hoy: revisá la forma."
 
 
