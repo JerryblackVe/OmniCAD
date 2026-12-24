@@ -10,6 +10,7 @@ from ..timeline.parametros import TEXTO, Magnitud, texto_resuelto, unidad_de
 from ..timeline.parametros import evaluar as evaluar_expresion
 from ..restricciones import objetos as _objetos
 from ..restricciones.boceto import expresiones_de_texto
+from .formulario import un_renglon
 from .editor_boceto_comun import (
     ANGULO,
     AVISO_BORRADAS,
@@ -500,6 +501,7 @@ class LienzoBaseMixin:
         if self._mostrar_conflictos_al_llegar:
             self._mostrar_conflictos_al_llegar = False
             self.mensaje.emit(self._aviso_conflictos() or "No hay restricciones ni cotas en conflicto.")
+            self._nombrar_conflictos()
 
     def geometria_en_conflicto(self, esperar=True):
         """Puntos y curvas que tocan las restricciones/cotas en conflicto (se dibujan en rojo)."""
@@ -517,6 +519,12 @@ class LienzoBaseMixin:
             return ""
         if self._diagnostico_agotado:
             return "Boceto muy grande: no se puede ver qué choca."
+        nombres = self._nombres_de(ids)
+        if not nombres:
+            return "Hay que quitar o cambiar varios vínculos."
+        return f"Chocan: {', '.join(nombres)}. Quitá o cambiá uno para resolverlo."
+
+    def _nombres_de(self, ids):
         nombres = []
         for i in ids:
             if i in self.b.cotas:
@@ -524,13 +532,22 @@ class LienzoBaseMixin:
                 nombres.append(f"cota {k.nombre or TIPOS_COTA[k.tipo].lower()} = {k.expresion}")
             elif i in self.b.restricciones:
                 nombres.append(f"{TIPOS_RESTRICCION[self.b.restricciones[i].tipo].lower()} ({i})")
-        if not nombres:
-            return "Hay que quitar o cambiar varios vínculos."
-        return f"Chocan: {', '.join(nombres)}. Quitá o cambiá uno para resolverlo."
+        return nombres
+
+    def _nombrar_conflictos(self):
+        """H94: «Qué choca» deja a la vista los nombres, uno por renglón (la barra de abajo solo dice cuántos)."""
+        texto = self.texto_conflictos()
+        nombres = self._nombres_de(self.conflictos_sin_esperar()) if texto else []
+        if nombres:
+            resto = len(nombres) - 8
+            renglones = nombres[:8] + ([f"y {resto} más"] if resto > 0 else [])
+            # espacios duros: con la letra grande el aviso se ensancha en vez de partir «= 200» a otro renglón
+            renglones = [un_renglon(r, 40).replace(" ", "\xa0") for r in renglones]
+            self.conflictos_nombrados.emit("\n".join(["Chocan:" if len(nombres) > 1 else "Choca:", *renglones]), texto)
 
     def _aviso_conflictos(self):
         """B-1908: lo que dice la barra de abajo, que es angosta (con letra al 150 % entran unas 24 letras): cuántas
-        chocan, que ya se ven en rojo. La lista entera (`texto_conflictos`) está en el globo del ⚠ de la paleta."""
+        chocan, que ya se ven en rojo. Los nombres salen aparte (`_nombrar_conflictos`) y en el globo del ⚠."""
         texto = self.texto_conflictos()
         ids = self.conflictos_sin_esperar() if texto else ()
         cotas, reglas = sum(i in self.b.cotas for i in ids), sum(i in self.b.restricciones for i in ids)
@@ -549,6 +566,7 @@ class LienzoBaseMixin:
             return texto
         texto = self.texto_conflictos() or self.texto_redundantes() or "No hay restricciones ni cotas en conflicto."
         self.mensaje.emit(self._aviso_conflictos() or texto)
+        self._nombrar_conflictos()
         self.update()
         return texto
 
