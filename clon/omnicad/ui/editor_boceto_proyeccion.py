@@ -86,6 +86,8 @@ class LienzoProyeccionMixin:
         else:
             self._elegidos_proy.append(info)
         self._nota_proy = ""
+        if self.herramienta == "perfil_giratorio" and self._eje_giro is not None:
+            self._avisar_eje_elegido()      # B-619: el «Ahora clic en lo que se gira» no queda abajo ya elegido
         self._emitir_proyeccion()
 
     def quitar_proyeccion(self, indice):
