@@ -934,13 +934,14 @@ class Documento:
         self._fijar_ocultos(nueva)
         anterior = self.operaciones[i]
         # SOLIDO-29: la receta vieja avisaba de algo que no aplicaba; si la edición pasa a las reglas de hoy, se dice
-        # B-2162: lo mismo con la «Dirección» calculada como antes
+        # B-2162 / B-1077: lo mismo con la «Dirección» calculada como antes
         cambia = ((anterior.p.get("version_solevacion") == 1 and nueva.p.get("version_solevacion") != 1
                    and NO_APLICADO in self.resultados[i].mensaje)
                   or (anterior.p.get("version_solevacion") != nueva.p.get("version_solevacion")
                       and DIRECCION_VIEJA in self.resultados[i].mensaje))
         # SOLIDO-35: con un solo riel las reglas de hoy pueden dar otra forma (B-1967); guardado sin tocar no cambia
-        renueva = (anterior.p.get("version_solevacion") in (1, 2, 3, 4) and nueva.p.get("version_solevacion") == 5
+        renueva = (anterior.p.get("version_solevacion") in (1, 2, 3, 4)      # desde la 5 el riel suelto ya giraba
+                   and nueva.p.get("version_solevacion") == nueva.PARAMS.get("version_solevacion")      # la de hoy
                    and len(nueva.p.get("carriles") or ()) == 1)
         if isinstance(anterior, OpBoceto) and isinstance(nueva, OpBoceto):      # H13: el editor ya lo hace; esto cubre la API
             valores = self.parametros.valores()

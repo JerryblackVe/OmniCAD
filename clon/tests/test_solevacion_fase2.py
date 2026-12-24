@@ -42,13 +42,14 @@ def test_b1060_el_peso_no_cambia_el_angulo_del_borde(solido, extremo):
     construir = sc.solevar if solido else sf.solevar_superficie
     areas = []
     for peso in (0.2, 1, 5) if extremo == "inicio" else (0.2, 1, 2):
-        forma = construir([circulo(10), circulo(10, 60)], condicion_exacta=True,
+        forma = construir([circulo(10), circulo(10, 60)], condicion_exacta=True, version=6,
                           **{f"condicion_{extremo}": {"tipo": "direccion", "angulo": 20, "peso": peso}})
         assert geo.es_valida(forma)
         cara = max(geo.caras(forma), key=geo.area)
         areas.append(geo.area(cara))
         u0, u1, v0, v1 = BRepTools.UVBounds_s(cara)
-        for f in (0.13, 0.37, 0.59, 0.84):
+        # en los cuartos sale con el ángulo pedido; entre ellos Fusion no gira el meridiano (B-1077)
+        for f in (0.0, 0.25, 0.5, 0.75):
             p, du, dv = gp_Pnt(), gp_Vec(), gp_Vec()
             BRepAdaptor_Surface(cara).D1(u0 + f * (u1 - u0), v0 if extremo == "inicio" else v1, p, du, dv)
             dr = (dv.X() * p.X() + dv.Y() * p.Y()) / 10
@@ -58,7 +59,7 @@ def test_b1060_el_peso_no_cambia_el_angulo_del_borde(solido, extremo):
     assert areas[0] < areas[1] < areas[2] if extremo == "inicio" else areas[0] > areas[1] > areas[2]
     if extremo == "fin":            # con peso 5 la pared tocaría el eje: error claro, nunca otro ángulo
         with pytest.raises(geo.ErrorGeometria, match="toca el eje"):
-            construir([circulo(10), circulo(10, 60)], condicion_exacta=True,
+            construir([circulo(10), circulo(10, 60)], condicion_exacta=True, version=6,
                       condicion_fin={"tipo": "direccion", "angulo": 20, "peso": 5})
 
 
