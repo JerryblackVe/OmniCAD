@@ -37,6 +37,7 @@ from ..nucleo.geometria import ErrorGeometria
 from ..nucleo import referencias as motor_refs
 from ..nucleo.perfiles import referencia
 from ..nucleo.solidos_crear_solevacion import NO_APLICADO
+from ..nucleo.superficies import DIRECCION_VIEJA
 from ..restricciones import ErrorBoceto
 from . import congelado
 from .entidades import (ErrorReferencia, cambiar_refs, completar, entorno_en_componente, es_de_texto,
@@ -933,10 +934,14 @@ class Documento:
         self._fijar_ocultos(nueva)
         anterior = self.operaciones[i]
         # SOLIDO-29: la receta vieja avisaba de algo que no aplicaba; si la edición pasa a las reglas de hoy, se dice
-        cambia = (anterior.p.get("version_solevacion") == 1 and nueva.p.get("version_solevacion") != 1
-                  and NO_APLICADO in self.resultados[i].mensaje)
+        # B-2162 / B-1077: lo mismo con la «Dirección» calculada como antes
+        cambia = ((anterior.p.get("version_solevacion") == 1 and nueva.p.get("version_solevacion") != 1
+                   and NO_APLICADO in self.resultados[i].mensaje)
+                  or (anterior.p.get("version_solevacion") != nueva.p.get("version_solevacion")
+                      and DIRECCION_VIEJA in self.resultados[i].mensaje))
         # SOLIDO-35: con rieles las reglas de hoy pueden dar otra forma (B-1967, B-1964, B-2139); sin editar no cambia
-        renueva = (anterior.p.get("version_solevacion") in (1, 2, 3, 4, 5) and nueva.p.get("version_solevacion") == 6
+        renueva = (anterior.p.get("version_solevacion") in (1, 2, 3, 4, 5)
+                   and nueva.p.get("version_solevacion") == nueva.PARAMS.get("version_solevacion")      # la de hoy
                    and bool(nueva.p.get("carriles")))
         if isinstance(anterior, OpBoceto) and isinstance(nueva, OpBoceto):      # H13: el editor ya lo hace; esto cubre la API
             valores = self.parametros.valores()
@@ -962,11 +967,12 @@ class Documento:
         self._terminar_recalculo(desde, calculo, revisar_autointersecciones)
         sdk.emitir("paso_editado", self, nueva)
         self._avisar_parametros(antes)
-        if cambia and self.resultados[i].estado == "ok":
-            self.resultados[i] = ResultadoPaso("aviso", "La pieza cambió: se aplican las reglas de hoy.")
-        elif renueva and self.resultados[i].estado in ("ok", "aviso"):     # el aviso propio del paso se conserva detrás
-            self.resultados[i] = ResultadoPaso("aviso", " ".join(filter(None, ("Ahora usa las reglas de hoy: revisá la forma.",
-                                                                              self.resultados[i].mensaje))))
+        if cambia and self.resultados[i].estado in ("ok", "aviso"):      # el aviso del paso no tapa que cambió
+            self.resultados[i] = ResultadoPaso("aviso", "La pieza cambió: se aplican las reglas de hoy. "
+                                                        f"{self.resultados[i].mensaje}".rstrip())
+        elif renueva and self.resultados[i].estado in ("ok", "aviso"):
+            self.resultados[i] = ResultadoPaso("aviso", "Ahora usa las reglas de hoy: revisá la forma. "
+                                                        f"{self.resultados[i].mensaje}".rstrip())
         return self.resultados[i]
 
     def pegar(self, receta, usa=()):

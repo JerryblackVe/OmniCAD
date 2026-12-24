@@ -1,6 +1,7 @@
 """B-462: un Barrido o una Solevación que se cruzan consigo mismos fallan con un mensaje claro, como Fusion
 (ASM_SELF_INTER), en vez de crear un cuerpo inválido. BRepCheck no los ve: `es_valida` da True con volumen negativo.
 Los pasos son los de los repros de E11 (evidencias/reportes_pc/2026-11-14_e11_barrido y _solevacion)."""
+import copy
 import json
 import re
 from pathlib import Path
@@ -28,7 +29,11 @@ REPROS = json.loads((Path(__file__).parent / "datos" / "b462_autointersecciones.
 def test_el_resultado_que_se_autointerseca_es_un_error_y_no_un_cuerpo(caso, que, con_cruces, monkeypatch):
     # B-490: con la máquina cargada el tope de 5 s se pasaba y daba aviso; el test mide la guarda, no el reloj
     monkeypatch.setattr(ops_solido, "PLAZO_CRUCES", 120.0)
-    doc = Documento.desde_dict(REPROS[caso])
+    receta = copy.deepcopy(REPROS[caso])
+    if que == "La solevación":      # como un paso de hoy: uno guardado antes solo avisa (B-2202)
+        receta["operaciones"][-1]["params"].update(version_tope=2,
+                                                   version_solevacion=ops_solido.OpSolevacion.PARAMS["version_solevacion"])
+    doc = Documento.desde_dict(receta)
     paso = doc.resultados[-1]
     assert paso.estado == "error", (paso.estado, paso.mensaje)
     assert f"{que} se autointerseca" in paso.mensaje, paso.mensaje

@@ -304,7 +304,7 @@ class OpSupSolevacion(_OpSuperficie):
             if not any(a.IsSame(x) for otro in rieles for x in otro for a in riel):     # otro tramo de una cadena ya elegida
                 rieles.append(riel)
         central = _curvas(p["linea_central"], estado, "la línea central")[1] if p["linea_central"] else None
-        version = _version_de(p, "version_solevacion", 6)
+        version = _version_de(p, "version_solevacion", self.PARAMS["version_solevacion"])
         avisos, notas = [] if version == 1 else None, []
         try:
             forma = _sf().solevar_superficie(
@@ -318,7 +318,8 @@ class OpSupSolevacion(_OpSuperficie):
             raise con_nombre_de_perfil(e, p["secciones"], estado) from None
         for texto in [*(avisos or ()), *notas]:
             ctx.aviso(texto)
-        _exigir_sin_autointersecciones(ctx, forma, "La lámina", "reordená los perfiles.", superficie=True)
+        _exigir_sin_autointersecciones(ctx, forma, "La lámina", "reordená los perfiles.", superficie=True,
+                                       avisar=version < self.PARAMS["version_solevacion"])
         self._nuevo(estado, ctx, forma)
 
 
