@@ -1470,7 +1470,7 @@ def ventana(activar, monkeypatch, tmp_path):
     from PySide6.QtWidgets import QApplication
     from omnicad import sdk
     from omnicad.timeline.documento import Documento
-    from omnicad.ui.comandos import CATALOGO
+    from omnicad.ui.comandos import CATALOGO, POR_TIPO
     from omnicad.ui.comandos.plugins import crear_comando
     from omnicad.ui.preferencias import Preferencias
     from omnicad.ui.ventana import VentanaPrincipal
@@ -1478,7 +1478,10 @@ def ventana(activar, monkeypatch, tmp_path):
     monkeypatch.setenv("OMNICAD_PREAJUSTES", str(tmp_path / "preajustes.json"))
     monkeypatch.setenv("OMNICAD_AJUSTES_INI", str(tmp_path / "p.ini"))
     for tipo, declaracion in sdk.COMANDOS_VISUALES.items():
-        monkeypatch.setitem(CATALOGO, tipo, crear_comando(tipo, declaracion))
+        clase = crear_comando(tipo, declaracion)
+        monkeypatch.setitem(CATALOGO, tipo, clase)
+        if clase.CLASE_OP is not None:       # como `registrar`: con POR_TIPO se abre la tarjeta al editar un paso
+            monkeypatch.setitem(POR_TIPO, clase.CLASE_OP.TIPO, clase)
     app = QApplication.instance() or QApplication([])
     v = VentanaPrincipal(Documento(), prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
     v.resize(1100, 750)
