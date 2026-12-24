@@ -2189,15 +2189,16 @@ def _empalmes_finos(forma, analisis, espesor):
 
 
 def _salientes_finos(forma, analisis, espesor):
-    """Caras de los salientes (pernos) que el desfase se come enteros: un grupo de caras parado sobre aristas cóncavas
-    que mide dos espesores o menos a lo ancho."""
+    """Caras de los salientes (pernos, nervios) que el desfase se come enteros: lo que está parado sobre aristas cóncavas
+    (un grupo de caras, o dos planas enfrentadas con su tapa: un nervio a ras de un costado comparte esa cara con el
+    cuerpo) y mide dos espesores o menos a lo ancho."""
     caras = geo.caras(forma)
     mapa = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
     indice = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
     for cara in caras:
         indice.Add(cara)
     padre = list(range(len(caras)))
-    concavas = []       # (cara, la de al lado, arista)
+    vecinas, concavas = [set() for _ in caras], []       # concavas: (cara, la de al lado, arista)
 
     def raiz(i):
         while padre[i] != i:
@@ -2209,6 +2210,8 @@ def _salientes_finos(forma, analisis, espesor):
         if len(lados) != 2:
             continue
         a, b = (indice.FindIndex(c) - 1 for c in lados)
+        vecinas[a].add(b)
+        vecinas[b].add(a)
         arista = TopoDS.Edge(arista)
         if ChFiDS_Concave in _tipos_arista(analisis, arista):
             concavas += [(a, b, arista), (b, a, arista)]
@@ -2217,7 +2220,12 @@ def _salientes_finos(forma, analisis, espesor):
     grupos = {}
     for i in range(len(caras)):
         grupos.setdefault(raiz(i), set()).add(i)
-    candidatos = list(grupos.values())
+    candidatos, paradas = list(grupos.values()), {a for a, _b, _e in concavas}
+    for a, b in _enfrentadas(caras, espesor):
+        if a in paradas or b in paradas:        # a ras, solo se quita la cara parada: la otra es del cuerpo
+            tapas = {c for c in vecinas[a] & vecinas[b] - paradas if vecinas[c] <= vecinas[a] | vecinas[b] | {a, b}}
+            if tapas:
+                candidatos.append(tapas | ({a, b} & paradas))
     sobran = set()
     for grupo in candidatos:
         # Hacia dónde está parado: las normales de lo que lo rodea, a lo largo de las aristas cóncavas. Si se anulan
