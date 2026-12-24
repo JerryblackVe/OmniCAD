@@ -595,7 +595,7 @@ def polilineas_boceto(boceto_resuelto, proyectadas=True):
     # del estado comparten el boceto resuelto: se guarda en él, con las primitivas y el plano como clave.
     mapa = getattr(boceto_resuelto, "mapa", None)
     caja = getattr(boceto_resuelto, "caja_hoja", None) if mapa is not None else None
-    clave = (prims, tuple(pl.origen), tuple(pl.u), tuple(pl.normal), None if mapa is None else mapa.radio, caja)
+    clave = (prims, tuple(pl.origen), tuple(pl.u), tuple(pl.normal), None if mapa is None else getattr(mapa, "firma", mapa.radio), caja)
     guardada = getattr(boceto_resuelto, "_polilineas", None)
     if guardada is not None and guardada[0] == clave:
         salida = list(guardada[1])
@@ -750,6 +750,7 @@ class Visor3D(QOpenGLWidget):
     camara_cambiada = Signal()
     modo_cambiado = Signal(object)
     plano_elegido = Signal(object)      # {"ref", "plano", "marco", "cara_ref"} al elegir un plano o una cara
+    cara_no_admitida = Signal()         # B-2201: clic en una cara curva sobre la que no se puede dibujar
     eleccion_cancelada = Signal()
     entidad_elegida = Signal(object)    # clic con un filtro de selección activo: dict de `elegir_entidad`
     clic_vacio = Signal()               # clic sin nada debajo (deselecciona)
@@ -1817,7 +1818,9 @@ class Visor3D(QOpenGLWidget):
                 u, v = pl.a_uv(o + d * t)
                 if u0 - mar <= u <= u1 + mar and v0 - mar <= v <= v1 + mar and t < mejor_t:
                     mejor_t, mejor = t, {"ref": ref, "plano": pl, "marco": None, "tris": None}
-        if caras and not (mejor is not None and self.eligiendo_planos()):   # B-762: el plano apuntado gana a la cara de atrás
+        # B-762: al pedir un plano, el apuntado gana a las caras planas. B-2201: no a una cara curva que lo tape.
+        apuntado, plana = mejor if self.eligiendo_planos() else None, False
+        if caras:
             cortes, tol = self._planos_corte(), max(self.distancia * 3e-3, 1e-3)
             for cid in self._formas:
                 choque = self._choque_dibujado(cid, o, d, mejor_t, cortes, tol)
@@ -1828,7 +1831,7 @@ class Visor3D(QOpenGLWidget):
                 if t < mejor_t - 1e-6:
                     cara = lista[indice[i]]
                     pl = geo.plano_de_cara(cara)
-                    ancla = None
+                    ancla, plana = None, pl is not None
                     if pl is None and self.eligiendo_planos():      # P-76: un cilindro o un cono sirve; su hoja nace donde se tocó
                         from ..nucleo.envolver import hoja_de_cara_curva
                         pl, ancla = hoja_de_cara_curva(cara, o + d * t)
@@ -1839,7 +1842,7 @@ class Visor3D(QOpenGLWidget):
                              "tris": tris[indice == indice[i]].reshape(-1, 3).astype(np.float32), "cuerpo": cid}
                     if ancla is not None:
                         mejor["ancla"] = ancla
-        return mejor
+        return apuntado if apuntado is not None and plana else mejor
 
     # ------------------------------------------------------------ selección de entidades (diálogos de comando)
     def set_filtro(self, filtros):
@@ -3428,6 +3431,8 @@ class Visor3D(QOpenGLWidget):
                     self.set_modo(None)
                 else:
                     self.plano_elegido.emit(hit)
+            elif hit is not None and self.modo == "elegir_plano":
+                self.cara_no_admitida.emit()
             return
         if e.button() == Qt.LeftButton and self.modo == "sel_libre":
             self._lazo = [pos]

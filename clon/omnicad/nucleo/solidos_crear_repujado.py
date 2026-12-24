@@ -5,8 +5,8 @@ from . import geometria as geo
 import math
 from .solidos_crear_occ import _registrar_tema
 from .solidos_crear_comun import (
-    _aristas_de, _caras_de, _engrosar_lamina, _explorar, _lista, _normal_superficie, _trasladar, _unificar, _unir,
-    _unit, _validar, _xyz,
+    _aristas_de, _cara, _caras_de, _engrosar_lamina, _explorar, _lista, _normal_superficie, _poligono, _trasladar,
+    _unificar, _unir, _unit, _validar, _xyz,
 )
 from .solidos_crear_extrusion import _prisma
 
@@ -86,6 +86,7 @@ def repujado_en_cuerpos(objetivos, caras_perfil, profundidad, *, tipo="relieve",
     if not caras:
         raise geo.ErrorGeometria("Elegí la cara sobre la que va el repujado.")
     sentido = (1.0 if es_relieve else -1.0) * (-1.0 if invertir else 1.0)
+    from .envolver import se_desenrolla
     herramientas = [[] for _ in objetivos]
     grupos = []                                       # caras planas con la misma normal: una sola zona
     for k, (i, cara) in enumerate(caras, 1):
@@ -98,9 +99,8 @@ def repujado_en_cuerpos(objetivos, caras_perfil, profundidad, *, tipo="relieve",
                 grupo.append((i, cara, pl))
             continue
         donde = f" (cara {k})" if len(caras) > 1 else ""
-        tipo_cara = BRepAdaptor_Surface(cara).GetType()
-        cilindro = tipo_cara == GeomAbs_Cylinder
-        cono = tipo_cara == GeomAbs_Cone and bool(envuelto)
+        cilindro = BRepAdaptor_Surface(cara).GetType() == GeomAbs_Cylinder
+        desarrollable = bool(envuelto) and se_desenrolla(cara)       # el boceto está en su hoja: cono o extrusión (P-609)
         if cilindro and not (envolver or cadena_tangente or envuelto):
             # B-848: 1 renglón en español simple (UX-9), sin hablar en código; la casilla la tilda el diálogo.
             raise geo.ErrorGeometria("Marcá «Envolver en la cara»" + donde + ".")
@@ -108,7 +108,7 @@ def repujado_en_cuerpos(objetivos, caras_perfil, profundidad, *, tipo="relieve",
         alineados = _alinear_repujado(perfiles, pl_perfil, desfase_h, desfase_v, giro)
         prof, efecto = -profundidad if invertir else profundidad, "relieve" if es_relieve else "grabado"
         herramientas[i].append(_envolver_en_cara(alineados, cara, prof, efecto, recortar=cadena_tangente, ancla=envuelto)
-                               if cilindro or cono else _proyectar_en_cara(alineados, cara, pl_perfil, prof, efecto))
+                               if cilindro or desarrollable else _proyectar_en_cara(alineados, cara, pl_perfil, prof, efecto))
     for grupo in grupos:
         for i, h in _repujado_en_grupo(perfiles, grupo, sentido * profundidad, adaptar, desfase_h, desfase_v, giro):
             herramientas[i].append(h)
@@ -400,16 +400,16 @@ def _interpolar_2d(puntos):
 
 
 def _aristas_envueltas(e, a_xy, mapa, superficie):
-    """Arista del boceto llevada a la cara (`mapa`: cilindro o cono). `a_xy` lleva un punto 3D del boceto a la hoja (mm). Las
-    curvas se interpolan EN mm (la hoja) y no en radianes: el desvío no crece con el radio. En el cilindro las rectas son
-    hélices exactas y la curva en (u, v) es afín a la de la hoja (se escalan sus polos); en el cono se interpola ya en
+    """Arista del boceto llevada a la cara (`mapa`: cilindro, cono o extrusión). `a_xy` lleva un punto 3D del boceto a la hoja
+    (mm). Las curvas se interpolan EN mm (la hoja) y no en radianes: el desvío no crece con el radio. En la extrusión (u, v)
+    son la misma hoja. En el cilindro las rectas son hélices exactas y la curva en (u, v) es afín a la de la hoja (se escalan sus polos); en el cono se interpola ya en
     (u, v), con más muestras cuanto más ángulo abarca el tramo (también las rectas, que ahí se curvan). Los lazos cerrados
     de una sola arista se parten en 4 (un lazo de una sola arista BSpline deja mal el engrosado)."""
     curva = BRepAdaptor_Curve(e)
     u_a, u_b = curva.FirstParameter(), curva.LastParameter()
     if e.Orientation() == TopAbs_REVERSED:
         u_a, u_b = u_b, u_a
-    cilindro = mapa.tipo == "cilindro"
+    cilindro = mapa.tipo != "cono"          # cilindro y extrusión: (u, v) es afín a la hoja
     if curva.GetType() == GeomAbs_Line and cilindro:
         tramos = [_segmento2d(*(gp_Pnt2d(*mapa.a_uv(a_xy(_xyz(curva.Value(u))))) for u in (u_a, u_b)))]
     else:
@@ -463,11 +463,13 @@ def _proyectar_en_cara(perfiles, cara, plano, profundidad, tipo):
 
 
 def _envolver_en_cara(perfiles, cara, profundidad, tipo, *, recortar=False, ancla=None):
-    """Envuelve los perfiles en una cara cilíndrica (boceto en cualquier plano paralelo al eje) o cónica (boceto sobre su hoja
-    tangente en `ancla` = [u, v]: `envolver.hoja_de_cara`) conservando las longitudes, y le da espesor según la normal de la cara."""
+    """Envuelve los perfiles en una cara cilíndrica (boceto en cualquier plano paralelo al eje), cónica o de extrusión
+    (boceto sobre su hoja tangente en `ancla` = [u, v]: `envolver.hoja_de_cara`) conservando las longitudes, y le da espesor
+    según la normal de la cara."""
     from .envolver import hoja_de_cara, mapa_de_cara
     sup = BRepAdaptor_Surface(cara)
     cono = sup.GetType() == GeomAbs_Cone
+    en_hoja = sup.GetType() != GeomAbs_Cylinder
     um = (sup.FirstUParameter() + sup.LastUParameter()) / 2
     vm = (sup.FirstVParameter() + sup.LastVParameter()) / 2
     p, nrm = _normal_orientada(cara, um, vm)
@@ -475,17 +477,16 @@ def _envolver_en_cara(perfiles, cara, profundidad, tipo, *, recortar=False, ancl
     for f in perfiles:
         nf = _normal_superficie(f)
         c = np.array(geo.centro_masa(f, superficie=True))
-        if cono:                                    # la hoja del boceto: su plano es tangente a la cara en el ancla
+        if en_hoja:                                 # la hoja del boceto: su plano es tangente a la cara en el ancla
             pl = geo.plano_de_cara(f)
             mapa = hoja_de_cara(cara, ancla)
             hoja_pl = mapa.plano_hoja()
             if abs(float((pl.origen - hoja_pl.origen) @ hoja_pl.normal)) > 1e-4 or abs(float(hoja_pl.normal @ pl.normal)) < 1 - 1e-6:
-                raise geo.ErrorGeometria("⚠ Dibujá el boceto sobre la cara cónica.")
+                raise geo.ErrorGeometria("⚠ Dibujá el boceto sobre esa cara curva.")
 
             def a_xy(q, hoja_pl=hoja_pl):         # los ejes son los de la hoja, no los que el plano del perfil trae
                 rel = np.asarray(q, float) - hoja_pl.origen
                 return float(rel @ hoja_pl.u), float(rel @ hoja_pl.v)
-            limite_fi = math.pi * mapa._seno
         else:
             mapa0 = mapa_de_cara(cara, p)       # solo para el eje y el radio del cilindro
             o, z, radio = mapa0.origen, mapa0.eje, mapa0.radio
@@ -500,10 +501,13 @@ def _envolver_en_cara(perfiles, cara, profundidad, tipo, *, recortar=False, ancl
                 return float(rel @ et), float(rel @ z)
         # B-849: hasta una vuelta completa (2π·r) el contorno se reparte sin dar dos vueltas; más ancho no entra.
         hoja = np.array([a_xy(q) for q in np.asarray(geo.teselar(f)[0], float).reshape(-1, 3)])
+        trozos = [f]
         if cono:
             fi = np.arctan2(hoja[:, 0], hoja[:, 1] + mapa._rho0)
-            if float(hoja[:, 1].min() + mapa._rho0) <= 0 or float(np.abs(fi).max()) >= limite_fi - 1e-6:
+            if float(hoja[:, 1].min() + mapa._rho0) <= 0 or float(np.abs(fi).max()) >= math.pi * mapa._seno - 1e-6:
                 continue
+        elif en_hoja:
+            trozos = _recortar_a_extrusion(f, mapa, hoja, profundidad, tipo)
         else:
             ancho = float(hoja[:, 0].max() - hoja[:, 0].min())
             if ancho > 2 * math.pi * mapa.radio + 1e-6:
@@ -512,36 +516,71 @@ def _envolver_en_cara(perfiles, cara, profundidad, tipo, *, recortar=False, ancl
             # repujaría del otro lado: queda afuera, como un perfil fuera de las caras.
             if float(hoja[:, 0].max()) > mapa.limite_x + 1e-6 or float(hoja[:, 0].min()) < -mapa.limite_x - 1e-6:
                 continue
-        o, z = mapa.origen, mapa.eje
-        afuera = float(nrm @ (p - o - z * float((p - o) @ z))) > 0      # macizo (True) o agujero
         superficie = mapa.superficie()
-        exterior = BRepTools.OuterWire_s(f)
-        envueltos = []
-        for w in [exterior] + [TopoDS.Wire(w) for w in _explorar(f, TopAbs_WIRE) if not w.IsSame(exterior)]:
-            mk = BRepBuilderAPI_MakeWire()
-            for e in _aristas_de(w):
-                for arista in _aristas_envueltas(e, a_xy, mapa, superficie):
-                    mk.Add(arista)
-            if not mk.IsDone():
-                raise geo.ErrorGeometria("⚠ No se envolvió el contorno en la cara.")
-            envueltos.append(mk.Wire())
-        mf = BRepBuilderAPI_MakeFace(superficie, envueltos[0], True)
-        for w in envueltos[1:]:
-            mf.Add(w)
-        arreglo = ShapeFix_Face(mf.Face())
-        arreglo.Perform()
-        lamina = arreglo.Face()
-        partes = _booleana_caras([lamina], [cara], BRepAlgoAPI_Common) if recortar else lamina
-        if partes is None:
-            raise geo.ErrorGeometria("⚠ No se pudo recortar el repujado en la cara.")
-        for parte in _caras_de(partes):
-            bu0, bu1, bv0, bv1 = BRepTools.UVBounds_s(parte)
-            p_l, n_l = _normal_orientada(parte, (bu0 + bu1) / 2, (bv0 + bv1) / 2)
-            normal_afuera = float(n_l @ (p_l - o - z * float((p_l - o) @ z))) > 0
-            # relieve: hacia afuera del material (lejos del eje en un macizo, hacia el eje en un agujero)
-            lejos_del_eje = (tipo == "relieve") == afuera
-            herramientas.append(_engrosar_lamina(parte, profundidad if lejos_del_eje == normal_afuera else -profundidad))
+        for trozo in trozos:
+            exterior = BRepTools.OuterWire_s(trozo)
+            envueltos = []
+            for w in [exterior] + [TopoDS.Wire(w) for w in _explorar(trozo, TopAbs_WIRE) if not w.IsSame(exterior)]:
+                mk = BRepBuilderAPI_MakeWire()
+                for e in _aristas_de(w):
+                    for arista in _aristas_envueltas(e, a_xy, mapa, superficie):
+                        mk.Add(arista)
+                if not mk.IsDone():
+                    raise geo.ErrorGeometria("⚠ No se envolvió el contorno en la cara.")
+                envueltos.append(mk.Wire())
+            mf = BRepBuilderAPI_MakeFace(superficie, envueltos[0], True)
+            for w in envueltos[1:]:
+                mf.Add(w)
+            arreglo = ShapeFix_Face(mf.Face())
+            arreglo.Perform()
+            lamina = arreglo.Face()
+            partes = _booleana_caras([lamina], [cara], BRepAlgoAPI_Common) if recortar else lamina
+            if partes is None:
+                raise geo.ErrorGeometria("⚠ No se pudo recortar el repujado en la cara.")
+            for parte in _caras_de(partes):
+                bu0, bu1, bv0, bv1 = BRepTools.UVBounds_s(parte)
+                p_l, n_l = _normal_orientada(parte, (bu0 + bu1) / 2, (bv0 + bv1) / 2)
+                # relieve: hacia afuera del material (en un cilindro: lejos del eje si es macizo, hacia el eje si es agujero)
+                if mapa.tipo == "extrusion":
+                    hacia = float(n_l @ mapa.normal(mapa.a_hoja(p_l)[0])[0]) > 0
+                    sale = tipo == "relieve"
+                else:
+                    o, z = mapa.origen, mapa.eje
+                    hacia = float(n_l @ (p_l - o - z * float((p_l - o) @ z))) > 0       # la lámina mira lejos del eje
+                    sale = (tipo == "relieve") == (float(nrm @ (p - o - z * float((p - o) @ z))) > 0)   # macizo o agujero
+                herramientas.append(_engrosar_lamina(parte, profundidad if sale == hacia else -profundidad))
     return _unir(herramientas) if herramientas else geo.compuesto([])
+
+
+def _recortar_a_extrusion(f, mapa, hoja, profundidad, tipo):
+    """Los pedazos del perfil `f` que caben en la hoja de una extrusión: abierta, termina en los bordes de la cara; cerrada,
+    da la vuelta como el cilindro. `hoja`: sus puntos (x, y). Error claro si la profundidad llega al centro de la curva."""
+    x0, x1 = float(hoja[:, 0].min()), float(hoja[:, 0].max())
+    desde, hasta = mapa.rango_x
+    if mapa.cerrada:
+        if x1 - x0 > mapa.largo + 1e-6:
+            raise geo.ErrorGeometria(f"Más ancho que la cara (máx. {mapa.largo:.1f} mm).")
+        if x0 < desde - 1e-6 or x1 > hasta + 1e-6:
+            return []
+        trozos = [f]
+    elif x1 <= desde or x0 >= hasta:
+        return []
+    elif x0 < desde - 1e-6 or x1 > hasta + 1e-6:
+        hoja_pl = mapa.plano_hoja()
+        alto = 2 * float(np.abs(hoja[:, 1]).max()) + 1
+        banda = _cara(_poligono([hoja_pl.a_3d(u, v) for u, v in ((desde, -alto), (hasta, -alto), (hasta, alto), (desde, alto))]))
+        partes = _booleana_caras([f], [banda], BRepAlgoAPI_Common)
+        trozos = [] if partes is None else _caras_de(partes)
+    else:
+        trozos = [f]
+    sentido = 1.0 if tipo == "relieve" else -1.0
+    if profundidad < 0:                                    # invertida: va para el otro lado
+        sentido, profundidad = -sentido, -profundidad
+    maximo = mapa.radio_hacia(max(x0, desde), min(x1, hasta), sentido)
+    if profundidad > maximo - 1e-3:
+        entra = f"{math.floor((maximo - 0.001) * 10) / 10:.1f}".replace(".", ",")        # hacia abajo: ese número anda
+        raise geo.ErrorGeometria(f"Ahí entra hasta {entra} mm.")
+    return trozos
 
 
 _registrar_tema(globals())

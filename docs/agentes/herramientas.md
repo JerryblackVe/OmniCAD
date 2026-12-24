@@ -991,7 +991,7 @@ Bocetos 2D: geometría, restricciones y cotas.
 | [`add_constraint`](#add_constraint) | sí | Restringe entidades del boceto (ids de get_sketch: curvas y puntos). |
 | [`replace_constraint`](#replace_constraint) | sí | Cambia una restricción por otra sobre las mismas entidades y con el mismo id, en un solo paso (en la ventana: clic derecho en su símbolo › Cambiar por; si la nueva no quita ningún grado de libertad —el boceto ya la cumple por otras—, falla con SKETCH_OVERCONSTRAINED y queda la anterior, igual que add_constraint). |
 | [`add_dimension`](#add_dimension) | sí | Agrega una cota (dimensión) que maneja la geometría. |
-| [`map_to_face`](#map_to_face) | no | Lleva puntos entre la hoja plana de un boceto sobre una cara curva (cilindro o cono) y la cara 3D, sin deformar las medidas (arco = distancia en la hoja). direction=to_face: puntos [x, y] del boceto (mm) → [x, y, z] en la cara; to_sheet: puntos [x, y, z] de la cara → [x, y] de la hoja. |
+| [`map_to_face`](#map_to_face) | no | Lleva puntos entre la hoja plana de un boceto sobre una cara curva (cilindro, cono o extrusión) y la cara 3D, sin deformar las medidas (arco = distancia en la hoja). direction=to_face: puntos [x, y] del boceto (mm) → [x, y, z] en la cara; to_sheet: puntos [x, y, z] de la cara → [x, y] de la hoja. |
 | [`get_sketch`](#get_sketch) | no | Informe de un boceto: plano y su marco 3D, entidades con ids estables (coordenadas ya resueltas por el solver), puntos, restricciones, cotas con su valor, perfiles (índice, área mm², centroide, caja [min/max en coordenadas del boceto] y curvas del borde) y estado del solver en la clave `status` (fully_constrained, under_constrained, over_constrained) con los grados de libertad en `dof`. Cada punto y curva trae state: free, determined o fixed (conflict si el boceto está en conflicto). conflicts lista los ids de restricciones/cotas cuya retirada individual resuelve el conflicto (vacía sin conflicto o si hacen falta varias retiradas). origin=0 y axes={x:-1,y:-2} son ids reservados citables en add_constraint/add_dimension; las referencias se materializan como construcción fija al citarlas y no forman perfiles. dimensions incluye name (dN), el parámetro de cada cota, sincronizado con get_parameters/set_parameter, y reference: true indica una cota driven cuyo value es la medida actual y no aporta restricciones ni reduce dof. |
 | [`find_redundant_constraints`](#find_redundant_constraints) | no | Dice qué restricciones y cotas SOBRAN en un boceto: las que no quitan ningún grado de libertad porque otras ya fijan lo mismo (el boceto está sobre-definido pero se puede cumplir; no es un conflicto, para eso mirá `conflicts` de get_sketch). |
 | [`find_underconstrained`](#find_underconstrained) | no | Lista la geometría SUBRESTRINGIDA del boceto (Fusion: Find Under-Constrained, en la Paleta de boceto): las curvas y los puntos que todavía se pueden mover porque ninguna restricción ni cota los fija. |
@@ -1273,12 +1273,12 @@ Agrega una cota (dimensión) que maneja la geometría. El valor es un número (m
 
 ### `map_to_face`
 
-Lleva puntos entre la hoja plana de un boceto sobre una cara curva (cilindro o cono) y la cara 3D, sin deformar las medidas (arco = distancia en la hoja). direction=to_face: puntos [x, y] del boceto (mm) → [x, y, z] en la cara; to_sheet: puntos [x, y, z] de la cara → [x, y] de la hoja. Los puntos de la hoja más allá de `wrapped.limits.x` (media vuelta del ancla) no vuelven al mismo lugar: se avisa. No cambia el documento.
+Lleva puntos entre la hoja plana de un boceto sobre una cara curva (cilindro, cono o extrusión) y la cara 3D, sin deformar las medidas (arco = distancia en la hoja). direction=to_face: puntos [x, y] del boceto (mm) → [x, y, z] en la cara; to_sheet: puntos [x, y, z] de la cara → [x, y] de la hoja. Los puntos de la hoja fuera de `wrapped.limits.x_range` (media vuelta del ancla, o los bordes de una extrusión abierta) no vuelven al mismo lugar: se avisa. No cambia el documento.
 
 - Modifica el documento: no.
 - Parámetros:
   - `points` (lista de lista de número; obligatorio): lista de puntos: [x, y] (to_face) o [x, y, z] (to_sheet), en mm.
-  - `sketch` (texto; opcional, por defecto `null`): id o nombre de un boceto creado sobre una cara curva (create_sketch con una cara cilíndrica o cónica); vacío = el último.
+  - `sketch` (texto; opcional, por defecto `null`): id o nombre de un boceto creado sobre una cara curva (create_sketch con una cara curva); vacío = el último.
   - `direction` ("to_face" | "to_sheet"; opcional, por defecto `"to_face"`): to_face (hoja → cara 3D) o to_sheet (cara 3D → hoja).
 - CLI: `omnicad call map_to_face --doc pieza.omnicad points=…`
 
