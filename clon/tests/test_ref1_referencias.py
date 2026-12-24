@@ -220,6 +220,9 @@ def test_el_aviso_de_un_archivo_sin_la_marca_sale_de_su_cache_de_pasos(tmp_path,
     manifiesto = json.loads(miembros["manifiesto.json"])
     del manifiesto["dudas"]
     pasos = json.loads(miembros["cache/pasos.json"]) | {"codigo": "el de la version anterior"}
+    def vieja(d):      # como la guardaba la versión anterior: sus referencias sin lo que se anota hoy
+        return {k: v for k, v in d.items() if k not in ("entorno", "historia")}
+    miembros["receta.json"] = json.dumps(json.loads(miembros["receta.json"], object_hook=vieja)).encode()
     miembros["manifiesto.json"] = json.dumps(manifiesto).encode()
     miembros["cache/pasos.json"] = json.dumps(pasos).encode()
     with zipfile.ZipFile(ruta, "w") as z:
@@ -228,6 +231,11 @@ def test_el_aviso_de_un_archivo_sin_la_marca_sale_de_su_cache_de_pasos(tmp_path,
     abierto = proyecto.abrir(ruta)
     assert not getattr(abierto, "_abierto_de_cache", False)      # se recalculó: la caché no valía
     assert (abierto.resultados[-1].estado, abierto.resultados[-1].mensaje) == ("aviso", texto)
+    paso = abierto.operaciones[-1]
+    abierto.reemplazar(paso.id, paso, confirmar=True)      # Aceptar en la ventana: el aviso se va y no vuelve
+    proyecto.guardar(abierto, ruta)
+    otra = proyecto.abrir(ruta).resultados[-1]
+    assert (otra.estado, otra.mensaje) == ("ok", "")
 
 
 @pytest.mark.parametrize("pasos", [b"{", b"7", b'{"pasos": [{"op": [], "mensaje": 3}]}', b"[" * 100000])
