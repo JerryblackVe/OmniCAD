@@ -1,6 +1,6 @@
 ## Registro
 - **2026-12-24 · Tanda 26, cierre.** P-609 y B-2201 con mouse 8/8 en Windows, abanico de 40 mm ±0,05 %; B-2202 cerrado. B-2207: Patrones sin copias en el aire (`test_en_cara_pared_extruida_abierta_no_pone_copias_en_el_aire`).
-- **2026-12-24 · Tanda 26.** `item/TANDA-26`: mezcla SOLEV-26, B-2205, B-1982, P-609, BOCETO lotes 35, 37 y 39A y NIVELES. Docs: filas cerradas y B-2237 a B-2253.
+- **2026-12-24 · Tanda 26.** `item/TANDA-26`: mezcla SOLEV-26, B-2205, B-1982, P-609, BOCETO lotes 35, 37 y 39A y NIVELES. Docs: filas cerradas y B-2237 a B-2254.
 - **2026-12-24 · Solevación.** B-2062, B-1451, B-1964 (Parcial), B-2014, B-2139, B-1077, B-2162, B-2202. version_solevacion 6. Pruebas `test_b1964_*`, `test_b1077_*`, `test_b2162_*`, `test_b2202_*`.
 - **2026-12-24 · Vaciado.** B-2058, B-2166, B-2167, B-2170, B-2171, B-2205, B-1966 y B-2168 (afuera). version_vaciado 3. Pruebas `test_b2166_*`, `test_b2167_*`, `test_b2171_*`, `test_b2205_*`.
 - **2026-12-24 · Vaciado.** B-1982 (copia de grado 3 para paredes pesadas), B-2163, B-2164, B-2165, B-2174. Pruebas `test_b1982_*`, `test_b2163_*`, `test_b2165_*`, `test_b2174_*`.
