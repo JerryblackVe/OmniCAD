@@ -15,7 +15,6 @@ Límites del kernel (no los tiene OpenCascade, no se emulan):
   con `_mezclar` (el inglete con las aristas entre chaflanes redondeadas).
 - Desmoldeo: solo caras planas, cilíndricas o cónicas (BRepOffsetAPI_DraftAngle); sin "Parting Line".
 """
-import itertools
 import math
 import os
 import tempfile
@@ -3052,19 +3051,71 @@ def _ahuecado(forma, resultado, te, cerrado):
     return volumen > 0 and (te > 0 or volumen < geo.volumen_exacto(forma) * (1 - 1e-9))
 
 
-def _puntos_de_prueba(caras, ti):
-    """Puntos hacia adentro de cada cara, pasado el espesor. En un vaciado bien hecho casi todos son hueco."""
-    for cara in caras:
-        u0, u1, v0, v1 = BRepTools.UVBounds_s(cara)
-        superficie = BRepGProp_Face(cara)
-        for a in (0.2, 0.5, 0.8):
-            for b in (0.2, 0.5, 0.8):
-                p, n = gp_Pnt(), gp_Vec()
-                superficie.Normal(u0 + (u1 - u0) * a, v0 + (v1 - v0) * b, p, n)
-                if n.Magnitude() > 1e-9:
-                    q, n = _np(p), _np(n) / n.Magnitude()
-                    for hondo in (1.1, 2.0):
-                        yield q - n * ti * hondo
+TOPE_SOSPECHOSOS = 40      # veredictos contra el núcleo: donde falta hueco de verdad, los primeros ya lo dicen
+
+
+def _sospechosos(forma, quitadas, quedan, ti, resultado, concavas):
+    """B-2218: puntos repartidos por TODA la superficie que queda, metidos 1,1 y 2 espesores, que están dentro de la
+    pieza, lejos de toda cara que queda y siguen siendo material, los más lejanos primero. Todo en bloque (mallas) para
+    no pagar el núcleo punto por punto; son candidatos: el veredicto exacto lo da quien llama."""
+    from scipy.spatial import cKDTree
+
+    from . import comparar_malla, revision          # local: revision carga medio núcleo
+    from . import malla as ml
+    piel = _triangulos_caras(quedan)
+    if not len(piel):
+        return []
+    normal = np.cross(piel[:, 1] - piel[:, 0], piel[:, 2] - piel[:, 0])
+    doble = np.linalg.norm(normal, axis=1)
+    piel, normal, doble = piel[doble > 1e-12], normal[doble > 1e-12], doble[doble > 1e-12]
+    azar = np.random.default_rng(0)     # fijo: la misma pieza da siempre lo mismo
+    celda = float(doble.sum()) / 2 / min(4000, max(1000, 200 * len(piel) ** 0.5))
+    cuantos = np.ceil(doble / 2 / celda).astype(int)        # al menos uno por triángulo: no queda cara sin mirar
+    de = np.repeat(np.arange(len(piel)), cuantos)
+    u, v = azar.random((2, len(de)))
+    pasados = u + v > 1
+    u[pasados], v[pasados] = 1 - u[pasados], 1 - v[pasados]
+    solo = cuantos[de] == 1
+    u[solo] = v[solo] = 1 / 3
+    t = piel[de]
+    base = t[:, 0] + u[:, None] * (t[:, 1] - t[:, 0]) + v[:, None] * (t[:, 2] - t[:, 0])
+    hacia = normal[de] / doble[de, None]
+    puntos = np.concatenate([base - hacia * ti * hondo for hondo in (1.1, 2.0)])
+
+    def medir(tris, p, hasta):
+        """Distancia de cada punto a la malla `tris` (de los que están a `hasta` o menos, alcanza con saber eso)."""
+        m = ml.Malla(tris.reshape(-1, 3), np.arange(3 * len(tris)).reshape(-1, 3))
+        return comparar_malla.Superficie(m, pedazos=max(4 * len(tris), 2000)).mas_cercano(p, hasta)[0]
+
+    def adentro(tris, p):
+        """¿Cada punto de `p` está dentro del cuerpo mallado `tris`? El primer triángulo que toca el rayo mira igual."""
+        rayo = np.array([0.5377, 0.6188, 0.5721])
+        rayo /= np.linalg.norm(rayo)
+        _t, choque = revision.primer_choque(p, rayo[None], tris, 1e-7)
+        n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+        return (choque >= 0) & (n[choque] @ rayo > 0)
+
+    nuevas = _triangulos_caras(geo.caras(resultado))
+    puntos = puntos[adentro(nuevas, puntos)]       # primero el resultado: es el que más descarta
+    if len(puntos):
+        puntos = puntos[adentro(np.concatenate([piel, _triangulos_caras(list(quitadas))]), puntos)]
+    if concavas and len(puntos):    # una esquina viva hacia adentro deja pared hasta √2 espesores de su arista
+        orillas = []
+        for arista, _m, _n in concavas:
+            curva = BRepAdaptor_Curve(arista)
+            a, b = curva.FirstParameter(), curva.LastParameter()
+            largo = math.dist(_np(curva.Value(a)), _np(curva.Value((a + b) / 2))) * 2
+            orillas += [_np(curva.Value(float(x))) for x in np.linspace(a, b, max(9, min(int(largo / ti * 3), 400)))]
+        cerca = cKDTree(np.array(orillas)).query(puntos, distance_upper_bound=1.45 * ti)[0]
+        puntos = puntos[cerca > 1.45 * ti]
+    # junto a una pared apenas gruesa (el núcleo aproxima, en la boca hasta 0,4 de más) está la cavidad: no es un hueco
+    if len(puntos):
+        puntos = puntos[medir(nuevas, puntos, 0.5 * ti) > 0.5 * ti]
+    if not len(puntos):
+        return []
+    distancia = medir(piel, puntos, 1.05 * ti)
+    lejanos = distancia > 1.05 * ti
+    return puntos[lejanos][np.argsort(-distancia[lejanos])][:TOPE_SOSPECHOSOS]
 
 
 def _estado(clasificadores, p):
@@ -3084,6 +3135,7 @@ def _rincones(forma, quedan):
     """(arista, punto medio, normales de sus dos caras o None si una se quita) de cada arista viva hacia adentro."""
     analisis = _analisis(forma, 1.0)
     mapa = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+    halladas = 0
     for arista in _aristas(forma):
         arista = TopoDS.Edge(arista)
         lados = [TopoDS.Face(c) for c in _padres(mapa, arista)]
@@ -3091,8 +3143,8 @@ def _rincones(forma, quedan):
             continue
         curva = BRepAdaptor_Curve(arista)
         t = (curva.FirstParameter() + curva.LastParameter()) / 2
-        normales = None
-        if all(_contiene(quedan, c) for c in lados):
+        normales, halladas = None, halladas + 1
+        if halladas <= TOPE_AGUJEROS and all(_contiene(quedan, c) for c in lados):
             normales = [_normal_en_arista(arista, c, t) for c in lados]
         yield arista, _np(curva.Value(t)), normales
 
@@ -3106,22 +3158,17 @@ def _juzgar(forma, quitadas, ti, resultado, afilado):
         pared = geo.compuesto(quedan)
         antes = [BRepClass3d_SolidClassifier(x) for x in geo.solidos(forma)]
         despues = [BRepClass3d_SolidClassifier(x) for x in geo.solidos(resultado)]
-        rincones = list(itertools.islice(_rincones(forma, quedan), TOPE_AGUJEROS)) if afilado else []
-        esquinas = geo.compuesto([r[0] for r in rincones]) if rincones else None
+        concavas = list(_rincones(forma, quedan)) if afilado else []
+        rincones = concavas[:TOPE_AGUJEROS]
 
         def lejos(p):
             v = BRepBuilderAPI_MakeVertex(gp_Pnt(*(float(x) for x in p))).Vertex()
             medida = BRepExtrema_DistShapeShape(v, pared)
-            if not medida.IsDone() or medida.Value() < 1.05 * ti:
-                return False
-            if medida.SupportTypeShape2(1) != BRepExtrema_IsInFace:
-                return False
-            # una esquina viva hacia adentro deja pared hasta √2 espesores de su arista
-            return esquinas is None or _distancia(v, esquinas) > 1.45 * ti
+            return (medida.IsDone() and medida.Value() >= 1.05 * ti
+                    and medida.SupportTypeShape2(1) == BRepExtrema_IsInFace)
 
-        # ponytail: hasta 40 caras; un lado macizo entero toca muchas
         falta = any(_estado(despues, p) == "dentro" and _estado(antes, p) == "dentro" and lejos(p)
-                    for p in _puntos_de_prueba(quedan[:40], ti))
+                    for p in _sospechosos(forma, quitadas, quedan, ti, resultado, concavas))
         redondeado = False
         for _a, m, normales in rincones:
             if normales is None:
