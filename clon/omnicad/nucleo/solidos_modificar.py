@@ -1873,7 +1873,7 @@ def _desfase_intento(forma, distancia, union, interseccion):
 
 
 def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, direccion="interior",
-            tangente=True, tipo="afilado", avisos=None):
+            tangente=True, tipo="afilado", avisos=None, abierta_es_error=True):
     """Vaciado (Shell): quita `caras_quitar` y deja paredes de espesor constante.
 
     direccion: "interior" | "exterior" | "ambos" (usa espesor_interior / espesor_exterior).
@@ -1881,6 +1881,7 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
     tangente: suma las caras tangentes a las elegidas (Tangent Chain); si la cadena se lleva casi todo el cuerpo y así
     no sale, se quitan solo las elegidas y se avisa (B-1755).
     tipo: "afilado" (Sharp Offset) | "redondeado" (Rounded Offset).
+    abierta_es_error: un resultado con bordes abiertos es error (B-2115); False, para lo ya guardado, solo avisa.
     """
     if direccion not in ("interior", "exterior", "ambos"):
         raise geo.ErrorGeometria(f"Dirección de vaciado desconocida: {direccion}")
@@ -1896,7 +1897,20 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
     elegidas = list(caras_quitar or [])
     resultado = _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos)
     _control_final(forma, resultado, te, not elegidas)
+    _control_bordes(forma, resultado, abierta_es_error, avisos)
     return resultado
+
+
+def _control_bordes(forma, resultado, abierta_es_error, avisos):
+    """B-2115: OCC marca la cáscara como cerrada aunque le falten caras (la L que gira, sin las tapas, quedaba con 22
+    bordes abiertos). Coserlos no sirve: son rendijas."""
+    from . import revision          # local: revision carga medio núcleo
+    if not revision._topologia(resultado)["libres"] or revision._topologia(forma)["libres"]:
+        return
+    if abierta_es_error:
+        raise geo.ErrorGeometria("⚠ El vaciado dejaba la pieza abierta: probá otro espesor")
+    if avisos is not None:
+        avisos.append("El vaciado dejó la pieza abierta: revisala.")
 
 
 def _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos):
