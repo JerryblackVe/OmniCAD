@@ -26,6 +26,7 @@ class Pestana:
     camara: dict | None = None          # `Visor3D._camara()` al dejar la pestaña
     orto_cara: bool = False
     seleccion: list = field(default_factory=list)
+    estado_seleccion: object = None     # el modelo sobre el que se armó `seleccion` (B-2157)
     mallas: dict = field(default_factory=dict)      # `Visor3D._cache`: volver no tesela de nuevo
     por_autoguardar: bool = False       # quedó atrás con cambios que el autoguardado todavía no escribió
 
