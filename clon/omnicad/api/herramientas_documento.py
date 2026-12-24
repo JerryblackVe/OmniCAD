@@ -866,7 +866,10 @@ def edit_feature(sesion, feature: str, params: dict):
         nueva.p["eje_0"] = eje_cero(como_eje(resolver(nueva.p["refs"][0], estado))[1])
     from ..sdk import _permitir_archivos
     _permitir_archivos(nueva.TIPO, params)     # P-424: la ruta la puso quien llama, no un archivo
-    sesion.doc.reemplazar(op.id, nueva)
+    antes = sesion._estados_pasos().get(op.id)
+    res = sesion.doc.reemplazar(op.id, nueva)
+    if res.estado == "aviso" and (res.estado, res.mensaje) == antes:   # sigue avisando: la transacción solo cuenta lo nuevo
+        sesion.avisar(f"{nueva.nombre} ({nueva.id}): {res.mensaje}")
     if nueva.TIPO == "patron" and {"d1", "d2", "angulo", "distribucion"} & set(params):
         sesion.avisar(f"«{nueva.nombre}»: {nueva.aclaracion_distancias()}")
     return dict(_paso_info(nueva), params=_params_json(nueva),

@@ -197,6 +197,30 @@ def test_concede_aunque_todos_ya_tenga_acceso(motor, tmp_path):
     despues.descartar()
 
 
+def test_sin_permiso_para_cambiar_el_dacl_alcanza_lo_dado_a_los_restringidos(motor, tmp_path, monkeypatch):
+    """B-2141: instalada para todos (Program Files) y sin administrador no se puede cambiar el DACL. Si ya da lectura a
+    los paquetes restringidos, el LPAC lee sin tocar nada; con lo dado solo a «todos los paquetes», o para escribir, no.
+    La negativa se simula: con administrador (la corrida de la VM) Windows deja escribir cualquier DACL."""
+    from omnicad import sdk_contenedor_windows as contenedor
+
+    como_program_files, solo_comunes = tmp_path / "restringidos", tmp_path / "comunes"
+    for carpeta, sid in ((como_program_files, "*S-1-15-2-2"), (solo_comunes, "*S-1-15-2-1")):
+        carpeta.mkdir()
+        (carpeta / "a.txt").write_text("x", encoding="utf-8")
+        subprocess.run(["icacls", str(carpeta), "/grant", f"{sid}:(OI)(CI)RX"], check=True, capture_output=True)
+    with monkeypatch.context() as m:
+        m.setattr(contenedor._api().adv, "SetNamedSecurityInfoW", lambda *a: 5)     # ERROR_ACCESS_DENIED
+        with pytest.raises(OSError, match="conceder los permisos"):
+            contenedor._dar_permiso(solo_comunes, contenedor._LEER_EJECUTAR)
+        with pytest.raises(OSError, match="conceder los permisos"):
+            contenedor._dar_permiso(como_program_files, contenedor._MODIFICAR)
+        contenedor._dar_permiso(como_program_files, contenedor._LEER_EJECUTAR)
+    codigo = "import sys\ntry:\n open(sys.argv[1],'rb').close()\n print('ABRE')\nexcept OSError:\n print('NO')"
+    ejecucion = _correr(motor, tmp_path / "trabajo", codigo, str(como_program_files / "a.txt"))
+    assert ejecucion.esperar(60) == "terminado" and ejecucion.salida_motor.split() == ["ABRE"]
+    ejecucion.descartar()
+
+
 def test_el_job_object_sigue_limitando_la_memoria(motor, tmp_path):
     ejecucion = _correr(motor, tmp_path / "trabajo", "import os;print('pid', os.getpid(), flush=True);"
                         "x=b'1'*(300*2**20)", memory_mb=64)
@@ -450,3 +474,40 @@ def test_las_uniones_de_la_carpeta_de_trabajo_no_cambian_los_permisos_del_destin
     contenedor.preparar(paquete, entero)
     assert permisos(trabajo / "sub") != sub                             # el permiso sí se propagó por la carpeta
     assert [permisos(d) for d in destinos] == antes
+
+
+def test_dos_plugins_que_arrancan_a_la_vez_no_se_pisan_el_permiso(tmp_path, monkeypatch):
+    """B-2105: leer y reescribir el DACL de la carpeta que comparten va de a uno; antes se perdía el permiso de uno."""
+    import threading
+    import time
+
+    from omnicad import sdk_contenedor_windows as c
+
+    a, plugins = c._api(), ("carrera_uno", "carrera_dos")
+    original = c._ya_concedido
+
+    def lento(*args):
+        r = original(*args)
+        time.sleep(0.3)         # los dos hilos llegan a leer antes de que alguno escriba
+        return r
+
+    def tiene(plugin):
+        dacl, descriptor = ctypes.c_void_p(), ctypes.c_void_p()
+        assert not a.adv.GetNamedSecurityInfoW(str(tmp_path), 1, 4, None, None, ctypes.byref(dacl), None,
+                                               ctypes.byref(descriptor))
+        try:
+            return original(a, dacl, c._LEER_EJECUTAR, ctypes.cast(c.sid_perfil(plugin), ctypes.c_void_p))
+        finally:
+            a.k32.LocalFree(descriptor)
+
+    try:
+        monkeypatch.setattr(c, "_ya_concedido", lento)
+        hilos = [threading.Thread(target=c._dar_permiso, args=(tmp_path, c._LEER_EJECUTAR, p)) for p in plugins]
+        for h in hilos:
+            h.start()
+        for h in hilos:
+            h.join()
+        assert [tiene(p) for p in plugins] == [True, True]
+    finally:
+        for p in plugins:
+            c.borrar_perfil(p)

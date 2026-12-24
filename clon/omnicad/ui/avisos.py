@@ -72,8 +72,8 @@ class AvisoFlotante(QFrame):
         self._t.timeout.connect(self.hide)
         self.hide()
 
-    def mostrar(self, texto, nivel="advertencia", detalle=None):
-        """Muestra (o suma a) el aviso. Varios avisos seguidos del mismo nivel se cuentan: "2 advertencia(s)"."""
+    def mostrar(self, texto, nivel="advertencia", detalle=None, fijo=False):
+        """Muestra (o suma a) el aviso. Varios avisos seguidos del mismo nivel se cuentan: "2 advertencia(s)". `fijo`: no se apaga solo."""
         self._cuenta = self._cuenta + 1 if self.isVisible() and nivel == self._nivel else 1
         self._nivel = nivel
         nombre = {"advertencia": "advertencia(s)", "error": "error(es)", "info": "aviso(s)"}.get(nivel, "aviso(s)")
@@ -90,7 +90,10 @@ class AvisoFlotante(QFrame):
         self.raise_()
         if self.parentWidget() is not None and hasattr(self.parentWidget(), "reubicar"):
             self.parentWidget().reubicar()
-        self._t.start()
+        if fijo:
+            self._t.stop()
+        else:
+            self._t.start()
 
     def _mas_informacion(self, _href=""):
         caja = QMessageBox(QMessageBox.Warning if self._nivel != "info" else QMessageBox.Information,

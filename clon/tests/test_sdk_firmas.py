@@ -60,7 +60,7 @@ FIRMAS = {
     "Plugin.comando": "(self, clase, campos, *, icono, ayuda, pestana=None, grupo=None, contexto=None, vista=None, siguiente=None)",
     "Plugin.herramienta": "(self, nombre, descripcion, *, modifica=False)",
     "Plugin.accion": "(self, nombre, titulo, campos=(), *, icono='caja', ayuda, valores=None, vista=None, "
-                     "contexto=None)",
+                     "contexto=None, viva=False, botones=())",
     # SDK 1.23: barras de botones y datos de un panel
     "Plugin.barra": "(self, nombre, titulo, botones, *, icono='caja', ayuda)",
     "Tabla": "(columnas: tuple, filas: tuple, al_elegir: str = '') -> None",

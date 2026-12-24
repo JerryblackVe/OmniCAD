@@ -4,7 +4,10 @@
 Hay drivers (AMD 22.20, de 2023) que dejan en blanco TODA ventana con OpenGL, no solo la de OmniCAD: el visor pinta
 pero Windows no lo muestra. No hay forma de pedirle a OpenGL que lo diga, así que se mira la pantalla. Si la ventana
 quedó en blanco, la app lo recuerda y se vuelve a abrir dibujando con el procesador (`opengl32sw.dll`, que trae Qt).
-Con otro driver se vuelve a probar la placa."""
+Con otro driver se vuelve a probar la placa.
+
+Sin ningún driver de OpenGL (máquina virtual, escritorio remoto, Windows recién instalado) Qt pasa solo a
+`opengl32sw.dll`, y ahí PyOpenGL tiene que usar la misma desde el arranque (B-2136)."""
 import os
 import sys
 
@@ -60,6 +63,31 @@ def preparar():
         os.environ["QT_OPENGL"] = "software"
     if os.environ.get("QT_OPENGL") != "software":
         return False
+    _usar_la_de_qt()
+    return True
+
+
+def revisar():
+    """Con la QApplication creada y antes de importar `OpenGL.GL`: ¿Qt pasó solo al dibujo por procesador? Entonces
+    PyOpenGL usa su misma biblioteca. Con placa de video no hace nada."""
+    if sys.platform != "win32":
+        return False
+    from PySide6.QtGui import QOpenGLContext
+    QOpenGLContext.openGLModuleType()     # Qt elige y carga acá la biblioteca que va a usar (una vez; no es trabajo de más)
+    if not _cargada("opengl32sw.dll"):
+        return False
+    _usar_la_de_qt()
+    return True
+
+
+def _cargada(dll):
+    import ctypes
+    buscar = ctypes.WinDLL("kernel32").GetModuleHandleW
+    buscar.restype = ctypes.c_void_p
+    return bool(buscar(dll))
+
+
+def _usar_la_de_qt():
     # PyOpenGL carga la opengl32.dll de Windows y Qt dibuja con la suya: sin esto, GLError 1282 en el primer glClear
     import ctypes.util
 
@@ -72,7 +100,6 @@ def preparar():
         platform.PLATFORM.GL                  # se carga acá y queda guardada
     finally:
         ctypes.util.find_library = buscar
-    return True
 
 
 def imagen_lisa(imagen):

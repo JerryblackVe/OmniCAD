@@ -56,7 +56,7 @@ def test_una_ruta_que_no_se_eligio_no_se_abre(confinado, tmp_path):
 
 def test_sin_confinamiento_no_se_abre_nada(monkeypatch, tmp_path):
     monkeypatch.setenv("OMNICAD_ARCHIVOS_PERMITIDOS", str(tmp_path / "permitidos.json"))
-    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(sys, "platform", "darwin")      # B-2109: Linux sí abre (test_sdk_archivo_elegido)
     sdk._permitir_archivo(str(tmp_path / "x.png"))
     assert sdk._contenedor() is None
     sdk.abrir_para_vista(str(tmp_path / "x.png"))        # no lanza ni toca nada

@@ -440,8 +440,8 @@ def validar(dibujos):
         else:
             uno(d.punto)
         texto = getattr(d, "texto", None)
-        if texto is not None and (not isinstance(texto, str) or len(texto) > 60):
-            raise ValueError("El texto de un dibujo es de hasta 60 letras")
+        if texto is not None and not isinstance(texto, str):
+            raise ValueError("El texto de un dibujo es un texto")
     if total > TOPE_PUNTOS:
         raise ValueError(f"Demasiados puntos: hasta {TOPE_PUNTOS}")
     if mallas > TOPE_TRIANGULOS_CAMPO:
@@ -495,6 +495,11 @@ def _con_alfa(capa, d):
     return capa + (d.alfa,) if d.alfa < 1 else capa
 
 
+def _corto(texto):
+    """B-2093: un rótulo de más de 60 letras se acorta al pintarlo; antes tiraba la vista previa entera."""
+    return texto if len(texto) <= 60 else texto[:59] + "…"
+
+
 def primitivas(dibujos, pantalla=False):
     """(capas, rótulos) de los dibujos del modelo (o de los de la `pantalla`, con z = 0) ya validados: capas = ("lineas" |
     "puntos" | "tris" | "silueta", puntos, color, ancho/tamaño/alfa[, alfa de las líneas o puntos si es menor que 1];
@@ -525,7 +530,7 @@ def primitivas(dibujos, pantalla=False):
             a, b = uno(d.desde), uno(d.hasta)
             capas.append(("lineas", [a, b], d.color, 1.4))
             capas.append(("puntos", [a, b], d.color, 5.0))
-            rotulos.append((_suma(a, _resta(b, a), 0.5), d.texto or f"{math.dist(a, b):.2f} mm"))
+            rotulos.append((_suma(a, _resta(b, a), 0.5), _corto(d.texto or f"{math.dist(a, b):.2f} mm")))
         elif isinstance(d, Fantasma):
             capas.append(("tris", _triangulos(d), d.color, d.alfa))
         elif isinstance(d, Silueta):
@@ -537,7 +542,7 @@ def primitivas(dibujos, pantalla=False):
             capas.append(("malla_color", v[t.ravel()].astype(np.float32), rgba, d.alfa))
         else:
             estilo = {"color": d.color, "letra": d.letra, "fondo": d.fondo} if d.letra or d.fondo else None
-            rotulos.append((uno(d.punto), d.texto) + ((estilo,) if estilo else ()))
+            rotulos.append((uno(d.punto), _corto(d.texto)) + ((estilo,) if estilo else ()))
     return capas, rotulos
 
 
@@ -579,9 +584,21 @@ def capas(doc):
     return dict(actuales)
 
 
-def quitar_capas(doc, prefijo=""):
-    """Quita las capas cuyo nombre empieza con `prefijo` (todas sin él). Devuelve cuántas quitó."""
-    nombres = [n for n in capas(doc) if n.startswith(prefijo)]
+def capas_sueltas(doc):
+    """Los nombres de las capas que NO son `fija`: las únicas que quita «✕ Quitar dibujos» (B-2153)."""
+    vigentes = capas(doc)
+    return [n for n in vigentes if n in getattr(doc, "firmas_capas", {})]
+
+
+def quitar_capas_de(doc, plugin):
+    """Todas las capas del plugin, fijas incluidas; sus mallas de campo llevan su id (B-1326). Devuelve cuántas quitó."""
+    return quitar_capas(doc, f"plugin_{plugin}__") + quitar_capas(doc, f"field_mesh_{plugin}__")
+
+
+def quitar_capas(doc, prefijo="", fijas=True):
+    """Quita las capas cuyo nombre empieza con `prefijo` (todas sin él); con `fijas=False` deja las fijas.
+    Devuelve cuántas quitó."""
+    nombres = [n for n in (capas(doc) if fijas else capas_sueltas(doc)) if n.startswith(prefijo)]
     for nombre in nombres:
         poner_capa(doc, nombre, ())
     return len(nombres)

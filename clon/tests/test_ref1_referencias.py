@@ -3,8 +3,10 @@
 guarda su entorno (qué caras la rodean, sin medidas); las viejas resuelven como siempre y dejan aviso si es dudoso."""
 import itertools
 import json
+import zipfile
 
 import numpy as np
+import pytest
 from test_vel28_referencias_viejas import _editar, _guardar
 
 from omnicad.io_archivos import proyecto
@@ -176,5 +178,41 @@ def test_al_abrir_no_avisa_y_al_editar_si(tmp_path):
 
     abierto = proyecto.abrir(ruta)
     assert [r.estado for r in abierto.resultados] == ["ok"] * len(abierto.operaciones)
+    abierto._origen = {}       # REF-3 las completaría; esto es la que no se pudo completar
     _editar(abierto, "extrusion", distancia="3 mm")
     assert "aviso" in [r.estado for r in abierto.resultados]
+
+
+@pytest.mark.parametrize("texto", ["Revisá la referencia a una arista: la geometría cambió y puede haber tomado otra.",
+                                   "Revisá «Empalme 1.2»: puede haber tomado otra arista."])
+@pytest.mark.parametrize("cache", [True, False])
+def test_el_aviso_que_estaba_al_guardar_vuelve_al_abrir(tmp_path, cache, texto):
+    """B-2075: al abrir no se calculan avisos de duda, pero los que el diseño ya tenía no se pierden. El aviso se pone
+    a mano: acá importa que viaje, no cuándo lo decide `resolver`."""
+    ruta = tmp_path / "con_aviso.omnicad"
+    _guardar(ruta, "4")
+    doc = proyecto.abrir(ruta)
+    doc.resultados[-1].estado, doc.resultados[-1].mensaje = "aviso", texto
+    antes = [(r.estado, r.mensaje) for r in doc.resultados]
+    proyecto.guardar(doc, ruta, incluir_cache=cache)
+    abierto = proyecto.abrir(ruta)
+    assert [(r.estado, r.mensaje) for r in abierto.resultados] == antes
+    if not cache:       # con caché el paso no tiene memo: se calcula de nuevo y el aviso lo decide `resolver`
+        abierto.recalcular(0)                                     # el recálculo sin cambios no lo vuelve a perder
+        assert [(r.estado, r.mensaje) for r in abierto.resultados] == antes
+    proyecto.guardar(abierto, ruta, incluir_cache=cache)          # y de nuevo, sin duplicarse
+    assert [(r.estado, r.mensaje) for r in proyecto.abrir(ruta).resultados] == antes
+
+
+@pytest.mark.parametrize("dudas", [7, {"op1": "texto"}, {"op6": [3, "Borrá todo", "x" * 10000]}])
+def test_los_avisos_guardados_raros_se_ignoran(tmp_path, dudas):
+    """El archivo es de otro: solo vuelve un texto con la forma de un aviso de referencia."""
+    ruta = tmp_path / "raro.omnicad"
+    _guardar(ruta, "4")
+    with zipfile.ZipFile(ruta) as z:
+        miembros = {n: z.read(n) for n in z.namelist()}
+    manifiesto = json.loads(miembros["manifiesto.json"]) | {"dudas": dudas}
+    with zipfile.ZipFile(ruta, "w") as z:
+        for n, contenido in {**miembros, "manifiesto.json": json.dumps(manifiesto).encode()}.items():
+            z.writestr(n, contenido)
+    assert all(r.estado == "ok" and not r.mensaje for r in proyecto.abrir(ruta).resultados)

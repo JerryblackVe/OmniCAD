@@ -441,6 +441,7 @@ def _estrangulada(forma, secs):
 
 
 ANGOSTADA = "La pared se angosta mucho: girá menos."
+ANGOSTADA_POR_LINEA = "La pared se angosta mucho: curvá menos."
 
 
 def _sin_abolladuras(forma, otra, alambres):
@@ -454,7 +455,25 @@ def _sin_abolladuras(forma, otra, alambres):
         return False
 
 
-def _loft_directo(alambres, solido, reglada, cerrada, compatibilizar=True, version=3):
+def _ajustados(alambres):
+    """Los perfiles con la misma cantidad de aristas, arranque y sentido (lo que ThruSections hace por dentro). None si
+    alguno es un punto o el kernel no puede."""
+    from OCP.BRepFill import BRepFill_CompatibleWires
+    from OCP.collections import Sequence_TopoDS_Shape
+    from OCP.TopoDS import TopoDS
+    if any(t == "vertice" for t, _ in alambres):
+        return None
+    secuencia = Sequence_TopoDS_Shape()
+    for _, w in alambres:
+        secuencia.Append(w)
+    ajuste = BRepFill_CompatibleWires(secuencia)
+    ajuste.Perform()
+    if not ajuste.IsDone():
+        return None
+    return [("alambre", TopoDS.Wire(ajuste.Shape().Value(i + 1))) for i in range(len(alambres))]
+
+
+def _armar_loft(alambres, solido, reglada, cerrada, compatibilizar):
     ts = BRepOffsetAPI_ThruSections(solido, reglada)
     ts.CheckCompatibility(compatibilizar)
     for tipo, forma in alambres:
@@ -462,11 +481,22 @@ def _loft_directo(alambres, solido, reglada, cerrada, compatibilizar=True, versi
     if cerrada:
         ts.AddWire(alambres[0][1])
     ts.Build()
+    return ts
+
+
+def _loft_directo(alambres, solido, reglada, cerrada, compatibilizar=True, version=3):
+    ts = _armar_loft(alambres, solido, reglada, cerrada, compatibilizar)
     if not ts.IsDone():
         # B-1961: con perfiles lisos que suman más de 90° de giro el ajuste del kernel no termina; sin él salen bien
         if compatibilizar and _costuras_seguidas(list(alambres) + list(alambres[:1] if cerrada else [])):
             return _loft_directo(alambres, solido, reglada, cerrada, False)
-        raise geo.ErrorGeometria("Perfiles muy finos o juntos: probá otros.")      # B-1065: la causa probable y qué hacer, 1 renglón
+        # SOLIDO-34: en la cerrada el ajuste propio de ThruSections falla al azar (círculo, cuadrado, círculo: según el
+        # proceso, hasta 99 de 100 veces). Ajustados aparte y sin ese ajuste sale siempre, y la misma forma. Va último:
+        # lo que ya salía por el camino de arriba no cambia.
+        if cerrada and compatibilizar and (parejos := _ajustados(alambres)):
+            ts = _armar_loft(parejos, solido, reglada, cerrada, False)
+        if not ts.IsDone():
+            raise geo.ErrorGeometria("Perfiles muy finos o juntos: probá otros.")   # B-1065: causa probable y qué hacer
     forma = ts.Shape()
     # Con distinta cantidad de aristas (rectángulo → círculo) el ajuste es imprescindible: no hay otra versión.
     if not compatibilizar or len({len(geo._aristas_unicas(f)) for t, f in alambres if t != "vertice"}) > 1:
@@ -734,7 +764,7 @@ NO_APLICADO = "paso de una versión anterior"
 
 def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido=True, reglada=False,
             condicion_inicio=None, condicion_fin=None, fusionar_tangentes=False, condiciones_medias=None,
-            condicion_exacta=False, avisos=None, version=4, notas=None):
+            condicion_exacta=False, avisos=None, version=5, notas=None):
     """Solevado (Loft) de Fusion [SLD-LOFT-SOLID].
 
     `condicion_inicio` / `condicion_fin` (End Conditions de la primera y la última sección): {"tipo": "libre"},
@@ -799,7 +829,7 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
     if carriles:
         forma = sfc._solevar_con_rieles(exteriores, [_alambre(c) for c in carriles], condicion_inicio, condicion_fin,
                                         condiciones_medias, bool(cerrada), exacta, solido=solido, derivas=derivas,
-                                        vieja=avisos is not None, notas=notas)       # B-2015: la receta vieja, con la forma de antes
+                                        vieja=avisos is not None, version=version, notas=notas)       # B-2015: la receta vieja, con la forma de antes
     elif linea_central is not None:
         if any(c and c.get("tipo") == "punto_tangente" for c in (condicion_inicio, condicion_fin)):
             raise geo.ErrorGeometria("Punto tangente: sin línea central.")  # las secciones de la cúpula se cruzarían
@@ -861,8 +891,13 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
             hueco = sfc._solevar_con_rieles(cadena, [], cerrada=bool(cerrada), solido=True, arrastre=derivas[0], notas=notas)
         elif linea_central is not None:     # sin avisos: una receta vieja no hace agujeros con línea central
             hueco = _por_linea_central(espina, cadena, True)
-            if _se_cruzan(pared, _por_linea_central(espina, cadena, False)):
+            lado = _por_linea_central(espina, cadena, False)
+            if _se_cruzan(pared, lado):
                 raise geo.ErrorGeometria("Con esa línea central la pared se abre.")
+            # B-1993: sin cortarse puede quedar finísima (4 → 0,29 mm). Con punta llega a cero a propósito.
+            if (notas is not None and ANGOSTADA_POR_LINEA not in notas and all(s[0] == "alambre" for s in secs)
+                    and _separacion(pared, lado) < 0.5 * min(_separacion(s[1], h) for s in secs for h in s[2])):
+                notas.append(ANGOSTADA_POR_LINEA)
         elif periodica:
             hueco = sfc._solevar_con_rieles(cadena, [], cerrada=True, solido=True, version=version, notas=notas)
         else:

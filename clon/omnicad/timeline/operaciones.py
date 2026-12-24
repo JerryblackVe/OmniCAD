@@ -378,6 +378,7 @@ class Contexto:
         self.ocultos = ()         # lo oculto al crear el paso (`Operacion.calcular`): sin objetos elegidos no se toca
         self.delta_activo = None  # B-1150: cuánto se movió el componente activo desde que se creó el paso (None: nada)
         self.herramienta_movida = False  # B-1150: `aplicar_resultado` ya llevó la herramienta con el componente
+        self.historia = None      # REF-3: función(id de cuerpo) → giros y cortes de antes (`refs.anotar_dudas`)
 
     def evaluar(self, expr, tipo=LONGITUD):
         """Valor de `expr` para un paso: una longitud de más de 1 km o un ángulo de más de 1e6° es un error. Una
@@ -724,7 +725,7 @@ def _migrador(*claves):
 
 
 # Versiones que no se conservan al editar ni al crear por `run_operation`: el paso pasa a las reglas de hoy (B-1464, SOLIDO-23)
-VERSIONES_QUE_SE_RENUEVAN = ("version_tope", "version_solevacion")
+VERSIONES_QUE_SE_RENUEVAN = ("version_tope", "version_solevacion", "version_vaciado")
 
 
 def _version_de(p, clave, ultima=2):
@@ -846,6 +847,10 @@ class Operacion:
                                  f"{ent.describir_valor(valor)}.")
         return n
 
+    def giro(self, evaluar):
+        """REF-3: con qué giro mueve cuerpos este paso (datos para JSON); None si no gira."""
+        return None
+
     def calcular(self, estado, ctx):
         """`ejecutar` con la validación común (lo que usa el documento): revisa los contenedores y los valores de
         lista cerrada (OPCIONES) y, si una referencia o un id de cuerpo llega mal formado, el error nombra el campo
@@ -861,7 +866,7 @@ class Operacion:
                 raise ErrorOperacion(aviso)
         antes = dict(dict.items(estado.cuerpos)) if es_tipo_plugin(self.TIPO) else None   # `dict.items`: no cuenta como leer todos
         try:
-            with refs.anotar_dudas(ctx.avisos):
+            with refs.anotar_dudas(ctx.avisos, self.nombre, ctx.historia):
                 self.ejecutar(estado, ctx)
             if antes is not None:
                 self._exigir_cuerpos_del_plugin(estado, antes)
@@ -2225,11 +2230,19 @@ class OpCongelada(Operacion):
         return (self._usados | set(self._textos_foto("dependencias"))
                 | {cid.partition(".")[0] for cid in self._textos_foto("previos")})
 
+    @property
+    def motivo(self):
+        """Por qué está congelado, para decírselo a la persona."""
+        from ..sdk import PENDIENTES_CARGA
+        if self.plugin in PENDIENTES_CARGA:      # B-2155: no falta, se está preparando; el paso vuelve solo
+            return f"se está preparando el plugin «{self.plugin}»: el paso se recalcula solo"
+        return f"falta el plugin «{self.plugin}». Activalo en Archivo › Plugins…"
+
     def calcular(self, estado, ctx):
         self.ejecutar(estado, ctx)
 
     def ejecutar(self, estado, ctx):
-        foto, falta = self.foto, f"falta el plugin «{self.plugin}». Activalo en Archivo › Plugins…"
+        foto, falta = self.foto, self.motivo
         if foto.get("error"):
             raise ErrorOperacion(f"Congelado, {falta} (no se guardó: {foto['error']})")
         if "cuerpos" not in foto and not foto.get("sin_calcular"):

@@ -240,7 +240,8 @@ def empaquetar(carpeta, salida, grupo, id_valido):
         raise ValueError(f"ID de plugin inválido: {id_plugin!r}")
     modulo = f"omnicad_plugin_{id_plugin}"
     if (carpeta / modulo).is_dir():
-        archivos = [p for p in sorted((carpeta / modulo).rglob("*"))
+        # orden igual en todos los sistemas: `sorted` de rutas ignora mayúsculas solo en Windows y la rueda cambiaba
+        archivos = [p for p in sorted((carpeta / modulo).rglob("*"), key=lambda p: (p.as_posix().lower(), p.as_posix()))
                     if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc"]
     elif (carpeta / f"{modulo}.py").is_file():
         archivos = [carpeta / f"{modulo}.py"]

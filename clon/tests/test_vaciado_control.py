@@ -5,7 +5,9 @@ import pytest
 from OCP.TopAbs import TopAbs_SHELL
 from omnicad import api
 from omnicad.nucleo import geometria as geo
+from omnicad.nucleo import revision
 from omnicad.nucleo import solidos_modificar as sm
+from omnicad.timeline.ops_modificar import OpVaciado
 
 
 def _ok(s, nombre, **args):
@@ -79,7 +81,8 @@ def test_b2037_el_resultado_del_proceso_aparte_vuelve_valido(espesor):
     antes = geo.volumen_exacto(s.cuerpo(nombre).forma)
     r = api.llamar(s, "shell", {"body": nombre, "faces": ">Z or <Z", "thickness": espesor})
     forma = s.cuerpo(nombre).forma
-    assert _ok(s, "check_geometry", self_intersection=False)["all_valid"]
+    informe = _ok(s, "check_geometry")
+    assert informe["all_valid"] and informe["bodies"][0]["self_intersections"] == 0, informe     # ruido de tolerancias
     assert r["ok"] and 0 < geo.volumen_exacto(forma) < antes, r
 
 
@@ -109,3 +112,78 @@ def test_vaciado_cerrado_no_parte_la_pieza_en_dos(peso, espesor):
     forma = s.cuerpo("Cuerpo1").forma
     assert geo.es_valida(forma) and len(geo.solidos(forma)) == 1 and _cascaras(forma) == 2
     assert 0 < geo.volumen_exacto(forma) < antes * 0.5
+
+
+@pytest.mark.parametrize("espesor,direccion", [(0.5, "inside"), (1, "inside"), (0.5, "both")])
+def test_b2085_vaciado_sin_la_cara_de_abajo_de_una_suave_de_peso_alto(espesor, direccion):
+    """El kernel dejaba un vértice con tolerancia mayor que la pared: autointersección, y hacia ambos lados 2 sólidos."""
+    s = api.Sesion()
+    _ok(s, "create_cylinder", radius=10, height=20)
+    b = _boceto(s, 50, {"type": "circle", "center": [0, 0], "radius": 5}, 1)
+    lado = _ok(s, "find_faces", body="Cuerpo1", selector="not (>Z or <Z)")["faces"][0]["id"]
+    _ok(s, "loft", sections=[">Z", {"sketch": b, "profile": 0}], operation="join", body="Cuerpo1",
+        start_condition={"type": "smooth", "face": lado, "weight": 3})
+    _ok(s, "shell", body="Cuerpo1", faces="<Z", thickness=espesor, direction=direccion)
+    cuerpo = _ok(s, "check_geometry")["bodies"][0]
+    assert cuerpo["solids"] == 1 and not cuerpo["issues"], cuerpo
+
+
+def test_un_cruce_real_se_sigue_informando():
+    """El descarte de cruces por ruido de tolerancias no tapa dos cajas encimadas."""
+    cajas = geo.compuesto([geo.caja(10, 10, 10), geo.caja(10, 10, 10, origen=(5, 5, 5))])
+    assert revision.revisar(cajas)["autointersecciones"] > 0
+
+
+@pytest.mark.parametrize("salida,ruido", [((0, [], True), True), ((0, [], False), False), ((None, [], False), False),
+                                          ((2, [], True), False)])
+def test_b2037_un_analisis_cortado_no_descarta_cruces(monkeypatch, salida, ruido):
+    monkeypatch.setattr(revision, "_autointersecciones_seguras", lambda *a, **k: salida)
+    assert revision._cruce_solo_por_tolerancia(geo.caja(10, 10, 10), 5.0) is ruido
+
+
+@pytest.mark.parametrize("paso,espesor", [(30, 2), (15, 1)])
+def test_b2115_un_vaciado_que_dejaria_bordes_abiertos_es_error_y_lo_guardado_abre_con_aviso(paso, espesor):
+    """L que gira 180° sin las dos tapas: contestaba ok con la pieza abierta."""
+    s = api.Sesion()
+    puntos = [(-8, -8), (8, -8), (8, -3), (-3, -3), (-3, 8), (-8, 8)]
+    bocetos = []
+    for i in range(180 // paso + 1):
+        c, n = math.cos(math.radians(paso * i)), math.sin(math.radians(paso * i))
+        q = [[round(x * c - y * n, 9), round(x * n + y * c, 9)] for x, y in puntos]
+        lineas = [{"type": "line", "start": q[k], "end": q[(k + 1) % 6]} for k in range(6)]
+        bocetos.append(_boceto(s, paso / 3 * i, lineas, i + 1))
+    _ok(s, "loft", sketches=bocetos)
+    nombre = next(iter(s.doc.estado_final.cuerpos.values())).nombre
+    antes = geo.volumen_exacto(s.cuerpo(nombre).forma)
+    r = api.llamar(s, "shell", {"body": nombre, "faces": ">Z or <Z", "thickness": espesor})
+    forma = s.cuerpo(nombre).forma
+    if r["ok"]:
+        assert not revision._topologia(forma)["libres"]
+    else:       # el kernel a veces lo rechaza antes, también con 1 renglón
+        assert "\n" not in r["mensaje"] and geo.volumen_exacto(forma) == pytest.approx(antes, rel=1e-9), r
+
+
+def test_b2115_una_pieza_abierta_es_error_y_lo_guardado_solo_avisa():
+    entera = geo.caja(10, 10, 10)
+    abierta = geo.compuesto(geo.caras(entera)[:5])
+    avisos = []
+    with pytest.raises(geo.ErrorGeometria, match="abierta"):
+        sm._control_bordes(entera, abierta, True, avisos)
+    sm._control_bordes(entera, entera, True, avisos)
+    assert not avisos
+    sm._control_bordes(entera, abierta, False, avisos)
+    assert avisos == ["El vaciado dejó la pieza abierta: revisala."]
+    assert OpVaciado.migrar_receta({"params": {}})["params"]["version_vaciado"] == 1
+    assert OpVaciado("v").p["version_vaciado"] == 2
+
+
+@pytest.mark.parametrize("version,es_error", [(1, False), (2, True)])
+def test_b2115_el_paso_guardado_pide_solo_aviso(monkeypatch, version, es_error):
+    s = api.Sesion()
+    _ok(s, "create_box", length=10, width=10, height=10)
+    _ok(s, "shell", body="Cuerpo1", faces=">Z", thickness=1)
+    pedido = {}
+    monkeypatch.setattr(sm, "vaciado", lambda forma, caras, **k: pedido.update(k) or forma)
+    s.doc.operaciones[-1].p["version_vaciado"] = version
+    _ok(s, "recompute_all")
+    assert pedido["abierta_es_error"] is es_error

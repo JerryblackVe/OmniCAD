@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.88** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.89** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -110,19 +110,23 @@ Una persona lo ve sin herramientas: la tarjeta de cada plugin dice «Firma: …�
 Confiar en un firmante nuevo lo decide la persona en esa pantalla: `trust_plugin_signer` y `untrust_plugin_signer` de un agente responden `USER_ACTION_REQUIRED` y no tocan la lista.
 Los plugins de fábrica se firman «OmniCAD» al armar el instalador si está `OMNICAD_CLAVE_FIRMA_FABRICA` (un `.pem` que no vive en el repo).
 ## Plugins de fábrica (P-570)
-Hay plugins que **vienen con OmniCAD**, ya instalados y activados desde el primer arranque (hoy: `patrones_pro`, el
-reemplazo de la herramienta «Patrón»). Son plugins normales: la persona los actualiza, desactiva o elimina desde
+Hay plugins que **vienen con OmniCAD**, ya instalados y activados desde el primer arranque (la lista es `DE_FABRICA`;
+`patrones_pro` es además el reemplazo de la herramienta «Patrón»). Son plugins normales: la persona los actualiza, desactiva o elimina desde
 Archivo › Plugins y se respeta (no se reinstalan; el id queda en `plugins_de_fabrica.json`, en la carpeta de datos).
 - **Fuente:** `plugins_de_fabrica/<id>/` en el repo (carpeta de plugin como cualquier otra, con su licencia). **La rueda no
   se guarda en git.**
 - **Lista central:** `DE_FABRICA` en `clon/omnicad/sdk_fabrica.py`: id, versión exacta de su rueda (la de su `pyproject.toml`) y
   **tope de permisos** que se aprueba solo. Sumar un plugin de fábrica = su carpeta + esa entrada. Si la rueda declara más
-  que el tope, queda instalada pero sin activar ni aprobar (decide la persona en Archivo › Plugins). Al activarlo solo se
+  que el tope, queda instalada pero sin activar ni aprobar (decide la persona en Archivo › Plugins, que al tildarlo muestra sus permisos). Al activarlo solo se
   toca a ese id: no se aprueba a otros plugins. Una marca `plugins_de_fabrica.json` ilegible no cuenta como primer arranque.
 - **Desde el código:** al primer arranque se arma la rueda desde la fuente y se instala; **en el instalador y la app
   congelada:** `instalador/armar.py` arma las ruedas en `clon/omnicad/recursos/plugins_de_fabrica/` antes de congelar y no
   empaqueta sin ellas.
-- **Actualizar:** se instala una sola vez; las versiones nuevas llegan por `Actualizar` en Archivo › Plugins, que pisa la de fábrica como a cualquier plugin (primero hay que desactivarlo).
+- **Actualizar (P-571):** una OmniCAD nueva reemplaza al arrancar la rueda que puso la fábrica (su sha256 queda en
+  `plugins_de_fabrica_puestos.json`) y conserva los permisos aprobados y si estaba activado. No toca uno que la persona
+  cambió o quitó. Si la versión nueva pide más permisos, sigue la anterior, se avisa al abrir y la persona la pone con
+  `Actualizar…` en Archivo › Plugins (ofrece la que trae la app, sin elegir archivo). Al subir la versión de un plugin de
+  fábrica alcanza con cambiar `DE_FABRICA`.
 - **Ver cuáles son:** `list_plugins` marca `factory: true`. `OMNICAD_PLUGINS` (lista fijada a mano) u `OMNICAD_SIN_FABRICA` los apagan.
 
 ## La carpeta de un plugin
@@ -922,7 +926,7 @@ Un dibujo no es geometría: no se elige, no cuenta como paso y no se guarda. Coo
 | `sdk.Circunferencia(centro, radio)` | `normal`, `ancho`, `alfa` (SDK 1.81) |
 | `sdk.Vector(desde, hasta)` | Flecha que solo se ve (la que se arrastra es el asa); `alfa` (SDK 1.81) |
 | `sdk.Medida(desde, hasta, texto=None)` | Cota; sin `texto`, la distancia en mm |
-| `sdk.Rotulo(punto, texto)` | Cartel; `letra` (tamaño en píxeles, de 8 a 96) y `fondo` (`"ninguno"` o un color), SDK 1.81 |
+| `sdk.Rotulo(punto, texto)` | Cartel; `letra` (tamaño en píxeles, de 8 a 96) y `fondo` (`"ninguno"` o un color), SDK 1.81. Un texto de más de 60 letras se pinta acortado con «…» |
 | `sdk.MallaDeCampo(vertices, triangulos, campo)` | Malla pintada con un campo escalar (SDK 1.79, capacidad `malla_de_campo`); `minimo`, `maximo`, `titulo`, `unidad`, `alfa` |
 
 Todos aceptan `color`: `"acento"`, `"ok"`, `"aviso"`, `"error"` o `"guia"` (los pone el tema) o, desde SDK 1.81, uno libre `"#RRGGBB"` (seis dígitos). Hasta 1000 dibujos (SDK 1.56; antes 200).
@@ -954,7 +958,7 @@ pone con `MallaDeCampo`.
   `funcion(valores, estado)` devuelve los dibujos; las medidas llegan ya en mm y grados (`None` si lo tecleado no
   vale). Se vuelve a llamar con cada cambio, así que tiene que ser rápida y no tocar el documento.
 - **Que queden:** `plugin.mostrar(sesion.doc, "nombre", dibujos)` deja una capa con nombre; con `()` la quita.
-  Hasta 20 capas por plugin. Una capa es del diseño de cuando se puso (SDK 1.31): si el diseño cambia (un paso, un parámetro, deshacer), se quita sola; para que siga, ponela de nuevo desde el evento que corresponda, o ponela con `fija=True` (SDK 1.81, ver abajo). En la ventana, «✕ Quitar dibujos» (arriba de la vista) las saca. Para los agentes: `get_plugin_overlays` y `clear_plugin_overlays`.
+  Hasta 20 capas por plugin. Una capa es del diseño de cuando se puso (SDK 1.31): si el diseño cambia (un paso, un parámetro, deshacer), se quita sola; para que siga, ponela de nuevo desde el evento que corresponda, o ponela con `fija=True` (SDK 1.81, ver abajo). En la ventana, «✕ Quitar dibujos» (arriba de la vista) las saca, salvo las `fija=True`. Para los agentes: `get_plugin_overlays` y `clear_plugin_overlays`.
 
 ### Anotaciones sobre la vista (SDK 1.81)
 
@@ -966,7 +970,7 @@ datos: el plugin no toca Qt. Ejemplo completo: [`24_anotar`](../../clon/tests/pl
 | `color="#RRGGBB"` | Color libre en cualquier dibujo, además de los del tema; otro texto da error claro | `color_libre_en_dibujos` |
 | `alfa=0.35` | Opacidad de 0 (excluido) a 1 en `Polilinea`, `Marcas`, `Circunferencia` y `Vector` (un resaltador es una `Polilinea` ancha con `alfa`) | `dibujos_con_alfa` |
 | `sdk.Rotulo(punto, texto, letra=20, fondo="ninguno")` | Tamaño de letra en píxeles (8 a 96; 0 = el del tema) y fondo: `None` el del tema, `"ninguno"` sin fondo o un color | `rotulo_con_letra_y_fondo` |
-| `plugin.mostrar(doc, "notas", dibujos, fija=True)` | La capa no se quita cuando el diseño cambia (un paso, un parámetro, deshacer); la saca `plugin.mostrar(doc, "notas", ())`, «✕ Quitar dibujos» o `clear_plugin_overlays` | `capas_fijas` |
+| `plugin.mostrar(doc, "notas", dibujos, fija=True)` | La capa no se quita cuando el diseño cambia (un paso, un parámetro, deshacer); la saca `plugin.mostrar(doc, "notas", ())`, `clear_plugin_overlays` o desactivar o desinstalar el plugin; «✕ Quitar dibujos» no | `capas_fijas` |
 | `sdk.simplificar_trazo(puntos, tolerancia_px)` | Quita los puntos que sobran de un trazo (Douglas-Peucker): deja el primero, el último y los que se apartan más de la tolerancia (en las unidades de los puntos, 0 o más); acepta `(x, y)` y `(x, y, z)`, hasta 10 000 puntos (el peor caso, una sierra de 10 000, tarda ~1,5 s: simplificá mientras se dibuja, no al final) | `trazo_simplificado` |
 | `sdk.rayo_contra_cuerpos(doc, rayo)` | `{"punto": [x, y, z], "cuerpo": id, "distancia": mm, "normal": [x, y, z]}` del primer cuerpo que toca el rayo (el `detalle["rayo"]` de un evento `puntero`) o `None`; incluye los cuerpos ocultos y no mira mallas. La `normal` (SDK 1.83) es la normal unitaria de la cara tocada en el punto, hacia afuera del material: con el punto alcanza para armar el plano de esa cara y proyectar un trazo ahí | `rayo_contra_cuerpos` (la `normal`: `rayo_con_normal`) |
 - **SDK 1.85 · tarjetas** (capacidad `botones_de_texto_y_muestras`): un campo «opciones» con `por_fila` y sin `iconos` se
@@ -1174,6 +1178,30 @@ def tapa(sesion, valores):
   cambios al documento, y al final lo que escribe fuera de él (exportar, guardar archivos).
 - Para los agentes es la herramienta `plugin_<ID>__tapa` con `values={"alto": "8 mm"}` (lo que falta usa el valor
   por defecto). La tarjeta no tiene vista previa: cambia el diseño recién al aceptar.
+
+### Tarjeta viva (SDK 1.89)
+
+Para herramientas que se usan mientras se dibuja (anotar, pintar): `viva=True` deja la tarjeta abierta y los cambios
+valen al instante. Pide `sdk_minimo="1.89"` (capacidad `tarjeta_viva`).
+
+```python
+@plugin.accion("anotar", "Anotar", [("color", "Color", "color")], valores={"color": "#ff0000"}, ayuda="Dibujá sobre la pieza.",
+               viva=True, botones=(("deshacer", "Deshacer"), ("borrar", "Borrar")))
+def anotar(sesion, valores):
+    if valores["boton"] == "borrar":
+        plugin.guardar_datos(sesion, {})
+```
+
+- La función corre **al abrir la tarjeta, con cada cambio de un campo y con cada botón** (`valores["boton"]` es la clave
+  tocada, o `""`). Cada llamada es su propio paso de deshacer; si no cambia nada, no deja paso; si falla, el motivo
+  sale en un renglón de la tarjeta y no queda nada a medias. En lo que se teclea espera un instante; Enter lo aplica ya.
+- `botones`: hasta 6 `(clave, texto)`. La clave `deshacer` la atiende la app sin llamar a la función: es un Ctrl+Z que
+  solo llega hasta donde estaba el diseño al abrir la tarjeta.
+- Abajo hay un solo **Cerrar** (evento `tarjeta_aceptada`, sin llamar a la función). Esc u otro comando:
+  `tarjeta_cancelada`, **sin revertir nada**. Cambiar de documento o de espacio de trabajo cierra como «Cerrar».
+- Con la tarjeta abierta, `puntero` y `tecla` siguen llegando y Ctrl+Z / Ctrl+Y andan (repintá en `cambio_deshecho` y
+  `cambio_rehecho`). No guardes desde `tarjeta_cambiada`: ahí `guardar_datos` no puede.
+- Para los agentes, `values` acepta además `boton`; una llamada vale lo mismo que un cambio en la tarjeta.
 
 ## Paneles
 
@@ -1750,6 +1778,8 @@ caso. `omnicad plugin-check <archivo.whl>` es la misma revisión de `check_plugi
   de su timeline (`args` son sus parámetros). `setup` (opcional) son herramientas de OmniCAD que corren antes.
 - `expect`: `ok` (por defecto true; con `error_kind`, false), `error_kind`, `result` (un subconjunto de lo que devuelve),
   `volume` (mm³) y `bbox` (tamaño en mm) del diseño al terminar, con `tolerance` relativa (por defecto 0,001).
+- **Rutas relativas** (campos «archivo» del plugin y herramientas de OmniCAD como `save_document`): son contra la carpeta
+  del archivo de casos, no contra la carpeta desde donde corrés el comando.
 - **`--strict`** falla si una herramienta, acción u operación del plugin no tiene ningún caso: para CI, así un plugin que
   crece no queda sin probar. Sin él, lo que falta se lista como «sin caso».
 - **Permisos:** se aprueba lo que el código declara; con `"permissions": ["lee"]` en el JSON se prueba con menos. «archivos»,
@@ -1818,7 +1848,7 @@ si la rueda nueva no pide permisos de más. `execute_code` nunca se abre a un pl
 propia rueda y una carpeta de trabajo suya (`plugins_trabajo/<id>` en la carpeta de datos; su `cwd`). Los permisos
 «red» y «programas» que apruebes abren justo eso y nada más; «archivos» sigue siendo lo que OmniCAD le deja hacer con tus
 archivos (exportar, importar), siempre a través de OmniCAD. Un plugin que lee o escribe tus archivos por su cuenta
-(`open(...)`) ya no puede: usá `sesion` o `sdk.llamar`. **Una excepción (B-1220, Windows):** el archivo que elegís vos en un campo «archivo» de la tarjeta de una acción (abrir, varios o guardar) sí lo puede leer o escribir el plugin, ese archivo y no su carpeta; si es nuevo, OmniCAD lo crea vacío antes y lo borra si la acción falla. Ese permiso no se retira: el archivo elegido queda abierto a los plugins aislados y a los motores nativos. Todavía no vale para carpetas, ni para un paso del timeline, ni en Linux. `omnicad call get_plugin_permissions plugin=<id>` muestra el
+(`open(...)`) ya no puede: usá `sesion` o `sdk.llamar`. **Una excepción (B-1220; en Linux, B-2109):** el archivo que elegís vos en un campo «archivo» de la tarjeta de una acción (abrir, varios o guardar) sí lo puede leer o escribir el plugin, ese archivo y no su carpeta; si es nuevo, OmniCAD lo crea vacío antes y lo borra si la acción falla. Ese permiso no se retira: queda abierto solo a ese plugin (en Windows, en los permisos del archivo; en Linux se anota y se le monta en su aislamiento, y pide el núcleo 5.12 o más nuevo). Una ruta que un plugin pasa a la acción de otro no le abre nada: tiene que elegirla la persona para ese. Todavía no vale para carpetas ni para un paso del timeline. `omnicad call get_plugin_permissions plugin=<id>` muestra el
 `confinement` real de ese proceso (`enforced` cerrado, `allowed` aprobado, `not_enforced` esta máquina no puede cerrarlo).
 Si Windows no puede crear el aislamiento, el plugin carga igual pero sin él y la tarjeta y esa herramienta lo dicen:
 nunca se afirma un confinamiento que no hay. Un hijo que no arranca dentro del aislamiento no se reintenta sin él: si Windows

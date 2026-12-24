@@ -150,6 +150,7 @@ def main(argv=None):
     arranque.poner_icono(app)
 
     if args.prueba_humo:
+        sin_placa.revisar()                                      # B-2136: antes de importar OpenGL
         os.environ.setdefault("OMNICAD_SIN_ANIMACION", "1")      # la humo espera cada vista al instante
         _booleanas_en_serie()
         from omnicad.prueba_humo import ejecutar
@@ -157,19 +158,34 @@ def main(argv=None):
     informes_error.instalar(avisar=_avisar_error)   # el cartel con «Abrir carpeta de errores», solo en la app
 
     portada = arranque.mostrar_portada(app)      # mientras se importa lo pesado (OCP, OpenGL…), como Fusion
+    sin_la_placa = sin_placa.revisar() or sin_la_placa          # B-2136: antes de importar OpenGL
     _booleanas_en_serie()
+    from omnicad import sdk
+    # B-2155: la portada no espera a los plugins que todavía no se prepararon. Con un agente (`--puente`) o la lista fijada
+    # a mano se espera como siempre: nadie puede encontrarse con una herramienta que falta.
+    sdk.DIFERIR_SIN_MANIFIESTO = not args.puente and "OMNICAD_PLUGINS" not in os.environ
     from omnicad.ui import comando
     if comando.PREVIA_APARTE:                    # FL-9: el trabajador de las previas importa a la par de la ventana
         from omnicad.nucleo import aislado
         aislado.precalentar()
     from omnicad.ui.ventana import VentanaPrincipal
     ventana = VentanaPrincipal()
+    # B-2103: los diálogos de archivo abren en la carpeta actual, que desde el acceso directo es la del programa
+    from omnicad.ui.guardar_archivo import carpeta_de_trabajo
+    carpeta_inicial = os.getcwd()
+    if args.proyecto:
+        args.proyecto = os.path.abspath(args.proyecto)
+    os.chdir(os.path.dirname(args.proyecto) if args.proyecto and os.path.isdir(os.path.dirname(args.proyecto))
+             else carpeta_de_trabajo(ventana.prefs))
     ventana._proyecto_registro = args.proyecto
+    from omnicad.ui import recarga_plugins
+    recarga_plugins.cargar_pendientes(ventana)      # antes de mostrarla: sus botones ya están, en gris
     ventana.showMaximized()
     if args.registro or ventana.prefs["general/registro_uso"]:
         ventana.registro_uso.configurar(True)
     if portada:
         portada.finish(ventana)
+    app.processEvents()    # B-2077: el tamaño maximizado y el primer pintado, antes de cualquier diálogo del arranque
     if args.puente and not ventana.encender_puente():
         logging.getLogger("omnicad").warning("No se pudo encender el puente para agentes IA.")
     if args.proyecto:
@@ -180,6 +196,7 @@ def main(argv=None):
         if not args.puente:                      # con el puente, la persona mira como el agente arma el modelo
             ventana.mostrar_inicio()             # B-1042: sin archivo se arranca en Inicio
         ventana.verificar_autoguardado_huerfano(solo_avisar=args.puente)    # con el puente, un diálogo modal lo bloquearía
+    ventana.avisar_plugins()      # después de elegir qué página se ve
     if sys.platform == "win32" and not sin_la_placa:
         sin_placa.vigilar(ventana)
     elif os.environ.pop(sin_placa.AVISO, None):
@@ -188,6 +205,7 @@ def main(argv=None):
             "Para probarla antes: Preferencias › Gráficos › Dibujar sin la placa de video."))
     codigo = app.exec()
     if sin_placa.reabrir:
+        os.chdir(carpeta_inicial)      # la copia nueva recibe los mismos argumentos, relativos a donde se abrió
         sin_placa.abrir_de_nuevo(str(RAIZ / "OmniCAD.py"), sys.argv[1:] if argv is None else list(argv))
     return codigo
 

@@ -35,7 +35,7 @@ from ..registro_uso.ganchos import error as registrar_error
 from . import formato, preajustes_ui, tarjeta_simple, temas
 from .campo_expresion import CampoExpresion
 from .campo_medida import en_pantalla
-from .formulario import (ANCHO_ETIQUETA, ANCHOS, NumeroDecimal, Seccion, armar_cabecera, describir_ref, recordar_en_experto,
+from .formulario import (ANCHO_ETIQUETA, ANCHOS, NumeroDecimal, NumeroEntero, Seccion, armar_cabecera, describir_ref, recordar_en_experto,
                          describir_seleccion, fila_mensaje, poner_mensaje, texto_filtros, un_renglon)
 from .iconos import icono
 from .tipos_cuerpo import icono_cuerpo
@@ -317,6 +317,7 @@ class Comando:
     TITULO = ""
     ICONO = ""
     CLASE_OP = None          # para editar: la ventana busca el comando por el TIPO de la operación
+    VIVA = False             # P-603: la tarjeta aplica cada cambio al momento y solo se cierra («Cerrar»); ver `confirmar`
     PREVIA = True            # mostrar la vista previa del resultado
     PREVIA_SOBRE = ()        # claves de campos de selección que muestran la previa al pasar el cursor (Preview On Hover)
     TEXTO_ACEPTAR = "Aceptar"
@@ -477,6 +478,8 @@ def hit_desde_ref(ref, estado, mallas=None):
     except Exception:  # noqa: BLE001 — la referencia perdida se muestra igual (sin resalte)
         return hit
     hit.update(forma=e.forma, cuerpo=e.cuerpo, plano=e.plano, es_linea=e.tipo != "curva_boceto" or e.eje is not None)
+    if e.punto is not None:
+        hit["punto"] = e.punto       # la medida de un vértice o punto es su posición
     if e.tipo == "curva_boceto":
         hit["construccion"] = es_curva_construccion(e.boceto.boceto, ref["curva"])
     try:
@@ -515,6 +518,45 @@ def _con_forma(hit, estado):
         return dict(hit, forma=ent.resolver(hit["ref"], estado).forma)
     except Exception:  # noqa: BLE001
         return hit
+
+
+def _origen_de(ref, estado):
+    """El objeto del que salen el resalte y la medida de `ref` en `estado` (None si no está): si es otro, se rearma."""
+    if ref.get("cuerpo"):
+        cuerpo = estado.cuerpos.get(ref["cuerpo"])
+        return None if cuerpo is None else cuerpo.forma
+    if ref.get("boceto"):
+        return estado.bocetos.get(ref["boceto"])
+    if ref.get("tipo") in ("plano", "eje", "punto"):
+        return {"plano": estado.planos, "eje": estado.ejes, "punto": estado.puntos}[ref["tipo"]].get(ref.get("id"))
+    return estado        # componente o paso del timeline: salen de varios cuerpos
+
+
+def _mismo_lugar(hit, nuevo):
+    """True si la cara, arista o vértice de `nuevo` sigue donde estaba el de `hit` (misma caja envolvente)."""
+    from ..nucleo import geometria as geo
+    if hit.get("forma") is None or nuevo["forma"] is None:
+        return False
+    a, b = geo.caja_envolvente(hit["forma"]), geo.caja_envolvente(nuevo["forma"])
+    return all(abs(x - y) <= 1e-6 for p, q in zip(a, b, strict=True) for x, y in zip(p, q, strict=True))
+
+
+def hits_al_dia(hits, antes, ahora, mallas=None, estricto=False):
+    """B-2157: `hits` elegidos sobre el estado `antes`, vistos en `ahora`: lo que no cambió queda tal cual, lo que cambió
+    se rearma (resalte y forma nuevos) y lo que ya no existe se saca. Devuelve la MISMA lista si nada cambió.
+    `estricto` (selección sin comando): una cara, arista o vértice que no sigue en su lugar se suelta. La referencia tolera
+    cambios para que las operaciones sigan andando y puede caer en otra cara (la de enfrente), que el usuario no eligió."""
+    salida, cambio = [], False
+    for h in hits:
+        if _origen_de(h["ref"], antes) is _origen_de(h["ref"], ahora):
+            salida.append(h)
+            continue
+        cambio = True
+        nuevo = hit_desde_ref(h["ref"], ahora, mallas)
+        # sin «forma»: la referencia ya no se encuentra
+        if "forma" in nuevo and not (estricto and nuevo["tipo"] in ("cara", "arista", "vertice") and not _mismo_lugar(h, nuevo)):
+            salida.append(nuevo)
+    return salida if cambio else hits
 
 
 def buscar_misma(lista, hit, estado):
@@ -1103,6 +1145,7 @@ class PanelComando(QFrame):
         self._dura_previa, self._previa_limpia = None, False
         self._ms_previa = None          # FL-1: (firma, ms, magnitud B-438) de la última previa, en la ventana o aparte
         self.cerrando = False           # True desde `_cerrar`: la ventana no redibuja el estado viejo antes de cerrar
+        self._aplicando = False         # True mientras la propia tarjeta cambia el documento (Aceptar)
         self._previa_aparte = False     # la última previa pedida se calcula en el hijo: aceptar no espera su malla
         self._t_hijo = QTimer(self, interval=16)
         self._t_hijo.timeout.connect(self._recibir_previa)
@@ -1540,7 +1583,7 @@ class PanelComando(QFrame):
             fila.setContentsMargins(0, 0, 0, 0)
             casilla = QCheckBox()
             casilla.setChecked(bool(self.valores.get("usar_opacidad", True)))
-            numero = QSpinBox(minimum=0, maximum=100)
+            numero = NumeroEntero(minimum=0, maximum=100)
             deslizador = QSlider(Qt.Horizontal, minimum=0, maximum=100)
             numero.setValue(int(val))
             deslizador.setValue(int(val))
@@ -1559,7 +1602,7 @@ class PanelComando(QFrame):
             escala = 10 ** campo.decimales
             numero = (NumeroDecimal(decimals=campo.decimales, minimum=campo.minimo, maximum=campo.maximo,
                                      suffix=f" {campo.sufijo}" if campo.sufijo else "") if campo.decimales
-                      else QSpinBox(minimum=campo.minimo, maximum=campo.maximo))
+                      else NumeroEntero(minimum=campo.minimo, maximum=campo.maximo))
             deslizador = QSlider(Qt.Horizontal, minimum=int(campo.minimo * escala), maximum=int(campo.maximo * escala))
             numero.setValue(val)
             deslizador.setValue(round(val * escala))
@@ -1580,7 +1623,7 @@ class PanelComando(QFrame):
             w.cambiado.connect(lambda a, b, c=campo: self._cambiar(c.clave, [a, b]))
             return w
         if isinstance(campo, Entero):
-            w = QSpinBox(minimum=campo.minimo, maximum=campo.maximo)
+            w = NumeroEntero(minimum=campo.minimo, maximum=campo.maximo)
             w.setValue(int(val))
             w.valueChanged.connect(lambda n, c=campo: self._cambiar(c.clave, n))
             if campo.validar is not None:
@@ -1890,6 +1933,11 @@ class PanelComando(QFrame):
                                 if not self.valores.get(k) and self._a_la_vista(self._por_clave[k])), None))
         self._refrescar_seleccion()
 
+    def revisar_enteros(self):
+        """B-2092: lo tecleado en un entero marca (o borra) su error y pide la previa."""
+        self._validar_expresiones(solo_reglas=True)
+        self._programar(tecleo=True)
+
     def _validar_expresiones(self, solo_reglas=False):
         """Marca en rojo las expresiones inválidas (con el motivo en su tooltip). Devuelve la primera, para llevar a ella.
         `solo_reglas`: al teclear (previa), solo los campos con regla del núcleo (`validar`): los opcionales
@@ -1900,10 +1948,28 @@ class PanelComando(QFrame):
             self.invalidos = set()
         for c in self.campos:
             numerico = isinstance(c, Expresion) or isinstance(c, Entero) and c.validar is not None
+            w = dict.get(self.widgets, c.clave)      # sin armar la fila de un campo oculto (B-545)
+            if w is not None and not isinstance(c, Expresion):      # B-2092: el campo, o los enteros que lleva dentro
+                enteros = [w] if isinstance(w, NumeroEntero) else w.findChildren(NumeroEntero)
+                if enteros:
+                    malo = (next((m for e in enteros if (m := e.motivo())), None)
+                            if self._visible(c) and not self._motivo_gris(c) else None)
+                    if malo or w.property("entero_malo"):      # sin tocar el tooltip de un campo sano («No disponible: …»)
+                        w.setProperty("entero_malo", bool(malo))
+                        w.setStyleSheet(f"background: {temas.color('campo_error')};" if malo else "")
+                        w.setToolTip(f"{c.etiqueta}: {malo}" if malo else "")
+                    if malo:
+                        primera = primera or c
+                        self.invalidos.add(c.clave)
+                        continue
+                    self.invalidos.discard(c.clave)
             if solo_reglas and (not numerico or (c.validar is None and getattr(c, "rango", None) is None)):
                 continue
             if solo_reglas:
                 self.invalidos.discard(c.clave)
+            if numerico and self._motivo_gris(c):      # B-2094: en gris no se puede corregir ni se usa: no bloquea
+                self.widgets[c.clave].setStyleSheet("")
+                continue
             if numerico and self._visible(c):
                 w = self.widgets[c.clave]
                 tipo = c.tipo if isinstance(c, Expresion) else ESCALAR
@@ -1936,7 +2002,7 @@ class PanelComando(QFrame):
             # (sin valor por defecto, como «Límite mínimo») no cuenta: si no, editar una unión dejaba Aceptar gris.
             vacios = {c.clave for c in self.campos if isinstance(c, Expresion) and not c.defecto
                       and not (str(self.valores.get(c.clave) or "") if c.clave in self._pendientes else self.widgets[c.clave].text()).strip()}
-            self.boton_ok.setEnabled(not self.invalidos - vacios)
+            self.boton_ok.setEnabled(self.comando.VIVA or not self.invalidos - vacios)     # «Cerrar» siempre anda
         return primera
 
     def _sin_foco(self, w):
@@ -2240,7 +2306,7 @@ class PanelComando(QFrame):
         if (obj is self.visor and e.type() == QEvent.KeyPress and e.key() in (Qt.Key_Return, Qt.Key_Enter)
                 and self.isVisible()):
             if self.boton_ok.isEnabled():               # B-541: Enter con el foco en la vista acepta, como Fusion
-                self.aceptar()
+                self._enter()
             return True
         if (obj is self.visor and e.type() == QEvent.KeyPress and self.isVisible()
                 and self.comando.tecla(self, e)):       # P-455: flechas del teclado mueven (Mover/copiar)
@@ -2368,14 +2434,20 @@ class PanelComando(QFrame):
                 self._poner_info(c)
         self._previa_ok = False
         self._previa_aparte = False
+        if self.comando.VIVA:           # P-603: lo que falta o está mal lo dice al aplicar; acá solo se marca en rojo
+            self._validar_expresiones(solo_reglas=True)
+            self._previa_ok = True
+            return
         if self.comando.SIN_OP:
-            self._validar_expresiones(solo_reglas=True)     # re-enciende Aceptar si los valores sirven (UX-7)
+            invalido = self._validar_expresiones(solo_reglas=True)     # re-enciende Aceptar si los valores sirven (UX-7)
             # Sin `mostrar` propio nadie más dice qué falta (los que lo tienen, como Aspecto, lo dicen con ErrorComando); «Cerrar» no necesita datos
             propio = type(self.comando).mostrar is not Comando.mostrar or self.comando.TEXTO_ACEPTAR == "Cerrar"
             falta = None if propio else next(
                 (c for c in self.campos if isinstance(c, Seleccion) and not c.oculta and self._visible(c)
                  and _cuantos(self.valores.get(c.clave)) < c.minimo), None)
             try:
+                if invalido is not None:      # B-2092: el motivo no lo tapa el «sin mensaje» de abajo
+                    raise ErrorExpresion(self.widgets[invalido.clave].toolTip())
                 self.comando.mostrar(self.valores, self.ctx)
                 if falta is None:
                     self._mostrar("")
@@ -2389,6 +2461,7 @@ class PanelComando(QFrame):
             except ErrorExpresion as e:
                 self._mostrar(str(e), tipo="invalido")
                 self._mostrar_campo_invalido()
+                self.boton_ok.setEnabled(False)
             except Exception as e:  # noqa: BLE001 — el análisis que falla se informa, no tumba la app
                 self._mostrar(str(e), tipo="error")
             self._previa_ok = True
@@ -2408,6 +2481,7 @@ class PanelComando(QFrame):
             self._mostrar(str(e), tipo="invalido" if isinstance(e, (ErrorSeleccion, ErrorExpresion)) else "instruccion")
             if isinstance(e, ErrorExpresion):
                 self._mostrar_campo_invalido()
+                self.boton_ok.setEnabled(False)       # B-2094: el error de una fila no marca un campo y lo re-encendía
             self._previa_vista(None)
             self.previa.emit(None)
             return
@@ -2862,32 +2936,16 @@ class PanelComando(QFrame):
                 break
             self._t_previa.stop()
             self._calcular_previa()
+        if self.comando.VIVA:          # P-603: cada cambio ya se aplicó; «Cerrar» no vuelve a correr nada
+            if not self.comando.confirmar(self, self.aceptar):
+                return
+            try:
+                preajustes_ui.recordar_ultimo(self)
+            except OSError:
+                pass
+        elif self.comando.SIN_OP and not self._aplicar_sin_op(self.aceptar):
+            return
         if self.comando.SIN_OP:
-            from .. import api
-            from ..nucleo.aislado import Cancelado
-            fallo, v = [], self.ctx.ventana
-
-            def aplicar():
-                sesion = api.Sesion(self.ctx.doc)
-                try:
-                    # si un cambio va aparte después de otro que ya quedó, vuelve todo atrás (y con los mismos ids al repetir)
-                    with sesion.transaccion():
-                        sesion.tolerar_errores = True      # un paso en rojo queda y se avisa como antes (`_informar`)
-                        self.comando.aplicar(self.valores, self.ctx)
-                except (ErrorComando, ErrorExpresion, ErrorDocumento) as e:
-                    if isinstance(e.__cause__, Cancelado):
-                        raise                   # Esc en plena espera: lo atiende `_intentar` de la ventana
-                    fallo.append(e)
-            # B-893: con la ventana, su cálculo aparte va en otro hilo (FL-3b) y Aceptar se repite al terminar
-            hecho = v._cambio_aparte(aplicar, self.aceptar) if v is not None else aplicar() or True
-            if fallo:
-                if v is not None:
-                    v.releer_espacios()          # P-400: la transacción volvió atrás lo que la ventana ya había leído
-                self._mostrar(str(fallo[0]), aviso=True)
-                self._marcar_campo_de(fallo[0])
-                return
-            if not hecho:
-                return
             self._registrar_uso("comando_aceptado")
             self._cerrar()
             self._avisar_plugins("tarjeta_aceptada")
@@ -2913,7 +2971,11 @@ class PanelComando(QFrame):
                 return
             finally:
                 self.comando.aceptando = False
-        confirmado = True if self.confirmar is None else self.confirmar(op)
+        self._aplicando = True
+        try:
+            confirmado = True if self.confirmar is None else self.confirmar(op)
+        finally:
+            self._aplicando = False
         if confirmado is None:          # FL-3b: se calcula aparte; la ventana vuelve a llamar a `aceptar` al terminar
             return
         if not confirmado:
@@ -2930,6 +2992,65 @@ class PanelComando(QFrame):
         self._cerrar()
         self.aceptado.emit(op)
         self._avisar_plugins("tarjeta_aceptada")
+
+    def _aplicar_sin_op(self, reintento):
+        """Corre `Comando.aplicar` como un solo paso de deshacer. False si falló (el motivo queda en la tarjeta); None si
+        el cálculo pasó a segundo plano: en ese caso la ventana llama a `reintento` al terminar."""
+        from .. import api
+        from ..nucleo.aislado import Cancelado
+        fallo, v = [], self.ctx.ventana
+
+        def aplicar():
+            sesion = api.Sesion(self.ctx.doc)
+            try:
+                # si un cambio va aparte después de otro que ya quedó, vuelve todo atrás (y con los mismos ids al repetir)
+                with sesion.transaccion():
+                    sesion.tolerar_errores = True      # un paso en rojo queda y se avisa como antes (`_informar`)
+                    self.comando.aplicar(self.valores, self.ctx)
+            except (ErrorComando, ErrorExpresion, ErrorDocumento) as e:
+                if isinstance(e.__cause__, Cancelado):
+                    raise                   # Esc en plena espera: lo atiende `_intentar` de la ventana
+                fallo.append(e)
+        # B-893: con la ventana, su cálculo aparte va en otro hilo (FL-3b) y se repite al terminar
+        self._aplicando = not self.comando.VIVA      # la viva sigue abierta: su propio cambio también se ve
+        try:
+            hecho = v._cambio_aparte(aplicar, reintento) if v is not None else aplicar() or True
+        finally:
+            self._aplicando = False
+        if fallo:
+            if v is not None:
+                v.releer_espacios()          # P-400: la transacción volvió atrás lo que la ventana ya había leído
+            self._mostrar(str(fallo[0]), aviso=True)
+            self._marcar_campo_de(fallo[0])
+            return False
+        return True if hecho else None
+
+    def al_cambiar_documento(self):
+        """B-2157: el documento cambió desde afuera con la tarjeta abierta (timeline, parámetros, rehacer): lo elegido, su
+        resalte, su medida y la previa pasan al modelo nuevo. True si la tarjeta cambió de modelo."""
+        if self.cerrando or self._aplicando:
+            return False
+        doc, op = self.ctx.doc, self.ctx.op
+        if op is not None and all(o.id != op.id for o in doc.operaciones):      # se borró el paso que se editaba
+            QTimer.singleShot(0, self, self.cancelar)
+            return False
+        indice = doc.marcador if op is None else doc.indice(op.id)
+        estado, antes = doc.estado_en(indice), self.ctx.estado
+        if estado is antes:
+            return False
+        self.ctx.indice, self.ctx.estado = indice, estado
+        cambio = False
+        for c in self.campos:
+            if isinstance(c, Seleccion) and self.valores.get(c.clave):
+                hits = hits_al_dia(self.valores[c.clave], antes, estado)
+                cambio |= hits is not self.valores[c.clave]
+                self.valores[c.clave] = hits
+        if cambio:
+            self._refrescar_seleccion()
+        if self.comando.VIVA:           # tarjeta viva: sin previa que rehacer, y su mensaje queda
+            return False
+        self._programar()
+        return True
 
     def cancelar(self):
         if self.cerrando:       # B-1031: otro aviso cerraría el panel que la ventana abrió después de este
@@ -2985,10 +3106,17 @@ class PanelComando(QFrame):
             return True
         return False
 
+    def _enter(self):
+        """Enter acepta; en una tarjeta viva solo confirma lo tecleado y nunca la cierra (P-603)."""
+        if self.comando.VIVA:
+            self.comando.confirmar(self)
+        else:
+            self.aceptar()
+
     def keyPressEvent(self, e):
         if e.key() in (Qt.Key_Return, Qt.Key_Enter):
             if not self._enter_es_del_control():
-                self.aceptar()
+                self._enter()
         elif e.key() == Qt.Key_Escape:
             self.cancelar()
         else:

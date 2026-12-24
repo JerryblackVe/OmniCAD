@@ -136,6 +136,8 @@ def medir(lado, cuadros, t0, preset=None):
     app.setApplicationName("OmniCAD")
     if app.primaryScreen() is None:
         return SIN_PANTALLA, None
+    from . import sin_placa
+    sin_placa.revisar()                 # B-2136: antes de importar OpenGL, como OmniCAD.py
 
     t_imp = time.perf_counter()
     from .preferencias import Preferencias

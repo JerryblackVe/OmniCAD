@@ -89,7 +89,7 @@ def _preferencias(nombre):
 
 
 @herramienta("list_plugins", "avanzado", "Lista los plugins instalados o autorizados: si cargaron, el motivo si no "
-             "cargaron, si viene de fábrica (`factory`), su versión, descripción e ícono propio (`icon`: formato y tamaño, null = genérico; también sin cargar), los plugins que necesita (`requires`) y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los "
+             "cargaron, si viene de fábrica (`factory`; `factory_update_needs`: los permisos de más por los que su versión nueva no se puso sola), su versión, descripción e ícono propio (`icon`: formato y tamaño, null = genérico; también sin cargar), los plugins que necesita (`requires`) y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los "
              "plugins nativos (.omplugin) con sus tareas, permisos, licencias y si la persona los autorizó.")
 def list_plugins(sesion):
     """Sin parámetros."""
@@ -108,6 +108,7 @@ def list_plugins(sesion):
         plugins.append({
             "id": nombre, "installed": instalados.get(nombre, 0), "authorized": nombre in autorizados,
             "factory": sdk_fabrica.instalada_es_de_fabrica(nombre),
+            "factory_update_needs": sdk_fabrica.pide_permisos(nombre),     # P-571: versión nueva sin poner
             "signature": _firma_instalada(nombre),
             "loaded": plugin is not None, "error": sdk.ERRORES_CARGA.get(nombre),
             "description": plugin.descripcion if plugin else paquete.get("descripcion", ""),
@@ -227,8 +228,7 @@ def clear_plugin_overlays(sesion, plugin: str | None = None):
     """plugin: ID del plugin; omitido borra los de todos."""
     if not plugin:
         return {"removed": sdk_vista.quitar_capas(sesion.doc)}
-    # B-1326 (N2): las mallas de campo de un plugin llevan su id (`field_mesh_<id>__<capa>`, lo pone el anfitrión)
-    return {"removed": sdk_vista.quitar_capas(sesion.doc, f"plugin_{plugin}__") + sdk_vista.quitar_capas(sesion.doc, f"field_mesh_{plugin}__")}
+    return {"removed": sdk_vista.quitar_capas_de(sesion.doc, plugin)}
 
 
 @herramienta("drag_plugin_handle", "avanzado", "Lo que escribiría arrastrar un asa propia de un plugin (sdk.AsaPropia) "
@@ -547,6 +547,7 @@ def test_plugin(sesion, path: str, cases: str, strict: bool = False):
     cases: ruta del archivo JSON con los casos.
     strict: si es true, falla cuando una herramienta, acción u operación del plugin no tiene caso.
     """
+    path, cases = os.path.abspath(path), os.path.abspath(cases)     # B-2119: la prueba se lanza en otra carpeta
     for ruta in (path, cases):
         if not Path(ruta).exists():
             raise error("FILE_NOT_FOUND", f"No existe {ruta}")
@@ -741,6 +742,7 @@ def update_native_plugin(sesion, plugin: str, path: str, sha256: str):
 def uninstall_native_plugin(sesion, plugin: str):
     """plugin: ID del plugin nativo instalado."""
     _nativo(sdk_gestor_nativo.desinstalar, plugin)
+    sdk_vista.quitar_capas_de(sesion.doc, plugin)      # B-2153: sin el plugin, sus dibujos no quedan
     return {"id": plugin, "removed": True}
 
 

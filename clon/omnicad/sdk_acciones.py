@@ -2,6 +2,7 @@
 
 Lo que hace una acción es UN paso de deshacer y, si una llamada falla, no queda nada a medias."""
 import os
+import sys
 from contextlib import suppress
 from copy import deepcopy
 
@@ -13,6 +14,8 @@ _EXPRESIONES = ("longitud", "angulo", "escalar")
 
 class Accion:
     """Lo que la tarjeta y los catálogos necesitan de una acción (ocupa el lugar de la clase de operación)."""
+
+    viva, botones = False, ()      # SDK 1.89
 
     def __init__(self, titulo, funcion, campos, valores):
         self.ETIQUETA, self.funcion, self.campos = titulo, funcion, campos
@@ -42,6 +45,7 @@ def llamar(sesion, nombre, args=None):
 def ejecutar(accion, sesion, valores):
     """Corre la función de la acción. Quien llama la envuelve en una transacción."""
     from .sdk import _abrir_elegidos
+    from .sdk_aislamiento_nativo import olvidar_archivos
     sesion.diferido = None
     creados = _abrir_elegidos(accion.campos, valores, getattr(accion, "plugin", None))       # B-1220: ya con todos los valores comprobados
     try:
@@ -51,6 +55,8 @@ def ejecutar(accion, sesion, valores):
             with suppress(OSError):
                 if os.path.getsize(ruta) == 0:
                     os.remove(ruta)
+                    if sys.platform == "linux":        # B-2109: en Windows el permiso se va con el archivo
+                        olvidar_archivos(accion.plugin, ruta)
         raise
     finally:
         if sesion.diferido is not None:        # aunque el plugin lo haya atrapado: sin esto quedaría a medias
@@ -62,7 +68,12 @@ def valores_de(accion, pedidos, estado):
     campo por campo (la tarjeta ya los comprueba al elegirlos)."""
     from .api.errores import error
     from .sdk import _COLOR, _campos_visibles, _texto_condicion, celdas_validas, repetible_valido, _permitir_archivo, _ruta_de_archivo, _rutas_de_archivos, motivos_deshabilitado, partes_campo, resolver_seleccion
-    pedidos = pedidos or {}
+    pedidos = dict(pedidos or {})
+    boton = pedidos.pop("boton", "") if getattr(accion, "viva", False) else ""
+    validos = [clave for clave, _texto in getattr(accion, "botones", ()) if clave != "deshacer"]
+    if boton not in ("", *validos):
+        raise error("INVALID_ARGUMENTS", f"Botón desconocido: {boton!r}.",
+                    f"Botones: {', '.join(validos) or 'ninguno'}. Para deshacer está la herramienta «undo».")
     if sobran := set(pedidos) - set(accion.PARAMS):
         raise error("INVALID_ARGUMENTS", f"La acción no tiene el campo «{sorted(sobran)[0]}».",
                     f"Campos: {', '.join(accion.PARAMS)}.")
@@ -140,6 +151,8 @@ def valores_de(accion, pedidos, estado):
             ok = True
         if not ok:
             raise error("INVALID_ARGUMENTS", f"Valor inválido o sin elegir en «{etiqueta}» ({clave}): {x!r}.")
+    if getattr(accion, "viva", False):
+        valores["boton"] = boton
     return valores
 
 
@@ -149,6 +162,8 @@ def descripcion(accion, ayuda):
     campos = [f"{clave} ({_nota_campo(tipo, extras)}, {accion.PARAMS[clave]!r})"
               for clave, _etiqueta, tipo, extras in map(partes_campo, accion.campos) if tipo != "calculado"]
     texto = f"{ayuda.strip().rstrip('.')}. Un solo paso de deshacer."
+    if botones := [clave for clave, _texto in accion.botones if clave != "deshacer"]:
+        campos.append(f"boton ({' | '.join(botones)}; vacío = solo aplicar los campos)")
     return f"{texto} Campos de values: {'; '.join(campos)}." if campos else texto
 
 

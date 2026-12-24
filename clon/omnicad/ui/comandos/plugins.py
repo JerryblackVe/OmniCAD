@@ -8,7 +8,7 @@ import numpy as np
 from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-                               QSizePolicy, QSpinBox, QToolButton, QVBoxLayout, QWidget)
+                               QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
 from ... import sdk as _sdk
 from ...sdk import (_SUBTIPOS_SELECCION, CAMPOS_VISIBLES, VISTAS, Accion, AnilloAngulo, Angulo, AsaPropia, AsaRadial, CajaValor, Flecha, Triada,
@@ -18,7 +18,7 @@ from ...sdk import (_SUBTIPOS_SELECCION, CAMPOS_VISIBLES, VISTAS, Accion, Anillo
                     pasos_de, punto_de_asa, resolver_seleccion, sellar_curvas, tipos_seleccion)
 from ...sdk_acciones import ejecutar
 from ...sdk_interfaz import Barra
-from ...sdk_vista import controles_de, primitivas
+from ...sdk_vista import Rotulo, controles_de, primitivas, separar_botones
 from ...nucleo import geometria as geo
 from ...timeline.documento import CalculoDiferido
 from ...timeline import entidades as ent
@@ -30,7 +30,7 @@ from ..panel_plugins import contenido
 from ..vista_plugins import ControlesEnVista, capas_de_visor
 from ..comando import (_ComboSinRueda, Botones, Casilla, Comando, Deslizador, DosTopes, Entero, ErrorComando, Expresion, Info, ListaSeleccion,
                        Opciones, Personalizado, Seleccion, Texto, buscar_misma, hit_desde_ref, hits, hits_cuerpos)
-from ..formulario import describir_ref, texto_filtros, un_renglon
+from ..formulario import NumeroEntero, describir_ref, texto_filtros, un_renglon
 from ..iconos import DIBUJOS, icono as icono_ui
 
 _UNIDADES = {"longitud": LONGITUD, "angulo": ANGULO, "escalar": ESCALAR}
@@ -117,6 +117,7 @@ class _ComandoPlugin(Comando):
         return self.CLASE_OP.PARAMS
 
     def campos(self, ctx):
+        self._avisos = {}      # clave de cada campo «calculado» → su aviso «⚠», o "" (B-2127)
         preferencias = _preferencias_de_la_tarjeta(self.CLAVE, self.CAMPOS_SDK) if ctx.op is None else {}
         campos, a_la_vista = [], {}                  # a_la_vista: cuántos van a la vista en cada paso (o en toda la tarjeta)
         pasos = pasos_de(self.CAMPOS_SDK)
@@ -156,7 +157,7 @@ class _ComandoPlugin(Comando):
             if "habilitado_si" in extras:
                 kw["motivo_si"] = lambda v, c=clave: motivos_deshabilitado(self.CAMPOS_SDK, v).get(c)
             if tipo == "calculado":
-                campo = Info(clave, etiqueta, lambda v, ctx, f=extras["calcular"]: self._calculado(f, v, ctx), **kw)
+                campo = Info(clave, etiqueta, lambda v, ctx, f=extras["calcular"], c=clave: self._calculado(f, v, ctx, c), **kw)
             elif tipo == "color":
                 campo = Personalizado(clave, etiqueta, lambda p, c=clave, t=etiqueta, m=extras.get("muestras"): _color(p, c, t, m),
                                       defecto=defecto, **kw)
@@ -200,7 +201,8 @@ class _ComandoPlugin(Comando):
             elif tipo == "opciones":
                 campo = Opciones(clave, etiqueta, extras["opciones"], defecto, **kw)
             else:
-                campo = Expresion(clave, etiqueta, defecto, tipo=_UNIDADES[tipo], **kw)
+                # B-2094: la regla vacía hace que la tarjeta la evalúe al teclear, como en los comandos propios
+                campo = Expresion(clave, etiqueta, defecto, tipo=_UNIDADES[tipo], validar=lambda _v: None, **kw)
             campos.append(campo)
         return campos
 
@@ -255,6 +257,7 @@ class _ComandoPlugin(Comando):
                     valor = repetible_valido(valor, extras)
                 except ValueError as exc:     # filas de más o de menos, o un valor que ya no corresponde
                     raise ErrorComando(f"{etiqueta}: {exc}") from exc
+                _comprobar_expresiones(valor, extras, ctx)
                 valor = _filas_con_referencias(valor, extras, ctx)
             elif tipo == "archivo" and extras.get("modo") == "varios":
                 if not valor:
@@ -319,10 +322,13 @@ class _ComandoPlugin(Comando):
             valores[clave] = deepcopy(valor)
         return valores
 
-    def _calculado(self, funcion, v, ctx):
-        """El renglón de un campo «calculado»: `funcion(valores, estado)`."""
+    def _calculado(self, funcion, v, ctx, clave=None):
+        """El renglón de un campo «calculado»: `funcion(valores, estado)`. Un «⚠ …» del plugin queda anotado (B-2127)."""
         try:
-            return _renglon(str(funcion(self._valores_vivos(v, ctx), ctx.estado.copia()) or ""))
+            texto = _renglon(str(funcion(self._valores_vivos(v, ctx), ctx.estado.copia()) or ""))
+            if clave is not None:
+                self._avisos[clave] = texto[1:].strip() if texto.startswith("⚠") else ""
+            return texto
         except Exception as exc:     # el error del plugin, en un renglón
             return _renglon(f"⚠ No disponible: {exc}")
 
@@ -337,6 +343,18 @@ class _ComandoPlugin(Comando):
                 valores[clave] = hits(curvas_para_editar([r for r in refs if isinstance(r, dict)], ctx.estado),
                                       ctx.estado)
         return valores
+
+
+def _comprobar_expresiones(filas, extras, ctx):
+    """B-2094: una expresión mal escrita en una fila se dice acá; si no, el plugin recibía None o el texto crudo."""
+    for i, fila in enumerate(filas, 1):
+        for c in extras["campos"]:
+            clave, etiqueta, tipo, _extras = partes_campo(c)
+            if tipo in _UNIDADES:
+                try:
+                    ctx.evaluar(fila[clave], _UNIDADES[tipo])
+                except ErrorExpresion as exc:
+                    raise ErrorExpresion(f"Fila {i}, {etiqueta}: {exc}") from exc
 
 
 def _filas_con_referencias(filas, extras, ctx):
@@ -816,12 +834,119 @@ class _AccionPlugin(_ComandoPlugin):
         return self.ACCION.PARAMS
 
     def campos(self, ctx):     # UX-8: sin `vista` no hay previa (la función usa las herramientas sobre el diseño real)
-        if self.CLAVE in VISTAS:
+        self._reloj, self._boton = None, ""
+        if self.CLAVE in VISTAS or self.VIVA:
             return super().campos(ctx)
         return [*super().campos(ctx), Info("sin_previa", "", lambda _v, _c: "Previa no disponible: se ve al aceptar")]
 
+    ERROR_EN_UN_RENGLON = True
+
+    # ------------------------------------------------------------ P-603: la tarjeta viva
+
+    def preparar_panel(self, panel):
+        super().preparar_panel(panel)
+        if not self.VIVA:
+            return
+        panel.boton_cancelar.hide()        # queda solo «Cerrar»; Esc también cierra, sin revertir nada
+        doc = panel.ctx.doc
+        self._base = len(doc._deshacer)    # shortcut: con 200 pasos o más la pila se poda y «Deshacer» se apaga antes
+        self._deshacer_boton = None
+        fila = QWidget(panel)
+        botones = QHBoxLayout(fila)
+        botones.setContentsMargins(10, 4, 10, 0)
+        for clave, texto in self.ACCION.botones:
+            boton = QPushButton(texto, objectName=f"boton_viva_{clave}", toolTip=texto, autoDefault=False)
+            if clave == "deshacer":
+                self._deshacer_boton = boton
+                boton.clicked.connect(lambda _=False: self._deshacer_viva(panel))
+            else:
+                boton.clicked.connect(lambda _=False, c=clave: self._correr(panel, c))
+            botones.addWidget(boton)
+        caja = panel.layout()
+        caja.insertWidget(caja.indexOf(panel._zona_mensaje), fila)
+        self._al_cambiar_doc = lambda: self._refrescar_deshacer(doc)
+        doc.suscribir(self._al_cambiar_doc)
+        self._refrescar_deshacer(doc)
+        self._reloj = QTimer(panel, singleShot=True)
+        self._reloj.timeout.connect(lambda: self._correr(panel))
+        self._reloj.start(0)               # al abrir corre una vez, con los valores de arranque
+
+    def _refrescar_deshacer(self, doc):
+        self._base = min(self._base, len(doc._deshacer))     # un Ctrl+Z pudo ir más atrás de cuando se abrió
+        if self._deshacer_boton is not None:
+            self._deshacer_boton.setEnabled(len(doc._deshacer) > self._base)
+
+    def al_cambiar(self, panel, clave):
+        super().al_cambiar(panel, clave)
+        if self.VIVA and self._reloj is not None:     # en lo que se teclea se espera un instante entre teclas
+            campo = next((c for c in panel.campos if c.clave == clave), None)
+            self._reloj.start(400 if isinstance(campo, (Expresion, Texto, Entero)) else 0)
+
+    def confirmar(self, panel, despues=None):
+        """Aplica ya lo que esperaba a que se dejara de teclear (Enter, «Cerrar», un botón). False si el cálculo pasó a
+        segundo plano: `despues` se llama cuando termina."""
+        if self._reloj is None or not self._reloj.isActive():
+            return True
+        self._reloj.stop()
+        return self._correr(panel, despues=despues)
+
+    def _correr(self, panel, boton="", despues=None):
+        if panel.cerrando:
+            return True
+        if boton and not self.confirmar(panel, lambda: self._correr(panel, boton)):
+            return False
+        self._boton = boton
+        self._refrescar_deshacer(panel.ctx.doc)
+        invalido = panel._validar_expresiones()
+        if invalido is not None:
+            panel._mostrar(panel.widgets[invalido.clave].toolTip(), tipo="invalido")
+            return True
+        panel._mostrar("")
+
+        def reintento():
+            if self._correr(panel, boton, despues) and despues is not None:
+                despues()
+        hecho = panel._aplicar_sin_op(reintento)
+        self._refrescar_deshacer(panel.ctx.doc)
+        for campo in panel.campos:      # los calculados siguen al cambio (`_programar` borraría el mensaje)
+            if isinstance(campo, Info) and campo.clave not in panel._pendientes:
+                panel._poner_info(campo)
+        return hecho is not None
+
+    def _deshacer_viva(self, panel):
+        if not self.confirmar(panel, lambda: self._deshacer_viva(panel)):
+            return
+        v, doc = panel.ctx.ventana, panel.ctx.doc
+        if len(doc._deshacer) > self._base:
+            v._cambio_aparte(lambda: v._deshacer_doc(doc.deshacer))
+
+    def al_cerrar(self, ctx):
+        super().al_cerrar(ctx)
+        if self.VIVA and self._reloj is not None:
+            self._reloj.stop()
+            self._reloj = None
+            ctx.doc.desuscribir(self._al_cambiar_doc)
+
     def mostrar(self, v, ctx):
         self._params(v, ctx, self.ACCION.PARAMS)     # falta elegir algo: lo dice y Aceptar queda gris
+        if motivo := self._impedimento(v, ctx):      # B-2104, B-2127: el plugin avisa que así no se puede aplicar
+            raise ErrorComando(motivo)
+
+    def _impedimento(self, v, ctx):
+        """Por qué no se puede aplicar, según lo que el plugin ya muestra: un «⚠» en un campo calculado, o una vista que no
+        dibuja nada más que un «No disponible» o un error. Con dibujos al lado es un aviso y Aceptar sigue verde, igual
+        que si pide «tocá Aceptar»."""
+        visibles = _campos_activos(self.CAMPOS_SDK, v)
+        if motivo := next((t for c, t in self._avisos.items() if t and c in visibles), None):
+            return motivo
+        try:
+            dibujos = separar_botones(self.dibujos(v, ctx))[1]     # shortcut: la vista corre dos veces por cambio; cachear si una pesa
+        except Exception:      # noqa: BLE001 — el fallo de la vista ya lo dice `vista_plugins`; no impide aplicar
+            return None
+        if not dibujos or not all(isinstance(d, Rotulo) and (d.color == "error" or d.texto.startswith("No disponible"))
+                                  and "tocá Aceptar" not in d.texto for d in dibujos):
+            return None
+        return dibujos[0].texto
 
     def aplicar(self, v, ctx):
         from ...api import Sesion
@@ -829,6 +954,8 @@ class _AccionPlugin(_ComandoPlugin):
         sesion = Sesion(ctx.doc)
         conectar_sesion(sesion, ctx.ventana)         # las herramientas que usan la ventana (elegir, capturar…)
         valores = self._params(v, ctx, self.ACCION.PARAMS)
+        if self.VIVA:
+            valores["boton"] = self._boton
         try:
             ejecutar(self.ACCION, sesion, valores)
         except CalculoDiferido:
@@ -948,7 +1075,7 @@ def _repetible(panel, clave, extras):
     def editor(i, c):
         sub, _etiqueta, tipo, ex = c[0], c[1], c[2], partes_campo(c)[3]
         if tipo == "entero":
-            e = QSpinBox()
+            e = NumeroEntero()
             e.setRange(ex.get("minimo", 0), ex.get("maximo", 100000))
             e.setValue(filas[i][sub])
             e.valueChanged.connect(lambda v: (filas[i].__setitem__(sub, v), guardar()))
@@ -1149,8 +1276,9 @@ def crear_comando(tipo, declaracion):
             "AYUDA": ayuda, "BARRA": clase,
         })
     if isinstance(clase, Accion):
+        vivo = {"VIVA": True, "TEXTO_ACEPTAR": "Cerrar"} if clase.viva else {}
         return type(f"Accion_{tipo}", (_AccionPlugin,), {
-            "CLAVE": tipo, "TITULO": clase.ETIQUETA, "ICONO": _icono_comando(tipo, icono),
+            **vivo, "CLAVE": tipo, "TITULO": clase.ETIQUETA, "ICONO": _icono_comando(tipo, icono),
             "AYUDA": ayuda, "ACCION": clase, "CAMPOS_SDK": campos,
         })
     asas = asas_de(campos)     # solo con asas se arma el gestor de la vista

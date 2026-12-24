@@ -13,9 +13,11 @@ Se corre con el Python del venv del proyecto (el que tiene PyInstaller): `clon/.
 """
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
+from importlib import metadata
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
@@ -28,6 +30,8 @@ DIST, BUILD = AQUI / "dist", AQUI / "build"
 GRANDE = {"100": (164, 314), "150": (246, 471), "200": (328, 628)}
 CHICA = {"100": (55, 55), "150": (83, 83), "200": (110, 110)}
 RECORTE_PORTADA = 0.68          # centro horizontal del recorte vertical de la portada (el auto, sin cortar textos)
+# B-2110: llevan adentro OpenBLAS, libgfortran, libjpeg, FreeType…, que obligan a repartir su texto con la app.
+PAQUETES_CON_LICENCIA = ("numpy", "scipy", "pillow")
 
 
 def _correr(argv, **kw):
@@ -58,6 +62,22 @@ def comprobar_plugins_de_fabrica():
     faltan = [n for n in sdk_fabrica.IDS_DE_FABRICA if not (carpeta / sdk_fabrica.nombre_rueda(n)).is_file()]
     if faltan:
         sys.exit(f"Faltan las ruedas de fábrica {faltan} en {carpeta}: corré sin --sin-pyinstaller.")
+
+
+def licencias_de(paquete):
+    """Los textos de licencia del paquete instalado, relativos a `site-packages` (y, congelado, a `_internal`)."""
+    textos = [f for f in metadata.distribution(paquete).files or ()
+              if f.parts[0].endswith(".dist-info") and re.match("(LICEN[SC]E|COPYING|NOTICE)", f.name, re.IGNORECASE)]
+    if not textos:
+        sys.exit(f"El paquete «{paquete}» no trae su texto de licencia: no se arma un instalador sin él.")
+    return textos
+
+
+def comprobar_licencias():
+    interno = DIST / "OmniCAD" / "_internal"
+    faltan = [str(f) for paquete in PAQUETES_CON_LICENCIA for f in licencias_de(paquete) if not (interno / f).is_file()]
+    if faltan:
+        sys.exit(f"Faltan licencias en {interno}: {', '.join(faltan)}. Corré sin --sin-pyinstaller.")
 
 
 def congelar():
@@ -126,6 +146,7 @@ def main(argv=None):
         sys.exit(f"Falta la carpeta congelada {DIST / 'OmniCAD'}: corré sin --sin-pyinstaller.")
     comprobar_rust()
     comprobar_plugins_de_fabrica()
+    comprobar_licencias()
     if sys.platform == "win32":
         salida = instalador_windows()
     elif sys.platform.startswith("linux"):

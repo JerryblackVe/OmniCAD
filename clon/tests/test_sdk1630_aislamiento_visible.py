@@ -15,6 +15,7 @@ from test_sdk_dialogo_plugins import app_plugins  # noqa: F401
 
 from omnicad import sdk, sdk_aislamiento_nativo as aislamiento, sdk_aprobaciones, sdk_proceso
 from omnicad import api
+from omnicad.ui.dialogo_instalar_plugin import DialogoInstalarPlugin
 from omnicad.ui.dialogo_plugins import DialogoPlugins
 
 
@@ -388,10 +389,11 @@ def test_el_tooltip_de_la_tarjeta_muestra_el_texto_de_un_plugin_sin_dibujarlo_co
 def test_decir_que_no_deja_el_plugin_sin_activar(app_plugins, monkeypatch, tmp_path):  # noqa: F811
     dlg = _dialogo(monkeypatch, tmp_path, isolated=False)
     monkeypatch.setattr(sdk_aprobaciones, "declarados", lambda ruta: ["lee", "red"])
+    monkeypatch.setattr(DialogoInstalarPlugin, "exec", lambda self: QDialog.Accepted)      # B-2156: la de los permisos va antes
     dlg._items["prueba"].setCheckState(Qt.Checked)
     _preguntas(monkeypatch, QMessageBox.No)
     dlg._guardar()
-    assert sdk.autorizados() == () and dlg.result() != QDialog.Accepted
+    assert sdk.autorizados() == () and dlg.result() != QDialog.Accepted and sdk_aprobaciones.registro("prueba") is None
     _preguntas(monkeypatch, QMessageBox.Yes)
     dlg._guardar()
     assert sdk.autorizados() == ("prueba",)

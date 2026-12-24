@@ -549,6 +549,8 @@ def _salio(proceso):
 class Anfitrion:
     """Un plugin en su proceso: arranca, atiende los pedidos del hijo y le manda los suyos con tiempo tope."""
 
+    tope_arranque = None      # B-2155: el primer arranque, en segundo plano, espera más que `TOPE_ARRANQUE`
+
     def __init__(self, nombre, ruta, permisos, prefs=None):
         self.nombre, self.ruta, self.permisos = nombre, Path(ruta), frozenset(permisos)
         self._prefs = prefs or (lambda: {})
@@ -563,6 +565,7 @@ class Anfitrion:
         self.recorridos = []                               # P-507: sesiones que abrió `recorrer_documentos` y siguen abiertas
         self.caido = None                                 # motivo si se detuvo
         self.tardia = None                                # B-1266: [id, clave, límite] del pedido que pasó TOPE_VISTA
+        self._montados = {}                               # B-2109: ruta → qué archivo (y modo) se le montó a ESTE proceso
         self.llegada = None                               # (clave, error, dibujo) de una vista que llegó tarde
         self.arranques = 0
         self._arranques_t = collections.deque(maxlen=TOPE_ARRANQUES_MINUTO)     # B-1326 (N1): cuándo arrancó las últimas veces
@@ -593,6 +596,22 @@ class Anfitrion:
                               "Archivo › Plugins.")
 
     def arrancar(self):
+        """B-2137: una DLL que Windows no inicializa dentro del aislamiento se reintenta una vez sin decir nada; si vuelve a
+        fallar es del lugar donde corre (sin escritorio falla siempre) y el error lo dice."""
+        try:
+            return self._arrancar_una_vez()
+        except ErrorPlugin as exc:
+            if self.caido == "cerrado" or "DLL load failed" not in str(exc):
+                raise
+            _LOG.warning("Plugin %s: Windows no inicializó una biblioteca; se reintenta", self.nombre, exc_info=True)
+        try:
+            return self._arrancar_una_vez()
+        except ErrorPlugin as exc:
+            if "DLL load failed" not in str(exc):
+                raise
+            raise ErrorPlugin(f"{exc} Pasa si OmniCAD corre sin escritorio (por ejemplo, por SSH).") from None
+
+    def _arrancar_una_vez(self):
         self._exigir_aprobacion()
         argv, cwd = _argv(self.ruta, self.nombre)
         self.cola = _ColaMedida()
@@ -600,6 +619,7 @@ class Anfitrion:
         self._por_id.clear()
         self._n = 0
         self.caido = self.tardia = self.llegada = None
+        self._montados = {}
         self.identidad = codec.Identidad()                 # un proceso nuevo no recuerda nada
         self.proceso = self.trabajo.lanzar(argv, cwd, _entorno(), {
             "nombre": self.nombre, "ruta": self.ruta, "red": "red" in self.permisos, "programas": "programas" in self.permisos})
@@ -608,7 +628,7 @@ class Anfitrion:
         threading.Thread(target=self._leer, args=(self.proceso, self.cola), daemon=True).start()
         threading.Thread(target=self._leer_errores, args=(self.proceso,), daemon=True).start()
         try:
-            nuevo = self._pedir("iniciar", TOPE_ARRANQUE, prefs=self._enc(self._prefs()))
+            nuevo = self._pedir("iniciar", self.tope_arranque or TOPE_ARRANQUE, prefs=self._enc(self._prefs()))
             if self.de_cache and nuevo != self.manifiesto:       # los índices de las funciones ya no valen: no se ejecuta
                 self.obsoleto = True
                 from . import sdk_manifiestos
@@ -785,7 +805,34 @@ class Anfitrion:
         finally:
             self.cerrojo.release()
 
+    def _montar_elegidos(self, tope):
+        """B-2109: en Linux, lo que la persona eligió para este plugin se le monta antes de cada pedido; si otro programa
+        volvió a guardar el archivo (cambió de inodo), se monta el nuevo."""
+        if self.trabajo.confinamiento["backend"] != "linux-namespaces":
+            return
+        from . import sdk_aislamiento_nativo as aislamiento
+        nuevos = []
+        for ruta, escribir in aislamiento.archivos_elegidos(self.nombre).items():
+            try:
+                info = os.stat(ruta)
+            except OSError:
+                continue
+            firma = info.st_dev, info.st_ino, escribir
+            if self._montados.get(ruta) != firma:
+                self._montados[ruta] = firma
+                nuevos.append((ruta, escribir))
+        if nuevos:
+            try:
+                aislamiento.abrir_en_plugin(self.proceso.pid, nuevos)
+            except OSError:
+                _LOG.exception("Plugin %s: no se le pudo abrir el archivo elegido", self.nombre)
+                if tope > TOPE_VISTA:                      # se reintenta en el próximo pedido; no en cada redibujo
+                    for ruta, _escribir in nuevos:
+                        del self._montados[ruta]
+
     def _pedir(self, op, tope, **datos):
+        if op != "iniciar":                               # antes de «iniciar» el aislamiento todavía se está armando
+            self._montar_elegidos(tope)
         self._n += 1
         mio = self._n
         self._prof += 1
@@ -1261,7 +1308,7 @@ def _funcion_sombra(host, n, firma=None, tope=TOPE_LLAMADA):
 # B-1315: lo que el hijo declara no se importa ni se pone sin lista blanca (la lista de atributos es la de `sdk_anfitrion._ATRIBUTOS`)
 BASES_OPERACION = {("omnicad.timeline.operaciones", "Operacion"), ("omnicad.sdk_compuesto", "Compuesta"),
                    ("omnicad.sdk_motor", "OperacionMotor")}
-ATRIBUTOS_PLUGIN = ("_requiere", "_herramientas", "_comandos", "_paneles", "_barras", "_contextos", "_acciones",
+ATRIBUTOS_PLUGIN = ("_requiere", "_herramientas", "_comandos", "_paneles", "_barras", "_contextos", "_acciones", "_vivas",
                     "_bocetos", "_vistas", "_ubicaciones", "_siguientes", "_temas", "_menus", "_iconos", "_eventos", "_preferencias",
                     "_pref_tipos", "_formatos", "_trabajos", "_clic_derecho", "_datos_version", "_migraciones", "_estilos")
 
@@ -1340,8 +1387,9 @@ def exigir_declaraciones(plugin, permisos):
                               + "»): revisalo y aprobalo de nuevo en Archivo › Plugins.")
 
 
-def _cargar(nombre, ruta, permisos, prefs, manifiesto):
+def _cargar(nombre, ruta, permisos, prefs, manifiesto, tope=None):
     host = Anfitrion(nombre, ruta, permisos, prefs)
+    host.tope_arranque = tope
     try:
         if manifiesto is None:
             host.arrancar()
@@ -1358,7 +1406,7 @@ def _cargar(nombre, ruta, permisos, prefs, manifiesto):
     return plugin
 
 
-def cargar_aislado(nombre, ruta, permisos, prefs):
+def cargar_aislado(nombre, ruta, permisos, prefs, tope=None):
     """Devuelve el `Plugin` sombra de la rueda (`plugin._anfitrion` es el proceso). P-524: con el manifiesto guardado de esta
     rueda el proceso no arranca hasta el primer uso (salvo que el plugin escuche eventos); si la caché falla en cualquier
     punto, se carga como siempre y se vuelve a guardar."""
@@ -1371,6 +1419,6 @@ def cargar_aislado(nombre, ruta, permisos, prefs):
         except Exception:
             _LOG.warning("Plugin %s: la caché del manifiesto no sirvió, se carga de nuevo", nombre, exc_info=True)
             sdk_manifiestos.borrar(nombre)
-    plugin = _cargar(nombre, ruta, permisos, prefs, None)
+    plugin = _cargar(nombre, ruta, permisos, prefs, None, tope)
     sdk_manifiestos.guardar(nombre, huella, plugin._anfitrion.manifiesto)
     return plugin

@@ -16,7 +16,9 @@ Formato de casos (JSON):
                            "error_kind": "INVALID_ARGUMENTS",
                            "result": {"cuerpos": 1},        # subconjunto del resultado
                            "volume": 8000, "bbox": [20, 20, 20], "tolerance": 0.001}}]}
-    En vez de `tool`, `operation`: un paso del timeline del plugin (se crea con run_operation; `args` son sus params)."""
+    En vez de `tool`, `operation`: un paso del timeline del plugin (se crea con run_operation; `args` son sus params).
+    Las rutas relativas (campos «archivo» y herramientas de OmniCAD) son contra la carpeta del archivo de casos."""
+import contextlib
 import json
 import os
 import shutil
@@ -86,11 +88,25 @@ def _contiene(real, esperado, tolerancia, donde="result"):
     return [] if real == esperado else [f"{donde}: esperaba {esperado!r}, dio {real!r}"]
 
 
+def _anclar(herramienta, args):
+    """B-2116: los campos «archivo» piden la ruta completa; una relativa es contra la carpeta actual (la de los casos)."""
+    tipo, clave = (args.get("type"), "params") if herramienta == "run_operation" else (herramienta, "values")
+    campos, valores = sdk._campos_archivo(tipo), args.get(clave)
+    if not campos or not isinstance(valores, dict):
+        return args
+
+    def completa(v):
+        return os.path.abspath(os.path.expanduser(v)) if isinstance(v, str) and v else v
+
+    return {**args, clave: {k: v if k not in campos else [completa(x) for x in v] if isinstance(v, list) else completa(v)
+                            for k, v in valores.items()}}
+
+
 def _correr_caso(api, caso, id_plugin, tipos):
     """(problemas, respuesta) de un caso, en una sesión nueva."""
     sesion = api.Sesion()
     for paso in caso.get("setup", []):
-        previo = api.llamar(sesion, paso["call"], paso.get("args", {}))
+        previo = api.llamar(sesion, paso["call"], _anclar(paso["call"], paso.get("args", {})))
         if not previo["ok"]:
             return [f"setup «{paso['call']}» falló: {previo.get('mensaje')}"], None
     if "tool" in caso:
@@ -103,7 +119,7 @@ def _correr_caso(api, caso, id_plugin, tipos):
         pedido = ("run_operation", {"type": tipo, "params": caso.get("args", {})})
     if "tool" in caso and pedido[0] not in api.registro._CATALOGO:
         return [f"el plugin no tiene la herramienta o acción «{caso['tool']}»"], None
-    respuesta = api.llamar(sesion, *pedido)
+    respuesta = api.llamar(sesion, pedido[0], _anclar(*pedido))
     esperado = caso.get("expect", {})
     tolerancia = esperado.get("tolerance", 0.001)
     quiere_ok = esperado.get("ok", "error_kind" not in esperado)
@@ -201,12 +217,13 @@ def probar(paquete, ruta_casos, estricto=False, permitir=()):
         ofrece = {*plugin._herramientas, *plugin._acciones, *(c.TIPO.split("__", 1)[1] for c in plugin._operaciones)}
         tipos = set(aislado.operaciones.TIPOS_OPERACION)
         informe = []
-        for caso in datos["cases"]:
-            try:
-                problemas, _ = _correr_caso(api, caso, id_plugin, tipos)
-            except Exception as exc:         # un plugin que revienta no corta los demás casos
-                problemas = [f"se cayó: {type(exc).__name__}: {exc}"]
-            informe.append({"name": caso["name"], "ok": not problemas, "problems": problemas})
+        with contextlib.chdir(Path(ruta_casos).resolve().parent):      # B-2116
+            for caso in datos["cases"]:
+                try:
+                    problemas, _ = _correr_caso(api, caso, id_plugin, tipos)
+                except Exception as exc:         # un plugin que revienta no corta los demás casos
+                    problemas = [f"se cayó: {type(exc).__name__}: {exc}"]
+                informe.append({"name": caso["name"], "ok": not problemas, "problems": problemas})
     probado = {c.get("tool", c.get("operation", "")).removeprefix(f"plugin_{id_plugin}__") for c in datos["cases"]}
     sin_caso = sorted(ofrece - probado)
     fallaron = sum(1 for c in informe if not c["ok"])

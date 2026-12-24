@@ -277,6 +277,33 @@ def test_el_dialogo_actualiza_un_plugin_activo_y_lo_recarga(entorno, tmp_path, m
     app.processEvents()
 
 
+@pytest.mark.parametrize("respuesta", [QMessageBox.No, QMessageBox.Yes], ids=["no", "si"])
+def test_actualizar_un_activo_que_pide_un_permiso_mas_lo_nombra_y_deja_decir_que_no(entorno, tmp_path, monkeypatch,
+                                                                                    respuesta):
+    """B-2125."""
+    carpeta, activar = entorno
+    activar()
+    antes = _instalado(tmp_path).read_bytes()
+    app = QApplication.instance() or QApplication([])
+    dlg = dialogo_plugins.DialogoPlugins()
+    dlg.lista.setCurrentRow(0)
+    _escribir(carpeta, lado=40, extra="import socket\n")
+    nueva = _empaquetar(carpeta, tmp_path / "dist")
+    preguntas = []
+    monkeypatch.setattr(dlg, "_elegir_paquete", lambda titulo: nueva)
+    monkeypatch.setattr(QMessageBox, "question", lambda _p, _t, texto, *a: preguntas.append(texto) or respuesta)
+    dlg.actualizar.click()
+    acepto = respuesta == QMessageBox.Yes
+    assert len(preguntas) == 1 and "• Usa internet" in preguntas[0]
+    assert _llamar(api.Sesion(), "plugin_vivo__lado") == {"lado": 40 if acepto else 10}
+    assert (_instalado(tmp_path).read_bytes() == antes) != acepto
+    assert ("red" in sdk_aprobaciones.registro(NOMBRE)["permisos"]) == acepto
+    assert sdk_aprobaciones.estado(NOMBRE, _instalado(tmp_path))["vigente"]
+    assert dlg.estado.text() == ("✓ Actualizado" if acepto else "")
+    dlg.deleteLater()
+    app.processEvents()
+
+
 def test_el_servidor_mcp_ofrece_la_herramienta_que_agrego_el_cambio(entorno, tmp_path, monkeypatch):
     pytest.importorskip("mcp")
     from omnicad.servidor_mcp import servidor

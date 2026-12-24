@@ -2,7 +2,7 @@
 # con contenido distinto: la aprobación del plugin va atada al hash de la rueda).
 [project]
 name = "omnicad-plugin-anotaciones"
-version = "1.0.3"
+version = "1.0.6"
 description = "Anotaciones sobre la vista 3D: pincel, resaltador, flecha y texto guardados en el archivo."
 requires-python = ">=3.12"
 license = { text = "GPL-3.0-or-later" }

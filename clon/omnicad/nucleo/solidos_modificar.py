@@ -39,6 +39,7 @@ def _iniciar_opencascade():
     global GeomAbs_Intersection, GeomAbs_Line, GeomAbs_Plane, GeomAbs_Sphere, GeomAbs_Torus
     global IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher
     global IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher, List_TopoDS_Shape, ShapeFix_Face, ShapeFix_Shape
+    global ShapeFix_ShapeTolerance
     global ShapeUpgrade_UnifySameDomain, TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_VERTEX, TopExp, TopExp_Explorer
     global TopoDS, TopoDS_Edge, TopoDS_Face, TopoDS_Shape, gp_Ax3, gp_Cylinder, gp_Dir, gp_GTrsf, gp_Lin
     global gp_Mat, gp_Pln, gp_Pnt, gp_Pnt2d, gp_Trsf, gp_Vec, gp_XYZ
@@ -67,7 +68,7 @@ def _iniciar_opencascade():
     from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
     from OCP.OCP.collections import (Array1_gp_Pnt2d, IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher,
                                      IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher, List_TopoDS_Shape)
-    from OCP.ShapeFix import ShapeFix_Face, ShapeFix_Shape
+    from OCP.ShapeFix import ShapeFix_Face, ShapeFix_Shape, ShapeFix_ShapeTolerance
     from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
     from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_VERTEX
     from OCP.TopExp import TopExp, TopExp_Explorer
@@ -1872,7 +1873,7 @@ def _desfase_intento(forma, distancia, union, interseccion):
 
 
 def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, direccion="interior",
-            tangente=True, tipo="afilado", avisos=None):
+            tangente=True, tipo="afilado", avisos=None, abierta_es_error=True):
     """Vaciado (Shell): quita `caras_quitar` y deja paredes de espesor constante.
 
     direccion: "interior" | "exterior" | "ambos" (usa espesor_interior / espesor_exterior).
@@ -1880,6 +1881,7 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
     tangente: suma las caras tangentes a las elegidas (Tangent Chain); si la cadena se lleva casi todo el cuerpo y así
     no sale, se quitan solo las elegidas y se avisa (B-1755).
     tipo: "afilado" (Sharp Offset) | "redondeado" (Rounded Offset).
+    abierta_es_error: un resultado con bordes abiertos es error (B-2115); False, para lo ya guardado, solo avisa.
     """
     if direccion not in ("interior", "exterior", "ambos"):
         raise geo.ErrorGeometria(f"Dirección de vaciado desconocida: {direccion}")
@@ -1895,7 +1897,20 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
     elegidas = list(caras_quitar or [])
     resultado = _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos)
     _control_final(forma, resultado, te, not elegidas)
+    _control_bordes(forma, resultado, abierta_es_error, avisos)
     return resultado
+
+
+def _control_bordes(forma, resultado, abierta_es_error, avisos):
+    """B-2115: OCC marca la cáscara como cerrada aunque le falten caras (la L que gira, sin las tapas, quedaba con 22
+    bordes abiertos). Coserlos no sirve: son rendijas."""
+    from . import revision          # local: revision carga medio núcleo
+    if not revision._topologia(resultado)["libres"] or revision._topologia(forma)["libres"]:
+        return
+    if abierta_es_error:
+        raise geo.ErrorGeometria("⚠ Pieza abierta: probá otro espesor")
+    if avisos is not None:
+        avisos.append("El vaciado dejó la pieza abierta: revisala.")
 
 
 def _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos):
@@ -1956,9 +1971,9 @@ def _vaciar(forma, caras, ti, te, union, avisos):
     if caras:
         partes = []
         if ti:
-            partes.append(_cascara(forma, caras, -ti, union))
+            partes.append(_sanear_tolerancia(_cascara(forma, caras, -ti, union), ti))
         if te:
-            partes.append(_cascara(forma, caras, te, union))
+            partes.append(_sanear_tolerancia(_cascara(forma, caras, te, union), te))
         resultado = partes[0] if len(partes) == 1 else _unificar(geo.unir_todos(partes))
     else:
         # Plan B (B-2036): con la unión afilada el kernel puede devolver un desfase basura o un corte que no corta nada.
@@ -1971,6 +1986,17 @@ def _vaciar(forma, caras, ti, te, union, avisos):
     resultado = _validar(resultado, "Vaciado")
     _exigir_pared_sin_cruces(forma, resultado, avisos)
     return resultado
+
+
+def _sanear_tolerancia(cascara, espesor):
+    """B-2085: con la unión afilada sobre una Solevación «Suave» de peso alto el kernel deja un vértice con más tolerancia
+    que la pared (0,51 mm en una de 0,5): se cruza solo, la malla sale mal y hacia ambos lados la pieza se parte en 2. La
+    geometría está bien: se acota en una copia; si así queda inválida, sigue como estaba."""
+    if all(BRep_Tool.Tolerance_s(TopoDS.Vertex(v)) <= espesor / 2 for v in _unicos(cascara, TopAbs_VERTEX)):
+        return cascara
+    copia = BRepBuilderAPI_Copy(cascara).Shape()
+    ShapeFix_ShapeTolerance().LimitTolerance(copia, 1e-7, 1e-3)
+    return copia if geo.es_valida(copia) else cascara
 
 
 def _triangulos_caras(caras):

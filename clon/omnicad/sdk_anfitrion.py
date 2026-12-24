@@ -345,7 +345,7 @@ def _descriptor_de_clase(clase):
 
 
 _EVENTOS_RAPIDOS = ("puntero", "tecla", "seleccion_cambiada")      # se disparan muchas veces por segundo
-_ATRIBUTOS = ("_requiere", "_herramientas", "_comandos", "_paneles", "_barras", "_contextos", "_acciones",
+_ATRIBUTOS = ("_requiere", "_herramientas", "_comandos", "_paneles", "_barras", "_contextos", "_acciones", "_vivas",
               "_bocetos", "_vistas", "_ubicaciones", "_siguientes", "_temas", "_menus", "_iconos", "_eventos", "_preferencias",
               "_pref_tipos", "_formatos", "_trabajos", "_clic_derecho", "_datos_version", "_migraciones", "_estilos")
 
@@ -420,6 +420,7 @@ def _vigilar_padre(padre=None):
 def principal(argv):
     global ORILLA
     _vigilar_padre(_pid_de_omnicad(argv))
+    os.environ["OMNICAD_SIN_FABRICA"] = "1"      # B-2096: acá adentro (y en lo que lance) nunca se ponen plugins de fábrica
     ruta, nombre = argv[0], argv[1]
     entrada, salida = os.fdopen(os.dup(0), "rb"), os.fdopen(os.dup(1), "wb")
     # B-1333: sin `os.devnull`: en Windows el AppContainer puede no dejar abrir NUL (lo decide el permiso del dispositivo)

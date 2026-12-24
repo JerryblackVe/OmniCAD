@@ -1,17 +1,24 @@
 """P-570: los plugins de fábrica vienen instalados y activos al primer arranque; después son un plugin más."""
 import hashlib
+import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import pytest
 
-from omnicad import sdk, sdk_aprobaciones, sdk_fabrica, sdk_paquetes
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication
+
+from omnicad import RECURSOS, sdk, sdk_aprobaciones, sdk_fabrica, sdk_paquetes
 from omnicad.api import llamar
 from omnicad.api.sesion import Sesion
+from omnicad.ui.dialogo_instalar_plugin import DialogoInstalarPlugin
+from omnicad.ui.dialogo_plugins import DialogoPlugins
 
 
 @pytest.fixture
@@ -27,6 +34,7 @@ def test_primer_arranque_instala_y_activa(entorno):
     assert sdk_fabrica.aprovisionar() == list(sdk_fabrica.IDS_DE_FABRICA)
     assert set(sdk.plugins_instalados()) == set(sdk_fabrica.IDS_DE_FABRICA)
     assert set(sdk.autorizados()) == set(sdk_fabrica.IDS_DE_FABRICA)
+    assert all(_aprobado(entorno, n) for n in sdk_fabrica.IDS_DE_FABRICA)
     assert (entorno / "datos" / sdk_fabrica.MARCA).is_file()
     assert sdk_fabrica.aprovisionar() == []          # el segundo arranque no hace nada
 
@@ -269,3 +277,67 @@ def test_las_ruedas_pendientes_se_purgan_antes_de_instalar_la_de_fabrica(entorno
     monkeypatch.setattr(sdk, "entry_points", lambda **_: [])
     sdk._cargar_plugins(lambda *a, **k: None, {}, {})
     assert visto[:2] == ["purgar", "aprovisionar"]
+
+
+def test_el_tope_es_exactamente_lo_que_declara_cada_rueda(entorno):
+    """Nadie suma (ni deja de más) permisos callado: lo que el código de cada rueda dice usar es su tope de `DE_FABRICA`."""
+    ruedas = sdk_fabrica.armar_ruedas(entorno / "ruedas")
+    for nombre, rueda in zip(sdk_fabrica.IDS_DE_FABRICA, ruedas, strict=True):
+        assert set(sdk_aprobaciones.declarados(rueda)) == set(sdk_fabrica.DE_FABRICA[nombre]["permisos"]), nombre
+
+
+@pytest.mark.parametrize("nombre", ["trace_pro", "organizador_3d"])
+def test_si_declara_mas_que_su_tope_queda_instalado_y_apagado(entorno, monkeypatch, nombre):
+    """La guarda, con un tope de prueba sin «archivos»."""
+    tope = tuple(p for p in sdk_fabrica.DE_FABRICA[nombre]["permisos"] if p != "archivos")
+    monkeypatch.setitem(sdk_fabrica.DE_FABRICA[nombre], "permisos", tope)
+    assert nombre not in sdk_fabrica.aprovisionar()
+    assert nombre in sdk.plugins_instalados() and nombre not in sdk.autorizados() and sdk_aprobaciones.registro(nombre) is None
+
+
+@pytest.mark.parametrize("nombre", ["trace_pro", "organizador_3d"])
+@pytest.mark.parametrize("prendido", [False, True])
+def test_el_puesto_a_mano_antes_se_respeta(entorno, nombre, prendido):
+    """De 0.4.0: puesto a mano, apagado o prendido, el primer arranque no le cambia la rueda, el estado ni lo aprobado."""
+    ruedas = dict(zip(sdk_fabrica.IDS_DE_FABRICA, sdk_fabrica.armar_ruedas(entorno / "ruedas"), strict=True))
+    sdk.instalar_plugin(ruedas[nombre])
+    if prendido:
+        sdk.guardar_autorizados((nombre,))
+    puesta = entorno / "datos" / "plugins" / f"{nombre}.whl"
+    antes = (puesta.read_bytes(), sdk.autorizados(), sdk_aprobaciones.registro(nombre))
+    assert nombre not in sdk_fabrica.aprovisionar()
+    sdk_fabrica.aprovisionar()                      # tampoco el segundo arranque
+    assert (puesta.read_bytes(), nombre in sdk.autorizados(), sdk_aprobaciones.registro(nombre)) == (antes[0], prendido, antes[2])
+
+
+@pytest.mark.parametrize("cambia", [False, True])
+def test_b2156_destildar_y_tildar_uno_de_fabrica_pregunta_solo_si_cambio(entorno, monkeypatch, cambia):
+    QApplication.instance() or QApplication([])
+    sdk_fabrica.aprovisionar()
+    sdk.guardar_autorizados(tuple(n for n in sdk.autorizados() if n != "trace_pro"))
+    if cambia:
+        rueda = entorno / "datos" / "plugins" / "trace_pro.whl"
+        rueda.write_bytes(rueda.read_bytes() + b"x")
+    preguntados = []
+    monkeypatch.setattr(DialogoInstalarPlugin, "exec", lambda self: preguntados.append(1) or 0)
+    monkeypatch.setattr(DialogoPlugins, "_confirmar_sin_aislamiento", lambda self, nombres: True)
+    dlg = DialogoPlugins()
+    dlg._items["trace_pro"].setCheckState(Qt.Checked)
+    dlg._guardar()
+    assert len(preguntados) == int(cambia) and ("trace_pro" in sdk.autorizados()) is not cambia
+def test_b2155_los_botones_guardados_de_fabrica_estan_al_dia(tmp_path):
+    """`recursos/botones_de_fabrica.json` pone en gris los botones en la primera instalación: todo id de `DE_FABRICA` tiene su
+    entrada, igual a lo que declara el plugin cargado (claves, títulos, íconos y lugar). Se activan TODOS en una carpeta de
+    datos de prueba (también los que piden «archivos») y se leen en otro proceso. Si sube una rueda, hay que rehacerlo."""
+    entorno = {k: v for k, v in os.environ.items() if k not in ("OMNICAD_PLUGINS", "OMNICAD_SIN_FABRICA")}
+    entorno |= {k: str(tmp_path) for k in ("LOCALAPPDATA", "XDG_DATA_HOME", "HOME")}
+
+    def correr(codigo):
+        return subprocess.run([sys.executable, "-c", "from omnicad import sdk, sdk_fabrica; " + codigo], env=entorno,
+                              capture_output=True, text=True, encoding="utf-8", timeout=600, check=True).stdout
+    correr("sdk_fabrica.aprovisionar(); sdk.guardar_autorizados(sdk_fabrica.IDS_DE_FABRICA)")
+    salida = correr("import json; from omnicad import api; "
+                    "print(json.dumps({n: sdk.botones(n) for n in sdk_fabrica.IDS_DE_FABRICA}))")
+    cargados = json.loads(salida.splitlines()[-1])
+    assert set(cargados) == set(sdk_fabrica.IDS_DE_FABRICA) and all(cargados.values()), "alguno no cargó"
+    assert json.loads((RECURSOS / "botones_de_fabrica.json").read_text(encoding="utf-8")) == cargados

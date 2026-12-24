@@ -15,8 +15,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QF
                                QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit,
                                QPushButton, QSpinBox, QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
 
-from .. import (NOMBRE_APP, sdk, sdk_aislamiento_nativo, sdk_descarga, sdk_diagnostico_nativo, sdk_firmas_whl, sdk_gestor_nativo,
-                sdk_aprobaciones, sdk_paquetes, sdk_permisos, sdk_proceso, sdk_recarga)
+from .. import (NOMBRE_APP, sdk, sdk_aislamiento_nativo, sdk_descarga, sdk_diagnostico_nativo, sdk_fabrica, sdk_firmas_whl,
+                sdk_gestor_nativo, sdk_aprobaciones, sdk_paquetes, sdk_permisos, sdk_proceso, sdk_recarga)
 from . import iconos, temas
 from .formulario import ANCHO_ETIQUETA, NumeroDecimal, Seccion, recordar_en_experto
 
@@ -84,6 +84,20 @@ def _decir(estado, texto, error=False, ok=False, cartel=True):
     estado.setText(_motivo(f"⚠ {_PASO_DESHECHO.sub('', texto)}", 60) if error else f"✓ {texto}" if ok else texto)
     estado.setToolTip(texto if error and cartel else "")
     temas.poner_rol(estado, "error" if error else "ok" if ok else "tenue")
+
+
+def _vinetas(permisos):
+    return "\n".join(f"• {sdk_permisos.PERMISOS.get(p, p)}" for p in permisos)
+
+
+def _aviso_suelto(corre_suelto):
+    """B-1751: el renglón de más cuando esta máquina no va a confinar el plugin (o lo corre suelto por lo que pide)."""
+    aisla = sdk_proceso.estado_de_plugins()["isolated"]
+    if aisla is False:
+        return "\nEsta máquina no aísla plugins: podrá usar la red, otros programas y tus archivos aunque no lo apruebes."
+    if aisla and corre_suelto:
+        return "\nEn Linux, con red o programas corre sin confinar: tendrá acceso a tus archivos."
+    return ""
 
 
 def _mensaje_alta(accion, resultado):
@@ -595,18 +609,18 @@ class DialogoPlugins(QDialog):
             botones.append(botones.pop(2))
         return botones
 
-    def _recargar(self, ruta=None):
+    def _recargar(self, ruta=None, aceptados=()):
         """P-407: recarga (con `ruta`, antes cambia el .whl) sin cerrar la ventana de Plugins."""
         nombres, ventana = self._a_recargar() if ruta is None else [self._nombre_elegido()], self.parent()
         marcados = {n for n, item in self._items.items() if item.checkState() == Qt.Checked}
         try:
             for nombre in nombres:
                 if hasattr(ventana, "recargar_plugin"):
-                    ventana.recargar_plugin(nombre, ruta)
+                    ventana.recargar_plugin(nombre, ruta, aceptados)
                 elif ruta is None:
                     sdk_recarga.recargar(nombre)
                 else:
-                    sdk_recarga.actualizar_activo(nombre, ruta)
+                    sdk_recarga.actualizar_activo(nombre, ruta, aceptados=aceptados)
         except Exception as exc:
             _LOG.exception("No se pudo recargar el plugin")
             _decir(self.estado, _motivo(exc), True)
@@ -695,14 +709,8 @@ class DialogoPlugins(QDialog):
         nombre = self._nombre_elegido()
         if nombre not in self._cambiadas:
             return
-        nuevos = [f"• {sdk_permisos.PERMISOS.get(p, p)}" for p in self._cambiadas[nombre]]
-        detalle = "\n".join(nuevos) or "Pide lo mismo que aprobaste."
-        suelto = ""                       # B-1751: la pregunta no se esquiva con una rueda cambiada
-        aisla = sdk_proceso.estado_de_plugins()["isolated"]
-        if aisla is False:
-            suelto = "\nEsta máquina no aísla plugins: podrá usar la red, otros programas y tus archivos aunque no lo apruebes."
-        elif aisla and self._correra_suelto(nombre):
-            suelto = "\nEn Linux, con red o programas corre sin confinar: tendrá acceso a tus archivos."
+        detalle = _vinetas(self._cambiadas[nombre]) or "Pide lo mismo que aprobaste."
+        suelto = _aviso_suelto(self._correra_suelto(nombre))     # B-1751: la pregunta no se esquiva con una rueda cambiada
         if QMessageBox.question(self, "Aprobar plugin", f"La rueda de «{nombre}» cambió.\nPermisos nuevos:\n{detalle}{suelto}\n¿Aprobar?",
                                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
@@ -869,14 +877,30 @@ class DialogoPlugins(QDialog):
         activo = self._rueda_activa(nombre)
         if nombre not in self._editables and nombre not in self._nativos and not activo:
             return
-        ruta = self._elegir_paquete("Actualizar plugin")
+        if not sdk_fabrica.pide_permisos(nombre):
+            return self._reemplazar(nombre, activo, None)
+        with tempfile.TemporaryDirectory() as temporal:
+            self._reemplazar(nombre, activo, sdk_fabrica.rueda_pendiente(nombre, temporal))
+
+    def _reemplazar(self, nombre, activo, de_fabrica):
+        """Con `de_fabrica` (P-571: la versión de esta app pide más permisos) no se elige archivo: la persona dice que sí."""
+        ruta = de_fabrica or self._elegir_paquete("Actualizar plugin")
+        # B-2125: la versión nueva de uno activo puede pedir más: se nombra antes, y sin un sí no se cambia nada.
+        nuevos = self._permisos_de_mas(nombre, ruta) if ruta and activo and not de_fabrica else []
         pregunta = ("¿Usar el código nuevo? Solo si confiás en quien lo hizo." if activo
                     else "¿Reemplazar? No se puede deshacer.")
+        if de_fabrica:
+            pide = ", ".join(sdk_fabrica.pide_permisos(nombre))
+            pregunta = f"¿Poner la versión que trae OmniCAD? Pide además: {pide}."
+        elif nuevos:
+            suelto = _aviso_suelto(sdk_proceso.sueltos_con(nuevos))
+            pregunta = (f"La versión nueva pide permisos que antes no:\n{_vinetas(nuevos)}{suelto}\n"
+                        "¿Aceptarlos y actualizar? Si no, sigue la versión de ahora.")
         if not ruta or QMessageBox.question(self, "Actualizar plugin", pregunta,
                                              QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
         if activo:
-            self._recargar(ruta=ruta)
+            self._recargar(ruta=ruta, aceptados=nuevos)
             return
         # El código nuevo no hereda un tilde puesto sobre la versión anterior.
         seleccion = {n for n, item in self._items.items() if item.checkState() == Qt.Checked} - {nombre}
@@ -894,6 +918,16 @@ class DialogoPlugins(QDialog):
                 self.lista.setCurrentItem(self._nativos[nombre])
             _decir(self.estado, _mensaje_alta("Actualizado", resultado) if nombre in self._nativos
                    else "Actualizado. Marcalo para usarlo.", ok=True)
+
+    def _permisos_de_mas(self, nombre, ruta):
+        """Lo que la rueda `ruta` declara y la persona todavía no aprobó de `nombre`; vacío si no se puede leer (al
+        actualizar se rechaza con su motivo)."""
+        try:
+            sdk_paquetes.inspeccionar(Path(ruta), sdk.GRUPO_ENTRADA, sdk._id_valido)
+            aprobados = (sdk_aprobaciones.registro(nombre) or {}).get("permisos", [])
+            return [p for p in sdk_aprobaciones.declarados(ruta) if p not in aprobados]
+        except (OSError, ValueError, BadZipFile):
+            return []
 
     def _eliminar(self):
         nombre = self._nombre_elegido()
@@ -1038,14 +1072,50 @@ class DialogoPlugins(QDialog):
         return QMessageBox.question(self, "Sin aislamiento", f"{texto}\n¿Activar?", QMessageBox.Yes | QMessageBox.No,
                                     QMessageBox.No) == QMessageBox.Yes
 
+    def _preguntar_permisos(self):
+        """B-2156: cada plugin recién tildado sin aprobación vigente se pregunta como al instalarlo; al que se le dice que no
+        se destilda. Devuelve {id: (rueda, sha mostrado, permisos mostrados)} de los aceptados (todavía sin aprobar)."""
+        from .dialogo_instalar_plugin import DialogoInstalarPlugin     # perezoso: importa la galería, que importa este módulo
+        aceptados = {}
+        for nombre in sorted(n for n, i in self._items.items() if i.checkState() == Qt.Checked and n not in sdk.autorizados()):
+            ruta = sdk.carpeta_datos() / "plugins" / f"{nombre}.whl"
+            if not ruta.is_file():
+                continue                                                  # paquete de pip: no hay rueda que aprobar
+            try:
+                sha, permisos = sdk_aprobaciones.huella(ruta), sdk_aprobaciones.declarados(ruta)
+                previa = sdk_aprobaciones.registro(nombre)
+                if previa and previa["sha256"] == sha and set(permisos) <= set(previa["permisos"]):
+                    continue                                              # los de fábrica y los ya aprobados
+                pregunta = DialogoInstalarPlugin(nombre, [{"key": p, "text": sdk_permisos.PERMISOS[p]} for p in permisos], [], self, activar=True)
+                acepta = pregunta.exec() == QDialog.Accepted
+                pregunta.deleteLater()
+            except (OSError, ValueError, BadZipFile):
+                _LOG.exception("No se pudo leer qué toca %s", nombre)
+                _decir(self.estado, f"No se pudo leer «{nombre}»: queda apagado", True)
+                acepta = False
+            if acepta:
+                aceptados[nombre] = (ruta, sha, permisos)
+            else:
+                self._items[nombre].setCheckState(Qt.Unchecked)
+        return aceptados
+
     def _guardar(self):
         if self._hilo_diagnostico is not None:
             return
+        aceptados = self._preguntar_permisos()
         nombres = [n for n, item in self._items.items() if item.checkState() == Qt.Checked]
         if not self._confirmar_sin_aislamiento(nombres):
             return
         try:
             sdk.guardar_autorizados(nombres)
+            # después de guardar (que aprueba lo que haya): queda lo que se mostró, y si la rueda ya es otra, apagado y sin aprobar
+            if cambiados := [n for n, (ruta, sha, permisos) in aceptados.items() if sdk_aprobaciones.aprobar(n, ruta, permisos)["sha256"] != sha]:
+                for n in cambiados:
+                    sdk_aprobaciones.revocar(n)
+                    self._items[n].setCheckState(Qt.Unchecked)
+                sdk.guardar_autorizados([n for n in nombres if n not in cambiados])
+                _decir(self.estado, f"«{cambiados[0]}» cambió mientras preguntaba: probá de nuevo", True)
+                return
         except Exception:
             _LOG.exception("No se pudo guardar la selección de plugins")
             _decir(self.estado, "No se pudo guardar la selección", True)

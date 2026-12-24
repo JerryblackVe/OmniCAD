@@ -78,6 +78,12 @@ def aprobar_si_falta(nombre, ruta):
         aprobar(nombre, ruta)
 
 
+def registro(nombre):
+    """Lo aprobado de `nombre` ({"sha256", "permisos"}), o None."""
+    r = _leer().get(nombre)
+    return r if isinstance(r, dict) and isinstance(r.get("permisos"), list) else None
+
+
 def revocar(nombre):
     datos = _leer()
     if datos.pop(nombre, None) is not None:

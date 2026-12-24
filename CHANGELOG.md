@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins, tarjetas que quedan abiertas:** aplican cada cambio al momento, con sus botones y un «Cerrar».
 - **Limpiar geometría:** botón en Boceto › MODIFICAR: borra curvas repetidas, cierra huecos de hasta 0,01 mm y une líneas alineadas; un Ctrl+Z lo deshace. Además ya no deforma curvas hechas de muchos tramos y respeta la tolerancia pedida. Las líneas centrales y de construcción ya no borran ni se funden con las normales, tampoco al limpiar desde un agente (antes por ahí borraba de más).
 - **Guardar un componente como malla:** clic derecho en un componente › Guardar como malla guarda solo sus cuerpos.
 - **Extruir superficie › A objeto:** ahora se elige «Solo la cara», «Extender caras» (el plano de la cara) o «Encadenar caras» (la cara y las que la rodean), como en Fusion.
@@ -30,7 +31,10 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Reconocer funciones › revolución:** «Rehacer» ahora también vuelve boceto + revolución una pieza de revolución completa importada (con o sin agujero en el eje), y mantiene el cuerpo igual.
 - **Lienzo › Calibrar:** en el menú del lienzo (clic derecho en el navegador) podés marcar dos puntos de la imagen, escribir cuánto miden de verdad y la imagen se escala sola (si las medidas dejarían el lienzo absurdo, de menos de 0,001 mm o de más de 1 000 000 mm, avisa y no lo cambia). El menú trae también Editar, Reemplazar archivo de imagen, Cambiar nombre y Crear conjunto de selección, y el lienzo tiene la opción «Mostrar a través».
 - **Plugins de fábrica:** OmniCAD ya trae plugins instalados y activados desde el primer arranque, sin instalar nada; se actualizan, desactivan o eliminan desde Archivo › Plugins como cualquier otro, y lo que decidas se respeta.
-- **Anotaciones:** un plugin de fábrica para pintar sobre la vista 3D (pincel, resaltador semitransparente, flechas y textos, con color y grosor a elección), libre, sobre un plano a tu elección o pegado al plano de una cara de la pieza, desde un solo botón «Anotar» y con un rótulo que dice en qué modo estás anotando; los trazos quedan guardados en el archivo y vuelven al reabrirlo, y en la misma tarjeta se quita el último, se borran todos o se deja de anotar.
+- **Anotaciones:** un plugin de fábrica para pintar sobre la vista 3D (pincel, resaltador semitransparente, flechas y textos, con color y grosor a elección), libre, sobre un plano a tu elección o pegado al plano de una cara de la pieza, desde un solo botón «Anotar» y con un rótulo que dice en qué modo estás anotando; los trazos quedan guardados en el archivo y vuelven al reabrirlo, y la tarjeta queda abierta mientras dibujás: los cambios, «Borrar» y «Deshacer» se aplican al momento.
+- **Cortar y unir:** un plugin de fábrica (SÓLIDO › Modificar) que parte una pieza grande en dos y le pone conectores que se imprimen sin soportes; también une dos piezas que ya tenés.
+- **Trazador y Organizador:** dos plugins de fábrica más, en UTILIDADES › COMPLEMENTOS: uno convierte una imagen en bocetos editables y SVG, el otro acomoda piezas en placas de impresión. Vienen prendidos.
+- **Trazador y Organizador abren archivos:** los dos pueden abrir y guardar archivos de la PC; se apagan en Archivo › Plugins.
 - **Plugins › íconos por fila del mosaico:** un plugin puede elegir cuántos íconos van en cada fila de un mosaico de miniaturas (de 2 a 12; antes siempre 6), así con muchas opciones no quedan íconos cortados.
 - **Plugins › malla pintada con un campo:** un plugin puede dibujar sobre el modelo una malla de triángulos coloreada según un valor por punto (tensiones, temperaturas), de azul a rojo, con una leyenda del rango abajo a la derecha de la vista; una malla de 100 000 triángulos se arma en unos 15 ms.
 - **Plugins › operaciones como selección:** un campo de selección de plugin puede aceptar pasos del timeline tocados en el timeline («operaciones»): la referencia vale por el resultado de ese paso y se repite como cualquier cuerpo.
@@ -154,6 +158,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
 
 ### Cambiado
+- **Plugins incluidos:** al actualizar OmniCAD se actualizan solos, sin tocar los que cambiaste o quitaste; si piden un permiso nuevo, te lo preguntan.
+- **Plugins que no cargan:** OmniCAD avisa al abrir cuál fue.
 - **Bocetos:** al soltar el arrastre de una curva con desfase, la forma termina de acomodarse sola, sin trabar la ventana (150 puntos: antes quedaba hasta 0,6 mm corrida).
 - **Bocetos muy cargados:** al terminar el boceto la ventana responde enseguida (de 2,2–4 a 0,2 s con 1350 splines, Windows).
 - **Boceto 3D:** las herramientas que ahí no existen se ven en gris con su motivo.
@@ -205,6 +211,31 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Selección:** al deshacer o cambiar el historial, el resaltado y la medida de lo elegido muestran el cuerpo como quedó.
+- **Primer arranque:** la app ya no espera a los plugins la primera vez: sus botones salen en gris y se habilitan solos.
+- **Plugins (Windows):** con OmniCAD instalado para todos los usuarios, los plugins aislados arrancan sin permisos de administrador.
+- **Tarjetas de plugins:** el número que tecleás queda como lo escribiste y dice por qué no vale, Aceptar queda gris si falta algo, un rótulo largo ya no borra la vista previa y una expresión mal escrita se explica en claro.
+- **Actualizar plugins:** si la versión nueva pide más permisos, ahora los muestra y deja aceptarlos o no.
+- **Avisos al abrir el programa:** si algo falla (un plugin no carga), el aviso se ve en Inicio y no se apaga solo.
+- **Guardar:** el diálogo abre en Documentos o en la carpeta del último proyecto.
+- **Abrir sin placa de video:** en máquinas virtuales, escritorio remoto o un Windows recién instalado abre bien a la primera.
+- **Solevación con un riel:** en un codo la sección ahora gira siguiendo el riel (antes la pieza salía un 14 % más chica), y avisa cuando el riel tuerce la sección y la angosta.
+- **Vaciado:** ya no entrega una pieza con bordes abiertos.
+- **Referencias al editar:** al cambiar una medida, un patrón o un corte anterior, los empalmes, chaflanes, vaciados, agujeros y bocetos siguen en la misma cara o arista, o el paso avisa.
+- **Aviso «Revisá»:** si un paso pide que lo revises y está bien, abrirlo y aceptar quita el aviso.
+- **Chaflán y empalme en bocetos:** cambiar el tamaño o el ancho ya no agranda, achica ni deforma la figura, y un tamaño que no entra en el lado avisa y deja el dibujo como estaba. Lo ya guardado se abre igual que antes.
+- **Plugins en Linux:** un plugin aislado ya puede leer y guardar el archivo que elegís en su tarjeta.
+- **Plugins, tus archivos:** un plugin ya no puede hacer que otro lea un archivo que no elegiste para ese otro.
+- **Probar plugins:** `omnicad plugin-test` y un agente aceptan rutas relativas.
+- **Licencias:** la app instalada ya trae las licencias de NumPy, SciPy y Pillow.
+- **Documentos recuperados:** al abrir el programa la ventana ya no queda a medio pintar detrás del aviso.
+- **Avisos al abrir:** el aviso «Revisá» de un paso vuelve al abrir el proyecto.
+- **Solevación cerrada:** con perfiles distintos (círculo y cuadrado) ya no falla de a ratos; con línea central avisa si la pared queda muy fina.
+- **Vaciado sobre una Solevación «Suave»:** con peso alto ya no deja la pieza cruzada, e Inspeccionar no marca cruces que no existen.
+- **Limpiar geometría:** también limpia líneas horizontales y verticales repetidas y copias dibujadas sobre una línea acotada.
+- **Cotas:** se puede usar la medida informativa del alto para el ancho; en un rectángulo de 3 puntos cambiar el ancho no mueve el alto; las cotas de objetos vectoriales los acompañan al moverlos y la línea llega hasta el texto.
+- **Boceto, detalles:** el Círculo de 3 puntos se ve antes del tercer clic, al cortar una línea se vuelve a pedir el primer punto y con letra grande las tarjetas se leen enteras.
+- **Boceto 3D:** los submenús sin nada usable salen en gris, la herramienta elegida se lee entera y no hay un segundo cursor.
 - **Deshacer y rehacer un desfase:** después de arrastrar una curva con desfase ya no dejan la aplicación colgada.
 - **Solevación que avisa:** dice cuando las esquinas salen redondeadas, rechaza rieles que dejan la pared del tubo en cero, y la cerrada se revisa mucho más rápido (30 s → 1,4 s en un anillo con agujero, Linux).
 - **Solevación por MCP y CLI:** los pasos nuevos o editados usan las mismas reglas que la ventana.

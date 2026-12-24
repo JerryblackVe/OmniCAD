@@ -14,7 +14,6 @@ BOCETO y la paleta de boceto, y "Terminar boceto" guarda el paso en el timeline.
 se muestra el modelo como estaba en ese punto del timeline.
 Esta capa no hace geometría: arma operaciones con los diálogos y se las pasa al Documento.
 """
-import copy
 import functools
 import gc
 import logging
@@ -32,8 +31,8 @@ from PySide6.QtGui import QAction, QActionGroup, QCursor, QGuiApplication, QIcon
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QDialog, QFileDialog, QHBoxLayout, QInputDialog, QMainWindow, QMenu,
                                QMessageBox, QSizePolicy, QStackedWidget, QToolButton, QTreeWidget, QVBoxLayout, QWidget)
 
-from .. import (NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk, sdk_comandos_nativos, sdk_formatos_archivo,
-                sdk_interfaz)
+from .. import (NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk, sdk_comandos_nativos, sdk_fabrica, sdk_formatos_archivo,
+                sdk_interfaz, sdk_vista)
 from ..ejemplo import crear_documento_ejemplo
 from .. import informes_error
 from ..api import cinta_personal
@@ -62,8 +61,9 @@ from ..timeline.ops_insertar import calcomanias_vigentes
 from . import basura, colores_boceto, dialogos_formato, estilo_asas, formato, temas
 from .medidas import NOMBRES as _NOMBRES_ENTIDAD
 from .arrastre_componente import ArrastreComponente
+from .avisos import AvisoFlotante
 from .cinta import Cinta
-from .comando import ContextoComando, PanelComando
+from .comando import ContextoComando, PanelComando, hits_al_dia
 from .formulario import un_renglon
 from .guardar_archivo import confirmar_reemplazo, pedir_ruta
 from .comandos import CATALOGO, comando_para
@@ -441,6 +441,7 @@ class VentanaPrincipal(QMainWindow):
         self.visor.seleccion_region.connect(self._seleccion_region)
         self.visor.entidad_pintada.connect(self._entidad_pintada)
         self.seleccion = []                 # lo elegido en la vista sin comando abierto (preselección)
+        self._estado_seleccion = None       # B-2157: el modelo sobre el que se armó `seleccion`
         self._seleccion_avisada = ("", [])  # lo último dicho a los plugins («seleccion_cambiada»)
         self._ultimo_comando = None         # para «Repetir» del menú contextual
         self.visor.set_filtro(FILTRO_SELECCION)
@@ -508,6 +509,8 @@ class VentanaPrincipal(QMainWindow):
         self.paginas = QStackedWidget()
         self.paginas.addWidget(self.trabajo)
         self.paginas.addWidget(self.pagina_inicio)
+        self._aviso_inicio = None
+        self.paginas.currentChanged.connect(lambda _i: self._avisos_al_diseno())
         derecha.addWidget(self.paginas, 1)
         central = QWidget()
         h = QHBoxLayout(central)
@@ -1357,6 +1360,10 @@ class VentanaPrincipal(QMainWindow):
         if fallos:
             QMessageBox.warning(self, NOMBRE_APP, "\n".join(fallos))
         if antes - set(ahora):
+            docs = {id(d): d for d in (self.doc, *(p.doc for p in self._pestanas))}.values()
+            for doc in docs:        # B-2153: desactivado o desinstalado, sus dibujos (también los fijos) se van ya
+                for nombre in antes - set(ahora):
+                    sdk_vista.quitar_capas_de(doc, nombre)
             QMessageBox.information(self, NOMBRE_APP, "Para quitarlo, cerrá OmniCAD y volvé a abrirlo.")
         elif not fallos:
             self.mensaje("✓ Plugin activado: está en UTILIDADES › COMPLEMENTOS")
@@ -1370,10 +1377,10 @@ class VentanaPrincipal(QMainWindow):
         caja.exec()
         return botones.get(caja.clickedButton())
 
-    def recargar_plugin(self, nombre, ruta=None):
+    def recargar_plugin(self, nombre, ruta=None, aceptados=()):
         """P-407 (ver `recarga_plugins`): lo usan Archivo › Plugins y, para agentes, la herramienta reload_plugin."""
         from . import recarga_plugins
-        return recarga_plugins.recargar(self, nombre, ruta)
+        return recarga_plugins.recargar(self, nombre, ruta, aceptados)
 
     def preferencias(self, _marcado=False, pagina="general"):
         dlg = DialogoPreferencias(self.prefs, self, pagina)
@@ -1582,8 +1589,38 @@ class VentanaPrincipal(QMainWindow):
             self._mostrar_estado(self._info_sel or self._texto_estado)
 
     def aviso_flotante(self, texto, nivel="advertencia", detalle=None):
-        """Aviso abajo a la derecha de la vista ("1 advertencia(s)" + texto + "Más información")."""
-        self.area.toast.mostrar(texto, nivel, detalle)
+        """Aviso abajo a la derecha de la vista ("1 advertencia(s)" + texto + "Más información"). En Inicio la vista está
+        tapada: sale ahí y queda hasta cerrarlo o pasar a un diseño (B-2107)."""
+        if self.paginas.currentWidget() is not self.pagina_inicio:
+            return self.area.toast.mostrar(texto, nivel, detalle)
+        aviso = self._aviso_inicio
+        if aviso is None:
+            aviso = self._aviso_inicio = AvisoFlotante(self.pagina_inicio)
+            self.pagina_inicio.layout().addWidget(aviso, 0, Qt.AlignRight)
+        elif not aviso.isHidden():      # dos al arrancar: «Más información» cuenta los dos
+            detalle = f"{aviso._detalle}\n\n{detalle or texto}"
+        aviso.mostrar(texto, nivel, detalle, fijo=True)
+
+    def _avisos_al_diseno(self):
+        """B-2107: el aviso que no se cerró en Inicio sigue en el diseño que se abre."""
+        aviso = self._aviso_inicio
+        if aviso is not None and not aviso.isHidden() and self.paginas.currentWidget() is self.trabajo:
+            aviso.hide()
+            self.area.toast.mostrar(aviso.texto.text(), aviso._nivel, aviso._detalle)
+
+    def avisar_plugins(self):
+        """Al abrir: un plugin activo que no cargó (antes solo faltaban sus botones) o uno de fábrica sin actualizar."""
+        def nombres(ids):
+            return f"«{ids[0]}»" if len(ids) == 1 else f"{len(ids)} plugins"
+        if fallos := sorted(sdk.ERRORES_CARGA):
+            texto = f"No cargó {nombres(fallos)}: ver Archivo › Plugins"
+            detalle = "\n".join(f"{n}: {sdk.ERRORES_CARGA[n]}" for n in fallos)
+        elif nuevos := [n for n in sorted(sdk_fabrica.PENDIENTES) if sdk_fabrica.pide_permisos(n)]:
+            texto = f"Actualizar {nombres(nuevos)} pide tu permiso"
+            detalle = "Archivo › Plugins › Actualizar… (si está activo, destildalo y reiniciá)."
+        else:
+            return
+        self.aviso_flotante(texto[:60], detalle=detalle)
 
     def _anunciar_avisos(self):
         """Cuando un paso del timeline pasa a tener aviso o error, lo anuncia con el aviso flotante."""
@@ -1693,6 +1730,7 @@ class VentanaPrincipal(QMainWindow):
         ocultos = doc.propiedad("__navegador__", "ocultos", [])
         self.ocultos = set(ocultos) if isinstance(ocultos, list) and all(isinstance(i, str) for i in ocultos) else set()
         self._consumidos = {}               # B-755: {id de la extrusión: bocetos que ocultó al aceptarla}
+        self.seleccion = []                 # B-2157: la del documento anterior no se busca (ni se mide) en este
         self.vis = dict(VISIBILIDAD_INICIAL)
         doc.suscribir(self._actualizar)
         self._actualizar()
@@ -1715,7 +1753,8 @@ class VentanaPrincipal(QMainWindow):
         self.visor._orto_cara = pestana.orto_cara
         self.visor.update()
         try:
-            self._seleccionar(pestana.seleccion)
+            self._seleccionar(hits_al_dia(pestana.seleccion, pestana.estado_seleccion, self._estado_visible(),
+                                          self.mallas_visor(), estricto=True) if pestana.seleccion else [])
         except (KeyError, ValueError, AttributeError):  # lo elegido ya no existe: queda sin elegir
             self._seleccionar([])
 
@@ -1736,7 +1775,7 @@ class VentanaPrincipal(QMainWindow):
         p = self._pestanas[self._indice_doc]
         p.por_autoguardar = bool(p.doc.modificado)     # atrás no cambia: un autoguardado más alcanza
         p.camara, p.orto_cara = self.visor._camara(), self.visor._orto_cara
-        p.seleccion = list(self.seleccion)
+        p.seleccion, p.estado_seleccion = list(self.seleccion), self._estado_seleccion
         p.mallas = dict(self.visor._cache)
 
     def _al_elegir_pestana(self, i):
@@ -1748,6 +1787,7 @@ class VentanaPrincipal(QMainWindow):
     def mostrar_inicio(self):
         """La casa: la pantalla Inicio en lugar de la cinta, la vista y el timeline. El documento sigue abierto.
         False si un boceto no se pudo terminar."""
+        self._cerrar_viva()
         if not self._salir_de_boceto():
             return False
         self._preparar_inicio()
@@ -1779,6 +1819,7 @@ class VentanaPrincipal(QMainWindow):
             self.cambiar_pestana(self._indice_doc)
 
     def _nuevo_desde_inicio(self, unidad):
+        self._cerrar_viva()
         if self._salir_de_boceto():
             doc = Documento()
             doc.fijar_unidades(longitud=unidad)
@@ -1805,6 +1846,8 @@ class VentanaPrincipal(QMainWindow):
         False si no se pudo (un boceto que no terminó)."""
         if not 0 <= i < len(self._pestanas):
             return False
+        if i != self._indice_doc:
+            self._cerrar_viva()
         if i != self._indice_doc and not self._salir_de_boceto():
             self.pestanas.poner_actual(self._indice_doc)
             return False
@@ -1825,6 +1868,7 @@ class VentanaPrincipal(QMainWindow):
     def abrir_en_pestana(self, doc, reemplazar_vacio=True):
         """`doc` en una pestaña nueva, que queda a la vista. Con `reemplazar_vacio`, un «Sin título» sin tocar deja su
         lugar (abrir un archivo al arrancar no deja una pestaña vacía atrás)."""
+        self._cerrar_viva()
         actual = self._pestanas[self._indice_doc].doc if self._pestanas else None
         if actual is None or (reemplazar_vacio and not actual.modificado and not actual.operaciones and not actual.ruta):
             self.set_documento(doc)
@@ -1845,6 +1889,8 @@ class VentanaPrincipal(QMainWindow):
         doc = self._pestanas[i].doc
         if not descartar and doc.modificado and not self.cambiar_pestana(i):
             return False
+        if i == self._indice_doc:
+            self._cerrar_viva()
         if i == self._indice_doc and not self._salir_de_boceto():
             return False
         if descartar:
@@ -1912,6 +1958,8 @@ class VentanaPrincipal(QMainWindow):
     def _actualizar(self):
         self._t_basura.start()
         self._actualizar_unidades()
+        if self.panel is not None and not self.modo_boceto.activo and self.panel.al_cambiar_documento():
+            self._estado_previa = self.panel.ctx.estado        # la previa vieja no tapa el modelo nuevo
         estado = self.doc.estado_final
         self.arrastre.sincronizar()
         self._refrescar_visibilidad()
@@ -1935,6 +1983,12 @@ class VentanaPrincipal(QMainWindow):
             self.area.reubicar()
         if self.timeline.estado.toolTip().startswith("Calculando"):
             self._t_mensaje.stop()              # terminó: el aviso de `_calculando` no espera sus 30 s
+        if self.seleccion:          # B-2157: resalte y medida de lo elegido, del modelo que quedó
+            estado_elegido = self._estado_visible()
+            hits = hits_al_dia(self.seleccion, self._estado_seleccion, estado_elegido, self.mallas_visor(), estricto=True)
+            self._estado_seleccion = estado_elegido
+            if hits is not self.seleccion:
+                self._seleccionar(hits, nueva=False)
         if not self._t_mensaje.isActive():
             self._mostrar_estado(self._info_sel or texto)
         self._anunciar_avisos()
@@ -2263,6 +2317,7 @@ class VentanaPrincipal(QMainWindow):
     def abrir_espacio(self, clave, vista_base=True):
         """Abre (o trae al frente) DIBUJO, RENDERIZAR o ANIMACIÓN para el diseño actual. Lo que se hace en
         esas ventanas se guarda con el proyecto (`doc.espacios`)."""
+        self._cerrar_viva()
         if not self._salir_de_boceto():
             return None
         if not self.doc.estado_final.cuerpos:
@@ -2900,11 +2955,13 @@ class VentanaPrincipal(QMainWindow):
         if ok:
             self.seleccionar_entidades(conjuntos[nombre])
 
-    def _seleccionar(self, hits):
+    def _seleccionar(self, hits, nueva=True):
+        """`nueva=False`: la misma selección puesta al día tras un cambio del modelo; no abre el navegador ni pisa el aviso."""
         self.seleccion = list(hits)
+        self._estado_seleccion = self._estado_visible()
         claves = [h["ref"].get("cuerpo") or h["ref"].get("boceto") or h["ref"].get("id")
                   for h in self.seleccion]
-        revelar = not self.prefs["navegador/no_desplegar_al_seleccionar"]
+        revelar = nueva and not self.prefs["navegador/no_desplegar_al_seleccionar"]
         self.navegador.seleccionar(claves, revelar=revelar)
         if claves and revelar and self._limpia is None:
             self.acciones["ver_navegador"].setChecked(True)
@@ -2912,7 +2969,11 @@ class VentanaPrincipal(QMainWindow):
         prims = [p for h in self.seleccion for p in (h.get("dibujo") or [])]
         self.visor.set_capa("preseleccion", prims)
         from .medidas import texto_medidas
-        self.info_seleccion(texto_medidas(self.seleccion, self._estado_visible()))
+        texto = texto_medidas(self.seleccion, self._estado_seleccion)
+        if nueva:
+            self.info_seleccion(texto)
+        else:
+            self._info_sel = texto          # lo muestra `_actualizar`, si no hay un aviso a la vista
         self._actualizar_sugerencias()
         self._resaltar_origen()
         if self.asistente is not None:
@@ -3624,7 +3685,7 @@ class VentanaPrincipal(QMainWindow):
         self._informar(op, res)
 
     def _reemplazar(self, op, aparte=False):
-        res = self.doc.reemplazar(op.id, op, aparte=aparte)
+        res = self.doc.reemplazar(op.id, op, aparte=aparte, confirmar=True)
         self._informar(op, res)
 
     def _informar(self, op, res):
@@ -3708,7 +3769,8 @@ class VentanaPrincipal(QMainWindow):
             self.doc.renombrar(op_id, nombre.strip())
 
     def _deshacer(self):
-        if self.panel is not None:          # B-429: con un comando abierto el primer Ctrl+Z lo cancela y no toca el timeline
+        # B-429: con un comando abierto el primer Ctrl+Z lo cancela y no toca el timeline; una tarjeta viva (P-603) sigue
+        if self.panel is not None and not self.panel.comando.VIVA:
             self.panel.cancelar()
             return
         if self.modo_boceto.activo:
@@ -3934,6 +3996,11 @@ class VentanaPrincipal(QMainWindow):
         self.visor.setFocus()
         return panel
 
+    def _cerrar_viva(self):
+        """P-603: al cambiar de documento o de espacio de trabajo, una tarjeta viva se cierra como con «Cerrar»."""
+        if self.panel is not None and self.panel.comando.VIVA:
+            self.panel.aceptar()
+
     def _cerrar_panel_de_boceto(self):
         """Si el panel abierto trabaja dentro del boceto (Insertar SVG…), se cancela: el boceto se cierra."""
         if self.panel is not None and getattr(self.panel.comando, "EN_BOCETO_ABIERTO", False):
@@ -3992,7 +4059,7 @@ class VentanaPrincipal(QMainWindow):
             sesion = api.Sesion(self.doc)
             with sesion.transaccion():
                 sesion.tolerar_errores = True   # solo se rechaza el paso que se está aceptando, no los posteriores
-                res = (self.doc.reemplazar(op.id, op, aparte=aparte) if edicion
+                res = (self.doc.reemplazar(op.id, op, aparte=aparte, confirmar=True) if edicion
                        else self.doc.agregar(op, aparte=aparte))
                 if res.estado == "error":    # B-503/B-1061: no confirmar ni perder el historial de Rehacer
                     raise ErrorDocumento(res.mensaje)
@@ -4171,7 +4238,9 @@ class VentanaPrincipal(QMainWindow):
             self._refrescar_visibilidad()
             return
         if (op is not None
-                and _casi_igual(OpBoceto(op.id, op.nombre, op.suprimida, boceto=boceto, **op.p).a_dict(), op.a_dict())):
+                and _casi_igual(OpBoceto(op.id, op.nombre, op.suprimida, boceto=boceto, **op.p).a_dict(), op.a_dict())
+                # Terminar un boceto que avisaba confirma la cara que muestra: se reemplaza igual (REF-4)
+                and "puede haber tomado" not in (self.doc.resultados[self.doc.indice(op.id)].mensaje or "")):
             self.doc.agrupar_deshacer(0, pasos)
             self._refrescar_visibilidad()   # REN-10: sin cambios no se recalcula el timeline (GRANDE: 1256 ms en frío)
             return
@@ -4200,8 +4269,6 @@ class VentanaPrincipal(QMainWindow):
                     ligar_parametro_texto(self.doc, t, t.texto)
                 sincronizar_alturas_texto(self.doc, boceto)
                 if renombra:
-                    # renombrar cambia la tabla de configuraciones en el lugar: sin copia, volver atrás no la recupera (B-1745)
-                    self.doc.configuraciones = copy.deepcopy(self.doc.configuraciones)
                     renombrar_cotas(self.doc, op.boceto, boceto)
                 cambiar()
                 if op is not None:
@@ -4341,10 +4408,12 @@ class VentanaPrincipal(QMainWindow):
         return False
 
     def nuevo(self):
+        self._cerrar_viva()
         if self._salir_de_boceto():
             self.abrir_en_pestana(Documento(), reemplazar_vacio=False)
 
     def abrir(self):
+        self._cerrar_viva()
         if not self._salir_de_boceto():
             return
         ruta, _ = QFileDialog.getOpenFileName(self, "Abrir", "", filtro_abrir())

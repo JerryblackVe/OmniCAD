@@ -110,3 +110,10 @@ def test_b1952_distinta_cantidad_de_agujeros(secciones):
     with pytest.raises(geo.ErrorGeometria, match="distinta cantidad de agujeros"):
         sc.solevar(secciones)
     assert geo.es_valida(sc.solevar(secciones, solido=False))     # la superficie no mira los agujeros
+
+
+def test_b1992_la_receta_vieja_con_dos_agujeros_al_mismo_avisa():
+    """Antes los dos de abajo iban al mismo de arriba: la pieza cambió, y un paso guardado así lo dice."""
+    avisos = []
+    sc.solevar([_placa(0, -20, 0), _placa(30, -2, 22)], avisos=avisos, version=1)
+    assert "Los agujeros se hacen distinto que en la versión anterior: la pieza cambió." in avisos
