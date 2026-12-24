@@ -2110,11 +2110,11 @@ Dibuja la espiral plana del editor como spline cúbica de ajuste abierta. El rad
 
 ### `set_circle_radius`
 
-Cambia el radio de un círculo o arco libre, sin cota (lo que hace arrastrarlo en el editor): el círculo toma el radio nuevo y en un arco se corren sus extremos libres. Si tiene una cota de radio o diámetro, o las demás restricciones lo impiden, falla (para eso, edit_dimension).
+Cambia el radio de un círculo o arco libre, sin cota (lo que hace arrastrarlo en el editor): el círculo toma el radio nuevo y en un arco se corren sus extremos libres. En una elipse o arco de elipse cambia el radio menor (el mayor: move_sketch_point sobre el punto del eje mayor). Si tiene una cota de radio o diámetro, o las demás restricciones lo impiden, falla (para eso, edit_dimension).
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
-  - `curve` (entero; obligatorio): id del círculo o arco (get_sketch).
+  - `curve` (entero; obligatorio): id del círculo, arco o elipse (get_sketch).
   - `radius` (número; obligatorio): radio nuevo en mm, entre 0,000001 y 1.000.000 (1 km).
   - `sketch` (texto; opcional, por defecto `null`): id o nombre del boceto; vacío = el último boceto del timeline.
 - CLI: `omnicad call set_circle_radius --doc pieza.omnicad curve=… radius=…`

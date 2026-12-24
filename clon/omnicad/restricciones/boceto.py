@@ -35,6 +35,7 @@ from .boceto_cortes import _Cortes
 from .boceto_crear import (
     agregar_arco_tangente, agregar_circulo_puntos, agregar_estrella, agregar_linea_medio, agregar_poligono,
     agregar_rectangulo_3p, agregar_rectangulo_centro, _agrupar_estrella, aviso_radio_empalme, cambiar_radio,
+    cambiar_radio_mayor, eje_elipse, puntos_de_elipse,
     centro_arco_tangente, centro_poligono_arista, _Crear, proporcion_estrella, puntos_espiral, redondear_estrella,
     redondeos_estrella, validar_lados_poligono, validar_puntas_estrella, vertices_estrella, vertices_poligono,
     VUELTAS_MAX_ESPIRAL,

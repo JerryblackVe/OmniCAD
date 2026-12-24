@@ -14,7 +14,8 @@ from typing import Literal
 from ..io_archivos.boceto_archivos import boceto_desde_primitivas, caja_primitivas
 from ..nucleo import fuentes
 from ..restricciones import ErrorBoceto
-from ..restricciones.boceto import MEDIDA_MINIMA, Texto, _validar_opciones_texto, aviso_quitadas, validar_texto_boceto
+from ..restricciones.boceto import (MEDIDA_MINIMA, ArcoElipse, Elipse, Texto, _validar_opciones_texto, aviso_quitadas,
+                                    puntos_de_elipse, validar_texto_boceto)
 from ..timeline.operaciones import OpBoceto, _contenido_texto, texto_con_valores
 from ..timeline.parametros import ESCALAR, ErrorExpresion, TablaParametros
 from .errores import error
@@ -1087,6 +1088,13 @@ def move_sketch_point(sesion, point: int, x: float, y: float, sketch: str | None
         # resultado previo iba el sistema entero: un desfase de un desfase no convergía y corría la original (B-1530)
         valores = valores_cotas(sesion, b)
         antes, ref = resolver(b, valores), foto(b)
+        px, py = b.coords(point)
+        for c in b.curvas.values():     # por el centro, la elipse va entera, como en la ventana
+            if isinstance(c, (Elipse, ArcoElipse)) and c.centro == point:
+                for q in puntos_de_elipse(b, c) - b.puntos_fijos() - {point}:
+                    qx, qy = b.coords(q)
+                    _mover(b, q, qx + x - px, qy + y - py)
+                    ref[0][q] = b.coords(q)
         _mover(b, point, x, y)
         res = resolver(b, valores, arrastrado=point, previo=antes, referencia=ref)
         if res.ok:
