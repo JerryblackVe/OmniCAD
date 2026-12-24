@@ -2,7 +2,7 @@
 
 Al estilo CadQuery. Sirven en `find_faces`, `find_edges`, `fillet`, `chamfer`, `shell`, `create_hole`,
 `draft`, `create_sketch`, `sketch_from_spec`, `measure_distance` y `measure_angle`. Se evalúan sobre UN cuerpo
-(`body`, o el único): con varios cuerpos, pasá `body`.
+(`body`, o el único): con varios cuerpos, pasá `body`. Los filtros por dirección no eligen costuras (la línea de un agujero).
 
 | Selector | Elige |
 |---|---|

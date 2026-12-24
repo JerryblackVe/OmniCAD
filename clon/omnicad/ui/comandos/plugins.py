@@ -6,7 +6,7 @@ from copy import deepcopy
 
 import numpy as np
 from PySide6.QtCore import QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QIcon, QImage, QPixmap
+from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import (QCheckBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
@@ -25,7 +25,7 @@ from ...timeline import entidades as ent
 from ...timeline.operaciones import ErrorOperacion
 from ...timeline.parametros import ANGULO, ESCALAR, LONGITUD, ErrorExpresion
 from .. import manipuladores as man
-from ..aspectos_ui import BotonColor
+from ..aspectos_ui import BotonColor, _icono_color
 from ..panel_plugins import contenido
 from ..vista_plugins import ControlesEnVista, capas_de_visor
 from ..comando import (_ComboSinRueda, Botones, Casilla, Comando, Deslizador, DosTopes, Entero, ErrorComando, Expresion, Info, ListaSeleccion,
@@ -964,7 +964,18 @@ class _AccionPlugin(_ComandoPlugin):
             if toast := getattr(getattr(ctx.ventana, "area", None), "toast", None):
                 toast.hide()         # el flotante habla de un paso que ya se deshizo
             motivo = str(exc).rpartition("como estaba): ")[2]    # sin «El paso … falló y se deshizo»
-            raise ErrorComando(_renglon(motivo)) from exc
+            raise ErrorComando(motivo) from exc      # B-2102: la tarjeta acorta y deja el texto entero en el tooltip
+
+
+def _nombre_color(hexa):
+    """El nombre corriente de un color, para decirlo sin códigos (B-2148)."""
+    matiz, saturacion, valor, _ = QColor(hexa).getHsvF()
+    if valor < 0.2:
+        return "Negro"
+    if saturacion < 0.2:
+        return "Blanco" if valor > 0.9 else "Gris"
+    return next((nombre for hasta, nombre in ((15, "Rojo"), (40, "Naranja"), (70, "Amarillo"), (165, "Verde"),
+                 (195, "Celeste"), (255, "Azul"), (290, "Violeta"), (345, "Rosa")) if matiz * 360 < hasta), "Rojo")
 
 
 def _color(panel, clave, titulo, muestras=None):
@@ -989,10 +1000,9 @@ def _color(panel, clave, titulo, muestras=None):
         marcar(hexa)
 
     for i, hexa in enumerate(muestras):
-        muestra = QToolButton(objectName="opcion_texto", checkable=True, toolTip="Color", accessibleName="Color")
-        dibujo = QPixmap(16, 16)
-        dibujo.fill(QColor(hexa))
-        muestra.setIcon(QIcon(dibujo))
+        nombre = _nombre_color(hexa)
+        muestra = QToolButton(objectName="opcion_texto", checkable=True, toolTip=nombre, accessibleName=nombre)
+        muestra.setIcon(_icono_color(QColor(hexa).getRgbF()[:3]))    # con borde: la blanca se ve en el tema claro
         muestra.clicked.connect(lambda _=False, h=hexa: elegir(h))
         botones.append(muestra)
         caja.addWidget(muestra, 0, i)

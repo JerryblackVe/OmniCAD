@@ -28,13 +28,13 @@ from ..nucleo import geometria as geo
 from ..nucleo import perfiles as perfiles_mod
 from ..restricciones import (TIPOS_AUTO, Boceto, ErrorBoceto, auto_restringir, resolver,
                              sugerir_auto_restricciones)
-from ..restricciones.boceto import (MEDIDA_MAXIMA, MEDIDA_MINIMA, ArcoElipse, Circulo, Elipse, Texto,
+from ..restricciones.boceto import (ACOMODO, MEDIDA_MAXIMA, MEDIDA_MINIMA, ArcoElipse, Circulo, Elipse, Texto,
                                     agregar_arco_tangente, agregar_circulo_puntos, agregar_estrella, agregar_linea_medio, agregar_poligono,
                                     agregar_rectangulo_3p, agregar_rectangulo_centro,
                                     aviso_radio_empalme, aviso_tangencias_fuera, expresion_sin_signo, _medidas_marco, centro_arco_tangente,
                                     centro_poligono_arista, evaluar_primitiva, mas_cercano, peine_curvatura,
-                                    proporcion_estrella, redondear_estrella, validar_lados_poligono, validar_valor_cota)
-from ..restricciones.solver import (acomodar_segunda, acomodar_tangente, restricciones_en_conflicto, restricciones_redundantes,
+                                    proporcion_estrella, redondear_estrella, validar_lados_poligono, validar_cota_pedida)
+from ..restricciones.solver import (acomodar_segunda, acomodar_tangente, foto, restricciones_en_conflicto, restricciones_redundantes,
                                      restriccion_quita_grados)
 from ..timeline import entidades as ent
 from ..timeline.operaciones import OpBoceto, OpPlano, renombrar_en_boceto
@@ -498,7 +498,7 @@ def _poligono(b, lados, radio, cx, cy, giro, circunscrito, construccion=False, a
     if radio <= 1e-9:
         raise ErrorBoceto("El radio del polígono tiene que ser positivo.")
     if acotar:
-        validar_valor_cota("radio", radio)
+        validar_cota_pedida("radio", radio)
     centro_pid = None
     if acotar and math.hypot(cx, cy) < 1e-9:
         centro_pid = _origen_fijo(b)                            # el centro ES el origen fijo
@@ -571,7 +571,7 @@ def _elipse(b, cx, cy, radio_mayor, radio_menor, giro, construccion=False):
     for v, que in ((radio_mayor, "mayor"), (radio_menor, "menor")):
         if not v > 1e-9:
             raise ErrorBoceto(f"Elipse: radio {que} positivo (llegó {v:g}).")
-        validar_valor_cota("radio", v)
+        validar_cota_pedida("radio", v)
     a = math.radians(giro)
     antes = set(b.curvas)
     eid = b.agregar_elipse((cx, cy), (cx + radio_mayor * math.cos(a), cy + radio_mayor * math.sin(a)), radio_menor,
@@ -610,14 +610,14 @@ def _ranura(b, tipo, puntos, ancho, construccion=False):
     pts = [_xy(p, f"El punto {i + 1} de la ranura") for i, p in enumerate(puntos)]
     if not (_finito(ancho) and ancho > 1e-9):
         raise ErrorBoceto(f"Ancho de ranura > 0 (llegó {ancho!r}).")
-    validar_valor_cota("distancia", ancho)
+    validar_cota_pedida("distancia", ancho)
     ids = b.agregar_ranura(interno, pts, float(ancho), construccion)
     alias = dict(zip(("side1", "end2", "side2", "end1", "axis"), ids, strict=True))
     alias.update(center1=b.curvas[ids[3]].centro, center2=b.curvas[ids[1]].centro)
     if interno == "total":                  # como la ventana al escribir el largo: la cota es el largo total (H71)
         tip1, tip2 = puntas_ranura(b, [ids[3], ids[1]])
         largo = math.dist(*pts)
-        validar_valor_cota("distancia", largo)
+        validar_cota_pedida("distancia", largo)
         b.agregar_cota("distancia", [tip1, tip2], f"{largo:.10g}")
         alias.update(tip1=tip1, tip2=tip2)
     return alias
@@ -673,15 +673,15 @@ def _sincronizar_con_solver(sesion, op, b):
     boceto ya resuelto). Si el boceto no está disponible o está en conflicto, queda la geometría guardada."""
     br = boceto_resuelto(sesion, op)
     if br is not None:
-        adoptar_resuelto(b, br)
+        adoptar_resuelto(b, br, sesion)
 
 
-def adoptar_resuelto(b, br):
-    """Las coordenadas y radios de `br` (el boceto resuelto del paso) pasan a `b`, y `b` queda con `acomodo`: lo que se
-    edite desde acá usa los acomodos nuevos sin que nada se mueva. En conflicto no se toca."""
+def adoptar_resuelto(b, br, sesion):
+    """Las coordenadas y radios de `br` (el boceto resuelto del paso) pasan a `b`, y `b` queda con la marca `ACOMODO`: lo
+    que se edite desde acá usa los acomodos nuevos. Si con ella algo se movería o pasaría a conflicto, se queda en la 2.
+    En conflicto no se toca. `sesion`: la sesión o la ventana (lo que tenga `.doc`)."""
     if not br.solver.ok:
         return
-    b.acomodo = True
     r = br.boceto
     for pid, p in b.puntos.items():
         q = r.puntos.get(pid)
@@ -697,6 +697,21 @@ def adoptar_resuelto(b, br):
         q = r.cotas.get(kid)                # la copia ya volteada se volvería a voltear en cada edición
         if q is not None and "lado" in q.datos:
             k.datos["lado"] = q.datos["lado"]
+    if b.acomodo < ACOMODO:
+        b.acomodo = ACOMODO if _sigue_igual_con_la_marca_nueva(sesion, b) else max(b.acomodo, 2)
+
+
+def _sigue_igual_con_la_marca_nueva(sesion, b):
+    """Un dibujo viejo dado por bueno puede sostenerse en lo que la marca nueva ya no acepta (un ángulo de 1° con Paralela
+    achicaba las líneas; una cota pasada la punta se medía a la prolongación): se prueba en una copia antes de dársela.
+    shortcut: la marca es del boceto entero; el que se queda en la 2 tampoco tiene los arreglos nuevos en lo que se agregue."""
+    prueba = b.copia()
+    prueba.acomodo = ACOMODO
+    if not resolver(prueba, valores_cotas(sesion, prueba)).ok or set(prueba.puntos) != set(b.puntos):
+        return False
+    (puntos, radios), (antes, radios_antes) = foto(prueba), foto(b)
+    return (all(math.dist(puntos[p], antes[p]) < 0.01 for p in antes)
+            and all(abs(x - y) < 0.01 for c in radios for x, y in zip(radios[c], radios_antes[c], strict=True) if y is not None))
 
 
 def _marcar_centrales(b, anteriores):
@@ -1022,6 +1037,8 @@ def info_boceto(sesion, op):
     def estado_entidad(ident):
         if ident in fijos or ident in fijas:
             return "fixed"
+        if br is not None and not br.solver.ok:
+            return "conflict"           # B-1920: con un conflicto no se sabe qué queda libre
         return "determined" if ident in determinadas else "free"
 
     resultado = next((r for o, r in zip(sesion.doc.operaciones, sesion.doc.resultados, strict=False) if o.id == op.id),
@@ -1895,7 +1912,7 @@ def map_to_face(sesion, points: list[list[float]], sketch: str | None = None, di
              "solver), puntos, restricciones, cotas con su valor, perfiles (índice, área mm², centroide, caja "
              "[min/max en coordenadas del boceto] y curvas del borde) y estado del solver en la clave `status` "
              "(fully_constrained, under_constrained, over_constrained) con los grados de libertad en `dof`. Cada punto "
-             "y curva trae state: free, determined o fixed. conflicts lista los ids de restricciones/cotas cuya "
+             "y curva trae state: free, determined o fixed (conflict si el boceto está en conflicto). conflicts lista los ids de restricciones/cotas cuya "
              "retirada individual resuelve el conflicto (vacía sin conflicto o si hacen falta varias retiradas). "
              "origin=0 y axes={x:-1,y:-2} son ids reservados citables en add_constraint/add_dimension; las referencias "
              "se materializan como construcción fija al citarlas y no forman perfiles. dimensions incluye name (dN), "
@@ -2425,7 +2442,7 @@ def _valor_expr(sesion, valor, tipo=LONGITUD):
 
 def _cota_valida(tipo, valor, que):
     try:
-        validar_valor_cota(tipo, valor)
+        validar_cota_pedida(tipo, valor)
     except ErrorBoceto as e:
         raise error("INVALID_DIMENSION", f"{que}: {e}") from e
 
@@ -3017,7 +3034,7 @@ def sketch_rectangular_pattern(sesion, entities: list[int], count1: int, distanc
     symmetric: true para repartir las copias a los dos lados del original (el original queda en el medio; con cantidad par, una copia más de un lado).
     sketch: id o nombre del boceto; vacío = el último boceto del timeline.
     symmetric2: lo mismo para la dirección 2; vacío = igual que symmetric.
-    angle2: dirección 2 en grados o expresión respecto del eje x; vacío = angle + 90°.
+    angle2: dirección 2 en grados o expresión respecto del eje x; vacío = perpendicular a la dirección 1 (angle + 90°, o direction1_line + 90°).
     direction1_line: id de una línea del boceto que da la dirección 1 (de su inicio a su fin); pisa a angle.
     direction2_line: id de una línea del boceto que da la dirección 2; pisa a angle2.
     suppress: índices de las copias que no se crean (get_sketch › patterns las lista).
@@ -3031,10 +3048,10 @@ def sketch_rectangular_pattern(sesion, entities: list[int], count1: int, distanc
     expr1, distance1 = _valor_expr(sesion, distance1)
     expr2, distance2 = _valor_expr(sesion, distance2)
     expr_ang, angle = _valor_expr(sesion, angle, ANGULO)
-    expr_ang2, angle2 = _valor_expr(sesion, f"({expr_ang}) + 90 deg" if angle2 is None else angle2, ANGULO)
+    expr_ang2, grados2 = _valor_expr(sesion, f"({expr_ang}) + 90 deg" if angle2 is None else angle2, ANGULO)
     expresiones = {"distancia1": expr1, "distancia2": expr2, "angulo1": expr_ang, "angulo2": expr_ang2}
     a = math.radians(angle)
-    a2 = math.radians(angle2)
+    a2 = math.radians(grados2)
     d1, d2 = (math.cos(a), math.sin(a)), (math.cos(a2), math.sin(a2))
     modo = "extension" if spacing == "extent" else "espaciado"
     _exigir_patron("rectangular", {"cantidad1": count1, "distancia1": distance1, "cantidad2": count2,
@@ -3049,7 +3066,13 @@ def sketch_rectangular_pattern(sesion, entities: list[int], count1: int, distanc
             if linea is not None:
                 _curva(b, linea, ("linea",), "la dirección")
         _exigir_tamano_patron(b, entities, count1 * count2 - 1)
-        b.patron_rectangular(list(entities), count1, distance1, count2, distance2, d1, d2, modo, symmetric,
+        w = d2
+        if angle2 is None and direction1_line is not None:       # B-1971: la guía inclinada manda, no el eje x
+            (ax, ay), (bx, by) = b._extremos_linea(direction1_line)
+            grados = math.degrees(math.atan2(by - ay, bx - ax)) + 90.0
+            expresiones["angulo2"] = texto_expr(grados)
+            w = math.cos(math.radians(grados)), math.sin(math.radians(grados))
+        b.patron_rectangular(list(entities), count1, distance1, count2, distance2, d1, w, modo, symmetric,
                              direction1_line, direction2_line, suppress or (), symmetric2, expresiones)
         hecho["b"] = b
     r = _dibujar(sesion, sketch, repetir)
@@ -3412,7 +3435,7 @@ def project_spun_profile(sesion, axis: str | dict, edges: list[str] | str | None
     op, br = boceto_activo(sesion, sketch, derivados=False)
     ref_eje = _eje_de_giro(sesion, axis, body)
     entidad_eje = ent.resolver(ref_eje, sesion.doc.estado_final)
-    giro = {"eje": ent.como_eje(entidad_eje), "tolerancia": tolerance, "invertir": flip}
+    giro = {"eje": ent.como_eje(entidad_eje), "tolerancia": tolerance, "invertir": flip, "margen": 1.0}
     try:
         prims, puntos, refs, _inf = _proyectar_seleccion(sesion, br.plano, "giro", edges, faces, bodies, vertices,
                                                          None, body, giro)
@@ -3422,7 +3445,7 @@ def project_spun_profile(sesion, axis: str | dict, edges: list[str] | str | None
         raise error("INVALID_ARGUMENTS", "Elegí qué girar: edges, faces, vertices o bodies.")
     if not prims and not puntos:
         raise error("INVALID_GEOMETRY", "Eso no deja ningún perfil sobre el plano del boceto.")
-    origen = {"modo": "giro", "refs": refs, "eje": ref_eje, "tolerancia": tolerance, "invertir": flip}
+    origen = {"modo": "giro", "refs": refs, "eje": ref_eje, "tolerancia": tolerance, "invertir": flip, "margen": 1.0}
     if outer_contour and prims:
         origen["contorno"] = _eje_en_plano(br.plano, giro["eje"])
     tandas = [(prims, puntos, construction, link, origen)]
@@ -3472,7 +3495,7 @@ def break_projection_link(sesion, projection: int, sketch: str | None = None):
 @herramienta("manage_lost_projections", "boceto",
              "Administra las proyecciones perdidas de un boceto (Fusion: Manage Lost Projections): las que ya no "
              "coinciden con el modelo (get_sketch › projections las marca con lost). relink las vuelve a vincular a otra selección (misma forma "
-             "que la original: edges, faces, bodies, vertices o references); break les rompe el vínculo y delete borra "
+             "que la original, salvo siluetas y perfiles giratorios, que se rehacen: edges, faces, bodies, vertices o references); break les rompe el vínculo y delete borra "
              "su geometría. Con break y delete, sin projection actúa sobre todas las perdidas (Break Link All / "
              "Delete All).", modifica=True)
 def manage_lost_projections(sesion, action: Literal["relink", "break", "delete"], projection: int | None = None, edges: list[str] | str | None = None,
@@ -3505,12 +3528,16 @@ def manage_lost_projections(sesion, action: Literal["relink", "break", "delete"]
         giro = None
         if modo == "giro":      # el perfil giratorio conserva su eje, tolerancia y sentido
             giro = {"eje": ent.como_eje(ent.resolver(reg["eje"], sesion.doc.estado_final)),
-                    "tolerancia": reg["tolerancia"], "invertir": reg["invertir"]}
+                    "tolerancia": reg["tolerancia"], "invertir": reg["invertir"], "margen": reg.get("margen", 1.25)}
         prims, puntos, refs, infinitas = _proyectar_seleccion(sesion, br.plano, modo, edges, faces, bodies, vertices,
                                                               references, body, giro)
         if not refs:
             raise error("INVALID_ARGUMENTS", "Elegí a qué re-vincular: edges, faces, vertices, bodies o references.")
-        return _dibujar(sesion, sketch, lambda b: b.revincular(projection, refs, prims, puntos, infinitas))
+        quitadas = []
+        r = _dibujar(sesion, sketch, lambda b: quitadas.append(b.revincular(projection, refs, prims, puntos, infinitas)))
+        if quitadas[0]:
+            sesion.avisar(f"Cotas o restricciones quitadas: {quitadas[0]}.")
+        return r
     ids = _proyecciones_a_tratar(op, projection)
     if not ids:
         raise error("INVALID_ARGUMENTS", "El boceto no tiene proyecciones perdidas.")

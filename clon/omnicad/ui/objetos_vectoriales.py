@@ -410,7 +410,7 @@ class ControlObjetos:
     def aplicar(self, funcion):
         from ..api.herramientas_objetos_vectoriales import textos_resueltos
         def cambiar():
-            with textos_resueltos(self.l.b, self.l.valores_parametros()):
+            with textos_resueltos(self.l.b, self.l.valores_de_aca()):
                 try:
                     funcion()
                 except ValueError as e:
@@ -485,7 +485,7 @@ class ControlObjetos:
         if p is not None:
             return self.aplicar(lambda: [ob.poner_pivote(self.l.b, i, p) for i in ids])
         parametros, pasos = None, None
-        if nombres_usados(expresion) & self.l.valores_parametros().keys():
+        if nombres_usados(expresion) & self.l.valores_de_aca().keys():
             pivote = list(self.pivote())
             if clave in ("x", "y", "angulo"):
                 unidad = "deg" if clave == "angulo" else "mm"
@@ -1034,7 +1034,7 @@ class PanelObjetos(QFrame):
                 def copiar():
                     from ..timeline.operaciones import _contenido_texto, texto_con_valores
                     c.l.seleccion = ob.duplicar(b, ids)
-                    valores = c.l.valores_parametros()
+                    valores = c.l.valores_de_aca()
                     for i in ob.curvas(b, c.l.seleccion):
                         t = b.curvas[i]
                         if isinstance(t, Texto):
@@ -1052,7 +1052,7 @@ class PanelObjetos(QFrame):
             else:
                 from ..timeline.operaciones import _contenido_texto, texto_con_valores
                 def convertir():
-                    valores = c.l.valores_parametros()
+                    valores = c.l.valores_de_aca()
                     for i in textos:
                         b.curvas[i].texto = texto_con_valores(_contenido_texto(b.curvas[i], valores), valores)
                         b.desglosar_texto(i)

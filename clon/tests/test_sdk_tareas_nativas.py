@@ -299,7 +299,7 @@ def test_b1081_en_vivo_start_plugin_task_no_espera_el_arranque(motor, monkeypatc
     assert r["ok"] and r["result"]["state"] == "en_cola", str(r)
     job = r["result"]["job"]
     seguir.set()
-    assert job != viejo and tareas.trabajo(job).esperar(30) == "listo" and tareas.trabajo(job).id == job
+    assert job != viejo and tareas.trabajo(job).esperar(30) == "listo" and tareas.trabajo(job).id == job, tareas.trabajo(job).datos()
 
     monkeypatch.setattr(tareas._sin_esperar, "__defaults__", (5,))   # máquina cargada: el error igual llega «inmediato»
     antes = set(tareas._TRABAJOS)                      # un error inmediato vuelve como siempre, sin trabajo colgado

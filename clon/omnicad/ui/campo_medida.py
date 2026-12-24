@@ -7,10 +7,12 @@ o lee la caja no cambia. En un documento en mm no toca nada."""
 import re
 from itertools import combinations
 
+from PySide6.QtGui import QValidator
 from PySide6.QtWidgets import QLineEdit
 
 from ..timeline.parametros import LONGITUD, ErrorExpresion
 from . import formato
+from .formulario import NumeroDecimal
 
 _LITERAL = re.compile(r"\s*([+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+))(?:\s*(mm|cm|m|in|ft))?\s*")
 # Un número sin unidad detrás (tampoco parte de un nombre como «d1»).
@@ -34,8 +36,12 @@ def en_pantalla(texto, sufijo=True):
     valor, unidad = partes
     if unidad:
         return texto if sufijo or unidad != f" {u}" else str(texto).strip().removesuffix(u).strip()
-    numero = f"{formato.longitud(valor):.6f}".rstrip("0").rstrip(".")
+    numero = _corto(formato.longitud(valor))
     return f"{numero} {u}" if sufijo else numero
+
+
+def _corto(valor):
+    return f"{valor:.6f}".rstrip("0").rstrip(".")
 
 
 def en_unidad(texto, evaluar):
@@ -79,3 +85,67 @@ class CampoMedida(QLineEdit):
         if self.evaluar is None:
             return crudo
         return self._propuesto if crudo == self._mostrado else en_unidad(crudo, self.evaluar)
+
+
+class NumeroLargo(NumeroDecimal):
+    """B-1688: un número de largo de una tarjeta o un panel. `value()` y los límites van en mm, como el modelo; la caja
+    muestra y lee la unidad del documento. En mm, o con `largo` False, es un NumeroDecimal de siempre.
+    `refrescar_unidad` se llama al terminar de armarlo y cuando el documento cambia de unidad."""
+    largo = True
+    _en_mm = None                                  # (decimales, paso) con los que se armó
+
+    def _otra(self):
+        return self.largo and formato.unidad_longitud() != "mm"
+
+    def refrescar_unidad(self):
+        if not self.largo:
+            return
+        if self._en_mm is None:
+            self._en_mm = self.decimals(), self.singleStep()
+        decimales, paso = self._en_mm
+        if self._otra():       # más decimales: 0.125 in son 3.175 mm. Paso redondo en la unidad (0.5 mm → 0.02 in)
+            decimales, paso = 8, formato.a_mm(float(f"{formato.longitud(paso):.0e}"))
+        self.setDecimals(decimales)
+        self.setSingleStep(paso)
+        self.setSuffix(f" {formato.sufijo()}")
+
+    def _tecleado(self, texto):
+        return texto.removesuffix(self.suffix()).strip().replace(",", ".")
+
+    def _mm(self, limpio):
+        """El número tecleado, en mm. El que ya se mostraba es el valor de antes: releído, el redondeo lo correría."""
+        mostrado = self._tecleado(self.textFromValue(self.value()))
+        return self.value() if limpio == mostrado else formato.a_mm(float(limpio))
+
+    def textFromValue(self, valor):
+        if not self._otra():
+            return super().textFromValue(valor)
+        return _corto(formato.longitud(valor)).replace(".", self.locale().decimalPoint())     # el de la caja en mm
+
+    def valueFromText(self, texto):
+        if not self._otra():
+            return super().valueFromText(texto)
+        try:
+            return self._mm(self._tecleado(texto))
+        except ValueError:
+            return self.value()
+
+    def validate(self, texto, pos):            # Qt compara lo tecleado con los límites en mm: en otra unidad, a mano
+        if not self._otra():
+            return super().validate(texto, pos)
+        limpio = self._tecleado(texto)
+        if texto == self.specialValueText():
+            return QValidator.Acceptable, texto, pos
+        if not re.fullmatch(r"[+-]?\d*\.?\d*", limpio):
+            return QValidator.Invalid, texto, pos
+        if "-" in limpio and self.minimum() >= 0:
+            self.insuficiente.emit(self.minimum())
+            return QValidator.Invalid, texto, pos
+        try:
+            valor = self._mm(limpio)
+        except ValueError:
+            return QValidator.Intermediate, texto, pos
+        if valor > self.maximum():
+            self.excedido.emit(self.maximum())
+            return QValidator.Invalid, texto, pos
+        return (QValidator.Acceptable if valor >= self.minimum() else QValidator.Intermediate), texto, pos

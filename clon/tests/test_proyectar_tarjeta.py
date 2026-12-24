@@ -710,9 +710,13 @@ def test_tarjeta_y_paleta_no_se_tapan_y_se_ven_sus_acciones(v, ancho, alto):
     assert tarjeta.isVisible() and paleta.isVisible()
     assert not tarjeta.geometry().intersects(paleta.geometry()), (tarjeta.geometry(), paleta.geometry(), visible)
     assert visible.contains(tarjeta.geometry()) and visible.contains(paleta.geometry())
-    for boton in (tarjeta.boton_ok, tarjeta.boton_cancelar, paleta.b_terminar):
-        punto = boton.mapTo(area, QPoint(boton.width() // 2, boton.height() // 2))
-        assert visible.contains(punto)
+    # B-1909: si la tarjeta no entra al costado, la Paleta se pliega; Terminar boceto queda en la cinta
+    terminar = [(v, b) for b in v.cinta.findChildren(QToolButton) if b.defaultAction() is v.acciones["sk_terminar"]
+                and b.isVisible()] if paleta.plegada_por_tarjeta else [(area, paleta.b_terminar)]
+    assert terminar
+    for donde, boton in [(area, tarjeta.boton_ok), (area, tarjeta.boton_cancelar), *terminar]:
+        assert boton.isVisible()
+        assert donde.rect().contains(boton.mapTo(donde, QPoint(boton.width() // 2, boton.height() // 2)))
     assert lz is modo.lienzo
     v.resize(1280, 720)
     QApplication.processEvents()

@@ -189,3 +189,15 @@ def test_t15_con_el_puente_la_ventana_avisa_en_vez_de_abrir_el_dialogo_modal(v, 
     monkeypatch.setattr(modulo_ventana, "DialogoRecuperados", _Guardia)
     v.verificar_autoguardado_huerfano(solo_avisar=True)
     assert "1 documento(s) recuperable(s)" in v.timeline.estado.toolTip()
+
+
+def test_b2108_la_carpeta_se_ve_entera(app_qt):
+    from omnicad.ui.dialogos import DialogoRecuperados
+
+    carpeta = "C:/Users/fanta/Documents/Proyectos de impresión/Soportes/versión final"
+    caja = DialogoRecuperados([{"backup": "x", "name": "soporte.omnicad", "date": "2026-12-24 10:00", "folder": carpeta}])
+    caja.show()
+    app_qt.processEvents()
+    assert caja.tabla.columnWidth(2) >= caja.tabla.sizeHintForColumn(2)
+    assert caja.tabla.item(0, 2).toolTip() == carpeta
+    caja.close()

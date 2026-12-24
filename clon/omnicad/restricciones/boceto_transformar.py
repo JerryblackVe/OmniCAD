@@ -5,10 +5,11 @@ import copy
 import numpy as np
 
 from .boceto_entidades import (
-    Arco, ArcoElipse, _cambia_orientacion, Circulo, _COTAS_ORIENTADAS, distancia_punto_recta, Elipse, ErrorBoceto,
-    _invertir_curvatura, Linea, _numero, _ORIENTADAS, Spline, Texto,
+    Arco, ArcoElipse, Circulo, distancia_punto_recta, Elipse, ErrorBoceto,
+    _invertir_curvatura, Linea, _numero, Spline, Texto, _tras_girar,
 )
-from .boceto_geometria import _rot
+from .boceto_geometria import _rot, dominio
+from .boceto_primitivas import razon_caja
 
 
 class _Transformar:
@@ -46,7 +47,7 @@ class _Transformar:
             q = self.puntos[p]
             q.x, q.y = f((q.x, q.y))
 
-    def _copiar(self, ids, f, restricciones=True, angulo=0.0, compartidos=(), origen=None):
+    def _copiar(self, ids, f, restricciones=True, angulo=0.0, compartidos=(), origen=None, ligar=False):
         """Copia curvas y puntos sueltos de `origen` (este boceto por defecto) aplicando `f` a las coordenadas (los
         `compartidos` no se duplican). El texto en curva sigue a la copia de su curva; si la curva no se copia, queda
         recto. Devuelve (mapa de puntos nuevos, mapa de curvas)."""
@@ -66,22 +67,27 @@ class _Transformar:
                     c.parametro_texto = c.parametro_altura = None
                 self.curvas[c.id] = c
                 mapa_c[i] = c.id
+                if ligar:
+                    self._ligar_caja(origen.curvas[i], c)
+                elif isinstance(c, Spline) and origen.curvas[i].caja_de:     # B-2047: copia suelta de una gemela
+                    q = [origen.coords(p) for p in origen.curvas[i].pts]
+                    self._estirar_manijas(c, razon_caja(origen.curvas[i], q, origen.coords))
         for i in mapa_c.values():               # H36
             if isinstance(self.curvas[i], Texto):
                 self.curvas[i].camino = mapa_c.get(self.curvas[i].camino)
         if restricciones:
             todo = {**mapa, **mapa_c}
-            gira = _cambia_orientacion(angulo)
             regrupo = {}
             for r in list(origen.restricciones.values()):
-                if r.tipo not in ("fijo", "patron", "desfase") and set(r.entidades) <= set(todo) and not (
-                        gira and r.tipo in _ORIENTADAS):
-                    self.agregar_restriccion(r.tipo, [todo[e] for e in r.entidades], self._datos_copiados(r.datos, regrupo))
+                if r.tipo not in ("fijo", "patron", "desfase") and set(r.entidades) <= set(todo) and (
+                        girada := _tras_girar(r.tipo, r.datos, angulo)):
+                    self.agregar_restriccion(girada[0], [todo[e] for e in r.entidades],
+                                             self._datos_copiados(girada[1], regrupo))
             copias = {}
             for k in list(origen.cotas.values()):
-                if set(k.entidades) <= set(todo) and not (gira and k.tipo in _COTAS_ORIENTADAS):
-                    copias[k.id] = self.agregar_cota(k.tipo, [todo[e] for e in k.entidades], k.expresion,
-                                                     copy.deepcopy(k.datos), k.referencia)
+                if set(k.entidades) <= set(todo) and (girada := _tras_girar(k.tipo, k.datos, angulo)):
+                    copias[k.id] = self.agregar_cota(girada[0], [todo[e] for e in k.entidades], k.expresion,
+                                                     copy.deepcopy(girada[1]), k.referencia)
             self._ligar_cotas_copiadas(origen, copias)
         return mapa, mapa_c
 
@@ -104,7 +110,7 @@ class _Transformar:
         if objetos_ids:
             if copiar:
                 objetos_ids = objetos.duplicar(self, objetos_ids, 0, 0)
-            objetos.transformar(self, objetos_ids, objetos.afin(dx, dy, angulo, pivote=centro))
+            objetos.transformar(self, objetos_ids, objetos.afin(dx, dy, angulo, pivote=centro), seguir_patrones=False)
             ids = [i for i in ids if i not in self.objetos]
         a = math.radians(angulo)
 
@@ -118,20 +124,21 @@ class _Transformar:
         pts = self._con_vertices_virtuales(ids, self.puntos_de(ids))
         pts += self._patrones_siguen(ids, objetos_ids, pts, f)
         for k in [k for k, r in self.restricciones.items()     # B-538: el anclaje al origen se suelta al moverlo
-                  if r.tipo == "fijo" and r.datos.get("origen") and set(r.entidades) <= set(pts)]:
+                  if r.tipo == "fijo" and r.datos.get("origen") and set(r.entidades) <= set(pts)
+                  and math.dist(f(self.coords(r.entidades[0])), self.coords(r.entidades[0])) > 1e-9]:   # B-1684: si se mueve
             del self.restricciones[k]
         self._transformar_puntos(pts, f)
         for i in ids:
             if isinstance(self.curvas.get(i), Texto):
                 self.curvas[i].angulo += angulo
-        if _cambia_orientacion(angulo):        # una horizontal girada 90° ya no es horizontal: si quedara, colapsa
-            afectados = set(ids) | set(pts)
-            for k in [k for k, r in self.restricciones.items()
-                      if r.tipo in _ORIENTADAS and set(r.entidades) <= afectados]:
-                del self.restricciones[k]
-            for k in [k for k, c in self.cotas.items()
-                      if c.tipo in _COTAS_ORIENTADAS and set(c.entidades) <= afectados]:
-                del self.cotas[k]
+        afectados = set(ids) | set(pts)
+        for tabla in (self.restricciones, self.cotas):      # horizontales y verticales: se cruzan, o ya no valen
+            for k, r in list(tabla.items()):
+                if set(r.entidades) <= afectados:
+                    if girada := _tras_girar(r.tipo, r.datos, angulo):
+                        r.tipo, r.datos = girada
+                    else:
+                        del tabla[k]
         return objetos_ids + list(ids)
 
     # ------------------------------------------------------------ limpiar geometría importada
@@ -155,6 +162,7 @@ class _Transformar:
             if isinstance(c, Spline):
                 c.pts = [mapa.get(p, p) for p in c.pts]
                 c.manijas = [[mapa.get(p, p) for p in m[:2]] + m[2:] for m in c.manijas]
+                c.caja_de = [mapa.get(p, p) for p in c.caja_de]
             if isinstance(c, Texto) and c.marco:
                 c.marco = [mapa.get(p, p) for p in c.marco]
         for t in (self.restricciones, self.cotas):
@@ -166,28 +174,28 @@ class _Transformar:
         self._reapuntar({sale: queda})
         self.puntos.pop(sale, None)
 
-    def _clave_curva(self, c, tol):
-        r = lambda q: (round(q[0] / tol), round(q[1] / tol))  # noqa: E731
+    def _formas_curva(self, c):
+        """Las formas de `c` para buscar repetidas: (lo que tiene que ser igual, los puntos que se comparan por distancia).
+        Una línea o una spline sin manijas trae dos, al derecho y al revés. Vacío: no se busca."""
+        q = self.coords
         if isinstance(c, Linea):
-            return ("linea", frozenset((r(self.coords(c.p1)), r(self.coords(c.p2)))))
-        if isinstance(c, Circulo):
-            return ("circulo", r(self.coords(c.centro)), round(c.radio / tol))
+            return [("linea", (q(c.p1), q(c.p2))), ("linea", (q(c.p2), q(c.p1)))]
+        if isinstance(c, Circulo):      # el radio va como un punto más: se compara con la misma tolerancia
+            return [("circulo", (q(c.centro), (c.radio, 0.0)))]
         if isinstance(c, Arco):
-            return ("arco", r(self.coords(c.centro)), r(self.coords(c.inicio)), r(self.coords(c.fin)))
+            return [("arco", (q(c.centro), q(c.inicio), q(c.fin)))]
         if isinstance(c, Spline):    # H99: los mismos puntos no alcanzan: pesos, nudos, cierre y manijas dan otra curva
-            pts = tuple(r(self.coords(p)) for p in c.pts)
+            pts = tuple(q(p) for p in c.pts)
             w = c.pesos or [1.0] * len(pts)
             u = [(k - c.nudos[0]) / (c.nudos[-1] - c.nudos[0]) for k in c.nudos or ()]
-
-            def forma(s):            # s = -1: la misma curva recorrida al revés
-                return (pts[::s], tuple(round(v / w[::s][0], 9) for v in w[::s]),
-                        tuple(round(v if s > 0 else 1 - v, 9) for v in u[::s]))
-            manijas = tuple(sorted((c.pts.index(a), r(self.coords(punta)), None if k is None else round(k, 9))
-                                   for a, punta, k in c.manijas if a in c.pts))
+            manijas = sorted((c.pts.index(a), q(punta), None if k is None else round(k, 9))
+                             for a, punta, k in c.manijas if a in c.pts)
+            resto = tuple((i, k) for i, _punta, k in manijas)
             # shortcut: con manijas no se busca la repetida invertida (su signo cambia con el recorrido)
-            sentidos = (1,) if manijas else (1, -1)
-            return ("spline", c.modo, c.grado, c.cerrada, manijas, min(forma(s) for s in sentidos))
-        return None
+            return [(("spline", c.modo, c.grado, c.cerrada, resto, tuple(round(v / w[::s][0], 9) for v in w[::s]),
+                      tuple(round(v if s > 0 else 1 - v, 9) for v in u[::s])),
+                     pts[::s] + tuple(punta for _i, punta, _k in manijas)) for s in ((1,) if manijas else (1, -1))]
+        return []
 
     def limpiar(self, tolerancia=0.01, duplicados=True, huecos=True, colineales=True, solo=None):
         """Limpieza de geometría importada (SVG, DXF, imagen vectorizada), sin tocar lo que tiene restricciones o
@@ -218,20 +226,26 @@ class _Transformar:
 
             def atada(k):       # algo propio: cota o restricción en la curva, o en una punta que es solo suya
                 return k in refs or any(p in refs and len(usos[p]) == 1 for p in self.curvas[k].puntos())
-            vistas = {}         # las atadas van primero: no se borran ni cambian, pero sirven como la que queda
+            vistas = {}     # (estilo, celda del centro) → [(forma, curva)]: las que quedan
+            # las atadas van primero: no se borran ni cambian, pero sirven como la que queda
             for cid in sorted((k for k in self.curvas if solo is None or k in solo), key=lambda k: not atada(k)):
                 c = self.curvas[cid]
-                clave = None if c.proyectada else self._clave_curva(c, tolerancia)
-                if clave is None:
+                formas = [] if c.proyectada else self._formas_curva(c)
+                if not formas:
                     continue
-                clave = (clave, estilo(c))
-                if clave not in vistas:
-                    vistas[clave] = cid
-                elif not atada(cid):
-                    if not atada(vistas[clave]):
-                        heredar(vistas[clave], cid)
+                # B-1682: se compara por distancia; la celda solo junta candidatas (por eso se miran también las vecinas)
+                x, y = (math.floor(sum(v) / len(v) / tolerancia) for v in zip(*formas[0][1], strict=True))
+                igual = next((otra for i in (x - 1, x, x + 1) for j in (y - 1, y, y + 1)
+                              for (que, pts), otra in vistas.get((estilo(c), i, j), ())
+                              if any(que == mio and all(math.dist(a, b) <= tolerancia for a, b in zip(pts, mios, strict=True))
+                                     for mio, mios in formas)), None)
+                if igual is not None and not atada(cid):
+                    if not atada(igual):
+                        heredar(igual, cid)
                     self.eliminar(cid)
                     salida["duplicadas"] += 1
+                else:
+                    vistas.setdefault((estilo(c), x, y), []).append((formas[0], cid))
         if huecos:
             todos = self._usos_de_puntos()
             usos = {}       # (punto, estilo) → curvas: la punta de una línea es suelta aunque una guía también llegue ahí
@@ -307,9 +321,15 @@ class _Transformar:
         from . import objetos
         ids = objetos.normalizar_seleccion(self, ids)
         objetos_ids = [i for i in ids if i in self.objetos]
+
+        def sentido(k):                          # lo que mide una cota de la dirección espejada, con signo
+            a, b = self._extremos_cota(k.entidades)
+            return b[0 if horizontal else 1] - a[0 if horizontal else 1]
+        medidas = [(k, sentido(k)) for k in self.cotas.values() if k.tipo == ("distancia_h" if horizontal else "distancia_v")]
         if objetos_ids:
             objetos.transformar(self, objetos_ids, objetos.afin(sx=-1 if horizontal else 1,
-                                                              sy=1 if horizontal else -1, pivote=centro))
+                                                              sy=1 if horizontal else -1, pivote=centro),
+                                seguir_patrones=False)
             ids = [i for i in ids if i not in self.objetos]
         cx, cy = centro
         textos = [i for i in ids if isinstance(self.curvas.get(i), Texto) and self.curvas[i].camino is None]
@@ -329,6 +349,9 @@ class _Transformar:
             if (k.tipo == "desfase" and k.datos.get("lado") and k.entidades[0] in ids
                     and isinstance(self.curvas.get(k.entidades[0]), Spline)):
                 k.datos["lado"] = -k.datos["lado"]
+        for k, antes in medidas:     # la que ahora mide al revés (se espejó una punta o las dos) cambia su signo (B-1684)
+            if antes * sentido(k) < 0:
+                k.datos = {**k.datos, "signo": -k.datos.get("signo", 1.0)}
         for i in ids:
             c = self.curvas.get(i)
             if isinstance(c, (Arco, ArcoElipse)):
@@ -338,6 +361,11 @@ class _Transformar:
             elif isinstance(c, Texto):                   # texto en curva: sigue a su curva, del otro lado
                 c.camino_lado = "der" if c.camino_lado == "izq" else "izq"
                 c.camino_pos = 1.0 - c.camino_pos
+        for k in self.restricciones.values():   # B-1681: el t guardado sobre una elipse se cuenta al revés al espejarla
+            if (k.tipo == "desfase" and k.datos.get("parametros") and k.entidades[0] in ids
+                    and isinstance(self.curvas.get(k.entidades[0]), (Elipse, ArcoElipse))):
+                fin = dominio(self.primitivas(k.entidades[0])[0])[1]          # ya con inicio y fin cruzados
+                k.datos["parametros"] = {p: fin - t for p, t in k.datos["parametros"].items()}
         return objetos_ids + list(ids), textos
 
     def comprobar_escalar(self, ids, base):
@@ -358,7 +386,7 @@ class _Transformar:
         ids = objetos.normalizar_seleccion(self, ids)
         objetos_ids = [i for i in ids if i in self.objetos]
         if objetos_ids:
-            objetos.transformar(self, objetos_ids, objetos.afin(sx=factor, sy=factor, pivote=base))
+            objetos.transformar(self, objetos_ids, objetos.afin(sx=factor, sy=factor, pivote=base), seguir_patrones=False)
             ids = [i for i in ids if i not in self.objetos]
         self.comprobar_escalar(ids, base)
         pts = self._con_vertices_virtuales(ids, self.puntos_de(ids))

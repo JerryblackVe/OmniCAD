@@ -991,8 +991,9 @@ def test_p72_ventana_y_api_crean_el_mismo_arco_con_radio(barrido):
 
 
 def test_b480_girar_el_boceto_avisa_las_restricciones_que_quita():
-    """B-480: girar 90° quita las horizontales y verticales (ya no valen; Fusion también) pero lo hacía sin aviso. Ahora
-    avisa en un renglón, con el texto de Fusion; las cotas de largo y de diámetro se conservan. Mover no avisa."""
+    """B-480: girar 30° quita las horizontales y verticales (ya no valen; Fusion también) pero lo hacía sin aviso. Ahora
+    avisa en un renglón, con el texto de Fusion; las cotas de largo y de diámetro se conservan. Mover no avisa, y girar
+    90° tampoco: se cruzan (B-1684, tests/test_boceto_cola_28c.py)."""
     from omnicad import api
     s = api.Sesion()
     llamar = lambda h, **k: api.llamar(s, h, k)  # noqa: E731
@@ -1001,7 +1002,7 @@ def test_b480_girar_el_boceto_avisa_las_restricciones_que_quita():
     llamar("add_dimension", sketch="B", type="distance", entities=[lineas[0]])
     r = llamar("transform_sketch", sketch="B", dx=5)
     assert r["ok"] and not r["avisos"], r
-    r = llamar("transform_sketch", sketch="B", angle=90)
+    r = llamar("transform_sketch", sketch="B", angle=30)
     assert r["ok"] and r["avisos"] == [
         "Las restricciones o las cotas se han eliminado durante la operación (4 restricciones, 0 cotas)."], r
     g = llamar("get_sketch", sketch="B")["result"]

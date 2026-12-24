@@ -427,3 +427,37 @@ def test_vidrio_en_opengl_deja_ver_lo_de_atras(qapp):
     pix = img[110:125, 150:160, :3].reshape(-1, 3).astype(int)         # borde del cubo visto a través de la esfera
     assert (pix[:, 0] - pix[:, 2]).max() > 30                          # hay rojo: no es un blanco plano
     lz.close()
+
+
+@pytest.mark.parametrize("placa, por_procesador", [("OpenGL 4.5 — llvmpipe (LLVM 15.0.7, 256 bits)", True),
+                                                   ("OpenGL 4.6 — NVIDIA GeForce RTX 3060/PCIe/SSE2", False)])
+def test_sin_placa_el_lienzo_avisa_en_un_renglon_y_queda_en_gris(qapp, monkeypatch, caplog, placa, por_procesador):
+    """B-2136: con el dibujo por procesador, RENDERIZAR mostraba el GLError crudo. Con placa no cambia nada."""
+    from omnicad import deshabilitado
+    from omnicad.ejemplo import crear_documento_ejemplo
+    from omnicad.ui import render as ur
+
+    def falla(*_a, **_k):
+        raise RuntimeError("GLError 1282 en glRenderbufferStorageMultisample")
+
+    v = ur.VentanaRender(crear_documento_ejemplo())
+    for nombre in ("glUseProgram", "glBindFramebuffer", "glViewport"):
+        monkeypatch.setattr(ur.GL, nombre, lambda *_a: None)
+    monkeypatch.setattr(ur.Visor3D, "paintGL", lambda self: None)
+    monkeypatch.setattr(v.lienzo, "gl_disponible", lambda: v.lienzo._gl is not None)
+    monkeypatch.setattr(v.lienzo, "_pintar", falla)
+    v.lienzo._gl, v.lienzo.info_gl = {}, placa
+    v.lienzo.paintGL()
+    v.lienzo.paintGL()                                          # ya cayó: ni se reintenta ni se vuelve a avisar
+    mensaje = v.statusBar().currentMessage()
+    registro = [r for r in caplog.records if "1282" in r.getMessage()]
+    assert len(registro) == 1 and bool(registro[0].exc_info) is not por_procesador
+    for clave in ("lienzo", "config_lienzo"):
+        assert v.acciones[clave].isEnabled() is not por_procesador
+    if por_procesador:
+        assert mensaje == deshabilitado.SIN_PLACA_DE_VIDEO and "\n" not in mensaje
+        assert deshabilitado.SIN_PLACA_DE_VIDEO in v.acciones["lienzo"].toolTip()
+    else:
+        assert "1282" in mensaje
+    assert v.acciones["renderizar"].isEnabled()                 # la imagen final sigue saliendo (por el procesador)
+    v.close()

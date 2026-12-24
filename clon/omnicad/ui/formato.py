@@ -51,6 +51,11 @@ def longitud(mm, potencia=1):
     return mm / _FACTOR_LONGITUD[_unidades["longitud"]] ** potencia
 
 
+def a_mm(valor):
+    """Un largo en la unidad del documento pasado a mm."""
+    return valor * _FACTOR_LONGITUD[_unidades["longitud"]]
+
+
 def masa(gramos):
     """Gramos pasados a la unidad de masa del documento."""
     return gramos / _FACTOR_MASA[_unidades["masa"]]

@@ -215,7 +215,7 @@ def _documento(receta, cache=None):
     if actual != receta:     # REF-3: el padre completó referencias viejas de algunos pasos: acá las mismas, sin recalcular
         distintos = [op for op, d in zip(documento_vivo.operaciones, receta.get("operaciones") or (), strict=False)
                      if op.a_dict() != d]
-        documento_vivo.completar_referencias(len(documento_vivo.operaciones), *distintos)
+        documento_vivo.completar_referencias(len(documento_vivo.operaciones), *distintos, del_padre=True)
         actual = documento_vivo.a_dict()
     if actual != receta:
         if dict(actual, contador=receta.get("contador")) == receta:
