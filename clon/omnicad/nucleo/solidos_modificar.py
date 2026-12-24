@@ -2030,8 +2030,11 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
         raise geo.ErrorGeometria("⚠ Espesores del vaciado deben ser positivos")
     elegidas = list(caras_quitar or [])
     if any(map(_es_filete, geo.caras(forma))):   # B-306 (gemelo): el kernel también tarda minutos (M8: 124 s) y falla
-        raise geo.ErrorGeometria("Rosca modelada: no se puede vaciar.")
-    elegidas = list(caras_quitar or [])
+        from . import vaciado_resorte                # B-2167: un resorte se vacía aparte, sin el desfase del kernel
+        if (resorte := vaciado_resorte.vaciar(forma, elegidas, ti, te)) is None:
+            raise geo.ErrorGeometria("Rosca modelada: no se puede vaciar.")
+        _control_final(forma, resorte, te, not elegidas)
+        return resorte
     antes = _VIVA.set(bool(esquina_viva) and union == GeomAbs_Intersection), _NUEVO.set(bool(esquina_viva))
     try:
         resultado = _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos)
