@@ -1912,3 +1912,164 @@ def test_b2049_el_ancho_cita_la_referencia_del_alto(grados):
     doc, op = _terminar(b)
     k = {c.nombre: c for c in op.boceto.cotas.values()}
     assert [op.boceto.medir(k[n]) for n in ("d1", "d2")] == pytest.approx([30, 20], abs=1e-6)
+
+
+# ------------------------------------------------------------ B-2097: el tamaño de un chaflán o empalme corre solo el corte
+def _corte_en_rect(forma, grados, acotado, operacion, esquinas, **opciones):
+    """Rectángulo de 40×20 con chaflán o empalme de 3 en `esquinas`: (boceto, lados, último corte, sus cotas)."""
+    t = math.radians(grados)
+    u, n = (math.cos(t), math.sin(t)), (-math.sin(t), math.cos(t))
+    o = (0, 0) if forma.endswith("origen") else (3, 7)
+    b = Boceto()
+    if forma.startswith("comun"):
+        ls = b.agregar_rectangulo(o, (o[0] + 40, o[1] + 20))
+    else:
+        ls = agregar_rectangulo_3p(b, o, (o[0] + 40 * u[0], o[1] + 40 * u[1]), (o[0] + 20 * n[0], o[1] + 20 * n[1]))
+    if forma.endswith("origen"):
+        b.agregar_restriccion("fijo", [b.curvas[ls[0]].p1])
+    if acotado == "antes":              # al cortar, pasan a medirse desde el vértice virtual
+        for i, medida in ((0, "40"), (1, "20")):
+            b.agregar_cota("distancia", [ls[i]], medida)
+    for e in esquinas:
+        antes = set(b.cotas)
+        corte = getattr(b, operacion)(ls[e], ls[(e + 1) % 4], 3, **opciones)
+        cotas = [c for c in b.cotas if c not in antes]
+    if acotado == "despues":
+        for par in ([ls[1], ls[3]], [ls[0], ls[2]]):
+            b.agregar_cota("distancia", par, repr(b.medir_cota("distancia", par)))
+    _resolver_cotas(b)
+    return b, ls, corte, cotas
+
+
+def _solo_se_corre_el_corte(b, ls, corte, cambios, idas=(5, 3)):
+    """Cambia `cambios` a cada valor de `idas`: fuera de las puntas del corte (y su centro) nada se mueve, y las puntas
+    quedan sobre la recta de su lado; al volver a 3 todo queda como al principio."""
+    antes = {p: b.coords(p) for p in b.puntos}
+    moviles = set(b.curvas[corte].puntos())
+    rectas = [(linea, *(antes[p] for p in b.curvas[linea].puntos())) for linea in ls
+              if moviles & set(b.curvas[linea].puntos())]
+    for valor in idas:
+        for c in cambios:
+            b.cotas[c].expresion = str(valor)
+        _resolver_cotas(b)
+        for p, donde in antes.items():
+            if p not in moviles:
+                assert math.dist(donde, b.coords(p)) < 1e-6, (valor, p)
+        for linea, a, z in rectas:
+            for p in b.curvas[linea].puntos():
+                x, y = b.coords(p)
+                assert abs((x - a[0]) * (z[1] - a[1]) - (y - a[1]) * (z[0] - a[0])) / math.dist(a, z) < 1e-6
+        for c in cambios:
+            assert b.medir_cota(b.cotas[c].tipo, b.cotas[c].entidades) == pytest.approx(valor, abs=1e-6)
+    assert all(math.dist(donde, b.coords(p)) < 1e-6 for p, donde in antes.items())
+
+
+@pytest.mark.parametrize("esquinas", [(0,), (1,), (2,), (3,), (0, 2), (0, 1)])
+@pytest.mark.parametrize("acotado", ["", "antes", "despues"])
+@pytest.mark.parametrize("forma,grados", [("comun", 0), ("comun_origen", 0), ("3p", 30), ("3p_origen", 30)])
+@pytest.mark.parametrize("operacion", ["chaflan", "empalme"])
+def test_b2097_cambiar_el_corte_no_mueve_el_rectangulo(operacion, forma, grados, acotado, esquinas):
+    b, ls, corte, cotas = _corte_en_rect(forma, grados, acotado, operacion, esquinas)
+    _solo_se_corre_el_corte(b, ls, corte, cotas)
+
+
+@pytest.mark.parametrize("acotado", ["", "antes", "despues"])
+@pytest.mark.parametrize("opciones,cual", [({"distancia2": 4}, 0), ({"distancia2": 4}, 1), ({"angulo": 30}, 0)])
+def test_b2097_chaflan_de_dos_distancias_o_con_angulo(opciones, cual, acotado):
+    b, ls, corte, cotas = _corte_en_rect("comun", 0, acotado, "chaflan", (1,), **opciones)
+    if cual:                        # la segunda distancia vale 4
+        _solo_se_corre_el_corte(b, ls, corte, cotas[cual:cual + 1], idas=(6, 4))
+    else:
+        _solo_se_corre_el_corte(b, ls, corte, cotas[:1])
+
+
+def test_b2097_cambiar_el_angulo_del_chaflan():
+    b, ls, corte, cotas = _corte_en_rect("comun", 0, "", "chaflan", (0,), angulo=30)
+    antes = {p: b.coords(p) for p in b.puntos}
+    nuevo = 150 if float(b.cotas[cotas[1]].expresion) > 90 else 60
+    b.cotas[cotas[1]].expresion = str(nuevo)
+    _resolver_cotas(b)
+    assert b.medir_cota("angulo", b.cotas[cotas[1]].entidades) == pytest.approx(nuevo, abs=1e-6)
+    assert sum(math.dist(donde, b.coords(p)) > 1e-6 for p, donde in antes.items()) == 1     # la segunda punta
+
+
+@pytest.mark.parametrize("que", ["agujero_acotado", "punto_medio_del_chaflan", "cota_de_largo_del_chaflan"])
+def test_b2097_con_algo_mas_en_el_boceto(que):
+    b, ls, corte, cotas = _corte_en_rect("comun", 0, "", "chaflan", (0,))
+    esquinas = [b.coords(b.curvas[linea].p1) for linea in (ls[0], ls[2], ls[3])]
+    if que == "agujero_acotado":
+        centro = b.curvas[b.agregar_circulo((23, 17), 3)].centro
+        for linea in (ls[1], ls[0]):
+            b.agregar_cota("distancia", [centro, linea], repr(b.medir_cota("distancia", [centro, linea])))
+    elif que == "punto_medio_del_chaflan":
+        b.agregar_restriccion("punto_medio", [b.agregar_punto(41.5, 8.5), corte])
+    else:
+        for c in cotas:
+            del b.cotas[c]
+        cotas = [b.agregar_cota("distancia", [corte], repr(b.medir_cota("distancia", [corte])))]
+    _resolver_cotas(b)
+    for c in cotas:
+        b.cotas[c].expresion = "8"
+    _resolver_cotas(b)
+    assert [b.coords(b.curvas[linea].p1) for linea in (ls[0], ls[2], ls[3])] == [pytest.approx(p, abs=1e-6) for p in esquinas]
+
+
+def test_b2097_dos_empalmes_igualados():
+    b, ls, segundo, cotas = _corte_en_rect("comun", 0, "", "empalme", (0, 2))
+    primero = next(k for k, c in b.curvas.items() if c.tipo == "arco" and k != segundo)
+    del b.cotas[cotas[0]]
+    b.agregar_restriccion("igual", [primero, segundo])
+    esquinas = [b.coords(b.curvas[ls[0]].p1), b.coords(b.curvas[ls[2]].p1)]
+    b.cotas[next(iter(b.cotas))].expresion = "5"
+    _resolver_cotas(b)
+    assert [b.radio(k) for k in (primero, segundo)] == pytest.approx([5, 5], abs=1e-6)
+    assert [b.coords(b.curvas[ls[0]].p1), b.coords(b.curvas[ls[2]].p1)] == [pytest.approx(p, abs=1e-6) for p in esquinas]
+
+
+@pytest.mark.parametrize("operacion", ["empalme", "chaflan"])
+def test_b2097_un_corte_del_tamano_del_lado_no_deja_el_boceto_en_error(operacion):
+    b, _, _, cotas = _corte_en_rect("comun", 0, "", operacion, (0,))
+    for c in cotas:
+        b.cotas[c].expresion = "20"
+    _resolver_cotas(b)
+
+
+@pytest.mark.parametrize("operacion", ["empalme", "chaflan"])
+def test_b2097_dos_cortes_que_se_cruzan_no_dan_vuelta_el_lado(operacion):
+    b, ls, _, _ = _corte_en_rect("comun", 0, "", operacion, (0, 1))     # los dos usan el lado de 20
+    for c in b.cotas.values():
+        c.expresion = "12"
+    _resolver_cotas(b)
+    assert _vector(b, ls[1])[1] > 0
+
+
+@pytest.mark.parametrize("operacion", ["empalme", "chaflan"])
+@pytest.mark.parametrize("vertice", range(3))
+def test_b2097_en_un_triangulo_con_un_cambio_grande(operacion, vertice):
+    b = Boceto()
+    ids = [b.agregar_punto(*p) for p in ((0, 0), (60, 0), (10, 25))]
+    ls = [b.agregar_linea(ids[i], ids[(i + 1) % 3]) for i in range(3)]
+    corte = getattr(b, operacion)(ls[vertice], ls[(vertice + 1) % 3], 1)
+    _solo_se_corre_el_corte(b, ls, corte, list(b.cotas), idas=(6, 1))
+
+
+@pytest.mark.parametrize("herramienta,argumentos", [("sketch_chamfer", {"distance": 3}), ("sketch_fillet", {"radius": 3})])
+def test_b2097_por_la_api(herramienta, argumentos):
+    s = api.Sesion()
+    api.llamar(s, "create_sketch", {"name": "S", "plane": "XY"})
+    op = lambda: next(o for o in s.doc.operaciones if o.nombre == "S")
+    boceto = lambda: s.doc.estado_final.bocetos[op().id].boceto     # la geometría resuelta, no la guardada en el paso
+    assert api.llamar(s, "draw_rectangle", {"sketch": "S", "x1": 0, "y1": 0, "x2": 40, "y2": 20})["ok"]
+    ls = sorted(k for k, c in boceto().curvas.items() if c.tipo == "linea")
+    lados = dict(zip(("line1", "line2") if herramienta == "sketch_chamfer" else ("entity1", "entity2"), ls[:2], strict=True))
+    r = api.llamar(s, herramienta, {"sketch": "S", **lados, **argumentos})
+    assert r["ok"], r
+    antes = {p: boceto().coords(p) for p in boceto().puntos}
+    moviles = set(boceto().curvas[max(boceto().curvas)].puntos())
+    for valor in (5, 3):
+        r = api.llamar(s, "edit_dimension", {"sketch": "S", "dimension": min(boceto().cotas), "value": valor})
+        assert r["ok"], r
+        for p, donde in antes.items():
+            if p not in moviles:
+                assert math.dist(donde, boceto().coords(p)) < 1e-6, (valor, p)
+    assert all(math.dist(donde, boceto().coords(p)) < 1e-6 for p, donde in antes.items())

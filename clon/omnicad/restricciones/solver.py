@@ -2396,6 +2396,83 @@ def _acomodar_cotas(sis, ancla):
             ancla[i], ancla[j] = ax + (bx - ax) * v / d, ay + (by - ay) * v / d
 
 
+def _cortes(b):
+    """{chaflán o arco de empalme: su vértice virtual (None en el arco)}. Un chaflán une las puntas cercanas de dos líneas
+    que se cruzan en un punto «coincidente» con las dos; un empalme es un arco tangente a las curvas de sus dos puntas (los
+    de una ranura de arco no: son medias circunferencias o tocan una)."""
+    sobre, tangentes = {}, {}
+    for r in b.restricciones.values():
+        if r.tipo == "coincidente" and isinstance(b.curvas.get(r.entidades[-1]), Linea):
+            sobre.setdefault(r.entidades[0], []).append(r.entidades[-1])
+        elif r.tipo == "tangente" and len(r.entidades) == 2:
+            for a, otra in (r.entidades, r.entidades[::-1]):
+                tangentes.setdefault(a, set()).add(otra)
+    def media(k):       # media circunferencia: la tapa de una ranura, no la esquina de nada
+        c = b.curvas[k]
+        return isinstance(c, Arco) and math.dist(*(b.coords(p) for p in c.extremos())) > (2 - 1e-6) * b.radio(k)
+
+    cortes = {k: None for k, c in b.curvas.items() if isinstance(c, Arco) and not media(k) and all(
+        any(t in b.curvas and p in (b.curvas[t].extremos() or ()) and not media(t) for t in tangentes.get(k, ()))
+        for p in c.extremos())}
+    lineas = [(k, set(c.puntos())) for k, c in b.curvas.items() if isinstance(c, Linea)]
+    for v, ls in sobre.items():
+        if v in b.puntos and len(ls) > 1:
+            cerca = {min(b.curvas[l].puntos(), key=lambda p: math.dist(b.coords(p), b.coords(v))) for l in ls[:2]}
+            cortes.update({k: v for k, puntas in lineas if puntas == cerca and k not in ls})
+    return cortes
+
+
+def _solo_el_corte(sis, paso):
+    """B-2097 (como Fusion): cambiar el tamaño de un chaflán o el radio de un empalme corre solo el corte; los lados
+    quedan sobre sus rectas y nada más se mueve. None si no cambió un corte o si así no se cumple (sigue lo de siempre)."""
+    b = sis.b
+    cambiadas = [c for c in sis._cotas if (v := sis.valores.get(c.id)) is not None and c.tipo in
+                 ("distancia", "radio", "diametro", "angulo") and abs(b.medir(c) - v) >= TOLERANCIA]
+    if not cambiadas or not (cortes := _cortes(b)):
+        return None
+    activos = {k for c in cambiadas for k, v in cortes.items()
+               if k in c.entidades or v in c.entidades and set(c.entidades) - {v} <= set(b.curvas[k].extremos())}
+    activos |= {e for r in b.restricciones.values() if r.tipo == "igual" and activos & set(r.entidades)
+                for e in r.entidades if e in cortes}
+    if not activos:
+        return None
+    puntos = {p for k in activos for p in b.curvas[k].puntos()}
+    puntos |= {r.entidades[0] for r in b.restricciones.values()      # lo apoyado en el corte se va con él
+               if r.tipo in ("coincidente", "punto_medio") and r.entidades[-1] in activos}
+    puntos -= {cortes[k] for k in activos}
+    libres = sorted({j for p in puntos for j in sis.idx_p.get(p, ())})
+    if not libres:
+        return None
+    rectas = []      # (punta que se corre, punta vieja del lado, otra punta del lado): sobre la misma recta y sin darse vuelta
+    for k in activos:
+        for p in b.curvas[k].extremos():
+            for l, c in b.curvas.items():
+                if l not in activos and isinstance(c, Linea) and p in c.puntos():
+                    rectas += [(p, b.coords(p), o) for o in c.puntos() if o != p]
+
+    def fun(z):
+        x = sis.x0.copy()
+        x[libres] = z
+        fuera = []
+        for p, (px, py), o in rectas:
+            (ax, ay), (qx, qy) = b.coords(o), sis.P(x, p)
+            fuera.append(((qx - ax) * (py - ay) - (qy - ay) * (px - ax)) / (math.hypot(px - ax, py - ay) or 1.0))
+        return np.concatenate([sis.residuos(x), fuera, 1e-8 * (z - sis.x0[libres])])
+
+    def jac(z):     # como en `_acercar_conservando_largos` (H6): el paso relativo de MINPACK se anula con x ≈ 0
+        h = paso * np.maximum(1.0, np.abs(z))
+        return np.array([(fun(z + d) - fun(z - d)) / (2 * d.sum()) for d in np.diag(h)]).T
+
+    from scipy.optimize import least_squares
+    x = sis.x0.copy()
+    x[libres] = least_squares(fun, x[libres], jac=jac, method="lm", xtol=1e-14, ftol=1e-14, max_nfev=100).x
+    for p, (px, py), o in rectas:
+        (vx, vy), (ax, ay), (qx, qy) = b.coords(o), sis.P(x, o), sis.P(x, p)     # la otra punta pudo correrse (2 cortes)
+        if (qx - ax) * (px - vx) + (qy - ay) * (py - vy) <= TOLERANCIA_ACEPTA_ARRASTRE * math.hypot(px - vx, py - vy):
+            return None             # el corte no entra en el lado: ni se lo da vuelta ni se lo deja en cero
+    return x if np.max(np.abs(fun(x[libres])), initial=0.0) < TOLERANCIA_ACEPTA_ARRASTRE else None
+
+
 def _pesos_y_ancla(sis, arrastrado, menor_cambio, referencia):
     """(pesos de la regularización, ancla, arranque) de cada incógnita de `sis`."""
     # Una incógnita fusionada vale por `cuenta` coordenadas: misma regularización que si estuvieran separadas.
@@ -2452,6 +2529,9 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
     paso = 1e-7 if con_rango else PASO_JACOBIANO_LM
     acercar = arrastrado is None and bool(sis.largos_angulo)     # B-786: pasada previa en cada corrida
     gira = arrastrado is None and any(abs(f(inicio)[0]) >= TOLERANCIA_ACEPTA_ARRASTRE for f in sis.giros)
+    corte = _solo_el_corte(sis, paso) if arrastrado is None else None
+    if corte is not None:      # ya cumple todo sin tocar lo demás: ni giros ni lados que acomodar
+        inicio, ancla, gira, acercar = corte, corte.copy(), False, False
     if gira:
         # H6: cambió un ángulo: se gira conservando los largos y la corrida exacta se ancla ahí. Anclada en el dibujo
         # viejo, la regularización acortaba la línea girada para quedar más cerca de él (30 mm → 7 mm a 150°). Si con esos
@@ -2460,7 +2540,7 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
         if np.max(np.abs(sis.residuos(inicio))) < TOLERANCIA_ACEPTA_ARRASTRE:
             ancla, acercar = inicio.copy(), False     # ya girado y cumplido: repetir la pasada solo cuesta tiempo
     # B-2049. Si además cambió un ángulo, manda H6: conservar las direcciones de antes le discutía el giro.
-    if arrastrado is None and not gira and sis.medidas and n <= TOPE_LADOS and (lados := _Lados(sis)).terminos:
+    if arrastrado is None and corte is None and not gira and sis.medidas and n <= TOPE_LADOS and (lados := _Lados(sis)).terminos:
         libres = pesos.copy()      # el original de un desfase no se queda: la medida que cambió es justamente suya
         for cid in sis.originales:
             ij = [j for pid in sis.b.curvas[cid].puntos() for j in sis.idx_p.get(pid, ())]
