@@ -174,28 +174,28 @@ class _Transformar:
         self._reapuntar({sale: queda})
         self.puntos.pop(sale, None)
 
-    def _clave_curva(self, c, tol):
-        r = lambda q: (round(q[0] / tol), round(q[1] / tol))  # noqa: E731
+    def _formas_curva(self, c):
+        """Las formas de `c` para buscar repetidas: (lo que tiene que ser igual, los puntos que se comparan por distancia).
+        Una línea o una spline sin manijas trae dos, al derecho y al revés. Vacío: no se busca."""
+        q = self.coords
         if isinstance(c, Linea):
-            return ("linea", frozenset((r(self.coords(c.p1)), r(self.coords(c.p2)))))
-        if isinstance(c, Circulo):
-            return ("circulo", r(self.coords(c.centro)), round(c.radio / tol))
+            return [("linea", (q(c.p1), q(c.p2))), ("linea", (q(c.p2), q(c.p1)))]
+        if isinstance(c, Circulo):      # el radio va como un punto más: se compara con la misma tolerancia
+            return [("circulo", (q(c.centro), (c.radio, 0.0)))]
         if isinstance(c, Arco):
-            return ("arco", r(self.coords(c.centro)), r(self.coords(c.inicio)), r(self.coords(c.fin)))
+            return [("arco", (q(c.centro), q(c.inicio), q(c.fin)))]
         if isinstance(c, Spline):    # H99: los mismos puntos no alcanzan: pesos, nudos, cierre y manijas dan otra curva
-            pts = tuple(r(self.coords(p)) for p in c.pts)
+            pts = tuple(q(p) for p in c.pts)
             w = c.pesos or [1.0] * len(pts)
             u = [(k - c.nudos[0]) / (c.nudos[-1] - c.nudos[0]) for k in c.nudos or ()]
-
-            def forma(s):            # s = -1: la misma curva recorrida al revés
-                return (pts[::s], tuple(round(v / w[::s][0], 9) for v in w[::s]),
-                        tuple(round(v if s > 0 else 1 - v, 9) for v in u[::s]))
-            manijas = tuple(sorted((c.pts.index(a), r(self.coords(punta)), None if k is None else round(k, 9))
-                                   for a, punta, k in c.manijas if a in c.pts))
+            manijas = sorted((c.pts.index(a), q(punta), None if k is None else round(k, 9))
+                             for a, punta, k in c.manijas if a in c.pts)
+            resto = tuple((i, k) for i, _punta, k in manijas)
             # shortcut: con manijas no se busca la repetida invertida (su signo cambia con el recorrido)
-            sentidos = (1,) if manijas else (1, -1)
-            return ("spline", c.modo, c.grado, c.cerrada, manijas, min(forma(s) for s in sentidos))
-        return None
+            return [(("spline", c.modo, c.grado, c.cerrada, resto, tuple(round(v / w[::s][0], 9) for v in w[::s]),
+                      tuple(round(v if s > 0 else 1 - v, 9) for v in u[::s])),
+                     pts[::s] + tuple(punta for _i, punta, _k in manijas)) for s in ((1,) if manijas else (1, -1))]
+        return []
 
     def limpiar(self, tolerancia=0.01, duplicados=True, huecos=True, colineales=True, solo=None):
         """Limpieza de geometría importada (SVG, DXF, imagen vectorizada), sin tocar lo que tiene restricciones o
@@ -226,20 +226,26 @@ class _Transformar:
 
             def atada(k):       # algo propio: cota o restricción en la curva, o en una punta que es solo suya
                 return k in refs or any(p in refs and len(usos[p]) == 1 for p in self.curvas[k].puntos())
-            vistas = {}         # las atadas van primero: no se borran ni cambian, pero sirven como la que queda
+            vistas = {}     # (estilo, celda del centro) → [(forma, curva)]: las que quedan
+            # las atadas van primero: no se borran ni cambian, pero sirven como la que queda
             for cid in sorted((k for k in self.curvas if solo is None or k in solo), key=lambda k: not atada(k)):
                 c = self.curvas[cid]
-                clave = None if c.proyectada else self._clave_curva(c, tolerancia)
-                if clave is None:
+                formas = [] if c.proyectada else self._formas_curva(c)
+                if not formas:
                     continue
-                clave = (clave, estilo(c))
-                if clave not in vistas:
-                    vistas[clave] = cid
-                elif not atada(cid):
-                    if not atada(vistas[clave]):
-                        heredar(vistas[clave], cid)
+                # B-1682: se compara por distancia; la celda solo junta candidatas (por eso se miran también las vecinas)
+                x, y = (math.floor(sum(v) / len(v) / tolerancia) for v in zip(*formas[0][1], strict=True))
+                igual = next((otra for i in (x - 1, x, x + 1) for j in (y - 1, y, y + 1)
+                              for (que, pts), otra in vistas.get((estilo(c), i, j), ())
+                              if any(que == mio and all(math.dist(a, b) <= tolerancia for a, b in zip(pts, mios, strict=True))
+                                     for mio, mios in formas)), None)
+                if igual is not None and not atada(cid):
+                    if not atada(igual):
+                        heredar(igual, cid)
                     self.eliminar(cid)
                     salida["duplicadas"] += 1
+                else:
+                    vistas.setdefault((estilo(c), x, y), []).append((formas[0], cid))
         if huecos:
             todos = self._usos_de_puntos()
             usos = {}       # (punto, estilo) → curvas: la punta de una línea es suelta aunque una guía también llegue ahí
