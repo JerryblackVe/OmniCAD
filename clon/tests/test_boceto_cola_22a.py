@@ -129,8 +129,8 @@ def _limpiar_por_la_api(s):
 
 
 # ------------------------------------------------------------ P-588: en Boceto 3D, en gris lo que ahí no existe
-_QUEDAN = ["sk_linea", "sk_circulo", "sk_proyectar_eje", "sk_construccion", "sk_limpiar", "sk_terminar"]
-_GRISES = ["sk_cota", "sk_desfase", "sk_rectangulo_3p", "sk_recortar", "sk_r_paralela"]
+_QUEDAN = ["sk_linea", "sk_circulo", "sk_cota", "sk_proyectar_eje", "sk_construccion", "sk_limpiar", "sk_terminar"]
+_GRISES = ["sk_alargar", "sk_desfase", "sk_rectangulo_3p", "sk_recortar", "sk_r_paralela"]
 _MOTIVO = "No disponible en Boceto 3D"
 
 
@@ -176,17 +176,17 @@ def test_p588_el_atajo_de_algo_en_gris_dice_por_que(ventana):
     avisos = []
     ventana.mensaje = lambda t, ms=5000: avisos.append(t)
     try:
-        rep._tecla(lz, Qt.Key_D)
+        rep._tecla(lz, Qt.Key_T)
     finally:
         del ventana.mensaje
-    assert avisos == ["⚠ Apagá Boceto 3D para «Cota de boceto»."] and lz.herramienta != "cota"
+    assert avisos == ["⚠ Apagá Boceto 3D para «Recortar»."] and lz.herramienta != "recortar"
 
 
 def test_p588_salir_del_boceto_en_3d_no_deja_el_motivo_pegado(ventana):
     _boceto(ventana)
     m = ventana.modo_boceto
-    antes = m.acciones["sk_cota"].toolTip()
+    antes = m.acciones["sk_recortar"].toolTip()
     _casilla_3d(ventana, True)
     m.cancelar()
     _boceto(ventana)
-    assert m.acciones["sk_cota"].isEnabled() and m.acciones["sk_cota"].toolTip() == antes
+    assert m.acciones["sk_recortar"].isEnabled() and m.acciones["sk_recortar"].toolTip() == antes

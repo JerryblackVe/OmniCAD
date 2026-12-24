@@ -338,7 +338,8 @@ class PaletaBoceto(QFrame):
         for clave, texto in (("linea", "Línea"), ("spline", "Spline"), ("punto", "Punto"),
                              ("seleccionar", "Seleccionar"), ("arco", "Arco"),
                              ("circulo", "Círculo"), ("rectangulo", "Rectángulo"),
-                             ("elipse", "Elipse"), ("conica", "Cónica"), ("texto", "Texto")):
+                             ("elipse", "Elipse"), ("conica", "Cónica"), ("texto", "Texto"),
+                             ("cota", "Cota")):
             self.h3d.addItem(texto, clave)
         self.texto3d, self.altura3d = QLineEdit("Texto"), NumeroLargo()
         self.altura3d.setRange(0.1, 1000.0)
@@ -421,6 +422,7 @@ class PaletaBoceto(QFrame):
         """H25: «Agregar» queda en gris, con el motivo en un renglón, si la herramienta no puede salir de lo tecleado."""
         h, bloqueo = self.h3d.currentData(), self.bloqueo3d.currentData()
         motivo = ("«Seleccionar» no agrega nada." if h == "seleccionar" else
+                  "Clic en una línea, dos puntos o dos líneas." if h == "cota" else
                   "Con un eje de tríada: solo Línea." if bloqueo in ("x", "y", "z") and h != "linea" else "")
         self.b3d.setEnabled(not motivo)
         self.b3d.setToolTip(motivo or "Agrega la figura con lo escrito.")
@@ -1914,6 +1916,7 @@ class ModoBoceto(QObject):
         self._paneles.clear()
         self.objetos = None
         self.v.visor.set_capa("boceto3d", None)
+        self.v.visor.set_etiquetas("cotas3d", [])
         self.v.visor.set_capa("envuelto", None)
         self.v.visor.set_capa("hoja_cara", None)
         self._mapa = self._caja_hoja = None
@@ -2045,6 +2048,8 @@ class ModoBoceto(QObject):
             self.tarjeta.hide()
             self._mostrar_caracter(False)
             self.paleta.h3d.setCurrentIndex(self.paleta.h3d.findData(EN_3D[h]))
+            if h == "cota":                  # en 3D no hay paso de «ubicarla»
+                self.v.mensaje("Cota: línea, 2 puntos o 2 líneas, y valor.")
         self.interaccion3d.cambiar_herramienta()           # la figura a medias se descarta (H23)
 
     def _opcion_movida(self, clave, valor):
@@ -2278,6 +2283,7 @@ class ModoBoceto(QObject):
         from ..restricciones import boceto3d
         from .visor3d import _segmentos
         g = self.boceto.geo3d
+        self.v.visor.set_etiquetas("cotas3d", [])
         if not any(g.values()):
             self.v.visor.set_capa("boceto3d", None)
             return
@@ -2285,6 +2291,8 @@ class ModoBoceto(QObject):
         self.v.visor.set_capa("boceto3d", [("lineas", _segmentos(boceto3d.polilineas(self.boceto, self.plano)),
                                             (0.2, 0.55, 1.0), 2.5),
                                            ("puntos", np.array(puntos, np.float32), (0.2, 0.55, 1.0), 6)])
+        from .triada3d import rotulos_cotas
+        self.v.visor.set_etiquetas("cotas3d", rotulos_cotas(self.boceto, self.plano))
 
     # ------------------------------------------------------------ boceto sobre una cara curva (P-76 F2)
     def _armar_envuelto(self):

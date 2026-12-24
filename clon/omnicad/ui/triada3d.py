@@ -21,6 +21,9 @@ from PySide6.QtCore import QEvent, QObject, Qt
 from ..restricciones import ErrorBoceto
 from ..restricciones import boceto3d as b3
 from ..restricciones import inferencia3d as inf3
+from ..restricciones.boceto import validar_cota_pedida
+from ..timeline.parametros import ANGULO, LONGITUD
+from . import formato
 
 PLANOS = {"xy": (0, 1, 2), "yz": (1, 2, 0), "zx": (2, 0, 1)}       # (eje u, eje v, normal) como filas de R
 COLORES = ((0.9, 0.2, 0.2), (0.2, 0.75, 0.25), (0.2, 0.4, 1.0))
@@ -136,8 +139,34 @@ def _dentro(q, esquinas):
 
 # B-2002: herramienta del boceto (cinta, menús, atajos, Esc) → la del Boceto 3D. Las que no están acá no existen en 3D.
 EN_3D = {"linea": "linea", "spline_ajuste": "spline", "punto": "punto", "seleccionar": "seleccionar", "arco": "arco",
-         "circulo": "circulo", "rectangulo": "rectangulo", "elipse": "elipse", "conica": "conica", "texto": "texto"}
+         "circulo": "circulo", "rectangulo": "rectangulo", "elipse": "elipse", "conica": "conica", "texto": "texto",
+         "cota": "cota"}
 A_2D = {en_3d: en_2d for en_2d, en_3d in EN_3D.items()}
+
+
+def _medir(boceto, entidades, angulo):
+    """(punto donde va el rótulo, medida actual) de una cota 3D, en coordenadas del boceto: mm o grados."""
+    g = b3.datos(boceto)
+    tramos = [np.array([g["puntos"][p] for p in (g["curvas"][e]["puntos"] if e in g["curvas"] else (e,))], float)
+              for e in entidades]
+    ancla = np.mean([t.mean(axis=0) for t in tramos], axis=0)
+    if angulo:
+        u, v = (t[-1] - t[0] for t in tramos)
+        coseno = u @ v / ((np.linalg.norm(u) * np.linalg.norm(v)) or 1e-12)
+        return ancla, math.degrees(math.acos(float(np.clip(coseno, -1, 1))))
+    puntos = np.concatenate(tramos)
+    return ancla, float(np.linalg.norm(puntos[-1] - puntos[0]))
+
+
+def rotulos_cotas(boceto, plano):
+    """[(punto en el mundo, texto)] de las cotas 3D, en el orden de `datos(boceto)["cotas"]`."""
+    salida = []
+    for cota in b3.datos(boceto)["cotas"].values():
+        angulo = cota.get("tipo") == "angulo"
+        ancla, medida = _medir(boceto, cota["entidades"], angulo)
+        texto = f"{formato.numero(medida)}°" if angulo else f"{formato.numero(formato.longitud(medida))} {formato.sufijo()}"
+        salida.append((b3.a_mundo(plano, ancla), texto))
+    return salida
 
 
 class Interaccion3D(QObject):
@@ -310,7 +339,7 @@ class Interaccion3D(QObject):
     def _actualizar_ayuda(self, pos):
         """Con el ratón quieto sobre el plano activo: busca la ayuda y le avisa al lienzo (marcador y etiqueta)."""
         nueva = None
-        if self.punto_en(pos) is None and self._asa_que_manda(pos) is None:
+        if self.herramienta != "cota" and self.punto_en(pos) is None and self._asa_que_manda(pos) is None:   # acotar no engancha
             nueva = self._ayuda_en(self.triada.punto_en_plano(*self._rayo(pos)), pos)
         q = None if nueva is None else self.a_pantalla(nueva.punto)
         if q is None:
@@ -339,7 +368,92 @@ class Interaccion3D(QObject):
             return self.modo.atajo_en_gris(ev) or self.tecla(ev.key())
         return False
 
+    # ------------------------------------------------------------ cotas (BOC-86)
+    def _cota_en(self, pos):
+        """Id de la cota 3D cuyo rótulo está bajo el cursor, o None."""
+        rotulos = self.visor._etiquetas.get("cotas3d", [])
+        for kid, (_p, etiqueta) in zip(b3.datos(self.modo.boceto)["cotas"], rotulos, strict=False):
+            if etiqueta.isVisibleTo(self.visor) and etiqueta.geometry().contains(pos.toPoint()):
+                return kid
+        return None
+
+    def _acotar(self, pos):
+        """Clic con «Cota»: una línea (su largo), dos puntos (su distancia), dos líneas (su ángulo) o una cota puesta."""
+        kid = self._cota_en(pos)
+        g = b3.datos(self.modo.boceto)
+        if kid is not None:
+            cota = g["cotas"][kid]
+            self._pedir_cota(cota["entidades"], pos, cota.get("tipo") == "angulo")
+            return
+        pid = self.punto_en(pos)
+        objetivo = pid if pid is not None else self.curva_en(pos)
+        if objetivo is None:
+            return
+        lz = self.modo.lienzo
+        tipo = b3.tipo_de(self.modo.boceto, objetivo)
+        antes = self.seleccion[0] if len(self.seleccion) == 1 and self.seleccion[0] != objetivo else None
+        antes_tipo = None if antes is None else b3.tipo_de(self.modo.boceto, antes)
+        if tipo == "punto" and antes_tipo == "punto":
+            self._pedir_cota([antes, objetivo], pos)
+        elif tipo == "punto":
+            lz._cerrar_entrada()
+            self.seleccion = [objetivo]
+            lz.mensaje.emit("Cota 3D: clic en el segundo punto.")
+        elif tipo == "linea":
+            angulo = antes_tipo == "linea" and lz.entrada is not None
+            self._pedir_cota([antes, objetivo] if angulo else [objetivo], pos, angulo)
+        else:
+            lz.mensaje.emit("Cota 3D: una línea, dos puntos o dos líneas.")
+
+    def _pedir_cota(self, entidades, pos, angulo=False):
+        """La caja del valor. Si eso ya está acotado, se cambia esa cota."""
+        lz = self.modo.lienzo
+        cotas = b3.datos(self.modo.boceto)["cotas"]
+        kid = next((k for k, c in cotas.items()
+                    if set(c["entidades"]) == set(entidades) and (c.get("tipo") == "angulo") == angulo), None)
+        if kid is not None:
+            texto = cotas[kid]["expresion"]
+        else:
+            medida = _medir(self.modo.boceto, entidades, angulo)[1]
+            texto = formato.numero(medida if angulo else formato.longitud(medida))
+        self.seleccion = list(entidades)
+
+        def aceptar(valores):
+            nuevo = valores[0].strip()
+            valor = lz.evaluar(nuevo, ANGULO if angulo else LONGITUD)
+            validar_cota_pedida("angulo" if angulo else "distancia", valor)
+            if angulo and not 0 < valor < 180:
+                raise ErrorBoceto("El ángulo va entre 0° y 180°, sin incluirlos.")
+
+            def poner(b):
+                if kid is None:
+                    b3.agregar_cota(b, entidades, nuevo, "angulo" if angulo else "distancia")
+                else:
+                    b3.datos(b)["cotas"][kid]["expresion"] = nuevo
+                medidas = self._valores_cotas()
+                if medidas is None:
+                    raise ErrorBoceto("Hay otra cota rota: corregila primero.")
+                resultado = b3.resolver(b, medidas)
+                if not resultado.ok:
+                    raise ErrorBoceto(resultado.mensaje or "La cota choca con lo que ya está fijado.")
+            if not self._aplicar(poner):
+                return False
+            self.seleccion = []
+            self.dibujar()
+            return True
+        lz._abrir_entrada(["Cota"], [texto], pos, aceptar)
+
     def presionar(self, pos, doble=False):
+        if self.herramienta in ("cota", "seleccionar"):
+            kid = self._cota_en(pos)
+            if self.herramienta == "cota" or (kid is not None and doble):
+                self._acotar(pos)
+                self.dibujar()
+                return True
+            if kid is not None:
+                self.seleccion = [kid]                  # Supr la borra
+                self.dibujar()
+                return True
         if doble:
             cid = self.curva_en(pos) if self.herramienta == "seleccionar" else None
             if cid is None or not self.editar_isoparametrica(cid):
@@ -484,7 +598,7 @@ class Interaccion3D(QObject):
     def _borrar_elegido(self):
         """H24: Supr borra lo 3D elegido. False si no hay nada 3D elegido (o ya no existe): la tecla sigue su camino."""
         g = b3.datos(self.modo.boceto)
-        ids = [i for i in self.seleccion if i in g["puntos"] or i in g["curvas"]]
+        ids = [i for i in self.seleccion if i in g["puntos"] or i in g["curvas"] or i in g["cotas"]]
         self.seleccion = []
         return bool(ids) and self._aplicar(lambda b: b3.borrar(b, ids))
 
@@ -657,6 +771,8 @@ class Interaccion3D(QObject):
         for cid in self.seleccion:
             if cid in g["curvas"]:
                 marcados += [w(g["puntos"][p]) for p in g["curvas"][cid]["puntos"]]
+        rotulos = dict(zip(g["cotas"], rotulos_cotas(self.modo.boceto, pl), strict=True))
+        marcados += [rotulos[i][0] for i in self.seleccion if i in rotulos]
         if marcados:
             prims.append(("puntos", np.array(marcados, np.float32), (1.0, 0.85, 0.1), 10))
         visor.set_capa("triada3d", prims)
