@@ -2556,7 +2556,8 @@ def _acomodar_cotas(sis, ancla):
     cortes = None
     for c in sorted(sis._cotas, key=lambda c: c.id):
         v, tipos = sis.valores.get(c.id), [sis.b.tipo_de(e) for e in c.entidades]
-        if c.tipo == "distancia" and tipos == ["linea", "linea"] and sis.b.acomodo >= 2:     # tanda 25 (B-2121)
+        entre_lados = tipos == ["linea", "linea"] and sis.b.acomodo >= 2       # tanda 25 (B-2121); 32C: y punto–línea
+        if c.tipo == "distancia" and (entre_lados or sorted(tipos) == ["linea", "punto"] and sis.b.acomodo >= 3):
             if v is not None and abs(sis.b.medir(c) - v) >= TOLERANCIA_ACEPTA_ARRASTRE:
                 cortes = _cortes(sis.b) if cortes is None else cortes
                 _correr_un_lado(sis, ancla, *c.entidades, v, cortes)
@@ -2574,6 +2575,12 @@ def _acomodar_cotas(sis, ancla):
             continue
         if sis.b.acomodo >= 3 and _es_punta_que_no_llegaba(sis.b, nuevo, viejo):     # B-1692: ella queda, se mueve la línea
             viejo, nuevo, (ax, ay), (bx, by) = nuevo, viejo, (bx, by), (ax, ay)
+        marco = centro = None
+        if sis.b.acomodo >= 3:                  # en un rectángulo de centro, el centro queda (se mueve la esquina)
+            cortes = _cortes(sis.b) if cortes is None else cortes
+            marco, centro, lado = _rectangulo_central(sis.b, {viejo, nuevo}, cortes)
+            if nuevo == centro:
+                viejo, nuevo, (ax, ay), (bx, by) = nuevo, viejo, (bx, by), (ax, ay)
         # La cota de un vértice virtual a un punto (el tamaño de un chaflán) corre el corte: no estira ningún lado.
         virtuales = [sum(r.tipo == "coincidente" and r.entidades[0] == p and isinstance(sis.b.curvas.get(r.entidades[1]), Linea)
                          for r in sis._restricciones) > 1 for p in (viejo, nuevo)]
@@ -2594,7 +2601,11 @@ def _acomodar_cotas(sis, ancla):
             continue
         cortes = _cortes(sis.b) if cortes is None else cortes
         if not any({viejo, nuevo} - {v} <= set(sis.b.curvas[k].extremos()) for k, v in cortes.items()):
-            _correr_con_los_cortes(sis, ancla, previa, cortes)      # una medida del propio corte no: ese corre solo
+            if marco:                                               # una medida del propio corte no: ese corre solo
+                _estirar(sis, ancla, previa, marco, centro, lado, nuevo, (ancla[i] - previa[i], ancla[j] - previa[j]),
+                         viejo == centro)
+            else:
+                _correr_con_los_cortes(sis, ancla, previa, cortes)
 
 
 def _es_punta_que_no_llegaba(b, v, otro):
@@ -2614,41 +2625,127 @@ def _es_punta_que_no_llegaba(b, v, otro):
 
 def _correr_un_lado(sis, ancla, l1, l2, v, cortes):
     """B-2121 (como B-413): al cambiar la cota entre dos líneas queda quieta la del punto más viejo y la otra va entera a
-    la medida, con los chaflanes y empalmes de sus puntas. No en una ranura, un polígono ni un rectángulo de centro: esos
-    crecen parejo alrededor del centro, con el reparto de siempre."""
+    la medida, con los chaflanes y empalmes de sus puntas. No en una ranura ni un polígono: esos crecen parejo alrededor
+    del centro, con el reparto de siempre. El rectángulo de centro se estira desde su centro.
+
+    En una cota punto–línea, el punto vale por su lado paralelo a la línea; si no tiene, por él solo."""
     b = sis.b
-    quieta, movida = sorted((l1, l2), key=lambda l: min(b.curvas[l].puntos()))
-    if set(b.curvas[l1].puntos()) | set(b.curvas[l2].puntos()) <= sis.inscritos:
+    desde, redondas = {}, set()     # el lado que vale por un punto se mide desde él; redondas: las que tienen ese centro
+    if l1 not in b.curvas or l2 not in b.curvas:
+        punto, linea = (l1, l2) if l2 in b.curvas else (l2, l1)
+        redondas = {k for k, c in b.curvas.items() if getattr(c, "centro", None) == punto
+                    and (k in cortes or isinstance(c, Circulo))}
+        l1, l2 = linea, _lado_del_punto(b, punto, linea, cortes, redondas) or punto
+        # La medida de un chaflán o de un radio corre solo el corte; el lado de un polígono crece alrededor del centro
+        if linea in cortes or l2 == linea or set(b.curvas[linea].puntos()) <= sis.inscritos:
+            return
+        desde[l2] = punto
+
+    def puntos(e):
+        return b.curvas[e].puntos() if e in b.curvas else [e]
+
+    quieta, movida = sorted((l1, l2), key=lambda e: min(puntos(e)))
+    if set(puntos(l1)) | set(puntos(l2)) <= sis.inscritos:
         return
 
     def suyos(l):       # sus puntas y el vértice virtual de sus cortes: ahí sigue atada la diagonal
-        return set(b.curvas[l].puntos()) | {r.entidades[0] for r in sis._restricciones
+        return set(puntos(l)) | {r.entidades[0] for r in sis._restricciones
                 if r.tipo == "coincidente" and r.entidades[-1] == l and r.entidades[0] in cortes.values()}
 
+    marco = medio = None
+    if b.acomodo >= 3:
+        marco, medio, lado = _rectangulo_central(b, {p for l in (l1, l2) for p in puntos(l)}, cortes)
+        if medio in (l1, l2):               # medida desde el centro: queda él
+            quieta, movida = (l1, l2) if medio == l1 else (l2, l1)
     for r in sis._restricciones:
-        if r.tipo == "tangente" and {l1, l2} & set(r.entidades) and not cortes.keys() & set(r.entidades):
+        if r.tipo == "tangente" and {l1, l2} & set(r.entidades) and not (cortes.keys() | redondas) & set(r.entidades):
             return                  # tangente a algo que no es un corte: ranura o polígono circunscrito
-        if r.tipo == "punto_medio" and isinstance(d := b.curvas.get(r.entidades[-1]), Linea) and all(
+        if marco is None and r.tipo == "punto_medio" and isinstance(d := b.curvas.get(r.entidades[-1]), Linea) and all(
                 suyos(l) & set(d.puntos()) for l in (l1, l2)):
             return                  # el centro es el punto medio de una diagonal
-    (ax, ay), (bx, by) = (sis.P(ancla, p) for p in b.curvas[quieta].puntos())
+    (ax, ay), (bx, by) = (sis.P(ancla, p) for p in puntos(quieta if quieta in b.curvas else movida))
     largo = math.hypot(bx - ax, by - ay)
     if largo < TOLERANCIA:
         return
     nx, ny = (ay - by) / largo, (bx - ax) / largo
-    px, py = sis.P(ancla, b.curvas[movida].p1)
-    d = (px - ax) * nx + (py - ay) * ny
+    (qx, qy), (px, py) = (sis.P(ancla, desde.get(e, puntos(e)[0])) for e in (quieta, movida))
+    d = (px - qx) * nx + (py - qy) * ny
     corre = math.copysign(v, d) - d
-    movidos = set(b.curvas[movida].puntos())
+    movidos = set(puntos(movida)) | ({desde[movida]} if movida in desde else set())
     for k, vertice in cortes.items():
-        if set(b.curvas[k].extremos()) & set(b.curvas[movida].puntos()):
+        if set(b.curvas[k].extremos()) & set(puntos(movida)):
             movidos.update([*b.curvas[k].puntos(), vertice])
     previa = ancla.copy()
     for p in movidos & sis.idx_p.keys():
         i, j = sis.idx_p[p]
         ancla[i], ancla[j] = previa[i] + corre * nx, previa[j] + corre * ny
     if np.any(ancla != previa):
-        sis.medidas.append((nx, ny, b.curvas[quieta].p1))      # B-2049: en uno inclinado, los otros lados quedan derechos
+        sis.medidas.append((nx, ny, puntos(quieta)[0]))        # B-2049: en uno inclinado, los otros lados quedan derechos
+        if marco:
+            _estirar(sis, ancla, previa, marco, medio, lado, puntos(movida)[0], (corre * nx, corre * ny), quieta == medio)
+
+
+def _lado_del_punto(b, punto, linea, cortes, redondas):
+    """El lado que tiene a `punto` (de punta, de vértice virtual o de centro de su empalme o círculo) y es paralelo a `linea`;
+    None si no hay. `linea` si el punto ya es de ella."""
+    def rumbo(k):
+        (ax, ay), (bx, by) = (b.coords(p) for p in b.curvas[k].puntos())
+        largo = math.hypot(bx - ax, by - ay) or 1.0
+        return (bx - ax) / largo, (by - ay) / largo
+    ux, uy = rumbo(linea)
+    suyas = [k for k, c in b.curvas.items() if isinstance(c, Linea) and punto in c.puntos()]
+    if punto in cortes.values():
+        suyas += [r.entidades[-1] for r in b.restricciones.values()
+                  if r.tipo == "coincidente" and r.entidades[0] == punto]
+    suyas += [e for r in b.restricciones.values() if r.tipo == "tangente" and redondas & set(r.entidades)
+              for e in r.entidades if e not in redondas]
+    if linea in suyas:
+        return linea
+    return next((k for k in suyas if k not in cortes and isinstance(b.curvas.get(k), Linea)
+                 and abs(ux * rumbo(k)[1] - uy * rumbo(k)[0]) < 1e-6), None)
+
+
+def _rectangulo_central(b, medidos, cortes):
+    """(puntos con los de sus cortes, centro, un lado) del rectángulo de centro dueño de `medidos` (el centro puede ser
+    uno); tres None si no son de uno. Es el que tiene su centro de punto medio de una diagonal: de cada punta de ella salen
+    dos lados que se juntan en las otras dos."""
+    suyos = {k: set(c.puntos()) for k, c in b.curvas.items() if isinstance(c, Linea) and k not in cortes}
+    for r in b.restricciones.values():       # con la esquina cortada, el lado llega a su vértice virtual
+        if r.tipo == "coincidente" and r.entidades[-1] in suyos and r.entidades[0] in cortes.values():
+            suyos[r.entidades[-1]].add(r.entidades[0])
+    for r in b.restricciones.values():
+        diagonal = r.entidades[-1]
+        if r.tipo != "punto_medio" or diagonal not in suyos:
+            continue
+        puntas = set(b.curvas[diagonal].puntos())
+        de_a, de_b = ([k for k, v in suyos.items() if k != diagonal and p in v] for p in b.curvas[diagonal].puntos())
+        pares = [(a, suyos[a] | suyos[z], min((suyos[a] & suyos[z]) - puntas)) for a in de_a for z in de_b
+                 if (suyos[a] & suyos[z]) - puntas]
+        # El centro lo es también de la otra diagonal: un punto medio de un lado no hace «de centro» a un rectángulo
+        if len(pares) < 2 or math.dist(b.coords(r.entidades[0]),
+                                       np.mean([b.coords(p) for *_, p in pares], axis=0)) > 1e-4:
+            continue
+        marco = set().union(*(lados for _, lados, _ in pares))
+        for k, v in cortes.items():
+            if marco & set(b.curvas[k].extremos()):
+                marco.update(b.curvas[k].puntos(), () if v is None else (v,))
+        if medidos <= marco | {r.entidades[0]}:
+            return marco, r.entidades[0], pares[0][0]
+    return None, None, None
+
+
+def _estirar(sis, ancla, previa, marco, centro, lado, medido, corre, desde_centro):
+    """El rectángulo de centro arranca estirado parejo desde su centro, en los ejes de su `lado` (puede estar inclinado):
+    lo que la cota corre a `medido` (`corre`, desde `previa`) lo hace cada punto hacia afuera de su lado, entero si la
+    medida es desde el centro o la mitad si es un ancho o un alto."""
+    (ax, ay), (bx, by) = (sis.b.coords(p) for p in sis.b.curvas[lado].puntos())
+    largo = math.hypot(bx - ax, by - ay) or 1.0
+    ejes = np.array([[(bx - ax) / largo, (by - ay) / largo], [(ay - by) / largo, (bx - ax) / largo]])
+    c = np.array(sis.b.coords(centro))
+    pasos = ejes @ corre * np.sign(ejes @ (sis.b.coords(medido) - c)) * (1.0 if desde_centro else 0.5)
+    for p in marco & sis.idx_p.keys():
+        ij = list(sis.idx_p[p])
+        ancla[ij] = previa[ij] + (np.sign(ejes @ (sis.b.coords(p) - c)) * pasos) @ ejes
 
 
 def _correr_con_los_cortes(sis, ancla, previa, cortes):

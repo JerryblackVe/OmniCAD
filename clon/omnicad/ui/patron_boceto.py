@@ -96,7 +96,8 @@ class ControlPatron:
         if self.tipo is None:
             return
         self.textos = dict(DEFECTO[self.tipo])
-        # Ángulos que escribió el panel (no la persona): {campo: (texto, dirección exacta)}; None = sigue a la guía (B-1971)
+        # Lo que escribió el panel (no la persona): {campo: (texto, valor o dirección exactos)}; None = sale del texto, y el
+        # ángulo 2 sigue a la guía (B-1971)
         self._puestos = {"angulo2": (self.textos.get("angulo2"), None)}
         self.l.fase = self.campo = "seleccion"
         if self._ids() and self.tipo == "circular":
@@ -143,9 +144,14 @@ class ControlPatron:
             self.campo = "centro"
         for clave, texto in p.get("expresiones", {}).items():
             self.textos[clave] = texto
-        for k in "12":          # sin expresión, el campo muestra la dirección redondeada: vale la guardada
-            if self.tipo == "rectangular" and f"angulo{k}" not in p.get("expresiones", {}):
-                self._puestos[f"angulo{k}"] = (self.textos[f"angulo{k}"], list(p[f"dir{k}"]))
+        if self.tipo == "rectangular":       # sin expresión, el campo muestra el valor redondeado: vale el guardado
+            exactos = {"distancia1": p["distancia1"], "distancia2": p["distancia2"] or 20.0,
+                       "angulo1": list(p["dir1"]), "angulo2": list(p["dir2"])}
+        else:
+            exactos = {"angulo_total": p["angulo_total"]}
+        for clave, exacto in exactos.items():
+            if clave not in p.get("expresiones", {}):
+                self._puestos[clave] = (self.textos[clave], exacto)
         l.fase = self.campo
         self._cache = None
         self._emitir()
@@ -176,6 +182,8 @@ class ControlPatron:
             return None
 
     def _numero(self, clave, tipo=LONGITUD, estricto=False):
+        if self._del_panel(clave) and (exacto := self._puestos[clave][1]) is not None:
+            return exacto
         texto = str(self.textos.get(clave, "")).strip()
         if not texto:
             raise _Mal(clave, f"Falta el valor de «{ETIQUETAS[clave]}».")
@@ -299,7 +307,9 @@ class ControlPatron:
             self.textos["centro_x"] = self.textos["centro_y"] = ""
             return
         x, y = b.coords(c) if isinstance(c, int) and c in b.puntos else (c if not isinstance(c, int) else (0.0, 0.0))
-        self.textos["centro_x"], self.textos["centro_y"] = formato.numero(x), formato.numero(y)
+        for clave, v in (("centro_x", x), ("centro_y", y)):     # cambiar una no redondea la otra
+            self.textos[clave] = formato.numero(v)
+            self._puestos[clave] = (self.textos[clave], v)
 
     def _etiqueta_centro(self):
         c, b = self.centro, self.l.b
@@ -375,18 +385,22 @@ class ControlPatron:
 
     def invertir(self, clave):
         """⇄: cambia el signo del valor (la distancia al otro lado, el ángulo al otro sentido)."""
-        c = self.panel.campos[{"angulo": "angulo_total"}.get(clave, clave)]
+        clave = {"angulo": "angulo_total"}.get(clave, clave)
+        c = self.panel.campos[clave]
         texto = c.text().strip()
         if not texto:
             return
         simple = texto.lstrip("-").replace(",", ".").replace(".", "", 1).isdigit() \
             or bool((literal(texto) or (0, ""))[1])                                     # un número: se cambia su signo
         if texto.startswith("-(") and texto.endswith(")"):
-            c.setText(texto[2:-1])
+            nuevo = texto[2:-1]
         elif simple:
-            c.setText(texto[1:] if texto.startswith("-") else "-" + texto)
+            nuevo = texto[1:] if texto.startswith("-") else "-" + texto
         else:
-            c.setText(f"-({texto})")                                                  # una expresión: se niega entera
+            nuevo = f"-({texto})"                                                     # una expresión: se niega entera
+        if self._del_panel(clave) and (exacto := self._puestos[clave][1]) is not None:
+            self._puestos[clave] = (nuevo, -exacto)                                   # sin el redondeo del campo
+        c.setText(nuevo)
 
     def set_previa(self, activa):
         self.previa = bool(activa)
