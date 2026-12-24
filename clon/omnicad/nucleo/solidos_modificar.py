@@ -2056,7 +2056,9 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
 
 
 def _vaciar_controlado(forma, elegidas, ti, te, union, tangente, avisos, rapido, abierta_es_error):
-    """El camino de siempre con sus controles y, cuando falla hacia adentro, el de `_sin_lo_fino` (B-2163, B-2164)."""
+    """El camino de siempre con sus controles y, hacia adentro, el de `_sin_lo_fino`: cuando el de siempre falla
+    (B-2163, B-2164) o, en un paso nuevo y «afilado», cuando deja hueco un saliente que tenía que quedar macizo
+    (B-2165, B-2174; lo ya guardado queda como estaba, con aviso)."""
     marca = len(avisos) if avisos is not None else 0
     try:
         resultado = _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos, rapido)
@@ -2077,7 +2079,26 @@ def _vaciar_controlado(forma, elegidas, ti, te, union, tangente, avisos, rapido,
         if avisos is not None:
             avisos[marca:] = fino.avisos
         return fino.resultado
-    return resultado
+    # Con «redondeado» el desfase de siempre es la distancia justa: ahí no hay nada que corregir.
+    if not ti or union != GeomAbs_Intersection:
+        return resultado
+    if not _NUEVO.get():        # lo guardado queda como está: alcanza con avisar, sin pagar el otro camino
+        if avisos is not None and _hay_saliente_fino(forma, ti):
+            avisos.append("Saliente fino mal vaciado: editá el paso.")
+        return resultado
+    fino = _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido, solo_salientes=True)
+    if fino is None:
+        return resultado
+    if fino.resultado is None:
+        if fino.salientes and _pared_fina(forma, resultado, fino.salientes, ti):
+            raise geo.ErrorGeometria("Vaciado: no puedo con el saliente fino.")
+        return resultado
+    volumen = geo.volumen_exacto(resultado)
+    if abs(geo.volumen_exacto(fino.resultado) - volumen) <= 1e-6 * volumen:
+        return resultado
+    if avisos is not None:
+        avisos[marca:] = fino.avisos
+    return fino.resultado
 
 
 def _control_bordes(forma, resultado, abierta_es_error, avisos):
@@ -2167,9 +2188,89 @@ def _empalmes_finos(forma, analisis, espesor):
     return finos
 
 
+def _salientes_finos(forma, analisis, espesor):
+    """Caras de los salientes (pernos) que el desfase se come enteros: un grupo de caras parado sobre aristas cóncavas
+    que mide dos espesores o menos a lo ancho."""
+    caras = geo.caras(forma)
+    mapa = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+    indice = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    for cara in caras:
+        indice.Add(cara)
+    padre = list(range(len(caras)))
+    concavas = []       # (cara, la de al lado, arista)
+
+    def raiz(i):
+        while padre[i] != i:
+            padre[i] = i = padre[padre[i]]
+        return i
+
+    for arista in _aristas(forma):
+        lados = _padres(mapa, arista)
+        if len(lados) != 2:
+            continue
+        a, b = (indice.FindIndex(c) - 1 for c in lados)
+        arista = TopoDS.Edge(arista)
+        if ChFiDS_Concave in _tipos_arista(analisis, arista):
+            concavas += [(a, b, arista), (b, a, arista)]
+        else:
+            padre[raiz(a)] = raiz(b)
+    grupos = {}
+    for i in range(len(caras)):
+        grupos.setdefault(raiz(i), set()).add(i)
+    candidatos = list(grupos.values())
+    sobran = set()
+    for grupo in candidatos:
+        # Hacia dónde está parado: las normales de lo que lo rodea, a lo largo de las aristas cóncavas. Si se anulan
+        # (el fondo de un agujero, una tapa sobre su cuello) no es un saliente.
+        bases = []
+        for a, b, arista in concavas:
+            if a in grupo and b not in grupo:
+                curva, al_lado = BRepAdaptor_Curve(arista), TopoDS.Face(caras[b])
+                bases += [_normal_en_arista(arista, al_lado, float(u))
+                          for u in np.linspace(curva.FirstParameter(), curva.LastParameter(), 8, endpoint=False)]
+        if bases and np.linalg.norm(normal := np.mean(bases, axis=0)) > 0.7:
+            if _ancho([caras[i] for i in grupo], normal) <= 2 * espesor + 1e-6:
+                sobran |= grupo
+    return [caras[i] for i in sorted(sobran)]
+
+
+def _ancho(caras, normal):
+    """El menor ancho de la sombra de las caras mirando a lo largo de `normal`."""
+    puntos = []
+    for arista in _unicos(geo.compuesto(caras), TopAbs_EDGE):
+        arista = TopoDS.Edge(arista)
+        if not BRep_Tool.Degenerated_s(arista):
+            curva = BRepAdaptor_Curve(arista)
+            puntos += [_np(curva.Value(float(u))) for u in np.linspace(curva.FirstParameter(), curva.LastParameter(), 65)]
+    normal = normal / np.linalg.norm(normal)
+    u = np.cross(normal, np.eye(3)[np.argmin(np.abs(normal))])
+    u /= np.linalg.norm(u)
+    angulos = np.linspace(0.0, math.pi, 181)
+    sombra = np.asarray(puntos) @ np.stack([u, np.cross(normal, u)], axis=1) @ np.stack([np.cos(angulos), np.sin(angulos)])
+    return float(np.ptp(sombra, axis=0).min())
+
+
+def _enfrentadas(caras, espesor):
+    """Pares (índices) de caras planas opuestas, con material entre ellas, a dos espesores o menos."""
+    planas = [i for i, c in enumerate(caras) if BRepAdaptor_Surface(c).GetType() == GeomAbs_Plane]
+    if len(planas) < 2:
+        return []
+    puntos, normales = (np.array(x, float) for x in zip(*(_punto_normal(caras[i]) for i in planas), strict=True))
+    hondo = (puntos * normales).sum(1)[:, None] - normales @ puntos.T      # [a, b]: cuánto queda b detrás de a
+    posibles = np.triu((normales @ normales.T < -1 + 1e-6) & (hondo > 1e-6) & (hondo <= 2 * espesor + 1e-6), 1)
+    return [(planas[a], planas[b]) for a, b in zip(*np.nonzero(posibles), strict=True)
+            if _distancia(caras[planas[a]], caras[planas[b]]) <= hondo[a, b] + 1e-6]
+
+
 def _distancia(a, b):
     medida = BRepExtrema_DistShapeShape(a, b)
     return medida.Value() if medida.IsDone() else 0.0
+
+
+def _pared_fina(forma, resultado, caras, espesor):
+    """¿El hueco de `resultado` queda a menos del espesor de alguna de `caras`?"""
+    hueco = geo.booleano(forma, resultado, "cortar")
+    return _distancia(hueco, geo.compuesto(caras)) < espesor - 1e-4
 
 
 def _suprimir(forma, quitar, seguir):
@@ -2192,34 +2293,64 @@ def _suprimir(forma, quitar, seguir):
 class _Fino(NamedTuple):
     resultado: object           # None: había algo fino y no salió
     empalme: float | None       # radio del empalme suprimido
+    salientes: list             # caras de `forma` de los salientes finos
     avisos: list
 
 
-def _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido):
-    """B-2163/2164: un empalme de radio que no pasa del espesor desaparece al desfasar hacia adentro, y el kernel
-    falla. El hueco sale del cuerpo sin ellos (como Fusion: esquina interior viva) y se resta del cuerpo original.
-    None si no hay nada fino o no se puede medir; nunca da error: con `resultado` None rige el camino de siempre."""
-    empalme, avisos = None, []
+def _hay_algo_fino(forma, espesor):
+    """Filtro barato: ¿alguna cara curva que sobresale o dos planas enfrentadas así de chicas?"""
+    caras = geo.caras(forma)
+    return any(_radio_saliente(c) <= espesor + 1e-6 for c in caras) or bool(_enfrentadas(caras, espesor))
+
+
+def _hay_saliente_fino(forma, espesor):
     try:
-        if not any(_radio_saliente(c) <= ti + 1e-6 for c in geo.caras(forma)):
+        return _hay_algo_fino(forma, espesor) and bool(_salientes_finos(forma, _analisis(forma, 1.0), espesor))
+    except Exception:  # noqa: BLE001 — es solo un aviso
+        return False
+
+
+def _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido, solo_salientes=False):
+    """B-2163/2164/2165/2174: un empalme de radio que no pasa del espesor y un saliente de dos espesores o menos
+    desaparecen al desfasar hacia adentro, y el kernel falla o los ahueca. El hueco sale del cuerpo sin ellos (como
+    Fusion: esquina interior viva, techo plano) y se resta del cuerpo original. None si no hay nada fino o no se
+    puede medir; nunca da error: con `resultado` None rige el camino de siempre."""
+    empalme, quitadas, salientes, avisos = None, [], [], []
+    try:
+        if not _hay_algo_fino(forma, ti):
             return None
-        finos = _empalmes_finos(forma, _analisis(forma, 1.0), ti)
-        if not finos:
+        simple, abiertas = forma, list(elegidas)
+        if finos := _empalmes_finos(forma, _analisis(forma, 1.0), ti):
+            empalme = max(r for _c, r in finos)
+            quitadas = [c for c, _r in finos]
+            if any(_contiene(quitadas, c) for c in elegidas):
+                return None             # se pide abrir justo un empalme: no es este camino
+            hecho = _suprimir(simple, quitadas, abiertas)
+            if hecho is None:
+                return _Fino(None, empalme, salientes, avisos)
+            simple, abiertas = hecho
+        sobran = _salientes_finos(simple, _analisis(simple, 1.0), ti)
+        if sobran:
+            salientes = [c for c in geo.caras(forma) if _contiene(sobran, c)]
+        if solo_salientes and not sobran:
             return None
-        empalme = max(r for _c, r in finos)
-        quitadas = [c for c, _r in finos]
-        if any(_contiene(quitadas, c) for c in elegidas):
-            return None             # se pide abrir justo un empalme: no es este camino
-        hecho = _suprimir(forma, quitadas, list(elegidas))
-        if hecho is None:
-            return _Fino(None, empalme, avisos)
-        simple, abiertas = hecho
+        if sobran:
+            if any(_contiene(sobran, c) for c in abiertas):
+                return None
+            hecho = _suprimir(simple, sobran, abiertas)
+            if hecho is None:
+                return _Fino(None, empalme, salientes, avisos)
+            simple, abiertas = hecho
+        if simple is forma:
+            return None
         # la cadena tangente del cuerpo original entra en lo suprimido: acá no se la sigue
-        cortada = tangente and any(_contiene(quitadas, c) for c in caras_en_cadena(forma, elegidas))
+        cortada = tangente and any(_contiene(quitadas + salientes, c) for c in caras_en_cadena(forma, elegidas))
+        if cortada and solo_salientes:
+            return None             # lo de siempre pudo abrir la cadena entera: no hay qué comparar
         try:
             cascara = _vaciar_segun_cadena(simple, abiertas, ti, 0.0, union, tangente, avisos, rapido)
         except geo.ErrorGeometria:
-            return _Fino(None, None, avisos)        # tampoco sale sin lo fino: el motivo es otro
+            return _Fino(None, None, salientes, avisos)        # tampoco sale sin lo fino: el motivo es otro
         hueco = geo.booleano(simple, cascara, "cortar")
         abiertas = caras_en_cadena(simple, abiertas) if tangente else abiertas
         paredes = [c for c in geo.caras(simple) if not _contiene(abiertas, c)]
@@ -2229,7 +2360,7 @@ def _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido):
         if (vacio <= 0 or abs(antes - geo.volumen_exacto(resultado) - vacio) > 1e-6 * antes
                 or _distancia(hueco, geo.compuesto(paredes)) < ti - 1e-4
                 or len(geo.solidos(resultado)) != len(geo.solidos(forma))):
-            return _Fino(None, empalme, avisos)
+            return _Fino(None, empalme, salientes, avisos)
         if te:
             afuera = _vaciar_segun_cadena(forma, elegidas, 0.0, te, union, tangente, avisos, rapido)
             resultado = _unificar(geo.unir_todos([resultado, afuera]))
@@ -2239,8 +2370,8 @@ def _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido):
         if cortada:
             avisos.append("Sin Cadena tangente: tomaba casi todo.")
     except Exception:  # noqa: BLE001 — vía aparte: si falla, rige el camino de siempre
-        return _Fino(None, empalme, avisos) if empalme else None
-    return _Fino(resultado, empalme, avisos)
+        return _Fino(None, empalme, salientes, avisos) if empalme or salientes else None
+    return _Fino(resultado, empalme, salientes, avisos)
 
 
 def _ahuecado(forma, resultado, te, cerrado):
