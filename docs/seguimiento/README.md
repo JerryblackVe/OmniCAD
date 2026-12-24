@@ -16,9 +16,14 @@ los `docs/brechas_*.md`. Esos archivos describen; **el estado vive solo acá**.
 
 ## Columnas
 
-`| ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |`
+`| ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |`
 
 - **ID**: el de origen (B-71, T-04, H-12, P-26, RH3, MCP-26…). Nunca se reutiliza ni se renumera.
+- **Nivel** de prioridad, obligatorio en toda fila (Gerardo, 2026-12-24: «nivel de prioridad siempre a todo»):
+  - `1`: frena la versión nueva. La lista la decide Gerardo; está arriba de [ahora.md](ahora.md).
+  - `2`: herramienta de la prioridad 1 (`CLAUDE.md`, «qué se trabaja primero»: Bocetos, Sólido, Superficie, Construir, Inspeccionar, Ensamblar y su velocidad) o pierde trabajo, y no frena la versión.
+  - `3`: todo lo demás, y todo `despues.md`.
+  - Se trabaja por nivel: con un ítem de nivel 1 libre en su sección, una sesión no toma uno de nivel 2 o 3.
 - **Estado**: `Abierto` · `Parcial` (resuelto en parte: «Queda» dice qué falta) · `Bloqueado` (espera algo del
   usuario) · `Sin verificar` (nadie lo comprobó contra el código; es preferible a adivinar). No hay estados de
   cerrado: lo resuelto se borra.
@@ -34,7 +39,7 @@ los `docs/brechas_*.md`. Esos archivos describen; **el estado vive solo acá**.
 ## Cómo se trabaja
 
 1. **Antes de informar un estado**, se mira el código y los tests. El log y la memoria pueden estar viejos.
-2. **Bug nuevo**: una fila en `bugs.md` con el siguiente número B-n libre, cómo reproducirlo y dónde está.
+2. **Bug nuevo**: una fila en `bugs.md` con el siguiente número B-n libre, su nivel, cómo reproducirlo y dónde está.
 3. **Al resolver algo**: en el mismo commit que el arreglo se **borra su fila** (y su ficha de «Detalle», si
    tiene) y se anota en el Registro de `PROJECT_LOG.md` el ID, qué se hizo y la prueba que lo cubre.
    Si se resolvió solo en parte: queda `Parcial`, con «Queda» y la fecha al día.
