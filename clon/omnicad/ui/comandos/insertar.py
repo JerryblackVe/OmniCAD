@@ -60,7 +60,7 @@ class _InsertarArchivo2D(Comando):
 
     def primitivas(self, v):
         """Lo que trae el archivo elegido, leído una sola vez mientras no cambien el archivo ni el filtro, también si
-        falló (B-1693)."""
+        lo que trae está mal (B-1693). Un error del sistema (otro programa lo tiene tomado) se reintenta."""
         ruta = (v.get("archivo") or "").strip()
         if not ruta or not Path(ruta).is_file():
             raise ErrorComando("Elegí el archivo (Archivo › ruta completa).")
@@ -71,6 +71,10 @@ class _InsertarArchivo2D(Comando):
                 self._prims = self.leer(ruta, v)
             except (ValueError, OSError) as e:
                 self._fallo = f"No se pudo leer el archivo: {e}"
+                # Al soltarse no cambian ruta ni fecha: no se guarda. Con errno es del sistema (Pillow da OSError sin
+                # errno si la imagen está rota); SVG e imagen lo traen envuelto, en la causa.
+                if getattr(e, "errno", None) or getattr(e.__cause__, "errno", None):
+                    clave = None
             self._clave = clave
         if self._fallo:
             raise ErrorArchivo(self._fallo)
