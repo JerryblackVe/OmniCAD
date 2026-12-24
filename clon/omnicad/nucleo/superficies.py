@@ -1417,6 +1417,8 @@ _ESQUINAS_JUNTAS = 0.02   # fracción de un tramo entre rieles: esquinas de dos 
 # dos desparejos 11886,7; tres a 120° 15229,5 mm³), los tres a menos de 1 %; fuera de ellos sin comprobar.
 _BAJA_ENTRE_RIELES = 0.47
 ESQUINAS_REDONDEADAS = "Las esquinas salieron redondeadas."
+_GIRO_QUE_AVISA = math.radians(30)
+TORCIDA_POR_RIEL = "El riel tuerce la sección y la angosta."
 
 
 def _derivadas(q, auxiliares, sentido, peso):
@@ -1692,6 +1694,13 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
     en_esquina = all(int(toques[j, i]) % m in esquinas[i] for j in range(len(rieles)) for i in range(n))
     ts = BRepOffsetAPI_ThruSections(solido, False)
     primera = None
+    # B-1964: un riel que da vuelta la sección la angosta (Fusion también, menos): que se diga. Giro de cada perfil
+    # respecto del anterior, mirando qué punto quedó emparejado con cuál.
+    torcido = notas is not None and rieles and anillo and not cerrada and any(
+        abs(_torsion(contornos[i] @ quieto[i], contornos[i + 1] @ quieto[i + 1])) > _GIRO_QUE_AVISA
+        for i in range(n - 1) if secs[i][0] == secs[i + 1][0] == "alambre")
+    areas = [_area_contorno(c) for c in contornos] if torcido else []
+    angosta = False
     # B-2017: cada sección por largo de cuerda dejaba nudos apenas distintos y el kernel los juntaba todos (403 polos a lo
     # ancho en vez de 48): revisar las autointersecciones tardaba de 6 a 30 s. Los puntos ya vienen parejos.
     pareja = cerrada and not rieles and version >= 4      # la forma se mueve hasta 0,013 mm: lo guardado queda igual
@@ -1722,6 +1731,8 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
                 puntos = base + peso * (con_condicion(s) - base) + reparto * (1.0 - peso * en_condicion(s))
             if arrastre is not None:
                 puntos = puntos + arrastre[1](i, f)
+            if torcido:
+                angosta = angosta or _area_contorno(np.concatenate(list(puntos[:, :-1]))) < 0.9 * min(areas[i], areas[i + 1])
             # sin esquinas, una sola cara lisa: partida en los rieles, el quiebre leve rompía Vaciado y Empalme (B-2016)
             if (k == 1 or (rieles and not vieja and not any(esquinas))) and anillo:
                 w = sc._alambre([_interpolar(np.concatenate(list(puntos[:, :-1])), True, pareja)])
@@ -1741,6 +1752,8 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
                 notas.append(ESQUINAS_REDONDEADAS)
             return lisa
         raise geo.ErrorGeometria("No se pudo crear con esos rieles.")
+    if angosta and TORCIDA_POR_RIEL not in notas:
+        notas.append(TORCIDA_POR_RIEL)
     if derivas is not None:
         derivas.append((giro, lambda i, f: correr(en_tramo(i, f), i, f).mean(axis=0)))
     return ts.Shape()
@@ -1792,6 +1805,21 @@ def _giro_de_planos(secs, riel, en_riel):
         return Rotation.from_rotvec(vueltas[i] * f).as_matrix() @ hechas[i]
 
     return giro
+
+
+def _area_contorno(puntos):
+    """Área que encierra un contorno de puntos en orden (su vector área, para planos en cualquier dirección)."""
+    c = puntos - puntos.mean(axis=0)
+    return 0.5 * float(np.linalg.norm(np.cross(c, np.roll(c, -1, axis=0)).sum(axis=0)))
+
+
+def _torsion(a, b):
+    """Cuánto gira (radianes) el contorno `b` respecto de `a`, punto con su pareja, en el plano de `a`."""
+    a, b = a - a.mean(axis=0), b - b.mean(axis=0)
+    normal = np.cross(a, np.roll(a, -1, axis=0)).sum(axis=0)
+    normal = normal / max(float(np.linalg.norm(normal)), 1e-12)
+    a, b = a - np.outer(a @ normal, normal), b - np.outer(b @ normal, normal)
+    return math.atan2(float(np.cross(a, b).sum(axis=0) @ normal), float(np.sum(a * b)))
 
 
 def _sin_retorcer(secs, contornos, i, anillo, esquinas):

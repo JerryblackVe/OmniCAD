@@ -1,11 +1,12 @@
-"""SOLIDO-35: un solo riel que dobla (B-1967)."""
+"""SOLIDO-35: un solo riel que dobla o gira (B-1967, B-1964)."""
 import math
 
 import pytest
-from test_b1965_solevacion_rieles import Pieza, _circulo
+from test_b1965_solevacion_rieles import CUADRADO, Pieza, _circulo, _lados, _polar
 
 from omnicad import api
 from omnicad.nucleo import geometria as geo
+from omnicad.nucleo.superficies import TORCIDA_POR_RIEL
 from omnicad.timeline.documento import Documento
 
 TORO = math.pi * 100 * 40 * math.pi / 2        # codo exacto: radio 10 sobre un eje de radio 40, 90°
@@ -98,6 +99,17 @@ def test_b1967_la_lamina_sigue_el_mismo_codo():
     d.L("create_surface_loft", profiles=[{"sketch": a, "profile": 0}, {"sketch": b, "profile": 0}], rails=[riel])
     (cuerpo,) = d.s.doc.estado_final.cuerpos.values()
     assert geo.area(cuerpo.forma) == pytest.approx(2 * math.pi * 10 * 40 * math.pi / 2, rel=0.005)
+
+
+@pytest.mark.parametrize("giro,avisa", [(90, True), (45, True), (20, False)])
+def test_b1964_un_riel_que_tuerce_la_seccion_avisa(giro, avisa):
+    d = Pieza()
+    a = d.boceto(_lados(CUADRADO))
+    b = d.boceto(_lados([_polar(math.hypot(10, 10), 45 + giro + 90 * i) for i in range(4)]), 40)
+    riel = d.riel(*[_polar(math.hypot(10, 10), 45 + giro * i / 4, 10 * i) for i in range(5)])
+    r = api.llamar(d.s, "loft", {"sketches": [a, b], "rails": [riel]})
+    assert r["ok"], r
+    assert any(TORCIDA_POR_RIEL in x for x in r.get("avisos", [])) is avisa, r
 
 
 @pytest.mark.parametrize("grados", [200, 270])
