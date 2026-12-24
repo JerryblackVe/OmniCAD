@@ -209,7 +209,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
-- **Plugins (Windows):** con OmniCAD instalado para todos los usuarios, los plugins aislados arrancan sin permisos de administrador; si uno no puede cargar una biblioteca al arrancar, se reintenta una vez y el mensaje dice cuándo pasa.
+- **Plugins (Windows):** con OmniCAD instalado para todos los usuarios, los plugins aislados arrancan sin permisos de administrador.
 - **Tarjetas de plugins:** el número que tecleás queda como lo escribiste y dice por qué no vale, Aceptar queda gris si falta algo, un rótulo largo ya no borra la vista previa y una expresión mal escrita se explica en claro.
 - **Actualizar plugins:** si la versión nueva pide más permisos, ahora los muestra y deja aceptarlos o no.
 - **Avisos al abrir el programa:** si algo falla (un plugin no carga), el aviso se ve en Inicio y no se apaga solo.
@@ -224,7 +224,6 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins, tus archivos:** un plugin ya no puede hacer que otro lea un archivo que no elegiste para ese otro.
 - **Probar plugins:** `omnicad plugin-test` y un agente aceptan rutas relativas.
 - **Licencias:** la app instalada ya trae las licencias de NumPy, SciPy y Pillow.
-- **Plugins (Windows):** cargan bien desde el primer arranque.
 - **Documentos recuperados:** al abrir el programa la ventana ya no queda a medio pintar detrás del aviso.
 - **Avisos al abrir:** el aviso «Revisá» de un paso vuelve al abrir el proyecto.
 - **Solevación cerrada:** con perfiles distintos (círculo y cuadrado) ya no falla de a ratos; con línea central avisa si la pared queda muy fina.
