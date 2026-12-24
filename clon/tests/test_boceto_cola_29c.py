@@ -97,3 +97,69 @@ def test_b1971_en_el_panel_el_angulo_2_sigue_a_la_guia_hasta_que_se_escribe(vent
     control.elegir_campo("dir1")
     _clic_mm(v, *centro, 0.0)
     assert control.textos["angulo2"] == "100"
+
+
+def _patron_con_esquina(tipo, hacer):
+    """Rectángulo, su patrón y un empalme o chaflán sobre la copia (curvas 0 y 1 de la copia)."""
+    b = Boceto()
+    lados = b.agregar_rectangulo((10, 0), (20, 10))
+    if tipo == "rectangular":
+        b.patron_rectangular(lados, 2, 30, modo="espaciado")
+    else:
+        b.patron_circular(lados, (0.0, 0.0), 2, 90.0)
+    copia = [i for i in b.patrones[0]["copias"]["0"] if i in b.curvas]
+    union = hacer(b, copia[0], copia[1])
+    return b, lados, copia, union
+
+
+def _resuelto(b):
+    resolver(b, {k: float(str(c.expresion).split()[0]) for k, c in b.cotas.items() if not c.referencia and c.tipo != "angulo"})
+    return {p.id: (p.x, p.y) for p in b.puntos.values()}
+
+
+@pytest.mark.parametrize("tipo", ["rectangular", "circular"])
+@pytest.mark.parametrize("hacer", [lambda b, a, c: b.empalme(a, c, 3), lambda b, a, c: b.chaflan(a, c, 3)],
+                         ids=["empalme", "chaflan"])
+def test_b1666_editar_el_patron_deja_el_empalme_en_la_copia_nueva(tipo, hacer):
+    b, lados, copia, union = _patron_con_esquina(tipo, hacer)
+    antes = {cid: [b.coords(p) for p in b.curvas[cid].puntos()] for cid in lados}
+    largos = [math.dist(*b._extremos_linea(c)) for c in copia[:2]]
+    avisos = len(b.avisos_patron)
+    cambio = {"distancia1": 50.0} if tipo == "rectangular" else {"angulo_total": 120.0}
+    assert b.editar_patron(b.patrones[0]["id"], **cambio) == []
+    assert len(b.avisos_patron) == avisos
+    puntos = _resuelto(b)
+    for cid in lados:                                            # el original no se deforma
+        assert [puntos[p] for p in b.curvas[cid].puntos()] == [pytest.approx(q, abs=1e-6) for q in antes[cid]]
+    assert [math.dist(*b._extremos_linea(c)) for c in copia[:2]] == pytest.approx(largos, abs=1e-6)
+    for c in copia[:2]:                                          # la línea sigue unida al arco o al chaflán
+        assert set(b.curvas[c].extremos()) & set(b.curvas[union].extremos())
+
+
+def test_b1666_un_empalme_entre_la_copia_y_una_linea_propia_queda_suelto_y_avisa():
+    b = Boceto()
+    lados = b.agregar_rectangulo((10, 0), (20, 10))
+    b.patron_rectangular(lados, 2, 30, modo="espaciado")
+    copia = [i for i in b.patrones[0]["copias"]["0"] if i in b.curvas]
+    esquina = b.coords(b.curvas[copia[0]].p1)
+    propia = b.agregar_linea(b.curvas[copia[0]].p1, (esquina[0], esquina[1] - 8))
+    arco = b.empalme(copia[0], propia, 2)
+    antes = [b.coords(p) for p in b.curvas[arco].puntos()]
+    b.editar_patron(b.patrones[0]["id"], distancia1=50.0)
+    assert [r.tipo for r in b.restricciones.values() if arco in r.entidades] == ["tangente"]     # solo la de la propia
+    assert [b.coords(p) for p in b.curvas[arco].puntos()] == antes
+    assert any("copia" in a for a in b.avisos_patron)
+
+
+def test_b1666_las_cuatro_esquinas_redondeadas_de_la_copia_viajan_enteras():
+    b = Boceto()
+    lados = b.agregar_rectangulo((10, 0), (30, 20))
+    b.patron_rectangular(lados, 2, 30, modo="espaciado")
+    copia = [i for i in b.patrones[0]["copias"]["0"] if i in b.curvas]
+    arcos = [b.empalme(copia[k], copia[(k + 1) % 4], 3) for k in range(4)]
+    antes = {(a, i): b.coords(p) for a in arcos for i, p in enumerate(b.curvas[a].puntos())}
+    b.editar_patron(b.patrones[0]["id"], distancia1=50.0)
+    _resuelto(b)
+    ahora = {(a, i): b.coords(p) for a in arcos for i, p in enumerate(b.curvas[a].puntos())}
+    assert ahora == {k: pytest.approx((x + 20, y), abs=1e-6) for k, (x, y) in antes.items()}
+    assert b.avisos_patron == []

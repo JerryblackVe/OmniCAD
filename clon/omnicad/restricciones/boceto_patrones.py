@@ -579,6 +579,11 @@ class _Patrones:
         """{(índice de copia, original): copia} de los puntos y las curvas de un patrón (no de sus objetos)."""
         de = {r.entidades[1]: r.entidades[0] for r in self.restricciones.values() if r.tipo == "patron"}
         pares = {}
+        esquinas = {}        # B-1666: empalmada en las dos puntas, a la copia le quedan solo sus vértices virtuales
+        for r in self.restricciones.values():
+            if r.tipo == "coincidente":
+                esquinas.setdefault(r.entidades[1], set()).add(r.entidades[0])
+        toca = lambda i: set(self.curvas[i].puntos()) | esquinas.get(i, set())  # noqa: E731
         for n, lista in registro["copias"].items():
             puntos = {de[q]: q for q in lista if q in de}
             pares.update({(n, p): q for p, q in puntos.items()})
@@ -595,12 +600,51 @@ class _Patrones:
             sobran = [i for iguales in libres.values() for i in iguales]
             for o in sin_par:               # una copia recortada o empalmada: le queda alguno de sus puntos
                 suyos = {puntos[p] for p in self.curvas[o].puntos() if p in puntos}
-                i = next((i for i in sobran if type(self.curvas[i]) is type(self.curvas[o])
-                          and suyos & set(self.curvas[i].puntos())), None)
-                if i is not None:
+                iguales = [i for i in sobran if type(self.curvas[i]) is type(self.curvas[o]) and suyos & toca(i)]
+                if iguales:
+                    i = max(iguales, key=lambda i: len(suyos & toca(i)))
                     pares[n, o] = i
                     sobran.remove(i)
         return pares
+
+    def _rehacer_esquinas(self, puntas, sitios, copia_de, seguidos, lugar, quedan):
+        """B-1666: las copias se rehacen enteras. La que tenía un empalme o un chaflán recupera sus puntas y el arco o la
+        línea que las une viaja con ella (`seguidos`: puntos de copia que ya están en su sitio nuevo), así que salen de
+        `quedan`. Si la unía con algo propio, que no se mueve, solo se sueltan sus tangencias con la copia."""
+        recortes = {}                                    # copia → [(curva, punta vieja, punta nueva)]
+        for cid, viejas in puntas.items():
+            if cid in self.curvas:
+                for v, n in zip(viejas, self.curvas[cid].extremos() or (), strict=True):
+                    if v != n and v in self.puntos:      # la punta vieja sigue: la usa algo propio
+                        recortes.setdefault(copia_de[cid], []).append((cid, v, n))
+        for copia, cortes in recortes.items():
+            viejas = {v for _c, v, _n in cortes}
+            quietos = [p for p in sitios if p in seguidos and copia_de.get(p) == copia]
+            a = quietos[0]                               # giro y traslado de esta copia, por dos puntos suyos
+            b = max(quietos, key=lambda p: math.dist(sitios[p], sitios[a]))
+            (ux, uy), (wx, wy) = np.subtract(sitios[b], sitios[a]), np.subtract(self.coords(b), self.coords(a))
+            giro = math.atan2(wy, wx) - math.atan2(uy, ux)
+            movidos, enteras = set(), set()
+            for u in [c for c in self.curvas.values() if c.id not in lugar and viejas & set(c.extremos() or ())]:
+                if set(u.extremos()) <= viejas | set(quietos):
+                    movidos |= set(u.puntos()) - set(quietos)
+                    enteras |= viejas & set(u.extremos())
+                    continue
+                suyas = {cid for cid, v, _n in cortes if v in u.extremos()}
+                for k in [k for k, r in self.restricciones.items() if u.id in r.entidades and suyas & set(r.entidades)]:
+                    del self.restricciones[k]
+            for p in movidos:
+                x, y = _rot(*map(float, np.subtract(self.coords(p), sitios[a])), giro)
+                self.puntos[p].x, self.puntos[p].y = self.coords(a)[0] + x, self.coords(a)[1] + y
+                quedan.pop(p, None)
+            for cid, v, n in cortes:
+                if v in enteras:
+                    c = self.curvas[cid]
+                    for atributo in c.PUNTOS:
+                        if getattr(c, atributo) == n:
+                            setattr(c, atributo, v)
+                    if isinstance(c, Spline):
+                        c.pts = [v if p == n else p for p in c.pts]
 
     def editar_patron(self, pid, **cambios):
         """Edita un patrón ya hecho (cantidades, distancias, direcciones, `suprimidos`) y regenera sus copias. Las que
@@ -620,6 +664,9 @@ class _Patrones:
         lugar = {i for lista in registro["copias"].values() for i in lista}
         self.exigir_desbloqueadas([i for i in lugar if i in self.curvas], "borrarla")
         antes = self._pares_copias(registro)
+        puntas = {i: self.curvas[i].extremos() or () for i in lugar if i in self.curvas}     # B-1666
+        sitios = {i: self.coords(i) for i in {*self.puntos_de(list(puntas)), *(lugar & set(self.puntos))}}
+        copia_de = {i: n for n, lista in registro["copias"].items() for i in lista}
         viejos = [i for i in lugar if i in self.objetos]
         if viejos:
             from . import objetos
@@ -666,6 +713,7 @@ class _Patrones:
             else:
                 que = "restricción" if isinstance(v, Restriccion) else "cota"
                 perdidas.append(f"{que} {v.id} ({v.tipo}{' ' + v.nombre if getattr(v, 'nombre', '') else ''})")
+        self._rehacer_esquinas(puntas, sitios, copia_de, set(mapa.values()), lugar, quedan)
         self._quitar_huerfanas()
         if quedan:
             self.avisos_patron.append("Se soltaron curvas de una copia: quedaron donde estaban.")
