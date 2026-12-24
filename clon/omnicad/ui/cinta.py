@@ -608,6 +608,7 @@ class Cinta(QWidget):
                            and sdk_fabrica.es_de_fabrica(c)]
                 if seccion == "UTILIDADES/COMPLEMENTOS":     # P-580: una acción de fábrica no declara lugar: su botón va acá
                     fabrica += [c for c in self.acciones if sdk_fabrica.es_de_fabrica(c) and c not in cp.de_plugins()]
+                fabrica = [c for c in fabrica if c not in rapidos]      # con plugins puestos la sección ya lo puede traer
                 rapidos = [*rapidos[:-1], *fabrica, *rapidos[-1:]][:cp.maximo(seccion)] if fabrica else rapidos
             propias = [_i(self.acciones[c].property("titulo"), c) for c, (donde, _ctx) in cp.de_plugins().items()
                        if donde == seccion and c in self.acciones and c not in en_menu]

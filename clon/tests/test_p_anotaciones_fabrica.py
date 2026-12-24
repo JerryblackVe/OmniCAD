@@ -427,6 +427,13 @@ def test_el_boton_anotar_esta_en_la_cinta_en_modo_simple(cargar, monkeypatch, tm
     assert v.cinta.simple
     accion = v.acciones["plugin_anotaciones__anotar"]
     assert any(b.defaultAction() is accion for b in v.cinta.findChildren(QToolButton))
+    from omnicad.api import cinta_personal as cp
+    seccion, tipo = "UTILIDADES/COMPLEMENTOS", "plugin_anotaciones__anotar"
+    for botones in (cp.SECCIONES[seccion], [*cp.SECCIONES[seccion], tipo]):     # B-2117: la 2.ª, ya lo trae la sección
+        monkeypatch.setitem(cp.SECCIONES, seccion, botones)
+        v.cinta.simple = False
+        rapidos = v.cinta._efectivos("UTILIDADES", [("COMPLEMENTOS", [], [])])[0][1]
+        assert rapidos.count(tipo) == 1
 
 
 def test_el_plano_se_dibuja_a_la_medida_de_la_pieza_y_salir_no_se_recuerda(cargar):
