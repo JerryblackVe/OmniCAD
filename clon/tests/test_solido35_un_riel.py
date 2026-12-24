@@ -5,6 +5,7 @@ import pytest
 from test_b1965_solevacion_rieles import CUADRADO, Pieza, _circulo, _lados, _polar
 
 from omnicad import api
+from omnicad.nucleo import aislado
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo.superficies import TORCIDA_POR_RIEL
 from omnicad.timeline.documento import Documento
@@ -80,7 +81,9 @@ def test_b1967_tres_perfiles_sobre_el_codo():
     assert _volumen(d.s.doc) == pytest.approx(TORO, rel=0.005)
 
 
-def test_b1967_un_codo_guardado_abre_igual_y_editarlo_avisa():
+@pytest.mark.parametrize("umbral", [0.0, float("inf")])     # aparte y acá: el aviso sale una sola vez
+def test_b1967_un_codo_guardado_abre_igual_y_editarlo_avisa(umbral, monkeypatch):
+    monkeypatch.setattr(aislado, "UMBRAL_COSTO_AISLAR_S", umbral)
     d, bocetos, riel = _codo()
     d.solevar(bocetos, [riel])
     viejo = _guardado(d.s.doc, 4)

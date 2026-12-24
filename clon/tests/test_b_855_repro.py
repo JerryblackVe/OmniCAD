@@ -145,8 +145,9 @@ def test_vaciado_sin_malla_ni_analisis_no_rechaza_y_avisa():
     with patch.object(sm, "_cruces_pared_malla", side_effect=RuntimeError("sin malla")), _sin_llegar():
         hueco = sm.vaciado(forma, [cara], espesor_interior=1.0, avisos=avisos)
     assert geo.es_valida(hueco) and 0 < geo.volumen_exacto(hueco) < geo.volumen_exacto(forma)
-    assert avisos == ["Vaciado: no se revisaron los cruces."]
-    assert len(avisos[0]) <= 45 and "\n" not in avisos[0]
+    # B-2205: esa pared baja a 0,978 mm en un punto; ahora también lo dice
+    assert avisos == ["Vaciado: no se revisaron los cruces.", "Quedó pared más fina que la pedida."]
+    assert all(len(a) <= 45 and "\n" not in a for a in avisos)
 
 
 def test_solevacion_con_condiciones_sin_analisis_no_rechaza():
