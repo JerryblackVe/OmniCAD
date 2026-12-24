@@ -214,6 +214,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Patrones:** en una pared curva abierta ya no quedan copias en el aire pasado el borde.
 - **Solevación, diseños guardados:** uno de la 0.4.0 con «Dirección» vuelve a abrir con la misma pieza y lo avisa; si al abrirlo en otra computadora la pared se cruza, avisa en vez de fallar.
 - **Vaciado hacia afuera:** las piezas con esquinas que no son de 90° quedan con esquinas vivas, con el borde empalmado la pared cierra el labio, y ya salen cúpulas, casquetes, cuñas y conos.
 - **Vaciado y empalmes:** ya sale cuando la pared mide lo mismo que un empalme o más; la esquina de adentro queda viva.
