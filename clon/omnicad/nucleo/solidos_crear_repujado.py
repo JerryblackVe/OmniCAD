@@ -32,7 +32,7 @@ def repujado(cuerpo, caras_perfil, cara_objetivo, profundidad, *, tipo="relieve"
 
 def repujado_en_cuerpos(objetivos, caras_perfil, profundidad, *, tipo="relieve", envolver=True, adaptar=True,
                         cadena_tangente=False, desfase_h=0.0, desfase_v=0.0, giro=0.0, invertir=False, envuelto=None,
-                        recto=False):
+                        recto=False, usadas=None):
     """Repujado (Emboss) de Fusion [SLD-EMBOSS]: "relieve" agrega material, "grabado" lo quita. La profundidad
     negativa SIEMPRE graba (Deboss), sin importar el «tipo» elegido (Fusion: «Negative values create a Deboss
     effect»; no se invierte dos veces). `objetivos` = [(cuerpo, cara o lista de caras)]; devuelve los cuerpos
@@ -53,7 +53,8 @@ def repujado_en_cuerpos(objetivos, caras_perfil, profundidad, *, tipo="relieve",
     encima (su proyección toca la caja del perfil): un cuadro en el medio de la tapa no se copia en los costados ni en
     los empalmes de al lado. La alineación gira alrededor del centro de los perfiles y después desplaza en los ejes
     locales horizontal/vertical (mm); `giro` va en grados.
-    `invertir` cambia la dirección normal sin cambiar el efecto elegido (unión o corte)."""
+    `invertir` cambia la dirección normal sin cambiar el efecto elegido (unión o corte).
+    `usadas`: lista donde dejar (índice del cuerpo, herramienta, «unir» o «cortar»), lo que repite un patrón."""
     # Fusion (Emboss reference › Depth): profundidad negativa SIEMPRE graba, sin importar «tipo» (no se invierte dos veces).
     es_relieve = profundidad > 0 and tipo == "relieve"
     profundidad = abs(profundidad)
@@ -120,6 +121,8 @@ def repujado_en_cuerpos(objetivos, caras_perfil, profundidad, *, tipo="relieve",
     if not any(herramientas):
         raise geo.ErrorGeometria("Perfiles fuera de las caras: movelos encima.")
     operacion = "unir" if es_relieve else "cortar"
+    if usadas is not None:
+        usadas += [(i, geo.compuesto(hs), operacion) for i, hs in enumerate(herramientas) if hs]
     return [_validar(_unificar(_aplicar_a_cuerpo(cuerpo, hs, operacion)), "Repujado") if hs else cuerpo
             for (cuerpo, _), hs in zip(objetivos, herramientas, strict=True)]
 

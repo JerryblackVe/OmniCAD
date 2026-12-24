@@ -25,8 +25,8 @@ _LOG = logging.getLogger(__name__)
 # `pyproject.toml`: un test lo comprueba), el sha256 de esa rueda (B-1330: es reproducible; un test lo recalcula y dice el
 # nuevo cuando cambia la fuente) y el TOPE de permisos que se aprueba solo; su carpeta va en `plugins_de_fabrica/`.
 # Si la rueda declara más que el tope queda instalada sin activar ni aprobar: la persona decide desde Archivo › Plugins.
-DE_FABRICA = {"patrones_pro": {"version": "1.15.1", "permisos": ("lee", "cambia", "eventos"),
-                               "sha256": "7a50275479f4e6eec558ef3c2294cbb559205c520d0119bbe4a070199033725a"},
+DE_FABRICA = {"patrones_pro": {"version": "1.16.1", "permisos": ("lee", "cambia", "eventos"),
+                               "sha256": "50a439c9f99e466079373625f6921dc9fb1e366023333bd8ced05b947d2f5c97"},
               "anotaciones": {"version": "1.0.6", "permisos": ("lee", "cambia", "datos", "eventos"),
                               "sha256": "7d35b1524e1f8f0b546d8e9a5c7a6f6ef4367d9e7b26a41b3b173168c6af8a6f"},
               "cortar_unir": {"version": "2.1.4", "permisos": ("lee", "cambia"),

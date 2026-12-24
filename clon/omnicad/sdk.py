@@ -37,7 +37,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, MallaDeCa
                         rayo_contra_cuerpos, silueta, simplificar_trazo)
 
 VERSION_API = 2
-VERSION_SDK = "1.89"
+VERSION_SDK = "1.90"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -510,6 +510,7 @@ CAPACIDADES = {
     "repetible_con_seleccion": "1.86", "asa_ancla_calculada": "1.87",
     "geo_muestrear_cara": "1.88", "geo_compuesto": "1.88",
     "tarjeta_viva": "1.89",
+    "herramientas_de_paso": "1.90", "params_al_abrir": "1.90",
 }
 
 
@@ -2954,7 +2955,7 @@ def _temas_ui():
 # timeline y api importan este módulo.
 _GEO = ("caja", "cilindro", "extruir", "cortar_varias", "unir_todos", "trasladar", "volumen", "centro_masa",
         "es_valida", "longitud", "caja_envolvente", "booleano", "desfasar_cara", "solevar",
-        "texto_a_caras", "rotar", "transformar", "compuesto")
+        "texto_a_caras", "rotar", "transformar", "compuesto", "se_tocan")
 _GEO_SDK = ("cara_plana", "chaflan", "empalme", "largo_ruta", "punto_en_ruta", "dividir_cuerpo", "mapa_de_cara",
             "muestrear_cara")     # P-501 · viven en sdk_geo.py
 _PUBLICOS = {

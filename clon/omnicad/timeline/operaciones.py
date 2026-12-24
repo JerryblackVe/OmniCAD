@@ -550,7 +550,7 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
         # fijas) va con él; un cuerpo nuevo se mueve después (`_seguir_al_activo`)
         from ..nucleo import solidos_crear
         herramienta, ctx.herramienta_movida = solidos_crear.instanciar(herramienta, delta), True
-    anotado = list(objetivo) if isinstance(objetivo, (list, tuple)) else objetivo
+    anotado = tuple(objetivo) if isinstance(objetivo, (list, tuple)) else objetivo      # un plugin lo lee: sin listas
     estado.herramientas[op_id] = estado.herramientas.get(op_id, ()) + ((herramienta, operacion, anotado, tipo),)
     if operacion == "nuevo":
         sols = (geo.solidos(herramienta) if tipo == "solido" else []) or [herramienta]
@@ -2267,7 +2267,7 @@ class OpCongelada(Operacion):
                 estado.cuerpos[m["id"]] = Cuerpo(m["id"], m["nombre"], self._forma(m), m["op_id"], m["tipo"],
                                                  m["apariencia"], m["material"], m["componente"], m["origen"])
             estado.contador_cuerpos += int(foto.get("contador", 0))
-            anotadas = tuple((self._forma(h), h["operacion"], h["objetivo"], h["tipo"])
+            anotadas = tuple((self._forma(h), h["operacion"], tuple(o) if isinstance(o := h["objetivo"], list) else o, h["tipo"])
                              for h in foto.get("herramientas", ()))
             self._reponer(otros, estado)
         except Exception as e:  # noqa: BLE001 — archivo ajeno; OpenCascade lanza Standard_Failure

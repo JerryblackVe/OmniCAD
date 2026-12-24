@@ -473,6 +473,7 @@ class OpRepujado(_OpCrear):
             por_cuerpo.setdefault(e.cuerpo, []).append(e.forma)
         # todas las caras a la vez (aunque sean de cuerpos distintos): el texto se reparte entre ellas
         cuerpos = [estado.cuerpo(cid) for cid in por_cuerpo]
+        usadas = []
         nuevas = _sc().repujado_en_cuerpos([(c.forma, f) for c, f in zip(cuerpos, por_cuerpo.values(), strict=True)],
                                            caras,
                                            ctx.evaluar(self.p["profundidad"]), tipo=self.p["tipo"],
@@ -480,9 +481,11 @@ class OpRepujado(_OpCrear):
                                            desfase_h=ctx.evaluar(self.p["desfase_h"]),
                                            desfase_v=ctx.evaluar(self.p["desfase_v"]),
                                            giro=ctx.evaluar(self.p["giro"], ANGULO), invertir=self.p["invertir"],
-                                           envuelto=envuelto, recto=bool(self.p.get("recto")))
+                                           envuelto=envuelto, recto=bool(self.p.get("recto")), usadas=usadas)
         for c, forma in zip(cuerpos, nuevas, strict=True):
             c.forma = forma
+        # como `aplicar_resultado`: el patrón y la simetría repiten la herramienta del paso (B-2254)
+        estado.herramientas[self.id] = tuple((h, operacion, (cuerpos[i].id,), "solido") for i, h, operacion in usadas)
         self._registrar_usados(list(por_cuerpo))
 
 
@@ -835,7 +838,7 @@ class OpTuberia(_OpCrear):
 # pueden repetir con un patrón de operaciones; también los patrones y multitransformaciones de operaciones. Es la
 # lista que muestran los errores (la API y el diálogo la controlan antes de crear el paso).
 TIPOS_REPETIBLES = ("extrusion", "revolucion", "agujero", "primitiva", "barrido", "solevacion", "bobina", "tuberia",
-                    "relleno_contorno", "solido_envolvente", "patron", "multitransformar")
+                    "relleno_contorno", "solido_envolvente", "repujado", "patron", "multitransformar")
 OBJETOS_PATRON = ("cuerpos", "operaciones", "caras", "componentes", "construccion")
 CALCULOS_PATRON = ("identico", "optimizado", "ajustar")      # «Compute Type» del patrón de operaciones de Fusion
 
@@ -954,7 +957,8 @@ def _patronear_caras(op, estado, ctx, copias, trsfs, operacion, objetivo):
     forma = _sc().patronear_caras(tocados[0].forma, copias, trsfs, operacion)
     if forma is None:
         return None
-    estado.herramientas[op.id] = estado.herramientas.get(op.id, ()) + ((herramienta, operacion, objetivo, "solido"),)
+    anotado = tuple(objetivo) if isinstance(objetivo, list) else objetivo
+    estado.herramientas[op.id] = estado.herramientas.get(op.id, ()) + ((herramienta, operacion, anotado, "solido"),)
     if operacion == "cortar":
         return poner_resultado(estado, ctx, op.id, tocados[0], forma)
     tocados[0].forma = forma
@@ -1493,6 +1497,8 @@ class OpSimetria(_OpCrear):
               "pasos": [], "construccion": [], "calculo": "identico"}
     OPCIONES = {"objeto": OBJETOS_PATRON, "calculo": CALCULOS_PATRON}
     REFS = ("plano", "caras", "construccion")
+
+    pasos_repetidos = OpPatron.pasos_repetidos      # al abrir, esos pasos se calculan: la herramienta no se guarda
 
     def dependencias(self):
         return (super().dependencias() | _pasos_y_componentes(self.p)) - {self.id}

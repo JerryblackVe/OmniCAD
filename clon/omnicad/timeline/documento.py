@@ -262,8 +262,13 @@ def _barata(d):
 def _migrar(d):
     """Un paso de una receta leída (archivo, receta aplicada o diseño insertado): si su operación cambió de
     cálculo, `migrar_receta` le completa lo que le falta para que se calcule como antes (p. ej. las uniones
-    sin «version_marco»)."""
-    migrar = getattr(clase_de_paso(d) if isinstance(d, dict) else None, "migrar_receta", None)
+    sin «version_marco»). Un plugin, que no admite métodos estáticos, declara `PARAMS_AL_ABRIR`: lo que recibe un paso
+    guardado sin esas claves."""
+    clase = clase_de_paso(d) if isinstance(d, dict) else None
+    faltan = getattr(clase, "PARAMS_AL_ABRIR", None)
+    if isinstance(faltan, dict) and isinstance(d.get("params"), dict):
+        d = dict(d, params={**faltan, **d["params"]})
+    migrar = getattr(clase, "migrar_receta", None)
     return migrar(d) if migrar else d
 
 
@@ -2092,7 +2097,7 @@ class Documento:
     def recargar_plugin(self, nombre):
         """P-407: rehace los pasos de ese plugin con sus clases nuevas (`sdk_recarga`) y recalcula desde el primero."""
         prefijo = f"plugin_{nombre}__"
-        nuevos = {i: operacion_desde_dict(op.a_dict()) for i, op in enumerate(self.operaciones)
+        nuevos = {i: operacion_desde_dict(_migrar(op.a_dict())) for i, op in enumerate(self.operaciones)    # congelados
                   if op.TIPO.startswith(prefijo)}
         self._previa = self._ultimo_prevuelo = None      # la última previa salió del código viejo
         for i, op in nuevos.items():
@@ -2212,6 +2217,9 @@ class Documento:
             pasos = getattr(op, "pasos_repetidos", None)
             if pasos is not None and not op.suprimida:
                 salida |= set(pasos())
+            elif es_tipo_plugin(op.TIPO) and not op.suprimida:     # un plugin que repite un paso elegido
+                salida |= {x["id"] for v in op.p.values() for x in (v if isinstance(v, list) else [v])
+                           if isinstance(x, dict) and x.get("tipo") == "operacion" and isinstance(x.get("id"), str)}
         # Un origen externo o el código de un plugin pueden cambiar con la misma receta.
         for i, op in enumerate(self.operaciones):
             if (op.TIPO == "derivacion" or es_tipo_plugin(op.TIPO)) and not op.suprimida:
