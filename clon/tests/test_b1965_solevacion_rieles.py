@@ -6,9 +6,9 @@ import pytest
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakePolygon, BRepBuilderAPI_MakeVertex
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepOffsetAPI import BRepOffsetAPI_ThruSections
-from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
 from OCP.GeomAbs import GeomAbs_Intersection
-from OCP.gp import gp_Pnt
+from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
 
 from omnicad import api
 from omnicad.nucleo import geometria as geo
@@ -117,10 +117,8 @@ def test_b1966_unido_con_rieles_se_vacia(n, pared):
     assert huecas and min(huecas) > 0.96
 
 
-@pytest.mark.parametrize("corrido", [2, 20])
-def test_b1966_por_partes_solo_con_union_suave(corrido):
-    """Caja con un prisma inclinado encima: en dos esquinas de la unión un lado entra y otro sale. Con la unión a 3° la
-    pared queda de 1 mm; a 27° adelgazaría demasiado y no se hace."""
+def _caja_con_prisma(corrido):
+    """Caja con un prisma inclinado encima: en dos esquinas de la unión un lado entra y otro sale."""
     def cuadrado(dx, z):
         p = BRepBuilderAPI_MakePolygon()
         for x, y, _z in CUADRADO:
@@ -132,15 +130,31 @@ def test_b1966_por_partes_solo_con_union_suave(corrido):
     prisma.AddWire(cuadrado(0, 10))
     prisma.AddWire(cuadrado(corrido, 50))
     prisma.Build()
-    forma = geo.booleano(BRepPrimAPI_MakeBox(gp_Pnt(-10, -10, 0), 20, 20, 10).Shape(), prisma.Shape(), "unir")
+    return geo.booleano(BRepPrimAPI_MakeBox(gp_Pnt(-10, -10, 0), 20, 20, 10).Shape(), prisma.Shape(), "unir")
+
+
+def _por_partes(forma):
     abajo = min(geo.caras(forma), key=lambda c: geo.caja_envolvente(c)[1][2])
-    hueca = sm._cascara_por_partes(forma, [abajo], -1.0, GeomAbs_Intersection)
+    return sm._cascara_por_partes(forma, [abajo], -1.0, GeomAbs_Intersection)
+
+
+@pytest.mark.parametrize("corrido", [2, 20])
+def test_b1966_por_partes_solo_con_union_suave(corrido):
+    """Con la unión a 3° la pared queda de 1 mm; a 27° adelgazaría demasiado y no se hace."""
+    forma = _caja_con_prisma(corrido)
+    hueca = _por_partes(forma)
     if corrido == 20:
         assert hueca is None
         return
     assert geo.es_valida(hueca) and len(geo.solidos(hueca)) == 1
     ancho = 20 - 2 / math.cos(math.atan(corrido / 40))
     assert geo.volumen(forma) - geo.volumen(hueca) == pytest.approx(18 * 18 * 10 + ancho * ancho * 39, rel=0.001)
+
+
+def test_b1966_por_partes_no_deja_la_pared_fina():
+    """Un agujero que pasa 0,5 mm por debajo del corte: la parte de arriba no lo ve y la pared quedaba de 0,5 mm."""
+    agujero = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(-15, 0, 7.5), gp_Dir(1, 0, 0)), 2, 30).Shape()
+    assert _por_partes(geo.booleano(_caja_con_prisma(2), agujero, "cortar")) is None
 
 
 @pytest.mark.parametrize(("r1", "r2", "guias", "volumen"), [

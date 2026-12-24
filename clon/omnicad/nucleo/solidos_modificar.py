@@ -1493,6 +1493,20 @@ def _cascara_exterior_por_desfase(forma, caras, espesor):
     return resultado
 
 
+def _pared_medida(forma, caras, resultado):
+    """La pared más fina de `resultado`, el vaciado de `forma`: distancia de las caras nuevas (las que no apoyan en el
+    cuerpo de entrada) a las que se conservan. `caras`: las quitadas."""
+    from .consejos_diseno import _puntos_cara
+    entrada = geo.compuesto(geo.caras(forma))
+
+    def apoya(p):
+        return BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(gp_Pnt(*p)).Vertex(), entrada).Value() <= 1e-4
+
+    nuevas = [c for c in geo.caras(resultado) if not all(apoya(p) for p, _ in _puntos_cara(c)[:3])]
+    piel = geo.compuesto([c for c in geo.caras(forma) if not _contiene(caras, c)])
+    return BRepExtrema_DistShapeShape(geo.compuesto(nuevas), piel).Value()
+
+
 def _cascara_por_partes(forma, caras, espesor, union):
     """Plan C de `_cascara` hacia adentro (`espesor` < 0, B-1966): el kernel no desfasa un vértice donde se juntan 4 caras
     y la pared entra de un lado y sale del otro (una caja unida a una solevación con un riel). Se parte el cuerpo por el
@@ -1513,9 +1527,7 @@ def _cascara_por_partes(forma, caras, espesor, union):
         def en_el_plano(p):
             return abs(float((p - centro) @ n)) <= holgura
 
-        # cada parte no ve las caras de la otra: con un vértice a menos de la pared del corte, podía quedar más fina
-        altos = [abs(float((_np(BRep_Tool.Pnt_s(TopoDS.Vertex(v))) - centro) @ n)) for v in _unicos(forma, TopAbs_VERTEX)]
-        if not all(map(en_el_plano, puntos)) or any(holgura < h < abs(espesor) for h in altos):
+        if not all(map(en_el_plano, puntos)):
             return None
         de_arista = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
         suaves = 0
@@ -1553,6 +1565,9 @@ def _cascara_por_partes(forma, caras, espesor, union):
             return None
         resultado = _unificar(geo.unir_todos(paredes))
         if len(geo.solidos(resultado)) != 1 or not geo.es_valida(resultado) or _resultado_imposible(forma, resultado, espesor):
+            return None
+        # cada parte no ve las caras de la otra: la pared se mide entera (a 15° queda en 0,966 del espesor)
+        if _pared_medida(forma, caras, resultado) < 0.96 * abs(espesor):
             return None
     except geo.ErrorRecursos:
         raise
