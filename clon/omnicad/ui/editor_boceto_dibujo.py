@@ -84,6 +84,21 @@ class _Ocupadas:
         return next(self.tocadas(caja), None) is not None
 
 
+def _esquivar(caja, paso, ocupadas, lienzo):
+    """Cuánto correr el texto `caja` para que no pise nada: de a `paso` hacia afuera. Si en su lugar se veía, no sale del
+    `lienzo` (B-2089): prueba también hacia adentro y, sin hueco, queda donde estaba."""
+    if not ocupadas.choca(caja):
+        return QPointF()
+    visible = lienzo.contains(caja.center())
+    for sentido in (1, -1) if visible else (1,):
+        for k in range(1, 21):
+            corre = paso * (sentido * k)
+            prueba = caja.translated(corre)
+            if (not visible or lienzo.contains(prueba)) and not ocupadas.choca(prueba):
+                return corre
+    return QPointF() if visible else paso * 20
+
+
 def _rotulo(caja, w, h, giro):
     """El fondo de un texto de cota como rectángulo girado: (centro x, y, medio ancho, medio alto, coseno, seno)."""
     a = math.radians(giro)
@@ -796,6 +811,7 @@ class LienzoDibujoMixin:
         Primero los que ubicó la persona: quedan donde los dejó y, si dos se pisan (con la vista alejada), el de la
         cota más nueva se aparta lo justo (B-1998; la posición guardada no cambia). Después los demás, por pasos."""
         puestas, cajas = (_Ocupadas(()), {}), {}
+        lienzo = QRectF(self.rect())
         for ubicado in (True, False):
             for c in cotas:
                 if c.id not in textos or ("texto" in c.datos or "ubic" in c.datos) is not ubicado:
@@ -820,11 +836,9 @@ class LienzoDibujoMixin:
                     paso = QPointF(afuera.x() * (w + 4), afuera.y() * (h + 2))
                     if math.hypot(paso.x(), paso.y()) < 1:
                         paso = QPointF(0, h + 2)
-                    for _ in range(20):
-                        if not ocupadas.choca(caja):
-                            break
-                        caja.translate(paso)
-                        fondo.translate(paso)
+                    corre = _esquivar(caja, paso, ocupadas, lienzo)
+                    caja.translate(corre)
+                    fondo.translate(corre)
                 ocupadas.agregar(caja)
                 if c.id >= 0:
                     zonas[c.id] = caja
