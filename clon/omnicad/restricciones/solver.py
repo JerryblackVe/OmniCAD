@@ -2388,8 +2388,6 @@ def _acomodar_cotas(sis, ancla):
         if c.tipo not in ("distancia", "distancia_h", "distancia_v") or v is None or tipos not in (["linea"], ["punto", "punto"]):
             continue
         viejo, nuevo = sorted(sis.b.curvas[c.entidades[0]].puntos() if tipos == ["linea"] else c.entidades)
-        if sis.b.acomodo >= 2 and _es_punta_que_no_llegaba(sis.b, nuevo, viejo):     # B-1692: ella queda, se mueve la línea
-            viejo, nuevo = nuevo, viejo
         # B-1008: el lado de un polígono inscrito se achica alrededor del centro (B-1000); llevar un vértice junto al otro
         # sobre el círculo viejo dejaba un mínimo falso (triángulo de radio 40 a lado 0,1: «inconsistente»)
         if {viejo, nuevo} <= sis.inscritos:
@@ -2398,6 +2396,8 @@ def _acomodar_cotas(sis, ancla):
         d = {"distancia_h": abs(bx - ax), "distancia_v": abs(by - ay)}.get(c.tipo, math.hypot(bx - ax, by - ay))
         if abs(d - v) < TOLERANCIA_ACEPTA_ARRASTRE:      # se cumple (o la dejó así un arrastre): nada que acomodar
             continue
+        if sis.b.acomodo >= 2 and _es_punta_que_no_llegaba(sis.b, nuevo, viejo):     # B-1692: ella queda, se mueve la línea
+            viejo, nuevo, (ax, ay), (bx, by) = nuevo, viejo, (bx, by), (ax, ay)
         # La cota de un vértice virtual a un punto (el tamaño de un chaflán) corre el corte: no estira ningún lado.
         virtuales = [sum(r.tipo == "coincidente" and r.entidades[0] == p and isinstance(sis.b.curvas.get(r.entidades[1]), Linea)
                          for r in sis._restricciones) > 1 for p in (viejo, nuevo)]
