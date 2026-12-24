@@ -2568,7 +2568,7 @@ def _vaciar_como_salga(forma, elegidas, ti, te, union, tangente, avisos, rapido,
     (B-2165, B-2174; lo ya guardado queda como estaba, con aviso)."""
     marca = len(avisos) if avisos is not None else 0
     try:
-        resultado = _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos, rapido)
+        resultado = _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos, rapido, juicio)
         _control_final(forma, resultado, te, not elegidas)
         _control_bordes(forma, resultado, abierta_es_error, avisos)
     except geo.ErrorRecursos:
@@ -2586,7 +2586,7 @@ def _vaciar_como_salga(forma, elegidas, ti, te, union, tangente, avisos, rapido,
         if avisos is not None:
             avisos[marca:] = fino.avisos
         return fino.resultado
-    if not ti:
+    if not ti or juicio:        # `juicio` ya puesto: salió cara por cara con la cadena (B-2219), que ya lo juzgó
         return resultado
     if not _NUEVO.get():        # lo guardado queda como está: alcanza con avisar, sin pagar el otro camino
         if avisos is not None and union == GeomAbs_Intersection and _hay_saliente_fino(forma, ti):
@@ -2626,22 +2626,30 @@ def _control_bordes(forma, resultado, abierta_es_error, avisos):
         avisos.append("El vaciado dejó la pieza abierta: revisala.")
 
 
-def _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos, rapido=False):
-    """`_vaciar_elegidas` con las caras tangentes sumadas o, si así no sale, solo con las elegidas."""
+def _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos, rapido=False, juicio=None):
+    """`_vaciar_elegidas` con las caras tangentes sumadas o, si así no sale, cara por cara (`_por_laminas`) y por último
+    solo con las elegidas."""
     caras = [c for i, c in enumerate(elegidas) if not _contiene(elegidas[:i], c)]
     cadena = caras_en_cadena(forma, elegidas) if tangente else caras
     total, sumo = len(geo.caras(forma)), len(cadena) > len(caras)
-    limpia, elegidas_limpias = forma, caras
-    if sumo:        # B-2170: el intento con la cadena deja tolerancias cambiadas en el cuerpo y el reintento fallaba
+    limpia, elegidas_limpias, cadena_limpia = forma, caras, cadena
+    laminas = _NUEVO.get() and ti and not te and union == GeomAbs_Intersection     # B-2219: lo guardado, como estaba
+    if sumo or laminas:  # B-2170: el intento con la cadena deja tolerancias cambiadas en el cuerpo y el reintento fallaba
         copia = BRepBuilderAPI_Copy(forma)
         limpia = copia.Shape()
         elegidas_limpias = [TopoDS.Face(copia.ModifiedShape(c)) for c in caras]
+        cadena_limpia = [TopoDS.Face(copia.ModifiedShape(c)) for c in cadena]
     if len(cadena) < total:
         try:
             return _vaciar_elegidas(forma, cadena, ti, te, union, avisos, rapido)
         except geo.ErrorRecursos:
             raise           # quitar menos caras cambiaría la pieza según la carga
-        except geo.ErrorGeometria:
+        except Exception:
+            # con una sola cara en pie quedaría una placa suelta: ahí sigue lo decidido en B-1755 (solo la tapa, con aviso)
+            if laminas and total - len(cadena) > 1 and (resultado := _por_laminas(limpia, cadena_limpia, ti)) is not None:
+                if juicio is not None and sumo:     # las caras que quitó la cadena: el control final no las sabe
+                    juicio.extend((False, False))
+                return resultado
             if not sumo or 2 * len(cadena) <= total:
                 raise
     elif not sumo:
@@ -2651,6 +2659,113 @@ def _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos, rapid
     if avisos is not None:
         avisos.append("Sin Cadena tangente: tomaba casi todo.")
     return resultado
+
+
+# ---------------------------------------------------------------- B-2219: el vaciado armado cara por cara
+_TOPE_LAMINAS = 150     # shortcut: caras que quedan; con más tarda demasiado (las placas con relieve van por otro camino)
+
+
+def _por_laminas(forma, quitadas, ti):
+    """El vaciado hacia adentro y agudo por su definición, para cuando el desfase del kernel no sale: la franja de espesor
+    `ti` de cada cara que queda, más la cuña de cada arista entrante entre dos de ellas y el cubo de cada rincón donde se
+    juntan tres, todo recortado con la pieza. Sin caras quitadas es el hueco cerrado. Devuelve None si alguna parte no se puede armar o el resultado no convence; también
+    en una forma libre, donde esto no tiene tope de tiempo."""
+    from .superficies import engrosar_superficie
+    quedan = [c for c in geo.caras(forma) if not _contiene(quitadas, c)]
+    if not 0 < len(quedan) <= _TOPE_LAMINAS or geo.es_forma_libre(forma):
+        return None
+    try:
+        partes = []
+        for cara in quedan:
+            for signo in (-1.0, 1.0):      # hacia adentro: la que cae (casi toda) dentro de la pieza
+                franja = engrosar_superficie(cara, signo * ti)
+                dentro = geo.booleano(franja, forma, "intersecar")
+                if geo.volumen_exacto(dentro) > 0.5 * geo.volumen_exacto(franja):
+                    partes.append(dentro)
+                    break
+            else:
+                return None
+        entrantes = [arista for arista, _medio, normales in _rincones(forma, quedan) if normales is not None]
+        rellenos = [_cuna(a, ti, forma) for a in entrantes] + _cubos(forma, entrantes, ti)
+        partes += [geo.booleano(r, forma, "intersecar") for r in rellenos]
+        resultado = _validar(_unificar(geo.unir_todos(partes)), "Vaciado")
+        if not _ahuecado(forma, resultado, 0.0, not quitadas) or any(_juzgar(forma, quitadas, ti, resultado, True)):
+            return None
+    except geo.ErrorRecursos:
+        raise
+    except Exception:  # noqa: BLE001 — es el segundo camino: sale el error del de siempre
+        return None
+    return resultado
+
+
+def _cuadrilatero(*puntos):
+    """La cara plana con esas cuatro esquinas."""
+    contorno = BRepBuilderAPI_MakeWire()
+    for q, r in zip(puntos, puntos[1:] + puntos[:1], strict=True):
+        contorno.Add(BRepBuilderAPI_MakeEdge(gp_Pnt(*map(float, q)), gp_Pnt(*map(float, r))).Edge())
+    return BRepBuilderAPI_MakeFace(contorno.Wire(), True).Face()
+
+
+def _cubos(forma, entrantes, ti):
+    """El cubo que las cuñas dejan vacío donde se juntan tres aristas entrantes de tres caras planas.
+    shortcut: con caras curvas o más de tres queda la muesca; sumarlo si una pieza real la muestra."""
+    mapa = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+    vertices = []          # [vértice, cuántas aristas entrantes, sus caras]
+    for arista in entrantes:
+        for v in _unicos(arista, TopAbs_VERTEX):
+            v = TopoDS.Vertex(v)
+            nodo = next((x for x in vertices if x[0].IsSame(v)), None)
+            if nodo is None:
+                nodo = [v, 0, []]
+                vertices.append(nodo)
+            nodo[1] += 1
+            for cara in _padres(mapa, arista):
+                if not _contiene(nodo[2], cara):
+                    nodo[2].append(TopoDS.Face(cara))
+    cubos = []
+    for v, cuantas, caras in vertices:
+        planos = [_plano_de_cara(c) for c in caras]
+        if cuantas != 3 or len(caras) != 3 or None in planos:
+            continue
+        normales = np.array([pl.normal for pl in planos])
+        if abs(np.linalg.det(normales)) < 0.2:
+            continue
+        a, b, c = (-ti * np.linalg.inv(normales)).T
+        q = BRep_Tool.Pnt_s(v)
+        p = np.array([q.X(), q.Y(), q.Z()])
+        cubos.append(BRepPrimAPI_MakePrism(_cuadrilatero(p, p + a, p + a + b, p + b), gp_Vec(*map(float, c))).Shape())
+    return cubos
+
+
+def _cuna(arista, ti, forma):
+    """El rincón que dos franjas dejan vacío en una arista entrante: un rombo de lado `ti` llevado a lo largo de ella
+    (recta: extrusión; círculo: revolución). Otra curva, o caras que giran a lo largo de la arista: error."""
+    curva = BRepAdaptor_Curve(arista)
+    a, b = curva.FirstParameter(), curva.LastParameter()
+    lados = [TopoDS.Face(c) for c in _padres(_ancestros(forma, TopAbs_EDGE, TopAbs_FACE), arista)]
+    n1, n2 = (_normal_en_arista(arista, c, a) for c in lados)
+    otra1, otra2 = (_normal_en_arista(arista, c, (a + b) / 2) for c in lados)
+    coseno = float(n1 @ n2)
+    if coseno < -0.8:
+        raise geo.ErrorGeometria("Arista demasiado cerrada.")
+    inicio = curva.Value(a)
+    p = np.array([inicio.X(), inicio.Y(), inicio.Z()])
+    seccion = _cuadrilatero(p, p - ti * n1, p - ti * (n1 + n2) / (1.0 + coseno), p - ti * n2)
+    tipo = curva.GetType()
+    if tipo == GeomAbs_Line and np.allclose(n1, otra1, atol=1e-6) and np.allclose(n2, otra2, atol=1e-6):
+        fin = curva.Value(b)
+        return BRepPrimAPI_MakePrism(seccion, gp_Vec(inicio, fin)).Shape()
+    if tipo == GeomAbs_Circle:
+        from OCP.BRepPrimAPI import BRepPrimAPI_MakeRevol
+        eje = curva.Circle().Axis()
+        giro = gp_Trsf()
+        giro.SetRotation(eje, (b - a) / 2)
+        for n, m in ((n1, otra1), (n2, otra2)):
+            v = gp_Vec(*map(float, n)).Transformed(giro)
+            if not np.allclose((v.X(), v.Y(), v.Z()), m, atol=1e-6):
+                raise geo.ErrorGeometria("La arista no es de revolución.")
+        return BRepPrimAPI_MakeRevol(seccion, eje, b - a).Shape()
+    raise geo.ErrorGeometria("Arista sin cuña.")
 
 
 # ---------------------------------------------------------------- lo que el desfase hacia adentro hace desaparecer
