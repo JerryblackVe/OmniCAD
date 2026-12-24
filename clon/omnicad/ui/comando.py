@@ -183,11 +183,13 @@ class Expresion(Campo):
 
 
 class Opciones(Campo):
-    """Lista desplegable. `opciones`: dict clave → texto (o (texto, ícono))."""
+    """Lista desplegable. `opciones`: dict clave → texto (o (texto, ícono)). `motivo_opcion_si(valores, opción)` deja
+    esa sola opción en gris y devuelve por qué (None: habilitada)."""
 
-    def __init__(self, clave, etiqueta, opciones, defecto=None, **kw):
+    def __init__(self, clave, etiqueta, opciones, defecto=None, motivo_opcion_si=None, **kw):
         super().__init__(clave, etiqueta, defecto if defecto is not None else next(iter(opciones)), **kw)
         self.opciones = opciones
+        self.motivo_opcion_si = motivo_opcion_si
 
 
 class OpcionesVivas(Opciones):
@@ -1494,17 +1496,27 @@ class PanelComando(QFrame):
         if deshabilitado.entrada(base):                    # P-169: el campo entero, en gris con su motivo
             w.setEnabled(False)
             w.setToolTip(deshabilitado.motivo(base))
-        for k in getattr(campo, "opciones", ()):           # P-169: una opción de la lista o de la fila de íconos
-            if not deshabilitado.entrada(f"{base}.{k}"):
+        self._poner_opciones_grises(campo, w)
+        return w
+
+    def _poner_opciones_grises(self, campo, w):
+        """Opciones sueltas en gris: las de la lista central (P-169) y las que `motivo_opcion_si` apaga con los valores
+        de ahora. Sin esa función, una opción sana no se toca."""
+        segun = getattr(campo, "motivo_opcion_si", None)
+        for k in getattr(campo, "opciones", ()):
+            texto = deshabilitado.motivo(f"{self.comando.CLAVE}.{campo.clave}.{k}")
+            if texto is None and segun is not None:
+                motivo = segun(self.valores, k)
+                texto = f"No disponible: {motivo}" if motivo else None
+            if texto is None and segun is None:
                 continue
             if isinstance(w, QComboBox):
                 i = w.findData(k)
-                w.model().item(i).setEnabled(False)
-                w.setItemData(i, deshabilitado.motivo(f"{base}.{k}"), Qt.ToolTipRole)
+                w.model().item(i).setEnabled(texto is None)
+                w.setItemData(i, texto, Qt.ToolTipRole)
             elif isinstance(w, _FilaBotones):
-                w.boton(k).setEnabled(False)
-                w.boton(k).setToolTip(deshabilitado.motivo(f"{base}.{k}"))
-        return w
+                w.boton(k).setEnabled(texto is None)
+                w.boton(k).setToolTip(texto or w.itemText(w.findData(k)))
 
     def _motivo_gris(self, campo):
         """Por qué el campo está en gris con los valores de ahora (`motivo_si`), o None."""
@@ -1879,6 +1891,8 @@ class PanelComando(QFrame):
                 self.etiquetas[c.clave].setVisible(vis)
             if c.motivo_si is not None:
                 self._poner_gris(c, self.widgets[c.clave], dict.get(self.etiquetas, c.clave))
+            if getattr(c, "motivo_opcion_si", None) is not None:
+                self._poner_opciones_grises(c, self.widgets[c.clave])
             if isinstance(c, Personalizado):
                 self.widgets[c.clave].update()             # un dibujo que depende de otros valores (FU-2)
             if c.etiqueta_si is not None:
