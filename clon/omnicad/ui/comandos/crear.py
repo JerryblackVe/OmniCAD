@@ -198,10 +198,19 @@ class Solevacion(Comando):
                 Casilla("cadena", "Selección de cadena", True, ayuda="Suma a cada arista de un cuerpo o curva de boceto las que le siguen tangentes."),
                 Casilla("cerrada", "Cerrado", avanzado=True),
                 Botones("aristas_tangentes", "Aristas tangentes", {"fusionar": ("Fusionar", "tan_fusionar"), "mantener": ("Mantener", "tan_mantener")}, avanzado=True),
-                Casilla("reglada", "Tramos rectos", avanzado=True),
+                Casilla("reglada", "Tramos rectos", avanzado=True,
+                        motivo_si=lambda v: "con rieles o línea central." if self._con_guia(v) else None),
                 Texto("medias", "Perfiles intermedios", "", visible_si=lambda v: False,
                       ayuda="Dirección en los perfiles de en medio. Por ejemplo «2:60:1; 3:90:1.5»: el n.º cuenta desde 1 (el primer perfil) y solo vale entre el 2.º y el penúltimo."),
                 campo_operacion(componente=True), campo_objetivos()]
+
+    @staticmethod
+    def _con_rieles(v):
+        return v.get("guia") == "carriles" and bool(v.get("carriles"))
+
+    @staticmethod
+    def _con_guia(v):
+        return Solevacion._con_rieles(v) or v.get("guia") == "linea_central" and bool(v.get("linea_central"))
 
     def _de_fila(self, v):
         return str(v["fila_secciones"]) in self._filas_medias(v)
@@ -329,7 +338,8 @@ class Solevacion(Comando):
         return self.crear_op(OpSolevacion, v, ctx, secciones=refs(v, "secciones"), condicion_exacta=exacta,
                              carriles=refs(v, "carriles") if guia == "carriles" else [],
                              linea_central=refs(v, "linea_central") if guia == "linea_central" else [],
-                             cerrada=v["cerrada"], reglada=v["reglada"], operacion=v["operacion"],
+                             cerrada=v["cerrada"], reglada=v["reglada"] and not self._con_guia(v),   # B-1958: en gris no se aplica
+                             operacion=v["operacion"],
                              condicion_inicio=self._condicion(v, "inicio"), condicion_fin=self._condicion(v, "fin"),
                              condiciones_medias=medias, fusionar_tangentes=v.get("aristas_tangentes") == "fusionar",
                              cadena=bool(v.get("cadena")),
