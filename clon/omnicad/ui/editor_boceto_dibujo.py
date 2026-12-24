@@ -547,20 +547,28 @@ class LienzoDibujoMixin:
             return f"({texto})"
         return texto if _es_numero(c.expresion) or literal(c.expresion) else f"fx: {texto}"   # H29: «2 in» es un número
 
-    def _zonas_tapadas(self):
-        """P-475: cajas (en px del lienzo) donde un texto de cota no se ve o se cruza: los paneles flotantes que
-        tapan el lienzo (paleta, tarjeta) y los puntos de la figura."""
-        cajas = []
+    _grilla_puntos = None       # B-1906: (dónde están los puntos en px, su grilla): ver `_ocupadas_tapadas`
+
+    def _ocupadas_tapadas(self):
+        """P-475: `_Ocupadas` con lo que un texto de cota no debe pisar: los puntos de la figura y los paneles
+        flotantes que tapan el lienzo (paleta, tarjeta). La grilla de los puntos se guarda mientras no se muevan en la
+        pantalla: armarla de cero era un cuarto de dibujar las cotas. Cada cuadro trabaja sobre una copia."""
+        uv = np.array([self.b.coords(k) for k in self.b.puntos], float).reshape(-1, 2)
+        x, y = self._uv_px(uv)
+        clave = (x.tobytes(), y.tobytes())
+        if self._grilla_puntos is None or self._grilla_puntos[0] != clave:
+            self._grilla_puntos = (clave, _Ocupadas([QRectF(a - 6, b - 6, 12, 12)
+                                                     for a, b in zip(x.tolist(), y.tolist(), strict=True)]))
+        ocupadas = _Ocupadas(())
+        ocupadas.celdas = {k: cajas.copy() for k, cajas in self._grilla_puntos[1].celdas.items()}
         padre = self.parentWidget()
         for w in (padre.children() if padre is not None else ()):
             if w is self or not isinstance(w, QWidget) or not w.isVisible():
                 continue
             r = QRectF(w.geometry().translated(-self.pos()))
             if r.intersects(QRectF(self.rect())) and r.width() * r.height() < 0.5 * self.width() * self.height():
-                cajas.append(r.adjusted(-4, -4, 4, 4))
-        uv = np.array([self.b.coords(k) for k in self.b.puntos], float).reshape(-1, 2)
-        cajas += [QRectF(x - 6, y - 6, 12, 12) for x, y in zip(*(a.tolist() for a in self._uv_px(uv)), strict=True)]
-        return cajas
+                ocupadas.agregar(r.adjusted(-4, -4, 4, 4))
+        return ocupadas
 
     def _color_linea_cota(self, c, en_conflicto, linea):
         """Color de la línea de cota: el conflicto avisa en rojo; si la persona eligió un color propio para
@@ -616,8 +624,9 @@ class LienzoDibujoMixin:
         zonas = {}
         viva = self._cota_viva()
         cotas = [*self.b.cotas.values(), *([viva] if viva is not None else [])]
-        ocupadas = _Ocupadas([*self._zonas_glifos.values(), *(c for _i, c in self._zonas_glifos_extra),
-                              *self._zonas_tapadas()] if cotas else ())      # H55: sin cotas no hay qué esquivar
+        ocupadas = self._ocupadas_tapadas() if cotas else _Ocupadas(())     # H55: sin cotas no hay qué esquivar
+        for caja in [*self._zonas_glifos.values(), *(c for _i, c in self._zonas_glifos_extra)] if cotas else ():
+            ocupadas.agregar(caja)
         trazos = self._trazos_cotas = {}              # por cota, las rayas donde se puede agarrar (no el texto)
         fondos = self._fondos_cotas = {}              # por cota, la caja del fondo de su texto
         textos = {}                                   # por cota, su texto en su lugar propio (antes de acomodar)
