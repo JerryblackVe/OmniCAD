@@ -70,6 +70,8 @@ _PESO_LARGO_AJENO = 1e-3    # H6: en la pasada previa de un ángulo, el largo de
 UMBRAL_TRF = 200            # RS-S1: incógnitas desde las que una resolución completa va con «trf» y el jacobiano disperso (LSMR)
                             # en vez del QR denso de «lm»: 120 splines de 2,7 s a 0,5 s. Con pocas incógnitas «trf» llega a
                             # otro punto de un boceto subdeterminado (40 mm con 5 splines); desde ~240, a menos de 1e-4 mm
+# shortcut: la pasada de `_Lados` es densa (84 ms con 242 incógnitas, 517 ms con 402): arriba de esto, una sola parte
+TOPE_LADOS = 300            # tan grande queda como antes. Con la derivada dispersa exacta se podría subir (B-2049)
 CACHE_SPLINES = True          # guardar la primitiva de cada spline por sus coordenadas (B-111); los tests lo apagan para comparar
 SENSIBILIDAD_SPLINES = True   # P-185b: el jacobiano mueve los polos de la quíntica con su derivada (`_spline_movida`); los tests lo apagan
 
@@ -233,6 +235,7 @@ class _Sistema:
         self.x0 = np.array(x0, dtype=float)
         self.largos_angulo = []     # B-786: (línea, largo inicial) de las cotas de ángulo
         self.giros = []              # H6: el residuo de cada cota de ángulo, para saber si hay que girar
+        self.medidas = []            # B-2049: la dirección de cada cota de distancia que cambió (`_acomodar_cotas`)
         self.planos = []             # H37: (término, residuo) de las cotas de ángulo de 0° o 180° (`_jacobiano_rango`)
         self._extra = []
         self._tramos_tangencia = {}
@@ -2370,13 +2373,21 @@ def _acomodar_cotas(sis, ancla):
         viejo, nuevo = sorted(sis.b.curvas[c.entidades[0]].puntos() if tipos == ["linea"] else c.entidades)
         # B-1008: el lado de un polígono inscrito se achica alrededor del centro (B-1000); llevar un vértice junto al otro
         # sobre el círculo viejo dejaba un mínimo falso (triángulo de radio 40 a lado 0,1: «inconsistente»)
-        if nuevo not in sis.idx_p or {viejo, nuevo} <= sis.inscritos:
+        if {viejo, nuevo} <= sis.inscritos:
             continue
         (ax, ay), (bx, by) = sis.P(ancla, viejo), sis.P(ancla, nuevo)
-        i, j = sis.idx_p[nuevo]
         d = {"distancia_h": abs(bx - ax), "distancia_v": abs(by - ay)}.get(c.tipo, math.hypot(bx - ax, by - ay))
         if abs(d - v) < TOLERANCIA_ACEPTA_ARRASTRE:      # se cumple (o la dejó así un arrastre): nada que acomodar
             continue
+        # La cota de un vértice virtual a un punto (el tamaño de un chaflán) corre el corte: no estira ningún lado.
+        virtuales = [sum(r.tipo == "coincidente" and r.entidades[0] == p and isinstance(sis.b.curvas.get(r.entidades[1]), Linea)
+                         for r in sis._restricciones) > 1 for p in (viejo, nuevo)]
+        if virtuales[0] == virtuales[1]:
+            (x1, y1), (x2, y2) = sis.b.coords(viejo), sis.b.coords(nuevo)
+            sis.medidas.append((x2 - x1, y2 - y1, viejo))
+        if nuevo not in sis.idx_p:
+            continue
+        i, j = sis.idx_p[nuevo]
         if c.tipo == "distancia_h":
             ancla[i] = ax + math.copysign(v, bx - ax)
         elif c.tipo == "distancia_v":
@@ -2440,13 +2451,29 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
     cumple = TOLERANCIA if con_rango else TOLERANCIA_ACEPTA_ARRASTRE
     paso = 1e-7 if con_rango else PASO_JACOBIANO_LM
     acercar = arrastrado is None and bool(sis.largos_angulo)     # B-786: pasada previa en cada corrida
-    if arrastrado is None and any(abs(f(inicio)[0]) >= TOLERANCIA_ACEPTA_ARRASTRE for f in sis.giros):
+    gira = arrastrado is None and any(abs(f(inicio)[0]) >= TOLERANCIA_ACEPTA_ARRASTRE for f in sis.giros)
+    if gira:
         # H6: cambió un ángulo: se gira conservando los largos y la corrida exacta se ancla ahí. Anclada en el dibujo
         # viejo, la regularización acortaba la línea girada para quedar más cerca de él (30 mm → 7 mm a 150°). Si con esos
         # largos no se cumple (una restricción obliga a cambiarlos), el giro es solo el arranque y el ancla queda.
         inicio = _acercar_conservando_largos(sis, inicio, pesos, ancla, paso)
         if np.max(np.abs(sis.residuos(inicio))) < TOLERANCIA_ACEPTA_ARRASTRE:
             ancla, acercar = inicio.copy(), False     # ya girado y cumplido: repetir la pasada solo cuesta tiempo
+    # B-2049. Si además cambió un ángulo, manda H6: conservar las direcciones de antes le discutía el giro.
+    if arrastrado is None and not gira and sis.medidas and n <= TOPE_LADOS and (lados := _Lados(sis)).terminos:
+        libres = pesos.copy()      # el original de un desfase no se queda: la medida que cambió es justamente suya
+        for cid in sis.originales:
+            ij = [j for pid in sis.b.curvas[cid].puntos() for j in sis.idx_p.get(pid, ())]
+            libres[ij] = base[ij]
+        quedan = libres.copy()     # el punto viejo de cada cota se queda (B-413): decide dónde queda la figura
+        viejos = [j for *_, p in sis.medidas for j in sis.idx_p.get(p, ())]
+        quedan[viejos] = _PESO_MENOR_CAMBIO
+        prueba = _acercar_conservando_largos(sis, inicio, quedan, ancla, paso, lados)
+        # Otra vez desde ahí sin ese peso: si el punto viejo no podía quedarse (algo fijo), tiraba la figura de costado.
+        if np.max(np.abs(prueba[viejos] - ancla[viejos]), initial=0.0) >= TOLERANCIA:
+            prueba = _acercar_conservando_largos(sis, prueba, libres, prueba, paso, lados)
+        if np.max(np.abs(sis.residuos(prueba))) < TOLERANCIA_ACEPTA_ARRASTRE:     # si no cumple, queda lo de siempre
+            inicio, ancla = prueba, prueba.copy()
 
     def corrida(x_inicio, ancla, w, tol=1e-14, meseta=False):
         reg = _QuietasCopias(sis, ancla)
@@ -2552,11 +2579,43 @@ class _Giro:
         return np.array([v for f in self.terminos for v in f(x)], dtype=float)
 
 
-def _acercar_conservando_largos(sis, x, w, ancla, paso):
+class _Lados:
+    """B-2049 (como Fusion): al cambiar una medida, las líneas perpendiculares a ella que una paralela, perpendicular o
+    colineal mantiene derechas conservan largo y dirección: el ancho de un rectángulo de 3 puntos no mueve el alto. Si
+    otra cota también las estira, conservan solo la dirección. Las horizontales y verticales ya comparten incógnita
+    (`_fusionar`). Se usa como `_Giro`."""
+
+    def __init__(self, sis):
+        derechas = {e for r in sis._restricciones if r.tipo in ("paralela", "perpendicular", "colineal") for e in r.entidades
+                    if isinstance(sis.b.curvas.get(e), Linea)}
+        self.terminos = []
+        for l in sorted(derechas):
+            (x1, y1), (x2, y2) = (sis.b.coords(p) for p in sis.b.curvas[l].puntos())
+            u, v = x2 - x1, y2 - y1
+            largo = math.hypot(u, v) or 1.0
+            cortes = [(abs(u * sx + v * sy), abs(u * sy - v * sx), 1e-4 * largo * math.hypot(sx, sy))
+                      for sx, sy, _ in sis.medidas]
+            if not any(punto <= tope for punto, _, tope in cortes):
+                continue
+            estirada = any(giro <= tope for _, giro, tope in cortes)
+
+            def f(x, l=l, u=u, v=v, n=largo, estirada=estirada):
+                a, c = sis.L(x, l)
+                du, dv = c[0] - a[0], c[1] - a[1]
+                if estirada:
+                    return [_PESO_LARGO_AJENO * (u * dv - v * du) / n]
+                return [_PESO_LARGO_AJENO * (du - u), _PESO_LARGO_AJENO * (dv - v)]
+            self.terminos.append(f)
+
+    def residuos(self, x):
+        return np.array([v for f in self.terminos for v in f(x)], dtype=float)
+
+
+def _acercar_conservando_largos(sis, x, w, ancla, paso, suma=None):
     """B-786 (como Fusion): una cota de ángulo grande se resuelve girando las líneas, no achicándolas. Pasada previa
-    que suma lo de `_Giro`; después la corrida normal la deja exacta (si una restricción obliga a otro largo, esa
-    pasada solo da el punto de partida)."""
-    giro = _Giro(sis, x)
+    que suma lo de `_Giro` (o `suma`: `_Lados`); después la corrida normal la deja exacta (si una restricción obliga a otro
+    largo, esa pasada solo da el punto de partida)."""
+    giro = suma or _Giro(sis, x)
     fun = lambda x: np.concatenate([sis.residuos(x), w * (x - ancla), giro.residuos(x)])  # noqa: E731
     dw = np.diag(w)
 
@@ -3083,3 +3142,25 @@ def sugerir_auto_restricciones(boceto, valores_cotas=None, resultados=1, tol_ang
             vistos.add(huella)
             salida.append(ResultadoAuto(nombre, sugerencias, inicial, final, {**opciones, **cambios}))
     return salida
+
+
+def cotas_que_gobiernan(b, c, cita, grupos=None):
+    """{id: cota} de las que mandan sobre lo que mide la cota de referencia `c`: las de sus grupos, menos las que citan
+    una referencia (`cita(cota)`) y no mueven lo medido: el ancho de un rectángulo puede citar su alto (B-2003)."""
+    puntos = set(b.puntos_de(c.entidades))
+    cotas = {k.id: k for g in (_grupos(b) if grupos is None else grupos)
+             if puntos & g["p"] or set(c.entidades) & g["r"] for k in g["cotas"]}
+
+    def influye(cid):
+        """True si cambiar la cota `cid` cambia lo que mide `c` (o no se puede comprobar)."""
+        valores = {i: b.medir(k) for i, k in cotas.items()}
+        medidas = []
+        for suyo in (valores[cid], valores[cid] * 1.01 + 0.1):
+            copia = b.copia()
+            copia.cotas = {i: copia.cotas[i] for i in cotas}
+            if not resolver(copia, {**valores, cid: suyo}).ok:
+                return True
+            medidas.append(copia.medir(c))
+        return abs(medidas[1] - medidas[0]) > 1e-6
+
+    return {i: k for i, k in cotas.items() if not cita(k) or influye(i)}

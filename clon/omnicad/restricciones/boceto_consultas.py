@@ -93,11 +93,14 @@ class _Consultas:
                 self.puntos.setdefault(pid, Punto(pid, x, y, proyectado=True))
                 self.curvas.setdefault(eje, Linea(eje, self.ORIGEN, pid, construccion=True, proyectada=True))
 
-    def agregar_cota(self, tipo, entidades, expresion, datos=None, referencia=False):
+    def agregar_cota(self, tipo, entidades, expresion, datos=None, referencia=False, de_herramienta=False):
         """Crea una cota (Sketch Dimension); una referencia mide sin restringir la geometría. `datos["modo"]`
-        ("centro" o "tangente") vale en una distancia con un círculo o arco; ahí se guarda siempre (falta = centro)."""
+        ("centro" o "tangente") vale en una distancia con un círculo o arco; ahí se guarda siempre (falta = centro).
+        `de_herramienta`: la cota la pone un desfase o un chaflán sobre lo que acaba de crear (no se exige objeto)."""
         datos = dict(datos or {})
         self._validar_cota(tipo, entidades)
+        if not de_herramienta:
+            self.exigir_cota_en_un_objeto(entidades)
         # Solo al crear: una cota guardada puede haber perdido el paralelismo (no se descarta al cargar).
         if tipo == "distancia" and [self.tipo_de(e) for e in entidades] == ["linea", "linea"]:
             d1, d2 = (self._direccion(e) for e in entidades)
@@ -131,6 +134,23 @@ class _Consultas:
         c = Cota(self._nuevo_id(), tipo, entidades, expresion, datos, referencia=referencia)
         self.cotas[c.id] = c
         return c.id
+
+    def exigir_cota_en_un_objeto(self, entidades):
+        """Como «crear objeto»: una cota no cruza el borde de un objeto vectorial, porque las cotas miden sin su
+        matriz (B-1680). Solo al crear: la ya guardada sigue abriendo. El marco vinculado de un texto no tiene matriz."""
+        if not self.objetos:
+            return
+        from . import objetos
+        # shortcut: recorre las curvas de los objetos en cada cota; indexar por punto si pesa al copiar muchas.
+        partes = {}
+        for cid, (_raiz, hoja, _m) in objetos.indice(self).items():
+            if "marco_base" not in self.objetos[hoja]:
+                partes.setdefault(hoja, []).append(cid)
+        refs = set(entidades)
+        for cids in partes.values():
+            dentro = set(cids).union(self.puntos_de(cids)) - {self.ORIGEN}
+            if refs & dentro and not refs <= dentro:
+                raise ErrorBoceto("La cota no puede salir del objeto vectorial.")
 
     def admite_modo(self, tipo, entidades):
         """True si la cota mide al centro o tangente: una distancia con un círculo o un arco (BOC-3)."""
@@ -337,7 +357,7 @@ class _Consultas:
                     seg = (hacia(centro, radio, q) if tangente else centro), q
             elif sorted(t) == ["punto", "spline"]:
                 punto = c.entidades[t.index("punto")]
-                seg = mas_cercano(self.primitivas(c.entidades[t.index("spline")])[0], P(punto))[2], P(punto)
+                seg = mas_cercano(self.primitiva_propia(c.entidades[t.index("spline")]), P(punto))[2], P(punto)
             elif sorted(t) == ["linea", "punto"]:
                 punto = c.entidades[t.index("punto")]
                 seg = pie(P(punto), c.entidades[t.index("linea")]), P(punto)
@@ -464,7 +484,7 @@ class _Consultas:
                                              self.radio, self._extremos_linea))
         if tipo == "distancia" and sorted(t) == ["punto", "spline"]:
             p, s = entidades if t[0] == "punto" else entidades[::-1]
-            return mas_cercano(self.primitivas(s)[0], self.coords(p))[1]
+            return mas_cercano(self.primitiva_propia(s), self.coords(p))[1]
         if tipo in ("radio", "diametro"):
             r = self.radio(entidades[0])
             return r if tipo == "radio" else 2 * r

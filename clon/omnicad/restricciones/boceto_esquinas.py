@@ -332,18 +332,18 @@ class _Esquinas:
                 self.agregar_restriccion("coincidente", [virtual, lid])
         ln = self.agregar_linea(pt1, pt2)
         expr = expresion or _numero(e1)
-        primera = self.agregar_cota("distancia", [virtual, pt1], expr)
+        primera = self.agregar_cota("distancia", [virtual, pt1], expr, de_herramienta=True)
         if angulo is not None:
             # La cota mide entre el chaflán y l1: según el lado puede ser el suplemento del ángulo pedido.
             directo = abs(self.medir_cota("angulo", [ln, l1]) - angulo) < 1e-6
             texto = _numero(angulo if directo else 180 - angulo)
             if expresion2 and not _es_numero(expresion2):
                 texto = expresion2 if directo else f"180 deg - ({expresion2})"
-            self.agregar_cota("angulo", [ln, l1], texto)
+            self.agregar_cota("angulo", [ln, l1], texto, de_herramienta=True)
         elif distancia2 is None:
             # Distancias iguales (BOC-25): al nombrarse las cotas, la 2.ª pasa a ser «dN» de la 1.ª
             # (Documento._tabla_cotas), así editar una arrastra a la otra. Con distancia2, cada una es independiente.
-            self.agregar_cota("distancia", [virtual, pt2], expr, {"igual_a": primera})
+            self.agregar_cota("distancia", [virtual, pt2], expr, {"igual_a": primera}, de_herramienta=True)
         else:
-            self.agregar_cota("distancia", [virtual, pt2], expresion2 or _numero(e2))
+            self.agregar_cota("distancia", [virtual, pt2], expresion2 or _numero(e2), de_herramienta=True)
         return ln

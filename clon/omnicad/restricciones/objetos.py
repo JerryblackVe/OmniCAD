@@ -929,7 +929,7 @@ def simplificar(b, oid, tolerancia=0.01):
     guardia = min(b.restricciones, default=0) - 1
     b.restricciones[guardia] = Restriccion(guardia, "fijo", [i for i in b.curvas if i not in ids])
     try:
-        informe = b.limpiar(epsilon, duplicados=True, huecos=False, colineales=True)
+        informe = b.limpiar(epsilon, duplicados=True, huecos=False, colineales=True, solo=ids)
     finally:
         b.restricciones.pop(guardia, None)
     despues = primitivas(b, oid)

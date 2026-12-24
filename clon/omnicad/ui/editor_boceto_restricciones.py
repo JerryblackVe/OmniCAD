@@ -1,6 +1,6 @@
 """LienzoRestriccionesMixin: métodos del lienzo por tema."""
 
-from ..restricciones.solver import _grupos
+from ..restricciones.solver import cotas_que_gobiernan
 from .editor_boceto_comun import (
     ErrorBoceto,
     ErrorExpresion,
@@ -138,14 +138,24 @@ class LienzoRestriccionesMixin:
 
     def _cotas_que_mueven(self, referencia, nueva):
         """Las cotas que gobiernan lo que mide `referencia`: la misma cuenta que hace «Terminar boceto»
-        (`Documento._medir_referencias`), con la cota `nueva` todavía sin crear incluida."""
+        (`cotas_que_gobiernan`), con la cota `nueva` todavía sin crear incluida."""
         falta = nueva.id not in self.b.cotas
         if falta:
             self.b.cotas[nueva.id] = nueva
-        try:
-            puntos = set(self.b.puntos_de(referencia.entidades))
-            return [k for g in _grupos(self.b) if puntos & g["p"] or set(referencia.entidades) & g["r"]
-                    for k in g["cotas"]]
+        propias = {k.nombre: k for k in self.b.cotas.values() if k.nombre}
+
+        def cita(expresion, vistos=()):
+            for n in nombres_usados(expresion):
+                k = propias.get(n)
+                if k is not None and k.referencia:
+                    return True
+                p = k or self.parametro(n)
+                if p is not None and n not in vistos and cita(p.expresion, (*vistos, n)):
+                    return True
+            return False
+
+        try:            # `nueva` va a citar la referencia, aunque su expresión todavía sea la de antes
+            return list(cotas_que_gobiernan(self.b, referencia, lambda k: k is nueva or cita(k.expresion)).values())
         finally:
             if falta:
                 del self.b.cotas[nueva.id]
