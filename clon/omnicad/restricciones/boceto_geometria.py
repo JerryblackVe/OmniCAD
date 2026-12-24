@@ -57,6 +57,9 @@ def evaluar_bspline(polos, nudos, grado, pesos, t, derivadas=0):
     rs = nativo.disponible()
     if rs is not None and derivadas <= 2:
         try:
+            if isinstance(polos, np.ndarray) and not pesos:     # los polos movidos del jacobiano: Rust pide tuplas, y en t solo
+                k = _tramo(nudos, grado, len(polos) - 1, t)     # pesan los grado + 1 de su tramo (B-1530: caía al
+                polos, nudos = list(map(tuple, polos[k - grado:k + 1].tolist())), nudos[k - grado:k + grado + 2]   # Python
             return rs.bspline_evaluar(polos, nudos, grado, pesos, t, derivadas)
         except (TypeError, ValueError, AttributeError):
             pass
@@ -136,7 +139,7 @@ def _base_derivada(nudos, p, t, k, d):
 
 
 def _bases_varias(nudos, p, t, d):
-    """(k, N): `_tramo` y `_base_derivada` (d = 0 o 1) para un array de t a la vez, con las mismas operaciones (da lo mismo
+    """(k, N): `_tramo` y `_base_derivada` (d ≤ p) para un array de t a la vez, con las mismas operaciones (da lo mismo
     bit a bit). B-1530: punto por punto era un tercio de cada reinterpolación de una spline larga."""
     u, n = np.asarray(nudos, dtype=float), len(nudos) - p - 2
     k = np.clip(np.searchsorted(u, t, side="right") - 1, p, n)
@@ -154,13 +157,13 @@ def _bases_varias(nudos, p, t, d):
             N[:, r] = salvado + der[:, r + 1] * temp
             salvado = izq[:, j - r] * temp
         N[:, j] = salvado
-    if not d:
-        return k, N
-    baja = np.pad(N, ((0, 0), (1, 1)))
-    i = k[:, None] + np.arange(-p, 1)
-    d1, d2 = u[i + p] - u[i], u[i + p + 1] - u[i + 1]
-    return k, p * (np.divide(baja[:, :-1], d1, out=np.zeros_like(d1), where=d1 != 0)
-                   - np.divide(baja[:, 1:], d2, out=np.zeros_like(d2), where=d2 != 0))
+    for g in range(q + 1, p + 1):      # cada vuelta sube un grado y un orden de derivada
+        baja = np.pad(N, ((0, 0), (1, 1)))
+        i = k[:, None] + np.arange(-g, 1)
+        d1, d2 = u[i + g] - u[i], u[i + g + 1] - u[i + 1]
+        N = g * (np.divide(baja[:, :-1], d1, out=np.zeros_like(d1), where=d1 != 0)
+                 - np.divide(baja[:, 1:], d2, out=np.zeros_like(d2), where=d2 != 0))
+    return k, N
 
 
 def parametros_cuerda(Q, grado=3):
@@ -267,22 +270,26 @@ def _energia_quintica(m):
     nudos = tuple([0.0] * p + [j / tramos for j in range(tramos)] + [1.0] * (p + 1))
     n = len(nudos) - p - 1
 
-    def local(s):                                          # Σ w_k ∫ N_a^(k) N_b^(k) en el tramo s (6×6)
-        a0, a1, L = nudos[p + s], nudos[p + s + 1], np.zeros((p + 1, p + 1))
-        for x, w in zip(_GAUSS_X, _GAUSS_W, strict=True):
-            u, jac = 0.5 * (a0 + a1 + (a1 - a0) * x), 0.5 * (a1 - a0) * w
-            for orden in (1, 2, 3):
-                b = np.asarray(_base_derivada(nudos, p, u, p + s, orden))
-                L += _PESOS_ENERGIA[orden] * jac * np.outer(b, b)
-        return L
     # P-185: lejos de las puntas los nudos son uniformes y la matriz del tramo es la misma; con 200 puntos (1000 tramos)
     # armarla tramo por tramo tardaba 0,34 s y el refinado del desfase (B-711) la pide para cada cantidad de puntos
-    medio = local(p) if tramos > 2 * p + 1 else None
+    medio = tramos > 2 * p + 1
+    propios = [s for s in range(tramos) if not medio or s <= p or s > tramos - p - 1]
+    # Σ w_k ∫ N_a^(k) N_b^(k) de esos tramos a la vez (B-1530: punto por punto eran 7 ms por cantidad de puntos, y el
+    # arrastre de un desfase pide varias por evento). Se acumula en el mismo orden (Gauss, después k): mismos bits
+    a0, a1 = np.array([[nudos[p + s], nudos[p + s + 1]] for s in propios]).T
+    u = 0.5 * (a0[:, None] + a1[:, None] + (a1 - a0)[:, None] * _GAUSS_X)
+    jac = 0.5 * (a1 - a0)[:, None] * _GAUSS_W
+    terminos = []
+    for orden in (1, 2, 3):
+        b = _bases_varias(nudos, p, u.ravel(), orden)[1].reshape(len(propios), -1, p + 1)
+        terminos.append((_PESOS_ENERGIA[orden] * jac)[:, :, None, None] * (b[:, :, :, None] * b[:, :, None, :]))
+    terminos = np.stack(terminos, axis=2).reshape(len(propios), -1, p + 1, p + 1)
+    local = dict(zip(propios, np.add.accumulate(terminos, axis=1)[:, -1], strict=True))
     # B-1364: la matriz es de banda, se arma por entradas (una densa de n×n pedía 800 MB con 2000 puntos)
     # B-1584: en una banda de 2p + 1 diagonales y con `np.add.at` (suma en orden, tramo a tramo, como la densa): `sum_duplicates`
     # sumaba en otro orden, los últimos bits de H cambiaban y el solver incremental y el completo se alejaban 1,2e-9 mm
     fil, col = np.repeat(np.arange(p + 1), p + 1), np.tile(np.arange(p + 1), p + 1)
-    bloques = [medio if medio is not None and p <= s <= tramos - p - 1 else local(s) for s in range(tramos)]
+    bloques = [local[s if s in local else p] for s in range(tramos)]
     banda = np.zeros((n, 2 * p + 1))
     np.add.at(banda, (np.concatenate([fil + s for s in range(tramos)]), np.tile(col - fil + p, tramos)),
               np.concatenate([L.ravel() for L in bloques]))

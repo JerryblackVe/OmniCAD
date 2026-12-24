@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from omnicad import api
+from omnicad.restricciones import boceto_geometria as G
 from omnicad.restricciones import solver as S
 from omnicad.restricciones import solver_desfase as SD
 from omnicad.restricciones.boceto import Boceto
@@ -684,3 +685,112 @@ def test_al_tope_no_se_escribe_un_arrastre_que_no_cumple(monkeypatch):
     (cota,) = [k for k, c in b.cotas.items() if c.tipo == "distancia"]
     medido = math.dist(*(b.coords(p) for p in b.cotas[cota].entidades))
     assert hechas == [False] and r.ok and math.isclose(medido, valores[cota], abs_tol=1e-3)
+
+
+@pytest.mark.parametrize("m", [4, 13, 60])
+def test_la_matriz_de_energia_vectorizada_da_los_mismos_bits_que_tramo_por_tramo(m):
+    """B-1530: `_energia_quintica` arma sus tramos a la vez; la referencia, uno por uno con `_base_derivada`."""
+    nudos, H2 = G._energia_quintica.__wrapped__(m)
+    n = len(nudos) - 6
+    esperada = np.zeros((n, n))
+    for s in range(5 * m):      # los tramos del medio comparten la matriz del tramo 5 (P-185)
+        t = 5 if 5 * m > 11 and 5 <= s <= 5 * m - 6 else s
+        a0, a1, L = nudos[5 + t], nudos[6 + t], np.zeros((6, 6))
+        for x, w in zip(G._GAUSS_X, G._GAUSS_W, strict=True):
+            u, jac = 0.5 * (a0 + a1 + (a1 - a0) * x), 0.5 * (a1 - a0) * w
+            for orden in (1, 2, 3):
+                base = np.asarray(G._base_derivada(nudos, 5, u, 5 + t, orden))
+                L += G._PESOS_ENERGIA[orden] * jac * np.outer(base, base)
+        esperada[s:s + 6, s:s + 6] += L
+    assert H2.toarray().tobytes() == (2 * esperada).tobytes()
+
+
+def test_un_tiron_con_un_punto_de_la_copia_clavado_no_cae_al_sistema_entero(monkeypatch):
+    """B-1530: en el 4.º evento el directo avanza lento y la guarda de conflicto lo abandonaba: el resto del arrastre iba
+    por el sistema entero (1,5 a 3,6 s por evento). Boceto ya modificado: la copia tiene un punto pegado a uno fijo."""
+    b, madre, cota = _boceto(150)
+    copia = next(i for i in b.curvas if i != madre)
+    q = b.curvas[copia].pts[len(b.curvas[copia].pts) // 2]
+    clavo = b.agregar_punto(*b.coords(q))
+    b.agregar_restriccion("fijo", [clavo])
+    b.agregar_restriccion("coincidente", [q, clavo])
+    valores = {cota: 3.0}
+    assert resolver(b, valores).ok
+    r, ref = resolver(b, valores), foto(b)
+    monkeypatch.setattr(S, "_resolver_grupo", lambda *a, **k: pytest.fail("se resolvió el sistema entero"))
+    pid = b.curvas[madre].pts[81]
+    x, y = b.coords(pid)
+    for i in range(1, 7):
+        b.puntos[pid].x, b.puntos[pid].y = x, y + i
+        r = resolver(b, valores, arrastrado=pid, previo=r, referencia=ref)
+        assert r.ok and "no" not in r.hess_desfase
+        assert math.dist(b.coords(q), b.coords(clavo)) < S.TOLERANCIA_ACEPTA_ARRASTRE
+    assert math.dist(b.coords(pid), (x, y + 6)) < 1e-3
+
+
+@pytest.mark.parametrize("cadena", [False, True])
+def test_arrastrar_con_una_tangencia_no_resuelve_las_copias_que_nada_usa(monkeypatch, cadena):
+    """B-1530: con una tangente en la madre el directo no sirve y cada evento resolvía la copia como incógnita (~1 s). La
+    que nada usa queda fuera del sistema y se calcula al final. Boceto ya modificado por la tangente."""
+    b, madre, cota = _boceto(40)
+    copia = next(i for i in b.curvas if i != madre)
+    valores = {cota: 3.0}
+    if cadena:
+        b.acomodo = 2
+        b.desfase(copia, 2)
+        valores[max(b.cotas)] = 2.0
+    cima = max(b.coords(q)[1] for q in b.curvas[madre].pts[:20])
+    linea = b.agregar_linea((12.0, cima + 0.3), (30.0, cima + 0.2))
+    b.agregar_restriccion("tangente", [linea, madre])
+    assert resolver(b, valores).ok
+    r, ref = resolver(b, valores), foto(b)
+    monkeypatch.setattr(S, "_resolver_sub", lambda *a, **k: pytest.fail("se resolvió con las copias de incógnitas"))
+    pid = b.curvas[madre].pts[12]
+    x, y = b.coords(pid)
+    for i in range(1, 5):
+        b.puntos[pid].x, b.puntos[pid].y = x, y + i
+        r = resolver(b, valores, arrastrado=pid, previo=r, referencia=ref)
+        assert r.ok
+        for directa in _directas(b, valores):      # cada copia es el desfase de su madre como quedó
+            copias = np.array([b.coords(q) for q in directa[1]])
+            assert np.abs(copias - _desfasada(b, valores, directa)).max() < 1e-3
+    assert math.dist(b.coords(pid), (x, y + 4)) < 1e-2
+
+
+def test_los_polos_movidos_del_jacobiano_van_por_rust(monkeypatch):
+    """B-1530: llegan como array, Rust pide tuplas y cada evaluación caía al de Boor en Python sobre todos los polos."""
+    if G.nativo.disponible() is None:
+        pytest.skip("sin el módulo Rust")
+    polos, nudos, p = G.interpolar_spline([(i, math.sin(i)) for i in range(30)], 5)
+    esperado = [G.evaluar_bspline(polos, nudos, p, None, t, 2) for t in (0.0, 0.31, 0.5, 1.0)]
+    monkeypatch.setattr(G, "_de_boor", lambda *a: pytest.fail("evaluó en Python"))
+    assert [G.evaluar_bspline(np.array(polos), tuple(nudos), p, None, t, 2) for t in (0.0, 0.31, 0.5, 1.0)] == esperado
+
+
+def test_move_sketch_point_sobre_un_desfase_de_un_desfase_llega_y_deja_quieta_la_original():
+    """B-1530: la API resolvía sin resultado previo (todo el sistema con las copias): desde 3 mm no convergía."""
+    s = api.Sesion()
+
+    def ok(nombre, **a):
+        r = api.llamar(s, nombre, a)
+        assert r["ok"], r
+        return r.get("result", {})
+
+    def curvas():
+        return {e["id"]: e for e in ok("get_sketch", sketch="S")["entities"]}
+
+    def punto(pid):
+        return next((p["x"], p["y"]) for p in ok("get_sketch", sketch="S")["points"] if p["id"] == pid)
+
+    ok("create_sketch", name="S", plane="XY")
+    ok("draw_spline", sketch="S", points=[[i * 2.0, 10 * math.sin(i * 0.15)] for i in range(12)])
+    madre = next(e for e in curvas().values() if e["type"] == "spline")
+    ok("offset_sketch_curves", sketch="S", entity=madre["id"], distance=3)
+    copia = next(e for e in curvas().values() if e["type"] == "spline" and e["id"] != madre["id"])
+    ok("offset_sketch_curves", sketch="S", entity=copia["id"], distance=2)
+    ids = madre["points"]
+    antes = [punto(p) for p in ids]
+    x, y = antes[8]
+    r = ok("move_sketch_point", sketch="S", point=ids[8], x=x + 1.8, y=y + 2.4)
+    assert r["reached"], r["point"]
+    assert all(math.dist(punto(p), q) < 1e-3 for k, (p, q) in enumerate(zip(ids, antes, strict=True)) if k != 8)

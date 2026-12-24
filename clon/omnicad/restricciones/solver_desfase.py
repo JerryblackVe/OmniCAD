@@ -305,7 +305,7 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
                 if vieja and len(errores) > VUELTAS_CON_H_VIEJA:
                     inversa, vieja, antes, errores = _Inversa(armar(x)), False, None, []
                     continue
-                if not grande and len(errores) > 10 and err >= cumple and err > 0.5 * errores[-11]:
+                if not (grande or arrastre) and len(errores) > 10 and err >= cumple and err > 0.5 * errores[-11]:
                     return None                                # no va a cumplir (un conflicto): que lo diga el sistema entero
                 # búsqueda de línea: con la copia muy curvada el paso entero se pasa de largo
                 rho = 2.0 * float(np.max(np.abs(lam), initial=0.0)) + 1.0
