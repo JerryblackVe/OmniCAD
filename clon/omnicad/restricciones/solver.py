@@ -1958,6 +1958,29 @@ def _cuelga(b, g, movidos, copias):
             or any(c.id not in copias and movidos.intersection(c.puntos()) for c in g["curvas"]))
 
 
+def _tangencias_imposibles(b, valores, g):
+    """B-1670: ids de las tangencias entre dos círculos o arcos con el mismo centro cuyos radios no pueden quedar
+    iguales: solo se «cumplían» cambiando un radio sin avisar."""
+    def pares(tipo):
+        return {frozenset(r.entidades): r.id for r in g["restricciones"] if r.tipo == tipo and len(r.entidades) == 2}
+    if b.acomodo < 3 or not (tangentes := pares("tangente")):
+        return set()
+    concentricas, iguales, unidos = pares("concentrica"), pares("igual"), pares("coincidente")
+    radios = {k.entidades[0]: valores[k.id] / (2 if k.tipo == "diametro" else 1)
+              for k in g["cotas"] if k.tipo in ("radio", "diametro") and k.id in valores}
+    malas = set()
+    for par, rid in tangentes.items():
+        curvas = [b.curvas.get(i) for i in par]
+        if par in iguales or len(curvas) != 2 or any(getattr(c, "tipo", "") not in CIRCULARES for c in curvas):
+            continue
+        a, c = curvas
+        if not (par in concentricas or a.centro == c.centro or frozenset((a.centro, c.centro)) in unidos):
+            continue
+        if abs(radios.get(a.id, b.radio(a.id)) - radios.get(c.id, b.radio(c.id))) > 1e-5:
+            malas.add(rid)
+    return malas
+
+
 def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referencia, grupos, quieta=None, tangentes=()):
     valores = valores_cotas or {}
     if previo is not None and arrastrado is not None:
@@ -1971,6 +1994,7 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
     gdl, err_max, inconsistente, invertidas = 2 * len(sueltos_p) + len(sueltos_r), 0.0, False, []
     hechos = getattr(previo, "por_grupo", None) or {}
     por_grupo = {}
+    imposible = False
     for g in grupos:
         firma = _firma_segura(boceto, g, valores, fijos) if hechos else None
         if firma in hechos:          # REN-03: la parte no cambió desde que se resolvió: su resultado sigue valiendo
@@ -1984,6 +2008,9 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
         for ents in tangentes if arrastrado is None else ():
             if _en_parte(boceto, g, ents[0]):
                 _cumplir_tangente(boceto, valores, g, fijos, ents)
+        if malas := _tangencias_imposibles(boceto, valores, g):    # se resuelve sin ellas: los radios no cambian
+            g = {**g, "restricciones": [r for r in g["restricciones"] if r.id not in malas]}
+            imposible = True
         sis, x, err, J, rango = _resolver_parte(boceto, valores, g, arrastrado, menor_cambio, fijos)
         if getattr(sis, "no_entra", False):   # la via rapida de desfases devuelve un sistema de mentira
             _volver(boceto, antes)          # las partes ya resueltas habían escrito
@@ -2008,6 +2035,8 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
             if firma is not None:
                 por_grupo[firma] = (len(sis.x0) - rango, err, frozenset(lp), frozenset(lr))
     determinadas = _determinadas(boceto, libres_p, libres_r)
+    if imposible:
+        return ResultadoSolver("inconsistente", gdl, 0.0, "Concéntricas y tangentes: radios distintos.", determinadas)
     if inconsistente:
         return ResultadoSolver("inconsistente", gdl, err_max, "Revisá las últimas restricciones o cotas.", determinadas)
     if invertidas:

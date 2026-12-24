@@ -2523,3 +2523,26 @@ def test_b1671_contra_una_fija_la_horizontal_se_recorre_al_reves_si_el_angulo_lo
     (p, q) = b._extremos_linea(h)
     assert r.ok, r.mensaje
     assert q[0] - p[0] == pytest.approx(-20, abs=1e-4) and q[1] == pytest.approx(p[1], abs=1e-6)
+
+
+@pytest.mark.parametrize("orden", [("concentrica", "tangente"), ("tangente", "concentrica")])
+def test_b1670_concentrica_y_tangente_con_radios_distintos_avisa_sin_cambiar_los_radios(orden):
+    b = Boceto()
+    a, c = b.agregar_circulo((0, 0), 12), b.agregar_circulo((30, 0), 5)
+    for tipo in orden:
+        b.agregar_restriccion(tipo, [a, c])
+        r = resolver(b)
+    assert not r.ok and r.mensaje == "Concéntricas y tangentes: radios distintos."
+    assert (b.radio(a), b.radio(c)) == (pytest.approx(12, abs=1e-4), pytest.approx(5, abs=1e-4))
+    assert math.dist(b.coords(b.curvas[a].centro), b.coords(b.curvas[c].centro)) < 1e-4      # lo demás sí se cumple
+
+
+def test_b1670_con_radios_iguales_no_se_saca_la_tangencia():
+    b = Boceto()
+    a, c = b.agregar_circulo((0, 0), 12), b.agregar_circulo((30, 0), 5)
+    tangente = b.agregar_restriccion("tangente", [a, c])
+    b.agregar_restriccion("concentrica", [a, c])
+    cotas = [b.agregar_cota("radio", [i], "8") for i in (a, c)]
+    parte = {"restricciones": list(b.restricciones.values()), "cotas": list(b.cotas.values())}
+    assert solver._tangencias_imposibles(b, {}, parte) == {tangente}
+    assert solver._tangencias_imposibles(b, dict.fromkeys(cotas, 8.0), parte) == set()
