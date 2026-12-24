@@ -848,7 +848,8 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
                 espina = recortada
             elif _longitud(espina) - _longitud(recortada) > 0.01:
                 avisos.append(f"La línea central pasa los perfiles ({NO_APLICADO}): se usó entera.")
-        forma = _por_linea_central(espina, exteriores, solido, avisos is not None)
+        cintura = version >= 6 and _con_cintura(espina, exteriores)
+        forma = _por_linea_central(espina, exteriores, solido, avisos is not None, cintura)
     else:
         forma = (sfc._solevar_coaxial(exteriores, condicion_inicio, condicion_fin, condiciones_medias, solido, avisos is None,
                                       version, notas)
@@ -880,7 +881,7 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
     cadenas = _cadenas_de_huecos(secs) if huecos else []
     if avisos is not None and huecos and _agujeros_de_otra_forma(secs, cadenas):
         avisos.append("Los agujeros se hacen distinto que en la versión anterior: la pieza cambió.")
-    pared = _por_linea_central(espina, exteriores, False) if cadenas and linea_central is not None else None
+    pared = _por_linea_central(espina, exteriores, False, cintura=cintura) if cadenas and linea_central is not None else None
     # B-2018 (desde la versión 4: lo guardado antes sigue abriendo). Con punta la pared llega a cero a propósito.
     lisas = (_sin_tapas(forma, () if cerrada else (exteriores[0][1], exteriores[-1][1]))
              if cadenas and carriles and version >= 4 and all(s[0] == "alambre" for s in secs) else None)
@@ -891,8 +892,8 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
             hueco = sfc._solevar_con_rieles(cadena, [], cerrada=bool(cerrada), solido=True, arrastre=derivas[0], notas=notas,
                                             version=version if version >= 6 else 3)
         elif linea_central is not None:     # sin avisos: una receta vieja no hace agujeros con línea central
-            hueco = _por_linea_central(espina, cadena, True)
-            lado = _por_linea_central(espina, cadena, False)
+            hueco = _por_linea_central(espina, cadena, True, cintura=cintura)
+            lado = _por_linea_central(espina, cadena, False, cintura=cintura)
             if _se_cruzan(pared, lado):
                 raise geo.ErrorGeometria("Con esa línea central la pared se abre.")
             # B-1993: sin cortarse puede quedar finísima (4 → 0,29 mm). Con punta llega a cero a propósito.
@@ -1091,11 +1092,33 @@ class _Retorcida(geo.ErrorGeometria):
     """La mezcla de secciones saldría retorcida: es un error, no se cae al barrido del kernel (que la cruza)."""
 
 
-def _secciones_giradas(espina, perfiles, por_tramo=16):
+# B-478: cuánto se acerca la sección a la del extremo a 0, 1/4, 1/2, 3/4 y todo el camino desde el perfil del medio.
+# Ajustada a Fusion con r10-r6-r10 y guía curva (2026-12-24): 9175,61 mm³ y siete secciones a menos de 1 %.
+_LEY_CINTURA = (0.0, 0.071, 0.404, 0.786, 1.0)
+
+
+def _con_cintura(espina, perfiles):
+    """B-478: ¿tres perfiles cerrados, el del medio más chico que los otros dos, y línea central curva? Es el caso medido en
+    Fusion; con otra forma queda lo de siempre."""
+    from .superficies import _area_contorno, _muestras
+    if len(perfiles) != 3 or not all(t == "alambre" and _es_cerrado(f) for t, f in perfiles) or _es_cerrado(espina):
+        return False
+    areas = [_area_contorno(_muestras(f, 181)[:-1]) for _t, f in perfiles]
+    if areas[1] >= min(areas[0], areas[2]) * (1.0 - 1e-6):
+        return False
+    puntos = _muestras(espina, 61)
+    cuerda = puntos[-1] - puntos[0]
+    cuerda /= max(float(np.linalg.norm(cuerda)), 1e-12)
+    lejos = (puntos - puntos[0]) - np.outer((puntos - puntos[0]) @ cuerda, cuerda)
+    return float(np.linalg.norm(lejos, axis=1).max()) > 0.01
+
+
+def _secciones_giradas(espina, perfiles, por_tramo=16, cintura=False):
     """B-1960: cuando las tangentes de la línea central en dos perfiles seguidos difieren más de 90°, el barrido del
     kernel da vuelta uno (compara los perfiles entre sí y no contra la línea) y la pared se cruza. Devuelve secciones a lo
     largo de la línea, cada una el promedio de los dos perfiles llevados hasta ahí con el marco de la línea (como el
-    barrido), para solevarlas; None si el kernel no invierte nada."""
+    barrido), para solevarlas; None si el kernel no invierte nada. Con `cintura` (B-478) se arman siempre y la mezcla sigue
+    `_LEY_CINTURA` en vez de ser pareja."""
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeWire
     from OCP.BRepFill import BRepFill_CompatibleWires
     from OCP.collections import Sequence_TopoDS_Shape
@@ -1103,6 +1126,8 @@ def _secciones_giradas(espina, perfiles, por_tramo=16):
     from OCP.GeomFill import GeomFill_Profiler
     from OCP.OCP.collections import Array1_double, Array1_gp_Pnt, Array1_int
     from OCP.TopoDS import TopoDS
+
+    from scipy.interpolate import PchipInterpolator
 
     from .superficies import _muestras
     if len(perfiles) < 2 or not all(t == "alambre" and _es_cerrado(f) for t, f in perfiles):
@@ -1128,7 +1153,7 @@ def _secciones_giradas(espina, perfiles, por_tramo=16):
         return _arranque_y_sentido(f)[1] @ marcos[lugar]
 
     sentidos = [giro(f, k) for (_t, f), k in zip(perfiles, lugares, strict=True)]
-    if not any(a @ b < 0 < (a @ tangentes[0]) * (b @ tangentes[0]) for a, b in zip(sentidos, sentidos[1:], strict=False)):
+    if not cintura and not any(a @ b < 0 < (a @ tangentes[0]) * (b @ tangentes[0]) for a, b in zip(sentidos, sentidos[1:], strict=False)):
         return None
 
     secuencia = Sequence_TopoDS_Shape()
@@ -1198,7 +1223,11 @@ def _secciones_giradas(espina, perfiles, por_tramo=16):
             datos.append((local, np.array([pesos.Value(m + 1) for m in range(pesos.Length())])))
         aristas.append((juntas.Degree(), nudos, veces, datos))
 
+    ley = PchipInterpolator(np.linspace(0.0, 1.0, len(_LEY_CINTURA)), _LEY_CINTURA) if cintura else None
+
     def seccion(tramo, parte, lugar):
+        if ley is not None:     # la distancia se cuenta desde el perfil del medio
+            parte = float(ley(parte)) if tramo else 1.0 - float(ley(1.0 - parte))
         alambre = BRepBuilderAPI_MakeWire()
         for grado, nudos, veces, datos in aristas:
             (p0, w0), (p1, w1) = datos[tramo], datos[tramo + 1]
@@ -1222,11 +1251,11 @@ def _secciones_giradas(espina, perfiles, por_tramo=16):
     return salida + [seccion(len(lugares) - 2, 1.0, lugares[-1])]
 
 
-def _por_linea_central(espina, perfiles, solido, vieja=False):
+def _por_linea_central(espina, perfiles, solido, vieja=False, cintura=False):
     # shortcut: entre perfiles intermedios la mezcla es recta (quiebre suave); una receta vieja queda como estaba
     if not vieja:
         try:
-            giradas = _secciones_giradas(espina, perfiles)
+            giradas = _secciones_giradas(espina, perfiles, cintura=cintura)
             if giradas is not None:
                 return _loft_directo(giradas, solido, False, False, False)
         except _Retorcida:
