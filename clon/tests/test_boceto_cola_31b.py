@@ -1,10 +1,12 @@
 """Lote 31B del carril Pantalla de Boceto."""
 import pytest
+import test_boceto_rep_pantalla as rep
 
 from omnicad.restricciones.boceto import Boceto
 from omnicad.restricciones.boceto_desfase import AVISO_CRUCE
 
 T = 0.01
+app_qt, ventana_del_modulo, ventana = rep.app_qt, rep.ventana_del_modulo, rep.ventana      # las mismas fixtures
 
 
 def _limpiar(*figuras):
@@ -70,3 +72,23 @@ def test_b1683_un_perfil_avisa_si_el_hueco_y_el_borde_se_cruzan():
     hueco = [b.agregar_linea(ids[i], ids[(i + 1) % 4]) for i in range(4)]
     assert b.copia().desfasar_perfil(borde + hueco, -1)[1] == []
     assert b.desfasar_perfil(borde + hueco, -2)[1] == [AVISO_CRUCE]
+
+
+def _radial(v):
+    """{texto: activo} del menú radial de Boceto, y sus filas de abajo."""
+    items = {i.texto: i.activo for i in v._items_radial_boceto()}
+    filas = {f[0]: (f[3] if len(f) > 3 else True) for f in v._contexto_radial() if f}
+    return items, filas
+
+
+def test_el_menu_radial_pone_en_gris_lo_mismo_que_la_cinta_en_boceto_3d(ventana):
+    rep._boceto3d(ventana, "linea")
+    items, filas = _radial(ventana)
+    assert [t for t, activo in items.items() if not activo] == ["Proyectar", "Desfase", "Cota de boceto"]
+    assert filas["Manija de spline"] is False
+    ventana.modo_boceto.paleta.checks["boceto3d"].setChecked(False)         # sin Boceto 3D vuelven todas
+    items, filas = _radial(ventana)
+    assert all(items.values()) and filas["Manija de spline"]
+    ventana.modo_boceto.cancelar()
+    items = _radial(ventana)[0]
+    assert items.pop("Terminar boceto") is False and all(items.values())     # fuera del boceto piden el plano
