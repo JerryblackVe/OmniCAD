@@ -1708,15 +1708,12 @@ def _cascara(forma, caras, espesor, union):
             elif (resultado := _cascara_con_labio(forma, caras, espesor, union)) is not None:
                 return resultado
     try:
-        resultado = _validar(_cascara_del_kernel(forma, caras, espesor, union), "Vaciado")
-        # B-470: BRepCheck da por válida una cáscara abierta sin sólido. B-524: ShapeFix «repara» un resultado
-        # inválido y le cambia el volumen (un vaciado hacia adentro salía más grande): se vuelve a controlar.
-        if not geo.solidos(resultado) or _resultado_imposible(forma, resultado, espesor):
-            raise geo.ErrorGeometria(_falla_kernel(forma, espesor))
-        return resultado
+        return _cascara_sana(forma, caras, espesor, union)
     except geo.ErrorGeometria as e:
         alternativo = (_cascara_por_desfase(forma, caras, -espesor) if espesor < 0
                        else _cascara_exterior_por_desfase(forma, caras, espesor, union == GeomAbs_Intersection))
+        if espesor < 0 and alternativo is not None:
+            alternativo = _sin_pared_fina(forma, caras, espesor, union, alternativo)
         if alternativo is None and espesor < 0 and not isinstance(e, geo.ErrorRecursos):
             alternativo = _cascara_por_partes(forma, caras, espesor, union)
         if alternativo is not None:
@@ -1730,6 +1727,43 @@ def _cascara(forma, caras, espesor, union):
             raise geo.ErrorGeometria(
                 "⚠ Pared o chaflán más fino que el espesor") from e
         raise
+
+
+def _cascara_sana(forma, caras, espesor, union):
+    """El vaciado del kernel, ya controlado."""
+    resultado = _validar(_cascara_del_kernel(forma, caras, espesor, union), "Vaciado")
+    # B-470: BRepCheck da por válida una cáscara abierta sin sólido. B-524: ShapeFix «repara» un resultado
+    # inválido y le cambia el volumen (un vaciado hacia adentro salía más grande): se vuelve a controlar.
+    if not geo.solidos(resultado) or _resultado_imposible(forma, resultado, espesor):
+        raise geo.ErrorGeometria(_falla_kernel(forma, espesor))
+    return resultado
+
+
+def _sin_pared_fina(forma, caras, espesor, union, plan_b):
+    """B-2205: el plan B barre en recto la tapa del hueco y en una solevación la pared podía quedar más fina que lo pedido
+    (0,9 mm en vez de 1 con rieles; hasta 0,01 en otras), con «ok». En un paso nuevo se prueba la unión redondeada del
+    kernel (hacia adentro da la misma pared). Donde no puede, y en lo ya guardado, sale el plan B con aviso: convertirlo en
+    error dejaría sin vaciar piezas que hoy se vacían."""
+    try:
+        # la pared es la distancia de lo sacado a las caras que se conservan: vale con cualquier forma de boca
+        sacado = geo.booleano(forma, plan_b, "cortar")
+        piel = geo.compuesto([c for c in geo.caras(forma) if not _contiene(caras, c)])
+        if BRepExtrema_DistShapeShape(sacado, piel).Value() >= 0.99 * abs(espesor):
+            return plan_b
+    except geo.ErrorRecursos:
+        raise
+    except Exception:  # noqa: BLE001 — si no se puede medir, el resultado de siempre
+        return plan_b
+    if _NUEVO.get() and union != GeomAbs_Arc and geo.es_forma_libre(forma):
+        try:
+            return _cascara_sana(forma, caras, espesor, GeomAbs_Arc)
+        except geo.ErrorRecursos:
+            raise
+        except geo.ErrorGeometria:
+            pass
+    if (notas := _REDONDEADO.get()) is not None:
+        notas.append("fina")
+    return plan_b
 
 
 def _cascara_del_kernel(forma, caras, espesor, union):
@@ -2212,6 +2246,8 @@ def _vaciar(forma, caras, ti, te, union, avisos):
     if avisos is not None:
         if "labio" in notas:
             avisos.append("Labio en punta: editá el paso para cerrarlo.")
+        if "fina" in notas:
+            avisos.append("Quedó pared más fina que la pedida.")
         if True in notas and union == GeomAbs_Intersection:
             avisos.append("Afuera quedó con las esquinas redondeadas." if _VIVA.get()
                           else "Afuera quedó redondeado: editá para avivar.")

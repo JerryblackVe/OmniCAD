@@ -2,6 +2,7 @@
 Una arista entre dos caras curvas que es tangente en una parte y viva en otra (círculo → polígono) hace fallar siempre la
 unión afilada del kernel: con una así se va directo al plan B."""
 import pytest
+from OCP.GeomAbs import GeomAbs_Arc
 
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import solidos_modificar as sm
@@ -12,7 +13,14 @@ from test_solevacion_lisa import ALTO, _circulo, _ranura, sc
 def test_con_arista_mixta_va_al_plan_b_sin_esperar_al_kernel(monkeypatch):
     forma = _solevacion_ancha()
     base = min(geo.caras(forma), key=lambda c: abs(geo.centro_masa(c, True)[2]))
-    monkeypatch.setattr(sm, "_cascara_una_vez", lambda *a: pytest.fail("esperó al kernel (~2 min en la VPS)"))
+    original = sm._cascara_una_vez
+
+    def sin_la_afilada(f, caras, espesor, union):      # la redondeada falla en ~2 s (B-2205) y sí se prueba
+        if union != GeomAbs_Arc:
+            pytest.fail("esperó al kernel (~2 min en la VPS)")
+        return original(f, caras, espesor, union)
+
+    monkeypatch.setattr(sm, "_cascara_una_vez", sin_la_afilada)
     resultado = sm.vaciado(forma, [base], espesor_interior=1.0)
     assert geo.es_valida(resultado) and abs(geo.volumen_exacto(resultado) - 61654) < 100
 
