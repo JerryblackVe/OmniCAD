@@ -77,7 +77,10 @@ def desempacar(d, forma_de):
                             ResultadoSolver(*u(b["solver"])))
         br.envuelto = u(b.get("envuelto"))        # `get`: fotos anteriores sin la clave
         if br.envuelto and b.get("cara"):         # la hoja sale de la cara guardada, no de la del cuerpo ya cambiado
-            br.poner_hoja(u(b["cara"]))
+            try:
+                br.poner_hoja(u(b["cara"]))
+            except Exception:  # noqa: BLE001 — archivo ajeno: se pierde la hoja, no el paso (lo avisa `OpCongelada`)
+                pass
         if b["solver3d"] is not None:
             br.solver3d = Resultado3D(*u(b["solver3d"]))
         return br
