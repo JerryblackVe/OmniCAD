@@ -1314,6 +1314,7 @@ def _demasiado_grueso(forma, espesor, hueco=False):
 # B-2166/B-2168: el vaciado en curso pide la esquina de AFUERA viva (afilado, version_vaciado 3); y, si no salió, si quedó
 # redondeada (para avisar). Van por contexto: los lee lo que está 5 llamadas más abajo.
 _VIVA = ContextVar("vaciado_viva", default=False)
+_NUEVO = ContextVar("vaciado_nuevo", default=False)     # version_vaciado 3 (B-2170: el labio)
 _REDONDEADO = ContextVar("vaciado_redondeado", default=None)
 
 
@@ -1559,7 +1560,70 @@ def _cascara_exterior_por_desfase(forma, caras, espesor, afilado=False):
     return resultado
 
 
+def _boca_suave(forma, caras):
+    """¿Todo el borde de cada cara quitada sigue tangente en una cara que queda (tapa con empalme, media esfera sobre un
+    cilindro)? Ahí la pared de afuera sube más allá del borde."""
+    mapa = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+    for cara in caras:
+        # Solo la boca de arriba de todo: el piso de un rebaje sigue por el camino del kernel, que forra sus paredes.
+        normal = np.asarray(_punto_normal(cara)[1], float)
+        alcance = [max(float(np.dot((x, y, z), normal)) for x in (a[0], b[0]) for y in (a[1], b[1]) for z in (a[2], b[2]))
+                   for a, b in (geo.caja_envolvente(cara), geo.caja_envolvente(forma))]
+        if alcance[0] < alcance[1] - 1e-4:
+            return False
+        for arista in _unicos(cara, TopAbs_EDGE):
+            arista = TopoDS.Edge(arista)
+            if BRep_Tool.Degenerated_s(arista) or BRep_Tool.IsClosed_s(arista, cara):     # costura de la propia cara
+                continue
+            otras = [TopoDS.Face(c) for c in _padres(mapa, arista) if not c.IsSame(cara)]
+            if len(otras) != 1 or _contiene(caras, otras[0]):
+                return False
+            curva = BRepAdaptor_Curve(arista)
+            for t in np.linspace(curva.FirstParameter(), curva.LastParameter(), 5):
+                coseno = float(_normal_en_arista(arista, cara, t) @ _normal_en_arista(arista, otras[0], t))
+                if coseno < math.cos(math.radians(1.0)):
+                    return False
+    return bool(caras)
+
+
+def _cascara_con_labio(forma, caras, espesor, union):
+    """B-2170 y B-2171: hacia afuera con la boca suave. El kernel cortaba la pared en el plano de la cara quitada (el
+    labio quedaba en punta) o fallaba (media esfera). Es el desfase menos el cuerpo y menos lo que está sobre cada cara
+    quitada siguiendo sus normales, así que el labio cierra con una cara de `espesor`. None si no se pudo."""
+    from OCP.BRepOffsetAPI import BRepOffsetAPI_MakeThickSolid
+    try:
+        exterior = _desfase_afuera(forma, espesor, union)
+        resultado = geo.booleano(exterior, forma, "cortar")
+        for cara in caras:
+            sobre = BRepOffsetAPI_MakeThickSolid()
+            sobre.MakeThickSolidBySimple(cara, espesor * 1.5)
+            tapa = sobre.Shape()
+            if geo.volumen_exacto(tapa) < 0:
+                tapa = tapa.Reversed()
+            resultado = geo.booleano(resultado, tapa, "cortar")
+        tope = geo.volumen_exacto(exterior) - geo.volumen_exacto(forma)
+        if (len(geo.solidos(resultado)) == len(geo.solidos(forma)) and geo.es_valida(resultado)
+                and 0 < geo.volumen_exacto(resultado) <= tope * (1 + 1e-6)):
+            return resultado
+    except geo.ErrorRecursos:
+        raise
+    except Exception:  # noqa: BLE001 — vía aparte: si falla, sigue el camino de siempre
+        pass
+    return None
+
+
 def _cascara(forma, caras, espesor, union):
+    if espesor > 0:
+        try:
+            suave = _boca_suave(forma, caras)
+        except Exception:  # noqa: BLE001 — si no se puede medir el borde, el camino de siempre
+            suave = False
+        if suave:
+            if not _NUEVO.get():
+                if (notas := _REDONDEADO.get()) is not None:
+                    notas.append("labio")
+            elif (resultado := _cascara_con_labio(forma, caras, espesor, union)) is not None:
+                return resultado
     try:
         resultado = _validar(_cascara_del_kernel(forma, caras, espesor, union), "Vaciado")
         # B-470: BRepCheck da por válida una cáscara abierta sin sólido. B-524: ShapeFix «repara» un resultado
@@ -1820,7 +1884,8 @@ def _vaciado_acotado(forma, caras, ti, te, union, avisos):
         salida = os.path.join(tmp, "vaciado.brep")
         try:
             hecho = aislado.correr("vaciado_de_cuerpo", forma, TOPE_VACIADO, indices=indices, ti=ti, te=te,
-                                   redondeada=union == GeomAbs_Arc, salida=salida, viva=_VIVA.get())
+                                   redondeada=union == GeomAbs_Arc, salida=salida, viva=_VIVA.get(),
+                                   nuevo=_NUEVO.get())
         except aislado.TiempoAgotado as e:
             raise geo.ErrorGeometria(_NO_TERMINA_VACIADO) from e
         except aislado.TareaAislada as e:
@@ -1834,13 +1899,13 @@ def _vaciado_acotado(forma, caras, ti, te, union, avisos):
         return intercambio.leer_brep_binario(salida)
 
 
-def _vaciado_aparte(forma, indices, ti, te, redondeada, salida, viva=False):
+def _vaciado_aparte(forma, indices, ti, te, redondeada, salida, viva=False, nuevo=False):
     """Lo que corre el proceso aparte de `_vaciado_acotado`: deja el cuerpo vaciado en `salida` (BREP) y devuelve sus avisos
     y el texto de su error (None si salió)."""
     from . import aislado, intercambio
     todas, avisos = geo.caras(forma), []
     aislado.EN_VACIADO = True
-    antes = _VIVA.set(viva)
+    antes = _VIVA.set(viva), _NUEVO.set(nuevo)
     try:
         union = GeomAbs_Arc if redondeada else GeomAbs_Intersection        # el enum no viaja por JSON
         intercambio.escribir_brep_binario(_vaciar(forma, [todas[i] for i in indices], ti, te, union, avisos), salida)
@@ -1848,7 +1913,8 @@ def _vaciado_aparte(forma, indices, ti, te, redondeada, salida, viva=False):
         return {"error": str(e), "avisos": avisos, "corte": isinstance(e, geo.ErrorRecursos)}
     finally:
         aislado.EN_VACIADO = False      # el trabajador sigue vivo para otras tareas
-        _VIVA.reset(antes)
+        _VIVA.reset(antes[0])
+        _NUEVO.reset(antes[1])
     return {"error": None, "avisos": avisos}
 
 
@@ -1962,14 +2028,16 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
     te = float(espesor_exterior) if direccion in ("exterior", "ambos") else 0.0
     if ti < 0 or te < 0 or (direccion != "exterior" and ti <= 0) or (direccion != "interior" and te <= 0):
         raise geo.ErrorGeometria("⚠ Espesores del vaciado deben ser positivos")
+    elegidas = list(caras_quitar or [])
     if any(map(_es_filete, geo.caras(forma))):   # B-306 (gemelo): el kernel también tarda minutos (M8: 124 s) y falla
         raise geo.ErrorGeometria("Rosca modelada: no se puede vaciar.")
     elegidas = list(caras_quitar or [])
-    antes = _VIVA.set(bool(esquina_viva) and union == GeomAbs_Intersection)
+    antes = _VIVA.set(bool(esquina_viva) and union == GeomAbs_Intersection), _NUEVO.set(bool(esquina_viva))
     try:
         resultado = _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos)
     finally:
-        _VIVA.reset(antes)
+        _VIVA.reset(antes[0])
+        _NUEVO.reset(antes[1])
     _control_final(forma, resultado, te, not elegidas)
     _control_bordes(forma, resultado, abierta_es_error, avisos)
     return resultado
@@ -1992,6 +2060,11 @@ def _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos):
     caras = [c for i, c in enumerate(elegidas) if not _contiene(elegidas[:i], c)]
     cadena = caras_en_cadena(forma, elegidas) if tangente else caras
     total, sumo = len(geo.caras(forma)), len(cadena) > len(caras)
+    limpia, elegidas_limpias = forma, caras
+    if sumo:        # B-2170: el intento con la cadena deja tolerancias cambiadas en el cuerpo y el reintento fallaba
+        copia = BRepBuilderAPI_Copy(forma)
+        limpia = copia.Shape()
+        elegidas_limpias = [TopoDS.Face(copia.ModifiedShape(c)) for c in caras]
     if len(cadena) < total:
         try:
             return _vaciar_elegidas(forma, cadena, ti, te, union, avisos)
@@ -2003,7 +2076,7 @@ def _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos):
     elif not sumo:
         raise geo.ErrorGeometria("No quedó pared: elegí menos caras.")
     # B-536/B-1755: con empalmes, la cadena de una tapa se lleva el cuerpo (9 de 10 caras) y no queda qué vaciar
-    resultado = _vaciar_elegidas(forma, caras, ti, te, union, avisos)
+    resultado = _vaciar_elegidas(limpia, elegidas_limpias, ti, te, union, avisos)
     if avisos is not None:
         avisos.append("Sin Cadena tangente: tomaba casi todo.")
     return resultado
@@ -2048,9 +2121,12 @@ def _vaciar(forma, caras, ti, te, union, avisos):
         resultado = _vaciar_en_si(forma, caras, ti, te, union, avisos)
     finally:
         _REDONDEADO.reset(antes)
-    if notas and union == GeomAbs_Intersection and avisos is not None:
-        avisos.append("Afuera quedó con las esquinas redondeadas." if _VIVA.get()
-                      else "Afuera quedó redondeado: editá para avivar.")
+    if avisos is not None:
+        if "labio" in notas:
+            avisos.append("Labio en punta: editá el paso para cerrarlo.")
+        if True in notas and union == GeomAbs_Intersection:
+            avisos.append("Afuera quedó con las esquinas redondeadas." if _VIVA.get()
+                          else "Afuera quedó redondeado: editá para avivar.")
     return resultado
 
 
