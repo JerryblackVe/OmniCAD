@@ -26,10 +26,10 @@ def _sc_crear():
     return solidos_crear
 
 
-def _por_cuerpo(refs, estado, que="aristas"):
+def _por_cuerpo(refs, estado, que="aristas", tramos=None):
     """{id de cuerpo: [subformas]} a partir de referencias a caras o aristas (pueden ser de varios cuerpos)."""
     grupos = {}
-    for e in _resolver_todas(refs, estado, ("arista",) if que == "aristas" else ("cara",)):
+    for e in _resolver_todas(refs, estado, ("arista",) if que == "aristas" else ("cara",), tramos=tramos):
         if e.cuerpo is None:
             raise ErrorOperacion(f"Solo se pueden usar {que} de cuerpos.")
         grupos.setdefault(e.cuerpo, []).append(e.forma)
@@ -427,9 +427,10 @@ class OpEmpalme(Operacion):
     PARAMS = {"tipo": "empalme", "aristas": [], "tipo_radio": "constante", "radio": "1 mm", "radio_fin": "2 mm",
               "cuerda": "1 mm", "radio2": "1 mm", "continuidad": "g1", "esquina": "bola", "setback": "2 mm", "cadena_tangente": True, "caras_a": [], "caras_b": [], "regla": "todas",
               "redondeos": "ambos", "puntos_radio": [], "conjuntos": [], "central": None, "laterales": [], "peso_tangencia": "1",
-              "version_cadena": 2, "version_perfil": 2}
-    # B-2070: con la cadena apagada, una receta vieja sigue llevándosela. B-2143: y orienta por el centro de la cara
-    migrar_receta = _migrador("version_cadena", "version_perfil")
+              "version_cadena": 2, "version_perfil": 2, "version_tramos": 2}
+    # B-2070: con la cadena apagada, una receta vieja sigue llevándosela. B-2143: y orienta por el centro de la cara.
+    # B-2146: y ante una arista partida por un paso de antes toma un solo tramo (avisando)
+    migrar_receta = _migrador("version_cadena", "version_perfil", "version_tramos")
     EXPRESIONES = ("radio", "radio_fin", "cuerda", "radio2", "setback", "peso_tangencia")
     OPCIONES = {"tipo": ("empalme", "reglas", "completo"), "tipo_radio": ("constante", "cuerda", "variable", "asimetrico"),
                 "continuidad": ("g1", "g2"), "esquina": ("bola", "setback"),
@@ -476,8 +477,10 @@ class OpEmpalme(Operacion):
                     "setback": ctx.evaluar(d["setback"]),
                     "radios": [(0.0, r0), *medios, (1.0, ctx.evaluar(d["radio_fin"]))]}
         por_cuerpo = {}
+        enteros = _version_de(p, "version_tramos") == 2
         for d in [p, *(dict(self.PARAMS, **c) for c in p.get("conjuntos") or [])]:
-            for cid, aristas in _por_cuerpo(d["aristas"], estado).items():
+            # un radio variable por tramo sería otra forma: ahí solo se avisa
+            for cid, aristas in _por_cuerpo(d["aristas"], estado, tramos=enteros and d["tipo_radio"] != "variable").items():
                 por_cuerpo.setdefault(cid, []).append(dict(grupo(d), aristas=aristas))
         for cid, grupos in por_cuerpo.items():
             c = estado.cuerpo(cid)
@@ -493,8 +496,9 @@ class OpChaflan(Operacion):
     «Voltear» para pasar la primera distancia a la otra cara."""
     TIPO, ETIQUETA, ICONO = "chaflan", "Chaflán", "◸"
     PARAMS = {"aristas": [], "tipo": "distancia_igual", "distancia": "1 mm", "distancia2": "1 mm",
-              "angulo": "45 deg", "voltear": False, "cadena_tangente": True, "esquina": "chaflan", "version_cadena": 2}
-    migrar_receta = _migrador("version_cadena")     # B-2142: como el empalme (B-2070)
+              "angulo": "45 deg", "voltear": False, "cadena_tangente": True, "esquina": "chaflan", "version_cadena": 2,
+              "version_tramos": 2}
+    migrar_receta = _migrador("version_cadena", "version_tramos")     # B-2142 y B-2146: como el empalme
     EXPRESIONES = ("distancia", "distancia2", "angulo")
     OPCIONES = {"tipo": ("distancia_igual", "dos_distancias", "distancia_angulo"), "esquina": ("chaflan", "inglete", "mezcla")}
 
@@ -506,7 +510,7 @@ class OpChaflan(Operacion):
         grupo = {"tipo": p["tipo"], "distancia": ctx.evaluar(p["distancia"]),
                  "distancia2": ctx.evaluar(p["distancia2"]), "angulo": ctx.evaluar(p["angulo"], ANGULO),
                  "voltear": p["voltear"]}
-        for cid, aristas in _por_cuerpo(p["aristas"], estado).items():
+        for cid, aristas in _por_cuerpo(p["aristas"], estado, tramos=_version_de(p, "version_tramos") == 2).items():
             c = estado.cuerpo(cid)
             avisos = []                  # B-855: si el conteo no llegó, aviso de 1 renglón (la compuerta no rechaza)
             c.forma = sm.chaflan(c.forma, [dict(grupo, aristas=aristas)], cadena_tangente=p["cadena_tangente"],

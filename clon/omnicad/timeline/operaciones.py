@@ -1441,9 +1441,9 @@ def _resolver(ref, estado, tipos=()):
     return e
 
 
-def _resolver_todas(lista, estado, tipos=(), de_a_una=False):
+def _resolver_todas(lista, estado, tipos=(), de_a_una=False, tramos=None):
     try:
-        salida = ent.resolver_todas(lista, estado, de_a_una)
+        salida = ent.resolver_todas(lista, estado, de_a_una, tramos)
     except ent.ReferenciaMalFormada as e:
         raise ParametroMalFormado(e.valor, e.detalle) from e
     except ent.ErrorReferencia as e:

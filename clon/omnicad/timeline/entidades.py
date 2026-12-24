@@ -533,9 +533,25 @@ def secciones_al_dia(lista, estado):
     return salida
 
 
-def resolver_todas(lista, estado, de_a_una=False):
+def _tramos(ref, estado, juntar):
+    """B-2146: las aristas en que un paso de antes partió la referida, o [] (ver `referencias.tramos`)."""
+    if not (isinstance(ref, dict) and ref.get("tipo") == "arista"):
+        return []
+    validar(ref)
+    cuerpo = _cuerpo(estado, ref["cuerpo"])
+    local = _forma_local(cuerpo, estado)       # B-71, como `_resolver_en_componente`
+    forma = cuerpo.forma if local is None else local
+    subs = refs.tramos(forma, ref, juntar)
+    if subs and local is not None:
+        aca, alla = refs.subformas(local, "arista"), refs.subformas(cuerpo.forma, "arista")
+        subs = [alla[next(k for k, x in enumerate(aca) if x.IsSame(s))] for s in subs]
+    return [Entidad("arista", forma=s, cuerpo=cuerpo.id) for s in subs]
+
+
+def resolver_todas(lista, estado, de_a_una=False, tramos=None):
     """Resuelve una lista de referencias (None = vacía). Las subformas del mismo cuerpo y los perfiles no se repiten.
-    `de_a_una` (solevación): cada referencia vale por una sola sección (H2)."""
+    `de_a_una` (solevación): cada referencia vale por una sola sección (H2). `tramos` (empalme y chaflán, B-2146):
+    una arista partida por un paso de antes vale por todos sus tramos (True) o solo se avisa (False)."""
     if lista is not None and not isinstance(lista, (list, tuple)):
         raise ReferenciaMalFormada(lista, "se esperaba una lista de referencias")
     lista, avisos = perfiles_al_dia(secciones_al_dia(lista, estado) if de_a_una else lista, estado)
@@ -543,11 +559,12 @@ def resolver_todas(lista, estado, de_a_una=False):
         raise ErrorReferencia(avisos[0])
     salida, juntos = [], _perfiles_juntos(lista, estado)
     for i, ref in enumerate(lista):
-        ent = juntos[i] if i in juntos else resolver(ref, estado)
-        if ent.forma is not None and ent.tipo in ("cara", "arista", "vertice", "perfil") and any(
-                e.forma is not None and e.forma.IsSame(ent.forma) for e in salida):
-            continue
-        salida.append(ent)
+        partes = [] if tramos is None else _tramos(ref, estado, tramos)
+        for ent in partes or [juntos[i] if i in juntos else resolver(ref, estado)]:
+            if ent.forma is not None and ent.tipo in ("cara", "arista", "vertice", "perfil") and any(
+                    e.forma is not None and e.forma.IsSame(ent.forma) for e in salida):
+                continue
+            salida.append(ent)
     return salida
 
 

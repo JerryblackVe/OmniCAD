@@ -610,7 +610,8 @@ class OpSupEmpalme(_OpSuperficie):
               "tipo_radio": "constante", "radio_fin": "2 mm", "esquina": "bola", "setback": "2 mm",
               "tipo_chaflan": "distancia_igual", "distancia2": "1 mm", "angulo": "45 deg", "voltear": False,
               "esquina_chaflan": "chaflan", "radio2": "1 mm", "continuidad": "g1", "caras_a": [], "caras_b": [],
-              "regla": "todas", "redondeos": "ambos", "central": None, "laterales": [], "version_perfil": 2}
+              "regla": "todas", "redondeos": "ambos", "central": None, "laterales": [], "version_perfil": 2,
+              "version_tramos": 2}
     EXPRESIONES = ("medida", "radio_fin", "setback", "distancia2", "angulo", "radio2")
     OPCIONES = {"tipo": ("empalme", "chaflan", "reglas", "completo"),
                 "tipo_radio": ("constante", "cuerda", "variable", "asimetrico"), "continuidad": ("g1", "g2"),
@@ -623,7 +624,7 @@ class OpSupEmpalme(_OpSuperficie):
     def migrar_receta(d):
         params = d.get("params", {})
         if isinstance(params, dict):
-            d = dict(d, params={"cadena_tangente": False, "version_perfil": 1, **params})
+            d = dict(d, params={"cadena_tangente": False, "version_perfil": 1, "version_tramos": 1, **params})
         return d
 
     def _grupo(self, ctx, medida):
@@ -649,7 +650,9 @@ class OpSupEmpalme(_OpSuperficie):
         if self.p["tipo"] == "completo":
             return OpEmpalme._completo(self, estado)
         grupos = {}
-        for e in _resolver_todas(self.p["aristas"], estado, ("arista",)):
+        juntar = (_version_de(self.p, "version_tramos") == 2       # B-2146, como en el sólido
+                  and not (self.p["tipo"] == "empalme" and self.p["tipo_radio"] == "variable"))
+        for e in _resolver_todas(self.p["aristas"], estado, ("arista",), tramos=juntar):
             grupos.setdefault(e.cuerpo, []).append(e.forma)
         if not grupos:
             raise ErrorOperacion("Elegí las aristas.")
