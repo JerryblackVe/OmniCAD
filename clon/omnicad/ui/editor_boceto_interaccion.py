@@ -3,7 +3,7 @@
 
 import contextlib
 import time
-from functools import partial
+from functools import partial, wraps
 
 import numpy as np
 from PySide6.QtGui import QBrush
@@ -59,6 +59,31 @@ from ..restricciones.solver import _grupos, _volver, foto
 from .visor3d import ZOOM_MUESCA
 
 TANDA_AL_SOLTAR_S = 0.03      # B-1530: cada tanda al soltar traba esto más una vuelta del solver (150 puntos: <100 ms)
+
+
+def _sin_romper(mover):
+    """Un evento de arrastre nunca deja en conflicto un boceto que estaba bien: si el solver no llega, vuelve al anterior.
+    Antes quedaban escritas las coordenadas sin solución y ni soltar las arreglaba (tangente en la copia de un desfase)."""
+    @wraps(mover)
+    def envuelto(self, ident, *args):
+        previo, antes, ultimo = self.resultado, foto(self.b), self._ultimo
+        inicio = getattr(self, "_foto_arrastre", None)
+        inicio = inicio and dict(inicio[0])          # B-740: `_mover_punto` corre ahí los extremos de los arcos
+        mover(self, ident, *args)
+        if previo is None or not previo.ok or self.resultado.ok:
+            return
+        _volver(self.b, antes)
+        self.resultado, self._ultimo = previo, ultimo   # la curva alcanza al cursor cuando se pueda de nuevo
+        if inicio is None:
+            self._foto_arrastre = None
+        else:
+            self._foto_arrastre[0].update(inicio)
+        self._cache_cortes, self._indice_inf = {}, None
+        if self._conflictos is None:                 # se resolvió el boceto entero y ya había avisado el conflicto
+            self._conflictos, self._redundantes = [], None
+            self.cambio.emit()
+        self.update()
+    return envuelto
 
 
 class LienzoInteraccionMixin:
@@ -536,6 +561,7 @@ class LienzoInteraccionMixin:
         self.cambio.emit()                            # los rellenos de los perfiles siguen al texto (B-137)
         self.update()
 
+    @_sin_romper
     def _mover_curva(self, cid, modo, cur):
         if modo == "deslizar":
             self._deslizar_texto(cid, cur)
@@ -592,6 +618,7 @@ class LienzoInteraccionMixin:
         inicio = getattr(self, "_foto_arrastre", None)   # los que una copia rehecha suma en el arrastre tampoco enganchan
         return self._acompanan + ([i for i in self.b.puntos if i not in inicio[0]] if inicio else [])
 
+    @_sin_romper
     def _mover_punto(self, pid, cur):
         """Arrastra un punto; si es el centro de arcos, el arco entero lo acompaña."""
         if getattr(self, "_foto_arrastre", None) is None:
