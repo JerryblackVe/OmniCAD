@@ -272,7 +272,7 @@ LADO_SIMBOLO = 22      # px: el cuadrito de cada restricción. A 18 px el glifo 
 # Relaciones entre dos curvas: el símbolo aparece junto a cada una (Fusion), no solo junto a la primera
 RELACION_ENTRE_DOS = ("paralela", "perpendicular", "igual", "colineal", "tangente", "concentrica", "curvatura")
 # Herramientas que piden curvas (clic sobre la geometría): cuántas y de qué tipos.
-PICKS = {"circulo_2t": (2, ("linea",)), "circulo_3t": (3, ("linea",)), "empalme": (2, ("linea", "arco", "circulo")),
+PICKS = {"circulo_2t": (2, ("linea",)), "circulo_3t": (3, ("linea",)), "empalme": (2, ("linea", "arco", "circulo", "spline")),
          "chaflan": (2, ("linea",)), "chaflan_dist_angulo": (2, ("linea",)), "chaflan_dos_dist": (2, ("linea",)),
          "curva_fusion": (2, None), "desfase": (1, None), "recortar": (1, None), "alargar": (1, None),
          "partir": (1, None), "desglosar_texto": (1, ("texto",)), "manija": (1, ("spline",)),

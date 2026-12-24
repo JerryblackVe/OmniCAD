@@ -2607,8 +2607,8 @@ def _exigir_seleccion_esquina(vertice, primera, segunda, nombres):
 
 
 @herramienta("sketch_fillet", "boceto",
-             "Empalme de boceto (Fusion: Empalme en el boceto): redondea la esquina entre dos curvas (líneas, arcos o "
-             "círculos) con un arco tangente; recorta las curvas, agrega las tangencias y la cota de radio. radius "
+             "Empalme de boceto (Fusion: Empalme en el boceto): redondea la esquina entre dos curvas (líneas, arcos, "
+             "círculos o splines abiertas) con un arco tangente; recorta las curvas, agrega las tangencias y la cota de radio. radius "
              "puede ser una expresión con parámetros (queda en la cota). Con point1/point2 se elige qué parte de cada "
              "curva se conserva; sin ellos, la parte más larga. Admite vertex en lugar de las curvas.", modifica=True)
 def sketch_fillet(sesion, radius: Expr, entity1: int | None = None, entity2: int | None = None,
@@ -2631,9 +2631,9 @@ def sketch_fillet(sesion, radius: Expr, entity1: int | None = None, entity2: int
     def empalmar(b):
         a, c, xy1, xy2 = entity1, entity2, p1, p2
         if vertex is not None:
-            (a, c), (xy1, xy2) = b._esquina_por_vertice(vertex, ("linea", "arco"))
+            (a, c), (xy1, xy2) = b._esquina_por_vertice(vertex, ("linea", "arco", "spline"))
         for k, que in ((a, "entity1"), (c, "entity2")):
-            _curva(b, k, ("linea", "arco", "circulo"), que)
+            _curva(b, k, ("linea", "arco", "circulo", "spline"), que)
         if a == c:
             raise ErrorBoceto("Elegí dos curvas distintas.")
         arco = b.empalme(a, c, valor, xy1, xy2, expresion, vertice=vertex)

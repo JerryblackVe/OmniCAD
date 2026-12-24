@@ -1013,6 +1013,6 @@ class LienzoCrearMixin:
         pid = self._punto_cercano(pos)
         if pid is None or sum(pid in (c.extremos() or ()) for c in self.b.curvas.values()) < 2:
             return None                        # una punta libre no es esquina: el clic elige la curva
-        tipos = ("linea", "arco") if self.herramienta == "empalme" else ("linea",)
+        tipos = ("linea", "arco", "spline") if self.herramienta == "empalme" else ("linea",)
         curvas, lados = self.b._esquina_por_vertice(pid, tipos)
         return (pid, curvas, lados) if all(self._visible(self.b.curvas[k]) for k in curvas) else None
