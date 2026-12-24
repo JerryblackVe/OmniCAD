@@ -3132,7 +3132,9 @@ def _juzgar(forma, quitadas, ti, resultado, afilado):
             return esquinas is None or _distancia(v, esquinas) > 1.45 * ti
 
         # ponytail: hasta 40 caras; un lado macizo entero toca muchas
+        # B-2169: justo sobre un plano el clasificador se equivoca; se confirma corrido un pelo
         falta = any(_estado(despues, p) == "dentro" and _estado(antes, p) == "dentro" and lejos(p)
+                    and _estado(despues, p + np.array((.0013, .0017, .0019))) == "dentro"
                     for p in _puntos_de_prueba(quedan[:40], ti))
         redondeado = False
         for _a, m, normales in rincones:
