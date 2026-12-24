@@ -3,7 +3,7 @@
 La única cola de trabajo. Lo que no está acá no se toma. Ordena este archivo, no la columna «Dificultad» de las listas.
 Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJECT_LOG.md`. Quién toma qué: [secciones.md](secciones.md).
 
-**Para la versión nueva (Gerardo, 23/12) faltan:** B-1333 y B-1419 (rojos de plugins en Windows), B-1085, B-2126, B-2137, B-2153, referencias (B-2022), los plugins de fábrica Cortar y unir, Trazador y Organizador (P-593), con Anotaciones ya de fábrica y todos probados como usuario, suite completa de Windows, humo e instalador.
+**Para la versión nueva (Gerardo, 23/12) faltan:** B-1333 y B-1419 (rojos de plugins en Windows), B-1085, B-2126, B-2137, referencias (B-2022), los plugins de fábrica Cortar y unir, Trazador y Organizador (P-593), con Anotaciones ya de fábrica y todos probados como usuario, suite completa de Windows, humo e instalador.
 
 ## Ahora
 

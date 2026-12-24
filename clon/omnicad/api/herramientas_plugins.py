@@ -228,8 +228,7 @@ def clear_plugin_overlays(sesion, plugin: str | None = None):
     """plugin: ID del plugin; omitido borra los de todos."""
     if not plugin:
         return {"removed": sdk_vista.quitar_capas(sesion.doc)}
-    # B-1326 (N2): las mallas de campo de un plugin llevan su id (`field_mesh_<id>__<capa>`, lo pone el anfitrión)
-    return {"removed": sdk_vista.quitar_capas(sesion.doc, f"plugin_{plugin}__") + sdk_vista.quitar_capas(sesion.doc, f"field_mesh_{plugin}__")}
+    return {"removed": sdk_vista.quitar_capas_de(sesion.doc, plugin)}
 
 
 @herramienta("drag_plugin_handle", "avanzado", "Lo que escribiría arrastrar un asa propia de un plugin (sdk.AsaPropia) "
@@ -743,6 +742,7 @@ def update_native_plugin(sesion, plugin: str, path: str, sha256: str):
 def uninstall_native_plugin(sesion, plugin: str):
     """plugin: ID del plugin nativo instalado."""
     _nativo(sdk_gestor_nativo.desinstalar, plugin)
+    sdk_vista.quitar_capas_de(sesion.doc, plugin)      # B-2153: sin el plugin, sus dibujos no quedan
     return {"id": plugin, "removed": True}
 
 

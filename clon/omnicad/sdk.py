@@ -1730,7 +1730,7 @@ class Plugin:
     def mostrar(self, doc, nombre, dibujos, fija=False):
         """Deja a la vista en `doc` la capa `nombre` con estos dibujos (`sdk.Polilinea`, `sdk.Medida`…); con () la
         quita. No es geometría: no se elige ni se guarda con el diseño. SDK 1.81: con `fija=True` la capa sigue aunque
-        cambie el diseño (anotaciones); se quita con () o con «✕ Quitar dibujos»."""
+        cambie el diseño (anotaciones); se quita con () o al desactivar o desinstalar el plugin. «✕ Quitar dibujos» no la toca."""
         if self.id is None:
             raise ValueError("`mostrar` se usa con el plugin ya cargado (desde una herramienta, un evento…)")
         if not _id_valido(nombre):

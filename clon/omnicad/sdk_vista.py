@@ -584,9 +584,21 @@ def capas(doc):
     return dict(actuales)
 
 
-def quitar_capas(doc, prefijo=""):
-    """Quita las capas cuyo nombre empieza con `prefijo` (todas sin él). Devuelve cuántas quitó."""
-    nombres = [n for n in capas(doc) if n.startswith(prefijo)]
+def capas_sueltas(doc):
+    """Los nombres de las capas que NO son `fija`: las únicas que quita «✕ Quitar dibujos» (B-2153)."""
+    vigentes = capas(doc)
+    return [n for n in vigentes if n in getattr(doc, "firmas_capas", {})]
+
+
+def quitar_capas_de(doc, plugin):
+    """Todas las capas del plugin, fijas incluidas; sus mallas de campo llevan su id (B-1326). Devuelve cuántas quitó."""
+    return quitar_capas(doc, f"plugin_{plugin}__") + quitar_capas(doc, f"field_mesh_{plugin}__")
+
+
+def quitar_capas(doc, prefijo="", fijas=True):
+    """Quita las capas cuyo nombre empieza con `prefijo` (todas sin él); con `fijas=False` deja las fijas.
+    Devuelve cuántas quitó."""
+    nombres = [n for n in (capas(doc) if fijas else capas_sueltas(doc)) if n.startswith(prefijo)]
     for nombre in nombres:
         poner_capa(doc, nombre, ())
     return len(nombres)

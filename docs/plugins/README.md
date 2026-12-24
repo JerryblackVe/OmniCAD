@@ -958,7 +958,7 @@ pone con `MallaDeCampo`.
   `funcion(valores, estado)` devuelve los dibujos; las medidas llegan ya en mm y grados (`None` si lo tecleado no
   vale). Se vuelve a llamar con cada cambio, así que tiene que ser rápida y no tocar el documento.
 - **Que queden:** `plugin.mostrar(sesion.doc, "nombre", dibujos)` deja una capa con nombre; con `()` la quita.
-  Hasta 20 capas por plugin. Una capa es del diseño de cuando se puso (SDK 1.31): si el diseño cambia (un paso, un parámetro, deshacer), se quita sola; para que siga, ponela de nuevo desde el evento que corresponda, o ponela con `fija=True` (SDK 1.81, ver abajo). En la ventana, «✕ Quitar dibujos» (arriba de la vista) las saca. Para los agentes: `get_plugin_overlays` y `clear_plugin_overlays`.
+  Hasta 20 capas por plugin. Una capa es del diseño de cuando se puso (SDK 1.31): si el diseño cambia (un paso, un parámetro, deshacer), se quita sola; para que siga, ponela de nuevo desde el evento que corresponda, o ponela con `fija=True` (SDK 1.81, ver abajo). En la ventana, «✕ Quitar dibujos» (arriba de la vista) las saca, salvo las `fija=True`. Para los agentes: `get_plugin_overlays` y `clear_plugin_overlays`.
 
 ### Anotaciones sobre la vista (SDK 1.81)
 
@@ -970,7 +970,7 @@ datos: el plugin no toca Qt. Ejemplo completo: [`24_anotar`](../../clon/tests/pl
 | `color="#RRGGBB"` | Color libre en cualquier dibujo, además de los del tema; otro texto da error claro | `color_libre_en_dibujos` |
 | `alfa=0.35` | Opacidad de 0 (excluido) a 1 en `Polilinea`, `Marcas`, `Circunferencia` y `Vector` (un resaltador es una `Polilinea` ancha con `alfa`) | `dibujos_con_alfa` |
 | `sdk.Rotulo(punto, texto, letra=20, fondo="ninguno")` | Tamaño de letra en píxeles (8 a 96; 0 = el del tema) y fondo: `None` el del tema, `"ninguno"` sin fondo o un color | `rotulo_con_letra_y_fondo` |
-| `plugin.mostrar(doc, "notas", dibujos, fija=True)` | La capa no se quita cuando el diseño cambia (un paso, un parámetro, deshacer); la saca `plugin.mostrar(doc, "notas", ())`, «✕ Quitar dibujos» o `clear_plugin_overlays` | `capas_fijas` |
+| `plugin.mostrar(doc, "notas", dibujos, fija=True)` | La capa no se quita cuando el diseño cambia (un paso, un parámetro, deshacer); la saca `plugin.mostrar(doc, "notas", ())`, `clear_plugin_overlays` o desactivar o desinstalar el plugin; «✕ Quitar dibujos» no | `capas_fijas` |
 | `sdk.simplificar_trazo(puntos, tolerancia_px)` | Quita los puntos que sobran de un trazo (Douglas-Peucker): deja el primero, el último y los que se apartan más de la tolerancia (en las unidades de los puntos, 0 o más); acepta `(x, y)` y `(x, y, z)`, hasta 10 000 puntos (el peor caso, una sierra de 10 000, tarda ~1,5 s: simplificá mientras se dibuja, no al final) | `trazo_simplificado` |
 | `sdk.rayo_contra_cuerpos(doc, rayo)` | `{"punto": [x, y, z], "cuerpo": id, "distancia": mm, "normal": [x, y, z]}` del primer cuerpo que toca el rayo (el `detalle["rayo"]` de un evento `puntero`) o `None`; incluye los cuerpos ocultos y no mira mallas. La `normal` (SDK 1.83) es la normal unitaria de la cara tocada en el punto, hacia afuera del material: con el punto alcanza para armar el plano de esa cara y proyectar un trazo ahí | `rayo_contra_cuerpos` (la `normal`: `rayo_con_normal`) |
 - **SDK 1.85 · tarjetas** (capacidad `botones_de_texto_y_muestras`): un campo «opciones» con `por_fila` y sin `iconos` se
