@@ -170,6 +170,7 @@ def main(argv=None):
         ventana.registro_uso.configurar(True)
     if portada:
         portada.finish(ventana)
+    app.processEvents()    # B-2077: el tamaño maximizado y el primer pintado, antes de cualquier diálogo del arranque
     if args.puente and not ventana.encender_puente():
         logging.getLogger("omnicad").warning("No se pudo encender el puente para agentes IA.")
     if args.proyecto:
