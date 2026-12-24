@@ -21,8 +21,11 @@ def test_h94_f5_antes_del_diagnostico_muestra_la_lista_cuando_llega(ventana):
         QTest.qWait(20)
     assert aviso.isVisible() and aviso.texto.text().replace("\xa0", " ").splitlines()[0] == "Chocan:"
     assert "cota distancia = 200" in aviso.texto.text().replace("\xa0", " ")
-    lz.mostrar_conflictos()
+    ventana.modo_boceto._conflictos()
     assert aviso.titulo.text() == "1 advertencia(s)"           # pedirlo de nuevo no suma avisos
+    assert lz.aplicar_cambio(lambda: lz.b.cotas.pop(max(lz.b.cotas))) and lz.resultado.ok
+    ventana.modo_boceto._conflictos()                          # ya resuelto: la lista vieja no se queda
+    assert not aviso.isVisible()
 
 
 def test_h94_una_lista_larga_se_recorta_y_queda_entera_en_mas_informacion(ventana):
