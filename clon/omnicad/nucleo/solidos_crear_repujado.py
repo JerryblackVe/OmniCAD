@@ -125,14 +125,27 @@ def repujado_en_cuerpos(objetivos, caras_perfil, profundidad, *, tipo="relieve",
 
 
 def _recto_en_cara(perfiles, cara, cuerpo, distancia, ancla):
-    """P-607: frente plano y lados paralelos. Los perfiles, planos en el plano tangente del ancla, se estiran por su
-    normal hasta `distancia` de él (positiva sale del cuerpo y une; negativa entra y corta), arrancando en la cara."""
+    """P-607: frente plano y lados paralelos. El dibujo (plano en la hoja tangente en el ancla) pasa sin deformarse al
+    plano tangente de la cara bajo su centro y se estira por esa normal hasta `distancia` (positiva sale del cuerpo y une;
+    negativa entra y corta), arrancando en la cara. Centrado en el ancla, los dos planos son el mismo."""
     from OCP.BRep import BRep_Tool
     from OCP.Geom import Geom_Line
     from OCP.GeomAPI import GeomAPI_IntCS
     from OCP.gp import gp_Dir
+    from .consultas import centroide
+    from .envolver import ancla_de_cara, hoja_de_cara
 
-    punto, n = _normal_orientada(cara, *ancla)            # normal hacia afuera del material (en un agujero, al eje)
+    mapa = hoja_de_cara(cara, ancla)
+    hoja = mapa.plano_hoja()
+    centro = np.mean([centroide(f) for f in perfiles], axis=0)        # el mismo centro y la misma cuenta que la flecha
+    x, y, h = float((centro - hoja.origen) @ hoja.u), float((centro - hoja.origen) @ hoja.v), 1e-4
+    if abs(x) > mapa.limite_x:                            # más de media vuelta: como en «Curvo», cae afuera (B-220)
+        raise geo.ErrorGeometria("El perfil recto se sale de la cara.")
+    punto, x0, x1, y0, y1 = mapa.a_cara([[x, y], [x - h, y], [x + h, y], [x, y - h], [x, y + h]])
+    bajo = geo.Plano.desde_marco(punto, np.cross(x1 - x0, y1 - y0), x1 - x0)
+    giro = np.column_stack([bajo.u, bajo.v, bajo.normal]) @ np.column_stack([hoja.u, hoja.v, hoja.normal]).T
+    perfiles = [TopoDS.Face(geo.transformar(f, np.column_stack([giro, punto - giro @ centro]))) for f in perfiles]
+    punto, n = _normal_orientada(cara, *ancla_de_cara(cara, punto))   # hacia afuera del material (en un agujero, al eje)
     superficie = BRep_Tool.Surface_s(cara)
     alturas = [0.0]                                       # cuánto se aparta la cara del plano tangente, bajo el perfil
     for q in (q for f in perfiles for q in np.asarray(geo.teselar(f)[0], float).reshape(-1, 3)):

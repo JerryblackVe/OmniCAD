@@ -331,8 +331,6 @@ class Extruir(Comando):
         if sobre is None:
             return []
         punto, n = sobre
-        if v.get("forma_cara") == "recto":       # el frente plano sale del centro del dibujo, no de la cara
-            punto = centro
         if not self._cortar_a_mano:
             return [mp.Flecha("distancia", punto, n)]
         if _evaluar(ctx, v.get("distancia")) >= 0:
