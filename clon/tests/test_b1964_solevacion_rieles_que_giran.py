@@ -33,6 +33,61 @@ def test_b1964_un_riel_que_gira_la_seccion_como_fusion(perfil, rieles, fusion, c
     assert len(geo.caras(forma)) == caras
 
 
+def _a_grados(perfil, giro, hueco=False):
+    """Los mismos dos perfiles girados `giro` grados y un riel en hélice; con `hueco`, además un agujero de la misma forma."""
+    d = Pieza()
+
+    def entidades(g):
+        radios = (10, 6) if hueco else (10,)
+        return [e for r in radios for e in (_circulo(r) if perfil == "circulo" else _lados([_polar(r, g + 90 * i) for i in range(4)]))]
+
+    return d, [d.boceto(entidades(0)), d.boceto(entidades(giro), 40)], [d.riel(*_helice(0, giro))]
+
+
+@pytest.mark.parametrize(("perfil", "giro", "fusion"), [
+    ("cuadrado", 44, 7257.20),       # cada esquina todavía con la suya: avanza parejo
+    ("cuadrado", 45, 7778.47),       # desde acá, con la de enfrente
+    ("cuadrado", -45, 7778.47),      # el espejo
+    ("cuadrado", 60, 7814.68),
+    ("cuadrado", 120, 6553.25),
+    ("cuadrado", 130, 6178.23),
+    ("cuadrado", 134, 6019.60),
+    ("cuadrado", 135, 6798.83),
+    ("circulo", 120, 7228.24),       # más de 90°: antes «no encierra volumen»
+    ("circulo", 135, 6491.19),
+])
+def test_b1964_cada_angulo_como_fusion(perfil, giro, fusion):
+    d, bocetos, rieles = _a_grados(perfil, giro)
+    assert geo.volumen(d.solevar(bocetos, rieles)) == pytest.approx(fusion, rel=0.01)
+
+
+@pytest.mark.parametrize(("giro", "antes"), [(1, 10251.42), (3, 10252.35), (5, 10253.34)])
+def test_b1964_una_esquina_pegada_al_riel_no_cambia_lo_guardado(giro, antes):
+    """Cuadrado → círculo, riel curvo, esquina casi sobre el riel: el tope de las esquinas corridas no toca la versión 5."""
+    d = Pieza()
+    en_el_lado = 10 * math.cos(math.radians(45)) / math.cos(math.radians(45 - giro))
+    bocetos = [d.boceto(_lados([_polar(10, giro + 90 * i) for i in range(4)])), d.boceto(_circulo(10), 40)]
+    d.solevar(bocetos, [d.riel((en_el_lado, 0, 0), (13, 0, 20), (10, 0, 40))])
+    assert _volumen(_guardado(d.s.doc, 5)) == pytest.approx(antes, rel=1e-5)
+
+
+@pytest.mark.parametrize(("perfil", "giro"), [("circulo", 45), ("circulo", 120), ("cuadrado", 60), ("cuadrado", 90)])
+def test_b1964_el_agujero_gira_con_la_seccion(perfil, giro):
+    d, bocetos, rieles = _a_grados(perfil, giro)
+    lleno = geo.volumen(d.solevar(bocetos, rieles))
+    d, bocetos, rieles = _a_grados(perfil, giro, hueco=True)
+    areas = [p["area"] for p in d.L("get_sketch", sketch=bocetos[0])["profiles"]]
+    corona = areas.index(min(areas, key=lambda a: abs(a - (64 * math.pi if perfil == "circulo" else 128))))
+    d.L("loft", sketches=bocetos, profiles=[corona, corona], rails=rieles)
+    assert _volumen(d.s.doc) == pytest.approx(0.64 * lleno, rel=1e-3)
+
+
+def test_b1964_a_180_dice_por_que_no():
+    d, bocetos, rieles = _a_grados("circulo", 180)
+    r = api.llamar(d.s, "loft", {"sketches": bocetos, "rails": rieles})
+    assert not r["ok"] and "A 180° la sección se cierra sobre sí misma." in r["mensaje"], r
+
+
 @pytest.mark.parametrize(("cuales", "fusion", "medios"), [
     ((0, 1, 2, 3), 22620.21, [(0, 12.83, 20), (-12.83, 0, 20), (0, -12.83, 20), (12.83, 0, 20)]),
     ((0, 2), 18975.70, [(1.41, 11.41, 20), (-11.41, -1.41, 20)]),

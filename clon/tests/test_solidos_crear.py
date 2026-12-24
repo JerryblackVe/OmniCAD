@@ -294,7 +294,8 @@ def test_solevado_basico_punto_agujeros_y_cerrado():
     cuadrado = poligono([(9, -1, 0), (11, -1, 0), (11, 1, 0), (9, 1, 0)])
     secciones = [sc.aplicar(cuadrado, t) for t in sc.transformaciones_circulares((0, 0, 0), (0, 1, 0), 4)]
     cerrado = valido(sc.solevar(secciones, cerrada=True))
-    assert len(g.solidos(cerrado)) == 1 and g.volumen(cerrado) > 4 * 2 * math.pi * 9
+    assert len(g.solidos(cerrado)) == 1
+    assert g.volumen(cerrado) == pytest.approx(41 / 15 * (11**2 - 9**2) * 2, rel=2e-3)   # B-1956: Catmull-Rom, como Fusion
     with pytest.raises(g.ErrorGeometria):
         sc.solevar([q1, (5, 5, 5), q2])
 

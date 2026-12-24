@@ -10,6 +10,7 @@ Entradas de "aristas": `TopoDS_Edge`, `TopoDS_Wire`, una cara (se usan sus conto
 de aristas, o una lista de cualquiera de esas cosas. Las aristas sueltas que se tocan en los extremos
 se encadenan solas en alambres.
 """
+import functools
 import math
 
 import numpy as np
@@ -1599,9 +1600,9 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
     el perfil (la segunda en Suave), y así se cumplen en el perfil, con el peso como velocidad de salida. También sirve sin rieles,
     si los perfiles son compatibles (`_exacta_posible`). `solido` agrega las tapas sobre las mismas secciones reconstruidas.
 
-    Agujeros: en `derivas` (lista) queda `(giro, f)`: el giro de los planos (o None) y `f(i, t)`, cuánto corren en promedio
-    los rieles la sección a la fracción `t` del tramo `i`; pasado como `arrastre`, otra solevación (la de un agujero, sin
-    rieles) se mueve junto con esta.
+    Agujeros: en `derivas` (lista) queda `(giro, f, rumbo)`: el giro de los planos (o None), `f(i, t)`, cuánto corren en
+    promedio los rieles la sección a la fracción `t` del tramo `i`, y (desde la `version` 6) hacia dónde queda el primer
+    riel en cada perfil; pasado como `arrastre`, otra solevación (la de un agujero, sin rieles) se mueve y gira con esta.
 
     B-1967 (desde la `version` 5): con un solo riel y perfiles en planos distintos la sección gira de un plano al otro a
     medida que avanza por el riel (`_giro_de_planos`), como en Fusion; antes solo se trasladaba y un codo perdía el 14 %.
@@ -1609,7 +1610,9 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
 
     B-1964 (desde la `version` 6): con un solo riel entre dos perfiles, como en Fusion, el giro va al paso de `_avance`.
     De un plano al otro (hasta 90°), así avanza el ángulo. Si el riel da vuelta la sección en su plano, así pasa la forma
-    de un perfil al otro y cada esquina sigue a la que tiene enfrente (antes todas giraban con el riel).
+    de un perfil al otro, salvo que cada esquina siga todavía a la suya (cuadrado hasta 44°): ahí avanza parejo. Desde los
+    45° cada esquina sigue a la que tiene enfrente (antes todas giraban con el riel); una esquina suelta se corre según
+    cuánto quedó girado el par (ajustado con cuadrados de 45 a 135°, todos a menos de 1 %).
 
     `vieja` (B-2015, recetas sin `version_solevacion`, o `version` 1): el reparto de antes de B-1965 y B-1967 y la
     «Dirección» de la 0.4.0 (con signo y sin inglete ni extremo libre de Fusion, B-2162), para que un diseño guardado
@@ -1657,6 +1660,7 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
         if np.any(np.abs(np.abs(en_riel[:, -1] - en_riel[:, 0]) - 1.0) > 1e-3):
             raise geo.ErrorGeometria("Cada riel debe pasar por todos los perfiles.")
     giro = arrastre[0] if arrastre is not None else None
+    rumbo = arrastre[2] if arrastre is not None else None    # B-1964: el agujero arranca hacia donde va el riel
     condicionado = any(c and c.get("tipo", "libre") != "libre" for c in (inicio, fin, *(medias or {}).values()))
     if rieles and version >= (5 if len(rieles) == 1 else 6) and not (cerrada or vieja or condicionado):
         giro = _giro_de_planos(secs, rieles[0], en_riel[0])
@@ -1669,7 +1673,10 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
             ordenes.append(None)
             continue
         arranque = toques[0, i] if rieles else 0
-        if i and not rieles:                       # empieza en la esquina más cercana al arranque del perfil anterior: así se emparejan
+        if rumbo:
+            radios = contornos[i] - contornos[i].mean(axis=0)
+            arranque = int(np.argmax(radios @ rumbo[0][i] / np.maximum(np.linalg.norm(radios, axis=1), 1e-12)))
+        elif i and not rieles:                       # empieza en la esquina más cercana al arranque del perfil anterior: así se emparejan
             lugares = sorted({q % m for q in _esquinas(f, _MUESTRAS_PERFIL, vieja)}) or list(range(m))
             arranque = lugares[int(np.argmin(np.linalg.norm(contornos[i][lugares] - contornos[i - 1][0], axis=1)))]
         candidatos = [np.roll(o, -int(np.nonzero(o == arranque)[0][0])) if anillo else o for o in (np.arange(m), np.arange(m)[::-1])]
@@ -1679,6 +1686,13 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
             return float(np.linalg.norm((a - a.mean(axis=0)) @ quieto[i] - (b - b.mean(axis=0)) @ quieto[i - 1]))
 
         orden = min(candidatos, key=parecido) if i else candidatos[0]
+        if i and (rieles or rumbo) and anillo and version >= 6 and not (cerrada or vieja) and secs[i - 1][0] == "alambre":
+            # B-1964: un perfil cerrado se recorre en el mismo sentido que el anterior. Girado más de 90°, el recorrido «más
+            # parecido» era el contrario y la pieza salía sin volumen (Fusion la hace a 120° y 135°).
+            normales = [_area_vector(c @ q) for c, q in ((contornos[i - 1], quieto[i - 1]), (contornos[i][candidatos[0]], quieto[i]))]
+            coincide = float(normales[0] @ normales[1]) / max(float(np.linalg.norm(normales[0]) * np.linalg.norm(normales[1])), 1e-12)
+            if abs(coincide) > 0.9:                # de canto no se sabe: queda el más parecido
+                orden = candidatos[int(coincide < 0)]
         if cerrada and not rieles and i:
             orden = _sin_retorcer(secs, contornos, i, anillo, sorted({q % m for q in _esquinas(f, _MUESTRAS_PERFIL)}))
         lugar = np.empty(m, int)
@@ -1693,16 +1707,27 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
             toques[:, i], esquinas[i] = toques[:, vecino], esquinas[vecino]
     # B-1964: un riel que da vuelta la sección. Giro de cada perfil respecto del anterior, mirando qué punto quedó
     # emparejado con cuál.
-    gira = rieles and anillo and not cerrada and any(
+    gira = (rieles or rumbo) and anillo and not cerrada and any(
         abs(_torsion(contornos[i] @ quieto[i], contornos[i + 1] @ quieto[i + 1])) > _GIRO_QUE_AVISA
         for i in range(n - 1) if secs[i][0] == secs[i + 1][0] == "alambre")
     # shortcut: solo como se midió en Fusion (un riel, dos perfiles curvos, sin condiciones); el resto, como antes
-    medido = (version >= 6 and len(rieles) == 1 and n == 2 and not (cerrada or vieja or condicionado)
+    medido = (version >= 6 and (len(rieles) == 1 or bool(rumbo and rumbo[1])) and n == 2 and not (cerrada or vieja or condicionado)
               and all(t == "alambre" for t, _f in secs))
     vuelta_suave = medido and gira
-    enfrentadas = _esquinas_enfrentadas(contornos[0] @ quieto[0], contornos[1] @ quieto[1], *esquinas) if vuelta_suave else []
+    if vuelta_suave and abs(_torsion(contornos[0] @ quieto[0], contornos[1] @ quieto[1])) > math.pi - 0.02:
+        raise geo.ErrorGeometria("A 180° la sección se cierra sobre sí misma.")    # Fusion tampoco la hace
+    enfrentadas, resto = [], 0.0
+    if vuelta_suave:
+        enfrentadas = _esquinas_enfrentadas(contornos[0] @ quieto[0], contornos[1] @ quieto[1], *esquinas)
+        if enfrentadas and all(sorted(esquinas[0]).index(a) == sorted(esquinas[1]).index(b) for a, b in enfrentadas):
+            vuelta_suave = False                   # nadie cambia de esquina: como Fusion, avanza parejo
+        elif enfrentadas:                          # cuánto quedó girado cada par, en vueltas
+            x, y = (c @ q - (c @ q).mean(axis=0) for c, q in zip(contornos, quieto, strict=True))
+            normal = _area_vector(x) / _area_contorno(x)
+            resto = float(np.mean([math.atan2(float(np.cross(x[a], y[b]) @ normal), float(x[a] @ y[b]))
+                                   for a, b in enfrentadas])) / (2 * math.pi)
     # shortcut: el ángulo, solo en codos de hasta 90° (la mitad del giro, 45°): más allá sin medir, avanza parejo
-    if medido and giro is not None and np.trace(giro(0, 0.5)) >= 1.0 + 2.0 * math.cos(math.radians(45.5)):
+    if medido and arrastre is None and giro is not None and np.trace(giro(0, 0.5)) >= 1.0 + 2.0 * math.cos(math.radians(45.5)):
         parejo = giro
 
         def giro(i, f):
@@ -1732,12 +1757,18 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
             propias = [sorted(q for q in esquinas[i] if c[j] < q < c[j + 1]) for i, c in enumerate(base)]
             if len({len(p) for p in propias}) > 1:
                 grupos = []                    # [fracción del tramo, {perfil: índice de su esquina}]
-                for f, i, q in sorted(((q - base[i][j]) / (base[i][j + 1] - base[i][j]), i, q) for i, p in enumerate(propias) for q in p):
+                corre = [0.0] * n                  # B-1964: solo una esquina suelta por perfil; con dos, a 135°, sin correr
+                if resto and max(len(p) for p in propias) == 1:
+                    corre[1] = resto
+                for f, i, q in sorted(((q - base[i][j]) / (base[i][j + 1] - base[i][j]) - corre[i], i, q)
+                                      for i, p in enumerate(propias) for q in p):
                     if grupos and f - grupos[-1][0] < _ESQUINAS_JUNTAS and i not in grupos[-1][1]:
                         grupos[-1][1][i] = q
                     else:
                         grupos.append([f, {i: q}])
-                propias = [[de.get(i, c[j] + f * (c[j + 1] - c[j])) for f, de in grupos] for i, c in enumerate(base)]
+                margen = 0.02 if any(corre) else 0.0       # sin correr no se topa: una esquina a 1° del riel queda donde está
+                propias = [[de.get(i, c[j] + min(max(f + corre[i], margen), 1.0 - margen) * (c[j + 1] - c[j])) for f, de in grupos]
+                           for i, c in enumerate(base)]
             for i in range(n):
                 salida[i] += [*propias[i], base[i][j + 1]]
         return salida
@@ -1777,8 +1808,11 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
         raise geo.ErrorGeometria("Hay dos perfiles en el mismo lugar.")
     grilla = np.array([[tramo(contornos[i], tramos[i], j) for j in range(k)] for i in range(n)])     # perfil, tramo, punto, xyz
     enderezada = grilla if giro is None else np.array([g @ m for g, m in zip(grilla, quieto, strict=True)])
-    sin_condicion = CubicSpline(x_reales, np.concatenate([enderezada, enderezada[:1]]) if cerrada else enderezada, axis=0,
-                                bc_type="periodic" if cerrada else "not-a-knot")
+    if cerrada and not rieles and version >= 6:
+        sin_condicion = _vuelta_catmull_rom(x_reales, enderezada)
+    else:
+        sin_condicion = CubicSpline(x_reales, np.concatenate([enderezada, enderezada[:1]]) if cerrada else enderezada, axis=0,
+                                    bc_type="periodic" if cerrada else "not-a-knot")
 
     def en_tramo(i, f):
         """La sección a la fracción `f` del tramo `i`, sin condiciones ni corrimiento (girada, si los planos giran)."""
@@ -1940,8 +1974,25 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
     if angosta and TORCIDA_POR_RIEL not in notas:
         notas.append(TORCIDA_POR_RIEL)
     if derivas is not None:
-        derivas.append((giro, lambda i, f: correr(en_tramo(i, f), i, f).mean(axis=0)))
+        hacia = None
+        if version >= 6 and rieles and anillo and not (cerrada or vieja):
+            hacia = ([c[0] - c.mean(axis=0) for c in contornos], medido)    # cada perfil arranca en el primer riel
+        derivas.append((giro, lambda i, f: correr(en_tramo(i, f), i, f).mean(axis=0), hacia))
     return ts.Shape()
+
+
+def _vuelta_catmull_rom(x, valores):
+    """B-1956: interpolación del solevado cerrado como en Fusion (Catmull-Rom): en cada sección la tangente sale solo de las
+    dos vecinas, pesadas por la distancia a cada una. `x` son las posiciones de las secciones, con la vuelta al final.
+    Cuatro círculos r5 a radio 30 dan 4100·π mm³ y, a 45°, centro en 26,52 y ancho 8,84, lo medido en Fusion (la spline
+    periódica daba 29,17 y 14 373 mm³). Con separaciones desiguales el peso por distancia no está medido en Fusion."""
+    from scipy.interpolate import CubicHermiteSpline
+
+    h = np.diff(x).reshape(-1, *[1] * (valores.ndim - 1))
+    sale = np.diff(np.concatenate([valores, valores[:1]]), axis=0) / h          # pendiente hacia la siguiente
+    antes, llega = np.roll(h, 1, axis=0), np.roll(sale, 1, axis=0)
+    tangentes = (h * llega + antes * sale) / (antes + h)
+    return CubicHermiteSpline(x, np.concatenate([valores, valores[:1]]), np.concatenate([tangentes, tangentes[:1]]), axis=0)
 
 
 def _giro_de_planos(secs, riel, en_riel):
@@ -1994,8 +2045,13 @@ def _giro_de_planos(secs, riel, en_riel):
 
 def _area_contorno(puntos):
     """Área que encierra un contorno de puntos en orden (su vector área, para planos en cualquier dirección)."""
+    return float(np.linalg.norm(_area_vector(puntos)))
+
+
+def _area_vector(puntos):
+    """La normal de un contorno, según en qué sentido se lo recorre, con el largo del área que encierra."""
     c = puntos - puntos.mean(axis=0)
-    return 0.5 * float(np.linalg.norm(np.cross(c, np.roll(c, -1, axis=0)).sum(axis=0)))
+    return 0.5 * np.cross(c, np.roll(c, -1, axis=0)).sum(axis=0)
 
 
 def _torsion(a, b):
@@ -2009,16 +2065,26 @@ def _torsion(a, b):
 
 def _esquinas_enfrentadas(a, b, de_a, de_b):
     """B-1964: pares (índice en `a`, índice en `b`) de las esquinas que quedan una frente a la otra sin girar nada, en
-    orden de contorno. El índice 0 de los dos es el riel: ese par ya lo pone él. [] si algún par cruza a otro (el riel
-    pasa de largo más de una esquina)."""
+    orden de contorno. El índice 0 de los dos es el riel: ese par ya lo pone él. En un empate (45° en un cuadrado) gana la
+    de atrás en el sentido del giro, como Fusion. Si dos pares se cruzan, sobra el que dio la vuelta por el riel (cuadrado a
+    más de 135°); [] si aun así se cruzan."""
+    sentido, medio = 1 if _torsion(a, b) >= 0 else -1, len(a) // 2
+
+    def adelante(q, j):                            # cuántas muestras queda `j` adelante de `q`, en el sentido del giro
+        return ((j - q) * sentido + medio) % len(a) - medio
+
+    def cruzados(pares):
+        return any(x[1] >= y[1] for x, y in zip(pares, pares[1:], strict=False))
     a, b, de_b = a - a.mean(axis=0), b - b.mean(axis=0), sorted(de_b)
     pares = []
-    for q in sorted(de_a - {0}):
+    for q in sorted(de_a - {0}) if de_b else ():
         lejos = np.linalg.norm(b[de_b] - a[q], axis=1)
-        cerca = np.argsort(lejos)
-        if cerca.size and de_b[cerca[0]] and (cerca.size == 1 or lejos[cerca[0]] < 0.5 * lejos[cerca[1]]):      # sin empate
-            pares.append((q, de_b[cerca[0]]))
-    return pares if all(x[1] < y[1] for x, y in zip(pares, pares[1:], strict=False)) else []
+        j = min((j for j, d in zip(de_b, lejos, strict=True) if d <= lejos.min() * 1.01), key=lambda j, q=q: adelante(q, j))
+        if j:
+            pares.append((q, j))
+    if cruzados(pares):
+        pares = [(q, j) for q, j in pares if (j - q) * sentido <= 0]
+    return [] if cruzados(pares) else pares
 
 
 def _sin_retorcer(secs, contornos, i, anillo, esquinas):
@@ -2057,6 +2123,27 @@ def _exacta_posible(secs, condiciones):
     return len({(BRep_Tool.IsClosed_s(f), len(_esquinas(f, _MUESTRAS_PERFIL))) for _t, f in secs}) == 1
 
 
+def _sin_mover_la_pared(solevar):
+    """B-1959: «Fusionar» solo vale si deja la forma de «Mantener». Unir cambia qué punto de un perfil se junta con cuál
+    cuando los tramos cambian mucho de largo (40×10 → 10×40: −10 %); si lo encerrado (o el área, abierta) se aparta más de
+    0,1 %, queda la de «Mantener». Las recetas viejas (`avisos`, versión < 6) siguen como estaban."""
+    @functools.wraps(solevar)
+    def envuelta(secciones, *, fusionar_tangentes=False, **kw):
+        forma = solevar(secciones, fusionar_tangentes=fusionar_tangentes, **kw)
+        if not fusionar_tangentes or kw.get("avisos") is not None or kw.get("version", 6) < 6:
+            return forma
+        try:
+            suelta = solevar(secciones, fusionar_tangentes=False, **kw)
+        except geo.ErrorRecursos:
+            raise
+        except geo.ErrorGeometria:
+            return forma            # sin «Mantener» no hay con qué comparar
+        medir = geo.volumen if geo.solidos(suelta) else geo.area      # no `volumen_exacto`: yerra con B-splines
+        return suelta if abs(medir(forma) - medir(suelta)) > 1e-3 * abs(medir(suelta)) else forma
+    return envuelta
+
+
+@_sin_mover_la_pared
 def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), linea_central=None, condicion_inicio=None,
                        condicion_fin=None, condiciones_medias=None, fusionar_tangentes=False, condicion_exacta=False,
                        avisos=None, version=6, notas=None):
@@ -2112,6 +2199,9 @@ def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), li
         raise geo.ErrorGeometria("Tramos rectos: sin rieles ni condiciones.")
     if cerrada and (condiciones or linea_central is not None):
         raise geo.ErrorGeometria("Cerrada: sin condiciones ni línea central.")
+    if fusionar_tangentes and avisos is None and version >= 6 and linea_central is None:      # B-1959
+        from .solidos_crear_solevacion import _fundir_tangentes
+        secs = _fundir_tangentes(secs)
     exacta = (condicion_exacta and condiciones and not condiciones_medias and linea_central is None
               and _exacta_posible(secs, (condicion_inicio, condicion_fin)))
     forma = None
@@ -2150,7 +2240,8 @@ def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), li
         if notas is not None and not reglada and _estrangulada(forma, secs):
             notas.append(ANGOSTADA)
         if cerrada and not reglada and avisos is None and _anillo_quebrado(forma, secs):
-            forma = _solevar_con_rieles(secs, [], cerrada=True, notas=notas)      # B-1956
+            forma = _solevar_con_rieles(secs, [], cerrada=True, notas=notas,       # B-1956
+                                        version=version if version >= 6 else 3)    # guardada antes: la lámina de entonces
     forma = _simplificar(forma)
     return _simplificar(geo.unificar_caras(forma)) if fusionar_tangentes else forma
 
