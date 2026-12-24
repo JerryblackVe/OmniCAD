@@ -365,3 +365,8 @@ def test_32c_editar_en_el_panel_un_patron_sin_expresiones_conserva_los_valores_e
         lz.patron.recibir({**lz.patron.textos, "centro_x": "3"})
         assert lz.patron.aceptar()
         assert lz.b.patrones[0]["params"]["centro"] == [3.0, 2.3456789]
+    else:                                        # ⇄ cambia el signo, no el valor
+        assert lz.editar_patron(lz.b.patrones[0]["id"]) is not False
+        lz.patron.invertir("distancia1")
+        assert lz.patron.aceptar()
+        assert lz.b.patrones[0]["params"]["distancia1"] == -20.1234567

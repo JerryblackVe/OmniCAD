@@ -385,18 +385,22 @@ class ControlPatron:
 
     def invertir(self, clave):
         """⇄: cambia el signo del valor (la distancia al otro lado, el ángulo al otro sentido)."""
-        c = self.panel.campos[{"angulo": "angulo_total"}.get(clave, clave)]
+        clave = {"angulo": "angulo_total"}.get(clave, clave)
+        c = self.panel.campos[clave]
         texto = c.text().strip()
         if not texto:
             return
         simple = texto.lstrip("-").replace(",", ".").replace(".", "", 1).isdigit() \
             or bool((literal(texto) or (0, ""))[1])                                     # un número: se cambia su signo
         if texto.startswith("-(") and texto.endswith(")"):
-            c.setText(texto[2:-1])
+            nuevo = texto[2:-1]
         elif simple:
-            c.setText(texto[1:] if texto.startswith("-") else "-" + texto)
+            nuevo = texto[1:] if texto.startswith("-") else "-" + texto
         else:
-            c.setText(f"-({texto})")                                                  # una expresión: se niega entera
+            nuevo = f"-({texto})"                                                     # una expresión: se niega entera
+        if self._del_panel(clave) and (exacto := self._puestos[clave][1]) is not None:
+            self._puestos[clave] = (nuevo, -exacto)                                   # sin el redondeo del campo
+        c.setText(nuevo)
 
     def set_previa(self, activa):
         self.previa = bool(activa)
