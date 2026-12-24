@@ -486,7 +486,8 @@ class OpChaflan(Operacion):
     «Voltear» para pasar la primera distancia a la otra cara."""
     TIPO, ETIQUETA, ICONO = "chaflan", "Chaflán", "◸"
     PARAMS = {"aristas": [], "tipo": "distancia_igual", "distancia": "1 mm", "distancia2": "1 mm",
-              "angulo": "45 deg", "voltear": False, "cadena_tangente": True, "esquina": "chaflan"}
+              "angulo": "45 deg", "voltear": False, "cadena_tangente": True, "esquina": "chaflan", "version_cadena": 2}
+    migrar_receta = _migrador("version_cadena")     # B-2142: como el empalme (B-2070)
     EXPRESIONES = ("distancia", "distancia2", "angulo")
     OPCIONES = {"tipo": ("distancia_igual", "dos_distancias", "distancia_angulo"), "esquina": ("chaflan", "inglete", "mezcla")}
 
@@ -502,7 +503,7 @@ class OpChaflan(Operacion):
             c = estado.cuerpo(cid)
             avisos = []                  # B-855: si el conteo no llegó, aviso de 1 renglón (la compuerta no rechaza)
             c.forma = sm.chaflan(c.forma, [dict(grupo, aristas=aristas)], cadena_tangente=p["cadena_tangente"],
-                                 esquina=p["esquina"], avisos=avisos)
+                                 esquina=p["esquina"], avisos=avisos, solo_elegidas=_version_de(p, "version_cadena") == 2)
             for texto in avisos:
                 ctx.aviso(texto)
 
