@@ -93,3 +93,10 @@ def test_botones_de_mas_o_mal_armados_dan_un_aviso_y_la_tarjeta_sigue(ventana, m
                         (sdk.BotonVista((0, 0, 0), "x", {}), "poner")):
         with pytest.raises(ValueError, match=falta):
             sdk_vista.separar_botones([malo])
+
+
+def test_b2122_un_texto_largo_se_corta_y_no_tira_la_vista():
+    largo = sdk.BotonVista((0, 0, 0), "Una copia con un nombre muy largo de verdad", {"alto": 1})
+    marca = sdk_vista.Marcas(((0, 0, 0),))
+    botones, dibujos = sdk_vista.separar_botones([marca, largo])
+    assert len(botones[0].texto) == 30 and botones[0].texto.endswith("…") and dibujos == (marca,)
