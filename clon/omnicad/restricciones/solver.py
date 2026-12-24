@@ -31,7 +31,8 @@ from .. import nativo
 from ..hilos_blas import un_hilo
 from . import auto_candidatos, diario
 from .boceto import (CIRCULARES, ELIPTICAS, Arco, ArcoElipse, Circulo, Elipse, ErrorBoceto, Linea, Spline,
-                     Cota, _numero, distancia_con_circulo, dominio, evaluar_primitiva, mas_cercano, primitivas_entidad,
+                     Cota, _numero, distancia_con_circulo, dominio, el_mas_cercano, evaluar_primitiva, mas_cercano,
+                     primitivas_entidad,
                      puntos_primitiva, signos_cuadrante)
 from .boceto_entidades import NOMBRES_ENTIDAD, TIPOS_COTA, TIPOS_RESTRICCION
 from .boceto_geometria import MAX_PUNTOS_SENSIBILIDAD, sensibilidad_spline
@@ -57,7 +58,7 @@ TOPE_TERMINAR_AUTO = 250      # «Terminar con AutoConstrain» de Fusion no corr
 # P-10b-f: códigos de los términos que Rust evalúa (`rust/src/solver.rs`, mismos números y mismas cuentas)
 _DIF, _DIST, _DIST2, _DSIG, _PARPERP, _MEDIO, _SIMET, _ROT, _RK, _RDIF, _PCIRC, _ANG, _TANG, _CURV, _TPERP, _TLA, _TLC, _CC, \
     _SPT, _SDIST, _SPERP, _LIBRE_21, _SEPV, _SEP2, _DESL, _DESC, _ELI, _ELN, _ELT, _ELA, \
-    _EDES, _DESN, _CONT, _PMA = range(34)
+    _EDES, _DESN, _CONT, _PMA, _BORDE = range(35)
 TROZO_EVALUACIONES = 60     # evaluaciones por tramo de Levenberg-Marquardt (ver `_resolver_grupo`)
 VENTANA_MESETA = 4       # trozos seguidos con los que se mide el ritmo de bajada del costo: si no va a cumplir, se corta (`_resolver_grupo`)
 PUNTOS_QUINTICA_RUST = 20   # hasta acá la quíntica va por Rust (densa, O(n³)); con más, la dispersa de Python es más rápida
@@ -933,6 +934,16 @@ class _Sistema:
                                          lambda k: self.R(x, k), lambda k: self.L(x, k), anidados)
         s = _signo(medida(x0))
         self.terminos.append(lambda x: [s * medida(x) - v])
+        # B-1917: la misma cuenta para la cinta de Rust. Al centro son `_DIST` y `_DSIG`; al borde, `_BORDE`
+        (c, o), (_, otro) = (e, tipos) if tipos[0] in CIRCULARES else (e[::-1], tipos[::-1])
+        ops = self._op(self.b.curvas[c].centro) + (
+            self._op(o) if otro == "punto" else self._ol(o) if otro == "linea" else self._op(self.b.curvas[o].centro))
+        if modo == "centro":
+            self._c(_DSIG, ops, (s, v)) if otro == "linea" else self._c(_DIST, ops, (v,))
+            return
+        caso = 0 if otro == "punto" else 1 if otro == "linea" else 3 if anidados else 2
+        (b1, r1), (b2, r2) = self._orad(c), self._orad(o) if caso > 1 else (0.0, [])
+        self._c(_BORDE, ops + r1 + r2, (s, v, caso, b1, b2))
 
     def _distancia_spline(self, e, tipos, v):
         """Punto a spline (BOC-3): parámetro auxiliar t del pie, |P − S(t)| = v y P − S(t) perpendicular a la curva.
@@ -1237,7 +1248,7 @@ class _Sistema:
         # con tangentes paralelas.
         pa0, pb0 = self.prim(x0, e[0]), self.prim(x0, e[1])
         ma = puntos_primitiva(pa0, 96)
-        mejor = min(((math.dist(q, mas_cercano(pb0, q)[2]), q) for q in ma), key=lambda z: z[0])[1]
+        mejor = el_mas_cercano(ma, pb0)
         ta, tb = _contacto_exacto(pa0, pb0, mas_cercano(pa0, mejor)[0], mas_cercano(pb0, mejor)[0])
         ja, jb = self._parametro(ta), self._parametro(tb)
         for j, cid, prim in ((ja, e[0], pa0), (jb, e[1], pb0)):
@@ -2082,7 +2093,8 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
     if previo is not None and arrastrado is not None:
         return _resolver_arrastre(boceto, valores, grupos, arrastrado, previo, referencia)
     fijos = _fijos(boceto)
-    antes = foto(boceto) if boceto.cotas else None      # B-2120: si un corte no entra, no queda corrida ninguna parte
+    vuelve = arrastrado is None and boceto.acomodo >= 3     # sin solución, queda como estaba (no la «mejor aproximación»)
+    antes = foto(boceto) if boceto.cotas or vuelve else None    # B-2120: si un corte no entra, no queda corrida ninguna parte
     _salir_del_paralelismo(boceto, fijos[0])
     _invertir_para_el_angulo(boceto, valores, fijos[0])
     sueltos_p, sueltos_r = _sueltas(boceto, grupos, fijos)
@@ -2106,6 +2118,7 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
         for ents in tangentes if arrastrado is None else ():
             if _en_parte(boceto, g, ents[0]):
                 _cumplir_tangente(boceto, valores, g, fijos, ents)
+        chatas = _curvas_colapsadas(boceto, curvas=g["curvas"]) if vuelve else ""
         sis, x, err, J, rango = _resolver_parte(boceto, valores, g, arrastrado, menor_cambio, fijos)
         if getattr(sis, "no_entra", False):   # la via rapida de desfases devuelve un sistema de mentira
             _volver(boceto, antes)          # las partes ya resueltas habían escrito
@@ -2114,9 +2127,11 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
             return r
         inv = []
         if x is not None:
-            sis.escribir(x)   # también si es inconsistente: queda la mejor aproximación (el editor puede deshacer)
+            sis.escribir(x)   # aunque no cumpla: el arrastre la muestra; sin arrastre, abajo vuelve atrás (marca 3)
             inv = [cid for cid, i in sis.idx_r.items() if x[i] < 0]
             invertidas += inv
+        if vuelve and (err >= TOLERANCIA or inv or aviso or _curvas_colapsadas(boceto, curvas=g["curvas"]) != chatas):
+            _volver(boceto, ({p: antes[0][p] for p in g["p"]}, {k: antes[1][k] for k in g["r"]}))
         gdl += len(sis.x0) - rango
         err_max = max(err_max, err)
         inconsistente = inconsistente or err >= TOLERANCIA
@@ -2146,6 +2161,8 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
         return ResultadoSolver("inconsistente", gdl, 0.0,
                                f"Para cumplirse, la geometría colapsa (largo o radio cero): {colapsadas}.")
     if grupos and _ranura_dada_vuelta(boceto):
+        if vuelve:
+            _volver(boceto, antes)
         return ResultadoSolver("inconsistente", gdl, 0.0, "Para cumplirse, la ranura se daría vuelta: el ancho tiene "
                                "que ser menor que el largo total.", determinadas)
     from .boceto_desfase import refinar_desfases
@@ -2619,7 +2636,7 @@ def _acomodar_cotas(sis, ancla):
         if not any({viejo, nuevo} - {v} <= set(sis.b.curvas[k].extremos()) for k, v in cortes.items()):
             if marco:                                               # una medida del propio corte no: ese corre solo
                 _estirar(sis, ancla, previa, marco, centro, lado, nuevo, (ancla[i] - previa[i], ancla[j] - previa[j]),
-                         viejo == centro)
+                         viejo == centro, viejo)
             else:
                 _correr_con_los_cortes(sis, ancla, previa, cortes)
 
@@ -2750,14 +2767,20 @@ def _rectangulo_central(b, medidos, cortes):
     return None, None, None
 
 
-def _estirar(sis, ancla, previa, marco, centro, lado, medido, corre, desde_centro):
+def _estirar(sis, ancla, previa, marco, centro, lado, medido, corre, desde_centro, otro=None):
     """El rectángulo de centro arranca estirado parejo desde su centro, en los ejes de su `lado` (puede estar inclinado):
     lo que la cota corre a `medido` (`corre`, desde `previa`) lo hace cada punto hacia afuera de su lado, entero si la
-    medida es desde el centro o la mitad si es un ancho o un alto."""
+    medida es desde el centro o la mitad si es un ancho o un alto. `otro`: la otra punta de una cota entre puntos; si los
+    dos van a lo largo de un lado inclinado, una horizontal o vertical estira solo ese eje."""
     (ax, ay), (bx, by) = (sis.b.coords(p) for p in sis.b.curvas[lado].puntos())
     largo = math.hypot(bx - ax, by - ay) or 1.0
     ejes = np.array([[(bx - ax) / largo, (by - ay) / largo], [(ay - by) / largo, (bx - ax) / largo]])
     c = np.array(sis.b.coords(centro))
+    if otro is not None:
+        corre, par = np.array(corre), ejes @ np.subtract(sis.b.coords(medido), sis.b.coords(otro))
+        eje = ejes[np.argmax(np.abs(par))]
+        if np.min(np.abs(par)) < 1e-5 and abs(eje @ corre) > 1e-6 * np.linalg.norm(corre):
+            corre = eje * (corre @ corre) / (eje @ corre)
     pasos = ejes @ corre * np.sign(ejes @ (sis.b.coords(medido) - c)) * (1.0 if desde_centro else 0.5)
     for p in marco & sis.idx_p.keys():
         ij = list(sis.idx_p[p])
@@ -3300,9 +3323,9 @@ def _ranura_dada_vuelta(boceto):
     return False
 
 
-def _curvas_colapsadas(boceto, minimo=1e-6):
+def _curvas_colapsadas(boceto, minimo=1e-6, curvas=None):
     salida = []
-    for c in boceto.curvas.values():
+    for c in boceto.curvas.values() if curvas is None else curvas:
         if isinstance(c, Linea):
             if math.dist(boceto.coords(c.p1), boceto.coords(c.p2)) < minimo:
                 salida.append(f"línea {c.id}")

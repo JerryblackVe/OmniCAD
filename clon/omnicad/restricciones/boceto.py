@@ -55,7 +55,7 @@ from .boceto_esquinas import _Esquinas
 from .boceto_geometria import (
     aviso_quitadas, _barrido, _base_derivada, caja_primitiva, _cantidad_muestras, _cruces_circulos,
     _cruces_recta_circulo, _ctrl_derivada, _de_boor, distancia_primitiva, dominio, evaluar_bspline,
-    evaluar_primitiva, firma_primitiva, _funciones_base, _insertar_nudo, interpolar_spline, intersecciones,
+    el_mas_cercano, evaluar_primitiva, firma_primitiva, _funciones_base, _insertar_nudo, interpolar_spline, intersecciones,
     mas_cercano, _muestras, nudos_uniformes, parametro_elipse, parametros_cuerda, peine_curvatura,
     puntos_primitiva, recta_interseccion, _resolver_lineal, _rot, _tramo, tramo_bspline,
 )
