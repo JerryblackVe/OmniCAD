@@ -809,18 +809,20 @@ class LienzoInteraccionMixin:
         self._marco = None
         if self._arrastre is None:
             return
-        if not self._movio:
-            self.historial.pop()
-        else:
+        # sin cambio (el solver no pudo desde el primer evento, `_sin_romper`): ni paso de deshacer ni se pierde «rehacer»
+        cambio = self._movio and self.b.a_dict() != self.historial[-1]
+        if cambio:
             self.pila_rehacer.clear()
-            if sigue := getattr(self.resultado, "hess_desfase", {}).pop("sigue", None):
-                # B-1530: el último evento cortó sin converger. El `resolver` de soltar va después de las tandas: antes
-                # puede rehacer los puntos de la copia (B-711)
-                self._soltando = [sigue, self.b.a_dict()]
-                self.update()
-                QTimer.singleShot(0, self, partial(self._tanda_al_soltar, self._soltando))
-            else:
-                self.resolver()
+        else:
+            self.historial.pop()
+        if cambio and (sigue := getattr(self.resultado, "hess_desfase", {}).pop("sigue", None)):
+            # B-1530: el último evento cortó sin converger. El `resolver` de soltar va después de las tandas: antes
+            # puede rehacer los puntos de la copia (B-711)
+            self._soltando = [sigue, self.b.a_dict()]
+            self.update()
+            QTimer.singleShot(0, self, partial(self._tanda_al_soltar, self._soltando))
+        elif self._movio:
+            self.resolver()
         self._arrastre = self._foto_arrastre = None
 
     def _tanda_al_soltar(self, estado):

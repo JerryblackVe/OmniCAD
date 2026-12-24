@@ -106,3 +106,21 @@ def test_tangente_en_la_copia_de_un_desfase_con_100_puntos():
         assert lz.resultado.ok, f"evento {i}"
     lz._terminar_arrastre()
     assert lz.resultado.ok and resolver(lz.b.copia(), lz.valores_cotas()).ok
+
+
+@pytest.mark.parametrize("gesto", GESTOS)
+def test_imposible_desde_el_primer_evento_no_guarda_un_deshacer_vacio(monkeypatch, gesto):
+    lz, *curvas = _figuras()
+    linea, circulo, arco = curvas
+    agarrado = {"punto": lz.b.curvas[linea].p2, "centro_de_arco": lz.b.curvas[arco].centro, "curva": linea,
+                "radio": circulo}[gesto]
+    antes, pasos, lz.pila_rehacer = lz.b.a_dict(), len(lz.historial), [lz.b.a_dict()]
+    lz._empezar_arrastre(agarrado, QPointF(0, 0))
+    assert lz._arrastre is not None
+    with monkeypatch.context() as m:
+        _solver_que_no_llega(m)
+        GESTOS[gesto](lz, *curvas)
+    lz._movio = True
+    lz._terminar_arrastre()
+    assert lz.b.a_dict() == antes
+    assert len(lz.historial) == pasos and len(lz.pila_rehacer) == 1
