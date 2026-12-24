@@ -31,11 +31,16 @@ def _prisma(eje_cortes):
 
 
 # ---------------------------------------------------------------- vaciado: resultados imposibles
-def test_vaciado_que_da_un_solido_al_reves_falla():
+def test_vaciado_que_da_un_solido_al_reves_falla(monkeypatch):
     """El prisma con cortes a 2 mm de la cara quitada, vaciado 1 mm: el kernel daba IsDone y un sólido con volumen
     NEGATIVO (−445.548 mm³) y el paso quedaba en «ok». B-981: con 1,9 mm el reintento con `Intersection` da la
-    pared buena (válida, 1 sólido, volumen de la malla fina); con 1 mm sigue sin poder y lo dice."""
+    pared buena (válida, 1 sólido, volumen de la malla fina); con 1 mm el kernel sigue sin poder y lo dice. B-2219: al
+    ser un apilado recto, por niveles sí sale."""
     forma = _prisma((0, 0, 1))
+    hueco = sm.vaciado(forma, [_abajo(forma)], espesor_interior=1)
+    assert geo.es_valida(hueco) and len(geo.solidos(hueco)) == 1
+    assert geo.volumen_exacto(hueco) == pytest.approx(331045.9, rel=1e-3)
+    monkeypatch.setattr(sm, "_por_niveles", lambda *_a, **_k: None)
     with pytest.raises(geo.ErrorGeometria, match="El vaciado falló: el kernel no pudo hacerlo con") as e:
         sm.vaciado(forma, [_abajo(forma)], espesor_interior=1)
     assert "vaciar antes de cortar" in str(e.value)

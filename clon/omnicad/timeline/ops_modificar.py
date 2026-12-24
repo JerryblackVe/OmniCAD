@@ -524,7 +524,7 @@ class OpVaciado(Operacion):
     interior/exterior, dirección y cadena tangente."""
     TIPO, ETIQUETA, ICONO = "vaciado", "Vaciado", "▢"
     PARAMS = {"caras": [], "cuerpos": [], "espesor_interior": "", "espesor_exterior": "",
-              "direccion": "interior", "tangente": True, "tipo": "afilado", "version_vaciado": 3}
+              "direccion": "interior", "tangente": True, "tipo": "afilado", "version_vaciado": 4}
     EXPRESIONES = ("espesor_interior", "espesor_exterior")
     OPCIONES = {"direccion": ("interior", "exterior", "ambos"), "tipo": ("afilado", "redondeado")}
     migrar_receta = _migrador("version_vaciado")     # B-2115: lo guardado abre igual, con aviso
@@ -544,11 +544,13 @@ class OpVaciado(Operacion):
             # Espesor vacío = el de la regla de plástico del componente (Fusion: la regla da Thickness y la usa Shell).
             interior = str(p["espesor_interior"] or "").strip() or espesor_plastico(estado, (cid,), "1 mm")
             exterior = str(p["espesor_exterior"] or "").strip() or espesor_plastico(estado, (cid,), "1 mm")
-            avisos, version = [], _version_de(p, "version_vaciado", ultima=3)     # 3: pared pesada, directo (B-1982)
+            # 3: pared pesada, directo (B-1982); 4: placa con relieve grande, directo por niveles (B-2219)
+            avisos, version = [], _version_de(p, "version_vaciado", ultima=4)
             c.forma = sm.vaciado(c.forma, caras, espesor_interior=ctx.evaluar(interior),
                                  espesor_exterior=ctx.evaluar(exterior), direccion=p["direccion"],
                                  tangente=p["tangente"], tipo=p["tipo"], avisos=avisos,
-                                 abierta_es_error=version >= 2, rapido=version >= 3, esquina_viva=version >= 3)
+                                 abierta_es_error=version >= 2, rapido=version >= 3, esquina_viva=version >= 3,
+                                 placas_primero=version >= 4)
             for texto in avisos:
                 ctx.aviso(texto)
 
