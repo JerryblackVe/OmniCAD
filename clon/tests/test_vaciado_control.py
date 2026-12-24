@@ -175,3 +175,15 @@ def test_b2115_una_pieza_abierta_es_error_y_lo_guardado_solo_avisa():
     assert avisos == ["El vaciado dejó la pieza abierta: revisala."]
     assert OpVaciado.migrar_receta({"params": {}})["params"]["version_vaciado"] == 1
     assert OpVaciado("v").p["version_vaciado"] == 2
+
+
+@pytest.mark.parametrize("version,es_error", [(1, False), (2, True)])
+def test_b2115_el_paso_guardado_pide_solo_aviso(monkeypatch, version, es_error):
+    s = api.Sesion()
+    _ok(s, "create_box", length=10, width=10, height=10)
+    _ok(s, "shell", body="Cuerpo1", faces=">Z", thickness=1)
+    pedido = {}
+    monkeypatch.setattr(sm, "vaciado", lambda forma, caras, **k: pedido.update(k) or forma)
+    s.doc.operaciones[-1].p["version_vaciado"] = version
+    _ok(s, "recompute_all")
+    assert pedido["abierta_es_error"] is es_error
