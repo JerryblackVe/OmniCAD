@@ -1634,6 +1634,8 @@ def _afuera(forma, caras, te, union):
 
     huecos = _huecos_curvos(forma, caras, te)
     if huecos and _NUEVO.get():
+        notas = _REDONDEADO.get()
+        previas = len(notas or ())
         try:
             if (tapada := _tapar_huecos(forma, caras, huecos, te)) is not None:
                 parte = desfasar(*tapada)
@@ -1647,6 +1649,8 @@ def _afuera(forma, caras, te, union):
             raise
         except Exception:  # noqa: BLE001 — vía aparte: si falla, rige el camino de siempre
             pass
+        if notas is not None:
+            del notas[previas:]      # lo que anotó el intento descartado no es de la pieza que sale
     parte = desfasar(forma, caras)
     if huecos and not _cubre_afuera(forma, huecos, parte, te):
         if _NUEVO.get():
