@@ -296,7 +296,7 @@ _CAMPOS_CORTAR = [
     ("tipo", "Tipo de unión", "opciones", {
         "opciones": motor.TIPOS,
         "iconos": {clave: _icono(clave) for clave in motor.TIPOS},
-        "por_fila": 3,
+        "por_fila": 5, "etiqueta_arriba": True,
         "ayuda": "Tarugo, llave en cruz y mariposa son piezas aparte que se imprimen además de las dos partes; el resto "
                  "sale de la pieza. Imán: bolsillos para imanes que comprás. Propio: usás un cuerpo tuyo.", **_UNION}),
     ("ancho", "Ancho", "longitud", {"minimo": 1, "etiqueta_si": _etiqueta(0, "Ancho"),
