@@ -3,6 +3,7 @@
 - **2026-12-24 · SIN-PLACA (B-2136), FABRICA-CU y REF-4B.** Abre sin driver de OpenGL; Cortar y unir de fábrica; el «Revisá» solo se confirma al Aceptar. `test_sin_placa.py`, `test_plugins_fabrica.py`. Altas B-2137, B-2138, B-2141 a B-2144 y P-605.
 - **2026-12-24 · TANDA-24, rueda.** `sorted` de rutas ignora mayúsculas solo en Windows y la rueda de Cortar y unir daba otro sha256 en Linux: `sdk_paquetes` ordena igual en los dos. Mis altas pasan a B-2139 y B-2140.
 - **2026-12-24 · SOLIDO-35/36.** B-2115 (Vaciado abierto es error), B-1967 (un riel gira la sección), B-1964 Parcial (avisa); B-607 no se reproduce. `test_solido35_un_riel.py`, `test_vaciado_control.py`.
+- **2026-12-24 · B-2155.** Un plugin que requiere a otro todavía preparándose se registra después (antes quedaba «No disponible»). `test_p524_manifiesto_cache.py`.
 - **2026-12-24 · B-2157.** El resaltado y la medida de lo elegido (y de la tarjeta abierta) siguen al modelo al deshacer, rehacer, editar o cambiar de documento. `test_b2157_seleccion_al_dia.py`.
 - **2026-12-24 · P-593.** Gerardo: Trazador y Organizador vienen prendidos con «archivos»; tope = declarado en los 5 (`test_plugins_fabrica.py`), lo puesto a mano se respeta.
 - **2026-12-24 · B-2155.** El primer arranque prepara los plugins de fondo (`test_p524_manifiesto_cache.py`); botones de fábrica de los 5 (`test_plugins_fabrica.py`). Falta medir con instalador. Alta B-2158.
