@@ -340,3 +340,28 @@ def test_b1666_el_radio_copiado_con_su_tapa_gira_entero(seguidos, monkeypatch):
     g = math.radians(30)
     girado = [(x * math.cos(g) - y * math.sin(g), x * math.sin(g) + y * math.cos(g)) for x, y in antes]
     assert [b.coords(p) for p in b.curvas[arco].puntos()] == [pytest.approx(q, abs=1e-6) for q in girado]
+
+
+@pytest.mark.parametrize("tipo", ["rectangular", "circular"])
+def test_32c_editar_en_el_panel_un_patron_sin_expresiones_conserva_los_valores_exactos(ventana, tipo):
+    """Lo hecho por el núcleo no tiene expresiones: el campo muestra 3 decimales y antes eso era lo que se guardaba."""
+    b = Boceto()
+    circulo = b.agregar_circulo((50, 0), 2)
+    if tipo == "rectangular":
+        b.patron_rectangular([circulo], 2, 20.1234567, 2, 15.7654321, (1.0, 0.0), (0.0, 1.0), "espaciado")
+        quedan = {"distancia1": 20.1234567, "distancia2": 15.7654321}
+    else:
+        b.patron_circular([circulo], (1.2345678, 2.3456789), 3, 123.4567891)
+        quedan = {"angulo_total": 123.4567891, "centro": [1.2345678, 2.3456789]}
+    ventana._iniciar_boceto(b, geo.Plano("XY"), {"op": None, "plano": "XY", "marco": None})
+    QTest.qWait(300)
+    lz = ventana.modo_boceto.lienzo
+    assert lz.editar_patron(lz.b.patrones[0]["id"]) is not False
+    assert lz.patron.aceptar()
+    assert {k: lz.b.patrones[0]["params"][k] for k in quedan} == quedan
+    assert not lz.b.patrones[0]["params"]["expresiones"]
+    if tipo == "circular":                       # cambiar la X no redondea la Y
+        assert lz.editar_patron(lz.b.patrones[0]["id"]) is not False
+        lz.patron.recibir({**lz.patron.textos, "centro_x": "3"})
+        assert lz.patron.aceptar()
+        assert lz.b.patrones[0]["params"]["centro"] == [3.0, 2.3456789]
