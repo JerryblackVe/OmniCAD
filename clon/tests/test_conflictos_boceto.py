@@ -89,4 +89,5 @@ def test_f5_avisa_que_calcula_y_luego_el_resultado(n):
     lz.mensaje.connect(mensajes.append)
     assert lz.mostrar_conflictos().startswith("Calculando")
     _esperar(lz)
-    assert mensajes[0].startswith("Calculando") and mensajes[-1].startswith("Chocan:")
+    assert mensajes[0].startswith("Calculando") and mensajes[-1].endswith(", en rojo.")    # B-1908: corto
+    assert lz.texto_conflictos().startswith("Chocan:")                                             # la lista, entera

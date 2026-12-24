@@ -256,6 +256,7 @@ class LienzoDibujoMixin:
             p.setTransform(self.objetos.transformacion_texto(), True)
         self._rojo_previa = self.mapa is not None and self.caja_hoja is not None and self._previa_texto is None
         self._previa_fuera = False
+        self._nota_error = None
         try:
             self._dibujar_previa(p)
         finally:
@@ -265,6 +266,8 @@ class LienzoDibujoMixin:
             self.mensaje.emit("⚠ En rojo: pasa de media vuelta o se sale de la cara.")
         self._aviso_previa_fuera = self._previa_fuera
         self._dibujar_campos_vivos(p)
+        if self._nota_error is not None:
+            self._dibujar_nota_error(p, *self._nota_error)
         if self._ventana is not None:
             a, b = self._ventana
             relleno, borde = self.colores_ventana(a, b)
@@ -969,6 +972,27 @@ class LienzoDibujoMixin:
             return []
         return [puntos_primitiva(prim) for prim in tmp.geometria(incluir_construccion=True)]
 
+    def _dibujar_nota_error(self, p, texto, punto):
+        """Un renglón «✖ motivo» junto al punto (mm), con los colores de la nota del Desfase: arriba de las cajas de valor
+        y, si ahí lo tapa un panel (el Navegador, con letra grande), abajo de ellas."""
+        texto = f"✖ {texto}"
+        medidas, q, zona, area = QFontMetricsF(p.font()), self.a_px(*punto), self._zona_util(), self.parentWidget()
+        w, h = medidas.horizontalAdvance(texto) + 12, medidas.height() + 8
+        x = max(zona.left() + 4, min(q.x() - w / 2, zona.right() - w - 4))
+        cajas = [c for _, c in self._cajas_vivas]
+        tapan = cajas + [QRectF(v.geometry().translated(-self.pos())) for v in getattr(area, "arriba_izq", ()) if v.isVisible()]
+        arriba = min([q.y(), *(c.top() for c in cajas)]) - h - 10
+        abajo = max([q.y(), *(c.bottom() for c in cajas)]) + 2 * h       # salteando la etiqueta de la inferencia
+        marcos = [QRectF(x, y, w, h) for y in (arriba, abajo)]
+        marco = next((m for m in marcos if m.top() >= zona.top() and not any(m.intersects(t) for t in tapan)), marcos[-1])
+        p.setPen(Qt.NoPen)
+        p.setBrush(color_lienzo("aviso_error_fondo"))
+        p.drawRoundedRect(marco, 4, 4)
+        p.setPen(color_lienzo("aviso_error_texto"))
+        p.drawText(marco, int(Qt.AlignCenter), texto)
+        p.setBrush(Qt.NoBrush)
+        return marco
+
     def _dibujar_previa(self, p):
         # con los valores escritos ya aplicados; P-591: en 3D el cursor y sus ayudas son los de la tríada, no estos
         h, cur = self.herramienta, None if self.en_3d() else self._cursor_efectivo()
@@ -1106,7 +1130,13 @@ class LienzoDibujoMixin:
                 tipo = h[len("ranura_"):]
                 n = 2 if h in ("ranura_centro", "ranura_total", "ranura_punto") else 3
                 ancho = 2 * self._ancho_ranura(h, self.clics[:n], cur)
-                polis = self._temporal(lambda t: t.agregar_ranura(tipo, pts[:n], max(ancho, 1e-3)))
+                motivo = self._motivo_ranura(tipo, pts[:n], ancho, cur)
+                if motivo:                                          # B-1676 (UX-9): en rojo y con el porqué al lado
+                    p.setPen(QPen(color_lienzo("conflicto"), 2.5))
+                    self._dibujar_polilinea(p, pts[:n] + [cur])
+                    self._nota_error = (motivo, cur)                # se escribe después de las cajas de valor
+                else:
+                    polis = self._temporal(lambda t: t.agregar_ranura(tipo, pts[:n], max(ancho, 1e-3)))
             elif h in SPLINES:
                 todos = pts + [cur]
                 if h == "spline_ajuste":

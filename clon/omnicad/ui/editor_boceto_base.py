@@ -499,7 +499,7 @@ class LienzoBaseMixin:
         self.update()
         if self._mostrar_conflictos_al_llegar:
             self._mostrar_conflictos_al_llegar = False
-            self.mensaje.emit(self.texto_conflictos() or "No hay restricciones ni cotas en conflicto.")
+            self.mensaje.emit(self._aviso_conflictos() or "No hay restricciones ni cotas en conflicto.")
 
     def geometria_en_conflicto(self, esperar=True):
         """Puntos y curvas que tocan las restricciones/cotas en conflicto (se dibujan en rojo)."""
@@ -528,6 +528,17 @@ class LienzoBaseMixin:
             return "Hay que quitar o cambiar varios vínculos."
         return f"Chocan: {', '.join(nombres)}. Quitá o cambiá uno para resolverlo."
 
+    def _aviso_conflictos(self):
+        """B-1908: lo que dice la barra de abajo, que es angosta (con letra al 150 % entran unas 24 letras): cuántas
+        chocan, que ya se ven en rojo. La lista entera (`texto_conflictos`) está en el globo del ⚠ de la paleta."""
+        texto = self.texto_conflictos()
+        ids = self.conflictos_sin_esperar() if texto else ()
+        cotas, reglas = sum(i in self.b.cotas for i in ids), sum(i in self.b.restricciones for i in ids)
+        if not cotas + reglas:
+            return texto
+        cosa = "cosa" if cotas and reglas else "cota" if cotas else "regla"
+        return (f"Chocan {cotas + reglas} {cosa}s, en rojo." if cotas + reglas > 1 else f"Choca 1 {cosa}, en rojo.")
+
     def mostrar_conflictos(self):
         """F5 «Qué choca»: lista las restricciones y cotas en conflicto (ya pintadas en rojo)."""
         if self.resultado is not None and not self.resultado.ok and not self.conflictos_sin_esperar() \
@@ -537,7 +548,7 @@ class LienzoBaseMixin:
             self.mensaje.emit(texto)
             return texto
         texto = self.texto_conflictos() or self.texto_redundantes() or "No hay restricciones ni cotas en conflicto."
-        self.mensaje.emit(texto)
+        self.mensaje.emit(self._aviso_conflictos() or texto)
         self.update()
         return texto
 

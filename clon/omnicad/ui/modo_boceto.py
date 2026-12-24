@@ -1494,8 +1494,8 @@ class ModoBoceto(QObject):
                  "Restringe el boceto automáticamente y lo termina. Si no se puede "
                  "(vacío o con más de 250 cosas dibujadas), lo termina igual."),
                 ("sk_conflictos", "Qué choca", "F5", "boceto_conflicto", self._conflictos,
-                 "Lista las restricciones y cotas en conflicto (en rojo en el boceto): quitando una se resuelve. Sin conflicto, "
-                 "dice cuáles sobran (no fijan nada nuevo) y las deja elegidas."),
+                 "Dice cuántas restricciones y cotas chocan (quedan en rojo; el ⚠ de la paleta las nombra): quitando una se "
+                 "resuelve. Sin conflicto, dice cuáles sobran (no fijan nada nuevo) y las deja elegidas."),
                 ("sk_limpiar", "Limpiar geometría", None, "limpiar_malla", lambda: self._en_lienzo("limpiar_geometria"),
                  "Para lo importado (SVG, DXF, imagen): en todo el boceto borra curvas repetidas, cierra huecos de hasta "
                  "0,01 mm y junta líneas alineadas. No toca lo que tiene restricciones o cotas."),
