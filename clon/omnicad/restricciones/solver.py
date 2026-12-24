@@ -2377,6 +2377,11 @@ def _acomodar_cotas(sis, ancla):
     cortes = None
     for c in sorted(sis._cotas, key=lambda c: c.id):
         v, tipos = sis.valores.get(c.id), [sis.b.tipo_de(e) for e in c.entidades]
+        if c.tipo == "distancia" and tipos == ["linea", "linea"]:
+            if v is not None and abs(sis.b.medir(c) - v) >= TOLERANCIA_ACEPTA_ARRASTRE:
+                cortes = _cortes(sis.b) if cortes is None else cortes
+                _correr_un_lado(sis, ancla, *c.entidades, v, cortes)
+            continue
         if c.tipo not in ("distancia", "distancia_h", "distancia_v") or v is None or tipos not in (["linea"], ["punto", "punto"]):
             continue
         viejo, nuevo = sorted(sis.b.curvas[c.entidades[0]].puntos() if tipos == ["linea"] else c.entidades)
@@ -2407,6 +2412,45 @@ def _acomodar_cotas(sis, ancla):
         cortes = _cortes(sis.b) if cortes is None else cortes
         if not any({viejo, nuevo} - {v} <= set(sis.b.curvas[k].extremos()) for k, v in cortes.items()):
             _correr_con_los_cortes(sis, ancla, previa, cortes)      # una medida del propio corte no: ese corre solo
+
+
+def _correr_un_lado(sis, ancla, l1, l2, v, cortes):
+    """B-2121 (como B-413): al cambiar la cota entre dos líneas queda quieta la del punto más viejo y la otra va entera a
+    la medida, con los chaflanes y empalmes de sus puntas. No en una ranura, un polígono ni un rectángulo de centro: esos
+    crecen parejo alrededor del centro, con el reparto de siempre."""
+    b = sis.b
+    quieta, movida = sorted((l1, l2), key=lambda l: min(b.curvas[l].puntos()))
+    if set(b.curvas[l1].puntos()) | set(b.curvas[l2].puntos()) <= sis.inscritos:
+        return
+
+    def suyos(l):       # sus puntas y el vértice virtual de sus cortes: ahí sigue atada la diagonal
+        return set(b.curvas[l].puntos()) | {r.entidades[0] for r in sis._restricciones
+                if r.tipo == "coincidente" and r.entidades[-1] == l and r.entidades[0] in cortes.values()}
+
+    for r in sis._restricciones:
+        if r.tipo == "tangente" and {l1, l2} & set(r.entidades) and not cortes.keys() & set(r.entidades):
+            return                  # tangente a algo que no es un corte: ranura o polígono circunscrito
+        if r.tipo == "punto_medio" and isinstance(d := b.curvas.get(r.entidades[-1]), Linea) and all(
+                suyos(l) & set(d.puntos()) for l in (l1, l2)):
+            return                  # el centro es el punto medio de una diagonal
+    (ax, ay), (bx, by) = (sis.P(ancla, p) for p in b.curvas[quieta].puntos())
+    largo = math.hypot(bx - ax, by - ay)
+    if largo < TOLERANCIA:
+        return
+    nx, ny = (ay - by) / largo, (bx - ax) / largo
+    px, py = sis.P(ancla, b.curvas[movida].p1)
+    d = (px - ax) * nx + (py - ay) * ny
+    corre = math.copysign(v, d) - d
+    movidos = set(b.curvas[movida].puntos())
+    for k, vertice in cortes.items():
+        if set(b.curvas[k].extremos()) & set(b.curvas[movida].puntos()):
+            movidos.update([*b.curvas[k].puntos(), vertice])
+    previa = ancla.copy()
+    for p in movidos & sis.idx_p.keys():
+        i, j = sis.idx_p[p]
+        ancla[i], ancla[j] = previa[i] + corre * nx, previa[j] + corre * ny
+    if np.any(ancla != previa):
+        sis.medidas.append((nx, ny, b.curvas[quieta].p1))      # B-2049: en uno inclinado, los otros lados quedan derechos
 
 
 def _correr_con_los_cortes(sis, ancla, previa, cortes):

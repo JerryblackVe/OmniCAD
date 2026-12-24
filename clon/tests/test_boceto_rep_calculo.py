@@ -18,7 +18,7 @@ from omnicad.restricciones import Boceto, auto_restringir, boceto3d, objetos, re
 from omnicad.restricciones.boceto_geometria import dominio, evaluar_primitiva, mas_cercano
 from omnicad.restricciones.solver import grados_de_libertad, restricciones_redundantes
 from omnicad.restricciones.boceto import ErrorBoceto, Linea, Texto, intersecciones
-from omnicad.restricciones.boceto_crear import agregar_rectangulo_3p
+from omnicad.restricciones.boceto_crear import agregar_poligono, agregar_rectangulo_3p, agregar_rectangulo_centro
 from omnicad.timeline.documento import Documento
 from omnicad.timeline.operaciones import OpBoceto
 from omnicad.timeline.parametros import ErrorExpresion, Parametro
@@ -1930,6 +1930,7 @@ def _corte_en_rect(forma, grados, acotado, operacion, esquinas, **opciones):
     if acotado == "antes":              # al cortar, pasan a medirse desde el vértice virtual
         for i, medida in ((0, "40"), (1, "20")):
             b.agregar_cota("distancia", [ls[i]], medida)
+    corte, cotas = None, []
     for e in esquinas:
         antes = set(b.cotas)
         corte = getattr(b, operacion)(ls[e], ls[(e + 1) % 4], 3, **opciones)
@@ -2222,3 +2223,104 @@ def test_b2120_con_el_boceto_abierto_un_parametro_que_no_entra_no_mueve_nada(ven
     ventana._parametros_aplicados()
     assert lz.resultado.mensaje == solver.NO_ENTRA
     assert _dibujo(lz.b) == {p: pytest.approx(q, abs=1e-9) for p, q in antes.items()}
+
+
+# ------------------------------------------------------------ B-2121: la cota entre dos lados opuestos deja quieto uno
+def _entre_lados(b, l1, l2, delta):
+    """Agrega la cota entre las dos líneas, la cambia en `delta` y resuelve: (puntos de antes, resultado)."""
+    cota = b.agregar_cota("distancia", [l1, l2], repr(b.medir_cota("distancia", [l1, l2])))
+    antes = {p: b.coords(p) for p in b.puntos}
+    valores = {i: b.medir(c) for i, c in b.cotas.items()}
+    valores[cota] += delta
+    return antes, resolver(b, valores)
+
+
+@pytest.mark.parametrize("delta", [10, -10])
+@pytest.mark.parametrize("par", [(1, 3), (3, 1), (0, 2), (2, 0)])
+@pytest.mark.parametrize("corte", [None] + [(o, e) for o in ("chaflan", "empalme") for e in range(4)])
+@pytest.mark.parametrize("forma,grados", [("comun", 0), ("tres", 0), ("tres", 30)])
+def test_b2121_entre_lados_opuestos_queda_quieto_el_mas_viejo(forma, grados, corte, par, delta):
+    b, ls, _, _ = _corte_en_rect(forma, grados, "", corte[0] if corte else "chaflan", (corte[1],) if corte else ())
+    t = math.radians(grados)
+    ancho = par[0] % 2                     # 1: entre el derecho y el izquierdo (queda el izquierdo); 0: entre abajo y arriba
+    n = (math.cos(t), math.sin(t)) if ancho else (-math.sin(t), math.cos(t))
+    medida = 40 if ancho else 20
+    antes, r = _entre_lados(b, ls[par[0]], ls[par[1]], delta)
+    assert r.ok, r.mensaje
+    lejos = {p: (x - 3) * n[0] + (y - 7) * n[1] > medida / 2 for p, (x, y) in antes.items()}   # la mitad de arriba o derecha
+
+    def va(lado):       # ¿se movió entero ese lado (con sus cortes) y el otro quedó quieto?
+        paso = delta if lado else -delta
+        return all(math.dist(b.coords(p), (x + (lejos[p] == lado) * paso * n[0], y + (lejos[p] == lado) * paso * n[1])) < 1e-6
+                   for p, (x, y) in antes.items())
+
+    assert va(True) or va(False), {p: (b.coords(p), q) for p, q in antes.items()}
+    if corte is None:
+        assert va(True)     # el primer punto dibujado (abajo a la izquierda) no se mueve
+
+
+def test_b2121_dos_paralelas_sueltas_queda_la_mas_vieja():
+    b = Boceto()
+    l1, l2 = (b.agregar_linea(b.agregar_punto(0, y), b.agregar_punto(30, y)) for y in (0, 10))
+    for linea in (l1, l2):
+        b.agregar_restriccion("horizontal", [linea])
+    antes, r = _entre_lados(b, l2, l1, 5)
+    assert r.ok
+    assert [b.coords(p) for p in b.curvas[l1].puntos()] == [antes[p] for p in b.curvas[l1].puntos()]
+    assert [b.coords(p)[1] for p in b.curvas[l2].puntos()] == [pytest.approx(15, abs=1e-6)] * 2
+
+
+@pytest.mark.parametrize("figura", ["inscrito", "circunscrito", "ranura", "centro"])
+def test_b2121_lo_que_va_alrededor_de_un_centro_crece_parejo(figura):
+    b = Boceto()
+    if figura == "ranura":
+        b.agregar_ranura("centro", [(0, 0), (30, 0)], 10)
+    elif figura == "centro":
+        agregar_rectangulo_centro(b, (10, 10), (30, 20))
+    else:
+        agregar_poligono(b, (7, 3), 20, 6, 0, circunscrito=figura == "circunscrito")
+    ls = [k for k, c in b.curvas.items() if isinstance(c, Linea) and not c.construccion]
+    otra = ls[{"ranura": 1, "centro": 2}.get(figura, 3)]
+    medio = lambda: np.mean([b.coords(p) for k in (ls[0], otra) for p in b.curvas[k].puntos()], axis=0)   # noqa: E731
+    centro = medio()
+    antes, r = _entre_lados(b, ls[0], otra, 4)
+    assert r.ok, r.mensaje
+    assert medio() == pytest.approx(centro, abs=1e-2)
+
+
+def test_b2121_en_la_ventana_escribir_la_medida_corre_un_solo_lado(ventana):
+    def preparar(b):
+        ls = b.agregar_rectangulo((0, 0), (40, 20))
+        b.agregar_cota("distancia", [ls[1], ls[3]], "40")
+
+    lz = rep._boceto(ventana, "seleccionar", preparar)
+    antes = {p: lz.b.coords(p) for p in lz.b.puntos}
+    rep.base._editar(lz, min(lz.b.cotas), "55")
+    despues = {p: lz.b.coords(p) for p in lz.b.puntos}
+    assert despues == {p: pytest.approx((x + 15 * (x > 20), y), abs=1e-6) for p, (x, y) in antes.items()}
+    assert ventana.modo_boceto.terminar()
+
+
+def test_b2121_por_la_api_queda_el_lado_izquierdo():
+    s = api.Sesion()
+    assert api.llamar(s, "create_sketch", {"name": "S", "plane": "XY"})["ok"]
+    op = lambda: next(o for o in s.doc.operaciones if o.nombre == "S")     # noqa: E731
+    boceto = lambda: s.doc.estado_final.bocetos[op().id].boceto           # noqa: E731
+    assert api.llamar(s, "draw_rectangle", {"sketch": "S", "x1": 5, "y1": 5, "x2": 45, "y2": 25})["ok"]
+    ls = sorted(k for k, c in boceto().curvas.items() if c.tipo == "linea")
+    assert api.llamar(s, "add_dimension", {"sketch": "S", "type": "distance", "entities": [ls[1], ls[3]], "value": 40})["ok"]
+    for valor in (55, 30):
+        assert api.llamar(s, "edit_dimension", {"sketch": "S", "dimension": min(boceto().cotas), "value": valor})["ok"]
+        assert sorted({round(boceto().coords(p)[0], 6) for p in boceto().puntos}) == [5, 5 + valor]
+
+
+@pytest.mark.parametrize("esquina", range(4))
+@pytest.mark.parametrize("operacion", ["empalme", "chaflan"])
+def test_b2121_el_rectangulo_de_centro_con_corte_corre_los_dos_lados(operacion, esquina):
+    b = Boceto()
+    ls = agregar_rectangulo_centro(b, (10, 10), (30, 20))
+    getattr(b, operacion)(ls[esquina], ls[(esquina + 1) % 4], 3)
+    for par in ((1, 3), (0, 2)):
+        antes, r = _entre_lados(b, ls[par[0]], ls[par[1]], 4)
+        assert r.ok, r.mensaje
+        assert all(math.dist(b.coords(p), antes[p]) > 1 for k in par for p in b.curvas[ls[k]].puntos())   # 4 mm entre los dos
