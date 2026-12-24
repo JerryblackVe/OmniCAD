@@ -36,7 +36,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, MallaDeCa
                         rayo_contra_cuerpos, silueta, simplificar_trazo)
 
 VERSION_API = 2
-VERSION_SDK = "1.88"
+VERSION_SDK = "1.89"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -507,6 +507,7 @@ CAPACIDADES = {
     "botones_de_texto_y_muestras": "1.85", "guardar_preferencias_propias": "1.85",
     "repetible_con_seleccion": "1.86", "asa_ancla_calculada": "1.87",
     "geo_muestrear_cara": "1.88", "geo_compuesto": "1.88",
+    "tarjeta_viva": "1.89",
 }
 
 
@@ -1586,6 +1587,7 @@ class Plugin:
         self._barras = {}
         self._contextos = {}   # panel o acción → contexto declarado
         self._acciones = {}
+        self._vivas = {}         # SDK 1.89: nombre → botones de las acciones con la tarjeta viva
         self._trabajos = {}      # SDK 1.43: nombre → título de las acciones que lanzan un trabajo largo
         self._bocetos = {}
         self._vistas = {}      # nombre de acción o clase → función
@@ -1742,17 +1744,33 @@ class Plugin:
             raise ValueError(f"Nombre de barra inválido o repetido: {nombre!r}")
         self._barras[nombre] = (titulo, botones, icono, ayuda)
 
-    def accion(self, nombre, titulo, campos=(), *, icono="caja", ayuda, valores=None, vista=None, contexto=None):
+    def accion(self, nombre, titulo, campos=(), *, icono="caja", ayuda, valores=None, vista=None, contexto=None,
+               viva=False, botones=()):
         """Declara `funcion(sesion, valores)`: un botón con tarjeta que NO crea un paso de timeline y usa las
         herramientas de la app con `sdk.llamar`; todo queda en un solo paso de deshacer. También es la herramienta
         MCP/CLI `plugin_<id>__<nombre>`. `campos` como en `comando` (sin asas) y `valores`: {clave: valor de fábrica}
-        de los campos que no son de selección. `vista` y `contexto` (SDK 1.23): como en `comando`."""
+        de los campos que no son de selección. `vista` y `contexto` (SDK 1.23): como en `comando`.
+        `viva` (SDK 1.89): la tarjeta queda abierta; la función corre al abrirla y con cada cambio, cada vez es su propio
+        paso de deshacer, y abajo hay un solo «Cerrar». `botones` ((clave, texto), solo con `viva`) van dentro de la
+        tarjeta: la función recibe la clave tocada en `valores["boton"]` ("" si fue un campo). La clave «deshacer» la
+        atiende la app (deshace lo hecho desde que se abrió) sin llamar a la función."""
         if not _id_valido(nombre) or nombre in self._acciones:
             raise ValueError(f"Nombre de acción inválido o repetido: {nombre!r}")
+        botones = tuple(tuple(b) for b in botones)
+        if botones and not viva:
+            raise ValueError(f"Acción «{nombre}»: «botones» necesita «viva=True»")
+        if (len(botones) > 6 or len({b[0] for b in botones}) != len(botones)
+                or not all(len(b) == 2 and _id_valido(b[0]) and isinstance(b[1], str) and 0 < len(b[1].strip()) <= 30
+                           for b in botones)):
+            raise ValueError(f"Acción «{nombre}»: hasta 6 botones (clave sin repetir, texto de hasta 30 letras)")
+        if viva and any(c[0] == "boton" for c in campos):
+            raise ValueError(f"Acción «{nombre}»: con «viva», ningún campo puede llamarse «boton»")
 
         def declarar(funcion):
             self._acciones[nombre] = (titulo, funcion, tuple(tuple(c) for c in campos), icono, ayuda,
                                       dict(valores or {}))
+            if viva:
+                self._vivas[nombre] = botones
             if vista is not None:
                 self._vistas[nombre] = vista
             self._contextos[nombre] = contexto
@@ -2592,6 +2610,8 @@ def _validar_acciones(plugin, nombre, ocupados):
                 valores[c[0]] = "" if c[2] == "cuerpo" else [] if seleccion[1] else None
         accion = Accion(titulo.strip(), funcion, campos, valores)
         accion.__name__ = donde
+        if clave in plugin._vivas:
+            accion.viva, accion.botones = True, plugin._vivas[clave]
         accion.plugin = nombre          # B-1306: a su perfil de aislamiento se le abren los archivos que la persona elige
         for i, c in enumerate(campos):
             if len(c) == 4 and isinstance(c[3], dict) and "asa" in c[3]:

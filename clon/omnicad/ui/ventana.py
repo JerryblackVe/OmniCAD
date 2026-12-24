@@ -1781,6 +1781,7 @@ class VentanaPrincipal(QMainWindow):
     def mostrar_inicio(self):
         """La casa: la pantalla Inicio en lugar de la cinta, la vista y el timeline. El documento sigue abierto.
         False si un boceto no se pudo terminar."""
+        self._cerrar_viva()
         if not self._salir_de_boceto():
             return False
         self._preparar_inicio()
@@ -1812,6 +1813,7 @@ class VentanaPrincipal(QMainWindow):
             self.cambiar_pestana(self._indice_doc)
 
     def _nuevo_desde_inicio(self, unidad):
+        self._cerrar_viva()
         if self._salir_de_boceto():
             doc = Documento()
             doc.fijar_unidades(longitud=unidad)
@@ -1838,6 +1840,8 @@ class VentanaPrincipal(QMainWindow):
         False si no se pudo (un boceto que no terminó)."""
         if not 0 <= i < len(self._pestanas):
             return False
+        if i != self._indice_doc:
+            self._cerrar_viva()
         if i != self._indice_doc and not self._salir_de_boceto():
             self.pestanas.poner_actual(self._indice_doc)
             return False
@@ -1858,6 +1862,7 @@ class VentanaPrincipal(QMainWindow):
     def abrir_en_pestana(self, doc, reemplazar_vacio=True):
         """`doc` en una pestaña nueva, que queda a la vista. Con `reemplazar_vacio`, un «Sin título» sin tocar deja su
         lugar (abrir un archivo al arrancar no deja una pestaña vacía atrás)."""
+        self._cerrar_viva()
         actual = self._pestanas[self._indice_doc].doc if self._pestanas else None
         if actual is None or (reemplazar_vacio and not actual.modificado and not actual.operaciones and not actual.ruta):
             self.set_documento(doc)
@@ -1878,6 +1883,8 @@ class VentanaPrincipal(QMainWindow):
         doc = self._pestanas[i].doc
         if not descartar and doc.modificado and not self.cambiar_pestana(i):
             return False
+        if i == self._indice_doc:
+            self._cerrar_viva()
         if i == self._indice_doc and not self._salir_de_boceto():
             return False
         if descartar:
@@ -2295,6 +2302,7 @@ class VentanaPrincipal(QMainWindow):
     def abrir_espacio(self, clave, vista_base=True):
         """Abre (o trae al frente) DIBUJO, RENDERIZAR o ANIMACIÓN para el diseño actual. Lo que se hace en
         esas ventanas se guarda con el proyecto (`doc.espacios`)."""
+        self._cerrar_viva()
         if not self._salir_de_boceto():
             return None
         if not self.doc.estado_final.cuerpos:
@@ -3739,7 +3747,8 @@ class VentanaPrincipal(QMainWindow):
             self.doc.renombrar(op_id, nombre.strip())
 
     def _deshacer(self):
-        if self.panel is not None:          # B-429: con un comando abierto el primer Ctrl+Z lo cancela y no toca el timeline
+        # B-429: con un comando abierto el primer Ctrl+Z lo cancela y no toca el timeline; una tarjeta viva (P-603) sigue
+        if self.panel is not None and not self.panel.comando.VIVA:
             self.panel.cancelar()
             return
         if self.modo_boceto.activo:
@@ -3964,6 +3973,11 @@ class VentanaPrincipal(QMainWindow):
         self.area.reubicar()
         self.visor.setFocus()
         return panel
+
+    def _cerrar_viva(self):
+        """P-603: al cambiar de documento o de espacio de trabajo, una tarjeta viva se cierra como con «Cerrar»."""
+        if self.panel is not None and self.panel.comando.VIVA:
+            self.panel.aceptar()
 
     def _cerrar_panel_de_boceto(self):
         """Si el panel abierto trabaja dentro del boceto (Insertar SVG…), se cancela: el boceto se cierra."""
@@ -4369,10 +4383,12 @@ class VentanaPrincipal(QMainWindow):
         return False
 
     def nuevo(self):
+        self._cerrar_viva()
         if self._salir_de_boceto():
             self.abrir_en_pestana(Documento(), reemplazar_vacio=False)
 
     def abrir(self):
+        self._cerrar_viva()
         if not self._salir_de_boceto():
             return
         ruta, _ = QFileDialog.getOpenFileName(self, "Abrir", "", filtro_abrir())

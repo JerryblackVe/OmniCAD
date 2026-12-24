@@ -317,6 +317,7 @@ class Comando:
     TITULO = ""
     ICONO = ""
     CLASE_OP = None          # para editar: la ventana busca el comando por el TIPO de la operación
+    VIVA = False             # P-603: la tarjeta aplica cada cambio al momento y solo se cierra («Cerrar»); ver `confirmar`
     PREVIA = True            # mostrar la vista previa del resultado
     PREVIA_SOBRE = ()        # claves de campos de selección que muestran la previa al pasar el cursor (Preview On Hover)
     TEXTO_ACEPTAR = "Aceptar"
@@ -1951,7 +1952,7 @@ class PanelComando(QFrame):
             # (sin valor por defecto, como «Límite mínimo») no cuenta: si no, editar una unión dejaba Aceptar gris.
             vacios = {c.clave for c in self.campos if isinstance(c, Expresion) and not c.defecto
                       and not (str(self.valores.get(c.clave) or "") if c.clave in self._pendientes else self.widgets[c.clave].text()).strip()}
-            self.boton_ok.setEnabled(not self.invalidos - vacios)
+            self.boton_ok.setEnabled(self.comando.VIVA or not self.invalidos - vacios)     # «Cerrar» siempre anda
         return primera
 
     def _sin_foco(self, w):
@@ -2255,7 +2256,7 @@ class PanelComando(QFrame):
         if (obj is self.visor and e.type() == QEvent.KeyPress and e.key() in (Qt.Key_Return, Qt.Key_Enter)
                 and self.isVisible()):
             if self.boton_ok.isEnabled():               # B-541: Enter con el foco en la vista acepta, como Fusion
-                self.aceptar()
+                self._enter()
             return True
         if (obj is self.visor and e.type() == QEvent.KeyPress and self.isVisible()
                 and self.comando.tecla(self, e)):       # P-455: flechas del teclado mueven (Mover/copiar)
@@ -2383,6 +2384,10 @@ class PanelComando(QFrame):
                 self._poner_info(c)
         self._previa_ok = False
         self._previa_aparte = False
+        if self.comando.VIVA:           # P-603: lo que falta o está mal lo dice al aplicar; acá solo se marca en rojo
+            self._validar_expresiones(solo_reglas=True)
+            self._previa_ok = True
+            return
         if self.comando.SIN_OP:
             invalido = self._validar_expresiones(solo_reglas=True)     # re-enciende Aceptar si los valores sirven (UX-7)
             # Sin `mostrar` propio nadie más dice qué falta (los que lo tienen, como Aspecto, lo dicen con ErrorComando); «Cerrar» no necesita datos
@@ -2881,32 +2886,16 @@ class PanelComando(QFrame):
                 break
             self._t_previa.stop()
             self._calcular_previa()
+        if self.comando.VIVA:          # P-603: cada cambio ya se aplicó; «Cerrar» no vuelve a correr nada
+            if not self.comando.confirmar(self, self.aceptar):
+                return
+            try:
+                preajustes_ui.recordar_ultimo(self)
+            except OSError:
+                pass
+        elif self.comando.SIN_OP and not self._aplicar_sin_op(self.aceptar):
+            return
         if self.comando.SIN_OP:
-            from .. import api
-            from ..nucleo.aislado import Cancelado
-            fallo, v = [], self.ctx.ventana
-
-            def aplicar():
-                sesion = api.Sesion(self.ctx.doc)
-                try:
-                    # si un cambio va aparte después de otro que ya quedó, vuelve todo atrás (y con los mismos ids al repetir)
-                    with sesion.transaccion():
-                        sesion.tolerar_errores = True      # un paso en rojo queda y se avisa como antes (`_informar`)
-                        self.comando.aplicar(self.valores, self.ctx)
-                except (ErrorComando, ErrorExpresion, ErrorDocumento) as e:
-                    if isinstance(e.__cause__, Cancelado):
-                        raise                   # Esc en plena espera: lo atiende `_intentar` de la ventana
-                    fallo.append(e)
-            # B-893: con la ventana, su cálculo aparte va en otro hilo (FL-3b) y Aceptar se repite al terminar
-            hecho = v._cambio_aparte(aplicar, self.aceptar) if v is not None else aplicar() or True
-            if fallo:
-                if v is not None:
-                    v.releer_espacios()          # P-400: la transacción volvió atrás lo que la ventana ya había leído
-                self._mostrar(str(fallo[0]), aviso=True)
-                self._marcar_campo_de(fallo[0])
-                return
-            if not hecho:
-                return
             self._registrar_uso("comando_aceptado")
             self._cerrar()
             self._avisar_plugins("tarjeta_aceptada")
@@ -2949,6 +2938,34 @@ class PanelComando(QFrame):
         self._cerrar()
         self.aceptado.emit(op)
         self._avisar_plugins("tarjeta_aceptada")
+
+    def _aplicar_sin_op(self, reintento):
+        """Corre `Comando.aplicar` como un solo paso de deshacer. False si falló (el motivo queda en la tarjeta); None si
+        el cálculo pasó a segundo plano: en ese caso la ventana llama a `reintento` al terminar."""
+        from .. import api
+        from ..nucleo.aislado import Cancelado
+        fallo, v = [], self.ctx.ventana
+
+        def aplicar():
+            sesion = api.Sesion(self.ctx.doc)
+            try:
+                # si un cambio va aparte después de otro que ya quedó, vuelve todo atrás (y con los mismos ids al repetir)
+                with sesion.transaccion():
+                    sesion.tolerar_errores = True      # un paso en rojo queda y se avisa como antes (`_informar`)
+                    self.comando.aplicar(self.valores, self.ctx)
+            except (ErrorComando, ErrorExpresion, ErrorDocumento) as e:
+                if isinstance(e.__cause__, Cancelado):
+                    raise                   # Esc en plena espera: lo atiende `_intentar` de la ventana
+                fallo.append(e)
+        # B-893: con la ventana, su cálculo aparte va en otro hilo (FL-3b) y se repite al terminar
+        hecho = v._cambio_aparte(aplicar, reintento) if v is not None else aplicar() or True
+        if fallo:
+            if v is not None:
+                v.releer_espacios()          # P-400: la transacción volvió atrás lo que la ventana ya había leído
+            self._mostrar(str(fallo[0]), aviso=True)
+            self._marcar_campo_de(fallo[0])
+            return False
+        return True if hecho else None
 
     def cancelar(self):
         if self.cerrando:       # B-1031: otro aviso cerraría el panel que la ventana abrió después de este
@@ -3004,10 +3021,17 @@ class PanelComando(QFrame):
             return True
         return False
 
+    def _enter(self):
+        """Enter acepta; en una tarjeta viva solo confirma lo tecleado y nunca la cierra (P-603)."""
+        if self.comando.VIVA:
+            self.comando.confirmar(self)
+        else:
+            self.aceptar()
+
     def keyPressEvent(self, e):
         if e.key() in (Qt.Key_Return, Qt.Key_Enter):
             if not self._enter_es_del_control():
-                self.aceptar()
+                self._enter()
         elif e.key() == Qt.Key_Escape:
             self.cancelar()
         else:

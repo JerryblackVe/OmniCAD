@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.88** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.89** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -1178,6 +1178,30 @@ def tapa(sesion, valores):
   cambios al documento, y al final lo que escribe fuera de él (exportar, guardar archivos).
 - Para los agentes es la herramienta `plugin_<ID>__tapa` con `values={"alto": "8 mm"}` (lo que falta usa el valor
   por defecto). La tarjeta no tiene vista previa: cambia el diseño recién al aceptar.
+
+### Tarjeta viva (SDK 1.89)
+
+Para herramientas que se usan mientras se dibuja (anotar, pintar): `viva=True` deja la tarjeta abierta y los cambios
+valen al instante. Pide `sdk_minimo="1.89"` (capacidad `tarjeta_viva`).
+
+```python
+@plugin.accion("anotar", "Anotar", [("color", "Color", "color")], valores={"color": "#ff0000"}, ayuda="Dibujá sobre la pieza.",
+               viva=True, botones=(("deshacer", "Deshacer"), ("borrar", "Borrar")))
+def anotar(sesion, valores):
+    if valores["boton"] == "borrar":
+        plugin.guardar_datos(sesion, {})
+```
+
+- La función corre **al abrir la tarjeta, con cada cambio de un campo y con cada botón** (`valores["boton"]` es la clave
+  tocada, o `""`). Cada llamada es su propio paso de deshacer; si no cambia nada, no deja paso; si falla, el motivo
+  sale en un renglón de la tarjeta y no queda nada a medias. En lo que se teclea espera un instante; Enter lo aplica ya.
+- `botones`: hasta 6 `(clave, texto)`. La clave `deshacer` la atiende la app sin llamar a la función: es un Ctrl+Z que
+  solo llega hasta donde estaba el diseño al abrir la tarjeta.
+- Abajo hay un solo **Cerrar** (evento `tarjeta_aceptada`, sin llamar a la función). Esc u otro comando:
+  `tarjeta_cancelada`, **sin revertir nada**. Cambiar de documento o de espacio de trabajo cierra como «Cerrar».
+- Con la tarjeta abierta, `puntero` y `tecla` siguen llegando y Ctrl+Z / Ctrl+Y andan (repintá en `cambio_deshecho` y
+  `cambio_rehecho`). No guardes desde `tarjeta_cambiada`: ahí `guardar_datos` no puede.
+- Para los agentes, `values` acepta además `boton`; una llamada vale lo mismo que un cambio en la tarjeta.
 
 ## Paneles
 

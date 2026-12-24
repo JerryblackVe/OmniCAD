@@ -834,11 +834,98 @@ class _AccionPlugin(_ComandoPlugin):
         return self.ACCION.PARAMS
 
     def campos(self, ctx):     # UX-8: sin `vista` no hay previa (la función usa las herramientas sobre el diseño real)
-        if self.CLAVE in VISTAS:
+        self._reloj, self._boton = None, ""
+        if self.CLAVE in VISTAS or self.VIVA:
             return super().campos(ctx)
         return [*super().campos(ctx), Info("sin_previa", "", lambda _v, _c: "Previa no disponible: se ve al aceptar")]
 
     ERROR_EN_UN_RENGLON = True
+
+    # ------------------------------------------------------------ P-603: la tarjeta viva
+
+    def preparar_panel(self, panel):
+        super().preparar_panel(panel)
+        if not self.VIVA:
+            return
+        panel.boton_cancelar.hide()        # queda solo «Cerrar»; Esc también cierra, sin revertir nada
+        doc = panel.ctx.doc
+        self._base = len(doc._deshacer)    # shortcut: con 200 pasos o más la pila se poda y «Deshacer» se apaga antes
+        self._deshacer_boton = None
+        fila = QWidget(panel)
+        botones = QHBoxLayout(fila)
+        botones.setContentsMargins(10, 4, 10, 0)
+        for clave, texto in self.ACCION.botones:
+            boton = QPushButton(texto, objectName=f"boton_viva_{clave}", toolTip=texto, autoDefault=False)
+            if clave == "deshacer":
+                self._deshacer_boton = boton
+                boton.clicked.connect(lambda _=False: self._deshacer_viva(panel))
+            else:
+                boton.clicked.connect(lambda _=False, c=clave: self._correr(panel, c))
+            botones.addWidget(boton)
+        caja = panel.layout()
+        caja.insertWidget(caja.indexOf(panel._zona_mensaje), fila)
+        self._al_cambiar_doc = lambda: self._refrescar_deshacer(doc)
+        doc.suscribir(self._al_cambiar_doc)
+        self._refrescar_deshacer(doc)
+        self._reloj = QTimer(panel, singleShot=True)
+        self._reloj.timeout.connect(lambda: self._correr(panel))
+        self._reloj.start(0)               # al abrir corre una vez, con los valores de arranque
+
+    def _refrescar_deshacer(self, doc):
+        self._base = min(self._base, len(doc._deshacer))     # un Ctrl+Z pudo ir más atrás de cuando se abrió
+        if self._deshacer_boton is not None:
+            self._deshacer_boton.setEnabled(len(doc._deshacer) > self._base)
+
+    def al_cambiar(self, panel, clave):
+        super().al_cambiar(panel, clave)
+        if self.VIVA and self._reloj is not None:     # en lo que se teclea se espera un instante entre teclas
+            campo = next((c for c in panel.campos if c.clave == clave), None)
+            self._reloj.start(400 if isinstance(campo, (Expresion, Texto, Entero)) else 0)
+
+    def confirmar(self, panel, despues=None):
+        """Aplica ya lo que esperaba a que se dejara de teclear (Enter, «Cerrar», un botón). False si el cálculo pasó a
+        segundo plano: `despues` se llama cuando termina."""
+        if self._reloj is None or not self._reloj.isActive():
+            return True
+        self._reloj.stop()
+        return self._correr(panel, despues=despues)
+
+    def _correr(self, panel, boton="", despues=None):
+        if panel.cerrando:
+            return True
+        if boton and not self.confirmar(panel, lambda: self._correr(panel, boton)):
+            return False
+        self._boton = boton
+        self._refrescar_deshacer(panel.ctx.doc)
+        invalido = panel._validar_expresiones()
+        if invalido is not None:
+            panel._mostrar(panel.widgets[invalido.clave].toolTip(), tipo="invalido")
+            return True
+        panel._mostrar("")
+
+        def reintento():
+            if self._correr(panel, boton, despues) and despues is not None:
+                despues()
+        hecho = panel._aplicar_sin_op(reintento)
+        self._refrescar_deshacer(panel.ctx.doc)
+        for campo in panel.campos:      # los calculados siguen al cambio (`_programar` borraría el mensaje)
+            if isinstance(campo, Info) and campo.clave not in panel._pendientes:
+                panel._poner_info(campo)
+        return hecho is not None
+
+    def _deshacer_viva(self, panel):
+        if not self.confirmar(panel, lambda: self._deshacer_viva(panel)):
+            return
+        v, doc = panel.ctx.ventana, panel.ctx.doc
+        if len(doc._deshacer) > self._base:
+            v._cambio_aparte(lambda: v._deshacer_doc(doc.deshacer))
+
+    def al_cerrar(self, ctx):
+        super().al_cerrar(ctx)
+        if self.VIVA and self._reloj is not None:
+            self._reloj.stop()
+            self._reloj = None
+            ctx.doc.desuscribir(self._al_cambiar_doc)
 
     def mostrar(self, v, ctx):
         self._params(v, ctx, self.ACCION.PARAMS)     # falta elegir algo: lo dice y Aceptar queda gris
@@ -867,6 +954,8 @@ class _AccionPlugin(_ComandoPlugin):
         sesion = Sesion(ctx.doc)
         conectar_sesion(sesion, ctx.ventana)         # las herramientas que usan la ventana (elegir, capturar…)
         valores = self._params(v, ctx, self.ACCION.PARAMS)
+        if self.VIVA:
+            valores["boton"] = self._boton
         try:
             ejecutar(self.ACCION, sesion, valores)
         except CalculoDiferido:
@@ -1187,8 +1276,9 @@ def crear_comando(tipo, declaracion):
             "AYUDA": ayuda, "BARRA": clase,
         })
     if isinstance(clase, Accion):
+        vivo = {"VIVA": True, "TEXTO_ACEPTAR": "Cerrar"} if clase.viva else {}
         return type(f"Accion_{tipo}", (_AccionPlugin,), {
-            "CLAVE": tipo, "TITULO": clase.ETIQUETA, "ICONO": _icono_comando(tipo, icono),
+            **vivo, "CLAVE": tipo, "TITULO": clase.ETIQUETA, "ICONO": _icono_comando(tipo, icono),
             "AYUDA": ayuda, "ACCION": clase, "CAMPOS_SDK": campos,
         })
     asas = asas_de(campos)     # solo con asas se arma el gestor de la vista
