@@ -428,6 +428,12 @@ def _radio_de_la_hoja(doc, paso):
     return np.hypot(*doc.estado_final.bocetos[paso].mapa.a_cara([3.0, 3.0])[:2])
 
 
+def _radio_del_relleno(doc, paso):
+    from omnicad.ui.visor3d import tris_perfil_terminado
+    t = np.concatenate([np.ravel(x) for x in tris_perfil_terminado(doc.estado_final.bocetos[paso])]).reshape(-1, 3)
+    return np.hypot(t[:, 0], t[:, 1]).max()
+
+
 def test_sin_plugin_la_hoja_sigue_al_cuerpo_que_el_paso_no_toco(plugin_timeline, monkeypatch):
     """El paso solo dibuja sobre un cilindro anterior: editarlo mueve la hoja; si la cara ya no está, queda la guardada
     y se avisa."""
@@ -443,6 +449,7 @@ def test_sin_plugin_la_hoja_sigue_al_cuerpo_que_el_paso_no_toco(plugin_timeline,
     for medida, radio in (("15 mm", 15), ("10 mm", 10)):
         _llamar(sesion, "edit_feature", feature=cilindro.id, params={"radio": medida})
         assert _radio_de_la_hoja(sesion.doc, paso) == pytest.approx(radio)
+        assert _radio_del_relleno(sesion.doc, paso) == pytest.approx(radio * 1.02, rel=1e-3)   # va un 2 % sobre la cara
         assert "cara" not in sesion.doc.resultados[1].mensaje.split("Congelado")[0]
     with monkeypatch.context() as m:                      # una cara tomada con duda avisa, como con el plugin activo
         real = operaciones.ent.resolver
