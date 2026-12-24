@@ -14,7 +14,6 @@ BOCETO y la paleta de boceto, y "Terminar boceto" guarda el paso en el timeline.
 se muestra el modelo como estaba en ese punto del timeline.
 Esta capa no hace geometría: arma operaciones con los diálogos y se las pasa al Documento.
 """
-import copy
 import functools
 import gc
 import logging
@@ -4219,8 +4218,6 @@ class VentanaPrincipal(QMainWindow):
                     ligar_parametro_texto(self.doc, t, t.texto)
                 sincronizar_alturas_texto(self.doc, boceto)
                 if renombra:
-                    # renombrar cambia la tabla de configuraciones en el lugar: sin copia, volver atrás no la recupera (B-1745)
-                    self.doc.configuraciones = copy.deepcopy(self.doc.configuraciones)
                     renombrar_cotas(self.doc, op.boceto, boceto)
                 cambiar()
                 if op is not None:

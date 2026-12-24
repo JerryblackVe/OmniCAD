@@ -1580,9 +1580,10 @@ class Documento:
         tabla, contador = self._tabla_cotas(operaciones, conocidos, tabla)
         antes = self.parametros.a_lista()
         self._guardar_para_deshacer()
-        for columna in self.configuraciones.get("columnas", []):
-            if columna["tipo"] == "parametro" and columna["nombre"] == viejo:
-                columna["nombre"] = nuevo
+        if self.configuraciones:        # tabla nueva, sin tocar la de la foto para volver atrás (B-1989)
+            self.configuraciones = {**self.configuraciones, "columnas": [
+                {**c, "nombre": nuevo} if c["tipo"] == "parametro" and c["nombre"] == viejo else c
+                for c in self.configuraciones.get("columnas", [])]}
         self.operaciones, self.parametros, self._contador_cotas = operaciones, tabla, contador
         self.modificado = True
         self.recalcular(desde)
