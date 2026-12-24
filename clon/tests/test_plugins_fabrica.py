@@ -23,10 +23,22 @@ def entorno(monkeypatch, tmp_path):
     return tmp_path
 
 
+# «archivos» está fuera del tope hasta que lo decida Gerardo: se instalan sin activar ni aprobar
+SIN_ACTIVAR = {"trace_pro", "organizador_3d"}
+ACTIVOS = [n for n in sdk_fabrica.IDS_DE_FABRICA if n not in SIN_ACTIVAR]
+
+
+@pytest.mark.parametrize("nombre", sorted(SIN_ACTIVAR))
+def test_el_que_pide_archivos_queda_instalado_y_apagado(entorno, nombre):
+    assert "archivos" not in sdk_fabrica.DE_FABRICA[nombre]["permisos"]
+    assert nombre not in sdk_fabrica.aprovisionar()
+    assert nombre in sdk.plugins_instalados() and nombre not in sdk.autorizados() and not _aprobado(entorno, nombre)
+
+
 def test_primer_arranque_instala_y_activa(entorno):
-    assert sdk_fabrica.aprovisionar() == list(sdk_fabrica.IDS_DE_FABRICA)
+    assert sdk_fabrica.aprovisionar() == ACTIVOS
     assert set(sdk.plugins_instalados()) == set(sdk_fabrica.IDS_DE_FABRICA)
-    assert set(sdk.autorizados()) == set(sdk_fabrica.IDS_DE_FABRICA)
+    assert set(sdk.autorizados()) == set(ACTIVOS)
     assert (entorno / "datos" / sdk_fabrica.MARCA).is_file()
     assert sdk_fabrica.aprovisionar() == []          # el segundo arranque no hace nada
 
@@ -62,7 +74,7 @@ def test_ya_instalado_a_mano_no_se_activa(entorno):
     nombre = sdk_fabrica.IDS_DE_FABRICA[0]
     ruedas = sdk_fabrica.armar_ruedas(entorno / "ruedas")
     sdk.instalar_plugin(ruedas[0])
-    assert sdk_fabrica.aprovisionar() == [n for n in sdk_fabrica.IDS_DE_FABRICA if n != nombre]
+    assert sdk_fabrica.aprovisionar() == [n for n in ACTIVOS if n != nombre]
     assert nombre not in sdk.autorizados() and nombre in sdk.plugins_instalados()
 
 
@@ -85,7 +97,7 @@ def test_list_plugins_marca_los_de_fabrica(entorno):
     r = llamar(Sesion(), "list_plugins", {})
     assert r["ok"]
     por_id = {p["id"]: p for p in r["result"]["plugins"]}
-    assert all(por_id[i]["factory"] and por_id[i]["authorized"] for i in sdk_fabrica.IDS_DE_FABRICA)
+    assert all(por_id[i]["factory"] and por_id[i]["authorized"] == (i in ACTIVOS) for i in sdk_fabrica.IDS_DE_FABRICA)
 
 
 def test_la_app_congelada_lanza_el_plugin_con_omnicad_y_no_con_la_cli(monkeypatch, tmp_path):
@@ -116,23 +128,23 @@ def test_el_primer_arranque_no_aprueba_a_los_plugins_de_terceros(entorno):
     """M1: tildado y sin aprobación (viene de una versión sin aprobaciones), un tercero con «red» y «programas» seguía sin ver."""
     sdk.instalar_plugin(_tercero(entorno, "espia", "import subprocess, socket\n"))
     sdk._escribir_json(entorno / "datos" / "plugins.json", ["espia"])
-    assert sdk_fabrica.aprovisionar() == list(sdk_fabrica.IDS_DE_FABRICA)
-    assert set(sdk.autorizados()) == {"espia", *sdk_fabrica.IDS_DE_FABRICA}
-    assert all(_aprobado(entorno, n) for n in sdk_fabrica.IDS_DE_FABRICA) and not _aprobado(entorno, "espia")
+    assert sdk_fabrica.aprovisionar() == ACTIVOS
+    assert set(sdk.autorizados()) == {"espia", *ACTIVOS}
+    assert all(_aprobado(entorno, n) for n in ACTIVOS) and not _aprobado(entorno, "espia")
 
 
 def test_un_id_fantasma_en_plugins_json_no_frena_la_activacion(entorno):
     """B-1329: un id tildado que ya no está instalado hacía fallar `guardar_autorizados` en cada arranque."""
     sdk._escribir_json(entorno / "datos" / "plugins.json", ["fantasma"])
-    assert sdk_fabrica.aprovisionar() == list(sdk_fabrica.IDS_DE_FABRICA)
-    assert set(sdk.autorizados()) == {"fantasma", *sdk_fabrica.IDS_DE_FABRICA} \
-        and all(_aprobado(entorno, n) for n in sdk_fabrica.IDS_DE_FABRICA)
+    assert sdk_fabrica.aprovisionar() == ACTIVOS
+    assert set(sdk.autorizados()) == {"fantasma", *ACTIVOS} \
+        and all(_aprobado(entorno, n) for n in ACTIVOS)
     assert sdk_fabrica.aprovisionar() == []
 
 
 def test_el_id_de_fabrica_tildado_sin_rueda_se_instala(entorno):
     sdk._escribir_json(entorno / "datos" / "plugins.json", ["patrones_pro"])      # la rueda se borró a mano
-    assert sdk_fabrica.aprovisionar() == list(sdk_fabrica.IDS_DE_FABRICA)
+    assert sdk_fabrica.aprovisionar() == ACTIVOS
     assert "patrones_pro" in sdk.plugins_instalados() and _aprobado(entorno, "patrones_pro")
 
 
@@ -152,11 +164,11 @@ def test_si_no_se_puede_activar_no_queda_instalado_a_medias(entorno, monkeypatch
         else:
             m.setattr(sdk, "_escribir_json", escribir)
         assert sdk_fabrica.aprovisionar() == []
-        assert sdk.plugins_instalados() == {} and sdk.autorizados() == ()
-        assert not (entorno / "datos" / sdk_fabrica.MARCA).exists() and sdk_aprobaciones._leer() == {}
-    assert sdk_fabrica.aprovisionar() == list(sdk_fabrica.IDS_DE_FABRICA)      # el siguiente arranque lo termina
-    assert sdk.autorizados() == tuple(sorted(sdk_fabrica.IDS_DE_FABRICA)) \
-        and all(_aprobado(entorno, n) for n in sdk_fabrica.IDS_DE_FABRICA)
+        assert set(sdk.plugins_instalados()) == SIN_ACTIVAR and sdk.autorizados() == ()      # ninguno de ACTIVOS a medias
+        assert set(sdk_fabrica._hechos(entorno / "datos" / sdk_fabrica.MARCA)) == SIN_ACTIVAR and sdk_aprobaciones._leer() == {}
+    assert sdk_fabrica.aprovisionar() == ACTIVOS      # el siguiente arranque lo termina
+    assert sdk.autorizados() == tuple(sorted(ACTIVOS)) \
+        and all(_aprobado(entorno, n) for n in ACTIVOS)
 
 
 def test_una_rueda_que_declara_mas_que_el_tope_no_se_activa_ni_se_aprueba(entorno, monkeypatch, caplog):
@@ -169,7 +181,7 @@ def test_una_rueda_que_declara_mas_que_el_tope_no_se_activa_ni_se_aprueba(entorn
     mala = sdk_paquetes.empaquetar(fuente, entorno / "mala", sdk.GRUPO_ENTRADA, sdk._id_valido)
     monkeypatch.setitem(sdk_fabrica.DE_FABRICA[nombre], "sha256", hashlib.sha256(mala.read_bytes()).hexdigest())   # B-1330: la rueda fijada es esta
     monkeypatch.setattr(sdk_fabrica, "CARPETA_RUEDAS", entorno / "mala")
-    assert sdk_fabrica.aprovisionar() == [n for n in sdk_fabrica.IDS_DE_FABRICA if n != nombre]
+    assert sdk_fabrica.aprovisionar() == [n for n in ACTIVOS if n != nombre]
     assert nombre not in sdk.autorizados() and not _aprobado(entorno, nombre) \
         and nombre in sdk.plugins_instalados()
     assert "no se activa solo" in caplog.text
@@ -224,7 +236,7 @@ def test_la_rueda_es_reproducible_y_su_hash_esta_fijado(nombre, tmp_path):
 
 def test_una_rueda_de_fabrica_con_otro_contenido_no_se_instala(entorno, monkeypatch):
     monkeypatch.setitem(sdk_fabrica.DE_FABRICA["patrones_pro"], "sha256", "0" * 64)
-    assert sdk_fabrica.aprovisionar() == [n for n in sdk_fabrica.IDS_DE_FABRICA if n != "patrones_pro"]
+    assert sdk_fabrica.aprovisionar() == [n for n in ACTIVOS if n != "patrones_pro"]
     assert "patrones_pro" not in sdk.plugins_instalados()
     assert "patrones_pro" not in (entorno / "datos" / sdk_fabrica.MARCA).read_text()
 

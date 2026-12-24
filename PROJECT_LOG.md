@@ -3,6 +3,7 @@
 - **2026-12-24 · SIN-PLACA (B-2136), FABRICA-CU y REF-4B.** Abre sin driver de OpenGL; Cortar y unir de fábrica; el «Revisá» solo se confirma al Aceptar. `test_sin_placa.py`, `test_plugins_fabrica.py`. Altas B-2137, B-2138, B-2141 a B-2144 y P-605.
 - **2026-12-24 · TANDA-24, rueda.** `sorted` de rutas ignora mayúsculas solo en Windows y la rueda de Cortar y unir daba otro sha256 en Linux: `sdk_paquetes` ordena igual en los dos. Mis altas pasan a B-2139 y B-2140.
 - **2026-12-24 · SOLIDO-35/36.** B-2115 (Vaciado abierto es error), B-1967 (un riel gira la sección), B-1964 Parcial (avisa); B-607 no se reproduce. `test_solido35_un_riel.py`, `test_vaciado_control.py`.
+- **2026-12-24 · FABRICA-4.** Trazador 1.4.4 y Organizador 0.5.7 de fábrica, instalados y apagados («archivos» fuera del tope, decide Gerardo). `test_plugins_fabrica.py`; cinta a 1366 y 1920 sin cortes.
 - **2026-12-24 · B-2153.** «Quitar dibujos» no toca las capas fijas; desactivar o desinstalar quita las del plugin. Cubre B-2100. `test_sdk_vista.py`, `test_p573_anotaciones.py`. Alta B-2154.
 - **2026-12-24 · ANOTA-FABRICA.** Anotaciones 1.0.6 de fábrica (botón «Lado» entero a 150 %, «Dibujar en» se recupera solo). `test_p_anotaciones_fabrica.py`. B-2137 reabierto (frena) y alta B-2153.
 - **2026-12-24 · B-2141.** Windows, plugins aislados sin administrador: `test_sdk_contenedor_windows.py`. Falta compilar el instalador (icacls) y probar «para todos». B-2137 sigue Abierto (633c6129 solo reintenta). Altas B-2151 y B-2152.
