@@ -177,7 +177,7 @@ def test_b2115_una_pieza_abierta_es_error_y_lo_guardado_solo_avisa():
     assert OpVaciado("v").p["version_vaciado"] == 3
 
 
-@pytest.mark.parametrize("version,es_error", [(1, False), (2, True)])
+@pytest.mark.parametrize("version,es_error", [(1, False), (2, True), (3, True)])
 def test_b2115_el_paso_guardado_pide_solo_aviso(monkeypatch, version, es_error):
     s = api.Sesion()
     _ok(s, "create_box", length=10, width=10, height=10)
@@ -187,3 +187,4 @@ def test_b2115_el_paso_guardado_pide_solo_aviso(monkeypatch, version, es_error):
     s.doc.operaciones[-1].p["version_vaciado"] = version
     _ok(s, "recompute_all")
     assert pedido["abierta_es_error"] is es_error
+    assert pedido["rapido"] is (version >= 3)       # B-1982: solo los pasos nuevos van directo a la pared liviana
