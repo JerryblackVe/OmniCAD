@@ -110,8 +110,8 @@ Una persona lo ve sin herramientas: la tarjeta de cada plugin dice «Firma: …�
 Confiar en un firmante nuevo lo decide la persona en esa pantalla: `trust_plugin_signer` y `untrust_plugin_signer` de un agente responden `USER_ACTION_REQUIRED` y no tocan la lista.
 Los plugins de fábrica se firman «OmniCAD» al armar el instalador si está `OMNICAD_CLAVE_FIRMA_FABRICA` (un `.pem` que no vive en el repo).
 ## Plugins de fábrica (P-570)
-Hay plugins que **vienen con OmniCAD**, ya instalados y activados desde el primer arranque (hoy: `patrones_pro`, el
-reemplazo de la herramienta «Patrón»). Son plugins normales: la persona los actualiza, desactiva o elimina desde
+Hay plugins que **vienen con OmniCAD**, ya instalados y activados desde el primer arranque (la lista es `DE_FABRICA`;
+`patrones_pro` es además el reemplazo de la herramienta «Patrón»). Son plugins normales: la persona los actualiza, desactiva o elimina desde
 Archivo › Plugins y se respeta (no se reinstalan; el id queda en `plugins_de_fabrica.json`, en la carpeta de datos).
 - **Fuente:** `plugins_de_fabrica/<id>/` en el repo (carpeta de plugin como cualquier otra, con su licencia). **La rueda no
   se guarda en git.**
