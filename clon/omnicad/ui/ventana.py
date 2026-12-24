@@ -4188,7 +4188,9 @@ class VentanaPrincipal(QMainWindow):
             self._refrescar_visibilidad()
             return
         if (op is not None
-                and _casi_igual(OpBoceto(op.id, op.nombre, op.suprimida, boceto=boceto, **op.p).a_dict(), op.a_dict())):
+                and _casi_igual(OpBoceto(op.id, op.nombre, op.suprimida, boceto=boceto, **op.p).a_dict(), op.a_dict())
+                # Terminar un boceto que avisaba confirma la cara que muestra: se reemplaza igual (REF-4)
+                and "puede haber tomado" not in (self.doc.resultados[self.doc.indice(op.id)].mensaje or "")):
             self.doc.agrupar_deshacer(0, pasos)
             self._refrescar_visibilidad()   # REN-10: sin cambios no se recalcula el timeline (GRANDE: 1256 ms en frío)
             return

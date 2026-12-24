@@ -138,6 +138,8 @@ def validar(ref):
         detalle = None
     if detalle:
         raise ReferenciaMalFormada(ref, detalle)
+    if isinstance(ref.get("completada"), dict):      # REF-3: viene del archivo; vale lo mismo que la referencia
+        validar({**ref, **ref["completada"], "completada": None})
 
 
 def _es_numero(v):
@@ -254,6 +256,47 @@ def _resolver_en_componente(cuerpo, ref, estado):
         return None
     i = next((k for k, s in enumerate(refs.subformas(local, ref["tipo"])) if s.IsSame(sub)), None)
     return None if i is None else refs.subformas(cuerpo.forma, ref["tipo"])[i]
+
+
+def entorno_en_componente(ref, estado):
+    """REF-3: en un componente que una unión movió, la vecindad de una referencia recién elegida tomada como la va a
+    buscar `resolver` (en las coordenadas del componente): si no, mover la unión parece girar el cuerpo. {} si no se
+    movió o no hay vecindad."""
+    cuerpo = estado.cuerpos.get(ref.get("cuerpo"))
+    local = None if cuerpo is None or "entorno" not in ref else _forma_local(cuerpo, estado)
+    if local is None:
+        return {}
+    subs, k = refs.subformas(local, ref["tipo"]), ref.get("indice")
+    if ref.get("de") != len(subs) or type(k) is not int or not 0 <= k < len(subs):
+        return {}
+    # La referencia tiene que ser de ESTE cuerpo: en su índice está hoy la misma, no otra con la misma cantidad.
+    if not refs._quieta(ref, refs.firma(refs.subformas(cuerpo.forma, ref["tipo"])[k]), con_tamano=True):
+        return {}
+    return {"entorno": refs.referencia(ref["cuerpo"], subs[k], local)["entorno"]}
+
+
+def cambiar_refs(x, f):
+    """`x` (parámetros de un paso) con `f` aplicada a cada referencia vieja a una cara, arista o vértice. Sin cambios
+    devuelve el mismo objeto; no toca el original."""
+    if refs.es_vieja(x):
+        return f(x)
+    if isinstance(x, dict):
+        y = {k: cambiar_refs(v, f) for k, v in x.items()}
+        return x if all(y[k] is x[k] for k in x) else y
+    if isinstance(x, list):
+        y = [cambiar_refs(v, f) for v in x]
+        return x if all(a is b for a, b in zip(x, y, strict=True)) else y
+    return x
+
+
+def completar(ref, estado):
+    """`ref` vieja completada contra su cuerpo en `estado` (ver `refs.completar`); sin el cuerpo, igual."""
+    cuerpo = estado.cuerpos.get(ref.get("cuerpo"))
+    if cuerpo is None or getattr(cuerpo, "tipo", "solido") == "malla":
+        return ref
+    validar(ref)
+    local = _forma_local(cuerpo, estado)       # B-71, como al resolver
+    return refs.completar(local if local is not None and refs.resolver(local, ref) is not None else cuerpo.forma, ref)
 
 
 def resolver(ref, estado):

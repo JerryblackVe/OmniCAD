@@ -193,6 +193,11 @@ class OpMover(Operacion):
         primero = estado.cuerpos.get(self.p["cuerpos"][0]) if self.p.get("cuerpos") else None
         return primero.componente if primero is not None else None
 
+    def giro(self, evaluar):
+        claves = {"libre": ("rx", "ry", "rz"), "rotacion": ("angulo",)}.get(self.p["tipo"], ())
+        angulos = [round(evaluar(self.p[k]) % 360, 6) % 360 for k in claves]
+        return angulos if any(angulos) else None
+
     def matriz(self, estado, ctx, formas):
         p, t = self.p, self.p["tipo"]
         E = self._ejes_marco(estado)     # dx/dy/dz y rx/ry/rz se miden sobre estos ejes
@@ -820,6 +825,9 @@ class OpAlinear(Operacion):
     PARAMS = {"cuerpos": [], "componentes": [], "origen": None, "destino": None, "voltear": False, "copiar": False, "angulo": 0,
               "version_centro": 2, "otros_cuerpos": None}  # selección explícita del panel; None en recetas anteriores y en la API
     migrar_receta = _migrador("version_centro")      # B-560: las recetas viejas toman la cara por el origen de su plano
+
+    def giro(self, evaluar):
+        return ["alinear", bool(self.p["voltear"]), str(self.p["angulo"])]
 
     def dependencias(self):
         return (_deps_objetivo(self.p["cuerpos"]) | _deps_objetivo(self.p.get("componentes") or [])

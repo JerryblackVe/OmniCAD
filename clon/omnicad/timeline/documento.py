@@ -19,6 +19,7 @@ Abrir un proyecto no recalcula los pasos lentos (como Fusion, que abre con la ge
 guarda el resultado de los pasos que tardaron al menos `_SEGUNDOS_CACHE` (`pasos_para_cache`) y `desde_dict(datos,
 cache)` los toma de ahí en vez de ejecutarlos. Los demás pasos se calculan como siempre, y editar recalcula normal.
 """
+import copy
 import hashlib
 import json
 import logging
@@ -33,11 +34,13 @@ from ..registro_uso.ganchos import calculo as registrar_calculo
 
 from ..nucleo import consultas, intercambio
 from ..nucleo.geometria import ErrorGeometria
+from ..nucleo import referencias as motor_refs
 from ..nucleo.perfiles import referencia
 from ..nucleo.solidos_crear_solevacion import NO_APLICADO
 from ..restricciones import ErrorBoceto
 from . import congelado
-from .entidades import ErrorReferencia, es_de_texto, problema_perfil
+from .entidades import (ErrorReferencia, cambiar_refs, completar, entorno_en_componente, es_de_texto,
+                        problema_perfil, resolver as resolver_ref)
 from .operaciones import (HEREDABLES, TIPOS_OPERACION, TODAS, Contexto, Cuerpo, ErrorOperacion, EstadoModelo, OpBoceto,
                           OpCongelada, OpQuitada, clase_de_paso, clase_operacion, es_tipo_plugin, exigir_nombre, operacion_desde_dict,
                           propiedades_cuerpo, _deps_objetivo, fijar_cotas_borradas)
@@ -180,6 +183,67 @@ def _receta(op):
         return None
 
 
+def _cambiar_refs_del_paso(op, f):
+    """Aplica `cambiar_refs` a los parámetros de `op` y a lo que su boceto guarda (proyecciones y curvas 3D), sin tocar
+    los objetos anteriores (una foto del documento los puede tener). True si algo cambió."""
+    p, cambio = cambiar_refs(op.p, f), False
+    if p is not op.p:
+        op.p, cambio = p, True
+    if isinstance(op, OpBoceto):
+        nuevos = {k: v for k in ("proyecciones", "geo3d") if (v := cambiar_refs(getattr(op.boceto, k), f))
+                  is not getattr(op.boceto, k)}
+        if nuevos:
+            op.boceto, cambio = copy.copy(op.boceto), True
+            vars(op.boceto).update(nuevos)
+    return cambio
+
+
+def _completadas_de(op):
+    """Las referencias de `op` que ya se intentaron completar."""
+    hechas = []
+
+    def juntar(x):
+        if isinstance(x, dict):
+            if "completada" in x:
+                hechas.append(x)
+            x = list(x.values())
+        if isinstance(x, list):
+            for v in x:
+                juntar(v)
+
+    juntar(op.a_dict()["params"])
+    return hechas
+
+
+def _heredar_completadas(op, hechas):
+    """`op` puede traer las referencias como estaban antes de completarlas (una tarjeta abierta antes, deshacer, una
+    copia del paso): las que siguen siendo las mismas toman lo completado en `hechas`."""
+    if hechas and _tiene_viejas(op):
+        _cambiar_refs_del_paso(op, lambda r: next(
+            (h for h in hechas if {k: v for k, v in h.items() if k != "completada"} == dict(r)), r))
+
+
+def _tiene_viejas(op):
+    partes = [op.p, *((op.boceto.proyecciones, op.boceto.geo3d) if isinstance(op, OpBoceto) else ())]
+    return any(cambiar_refs(x, lambda r: None) is not x for x in partes)
+
+
+def _refs_de(op, f):
+    """Aplica `f` a CADA referencia a una cara, arista o vértice de los parámetros de `op` (copiando lo que cambia)."""
+    def cambiar(x):
+        if isinstance(x, dict):
+            if x.get("tipo") in ("cara", "arista", "vertice") and isinstance(x.get("firma"), dict):
+                return f(x)
+            y = {k: cambiar(v) for k, v in x.items()}
+            return x if all(y[k] is x[k] for k in x) else y
+        if isinstance(x, list):
+            y = [cambiar(v) for v in x]
+            return x if all(a is b for a, b in zip(x, y, strict=True)) else y
+        return x
+
+    op.p = cambiar(op.p)
+
+
 def _barata(d):
     """FL-5: el paso (en forma de receta) no necesita el ensayo aparte: una primitiva como cuerpo nuevo, mover cuerpos
     enteros (solo una matriz, sin booleanas: 25 ms en la ventana contra 185 ms ida y vuelta en motor_impreso), un paso
@@ -306,6 +370,8 @@ class Documento:
         self._esperando_hijo = False
         self.al_esperar = None    # función(segundos) que la ventana pone para avisar y repintar mientras trabaja el hijo (B-48)
         self._cache = {}          # solo mientras `desde_dict` abre un proyecto: índice → (datos, formas) guardados
+        self._origen = {}         # REF-3: {id de paso con referencias viejas: estado antes de él, tal como se abrió}
+        self._completadas = {}    # {id de paso: sus referencias ya completadas}, para quien las traiga sin completar
         self._memo = {}           # id de paso → su último cálculo (ver `_de_memo`)
         self._calcular_todo = False    # «Calcular todo» pedido: también el trabajador tiene que olvidar su memoria
         self._sin_partir = set()  # pasos de recetas viejas: su corte no divide el cuerpo (ver `_pasos_sin_partir`)
@@ -445,6 +511,97 @@ class Documento:
         return [o for o in self.operaciones if op_id in o.dependencias()]
 
     # ------------------------------------------------------------ deshacer / rehacer
+    def _historia(self, indice, valores):
+        """REF-3: función(id de cuerpo) → {"giros": [[paso, giro…]] que giraron ese cuerpo, "cortes": [pasos que cortan],
+        "patrones": [[paso, cantidades…]]}, de los pasos activos antes de `indice`."""
+        def evaluar_angulo(expr):
+            return evaluar(expr, ANGULO, valores)
+
+        def de(cid):
+            giros = []
+            cortes = [op.id for op in self.operaciones[:indice]
+                      if not op.suprimida and op.p.get("operacion") == "cortar"]
+            for op in self.operaciones[:indice]:
+                if op.suprimida or not (op.p.get("cuerpos") if isinstance(op.p.get("cuerpos"), list) else None):
+                    continue
+                if not (str(cid).split(".")[0] == op.id if op.p.get("copiar") else cid in op.p["cuerpos"]):
+                    continue
+                try:
+                    g = op.giro(evaluar_angulo)
+                except (ErrorExpresion, KeyError, TypeError, ValueError):
+                    continue
+                if g:
+                    giros.append([op.id, *g])
+            patrones = [[op.id, *(op.p.get(k) for k in ("n1", "n2", "n")),
+                         *(len(v) if isinstance(v := op.p.get(k), list) else 0 for k in ("suprimir", "puntos", "coordenadas"))]
+                        for op in self.operaciones[:indice] if not op.suprimida and op.TIPO == "patron"]
+            return {"giros": giros, "cortes": cortes, "patrones": patrones}
+
+        return de
+
+    def _sellar_historia(self, op, indice):
+        """Las referencias recién elegidas anotan la historia de su cuerpo, aunque esté vacía (ver `refs.anotar_dudas`):
+        así volver a elegir la misma arista después de girar no hereda lo anotado antes."""
+        de = self._historia(indice, self._valores_o_nada() or {})
+
+        def sellar(r):
+            if "historia" in r or "completada" in r:
+                return r
+            return type(r)({**r, **entorno_en_componente(r, self.estado_en(indice)), "historia": de(r.get("cuerpo"))})
+
+        _refs_de(op, sellar)
+
+    def _reanclar(self, op, indice):
+        """REF-4: Aceptar un paso que avisaba «puede haber tomado otra» confirma lo que muestra: sus referencias se
+        vuelven a tomar de ahí y el aviso no vuelve hasta que cambie la pieza."""
+        estado = self.estado_en(indice)
+        de = self._historia(indice, self._valores_o_nada() or {})
+
+        def una(r):
+            try:
+                with motor_refs.anotar_dudas([], op.nombre, de):
+                    sub = resolver_ref(r, estado).forma
+                nueva = motor_refs.referencia(r["cuerpo"], sub, estado.cuerpos[r["cuerpo"]].forma)
+            except Exception:  # noqa: BLE001 — una mejora (B-453): sin ella queda la referencia de antes
+                log.warning("No se volvió a tomar una referencia de %s:\n%s", op.id, traceback.format_exc())
+                return r
+            return nueva if "indice" in nueva else r
+
+        _refs_de(op, una)
+
+    def completar_referencias(self, desde=0, *nuevas):
+        """REF-3 (B-2022): antes de cambiar un diseño abierto, completa las referencias viejas de los pasos desde `desde`
+        (los que se van a recalcular) y de las versiones `nuevas` de pasos, contra el cuerpo tal como se abrió; desde ahí
+        se portan como nuevas. No al abrir (tardaría más) ni al ejecutar un paso. Va al archivo cuando la persona guarda."""
+        from ..nucleo import aislado
+
+        # El proceso aparte no completa por su cuenta: solo lo que el padre ya completó (`aislado._documento`, `nuevas`)
+        if not (self._origen or self._completadas) or aislado.EN_HIJO and not nuevas:
+            return
+        for op in (*self.operaciones[desde:], *nuevas):
+            estado = self._origen.pop(op.id, None)
+            if estado is None:
+                _heredar_completadas(op, self._completadas.get(op.id))
+                continue
+            de = self._historia(next(i for i, o in enumerate(self.operaciones) if o.id == op.id),
+                                self._valores_o_nada() or {})
+
+            def una(r, e=estado, de=de):
+                hecha = completar(r, e)
+                if datos := hecha.get("completada"):
+                    datos["historia"] = de(r.get("cuerpo"))
+                return hecha
+
+            try:
+                cambio = _cambiar_refs_del_paso(op, una)
+            except Exception:  # noqa: BLE001 — una mejora (B-453): sin ella el paso resuelve como siempre
+                log.warning("No se completaron las referencias de %s:\n%s", op.id, traceback.format_exc())
+                continue
+            self._completadas[op.id] = _completadas_de(op)
+            m = self._memo.get(op.id)
+            if cambio and m is not None and m["op"] is op:     # mismo resultado: la memoria del paso sigue valiendo
+                m["receta"] = _receta(op)
+
     def _instantanea(self):
         return json.dumps(self.a_dict())
 
@@ -687,6 +844,8 @@ class Documento:
         self._fijar_ocultos(op)
         tabla, contador = self._tabla_cotas(self.operaciones[:self.marcador] + [op] + self.operaciones[self.marcador:])
         desde = min(self.marcador, self._primer_afectado(tabla))
+        self.completar_referencias(desde, op)
+        self._sellar_historia(op, self.marcador)
         cambio = {"tipo": "agregar", "indice": self.marcador, "operacion": op.a_dict()}
         # B-1066: un paso al final solo calcula aparte él mismo (los anteriores ya están hechos aquí): un boceto con proyecciones
         # antes no lo deja en la ventana (solevar círculo→ranura la congelaba ~11 s).
@@ -782,6 +941,10 @@ class Documento:
                                                 for k in anterior.boceto.cotas.values() if k.nombre in valores})
         tabla, contador = self._tabla_cotas(self.operaciones[:i] + [nueva] + self.operaciones[i + 1:])
         desde = min(i, self._primer_afectado(tabla))
+        self.completar_referencias(desde, nueva)
+        if "puede haber tomado" in (self.resultados[i].mensaje or ""):
+            self._reanclar(nueva, i)
+        self._sellar_historia(nueva, i)
         cambio = {"tipo": "reemplazar", "indice": i, "operacion": nueva.a_dict()}
         # P-444: sin booleanas en lo que se recalcula (todo barato, `_barata`) no hay caída nativa que aislar: fijar un
         # componente tras 150 pasos esperaba 1,5-3,5 s al proceso aparte para unos milisegundos de matrices.
@@ -821,6 +984,9 @@ class Documento:
         while f"{nueva.nombre} ({n})" in nombres:
             n += 1
         nueva.nombre = f"{nueva.nombre} ({n})"
+        if original := next((k for k, o in enumerate(self.operaciones) if o.id == receta.get("id")), None):
+            self.completar_referencias(original)
+            self._completadas[nueva.id] = self._completadas.get(receta.get("id"))
         try:
             self.agregar(nueva)
         except Exception:      # B-900: al repetir tras calcular aparte, la copia lleva el mismo id que lo calculado
@@ -987,6 +1153,7 @@ class Documento:
                 elif col["tipo"] == "suprimir":
                     supresiones[col["op"]] = str(valor).strip().lower() in ("sí", "si", "1", "true", "x", "s")
         tabla.valores()                                # valida antes de tocar el documento
+        self.completar_referencias()
         operaciones = self._cotas_desde_parametros(tabla)
         receta = self.a_dict()
         receta["configuraciones"] = dict(datos, activa=activa)
@@ -1046,6 +1213,7 @@ class Documento:
 
     def suprimir(self, op_id, suprimida=True):
         i = self.indice(op_id)
+        self.completar_referencias(i)
         calculo = self._prevuelo_cambio({"tipo": "suprimir", "indice": i, "suprimida": suprimida})
         self._guardar_para_deshacer()
         op = self.operaciones[i]
@@ -1080,6 +1248,7 @@ class Documento:
         quedan = [o for o in self.operaciones if o.id not in elegidos]
         tabla, contador = self._tabla_cotas(quedan)
         desde = min(idx[0], self._primer_afectado(tabla))
+        self.completar_referencias(desde)
         calculo = self._prevuelo_cambio({"tipo": "eliminar", "indice": idx[0], "ids": ids})
         self._guardar_para_deshacer()
         quitados = [self.operaciones[i] for i in idx]
@@ -1180,6 +1349,7 @@ class Documento:
             raise ErrorDocumento(motivo)
         i = self.indice(op_id)
         nuevo_indice = max(0, min(nuevo_indice, len(self.operaciones) - 1))
+        self.completar_referencias(min(i, nuevo_indice))
         receta = self.a_dict()
         paso = receta["operaciones"].pop(i)
         receta["operaciones"].insert(nuevo_indice, paso)
@@ -1197,6 +1367,7 @@ class Documento:
         posicion = max(0, min(posicion, len(self.operaciones)))
         if posicion == self.marcador:
             return
+        self.completar_referencias(min(self.marcador, posicion))
         receta = dict(self.a_dict(), marcador=posicion)
         calculo = self._prevuelo_receta(receta)
         anterior = self.marcador
@@ -1429,6 +1600,7 @@ class Documento:
                                  "Para sacarlo, borrá el paso.")
         desde = self._primer_afectado(tabla)
         desde = min([desde] + [i for i, op in enumerate(operaciones) if op is not self.operaciones[i]])   # editado desde la tabla
+        self.completar_referencias(desde, *(o for o in operaciones if o not in self.operaciones))
         calculo = self._prevuelo_parametros(tabla)
         antes = self.parametros.a_lista()
         self._guardar_para_deshacer()
@@ -1676,6 +1848,8 @@ class Documento:
                 operaciones.insert(indice, op)
             tabla, _ = self._tabla_cotas(operaciones)
         posicion = next((i for i, o in enumerate(self.operaciones) if o.id == op.id), None)
+        if posicion is not None:
+            self.completar_referencias(posicion, op)
         cambio = {"tipo": "agregar" if posicion is None else "reemplazar",
                   "indice": indice if posicion is None else posicion, "operacion": op.a_dict()}
         if posicion is not None and posicion != indice:
@@ -1710,6 +1884,7 @@ class Documento:
         estado = entrada.copia()
         estado.anotar_lecturas()
         ctx = Contexto(valores, op.id not in self._sin_partir)
+        ctx.historia = self._historia(indice, valores)
         ctx.previa_aproximada = aproximada
         if self.al_calcular is not None:
             self.al_calcular(op)
@@ -1761,6 +1936,7 @@ class Documento:
 
     @registrar_calculo
     def recalcular(self, desde=0):
+        self.completar_referencias(desde)
         if not self._solo_primitivas(desde) and self._prevuelo_corresponde(desde=desde):
             self._aplicar_calculo(self._solicitar_calculo("recalcular_documento", {
                 "receta": self.a_dict(), "sin_memoria": self._calcular_todo}))
@@ -1817,6 +1993,7 @@ class Documento:
                 nuevo.anotar_lecturas()
                 ctx = Contexto(valores, op.id not in self._sin_partir)
                 ctx.revisar_autointersecciones = revisar
+                ctx.historia = self._historia(i, valores)
                 usados = ctx.usados
                 if self.al_calcular is not None:
                     self.al_calcular(op)
@@ -2219,6 +2396,8 @@ class Documento:
         finally:
             doc._cache = {}
         doc._anotar_letras()
+        doc._origen = {o.id: doc.estado_en(i) for i, o in enumerate(doc.operaciones[:doc.marcador])     # REF-3
+                       if doc.resultados[i].estado in ("ok", "aviso") and not es_tipo_plugin(o.TIPO) and _tiene_viejas(o)}
         for d in datos.get("operaciones", []):     # B-1110: la foto buena de un paso que hoy queda frenado se conserva al guardar
             op = next((o for o in doc.operaciones if o.id == d.get("id")), None)
             if op and es_tipo_plugin(op.TIPO) and not isinstance(op, OpCongelada) and d.get("congelado"):
