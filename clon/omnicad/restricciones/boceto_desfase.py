@@ -4,7 +4,8 @@ import math
 import numpy as np
 
 from .boceto_entidades import (
-    Arco, ArcoElipse, Circulo, COTA_MINIMA, Elipse, ErrorBoceto, _exigir_radio_positivo, Linea, MEDIDA_MINIMA, _numero, Spline,
+    Arco, ArcoElipse, Circulo, COTA_MINIMA, Elipse, ErrorBoceto, _exigir_radio_positivo, largo_de_aviso, Linea, MEDIDA_MINIMA, _numero,
+    Spline,
     validar_valor_cota,
 )
 from .boceto_geometria import (
@@ -190,8 +191,8 @@ class _Desfase:
             if topologia:
                 tope = self.desfase_con_topologia(cid, valor, punto_lado, inv, cadena, elipse, entre)
                 if tope < valor:
-                    avisos.append(f"Sin perder tramos: la distancia se limitó de {valor:g} a {tope:.4g} mm para "
-                                  "conservar todos los tramos.")
+                    avisos.append(f"Sin perder tramos: la distancia se limitó de {largo_de_aviso(valor).removesuffix(' mm')} "
+                                  f"a {largo_de_aviso(tope, f'{tope:.4g}')} para conservar todos los tramos.")
                     valor, texto = round(tope, 6), None
             ligada = primera if direccion == "simetrico" and texto is not None and not avisos else None   # Match Topology
             copia = self.desfase(cid, valor, punto_lado, texto, invertir=inv, cadena=cadena, igual_a=ligada,     # la limitó: no
@@ -291,7 +292,7 @@ class _Desfase:
         if distancia == 0:
             raise ErrorBoceto("La distancia de desfase es cero.")
         if abs(distancia) < COTA_MINIMA:    # H125: la copia quedaba encima; B-2087: y su cota diría «0 mm»
-            raise ErrorBoceto("El desfase es muy chico: mínimo 0,001 mm.")
+            raise ErrorBoceto(f"El desfase es muy chico: mínimo {largo_de_aviso(COTA_MINIMA, '0,001')}.")
         validar_valor_cota("desfase", abs(distancia))
         if distancia < 0:
             distancia, invertir = -distancia, not invertir
@@ -387,7 +388,7 @@ class _Desfase:
                 direccion = portadoras[i][0][2]  # unitaria, en el sentido de recorrido original
                 largo = (b2[0] - a2[0]) * direccion[0] + (b2[1] - a2[1]) * direccion[1]
                 if largo <= 1e-9:
-                    raise ErrorBoceto(f"Con {distancia:g} mm, un segmento queda en cero.")
+                    raise ErrorBoceto(f"Con {largo_de_aviso(distancia)}, un segmento queda en cero.")
             else:       # H32: barrido de la copia = el original más lo que giró cada punta; ≤ 0 es un arco dado vuelta
                 C, giro = self.coords(c.centro), -1.0 if inv else 1.0
                 ang = lambda q, C=C: math.atan2(q[1] - C[1], q[0] - C[0])  # noqa: E731

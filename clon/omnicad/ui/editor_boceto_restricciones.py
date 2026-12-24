@@ -88,7 +88,7 @@ class LienzoRestriccionesMixin:
     def editar_cota(self, cid, pos):
         cota = self.b.cotas[cid]
         if cota.referencia:
-            self.mensaje.emit("Esta cota solo mide. Mayús + doble clic la cambia.")
+            self.mensaje.emit("Solo mide: Mayús + doble clic la cambia.")
             return
 
         def aceptar(v):
@@ -192,7 +192,7 @@ class LienzoRestriccionesMixin:
             elif len(ents) == 2 and all(self.b.tipo_de(i) == "punto" for i in ents):
                 grupos = [list(ents)]
             else:
-                self.mensaje.emit("Horizontal/Vertical: elegí una o más líneas, o dos puntos.")
+                self.mensaje.emit("Elegí líneas o dos puntos.")
                 return False
             tipos = []
             for g in grupos:
@@ -202,7 +202,7 @@ class LienzoRestriccionesMixin:
             tipo = tipos[0]
             ents = grupos[0]
         elif tipo == "simetrica" and len(ents) == 3 and self.b.tipo_de(ents[-1]) != "linea":
-            self.mensaje.emit("Simetría: elegí los dos elementos y después el eje.")
+            self.mensaje.emit("Simetría: dos elementos y después el eje.")
             return False
         elif tipo == "fijo":
             # H42: si todo lo elegido ya está fijo (solo o en grupo), se suelta eso y el resto del grupo sigue fijo
@@ -219,7 +219,7 @@ class LienzoRestriccionesMixin:
             if len(ents) == 1:            # un clic en un lado: se toma la cadena cerrada de líneas
                 cadena, cerrada = self.b.cadena(ents[0])
                 if not cerrada or any(self.b.tipo_de(k) != "linea" for k, _ in cadena):
-                    self.mensaje.emit("Polígono: clic en un lado de una cadena cerrada.")
+                    self.mensaje.emit("Polígono: clic en una cadena cerrada.")
                     return False
                 ents = [k for k, _ in cadena]
         pedidos = [(tipo, ents)] if grupos is None else list(zip(tipos, grupos, strict=True))
@@ -272,7 +272,7 @@ class LienzoRestriccionesMixin:
     def _clic_restriccion(self, pos):
         ent = self.entidad_en(pos)
         if ent is None:
-            self.mensaje.emit("Hacé clic sobre una curva o un punto del boceto.")
+            self.mensaje.emit("Clic sobre una curva o un punto.")
             return
         tipo, n = RESTRICCIONES_HERRAMIENTA[self.herramienta]
         if ent in self.picks:

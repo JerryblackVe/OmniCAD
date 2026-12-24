@@ -40,6 +40,7 @@ from .. import VERSION, api
 from ..api import protocolo_puente as proto
 from ..api.errores import error
 from ..io_archivos import proyecto
+from ..restricciones.boceto_entidades import avisos_en_mm
 from . import basura, temas
 
 PLAZO_MAXIMO_CODIGO = 100.0   # s: execute_code en vivo; menos que puente_cliente.TIEMPO_RESPUESTA
@@ -380,7 +381,8 @@ class PuenteAgentes(QObject):
         if modifica:                       # REN-01: mirar no hace «api» a la sesión; cambiar el modelo sí
             v.registro_uso.marcar_api()
         try:
-            respuesta = api.llamar(self.sesion, herramienta, args)
+            with avisos_en_mm():          # B-2182: al agente, en mm aunque el documento se vea en pulgadas
+                respuesta = api.llamar(self.sesion, herramienta, args)
         finally:
             doc.nuevos_aparte = False
             doc.diferir_avisos, avisar = False, doc._aviso_diferido
