@@ -1826,22 +1826,23 @@ def _apta_para_integral_fina(forma, polos_reglados=0):
 
 
 def _por_malla(forma, funcion, deflexion, relativa, angulo=0.2):
-    """GProp de volumen o área sobre la malla de una COPIA (la malla de la vista no se toca). None si una cara no se malló
-    entera (B-1976) o su malla quedó vacía (B-172: integrar una malla vacía o rota en GProp puede violar el acceso en
-    TKernel y cerrar la app; quien llama sigue con la integración exacta)."""
+    """GProp de volumen o área sobre la malla de una COPIA (la malla de la vista no se toca). None si una cara no se malló o
+    su malla quedó vacía (B-172: integrar una malla vacía o rota en GProp puede violar el acceso en TKernel y cerrar la
+    app; quien llama sigue con la integración exacta)."""
     division = _dividir_para_malla(forma)
     if division is not None:
-        valor = _integrar_malla(division[0], funcion, deflexion, relativa, angulo)
+        valor = _integrar_malla(division[0], funcion, deflexion, relativa, angulo, exigir_completa=True)
         if valor is not None:
             return valor
     return _integrar_malla(BRepBuilderAPI_Copy(forma).Shape(), funcion, deflexion, relativa, angulo)
 
 
-def _integrar_malla(copia, funcion, deflexion, relativa, angulo=0.2):
+def _integrar_malla(copia, funcion, deflexion, relativa, angulo=0.2, exigir_completa=False):
     BRepMesh_IncrementalMesh(copia, deflexion, relativa, angulo, True)
     for c in caras(copia):
         malla = BRep_Tool.Triangulation_s(c, TopLoc_Location())
-        if malla is None or malla.NbTriangles() == 0 or malla.NbNodes() == 0 or _cara_incompleta(malla):
+        if (malla is None or malla.NbTriangles() == 0 or malla.NbNodes() == 0
+                or (exigir_completa and _cara_incompleta(malla))):
             return None
     p = GProp_GProps()
     funcion(copia, p, False, False, True) if funcion is BRepGProp.VolumeProperties_s else funcion(copia, p, False, True)
@@ -1984,11 +1985,10 @@ def _medir(forma, funcion):
         # B-386: 1e-6 corrige el 2 % de la rosca sin la malla; la solevación libre grande conserva su control (B-129).
         return _gprop_integral(exacta, funcion, 1e-6)
     exacto = _gprop_integral(exacta, funcion)
-    lenta = medida_lenta(forma)
-    if lenta:
+    if medida_lenta(forma):
         # Ni la malla de control (relativa) malla entera esa cara (vaciado de 60 mm de alto: 38 787 por 17 250 mm³) ni
         # la fina termina: vale una sola malla en mm, y solo si salió completa.
-        malla = _integrar_malla(BRepBuilderAPI_Copy(forma).Shape(), funcion, _DEFLEXION_PESADA, False)
+        malla = _integrar_malla(BRepBuilderAPI_Copy(forma).Shape(), funcion, _DEFLEXION_PESADA, False, exigir_completa=True)
         if malla is not None:
             return malla
     # B-1550: con más tramos que el tope de partir, la malla de control de 1e-3 y 0,2 rad tarda de 1,4 a 47 s (una
@@ -2001,8 +2001,6 @@ def _medir(forma, funcion):
     # R3-B03: el desfase de una cara libre (vaciado hacia afuera de una solevación) la integra mal sin avisar (0,4 % del
     # volumen y 0,7 mm de centro, bajo el 5 % de abajo) y partirla en nudos no la toca (tiene 1 tramo): vale la malla fina.
     desfasada = _tiene_cara_desfasada(forma)
-    if control is None and not lenta:     # alguna cara quedó a medias: la malla en mm antes que la exacta, que puede errar 2,4× (B-1976)
-        control = _integrar_malla(BRepBuilderAPI_Copy(forma).Shape(), funcion, _DEFLEXION_PESADA, False)
     if control is None or (not desfasada and abs(exacto.Mass() - control.Mass()) <= tope * abs(control.Mass())):
         return exacto
     caja = caja_envolvente(forma)
