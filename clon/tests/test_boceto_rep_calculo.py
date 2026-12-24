@@ -2499,3 +2499,14 @@ def test_b2047_simetria_entre_dos_splines_que_ya_tenian_manija():
     b.agregar_restriccion("simetrica", [s, o, eje])
     assert resolver(b).ok
     assert _separacion(_reflejada(b, eje, _muestras(b, s)), _muestras(b, o)) < 1e-6
+
+
+@pytest.mark.parametrize("angulo", [179.999, 0.001, 0.0])
+def test_b1919_una_paralela_sobre_un_angulo_casi_plano_no_quita_otro_grado(angulo):
+    b = Boceto()
+    l1, l2 = b.agregar_linea((0, 0), (30, 7)), b.agregar_linea((5, 20), (-12, 31))
+    cota = b.agregar_cota("angulo", [l1, l2], "90")
+    antes = resolver(b, {cota: angulo})
+    b.agregar_restriccion("paralela", [l1, l2])
+    r = resolver(b, {cota: angulo})
+    assert antes.ok and r.ok and (antes.gdl, r.gdl) == (7, 7)

@@ -848,8 +848,10 @@ class _Sistema:
                         and all(k.tipo == "angulo" and set(k.entidades) == set(e) for k in self._cotas)
                         and all(k.id in e for k in b.curvas.values() if pts.intersection(k.puntos()))):
                     self.ancladas.add(min(e))    # dos líneas sin nada más: gira la más nueva, no las dos
-                if math.radians(v) in (0.0, math.pi):
-                    self.planos.append((len(T) - 1, f))
+                repetida = abs(math.sin(math.radians(v))) < 2e-4 and any(     # B-1919: casi 0° o 180° sobre una Paralela
+                    r.tipo == "paralela" and set(r.entidades) == set(e) for r in self._restricciones)
+                if repetida or math.radians(v) in (0.0, math.pi):
+                    self.planos.append((len(T) - 1, None if repetida else f))
                 self._c(_ANG, self._ol(e[0]) + self._ol(e[1]),
                         (*signos_cuadrante(c.datos.get("cuadrante")), math.radians(v), escala0))
             elif t in ("distancia_h", "distancia_v"):
@@ -1633,6 +1635,9 @@ def _jacobiano_rango(sis, x):
         # paralela repetida contaba como otra restricción. Con signo (mismos ceros) es lisa; solo para contar el rango,
         # al resolver queda como está.
         fila = sum(len(t(x)) for t in sis.terminos[:i])
+        if f is None:       # la Paralela ya la cuenta: a 0,001° sus filas difieren 1,7e-5 y sumaban dos
+            J[fila] = 0.0
+            continue
         for j, paso in enumerate(np.eye(len(x)) * h):
             J[fila, j] = (f(x + paso, lado=1.0)[0] - f(x - paso, lado=1.0)[0]) / (2 * h)
     return J
