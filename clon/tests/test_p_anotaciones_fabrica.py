@@ -149,6 +149,8 @@ def test_reabrir_el_archivo_devuelve_los_trazos(cargar, tmp_path):
     _llamar(s, "save_document", path=ruta)
     s2 = api.Sesion()
     _llamar(s2, "open_document", path=ruta)
+    _drenar()
+    assert [type(d).__name__ for d in sdk_vista.capas(s2.doc)[NOTAS]] == ["Vector", "Rotulo"]   # se ven sin tocar nada
     assert [t["tipo"] for t in _trazos(s2)] == ["flecha", "texto"]       # guardados en el archivo
     assert _trazos(s2)[1]["texto"] == "Hola"
     assert _anotar(s2, "pincel", "x", "#FF0000", 3)["notes"] == 2         # y vuelven a la vista
@@ -544,11 +546,13 @@ def test_la_tarjeta_queda_abierta_y_cerrar_no_borra(cargar, monkeypatch, tmp_pat
         panel.boton_ok.click()
         esperar()
         assert v.panel is None and len(_trazos(s)) == 3 and trazo() is False
+        assert len(sdk_vista.capas(v.doc)[NOTAS]) == 3 and MODO not in sdk_vista.capas(v.doc)      # se siguen viendo
         panel = abrir()
         assert trazo() and len(_trazos(s)) == 4
         QTest.keyClick(panel, Qt.Key_Escape)
         esperar()
         assert v.panel is None and len(_trazos(s)) == 4 and trazo() is False
+        assert len(sdk_vista.capas(v.doc)[NOTAS]) == 4
     finally:
         v.doc.modificado = False      # sin el cartel de «¿guardar?»
         v.close()
