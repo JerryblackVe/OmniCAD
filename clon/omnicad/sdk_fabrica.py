@@ -31,10 +31,10 @@ DE_FABRICA = {"patrones_pro": {"version": "1.15.0", "permisos": ("lee", "cambia"
                               "sha256": "7d35b1524e1f8f0b546d8e9a5c7a6f6ef4367d9e7b26a41b3b173168c6af8a6f"},
               "cortar_unir": {"version": "2.1.3", "permisos": ("lee", "cambia"),
                               "sha256": "cf252b645e000c1a7ae81516884e0833bed9a0a69a886096e22c050f2e6555db"},
-              # «archivos» queda fuera del tope a propósito (lo decide Gerardo): quedan instalados sin activar
-              "trace_pro": {"version": "1.4.4", "permisos": ("lee", "cambia"),
+              # «archivos» en Trazador y Organizador: lo aprobó Gerardo el 2026-12-24 (vienen prendidos)
+              "trace_pro": {"version": "1.4.4", "permisos": ("lee", "cambia", "archivos"),
                             "sha256": "18e500ff27e7e41bb55161ef4cd711075bd71112671fab6db3f5adc0f634c50f"},
-              "organizador_3d": {"version": "0.5.7", "permisos": ("lee", "cambia", "datos", "eventos"),
+              "organizador_3d": {"version": "0.5.7", "permisos": ("lee", "cambia", "datos", "eventos", "archivos"),
                                  "sha256": "d59f9df6c853360647d7898a3878ab99dfcb6d44f30cb4f4b36f636004646366"}}
 IDS_DE_FABRICA = tuple(DE_FABRICA)
 CARPETA_RUEDAS = RECURSOS / "plugins_de_fabrica"            # ruedas armadas (instalador); no van a git
