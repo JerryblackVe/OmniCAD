@@ -17,7 +17,7 @@ diseño haya cambiado.
 
 - ID del plugin: `anotaciones` · Acción: `plugin_anotaciones__anotar`
 - SDK mínimo: **1.89** · API 2 · Python ≥ 3.12 · Permisos: lee, cambia, datos, eventos
-- Paquete: `omnicad_plugin_anotaciones-1.0.5-py3-none-any.whl` (solo Python, sin red)
+- Paquete: `omnicad_plugin_anotaciones-1.0.6-py3-none-any.whl` (solo Python, sin red)
 
 No crea pasos del timeline ni geometría: cada trazo es un paso de deshacer por
 el guardado de sus datos, y Ctrl+Z lo quita también de la vista. Base: el
