@@ -8,7 +8,7 @@ from .boceto_entidades import (
     Arco, ArcoElipse, Circulo, distancia_punto_recta, Elipse, ErrorBoceto,
     _invertir_curvatura, Linea, _numero, Spline, Texto, _tras_girar,
 )
-from .boceto_geometria import _rot
+from .boceto_geometria import _rot, dominio
 from .boceto_primitivas import razon_caja
 
 
@@ -351,6 +351,11 @@ class _Transformar:
             elif isinstance(c, Texto):                   # texto en curva: sigue a su curva, del otro lado
                 c.camino_lado = "der" if c.camino_lado == "izq" else "izq"
                 c.camino_pos = 1.0 - c.camino_pos
+        for k in self.restricciones.values():   # B-1681: el t guardado sobre una elipse se cuenta al revés al espejarla
+            if (k.tipo == "desfase" and k.datos.get("parametros") and k.entidades[0] in ids
+                    and isinstance(self.curvas.get(k.entidades[0]), (Elipse, ArcoElipse))):
+                fin = dominio(self.primitivas(k.entidades[0])[0])[1]          # ya con inicio y fin cruzados
+                k.datos["parametros"] = {p: fin - t for p, t in k.datos["parametros"].items()}
         return objetos_ids + list(ids), textos
 
     def comprobar_escalar(self, ids, base):
