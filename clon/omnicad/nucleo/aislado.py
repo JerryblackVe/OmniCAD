@@ -187,9 +187,9 @@ def _desfase_de_cuerpo(forma, distancia, redondeada, salida):
     return solidos_modificar._desfase_aparte(forma, distancia, redondeada, salida)
 
 
-def _vaciado_de_cuerpo(forma, indices, ti, te, redondeada, salida, liviano=False):
+def _vaciado_de_cuerpo(forma, indices, ti, te, redondeada, salida, liviano=False, viva=False, nuevo=False):
     from . import solidos_modificar
-    return solidos_modificar._vaciado_aparte(forma, indices, ti, te, redondeada, salida, liviano)
+    return solidos_modificar._vaciado_aparte(forma, indices, ti, te, redondeada, salida, liviano, viva, nuevo)
 
 
 _TAREAS = {"autointersecciones": _autointersecciones, "proyeccion_exacta": _proyeccion_exacta,

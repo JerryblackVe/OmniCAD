@@ -534,7 +534,7 @@ class OpVaciado(Operacion):
             c.forma = sm.vaciado(c.forma, caras, espesor_interior=ctx.evaluar(interior),
                                  espesor_exterior=ctx.evaluar(exterior), direccion=p["direccion"],
                                  tangente=p["tangente"], tipo=p["tipo"], avisos=avisos,
-                                 abierta_es_error=version >= 2, rapido=version >= 3)
+                                 abierta_es_error=version >= 2, rapido=version >= 3, esquina_viva=version >= 3)
             for texto in avisos:
                 ctx.aviso(texto)
 
