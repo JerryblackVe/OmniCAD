@@ -36,6 +36,26 @@ def test_cota_de_angulo_que_no_entra_deja_el_boceto_como_estaba(grados):
     assert _coords(b) == antes
 
 
+def test_un_angulo_que_contradice_a_la_paralela_tampoco_mueve_nada():
+    b = Boceto()
+    lados = agregar_rectangulo_3p(b, (13, 7), (47.64, 27), (37.64, 44.32))   # inclinado 30°: lados opuestos paralelos
+    b.agregar_cota("angulo", [lados[0], lados[2]], "100")
+    antes = _coords(b)
+    r = resolver(b, _valores(b))
+    assert not r.ok and r.mensaje == S.ANGULO_CONTRADICE
+    assert _coords(b) == antes
+
+
+def test_un_colapso_de_lineas_tambien_deja_el_boceto_como_estaba():
+    b = Boceto()
+    lados = agregar_rectangulo_3p(b, (13, 7), (47.64, 27), (37.64, 44.32))
+    b.agregar_cota("angulo", [lados[1], lados[2]], "30")            # vecinos: perpendiculares, se «cumple» colapsando
+    antes = _coords(b)
+    r = resolver(b, _valores(b))
+    assert not r.ok and "colapsa" in r.mensaje
+    assert _coords(b) == antes
+
+
 def test_la_parte_que_si_entra_se_resuelve_igual():
     b, lados = _con_chaflan()
     corte = next(i for i, c in b.curvas.items() if c.tipo == "linea" and i not in lados)
