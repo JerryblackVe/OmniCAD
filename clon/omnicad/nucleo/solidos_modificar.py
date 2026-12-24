@@ -39,6 +39,7 @@ def _iniciar_opencascade():
     global GeomAbs_Intersection, GeomAbs_Line, GeomAbs_Plane, GeomAbs_Sphere, GeomAbs_Torus
     global IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher
     global IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher, List_TopoDS_Shape, ShapeFix_Face, ShapeFix_Shape
+    global GeomAbs_C1, ShapeCustom, ShapeCustom_RestrictionParameters
     global ShapeFix_ShapeTolerance
     global ShapeUpgrade_UnifySameDomain, TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_VERTEX, TopExp, TopExp_Explorer
     global TopoDS, TopoDS_Edge, TopoDS_Face, TopoDS_Shape, gp_Ax3, gp_Cylinder, gp_Dir, gp_GTrsf, gp_Lin
@@ -62,12 +63,13 @@ def _iniciar_opencascade():
     from OCP.BRepTools import BRepTools
     from OCP.ChFiDS import ChFiDS_Concave, ChFiDS_Convex, ChFiDS_Tangential
     from OCP.Geom2dAPI import Geom2dAPI_PointsToBSpline
-    from OCP.GeomAbs import (GeomAbs_Arc, GeomAbs_BezierSurface, GeomAbs_BSplineSurface, GeomAbs_C2, GeomAbs_Cone,
+    from OCP.GeomAbs import (GeomAbs_Arc, GeomAbs_BezierSurface, GeomAbs_BSplineSurface, GeomAbs_C1, GeomAbs_C2, GeomAbs_Cone,
                              GeomAbs_Cylinder, GeomAbs_Intersection, GeomAbs_Line, GeomAbs_Plane, GeomAbs_Sphere,
                              GeomAbs_Torus)
     from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
     from OCP.OCP.collections import (Array1_gp_Pnt2d, IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher,
                                      IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher, List_TopoDS_Shape)
+    from OCP.ShapeCustom import ShapeCustom, ShapeCustom_RestrictionParameters
     from OCP.ShapeFix import ShapeFix_Face, ShapeFix_Shape, ShapeFix_ShapeTolerance
     from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
     from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_VERTEX
@@ -1703,6 +1705,11 @@ _NO_TERMINA_DESFASE = "No se pudo vaciar: se cortó por tiempo."
 # B-1754: un solo tope para TODO el vaciado de un cuerpo libre (kernel, plan B, booleanas y cruces); uno sano: 14–40 s
 TOPE_VACIADO = 90.0
 _NO_TERMINA_VACIADO = "No se pudo vaciar: se cortó por tiempo."
+# B-1982: con una pared así (solevación con condición de dirección: 14 × 2, 9051 × 3 polos) el desfase del kernel no
+# termina; con las superficies bajadas a grado 3, el vaciado entero tarda 7 s
+GRADO_PESADO, POLOS_PESADOS = 3, 4000
+DESVIO_LIVIANO = 0.001    # mm que puede moverse una superficie al bajar el grado (en la tina: 0,00001)
+TOPE_LIVIANO = 60.0
 
 
 def _desfase_acotado(forma, distancia, union):
@@ -1743,7 +1750,7 @@ def _desfase_aparte(forma, distancia, redondeada, salida):
     return None
 
 
-def _vaciado_acotado(forma, caras, ti, te, union, avisos):
+def _vaciado_acotado(forma, caras, ti, te, union, avisos, liviano=False):
     """B-1063 y B-1754: `_vaciar` de un cuerpo libre en un proceso aparte que se corta a los `TOPE_VACIADO` s con un error de
     1 renglón. El kernel no se corta desde Python, y no termina ni `MakeThickSolid` ni las booleanas del plan B que corre
     cuando falla (spline ondulada de 144 puntos: más de 420 s)."""
@@ -1753,8 +1760,9 @@ def _vaciado_acotado(forma, caras, ti, te, union, avisos):
     with tempfile.TemporaryDirectory(prefix="omnicad_vaciado_", ignore_cleanup_errors=True) as tmp:
         salida = os.path.join(tmp, "vaciado.brep")
         try:
-            hecho = aislado.correr("vaciado_de_cuerpo", forma, TOPE_VACIADO, indices=indices, ti=ti, te=te,
-                                   redondeada=union == GeomAbs_Arc, salida=salida)
+            hecho = aislado.correr("vaciado_de_cuerpo", forma, TOPE_LIVIANO if liviano else TOPE_VACIADO,
+                                   indices=indices, ti=ti, te=te, redondeada=union == GeomAbs_Arc, salida=salida,
+                                   liviano=liviano)
         except aislado.TiempoAgotado as e:
             raise geo.ErrorGeometria(_NO_TERMINA_VACIADO) from e
         except aislado.TareaAislada as e:
@@ -1768,7 +1776,7 @@ def _vaciado_acotado(forma, caras, ti, te, union, avisos):
         return intercambio.leer_brep_binario(salida)
 
 
-def _vaciado_aparte(forma, indices, ti, te, redondeada, salida):
+def _vaciado_aparte(forma, indices, ti, te, redondeada, salida, liviano=False):
     """Lo que corre el proceso aparte de `_vaciado_acotado`: deja el cuerpo vaciado en `salida` (BREP) y devuelve sus avisos
     y el texto de su error (None si salió)."""
     from . import aislado, intercambio
@@ -1776,7 +1784,9 @@ def _vaciado_aparte(forma, indices, ti, te, redondeada, salida):
     aislado.EN_VACIADO = True
     try:
         union = GeomAbs_Arc if redondeada else GeomAbs_Intersection        # el enum no viaja por JSON
-        intercambio.escribir_brep_binario(_vaciar(forma, [todas[i] for i in indices], ti, te, union, avisos), salida)
+        caras = [todas[i] for i in indices]
+        hueco = (_vaciar_liviano if liviano else _vaciar)(forma, caras, ti, te, union, avisos)
+        intercambio.escribir_brep_binario(hueco, salida)
     except geo.ErrorGeometria as e:
         return {"error": str(e), "avisos": avisos, "corte": isinstance(e, geo.ErrorRecursos)}
     finally:
@@ -1873,7 +1883,7 @@ def _desfase_intento(forma, distancia, union, interseccion):
 
 
 def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, direccion="interior",
-            tangente=True, tipo="afilado", avisos=None, abierta_es_error=True):
+            tangente=True, tipo="afilado", avisos=None, abierta_es_error=True, rapido=False):
     """Vaciado (Shell): quita `caras_quitar` y deja paredes de espesor constante.
 
     direccion: "interior" | "exterior" | "ambos" (usa espesor_interior / espesor_exterior).
@@ -1882,6 +1892,8 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
     no sale, se quitan solo las elegidas y se avisa (B-1755).
     tipo: "afilado" (Sharp Offset) | "redondeado" (Rounded Offset).
     abierta_es_error: un resultado con bordes abiertos es error (B-2115); False, para lo ya guardado, solo avisa.
+    rapido: con una pared pesada (B-1982) va primero por la cavidad aproximada; False, para lo ya guardado, solo la usa
+    si el camino de siempre falla.
     """
     if direccion not in ("interior", "exterior", "ambos"):
         raise geo.ErrorGeometria(f"Dirección de vaciado desconocida: {direccion}")
@@ -1895,7 +1907,7 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
     if any(map(_es_filete, geo.caras(forma))):   # B-306 (gemelo): el kernel también tarda minutos (M8: 124 s) y falla
         raise geo.ErrorGeometria("Rosca modelada: no se puede vaciar.")
     elegidas = list(caras_quitar or [])
-    resultado = _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos)
+    resultado = _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos, rapido)
     _control_final(forma, resultado, te, not elegidas)
     _control_bordes(forma, resultado, abierta_es_error, avisos)
     return resultado
@@ -1913,14 +1925,14 @@ def _control_bordes(forma, resultado, abierta_es_error, avisos):
         avisos.append("El vaciado dejó la pieza abierta: revisala.")
 
 
-def _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos):
+def _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos, rapido=False):
     """`_vaciar_elegidas` con las caras tangentes sumadas o, si así no sale, solo con las elegidas."""
     caras = [c for i, c in enumerate(elegidas) if not _contiene(elegidas[:i], c)]
     cadena = caras_en_cadena(forma, elegidas) if tangente else caras
     total, sumo = len(geo.caras(forma)), len(cadena) > len(caras)
     if len(cadena) < total:
         try:
-            return _vaciar_elegidas(forma, cadena, ti, te, union, avisos)
+            return _vaciar_elegidas(forma, cadena, ti, te, union, avisos, rapido)
         except geo.ErrorRecursos:
             raise           # quitar menos caras cambiaría la pieza según la carga
         except geo.ErrorGeometria:
@@ -1929,7 +1941,7 @@ def _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos):
     elif not sumo:
         raise geo.ErrorGeometria("No quedó pared: elegí menos caras.")
     # B-536/B-1755: con empalmes, la cadena de una tapa se lleva el cuerpo (9 de 10 caras) y no queda qué vaciar
-    resultado = _vaciar_elegidas(forma, caras, ti, te, union, avisos)
+    resultado = _vaciar_elegidas(forma, caras, ti, te, union, avisos, rapido)
     if avisos is not None:
         avisos.append("Sin Cadena tangente: tomaba casi todo.")
     return resultado
@@ -1956,14 +1968,100 @@ def _control_final(forma, resultado, te, cerrado):
         raise geo.ErrorGeometria("⚠ El vaciado salió mal: probá otro espesor")
 
 
-def _vaciar_elegidas(forma, caras, ti, te, union, avisos):
-    """`_vaciar` con las caras definitivas; una forma libre va con su control de radio y su tope de tiempo."""
-    if geo.es_forma_libre(forma):
-        from . import aislado
-        _exigir_radio(forma, caras, ti, te)
-        if not aislado.EN_PREVIA:                   # la previa ya tiene su propio corte (PACIENCIA_PREVIA)
-            return _vaciado_acotado(forma, caras, ti, te, union, avisos)
-    return _vaciar(forma, caras, ti, te, union, avisos)
+def _vaciar_elegidas(forma, caras, ti, te, union, avisos, rapido=False):
+    """`_vaciar` con las caras definitivas; una forma libre va con su control de radio y su tope de tiempo. Con una pared
+    pesada (B-1982) hay otro camino: primero si es `rapido`, si no solo cuando el de siempre falla."""
+    if not geo.es_forma_libre(forma):
+        return _vaciar(forma, caras, ti, te, union, avisos)
+    from . import aislado
+    _exigir_radio(forma, caras, ti, te)
+    previa = aislado.EN_PREVIA                  # la previa ya tiene su propio corte (PACIENCIA_PREVIA)
+
+    def de_siempre():
+        return (_vaciar if previa else _vaciado_acotado)(forma, caras, ti, te, union, avisos)
+
+    def liviano():
+        if previa:
+            return _vaciar_liviano(forma, caras, ti, te, union, avisos)
+        return _vaciado_acotado(forma, caras, ti, te, union, avisos, liviano=True)
+
+    if not _pared_pesada(forma):
+        return de_siempre()
+    primero, despues = (liviano, de_siempre) if rapido else (de_siempre, liviano)
+    try:
+        return primero()
+    except Exception as e:  # noqa: BLE001 — queda el otro camino
+        try:
+            return despues()
+        except Exception as otro:  # noqa: BLE001 — siempre sale el error del camino de siempre
+            raise (otro if rapido else e) from None
+
+
+def _pared_pesada(forma):
+    """B-1982: ¿alguna cara B-spline de grado alto y miles de polos?"""
+    for cara in geo.caras(forma):
+        superficie = BRepAdaptor_Surface(cara)
+        if superficie.GetType() == GeomAbs_BSplineSurface:
+            b = superficie.BSpline()
+            if max(b.UDegree(), b.VDegree()) > GRADO_PESADO and b.NbUPoles() * b.NbVPoles() > POLOS_PESADOS:
+                return True
+    return False
+
+
+def _se_aparta(vieja, nueva):
+    """B-1982: ¿algún punto de la cara `vieja` queda a más de `DESVIO_LIVIANO` de la superficie de `nueva`?
+    `BSplineRestriction` no garantiza su tolerancia."""
+    u0, u1, v0, v1 = BRepTools.UVBounds_s(vieja)
+    original, aproximada = BRep_Tool.Surface_s(vieja), BRep_Tool.Surface_s(nueva)
+    return any(GeomAPI_ProjectPointOnSurf(original.Value(float(u), float(v)), aproximada).LowerDistance() > DESVIO_LIVIANO
+               for u in np.linspace(u0, u1, 22)[1:-1] for v in np.linspace(v0, v1, 6)[1:-1])
+
+
+def _llega_derecha(forma, cara, normal):
+    """¿Las paredes llegan casi derechas a la boca plana `cara`? Medido en la tina: con la condición en el final se
+    apartan hasta 5° de su normal; con la condición en el inicio, hasta 54°."""
+    mapa = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+    for arista in _unicos(cara, TopAbs_EDGE):
+        arista = TopoDS.Edge(arista)
+        for vecina in _padres(mapa, arista):
+            if vecina.IsSame(cara):
+                continue
+            vecina = TopoDS.Face(vecina)
+            curva = BRepAdaptor_Curve2d(arista, vecina)
+            a, b = curva.FirstParameter(), curva.LastParameter()
+            if any(abs(float(_normal_en_arista(arista, vecina, a + (b - a) * f) @ normal)) > 0.2
+                   for f in (0.1, 0.35, 0.6, 0.85)):
+                return False
+    return True
+
+
+def _vaciar_liviano(forma, caras, ti, te, union, avisos):
+    """B-1982: el vaciado sobre una copia de `forma` con las superficies bajadas a grado 3. Restar la cavidad del cuerpo original no sirve: esa booleana con la pared de grado 14 pasa de 8 min.
+    Hacia adentro con las paredes llegando casi derechas a la boca (condición en el final), la cavidad sale de la copia
+    con la abertura alargada el doble del espesor: ahí `_vaciar` falla a los 4 min, porque su prisma roza la pared."""
+    copia = ShapeCustom.BSplineRestriction_s(BRepBuilderAPI_Copy(forma).Shape(), 1e-4, 1e-5, GRADO_PESADO, 200,
+                                             GeomAbs_C1, GeomAbs_C1, True, False, ShapeCustom_RestrictionParameters())
+    arreglo = ShapeFix_Shape(copia)       # la copia sale con tolerancias cortas y BRepCheck la da por inválida
+    arreglo.Perform()
+    liviana = arreglo.Shape()
+    viejas, nuevas = geo.caras(forma), geo.caras(liviana)
+    if len(nuevas) != len(viejas) or any(map(_se_aparta, viejas, nuevas)):
+        raise geo.ErrorGeometria(_falla_kernel(forma, ti or te))
+    elegidas = [nuevas[i] for c in caras for i, v in enumerate(viejas) if v.IsSame(c)]
+    planos = [_plano_de_cara(c) for c in elegidas]
+    if te or not elegidas or any(p is None or not _llega_derecha(liviana, c, p.normal)
+                                 for c, p in zip(elegidas, planos, strict=True)):
+        resultado = _vaciar(liviana, elegidas, ti, te, union, avisos)
+    else:
+        molde = liviana
+        for cara, plano in zip(elegidas, planos, strict=True):
+            alargue = gp_Vec(*(np.asarray(plano.normal, float) * (2 * ti)))
+            molde = geo.booleano(molde, BRepPrimAPI_MakePrism(cara, alargue).Shape(), "unir")
+        resultado = _validar(geo.booleano(liviana, _desfase_cuerpo(molde, -ti, union), "cortar"), "Vaciado")
+        _exigir_pared_sin_cruces(liviana, resultado, avisos)
+    if avisos is not None:
+        avisos.append("Vaciado: superficie aproximada.")
+    return resultado
 
 
 def _vaciar(forma, caras, ti, te, union, avisos):
