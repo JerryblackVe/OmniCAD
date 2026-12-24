@@ -2480,8 +2480,9 @@ def test_b1919_una_paralela_sobre_un_angulo_casi_plano_no_quita_otro_grado(angul
     assert antes.ok and r.ok and (antes.gdl, r.gdl) == (7, 7)
 
 
-def test_b2149_soltar_un_desfase_de_un_desfase_no_revienta_con_la_matriz_mal_condicionada():
+def test_b2149_soltar_un_desfase_de_un_desfase_no_revienta_con_la_matriz_mal_condicionada(monkeypatch):
     """En una cúspide de la copia Dq se dispara y H dejaba de ser definida positiva por redondeo (LinAlgError)."""
+    monkeypatch.setattr(solver, "_copias_sueltas", lambda *a: [])     # como una copia sujeta: la que tira de su madre
     b, madre, _copias, valores = cadena._cadena()     # la madre ya modificada por un paso anterior
     r = resolver(b, valores)
     referencia, pid = solver.foto(b), b.curvas[madre].pts[8]
@@ -2619,3 +2620,117 @@ def test_b1679_el_desfase_sigue_las_uniones_por_coincidente(cerrada, copias):
     nuevas = b.desfase(ids[0], 3)
     assert len(nuevas) == copias and resolver(b, {k: 3.0 for k in b.cotas}).ok
     assert b._extremos_linea(nuevas[0])[1] == pytest.approx(b._extremos_linea(nuevas[1])[0])     # la esquina cierra
+
+
+@pytest.mark.parametrize("caso", ["radios", "angulo"])
+def test_b1670_con_el_boceto_ya_en_conflicto_arrastrar_tampoco_deforma(caso):
+    """Soltar dos veces con `previo` sigue avisando (la caché no guarda la parte sin las restricciones sacadas) y el
+    arrastre no lleva radios ni largos a cero para «cumplir»."""
+    b, valores = Boceto(), {}
+    if caso == "radios":
+        a, c = b.agregar_circulo((0, 0), 12), b.agregar_circulo((30, 0), 5)
+        for tipo in ("tangente", "concentrica"):
+            b.agregar_restriccion(tipo, [a, c])
+        arrastrado, medir = b.curvas[a].centro, lambda: [b.radio(a), b.radio(c)]
+        aviso = solver.RADIOS_DISTINTOS
+    else:
+        l1, l2 = b.agregar_linea((0, 0), (60, 20)), b.agregar_linea((5, 30), (-20, 45))
+        cota = b.agregar_cota("angulo", [l1, l2], "90")
+        valores = {cota: 30.0}
+        resolver(b, valores)
+        b.agregar_restriccion("paralela", [l1, l2])
+        arrastrado, medir = b.curvas[l1].p2, lambda: [math.dist(*b._extremos_linea(l2))]
+        aviso = solver.ANGULO_CONTRADICE
+    r = resolver(b, valores)
+    r = resolver(b, valores, previo=r)
+    assert (r.ok, r.mensaje) == (False, aviso)
+    antes = medir()
+    for _ in range(3):
+        b.puntos[arrastrado].x += 2
+        r = resolver(b, valores, arrastrado, r)
+        assert (r.ok, r.mensaje) == (False, aviso)
+        assert medir() == pytest.approx(antes, abs=0.01)
+
+
+def test_b2149_arrastrar_en_la_ventana_una_copia_que_suma_puntos_no_revienta():
+    """La ventana prueba el arrastre en una copia del boceto: ahí la copia del desfase se rehace con puntos que el boceto
+    todavía no tiene (KeyError). Y los que suma en el arrastre tampoco enganchan el cursor (H59)."""
+    from PySide6.QtCore import QPointF
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad.timeline.parametros import TablaParametros
+    from omnicad.ui.editor_boceto import Lienzo
+
+    QApplication.instance() or QApplication([])
+    b, madre, _copias, _valores = cadena._cadena()
+    lz = Lienzo(b, TablaParametros().evaluar, plano=geo.Plano("XY"))
+    assert lz.resolver().ok
+    pid = b.curvas[madre].pts[8]
+    x, y = b.coords(pid)
+    inicio = set(b.puntos)
+    lz._empezar_arrastre(pid, QPointF(0, 0))
+    for i in range(1, 9):
+        lz._acompanan_a(pid)
+        lz._mover_punto(pid, (x + 0.9 * i, y + 1.2 * i))
+        lz._movio = True
+    nuevos = set(b.puntos) - inicio
+    assert nuevos and nuevos <= set(lz._acompanan_a(pid))
+    lz._terminar_arrastre()
+    assert lz.resultado.ok
+
+
+@pytest.mark.parametrize("centro", [(30, 0), (0, 0), (3, 1)])
+@pytest.mark.parametrize("primera, segunda", [("tangente", "concentrica"), ("concentrica", "tangente")])
+def test_concentrica_y_tangente_con_radios_iguales_no_los_lleva_a_cero(primera, segunda, centro):
+    b = Boceto()
+    a, c = b.agregar_circulo((0, 0), 8), b.agregar_circulo(centro, 8)
+    for tipo in (primera, segunda):
+        b.agregar_restriccion(tipo, [a, c])
+        r = resolver(b)
+    assert r.ok, r.mensaje
+    assert [b.radio(a), b.radio(c)] == pytest.approx([8, 8], abs=1e-4)
+    b.curvas[a].radio = 11                                   # arrastrar el radio: el otro lo sigue
+    r = resolver(b, {}, a, r)
+    assert r.ok and b.radio(c) == pytest.approx(b.radio(a), abs=0.01) and b.radio(a) > 8
+    o = b.curvas[a].centro
+    b.puntos[o].x += 5
+    assert resolver(b, {}, o, r).ok
+    assert math.dist(b.coords(o), b.coords(b.curvas[c].centro)) < 1e-3 and b.radio(a) == pytest.approx(b.radio(c), abs=0.01)
+
+
+@pytest.mark.parametrize("punto", [(-20, -10), (55, -6)])
+def test_una_cota_de_punto_a_spline_pasada_la_punta_mide_hasta_la_punta(punto):
+    """La cota se cumplía contra la prolongación de la curva: decía «ok» y medía hasta 1,5 mm distinto."""
+    b = Boceto()
+    s = b.agregar_spline([(0, 0), (10, 8), (20, 4), (30, 9), (40, 0)])
+    p = b.agregar_punto(*punto)
+    d = b.medir_cota("distancia", [p, s])
+    cota = b.agregar_cota("distancia", [p, s], str(d))
+    assert resolver(b, {cota: d + 3}).ok
+    assert b.medir(b.cotas[cota]) == pytest.approx(d + 3, abs=1e-4)
+
+
+def test_b2149_un_ctrl_z_deshace_el_arrastre_entero_y_rehacer_lo_devuelve(ventana):
+    """La copia suma puntos en pleno arrastre: un solo Ctrl+Z devuelve el dibujo exacto de antes y Ctrl+Y el de después."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    lz = rep._boceto(ventana, preparar=lambda b: b.__dict__.update(cadena._cadena()[0].copia().__dict__))
+    lz.resolver()
+    madre = min(lz.b.curvas)
+    pid = lz.b.curvas[madre].pts[8]
+    x, y = lz.b.coords(pid)
+    antes, puntos = lz.b.a_dict(), len(lz.b.puntos)
+    QTest.mousePress(lz, Qt.LeftButton, Qt.NoModifier, rep._px(lz, x, y))
+    for i in range(1, 9):
+        rep._mover(lz, (x + 0.9 * i, y + 1.2 * i))
+    rep._soltar(lz, (x + 7.2, y + 9.6))
+    while lz._soltando is not None:
+        QApplication.processEvents()
+    despues = lz.b.a_dict()
+    assert math.dist(lz.b.coords(pid), (x, y)) > 5 and len(lz.b.puntos) > puntos
+    rep._tecla(lz, Qt.Key_Z, Qt.ControlModifier)
+    assert lz.b.a_dict() == antes
+    rep._tecla(lz, Qt.Key_Y, Qt.ControlModifier)
+    assert lz.b.a_dict() == despues

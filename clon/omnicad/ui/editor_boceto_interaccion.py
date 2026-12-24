@@ -587,9 +587,10 @@ class LienzoInteraccionMixin:
                 pass                                     # sin poder probar, quedan las ayudas de siempre
             arcos = {q for c in self.b.curvas.values() if isinstance(c, Arco) and c.centro == pid
                      for q in (c.inicio, c.fin)}          # `_mover_punto` se los lleva consigo
-            self._acompanan = [i for i, q in copia.puntos.items() if i != pid and
+            self._acompanan = [i for i, q in copia.puntos.items() if i != pid and i in self.b.puntos and
                                (i in arcos or math.dist((q.x, q.y), self.b.coords(i)) > 1e-6)]
-        return self._acompanan
+        inicio = getattr(self, "_foto_arrastre", None)   # los que una copia rehecha suma en el arrastre tampoco enganchan
+        return self._acompanan + ([i for i in self.b.puntos if i not in inicio[0]] if inicio else [])
 
     def _mover_punto(self, pid, cur):
         """Arrastra un punto; si es el centro de arcos, el arco entero lo acompaña."""

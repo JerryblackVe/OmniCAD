@@ -47,6 +47,7 @@ _PESO_REGULARIZACION = 1e-8  # No sesgar las restricciones de cadenas largas dur
 _PESO_MENOR_CAMBIO = 1e-4
 _PESO_ARRASTRE = 1.0
 _PESO_ORIGINAL = 1e-3  # Una curva desfasada se queda quieta: al cambiar la cota se mueve la copia, como en Fusion.
+_PESO_COPIA_SUELTA = 1e-4     # B-2063: casi nada (no 0: sin peso el sistema entero queda sin su ancla)
 _PESO_RADIO = 1e3      # B-585: el radio pesa más que una coordenada: cambiarlo mueve todo el círculo.
 _ESCALA_TANGENTE = 10.0      # mm: convierte el seno del ángulo en un residuo comparable a una distancia
 _ESCALA_CURVATURA = 100.0    # mm²
@@ -168,6 +169,31 @@ def _desfases_de(boceto, valores, restricciones, cotas, fijos_p):
         ts = np.array([par[str(p)] for p in copia.pts], dtype=float)
         hallados.append((r, suyas[0], (madre, copia.pts, ts, lado, valores[suyas[0].id]), sola))
     return hallados
+
+
+def _copias_sueltas(boceto, valores, arrastrado):
+    """B-2149/B-2063: [(restricción, puntos)] de las copias de desfase de spline que pueden seguir a su madre al arrastrar:
+    nada propio las sujeta (cota, restricción, punto fijo, arco pegado o el ratón), ni a las copias hechas sobre ellas."""
+    rs = list(boceto.restricciones.values())
+    if not any(r.tipo == "desfase" for r in rs):
+        return []
+    ks = [k for k in boceto.cotas.values() if not k.referencia]
+    sueltas = {r.entidades[1]: (r, k, directa[1]) for r, k, directa, _sola in _desfases_de(boceto, valores, rs, ks, _fijos(boceto)[0])}
+    while True:
+        propias = {id(o) for r, k, _pids in sueltas.values() for o in (r, k)}
+        sujetas = []
+        for cid, (_r, _k, pids) in sueltas.items():
+            suyos = {cid, *pids}
+            pegadas = [c for c in boceto.curvas.values() if c.id != cid and suyos.intersection(c.puntos())]
+            suyos.update(c.id for c in pegadas)
+            if (arrastrado in suyos or any(isinstance(c, (Arco, ArcoElipse)) for c in pegadas)
+                    or any(suyos.intersection(o.entidades) and not (id(o) in propias and cid in o.entidades)
+                           for o in (*rs, *ks))):
+                sujetas.append(cid)
+        if not sujetas:
+            return [(r, pids) for r, _k, pids in sueltas.values()]
+        for cid in sujetas:
+            del sueltas[cid]
 
 
 class _Sistema:
@@ -910,10 +936,21 @@ class _Sistema:
 
     def _distancia_spline(self, e, tipos, v):
         """Punto a spline (BOC-3): parámetro auxiliar t del pie, |P − S(t)| = v y P − S(t) perpendicular a la curva.
-        shortcut: si el pie más cercano es un extremo, el solver lo busca en la prolongación de la curva; recortarlo
-        al dominio si hace falta."""
+        Pasada la punta de una abierta, la distancia al extremo (con la perpendicular se medía a la prolongación).
+        shortcut: se decide con el dibujo de partida; un punto que pasa la punta recién al resolver sigue como antes."""
         p, k = e if tipos[0] == "punto" else e[::-1]
-        j = self._parametro(mas_cercano(self.prim(self.x0, k), self.P(self.x0, p))[0])
+        prim, a, c, T = self.prim(self.x0, k), self.P(self.x0, p), self.b.curvas[k], self.terminos
+        t = mas_cercano(prim, a)[0]
+        if self.b.acomodo >= 3 and not c.cerrada:
+            (t0, t1, _), (q, d) = dominio(prim), evaluar_primitiva(prim, t, 1)
+            alza = ((a[0] - q[0]) * d[0] + (a[1] - q[1]) * d[1]) / (math.hypot(*d) or 1e-12)    # a lo largo de la curva
+            fin = 0 if t <= t0 + 1e-6 and alza < -TOLERANCIA else 1 if t >= t1 - 1e-6 and alza > TOLERANCIA else None
+            if fin is not None:
+                punta = c.extremos()[fin]
+                T.append(lambda x, p=p, q=punta: [math.dist(self.P(x, p), self.P(x, q)) - v])
+                self._c(_DIST, self._op(p) + self._op(punta), (v,))
+                return
+        j = self._parametro(t)
 
         def f(x):
             q, d = evaluar_primitiva(self.prim(x, k), x[j], 1)
@@ -1109,8 +1146,14 @@ class _Sistema:
             # H16: entre radios iguales la tangencia interior es poner uno encima del otro: se separan hasta tocarse por fuera.
             # Cuentan los radios que van a quedar (los de las cotas): si no, al acotarlos iguales quedaban encimados.
             fin1, fin2 = self._radio_pedido(c1, r1), self._radio_pedido(c2, r2)
-            iguales = math.isclose(fin1, fin2, rel_tol=1e-3) or any(
-                r.tipo == "igual" and set(r.entidades) == {c1, c2} for r in self._restricciones)
+            igual = any(r.tipo == "igual" and set(r.entidades) == {c1, c2} for r in self._restricciones)
+            iguales = math.isclose(fin1, fin2, rel_tol=1e-3) or igual
+            if (self.b.acomodo >= 3 and (igual or abs(fin1 - fin2) <= 1e-5)
+                    and _concentricos(self.b, self._restricciones, c1, c2)):
+                # con el mismo centro solo se tocan si son el mismo círculo: d = r1 + r2 los llevaba a radio 0
+                T.append(lambda x, c1=c1, c2=c2: [self.R(x, c1) - self.R(x, c2)])
+                self._radios_iguales(e)
+                return
             if d0 < TOLERANCIA:    # con los centros juntos la distancia no tiene dirección: se corre uno un pelo
                 libre = next((p for p in (self.b.curvas[c2].centro, self.b.curvas[c1].centro) if p in self.idx_p), None)
                 if libre is not None:
@@ -1881,6 +1924,9 @@ def foto(boceto):
     return _foto(boceto, {"p": boceto.puntos, "r": boceto.curvas})
 
 
+RADIOS_DISTINTOS, ANGULO_CONTRADICE = "Concéntricas y tangentes: radios distintos.", "El ángulo contradice a la restricción."
+
+
 def resolver(boceto, valores_cotas=None, arrastrado=None, previo=None, menor_cambio=False, referencia=None, quieta=None,
              tangentes=()):
     """Resuelve el boceto en el lugar (modifica coordenadas y radios). Devuelve ResultadoSolver.
@@ -1911,10 +1957,24 @@ def resolver(boceto, valores_cotas=None, arrastrado=None, previo=None, menor_cam
         if arrastrado is None and diario.activo() else None     # P-22b: los arrastres no se graban
     t0 = time.perf_counter()
     grupos = _grupos(boceto)
+    imposible = ""
+    if previo is not None and arrastrado is not None and previo.mensaje in (RADIOS_DISTINTOS, ANGULO_CONTRADICE):
+        # ya en conflicto: arrastrar tampoco deforma para «cumplir» (solo entonces: en uno bien, al estirar un radio
+        # o un arco la tangencia tiene que seguir mandando)
+        sacadas = [_sin_imposibles(boceto, valores_cotas or {}, g) for g in grupos]
+        grupos, imposible = [g for g, _ in sacadas], next((a for _, a in sacadas if a), "")
     quietos = boceto.guias_quietas() if boceto.patrones else ()    # H97: antes de que el solver mueva nada
     r = _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referencia, grupos, quieta, tangentes)
     if boceto.patrones:        # también con un conflicto: puede ser de otra parte del boceto
         r = _seguir_guias(boceto, valores_cotas or {}, r, grupos, quietos, arrastrado, previo, referencia)
+    if imposible:
+        r.estado, r.mensaje = "inconsistente", imposible
+    if previo is not None and arrastrado is not None and r.ok:     # lo que soltar rehacía se rehace ya
+        parte = next((g["p"] for g in grupos if arrastrado in g["p"] or arrastrado in g["r"]), set())
+        if sueltas := [s for s, pids in _copias_sueltas(boceto, valores_cotas or {}, arrastrado) if pids[0] in parte]:
+            from .boceto_desfase import refinar_desfases
+            if refinar_desfases(boceto, sueltas) and r.buena:
+                r.buena = foto(boceto)          # H71: la foto a la que vuelve la ranura, con los puntos de ahora
     r.grupos = len(grupos)           # REN-01: el registro de uso anota cuántas partes independientes se resolvieron
     if pedido is not None:
         diario.anotar(pedido, r, time.perf_counter() - t0)
@@ -1964,6 +2024,24 @@ def _cuelga(b, g, movidos, copias):
             or any(c.id not in copias and movidos.intersection(c.puntos()) for c in g["curvas"]))
 
 
+def _sin_imposibles(b, valores, g):
+    """La parte `g` sin las restricciones que solo se «cumplían» deformando la geometría, y el aviso ("" si no hay)."""
+    aviso = ""
+    for buscar, texto in ((_tangencias_imposibles, RADIOS_DISTINTOS), (_angulos_imposibles, ANGULO_CONTRADICE)):
+        if malas := buscar(b, valores, g):
+            g = {**g, "restricciones": [r for r in g["restricciones"] if r.id not in malas]}
+            aviso = texto
+    return g, aviso
+
+
+def _concentricos(b, restricciones, c1, c2):
+    """¿Los círculos o arcos `c1` y `c2` tienen el mismo centro, por cómo se hicieron o por una restricción?"""
+    a, c = b.curvas[c1], b.curvas[c2]
+    return a.centro == c.centro or any(
+        r.tipo == "concentrica" and set(r.entidades) == {c1, c2}
+        or r.tipo == "coincidente" and set(r.entidades) == {a.centro, c.centro} for r in restricciones)
+
+
 def _tangencias_imposibles(b, valores, g):
     """B-1670: ids de las tangencias entre dos círculos o arcos con el mismo centro cuyos radios no pueden quedar
     iguales: solo se «cumplían» cambiando un radio sin avisar."""
@@ -1971,7 +2049,7 @@ def _tangencias_imposibles(b, valores, g):
         return {frozenset(r.entidades): r.id for r in g["restricciones"] if r.tipo == tipo and len(r.entidades) == 2}
     if b.acomodo < 3 or not (tangentes := pares("tangente")):
         return set()
-    concentricas, iguales, unidos = pares("concentrica"), pares("igual"), pares("coincidente")
+    iguales = pares("igual")
     radios = {k.entidades[0]: valores[k.id] / (2 if k.tipo == "diametro" else 1)
               for k in g["cotas"] if k.tipo in ("radio", "diametro") and k.id in valores}
     malas = set()
@@ -1980,7 +2058,7 @@ def _tangencias_imposibles(b, valores, g):
         if par in iguales or len(curvas) != 2 or any(getattr(c, "tipo", "") not in CIRCULARES for c in curvas):
             continue
         a, c = curvas
-        if not (par in concentricas or a.centro == c.centro or frozenset((a.centro, c.centro)) in unidos):
+        if not _concentricos(b, g["restricciones"], a.id, c.id):
             continue
         if abs(radios.get(a.id, b.radio(a.id)) - radios.get(c.id, b.radio(c.id))) > 1e-5:
             malas.add(rid)
@@ -2021,11 +2099,8 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
             libres_p |= lp
             libres_r |= lr
             continue
-        for buscar, aviso in ((_tangencias_imposibles, "Concéntricas y tangentes: radios distintos."),
-                              (_angulos_imposibles, "El ángulo contradice a la restricción.")):
-            if malas := buscar(boceto, valores, g):     # se resuelve sin ellas: la geometría no se deforma para cumplir
-                g = {**g, "restricciones": [r for r in g["restricciones"] if r.id not in malas]}
-                imposible = aviso
+        g, aviso = _sin_imposibles(boceto, valores, g)
+        imposible = aviso or imposible
         if quieta is not None and arrastrado is None and _en_parte(boceto, g, quieta):
             _cumplir_con_quieta(boceto, valores, g, fijos, quieta)
         for ents in tangentes if arrastrado is None else ():
@@ -2718,6 +2793,10 @@ def _pesos_y_ancla(sis, arrastrado, menor_cambio, referencia):
             v = next((r for r in referencia[1].get(cid, ()) if r is not None), None)      # radio (o el menor)
             if v is not None:
                 ancla[j] = v
+    if arrastrado is not None:      # la copia suelta sigue a su madre y no tira de ella: como si no hubiera copia
+        for _r, pids in _copias_sueltas(sis.b, sis.valores, arrastrado):
+            ij = [j for p in pids for j in sis.idx_p.get(p, ())]
+            pesos[ij] = base[ij] * _PESO_COPIA_SUELTA
     return pesos, ancla, inicio
 
 

@@ -108,22 +108,32 @@ def _se_cruza(prims):
     return False
 
 
-def refinar_desfases(b):
+def _distancia(b, c, prim, ts):
+    """La distancia firmada a la que está la copia `c` de la primitiva `prim` en sus `ts`."""
+    C, N = _normales(prim, ts)
+    return float(np.median(np.sum((np.array([b.coords(p) for p in c.pts]) - C) * N, axis=1)))
+
+
+def refinar_desfases(b, restricciones=None):
     """B-711: tras resolver, la copia de un desfase de spline con sus t (B-231) que se aleja más de TOL_DESFASE de la
     curva desfasada exacta (la cota cambió y los puntos siguen siendo los de la distancia con que se creó) se rehace
     con los puntos de esa distancia, como Fusion (`postSolveOnOffsetChanges`). Las puntas y los primeros puntos
-    conservan su id; no se rehace si otra cosa usa un punto del medio. Devuelve si cambió alguna copia."""
-    cambio = False
-    for r in list(b.restricciones.values()):
+    conservan su id; no se rehace si otra cosa usa un punto del medio. Devuelve si cambió alguna copia.
+    `restricciones`: solo esas (las del arrastre)."""
+    cambio, copias = False, []
+    for r in list(b.restricciones.values()) if restricciones is None else restricciones:
         par = r.datos.get("parametros")
         c = b.curvas.get(r.entidades[1]) if r.tipo == "desfase" and par and len(r.entidades) == 2 else None
         if not isinstance(c, Spline) or c.modo != "ajuste" or c.manijas or any(str(p) not in par for p in c.pts):
             continue
-        prim = b.primitiva_propia(r.entidades[0])
         ts = np.array([par[str(p)] for p in c.pts])
+        # la distancia se mide antes de rehacer nada: rehacer una madre que es copia corre los t de sus hijas
+        copias.append((r, c, ts, _distancia(b, c, b.primitiva_propia(r.entidades[0]), ts)))
+    for r, c, ts, sd in copias:
+        prim = b.primitiva_propia(r.entidades[0])
+        if restricciones is None and b.acomodo < 3:     # al abrir un boceto viejo, como siempre
+            sd = _distancia(b, c, prim, ts)
         Q = np.array([b.coords(p) for p in c.pts])
-        C, N = _normales(prim, ts)
-        sd = float(np.median(np.sum((Q - C) * N, axis=1)))
         ext = np.append(ts, dominio(prim)[1]) if c.cerrada else ts
         if np.any(np.diff(ext) <= 0) or not np.any(_error_desfase(prim, Q, ext, c.cerrada, sd) > TOL_DESFASE):
             continue

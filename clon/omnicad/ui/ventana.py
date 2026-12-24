@@ -4282,7 +4282,7 @@ class VentanaPrincipal(QMainWindow):
             from ..restricciones.boceto import ACOMODO
             boceto = op.rehacer_en(op.boceto.copia())     # con las siluetas rehechas (H-77)
             if boceto.acomodo < ACOMODO:    # guardado sin los acomodos nuevos: arranca de lo que se ve, así no se mueve
-                adoptar_resuelto(boceto, br)
+                adoptar_resuelto(boceto, br, self)
             actualizar_alturas_texto(boceto, br)
             # La receta guarda fórmulas; el editor arranca en las matrices ya evaluadas que muestra el visor.
             for oid, objeto in boceto.objetos.items():
