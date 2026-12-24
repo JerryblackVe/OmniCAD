@@ -1226,7 +1226,8 @@ class AreaVisor(QWidget):
                         x, ly = g.right() - lateral.width() - 10, g.top() + 4
                         pie = self.paleta.b_terminar.mapTo(self, QPoint(0, 0)).y() - 8
                         lateral.ajustar_alto(max(80, min(abajo, pie) - ly))
-                    elif g.width() < ANCHO_SIN_TAPAR and getattr(lateral, "sin_tapar", False):
+                    elif getattr(lateral, "sin_tapar", False) and (g.width() < ANCHO_SIN_TAPAR
+                                                                   or getattr(lateral, "sin_tapar_siempre", False)):
                         x = self._x_lateral_sin_tapar(lateral, x, ly, g)
                     fija = getattr(lateral, "posicion_usuario", None)
                     if fija is not None:                 # la movió la persona: queda ahí, sin salirse de la vista

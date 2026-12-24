@@ -163,7 +163,9 @@ class LienzoBaseMixin:
 
     def puntos_a_no_tapar(self):
         """H52: lo que una tarjeta no tiene que tapar, en px del lienzo: lo dibujado; sin dibujo, o eligiendo del modelo,
-        también la pieza."""
+        también la pieza. En Mover y Escala manda lo elegido, con sus asas (B-1911)."""
+        if elegido := self.transformar.puntos_a_no_tapar():
+            return elegido
         pts = [self.a_px(*q) for c in self.b.curvas.values() for poli in self._polilineas(c) for q in poli]
         if self.visor is not None and (not pts or self.herramienta in COMANDO_PROYECCION):
             caja = self.visor._caja_escena()
