@@ -65,3 +65,21 @@ def test_p224_el_nombre_del_plano_lo_elige_al_crear_un_boceto(ventana, nombre):
     hit = v.elegir(pos)
     assert hit is not None and hit["ref"] == nombre, hit
     ventana._cancelar_eleccion()
+
+
+# ------------------------------------------------------------ B-2227: el menú radial dice por qué algo está en gris
+def test_b2227_el_menu_radial_dice_el_motivo_de_cada_gris(ventana):
+    from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    ventana._ultimo_comando = None
+    items = ventana._items_radial()
+    grises = [i for i in items + ventana._items_radial_boceto() if not i.activo]
+    assert grises and all(i.motivo for i in grises), [(i.texto, i.motivo) for i in grises]
+    menu = ventana.abrir_menu_radial(QPoint(400, 400))
+    try:
+        for n, item in [(n, i) for n, i in enumerate(menu.items) if not i.sub]:      # «Boceto» abre su segundo nivel
+            pos = menu._rect(n, item).center()
+            menu.mouseMoveEvent(QMouseEvent(QEvent.MouseMove, pos, QPointF(pos), Qt.NoButton, Qt.NoButton, Qt.NoModifier))
+            assert menu.toolTip() == ("" if item.activo else item.motivo), item.texto
+    finally:
+        menu.close()
