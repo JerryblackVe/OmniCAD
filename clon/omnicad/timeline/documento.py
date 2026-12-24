@@ -2206,6 +2206,9 @@ class Documento:
             pasos = getattr(op, "pasos_repetidos", None)
             if pasos is not None and not op.suprimida:
                 salida |= set(pasos())
+            elif es_tipo_plugin(op.TIPO) and not op.suprimida:     # un plugin que repite un paso elegido
+                salida |= {x["id"] for v in op.p.values() for x in (v if isinstance(v, list) else [v])
+                           if isinstance(x, dict) and x.get("tipo") == "operacion" and isinstance(x.get("id"), str)}
         # Un origen externo o el código de un plugin pueden cambiar con la misma receta.
         for i, op in enumerate(self.operaciones):
             if (op.TIPO == "derivacion" or es_tipo_plugin(op.TIPO)) and not op.suprimida:

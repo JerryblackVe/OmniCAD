@@ -15,7 +15,7 @@ from weakref import WeakKeyDictionary
 from omnicad import sdk
 from omnicad.sdk import ErrorOperacion, Operacion, geo
 
-plugin = sdk.Plugin(2, sdk_minimo="1.83",
+plugin = sdk.Plugin(2, sdk_minimo="1.90",
                     descripcion="Repite piezas en filas, círculo o por una trayectoria.")
 
 TOPE_COPIAS = 1000          # posiciones máximas por patrón (aviso claro al pasar)
@@ -915,10 +915,10 @@ def _calcular(num, estado):
         raise ErrorOperacion("Elegí al menos un cuerpo, una cara o un elemento de construcción para repetir.",
                              campo="objetos")
     formas = [_forma_origen(e, estado) for e in entidades]
-    centro0 = _centro(formas[0][0], formas[0][1])
     # Operaciones elegidas: en «ejecutar» la operación se aplica en sitio sobre los objetos que ya están
     # en cada posición (sin crear cuerpos nuevos); esta es la fuente que no se toca.
-    op_fuentes = {}
+    # Un paso que une o corta sin crear cuerpos (Extruir, Repujado, agujero): lo que se repite es su herramienta.
+    op_fuentes, op_herramientas = {}, {}
     for idx_f, ent in enumerate(entidades):
         if getattr(ent, "tipo", None) == "operacion":
             oid = ent.cuerpo
@@ -926,7 +926,19 @@ def _calcular(num, estado):
                 continue                   # el paso creó cuerpos: se copian como cualquier otro objeto
             op = next((o for o in getattr(estado, "operaciones", []) or [] if o.id == oid), None)
             nombrados = _cuerpos_en_params(op.p) if op is not None else []
-            op_fuentes[idx_f] = (oid, frozenset(nombrados or _cuerpos_de_forma(ent.forma, estado)))
+            fuentes = frozenset(nombrados or _cuerpos_de_forma(ent.forma, estado))
+            suyas = [(h, o) for h, o, _objetivo, t in estado.herramientas.get(oid, ()) if o in ("unir", "cortar") and t == "solido"]
+            def medidas(c, caja=geo.caja_envolvente):
+                return tuple(round(b - a, 2) for a, b in zip(*caja(c.forma), strict=True))
+            tallas = {medidas(c) for c in estado.cuerpos.values() if c.id in fuentes}
+            # con otra pieza igual, el paso se aplica en ella (abajo); sin ninguna, lo único que se puede copiar es la herramienta
+            if suyas and not any(c.id not in fuentes and c.tipo == "solido" and medidas(c) in tallas
+                                 for c in estado.cuerpos.values()):
+                op_herramientas[idx_f] = (suyas, fuentes)
+                formas[idx_f] = (geo.compuesto([h for h, _o in suyas]), "solido", formas[idx_f][2])
+            else:                          # chaflán, empalme: no dejan herramienta
+                op_fuentes[idx_f] = (oid, fuentes)
+    centro0 = _centro(formas[0][0], formas[0][1])
 
     plano = cara_forma = mapa_cara = None
     # «En cara» se pide con el parámetro `en` (API) o, en rectangular, eligiendo
@@ -1151,7 +1163,7 @@ def _calcular(num, estado):
             "original": original, "duplicadas": duplicadas, "plano": plano, "cara_forma": cara_forma,
             "mapa_cara": mapa_cara, "fuera_de_cara": fuera_de_cara,
             "direcciones": direcciones, "ruta": ruta, "centro0": centro0,
-            "eje_circular": eje_circular, "op_fuentes": op_fuentes}
+            "eje_circular": eje_circular, "op_fuentes": op_fuentes, "op_herramientas": op_herramientas}
 
 
 # Defectos numéricos de PARAMS: completan lo que la tarjeta no trae (claves sin
@@ -1297,6 +1309,25 @@ class PatronPro(Operacion):
                 dentro_ok = con_prueba and adentro(idx, transformacion)
                 if en_cara and p["bordes"] == "dentro" and not dentro_ok:
                     fuera += 1
+                    continue
+                if idx in calc.get("op_herramientas", {}):
+                    registros, fuentes = calc["op_herramientas"][idx]
+                    aplicada = False
+                    for herramienta, operacion in registros:
+                        copia = _aplicar(herramienta, transformacion, idx)
+                        if prisma is not None and not dentro_ok:
+                            copia = geo.booleano(copia, prisma, "intersecar")
+                            if geo.caja_envolvente(copia) is None:
+                                continue
+                        # primero los cuerpos del paso; si la copia no los toca, otra pieza igual. Sin tocar nada no se
+                        # aplica: «unir» dejaría un cuerpo en el aire
+                        solidos = [c for c in estado.cuerpos.values() if c.tipo == "solido"]
+                        destinos = [c for c in solidos if c.id in fuentes and geo.se_tocan(c.forma, copia)] \
+                            or [c for c in solidos if geo.se_tocan(c.forma, copia)]
+                        if destinos:
+                            sdk.aplicar_resultado(estado, ctx, self.id, copia, operacion, [c.id for c in destinos])
+                            aplicada = True
+                    sin_objeto += not aplicada
                     continue
                 if idx in calc.get("op_fuentes", {}):
                     # Operación en sitio: el objeto que ya está en esta posición recibe el resultado

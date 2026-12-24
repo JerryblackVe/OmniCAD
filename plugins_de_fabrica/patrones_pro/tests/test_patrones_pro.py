@@ -540,6 +540,76 @@ def test_en_cara_pared_extruida_abierta_no_pone_copias_en_el_aire(activar):
     assert sorted(copias) == [0, 1], copias
 
 
+def _relieve_en_cara_curva(sesion, superficie, operacion):
+    """Una pared en S o un cilindro con un rectángulo de 6 × 6 dibujado en su cara curva y extruido 1 mm. Devuelve
+    (volumen antes, forma antes, id del paso Extruir)."""
+    from omnicad.nucleo import geometria as geo
+
+    if superficie == "cilindro":
+        _primitiva(sesion, forma="cilindro", radio="30 mm", alto="40 mm")
+        selector = "%CYLINDER"
+    else:
+        a = [[0, 0], [20, 8], [40, 0], [60, 6]]
+        b = [[x, y + 5] for x, y in a]
+        _llamar(sesion, "sketch_from_spec", plane="XY", entities=[
+            {"type": "spline", "points": a}, {"type": "spline", "points": b},
+            {"type": "line", "start": a[0], "end": b[0]}, {"type": "line", "start": a[-1], "end": b[-1]}])
+        _llamar(sesion, "extrude", sketch=sesion.doc.operaciones[-1].id, profile=0, distance=40)
+        selector = "%OTHER"
+    cuerpo, = sesion.doc.estado_final.cuerpos.values()
+    base, forma = geo.volumen(cuerpo.forma), cuerpo.forma
+    cara = _llamar(sesion, "find_faces", selector=selector)["faces"][0]["id"]
+    boceto = _llamar(sesion, "create_sketch", plane=cara)["sketch"]["id"]
+    _llamar(sesion, "draw_rectangle", sketch=boceto, center_x=0, center_y=0, width=6, height=6)
+    _llamar(sesion, "extrude", sketch=boceto, distance=1, operation=operacion)
+    return base, forma, sesion.doc.operaciones[-1].id
+
+
+@pytest.mark.parametrize("operacion", ["join", "cut"])
+@pytest.mark.parametrize("superficie", ["pared", "cilindro"])
+def test_repetir_el_extruir_hecho_sobre_una_cara_curva(activar, tmp_path, monkeypatch, superficie, operacion):
+    """El paso no crea un cuerpo: se repite su herramienta, sobre la cara y con la misma operación."""
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+    from omnicad.nucleo import referencias as refs
+    from omnicad.timeline import documento
+
+    monkeypatch.setattr(documento, "_barata", lambda d: False)      # todo paso va a la caché del proyecto
+    sesion = api.Sesion()
+    base, original, paso = _relieve_en_cara_curva(sesion, superficie, operacion)
+    (cid, cuerpo), = sesion.doc.estado_final.cuerpos.items()
+    con_uno, v1 = cuerpo.forma, geo.volumen(cuerpo.forma)
+    cara = max((c for c in refs.subformas(con_uno, "cara") if geo.plano_de_cara(c) is None), key=geo.area)
+    _patron(sesion, objetos=[{"tipo": "operacion", "id": paso, "nombre": "Extrusión"}], en="auto",
+            referencia=refs.referencia(cid, cara, con_uno), cantidad=2, distancia="10 mm", orientacion="seguir")
+    despues, = sesion.doc.estado_final.cuerpos.values()
+    assert geo.es_valida(despues.forma) and len(geo.solidos(despues.forma)) == 1
+    proporcion = (geo.volumen(despues.forma) - v1) / (v1 - base)
+    # la copia es rígida: en el cilindro entra justa; en la S, donde la curva cambia, queda en parte hundida
+    assert proporcion == pytest.approx(1, rel=0.02) if superficie == "cilindro" else 0.5 < proporcion < 1.25, proporcion
+    signo = 1 if operacion == "join" else -1
+    assert (v1 - base) * signo > 30
+    copia = geo.booleano(despues.forma, con_uno, "cortar") if operacion == "join" else geo.booleano(con_uno, despues.forma, "cortar")
+    assert _separacion(copia, original) < 1e-3                                        # ninguna en el aire
+    assert max(_separacion(_vertice(v), original) for v in _vertices_de(copia)) < 1.6  # sobre la cara, no lejos
+    ruta = str(tmp_path / "copia.omnicad")
+    _llamar(sesion, "save_document", path=ruta)
+    otra = api.Sesion()
+    _llamar(otra, "open_document", path=ruta)                      # la herramienta no se guarda: el paso se recalcula
+    assert [r.estado for r in otra.doc.resultados] == [r.estado for r in sesion.doc.resultados]
+    assert _volumen(otra) == pytest.approx(_volumen(sesion), abs=1e-6)
+
+
+def _vertices_de(forma):
+    return P._vertices(forma)
+
+
+def _vertice(p):
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+    from OCP.gp import gp_Pnt
+    return BRepBuilderAPI_MakeVertex(gp_Pnt(*p)).Vertex()
+
+
 def test_en_cara_esfera_y_forma_libre_dejan_las_copias_en_la_cara(activar):
     from omnicad import api
     from omnicad.nucleo import geometria as geo
@@ -1407,6 +1477,29 @@ def test_ventana_tocar_el_paso_del_agujero_agujerea_las_copias(ventana):
     assert ventana.panel is None
     vols = [round(geo.volumen(c.forma), 3) for c in ventana.doc.estado_final.cuerpos.values()]
     assert v_orig < 999 and vols == [round(v_orig, 3)] * 3, vols
+
+
+def test_ventana_tocar_el_extruir_de_una_cara_curva_en_el_historial_deja_aceptar(ventana):
+    """Falla en Windows: al tocar ese paso la tarjeta decía «Volvé a elegir» y Aceptar quedaba apagado."""
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+    from omnicad import api
+    from omnicad.ui.comandos import CATALOGO
+
+    sesion = api.Sesion(ventana.doc)
+    _base, _forma, paso = _relieve_en_cara_curva(sesion, "pared", "join")
+    pasos = len(ventana.doc.operaciones)
+    QApplication.processEvents()
+    panel = ventana.ejecutar_comando(CATALOGO[TIPO]())
+    QApplication.processEvents()
+    ventana.timeline.tocado.emit(paso)
+    QApplication.processEvents()
+    QTest.qWait(200)
+    _esperar_previa(panel)
+    assert panel.boton_ok.isEnabled(), panel.mensaje.text()
+    _aceptar(ventana, panel)
+    assert ventana.panel is None and len(ventana.doc.operaciones) == pasos + 1
+    assert ventana.doc.resultados[-1].estado in ("ok", "aviso"), ventana.doc.resultados[-1].mensaje
 
 
 def test_ventana_lugar_sin_pieza_se_avisa(ventana, monkeypatch):

@@ -43,6 +43,7 @@ FIRMAS = {
     "geo.mapa_de_cara": "(cara, ancla)",
     "geo.muestrear_cara": "(cara, punto)",
     "geo.compuesto": "(formas)",
+    "geo.se_tocan": "(a, b, tolerancia=1e-06)",
     "aplicar_resultado": "(estado, ctx, op_id, herramienta, operacion, objetivo='', tipo='solido', apoyos=None, "
                          "limites=None)",
     "dependencias_de": "(*listas)",

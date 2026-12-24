@@ -17,6 +17,9 @@ La regla está en `pyproject.toml`: cada paquete nuevo lleva número nuevo
 (`plugin_patrones_pro__patron_v1`) **no cambia** con la versión del paquete;
 solo se crea un `patron_v2` si un parámetro ya guardado cambia de significado.
 
+- **1.16.0** — Repetir un paso que une o corta sin crear cuerpos (Extruir o Repujado sobre una cara curva, un agujero,
+  un corte) cuando no hay otra pieza igual copia lo que ese paso hizo, sobre la misma pieza. Con piezas iguales, y en
+  un chaflán o un empalme, sigue como antes. Una copia que no toca nada no se aplica («lugar sin pieza»). Pide SDK 1.90.
 - **1.15.1** — En una pared curva extruida abierta ya no se ponen copias pasado el borde (quedaban en el aire).
 - **1.15.0** — «En cara» sobre una cara curva ya se puede hacer desde la tarjeta: la Referencia acepta cualquier cara (cilindro, cono, esfera, forma libre o plana). En rectangular la cara elegida es donde se reparten las copias; en circular, una cara redonda es el eje de giro. «Bordes» aparece también con una cara curva («Recortar» solo sirve en caras planas). Los pasos ya guardados siguen igual (una cara cilíndrica elegida antes marca su eje). Nuevo valor `en="auto"` (el de la tarjeta; `"espacio"` es lo de antes y `"cara"` lo fuerza por API).
 - **1.14.0** — «En cara» acepta también caras curvas (cilindro, cono, esfera y formas libres) por API/MCP (`en="cara"` con la cara curva en `referencia`, patrón rectangular): la grilla se mide sobre la cara y cada copia se traslada a su lugar y se gira para seguirla (con `orientacion="identica"` solo se traslada). Requiere SDK 1.83. En la esfera y la forma libre las medidas se estiran lejos del lugar de la pieza; las copias que caen fuera de la cara se cuentan en el aviso. «Recortar» y las direcciones 3ª y 4ª siguen solo en caras planas.
