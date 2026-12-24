@@ -429,13 +429,15 @@ def _extruir_en_la_tarjeta(v, s, boceto):
     return p
 
 
-def _pared_con_rectangulo(cara, donde):
-    """La pared en S con un rectángulo en el boceto de una de sus dos caras: adentro, o a caballo del borde lateral."""
+def _pared_con_rectangulo(cara, donde, centro=0, ancho=20):
+    """La pared en S con un rectángulo en el boceto de una de sus dos caras: adentro (en `centro`), o a caballo del borde
+    lateral."""
     s = _sesion_con_pared()
     pared = _ok(s, "find_faces", selector="%OTHER")["faces"][cara]["id"]
     boceto = _ok(s, "create_sketch", plane=pared)["sketch"]["id"]
-    x = 0 if donde == "adentro" else s.doc.estado_final.bocetos[boceto].caja_hoja[1]
-    _ok(s, "draw_rectangle", sketch=boceto, center_x=x, center_y=0, width=20 if donde == "adentro" else 10, height=10)
+    if donde != "adentro":
+        centro, ancho = s.doc.estado_final.bocetos[boceto].caja_hoja[1], 10
+    _ok(s, "draw_rectangle", sketch=boceto, center_x=centro, center_y=0, width=ancho, height=10)
     return s, boceto
 
 
@@ -557,3 +559,29 @@ def test_p609_la_flecha_sale_del_dibujo_sobre_la_cara_hacia_afuera(ventana_apart
     dentro = geo.clasificadores(forma)
     assert not geo.punto_adentro(dentro, flecha.origen + 0.2 * flecha.direccion)
     assert geo.punto_adentro(dentro, flecha.origen - 0.2 * flecha.direccion)
+
+
+@pytest.mark.parametrize(("centro", "entra", "no_entra"), [(-20, "cortar", "unir"), (20, "unir", "cortar")])
+@pytest.mark.parametrize("cara", [0, 1])
+def test_p609_con_40mm_avisa_solo_del_lado_que_se_cierra(ventana_aparte, cara, centro, entra, no_entra):
+    """Sobre una panza de la S: hacia un lado la pared se cierra y entra hasta 8,6 mm; hacia el otro, los 40 mm valen."""
+    s, boceto = _pared_con_rectangulo(cara, "adentro", centro, 10)
+    base = _volumen_de(s)
+    v = ventana_aparte(s)
+    p = _extruir_en_la_tarjeta(v, s, boceto)
+    elegir_en_lista(p.widgets["operacion"], no_entra)
+    campo = p.widgets["distancia"]
+    QTest.mouseClick(campo, Qt.LeftButton)
+    QTest.keyClick(campo, Qt.Key_A, Qt.ControlModifier)
+    QTest.keyClicks(campo, "40")
+    _esperar(lambda: not p._t_previa.isActive() and p._hijo_previa is None)
+    assert p.mensaje.text() == "Ahí entra hasta 8,6 mm." and not p.boton_ok.isEnabled()
+    elegir_en_lista(p.widgets["operacion"], entra)
+    _esperar(lambda: not p._t_previa.isActive() and p._hijo_previa is None)
+    assert p.mensaje.text() == "" and p.boton_ok.isEnabled()
+    QTest.mouseClick(p.boton_ok, Qt.LeftButton)
+    _esperar(lambda: v.panel is None or "falló" in p.mensaje.text())
+    assert v.panel is None, p.mensaje.text()
+    forma = next(iter(s.doc.estado_final.cuerpos.values())).forma
+    assert s.doc.resultados[-1].estado == "ok" and geo.es_valida(forma) and len(geo.solidos(forma)) == 1
+    assert (_volumen_de(s) - base) * (1 if entra == "unir" else -1) > 500
