@@ -17,6 +17,7 @@ Qué impone el sistema operativo a un motor lanzado acá (Microsoft: «AppContai
   Windows 11 el 9/12): es la única capacidad que se concede, y solo a los motores que el manifiesto declara en
   `python_engines` (no por el nombre del ejecutable).
 Nunca importa nada de Qt. Cualquier fallo es `OSError` con un mensaje corto: quien llama no lanza el motor sin él."""
+import contextlib
 import ctypes
 import errno
 import functools
@@ -90,6 +91,9 @@ def _api():
     k32.CreateProcessW.argtypes = [w.LPCWSTR, w.LPWSTR, V, V, w.BOOL, D, V, w.LPCWSTR, P(Inicio), P(InfoProceso)]
     k32.CloseHandle.argtypes = [H]
     k32.WaitForSingleObject.argtypes = [H, D]
+    k32.CreateMutexW.argtypes = [V, w.BOOL, w.LPCWSTR]
+    k32.CreateMutexW.restype = H
+    k32.ReleaseMutex.argtypes = [H]
     k32.GetExitCodeProcess.argtypes = [H, P(D)]
     k32.TerminateProcess.argtypes = [H, w.UINT]
     k32.LocalFree.argtypes = [V]
@@ -214,6 +218,24 @@ def _ya_concedido(a, dacl, permisos, plugin):
     return False
 
 
+@contextlib.contextmanager
+def _de_a_uno(a):
+    """Candado de Windows (vale entre hilos y entre la app, la CLI y el MCP) para leer y reescribir un DACL. B-2105: los
+    plugins arrancan a la vez y comparten el intérprete y el código; sin esto el último en escribir borraba el permiso
+    de otro, que no podía importar nada («DLL load failed») hasta reabrir la app."""
+    candado = a.k32.CreateMutexW(None, False, "Local\\OmniCAD-permisos")
+    if not candado:
+        raise ErrorAislamiento("No se pudieron preparar los permisos de la carpeta del motor")
+    try:
+        a.k32.WaitForSingleObject(candado, 0xFFFFFFFF)      # también si el dueño anterior murió (queda «abandonado»)
+        try:
+            yield
+        finally:
+            a.k32.ReleaseMutex(candado)
+    finally:
+        a.k32.CloseHandle(candado)
+
+
 def _dar_permiso(ruta, permisos, plugin=None):
     """Suma al DACL de `ruta` una entrada solo para el SID del perfil, heredable a lo que contiene (el sistema la
     propaga a los archivos que ya hay). Sin entradas para «todas las aplicaciones» ni para Todos. No se saltea por
@@ -223,22 +245,23 @@ def _dar_permiso(ruta, permisos, plugin=None):
     if clave in _CONCEDIDOS and Path(ruta).is_dir():    # un archivo (la rueda de un plugin) se reemplaza en el lugar: no se recuerda
         return
     ruta, dacl, descriptor, nuevo = str(ruta), ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
-    if a.adv.GetNamedSecurityInfoW(ruta, 1, 4, None, None, ctypes.byref(dacl), None, ctypes.byref(descriptor)):
-        raise ErrorAislamiento("No se pudieron leer los permisos de la carpeta del motor")
-    try:
-        if _ya_concedido(a, dacl, permisos, plugin):
+    with _de_a_uno(a):
+        if a.adv.GetNamedSecurityInfoW(ruta, 1, 4, None, None, ctypes.byref(dacl), None, ctypes.byref(descriptor)):
+            raise ErrorAislamiento("No se pudieron leer los permisos de la carpeta del motor")
+        try:
+            if _ya_concedido(a, dacl, permisos, plugin):
+                _CONCEDIDOS.add(clave)
+                return
+            acceso = a.Acceso(permisos, 1, 3, _sujeto(a, plugin))   # GRANT_ACCESS, OBJECT_INHERIT|CONTAINER_INHERIT
+            if a.adv.SetEntriesInAclW(1, ctypes.byref(acceso), dacl, ctypes.byref(nuevo)):
+                raise ErrorAislamiento("No se pudieron preparar los permisos de la carpeta del motor")
+            if a.adv.SetNamedSecurityInfoW(ruta, 1, 4, None, None, nuevo, None):
+                raise ErrorAislamiento("No se pudieron conceder los permisos de la carpeta del motor")
             _CONCEDIDOS.add(clave)
-            return
-        acceso = a.Acceso(permisos, 1, 3, _sujeto(a, plugin))   # GRANT_ACCESS, OBJECT_INHERIT|CONTAINER_INHERIT
-        if a.adv.SetEntriesInAclW(1, ctypes.byref(acceso), dacl, ctypes.byref(nuevo)):
-            raise ErrorAislamiento("No se pudieron preparar los permisos de la carpeta del motor")
-        if a.adv.SetNamedSecurityInfoW(ruta, 1, 4, None, None, nuevo, None):
-            raise ErrorAislamiento("No se pudieron conceder los permisos de la carpeta del motor")
-        _CONCEDIDOS.add(clave)
-    finally:
-        for puntero in (descriptor, nuevo):
-            if puntero:
-                a.k32.LocalFree(puntero)
+        finally:
+            for puntero in (descriptor, nuevo):
+                if puntero:
+                    a.k32.LocalFree(puntero)
 
 
 def permitir_archivo(ruta, escribir, plugin=None):
