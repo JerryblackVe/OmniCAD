@@ -145,3 +145,10 @@ def test_una_pared_que_sigue_hacia_lo_quitado_no_es_un_resalte():
             redondeo.Add(3, TopoDS.Edge(arista))
     forma = redondeo.Shape()
     assert vn.vaciar(forma, [c for c in geo.caras(forma) if geo.caja_envolvente(c)[0][2] > 16.9], 1.0) is None
+
+
+def test_los_niveles_tienen_tope(monkeypatch):
+    forma = _placa()
+    monkeypatch.setattr(sm, "TOPE_VACIADO", 0.01)
+    with pytest.raises(geo.ErrorGeometria, match="se cortó por tiempo"):
+        sm.vaciado(forma, _caras_en(forma, 0), espesor_interior=1.0)

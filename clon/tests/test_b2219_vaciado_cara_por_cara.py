@@ -83,3 +83,16 @@ def test_b2219_cara_por_cara_solo_calla_los_errores_del_kernel(monkeypatch):
     monkeypatch.setattr(sm, "_cubos", de_programa)
     with pytest.raises(TypeError):
         sm._armar_laminas(caja, [geo.caras(caja)[0]], 1.0)
+
+
+@pytest.mark.parametrize("interno", ["_vaciar_elegidas", "_vaciar_como_salga"])
+def test_b2219_un_error_de_programa_del_camino_de_siempre_se_ve(monkeypatch, interno):
+    """Los dos respaldos solo entran por un error del núcleo o de geometría."""
+    def de_programa(*_a, **_k):
+        raise TypeError("error de programa")
+    monkeypatch.setattr(sm, interno, de_programa)
+    monkeypatch.setattr(sm, "_por_laminas", lambda *_a: pytest.fail("no es un error del núcleo"))
+    monkeypatch.setattr(sm, "_por_niveles", lambda *_a, **_k: pytest.fail("no es un error del núcleo"))
+    caja = geo.caja(20, 20, 10)
+    with pytest.raises(TypeError):
+        sm.vaciado(caja, [geo.caras(caja)[0]], espesor_interior=1)
