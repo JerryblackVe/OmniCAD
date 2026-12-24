@@ -9,7 +9,7 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from omnicad import api
 from omnicad.nucleo import geometria as geo
-from omnicad.restricciones import Boceto, objetos
+from omnicad.restricciones import Boceto, objetos, resolver
 from omnicad.ui import dialogos_boceto
 
 app_qt, ventana_del_modulo, ventana = rep.app_qt, rep.ventana_del_modulo, rep.ventana      # las mismas fixtures
@@ -214,3 +214,85 @@ def test_b1665_voltear_por_la_api_voltea_la_direccion():
     _pedir(s, "transform_vector_objects", sketch="S", objects=ids, scale_x=-1, scale_y=1)
     p = s.doc.estado_final.bocetos[op.id].boceto.patrones[0]["params"]
     assert p["dir1"] == pytest.approx((-1, 0), abs=1e-9)
+
+
+# ------------------------------------------------------------ B-1684: girar 90° cruza horizontales y verticales
+def _rect_acotado():
+    """Rectángulo 50 × 30 desde el origen (anclado), con una cota horizontal y una vertical."""
+    s = api.Sesion()
+    _pedir(s, "create_sketch", plane="XY", name="B")
+    _pedir(s, "draw_rectangle", sketch="B", x1=0, y1=0, x2=50, y2=30)
+    p = {(round(q["x"]), round(q["y"])): q["id"] for q in _pedir(s, "get_sketch", sketch="B")["result"]["points"]}
+    _pedir(s, "add_dimension", sketch="B", type="horizontal", entities=[p[0, 0], p[50, 0]])
+    _pedir(s, "add_dimension", sketch="B", type="vertical", entities=[p[0, 0], p[0, 30]])
+    return s
+
+
+def _foto(s):
+    g = _pedir(s, "get_sketch", sketch="B")["result"]
+    return (sorted(c["type"] for c in g["constraints"]), sorted((d["type"], round(d["value"], 6)) for d in g["dimensions"]),
+            sorted((round(q["x"], 6), round(q["y"], 6)) for q in g["points"]))
+
+
+def _resuelto_de_nuevo(s):
+    """Los puntos después de mover uno y volver a resolver: las restricciones y cotas tienen que sostener la figura."""
+    op = next(o for o in s.doc.operaciones if o.nombre == "B")
+    b = s.doc.estado_final.bocetos[op.id].boceto.copia()
+    resolver(b, {k: float(c.expresion.split()[0]) for k, c in b.cotas.items()})
+    return sorted((round(p.x, 6), round(p.y, 6)) for i, p in b.puntos.items() if i != b.ORIGEN)
+
+
+@pytest.mark.parametrize(("angulo", "h", "v", "xs", "ys"), [
+    (90, 30, 50, (-30, 0), (0, 50)), (-90, 30, 50, (0, 30), (-50, 0)), (270, 30, 50, (0, 30), (-50, 0)),
+    (180, 50, 30, (-50, 0), (-30, 0))])
+def test_b1684_girar_de_a_90_conserva_restricciones_cotas_y_anclaje(angulo, h, v, xs, ys):
+    s = _rect_acotado()
+    antes = _foto(s)
+    r = _pedir(s, "transform_sketch", sketch="B", angle=angulo, center_x=0, center_y=0)
+    assert not r["avisos"], r
+    restricciones, cotas, puntos = _foto(s)
+    assert restricciones == antes[0] and "fix" in restricciones
+    assert cotas == [("horizontal", h), ("vertical", v)]
+    esperado = sorted((float(x), float(y)) for x in xs for y in ys)
+    assert sorted(set(puntos)) == esperado
+    assert _resuelto_de_nuevo(s) == esperado
+
+
+def test_b1684_girar_90_lejos_del_anclaje_lo_suelta_y_avisa():
+    s = _rect_acotado()
+    r = _pedir(s, "transform_sketch", sketch="B", angle=90, center_x=100, center_y=0)
+    assert r["avisos"] == ["Las restricciones o las cotas se han eliminado durante la operación (1 restricción, 0 cotas)."]
+    assert [c["type"] for c in _pedir(s, "get_sketch", sketch="B")["result"]["constraints"]].count("horizontal") == 2
+
+
+def test_b1684_copiar_girando_90_copia_las_cruzadas():
+    b = Boceto()
+    linea = b.agregar_linea((10, 0), (30, 0))
+    b.agregar_restriccion("horizontal", [linea])
+    b.agregar_cota("distancia_h", [linea], 20)
+    nueva = next(i for i in b.transformar([linea], angulo=90, copiar=True) if i in b.curvas)
+    assert [r.tipo for r in b.restricciones.values() if nueva in r.entidades] == ["vertical"]
+    cota = next(c for c in b.cotas.values() if nueva in c.entidades)
+    antes = [b.coords(p) for p in b.curvas[nueva].puntos()]
+    assert cota.tipo == "distancia_v"
+    resolver(b, {k: 20.0 for k in b.cotas})
+    assert [b.coords(p) for p in b.curvas[nueva].puntos()] == [pytest.approx(q) for q in antes]
+
+
+def test_b1684_en_la_ventana_con_el_panel_girar_90(ventana):
+    v = ventana
+    b = Boceto()
+    b.agregar_rectangulo((10, 10), (60, 40))
+    v._iniciar_boceto(b, geo.Plano("XY"), {"op": None, "plano": "XY", "marco": None})
+    QTest.qWait(300)
+    lz = v.modo_boceto.lienzo
+    lz.resolver()
+    tipos = sorted(r.tipo for r in lz.b.restricciones.values())
+    lz.seleccion = list(lz.b.curvas)
+    lz.set_herramienta("mover")
+    lz.transformar.base = (0.0, 0.0)
+    lz.transformar.textos["angulo"] = "90"
+    assert lz.transformar.aceptar() is True
+    assert sorted(r.tipo for r in lz.b.restricciones.values()) == tipos
+    assert sorted({(round(p.x, 6), round(p.y, 6)) for p in lz.b.puntos.values()}) == [(-40, 10), (-40, 60), (-10, 10),
+                                                                                      (-10, 60)]

@@ -5,8 +5,8 @@ import copy
 import numpy as np
 
 from .boceto_entidades import (
-    Arco, ArcoElipse, _cambia_orientacion, Circulo, _COTAS_ORIENTADAS, distancia_punto_recta, Elipse, ErrorBoceto,
-    _invertir_curvatura, Linea, _numero, _ORIENTADAS, Spline, Texto,
+    Arco, ArcoElipse, Circulo, distancia_punto_recta, Elipse, ErrorBoceto,
+    _invertir_curvatura, Linea, _numero, Spline, Texto, _tras_girar,
 )
 from .boceto_geometria import _rot
 from .boceto_primitivas import razon_caja
@@ -77,17 +77,17 @@ class _Transformar:
                 self.curvas[i].camino = mapa_c.get(self.curvas[i].camino)
         if restricciones:
             todo = {**mapa, **mapa_c}
-            gira = _cambia_orientacion(angulo)
             regrupo = {}
             for r in list(origen.restricciones.values()):
-                if r.tipo not in ("fijo", "patron", "desfase") and set(r.entidades) <= set(todo) and not (
-                        gira and r.tipo in _ORIENTADAS):
-                    self.agregar_restriccion(r.tipo, [todo[e] for e in r.entidades], self._datos_copiados(r.datos, regrupo))
+                if r.tipo not in ("fijo", "patron", "desfase") and set(r.entidades) <= set(todo) and (
+                        girada := _tras_girar(r.tipo, r.datos, angulo)):
+                    self.agregar_restriccion(girada[0], [todo[e] for e in r.entidades],
+                                             self._datos_copiados(girada[1], regrupo))
             copias = {}
             for k in list(origen.cotas.values()):
-                if set(k.entidades) <= set(todo) and not (gira and k.tipo in _COTAS_ORIENTADAS):
-                    copias[k.id] = self.agregar_cota(k.tipo, [todo[e] for e in k.entidades], k.expresion,
-                                                     copy.deepcopy(k.datos), k.referencia)
+                if set(k.entidades) <= set(todo) and (girada := _tras_girar(k.tipo, k.datos, angulo)):
+                    copias[k.id] = self.agregar_cota(girada[0], [todo[e] for e in k.entidades], k.expresion,
+                                                     copy.deepcopy(girada[1]), k.referencia)
             self._ligar_cotas_copiadas(origen, copias)
         return mapa, mapa_c
 
@@ -124,20 +124,21 @@ class _Transformar:
         pts = self._con_vertices_virtuales(ids, self.puntos_de(ids))
         pts += self._patrones_siguen(ids, objetos_ids, pts, f)
         for k in [k for k, r in self.restricciones.items()     # B-538: el anclaje al origen se suelta al moverlo
-                  if r.tipo == "fijo" and r.datos.get("origen") and set(r.entidades) <= set(pts)]:
+                  if r.tipo == "fijo" and r.datos.get("origen") and set(r.entidades) <= set(pts)
+                  and math.dist(f(self.coords(r.entidades[0])), self.coords(r.entidades[0])) > 1e-9]:   # B-1684: si se mueve
             del self.restricciones[k]
         self._transformar_puntos(pts, f)
         for i in ids:
             if isinstance(self.curvas.get(i), Texto):
                 self.curvas[i].angulo += angulo
-        if _cambia_orientacion(angulo):        # una horizontal girada 90° ya no es horizontal: si quedara, colapsa
-            afectados = set(ids) | set(pts)
-            for k in [k for k, r in self.restricciones.items()
-                      if r.tipo in _ORIENTADAS and set(r.entidades) <= afectados]:
-                del self.restricciones[k]
-            for k in [k for k, c in self.cotas.items()
-                      if c.tipo in _COTAS_ORIENTADAS and set(c.entidades) <= afectados]:
-                del self.cotas[k]
+        afectados = set(ids) | set(pts)
+        for tabla in (self.restricciones, self.cotas):      # horizontales y verticales: se cruzan, o ya no valen
+            for k, r in list(tabla.items()):
+                if set(r.entidades) <= afectados:
+                    if girada := _tras_girar(r.tipo, r.datos, angulo):
+                        r.tipo, r.datos = girada
+                    else:
+                        del tabla[k]
         return objetos_ids + list(ids)
 
     # ------------------------------------------------------------ limpiar geometría importada
