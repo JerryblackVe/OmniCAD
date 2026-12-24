@@ -7,7 +7,7 @@ la receta/historial (segmentos de diseño), la geometría cacheada (B-rep `.smb`
 `.omnicad` sigue la MISMA idea con contenido propio y abierto (no copia el formato de Autodesk):
 
     proyecto.omnicad (ZIP, deflate)
-    ├── manifiesto.json      formato, versión, app, fechas
+    ├── manifiesto.json      formato, versión, app, fechas y los avisos de referencia dudosa de cada paso
     ├── receta.json          parámetros + timeline (la fuente de verdad)
     ├── cache/cuerpos.brep   compuesto B-rep (opcional): primero los sólidos y superficies al final del timeline
     │                        (sin las mallas; sirve a otras herramientas), después las formas de los pasos lentos
@@ -406,6 +406,10 @@ def _preparar(doc, ruta):
                   "version_aplicacion": VERSION, "guardado": _ahora(), "nombre": doc.nombre,
                   "cuerpos": len(doc.estado_final.cuerpos),
                   "unidades": {"longitud": "mm", "angulo": "deg"}}
+    dudas = {op.id: textos for op, r in zip(doc.operaciones, doc.resultados, strict=False)
+             if (textos := refs.AVISO_DUDA.findall(r.mensaje))}
+    if dudas:
+        manifiesto["dudas"] = dudas
     receta = _json_bytes(datos, indent=1)
     return ruta, manifiesto, receta
 
@@ -509,6 +513,7 @@ def abrir(ruta, esperar=None, aparte=False, trabajador=False):
     doc.ruta = str(ruta)
     if ruta_cache is not None and cache is None and calculo is None and not doc.modificado:
         _guardar_cache_local(ruta_cache, doc, texto_receta)
+    _reponer_dudas(doc, manifiesto.get("dudas"))      # después: la caché local es de la receta, no de este archivo
     if local:
         doc._abierto_de_cache_local = True      # el trabajador lee la misma caché (`aislado.precalentar`)
     if cache is not None and calculo is None:
@@ -529,6 +534,20 @@ def abrir(ruta, esperar=None, aparte=False, trabajador=False):
     doc.avisos_plugins = iguales
     sdk.emitir("documento_abierto", doc, str(ruta))
     return doc
+
+
+def _reponer_dudas(doc, dudas):
+    """Al abrir no se calculan avisos de referencia dudosa (`refs.sin_dudas`): vuelven los que el diseño tenía al
+    guardarse (B-2075). El archivo es de otro: solo entra un texto con la forma de esos avisos."""
+    if not isinstance(dudas, dict):
+        return
+    for op, r in zip(doc.operaciones, doc.resultados, strict=False):
+        textos = dudas.get(op.id)
+        if r.estado not in ("ok", "aviso") or not isinstance(textos, list):
+            continue
+        for t in textos[:8]:
+            if isinstance(t, str) and len(t) < 300 and refs.AVISO_DUDA.fullmatch(t) and t not in r.mensaje:
+                r.estado, r.mensaje = "aviso", f"{r.mensaje} {t}".strip()      # en el lugar: el memo usa el mismo
 
 
 def leer_miniatura(ruta):
