@@ -75,6 +75,8 @@ def _positivo(v, nombre):
         raise ErrorBoceto(f"{nombre} tiene que ser un número.") from e
     if not (math.isfinite(v) and v > 0):
         raise ErrorBoceto(f"{nombre} debe ser > 0 (llegó {v:g}).")
+    if v > MEDIDA_MAXIMA:                                   # B-1921: el mismo tope que las cotas y las coordenadas
+        raise ErrorBoceto(f"{nombre}: máximo 1 km.")
     return v
 
 

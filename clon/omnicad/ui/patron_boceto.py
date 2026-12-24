@@ -96,6 +96,8 @@ class ControlPatron:
         if self.tipo is None:
             return
         self.textos = dict(DEFECTO[self.tipo])
+        # Ángulos que escribió el panel (no la persona): {campo: (texto, dirección exacta)}; None = sigue a la guía (B-1971)
+        self._puestos = {"angulo2": (self.textos.get("angulo2"), None)}
         self.l.fase = self.campo = "seleccion"
         if self._ids() and self.tipo == "circular":
             self.l.fase = self.campo = "centro"
@@ -115,6 +117,7 @@ class ControlPatron:
         """Editar un patrón ya hecho: el panel arranca con sus valores. Cancelar no toca el boceto."""
         p, l = registro["params"], self.l
         self.tipo, self.editando = registro["tipo"], registro["id"]
+        self._puestos = {}
         l.seleccion = [i for i in registro["ids"] if i in l.b.curvas or i in l.b.puntos or i in l.b.objetos]
         self.suprimidos, self.previa, self.error_clic = set(registro["suprimidos"]), True, ""
         # Las copias que ya existen se ocultan mientras dura el panel: la vista previa trae las nuevas y, debajo, las
@@ -140,6 +143,9 @@ class ControlPatron:
             self.campo = "centro"
         for clave, texto in p.get("expresiones", {}).items():
             self.textos[clave] = texto
+        for k in "12":          # sin expresión, el campo muestra la dirección redondeada: vale la guardada
+            if self.tipo == "rectangular" and f"angulo{k}" not in p.get("expresiones", {}):
+                self._puestos[f"angulo{k}"] = (self.textos[f"angulo{k}"], list(p[f"dir{k}"]))
         l.fase = self.campo
         self._cache = None
         self._emitir()
@@ -198,8 +204,28 @@ class ControlPatron:
             if largo < 1e-9:
                 raise _Mal(f"angulo{k}", f"La línea de la dirección {k} tiene largo cero.")
             return [(b[0] - a[0]) / largo, (b[1] - a[1]) / largo], linea
+        if self._del_panel(f"angulo{k}"):                       # la dirección exacta, sin el redondeo del campo
+            if (exacta := self._puestos[f"angulo{k}"][1]) is not None:
+                return exacta, None
+            if k == 2 and self.lineas["dir1"] is not None:      # B-1971: perpendicular a la guía
+                d = self._direccion(1)[0]
+                return [-d[1], d[0]], None
         a = math.radians(self._numero(f"angulo{k}", ANGULO))
         return [math.cos(a), math.sin(a)], None
+
+    def _del_panel(self, clave):
+        return clave in self._puestos and self.textos.get(clave) == self._puestos[clave][0]
+
+    def _seguir_guia(self):
+        """B-1971: mientras no se escriba el ángulo 2, muestra el de la línea de la dirección 1 más 90°."""
+        if self.tipo != "rectangular" or not self._del_panel("angulo2") or self._puestos["angulo2"][1] is not None:
+            return
+        grados = 90.0
+        if (linea := self.lineas["dir1"]) is not None:
+            a, b = self.l.b._extremos_linea(linea)
+            grados += _angulo((b[0] - a[0], b[1] - a[1]))
+        self.textos["angulo2"] = formato.numero(grados, angular=True)
+        self._puestos["angulo2"] = (self.textos["angulo2"], None)
 
     def parametros(self):
         """Los parámetros del núcleo con lo que hay en los campos, o `_Mal`. Es el mismo diccionario que guarda el patrón."""
@@ -342,6 +368,7 @@ class ControlPatron:
             self._texto_centro()
         else:
             self.lineas[campo] = None
+            self._seguir_guia()
         self.l.fase = self.campo = campo
         self._emitir()
         self.l.update()
@@ -382,6 +409,7 @@ class ControlPatron:
                 self.error_clic = "Ahí no hay línea: clic en la que da la dirección."
             else:
                 self.lineas[self.campo] = cid
+                self._seguir_guia()
                 self.error_clic = ""
                 l.mensaje.emit("")
             self._emitir()
@@ -435,7 +463,7 @@ class ControlPatron:
         claves = ("distancia1", "angulo1") if self.tipo == "rectangular" else ("angulo_total",)
         if self.tipo == "rectangular" and self.textos.get("dos"):
             claves += ("distancia2", "angulo2")
-        p["expresiones"] = {k: str(self.textos[k]).strip() for k in claves}
+        p["expresiones"] = {k: str(self.textos[k]).strip() for k in claves if not self._del_panel(k)}
         sup = sorted(i for i in self._excluidas() if i < r["copias"])          # las de una cantidad anterior ya no existen
 
         def hacer():

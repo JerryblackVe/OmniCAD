@@ -3019,7 +3019,7 @@ def sketch_rectangular_pattern(sesion, entities: list[int], count1: int, distanc
     symmetric: true para repartir las copias a los dos lados del original (el original queda en el medio; con cantidad par, una copia más de un lado).
     sketch: id o nombre del boceto; vacío = el último boceto del timeline.
     symmetric2: lo mismo para la dirección 2; vacío = igual que symmetric.
-    angle2: dirección 2 en grados o expresión respecto del eje x; vacío = angle + 90°.
+    angle2: dirección 2 en grados o expresión respecto del eje x; vacío = perpendicular a la dirección 1 (angle + 90°, o direction1_line + 90°).
     direction1_line: id de una línea del boceto que da la dirección 1 (de su inicio a su fin); pisa a angle.
     direction2_line: id de una línea del boceto que da la dirección 2; pisa a angle2.
     suppress: índices de las copias que no se crean (get_sketch › patterns las lista).
@@ -3033,10 +3033,10 @@ def sketch_rectangular_pattern(sesion, entities: list[int], count1: int, distanc
     expr1, distance1 = _valor_expr(sesion, distance1)
     expr2, distance2 = _valor_expr(sesion, distance2)
     expr_ang, angle = _valor_expr(sesion, angle, ANGULO)
-    expr_ang2, angle2 = _valor_expr(sesion, f"({expr_ang}) + 90 deg" if angle2 is None else angle2, ANGULO)
+    expr_ang2, grados2 = _valor_expr(sesion, f"({expr_ang}) + 90 deg" if angle2 is None else angle2, ANGULO)
     expresiones = {"distancia1": expr1, "distancia2": expr2, "angulo1": expr_ang, "angulo2": expr_ang2}
     a = math.radians(angle)
-    a2 = math.radians(angle2)
+    a2 = math.radians(grados2)
     d1, d2 = (math.cos(a), math.sin(a)), (math.cos(a2), math.sin(a2))
     modo = "extension" if spacing == "extent" else "espaciado"
     _exigir_patron("rectangular", {"cantidad1": count1, "distancia1": distance1, "cantidad2": count2,
@@ -3051,7 +3051,13 @@ def sketch_rectangular_pattern(sesion, entities: list[int], count1: int, distanc
             if linea is not None:
                 _curva(b, linea, ("linea",), "la dirección")
         _exigir_tamano_patron(b, entities, count1 * count2 - 1)
-        b.patron_rectangular(list(entities), count1, distance1, count2, distance2, d1, d2, modo, symmetric,
+        w = d2
+        if angle2 is None and direction1_line is not None:       # B-1971: la guía inclinada manda, no el eje x
+            (ax, ay), (bx, by) = b._extremos_linea(direction1_line)
+            grados = math.degrees(math.atan2(by - ay, bx - ax)) + 90.0
+            expresiones["angulo2"] = texto_expr(grados)
+            w = math.cos(math.radians(grados)), math.sin(math.radians(grados))
+        b.patron_rectangular(list(entities), count1, distance1, count2, distance2, d1, w, modo, symmetric,
                              direction1_line, direction2_line, suppress or (), symmetric2, expresiones)
         hecho["b"] = b
     r = _dibujar(sesion, sketch, repetir)

@@ -579,6 +579,11 @@ class _Patrones:
         """{(índice de copia, original): copia} de los puntos y las curvas de un patrón (no de sus objetos)."""
         de = {r.entidades[1]: r.entidades[0] for r in self.restricciones.values() if r.tipo == "patron"}
         pares = {}
+        esquinas = {}        # B-1666: empalmada en las dos puntas, a la copia le quedan solo sus vértices virtuales
+        for r in self.restricciones.values():
+            if r.tipo == "coincidente":
+                esquinas.setdefault(r.entidades[1], set()).add(r.entidades[0])
+        toca = lambda i: set(self.curvas[i].puntos()) | esquinas.get(i, set())  # noqa: E731
         for n, lista in registro["copias"].items():
             puntos = {de[q]: q for q in lista if q in de}
             pares.update({(n, p): q for p, q in puntos.items()})
@@ -595,12 +600,53 @@ class _Patrones:
             sobran = [i for iguales in libres.values() for i in iguales]
             for o in sin_par:               # una copia recortada o empalmada: le queda alguno de sus puntos
                 suyos = {puntos[p] for p in self.curvas[o].puntos() if p in puntos}
-                i = next((i for i in sobran if type(self.curvas[i]) is type(self.curvas[o])
-                          and suyos & set(self.curvas[i].puntos())), None)
-                if i is not None:
+                iguales = [i for i in sobran if type(self.curvas[i]) is type(self.curvas[o]) and suyos & toca(i)]
+                if iguales:
+                    i = max(iguales, key=lambda i: len(suyos & toca(i)))
                     pares[n, o] = i
                     sobran.remove(i)
         return pares
+
+    def _rehacer_esquinas(self, antes, despues, puntas, copia_de, seguidos, lugar, quedan):
+        """B-1666: las copias se rehacen enteras. La que tenía un empalme o un chaflán recupera sus puntas y el arco o la
+        línea que las une viaja con ella, lo que su copia se movió (`antes` y `despues`: transformaciones del patrón), así
+        que salen de `quedan`. Si la unía con algo propio, que no se mueve, solo se sueltan sus tangencias con la copia.
+        `seguidos`: puntos de copia que ya están en su sitio nuevo."""
+        recortes = {}                                    # copia → [(curva, punta vieja, punta nueva)]
+        for cid, viejas in puntas.items():
+            if cid in self.curvas:
+                for v, n in zip(viejas, self.curvas[cid].extremos() or (), strict=True):
+                    if v != n and v in self.puntos:      # la punta vieja sigue: la usa algo propio
+                        recortes.setdefault(copia_de[cid], []).append((cid, v, n))
+        previas = antes() if recortes else []
+        for copia, cortes in recortes.items():
+            viejas = {v for _c, v, _n in cortes}
+            quietos = {p for p in seguidos if copia_de.get(p) == copia and p in self.puntos}
+            f0, f1 = previas[int(copia)][0], despues[int(copia)][0]
+            (a0, b0), (a1, b1) = ((f((0.0, 0.0)), f((1.0, 0.0))) for f in (f0, f1))       # giro y traslado de la copia
+            giro = math.atan2(b1[1] - a1[1], b1[0] - a1[0]) - math.atan2(b0[1] - a0[1], b0[0] - a0[0])
+            movidos, enteras = set(), set()
+            for u in [c for c in self.curvas.values() if c.id not in lugar and viejas & set(c.extremos() or ())]:
+                if set(u.extremos()) <= viejas | quietos:
+                    movidos |= set(u.puntos()) - quietos
+                    enteras |= viejas & set(u.extremos())
+                    continue
+                suyas = {cid for cid, v, _n in cortes if v in u.extremos()}
+                for k in [k for k, r in self.restricciones.items()     # solo las tangencias: lo demás es de la persona
+                          if r.tipo == "tangente" and u.id in r.entidades and suyas & set(r.entidades)]:
+                    del self.restricciones[k]
+            for p in movidos:
+                x, y = _rot(self.coords(p)[0] - a0[0], self.coords(p)[1] - a0[1], giro)
+                self.puntos[p].x, self.puntos[p].y = a1[0] + x, a1[1] + y
+                quedan.pop(p, None)
+            for cid, v, n in cortes:
+                if v in enteras:
+                    c = self.curvas[cid]
+                    for atributo in c.PUNTOS:
+                        if getattr(c, atributo) == n:
+                            setattr(c, atributo, v)
+                    if isinstance(c, Spline):
+                        c.pts = [v if p == n else p for p in c.pts]
 
     def editar_patron(self, pid, **cambios):
         """Edita un patrón ya hecho (cantidades, distancias, direcciones, `suprimidos`) y regenera sus copias. Las que
@@ -617,9 +663,14 @@ class _Patrones:
         if not ids:
             raise ErrorBoceto("El patrón ya no tiene geometría original.")
         trans, cp, _ids = self.comprobar_patron(registro["tipo"], params, ids, pid)
+        tipo, viejas = registro["tipo"], registro["params"]
+        anteriores = lambda: (self._trans_rectangular(viejas) if tipo == "rectangular"  # noqa: E731
+                              else self._trans_circular(viejas)[0])
         lugar = {i for lista in registro["copias"].values() for i in lista}
         self.exigir_desbloqueadas([i for i in lugar if i in self.curvas], "borrarla")
         antes = self._pares_copias(registro)
+        puntas = {i: self.curvas[i].extremos() or () for i in lugar if i in self.curvas}     # B-1666
+        copia_de = {i: n for n, lista in registro["copias"].items() for i in lista}
         viejos = [i for i in lugar if i in self.objetos]
         if viejos:
             from . import objetos
@@ -666,6 +717,7 @@ class _Patrones:
             else:
                 que = "restricción" if isinstance(v, Restriccion) else "cota"
                 perdidas.append(f"{que} {v.id} ({v.tipo}{' ' + v.nombre if getattr(v, 'nombre', '') else ''})")
+        self._rehacer_esquinas(anteriores, trans, puntas, copia_de, set(mapa.values()), lugar, quedan)
         self._quitar_huerfanas()
         if quedan:
             self.avisos_patron.append("Se soltaron curvas de una copia: quedaron donde estaban.")

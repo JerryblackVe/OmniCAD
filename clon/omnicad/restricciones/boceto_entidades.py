@@ -261,6 +261,7 @@ class Spline(_Curva):
         self.nudos = None if nudos is None else [float(k) for k in nudos]
         self.manijas = [[int(a), int(b), None if k is None else float(k)] for a, b, k in (manijas or [])]
         self.caja_de = []      # B-2047: puntos de la spline de la que es espejo o copia (`caja_de_gemela`)
+        self.cortada = False   # B-1672: salió de cortar una de ajuste; sus polos interiores no se muestran
         self._estilo(construccion, eje, proyectada)
 
     def puntos(self):
