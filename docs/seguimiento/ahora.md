@@ -4,7 +4,7 @@ La única cola de trabajo. Lo que no está acá no se toma. Ordena este archivo.
 Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJECT_LOG.md`. Quién toma qué: [secciones.md](secciones.md).
 
 **Nivel 1 · Para la versión nueva (Gerardo, 24/12: la versión espera a Solevación y Vaciado; «Solo los 14», más B-2161) faltan:**
-- Solevación y Vaciado: B-1964 (giro con rieles a 45°, 60° y 120°), B-1956, B-1959, B-478, B-2168 (hacia adentro) y B-2202 (comparar recetas versión 6 en Linux y Windows).
+- Solevación y Vaciado: B-1964 (giro con rieles a 45°, 60° y 120°), B-1956, B-1959, B-478, B-2168 (hacia adentro), B-2243 (agujero que no se tapa hacia afuera, sin aviso) y B-2202 (comparar recetas versión 6 en Linux y Windows).
 - P-609 (dibujar sobre cara curva) y B-2201 (Gerardo 24/12: «Sí, frenala»): falta la prueba con mouse en Windows.
 - B-2137 (falta probar 10 arranques con el instalador) y la auditoría propia de Vaciado (Auditor; de lo nuevo entra solo lo grave: dice bien y la pieza está mal, o falla una pieza común con las opciones de fábrica).
 - De la lista del 23/12 siguen en `bugs.md`: B-1333, B-1419, B-1085, B-2022.
@@ -25,7 +25,7 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 |---|---|
 | Sólido | **Nivel 1:** B-1964 → B-478 → B-2202. **Nivel 2:** B-549, B-548, B-2151, B-2152 y P-607 |
 | Velocidad | **Nivel 1:** B-1956 y B-1959 (rama aparte, avisando a Sólido antes de tocar `solidos_crear_solevacion.py`). **Nivel 2:** B-1976 |
-| Ventana | **Nivel 1:** B-2168 (hacia adentro). **Nivel 2:** B-2150, B-2102, B-2108, B-2114, B-2123, B-2134, B-2158 |
+| Ventana | **Nivel 1:** B-2168 (hacia adentro) → B-2243. **Nivel 2:** B-2150, B-2102, B-2108, B-2114, B-2123, B-2134, B-2158 |
 | Boceto | **Nivel 1:** P-609 y B-2201 (prueba con mouse). **Nivel 2:** los demás de bocetos |
 
 ## Esperan integrar
