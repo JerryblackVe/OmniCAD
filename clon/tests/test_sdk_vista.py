@@ -424,3 +424,23 @@ def test_al_recargar_cambian_la_herramienta_y_sus_dibujos(ventana):
     v._iniciar_boceto(Boceto(), geo.Plano("XY"), {"op": None, "plano": "XY", "marco": None})
     v.acciones[f"sk_{CRUZ}"].trigger()
     assert v.modo_boceto.lienzo.herramienta == CRUZ
+
+
+def test_b2153_quitar_dibujos_no_toca_las_fijas_y_desactivar_si(ventana, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    from omnicad.ui import ventana as modulo
+
+    doc, dibujos = ventana.doc, (sdk_vista.Marcas(((0, 0, 0),)),)
+    sdk_vista.poner_capa(doc, "plugin_notas__trazos", dibujos, fija=True)
+    ventana.pintar_capas_de_plugin()
+    boton = getattr(ventana.visor, "_quitar_dibujos", None)
+    assert boton is None or boton.isHidden()                                   # solo fijas: no hay botón
+    sdk_vista.poner_capa(doc, "plugin_notas__guia", dibujos)
+    ventana.pintar_capas_de_plugin()
+    ventana.visor._quitar_dibujos.findChild(QPushButton, "quitar_dibujos").click()
+    assert set(sdk_vista.capas(doc)) == {"plugin_notas__trazos"}
+    monkeypatch.setattr(modulo, "_plugins_activados", set)
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: None)
+    ventana._aplicar_activados({"notas"})
+    assert not sdk_vista.capas(doc)

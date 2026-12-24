@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QDialog, QFileDial
                                QMessageBox, QSizePolicy, QStackedWidget, QToolButton, QTreeWidget, QVBoxLayout, QWidget)
 
 from .. import (NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk, sdk_comandos_nativos, sdk_fabrica, sdk_formatos_archivo,
-                sdk_interfaz)
+                sdk_interfaz, sdk_vista)
 from ..ejemplo import crear_documento_ejemplo
 from .. import informes_error
 from ..api import cinta_personal
@@ -1359,6 +1359,10 @@ class VentanaPrincipal(QMainWindow):
         if fallos:
             QMessageBox.warning(self, NOMBRE_APP, "\n".join(fallos))
         if antes - set(ahora):
+            docs = {id(d): d for d in (self.doc, *(p.doc for p in self._pestanas))}.values()
+            for doc in docs:        # B-2153: desactivado o desinstalado, sus dibujos (también los fijos) se van ya
+                for nombre in antes - set(ahora):
+                    sdk_vista.quitar_capas_de(doc, nombre)
             QMessageBox.information(self, NOMBRE_APP, "Para quitarlo, cerrá OmniCAD y volvé a abrirlo.")
         elif not fallos:
             self.mensaje("✓ Plugin activado: está en UTILIDADES › COMPLEMENTOS")
