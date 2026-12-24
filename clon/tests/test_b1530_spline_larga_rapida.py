@@ -356,6 +356,20 @@ def test_la_cota_y_el_arrastre_no_resuelven_el_sistema_entero(monkeypatch):
     _arrastrar(b, {**valores, next(k for k, c in b.cotas.items() if c.tipo == "desfase"): 4.0}, b.curvas[madre].pts[70], r, 2)
 
 
+@pytest.mark.parametrize("que", ["cota", "clavado"])
+def test_en_un_boceto_grande_el_evento_corta_por_tiempo_cumpliendo_y_no_resuelve_el_sistema_entero(monkeypatch, que):
+    b, madre, _c, valores = _usado(que, n=200)
+    r = resolver(b, valores)
+    assert r.ok, r.mensaje
+    monkeypatch.setattr(SD, "PLAZO_ARRASTRE", 0.0)       # corta apenas cumple, sin depender de lo que tarde la máquina
+    monkeypatch.setattr(S, "_resolver_grupo", lambda *a, **k: pytest.fail("se resolvió el sistema entero"))
+    pid, ref = b.curvas[madre].pts[70], foto(b)
+    r = _arrastrar(b, valores, pid, r, referencia=ref)
+    assert "no" not in r.hess_desfase and "sigue" in r.hess_desfase
+    for directa in _directas(b, valores):
+        assert np.abs(np.array([b.coords(p) for p in directa[1]]) - _desfasada(b, valores, directa)).max() < 1e-4
+
+
 def _cadena(n=12, acomodo=2):
     """(boceto, madre, [copia, copia de la copia], valores) con la madre ya modificada por un paso anterior."""
     b, madre, cota = _boceto(n)
