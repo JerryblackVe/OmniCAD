@@ -357,7 +357,7 @@ def test_ctrl_z_con_la_caja_abierta_la_cierra(ventana, monkeypatch):
     assert not errores and lz.entrada is None
 
 
-def test_con_empalme_editar_una_cota_y_hacer_clic_afuera_la_cancela(ventana):
+def test_con_empalme_editar_una_cota_y_hacer_clic_afuera_la_guarda_y_cierra(ventana):
     def preparar(b):
         linea = b.agregar_linea((-20, 0), (20, 0))
         b.agregar_cota("distancia", [linea], "40")
@@ -366,7 +366,7 @@ def test_con_empalme_editar_una_cota_y_hacer_clic_afuera_la_cancela(ventana):
     lz.editar_cota(cid, lz.a_px(0, 8))
     _escribir(lz, "25")
     _clic(lz, 0, -20)
-    assert lz.entrada is None and lz.b.cotas[cid].expresion == "40"
+    assert lz.entrada is None and lz.b.cotas[cid].expresion == "25"      # B-1678: lo escrito queda; la caja no se traba
 
 
 # ------------------------------------------------------------ H9: con la caja de medida a la vista, toda letra es suya

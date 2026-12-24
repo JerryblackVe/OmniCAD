@@ -211,9 +211,38 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Desfase en el boceto:** arrastrar una curva con desfase es mucho más fluido, sus otros puntos se quedan quietos, la forma no salta al soltar, avisa si la copia se cruza y sigue todo el contorno unido con Coincidente.
+- **Bocetos, restricciones en conflicto:** concéntrica, tangente, paralela y cotas de ángulo que chocan avisan sin aplastar círculos ni líneas; el dibujo queda como estaba.
+- **Cotas:** la medida escrita queda puesta al hacer clic afuera, cambiar el ancho o el alto deja quieto un lado, cada cota muestra su nombre y ninguna queda por debajo de 0,001 mm ni fuera de la pantalla.
+- **Boceto en documentos en pulgadas:** las cajas, tarjetas y avisos principales muestran y leen pulgadas.
+- **Espejar, girar, mover y patrones en el boceto:** ya no se deshacen las cotas ni se corren el origen, el centro, los empalmes de las copias o la figura original.
+- **Spline:** recortarla o partirla ya no la llena de puntos, y con simetría o patrón las manijas quedan iguales a la original.
+- **Boceto 3D:** se puede cambiar el ángulo entre líneas paralelas; no admite radios imposibles ni cosas creadas después; lo que ahí no sirve se ve en gris.
+- **Proyectar:** el perfil giratorio sigue al modelo y se elige el eje con un clic; re-vincular admite planos, ejes y puntos de trabajo.
+- **Boceto en ventana chica o letra grande:** las tarjetas, los avisos y «Qué choca» ya no se tapan ni se cortan donde había lugar.
+- **Bocetos, velocidad:** cotas a círculos y arcos (45 → 12 ms) y tangencias con curvas libres (103 → 13 ms) responden mucho más rápido.
+- **Plugins (Windows):** ya no fallan al azar al arrancar con «DLL load failed».
+- **Agujero:** los proyectos guardados con un punto fuera de la cara vuelven a abrir con sus agujeros y un aviso.
+- **Escala:** cambiar los factores de una escala no uniforme ya no rompe los pasos de después, y las caras planas siguen siendo planas.
+- **Empalme y chaflán:** con «Cadena tangente» apagada modifican solo la arista elegida, en sólidos y en superficies.
+- **Empalme y chaflán:** si un paso anterior parte en dos la arista elegida, toman los dos tramos.
+- **Empalme:** elegir las aristas paralelas a un eje ya no toma la costura de los agujeros.
+- **Empalme:** G2 y asimétrico en el borde de un hueco ya no agregan material donde deben quitarlo.
+- **Nervio:** avisa cuando el grosor pasa el cuerpo y el nervio sobresale.
+- **Solevación:** «Tramos rectos» y «Aristas tangentes» quedan en gris, con su motivo, cuando no se pueden usar.
+- **Cajitas de valor:** la principal no desaparece cuando queda fuera de la vista; lo que se teclea ya no cae en la cantidad.
+- **Renderizar sin placa de video:** en vez de un error en inglés, dice que el render en el lienzo no está disponible y lo muestra en gris.
 - **Selección:** al deshacer o cambiar el historial, el resaltado y la medida de lo elegido muestran el cuerpo como quedó.
 - **Primer arranque:** la app ya no espera a los plugins la primera vez: sus botones salen en gris y se habilitan solos.
 - **Plugins (Windows):** con OmniCAD instalado para todos los usuarios, los plugins aislados arrancan sin permisos de administrador.
+- **Tarjetas:** la guía «Elegí: …» nombra el campo que estás tocando.
+- **Plugins › botones sobre la vista:** un texto largo se corta con «…» en vez de borrar toda la vista previa.
+- **Plugins › campo de cara plana:** al tocar una cara curva dice por qué no se puede elegir.
+- **Documentos recuperados:** la columna Carpeta se ve entera y muestra la ruta completa al apoyar el mouse.
+- **Historial:** con muchos pasos queda separado del botón de unidades.
+- **Tarjetas, campos de número entero:** las flechitas para subir y bajar ya se ven.
+- **Plugins › errores en la tarjeta:** un motivo largo se puede leer entero al apoyar el mouse sobre el mensaje.
+- **Plugins › colores de la tarjeta:** el blanco se distingue en el tema claro y cada color dice su nombre al apoyar el mouse.
 - **Tarjetas de plugins:** el número que tecleás queda como lo escribiste y dice por qué no vale, Aceptar queda gris si falta algo, un rótulo largo ya no borra la vista previa y una expresión mal escrita se explica en claro.
 - **Actualizar plugins:** si la versión nueva pide más permisos, ahora los muestra y deja aceptarlos o no.
 - **Avisos al abrir el programa:** si algo falla (un plugin no carga), el aviso se ve en Inicio y no se apaga solo.

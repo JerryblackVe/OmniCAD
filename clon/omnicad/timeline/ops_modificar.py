@@ -26,10 +26,10 @@ def _sc_crear():
     return solidos_crear
 
 
-def _por_cuerpo(refs, estado, que="aristas"):
+def _por_cuerpo(refs, estado, que="aristas", tramos=None):
     """{id de cuerpo: [subformas]} a partir de referencias a caras o aristas (pueden ser de varios cuerpos)."""
     grupos = {}
-    for e in _resolver_todas(refs, estado, ("arista",) if que == "aristas" else ("cara",)):
+    for e in _resolver_todas(refs, estado, ("arista",) if que == "aristas" else ("cara",), tramos=tramos):
         if e.cuerpo is None:
             raise ErrorOperacion(f"Solo se pueden usar {que} de cuerpos.")
         grupos.setdefault(e.cuerpo, []).append(e.forma)
@@ -401,13 +401,17 @@ class OpQuitar(Operacion):
             del estado.cuerpos[estado.cuerpo(cid).id]
 
 
-def empalme_de_reglas(p, estado, radio):
+def empalme_de_reglas(p, estado, radio, ctx):
     """Empalme de reglas (Rule Fillet) con `caras_a`, `caras_b`, `regla` y `redondeos` de `p`; también en superficie."""
     otras = _por_cuerpo(p["caras_b"], estado, "caras") if p["regla"] == "entre" else {}
     for cid, caras in _por_cuerpo(p["caras_a"], estado, "caras").items():
         c = estado.cuerpo(cid)
+        avisos = []
         c.forma = _sm().empalme_reglas(c.forma, caras, otras.get(cid) if p["regla"] == "entre" else None,
-                                       radio=radio, tipo=p["regla"], redondeos=p["redondeos"])
+                                       radio=radio, tipo=p["regla"], redondeos=p["redondeos"],
+                                       por_centro=_version_de(p, "version_perfil") == 1, avisos=avisos)
+        for texto in avisos:
+            ctx.aviso(texto)
 
 
 class OpEmpalme(Operacion):
@@ -422,7 +426,11 @@ class OpEmpalme(Operacion):
     TIPO, ETIQUETA, ICONO = "empalme", "Empalme", "◜"
     PARAMS = {"tipo": "empalme", "aristas": [], "tipo_radio": "constante", "radio": "1 mm", "radio_fin": "2 mm",
               "cuerda": "1 mm", "radio2": "1 mm", "continuidad": "g1", "esquina": "bola", "setback": "2 mm", "cadena_tangente": True, "caras_a": [], "caras_b": [], "regla": "todas",
-              "redondeos": "ambos", "puntos_radio": [], "conjuntos": [], "central": None, "laterales": [], "peso_tangencia": "1"}
+              "redondeos": "ambos", "puntos_radio": [], "conjuntos": [], "central": None, "laterales": [], "peso_tangencia": "1",
+              "version_cadena": 2, "version_perfil": 2, "version_tramos": 2}
+    # B-2070: con la cadena apagada, una receta vieja sigue llevándosela. B-2143: y orienta por el centro de la cara.
+    # B-2146: y ante una arista partida por un paso de antes toma un solo tramo (avisando)
+    migrar_receta = _migrador("version_cadena", "version_perfil", "version_tramos")
     EXPRESIONES = ("radio", "radio_fin", "cuerda", "radio2", "setback", "peso_tangencia")
     OPCIONES = {"tipo": ("empalme", "reglas", "completo"), "tipo_radio": ("constante", "cuerda", "variable", "asimetrico"),
                 "continuidad": ("g1", "g2"), "esquina": ("bola", "setback"),
@@ -458,23 +466,27 @@ class OpEmpalme(Operacion):
         if p["tipo"] == "completo":
             return self._completo(estado)
         if p["tipo"] == "reglas":
-            return empalme_de_reglas(p, estado, ctx.evaluar(p["radio"]))
+            return empalme_de_reglas(p, estado, ctx.evaluar(p["radio"]), ctx)
+        por_centro = _version_de(p, "version_perfil") == 1
+
         def grupo(d):
             r0 = ctx.evaluar(d["radio"])
             medios = [(ctx.evaluar(q["posicion"], "escalar"), ctx.evaluar(q["radio"])) for q in d.get("puntos_radio") or []]
-            return {"tipo": d["tipo_radio"], "radio": r0, "cuerda": ctx.evaluar(d["cuerda"]),
+            return {"tipo": d["tipo_radio"], "radio": r0, "cuerda": ctx.evaluar(d["cuerda"]), "por_centro": por_centro,
                     "radio2": ctx.evaluar(d["radio2"]), "continuidad": d["continuidad"], "esquina": d["esquina"],
                     "setback": ctx.evaluar(d["setback"]),
                     "radios": [(0.0, r0), *medios, (1.0, ctx.evaluar(d["radio_fin"]))]}
         por_cuerpo = {}
+        enteros = _version_de(p, "version_tramos") == 2
         for d in [p, *(dict(self.PARAMS, **c) for c in p.get("conjuntos") or [])]:
-            for cid, aristas in _por_cuerpo(d["aristas"], estado).items():
+            # un radio variable por tramo sería otra forma: ahí solo se avisa
+            for cid, aristas in _por_cuerpo(d["aristas"], estado, tramos=enteros and d["tipo_radio"] != "variable").items():
                 por_cuerpo.setdefault(cid, []).append(dict(grupo(d), aristas=aristas))
         for cid, grupos in por_cuerpo.items():
             c = estado.cuerpo(cid)
             avisos = []                  # B-855: si el conteo no llegó, aviso de 1 renglón (la compuerta no rechaza)
             c.forma = sm.empalme(c.forma, grupos, cadena_tangente=p["cadena_tangente"], peso_tangencia=peso,
-                                 avisos=avisos)
+                                 avisos=avisos, solo_elegidas=_version_de(p, "version_cadena") == 2)
             for texto in avisos:
                 ctx.aviso(texto)
 
@@ -484,7 +496,9 @@ class OpChaflan(Operacion):
     «Voltear» para pasar la primera distancia a la otra cara."""
     TIPO, ETIQUETA, ICONO = "chaflan", "Chaflán", "◸"
     PARAMS = {"aristas": [], "tipo": "distancia_igual", "distancia": "1 mm", "distancia2": "1 mm",
-              "angulo": "45 deg", "voltear": False, "cadena_tangente": True, "esquina": "chaflan"}
+              "angulo": "45 deg", "voltear": False, "cadena_tangente": True, "esquina": "chaflan", "version_cadena": 2,
+              "version_tramos": 2}
+    migrar_receta = _migrador("version_cadena", "version_tramos")     # B-2142 y B-2146: como el empalme
     EXPRESIONES = ("distancia", "distancia2", "angulo")
     OPCIONES = {"tipo": ("distancia_igual", "dos_distancias", "distancia_angulo"), "esquina": ("chaflan", "inglete", "mezcla")}
 
@@ -496,11 +510,11 @@ class OpChaflan(Operacion):
         grupo = {"tipo": p["tipo"], "distancia": ctx.evaluar(p["distancia"]),
                  "distancia2": ctx.evaluar(p["distancia2"]), "angulo": ctx.evaluar(p["angulo"], ANGULO),
                  "voltear": p["voltear"]}
-        for cid, aristas in _por_cuerpo(p["aristas"], estado).items():
+        for cid, aristas in _por_cuerpo(p["aristas"], estado, tramos=_version_de(p, "version_tramos") == 2).items():
             c = estado.cuerpo(cid)
             avisos = []                  # B-855: si el conteo no llegó, aviso de 1 renglón (la compuerta no rechaza)
             c.forma = sm.chaflan(c.forma, [dict(grupo, aristas=aristas)], cadena_tangente=p["cadena_tangente"],
-                                 esquina=p["esquina"], avisos=avisos)
+                                 esquina=p["esquina"], avisos=avisos, solo_elegidas=_version_de(p, "version_cadena") == 2)
             for texto in avisos:
                 ctx.aviso(texto)
 
@@ -604,9 +618,11 @@ class OpDesmoldeo(Operacion):
 class OpEscala(Operacion):
     """Escala de Fusion [GUID-D3F6F79B]: cuerpos, punto base, uniforme o no uniforme (X, Y, Z)."""
     TIPO, ETIQUETA, ICONO = "escala", "Escala", "⤢"
-    PARAMS = {"cuerpos": [], "bocetos": [], "punto": None, "tipo": "uniforme", "factor": "1", "fx": "1", "fy": "1", "fz": "1"}
+    PARAMS = {"cuerpos": [], "bocetos": [], "punto": None, "tipo": "uniforme", "factor": "1", "fx": "1", "fy": "1", "fz": "1",
+              "version_escala": 2}
     EXPRESIONES = ("factor", "fx", "fy", "fz")
     OPCIONES = {"tipo": ("uniforme", "no_uniforme")}
+    migrar_receta = _migrador("version_escala")     # B-2041: una receta vieja conserva sus caras B-spline
 
     def dependencias(self):
         return (_deps_objetivo(self.p["cuerpos"]) | set(self.p.get("bocetos") or []) | _deps_refs(self.p["punto"])) - {self.id}
@@ -634,6 +650,9 @@ class OpEscala(Operacion):
                 c.forma = sm.escalar(c.forma, punto, factor=E("factor"))
             else:
                 c.forma = sm.escalar(c.forma, punto, factores=(E("fx"), E("fy"), E("fz")))
+                if _version_de(p, "version_escala") == 2:   # B-2041: lo plano sigue plano; lo recto, recto
+                    from ..nucleo.solidos_crear_solevacion import _canonizar
+                    c.forma = _canonizar(c.forma)
             caja = geo.caja_envolvente(c.forma)
             if caja is not None:                    # el mismo tope de 1 km que mover, crear y extruir
                 acotar(float(np.abs(caja).max()), LONGITUD)

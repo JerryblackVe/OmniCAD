@@ -1,4 +1,13 @@
 ## Registro
+- **2026-12-24 · B-2137 (Parcial).** El proceso de un plugin registra sus canales estándar en Windows (`sdk_anfitrion._apartar_canales`). `test_b2137_canales_estandar.py`; falta probar la app instalada.
+- **2026-12-24 · B-2159.** Un agujero guardado con un punto fuera de la cara abre con aviso y conserva los buenos. `test_b2159_agujero_viejo.py`; 12 casos del Auditor iguales a la 0.4.0.
+- **2026-12-24 · TANDA-25, pruebas al día.** La costura salió de «|Z» en 0d345b32 (B-2069): `test_origen_entidad` espera el empalme en las 4 esquinas; `test_b2070`, `qss_base` y arrastre (QPointF).
+- **2026-12-24 · Boceto, lotes 27 y 28.** Desfase, arrastre, patrones, espejo, girar, cotas, Boceto 3D y avisos; `_rs` nuevo (B-1917: recompilar en el instalador). Tests `test_boceto_cola_25b` a `33c`.
+- **2026-12-24 · TANDA-25.** Mezcla SOLIDO-40, B-2135, B-2150 y BOCETO-LOTE28; B-1976 (29d8549e) revertido. B-2113 ya no pisa el motivo propio de la tarjeta; 3 mensajes acortados (p158).
+- **2026-12-24 · SOLIDO-38.** B-2041, B-2069, B-2070 y B-1958 (falta Windows); B-1959 Parcial. `test_b2041_escala_no_uniforme_referencias.py`, `test_b2070_empalme_sin_cadena.py`.
+- **2026-12-24 · SOLIDO-39/40.** B-2142, B-2143, B-2146, B-2154; B-1620 aviso; B-548 Parcial (falta mouse real); B-549 no se reproduce. `test_b2146_arista_partida.py`, `test_b2154_superficie_sin_cadena.py`.
+- **2026-12-24 · B-2135 y B-2144.** El proceso aparte no completa referencias solo; sin placa, RENDERIZAR queda en gris con motivo. `test_ref3_referencias.py`, `test_render.py`.
+- **2026-12-24 · Ventana.** B-2099, B-2101, B-2113, B-2122, B-2147, B-2148 cerrados; B-2102, B-2108, B-2134, B-2150 Parcial. `test_sdk_campos.py`, `test_recuperados.py`.
 - **2026-12-24 · P-603 y PLUG-APP.** Tarjeta viva (SDK 1.89); B-2092 a B-2094, B-2103, B-2104, B-2107, B-2125, B-2127, B-2128. `test_p603_tarjeta_viva.py`, `test_b2127_plugin_no_disponible.py`. B-2127: falta repetir «1.ª previa cortada y Aceptar verde».
 - **2026-12-24 · SIN-PLACA (B-2136), FABRICA-CU y REF-4B.** Abre sin driver de OpenGL; Cortar y unir de fábrica; el «Revisá» solo se confirma al Aceptar. `test_sin_placa.py`, `test_plugins_fabrica.py`. Altas B-2137, B-2138, B-2141 a B-2144 y P-605.
 - **2026-12-24 · TANDA-24, rueda.** `sorted` de rutas ignora mayúsculas solo en Windows y la rueda de Cortar y unir daba otro sha256 en Linux: `sdk_paquetes` ordena igual en los dos. Mis altas pasan a B-2139 y B-2140.

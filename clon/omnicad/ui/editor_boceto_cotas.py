@@ -48,7 +48,7 @@ from .editor_boceto_comun import (
     validar_valor_cota,
     warnings,
 )
-from ..restricciones.boceto import COTAS_POSITIVAS
+from ..restricciones.boceto import validar_cota_pedida
 from ..timeline.parametros import acotar
 
 
@@ -57,7 +57,6 @@ def QMenu(*args, **kwargs):
     return editor_boceto.QMenu(*args, **kwargs)
 
 
-FORMA_MINIMA = 1e-3      # mm: lo más chico que una cota muestra distinto de 0 (3 decimales)
 PASO_SIGUIENTE = {"rectangulo": "clic en la esquina opuesta", "rectangulo_centro": "clic en una esquina",
                   "circulo": "clic para fijar el radio", "rectangulo_3p": "clic para el segundo punto del lado"}
 
@@ -141,6 +140,16 @@ class LienzoCotasMixin:
         herramienta = self.herramienta if self._cota_editada is None else ""     # editando una cota no es su caja
         if self._cota_abierta is not None and self.entidad_en(pos) in (None, *self._cota_abierta[1]):
             self._mover_cota_abierta(pos, escrito)         # B-439 y H22: el clic ubica la cota ahí
+        elif escrito and (self._cota_abierta is not None or self._cota_editada is not None):
+            otra = self.entidad_en(pos)                    # en vacío solo llega acá editando una cota ya puesta
+            self.entrada.aceptado.emit([t.strip() for t in textos])     # B-1678: la cota queda con lo escrito
+            if self.entrada is not None:
+                return True                                # el valor no sirve: la caja sigue, en rojo
+            if self.herramienta != "cota" or otra is None:
+                return False
+            self.picks, self._esperando_ubicacion = [], False
+            self._clic_cota(pos, otra)                     # y el clic sigue con esa, aunque la cota la haya corrido
+            return True
         elif escrito and herramienta.startswith(("empalme", "chaflan")):
             if not self._otra_esquina(pos):
                 return True                                # en vacío o en la misma esquina: la caja sigue
@@ -258,19 +267,13 @@ class LienzoCotasMixin:
             if clave == "barrido" and not 1e-9 < abs(valor) < 360 - 1e-6:          # H30: un arco sin largo no es un arco
                 raise ErrorBoceto("El barrido no puede ser 0° ni 360°.")
         else:                               # lo escrito se vuelve cota: mayor que cero y hasta 1 km, igual que al editarla
-            self._validar_medida(clave if clave in ("radio", "diametro") else "distancia", valor)
+            validar_cota_pedida(clave if clave in ("radio", "diametro") else "distancia", valor)
             if clave == "radio" and self.herramienta == "arco" and len(self.clics) == 2:     # H84: no llega a los extremos
                 minimo = math.dist(self.clics[0][1], self.clics[1][1]) / 2
                 visible = formato.numero(formato.longitud(minimo))     # escribir lo que dice el mensaje tiene que valer
                 if valor < minimo - 1e-3 and formato.numero(formato.longitud(valor)) != visible:
                     raise ErrorBoceto(f"El radio mínimo es {visible} {formato.sufijo()}.")
         return valor
-
-    def _validar_medida(self, tipo, valor):
-        """Lo que se escribe para una cota: `validar_valor_cota` y que al mostrarla no diga «0 mm» (B-2019)."""
-        validar_valor_cota(tipo, valor)
-        if tipo in COTAS_POSITIVAS and abs(valor) < FORMA_MINIMA:
-            raise ErrorBoceto("Muy chica: mínimo 0,001 mm.")
 
     def _radio_empalme(self, texto, picks):
         """Radio escrito del Empalme. Entre dos rectas paralelas lo manda la separación y el pedido se ignora con un
@@ -702,7 +705,7 @@ class LienzoCotasMixin:
             if abs(180.0 - medida - valor) <= 1e-6:
                 datos = {"cuadrante": 1}           # la línea quedó al revés: se mide del otro lado y vale lo escrito
             else:                                  # 210° es la misma recta que 30°: la cota mide 150
-                texto = formato.numero(medida, True)
+                texto = f"{medida:.10g}"           # B-1907: sin redondear a los decimales que se muestran
         self.b.agregar_cota("angulo", [linea, Boceto.EJE_X], texto, datos)
 
     def _arista_escrita(self, lineas, grados):
@@ -757,7 +760,7 @@ class LienzoCotasMixin:
                 if previa in self.b.curvas:
                     ln, t = self.b.curvas[previa], texto["angulo"]
                     if ln.p2 == self.b.curvas[lid].p1:     # la cota mide el desvío entre las direcciones
-                        t = formato.numero(180 - bloqueos["angulo"][1], True) if _es_numero(t) else f"180 - ({t})"
+                        t = f"{180 - bloqueos['angulo'][1]:.10g}" if _es_numero(t) else f"180 - ({t})"
                     cota("angulo", [previa, lid], t)
                 else:
                     self._angulo_contra_x(lid, bloqueos)
@@ -966,11 +969,11 @@ class LienzoCotasMixin:
         def aceptar(v):
             referencia = self._opc_cota.get("referencia", False)     # una cota de referencia mide: ignora el texto
             nombre, texto = separar_nombre(v[0])                    # «ANCHO=20mm» nombra el parámetro de la cota
-            texto = texto or formato.numero(actual, angular=tipo == "angulo")
+            texto = texto or propuesto          # caja vacía: lo que mostraba (B-1907: un ángulo no baja a 1 decimal)
             self._comprobar_nombre_cota(nombre)
             if not referencia:
                 self._exigir_sin_circulo(texto, previa)
-                self._validar_medida(tipo, self.evaluar(texto, _tipo_valor(tipo), estricto=True))     # −5 o 0: la caja queda en rojo
+                validar_cota_pedida(tipo, self.evaluar(texto, _tipo_valor(tipo), estricto=True))     # −5 o 0: la caja queda en rojo
 
             def crear():
                 cota = self.b.cotas[self.b.agregar_cota(tipo, entidades, texto, previa.datos, referencia=referencia)]
@@ -983,8 +986,9 @@ class LienzoCotasMixin:
             self.picks, self._opc_cota = [], {}
             self._esperando_ubicacion = False
         unidad = "°" if tipo == "angulo" else ""
+        propuesto = f"{actual:.3f}".rstrip("0").rstrip(".")
         self._abrir_entrada([TIPOS_COTA[tipo] + (f" ({unidad})" if unidad else "")],
-                            [f"{actual:.3f}".rstrip("0").rstrip(".")], pos, aceptar,
+                            [propuesto], pos, aceptar,
                             medidas=() if tipo == "angulo" else (0,))
         self._cota_abierta = original
         # cota lineal, de radio o de diámetro (B-439, como Fusion): se dibuja con sus líneas mientras se escribe
@@ -1026,12 +1030,18 @@ class LienzoCotasMixin:
                 grupo("modo", (("centro", "Centro"), ("tangente", "Tangente")), opc.get("modo", "centro"))
         return m
 
-    def _nombre_libre(self):
-        """Primer dN que ni el documento ni otra cota de este boceto usan (el documento lo respeta al nombrar)."""
+    def _nombre_libre(self, cota):
+        """El dN de `cota`, que no tiene nombre: las sin nombre se reparten en orden los que ni el documento ni otra cota
+        de este boceto usan (el documento lo respeta al nombrar). B-2090: antes todas mostraban el mismo."""
         usados = {k.nombre for k in self.b.cotas.values()}
-        n = 1
-        while f"d{n}" in usados or self._existe_en_documento(f"d{n}"):
-            n += 1
+        n = 0
+        for k in self.b.cotas.values():
+            if not k.nombre:
+                n += 1
+                while f"d{n}" in usados or self._existe_en_documento(f"d{n}"):
+                    n += 1
+                if k is cota:
+                    break
         return f"d{n}"
 
     def _comprobar_nombre_cota(self, nombre, cota=None):
@@ -1078,7 +1088,7 @@ class LienzoCotasMixin:
             except (ErrorBoceto, KeyError, ZeroDivisionError):
                 return
             QToolTip.showText(self.mapToGlobal(pos.toPoint()),
-                              f"{cota.nombre or self._nombre_libre()} : {valor}{'°' if angular else f' {formato.sufijo()}'}")
+                              f"{cota.nombre or self._nombre_libre(cota)} : {valor}{'°' if angular else f' {formato.sufijo()}'}")
             if citando:
                 self.setCursor(Qt.PointingHandCursor)
         self.update()
@@ -1093,7 +1103,7 @@ class LienzoCotasMixin:
         if cota is None or cid == self._cota_editada:
             return False
         if not cota.nombre:                  # el documento nombra las cotas nuevas al terminar el boceto: se adelanta
-            cota.nombre = self._nombre_libre()
+            cota.nombre = self._nombre_libre(cota)
         campo = self.entrada.campos[0]
         if campo.text() == self._texto_inicial:      # el clic en el lienzo le quitó el foco y la selección al valor
             campo.selectAll()
@@ -1161,7 +1171,7 @@ class LienzoCotasMixin:
         inválido o ya usado muestra el error y no cambia nada; es un solo paso de deshacer."""
         cota = self.b.cotas[cid]
         nombre, ok = QInputDialog.getText(self, "Renombrar parámetro", "Nombre del parámetro:",
-                                          text=cota.nombre or self._nombre_libre())
+                                          text=cota.nombre or self._nombre_libre(cota))
         if not ok:
             return
         nombre = nombre.strip()
@@ -1231,8 +1241,9 @@ class LienzoCotasMixin:
         self.b.ubicar_cota(previa, self.a_mm(self._pos_cursor))
         return previa
 
-    def _clic_cota(self, pos):
-        ent = self.entidad_en(pos)
+    def _clic_cota(self, pos, ent=None):
+        if ent is None:
+            ent = self.entidad_en(pos)
         if not self.picks:
             if ent is None:
                 return

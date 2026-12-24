@@ -80,6 +80,24 @@ def validar_valor_cota(tipo, valor):
         raise ErrorBoceto(f"Cota de {nombre}: máximo {miles} mm.")
 
 
+COTA_MINIMA = 1e-3      # mm: lo más chico que una cota muestra distinto de 0 (3 decimales; B-2019)
+
+
+def exigir_no_diminuta(tipo, valor):
+    """B-2087: una medida mayor que 0 pero que se mostraría como 0. Lo demás (0, negativa, enorme) no es asunto suyo."""
+    if tipo == "desfase":
+        valor = abs(valor)
+    if tipo in COTAS_POSITIVAS and 0 < valor < COTA_MINIMA:
+        raise ErrorBoceto("Muy chica: mínimo 0,001 mm.")
+
+
+def validar_cota_pedida(tipo, valor):
+    """`validar_valor_cota` para una medida que alguien pide AHORA (caja, API, desfase): además, que no se muestre como 0
+    (B-2087). Al recalcular un archivo NO se usa: una cota más chica ya guardada sigue abriendo."""
+    validar_valor_cota(tipo, valor)
+    exigir_no_diminuta(tipo, valor)
+
+
 def _exigir_radio_positivo(radio, achica, que):
     """Desfase hacia adentro: `achica` mm sobre `que` (de `radio` mm); si deja el radio en cero o negativo, dice cuál."""
     if achica < radio - MEDIDA_MINIMA:
@@ -242,6 +260,8 @@ class Spline(_Curva):
         self.pesos = None if pesos is None else [float(w) for w in pesos]
         self.nudos = None if nudos is None else [float(k) for k in nudos]
         self.manijas = [[int(a), int(b), None if k is None else float(k)] for a, b, k in (manijas or [])]
+        self.caja_de = []      # B-2047: puntos de la spline de la que es espejo o copia (`caja_de_gemela`)
+        self.cortada = False   # B-1672: salió de cortar una de ajuste; sus polos interiores no se muestran
         self._estilo(construccion, eje, proyectada)
 
     def puntos(self):
@@ -261,6 +281,7 @@ class Spline(_Curva):
         c = super().remapear(mapa, nuevo_id)
         c.pts = [mapa.get(p, p) for p in self.pts]
         c.manijas = [[mapa.get(a, a), mapa.get(b, b), k] for a, b, k in self.manijas]
+        c.caja_de = []                  # una copia suelta mide la suya; Simetría y Patrón la ligan (`_ligar_caja`)
         return c
 
 
@@ -440,6 +461,26 @@ def _cambia_orientacion(angulo):
     """True si un giro de `angulo` grados deja de respetar horizontales y verticales (no es múltiplo de 180°)."""
     resto = float(angulo) % 180.0
     return min(resto, 180.0 - resto) > 1e-9
+
+
+_CRUZADAS = {"horizontal": "vertical", "vertical": "horizontal", "distancia_h": "distancia_v", "distancia_v": "distancia_h"}
+
+
+def _tras_girar(tipo, datos, angulo):
+    """(tipo, datos) de una restricción o cota de algo girado `angulo` grados (B-1684): a 180° la orientada sigue igual y
+    a 90° se cruza (horizontal ↔ vertical), con la cota invirtiendo su signo si ahora mide al revés. A cualquier otro
+    ángulo la orientada ya no vale: None."""
+    if tipo not in _CRUZADAS:
+        return tipo, datos
+    if _cambia_orientacion(2 * angulo):
+        return None
+    cruza = _cambia_orientacion(angulo)
+    if tipo in _COTAS_ORIENTADAS:
+        a = math.radians(angulo)
+        sentido = math.cos(a) if not cruza else math.sin(a) if tipo == "distancia_h" else -math.sin(a)
+        if sentido < 0:
+            datos = {**datos, "signo": -datos.get("signo", 1.0)}
+    return (_CRUZADAS[tipo] if cruza else tipo), datos
 
 
 # ---------------------------------------------------------------- utilidades geométricas 2D

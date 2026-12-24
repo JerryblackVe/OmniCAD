@@ -733,8 +733,9 @@ def poner_pivote(b, oid, punto):
     b.objetos[oid]["pivote"] = (np.linalg.inv(acumulada(b, oid)) @ q)[:2].tolist()
 
 
-def transformar(b, ids, m, parametros=None, *, pasos=None):
-    """Una matriz por objeto; la geometría original y las firmas de los perfiles no cambian."""
+def transformar(b, ids, m, parametros=None, *, pasos=None, seguir_patrones=True):
+    """Una matriz por objeto; la geometría original y las firmas de los perfiles no cambian. Si va un patrón entero, su
+    dirección y su centro van con él (B-1665); `seguir_patrones=False`: quien llama ya lo hace."""
     from .boceto import MEDIDA_MAXIMA
     ids = list(dict.fromkeys(ids))
     m = matriz(m)
@@ -771,6 +772,9 @@ def transformar(b, ids, m, parametros=None, *, pasos=None):
             o["pasos"].extend(copy.deepcopy(pasos) if pasos is not None else
                               [{"parametros": copy.deepcopy(parametros)}] if parametros is not None else
                               [{"matriz": delta.tolist()}])
+    if seguir_patrones:
+        f = lambda q: (m[:2, :2] @ q + m[:2, 2]).tolist()  # noqa: E731
+        b._transformar_puntos(b._patrones_siguen([], ids, [], f), f)
 
 
 def restablecer(b, ids):

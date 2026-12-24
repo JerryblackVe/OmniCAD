@@ -1058,7 +1058,7 @@ def move_sketch_point(sesion, point: int, x: float, y: float, sketch: str | None
     y: y nueva (mm).
     sketch: id o nombre del boceto; vacío = el último boceto del timeline.
     """
-    from ..restricciones import resolver
+    from ..restricciones.solver import foto, resolver
     _exigir_finitos({"x": x, "y": y})
     op = op_boceto(sesion, sketch)
     previo = boceto_resuelto(sesion, op)
@@ -1082,10 +1082,15 @@ def move_sketch_point(sesion, point: int, x: float, y: float, sketch: str | None
             raise error("ENTITY_NOT_FOUND", f"No existe el punto {point} en el boceto.")
         if point in b.puntos_fijos():
             raise ErrorBoceto(f"El punto {point} está fijo o proyectado.")
+        # se resuelve acá como lo hace la ventana (un arrastre y soltar): sin el punto «arrastrado» el solver del
+        # recálculo repartía el movimiento y quedaba a mitad de camino (p. ej. con una simetría), y con él pero sin el
+        # resultado previo iba el sistema entero: un desfase de un desfase no convergía y corría la original (B-1530)
+        valores = valores_cotas(sesion, b)
+        antes, ref = resolver(b, valores), foto(b)
         _mover(b, point, x, y)
-        # se resuelve acá con el punto «arrastrado» (pesa más que el resto): sin eso, el solver del recálculo
-        # repartía el movimiento y el punto quedaba a mitad de camino (p. ej. con una simetría)
-        res = resolver(b, valores_cotas(sesion, b), arrastrado=point)
+        res = resolver(b, valores, arrastrado=point, previo=antes, referencia=ref)
+        if res.ok:
+            res = resolver(b, valores, previo=res)
         if not res.ok and (previo is None or previo.solver.ok):
             raise ErrorBoceto(f"No se pudo mover el punto {point}: {res.descripcion()}")
     r = _dibujar(sesion, sketch, mover)

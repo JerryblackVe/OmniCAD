@@ -41,8 +41,8 @@ def test_b1396_agujero_por_referencias_con_distancia_fuera_de_la_cara_falla():
     assert _volumen_total(s) < 8000.0
 
 
-def test_b1396_receta_con_punto_de_cara_fuera_de_la_cara_falla():
-    """Un paso armado a mano (receta) con `puntos_cara` fuera de la cara no pasa por el chequeo de la API."""
+def test_b1396_receta_con_punto_de_cara_fuera_de_la_cara_avisa():
+    """B-2159: al recalcular un paso ya hecho, el punto de afuera se saltea con aviso (crear uno nuevo sigue fallando)."""
     s = api.Sesion()
     llamar(s, "create_box", length=20, width=20, height=20)
     llamar(s, "create_hole", face=">Z", diameter=5, depth=5, points=[[0, 0]])
@@ -50,7 +50,8 @@ def test_b1396_receta_con_punto_de_cara_fuera_de_la_cara_falla():
     op.p["puntos_cara"][0]["punto"] = [500.0, 0.0, 20.0]
     s.doc.recalcular()
     paso = s.doc.resultados[s.doc.operaciones.index(op)]
-    assert paso.estado == "error" and "fuera de la cara" in paso.mensaje
+    assert paso.estado == "aviso" and "fuera de la cara" in paso.mensaje
+    assert _volumen_total(s) == pytest.approx(8000.0)
 
 
 def test_b1397_cilindro_de_alto_diminuto_falla_como_la_caja():
@@ -125,7 +126,7 @@ def test_b1396_fuera_de_la_cara_pero_cortando_no_es_error():
     op = s.doc.operaciones[-1]
     op.p["puntos_cara"][0]["punto"] = [0.0, 0.0, 20.0]
     antes = _volumen_total(s)
-    for diametro, estado in (("10 mm", "ok"), ("5 mm", "error")):
+    for diametro, estado in (("10 mm", "ok"), ("5 mm", "aviso")):
         op.p["diametro"] = diametro
         s.doc.recalcular()
         assert s.doc.resultados[s.doc.operaciones.index(op)].estado == estado, diametro

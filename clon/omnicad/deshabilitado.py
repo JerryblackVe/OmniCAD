@@ -46,6 +46,10 @@ SIN_COMANDO: dict[str, tuple[str, str]] = {
 # `ui/triada3d.EN_3D`.
 EN_BOCETO_3D = "No disponible en Boceto 3D"
 
+# B-2136: dibujando con el procesador (PC sin placa o «Dibujar sin la placa de video») el lienzo de RENDERIZAR no anda.
+# Depende de la máquina, no es un bug con ID: lo pone `ui/render.py` al fallar. «Renderizar…» sigue andando (CPU).
+SIN_PLACA_DE_VIDEO = "No disponible: sin placa de video no se puede renderizar en el lienzo."
+
 
 def entrada(clave):
     """(motivo, id de bug) de lo deshabilitado, o None si anda."""

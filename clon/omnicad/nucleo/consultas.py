@@ -182,6 +182,19 @@ def cara_del_contorno(contorno, original):
     return region.Face() if region.IsDone() else original
 
 
+def costuras(forma):
+    """Aristas donde una cara se cierra sobre sí misma (la línea de un cilindro o un agujero), como mapa de OCC."""
+    from OCP.BRep import BRep_Tool
+    from OCP.OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    salida = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    for cara in geo.caras(forma):
+        for e in geo._explorar(cara, TopAbs_EDGE):
+            arista = TopoDS.Edge(e)
+            if BRep_Tool.IsClosed_s(arista, cara) and not BRep_Tool.Degenerated_s(arista):
+                salida.Add(arista)
+    return salida
+
+
 def punto_y_tangente(forma, fraccion=0.5):
     for e in geo._explorar(forma, TopAbs_EDGE):
         c = BRepAdaptor_Curve(TopoDS.Edge(e))
