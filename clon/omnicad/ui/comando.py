@@ -1901,9 +1901,12 @@ class PanelComando(QFrame):
             if w is not None and not isinstance(c, Expresion):      # B-2092: el campo, o los enteros que lleva dentro
                 enteros = [w] if isinstance(w, NumeroEntero) else w.findChildren(NumeroEntero)
                 if enteros:
-                    malo = next((m for e in enteros if (m := e.motivo())), None) if self._visible(c) else None
-                    w.setStyleSheet(f"background: {temas.color('campo_error')};" if malo else "")
-                    w.setToolTip(f"{c.etiqueta}: {malo}" if malo else "")
+                    malo = (next((m for e in enteros if (m := e.motivo())), None)
+                            if self._visible(c) and not self._motivo_gris(c) else None)
+                    if malo or w.property("entero_malo"):      # sin tocar el tooltip de un campo sano («No disponible: …»)
+                        w.setProperty("entero_malo", bool(malo))
+                        w.setStyleSheet(f"background: {temas.color('campo_error')};" if malo else "")
+                        w.setToolTip(f"{c.etiqueta}: {malo}" if malo else "")
                     if malo:
                         primera = primera or c
                         self.invalidos.add(c.clave)
@@ -1913,6 +1916,9 @@ class PanelComando(QFrame):
                 continue
             if solo_reglas:
                 self.invalidos.discard(c.clave)
+            if numerico and self._motivo_gris(c):      # B-2094: en gris no se puede corregir ni se usa: no bloquea
+                self.widgets[c.clave].setStyleSheet("")
+                continue
             if numerico and self._visible(c):
                 w = self.widgets[c.clave]
                 tipo = c.tipo if isinstance(c, Expresion) else ESCALAR
@@ -2400,6 +2406,7 @@ class PanelComando(QFrame):
             except ErrorExpresion as e:
                 self._mostrar(str(e), tipo="invalido")
                 self._mostrar_campo_invalido()
+                self.boton_ok.setEnabled(False)
             except Exception as e:  # noqa: BLE001 — el análisis que falla se informa, no tumba la app
                 self._mostrar(str(e), tipo="error")
             self._previa_ok = True
@@ -2419,6 +2426,7 @@ class PanelComando(QFrame):
             self._mostrar(str(e), tipo="invalido" if isinstance(e, (ErrorSeleccion, ErrorExpresion)) else "instruccion")
             if isinstance(e, ErrorExpresion):
                 self._mostrar_campo_invalido()
+                self.boton_ok.setEnabled(False)       # B-2094: el error de una fila no marca un campo y lo re-encendía
             self._previa_vista(None)
             self.previa.emit(None)
             return

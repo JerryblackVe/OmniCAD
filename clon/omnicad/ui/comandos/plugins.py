@@ -200,7 +200,8 @@ class _ComandoPlugin(Comando):
             elif tipo == "opciones":
                 campo = Opciones(clave, etiqueta, extras["opciones"], defecto, **kw)
             else:
-                campo = Expresion(clave, etiqueta, defecto, tipo=_UNIDADES[tipo], **kw)
+                # B-2094: la regla vacía hace que la tarjeta la evalúe al teclear, como en los comandos propios
+                campo = Expresion(clave, etiqueta, defecto, tipo=_UNIDADES[tipo], validar=lambda _v: None, **kw)
             campos.append(campo)
         return campos
 
@@ -255,6 +256,7 @@ class _ComandoPlugin(Comando):
                     valor = repetible_valido(valor, extras)
                 except ValueError as exc:     # filas de más o de menos, o un valor que ya no corresponde
                     raise ErrorComando(f"{etiqueta}: {exc}") from exc
+                _comprobar_expresiones(valor, extras, ctx)
                 valor = _filas_con_referencias(valor, extras, ctx)
             elif tipo == "archivo" and extras.get("modo") == "varios":
                 if not valor:
@@ -337,6 +339,18 @@ class _ComandoPlugin(Comando):
                 valores[clave] = hits(curvas_para_editar([r for r in refs if isinstance(r, dict)], ctx.estado),
                                       ctx.estado)
         return valores
+
+
+def _comprobar_expresiones(filas, extras, ctx):
+    """B-2094: una expresión mal escrita en una fila se dice acá; si no, el plugin recibía None o el texto crudo."""
+    for i, fila in enumerate(filas, 1):
+        for c in extras["campos"]:
+            clave, etiqueta, tipo, _extras = partes_campo(c)
+            if tipo in _UNIDADES:
+                try:
+                    ctx.evaluar(fila[clave], _UNIDADES[tipo])
+                except ErrorExpresion as exc:
+                    raise ErrorExpresion(f"Fila {i}, {etiqueta}: {exc}") from exc
 
 
 def _filas_con_referencias(filas, extras, ctx):
