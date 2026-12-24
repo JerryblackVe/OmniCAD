@@ -423,6 +423,8 @@ class LienzoBaseMixin:
             self._redundantes = None if self.resultado.ok else []     # F5: ídem para lo que sobra (solo si resolvió)
             self.cambio.emit()
             self._notificar_seleccion()
+            if self.resultado.ok and self.resultado.aviso:      # «ok» con algo aproximado: que se vea
+                self.mensaje.emit(self.resultado.aviso)
         if rapido:
             self._repintar_movido()
         else:
