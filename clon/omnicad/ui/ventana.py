@@ -2054,7 +2054,8 @@ class VentanaPrincipal(QMainWindow):
                                            if not k.componente],
                                   [(b.op_id, nombres.get(b.op_id, b.nombre),
                                     *estado_boceto(en_edicion[b.op_id] if b.op_id in en_edicion
-                                                   else b.solver if b.boceto.curvas else None))
+                                                   else b.solver if b.boceto.curvas else None,
+                                                   self.modo_boceto.lienzo.b if b.op_id in en_edicion else b.boceto))
                                    for b in bocetos_nav.values()], self.ocultos, self.vis,
                                   [(i, nombres.get(i, pl.nombre), "plano_desfase") for i, pl in estado_nav.planos.items()] +
                                   [(i, nombres.get(i, n), "eje_arista") for i, (_p, _d, n) in estado_nav.ejes.items()] +

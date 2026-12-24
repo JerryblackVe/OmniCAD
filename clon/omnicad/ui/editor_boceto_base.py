@@ -650,7 +650,7 @@ class LienzoBaseMixin:
             return None
         salida = [(c.id, f"{NOMBRES_ENTIDAD.get(c.tipo, c.tipo)} {c.id}")
                   for c in self.b.curvas.values() if c.id not in r.determinadas]
-        polos = self._polos_cortados()      # los polos que no se ven de una spline cortada no se ofrecen (B-1672)
+        polos = self.b.polos_ocultos()      # los polos que no se ven de una spline cortada no se ofrecen (B-1672)
         salida += [(p.id, f"punto {p.id}") for p in self.b.puntos.values()
                    if p.id not in r.determinadas and p.id not in polos]
         return salida
@@ -967,7 +967,7 @@ class LienzoBaseMixin:
         """(curvas, puntos) que no se ven —construcción o proyectadas apagadas, o las copias de un patrón que se
         edita (BOC-60)—: tampoco se pueden capturar. Las esquinas filosas de una estrella redondeada (BOC-84) tampoco:
         no se dibujan, así que la ventana, el clic y la captura no las eligen."""
-        virtuales = frozenset(self._vertices_virtuales_estrella() or ()) | self._polos_cortados()
+        virtuales = frozenset(self._vertices_virtuales_estrella() or ()) | self.b.polos_ocultos()
         if self.mostrar["construccion"] and self.mostrar["proyectadas"] and not self.copias_en_edicion and not self.b.objetos \
                 and not self.b.props_curvas:
             return frozenset(), virtuales

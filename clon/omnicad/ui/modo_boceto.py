@@ -260,6 +260,7 @@ class PaletaBoceto(QFrame):
         v.setContentsMargins(8, 4, 8, 8)
         v.setSpacing(4)
         cab = QHBoxLayout()
+        self.plegada_por_tarjeta = False       # B-1909: la plegó sola una tarjeta que no entraba al costado
         self.b_plegar = QToolButton(text="–", toolTip="Plegar o desplegar la paleta")
         self.b_plegar.clicked.connect(self._plegar)
         cab.addWidget(self.b_plegar)
@@ -451,9 +452,22 @@ class PaletaBoceto(QFrame):
         return self.sizeHint().height()
 
     def _plegar(self):
-        self.cuerpo.setVisible(not self.cuerpo.isVisible())
-        self.b_plegar.setText("–" if self.cuerpo.isVisible() else "+")
+        self.plegada_por_tarjeta = False       # lo que abre o pliega la persona manda
+        self._ver_cuerpo(self.cuerpo.isHidden())
+
+    def _ver_cuerpo(self, ver):
+        self.cuerpo.setVisible(ver)
+        self.b_plegar.setText("–" if ver else "+")
         self.ajustar()
+
+    def plegar_por_tarjeta(self, plegar):
+        """B-1909: deja la paleta en su título mientras una tarjeta necesita el lugar; solo vuelve a abrir lo que plegó así.
+        Devuelve True si cambió algo."""
+        if self.cuerpo.isHidden() if plegar else not self.plegada_por_tarjeta:
+            return False
+        self._ver_cuerpo(not plegar)
+        self.plegada_por_tarjeta = plegar
+        return True
 
     def _alternar_opciones(self):
         self.opciones.setVisible(self.opciones.isHidden())

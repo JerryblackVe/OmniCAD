@@ -958,7 +958,9 @@ class AreaVisor(QWidget):
         """B-387: un panel lateral que cambia de alto (otra casilla le suma filas) se vuelve a acomodar: si no, su pie
         quedaba bajo la barra de vista. Un solo reacomodo por tanda de cambios."""
         if e.type() == QEvent.Hide and obj in self.laterales and not e.spontaneous():      # minimizar no cuenta
-            obj._lado_libre = None          # H52: al volver a abrirla se decide de nuevo
+            obj._lado_libre = obj._sin_lugar = None          # H52: al volver a abrirla se decide de nuevo
+            if self.paleta is not None:
+                QTimer.singleShot(0, self, self._reacomodar)      # B-1909: sin la tarjeta, la paleta se vuelve a abrir
         if obj in self.de_comando and e.type() in (QEvent.Show, QEvent.Hide) and self.paleta is not None:
             self._paleta_con_panel(any(w.isVisible() for w in self.de_comando))
         reacomoda = obj in self.laterales or (obj in self.arriba_izq and self.barra_posicion is not None
@@ -1066,13 +1068,8 @@ class AreaVisor(QWidget):
         """Dónde poner `tarjeta` para tapar lo menos posible de `pts` (px de la vista); None si `x` ya es lo mejor. Va
         sobre el navegador solo si ahí tapa, como mucho, `sobre_navegador` veces lo que taparía en el mejor de los otros
         lados (0: solo si no tapa nada)."""
-        xs, ys = [p.x() for p in pts], [p.y() for p in pts]
-        pieza = QRectF(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))      # lo que se ve de la pieza en pantalla
-        w, h = tarjeta.width(), tarjeta.height()
-
-        def tapa(cx):       # superficie de la pieza que quedaría bajo la tarjeta en `cx`
-            t = QRectF(cx - 8, y - 8, w + 16, h + 16).intersected(pieza)
-            return t.width() * t.height()
+        def tapa(cx):
+            return self._cuanto_tapa(tarjeta, cx, y, pts)
         libre = max((r.geometry().right() for r in self.arriba_izq if r.isVisible()), default=g.left()) + 8
         otros = [x, *((libre,) if libre < x else ())]        # más a la derecha de `x` quedaría bajo la paleta
         izquierda = g.left() + 6                             # sobre el navegador
@@ -1080,6 +1077,62 @@ class AreaVisor(QWidget):
             otros.append(izquierda)
         mejor = min(otros, key=tapa)
         return mejor if tapa(mejor) < tapa(x) else None
+
+    @staticmethod
+    def _cuanto_tapa(tarjeta, x, y, pts):
+        """Superficie de lo que se ve en `pts` (px de la vista) que quedaría bajo `tarjeta` puesta en (x, y)."""
+        xs, ys = [p.x() for p in pts], [p.y() for p in pts]
+        pieza = QRectF(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)).adjusted(-1, -1, 1, 1)   # una línea también
+        t = QRectF(x - 8, y - 8, tarjeta.width() + 16, tarjeta.height() + 16).intersected(pieza)
+        return t.width() * t.height()
+
+    def _hacer_lugar(self, g, abajo):
+        """B-1909: en una vista angosta, una tarjeta del boceto que no entra al costado (donde quedó tapa el dibujo, y a la
+        derecha taparía menos que al lado de la paleta) va a la derecha, debajo de la paleta plegada a su título; al cerrarla
+        la paleta se vuelve a abrir.
+        Lo decidido queda mientras no cambien la herramienta ni la vista: no salta al dibujar."""
+        p = self.paleta
+        if not hasattr(p, "plegar_por_tarjeta"):
+            return
+        visibles = [t for t in (self.panel, *self.laterales) if t is not None and t.isVisible()]
+        objetos = getattr(self.capa, "objetos", None)        # su tarjeta ya tiene la columna derecha
+        if g.width() >= ANCHO_SIN_TAPAR or any(objetos is not None and getattr(t, "control", None) is objetos for t in visibles):
+            visibles = []
+        arriba = self.viewcube.y() + self.viewcube.height() + 10
+        pts, tarjeta, recien = None, None, False
+        for t in visibles:
+            if getattr(t, "posicion_usuario", None) is not None:        # la movió la persona: queda ahí
+                continue
+            clave = (g.size(), getattr(self.capa, "herramienta", None))
+            decidido = getattr(t, "_sin_lugar", None)
+            if decidido is None or decidido[0] != clave:
+                if pts is None:           # proyectar el dibujo entero: solo al decidir
+                    pts = [q + QPointF(self.capa.pos()) for q in getattr(self.capa, "puntos_a_no_tapar", list)()]
+                al_lado, derecha = g.right() - p.ANCHO - 36 - t.width(), g.right() - t.width() - 10    # al lado: paleta abierta
+                no_entra = bool(pts) and (self._cuanto_tapa(t, t.x(), t.y(), pts) > 0
+                            and self._cuanto_tapa(t, derecha, arriba, pts) < self._cuanto_tapa(t, al_lado, arriba, pts))
+                decidido = t._sin_lugar = (clave, no_entra)
+                recien |= no_entra
+            if decidido[1]:
+                tarjeta = t
+                break
+        if tarjeta is None:
+            if p.plegar_por_tarjeta(False):
+                QTimer.singleShot(0, self, self._reacomodar)
+            return
+        if recien:
+            p.plegar_por_tarjeta(True)
+        if not p.cuerpo.isHidden():           # la persona la abrió con la tarjeta puesta: todo queda al costado
+            return
+        if arriba + p.height() + 8 + tarjeta.height() > abajo:      # ventana baja: la columna sube entera y tapa el ViewCube
+            arriba = g.top() + 8
+        p.move(g.right() - p.width() - 10, arriba)
+        y = arriba + p.height() + 8
+        if hasattr(tarjeta, "ajustar_alto"):
+            tarjeta.ajustar_alto(abajo - y)
+        tarjeta.move(g.right() - tarjeta.width() - 10, y)
+        p.raise_()
+        tarjeta.raise_()
 
     def _x_lateral_sin_tapar(self, lateral, x, y, g):
         """H52: en una vista angosta, una tarjeta que pide elegir geometría (`sin_tapar`) no nace encima del dibujo
@@ -1235,6 +1288,7 @@ class AreaVisor(QWidget):
                         ly = max(g.top() + 4, min(fija.y(), abajo - lateral.height()))
                     lateral.move(x, ly)
                     lateral.raise_()
+            self._hacer_lugar(g, abajo)
         if self.barra is not None:
             self.barra.adjustSize()
             self.barra.move((w - self.barra.width()) // 2, h - self.barra.height() - 8)
