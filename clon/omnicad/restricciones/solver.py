@@ -830,6 +830,12 @@ class _Sistema:
                 escala0 = (math.dist(a0, b0) + math.dist(c0, d0)) / 2 or 1.0
                 self.largos_angulo += [(e[0], math.dist(a0, b0)), (e[1], math.dist(c0, d0))]
 
+                if b.acomodo >= 3:      # casi lo mismo que la restricción del par: las líneas se encogían para cumplirlo
+                    encima = {r.tipo for r in self._restricciones if set(r.entidades) == set(e)}
+                    if encima & {"paralela", "colineal"} and abs(math.sin(math.radians(v))) < 2e-4:
+                        continue        # la Paralela ya lo dice (B-1919): su ecuación no se suma
+                    if "perpendicular" in encima and abs(math.cos(math.radians(v))) < 2e-4:
+                        v = 90.0
                 def f(x, l1=e[0], l2=e[1], v=math.radians(v), s=signos_cuadrante(c.datos.get("cuadrante")),
                       escala=escala0, lado=None):
                     (a, bb), (cc, d) = self.L(x, l1), self.L(x, l2)
@@ -1981,6 +1987,18 @@ def _tangencias_imposibles(b, valores, g):
     return malas
 
 
+def _angulos_imposibles(b, valores, g):
+    """Ids de las paralelas, colineales y perpendiculares sobre un par de líneas cuya cota de ángulo pide otra cosa: solo
+    se «cumplían» encogiendo las dos líneas casi a cero."""
+    if b.acomodo < 3:
+        return set()
+    cotas = {frozenset(c.entidades): math.radians(valores[c.id]) for c in g["cotas"]
+             if c.tipo == "angulo" and c.id in valores}
+    return {r.id for r in g["restricciones"]
+            if r.tipo in ("paralela", "colineal", "perpendicular") and (v := cotas.get(frozenset(r.entidades))) is not None
+            and abs(math.cos(v) if r.tipo == "perpendicular" else math.sin(v)) >= 2e-4}
+
+
 def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referencia, grupos, quieta=None, tangentes=()):
     valores = valores_cotas or {}
     if previo is not None and arrastrado is not None:
@@ -1994,7 +2012,7 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
     gdl, err_max, inconsistente, invertidas = 2 * len(sueltos_p) + len(sueltos_r), 0.0, False, []
     hechos = getattr(previo, "por_grupo", None) or {}
     por_grupo = {}
-    imposible = False
+    imposible = ""
     for g in grupos:
         firma = _firma_segura(boceto, g, valores, fijos) if hechos else None
         if firma in hechos:          # REN-03: la parte no cambió desde que se resolvió: su resultado sigue valiendo
@@ -2008,9 +2026,11 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
         for ents in tangentes if arrastrado is None else ():
             if _en_parte(boceto, g, ents[0]):
                 _cumplir_tangente(boceto, valores, g, fijos, ents)
-        if malas := _tangencias_imposibles(boceto, valores, g):    # se resuelve sin ellas: los radios no cambian
-            g = {**g, "restricciones": [r for r in g["restricciones"] if r.id not in malas]}
-            imposible = True
+        for buscar, aviso in ((_tangencias_imposibles, "Concéntricas y tangentes: radios distintos."),
+                              (_angulos_imposibles, "El ángulo contradice a la restricción.")):
+            if malas := buscar(boceto, valores, g):     # se resuelve sin ellas: la geometría no se deforma para cumplir
+                g = {**g, "restricciones": [r for r in g["restricciones"] if r.id not in malas]}
+                imposible = aviso
         sis, x, err, J, rango = _resolver_parte(boceto, valores, g, arrastrado, menor_cambio, fijos)
         if getattr(sis, "no_entra", False):   # la via rapida de desfases devuelve un sistema de mentira
             _volver(boceto, antes)          # las partes ya resueltas habían escrito
@@ -2036,7 +2056,7 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
                 por_grupo[firma] = (len(sis.x0) - rango, err, frozenset(lp), frozenset(lr))
     determinadas = _determinadas(boceto, libres_p, libres_r)
     if imposible:
-        return ResultadoSolver("inconsistente", gdl, 0.0, "Concéntricas y tangentes: radios distintos.", determinadas)
+        return ResultadoSolver("inconsistente", gdl, 0.0, imposible, determinadas)
     if inconsistente:
         return ResultadoSolver("inconsistente", gdl, err_max, "Revisá las últimas restricciones o cotas.", determinadas)
     if invertidas:

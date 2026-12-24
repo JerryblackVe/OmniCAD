@@ -2546,3 +2546,21 @@ def test_b1670_con_radios_iguales_no_se_saca_la_tangencia():
     parte = {"restricciones": list(b.restricciones.values()), "cotas": list(b.cotas.values())}
     assert solver._tangencias_imposibles(b, {}, parte) == {tangente}
     assert solver._tangencias_imposibles(b, dict.fromkeys(cotas, 8.0), parte) == set()
+
+
+@pytest.mark.parametrize("tipo, angulo, bien", [("paralela", 0.1, False), ("paralela", 179.9, False),
+                                                ("perpendicular", 89.0, False), ("colineal", 30.0, False),
+                                                ("paralela", 0.001, True), ("paralela", 179.999, True),
+                                                ("perpendicular", 89.999, True)])
+def test_un_angulo_y_una_restriccion_sobre_el_mismo_par_no_encogen_las_lineas(tipo, angulo, bien):
+    b = Boceto()
+    l1, l2 = b.agregar_linea((0, 0), (60, 20)), b.agregar_linea((5, 30), (-20, 45))
+    cota = b.agregar_cota("angulo", [l1, l2], "90")
+    valores = {cota: angulo}
+    assert resolver(b, valores).ok
+    largos = [math.dist(*b._extremos_linea(i)) for i in (l1, l2)]
+    b.agregar_restriccion(tipo, [l1, l2])
+    r = resolver(b, valores)
+    assert r.ok is bien, r.mensaje
+    assert bien or r.mensaje == "El ángulo contradice a la restricción."
+    assert [math.dist(*b._extremos_linea(i)) for i in (l1, l2)] == pytest.approx(largos, rel=0.05)
