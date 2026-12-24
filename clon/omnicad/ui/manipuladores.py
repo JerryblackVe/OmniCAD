@@ -2245,6 +2245,8 @@ class GestorManipuladores(QObject):
                 if caja.styleSheet() != estilo:        # setStyleSheet repule el widget: caro en cada movimiento
                     caja.setStyleSheet(estilo)
                     caja.ajustar_ancho()
+        # el orden de las asas (la primera es la principal), también si una vuelve a aparecer
+        self.cajas = {c: self.cajas[c] for c in pedidas if c in self.cajas}
         self._ubicar_cajas()
         if nuevas:
             QTimer.singleShot(0, self.enfocar_caja)     # tras mostrarlas
@@ -2316,11 +2318,13 @@ class GestorManipuladores(QObject):
         copias, rellenos = self.copias_pantalla() if self.cajas else (None, None)
         ocupadas = self._obstaculos_fijos()
         w, h = self.visor.width(), self.visor.height()
-        for caja in self.cajas.values():
+        for i, caja in enumerate(self.cajas.values()):
             if caja.punto is None:
                 continue
             s, ok = self.pantalla([caja.punto])
-            if not ok[0] or not (-40 <= s[0][0] <= w + 40 and -40 <= s[0][1] <= h + 40):
+            fuera = not ok[0] or not (-40 <= s[0][0] <= w + 40 and -40 <= s[0][1] <= h + 40)
+            # B-548: la principal no se esconde, queda en el borde; si no, el teclado iba a la de al lado (380 copias)
+            if fuera and (i > 0 or not np.isfinite(s[0]).all()):
                 caja.hide()
                 continue
             caja.resize(caja.width(), caja.sizeHint().height())
@@ -2546,6 +2550,8 @@ class GestorManipuladores(QObject):
         """B-345: el asa frena donde la pieza lo admite. Con el asa agarrada, una previa sana guarda los valores; una que
         falla (rojo) los vuelve al último sano y el asa no pasa de ahí en ese sentido hasta soltarla. Lo tecleado no
         pasa por acá: puede quedar en rojo. El tope exacto que conoce un comando va en el asa (`minimo`/`maximo`)."""
+        if not (self._cerrado or self.oculto):
+            self._ubicar_cajas()    # la previa ya está en el visor: las cajas esquivan las copias nuevas (B-1257)
         if self._arrastre is None or self._sano is None:
             return
         actuales = {k: self.valor(k) for k in self._arrastre["claves"]}

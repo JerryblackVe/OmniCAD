@@ -53,3 +53,16 @@ def test_clic_en_el_rotulo_de_la_cantidad_la_enfoca(panel):
     QTest.mouseClick(panel.etiquetas["n1"], Qt.LeftButton)
     QTest.keyClicks(QApplication.focusWidget(), "5")
     assert panel.valores["n1"] == 5
+
+
+def test_lo_tecleado_tras_elegir_la_direccion_va_a_la_extension(panel):
+    """La causa de B-548: en una pieza chica la cajita de la Extensión quedaba fuera de la vista y el teclado iba a la
+    Cantidad de la Dirección 2 («380» daban 380 copias)."""
+    QTest.qWait(100)
+    caja = QApplication.focusWidget()
+    assert getattr(caja, "clave", None) == "d1" and caja.isVisible()
+    QTest.keyClicks(caja, "380")
+    QTest.keyClick(caja, Qt.Key_Return)
+    QApplication.processEvents()
+    assert (panel.valores["n1"], panel.valores["n2"]) == (3, 1)
+    assert panel.valores["d1"].startswith("380")
