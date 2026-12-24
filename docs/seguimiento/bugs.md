@@ -277,7 +277,7 @@ Cada fila salió de comparar la pestaña SÓLIDO (y PLÁSTICO, CONSTRUIR, INSPEC
 | B-2251 | 2 | Sólido › Solevación de 3 perfiles con línea central recta da 8 % menos que Fusion | Abierto | Media | Igualar a Fusion | Chat maestro, tanda 26 | 2026-12-24 |
 | B-2252 | 2 | Sólido › Vaciado: el plan B redondea el fondo de un agujero ciego aunque se pida «Agudo» (8.178,51 mm³ contra 8.213,86) | Abierto | Media | Fondo vivo o aviso | Chat maestro, tanda 26 | 2026-12-24 |
 | B-2253 | 2 | Sólido › Vaciado, gemelos de B-2205: círculo a rectángulo y la solevación ancha de B-1014 quedan con la pared más fina que la pedida donde la unión redondeada no puede (círculo → rectángulo quitando una cara, 0,009 a 0,97 mm de 1; B-1014, 0,21 mm); la app avisa | Abierto | Alta | Pared igual al espesor ±1 % | Chat maestro, tanda 26 | 2026-12-24 |
-| B-2254 | 3 | Tests › (intermitente, ya falla en main) `test_ren04_previa_sin_reinicio::test_abrir_el_panel_y_aceptar_no_esperan`: espera la previa en curso a los 100 ms y suele haber terminado | Abierto | Baja | No depender de cuánto tarda la previa | Tanda 26: solo, en main 318d6e2d falló 2 de 6; a los 100 ms ya había terminado en 7 de 8 (`clon/tests/test_ren04_previa_sin_reinicio.py`) | 2026-12-24 |
+| B-2255 | 3 | Tests › (intermitente, ya falla en main) `test_ren04_previa_sin_reinicio::test_abrir_el_panel_y_aceptar_no_esperan`: espera la previa en curso a los 100 ms y suele haber terminado | Abierto | Baja | No depender de cuánto tarda la previa | Tanda 26: solo, en main 318d6e2d falló 2 de 6; a los 100 ms ya había terminado en 7 de 8 (`clon/tests/test_ren04_previa_sin_reinicio.py`) | 2026-12-24 |
 
 ## Ensamblar (auditoría contra Fusion, 2026-10-25)
 
