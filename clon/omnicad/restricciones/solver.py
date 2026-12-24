@@ -1841,6 +1841,35 @@ def _salir_del_paralelismo(b, fijos_p):
         b.puntos[mover].x, b.puntos[mover].y = qx - dy, qy + dx
 
 
+def _invertir_para_el_angulo(b, valores, fijos_p):
+    """B-1671: contra una línea fija, una horizontal o vertical solo cumple algunos ángulos recorrida al revés, y el
+    solver no puede pasarla por el largo cero: se invierte antes de resolver."""
+    if b.acomodo < 3:
+        return
+    derechas = {r.entidades[0]: r.tipo for r in b.restricciones.values()
+                if r.tipo in ("horizontal", "vertical") and len(r.entidades) == 1}
+    for c in b.cotas.values():
+        if c.tipo != "angulo" or c.id not in valores or len(c.entidades) != 2:
+            continue
+        lineas = [b.curvas.get(i) for i in c.entidades]
+        if any(getattr(l, "tipo", "") != "linea" for l in lineas):
+            continue
+        for linea, fija in (lineas, lineas[::-1]):
+            mover, ancla = (linea.p2, linea.p1) if linea.p2 not in fijos_p else (linea.p1, linea.p2)
+            if linea.id not in derechas or mover in fijos_p or not {fija.p1, fija.p2} <= fijos_p:
+                continue
+            k = 0 if derechas[linea.id] == "horizontal" else 1      # la coordenada que la línea recorre
+            v = [list(np.subtract(b.coords(l.p2), b.coords(l.p1))) for l in lineas]
+            v[lineas.index(linea)][1 - k] = 0.0                     # como va a quedar
+            u, w = (np.multiply(s, d) for s, d in zip(signos_cuadrante(c.datos.get("cuadrante")), v, strict=True))
+            hoy = math.atan2(abs(u[0] * w[1] - u[1] * w[0]), float(u @ w))
+            pedido = math.radians(valores[c.id])
+            if abs(hoy - pedido) > 1e-4 and abs(math.pi - hoy - pedido) < 1e-4:
+                p = list(b.coords(mover))
+                p[k] = 2 * b.coords(ancla)[k] - p[k]
+                b.puntos[mover].x, b.puntos[mover].y = p
+
+
 def foto(boceto):
     """Coordenadas y radios de todo el boceto (`referencia` de `resolver` al empezar a arrastrar un punto, B-732)."""
     return _foto(boceto, {"p": boceto.puntos, "r": boceto.curvas})
@@ -1936,6 +1965,7 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
     fijos = _fijos(boceto)
     antes = foto(boceto) if boceto.cotas else None      # B-2120: si un corte no entra, no queda corrida ninguna parte
     _salir_del_paralelismo(boceto, fijos[0])
+    _invertir_para_el_angulo(boceto, valores, fijos[0])
     sueltos_p, sueltos_r = _sueltas(boceto, grupos, fijos)
     libres_p, libres_r = set(sueltos_p), set(sueltos_r)
     gdl, err_max, inconsistente, invertidas = 2 * len(sueltos_p) + len(sueltos_r), 0.0, False, []

@@ -2508,3 +2508,18 @@ def test_b1918_horizontal_o_vertical_con_cota_de_angulo_gira_la_linea_en_vez_de_
         r = resolver(b, {cota: angulo})
         assert r.ok, (semilla, angulo, r.mensaje)
         assert math.dist(*b._extremos_linea(v)) == pytest.approx(20, abs=1), (semilla, angulo)
+
+
+@pytest.mark.parametrize("fija", [(30, 7), (-30, 7), (30, -7)])
+def test_b1671_contra_una_fija_la_horizontal_se_recorre_al_reves_si_el_angulo_lo_pide(fija):
+    b = Boceto()
+    f, h = b.agregar_linea((0, 0), fija), b.agregar_linea((5, 20), (25, 20))
+    b.agregar_restriccion("fijo", [f])
+    b.agregar_restriccion("horizontal", [h])
+    cota = b.agregar_cota("angulo", [f, h], "90")
+    angulo = math.degrees(math.atan2(abs(fija[1]), fija[0]))
+    valores = {cota: 180 - angulo}      # el suplemento del que se ve con la línea dibujada hacia +x
+    r = resolver(b, valores)
+    (p, q) = b._extremos_linea(h)
+    assert r.ok, r.mensaje
+    assert q[0] - p[0] == pytest.approx(-20, abs=1e-4) and q[1] == pytest.approx(p[1], abs=1e-6)
