@@ -32,7 +32,7 @@ class LienzoProyeccionMixin:
         validas = {r["id"] for r in self.b.proyecciones}
         self._perdidas = [pid for pid in ids if pid in validas]
         if len(self._perdidas) != len(ids):
-            self.mensaje.emit("Algunas proyecciones perdidas ya no existen: se ignoraron.")
+            self.mensaje.emit("Se ignoraron proyecciones que no están.")
 
     def _tanda_proyeccion(self, forma, modo, ref, tipo=None):
         """Argumentos de `Boceto.agregar_proyeccion` para una forma OCC, con el tipo de línea y el vínculo actuales.
@@ -320,7 +320,7 @@ class LienzoProyeccionMixin:
             self.mensaje.emit(str(e))
             return False
         if not prims and not puntos:
-            self.mensaje.emit("Eso no deja ningún perfil sobre el plano del boceto.")
+            self.mensaje.emit("Eso no deja perfil en este plano.")
             return False
         origen = {"modo": "giro", "refs": [ref], "eje": ref_eje, "tolerancia": o["tolerancia_giro"],
                   "invertir": bool(o["invertir_giro"]), "margen": 1.0}
@@ -342,7 +342,7 @@ class LienzoProyeccionMixin:
         from ..restricciones import boceto3d as b3
         o = self.opciones
         if punto is None:
-            self.mensaje.emit("Clic sobre la cara: ese punto dice dónde va la curva.")
+            self.mensaje.emit("Clic en la cara: dónde va la curva.")
             return False
         p = [float(x) for x in punto]
         self._borrar_previa_iso()
@@ -485,7 +485,7 @@ class LienzoProyeccionMixin:
     def _clic_proyectar(self, pos):
         elegir = getattr(self.visor, "elegir_entidad", None) if self.visor is not None else None
         if elegir is None:
-            self.mensaje.emit("La vista 3D todavía no deja elegir del modelo.")
+            self.mensaje.emit("En 3D todavía no se elige del modelo.")
             return
         q = self.visor.mapFromGlobal(self.mapToGlobal(QPoint(int(pos.x()), int(pos.y()))))
         filtros = self._filtros_proyeccion()
@@ -502,9 +502,9 @@ class LienzoProyeccionMixin:
             if (self.herramienta == "perfil_giratorio"
                     and self.opciones.get("eje_giro") == "arista"
                     and self._eje_giro is None):
-                self.mensaje.emit("Hacé clic en una arista recta o un eje del modelo.")
+                self.mensaje.emit("Clic en una arista recta o un eje.")
             else:
-                self.mensaje.emit("Hacé clic en una arista, una cara o un cuerpo del modelo.")
+                self.mensaje.emit("Clic en una arista, cara o cuerpo.")
             return
         if self._hay_tarjeta_proyeccion() and not self._falta_eje_giro():
             self._elegir_proyeccion(info)
@@ -564,7 +564,7 @@ class LienzoProyeccionMixin:
         """Romper vínculo (Fusion: Break Link) de las proyecciones de lo seleccionado."""
         pids = self._proyecciones_de(self.seleccion)
         if not pids:
-            self.mensaje.emit("Romper vínculo: seleccioná geometría proyectada con vínculo.")
+            self.mensaje.emit("Elegí una proyección con vínculo.")
             return False
         ok = self.tratar_perdidas("break", pids)
         if ok:
@@ -589,7 +589,7 @@ class LienzoProyeccionMixin:
             return
         self.set_herramienta("intersecar" if reg["modo"] == "intersect" else "proyectar")
         self._revincular = pid
-        self.mensaje.emit("Re-vincular: clic en lo que reemplaza a la perdida.")
+        self.mensaje.emit("Clic en lo que reemplaza a la perdida.")
 
     def _revincular_con(self, forma, ref):
         from ..nucleo import geometria as geo

@@ -120,7 +120,7 @@ class LienzoCrearMixin:
         self.mensaje.emit(texto)
         self.objetos.notificar()                 # B-2004: la tarjeta de objetos (y su modo) solo vive en Seleccionar
         if h == "estrella" and self._tomar_estrella_elegida():
-            self.mensaje.emit("Estrella elegida: Puntas, Interior y redondeos la rehacen.")
+            self.mensaje.emit("Estrella elegida: sus datos la rehacen.")
         self._emitir_simetria()
         self.herramienta_cambiada.emit(h)
         _registro_uso("boceto_herramienta", {"herramienta": h})
@@ -352,7 +352,7 @@ class LienzoCrearMixin:
         p, salida = self.b._salida_extremo(linea, pid)
         geometria = centro_arco_tangente(p, (p[0] - salida[0], p[1] - salida[1]), xyf)
         if geometria is None:
-            self.mensaje.emit("El arco saldría recto: hacé clic fuera de la línea.")     # H90
+            self.mensaje.emit("Arco recto: clic fuera de la línea.")     # H90
             return None
         nuevo = {}
 
@@ -623,7 +623,7 @@ class LienzoCrearMixin:
                     self.clics = []
                 else:                      # espera: un clic de más en el vacío no agrega puntos
                     del c[plugin.puntos:]
-                    self.mensaje.emit("Arrastrá puntos o asas. Enter confirma, Esc cancela.")
+                    self.mensaje.emit("Arrastrá asas. Enter acepta, Esc cancela.")
         elif h == "linea" and len(c) == 2:
             if math.dist(c[0][1], c[1][1]) < 1e-9:
                 c.pop()
@@ -704,7 +704,7 @@ class LienzoCrearMixin:
         elif h == "arco_tangente":
             if len(c) == 1:
                 if c[0][0] is None or not self._curvas_con_extremo(c[0][0]):
-                    self.mensaje.emit("Hacé clic en el extremo de una curva abierta.")
+                    self.mensaje.emit("Clic en la punta de una curva abierta.")
                     self.clics = []
             elif len(c) == 2:
                 pid = c[0][0]
@@ -774,7 +774,7 @@ class LienzoCrearMixin:
                 if camino is not None and isinstance(self.b.curvas.get(camino), Texto):
                     camino = None
                 if camino is None:
-                    self.mensaje.emit(f"Texto: clic en la otra esquina (o el mismo lugar: {_largo(5)}).")
+                    self.mensaje.emit(f"Otra esquina (mismo lugar: {_largo(5)}).")
                     return                              # falta la 2.ª esquina del cuadro
             en_curva, caja, altura_ini, rect = {}, {}, self.opciones["altura_texto"], None
             if camino is not None:
@@ -818,7 +818,7 @@ class LienzoCrearMixin:
                 self.opciones["ajustes_kerning"] = []          # el kerning a mano es de ESE texto
                 return ok
             if camino is not None:
-                self.mensaje.emit("Texto en curva: las letras siguen la curva elegida.")
+                self.mensaje.emit("Las letras siguen la curva elegida.")
             self.opciones["ajustes_kerning"] = []
             from .asas_boceto import asas_texto
             self._abrir_entrada(["Texto", "Altura", "∠", "Espaciado (%)", "Interlineado"],
@@ -878,7 +878,7 @@ class LienzoCrearMixin:
         ids = self._seleccion_util()
         if not ids:
             if avisar:
-                self.mensaje.emit("Seleccioná primero la geometría (clic en las curvas).")
+                self.mensaje.emit("Primero elegí las curvas.")
             return
         if h == "simetria":
             self.elegir_campo_simetria("eje")

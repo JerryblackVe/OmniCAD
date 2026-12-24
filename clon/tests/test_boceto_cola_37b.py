@@ -89,3 +89,40 @@ def test_b2182_en_mm_los_avisos_quedan_como_antes(ventana):
     assert textos[1] == "Cota de distancia: mayor que 0 (vale -25.4)."
     assert textos[2] == "Cota de radio: máximo 1.000.000 mm."
     assert textos[3] == "Muy chica: mínimo 0,001 mm."
+
+
+# ------------------------------------------------------------ B-2185: a 1024 px con letra al 150 % los avisos entran
+def _avisos_fijos_del_boceto():
+    """Los textos escritos a mano en las llamadas a `mensaje` de ui/*boceto*.py (lo que se rellena al vuelo no se mide)."""
+    import ast
+    from pathlib import Path
+    textos = set()
+    for archivo in (Path(__file__).resolve().parent.parent / "omnicad" / "ui").glob("*boceto*.py"):
+        for n in ast.walk(ast.parse(archivo.read_text(encoding="utf-8"))):
+            if isinstance(n, ast.Call) and n.args and (getattr(n.func, "attr", "") == "mensaje" or (
+                    getattr(n.func, "attr", "") == "emit" and getattr(n.func.value, "attr", "") == "mensaje")):
+                textos |= {c.value for c in ast.walk(n.args[0])
+                           if isinstance(c, ast.Constant) and isinstance(c.value, str) and len(c.value) > 15}
+    return sorted(textos)
+
+
+def test_b2185_los_avisos_fijos_del_boceto_entran_en_la_barra_a_1024_con_letra_al_150(ventana):
+    from PySide6.QtTest import QTest
+    textos = _avisos_fijos_del_boceto()
+    antes = ventana.prefs["interfaz/tamano_pct"]
+    try:
+        ventana.prefs["interfaz/tamano_pct"] = 150
+        ventana.aplicar_tema()
+        ventana.resize(1024, 700)
+        _boceto(ventana, "seleccionar")
+        QTest.qWait(100)
+        cortados = []
+        for t in textos:
+            ventana.mensaje(t)
+            QTest.qWait(1)
+            if ventana.timeline.estado.text() != t:
+                cortados.append(t)
+        assert len(textos) > 80 and ventana.width() == 1024 and not cortados, cortados
+    finally:
+        ventana.prefs["interfaz/tamano_pct"] = antes
+        ventana.aplicar_tema()

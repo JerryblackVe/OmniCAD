@@ -364,7 +364,7 @@ class LienzoModificarMixin:
             self.picks, self.picks_xy = [], []
             self.agregar_pick(cid, self.a_mm(pos), self.entrada.pos() - QPoint(14, 10))
         elif cid is None and de_perfil is None:
-            self.mensaje.emit("Desfase abierto: Enter lo acepta y Esc lo cancela.")
+            self.mensaje.emit("Desfase: Enter acepta, Esc cancela.")
         self.entrada.campos[0].setFocus()
 
     def cambiar_opcion_desfase(self, clave, valor):
@@ -660,7 +660,7 @@ class LienzoModificarMixin:
         referencia) manda sobre el punto seleccionado, si hay uno."""
         from .dialogo_autorestringir import ELEGIR_DATUM, DialogoAutoRestringir
         if not self.b.curvas and not self.b.puntos:
-            self.mensaje.emit("Restringir automáticamente: el boceto está vacío.")
+            self.mensaje.emit("Nada que restringir: boceto vacío.")
             return []
         if datum is None:
             puntos = [i for i in self.seleccion if i in self.b.puntos]

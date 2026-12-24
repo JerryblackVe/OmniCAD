@@ -278,7 +278,7 @@ class LienzoDibujoMixin:
             self._rojo_previa = False
         p.restore()
         if self._previa_fuera and not self._aviso_previa_fuera:      # una sola vez por cruce, como el aviso de lo ya dibujado
-            self.mensaje.emit("⚠ En rojo: pasa de media vuelta o se sale de la cara.")
+            self.mensaje.emit("⚠ Rojo: sale de la cara o pasa de 180°.")
         self._aviso_previa_fuera = self._previa_fuera
         self._dibujar_campos_vivos(p)
         if self._nota_error is not None:
