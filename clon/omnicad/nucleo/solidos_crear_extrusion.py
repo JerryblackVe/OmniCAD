@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from . import geometria as geo
 import math
+from .pared_abierta import MUY_CERRADA, cara_de_pared
 from .solidos_crear_occ import _registrar_tema
 from .solidos_crear_comun import (
     _MARGEN, _aristas_de, _cadenas, _caja_proyectada, _cara, _caras_de, _engrosar_lamina, _explorar, _extremos,
@@ -584,17 +585,24 @@ def _herramienta_extrusion(caras, abiertas, n, base, lados, delgado):
         lo = min([0.0] + [d for d, _ in lados])
         hi = max([0.0] + [d for d, _ in lados])
         t, ubic = float(delgado["espesor"]), delgado.get("ubicacion", "centro")
-        for w in abiertas:
-            lamina = BRepPrimAPI_MakePrism(_trasladar(w, n * (base + lo)), _gvec(n * (hi - lo))).Shape()
-            if ubic == "lado1":
-                solidos.append(_engrosar_lamina(lamina, t))
-            elif ubic == "lado2":
-                solidos.append(_engrosar_lamina(lamina, -t))
-            elif ubic == "centro":
-                solidos += [_engrosar_lamina(lamina, t / 2), _engrosar_lamina(lamina, -t / 2)]
-            else:
-                raise geo.ErrorGeometria(f"Ubicación de pared desconocida: {ubic}")
-    return _unir(solidos)
+        lados_pared = {"lado1": (t, 0.0), "lado2": (0.0, t), "centro": (t / 2, t / 2)}
+        if ubic not in lados_pared:
+            raise geo.ErrorGeometria(f"Ubicación de pared desconocida: {ubic}")
+        izquierda, derecha = lados_pared[ubic]
+        try:
+            paredes = []
+            for w in abiertas:
+                lamina = BRepPrimAPI_MakePrism(_trasladar(w, n * (base + lo)), _gvec(n * (hi - lo))).Shape()
+                paredes += [_engrosar_lamina(lamina, e) for e in (izquierda, -derecha) if e]
+            unida = _unir(solidos + paredes)
+            _validar(unida, "Extrusión")
+            return unida
+        except geo.ErrorGeometria:          # B-2267: el espesor pasa el radio de la curva: una sola cara y un prisma
+            paredes = [BRepPrimAPI_MakePrism(cara_de_pared(_trasladar(w, n * (base + lo)), n, izquierda, derecha),
+                                             _gvec(n * (hi - lo))).Shape() for w in abiertas]
+            if not all(geo.es_valida(p) for p in paredes):
+                raise geo.ErrorGeometria(MUY_CERRADA)
+    return _unir(solidos + paredes if abiertas else solidos)
 
 
 def _distancia_a_plano(origen, n, cara_plana):
