@@ -241,6 +241,7 @@ class Lienzo(_LienzoBaseMixin,
     info = Signal(str)          # medidas de lo elegido, como Fusion ("1 línea de boceto | Longitud: …")
     seleccion_cambiada = Signal()   # la ventana la refleja en el navegador
     aviso = Signal(str)         # aviso flotante (p. ej. una operación borró restricciones o cotas)
+    conflictos_nombrados = Signal(str, str)     # «Qué choca»: los nombres (un renglón cada uno) y la frase entera
     opcion_movida = Signal(str, object)   # un asa de plugin cambió una opción: la tarjeta la muestra
     simetria_estado = Signal(object)    # lo que muestra el panel SIMETRÍA (ver `estado_simetria`)
     proyeccion_estado = Signal(object)  # lo que muestra la tarjeta de Proyectar (ver `estado_proyeccion`)

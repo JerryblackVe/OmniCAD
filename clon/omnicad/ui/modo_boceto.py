@@ -1509,7 +1509,7 @@ class ModoBoceto(QObject):
                  "Restringe el boceto automáticamente y lo termina. Si no se puede "
                  "(vacío o con más de 250 cosas dibujadas), lo termina igual."),
                 ("sk_conflictos", "Qué choca", "F5", "boceto_conflicto", self._conflictos,
-                 "Dice cuántas restricciones y cotas chocan (quedan en rojo; el ⚠ de la paleta las nombra): quitando una se "
+                 "Nombra las restricciones y cotas que chocan (quedan en rojo): quitando una se "
                  "resuelve. Sin conflicto, dice cuáles sobran (no fijan nada nuevo) y las deja elegidas."),
                 ("sk_limpiar", "Limpiar geometría", None, "limpiar_malla", lambda: self._en_lienzo("limpiar_geometria"),
                  "Para lo importado (SVG, DXF, imagen): en todo el boceto borra curvas repetidas, cierra huecos de hasta "
@@ -1574,6 +1574,7 @@ class ModoBoceto(QObject):
         self.lienzo.texto_en_edicion.connect(self._opciones_de_texto)
         self.lienzo.info.connect(v.info_seleccion)               # "1 línea de boceto | Longitud: …"
         self.lienzo.aviso.connect(lambda t: v.aviso_flotante(t))
+        self.lienzo.conflictos_nombrados.connect(self._ver_conflictos)
         self.paleta = PaletaBoceto(area)
         self.paleta.terminar.connect(self.terminar)
         self.paleta.mirar_a.connect(lambda: visor.animar_vista(lambda: visor.mirar_a_plano(self.plano)))
@@ -2131,6 +2132,10 @@ class ModoBoceto(QObject):
                 "Desde referencia: clic en el punto de partida (Esc sale).")
             if pid is not None:
                 self.lienzo.auto_restringir_dialogo(datum=pid)
+
+    def _ver_conflictos(self, lista, entera):
+        self.v.area.toast.hide()                        # pedirlo de nuevo no cuenta como otro aviso
+        self.v.aviso_flotante(lista, "advertencia", entera)
 
     def _conflictos(self):
         if self.activo:
