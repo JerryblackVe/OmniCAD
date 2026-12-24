@@ -452,8 +452,9 @@ class LienzoProyeccionMixin:
     def _filtros_proyeccion(self):
         """Tipos de entidad que elige el próximo clic con la herramienta y el filtro actuales."""
         h = self.herramienta
-        if self._revincular is not None:
-            return {"cuerpo", "cara", "arista", "vertice"}
+        if self._revincular is not None:      # lo mismo que admite la herramienta con que se proyectó, como la API
+            trabajo = {"plano", "eje", "punto", "punto_boceto"} if h == "proyectar" else set()
+            return {"cuerpo", "cara", "arista", "vertice", "curva_boceto"} | trabajo
         if h == "incluir_3d" or (h == "perfil_giratorio" and self.opciones["eje_giro"] == "arista"
                                  and self._eje_giro is None):
             return {"arista", "cara", "vertice"} if h == "incluir_3d" else {"arista", "eje"}   # B-619d: un eje también vale
@@ -602,13 +603,19 @@ class LienzoProyeccionMixin:
             if reg["modo"] == "giro":
                 giro = {"eje": ent.como_eje(ent.resolver(reg["eje"], self.estado_referencias())),
                         "tolerancia": reg["tolerancia"], "invertir": reg["invertir"], "margen": reg.get("margen", 1.25)}
-            prims, puntos = ent.proyectar_entidad(ent.Entidad(ref.get("tipo", "cuerpo"), forma=forma), self.plano,
-                                                  reg["modo"], giro)
+            # un plano, un eje o un punto de trabajo no traen forma: la entidad sale de la referencia
+            entidad = ent.resolver(ref, self.estado_referencias()) if forma is None else \
+                ent.Entidad(ref.get("tipo", "cuerpo"), forma=forma)
+            prims, puntos = ent.proyectar_entidad(entidad, self.plano, reg["modo"], giro)
+            infinitas = {}           # B-1915: lo que se elige acá solo es infinito si es un eje o la traza de un plano
+            if forma is None and entidad.punto is None and (entidad.eje is not None or entidad.plano is not None):
+                infinitas = {str(k): 0.0 for k in range(len(prims))}
         except (geo.ErrorGeometria, ent.ErrorReferencia, ErrorBoceto) as e:
             self.mensaje.emit(str(e))
             return False
-        quitadas = []                       # B-1915: {} = lo que se elige acá nunca es infinito, aunque antes fuera un eje
-        if not self.aplicar_cambio(lambda: quitadas.append(self.b.revincular(pid, [ref], prims, puntos, {})), anclar=False):
+        quitadas = []
+        if not self.aplicar_cambio(lambda: quitadas.append(self.b.revincular(pid, [ref], prims, puntos, infinitas)),
+                                   anclar=False):
             return False
         self.perdidas = [i for i in self.perdidas if i != pid]
         self._revincular = None

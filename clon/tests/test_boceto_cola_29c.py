@@ -5,7 +5,7 @@ import math
 import pytest
 import test_boceto_rep_pantalla as rep
 from PySide6.QtTest import QTest
-from test_boceto_cola_28c import _clic_mm
+from test_boceto_cola_28c import _clic_mm, _eje_perdido
 from omnicad import api
 from omnicad.nucleo import geometria as geo
 from omnicad.restricciones import Boceto, resolver
@@ -225,3 +225,18 @@ def test_b1922_el_boceto_3d_no_sigue_a_un_cuerpo_posterior():
                                ("intersect_curves", {"faces": ">Z", "body": "Cuerpo1", "curves": [linea]}),
                                ("include_3d_geometry", {"faces": ">Z", "body": "Cuerpo2", "link": False})):
         assert _pedir(s, herramienta, sketch="B", **datos)["avisos"] == []
+
+
+def test_revincular_en_la_ventana_deja_elegir_un_eje_de_trabajo_con_el_clic(ventana):
+    v = ventana
+    v.resize(1400, 900)
+    s = api.Sesion(v.doc)
+    otro = _pedir(s, "create_construction_axis", type="dos_planos", references=["XY", "YZ"])["result"]["axis"]["id"]
+    lz, mensajes = _eje_perdido(v, s)                       # se proyectó el eje X y se suprimió
+    assert {"plano", "eje", "punto", "punto_boceto", "curva_boceto"} <= lz._filtros_proyeccion()
+    _clic_mm(v, 0, 8, 0)                                     # el eje de trabajo sobre Y
+    assert not lz.perdidas, (mensajes, v.cuadros)
+    registro = lz.b.proyecciones[0]
+    assert registro["refs"] == [{"tipo": "eje", "id": otro}] and registro["infinitas"]
+    a, b = (lz.b.coords(p) for p in lz.b.curvas[registro["ids"][0]].puntos())
+    assert abs(a[0]) < 1e-6 and abs(b[0]) < 1e-6 and abs(a[1] - b[1]) > 1
