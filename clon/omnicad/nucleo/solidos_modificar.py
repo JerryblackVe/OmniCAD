@@ -2647,7 +2647,7 @@ def _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos, rapid
     if sumo:        # B-2170: el intento con la cadena deja tolerancias cambiadas en el cuerpo y el reintento fallaba
         copia = BRepBuilderAPI_Copy(forma)
         limpia = copia.Shape()
-        elegidas_limpias = [TopoDS.Face(copia.ModifiedShape(c)) for c in caras]
+        elegidas_limpias = [geo._cara_copiada(copia, c) for c in caras]     # B-2263: la base queda invertida
     if len(cadena) < total:
         try:
             return _vaciar_elegidas(forma, cadena, ti, te, union, avisos, rapido)
