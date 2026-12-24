@@ -2910,6 +2910,7 @@ Extruye perfiles coplanares de uno (sketch y profile) o varios bocetos (profiles
   - `side2_extent` ("distance" | "to_object" | "all"; opcional, por defecto `"distance"`): extensión propia del lado 2 con direction=two_sides: distance (distance2), to_object (hasta side2_to) o all.
   - `side2_to` (texto; opcional, por defecto `null`): cara (selector o id), plano o cuerpo límite del lado 2; obligatorio con side2_extent=to_object. Usa to_mode y to_offset.
   - `profiles` (lista de objeto o null; opcional, por defecto `null`): lista de perfiles coplanares, p. ej. [{"sketch": "A", "profile": 0}, {"sketch": "B", "profile": "all"}]. sketch es id o nombre y profile usa las opciones de profile (0 por defecto). Sin sketch, profile ni open_curves externos.
+  - `face_shape` ("curved" | "flat"; opcional, por defecto `"curved"`): con un perfil de un boceto sobre una cara curva: "curved" (lo envuelve en la cara) o "flat" (frente plano y lados paralelos desde el ancla del boceto); join o cut, una distancia.
 - CLI: `omnicad call extrude --doc pieza.omnicad`
 
 ### `revolve`

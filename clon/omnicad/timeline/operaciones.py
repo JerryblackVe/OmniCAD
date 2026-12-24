@@ -1605,7 +1605,8 @@ class OpExtrusion(_OpConPerfiles):
               "distancia": "10 mm", "hasta": None, "extension2": "distancia", "distancia2": "10 mm", "hasta2": None,
               "conicidad": "0 deg", "conicidad2": "0 deg", "espesor": "", "ubicacion": "lado1", "invertir": False,
               "hasta_modo": "cara", "desfase_hasta": "0 mm", "curvas": [], "cadena": True,
-              "simetrica": False, "operacion": "nuevo", "objetivo": "", "objetivos": []}
+              "simetrica": False, "operacion": "nuevo", "objetivo": "", "objetivos": [], "forma_cara": "curvo"}
+    # forma_cara (P-607): con un perfil de una cara curva, "curvo" lo envuelve; "recto" lo estira plano desde el ancla.
     # cadena: «Tangent Chain» de Fusion (solo delgada, marcada por defecto): suma a las curvas elegidas las que les siguen
     # tangentes. B-519: redondear las esquinas del boceto después deja las placas unidas por los arcos nuevos.
     EXPRESIONES = ("distancia", "distancia2", "desfase_inicio", "conicidad", "conicidad2", "espesor", "desfase_hasta")
@@ -1623,7 +1624,7 @@ class OpExtrusion(_OpConPerfiles):
     OPCIONES = {"tipo": ("solida", "delgada"), "inicio": ("plano", "desfase", "objeto"), "direccion": DIRECCIONES,
                 "medida": ("mitad", "total"), "extension": ("distancia", "objeto", "todo"),
                 "extension2": ("distancia", "objeto", "todo"), "hasta_modo": ("cara", "adyacentes", "cuerpo", "a_traves"),
-                "ubicacion": ("lado1", "lado2", "centro"),
+                "ubicacion": ("lado1", "lado2", "centro"), "forma_cara": ("curvo", "recto"),
                 "operacion": {**OPERACIONES_CUERPO, "componente_nuevo": "Componente nuevo"}}
 
     def expresiones(self):
@@ -1647,7 +1648,7 @@ class OpExtrusion(_OpConPerfiles):
             raise ErrorOperacion("No disponible: solo una distancia, un lado.")
         from .ops_solido import OpRepujado
         return OpRepujado(self.id, self.nombre, perfiles=[dict(r, tipo="perfil", boceto=r.get("boceto") or p["boceto"]) for r in p["perfiles"]], caras=[envueltos[0]["cara"]], profundidad=p["distancia"],
-                          tipo="relieve" if p["operacion"] == "unir" else "grabado", envolver=True)     # unir sale y cortar entra solo: `invertir` (que la API pone en cortar) no cuenta
+                          tipo="relieve" if p["operacion"] == "unir" else "grabado", envolver=True, recto=p.get("forma_cara") == "recto")     # unir sale y cortar entra solo: `invertir` (que la API pone en cortar) no cuenta
 
     def ejecutar(self, estado, ctx):
         repujado = self._envuelta(estado)

@@ -194,7 +194,7 @@ def extrude(sesion, sketch: str | None = None, profile: Perfiles = 0, distance: 
             taper_angle2: Expr | None = None, open_curves: list[int] | None = None, body: str | None = None,
             tangent_chain: bool = True,
             side2_extent: Literal["distance", "to_object", "all"] = "distance", side2_to: str | None = None,
-            profiles: list[dict] | None = None):
+            profiles: list[dict] | None = None, face_shape: Literal["curved", "flat"] = "curved"):
     """
     sketch: id o nombre del boceto de los perfiles; vacío si el perfil son solo caras (faces) o si usás profiles.
     profile: perfil(es): índice (get_sketch los lista), lista de índices, "all", "largest", "text" (las letras de los textos, sin sus huecos), "text:<id>" o "sketch" (todos los perfiles sin esos huecos). Se ignora con open_curves.
@@ -228,6 +228,7 @@ def extrude(sesion, sketch: str | None = None, profile: Perfiles = 0, distance: 
     open_curves: ids de curvas ABIERTAS de sketch (get_sketch) para extruir con thin=true; reemplazan a profile.
     tangent_chain: con open_curves, suma las curvas tangentes a cada una, también al recalcular; true por defecto.
     body: cuerpo donde se evalúan los selectores de faces, start_object, to y side2_to; vacío = el único cuerpo.
+    face_shape: con un perfil de un boceto sobre una cara curva: "curved" (lo envuelve en la cara) o "flat" (frente plano y lados paralelos desde el ancla del boceto); join o cut, una distancia.
     """
     if sketch is None and profiles is None and not faces:
         raise error("INVALID_ARGUMENTS", "Falta el perfil: sketch (con profile), profiles (varios bocetos) o faces "
@@ -292,6 +293,10 @@ def extrude(sesion, sketch: str | None = None, profile: Perfiles = 0, distance: 
          "invertir": reverse,
          "conicidad": texto_expr(taper_angle),
          "conicidad2": texto_expr(taper_angle if taper_angle2 is None else taper_angle2)}
+    if face_shape == "flat":
+        if not any(br_i.envuelto for _sop, br_i, _elegidos in grupos):
+            raise error("INVALID_ARGUMENTS", "face_shape=flat necesita un boceto sobre una cara curva.")
+        p["forma_cara"] = "recto"
     if faces:
         from .herramientas_modificar import _refs
         p["caras"] = _refs(sesion, faces, "cara", body)[0]
