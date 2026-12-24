@@ -517,3 +517,20 @@ def test_b2148_cada_muestra_dice_su_color_y_la_blanca_tiene_borde(ventana):
     imagen = botones[-1].icon().pixmap(16, 16).toImage()
     assert imagen.pixelColor(0, 0) != imagen.pixelColor(imagen.width() // 2, imagen.height() // 2)
     fila.deleteLater()
+
+
+def test_b2102_el_motivo_largo_del_plugin_queda_entero_en_el_tooltip(ventana, monkeypatch):
+    motivo = "No se pudo leer esa imagen porque el formato no sirve: usá PNG, JPG, BMP, GIF o WEBP."
+    plugin = sdk.Plugin(2)
+
+    def falla(_sesion, _valores):
+        raise ValueError(motivo)
+
+    plugin.accion("b2102", "Falla", [("alto", "Alto", "entero")], ayuda="Prueba.", valores={"alto": 1})(falla)
+    tipo, visual = next(iter(sdk._validar_acciones(plugin, "prueba", set()).items()))
+    monkeypatch.setitem(sdk.COMANDOS_VISUALES, tipo, visual)
+    panel = _abrir(ventana, monkeypatch, tipo)
+    panel.aceptar()
+    QApplication.processEvents()
+    assert motivo in panel.mensaje.toolTip() + panel.mensaje.text()
+    panel.cancelar()

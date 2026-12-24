@@ -964,7 +964,7 @@ class _AccionPlugin(_ComandoPlugin):
             if toast := getattr(getattr(ctx.ventana, "area", None), "toast", None):
                 toast.hide()         # el flotante habla de un paso que ya se deshizo
             motivo = str(exc).rpartition("como estaba): ")[2]    # sin «El paso … falló y se deshizo»
-            raise ErrorComando(_renglon(motivo)) from exc
+            raise ErrorComando(motivo) from exc      # B-2102: la tarjeta acorta y deja el texto entero en el tooltip
 
 
 def _nombre_color(hexa):
