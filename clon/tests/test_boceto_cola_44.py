@@ -47,3 +47,21 @@ def test_p582_el_empalme_entre_linea_y_arco_conserva_la_cota_de_largo(juntas):
         a, z = (b.coords(p) for p in b.curvas[linea].extremos())
         cruz = (z[0] - a[0]) * (b.coords(v)[1] - a[1]) - (z[1] - a[1]) * (b.coords(v)[0] - a[0])
         assert abs(cruz) / math.dist(a, z) < 1e-4                                            # y sobre la recta de la línea
+
+
+# ------------------------------------------------------------ P-224: al crear un boceto, el nombre del plano lo elige
+@pytest.mark.parametrize("nombre", ["XY", "XZ", "YZ"])
+def test_p224_el_nombre_del_plano_lo_elige_al_crear_un_boceto(ventana, nombre):
+    from PySide6.QtCore import QPointF
+    v = ventana.visor
+    v.config.visibilidad["planos_origen"] = v.config.visibilidad["nombres_planos_origen"] = True
+    v.config.origen.update(xy=True, xz=True, yz=True)
+    ventana.crear_boceto()
+    ref, texto, pl, (_u0, _v0, u1, v1) = next(f for f in v._planos_con_nombre() if f[0] == nombre)
+    s, ok = v._a_pantalla(pl.a_3d(u1, v1), v.matriz_mvp())
+    assert ok[0]
+    fm = v._nombres_planos.fontMetrics()
+    pos = QPointF(round(s[0][0]) + 4 + fm.horizontalAdvance(texto) - 2, round(s[0][1]) - 4 - 2)   # la última letra
+    hit = v.elegir(pos)
+    assert hit is not None and hit["ref"] == nombre, hit
+    ventana._cancelar_eleccion()
