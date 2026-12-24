@@ -11,6 +11,7 @@ from .editor_boceto_comun import (
     PEDIR_DISTANCIA,
     PICKS,
     PISTA_DESFASE,
+    gdl_a_la_vista,
     maneras,
     QDialog,
     QEventLoop,
@@ -499,7 +500,7 @@ class LienzoModificarMixin:
         nota = {"dos": "Dos lados", "simetrico": "Simétrico"}.get(self._desfase_modo) or self._lado_desfase(polis)
         if self.b.curvas[self.picks[0]].tipo == "elipse" and not self._desfase_perfil:
             nota += " · " + ("Elipse (cerca de un eje)" if self._desfase_elipse else "Óvalo (lejos de los ejes)")
-        return polis, " · ".join([nota, *avisos]), False
+        return polis, " · ".join([*avisos, nota]), False     # el aviso primero: la barra corta por el final
 
     def _campos_que_fallan(self, textos):
         """En Dos lados, cuáles de las dos distancias no se pueden hacer por sí solas (vacío si falla el conjunto)."""
@@ -643,7 +644,8 @@ class LienzoModificarMixin:
             agregado["lista"] = auto_restringir(self.b, self.valores_cotas(), **opciones)
         if self.aplicar_cambio(hacer):
             n = len(agregado.get("lista", []))
-            estado = "todo fijo" if self.resultado.gdl == 0 else f"se puede mover de {maneras(self.resultado.gdl)}"
+            gdl = gdl_a_la_vista(self.b, self.valores_cotas, self.resultado.gdl)
+            estado = "todo fijo" if gdl == 0 else f"se puede mover de {maneras(gdl)}"
             self.mensaje.emit(f"Se agregaron {n} restricciones o cotas ({estado}).")
             return agregado["lista"]
         return []
