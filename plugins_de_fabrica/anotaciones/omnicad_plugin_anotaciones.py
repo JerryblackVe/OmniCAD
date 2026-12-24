@@ -274,7 +274,7 @@ def _apagar(doc):
 @plugin.accion("anotar", "Anotar", [
     ("herramienta", "Herramienta", "opciones", {"opciones": HERRAMIENTAS, "por_fila": 2, "etiqueta_arriba": True, "inicial_de": "herramienta",
         "ayuda": "Pincel y resaltador se dibujan arrastrando; la flecha, de un punto a otro; el texto, con un clic."}),
-    ("dibujar_en", "Dibujar en", "opciones", {"opciones": BOTONES_MODO, "por_fila": 5, "etiqueta_arriba": True, "inicial_de": "dibujar_en",
+    ("dibujar_en", "Dibujar en", "opciones", {"opciones": BOTONES_MODO, "por_fila": 3, "etiqueta_arriba": True, "inicial_de": "dibujar_en",
         "ayuda": "Libre: sobre la pieza bajo el mouse. En una cara: en el plano de la cara que tocás (si es curva, "
                  "el plano que la roza en ese punto). Piso, Frente y Lado: en los planos XY, XZ e YZ, que se ven en la vista."}),
     ("texto", "Texto", "texto", {"visible_si": {"herramienta": "texto"}, "a_la_vista": True,

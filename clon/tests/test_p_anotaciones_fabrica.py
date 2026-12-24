@@ -436,7 +436,7 @@ def test_la_tarjeta_no_se_corta_con_letra_grande(cargar, monkeypatch, tmp_path):
     tipo = "plugin_anotaciones__anotar"
     monkeypatch.setitem(CATALOGO, tipo, crear_comando(tipo, sdk.COMANDOS_VISUALES[tipo]))
     ini = QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)
-    ini.setValue("interfaz/tamano_pct", 120)
+    ini.setValue("interfaz/tamano_pct", 150)
     v = VentanaPrincipal(prefs=Preferencias(ini))
     v.show()
     v.acciones[tipo].trigger()
