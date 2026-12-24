@@ -703,12 +703,6 @@ def _ranura(caso, construccion=False):
     return b, ids
 
 
-def _resolver_cotas(b):
-    r = resolver(b, {k: float(c.expresion) for k, c in b.cotas.items()})
-    assert r.ok, r.mensaje
-    return r
-
-
 def _recorrido(b, ids):
     eje = b.curvas[ids[-1]]
     return b.radio(eje.id), b.coords(eje.centro), b.coords(eje.inicio), b.coords(eje.fin)
