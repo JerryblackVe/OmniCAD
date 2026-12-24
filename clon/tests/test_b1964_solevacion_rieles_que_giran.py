@@ -50,6 +50,8 @@ def _a_grados(perfil, giro, hueco=False):
     ("cuadrado", -45, 7778.47),      # el espejo
     ("cuadrado", 60, 7814.68),
     ("cuadrado", 120, 6553.25),
+    ("cuadrado", 130, 6178.23),
+    ("cuadrado", 134, 6019.60),
     ("cuadrado", 135, 6798.83),
     ("circulo", 120, 7228.24),       # más de 90°: antes «no encierra volumen»
     ("circulo", 135, 6491.19),
@@ -57,6 +59,16 @@ def _a_grados(perfil, giro, hueco=False):
 def test_b1964_cada_angulo_como_fusion(perfil, giro, fusion):
     d, bocetos, rieles = _a_grados(perfil, giro)
     assert geo.volumen(d.solevar(bocetos, rieles)) == pytest.approx(fusion, rel=0.01)
+
+
+@pytest.mark.parametrize(("giro", "antes"), [(1, 10251.42), (3, 10252.35), (5, 10253.34)])
+def test_b1964_una_esquina_pegada_al_riel_no_cambia_lo_guardado(giro, antes):
+    """Cuadrado → círculo, riel curvo, esquina casi sobre el riel: el tope de las esquinas corridas no toca la versión 5."""
+    d = Pieza()
+    en_el_lado = 10 * math.cos(math.radians(45)) / math.cos(math.radians(45 - giro))
+    bocetos = [d.boceto(_lados([_polar(10, giro + 90 * i) for i in range(4)])), d.boceto(_circulo(10), 40)]
+    d.solevar(bocetos, [d.riel((en_el_lado, 0, 0), (13, 0, 20), (10, 0, 40))])
+    assert _volumen(_guardado(d.s.doc, 5)) == pytest.approx(antes, rel=1e-5)
 
 
 @pytest.mark.parametrize(("perfil", "giro"), [("circulo", 45), ("circulo", 120), ("cuadrado", 60), ("cuadrado", 90)])

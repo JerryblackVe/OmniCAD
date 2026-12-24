@@ -114,6 +114,30 @@ def test_b1959_receta_vieja_no_proporcional_o_con_riel_abre_igual(version, aviso
     assert len(geo.caras(sfc.solevar_superficie(secciones, **viejo))) == 8
 
 
+def _rectangulo(ancho, alto, r, z):
+    a, b, k = ancho / 2, alto / 2, r * (1 - 2**-0.5)
+    def p(x, y):
+        return gp_Pnt(x, y, z)
+    curvas = []
+    for desde, entra, medio, sale in [((-a + r, -b), (a - r, -b), (a - k, -b + k), (a, -b + r)),
+                                      ((a, -b + r), (a, b - r), (a - k, b - k), (a - r, b)),
+                                      ((a - r, b), (-a + r, b), (-a + k, b - k), (-a, b - r)),
+                                      ((-a, b - r), (-a, -b + r), (-a + k, -b + k), (-a + r, -b))]:
+        curvas += [GC_MakeSegment(p(*desde), p(*entra)).Value(), GC_MakeArcOfCircle(p(*entra), p(*medio), p(*sale)).Value()]
+    return _alambre(*curvas)
+
+
+def test_b1959_si_unir_moveria_la_pared_queda_como_mantener():
+    """40×10 → 10×40: cada tramo cambia tanto de largo que unir juntaba otros puntos (14 692 mm³ en vez de 16 397)."""
+    secciones = [_rectangulo(40, 10, 2, 0), _rectangulo(10, 40, 2, 30)]
+    suelta = sc.solevar(secciones)
+    unida = sc.solevar(secciones, fusionar_tangentes=True)
+    assert geo.es_valida(unida) and len(geo.caras(unida)) == len(geo.caras(suelta))
+    assert geo.volumen(unida) == pytest.approx(geo.volumen(suelta), rel=1e-6)
+    lamina = sfc.solevar_superficie(secciones, fusionar_tangentes=True)
+    assert geo.area(lamina) == pytest.approx(geo.area(sfc.solevar_superficie(secciones)), rel=1e-6)
+
+
 def test_b1959_las_esquinas_no_se_redondean():
     def media_luna(k, z):
         return _alambre(GC_MakeSegment(gp_Pnt(0, -8 * k, z), gp_Pnt(0, 8 * k, z)).Value(),
