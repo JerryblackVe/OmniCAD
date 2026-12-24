@@ -508,6 +508,8 @@ class VentanaPrincipal(QMainWindow):
         self.paginas = QStackedWidget()
         self.paginas.addWidget(self.trabajo)
         self.paginas.addWidget(self.pagina_inicio)
+        self._aviso_inicio = None
+        self.paginas.currentChanged.connect(lambda _i: self._avisos_al_diseno())
         derecha.addWidget(self.paginas, 1)
         central = QWidget()
         h = QHBoxLayout(central)
@@ -1370,10 +1372,10 @@ class VentanaPrincipal(QMainWindow):
         caja.exec()
         return botones.get(caja.clickedButton())
 
-    def recargar_plugin(self, nombre, ruta=None):
+    def recargar_plugin(self, nombre, ruta=None, aceptados=()):
         """P-407 (ver `recarga_plugins`): lo usan Archivo › Plugins y, para agentes, la herramienta reload_plugin."""
         from . import recarga_plugins
-        return recarga_plugins.recargar(self, nombre, ruta)
+        return recarga_plugins.recargar(self, nombre, ruta, aceptados)
 
     def preferencias(self, _marcado=False, pagina="general"):
         dlg = DialogoPreferencias(self.prefs, self, pagina)
@@ -1582,8 +1584,24 @@ class VentanaPrincipal(QMainWindow):
             self._mostrar_estado(self._info_sel or self._texto_estado)
 
     def aviso_flotante(self, texto, nivel="advertencia", detalle=None):
-        """Aviso abajo a la derecha de la vista ("1 advertencia(s)" + texto + "Más información")."""
-        self.area.toast.mostrar(texto, nivel, detalle)
+        """Aviso abajo a la derecha de la vista ("1 advertencia(s)" + texto + "Más información"). En Inicio la vista está
+        tapada: sale ahí y queda hasta cerrarlo o pasar a un diseño (B-2107)."""
+        if self.paginas.currentWidget() is not self.pagina_inicio:
+            return self.area.toast.mostrar(texto, nivel, detalle)
+        aviso = self._aviso_inicio
+        if aviso is None:
+            aviso = self._aviso_inicio = AvisoFlotante(self.pagina_inicio)
+            self.pagina_inicio.layout().addWidget(aviso, 0, Qt.AlignRight)
+        elif not aviso.isHidden():      # dos al arrancar: «Más información» cuenta los dos
+            detalle = f"{aviso._detalle}\n\n{detalle or texto}"
+        aviso.mostrar(texto, nivel, detalle, fijo=True)
+
+    def _avisos_al_diseno(self):
+        """B-2107: el aviso que no se cerró en Inicio sigue en el diseño que se abre."""
+        aviso = self._aviso_inicio
+        if aviso is not None and not aviso.isHidden() and self.paginas.currentWidget() is self.trabajo:
+            aviso.hide()
+            self.area.toast.mostrar(aviso.texto.text(), aviso._nivel, aviso._detalle)
 
     def avisar_plugins(self):
         """Al abrir: un plugin activo que no cargó (antes solo faltaban sus botones) o uno de fábrica sin actualizar."""
@@ -1597,11 +1615,7 @@ class VentanaPrincipal(QMainWindow):
             detalle = "Archivo › Plugins › Actualizar… (si está activo, destildalo y reiniciá)."
         else:
             return
-        if self.paginas.currentWidget() is not self.pagina_inicio:
-            return self.aviso_flotante(texto[:60], detalle=detalle)
-        aviso = AvisoFlotante(self.pagina_inicio)      # el de la vista queda tapado por Inicio
-        self.pagina_inicio.layout().addWidget(aviso, 0, Qt.AlignRight)
-        aviso.mostrar(texto[:60], "advertencia", detalle)
+        self.aviso_flotante(texto[:60], detalle=detalle)
 
     def _anunciar_avisos(self):
         """Cuando un paso del timeline pasa a tener aviso o error, lo anuncia con el aviso flotante."""
@@ -1766,6 +1780,7 @@ class VentanaPrincipal(QMainWindow):
     def mostrar_inicio(self):
         """La casa: la pantalla Inicio en lugar de la cinta, la vista y el timeline. El documento sigue abierto.
         False si un boceto no se pudo terminar."""
+        self._cerrar_viva()
         if not self._salir_de_boceto():
             return False
         self._preparar_inicio()
@@ -1797,6 +1812,7 @@ class VentanaPrincipal(QMainWindow):
             self.cambiar_pestana(self._indice_doc)
 
     def _nuevo_desde_inicio(self, unidad):
+        self._cerrar_viva()
         if self._salir_de_boceto():
             doc = Documento()
             doc.fijar_unidades(longitud=unidad)
@@ -1823,6 +1839,8 @@ class VentanaPrincipal(QMainWindow):
         False si no se pudo (un boceto que no terminó)."""
         if not 0 <= i < len(self._pestanas):
             return False
+        if i != self._indice_doc:
+            self._cerrar_viva()
         if i != self._indice_doc and not self._salir_de_boceto():
             self.pestanas.poner_actual(self._indice_doc)
             return False
@@ -1843,6 +1861,7 @@ class VentanaPrincipal(QMainWindow):
     def abrir_en_pestana(self, doc, reemplazar_vacio=True):
         """`doc` en una pestaña nueva, que queda a la vista. Con `reemplazar_vacio`, un «Sin título» sin tocar deja su
         lugar (abrir un archivo al arrancar no deja una pestaña vacía atrás)."""
+        self._cerrar_viva()
         actual = self._pestanas[self._indice_doc].doc if self._pestanas else None
         if actual is None or (reemplazar_vacio and not actual.modificado and not actual.operaciones and not actual.ruta):
             self.set_documento(doc)
@@ -1863,6 +1882,8 @@ class VentanaPrincipal(QMainWindow):
         doc = self._pestanas[i].doc
         if not descartar and doc.modificado and not self.cambiar_pestana(i):
             return False
+        if i == self._indice_doc:
+            self._cerrar_viva()
         if i == self._indice_doc and not self._salir_de_boceto():
             return False
         if descartar:
@@ -2280,6 +2301,7 @@ class VentanaPrincipal(QMainWindow):
     def abrir_espacio(self, clave, vista_base=True):
         """Abre (o trae al frente) DIBUJO, RENDERIZAR o ANIMACIÓN para el diseño actual. Lo que se hace en
         esas ventanas se guarda con el proyecto (`doc.espacios`)."""
+        self._cerrar_viva()
         if not self._salir_de_boceto():
             return None
         if not self.doc.estado_final.cuerpos:
@@ -3724,7 +3746,8 @@ class VentanaPrincipal(QMainWindow):
             self.doc.renombrar(op_id, nombre.strip())
 
     def _deshacer(self):
-        if self.panel is not None:          # B-429: con un comando abierto el primer Ctrl+Z lo cancela y no toca el timeline
+        # B-429: con un comando abierto el primer Ctrl+Z lo cancela y no toca el timeline; una tarjeta viva (P-603) sigue
+        if self.panel is not None and not self.panel.comando.VIVA:
             self.panel.cancelar()
             return
         if self.modo_boceto.activo:
@@ -3949,6 +3972,11 @@ class VentanaPrincipal(QMainWindow):
         self.area.reubicar()
         self.visor.setFocus()
         return panel
+
+    def _cerrar_viva(self):
+        """P-603: al cambiar de documento o de espacio de trabajo, una tarjeta viva se cierra como con «Cerrar»."""
+        if self.panel is not None and self.panel.comando.VIVA:
+            self.panel.aceptar()
 
     def _cerrar_panel_de_boceto(self):
         """Si el panel abierto trabaja dentro del boceto (Insertar SVG…), se cancela: el boceto se cierra."""
@@ -4356,10 +4384,12 @@ class VentanaPrincipal(QMainWindow):
         return False
 
     def nuevo(self):
+        self._cerrar_viva()
         if self._salir_de_boceto():
             self.abrir_en_pestana(Documento(), reemplazar_vacio=False)
 
     def abrir(self):
+        self._cerrar_viva()
         if not self._salir_de_boceto():
             return
         ruta, _ = QFileDialog.getOpenFileName(self, "Abrir", "", filtro_abrir())

@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
 """«Guardar como» sin pisar un archivo sin preguntar (B-947). El diálogo del sistema confirma el nombre tal como se
 escribió: si después se le completa la extensión, es otro archivo y hay que preguntar por él."""
+import os
 import re
 from pathlib import Path
 
+from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 _EXTENSIONES = re.compile(r"\*(\.[^\s;)*]+)")     # las de un filtro: «STEP (*.step *.stp)» → .step, .stp
@@ -24,9 +26,20 @@ def confirmar_reemplazo(padre, existentes):
                                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes
 
 
+def carpeta_de_trabajo(prefs=None):
+    """Dónde arrancan los diálogos de archivo (B-2103): la del último proyecto abierto o guardado; si no, Documentos."""
+    for carpeta in (*(os.path.dirname(r) for r in (prefs.recientes() if prefs else [])[:1]),
+                    QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation)):
+        if carpeta and os.path.isdir(carpeta):
+            return carpeta
+    return os.path.expanduser("~")
+
+
 def pedir_ruta(padre, titulo, sugerida, filtro):
     """«Guardar como»: (ruta con su extensión, filtro elegido), o ("", "") si se cancela. Si al completar la extensión
     el archivo ya existe y no se quiere reemplazar, vuelve al diálogo."""
+    if not os.path.dirname(sugerida):      # solo el nombre: Qt abriría en la carpeta del programa
+        sugerida = os.path.join(carpeta_de_trabajo(getattr(padre, "prefs", None)), sugerida)
     while True:
         ruta, elegido = QFileDialog.getSaveFileName(padre, titulo, sugerida, filtro)
         if not ruta:

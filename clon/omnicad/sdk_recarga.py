@@ -106,8 +106,9 @@ def recargar(nombre, en_uso=()):
             "operations": sorted(c for c in operaciones.TIPOS_OPERACION if c.startswith(prefijo))}
 
 
-def actualizar_activo(nombre, ruta, en_uso=()):
-    """«Actualizar…» sobre una rueda activada: la cambia y la recarga; si la nueva no carga, vuelve la de antes."""
+def actualizar_activo(nombre, ruta, en_uso=(), aceptados=()):
+    """«Actualizar…» sobre una rueda activada: la cambia y la recarga; si la nueva no carga, vuelve la de antes.
+    `aceptados`: los permisos de más que la persona ya dijo que sí (se los nombraron antes de llamar)."""
     if "OMNICAD_PLUGINS" in os.environ:
         raise ValueError("La variable OMNICAD_PLUGINS tiene prioridad")
     destino = sdk.carpeta_datos() / "plugins" / f"{nombre}.whl"
@@ -115,7 +116,7 @@ def actualizar_activo(nombre, ruta, en_uso=()):
     previa = sdk_aprobaciones.estado(nombre, destino)
     sdk_paquetes.instalar(ruta, destino.parent, sdk.GRUPO_ENTRADA, sdk._id_valido, sdk.plugins_instalados,
                           actualizar=nombre)
-    permitidos = {*previa["permisos"], *sdk_fabrica.aceptados(nombre, destino)}
+    permitidos = {*previa["permisos"], *aceptados, *sdk_fabrica.aceptados(nombre, destino)}
     if previa["vigente"] and set(sdk_aprobaciones.declarados(destino)) <= permitidos:
         sdk_aprobaciones.aprobar(nombre, destino, permitidos)     # la persona la eligió y no pide más de lo que aceptó
     try:
