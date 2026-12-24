@@ -2,6 +2,7 @@
 import pytest
 
 from omnicad.restricciones.boceto import Boceto
+from omnicad.restricciones.boceto_desfase import AVISO_CRUCE
 
 T = 0.01
 
@@ -28,3 +29,44 @@ def _limpiar(*figuras):
 ])
 def test_b1682_las_repetidas_se_comparan_por_distancia(a, b, repetidas):
     assert _limpiar(a, b) == repetidas
+
+
+MANCUERNA = [(0, -10), (20, -10), (20, -2), (40, -2), (40, -10), (60, -10), (60, 10), (40, 10), (40, 2), (20, 2),
+             (20, 10), (0, 10)]                                     # cuello de 4 mm
+PUNTA = [(0, 0), (40, 0), (40, 20), (25, 20), (20, 3), (15, 20), (0, 20)]   # una V que baja hasta 3 mm del fondo
+U = [(0, 0), (20, 0), (20, 20), (14, 20), (14, 4), (6, 4), (6, 20), (0, 20)]
+
+
+def _figura(puntos):
+    b = Boceto()
+    ids = [b.agregar_punto(*p) for p in puntos]
+    return b, [b.agregar_linea(a, z) for a, z in zip(ids, ids[1:] + ids[:1], strict=True)]
+
+
+@pytest.mark.parametrize(("puntos", "distancia", "cruza"), [
+    # B-1683: se cruza sin que ningún tramo se anule ni se invierta, y no avisaba
+    (MANCUERNA, -3, True), (MANCUERNA, -2, True), (MANCUERNA, -1.9, False), (MANCUERNA, 3, False),
+    (U, -2.5, True), (U, -1.9, False), (U, 1, False), (PUNTA, -1, True), (PUNTA, -0.5, False),
+])
+def test_b1683_el_desfase_avisa_si_la_copia_se_cruza(puntos, distancia, cruza):
+    b, lineas = _figura(puntos)
+    nuevos, avisos = b.desfasar(lineas[0], distancia)
+    assert len(nuevos) == len(lineas) and avisos == ([AVISO_CRUCE] if cruza else [])
+
+
+@pytest.mark.parametrize(("distancia", "cruza"), [(3, False), (-4.9, False), (-4.999, True)])
+def test_b1683_el_cruce_tambien_se_ve_con_arcos(distancia, cruza):
+    b = Boceto()
+    ids = [b.agregar_punto(*p) for p in [(0, 0), (40, 0), (40, 10), (0, 10)]]
+    lineas = [b.agregar_linea(ids[i], ids[(i + 1) % 4]) for i in range(4)]
+    for i in range(4):
+        b.empalme(lineas[i], lineas[(i + 1) % 4], 4.9995 if distancia < -4.9 else 4.99)
+    assert b.desfasar(lineas[0], distancia)[1] == ([AVISO_CRUCE] if cruza else [])
+
+
+def test_b1683_un_perfil_avisa_si_el_hueco_y_el_borde_se_cruzan():
+    b, borde = _figura([(0, 0), (40, 0), (40, 40), (0, 40)])
+    ids = [b.agregar_punto(*p) for p in [(30, 10), (37, 10), (37, 30), (30, 30)]]   # pared de 3 mm a la derecha
+    hueco = [b.agregar_linea(ids[i], ids[(i + 1) % 4]) for i in range(4)]
+    assert b.copia().desfasar_perfil(borde + hueco, -1)[1] == []
+    assert b.desfasar_perfil(borde + hueco, -2)[1] == [AVISO_CRUCE]
