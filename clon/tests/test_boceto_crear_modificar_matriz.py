@@ -813,15 +813,13 @@ def test_h107_vertice_valida_el_tipo_de_las_dos_curvas(tipo):
     assert "dos líneas" in r["mensaje"]
     assert _ok(api.llamar(s, "get_recipe", {})) == antes
     r = api.llamar(s, "sketch_fillet", {"vertex": pid, "radius": 3})
+    assert r["ok"], r
     if tipo == "arco":
-        assert r["ok"], r
         assert len(_de(s, "arc")) == 2
         assert _de(s, "arc")[-1]["radius"] == pytest.approx(3)
         assert _de(s, "arc")[-1]["center"][0] > 15
-    else:
-        assert not r["ok"] and r["error_kind"] == "INVALID_GEOMETRY", r
-        assert "línea o arco" in r["mensaje"]
-        assert _ok(api.llamar(s, "get_recipe", {})) == antes
+    else:                                          # B-481: el empalme admite la spline; el chaflán no
+        assert _de(s, "arc")[-1]["radius"] == pytest.approx(3)
 
 
 @pytest.mark.parametrize("cantidad", [2, 3, 4, 5, 6, 7])
