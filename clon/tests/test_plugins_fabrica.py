@@ -1,15 +1,17 @@
 """P-570: los plugins de fábrica vienen instalados y activos al primer arranque; después son un plugin más."""
 import hashlib
+import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import pytest
 
-from omnicad import sdk, sdk_aprobaciones, sdk_fabrica, sdk_paquetes
+from omnicad import RECURSOS, sdk, sdk_aprobaciones, sdk_fabrica, sdk_paquetes
 from omnicad.api import llamar
 from omnicad.api.sesion import Sesion
 
@@ -269,3 +271,15 @@ def test_las_ruedas_pendientes_se_purgan_antes_de_instalar_la_de_fabrica(entorno
     monkeypatch.setattr(sdk, "entry_points", lambda **_: [])
     sdk._cargar_plugins(lambda *a, **k: None, {}, {})
     assert visto[:2] == ["purgar", "aprovisionar"]
+
+
+def test_b2155_los_botones_guardados_de_fabrica_estan_al_dia(tmp_path):
+    """`recursos/botones_de_fabrica.json` pone en gris los botones en la primera instalación: igual a lo que declaran (en
+    un proceso aparte, con la carpeta de datos vacía)."""
+    codigo = ("import json; from omnicad import api, sdk, sdk_fabrica; "
+              "print(json.dumps({n: sdk.botones(n) for n in sdk_fabrica.IDS_DE_FABRICA}))")
+    entorno = {k: v for k, v in os.environ.items() if k not in ("OMNICAD_PLUGINS", "OMNICAD_SIN_FABRICA")}
+    salida = subprocess.run([sys.executable, "-c", codigo], env={**entorno, "LOCALAPPDATA": str(tmp_path)},
+                            capture_output=True, text=True, encoding="utf-8", timeout=600, check=True).stdout
+    assert json.loads(salida.splitlines()[-1]) == json.loads(
+        (RECURSOS / "botones_de_fabrica.json").read_text(encoding="utf-8"))

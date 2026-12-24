@@ -11,6 +11,7 @@ from omnicad import api, sdk, sdk_aprobaciones, sdk_manifiestos, sdk_proceso
 from omnicad.api import catalogo_atajos, catalogo_cinta, registro
 from omnicad.nucleo import geometria as geo
 from omnicad.timeline import operaciones
+from omnicad.timeline.documento import Documento
 from omnicad.ui import comandos as ui_comandos
 
 NOMBRE = "dif"
@@ -207,3 +208,164 @@ def test_el_primer_uso_desde_una_vista_no_frena_la_ventana(entorno):
         time.sleep(0.05)
     assert host.vivo() and host.arranques == 1
     assert host.llamar("preferencias", sdk_proceso.TOPE_VISTA, prefs=host._enc({})) is None   # y la vista siguiente sí
+
+
+def test_b2155_la_ventana_no_espera_al_plugin_sin_manifiesto(entorno, monkeypatch, tmp_path):
+    """Primer arranque con ventana: el plugin frío queda pendiente, `calentar` deja su manifiesto y recién ahí se registra
+    sin arrancar el proceso."""
+    entorno(extra=EVENTO)
+    sdk_manifiestos.borrar(NOMBRE)
+    monkeypatch.setattr(sdk, "DIFERIR_SIN_MANIFIESTO", True)
+    monkeypatch.setattr(sdk, "PENDIENTES_CARGA", {})
+    sdk.CARGADOS[NOMBRE]._anfitrion.cerrar()
+    sdk.CARGADOS.clear()
+    for registros in (registro._CATALOGO, operaciones.TIPOS_OPERACION):        # como si recién abriera la app
+        for clave in [c for c in registros if c.startswith("plugin_dif__")]:
+            del registros[clave]
+
+    sdk._cargar_plugins(registro.herramienta, registro._CATALOGO, operaciones)
+    assert NOMBRE not in sdk.CARGADOS and not sdk.ERRORES_CARGA
+    ruta = sdk.PENDIENTES_CARGA.pop(NOMBRE)
+
+    sdk.calentar(NOMBRE, ruta)
+    assert sdk_manifiestos.leer(NOMBRE, sdk_aprobaciones.huella(ruta)) is not None
+    sdk._cargar_plugins(registro.herramienta, registro._CATALOGO, operaciones)
+    assert NOMBRE in sdk.CARGADOS and not sdk.PENDIENTES_CARGA
+
+
+def test_b2155_los_pendientes_aparecen_cuando_no_hay_un_comando_abierto(monkeypatch):
+    from PySide6.QtCore import QObject
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad.ui import recarga_plugins
+
+    QApplication.instance() or QApplication([])
+
+    class Ventana(QObject):
+        panel, _eleccion, avisos = object(), None, 0      # empieza con un comando abierto
+        modo_boceto = type("M", (), {"activo": False})()
+        timeline = type("T", (), {"espera": type("E", (), {"isVisible": lambda self: False})()})()
+        doc, _pestanas = type("D", (), {"ruta": "x.omnicad"})(), ()
+
+        def _actualizar(self):
+            pass
+
+        def aviso_flotante(self, *a):
+            pass
+
+        def avisar_plugins(self):
+            self.avisos += 1
+
+    def calentar(nombre, ruta):
+        if nombre == "roto":
+            raise ValueError("colgado")
+
+    recargados = []
+    monkeypatch.setattr(sdk, "PENDIENTES_CARGA", {"bien": Path("a"), "roto": Path("b")})
+    monkeypatch.setattr(sdk, "ERRORES_CARGA", {})
+    monkeypatch.setattr(sdk, "calentar", calentar)
+    monkeypatch.setattr(recarga_plugins, "recargar", lambda v, nombre: recargados.append(nombre))
+    monkeypatch.setattr(sdk, "autorizados", lambda: ("bien", "roto"))
+    monkeypatch.setattr(sdk, "migrar_datos_del_documento", lambda doc, solo: {})
+    avisados = []
+    monkeypatch.setattr(sdk, "emitir", lambda evento, doc, detalle, solo: avisados.append((evento, detalle, solo)))
+    v = Ventana()
+    recarga_plugins.cargar_pendientes(v)
+    QTest.qWait(1000)
+    assert not recargados and v.avisos == 0          # no se toca la ventana con el comando abierto
+    v.panel = None
+    for _ in range(50):
+        if v.avisos:
+            break
+        QTest.qWait(100)
+    assert recargados == ["bien"] and sdk.ERRORES_CARGA == {"roto": "colgado"} and v.avisos == 1
+    assert avisados == [("documento_abierto", "x.omnicad", "bien")]
+
+
+def _apartar(monkeypatch):
+    """Lo que deja un arranque con ventana antes de preparar el plugin: instalado, sin manifiesto y sin registrar."""
+    sdk_manifiestos.borrar(NOMBRE)
+    sdk.CARGADOS[NOMBRE]._anfitrion.cerrar()
+    sdk.CARGADOS.clear()
+    for registros in (registro._CATALOGO, operaciones.TIPOS_OPERACION, sdk.COMANDOS_VISUALES):
+        for clave in [c for c in registros if c.startswith("plugin_dif__")]:
+            del registros[clave]
+    monkeypatch.setattr(sdk, "DIFERIR_SIN_MANIFIESTO", True)
+    monkeypatch.setattr(sdk, "PENDIENTES_CARGA", {})
+    sdk._cargar_plugins(registro.herramienta, registro._CATALOGO, operaciones)
+    return sdk.PENDIENTES_CARGA[NOMBRE]
+
+
+def test_b2155_un_diseno_que_usa_el_plugin_pendiente_no_dice_que_falta_ni_pierde_el_paso(entorno, monkeypatch):
+    entorno()
+    sesion = api.Sesion()
+    respuesta = api.llamar(sesion, "apply_recipe", {"recipe": {"operaciones": [
+        {"id": "op1", "tipo": "plugin_dif__cubo", "params": {"veces": 1}}]}})
+    assert respuesta["ok"], respuesta
+    receta = sesion.doc.a_dict()
+    sesion.doc.anotar_congelados(receta)
+    _apartar(monkeypatch)
+
+    doc = Documento.desde_dict(receta)
+    assert doc.plugins_faltantes() == [] and doc.aviso_congelados() == ""
+    assert "se está preparando" in doc.operaciones[0].motivo and len(doc.estado_final.cuerpos) == 1
+    guardada = doc.a_dict()
+    doc.anotar_congelados(guardada)
+    assert guardada["operaciones"] == receta["operaciones"]          # guardar a mitad no pierde nada
+
+    sdk.calentar(NOMBRE, sdk.PENDIENTES_CARGA.pop(NOMBRE))
+    assert NOMBRE not in sdk.CARGADOS                               # calentar no registra
+    sdk._cargar_plugins(registro.herramienta, registro._CATALOGO, operaciones)
+    doc.recargar_plugin(NOMBRE)
+    assert type(doc.operaciones[0]).__name__ != "OpCongelada" and doc.resultados[0].estado == "ok"
+
+
+def test_b2155_cerrar_a_mitad_no_deja_manifiesto_y_el_colgado_se_corta(entorno, monkeypatch):
+    entorno()
+    ruta = _apartar(monkeypatch)
+    arrancar = sdk_proceso.Anfitrion._pedir
+
+    def cerrar_en_el_medio(host, op, tope, **datos):
+        if op == "iniciar":
+            sdk_proceso.cerrar_todos()      # la persona cierra la app mientras se prepara
+        return arrancar(host, op, tope, **datos)
+
+    monkeypatch.setattr(sdk_proceso.Anfitrion, "_pedir", cerrar_en_el_medio)
+    with pytest.raises(Exception, match="."):
+        sdk.calentar(NOMBRE, ruta)
+    huella = sdk_aprobaciones.huella(ruta)
+    assert sdk_manifiestos.leer(NOMBRE, huella) is None            # el arranque siguiente lo vuelve a apartar
+    monkeypatch.setattr(sdk_proceso.Anfitrion, "_pedir", arrancar)
+    monkeypatch.setattr(sdk, "TOPE_PRIMER_ARRANQUE", 0.05)         # como colgado: no llega a contestar
+    monkeypatch.setattr(sdk_proceso, "TOPE_VISTA", 0.01)
+    with pytest.raises(sdk_proceso.ErrorPlugin, match="no respondió"):
+        sdk.calentar(NOMBRE, ruta)
+    assert sdk_manifiestos.leer(NOMBRE, huella) is None
+
+
+def test_b2155_los_botones_estan_en_gris_en_su_lugar_y_despues_andan(entorno, monkeypatch, tmp_path):
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad.ui import recarga_plugins
+    from omnicad.ui.preferencias import Preferencias
+    from omnicad.ui.ventana import VentanaPrincipal
+
+    QApplication.instance() or QApplication([])
+    entorno()
+    sesion = api.Sesion()
+    monkeypatch.setattr(sdk, "DIFERIR_SIN_MANIFIESTO", True)
+    _recargar(sesion)                                               # cargado una vez con ventana: quedan sus botones
+    ruta = _apartar(monkeypatch)
+    v = VentanaPrincipal(Documento(), prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
+    try:
+        grises = recarga_plugins._botones_en_espera(v, {NOMBRE: ruta})[NOMBRE]
+        accion = v.acciones[grises[0]]
+        antes = list(sdk.COMANDOS_VISUALES)
+        assert not accion.isEnabled() and accion.toolTip() == "Preparando…" and accion.text() == "Cubo"
+        sdk.calentar(NOMBRE, sdk.PENDIENTES_CARGA.pop(NOMBRE))
+        recarga_plugins.recargar(v, NOMBRE)
+        assert v.acciones[grises[0]].isEnabled() and list(sdk.COMANDOS_VISUALES) == antes
+    finally:
+        v.close()

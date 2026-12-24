@@ -549,6 +549,8 @@ def _salio(proceso):
 class Anfitrion:
     """Un plugin en su proceso: arranca, atiende los pedidos del hijo y le manda los suyos con tiempo tope."""
 
+    tope_arranque = None      # B-2155: el primer arranque, en segundo plano, espera más que `TOPE_ARRANQUE`
+
     def __init__(self, nombre, ruta, permisos, prefs=None):
         self.nombre, self.ruta, self.permisos = nombre, Path(ruta), frozenset(permisos)
         self._prefs = prefs or (lambda: {})
@@ -626,7 +628,7 @@ class Anfitrion:
         threading.Thread(target=self._leer, args=(self.proceso, self.cola), daemon=True).start()
         threading.Thread(target=self._leer_errores, args=(self.proceso,), daemon=True).start()
         try:
-            nuevo = self._pedir("iniciar", TOPE_ARRANQUE, prefs=self._enc(self._prefs()))
+            nuevo = self._pedir("iniciar", self.tope_arranque or TOPE_ARRANQUE, prefs=self._enc(self._prefs()))
             if self.de_cache and nuevo != self.manifiesto:       # los índices de las funciones ya no valen: no se ejecuta
                 self.obsoleto = True
                 from . import sdk_manifiestos
@@ -1385,8 +1387,9 @@ def exigir_declaraciones(plugin, permisos):
                               + "»): revisalo y aprobalo de nuevo en Archivo › Plugins.")
 
 
-def _cargar(nombre, ruta, permisos, prefs, manifiesto):
+def _cargar(nombre, ruta, permisos, prefs, manifiesto, tope=None):
     host = Anfitrion(nombre, ruta, permisos, prefs)
+    host.tope_arranque = tope
     try:
         if manifiesto is None:
             host.arrancar()
@@ -1403,7 +1406,7 @@ def _cargar(nombre, ruta, permisos, prefs, manifiesto):
     return plugin
 
 
-def cargar_aislado(nombre, ruta, permisos, prefs):
+def cargar_aislado(nombre, ruta, permisos, prefs, tope=None):
     """Devuelve el `Plugin` sombra de la rueda (`plugin._anfitrion` es el proceso). P-524: con el manifiesto guardado de esta
     rueda el proceso no arranca hasta el primer uso (salvo que el plugin escuche eventos); si la caché falla en cualquier
     punto, se carga como siempre y se vuelve a guardar."""
@@ -1416,6 +1419,6 @@ def cargar_aislado(nombre, ruta, permisos, prefs):
         except Exception:
             _LOG.warning("Plugin %s: la caché del manifiesto no sirvió, se carga de nuevo", nombre, exc_info=True)
             sdk_manifiestos.borrar(nombre)
-    plugin = _cargar(nombre, ruta, permisos, prefs, None)
+    plugin = _cargar(nombre, ruta, permisos, prefs, None, tope)
     sdk_manifiestos.guardar(nombre, huella, plugin._anfitrion.manifiesto)
     return plugin
