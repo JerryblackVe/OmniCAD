@@ -338,6 +338,10 @@ class _Transformar:
             if (k.tipo == "desfase" and k.datos.get("lado") and k.entidades[0] in ids
                     and isinstance(self.curvas.get(k.entidades[0]), Spline)):
                 k.datos["lado"] = -k.datos["lado"]
+        afectados = set(ids) | set(pts)         # la cota en la dirección espejada mide ahora al revés (criterio B-1684)
+        for k in self.cotas.values():
+            if k.tipo == ("distancia_h" if horizontal else "distancia_v") and set(k.entidades) <= afectados:
+                k.datos = {**k.datos, "signo": -k.datos.get("signo", 1.0)}
         for i in ids:
             c = self.curvas.get(i)
             if isinstance(c, (Arco, ArcoElipse)):
