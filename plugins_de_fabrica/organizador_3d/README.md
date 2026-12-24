@@ -29,6 +29,13 @@ o renombraste vos, aunque se llame «X · copia 2», no se toca.
 - El renglón «Resultado» no puede leer esa nota y cuenta por nombre: si renombraste una pieza como «X · copia N», el
   renglón la cuenta de menos; al aceptar no se borra.
 
+## Permisos
+
+- **Cambia tu diseño:** crea y mueve las copias de tus piezas.
+- **Abre o guarda archivos:** solo si escribís una ruta en «Archivo» para el 3MF de OrcaSlicer.
+- **Datos en el archivo:** anota qué copias hizo, con su caja y volumen, para no borrar nunca una pieza tuya.
+- **Eventos («Se entera de lo que hacés»):** lo usa únicamente para releer esa nota al abrir un archivo, al abrir la tarjeta y con Deshacer o Rehacer, así «Resultado» cuenta lo mismo que al aceptar. No guarda ni envía nada de lo que hacés.
+
 ## Licencia
 
 GPL-3.0-or-later (archivo LICENSE). Código propio; usa las bibliotecas numpy y scipy.
