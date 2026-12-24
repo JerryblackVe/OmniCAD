@@ -1,5 +1,6 @@
 """LienzoRestriccionesMixin: métodos del lienzo por tema."""
 
+from ..restricciones.boceto import validar_cota_pedida
 from ..restricciones.solver import cotas_que_gobiernan
 from .editor_boceto_comun import (
     ErrorBoceto,
@@ -94,7 +95,7 @@ class LienzoRestriccionesMixin:
             nombre, texto = separar_nombre(v[0])
             self._comprobar_nombre_cota(nombre, cota)
             self._exigir_sin_circulo(texto, cota)
-            self._validar_medida(cota.tipo, self.evaluar(texto, _tipo_valor(cota.tipo), estricto=True))
+            validar_cota_pedida(cota.tipo, self.evaluar(texto, _tipo_valor(cota.tipo), estricto=True))
 
             def cambiar():
                 cota.expresion = texto
@@ -135,6 +136,17 @@ class LienzoRestriccionesMixin:
                     raise ErrorExpresion(f"Referencia circular: {nombre} mide la figura que esta cota mueve.")
                 for otra in mandan:
                     pendientes |= nombres_usados(otra.expresion)
+        # B-2032: el círculo también puede pasar por la referencia de OTRO boceto; esa cuenta la tiene el documento (B-2033)
+        falta, antes = cota.id not in self.b.cotas, cota.expresion
+        self.b.cotas[cota.id], cota.expresion = cota, texto
+        try:
+            circular = self.cierra_circulo(self.b)
+        finally:
+            cota.expresion = antes
+            if falta:
+                del self.b.cotas[cota.id]
+        if circular and not (falta and self._sobraria(cota, texto)) and not self.cierra_circulo(self.b):
+            raise ErrorExpresion("Referencia circular con otro boceto.")
 
     def _cotas_que_mueven(self, referencia, nueva):
         """Las cotas que gobiernan lo que mide `referencia`: la misma cuenta que hace «Terminar boceto»

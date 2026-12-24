@@ -1196,7 +1196,7 @@ class OpBoceto(Operacion):
                 entidades = [ent.resolver(ref, estado) for ref in registro["refs"]]
                 giro = None if registro["modo"] != "giro" else {
                     "eje": ent.como_eje(ent.resolver(registro["eje"], estado)), "tolerancia": registro["tolerancia"],
-                    "invertir": registro["invertir"]}
+                    "invertir": registro["invertir"], "margen": registro.get("margen", 1.25)}
             except (ent.ErrorReferencia, ent.ReferenciaMalFormada):
                 coincide = False
             else:
@@ -1205,13 +1205,17 @@ class OpBoceto(Operacion):
                     primitivas.extend(p)
                     puntos.extend(q)
                 coincide = boceto.reproyectar(registro, primitivas, puntos)
-                if not coincide and registro["modo"] == "silueta" and (primitivas or puntos):
+                rehacer = not coincide and registro["modo"] in ("silueta", "giro") and (primitivas or puntos)  # B-1914
+                # Guardado antes de B-1914 con otra forma de partirlo (rectas donde hoy hay arcos) y el cuerpo no
+                # cambió: queda como en main (sus curvas, marcado perdido); no se rehace.
+                if rehacer and registro["modo"] == "giro" and "margen" not in registro:
+                    rehacer = not boceto.cae_sobre(registro, primitivas)
+                if rehacer:
                     quitadas = boceto.rehacer_proyeccion(registro, primitivas, puntos)       # H-77: como Fusion
                     self.rehechas[registro["id"]] = (primitivas, puntos)
                     coincide = True
                     if quitadas:
-                        ctx.aviso(f"{self.nombre}: la silueta proyectada cambió de forma y se rehízo; se quitaron "
-                                  f"{quitadas} restricciones o cotas de tramos que ya no están.")
+                        ctx.aviso(f"{self.nombre}: cotas o restricciones quitadas: {quitadas}.")
             if not coincide:
                 self.perdidas.append(registro["id"])
                 ctx.aviso(f"{self.nombre}: la proyección ya no coincide con el modelo; queda como estaba.")
@@ -1248,6 +1252,8 @@ class OpBoceto(Operacion):
             puntos = boceto.puntos_de([entidad])
             if not puntos or any(p in fijos for p in puntos):
                 continue
+            if linea not in self.boceto.curvas or puntos[0] not in self.boceto.puntos:
+                continue        # B-1914: tramo rehecho; la cota pasó a uno sobre la misma recta, no hay lado que cuidar
             antes = distancia_punto_recta(self.boceto.coords(puntos[0]), *self.boceto._extremos_linea(linea))
             despues = distancia_punto_recta(boceto.coords(puntos[0]), *boceto._extremos_linea(linea))
             if antes != 0 and antes * despues <= 0:

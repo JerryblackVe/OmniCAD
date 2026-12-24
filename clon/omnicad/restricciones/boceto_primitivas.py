@@ -6,7 +6,7 @@ import numpy as np
 
 from .boceto_entidades import Arco, ArcoElipse, Circulo, Conica, Elipse, Linea, Spline, Texto
 from .boceto_geometria import (
-    escala_manija, interpolar_spline, nudos_uniformes, parametro_elipse, puntos_primitiva, _rot)
+    _caja_natural, escala_manija, interpolar_spline, nudos_uniformes, parametro_elipse, puntos_primitiva, _rot)
 
 
 _CLAVES_TIPOGRAFIA = ("kerning", "inclinacion", "escala_h", "escala_v", "desfase_base", "capitalizacion", "subrayado",
@@ -149,13 +149,42 @@ def _medidas_marco(a, b, t):
     return ang, math.dist(a, b), alto
 
 
+def caja_de_gemela(c, pts, P):
+    """B-2047: los puntos que dan la caja de `escala_manija`. Los de `c.caja_de` (la spline de la que `c` es espejo o
+    copia) mientras sigan siendo la misma figura: si no (se soltó y cambió, o se borró), los propios.
+    shortcut: quitar la Simetría no corta el enlace; si después se deforma la original, la suelta pasa a su caja
+    (hasta 1,7 mm). Si molesta, cortar el enlace al borrar la restricción, con sus ataduras de puntas."""
+    if not c.caja_de:
+        return pts
+    try:
+        base = [P(p) for p in c.caja_de]
+    except KeyError:
+        return pts
+
+    def lados(q):
+        return [math.dist(a, b) for paso in (1, 2) for a, b in zip(q, q[paso:], strict=False)]
+    mios = lados(pts)
+    tol = 0.01 * sum(mios[:len(pts) - 1])      # holgada: a media resolución la Simetría todavía no cierra
+    if len(base) == len(pts) and any(all(abs(u - v) <= tol for u, v in zip(mios, lados(q), strict=True))
+                                     for q in (base, base[::-1])):
+        return base
+    return pts
+
+
+def razon_caja(c, pts, P):
+    """B-2047: por cuánto estirar las manijas de `c` para que dé la misma tangente al medir su propia caja."""
+    if c.grado != 5:
+        return 1.0
+    return _caja_natural(tuple(map(tuple, pts))) / (_caja_natural(tuple(map(tuple, caja_de_gemela(c, pts, P)))) or 1.0)
+
+
 def _derivadas_manijas(c, pts, P):
     """{índice: (C', C'')} de las manijas de una spline de ajuste abierta (ver `Spline`): C' = (punta − punto) ×
     `escala_manija` (la de Fusion, B-463); con curvatura k, C'' = k·|C'|·(normal izquierda de C') (sin componente
     tangencial)."""
     if c.cerrada or not c.manijas:
         return None
-    salida = {}
+    salida, caja = {}, caja_de_gemela(c, pts, P)
     for a, b, k in c.manijas:
         if a not in c.pts:
             continue
@@ -164,7 +193,7 @@ def _derivadas_manijas(c, pts, P):
         h = math.hypot(ex - fx, ey - fy)
         if h < 1e-12:
             continue
-        f = escala_manija(pts, i, ((ex - fx) / h, (ey - fy) / h), c.grado)
+        f = escala_manija(pts, i, ((ex - fx) / h, (ey - fy) / h), c.grado, caja)
         d1 = ((ex - fx) * f, (ey - fy) * f)
         largo = h * f
         salida[i] = (d1, None if k is None else (-k * largo * d1[1], k * largo * d1[0]))
@@ -187,7 +216,8 @@ def _ajuste_guardado(c, pts, P):
     global _puntos_guardados
     try:
         clave = (tuple(pts), c.grado, c.cerrada,
-                 tuple((c.pts.index(a), P(b), k) for a, b, k in c.manijas if a in c.pts))
+                 tuple((c.pts.index(a), P(b), k) for a, b, k in c.manijas if a in c.pts),
+                 tuple(map(tuple, caja_de_gemela(c, pts, P))))
         guardado = _AJUSTES.get(clave)
     except TypeError:           # vía rápida: datos que no sirven de clave, el camino de siempre
         return _ajuste(c, pts, P)

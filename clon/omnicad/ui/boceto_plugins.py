@@ -198,6 +198,7 @@ def sincronizar(modo):
     ventana = modo.v
     for clave in [c for c in modo.acciones if c.startswith("sk_plugin_")]:
         accion = modo.acciones.pop(clave)
+        modo._grises.pop(clave, None)
         ventana.removeAction(accion)
         modo.grupo.removeAction(accion)
         accion.deleteLater()
@@ -221,6 +222,7 @@ def sincronizar(modo):
         ventana.addAction(a)
         modo.acciones[clave] = a
         claves.append(clave)
+    modo._gris_en_3d()                          # recargado con Boceto 3D puesto: las nuevas también van en gris
     return claves
 
 

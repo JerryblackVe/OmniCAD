@@ -38,6 +38,7 @@ from ..nucleo import referencias as motor_refs
 from ..nucleo.perfiles import referencia
 from ..nucleo.solidos_crear_solevacion import NO_APLICADO
 from ..restricciones import ErrorBoceto
+from ..restricciones.boceto import exigir_no_diminuta
 from . import congelado
 from .entidades import (ErrorReferencia, cambiar_refs, completar, entorno_en_componente, es_de_texto,
                         problema_perfil, resolver as resolver_ref)
@@ -1589,6 +1590,20 @@ class Documento:
         self.recalcular(desde)
         self._avisar_parametros(antes)
 
+    def _exigir_cotas_pedidas(self, operaciones, tabla):
+        """B-2087: la tabla no deja una cota que diría «0», tampoco por un parámetro que ella cita (0, negativa o enorme
+        se aceptan y el recálculo avisa). Solo se miran las que cambian de valor: una ya guardada así no frena al resto."""
+        antes, nuevos = self.parametros.valores(), tabla.valores()      # una vez: por cota costaba el cuadrado
+        for op in operaciones:
+            if not isinstance(op, OpBoceto):
+                continue
+            for c in op.boceto.cotas.values():
+                if not c.referencia and c.nombre in antes and nuevos.get(c.nombre) != antes[c.nombre]:
+                    try:
+                        exigir_no_diminuta(c.tipo, tabla.evaluar(c.nombre))
+                    except ErrorBoceto as e:
+                        raise ErrorExpresion(str(e)) from e
+
     def aplicar_parametros(self, tabla):
         """Aplica la tabla (UserParameters de Fusion). En documentos grandes con OpenCascade calcula en un hijo
         y recibe su resultado completo: una caída nativa allí no cierra la aplicación ni se repite en el padre.
@@ -1597,6 +1612,7 @@ class Documento:
         perdido = next((p for p in self.parametros if p.op is not None and p.nombre not in tabla), None)
         operaciones = self._cotas_desde_parametros(tabla)
         tabla, _ = self._tabla_cotas(operaciones, parametros=tabla)
+        self._exigir_cotas_pedidas(operaciones, tabla)
         faltan = {n: pasos for n, pasos in self.parametros_usados().items() if n in self.parametros and n not in tabla}
         if faltan:
             detalle = "; ".join(f"«{n}» (lo usa {', '.join(sorted(p))})" for n, p in sorted(faltan.items()))

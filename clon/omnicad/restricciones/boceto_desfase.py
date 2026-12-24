@@ -4,17 +4,18 @@ import math
 import numpy as np
 
 from .boceto_entidades import (
-    Arco, ArcoElipse, Circulo, Elipse, ErrorBoceto, _exigir_radio_positivo, Linea, MEDIDA_MINIMA, _numero, Spline,
+    Arco, ArcoElipse, Circulo, COTA_MINIMA, Elipse, ErrorBoceto, _exigir_radio_positivo, Linea, MEDIDA_MINIMA, _numero, Spline,
     validar_valor_cota,
 )
 from .boceto_geometria import (
     caja_primitiva, _cruces_circulos, _cruces_recta_circulo, dominio, evaluar_primitiva, interpolar_spline,
-    parametros_cuerda, recta_interseccion,
+    intersecciones, _parametro, parametros_cuerda, recta_interseccion,
 )
 
 # B-710: tolerancia de ajuste del desfase de una curva libre: resfit de ShapeManager (0,001 cm) que Fusion usa al
 # aproximar la curva desfasada exacta (informe de ingeniería inversa, ~/coordinador/casos/desfase/).
 TOL_DESFASE = 0.01      # mm
+AVISO_CRUCE = "El desfase se cruza: probá menos distancia."
 
 
 def _normales(prim, ts):
@@ -68,22 +69,71 @@ def _puntos_desfase(prim, sd, cerrada, muestras=48):
     return ts, C + sd * N
 
 
-def refinar_desfases(b):
+def _se_cruza(prims):
+    """¿Estas líneas y arcos se cortan o se pisan fuera de las esquinas que comparten? (B-1683: un cuello más angosto
+    que dos veces la distancia deja la copia cruzada sin que ningún tramo se anule ni se invierta)."""
+    cajas, pts = [], []
+    for p in prims:
+        t0, t1, _ = dominio(p)
+        pts.append([evaluar_primitiva(p, t)[0] for t in (t0, (t0 + t1) / 2, t1)])
+        x0, y0, x1, y1 = caja_primitiva(p)
+        m = TOL_DESFASE + (0.0 if p[0] == "linea" else 0.01 * max(x1 - x0, y1 - y0))     # la de un arco sale de muestras
+        cajas.append((x0 - m, y0 - m, x1 + m, y1 + m))
+
+    def esquina(q, i):
+        return min(math.dist(q, pts[i][0]), math.dist(q, pts[i][2])) <= TOL_DESFASE
+
+    def en_medio(q, i):
+        t = _parametro(prims[i], q)
+        return t is not None and math.dist(evaluar_primitiva(prims[i], t)[0], q) <= TOL_DESFASE and not esquina(q, i)
+
+    def cortes(i, j):
+        (a, b), (c, d) = prims[i][2:4], prims[j][2:4]
+        if not prims[i][0] == prims[j][0] == "linea":
+            return [q for *_t, q in intersecciones(prims[i], prims[j])]
+        q = recta_interseccion(a, (b[0] - a[0], b[1] - a[1]), c, (d[0] - c[0], d[1] - c[1]))     # exacto y sin muestrear
+        return [q] if q and _parametro(prims[i], q) is not None and _parametro(prims[j], q) is not None else []
+
+    orden = sorted(range(len(prims)), key=lambda i: cajas[i][0])
+    for n, i in enumerate(orden):       # barrido en x: solo se comparan las cajas que se tocan
+        for j in orden[n + 1:]:
+            if cajas[j][0] > cajas[i][2]:
+                break
+            if cajas[j][1] > cajas[i][3] or cajas[i][1] > cajas[j][3]:
+                continue
+            # una punta o el medio de una sobre la otra (se pisan: el cruce de rectas no lo ve), o un cruce franco
+            if (any(en_medio(q, j) for q in pts[i]) or any(en_medio(q, i) for q in pts[j])
+                    or any(not (esquina(q, i) and esquina(q, j)) for q in cortes(i, j))):
+                return True
+    return False
+
+
+def _distancia(b, c, prim, ts):
+    """La distancia firmada a la que está la copia `c` de la primitiva `prim` en sus `ts`."""
+    C, N = _normales(prim, ts)
+    return float(np.median(np.sum((np.array([b.coords(p) for p in c.pts]) - C) * N, axis=1)))
+
+
+def refinar_desfases(b, restricciones=None):
     """B-711: tras resolver, la copia de un desfase de spline con sus t (B-231) que se aleja más de TOL_DESFASE de la
     curva desfasada exacta (la cota cambió y los puntos siguen siendo los de la distancia con que se creó) se rehace
     con los puntos de esa distancia, como Fusion (`postSolveOnOffsetChanges`). Las puntas y los primeros puntos
-    conservan su id; no se rehace si otra cosa usa un punto del medio. Devuelve si cambió alguna copia."""
-    cambio = False
-    for r in list(b.restricciones.values()):
+    conservan su id; no se rehace si otra cosa usa un punto del medio. Devuelve si cambió alguna copia.
+    `restricciones`: solo esas (las del arrastre)."""
+    cambio, copias = False, []
+    for r in list(b.restricciones.values()) if restricciones is None else restricciones:
         par = r.datos.get("parametros")
         c = b.curvas.get(r.entidades[1]) if r.tipo == "desfase" and par and len(r.entidades) == 2 else None
         if not isinstance(c, Spline) or c.modo != "ajuste" or c.manijas or any(str(p) not in par for p in c.pts):
             continue
-        prim = b.primitiva_propia(r.entidades[0])
         ts = np.array([par[str(p)] for p in c.pts])
+        # la distancia se mide antes de rehacer nada: rehacer una madre que es copia corre los t de sus hijas
+        copias.append((r, c, ts, _distancia(b, c, b.primitiva_propia(r.entidades[0]), ts)))
+    for r, c, ts, sd in copias:
+        prim = b.primitiva_propia(r.entidades[0])
+        if restricciones is None and b.acomodo < 3:     # al abrir un boceto viejo, como siempre
+            sd = _distancia(b, c, prim, ts)
         Q = np.array([b.coords(p) for p in c.pts])
-        C, N = _normales(prim, ts)
-        sd = float(np.median(np.sum((Q - C) * N, axis=1)))
         ext = np.append(ts, dominio(prim)[1]) if c.cerrada else ts
         if np.any(np.diff(ext) <= 0) or not np.any(_error_desfase(prim, Q, ext, c.cerrada, sd) > TOL_DESFASE):
             continue
@@ -144,8 +194,11 @@ class _Desfase:
                                   "conservar todos los tramos.")
                     valor, texto = round(tope, 6), None
             ligada = primera if direccion == "simetrico" and texto is not None and not avisos else None   # Match Topology
-            nuevos += self.desfase(cid, valor, punto_lado, texto, invertir=inv, cadena=cadena, igual_a=ligada,   # la limitó: no
-                                   elipse=elipse, entre=entre)
+            copia = self.desfase(cid, valor, punto_lado, texto, invertir=inv, cadena=cadena, igual_a=ligada,     # la limitó: no
+                                 elipse=elipse, entre=entre)
+            nuevos += copia
+            if AVISO_CRUCE not in avisos and self._cruzada(copia):
+                avisos.append(AVISO_CRUCE)
             if primera is None:
                 primera = max(self.cotas)               # la cota que acaba de crear el primer lado
         return nuevos, avisos
@@ -173,8 +226,16 @@ class _Desfase:
         for _area, cid in sorted(contornos, key=lambda c: c[1] != exterior):
             n, a = self.desfasar(cid, distancia, invertir=invertir != (cid != exterior), **opciones)
             nuevos += n
-            avisos += a
+            avisos += [t for t in a if t != AVISO_CRUCE or t not in avisos]
+        # con un solo lado, un contorno tampoco puede cruzarse con otro (la pared entre hueco y borde)
+        if len(contornos) > 1 and opciones.get("direccion", "un") == "un" and AVISO_CRUCE not in avisos and self._cruzada(nuevos):
+            avisos.append(AVISO_CRUCE)
         return nuevos, avisos
+
+    def _cruzada(self, ids):
+        """¿La copia `ids` se cruza consigo misma? Solo líneas y arcos."""
+        # shortcut: la copia de una spline u óvalo no se mira contra sí misma; sumarla si aparece el caso
+        return _se_cruza([p for k in ids if isinstance(self.curvas[k], (Linea, Arco)) for p in self.primitivas(k)])
 
     def desfase(self, cid, distancia, punto_lado=None, expresion=None, invertir=False, cadena=True, igual_a=None,
                 elipse=False, entre=None):
@@ -229,8 +290,8 @@ class _Desfase:
             raise ErrorBoceto("La distancia de desfase no es válida.")
         if distancia == 0:
             raise ErrorBoceto("La distancia de desfase es cero.")
-        if abs(distancia) < 1e-4:      # H125: la copia quedaba encima de la original (el mismo tope que el Empalme, B-510)
-            raise ErrorBoceto("El desfase es muy chico: mínimo 0,0001 mm.")
+        if abs(distancia) < COTA_MINIMA:    # H125: la copia quedaba encima; B-2087: y su cota diría «0 mm»
+            raise ErrorBoceto("El desfase es muy chico: mínimo 0,001 mm.")
         validar_valor_cota("desfase", abs(distancia))
         if distancia < 0:
             distancia, invertir = -distancia, not invertir

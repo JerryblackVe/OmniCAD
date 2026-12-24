@@ -234,8 +234,9 @@ def test_escalar_ajusta_la_curvatura_de_las_manijas_de_una_spline():
 
 @pytest.mark.parametrize("como", ["patron", "simetria"])
 def test_patron_y_simetria_giradas_copian_la_manija_de_una_spline(como):
-    """La copia girada 30° (patrón circular) o reflejada en un eje a 30° es la spline que se dibuja con los puntos y
-    la manija ya transformados: punta transformada, mismo largo, curvatura con el signo del giro."""
+    """La copia girada 30° (patrón circular) o reflejada en un eje a 30° es la original transformada: punta
+    transformada, mismo largo, curvatura con el signo del giro y la misma curva (B-2047: antes era la spline recién
+    dibujada con esos datos, que con la caja de la manija alineada a X/Y no es la original girada)."""
     b, sid = _con_manija(_PUNTOS_MANIJA, 20.0, 6.0, 0.05)
     t = math.radians(30)
     if como == "patron":
@@ -248,8 +249,12 @@ def test_patron_y_simetria_giradas_copian_la_manija_de_una_spline(como):
         mover, angulo, k = (lambda x, y: (x * math.cos(t2) + y * math.sin(t2), x * math.sin(t2) - y * math.cos(t2))), 40.0, -0.05
     copia = next(i for i, c in b.curvas.items() if i != sid and c.tipo == "spline")
     assert b.curvas[copia].manijas[0][2] == k
-    ref, rid = _con_manija([mover(x, y) for x, y in _PUNTOS_MANIJA], angulo, 6.0, k)
-    assert _misma_curva(b, copia, ref, rid) and _misma_curva(ref, rid, b, copia)
+    pid, punta, _k = b.curvas[copia].manijas[0]
+    fx, fy = b.coords(pid)
+    a = math.radians(angulo)
+    assert b.coords(punta) == pytest.approx((fx + 6.0 * math.cos(a), fy + 6.0 * math.sin(a)), abs=1e-9)
+    original = [mover(*q) for prim in b.primitivas(sid) for q in puntos_primitiva(prim, 64)]
+    assert all(min(distancia_primitiva(c, q) for c in b.primitivas(copia)) < 1e-6 for q in original)
 
 
 # ---------------------------------------------------------------- la herramienta mirror_sketch (la misma para agentes)

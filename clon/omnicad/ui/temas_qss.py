@@ -137,7 +137,7 @@ QTabBar#pestanas_docs::tab:disabled { color: $texto_inactivo; }
 #barra_timeline QListWidget { background: transparent; border: 0; }
 #barra_timeline QListWidget::item { border-radius: 2px; }
 #barra_timeline QListWidget::item:selected { background: $seleccion; }
-#estado_timeline { color: $texto_tenue; padding-right: 8px; }
+#estado_timeline { color: $texto_tenue; }
 #selector_unidades { color: $texto; background: $entrada; border: 1px solid $borde; padding: 2px 8px; border-radius: 4px; }
 #selector_unidades:hover { background: $hover; border-color: $hover_borde; }
 
