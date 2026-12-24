@@ -548,6 +548,7 @@ def test_plugin(sesion, path: str, cases: str, strict: bool = False):
     cases: ruta del archivo JSON con los casos.
     strict: si es true, falla cuando una herramienta, acción u operación del plugin no tiene caso.
     """
+    path, cases = os.path.abspath(path), os.path.abspath(cases)     # B-2119: la prueba se lanza en otra carpeta
     for ruta in (path, cases):
         if not Path(ruta).exists():
             raise error("FILE_NOT_FOUND", f"No existe {ruta}")

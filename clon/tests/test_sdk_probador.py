@@ -119,6 +119,14 @@ def test_la_herramienta_del_mcp_prueba_en_otro_proceso(tmp_path):
     assert mal["ok"] is False and mal["error_kind"] == "FILE_NOT_FOUND"
 
 
+def test_la_herramienta_del_mcp_acepta_rutas_relativas(tmp_path, monkeypatch):      # B-2119
+    carpeta, casos = _plugin(tmp_path), _casos(tmp_path, [{"name": "uno", "tool": "uno"}])
+    monkeypatch.chdir(tmp_path)
+    r = api.llamar(api.Sesion(), "test_plugin", {"path": str(carpeta.relative_to(tmp_path)),
+                                                 "cases": str(casos.relative_to(tmp_path))})
+    assert r["ok"] and r["result"]["passed"] == 1, r
+
+
 def test_las_capacidades_dicen_que_ofrece_esta_omnicad_y_un_nombre_nuevo_da_false():
     assert sdk.ofrece("paneles_vivos") and sdk.ofrece("capacidades")
     assert sdk.ofrece("algo_de_un_sdk_futuro") is False
