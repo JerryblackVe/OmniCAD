@@ -86,6 +86,8 @@ class LienzoProyeccionMixin:
         else:
             self._elegidos_proy.append(info)
         self._nota_proy = ""
+        if self.herramienta == "perfil_giratorio" and self._eje_giro is not None:
+            self._avisar_eje_elegido()      # B-619: el «Ahora clic en lo que se gira» no queda abajo ya elegido
         self._emitir_proyeccion()
 
     def quitar_proyeccion(self, indice):
@@ -605,8 +607,8 @@ class LienzoProyeccionMixin:
         except (geo.ErrorGeometria, ent.ErrorReferencia, ErrorBoceto) as e:
             self.mensaje.emit(str(e))
             return False
-        quitadas = []
-        if not self.aplicar_cambio(lambda: quitadas.append(self.b.revincular(pid, [ref], prims, puntos)), anclar=False):
+        quitadas = []                       # B-1915: {} = lo que se elige acá nunca es infinito, aunque antes fuera un eje
+        if not self.aplicar_cambio(lambda: quitadas.append(self.b.revincular(pid, [ref], prims, puntos, {})), anclar=False):
             return False
         self.perdidas = [i for i in self.perdidas if i != pid]
         self._revincular = None

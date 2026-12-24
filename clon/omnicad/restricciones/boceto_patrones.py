@@ -116,7 +116,7 @@ class _Patrones:
         if obj:
             # shortcut: la copia no sigue al original si este se mueve después (igual que en Patrón, B-599)
             obj = objetos.duplicar(self, obj, 0, 0)
-            objetos.transformar(self, obj, _matriz_de(reflejo))
+            objetos.transformar(self, obj, _matriz_de(reflejo), seguir_patrones=False)
             nuevos += objetos.curvas(self, obj)
         return nuevos
 
@@ -137,7 +137,7 @@ class _Patrones:
             obj = [i for i in ids if i in self.objetos]
             if obj:
                 obj = objetos.duplicar(self, obj, 0, 0)
-                objetos.transformar(self, obj, _matriz_de(f))
+                objetos.transformar(self, obj, _matriz_de(f), seguir_patrones=False)
             mapa, mapa_c = self._copiar(ids, f, False, angulo, extra, ligar=True)
             for p, q in mapa.items():
                 self.agregar_restriccion("patron", [p, q] + extra, {**datos, "grupo": grupo})
@@ -493,8 +493,6 @@ class _Patrones:
         copias), su dirección, separación y centro van con ella. Si va solo una parte no se toca nada: las copias siguen
         al original, como siempre. Devuelve los puntos de centro que hay que mover además de los elegidos."""
         m = _matriz_de(f)[:2, :2]
-        factor = math.hypot(m[0, 0], m[1, 0])
-        factor = 1.0 if abs(factor - 1.0) < 1e-9 else factor
         signo = 1 if np.linalg.det(m) > 0 else -1
         movidos, extra = set(puntos), []
 
@@ -510,7 +508,8 @@ class _Patrones:
             if copias and all(va(i) for i in [*registro["ids"], *copias]):
                 enteros.append((registro, copias))
         van = {r["id"] for r, _ in enteros}
-        quietos = {r["params"].get("centro") for r in self.patrones if r["id"] not in van}     # centros de los demás
+        quietos = {c for r in self.patrones if r["id"] not in van                   # puntos que son centro de los demás
+                   and isinstance(c := r["params"].get("centro"), int)}             # por coordenadas es una lista
         for registro, copias in enteros:
             p, nuevo = registro["params"], dict(registro["params"])
             expresiones = dict(p.get("expresiones", {}))
@@ -521,6 +520,8 @@ class _Patrones:
                     linea = linea if linea in self.curvas else None
                     antes = self._dir_patron(p[f"dir{k}"], linea)
                     despues = m @ antes
+                    factor = math.hypot(*despues) / math.hypot(*antes)     # B-1665: sin proporciones, uno por dirección
+                    factor = 1.0 if abs(factor - 1.0) < 1e-9 else factor
                     a0, a1 = (math.degrees(math.atan2(v[1], v[0])) for v in (antes, despues))
                     if factor != 1.0:
                         nuevo[f"distancia{k}"] = p[f"distancia{k}"] * factor

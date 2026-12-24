@@ -274,6 +274,7 @@ def test_b619_clic_en_la_linea_del_eje_con_el_barril_lo_toma_como_eje_del_giro(b
     assert ("Ahora clic" in mensajes[-1]) is not antes          # con el barril ya elegido no se pide otro clic
     if not antes:
         _clic_mm(v, 15, 20)
+        assert mensajes[-1] == "Perfil giratorio: eje elegido."     # la barra ya no pide lo que ya está elegido
     assert tarjeta.boton_ok.isEnabled()
     QTest.mouseClick(tarjeta.boton_ok, Qt.LeftButton)
     assert lz.b.proyecciones[-1]["eje"] == {"tipo": "eje", "id": "Z"}

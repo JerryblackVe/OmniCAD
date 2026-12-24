@@ -462,6 +462,26 @@ def _cambia_orientacion(angulo):
     return min(resto, 180.0 - resto) > 1e-9
 
 
+_CRUZADAS = {"horizontal": "vertical", "vertical": "horizontal", "distancia_h": "distancia_v", "distancia_v": "distancia_h"}
+
+
+def _tras_girar(tipo, datos, angulo):
+    """(tipo, datos) de una restricción o cota de algo girado `angulo` grados (B-1684): a 180° la orientada sigue igual y
+    a 90° se cruza (horizontal ↔ vertical), con la cota invirtiendo su signo si ahora mide al revés. A cualquier otro
+    ángulo la orientada ya no vale: None."""
+    if tipo not in _CRUZADAS:
+        return tipo, datos
+    if _cambia_orientacion(2 * angulo):
+        return None
+    cruza = _cambia_orientacion(angulo)
+    if tipo in _COTAS_ORIENTADAS:
+        a = math.radians(angulo)
+        sentido = math.cos(a) if not cruza else math.sin(a) if tipo == "distancia_h" else -math.sin(a)
+        if sentido < 0:
+            datos = {**datos, "signo": -datos.get("signo", 1.0)}
+    return (_CRUZADAS[tipo] if cruza else tipo), datos
+
+
 # ---------------------------------------------------------------- utilidades geométricas 2D
 def _numero(v):
     return f"{v:.6f}".rstrip("0").rstrip(".")
