@@ -113,7 +113,8 @@ fijas = org.organizar(hojas[:4], {"impresora": "a2l", "separacion": 1.0, "margen
 assert all(abs(q["ang"]) < 1e-9 for q in fijas), [q["ang"] for q in fijas]
 # Tocar una copia en «Piezas que van más veces» vale por su original.
 fichas = [{"id": i, "name": n, "type": "solid", "volume": 5.0} for i, n in (("a", "X"), ("b", "X · copia 1"))]
-assert org.al_original(fichas, {"repetir": ["b"]})["repetir"] == ["a"]                      # sin registro: por nombre
+assert org.al_original(fichas, {"repetir": ["b"]})["repetir"] == ["b"]                      # sin registro no se reconoce nada
+assert org.copias_anteriores(fichas) == {} and org.piezas_elegidas(fichas, None) == (["a", "b"], [])
 # Con lo que el plugin anotó en el archivo manda el registro, no el nombre: una pieza renombrada a mano no es copia.
 assert org.copias_anteriores(fichas, {}) == {}
 assert org.copias_anteriores(fichas, {"b": "a", "z": "a"}) == {"b": "a"}                    # lo borrado se ignora
@@ -193,6 +194,7 @@ def de_punta_a_punta(carpeta):
     largos = sorted(round(max(b["max"][k] - b["min"][k] for k in (0, 1)), 1) for b in cajas)
     assert largos == [40.0, 40.0, 100.0, 100.0], largos
     # El resumen de la tarjeta también cuenta el STL, y reconoce sus copias (no promete 8).
+    org._ANOTADO[0] = pedir(sesion, "get_plugin_data", plugin="organizador_3d")["data"].get("copias")   # lo que los eventos le dan a la tarjeta
     assert org.resumen({**org.VALORES, "cantidad": 2}, sesion.doc.estado_final) == "4 piezas en 1 placa"
     # La vista dibuja tantas placas como dice el Resultado, también justo después de cambiar la cantidad.
     for cantidad in (2, 60, 2):
@@ -247,6 +249,29 @@ def de_punta_a_punta(carpeta):
     pedir(sesion, "plugin_organizador_3d__organizar", values={"cantidad": 1, "cuerpos": [next(c["id"] for c in pedir(sesion, "get_scene_info")["bodies"] if c["bounding_box"]["max"][0] - c["bounding_box"]["min"][0] == 40)]})
     a, b = [c["bounding_box"] for c in sorted(pedir(sesion, "get_scene_info")["bodies"], key=lambda c: c["bounding_box"]["max"][0] - c["bounding_box"]["min"][0])]
     assert elegida and (a["max"][0] <= b["min"][0] or b["max"][0] <= a["min"][0] or a["max"][1] <= b["min"][1] or b["max"][1] <= a["min"][1]), (a, b)
+
+    # Sin nada anotado en el archivo no se borra NADA: una «X · copia 2» hecha a mano (igual a X) sobrevive.
+    sesion = api.Sesion()
+    base = pedir(sesion, "create_box", length=40, width=20, height=5)
+    caja = next(c for c in pedir(sesion, "get_scene_info")["bodies"])
+    manual = pedir(sesion, "move_body", body=caja["id"], translate=[0, 100, 0], copy=True)["bodies_created"][0]["id"]
+    pedir(sesion, "rename", target=manual, new_name=f"{caja['name']} · copia 2")
+    assert base and otra_vez(1)[0] == 2 and f"{caja['name']} · copia 2" in cuerpos(), cuerpos()
+
+    # «Resultado» cuenta lo que queda: con una copia movida a mano ya es una pieza más, igual que al aceptar; y Ctrl+Z.
+    sesion = api.Sesion()
+    pedir(sesion, "create_box", length=40, width=20, height=5)
+    otra_vez(2)
+    org._ANOTADO[0] = pedir(sesion, "get_plugin_data", plugin="organizador_3d")["data"].get("copias")
+    assert org.resumen({**org.VALORES, "cantidad": 2}, sesion.doc.estado_final) == "2 piezas en 1 placa"
+    movida = next(c["id"] for c in pedir(sesion, "get_scene_info")["bodies"] if c["name"].endswith(" · copia 1"))
+    pedir(sesion, "move_body", body=movida, translate=[0, 300, 0])
+    previsto = org.resumen({**org.VALORES, "cantidad": 2}, sesion.doc.estado_final)
+    assert previsto == "4 piezas en 1 placa", previsto
+    assert otra_vez(2)[0] == 4 and len(cuerpos()) == 4, cuerpos()
+    pedir(sesion, "undo")
+    pedir(sesion, "undo")
+    assert len(cuerpos()) == 2, cuerpos()
 
     # Borrada la original, sus copias pasan a ser piezas y correrlo dos veces no las multiplica. Y el renglón «Resultado»
     # de la tarjeta dice lo mismo que sale al aceptar.

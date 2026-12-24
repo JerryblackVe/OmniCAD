@@ -489,7 +489,7 @@ def _intacta(ficha, entrada):
         return True
     caja = ficha.get("bounding_box") or {}
     actual = [*caja.get("min", ()), *caja.get("max", ())]
-    if entrada.get("b") and (len(actual) != 6 or any(abs(a - b) > 0.01 for a, b in zip(actual, entrada["b"], strict=True))):
+    if entrada.get("b") and (len(actual) != 6 or any(abs(a - b) > 0.05 for a, b in zip(actual, entrada["b"], strict=True))):
         return False
     volumen, antes = ficha.get("volume"), entrada.get("v")
     return volumen is None or antes is None or abs(volumen - antes) <= max(1e-3, 1e-4 * abs(antes))
@@ -509,27 +509,16 @@ def copias_anteriores(cuerpos, registro=None):
     copia de este plugin solo lo que está anotado, todavía existe junto a su original, sigue llamándose «X · copia N» y
     sigue como se dejó: así, correrlo de nuevo reacomoda en vez de duplicar, y una pieza que la persona copió, renombró,
     movió o modificó a mano nunca se borra.
-    Sin `registro` (archivos de 0.5.0 o antes, y el renglón «Resultado» de la tarjeta, que no puede leer el archivo)
-    se la reconoce por nombre «X · copia N», tipo y volumen de una pieza «X».
-    shortcut: ese reconocimiento por nombre solo cuenta el renglón y los archivos viejos; una pieza renombrada a mano
-    así se cuenta como copia en el renglón (al aceptar no se borra). Se acaba cuando el SDK deje leer los datos
-    del archivo desde un campo calculado."""
-    if registro is not None:
-        return {c: (e["o"] if isinstance(e, dict) else e) for c, e in copias_vigentes(cuerpos, registro).items()}
-    salida = {}
-    for copia in cuerpos:
-        marca = MARCA_COPIA.fullmatch(copia["name"])
-        for o in cuerpos if marca else ():
-            volumen = o.get("volume") or 0.0
-            if (o["name"], o["type"]) == (marca[1], copia["type"]) and abs((copia.get("volume") or 0.0) - volumen) <= max(1e-3, 1e-6 * volumen):
-                salida[copia["id"]] = o["id"]
-                break
-    return salida
+    Sin `registro` (un archivo donde el plugin nunca anotó nada, o uno acomodado con 0.5.0 o antes) no se reconoce
+    ninguna: no se borra NADA que la persona pueda haber hecho. Quedan las copias viejas, que se sacan a mano."""
+    if registro is None:
+        return {}
+    return {c: (e["o"] if isinstance(e, dict) else e) for c, e in copias_vigentes(cuerpos, registro).items()}
 
 
 def copias_anotadas(sesion):
     """Lo que este plugin anotó en el archivo como sus copias ({id de copia: id de su original}); None si nunca anotó
-    nada (un archivo de 0.5.0 o antes: ahí rige el reconocimiento por nombre)."""
+    nada."""
     anotado = plugin.datos(sesion).get("copias")
     return dict(anotado) if isinstance(anotado, dict) else None
 
@@ -552,6 +541,7 @@ def piezas_elegidas(cuerpos, elegidas, registro=None):
 _HUELLAS = {}              # (id, caja) → pieza ya medida: la tarjeta recalcula el resumen con cada cambio
 _PLANES = {}               # lo elegido → plan: aceptar usa el mismo que ya mostró la tarjeta
 _PLACAS = [1]              # cuántas placas dibuja la vista (tiene 0,25 s: no puede acomodar)
+_ANOTADO = [None]          # lo anotado en el archivo (copias_anotadas): lo mantienen los eventos, porque la tarjeta no puede leerlo
 
 
 def _plan(piezas, valores, fijas=()):
@@ -611,7 +601,16 @@ def _contar(valores, estado):
             ficha["volume"] = geo.volumen(cuerpos[ficha["id"]].forma)
         elif ficha["type"] == "mesh":
             ficha["volume"], mallas[ficha["id"]] = _medidas_malla(cuerpos[ficha["id"]].forma)
-    ids, viejas = piezas_elegidas(fichas, valores.get("cuerpos"))
+    registro = _ANOTADO[0]
+    for ficha in fichas:                    # las copias anotadas se reconocen por su caja y volumen, como al aceptar
+        if registro and ficha["id"] in registro:
+            if ficha["id"] in mallas:
+                puntos = mallas[ficha["id"]].reshape(-1, 3)
+                minimo, maximo = puntos.min(axis=0), puntos.max(axis=0)
+            else:
+                minimo, maximo = geo.caja_envolvente(cuerpos[ficha["id"]].forma)
+            ficha["bounding_box"] = {"min": [float(v) for v in minimo], "max": [float(v) for v in maximo]}
+    ids, viejas = piezas_elegidas(fichas, valores.get("cuerpos"), registro)
     if not ids:
         return "No hay piezas: dibujá o importá una."
     try:
@@ -625,11 +624,20 @@ def _contar(valores, estado):
                     fijas.append((minimo[0], minimo[1], maximo[0], maximo[1]))
                 except Exception:  # noqa: BLE001 - algo sin caja (no es una pieza): no estorba
                     pass
-        plan = _plan(piezas, al_original(fichas, valores), fijas)
+        plan = _plan(piezas, al_original(fichas, valores, registro), fijas)
     except (ValueError, KeyError) as e:
         return f"⚠ {str(e).splitlines()[0]}"
     placas = max(puesto["placa"] for puesto in plan) + 1
     return (f"{len(plan)} {'pieza' if len(plan) == 1 else 'piezas'} en {placas} {'placa' if placas == 1 else 'placas'}")
+
+
+@plugin.evento("documento_abierto")
+@plugin.evento("tarjeta_abierta")
+@plugin.evento("cambio_deshecho")
+@plugin.evento("cambio_rehecho")
+def al_cambiar_lo_anotado(doc, detalle):
+    """Ctrl+Z, abrir un archivo o la tarjeta: se relee lo anotado, que el «Resultado» no puede leer solo."""
+    _ANOTADO[0] = copias_anotadas(doc)
 
 
 def dibujar_placas(sesion, total, ancho, fondo):
@@ -773,6 +781,7 @@ def aplicar(sesion, valores):
     vigentes = copias_vigentes(escena["bodies"], registro) if registro is not None else copias_anteriores(escena["bodies"])
     otras = {c: e for c, e in vigentes.items() if c not in viejas}
     plugin.guardar_datos(sesion, {"v": 1, "copias": {**otras, **nuevas}})
+    _ANOTADO[0] = {**otras, **nuevas}
     dibujar_placas(sesion, total, ancho_placa, fondo_placa)
     ordenados = [cuerpo_id for cuerpo_id, _ in salidas]
     resultado = {"pieces": len(ordenados), "plates": total, "bodies": ordenados, "fill_limit_reached": valores.get("modo") == "llenar" and len(plan) == LIMITE}
