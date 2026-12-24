@@ -2273,6 +2273,8 @@ class OpCongelada(Operacion):
             anotadas = tuple((self._forma(h), h["operacion"], h["objetivo"], h["tipo"])
                              for h in foto.get("herramientas", ()))
             self._reponer(otros, estado)
+        except ent.ErrorReferencia as e:     # la cara curva de un boceto ya no está
+            raise ErrorOperacion(f"{e}; {falta}") from e
         except Exception as e:  # noqa: BLE001 — archivo ajeno; OpenCascade lanza Standard_Failure
             raise ErrorOperacion(f"La geometría guardada está dañada; {falta}") from e
         if anotadas:

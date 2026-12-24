@@ -394,4 +394,8 @@ def test_sin_plugin_un_boceto_en_cara_curva_conserva_su_hoja(plugin_timeline):
     br, original = doc.estado_final.bocetos[paso], antes.bocetos[paso]
     assert br.envuelto == original.envuelto and br.caja_hoja == original.caja_hoja
     assert np.allclose(br.mapa.a_cara([3.0, 3.0]), original.mapa.a_cara([3.0, 3.0]), rtol=0, atol=1e-9)
+    datos = doc.a_dict()                                    # la cara ya no está: se dice eso, no «geometría dañada»
+    datos["operaciones"][0]["congelado"]["otros"]["bocetos"]["poner"][paso]["~boceto"]["envuelto"]["cara"]["cuerpo"] = "x"
+    mensaje = type(doc).desde_dict(datos).resultados[0].mensaje
+    assert "dañada" not in mensaje and "prueba_timeline" in mensaje, mensaje
     assert sum(geo.volumen(c.forma) for c in doc.estado_final.cuerpos.values()) == pytest.approx(volumen, abs=1e-6)
