@@ -2,6 +2,7 @@
 
 import contextlib
 
+from ..restricciones.boceto import validar_cota_pedida
 from .editor_boceto_comun import (
     ANGULO,
     Boceto,
@@ -28,7 +29,6 @@ from .editor_boceto_comun import (
     mas_cercano,
     math,
     puntos_primitiva,
-    validar_valor_cota,
 )
 
 
@@ -224,7 +224,7 @@ class LienzoModificarMixin:
                 d = self.evaluar(texto)
                 if d <= 0:                                  # antes que el tope de la cota: que el aviso nombre al chaflán
                     raise ErrorBoceto("La distancia del chaflán debe ser positiva.")
-                validar_valor_cota("distancia", d)
+                validar_cota_pedida("distancia", d)
                 return d
 
             def aceptar(v):

@@ -16,7 +16,7 @@ from ..nucleo import curvas3d
 from ..nucleo import geometria as geo
 from ..restricciones import boceto3d as b3
 from ..restricciones import inferencia3d as inf3
-from ..restricciones.boceto import MEDIDA_MAXIMA, ErrorBoceto, aviso_tangencias_fuera
+from ..restricciones.boceto import MEDIDA_MAXIMA, ErrorBoceto, aviso_tangencias_fuera, validar_cota_pedida
 from ..timeline import entidades as ent
 from ..timeline.parametros import ANGULO, LONGITUD, ErrorExpresion, evaluar
 from . import selectores as sl
@@ -270,6 +270,10 @@ def add_dimension_3d(sesion, entities: list[int], value: Expr, sketch: str | Non
     if not (medida > 0 and (not angulo or medida < 180)):
         raise error("INVALID_DIMENSION", f"La cota tiene que medir más que 0{' y menos de 180°' if angulo else ' mm'} "
                     f"(dio {medida:g}).")
+    try:
+        validar_cota_pedida("angulo" if angulo else "distancia", medida)
+    except ErrorBoceto as e:
+        raise error("INVALID_DIMENSION", f"value: {e}") from e
 
     def crear(b):
         _existen(b, entities)

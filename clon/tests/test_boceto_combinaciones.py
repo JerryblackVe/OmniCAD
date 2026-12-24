@@ -395,6 +395,7 @@ def _limite_llamar(s, herramienta, esperado, **argumentos):
         assert any(palabra in mensaje for palabra in (
             "el ", "la ", "los ", "las ", "debe", "no ", "tiene que", "admite", "necesita", "expresión vacía",
             "máx", "pediste", "mayor que",     # P-158d: mensajes cortos del panel («Patrón: máx. 1000 copias (pediste N).»)
+            "mínimo",                          # B-2087: «Muy chica: mínimo 0,001 mm.»
         )), resultado
         assert _boceto(s) == antes, resultado
         _reabrir(s)
