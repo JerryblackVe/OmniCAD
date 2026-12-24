@@ -218,7 +218,7 @@ class _Desfase:
             nuevos += n
             avisos += [t for t in a if t != AVISO_CRUCE or t not in avisos]
         # con un solo lado, un contorno tampoco puede cruzarse con otro (la pared entre hueco y borde)
-        if opciones.get("direccion", "un") == "un" and AVISO_CRUCE not in avisos and self._cruzada(nuevos):
+        if len(contornos) > 1 and opciones.get("direccion", "un") == "un" and AVISO_CRUCE not in avisos and self._cruzada(nuevos):
             avisos.append(AVISO_CRUCE)
         return nuevos, avisos
 
