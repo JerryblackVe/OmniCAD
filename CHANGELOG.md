@@ -207,6 +207,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Solevación con un riel:** en un codo la sección ahora gira siguiendo el riel (antes la pieza salía un 14 % más chica), y avisa cuando el riel tuerce la sección y la angosta.
+- **Vaciado:** ya no entrega una pieza con bordes abiertos.
+- **Medir:** el volumen y el área ya no salen mal cuando una cara curva no se puede mallar entera.
 - **Referencias al editar:** al cambiar una medida, un patrón o un corte anterior, los empalmes, chaflanes, vaciados, agujeros y bocetos siguen en la misma cara o arista, o el paso avisa.
 - **Aviso «Revisá»:** si un paso pide que lo revises y está bien, abrirlo y aceptar quita el aviso.
 - **Chaflán y empalme en bocetos:** cambiar el tamaño o el ancho ya no agranda, achica ni deforma la figura, y un tamaño que no entra en el lado avisa y deja el dibujo como estaba. Lo ya guardado se abre igual que antes.

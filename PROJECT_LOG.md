@@ -1,4 +1,6 @@
 ## Registro
+- **2026-12-24 · SOLIDO-35/36.** B-2115 (Vaciado abierto es error), B-1967 (un riel gira la sección), B-1964 Parcial (avisa); B-607 no se reproduce. `test_solido35_un_riel.py`, `test_vaciado_control.py`.
+- **2026-12-24 · SOLIDO-37.** B-1989 y B-1976 (volumen y área con caras a medias; falta mirar fuelle y Rugged Box en la PC antes de main). `test_b1976_volumen_cara_a_medias.py`, `test_b1989_renombrar_parametro_deshacer.py`.
 - **2026-12-24 · REF-4 (B-2022, Parcial).** REF-3 y cierre del aviso al aceptar (`documento.py`, `referencias.py`, `ventana.py`). `test_ref3_referencias.py`. B-48 cerrada: causa curada y 313 previas sin caídas; la serie de la ventana se deja. Altas B-2135 y P-604.
 - **2026-12-24 · BOCETO-24D (B-2049, B-2097, B-2098, B-2120).** Las pasadas nuevas corren solo en bocetos con `acomodo`; lo guardado se abre igual: portón 0 de 90. `test_boceto_viejo.py`, `test_boceto_rep_calculo.py`.
 - **2026-12-24 · SDK-REL (B-2109, B-2110, B-2116, B-2118, B-2119).** Archivo elegido en Linux confinado, licencias en la app congelada, rutas relativas y un plugin no le abre archivos a otro. `test_sdk_archivo_elegido.py`, `test_b2110_licencias.py`. Falta Windows.
