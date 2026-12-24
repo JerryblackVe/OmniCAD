@@ -115,12 +115,35 @@ def _distancia(b, c, prim, ts):
     return float(np.median(np.sum((np.array([b.coords(p) for p in c.pts]) - C) * N, axis=1)))
 
 
-def refinar_desfases(b, restricciones=None):
+def _rehacer_copia(b, r, c, prim, sd):
+    """La copia `c` del desfase `r` con los puntos de la distancia `sd`. False si otra cosa usa un punto del medio."""
+    ts, nuevos = _puntos_desfase(prim, sd, c.cerrada)
+    fin = [] if c.cerrada else c.pts[-1:]
+    medio = c.pts[1:len(c.pts) - len(fin)]
+    quedan = len(ts) - 1 - len(fin)
+    usados = {e for x in (*b.restricciones.values(), *b.cotas.values()) for e in x.entidades}
+    usados |= {p for k, otra in b.curvas.items() if k != c.id for p in otra.puntos()}
+    if usados & set(medio):
+        return False
+    ids = c.pts[:1] + medio[:quedan] + [b.agregar_punto(0.0, 0.0) for _ in range(quedan - len(medio))] + fin
+    for pid in medio[quedan:]:
+        del b.puntos[pid]
+    for pid, q in zip(ids, nuevos, strict=True):
+        b.puntos[pid].x, b.puntos[pid].y = float(q[0]), float(q[1])
+    c.pts = ids
+    # nuevo, no `par.clear()`: las fotos de Deshacer comparten el anterior (Rehacer no hallaba la copia y colgaba)
+    r.datos["parametros"] = {str(p): float(t) for p, t in zip(ids, ts, strict=True)}
+    return True
+
+
+def refinar_desfases(b, restricciones=None, valores=None):
     """B-711: tras resolver, la copia de un desfase de spline con sus t (B-231) que se aleja más de TOL_DESFASE de la
     curva desfasada exacta (la cota cambió y los puntos siguen siendo los de la distancia con que se creó) se rehace
     con los puntos de esa distancia, como Fusion (`postSolveOnOffsetChanges`). Las puntas y los primeros puntos
     conservan su id; no se rehace si otra cosa usa un punto del medio. Devuelve si cambió alguna copia.
     `restricciones`: solo esas (las del arrastre)."""
+    if getattr(b, "sin_refinar", False):     # la copia de prueba de abajo: su `resolver` no vuelve a entrar
+        return False
     cambio, copias = False, []
     for r in list(b.restricciones.values()) if restricciones is None else restricciones:
         par = r.datos.get("parametros")
@@ -138,29 +161,19 @@ def refinar_desfases(b, restricciones=None):
         ext = np.append(ts, dominio(prim)[1]) if c.cerrada else ts
         if np.any(np.diff(ext) <= 0) or not np.any(_error_desfase(prim, Q, ext, c.cerrada, sd) > TOL_DESFASE):
             continue
-        # Con algo más atado a la copia (tangente, punto encima) y la madre plegada (radio menor que la distancia), no se
-        # rehace: la exacta tiene picos y rulos, y sobre la copia nueva el solver ya no hallaba la tangente (conflicto)
+        # Con algo más atado a la copia (tangente, punto encima) y la madre plegada (radio menor que la distancia), la
+        # exacta tiene picos y rulos y sobre la copia nueva el solver puede no hallar la tangente: se rehace solo si
+        # una prueba sobre otro boceto se vuelve a resolver
         if any(c.id in x.entidades and x.tipo != "desfase" for x in (*b.restricciones.values(), *b.cotas.values())):
             C, N = _normales(prim, np.linspace(*dominio(prim)[:2], 500))
             if np.any(np.sum(np.diff(C + sd * N, axis=0) * np.diff(C, axis=0), axis=1) < 0):
-                continue
-        ts, nuevos = _puntos_desfase(prim, sd, c.cerrada)
-        fin = [] if c.cerrada else c.pts[-1:]
-        medio = c.pts[1:len(c.pts) - len(fin)]
-        quedan = len(ts) - 1 - len(fin)
-        usados = {e for x in (*b.restricciones.values(), *b.cotas.values()) for e in x.entidades}
-        usados |= {p for k, otra in b.curvas.items() if k != c.id for p in otra.puntos()}
-        if usados & set(medio):
-            continue
-        ids = c.pts[:1] + medio[:quedan] + [b.agregar_punto(0.0, 0.0) for _ in range(quedan - len(medio))] + fin
-        for pid in medio[quedan:]:
-            del b.puntos[pid]
-        for pid, q in zip(ids, nuevos, strict=True):
-            b.puntos[pid].x, b.puntos[pid].y = float(q[0]), float(q[1])
-        c.pts = ids
-        # nuevo, no `par.clear()`: las fotos de Deshacer comparten el anterior (Rehacer no hallaba la copia y colgaba)
-        r.datos["parametros"] = {str(p): float(t) for p, t in zip(ids, ts, strict=True)}
-        cambio = True
+                from .solver import resolver
+                prueba = b.copia()
+                prueba.sin_refinar = True
+                if not (_rehacer_copia(prueba, prueba.restricciones[r.id], prueba.curvas[c.id], prim, sd)
+                        and resolver(prueba, valores).ok):
+                    continue
+        cambio = _rehacer_copia(b, r, c, prim, sd) or cambio
     return cambio
 
 

@@ -2128,7 +2128,7 @@ def resolver(boceto, valores_cotas=None, arrastrado=None, previo=None, menor_cam
         parte = next((g["p"] for g in grupos if arrastrado in g["p"] or arrastrado in g["r"]), set())
         if sueltas := [s for s, pids in _copias_sueltas(boceto, valores_cotas or {}, arrastrado) if pids[0] in parte]:
             from .boceto_desfase import refinar_desfases
-            if refinar_desfases(boceto, sueltas) and r.buena:
+            if refinar_desfases(boceto, sueltas, valores_cotas) and r.buena:
                 r.buena = foto(boceto)          # H71: la foto a la que vuelve la ranura, con los puntos de ahora
     r.grupos = len(grupos)           # REN-01: el registro de uso anota cuántas partes independientes se resolvieron
     if pedido is not None:
@@ -2312,7 +2312,7 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
         return ResultadoSolver("inconsistente", gdl, 0.0, "Para cumplirse, la ranura se daría vuelta: el ancho tiene "
                                "que ser menor que el largo total.", determinadas)
     from .boceto_desfase import refinar_desfases
-    refinar_desfases(boceto)    # B-711: rehace la copia de un desfase de spline que se alejó (ya queda exacta y atada)
+    refinar_desfases(boceto, valores=valores)    # B-711: rehace la copia de un desfase de spline que se alejó (ya queda exacta y atada)
     r = ResultadoSolver("ok", gdl, err_max, determinadas=determinadas)
     r.por_grupo = por_grupo     # solo de un resultado bien: uno en conflicto se vuelve a resolver entero
     if any(v.datos.get("punta") for v in boceto.restricciones.values()):
