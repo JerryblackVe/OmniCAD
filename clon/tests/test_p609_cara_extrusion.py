@@ -542,3 +542,18 @@ def test_p609_cuerpo_ya_modificado_aceptar_empalme_guardar_abrir_deshacer(ventan
         v.acciones["deshacer"].trigger()
         _esperar(lambda v=esperado: _volumen_de(s) == pytest.approx(v, abs=1e-3))
     assert len(s.doc.operaciones) == pasos and s.doc.estado_final.bocetos[boceto].mapa.tipo == "extrusion"
+
+
+@pytest.mark.parametrize("cara", [0, 1])
+def test_p609_la_flecha_sale_del_dibujo_sobre_la_cara_hacia_afuera(ventana_aparte, cara):
+    s, boceto = _pared_con_rectangulo(cara, "adentro")
+    v = ventana_aparte(s)
+    p = _extruir_en_la_tarjeta(v, s, boceto)
+    assert p.valores["operacion"] == "unir" and "Unir o Cortar" not in p.mensaje.text()
+    flecha, = p.manipuladores.manips
+    forma = next(iter(s.doc.estado_final.cuerpos.values())).forma
+    en_cara = _ok(s, "map_to_face", sketch=boceto, points=[[0, 0]])["points"][0]      # el centro del rectángulo
+    assert np.allclose(flecha.origen, en_cara, atol=0.01)
+    dentro = geo.clasificadores(forma)
+    assert not geo.punto_adentro(dentro, flecha.origen + 0.2 * flecha.direccion)
+    assert geo.punto_adentro(dentro, flecha.origen - 0.2 * flecha.direccion)

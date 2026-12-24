@@ -2773,8 +2773,9 @@ def base_sobre_cara(br, centro, estado):
     x, y = float((centro - hoja.origen) @ hoja.u), float((centro - hoja.origen) @ hoja.v)
     h = 1e-4
     punto, x0, x1, y0, y1 = br.mapa.a_cara([[x, y], [x - h, y], [x + h, y], [x, y - h], [x, y + h]])
-    n = unitario(np.cross(x1 - x0, y1 - y0))                      # hacia afuera del eje
-    return punto, -n if cara.forma.Orientation() == TopAbs_REVERSED else n      # en un agujero, hacia el eje
+    n = unitario(np.cross(x1 - x0, y1 - y0))     # cilindro y cono: hacia afuera del eje; extrusión: ya sale del material
+    en_agujero = br.mapa.tipo != "extrusion" and cara.forma.Orientation() == TopAbs_REVERSED
+    return punto, -n if en_agujero else n        # en un agujero, hacia el eje
 
 
 def punto_borde(formas, centro, direccion):
