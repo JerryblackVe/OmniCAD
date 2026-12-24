@@ -1,8 +1,10 @@
 """P-570: los plugins de fábrica vienen instalados y activos al primer arranque; después son un plugin más."""
 import hashlib
+import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,7 +14,7 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QLabel
 
-from omnicad import sdk, sdk_aprobaciones, sdk_fabrica, sdk_paquetes
+from omnicad import RECURSOS, sdk, sdk_aprobaciones, sdk_fabrica, sdk_paquetes
 from omnicad.api import llamar
 from omnicad.api.sesion import Sesion
 from omnicad.ui.dialogo_instalar_plugin import DialogoInstalarPlugin
@@ -302,3 +304,21 @@ def test_b2156_solo_los_que_piden_archivos_preguntan(entorno, monkeypatch):
     dlg._guardar()
     assert sorted(p.split("»")[0].lstrip("«") for p in preguntados) == sorted(SIN_ACTIVAR)
     assert set(sdk.autorizados()) == set(ACTIVOS) and not any(_aprobado(entorno, n) for n in SIN_ACTIVAR)
+
+
+def test_b2155_los_botones_guardados_de_fabrica_estan_al_dia(tmp_path):
+    """`recursos/botones_de_fabrica.json` pone en gris los botones en la primera instalación: todo id de `DE_FABRICA` tiene su
+    entrada, igual a lo que declara el plugin cargado (claves, títulos, íconos y lugar). Se activan TODOS en una carpeta de
+    datos de prueba (también los que piden «archivos») y se leen en otro proceso. Si sube una rueda, hay que rehacerlo."""
+    entorno = {k: v for k, v in os.environ.items() if k not in ("OMNICAD_PLUGINS", "OMNICAD_SIN_FABRICA")}
+    entorno |= {k: str(tmp_path) for k in ("LOCALAPPDATA", "XDG_DATA_HOME", "HOME")}
+
+    def correr(codigo):
+        return subprocess.run([sys.executable, "-c", "from omnicad import sdk, sdk_fabrica; " + codigo], env=entorno,
+                              capture_output=True, text=True, encoding="utf-8", timeout=600, check=True).stdout
+    correr("sdk_fabrica.aprovisionar(); sdk.guardar_autorizados(sdk_fabrica.IDS_DE_FABRICA)")
+    salida = correr("import json; from omnicad import api; "
+                    "print(json.dumps({n: sdk.botones(n) for n in sdk_fabrica.IDS_DE_FABRICA}))")
+    cargados = json.loads(salida.splitlines()[-1])
+    assert set(cargados) == set(sdk_fabrica.IDS_DE_FABRICA) and all(cargados.values()), "alguno no cargó"
+    assert json.loads((RECURSOS / "botones_de_fabrica.json").read_text(encoding="utf-8")) == cargados

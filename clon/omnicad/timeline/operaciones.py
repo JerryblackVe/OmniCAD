@@ -2224,11 +2224,19 @@ class OpCongelada(Operacion):
         return (self._usados | set(self._textos_foto("dependencias"))
                 | {cid.partition(".")[0] for cid in self._textos_foto("previos")})
 
+    @property
+    def motivo(self):
+        """Por qué está congelado, para decírselo a la persona."""
+        from ..sdk import PENDIENTES_CARGA
+        if self.plugin in PENDIENTES_CARGA:      # B-2155: no falta, se está preparando; el paso vuelve solo
+            return f"se está preparando el plugin «{self.plugin}»: el paso se recalcula solo"
+        return f"falta el plugin «{self.plugin}». Activalo en Archivo › Plugins…"
+
     def calcular(self, estado, ctx):
         self.ejecutar(estado, ctx)
 
     def ejecutar(self, estado, ctx):
-        foto, falta = self.foto, f"falta el plugin «{self.plugin}». Activalo en Archivo › Plugins…"
+        foto, falta = self.foto, self.motivo
         if foto.get("error"):
             raise ErrorOperacion(f"Congelado, {falta} (no se guardó: {foto['error']})")
         if "cuerpos" not in foto and not foto.get("sin_calcular"):

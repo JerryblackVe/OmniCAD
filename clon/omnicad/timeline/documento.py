@@ -890,8 +890,7 @@ class Documento:
         """P-404: un paso congelado (falta su plugin) no se edita."""
         op = self.operacion(op_id)
         if isinstance(op, OpCongelada):
-            raise ErrorDocumento(f"«{op.nombre}» está congelado: falta el plugin «{op.plugin}». Activalo en "
-                                 "Archivo › Plugins… para editarlo.")
+            raise ErrorDocumento(f"«{op.nombre}» está congelado: {op.motivo}")
         if isinstance(op, OpQuitada):       # B-1740
             raise ErrorDocumento(f"«{op.nombre}» no se edita: {op.motivo} ya no está en OmniCAD.")
 
@@ -908,12 +907,12 @@ class Documento:
 
     def plugins_faltantes(self):
         """P-450: [(id, versión con la que se guardó o None)] de los plugins cuyos pasos quedaron congelados."""
-        ids = sorted({o.plugin for o in self.operaciones if isinstance(o, OpCongelada)})
+        ids = sorted({o.plugin for o in self.operaciones if isinstance(o, OpCongelada)} - set(sdk.PENDIENTES_CARGA))
         return [(i, self.plugins_guardados.get(i, {}).get("version")) for i in ids]
 
     def aviso_congelados(self):
         """El aviso de apertura si hay pasos de plugins que no están, o ""."""
-        faltan = sorted({o.plugin for o in self.operaciones if isinstance(o, OpCongelada)})
+        faltan = [i for i, _v in self.plugins_faltantes()]
         return (f"⚠ Falta el plugin {', '.join(faltan)}: pasos congelados (Archivo › Plugins…)"
                 if faltan else "")
 
@@ -976,7 +975,7 @@ class Documento:
         que no está antes del marcador, avisa y no pega nada."""
         nueva = operacion_desde_dict(dict(receta))
         if isinstance(nueva, OpCongelada):      # su foto nombra los cuerpos del paso original: la copia los pisaría
-            raise ErrorDocumento(f"«{nueva.nombre}» está congelado (falta el plugin «{nueva.plugin}»): no se pega.")
+            raise ErrorDocumento(f"«{nueva.nombre}» está congelado, no se pega: {nueva.motivo}")
         faltan = sorted((set(nueva.dependencias()) | set(usa)) - {o.id for o in self.operaciones[:self.marcador]})
         if faltan:
             que = ", ".join(faltan)
