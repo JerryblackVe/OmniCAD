@@ -1081,11 +1081,15 @@ def _sigue_al_cilindro(cara, circulo, hacia):
             and (np.mean(geo.caja_envolvente(cara), axis=0) - centro) @ hacia < -_TOL)
 
 
+DIRECCION_VIEJA = "«Dirección» como en la versión anterior."   # `Documento.reemplazar` la busca: al editar cambia
+
+
 def _solevar_coaxial(secs, inicio, fin, medias, solido, seguir=False, version=3, notas=None):
     """Solevación [SFC-LOFT] entre círculos coaxiales: girar el meridiano sin volver a muestrearlo. Con `seguir` (pasos
     nuevos), Tangente y Suave a un cilindro coaxial salen por acá y el borde queda el círculo mismo (B-1955: muestreado
     dejaba caras astilla al unir). Desde la `version` 3, si con el peso pedido la curva vuelve para atrás, se usa el peso
-    más grande que no lo hace y se dice en `notas` (B-2034)."""
+    más grande que no lo hace y se dice en `notas` (B-2034). La 1 con «Dirección» no sale por acá: en la 0.4.0 no
+    existía (B-2162)."""
     from OCP.Geom import Geom_BSplineCurve
     from OCP.OCP.collections import Array1_gp_Pnt, Array1_int
     from scipy.interpolate import CubicHermiteSpline, CubicSpline, make_interp_spline
@@ -1095,6 +1099,8 @@ def _solevar_coaxial(secs, inicio, fin, medias, solido, seguir=False, version=3,
     if any(c and c.get("tipo", "libre") not in ("libre", *guiados) for c in bordes):
         return None
     if medias or (len(secs) < 4 and not any(c and c.get("tipo") in guiados for c in bordes)):
+        return None
+    if version < 2 and any(c and c.get("tipo") == "direccion" for c in bordes):
         return None
     circulos = _circulos_de(secs)
     if circulos is None:
@@ -1460,12 +1466,14 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
     B-1967 (desde la `version` 5): con un solo riel y perfiles en planos distintos la sección gira de un plano al otro a
     medida que avanza por el riel (`_giro_de_planos`), como en Fusion; antes solo se trasladaba y un codo perdía el 14 %.
 
-    `vieja` (B-2015, recetas sin `version_solevacion`): el reparto de antes de B-1965 y B-1967, para que un diseño
-    guardado abra con la misma pieza. Desde la `version` 3, entre círculos y sin rieles la pared exacta no se muestrea
+    `vieja` (B-2015, recetas sin `version_solevacion`, o `version` 1): el reparto de antes de B-1965 y B-1967 y la
+    «Dirección» de la 0.4.0 (con signo y sin inglete ni extremo libre de Fusion, B-2162), para que un diseño guardado
+    abra con la misma pieza. Desde la `version` 3, entre círculos y sin rieles la pared exacta no se muestrea
     (`_pared_de_circulos`)."""
     from scipy.interpolate import CubicSpline, make_interp_spline
 
     from . import solidos_crear as sc
+    vieja = vieja or version < 2      # el sólido sin rieles no la pasa
     if all(t == "vertice" for t, _f in secs):
         raise geo.ErrorGeometria("Con rieles falta un perfil que sea curva.")
     anillo = BRep_Tool.IsClosed_s(next(f for t, f in secs if t == "alambre"))
@@ -1477,7 +1485,7 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
     m = _MUESTRAS_PERFIL - (1 if anillo else 0)
     contornos = [_muestras(f, _MUESTRAS_PERFIL)[:fin_muestras] if t == "alambre" else np.tile(_np(BRep_Tool.Pnt_s(f)), (m, 1))
                  for t, f in secs]
-    for contorno, (t, f) in zip(contornos, secs, strict=True):   # la muestra de cada esquina, justo en el vértice: no lo recorta
+    for contorno, (t, f) in () if vieja else zip(contornos, secs, strict=True):   # la muestra de cada esquina, justo en el vértice
         vertices = np.array([_np(BRep_Tool.Pnt_s(TopoDS.Vertex(v))) for v in geo._explorar(f, TopAbs_VERTEX)]) if t == "alambre" else None
         for q in _esquinas(f, _MUESTRAS_PERFIL, vieja) if t == "alambre" else ():
             contorno[q % len(contorno)] = vertices[np.argmin(np.linalg.norm(vertices - contorno[q % len(contorno)], axis=1))]
@@ -1620,14 +1628,17 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
         def como_fusion(c, final):
             """(condición, signo): en un perfil cerrado Fusion no mira el signo del ángulo y, al avanzar, inclina hacia afuera
             en los dos extremos (en el último la pared llega desde adentro)."""
-            if c.get("tipo") != "direccion" or not anillo:
+            if vieja or c.get("tipo") != "direccion" or not anillo:
                 return c, 1.0
             return {**c, "angulo": abs((float(c.get("angulo", 0.0)) + 180.0) % 360.0 - 180.0)}, -1.0 if final else 1.0
 
         bordes = [None if not c or c.get("tipo", "libre") == "libre" else _derivadas(
             grilla[i], [contorno_aux(a) for a in _auxiliares(secs[i], secs[v], *como_fusion(c, i == n - 1), True)], sentido,
             float(c.get("peso", 1.0))) for i, v, sentido, c in lados]
-        rectos = [_rectos(g) if anillo and not rieles and k > 1 else [False] * k for g in (grilla[0], grilla[-1])]   # cada extremo, sus lados
+        dirigida = any(c and c.get("tipo") == "direccion" for c in (inicio, fin))
+        if version < 2 and notas is not None and dirigida and DIRECCION_VIEJA not in notas:
+            notas.append(DIRECCION_VIEJA)
+        rectos = [_rectos(g) if anillo and not (rieles or vieja) and k > 1 else [False] * k for g in (grilla[0], grilla[-1])]   # cada extremo, sus lados
         for (i, v, sentido, c), b in zip(lados, bordes, strict=True):
             if b is not None and any(rectos[i > 0]) and c.get("tipo") == "direccion":
                 avance = sentido * _normal_seccion(secs[i][1], centro(secs[v]) - centro(secs[i]))
@@ -1640,7 +1651,7 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
                 return forma
         libres = [b is None for b in bordes]
         otro = fin if libres[0] else inicio
-        if n == 2 and not rieles and sum(libres) == 1 and otro.get("tipo") == "direccion":
+        if n == 2 and not (rieles or vieja) and sum(libres) == 1 and otro.get("tipo") == "direccion":
             j = libres.index(True)                 # Fusion: el extremo libre sale de la condición del otro (_derivada_libre)
             libre = _lineal(_derivada_libre(grilla[1] - grilla[0], bordes[1 - j][0], x_reales[1] - x_reales[0],
                                             float(otro.get("peso", 1.0)), j == 0), rectos[j > 0], fr)
