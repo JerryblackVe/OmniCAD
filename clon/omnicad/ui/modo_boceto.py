@@ -2514,7 +2514,7 @@ class ModoBoceto(QObject):
                 self.v.visor.set_perfiles([])
                 if not getattr(self, "_aviso_relleno_texto", False):
                     self._aviso_relleno_texto = True
-                    self.v.mensaje("Sin relleno por largo; se extruye igual.",
+                    self.v.mensaje("Texto largo: sin relleno, pero se extruye.",
                                    7000)
                 return
             self._aviso_relleno_texto = False

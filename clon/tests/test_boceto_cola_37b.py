@@ -196,3 +196,22 @@ def test_b1906_si_la_imagen_falla_las_cotas_se_dibujan_igual(ventana, monkeypatc
     monkeypatch.setattr(lz, "_firma_cotas_quietas", rota)
     _foto(lz)
     assert len(lz._zonas_cotas) == 3 and not ventana.cuadros
+
+
+def test_b2182_al_agente_conectado_en_vivo_los_avisos_le_llegan_en_mm(ventana, monkeypatch, tmp_path):
+    from omnicad import api
+    from omnicad.restricciones import ErrorBoceto, boceto_entidades
+    from omnicad.ui.puente import PuenteAgentes
+    ventana.elegir_unidad("longitud", "in")
+    dichos = []
+
+    def llamar(_sesion, _herramienta, _args=None):
+        with pytest.raises(ErrorBoceto) as e:
+            boceto_entidades.validar_valor_cota("distancia", -25.4)
+        dichos.append(str(e.value))
+        return {"ok": True, "result": {}, "avisos": []}
+    monkeypatch.setattr(api, "llamar", llamar)
+    r = PuenteAgentes(ventana, archivo=tmp_path / "puente.json").ejecutar("list_bodies", {})
+    assert r["ok"], r
+    assert dichos == ["Cota de distancia: mayor que 0 (vale -25.4)."]
+    assert boceto_entidades.largo_de_aviso(25.4) == "1 in"            # la ventana sigue en pulgadas

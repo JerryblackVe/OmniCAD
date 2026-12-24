@@ -1,5 +1,6 @@
 """Boceto 2D: entidades."""
 import math
+import contextlib
 import copy
 
 
@@ -69,10 +70,24 @@ def unidad_de_avisos(sufijo, mm_por_unidad):
     _UNIDAD_AVISOS = (sufijo, mm_por_unidad)
 
 
+_PARA_AGENTE = False
+
+
+@contextlib.contextmanager
+def avisos_en_mm():
+    """Mientras dura, los avisos van en mm: es lo que recibe un agente, porque la API habla en mm."""
+    global _PARA_AGENTE
+    antes, _PARA_AGENTE = _PARA_AGENTE, True
+    try:
+        yield
+    finally:
+        _PARA_AGENTE = antes
+
+
 def largo_de_aviso(mm, en_mm=None):
     """«12.5 mm», o pasado a la unidad del documento («0.4921 in»). `en_mm`: cómo se escribe el número si es mm."""
     sufijo, factor = _UNIDAD_AVISOS
-    if sufijo == "mm":
+    if _PARA_AGENTE or sufijo == "mm":
         return f"{en_mm or format(mm, 'g')} mm"
     v = mm / factor
     return f"{_numero(round(v, 4) if abs(v) >= 0.01 else v)} {sufijo}"
