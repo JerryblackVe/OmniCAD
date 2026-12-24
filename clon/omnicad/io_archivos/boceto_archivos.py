@@ -10,8 +10,10 @@ import math
 
 import numpy as np
 
+from ..nucleo import fuentes
 from ..nucleo.fuentes import polos_con_tangente
 from ..restricciones.boceto import MEDIDA_MAXIMA, ArcoElipse, Boceto, puntos_primitiva
+from ..restricciones.boceto_entidades import validar_texto_boceto
 
 
 def _transformacion(escala, desplazamiento, angulo_grados, voltear=(False, False), centro=(0.0, 0.0)):
@@ -106,6 +108,23 @@ def _fuera_de_rango(primitivas, caja, f, escala):
                 and all(r * escala <= MEDIDA_MAXIMA for r in largos))
 
 
+def _alinear(q, texto, altura, angulo, alineacion):
+    """(punto, opciones de `agregar_texto`) de un texto cuyo `q` es su centro o su margen derecho (B-1694). El punto de
+    un texto es la izquierda de su caja: se corre lo que mide, y la caja de ese ancho (sin partir líneas) hace que
+    siga centrado, o contra la derecha, al cambiar las letras."""
+    if alineacion == "izq":
+        return q, {}
+    try:
+        validar_texto_boceto(texto, altura)
+        ancho = fuentes.mapa_texto(texto, "Arial", fuentes.tamano_fuente("Arial", altura))["ancho"]
+    except fuentes.ErrorFuente:                       # sin la fuente no se puede medir: queda a la izquierda
+        return q, {}
+    k = ancho / 2 if alineacion == "centro" else ancho
+    a = math.radians(angulo)
+    return ((q[0] - k * math.cos(a), q[1] - k * math.sin(a)),
+            {"alineacion": alineacion, "ancho_caja": ancho, "sin_division": True})
+
+
 def boceto_desde_primitivas(primitivas, *, escala=1.0, desplazamiento=(0.0, 0.0), angulo=0.0, tolerancia=1e-6,
                             voltear_h=False, voltear_v=False, ancho=None, destino=None):
     """Boceto con las primitivas de `dxf.leer_dxf` / `svg.leer_svg`, volteadas (alrededor del centro de su
@@ -190,7 +209,10 @@ def boceto_desde_primitivas(primitivas, *, escala=1.0, desplazamiento=(0.0, 0.0)
             (x, y), altura, texto = prim[1], prim[2], prim[3]
             if str(texto).strip():
                 giro = prim[4] if len(prim) > 4 else 0.0        # con un solo volteo el giro se invierte
-                b.agregar_texto(f((x, y)), texto, altura=altura * escala, angulo=angulo + (-giro if espejo else giro))
+                a = angulo + (-giro if espejo else giro)
+                alineacion, ancla = prim[5:7] if len(prim) > 6 else ("izq", "base")
+                q, opciones = _alinear(f((x, y)), texto, altura * escala, a, alineacion)
+                b.agregar_texto(q, texto, altura=altura * escala, angulo=a, ancla_v=ancla, **opciones)
         if anteriores is not None:
             capa = tuple(primitivas.grupos[numero]) if primitivas.grupos else ()
             nuevos = [i for i in range(anteriores, b._siguiente) if i in b.curvas]

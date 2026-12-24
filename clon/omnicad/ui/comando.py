@@ -103,6 +103,10 @@ class ErrorComando(ValueError):
     """Faltan datos para armar la operación (se muestra en el panel, no es un error del modelo)."""
 
 
+class ErrorArchivo(ErrorComando):
+    """El archivo elegido no se puede leer o no sirve: es un error, no algo que falte elegir (B-1693)."""
+
+
 class ErrorSeleccion(ErrorComando):
     """La selección no sirve para el campo indicado."""
 
@@ -2476,7 +2480,7 @@ class PanelComando(QFrame):
             except ErrorComando as e:
                 if self.comando.TEXTO_ACEPTAR != "Cerrar":      # UX-7: falta algo por elegir: Aceptar gris y el motivo abajo; «Cerrar» no necesita datos
                     self.boton_ok.setEnabled(False)
-                self._mostrar(str(e), tipo="instruccion")
+                self._mostrar(str(e), tipo="error" if isinstance(e, ErrorArchivo) else "instruccion")
             except ErrorExpresion as e:
                 self._mostrar(str(e), tipo="invalido")
                 self._mostrar_campo_invalido()
@@ -2497,7 +2501,8 @@ class PanelComando(QFrame):
                 self._seleccion_invalida = self.filas_sel[e.campo].boton
                 self._seleccion_invalida.setStyleSheet(f"background: {temas.color('campo_error')};")
             self.boton_ok.setEnabled(False)       # B-1178: si no se puede crear el paso, Aceptar queda gris (como Fusion)
-            self._mostrar(str(e), tipo="invalido" if isinstance(e, (ErrorSeleccion, ErrorExpresion)) else "instruccion")
+            self._mostrar(str(e), tipo="error" if isinstance(e, ErrorArchivo) else
+                          "invalido" if isinstance(e, (ErrorSeleccion, ErrorExpresion)) else "instruccion")
             if isinstance(e, ErrorExpresion):
                 self._mostrar_campo_invalido()
                 self.boton_ok.setEnabled(False)       # B-2094: el error de una fila no marca un campo y lo re-encendía

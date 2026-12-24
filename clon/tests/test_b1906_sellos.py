@@ -3,7 +3,10 @@
 import numpy as np
 import pytest
 import test_boceto_rep_pantalla as rep
+from PySide6.QtCore import QRectF, QSizeF
 from PySide6.QtGui import QImage
+
+from omnicad.ui import colores_boceto
 
 app_qt, ventana_del_modulo, ventana = rep.app_qt, rep.ventana_del_modulo, rep.ventana      # las mismas fixtures
 
@@ -53,3 +56,29 @@ def test_si_estampar_falla_los_puntos_se_trazan_de_a_uno(lienzo, monkeypatch):
     fallo = _capa(lienzo)
     monkeypatch.setattr(lienzo, "_dibujar_cuadros", lienzo._trazar_cuadros)
     assert np.array_equal(fallo, _capa(lienzo))
+
+
+def test_la_grilla_guardada_de_los_puntos_sigue_al_boceto(lienzo):
+    """B-1906: las cotas esquivan los puntos con una grilla que se guarda; si el boceto cambia, se rearma, y lo que
+    cada cuadro le agrega no la ensucia."""
+    def celdas():
+        return {k: [c.getRect() for c in v] for k, v in lienzo._ocupadas_tapadas().celdas.items()}
+
+    def de_cero():
+        lienzo._grilla_puntos = None
+        return celdas()
+
+    antes = celdas()
+    lienzo._ocupadas_tapadas().agregar(QRectF(0, 0, 500, 500))
+    assert celdas() == antes == de_cero()
+    punto = list(lienzo.b.puntos.values())[-1]
+    punto.x, punto.y = punto.x + 9, punto.y + 7
+    assert celdas() != antes and celdas() == de_cero()
+    assert lienzo._ocupadas_tapadas().choca(QRectF(lienzo.a_px(punto.x, punto.y), QSizeF(1, 1)))
+
+
+def test_las_plumas_reusadas_toman_el_color_nuevo(lienzo, monkeypatch):
+    """B-1906: las plumas se reusan dentro de un cuadro, no entre cuadros."""
+    antes = _capa(lienzo)
+    monkeypatch.setitem(colores_boceto._ACTUAL, colores_boceto.clave("halo"), "#ff0000")
+    assert not np.array_equal(antes, _capa(lienzo))

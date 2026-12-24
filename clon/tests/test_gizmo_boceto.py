@@ -457,7 +457,7 @@ def test_h108_linea_arrastrar_desde_el_extremo_hace_arco_tangente_y_sigue(ventan
                for r in lz.b.restricciones.values())
     assert lz.resultado.ok and lz.herramienta == "linea"
     assert lz.clics == [(fin, pytest.approx((30, y)))]
-    assert mensajes[-1] == "Arco tangente creado. Seguí con la línea o Esc."
+    assert mensajes[-1] == "Arco tangente listo. Seguí o Esc."
 
     _clic_p71(lz, (30, 30))
     assert len(lz.b.curvas) == 3

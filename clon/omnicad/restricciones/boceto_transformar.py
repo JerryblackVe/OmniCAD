@@ -107,6 +107,7 @@ class _Transformar:
         from . import objetos
         ids = objetos.normalizar_seleccion(self, ids)
         objetos_ids = [i for i in ids if i in self.objetos]
+        medidas = [] if copiar else self._medidas_orientadas()
         if objetos_ids:
             if copiar:
                 objetos_ids = objetos.duplicar(self, objetos_ids, 0, 0)
@@ -139,7 +140,29 @@ class _Transformar:
                         r.tipo, r.datos = girada
                     else:
                         del tabla[k]
+        # B-2187: contra algo que no se movió (el origen) la cota conserva su valor, del lado en que quedó la figura
+        externas = [(k, v) for k, v in medidas if not set(k.entidades) <= afectados]
+        if not angulo % 360:     # al trasladar, si en un eje unas cruzan y otras no, voltear estiraba la figura
+            quedan = {k.tipo for k, v in externas
+                      if not k.referencia and abs(self._medido(k) - v) > 1e-9 and v * self._medido(k) > 0}
+            externas = [(k, v) for k, v in externas if k.tipo not in quedan]
+        self._voltear_invertidas(externas)
         return objetos_ids + list(ids)
+
+    def _medido(self, k):
+        """Lo que mide una cota horizontal o vertical, con signo."""
+        a, b = self._extremos_cota(k.entidades)
+        eje = 0 if k.tipo == "distancia_h" else 1
+        return b[eje] - a[eje]
+
+    def _medidas_orientadas(self):
+        return [(k, self._medido(k)) for k in self.cotas.values() if k.tipo in ("distancia_h", "distancia_v")]
+
+    def _voltear_invertidas(self, medidas):
+        """La cota que ahora mide al revés cambia su signo: si no, el solver devolvía la figura a su lugar."""
+        for k, antes in medidas:
+            if antes * self._medido(k) < 0:
+                k.datos = {**k.datos, "signo": -k.datos.get("signo", 1.0)}
 
     # ------------------------------------------------------------ limpiar geometría importada
     def _referencias(self, sueltas=()):
@@ -322,10 +345,7 @@ class _Transformar:
         ids = objetos.normalizar_seleccion(self, ids)
         objetos_ids = [i for i in ids if i in self.objetos]
 
-        def sentido(k):                          # lo que mide una cota de la dirección espejada, con signo
-            a, b = self._extremos_cota(k.entidades)
-            return b[0 if horizontal else 1] - a[0 if horizontal else 1]
-        medidas = [(k, sentido(k)) for k in self.cotas.values() if k.tipo == ("distancia_h" if horizontal else "distancia_v")]
+        medidas = self._medidas_orientadas()
         if objetos_ids:
             objetos.transformar(self, objetos_ids, objetos.afin(sx=-1 if horizontal else 1,
                                                               sy=1 if horizontal else -1, pivote=centro),
@@ -349,9 +369,7 @@ class _Transformar:
             if (k.tipo == "desfase" and k.datos.get("lado") and k.entidades[0] in ids
                     and isinstance(self.curvas.get(k.entidades[0]), Spline)):
                 k.datos["lado"] = -k.datos["lado"]
-        for k, antes in medidas:     # la que ahora mide al revés (se espejó una punta o las dos) cambia su signo (B-1684)
-            if antes * sentido(k) < 0:
-                k.datos = {**k.datos, "signo": -k.datos.get("signo", 1.0)}
+        self._voltear_invertidas(medidas)     # se espejó una punta o las dos (B-1684)
         for i in ids:
             c = self.curvas.get(i)
             if isinstance(c, (Arco, ArcoElipse)):

@@ -34,7 +34,7 @@ from .boceto import (CIRCULARES, ELIPTICAS, Arco, ArcoElipse, Circulo, Elipse, E
                      Cota, _numero, distancia_con_circulo, dominio, el_mas_cercano, evaluar_primitiva, mas_cercano,
                      primitivas_entidad,
                      puntos_primitiva, signos_cuadrante)
-from .boceto_entidades import NOMBRES_ENTIDAD, TIPOS_COTA, TIPOS_RESTRICCION
+from .boceto_entidades import NOMBRES_ENTIDAD, TIPOS_COTA, TIPOS_RESTRICCION, largo_de_aviso
 from .boceto_geometria import MAX_PUNTOS_SENSIBILIDAD, _bases_varias, sensibilidad_spline
 
 TOLERANCIA = 1e-6
@@ -101,7 +101,7 @@ class ResultadoSolver:
 
     def descripcion(self):
         if not self.ok:
-            return f"Restricciones en conflicto (error {self.residuo_max:.3g} mm). {self.mensaje}".strip()
+            return f"Restricciones en conflicto (error {largo_de_aviso(self.residuo_max, f'{self.residuo_max:.3g}')}). {self.mensaje}".strip()
         if self.gdl == 0:
             return "Totalmente restringido."
         return f"Sub-restringido: quedan {self.gdl} grados de libertad."
@@ -280,10 +280,13 @@ class _Sistema:
         self.largos_angulo = []     # B-786: (línea, largo inicial) de las cotas de ángulo
         self.giros = []              # H6: el residuo de cada cota de ángulo, para saber si hay que girar
         self.medidas = []            # B-2049: la dirección de cada cota de distancia que cambió (`_acomodar_cotas`)
+        self.tumbadas = []           # B-2189: el punto quieto de cada cota que se cumple girando su lado, no estirándolo
+        self.tumbar = True           # False si girando no se cumplía: se rehace el ancla como siempre
         self.no_entra = False        # B-2120: se cambió un chaflán o empalme y no entra en su lado (`_solo_el_corte`)
         self.planos = []             # H37: (término, residuo) de las cotas de ángulo de 0° o 180° (`_jacobiano_rango`)
         self._extra = []
         self._tramos_tangencia = {}
+        self._contactos_linea = []   # (tangencia, curva, incognita) que `escribir` recuerda para el arrastre
         self.originales = set()      # curvas con una copia desfasada (`_resolver_grupo` no las mueve si puede evitarlo)
         self.ancladas = set()        # B-1690: la línea más vieja de un par de líneas suelto con cota de ángulo
         self.originales.update(d[0] for d in self.directas)
@@ -363,21 +366,37 @@ class _Sistema:
         """B-1000: (incógnitas del centro del círculo de un polígono inscrito, sus vértices); el polígono tiene 3 vértices
         o más coincidentes con el círculo y dos lados iguales entre ellos. Las del centro pesan como un radio, como el centro del circunscrito (B-991): acotar un
         lado achica el polígono alrededor del centro, como Fusion; el radio pesa ×1000 y sin esto el centro se corría."""
+        quietas, vertices = set(), set()
+        for c, _, extremos in self._lados_inscritos():
+            quietas.update(self.idx_p.get(self.b.curvas[c].centro, ()))
+            vertices |= extremos
+        return quietas, vertices
+
+    def _lados_inscritos(self):
+        """(círculo, líneas «igual», sus puntas) de cada polígono inscrito: 3 puntos o más sobre el círculo y los lados
+        entre ellos."""
         en = {}                                         # {círculo: puntos coincidentes con él}
         for r in self._restricciones:
             if r.tipo == "coincidente" and len(r.entidades) == 2:
                 p, c = r.entidades if self.b.tipo_de(r.entidades[0]) == "punto" else r.entidades[::-1]
                 if self.b.tipo_de(p) == "punto" and isinstance(self.b.curvas.get(c), Circulo):
                     en.setdefault(c, set()).add(p)
-        quietas, vertices = set(), set()
         for r in self._restricciones:
             if r.tipo == "igual" and all(self.b.tipo_de(l) == "linea" for l in r.entidades):
                 extremos = set().union(*(self.b.curvas[l].puntos() for l in r.entidades))
                 for c, ps in en.items():
                     if len(ps) >= 3 and extremos <= ps:
-                        quietas.update(self.idx_p.get(self.b.curvas[c].centro, ()))
-                        vertices |= extremos
-        return quietas, vertices
+                        yield c, r.entidades, extremos
+
+    def _poligonos(self):
+        """[(círculo, sus lados, sus vértices)] de los polígonos regulares: inscritos (vértices sobre el círculo y lados
+        «igual») y circunscritos (`_implicadas_poligono`)."""
+        lados = {}
+        for c, lineas, _ in self._lados_inscritos():
+            lados.setdefault(c, set()).update(lineas)
+        for rid, c in self._circulo_poligono.items():
+            lados.setdefault(c, set()).update(self.b.restricciones[rid].entidades)
+        return [(c, ls, {p for l in ls for p in self.b.curvas[l].puntos()}) for c, ls in lados.items()]
 
     def _ranuras_de_arco(self):
         """B-1674: incógnitas de cada ranura de arco: el recorrido (el arco cuyos extremos son los centros de dos tapas
@@ -1117,9 +1136,38 @@ class _Sistema:
             return (P - hit[1] - lados * dist * hit[2]).ravel()
         if ix is not None:      # P-185: cada fila lee su punto (más la madre y la distancia); ver `_patron`
             f.propias = [self.idx_p[p] for p in pids for _xy in range(2)]
+            if SENSIBILIDAD_SPLINES and len(set(lados.ravel())) == 1:
+                f.exacta = self._exacta_atados((madre, pids, ts, float(lados[0, 0]), distancia), jd)
         self.terminos.append(f)
         for pid, tg, lado in atados:
             self._c_desfase(madre, pid, None, tg, lado, distancia, jd)
+
+    def _exacta_atados(self, directa, jd):
+        """B-1530: derivada de «punto de la copia − su lugar» por la derivada de la copia (`solver_desfase._Copia`), sin
+        rearmar la madre una vez por columna suya (200 con 100 puntos). Devuelve la función que da (columnas, bloque)."""
+        hecha = []
+
+        def exacta(x):
+            from .solver_desfase import _Copia
+            if not hecha:
+                try:
+                    copia = _Copia(self, directa)
+                except ValueError:      # madre sin derivada exacta: por diferencias
+                    copia = None
+                if copia is not None and any(p in self.deriva for p in copia.madre):
+                    copia = None
+                hecha.append(copia)
+            if (copia := hecha[0]) is None:
+                return None
+            if jd is not None:          # la distancia es incógnita: su columna sigue por diferencias
+                copia.d = x[jd]
+            # fusionadas (`_fusionar`), varias coordenadas son una incógnita: sus columnas se suman
+            columnas, donde = np.unique(np.concatenate([copia.xm, copia.iq]), return_inverse=True)
+            sueltas = np.hstack([-copia.derivada(x)[:, copia.libre], np.eye(len(copia.iq))])
+            bloque = np.zeros((len(columnas), len(sueltas)))
+            np.add.at(bloque, donde, sueltas.T)
+            return columnas, bloque.T
+        return exacta
 
     def _contacto_punto(self, pid, cid):
         """Punto sobre una curva libre (spline o cónica): un parámetro auxiliar t y P(t) = punto."""
@@ -1306,11 +1354,16 @@ class _Sistema:
         # Caso general (curvas libres, elipses): un punto de contacto en cada curva, que coincidan y
         # con tangentes paralelas.
         pa0, pb0 = self.prim(x0, e[0]), self.prim(x0, e[1])
-        ma = puntos_primitiva(pa0, 96)
-        mejor = el_mas_cercano(ma, pb0)
-        # shortcut: arrastrando no se busca el contacto a mitad de la línea (deformaría menos, pero cambia el arrastre)
-        ta, tb = _contacto_exacto(pa0, pb0, mas_cercano(pa0, mejor)[0], mas_cercano(pb0, mejor)[0], self.quieto is None)
+        clave = (e[0], e[1]) if "linea" in (pa0[0], pb0[0]) else None
+        anterior = self.quieto is not None and self.b.contactos_linea.get(clave)
+        if anterior:   # arrastrando, el contacto sigue al del evento anterior: elegirlo de cero saltaba a otro valle
+            ta, tb = _contacto_exacto(pa0, pb0, mas_cercano(pa0, anterior)[0], mas_cercano(pb0, anterior)[0], False)
+        else:
+            mejor = el_mas_cercano(puntos_primitiva(pa0, 96), pb0)
+            ta, tb = _contacto_exacto(pa0, pb0, mas_cercano(pa0, mejor)[0], mas_cercano(pb0, mejor)[0])
         ja, jb = self._parametro(ta), self._parametro(tb)
+        if clave:
+            self._contactos_linea.append((clave, e[0], ja))
         for j, cid, prim in ((ja, e[0], pa0), (jb, e[1], pb0)):
             curva = self.b.curvas[cid]
             a, z, periodica = dominio(prim)
@@ -1684,6 +1737,11 @@ class _Sistema:
                 c.radio = float(abs(x[i]))
             else:
                 c.radio_menor = float(abs(x[i]))
+        for clave, cid, j in self._contactos_linea:
+            prim = self.prim(x, cid)
+            punto = evaluar_primitiva(prim, _en_tramo(prim, x[j]))[0]
+            # dict nuevo cada vez: `Boceto.copia` es superficial y una copia no debe pisar el del original
+            self.b.contactos_linea = {**self.b.contactos_linea, clave: punto}
 
 
 def _lm(fun, x, jac, tol, tope):
@@ -1728,8 +1786,14 @@ def _jacobiano(sis, x, h=1e-7):
             except Exception:        # vía rápida: ese término va entero por diferencias (el camino normal)
                 pass
     patron, inicio, lee, f0 = _patron(sis, x)
-    for t, (cols, bloque) in exactas.items():     # solo las columnas que nada más lee: esas ya no se perturban
-        cols, solas = np.array(cols), lee[:, cols].sum(axis=0) == 1
+    # solo las columnas que todos los que las leen dan exactas: esas ya no se perturban
+    dan = np.zeros(lee.shape[1], int)
+    for t, (cols, _bloque) in exactas.items():
+        dan[cols] += lee[t, cols]
+    exacta_entera = dan == lee.sum(axis=0)
+    for t, (cols, bloque) in exactas.items():
+        cols = np.array(cols)
+        solas = exacta_entera[cols] & lee[t, cols]
         exactas[t] = cols, bloque = cols[solas], bloque[:, solas]
         patron[inicio[t]:inicio[t] + len(bloque), cols] = False
         lee[t, cols] = False
@@ -2669,9 +2733,14 @@ def _acomodar_cotas(sis, ancla):
     nuevo ya corrido a la medida y el más viejo en su lugar: el mínimo movimiento parte de ahí (antes repartía el cambio y
     un rectángulo crecía a los dos lados). Si el más nuevo no es incógnita (fijo o copia de un patrón), queda el reparto
     de siempre. En orden de creación, así una cadena de cotas cambiadas se acomoda entera."""
-    cortes = None
+    cortes, escalados = None, set()
     for c in sorted(sis._cotas, key=lambda c: c.id):
         v, tipos = sis.valores.get(c.id), [sis.b.tipo_de(e) for e in c.entidades]
+        if sis.b.acomodo >= 3 and c.tipo == "distancia" and v is not None:
+            medido = sis.b.medir(c)
+            if abs(medido - v) >= TOLERANCIA_ACEPTA_ARRASTRE and medido > TOLERANCIA and _escalar_poligono(
+                    sis, ancla, c.entidades, v, medido, escalados):
+                continue
         entre_lados = tipos == ["linea", "linea"] and sis.b.acomodo >= 2       # tanda 25 (B-2121); 32C: y punto–línea
         if c.tipo == "distancia" and (entre_lados or sorted(tipos) == ["linea", "punto"] and sis.b.acomodo >= 3):
             if v is not None and abs(sis.b.medir(c) - v) >= TOLERANCIA_ACEPTA_ARRASTRE:
@@ -2697,6 +2766,9 @@ def _acomodar_cotas(sis, ancla):
             marco, centro, lado = _rectangulo_central(sis.b, {viejo, nuevo}, cortes)
             if nuevo == centro:
                 viejo, nuevo, (ax, ay), (bx, by) = nuevo, viejo, (bx, by), (ax, ay)
+            if sis.tumbar and c.tipo != "distancia" and _lado_de_canto(sis, {viejo, nuevo}, d, v):
+                sis.tumbadas.append(centro if marco else viejo)
+                continue
         # La cota de un vértice virtual a un punto (el tamaño de un chaflán) corre el corte: no estira ningún lado.
         virtuales = [sum(r.tipo == "coincidente" and r.entidades[0] == p and isinstance(sis.b.curvas.get(r.entidades[1]), Linea)
                          for r in sis._restricciones) > 1 for p in (viejo, nuevo)]
@@ -2736,6 +2808,38 @@ def _es_punta_que_no_llegaba(b, v, otro):
             (ax, ay), (bx, by), (vx, vy) = b.coords(otro), b.coords(cerca), b.coords(v)
             return (vx - bx) * (bx - ax) + (vy - by) * (by - ay) > 0 and any(
                 cerca in (b.curvas[k].extremos() or ()) for k in _cortes(b))
+    return False
+
+
+def _escalar_poligono(sis, ancla, entidades, v, medido, hechos):
+    """B-2191: una cota de distancia de un polígono regular (apotema, lado, entre lados o vértices) lo agranda entero
+    desde su centro. Desde el dibujo viejo, o corriendo una sola punta, el mínimo movimiento lo giraba (hasta 17°)."""
+    for circulo, lados, vertices in sis._poligonos():
+        centro = sis.b.curvas[circulo].centro
+        if not set(entidades) <= lados | vertices | {centro} or not vertices <= sis.idx_p.keys() or circulo not in sis.idx_r:
+            continue            # con un vértice o el círculo fijo no se escala
+        if circulo not in hechos:       # dos cotas del mismo polígono: se escala una sola vez
+            hechos.add(circulo)
+            k, (cx, cy) = v / medido, sis.P(ancla, centro)
+            for p in vertices:
+                i, j = sis.idx_p[p]
+                ancla[i], ancla[j] = cx + k * (ancla[i] - cx), cy + k * (ancla[j] - cy)
+            ancla[sis.idx_r[circulo]] *= k
+        return True
+    return False
+
+
+def _lado_de_canto(sis, puntas, medido, v):
+    """B-2189: ¿`puntas` son las de un lado sujeto derecho (paralela, perpendicular o colineal) que la cota horizontal o
+    vertical ve casi de canto (desde 83°)? Estirarlo sin girarlo (B-2049) lo alargaba 8 mm o más por cada mm pedido
+    (40 → 97 mm a 89°). Solo si `v` entra en su largo actual."""
+    for r in sis._restricciones:
+        if r.tipo in ("paralela", "perpendicular", "colineal"):
+            for e in r.entidades:
+                linea = sis.b.curvas.get(e)
+                if isinstance(linea, Linea) and set(linea.puntos()) == puntas:
+                    largo = math.dist(*(sis.b.coords(p) for p in puntas))
+                    return medido < largo / 8 and v < largo
     return False
 
 
@@ -3039,6 +3143,18 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
         return None, 0.0, None, None
     if corte is not None:      # ya cumple todo sin tocar lo demás: ni giros ni lados que acomodar
         inicio, ancla, gira, acercar = corte, corte.copy(), False, False
+    if sis.tumbadas and arrastrado is None and corte is None:      # B-2189: girar el lado, con su punto quieto
+        quedan = pesos.copy()
+        viejos = [j for p in sis.tumbadas for j in sis.idx_p.get(p, ())]
+        quedan[viejos] = _PESO_MENOR_CAMBIO
+        prueba = _acercar_conservando_largos(sis, inicio, quedan, ancla, paso)
+        if np.max(np.abs(prueba[viejos] - ancla[viejos]), initial=0.0) >= TOLERANCIA:   # no podía quedarse (algo fijo)
+            prueba = _acercar_conservando_largos(sis, prueba, pesos, prueba, paso)
+        if np.max(np.abs(sis.residuos(prueba))) < TOLERANCIA_ACEPTA_ARRASTRE:
+            inicio, ancla, gira, acercar = prueba, prueba.copy(), False, False
+        else:                                                      # no puede girar: se estira, como siempre
+            sis.tumbar, sis.tumbadas, sis.medidas = False, [], []
+            pesos, ancla, inicio = _pesos_y_ancla(sis, arrastrado, menor_cambio, referencia)
     if gira:
         # H6: cambió un ángulo: se gira conservando los largos y la corrida exacta se ancla ahí. Anclada en el dibujo
         # viejo, la regularización acortaba la línea girada para quedar más cerca de él (30 mm → 7 mm a 150°). Si con esos
@@ -3047,7 +3163,7 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
         if np.max(np.abs(sis.residuos(inicio))) < TOLERANCIA_ACEPTA_ARRASTRE:
             ancla, acercar = inicio.copy(), False     # ya girado y cumplido: repetir la pasada solo cuesta tiempo
     # B-2049. Si además cambió un ángulo, manda H6: conservar las direcciones de antes le discutía el giro.
-    if arrastrado is None and corte is None and not gira and sis.medidas and n <= TOPE_LADOS and (lados := _Lados(sis)).terminos:
+    if arrastrado is None and corte is None and not gira and not sis.tumbadas and sis.medidas and n <= TOPE_LADOS and (lados := _Lados(sis)).terminos:
         libres = pesos.copy()      # el original de un desfase no se queda: la medida que cambió es justamente suya
         for cid in sis.originales:
             ij = [j for pid in sis.b.curvas[cid].puntos() for j in sis.idx_p.get(pid, ())]

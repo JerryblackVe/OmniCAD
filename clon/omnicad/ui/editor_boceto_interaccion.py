@@ -119,7 +119,7 @@ class LienzoInteraccionMixin:
             if pid is not None or e.button() == Qt.RightButton:
                 self._terminar_eleccion(pid)
             else:
-                self.mensaje.emit("Ahí no hay un punto: hacé clic sobre uno (Esc cancela).")
+                self.mensaje.emit("Clic sobre un punto (Esc cancela).")
             return
         if self._previa_texto is not None and self.entrada is not None and e.button() in (Qt.LeftButton,
                                                                                           Qt.RightButton):
@@ -331,7 +331,7 @@ class LienzoInteraccionMixin:
     def _espejar_marco(self, ids, centro, horizontal):
         _hechos, textos = self.b.reflejar(ids, centro, horizontal)
         if textos:
-            self.mensaje.emit("Para espejar un texto usá Voltear, en «Carácter».")
+            self.mensaje.emit("Espejar texto: «Voltear», en «Carácter».")
 
     def _soltar_marco(self):
         m, self._marco = self._marco, None
@@ -358,7 +358,7 @@ class LienzoInteraccionMixin:
             self._restaurar(self.historial.pop())      # H87: no fue un cambio: ni paso, ni «rehacer»
             self.pila_rehacer[:] = rehacer
             self._tras_deshacer()
-            self.mensaje.emit("Atada al origen o a algo fijo: borrá ese vínculo.")
+            self.mensaje.emit("Atada al origen o fija: borrá el vínculo.")
             return False
         return True
 
@@ -459,7 +459,7 @@ class LienzoInteraccionMixin:
             return
         if ent in self.b.puntos:
             if ent in fijos:
-                self.mensaje.emit("Punto fijo o proyectado: quitá «Fijo» para moverlo.")
+                self.mensaje.emit("Fijo o proyectado: quitá «Fijo».")
                 return
             if self._determinada(ent):
                 self.mensaje.emit("Ese punto está fijo: no se puede arrastrar.")
@@ -887,7 +887,7 @@ class LienzoInteraccionMixin:
                     self.clics = [(punto_fin, self.b.coords(punto_fin))]
                     self._ultima_linea, self._clic_de_arco = None, self.clics[0]
                     self._reiniciar_vivo()
-                    self.mensaje.emit("Arco tangente creado. Seguí con la línea o Esc.")
+                    self.mensaje.emit("Arco tangente listo. Seguí o Esc.")
             else:
                 self.inferencia = self._presion_inferencia
                 self.inf_actual = self._presion_inf_actual
@@ -926,7 +926,7 @@ class LienzoInteraccionMixin:
 
     def _seleccionar_ventana(self, a, b):
         if self.objetos.modo_perfiles:
-            self.mensaje.emit("Perfiles CAD: Ctrl o Mayús + clic suma regiones.")
+            self.mensaje.emit("Ctrl o Mayús + clic suma regiones.")
             return
         rect = QRectF(a, b).normalized()
         if rect.width() < 3 and rect.height() < 3:
@@ -1324,6 +1324,7 @@ class LienzoInteraccionMixin:
         guías; cada punto con su lugar y sus colores; la cámara y el tamaño), así que cualquier cambio de geometría,
         selección, conflictos, tema o capas visibles cambia algún elemento y rearma la imagen (el hover no: H55, va encima)."""
         dpr = self.devicePixelRatioF()
+        self._plumas = {}       # B-1906: las de `_trazar_curva`, de este cuadro (tema y colores pueden cambiar entre uno y otro)
         fuera = self._tramos_fuera()
         if self._arrastre is not None and fuera is None:
             try:
@@ -1406,8 +1407,12 @@ class LienzoInteraccionMixin:
         tema oscuro) se pierde sobre una cara clara del perfil; el halo lo deja ver en ambos fondos."""
         de_px = self._poli_px if isinstance(self.b.curvas.get(cid), Texto) else self._poli_rala    # las letras, enteras
         pxs = [px for px in map(de_px, polis) if px]
-        for color, w in ((color_lienzo("halo"), ancho + 2), (QColor.fromRgba(rgba), ancho)):
-            q.setPen(QPen(color, w, estilo))
+        plumas = self._plumas.get((rgba, ancho, estilo))
+        if plumas is None:          # B-1906: dos plumas nuevas por curva costaban más que armar la lista de curvas
+            plumas = self._plumas[rgba, ancho, estilo] = (QPen(color_lienzo("halo"), ancho + 2, estilo),
+                                                          QPen(QColor.fromRgba(rgba), ancho, estilo))
+        for pluma in plumas:
+            q.setPen(pluma)
             for px in pxs:
                 q.drawPolyline(px)
 

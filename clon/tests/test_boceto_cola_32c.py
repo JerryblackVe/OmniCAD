@@ -225,20 +225,20 @@ def test_32c_un_punto_medio_en_un_lado_no_hace_de_centro_a_un_rectangulo_comun()
     assert [b.coords(p)[1] for p in puntas] == pytest.approx([0, 0, 25, 25], abs=1e-6)
 
 
-def test_32c_el_apotema_de_un_poligono_inscrito_se_recalcula_como_antes():
-    def resultado(acomodo):
-        b = Boceto()
-        b.acomodo = acomodo
-        agregar_poligono(b, (7, 3), 20, 6, 0)
-        lado = next(k for k, c in b.curvas.items() if isinstance(c, Linea) and not c.construccion)
-        centro = next(c.centro for c in b.curvas.values() if isinstance(c, Circulo))
-        cota = _cota(b, "distancia", [centro, lado])
-        assert resolver(b, {cota: b.medir(b.cotas[cota])}).ok
-        _cambiar(b, cota, 5)
-        assert b.coords(centro) == pytest.approx((7, 3), abs=1e-6)
-        return [v for p in sorted(b.puntos) for v in b.coords(p)]
-
-    assert resultado(3) == pytest.approx(resultado(2), abs=1e-6)
+def test_32c_el_apotema_de_un_poligono_inscrito_lo_agranda_desde_el_centro():
+    b = Boceto()
+    agregar_poligono(b, (7, 3), 20, 6, 0)
+    lado = next(k for k, c in b.curvas.items() if isinstance(c, Linea) and not c.construccion)
+    centro = next(c.centro for c in b.curvas.values() if isinstance(c, Circulo))
+    cota = _cota(b, "distancia", [centro, lado])
+    apotema = b.medir(b.cotas[cota])
+    assert resolver(b, {cota: apotema}).ok
+    dibujo = {p: b.coords(p) for p in b.puntos}
+    _cambiar(b, cota, 5)
+    assert b.coords(centro) == pytest.approx((7, 3), abs=1e-6)
+    f = (apotema + 5) / apotema
+    for p, (x, y) in dibujo.items():                   # B-2191: ni se corre ni gira
+        assert b.coords(p) == pytest.approx((7 + f * (x - 7), 3 + f * (y - 3)), abs=1e-6)
 
 
 def test_32c_la_cota_del_centro_de_un_circulo_tangente_al_lado_opuesto_deja_quieto_el_de_apoyo():
