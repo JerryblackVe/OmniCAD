@@ -58,7 +58,7 @@ TOPE_TERMINAR_AUTO = 250      # «Terminar con AutoConstrain» de Fusion no corr
 # P-10b-f: códigos de los términos que Rust evalúa (`rust/src/solver.rs`, mismos números y mismas cuentas)
 _DIF, _DIST, _DIST2, _DSIG, _PARPERP, _MEDIO, _SIMET, _ROT, _RK, _RDIF, _PCIRC, _ANG, _TANG, _CURV, _TPERP, _TLA, _TLC, _CC, \
     _SPT, _SDIST, _SPERP, _LIBRE_21, _SEPV, _SEP2, _DESL, _DESC, _ELI, _ELN, _ELT, _ELA, \
-    _EDES, _DESN, _CONT, _PMA = range(34)
+    _EDES, _DESN, _CONT, _PMA, _BORDE = range(35)
 TROZO_EVALUACIONES = 60     # evaluaciones por tramo de Levenberg-Marquardt (ver `_resolver_grupo`)
 VENTANA_MESETA = 4       # trozos seguidos con los que se mide el ritmo de bajada del costo: si no va a cumplir, se corta (`_resolver_grupo`)
 PUNTOS_QUINTICA_RUST = 20   # hasta acá la quíntica va por Rust (densa, O(n³)); con más, la dispersa de Python es más rápida
@@ -934,6 +934,16 @@ class _Sistema:
                                          lambda k: self.R(x, k), lambda k: self.L(x, k), anidados)
         s = _signo(medida(x0))
         self.terminos.append(lambda x: [s * medida(x) - v])
+        # B-1917: la misma cuenta para la cinta de Rust. Al centro son `_DIST` y `_DSIG`; al borde, `_BORDE`
+        (c, o), (_, otro) = (e, tipos) if tipos[0] in CIRCULARES else (e[::-1], tipos[::-1])
+        ops = self._op(self.b.curvas[c].centro) + (
+            self._op(o) if otro == "punto" else self._ol(o) if otro == "linea" else self._op(self.b.curvas[o].centro))
+        if modo == "centro":
+            self._c(_DSIG, ops, (s, v)) if otro == "linea" else self._c(_DIST, ops, (v,))
+            return
+        caso = 0 if otro == "punto" else 1 if otro == "linea" else 3 if anidados else 2
+        (b1, r1), (b2, r2) = self._orad(c), self._orad(o) if caso > 1 else (0.0, [])
+        self._c(_BORDE, ops + r1 + r2, (s, v, caso, b1, b2))
 
     def _distancia_spline(self, e, tipos, v):
         """Punto a spline (BOC-3): parámetro auxiliar t del pie, |P − S(t)| = v y P − S(t) perpendicular a la curva.

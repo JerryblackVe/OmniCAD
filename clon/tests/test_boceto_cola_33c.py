@@ -1,9 +1,12 @@
 """Lote 33C de Boceto: cota que no entra, cotas H/V de un rectángulo de centro inclinado, tangencia y cota a círculo."""
 import math
 
+import numpy as np
 import pytest
 
+from omnicad import nativo
 from omnicad.restricciones import Boceto, resolver
+from omnicad.restricciones import solver as S
 from omnicad.restricciones.boceto import el_mas_cercano, mas_cercano, puntos_primitiva
 from omnicad.restricciones.boceto_crear import agregar_rectangulo_3p
 
@@ -135,3 +138,68 @@ def test_las_tangencias_generales_quedan_donde_quedaban(monkeypatch):
                         lambda puntos, prim: min(puntos, key=lambda q: math.dist(q, mas_cercano(prim, q)[2])))
     assert nuevo == correr()
     assert nuevo[0] == "ok"
+
+
+# ------------------------------------------------------- B-1917: la cota a un círculo o arco, en la cinta de Rust
+def _a_circulo(primero, otro, modo, anidado=False):
+    """Boceto con una cota de distancia de un círculo o arco a `otro`, pidiendo algo más de lo que mide."""
+    b = Boceto()
+
+    def redonda(cual, x, y, r):
+        if cual == "circulo":
+            return b.agregar_circulo((x, y), r)
+        return b.agregar_arco_centro((x, y), (x + r, y), (x, y + r))
+
+    a = redonda(primero, 2, 3, 20 if anidado else 8)
+    if otro == "punto":
+        e = b.agregar_punto(31, 17)
+    elif otro == "linea":
+        e = b.agregar_linea((-5, 30), (40, 34))
+    else:
+        e = redonda(otro, 9 if anidado else 45, 5 if anidado else 21, 5)
+    entidades = [e, a] if otro == "linea" else [a, e]           # en cualquier orden
+    medida = b.medir_cota("distancia", entidades, modo)
+    k = b.agregar_cota("distancia", entidades, repr(medida + 1.5), {"modo": modo})
+    return b, {k: medida + 1.5}
+
+
+FORMAS = [(p, o, m, False) for p in ("circulo", "arco") for o in ("punto", "linea", "circulo", "arco")
+          for m in ("centro", "tangente")] + [(p, o, "tangente", True) for p in ("circulo", "arco") for o in ("circulo", "arco")]
+
+
+def _sin_el_modulo(monkeypatch):
+    monkeypatch.setattr(nativo, "_rs", None)
+
+
+@pytest.mark.parametrize("forma", FORMAS, ids=["-".join(map(str, f)) for f in FORMAS])
+def test_la_cota_a_un_circulo_da_en_rust_lo_mismo_que_en_python(forma, monkeypatch):
+    try:                                        # 34: la operación «al borde», la única nueva
+        nativo.disponible().CintaBoceto([34], [0] * 8, [1.0, 0.0, 0.0, 0.0, 0.0], [], 8)
+    except (AttributeError, ValueError):
+        if forma[2] == "tangente":
+            pytest.skip("omnicad._rs sin compilar o viejo")
+    b, v = _a_circulo(*forma)
+    sis = S._Sistema(b, v, S._grupos(b)[0], fusionar=True)
+    assert sis._cinta is not None
+    azar = np.random.default_rng(1)
+    for _ in range(5):
+        x = sis.x0 + azar.uniform(-0.5, 0.5, len(sis.x0))
+        assert np.allclose(sis._cinta.residuos(x), np.concatenate([f(x) for f in sis.terminos]), rtol=0, atol=1e-9)
+    rapido = b.copia()
+    assert resolver(rapido, v).ok
+    _sin_el_modulo(monkeypatch)
+    assert resolver(b, v).ok
+    assert _coords(rapido) == {p: pytest.approx(q, abs=1e-6) for p, q in _coords(b).items()}
+
+
+@pytest.mark.parametrize("modo", ["centro", "tangente"])
+def test_la_cota_a_un_circulo_con_un_modulo_viejo_va_por_python(modo, monkeypatch):
+    class Viejo:
+        @staticmethod
+        def CintaBoceto(*args):
+            raise ValueError("Término del solver desconocido.")
+
+    b, v = _a_circulo("circulo", "linea", modo)
+    monkeypatch.setattr(nativo, "_rs", Viejo())
+    assert S._Sistema(b, v, S._grupos(b)[0], fusionar=True)._cinta is None
+    assert resolver(b, v).ok

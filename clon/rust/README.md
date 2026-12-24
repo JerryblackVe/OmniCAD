@@ -28,7 +28,7 @@ devuelve arrays. Sin módulo compilado se usa la referencia Python. `OMNICAD_SIN
   círculos, arcos, cotas, patrones), los residuos y el jacobiano salen de Rust con las mismas cuentas y las mismas
   diferencias finitas (`math.hypot` copiado bit a bit); también tangencias (línea–arco, línea–círculo, círculo–círculo)
   y tangencia o curvatura con splines de ajuste abiertas (`TANG`, `CURV`, `extremo`); punto sobre spline, distancia y
-  perpendicular a spline (`SPT`, `SDIST`, `SPERP`: Rust interpola la spline, iguales a Python con tolerancia 1e-6 mm,
+  cota de distancia a un círculo o arco (al centro, `DIST` y `DSIG`; al borde, `BORDE`); perpendicular a spline (`SPT`, `SDIST`, `SPERP`: Rust interpola la spline, iguales a Python con tolerancia 1e-6 mm,
   no bit a bit); polígono regular (`ROT` y `TLA`, B-994) y desfases de rectas y arcos (`SEPV`, `SEP2`, `DESL`, `DESC`); elipses (`ELI`, `ELN`,
   `ELT`, `ELA`) y desfases de elipses (`ELD`, `EDES`); punto medio de un arco (`PMA`, la ranura total); lo demás (splines cerradas o con manijas, desfases con madre
   spline, tangencias de contacto general con elipses o splines), Python.
