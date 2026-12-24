@@ -158,13 +158,13 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
     donde se guarda H, con sus correcciones, entre los eventos de un arrastre y, si el evento cortó sin converger,
     `previo["sigue"](plazo)` para terminarlo al soltar."""
     sis = S._Sistema(boceto, valores, g, quieto=arrastrado, fijos=fijos, desfases="incognitas")
-    if (not sis.directas or sis.giros or sis.largos_angulo or sis._tramos_tangencia
-            or any(r.tipo == "concentrica" for r in sis._restricciones)):      # posprocesos del sistema entero
+    if (not sis.directas or sis._tramos_tangencia or any(r.tipo == "concentrica" for r in sis._restricciones)
+            or arrastrado is None and (sis.giros or sis.largos_angulo)):     # el ratón no usa los giros de la cota de ángulo
         return None
     pids_copia = {p for d in sis.directas for p in d[1]}
     curva = boceto.curvas.get(arrastrado)
-    if pids_copia.intersection(curva.puntos() if curva else [arrastrado]):
-        return None                       # arrastrar la copia deforma la madre: lo hace el sistema entero
+    if pids_copia.intersection(curva.puntos() if curva else []):
+        return None                       # arrastrar la curva entera de la copia: lo hace el sistema entero
     if arrastrado is not None and S._quietos(boceto, g, arrastrado):
         return None                       # B-707: hay una spline que se prefiere quieta
     if (orden := _en_orden(boceto, sis.directas)) is None:
@@ -186,6 +186,10 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
     pos = np.cumsum(libre) - 1            # índice de x → índice de y
     pesos, ancla, inicio = S._pesos_y_ancla(sis, arrastrado, menor_cambio, referencia)
     w2 = (pesos / S._PESO_REGULARIZACION) ** 2
+    meta, cursor = [], np.zeros(0)
+    if arrastrado in pids_copia:    # B-2011: va al cursor como dos ecuaciones; con el peso del arrastre, Gauss-Newton diverge
+        meta = list(sis.idx_p[arrastrado])
+        cursor, w2[meta] = ancla[meta], sis.cuenta[meta]
 
     def completar(y):
         x = np.zeros(len(sis.x0))
@@ -228,7 +232,7 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
     def evaluar(y):
         x = completar(y)
         F = sis.residuos(x) if sis.terminos else np.zeros(0)
-        return x, F
+        return x, np.concatenate([F, x[meta] - cursor])
 
     def valor(x, F, rho):
         return 0.5 * float(np.sum(w2 * (x - ancla) ** 2)) + rho * float(np.abs(F).sum())
@@ -263,7 +267,12 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
                 if not (arrastre or errores) and err < cumple and np.max(np.abs(x - sis.x0), initial=0.0) < cumple:
                     return True
                 g_y = por_la_copia((w2 * (x - ancla))[:, None])[:, 0]
-                A = por_la_copia(S._jacobiano(sis, x).T).T if len(F) else np.zeros((0, ny))
+                A = np.zeros((0, ny))
+                if len(F):
+                    filas = np.zeros((len(meta), len(x)))
+                    filas[range(len(meta)), meta] = 1.0
+                    J = np.vstack([S._jacobiano(sis, x), filas]) if sis.terminos else filas
+                    A = por_la_copia(J.T).T
                 if antes is not None:
                     inversa.corregir(y - antes[0], g_y + A.T @ lam - (antes[1] + antes[2].T @ lam))
                 delta = -inversa(g_y[:, None])[:, 0]
