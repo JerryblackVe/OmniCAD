@@ -1765,7 +1765,8 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
                         grupos[-1][1][i] = q
                     else:
                         grupos.append([f, {i: q}])
-                propias = [[de.get(i, c[j] + min(max(f + corre[i], 0.02), 0.98) * (c[j + 1] - c[j])) for f, de in grupos]
+                margen = 0.02 if any(corre) else 0.0       # sin correr no se topa: una esquina a 1° del riel queda donde está
+                propias = [[de.get(i, c[j] + min(max(f + corre[i], margen), 1.0 - margen) * (c[j + 1] - c[j])) for f, de in grupos]
                            for i, c in enumerate(base)]
             for i in range(n):
                 salida[i] += [*propias[i], base[i][j + 1]]
