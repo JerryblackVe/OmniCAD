@@ -97,3 +97,17 @@ def test_b2228_limpiar_miles_de_lineas_repetidas_no_tarda_medio_minuto():
     assert time.process_time() - antes < 5.0                       # borrando de a una eran ~12 s
     assert hecho["duplicadas"] == 3600 and len(b.curvas) == len([c for c in b.curvas if c <= 0]) + 400
     assert {p for c in b.curvas.values() for p in c.puntos()} >= {p for p in b.puntos if p > 0}   # sin puntos sueltos
+
+
+# ------------------------------------------------------------ B-2138: una cota que no entra dice por qué al lado
+@pytest.mark.parametrize("texto", ["0", "-5", "99999999"])
+def test_b2138_la_caja_de_la_cota_dice_el_motivo_al_lado(ventana, texto):
+    import test_boceto_reparacion as rep
+    lz, _abajo, _costado, d1, _d2 = rep._empezar(ventana)
+    antes = lz.b.cotas[d1].expresion
+    rep._editar(lz, d1, texto)
+    assert lz.entrada is not None and lz.b.cotas[d1].expresion == antes
+    assert any(c.styleSheet() for c in lz.entrada.campos)
+    motivo = lz.entrada.error.text()
+    assert lz.entrada.error.isVisibleTo(lz.entrada) and motivo.startswith("⚠ ") and len(motivo) > 4, motivo
+    assert not motivo.startswith("⚠ ⚠") and "\n" not in motivo

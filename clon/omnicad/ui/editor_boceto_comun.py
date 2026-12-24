@@ -610,6 +610,12 @@ class EntradaValor(QFrame):
                 autocompletar(c, parent.nombres_parametros)
         if tecleado:
             self.iniciales = [c.text() for c in self.campos]
+        self.error = QLabel()                   # B-2138 (UX-9): el motivo, al lado de la caja que quedó en rojo
+        self.error.setStyleSheet(f"color: {temas.color('error')};")
+        self.error.hide()
+        lay.addWidget(self.error)
+        for c in self.campos:
+            c.textEdited.connect(self.error.hide)
         self.adjustSize()
 
     def hacer_movible(self):
@@ -724,8 +730,12 @@ class EntradaValor(QFrame):
                 return True
         return super().eventFilter(obj, e)
 
-    def marcar_error(self, i=0, malo=True):
+    def marcar_error(self, i=0, malo=True, motivo=""):
         self.campos[i].setStyleSheet(f"background: {temas.color('campo_error')};" if malo else "")
+        motivo = motivo.lstrip("⚠ ")
+        self.error.setText(f"⚠ {motivo}")
+        self.error.setVisible(bool(malo and motivo))
+        self._remedir()
 
 
 
