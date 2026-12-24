@@ -2593,3 +2593,16 @@ def test_b2051_la_cota_de_angulo_3d_entre_paralelas_se_puede_cambiar(vieja, nuev
         assert boceto3d.resolver(b, {cota: grados}).ok
         assert np.abs(_puntos3d(b, a) - antes).max() < 1e-6 and _largo3d(b, n) == pytest.approx(largo, abs=1e-6)
         assert _angulo3d(b, a, n) == pytest.approx(grados, abs=1e-4)
+
+
+@pytest.mark.parametrize("cerrada, copias", [(False, 2), (True, 4)])
+def test_b1679_el_desfase_sigue_las_uniones_por_coincidente(cerrada, copias):
+    b = Boceto()
+    vertices = [(0, 0), (40, 0), (40, 30), (0, 30)]
+    lados = list(zip(vertices, vertices[1:] + vertices[:1], strict=True))[:4 if cerrada else 2]
+    ids = [b.agregar_linea(p, q) for p, q in lados]         # puntos separados, unidos solo por la restricción
+    for i, j in zip(ids, ids[1:] + (ids[:1] if cerrada else []), strict=False):
+        b.agregar_restriccion("coincidente", [b.curvas[i].p2, b.curvas[j].p1])
+    nuevas = b.desfase(ids[0], 3)
+    assert len(nuevas) == copias and resolver(b, {k: 3.0 for k in b.cotas}).ok
+    assert b._extremos_linea(nuevas[0])[1] == pytest.approx(b._extremos_linea(nuevas[1])[0])     # la esquina cierra

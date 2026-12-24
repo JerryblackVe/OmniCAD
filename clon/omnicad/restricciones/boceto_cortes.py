@@ -15,10 +15,24 @@ class _Cortes:
         c = self.curvas[cid]
         if not isinstance(c, (Linea, Arco)):
             return [(cid, False)], isinstance(c, (Circulo, Elipse))
+        unido = {}                  # B-1679: dos puntos unidos por «coincidente» son el mismo nudo de la cadena
+
+        def nudo(p):
+            while p in unido:
+                p = unido[p]
+            return p
+        for r in self.restricciones.values():
+            if r.tipo == "coincidente" and len(r.entidades) == 2 and all(self.tipo_de(e) == "punto" for e in r.entidades):
+                p, q = map(nudo, r.entidades)
+                if p != q:
+                    unido[p] = q
+
+        def extremos(k):
+            return map(nudo, self.curvas[k].extremos())
         por_punto = {}
         for k in self.curvas.values():
             if isinstance(k, (Linea, Arco)) and k.construccion == c.construccion and (entre is None or k.id in entre):
-                for p in k.extremos():
+                for p in extremos(k.id):
                     por_punto.setdefault(p, []).append(k.id)
 
         def siguiente(pid, actual):
@@ -31,12 +45,12 @@ class _Cortes:
                 k = siguiente(pid, actual)
                 if k is None or k in usados:
                     return salida, k == cid
-                ini, fin = self.curvas[k].extremos()
+                ini, fin = extremos(k)
                 inv = fin == pid
                 salida.append((k, inv))
                 usados.add(k)
                 pid, actual = (ini if inv else fin), k
-        ini, fin = c.extremos()
+        ini, fin = extremos(cid)
         adelante, cerrada = caminar(fin, cid, {cid})
         if cerrada:
             return [(cid, False)] + adelante, True
