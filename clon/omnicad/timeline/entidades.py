@@ -662,7 +662,8 @@ def proyectar_entidad(e, plano, modo="project", giro=None):
     if giro is not None:
         if e.forma is None:
             return [], []
-        return proyectar_giro_forma(e.forma, plano, giro["eje"], giro["tolerancia"], giro["invertir"])
+        return proyectar_giro_forma(e.forma, plano, giro["eje"], giro["tolerancia"], giro["invertir"],
+                                    margen=giro.get("margen", 1.25))
     if modo == "silueta" and e.forma is not None and e.tipo in ("cuerpo", "componente"):
         return silueta_forma(e.forma, plano)
     if e.forma is not None:
