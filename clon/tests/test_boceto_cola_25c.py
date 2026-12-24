@@ -1,8 +1,12 @@
 # -*- coding: utf-8 -*-
 """Cola 25c de Boceto (carril Reparar): B-2055, B-1914 y B-619."""
 
+import numpy as np
 import pytest
 import test_boceto_rep_pantalla as rep
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QComboBox
 from omnicad import api, sdk
 from omnicad.nucleo import contorno_giro
 from omnicad.restricciones import ErrorBoceto
@@ -205,3 +209,83 @@ def test_b1914_un_perfil_guardado_antes_de_los_arcos_no_se_rehace_si_el_cuerpo_n
     _pedir(s, "set_parameter", name="r", expression=7)              # ahora sí cambió el cuerpo: se rehace
     assert not _rectas(s) and not _perdidas(s)
     assert [e["type"] for e in _boceto_s(s)["entities"]] in (["circle"], ["arc"])
+
+
+# ------------------------------------------------------------ B-619: con el barril, el campo «Eje» toma el eje
+def _barril(s):
+    _pedir(s, "create_sketch", plane="XZ", name="Perfil")
+    _pedir(s, "draw_line", start_x=0, start_y=0, end_x=30, end_y=0)
+    _pedir(s, "draw_spline", points=[[30, 0], [35, 8], [38, 20], [38.5, 32], [36, 45]])
+    _pedir(s, "draw_spline", points=[[36, 45], [39, 55], [40, 65], [37.5, 80], [32, 90]])
+    _pedir(s, "draw_line", start_x=32, start_y=90, end_x=0, end_y=90)
+    _pedir(s, "draw_line", start_x=0, start_y=90, end_x=0, end_y=0)
+    _pedir(s, "revolve", sketch="Perfil", profile=0, axis="z")
+
+
+def _combo_eje(v):
+    return next(c for c in v.modo_boceto.tarjeta.findChildren(QComboBox) if c.findData("arista") >= 0)
+
+
+def _clic_mm(v, x, z):
+    """Clic del mouse (evento al lienzo) donde se ve el punto (x, 0, z) del plano XZ."""
+    lz = v.modo_boceto.lienzo
+    p = v.visor.proyectar(np.array([x, 0.0, z]))
+    pos = lz.mapFromGlobal(v.visor.mapToGlobal(QPoint(round(p.x()), round(p.y()))))
+    assert lz.rect().contains(pos), (x, z, pos)
+    QTest.mouseClick(lz, Qt.LeftButton, Qt.NoModifier, pos)
+
+
+@pytest.fixture
+def barril(ventana):
+    v = ventana
+    v.resize(1400, 900)
+    v.show()
+    v.nuevo()
+    _barril(api.Sesion(v.doc))
+    v._actualizar()
+    QTest.qWait(200)
+    v.crear_boceto()
+    v._plano_por_nombre("XZ")
+    QTest.qWait(400)
+    v.visor.encuadrar()
+    QTest.qWait(400)
+    yield v
+    v.modo_boceto.cancelar()
+    v.resize(1000, 700)
+
+
+@pytest.mark.parametrize("z", [-8, 45.5, 96], ids=["abajo", "sobre el cuerpo", "arriba"])
+@pytest.mark.parametrize("antes", [False, True], ids=["eje primero", "barril ya elegido"])
+def test_b619_clic_en_la_linea_del_eje_con_el_barril_lo_toma_como_eje_del_giro(barril, z, antes):
+    v = barril
+    lz = v.modo_boceto.lienzo
+    v.modo_boceto.herramienta("perfil_giratorio")
+    combo, tarjeta = _combo_eje(v), v.modo_boceto.tarjeta
+    if antes:                                   # elige el barril con «Eje Z» y recién después pasa a «Arista recta o eje»
+        combo.setCurrentIndex(combo.findData("Z"))
+        _clic_mm(v, 15, 20)
+        assert len(lz._elegidos_proy) == 1
+    combo.setCurrentIndex(combo.findData("arista"))
+    assert lz._eje_giro is None and not tarjeta.boton_ok.isEnabled()
+    mensajes = []
+    lz.mensaje.connect(mensajes.append)
+    _clic_mm(v, 0, z)
+    assert lz._eje_giro is not None and lz._eje_giro[1] == {"tipo": "eje", "id": "Z"}
+    assert ("Ahora clic" in mensajes[-1]) is not antes          # con el barril ya elegido no se pide otro clic
+    if not antes:
+        _clic_mm(v, 15, 20)
+    assert tarjeta.boton_ok.isEnabled()
+    QTest.mouseClick(tarjeta.boton_ok, Qt.LeftButton)
+    assert lz.b.proyecciones[-1]["eje"] == {"tipo": "eje", "id": "Z"}
+    assert any(c.tipo == "arco" for c in lz.b.curvas.values())
+
+
+def test_b619_el_clic_lejos_de_los_ejes_no_elige_eje(barril):
+    lz = barril.modo_boceto.lienzo
+    barril.modo_boceto.herramienta("perfil_giratorio")
+    combo = _combo_eje(barril)
+    combo.setCurrentIndex(combo.findData("arista"))
+    mensajes = []
+    lz.mensaje.connect(mensajes.append)
+    _clic_mm(barril, 60, 60)
+    assert lz._eje_giro is None and "eje" in mensajes[-1]

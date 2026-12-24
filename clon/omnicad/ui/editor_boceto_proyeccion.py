@@ -14,6 +14,7 @@ from .editor_boceto_comun import (
     QPointF,
     Qt,
     SIN_VISTA_PREVIA,
+    TOL_PX,
     YA_PROYECTADA,
     np,
     puntos_primitiva,
@@ -96,6 +97,10 @@ class LienzoProyeccionMixin:
     def cambiar_opcion_proyeccion(self):
         """Cambió el filtro o el vínculo. Lo que el filtro nuevo no admite sale de la selección y se dice cuánto: nunca se
         proyecta algo que la tarjeta no muestra."""
+        if self._falta_eje_giro():      # B-619: el filtro de este momento es el del eje, no el de lo que se gira
+            self._nota_proy = ""
+            self._emitir_proyeccion()
+            return
         admitidos = self._filtros_proyeccion()
         quedan = [e for e in self._elegidos_proy if isinstance(e, dict) and e.get("tipo") in admitidos]   # B-799: un valor que no es referencia se descarta
         sacados = len(self._elegidos_proy) - len(quedan)
@@ -461,6 +466,19 @@ class LienzoProyeccionMixin:
             comunes |= {"plano", "eje", "punto", "punto_boceto"}
         return comunes | ({"cuerpo"} if h in ("intersecar", "perfil_giratorio") else set())
 
+    def _eje_del_origen_bajo(self, pos):
+        """B-619: el eje del origen que coincide con la línea del eje del boceto bajo `pos` (la roja o la azul que se ve),
+        aunque el Origen esté oculto, el eje sea más corto o el cuerpo lo tape. None si ahí no hay ninguno."""
+        if self.plano is None or self.mapa is not None or not hasattr(self.visor, "interseccion_plano"):
+            return None
+        u, v = self.a_mm(pos)
+        for lejos, d in ((abs(v), self.plano.u), (abs(u), self.plano.v)):
+            k = int(np.argmax(np.abs(d)))
+            if (lejos * self.px_por_mm() <= TOL_PX and abs(d[k]) > 1 - 1e-9
+                    and np.linalg.norm(self.plano.origen - d * float(self.plano.origen @ d)) < 1e-7):
+                return {"tipo": "eje", "ref": {"tipo": "eje", "id": "XYZ"[k]}}
+        return None
+
     def _clic_proyectar(self, pos):
         elegir = getattr(self.visor, "elegir_entidad", None) if self.visor is not None else None
         if elegir is None:
@@ -471,6 +489,8 @@ class LienzoProyeccionMixin:
         info = elegir(QPointF(q), filtros)
         if info and info.get("tipo") == "curva_boceto" and info["ref"]["boceto"] == self.op_boceto:
             info = elegir(QPointF(q), filtros - {"curva_boceto"})        # este boceto no se proyecta sobre sí mismo
+        if self._falta_eje_giro() and not (info and info.get("tipo") in ("eje", "arista")):
+            info = self._eje_del_origen_bajo(pos) or info
         if info and info.get("tipo") == "curva_boceto":                  # el visor da la referencia; la forma la da el documento
             from ..timeline import entidades as ent
             info["forma"] = ent.resolver(info["ref"], self.estado_referencias()).forma
@@ -488,6 +508,11 @@ class LienzoProyeccionMixin:
         else:
             self._usar_entidad(info)
 
+    def _avisar_eje_elegido(self):
+        """Si lo que se gira ya estaba elegido no se pide otro clic: el segundo clic en lo mismo lo saca."""
+        self.mensaje.emit("Perfil giratorio: eje elegido." + ("" if self._elegidos_proy
+                                                              else " Ahora clic en lo que se gira."))
+
     def _usar_entidad(self, info):
         """Lo elegido en el modelo (dict de `elegir_entidad`) según la herramienta: re-vincular una proyección
         perdida, el eje o el perfil giratorio, o proyectar / intersecar sin pasar por la tarjeta."""
@@ -502,7 +527,7 @@ class LienzoProyeccionMixin:
                 except ent.ErrorReferencia as e:
                     self.mensaje.emit(f"Perfil giratorio: {e}")
                     return False
-                self.mensaje.emit("Perfil giratorio: eje elegido. Ahora clic en lo que se gira.")
+                self._avisar_eje_elegido()
                 self._emitir_proyeccion()
                 return True
             from ..nucleo import referencias as refs
@@ -512,7 +537,7 @@ class LienzoProyeccionMixin:
                 return False
             a, b = (np.array(p, float) for p in firma["extremos"])
             self._eje_giro = ((a, (b - a) / np.linalg.norm(b - a)), ref)
-            self.mensaje.emit("Perfil giratorio: eje elegido. Ahora clic en lo que se gira.")
+            self._avisar_eje_elegido()
             self._emitir_proyeccion()
             return True
         if h == "isoparametrica":
