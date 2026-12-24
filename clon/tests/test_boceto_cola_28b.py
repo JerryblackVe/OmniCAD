@@ -75,8 +75,9 @@ def test_b1688_en_pulgadas_las_cajas_del_boceto_muestran_y_leen_pulgadas(ventana
     m = ventana.modo_boceto
     redondeo = m.tarjeta.findChild(QDoubleSpinBox, "redondeo_puntas")
     assert redondeo.suffix() == " in"
+    coma = redondeo.locale().decimalPoint()           # el separador es el del sistema: punto o coma
     _teclear(redondeo, "0.125")
-    assert lz.opciones["redondeo_puntas"] == pytest.approx(3.175) and redondeo.text() == "0.125 in"
+    assert lz.opciones["redondeo_puntas"] == pytest.approx(3.175) and redondeo.text() == f"0{coma}125 in"
     _teclear(redondeo, "0,1*2")                       # la expresión: los números pelados, en pulgadas
     assert lz.opciones["redondeo_puntas"] == pytest.approx(5.08)
     _teclear(redondeo, "5 mm")
@@ -85,7 +86,7 @@ def test_b1688_en_pulgadas_las_cajas_del_boceto_muestran_y_leen_pulgadas(ventana
 
     lz.set_herramienta("texto")
     altura = m.caracter.altura
-    assert altura.text() == "0.19685 in"              # 5 mm
+    assert altura.text() == f"0{coma}19685 in"        # 5 mm
     QTest.keyClick(altura, Qt.Key_Return)             # sin tocar: sigue en 5 mm, no en lo redondeado
     assert altura.value() == 5.0
     _teclear(altura, "1")
@@ -99,5 +100,25 @@ def test_b1688_en_pulgadas_las_cajas_del_boceto_muestran_y_leen_pulgadas(ventana
     assert sorted(m.boceto.geo3d["puntos"].values()) == [pytest.approx((0, 0, 0)), pytest.approx((25.4, 0, 25.4))]
 
     ventana.elegir_unidad("longitud", "mm")           # con el boceto abierto, las cajas ya armadas cambian
-    assert (altura.text(), m.paleta.altura3d.suffix()) == ("25.40 mm", " mm")
+    assert (altura.text(), m.paleta.altura3d.suffix()) == (f"25{coma}40 mm", " mm")
     assert "(mm)" in m.paleta.puntos3d.toolTip() and m.paleta.largo3d.placeholderText() == "mm, con signo"
+
+
+@pytest.mark.parametrize(("idioma", "coma"), [("es_AR", ","), ("en_US", ".")])
+def test_b1688_la_caja_usa_el_mismo_separador_en_pulgadas_que_en_mm_y_lee_los_dos(ventana, idioma, coma):
+    from PySide6.QtCore import QLocale
+    ventana.elegir_unidad("longitud", "in")
+    lz = _boceto(ventana, "estrella")
+    caja = ventana.modo_boceto.tarjeta.findChild(QDoubleSpinBox, "redondeo_puntas")
+    antes = caja.locale()
+    try:
+        caja.setLocale(QLocale(idioma))
+        for escrito in ("0.125", "0,125"):
+            _teclear(caja, escrito)
+            assert lz.opciones["redondeo_puntas"] == pytest.approx(3.175) and caja.text() == f"0{coma}125 in"
+        QTest.keyClick(caja, Qt.Key_Return)           # sin tocar: el mismo valor, no el redondeado
+        assert lz.opciones["redondeo_puntas"] == pytest.approx(3.175)
+        ventana.elegir_unidad("longitud", "mm")
+        assert caja.text() == f"3{coma}175 mm"
+    finally:
+        caja.setLocale(antes)
