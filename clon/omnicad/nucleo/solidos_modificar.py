@@ -1514,7 +1514,11 @@ def _cascara_exterior_por_desfase(forma, caras, espesor, afilado=False):
         return None
     try:
         a, b = geo.caja_envolvente(forma)
-        esquinas = [(x, y, z) for x in (a[0], b[0]) for y in (a[1], b[1]) for z in (a[2], b[2])]
+        if all(_plano_de_cara(c) is not None for c in geo.caras(forma)):
+            # B-2171: con caras planas mandan los vértices; la caja rechazaba la cara inclinada de una cuña
+            esquinas = [_np(BRep_Tool.Pnt_s(TopoDS.Vertex(v))) for v in _unicos(forma, TopAbs_VERTEX)]
+        else:
+            esquinas = [(x, y, z) for x in (a[0], b[0]) for y in (a[1], b[1]) for z in (a[2], b[2])]
         tolerancia = 1e-6 * max(1.0, math.dist(a, b))
         planos = [_plano_de_cara(c) for c in caras]
         if any(max(float((np.asarray(q) - pl.origen) @ pl.normal) for q in esquinas) > tolerancia for pl in planos):
@@ -1786,6 +1790,10 @@ def _cascara(forma, caras, espesor, union):
             alternativo = _sin_pared_fina(forma, caras, espesor, union, alternativo)
         if alternativo is None and espesor < 0 and not isinstance(e, geo.ErrorRecursos):
             alternativo = _cascara_por_partes(forma, caras, espesor, union)
+        if (alternativo is None and espesor > 0 and not isinstance(e, geo.ErrorRecursos)
+                and all(_plano_de_cara(c) is None for c in caras)):
+            # B-2171: casquetes (se quita la cara curva): la vía del labio sirve aunque la boca no sea tangente
+            alternativo = _cascara_con_labio(forma, caras, espesor, union)
         if alternativo is not None:
             return alternativo
         if isinstance(e, geo.ErrorRecursos):
@@ -2337,7 +2345,15 @@ def _vaciar_en_si(forma, caras, ti, te, union, avisos):
         # Plan B (B-2036): con la unión afilada el kernel puede devolver un desfase basura o un corte que no corta nada.
         for u in dict.fromkeys((union, GeomAbs_Arc)):
             exterior = _desfase_afuera(forma, te, u) if te else forma
-            interior = _desfase_cuerpo(forma, -ti, u) if ti else forma
+            try:
+                interior = _desfase_cuerpo(forma, -ti, u) if ti else forma
+            except geo.ErrorRecursos:
+                raise
+            except geo.ErrorGeometria:
+                if u != GeomAbs_Arc:
+                    raise
+                # B-2171: el cono con punta no deja la redondeada hacia adentro; la afilada da la cavidad
+                interior = _desfase_cuerpo(forma, -ti, GeomAbs_Intersection)
             resultado = geo.booleano(exterior, interior, "cortar")
             if _ahuecado(forma, resultado, te, True):
                 break
