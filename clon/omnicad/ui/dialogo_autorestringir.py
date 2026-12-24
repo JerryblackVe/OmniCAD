@@ -56,7 +56,8 @@ class DialogoAutoRestringir(QDialog):
         self.lista.setResizeMode(QListView.Adjust)
         self.lista.setMovement(QListView.Static)
         self.lista.setWordWrap(True)
-        fm = self.fontMetrics()                            # UX-17: el mosaico crece con la letra
+        self.lista.ensurePolished()                        # B-1974: con la letra del tema, que llega al pulir
+        fm = self.lista.fontMetrics()                      # UX-17: el mosaico crece con la letra
         ancho = max(TAM_MINIATURA.width(), fm.horizontalAdvance("Restricciones: 00 /")) + 40
         alto = TAM_MINIATURA.height() + 3 * fm.height() + 20
         self.lista.setGridSize(QSize(ancho, alto))

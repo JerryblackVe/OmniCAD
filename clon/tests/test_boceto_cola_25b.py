@@ -137,3 +137,27 @@ def test_b1678_sin_escribir_el_clic_en_otra_linea_no_crea_nada(ventana):
     lz = _acotando(ventana)
     base._clic(lz, 2.5, -20)
     assert not lz.b.cotas
+
+
+# ------------------------------------------------------------ B-1974: los mosaicos de «Restringir automáticamente»
+@pytest.mark.parametrize("pct", [100, 150])
+def test_b1974_los_mosaicos_no_se_cortan(ventana, pct):
+    from omnicad.ui.dialogo_autorestringir import DialogoAutoRestringir
+
+    antes = ventana.prefs["interfaz/tamano_pct"]
+    ventana.prefs["interfaz/tamano_pct"] = pct
+    try:
+        ventana.aplicar_tema()
+        lz = base._boceto(ventana, "seleccionar", lambda b: b.agregar_rectangulo((-30, -20), (30, 20)))
+        d = DialogoAutoRestringir(lz.b, {}, parent=ventana)
+        d.show()
+        QTest.qWait(60)
+        lista = d.lista
+        renglon = max(lista.fontMetrics().horizontalAdvance(t) for t in ("Restricciones: 00 /", "Cotas: 00 añadidas"))
+        assert lista.count() and lista.gridSize().width() >= renglon + 20
+        assert lista.gridSize().height() >= lista.iconSize().height() + 2 * lista.fontMetrics().height() + 20
+        assert d.width() >= 3 * lista.gridSize().width()                                    # 3 mosaicos en una fila
+        d.close()
+    finally:
+        ventana.prefs["interfaz/tamano_pct"] = antes
+        ventana.aplicar_tema()
