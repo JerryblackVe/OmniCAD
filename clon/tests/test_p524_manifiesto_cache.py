@@ -260,6 +260,7 @@ def test_b2155_los_pendientes_aparecen_cuando_no_hay_un_comando_abierto(monkeypa
     def calentar(nombre, ruta):
         if nombre == "roto":
             raise ValueError("colgado")
+        return ()
 
     recargados = []
     monkeypatch.setattr(sdk, "PENDIENTES_CARGA", {"bien": Path("a"), "roto": Path("b")})
@@ -369,3 +370,71 @@ def test_b2155_los_botones_estan_en_gris_en_su_lugar_y_despues_andan(entorno, mo
         assert v.acciones[grises[0]].isEnabled() and list(sdk.COMANDOS_VISUALES) == antes
     finally:
         v.close()
+
+
+BASE = '''from omnicad.sdk import Plugin
+
+plugin = Plugin(2, descripcion="El que dif necesita.")
+
+
+@plugin.herramienta("dato", "Un dato.")
+def dato(sesion):
+    return {"dato": 1}
+'''
+
+
+def _activar_con_dependencia(entorno, tmp_path):
+    """`dif` requiere `zed`, que en la lista (alfabética) va después."""
+    carpeta = tmp_path / "zed"
+    carpeta.mkdir()
+    (carpeta / "pyproject.toml").write_text(
+        '[project]\nname = "omnicad-plugin-zed"\nversion = "1.0.0"\n\n[project.entry-points."omnicad.plugins"]\n'
+        'zed = "omnicad_plugin_zed:plugin"\n\n[build-system]\nrequires = ["setuptools>=61"]\n'
+        'build-backend = "setuptools.build_meta"\n', encoding="utf-8")
+    (carpeta / "omnicad_plugin_zed.py").write_text(BASE, encoding="utf-8")
+    sdk.instalar_plugin(_empaquetar(carpeta, tmp_path / "dist_zed"))
+    _escribir(tmp_path / "fuente", extra='\nplugin.requiere("zed", ["dato"])')
+    sdk.instalar_plugin(_empaquetar(tmp_path / "fuente", tmp_path / "dist_dos"))
+    sdk.guardar_autorizados([NOMBRE, "zed"])
+    sdk._cargar_plugins(registro.herramienta, registro._CATALOGO, operaciones)
+    assert sdk.ERRORES_CARGA == {} and {NOMBRE, "zed"} <= set(sdk.CARGADOS)
+
+
+@pytest.mark.parametrize("sin_manifiesto", [(NOMBRE, "zed"), ("zed",)], ids=["los_dos", "solo_el_requerido"])
+def test_b2155_el_que_requiere_a_otro_pendiente_se_registra_despues(entorno, monkeypatch, tmp_path, sin_manifiesto):
+    from PySide6.QtCore import QSettings
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad.ui import recarga_plugins
+    from omnicad.ui.preferencias import Preferencias
+    from omnicad.ui.ventana import VentanaPrincipal
+
+    QApplication.instance() or QApplication([])
+    _activar_con_dependencia(entorno, tmp_path)
+    for nombre in sin_manifiesto:
+        sdk_manifiestos.borrar(nombre)
+    for cargado in list(sdk.CARGADOS.values()):
+        cargado._anfitrion.cerrar()
+    sdk.CARGADOS.clear()
+    for registros in (registro._CATALOGO, operaciones.TIPOS_OPERACION, sdk.COMANDOS_VISUALES):
+        for clave in [c for c in registros if c.startswith(("plugin_dif__", "plugin_zed__"))]:
+            del registros[clave]
+    monkeypatch.setattr(sdk, "DIFERIR_SIN_MANIFIESTO", True)
+    monkeypatch.setattr(sdk, "PENDIENTES_CARGA", {})
+    sdk._cargar_plugins(registro.herramienta, registro._CATALOGO, operaciones)
+    v = VentanaPrincipal(Documento(), prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
+    try:
+        assert sdk.ERRORES_CARGA == {} and set(sdk.PENDIENTES_CARGA) == {NOMBRE, "zed"}
+        recarga_plugins.cargar_pendientes(v)
+        for _ in range(300):
+            if not sdk.PENDIENTES_CARGA:
+                break
+            QTest.qWait(100)
+        assert sdk.ERRORES_CARGA == {} and {NOMBRE, "zed"} <= set(sdk.CARGADOS)
+    finally:
+        v.close()
+        for registros in (registro._CATALOGO,):
+            for clave in [c for c in registros if c.startswith("plugin_zed__")]:
+                del registros[clave]
+        sys.modules.pop("omnicad_plugin_zed", None)
