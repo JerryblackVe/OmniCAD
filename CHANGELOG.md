@@ -211,6 +211,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Selección:** al deshacer o cambiar el historial, el resaltado y la medida de lo elegido muestran el cuerpo como quedó.
 - **Primer arranque:** la app ya no espera a los plugins la primera vez: sus botones salen en gris y se habilitan solos.
 - **Plugins (Windows):** con OmniCAD instalado para todos los usuarios, los plugins aislados arrancan sin permisos de administrador.
 - **Tarjetas de plugins:** el número que tecleás queda como lo escribiste y dice por qué no vale, Aceptar queda gris si falta algo, un rótulo largo ya no borra la vista previa y una expresión mal escrita se explica en claro.

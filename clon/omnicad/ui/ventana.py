@@ -63,7 +63,7 @@ from .medidas import NOMBRES as _NOMBRES_ENTIDAD
 from .arrastre_componente import ArrastreComponente
 from .avisos import AvisoFlotante
 from .cinta import Cinta
-from .comando import ContextoComando, PanelComando
+from .comando import ContextoComando, PanelComando, hits_al_dia
 from .formulario import un_renglon
 from .guardar_archivo import confirmar_reemplazo, pedir_ruta
 from .comandos import CATALOGO, comando_para
@@ -441,6 +441,7 @@ class VentanaPrincipal(QMainWindow):
         self.visor.seleccion_region.connect(self._seleccion_region)
         self.visor.entidad_pintada.connect(self._entidad_pintada)
         self.seleccion = []                 # lo elegido en la vista sin comando abierto (preselección)
+        self._estado_seleccion = None       # B-2157: el modelo sobre el que se armó `seleccion`
         self._seleccion_avisada = ("", [])  # lo último dicho a los plugins («seleccion_cambiada»)
         self._ultimo_comando = None         # para «Repetir» del menú contextual
         self.visor.set_filtro(FILTRO_SELECCION)
@@ -1729,6 +1730,7 @@ class VentanaPrincipal(QMainWindow):
         ocultos = doc.propiedad("__navegador__", "ocultos", [])
         self.ocultos = set(ocultos) if isinstance(ocultos, list) and all(isinstance(i, str) for i in ocultos) else set()
         self._consumidos = {}               # B-755: {id de la extrusión: bocetos que ocultó al aceptarla}
+        self.seleccion = []                 # B-2157: la del documento anterior no se busca (ni se mide) en este
         self.vis = dict(VISIBILIDAD_INICIAL)
         doc.suscribir(self._actualizar)
         self._actualizar()
@@ -1751,7 +1753,8 @@ class VentanaPrincipal(QMainWindow):
         self.visor._orto_cara = pestana.orto_cara
         self.visor.update()
         try:
-            self._seleccionar(pestana.seleccion)
+            self._seleccionar(hits_al_dia(pestana.seleccion, pestana.estado_seleccion, self._estado_visible(),
+                                          self.mallas_visor(), estricto=True) if pestana.seleccion else [])
         except (KeyError, ValueError, AttributeError):  # lo elegido ya no existe: queda sin elegir
             self._seleccionar([])
 
@@ -1772,7 +1775,7 @@ class VentanaPrincipal(QMainWindow):
         p = self._pestanas[self._indice_doc]
         p.por_autoguardar = bool(p.doc.modificado)     # atrás no cambia: un autoguardado más alcanza
         p.camara, p.orto_cara = self.visor._camara(), self.visor._orto_cara
-        p.seleccion = list(self.seleccion)
+        p.seleccion, p.estado_seleccion = list(self.seleccion), self._estado_seleccion
         p.mallas = dict(self.visor._cache)
 
     def _al_elegir_pestana(self, i):
@@ -1955,6 +1958,8 @@ class VentanaPrincipal(QMainWindow):
     def _actualizar(self):
         self._t_basura.start()
         self._actualizar_unidades()
+        if self.panel is not None and not self.modo_boceto.activo and self.panel.al_cambiar_documento():
+            self._estado_previa = self.panel.ctx.estado        # la previa vieja no tapa el modelo nuevo
         estado = self.doc.estado_final
         self.arrastre.sincronizar()
         self._refrescar_visibilidad()
@@ -1978,6 +1983,12 @@ class VentanaPrincipal(QMainWindow):
             self.area.reubicar()
         if self.timeline.estado.toolTip().startswith("Calculando"):
             self._t_mensaje.stop()              # terminó: el aviso de `_calculando` no espera sus 30 s
+        if self.seleccion:          # B-2157: resalte y medida de lo elegido, del modelo que quedó
+            estado_elegido = self._estado_visible()
+            hits = hits_al_dia(self.seleccion, self._estado_seleccion, estado_elegido, self.mallas_visor(), estricto=True)
+            self._estado_seleccion = estado_elegido
+            if hits is not self.seleccion:
+                self._seleccionar(hits, nueva=False)
         if not self._t_mensaje.isActive():
             self._mostrar_estado(self._info_sel or texto)
         self._anunciar_avisos()
@@ -2943,11 +2954,13 @@ class VentanaPrincipal(QMainWindow):
         if ok:
             self.seleccionar_entidades(conjuntos[nombre])
 
-    def _seleccionar(self, hits):
+    def _seleccionar(self, hits, nueva=True):
+        """`nueva=False`: la misma selección puesta al día tras un cambio del modelo; no abre el navegador ni pisa el aviso."""
         self.seleccion = list(hits)
+        self._estado_seleccion = self._estado_visible()
         claves = [h["ref"].get("cuerpo") or h["ref"].get("boceto") or h["ref"].get("id")
                   for h in self.seleccion]
-        revelar = not self.prefs["navegador/no_desplegar_al_seleccionar"]
+        revelar = nueva and not self.prefs["navegador/no_desplegar_al_seleccionar"]
         self.navegador.seleccionar(claves, revelar=revelar)
         if claves and revelar and self._limpia is None:
             self.acciones["ver_navegador"].setChecked(True)
@@ -2955,7 +2968,11 @@ class VentanaPrincipal(QMainWindow):
         prims = [p for h in self.seleccion for p in (h.get("dibujo") or [])]
         self.visor.set_capa("preseleccion", prims)
         from .medidas import texto_medidas
-        self.info_seleccion(texto_medidas(self.seleccion, self._estado_visible()))
+        texto = texto_medidas(self.seleccion, self._estado_seleccion)
+        if nueva:
+            self.info_seleccion(texto)
+        else:
+            self._info_sel = texto          # lo muestra `_actualizar`, si no hay un aviso a la vista
         self._actualizar_sugerencias()
         self._resaltar_origen()
         if self.asistente is not None:
