@@ -1,4 +1,11 @@
 ## Registro
+- **2026-12-24 · Tanda 26.** `item/TANDA-26`: mezcla SOLEV-26, B-2205, B-1982, P-609, BOCETO lotes 35, 37 y 39A y NIVELES. Docs: filas cerradas y B-2237 a B-2247.
+- **2026-12-24 · Solevación.** B-2062, B-1451, B-1964 (Parcial), B-2014, B-2139, B-1077, B-2162, B-2202 (Parcial). version_solevacion 6. Pruebas `test_b1964_*`, `test_b1077_*`, `test_b2162_*`, `test_b2202_*`.
+- **2026-12-24 · Vaciado.** B-2058, B-2166, B-2167, B-2170, B-2171, B-2205, B-1966 y B-2168 (afuera). version_vaciado 3. Pruebas `test_b2166_*`, `test_b2167_*`, `test_b2171_*`, `test_b2205_*`.
+- **2026-12-24 · Vaciado.** B-1982 (copia de grado 3 para paredes pesadas), B-2163, B-2164, B-2165, B-2174. Pruebas `test_b1982_*`, `test_b2163_*`, `test_b2165_*`, `test_b2174_*`.
+- **2026-12-24 · B-2161, P-609 (Parcial), B-2201 (Parcial).** Extruir, boceto y Repujado sobre caras curvas (`envolver.MapaExtrusion`). Pruebas `test_b2161_*`, `test_p609_*`.
+- **2026-12-24 · Boceto, lotes 35, 37 y 39A.** B-1693, B-1694, B-1691, B-1905, B-2026, B-2187 a B-2192, B-2181, B-2182, B-2185; B-1530 y B-1906 siguen. `test_boceto_cola_37b.py`.
+- **2026-12-24 · B-1958 (Cerrado).** Mirado en Windows: «Tramos rectos» y «Aristas tangentes» quedan en gris con riel. `test_b1958_casillas_en_gris.py`.
 - **2026-12-24 · B-2137 (Parcial).** El proceso de un plugin registra sus canales estándar en Windows (`sdk_anfitrion._apartar_canales`). `test_b2137_canales_estandar.py`; falta probar la app instalada.
 - **2026-12-24 · B-2159.** Un agujero guardado con un punto fuera de la cara abre con aviso y conserva los buenos. `test_b2159_agujero_viejo.py`; 12 casos del Auditor iguales a la 0.4.0.
 - **2026-12-24 · TANDA-25, pruebas al día.** La costura salió de «|Z» en 0d345b32 (B-2069): `test_origen_entidad` espera el empalme en las 4 esquinas; `test_b2070`, `qss_base` y arrastre (QPointF).
