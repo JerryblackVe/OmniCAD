@@ -2235,11 +2235,17 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
     antes = _VIVA.set(bool(esquina_viva) and union == GeomAbs_Intersection), _NUEVO.set(bool(esquina_viva))
     try:
         resultado = _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos)
+        _control_final(forma, resultado, te, not elegidas)
+        _control_bordes(forma, resultado, abierta_es_error, avisos)
+    except geo.ErrorRecursos:
+        raise
+    except geo.ErrorGeometria as e:
+        if len(_unicos(forma, TopAbs_SHELL)) > len(geo.solidos(forma)):     # B-2175: tiene un hueco cerrado adentro
+            raise geo.ErrorGeometria("⚠ La pieza ya está hueca por dentro.") from e
+        raise
     finally:
         _VIVA.reset(antes[0])
         _NUEVO.reset(antes[1])
-    _control_final(forma, resultado, te, not elegidas)
-    _control_bordes(forma, resultado, abierta_es_error, avisos)
     return resultado
 
 

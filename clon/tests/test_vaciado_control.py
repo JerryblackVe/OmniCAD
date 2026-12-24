@@ -2,6 +2,8 @@
 import math
 
 import pytest
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+from OCP.gp import gp_Pnt
 from OCP.TopAbs import TopAbs_SHELL
 from omnicad import api
 from omnicad.nucleo import geometria as geo
@@ -187,3 +189,13 @@ def test_b2115_el_paso_guardado_pide_solo_aviso(monkeypatch, version, es_error):
     s.doc.operaciones[-1].p["version_vaciado"] = version
     _ok(s, "recompute_all")
     assert pedido["abierta_es_error"] is es_error
+
+
+@pytest.mark.parametrize("direccion", ["interior", "exterior"])
+def test_b2175_una_pieza_ya_hueca_lo_dice(direccion):
+    caja = geo.booleano(BRepPrimAPI_MakeBox(60, 40, 30).Shape(),
+                        BRepPrimAPI_MakeBox(gp_Pnt(25, 15, 10), 10, 10, 10).Shape(), "cortar")
+    tapa = max(geo.caras(caja), key=lambda c: geo.caja_envolvente(c)[0][2])
+    for quitar in ([tapa], []):
+        with pytest.raises(geo.ErrorGeometria, match="ya está hueca"):
+            sm.vaciado(caja, quitar, espesor_interior=2, espesor_exterior=2, direccion=direccion)
