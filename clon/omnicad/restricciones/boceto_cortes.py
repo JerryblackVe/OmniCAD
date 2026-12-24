@@ -143,7 +143,7 @@ class _Cortes:
             polos, nudos, pesos = tramo_bspline_ciclico(prim[2], prim[3], prim[4], prim[5], ta, tb)
             internos = [self.agregar_punto(*q) for q in polos[1:-1]]
             k = Spline(ident, [pa] + internos + [pb], "control", prim[4], False, pesos, nudos, **estilo)
-            k.cortada = c.modo == "ajuste" or c.cortada
+            k.cortada = getattr(c, "modo", "") == "ajuste" or getattr(c, "cortada", False)      # también corta cónicas
             self._soltar_manijas(c, viejos)
         if not nuevo:
             viejos.extend(p for p in c.puntos() if p not in k.puntos())

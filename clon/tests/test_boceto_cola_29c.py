@@ -240,3 +240,11 @@ def test_revincular_en_la_ventana_deja_elegir_un_eje_de_trabajo_con_el_clic(vent
     assert registro["refs"] == [{"tipo": "eje", "id": otro}] and registro["infinitas"]
     a, b = (lz.b.coords(p) for p in lz.b.curvas[registro["ids"][0]].puntos())
     assert abs(a[0]) < 1e-6 and abs(b[0]) < 1e-6 and abs(a[1] - b[1]) > 1
+
+
+def test_b1672_recortar_una_conica_sigue_andando():
+    b = Boceto()
+    conica = b.agregar_conica((0, 0), (10, 10), (20, 0), 0.5)
+    b.agregar_linea((12, -10), (12, 20))
+    b.recortar(conica, (16, 3))
+    assert [c.cortada for c in b.curvas.values() if c.tipo == "spline"] == [False]
