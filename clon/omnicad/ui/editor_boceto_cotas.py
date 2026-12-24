@@ -1029,12 +1029,18 @@ class LienzoCotasMixin:
                 grupo("modo", (("centro", "Centro"), ("tangente", "Tangente")), opc.get("modo", "centro"))
         return m
 
-    def _nombre_libre(self):
-        """Primer dN que ni el documento ni otra cota de este boceto usan (el documento lo respeta al nombrar)."""
+    def _nombre_libre(self, cota):
+        """El dN de `cota`, que no tiene nombre: las sin nombre se reparten en orden los que ni el documento ni otra cota
+        de este boceto usan (el documento lo respeta al nombrar). B-2090: antes todas mostraban el mismo."""
         usados = {k.nombre for k in self.b.cotas.values()}
-        n = 1
-        while f"d{n}" in usados or self._existe_en_documento(f"d{n}"):
-            n += 1
+        n = 0
+        for k in self.b.cotas.values():
+            if not k.nombre:
+                n += 1
+                while f"d{n}" in usados or self._existe_en_documento(f"d{n}"):
+                    n += 1
+                if k is cota:
+                    break
         return f"d{n}"
 
     def _comprobar_nombre_cota(self, nombre, cota=None):
@@ -1081,7 +1087,7 @@ class LienzoCotasMixin:
             except (ErrorBoceto, KeyError, ZeroDivisionError):
                 return
             QToolTip.showText(self.mapToGlobal(pos.toPoint()),
-                              f"{cota.nombre or self._nombre_libre()} : {valor}{'°' if angular else f' {formato.sufijo()}'}")
+                              f"{cota.nombre or self._nombre_libre(cota)} : {valor}{'°' if angular else f' {formato.sufijo()}'}")
             if citando:
                 self.setCursor(Qt.PointingHandCursor)
         self.update()
@@ -1096,7 +1102,7 @@ class LienzoCotasMixin:
         if cota is None or cid == self._cota_editada:
             return False
         if not cota.nombre:                  # el documento nombra las cotas nuevas al terminar el boceto: se adelanta
-            cota.nombre = self._nombre_libre()
+            cota.nombre = self._nombre_libre(cota)
         campo = self.entrada.campos[0]
         if campo.text() == self._texto_inicial:      # el clic en el lienzo le quitó el foco y la selección al valor
             campo.selectAll()
@@ -1164,7 +1170,7 @@ class LienzoCotasMixin:
         inválido o ya usado muestra el error y no cambia nada; es un solo paso de deshacer."""
         cota = self.b.cotas[cid]
         nombre, ok = QInputDialog.getText(self, "Renombrar parámetro", "Nombre del parámetro:",
-                                          text=cota.nombre or self._nombre_libre())
+                                          text=cota.nombre or self._nombre_libre(cota))
         if not ok:
             return
         nombre = nombre.strip()
