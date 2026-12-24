@@ -19,6 +19,7 @@ entorno) resuelven como siempre y el paso queda con aviso si la elegida es dudos
 """
 import hashlib
 import math
+import re
 from collections import OrderedDict
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -306,6 +307,10 @@ def anotar_dudas(avisos):
         yield
     finally:
         _DUDAS.reset(ficha)
+
+
+# La forma del aviso de una referencia dudosa: el archivo los guarda y al abrir vuelven (`proyecto._reponer_dudas`).
+AVISO_DUDA = re.compile(r"Revisá (?:«[^»]*»|la referencia a)[^.]*puede haber tomado [^.]*\.")
 
 
 def _anotar_si_es_dudosa(ref, i, distancias, siempre=False):
