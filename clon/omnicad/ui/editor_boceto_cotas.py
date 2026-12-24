@@ -705,7 +705,7 @@ class LienzoCotasMixin:
             if abs(180.0 - medida - valor) <= 1e-6:
                 datos = {"cuadrante": 1}           # la línea quedó al revés: se mide del otro lado y vale lo escrito
             else:                                  # 210° es la misma recta que 30°: la cota mide 150
-                texto = formato.numero(medida, True)
+                texto = f"{medida:.10g}"           # B-1907: sin redondear a los decimales que se muestran
         self.b.agregar_cota("angulo", [linea, Boceto.EJE_X], texto, datos)
 
     def _arista_escrita(self, lineas, grados):
@@ -760,7 +760,7 @@ class LienzoCotasMixin:
                 if previa in self.b.curvas:
                     ln, t = self.b.curvas[previa], texto["angulo"]
                     if ln.p2 == self.b.curvas[lid].p1:     # la cota mide el desvío entre las direcciones
-                        t = formato.numero(180 - bloqueos["angulo"][1], True) if _es_numero(t) else f"180 - ({t})"
+                        t = f"{180 - bloqueos['angulo'][1]:.10g}" if _es_numero(t) else f"180 - ({t})"
                     cota("angulo", [previa, lid], t)
                 else:
                     self._angulo_contra_x(lid, bloqueos)
@@ -969,7 +969,7 @@ class LienzoCotasMixin:
         def aceptar(v):
             referencia = self._opc_cota.get("referencia", False)     # una cota de referencia mide: ignora el texto
             nombre, texto = separar_nombre(v[0])                    # «ANCHO=20mm» nombra el parámetro de la cota
-            texto = texto or formato.numero(actual, angular=tipo == "angulo")
+            texto = texto or propuesto          # caja vacía: lo que mostraba (B-1907: un ángulo no baja a 1 decimal)
             self._comprobar_nombre_cota(nombre)
             if not referencia:
                 self._exigir_sin_circulo(texto, previa)
@@ -986,8 +986,9 @@ class LienzoCotasMixin:
             self.picks, self._opc_cota = [], {}
             self._esperando_ubicacion = False
         unidad = "°" if tipo == "angulo" else ""
+        propuesto = f"{actual:.3f}".rstrip("0").rstrip(".")
         self._abrir_entrada([TIPOS_COTA[tipo] + (f" ({unidad})" if unidad else "")],
-                            [f"{actual:.3f}".rstrip("0").rstrip(".")], pos, aceptar,
+                            [propuesto], pos, aceptar,
                             medidas=() if tipo == "angulo" else (0,))
         self._cota_abierta = original
         # cota lineal, de radio o de diámetro (B-439, como Fusion): se dibuja con sus líneas mientras se escribe

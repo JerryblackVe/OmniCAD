@@ -2497,6 +2497,8 @@ def _acomodar_cotas(sis, ancla):
         d = {"distancia_h": abs(bx - ax), "distancia_v": abs(by - ay)}.get(c.tipo, math.hypot(bx - ax, by - ay))
         if abs(d - v) < TOLERANCIA_ACEPTA_ARRASTRE:      # se cumple (o la dejó así un arrastre): nada que acomodar
             continue
+        if sis.b.acomodo >= 3 and _es_punta_que_no_llegaba(sis.b, nuevo, viejo):     # B-1692: ella queda, se mueve la línea
+            viejo, nuevo, (ax, ay), (bx, by) = nuevo, viejo, (bx, by), (ax, ay)
         # La cota de un vértice virtual a un punto (el tamaño de un chaflán) corre el corte: no estira ningún lado.
         virtuales = [sum(r.tipo == "coincidente" and r.entidades[0] == p and isinstance(sis.b.curvas.get(r.entidades[1]), Linea)
                          for r in sis._restricciones) > 1 for p in (viejo, nuevo)]
@@ -2518,6 +2520,21 @@ def _acomodar_cotas(sis, ancla):
         cortes = _cortes(sis.b) if cortes is None else cortes
         if not any({viejo, nuevo} - {v} <= set(sis.b.curvas[k].extremos()) for k, v in cortes.items()):
             _correr_con_los_cortes(sis, ancla, previa, cortes)      # una medida del propio corte no: ese corre solo
+
+
+def _es_punta_que_no_llegaba(b, v, otro):
+    """¿`v` es la punta vieja de una línea que no llegaba a la esquina (H33)? Quedó suelta sobre su recta, pasando el
+    empalme o chaflán, y la cota de largo va de ella a `otro`, la punta libre de la línea."""
+    if any(v in c.puntos() for c in b.curvas.values()):
+        return False
+    for r in b.restricciones.values():
+        linea = b.curvas.get(r.entidades[-1]) if r.tipo == "coincidente" and r.entidades[0] == v else None
+        if isinstance(linea, Linea) and otro in linea.puntos():
+            cerca = next(p for p in linea.puntos() if p != otro)
+            (ax, ay), (bx, by), (vx, vy) = b.coords(otro), b.coords(cerca), b.coords(v)
+            return (vx - bx) * (bx - ax) + (vy - by) * (by - ay) > 0 and any(
+                cerca in (b.curvas[k].extremos() or ()) for k in _cortes(b))
+    return False
 
 
 def _correr_un_lado(sis, ancla, l1, l2, v, cortes):

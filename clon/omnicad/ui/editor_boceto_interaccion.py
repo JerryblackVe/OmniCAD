@@ -303,7 +303,8 @@ class LienzoInteraccionMixin:
             dx, dy = ax - ix, ay - iy
             if m["shift"]:                       # Shift: solo en el eje donde más se movió
                 dx, dy = (dx, 0.0) if abs(dx) >= abs(dy) else (0.0, dy)
-            return (f"Δ {formato.numero(dx)} ; {formato.numero(dy)} mm", lambda q: (q[0] + dx, q[1] + dy),
+            x, y = (formato.numero(formato.longitud(v)) for v in (dx, dy))
+            return (f"Δ {x} ; {y} {formato.sufijo()}", lambda q: (q[0] + dx, q[1] + dy),
                     lambda: self.b.transformar(ids, dx=dx, dy=dy))
         if tipo.startswith("escala"):
             k = int(tipo[-1])
@@ -1011,7 +1012,8 @@ class LienzoInteraccionMixin:
         perfiles = self.perfiles_seleccionados() if self.perfiles_sel else []
         if perfiles:
             nombre = "1 perfil de boceto" if len(perfiles) == 1 else f"{len(perfiles)} perfiles de boceto"
-            return f"{nombre} | Área: {formato.numero(sum(p.area for p in perfiles))} mm²"
+            area = formato.longitud(sum(p.area for p in perfiles), 2)
+            return f"{nombre} | Área: {formato.numero(area)} {formato.sufijo(2)}"
         if curvas:
             if len(curvas) == 1 and not puntos:
                 c = self.b.curvas[curvas[0]]

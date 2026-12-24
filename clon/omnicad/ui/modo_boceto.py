@@ -182,6 +182,10 @@ def ayuda_de(herramienta):
     return AYUDAS_TARJETA.get(herramienta) or HERRAMIENTAS.get(herramienta, ("", ""))[1]
 
 
+AYUDA_LIMPIAR = ("Para lo importado (SVG, DXF, imagen): en todo el boceto borra curvas repetidas, cierra huecos de "
+                 "hasta {} y junta líneas alineadas. No toca lo que tiene restricciones o cotas.")
+
+
 def resumen_conflicto(cotas, reglas):
     """Qué choca, en un renglón que dice qué hacer; el detalle va en el globo."""
     total = cotas + reglas
@@ -1512,8 +1516,7 @@ class ModoBoceto(QObject):
                  "Nombra las restricciones y cotas que chocan (quedan en rojo): quitando una se "
                  "resuelve. Sin conflicto, dice cuáles sobran (no fijan nada nuevo) y las deja elegidas."),
                 ("sk_limpiar", "Limpiar geometría", None, "limpiar_malla", lambda: self._en_lienzo("limpiar_geometria"),
-                 "Para lo importado (SVG, DXF, imagen): en todo el boceto borra curvas repetidas, cierra huecos de hasta "
-                 "0,01 mm y junta líneas alineadas. No toca lo que tiene restricciones o cotas."),
+                 AYUDA_LIMPIAR.format("0.01 mm")),
                 ("sk_soltar_desfase", "Soltar desfase", None, "desfase", lambda: self._en_lienzo("soltar_desfase"),
                  "Suelta la asociación del desfase de lo seleccionado: la copia deja de seguir a la original."),
                 ("sk_editar_patron", "Editar patrón", None, "patron_rectangular",
@@ -1638,6 +1641,7 @@ class ModoBoceto(QObject):
         self.herramienta("seleccionar")
         self._doc_unidad, self._unidad = v.doc, formato.unidad_longitud()
         v.doc.suscribir(self._al_cambiar_unidad)         # la ventana ya está suscrita: `formato` llega puesto
+        self._unidad_en_ayudas()
         self._t_perfiles.start(60)      # FL-21: el primer relleno sin la espera que dejó el arrastre del boceto anterior
         self._cambio()
         self._marca_historial = self._marca()
@@ -1836,12 +1840,20 @@ class ModoBoceto(QObject):
         op = (self.datos or {}).get("op")
         sdk.emitir(evento, self.v.doc, {"boceto": getattr(op, "id", None), **detalle})
 
+    def _unidad_en_ayudas(self):
+        """B-1688: la ayuda de «Limpiar» dice el hueco en la unidad del documento."""
+        a = self.acciones["sk_limpiar"]
+        antes, ahora = a.property("ayuda"), AYUDA_LIMPIAR.format(f"{formato.longitud(0.01):.2g} {formato.sufijo()}")
+        a.setProperty("ayuda", ahora)
+        a.setToolTip(a.toolTip().replace(antes, ahora))
+
     def _al_cambiar_unidad(self):
         """B-1688: las cajas ya armadas pasan a la unidad que se acaba de elegir."""
         if not self.activo or formato.unidad_longitud() == self._unidad:
             return
         self._unidad = formato.unidad_longitud()
         self.paleta.poner_unidad()
+        self._unidad_en_ayudas()
         for panel in (self.tarjeta, *self._paneles.values()):
             for caja in panel.findChildren(QDoubleSpinBox):
                 if isinstance(caja, NumeroLargo):

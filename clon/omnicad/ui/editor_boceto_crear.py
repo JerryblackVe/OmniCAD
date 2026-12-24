@@ -580,7 +580,7 @@ class LienzoCrearMixin:
 
     def _tope_espiral(self, centro, inicio, vueltas, paso):
         if math.dist(centro, inicio) + abs(paso * vueltas) > MEDIDA_MAXIMA:        # B-715
-            raise ErrorBoceto(f"«Paso»: la espiral pasa de {formato.numero(MEDIDA_MAXIMA)} mm.")
+            raise ErrorBoceto(f"«Paso»: la espiral pasa de {_largo(MEDIDA_MAXIMA)}.")
 
     def _espiral(self, centro, inicio, vueltas, paso):
         self._tope_espiral(centro, inicio, vueltas, paso)
@@ -774,7 +774,7 @@ class LienzoCrearMixin:
                 if camino is not None and isinstance(self.b.curvas.get(camino), Texto):
                     camino = None
                 if camino is None:
-                    self.mensaje.emit("Texto: clic en la otra esquina (o el mismo lugar: 5 mm).")
+                    self.mensaje.emit(f"Texto: clic en la otra esquina (o el mismo lugar: {_largo(5)}).")
                     return                              # falta la 2.ª esquina del cuadro
             en_curva, caja, altura_ini, rect = {}, {}, self.opciones["altura_texto"], None
             if camino is not None:

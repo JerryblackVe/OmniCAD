@@ -3136,7 +3136,7 @@ class VentanaPrincipal(QMainWindow):
             h = self.modo_boceto.lienzo.ultima_herramienta
             accion = self.modo_boceto.acciones.get(f"sk_{h}")
             repetir = I(f"Repetir {HERRAMIENTAS.get(h, (h,))[0]}" if h else "Repetir", self.repetir_ultimo if h else None,
-                        accion.icon() if accion else None, h is not None)
+                        accion.icon() if accion else None, h is not None and (accion is None or accion.isEnabled()))
         else:
             repetir = I(f"Repetir {ultimo.TITULO}" if ultimo else "Repetir", (lambda: self.ejecutar_comando(ultimo()))
                         if ultimo else None, icono(ultimo.ICONO) if ultimo else None, ultimo is not None)
@@ -3163,9 +3163,9 @@ class VentanaPrincipal(QMainWindow):
         from .menu_radial import ItemRadial as I
         mb = self.modo_boceto
 
-        def herramienta(clave):
+        def herramienta(clave):     # en el boceto, en gris como en la cinta; fuera, pide el plano y queda activa
             a = mb.acciones[clave]
-            return I(a.text().split("\t")[0], lambda: self._herramienta_boceto(clave), a.icon(), True)
+            return I(a.text().split("\t")[0], lambda: self._herramienta_boceto(clave), a.icon(), a.isEnabled() or not mb.activo)
 
         return [I("Terminar boceto", mb.terminar, icono("terminar"), mb.activo), herramienta("sk_rectangulo"),
                 herramienta("sk_spline_ajuste"), herramienta("sk_proyectar"), herramienta("sk_linea"),
@@ -3206,7 +3206,8 @@ class VentanaPrincipal(QMainWindow):
         if "apoyar" in CATALOGO and self.doc.estado_final.cuerpos:   # con lo elegido, o con todo si no hay nada
             filas.append((CATALOGO["apoyar"].TITULO, lambda c=CATALOGO["apoyar"]: self._apoyar_en_plano(c)))
         if self.modo_boceto.activo:                     # B-739: la manija de una spline, a un clic del botón derecho
-            filas.append(("Manija de spline", lambda: self._herramienta_boceto("sk_manija")))
+            filas.append(("Manija de spline", lambda: self._herramienta_boceto("sk_manija"), "",
+                          self.modo_boceto.acciones["sk_manija"].isEnabled()))
         if self.seleccion:
             filas.append(("Borrar la selección", lambda: self._seleccionar([])))
         if filas:
