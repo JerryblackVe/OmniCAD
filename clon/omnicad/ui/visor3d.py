@@ -595,7 +595,7 @@ def polilineas_boceto(boceto_resuelto, proyectadas=True):
     # del estado comparten el boceto resuelto: se guarda en él, con las primitivas y el plano como clave.
     mapa = getattr(boceto_resuelto, "mapa", None)
     caja = getattr(boceto_resuelto, "caja_hoja", None) if mapa is not None else None
-    clave = (prims, tuple(pl.origen), tuple(pl.u), tuple(pl.normal), None if mapa is None else mapa.radio, caja)
+    clave = (prims, tuple(pl.origen), tuple(pl.u), tuple(pl.normal), None if mapa is None else getattr(mapa, "firma", mapa.radio), caja)
     guardada = getattr(boceto_resuelto, "_polilineas", None)
     if guardada is not None and guardada[0] == clave:
         salida = list(guardada[1])

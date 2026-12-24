@@ -960,8 +960,8 @@ def _ubicar(p, valor):
 
 
 def _plano_de_cara_asociada(cara, estado, ancla=None):
-    """Plano de la cara (referencia persistente, como la de los empalmes) recalculado en ESTE estado. Una cara cilíndrica
-    o cónica con `ancla` ([u, v] de la cara) da su hoja plana (`nucleo/envolver.py`), que sigue a la cara si cambia."""
+    """Plano de la cara (referencia persistente, como la de los empalmes) recalculado en ESTE estado. Una cara cilíndrica,
+    cónica o de extrusión con `ancla` ([u, v] de la cara) da su hoja plana (`nucleo/envolver.py`), que sigue a la cara si cambia."""
     ent.validar(cara)
     cuerpo = estado.cuerpos.get(cara.get("cuerpo"))
     if cuerpo is None:
@@ -977,7 +977,7 @@ def _plano_de_cara_asociada(cara, estado, ancla=None):
         try:
             return hoja_de_cara(sub, ancla).plano_hoja()
         except geo.ErrorGeometria:
-            raise ErrorOperacion("La cara ya no es cilíndrica ni cónica.") from None
+            raise ErrorOperacion("La cara curva ya no admite el boceto.") from None
     if plano is None:
         raise ErrorOperacion(f"La cara {cuerpo.nombre} del boceto dejó de ser plana.")
     return plano
@@ -1112,7 +1112,7 @@ class OpBoceto(Operacion):
     # tienen los proyectos viejos (boceto con marco congelado).
     # desplazamiento: se conserva por compatibilidad con los proyectos anteriores (bocetos desfasados).
     # angulo_plano: giro del plano alrededor de su eje u, después del desplazamiento (boceto de sección de malla).
-    # ancla: [u, v] de la cara cilíndrica o cónica del boceto (P-76); sin ella la cara tiene que ser plana.
+    # ancla: [u, v] de la cara curva del boceto (cilindro, cono o extrusión: P-76, P-609); sin ella la cara tiene que ser plana.
     PARAMS = {"plano": "XY", "desplazamiento": "0", "marco": None, "cara": None, "angulo_plano": "0 deg", "ancla": None}
     EXPRESIONES = ("desplazamiento", "angulo_plano")
 

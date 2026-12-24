@@ -326,11 +326,14 @@ def proyectar(alambre, cara, direccion):
     return salida
 ```
 
-Para una cara **cilíndrica o cónica** hay algo más corto y que conserva las medidas: `sdk.geo.mapa_de_cara(cara, ancla)`
+Para una cara **cilíndrica, cónica o de extrusión** hay algo más corto y que conserva las medidas: `sdk.geo.mapa_de_cara(cara, ancla)`
 (SDK 1.78, capacidad `geo_mapa_de_cara`) da un mapa entre una hoja plana (x, y en mm, con su origen en `ancla`, un punto de la
 cara) y la cara: `mapa.a_cara(puntos_2d)` lleva puntos de la hoja a la cara y `mapa.a_hoja(puntos_3d)` los trae de vuelta, y un
 segmento de la hoja mide en la cara lo mismo. `mapa.limite_x` es el ancho (mm, a cada lado del ancla) que cabe sin pasar de
-media vuelta. En un cilindro `x` corre por la circunferencia e `y` por el eje; en un cono, `y` sigue la generatriz.
+media vuelta. En un cilindro `x` corre por la circunferencia e `y` por el eje; en un cono, `y` sigue la generatriz. En la
+**extrusión de una curva** (spline, elipse…; `mapa.tipo == "extrusion"`) `x` es el largo de arco de su sección e `y` la altura;
+`mapa.rango_x` da los dos extremos (abierta, termina en los bordes de la cara). Antes de OmniCAD con P-609 esas caras daban el
+mapa `"forma"`, que estira.
 
 **Esfera y forma libre** (SDK 1.83, capacidad `geo_mapa_de_cara_curva`): la misma función da un mapa que **estira**, porque esas
 caras no se desarrollan en un plano. `mapa.tipo` dice cuál es (`"cilindro"`, `"cono"`, `"esfera"` o `"forma"`) y `mapa.distorsion(puntos_2d)`
@@ -355,7 +358,7 @@ material (también en la pared de un agujero), `m["du"]` y `m["dv"]` tangentes, 
 sobre la misma cara, juntalas con `sdk.geo.compuesto(copias)` y cortá o uní UNA vez: `sdk.geo.booleano(base, compuesto, "cortar")`.
 
 Un boceto sobre una cara curva y su texto (`create_sketch` con la cara en `plane`, `add_text`, `extrude`) ya es un relieve o un
-grabado envuelto (cilindro y cono). «En cara» de Patrones PRO (una cara curva en `referencia` de la tarjeta, rectangular; `en="cara"` lo fuerza por API) usa este mismo
+grabado envuelto (cilindro, cono y extrusión de una curva). «En cara» de Patrones PRO (una cara curva en `referencia` de la tarjeta, rectangular; `en="cara"` lo fuerza por API) usa este mismo
 mapa: cada copia se traslada a su lugar de la hoja y se gira para seguir la cara (con `orientacion="identica"`, solo se traslada).
 
 Para pasar de un punto a las coordenadas (u, v) de cualquier cara está `GeomAPI_ProjectPointOnSurf(gp_Pnt(*punto),
