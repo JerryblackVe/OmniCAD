@@ -2795,3 +2795,19 @@ def test_b1530_la_derivada_de_la_tangencia_a_una_spline_va_por_los_polos(monkeyp
     assert np.abs(exacta - solver._jacobiano(sis, sis.x0)).max() < 1e-3
     monkeypatch.setattr(solver, "SENSIBILIDAD_SPLINES", False)
     assert np.abs(exacta - solver._jacobiano(sis, sis.x0)).max() < 1e-3
+
+
+def test_b1530_en_conflicto_el_arrastre_no_prueba_dos_veces_cada_evento(monkeypatch):
+    b = Boceto()
+    m = b.agregar_spline([(i * 2.0, 10 * math.sin(i * 0.15)) for i in range(12)])
+    b.desfase(m, 3)
+    cima = max(b.coords(p)[1] for p in b.curvas[m].pts)
+    b.agregar_restriccion("tangente", [b.agregar_linea((12.0, cima + 0.3), (20.0, cima + 0.2)), m])
+    valores = {max(b.cotas): 3.0}
+    assert resolver(b, valores).ok
+    llamadas = []
+    monkeypatch.setattr(solver, "_resolver_grupo", lambda sis, *a, **k: llamadas.append(1) or (sis.x0, 1.0, None, None))
+    hess = {"no": True}
+    for _ in range(3):
+        assert solver._arrastrar_desfase(b, valores, solver._grupos(b)[0], b.curvas[m].pts[5], None, hess) is None
+    assert len(llamadas) == 1

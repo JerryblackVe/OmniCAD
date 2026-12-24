@@ -2595,12 +2595,13 @@ def _arrastrar_desfase(boceto, valores, g, arrastrado, referencia, hess):
             hess["no"] = True
         sueltas = {e for h in _desfases_de(boceto, valores, g["restricciones"], g["cotas"], fijos[0]) if h[3]
                    for e in (h[0].entidades[1], *h[2][1])}
-        if not sueltas or arrastrado in sueltas or _quietos(boceto, g, arrastrado):
+        if "sin_copias" in hess or not sueltas or arrastrado in sueltas or _quietos(boceto, g, arrastrado):
             return None
         sis = _Sistema(boceto, valores, g, fusionar=True, quieto=arrastrado, derivar=True, fijos=fijos,
                        desfases="calculadas")
         x, err, _J, _rango = _resolver_grupo(sis, arrastrado, con_rango=False, referencia=referencia)
         if x is None or err >= TOLERANCIA_ACEPTA_ARRASTRE or not np.isfinite(list(sis.copias(x).values())).all():
+            hess["sin_copias"] = True     # en conflicto: en el resto del arrastre no se intenta dos veces cada evento
             return None
         antes = _foto(boceto, g)
         sis.escribir(x)
