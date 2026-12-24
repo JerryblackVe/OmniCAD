@@ -49,7 +49,7 @@ from .editor_boceto_comun import (
     warnings,
 )
 from ..restricciones.boceto import validar_cota_pedida
-from ..timeline.parametros import acotar
+from ..timeline.parametros import acotar, nombres_usados
 
 
 def QMenu(*args, **kwargs):
@@ -717,7 +717,9 @@ class LienzoCotasMixin:
         if desvio < 1e-9 or 180.0 - desvio < 1e-9:
             self.b.agregar_restriccion("colineal", [previa, linea])
             return
-        if _es_numero(texto) or not -180.0 < valor < 360.0:
+        if nombres_usados(texto):       # B-2250: el parámetro puede pasar a cualquier valor y la cota solo acepta 0 a 180
+            texto = f"acos(cos({texto}))"
+        elif _es_numero(texto) or not -180.0 < valor < 360.0:
             texto = f"{desvio:.10g}"
         elif valor < 0:
             texto = expresion_sin_signo(texto, valor, lambda t: self.evaluar(t, ANGULO))
