@@ -422,7 +422,9 @@ class OpEmpalme(Operacion):
     TIPO, ETIQUETA, ICONO = "empalme", "Empalme", "◜"
     PARAMS = {"tipo": "empalme", "aristas": [], "tipo_radio": "constante", "radio": "1 mm", "radio_fin": "2 mm",
               "cuerda": "1 mm", "radio2": "1 mm", "continuidad": "g1", "esquina": "bola", "setback": "2 mm", "cadena_tangente": True, "caras_a": [], "caras_b": [], "regla": "todas",
-              "redondeos": "ambos", "puntos_radio": [], "conjuntos": [], "central": None, "laterales": [], "peso_tangencia": "1"}
+              "redondeos": "ambos", "puntos_radio": [], "conjuntos": [], "central": None, "laterales": [], "peso_tangencia": "1",
+              "version_cadena": 2}
+    migrar_receta = _migrador("version_cadena")     # B-2070: con la cadena apagada, una receta vieja sigue llevándosela
     EXPRESIONES = ("radio", "radio_fin", "cuerda", "radio2", "setback", "peso_tangencia")
     OPCIONES = {"tipo": ("empalme", "reglas", "completo"), "tipo_radio": ("constante", "cuerda", "variable", "asimetrico"),
                 "continuidad": ("g1", "g2"), "esquina": ("bola", "setback"),
@@ -474,7 +476,7 @@ class OpEmpalme(Operacion):
             c = estado.cuerpo(cid)
             avisos = []                  # B-855: si el conteo no llegó, aviso de 1 renglón (la compuerta no rechaza)
             c.forma = sm.empalme(c.forma, grupos, cadena_tangente=p["cadena_tangente"], peso_tangencia=peso,
-                                 avisos=avisos)
+                                 avisos=avisos, solo_elegidas=_version_de(p, "version_cadena") == 2)
             for texto in avisos:
                 ctx.aviso(texto)
 

@@ -9,8 +9,8 @@ matrices 4x4 numpy). Milímetros y grados. Los errores salen como `geo.ErrorGeom
 
 Límites del kernel (no los tiene OpenCascade, no se emulan):
 - Empalme: sin esquina "Setback", sin continuidad G2, sin radio asimétrico ni "Full Round".
-  OpenCascade SIEMPRE propaga el empalme/chaflán por la cadena tangente de la arista
-  (`cadena_tangente=False` no puede cortarla).
+  OpenCascade SIEMPRE propaga el empalme/chaflán por la cadena tangente de la arista: el empalme de un solo tramo
+  (`solo_elegidas`) se arma aparte con `_empalme_por_perfil`; el chaflán no lo corta.
 - Chaflán: el kernel solo hace la esquina "Chamfer" (cara triangular); "Miter" se arma con `_ingletear` y "Blend"
   con `_mezclar` (el inglete con las aristas entre chaflanes redondeadas).
 - Desmoldeo: solo caras planas, cilíndricas o cónicas (BRepOffsetAPI_DraftAngle); sin "Parting Line".
@@ -36,7 +36,7 @@ def _iniciar_opencascade():
     global BRep_Tool, ChFiDS_Concave, ChFiDS_Convex, ChFiDS_Tangential, Geom2dAPI_PointsToBSpline
     global GeomAPI_ProjectPointOnSurf, GeomAbs_Arc, GeomAbs_C2, GeomAbs_Cone, GeomAbs_Cylinder
     global GeomAbs_BSplineSurface, GeomAbs_BezierSurface
-    global GeomAbs_Intersection, GeomAbs_Line, GeomAbs_Plane, GeomAbs_Sphere, GeomAbs_Torus
+    global GeomAbs_Circle, GeomAbs_Intersection, GeomAbs_Line, GeomAbs_Plane, GeomAbs_Sphere, GeomAbs_Torus
     global IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher
     global IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher, List_TopoDS_Shape, ShapeFix_Face, ShapeFix_Shape
     global ShapeFix_ShapeTolerance
@@ -62,7 +62,8 @@ def _iniciar_opencascade():
     from OCP.BRepTools import BRepTools
     from OCP.ChFiDS import ChFiDS_Concave, ChFiDS_Convex, ChFiDS_Tangential
     from OCP.Geom2dAPI import Geom2dAPI_PointsToBSpline
-    from OCP.GeomAbs import (GeomAbs_Arc, GeomAbs_BezierSurface, GeomAbs_BSplineSurface, GeomAbs_C2, GeomAbs_Cone,
+    from OCP.GeomAbs import (GeomAbs_Arc, GeomAbs_BezierSurface, GeomAbs_BSplineSurface, GeomAbs_C2, GeomAbs_Circle,
+                             GeomAbs_Cone,
                              GeomAbs_Cylinder, GeomAbs_Intersection, GeomAbs_Line, GeomAbs_Plane, GeomAbs_Sphere,
                              GeomAbs_Torus)
     from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
@@ -567,7 +568,91 @@ def _reubicar_arista(forma, ref):
     raise geo.ErrorGeometria("Empalme asimétrico: hacelos en pasos aparte.")
 
 
-def _empalme_por_perfil(forma, arista, radio1, radio2, continuidad, peso_tangencia=1.0, desborde=False):
+def _empalmar_tramos(forma, grupos):
+    """B-2070: «Cadena tangente» apagada. Las aristas cuya cadena sigue en otras NO elegidas se redondean solas, con el
+    extremo plano como en Fusion (OpenCascade se llevaría la cadena entera). Devuelve (forma, grupos para el kernel)."""
+    pedidas = [e for g in grupos for e in g.get("aristas") or []]
+    sueltas, resto = [], []
+    for g in grupos:
+        demas = []
+        for e in g.get("aristas") or []:
+            if all(_contiene(pedidas, o) for o in aristas_cadena_tangente(forma, e)):
+                demas.append(e)
+            else:
+                sueltas.append((g, e))
+        if demas:
+            resto.append(dict(g, aristas=demas))
+    def ubicar(e):      # el tramo anterior pudo acortar una arista que lo toca en una esquina viva
+        try:
+            return _reubicar_arista(forma, e)
+        except geo.ErrorGeometria as err:
+            raise geo.ErrorGeometria("Sin cadena tangente: las aristas que se tocan, en pasos aparte.") from err
+    for g, e in sueltas:
+        tipo = g.get("tipo", "constante")
+        if tipo not in ("constante", "cuerda") or g.get("esquina") == "setback":
+            raise geo.ErrorGeometria("Sin cadena tangente: solo radio constante o de cuerda.")
+        actual = ubicar(e)
+        if tipo == "cuerda":
+            phi, c = _angulo_entre_caras(forma, actual), float(g.get("cuerda", 0))
+            if c <= 0 or phi < 1e-6:
+                raise geo.ErrorGeometria("⚠ Cuerda positiva y arista no tangente")
+            r = c / (2 * math.sin(phi / 2))
+        else:
+            r = float(g.get("radio", 0))
+        if r <= 0:
+            raise geo.ErrorGeometria("El radio del empalme debe ser positivo.")
+        forma = _empalme_por_perfil(forma, actual, r, r, "g1", tramo=True)
+    return forma, [dict(g, aristas=[ubicar(e) for e in g["aristas"]]) for g in resto]
+
+
+def _empalme_de_arco(forma, arista, caras, radio):
+    """El tramo de `_empalmar_tramos` sobre un arco entre una cara plana y el cilindro de su mismo eje: la sección de la
+    esquina girada lo que mide el arco."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeWire
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeRevol
+    from OCP.gp import gp_Ax1
+    curva = BRepAdaptor_Curve(arista)
+    circ = curva.Circle()
+    o = np.array(_np(circ.Location()))
+    eje = np.array(_np(circ.Axis().Direction()))
+    t0, t1 = curva.FirstParameter(), curva.LastParameter()
+
+    def radial(p):
+        v = p - o - float((p - o) @ eje) * eje
+        return v / np.linalg.norm(v)
+    a, m = (np.array(_np(curva.Value(t))) for t in (t0, (t0 + t1) / 2))
+    plana = cilindro = None
+    for f in caras:
+        sup = BRepAdaptor_Surface(f)
+        plano = _plano_de_cara(f)
+        if plano is not None and abs(float(np.asarray(plano.normal) @ eje)) > 1 - 1e-7:
+            plana = f
+        elif (sup.GetType() == GeomAbs_Cylinder and abs(sup.Cylinder().Radius() - circ.Radius()) < 1e-6
+              and abs(float(np.asarray(_np(sup.Cylinder().Axis().Direction())) @ eje)) > 1 - 1e-7):
+            cilindro = f
+    if plana is None or cilindro is None:
+        raise geo.ErrorGeometria("Sin cadena tangente: solo arcos entre una cara plana y su cilindro.")
+    eps = min(1e-3, radio / 10)
+    s_r = 1.0 if geo.punto_toca(plana, tuple(m + eps * radial(m)), 1e-6) else -1.0
+    s_z = 1.0 if geo.punto_toca(cilindro, tuple(m + eps * eje), 1e-6) else -1.0
+    u1m, u2 = s_r * radial(m), s_z * eje
+    if ((s_r < 0 and radio >= circ.Radius() - 1e-7)
+            or not geo.punto_toca(plana, tuple(m + radio * u1m), 1e-6)
+            or not geo.punto_toca(cilindro, tuple(m + radio * u2), 1e-6)):
+        raise geo.ErrorGeometria("⚠ El radio no entra: achicalo")
+    convexa = geo.punto_toca(forma, tuple(m + eps * (u1m + u2) / math.sqrt(2)), 1e-9)
+    p1, p2 = a + radio * s_r * radial(a), a + radio * u2
+    perfil = BRepBuilderAPI_MakeWire()
+    for e in (BRepBuilderAPI_MakeEdge(gp_Pnt(*map(float, a)), gp_Pnt(*map(float, p1))).Edge(),
+              _perfil_de_empalme(a, p1, p2, "g1"),
+              BRepBuilderAPI_MakeEdge(gp_Pnt(*map(float, p2)), gp_Pnt(*map(float, a))).Edge()):
+        perfil.Add(e)
+    vuelta = BRepPrimAPI_MakeRevol(BRepBuilderAPI_MakeFace(perfil.Wire()).Face(),
+                                   gp_Ax1(circ.Location(), circ.Axis().Direction()), t1 - t0).Shape()
+    return _recortar_esquina(forma, vuelta, convexa, "Empalme")
+
+
+def _empalme_por_perfil(forma, arista, radio1, radio2, continuidad, peso_tangencia=1.0, desborde=False, tramo=False):
     """Empalme de una arista recta entre dos caras planas con la sección que se pide (`_perfil_de_empalme`): radio
     asimétrico (`radio1` sobre la primera cara, `radio2` sobre la segunda) y/o continuidad G2. OpenCascade no los tiene:
     se corta (arista convexa) o se rellena (cóncava) con el prisma de la esquina, de la sección a lo largo de la arista.
@@ -575,8 +660,11 @@ def _empalme_por_perfil(forma, arista, radio1, radio2, continuidad, peso_tangenc
     y G1 sale el empalme circular de siempre con peso 1; otro peso ajusta el grosor de tangencia (Tangency Weight)."""
     caras = [TopoDS.Face(f) for f in _padres(_ancestros(forma, TopAbs_EDGE, TopAbs_FACE), arista)]
     curva = BRepAdaptor_Curve(arista)
+    if tramo and len(caras) == 2 and curva.GetType() == GeomAbs_Circle:
+        return _empalme_de_arco(forma, arista, caras, radio1)
     if len(caras) != 2 or curva.GetType() != GeomAbs_Line or any(_plano_de_cara(f) is None for f in caras):
-        raise geo.ErrorGeometria("Tangencia: solo en aristas rectas y planas.")
+        raise geo.ErrorGeometria("Sin cadena tangente: solo rectas entre planos y arcos." if tramo else
+                                 "Tangencia: solo en aristas rectas y planas.")
     a, b = (np.array([q.X(), q.Y(), q.Z()]) for q in (curva.Value(curva.FirstParameter()), curva.Value(curva.LastParameter())))
     largo = float(np.linalg.norm(b - a))
     t = (b - a) / largo
@@ -585,7 +673,11 @@ def _empalme_por_perfil(forma, arista, radio1, radio2, continuidad, peso_tangenc
         n = np.asarray(_plano_de_cara(f).normal, float)
         u = np.cross(n, t)
         u /= np.linalg.norm(u)
-        if float((geo.centro_masa(f, True) - a) @ u) < 0:
+        if tramo:       # B-2070: con un agujero en la cara, su centro puede quedar del otro lado de la arista
+            al_reves = not geo.punto_toca(f, tuple((a + b) / 2 + min(1e-3, largo / 10) * u), 1e-6)
+        else:
+            al_reves = float((geo.centro_masa(f, True) - a) @ u) < 0
+        if al_reves:
             u = -u
         direcciones.append(u)
     u1, u2 = direcciones
@@ -607,11 +699,17 @@ def _empalme_por_perfil(forma, arista, radio1, radio2, continuidad, peso_tangenc
         raise geo.ErrorGeometria("⚠ El radio no entra: achicalo")
     # el prisma recto de la esquina sobraría (o dejaría una astilla) si las caras de los extremos no fueran perpendiculares
     por_vertice = _ancestros(forma, TopAbs_VERTEX, TopAbs_FACE)
+    sigue = _ancestros(forma, TopAbs_VERTEX, TopAbs_EDGE) if tramo else None
     for v in _unicos(arista, TopAbs_VERTEX):
+        # B-2070: donde la cadena sigue tangente, el extremo plano del prisma es el corte que corresponde
+        if tramo and any(not o.IsSame(arista) and np.linalg.norm(np.cross(t, _tangente_en_vertice(TopoDS.Edge(o), v))) < 0.02
+                         for o in _padres(sigue, v)):
+            continue
         for f in _padres(por_vertice, v):
             plano = _plano_de_cara(TopoDS.Face(f))
             if not any(f.IsSame(c) for c in caras) and (plano is None or abs(abs(float(np.asarray(plano.normal) @ t)) - 1) > 1e-6):
-                raise geo.ErrorGeometria("Tangencia: caras planas y perpendiculares.")
+                raise geo.ErrorGeometria("Sin cadena tangente: las caras de los extremos no dejan cortar." if tramo else
+                                         "Tangencia: caras planas y perpendiculares.")
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeWire
     perfil = BRepBuilderAPI_MakeWire()
     for e in (BRepBuilderAPI_MakeEdge(gp_Pnt(*map(float, a)), gp_Pnt(*map(float, p1))).Edge(),
@@ -872,7 +970,8 @@ def empalme(forma, grupos, **kw):
     return resultado
 
 
-def _empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=None, via_punta=True):
+def _empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=None, via_punta=True,
+             solo_elegidas=False):
     """Empalme (Fillet, tipo Fillet) por conjuntos de selección, cada uno con su tipo de radio.
 
     grupos: [{"aristas": [TopoDS_Edge], "tipo": "constante" | "variable" | "cuerda",
@@ -909,6 +1008,10 @@ def _empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=
                                             g.get("continuidad", "g1"), peso_tangencia)
         grupos = [dict(g, aristas=[_reubicar_arista(forma, e) for e in g.get("aristas") or []])
                   for g in grupos if all(g is not x for x in por_perfil)]
+        if not grupos:
+            return forma
+    if solo_elegidas and not cadena_tangente:
+        forma, grupos = _empalmar_tramos(forma, grupos)
         if not grupos:
             return forma
     forma, grupos, sin_justas = _empalmar_caras_justas(forma, grupos, cadena_tangente)
