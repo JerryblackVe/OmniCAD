@@ -524,7 +524,7 @@ class OpVaciado(Operacion):
     interior/exterior, dirección y cadena tangente."""
     TIPO, ETIQUETA, ICONO = "vaciado", "Vaciado", "▢"
     PARAMS = {"caras": [], "cuerpos": [], "espesor_interior": "", "espesor_exterior": "",
-              "direccion": "interior", "tangente": True, "tipo": "afilado", "version_vaciado": 2}
+              "direccion": "interior", "tangente": True, "tipo": "afilado", "version_vaciado": 3}
     EXPRESIONES = ("espesor_interior", "espesor_exterior")
     OPCIONES = {"direccion": ("interior", "exterior", "ambos"), "tipo": ("afilado", "redondeado")}
     migrar_receta = _migrador("version_vaciado")     # B-2115: lo guardado abre igual, con aviso
@@ -548,7 +548,8 @@ class OpVaciado(Operacion):
             c.forma = sm.vaciado(c.forma, caras, espesor_interior=ctx.evaluar(interior),
                                  espesor_exterior=ctx.evaluar(exterior), direccion=p["direccion"],
                                  tangente=p["tangente"], tipo=p["tipo"], avisos=avisos,
-                                 abierta_es_error=_version_de(p, "version_vaciado") >= 2)
+                                 abierta_es_error=_version_de(p, "version_vaciado", 3) >= 2,
+                                 esquina_viva=_version_de(p, "version_vaciado", 3) >= 3)
             for texto in avisos:
                 ctx.aviso(texto)
 
