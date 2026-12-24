@@ -7,7 +7,7 @@ que para un ingeniero: una sola tarjeta, cinco campos.
 ## Instalación (3 pasos)
 
 1. En OmniCAD: **Archivo › Plugins › Instalar plugin…** y elegir la rueda
-   `omnicad_plugin_trace_pro-1.4.2-py3-none-any.whl`. Marcarlo y aceptar.
+   `omnicad_plugin_trace_pro-1.4.3-py3-none-any.whl`. Marcarlo y aceptar.
 2. Abrir la única herramienta **Trace PRO** y elegir una imagen.
 3. Elegir «¿Qué querés crear?» (Boceto, SVG o Ambos), comprobar «Ancho final» y Aceptar.
 
@@ -30,7 +30,9 @@ Una sola tarjeta, todo en un lugar:
   vale usar) viaja en las `pistas` del resultado de MCP y CLI.
 - **Plano o cara** (justo debajo de Ancho final; solo con Boceto o Ambos): tocá en el visor un
   plano de origen, uno de construcción o una cara plana del modelo; vacío = XY. La previa se
-  dibuja sobre ese mismo plano o cara.
+  dibuja sobre ese mismo plano o cara. **El dibujo queda centrado** (1.4.3): en el origen del plano o en el
+  centro de la cara (no por la esquina de la imagen). Si es más grande que la cara avisa «El dibujo es más grande
+  que la cara.» y no cambia la escala. Sin elegir nada (XY) queda como siempre, con la esquina de la imagen en el origen.
 
 En «Más opciones»:
 
@@ -39,7 +41,8 @@ En «Más opciones»:
 - **Detalle**: deslizador 0–100.
 - **Sombras** (1.3.13; solo con SVG o Ambos): deslizador 0–100. Separa matices dentro de cada color (sombras, franjas del
   pelo, el arco de una nariz). 0 = como antes, byte por byte. Más sombras tarda más (hasta ~2×). **La vista previa no las
-  muestra** (tiene que contestar en menos de 0,1 s): se ven en el SVG guardado.
+  muestra** (tiene que contestar en menos de 0,1 s): se ven en el SVG guardado. Los matices no pasan del doble de las
+  regiones de Sombras = 0: pasado ese tope, subir el deslizador no suma nada.
 - **Solo trazo** (1.4.0; casilla en «Más opciones»): para planos y dibujos de línea gruesa. En vez de dos contornos por cada
   trazo (el borde de afuera y el de adentro) saca **una sola línea por trazo**, sobre su centro, con geometría limpia
   (rectas, arcos y círculos). Usa solo la tinta negra sobre blanco: ignora los colores y las Sombras. **La vista previa no lo

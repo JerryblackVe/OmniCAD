@@ -54,6 +54,23 @@ def entidades_boceto(modelo):
     return entidades
 
 
+def desplazar_entidades(entidades, dx, dy):
+    """Copia de las entidades del boceto con todo punto movido (dx, dy); el radio no cambia."""
+    def mover(q):
+        return [round(q[0] + dx, 5), round(q[1] + dy, 5)]
+
+    salida = []
+    for e in entidades:
+        n = dict(e)
+        for clave in ("center", "start", "mid", "end"):
+            if clave in n:
+                n[clave] = mover(n[clave])
+        if "points" in n:
+            n["points"] = [mover(q) for q in n["points"]]
+        salida.append(n)
+    return salida
+
+
 def _fmt(x):
     return f"{x:.4f}"
 

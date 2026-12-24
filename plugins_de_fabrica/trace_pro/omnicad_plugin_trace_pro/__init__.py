@@ -17,6 +17,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from . import motor
 from .base import ErrorAPI
 from .icono_b64 import PNG as _ICONO
+from .salida import desplazar_entidades
 
 plugin = sdk.Plugin(sdk.VERSION_API, sdk_minimo="1.68",
                     descripcion="Convertí imágenes en bocetos editables y archivos SVG de alta calidad.")
@@ -49,7 +50,7 @@ _CAMPOS = [
     ("sombras", "Sombras", "deslizador", {"minimo": 0, "maximo": 100, "decimales": 0,
                                           "visible_si": {"salida": ["svg", "ambos"]},
                                           "ayuda": "Separa matices dentro de cada color (sombras, franjas). 0 = como antes. "
-                                                   "Más sombras tarda más. La vista previa no las muestra."}),
+                                                   "Más sombras tarda más; el tope es el doble de regiones. La vista previa no las muestra."}),
 ]
 _VALORES = {"imagen": "", "salida": "boceto", "destino": "", "ancho_final": "60 mm", "plano": None,
             "calidad": "alta", "tipo": "automatico", "detalle": 50, "sombras": 0, "solo_trazo": False,
@@ -103,6 +104,34 @@ def _plano_para_spec(ref, sesion):
     caras = sdk.llamar(sesion, "find_faces", {"body": cuerpo_id})["faces"]
     mejor = min(caras, key=lambda f: math.dist(f["center"], centro))
     return str(mejor["id"]), cuerpo_id
+
+
+def _hueco_del_dibujo(ref, estado):
+    """Dónde cae el dibujo con un plano o una cara elegidos: ((cx, cy), tamaño o None), en coordenadas del boceto.
+    Un plano deja el dibujo centrado en su origen. En una cara, centrado en la cara: su origen local es la
+    proyección del origen del mundo, que puede quedar fuera de ella. Sin elección: None (la esquina de la imagen
+    en el origen, como siempre)."""
+    if not ref:
+        return None
+    ent = _resolver_plano(ref, estado)
+    if ent.tipo == "plano":
+        return (0.0, 0.0), None
+    pl = ent.plano
+    centro = np.asarray(sdk.geo.centro_masa(ent.forma, superficie=True), float) - pl.origen
+    lo, hi = sdk.geo.caja_envolvente(ent.forma)
+    esquinas = np.array([(x, y, z) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]) - pl.origen
+    us, vs = esquinas @ pl.u, esquinas @ pl.v
+    # shortcut: tamaño = caja envolvente de la cara proyectada (una cara inclinada no rectangular parece más grande), mejorar si falta un aviso
+    return ((round(float(centro @ pl.u), 4), round(float(centro @ pl.v), 4)),
+            (round(float(us.max() - us.min()), 4), round(float(vs.max() - vs.min()), 4)))
+
+
+def _centrar(hueco, caja):
+    """(dx, dy, aviso o None): lo que hay que mover el dibujo (caja = x0, y0, x1, y1) para que quede en el hueco."""
+    (cx, cy), tam = hueco
+    x0, y0, x1, y1 = caja
+    grande = tam is not None and (x1 - x0 > tam[0] + 0.01 or y1 - y0 > tam[1] + 0.01)
+    return cx - (x0 + x1) / 2, cy - (y0 + y1) / 2, "El dibujo es más grande que la cara." if grande else None
 
 
 def _marco(plano):
@@ -214,9 +243,10 @@ def _vista(valores, estado):
     ruta = str(valores.get("imagen") or "")
     if not ruta:
         return ()
-    plano_geo, aviso_plano = "XY", None
+    plano_geo, aviso_plano, hueco = "XY", None, None
     if valores.get("plano") and estado is not None:
         try:
+            hueco = _hueco_del_dibujo(valores["plano"], estado)      # antes que el plano: si falla, queda XY como dice el aviso
             plano_geo = _resolver_plano(valores["plano"], estado).plano
         except Exception:  # noqa: BLE001 — la previa cae a XY y avisa, no tumba la tarjeta
             aviso_plano = "no se halló el plano o la cara: se muestra en XY"
@@ -229,7 +259,7 @@ def _vista(valores, estado):
     firma = (ruta, info.st_mtime_ns, info.st_size)
     clave = (firma, valores.get("tipo", "automatico"),
              valores.get("calidad", "alta"), valores.get("detalle", 50),
-             str(valores.get("ancho_final", "60 mm")), _marco(plano_geo), aviso_plano)
+             str(valores.get("ancho_final", "60 mm")), _marco(plano_geo), hueco, aviso_plano)
     if clave in _CACHE_VISTA:
         return _CACHE_VISTA[clave]
     try:
@@ -254,7 +284,7 @@ def _vista(valores, estado):
         return _no_disponible(exc)
     except Exception as exc:  # noqa: BLE001 — la previa nunca tumba la tarjeta
         return _no_disponible(exc)
-    dibujos, total = [], 0
+    listas, total = [], 0
     for lazo in lazos:
         n = len(lazo)
         if n < 2:
@@ -267,12 +297,20 @@ def _vista(valores, estado):
         if (n - 1) % paso:
             pts.append((float(lazo[-1][0]), float(lazo[-1][1])))     # el último punto (cierre o unión) siempre
         total += cuenta
-        dibujos.append(sdk.Polilinea(tuple(pts), color="aviso"))
-        if len(dibujos) >= 1000:
+        listas.append(pts)
+        if len(listas) >= 1000:
             break
+    aviso_cara = None
+    if hueco and listas:          # como el boceto: centrado en el plano o la cara elegidos
+        xs, ys = [p[0] for pts in listas for p in pts], [p[1] for pts in listas for p in pts]
+        dx, dy, aviso_cara = _centrar(hueco, (min(xs), min(ys), max(xs), max(ys)))
+        listas = [[(x + dx, y + dy) for x, y in pts] for pts in listas]
+    dibujos = [sdk.Polilinea(tuple(pts), color="aviso") for pts in listas]
     dibujos = sdk.en_plano(plano_geo, *dibujos) if dibujos else []
     if aviso:
         dibujos.append(_rotulo(f"Aviso: {aviso}"))
+    if aviso_cara:
+        dibujos.append(_rotulo(f"Aviso: {aviso_cara}"))
     if aviso_plano:
         dibujos.append(_rotulo(f"Aviso: {aviso_plano}"))
     resultado = tuple(dibujos)
@@ -329,11 +367,16 @@ def _trazar(sesion, valores):
                                calidad=valores.get("calidad", "alta"), detalle=detalle, sombras=sombras,
                                solo_trazo=solo_trazo)
     resultado = {"salida": salida, **_resumen(modelo)}
+    aviso_cara = None
     if salida in ("boceto", "ambos"):
         entidades = motor.entidades_boceto(modelo)
         if not entidades:
             raise motor.ErrorTrazado("No se generó ninguna entidad.")
         plane_arg, body_arg = _plano_para_spec(valores.get("plano"), sesion)
+        hueco = _hueco_del_dibujo(valores.get("plano"), sesion.doc.estado_final)
+        if hueco:
+            dx, dy, aviso_cara = _centrar(hueco, motor.caja_del_dibujo(modelo))
+            entidades = desplazar_entidades(entidades, dx, dy)
         resultado["plano"] = plane_arg
         args_spec = {"plane": plane_arg, "entities": entidades, "name": "Trace PRO"}
         if body_arg:
@@ -344,6 +387,8 @@ def _trazar(sesion, valores):
             resultado["boceto"] = r.get("sketch") or r.get("id")
     if salida in ("svg", "ambos"):
         resultado.update(motor.guardar_svg(modelo, destino))
+    if aviso_cara:
+        sesion.avisar(aviso_cara)
     for aviso in modelo["diagnostico"].get("avisos", ()):     # al final: la llamada al boceto de arriba empieza su propia lista
         sesion.avisar(aviso)
     return resultado

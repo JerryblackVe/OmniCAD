@@ -272,7 +272,7 @@ def test_vista_sobre_cara_plana_y_plano_de_construccion(tmp_path):
             "detalle": 50, "ancho_final": "60 mm"}
 
     def zs(dibujos):
-        assert not [d for d in dibujos if hasattr(d, "texto")], "la previa cayó a XY con un aviso"
+        assert not [d for d in dibujos if hasattr(d, "texto") and "XY" in d.texto], "la previa cayó a XY con un aviso"
         return {round(p[2], 3) for d in dibujos if hasattr(d, "puntos") for p in d.puntos}
 
     ref_cara = sl.referencia(*sl.resolver_id(sesion, "Caja/F6"))     # tapa superior, z=10
@@ -2279,3 +2279,126 @@ def test_la_vista_previa_recorta_el_motivo_a_45_letras(tmp_path):
     pkg = _paquete_real()
     largo = pkg._no_disponible("x" * 100)[0]
     assert len(largo.texto) <= 60 and largo.texto.startswith("No disponible: ") and largo.texto.endswith("…")
+
+
+def _puntos_del_boceto_en_el_mundo(sesion, id_boceto):
+    b = sesion.doc.estado_final.bocetos[id_boceto]
+    return [tuple(float(c) for c in b.plano.a_3d(p.x, p.y)) for p in b.boceto.puntos.values()]
+
+
+def _caja_del_boceto_en_el_mundo(sesion, id_boceto):
+    """(mínimo, máximo) en el mundo de todo lo dibujado: los puntos y la caja de cada arco o círculo (entero, por las dudas)."""
+    b = sesion.doc.estado_final.bocetos[id_boceto]
+    pt = b.boceto.puntos
+    locales = [(p.x, p.y) for p in pt.values()]
+    for c in b.boceto.curvas.values():
+        if c.tipo in ("arco", "circulo"):
+            cen = pt[c.centro]
+            r = c.radio if c.tipo == "circulo" else math.dist((cen.x, cen.y), (pt[c.inicio].x, pt[c.inicio].y))
+            locales += [(cen.x + sx * r, cen.y + sy * r) for sx in (-1, 1) for sy in (-1, 1)]
+    mundo = np.array([b.plano.a_3d(u, v) for u, v in locales], float)
+    return mundo.min(0), mundo.max(0)
+
+
+def _caja_de_la_cara(pkg, sesion, ref):
+    """Caja envolvente en el mundo de la cara elegida (para una cara plana rectangular es exactamente la cara) y su centro."""
+    ent = pkg._resolver_plano(ref, sesion.doc.estado_final)
+    lo, hi = pkg.sdk.geo.caja_envolvente(ent.forma)
+    return np.array(lo), np.array(hi), np.array(pkg.sdk.geo.centro_masa(ent.forma, superficie=True))
+
+
+def _caja_con_chaflan(sesion):
+    """Caja 80x40x20 lejos del origen (x=200, y=-50) con la arista de arriba y adelante achaflanada (cara inclinada)."""
+    from omnicad import api
+    assert api.llamar(sesion, "create_box", {"length": 80, "width": 40, "height": 20, "x": 200, "y": -50,
+                                             "name": "Caja"})["ok"]
+    r = api.llamar(sesion, "chamfer", {"edges": ">Z and <Y", "distance": "15 mm", "body": "Caja"})
+    assert r["ok"], r
+
+
+@pytest.mark.parametrize("cara", ["superior", "lateral", "inclinada"])
+def test_el_dibujo_cae_entero_y_centrado_en_la_cara_elegida(cara):
+    """Caja lejos del origen: en la cara de arriba, una lateral y una inclinada (el origen local de una cara es la
+    proyección del origen del mundo, no su centro) el dibujo queda entero dentro de la cara y centrado en ella."""
+    _clon_o_salta()
+    from omnicad import api
+    from omnicad.api import selectores as sl
+    pkg = _paquete_real()
+    sesion = api.Sesion()
+    _caja_con_chaflan(sesion)
+    caras = api.llamar(sesion, "find_faces", {"body": "Caja"})["result"]["faces"]
+    elegida = {"superior": lambda f: f["normal"][2] > 0.99,
+               "lateral": lambda f: f["normal"][0] > 0.99,
+               "inclinada": lambda f: abs(f["normal"][2]) > 0.3 and abs(f["normal"][1]) > 0.3}[cara]
+    cara_id = next(f["id"] for f in caras if elegida(f))
+    ref = sl.referencia(*sl.resolver_id(sesion, cara_id))
+    valores = {**pkg._VALORES, "imagen": str(RAIZ / "tests" / "fixtures" / "estadio.png"), "salida": "boceto",
+               "ancho_final": "12 mm", "plano": ref}      # 12 x 4 mm: entra hasta en la cara inclinada (21 mm de alto)
+    r = pkg.trace_pro(sesion, valores)
+    lo, hi = _caja_del_boceto_en_el_mundo(sesion, r["boceto"]["id"])
+    c_lo, c_hi, c_cara = _caja_de_la_cara(pkg, sesion, ref)
+    assert np.all(lo >= c_lo - 0.05) and np.all(hi <= c_hi + 0.05), (cara, lo, hi, c_lo, c_hi)
+    assert np.allclose((lo + hi) / 2, c_cara, atol=0.6), (cara, (lo + hi) / 2, c_cara)
+    assert not [a for a in r.get("avisos", []) if "cara" in a]
+
+def test_aviso_si_el_dibujo_no_entra_en_la_cara_y_la_escala_no_cambia():
+    """Un dibujo más grande que la cara se centra igual, mantiene su ancho y avisa en un renglón (≤45 letras)."""
+    _clon_o_salta()
+    from omnicad import api
+    from omnicad.api import selectores as sl
+    pkg = _paquete_real()
+    sesion = api.Sesion()
+    assert api.llamar(sesion, "create_box", {"length": 80, "width": 40, "height": 20, "name": "Caja"})["ok"]
+    ref = sl.referencia(*sl.resolver_id(sesion, "Caja/F2"))          # +X: 40 x 20 mm
+    valores = {**pkg._VALORES, "imagen": str(RAIZ / "tests" / "fixtures" / "estadio.png"), "salida": "boceto",
+               "ancho_final": "60 mm", "plano": ref}
+    suelto = np.array(_puntos_del_boceto_en_el_mundo(
+        sesion, pkg.trace_pro(sesion, {**valores, "plano": None})["boceto"]["id"]))
+    r = pkg.trace_pro(sesion, valores)
+    pts = np.array(_puntos_del_boceto_en_el_mundo(sesion, r["boceto"]["id"]))
+    assert pts[:, 1].max() - pts[:, 1].min() == pytest.approx(suelto[:, 0].max() - suelto[:, 0].min(), abs=0.01)
+    assert pts[:, 1].max() - pts[:, 1].min() > 39.0       # el ancho no se achicó para entrar en los 40 mm de la cara
+    avisos = [a for a in sesion.avisos if "más grande que la cara" in a]
+    assert avisos and all(len(a) <= 45 for a in avisos), sesion.avisos
+    vista = pkg._vista(valores, sesion.doc.estado_final)
+    assert any(getattr(d, "texto", "").endswith("más grande que la cara.") for d in vista)
+
+
+def test_el_dibujo_queda_centrado_en_un_plano_de_construccion_y_en_una_cara_lejos_del_origen():
+    """Plano de construcción: centrado en su origen. Cara de una caja a 200 mm del origen: centrado en la cara."""
+    _clon_o_salta()
+    from omnicad import api
+    from omnicad.api import selectores as sl
+    pkg = _paquete_real()
+    sesion = api.Sesion()
+    assert api.llamar(sesion, "create_box", {"length": 80, "width": 40, "height": 20, "x": 200, "name": "Caja"})["ok"]
+    r = api.llamar(sesion, "create_construction_plane", {"plane": "XY", "offset": "5 mm", "name": "MiPlano"})
+    assert r["ok"], r
+    ref_plano = {"tipo": "plano", "id": r["result"]["plane"]["id"]}
+    ref_cara = sl.referencia(*sl.resolver_id(sesion, "Caja/F6"))      # tapa, centro (200, 0, 20)
+    valores = {**pkg._VALORES, "imagen": str(RAIZ / "tests" / "fixtures" / "estadio.png"), "salida": "boceto",
+               "ancho_final": "30 mm"}
+    for ref, centro in ((ref_plano, (0.0, 0.0)), (ref_cara, (200.0, 0.0))):
+        r = pkg.trace_pro(sesion, {**valores, "plano": ref})
+        pts = np.array(_puntos_del_boceto_en_el_mundo(sesion, r["boceto"]["id"]))
+        medio = (pts.min(0) + pts.max(0)) / 2
+        assert np.allclose(medio[:2], centro, atol=0.6), (ref, medio)
+
+
+def test_la_vista_cae_a_xy_con_aviso_si_no_se_puede_centrar_en_la_cara(monkeypatch, tmp_path):
+    """Si centrar en la cara falla, la previa se muestra en XY (como dice su aviso), no a medias sobre la cara."""
+    _clon_o_salta()
+    from omnicad import api
+    from omnicad.api import selectores as sl
+    pkg = _paquete_real()
+    sesion = api.Sesion()
+    assert api.llamar(sesion, "create_box", {"length": 10, "width": 10, "height": 10, "name": "Caja"})["ok"]
+    ref = sl.referencia(*sl.resolver_id(sesion, "Caja/F6"))
+
+    def falla(*_a):
+        raise RuntimeError("cara rara")
+
+    monkeypatch.setattr(pkg, "_hueco_del_dibujo", falla)
+    vista = pkg._vista({**pkg._VALORES, "imagen": str(_sintetica(tmp_path)), "plano": ref}, sesion.doc.estado_final)
+    assert any("se muestra en XY" in d.texto for d in vista if hasattr(d, "texto"))
+    assert {round(p[2], 3) for d in vista if hasattr(d, "puntos") for p in d.puntos} == {0.0}
