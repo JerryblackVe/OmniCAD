@@ -1,5 +1,6 @@
 """Lote 31B del carril Pantalla de Boceto."""
 import pytest
+import test_boceto_rep_l1 as l1
 import test_boceto_rep_pantalla as rep
 
 from omnicad.restricciones.boceto import Boceto
@@ -92,3 +93,20 @@ def test_el_menu_radial_pone_en_gris_lo_mismo_que_la_cinta_en_boceto_3d(ventana)
     ventana.modo_boceto.cancelar()
     items = _radial(ventana)[0]
     assert items.pop("Terminar boceto") is False and all(items.values())     # fuera del boceto piden el plano
+
+
+@pytest.mark.parametrize(("unidad", "mostrado"), [("mm", "25.4"), ("in", "1 in")])
+def test_cota_con_la_caja_vacia_no_cambia_el_largo_al_cambiar_de_unidad(ventana, unidad, mostrado):
+    ventana.elegir_unidad("longitud", unidad)
+    lz = rep._boceto(ventana, "cota", lambda b: b.agregar_linea(b.agregar_punto(0, 0), b.agregar_punto(25.4, 0)))
+    lz.centro, lz.escala = (12.0, 3.0), 12.0
+    for q in ((12, 0), (12, 8)):
+        rep._clic(lz, *q)
+    caja = lz.entrada.campos[0]
+    assert caja.displayText().replace(",", ".") == mostrado
+    caja.clear()
+    l1._enter(lz)
+    (cota,) = lz.b.cotas.values()
+    (linea,) = lz.b.curvas.values()
+    assert lz.b.medir(cota) == pytest.approx(25.4, abs=1e-6)
+    assert abs(lz.b.coords(linea.p2)[0] - lz.b.coords(linea.p1)[0]) == pytest.approx(25.4, abs=1e-6)
