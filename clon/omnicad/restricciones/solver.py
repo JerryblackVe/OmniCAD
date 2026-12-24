@@ -2499,6 +2499,12 @@ def _acomodar_cotas(sis, ancla):
             continue
         if sis.b.acomodo >= 3 and _es_punta_que_no_llegaba(sis.b, nuevo, viejo):     # B-1692: ella queda, se mueve la línea
             viejo, nuevo, (ax, ay), (bx, by) = nuevo, viejo, (bx, by), (ax, ay)
+        marco = centro = None
+        if sis.b.acomodo >= 3:                  # en un rectángulo de centro, el centro queda (se mueve la esquina)
+            cortes = _cortes(sis.b) if cortes is None else cortes
+            marco, centro = _rectangulo_central(sis.b, {viejo, nuevo}, cortes)
+            if nuevo == centro:
+                viejo, nuevo, (ax, ay), (bx, by) = nuevo, viejo, (bx, by), (ax, ay)
         # La cota de un vértice virtual a un punto (el tamaño de un chaflán) corre el corte: no estira ningún lado.
         virtuales = [sum(r.tipo == "coincidente" and r.entidades[0] == p and isinstance(sis.b.curvas.get(r.entidades[1]), Linea)
                          for r in sis._restricciones) > 1 for p in (viejo, nuevo)]
@@ -2520,6 +2526,9 @@ def _acomodar_cotas(sis, ancla):
         cortes = _cortes(sis.b) if cortes is None else cortes
         if not any({viejo, nuevo} - {v} <= set(sis.b.curvas[k].extremos()) for k, v in cortes.items()):
             _correr_con_los_cortes(sis, ancla, previa, cortes)      # una medida del propio corte no: ese corre solo
+            if marco:
+                _recentrar(sis, ancla, marco, ancla[i] - previa[i], ancla[j] - previa[j],
+                           (centro, nuevo) if viejo == centro else None)
 
 
 def _es_punta_que_no_llegaba(b, v, otro):
@@ -2539,8 +2548,8 @@ def _es_punta_que_no_llegaba(b, v, otro):
 
 def _correr_un_lado(sis, ancla, l1, l2, v, cortes):
     """B-2121 (como B-413): al cambiar la cota entre dos líneas queda quieta la del punto más viejo y la otra va entera a
-    la medida, con los chaflanes y empalmes de sus puntas. No en una ranura, un polígono ni un rectángulo de centro: esos
-    crecen parejo alrededor del centro, con el reparto de siempre."""
+    la medida, con los chaflanes y empalmes de sus puntas. No en una ranura ni un polígono: esos crecen parejo alrededor
+    del centro, con el reparto de siempre. El rectángulo de centro se corre igual y se vuelve a centrar."""
     b = sis.b
     quieta, movida = sorted((l1, l2), key=lambda l: min(b.curvas[l].puntos()))
     if set(b.curvas[l1].puntos()) | set(b.curvas[l2].puntos()) <= sis.inscritos:
@@ -2550,10 +2559,11 @@ def _correr_un_lado(sis, ancla, l1, l2, v, cortes):
         return set(b.curvas[l].puntos()) | {r.entidades[0] for r in sis._restricciones
                 if r.tipo == "coincidente" and r.entidades[-1] == l and r.entidades[0] in cortes.values()}
 
+    marco = _rectangulo_central(b, {p for l in (l1, l2) for p in b.curvas[l].puntos()}, cortes)[0] if b.acomodo >= 3 else None
     for r in sis._restricciones:
         if r.tipo == "tangente" and {l1, l2} & set(r.entidades) and not cortes.keys() & set(r.entidades):
             return                  # tangente a algo que no es un corte: ranura o polígono circunscrito
-        if r.tipo == "punto_medio" and isinstance(d := b.curvas.get(r.entidades[-1]), Linea) and all(
+        if marco is None and r.tipo == "punto_medio" and isinstance(d := b.curvas.get(r.entidades[-1]), Linea) and all(
                 suyos(l) & set(d.puntos()) for l in (l1, l2)):
             return                  # el centro es el punto medio de una diagonal
     (ax, ay), (bx, by) = (sis.P(ancla, p) for p in b.curvas[quieta].puntos())
@@ -2574,6 +2584,45 @@ def _correr_un_lado(sis, ancla, l1, l2, v, cortes):
         ancla[i], ancla[j] = previa[i] + corre * nx, previa[j] + corre * ny
     if np.any(ancla != previa):
         sis.medidas.append((nx, ny, b.curvas[quieta].p1))      # B-2049: en uno inclinado, los otros lados quedan derechos
+        if marco:
+            _recentrar(sis, ancla, marco, corre * nx, corre * ny)
+
+
+def _rectangulo_central(b, medidos, cortes):
+    """(puntos con los de sus cortes, centro) del rectángulo de centro dueño de `medidos` (el centro puede ser uno);
+    (None, None) si no son de uno. Es el que tiene su centro de punto medio de una diagonal: de cada punta de ella salen
+    dos lados que se juntan en las otras dos."""
+    suyos = {k: set(c.puntos()) for k, c in b.curvas.items() if isinstance(c, Linea) and k not in cortes}
+    for r in b.restricciones.values():       # con la esquina cortada, el lado llega a su vértice virtual
+        if r.tipo == "coincidente" and r.entidades[-1] in suyos and r.entidades[0] in cortes.values():
+            suyos[r.entidades[-1]].add(r.entidades[0])
+    for r in b.restricciones.values():
+        diagonal = r.entidades[-1]
+        if r.tipo != "punto_medio" or diagonal not in suyos:
+            continue
+        puntas = set(b.curvas[diagonal].puntos())
+        de_a, de_b = ([v for k, v in suyos.items() if k != diagonal and p in v] for p in b.curvas[diagonal].puntos())
+        pares = [a | z for a in de_a for z in de_b if (a & z) - puntas]
+        if len(pares) < 2:
+            continue
+        marco = set().union(*pares)
+        for k, v in cortes.items():
+            if marco & set(b.curvas[k].extremos()):
+                marco.update(b.curvas[k].puntos(), () if v is None else (v,))
+        if medidos <= marco | {r.entidades[0]}:
+            return marco, r.entidades[0]
+    return None, None
+
+
+def _recentrar(sis, ancla, marco, dx, dy, medio=None):
+    """Corrido un lado (`dx`, `dy`), el centro arranca quieto: el rectángulo entero vuelve la mitad (cambió el ancho o
+    el alto) o, con `medio` = (centro, lo medido desde él), lo del otro lado se corre lo mismo al revés."""
+    for eje, corre in ((0, dx), (1, dy)):
+        puntos = [p for p in marco if p in sis.idx_p]
+        if medio is not None:
+            c, lado = (sis.b.coords(p)[eje] for p in medio)
+            puntos = [p for p in puntos if (sis.b.coords(p)[eje] - c) * (lado - c) < 0]
+        ancla[list({sis.idx_p[p][eje] for p in puntos})] -= corre if medio is not None else corre / 2
 
 
 def _correr_con_los_cortes(sis, ancla, previa, cortes):
