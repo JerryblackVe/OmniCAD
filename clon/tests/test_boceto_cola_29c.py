@@ -194,3 +194,14 @@ def test_b1672_la_marca_se_guarda_aparte_y_una_de_control_sigue_mostrando_sus_po
     assert [c.cortada for c in Boceto.desde_dict(d).curvas.values() if c.tipo == "spline"] == [True]
     _b, splines = _spline_cortada("control", lambda b, sp: b.recortar(sp, (35, 3)))
     assert splines and not any(c.cortada for c in splines)
+
+
+@pytest.mark.parametrize(("herramienta", "datos"), [
+    ("draw_circle_3d", {"center": [0, 0, 0], "radius": 1e9}),
+    ("draw_ellipse_3d", {"center": [0, 0, 0], "major_end": [10, 0, 0], "minor_radius": 1e9})])
+def test_b1921_un_radio_de_mas_de_1_km_se_rechaza(herramienta, datos):
+    s = api.Sesion()
+    _pedir(s, "create_sketch", plane="XY", name="B")
+    r = api.llamar(s, herramienta, {"sketch": "B", **datos})
+    assert not r["ok"] and "máximo 1 km" in r["mensaje"], r
+    assert _pedir(s, "draw_circle_3d", sketch="B", center=[0, 0, 0], radius=1e6)      # el tope justo vale
