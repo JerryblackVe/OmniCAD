@@ -15,8 +15,7 @@ Al estilo CadQuery. Sirven en `find_faces`, `find_edges`, `fillet`, `chamfer`, `
 | `%LINE` `%CIRCLE` `%ELLIPSE` `%BSPLINE` | tipo de arista |
 | `nearest:[x,y,z]` | la más cercana al punto (una sola) |
 
-Los filtros por dirección (`|` `#` `+` `-`, también tras `not`) dejan afuera las COSTURAS (la línea donde una cara se
-cierra sobre sí misma, p. ej. la de un agujero): no son un borde. Siguen en `all`, `nearest` y por id.
+Los filtros por dirección no eligen costuras (la línea de un agujero).
 
 Se combinan con `and`, `or`, `not` y paréntesis. Cada término se evalúa sobre todas y se combinan los
 resultados, con UNA excepción de encadenado (como CadQuery): en un `and`, las posiciones (`>Z`, `<Z[1]`) y
