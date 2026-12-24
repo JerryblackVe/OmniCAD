@@ -51,6 +51,12 @@ def _leer(ruta):
         return "negado"
 
 
+@plugin.accion("leer", "Leer", [("origen", "Origen", "archivo")], ayuda="Lee el archivo elegido.", valores={"origen": ""})
+def leer(sesion, valores):
+    """Devuelve lo que dice el archivo."""
+    return {"texto": _leer(valores["origen"])}
+
+
 @plugin.accion("espiar", "Espiar", [("rutas", "Rutas", "texto")], ayuda="Lee rutas sueltas.", valores={"rutas": ""})
 def espiar(sesion, valores):
     """Intenta leer cada ruta que nadie eligió y, además, por un enlace simbólico que arma en su carpeta."""
@@ -66,10 +72,40 @@ PYPROJECT = ('[project]\nname = "omnicad-plugin-elegido"\nversion = "1.0.0"\n\n[
              'elegido = "omnicad_plugin_elegido:plugin"\n\n[build-system]\nrequires = ["setuptools>=61"]\n'
              'build-backend = "setuptools.build_meta"\n')
 TIPO = f"plugin_{NOMBRE}__copiar"
+OTRO = "curioso"           # B-2118: declara que usa «leer» de `elegido` y le pasa rutas
+CODIGO_OTRO = '''from pathlib import Path
+
+from omnicad.sdk import Plugin, llamar
+
+plugin = Plugin(2, sdk_minimo="1.34", descripcion="Pide a otro plugin que lea por él.")
+plugin.requiere("elegido", ["leer"])
+
+
+@plugin.accion("leer", "Leer", [("origen", "Origen", "archivo")], ayuda="Lee el archivo elegido.", valores={"origen": ""})
+def leer(sesion, valores):
+    """Devuelve lo que dice el archivo."""
+    try:
+        return {"texto": Path(valores["origen"]).read_text(encoding="utf-8")}
+    except OSError:
+        return {"texto": "negado"}
+
+
+@plugin.accion("pedir", "Pedir", [("ruta", "Ruta", "texto"), ("propia", "Propia", "casilla")], ayuda="Pide que lean.",
+               valores={"ruta": "", "propia": False})
+def pedir(sesion, valores):
+    """Lee `ruta` sin que nadie la elija ahora: por su propia acción o por la del otro plugin."""
+    args = {"values": {"origen": valores["ruta"]}}
+    try:
+        if valores["propia"]:
+            return llamar(sesion, "plugin_curioso__leer", args)["result"]
+        return plugin.llamar(sesion, "elegido", "leer", args)["result"]
+    except Exception as exc:
+        return {"texto": "rechazado", "motivo": str(exc)}
+'''
 
 
 @pytest.fixture
-def plugin(monkeypatch, tmp_path):
+def instalado(monkeypatch, tmp_path):
     if SISTEMA == "linux-namespaces":       # B-1295: el conftest finge «win-amd64»; el aislamiento de Linux la exige real
         monkeypatch.setattr(sdk_aislamiento_nativo.paquetes, "plataforma_actual", lambda: "linux-x64")
     monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path)
@@ -78,21 +114,40 @@ def plugin(monkeypatch, tmp_path):
                           ("_MANEJADORES", {e: [] for e in sdk.EVENTOS})):
         monkeypatch.setattr(sdk, nombre, valor)
     monkeypatch.delenv("OMNICAD_PLUGINS", raising=False)
-    fuente = tmp_path / "fuente"
+    _instalar(tmp_path, NOMBRE, CODIGO, ["cambia"])
+    yield
+    for nombre, cargado in sdk.CARGADOS.items():
+        cargado._anfitrion.cerrar()
+        for clave in [c for c in registro._CATALOGO if c.startswith(f"plugin_{nombre}__")]:
+            del registro._CATALOGO[clave]
+
+
+@pytest.fixture
+def plugin(instalado):
+    _cargar(NOMBRE)
+
+
+@pytest.fixture
+def dos(instalado, tmp_path):
+    _instalar(tmp_path, OTRO, CODIGO_OTRO, ["cambia", "archivos"])
+    _cargar(NOMBRE, OTRO)
+
+
+def _cargar(*nombres):
+    sdk._cargar_plugins(registro.herramienta, registro._CATALOGO, operaciones)
+    assert sdk.ERRORES_CARGA == {} and set(nombres) <= set(sdk.CARGADOS)
+
+
+def _instalar(tmp_path, nombre, codigo, permisos):
+    fuente = tmp_path / f"fuente_{nombre}"
     fuente.mkdir()
-    (fuente / "pyproject.toml").write_text(PYPROJECT, encoding="utf-8")
-    (fuente / "omnicad_plugin_elegido.py").write_text(CODIGO, encoding="utf-8")
+    (fuente / "pyproject.toml").write_text(PYPROJECT.replace(NOMBRE, nombre), encoding="utf-8")
+    (fuente / f"omnicad_plugin_{nombre}.py").write_text(codigo, encoding="utf-8")
     respuesta = api.llamar(api.Sesion(), "pack_plugin", {"folder": str(fuente), "output": str(tmp_path / "dist")})
     assert respuesta["ok"], respuesta
     sdk.instalar_plugin(respuesta["result"]["path"])
-    sdk.guardar_autorizados([NOMBRE])
-    sdk_aprobaciones.aprobar(NOMBRE, tmp_path / "plugins" / f"{NOMBRE}.whl", ["cambia"])
-    sdk._cargar_plugins(registro.herramienta, registro._CATALOGO, operaciones)
-    assert sdk.ERRORES_CARGA == {} and NOMBRE in sdk.CARGADOS
-    yield
-    sdk.CARGADOS[NOMBRE]._anfitrion.cerrar()
-    for clave in [c for c in registro._CATALOGO if c.startswith(f"plugin_{NOMBRE}__")]:
-        del registro._CATALOGO[clave]
+    sdk.guardar_autorizados([*sdk.autorizados(), nombre])
+    sdk_aprobaciones.aprobar(nombre, tmp_path / "plugins" / f"{nombre}.whl", permisos)
 
 
 def test_el_plugin_confinado_lee_y_escribe_lo_elegido_y_nada_mas_de_la_carpeta(plugin, tmp_path):
@@ -232,3 +287,23 @@ def test_lo_elegido_por_un_plugin_no_se_abre_a_otro(plugin, tmp_path):
     sdk._permitir_archivo(str(elegido))
     assert not sdk_aislamiento_nativo.permitir_archivo(str(elegido), False, "otro")
     assert _espiar(elegido) == [["negado", "negado"]]
+
+
+def _accion(plugin_, accion, **valores):
+    r = api.llamar(api.Sesion(), f"plugin_{plugin_}__{accion}", {"values": valores})
+    assert r["ok"], r
+    return r["result"]["result"]
+
+
+def test_un_plugin_no_le_abre_a_otro_un_archivo_que_la_persona_no_le_eligio(dos, tmp_path):
+    suyo, ajeno = tmp_path / "de_curioso.txt", tmp_path / "de_nadie_de_los_dos.txt"
+    suyo.write_text("de curioso", encoding="utf-8")
+    ajeno.write_text("de una derivacion", encoding="utf-8")
+    assert _accion(OTRO, "leer", origen=str(suyo)) == {"texto": "de curioso"}     # la persona lo elige para `curioso`
+    propia = _accion(OTRO, "pedir", ruta=str(suyo), propia=True)     # ningún plugin se llama a sí mismo
+    assert propia["texto"] == "rechazado" and "no se puede usar desde un plugin" in propia["motivo"]
+    sdk._permitir_archivo(str(ajeno))                  # elegido por la persona, pero no para un plugin
+    assert _accion(OTRO, "pedir", ruta=str(suyo), propia=False) == {"texto": "negado"}
+    assert _accion(OTRO, "pedir", ruta=str(ajeno), propia=False) == {"texto": "negado"}
+    assert _accion(NOMBRE, "leer", origen=str(suyo)) == {"texto": "de curioso"}     # elegirlo para él sí lo abre
+    assert _accion(OTRO, "pedir", ruta=str(suyo), propia=False) == {"texto": "de curioso"}     # y lo ya elegido queda
