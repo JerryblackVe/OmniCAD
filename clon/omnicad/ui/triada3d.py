@@ -21,6 +21,7 @@ from PySide6.QtCore import QEvent, QObject, Qt
 from ..restricciones import ErrorBoceto
 from ..restricciones import boceto3d as b3
 from ..restricciones import inferencia3d as inf3
+from .editor_boceto_comun import TOL_PX
 
 PLANOS = {"xy": (0, 1, 2), "yz": (1, 2, 0), "zx": (2, 0, 1)}       # (eje u, eje v, normal) como filas de R
 COLORES = ((0.9, 0.2, 0.2), (0.2, 0.75, 0.25), (0.2, 0.4, 1.0))
@@ -364,8 +365,10 @@ class Interaccion3D(QObject):
 
     def _poner_punto(self, pos):
         p = self._punto_cursor(pos)
-        if p is None:
-            return
+        h = self.herramienta
+        if (p is None or self.picks and (h == "spline" or h in ("linea", "conica") and len(self.picks) == 1)
+                and np.linalg.norm(np.subtract(p, self.picks[-1])) * self.visor.px_por_mm() < TOL_PX):
+            return          # B-2268: como en el plano, un clic pegado al anterior (doble clic lento) no suma un punto
         u = inf3.uniones(self._proyeccion(), self._ayuda_clic)
         if u["punto"] or u["curva"]:
             self.uniones[self._clave(p)] = u
