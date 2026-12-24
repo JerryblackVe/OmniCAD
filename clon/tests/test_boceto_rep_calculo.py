@@ -2492,3 +2492,19 @@ def test_b2149_soltar_un_desfase_de_un_desfase_no_revienta_con_la_matriz_mal_con
     while not r.hess_desfase["sigue"](math.inf):
         pass
     assert all(math.isfinite(v) for p in b.puntos for v in b.coords(p))
+
+
+@pytest.mark.parametrize("tipo, direccion", [("horizontal", (0, 20)), ("horizontal", (0, -20)),
+                                             ("vertical", (20, 0)), ("vertical", (-20, 0))])
+def test_b1918_horizontal_o_vertical_con_cota_de_angulo_gira_la_linea_en_vez_de_colapsarla(tipo, direccion):
+    for semilla, angulo in [(s, a) for s in range(20) for a in (0.0, 180.0)]:
+        azar = random.Random(semilla)
+        b = Boceto()
+        v = b.agregar_linea((3, 7), (3 + direccion[0], 7 + direccion[1]))
+        o = b.agregar_linea(*[(azar.uniform(-50, 50), azar.uniform(-50, 50)) for _ in range(2)])
+        cota = b.agregar_cota("angulo", [v, o], "90")
+        assert resolver(b, {cota: angulo}).ok
+        b.agregar_restriccion(tipo, [v])
+        r = resolver(b, {cota: angulo})
+        assert r.ok, (semilla, angulo, r.mensaje)
+        assert math.dist(*b._extremos_linea(v)) == pytest.approx(20, abs=1), (semilla, angulo)

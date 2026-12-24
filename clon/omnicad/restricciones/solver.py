@@ -1822,6 +1822,23 @@ def _salir_del_paralelismo(b, fijos_p):
             continue
         (mx, my), (qx, qy) = b.coords(mover), b.coords(ancla)
         b.puntos[mover].x, b.puntos[mover].y = qx - (my - qy), qy + (mx - qx)
+    if b.acomodo < 3:
+        return
+    # B-1918: lo mismo con Horizontal sobre una línea exactamente vertical (o al revés) que además lleva cota de ángulo:
+    # se gira en vez de achicarla a cero. Sin la cota sigue siendo un conflicto, como en Fusion.
+    medidas = {i for c in b.cotas.values() if c.tipo == "angulo" for i in c.entidades}
+    for r in b.restricciones.values():
+        if r.tipo not in ("horizontal", "vertical") or len(r.entidades) != 1 or r.entidades[0] not in medidas:
+            continue
+        linea = b.curvas.get(r.entidades[0])
+        if getattr(linea, "tipo", "") != "linea":
+            continue
+        mover, ancla = (linea.p2, linea.p1) if linea.p2 not in fijos_p else (linea.p1, linea.p2)
+        (mx, my), (qx, qy) = b.coords(mover), b.coords(ancla)
+        dx, dy = mx - qx, my - qy
+        if mover in fijos_p or abs(dx if r.tipo == "horizontal" else dy) > 1e-9 * math.hypot(dx, dy):
+            continue
+        b.puntos[mover].x, b.puntos[mover].y = qx - dy, qy + dx
 
 
 def foto(boceto):

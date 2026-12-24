@@ -77,8 +77,8 @@ from .boceto_transformar import _Transformar
 # Marca «acomodo» de un boceto guardado: hasta qué tanda de acomodos del solver usa (sin clave = 0, ninguno). La receta
 # guarda el boceto como se dibujó y lo vuelve a resolver al abrir: cada tanda publicada que cambie posiciones sube la
 # marca (una vez por tanda, no por fila) y su cambio corre con `b.acomodo >= ese número`.
-# 1 = tanda 24 (B-2049, B-2097, B-2098, B-2120). 2 = B-2121.
-ACOMODO = 2
+# 1 = tanda 24 (B-2049, B-2097, B-2098, B-2120). 2 = B-2121. 3 = tanda 30 (B-1918).
+ACOMODO = 3
 
 
 class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfase, _Transformar,
