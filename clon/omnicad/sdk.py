@@ -702,11 +702,12 @@ def _diferir(permitidos, entradas):
 
 def calentar(nombre, ruta):
     """B-2155: arranca una vez el plugin apartado, sin registrar nada, para dejar su manifiesto guardado. Sin Qt: se llama
-    desde un hilo; después recargar lo registra sin esperar a su proceso."""
+    desde un hilo; después recargar lo registra sin esperar a su proceso. Devuelve los ids que declaró con `requiere`."""
     from . import sdk_aprobaciones, sdk_proceso
     plugin = sdk_proceso.cargar_aislado(nombre, ruta, sdk_aprobaciones.permisos_vigentes(nombre, ruta),
                                         lambda: _preferencias_del_hijo(nombre), TOPE_PRIMER_ARRANQUE)
     plugin._anfitrion.cerrar()
+    return tuple(plugin._requiere)
 
 
 def botones(nombre):
@@ -2844,6 +2845,9 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             _LOG.warning("No se pudo cargar el plugin %s: %s", nombre, ERRORES_CARGA[nombre])
     for nombre in _con_dependencias_primero(preparados):
         plugin, ruta = preparados[nombre]
+        if solo is None and ruta is not None and any(d in PENDIENTES_CARGA for d in plugin._requiere):
+            PENDIENTES_CARGA[nombre] = ruta         # B-2155: se registra después de lo que necesita
+            continue
         anterior = catalogo.copy()
         tipos = operaciones.TIPOS_OPERACION if operaciones is not None else None
         anteriores = tipos.copy() if tipos is not None else None

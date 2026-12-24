@@ -60,13 +60,21 @@ def cargar_pendientes(v):
     listos = queue.Queue()
 
     def preparar():
+        sin_entregar, esperan = set(pendientes), {}
         for nombre, ruta in pendientes.items():
             try:
-                sdk.calentar(nombre, ruta)
-                listos.put((nombre, None))
+                esperan[nombre] = sdk.calentar(nombre, ruta)
             except Exception as exc:        # noqa: BLE001 - un plugin roto no frena a los demás
                 _LOG.warning("No se pudo cargar el plugin %s: %s", nombre, exc, exc_info=True)
+                sin_entregar.discard(nombre)
                 listos.put((nombre, str(exc) or type(exc).__name__))
+            # el que requiere a otro pendiente sale después: registrarlo antes lo dejaba «No disponible»
+            while libre := next((n for n, r in esperan.items() if sin_entregar.isdisjoint(r)), None):
+                del esperan[libre]
+                sin_entregar.discard(libre)
+                listos.put((libre, None))
+        for nombre in esperan:              # un ciclo: que `recargar` diga por qué
+            listos.put((nombre, None))
 
     def registrar_listos():
         # con un diálogo o un menú abierto no se le cambian los botones por debajo
