@@ -154,6 +154,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
 
 ### Cambiado
+- **Plugins incluidos:** al actualizar OmniCAD se actualizan solos, sin tocar los que cambiaste o quitaste; si piden un permiso nuevo, te lo preguntan.
+- **Plugins que no cargan:** OmniCAD avisa al abrir cuál fue.
 - **Bocetos:** al soltar el arrastre de una curva con desfase, la forma termina de acomodarse sola, sin trabar la ventana (150 puntos: antes quedaba hasta 0,6 mm corrida).
 - **Bocetos muy cargados:** al terminar el boceto la ventana responde enseguida (de 2,2–4 a 0,2 s con 1350 splines, Windows).
 - **Boceto 3D:** las herramientas que ahí no existen se ven en gris con su motivo.
@@ -205,6 +207,14 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Documentos recuperados:** al abrir el programa la ventana ya no queda a medio pintar detrás del aviso.
+- **Avisos al abrir:** el aviso «Revisá» de un paso vuelve al abrir el proyecto.
+- **Solevación cerrada:** con perfiles distintos (círculo y cuadrado) ya no falla de a ratos; con línea central avisa si la pared queda muy fina.
+- **Vaciado sobre una Solevación «Suave»:** con peso alto ya no deja la pieza cruzada, e Inspeccionar no marca cruces que no existen.
+- **Limpiar geometría:** también limpia líneas horizontales y verticales repetidas y copias dibujadas sobre una línea acotada.
+- **Cotas:** se puede usar la medida informativa del alto para el ancho; en un rectángulo de 3 puntos cambiar el ancho no mueve el alto; las cotas de objetos vectoriales los acompañan al moverlos y la línea llega hasta el texto.
+- **Boceto, detalles:** el Círculo de 3 puntos se ve antes del tercer clic, al cortar una línea se vuelve a pedir el primer punto y con letra grande las tarjetas se leen enteras.
+- **Boceto 3D:** los submenús sin nada usable salen en gris, la herramienta elegida se lee entera y no hay un segundo cursor.
 - **Deshacer y rehacer un desfase:** después de arrastrar una curva con desfase ya no dejan la aplicación colgada.
 - **Solevación que avisa:** dice cuando las esquinas salen redondeadas, rechaza rieles que dejan la pared del tubo en cero, y la cerrada se revisa mucho más rápido (30 s → 1,4 s en un anillo con agujero, Linux).
 - **Solevación por MCP y CLI:** los pasos nuevos o editados usan las mismas reglas que la ventana.

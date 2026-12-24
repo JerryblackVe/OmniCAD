@@ -1,4 +1,9 @@
 ## Registro
+- **2026-12-24 · TANDA-24, 1.ª vuelta.** VENT-1, P-571, SOLIDO-34, B-2075, BOCETO-UNION y B-2117. Fuera: REF-3, SOLIDO-35, PLUG-APP, SDK-REL, 24C y plugins. B-2095 medido cerrado por la 23 (2,69 s y 0,02 s en la PC). Altas hasta B-2128, P-599 y P-600.
+- **2026-12-24 · P-571.** La fábrica se actualiza al arrancar (`sdk_fabrica._actualizar`) y avisa el plugin que no carga. `test_p571_actualizar_fabrica.py`.
+- **2026-12-24 · SOLIDO-34.** Cerrada al azar, B-2085, B-2037 y B-1993. `test_solido34_cerrada.py`, `test_vaciado_control.py`.
+- **2026-12-24 · VENT-1 (B-2077) y B-2075.** Ventana pintada antes de los diálogos; el aviso «Revisá» vuelve al abrir. `test_b2077_dialogo_con_ventana_pintada.py`, `test_ref1_referencias.py`.
+- **2026-12-24 · BOCETO-UNION.** Limpiar (P-589), cotas (B-2003, B-2049, B-1929, B-1741), Boceto 3D (B-2054, P-591, P-592) y B-2078 a B-2080. `test_boceto_cola_23a.py`, `_23b.py`.
 - **2026-12-23 · TANDA-23, rojos.** `aislado`: un hijo que nunca despierta se corta a tope + 5 s (B-160, rojo por DET-1). B-1063 y `fase9_desfase` ajustados. b1014/b1015: fallan con poca CPU también en main (B-1673).
 - **2026-12-23 · BOCETO-24A (B-2081).** Deshacer y Rehacer tras tirar de una curva con desfase colgaba (las fotos compartían datos con el boceto). Rehacer > 90 s → 81 ms. `test_b2081_rehacer_desfase.py`.
 - **2026-12-23 · SOLIDO-33.** B-2006, B-2007 (no se cruza), B-2017 (30 → 1,35 s) y B-2018. `version_solevacion` 4. `test_solido33_solevacion.py`.
