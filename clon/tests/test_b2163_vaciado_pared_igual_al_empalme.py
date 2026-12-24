@@ -52,6 +52,7 @@ def test_b2163_si_el_respaldo_falla_queda_como_estaba_y_nombra_el_empalme(monkey
     def romper(*_a, **_k):
         raise RuntimeError("respaldo roto")
     monkeypatch.setattr(sm, "_suprimir", romper)
+    monkeypatch.setattr(sm, "_por_niveles", lambda *_a, **_k: None)     # B-2219: el otro respaldo, que acá sí podría
     s = _caja(2, "|Z")
     antes = geo.volumen_exacto(_forma(s))
     r = api.llamar(s, "shell", {"body": "Cuerpo1", "faces": ">Z", "thickness": 2})

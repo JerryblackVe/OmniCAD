@@ -57,6 +57,7 @@ def test_b2165_nunca_ok_con_el_perno_hueco(monkeypatch):
     def romper(*_a, **_k):
         raise RuntimeError("respaldo roto")
     monkeypatch.setattr(sm, "_suprimir", romper)
+    monkeypatch.setattr(sm, "_por_niveles", lambda *_a, **_k: None)     # B-2219: el otro respaldo, que acá sí podría
     s = _perno(2)
     antes = geo.volumen_exacto(_forma(s))
     r = api.llamar(s, "shell", {"body": "Cuerpo1", "faces": "<Z", "thickness": 3})

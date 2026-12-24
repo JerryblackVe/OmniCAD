@@ -2323,6 +2323,7 @@ GRADO_PESADO, POLOS_PESADOS = 3, 4000
 DESVIO_LIVIANO = 0.001    # mm que puede moverse una superficie al bajar el grado (en la tina: 0,00001)
 TOPE_LIVIANO = 60.0
 TOPE_AGUJEROS = 100     # con más, ni se tapan
+CARAS_PLACA_PRIMERO = 150   # B-2219: con más caras, una placa con relieve va por niveles antes que al núcleo
 TOPE_COMPARAR = 12      # lazos: con más, comparar contra el camino de siempre solo si el control lo acusa
 
 
@@ -2514,7 +2515,8 @@ def _desfase_intento(forma, distancia, union, interseccion):
 
 
 def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, direccion="interior",
-            tangente=True, tipo="afilado", avisos=None, abierta_es_error=True, rapido=False, esquina_viva=True):
+            tangente=True, tipo="afilado", avisos=None, abierta_es_error=True, rapido=False, esquina_viva=True,
+            placas_primero=True):
     """Vaciado (Shell): quita `caras_quitar` y deja paredes de espesor constante.
 
     direccion: "interior" | "exterior" | "ambos" (usa espesor_interior / espesor_exterior).
@@ -2527,6 +2529,8 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
     si el camino de siempre falla.
     esquina_viva: con «afilado», hacia afuera las esquinas que no son de 90° quedan vivas (B-2166, B-2168); False, para
     lo ya guardado, las deja como salían (redondeadas o con error) y avisa.
+    placas_primero: una placa con relieve de muchas caras va directo por niveles (B-2219); False, para lo ya guardado,
+    solo cuando el de siempre falla.
     """
     if direccion not in ("interior", "exterior", "ambos"):
         raise geo.ErrorGeometria(f"Dirección de vaciado desconocida: {direccion}")
@@ -2546,19 +2550,60 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
         return resorte
     antes = _VIVA.set(bool(esquina_viva) and union == GeomAbs_Intersection), _NUEVO.set(bool(esquina_viva))
     try:
-        return _vaciar_controlado(forma, elegidas, ti, te, union, tangente, avisos, rapido, abierta_es_error)
+        # B-2219: con muchas caras el núcleo tarda minutos (una placa de 616: 207 s) en rendirse
+        placa = False       # False: sin intentar; None: intentado y no sale
+        if placas_primero and len(geo.caras(forma)) > CARAS_PLACA_PRIMERO:
+            placa = _por_niveles(forma, elegidas, ti, te, union, tangente, solo_si_desaparece=True)
+            if placa:
+                return placa
+        return _vaciar_controlado(forma, elegidas, ti, te, union, tangente, avisos, rapido, abierta_es_error,
+                                  por_niveles=placa is False)
     finally:
         _VIVA.reset(antes[0])
         _NUEVO.reset(antes[1])
 
 
-def _vaciar_controlado(forma, elegidas, ti, te, union, tangente, avisos, rapido, abierta_es_error):
-    """`_vaciar_como_salga` y el control de que no quedó nada sin vaciar."""
+def _vaciar_controlado(forma, elegidas, ti, te, union, tangente, avisos, rapido, abierta_es_error, por_niveles):
+    """`_vaciar_como_salga` y el control de que no quedó nada sin vaciar; si no sale, `_por_niveles`."""
     juicio = []     # el de `_juzgar`, si ya se hizo sobre lo que se devuelve: no se mide dos veces
-    resultado = _vaciar_como_salga(forma, elegidas, ti, te, union, tangente, avisos, rapido, abierta_es_error, juicio)
-    if ti:
-        _control_hueco(forma, elegidas, ti, union, resultado, avisos, juicio)
+    marca = len(avisos) if avisos is not None else 0
+    try:
+        resultado = _vaciar_como_salga(forma, elegidas, ti, te, union, tangente, avisos, rapido, abierta_es_error,
+                                       juicio)
+        if ti:
+            _control_hueco(forma, elegidas, ti, union, resultado, avisos, juicio)
+    except geo.ErrorRecursos:
+        raise
+    except Exception:       # el núcleo también tira errores crudos (linces cerrado)
+        resultado = _por_niveles(forma, elegidas, ti, te, union, tangente) if por_niveles else None
+        if resultado is None:
+            raise
+        if avisos is not None:
+            del avisos[marca:]
     return resultado
+
+
+def _por_niveles(forma, elegidas, ti, te, union, tangente, solo_si_desaparece=False):
+    """B-2218 y B-2219: la placa con relieve donde el espesor hace desaparecer caras, hacia adentro y «afilado». Vía
+    aparte: si no puede o no pasa los controles, None y rige el error de siempre."""
+    if not ti or te or union != GeomAbs_Intersection:
+        return None
+    try:
+        from . import vaciado_niveles
+        quitadas = caras_en_cadena(forma, elegidas) if tangente else list(elegidas)
+        hecho = vaciado_niveles.vaciar(forma, quitadas, ti, solo_si_desaparece)
+        if not hecho:
+            return hecho
+        hecho = _validar(_unificar(hecho), "Vaciado")
+        _control_final(forma, hecho, 0.0, not elegidas)
+        _control_bordes(forma, hecho, True, None)
+        if len(geo.solidos(hecho)) != len(geo.solidos(forma)):
+            return None             # el centro de una letra cerrada quedaría suelto
+        return None if any(_juzgar(forma, quitadas, ti, hecho, True)) else hecho
+    except geo.ErrorRecursos:
+        raise
+    except Exception:  # noqa: BLE001 — vía aparte: si falla, rige el error de siempre
+        return None
 
 
 def _vaciar_como_salga(forma, elegidas, ti, te, union, tangente, avisos, rapido, abierta_es_error, juicio):
