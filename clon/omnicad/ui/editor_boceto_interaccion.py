@@ -358,7 +358,7 @@ class LienzoInteraccionMixin:
             self._restaurar(self.historial.pop())      # H87: no fue un cambio: ni paso, ni «rehacer»
             self.pila_rehacer[:] = rehacer
             self._tras_deshacer()
-            self.mensaje.emit("Atada a algo fijo: borrá ese vínculo.")
+            self.mensaje.emit("Atada al origen o fija: borrá el vínculo.")
             return False
         return True
 
