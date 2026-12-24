@@ -2388,6 +2388,8 @@ def _acomodar_cotas(sis, ancla):
         if c.tipo not in ("distancia", "distancia_h", "distancia_v") or v is None or tipos not in (["linea"], ["punto", "punto"]):
             continue
         viejo, nuevo = sorted(sis.b.curvas[c.entidades[0]].puntos() if tipos == ["linea"] else c.entidades)
+        if sis.b.acomodo >= 2 and _es_punta_que_no_llegaba(sis.b, nuevo, viejo):     # B-1692: ella queda, se mueve la línea
+            viejo, nuevo = nuevo, viejo
         # B-1008: el lado de un polígono inscrito se achica alrededor del centro (B-1000); llevar un vértice junto al otro
         # sobre el círculo viejo dejaba un mínimo falso (triángulo de radio 40 a lado 0,1: «inconsistente»)
         if {viejo, nuevo} <= sis.inscritos:
@@ -2417,6 +2419,21 @@ def _acomodar_cotas(sis, ancla):
         cortes = _cortes(sis.b) if cortes is None else cortes
         if not any({viejo, nuevo} - {v} <= set(sis.b.curvas[k].extremos()) for k, v in cortes.items()):
             _correr_con_los_cortes(sis, ancla, previa, cortes)      # una medida del propio corte no: ese corre solo
+
+
+def _es_punta_que_no_llegaba(b, v, otro):
+    """¿`v` es la punta vieja de una línea que no llegaba a la esquina (H33)? Quedó suelta sobre su recta, pasando el
+    empalme o chaflán, y la cota de largo va de ella a `otro`, la punta libre de la línea."""
+    if any(v in c.puntos() for c in b.curvas.values()):
+        return False
+    for r in b.restricciones.values():
+        linea = b.curvas.get(r.entidades[-1]) if r.tipo == "coincidente" and r.entidades[0] == v else None
+        if isinstance(linea, Linea) and otro in linea.puntos():
+            cerca = next(p for p in linea.puntos() if p != otro)
+            (ax, ay), (bx, by), (vx, vy) = b.coords(otro), b.coords(cerca), b.coords(v)
+            return (vx - bx) * (bx - ax) + (vy - by) * (by - ay) > 0 and any(
+                cerca in (b.curvas[k].extremos() or ()) for k in _cortes(b))
+    return False
 
 
 def _correr_un_lado(sis, ancla, l1, l2, v, cortes):
