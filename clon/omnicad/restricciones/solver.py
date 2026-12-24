@@ -2577,13 +2577,7 @@ def _pesos_y_ancla(sis, arrastrado, menor_cambio, referencia):
     if arrastrado is None:
         _acomodar_cotas(sis, ancla)
         pesos[sis._ranuras_de_arco()] = _PESO_ORIGINAL   # B-1674: menor cambio: el ancho no mueve el recorrido
-        originales = sis.originales
-        if originales and sis.b.acomodo >= 2:     # tanda 25
-            # B-2063: en un desfase de un desfase, la curva del medio pesaba como la primera y la corría. Del boceto
-            # entero: `_desfases_directos` saca del sistema los de spline
-            originales = originales - {i for r in (*sis.b.restricciones.values(), *sis.b.cotas.values())
-                                       if r.tipo == "desfase" for i in r.entidades[1::2]}
-        for cid in originales:
+        for cid in sis.originales:
             ij = [j for pid in sis.b.curvas[cid].puntos() for j in sis.idx_p.get(pid, ())]
             pesos[ij + ([sis.idx_r[cid]] if cid in sis.idx_r else [])] = _PESO_ORIGINAL
         for cid in sis.ancladas:     # con menos peso, una vieja corta contra una nueva larga todavía giraba
