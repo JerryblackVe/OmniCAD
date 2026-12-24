@@ -110,7 +110,7 @@ class _Transformar:
         if objetos_ids:
             if copiar:
                 objetos_ids = objetos.duplicar(self, objetos_ids, 0, 0)
-            objetos.transformar(self, objetos_ids, objetos.afin(dx, dy, angulo, pivote=centro))
+            objetos.transformar(self, objetos_ids, objetos.afin(dx, dy, angulo, pivote=centro), seguir_patrones=False)
             ids = [i for i in ids if i not in self.objetos]
         a = math.radians(angulo)
 
@@ -316,7 +316,8 @@ class _Transformar:
         objetos_ids = [i for i in ids if i in self.objetos]
         if objetos_ids:
             objetos.transformar(self, objetos_ids, objetos.afin(sx=-1 if horizontal else 1,
-                                                              sy=1 if horizontal else -1, pivote=centro))
+                                                              sy=1 if horizontal else -1, pivote=centro),
+                                seguir_patrones=False)
             ids = [i for i in ids if i not in self.objetos]
         cx, cy = centro
         textos = [i for i in ids if isinstance(self.curvas.get(i), Texto) and self.curvas[i].camino is None]
@@ -365,7 +366,7 @@ class _Transformar:
         ids = objetos.normalizar_seleccion(self, ids)
         objetos_ids = [i for i in ids if i in self.objetos]
         if objetos_ids:
-            objetos.transformar(self, objetos_ids, objetos.afin(sx=factor, sy=factor, pivote=base))
+            objetos.transformar(self, objetos_ids, objetos.afin(sx=factor, sy=factor, pivote=base), seguir_patrones=False)
             ids = [i for i in ids if i not in self.objetos]
         self.comprobar_escalar(ids, base)
         pts = self._con_vertices_virtuales(ids, self.puntos_de(ids))

@@ -9,7 +9,7 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from omnicad import api
 from omnicad.nucleo import geometria as geo
-from omnicad.restricciones import Boceto
+from omnicad.restricciones import Boceto, objetos
 from omnicad.ui import dialogos_boceto
 
 app_qt, ventana_del_modulo, ventana = rep.app_qt, rep.ventana_del_modulo, rep.ventana      # las mismas fixtures
@@ -121,3 +121,96 @@ def test_b1928_arrastrar_el_marco_en_la_ventana_no_corre_el_origen(ventana):
         x, y = lz.b.coords(lz.b.curvas[c].centro)
         assert abs(math.hypot(x, y) - 20) < 1e-6                 # la cota sigue midiendo desde el origen
     assert lz.b.coords(lz.b.curvas[ids[0]].centro) != (20.0, 0.0)          # y el arrastre algo movió
+
+
+# ------------------------------------------------------------ B-1665: girar o voltear un patrón de objetos entero
+def _patron_de_objetos(v):
+    """Ventana con un boceto: una línea hecha objeto, repetida 3 veces cada 20 mm hacia +X; todo el patrón elegido."""
+    b = Boceto()
+    obj = objetos.crear(b, [b.agregar_linea((10, 0), (14, 3))], "Forma")
+    b.patron_rectangular([obj], 3, 20, dir1=(1.0, 0.0), modo="espaciado")
+    v._iniciar_boceto(b, geo.Plano("XY"), {"op": None, "plano": "XY", "marco": None})
+    QTest.qWait(300)
+    lz = v.modo_boceto.lienzo
+    lz.resolver()
+    lz.seleccion = list(lz.b.objetos)
+    lz.seleccion_cambiada.emit()
+    QTest.qWait(200)
+    return lz
+
+
+def _al_reeditar(boceto):
+    """Cajas de los objetos antes y después de rehacer el patrón con sus mismos datos (Editar patrón › Aceptar)."""
+    def cajas(b):
+        return sorted(tuple(round(float(x), 6) for x in objetos.caja(b, [i])) for i in b.objetos)
+    b = Boceto.desde_dict(boceto.a_dict())
+    registro = b.patrones[0]
+    b.editar_patron(registro["id"], **registro["params"])
+    return cajas(boceto), cajas(b)
+
+
+def test_b1665_girar_desde_el_panel_el_patron_entero_gira_su_direccion(ventana):
+    lz = _patron_de_objetos(ventana)
+    campo = ventana.modo_boceto.lienzo.objetos.panel.campos["angulo"]
+    campo.setFocus()
+    campo.selectAll()
+    QTest.keyClicks(campo, "90")
+    QTest.keyClick(campo, Qt.Key_Return)
+    QTest.qWait(200)
+    registro = lz.b.patrones[0]
+    assert registro["params"]["dir1"] == pytest.approx([0.0, 1.0], abs=1e-9)
+    antes, despues = _al_reeditar(lz.b)
+    assert despues == antes
+
+
+def _rejilla():
+    b = Boceto()
+    obj = objetos.crear(b, [b.agregar_linea((10, 5), (14, 8))], "Forma")
+    b.patron_rectangular([obj], 3, 20, 2, 30, modo="espaciado")
+    return b, list(b.objetos)
+
+
+@pytest.mark.parametrize(("accion", "dir1", "dir2", "d1", "d2"), [
+    (lambda b, ids: objetos.transformar(b, ids, objetos.afin(sx=-1)), (-1, 0), (0, 1), 20, 30),           # voltear
+    (lambda b, ids: objetos.transformar(b, ids, objetos.afin(sx=2, sy=3)), (1, 0), (0, 1), 40, 90),       # sin proporciones
+    (lambda b, ids: b.transformar(ids, angulo=90), (0, 1), (-1, 0), 20, 30),                              # Mover: una vez
+    (lambda b, ids: b.reflejar(ids, (0, 0)), (-1, 0), (0, 1), 20, 30),
+    (lambda b, ids: b.escalar(ids, (0, 0), 2), (1, 0), (0, 1), 40, 60)],
+    ids=["voltear", "escala sin proporciones", "mover", "reflejar", "escalar"])
+def test_b1665_el_patron_entero_de_objetos_lleva_su_direccion(accion, dir1, dir2, d1, d2):
+    b, ids = _rejilla()
+    accion(b, ids)
+    p = b.patrones[0]["params"]
+    assert p["dir1"] == pytest.approx(dir1, abs=1e-9) and p["dir2"] == pytest.approx(dir2, abs=1e-9)
+    assert (p["distancia1"], p["distancia2"]) == pytest.approx((d1, d2))
+    antes, despues = _al_reeditar(b)
+    assert despues == antes
+
+
+def test_b1665_con_un_patron_circular_por_coordenadas_se_puede_mover_lo_demas():
+    b = Boceto()
+    linea, otra = b.agregar_linea((30, 0), (34, 3)), b.agregar_linea((0, 50), (10, 50))
+    b.patron_circular([linea], (10.0, 0.0), 4)
+    b.transformar([otra], dx=1)                     # daba TypeError: unhashable type: 'list'
+    assert b.patrones[0]["params"]["centro"] == [10.0, 0.0]
+
+
+def test_b1665_centrar_desde_el_panel_lleva_el_centro_del_patron_circular():
+    b = Boceto()
+    b.patron_circular([objetos.crear(b, [b.agregar_linea((30, 0), (34, 3))], "Forma")], (10.0, 0.0), 4)
+    objetos.alinear(b, list(b.objetos), "origen")
+    assert b.patrones[0]["params"]["centro"] != pytest.approx((10.0, 0.0))
+    antes, despues = _al_reeditar(b)
+    assert despues == antes
+
+
+def test_b1665_voltear_por_la_api_voltea_la_direccion():
+    s = api.Sesion()
+    _pedir(s, "create_sketch", plane="XY", name="S")
+    op = next(o for o in s.doc.operaciones if o.nombre == "S")
+    b, ids = _rejilla()                             # la API no arma patrones de objetos: se carga armado
+    op.boceto = b
+    s.doc.recalcular()
+    _pedir(s, "transform_vector_objects", sketch="S", objects=ids, scale_x=-1, scale_y=1)
+    p = s.doc.estado_final.bocetos[op.id].boceto.patrones[0]["params"]
+    assert p["dir1"] == pytest.approx((-1, 0), abs=1e-9)
