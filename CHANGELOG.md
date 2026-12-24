@@ -211,6 +211,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ### Corregido
 - **Tarjetas:** la guía «Elegí: …» nombra el campo que estás tocando.
 - **Plugins › botones sobre la vista:** un texto largo se corta con «…» en vez de borrar toda la vista previa.
+- **Plugins › campo de cara plana:** al tocar una cara curva dice por qué no se puede elegir.
 - **Documentos recuperados:** la columna Carpeta se ve entera y muestra la ruta completa al apoyar el mouse.
 - **Historial:** con muchos pasos queda separado del botón de unidades.
 - **Tarjetas, campos de número entero:** las flechitas para subir y bajar ya se ven.

@@ -2287,6 +2287,9 @@ class PanelComando(QFrame):
                 self._activar(c)
                 self._elegida(hit)
                 return
+        filtros = self._filtros(campo)      # B-2134: el campo pide cara plana y se tocó una curva: decirlo
+        if "cara_plana" in filtros and "cara" not in filtros and self.visor.elegir_entidad(pos, {"cara"}) is not None:
+            self._mostrar("Esa cara es curva: elegí una cara plana", aviso=True)
 
     def _siguiente_seleccion(self, campo):
         sels = [c for c in self.campos if isinstance(c, Seleccion) and self._a_la_vista(c)]

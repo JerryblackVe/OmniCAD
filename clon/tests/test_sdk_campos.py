@@ -549,3 +549,19 @@ def test_b2113_la_guia_nombra_el_campo_activo_y_no_el_primero(ventana, monkeypat
     panel._calcular_previa_ahora()
     assert "Herramienta" in panel.mensaje.text() and "Pieza" not in panel.mensaje.text(), panel.mensaje.text()
     panel.cancelar()
+
+
+def test_b2134_un_clic_en_una_cara_curva_dice_por_que_no_se_elige(ventana, monkeypatch):
+    from PySide6.QtCore import QPointF
+
+    plugin = sdk.Plugin(2)
+    plugin.accion("b2134", "Cara", [("base", "Cara", "caras_planas")], ayuda="Prueba.", valores={"base": []})(lambda s, v: None)
+    tipo, visual = next(iter(sdk._validar_acciones(plugin, "prueba", set()).items()))
+    monkeypatch.setitem(sdk.COMANDOS_VISUALES, tipo, visual)
+    panel = _abrir(ventana, monkeypatch, tipo)
+    panel._pos_clic = QPointF(5, 5)
+    # bajo el cursor hay una cara curva: el filtro «cara_plana» no la toma, «cara» sí
+    monkeypatch.setattr(panel.visor, "elegir_entidad", lambda pos, filtros=None, a_traves=False: {} if "cara" in filtros else None)
+    panel._clic_de_otro_rol()
+    assert "curva" in panel.mensaje.text() + panel.mensaje.toolTip(), panel.mensaje.text()
+    panel.cancelar()
