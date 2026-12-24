@@ -2734,3 +2734,80 @@ def test_b2149_un_ctrl_z_deshace_el_arrastre_entero_y_rehacer_lo_devuelve(ventan
     assert lz.b.a_dict() == antes
     rep._tecla(lz, Qt.Key_Y, Qt.ControlModifier)
     assert lz.b.a_dict() == despues
+
+
+@pytest.mark.parametrize("orden", [1, -1])
+def test_b1530_volver_a_resolver_una_tangente_a_mitad_de_la_linea_no_mueve_nada(orden):
+    """El contacto se buscaba desde las puntas de la línea: sobre un dibujo ya tangente la curva se deformaba 0,06 mm
+    (y soltar el arrastre tardaba 12 s con su desfase)."""
+    b = Boceto()
+    m = b.agregar_spline([(i * 2.0, 10 * math.sin(i * 0.15)) for i in range(100)])
+    cima = max(b.coords(p)[1] for p in b.curvas[m].pts[:20])
+    linea = b.agregar_linea((12.0, cima + 0.3), (30.0, cima + 0.2))
+    b.agregar_restriccion("tangente", [linea, m][::orden])
+    assert resolver(b, {}).ok
+    antes = np.array([b.coords(p) for p in sorted(b.puntos)])
+    assert resolver(b, {}).ok
+    assert np.abs(np.array([b.coords(p) for p in sorted(b.puntos)]) - antes).max() < 1e-6
+
+
+def test_b1530_soltar_con_la_tangente_en_la_copia_no_resuelve_el_sistema_entero(monkeypatch):
+    """La línea tangente a la copia del desfase mandaba a `solver_desfase` al sistema entero: 7 a 40 s con 100 puntos."""
+    b = Boceto()
+    m = b.agregar_spline([(i * 2.0, 10 * math.sin(i * 0.15)) for i in range(20)])
+    b.desfase(m, 3)
+    copia = next(i for i in b.curvas if i != m)
+    valores = {max(b.cotas): 3.0}
+    cima = max(b.coords(p)[1] for p in b.curvas[copia].pts)
+    linea = b.agregar_linea((12.0, cima + 0.3), (30.0, cima + 0.2))
+    b.agregar_restriccion("tangente", [linea, copia])
+    r, ref = resolver(b, valores), solver.foto(b)
+    pid = b.curvas[m].pts[10]
+    x, y = b.coords(pid)
+    for i in range(1, 4):
+        b.puntos[pid].x, b.puntos[pid].y = x, y + i * 0.5
+        r = resolver(b, valores, arrastrado=pid, previo=r, referencia=ref)
+    antes = np.array([b.coords(p) for p in b.curvas[m].pts])
+    monkeypatch.setattr(solver, "_afinar_parte", lambda *a, **k: pytest.fail("resolvió el sistema entero"))
+    assert r.ok and resolver(b, valores).ok
+    assert np.abs(np.array([b.coords(p) for p in b.curvas[m].pts]) - antes).max() < 1e-3
+
+
+@pytest.mark.parametrize("otra, cerrada, orden", [("linea", False, 1), ("linea", False, -1), ("circulo", False, 1),
+                                                  ("linea", True, 1)])
+def test_b1530_la_derivada_de_la_tangencia_a_una_spline_va_por_los_polos(monkeypatch, otra, cerrada, orden):
+    """Por diferencias finitas cada jacobiano reevaluaba la spline una vez por coordenada (0,6 s por evento de arrastre)."""
+    b = Boceto()
+    puntos = ([(30 * math.cos(i / 40 * math.tau), 20 * math.sin(i / 40 * math.tau)) for i in range(40)] if cerrada
+              else [(i * 2.0, 10 * math.sin(i * 0.15)) for i in range(40)])
+    m = b.agregar_spline(puntos, cerrada=cerrada)
+    cima = max(b.coords(p)[1] for p in b.curvas[m].pts[:20])
+    x = 0.0 if cerrada else 21.0
+    e = (b.agregar_linea((x - 9, cima + 0.3), (x + 9, cima + 0.2)) if otra == "linea"
+         else b.agregar_circulo((x, cima + 5.3), 5))
+    b.agregar_restriccion("tangente", [e, m][::orden])
+    sis = solver._Sistema(b, {}, solver._grupos(b)[0])
+    llamadas, movida = [], solver._Sistema._spline_movida
+    monkeypatch.setattr(solver._Sistema, "_spline_movida", lambda *a: llamadas.append(1) or movida(*a))
+    exacta = solver._jacobiano(sis, sis.x0)
+    assert len(llamadas) < 8
+    monkeypatch.setattr(solver._Sistema, "_exacta_contacto", lambda *a: 1 / 0)     # si falla, cae a diferencias
+    assert np.abs(exacta - solver._jacobiano(sis, sis.x0)).max() < 1e-3
+    monkeypatch.setattr(solver, "SENSIBILIDAD_SPLINES", False)
+    assert np.abs(exacta - solver._jacobiano(sis, sis.x0)).max() < 1e-3
+
+
+def test_b1530_en_conflicto_el_arrastre_no_prueba_dos_veces_cada_evento(monkeypatch):
+    b = Boceto()
+    m = b.agregar_spline([(i * 2.0, 10 * math.sin(i * 0.15)) for i in range(12)])
+    b.desfase(m, 3)
+    cima = max(b.coords(p)[1] for p in b.curvas[m].pts)
+    b.agregar_restriccion("tangente", [b.agregar_linea((12.0, cima + 0.3), (20.0, cima + 0.2)), m])
+    valores = {max(b.cotas): 3.0}
+    assert resolver(b, valores).ok
+    llamadas = []
+    monkeypatch.setattr(solver, "_resolver_grupo", lambda sis, *a, **k: llamadas.append(1) or (sis.x0, 1.0, None, None))
+    hess = {"no": True}
+    for _ in range(3):
+        assert solver._arrastrar_desfase(b, valores, solver._grupos(b)[0], b.curvas[m].pts[5], None, hess) is None
+    assert len(llamadas) == 1
