@@ -2027,23 +2027,6 @@ def test_b2097_dos_empalmes_igualados():
 
 
 @pytest.mark.parametrize("operacion", ["empalme", "chaflan"])
-def test_b2097_un_corte_del_tamano_del_lado_no_deja_el_boceto_en_error(operacion):
-    b, _, _, cotas = _corte_en_rect("comun", 0, "", operacion, (0,))
-    for c in cotas:
-        b.cotas[c].expresion = "20"
-    _resolver_cotas(b)
-
-
-@pytest.mark.parametrize("operacion", ["empalme", "chaflan"])
-def test_b2097_dos_cortes_que_se_cruzan_no_dan_vuelta_el_lado(operacion):
-    b, ls, _, _ = _corte_en_rect("comun", 0, "", operacion, (0, 1))     # los dos usan el lado de 20
-    for c in b.cotas.values():
-        c.expresion = "12"
-    _resolver_cotas(b)
-    assert _vector(b, ls[1])[1] > 0
-
-
-@pytest.mark.parametrize("operacion", ["empalme", "chaflan"])
 @pytest.mark.parametrize("vertice", range(3))
 def test_b2097_en_un_triangulo_con_un_cambio_grande(operacion, vertice):
     b = Boceto()
@@ -2135,3 +2118,107 @@ def test_b2098_con_lados_inclinados_el_corte_no_se_arrastra():
     movida = ancla.copy()
     solver._correr_con_los_cortes(sis, ancla, sis.x0, solver._cortes(b))
     assert list(ancla) == list(movida)
+
+
+# ------------------------------------------------------------ B-2120: un chaflán o empalme que no entra lo dice
+@pytest.mark.parametrize("esquinas,valor", [((0,), 20), ((0,), 25), ((1,), 1000), ((2,), 40), ((0, 1), 12)])
+@pytest.mark.parametrize("operacion", ["empalme", "chaflan"])
+def test_b2120_un_corte_que_no_entra_lo_dice_y_no_mueve_nada(operacion, esquinas, valor):
+    b, _, _, _ = _corte_en_rect("comun", 0, "", operacion, esquinas)      # con (0, 1) los dos usan el lado de 20
+    antes = b.a_dict()
+    for c in b.cotas.values():
+        c.expresion = str(valor)
+    r = resolver(b, {i: float(valor) for i in b.cotas})
+    assert not r.ok and r.mensaje == r.aviso == solver.NO_ENTRA and len(r.aviso) <= 45
+    assert {k: v for k, v in b.a_dict().items() if k != "cotas"} == {k: v for k, v in antes.items() if k != "cotas"}
+
+
+@pytest.mark.parametrize("operacion", ["empalme", "chaflan"])
+def test_b2120_apenas_menor_que_el_lado_entra(operacion):
+    b, _, corte, cotas = _corte_en_rect("comun", 0, "", operacion, (0,))
+    _solo_se_corre_el_corte(b, [k for k, c in b.curvas.items() if isinstance(c, Linea) and k != corte], corte, cotas,
+                            idas=(19.99, 3))
+
+
+@pytest.mark.parametrize("operacion,valor", [("empalme", "25"), ("chaflan", "45")])   # 45: ni con una sola de sus dos cotas
+def test_b2120_la_ventana_lo_dice_y_deja_todo_como_estaba(ventana, operacion, valor):
+    lz = rep._boceto(ventana, "seleccionar",
+                     lambda b: getattr(b, operacion)(*b.agregar_rectangulo((0, 0), (40, 20))[:2], 3))
+    cid, mensajes = min(lz.b.cotas), []
+    antes, expresion, pasos = {p: lz.b.coords(p) for p in lz.b.puntos}, lz.b.cotas[cid].expresion, len(lz.historial)
+    lz.mensaje.connect(mensajes.append)
+    rep.base._editar(lz, cid, valor)
+    assert mensajes[-1] == solver.NO_ENTRA
+    assert lz.b.cotas[cid].expresion == expresion and len(lz.historial) == pasos and lz.resultado.ok
+    assert {p: lz.b.coords(p) for p in lz.b.puntos} == {p: pytest.approx(q, abs=1e-9) for p, q in antes.items()}
+    assert ventana.modo_boceto.terminar()
+
+
+@pytest.mark.parametrize("herramienta,argumentos", [("sketch_chamfer", {"distance": 3}), ("sketch_fillet", {"radius": 3})])
+def test_b2120_por_la_api_falla_y_no_cambia_nada(herramienta, argumentos):
+    s = api.Sesion()
+    api.llamar(s, "create_sketch", {"name": "S", "plane": "XY"})
+    op = lambda: next(o for o in s.doc.operaciones if o.nombre == "S")
+    boceto = lambda: s.doc.estado_final.bocetos[op().id].boceto
+    assert api.llamar(s, "draw_rectangle", {"sketch": "S", "x1": 0, "y1": 0, "x2": 40, "y2": 20})["ok"]
+    ls = sorted(k for k, c in boceto().curvas.items() if c.tipo == "linea")
+    lados = dict(zip(("line1", "line2") if herramienta == "sketch_chamfer" else ("entity1", "entity2"), ls[:2], strict=True))
+    assert api.llamar(s, herramienta, {"sketch": "S", **lados, **argumentos})["ok"]
+    antes = boceto().a_dict()
+    r = api.llamar(s, "edit_dimension", {"sketch": "S", "dimension": min(boceto().cotas), "value": 25})
+    assert not r["ok"] and solver.NO_ENTRA in r["mensaje"]
+    assert boceto().a_dict() == antes
+
+
+def _dos_figuras(chaflan_primero):
+    """Dos rectángulos sueltos y el parámetro «a»: es el chaflán del segundo y además alarga el primero (30 + a - 3)."""
+    s = api.Sesion()
+
+    def pedir(herramienta, **argumentos):
+        r = api.llamar(s, herramienta, argumentos)
+        assert r["ok"], r
+        return r
+
+    pedir("create_sketch", name="S", plane="XY")
+    op = lambda: next(o for o in s.doc.operaciones if o.nombre == "S")
+    boceto = lambda: s.doc.estado_final.bocetos[op().id].boceto
+
+    def rectangulo(x, ancho, alto):
+        antes = set(boceto().curvas)
+        pedir("draw_rectangle", sketch="S", x1=x, y1=0, x2=x + ancho, y2=alto)
+        return sorted(set(boceto().curvas) - antes)
+
+    pedir("create_parameter", name="a", expression=3)
+    medidas = [(100, 40, 20), (0, 30, 10)] if chaflan_primero else [(0, 30, 10), (100, 40, 20)]
+    lados = [rectangulo(*m) for m in medidas]
+    cortado, otro = lados if chaflan_primero else lados[::-1]
+    pedir("sketch_chamfer", sketch="S", line1=cortado[0], line2=cortado[1], distance="a")
+    pedir("add_dimension", sketch="S", type="distance", entities=[otro[0]], value="30 + a - 3")
+    return s, pedir, boceto
+
+
+def _dibujo(b):
+    return {p: b.coords(p) for p in b.puntos}
+
+
+@pytest.mark.parametrize("chaflan_primero", [False, True])
+def test_b2120_un_parametro_que_no_entra_no_corre_la_otra_figura(chaflan_primero):
+    s, pedir, boceto = _dos_figuras(chaflan_primero)
+    antes = _dibujo(boceto())
+    r = pedir("set_parameter", name="a", expression=25)
+    assert solver.NO_ENTRA in r["avisos"][0]
+    assert _dibujo(boceto()) == {p: pytest.approx(q, abs=1e-9) for p, q in antes.items()}
+    pedir("set_parameter", name="a", expression=5)     # uno que entra corre las dos
+    assert _dibujo(boceto()) != antes
+
+
+def test_b2120_con_el_boceto_abierto_un_parametro_que_no_entra_no_mueve_nada(ventana):
+    s, _, boceto = _dos_figuras(False)
+    lz = rep._boceto(ventana, "seleccionar", lambda b: b.__dict__.update(boceto().copia().__dict__))
+    antes = _dibujo(lz.b)
+    tabla = s.doc.parametros
+    tabla.modificar("a", "25")
+    ventana.doc.aplicar_parametros(tabla)
+    ventana._parametros_aplicados()
+    assert lz.resultado.mensaje == solver.NO_ENTRA
+    assert _dibujo(lz.b) == {p: pytest.approx(q, abs=1e-9) for p, q in antes.items()}

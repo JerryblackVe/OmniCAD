@@ -82,6 +82,7 @@ class ResultadoSolver:
         self.gdl = gdl                  # grados de libertad que quedan
         self.residuo_max = residuo_max
         self.mensaje = mensaje
+        self.aviso = ""                 # B-2120: el renglón que la ventana muestra en lugar del genérico, si hay uno
         # Entidades que ya no se pueden mover (Fusion las dibuja en negro/blanco; las libres, en azul).
         self.determinadas = frozenset(determinadas)
         self.grupos = 0                 # partes independientes que entraron al resolver (REN-01, solo para el registro)
@@ -236,6 +237,7 @@ class _Sistema:
         self.largos_angulo = []     # B-786: (línea, largo inicial) de las cotas de ángulo
         self.giros = []              # H6: el residuo de cada cota de ángulo, para saber si hay que girar
         self.medidas = []            # B-2049: la dirección de cada cota de distancia que cambió (`_acomodar_cotas`)
+        self.no_entra = False        # B-2120: se cambió un chaflán o empalme y no entra en su lado (`_solo_el_corte`)
         self.planos = []             # H37: (término, residuo) de las cotas de ángulo de 0° o 180° (`_jacobiano_rango`)
         self._extra = []
         self._tramos_tangencia = {}
@@ -1907,6 +1909,7 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
     if previo is not None and arrastrado is not None:
         return _resolver_arrastre(boceto, valores, grupos, arrastrado, previo, referencia)
     fijos = _fijos(boceto)
+    antes = foto(boceto) if boceto.cotas else None      # B-2120: si un corte no entra, no queda corrida ninguna parte
     _salir_del_paralelismo(boceto, fijos[0])
     sueltos_p, sueltos_r = _sueltas(boceto, grupos, fijos)
     libres_p, libres_r = set(sueltos_p), set(sueltos_r)
@@ -1927,6 +1930,11 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
             if _en_parte(boceto, g, ents[0]):
                 _cumplir_tangente(boceto, valores, g, fijos, ents)
         sis, x, err, J, rango = _resolver_parte(boceto, valores, g, arrastrado, menor_cambio, fijos)
+        if getattr(sis, "no_entra", False):   # la via rapida de desfases devuelve un sistema de mentira
+            _volver(boceto, antes)          # las partes ya resueltas habían escrito
+            r = ResultadoSolver("inconsistente", gdl, 0.0, NO_ENTRA)
+            r.aviso = NO_ENTRA
+            return r
         inv = []
         if x is not None:
             sis.escribir(x)   # también si es inconsistente: queda la mejor aproximación (el editor puede deshacer)
@@ -2419,6 +2427,9 @@ def _correr_con_los_cortes(sis, ancla, previa, cortes):
         hecho |= grupo
 
 
+NO_ENTRA = "El chaflán o empalme no entra en el lado."
+
+
 def _cortes(b):
     """{chaflán o arco de empalme: su vértice virtual (None en un empalme que no lo tiene)}. Un chaflán une las puntas
     cercanas de dos líneas que se cruzan en un punto «coincidente» con las dos; un empalme es un arco tangente a las curvas
@@ -2449,7 +2460,8 @@ def _cortes(b):
 
 def _solo_el_corte(sis, paso):
     """B-2097 (como Fusion): cambiar el tamaño de un chaflán o el radio de un empalme corre solo el corte; los lados
-    quedan sobre sus rectas y nada más se mueve. None si no cambió un corte o si así no se cumple (sigue lo de siempre)."""
+    quedan sobre sus rectas y nada más se mueve. None si no cambió un corte o si así no se cumple (sigue lo de siempre);
+    si se cumple pero el corte no entra en su lado, además marca `sis.no_entra` (B-2120)."""
     b = sis.b
     cambiadas = [c for c in sis._cotas if (v := sis.valores.get(c.id)) is not None and c.tipo in
                  ("distancia", "radio", "diametro", "angulo") and abs(b.medir(c) - v) >= TOLERANCIA]
@@ -2491,11 +2503,14 @@ def _solo_el_corte(sis, paso):
     from scipy.optimize import least_squares
     x = sis.x0.copy()
     x[libres] = least_squares(fun, x[libres], jac=jac, method="lm", xtol=1e-14, ftol=1e-14, max_nfev=100).x
+    if np.max(np.abs(fun(x[libres])), initial=0.0) >= TOLERANCIA_ACEPTA_ARRASTRE:
+        return None
     for p, (px, py), o in rectas:
         (vx, vy), (ax, ay), (qx, qy) = b.coords(o), sis.P(x, o), sis.P(x, p)     # la otra punta pudo correrse (2 cortes)
         if (qx - ax) * (px - vx) + (qy - ay) * (py - vy) <= TOLERANCIA_ACEPTA_ARRASTRE * math.hypot(px - vx, py - vy):
-            return None             # el corte no entra en el lado: ni se lo da vuelta ni se lo deja en cero
-    return x if np.max(np.abs(fun(x[libres])), initial=0.0) < TOLERANCIA_ACEPTA_ARRASTRE else None
+            sis.no_entra = True     # el lado quedaría dado vuelta o en cero
+            return None
+    return x
 
 
 def _pesos_y_ancla(sis, arrastrado, menor_cambio, referencia):
@@ -2555,6 +2570,8 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
     acercar = arrastrado is None and bool(sis.largos_angulo)     # B-786: pasada previa en cada corrida
     gira = arrastrado is None and any(abs(f(inicio)[0]) >= TOLERANCIA_ACEPTA_ARRASTRE for f in sis.giros)
     corte = _solo_el_corte(sis, paso) if arrastrado is None else None
+    if sis.no_entra:                 # sin x: no se escribe nada y `_resolver` lo informa
+        return None, 0.0, None, None
     if corte is not None:      # ya cumple todo sin tocar lo demás: ni giros ni lados que acomodar
         inicio, ancla, gira, acercar = corte, corte.copy(), False, False
     if gira:
