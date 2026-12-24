@@ -2859,3 +2859,17 @@ def test_b1530_arrastrar_usa_el_contacto_a_mitad_de_la_linea():
     assert resolver(b, {}, arrastrado=pid, previo=r, referencia=ref).ok
     ahora = _forma_dibujada(b, m)
     assert _separacion_de_formas(antes[antes[:, 0] < x - 8], ahora[ahora[:, 0] < x - 8]) < 0.1
+
+
+# ------------------------------------------------------------ B-2187: girar con una cota al origen no devuelve la figura
+def test_b2187_girar_180_con_cotas_al_origen_deja_la_figura_girada():
+    b = Boceto()
+    a, z = b.agregar_punto(10, 5), b.agregar_punto(30, 9)
+    linea = b.agregar_linea(a, z)
+    b.asegurar_referencias([b.ORIGEN])
+    b.agregar_cota("distancia_h", [b.ORIGEN, a], "10")
+    b.agregar_cota("distancia_v", [b.ORIGEN, a], "5")
+    b.transformar([linea], angulo=180, centro=(0, 0))
+    _resolver_cotas(b)
+    assert b.coords(a) == pytest.approx((-10, -5), abs=1e-6)
+    assert b.coords(z) == pytest.approx((-30, -9), abs=1e-6)
