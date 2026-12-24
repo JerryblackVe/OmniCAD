@@ -1,6 +1,7 @@
 import copy
 import math
 from functools import lru_cache
+from html import escape
 import re
 import threading
 import time
@@ -578,6 +579,9 @@ PEDIR_DISTANCIA = "Escribí la distancia: positiva (hacia el asa) o negativa (al
 PISTA_DESFASE = "Arrastrá el asa o escribí el valor · Enter acepta · Esc cancela"
 
 
+ANCHO_MOTIVO = 280      # px: los motivos corrientes entran enteros; uno largo estiraba la barra a lo ancho del lienzo
+
+
 class EntradaValor(QFrame):
     """Entrada en pantalla (1 o más campos) para cotas y valores dinámicos; Tab cambia de campo."""
     aceptado = Signal(list)
@@ -611,6 +615,7 @@ class EntradaValor(QFrame):
         if tecleado:
             self.iniciales = [c.text() for c in self.campos]
         self.error = QLabel()                   # B-2138 (UX-9): el motivo, al lado de la caja que quedó en rojo
+        self.error.setTextFormat(Qt.PlainText)  # trae lo tecleado: «<b>» se lee, no se interpreta
         self.error.setStyleSheet(f"color: {temas.color('error')};")
         self.error.hide()
         lay.addWidget(self.error)
@@ -732,8 +737,10 @@ class EntradaValor(QFrame):
 
     def marcar_error(self, i=0, malo=True, motivo=""):
         self.campos[i].setStyleSheet(f"background: {temas.color('campo_error')};" if malo else "")
-        motivo = motivo.lstrip("⚠ ")
-        self.error.setText(f"⚠ {motivo}")
+        motivo = " ".join(motivo.lstrip("⚠ ").split())
+        self.error.ensurePolished()              # la letra del estilo, antes de medir dónde cortar
+        self.error.setText(self.error.fontMetrics().elidedText(f"⚠ {motivo}", Qt.ElideRight, ANCHO_MOTIVO))
+        self.error.setToolTip(f"<qt>{escape(motivo)}</qt>")
         self.error.setVisible(bool(malo and motivo))
         self._remedir()
 

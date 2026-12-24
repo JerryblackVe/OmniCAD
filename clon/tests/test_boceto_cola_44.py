@@ -4,9 +4,11 @@ import time
 
 import numpy as np
 import pytest
+from PySide6.QtCore import Qt
 
 from omnicad.restricciones import Boceto, resolver, boceto_geometria as geometria
 from omnicad.restricciones.solver import dominio, evaluar_primitiva
+from omnicad.ui.editor_boceto_comun import ANCHO_MOTIVO
 import test_boceto_cola_37b as cola
 from test_boceto_cola_37b import _seguir_con
 
@@ -113,6 +115,20 @@ def test_b2138_la_caja_de_la_cota_dice_el_motivo_al_lado(ventana, texto):
     motivo = lz.entrada.error.text()
     assert lz.entrada.error.isVisibleTo(lz.entrada) and motivo.startswith("⚠ ") and len(motivo) > 4, motivo
     assert not motivo.startswith("⚠ ⚠") and "\n" not in motivo
+
+
+def test_b2138_un_motivo_largo_se_corta_y_va_en_texto_plano(ventana):
+    import test_boceto_reparacion as rep
+    lz, _abajo, _costado, d1, _d2 = rep._empezar(ventana)
+    rep._editar(lz, d1, "0")
+    caja = lz.entrada
+    assert caja.error.text().endswith("(vale 0).") and caja.error.textFormat() == Qt.PlainText      # el corriente, entero
+    largo = "<b>Para cumplirse</b>, la geometría colapsa: " + "línea 12, " * 40
+    caja.marcar_error(motivo=largo)
+    visto = caja.error.text()
+    assert visto.startswith("⚠ <b>") and visto.endswith("…")
+    assert caja.error.sizeHint().width() <= ANCHO_MOTIVO + 4 and caja.width() < ANCHO_MOTIVO + 260
+    assert "línea 12" in caja.error.toolTip() and "<b>" not in caja.error.toolTip()      # entero, al pasar el mouse
 
 
 
