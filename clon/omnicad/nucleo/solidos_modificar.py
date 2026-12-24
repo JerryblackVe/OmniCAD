@@ -39,6 +39,7 @@ def _iniciar_opencascade():
     global GeomAbs_Intersection, GeomAbs_Line, GeomAbs_Plane, GeomAbs_Sphere, GeomAbs_Torus
     global IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher
     global IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher, List_TopoDS_Shape, ShapeFix_Face, ShapeFix_Shape
+    global ShapeFix_ShapeTolerance
     global ShapeUpgrade_UnifySameDomain, TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_VERTEX, TopExp, TopExp_Explorer
     global TopoDS, TopoDS_Edge, TopoDS_Face, TopoDS_Shape, gp_Ax3, gp_Cylinder, gp_Dir, gp_GTrsf, gp_Lin
     global gp_Mat, gp_Pln, gp_Pnt, gp_Pnt2d, gp_Trsf, gp_Vec, gp_XYZ
@@ -67,7 +68,7 @@ def _iniciar_opencascade():
     from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
     from OCP.OCP.collections import (Array1_gp_Pnt2d, IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher,
                                      IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher, List_TopoDS_Shape)
-    from OCP.ShapeFix import ShapeFix_Face, ShapeFix_Shape
+    from OCP.ShapeFix import ShapeFix_Face, ShapeFix_Shape, ShapeFix_ShapeTolerance
     from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
     from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_VERTEX
     from OCP.TopExp import TopExp, TopExp_Explorer
@@ -1956,9 +1957,9 @@ def _vaciar(forma, caras, ti, te, union, avisos):
     if caras:
         partes = []
         if ti:
-            partes.append(_cascara(forma, caras, -ti, union))
+            partes.append(_sanear_tolerancia(_cascara(forma, caras, -ti, union), ti))
         if te:
-            partes.append(_cascara(forma, caras, te, union))
+            partes.append(_sanear_tolerancia(_cascara(forma, caras, te, union), te))
         resultado = partes[0] if len(partes) == 1 else _unificar(geo.unir_todos(partes))
     else:
         # Plan B (B-2036): con la unión afilada el kernel puede devolver un desfase basura o un corte que no corta nada.
@@ -1971,6 +1972,17 @@ def _vaciar(forma, caras, ti, te, union, avisos):
     resultado = _validar(resultado, "Vaciado")
     _exigir_pared_sin_cruces(forma, resultado, avisos)
     return resultado
+
+
+def _sanear_tolerancia(cascara, espesor):
+    """B-2085: con la unión afilada sobre una Solevación «Suave» de peso alto el kernel deja un vértice con más tolerancia
+    que la pared (0,51 mm en una de 0,5): se cruza solo, la malla sale mal y hacia ambos lados la pieza se parte en 2. La
+    geometría está bien: se acota en una copia; si así queda inválida, sigue como estaba."""
+    if all(BRep_Tool.Tolerance_s(TopoDS.Vertex(v)) <= espesor / 2 for v in _unicos(cascara, TopAbs_VERTEX)):
+        return cascara
+    copia = BRepBuilderAPI_Copy(cascara).Shape()
+    ShapeFix_ShapeTolerance().LimitTolerance(copia, 1e-7, 1e-3)
+    return copia if geo.es_valida(copia) else cascara
 
 
 def _triangulos_caras(caras):
