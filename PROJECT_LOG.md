@@ -1,5 +1,5 @@
 ## Registro
-- **2026-12-24 · Traspaso Ventana y archivos.** TANDA-27 sobre 1c9e7dae (441: 440 ok, rojo b2173 ya corregido). Falta OK del maestro para sumar B-2263 (bca40b3e), B-2218, B-2219, B-1956, P-607, B-2254. Documentos sin aplicar: `python3 ~/coordinador/v219/docs_tanda27.py` desde el worktree, tras mezclar; B-2123 (beb4c4c7) y B-2114 (552b0de3) si entran.
+- **2026-12-24 · Traspaso Ventana y archivos.** TANDA-27 = f2919202 (+ esta nota): suma main 90c5e2ea, B-1956 2b0d9b45, P-607, B-2114, B-2123; ruff ok, sin pruebas. Faltan con OK: B-2263, B-2218, B-2219, B-2254 (84d6ab64). Después: pruebas, `python3 ~/coordinador/v219/docs_tanda27.py` y test_seguimiento.
 - **2026-12-24 · Tanda 26, cierre.** P-609 y B-2201 con mouse 8/8 en Windows, abanico de 40 mm ±0,05 %; B-2202 cerrado. B-2207: Patrones sin copias en el aire (`test_en_cara_pared_extruida_abierta_no_pone_copias_en_el_aire`).
 - **2026-12-24 · Tanda 26.** `item/TANDA-26`: mezcla SOLEV-26, B-2205, B-1982, P-609, BOCETO lotes 35, 37 y 39A y NIVELES. Docs: filas cerradas y B-2237 a B-2253 y B-2255.
 - **2026-12-24 · Solevación.** B-2062, B-1451, B-1964 (Parcial), B-2014, B-2139, B-1077, B-2162, B-2202. version_solevacion 6. Pruebas `test_b1964_*`, `test_b1077_*`, `test_b2162_*`, `test_b2202_*`.
