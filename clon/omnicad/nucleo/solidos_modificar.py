@@ -2567,12 +2567,17 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
     except geo.ErrorRecursos:
         raise
     except geo.ErrorGeometria as e:
-        if len(_unicos(forma, TopAbs_SHELL)) > len(geo.solidos(forma)):     # B-2175: tiene un hueco cerrado adentro
+        if _ya_hueca(forma):
             raise geo.ErrorGeometria("⚠ La pieza ya está hueca por dentro.") from e
         raise
     finally:
         _VIVA.reset(antes[0])
         _NUEVO.reset(antes[1])
+
+
+def _ya_hueca(forma):
+    """B-2175: ¿tiene un hueco cerrado adentro? Ningún camino de respaldo la vacía de nuevo."""
+    return len(_unicos(forma, TopAbs_SHELL)) > len(geo.solidos(forma))
 
 
 def _vaciar_controlado(forma, elegidas, ti, te, union, tangente, avisos, rapido, abierta_es_error, por_niveles):
@@ -2598,7 +2603,7 @@ def _vaciar_controlado(forma, elegidas, ti, te, union, tangente, avisos, rapido,
 def _por_niveles(forma, elegidas, ti, te, union, tangente, solo_si_desaparece=False):
     """B-2218 y B-2219: la placa con relieve donde el espesor hace desaparecer caras, hacia adentro y «afilado». Vía
     aparte: si no puede o no pasa los controles, None y rige el error de siempre."""
-    if not ti or te or union != GeomAbs_Intersection:
+    if not ti or te or union != GeomAbs_Intersection or _ya_hueca(forma):
         return None
     try:
         from . import vaciado_niveles
@@ -2722,15 +2727,59 @@ _TOPE_LAMINAS = 150     # shortcut: caras que quedan; con más tarda demasiado (
 
 
 def _por_laminas(forma, quitadas, ti):
+    """`_armar_laminas` con tope: son cientos de booleanas seguidas (105 caras: 13 s), así que va en un proceso aparte
+    que se corta a los `TOPE_VACIADO` s y muere si se cancela el cálculo. La previa ya tiene su propio corte.
+    None también, sin probar, con más de `_TOPE_LAMINAS` caras que quedan, en una forma libre (sin medir) y en una
+    pieza ya hueca (B-2175)."""
+    from . import aislado, intercambio
+    todas = geo.caras(forma)
+    if (not 0 < sum(not _contiene(quitadas, c) for c in todas) <= _TOPE_LAMINAS or geo.es_forma_libre(forma)
+            or _ya_hueca(forma)):
+        return None
+    if aislado.EN_PREVIA or aislado.EN_VACIADO:
+        return _armar_laminas(forma, quitadas, ti)
+    indices = [next(i for i, t in enumerate(todas) if t.IsSame(c)) for c in quitadas]
+    with tempfile.TemporaryDirectory(prefix="omnicad_laminas_", ignore_cleanup_errors=True) as tmp:
+        salida = os.path.join(tmp, "laminas.brep")
+        try:
+            hecho = aislado.correr("laminas_de_cuerpo", forma, TOPE_VACIADO, indices=indices, ti=ti, salida=salida)
+        except aislado.TiempoAgotado as e:
+            raise geo.ErrorGeometria(_NO_TERMINA_VACIADO) from e
+        except aislado.TareaAislada as e:
+            if e.motivo:
+                raise geo.ErrorRecursos(f"No se pudo vaciar: {e.motivo}.") from e
+            if isinstance(e, aislado.FalloInterno):
+                raise               # un error de programa se tiene que ver
+            return None             # es el segundo camino: sale el error del de siempre
+        return intercambio.leer_brep_binario(salida) if hecho else None
+
+
+def _laminas_aparte(forma, indices, ti, salida):
+    """Lo que corre el proceso aparte de `_por_laminas`: True y el cuerpo en `salida` (BREP), o False si no sale."""
+    from . import intercambio
+    todas = geo.caras(forma)
+    try:
+        hecho = _armar_laminas(forma, [todas[i] for i in indices], ti)
+    except geo.ErrorRecursos as e:
+        raise MemoryError(str(e)) from e            # así el padre lo reconoce
+    if hecho is not None:
+        intercambio.escribir_brep_binario(hecho, salida)
+    return hecho is not None
+
+
+def _armar_laminas(forma, quitadas, ti):
     """El vaciado hacia adentro y agudo por su definición, para cuando el desfase del kernel no sale: la franja de espesor
     `ti` de cada cara que queda, más la cuña de cada arista entrante entre dos de ellas y el cubo de cada rincón donde se
-    juntan tres, todo recortado con la pieza. Sin caras quitadas es el hueco cerrado. Devuelve None si alguna parte no se puede armar o el resultado no convence; también
-    en una forma libre, donde esto no tiene tope de tiempo."""
+    juntan tres, todo recortado con la pieza. Sin caras quitadas es el hueco cerrado.
+    Devuelve None si alguna parte no se puede armar o el resultado no convence; también con más de `TOPE_AGUJEROS`
+    aristas entrantes: `_rincones` no da las normales de las que sobran y quedaban sin cuña (pared de 0,42 en vez de 1,
+    sin que `_juzgar` lo acuse)."""
     from .superficies import engrosar_superficie
     quedan = [c for c in geo.caras(forma) if not _contiene(quitadas, c)]
-    if not 0 < len(quedan) <= _TOPE_LAMINAS or geo.es_forma_libre(forma):
-        return None
     try:
+        rincones = list(_rincones(forma, quedan))
+        if len(rincones) > TOPE_AGUJEROS:
+            return None
         partes = []
         for cara in quedan:
             for signo in (-1.0, 1.0):      # hacia adentro: la que cae (casi toda) dentro de la pieza
@@ -2741,7 +2790,7 @@ def _por_laminas(forma, quitadas, ti):
                     break
             else:
                 return None
-        entrantes = [arista for arista, _medio, normales in _rincones(forma, quedan) if normales is not None]
+        entrantes = [arista for arista, _medio, normales in rincones if normales is not None]
         rellenos = [_cuna(a, ti, forma) for a in entrantes] + _cubos(forma, entrantes, ti)
         partes += [geo.booleano(r, forma, "intersecar") for r in rellenos]
         resultado = _validar(_unificar(geo.unir_todos(partes)), "Vaciado")
@@ -2749,7 +2798,13 @@ def _por_laminas(forma, quitadas, ti):
             return None
     except geo.ErrorRecursos:
         raise
-    except Exception:  # noqa: BLE001 — es el segundo camino: sale el error del de siempre
+    except geo.ErrorGeometria:
+        return None
+    except Exception as e:  # noqa: BLE001 — solo los del kernel: un error de programa tiene que verse
+        if geo.sin_memoria(e):
+            raise geo.ErrorRecursos("No se pudo vaciar: faltó memoria.") from e
+        if not type(e).__module__.startswith("OCP"):
+            raise
         return None
     return resultado
 

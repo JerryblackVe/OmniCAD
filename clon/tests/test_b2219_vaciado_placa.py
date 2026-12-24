@@ -1,5 +1,7 @@
 """B-2218 y B-2219: la placa con relieve donde el espesor hace desaparecer caras se vacía por niveles (como Fusion)."""
 import pytest
+from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
+from OCP.TopoDS import TopoDS
 
 from omnicad import api
 from omnicad.nucleo import geometria as geo
@@ -107,3 +109,39 @@ def test_en_un_cuerpo_ya_modificado_por_la_herramienta_shell():
                   z=BASE, operation="join")
     pedir("shell", body="Cuerpo1", faces="<Z", thickness=1)
     assert geo.volumen_exacto(s.cuerpo("Cuerpo1").forma) == pytest.approx(_volumen(), abs=1e-3)
+
+
+def _bulto_redondeado(rebaje_abajo):
+    """Placa 40×30×4 con un bulto 10×12×0,8 de cantos redondeados (como el mango de `padel`); con `rebaje_abajo`, la
+    cara más grande pasa a ser la de arriba y el bulto queda en la otra punta del eje."""
+    bulto = geo.caja(10, 12, 0.8, origen=(15, 9, 4))
+    redondeo = BRepFilletAPI_MakeFillet(bulto)
+    for arista in sm._aristas(bulto):
+        if geo.caja_envolvente(arista)[0][2] > 4.7:
+            redondeo.Add(0.35, TopoDS.Edge(arista))
+    forma = geo.booleano(geo.caja(40, 30, 4), redondeo.Shape(), "unir")
+    if rebaje_abajo:
+        forma = geo.booleano(forma, geo.caja(14, 30, 1.8), "cortar")
+    return forma
+
+
+@pytest.mark.parametrize(("rebaje", "volumen"), [
+    (False, 4800 - 38 * 28 * 2 - 10 * 12),                                  # 2 552
+    (True, 4800 - 14 * 30 * 1.8 - (24 * 28 * 1.8 + 38 * 28 * 0.2 + 10 * 12))])      # 2 501,6
+def test_un_bulto_redondeado_que_se_quita_entero(rebaje, volumen):
+    """La cadena de la tapa del bulto se lleva el bulto: el núcleo falla; el hueco sigue derecho hasta la boca."""
+    forma = _bulto_redondeado(rebaje)
+    tapa = [c for c in geo.caras(forma) if geo.caja_envolvente(c)[0][2] > 4.79]
+    hueco = sm.vaciado(forma, tapa, espesor_interior=1.0)
+    assert _sana(hueco) and geo.volumen(hueco) == pytest.approx(volumen, abs=1e-3)
+
+
+def test_una_pared_que_sigue_hacia_lo_quitado_no_es_un_resalte():
+    """Tapa y redondeos de una caja, sin las paredes: cortar a la altura de las paredes se llevaría el labio."""
+    caja = geo.caja(40, 30, 20)
+    redondeo = BRepFilletAPI_MakeFillet(caja)
+    for arista in sm._aristas(caja):
+        if geo.caja_envolvente(arista)[0][2] > 19:
+            redondeo.Add(3, TopoDS.Edge(arista))
+    forma = redondeo.Shape()
+    assert vn.vaciar(forma, [c for c in geo.caras(forma) if geo.caja_envolvente(c)[0][2] > 16.9], 1.0) is None

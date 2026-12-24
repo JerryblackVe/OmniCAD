@@ -25,7 +25,7 @@ from OCP.GC import GC_MakeArcOfCircle
 from OCP.GCPnts import GCPnts_QuasiUniformDeflection
 from OCP.GeomAbs import GeomAbs_Plane
 from OCP.gp import gp_Ax3, gp_Dir, gp_Pln, gp_Pnt, gp_Trsf, gp_Vec
-from OCP.TopAbs import TopAbs_REVERSED, TopAbs_WIRE
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_REVERSED, TopAbs_WIRE
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS
 
@@ -134,8 +134,44 @@ def _prismas(region, a, b):
         yield BRepPrimAPI_MakePrism(cara.Face(), gp_Vec(0, 0, b - a)).Shape()
 
 
+def _aristas_de(cara):
+    explorador = TopExp_Explorer(cara, TopAbs_EDGE)
+    while explorador.More():
+        yield explorador.Current()
+        explorador.Next()
+
+
+def _resalte(local, quitadas):
+    """El resalte que se quita entero, curvo o no, parado sobre el primer o el último nivel que queda (la cadena tangente
+    del mango de `padel`): (la pieza sin él, -1 abajo o 1 arriba, la boca que deja). None si no lo es: lo que queda y lo
+    toca tiene que ser plano en ese nivel (una pared que sigue hacia el resalte tiene que seguir en pie). La boca no se
+    achica: sus paredes se quitan y el hueco sigue derecho, como Fusion."""
+    quedan = [c for c in geo.caras(local) if not any(c.IsSame(q) for q in quitadas)]
+    if not quitadas or not quedan:
+        return None
+    cajas = [geo.caja_envolvente(c) for c in quedan]
+    fuera = [geo.caja_envolvente(c) for c in quitadas]
+    (x0, y0, z0), (x1, y1, z1) = geo.caja_envolvente(local)
+    bordes = [a for q in quitadas for a in _aristas_de(q)]
+    pie = [caja for c, caja in zip(quedan, cajas, strict=True)
+           if any(a.IsSame(b) for a in _aristas_de(c) for b in bordes)]
+    for fin, z in ((1, round(max(c[1][2] for c in cajas), 5)), (-1, round(min(c[0][2] for c in cajas), 5))):
+        sale = max(c[1][2] for c in fuera) - z if fin > 0 else z - min(c[0][2] for c in fuera)
+        entero = all((c[0][2] >= z - 1e-4) if fin > 0 else (c[1][2] <= z + 1e-4) for c in fuera)
+        if not entero or sale < 1e-3 or any(max(abs(c[0][2] - z), abs(c[1][2] - z)) > 1e-4 for c in pie):
+            continue
+        desde, hasta = (z0 - 1, z) if fin > 0 else (z, z1 + 1)
+        base = geo.booleano(local, geo.caja(x1 - x0 + 2, y1 - y0 + 2, hasta - desde, origen=(x0 - 1, y0 - 1, desde)),
+                            "intersecar")
+        plano = gp_Pln(gp_Pnt(0, 0, z + fin * 1e-3), gp_Dir(0, 0, 1))
+        hoja = BRepBuilderAPI_MakeFace(plano, x0 - 1, x1 + 1, y0 - 1, y1 + 1).Face()
+        return base, fin, _region(geo.caras(BRepAlgoAPI_Common(local, hoja).Shape()))
+    return None
+
+
 def vaciar(forma, quitadas, ti, solo_si_desaparece=False):
-    """`forma` vaciada `ti` hacia adentro con esquinas vivas, quitando `quitadas` (caras horizontales de los extremos).
+    """`forma` vaciada `ti` hacia adentro con esquinas vivas, quitando `quitadas` (caras horizontales de los extremos, o
+    un resalte entero: `_resalte`).
     None si no es un apilado recto de un solo sólido. False si, con `solo_si_desaparece`, el desfase no le saca contornos
     a ningún corte y no se intentó (ahí el núcleo puede solo, y con las curvas exactas)."""
     if len(geo.solidos(forma)) != 1:
@@ -148,6 +184,11 @@ def vaciar(forma, quitadas, ti, solo_si_desaparece=False):
     ida.SetTransformation(gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(*map(float, eje))))       # del mundo al marco del eje
     mover = BRepBuilderAPI_Transform(forma, ida, True)
     local = mover.Shape()
+    movidas = [TopoDS.Face(mover.ModifiedShape(c)) for c in quitadas]
+    fin, boca = 0, None
+    if (resalte := _resalte(local, movidas)) is not None:
+        (local, fin, boca), movidas = resalte, []
+        forma = BRepBuilderAPI_Transform(local, ida.Inverted(), True).Shape()
 
     niveles, tapas = [], []
     for cara in geo.caras(local):
@@ -168,8 +209,7 @@ def vaciar(forma, quitadas, ti, solo_si_desaparece=False):
         return None
 
     abajo, arriba = [], []
-    for cara in quitadas:
-        movida = TopoDS.Face(mover.ModifiedShape(cara))
+    for movida in movidas:
         dato = next(((z, s) for z, s, c in tapas if c.IsSame(movida)), None)
         if dato and dato[1] < 0 and abs(dato[0] - zs[0]) < 1e-6:
             abajo.append(movida)
@@ -197,9 +237,9 @@ def vaciar(forma, quitadas, ti, solo_si_desaparece=False):
     if solo_si_desaparece and all(piezas(desfasar(c)) == piezas(c) for c in cortes):
         return False
 
-    capas = [(zs[0] - 2 * ti, zs[0], desfasar(_region(abajo)))]
+    capas = [(zs[0] - 2 * ti, zs[0], boca if fin < 0 else desfasar(_region(abajo)))]
     capas += [(a, b, desfasar(c)) for c, a, b in zip(cortes, zs, zs[1:], strict=False)]
-    capas.append((zs[-1], zs[-1] + 2 * ti, desfasar(_region(arriba))))
+    capas.append((zs[-1], zs[-1] + 2 * ti, boca if fin > 0 else desfasar(_region(arriba))))
 
     marcas = sorted({min(max(z + d, zs[0]), zs[-1]) for z in zs for d in (-ti, 0.0, ti)})
     tramos = []                             # [desde, hasta, capas que mira]
@@ -220,9 +260,9 @@ def vaciar(forma, quitadas, ti, solo_si_desaparece=False):
             comun = comun ^ capas[k][2]
         if comun.is_empty():
             continue
-        if abajo and a - zs[0] < 1e-6:      # la boca se atraviesa: sin caras pegadas en el corte
+        if (abajo or fin < 0) and a - zs[0] < 1e-6:     # la boca se atraviesa: sin caras pegadas en el corte
             a -= ti
-        if arriba and zs[-1] - b < 1e-6:
+        if (arriba or fin > 0) and zs[-1] - b < 1e-6:
             b += ti
         huecos += _prismas(comun, a, b)
     if not huecos:
