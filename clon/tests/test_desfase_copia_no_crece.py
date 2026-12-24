@@ -66,3 +66,28 @@ def test_copia_plegada_y_atada_que_no_se_rehace_avisa_cuanto_se_aleja(pasos):
     assert r.ok
     assert "Desfase aproximado" in r.descripcion() and any("Desfase aproximado" in m for m in mensajes)
     assert "mm mm" not in r.aviso and " mm " in r.aviso
+
+
+def test_el_aviso_no_se_repite_en_cada_resolucion():
+    """La ventana lo dice cuando aparece o cambia, no en cada resolución."""
+    QApplication.instance() or QApplication([])
+    b = Boceto()
+    madre = b.agregar_spline([(i * 2.0, 10 * math.sin(i * 0.15)) for i in range(40)])
+    b.desfase(madre, 3)
+    copia = next(i for i in b.curvas if i != madre)
+    cima = max(b.coords(p)[1] for p in b.curvas[copia].pts[:20])
+    b.agregar_restriccion("tangente", [b.agregar_linea((12.0, cima + 0.3), (30.0, cima + 0.2)), copia])
+    lz = Lienzo(b, TablaParametros().evaluar, plano=g.Plano("XY"))
+    lz.resolver()
+    mensajes = []
+    lz.mensaje.connect(mensajes.append)
+    pid = lz.b.curvas[madre].pts[8]
+    x, y = lz.b.coords(pid)
+    lz._empezar_arrastre(pid, QPointF(0, 0))
+    for i in range(1, 6):
+        lz._mover_punto(pid, (x + i, y))
+        lz._movio = True
+    lz._terminar_arrastre()
+    lz.resolver()
+    lz.resolver()
+    assert len([m for m in mensajes if "Desfase aproximado" in m]) == 1
