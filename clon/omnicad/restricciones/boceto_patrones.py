@@ -631,7 +631,8 @@ class _Patrones:
                     enteras |= viejas & set(u.extremos())
                     continue
                 suyas = {cid for cid, v, _n in cortes if v in u.extremos()}
-                for k in [k for k, r in self.restricciones.items() if u.id in r.entidades and suyas & set(r.entidades)]:
+                for k in [k for k, r in self.restricciones.items()     # solo las tangencias: lo demás es de la persona
+                          if r.tipo == "tangente" and u.id in r.entidades and suyas & set(r.entidades)]:
                     del self.restricciones[k]
             for p in movidos:
                 x, y = _rot(*map(float, np.subtract(self.coords(p), sitios[a])), giro)

@@ -248,3 +248,16 @@ def test_b1672_recortar_una_conica_sigue_andando():
     b.agregar_linea((12, -10), (12, 20))
     b.recortar(conica, (16, 3))
     assert [c.cortada for c in b.curvas.values() if c.tipo == "spline"] == [False]
+
+
+def test_b1666_editar_el_patron_no_borra_restricciones_propias_que_no_son_tangencias():
+    b = Boceto()
+    lados = b.agregar_rectangulo((10, 0), (30, 20))
+    b.patron_rectangular(lados, 2, 30, modo="espaciado")
+    copia = next(i for i in b.patrones[0]["copias"]["0"] if i in b.curvas)
+    x, y = b.coords(b.curvas[copia].p1)
+    propia = b.agregar_linea((x + 8, y - 10), (x + 8, y))
+    b.recortar(copia, (x + 2, y))
+    b.agregar_restriccion("perpendicular", [propia, copia])
+    b.editar_patron(b.patrones[0]["id"], distancia1=50.0)
+    assert any(r.tipo == "perpendicular" for r in b.restricciones.values())
