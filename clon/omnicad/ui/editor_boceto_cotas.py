@@ -48,7 +48,7 @@ from .editor_boceto_comun import (
     validar_valor_cota,
     warnings,
 )
-from ..restricciones.boceto import COTAS_POSITIVAS
+from ..restricciones.boceto import validar_cota_pedida
 from ..timeline.parametros import acotar
 
 
@@ -57,7 +57,6 @@ def QMenu(*args, **kwargs):
     return editor_boceto.QMenu(*args, **kwargs)
 
 
-FORMA_MINIMA = 1e-3      # mm: lo más chico que una cota muestra distinto de 0 (3 decimales)
 PASO_SIGUIENTE = {"rectangulo": "clic en la esquina opuesta", "rectangulo_centro": "clic en una esquina",
                   "circulo": "clic para fijar el radio", "rectangulo_3p": "clic para el segundo punto del lado"}
 
@@ -268,19 +267,13 @@ class LienzoCotasMixin:
             if clave == "barrido" and not 1e-9 < abs(valor) < 360 - 1e-6:          # H30: un arco sin largo no es un arco
                 raise ErrorBoceto("El barrido no puede ser 0° ni 360°.")
         else:                               # lo escrito se vuelve cota: mayor que cero y hasta 1 km, igual que al editarla
-            self._validar_medida(clave if clave in ("radio", "diametro") else "distancia", valor)
+            validar_cota_pedida(clave if clave in ("radio", "diametro") else "distancia", valor)
             if clave == "radio" and self.herramienta == "arco" and len(self.clics) == 2:     # H84: no llega a los extremos
                 minimo = math.dist(self.clics[0][1], self.clics[1][1]) / 2
                 visible = formato.numero(formato.longitud(minimo))     # escribir lo que dice el mensaje tiene que valer
                 if valor < minimo - 1e-3 and formato.numero(formato.longitud(valor)) != visible:
                     raise ErrorBoceto(f"El radio mínimo es {visible} {formato.sufijo()}.")
         return valor
-
-    def _validar_medida(self, tipo, valor):
-        """Lo que se escribe para una cota: `validar_valor_cota` y que al mostrarla no diga «0 mm» (B-2019)."""
-        validar_valor_cota(tipo, valor)
-        if tipo in COTAS_POSITIVAS and abs(valor) < FORMA_MINIMA:
-            raise ErrorBoceto("Muy chica: mínimo 0,001 mm.")
 
     def _radio_empalme(self, texto, picks):
         """Radio escrito del Empalme. Entre dos rectas paralelas lo manda la separación y el pedido se ignora con un
@@ -980,7 +973,7 @@ class LienzoCotasMixin:
             self._comprobar_nombre_cota(nombre)
             if not referencia:
                 self._exigir_sin_circulo(texto, previa)
-                self._validar_medida(tipo, self.evaluar(texto, _tipo_valor(tipo), estricto=True))     # −5 o 0: la caja queda en rojo
+                validar_cota_pedida(tipo, self.evaluar(texto, _tipo_valor(tipo), estricto=True))     # −5 o 0: la caja queda en rojo
 
             def crear():
                 cota = self.b.cotas[self.b.agregar_cota(tipo, entidades, texto, previa.datos, referencia=referencia)]

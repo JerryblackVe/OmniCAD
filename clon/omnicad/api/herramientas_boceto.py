@@ -33,7 +33,7 @@ from ..restricciones.boceto import (MEDIDA_MAXIMA, MEDIDA_MINIMA, ArcoElipse, Ci
                                     agregar_rectangulo_3p, agregar_rectangulo_centro,
                                     aviso_radio_empalme, aviso_tangencias_fuera, expresion_sin_signo, _medidas_marco, centro_arco_tangente,
                                     centro_poligono_arista, evaluar_primitiva, mas_cercano, peine_curvatura,
-                                    proporcion_estrella, redondear_estrella, validar_lados_poligono, validar_valor_cota)
+                                    proporcion_estrella, redondear_estrella, validar_lados_poligono, validar_cota_pedida)
 from ..restricciones.solver import (acomodar_segunda, acomodar_tangente, restricciones_en_conflicto, restricciones_redundantes,
                                      restriccion_quita_grados)
 from ..timeline import entidades as ent
@@ -498,7 +498,7 @@ def _poligono(b, lados, radio, cx, cy, giro, circunscrito, construccion=False, a
     if radio <= 1e-9:
         raise ErrorBoceto("El radio del polígono tiene que ser positivo.")
     if acotar:
-        validar_valor_cota("radio", radio)
+        validar_cota_pedida("radio", radio)
     centro_pid = None
     if acotar and math.hypot(cx, cy) < 1e-9:
         centro_pid = _origen_fijo(b)                            # el centro ES el origen fijo
@@ -571,7 +571,7 @@ def _elipse(b, cx, cy, radio_mayor, radio_menor, giro, construccion=False):
     for v, que in ((radio_mayor, "mayor"), (radio_menor, "menor")):
         if not v > 1e-9:
             raise ErrorBoceto(f"Elipse: radio {que} positivo (llegó {v:g}).")
-        validar_valor_cota("radio", v)
+        validar_cota_pedida("radio", v)
     a = math.radians(giro)
     antes = set(b.curvas)
     eid = b.agregar_elipse((cx, cy), (cx + radio_mayor * math.cos(a), cy + radio_mayor * math.sin(a)), radio_menor,
@@ -610,14 +610,14 @@ def _ranura(b, tipo, puntos, ancho, construccion=False):
     pts = [_xy(p, f"El punto {i + 1} de la ranura") for i, p in enumerate(puntos)]
     if not (_finito(ancho) and ancho > 1e-9):
         raise ErrorBoceto(f"Ancho de ranura > 0 (llegó {ancho!r}).")
-    validar_valor_cota("distancia", ancho)
+    validar_cota_pedida("distancia", ancho)
     ids = b.agregar_ranura(interno, pts, float(ancho), construccion)
     alias = dict(zip(("side1", "end2", "side2", "end1", "axis"), ids, strict=True))
     alias.update(center1=b.curvas[ids[3]].centro, center2=b.curvas[ids[1]].centro)
     if interno == "total":                  # como la ventana al escribir el largo: la cota es el largo total (H71)
         tip1, tip2 = puntas_ranura(b, [ids[3], ids[1]])
         largo = math.dist(*pts)
-        validar_valor_cota("distancia", largo)
+        validar_cota_pedida("distancia", largo)
         b.agregar_cota("distancia", [tip1, tip2], f"{largo:.10g}")
         alias.update(tip1=tip1, tip2=tip2)
     return alias
@@ -2425,7 +2425,7 @@ def _valor_expr(sesion, valor, tipo=LONGITUD):
 
 def _cota_valida(tipo, valor, que):
     try:
-        validar_valor_cota(tipo, valor)
+        validar_cota_pedida(tipo, valor)
     except ErrorBoceto as e:
         raise error("INVALID_DIMENSION", f"{que}: {e}") from e
 

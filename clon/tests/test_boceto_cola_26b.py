@@ -124,3 +124,130 @@ def test_b2032_una_cota_nueva_puede_citar_esa_referencia(ventana):
     lz._abrir_cota("distancia", suelta, QPointF(500, 200))
     lz.entrada.aceptado.emit(["d9"])                        # no mueve lo que mide d9: no hay círculo
     assert lz.entrada is None and len(set(lz.b.cotas) - antes) == 1 and ventana.modo_boceto.terminar() is True
+
+
+# ------------------------------------------------------------ B-2087: el mínimo de 0,001 mm, igual en la API y la caja
+def _llamar(s, herramienta, **args):
+    r = api.llamar(s, herramienta, args)
+    assert r["ok"], r
+    return r["result"]
+
+
+def _sesion():
+    """Un boceto «S» con un rectángulo de 40 × 20 (cuatro líneas) sin cotas."""
+    s = api.Sesion()
+    _llamar(s, "create_sketch", plane="XY", name="S")
+    _llamar(s, "draw_rectangle", sketch="S", x1=10, y1=10, x2=50, y2=30)
+    return s
+
+
+def _boceto_de(s):
+    (op,) = [o for o in s.doc.operaciones if o.TIPO == "boceto"]
+    return s.doc.estado_final.bocetos[op.id].boceto
+
+
+_CHICA = {
+    "add_dimension": lambda li, v: {"type": "distance", "entities": [li[0]], "value": v},
+    "draw_slot": lambda li, v: {"points": [[0, 50], [30, 50]], "width": v},
+    "draw_ellipse": lambda li, v: {"major_radius": 10, "minor_radius": v, "center_x": 60},
+    "create_polygon": lambda li, v: {"radius": v, "center_x": 80, "fully_constrained": True},
+    "sketch_fillet": lambda li, v: {"radius": v, "entity1": li[1], "entity2": li[2]},
+    "sketch_chamfer": lambda li, v: {"distance": v, "line1": li[1], "line2": li[2]},
+    "offset_sketch_curves": lambda li, v: {"distance": v, "entity": li[0], "side_x": 30, "side_y": 90},
+}
+
+
+@pytest.mark.parametrize("caso", list(_CHICA))
+def test_b2087_la_api_no_crea_medidas_que_dirian_cero(caso):
+    s = _sesion()
+    lineas = sorted(i for i, c in _boceto_de(s).curvas.items() if c.tipo == "linea")
+    antes = _boceto_de(s).a_dict()
+    r = api.llamar(s, caso, {"sketch": "S", **_CHICA[caso](lineas, 0.0005)})
+    assert not r["ok"] and "0,001 mm" in r["mensaje"], r
+    assert _boceto_de(s).a_dict() == antes
+
+
+def test_b2087_editar_una_cota_tambien_y_el_minimo_justo_entra():
+    s = _sesion()
+    linea = min(i for i, c in _boceto_de(s).curvas.items() if c.tipo == "linea")
+    cota = _llamar(s, "add_dimension", sketch="S", type="distance", entities=[linea], value=40)["dimension"]["id"]
+    r = api.llamar(s, "edit_dimension", {"sketch": "S", "dimension": cota, "value": 0.0005})
+    assert not r["ok"] and "0,001 mm" in r["mensaje"], r
+    _llamar(s, "edit_dimension", sketch="S", dimension=cota, value=0.001)
+
+
+def test_b2087_la_cota_3d_tambien():
+    s = api.Sesion()
+    _llamar(s, "create_sketch", plane="XY", name="S")
+    linea = _llamar(s, "draw_line_3d", sketch="S", start=[0, 0, 0], end=[10, 0, 5])["entity"]
+    r = api.llamar(s, "add_dimension_3d", {"sketch": "S", "entities": [linea], "value": 0.0005})
+    assert not r["ok"] and "0,001 mm" in r["mensaje"], r
+
+
+def test_b2087_un_archivo_con_una_cota_mas_chica_sigue_abriendo(tmp_path):
+    b = Boceto()
+    linea = b.agregar_linea((0, 0), (0.0005, 0))
+    b.cotas[b.agregar_cota("distancia", [linea], "0.0005")].nombre = "d1"       # como se guardaban antes
+    s = api.Sesion()
+    s.doc.agregar(OpBoceto(s.doc.nuevo_id(), "S", plano="XY", boceto=b))
+    _llamar(s, "save_document", path=str(tmp_path / "chica.omnicad"))
+    s = api.Sesion()
+    _llamar(s, "open_document", path=str(tmp_path / "chica.omnicad"))
+    (op,) = s.doc.operaciones
+    assert op.id in s.doc.estado_final.bocetos and [k.expresion for k in _boceto_de(s).cotas.values()] == ["0.0005"]
+
+
+@pytest.mark.parametrize("herramienta, dicho", [("chaflan", "Muy chica: mínimo 0,001 mm."),
+                                                ("desfase", "El desfase es muy chico: mínimo 0,001 mm.")])
+def test_b2087_la_caja_del_chaflan_y_del_desfase_tambien(ventana, herramienta, dicho):
+    lz = base._boceto(ventana, herramienta, lambda b: b.agregar_rectangulo((0, 0), (40, 20)))
+    boceto, dichos = lz.b.a_dict(), []
+    lz.mensaje.connect(dichos.append)
+    base._clic(lz, 20, 0)                               # la primera línea
+    if herramienta == "chaflan":
+        base._clic(lz, 40, 10)
+    assert lz.entrada is not None
+    base._escribir(lz, "0,0005")
+    base._enter(lz)
+    assert dicho in dichos, dichos
+    assert lz.entrada is not None and lz.b.a_dict() == boceto
+
+
+def _con_cota_por_parametro():
+    """«a» = 40 y una cota d1 = «a / 2» sobre el primer lado."""
+    s = _sesion()
+    linea = min(i for i, c in _boceto_de(s).curvas.items() if c.tipo == "linea")
+    _llamar(s, "create_parameter", name="a", expression="40")
+    _llamar(s, "add_dimension", sketch="S", type="distance", entities=[linea], value="a / 2")
+    return s
+
+
+@pytest.mark.parametrize("nombre, valor", [("d1", "0.0005"), ("a", "0.0008")], ids=["la cota", "el parametro que cita"])
+def test_b2087_los_parametros_tampoco_dejan_una_cota_bajo_el_minimo(nombre, valor):
+    s = _con_cota_por_parametro()
+    antes = s.doc.parametros.a_lista()
+    r = api.llamar(s, "set_parameter", {"name": nombre, "expression": valor})
+    assert not r["ok"] and "Muy chica: mínimo 0,001 mm." in r["mensaje"], r
+    assert s.doc.parametros.a_lista() == antes
+    _llamar(s, "set_parameter", name=nombre, expression="10")
+
+
+def test_b2087_la_tabla_de_parametros_de_la_ventana_dice_lo_mismo(app_qt):
+    from PySide6.QtCore import Qt
+    from omnicad.ui.dialogo_parametros import EXPRESION, NOMBRE, DialogoParametros
+    s = _con_cota_por_parametro()
+    dlg = DialogoParametros(s.doc)
+    dlg.arbol.findItems("d1", Qt.MatchExactly | Qt.MatchRecursive, NOMBRE)[0].setText(EXPRESION, "0.0005")
+    dlg._aceptar()
+    assert dlg.error.text() == "⚠ Muy chica: mínimo 0,001 mm." and s.doc.parametros.evaluar("d1") == 20
+
+
+def test_b2087_una_cota_vieja_bajo_el_minimo_no_frena_a_los_demas_parametros():
+    b = Boceto()
+    linea = b.agregar_linea((0, 0), (0.0005, 0))
+    b.cotas[b.agregar_cota("distancia", [linea], "0.0005")].nombre = "d1"
+    s = api.Sesion()
+    s.doc.agregar(OpBoceto(s.doc.nuevo_id(), "S", plano="XY", boceto=b))
+    _llamar(s, "create_parameter", name="a", expression="40")
+    _llamar(s, "set_parameter", name="a", expression="50")
+    assert s.doc.parametros.evaluar("d1") == 0.0005

@@ -1,5 +1,6 @@
 """LienzoRestriccionesMixin: métodos del lienzo por tema."""
 
+from ..restricciones.boceto import validar_cota_pedida
 from ..restricciones.solver import cotas_que_gobiernan
 from .editor_boceto_comun import (
     ErrorBoceto,
@@ -94,7 +95,7 @@ class LienzoRestriccionesMixin:
             nombre, texto = separar_nombre(v[0])
             self._comprobar_nombre_cota(nombre, cota)
             self._exigir_sin_circulo(texto, cota)
-            self._validar_medida(cota.tipo, self.evaluar(texto, _tipo_valor(cota.tipo), estricto=True))
+            validar_cota_pedida(cota.tipo, self.evaluar(texto, _tipo_valor(cota.tipo), estricto=True))
 
             def cambiar():
                 cota.expresion = texto
