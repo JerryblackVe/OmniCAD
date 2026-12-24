@@ -4,6 +4,7 @@ aplicarlo, corre solo con el Job Object y se avisa que no hay aislamiento de red
 import errno
 import functools
 import hashlib
+import json
 import logging
 import os
 import stat
@@ -128,6 +129,84 @@ def envolver_python(trabajo, argv, lecturas, pythonpath):
         raise OSError(SIN_LINUX)
     return [str(util), *_BANDERAS_UNSHARE, *_comando_lanzador(), str(vacio), str(trabajo), "--lectura", ":".join(rutas),
             "--pythonpath", ":".join(pythonpath), *argv]
+
+
+# B-2109: en Linux el aislamiento es un `chroot` que nace con cada proceso. Lo que la persona elige en un campo «archivo»
+# se anota por plugin (como queda el permiso en el archivo en Windows) y se le monta antes de cada pedido.
+def _lista_elegidos():
+    from . import sdk
+    return sdk.carpeta_datos() / "plugins_archivos_linux.json"
+
+
+def _elegidos():
+    try:
+        datos = json.loads(_lista_elegidos().read_text(encoding="utf-8"))
+    except (OSError, ValueError):     # sin lista o rota: nada elegido
+        return {}
+    return datos if isinstance(datos, dict) else {}
+
+
+def archivos_elegidos(plugin):
+    """{ruta: escribir} de lo que la persona eligió para `plugin` y sigue en la lista de elegidos. Nada de las carpetas de
+    trabajo de los plugins: ahí ellos crean enlaces, y uno «elegido» se podría cambiar para que se monte cualquier cosa."""
+    from . import sdk
+    mios = _elegidos().get(plugin)
+    if not isinstance(mios, dict) or not mios:
+        return {}
+    permitidos = set(sdk._permitidos())     # se lee una vez: esto corre antes de cada pedido
+    trabajos = os.path.realpath(sdk.carpeta_datos() / "plugins_trabajo") + os.sep
+
+    def de_la_persona(r):
+        return not os.path.join(os.path.realpath(os.path.dirname(r)), os.path.basename(r)).startswith(trabajos)
+
+    return {r: bool(e) for r, e in mios.items() if sdk._clave_ruta(r) in permitidos and de_la_persona(r)}
+
+
+def permitir_archivo(ruta, escribir, plugin=None):
+    """El par de `sdk_contenedor_windows.permitir_archivo`: anota `ruta` para ese plugin. Uno nuevo para guardar se crea
+    vacío y devuelve True, para borrarlo si la acción falla."""
+    if not plugin:
+        return False
+    creado = False
+    if escribir:
+        try:
+            os.close(os.open(ruta, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666))
+            creado = True
+        except FileExistsError:
+            pass
+    from . import sdk
+    datos = _elegidos()
+    mios = datos.get(plugin) if isinstance(datos.get(plugin), dict) else {}
+    mios[ruta] = bool(mios.pop(ruta, False) or escribir)
+    datos[plugin] = dict(list(mios.items())[-1000:])
+    sdk._escribir_json(_lista_elegidos(), datos)
+    return creado
+
+
+def olvidar_archivos(plugin, ruta=None):
+    """Borra lo anotado de `plugin`, todo o solo `ruta`. B-1319: un plugin nuevo con el mismo id no hereda lo del anterior.
+    Un archivo que se creó vacío y se borró porque la acción falló tampoco queda: lo que aparezca ahí no lo eligió nadie."""
+    datos = _elegidos()
+    mios = datos.get(plugin)
+    if isinstance(mios, dict) and (ruta is None or ruta in mios):
+        if ruta is None:
+            del datos[plugin]
+        else:
+            del mios[ruta]
+        from . import sdk
+        sdk._escribir_json(_lista_elegidos(), datos)
+
+
+def abrir_en_plugin(pid, archivos):
+    """Monta `archivos` [(ruta, escribir)] dentro del aislamiento vivo cuyo `unshare` es `pid`. `OSError` si alguno no se
+    pudo (los demás quedan montados)."""
+    pedidos = [x for ruta, escribir in archivos for x in ("w" if escribir else "r", ruta)]
+    try:
+        r = subprocess.run([*_comando_lanzador(), "--abrir", str(pid), *pedidos], capture_output=True, timeout=15)
+    except subprocess.TimeoutExpired as exc:
+        raise OSError("abrir el archivo elegido tardó más de 15 s") from exc
+    if r.returncode:
+        raise OSError(r.stderr.decode("utf-8", "replace").strip()[-300:] or f"salió con {r.returncode}")
 
 
 def verificar_version(raiz, inventario, cancelacion=None):

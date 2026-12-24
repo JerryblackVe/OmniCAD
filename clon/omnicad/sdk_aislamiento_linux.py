@@ -9,6 +9,7 @@ import errno
 import os
 import re
 import socket
+import stat
 import sys
 from pathlib import Path
 
@@ -206,8 +207,97 @@ def entorno_motor(comando, bibliotecas=(), pythonpath=None):
     return entorno
 
 
+_CLONE_NEWNS, _CLONE_NEWUSER = 0x00020000, 0x10000000
+_AT_FDCWD, _AT_EMPTY_PATH, _OPEN_TREE_CLONE = -100, 0x1000, 1
+_SOLO_LECTURA, _SIN_SUID, _SIN_DEV, _SIN_EXEC = 1, 2, 4, 8        # MOUNT_ATTR_*
+
+
+class _Atributos(C.Structure):
+    _fields_ = [(n, C.c_uint64) for n in ("poner", "sacar", "propagacion", "userns")]
+
+
+def _llamar(numero, *args):
+    """Llamadas sin envoltorio en libc (x86-64): open_tree 428, move_mount 429, mount_setattr 442 (Linux 5.12)."""
+    r = _LIBC.syscall(C.c_long(numero), *args)
+    if r < 0:
+        raise OSError(C.get_errno(), "Montaje rechazado")
+    return r
+
+
+def _montar_elegido(raiz, ruta, escribir):
+    """El archivo `ruta` del anfitrión, y ninguno más, en la misma ruta dentro de la raíz `raiz` de un aislamiento vivo. El
+    montaje nace aparte ya con sus banderas y recién entonces se pone en su lugar: uno de solo lectura no es escribible
+    ni un instante. El destino se recorre sin seguir enlaces: el plugin no puede desviarlo."""
+    partes = os.path.normpath(ruta).split("/")[1:]
+    if not ruta.startswith("/") or not partes or partes[0] in {r.strip("/") for r in _RESERVADAS}:
+        raise ValueError("Ruta no permitida")
+    origen = os.open(ruta, os.O_PATH)                       # si lo elegido es un enlace, el archivo al que apunta
+    carpeta = os.dup(raiz)
+    abiertos = [origen]
+    try:
+        if not stat.S_ISREG(os.fstat(origen).st_mode):
+            raise ValueError("No es un archivo")
+        for parte in partes[:-1]:
+            try:
+                os.mkdir(parte, dir_fd=carpeta)
+            except FileExistsError:
+                pass
+            siguiente = os.open(parte, os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=carpeta)
+            os.close(carpeta)
+            carpeta = siguiente
+        try:
+            os.close(os.open(partes[-1], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=carpeta))
+        except FileExistsError:
+            pass
+        _LIBC.umount2(f"/proc/self/fd/{carpeta}/{partes[-1]}".encode("utf-8", "surrogateescape"), 2 | 8)   # el anterior: DETACH|NOFOLLOW
+        destino = os.open(partes[-1], os.O_PATH | os.O_NOFOLLOW, dir_fd=carpeta)
+        abiertos.append(destino)
+        if not stat.S_ISREG(os.fstat(destino).st_mode):
+            raise ValueError("Destino inválido")
+        arbol = _llamar(428, C.c_int(origen), C.c_char_p(b""), C.c_uint(_OPEN_TREE_CLONE | _AT_EMPTY_PATH))
+        abiertos.append(arbol)
+        poner = _SIN_SUID | _SIN_DEV | _SIN_EXEC | (0 if escribir else _SOLO_LECTURA)
+        atributos = _Atributos(poner, 0, 0, 0)
+        _llamar(442, C.c_int(arbol), C.c_char_p(b""), C.c_uint(_AT_EMPTY_PATH), C.byref(atributos),
+                C.c_size_t(C.sizeof(atributos)))
+        _llamar(429, C.c_int(arbol), C.c_char_p(b""), C.c_int(destino), C.c_char_p(b""), C.c_uint(0x04 | 0x40))
+    finally:
+        for fd in (carpeta, *abiertos):
+            os.close(fd)
+
+
+def _abrir(argumentos):
+    """`--abrir PID (r|w ruta)…` (B-2109): entra al aislamiento YA corriendo (PID = su `unshare`) y le monta los archivos
+    que la persona eligió. Lo lanza OmniCAD, nunca el plugin."""
+    pid = int(argumentos[0])
+    hijo = int(Path(f"/proc/{pid}/task/{pid}/children").read_text().split()[0])
+    raiz = os.open(f"/proc/{hijo}/root", os.O_PATH)          # antes de entrar: su raíz es el `chroot`
+    espacios = [os.open(f"/proc/{hijo}/ns/{n}", os.O_RDONLY) for n in ("user", "mnt")]
+    for fd, tipo in zip(espacios, (_CLONE_NEWUSER, _CLONE_NEWNS), strict=True):
+        _exigir(_LIBC.setns(fd, tipo))
+    banderas = _REMOUNT | _NOSUID | _NODEV | _NOEXEC
+    _montar(None, f"/proc/self/fd/{raiz}", banderas=banderas)              # escribible solo mientras se crean los lugares
+    fallos = []
+    try:
+        for modo, ruta in zip(argumentos[1::2], argumentos[2::2], strict=True):
+            try:
+                _montar_elegido(raiz, ruta, modo == "w")
+            except (OSError, ValueError) as exc:
+                fallos.append(f"{ruta}: {exc}")
+    finally:
+        _montar(None, f"/proc/self/fd/{raiz}", banderas=banderas | _RO)
+    if fallos:
+        raise ValueError("; ".join(fallos))
+
+
 def principal():
     """`main` con el código 125 que espera el ejecutor; la app instalada entra por acá (`--lanzador-aislado`)."""
+    if sys.argv[1:2] == ["--abrir"]:
+        try:
+            return _abrir(sys.argv[2:])
+        except (OSError, ValueError, IndexError) as exc:
+            print(f"{type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+            raise SystemExit(125) from None
     try:
         main()
     except (OSError, ValueError, IndexError) as exc:
