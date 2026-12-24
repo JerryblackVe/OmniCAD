@@ -6,14 +6,17 @@ import threading
 from itertools import accumulate, chain, product
 
 from .. import nativo
-from ..timeline.parametros import TEXTO, Magnitud, unidad_de
+from ..timeline.parametros import TEXTO, Magnitud, texto_resuelto, unidad_de
 from ..timeline.parametros import evaluar as evaluar_expresion
 from ..restricciones import objetos as _objetos
+from ..restricciones.boceto import expresiones_de_texto
 from .editor_boceto_comun import (
+    ANGULO,
     AVISO_BORRADAS,
     Boceto,
     COMANDO_PROYECCION,
     Circulo,
+    ESCALAR,
     ErrorBoceto,
     ErrorExpresion,
     Indice,
@@ -318,14 +321,40 @@ class LienzoBaseMixin:
             expr = re.sub(rf"\b{re.escape(nombre)}\b", f"({valor!r} {unidad})", expr)
         if de_aca:
             nombres = self.valores_parametros()
-            for n in de_aca:
-                p = self.parametro(n)
-                valor = self.evaluar(p.expresion, p.tipo, unidad=p.unidad)
-                nombres[n] = Magnitud(valor, unidad_de(p.tipo, p.unidad).dim)
+            self._recalcular(nombres, de_aca)
             return evaluar_expresion(expr, tipo, nombres, estricto, unidad)
         if unidad:
             return evaluar_expresion(expr, tipo, self.valores_parametros(), estricto, unidad)
         return self._evaluar_doc(expr, tipo, True) if estricto else self._evaluar_doc(expr, tipo)
+
+    def _recalcular(self, nombres, cuales):
+        for n in cuales:
+            p = self.parametro(n)
+            valor = self.evaluar(p.expresion, p.tipo, unidad=p.unidad)
+            nombres[n] = Magnitud(valor, unidad_de(p.tipo, p.unidad).dim)
+
+    def valores_de_aca(self, texto=None):
+        """`valores_parametros`, con las cotas de ESTE boceto y los parámetros que salen de ellas como están ahora: con
+        eso se dibujan los textos con {fórmula} (B-2031). Con `texto`, solo lo que citan sus {llaves}: se llama al
+        dibujar, y evaluar 150 cotas costaba 9 ms por texto."""
+        valores = self.valores_parametros()
+        propias = {k.nombre: k for k in self.b.cotas.values() if k.nombre}
+        if not propias:
+            return valores
+        usados = valores.keys() | propias.keys()
+        if texto is not None:
+            usados = {n for e in expresiones_de_texto(texto) for n in nombres_usados(e)}
+        derivados = [n for n in usados - propias.keys() if self._usa_lo_de_aca(n, propias, set())]
+        try:
+            for n in usados & propias.keys():
+                cota = propias[n]
+                tipo = _tipo_valor(cota.tipo)
+                dim = unidad_de(tipo, "deg" if cota.tipo == "angulo" else "mm").dim
+                valores[n] = Magnitud(self.evaluar(n, tipo), dim)
+            self._recalcular(valores, derivados)
+        except (ErrorExpresion, ErrorBoceto):
+            pass                    # una expresión rota la avisa `resolver`; se dibuja con lo que había
+        return valores
 
     def _usa_lo_de_aca(self, nombre, propias, vistos):
         """¿El parámetro del documento se calcula, directa o indirectamente, con una cota de este boceto?"""
@@ -365,6 +394,12 @@ class LienzoBaseMixin:
         except (ErrorExpresion, ErrorBoceto) as e:
             self.mensaje.emit(f"Hay una cota o patrón con expresión inválida: {e}")
             valores = {}
+        if _objetos.expresiones(self.b):      # B-2031: un objeto vectorial con fórmula sigue a la cota que se edita
+            try:
+                _objetos.evaluar(self.b, lambda v, k: self.evaluar(
+                    v, ANGULO if k == "angulo" else ESCALAR if k in ("sx", "sy") else LONGITUD))
+            except (ErrorExpresion, ErrorBoceto) as e:
+                self.mensaje.emit(str(e))
         self._soltando = None         # B-1530: lo que faltaba acomodar del último arrastre ya no vale
         previo = self.resultado if rapido or arrastrado is None else None
         t0 = time.perf_counter()
@@ -777,11 +812,14 @@ class LienzoBaseMixin:
 
     def _polilineas_con(self, c, pasos_de):
         if isinstance(c, Texto) and c.parametro_texto:
-            from ..timeline.operaciones import _contenido_texto, texto_con_valores
+            from ..timeline.operaciones import _contenido_texto
             valores = self.valores_parametros()
             if c.parametro_texto in valores:
+                contenido = _contenido_texto(c, valores)
+                if "{" in contenido:
+                    valores = self.valores_de_aca(contenido)
                 c = copy.copy(c)
-                c.texto = texto_con_valores(_contenido_texto(c, valores), valores)
+                c.texto = texto_resuelto(contenido, valores)     # una fórmula que ya no da no corta el dibujo
                 from ..restricciones import objetos
                 prims = primitivas_entidad(c, self.b.coords, curvas=self.b.curvas)
                 return [_muestras(p, pasos_de(p)) for p in objetos.aplicar_a_primitivas(self.b, c.id, prims)]
@@ -804,7 +842,8 @@ class LienzoBaseMixin:
         try:
             for c, _texto in ligados:
                 try:
-                    c.texto = texto_con_valores(_contenido_texto(c, valores), valores)
+                    contenido = _contenido_texto(c, valores)
+                    c.texto = texto_con_valores(contenido, self.valores_de_aca(contenido))
                 except ErrorExpresion:       # un {nombre} que no existe: el paso lo avisa; los demás perfiles siguen
                     pass
             return self.b.geometria()
