@@ -1806,8 +1806,11 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
         raise geo.ErrorGeometria("Hay dos perfiles en el mismo lugar.")
     grilla = np.array([[tramo(contornos[i], tramos[i], j) for j in range(k)] for i in range(n)])     # perfil, tramo, punto, xyz
     enderezada = grilla if giro is None else np.array([g @ m for g, m in zip(grilla, quieto, strict=True)])
-    sin_condicion = CubicSpline(x_reales, np.concatenate([enderezada, enderezada[:1]]) if cerrada else enderezada, axis=0,
-                                bc_type="periodic" if cerrada else "not-a-knot")
+    if cerrada and not rieles and version >= 6:
+        sin_condicion = _vuelta_catmull_rom(x_reales, enderezada)
+    else:
+        sin_condicion = CubicSpline(x_reales, np.concatenate([enderezada, enderezada[:1]]) if cerrada else enderezada, axis=0,
+                                    bc_type="periodic" if cerrada else "not-a-knot")
 
     def en_tramo(i, f):
         """La sección a la fracción `f` del tramo `i`, sin condiciones ni corrimiento (girada, si los planos giran)."""
@@ -1974,6 +1977,20 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
             hacia = ([c[0] - c.mean(axis=0) for c in contornos], medido)    # cada perfil arranca en el primer riel
         derivas.append((giro, lambda i, f: correr(en_tramo(i, f), i, f).mean(axis=0), hacia))
     return ts.Shape()
+
+
+def _vuelta_catmull_rom(x, valores):
+    """B-1956: interpolación del solevado cerrado como en Fusion (Catmull-Rom): en cada sección la tangente sale solo de las
+    dos vecinas, pesadas por la distancia a cada una. `x` son las posiciones de las secciones, con la vuelta al final.
+    Cuatro círculos r5 a radio 30 dan 4100·π mm³ y, a 45°, centro en 26,52 y ancho 8,84, lo medido en Fusion (la spline
+    periódica daba 29,17 y 14 373 mm³). Con separaciones desiguales el peso por distancia no está medido en Fusion."""
+    from scipy.interpolate import CubicHermiteSpline
+
+    h = np.diff(x).reshape(-1, *[1] * (valores.ndim - 1))
+    sale = np.diff(np.concatenate([valores, valores[:1]]), axis=0) / h          # pendiente hacia la siguiente
+    antes, llega = np.roll(h, 1, axis=0), np.roll(sale, 1, axis=0)
+    tangentes = (h * llega + antes * sale) / (antes + h)
+    return CubicHermiteSpline(x, np.concatenate([valores, valores[:1]]), np.concatenate([tangentes, tangentes[:1]]), axis=0)
 
 
 def _giro_de_planos(secs, riel, en_riel):
@@ -2197,7 +2214,8 @@ def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), li
         if notas is not None and not reglada and _estrangulada(forma, secs):
             notas.append(ANGOSTADA)
         if cerrada and not reglada and avisos is None and _anillo_quebrado(forma, secs):
-            forma = _solevar_con_rieles(secs, [], cerrada=True, notas=notas)      # B-1956
+            forma = _solevar_con_rieles(secs, [], cerrada=True, notas=notas,       # B-1956
+                                        version=version if version >= 6 else 3)    # guardada antes: la lámina de entonces
     forma = _simplificar(forma)
     return _simplificar(geo.unificar_caras(forma)) if fusionar_tangentes else forma
 
