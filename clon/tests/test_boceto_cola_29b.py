@@ -6,6 +6,7 @@ from PySide6.QtTest import QTest
 
 import test_boceto_rep_l1 as l1
 import test_boceto_rep_pantalla as pantalla
+from omnicad.restricciones.boceto_geometria import dominio, evaluar_primitiva
 from test_boceto_rep_pantalla import _boceto, _clic, _procesar, _triangulo_imposible
 
 app_qt, ventana_del_modulo, ventana = pantalla.app_qt, pantalla.ventana_del_modulo, pantalla.ventana      # las mismas fixtures
@@ -130,3 +131,75 @@ def test_b1907_una_cota_de_angulo_con_la_caja_vacia_queda_como_se_mostraba(venta
     lz.entrada.campos[0].clear()
     l1._enter(lz)
     assert [c.expresion for c in lz.b.cotas.values()] == [mostrado] and mostrado == "33.275"
+
+
+# ------------------------------------------------------------ B-1692: tras el empalme, la cota conservada mueve la línea
+def _empalme_sin_tocarse(b, cortar):
+    a, c, d, e = (b.agregar_punto(*q) for q in ((-20, 0), (-2, 0), (0, 2), (0, 20)))
+    l1, l2 = b.agregar_linea(a, c), b.agregar_linea(d, e)
+    k = b.agregar_cota("distancia", [l1], "18")
+    getattr(b, cortar)(l1, l2, 5)
+    return l1, k
+
+
+@pytest.mark.parametrize("cortar", ["empalme", "chaflan"])
+@pytest.mark.parametrize(("acomodo", "largo", "punta"), [(2, "25", -27.0), (2, "10", -12.0), (1, "25", -20.0)])
+def test_b1692_la_cota_de_una_linea_que_no_llegaba_sigue_moviendo_la_linea(ventana, cortar, acomodo, largo, punta):
+    lz = _boceto(ventana, "seleccionar", lambda b: None)
+    lz.b.acomodo = acomodo                                     # 1: un archivo ya guardado se acomoda como antes
+    hechos = []
+    assert lz.aplicar_cambio(lambda: hechos.append(_empalme_sin_tocarse(lz.b, cortar)))
+    (linea, cota), = hechos
+
+    def cambiar():
+        lz.b.cotas[cota].expresion = largo
+    assert lz.aplicar_cambio(cambiar) and lz.resultado.ok
+    x = [lz.b.coords(p)[0] for p in lz.b.curvas[linea].extremos()]
+    assert min(x) == pytest.approx(punta, abs=1e-6) and max(x) == pytest.approx(-5.0, abs=1e-6)
+    assert lz.b.medir(lz.b.cotas[cota]) == pytest.approx(float(largo), abs=1e-6)
+
+
+def test_b1692_un_punto_puesto_sobre_la_linea_se_sigue_moviendo_el(ventana):
+    lz = _boceto(ventana, "seleccionar", lambda b: None)
+    hechos = []
+
+    def armar():
+        a, c = lz.b.agregar_punto(0, 0), lz.b.agregar_punto(20, 0)
+        p = lz.b.agregar_punto(8, 0)
+        lz.b.agregar_restriccion("coincidente", [p, lz.b.agregar_linea(a, c)])
+        hechos.append((a, p, lz.b.agregar_cota("distancia", [a, p], "8")))
+    assert lz.aplicar_cambio(armar)
+    (a, p, cota), = hechos
+
+    def cambiar():
+        lz.b.cotas[cota].expresion = "12"
+    assert lz.aplicar_cambio(cambiar)
+    assert lz.b.coords(p)[0] == pytest.approx(12.0, abs=1e-6) and lz.b.coords(a) == pytest.approx((0, 0), abs=1e-6)
+
+
+# ------------------------------------------------------------ B-1696: la manija activada después de espejar
+def _muestras(b, sid):
+    prim = b.primitivas(sid)[0]
+    t0, t1, _periodica = dominio(prim)
+    return [evaluar_primitiva(prim, t0 + (t1 - t0) * i / 20)[0] for i in range(21)]
+
+
+@pytest.mark.parametrize("pts", [[(2, 0), (8, 6), (14, 0)], [(0, 0), (8, 6), (14, 0)]])
+@pytest.mark.parametrize("en", ["original", "copia"])
+def test_b1696_la_manija_activada_despues_de_espejar_queda_en_las_dos(ventana, pts, en):
+    lz = _boceto(ventana, "seleccionar", lambda b: None)
+    hechos = []
+
+    def armar():
+        s = lz.b.agregar_spline([lz.b.agregar_punto(*q) for q in pts])
+        eje = lz.b.agregar_linea(lz.b.agregar_punto(0, -10), lz.b.agregar_punto(0, 10))
+        hechos.extend([s, next(i for i in lz.b.simetria([s], eje) if lz.b.curvas[i].tipo == "spline")])
+    assert lz.aplicar_cambio(armar)
+    s, espejada = hechos
+    tocada = s if en == "original" else espejada
+    punto = lz.b.curvas[tocada].pts[1]
+    assert lz.aplicar_cambio(lambda: lz.b.activar_manija(tocada, punto, 40.0, 8.0), operacion=True)
+    assert len(lz.b.curvas[s].manijas) == len(lz.b.curvas[espejada].manijas) == 1
+    reflejo = sorted((-x, y) for x, y in _muestras(lz.b, s))
+    for a, b in zip(reflejo, sorted(_muestras(lz.b, espejada)), strict=True):
+        assert a == pytest.approx(b, abs=1e-6)
