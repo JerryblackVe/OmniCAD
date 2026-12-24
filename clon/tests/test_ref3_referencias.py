@@ -488,3 +488,60 @@ def test_la_cara_exacta_en_su_posicion_no_se_pierde_por_la_vecindad():
     paso("shell", body=cuerpo.nombre, faces=[f"{cuerpo.nombre}/F19"], thickness=1, tangent_chain=False)
     paso("set_parameter", name="D", expression="10 mm")
     assert s.doc.resultados[-1].estado != "error", s.doc.resultados[-1].mensaje
+
+
+def _viejo_girado():
+    """Placa con chaflán guardada «vieja» (sin entorno ni historia) y girada: el paso queda con «Revisá»."""
+    s = _placa_con_chaflan()
+    chaflan = s.doc.operaciones[-1]
+    for r in _refs(chaflan.p):
+        dict.pop(r, "entorno", None)
+        dict.pop(r, "historia", None)
+    _llamar(s, "set_parameter", name="g", expression="90 deg")
+    return s, chaflan.id
+
+
+def test_aceptar_un_paso_con_aviso_lo_quita_y_no_vuelve(tmp_path):
+    """REF-4: abrir el paso con «Revisá», Aceptar sin cambiar nada (acá por MCP), guardar y reabrir lo deja limpio,
+    hasta que la pieza vuelva a girar."""
+    s, paso = _viejo_girado()
+    dudas = lambda doc: _DUDA in doc.resultados[doc.indice(paso)].mensaje
+    assert dudas(s.doc)
+    _llamar(s, "edit_feature", feature=paso, params={"distancia": "1 mm"})      # el mismo valor
+    assert not dudas(s.doc)
+    ruta = tmp_path / "aceptado.omnicad"
+    proyecto.guardar(s.doc, ruta)
+    doc = proyecto.abrir(ruta)
+    doc.recalcular(0)
+    assert not dudas(doc)
+    s.doc = doc
+    _llamar(s, "set_parameter", name="g", expression="180 deg")
+    assert dudas(s.doc)
+
+
+def test_terminar_un_boceto_con_aviso_lo_quita(tmp_path, monkeypatch):
+    """REF-4: por la ventana, el boceto no cambia al terminarlo, pero confirma la cara: el aviso no vuelve."""
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from omnicad.ui.preferencias import Preferencias
+    from omnicad.ui.ventana import VentanaPrincipal
+
+    s = _placa_con_chaflan()
+    cara = max(_llamar(s, "find_faces")["faces"], key=lambda f: f.get("normal", (-9,))[0])
+    _llamar(s, "create_sketch", plane=cara["id"])
+    boceto = s.doc.operaciones[-1].id
+    _llamar(s, "set_parameter", name="g", expression="90 deg")
+    v = VentanaPrincipal(prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
+    try:
+        v.doc = s.doc
+        dudas = lambda: _DUDA in s.doc.resultados[s.doc.indice(boceto)].mensaje
+        assert dudas()
+        v.editar_operacion(boceto)
+        app.processEvents()
+        assert v.modo_boceto.terminar()
+        assert not dudas()
+    finally:
+        v.doc.modificado = False
+        v.close()

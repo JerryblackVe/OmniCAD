@@ -34,12 +34,13 @@ from ..registro_uso.ganchos import calculo as registrar_calculo
 
 from ..nucleo import consultas, intercambio
 from ..nucleo.geometria import ErrorGeometria
+from ..nucleo import referencias as motor_refs
 from ..nucleo.perfiles import referencia
 from ..nucleo.solidos_crear_solevacion import NO_APLICADO
 from ..restricciones import ErrorBoceto
 from . import congelado
 from .entidades import (ErrorReferencia, cambiar_refs, completar, entorno_en_componente, es_de_texto,
-                        problema_perfil)
+                        problema_perfil, resolver as resolver_ref)
 from .operaciones import (HEREDABLES, TIPOS_OPERACION, TODAS, Contexto, Cuerpo, ErrorOperacion, EstadoModelo, OpBoceto,
                           OpCongelada, OpQuitada, clase_de_paso, clase_operacion, es_tipo_plugin, exigir_nombre, operacion_desde_dict,
                           propiedades_cuerpo, _deps_objetivo, fijar_cotas_borradas)
@@ -550,6 +551,24 @@ class Documento:
 
         _refs_de(op, sellar)
 
+    def _reanclar(self, op, indice):
+        """REF-4: Aceptar un paso que avisaba «puede haber tomado otra» confirma lo que muestra: sus referencias se
+        vuelven a tomar de ahí y el aviso no vuelve hasta que cambie la pieza."""
+        estado = self.estado_en(indice)
+        de = self._historia(indice, self._valores_o_nada() or {})
+
+        def una(r):
+            try:
+                with motor_refs.anotar_dudas([], op.nombre, de):
+                    sub = resolver_ref(r, estado).forma
+                nueva = motor_refs.referencia(r["cuerpo"], sub, estado.cuerpos[r["cuerpo"]].forma)
+            except Exception:  # noqa: BLE001 — una mejora (B-453): sin ella queda la referencia de antes
+                log.warning("No se volvió a tomar una referencia de %s:\n%s", op.id, traceback.format_exc())
+                return r
+            return nueva if "indice" in nueva else r
+
+        _refs_de(op, una)
+
     def completar_referencias(self, desde=0, *nuevas):
         """REF-3 (B-2022): antes de cambiar un diseño abierto, completa las referencias viejas de los pasos desde `desde`
         (los que se van a recalcular) y de las versiones `nuevas` de pasos, contra el cuerpo tal como se abrió; desde ahí
@@ -923,6 +942,8 @@ class Documento:
         tabla, contador = self._tabla_cotas(self.operaciones[:i] + [nueva] + self.operaciones[i + 1:])
         desde = min(i, self._primer_afectado(tabla))
         self.completar_referencias(desde, nueva)
+        if "puede haber tomado" in (self.resultados[i].mensaje or ""):
+            self._reanclar(nueva, i)
         self._sellar_historia(nueva, i)
         cambio = {"tipo": "reemplazar", "indice": i, "operacion": nueva.a_dict()}
         # P-444: sin booleanas en lo que se recalcula (todo barato, `_barata`) no hay caída nativa que aislar: fijar un
