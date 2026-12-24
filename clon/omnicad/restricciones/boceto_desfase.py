@@ -4,7 +4,7 @@ import math
 import numpy as np
 
 from .boceto_entidades import (
-    Arco, ArcoElipse, Circulo, Elipse, ErrorBoceto, _exigir_radio_positivo, Linea, MEDIDA_MINIMA, _numero, Spline,
+    Arco, ArcoElipse, Circulo, COTA_MINIMA, Elipse, ErrorBoceto, _exigir_radio_positivo, Linea, MEDIDA_MINIMA, _numero, Spline,
     validar_valor_cota,
 )
 from .boceto_geometria import (
@@ -229,8 +229,8 @@ class _Desfase:
             raise ErrorBoceto("La distancia de desfase no es válida.")
         if distancia == 0:
             raise ErrorBoceto("La distancia de desfase es cero.")
-        if abs(distancia) < 1e-4:      # H125: la copia quedaba encima de la original (el mismo tope que el Empalme, B-510)
-            raise ErrorBoceto("El desfase es muy chico: mínimo 0,0001 mm.")
+        if abs(distancia) < COTA_MINIMA:    # H125: la copia quedaba encima; B-2087: y su cota diría «0 mm»
+            raise ErrorBoceto("El desfase es muy chico: mínimo 0,001 mm.")
         validar_valor_cota("desfase", abs(distancia))
         if distancia < 0:
             distancia, invertir = -distancia, not invertir
