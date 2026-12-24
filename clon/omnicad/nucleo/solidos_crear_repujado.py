@@ -31,7 +31,8 @@ def repujado(cuerpo, caras_perfil, cara_objetivo, profundidad, *, tipo="relieve"
 
 
 def repujado_en_cuerpos(objetivos, caras_perfil, profundidad, *, tipo="relieve", envolver=True, adaptar=True,
-                        cadena_tangente=False, desfase_h=0.0, desfase_v=0.0, giro=0.0, invertir=False, envuelto=None):
+                        cadena_tangente=False, desfase_h=0.0, desfase_v=0.0, giro=0.0, invertir=False, envuelto=None,
+                        recto=False):
     """Repujado (Emboss) de Fusion [SLD-EMBOSS]: "relieve" agrega material, "grabado" lo quita. La profundidad
     negativa SIEMPRE graba (Deboss), sin importar el «tipo» elegido (Fusion: «Negative values create a Deboss
     effect»; no se invierte dos veces). `objetivos` = [(cuerpo, cara o lista de caras)]; devuelve los cuerpos
@@ -45,7 +46,7 @@ def repujado_en_cuerpos(objetivos, caras_perfil, profundidad, *, tipo="relieve",
     Cara cilíndrica (envolver por defecto): el boceto (en un plano paralelo al eje) se enrolla sobre el cilindro
     conservando las longitudes (arco = distancia en el boceto) y se le da espesor radial.
     `envuelto` (el boceto está sobre la hoja de su cara curva, P-76; es el ancla [u, v] de la hoja): envuelve sin pedir
-    `envolver` también en un CONO.
+    `envolver` también en un CONO. Con `recto` (P-607, Extruir en forma «Recto») no se envuelve: ver `_recto_en_cara`.
     Otras caras curvas (esfera, forma libre; cono sin `envuelto`): el boceto se proyecta según su normal sobre la cara, del lado
     que lo mira, y se engrosa según la normal de la cara (`_proyectar_en_cara`).
     `cadena_tangente` agrega caras conectadas tangencialmente, pero esas caras agregadas reciben solo lo que les cae
@@ -107,6 +108,9 @@ def repujado_en_cuerpos(objetivos, caras_perfil, profundidad, *, tipo="relieve",
         pl_perfil = geo.plano_de_cara(perfiles[0])
         alineados = _alinear_repujado(perfiles, pl_perfil, desfase_h, desfase_v, giro)
         prof, efecto = -profundidad if invertir else profundidad, "relieve" if es_relieve else "grabado"
+        if recto and envuelto:
+            herramientas[i].append(_recto_en_cara(alineados, cara, objetivos[i][0], sentido * profundidad, envuelto))
+            continue
         herramientas[i].append(_envolver_en_cara(alineados, cara, prof, efecto, recortar=cadena_tangente, ancla=envuelto)
                                if cilindro or desarrollable else _proyectar_en_cara(alineados, cara, pl_perfil, prof, efecto))
     for grupo in grupos:
@@ -118,6 +122,46 @@ def repujado_en_cuerpos(objetivos, caras_perfil, profundidad, *, tipo="relieve",
     operacion = "unir" if es_relieve else "cortar"
     return [_validar(_unificar(_aplicar_a_cuerpo(cuerpo, hs, operacion)), "Repujado") if hs else cuerpo
             for (cuerpo, _), hs in zip(objetivos, herramientas, strict=True)]
+
+
+def _recto_en_cara(perfiles, cara, cuerpo, distancia, ancla):
+    """P-607: frente plano y lados paralelos. El dibujo (plano en la hoja tangente en el ancla) pasa sin deformarse al
+    plano tangente de la cara bajo su centro y se estira por esa normal hasta `distancia` (positiva sale del cuerpo y une;
+    negativa entra y corta), arrancando en la cara. Centrado en el ancla, los dos planos son el mismo."""
+    from OCP.BRep import BRep_Tool
+    from OCP.Geom import Geom_Line
+    from OCP.GeomAPI import GeomAPI_IntCS
+    from OCP.gp import gp_Dir
+    from .consultas import centroide
+    from .envolver import ancla_de_cara, hoja_de_cara
+
+    mapa = hoja_de_cara(cara, ancla)
+    hoja = mapa.plano_hoja()
+    centro = np.mean([centroide(f) for f in perfiles], axis=0)        # el mismo centro y la misma cuenta que la flecha
+    x, y, h = float((centro - hoja.origen) @ hoja.u), float((centro - hoja.origen) @ hoja.v), 1e-4
+    if abs(x) > mapa.limite_x:                            # más de media vuelta: como en «Curvo», cae afuera (B-220)
+        raise geo.ErrorGeometria("El perfil recto se sale de la cara.")
+    punto, x0, x1, y0, y1 = mapa.a_cara([[x, y], [x - h, y], [x + h, y], [x, y - h], [x, y + h]])
+    bajo = geo.Plano.desde_marco(punto, np.cross(x1 - x0, y1 - y0), x1 - x0)
+    giro = np.column_stack([bajo.u, bajo.v, bajo.normal]) @ np.column_stack([hoja.u, hoja.v, hoja.normal]).T
+    perfiles = [TopoDS.Face(geo.transformar(f, np.column_stack([giro, punto - giro @ centro]))) for f in perfiles]
+    punto, n = _normal_orientada(cara, *ancla_de_cara(cara, punto))   # hacia afuera del material (en un agujero, al eje)
+    superficie = BRep_Tool.Surface_s(cara)
+    alturas = [0.0]                                       # cuánto se aparta la cara del plano tangente, bajo el perfil
+    for q in (q for f in perfiles for q in np.asarray(geo.teselar(f)[0], float).reshape(-1, 3)):
+        cruce = GeomAPI_IntCS(Geom_Line(gp_Pnt(*q), gp_Dir(*n)), superficie)
+        ts = [cruce.Parameters(k)[2] for k in range(1, cruce.NbPoints() + 1)] if cruce.IsDone() else []
+        if not ts:
+            raise geo.ErrorGeometria("El perfil recto se sale de la cara.")
+        alturas.append(min(ts, key=abs))
+    base, tope = (min(alturas) - 0.5, distancia) if distancia > 0 else (distancia, max(alturas) + 0.5)
+    prisma = geo.extruir([_trasladar(f, n * base) for f in perfiles], n, tope - base)
+    if distancia < 0:
+        return prisma
+    # lo de afuera del cuerpo que llega al frente (en una pared fina, lo que cae del otro lado no va)
+    frente = [s for s in geo.solidos(geo.booleano(prisma, cuerpo, "cortar"))
+              if max((np.asarray(geo.teselar(s)[0], float).reshape(-1, 3) - punto) @ n) >= distancia - 1e-3]
+    return geo.compuesto(frente)
 
 
 def _alinear_repujado(perfiles, plano, desfase_h, desfase_v, giro):

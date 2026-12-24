@@ -128,7 +128,7 @@ def test_lo_que_no_vale_sobre_una_cara_curva_va_en_gris(ventana):
     panel = _abrir(ventana)
     assert _habilitadas(panel, "operacion") == ["unir", "cortar"]
     assert _habilitadas(panel, "tipo") == ["solida"]
-    for clave in ("inicio", "direccion", "extension", "conicidad", "invertir"):
+    for clave in ("inicio", "direccion", "extension", "invertir"):
         assert not panel.widgets[clave].isEnabled(), clave
         assert panel.widgets[clave].toolTip() == "No disponible: sobre una cara curva.", clave
     panel.set_valor("perfiles", [])        # sin el perfil curvo vuelve todo

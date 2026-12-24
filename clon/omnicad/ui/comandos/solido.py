@@ -167,6 +167,9 @@ class Extruir(Comando):
                       filtros_si=lambda v: {"perfil", "cara_plana"} | (
                           {"curva_boceto", "sin_construccion"} if v.get("tipo") == "delgada" else set()),
                       desvio=_otro_plano),
+            Opciones("forma_cara", "Forma", {"curvo": "Curvo", "recto": "Recto"},         # P-607
+                     visible_si=lambda v: curva(v) is not None,
+                     ayuda="Curvo sigue la cara. Recto deja el frente plano y los lados paralelos."),
             Opciones("inicio", "Inicio", {"plano": ("Plano de perfil", "ini_plano"), "desfase": ("Desfase", "ini_desfase"),
                                           "objeto": ("Objeto", "ini_objeto")}, avanzado=True, motivo_si=curva),
             Expresion("desfase_inicio", "Desfase de inicio", "0 mm", visible_si=lambda v: v.get("inicio") in ("desfase", "objeto"), avanzado=True),
@@ -184,7 +187,8 @@ class Extruir(Comando):
                      visible_si=lambda v: v.get("extension") == "objeto" or (dos(v) and v.get("extension2") == "objeto"), avanzado=True),
             Expresion("desfase_hasta", "Desfase del límite", "0 mm",
                       visible_si=lambda v: v.get("extension") == "objeto" or (dos(v) and v.get("extension2") == "objeto"), avanzado=True),
-            Expresion("conicidad", "Ángulo de conicidad", "0 deg", ANGULO, rango=(-89, 89), motivo_si=curva),   # P-140: a la vista bajo Distancia, como Fusion
+            Expresion("conicidad", "Ángulo de conicidad", "0 deg", ANGULO, rango=(-89, 89),   # P-140: a la vista bajo Distancia, como Fusion
+                      visible_si=lambda v: curva(v) is None),     # P-607: sobre una cara curva su lugar lo toma «Forma» (UX-5)
             Casilla("invertir", "Invertir dirección", avanzado=True, motivo_si=curva),
             Opciones("extension2", "Tipo de extensión del lado 2", EXTENSIONES, visible_si=dos, avanzado=True),
             Expresion("distancia2", "Distancia del lado 2", "0 mm",
@@ -249,6 +253,7 @@ class Extruir(Comando):
                                          "distancia", "invertir", "conicidad", "distancia2", "conicidad2", "espesor",
                                          "ubicacion", "operacion", "hasta_modo", "desfase_hasta", "extension2")}
         params["cadena"] = bool(v.get("cadena", True))
+        params["forma_cara"] = v.get("forma_cara") or "curvo"
         params.update(boceto=boceto, perfiles=perfiles, caras=caras, curvas=curvas,
                       objetivos=[] if v.get("operacion") == "componente_nuevo" else objetivos(v),
                       objetivo="", inicio_objeto=ref1(v, "inicio_objeto"), hasta=ref1(v, "hasta"),

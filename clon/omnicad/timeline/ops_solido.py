@@ -453,7 +453,7 @@ class OpRepujado(_OpCrear):
     TIPO, ETIQUETA, ICONO = "repujado", "Repujado", "Ⓐ"
     PARAMS = {"perfiles": [], "cara": None, "caras": [], "profundidad": "1 mm", "tipo": "relieve",
               "envolver": False, "cadena_tangente": False, "desfase_h": "0 mm", "desfase_v": "0 mm",
-              "giro": "0 deg", "invertir": False}
+              "giro": "0 deg", "invertir": False, "recto": False}      # recto: lo pone Extruir (P-607)
     EXPRESIONES = ("profundidad", "desfase_h", "desfase_v", "giro")
     OPCIONES = {"tipo": ("relieve", "grabado")}
     REFS = ("perfiles", "cara", "caras")
@@ -480,7 +480,7 @@ class OpRepujado(_OpCrear):
                                            desfase_h=ctx.evaluar(self.p["desfase_h"]),
                                            desfase_v=ctx.evaluar(self.p["desfase_v"]),
                                            giro=ctx.evaluar(self.p["giro"], ANGULO), invertir=self.p["invertir"],
-                                           envuelto=envuelto)
+                                           envuelto=envuelto, recto=bool(self.p.get("recto")))
         for c, forma in zip(cuerpos, nuevas, strict=True):
             c.forma = forma
         self._registrar_usados(list(por_cuerpo))
