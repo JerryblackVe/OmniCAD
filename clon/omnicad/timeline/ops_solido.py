@@ -355,6 +355,12 @@ class OpSolevacion(_OpCrear):
         self._aplicar(estado, ctx, forma)
 
 
+def _ancho_en(forma, normal):
+    """Cuánto ocupa la caja envolvente de `forma` a lo largo de `normal`."""
+    mn, mx = geo.caja_envolvente(forma)
+    return sum(abs(n) * (b - a) for n, a, b in zip(normal, mn, mx, strict=True))
+
+
 class OpNervio(_OpCrear):
     """Nervio de Fusion [SLD-RIB]: pared desde una o varias curvas abiertas del boceto hasta el cuerpo, un nervio
     por curva en un solo paso. `direccion` es la Direction y el Start de Fusion juntos: simétrica, o a un lado
@@ -384,10 +390,14 @@ class OpNervio(_OpCrear):
         angulo = str(self.p["angulo_desmoldeo"] or "").strip() or angulo_desmoldeo_plastico(estado, (cuerpo.id,))
         # Grosor vacío = el de la regla de plástico del componente (Fusion: la regla da Thickness y la usa Rib).
         espesor = str(self.p["espesor"] or "").strip() or espesor_plastico(estado, (cuerpo.id,), "2 mm")
-        forma = _sc().nervio(cuerpo.forma, aristas, plano.normal, ctx.evaluar(espesor), profundidad=prof,
+        grosor = ctx.evaluar(espesor)
+        forma = _sc().nervio(cuerpo.forma, aristas, plano.normal, grosor, profundidad=prof,
                              direccion=self.p["direccion"], invertir=self.p["invertir"], extender=self.p["extender"],
                              angulo_desmoldeo=ctx.evaluar(angulo, ANGULO), direccion_desmoldeo=pull,
                              invertir_desmoldeo=bool(self.p.get("invertir_desmoldeo")))
+        # B-1620: más grueso que todo el cuerpo a lo ancho del boceto, el nervio sale afuera: se avisa (la forma no cambia)
+        if grosor > _ancho_en(cuerpo.forma, plano.normal) * (1 + 1e-9):
+            ctx.aviso("⚠ El grosor pasa el cuerpo: el nervio sobresale")
         # Radio del empalme vacío = el radio nominal de la regla (Fusion: la regla da Nominal Radius).
         radio = str(self.p["radio_empalme"] or "").strip() or radio_nominal_plastico(estado, (cuerpo.id,))
         cuerpo.forma = _sc().unir_con_empalme(cuerpo.forma, forma, ctx.evaluar(radio))

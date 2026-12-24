@@ -579,6 +579,65 @@ def completar(forma, ref):
     return {**ref, "completada": datos}
 
 
+def _lados(arista, mapa, geom):
+    """Entre qué superficies está la arista: (tipo, normal) de sus caras en el medio. En un círculo la normal va respecto
+    del radio y del eje, así dos arcos del mismo círculo entre las mismas caras dan lo mismo."""
+    from . import solidos_modificar as sm
+    c = BRepAdaptor_Curve(arista)
+    t = (c.FirstParameter() + c.LastParameter()) / 2
+    lados = []
+    for cara in sm._padres(mapa, arista):
+        cara = TopoDS.Face(cara)
+        n = sm._normal_en_arista(arista, cara, t)
+        if geom == "circulo":
+            radial = np.asarray(_xyz(c.Value(t))) - np.asarray(_xyz(c.Circle().Location()))
+            radial = radial / (np.linalg.norm(radial) or 1.0)
+            axial = float(n @ np.asarray(_xyz(c.Circle().Axis().Direction())))
+            n = (float(n @ radial), abs(axial), 0.0)
+        lados.append((int(BRepAdaptor_Surface(cara).GetType()), _direccion(n)))
+    return tuple(sorted(lados))
+
+
+def tramos(forma, ref, juntar=True):
+    """B-2146: un paso de antes pudo partir la arista referida (una ranura en una arista larga). Devuelve los tramos que
+    la reemplazan (misma recta o círculo, entre las mismas superficies, dentro de su largo de antes) o [] para resolver
+    como siempre. Si se partió y queda afuera algún tramo (`juntar` False, o se sale del largo de antes), lo avisa."""
+    ref = _al_dia(ref)
+    f = ref["firma"]
+    if ref["tipo"] != "arista" or f.get("geom") not in ("linea", "circulo") or type(ref.get("de")) is not int:
+        return []
+    _caja, subs, firmas = _firmas(forma, "arista", "rel" in f)
+    # Partir una arista suma aristas; una cota editada no. Con el cuerpo girado, la misma recta puede ser de otra.
+    if len(subs) <= ref["de"] or _cambios_de_historia(ref)[0]:
+        return []
+    medio, alcance = f["medio"], math.dist(f["extremos"][0], f["medio"]) + 1e-6
+    sobre = [i for i, g in enumerate(firmas) if g["geom"] == f["geom"]      # la distancia primero: es lo barato
+             and (math.dist(g["medio"], medio) <= alcance
+                  or math.dist(g["medio"], medio) < math.dist(g["extremos"][0], g["medio"]) - 1e-6)
+             and _mismo_soporte(f, g)]
+    if len(sobre) < 2:
+        return []
+    with sin_dudas():
+        elegida = resolver(forma, ref)
+    from . import solidos_modificar as sm
+    mapa = sm._ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+    grupos = {}
+    for i in sobre:
+        grupos.setdefault(_lados(subs[i], mapa, f["geom"]), []).append(i)
+    propio = next((g for g in grupos.values() if elegida is not None and any(subs[i].IsSame(elegida) for i in g)),
+                  max(grupos.values(), key=lambda g: sum(firmas[i]["largo"] for i in g)))
+    if len(propio) < 2:
+        return []
+    dentro = [i for i in propio if all(math.dist(p, medio) <= alcance for p in firmas[i]["extremos"])]
+    if not juntar or len(dentro) < 2 or len(dentro) < len(propio):
+        dudas = _DUDAS.get()
+        if dudas is not None and not _ABRIENDO.get():
+            texto = f"Revisá «{dudas[1]}»: la arista se partió y puede haber tomado un solo tramo."
+            if texto not in dudas[0]:
+                dudas[0].append(texto)
+    return [subs[i] for i in dentro] if juntar and len(dentro) >= 2 else []
+
+
 def resolver(forma, ref, umbral=0.35):
     """Subforma de `forma` que corresponde a la referencia, o None si ninguna se puede dar por buena. Con "entorno"
     manda la vecindad (`_por_entorno`); sin él, la firma sola (`_por_firma`), con aviso si es dudosa."""
@@ -638,7 +697,7 @@ def resolver(forma, ref, umbral=0.35):
             avisar = avisar or dudosa or bool(repartido and tope == 1 and i != ref.get("indice")
                                               and hondo.count(1) > entorno[7][0][1])
     if i is None:
-        return None
+        return _convertida(ref, subs, firmas)
     if faltan and not _quieta(ref, firmas[i]):      # y la elegida no está donde estaba: es otra o se movió
         avisar = True
     if entorno and _movida(ref, medidas[tipo], firmas, i, reordenado):
@@ -668,6 +727,18 @@ def resolver(forma, ref, umbral=0.35):
     if not firme and (avisar or not (seguro or (en_su_posicion and _quieta(ref, firmas[i], con_tamano=True)))):
         _anotar_si_es_dudosa(ref, i, distancias, avisar)
     return subs[i]
+
+
+def _convertida(ref, subs, firmas):
+    """La subforma que ocupa el mismo lugar de la topología y de la caja que la referida, pero cambió entre curva o
+    superficie analítica y libre (B-2041: una escala no uniforme hace elipse del círculo y no reordena nada), o None."""
+    i, f = ref.get("indice"), ref["firma"]
+    if ref.get("de") != len(subs) or type(i) is not int or not 0 <= i < len(subs):
+        return None
+    g = firmas[i]
+    if (f["geom"] in _GEOM_LIBRE) == (g["geom"] in _GEOM_LIBRE) or "rel" not in f or "rel" not in g:
+        return None
+    return subs[i] if math.dist(f["rel"], g["rel"]) <= 1e-3 else None
 
 
 def _quieta(ref, g, con_tamano=False):

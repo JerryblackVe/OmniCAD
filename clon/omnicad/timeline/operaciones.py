@@ -725,7 +725,7 @@ def _migrador(*claves):
 
 
 # Versiones que no se conservan al editar ni al crear por `run_operation`: el paso pasa a las reglas de hoy (B-1464, SOLIDO-23)
-VERSIONES_QUE_SE_RENUEVAN = ("version_tope", "version_solevacion", "version_vaciado")
+VERSIONES_QUE_SE_RENUEVAN = ("version_tope", "version_solevacion", "version_vaciado", "version_escala", "version_perfil")
 
 
 def _version_de(p, clave, ultima=2):
@@ -1441,9 +1441,9 @@ def _resolver(ref, estado, tipos=()):
     return e
 
 
-def _resolver_todas(lista, estado, tipos=(), de_a_una=False):
+def _resolver_todas(lista, estado, tipos=(), de_a_una=False, tramos=None):
     try:
-        salida = ent.resolver_todas(lista, estado, de_a_una)
+        salida = ent.resolver_todas(lista, estado, de_a_una, tramos)
     except ent.ReferenciaMalFormada as e:
         raise ParametroMalFormado(e.valor, e.detalle) from e
     except ent.ErrorReferencia as e:
