@@ -5,7 +5,7 @@ import numpy as np
 
 from .boceto_entidades import (
     _antihorario_por, Arco, Circulo, circunferencia_3_puntos, Conica, distancia_punto_recta, Elipse, ErrorBoceto,
-    Linea, MEDIDA_MAXIMA, _numero, Punto, Spline, Texto, validar_texto_boceto, validar_valor_cota,
+    Linea, MEDIDA_MAXIMA, _numero, largo_de_aviso, Punto, Spline, Texto, validar_texto_boceto, validar_valor_cota,
 )
 from .boceto_geometria import _barrido
 from .boceto_texto import _validar_opciones_texto
@@ -15,7 +15,7 @@ def aviso_radio_empalme(pedido, final):
     """Fusion: Empalme entre paralelas. Informa si la separación impuso otro radio."""
     if math.isclose(final, pedido, rel_tol=1e-9, abs_tol=1e-9):
         return ""
-    return (f"Entre líneas paralelas el radio es la mitad de su separación: {final:g} mm; "
+    return (f"Entre líneas paralelas el radio es la mitad de su separación: {largo_de_aviso(final)}; "
             "se ignoró el radio pedido.")
 
 
@@ -237,7 +237,7 @@ def redondear_estrella(b, ls, r_punta=0.0, r_valle=0.0):
                 arcos[k % 2].append(b.empalme(ls[k - 1], ls[k], radio))
             except ErrorBoceto as e:
                 que = "las puntas" if k % 2 == 0 else "los valles"
-                raise ErrorBoceto(f"Redondeo de {que} ({_numero(radio)} mm) no entra.") from e
+                raise ErrorBoceto(f"Redondeo de {que} ({largo_de_aviso(radio, _numero(radio))}) no entra.") from e
     for grupo in arcos:
         for a in grupo[1:]:
             for cid in [k for k, c in b.cotas.items() if c.entidades == [a]]:
@@ -337,7 +337,7 @@ def puntos_espiral(centro, inicio, vueltas, paso):
     if vueltas > VUELTAS_MAX_ESPIRAL:
         raise ErrorBoceto(f"La espiral admite hasta {VUELTAS_MAX_ESPIRAL:g} vueltas.")
     if abs(paso) > MEDIDA_MAXIMA:
-        raise ErrorBoceto(f"Paso: máximo {MEDIDA_MAXIMA:,.0f} mm.".replace(",", "."))
+        raise ErrorBoceto(f"Paso: máximo {largo_de_aviso(MEDIDA_MAXIMA, f'{MEDIDA_MAXIMA:,.0f}')}.".replace(",", "."))
     n = max(4, int(math.ceil(8 * vueltas)))
     pts = []
     for i in range(n + 1):
@@ -571,7 +571,7 @@ class _Crear:
         C = self.agregar_punto(*centro)
         R = math.dist(centro, a)
         if R <= w + 1e-9:
-            raise ErrorBoceto(f"El ancho tiene que ser menor que {math.floor(200 * R + 1e-6) / 100:g} mm.")
+            raise ErrorBoceto(f"El ancho tiene que ser menor que {largo_de_aviso(math.floor(200 * R + 1e-6) / 100)}.")
         pa, pb = self.agregar_punto(*a), self.agregar_punto(*b)
 
         def radial(q, r):

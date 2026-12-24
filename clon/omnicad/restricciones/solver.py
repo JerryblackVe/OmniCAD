@@ -34,7 +34,7 @@ from .boceto import (CIRCULARES, ELIPTICAS, Arco, ArcoElipse, Circulo, Elipse, E
                      Cota, _numero, distancia_con_circulo, dominio, el_mas_cercano, evaluar_primitiva, mas_cercano,
                      primitivas_entidad,
                      puntos_primitiva, signos_cuadrante)
-from .boceto_entidades import NOMBRES_ENTIDAD, TIPOS_COTA, TIPOS_RESTRICCION
+from .boceto_entidades import NOMBRES_ENTIDAD, TIPOS_COTA, TIPOS_RESTRICCION, largo_de_aviso
 from .boceto_geometria import MAX_PUNTOS_SENSIBILIDAD, _bases_varias, sensibilidad_spline
 
 TOLERANCIA = 1e-6
@@ -101,7 +101,7 @@ class ResultadoSolver:
 
     def descripcion(self):
         if not self.ok:
-            return f"Restricciones en conflicto (error {self.residuo_max:.3g} mm). {self.mensaje}".strip()
+            return f"Restricciones en conflicto (error {largo_de_aviso(self.residuo_max, f'{self.residuo_max:.3g}')}). {self.mensaje}".strip()
         if self.gdl == 0:
             return "Totalmente restringido."
         return f"Sub-restringido: quedan {self.gdl} grados de libertad."

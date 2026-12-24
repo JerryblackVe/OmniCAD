@@ -49,3 +49,43 @@ def test_b2181_el_angulo_llano_deja_las_dos_lineas_colineales(ventana, texto):
     assert [r.tipo for r in lz.b.restricciones.values()].count("colineal") == 1
     assert not [c for c in lz.b.cotas.values() if c.tipo == "angulo"]
     assert lz.resultado.ok
+
+
+# ------------------------------------------------------------ B-2182: los avisos de restricciones/ en la unidad del documento
+def _avisos_de_largo():
+    """Un mensaje de cada lugar de restricciones/ que dice un largo."""
+    from omnicad.restricciones import Boceto, ErrorBoceto, boceto_crear, boceto_entidades, boceto_desfase
+    b = Boceto()
+    c = b.agregar_circulo((0, 0), 5.08)
+    p = [b.agregar_punto(*q) for q in ((0, 20), (30, 20))]
+    linea = b.agregar_linea(*p)
+    casos = [lambda: boceto_entidades.validar_valor_cota("distancia", -25.4),
+             lambda: boceto_entidades.validar_valor_cota("radio", 2e6),
+             lambda: boceto_entidades.validar_cota_pedida("distancia", 1e-5),
+             lambda: boceto_entidades._exigir_radio_positivo(5.08, 25.4, "el círculo"),
+             lambda: boceto_entidades.validar_texto_boceto(altura=20000),
+             lambda: b.desfase(linea, 1e-5, (0, 30)),
+             lambda: b.desfase(c, 25.4, (0, 0))]
+    textos = [boceto_crear.aviso_radio_empalme(1, 25.4)]
+    for f in casos:
+        with pytest.raises(ErrorBoceto) as e:
+            f()
+        textos.append(str(e.value))
+    assert boceto_desfase            # el desfase entra por b.desfase
+    return textos
+
+
+def test_b2182_en_pulgadas_los_avisos_de_restricciones_no_dicen_mm(ventana):
+    ventana.elegir_unidad("longitud", "in")
+    textos = _avisos_de_largo()
+    assert not [t for t in textos if "mm" in t], textos
+    assert all(" in" in t for t in textos), textos
+    assert "(vale -1 in)" in textos[1] and "1 in" in textos[0], textos
+
+
+def test_b2182_en_mm_los_avisos_quedan_como_antes(ventana):
+    textos = _avisos_de_largo()
+    assert textos[0] == "Entre líneas paralelas el radio es la mitad de su separación: 25.4 mm; se ignoró el radio pedido."
+    assert textos[1] == "Cota de distancia: mayor que 0 (vale -25.4)."
+    assert textos[2] == "Cota de radio: máximo 1.000.000 mm."
+    assert textos[3] == "Muy chica: mínimo 0,001 mm."

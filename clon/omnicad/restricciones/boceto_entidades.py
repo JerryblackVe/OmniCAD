@@ -61,6 +61,23 @@ class ErrorBoceto(ValueError):
     pass
 
 
+_UNIDAD_AVISOS = ("mm", 1.0)    # B-2182: la unidad en que los avisos escriben los largos; la pone la ventana (formato)
+
+
+def unidad_de_avisos(sufijo, mm_por_unidad):
+    global _UNIDAD_AVISOS
+    _UNIDAD_AVISOS = (sufijo, mm_por_unidad)
+
+
+def largo_de_aviso(mm, en_mm=None):
+    """«12.5 mm», o pasado a la unidad del documento («0.4921 in»). `en_mm`: cómo se escribe el número si es mm."""
+    sufijo, factor = _UNIDAD_AVISOS
+    if sufijo == "mm":
+        return f"{en_mm or format(mm, 'g')} mm"
+    v = mm / factor
+    return f"{_numero(round(v, 4) if abs(v) >= 0.01 else v)} {sufijo}"
+
+
 def validar_valor_cota(tipo, valor):
     """Como Fusion, una cota de largo, radio o diámetro tiene que ser mayor que cero (el solver toma el valor absoluto
     del radio: −5 quedaba guardado y dibujaba 5) y de hasta MEDIDA_MAXIMA (1 km; frena valores absurdos como un radio
@@ -74,10 +91,10 @@ def validar_valor_cota(tipo, valor):
     if tipo == "desfase":
         valor = abs(valor)
     if not valor > 0:                                   # también NaN
-        raise ErrorBoceto(f"Cota de {nombre}: mayor que 0 (vale {valor:g}).")
+        raise ErrorBoceto(f"Cota de {nombre}: mayor que 0 (vale {largo_de_aviso(valor).removesuffix(' mm')}).")
     if not valor <= MEDIDA_MAXIMA:                      # también infinito
         miles = f"{MEDIDA_MAXIMA:,.0f}".replace(",", ".")
-        raise ErrorBoceto(f"Cota de {nombre}: máximo {miles} mm.")
+        raise ErrorBoceto(f"Cota de {nombre}: máximo {largo_de_aviso(MEDIDA_MAXIMA, miles)}.")
 
 
 COTA_MINIMA = 1e-3      # mm: lo más chico que una cota muestra distinto de 0 (3 decimales; B-2019)
@@ -88,7 +105,7 @@ def exigir_no_diminuta(tipo, valor):
     if tipo == "desfase":
         valor = abs(valor)
     if tipo in COTAS_POSITIVAS and 0 < valor < COTA_MINIMA:
-        raise ErrorBoceto("Muy chica: mínimo 0,001 mm.")
+        raise ErrorBoceto(f"Muy chica: mínimo {largo_de_aviso(COTA_MINIMA, '0,001')}.")
 
 
 def validar_cota_pedida(tipo, valor):
@@ -103,8 +120,8 @@ def _exigir_radio_positivo(radio, achica, que):
     if achica < radio - MEDIDA_MINIMA:
         return
     if achica <= radio + MEDIDA_MINIMA:
-        raise ErrorBoceto(f"Desfase {achica:g} mm: el radio queda en cero.")
-    raise ErrorBoceto(f"Desfase {achica:g} mm: el radio queda negativo.")
+        raise ErrorBoceto(f"Desfase {largo_de_aviso(achica)}: el radio queda en cero.")
+    raise ErrorBoceto(f"Desfase {largo_de_aviso(achica)}: el radio queda negativo.")
 
 
 def expresion_sin_signo(expresion, valor, evaluar):
@@ -132,8 +149,9 @@ def validar_texto_boceto(texto=None, altura=None):
         if not 0 < altura < math.inf:                   # también NaN
             raise ErrorBoceto("La altura del texto debe ser positiva.")
         if altura > ALTURA_MAXIMA_TEXTO:
-            raise ErrorBoceto(f"La altura del texto no puede pasar de {ALTURA_MAXIMA_TEXTO:,.0f} mm (vale "
-                              f"{altura:g}).".replace(",", "."))
+            tope = largo_de_aviso(ALTURA_MAXIMA_TEXTO, f"{ALTURA_MAXIMA_TEXTO:,.0f}")
+            raise ErrorBoceto(f"La altura del texto no puede pasar de {tope} (vale "
+                              f"{largo_de_aviso(altura).removesuffix(' mm')}).".replace(",", "."))
 
 
 # ---------------------------------------------------------------- entidades
