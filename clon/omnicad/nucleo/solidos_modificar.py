@@ -721,14 +721,15 @@ def _empalme_de_arco(forma, arista, caras, radio, bisel=None):
 
 
 def _empalme_por_perfil(forma, arista, radio1, radio2, continuidad, peso_tangencia=1.0, desborde=False, tramo=False,
-                        bisel=None):
+                        bisel=None, por_centro=False, avisos=None):
     """Empalme de una arista recta entre dos caras planas con la sección que se pide (`_perfil_de_empalme`): radio
     asimétrico (`radio1` sobre la primera cara, `radio2` sobre la segunda) y/o continuidad G2. OpenCascade no los tiene:
     se corta (arista convexa) o se rellena (cóncava) con el prisma de la esquina, de la sección a lo largo de la arista.
     El «radio» de cada lado es el del círculo con esa distancia a la esquina (tangente = r / tan(α/2)); con radios iguales
     y G1 sale el empalme circular de siempre con peso 1; otro peso ajusta el grosor de tangencia (Tangency Weight).
     `bisel` = (cara, lados) lo vuelve el chaflán de un tramo: sección recta, a `lados(alfa)` sobre esa cara y la otra
-    (los radios no se usan)."""
+    (los radios no se usan). `por_centro`: receta anterior a B-2143, que se orienta por el centro de la cara (en el borde
+    de un hueco queda del lado contrario: sale igual que entonces y deja un aviso)."""
     caras = [TopoDS.Face(f) for f in _padres(_ancestros(forma, TopAbs_EDGE, TopAbs_FACE), arista)]
     curva = BRepAdaptor_Curve(arista)
     if tramo and len(caras) == 2 and curva.GetType() == GeomAbs_Circle:
@@ -742,15 +743,17 @@ def _empalme_por_perfil(forma, arista, radio1, radio2, continuidad, peso_tangenc
     a, b = (np.array([q.X(), q.Y(), q.Z()]) for q in (curva.Value(curva.FirstParameter()), curva.Value(curva.LastParameter())))
     largo = float(np.linalg.norm(b - a))
     t = (b - a) / largo
-    direcciones = []
+    direcciones, lado_viejo = [], False
     for f in caras:
         n = np.asarray(_plano_de_cara(f).normal, float)
         u = np.cross(n, t)
         u /= np.linalg.norm(u)
-        if tramo:       # B-2070: con un agujero en la cara, su centro puede quedar del otro lado de la arista
-            al_reves = not geo.punto_toca(f, tuple((a + b) / 2 + min(1e-3, largo / 10) * u), 1e-6)
-        else:
-            al_reves = float((geo.centro_masa(f, True) - a) @ u) < 0
+        # B-2070, B-2143: con un agujero en la cara, su centro puede quedar del otro lado de la arista
+        toca = [geo.punto_toca(f, tuple((a + b) / 2 + s * min(1e-3, largo / 10) * u), 1e-6) for s in (1, -1)]
+        centro = float((geo.centro_masa(f, True) - a) @ u) < 0
+        al_reves = not toca[0] and (toca[1] or centro)
+        if por_centro:
+            lado_viejo, al_reves = lado_viejo or centro != al_reves, centro
         if al_reves:
             u = -u
         direcciones.append(u)
@@ -798,7 +801,10 @@ def _empalme_por_perfil(forma, arista, radio1, radio2, continuidad, peso_tangenc
         mas_alla = geo.extruir([_cara_plana(borde, centro, largo + 2 * d)], tuple(u), d)
         if geo.volumen(BRepAlgoAPI_Common(BRepAlgoAPI_Common(prisma, mas_alla).Shape(), forma).Shape()) > 1e-6:
             raise geo.ErrorGeometria(no_entra)
-    return _recortar_esquina(forma, prisma, convexa, "Chaflán" if bisel else "Empalme")
+    resultado = _recortar_esquina(forma, prisma, convexa, "Chaflán" if bisel else "Empalme")
+    if lado_viejo and avisos is not None:
+        avisos.append("⚠ Paso viejo, lado equivocado: rehacelo")
+    return resultado
 
 
 FACTOR_SETBACK = 1.6        # cuánto crece el radio justo en la esquina (en la distancia de setback vuelve al radio pedido)
@@ -827,7 +833,7 @@ def _radios_con_setback(arista, radio, setback, esquinas):
     return inicio + medio + final
 
 
-def _empalmar_caras_justas(forma, grupos, cadena_tangente):
+def _empalmar_caras_justas(forma, grupos, cadena_tangente, avisos=None):
     """B-400: un radio constante que se come JUSTO una cara vecina (caja de 20 de alto, radio 20) Fusion lo hace y el
     kernel no. Si la arista es recta entre caras planas y no comparte vértice con otra arista elegida, se hace con
     `_empalme_por_perfil` (el prisma de la esquina) y sale de los grupos; si no, sigue al kernel y al error de B-159.
@@ -846,11 +852,12 @@ def _empalmar_caras_justas(forma, grupos, cadena_tangente):
         propios = _unicos(e, TopAbs_VERTEX)
         if not any(o is not e and any(v.IsSame(w) for v in propios for w in _unicos(o, TopAbs_VERTEX))
                    for _, o in elegidas):
-            candidatas.append((e, r))
+            candidatas.append((e, r, g.get("por_centro")))
     hechas = []
-    for e, r in candidatas:
+    for e, r, por_centro in candidatas:
         try:
-            forma = _empalme_por_perfil(forma, _reubicar_arista(forma, e), r, r, "g1")
+            forma = _empalme_por_perfil(forma, _reubicar_arista(forma, e), r, r, "g1", por_centro=por_centro,
+                                        avisos=avisos)
         except geo.ErrorGeometria:
             continue                # no es recta entre planos (o los extremos no son perpendiculares): error de siempre
         hechas.append(e)
@@ -861,21 +868,22 @@ def _empalmar_caras_justas(forma, grupos, cadena_tangente):
     return forma, [g for g in grupos if g["aristas"]], False
 
 
-def _empalme_desbordado(forma, grupos, cadena_tangente):
+def _empalme_desbordado(forma, grupos, cadena_tangente, avisos=None):
     """B-460: caja de 100×60×40, arista de arriba de 100 mm, r55: el kernel falla porque el radio pasa del alto de la
     cara lateral (40), pero Fusion se la come entera y la base recorta el cilindro. Si todo es radio constante en
     aristas rectas entre caras planas sin vértices compartidos, se hace con el prisma de la esquina
     (`_empalme_por_perfil` con `desborde`). Devuelve la forma, o None para que siga el error de siempre."""
     if any(g.get("tipo", "constante") != "constante" or g.get("esquina") == "setback" for g in grupos):
         return None
-    elegidas = [(e, float(g["radio"])) for g in grupos
+    elegidas = [(e, float(g["radio"]), g.get("por_centro")) for g in grupos
                 for e in _ampliar_tangentes(forma, g.get("aristas") or [], cadena_tangente)]
-    vertices = [v for e, _ in elegidas for v in _unicos(e, TopAbs_VERTEX)]
+    vertices = [v for e, *_ in elegidas for v in _unicos(e, TopAbs_VERTEX)]
     if any(v.IsSame(w) for i, v in enumerate(vertices) for w in vertices[i + 1:]):
         return None
     try:
-        for e, r in elegidas:
-            forma = _empalme_por_perfil(forma, _reubicar_arista(forma, e), r, r, "g1", desborde=True)
+        for e, r, por_centro in elegidas:
+            forma = _empalme_por_perfil(forma, _reubicar_arista(forma, e), r, r, "g1", desborde=True,
+                                        por_centro=por_centro, avisos=avisos)
     except geo.ErrorGeometria:
         return None
     return forma
@@ -1080,7 +1088,8 @@ def _empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=
                 e = _reubicar_arista(forma, e)
                 forma = _empalme_por_perfil(forma, e, float(g["radio"]),
                                             float(g["radio2"]) if g.get("tipo") == "asimetrico" else float(g["radio"]),
-                                            g.get("continuidad", "g1"), peso_tangencia)
+                                            g.get("continuidad", "g1"), peso_tangencia,
+                                            por_centro=g.get("por_centro"), avisos=avisos)
         grupos = [dict(g, aristas=[_reubicar_arista(forma, e) for e in g.get("aristas") or []])
                   for g in grupos if all(g is not x for x in por_perfil)]
         if not grupos:
@@ -1089,7 +1098,7 @@ def _empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=
         forma, grupos = _empalmar_tramos(forma, grupos)
         if not grupos:
             return forma
-    forma, grupos, sin_justas = _empalmar_caras_justas(forma, grupos, cadena_tangente)
+    forma, grupos, sin_justas = _empalmar_caras_justas(forma, grupos, cadena_tangente, avisos)
     if not grupos:
         return forma
     puntas = via_punta and _puntas(forma, [e for g in grupos
@@ -1172,7 +1181,7 @@ def _empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=
     if not mf.IsDone():
         # PL4 (tutorial «Fillet Order of Operations» de Plasticity): el orden de los empalmes es de
         # lo GRANDE a lo chico; un empalme chico hecho primero puede comerse el material del grande.
-        desbordado = _empalme_desbordado(forma, grupos, cadena_tangente)
+        desbordado = _empalme_desbordado(forma, grupos, cadena_tangente, avisos)
         if desbordado is not None:
             return desbordado
         raise geo.ErrorGeometria("El radio no entra: achicalo.")
@@ -1243,7 +1252,8 @@ def _recortar_esquina(forma, herramienta, convexa, operacion):
     return _validar(costura.SewedShape(), operacion)
 
 
-def empalme_reglas(forma, caras_a, caras_b=None, *, radio, tipo="todas", redondeos="ambos"):
+def empalme_reglas(forma, caras_a, caras_b=None, *, radio, tipo="todas", redondeos="ambos", por_centro=False,
+                   avisos=None):
     """Rule Fillet: "todas" = todas las aristas de caras_a; "entre" = aristas compartidas entre
     caras_a y caras_b. redondeos: "ambos" | "redondeos" (solo convexas) | "empalmes" (solo cóncavas)."""
     if tipo not in ("todas", "entre"):
@@ -1271,7 +1281,8 @@ def empalme_reglas(forma, caras_a, caras_b=None, *, radio, tipo="todas", redonde
             elegidas.append(e)
     if not elegidas:
         raise geo.ErrorGeometria("La regla no encontró aristas para empalmar.")
-    return empalme(forma, [{"aristas": elegidas, "tipo": "constante", "radio": radio}], cadena_tangente=False)
+    grupo = {"aristas": elegidas, "tipo": "constante", "radio": radio, "por_centro": por_centro}
+    return empalme(forma, [grupo], cadena_tangente=False, avisos=avisos)
 
 
 # ---------------------------------------------------------------- chaflán

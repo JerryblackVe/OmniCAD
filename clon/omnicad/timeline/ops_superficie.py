@@ -610,7 +610,7 @@ class OpSupEmpalme(_OpSuperficie):
               "tipo_radio": "constante", "radio_fin": "2 mm", "esquina": "bola", "setback": "2 mm",
               "tipo_chaflan": "distancia_igual", "distancia2": "1 mm", "angulo": "45 deg", "voltear": False,
               "esquina_chaflan": "chaflan", "radio2": "1 mm", "continuidad": "g1", "caras_a": [], "caras_b": [],
-              "regla": "todas", "redondeos": "ambos", "central": None, "laterales": []}
+              "regla": "todas", "redondeos": "ambos", "central": None, "laterales": [], "version_perfil": 2}
     EXPRESIONES = ("medida", "radio_fin", "setback", "distancia2", "angulo", "radio2")
     OPCIONES = {"tipo": ("empalme", "chaflan", "reglas", "completo"),
                 "tipo_radio": ("constante", "cuerda", "variable", "asimetrico"), "continuidad": ("g1", "g2"),
@@ -622,8 +622,8 @@ class OpSupEmpalme(_OpSuperficie):
     @staticmethod
     def migrar_receta(d):
         params = d.get("params", {})
-        if isinstance(params, dict) and "cadena_tangente" not in params:
-            d = dict(d, params=dict(params, cadena_tangente=False))
+        if isinstance(params, dict):
+            d = dict(d, params={"cadena_tangente": False, "version_perfil": 1, **params})
         return d
 
     def _grupo(self, ctx, medida):
@@ -645,7 +645,7 @@ class OpSupEmpalme(_OpSuperficie):
 
     def ejecutar(self, estado, ctx):
         if self.p["tipo"] == "reglas":
-            return empalme_de_reglas(self.p, estado, ctx.evaluar(self.p["medida"]))
+            return empalme_de_reglas(self.p, estado, ctx.evaluar(self.p["medida"]), ctx)
         if self.p["tipo"] == "completo":
             return OpEmpalme._completo(self, estado)
         grupos = {}
@@ -655,10 +655,16 @@ class OpSupEmpalme(_OpSuperficie):
             raise ErrorOperacion("Elegí las aristas.")
         medida = ctx.evaluar(self.p["medida"])
         opciones = self._grupo(ctx, medida)
+        avisos = []
+        if (self.p["tipo"] == "empalme" and _version_de(self.p, "version_perfil") == 1
+                and (opciones or self.p["cadena_tangente"])):     # B-2143: por el camino del sólido
+            opciones = dict(opciones or {}, por_centro=True, avisos=avisos)
         for cid, aristas in grupos.items():
             c = estado.cuerpo(cid)
             f = _sf().empalme_superficie if self.p["tipo"] == "empalme" else _sf().chaflan_superficie
             c.forma = f(c.forma, aristas, medida, opciones, self.p["cadena_tangente"])
+        for texto in dict.fromkeys(avisos):
+            ctx.aviso(texto)
 
 
 class _Cascaron:

@@ -401,13 +401,17 @@ class OpQuitar(Operacion):
             del estado.cuerpos[estado.cuerpo(cid).id]
 
 
-def empalme_de_reglas(p, estado, radio):
+def empalme_de_reglas(p, estado, radio, ctx):
     """Empalme de reglas (Rule Fillet) con `caras_a`, `caras_b`, `regla` y `redondeos` de `p`; también en superficie."""
     otras = _por_cuerpo(p["caras_b"], estado, "caras") if p["regla"] == "entre" else {}
     for cid, caras in _por_cuerpo(p["caras_a"], estado, "caras").items():
         c = estado.cuerpo(cid)
+        avisos = []
         c.forma = _sm().empalme_reglas(c.forma, caras, otras.get(cid) if p["regla"] == "entre" else None,
-                                       radio=radio, tipo=p["regla"], redondeos=p["redondeos"])
+                                       radio=radio, tipo=p["regla"], redondeos=p["redondeos"],
+                                       por_centro=_version_de(p, "version_perfil") == 1, avisos=avisos)
+        for texto in avisos:
+            ctx.aviso(texto)
 
 
 class OpEmpalme(Operacion):
@@ -423,8 +427,9 @@ class OpEmpalme(Operacion):
     PARAMS = {"tipo": "empalme", "aristas": [], "tipo_radio": "constante", "radio": "1 mm", "radio_fin": "2 mm",
               "cuerda": "1 mm", "radio2": "1 mm", "continuidad": "g1", "esquina": "bola", "setback": "2 mm", "cadena_tangente": True, "caras_a": [], "caras_b": [], "regla": "todas",
               "redondeos": "ambos", "puntos_radio": [], "conjuntos": [], "central": None, "laterales": [], "peso_tangencia": "1",
-              "version_cadena": 2}
-    migrar_receta = _migrador("version_cadena")     # B-2070: con la cadena apagada, una receta vieja sigue llevándosela
+              "version_cadena": 2, "version_perfil": 2}
+    # B-2070: con la cadena apagada, una receta vieja sigue llevándosela. B-2143: y orienta por el centro de la cara
+    migrar_receta = _migrador("version_cadena", "version_perfil")
     EXPRESIONES = ("radio", "radio_fin", "cuerda", "radio2", "setback", "peso_tangencia")
     OPCIONES = {"tipo": ("empalme", "reglas", "completo"), "tipo_radio": ("constante", "cuerda", "variable", "asimetrico"),
                 "continuidad": ("g1", "g2"), "esquina": ("bola", "setback"),
@@ -460,11 +465,13 @@ class OpEmpalme(Operacion):
         if p["tipo"] == "completo":
             return self._completo(estado)
         if p["tipo"] == "reglas":
-            return empalme_de_reglas(p, estado, ctx.evaluar(p["radio"]))
+            return empalme_de_reglas(p, estado, ctx.evaluar(p["radio"]), ctx)
+        por_centro = _version_de(p, "version_perfil") == 1
+
         def grupo(d):
             r0 = ctx.evaluar(d["radio"])
             medios = [(ctx.evaluar(q["posicion"], "escalar"), ctx.evaluar(q["radio"])) for q in d.get("puntos_radio") or []]
-            return {"tipo": d["tipo_radio"], "radio": r0, "cuerda": ctx.evaluar(d["cuerda"]),
+            return {"tipo": d["tipo_radio"], "radio": r0, "cuerda": ctx.evaluar(d["cuerda"]), "por_centro": por_centro,
                     "radio2": ctx.evaluar(d["radio2"]), "continuidad": d["continuidad"], "esquina": d["esquina"],
                     "setback": ctx.evaluar(d["setback"]),
                     "radios": [(0.0, r0), *medios, (1.0, ctx.evaluar(d["radio_fin"]))]}

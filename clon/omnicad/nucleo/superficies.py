@@ -2364,7 +2364,9 @@ def _filetear_cantos(forma, aristas, valor, clase_api, sustantivo, parametro, gr
         from . import solidos_modificar as sm
         g = dict(grupo or {}, aristas=[TopoDS.Edge(e) for e in _formas(aristas)])
         if clase_api is BRepFilletAPI_MakeFillet:
-            return _simplificar(sm.empalme(forma, [dict({"radio": float(valor)}, **g)], cadena_tangente=cadena_tangente))
+            avisos = g.pop("avisos", None)
+            return _simplificar(sm.empalme(forma, [dict({"radio": float(valor)}, **g)], cadena_tangente=cadena_tangente,
+                                           avisos=avisos))
         esquina = g.pop("esquina", "chaflan")
         return _simplificar(sm.chaflan(forma, [dict({"distancia": float(valor)}, **g)],
                                        cadena_tangente=cadena_tangente, esquina=esquina))
