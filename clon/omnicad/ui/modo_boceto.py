@@ -1574,7 +1574,7 @@ class ModoBoceto(QObject):
         self.lienzo.texto_en_edicion.connect(self._opciones_de_texto)
         self.lienzo.info.connect(v.info_seleccion)               # "1 línea de boceto | Longitud: …"
         self.lienzo.aviso.connect(lambda t: v.aviso_flotante(t))
-        self.lienzo.conflictos_nombrados.connect(self._ver_conflictos)
+        self.lienzo.conflictos_nombrados.connect(lambda lista, entera: v.aviso_flotante(lista, "advertencia", entera))
         self.paleta = PaletaBoceto(area)
         self.paleta.terminar.connect(self.terminar)
         self.paleta.mirar_a.connect(lambda: visor.animar_vista(lambda: visor.mirar_a_plano(self.plano)))
@@ -2133,12 +2133,9 @@ class ModoBoceto(QObject):
             if pid is not None:
                 self.lienzo.auto_restringir_dialogo(datum=pid)
 
-    def _ver_conflictos(self, lista, entera):
-        self.v.area.toast.hide()                        # pedirlo de nuevo no cuenta como otro aviso
-        self.v.aviso_flotante(lista, "advertencia", entera)
-
     def _conflictos(self):
         if self.activo:
+            self.v.area.toast.hide()    # lo pedido de nuevo no deja la lista vieja ni cuenta como otro aviso
             self.lienzo.mostrar_conflictos()
 
     def _buscar_subrestringidos(self):
