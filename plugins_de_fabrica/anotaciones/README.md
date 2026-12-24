@@ -17,7 +17,7 @@ diseño haya cambiado.
 
 - ID del plugin: `anotaciones` · Acción: `plugin_anotaciones__anotar`
 - SDK mínimo: **1.89** · API 2 · Python ≥ 3.12 · Permisos: lee, cambia, datos, eventos
-- Paquete: `omnicad_plugin_anotaciones-1.0.5-py3-none-any.whl` (solo Python, sin red)
+- Paquete: `omnicad_plugin_anotaciones-1.0.6-py3-none-any.whl` (solo Python, sin red)
 
 No crea pasos del timeline ni geometría: cada trazo es un paso de deshacer por
 el guardado de sus datos, y Ctrl+Z lo quita también de la vista. Base: el
@@ -47,8 +47,6 @@ ese ancho con opacidad 0,35, y el texto usa el grosor × 7 como tamaño de letra
 
 ## Límites
 
-- «Quitar dibujos» de OmniCAD solo oculta: los trazos están guardados y
-  vuelven al dibujar. Para sacarlos, «Borrar».
 - Hasta 1000 trazos y unos 45 000 puntos entre todos (la capa admite 50 000);
   pasado el tope, el trazo nuevo no se guarda. Los datos en el archivo topan en
   1 MiB: con trazos muy largos el guardado puede fallar y avisa la ventana. Si

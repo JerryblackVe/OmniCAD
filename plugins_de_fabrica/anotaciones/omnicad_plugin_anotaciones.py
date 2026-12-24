@@ -127,6 +127,16 @@ def _caja_de(estado):
     return (tuple(min(c[0][i] for c in cajas) for i in range(3)), tuple(max(c[1][i] for c in cajas) for i in range(3)))
 
 
+def _caja_del_diseno(doc):
+    """La caja de las piezas, para el tamaño del plano. None si el diseño no se puede leer ahora (p. ej. una forma que no
+    llegó al proceso aparte, B-2137): se sigue igual y el próximo cambio de la tarjeta lo vuelve a intentar."""
+    try:
+        return _caja_de(doc.estado_final)
+    except Exception:
+        _LOG.exception("Anotaciones: no se pudo medir el diseño")
+        return None
+
+
 def _plano(nota):
     """(punto, normal) del plano elegido: XY/XZ/YZ desplazado en mm a lo largo de su eje normal."""
     eje = EJES_PLANO[nota.dibujar_en]
@@ -235,7 +245,7 @@ def _pintar(doc, vivo=None):
     plugin.mostrar(doc, "vivo", (vivo,) if vivo else (), fija=True)
     plano = _dibujo_plano(nota)            # las cuatro capas se re-mandan siempre: recordar qué se mandó dejaría
     plugin.mostrar(doc, "plano", plano, fija=True)      # el plano y el rótulo viejos si el
-    modo = _rotulo_modo(nota)              # anfitrión quita las capas por fuera («Quitar dibujos»)
+    modo = _rotulo_modo(nota)              # anfitrión quita las capas por fuera
     plugin.mostrar(doc, "modo", (sdk.Rotulo((12, -28), modo, pantalla=True),) if modo else (), fija=True)
 
 
@@ -274,7 +284,7 @@ def _apagar(doc):
 @plugin.accion("anotar", "Anotar", [
     ("herramienta", "Herramienta", "opciones", {"opciones": HERRAMIENTAS, "por_fila": 2, "etiqueta_arriba": True, "inicial_de": "herramienta",
         "ayuda": "Pincel y resaltador se dibujan arrastrando; la flecha, de un punto a otro; el texto, con un clic."}),
-    ("dibujar_en", "Dibujar en", "opciones", {"opciones": BOTONES_MODO, "por_fila": 5, "etiqueta_arriba": True, "inicial_de": "dibujar_en",
+    ("dibujar_en", "Dibujar en", "opciones", {"opciones": BOTONES_MODO, "por_fila": 3, "etiqueta_arriba": True, "inicial_de": "dibujar_en",
         "ayuda": "Libre: sobre la pieza bajo el mouse. En una cara: en el plano de la cara que tocás (si es curva, "
                  "el plano que la roza en ese punto). Piso, Frente y Lado: en los planos XY, XZ e YZ, que se ven en la vista."}),
     ("texto", "Texto", "texto", {"visible_si": {"herramienta": "texto"}, "a_la_vista": True,
@@ -308,7 +318,7 @@ def anotar(sesion, valores):
     nota.color = valores["color"]
     nota.grosor = int(valores["grosor"])
     nota.letra = int(valores["letra"])
-    nota.caja = _caja_de(sesion.doc.estado_final)
+    nota.caja = _caja_del_diseno(sesion.doc)
     nota.dibujar_en = valores["dibujar_en"]
     nota.desplazamiento = float(valores["desplazamiento"])
     nota.trazo, nota.cara = [], None

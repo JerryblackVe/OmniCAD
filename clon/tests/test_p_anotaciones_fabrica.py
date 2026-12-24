@@ -436,7 +436,7 @@ def test_la_tarjeta_no_se_corta_con_letra_grande(cargar, monkeypatch, tmp_path):
     tipo = "plugin_anotaciones__anotar"
     monkeypatch.setitem(CATALOGO, tipo, crear_comando(tipo, sdk.COMANDOS_VISUALES[tipo]))
     ini = QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)
-    ini.setValue("interfaz/tamano_pct", 120)
+    ini.setValue("interfaz/tamano_pct", 150)
     v = VentanaPrincipal(prefs=Preferencias(ini))
     v.show()
     v.acciones[tipo].trigger()
@@ -556,3 +556,24 @@ def test_la_tarjeta_queda_abierta_y_cerrar_no_borra(cargar, monkeypatch, tmp_pat
     finally:
         v.doc.modificado = False      # sin el cartel de «¿guardar?»
         v.close()
+
+
+def test_si_no_se_puede_leer_el_diseno_dibujar_en_se_aplica_igual_y_se_recupera(cargar, monkeypatch):
+    """B-2137: si el proceso aparte no puede leer las piezas, «Dibujar en» vale igual (plano de medida fija) y el próximo
+    cambio de la tarjeta vuelve a medir la pieza, sin reabrirla."""
+    s = _caja(api.Sesion())
+    _anotar(s, "pincel", "x", "#FF0000", 3)
+    original = type(s.doc).estado_final
+
+    def falla(doc):
+        if sys._getframe(1).f_code.co_filename.endswith("sdk_proceso.py"):      # solo lo que pide el plugin
+            raise ErrorDocumento("Una forma nombrada ya no está: mandala de nuevo")
+        return original.fget(doc)
+
+    lado = lambda: max(abs(c) for p in sdk_vista.capas(s.doc)[PLANO][0].vertices for c in p[:2])  # noqa: E731
+    with monkeypatch.context() as m:
+        m.setattr(type(s.doc), "estado_final", property(falla))
+        assert _anotar(s, "pincel", "x", "#FF0000", 3, dibujar_en="xy")["mode"] == "xy"
+        assert lado() == pytest.approx(50)                       # sin pieza que medir: la medida fija
+    _anotar(s, "pincel", "x", "#00FF00", 3, dibujar_en="xy")
+    assert lado() < 40                                           # vuelve a medir la caja de 20 mm
