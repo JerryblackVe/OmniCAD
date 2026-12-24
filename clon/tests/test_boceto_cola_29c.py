@@ -205,3 +205,23 @@ def test_b1921_un_radio_de_mas_de_1_km_se_rechaza(herramienta, datos):
     r = api.llamar(s, herramienta, {"sketch": "B", **datos})
     assert not r["ok"] and "máximo 1 km" in r["mensaje"], r
     assert _pedir(s, "draw_circle_3d", sketch="B", center=[0, 0, 0], radius=1e6)      # el tope justo vale
+
+
+def test_b1922_el_boceto_3d_no_sigue_a_un_cuerpo_posterior():
+    s = api.Sesion()
+    _pedir(s, "create_box", length=10, width=10, height=10)
+    _pedir(s, "create_sketch", plane="XY", name="B")
+    linea = _pedir(s, "draw_line", sketch="B", start_x=-3, start_y=0, end_x=3, end_y=0)["result"]["entities"][0]["id"]
+    _pedir(s, "create_box", length=4, width=4, height=20)
+    antes = _pedir(s, "get_sketch", sketch="B")["result"]
+    for herramienta, datos in (("include_3d_geometry", {"faces": ">Z", "body": "Cuerpo2"}),
+                               ("include_3d_geometry", {"vertices": [[2, 2, 20]], "body": "Cuerpo2"}),
+                               ("intersect_curves", {"bodies": ["Cuerpo2"], "references": ["XZ"]})):
+        r = api.llamar(s, herramienta, {"sketch": "B", **datos})
+        assert not r["ok"] and "después del boceto" in r["mensaje"], (herramienta, r)
+    assert _pedir(s, "get_sketch", sketch="B")["result"] == antes
+    # lo de antes, lo propio y lo sin vínculo siguen andando, sin avisos
+    for herramienta, datos in (("include_3d_geometry", {"faces": ">Z", "body": "Cuerpo1"}),
+                               ("intersect_curves", {"faces": ">Z", "body": "Cuerpo1", "curves": [linea]}),
+                               ("include_3d_geometry", {"faces": ">Z", "body": "Cuerpo2", "link": False})):
+        assert _pedir(s, herramienta, sketch="B", **datos)["avisos"] == []
