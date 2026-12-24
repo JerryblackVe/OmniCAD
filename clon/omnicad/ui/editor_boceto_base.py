@@ -650,7 +650,9 @@ class LienzoBaseMixin:
             return None
         salida = [(c.id, f"{NOMBRES_ENTIDAD.get(c.tipo, c.tipo)} {c.id}")
                   for c in self.b.curvas.values() if c.id not in r.determinadas]
-        salida += [(p.id, f"punto {p.id}") for p in self.b.puntos.values() if p.id not in r.determinadas]
+        polos = self._polos_cortados()      # los polos que no se ven de una spline cortada no se ofrecen (B-1672)
+        salida += [(p.id, f"punto {p.id}") for p in self.b.puntos.values()
+                   if p.id not in r.determinadas and p.id not in polos]
         return salida
 
     def resaltar(self, ids):

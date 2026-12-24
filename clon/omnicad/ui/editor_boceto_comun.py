@@ -140,6 +140,27 @@ def maneras(gdl):
     return "1 manera" if gdl == 1 else f"{gdl} maneras"
 
 
+def gdl_a_la_vista(b, valores, gdl):
+    """Las maneras de moverse que la persona puede ver (B-1672): `gdl` sin las de los polos ocultos de una spline
+    cortada. La API sigue dando las del solver."""
+    cortadas = {c.id: c for c in b.curvas.values() if getattr(c, "cortada", False)}
+    polos = {p for c in cortadas.values() for p in c.pts[1:-1]}
+    if not gdl or not polos:
+        return gdl
+    atados = {e for r in (*b.restricciones.values(), *b.cotas.values()) for e in r.entidades}
+    if not (b.objetos or atados & (polos | cortadas.keys()) or any(c.proyectada for c in cortadas.values())):
+        ocultas = 2 * len(polos)    # nada los toca: van libres (sin copiar ni resolver; con 2000 curvas eran 70 ms)
+    else:
+        quieto = b.copia()          # con todo lo que se ve clavado, lo que aún se mueve es solo de los polos ocultos
+        for p in quieto.puntos.values():
+            p.proyectado = p.proyectado or p.id not in polos
+        for c in quieto.curvas.values():
+            c.proyectada = c.proyectada or c.id not in cortadas
+        ocultas = grados_de_libertad(quieto, valores)
+    # Si solo queda lo oculto, la spline todavía cambia de forma al arrastrarla: es 1 manera, no «todo fijo».
+    return max(gdl - ocultas, 1 if ocultas else 0)
+
+
 NOMBRES_RESTRICCION = {"r_horizontal_vertical": "Horizontal/Vertical", "r_coincidente": "Coincidente",
                        "r_tangente": "Tangente", "r_igual": "Igual", "r_paralela": "Paralelo",
                        "r_perpendicular": "Perpendicular", "r_fijo": "Fijar/anular fijación",

@@ -11,6 +11,7 @@ from .editor_boceto_comun import (
     PEDIR_DISTANCIA,
     PICKS,
     PISTA_DESFASE,
+    gdl_a_la_vista,
     maneras,
     QDialog,
     QEventLoop,
@@ -643,7 +644,8 @@ class LienzoModificarMixin:
             agregado["lista"] = auto_restringir(self.b, self.valores_cotas(), **opciones)
         if self.aplicar_cambio(hacer):
             n = len(agregado.get("lista", []))
-            estado = "todo fijo" if self.resultado.gdl == 0 else f"se puede mover de {maneras(self.resultado.gdl)}"
+            gdl = gdl_a_la_vista(self.b, self.valores_cotas(), self.resultado.gdl)
+            estado = "todo fijo" if gdl == 0 else f"se puede mover de {maneras(gdl)}"
             self.mensaje.emit(f"Se agregaron {n} restricciones o cotas ({estado}).")
             return agregado["lista"]
         return []

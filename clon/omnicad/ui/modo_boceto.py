@@ -34,7 +34,7 @@ from ..restricciones import TOPE_TERMINAR_AUTO, contar_entidades
 from . import temas
 from .campo_expresion import nombres_sugeridos
 from .campo_medida import CampoMedida, NumeroLargo
-from .editor_boceto_comun import maneras
+from .editor_boceto_comun import gdl_a_la_vista, maneras
 from .editor_boceto import (AYUDA_RESTRICCION, DETALLE_RESTRICCION, CAPA_PROYECCION, COMANDO_PROYECCION, HERRAMIENTAS, NOMBRES_RESTRICCION,
                             RESTRICCIONES_HERRAMIENTA, Lienzo, ajustes_inferencia)
 from . import boceto_plugins, navegador_boceto
@@ -509,9 +509,11 @@ class PaletaBoceto(QFrame):
         self.lista_sub.setVisible(True)
         self.ajustar()
 
-    def set_estado(self, resultado, conflictos="", sin_curvas=False, chocan=(0, 0), solo_3d=False, con_herramienta=False):
+    def set_estado(self, resultado, conflictos="", sin_curvas=False, chocan=(0, 0), solo_3d=False, con_herramienta=False,
+                   gdl=None):
         """`conflictos`: qué restricciones o cotas chocan, en palabras (BOC-7); `chocan`: cuántas (cotas, restricciones).
-        `sin_curvas`: boceto vacío (P-472). `solo_3d`: nada en el plano, así que no hay qué contar (H91)."""
+        `sin_curvas`: boceto vacío (P-472). `solo_3d`: nada en el plano, así que no hay qué contar (H91).
+        `gdl`: las maneras que se ven, si no son las del resultado (spline cortada, B-1672)."""
         self.solo_3d = solo_3d
         self.estado.setToolTip("")
         if sin_curvas:
@@ -531,7 +533,7 @@ class PaletaBoceto(QFrame):
             self.estado.setText("Todo está fijo.")
             temas.poner_rol(self.estado, "ok")
         else:
-            self.estado.setText(f"Todavía se puede mover de {maneras(resultado.gdl)}.")
+            self.estado.setText(f"Todavía se puede mover de {maneras(resultado.gdl if gdl is None else gdl)}.")
             temas.poner_rol(self.estado, "tenue")
         self.ajustar()
 
@@ -2422,8 +2424,10 @@ class ModoBoceto(QObject):
             texto = self.lienzo.texto_conflictos()
             ids = self.lienzo.conflictos_sin_esperar() if texto else ()
             chocan = sum(i in b.cotas for i in ids), sum(i in b.restricciones for i in ids)
-            self.paleta.set_estado(self.lienzo.resultado, texto, vacio, chocan, en_3d and not b.curvas and not b.puntos,
-                                   self.lienzo.herramienta != "seleccionar")
+            r = self.lienzo.resultado
+            gdl = gdl_a_la_vista(b, self.lienzo.valores_cotas(), r.gdl) if r is not None and r.ok else None
+            self.paleta.set_estado(r, texto, vacio, chocan, en_3d and not b.curvas and not b.puntos,
+                                   self.lienzo.herramienta != "seleccionar", gdl)
             if self.paleta.lista_sub.isVisible():      # la lista de subrestringidos sigue el boceto en vivo
                 self.paleta.mostrar_subrestringidos(self.lienzo.subrestringidas(), vacio)
             self.v.area.reubicar()
