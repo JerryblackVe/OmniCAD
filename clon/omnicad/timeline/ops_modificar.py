@@ -12,7 +12,7 @@ from . import entidades as ent
 from ..restricciones.boceto import aviso_quitadas
 from .parametros import LONGITUD, SIN_DIMENSION, acotar, evaluar
 from .operaciones import (ANGULO, Boceto, BocetoResuelto, ErrorBoceto, ErrorOperacion, Operacion, ParametroMalFormado, _deps_objetivo, _resolver,
-                          _resolver_todas, _migrador, _version_de, atributos_copia, detectar_boceto, espesor_plastico,
+                          _resolver_todas, _migrador, _version_de, atributos_copia, detectar_boceto, espesor_plastico, poner_resultado,
                           registrar_operacion, resolver)
 
 
@@ -531,11 +531,17 @@ class OpVaciado(Operacion):
             interior = str(p["espesor_interior"] or "").strip() or espesor_plastico(estado, (cid,), "1 mm")
             exterior = str(p["espesor_exterior"] or "").strip() or espesor_plastico(estado, (cid,), "1 mm")
             avisos = []
-            c.forma = sm.vaciado(c.forma, caras, espesor_interior=ctx.evaluar(interior),
-                                 espesor_exterior=ctx.evaluar(exterior), direccion=p["direccion"],
-                                 tangente=p["tangente"], tipo=p["tipo"], avisos=avisos,
-                                 abierta_es_error=_version_de(p, "version_vaciado", 3) >= 2,
-                                 esquina_viva=_version_de(p, "version_vaciado", 3) >= 3)
+            nueva = sm.vaciado(c.forma, caras, espesor_interior=ctx.evaluar(interior),
+                               espesor_exterior=ctx.evaluar(exterior), direccion=p["direccion"],
+                               tangente=p["tangente"], tipo=p["tipo"], avisos=avisos,
+                               abierta_es_error=_version_de(p, "version_vaciado", 3) >= 2,
+                               esquina_viva=_version_de(p, "version_vaciado", 3) >= 3)
+            if _version_de(p, "version_vaciado", 3) >= 3:       # B-2173: piezas sueltas = cuerpos aparte, como Fusion
+                poner_resultado(estado, ctx, self.id, c, nueva)
+            else:
+                if len(geo.solidos(nueva)) > len(geo.solidos(c.forma)):
+                    avisos.append("Quedaron piezas sueltas en un cuerpo.")
+                c.forma = nueva
             for texto in avisos:
                 ctx.aviso(texto)
 
