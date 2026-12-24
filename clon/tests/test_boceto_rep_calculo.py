@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import numpy as np
 import pytest
+import test_b1530_spline_larga_rapida as cadena
 import test_boceto_rep_pantalla as rep
 
 from omnicad import api, nativo
@@ -2477,3 +2478,17 @@ def test_b1919_una_paralela_sobre_un_angulo_casi_plano_no_quita_otro_grado(angul
     b.agregar_restriccion("paralela", [l1, l2])
     r = resolver(b, {cota: angulo})
     assert antes.ok and r.ok and (antes.gdl, r.gdl) == (7, 7)
+
+
+def test_b2149_soltar_un_desfase_de_un_desfase_no_revienta_con_la_matriz_mal_condicionada():
+    """En una cúspide de la copia Dq se dispara y H dejaba de ser definida positiva por redondeo (LinAlgError)."""
+    b, madre, _copias, valores = cadena._cadena()     # la madre ya modificada por un paso anterior
+    r = resolver(b, valores)
+    referencia, pid = solver.foto(b), b.curvas[madre].pts[8]
+    x, y = b.coords(pid)
+    for i in (1, 2):
+        b.puntos[pid].x, b.puntos[pid].y = x + 3.6 * i, y + 4.8 * i
+        r = resolver(b, valores, arrastrado=pid, previo=r, referencia=referencia)
+    while not r.hess_desfase["sigue"](math.inf):
+        pass
+    assert all(math.isfinite(v) for p in b.puntos for v in b.coords(p))
