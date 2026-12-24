@@ -784,6 +784,14 @@ class _BotonElidido(QPushButton):
             partes = [self._completo]
             if fm.horizontalAdvance(self._completo) > util:
                 partes = self._completo.split(" · ", 1)       # el cuerpo baja a un segundo renglón y se lee
+                if self._completo.startswith("Elegir "):      # B-2080: lo que se pide se lee entero, en renglones
+                    partes = [""]
+                    for palabra in self._completo.split():
+                        junto = f"{partes[-1]} {palabra}".strip()
+                        if partes[-1] and fm.horizontalAdvance(junto) > util:
+                            partes.append(palabra)
+                        else:
+                            partes[-1] = junto
             # B-282: cada renglón se corta al final, nunca el rasgo que distingue lo elegido; el nombre entero, en el tooltip
             self.setText("\n".join(fm.elidedText(p, Qt.ElideRight, util) for p in partes))
         else:

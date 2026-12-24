@@ -158,3 +158,226 @@ def test_limpiar_no_colapsa_una_guia_cortita_entre_dos_puntas(estilo):
     c22._limpiar_por_la_api(s)
     c = c22._boceto_de(s).curvas.get(guia)
     assert c is None or c.p1 != c.p2
+
+
+# ------------------------------------------------------------ 4: en Boceto 3D, los submenús sin nada activo en gris
+def _titulo(v, grupo):
+    """El título visible del grupo, por su nombre completo (con la ventana angosta «MODIFICAR» se lee «EDITAR»)."""
+    from PySide6.QtWidgets import QToolButton
+    return next(t for t in v.findChildren(QToolButton, "titulo_grupo")
+                if t.isVisible() and str(t.property("titulo_completo")).startswith(grupo))
+
+
+def _filas(v, grupo):
+    """Las filas del menú de `grupo`, abriéndolo con un clic como el usuario."""
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QLabel
+
+    from omnicad.ui.cinta import _FilaMenu, _PanelMenuGrupo
+    QTest.qWait(200)      # que no quede un evento de los tests de antes: cierra el panel recién abierto
+    titulo = _titulo(v, grupo)
+    titulo.click()
+    QTest.qWait(30)
+    panel = next(w for w in QApplication.topLevelWidgets() if isinstance(w, _PanelMenuGrupo) and w.isVisible())
+    filas = {f.boton.text(): (f.boton.isEnabled(), f.boton.toolTip(), [x.text() for x in f.findChildren(QLabel)])
+             for f in panel.findChildren(_FilaMenu)}
+    panel.hide()
+    return filas
+
+
+_EN_GRIS = [("CREAR", "Polígono"), ("CREAR", "Ranura"), ("MODIFICAR", "Chaflán")]
+_ACTIVOS = [("CREAR", "Rectángulo"), ("CREAR", "Círculo"), ("CREAR", "Arco"), ("CREAR", "Spline")]
+
+
+def test_boceto_3d_el_submenu_sin_nada_activo_sale_en_gris_y_vuelve(ventana):
+    _boceto(ventana)
+    casilla = ventana.modo_boceto.paleta.checks["boceto3d"]
+    casilla.setChecked(True)
+    for grupo, nombre in _EN_GRIS:
+        activo, globo, rotulos = _filas(ventana, grupo)[nombre]
+        assert not activo and "No disponible en Boceto 3D" in globo and "No disponible" in rotulos, nombre
+    for grupo, nombre in _ACTIVOS:
+        activo, _globo, rotulos = _filas(ventana, grupo)[nombre]
+        assert activo and "No disponible" not in rotulos, nombre
+    casilla.setChecked(False)
+    for grupo, nombre in _EN_GRIS:
+        activo, globo, rotulos = _filas(ventana, grupo)[nombre]
+        assert activo and "No disponible" not in globo and "No disponible" not in rotulos, nombre
+
+
+def test_boceto_3d_el_menu_de_mantener_apretado_tambien_los_pone_en_gris(ventana):
+    from PySide6.QtWidgets import QMenu
+    _boceto(ventana)
+    casilla = ventana.modo_boceto.paleta.checks["boceto3d"]
+
+    def submenus(grupo):
+        titulo = _titulo(ventana, grupo)
+        titulo.menu().aboutToShow.emit()
+        return {s.title(): s.isEnabled() for s in titulo.menu().findChildren(QMenu)}
+
+    casilla.setChecked(True)
+    assert not submenus("MODIFICAR")["Chaflán"] and not submenus("CREAR")["Polígono"] and submenus("CREAR")["Círculo"]
+    casilla.setChecked(False)
+    assert submenus("MODIFICAR")["Chaflán"] and submenus("CREAR")["Polígono"]
+
+
+# ------------------------------------------------------------ 5: «Limpiar geometría» con la Horizontal/Vertical sola
+def _hv(b, cid):
+    """Tipos de Horizontal/Vertical que tiene la línea `cid`."""
+    return [r.tipo for r in b.restricciones.values() if r.tipo in ("horizontal", "vertical") and r.entidades == [cid]]
+
+
+@pytest.mark.parametrize("fin, tipo", [((30, 10), "horizontal"), ((5, 35), "vertical")])
+def test_limpiar_borra_la_repetida_con_horizontal_o_vertical_automatica(ventana, fin, tipo):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+    lz = _boceto(ventana, "linea")
+    for _vez in range(2):
+        lz.set_herramienta("linea")
+        _clic(lz, 5, 10)
+        _clic(lz, *fin)
+        for _esc in range(2):
+            rep._tecla(QApplication.focusWidget() or lz, Qt.Key_Escape)
+    primera, segunda = sorted(lz.b.curvas)
+    assert _hv(lz.b, primera) == [tipo] and not _hv(lz.b, segunda)   # la puso el dibujo, y solo a la primera
+    antes = lz.b.a_dict()
+    ventana.modo_boceto.acciones["sk_limpiar"].trigger()
+    assert list(lz.b.curvas) == [primera] and _hv(lz.b, primera) == [tipo]
+    assert [r.entidades for r in lz.b.restricciones.values() if r.tipo == tipo] == [[primera]]
+    lz.deshacer()
+    assert lz.b.a_dict() == antes
+
+
+@pytest.mark.parametrize("con_hv", ["las_dos", "la_primera", "la_segunda"])
+def test_clean_sketch_borra_la_repetida_y_queda_una_sola_horizontal(con_hv):
+    s, b = c22._por_la_api()
+    queda, sale = b.agregar_linea((0, 5), (10, 5)), b.agregar_linea((0, 5), (10, 5))
+    for cid, cual in ((queda, "la_primera"), (sale, "la_segunda")):
+        if con_hv in ("las_dos", cual):
+            b.agregar_restriccion("horizontal", [cid])
+    c22._limpiar_por_la_api(s)
+    b = c22._boceto_de(s)
+    assert list(b.curvas) == [queda] and _hv(b, queda) == ["horizontal"] and len(b.restricciones) == 1
+
+
+def _dos_iguales(atada_va):
+    """Dos líneas encimadas y, lejos, una tercera; devuelve cuál de las dos se va a atar."""
+    s, b = c22._por_la_api()
+    otra = b.agregar_linea((0, 20), (10, 20))
+    ids = [b.agregar_linea((0, 5), (10, 5)), b.agregar_linea((0, 5), (10, 5))]
+    atada = ids.pop(atada_va)
+    return s, b, otra, atada, ids[0]
+
+
+@pytest.mark.parametrize("atada_va", [0, 1], ids=["la_atada_primero", "la_atada_segundo"])
+@pytest.mark.parametrize("atar", ["cota", "otra_figura"])
+def test_clean_sketch_borra_la_copia_suelta_y_no_toca_la_atada(atar, atada_va):
+    s, b, otra, atada, copia = _dos_iguales(atada_va)
+    b.agregar_restriccion("horizontal", [copia])
+    if atar == "cota":
+        b.agregar_cota("distancia", [atada], "10")
+    else:
+        b.agregar_restriccion("igual", [atada, otra])
+    c22._limpiar_por_la_api(s)
+    b = c22._boceto_de(s)
+    assert set(b.curvas) == {otra, atada} and not _hv(b, atada)      # «no se toca»: tampoco hereda la H
+    assert len(b.cotas) + len(b.restricciones) == 1
+
+
+@pytest.mark.parametrize("atada_va", [0, 1], ids=["primero", "segundo"])
+def test_clean_sketch_no_borra_ninguna_si_las_dos_estan_atadas(atada_va):
+    s, b, otra, una, dos = _dos_iguales(atada_va)
+    b.agregar_cota("distancia", [una], "10")
+    b.agregar_restriccion("igual", [dos, otra])
+    c22._limpiar_por_la_api(s)
+    assert set(c22._boceto_de(s).curvas) == {otra, una, dos}
+
+
+@pytest.mark.parametrize("atada_va", [0, 1], ids=["primero", "segundo"])
+def test_clean_sketch_una_cota_en_una_punta_propia_tambien_ata(atada_va):
+    """La cota va a una punta que es solo de esa línea: borrarla se llevaría la cota."""
+    s, b, otra, atada, copia = _dos_iguales(atada_va)
+    b.agregar_cota("distancia", [b.curvas[atada].p1, b.curvas[otra].p1], "15")
+    c22._limpiar_por_la_api(s)
+    b = c22._boceto_de(s)
+    assert set(b.curvas) == {otra, atada} and len(b.cotas) == 1
+
+
+def test_clean_sketch_borra_la_copia_sobre_un_circulo_acotado():
+    s, b = c22._por_la_api()
+    b.agregar_circulo((0, 0), 5)                    # la copia, que va primero
+    acotado = b.agregar_circulo((0, 0), 5)
+    b.agregar_cota("diametro", [acotado], "10")
+    c22._limpiar_por_la_api(s)
+    b = c22._boceto_de(s)
+    assert list(b.curvas) == [acotado] and len(b.cotas) == 1
+
+
+@pytest.mark.parametrize("orden", ["acotar_y_redibujar", "redibujar_y_acotar"])
+def test_limpiar_borra_la_copia_dibujada_sobre_una_linea_acotada(ventana, orden):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+    lz = _boceto(ventana, "linea")
+
+    def dibujar():
+        lz.set_herramienta("linea")
+        _clic(lz, 5, 10)
+        _clic(lz, 45, 10)
+        for _esc in range(2):
+            rep._tecla(QApplication.focusWidget() or lz, Qt.Key_Escape)
+
+    def acotar():
+        lz.set_herramienta("cota")
+        _clic(lz, 15, 10)
+        _clic(lz, 15, 24)
+        rep._escribir(lz, "40")
+        rep._enter(lz)
+        lz.set_herramienta("seleccionar")
+
+    for paso in (dibujar, acotar, dibujar) if orden == "acotar_y_redibujar" else (dibujar, dibujar, acotar):
+        paso()
+    (cota,) = lz.b.cotas.values()
+    assert len(lz.b.curvas) == 2
+    (acotada,) = [c for c in lz.b.curvas if c in cota.entidades]
+    antes = lz.b.a_dict()
+    ventana.modo_boceto.acciones["sk_limpiar"].trigger()
+    assert list(lz.b.curvas) == [acotada] and list(lz.b.cotas) == [cota.id]
+    lz.deshacer()
+    assert lz.b.a_dict() == antes
+
+
+@pytest.mark.parametrize("con_hv", ["las_dos", "la_primera", "la_segunda"])
+def test_clean_sketch_une_dos_lineas_seguidas_horizontales(con_hv):
+    s, b = c22._por_la_api()
+    m = b.agregar_punto(10, 0)
+    a, c = b.agregar_linea((0, 0), m), b.agregar_linea(m, (25, 0))
+    for cid, cual in ((a, "la_primera"), (c, "la_segunda")):
+        if con_hv in ("las_dos", cual):
+            b.agregar_restriccion("horizontal", [cid])
+    c22._limpiar_por_la_api(s)
+    b = c22._boceto_de(s)
+    (queda,) = b.curvas
+    assert _hv(b, queda) == ["horizontal"] and len(b.restricciones) == 1
+
+
+def test_clean_sketch_no_une_si_la_horizontal_no_vale_para_la_linea_entera():
+    """Un tramo horizontal cortito y uno inclinado «pasan» por el mismo punto: unidos, la H acostaría el largo."""
+    s, b = c22._por_la_api()
+    m = b.agregar_punto(0.005, 0)
+    a, c = b.agregar_linea((0, 0), m), b.agregar_linea(m, (10, 5))
+    b.agregar_restriccion("horizontal", [a])
+    c22._limpiar_por_la_api(s)
+    assert set(c22._boceto_de(s).curvas) == {a, c}
+
+
+
+def test_simplificar_objeto_no_borra_su_linea_porque_la_pise_una_de_afuera():
+    """«Simplificar objeto» usa la misma limpieza: lo de afuera no puede servir como «la que queda»."""
+    from omnicad.restricciones import Boceto, objetos
+    b = Boceto()
+    pts = [b.agregar_punto(*q) for q in ((0, 0), (10, 0), (10, 10), (0, 10))]
+    lados = [b.agregar_linea(pts[i], pts[(i + 1) % 4]) for i in range(4)]
+    afuera = b.agregar_linea((0, 0), (10, 0))
+    oid = objetos.crear(b, lados)
+    objetos.simplificar(b, oid)
+    assert set(b.curvas) == {*lados, afuera}

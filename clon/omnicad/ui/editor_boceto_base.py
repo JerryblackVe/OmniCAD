@@ -163,7 +163,9 @@ class LienzoBaseMixin:
 
     def puntos_a_no_tapar(self):
         """H52: lo que una tarjeta no tiene que tapar, en px del lienzo: lo dibujado; sin dibujo, o eligiendo del modelo,
-        también la pieza."""
+        también la pieza. En Mover y Escala manda lo elegido, con sus asas (B-1911)."""
+        if elegido := self.transformar.puntos_a_no_tapar():
+            return elegido
         pts = [self.a_px(*q) for c in self.b.curvas.values() for poli in self._polilineas(c) for q in poli]
         if self.visor is not None and (not pts or self.herramienta in COMANDO_PROYECCION):
             caja = self.visor._caja_escena()
@@ -622,12 +624,13 @@ class LienzoBaseMixin:
         finally:
             self.b = b
 
-    def _clic_cota(self, pos):
-        with self._marco_como_se_ve({*self.picks, self.entidad_en(pos)} if self.b.objetos else ()) as error:
+    def _clic_cota(self, pos, ent=None):
+        tocados = {*self.picks, self.entidad_en(pos) if ent is None else ent} if self.b.objetos else ()
+        with self._marco_como_se_ve(tocados) as error:
             if error:
                 self.mensaje.emit(error)
                 return None
-            return super()._clic_cota(pos)
+            return super()._clic_cota(pos, ent)
 
     def _dibujar_cotas(self, p):
         # La cota a medio poner sigue al marco como se ve, igual que al hacer clic.

@@ -357,7 +357,7 @@ def test_ctrl_z_con_la_caja_abierta_la_cierra(ventana, monkeypatch):
     assert not errores and lz.entrada is None
 
 
-def test_con_empalme_editar_una_cota_y_hacer_clic_afuera_la_cancela(ventana):
+def test_con_empalme_editar_una_cota_y_hacer_clic_afuera_la_guarda_y_cierra(ventana):
     def preparar(b):
         linea = b.agregar_linea((-20, 0), (20, 0))
         b.agregar_cota("distancia", [linea], "40")
@@ -366,7 +366,7 @@ def test_con_empalme_editar_una_cota_y_hacer_clic_afuera_la_cancela(ventana):
     lz.editar_cota(cid, lz.a_px(0, 8))
     _escribir(lz, "25")
     _clic(lz, 0, -20)
-    assert lz.entrada is None and lz.b.cotas[cid].expresion == "40"
+    assert lz.entrada is None and lz.b.cotas[cid].expresion == "25"      # B-1678: lo escrito queda; la caja no se traba
 
 
 # ------------------------------------------------------------ H9: con la caja de medida a la vista, toda letra es suya
@@ -1026,10 +1026,10 @@ def test_h31_en_mover_los_dos_campos_vacios_son_sin_punto_base(ventana):
     assert panel.boton_ok.isEnabled() and lz.transformar.base is None
 
 
-def test_h25_solo_dice_raton_lo_que_agregar_no_hace(ventana):
+def test_h25_ninguna_figura_dice_raton(ventana):
     m, _it = _boceto3d(ventana, "linea")
     h3d = m.paleta.h3d
-    assert [h3d.itemData(i) for i in range(h3d.count()) if "(ratón)" in h3d.itemText(i)] == ["seleccionar"]
+    assert not [h3d.itemText(i) for i in range(h3d.count()) if "(ratón)" in h3d.itemText(i)]     # B-1902
 
 
 # ------------------------------------------------------------ H52 y B-1661: las tarjetas y el aviso no tapan
@@ -2173,7 +2173,7 @@ def _ids(lz):
     return {k.nombre: i for i, k in lz.b.cotas.items()}
 
 
-@pytest.mark.parametrize("lado_ref", [0, 2, 1], ids=["la misma línea", "el lado opuesto", "el alto"])
+@pytest.mark.parametrize("lado_ref", [0, 2], ids=["la misma línea", "el lado opuesto"])  # el alto: B-2003
 def test_b1996_citar_la_referencia_de_su_figura_se_rechaza_en_la_caja(ventana, lado_ref):
     lz = _boceto(ventana, preparar=_rectangulo_con_referencia(lado_ref))
     boceto, dichos = lz.b.a_dict(), []
@@ -2198,10 +2198,11 @@ def test_b1996_citar_la_referencia_de_otra_figura_sigue_andando(ventana):
 def test_b1996_al_crear_una_cota_tambien(ventana):
     from PySide6.QtCore import QPointF
     lz = _boceto(ventana, preparar=_rectangulo_con_referencia(0))
-    alto = [i for i, c in lz.b.curvas.items() if c.tipo == "linea"][1]
+    opuesto = [i for i, c in lz.b.curvas.items() if c.tipo == "linea"][2]     # el alto ya no es circular: B-2003
+    del lz.b.cotas[_ids(lz)["d1"]]                 # sin d1, la cota del lado opuesto manda (no entra «informando»)
     antes, dichos = set(lz.b.cotas), []
     lz.mensaje.connect(dichos.append)
-    lz._abrir_cota("distancia", [alto], QPointF(500, 200))
+    lz._abrir_cota("distancia", [opuesto], QPointF(500, 200))
     lz.entrada.aceptado.emit(["d3"])
     assert lz.entrada is not None and dichos[-1] == "Referencia circular: d3 mide la figura que esta cota mueve."
     assert set(lz.b.cotas) == antes
@@ -2231,14 +2232,12 @@ def test_b1996_la_medida_tecleada_al_dibujar_tambien(ventana):
     QTest.keyClicks(lz, "d")
     _escribir(lz, "d3")
     _enter(lz)
-    assert "Referencia circular: d3 mide la figura que esta cota mueve." in dichos
-    assert (len(lz.b.curvas), set(lz.b.cotas)) == antes
-    _clic(lz, 20, 0)                       # la herramienta quedó libre: otra medida (la de otra figura) entra
-    lz.cursor = (35.0, -5.0)
-    QTest.keyClicks(lz, "d")
-    _escribir(lz, "d4")
-    _enter(lz)
+    # B-2003: el largo de la línea nueva no mueve lo que mide d3: entra, y el documento la acepta
+    assert not [d for d in dichos if "circular" in d]
     assert len(lz.b.curvas) == antes[0] + 1 and ventana.modo_boceto.terminar() is True
+    b = ventana.doc.operaciones[-1].boceto
+    nueva = [c for c in b.curvas.values() if c.tipo == "linea"][-1]
+    assert math.dist(*(b.coords(p) for p in nueva.puntos())) == pytest.approx(20, abs=1e-6)
 
 
 def test_b1996_el_valor_que_choca_entra_informando_como_antes(ventana):

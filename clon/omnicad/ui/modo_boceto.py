@@ -331,7 +331,7 @@ class PaletaBoceto(QFrame):
         f3.setRowWrapPolicy(QFormLayout.WrapLongRows)      # H64: con letra grande el campo baja de renglón, no se sale
         self.h3d, self.bloqueo3d = QComboBox(), QComboBox()
         for clave, texto in (("linea", "Línea"), ("spline", "Spline"), ("punto", "Punto"),
-                             ("seleccionar", "Seleccionar y arrastrar (ratón)"), ("arco", "Arco"),
+                             ("seleccionar", "Seleccionar"), ("arco", "Arco"),
                              ("circulo", "Círculo"), ("rectangulo", "Rectángulo"),
                              ("elipse", "Elipse"), ("conica", "Cónica"), ("texto", "Texto")):
             self.h3d.addItem(texto, clave)
@@ -348,7 +348,8 @@ class PaletaBoceto(QFrame):
         self.puntos3d.setPlaceholderText("0, 0, 0; 0, 0, 20")
         self.puntos3d.setToolTip("Puntos en coordenadas del boceto (mm): x, y sobre el plano y z sobre la normal, "
                                  "separados por «;».")
-        self.h3d.setToolTip("Qué figura dibujar.")
+        self.h3d.setToolTip("Qué figura dibujar, o seleccionar y arrastrar.")
+        self.h3d.setItemData(self.h3d.findData("seleccionar"), "Seleccionar y arrastrar", Qt.ToolTipRole)
         self.bloqueo3d.setToolTip("Por dónde se mueve el dibujo: libre, un eje o un plano.")
         self.largo3d.setToolTip("Largo de la línea, con un eje elegido.")
         self.texto3d.setToolTip("Lo que va a decir el texto.")
@@ -1588,6 +1589,7 @@ class ModoBoceto(QObject):
         self.lienzo.installEventFilter(self.interaccion3d)
         self.paleta.h3d.currentIndexChanged.connect(self._elegir_en_paleta_3d)
         self.lienzo.figura_3d = lambda: self.interaccion3d.activo and bool(self.interaccion3d.picks)
+        self.lienzo.en_3d = lambda i=self.interaccion3d: i.activo
         v.installEventFilter(self.lienzo)          # H9: letras con el foco fuera del lienzo (ver `Lienzo.eventFilter`)
         v.entrada_plugins.vigilar(self.lienzo)          # después: Qt lo llama antes que a la tríada
         self.paleta.b_triada.clicked.connect(self.interaccion3d.reiniciar)

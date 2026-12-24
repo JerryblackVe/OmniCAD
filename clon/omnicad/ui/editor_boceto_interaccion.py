@@ -755,7 +755,10 @@ class LienzoInteraccionMixin:
                 self._mover_curva(cid, modo, self.a_mm(pos))
                 self._movio = True
             elif cid in self.b.cotas:
-                self.b.mover_cota(self.b.cotas[cid], self.a_mm(pos), con_texto=modo != "linea")
+                cota, mm = self.b.cotas[cid], self.a_mm(pos)
+                if (m := self._matriz_cota(cota, self._matrices_objetos([cota]))) is not None:      # B-1929
+                    mm = tuple((np.linalg.inv(m) @ (*mm, 1.0))[:2])
+                self.b.mover_cota(cota, mm, con_texto=modo != "linea")
                 self._movio = True
         elif self._arrastre is not None:
             self._mover_punto(self._arrastre, self.cursor)
