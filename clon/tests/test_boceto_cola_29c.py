@@ -370,3 +370,30 @@ def test_32c_editar_en_el_panel_un_patron_sin_expresiones_conserva_los_valores_e
         lz.patron.invertir("distancia1")
         assert lz.patron.aceptar()
         assert lz.b.patrones[0]["params"]["distancia1"] == -20.1234567
+
+
+@pytest.mark.parametrize("al_reves", [False, True], ids=["desde_el_origen", "hacia_el_origen"])
+@pytest.mark.parametrize("horizontal", [True, False])
+def test_32c_espejar_con_una_cota_contra_algo_que_no_se_espeja_no_salta_al_otro_lado(horizontal, al_reves):
+    b = Boceto()
+    b.asegurar_referencias([0])
+    abajo, derecha, *_ = b.agregar_rectangulo((10, 5), (40, 25))
+    esquina = b.curvas[abajo].p1
+    tipo, k, valor = ("distancia_h", 0, 10.0) if horizontal else ("distancia_v", 1, 5.0)
+    lado = b.agregar_cota("distancia_h" if horizontal else "distancia_v", [abajo if horizontal else derecha], 30 if horizontal else 20)
+    cota = b.agregar_cota(tipo, [esquina, 0] if al_reves else [0, esquina], valor)
+    b.reflejar(list(b.curvas), (0, 0), horizontal)
+    for nuevo in (valor, valor + 2):
+        resolver(b, {cota: nuevo, lado: 30.0 if horizontal else 20.0})
+        assert b.coords(esquina)[k] == pytest.approx(-nuevo, abs=1e-6)
+
+
+def test_32c_espejar_en_el_lugar_no_invierte_la_cota_que_sigue_del_mismo_lado():
+    """Espejo sobre el centro del rectángulo: la esquina sigue a la derecha del origen y la cota no cambia de signo."""
+    b = Boceto()
+    b.asegurar_referencias([0])
+    abajo, *_ = b.agregar_rectangulo((10, 5), (40, 25))
+    esquina = b.curvas[abajo].p1
+    cota = b.agregar_cota("distancia_h", [0, esquina], 10)
+    b.reflejar(list(b.curvas), (25, 15), True)
+    assert b.cotas[cota].datos["signo"] == 1.0

@@ -321,6 +321,11 @@ class _Transformar:
         from . import objetos
         ids = objetos.normalizar_seleccion(self, ids)
         objetos_ids = [i for i in ids if i in self.objetos]
+
+        def sentido(k):                          # lo que mide una cota de la dirección espejada, con signo
+            a, b = self._extremos_cota(k.entidades)
+            return b[0 if horizontal else 1] - a[0 if horizontal else 1]
+        medidas = [(k, sentido(k)) for k in self.cotas.values() if k.tipo == ("distancia_h" if horizontal else "distancia_v")]
         if objetos_ids:
             objetos.transformar(self, objetos_ids, objetos.afin(sx=-1 if horizontal else 1,
                                                               sy=1 if horizontal else -1, pivote=centro),
@@ -344,9 +349,8 @@ class _Transformar:
             if (k.tipo == "desfase" and k.datos.get("lado") and k.entidades[0] in ids
                     and isinstance(self.curvas.get(k.entidades[0]), Spline)):
                 k.datos["lado"] = -k.datos["lado"]
-        afectados = set(ids) | set(pts)         # la cota en la dirección espejada mide ahora al revés (criterio B-1684)
-        for k in self.cotas.values():
-            if k.tipo == ("distancia_h" if horizontal else "distancia_v") and set(k.entidades) <= afectados:
+        for k, antes in medidas:     # la que ahora mide al revés (se espejó una punta o las dos) cambia su signo (B-1684)
+            if antes * sentido(k) < 0:
                 k.datos = {**k.datos, "signo": -k.datos.get("signo", 1.0)}
         for i in ids:
             c = self.curvas.get(i)
