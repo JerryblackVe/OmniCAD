@@ -1,7 +1,10 @@
 """Cola 29b de Boceto (carril Pantalla): H94 (resto de B-1908), pulgadas, B-1907, B-1692, B-1696, B-1682 y B-1683."""
+import math
+
 import pytest
 from PySide6.QtTest import QTest
 
+import test_boceto_rep_l1 as l1
 import test_boceto_rep_pantalla as pantalla
 from test_boceto_rep_pantalla import _boceto, _clic, _procesar, _triangulo_imposible
 
@@ -88,3 +91,42 @@ def test_en_pulgadas_el_texto_y_limpiar_dicen_pulgadas_y_vuelven_a_mm(ventana):
     assert "hasta 0.00039 in y" in limpiar.toolTip() and "mm" not in limpiar.toolTip()
     ventana.elegir_unidad("longitud", "mm")                    # con el boceto abierto
     assert "hasta 0.01 mm y" in limpiar.toolTip()
+
+
+# ------------------------------------------------------------ B-1907: lo escrito no se redondea a lo que se muestra
+def _direccion(lz, linea):
+    (x1, y1), (x2, y2) = lz.b.coords(linea.p1), lz.b.coords(linea.p2)
+    return math.degrees(math.atan2(y2 - y1, x2 - x1))
+
+
+@pytest.mark.parametrize(("previa", "escrito", "cota", "direccion"), [
+    (True, "33.333", "146.667", 146.667), (False, "210.05", "149.95", -149.95)])
+def test_b1907_el_angulo_escrito_de_una_linea_no_se_redondea(ventana, previa, escrito, cota, direccion):
+    lz = _boceto(ventana, "linea")
+    dichos = l1._mensajes(lz)
+    _clic(lz, 0, 0)
+    if previa:
+        _clic(lz, 20, 0)
+    lz.cursor = (30, 12) if previa else (-9, -5)
+    l1._teclear(lz, "15")
+    l1._tab(lz)
+    l1._teclear(lz, escrito)
+    l1._enter(lz)
+    assert cota in [c.expresion for c in lz.b.cotas.values()], (dichos, [c.expresion for c in lz.b.cotas.values()])
+    nueva = [c for c in lz.b.curvas.values() if c.tipo == "linea" and not c.construccion][-1]
+    assert _direccion(lz, nueva) == pytest.approx(direccion, abs=1e-6)
+
+
+def test_b1907_una_cota_de_angulo_con_la_caja_vacia_queda_como_se_mostraba(ventana):
+    def armar(b):
+        o = b.agregar_punto(0, 0)
+        b.agregar_linea(o, b.agregar_punto(20, 0))
+        b.agregar_linea(o, b.agregar_punto(16.0, 10.5))
+    lz = _boceto(ventana, "cota", armar)
+    lz.centro, lz.escala = (8.0, 3.0), 12.0
+    for q in ((10, 0), (8, 5.3), (14, 4)):
+        _clic(lz, *q)
+    mostrado = lz.entrada.campos[0].text()
+    lz.entrada.campos[0].clear()
+    l1._enter(lz)
+    assert [c.expresion for c in lz.b.cotas.values()] == [mostrado] and mostrado == "33.275"
