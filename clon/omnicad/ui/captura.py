@@ -53,6 +53,8 @@ def _capturar(salida, ejemplo, ruta_proyecto, ancho, alto, tema=None):
         app.installTranslator(traductor)
     if app.primaryScreen() is None:
         raise SinPantalla("no hay pantalla disponible")
+    from . import sin_placa
+    sin_placa.revisar()                 # B-2136: antes de importar OpenGL, como OmniCAD.py
 
     from ..ejemplo import crear_documento_ejemplo
     from ..io_archivos.proyecto import abrir as abrir_proyecto
