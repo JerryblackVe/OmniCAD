@@ -1421,6 +1421,12 @@ _GIRO_QUE_AVISA = math.radians(30)
 TORCIDA_POR_RIEL = "El riel tuerce la sección y la angosta."
 
 
+def _avance(f):
+    """B-1964 y B-2139: con un riel y la sección girando, Fusion no avanza parejo sino un tercio parejo y dos tercios suave
+    (medido 2026-12-24: círculo girado, 9007,61 mm³ y 0,186 a un cuarto del camino; codo, sección a 22,5°)."""
+    return (f + 2.0 * f * f * (3.0 - 2.0 * f)) / 3.0
+
+
 def _derivadas(q, auxiliares, sentido, peso):
     """(primera, segunda) derivada de la superficie en los puntos `q` de un perfil, a partir de sus secciones auxiliares: una da la
     dirección; dos (Suave) además la curvatura de la cara, que se lee de la parábola por los tres. `sentido` -1 en el último perfil,
@@ -1459,6 +1465,11 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
 
     B-1967 (desde la `version` 5): con un solo riel y perfiles en planos distintos la sección gira de un plano al otro a
     medida que avanza por el riel (`_giro_de_planos`), como en Fusion; antes solo se trasladaba y un codo perdía el 14 %.
+    B-2139 (desde la `version` 6): con dos o más rieles también.
+
+    B-1964 (desde la `version` 6): con un solo riel entre dos perfiles, como en Fusion, el giro va al paso de `_avance`.
+    De un plano al otro (hasta 90°), así avanza el ángulo. Si el riel da vuelta la sección en su plano, así pasa la forma
+    de un perfil al otro y cada esquina sigue a la que tiene enfrente (antes todas giraban con el riel).
 
     `vieja` (B-2015, recetas sin `version_solevacion`): el reparto de antes de B-1965 y B-1967, para que un diseño
     guardado abra con la misma pieza. Desde la `version` 3, entre círculos y sin rieles la pared exacta no se muestrea
@@ -1499,7 +1510,7 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
             raise geo.ErrorGeometria("Cada riel debe pasar por todos los perfiles.")
     giro = arrastre[0] if arrastre is not None else None
     condicionado = any(c and c.get("tipo", "libre") != "libre" for c in (inicio, fin, *(medias or {}).values()))
-    if len(rieles) == 1 and version >= 5 and not (cerrada or vieja or condicionado):
+    if rieles and version >= (5 if len(rieles) == 1 else 6) and not (cerrada or vieja or condicionado):
         giro = _giro_de_planos(secs, rieles[0], en_riel[0])
     quieto = [np.eye(3)] * n if giro is None else [giro(i, 0.0) for i in range(n)]     # cuánto hay girado en cada perfil
     # Cada perfil se recorre desde el primer riel y en el sentido en que más se parece al anterior.
@@ -1532,6 +1543,22 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
         if t == "vertice":                         # un punto se reparte igual que el perfil de al lado
             vecino = 1 if i == 0 else i - 1
             toques[:, i], esquinas[i] = toques[:, vecino], esquinas[vecino]
+    # B-1964: un riel que da vuelta la sección. Giro de cada perfil respecto del anterior, mirando qué punto quedó
+    # emparejado con cuál.
+    gira = rieles and anillo and not cerrada and any(
+        abs(_torsion(contornos[i] @ quieto[i], contornos[i + 1] @ quieto[i + 1])) > _GIRO_QUE_AVISA
+        for i in range(n - 1) if secs[i][0] == secs[i + 1][0] == "alambre")
+    # shortcut: solo como se midió en Fusion (un riel, dos perfiles curvos, sin condiciones); el resto, como antes
+    medido = (version >= 6 and len(rieles) == 1 and n == 2 and not (cerrada or vieja or condicionado)
+              and all(t == "alambre" for t, _f in secs))
+    vuelta_suave = medido and gira
+    enfrentadas = _esquinas_enfrentadas(contornos[0] @ quieto[0], contornos[1] @ quieto[1], *esquinas) if vuelta_suave else []
+    # shortcut: el ángulo, solo en codos de hasta 90° (la mitad del giro, 45°): más allá sin medir, avanza parejo
+    if medido and giro is not None and np.trace(giro(0, 0.5)) >= 1.0 + 2.0 * math.cos(math.radians(45.5)):
+        parejo = giro
+
+        def giro(i, f):
+            return parejo(i, _avance(f))
 
     def marcas(con_esquinas):
         """Índices que parten cada contorno en los toques (y las esquinas), o None si no se pueden emparejar así."""
@@ -1551,6 +1578,7 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
             return None
         if not con_esquinas:
             return base
+        base = [sorted([*c, *(par[i] for par in enfrentadas)]) for i, c in enumerate(base)]
         salida = [c[:1] for c in base]
         for j in range(len(base[0]) - 1):
             propias = [sorted(q for q in esquinas[i] if c[j] < q < c[j + 1]) for i, c in enumerate(base)]
@@ -1606,7 +1634,7 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
 
     def en_tramo(i, f):
         """La sección a la fracción `f` del tramo `i`, sin condiciones ni corrimiento (girada, si los planos giran)."""
-        base = sin_condicion(x_reales[i] + (x_reales[i + 1] - x_reales[i]) * f)
+        base = sin_condicion(x_reales[i] + (x_reales[i + 1] - x_reales[i]) * (_avance(f) if vuelta_suave else f))
         return base if giro is None else base @ giro(i, f).T
     con_condicion = None
 
@@ -1694,11 +1722,7 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
     en_esquina = all(int(toques[j, i]) % m in esquinas[i] for j in range(len(rieles)) for i in range(n))
     ts = BRepOffsetAPI_ThruSections(solido, False)
     primera = None
-    # B-1964: un riel que da vuelta la sección la angosta (Fusion también, menos): que se diga. Giro de cada perfil
-    # respecto del anterior, mirando qué punto quedó emparejado con cuál.
-    torcido = notas is not None and rieles and anillo and not cerrada and any(
-        abs(_torsion(contornos[i] @ quieto[i], contornos[i + 1] @ quieto[i + 1])) > _GIRO_QUE_AVISA
-        for i in range(n - 1) if secs[i][0] == secs[i + 1][0] == "alambre")
+    torcido = notas is not None and gira      # B-1964: si además angosta, se dice (Fusion también angosta)
     areas = [_area_contorno(c) for c in contornos] if torcido else []
     angosta = False
     # B-2017: cada sección por largo de cuerda dejaba nudos apenas distintos y el kernel los juntaba todos (403 polos a lo
@@ -1820,6 +1844,20 @@ def _torsion(a, b):
     normal = normal / max(float(np.linalg.norm(normal)), 1e-12)
     a, b = a - np.outer(a @ normal, normal), b - np.outer(b @ normal, normal)
     return math.atan2(float(np.cross(a, b).sum(axis=0) @ normal), float(np.sum(a * b)))
+
+
+def _esquinas_enfrentadas(a, b, de_a, de_b):
+    """B-1964: pares (índice en `a`, índice en `b`) de las esquinas que quedan una frente a la otra sin girar nada, en
+    orden de contorno. El índice 0 de los dos es el riel: ese par ya lo pone él. [] si algún par cruza a otro (el riel
+    pasa de largo más de una esquina)."""
+    a, b, de_b = a - a.mean(axis=0), b - b.mean(axis=0), sorted(de_b)
+    pares = []
+    for q in sorted(de_a - {0}):
+        lejos = np.linalg.norm(b[de_b] - a[q], axis=1)
+        cerca = np.argsort(lejos)
+        if cerca.size and de_b[cerca[0]] and (cerca.size == 1 or lejos[cerca[0]] < 0.5 * lejos[cerca[1]]):      # sin empate
+            pares.append((q, de_b[cerca[0]]))
+    return pares if all(x[1] < y[1] for x, y in zip(pares, pares[1:], strict=False)) else []
 
 
 def _sin_retorcer(secs, contornos, i, anillo, esquinas):
