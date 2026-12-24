@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from omnicad import api, sdk
@@ -15,6 +16,7 @@ from omnicad.timeline.parametros import TablaParametros
 
 TIPO = "plugin_prueba_timeline__caja_v1"
 TIPO_CORTE = "plugin_prueba_timeline__corte_v1"
+TIPO_HOJA = "plugin_prueba_timeline__hoja_v1"
 TIPO_MARCO = "plugin_prueba_timeline__marco_v1"
 CODIGO = '''from omnicad.sdk import Plugin
 import numpy as np
@@ -48,6 +50,22 @@ class Corte(Operacion):
 
     def ejecutar(self, estado, ctx):
         aplicar_resultado(estado, ctx, self.id, geo.caja(5, 5, 40, (0, 0, -20)), "cortar", objetivo=self.p["cuerpo"])
+
+@plugin.operacion
+class Hoja(Operacion):
+    """Un cilindro y un boceto de 6×6 sobre su cara curva."""
+    TIPO = "plugin_prueba_timeline__hoja_v1"
+    ETIQUETA = "Hoja de prueba"
+
+    def ejecutar(self, estado, ctx):
+        from omnicad.nucleo import envolver, referencias
+        from omnicad.timeline.operaciones import OpBoceto
+        cuerpo = estado.cuerpos[estado.nuevo_cuerpo(self.id, geo.cilindro(10, 30))]
+        cara = max(geo.caras(cuerpo.forma), key=geo.area)
+        boceto = Boceto()
+        boceto.agregar_rectangulo((-3, -3), (3, 3))
+        OpBoceto(self.id, self.nombre, plano="cara", cara=referencias.referencia(cuerpo.id, cara, cuerpo.forma),
+                 ancla=envolver.ancla_de_cara(cara, (10, 0, 15)), boceto=boceto).ejecutar(estado, ctx)
 
 @plugin.operacion
 class Marco(Operacion):
@@ -91,6 +109,7 @@ def plugin_timeline(monkeypatch, tmp_path):
         operaciones.TIPOS_OPERACION.pop(TIPO, None)
         operaciones.TIPOS_OPERACION.pop(TIPO_CORTE, None)
         operaciones.TIPOS_OPERACION.pop(TIPO_MARCO, None)
+        operaciones.TIPOS_OPERACION.pop(TIPO_HOJA, None)
         sys.modules.pop("omnicad_prueba_timeline", None)
 
 
@@ -173,7 +192,7 @@ def test_cache_guardada_no_reutiliza_codigo_anterior(plugin_timeline, monkeypatc
 
 def _sin_plugin():
     """Como si el plugin no estuviera activo: saca sus operaciones y las devuelve para volver a registrarlas."""
-    return {tipo: operaciones.TIPOS_OPERACION.pop(tipo) for tipo in (TIPO, TIPO_CORTE, TIPO_MARCO)}
+    return {tipo: operaciones.TIPOS_OPERACION.pop(tipo) for tipo in (TIPO, TIPO_CORTE, TIPO_MARCO, TIPO_HOJA)}
 
 
 def _forma(doc):
@@ -353,3 +372,26 @@ def test_sin_plugin_se_ven_tambien_planos_bocetos_y_componentes(plugin_timeline,
     assert roto.resultados[0].estado == "error" and "dañada" in roto.resultados[0].mensaje
     datos["operaciones"][0]["congelado"]["otros"] = {"componentes": {"poner": {}, "previos": ["no_esta"]}}
     assert "Falta algo" in Documento.desde_dict(datos).resultados[0].mensaje
+
+
+def test_sin_plugin_un_boceto_en_cara_curva_conserva_su_hoja(plugin_timeline):
+    """Lo que el plugin dibujó sobre la cara curva sigue envuelto: extruirlo sin el plugin da el mismo volumen."""
+    from omnicad.io_archivos import proyecto
+
+    sesion = api.Sesion()
+    paso = _llamar(sesion, "run_operation", type=TIPO_HOJA)["id"]
+    br = sesion.doc.estado_final.bocetos[paso]
+    perfil = operaciones.OpExtrusion.referencia_perfil(br.perfiles[0])
+    sesion.doc.agregar(operaciones.OpExtrusion(sesion.doc.nuevo_id(), "E", boceto=paso, perfiles=[perfil], distancia="2 mm",
+                                               operacion="unir"))
+    assert [r.estado for r in sesion.doc.resultados] == ["ok", "ok"], sesion.doc.resultados[-1].mensaje
+    ruta = plugin_timeline / "a.omnicad"
+    _llamar(sesion, "save_document", path=str(ruta))
+    antes = sesion.doc.estado_final
+    volumen = sum(geo.volumen(c.forma) for c in antes.cuerpos.values())
+    _sin_plugin()
+    doc = proyecto.abrir(ruta)
+    br, original = doc.estado_final.bocetos[paso], antes.bocetos[paso]
+    assert br.envuelto == original.envuelto and br.caja_hoja == original.caja_hoja
+    assert np.allclose(br.mapa.a_cara([3.0, 3.0]), original.mapa.a_cara([3.0, 3.0]), rtol=0, atol=1e-9)
+    assert sum(geo.volumen(c.forma) for c in doc.estado_final.cuerpos.values()) == pytest.approx(volumen, abs=1e-6)

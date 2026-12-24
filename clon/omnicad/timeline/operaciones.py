@@ -153,6 +153,13 @@ class BocetoResuelto:
         self.op_id, self.nombre, self.boceto, self.plano = op_id, nombre, boceto, plano
         self.perfiles, self.solver = perfiles, solver
 
+    def poner_hoja(self, estado):
+        """`mapa` y `caja_hoja` de un boceto envuelto, sacados de su cara (no se guardan)."""
+        from ..nucleo.envolver import caja_de_hoja, hoja_de_cara
+        forma = ent.resolver(self.envuelto["cara"], estado).forma
+        self.mapa = hoja_de_cara(forma, self.envuelto["ancla"])
+        self.caja_hoja = tuple(float(v) for v in caja_de_hoja(self.mapa, forma))
+
 
 TODAS = None     # lectura de un diccionario entero (se recorrió)
 
@@ -1356,10 +1363,7 @@ class OpBoceto(Operacion):
         br = BocetoResuelto(self.id, self.nombre, boceto, plano, perfiles, res)
         if self.p.get("ancla") and self.p["plano"] == "cara":
             br.envuelto = {"cara": self.p["cara"], "ancla": list(self.p["ancla"])}
-            from ..nucleo.envolver import caja_de_hoja, hoja_de_cara
-            forma = ent.resolver(self.p["cara"], estado).forma
-            br.mapa = hoja_de_cara(forma, self.p["ancla"])
-            br.caja_hoja = tuple(float(v) for v in caja_de_hoja(br.mapa, forma))
+            br.poner_hoja(estado)
         if any(boceto.geo3d.values()):                 # Boceto 3D: su propio solver, sobre la misma copia
             from ..restricciones import boceto3d
             estado.bocetos[self.id] = br               # una curva fuente puede ser de este mismo boceto
@@ -2289,6 +2293,10 @@ class OpCongelada(Operacion):
             for k in quitar:
                 actual.pop(k, None)
             actual.update({k: dict(v) if atributo == "componentes" else v for k, v in valor.items()})
+            if atributo == "bocetos":
+                for br in valor.values():
+                    if br.envuelto:      # sobre una cara curva: la hoja sale de la cara de este cálculo
+                        br.poner_hoja(estado)
 
     def _forma(self, m):
         clave = m.get("brep") or id(m)      # el mismo BREP, el mismo objeto: una calcomanía reconoce su cuerpo
