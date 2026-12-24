@@ -321,10 +321,13 @@ def _cache_brep(ruta, carpeta):
     return intercambio.leer_brep(carpeta / "cache" / "cuerpos.brep")
 
 
-def test_guardar_y_reabrir_con_cuerpo_de_malla(tmp_path):
+def test_guardar_y_reabrir_con_cuerpo_de_malla(tmp_path, monkeypatch):
     """Antes save_document (y Guardar de la ventana) daban INTERNAL_ERROR «Add(): incompatible function arguments»:
     la caché B-rep metía la Malla en un compuesto OCC. Las mallas viajan solo en la receta."""
     from omnicad.nucleo import geometria as geo
+    from omnicad.timeline import documento
+    # B-2147: la caché también guarda los pasos lentos; con la máquina cargada la caja entraba sola
+    monkeypatch.setattr(documento, "_SEGUNDOS_CACHE", float("inf"))
     s = api.Sesion()
     ok(api.llamar(s, "create_box", {"length": 10, "width": 10, "height": 10}))
     ok(api.llamar(s, "run_operation", {"type": "teselar", "params": {"cuerpos": ["op1.c1"], "mantener": True}}))
