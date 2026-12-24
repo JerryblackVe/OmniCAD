@@ -163,8 +163,12 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
     donde se guarda H, con sus correcciones, entre los eventos de un arrastre y, si el evento cortó sin converger,
     `previo["sigue"](plazo)` para terminarlo al soltar."""
     sis = S._Sistema(boceto, valores, g, quieto=arrastrado, fijos=fijos, desfases="incognitas")
-    if (not sis.directas or sis._tramos_tangencia or any(r.tipo == "concentrica" for r in sis._restricciones)
+    if (not sis.directas or any(r.tipo == "concentrica" for r in sis._restricciones)
             or arrastrado is None and (sis.giros or sis.largos_angulo)):     # el ratón no usa los giros de la cota de ángulo
+        return None
+    # Un contacto acotado a su tramo (línea tangente) no sabe llevarlo: solo lo toma cuando ya casi cumple (soltar no mueve
+    # nada y con 100 puntos tardaba 7 a 40 s por el sistema entero)
+    if sis._tramos_tangencia and (arrastrado is not None or np.max(np.abs(sis.residuos(sis.x0))) >= S.TOLERANCIA_ACEPTA_ARRASTRE):
         return None
     pids_copia = {p for d in sis.directas for p in d[1]}
     curva = boceto.curvas.get(arrastrado)

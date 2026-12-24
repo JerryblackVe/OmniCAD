@@ -2734,3 +2734,40 @@ def test_b2149_un_ctrl_z_deshace_el_arrastre_entero_y_rehacer_lo_devuelve(ventan
     assert lz.b.a_dict() == antes
     rep._tecla(lz, Qt.Key_Y, Qt.ControlModifier)
     assert lz.b.a_dict() == despues
+
+
+@pytest.mark.parametrize("orden", [1, -1])
+def test_b1530_volver_a_resolver_una_tangente_a_mitad_de_la_linea_no_mueve_nada(orden):
+    """El contacto se buscaba desde las puntas de la línea: sobre un dibujo ya tangente la curva se deformaba 0,06 mm
+    (y soltar el arrastre tardaba 12 s con su desfase)."""
+    b = Boceto()
+    m = b.agregar_spline([(i * 2.0, 10 * math.sin(i * 0.15)) for i in range(100)])
+    cima = max(b.coords(p)[1] for p in b.curvas[m].pts[:20])
+    linea = b.agregar_linea((12.0, cima + 0.3), (30.0, cima + 0.2))
+    b.agregar_restriccion("tangente", [linea, m][::orden])
+    assert resolver(b, {}).ok
+    antes = np.array([b.coords(p) for p in sorted(b.puntos)])
+    assert resolver(b, {}).ok
+    assert np.abs(np.array([b.coords(p) for p in sorted(b.puntos)]) - antes).max() < 1e-6
+
+
+def test_b1530_soltar_con_la_tangente_en_la_copia_no_resuelve_el_sistema_entero(monkeypatch):
+    """La línea tangente a la copia del desfase mandaba a `solver_desfase` al sistema entero: 7 a 40 s con 100 puntos."""
+    b = Boceto()
+    m = b.agregar_spline([(i * 2.0, 10 * math.sin(i * 0.15)) for i in range(20)])
+    copia = b.desfase(m, 3)
+    copia = next(i for i in b.curvas if i != m)
+    valores = {max(b.cotas): 3.0}
+    cima = max(b.coords(p)[1] for p in b.curvas[copia].pts)
+    linea = b.agregar_linea((12.0, cima + 0.3), (30.0, cima + 0.2))
+    b.agregar_restriccion("tangente", [linea, copia])
+    r, ref = resolver(b, valores), solver.foto(b)
+    pid = b.curvas[m].pts[10]
+    x, y = b.coords(pid)
+    for i in range(1, 4):
+        b.puntos[pid].x, b.puntos[pid].y = x, y + i * 0.5
+        r = resolver(b, valores, arrastrado=pid, previo=r, referencia=ref)
+    antes = np.array([b.coords(p) for p in b.curvas[m].pts])
+    monkeypatch.setattr(solver, "_afinar_parte", lambda *a, **k: pytest.fail("resolvió el sistema entero"))
+    assert r.ok and resolver(b, valores).ok
+    assert np.abs(np.array([b.coords(p) for p in b.curvas[m].pts]) - antes).max() < 1e-3

@@ -126,23 +126,39 @@ def _unitario(v):
     return v[0] / n, v[1] / n
 
 
-def _afinar_contacto(residuo, inicio):
+def _afinar_contacto(residuo, inicio, tope=TOLERANCIA):
     """B-121: afina parámetros de contacto con la geometría quieta. Si la restricción ya se cumple, el solver arranca
     de la solución y no mueve nada; si no, queda el arranque de siempre (punto más cercano o muestras), así una
     restricción nueva se resuelve igual que antes. Sin recortar al tramo: el solver tampoco lo hace, y el contacto
     puede caer en la prolongación de la curva (recortarlo al extremo en cada pasada era la deriva)."""
     from scipy.optimize import least_squares
     s = least_squares(residuo, inicio, method="lm", xtol=1e-15, ftol=1e-15, gtol=1e-15, max_nfev=200)
-    return [float(v) for v in s.x] if max(abs(v) for v in residuo(s.x)) < TOLERANCIA else list(inicio)
+    return [float(v) for v in s.x] if max(abs(v) for v in residuo(s.x)) < tope else list(inicio)
 
 
-def _contacto_exacto(pa, pb, ta, tb):
+def _contacto_exacto(pa, pb, ta, tb, buscar=True):
     """Parámetros de contacto de una tangencia general entre las primitivas `pa` y `pb` (ver `_afinar_contacto`)."""
     def residuo(t):
         Ca, Da = evaluar_primitiva(pa, t[0], 1)
         Cb, Db = evaluar_primitiva(pb, t[1], 1)
         return [Ca[0] - Cb[0], Ca[1] - Cb[1], _cruz(_unitario(Da), _unitario(Db)) * _ESCALA_TANGENTE]
-    return _afinar_contacto(residuo, [ta, tb])
+    t = _afinar_contacto(residuo, [ta, tb])
+    if not buscar or "linea" not in (pa[0], pb[0]) or max(map(abs, residuo(t))) < TOLERANCIA:
+        return t
+    # B-1530: de una línea solo se muestrean las puntas, así que el arranque cae lejos del contacto. Si YA es tangente a
+    # mitad del tramo (como la deja un arrastre), ese es el contacto: sin esto, soltar deformaba la curva para cumplirlo
+    # en otro lado (12 s)
+    linea, curva = (pa, pb) if pa[0] == "linea" else (pb, pa)
+    puntos = puntos_primitiva(curva, 96)
+    d = [mas_cercano(linea, q)[1] for q in puntos]
+    valles = [i for i in range(len(d)) if d[i] <= min(d[max(i - 1, 0):i + 2])]
+    for i in sorted(valles, key=d.__getitem__)[:4]:
+        otro = _afinar_contacto(residuo, [mas_cercano(pa, puntos[i])[0], mas_cercano(pb, puntos[i])[0]],
+                                TOLERANCIA_ACEPTA_ARRASTRE)
+        if max(map(abs, residuo(otro))) < TOLERANCIA_ACEPTA_ARRASTRE and all(
+                abs(_en_tramo(prim, u) - u) < 1e-9 for prim, u in zip((pa, pb), otro, strict=True)):
+            return otro
+    return t
 
 
 def _desfases_de(boceto, valores, restricciones, cotas, fijos_p):
@@ -1249,7 +1265,8 @@ class _Sistema:
         pa0, pb0 = self.prim(x0, e[0]), self.prim(x0, e[1])
         ma = puntos_primitiva(pa0, 96)
         mejor = el_mas_cercano(ma, pb0)
-        ta, tb = _contacto_exacto(pa0, pb0, mas_cercano(pa0, mejor)[0], mas_cercano(pb0, mejor)[0])
+        # shortcut: arrastrando no se busca el contacto a mitad de la línea (deformaría menos, pero cambia el arrastre)
+        ta, tb = _contacto_exacto(pa0, pb0, mas_cercano(pa0, mejor)[0], mas_cercano(pb0, mejor)[0], self.quieto is None)
         ja, jb = self._parametro(ta), self._parametro(tb)
         for j, cid, prim in ((ja, e[0], pa0), (jb, e[1], pb0)):
             curva = self.b.curvas[cid]
