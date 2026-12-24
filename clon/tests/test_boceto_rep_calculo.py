@@ -2564,3 +2564,17 @@ def test_un_angulo_y_una_restriccion_sobre_el_mismo_par_no_encogen_las_lineas(ti
     assert r.ok is bien, r.mensaje
     assert bien or r.mensaje == "El ángulo contradice a la restricción."
     assert [math.dist(*b._extremos_linea(i)) for i in (l1, l2)] == pytest.approx(largos, rel=0.05)
+
+
+def test_b1920_con_un_conflicto_get_sketch_no_marca_las_entidades_como_libres():
+    s = api.Sesion()
+    api.llamar(s, "create_sketch", {"name": "S"})
+    b = Boceto()
+    linea = b.agregar_linea((1, 1), (11, 1))
+    b.agregar_restriccion("horizontal", [linea])
+    b.agregar_cota("distancia", [linea], "10")
+    b.agregar_cota("distancia", [linea], "20")
+    s.doc.agregar(OpBoceto(s.doc.nuevo_id(), "En conflicto", boceto=b))
+    info = api.llamar(s, "get_sketch", {"sketch": "En conflicto"})["result"]
+    assert info["status"] == "over_constrained"
+    assert {e["state"] for e in [*info["entities"], *info["points"]]} == {"conflict"}
