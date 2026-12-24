@@ -509,6 +509,8 @@ class VentanaPrincipal(QMainWindow):
         self.paginas = QStackedWidget()
         self.paginas.addWidget(self.trabajo)
         self.paginas.addWidget(self.pagina_inicio)
+        self._aviso_inicio = None
+        self.paginas.currentChanged.connect(lambda _i: self._avisos_al_diseno())
         derecha.addWidget(self.paginas, 1)
         central = QWidget()
         h = QHBoxLayout(central)
@@ -1583,8 +1585,24 @@ class VentanaPrincipal(QMainWindow):
             self._mostrar_estado(self._info_sel or self._texto_estado)
 
     def aviso_flotante(self, texto, nivel="advertencia", detalle=None):
-        """Aviso abajo a la derecha de la vista ("1 advertencia(s)" + texto + "Más información")."""
-        self.area.toast.mostrar(texto, nivel, detalle)
+        """Aviso abajo a la derecha de la vista ("1 advertencia(s)" + texto + "Más información"). En Inicio la vista está
+        tapada: sale ahí y queda hasta cerrarlo o pasar a un diseño (B-2107)."""
+        if self.paginas.currentWidget() is not self.pagina_inicio:
+            return self.area.toast.mostrar(texto, nivel, detalle)
+        aviso = self._aviso_inicio
+        if aviso is None:
+            aviso = self._aviso_inicio = AvisoFlotante(self.pagina_inicio)
+            self.pagina_inicio.layout().addWidget(aviso, 0, Qt.AlignRight)
+        elif not aviso.isHidden():      # dos al arrancar: «Más información» cuenta los dos
+            detalle = f"{aviso._detalle}\n\n{detalle or texto}"
+        aviso.mostrar(texto, nivel, detalle, fijo=True)
+
+    def _avisos_al_diseno(self):
+        """B-2107: el aviso que no se cerró en Inicio sigue en el diseño que se abre."""
+        aviso = self._aviso_inicio
+        if aviso is not None and not aviso.isHidden() and self.paginas.currentWidget() is self.trabajo:
+            aviso.hide()
+            self.area.toast.mostrar(aviso.texto.text(), aviso._nivel, aviso._detalle)
 
     def avisar_plugins(self):
         """Al abrir: un plugin activo que no cargó (antes solo faltaban sus botones) o uno de fábrica sin actualizar."""
@@ -1598,11 +1616,7 @@ class VentanaPrincipal(QMainWindow):
             detalle = "Archivo › Plugins › Actualizar… (si está activo, destildalo y reiniciá)."
         else:
             return
-        if self.paginas.currentWidget() is not self.pagina_inicio:
-            return self.aviso_flotante(texto[:60], detalle=detalle)
-        aviso = AvisoFlotante(self.pagina_inicio)      # el de la vista queda tapado por Inicio
-        self.pagina_inicio.layout().addWidget(aviso, 0, Qt.AlignRight)
-        aviso.mostrar(texto[:60], "advertencia", detalle)
+        self.aviso_flotante(texto[:60], detalle=detalle)
 
     def _anunciar_avisos(self):
         """Cuando un paso del timeline pasa a tener aviso o error, lo anuncia con el aviso flotante."""
