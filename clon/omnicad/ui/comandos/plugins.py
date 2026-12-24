@@ -18,7 +18,7 @@ from ...sdk import (_SUBTIPOS_SELECCION, CAMPOS_VISIBLES, VISTAS, Accion, Anillo
                     pasos_de, punto_de_asa, resolver_seleccion, sellar_curvas, tipos_seleccion)
 from ...sdk_acciones import ejecutar
 from ...sdk_interfaz import Barra
-from ...sdk_vista import controles_de, primitivas
+from ...sdk_vista import Rotulo, controles_de, primitivas, separar_botones
 from ...nucleo import geometria as geo
 from ...timeline.documento import CalculoDiferido
 from ...timeline import entidades as ent
@@ -117,6 +117,7 @@ class _ComandoPlugin(Comando):
         return self.CLASE_OP.PARAMS
 
     def campos(self, ctx):
+        self._avisos = {}      # clave de cada campo «calculado» → su aviso «⚠», o "" (B-2127)
         preferencias = _preferencias_de_la_tarjeta(self.CLAVE, self.CAMPOS_SDK) if ctx.op is None else {}
         campos, a_la_vista = [], {}                  # a_la_vista: cuántos van a la vista en cada paso (o en toda la tarjeta)
         pasos = pasos_de(self.CAMPOS_SDK)
@@ -156,7 +157,7 @@ class _ComandoPlugin(Comando):
             if "habilitado_si" in extras:
                 kw["motivo_si"] = lambda v, c=clave: motivos_deshabilitado(self.CAMPOS_SDK, v).get(c)
             if tipo == "calculado":
-                campo = Info(clave, etiqueta, lambda v, ctx, f=extras["calcular"]: self._calculado(f, v, ctx), **kw)
+                campo = Info(clave, etiqueta, lambda v, ctx, f=extras["calcular"], c=clave: self._calculado(f, v, ctx, c), **kw)
             elif tipo == "color":
                 campo = Personalizado(clave, etiqueta, lambda p, c=clave, t=etiqueta, m=extras.get("muestras"): _color(p, c, t, m),
                                       defecto=defecto, **kw)
@@ -321,10 +322,13 @@ class _ComandoPlugin(Comando):
             valores[clave] = deepcopy(valor)
         return valores
 
-    def _calculado(self, funcion, v, ctx):
-        """El renglón de un campo «calculado»: `funcion(valores, estado)`."""
+    def _calculado(self, funcion, v, ctx, clave=None):
+        """El renglón de un campo «calculado»: `funcion(valores, estado)`. Un «⚠ …» del plugin queda anotado (B-2127)."""
         try:
-            return _renglon(str(funcion(self._valores_vivos(v, ctx), ctx.estado.copia()) or ""))
+            texto = _renglon(str(funcion(self._valores_vivos(v, ctx), ctx.estado.copia()) or ""))
+            if clave is not None:
+                self._avisos[clave] = texto[1:].strip() if texto.startswith("⚠") else ""
+            return texto
         except Exception as exc:     # el error del plugin, en un renglón
             return _renglon(f"⚠ No disponible: {exc}")
 
@@ -834,8 +838,28 @@ class _AccionPlugin(_ComandoPlugin):
             return super().campos(ctx)
         return [*super().campos(ctx), Info("sin_previa", "", lambda _v, _c: "Previa no disponible: se ve al aceptar")]
 
+    ERROR_EN_UN_RENGLON = True
+
     def mostrar(self, v, ctx):
         self._params(v, ctx, self.ACCION.PARAMS)     # falta elegir algo: lo dice y Aceptar queda gris
+        if motivo := self._impedimento(v, ctx):      # B-2104, B-2127: el plugin avisa que así no se puede aplicar
+            raise ErrorComando(motivo)
+
+    def _impedimento(self, v, ctx):
+        """Por qué no se puede aplicar, según lo que el plugin ya muestra: un «⚠» en un campo calculado, o una vista que no
+        dibuja nada más que un «No disponible» o un error. Con dibujos al lado es un aviso y Aceptar sigue verde, igual
+        que si pide «tocá Aceptar»."""
+        visibles = _campos_activos(self.CAMPOS_SDK, v)
+        if motivo := next((t for c, t in self._avisos.items() if t and c in visibles), None):
+            return motivo
+        try:
+            dibujos = separar_botones(self.dibujos(v, ctx))[1]     # shortcut: la vista corre dos veces por cambio; cachear si una pesa
+        except Exception:      # noqa: BLE001 — el fallo de la vista ya lo dice `vista_plugins`; no impide aplicar
+            return None
+        if not dibujos or not all(isinstance(d, Rotulo) and (d.color == "error" or d.texto.startswith("No disponible"))
+                                  and "tocá Aceptar" not in d.texto for d in dibujos):
+            return None
+        return dibujos[0].texto
 
     def aplicar(self, v, ctx):
         from ...api import Sesion
