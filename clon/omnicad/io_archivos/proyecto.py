@@ -470,6 +470,7 @@ def abrir(ruta, esperar=None, aparte=False, trabajador=False):
             if not isinstance(receta, dict) or not isinstance(receta.get("operaciones", []), list):
                 raise ErrorProyecto("La receta del proyecto está dañada: las operaciones deben ser una lista.")
             receta = Documento.congelables(receta)     # P-404
+            dudas = manifiesto.get("dudas") or _dudas_de_pasos(z)
             from ..nucleo import aislado
             aislable, pasos = not aislado.EN_HIJO, len(receta.get("operaciones", []))
             grande = aislable and pasos >= aislado.UMBRAL_PREVUELO_PARAMETROS
@@ -513,7 +514,7 @@ def abrir(ruta, esperar=None, aparte=False, trabajador=False):
     doc.ruta = str(ruta)
     if ruta_cache is not None and cache is None and calculo is None and not doc.modificado:
         _guardar_cache_local(ruta_cache, doc, texto_receta)
-    _reponer_dudas(doc, manifiesto.get("dudas"))      # después: la caché local es de la receta, no de este archivo
+    _reponer_dudas(doc, dudas)      # después: la caché local es de la receta, no de este archivo
     if local:
         doc._abierto_de_cache_local = True      # el trabajador lee la misma caché (`aislado.precalentar`)
     if cache is not None and calculo is None:
@@ -534,6 +535,18 @@ def abrir(ruta, esperar=None, aparte=False, trabajador=False):
     doc.avisos_plugins = iguales
     sdk.emitir("documento_abierto", doc, str(ruta))
     return doc
+
+
+def _dudas_de_pasos(z):
+    """Antes de B-2075 el manifiesto no anotaba los avisos: quedaron en los mensajes de la caché de pasos (solo los
+    lentos), que se leen aunque esa caché sea de otro código y ya no sirva para la geometría. El mensaje se recorta:
+    el archivo es de otro y la expresión de los avisos es lenta en un texto enorme."""
+    try:
+        return {p["op"]: refs.AVISO_DUDA.findall(p["mensaje"][:4000])
+                for p in json.loads(_leer_miembro(z, "cache/pasos.json"))["pasos"]}
+    except (KeyError, TypeError, ValueError, OSError, zipfile.BadZipFile, zlib.error, NotImplementedError,
+            RecursionError, ErrorProyecto):
+        return None      # sin caché de pasos, o dañada: se abre igual
 
 
 def _reponer_dudas(doc, dudas):

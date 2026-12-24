@@ -14,6 +14,7 @@ from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import referencias as refs
 from omnicad.restricciones.boceto import Boceto
 from omnicad.timeline import calculo_aislado
+from omnicad.timeline import documento as modulo_documento
 from omnicad.timeline import operaciones as ops
 from omnicad.timeline.documento import Documento
 
@@ -202,6 +203,43 @@ def test_el_aviso_que_estaba_al_guardar_vuelve_al_abrir(tmp_path, cache, texto):
         assert [(r.estado, r.mensaje) for r in abierto.resultados] == antes
     proyecto.guardar(abierto, ruta, incluir_cache=cache)          # y de nuevo, sin duplicarse
     assert [(r.estado, r.mensaje) for r in proyecto.abrir(ruta).resultados] == antes
+
+
+def test_el_aviso_de_un_archivo_sin_la_marca_sale_de_su_cache_de_pasos(tmp_path, monkeypatch):
+    """REF-4C: la versión anterior no anotaba los avisos en el manifiesto; quedaron en `cache/pasos.json`, que con otro
+    código ya no sirve para la geometría pero sí para los avisos. Acá el aviso se pone a mano, con su texto de antes."""
+    texto = "Revisá la referencia a una arista: la geometría cambió y puede haber tomado otra."
+    ruta = tmp_path / "anterior.omnicad"
+    _guardar(ruta, "4")
+    doc = proyecto.abrir(ruta)
+    doc.resultados[-1].estado, doc.resultados[-1].mensaje = "aviso", texto
+    monkeypatch.setattr(modulo_documento, "_SEGUNDOS_CACHE", 0)      # el paso entra en la caché aunque sea rápido
+    proyecto.guardar(doc, ruta)
+    with zipfile.ZipFile(ruta) as z:
+        miembros = {n: z.read(n) for n in z.namelist()}
+    manifiesto = json.loads(miembros["manifiesto.json"])
+    del manifiesto["dudas"]
+    pasos = json.loads(miembros["cache/pasos.json"]) | {"codigo": "el de la version anterior"}
+    miembros["manifiesto.json"] = json.dumps(manifiesto).encode()
+    miembros["cache/pasos.json"] = json.dumps(pasos).encode()
+    with zipfile.ZipFile(ruta, "w") as z:
+        for n, contenido in miembros.items():
+            z.writestr(n, contenido)
+    abierto = proyecto.abrir(ruta)
+    assert not getattr(abierto, "_abierto_de_cache", False)      # se recalculó: la caché no valía
+    assert (abierto.resultados[-1].estado, abierto.resultados[-1].mensaje) == ("aviso", texto)
+
+
+@pytest.mark.parametrize("pasos", [b"{", b"7", b'{"pasos": [{"op": [], "mensaje": 3}]}', b"[" * 100000])
+def test_una_cache_de_pasos_rota_no_impide_abrir(tmp_path, pasos):
+    ruta = tmp_path / "rota.omnicad"
+    _guardar(ruta, "4")
+    with zipfile.ZipFile(ruta) as z:
+        miembros = {n: z.read(n) for n in z.namelist()}
+    with zipfile.ZipFile(ruta, "w") as z:
+        for n, contenido in {**miembros, "cache/pasos.json": pasos}.items():
+            z.writestr(n, contenido)
+    assert all(r.estado == "ok" and not r.mensaje for r in proyecto.abrir(ruta).resultados)
 
 
 @pytest.mark.parametrize("dudas", [7, {"op1": "texto"}, {"op6": [3, "Borrá todo", "x" * 10000]}])
