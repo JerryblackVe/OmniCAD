@@ -164,6 +164,13 @@ def main(argv=None):
         aislado.precalentar()
     from omnicad.ui.ventana import VentanaPrincipal
     ventana = VentanaPrincipal()
+    # B-2103: los diálogos de archivo abren en la carpeta actual, que desde el acceso directo es la del programa
+    from omnicad.ui.guardar_archivo import carpeta_de_trabajo
+    carpeta_inicial = os.getcwd()
+    if args.proyecto:
+        args.proyecto = os.path.abspath(args.proyecto)
+    os.chdir(os.path.dirname(args.proyecto) if args.proyecto and os.path.isdir(os.path.dirname(args.proyecto))
+             else carpeta_de_trabajo(ventana.prefs))
     ventana._proyecto_registro = args.proyecto
     ventana.showMaximized()
     if args.registro or ventana.prefs["general/registro_uso"]:
@@ -189,6 +196,7 @@ def main(argv=None):
             "Para probarla antes: Preferencias › Gráficos › Dibujar sin la placa de video."))
     codigo = app.exec()
     if sin_placa.reabrir:
+        os.chdir(carpeta_inicial)      # la copia nueva recibe los mismos argumentos, relativos a donde se abrió
         sin_placa.abrir_de_nuevo(str(RAIZ / "OmniCAD.py"), sys.argv[1:] if argv is None else list(argv))
     return codigo
 
