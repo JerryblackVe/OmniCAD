@@ -8,6 +8,7 @@ from .solidos_crear_occ import _registrar_tema
 from .solidos_crear_comun import (_alambre, _aristas_de, _caras_de, _es_cerrado, _explorar, _lista, _pnt, _punto_en, _recortar_alambre,
                                   _unit, _validar, _xyz)
 from .solidos_crear_repujado import _normal_orientada
+from .superficies import _sin_mover_la_pared
 
 if TYPE_CHECKING:
     from .solidos_crear_occ import (
@@ -762,6 +763,7 @@ def _con_condiciones(exteriores, inicio, fin, medias=None, signo_fin=1.0):
 NO_APLICADO = "paso de una versión anterior"
 
 
+@_sin_mover_la_pared
 def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido=True, reglada=False,
             condicion_inicio=None, condicion_fin=None, fusionar_tangentes=False, condiciones_medias=None,
             condicion_exacta=False, avisos=None, version=6, notas=None):

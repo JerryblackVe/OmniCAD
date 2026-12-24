@@ -10,6 +10,7 @@ Entradas de "aristas": `TopoDS_Edge`, `TopoDS_Wire`, una cara (se usan sus conto
 de aristas, o una lista de cualquiera de esas cosas. Las aristas sueltas que se tocan en los extremos
 se encadenan solas en alambres.
 """
+import functools
 import math
 
 import numpy as np
@@ -2122,6 +2123,27 @@ def _exacta_posible(secs, condiciones):
     return len({(BRep_Tool.IsClosed_s(f), len(_esquinas(f, _MUESTRAS_PERFIL))) for _t, f in secs}) == 1
 
 
+def _sin_mover_la_pared(solevar):
+    """B-1959: «Fusionar» solo vale si deja la forma de «Mantener». Unir cambia qué punto de un perfil se junta con cuál
+    cuando los tramos cambian mucho de largo (40×10 → 10×40: −10 %); si lo encerrado (o el área, abierta) se aparta más de
+    0,1 %, queda la de «Mantener». Las recetas viejas (`avisos`, versión < 6) siguen como estaban."""
+    @functools.wraps(solevar)
+    def envuelta(secciones, *, fusionar_tangentes=False, **kw):
+        forma = solevar(secciones, fusionar_tangentes=fusionar_tangentes, **kw)
+        if not fusionar_tangentes or kw.get("avisos") is not None or kw.get("version", 6) < 6:
+            return forma
+        try:
+            suelta = solevar(secciones, fusionar_tangentes=False, **kw)
+        except geo.ErrorRecursos:
+            raise
+        except geo.ErrorGeometria:
+            return forma            # sin «Mantener» no hay con qué comparar
+        medir = geo.volumen if geo.solidos(suelta) else geo.area      # no `volumen_exacto`: yerra con B-splines
+        return suelta if abs(medir(forma) - medir(suelta)) > 1e-3 * abs(medir(suelta)) else forma
+    return envuelta
+
+
+@_sin_mover_la_pared
 def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), linea_central=None, condicion_inicio=None,
                        condicion_fin=None, condiciones_medias=None, fusionar_tangentes=False, condicion_exacta=False,
                        avisos=None, version=6, notas=None):
