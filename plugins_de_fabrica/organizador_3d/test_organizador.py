@@ -164,6 +164,12 @@ def de_punta_a_punta(carpeta):
     assert largos == [40.0, 40.0, 100.0, 100.0], largos
     # El resumen de la tarjeta también cuenta el STL, y reconoce sus copias (no promete 8).
     assert org.resumen({**org.VALORES, "cantidad": 2}, sesion.doc.estado_final) == "4 piezas en 1 placa"
+    # La vista dibuja tantas placas como dice el Resultado, también justo después de cambiar la cantidad.
+    for cantidad in (2, 60, 2):
+        valores_vista = {**org.VALORES, "cantidad": cantidad}
+        dibujos = org.vista(valores_vista, sesion.doc.estado_final)
+        placas = int(org.resumen(valores_vista, sesion.doc.estado_final).split(" en ")[1].split()[0])
+        assert len(dibujos) == 2 * placas, (cantidad, placas, len(dibujos))
 
     def cuerpos():
         return sorted(c["name"] for c in pedir(sesion, "get_scene_info")["bodies"])

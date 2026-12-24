@@ -522,6 +522,10 @@ def _plan(piezas, valores):
 def vista(valores, estado):
     """El contorno de cada placa, en línea cortada, donde van a quedar las piezas."""
     ancho, fondo = perfil(valores)[:2]
+    try:
+        _contar(valores, estado)     # deja `_PLACAS` al día con estos valores (el plan queda en caché: el Resultado ya no recalcula)
+    except Exception:  # noqa: BLE001 - sin plan (p. ej. sin piezas) vale la cantidad de la vez anterior
+        pass
     dibujos = []
     for k in range(_PLACAS[0]):
         x, y = origen_placa(k, _PLACAS[0], ancho, fondo)
