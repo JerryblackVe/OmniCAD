@@ -1565,7 +1565,7 @@ Patrón rectangular de boceto (Fusion: Patrón rectangular en el boceto): copias
   - `spacing` ("extent" | "spacing"; opcional, por defecto `"extent"`): extent (distancia total) o spacing (distancia entre copias).
   - `symmetric` (true/false; opcional, por defecto `false`): true para repartir las copias a los dos lados del original (el original queda en el medio; con cantidad par, una copia más de un lado).
   - `sketch` (texto; opcional, por defecto `null`): id o nombre del boceto; vacío = el último boceto del timeline.
-  - `angle2` (número o expresión; opcional, por defecto `null`): dirección 2 en grados o expresión respecto del eje x; vacío = angle + 90°.
+  - `angle2` (número o expresión; opcional, por defecto `null`): dirección 2 en grados o expresión respecto del eje x; vacío = perpendicular a la dirección 1 (angle + 90°, o direction1_line + 90°).
   - `direction1_line` (entero; opcional, por defecto `null`): id de una línea del boceto que da la dirección 1 (de su inicio a su fin); pisa a angle.
   - `direction2_line` (entero; opcional, por defecto `null`): id de una línea del boceto que da la dirección 2; pisa a angle2.
   - `suppress` (lista de entero o null; opcional, por defecto `null`): índices de las copias que no se crean (get_sketch › patterns las lista).

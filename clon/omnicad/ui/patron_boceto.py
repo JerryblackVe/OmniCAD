@@ -96,6 +96,7 @@ class ControlPatron:
         if self.tipo is None:
             return
         self.textos = dict(DEFECTO[self.tipo])
+        self._angulo2_solo = self.textos.get("angulo2")         # B-1971: lo que puso el panel, no la persona
         self.l.fase = self.campo = "seleccion"
         if self._ids() and self.tipo == "circular":
             self.l.fase = self.campo = "centro"
@@ -115,6 +116,7 @@ class ControlPatron:
         """Editar un patrón ya hecho: el panel arranca con sus valores. Cancelar no toca el boceto."""
         p, l = registro["params"], self.l
         self.tipo, self.editando = registro["tipo"], registro["id"]
+        self._angulo2_solo = None
         l.seleccion = [i for i in registro["ids"] if i in l.b.curvas or i in l.b.puntos or i in l.b.objetos]
         self.suprimidos, self.previa, self.error_clic = set(registro["suprimidos"]), True, ""
         # Las copias que ya existen se ocultan mientras dura el panel: la vista previa trae las nuevas y, debajo, las
@@ -198,8 +200,22 @@ class ControlPatron:
             if largo < 1e-9:
                 raise _Mal(f"angulo{k}", f"La línea de la dirección {k} tiene largo cero.")
             return [(b[0] - a[0]) / largo, (b[1] - a[1]) / largo], linea
+        if k == 2 and self._angulo2_solo is not None and self.textos.get("angulo2") == self._angulo2_solo \
+                and self.lineas["dir1"] is not None:            # B-1971: perpendicular exacta, sin el redondeo del campo
+            d = self._direccion(1)[0]
+            return [-d[1], d[0]], None
         a = math.radians(self._numero(f"angulo{k}", ANGULO))
         return [math.cos(a), math.sin(a)], None
+
+    def _seguir_guia(self):
+        """B-1971: mientras no se escriba el ángulo 2, muestra el de la línea de la dirección 1 más 90°."""
+        if self.tipo != "rectangular" or self.textos.get("angulo2") != self._angulo2_solo:
+            return
+        grados = 90.0
+        if (linea := self.lineas["dir1"]) is not None:
+            a, b = self.l.b._extremos_linea(linea)
+            grados += _angulo((b[0] - a[0], b[1] - a[1]))
+        self.textos["angulo2"] = self._angulo2_solo = formato.numero(grados, angular=True)
 
     def parametros(self):
         """Los parámetros del núcleo con lo que hay en los campos, o `_Mal`. Es el mismo diccionario que guarda el patrón."""
@@ -342,6 +358,7 @@ class ControlPatron:
             self._texto_centro()
         else:
             self.lineas[campo] = None
+            self._seguir_guia()
         self.l.fase = self.campo = campo
         self._emitir()
         self.l.update()
@@ -382,6 +399,7 @@ class ControlPatron:
                 self.error_clic = "Ahí no hay línea: clic en la que da la dirección."
             else:
                 self.lineas[self.campo] = cid
+                self._seguir_guia()
                 self.error_clic = ""
                 l.mensaje.emit("")
             self._emitir()

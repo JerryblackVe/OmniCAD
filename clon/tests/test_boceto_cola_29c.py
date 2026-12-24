@@ -1,9 +1,17 @@
 """Lote 29C del carril Reparar."""
 
+import math
+
 import pytest
+import test_boceto_rep_pantalla as rep
+from PySide6.QtTest import QTest
+from test_boceto_cola_28c import _clic_mm
 from omnicad import api
+from omnicad.nucleo import geometria as geo
 from omnicad.restricciones import Boceto, resolver
 from omnicad.restricciones.boceto_entidades import ArcoElipse
+
+app_qt, ventana_del_modulo, ventana = rep.app_qt, rep.ventana_del_modulo, rep.ventana      # las mismas fixtures
 
 
 def _pedir(s, herramienta, **a):
@@ -49,3 +57,43 @@ def test_b1681_espejar_un_ovalo_deja_cada_punto_de_la_copia_en_su_espejo(tipo, h
     b.reflejar(list(b.curvas), (0, 0), horizontal)
     resolver(b, {k: 1.0 for k in b.cotas})
     assert {p.id: (p.x, p.y) for p in b.puntos.values()} == {i: pytest.approx(q, abs=1e-6) for i, q in espejado.items()}
+
+
+def test_b1971_patron_con_guia_inclinada_la_direccion_2_nace_perpendicular():
+    s = api.Sesion()
+    _pedir(s, "create_sketch", plane="XY", name="B")
+    guia = _pedir(s, "draw_line", sketch="B", start_x=0, start_y=0, end_x=30, end_y=40, construction=True)
+    circulo = _pedir(s, "draw_circle", sketch="B", center_x=50, center_y=0, radius=2)["result"]["entities"][0]["id"]
+    r = _pedir(s, "sketch_rectangular_pattern", sketch="B", entities=[circulo], count1=2, distance1=10, count2=2,
+               distance2=10, spacing="spacing", direction1_line=guia["result"]["entities"][0]["id"])["result"]
+    patron = _pedir(s, "get_sketch", sketch="B")["result"]["patterns"][0]
+    assert r["pattern"] == patron["id"]
+    assert patron["parameters"]["angle2"] == pytest.approx(math.degrees(math.atan2(40, 30)) + 90, abs=1e-3)
+
+
+def test_b1971_en_el_panel_el_angulo_2_sigue_a_la_guia_hasta_que_se_escribe(ventana):
+    v = ventana
+    b = Boceto()
+    guia = b.agregar_linea((0, 0), (30, 40))
+    circulo = b.agregar_circulo((50, 0), 2)
+    v._iniciar_boceto(b, geo.Plano("XY"), {"op": None, "plano": "XY", "marco": None})
+    QTest.qWait(300)
+    lz = v.modo_boceto.lienzo
+    lz.seleccion = [circulo]
+    lz.set_herramienta("patron_rectangular")
+    control = lz.patron
+    control.elegir_campo("dir1")
+    centro = (15.0, 20.0)
+    _clic_mm(v, *centro, 0.0)
+    assert control.lineas["dir1"] == guia
+    assert float(control.textos["angulo2"]) == pytest.approx(143.13, abs=0.05)
+    panel = control.panel
+    panel.casillas["dos"].setChecked(True)
+    assert control.parametros()["dir2"] == [pytest.approx(-0.8, abs=1e-12), pytest.approx(0.6, abs=1e-12)]
+    control.limpiar_campo("dir1")
+    assert control.textos["angulo2"] == "90"
+    panel.campos["angulo2"].selectAll()
+    QTest.keyClicks(panel.campos["angulo2"], "100")
+    control.elegir_campo("dir1")
+    _clic_mm(v, *centro, 0.0)
+    assert control.textos["angulo2"] == "100"
