@@ -3,12 +3,16 @@ import math
 
 import numpy as np
 import pytest
-from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakePolygon, BRepBuilderAPI_MakeVertex
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+from OCP.BRepOffsetAPI import BRepOffsetAPI_ThruSections
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+from OCP.GeomAbs import GeomAbs_Intersection
 from OCP.gp import gp_Pnt
 
 from omnicad import api
 from omnicad.nucleo import geometria as geo
+from omnicad.nucleo import solidos_modificar as sm
 
 
 def _polar(r, grados, z=0.0):
@@ -93,15 +97,50 @@ def test_b1966_b1967_cuadrado_a_circulo_con_4_rieles():
     assert geo.volumen(forma) == pytest.approx(15208.7, rel=0.01)
 
 
-def test_b1966_unido_con_4_rieles_se_vacia():
+@pytest.mark.parametrize(("n", "pared"), [(1, 3365.1), (4, 3678.6)])
+def test_b1966_unido_con_rieles_se_vacia(n, pared):
+    """Con 1 riel la pared entra de un lado de la unión y sale del otro: el kernel no puede y se vacía por partes."""
     d = Pieza()
     d.L("create_box", length=20, width=20, height=10)
     rieles = []
-    for x, y, _z in CUADRADO:
+    for x, y, _z in CUADRADO[:n]:
         g, r0 = math.degrees(math.atan2(y, x)), math.hypot(x, y)
         rieles.append(d.riel(_polar(r0, g, 10), _polar((r0 + 8) / 2 + 2, g, 30), _polar(8, g, 50)))
     d.L("loft", sections=[">Z", {"sketch": d.boceto(_circulo(8), 50), "profile": 0}], operation="join", body="Cuerpo1", rails=rieles)
+    maciza = list(d.s.doc.estado_final.cuerpos.values())[0].forma
     d.L("shell", body="Cuerpo1", faces="<Z", thickness=1)
+    forma = list(d.s.doc.estado_final.cuerpos.values())[0].forma
+    assert geo.es_valida(forma) and len(geo.solidos(forma)) == 1
+    assert geo.volumen(forma) == pytest.approx(pared, rel=0.01)
+    piel = geo.compuesto([c for c in geo.caras(maciza) if geo.caja_envolvente(c)[1][2] > 1e-3])      # sin la cara quitada
+    huecas = [x for c in geo.caras(forma) if (x := BRepExtrema_DistShapeShape(c, piel).Value()) > 0.5]
+    assert huecas and min(huecas) > 0.96
+
+
+@pytest.mark.parametrize("corrido", [2, 20])
+def test_b1966_por_partes_solo_con_union_suave(corrido):
+    """Caja con un prisma inclinado encima: en dos esquinas de la unión un lado entra y otro sale. Con la unión a 3° la
+    pared queda de 1 mm; a 27° adelgazaría demasiado y no se hace."""
+    def cuadrado(dx, z):
+        p = BRepBuilderAPI_MakePolygon()
+        for x, y, _z in CUADRADO:
+            p.Add(gp_Pnt(x + dx, y + dx, z))
+        p.Close()
+        return p.Wire()
+
+    prisma = BRepOffsetAPI_ThruSections(True, True)
+    prisma.AddWire(cuadrado(0, 10))
+    prisma.AddWire(cuadrado(corrido, 50))
+    prisma.Build()
+    forma = geo.booleano(BRepPrimAPI_MakeBox(gp_Pnt(-10, -10, 0), 20, 20, 10).Shape(), prisma.Shape(), "unir")
+    abajo = min(geo.caras(forma), key=lambda c: geo.caja_envolvente(c)[1][2])
+    hueca = sm._cascara_por_partes(forma, [abajo], -1.0, GeomAbs_Intersection)
+    if corrido == 20:
+        assert hueca is None
+        return
+    assert geo.es_valida(hueca) and len(geo.solidos(hueca)) == 1
+    ancho = 20 - 2 / math.cos(math.atan(corrido / 40))
+    assert geo.volumen(forma) - geo.volumen(hueca) == pytest.approx(18 * 18 * 10 + ancho * ancho * 39, rel=0.001)
 
 
 @pytest.mark.parametrize(("r1", "r2", "guias", "volumen"), [

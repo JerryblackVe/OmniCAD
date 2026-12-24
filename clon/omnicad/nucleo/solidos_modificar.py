@@ -1493,6 +1493,74 @@ def _cascara_exterior_por_desfase(forma, caras, espesor):
     return resultado
 
 
+def _cascara_por_partes(forma, caras, espesor, union):
+    """Plan C de `_cascara` hacia adentro (`espesor` < 0, B-1966): el kernel no desfasa un vértice donde se juntan 4 caras
+    y la pared entra de un lado y sale del otro (una caja unida a una solevación con un riel). Se parte el cuerpo por el
+    plano de esos vértices, se vacía cada parte quitando también la cara del corte y se unen las paredes: en la unión queda
+    un escalón de menos de 0,04 × espesor. None si no se pudo.
+    shortcut: un solo plano de unión, con sus caras a menos de 15° (más abierto, la pared adelgaza ahí); si hace falta más,
+    desfasar cara por cara. Si no se cumple, queda el error del kernel."""
+    try:
+        de_vertice = _ancestros(forma, TopAbs_VERTEX, TopAbs_FACE)
+        puntos = np.array([_np(BRep_Tool.Pnt_s(TopoDS.Vertex(v))) for v in _unicos(forma, TopAbs_VERTEX)
+                           if len(_padres(de_vertice, v)) >= 4])
+        if len(puntos) < 3:
+            return None
+        centro = puntos.mean(axis=0)
+        n = np.linalg.svd(puntos - centro)[2][-1]
+        holgura = 1e-6 * _diagonal(forma)
+
+        def en_el_plano(p):
+            return abs(float((p - centro) @ n)) <= holgura
+
+        # cada parte no ve las caras de la otra: con un vértice a menos de la pared del corte, podía quedar más fina
+        altos = [abs(float((_np(BRep_Tool.Pnt_s(TopoDS.Vertex(v))) - centro) @ n)) for v in _unicos(forma, TopAbs_VERTEX)]
+        if not all(map(en_el_plano, puntos)) or any(holgura < h < abs(espesor) for h in altos):
+            return None
+        de_arista = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+        suaves = 0
+        for arista in _aristas(forma):
+            if BRep_Tool.Degenerated_s(arista):
+                continue
+            curva = BRepAdaptor_Curve(arista)
+            ts = np.linspace(curva.FirstParameter(), curva.LastParameter(), 5)
+            if not all(en_el_plano(_np(curva.Value(t))) for t in ts):
+                continue
+            a, b = (TopoDS.Face(c) for c in _padres(de_arista, arista))
+            if any(_normal_en_arista(arista, a, t) @ _normal_en_arista(arista, b, t) < math.cos(math.radians(15)) for t in ts):
+                return None
+            suaves += 1
+        if suaves < 3:
+            return None
+        corte = _cara_plana(geo.plano_desde_normal(n, centro), centro, 2 * _diagonal(forma))
+        partes = geo.solidos(_partir(forma, [corte]))
+        if len(partes) < 2:
+            return None
+        paredes, halladas = [], 0
+        for parte in partes:
+            quitar = []
+            for cara in geo.caras(parte):
+                pedida = _contiene(caras, cara)
+                halladas += pedida
+                plano = _plano_de_cara(cara)
+                if pedida or (plano is not None and en_el_plano(plano.origen) and abs(float(plano.normal @ n)) > 1 - 1e-9):
+                    quitar.append(cara)
+            # la parte curva, con la unión redondeada del kernel (la del plan B): exacta hasta el corte; el plan B la
+            # barrería en recto y la pared quedaba de 0,92 a 1,22 mm
+            tipo = GeomAbs_Arc if geo.es_forma_libre(parte) else union
+            paredes.append(_cascara(parte, quitar, espesor, tipo))
+        if halladas != len(caras):      # el corte partió una cara pedida: no se sabe qué quitar
+            return None
+        resultado = _unificar(geo.unir_todos(paredes))
+        if len(geo.solidos(resultado)) != 1 or not geo.es_valida(resultado) or _resultado_imposible(forma, resultado, espesor):
+            return None
+    except geo.ErrorRecursos:
+        raise
+    except Exception:  # noqa: BLE001 — cualquier fallo del plan C deja el error original del kernel, que es el que se informa
+        return None
+    return resultado
+
+
 def _cascara(forma, caras, espesor, union):
     try:
         resultado = _validar(_cascara_del_kernel(forma, caras, espesor, union), "Vaciado")
@@ -1504,6 +1572,8 @@ def _cascara(forma, caras, espesor, union):
     except geo.ErrorGeometria as e:
         alternativo = (_cascara_por_desfase(forma, caras, -espesor) if espesor < 0
                        else _cascara_exterior_por_desfase(forma, caras, espesor))
+        if alternativo is None and espesor < 0 and not isinstance(e, geo.ErrorRecursos):
+            alternativo = _cascara_por_partes(forma, caras, espesor, union)
         if alternativo is not None:
             return alternativo
         if isinstance(e, geo.ErrorRecursos):
