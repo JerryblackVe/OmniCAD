@@ -47,8 +47,6 @@ ese ancho con opacidad 0,35, y el texto usa el grosor × 7 como tamaño de letra
 
 ## Límites
 
-- «Quitar dibujos» de OmniCAD solo oculta: los trazos están guardados y
-  vuelven al dibujar. Para sacarlos, «Borrar».
 - Hasta 1000 trazos y unos 45 000 puntos entre todos (la capa admite 50 000);
   pasado el tope, el trazo nuevo no se guarda. Los datos en el archivo topan en
   1 MiB: con trazos muy largos el guardado puede fallar y avisa la ventana. Si
