@@ -22,7 +22,7 @@ from ..restricciones import ErrorBoceto
 from ..restricciones import boceto3d as b3
 from ..restricciones import inferencia3d as inf3
 from ..restricciones.boceto import validar_cota_pedida
-from ..timeline.parametros import ANGULO, LONGITUD
+from ..timeline.parametros import ANGULO, LONGITUD, ErrorExpresion
 from . import formato
 
 PLANOS = {"xy": (0, 1, 2), "yz": (1, 2, 0), "zx": (2, 0, 1)}       # (eje u, eje v, normal) como filas de R
@@ -413,13 +413,11 @@ class Interaccion3D(QObject):
                     if set(c["entidades"]) == set(entidades) and (c.get("tipo") == "angulo") == angulo), None)
         if kid is not None:
             texto = cotas[kid]["expresion"]
-        else:
-            medida = _medir(self.modo.boceto, entidades, angulo)[1]
-            texto = formato.numero(medida if angulo else formato.longitud(medida))
+        else:                                           # en mm: la caja la muestra en la unidad del documento
+            texto = f"{_medir(self.modo.boceto, entidades, angulo)[1]:.3f}".rstrip("0").rstrip(".")
         self.seleccion = list(entidades)
 
-        def aceptar(valores):
-            nuevo = valores[0].strip()
+        def poner_valor(nuevo):
             valor = lz.evaluar(nuevo, ANGULO if angulo else LONGITUD)
             validar_cota_pedida("angulo" if angulo else "distancia", valor)
             if angulo and not 0 < valor < 180:
@@ -441,7 +439,13 @@ class Interaccion3D(QObject):
             self.seleccion = []
             self.dibujar()
             return True
-        lz._abrir_entrada(["Cota"], [texto], pos, aceptar)
+
+        def aceptar(valores):
+            try:
+                return poner_valor(valores[0].strip())
+            except (ErrorExpresion, ValueError, ErrorBoceto) as e:
+                raise ErrorBoceto(f"⚠ {e}") from e             # UX-9
+        lz._abrir_entrada(["Cota (°)" if angulo else "Cota"], [texto], pos, aceptar, medidas=() if angulo else (0,))
 
     def presionar(self, pos, doble=False):
         if self.herramienta in ("cota", "seleccionar"):
@@ -607,7 +611,8 @@ class Interaccion3D(QObject):
         """{id: medida} de las cotas 3D con los parámetros de ahora, o None si una expresión no se puede evaluar."""
         b = self.modo.boceto
         try:
-            return {k: float(self.modo.lienzo.evaluar(c["expresion"])) for k, c in b3.datos(b)["cotas"].items()}
+            return {k: float(self.modo.lienzo.evaluar(c["expresion"], ANGULO if c.get("tipo") == "angulo" else LONGITUD))
+                    for k, c in b3.datos(b)["cotas"].items()}
         except Exception:  # noqa: BLE001 — una expresión rota no frena el arrastre; el paso la avisará
             return None
 
@@ -649,7 +654,7 @@ class Interaccion3D(QObject):
             self._dejar_uniones(picks, funcion(self.modo.boceto))
         except ErrorBoceto as e:
             lz._restaurar(lz.historial.pop())
-            self.modo.v.mensaje(f"Boceto 3D: {e}", 7000)
+            self.modo.v.mensaje(f"⚠ Boceto 3D: {e}", 7000)
             return False
         lz.pila_rehacer.clear()
         self.modo._cambio()

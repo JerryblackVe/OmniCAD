@@ -261,7 +261,7 @@ class _Esquinas:
                 return prim, [("circ", c, R + r)] + ([("circ", c, abs(R - r))] if abs(R - r) > 1e-9 else [])
             if prim[0] == "spline":
                 if self.curvas[cid].extremos() is None:
-                    raise ErrorBoceto("Empalme: la spline cerrada no tiene una punta que recortar.")
+                    raise ErrorBoceto("Empalme: la spline cerrada no tiene punta.")
                 return prim, []
             raise ErrorBoceto("Empalme: líneas, arcos, círculos y splines.")
         p1, o1 = portadoras(c1)

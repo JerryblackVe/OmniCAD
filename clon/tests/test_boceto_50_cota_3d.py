@@ -1,4 +1,5 @@
 """BOC-86: en el Boceto 3D las cotas se ponen, se cambian y se borran con el mouse y el teclado. Eventos simulados."""
+import math
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -9,7 +10,9 @@ from PySide6.QtCore import QEvent, QPointF, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
+from omnicad import api  # noqa: E402
 from omnicad.restricciones import boceto3d as b3  # noqa: E402
+from omnicad.ui import formato  # noqa: E402
 from test_boceto_fase9_3d_ui import _clic, _evento, boceto3d as boceto3d, v as v, ventana as ventana  # noqa: E402, F401
 
 
@@ -90,9 +93,12 @@ def test_clic_en_una_linea_escribir_y_enter_pone_la_cota_y_se_cambia(dos_lineas)
 @pytest.mark.parametrize("texto", ["0", "-5", "abc"])
 def test_un_valor_que_no_vale_se_marca_y_no_toca_nada(dos_lineas, texto):
     m, (l1, _l2) = dos_lineas
+    avisos = []
+    m.lienzo.mensaje.connect(avisos.append)
     _clic(m.lienzo, _pantalla(m, _medio(m, l1)))
     _escribir(m, texto)
     assert m.lienzo.entrada is not None and m.lienzo.entrada.campos[0].styleSheet()
+    assert avisos[-1].startswith("⚠ ")                                    # UX-9: con ícono
     assert not b3.datos(m.boceto)["cotas"] and _largo(m, l1) == pytest.approx(40)
 
 
@@ -126,3 +132,45 @@ def test_elegir_la_cota_y_supr_la_borra_y_doble_clic_la_edita(dos_lineas):
     assert not b3.datos(m.boceto)["cotas"] and _rotulos(m) == [] and _largo(m, l1) == pytest.approx(25)
     m.lienzo.deshacer()
     assert len(b3.datos(m.boceto)["cotas"]) == 1
+
+
+def test_en_pulgadas_enter_sin_tocar_no_cambia_el_largo_y_lo_tecleado_son_pulgadas(dos_lineas):
+    m, (l1, _l2) = dos_lineas
+    formato.configurar_unidades("in")
+    try:
+        _clic(m.lienzo, _pantalla(m, _medio(m, l1)))
+        QTest.keyClick(m.lienzo.entrada.campos[0], Qt.Key_Return)
+        assert m.lienzo.entrada is None and _largo(m, l1) == pytest.approx(40, abs=0.01)
+        _clic_en_rotulo(m, 0)
+        _escribir(m, "2")
+        assert _largo(m, l1) == pytest.approx(50.8)
+    finally:
+        formato.configurar_unidades("mm")
+
+
+def test_un_angulo_escrito_con_unidad_no_rompe_la_cota_siguiente(dos_lineas):
+    m, (l1, l2) = dos_lineas
+    _clic(m.lienzo, _pantalla(m, _medio(m, l1)))
+    _clic(m.lienzo, _pantalla(m, _medio(m, l2)))
+    _escribir(m, "90 deg")
+    assert m.lienzo.entrada is None and _rotulos(m) == ["90°"]
+    _clic(m.lienzo, _pantalla(m, _medio(m, l1)))
+    _escribir(m, "25")
+    assert m.lienzo.entrada is None and _largo(m, l1) == pytest.approx(25)
+
+
+def test_un_agente_cambia_el_valor_de_una_cota_3d():
+    s = api.Sesion()
+
+    def llamar(nombre, **a):
+        return api.llamar(s, nombre, a)
+    llamar("create_sketch", name="R", plane="XY")
+    linea = llamar("draw_line_3d", start=[0, 0, 0], end=[40, 0, 0])["result"]["entity"]
+    cota = llamar("add_dimension_3d", entities=[linea], value=40)["result"]["dimension"]
+    r = llamar("edit_dimension", dimension=cota, value="25 mm")
+    assert r["ok"], r
+    datos = llamar("get_sketch", sketch="R")["result"]
+    a, c = ((p["x"], p["y"], p["z"]) for p in datos["points_3d"])
+    assert math.dist(a, c) == pytest.approx(25)
+    assert llamar("edit_dimension", dimension=cota, value=0)["error_kind"] == "INVALID_DIMENSION"
+    assert llamar("edit_dimension", dimension=cota, offset=5)["error_kind"] == "INVALID_ARGUMENTS"
