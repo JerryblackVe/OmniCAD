@@ -1250,6 +1250,9 @@ def _solevar_coaxial(secs, inicio, fin, medias, solido, seguir=False, version=6,
                 return _con_tapas(pared, secs) if solido else pared
             if notas is not None:
                 notas.append(DIRECCION_VIEJA)
+    if np.ptp(spline.c[:, 0]) < 1e-9 and not retrocede(spline):
+        # B-1451: es un cilindro; con peso 3 el meridiano frenaba a media altura y el kernel integraba −1,7 % de volumen
+        spline = make_interp_spline(z[[0, -1]], datos[[0, -1]], k=1)
     nudos, multiplicidades = np.unique(spline.t, return_counts=True)
     puntos = Array1_gp_Pnt(1, len(spline.c))
     ks, ms = Array1_double(1, len(nudos)), Array1_int(1, len(nudos))
