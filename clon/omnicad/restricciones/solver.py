@@ -2095,6 +2095,7 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
     fijos = _fijos(boceto)
     vuelve = arrastrado is None and boceto.acomodo >= 3     # sin solución, queda como estaba (no la «mejor aproximación»)
     antes = foto(boceto) if boceto.cotas or vuelve else None    # B-2120: si un corte no entra, no queda corrida ninguna parte
+    chatas = _curvas_colapsadas(boceto) if vuelve else ""
     _salir_del_paralelismo(boceto, fijos[0])
     _invertir_para_el_angulo(boceto, valores, fijos[0])
     sueltos_p, sueltos_r = _sueltas(boceto, grupos, fijos)
@@ -2118,7 +2119,6 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
         for ents in tangentes if arrastrado is None else ():
             if _en_parte(boceto, g, ents[0]):
                 _cumplir_tangente(boceto, valores, g, fijos, ents)
-        chatas = _curvas_colapsadas(boceto, curvas=g["curvas"]) if vuelve else ""
         sis, x, err, J, rango = _resolver_parte(boceto, valores, g, arrastrado, menor_cambio, fijos)
         if getattr(sis, "no_entra", False):   # la via rapida de desfases devuelve un sistema de mentira
             _volver(boceto, antes)          # las partes ya resueltas habían escrito
@@ -2130,7 +2130,7 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
             sis.escribir(x)   # aunque no cumpla: el arrastre la muestra; sin arrastre, abajo vuelve atrás (marca 3)
             inv = [cid for cid, i in sis.idx_r.items() if x[i] < 0]
             invertidas += inv
-        if vuelve and (err >= TOLERANCIA or inv or aviso or _curvas_colapsadas(boceto, curvas=g["curvas"]) != chatas):
+        if vuelve and (err >= TOLERANCIA or inv or aviso == ANGULO_CONTRADICE):
             _volver(boceto, ({p: antes[0][p] for p in g["p"]}, {k: antes[1][k] for k in g["r"]}))
         gdl += len(sis.x0) - rango
         err_max = max(err_max, err)
@@ -2145,6 +2145,9 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
             if firma is not None:
                 por_grupo[firma] = (len(sis.x0) - rango, err, frozenset(lp), frozenset(lr))
     determinadas = _determinadas(boceto, libres_p, libres_r)
+    colapsadas = _curvas_colapsadas(boceto) if grupos else ""
+    if vuelve and grupos and colapsadas != chatas:
+        _volver(boceto, antes)
     if imposible:
         return ResultadoSolver("inconsistente", gdl, 0.0, imposible, determinadas)
     if inconsistente:
@@ -2154,7 +2157,6 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
         # (tangente exterior + concéntrica: d = r1 + r2 con d = 0) y el boceto parecía bien. Fusion lo marca en conflicto.
         return ResultadoSolver("inconsistente", gdl, 0.0, "Para cumplirse, un radio tendría que ser negativo: "
                                f"curva {', '.join(map(str, sorted(invertidas)))}.", determinadas)
-    colapsadas = _curvas_colapsadas(boceto) if grupos else ""
     if colapsadas:
         # Ej.: "horizontal" sobre una línea vertical se "cumple" achicándola a largo cero. Fusion lo
         # rechaza como conflicto; acá también.
@@ -3323,9 +3325,9 @@ def _ranura_dada_vuelta(boceto):
     return False
 
 
-def _curvas_colapsadas(boceto, minimo=1e-6, curvas=None):
+def _curvas_colapsadas(boceto, minimo=1e-6):
     salida = []
-    for c in boceto.curvas.values() if curvas is None else curvas:
+    for c in boceto.curvas.values():
         if isinstance(c, Linea):
             if math.dist(boceto.coords(c.p1), boceto.coords(c.p2)) < minimo:
                 salida.append(f"línea {c.id}")
