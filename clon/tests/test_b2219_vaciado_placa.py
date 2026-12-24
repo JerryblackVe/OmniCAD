@@ -152,3 +152,17 @@ def test_los_niveles_tienen_tope(monkeypatch):
     monkeypatch.setattr(sm, "TOPE_VACIADO", 0.01)
     with pytest.raises(geo.ErrorGeometria, match="se cortó por tiempo"):
         sm.vaciado(forma, _caras_en(forma, 0), espesor_interior=1.0)
+
+
+@pytest.mark.parametrize(("falla", "sale"), [(TypeError("de programa"), TypeError), (MemoryError(), geo.ErrorRecursos),
+                                             (geo.ErrorGeometria("no sale"), None)])
+def test_los_niveles_solo_callan_los_errores_del_nucleo(monkeypatch, falla, sale):
+    def revienta(*_a):
+        raise falla
+    monkeypatch.setattr(vn, "vaciar", revienta)
+    forma = _placa()
+    if sale is None:
+        assert sm._armar_niveles(forma, _caras_en(forma, 0), 1.0) is None
+    else:
+        with pytest.raises(sale):
+            sm._armar_niveles(forma, _caras_en(forma, 0), 1.0)

@@ -2631,7 +2631,11 @@ def _armar_niveles(forma, quitadas, ti, solo_si_desaparece=False):
         return None if any(_juzgar(forma, quitadas, ti, hecho, True)) else hecho
     except geo.ErrorRecursos:
         raise
-    except Exception:  # noqa: BLE001 — vía aparte: si falla, rige el error de siempre
+    except Exception as e:  # noqa: BLE001 — solo los del núcleo: rige el error del camino de siempre
+        if geo.sin_memoria(e):
+            raise geo.ErrorRecursos("No se pudo vaciar: faltó memoria.") from e
+        if not _del_nucleo(e):
+            raise
         return None
 
 
