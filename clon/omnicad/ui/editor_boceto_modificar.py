@@ -500,7 +500,7 @@ class LienzoModificarMixin:
         nota = {"dos": "Dos lados", "simetrico": "Simétrico"}.get(self._desfase_modo) or self._lado_desfase(polis)
         if self.b.curvas[self.picks[0]].tipo == "elipse" and not self._desfase_perfil:
             nota += " · " + ("Elipse (cerca de un eje)" if self._desfase_elipse else "Óvalo (lejos de los ejes)")
-        return polis, " · ".join([nota, *avisos]), False
+        return polis, " · ".join([*avisos, nota]), False     # el aviso primero: la barra corta por el final
 
     def _campos_que_fallan(self, textos):
         """En Dos lados, cuáles de las dos distancias no se pueden hacer por sí solas (vacío si falla el conjunto)."""

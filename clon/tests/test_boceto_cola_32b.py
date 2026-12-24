@@ -4,6 +4,7 @@ import test_boceto_rep_pantalla as rep
 from PySide6.QtTest import QTest
 from omnicad.nucleo import geometria as geo
 from omnicad.restricciones import Boceto
+from omnicad.restricciones.boceto_desfase import AVISO_CRUCE
 
 app_qt, ventana_del_modulo, ventana = rep.app_qt, rep.ventana_del_modulo, rep.ventana      # las mismas fixtures
 
@@ -49,3 +50,38 @@ def test_con_algo_atado_a_la_spline_cortada_la_cuenta_la_hace_el_solver(ventana)
                                       "expresion", "nada/2"))
     ventana.modo_boceto._cambio()                                    # con una fórmula rota no revienta
     assert "maneras" in paleta.estado.text() or paleta.estado.text().startswith("⚠")
+
+
+def test_un_aviso_largo_usa_el_lugar_vacio_de_la_lista_y_uno_corto_vuelve_a_la_mitad(ventana):
+    rep._boceto(ventana, "seleccionar")
+    QTest.qWait(100)
+    barra, largo = ventana.timeline, "Hacia adentro · El desfase se cruza: probá menos distancia."
+    ventana.mensaje(largo)
+    assert barra.estado.text() == largo
+    ventana.mensaje("Elegí dos líneas.")
+    QTest.qWait(20)
+    assert abs(barra.estado.width() - barra.lista.width()) <= 2
+
+
+def test_el_desfase_que_se_cruza_dice_primero_el_aviso(ventana, monkeypatch):
+    lz = rep._boceto(ventana, "seleccionar")
+    circulo = lz.b.agregar_circulo((0, 0), 30)
+    lz.resolver()
+    lz.set_herramienta("desfase")
+    original = lz._desfasar_en
+    monkeypatch.setattr(lz, "_desfasar_en", lambda *a, **k: (original(*a, **k)[0], [AVISO_CRUCE]))
+    lz.picks = [circulo]
+    assert lz._calcular_previa_desfase(["5"])[1] == f"{AVISO_CRUCE} · Hacia afuera"
+
+
+def test_con_un_aviso_largo_a_la_vista_los_pasos_nuevos_no_quedan_escondidos(ventana):
+    from omnicad import api
+    s = api.Sesion()
+    for _ in range(7):                              # más pasos de los que entran con el aviso puesto, menos de media barra
+        assert api.llamar(s, "create_box", {"length": 10, "width": 10, "height": 10})["ok"]
+    barra, largo = ventana.timeline, "No se puede: la cota choca con otra que ya estaba puesta."
+    ventana.mensaje(largo, 30000)
+    QTest.qWait(20)
+    ventana.set_documento(s.doc)
+    QTest.qWait(50)
+    assert barra.lista.count() > 6 and barra.lista.horizontalScrollBar().maximum() == 0
