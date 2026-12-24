@@ -639,7 +639,7 @@ def loft(sesion, sketches: list[str] | None = None, profiles: list[int | str] | 
     start_condition: condición de borde de la primera sección: {"type": "free" | "direction" | "tangent" | "smooth" | "point_tangent", "angle": grados desde la normal de la sección (0 = perpendicular, por defecto, como Fusion; menos de 90; el signo no cuenta), "weight": número (1 por defecto), "face": cara (selector o id; solo con tangent y smooth)}; point_tangent solo en un punto (cúpula; sin condición queda agudo).
     end_condition: lo mismo para la última sección.
     section_conditions: condiciones direction en secciones intermedias: {"2": {"type": "direction", "angle": 60}} (el número es la posición de la sección, 1 = la primera; no vale tangent).
-    merge_tangent_edges: true une las caras que quedan tangentes entre sí (Tangent Edges › Merge); las de aristas tangentes de los perfiles, solo si son proporcionales y sin rails.
+    merge_tangent_edges: true une las caras que quedan tangentes entre sí (Tangent Edges › Merge); también las de aristas tangentes de los perfiles, con la misma cantidad en cada uno (con center_line, además proporcionales).
     chain: true suma a cada arista de sections las que le siguen tangentes (Chain Selection).
     """
     if rails and center_line:

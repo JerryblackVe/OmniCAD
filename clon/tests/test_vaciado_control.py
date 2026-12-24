@@ -2,7 +2,14 @@
 import math
 
 import pytest
-from OCP.TopAbs import TopAbs_SHELL
+from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+from OCP.gp import gp_Pnt
+from OCP.GeomAbs import GeomAbs_Cylinder
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_SHELL
+from OCP.TopExp import TopExp_Explorer
+from OCP.TopoDS import TopoDS
 from omnicad import api
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import revision
@@ -188,3 +195,26 @@ def test_b2115_el_paso_guardado_pide_solo_aviso(monkeypatch, version, es_error):
     _ok(s, "recompute_all")
     assert pedido["abierta_es_error"] is es_error
     assert pedido["rapido"] is (version >= 3)       # B-1982: solo los pasos nuevos van directo a la pared liviana
+
+
+@pytest.mark.parametrize("direccion", ["interior", "exterior"])
+def test_b2175_una_pieza_ya_hueca_lo_dice(direccion):
+    caja = geo.booleano(BRepPrimAPI_MakeBox(60, 40, 30).Shape(),
+                        BRepPrimAPI_MakeBox(gp_Pnt(25, 15, 10), 10, 10, 10).Shape(), "cortar")
+    tapa = max(geo.caras(caja), key=lambda c: geo.caja_envolvente(c)[0][2])
+    for quitar in ([tapa], []):
+        with pytest.raises(geo.ErrorGeometria, match="ya está hueca"):
+            sm.vaciado(caja, quitar, espesor_interior=2, espesor_exterior=2, direccion=direccion)
+
+
+def test_b2172_caja_redondeada_sin_un_empalme():
+    caja = BRepPrimAPI_MakeBox(40, 30, 20).Shape()
+    redondeo = BRepFilletAPI_MakeFillet(caja)
+    exp = TopExp_Explorer(caja, TopAbs_EDGE)
+    while exp.More():
+        redondeo.Add(3, TopoDS.Edge(exp.Current()))
+        exp.Next()
+    forma = redondeo.Shape()
+    cara = max((c for c in geo.caras(forma) if BRepAdaptor_Surface(c).GetType() == GeomAbs_Cylinder), key=geo.area)
+    hueca = sm.vaciado(forma, [cara], espesor_interior=1, tangente=False)
+    assert geo.volumen_exacto(hueca) == pytest.approx(4333.04, abs=0.01)      # lo que da Fusion

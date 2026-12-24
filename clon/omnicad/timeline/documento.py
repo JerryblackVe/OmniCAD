@@ -968,12 +968,11 @@ class Documento:
         self._terminar_recalculo(desde, calculo, revisar_autointersecciones)
         sdk.emitir("paso_editado", self, nueva)
         self._avisar_parametros(antes)
-        if cambia and self.resultados[i].estado in ("ok", "aviso"):      # el aviso del paso no tapa que cambió
-            self.resultados[i] = ResultadoPaso("aviso", "La pieza cambió: se aplican las reglas de hoy. "
-                                                        f"{self.resultados[i].mensaje}".rstrip())
-        elif renueva and self.resultados[i].estado in ("ok", "aviso"):
-            self.resultados[i] = ResultadoPaso("aviso", "Ahora usa las reglas de hoy: revisá la forma. "
-                                                        f"{self.resultados[i].mensaje}".rstrip())
+        aviso = ("La pieza cambió: se aplican las reglas de hoy." if cambia
+                 else "Ahora usa las reglas de hoy: revisá la forma." if renueva else "")
+        r = self.resultados[i]      # el aviso del paso no tapa que cambió; si la cuenta corrió aparte, ya lo trae
+        if aviso and r.estado in ("ok", "aviso") and not (r.mensaje or "").startswith(aviso):
+            self.resultados[i] = ResultadoPaso("aviso", f"{aviso} {r.mensaje or ''}".rstrip())
         return self.resultados[i]
 
     def pegar(self, receta, usa=()):
