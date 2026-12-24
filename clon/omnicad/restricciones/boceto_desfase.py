@@ -138,6 +138,12 @@ def refinar_desfases(b, restricciones=None):
         ext = np.append(ts, dominio(prim)[1]) if c.cerrada else ts
         if np.any(np.diff(ext) <= 0) or not np.any(_error_desfase(prim, Q, ext, c.cerrada, sd) > TOL_DESFASE):
             continue
+        # Con algo más atado a la copia (tangente, punto encima) y la madre plegada (radio menor que la distancia), no se
+        # rehace: la exacta tiene picos y rulos, y sobre la copia nueva el solver ya no hallaba la tangente (conflicto)
+        if any(c.id in x.entidades and x.tipo != "desfase" for x in (*b.restricciones.values(), *b.cotas.values())):
+            C, N = _normales(prim, np.linspace(*dominio(prim)[:2], 500))
+            if np.any(np.sum(np.diff(C + sd * N, axis=0) * np.diff(C, axis=0), axis=1) < 0):
+                continue
         ts, nuevos = _puntos_desfase(prim, sd, c.cerrada)
         fin = [] if c.cerrada else c.pts[-1:]
         medio = c.pts[1:len(c.pts) - len(fin)]
