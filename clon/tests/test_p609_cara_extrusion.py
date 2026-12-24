@@ -1,5 +1,9 @@
 # -*- coding: utf-8 -*-
 """P-609 y B-2201: elegir una cara curva para dibujar, con clics en la ventana."""
+import os
+import shutil
+import time
+
 import numpy as np
 import pytest
 from OCP.BRepAdaptor import BRepAdaptor_Surface
@@ -18,12 +22,20 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from omnicad import api
-from omnicad.nucleo import envolver
+from omnicad.nucleo import aislado, envolver
 from omnicad.nucleo import geometria as geo
+from omnicad.nucleo import referencias as refs
 from omnicad.nucleo.solidos_crear_comun import _cara, _poligono
 from omnicad.nucleo.solidos_crear_repujado import repujado
+from omnicad.timeline import documento
+from omnicad.timeline.operaciones import OpExtrusion
+from omnicad.ui import comando
+from omnicad.ui.comando import hit_desde_ref
+from omnicad.ui.comandos.modificar import Empalme
+from omnicad.ui.comandos.solido import Extruir
 from omnicad.ui.preferencias import Preferencias
 from omnicad.ui.ventana import VentanaPrincipal
+from test_b579_operacion_elegida_a_mano import elegir_en_lista
 
 AVISO = "En esta cara curva todavía no se puede dibujar"
 
@@ -371,3 +383,162 @@ def test_p609_s_de_radio_chico_cruzando_el_cambio_de_lado(tipo):
         maximo = float(str(aviso.value).split()[-2].replace(",", "."))                         # el número dicho anda
         r = repujado(cuerpo, [perfil], cara, maximo, tipo=tipo, envuelto=ancla)
         assert geo.es_valida(r) and len(geo.solidos(r)) == 1
+
+
+# ---------------------------------------------------------------- Aceptar de la tarjeta, con el proceso aparte de verdad
+@pytest.fixture
+def ventana_aparte(tmp_path, monkeypatch):
+    """La ventana como la del usuario (en Windows falló ahí): la previa y el Aceptar van al proceso aparte. Los demás
+    tests corren con OMNICAD_PREVIA_EN_VENTANA=1 (conftest) y no lo veían."""
+    clon = os.path.dirname(os.path.dirname(os.path.dirname(aislado.__file__)))    # el hijo, el omnicad de este worktree
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(filter(None, (clon, os.environ.get("PYTHONPATH")))))
+    monkeypatch.setattr(comando, "PREVIA_APARTE", True)
+    app = QApplication.instance() or QApplication([])
+    abiertas = []
+
+    def _abrir(sesion):
+        v = VentanaPrincipal(sesion.doc, prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
+        abiertas.append(v)
+        v.resize(1280, 800)
+        v.show()
+        QTest.qWait(150)
+        v.visor.encuadrar()
+        return v
+    yield _abrir
+    for v in abiertas:
+        if v.panel is not None:
+            v.panel.cancelar()
+        v.doc.modificado = False
+        v.close()
+        v.deleteLater()
+    app.processEvents()
+
+
+def _esperar(condicion, segundos=90):
+    limite = time.monotonic() + segundos
+    while not condicion() and time.monotonic() < limite:
+        QTest.qWait(20)
+    assert condicion()
+
+
+def _extruir_en_la_tarjeta(v, s, boceto):
+    """La tarjeta Extruir con el primer perfil de `boceto` elegido, como tras el clic en el dibujo."""
+    p = v.ejecutar_comando(Extruir())
+    perfil = s.doc.estado_final.bocetos[boceto].perfiles[0]
+    p._elegida(hit_desde_ref({"tipo": "perfil", "boceto": boceto, **OpExtrusion.referencia_perfil(perfil)}, p.ctx.estado))
+    return p
+
+
+def _pared_con_rectangulo(cara, donde):
+    """La pared en S con un rectángulo en el boceto de una de sus dos caras: adentro, o a caballo del borde lateral."""
+    s = _sesion_con_pared()
+    pared = _ok(s, "find_faces", selector="%OTHER")["faces"][cara]["id"]
+    boceto = _ok(s, "create_sketch", plane=pared)["sketch"]["id"]
+    x = 0 if donde == "adentro" else s.doc.estado_final.bocetos[boceto].caja_hoja[1]
+    _ok(s, "draw_rectangle", sketch=boceto, center_x=x, center_y=0, width=20 if donde == "adentro" else 10, height=10)
+    return s, boceto
+
+
+@pytest.mark.parametrize("donde", ["adentro", "cruza"])
+@pytest.mark.parametrize(("operacion", "signo"), [("unir", 1), ("cortar", -1)])
+@pytest.mark.parametrize("cara", [0, 1])
+def test_p609_aceptar_en_la_tarjeta_con_el_proceso_aparte(ventana_aparte, tmp_path, cara, operacion, signo, donde):
+    s, boceto = _pared_con_rectangulo(cara, donde)
+    base, pasos = _volumen_de(s), len(s.doc.operaciones)
+    hoja = [[0, 0], [5, 3], [-8, -2]]
+    en_cara = _ok(s, "map_to_face", sketch=boceto, points=hoja)["points"]
+    v = ventana_aparte(s)
+    p = _extruir_en_la_tarjeta(v, s, boceto)
+    elegir_en_lista(p.widgets["operacion"], operacion)
+    campo = p.widgets["distancia"]
+    QTest.mouseClick(campo, Qt.LeftButton)
+    QTest.keyClick(campo, Qt.Key_A, Qt.ControlModifier)
+    QTest.keyClicks(campo, "1")
+    _esperar(lambda: not p._t_previa.isActive() and p._hijo_previa is None)
+    assert p._previa_aparte, p.mensaje.text()      # como en Windows: previa y paso, en el proceso aparte
+    QTest.mouseClick(p.boton_ok, Qt.LeftButton)
+    _esperar(lambda: v.panel is None or "falló" in p.mensaje.text())
+    assert v.panel is None, p.mensaje.text()
+    assert len(s.doc.operaciones) == pasos + 1 and s.doc.resultados[-1].estado == "ok", s.doc.resultados[-1].mensaje
+    cambio = (_volumen_de(s) - base) * signo
+    if donde == "adentro":
+        assert cambio == pytest.approx(200, rel=0.002)
+    else:
+        assert 20 < cambio < 80                # solo la mitad de adentro (50 mm³; el canto de la pared va inclinado)
+    # lo que volvió del proceso aparte es el mismo mapa: la vista dibuja el boceto sobre la cara con él
+    mapa = s.doc.estado_final.bocetos[boceto].mapa
+    assert mapa.tipo == "extrusion"
+    assert mapa.superficie().Value(*mapa.a_uv((5, 3))).Distance(gp_Pnt(*mapa.a_cara((5, 3)))) < 1e-6
+    assert np.allclose(_ok(s, "map_to_face", sketch=boceto, points=hoja)["points"], en_cara, atol=1e-6)
+    assert all(geo.es_valida(c.forma) for c in s.doc.estado_final.cuerpos.values())
+    ruta = str(tmp_path / "pared.omnicad")
+    _ok(s, "save_document", path=ruta)
+    otra = api.Sesion()
+    _ok(otra, "open_document", path=ruta)
+    assert _volumen_de(otra) == pytest.approx(_volumen_de(s), abs=1e-6)
+    assert np.allclose(_ok(otra, "map_to_face", sketch=boceto, points=hoja)["points"], en_cara, atol=1e-6)
+
+
+def test_p609_cuerpo_ya_modificado_aceptar_empalme_guardar_abrir_deshacer(ventana_aparte, tmp_path, monkeypatch):
+    """Todo por el proceso aparte: cada cambio se calcula ahí (umbral en 1), no solo el que pesa."""
+    monkeypatch.setattr(aislado, "UMBRAL_PREVUELO_PARAMETROS", 1)
+    monkeypatch.setattr(documento, "_barata", lambda d: False)
+    s = _sesion_con_pared()
+    cuerpo = _ok(s, "get_scene_info")["bodies"][0]["id"]
+    _ok(s, "chamfer", body=cuerpo, edges="|Z", distance="1 mm")             # la pared, ya cambiada por un paso anterior
+    pared = _ok(s, "find_faces", selector="%OTHER")["faces"][0]["id"]
+    boceto = _ok(s, "create_sketch", plane=pared)["sketch"]["id"]
+    _ok(s, "draw_rectangle", sketch=boceto, center_x=0, center_y=0, width=20, height=10)
+    base, pasos = _volumen_de(s), len(s.doc.operaciones)
+    tareas, calcular = [], documento.Documento.calcular_aparte
+    monkeypatch.setattr(documento.Documento, "calcular_aparte",
+                        lambda doc, tarea, datos, esperar=None: tareas.append(tarea) or calcular(doc, tarea, datos, esperar))
+    v = ventana_aparte(s)
+
+    def aceptar(p):
+        QTest.mouseClick(p.boton_ok, Qt.LeftButton)
+        _esperar(lambda: v.panel is None or "falló" in p.mensaje.text())
+        assert v.panel is None, p.mensaje.text()
+        assert s.doc.resultados[-1].estado == "ok", s.doc.resultados[-1].mensaje
+
+    def teclear(campo, texto):
+        QTest.mouseClick(campo, Qt.LeftButton)
+        QTest.keyClick(campo, Qt.Key_A, Qt.ControlModifier)
+        QTest.keyClicks(campo, texto)
+
+    p = _extruir_en_la_tarjeta(v, s, boceto)
+    elegir_en_lista(p.widgets["operacion"], "unir")
+    teclear(p.widgets["distancia"], "1")
+    _esperar(lambda: not p._t_previa.isActive() and p._hijo_previa is None)
+    aceptar(p)
+    assert tareas == ["prevuelo_cambio"]
+    extruido = _volumen_de(s)
+    assert extruido - base == pytest.approx(200, rel=0.002)
+
+    cid, forma = next((c.id, c.forma) for c in s.doc.estado_final.cuerpos.values())
+    esquina = max((a for a in refs.subformas(forma, "arista") if abs(refs.firma(a)["medio"][2] - 20) < 1e-6),
+                  key=lambda a: refs.firma(a)["medio"][0])          # un canto vertical del chaflán, en la punta
+    p = v.ejecutar_comando(Empalme())
+    p._elegida(hit_desde_ref(refs.referencia(cid, esquina, forma), p.ctx.estado))
+    teclear(p.widgets["radio"], "0.3")
+    _esperar(lambda: not p._t_previa.isActive() and p._hijo_previa is None)
+    aceptar(p)
+    assert tareas == ["prevuelo_cambio"] * 2 and len(s.doc.operaciones) == pasos + 2
+    final = _volumen_de(s)
+    assert 0 < abs(final - extruido) < 5
+
+    ruta = tmp_path / "pared.omnicad"
+    _ok(s, "save_document", path=str(ruta))
+    copia = tmp_path / "copia.omnicad"
+    shutil.copy(ruta, copia)
+    v.abrir_ruta(str(copia), preguntar=False, aparte=True)          # como la persona: en otro hilo, recálculo aparte
+    _esperar(lambda: str(v.doc.ruta) == str(copia))
+    assert [r.estado for r in v.doc.resultados] == ["ok"] * (pasos + 2)
+    assert sum(geo.volumen(c.forma) for c in v.doc.estado_final.cuerpos.values()) == pytest.approx(final, abs=1e-3)      # get_scene_info redondea
+    assert v.doc.estado_final.bocetos[boceto].mapa.tipo == "extrusion"
+
+    v.cambiar_pestana(0)
+    for esperado in (extruido, base):                               # deshacer el Empalme y después Extruir
+        v.acciones["deshacer"].trigger()
+        _esperar(lambda v=esperado: _volumen_de(s) == pytest.approx(v, abs=1e-3))
+    assert len(s.doc.operaciones) == pasos and s.doc.estado_final.bocetos[boceto].mapa.tipo == "extrusion"

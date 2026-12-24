@@ -147,7 +147,7 @@ class BocetoResuelto:
     solver3d = None          # Resultado3D de la geometría 3D del boceto (None si no tiene)
     envuelto = None          # {"cara": referencia, "ancla": [u, v]} si el boceto está sobre la hoja de una cara curva (P-76)
     caja_hoja = None         # (x0, x1, y0, y1) de la hoja donde cabe el dibujo (`caja_de_hoja`): el relleno se recorta a ella (B-1466)
-    mapa = None              # el `MapaDeCara` de ese boceto envuelto (solo números: viaja del cálculo aislado); la vista pone el dibujo sobre la cara (P-76 F2)
+    mapa = None              # el `MapaDeCara` o `MapaExtrusion` de ese boceto envuelto (solo números: viaja del cálculo aislado); la vista pone el dibujo sobre la cara (P-76 F2)
 
     def __init__(self, op_id, nombre, boceto, plano, perfiles, solver):
         self.op_id, self.nombre, self.boceto, self.plano = op_id, nombre, boceto, plano
