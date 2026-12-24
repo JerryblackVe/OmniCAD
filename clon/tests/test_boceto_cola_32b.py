@@ -45,3 +45,7 @@ def test_con_algo_atado_a_la_spline_cortada_la_cuenta_la_hace_el_solver(ventana)
     ventana.modo_boceto._cambio()
     assert lz.resultado.ok and lz.resultado.gdl > 9
     assert paleta.estado.text() == "Todavía se puede mover de 9 maneras."
+    lz.aplicar_cambio(lambda: setattr(lz.b.cotas[lz.b.agregar_cota("distancia", [lz.b.agregar_linea((0, 20), (10, 20))], 10)],
+                                      "expresion", "nada/2"))
+    ventana.modo_boceto._cambio()                                    # con una fórmula rota no revienta
+    assert "maneras" in paleta.estado.text() or paleta.estado.text().startswith("⚠")

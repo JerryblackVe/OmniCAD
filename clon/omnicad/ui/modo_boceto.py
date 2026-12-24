@@ -2425,7 +2425,7 @@ class ModoBoceto(QObject):
             ids = self.lienzo.conflictos_sin_esperar() if texto else ()
             chocan = sum(i in b.cotas for i in ids), sum(i in b.restricciones for i in ids)
             r = self.lienzo.resultado
-            gdl = gdl_a_la_vista(b, self.lienzo.valores_cotas(), r.gdl) if r is not None and r.ok else None
+            gdl = gdl_a_la_vista(b, self.lienzo.valores_cotas, r.gdl) if r is not None and r.ok else None
             self.paleta.set_estado(r, texto, vacio, chocan, en_3d and not b.curvas and not b.puntos,
                                    self.lienzo.herramienta != "seleccionar", gdl)
             if self.paleta.lista_sub.isVisible():      # la lista de subrestringidos sigue el boceto en vivo

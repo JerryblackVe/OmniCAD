@@ -142,7 +142,7 @@ def maneras(gdl):
 
 def gdl_a_la_vista(b, valores, gdl):
     """Las maneras de moverse que la persona puede ver (B-1672): `gdl` sin las de los polos ocultos de una spline
-    cortada. La API sigue dando las del solver."""
+    cortada. La API sigue dando las del solver. `valores`: función que da los de las cotas (solo se pide si hace falta)."""
     cortadas = {c.id: c for c in b.curvas.values() if getattr(c, "cortada", False)}
     polos = {p for c in cortadas.values() for p in c.pts[1:-1]}
     if not gdl or not polos:
@@ -156,7 +156,11 @@ def gdl_a_la_vista(b, valores, gdl):
             p.proyectado = p.proyectado or p.id not in polos
         for c in quieto.curvas.values():
             c.proyectada = c.proyectada or c.id not in cortadas
-        ocultas = grados_de_libertad(quieto, valores)
+        try:
+            numeros = valores()
+        except (ErrorExpresion, ErrorBoceto):       # con una fórmula rota la cuenta sale igual, como al resolver
+            numeros = {}
+        ocultas = grados_de_libertad(quieto, numeros)
     # Si solo queda lo oculto, la spline todavía cambia de forma al arrastrarla: es 1 manera, no «todo fijo».
     return max(gdl - ocultas, 1 if ocultas else 0)
 
