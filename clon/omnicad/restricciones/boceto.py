@@ -316,6 +316,10 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
         return any(pid in r.entidades for r in self.restricciones.values()) or \
             any(pid in k.entidades for k in self.cotas.values())
 
+    def polos_ocultos(self):
+        """B-1672: de una spline de ajuste recortada o partida se ven las puntas, no los polos con que quedó escrita."""
+        return {p for c in self.curvas.values() if getattr(c, "cortada", False) for p in c.pts[1:-1]}
+
     # ------------------------------------------------------------ serialización
     def a_dict(self):
         d = {"siguiente_id": self._siguiente,

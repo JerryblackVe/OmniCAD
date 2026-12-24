@@ -462,10 +462,6 @@ class LienzoCrearMixin:
             self._virtuales = (clave, sueltos and sueltos - {q for c in self.b.curvas.values() for q in c.puntos()})
         return self._virtuales[1]
 
-    def _polos_cortados(self):
-        """B-1672: de una spline de ajuste recortada o partida se ven las puntas, no los polos con que quedó escrita."""
-        return {p for c in self.b.curvas.values() if getattr(c, "cortada", False) for p in c.pts[1:-1]}
-
     def _interior_estrella(self, r):
         """Radio de los valles: el % escrito o, con 0, el de la estrella regular {puntas/salto}."""
         o = self.opciones

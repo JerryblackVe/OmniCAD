@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFormLayout,
                                QHBoxLayout, QLabel, QListView, QListWidget, QListWidgetItem, QMenu, QPushButton,
                                QSlider, QToolButton, QVBoxLayout, QWhatsThis)
 
-from .editor_boceto_comun import color_lienzo, maneras     # el mismo color de proyectada que la previa del lienzo
+from .editor_boceto_comun import color_lienzo, gdl_a_la_vista, maneras     # el mismo color de proyectada que la previa del lienzo
 from .formulario import NumeroDecimal     # B-202: acepta «0.25» y «0,25»
 from ..restricciones import sugerir_auto_restricciones
 from ..restricciones.boceto_geometria import puntos_primitiva
@@ -43,7 +43,8 @@ class DialogoAutoRestringir(QDialog):
         self.tol_distancia.setValue(0.001)
         self.datum = QComboBox()
         self.datum.addItem("Automático (origen)", None)
-        cerca = sorted((p for p in boceto.puntos if not boceto.puntos[p].proyectado),
+        ocultos = boceto.polos_ocultos()
+        cerca = sorted((p for p in boceto.puntos if not boceto.puntos[p].proyectado and p not in ocultos),
                        key=lambda p: (boceto.coords(p)[0] ** 2 + boceto.coords(p)[1] ** 2, p))[:MAX_DATUMS]
         for p in cerca:
             x, y = boceto.coords(p)
@@ -153,7 +154,7 @@ class DialogoAutoRestringir(QDialog):
             item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
             item.setCheckState(Qt.Checked if any(r is f for f in self.fijados) else Qt.Unchecked)
             item.setToolTip(f"{r.nombre}: " + ("todo fijo (candado)." if r.totalmente_restringido
-                                               else f"se puede mover de {maneras(r.gdl)}.")
+                                               else f"se puede mover de {maneras(self._a_la_vista(r, len(r.sugerencias)))}.")
                             + " Marcá la casilla para fijarlo: «Generar más» y «Empezar de nuevo» lo conservan.")
             self.lista.addItem(item)
         self.lista.blockSignals(False)
@@ -223,9 +224,23 @@ class DialogoAutoRestringir(QDialog):
             return
         self.etiqueta_cantidad.setText(f"Cantidad de restricciones y cotas: {k} de {len(r.sugerencias)}")
         self.detalle.addItems([s.descripcion for s in r.sugerencias[:k]])
-        gdl = r.sugerencias[k - 1].gdl if k else r.gdl_inicial
+        gdl = self._a_la_vista(r, k)
         self.estado.setText("Queda todo fijo." if gdl == 0 else f"Todavía se podrá mover de {maneras(gdl)}.")
         self.aceptar.setEnabled(k > 0)
+
+    def _a_la_vista(self, r, k):
+        """Las maneras que se ven con las primeras `k` sugerencias de `r`: sin los polos ocultos (B-1672)."""
+        gdl = r.sugerencias[k - 1].gdl if k else r.gdl_inicial
+        if not gdl or not self.b.polos_ocultos():
+            return gdl
+        b, valores = self.b.copia(), dict(self.valores)
+        for s in r.sugerencias[:k]:     # qué tan libres quedan los polos depende de lo que ya se ató a la spline
+            b.asegurar_referencias(s.entidades)
+            if s.clase == "restriccion":
+                b.agregar_restriccion(s.tipo, list(s.entidades))
+            else:
+                valores[b.agregar_cota(s.tipo, list(s.entidades), str(s.valor))] = s.valor
+        return gdl_a_la_vista(b, lambda: valores, gdl)
 
     def opciones(self):
         """Opciones de `auto_restringir` que reproducen el resultado elegido con la cantidad del deslizador."""

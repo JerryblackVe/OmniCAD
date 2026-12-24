@@ -3478,6 +3478,7 @@ def _auto(b, valores_cotas, tol_angulo, tol_distancia, tipos, limite, datum, exc
     if cantidad > TOPE_AUTO_RESTRINGIR:
         raise ErrorBoceto(f"Boceto: {cantidad} entidades; tope {TOPE_AUTO_RESTRINGIR}; dividí")
     excluir = set(excluir)
+    ocultos = b.polos_ocultos()     # B-1672: lo que no se ve no se restringe ni se acota
     valores = dict(valores_cotas or {})
     salida = []
     calcular_gdl = _GradosAuto(b, valores)
@@ -3492,7 +3493,7 @@ def _auto(b, valores_cotas, tol_angulo, tol_distancia, tipos, limite, datum, exc
         clase = "restriccion" if valor is None else "cota"
         if terminado() or ("cota" if clase == "cota" or tipo == "fijo" else tipo) not in tipos:
             return False
-        if (clase, tipo, tuple(entidades)) in excluir:
+        if (clase, tipo, tuple(entidades)) in excluir or ocultos.intersection(entidades):
             return False
         try:
             ident = (b.agregar_restriccion(tipo, entidades) if valor is None
@@ -3528,7 +3529,8 @@ def _auto(b, valores_cotas, tol_angulo, tol_distancia, tipos, limite, datum, exc
 def _cotas_auto(b, probar, tol_distancia, datum):
     """Dato (punto fijo en el origen) y cotas con las medidas actuales: largos, radios, ángulos y posiciones."""
     lineas = [c for c in b.curvas.values() if isinstance(c, Linea) and not c.proyectada]
-    puntos = [p for p in b.puntos if p > 0]       # las referencias reservadas no son datos del usuario
+    ocultos = b.polos_ocultos()
+    puntos = [p for p in b.puntos if p > 0 and p not in ocultos]  # ni las referencias reservadas ni lo que no se ve
     if not b.puntos_fijos().intersection(puntos) and puntos:
         dato = datum if datum is not None else min(puntos, key=lambda p: math.hypot(*b.coords(p)))
         if math.hypot(*b.coords(dato)) < tol_distancia:
@@ -3584,7 +3586,8 @@ def _variantes(b, opciones):
     yield "Completo", {}
     yield "Solo restricciones", {"tipos": [t for t in tipos if t != "cota"]}
     yield "Estricto", {"tol_angulo": opciones["tol_angulo"] / 10, "tol_distancia": opciones["tol_distancia"] / 10}
-    for p in sorted((p for p in b.puntos if not b.puntos[p].proyectado and p != opciones["datum"]),
+    ocultos = b.polos_ocultos()
+    for p in sorted((p for p in b.puntos if not b.puntos[p].proyectado and p != opciones["datum"] and p not in ocultos),
                     key=lambda p: (math.hypot(*b.coords(p)), p)):
         yield f"Desde el punto {p}", {"datum": p}
 

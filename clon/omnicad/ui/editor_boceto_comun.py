@@ -144,7 +144,7 @@ def gdl_a_la_vista(b, valores, gdl):
     """Las maneras de moverse que la persona puede ver (B-1672): `gdl` sin las de los polos ocultos de una spline
     cortada. La API sigue dando las del solver. `valores`: función que da los de las cotas (solo se pide si hace falta)."""
     cortadas = {c.id: c for c in b.curvas.values() if getattr(c, "cortada", False)}
-    polos = {p for c in cortadas.values() for p in c.pts[1:-1]}
+    polos = b.polos_ocultos()
     if not gdl or not polos:
         return gdl
     atados = {e for r in (*b.restricciones.values(), *b.cotas.values()) for e in r.entidades}

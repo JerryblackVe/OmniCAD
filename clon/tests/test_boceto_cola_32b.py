@@ -22,7 +22,7 @@ def _con_spline_cortada(ventana):
 
 def test_la_cuenta_de_maneras_no_suma_los_polos_ocultos_de_una_spline_cortada(ventana):
     lz, paleta = _con_spline_cortada(ventana)
-    polos = lz._polos_cortados()
+    polos = lz.b.polos_ocultos()
     visibles = [p for p in lz.b.puntos if p not in polos and p != Boceto.ORIGEN]
     assert polos and len(visibles) == 4
     assert lz.resultado.gdl > 8                                        # el solver los sigue contando (la API no cambia)
@@ -32,7 +32,7 @@ def test_la_cuenta_de_maneras_no_suma_los_polos_ocultos_de_una_spline_cortada(ve
 
 def test_con_todo_lo_visible_fijo_la_spline_cortada_todavia_cambia_de_forma(ventana):
     lz, paleta = _con_spline_cortada(ventana)
-    visibles = [p for p in lz.b.puntos if p not in lz._polos_cortados() and p != Boceto.ORIGEN]
+    visibles = [p for p in lz.b.puntos if p not in lz.b.polos_ocultos() and p != Boceto.ORIGEN]
     lz.aplicar_cambio(lambda: [lz.b.agregar_restriccion("fijo", [p]) for p in visibles])
     ventana.modo_boceto._cambio()
     assert paleta.estado.text() == "Todavía se puede mover de 1 manera."

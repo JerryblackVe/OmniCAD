@@ -171,7 +171,7 @@ class LienzoDibujoMixin:
         internas = objetos.indice(self.b) if self.b.objetos else {}
         puntos_internos = {p for cid in internas for p in self.b.curvas[cid].puntos()}
         solo_auto, puntos_auto = self.b.ocultos_por_proyeccion_auto()    # no se dibujan (como Fusion)
-        puntos_auto = puntos_auto | self._vertices_virtuales_estrella() | self._polos_cortados()
+        puntos_auto = puntos_auto | self._vertices_virtuales_estrella() | self.b.polos_ocultos()
         quietas = determinadas | en_origen        # RS-X3: una vez (por curva era cuadrático con miles de curvas)
         capa = []                                 # lo que se dibuja de cada curva: ver `_dibujar_capa_curvas`
         oscuro, escala = self._oscuro(), self.px_por_mm()       # H55: una vez por cuadro, no por curva
