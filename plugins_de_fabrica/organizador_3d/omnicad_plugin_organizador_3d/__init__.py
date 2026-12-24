@@ -209,7 +209,7 @@ def _siluetas(tri, res):
     return en
 
 
-def _colocar(siluetas, angulos, orden, regla, util, hueco, reservado, llenar, espectros, res):
+def _colocar(siluetas, angulos, orden, regla, util, hueco, reservado, llenar, espectros, res, tapadas=0):
     """Una pasada: cada pieza de `orden` va a la primera placa donde entre, en el lugar y el giro que elige `regla`
     (0 abajo, 1 izquierda, 2 y 3 lo mismo por centro de peso). -> [(pieza, placa, fila, columna, ángulo)] o la pieza
     que no entra en ninguna placa."""
@@ -233,11 +233,11 @@ def _colocar(siluetas, angulos, orden, regla, util, hueco, reservado, llenar, es
                 pila[k, :celdas.shape[0], :celdas.shape[1]] = celdas
             espectros[clave] = sirven, np.conj(fft.rfft2(pila)) if sirven else None
         sirven, espectro = espectros[clave]
-        for p in range(len(placas) + 1) if sirven else ():
+        for p in range(len(placas) + 1 + tapadas) if sirven else ():     # `tapadas`: placas con algo encima que pueden no recibirla
             if p == len(placas):
                 if llenar and p:
                     return puestos
-                placas.append(reservado(W, H))
+                placas.append(reservado(W, H, p))
             if (i, p) in lleno:
                 continue
             choque = fft.irfft2(fft.rfft2(placas[p].astype(np.float32), forma) * espectro, forma)
@@ -284,9 +284,10 @@ def _limites(tri, angulo):
     return girados.min(axis=0), girados.max(axis=0)
 
 
-def organizar(piezas, valores):
+def organizar(piezas, valores, ocupadas=None):
     """Motor determinista: compara las siluetas reales (no las cajas), prueba varias formas de acomodar con las
-    piezas enderezadas, giradas de a 90° y con giro libre, y se queda con la que usa menos placas."""
+    piezas enderezadas, giradas de a 90° y con giro libre, y se queda con la que usa menos placas.
+    `ocupadas`: {placa: [(x, y, ancho, fondo)]} lo que ya hay sobre esa placa y no se puede pisar."""
     ancho, fondo, alto, xmin, xmax, exclusiones = perfil(valores)
     separacion = float(valores.get("separacion", 2))
     margen = float(valores.get("margen", 2))
@@ -321,9 +322,9 @@ def organizar(piezas, valores):
     areas = [float(siluetas[i](0.0)[0].sum()) for i in range(len(piezas))]
     minimo_placas = ceil(sum(areas[i] for i in indices) * res ** 2 / (util[0] * util[1]))
 
-    def reservado(W, H):
+    def reservado(W, H, p):
         placa = np.zeros((H, W), bool)
-        for x, y, w, d in exclusiones:
+        for x, y, w, d in (*exclusiones, *(ocupadas or {}).get(p, ())):
             a = [int((v - o) / res) for v, o in ((x - separacion, x0), (y - separacion, y0))]
             b = [ceil((v - o) / res) for v, o in ((x + w + separacion, x0), (y + d + separacion, y0))]
             placa[max(a[1], 0):max(b[1], 0), max(a[0], 0):max(b[0], 0)] = True
@@ -342,7 +343,7 @@ def organizar(piezas, valores):
     mejor, mejor_nota, sin_lugar, empezo = None, None, None, monotonic()
     espectros = {}
     for angulos, regla in formas:
-        puestos = _colocar(siluetas, angulos, por_area, regla, util, separacion, reservado, llenar, espectros, res)
+        puestos = _colocar(siluetas, angulos, por_area, regla, util, separacion, reservado, llenar, espectros, res, len(ocupadas or ()))
         if isinstance(puestos, int):
             sin_lugar = puestos
             continue
@@ -364,6 +365,32 @@ def organizar(piezas, valores):
         plan.append({"i": i, "placa": p, "x": x0 + c * res, "y": y0 + f * res, "w": w, "d": d, "h": altos[i], "ang": a})
     validar(plan, valores)
     return plan
+
+
+def organizar_libre(piezas, valores, fijas):
+    """`organizar` contando como ocupado lo que no se eligió y está sobre las placas. `fijas`: [(x0, y0, x1, y1)] de
+    esos cuerpos en el mundo. Las placas se reparten en una grilla que depende de cuántas sean: si al esquivar cambia
+    el total, se repite con el nuevo (hasta 4 veces)."""
+    plan = organizar(piezas, valores)
+    if not fijas:
+        return plan
+    ancho, fondo = perfil(valores)[:2]
+    total = max(p["placa"] for p in plan) + 1
+    for _ in range(4):
+        ocupadas = {}
+        for k in range(total):
+            ox, oy = origen_placa(k, total, ancho, fondo)
+            for x0, y0, x1, y1 in fijas:
+                if x1 > ox and x0 < ox + ancho and y1 > oy and y0 < oy + fondo:
+                    ocupadas.setdefault(k, []).append((x0 - ox, y0 - oy, x1 - x0, y1 - y0))
+        if not ocupadas:
+            return plan
+        plan = organizar(piezas, valores, ocupadas)
+        nuevo = max(p["placa"] for p in plan) + 1
+        if nuevo == total:
+            return plan
+        total = nuevo
+    raise ValueError("Hay piezas sin elegir sobre las placas y no queda lugar. Movelas o elegí todas.")
 
 
 def validar(puestos, valores, tol=1e-5):
@@ -455,19 +482,40 @@ OPCIONES_IMPRESORA["personalizada"] = "Otra (medida propia)"
 MARCA_COPIA = re.compile(r"(.+) · copia \d+")
 
 
+def _intacta(ficha, entrada):
+    """True si la copia sigue como la dejó este plugin (misma caja y volumen): si la persona la movió, la deformó o le
+    hizo algo encima, ya es suya. Una entrada de 0.5.1 a 0.5.4 (solo el id del original) no guardó medidas: vale."""
+    if not isinstance(entrada, dict):
+        return True
+    caja = ficha.get("bounding_box") or {}
+    actual = [*caja.get("min", ()), *caja.get("max", ())]
+    if entrada.get("b") and (len(actual) != 6 or any(abs(a - b) > 0.01 for a, b in zip(actual, entrada["b"], strict=True))):
+        return False
+    volumen, antes = ficha.get("volume"), entrada.get("v")
+    return volumen is None or antes is None or abs(volumen - antes) <= max(1e-3, 1e-4 * abs(antes))
+
+
+def copias_vigentes(cuerpos, registro):
+    """{id de copia: lo anotado de ella} de lo que sigue siendo copia de este plugin."""
+    por_id = {c["id"]: c for c in cuerpos}
+    return {c: e for c, e in registro.items()
+            if c in por_id and (e["o"] if isinstance(e, dict) else e) in por_id
+            and MARCA_COPIA.fullmatch(por_id[c]["name"]) and _intacta(por_id[c], e)}
+
+
 def copias_anteriores(cuerpos, registro=None):
-    """{id de copia: id de su original} entre las fichas `cuerpos` (id, name, type y, si vino, volume).
-    Con `registro` (lo que este plugin anotó en el archivo: {id de copia: id de su original}) es copia de este plugin
-    solo lo que está anotado, todavía existe junto a su original y sigue llamándose «X · copia N»: así, correrlo de nuevo reacomoda en vez de duplicar,
-    y una pieza que la persona copió o renombró a mano («X · copia 2») nunca se borra.
+    """{id de copia: id de su original} entre las fichas `cuerpos` (id, name, type y, si vino, volume y bounding_box).
+    Con `registro` (lo que este plugin anotó en el archivo: {id de copia: id de su original, o su ficha con medidas}) es
+    copia de este plugin solo lo que está anotado, todavía existe junto a su original, sigue llamándose «X · copia N» y
+    sigue como se dejó: así, correrlo de nuevo reacomoda en vez de duplicar, y una pieza que la persona copió, renombró,
+    movió o modificó a mano nunca se borra.
     Sin `registro` (archivos de 0.5.0 o antes, y el renglón «Resultado» de la tarjeta, que no puede leer el archivo)
     se la reconoce por nombre «X · copia N», tipo y volumen de una pieza «X».
     shortcut: ese reconocimiento por nombre solo cuenta el renglón y los archivos viejos; una pieza renombrada a mano
     así se cuenta como copia en el renglón (al aceptar no se borra). Se acaba cuando el SDK deje leer los datos
     del archivo desde un campo calculado."""
-    por_id = {c["id"]: c for c in cuerpos}
-    if registro is not None:       # una copia renombrada a mano («Mia») ya es de la persona: no se rehace
-        return {c: o for c, o in registro.items() if c in por_id and o in por_id and MARCA_COPIA.fullmatch(por_id[c]["name"])}
+    if registro is not None:
+        return {c: (e["o"] if isinstance(e, dict) else e) for c, e in copias_vigentes(cuerpos, registro).items()}
     salida = {}
     for copia in cuerpos:
         marca = MARCA_COPIA.fullmatch(copia["name"])
@@ -506,15 +554,15 @@ _PLANES = {}               # lo elegido → plan: aceptar usa el mismo que ya mo
 _PLACAS = [1]              # cuántas placas dibuja la vista (tiene 0,25 s: no puede acomodar)
 
 
-def _plan(piezas, valores):
+def _plan(piezas, valores, fijas=()):
     claves = ("impresora", "ancho", "fondo", "alto", "boquilla", "separacion", "margen", "girar", "modo", "cantidad",
               "repetir", "veces")
     clave = repr(([valores.get(k) for k in claves],
-                  [(p["id"], hash(p["tri"].round(3).tobytes())) for p in piezas]))
+                  [(p["id"], hash(p["tri"].round(3).tobytes())) for p in piezas], [tuple(round(v, 3) for v in f) for f in fijas]))
     if clave not in _PLANES:
         if len(_PLANES) > 8:
             _PLANES.clear()
-        _PLANES[clave] = organizar(piezas, valores)
+        _PLANES[clave] = organizar_libre(piezas, valores, fijas)
     _PLACAS[0] = max(p["placa"] for p in _PLANES[clave]) + 1
     return _PLANES[clave]
 
@@ -563,13 +611,21 @@ def _contar(valores, estado):
             ficha["volume"] = geo.volumen(cuerpos[ficha["id"]].forma)
         elif ficha["type"] == "mesh":
             ficha["volume"], mallas[ficha["id"]] = _medidas_malla(cuerpos[ficha["id"]].forma)
-    ids, _ = piezas_elegidas(fichas, valores.get("cuerpos"))
+    ids, viejas = piezas_elegidas(fichas, valores.get("cuerpos"))
     if not ids:
         return "No hay piezas: dibujá o importá una."
     try:
         piezas = [{"id": i, "nombre": cuerpos[i].nombre, "tri": mallas[i]} if i in mallas else _huella(i, cuerpos[i])
                   for i in ids]
-        plan = _plan(piezas, al_original(fichas, valores))
+        fijas = []
+        for i in cuerpos:                   # lo que no se eligió ocupa su lugar sobre las placas
+            if i not in ids and i not in viejas:
+                try:
+                    minimo, maximo = geo.caja_envolvente(cuerpos[i].forma)
+                    fijas.append((minimo[0], minimo[1], maximo[0], maximo[1]))
+                except Exception:  # noqa: BLE001 - algo sin caja (no es una pieza): no estorba
+                    pass
+        plan = _plan(piezas, al_original(fichas, valores), fijas)
     except (ValueError, KeyError) as e:
         return f"⚠ {str(e).splitlines()[0]}"
     placas = max(puesto["placa"] for puesto in plan) + 1
@@ -643,7 +699,9 @@ def aplicar(sesion, valores):
         if any(por_id[i]["type"] not in ("solid", "mesh") for i in ids):
             raise ValueError("Elegí solo sólidos o mallas.")
         piezas = [_pieza(sesion, por_id[i]) for i in ids]
-        plan = _plan(piezas, al_original(escena["bodies"], valores, registro))
+        fijas = [(b["bounding_box"]["min"][0], b["bounding_box"]["min"][1], b["bounding_box"]["max"][0], b["bounding_box"]["max"][1])
+                 for b in escena["bodies"] if b["id"] not in ids and b["id"] not in viejas and b.get("bounding_box")]
+        plan = _plan(piezas, al_original(escena["bodies"], valores, registro), fijas)
         ruta = valores.get("archivo", "")
         if ruta and Path(ruta).suffix.lower() != ".3mf":
             raise ValueError("El archivo debe terminar en .3mf.")
@@ -709,7 +767,11 @@ def aplicar(sesion, valores):
     except (ValueError, KeyError, TypeError) as e:
         raise error("INVALID_ARGUMENTS", str(e).splitlines()[0]) from None
 
-    otras = {c: o for c, o in copias_anteriores(escena["bodies"], registro).items() if c not in viejas}
+    # lo anotado lleva la caja y el volumen con que quedó cada copia: si la persona la toca, ya no es de este plugin
+    nuevas = {c: {"o": o, "b": [round(v, 4) for v in (*reales[c]["bounding_box"]["min"], *reales[c]["bounding_box"]["max"])],
+                  "v": reales[c].get("volume")} for c, o in nuevas.items()}
+    vigentes = copias_vigentes(escena["bodies"], registro) if registro is not None else copias_anteriores(escena["bodies"])
+    otras = {c: e for c, e in vigentes.items() if c not in viejas}
     plugin.guardar_datos(sesion, {"v": 1, "copias": {**otras, **nuevas}})
     dibujar_placas(sesion, total, ancho_placa, fondo_placa)
     ordenados = [cuerpo_id for cuerpo_id, _ in salidas]

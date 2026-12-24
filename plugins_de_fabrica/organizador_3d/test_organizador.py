@@ -123,6 +123,32 @@ assert org.piezas_elegidas(renombradas, None, {"b": "a"}) == (["a", "b"], [])   
 assert org.copias_anteriores([{**fichas[0], "name": "Mia"}, fichas[1]], {"b": "a"}) == {"b": "a"}   # renombrar el original no la suelta
 assert org.piezas_elegidas(fichas, None, {}) == (["a", "b"], [])
 assert org.piezas_elegidas(fichas, None, {"b": "a"}) == (["a"], ["b"])
+# B-2131: la copia que la persona cambió (forma, lugar, algo encima) ya es suya; lo anotado lleva su caja y volumen.
+caja = {"min": [0.0, 0.0, 0.0], "max": [10.0, 10.0, 5.0]}
+anotado = {"o": "a", "b": [0.0, 0.0, 0.0, 10.0, 10.0, 5.0], "v": 500.0}
+def con(**cambios):
+    return [fichas[0], {**fichas[1], "bounding_box": caja, "volume": 500.0, **cambios}]
+assert org.copias_anteriores(con(), {"b": anotado}) == {"b": "a"}                             # intacta: se rehace
+assert org.copias_anteriores(con(bounding_box={"min": [5.0, 0.0, 0.0], "max": [15.0, 10.0, 5.0]}), {"b": anotado}) == {}   # la movió
+assert org.copias_anteriores(con(volume=480.0), {"b": anotado}) == {}                         # le hizo algo encima
+# Una pieza hecha a mano y llamada «X · copia 2» (no anotada) no se borra aunque el plugin anote otras.
+manual = [*con(), {"id": "c", "name": "X · copia 2", "type": "solid", "volume": 5.0}]
+assert org.piezas_elegidas(manual, None, {"b": anotado}) == (["a", "c"], ["b"])
+# B-2132: lo que no se eligió ocupa su lugar; la grilla de placas cambia con el total.
+chicas = hojas[:3]
+sin = org.organizar(chicas, {"impresora": "a2l", "separacion": 1.0})
+def choca(plan, fijas, total):
+    for q in plan:
+        ox, oy = org.origen_placa(q["placa"], total, 330, 320)
+        for x0, y0, x1, y1 in fijas:
+            if ox + q["x"] < x1 and ox + q["x"] + q["w"] > x0 and oy + q["y"] < y1 and oy + q["y"] + q["d"] > y0:
+                return True
+    return False
+assert choca(sin, [(0, 0, 330, 320)], 1)                                                      # sin esquivar, pisa
+libre = org.organizar_libre(chicas, {"impresora": "a2l", "separacion": 1.0}, [(0, 0, 150, 320)])
+assert not choca(libre, [(0, 0, 150, 320)], max(q["placa"] for q in libre) + 1), libre
+lleno = org.organizar_libre(chicas, {"impresora": "a2l", "separacion": 1.0}, [(0, 0, 330, 320)])
+assert min(q["placa"] for q in lleno) >= 1 and not choca(lleno, [(0, 0, 330, 320)], max(q["placa"] for q in lleno) + 1)
 # «Piezas que van más veces»: solo las elegidas cambian de cantidad.
 assert org.cantidades({"cantidad": 1, "repetir": ["b"], "veces": 4}, ["a", "b", "c"]) == [1, 4, 1]
 
@@ -206,6 +232,21 @@ def de_punta_a_punta(carpeta):
     por_mano = pedir(sesion, "move_body", body=caja["id"], translate=[0, 600, 0], copy=True)["bodies_created"][0]["id"]
     pedir(sesion, "rename", target=por_mano, new_name=f"{caja['name']} · copia 9")
     assert otra_vez(1)[0] == 4 and f"{caja['name']} · copia 9" in cuerpos(), cuerpos()
+
+    # B-2131: una copia del plugin que la persona renombra a mano ya es suya: al reacomodar no se borra.
+    otra_vez(2)
+    mia = next(c["id"] for c in pedir(sesion, "get_scene_info")["bodies"] if c["name"].endswith(" · copia 1"))
+    pedir(sesion, "rename", target=mia, new_name="Mia")
+    otra_vez(1)
+    assert "Mia" in cuerpos(), cuerpos()
+
+    # B-2132: lo que no se eligió ocupa su lugar: la pieza elegida no queda encima.
+    sesion = api.Sesion()
+    elegida = pedir(sesion, "create_box", length=40, width=20, height=5, x=300)
+    pedir(sesion, "create_box", length=60, width=60, height=8)
+    pedir(sesion, "plugin_organizador_3d__organizar", values={"cantidad": 1, "cuerpos": [next(c["id"] for c in pedir(sesion, "get_scene_info")["bodies"] if c["bounding_box"]["max"][0] - c["bounding_box"]["min"][0] == 40)]})
+    a, b = [c["bounding_box"] for c in sorted(pedir(sesion, "get_scene_info")["bodies"], key=lambda c: c["bounding_box"]["max"][0] - c["bounding_box"]["min"][0])]
+    assert elegida and (a["max"][0] <= b["min"][0] or b["max"][0] <= a["min"][0] or a["max"][1] <= b["min"][1] or b["max"][1] <= a["min"][1]), (a, b)
 
     # Borrada la original, sus copias pasan a ser piezas y correrlo dos veces no las multiplica. Y el renglón «Resultado»
     # de la tarjeta dice lo mismo que sale al aceptar.
