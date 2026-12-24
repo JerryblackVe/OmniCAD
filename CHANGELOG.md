@@ -209,6 +209,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Tarjetas:** la guía «Elegí: …» nombra el campo que estás tocando.
 - **Plugins › botones sobre la vista:** un texto largo se corta con «…» en vez de borrar toda la vista previa.
 - **Documentos recuperados:** la columna Carpeta se ve entera y muestra la ruta completa al apoyar el mouse.
 - **Historial:** con muchos pasos queda separado del botón de unidades.

@@ -534,3 +534,18 @@ def test_b2102_el_motivo_largo_del_plugin_queda_entero_en_el_tooltip(ventana, mo
     QApplication.processEvents()
     assert motivo in panel.mensaje.toolTip() + panel.mensaje.text()
     panel.cancelar()
+
+
+def test_b2113_la_guia_nombra_el_campo_activo_y_no_el_primero(ventana, monkeypatch):
+    plugin = sdk.Plugin(2)
+    plugin.accion("b2113", "Dos", [("base", "Pieza", "cuerpos"), ("otra", "Herramienta", "cuerpos")], ayuda="Prueba.",
+                  valores={"base": [], "otra": []})(lambda s, v: None)
+    tipo, visual = next(iter(sdk._validar_acciones(plugin, "prueba", set()).items()))
+    monkeypatch.setitem(sdk.COMANDOS_VISUALES, tipo, visual)
+    panel = _abrir(ventana, monkeypatch, tipo)
+    panel._calcular_previa_ahora()
+    assert "Pieza" in panel.mensaje.text(), panel.mensaje.text()
+    panel._activar(next(c for c in panel.campos if c.clave == "otra"))
+    panel._calcular_previa_ahora()
+    assert "Herramienta" in panel.mensaje.text() and "Pieza" not in panel.mensaje.text(), panel.mensaje.text()
+    panel.cancelar()

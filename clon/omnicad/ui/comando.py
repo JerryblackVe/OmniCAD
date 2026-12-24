@@ -2050,6 +2050,8 @@ class PanelComando(QFrame):
     def _activar(self, campo):
         self.activa = campo
         self.activada.emit(campo)
+        if (self._uso_error or "").startswith("Elegí"):     # B-2113: la guía sigue al campo que se toca
+            self._programar()
         if self._sobre_hit is not None:     # otro campo: la previa del cursor ya no corresponde
             self._sobre_hit = None
             self._programar()
@@ -2862,6 +2864,10 @@ class PanelComando(QFrame):
         """Estado del panel. `tipo`: instruccion (falta elegir algo), invalido (valor mal escrito), aviso, calculando o error;
         sin `tipo`, `aviso=True` es un aviso y lo demás un error. El símbolo acompaña al color."""
         tipo = tipo or ("aviso" if aviso else "error")
+        activo = self.activa
+        if (tipo == "instruccion" and texto.startswith(("Elegí: ", "Elegí al menos")) and isinstance(activo, Seleccion) and activo.minimo
+                and self._visible(activo) and _cuantos(self.valores.get(activo.clave)) < activo.minimo):
+            texto = f"Elegí: {activo.etiqueta}"      # B-2113: si al campo activo le falta, se nombra ese y no el primero
         if tipo in ("error", "aviso"):
             texto = texto.lstrip("⚠ ")      # B-611/B-1155: el kernel ya trae su ⚠ y el panel suma su ✖: un solo ícono
         if registro_uso.activo is not None and texto and texto != self._uso_error:
