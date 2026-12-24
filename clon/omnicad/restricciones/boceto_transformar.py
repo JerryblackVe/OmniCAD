@@ -9,6 +9,7 @@ from .boceto_entidades import (
     _invertir_curvatura, Linea, _numero, _ORIENTADAS, Spline, Texto,
 )
 from .boceto_geometria import _rot
+from .boceto_primitivas import razon_caja
 
 
 class _Transformar:
@@ -46,7 +47,7 @@ class _Transformar:
             q = self.puntos[p]
             q.x, q.y = f((q.x, q.y))
 
-    def _copiar(self, ids, f, restricciones=True, angulo=0.0, compartidos=(), origen=None):
+    def _copiar(self, ids, f, restricciones=True, angulo=0.0, compartidos=(), origen=None, ligar=False):
         """Copia curvas y puntos sueltos de `origen` (este boceto por defecto) aplicando `f` a las coordenadas (los
         `compartidos` no se duplican). El texto en curva sigue a la copia de su curva; si la curva no se copia, queda
         recto. Devuelve (mapa de puntos nuevos, mapa de curvas)."""
@@ -66,6 +67,11 @@ class _Transformar:
                     c.parametro_texto = c.parametro_altura = None
                 self.curvas[c.id] = c
                 mapa_c[i] = c.id
+                if ligar:
+                    self._ligar_caja(origen.curvas[i], c)
+                elif isinstance(c, Spline) and origen.curvas[i].caja_de:     # B-2047: copia suelta de una gemela
+                    q = [origen.coords(p) for p in origen.curvas[i].pts]
+                    self._estirar_manijas(c, razon_caja(origen.curvas[i], q, origen.coords))
         for i in mapa_c.values():               # H36
             if isinstance(self.curvas[i], Texto):
                 self.curvas[i].camino = mapa_c.get(self.curvas[i].camino)
@@ -155,6 +161,7 @@ class _Transformar:
             if isinstance(c, Spline):
                 c.pts = [mapa.get(p, p) for p in c.pts]
                 c.manijas = [[mapa.get(p, p) for p in m[:2]] + m[2:] for m in c.manijas]
+                c.caja_de = [mapa.get(p, p) for p in c.caja_de]
             if isinstance(c, Texto) and c.marco:
                 c.marco = [mapa.get(p, p) for p in c.marco]
         for t in (self.restricciones, self.cotas):

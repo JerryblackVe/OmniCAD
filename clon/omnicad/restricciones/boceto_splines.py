@@ -8,6 +8,7 @@ from .boceto_geometria import (
     dominio, escala_manija, evaluar_primitiva, _funciones_base, _insertar_nudo, mas_cercano, nudos_uniformes,
     parametros_cuerda, _rot, _tramo,
 )
+from .boceto_primitivas import caja_de_gemela
 
 
 class _Splines:
@@ -84,7 +85,8 @@ class _Splines:
         d = evaluar_primitiva(self.primitivas(c.id)[0], u, 1)[1]
         a = math.radians(angulo) if angulo is not None else math.atan2(d[1], d[0])
         if largo is None:                                   # la derivada de hoy: no cambia la forma
-            largo = math.hypot(*d) / escala_manija(Q, c.pts.index(pid), (math.cos(a), math.sin(a)), c.grado)
+            largo = math.hypot(*d) / escala_manija(Q, c.pts.index(pid), (math.cos(a), math.sin(a)), c.grado,
+                                                   caja_de_gemela(c, Q, self.coords))
         return a, largo
 
     # ---- H19 / B-2005: una spline, su espejada y sus copias llevan las mismas manijas
@@ -202,9 +204,20 @@ class _Splines:
         c.manijas.append([pid, punta, None if curvatura is None else float(curvatura)])
         return self.agregar_linea(pid, punta, construccion=True)
 
+    def _ligar_familia(self, pasos):
+        """B-2047: la spline, su espejada y sus copias miden la misma caja, la de la más vieja (la que no se deforma)."""
+        familia = {s for paso in pasos for s in (paso[0], paso[2])}
+        if not familia:
+            return
+        vieja = self.curvas[min(familia)]
+        raiz = list(vieja.caja_de or vieja.pts)
+        for k in familia:
+            self.curvas[k].caja_de = [] if raiz == self.curvas[k].pts else list(raiz)
+
     def _llevar_a_familia(self, pasos):
         """Pone en cada gemela de `_familia` la manija que corresponde (la activa si falta) y ata las puntas."""
         atadas = {(r.tipo, frozenset(r.entidades)) for r in self.restricciones.values()}
+        self._ligar_familia(pasos)
         for sid, pid, otra, q, vinculo in pasos:
             angulo, largo, k = self._manija_espejada(sid, pid, vinculo)
             angulo = math.radians(angulo)
@@ -243,6 +256,8 @@ class _Splines:
         faltan += [(b, q, a, p) for p, q in pares if q in con_b and p not in con_a]
         self._exigir_admiten_manija(otra for _sid, _pid, otra, _q in faltan)
         vinculo = (lambda q: self._reflejo(q, eje), True, al_reves, None)
+        if con_a or con_b:
+            self._ligar_familia([(a, None, b, None)])      # B-2047: también si las dos ya tenían manija
         for sid, pid, otra, q in faltan:
             self.activar_manija(otra, q, *self._manija_espejada(sid, pid, vinculo))
 
@@ -266,10 +281,13 @@ class _Splines:
             raise ErrorBoceto(f"{pid} no es punto de ajuste de la spline.")
         if any(m[0] == pid for m in c.manijas):
             raise ErrorBoceto(f"El punto {pid} ya tiene manija: editala.")
+        if largo is not None and not 1e-6 < largo < math.inf:
+            raise ErrorBoceto("El largo de la manija tiene que ser positivo.")
+        pasos = self._familia(sid, pid)
+        self._ligar_familia(pasos)                  # antes del largo natural: se mide con la caja ya compartida
         a, largo = self._manija_natural(c, pid, angulo, largo)
         if not 1e-6 < largo < math.inf:
             raise ErrorBoceto("El largo de la manija tiene que ser positivo.")
-        pasos = self._familia(sid, pid)
         linea = self._poner_manija(c, pid, a, largo, curvatura)
         self._llevar_a_familia(pasos)
         return linea
@@ -348,6 +366,7 @@ class _Splines:
             i = next(j for j in range(len(ub) - 1) if t <= ub[j + 1])
             if min(t - ub[i], ub[i + 1] - t) < 1e-6:
                 raise ErrorBoceto("Ya hay un punto de ajuste ahí.")
+            self._soltar_gemelas(c)                  # B-2047: con un punto más ya no son la misma figura
             nuevo = self.agregar_punto(*sobre)
             c.pts.insert(i + 1, nuevo)
             return nuevo

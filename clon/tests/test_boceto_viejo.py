@@ -1,4 +1,4 @@
-"""Un archivo guardado antes de los acomodos al cambiar una cota (B-2049, B-2097, B-2098, B-2120, B-2121) se abre y se
+"""Un archivo guardado antes de los acomodos al cambiar una cota (B-2047, B-2049, B-2097, B-2098, B-2120, B-2121) se abre y se
 recalcula igual que antes. `datos/boceto_viejo/` se hizo con main 1a64a1ca: cada archivo tiene un parámetro que cambió
 después de dibujar, así que la receta guarda el dibujo viejo y lo resuelve al abrir; `como_abria.json`, lo que daba main."""
 import copy
@@ -59,6 +59,13 @@ def test_un_archivo_viejo_se_abre_y_recalcula_igual(caso, tmp_path):
     s = api.Sesion()
     _pedir(s, "open_document", path=str(tmp_path / "v.omnicad"))
     assert _lejos(s, caso) < 1e-6 and not any(_op(s, n).boceto.acomodo for n in COMO_ABRIA[caso])
+
+
+def test_una_espejada_vieja_con_manijas_no_se_liga():
+    """B-2047: sin enlace, la espejada de un archivo guardado mide su propia caja, como antes."""
+    s = _abrir("manija_espejada")
+    splines = [c for c in s.doc.estado_final.bocetos[_op(s, "S").id].boceto.curvas.values() if c.tipo == "spline"]
+    assert len(splines) == 2 and all(c.manijas and not c.caja_de for c in splines)
 
 
 @pytest.mark.parametrize("caso", sorted(CAMBIAN))

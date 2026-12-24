@@ -451,7 +451,10 @@ class _Sistema:
     def _clave_spline(self, x, c):
         """Clave de caché de una spline: sus coordenadas, leídas todas con `P` (el patrón del jacobiano necesita ver qué
         lee cada término)."""
-        return c.id, tuple(v for p in c.puntos() for v in self.P(x, p))
+        clave = c.id, tuple(v for p in c.puntos() for v in self.P(x, p))
+        if c.manijas and c.caja_de:        # B-2047: también depende de los puntos de su original
+            clave += tuple(v for p in c.caja_de if p in self.b.puntos for v in self.P(x, p)),
+        return clave
 
     def _guardar(self, clave, valor):
         if len(self._cache) > 16 * len(self._curvas) + 128:
@@ -1467,7 +1470,7 @@ class _Sistema:
         manijas (primero cuántas; después sus puntos y, por manija, punta, índice, si tiene curvatura y la curvatura). Si
         no, None y la cinta queda afuera."""
         c = self.b.curvas[cid]
-        if not (isinstance(c, Spline) and CACHE_SPLINES and c.modo == "ajuste"
+        if not (isinstance(c, Spline) and CACHE_SPLINES and c.modo == "ajuste" and not (c.manijas and c.caja_de)
                 and (c.grado == 3 or c.grado == 5 and len(c.pts) <= PUNTOS_QUINTICA_RUST)):
             self._sin_cinta = True
             return None

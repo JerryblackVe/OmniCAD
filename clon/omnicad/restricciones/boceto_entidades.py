@@ -242,6 +242,7 @@ class Spline(_Curva):
         self.pesos = None if pesos is None else [float(w) for w in pesos]
         self.nudos = None if nudos is None else [float(k) for k in nudos]
         self.manijas = [[int(a), int(b), None if k is None else float(k)] for a, b, k in (manijas or [])]
+        self.caja_de = []      # B-2047: puntos de la spline de la que es espejo o copia (`caja_de_gemela`)
         self._estilo(construccion, eje, proyectada)
 
     def puntos(self):
@@ -261,6 +262,7 @@ class Spline(_Curva):
         c = super().remapear(mapa, nuevo_id)
         c.pts = [mapa.get(p, p) for p in self.pts]
         c.manijas = [[mapa.get(a, a), mapa.get(b, b), k] for a, b, k in self.manijas]
+        c.caja_de = []                  # una copia suelta mide la suya; Simetría y Patrón la ligan (`_ligar_caja`)
         return c
 
 

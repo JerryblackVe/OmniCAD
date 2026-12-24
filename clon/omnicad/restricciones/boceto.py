@@ -60,7 +60,7 @@ from .boceto_geometria import (
 )
 from .boceto_patrones import _Patrones
 from .boceto_primitivas import (
-    _CLAVES_TIPOGRAFIA, _contornos_camino, _contornos_texto, _derivadas_manijas, fraccion_en_camino, _kwargs_texto,
+    _CLAVES_TIPOGRAFIA, _contornos_camino, _contornos_texto, _derivadas_manijas, razon_caja, fraccion_en_camino, _kwargs_texto,
     lado_natural, _mapa_texto, _medidas_marco, _paradas_camino, paradas_cursor, polilinea_camino,
     primitivas_entidad, _TIPOGRAFIA_BASE, _tipografia_camino,
 )
@@ -164,7 +164,7 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
         for pid, xy in coordenadas.items():
             self.puntos[pid].x, self.puntos[pid].y = xy
         for anterior, actual in curvas:
-            for atributo in type(anterior).DATOS:
+            for atributo in (*type(anterior).DATOS, *(("caja_de",) if isinstance(anterior, Spline) else ())):
                 setattr(anterior, atributo, copy.deepcopy(getattr(actual, atributo)))
         return True
 
@@ -190,6 +190,8 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
                     m = next((m for m in s.manijas if {m[0], m[1]} == {curva.p1, curva.p2}), None) if isinstance(s, Spline) else None
                     if m is not None:
                         return self.desactivar_manija(s.id, m[0])   # también en su espejada o copia (B-2005)
+            if isinstance(curva, Spline):
+                self._soltar_gemelas(curva)
             del self.curvas[id]
             pts = curva.puntos()
             for lid in self._lineas_auxiliares(curva):   # las manijas y el marco se van con su curva
@@ -221,6 +223,33 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
         else:
             return []
         return [l.id for l in self.curvas.values() if isinstance(l, Linea) and {l.p1, l.p2} in pares]
+
+    def _soltar_gemelas(self, c):
+        """B-2047: antes de que `c` se vaya o cambie: deja de medir otra caja y las que medían la suya conservan la forma,
+        con las manijas estiradas a la caja de la primera de ellas (la nueva original de las demás)."""
+        if isinstance(c, Spline) and c.manijas and c.caja_de:
+            self._estirar_manijas(c, razon_caja(c, [self.coords(p) for p in c.pts], self.coords))
+            c.caja_de = []
+        suyos = set(c.puntos())
+        gemelas = [s for s in self.curvas.values() if s is not c and isinstance(s, Spline) and s.manijas
+                   and s.caja_de and suyos.issuperset(s.caja_de)]     # compartir un punto no la hace su original
+        if not gemelas:
+            return
+        raiz = gemelas[0]
+        razon = razon_caja(raiz, [self.coords(p) for p in raiz.pts], self.coords)
+        for s in gemelas:
+            self._estirar_manijas(s, razon)
+            s.caja_de = [] if s is raiz else list(raiz.pts)
+
+    def _estirar_manijas(self, s, razon):
+        for pid, punta, _k in s.manijas:
+            (fx, fy), (ex, ey) = self.coords(pid), self.coords(punta)
+            self.puntos[punta].x, self.puntos[punta].y = fx + razon * (ex - fx), fy + razon * (ey - fy)
+
+    def _ligar_caja(self, original, copia):
+        """B-2047: la espejada o copia de patrón mide la caja de su original: así es la misma curva."""
+        if isinstance(copia, Spline) and original.manijas:
+            copia.caja_de = list(original.caja_de or original.pts)
 
     def _con_manijas(self, ids):
         """`ids` más las líneas de las manijas de sus splines: se copian con su curva."""
@@ -291,6 +320,9 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
              "cotas": [c.a_dict() for c in self.cotas.values()]}
         if self.acomodo:
             d["acomodo"] = 1        # una app anterior la ignora
+        cajas = [[c.id, list(c.caja_de)] for c in self.curvas.values() if getattr(c, "caja_de", None)]
+        if cajas:
+            d["cajas"] = cajas      # B-2047; aparte de la curva: una app anterior no abre una curva con datos de más
         if self.proyecciones:
             d["proyecciones"] = copy.deepcopy(self.proyecciones)
         if self.patrones:
@@ -330,6 +362,9 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
         for c in d.get("curvas", []):
             datos = {k: v for k, v in c.items() if k != "tipo"}
             b.curvas[c["id"]] = _CURVAS[c["tipo"]](**datos)
+        for cid, pts in d.get("cajas", []):
+            if isinstance(b.curvas.get(cid), Spline):
+                b.curvas[cid].caja_de = [int(p) for p in pts]
         rotas = [k for k, c in b.curvas.items() if any(p not in b.puntos for p in c.puntos())]
         if rotas:       # H76: un archivo con una curva que cita un punto que no trae
             for k in rotas:

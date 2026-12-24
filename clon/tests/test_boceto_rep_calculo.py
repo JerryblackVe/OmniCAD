@@ -2324,3 +2324,145 @@ def test_b2121_el_rectangulo_de_centro_con_corte_corre_los_dos_lados(operacion, 
         antes, r = _entre_lados(b, ls[par[0]], ls[par[1]], 4)
         assert r.ok, r.mensaje
         assert all(math.dist(b.coords(p), antes[p]) > 1 for k in par for p in b.curvas[ls[k]].puntos())   # 4 mm entre los dos
+
+
+# ------------------------------------------------------------ B-2047: espejada y copia girada con manijas, curvas iguales
+def _muestras(b, cid, n=40):
+    p = b.primitivas(cid)[0]
+    t0, t1, _ = dominio(p)
+    return [evaluar_primitiva(p, t0 + (t1 - t0) * i / n)[0] for i in range(n + 1)]
+
+
+def _separacion(a, b):
+    """La mayor distancia entre dos muestreos de curvas, en el sentido que mejor las empareja."""
+    return min(max(map(math.dist, a, otra)) for otra in (b, b[::-1]))
+
+
+def _reflejada(b, eje, puntos):
+    (ax, ay), (bx, by) = (b.coords(p) for p in (b.curvas[eje].p1, b.curvas[eje].p2))
+    dx, dy = bx - ax, by - ay
+
+    def f(q):
+        t = ((q[0] - ax) * dx + (q[1] - ay) * dy) / (dx * dx + dy * dy)
+        return 2 * (ax + t * dx) - q[0], 2 * (ay + t * dy) - q[1]
+    return [f(q) for q in puntos]
+
+
+def _espejada_inclinada(manija_antes=True):
+    """(boceto, spline, su espejada, eje): eje a unos 14°, manija en el 2.º punto."""
+    b = Boceto()
+    s = b.agregar_spline([(10, 10), (20, 28), (34, 16), (50, 30)])
+    eje = b.agregar_linea((-10, -5), (60, 12))
+    if manija_antes:
+        b.activar_manija(s, b.curvas[s].pts[1], angulo=40, largo=9)
+    b.simetria([s], eje)
+    o = next(k for k, c in b.curvas.items() if c.tipo == "spline" and k != s)
+    if not manija_antes:
+        b.activar_manija(s, b.curvas[s].pts[1], angulo=40, largo=9)
+    assert resolver(b).ok
+    return b, s, o, eje
+
+
+@pytest.mark.parametrize("manija_antes", [True, False])
+def test_b2047_la_espejada_es_la_misma_curva(manija_antes):
+    b, s, o, eje = _espejada_inclinada(manija_antes)
+    assert _separacion(_reflejada(b, eje, _muestras(b, s)), _muestras(b, o)) < 1e-6
+    p = b.puntos[b.curvas[eje].p2]
+    p.x, p.y = 40.0, 45.0                                                  # girar el eje
+    assert resolver(b, arrastrado=b.curvas[eje].p2).ok
+    assert _separacion(_reflejada(b, eje, _muestras(b, s)), _muestras(b, o)) < 1e-6
+    otro = Boceto.desde_dict(b.a_dict())                                   # guardar y abrir
+    assert otro.curvas[o].caja_de == b.curvas[s].pts and _muestras(otro, o) == _muestras(b, o)
+
+
+def test_b2047_la_manija_puesta_en_la_espejada_no_deforma_ninguna():
+    b = Boceto()
+    s = b.agregar_spline([(10, 10), (20, 28), (34, 16), (50, 30)])
+    eje = b.agregar_linea((-10, -5), (60, 12))
+    b.simetria([s], eje)
+    o = next(k for k, c in b.curvas.items() if c.tipo == "spline" and k != s)
+    b.curvas[o].caja_de = []                                               # como la trae un archivo viejo
+    antes = _muestras(b, s), _muestras(b, o)
+    b.activar_manija(o, b.curvas[o].pts[1])
+    assert resolver(b).ok
+    assert max(map(math.dist, antes[0], _muestras(b, s))) < 1e-6 and max(map(math.dist, antes[1], _muestras(b, o))) < 1e-6
+
+
+def test_b2047_patron_circular_y_borrar_la_original():
+    b = Boceto()
+    s = b.agregar_spline([(10, 10), (20, 28), (34, 16), (50, 30)])
+    b.activar_manija(s, b.curvas[s].pts[1], angulo=40, largo=9)
+    b.patron_circular([s], (70, -10), 6)
+    assert resolver(b).ok
+    copias = [k for k, c in b.curvas.items() if c.tipo == "spline" and k != s]
+    antes = [_muestras(b, k) for k in copias]
+    for k, curva in zip(copias, antes, strict=True):       # cada una, la original girada: mismas distancias entre muestras
+        assert [math.dist(curva[0], q) for q in curva] == pytest.approx(
+            [math.dist(_muestras(b, s)[0], q) for q in _muestras(b, s)], abs=1e-6), k
+    b.eliminar(s)
+    assert resolver(b).ok
+    for k, curva in zip(copias, antes, strict=True):
+        assert max(map(math.dist, curva, _muestras(b, k))) < 1e-6, k
+
+
+@pytest.mark.parametrize("que", ["recortar", "borrar", "copia suelta", "pegar"])
+def test_b2047_la_espejada_no_cambia_de_forma(que):
+    b, s, o, _eje = _espejada_inclinada()
+    antes = _muestras(b, o)
+    if que == "recortar":
+        b.agregar_linea((14, 0), (14, 40))
+        b.recortar(s, _muestras(b, s)[1])
+        ahora = _muestras(b, o)
+    elif que == "borrar":
+        b.eliminar(s)
+        ahora = _muestras(b, o)
+    else:
+        if que == "copia suelta":
+            destino, ids = b, b.transformar([o], 40, 5, copiar=True)
+        else:
+            destino = Boceto()
+            ids = destino.pegar_de(b, [o], 40, 5)
+        k = next(k for k in ids if k in destino.curvas and destino.curvas[k].tipo == "spline")
+        ahora = [(x - 40, y - 5) for x, y in _muestras(destino, k)]
+    assert max(map(math.dist, antes, ahora)) < 1e-6
+
+
+@pytest.mark.parametrize("que", ["insertar un punto en la copia", "renombrar un punto", "borrar una vecina"])
+def test_b2047_cambiar_la_original_no_deforma_la_copia(que):
+    b = Boceto()
+    s = b.agregar_spline([(10, 10), (20, 28), (34, 16), (50, 30)])
+    b.activar_manija(s, b.curvas[s].pts[1], angulo=40, largo=9)
+    otra = b.agregar_spline([(50, 30), (70, 50), (90, 40)])
+    b._fusionar_punto(b.curvas[s].pts[-1], b.curvas[otra].pts[0])         # comparten la punta
+    b.patron_circular([s], (70, -10), 2, angulo_total=60.0)
+    o = max(k for k, c in b.curvas.items() if c.tipo == "spline")
+    antes, ligada = _muestras(b, o), list(b.curvas[o].caja_de)
+    assert ligada
+    if que == "insertar un punto en la copia":                             # queda como una copia suelta igual a ella
+        suelta = next(k for k in b.transformar([o], 0, 0, copiar=True) if k in b.curvas and b.curvas[k].tipo == "spline")
+        q = _muestras(b, o)[10]
+        for k in (suelta, o):
+            b.insertar_punto_spline(k, q)
+        antes = _muestras(b, suelta)
+    elif que == "renombrar un punto":                                      # lo que hace Limpiar geometría
+        viejo = b.curvas[s].pts[0]
+        b._fusionar_punto(b.agregar_punto(*b.coords(viejo)), viejo)
+        assert b.curvas[o].caja_de == b.curvas[s].pts
+    else:
+        b.eliminar(otra)
+        assert b.curvas[o].caja_de == ligada                               # la original sigue: el enlace queda
+    assert max(map(math.dist, antes, _muestras(b, o))) < 1e-6
+
+
+def test_b2047_simetria_entre_dos_splines_que_ya_tenian_manija():
+    b = Boceto()
+    pts = [(10, 10), (20, 28), (34, 16), (50, 30)]
+    s = b.agregar_spline(pts)
+    eje = b.agregar_linea((-10, -5), (60, 12))
+    o = b.agregar_spline(_reflejada(b, eje, pts))
+    for k in (s, o):
+        b.activar_manija(k, b.curvas[k].pts[1])
+    b.editar_manija(s, b.curvas[s].pts[1], angulo=40, largo=9)
+    b.agregar_restriccion("simetrica", [s, o, eje])
+    assert resolver(b).ok
+    assert _separacion(_reflejada(b, eje, _muestras(b, s)), _muestras(b, o)) < 1e-6

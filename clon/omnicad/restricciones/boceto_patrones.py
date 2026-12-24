@@ -108,6 +108,7 @@ class _Patrones:
                 c.inicio, c.fin = c.fin, c.inicio
             elif isinstance(c, Spline):
                 _invertir_curvatura(c)
+                self._ligar_caja(self.curvas[i], c)
             self.curvas[c.id] = c
             nuevos.append(c.id)
             if isinstance(c, (Circulo, Elipse, ArcoElipse)):
@@ -137,7 +138,7 @@ class _Patrones:
             if obj:
                 obj = objetos.duplicar(self, obj, 0, 0)
                 objetos.transformar(self, obj, _matriz_de(f))
-            mapa, mapa_c = self._copiar(ids, f, False, angulo, extra)
+            mapa, mapa_c = self._copiar(ids, f, False, angulo, extra, ligar=True)
             for p, q in mapa.items():
                 self.agregar_restriccion("patron", [p, q] + extra, {**datos, "grupo": grupo})
             for i, k in mapa_c.items():

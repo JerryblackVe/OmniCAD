@@ -458,11 +458,12 @@ def _caja_natural(Q):
     return max(math.hypot(ancho, alto), _C_SUMA_CAJA * (ancho + alto))
 
 
-def escala_manija(Q, i, direccion, grado=5):
+def escala_manija(Q, i, direccion, grado=5, caja_de=None):
     """|C'| por mm de manija (medio largo) en el punto de ajuste i, con la manija en `direccion` (unitaria).
     Grado 5 (Fusion, B-463; ajustado con 10 manijas medidas, a ≤0,3 %): κ·(3·Σ|d| − Σd·dirección)/ΣΔt, con d las
     cuerdas vecinas del punto, Δt sus tramos de parámetro y κ = 4,8023/diagonal de la caja de los polos de la curva
-    sin manijas (handleScale de Fusion). Grado 3: la cantidad de tramos (la cúbica vieja)."""
+    sin manijas (handleScale de Fusion). Grado 3: la cantidad de tramos (la cúbica vieja).
+    La caja está alineada a X/Y: una gemela girada pasa en `caja_de` los puntos de su original (B-2047)."""
     m = len(Q) - 1
     if grado != 5:
         return float(m)
@@ -472,7 +473,7 @@ def escala_manija(Q, i, direccion, grado=5):
         if 0 <= a < m:
             d = np.subtract(Q[a + 1], Q[a])
             largo, suma, dt = largo + 3 * math.hypot(*d), suma + d, dt + t[a + 1] - t[a]
-    caja = _caja_natural(tuple(map(tuple, Q)))
+    caja = _caja_natural(tuple(map(tuple, caja_de or Q)))
     if caja < 1e-12:
         return float(m)
     return _K_MANIJA / caja * (largo - suma @ direccion) / dt
