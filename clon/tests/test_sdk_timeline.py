@@ -53,9 +53,10 @@ class Corte(Operacion):
 
 @plugin.operacion
 class Hoja(Operacion):
-    """Un cilindro y un boceto de 6×6 sobre su cara curva."""
+    """Un cilindro, un boceto de 6×6 sobre su cara curva y, con `cambio`, una booleana que cambia esa cara."""
     TIPO = "plugin_prueba_timeline__hoja_v1"
     ETIQUETA = "Hoja de prueba"
+    PARAMS = {"cambio": ""}
 
     def ejecutar(self, estado, ctx):
         from omnicad.nucleo import envolver, referencias
@@ -66,6 +67,9 @@ class Hoja(Operacion):
         boceto.agregar_rectangulo((-3, -3), (3, 3))
         OpBoceto(self.id, self.nombre, plano="cara", cara=referencias.referencia(cuerpo.id, cara, cuerpo.forma),
                  ancla=envolver.ancla_de_cara(cara, (10, 0, 15)), boceto=boceto).ejecutar(estado, ctx)
+        if self.p["cambio"]:
+            forma = geo.cilindro(12, 30) if self.p["cambio"] == "unir" else geo.caja(6, 6, 30, (-3, -3, 0))
+            aplicar_resultado(estado, ctx, self.id, forma, self.p["cambio"], objetivo=cuerpo.id)
 
 @plugin.operacion
 class Marco(Operacion):
@@ -394,8 +398,26 @@ def test_sin_plugin_un_boceto_en_cara_curva_conserva_su_hoja(plugin_timeline):
     br, original = doc.estado_final.bocetos[paso], antes.bocetos[paso]
     assert br.envuelto == original.envuelto and br.caja_hoja == original.caja_hoja
     assert np.allclose(br.mapa.a_cara([3.0, 3.0]), original.mapa.a_cara([3.0, 3.0]), rtol=0, atol=1e-9)
-    datos = doc.a_dict()                                    # la cara ya no está: se dice eso, no «geometría dañada»
-    datos["operaciones"][0]["congelado"]["otros"]["bocetos"]["poner"][paso]["~boceto"]["envuelto"]["cara"]["cuerpo"] = "x"
-    mensaje = type(doc).desde_dict(datos).resultados[0].mensaje
-    assert "dañada" not in mensaje and "prueba_timeline" in mensaje, mensaje
     assert sum(geo.volumen(c.forma) for c in doc.estado_final.cuerpos.values()) == pytest.approx(volumen, abs=1e-6)
+
+
+@pytest.mark.parametrize("cambio", ["intersecar", "unir"])
+def test_sin_plugin_la_hoja_no_depende_de_la_cara_que_el_mismo_paso_cambio(plugin_timeline, cambio):
+    """`intersecar` hace desaparecer la cara dibujada y `unir` deja otra curva (r 12) en su lugar: sin el plugin quedan
+    el cuerpo, el boceto y la hoja sobre la cara de r 10."""
+    from omnicad.io_archivos import proyecto
+
+    sesion = api.Sesion()
+    paso = _llamar(sesion, "run_operation", type=TIPO_HOJA, params={"cambio": cambio})["id"]
+    antes = sesion.doc.estado_final
+    ruta = plugin_timeline / "a.omnicad"
+    _llamar(sesion, "save_document", path=str(ruta))
+    _sin_plugin()
+    doc = proyecto.abrir(ruta)
+    resultado = doc.resultados[0]
+    assert resultado.estado != "error", resultado.mensaje
+    br, original = doc.estado_final.bocetos[paso], antes.bocetos[paso]
+    assert br.caja_hoja == pytest.approx(original.caja_hoja, abs=1e-9)
+    assert np.allclose(br.mapa.a_cara([3.0, 3.0]), original.mapa.a_cara([3.0, 3.0]), rtol=0, atol=1e-9)
+    assert np.hypot(*br.mapa.a_cara([3.0, 3.0])[:2]) == pytest.approx(10)
+    _volumen(sesion, sum(geo.volumen(c.forma) for c in doc.estado_final.cuerpos.values()))

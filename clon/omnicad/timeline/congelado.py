@@ -41,7 +41,8 @@ def empacar(v, forma_a_dict):
         return {"~boceto": {
             "op_id": v.op_id, "nombre": v.nombre, "boceto": v.boceto.a_dict(), "plano": e(v.plano),
             "solver": e([s.estado, s.gdl, s.residuo_max, s.mensaje, sorted(s.determinadas, key=repr)]),
-            "solver3d": None if s3 is None else e([s3.ok, s3.gdl, s3.mensaje]), "envuelto": e(v.envuelto)}}
+            "solver3d": None if s3 is None else e([s3.ok, s3.gdl, s3.mensaje]), "envuelto": e(v.envuelto),
+            "cara": e(v.cara_hoja)}}
     if isinstance(v, Malla) or consultas.es_forma(v):
         return {"~forma": forma_a_dict(v)}
     raise TypeError(type(v).__name__)
@@ -75,6 +76,8 @@ def desempacar(d, forma_de):
         br = BocetoResuelto(b["op_id"], b["nombre"], boceto, plano, detectar_boceto(boceto, plano),
                             ResultadoSolver(*u(b["solver"])))
         br.envuelto = u(b.get("envuelto"))        # `get`: fotos anteriores sin la clave
+        if br.envuelto and b.get("cara"):         # la hoja sale de la cara guardada, no de la del cuerpo ya cambiado
+            br.poner_hoja(u(b["cara"]))
         if b["solver3d"] is not None:
             br.solver3d = Resultado3D(*u(b["solver3d"]))
         return br

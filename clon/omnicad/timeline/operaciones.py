@@ -146,6 +146,7 @@ def propiedades_cuerpo(propiedades, cuerpo):
 class BocetoResuelto:
     solver3d = None          # Resultado3D de la geometría 3D del boceto (None si no tiene)
     envuelto = None          # {"cara": referencia, "ancla": [u, v]} si el boceto está sobre la hoja de una cara curva (P-76)
+    cara_hoja = None         # la cara con la que se armó `mapa`: `congelado.empacar` la guarda
     caja_hoja = None         # (x0, x1, y0, y1) de la hoja donde cabe el dibujo (`caja_de_hoja`): el relleno se recorta a ella (B-1466)
     mapa = None              # el `MapaDeCara` o `MapaExtrusion` de ese boceto envuelto (solo números: viaja del cálculo aislado); la vista pone el dibujo sobre la cara (P-76 F2)
 
@@ -153,12 +154,13 @@ class BocetoResuelto:
         self.op_id, self.nombre, self.boceto, self.plano = op_id, nombre, boceto, plano
         self.perfiles, self.solver = perfiles, solver
 
-    def poner_hoja(self, estado):
-        """`mapa` y `caja_hoja` de un boceto envuelto, sacados de su cara (no se guardan)."""
+    def poner_hoja(self, cara):
+        """`mapa` y `caja_hoja` de un boceto envuelto, sacados de `cara` (no se guardan). La foto de un plugin guarda la
+        cara: el mismo paso puede cambiarla después de dibujar, y sin el plugin ya no se la encontraría."""
         from ..nucleo.envolver import caja_de_hoja, hoja_de_cara
-        forma = ent.resolver(self.envuelto["cara"], estado).forma
-        self.mapa = hoja_de_cara(forma, self.envuelto["ancla"])
-        self.caja_hoja = tuple(float(v) for v in caja_de_hoja(self.mapa, forma))
+        self.cara_hoja = cara
+        self.mapa = hoja_de_cara(cara, self.envuelto["ancla"])
+        self.caja_hoja = tuple(float(v) for v in caja_de_hoja(self.mapa, cara))
 
 
 TODAS = None     # lectura de un diccionario entero (se recorrió)
@@ -1363,7 +1365,7 @@ class OpBoceto(Operacion):
         br = BocetoResuelto(self.id, self.nombre, boceto, plano, perfiles, res)
         if self.p.get("ancla") and self.p["plano"] == "cara":
             br.envuelto = {"cara": self.p["cara"], "ancla": list(self.p["ancla"])}
-            br.poner_hoja(estado)
+            br.poner_hoja(ent.resolver(self.p["cara"], estado).forma)
         if any(boceto.geo3d.values()):                 # Boceto 3D: su propio solver, sobre la misma copia
             from ..restricciones import boceto3d
             estado.bocetos[self.id] = br               # una curva fuente puede ser de este mismo boceto
@@ -2273,8 +2275,6 @@ class OpCongelada(Operacion):
             anotadas = tuple((self._forma(h), h["operacion"], h["objetivo"], h["tipo"])
                              for h in foto.get("herramientas", ()))
             self._reponer(otros, estado)
-        except ent.ErrorReferencia as e:     # la cara curva de un boceto ya no está
-            raise ErrorOperacion(f"{e}; {falta}") from e
         except Exception as e:  # noqa: BLE001 — archivo ajeno; OpenCascade lanza Standard_Failure
             raise ErrorOperacion(f"La geometría guardada está dañada; {falta}") from e
         if anotadas:
@@ -2295,10 +2295,6 @@ class OpCongelada(Operacion):
             for k in quitar:
                 actual.pop(k, None)
             actual.update({k: dict(v) if atributo == "componentes" else v for k, v in valor.items()})
-            if atributo == "bocetos":
-                for br in valor.values():
-                    if br.envuelto:      # sobre una cara curva: la hoja sale de la cara de este cálculo
-                        br.poner_hoja(estado)
 
     def _forma(self, m):
         clave = m.get("brep") or id(m)      # el mismo BREP, el mismo objeto: una calcomanía reconoce su cuerpo
