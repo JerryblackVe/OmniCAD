@@ -590,7 +590,7 @@ def _ubicar_tramo(forma, e):
     try:
         return _reubicar_arista(forma, e)
     except geo.ErrorGeometria as err:
-        raise geo.ErrorGeometria("Sin cadena tangente: las aristas que se tocan, en pasos aparte.") from err
+        raise geo.ErrorGeometria("Sin cadena: las que se tocan, por separado.") from err
 
 
 def _empalmar_tramos(forma, grupos):
@@ -600,7 +600,7 @@ def _empalmar_tramos(forma, grupos):
     for g, e in sueltas:
         tipo = g.get("tipo", "constante")
         if tipo not in ("constante", "cuerda") or g.get("esquina") == "setback":
-            raise geo.ErrorGeometria("Sin cadena tangente: solo radio constante o de cuerda.")
+            raise geo.ErrorGeometria("Sin cadena: solo radio fijo o de cuerda.")
         actual = _ubicar_tramo(forma, e)
         if tipo == "cuerda":
             phi, c = _angulo_entre_caras(forma, actual), float(g.get("cuerda", 0))
@@ -692,7 +692,7 @@ def _empalme_de_arco(forma, arista, caras, radio, bisel=None):
               and abs(float(np.asarray(_np(sup.Cylinder().Axis().Direction())) @ eje)) > 1 - 1e-7):
             cilindro = f
     if plana is None or cilindro is None:
-        raise geo.ErrorGeometria("Sin cadena tangente: solo arcos entre una cara plana y su cilindro.")
+        raise geo.ErrorGeometria("Sin cadena: solo arcos de plano a cilindro.")
     d_plana = d_cil = radio
     if bisel:
         cara, lados = bisel

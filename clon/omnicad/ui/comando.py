@@ -2911,7 +2911,10 @@ class PanelComando(QFrame):
         tipo = tipo or ("aviso" if aviso else "error")
         activo = self.activa
         if (tipo == "instruccion" and texto.startswith(("Elegí: ", "Elegí al menos")) and isinstance(activo, Seleccion) and activo.minimo
-                and self._visible(activo) and _cuantos(self.valores.get(activo.clave)) < activo.minimo):
+                and self._visible(activo) and _cuantos(self.valores.get(activo.clave)) < activo.minimo
+                # si es el primero que falta, el mensaje ya habla de él y dice más («Elegí: una cara»)
+                and activo is not next((c for c in self.campos if isinstance(c, Seleccion) and not c.oculta and self._visible(c)
+                                        and _cuantos(self.valores.get(c.clave)) < c.minimo), None)):
             texto = f"Elegí: {activo.etiqueta}"      # B-2113: si al campo activo le falta, se nombra ese y no el primero
         if tipo in ("error", "aviso"):
             texto = texto.lstrip("⚠ ")      # B-611/B-1155: el kernel ya trae su ⚠ y el panel suma su ✖: un solo ícono
