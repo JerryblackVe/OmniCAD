@@ -16,7 +16,8 @@ app_qt, ventana_del_modulo, ventana = rep.app_qt, rep.ventana_del_modulo, rep.ve
 
 DATOS = Path(__file__).parent / "datos" / "boceto_viejo"
 COMO_ABRIA = json.loads((DATOS / "como_abria.json").read_text(encoding="utf-8"))
-CAMBIAN = {"ancho_con_chaflan", "chaflan_param", "dos_bocetos", "inclinado", "lejos_alto_empalme", "lejos_empalme_param"}
+CAMBIAN = {"ancho_con_chaflan", "chaflan_param", "dos_bocetos", "inclinado", "lejos_alto_empalme", "lejos_empalme_param",
+           "lejos_entre_lados", "lejos_entre_lados_empalme"}
 
 
 def _pedir(s, herramienta, **argumentos):
