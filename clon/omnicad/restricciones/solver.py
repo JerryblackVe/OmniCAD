@@ -366,21 +366,37 @@ class _Sistema:
         """B-1000: (incógnitas del centro del círculo de un polígono inscrito, sus vértices); el polígono tiene 3 vértices
         o más coincidentes con el círculo y dos lados iguales entre ellos. Las del centro pesan como un radio, como el centro del circunscrito (B-991): acotar un
         lado achica el polígono alrededor del centro, como Fusion; el radio pesa ×1000 y sin esto el centro se corría."""
+        quietas, vertices = set(), set()
+        for c, _, extremos in self._lados_inscritos():
+            quietas.update(self.idx_p.get(self.b.curvas[c].centro, ()))
+            vertices |= extremos
+        return quietas, vertices
+
+    def _lados_inscritos(self):
+        """(círculo, líneas «igual», sus puntas) de cada polígono inscrito: 3 puntos o más sobre el círculo y los lados
+        entre ellos."""
         en = {}                                         # {círculo: puntos coincidentes con él}
         for r in self._restricciones:
             if r.tipo == "coincidente" and len(r.entidades) == 2:
                 p, c = r.entidades if self.b.tipo_de(r.entidades[0]) == "punto" else r.entidades[::-1]
                 if self.b.tipo_de(p) == "punto" and isinstance(self.b.curvas.get(c), Circulo):
                     en.setdefault(c, set()).add(p)
-        quietas, vertices = set(), set()
         for r in self._restricciones:
             if r.tipo == "igual" and all(self.b.tipo_de(l) == "linea" for l in r.entidades):
                 extremos = set().union(*(self.b.curvas[l].puntos() for l in r.entidades))
                 for c, ps in en.items():
                     if len(ps) >= 3 and extremos <= ps:
-                        quietas.update(self.idx_p.get(self.b.curvas[c].centro, ()))
-                        vertices |= extremos
-        return quietas, vertices
+                        yield c, r.entidades, extremos
+
+    def _poligonos(self):
+        """[(círculo, sus lados, sus vértices)] de los polígonos regulares: inscritos (vértices sobre el círculo y lados
+        «igual») y circunscritos (`_implicadas_poligono`)."""
+        lados = {}
+        for c, lineas, _ in self._lados_inscritos():
+            lados.setdefault(c, set()).update(lineas)
+        for rid, c in self._circulo_poligono.items():
+            lados.setdefault(c, set()).update(self.b.restricciones[rid].entidades)
+        return [(c, ls, {p for l in ls for p in self.b.curvas[l].puntos()}) for c, ls in lados.items()]
 
     def _ranuras_de_arco(self):
         """B-1674: incógnitas de cada ranura de arco: el recorrido (el arco cuyos extremos son los centros de dos tapas
@@ -2682,9 +2698,14 @@ def _acomodar_cotas(sis, ancla):
     nuevo ya corrido a la medida y el más viejo en su lugar: el mínimo movimiento parte de ahí (antes repartía el cambio y
     un rectángulo crecía a los dos lados). Si el más nuevo no es incógnita (fijo o copia de un patrón), queda el reparto
     de siempre. En orden de creación, así una cadena de cotas cambiadas se acomoda entera."""
-    cortes = None
+    cortes, escalados = None, set()
     for c in sorted(sis._cotas, key=lambda c: c.id):
         v, tipos = sis.valores.get(c.id), [sis.b.tipo_de(e) for e in c.entidades]
+        if sis.b.acomodo >= 3 and c.tipo == "distancia" and v is not None:
+            medido = sis.b.medir(c)
+            if abs(medido - v) >= TOLERANCIA_ACEPTA_ARRASTRE and medido > TOLERANCIA and _escalar_poligono(
+                    sis, ancla, c.entidades, v, medido, escalados):
+                continue
         entre_lados = tipos == ["linea", "linea"] and sis.b.acomodo >= 2       # tanda 25 (B-2121); 32C: y punto–línea
         if c.tipo == "distancia" and (entre_lados or sorted(tipos) == ["linea", "punto"] and sis.b.acomodo >= 3):
             if v is not None and abs(sis.b.medir(c) - v) >= TOLERANCIA_ACEPTA_ARRASTRE:
@@ -2752,6 +2773,24 @@ def _es_punta_que_no_llegaba(b, v, otro):
             (ax, ay), (bx, by), (vx, vy) = b.coords(otro), b.coords(cerca), b.coords(v)
             return (vx - bx) * (bx - ax) + (vy - by) * (by - ay) > 0 and any(
                 cerca in (b.curvas[k].extremos() or ()) for k in _cortes(b))
+    return False
+
+
+def _escalar_poligono(sis, ancla, entidades, v, medido, hechos):
+    """B-2191: una cota de distancia de un polígono regular (apotema, lado, entre lados o vértices) lo agranda entero
+    desde su centro. Desde el dibujo viejo, o corriendo una sola punta, el mínimo movimiento lo giraba (hasta 17°)."""
+    for circulo, lados, vertices in sis._poligonos():
+        centro = sis.b.curvas[circulo].centro
+        if not set(entidades) <= lados | vertices | {centro} or not vertices <= sis.idx_p.keys() or circulo not in sis.idx_r:
+            continue            # con un vértice o el círculo fijo no se escala
+        if circulo not in hechos:       # dos cotas del mismo polígono: se escala una sola vez
+            hechos.add(circulo)
+            k, (cx, cy) = v / medido, sis.P(ancla, centro)
+            for p in vertices:
+                i, j = sis.idx_p[p]
+                ancla[i], ancla[j] = cx + k * (ancla[i] - cx), cy + k * (ancla[j] - cy)
+            ancla[sis.idx_r[circulo]] *= k
+        return True
     return False
 
 

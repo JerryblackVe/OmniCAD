@@ -2935,3 +2935,34 @@ def test_b2189_un_boceto_guardado_sigue_como_antes():
     b.cotas[cota].expresion = repr(float(b.cotas[cota].expresion) + 1)
     _resolver_cotas(b)
     assert math.hypot(*_vector(b, ls[0])) > 90
+
+
+# ------------------------------------------------------------ B-2191: acotar un polígono lo agranda sin girarlo
+@pytest.mark.parametrize("circunscrito", [False, True])
+@pytest.mark.parametrize("que", ["apotema", "lado"])
+@pytest.mark.parametrize("lados", [3, 6, 8])
+def test_b2191_acotar_un_poligono_no_lo_gira(circunscrito, que, lados):
+    b = Boceto()
+    ls, circulo = agregar_poligono(b, (3, 4), 20, lados, math.radians(17), circunscrito)
+    centro = b.curvas[circulo].centro
+    entidades = [centro, ls[1]] if que == "apotema" else [ls[1]]
+    dibujo = {p: b.coords(p) for p in {p for k in ls for p in b.curvas[k].puntos()}}
+    medido = b.medir_cota("distancia", entidades)
+    cota = b.agregar_cota("distancia", entidades, repr(medido))
+    _resolver_cotas(b)
+    for factor in (1.5, 0.4):
+        b.cotas[cota].expresion = repr(medido * factor)
+        _resolver_cotas(b)
+        for p, (x, y) in dibujo.items():
+            assert b.coords(p) == pytest.approx((3 + factor * (x - 3), 4 + factor * (y - 4)), abs=1e-6)
+
+
+@pytest.mark.parametrize("circunscrito", [False, True])
+def test_b2191_con_el_circulo_fijo_avisa_sin_reventar(circunscrito):
+    b = Boceto()
+    ls, circulo = agregar_poligono(b, (3, 4), 20, 6, math.radians(17), circunscrito)
+    b.agregar_restriccion("fijo", [circulo])
+    entidades = [b.curvas[circulo].centro, ls[1]]
+    medido = b.medir_cota("distancia", entidades)
+    cota = b.agregar_cota("distancia", entidades, repr(medido * 1.5))
+    assert not resolver(b, {cota: medido * 1.5}).ok
