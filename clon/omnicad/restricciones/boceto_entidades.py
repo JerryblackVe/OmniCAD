@@ -83,12 +83,19 @@ def validar_valor_cota(tipo, valor):
 COTA_MINIMA = 1e-3      # mm: lo más chico que una cota muestra distinto de 0 (3 decimales; B-2019)
 
 
+def exigir_no_diminuta(tipo, valor):
+    """B-2087: una medida mayor que 0 pero que se mostraría como 0. Lo demás (0, negativa, enorme) no es asunto suyo."""
+    if tipo == "desfase":
+        valor = abs(valor)
+    if tipo in COTAS_POSITIVAS and 0 < valor < COTA_MINIMA:
+        raise ErrorBoceto("Muy chica: mínimo 0,001 mm.")
+
+
 def validar_cota_pedida(tipo, valor):
     """`validar_valor_cota` para una medida que alguien pide AHORA (caja, API, desfase): además, que no se muestre como 0
     (B-2087). Al recalcular un archivo NO se usa: una cota más chica ya guardada sigue abriendo."""
     validar_valor_cota(tipo, valor)
-    if tipo in COTAS_POSITIVAS and abs(valor) < COTA_MINIMA:
-        raise ErrorBoceto("Muy chica: mínimo 0,001 mm.")
+    exigir_no_diminuta(tipo, valor)
 
 
 def _exigir_radio_positivo(radio, achica, que):

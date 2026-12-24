@@ -48,7 +48,7 @@ from .boceto_entidades import (
     _invertir_curvatura, LARGO_EJE_VACIO, LIBRES, Linea, MAX_CARACTERES_TEXTO, MAX_COPIAS_PATRON,
     MAX_PUNTOS_PATRON, MEDIDA_MAXIMA, MEDIDA_MINIMA, MITAD_EJE_MINIMA, _numero, ORDEN_RESTRICCION, _ORIENTADAS,
     Punto, Restriccion, signos_cuadrante, Spline, Texto, TIPOS_COTA, TIPOS_RESTRICCION, _validar_cuadrante,
-    validar_cota_pedida, validar_texto_boceto,
+    exigir_no_diminuta, validar_cota_pedida, validar_texto_boceto,
     validar_valor_cota,
 )
 from .boceto_esquinas import _Esquinas

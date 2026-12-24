@@ -230,6 +230,7 @@ def test_b2087_los_parametros_tampoco_dejan_una_cota_bajo_el_minimo(nombre, valo
     assert not r["ok"] and "Muy chica: mínimo 0,001 mm." in r["mensaje"], r
     assert s.doc.parametros.a_lista() == antes
     _llamar(s, "set_parameter", name=nombre, expression="10")
+    assert api.llamar(s, "set_parameter", {"name": nombre, "expression": "0"}).get("avisos")     # 0: entra y avisa
 
 
 def test_b2087_la_tabla_de_parametros_de_la_ventana_dice_lo_mismo(app_qt):

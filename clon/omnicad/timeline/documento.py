@@ -36,7 +36,7 @@ from ..nucleo.geometria import ErrorGeometria
 from ..nucleo.perfiles import referencia
 from ..nucleo.solidos_crear_solevacion import NO_APLICADO
 from ..restricciones import ErrorBoceto
-from ..restricciones.boceto import validar_cota_pedida
+from ..restricciones.boceto import exigir_no_diminuta
 from . import congelado
 from .entidades import ErrorReferencia, es_de_texto, problema_perfil
 from .operaciones import (HEREDABLES, TIPOS_OPERACION, TODAS, Contexto, Cuerpo, ErrorOperacion, EstadoModelo, OpBoceto,
@@ -1414,8 +1414,8 @@ class Documento:
         self._avisar_parametros(antes)
 
     def _exigir_cotas_pedidas(self, operaciones, tabla):
-        """B-2087: la tabla no deja una cota donde la caja no la deja, tampoco por un parámetro que ella cita. Solo se
-        miran las que cambian de valor: una ya guardada así no frena al resto."""
+        """B-2087: la tabla no deja una cota que diría «0», tampoco por un parámetro que ella cita (0, negativa o enorme
+        se aceptan y el recálculo avisa). Solo se miran las que cambian de valor: una ya guardada así no frena al resto."""
         antes, nuevos = self.parametros.valores(), tabla.valores()      # una vez: por cota costaba el cuadrado
         for op in operaciones:
             if not isinstance(op, OpBoceto):
@@ -1423,7 +1423,7 @@ class Documento:
             for c in op.boceto.cotas.values():
                 if not c.referencia and c.nombre in antes and nuevos.get(c.nombre) != antes[c.nombre]:
                     try:
-                        validar_cota_pedida(c.tipo, tabla.evaluar(c.nombre))
+                        exigir_no_diminuta(c.tipo, tabla.evaluar(c.nombre))
                     except ErrorBoceto as e:
                         raise ErrorExpresion(str(e)) from e
 
