@@ -114,10 +114,13 @@ class NumeroLargo(NumeroDecimal):
 
     def _mm(self, limpio):
         """El número tecleado, en mm. El que ya se mostraba es el valor de antes: releído, el redondeo lo correría."""
-        return self.value() if limpio == self.textFromValue(self.value()) else formato.a_mm(float(limpio))
+        mostrado = self._tecleado(self.textFromValue(self.value()))
+        return self.value() if limpio == mostrado else formato.a_mm(float(limpio))
 
     def textFromValue(self, valor):
-        return _corto(formato.longitud(valor)) if self._otra() else super().textFromValue(valor)
+        if not self._otra():
+            return super().textFromValue(valor)
+        return _corto(formato.longitud(valor)).replace(".", self.locale().decimalPoint())     # el de la caja en mm
 
     def valueFromText(self, texto):
         if not self._otra():
