@@ -16,7 +16,7 @@ from omnicad import api, nativo
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import perfiles
 from omnicad.restricciones import Boceto, auto_restringir, boceto3d, objetos, resolver, solver
-from omnicad.restricciones.boceto_geometria import dominio, evaluar_primitiva, mas_cercano
+from omnicad.restricciones.boceto_geometria import dominio, evaluar_primitiva, mas_cercano, puntos_primitiva
 from omnicad.restricciones.solver import grados_de_libertad, restricciones_redundantes
 from omnicad.restricciones.boceto import ErrorBoceto, Linea, Texto, intersecciones
 from omnicad.restricciones.boceto_crear import agregar_poligono, agregar_rectangulo_3p, agregar_rectangulo_centro
@@ -2811,3 +2811,57 @@ def test_b1530_en_conflicto_el_arrastre_no_prueba_dos_veces_cada_evento(monkeypa
     for _ in range(3):
         assert solver._arrastrar_desfase(b, valores, solver._grupos(b)[0], b.curvas[m].pts[5], None, hess) is None
     assert len(llamadas) == 1
+
+
+def _tangente_sobre_cresta(n):
+    """Spline en onda con una línea tangente a su primera cresta, ya resuelta."""
+    b = Boceto()
+    m = b.agregar_spline([(i * 2.0, 10 * math.sin(i * 0.15)) for i in range(n)])
+    cima = max(b.coords(p)[1] for p in b.curvas[m].pts[:20])
+    linea = b.agregar_linea((12.0, cima + 0.3), (30.0, cima + 0.2))
+    b.agregar_restriccion("tangente", [linea, m])
+    assert resolver(b, {}).ok
+    return b, m, linea
+
+
+def _forma_dibujada(b, spline):
+    """Muestreo denso de la spline: se compara la forma dibujada, no punto con punto."""
+    prim = solver.primitivas_entidad(b.curvas[spline], b.coords, lambda k: b.curvas[k].radio)[0]
+    return np.array(puntos_primitiva(prim, 960))
+
+
+def _separacion_de_formas(a, z):
+    d = np.hypot(*(a[:, None] - z[None]).transpose(2, 0, 1))
+    return max(d.min(0).max(), d.min(1).max())
+
+
+@pytest.mark.parametrize("que, k, paso", [("curva", 10, (0, 1)), ("curva", 20, (0.6, 0.8)),
+                                          ("linea", 0, (0, 1)), ("linea", 1, (0, -1))])
+def test_b1530_el_contacto_no_salta_de_valle_al_arrastrar(que, k, paso):
+    """El contacto se elegía de cero en cada evento: al bajar un extremo de la línea pasaba a la otra punta y la curva
+    saltaba 7 mm con 1 mm de ratón. Al soltar no se corre nada."""
+    b, m, linea = _tangente_sobre_cresta(40)
+    pid = (b.curvas[m].pts if que == "curva" else b.curvas[linea].puntos())[k]
+    (x, y), r, ref, antes = b.coords(pid), resolver(b, {}), solver.foto(b), _forma_dibujada(b, m)
+    for i in range(1, 16):
+        b.puntos[pid].x, b.puntos[pid].y = x + paso[0] * i, y + paso[1] * i
+        r = resolver(b, {}, arrastrado=pid, previo=r, referencia=ref)
+        ahora = _forma_dibujada(b, m)
+        assert r.ok and _separacion_de_formas(antes, ahora) < 1.05, i      # 1 mm de ratón, más el sobrepaso de la spline
+        antes = ahora
+    assert resolver(b, {}).ok
+    assert _separacion_de_formas(antes, _forma_dibujada(b, m)) < 1e-4
+
+
+def test_b1530_arrastrar_usa_el_contacto_a_mitad_de_la_linea():
+    """Arrastrando no se buscaba el contacto a mitad de la línea: tirar un punto lejano mudaba la tangencia junto a una
+    punta y deformaba 0,7 mm la curva lejos del ratón."""
+    b, m, _linea = _tangente_sobre_cresta(100)
+    b.contactos_linea = {}          # como sin memoria del contacto: lo tiene que encontrar solo
+    pid = b.curvas[m].pts[30]
+    x, y = b.coords(pid)
+    r, ref, antes = resolver(b.copia(), {}), solver.foto(b), _forma_dibujada(b, m)
+    b.puntos[pid].y = y + 1
+    assert resolver(b, {}, arrastrado=pid, previo=r, referencia=ref).ok
+    ahora = _forma_dibujada(b, m)
+    assert _separacion_de_formas(antes[antes[:, 0] < x - 8], ahora[ahora[:, 0] < x - 8]) < 0.1

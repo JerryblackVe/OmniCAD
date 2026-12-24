@@ -284,6 +284,7 @@ class _Sistema:
         self.planos = []             # H37: (término, residuo) de las cotas de ángulo de 0° o 180° (`_jacobiano_rango`)
         self._extra = []
         self._tramos_tangencia = {}
+        self._contactos_linea = []   # (tangencia, curva, incognita) que `escribir` recuerda para el arrastre
         self.originales = set()      # curvas con una copia desfasada (`_resolver_grupo` no las mueve si puede evitarlo)
         self.ancladas = set()        # B-1690: la línea más vieja de un par de líneas suelto con cota de ángulo
         self.originales.update(d[0] for d in self.directas)
@@ -1306,11 +1307,16 @@ class _Sistema:
         # Caso general (curvas libres, elipses): un punto de contacto en cada curva, que coincidan y
         # con tangentes paralelas.
         pa0, pb0 = self.prim(x0, e[0]), self.prim(x0, e[1])
-        ma = puntos_primitiva(pa0, 96)
-        mejor = el_mas_cercano(ma, pb0)
-        # shortcut: arrastrando no se busca el contacto a mitad de la línea (deformaría menos, pero cambia el arrastre)
-        ta, tb = _contacto_exacto(pa0, pb0, mas_cercano(pa0, mejor)[0], mas_cercano(pb0, mejor)[0], self.quieto is None)
+        clave = (e[0], e[1]) if "linea" in (pa0[0], pb0[0]) else None
+        anterior = self.quieto is not None and self.b.contactos_linea.get(clave)
+        if anterior:   # arrastrando, el contacto sigue al del evento anterior: elegirlo de cero saltaba a otro valle
+            ta, tb = _contacto_exacto(pa0, pb0, mas_cercano(pa0, anterior)[0], mas_cercano(pb0, anterior)[0], False)
+        else:
+            mejor = el_mas_cercano(puntos_primitiva(pa0, 96), pb0)
+            ta, tb = _contacto_exacto(pa0, pb0, mas_cercano(pa0, mejor)[0], mas_cercano(pb0, mejor)[0])
         ja, jb = self._parametro(ta), self._parametro(tb)
+        if clave:
+            self._contactos_linea.append((clave, e[0], ja))
         for j, cid, prim in ((ja, e[0], pa0), (jb, e[1], pb0)):
             curva = self.b.curvas[cid]
             a, z, periodica = dominio(prim)
@@ -1684,6 +1690,11 @@ class _Sistema:
                 c.radio = float(abs(x[i]))
             else:
                 c.radio_menor = float(abs(x[i]))
+        for clave, cid, j in self._contactos_linea:
+            prim = self.prim(x, cid)
+            punto = evaluar_primitiva(prim, _en_tramo(prim, x[j]))[0]
+            # dict nuevo cada vez: `Boceto.copia` es superficial y una copia no debe pisar el del original
+            self.b.contactos_linea = {**self.b.contactos_linea, clave: punto}
 
 
 def _lm(fun, x, jac, tol, tope):
