@@ -501,3 +501,19 @@ def test_un_archivo_nuevo_se_crea_vacio_y_uno_existente_no_se_pisa(monkeypatch, 
     assert contenedor.permitir_archivo(nuevo, True) is True
     assert contenedor.permitir_archivo(viejo, True) is False
     assert nuevo.read_bytes() == b"" and viejo.read_text(encoding="utf-8") == "datos"
+
+
+def test_b2148_cada_muestra_dice_su_color_y_la_blanca_tiene_borde(ventana):
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QToolButton
+
+    from omnicad.ui.comandos.plugins import _color
+
+    colores = ["#E53935", "#FFD60A", "#30D158", "#0A84FF", "#FFFFFF"]     # las de Anotaciones
+    fila = _color(SimpleNamespace(valores={"color": "#FFFFFF"}), "color", "Color", colores)
+    botones = fila.findChildren(QToolButton)
+    assert [b.toolTip() for b in botones] == ["Rojo", "Amarillo", "Verde", "Azul", "Blanco"]
+    imagen = botones[-1].icon().pixmap(16, 16).toImage()
+    assert imagen.pixelColor(0, 0) != imagen.pixelColor(imagen.width() // 2, imagen.height() // 2)
+    fila.deleteLater()
