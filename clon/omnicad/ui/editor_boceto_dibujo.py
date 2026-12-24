@@ -171,7 +171,7 @@ class LienzoDibujoMixin:
         internas = objetos.indice(self.b) if self.b.objetos else {}
         puntos_internos = {p for cid in internas for p in self.b.curvas[cid].puntos()}
         solo_auto, puntos_auto = self.b.ocultos_por_proyeccion_auto()    # no se dibujan (como Fusion)
-        puntos_auto = puntos_auto | self._vertices_virtuales_estrella()
+        puntos_auto = puntos_auto | self._vertices_virtuales_estrella() | self._polos_cortados()
         quietas = determinadas | en_origen        # RS-X3: una vez (por curva era cuadrático con miles de curvas)
         capa = []                                 # lo que se dibuja de cada curva: ver `_dibujar_capa_curvas`
         oscuro, escala = self._oscuro(), self.px_por_mm()       # H55: una vez por cuadro, no por curva
@@ -197,7 +197,7 @@ class LienzoDibujoMixin:
                 color.setAlphaF(0.2)
             estilo = Qt.DashLine if c.construccion else Qt.DashDotLine if c.eje else Qt.SolidLine
             extra = None
-            if isinstance(c, Spline) and c.modo == "control" and not c.proyectada:
+            if isinstance(c, Spline) and c.modo == "control" and not (c.proyectada or c.cortada):
                 extra = ("marco", tuple(self.b.coords(q) for q in c.pts))
             elif isinstance(c, Conica) and c.id in self.seleccion:
                 extra = ("guias", self.b.coords(c.inicio), self.b.coords(c.vertice), self.b.coords(c.fin))

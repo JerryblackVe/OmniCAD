@@ -169,7 +169,7 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
         for pid, xy in coordenadas.items():
             self.puntos[pid].x, self.puntos[pid].y = xy
         for anterior, actual in curvas:
-            for atributo in (*type(anterior).DATOS, *(("caja_de",) if isinstance(anterior, Spline) else ())):
+            for atributo in (*type(anterior).DATOS, *(("caja_de", "cortada") if isinstance(anterior, Spline) else ())):
                 setattr(anterior, atributo, copy.deepcopy(getattr(actual, atributo)))
         return True
 
@@ -328,6 +328,9 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
         cajas = [[c.id, list(c.caja_de)] for c in self.curvas.values() if getattr(c, "caja_de", None)]
         if cajas:
             d["cajas"] = cajas      # B-2047; aparte de la curva: una app anterior no abre una curva con datos de más
+        cortadas = [c.id for c in self.curvas.values() if getattr(c, "cortada", False)]
+        if cortadas:
+            d["cortadas"] = cortadas
         if self.proyecciones:
             d["proyecciones"] = copy.deepcopy(self.proyecciones)
         if self.patrones:
@@ -368,6 +371,9 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
         for c in d.get("curvas", []):
             datos = {k: v for k, v in c.items() if k != "tipo"}
             b.curvas[c["id"]] = _CURVAS[c["tipo"]](**datos)
+        for cid in d.get("cortadas", []):
+            if isinstance(b.curvas.get(cid), Spline):
+                b.curvas[cid].cortada = True
         for cid, pts in d.get("cajas", []):
             if isinstance(b.curvas.get(cid), Spline):
                 b.curvas[cid].caja_de = [int(p) for p in pts]

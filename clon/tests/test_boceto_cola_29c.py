@@ -163,3 +163,34 @@ def test_b1666_las_cuatro_esquinas_redondeadas_de_la_copia_viajan_enteras():
     ahora = {(a, i): b.coords(p) for a in arcos for i, p in enumerate(b.curvas[a].puntos())}
     assert ahora == {k: pytest.approx((x + 20, y), abs=1e-6) for k, (x, y) in antes.items()}
     assert b.avisos_patron == []
+
+
+def _spline_cortada(modo, cortar):
+    b = Boceto()
+    sp = b.agregar_spline([(0, 0), (10, 8), (20, 0), (30, 8), (40, 0)], modo)
+    b.agregar_linea((25, -10), (25, 20))
+    cortar(b, sp)
+    return b, [c for c in b.curvas.values() if c.tipo == "spline"]
+
+
+@pytest.mark.parametrize("cortar", [lambda b, sp: b.recortar(sp, (35, 3)), lambda b, sp: b.partir(sp, (25, 3))],
+                         ids=["recortar", "partir"])
+def test_b1672_cortar_una_spline_de_ajuste_no_suma_puntos_a_la_vista(ventana, cortar):
+    b, splines = _spline_cortada("ajuste", cortar)
+    assert splines and all(c.cortada for c in splines)
+    ventana._iniciar_boceto(b, geo.Plano("XY"), {"op": None, "plano": "XY", "marco": None})
+    QTest.qWait(300)
+    lz = ventana.modo_boceto.lienzo
+    polos = {p for c in lz.b.curvas.values() if c.tipo == "spline" for p in c.pts[1:-1]}
+    assert polos and polos <= lz._ocultos()[1]                                  # ni se ven ni se eligen
+    puntas = {p for c in lz.b.curvas.values() if c.tipo == "spline" for p in c.extremos()}
+    assert not puntas & lz._ocultos()[1]
+
+
+def test_b1672_la_marca_se_guarda_aparte_y_una_de_control_sigue_mostrando_sus_polos():
+    b, splines = _spline_cortada("ajuste", lambda b, sp: b.recortar(sp, (35, 3)))
+    d = b.a_dict()
+    assert d["cortadas"] == [c.id for c in splines] and all("cortada" not in c for c in d["curvas"])
+    assert [c.cortada for c in Boceto.desde_dict(d).curvas.values() if c.tipo == "spline"] == [True]
+    _b, splines = _spline_cortada("control", lambda b, sp: b.recortar(sp, (35, 3)))
+    assert splines and not any(c.cortada for c in splines)
