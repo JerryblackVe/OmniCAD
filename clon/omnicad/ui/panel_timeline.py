@@ -214,6 +214,7 @@ class PanelTimeline(QWidget):
             lay.addWidget(b, 0, Qt.AlignVCenter)
         lay.addSpacing(8)
         lay.addWidget(self.lista, 1)   # mitad y mitad con el estado: los avisos entran sin «…»
+        lay.addSpacing(8)              # B-2101: sin aire, los pasos parecían pasar por debajo de «Unidades»
         # «Unidades: mm, g ▾» (docs/diseno/): el menú lo arma la ventana, que tiene las preferencias.
         self.unidades = QToolButton(objectName="selector_unidades", text="Unidades: mm, g  ▾")
         self.unidades.setIcon(icono("unidades"))

@@ -214,6 +214,14 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Selección:** al deshacer o cambiar el historial, el resaltado y la medida de lo elegido muestran el cuerpo como quedó.
 - **Primer arranque:** la app ya no espera a los plugins la primera vez: sus botones salen en gris y se habilitan solos.
 - **Plugins (Windows):** con OmniCAD instalado para todos los usuarios, los plugins aislados arrancan sin permisos de administrador.
+- **Tarjetas:** la guía «Elegí: …» nombra el campo que estás tocando.
+- **Plugins › botones sobre la vista:** un texto largo se corta con «…» en vez de borrar toda la vista previa.
+- **Plugins › campo de cara plana:** al tocar una cara curva dice por qué no se puede elegir.
+- **Documentos recuperados:** la columna Carpeta se ve entera y muestra la ruta completa al apoyar el mouse.
+- **Historial:** con muchos pasos queda separado del botón de unidades.
+- **Tarjetas, campos de número entero:** las flechitas para subir y bajar ya se ven.
+- **Plugins › errores en la tarjeta:** un motivo largo se puede leer entero al apoyar el mouse sobre el mensaje.
+- **Plugins › colores de la tarjeta:** el blanco se distingue en el tema claro y cada color dice su nombre al apoyar el mouse.
 - **Tarjetas de plugins:** el número que tecleás queda como lo escribiste y dice por qué no vale, Aceptar queda gris si falta algo, un rótulo largo ya no borra la vista previa y una expresión mal escrita se explica en claro.
 - **Actualizar plugins:** si la versión nueva pide más permisos, ahora los muestra y deja aceptarlos o no.
 - **Avisos al abrir el programa:** si algo falla (un plugin no carga), el aviso se ve en Inicio y no se apaga solo.

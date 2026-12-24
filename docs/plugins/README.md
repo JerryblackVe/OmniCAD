@@ -1015,7 +1015,7 @@ El extra `visor` pone un campo de la tarjeta, o un botón, flotando al lado de s
 **Botones que crea la `vista` (SDK 1.77, capacidad `vista_con_botones_y_pantalla`).** Los controles de arriba son fijos: uno por
 campo. Cuando hace falta uno por copia, por celda o por lo que haya (más de 16), la función `vista(valores, estado)` puede devolver
 `sdk.BotonVista` mezclados con los dibujos: OmniCAD los pone flotando mientras la tarjeta está abierta y los rehace solo cuando
-cambian. Hasta 200; cada uno con un punto `(x, y, z)` (no un campo), un texto de hasta 30 letras y su `poner`, que escribe los campos
+cambian. Hasta 200; cada uno con un punto `(x, y, z)` (no un campo), un texto de hasta 30 letras (uno más largo se corta con «…») y su `poner`, que escribe los campos
 de la tarjeta. Como `poner` se calcula con los valores de ahora, un botón puede ser un interruptor sin guardar estado aparte:
 
 ```python

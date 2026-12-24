@@ -33,13 +33,13 @@ QMenu::icon { padding-left: 4px; }
 QMenu::right-arrow { width: 8px; height: 8px; }
 
 QToolButton { border: 1px solid transparent; border-radius: 6px; background: transparent; padding: 1px; }
-QLineEdit, QComboBox, QSpinBox { border-radius: 6px; }
+QLineEdit, QComboBox { border-radius: 6px; }
 QDialogButtonBox { button-layout: 3; }
 QPushButton { border-radius: 6px; background: $entrada; border: 1px solid $borde; color: $texto; padding: 4px 12px; }
 QPushButton:hover { background: $hover; border-color: $hover_borde; }
 QPushButton:pressed { background: $seleccion; }
 QPushButton:disabled { color: $texto_inactivo; border-color: $borde_suave; background: transparent; }
-QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QPushButton:focus { border-color: $acento; }
+QLineEdit:focus, QComboBox:focus, QPushButton:focus { border-color: $acento; }
 QGroupBox { border-radius: 8px; }
 QListWidget, QTreeWidget { border-radius: 8px; }
 QToolButton:hover { background: $hover; border-color: $hover_borde; }
@@ -178,7 +178,7 @@ QTabBar#pestanas_docs::tab:disabled { color: $texto_inactivo; }
 #referencia_cmd { border: 1px solid $acento; background: $activo; }
 #paleta_boceto QScrollArea, #paleta_boceto QScrollArea > QWidget > QWidget { background: transparent; }
 QComboBox[lista_corta="true"] { combobox-popup: 0; }
-#panel_comando QLineEdit, #panel_comando QComboBox, #panel_comando QSpinBox { padding: 4px 8px; border-radius: 6px; }
+#panel_comando QLineEdit, #panel_comando QComboBox { padding: 4px 8px; border-radius: 6px; }
 #panel_comando QPushButton { border-radius: 6px; border: 1px solid $borde; background: $entrada; padding: 5px 14px; }
 #panel_comando #boton_primario { background: $boton_primario; color: $boton_primario_texto; border: 1px solid $boton_primario; }
 #panel_comando #boton_primario:disabled { background: $flotante_cabecera; color: $texto_tenue; border: 1px dashed $borde_suave; }
