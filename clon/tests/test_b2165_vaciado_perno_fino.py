@@ -76,3 +76,22 @@ def test_b2165_un_saliente_ancho_con_empalmes_chicos_no_es_un_perno():
     _ok(s, "recompute_all")
     assert not s.doc.resultados[-1].mensaje
     assert geo.volumen_exacto(_forma(s)) == pytest.approx(volumen, rel=1e-9)
+
+
+def _empalmada():
+    s = api.Sesion()
+    _ok(s, "create_box", length=40, width=30, height=20, anchor="corner")
+    _ok(s, "fillet", body="Cuerpo1", edges="|Z", radius=2)
+    return s
+
+
+@pytest.mark.parametrize("armar", [lambda: _perno(1.5), _empalmada], ids=["perno", "empalmes"])
+def test_b2163_b2165_hacia_ambos_lados(armar):
+    """«Ambos» es la pared de adentro (la nueva, con lo fino macizo) más la de afuera (la de siempre)."""
+    volumen = {}
+    for direccion in ("inside", "outside", "both"):
+        s = armar()
+        _ok(s, "shell", body="Cuerpo1", faces="<Z", thickness=2, direction=direccion)
+        volumen[direccion] = geo.volumen_exacto(_forma(s))
+        assert geo.es_valida(_forma(s))
+    assert volumen["both"] == pytest.approx(volumen["inside"] + volumen["outside"], rel=1e-5)
