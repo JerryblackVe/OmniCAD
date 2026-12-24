@@ -499,13 +499,13 @@ class PaletaBoceto(QFrame):
         self.lista_sub.setVisible(True)
         self.ajustar()
 
-    def set_estado(self, resultado, conflictos="", sin_curvas=False, chocan=(0, 0), solo_3d=False):
+    def set_estado(self, resultado, conflictos="", sin_curvas=False, chocan=(0, 0), solo_3d=False, con_herramienta=False):
         """`conflictos`: qué restricciones o cotas chocan, en palabras (BOC-7); `chocan`: cuántas (cotas, restricciones).
         `sin_curvas`: boceto vacío (P-472). `solo_3d`: nada en el plano, así que no hay qué contar (H91)."""
         self.solo_3d = solo_3d
         self.estado.setToolTip("")
         if sin_curvas:
-            self.estado.setText("Elegí una herramienta para empezar.")
+            self.estado.setText("Todavía no dibujaste nada." if con_herramienta else "Elegí una herramienta para empezar.")
             temas.poner_rol(self.estado, "tenue")
         elif resultado is None:
             self.estado.setText("")
@@ -1966,7 +1966,7 @@ class ModoBoceto(QObject):
                 if panel is not None:
                     panel.setVisible(visible)
             self._sincronizar_3d(h)
-            self.v.area.reubicar()
+            self._cambio()                  # B-2088: el renglón de estado depende de la herramienta; reubica
 
     def _sincronizar_3d(self, h):
         """La paleta del Boceto 3D muestra la herramienta del boceto; las tarjetas 2D no valen en 3D."""
@@ -2369,7 +2369,8 @@ class ModoBoceto(QObject):
             texto = self.lienzo.texto_conflictos()
             ids = self.lienzo.conflictos_sin_esperar() if texto else ()
             chocan = sum(i in b.cotas for i in ids), sum(i in b.restricciones for i in ids)
-            self.paleta.set_estado(self.lienzo.resultado, texto, vacio, chocan, en_3d and not b.curvas and not b.puntos)
+            self.paleta.set_estado(self.lienzo.resultado, texto, vacio, chocan, en_3d and not b.curvas and not b.puntos,
+                                   self.lienzo.herramienta != "seleccionar")
             if self.paleta.lista_sub.isVisible():      # la lista de subrestringidos sigue el boceto en vivo
                 self.paleta.mostrar_subrestringidos(self.lienzo.subrestringidas(), vacio)
             self.v.area.reubicar()
