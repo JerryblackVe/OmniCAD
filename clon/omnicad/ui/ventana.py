@@ -3641,7 +3641,7 @@ class VentanaPrincipal(QMainWindow):
         self._informar(op, res)
 
     def _reemplazar(self, op, aparte=False):
-        res = self.doc.reemplazar(op.id, op, aparte=aparte)
+        res = self.doc.reemplazar(op.id, op, aparte=aparte, confirmar=True)
         self._informar(op, res)
 
     def _informar(self, op, res):
@@ -4009,7 +4009,7 @@ class VentanaPrincipal(QMainWindow):
             sesion = api.Sesion(self.doc)
             with sesion.transaccion():
                 sesion.tolerar_errores = True   # solo se rechaza el paso que se está aceptando, no los posteriores
-                res = (self.doc.reemplazar(op.id, op, aparte=aparte) if edicion
+                res = (self.doc.reemplazar(op.id, op, aparte=aparte, confirmar=True) if edicion
                        else self.doc.agregar(op, aparte=aparte))
                 if res.estado == "error":    # B-503/B-1061: no confirmar ni perder el historial de Rehacer
                     raise ErrorDocumento(res.mensaje)

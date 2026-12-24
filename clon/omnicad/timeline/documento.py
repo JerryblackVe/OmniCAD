@@ -925,8 +925,9 @@ class Documento:
         cuales = f"{len(pasos)} pasos quedan" if len(pasos) > 1 else f"{pasos[0].nombre} queda"
         return f"⚠ OmniCAD ya no tiene {' y '.join(sorted({o.motivo for o in pasos}))}: {cuales} sin calcular."
 
-    def reemplazar(self, op_id, nueva, revisar_autointersecciones=True, aparte=False):
-        """Edita un paso: la nueva versión conserva el id (las referencias siguen valiendo). `aparte`: como en `agregar`."""
+    def reemplazar(self, op_id, nueva, revisar_autointersecciones=True, aparte=False, confirmar=False):
+        """Edita un paso: la nueva versión conserva el id (las referencias siguen valiendo). `aparte`: como en `agregar`.
+        `confirmar`: la persona vio lo elegido y lo acepta (Aceptar en la ventana; por la API no se confirma)."""
         self.exigir_editable(op_id)
         i = self.indice(op_id)
         nueva.id = op_id
@@ -942,7 +943,7 @@ class Documento:
         tabla, contador = self._tabla_cotas(self.operaciones[:i] + [nueva] + self.operaciones[i + 1:])
         desde = min(i, self._primer_afectado(tabla))
         self.completar_referencias(desde, nueva)
-        if "puede haber tomado" in (self.resultados[i].mensaje or ""):
+        if confirmar and "puede haber tomado" in (self.resultados[i].mensaje or ""):
             self._reanclar(nueva, i)
         self._sellar_historia(nueva, i)
         cambio = {"tipo": "reemplazar", "indice": i, "operacion": nueva.a_dict()}
