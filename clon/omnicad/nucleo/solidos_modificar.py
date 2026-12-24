@@ -1796,11 +1796,17 @@ def _boca_suave(forma, caras):
 def _cascara_con_labio(forma, caras, espesor, union):
     """B-2170 y B-2171: hacia afuera con la boca suave. El kernel cortaba la pared en el plano de la cara quitada (el
     labio quedaba en punta) o fallaba (media esfera). Es el desfase menos el cuerpo y menos lo que está sobre cada cara
-    quitada siguiendo sus normales, así que el labio cierra con una cara de `espesor`. None si no se pudo."""
+    quitada siguiendo sus normales, así que el labio cierra con una cara de `espesor`. None si no se pudo.
+    B-2172: hacia adentro (`espesor` < 0) es el cuerpo menos su desfase y menos lo que está bajo la cara quitada."""
     from OCP.BRepOffsetAPI import BRepOffsetAPI_MakeThickSolid
     try:
-        exterior = _desfase_afuera(forma, espesor, union)
-        resultado = geo.booleano(exterior, forma, "cortar")
+        if espesor > 0:
+            exterior = _desfase_afuera(forma, espesor, union)
+            resultado = geo.booleano(exterior, forma, "cortar")
+            tope = geo.volumen_exacto(exterior) - geo.volumen_exacto(forma)
+        else:
+            resultado = geo.booleano(forma, _desfase_cuerpo(forma, espesor, union), "cortar")
+            tope = geo.volumen_exacto(forma)
         for cara in caras:
             sobre = BRepOffsetAPI_MakeThickSolid()
             sobre.MakeThickSolidBySimple(cara, espesor * 1.5)
@@ -1808,7 +1814,6 @@ def _cascara_con_labio(forma, caras, espesor, union):
             if geo.volumen_exacto(tapa) < 0:
                 tapa = tapa.Reversed()
             resultado = geo.booleano(resultado, tapa, "cortar")
-        tope = geo.volumen_exacto(exterior) - geo.volumen_exacto(forma)
         if (len(geo.solidos(resultado)) == len(geo.solidos(forma)) and geo.es_valida(resultado)
                 and 0 < geo.volumen_exacto(resultado) <= tope * (1 + 1e-6)):
             return resultado
@@ -1993,9 +1998,10 @@ def _cascara(forma, caras, espesor, union):
             alternativo = _sin_pared_fina(forma, caras, espesor, union, alternativo)
         if alternativo is None and espesor < 0 and not isinstance(e, geo.ErrorRecursos):
             alternativo = _cascara_por_partes(forma, caras, espesor, union)
-        if (alternativo is None and espesor > 0 and not isinstance(e, geo.ErrorRecursos)
+        if (alternativo is None and not isinstance(e, geo.ErrorRecursos)
                 and all(_plano_de_cara(c) is None for c in caras)):
-            # B-2171: casquetes (se quita la cara curva): la vía del labio sirve aunque la boca no sea tangente
+            # B-2171 (casquetes) y B-2172 (un empalme): se quita una cara curva; la vía del labio sirve aunque la boca no
+            # sea tangente
             alternativo = _cascara_con_labio(forma, caras, espesor, union)
         if alternativo is not None:
             return alternativo
