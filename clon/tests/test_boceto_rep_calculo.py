@@ -2537,6 +2537,19 @@ def test_b1670_concentrica_y_tangente_con_radios_distintos_avisa_sin_cambiar_los
     assert math.dist(b.coords(b.curvas[a].centro), b.coords(b.curvas[c].centro)) < 1e-4      # lo demás sí se cumple
 
 
+@pytest.mark.parametrize("centro", [(30, 0), (3, 1)])
+@pytest.mark.parametrize("primera, segunda", [("tangente", "concentrica"), ("concentrica", "tangente")])
+def test_b1670_tampoco_por_el_paso_previo_de_la_ventana(primera, segunda, centro):
+    b = Boceto()
+    a, c = b.agregar_circulo((0, 0), 12), b.agregar_circulo(centro, 5)
+    b.agregar_restriccion(primera, [a, c])
+    resolver(b)
+    b.agregar_restriccion(segunda, [a, c])
+    r = resolver(b, quieta=a)        # como al agregarla desde la ventana (B-657)
+    assert not r.ok
+    assert [b.radio(a), b.radio(c)] == pytest.approx([12, 5], abs=1e-4)
+
+
 def test_b1670_con_radios_iguales_no_se_saca_la_tangencia():
     b = Boceto()
     a, c = b.agregar_circulo((0, 0), 12), b.agregar_circulo((30, 0), 5)

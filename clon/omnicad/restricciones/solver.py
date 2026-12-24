@@ -2021,16 +2021,16 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
             libres_p |= lp
             libres_r |= lr
             continue
-        if quieta is not None and arrastrado is None and _en_parte(boceto, g, quieta):
-            _cumplir_con_quieta(boceto, valores, g, fijos, quieta)
-        for ents in tangentes if arrastrado is None else ():
-            if _en_parte(boceto, g, ents[0]):
-                _cumplir_tangente(boceto, valores, g, fijos, ents)
         for buscar, aviso in ((_tangencias_imposibles, "Concéntricas y tangentes: radios distintos."),
                               (_angulos_imposibles, "El ángulo contradice a la restricción.")):
             if malas := buscar(boceto, valores, g):     # se resuelve sin ellas: la geometría no se deforma para cumplir
                 g = {**g, "restricciones": [r for r in g["restricciones"] if r.id not in malas]}
                 imposible = aviso
+        if quieta is not None and arrastrado is None and _en_parte(boceto, g, quieta):
+            _cumplir_con_quieta(boceto, valores, g, fijos, quieta)
+        for ents in tangentes if arrastrado is None else ():
+            if _en_parte(boceto, g, ents[0]):
+                _cumplir_tangente(boceto, valores, g, fijos, ents)
         sis, x, err, J, rango = _resolver_parte(boceto, valores, g, arrastrado, menor_cambio, fijos)
         if getattr(sis, "no_entra", False):   # la via rapida de desfases devuelve un sistema de mentira
             _volver(boceto, antes)          # las partes ya resueltas habían escrito
