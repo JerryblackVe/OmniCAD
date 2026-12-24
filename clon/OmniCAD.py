@@ -150,6 +150,7 @@ def main(argv=None):
     arranque.poner_icono(app)
 
     if args.prueba_humo:
+        sin_placa.revisar()                                      # B-2136: antes de importar OpenGL
         os.environ.setdefault("OMNICAD_SIN_ANIMACION", "1")      # la humo espera cada vista al instante
         _booleanas_en_serie()
         from omnicad.prueba_humo import ejecutar
@@ -157,6 +158,7 @@ def main(argv=None):
     informes_error.instalar(avisar=_avisar_error)   # el cartel con «Abrir carpeta de errores», solo en la app
 
     portada = arranque.mostrar_portada(app)      # mientras se importa lo pesado (OCP, OpenGL…), como Fusion
+    sin_la_placa = sin_placa.revisar() or sin_la_placa          # B-2136: antes de importar OpenGL
     _booleanas_en_serie()
     from omnicad.ui import comando
     if comando.PREVIA_APARTE:                    # FL-9: el trabajador de las previas importa a la par de la ventana
