@@ -1,5 +1,7 @@
 """Lote 28B de la cola de Boceto (carril Pantalla): B-2088, B-2089, B-2090 y B-1688."""
-from PySide6.QtCore import QPointF, QRectF
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
+from PySide6.QtGui import QMouseEvent
+from PySide6.QtWidgets import QApplication, QToolTip
 
 import test_boceto_rep_pantalla as rep
 from test_boceto_rep_pantalla import _boceto, _procesar
@@ -31,3 +33,28 @@ def test_b2089_el_texto_que_esquiva_la_paleta_queda_en_el_lienzo(ventana):
     texto = lz._fondos_cotas[cota]
     assert QRectF(lz.rect()).contains(texto), (texto, lz.rect())
     assert not texto.intersects(QRectF(paleta)), (texto, paleta)
+
+
+def test_b2090_cada_cota_sin_nombre_muestra_su_propio_nombre(ventana, monkeypatch):
+    dicho = []
+    monkeypatch.setattr(QToolTip, "showText", staticmethod(lambda pos, texto, *a, **k: dicho.append(texto)))
+    ids = []
+
+    def preparar(b):
+        q = [b.agregar_punto(*c) for c in ((0, 0), (40, 0), (40, 20), (0, 20))]
+        lineas = [b.agregar_linea(q[i], q[(i + 1) % 4]) for i in range(4)]
+        ids.extend([b.agregar_cota("distancia", [lineas[0]], "40"), b.agregar_cota("distancia", [lineas[1]], "20")])
+
+    lz = _boceto(ventana, "seleccionar", preparar)
+    lz.grab()
+
+    def pasar(cid):
+        p = QPointF(lz._zonas_cotas[cid].center())
+        QApplication.sendEvent(lz, QMouseEvent(QEvent.MouseMove, p, p, Qt.NoButton, Qt.NoButton, Qt.NoModifier))
+
+    for cid in ids:
+        pasar(cid)
+    assert dicho == ["d1 : 40 mm", "d2 : 20 mm"]
+    assert lz._nombre_libre(lz.b.cotas[ids[1]]) == "d2"
+    lz.b.cotas[ids[1]].nombre = "d2"                  # al citar la segunda se le queda el nombre que mostraba
+    assert lz._nombre_libre(lz.b.cotas[ids[0]]) == "d1"
