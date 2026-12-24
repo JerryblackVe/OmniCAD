@@ -2349,7 +2349,7 @@ class ModoBoceto(QObject):
             bien = mal = np.zeros((0, 3), np.float32)
         self.v.visor.set_capa("envuelto", [("lineas", bien, COLOR_ENVUELTO, 2.5), ("lineas", mal, COLOR_FUERA, 3.5)])
         if len(mal) and not self._aviso_fuera:
-            self.v.mensaje("⚠ Rojo: sale de la cara o pasa de 180°.", 6000)
+            self.v.mensaje("⚠ En rojo: sale de la cara o pasa de 180°.", 6000)
         self._aviso_fuera = bool(len(mal))
 
     def _dibujar3d(self, h, bloqueo, texto, largo):

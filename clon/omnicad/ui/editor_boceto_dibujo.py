@@ -278,7 +278,7 @@ class LienzoDibujoMixin:
             self._rojo_previa = False
         p.restore()
         if self._previa_fuera and not self._aviso_previa_fuera:      # una sola vez por cruce, como el aviso de lo ya dibujado
-            self.mensaje.emit("⚠ Rojo: sale de la cara o pasa de 180°.")
+            self.mensaje.emit("⚠ En rojo: sale de la cara o pasa de 180°.")
         self._aviso_previa_fuera = self._previa_fuera
         self._dibujar_campos_vivos(p)
         if self._nota_error is not None:
@@ -580,7 +580,8 @@ class LienzoDibujoMixin:
     def _cotas_quietas(self, p):
         """B-1906: las cotas que no cambiaron desde el cuadro anterior salen enteras (rayas y textos) de una imagen.
         Arrastrando o con una cota a medio poner van por `_dibujar_cotas`, igual que si esto falla."""
-        if self._arrastre is None and self._cota_viva() is None and self.b.cotas:
+        con_viva = self._cota_previa is not None or (self.herramienta == "cota" and self.picks)  # sin calcularla dos veces
+        if self._arrastre is None and not con_viva and self.b.cotas:
             try:
                 return self._cotas_de_la_foto(p)
             except Exception:                         # vía rápida: si falla, el camino normal (sin avisar)
