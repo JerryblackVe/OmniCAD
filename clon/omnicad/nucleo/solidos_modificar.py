@@ -1583,6 +1583,79 @@ def _desfase_afuera(forma, espesor, union):
     return exterior
 
 
+def _huecos_curvos(forma, quitadas, te):
+    """Caras curvas hacia adentro (agujeros, rincones empalmados) de radio ≤ `te`: al desfasar hacia afuera se cierran."""
+    try:
+        return [c for c in geo.caras(forma) if not _contiene(quitadas, c) and _radio_saliente(c, hueco=True) <= te + 1e-6]
+    except Exception:  # noqa: BLE001 — si no se puede medir, el camino de siempre
+        return []
+
+
+def _tapar_huecos(forma, quitadas, huecos, te):
+    """(`forma` con `huecos` rellenos, las caras `quitadas` en ella); None si no se pudo. Un bolsillo o agujero ciego
+    angosto va entero (pared y fondo)."""
+    quitar = list(huecos)
+    for grupo, bordes in _lazos(forma):
+        planas = [c for c in grupo if _plano_de_cara(c)]
+        curvas = [c for c in grupo if not _contiene(planas, c)]
+        if (not planas or not curvas or any(_contiene(quitadas, c) for c in grupo)
+                or not all(_contiene(huecos, c) for c in curvas)):
+            continue
+        plano = next((p for p in (_plano_de_cara(h) for h, _w, _a in bordes) if p), _plano_de_cara(planas[0]))
+        if _ancho(grupo, np.asarray(plano.normal, float)) <= 2 * te + 1e-6:
+            quitar += [c for c in planas if not _contiene(quitar, c)]
+    return _suprimir(forma, quitar, list(quitadas))
+
+
+def _cubre_afuera(forma, huecos, parte, te):
+    """¿`parte`, lo de afuera, tiene todo lo que está a menos de `te` adentro de `huecos`? Una cara que se dio vuelta deja
+    aire ahí."""
+    from .consejos_diseno import _puntos_cara
+    try:
+        antes = [BRepClass3d_SolidClassifier(x) for x in geo.solidos(forma)]
+        despues = [BRepClass3d_SolidClassifier(x) for x in geo.solidos(parte)]
+        for cara in huecos:
+            hondo = 0.99 * min(_radio_saliente(cara, hueco=True), te)
+            for p, n in _puntos_cara(cara):
+                q = p + n * hondo
+                if _estado(antes, q) == "fuera" and _estado(despues, q) == "fuera":
+                    return False
+    except Exception:  # noqa: BLE001 — es un control: si no se puede medir, no inventa una falla
+        return True
+    return True
+
+
+def _afuera(forma, caras, te, union):
+    """La pared de afuera del vaciado (sin `caras`, el cuerpo desfasado). B-2243: un agujero o rincón curvo de radio ≤ `te`
+    se cierra; el kernel lo da vuelta, así que se tapa antes de desfasar, como Fusion. Si no queda tapado: error en un paso
+    nuevo; lo ya guardado sale como estaba, con aviso."""
+    def desfasar(cuerpo, quitadas):
+        return _cascara(cuerpo, quitadas, te, union) if quitadas else _desfase_afuera(cuerpo, te, union)
+
+    huecos = _huecos_curvos(forma, caras, te)
+    if huecos and _NUEVO.get():
+        try:
+            if (tapada := _tapar_huecos(forma, caras, huecos, te)) is not None:
+                parte = desfasar(*tapada)
+                if caras:      # los tapones de los huecos son parte de la pared; lo de un rincón empalmado, no
+                    parte = _unificar(geo.booleano(geo.unir_todos([parte, tapada[0]]), forma, "cortar"))
+                # un tapón suelto (agujero ciego con la boca en una cara quitada) no está medido en Fusion: no vale
+                if (geo.es_valida(parte) and len(geo.solidos(parte)) <= len(geo.solidos(forma))
+                        and _cubre_afuera(forma, huecos, parte, te)):
+                    return parte
+        except geo.ErrorRecursos:
+            raise
+        except Exception:  # noqa: BLE001 — vía aparte: si falla, rige el camino de siempre
+            pass
+    parte = desfasar(forma, caras)
+    if huecos and not _cubre_afuera(forma, huecos, parte, te):
+        if _NUEVO.get():
+            raise geo.ErrorGeometria("Vaciado: un hueco fino no se tapa.")
+        if (notas := _REDONDEADO.get()) is not None:
+            notas.append("hueco")
+    return parte
+
+
 def _resultado_imposible(forma, resultado, espesor):
     """True si lo que devolvió el kernel no puede ser el vaciado de `forma`: volumen cero o negativo (un sólido «al
     revés»), o material fuera de donde puede quedar la pared (hacia adentro, dentro de la caja de la pieza y con menos
@@ -2577,16 +2650,17 @@ def _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos, rapid
 
 
 # ---------------------------------------------------------------- lo que el desfase hacia adentro hace desaparecer
-def _radio_saliente(cara):
+def _radio_saliente(cara, hueco=False):
     """Radio con que una cara curva sobresale (el mayor que tiene); inf si es plana o si en algún punto dobla hacia
-    adentro. Manda la curvatura más fuerte: en un empalme, la de su sección."""
+    adentro. Manda la curvatura más fuerte: en un empalme, la de su sección. `hueco`: al revés, el radio con que dobla
+    hacia adentro (un agujero)."""
     from OCP.BRepLProp import BRepLProp_SLProps
     from OCP.TopAbs import TopAbs_REVERSED
     superficie = BRepAdaptor_Surface(cara)
     if superficie.GetType() == GeomAbs_Plane:
         return math.inf
     u0, u1, v0, v1 = BRepTools.UVBounds_s(cara)
-    signo = -1.0 if cara.Orientation() == TopAbs_REVERSED else 1.0
+    signo = -1.0 if (cara.Orientation() == TopAbs_REVERSED) != hueco else 1.0
     props = BRepLProp_SLProps(superficie, 2, 1e-7)
     radios = []
     for a in (0.2, 0.5, 0.8):
@@ -3191,6 +3265,8 @@ def _vaciar(forma, caras, ti, te, union, avisos):
             avisos.append("Labio en punta: editá el paso para cerrarlo.")
         if "fina" in notas:
             avisos.append("Quedó pared más fina que la pedida.")
+        if "hueco" in notas:
+            avisos.append("Agujero sin tapar: editá el paso.")
         if True in notas and union == GeomAbs_Intersection:
             avisos.append("Afuera quedó con las esquinas redondeadas." if _VIVA.get()
                           else "Afuera quedó redondeado: editá para avivar.")
@@ -3204,12 +3280,12 @@ def _vaciar_en_si(forma, caras, ti, te, union, avisos):
         if ti:
             partes.append(_sanear_tolerancia(_cascara(forma, caras, -ti, union), ti))
         if te:
-            partes.append(_sanear_tolerancia(_cascara(forma, caras, te, union), te))
+            partes.append(_sanear_tolerancia(_afuera(forma, caras, te, union), te))
         resultado = partes[0] if len(partes) == 1 else _unificar(geo.unir_todos(partes))
     else:
         # Plan B (B-2036): con la unión afilada el kernel puede devolver un desfase basura o un corte que no corta nada.
         for u in dict.fromkeys((union, GeomAbs_Arc)):
-            exterior = _desfase_afuera(forma, te, u) if te else forma
+            exterior = _afuera(forma, [], te, u) if te else forma
             try:
                 interior = _desfase_cuerpo(forma, -ti, u) if ti else forma
             except geo.ErrorRecursos:
