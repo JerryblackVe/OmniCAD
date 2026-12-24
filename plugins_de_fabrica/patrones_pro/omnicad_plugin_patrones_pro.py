@@ -931,13 +931,15 @@ def _calcular(num, estado):
             op_fuentes[idx_f] = (oid, fuentes, formas[idx_f][0])
             suyas = [(h, o) for h, o, _objetivo, t in estado.herramientas.get(oid, ()) if o in ("unir", "cortar") and t == "solido"]
             if suyas and num.get("version_repetir") != 1:     # chaflán, empalme: no dejan herramienta
-                def medidas(c, caja=geo.caja_envolvente):
-                    return tuple(round(b - a, 2) for a, b in zip(*caja(c.forma), strict=True))
-                tallas = {medidas(c) for c in estado.cuerpos.values() if c.id in fuentes}
-                iguales = frozenset(c.id for c in estado.cuerpos.values()
-                                    if c.id not in fuentes and c.tipo == "solido" and medidas(c) in tallas)
-                op_herramientas[idx_f] = (suyas, fuentes, iguales)
+                op_herramientas[idx_f] = (suyas, fuentes)
                 formas[idx_f] = (geo.compuesto([h for h, _o in suyas]), "solido", formas[idx_f][2])
+    agregadas = [h for suyas, _fuentes in op_herramientas.values() for h, _o in suyas]   # lo que los pasos le pusieron
+    for idx_f, (suyas, fuentes) in op_herramientas.items():
+        propias = [c.forma for c in estado.cuerpos.values() if c.id in fuentes]
+        iguales = frozenset(c.id for c in estado.cuerpos.values()
+                            if c.id not in fuentes and c.tipo == "solido"
+                            and any(_misma_pieza(c.forma, f, agregadas) for f in propias))
+        op_herramientas[idx_f] = (suyas, fuentes, iguales)
     centro0 = _centro(formas[0][0], formas[0][1])
 
     plano = cara_forma = mapa_cara = None
@@ -1163,7 +1165,7 @@ def _calcular(num, estado):
             "original": original, "duplicadas": duplicadas, "plano": plano, "cara_forma": cara_forma,
             "mapa_cara": mapa_cara, "fuera_de_cara": fuera_de_cara,
             "direcciones": direcciones, "ruta": ruta, "centro0": centro0,
-            "eje_circular": eje_circular, "op_fuentes": op_fuentes, "op_herramientas": op_herramientas}
+            "eje_circular": eje_circular, "op_fuentes": op_fuentes, "op_herramientas": op_herramientas, "agregadas": agregadas}
 
 
 # Defectos numéricos de PARAMS: completan lo que la tarjeta no trae (claves sin
@@ -1204,6 +1206,47 @@ def _evaluar_valores(valores, evaluar):
             v = valores.get(clave)
             salida[clave] = int(v) if type(v) is int else None
     return salida
+
+
+def _misma_pieza(cand, pieza, agregadas=()):
+    """B-2254: ¿`cand` es la misma pieza que `pieza`, puesta en otro lado? Mismas medidas y cada cara suya apoya en una
+    superficie que `pieza` también tiene: un cilindro que entra en la caja de un cubo no es un cubo. Y al revés, contando
+    las herramientas que los pasos le pusieron (`agregadas`, sobre `pieza`): un bloque liso no es la pieza escalonada."""
+    # shortcut: un chaflán o empalme no deja herramienta y ahí no se mira al revés (un bloque liso pasa por una pieza
+    # escalonada de la misma caja); hace falta la pieza de antes del paso, que hoy el núcleo no guarda
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepTools import BRepTools
+    from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+
+    def caras(forma):
+        exp = TopExp_Explorer(forma, TopAbs_FACE)
+        while exp.More():
+            yield TopoDS.Face(exp.Current())
+            exp.Next()
+
+    def en(punto, superficie):
+        proyeccion = GeomAPI_ProjectPointOnSurf(punto, superficie)
+        return proyeccion.NbPoints() > 0 and proyeccion.LowerDistance() < 0.01
+
+    def apoyan(forma, sobre):       # shortcut: caras × superficies, solo entre piezas de la misma medida; indexar si pesa
+        superficies = [BRep_Tool.Surface_s(c) for f in sobre for c in caras(f)]
+        for cara in caras(forma):
+            u0, u1, v0, v1 = BRepTools.UVBounds_s(cara)
+            propia = BRep_Tool.Surface_s(cara)
+            puntos = [propia.Value(u0 + (u1 - u0) * i, v0 + (v1 - v0) * j)
+                      for i in (0.1, 0.45, 0.8) for j in (0.2, 0.55, 0.9)]
+            if not any(all(en(q, superficie) for q in puntos) for superficie in superficies):
+                return False
+        return True
+
+    (a0, a1), (b0, b1) = geo.caja_envolvente(cand), geo.caja_envolvente(pieza)
+    if any(abs((a1[i] - a0[i]) - (b1[i] - b0[i])) > 0.01 for i in range(3)):
+        return False
+    cand = geo.trasladar(cand, [b - a for a, b in zip(a0, b0, strict=True)])
+    return apoyan(cand, [pieza]) and (not agregadas or apoyan(pieza, [cand, *agregadas]))
 
 
 # ------------------------------------------------------------------ operación
@@ -1329,7 +1372,10 @@ class PatronPro(Operacion):
                         caja = geo.caja_envolvente(cand.forma)
                         if caja is not None and caja_esperada is not None and all(
                                 abs(a - b) < 0.01 for esq, esq_e in zip(caja, caja_esperada, strict=True)
-                                for a, b in zip(esq, esq_e, strict=True)):
+                                for a, b in zip(esq, esq_e, strict=True)) and (
+                                valores["version_repetir"] == 1 or _misma_pieza(
+                                    cand.forma, nueva_forma,
+                                    [_aplicar(h, transformacion, idx) for h in calc["agregadas"]])):
                             destino = cand
                             break
                     if destino is not None:

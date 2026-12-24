@@ -647,6 +647,39 @@ def test_la_copia_del_paso_no_toca_una_pieza_distinta(activar):
     assert "1 lugar(es) sin pieza" in sesion.doc.resultados[-1].mensaje
 
 
+@pytest.mark.parametrize("paso,params", [("create_hole", {"face": ">Z", "points": [[3.0, 3.0, 10.0]], "diameter": "4 mm",
+                                                           "depth": "5 mm"}),
+                                         ("chamfer", {"edges": "|Z", "distance": "1 mm"}),
+                                         ("fillet", {"edges": "|Z", "radius": "1 mm"})])
+def test_un_cilindro_de_la_misma_caja_no_es_una_pieza_igual(activar, paso, params):
+    """Cubo de 10 y cilindro ⌀10×10 justo donde cae la copia: tienen la misma caja, y el cilindro pasaba a ser el cubo."""
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    a = _primitiva(sesion)
+    b = _primitiva(sesion, forma="cilindro", radio="5 mm", x="25 mm", y="5 mm")
+    _llamar(sesion, paso, body=a, **params)
+    op = sesion.doc.operaciones[-1]
+    _patron(sesion, objetos=[{"tipo": "operacion", "id": op.id, "nombre": op.nombre}], cantidad=2, distancia="20 mm")
+    assert geo.volumen(sesion.doc.estado_final.cuerpos[b].forma) == pytest.approx(math.pi * 25 * 10, abs=0.01)
+    assert "1 lugar(es) sin pieza" in sesion.doc.resultados[-1].mensaje
+
+
+def test_un_bloque_liso_no_es_igual_a_una_pieza_escalonada_de_la_misma_caja(activar):
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    a = _primitiva(sesion)
+    _primitiva(sesion, ancho="5 mm", alto="5 mm", x="5 mm", z="5 mm", operacion="cortar", objetivo=a)     # en L
+    b = _primitiva(sesion, x="20 mm")
+    _llamar(sesion, "create_hole", body=a, face=">Z", points=[[2.0, 5.0, 10.0]], diameter="2 mm", depth="3 mm")
+    op = sesion.doc.operaciones[-1]
+    _patron(sesion, objetos=[{"tipo": "operacion", "id": op.id, "nombre": op.nombre}], cantidad=2, distancia="20 mm")
+    assert geo.volumen(sesion.doc.estado_final.cuerpos[b].forma) == pytest.approx(1000, abs=0.01)
+
+
 @pytest.mark.parametrize("otra,cantidad,agujeros_b", [({"y": "100 mm"}, 3, 0), ({"x": "60 mm"}, 4, 1)])
 def test_una_pieza_igual_no_impide_repetir_en_la_propia(activar, otra, cantidad, agujeros_b):
     """Otra barra igual, lejos o justo en el 4.º lugar: la propia recibe sus copias y la otra solo la que le toca."""
