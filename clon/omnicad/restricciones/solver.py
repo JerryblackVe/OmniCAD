@@ -2609,7 +2609,7 @@ def _acomodar_cotas(sis, ancla):
         if not any({viejo, nuevo} - {v} <= set(sis.b.curvas[k].extremos()) for k, v in cortes.items()):
             if marco:                                               # una medida del propio corte no: ese corre solo
                 _estirar(sis, ancla, previa, marco, centro, lado, nuevo, (ancla[i] - previa[i], ancla[j] - previa[j]),
-                         viejo == centro)
+                         viejo == centro, viejo)
             else:
                 _correr_con_los_cortes(sis, ancla, previa, cortes)
 
@@ -2740,14 +2740,20 @@ def _rectangulo_central(b, medidos, cortes):
     return None, None, None
 
 
-def _estirar(sis, ancla, previa, marco, centro, lado, medido, corre, desde_centro):
+def _estirar(sis, ancla, previa, marco, centro, lado, medido, corre, desde_centro, otro=None):
     """El rectángulo de centro arranca estirado parejo desde su centro, en los ejes de su `lado` (puede estar inclinado):
     lo que la cota corre a `medido` (`corre`, desde `previa`) lo hace cada punto hacia afuera de su lado, entero si la
-    medida es desde el centro o la mitad si es un ancho o un alto."""
+    medida es desde el centro o la mitad si es un ancho o un alto. `otro`: la otra punta de una cota entre puntos; si los
+    dos van a lo largo de un lado inclinado, una horizontal o vertical estira solo ese eje."""
     (ax, ay), (bx, by) = (sis.b.coords(p) for p in sis.b.curvas[lado].puntos())
     largo = math.hypot(bx - ax, by - ay) or 1.0
     ejes = np.array([[(bx - ax) / largo, (by - ay) / largo], [(ay - by) / largo, (bx - ax) / largo]])
     c = np.array(sis.b.coords(centro))
+    if otro is not None:
+        corre, par = np.array(corre), ejes @ np.subtract(sis.b.coords(medido), sis.b.coords(otro))
+        eje = ejes[np.argmax(np.abs(par))]
+        if np.min(np.abs(par)) < 1e-5 and abs(eje @ corre) > 1e-6 * np.linalg.norm(corre):
+            corre = eje * (corre @ corre) / (eje @ corre)
     pasos = ejes @ corre * np.sign(ejes @ (sis.b.coords(medido) - c)) * (1.0 if desde_centro else 0.5)
     for p in marco & sis.idx_p.keys():
         ij = list(sis.idx_p[p])
