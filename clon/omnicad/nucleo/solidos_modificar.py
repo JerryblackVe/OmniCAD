@@ -1908,7 +1908,7 @@ def _control_bordes(forma, resultado, abierta_es_error, avisos):
     if not revision._topologia(resultado)["libres"] or revision._topologia(forma)["libres"]:
         return
     if abierta_es_error:
-        raise geo.ErrorGeometria("⚠ El vaciado dejaba la pieza abierta: probá otro espesor")
+        raise geo.ErrorGeometria("⚠ Pieza abierta: probá otro espesor")
     if avisos is not None:
         avisos.append("El vaciado dejó la pieza abierta: revisala.")
 
