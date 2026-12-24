@@ -251,7 +251,7 @@ def test_arrastrar_la_madre_con_algo_atado_a_la_copia(monkeypatch, que):
         hechas.clear()
         _arrastrar(b, valores, b.curvas[madre].pts[6], r, referencia=foto(b))
         salidas.append(_coords(b))
-    # con el punto clavado las dos ramas van por el sistema entero, que corta antes de converger (B-2011): para en uno de
+    # con el punto clavado las dos ramas van por el sistema entero, que corta antes de converger: para en uno de
     # dos puntos a ~5e-4 mm y el redondeo decide cuál (mover la entrada 1e-15 mm alcanza; en Windows daba 4,9e-4)
     tope = 1e-4 if que == "punto_fijo" else 1e-3
     assert max(abs(np.subtract(salidas[0][p], salidas[1][p])).max() for p in salidas[0]) < tope
@@ -270,7 +270,9 @@ def _minimo_exacto(b, madre, copia, valores, pid, destino):
         return np.array([puntos[p] for p in qp])
 
     m = m0.copy()
-    m[mp.index(pid)] = destino
+    k = 2 * qp.index(pid) if pid in qp else None     # B-2011: se tira de la copia: q[pid](m) = destino, exacto
+    if k is None:
+        m[mp.index(pid)] = destino
     libres = [i for i in range(2 * len(mp)) if mp[i // 2] != pid]
     for _ in range(30):
         q = q_de(m)
@@ -280,7 +282,14 @@ def _minimo_exacto(b, madre, copia, valores, pid, destino):
             otra[i] += 1e-6
             J[:, c] = (q_de(otra.reshape(-1, 2)) - q).ravel() / 1e-6
         resto = np.concatenate([(m - m0).ravel()[libres], (q - q0).ravel()])
-        paso = np.linalg.lstsq(np.vstack([np.eye(len(libres)), J]), -resto, rcond=None)[0]
+        M = np.vstack([np.eye(len(libres)), J])
+        if k is None:
+            paso = np.linalg.lstsq(M, -resto, rcond=None)[0]
+        else:
+            A, falta = J[k:k + 2], q.ravel()[k:k + 2] - destino
+            M, resto = np.delete(M, [len(libres) + k, len(libres) + k + 1], 0), np.delete(resto, [len(libres) + k, len(libres) + k + 1])
+            kkt = np.block([[M.T @ M, A.T], [A, np.zeros((2, 2))]])
+            paso = np.linalg.solve(kkt, -np.concatenate([M.T @ resto, falta]))[:len(libres)]
         plano = m.ravel().copy()
         plano[libres] += paso
         m = plano.reshape(-1, 2)
@@ -310,6 +319,36 @@ def test_arrastrar_la_madre_da_el_cambio_minimo_exacto(monkeypatch, cerrada):
     assert np.abs(a - np.vstack([m, q])).max() < 1e-4
 
 
+@pytest.mark.parametrize("cerrada", [False, True])
+def test_b2011_arrastrar_un_punto_de_la_copia_da_el_cambio_minimo_exacto(monkeypatch, cerrada):
+    """Iba por el sistema entero, que corta antes de converger y tarda 5 a 10 veces más."""
+    b, madre, cota = _boceto(24, cerrada=cerrada)
+    copia = next(i for i in b.curvas if i != madre)
+    valores = {cota: 3.0}
+    b.puntos[b.curvas[madre].pts[5]].y += 1       # la madre ya modificada por un paso anterior
+    r = resolver(b, valores)
+    pid = b.curvas[copia].pts[9]
+    destino = np.add(b.coords(pid), (0.1, 0.4))
+    m, q = _minimo_exacto(b, madre, copia, valores, pid, destino)
+    hechas = _espiar(monkeypatch)
+    b.puntos[pid].x, b.puntos[pid].y = map(float, destino)
+    assert resolver(b, valores, arrastrado=pid, previo=r).ok and hechas == [True]
+    assert math.dist(b.coords(pid), destino) < 1e-6
+    a = np.array([b.coords(p) for p in b.curvas[madre].pts + b.curvas[copia].pts])
+    assert np.abs(a - np.vstack([m, q])).max() < 1e-4
+
+
+def test_b2011_con_una_cota_de_angulo_en_la_parte_el_arrastre_no_resuelve_el_sistema_entero(monkeypatch):
+    b, madre, cota = _boceto(30)
+    fin = b.coords(b.curvas[madre].pts[-1])
+    lineas = [b.agregar_linea(b.curvas[madre].pts[-1], (fin[0] + dx, fin[1] + dy)) for dx, dy in ((20, 0), (14, 14))]
+    valores = {cota: 3.0, b.agregar_cota("angulo", lineas, "45"): 45.0}
+    r = resolver(b, valores)
+    assert r.ok, r.mensaje
+    monkeypatch.setattr(S, "_resolver_grupo", lambda *a, **k: pytest.fail("se resolvió el sistema entero"))
+    _arrastrar(b, valores, b.curvas[madre].pts[7], r, referencia=foto(b))
+
+
 def test_la_cota_y_el_arrastre_no_resuelven_el_sistema_entero(monkeypatch):
     b, madre, _c, valores = _usado("cota", n=150)
     monkeypatch.setattr(S, "_resolver_grupo", lambda *a, **k: pytest.fail("se resolvió el sistema entero"))
@@ -317,9 +356,24 @@ def test_la_cota_y_el_arrastre_no_resuelven_el_sistema_entero(monkeypatch):
     _arrastrar(b, {**valores, next(k for k, c in b.cotas.items() if c.tipo == "desfase"): 4.0}, b.curvas[madre].pts[70], r, 2)
 
 
-def _cadena(n=12):
+@pytest.mark.parametrize("que", ["cota", "clavado"])
+def test_en_un_boceto_grande_el_evento_corta_por_tiempo_cumpliendo_y_no_resuelve_el_sistema_entero(monkeypatch, que):
+    b, madre, _c, valores = _usado(que, n=200)
+    r = resolver(b, valores)
+    assert r.ok, r.mensaje
+    monkeypatch.setattr(SD, "PLAZO_ARRASTRE", 0.0)       # corta apenas cumple, sin depender de lo que tarde la máquina
+    monkeypatch.setattr(S, "_resolver_grupo", lambda *a, **k: pytest.fail("se resolvió el sistema entero"))
+    pid, ref = b.curvas[madre].pts[70], foto(b)
+    r = _arrastrar(b, valores, pid, r, referencia=ref)
+    assert "no" not in r.hess_desfase and "sigue" in r.hess_desfase
+    for directa in _directas(b, valores):
+        assert np.abs(np.array([b.coords(p) for p in directa[1]]) - _desfasada(b, valores, directa)).max() < 1e-4
+
+
+def _cadena(n=12, acomodo=2):
     """(boceto, madre, [copia, copia de la copia], valores) con la madre ya modificada por un paso anterior."""
     b, madre, cota = _boceto(n)
+    b.acomodo = acomodo
     primera = next(i for i in b.curvas if i != madre)
     segunda = b.desfase(primera, 2)[0]
     valores = {cota: 3.0, max(k for k, c in b.cotas.items() if c.tipo == "desfase"): 2.0}
@@ -339,8 +393,11 @@ def _directas(b, valores):
     return [h[2] for h in S._desfases_de(b, valores, list(b.restricciones.values()), list(b.cotas.values()), set())]
 
 
-def test_arrastrar_la_madre_de_un_desfase_de_un_desfase_da_el_cambio_minimo(monkeypatch):
-    b, madre, copias, valores = _cadena()
+# B-2063 (marca 2): la madre ya no vuelve atrás al resolver, se parte más curvado, el evento corta y termina al soltar,
+# que para cuando la forma se mueve menos de 1e-3 mm cada 100 vueltas
+@pytest.mark.parametrize("acomodo, tope", [(1, 1e-3), (2, 5e-3)])
+def test_arrastrar_la_madre_de_un_desfase_de_un_desfase_da_el_cambio_minimo(monkeypatch, acomodo, tope):
+    b, madre, copias, valores = _cadena(acomodo=acomodo)
     r = resolver(b, valores)
     ids = [p for c in [madre, *copias] for p in b.curvas[c].pts]
     pid, antes = b.curvas[madre].pts[0], np.array([b.coords(p) for p in ids])
@@ -348,7 +405,10 @@ def test_arrastrar_la_madre_de_un_desfase_de_un_desfase_da_el_cambio_minimo(monk
     hechas = _espiar(monkeypatch)
     monkeypatch.setattr(S, "_resolver_grupo", lambda *a, **k: pytest.fail("se resolvió el sistema entero"))
     b.puntos[pid].x, b.puntos[pid].y = map(float, destino)
-    assert resolver(b, valores, arrastrado=pid, previo=r).ok and hechas == [True]
+    r = resolver(b, valores, arrastrado=pid, previo=r)
+    assert r.ok and hechas == [True]
+    if "sigue" in r.hess_desfase:            # B-2063: la madre ya no vuelve atrás y el evento corta: termina al soltar
+        assert r.hess_desfase["sigue"](math.inf)
     final = np.array([b.coords(p) for p in ids])
     for directa in _directas(b, valores):                       # cada copia es exactamente el desfase de su madre
         assert np.abs(np.array([b.coords(p) for p in directa[1]]) - _desfasada(b, valores, directa)).max() < 1e-4
@@ -370,7 +430,7 @@ def test_arrastrar_la_madre_de_un_desfase_de_un_desfase_da_el_cambio_minimo(monk
         otra[i] += 1e-6
         J[:, c] = (costo(otra.reshape(-1, 2)) - base) / 1e-6
     paso = np.linalg.lstsq(J, -base, rcond=None)[0]             # lo que falta para el mínimo (Gauss-Newton desde el resultado)
-    assert np.abs(paso).max() < 1e-3
+    assert np.abs(paso).max() < tope
 
 
 def test_la_cota_de_un_desfase_de_un_desfase_no_resuelve_el_sistema_entero(monkeypatch):

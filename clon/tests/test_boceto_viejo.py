@@ -1,4 +1,4 @@
-"""Un archivo guardado antes de los acomodos al cambiar una cota (B-2047, B-2049, B-2063, B-2097, B-2098, B-2120, B-2121) se abre y se
+"""Un archivo guardado antes de los acomodos al cambiar una cota (B-2047, B-2049, B-2097, B-2098, B-2120, B-2121) se abre y se
 recalcula igual que antes. `datos/boceto_viejo/` se hizo con main 1a64a1ca: cada archivo tiene un parámetro que cambió
 después de dibujar, así que la receta guarda el dibujo viejo y lo resuelve al abrir; `como_abria.json`, lo que daba main.
 `tanda24/` se hizo con la tanda 24 (5884d24b, marca 1): cada `.json` es lo que daba al abrir y con el parámetro al 130 %
@@ -19,7 +19,7 @@ app_qt, ventana_del_modulo, ventana = rep.app_qt, rep.ventana_del_modulo, rep.ve
 
 DATOS = Path(__file__).parent / "datos" / "boceto_viejo"
 COMO_ABRIA = json.loads((DATOS / "como_abria.json").read_text(encoding="utf-8"))
-CAMBIAN = {"ancho_con_chaflan", "chaflan_param", "desfase_encadenado", "dos_bocetos", "inclinado", "lejos_alto_empalme", "lejos_empalme_param",
+CAMBIAN = {"ancho_con_chaflan", "chaflan_param", "dos_bocetos", "inclinado", "lejos_alto_empalme", "lejos_empalme_param",
            "lejos_entre_lados", "lejos_entre_lados_empalme"}
 
 
@@ -152,8 +152,7 @@ def test_un_archivo_de_la_tanda_24_no_se_mueve(ruta):
     s = api.Sesion()
     _pedir(s, "open_document", path=str(ruta))
     fotos = json.loads(Path(f"{ruta}.json").read_text(encoding="utf-8"))
-    base = 4 if ruta.stem.startswith("desfase") else 40
-    for valor, foto in zip((None, base * 1.3, base * 0.8), fotos, strict=True):
+    for valor, foto in zip((None, 52, 32), fotos, strict=True):
         if valor:
             _pedir(s, "set_parameter", name="a", expression=valor)
         b = s.doc.estado_final.bocetos[_op(s, "S").id].boceto

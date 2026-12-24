@@ -2326,39 +2326,6 @@ def test_b2121_el_rectangulo_de_centro_con_corte_corre_los_dos_lados(operacion, 
         assert all(math.dist(b.coords(p), antes[p]) > 1 for k in par for p in b.curvas[ls[k]].puntos())   # 4 mm entre los dos
 
 
-# ------------------------------------------------------------ B-2063: un desfase de un desfase no corre la original
-@pytest.mark.parametrize("figura", [
-    ("draw_rectangle", {"x1": 13, "y1": 7, "x2": 53, "y2": 27}),
-    ("draw_line", {"start_x": 0, "start_y": 0, "end_x": 50, "end_y": 5}),
-    ("draw_slot", {"points": [[3, 4], [43, 4]], "width": 10}),
-    ("draw_spline", {"points": [[0, 0], [20, 10], [40, 0], [60, 8]]}),        # la vía rápida de desfases de spline
-], ids=lambda f: f[0])
-def test_b2063_cambiar_el_primer_desfase_deja_quieta_la_original(figura):
-    s = api.Sesion()
-
-    def pedir(herramienta, **argumentos):
-        r = api.llamar(s, herramienta, argumentos)
-        assert r["ok"], (herramienta, r)
-
-    def b():
-        op = next(o for o in s.doc.operaciones if o.nombre == "S")
-        return s.doc.estado_final.bocetos[op.id].boceto
-
-    pedir("create_parameter", name="a", expression=4)
-    pedir("create_sketch", name="S", plane="XY")
-    pedir(figura[0], sketch="S", **figura[1])
-    originales = {p: b().coords(p) for p in b().puntos}
-    curvas = set(b().curvas)
-    pedir("offset_sketch_curves", sketch="S", distance="a", entity=min(curvas), side_x=33, side_y=60)
-    medio = min(set(b().curvas) - curvas)
-    pedir("offset_sketch_curves", sketch="S", distance=3, entity=medio, side_x=33, side_y=90)
-    for valor in (5.2, 2.8, 4):
-        pedir("set_parameter", name="a", expression=valor)
-        assert max(math.dist(b().coords(p), xy) for p, xy in originales.items()) < 1e-6, valor
-        medidas = sorted(round(b().medir_cota("desfase", c.entidades), 6) for c in b().cotas.values())
-        assert [abs(v) for v in medidas] == sorted([3, valor]), (valor, medidas)
-
-
 # ------------------------------------------------------------ B-2047: espejada y copia girada con manijas, curvas iguales
 def _muestras(b, cid, n=40):
     p = b.primitivas(cid)[0]
@@ -2499,3 +2466,14 @@ def test_b2047_simetria_entre_dos_splines_que_ya_tenian_manija():
     b.agregar_restriccion("simetrica", [s, o, eje])
     assert resolver(b).ok
     assert _separacion(_reflejada(b, eje, _muestras(b, s)), _muestras(b, o)) < 1e-6
+
+
+@pytest.mark.parametrize("angulo", [179.999, 0.001, 0.0])
+def test_b1919_una_paralela_sobre_un_angulo_casi_plano_no_quita_otro_grado(angulo):
+    b = Boceto()
+    l1, l2 = b.agregar_linea((0, 0), (30, 7)), b.agregar_linea((5, 20), (-12, 31))
+    cota = b.agregar_cota("angulo", [l1, l2], "90")
+    antes = resolver(b, {cota: angulo})
+    b.agregar_restriccion("paralela", [l1, l2])
+    r = resolver(b, {cota: angulo})
+    assert antes.ok and r.ok and (antes.gdl, r.gdl) == (7, 7)

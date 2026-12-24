@@ -848,8 +848,10 @@ class _Sistema:
                         and all(k.tipo == "angulo" and set(k.entidades) == set(e) for k in self._cotas)
                         and all(k.id in e for k in b.curvas.values() if pts.intersection(k.puntos()))):
                     self.ancladas.add(min(e))    # dos líneas sin nada más: gira la más nueva, no las dos
-                if math.radians(v) in (0.0, math.pi):
-                    self.planos.append((len(T) - 1, f))
+                repetida = abs(math.sin(math.radians(v))) < 2e-4 and any(     # B-1919: casi 0° o 180° sobre una Paralela
+                    r.tipo == "paralela" and set(r.entidades) == set(e) for r in self._restricciones)
+                if repetida or math.radians(v) in (0.0, math.pi):
+                    self.planos.append((len(T) - 1, None if repetida else f))
                 self._c(_ANG, self._ol(e[0]) + self._ol(e[1]),
                         (*signos_cuadrante(c.datos.get("cuadrante")), math.radians(v), escala0))
             elif t in ("distancia_h", "distancia_v"):
@@ -1633,6 +1635,9 @@ def _jacobiano_rango(sis, x):
         # paralela repetida contaba como otra restricción. Con signo (mismos ceros) es lisa; solo para contar el rango,
         # al resolver queda como está.
         fila = sum(len(t(x)) for t in sis.terminos[:i])
+        if f is None:       # la Paralela ya la cuenta: a 0,001° sus filas difieren 1,7e-5 y sumaban dos
+            J[fila] = 0.0
+            continue
         for j, paso in enumerate(np.eye(len(x)) * h):
             J[fila, j] = (f(x + paso, lado=1.0)[0] - f(x - paso, lado=1.0)[0]) / (2 * h)
     return J
@@ -2572,13 +2577,7 @@ def _pesos_y_ancla(sis, arrastrado, menor_cambio, referencia):
     if arrastrado is None:
         _acomodar_cotas(sis, ancla)
         pesos[sis._ranuras_de_arco()] = _PESO_ORIGINAL   # B-1674: menor cambio: el ancho no mueve el recorrido
-        originales = sis.originales
-        if originales and sis.b.acomodo >= 2:     # tanda 25
-            # B-2063: en un desfase de un desfase, la curva del medio pesaba como la primera y la corría. Del boceto
-            # entero: `_desfases_directos` saca del sistema los de spline
-            originales = originales - {i for r in (*sis.b.restricciones.values(), *sis.b.cotas.values())
-                                       if r.tipo == "desfase" for i in r.entidades[1::2]}
-        for cid in originales:
+        for cid in sis.originales:
             ij = [j for pid in sis.b.curvas[cid].puntos() for j in sis.idx_p.get(pid, ())]
             pesos[ij + ([sis.idx_r[cid]] if cid in sis.idx_r else [])] = _PESO_ORIGINAL
         for cid in sis.ancladas:     # con menos peso, una vieja corta contra una nueva larga todavía giraba
