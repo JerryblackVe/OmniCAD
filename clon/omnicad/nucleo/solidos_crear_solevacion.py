@@ -888,7 +888,8 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
         if fundir:
             cadena = _fundir_tangentes(cadena)
         if carriles:        # los rieles tocan el exterior: el agujero acompaña su corrimiento
-            hueco = sfc._solevar_con_rieles(cadena, [], cerrada=bool(cerrada), solido=True, arrastre=derivas[0], notas=notas)
+            hueco = sfc._solevar_con_rieles(cadena, [], cerrada=bool(cerrada), solido=True, arrastre=derivas[0], notas=notas,
+                                            version=version if version >= 6 else 3)
         elif linea_central is not None:     # sin avisos: una receta vieja no hace agujeros con línea central
             hueco = _por_linea_central(espina, cadena, True)
             lado = _por_linea_central(espina, cadena, False)
