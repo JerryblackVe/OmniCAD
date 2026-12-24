@@ -10,11 +10,9 @@ transformación (escala, desplazamiento, giro, volteos), muestra la vista previa
 al aceptar, suma las curvas al boceto abierto en UN paso de deshacer del boceto (`Lienzo.aplicar_cambio`).
 No agrega un paso al timeline: el boceto se guarda al terminarlo, como cualquier otro cambio del boceto.
 """
-from pathlib import Path
-
 import numpy as np
 
-from ..comando import Comando, ErrorComando, Info
+from ..comando import Comando, ErrorArchivo, ErrorComando, Info
 from .insertar import _InsertarArchivo2D
 
 CAPA = "previa_insertar"
@@ -35,7 +33,6 @@ class InsertarEnBoceto(Comando):
         self.base, self.lienzo = base, lienzo
         self.CLAVE, self.TITULO, self.ICONO = base.CLAVE, base.TITULO, base.ICONO
         self.AYUDA = base.AYUDA
-        self._clave, self._prims = None, None
         self._muestras_clave, self._muestras, self._caja = None, None, None
 
     # ------------------------------------------------------------ campos
@@ -53,18 +50,8 @@ class InsertarEnBoceto(Comando):
 
     # ------------------------------------------------------------ datos
     def primitivas(self, v):
-        """Primitivas del archivo, leídas una sola vez mientras no cambien el archivo ni el filtro."""
-        ruta = (v.get("archivo") or "").strip()
-        if not ruta or not Path(ruta).is_file():
-            raise ErrorComando("Elegí el archivo (Archivo › ruta completa).")
-        clave = (ruta, Path(ruta).stat().st_mtime, self.base.clave_filtro(v))
-        if self._clave != clave:
-            try:
-                self._prims = self.base.leer(ruta, v)
-            except (ValueError, OSError) as e:
-                raise ErrorComando(f"No se pudo leer el archivo: {e}") from e
-            self._clave = clave
-        return self._prims
+        """Primitivas del archivo, con la lectura y los errores del comando original."""
+        return self.base.primitivas(v)
 
     def boceto_previo(self, v, ctx):
         """Boceto suelto con lo que se va a insertar (en coordenadas del boceto abierto)."""
@@ -76,7 +63,7 @@ class InsertarEnBoceto(Comando):
             _exigir_tamano(b)
             return b
         except ValueError as e:
-            raise ErrorComando(str(e)) from e
+            raise ErrorArchivo(str(e)) from e
 
     def segmentos_previa(self, v, ctx):
         """Muestras cacheadas y una matriz visual; mover un asa no reconstruye bocetos ni perfiles OCC."""
@@ -84,12 +71,12 @@ class InsertarEnBoceto(Comando):
         from ...restricciones.boceto import puntos_primitiva
         from ..visor3d import _segmentos
         prims = self.primitivas(v)
-        if self._muestras_clave != self._clave:
+        if self._muestras_clave != self.base._clave:
             b = boceto_desde_primitivas(prims)
             self._muestras = _segmentos([np.asarray(puntos_primitiva(p, 32), float)
                                        for p in b.geometria(incluir_construccion=True)]).astype(float)[:, :2]
             self._caja = caja_primitivas(prims)
-            self._muestras_clave = self._clave
+            self._muestras_clave = self.base._clave
         tr = self.base.transformacion(v, ctx)
         escala = tr.get("escala", 1.)
         if tr.get("ancho") is not None:

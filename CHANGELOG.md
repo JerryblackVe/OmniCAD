@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Extruir sobre caras curvas:** al extruir un dibujo hecho sobre una cara curva, arrastrar hacia afuera agrega y hacia adentro corta, con vista previa.
 - **Plugins, tarjetas que quedan abiertas:** aplican cada cambio al momento, con sus botones y un «Cerrar».
 - **Limpiar geometría:** botón en Boceto › MODIFICAR: borra curvas repetidas, cierra huecos de hasta 0,01 mm y une líneas alineadas; un Ctrl+Z lo deshace. Además ya no deforma curvas hechas de muchos tramos y respeta la tolerancia pedida. Las líneas centrales y de construcción ya no borran ni se funden con las normales, tampoco al limpiar desde un agente (antes por ahí borraba de más).
 - **Guardar un componente como malla:** clic derecho en un componente › Guardar como malla guarda solo sus cuerpos.
@@ -22,7 +23,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Modo simple › tarjetas y panel con dibujos:** en modo simple, la caja de herramientas (S) abre como «¿Qué querés hacer?» con un dibujo y un verbo por herramienta (Dar altura, Redondear un borde, Biselar…), cada tarjeta muestra una frase de qué hace (y «antes → después» en 8 herramientas), y los botones de la cinta muestran el resultado en vez de un símbolo. El modo experto queda como estaba.
 - **Capas del boceto terminado:** en el menú del boceto del navegador, «Ocultar perfil», «Mostrar cota», «Ocultar las geometrías proyectadas» y «Ocultar geometrías de construcción» ya funcionan sin abrir el editor: se guardan con el documento y el visor dibuja (o quita) el relleno, las cotas con su valor, lo proyectado y la construcción; el menú dice «Mostrar» u «Ocultar» según cómo está.
 - **Parámetros de las operaciones:** en Preferencias › Avanzado se puede apagar la creación automática de un parámetro (d1, d2…) por cada medida de una operación nueva; los que ya existen o se nombran a mano (`alto=15`) siguen, y las cotas del boceto siguen con su nombre.
-- **Bocetos sobre cilindros y conos:** un agente puede crear un boceto sobre una cara cilíndrica o cónica, dibujar con las medidas reales sobre la cara y sacar un relieve o un grabado; si cambia el radio, el dibujo se recalcula solo. El Repujado en conos ahora envuelve sin deformar. En la ventana, «Crear boceto» deja tocar el costado de un cilindro o un cono: dibujás con las herramientas de siempre y ves el dibujo puesto sobre la cara mientras lo hacés (en rojo lo que pasa de media vuelta o se sale de la cara); al elegir el perfil, la tira ofrece «Relieve» y «Grabado» con vista previa. El mouse dibuja directo sobre la cara curva: lo que trazás se ve curvo sobre la pieza mientras lo hacés, y la casilla «Dibujar sobre la pieza» de la paleta vuelve a la hoja plana de antes.
+- **Bocetos sobre cilindros y conos:** un agente puede crear un boceto sobre una cara cilíndrica o cónica, dibujar con las medidas reales sobre la cara y sacar un relieve o un grabado; si cambia el radio, el dibujo se recalcula solo. El Repujado en conos ahora envuelve sin deformar. En la ventana, «Crear boceto» deja tocar el costado de un cilindro o un cono: dibujás con las herramientas de siempre y ves el dibujo puesto sobre la cara mientras lo hacés (en rojo lo que pasa de media vuelta o se sale de la cara); al elegir el perfil, la tira ofrece «Relieve» y «Grabado» con vista previa. El mouse dibuja directo sobre la cara curva: lo que trazás se ve curvo sobre la pieza mientras lo hacés, y la casilla «Dibujar sobre la pieza» de la paleta vuelve a la hoja plana de antes. En la ventana también se dibuja sobre una pared curva extruida (spline incluida) y se hace relieve o grabado con Extruir o Repujado, sin que las medidas se deformen.
 - **Plugins › firma opcional:** quien publica un plugin puede firmarlo (herramientas para crear la clave, firmar y comprobar); quien lo instala ve si la firma es válida, si es de un firmante de su lista de confianza o si el paquete cambió después de firmarse (en ese caso no se instala). Sin firma todo sigue igual. En Archivo › Plugins, cada tarjeta dice si el plugin está firmado y por quién, y el botón «Firmantes…» (también en Preferencias) deja agregar y quitar los firmantes de confianza.
 - **Plugins › anotaciones sobre la vista:** un plugin puede dibujar a mano alzada sobre el modelo (pincel, resaltador transparente, flechas y textos con tamaño y fondo a elección), con cualquier color `#RRGGBB`, y dejar esos dibujos aunque el diseño cambie; también puede preguntar qué parte del modelo hay bajo el mouse y simplificar un trazo largo. Los dibujos admiten hasta 50 000 puntos (antes 20 000).
 - **Boceto › Estrella:** el giro se escribe como un ángulo en la barra de valores, la vista previa ya sale con las puntas y los valles redondeados, se rehace una estrella ya terminada (elegila y volvé a la herramienta), copiarla no le roba los íconos a la original, sus esquinas ocultas no se eligen con la ventana y, si el círculo interior tiene cota, avisa que manda la cota.
@@ -158,6 +159,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
 
 ### Cambiado
+- **Solevación:** con «Dirección» entre dos círculos la pared sale como en Fusion. Lo guardado no cambia hasta que se edita.
+- **Bocetos más rápidos:** un boceto con cientos de curvas y cotas se redibuja antes, y una spline con desfase y una tangente o un punto fijo se arrastra con menos demora.
 - **Plugins incluidos:** al actualizar OmniCAD se actualizan solos, sin tocar los que cambiaste o quitaste; si piden un permiso nuevo, te lo preguntan.
 - **Plugins que no cargan:** OmniCAD avisa al abrir cuál fue.
 - **Bocetos:** al soltar el arrastre de una curva con desfase, la forma termina de acomodarse sola, sin trabar la ventana (150 puntos: antes quedaba hasta 0,6 mm corrida).
@@ -211,6 +214,18 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Solevación, diseños guardados:** uno de la 0.4.0 con «Dirección» vuelve a abrir con la misma pieza y lo avisa; si al abrirlo en otra computadora la pared se cruza, avisa en vez de fallar.
+- **Vaciado hacia afuera:** las piezas con esquinas que no son de 90° quedan con esquinas vivas, con el borde empalmado la pared cierra el labio, y ya salen cúpulas, casquetes, cuñas y conos.
+- **Vaciado y empalmes:** ya sale cuando la pared mide lo mismo que un empalme o más; la esquina de adentro queda viva.
+- **Vaciado de partes finas:** un perno, nervio o taco más fino que dos paredes queda macizo y el techo de adentro sale plano.
+- **Vaciado de solevaciones:** salen huecas las de elipses que giran, las de condición de dirección (en segundos en vez de cortarse a los 90 s) y las de un solo riel unidas a otra pieza (hacia adentro); con rieles la pared queda del espesor pedido.
+- **Vaciado de resortes:** los de varias vueltas ahora salen huecos (hacia adentro).
+- **Crear boceto:** avisa cuando la cara curva tocada no sirve, y el clic ya no entra al plano de atrás.
+- **Mover y girar en el boceto:** una figura acotada desde el origen ya no vuelve a su lugar.
+- **Cotas en el boceto:** cambiar el apotema o el lado de un polígono lo agranda sin girarlo; en un rectángulo casi vertical u horizontal, la distancia entre esquinas lo inclina en vez de alargarlo varias veces.
+- **Línea:** al seguir una línea se puede escribir un ángulo negativo o de más de 180°.
+- **Avisos de abajo:** en ventanas chicas con la letra grande, los avisos del boceto son más cortos y se leen enteros.
+- **Bocetos, tangente:** al arrastrar una línea tangente a una curva libre, el punto de contacto ya no salta de un lado a otro.
 - **Desfase en el boceto:** arrastrar una curva con desfase es mucho más fluido, sus otros puntos se quedan quietos, la forma no salta al soltar, avisa si la copia se cruza y sigue todo el contorno unido con Coincidente.
 - **Bocetos, restricciones en conflicto:** concéntrica, tangente, paralela y cotas de ángulo que chocan avisan sin aplastar círculos ni líneas; el dibujo queda como estaba.
 - **Cotas:** la medida escrita queda puesta al hacer clic afuera, cambiar el ancho o el alto deja quieto un lado, cada cota muestra su nombre y ninguna queda por debajo de 0,001 mm ni fuera de la pantalla.
@@ -248,7 +263,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Avisos al abrir el programa:** si algo falla (un plugin no carga), el aviso se ve en Inicio y no se apaga solo.
 - **Guardar:** el diálogo abre en Documentos o en la carpeta del último proyecto.
 - **Abrir sin placa de video:** en máquinas virtuales, escritorio remoto o un Windows recién instalado abre bien a la primera.
-- **Solevación con un riel:** en un codo la sección ahora gira siguiendo el riel (antes la pieza salía un 14 % más chica), y avisa cuando el riel tuerce la sección y la angosta.
+- **Solevación con un riel:** en un codo la sección ahora gira siguiendo el riel (antes la pieza salía un 14 % más chica), y avisa cuando el riel tuerce la sección y la angosta. Si el riel hace girar la sección la pieza ya no se angosta de más, y con dos o más rieles la sección gira con el codo.
 - **Vaciado:** ya no entrega una pieza con bordes abiertos.
 - **Referencias al editar:** al cambiar una medida, un patrón o un corte anterior, los empalmes, chaflanes, vaciados, agujeros y bocetos siguen en la misma cara o arista, o el paso avisa.
 - **Aviso «Revisá»:** si un paso pide que lo revises y está bien, abrirlo y aceptar quita el aviso.
@@ -346,14 +361,14 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Espejar:** el desfase de una spline queda del lado correcto.
 - **Boceto por API (agentes):** girar, borrar cotas, dibujar y ubicar cotas parten de lo que se ve; una pieza acotada ya no se deforma.
 - **Cara de desfase:** al achicar un contorno que llega casi en ángulo recto a una pared fija (letras en relieve, por ejemplo) ya no queda una cara finita de más, sin espesor.
-- **Boceto en pulgadas:** las cotas y las cajas de medida muestran y leen pulgadas.
+- **Boceto en pulgadas:** las cotas y las cajas de medida muestran y leen pulgadas. También los avisos (cotas, desfase, redondeo, espiral, texto).
 - **Arco de punto central:** un barrido negativo va para el otro lado y queda como cota; un barrido 0 se rechaza.
 - **Fijar:** lo que se fijó en grupo se suelta de a uno.
 - **Arrastrar puntos:** el punto sigue al mouse sin tirones.
 - **Buscar subrestringidos:** con un conflicto avisa que hay que resolverlo, en vez de «Totalmente restringido».
 - **Splines simétricas:** las manijas se usan sin error y quedan iguales en las dos. La manija también se mueve igual en las espejadas y en las copias de un patrón.
 - **Texto en curva:** al copiarlo junto con su curva, la copia sigue a la curva copiada; sin la curva, queda recto.
-- **Insertar DXF y SVG:** un archivo que se multiplica da un error en vez de colgar la app. El DXF trae filas y columnas de bloques, textos girados y sus unidades, y avisa lo que no puede traer; el SVG trae las esquinas redondeadas.
+- **Insertar DXF y SVG:** un archivo que se multiplica da un error en vez de colgar la app. El DXF trae filas y columnas de bloques, textos girados y sus unidades, y avisa lo que no puede traer; el SVG trae las esquinas redondeadas. Si no se puede leer, la tarjeta lo marca como error; si otro programa lo tenía tomado, se lee al soltarlo; los textos centrados, a la derecha o anclados arriba entran donde estaban.
 - **Patrones de boceto:** mover, girar, escalar o espejar un patrón completo lo mantiene armado; editarlo ya no borra las líneas unidas a las copias y avisa lo que se pierde. Al girar la línea que guía un patrón rectangular, las copias giran con ella.
 - **Boceto, Recortar y Partir:** cortan splines cerradas, no mueven los puntos apoyados en la curva y, si la curva tiene Simetría, hacen el corte pedido y la quitan con un aviso. Si algo falla, el boceto queda como estaba. Junto con Alargar, ven los cruces rasantes y las tangencias con círculos y arcos; Alargar además llega a círculos grandes. Partir o recortar una curva con una tangencia en el medio ya no mueve la otra figura, y una spline de control cerrada vuelve al primer punto.
 - **Cota de ángulo:** las líneas giran y conservan su largo. Entre dos líneas sueltas gira solo la que dibujaste última.
@@ -388,7 +403,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Inspeccionar › Radio mínimo:** teclear un radio máximo enorme (por ejemplo «1e9») ya no deja una falla escondida en el panel.
 - **Superficie › bobina enorme:** una bobina o espiral de más de 20 m de hélice (por ejemplo, altura de un kilómetro) ahora dice «demasiado grande» en vez de dejar la app sin responder al pedir sus medidas.
 - **Celosía al reabrir:** guardar y reabrir un archivo con una celosía deja la pieza exactamente igual (antes cambiaba su volumen un 0,1 %).
-- **Solevación con peso:** el peso de las condiciones Tangente, Suave y Dirección va de 0 a 5, también en la solevación sólida (con 10 o 1000 el área explotaba, la app se congelaba o el paso fallaba); los diseños guardados con un peso o una bobina más grandes abren y se calculan como antes, y el tope vale cuando se editan. Contra un cilindro, un peso alto en Tangente o Suave ya no pasa de largo ni se pisa: se usa el máximo posible y se avisa.
+- **Solevación con peso:** el peso de las condiciones Tangente, Suave y Dirección va de 0 a 5, también en la solevación sólida (con 10 o 1000 el área explotaba, la app se congelaba o el paso fallaba); los diseños guardados con un peso o una bobina más grandes abren y se calculan como antes, y el tope vale cuando se editan. Contra un cilindro, un peso alto en Tangente o Suave ya no pasa de largo ni se pisa: se usa el máximo posible y se avisa. Con un perfil inclinado y peso alto la pared ya no se pasa y vuelve, y entre dos cilindros el volumen y el área salen bien.
 - **Campos con un «-» solo:** al salir de un campo que quedó con un signo menos sin número, se pone en rojo y dice qué pasa (antes quedaba sin aviso con Aceptar apagado).
 - **Bocetos › cota en conflicto:** una cota que deja el boceto en un conflicto casi imposible de resolver ya no lo intenta durante minutos: dice «en conflicto» mucho antes (caso de 40 curvas: 124 s → ~5 s, medido en el servidor Linux).
 - **Bocetos › cota de ángulo en un boceto grande:** cambiar una cota de ángulo en un boceto con más de cien puntos unidos ya no se queda esperando (118 incógnitas: 11 s → 0,5 s, medido en el servidor Linux).

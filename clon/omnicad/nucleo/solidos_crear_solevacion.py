@@ -764,7 +764,7 @@ NO_APLICADO = "paso de una versión anterior"
 
 def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido=True, reglada=False,
             condicion_inicio=None, condicion_fin=None, fusionar_tangentes=False, condiciones_medias=None,
-            condicion_exacta=False, avisos=None, version=5, notas=None):
+            condicion_exacta=False, avisos=None, version=6, notas=None):
     """Solevado (Loft) de Fusion [SLD-LOFT-SOLID].
 
     `condicion_inicio` / `condicion_fin` (End Conditions de la primera y la última sección): {"tipo": "libre"},

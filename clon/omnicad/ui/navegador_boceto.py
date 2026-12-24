@@ -270,7 +270,7 @@ def _agregar_a_grupo(v, gid):
     lz = _lienzo(v)
     ids = [i for i in lz.objetos.seleccion() if i != gid]
     if not ids:
-        v.mensaje("Elegí en el visor los objetos que querés sumar al grupo y repetí «Agregar objetos…».", 7000)
+        v.mensaje("Elegí y repetí «Agregar objetos…».", 7000)
         return
     _cambiar(v, lambda b: ob.mover_a_grupo(b, ids, gid))
 

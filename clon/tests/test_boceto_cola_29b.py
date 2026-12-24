@@ -87,7 +87,7 @@ def test_en_pulgadas_el_texto_y_limpiar_dicen_pulgadas_y_vuelven_a_mm(ventana):
     dichos = []
     lz.mensaje.connect(dichos.append)
     _clic(lz, 0, 0)
-    assert "Texto: clic en la otra esquina (o el mismo lugar: 0.197 in)." in dichos, dichos
+    assert "Otra esquina (mismo lugar: 0.197 in)." in dichos, dichos
     limpiar = ventana.modo_boceto.acciones["sk_limpiar"]
     assert "hasta 0.00039 in y" in limpiar.toolTip() and "mm" not in limpiar.toolTip()
     ventana.elegir_unidad("longitud", "mm")                    # con el boceto abierto

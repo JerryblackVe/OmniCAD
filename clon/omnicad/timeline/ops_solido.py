@@ -50,18 +50,19 @@ def _cruces(forma):
     return (None if n is None else sum("cara" in p["mensaje"] for p in problemas)), problemas
 
 
-def _exigir_sin_autointersecciones(ctx, forma, que, causa, antes=None, *, superficie=False):
+def _exigir_sin_autointersecciones(ctx, forma, que, causa, antes=None, *, superficie=False, avisar=False):
     """Un paso no deja un cuerpo que se cruza consigo mismo (B-462, como Fusion: ASM_SELF_INTER): es un error, con el
     mismo análisis BOPAlgo que usa el desfase de superficies (`nucleo/superficies.py`). BRepCheck no lo ve: el barrido
     de un perfil r15 en un arco R10 da «válido» con volumen −22206. `que` es lo que creó el paso y `causa` cómo
     evitarlo. `antes`: el cuerpo antes del paso, cuyas autointersecciones no son de este paso (Labio). La vista previa
-    no analiza (es para mirar rápido): ahí solo se rechaza el volumen negativo, que es barato."""
+    no analiza (es para mirar rápido): ahí solo se rechaza el volumen negativo, que es barato. `avisar`: en un paso
+    guardado antes los cruces avisan en vez de fallar (B-2202: la misma receta arma otra pared según el procesador)."""
     if not superficie and antes is None and geo.volumen_exacto(forma) < 0:
         raise ErrorOperacion(f"⚠ {que} se autointerseca: {causa}")
     if not ctx.revisar_autointersecciones:
         if ctx.revisiones is not None:     # REN-14: Aceptar la corre sobre esta misma forma en vez de recalcular
             ctx.revisiones.append(lambda c: _exigir_sin_autointersecciones(c, forma, que, causa, antes,
-                                                                         superficie=superficie))
+                                                                         superficie=superficie, avisar=avisar))
         return
     n, problemas = _cruces(forma)
     if n is None:                                  # no se pudo contar (forma B-spline lenta): tampoco queda callado
@@ -73,7 +74,9 @@ def _exigir_sin_autointersecciones(ctx, forma, que, causa, antes=None, *, superf
             ctx.aviso("Autointersecciones previas sin revisar.")
             return
         n -= n_antes
-    if n > 0:
+    if n > 0 and avisar:
+        ctx.aviso(f"{que} se autointerseca.")
+    elif n > 0:
         raise ErrorOperacion(f"⚠ {que} se autointerseca ({n}): {causa}")
 
 
@@ -284,7 +287,7 @@ class OpSolevacion(_OpCrear):
     PARAMS = {"secciones": [], "carriles": [], "linea_central": [], "cerrada": False, "reglada": False,
               "operacion": "nuevo", "objetivos": [], "condicion_inicio": None, "condicion_fin": None,
               "fusionar_tangentes": False, "condiciones_medias": {}, "cadena": False, "version_angulo": 2,
-              "condicion_exacta": False, "version_tope": 2, "version_solevacion": 5}      # H-91: las recetas viejas siguen con secciones auxiliares
+              "condicion_exacta": False, "version_tope": 2, "version_solevacion": 6}      # H-91: las recetas viejas siguen con secciones auxiliares
     OPCIONES = {"operacion": {**OPERACIONES_CUERPO, "componente_nuevo": "Componente nuevo"}}
     REFS = ("secciones", "carriles", "linea_central")
     # P-147d: el ángulo de despegue, desde la normal
@@ -331,7 +334,7 @@ class OpSolevacion(_OpCrear):
             if not any(a.IsSame(x) for otro in carriles for x in otro for a in riel):    # otro tramo de una cadena ya elegida
                 carriles.append(riel)
         central = _aristas(self.p["linea_central"], estado)[1] if self.p["linea_central"] else None
-        version = _version_de(self.p, "version_solevacion", 5)
+        version = _version_de(self.p, "version_solevacion", self.PARAMS["version_solevacion"])
         avisos, notas = [] if version == 1 else None, []       # avisos None: lo que no se puede, es error
         try:
             forma = _sc().solevar(secciones, avisos=avisos, version=version, notas=notas, carriles=[c[0] if len(c) == 1 else c for c in carriles], linea_central=central,
@@ -351,7 +354,8 @@ class OpSolevacion(_OpCrear):
         _exigir_sin_autointersecciones(
             ctx, forma, "La solevación",
             "la superficie se pisa entre los perfiles. Probá perfiles menos girados entre sí, una línea central más "
-            "abierta o, si es cerrada, perfiles que no obliguen a volver cruzando el cuerpo.")
+            "abierta o, si es cerrada, perfiles que no obliguen a volver cruzando el cuerpo.",
+            avisar=version < self.PARAMS["version_solevacion"])
         self._aplicar(estado, ctx, forma)
 
 

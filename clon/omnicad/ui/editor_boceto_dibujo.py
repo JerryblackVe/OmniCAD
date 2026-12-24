@@ -255,7 +255,7 @@ class LienzoDibujoMixin:
             self._dibujar_casillas_patron(p)
             self._dibujar_manija_fantasma(p)
         self._trazos_cotas, self._fondos_cotas = {}, {}   # con las cotas ocultas no se agarra nada
-        self._zonas_cotas = self._dibujar_cotas(p) if self.mostrar["cotas"] else {}
+        self._zonas_cotas = self._cotas_quietas(p) if self.mostrar["cotas"] else {}
         self._dibujar_previa_auto(p)
         self._dibujar_marco(p)
         self.objetos.dibujar(p)
@@ -278,7 +278,7 @@ class LienzoDibujoMixin:
             self._rojo_previa = False
         p.restore()
         if self._previa_fuera and not self._aviso_previa_fuera:      # una sola vez por cruce, como el aviso de lo ya dibujado
-            self.mensaje.emit("⚠ En rojo: pasa de media vuelta o se sale de la cara.")
+            self.mensaje.emit("⚠ En rojo: sale de la cara o pasa de 180°.")
         self._aviso_previa_fuera = self._previa_fuera
         self._dibujar_campos_vivos(p)
         if self._nota_error is not None:
@@ -547,20 +547,92 @@ class LienzoDibujoMixin:
             return f"({texto})"
         return texto if _es_numero(c.expresion) or literal(c.expresion) else f"fx: {texto}"   # H29: «2 in» es un número
 
-    def _zonas_tapadas(self):
-        """P-475: cajas (en px del lienzo) donde un texto de cota no se ve o se cruza: los paneles flotantes que
-        tapan el lienzo (paleta, tarjeta) y los puntos de la figura."""
-        cajas = []
+    _grilla_puntos = None       # B-1906: (dónde están los puntos en px, su grilla): ver `_ocupadas_tapadas`
+
+    def _ocupadas_tapadas(self):
+        """P-475: `_Ocupadas` con lo que un texto de cota no debe pisar: los puntos de la figura y los paneles
+        flotantes que tapan el lienzo (paleta, tarjeta). La grilla de los puntos se guarda mientras no se muevan en la
+        pantalla: armarla de cero era un cuarto de dibujar las cotas. Cada cuadro trabaja sobre una copia."""
+        uv = np.array([self.b.coords(k) for k in self.b.puntos], float).reshape(-1, 2)
+        x, y = self._uv_px(uv)
+        clave = (x.tobytes(), y.tobytes())
+        if self._grilla_puntos is None or self._grilla_puntos[0] != clave:
+            self._grilla_puntos = (clave, _Ocupadas([QRectF(a - 6, b - 6, 12, 12)
+                                                     for a, b in zip(x.tolist(), y.tolist(), strict=True)]))
+        ocupadas = _Ocupadas(())
+        ocupadas.celdas = {k: cajas.copy() for k, cajas in self._grilla_puntos[1].celdas.items()}
+        for r in self._paneles_encima():
+            ocupadas.agregar(r)
+        return ocupadas
+
+    def _paneles_encima(self):
+        """Los paneles flotantes que tapan una parte del lienzo, en px del lienzo."""
         padre = self.parentWidget()
         for w in (padre.children() if padre is not None else ()):
             if w is self or not isinstance(w, QWidget) or not w.isVisible():
                 continue
             r = QRectF(w.geometry().translated(-self.pos()))
             if r.intersects(QRectF(self.rect())) and r.width() * r.height() < 0.5 * self.width() * self.height():
-                cajas.append(r.adjusted(-4, -4, 4, 4))
-        uv = np.array([self.b.coords(k) for k in self.b.puntos], float).reshape(-1, 2)
-        cajas += [QRectF(x - 6, y - 6, 12, 12) for x, y in zip(*(a.tolist() for a in self._uv_px(uv)), strict=True)]
-        return cajas
+                yield r.adjusted(-4, -4, 4, 4)
+
+    _foto_cotas = None          # B-1906: (firma, imagen, zonas, trazos, fondos) de las cotas; imagen None = vista una vez
+
+    def _cotas_quietas(self, p):
+        """B-1906: las cotas que no cambiaron desde el cuadro anterior salen enteras (rayas y textos) de una imagen.
+        Arrastrando o con una cota a medio poner van por `_dibujar_cotas`, igual que si esto falla."""
+        con_viva = self._cota_previa is not None or (self.herramienta == "cota" and self.picks)  # sin calcularla dos veces
+        if self._arrastre is None and not con_viva and self.b.cotas:
+            try:
+                return self._cotas_de_la_foto(p)
+            except Exception:                         # vía rápida: si falla, el camino normal (sin avisar)
+                self._foto_cotas = None
+        else:
+            self._foto_cotas = None
+        return self._dibujar_cotas(p)
+
+    def _cotas_de_la_foto(self, p):
+        firma = self._firma_cotas_quietas()
+        foto = self._foto_cotas
+        if foto is None or foto[0] != firma:          # cambió algo: se dibujan derecho y todavía no se guarda
+            self._foto_cotas = (firma, None)
+            return self._dibujar_cotas(p)
+        if foto[1] is None:                           # segundo cuadro igual: a la imagen
+            imagen, q = self._lamina(p)
+            try:
+                zonas = self._dibujar_cotas(q)
+            finally:
+                q.end()
+            self._foto_cotas = foto = (firma, imagen, zonas, self._trazos_cotas, self._fondos_cotas)
+        _firma, imagen, zonas, trazos, fondos = foto
+        p.drawImage(QPointF(0, 0), imagen)
+        self._trazos_cotas, self._fondos_cotas = dict(trazos), dict(fondos)
+        p.setBrush(Qt.NoBrush)
+        return dict(zonas)
+
+    def _firma_cotas_quietas(self):
+        """Todo lo que cambia cómo se ven las cotas quietas: cámara, colores, lo que se lee en cada una, dónde está lo
+        que miden y lo que sus textos esquivan (puntos, íconos de restricción y paneles)."""
+        cotas = list(self.b.cotas.values())
+        en_conflicto = self.cotas_en_rojo()
+        linea = color_lienzo("cota_linea", self._oscuro())
+        matrices = self._matrices_objetos(cotas)
+        anchos = [self.b.radio(r.entidades[1]) for r in self.b.restricciones.values() if r.datos.get("punta")]
+        por_cota = []
+        for c in cotas:
+            try:
+                texto = self._texto_cota(c, self.b.medir(c))
+            except (ErrorBoceto, KeyError, ZeroDivisionError):
+                texto = None
+            m = self._matriz_cota(c, matrices)
+            por_cota.append((c.id, self._firma_cota(c), texto, self._color_linea_cota(c, en_conflicto, linea).name(),
+                             None if m is None else m.tobytes()))
+        uv = np.array([self.b.coords(k) for k in self.b.puntos], float)
+        return (self._firma_camara(), self.width(), self.height(), self.devicePixelRatioF(), self._color_cota().name(),
+                self._color_fondo().name(), color_lienzo("conflicto").name(), frozenset(en_conflicto), self._zona_sobre,
+                self._cota_editada, temas.grosor("cotas"), temas.qfont_cotas(9).key(), uv.tobytes(), tuple(anchos),
+                tuple(c.getRect() for c in self._zonas_glifos.values()),
+                tuple(c.getRect() for _i, c in self._zonas_glifos_extra),
+                tuple(r.getRect() for r in self._paneles_encima()), tuple(por_cota))
 
     def _color_linea_cota(self, c, en_conflicto, linea):
         """Color de la línea de cota: el conflicto avisa en rojo; si la persona eligió un color propio para
@@ -616,8 +688,9 @@ class LienzoDibujoMixin:
         zonas = {}
         viva = self._cota_viva()
         cotas = [*self.b.cotas.values(), *([viva] if viva is not None else [])]
-        ocupadas = _Ocupadas([*self._zonas_glifos.values(), *(c for _i, c in self._zonas_glifos_extra),
-                              *self._zonas_tapadas()] if cotas else ())      # H55: sin cotas no hay qué esquivar
+        ocupadas = self._ocupadas_tapadas() if cotas else _Ocupadas(())     # H55: sin cotas no hay qué esquivar
+        for caja in [*self._zonas_glifos.values(), *(c for _i, c in self._zonas_glifos_extra)] if cotas else ():
+            ocupadas.agregar(caja)
         trazos = self._trazos_cotas = {}              # por cota, las rayas donde se puede agarrar (no el texto)
         fondos = self._fondos_cotas = {}              # por cota, la caja del fondo de su texto
         textos = {}                                   # por cota, su texto en su lugar propio (antes de acomodar)

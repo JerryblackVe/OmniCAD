@@ -1068,3 +1068,16 @@ def test_b1981_get_sketch_da_el_mismo_angulo_a_los_dos_lados_del_corte():
     assert r["ok"], r
     arco = next(e for e in api.llamar(s, "get_sketch", {"sketch": "S"})["result"]["entities"] if e["type"] == "arc")
     assert 180.0 in (arco["start_angle"], arco["end_angle"]) and -180.0 not in (arco["start_angle"], arco["end_angle"])
+
+
+def test_b1691_con_restricciones_que_chocan_find_underconstrained_avisa_y_no_da_vacio():
+    """Como la ventana («Primero resolvé el conflicto»): horizontal y vertical en una línea con largo acotado."""
+    ok, falla, s = _sesion()
+    linea = _linea(ok, 1, 1, 10, 1)
+    ok("add_dimension", sketch="S", type="distance", entities=[linea], value=9)
+    ok("add_constraint", sketch="S", type="horizontal", entities=[linea])
+    op = s.doc.operaciones[0]
+    nueva = op.copia()
+    nueva.boceto.agregar_restriccion("vertical", [linea])
+    s.doc.reemplazar(op.id, nueva)
+    assert "resolvé el conflicto" in falla("find_underconstrained", "SKETCH_OVERCONSTRAINED", sketch="S")

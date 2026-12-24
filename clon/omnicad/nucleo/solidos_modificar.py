@@ -1725,7 +1725,11 @@ def _cascara_exterior_por_desfase(forma, caras, espesor, afilado=False):
         return None
     try:
         a, b = geo.caja_envolvente(forma)
-        esquinas = [(x, y, z) for x in (a[0], b[0]) for y in (a[1], b[1]) for z in (a[2], b[2])]
+        if all(_plano_de_cara(c) is not None for c in geo.caras(forma)):
+            # B-2171: con caras planas mandan los vértices; la caja rechazaba la cara inclinada de una cuña
+            esquinas = [_np(BRep_Tool.Pnt_s(TopoDS.Vertex(v))) for v in _unicos(forma, TopAbs_VERTEX)]
+        else:
+            esquinas = [(x, y, z) for x in (a[0], b[0]) for y in (a[1], b[1]) for z in (a[2], b[2])]
         tolerancia = 1e-6 * max(1.0, math.dist(a, b))
         planos = [_plano_de_cara(c) for c in caras]
         if any(max(float((np.asarray(q) - pl.origen) @ pl.normal) for q in esquinas) > tolerancia for pl in planos):
@@ -1823,6 +1827,159 @@ def _cascara_con_labio(forma, caras, espesor, union):
     return None
 
 
+def _pared_medida(forma, caras, resultado):
+    """La pared más fina de `resultado`, el vaciado de `forma`: distancia de las caras nuevas (las que no apoyan en el
+    cuerpo de entrada) a las que se conservan. `caras`: las quitadas."""
+    from .consejos_diseno import _puntos_cara
+    entrada = geo.compuesto(geo.caras(forma))
+
+    def apoya(p):
+        return BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(gp_Pnt(*p)).Vertex(), entrada).Value() <= 1e-4
+
+    nuevas = [c for c in geo.caras(resultado) if not all(apoya(p) for p, _ in _puntos_cara(c)[:3])]
+    piel = geo.compuesto([c for c in geo.caras(forma) if not _contiene(caras, c)])
+    return BRepExtrema_DistShapeShape(geo.compuesto(nuevas), piel).Value()
+
+
+def _cascara_por_partes(forma, caras, espesor, union):
+    """Plan C de `_cascara` hacia adentro (`espesor` < 0, B-1966): el kernel no desfasa un vértice donde se juntan 4 caras
+    y la pared entra de un lado y sale del otro (una caja unida a una solevación con un riel). Se parte el cuerpo por el
+    plano de esos vértices, se vacía cada parte quitando también la cara del corte y se unen las paredes: en la unión queda
+    un escalón de menos de 0,04 × espesor. None si no se pudo.
+    shortcut: un solo plano de unión, con sus caras a menos de 15° (más abierto, la pared adelgaza ahí); si hace falta más,
+    desfasar cara por cara. Si no se cumple, queda el error del kernel."""
+    try:
+        de_vertice = _ancestros(forma, TopAbs_VERTEX, TopAbs_FACE)
+        puntos = np.array([_np(BRep_Tool.Pnt_s(TopoDS.Vertex(v))) for v in _unicos(forma, TopAbs_VERTEX)
+                           if len(_padres(de_vertice, v)) >= 4])
+        if len(puntos) < 3:
+            return None
+        centro = puntos.mean(axis=0)
+        n = np.linalg.svd(puntos - centro)[2][-1]
+        holgura = 1e-6 * _diagonal(forma)
+
+        def en_el_plano(p):
+            return abs(float((p - centro) @ n)) <= holgura
+
+        if not all(map(en_el_plano, puntos)):
+            return None
+        de_arista = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+        suaves = 0
+        for arista in _aristas(forma):
+            if BRep_Tool.Degenerated_s(arista):
+                continue
+            curva = BRepAdaptor_Curve(arista)
+            ts = np.linspace(curva.FirstParameter(), curva.LastParameter(), 5)
+            if not all(en_el_plano(_np(curva.Value(t))) for t in ts):
+                continue
+            a, b = (TopoDS.Face(c) for c in _padres(de_arista, arista))
+            if any(_normal_en_arista(arista, a, t) @ _normal_en_arista(arista, b, t) < math.cos(math.radians(15)) for t in ts):
+                return None
+            suaves += 1
+        if suaves < 3:
+            return None
+        corte = _cara_plana(geo.plano_desde_normal(n, centro), centro, 2 * _diagonal(forma))
+        partes = geo.solidos(_partir(forma, [corte]))
+        if len(partes) < 2:
+            return None
+        paredes, halladas = [], 0
+        for parte in partes:
+            quitar = []
+            for cara in geo.caras(parte):
+                pedida = _contiene(caras, cara)
+                halladas += pedida
+                plano = _plano_de_cara(cara)
+                if pedida or (plano is not None and en_el_plano(plano.origen) and abs(float(plano.normal @ n)) > 1 - 1e-9):
+                    quitar.append(cara)
+            # la parte curva, con la unión redondeada del kernel (la del plan B): exacta hasta el corte; el plan B la
+            # barrería en recto y la pared quedaba de 0,92 a 1,22 mm
+            tipo = GeomAbs_Arc if geo.es_forma_libre(parte) else union
+            paredes.append(_cascara(parte, quitar, espesor, tipo))
+        if halladas != len(caras):      # el corte partió una cara pedida: no se sabe qué quitar
+            return None
+        resultado = _unificar(geo.unir_todos(paredes))
+        if len(geo.solidos(resultado)) != 1 or not geo.es_valida(resultado) or _resultado_imposible(forma, resultado, espesor):
+            return None
+        # cada parte no ve las caras de la otra: la pared se mide entera (a 15° queda en 0,966 del espesor)
+        if _pared_medida(forma, caras, resultado) < 0.96 * abs(espesor):
+            return None
+    except geo.ErrorRecursos:
+        raise
+    except Exception:  # noqa: BLE001 — cualquier fallo del plan C deja el error original del kernel, que es el que se informa
+        return None
+    return resultado
+
+
+def _secciones(forma):
+    """Planos de las secciones curvas de una solevación reglada: cada vuelta de vértices donde se juntan 4 caras o más.
+    shortcut: las vueltas se siguen por las aristas curvas (las rectas son las generatrices); secciones poligonales, no."""
+    de_vertice = _ancestros(forma, TopAbs_VERTEX, TopAbs_FACE)
+    sueltos = [_np(BRep_Tool.Pnt_s(TopoDS.Vertex(v))) for v in _unicos(forma, TopAbs_VERTEX)
+               if len(_padres(de_vertice, v)) >= 4]
+    extremos = [[_np(BRep_Tool.Pnt_s(v)) for v in (TopExp.FirstVertex_s(a), TopExp.LastVertex_s(a))]
+                for a in map(TopoDS.Edge, _aristas(forma))
+                if not BRep_Tool.Degenerated_s(a) and BRepAdaptor_Curve(a).GetType() != GeomAbs_Line]
+    holgura, planos = 1e-6 * _diagonal(forma), []
+
+    def cerca(p, puntos):
+        return any(np.linalg.norm(p - q) <= holgura for q in puntos)
+
+    while sueltos:
+        vuelta = [sueltos.pop()]
+        for p in vuelta:        # la lista crece mientras se recorre: los vecinos por una arista
+            for a, b in extremos:
+                for uno, otro in ((a, b), (b, a)):
+                    if np.linalg.norm(uno - p) <= holgura and cerca(otro, sueltos):
+                        vuelta.append(otro)
+                        sueltos = [q for q in sueltos if np.linalg.norm(q - otro) > holgura]
+        puntos = np.array(vuelta)
+        if len(puntos) < 3:
+            return []
+        centro = puntos.mean(axis=0)
+        n = np.linalg.svd(puntos - centro)[2][-1]
+        if np.abs((puntos - centro) @ n).max() > holgura:
+            return []
+        planos.append((n, centro))
+    return planos
+
+
+def _hueco_por_tramos(forma, espesor):
+    """B-2058: el kernel no desfasa entera una solevación reglada de elipses que giran, pero sí cada tramo entre dos
+    secciones. Se parte por las secciones, cada tramo se vacía abierto por las dos puntas, se suman las tapas y se une
+    todo. En las uniones la pared queda hasta un 3 % más fina (se mide). None si no se pudo."""
+    try:
+        planos = _secciones(forma)
+        if not planos:
+            return None
+        cortes = [_cara_plana(geo.plano_desde_normal(n, c), c, 2 * _diagonal(forma)) for n, c in planos]
+        partes = geo.solidos(_partir(forma, cortes))
+        if len(partes) != len(planos) + 1:
+            return None
+        paredes = []
+        for parte in partes:
+            puntas = [c for c in geo.caras(parte) if _plano_de_cara(c) is not None]
+            if len(puntas) != 2:
+                return None
+            paredes.append(_cascara(parte, puntas, -espesor, GeomAbs_Arc))
+        for cara in geo.caras(forma):
+            if (plano := _plano_de_cara(cara)) is not None:    # las tapas del cuerpo: una placa del espesor hacia adentro
+                # con un plano aparte: con el prisma de la propia cara el común del kernel daba vacío
+                base = _cara_plana(plano, plano.origen, 2 * _diagonal(forma))
+                adentro = -espesor * np.asarray(_punto_normal(cara)[1], float)
+                paredes.append(geo.booleano(forma, BRepPrimAPI_MakePrism(base, gp_Vec(*adentro)).Shape(), "intersecar"))
+        resultado = _unificar(geo.unir_todos(paredes))
+        if (not _ahuecado(forma, resultado, 0.0, True) or _resultado_imposible(forma, resultado, -espesor)
+                or _pared_medida(forma, [], resultado) < 0.96 * espesor):
+            return None
+    except geo.ErrorRecursos:
+        raise
+    except Exception:  # noqa: BLE001 — vía aparte: si falla, rige el error de siempre
+        return None
+    if (notas := _REDONDEADO.get()) is not None:
+        notas.append("fina")
+    return resultado
+
+
 def _cascara(forma, caras, espesor, union):
     if espesor > 0:
         try:
@@ -1836,15 +1993,18 @@ def _cascara(forma, caras, espesor, union):
             elif (resultado := _cascara_con_labio(forma, caras, espesor, union)) is not None:
                 return resultado
     try:
-        resultado = _validar(_cascara_del_kernel(forma, caras, espesor, union), "Vaciado")
-        # B-470: BRepCheck da por válida una cáscara abierta sin sólido. B-524: ShapeFix «repara» un resultado
-        # inválido y le cambia el volumen (un vaciado hacia adentro salía más grande): se vuelve a controlar.
-        if not geo.solidos(resultado) or _resultado_imposible(forma, resultado, espesor):
-            raise geo.ErrorGeometria(_falla_kernel(forma, espesor))
-        return resultado
+        return _cascara_sana(forma, caras, espesor, union)
     except geo.ErrorGeometria as e:
         alternativo = (_cascara_por_desfase(forma, caras, -espesor) if espesor < 0
                        else _cascara_exterior_por_desfase(forma, caras, espesor, union == GeomAbs_Intersection))
+        if espesor < 0 and alternativo is not None:
+            alternativo = _sin_pared_fina(forma, caras, espesor, union, alternativo)
+        if alternativo is None and espesor < 0 and not isinstance(e, geo.ErrorRecursos):
+            alternativo = _cascara_por_partes(forma, caras, espesor, union)
+        if (alternativo is None and espesor > 0 and not isinstance(e, geo.ErrorRecursos)
+                and all(_plano_de_cara(c) is None for c in caras)):
+            # B-2171: casquetes (se quita la cara curva): la vía del labio sirve aunque la boca no sea tangente
+            alternativo = _cascara_con_labio(forma, caras, espesor, union)
         if alternativo is not None:
             return alternativo
         if isinstance(e, geo.ErrorRecursos):
@@ -1856,6 +2016,43 @@ def _cascara(forma, caras, espesor, union):
             raise geo.ErrorGeometria(
                 "⚠ Pared o chaflán más fino que el espesor") from e
         raise
+
+
+def _cascara_sana(forma, caras, espesor, union):
+    """El vaciado del kernel, ya controlado."""
+    resultado = _validar(_cascara_del_kernel(forma, caras, espesor, union), "Vaciado")
+    # B-470: BRepCheck da por válida una cáscara abierta sin sólido. B-524: ShapeFix «repara» un resultado
+    # inválido y le cambia el volumen (un vaciado hacia adentro salía más grande): se vuelve a controlar.
+    if not geo.solidos(resultado) or _resultado_imposible(forma, resultado, espesor):
+        raise geo.ErrorGeometria(_falla_kernel(forma, espesor))
+    return resultado
+
+
+def _sin_pared_fina(forma, caras, espesor, union, plan_b):
+    """B-2205: el plan B barre en recto la tapa del hueco y en una solevación la pared podía quedar más fina que lo pedido
+    (0,9 mm en vez de 1 con rieles; hasta 0,01 en otras), con «ok». En un paso nuevo se prueba la unión redondeada del
+    kernel (hacia adentro da la misma pared). Donde no puede, y en lo ya guardado, sale el plan B con aviso: convertirlo en
+    error dejaría sin vaciar piezas que hoy se vacían."""
+    try:
+        # la pared es la distancia de lo sacado a las caras que se conservan: vale con cualquier forma de boca
+        sacado = geo.booleano(forma, plan_b, "cortar")
+        piel = geo.compuesto([c for c in geo.caras(forma) if not _contiene(caras, c)])
+        if BRepExtrema_DistShapeShape(sacado, piel).Value() >= 0.99 * abs(espesor):
+            return plan_b
+    except geo.ErrorRecursos:
+        raise
+    except Exception:  # noqa: BLE001 — si no se puede medir, el resultado de siempre
+        return plan_b
+    if _NUEVO.get() and union != GeomAbs_Arc and geo.es_forma_libre(forma):
+        try:
+            return _cascara_sana(forma, caras, espesor, GeomAbs_Arc)
+        except geo.ErrorRecursos:
+            raise
+        except geo.ErrorGeometria:
+            pass
+    if (notas := _REDONDEADO.get()) is not None:
+        notas.append("fina")
+    return plan_b
 
 
 def _cascara_del_kernel(forma, caras, espesor, union):
@@ -2992,6 +3189,8 @@ def _vaciar(forma, caras, ti, te, union, avisos):
     if avisos is not None:
         if "labio" in notas:
             avisos.append("Labio en punta: editá el paso para cerrarlo.")
+        if "fina" in notas:
+            avisos.append("Quedó pared más fina que la pedida.")
         if True in notas and union == GeomAbs_Intersection:
             avisos.append("Afuera quedó con las esquinas redondeadas." if _VIVA.get()
                           else "Afuera quedó redondeado: editá para avivar.")
@@ -3011,10 +3210,20 @@ def _vaciar_en_si(forma, caras, ti, te, union, avisos):
         # Plan B (B-2036): con la unión afilada el kernel puede devolver un desfase basura o un corte que no corta nada.
         for u in dict.fromkeys((union, GeomAbs_Arc)):
             exterior = _desfase_afuera(forma, te, u) if te else forma
-            interior = _desfase_cuerpo(forma, -ti, u) if ti else forma
+            try:
+                interior = _desfase_cuerpo(forma, -ti, u) if ti else forma
+            except geo.ErrorRecursos:
+                raise
+            except geo.ErrorGeometria:
+                if u != GeomAbs_Arc:
+                    raise
+                # B-2171: el cono con punta no deja la redondeada hacia adentro; la afilada da la cavidad
+                interior = _desfase_cuerpo(forma, -ti, GeomAbs_Intersection)
             resultado = geo.booleano(exterior, interior, "cortar")
             if _ahuecado(forma, resultado, te, True):
                 break
+        if not te and geo.es_forma_libre(forma) and not _ahuecado(forma, resultado, te, True):
+            resultado = _hueco_por_tramos(forma, ti) or resultado
     resultado = _validar(resultado, "Vaciado")
     _exigir_pared_sin_cruces(forma, resultado, avisos)
     return resultado

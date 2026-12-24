@@ -81,17 +81,17 @@ def test_b2018_lo_guardado_sigue_abriendo(version):
                                   "params": {**params, "version_tope": 2, "version_solevacion": version}})
     receta["marcador"] = len(receta["operaciones"])
     doc = Documento.desde_dict(receta)
-    assert doc.resultados[-1].estado == "ok", doc.resultados[-1].mensaje
+    assert doc.resultados[-1].estado != "error", doc.resultados[-1].mensaje      # en Windows avisa (B-2202)
     assert _volumen(doc) > 0
 
 
 def test_b2018_el_paso_creado_o_editado_por_la_api_usa_la_version_de_hoy():
     sesion, params = _cintura(3)
     paso = _ok(sesion, "run_operation", type="solevacion", params=params)["id"]
-    assert sesion.doc.operaciones[-1].p["version_solevacion"] == 5
+    assert sesion.doc.operaciones[-1].p["version_solevacion"] == 6
     sesion.doc.operaciones[-1].p["version_solevacion"] = 2
     _ok(sesion, "edit_feature", feature=paso, params={"cadena": True})
-    assert sesion.doc.operaciones[-1].p["version_solevacion"] == 5
+    assert sesion.doc.operaciones[-1].p["version_solevacion"] == 6
 
 
 @pytest.mark.parametrize("version,polos,volumen", [(4, 51, 11096.3), (3, 403, 11094.1)])
