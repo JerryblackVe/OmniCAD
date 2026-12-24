@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins, tarjetas que quedan abiertas:** aplican cada cambio al momento, con sus botones y un «Cerrar».
 - **Limpiar geometría:** botón en Boceto › MODIFICAR: borra curvas repetidas, cierra huecos de hasta 0,01 mm y une líneas alineadas; un Ctrl+Z lo deshace. Además ya no deforma curvas hechas de muchos tramos y respeta la tolerancia pedida. Las líneas centrales y de construcción ya no borran ni se funden con las normales, tampoco al limpiar desde un agente (antes por ahí borraba de más).
 - **Guardar un componente como malla:** clic derecho en un componente › Guardar como malla guarda solo sus cuerpos.
 - **Extruir superficie › A objeto:** ahora se elige «Solo la cara», «Extender caras» (el plano de la cara) o «Encadenar caras» (la cara y las que la rodean), como en Fusion.
@@ -208,6 +209,11 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Tarjetas de plugins:** el número que tecleás queda como lo escribiste y dice por qué no vale, Aceptar queda gris si falta algo, un rótulo largo ya no borra la vista previa y una expresión mal escrita se explica en claro.
+- **Actualizar plugins:** si la versión nueva pide más permisos, ahora los muestra y deja aceptarlos o no.
+- **Avisos al abrir el programa:** si algo falla (un plugin no carga), el aviso se ve en Inicio y no se apaga solo.
+- **Guardar:** el diálogo abre en Documentos o en la carpeta del último proyecto.
+- **Abrir sin placa de video:** en máquinas virtuales, escritorio remoto o un Windows recién instalado abre bien a la primera.
 - **Solevación con un riel:** en un codo la sección ahora gira siguiendo el riel (antes la pieza salía un 14 % más chica), y avisa cuando el riel tuerce la sección y la angosta.
 - **Vaciado:** ya no entrega una pieza con bordes abiertos.
 - **Medir:** el volumen y el área ya no salen mal cuando una cara curva no se puede mallar entera.

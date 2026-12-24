@@ -1,4 +1,7 @@
 ## Registro
+- **2026-12-24 · P-603 y PLUG-APP.** Tarjeta viva (SDK 1.89); B-2092 a B-2094, B-2103, B-2104, B-2107, B-2125, B-2127, B-2128. `test_p603_tarjeta_viva.py`, `test_b2127_plugin_no_disponible.py`. B-2127: falta repetir «1.ª previa cortada y Aceptar verde».
+- **2026-12-24 · SIN-PLACA (B-2136), FABRICA-CU y REF-4B.** Abre sin driver de OpenGL; Cortar y unir de fábrica; el «Revisá» solo se confirma al Aceptar. `test_sin_placa.py`, `test_plugins_fabrica.py`. Altas B-2137, B-2138, B-2141 a B-2144 y P-605.
+- **2026-12-24 · TANDA-24, rueda.** `sorted` de rutas ignora mayúsculas solo en Windows y la rueda de Cortar y unir daba otro sha256 en Linux: `sdk_paquetes` ordena igual en los dos. Mis altas pasan a B-2139 y B-2140.
 - **2026-12-24 · SOLIDO-35/36.** B-2115 (Vaciado abierto es error), B-1967 (un riel gira la sección), B-1964 Parcial (avisa); B-607 no se reproduce. `test_solido35_un_riel.py`, `test_vaciado_control.py`.
 - **2026-12-24 · SOLIDO-37.** B-1989 y B-1976 (volumen y área con caras a medias; falta mirar fuelle y Rugged Box en la PC antes de main). `test_b1976_volumen_cara_a_medias.py`, `test_b1989_renombrar_parametro_deshacer.py`.
 - **2026-12-24 · REF-4 (B-2022, Parcial).** REF-3 y cierre del aviso al aceptar (`documento.py`, `referencias.py`, `ventana.py`). `test_ref3_referencias.py`. B-48 cerrada: causa curada y 313 previas sin caídas; la serie de la ventana se deja. Altas B-2135 y P-604.
