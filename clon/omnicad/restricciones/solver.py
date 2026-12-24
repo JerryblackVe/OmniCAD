@@ -1881,6 +1881,9 @@ def foto(boceto):
     return _foto(boceto, {"p": boceto.puntos, "r": boceto.curvas})
 
 
+RADIOS_DISTINTOS, ANGULO_CONTRADICE = "Concéntricas y tangentes: radios distintos.", "El ángulo contradice a la restricción."
+
+
 def resolver(boceto, valores_cotas=None, arrastrado=None, previo=None, menor_cambio=False, referencia=None, quieta=None,
              tangentes=()):
     """Resuelve el boceto en el lugar (modifica coordenadas y radios). Devuelve ResultadoSolver.
@@ -1911,10 +1914,18 @@ def resolver(boceto, valores_cotas=None, arrastrado=None, previo=None, menor_cam
         if arrastrado is None and diario.activo() else None     # P-22b: los arrastres no se graban
     t0 = time.perf_counter()
     grupos = _grupos(boceto)
+    imposible = ""
+    if previo is not None and arrastrado is not None and previo.mensaje in (RADIOS_DISTINTOS, ANGULO_CONTRADICE):
+        # ya en conflicto: arrastrar tampoco deforma para «cumplir» (solo entonces: en uno bien, al estirar un radio
+        # o un arco la tangencia tiene que seguir mandando)
+        sacadas = [_sin_imposibles(boceto, valores_cotas or {}, g) for g in grupos]
+        grupos, imposible = [g for g, _ in sacadas], next((a for _, a in sacadas if a), "")
     quietos = boceto.guias_quietas() if boceto.patrones else ()    # H97: antes de que el solver mueva nada
     r = _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referencia, grupos, quieta, tangentes)
     if boceto.patrones:        # también con un conflicto: puede ser de otra parte del boceto
         r = _seguir_guias(boceto, valores_cotas or {}, r, grupos, quietos, arrastrado, previo, referencia)
+    if imposible:
+        r.estado, r.mensaje = "inconsistente", imposible
     r.grupos = len(grupos)           # REN-01: el registro de uso anota cuántas partes independientes se resolvieron
     if pedido is not None:
         diario.anotar(pedido, r, time.perf_counter() - t0)
@@ -1962,6 +1973,16 @@ def _cuelga(b, g, movidos, copias):
                 if v.tipo != "igual" and not (v.tipo == "patron" and v.entidades[1] in movidos)
                 for e in v.entidades for clase, q in _claves(b, e) if clase == "p")
             or any(c.id not in copias and movidos.intersection(c.puntos()) for c in g["curvas"]))
+
+
+def _sin_imposibles(b, valores, g):
+    """La parte `g` sin las restricciones que solo se «cumplían» deformando la geometría, y el aviso ("" si no hay)."""
+    aviso = ""
+    for buscar, texto in ((_tangencias_imposibles, RADIOS_DISTINTOS), (_angulos_imposibles, ANGULO_CONTRADICE)):
+        if malas := buscar(b, valores, g):
+            g = {**g, "restricciones": [r for r in g["restricciones"] if r.id not in malas]}
+            aviso = texto
+    return g, aviso
 
 
 def _tangencias_imposibles(b, valores, g):
@@ -2021,11 +2042,8 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
             libres_p |= lp
             libres_r |= lr
             continue
-        for buscar, aviso in ((_tangencias_imposibles, "Concéntricas y tangentes: radios distintos."),
-                              (_angulos_imposibles, "El ángulo contradice a la restricción.")):
-            if malas := buscar(boceto, valores, g):     # se resuelve sin ellas: la geometría no se deforma para cumplir
-                g = {**g, "restricciones": [r for r in g["restricciones"] if r.id not in malas]}
-                imposible = aviso
+        g, aviso = _sin_imposibles(boceto, valores, g)
+        imposible = aviso or imposible
         if quieta is not None and arrastrado is None and _en_parte(boceto, g, quieta):
             _cumplir_con_quieta(boceto, valores, g, fijos, quieta)
         for ents in tangentes if arrastrado is None else ():

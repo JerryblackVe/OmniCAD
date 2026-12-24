@@ -2619,3 +2619,33 @@ def test_b1679_el_desfase_sigue_las_uniones_por_coincidente(cerrada, copias):
     nuevas = b.desfase(ids[0], 3)
     assert len(nuevas) == copias and resolver(b, {k: 3.0 for k in b.cotas}).ok
     assert b._extremos_linea(nuevas[0])[1] == pytest.approx(b._extremos_linea(nuevas[1])[0])     # la esquina cierra
+
+
+@pytest.mark.parametrize("caso", ["radios", "angulo"])
+def test_b1670_con_el_boceto_ya_en_conflicto_arrastrar_tampoco_deforma(caso):
+    """Soltar dos veces con `previo` sigue avisando (la caché no guarda la parte sin las restricciones sacadas) y el
+    arrastre no lleva radios ni largos a cero para «cumplir»."""
+    b, valores = Boceto(), {}
+    if caso == "radios":
+        a, c = b.agregar_circulo((0, 0), 12), b.agregar_circulo((30, 0), 5)
+        for tipo in ("tangente", "concentrica"):
+            b.agregar_restriccion(tipo, [a, c])
+        arrastrado, medir = b.curvas[a].centro, lambda: [b.radio(a), b.radio(c)]
+        aviso = solver.RADIOS_DISTINTOS
+    else:
+        l1, l2 = b.agregar_linea((0, 0), (60, 20)), b.agregar_linea((5, 30), (-20, 45))
+        cota = b.agregar_cota("angulo", [l1, l2], "90")
+        valores = {cota: 30.0}
+        resolver(b, valores)
+        b.agregar_restriccion("paralela", [l1, l2])
+        arrastrado, medir = b.curvas[l1].p2, lambda: [math.dist(*b._extremos_linea(l2))]
+        aviso = solver.ANGULO_CONTRADICE
+    r = resolver(b, valores)
+    r = resolver(b, valores, previo=r)
+    assert (r.ok, r.mensaje) == (False, aviso)
+    antes = medir()
+    for _ in range(3):
+        b.puntos[arrastrado].x += 2
+        r = resolver(b, valores, arrastrado, r)
+        assert (r.ok, r.mensaje) == (False, aviso)
+        assert medir() == pytest.approx(antes, abs=0.01)
