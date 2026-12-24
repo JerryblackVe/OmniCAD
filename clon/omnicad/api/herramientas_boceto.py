@@ -672,8 +672,16 @@ def _sincronizar_con_solver(sesion, op, b):
     muestra get_sketch: así recortar, empalmar o copiar calculan sobre lo que el agente ve (la interfaz guarda el
     boceto ya resuelto). Si el boceto no está disponible o está en conflicto, queda la geometría guardada."""
     br = boceto_resuelto(sesion, op)
-    if br is None or not br.solver.ok:
+    if br is not None:
+        adoptar_resuelto(b, br)
+
+
+def adoptar_resuelto(b, br):
+    """Las coordenadas y radios de `br` (el boceto resuelto del paso) pasan a `b`, y `b` queda con `acomodo`: lo que se
+    edite desde acá usa los acomodos nuevos sin que nada se mueva. En conflicto no se toca."""
+    if not br.solver.ok:
         return
+    b.acomodo = True
     r = br.boceto
     for pid, p in b.puntos.items():
         q = r.puntos.get(pid)

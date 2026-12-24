@@ -709,7 +709,7 @@ class LienzoBaseMixin:
             if estaba_ok and not r.ok:
                 self._restaurar(self.historial.pop())
                 self.resolver()
-                self.mensaje.emit("Choca con otra restricción: se deshizo.")
+                self.mensaje.emit(r.aviso or "Choca con otra restricción: se deshizo.")
                 return False
             if not circular and self.cierra_circulo(self.b):      # B-2033: Terminar lo iba a rechazar recién al final
                 self._restaurar(self.historial.pop())
