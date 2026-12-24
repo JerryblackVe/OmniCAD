@@ -604,8 +604,17 @@ class OpAgujero(_OpCrear):
             opciones.update(diam_avellanado=L("diam_avellanado"), angulo_avellanado=A("angulo_avellanado"))
         return opciones
 
-    def herramientas(self, estado, ctx, rapido=False, variante=0):
-        """Sólidos a restar, uno por agujero."""
+    def exigir_dentro(self, estado, ctx):
+        """B-1396: al CREAR el paso, un punto fuera de la cara que no corta nada es un error."""
+        fuera = set()
+        self._colocaciones(estado, ctx, fuera)
+        if fuera:
+            self.herramientas(estado, ctx, rapido=True)
+
+    def herramientas(self, estado, ctx, rapido=False, variante=0, omitidos=None):
+        """Sólidos a restar, uno por agujero. Un punto fuera de la cara que no corta nada es un error, salvo que se pase
+        la lista `omitidos`: ahí se anota su índice (su sólido vuelve igual: no corta, pero un patrón puede llevarlo
+        sobre material)."""
         p, sc = self.p, _sc()
         if p["objetivos"]:
             # Solo sus objetivos: el pasante los abarca (cuerpos ajenos no deben alargar el barrido de la rosca) y el
@@ -631,19 +640,31 @@ class OpAgujero(_OpCrear):
                 herramientas.append(sc.herramienta_agujero(punto, direccion, profundidad=ctx.evaluar(p["profundidad"]),
                                                            **opciones))
         # B-1396: fuera de la cara solo es error si no corta nada (un abocardado sobre un agujero ya hecho sí corta)
-        if any(not any(geo.solapan(herramientas[i], s) for s in solidos) for i in fuera):
-            raise ErrorOperacion("⚠ El punto queda fuera de la cara.")
+        sin_cortar = {i for i in fuera if not any(geo.solapan(herramientas[i], s) for s in solidos)}
+        if sin_cortar:
+            if omitidos is None:
+                raise ErrorOperacion("⚠ El punto queda fuera de la cara.")
+            omitidos.extend(sorted(sin_cortar))
         return herramientas
 
     def ejecutar(self, estado, ctx):
         p = self.p
-        herramientas = self.herramientas(estado, ctx)
+        # B-2159: un paso guardado (o una pieza que cambió) no pierde los agujeros buenos por uno que quedó afuera
+        omitidos = []
+        herramientas = self.herramientas(estado, ctx, omitidos=omitidos)
+        if omitidos:
+            ctx.aviso(f"⚠ Puntos fuera de la cara, sin agujero: {len(omitidos)}.")
+            if len(omitidos) == len(herramientas):      # nada que cortar, pero queda anotado para un patrón
+                estado.herramientas[self.id] = ((geo.unir_todos(herramientas), "cortar", p.get("objetivos") or "",
+                                                 "solido"),)
+                self._registrar_usados([])
+                return
         # B-506: los del mismo paso, entre sí. shortcut: con rosca modelada no se mide (dos M8 a 8 mm: 5 s; a 7 mm: 14 s,
         # la distancia entre hélices es lenta). B-521: con las crestas tangentes (M8 a 7,99/8/8,01) el cuerpo queda válido
         # y sin aristas de 3+ caras, y el radio exacto del surco depende de la clase y la holgura: medir contra cilindros
         # de ese radio si aparece un caso que rompa.
         if p["rosca"] != "modelada":
-            _sc().exigir_agujeros_separados(herramientas)
+            _sc().exigir_agujeros_separados([h for i, h in enumerate(herramientas) if i not in omitidos])
         if p["rosca"] == "cosmetica":
             ctx.aviso(f"Rosca cosmética {p['designacion']}: no cambia la geometría.")
         elif p["rosca"] == "conico":
@@ -663,7 +684,7 @@ class OpAgujero(_OpCrear):
         ultimo = len(sc._EXTRAS) - 1 if p["rosca"] == "modelada" else 0
         for variante in range(ultimo + 1):
             if variante:
-                herramientas = self.herramientas(estado, ctx, variante=variante)
+                herramientas = self.herramientas(estado, ctx, variante=variante, omitidos=[])
             afectados = aplicar_resultado(estado, ctx, self.id, geo.unir_todos(herramientas), "cortar",
                                           p.get("objetivos") or "")
             vacios = [nombres[c] for c in afectados if c in antes and c not in estado.cuerpos]
