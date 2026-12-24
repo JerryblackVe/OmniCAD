@@ -1,5 +1,6 @@
 ## Registro
-- **2026-12-24 · TANDA-24, 1.ª vuelta.** VENT-1, P-571, SOLIDO-34, B-2075, BOCETO-UNION y B-2117. Fuera: REF-3, SOLIDO-35, PLUG-APP, SDK-REL, 24C y plugins. B-2095 medido cerrado por la 23 (2,69 s y 0,02 s en la PC). Altas hasta B-2128, P-599 y P-600.
+- **2026-12-24 · TANDA-24, SDK-WIN2 y Cortar y unir.** B-2105: candado al dar el permiso (dos plugins lo reescribían a la vez); B-2096 Parcial. Cortar y unir 2.1.3 entra a `plugins_de_fabrica`, sin `DE_FABRICA`. `test_sdk_contenedor_windows.py`.
+- **2026-12-24 · TANDA-24, 1.ª vuelta.** VENT-1, P-571, SOLIDO-34, B-2075, BOCETO-UNION y B-2117. Fuera: REF-3, SOLIDO-35, PLUG-APP, SDK-REL, 24C y plugins. B-2095 medido cerrado por la 23 (2,69 s y 0,02 s en la PC). Altas hasta B-2130 y P-603.
 - **2026-12-24 · P-571.** La fábrica se actualiza al arrancar (`sdk_fabrica._actualizar`) y avisa el plugin que no carga. `test_p571_actualizar_fabrica.py`.
 - **2026-12-24 · SOLIDO-34.** Cerrada al azar, B-2085, B-2037 y B-1993. `test_solido34_cerrada.py`, `test_vaciado_control.py`.
 - **2026-12-24 · VENT-1 (B-2077) y B-2075.** Ventana pintada antes de los diálogos; el aviso «Revisá» vuelve al abrir. `test_b2077_dialogo_con_ventana_pintada.py`, `test_ref1_referencias.py`.

@@ -207,6 +207,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Plugins (Windows):** cargan bien desde el primer arranque.
 - **Documentos recuperados:** al abrir el programa la ventana ya no queda a medio pintar detrás del aviso.
 - **Avisos al abrir:** el aviso «Revisá» de un paso vuelve al abrir el proyecto.
 - **Solevación cerrada:** con perfiles distintos (círculo y cuadrado) ya no falla de a ratos; con línea central avisa si la pared queda muy fina.
