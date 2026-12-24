@@ -3,6 +3,7 @@ import shutil
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
+from zipfile import ZipFile
 
 import pytest
 from PySide6.QtCore import QSettings, QStandardPaths, Qt
@@ -535,3 +536,66 @@ def test_instalar_desde_url_si_falla_dice_un_renglon(app_plugins, monkeypatch):
     assert "demasiado grande" in dlg.estado.text() and "\n" not in dlg.estado.text()
     assert dlg.desde_url.isEnabled()
     dlg.close()
+
+
+def _instaladas(monkeypatch, tmp_path, *nombres):
+    """Una rueda local por nombre, instalada y sin aprobar."""
+    monkeypatch.setattr(sdk, "entry_points", lambda **_: [])
+    (tmp_path / "plugins").mkdir()
+    for n in nombres:
+        (tmp_path / n).mkdir()      # la rueda de prueba con su nombre en el módulo, el manifiesto y la entrada
+        with ZipFile(rueda(tmp_path / n)) as molde, ZipFile(tmp_path / "plugins" / f"{n}.whl", "w") as copia:
+            for m in molde.namelist():
+                copia.writestr(m.replace("prueba", n), molde.read(m).replace(b"prueba", n.encode()))
+    return lambda n: tmp_path / "plugins" / f"{n}.whl"
+
+
+def _tildar_y_aceptar(monkeypatch, respuestas):
+    """Tilda los de `respuestas` ({id: acepta}) y toca Aceptar; devuelve a cuáles se les preguntó."""
+    preguntados = []
+
+    def responder(self):
+        nombre = self.findChildren(QLabel)[0].text().split("»")[0].lstrip("«")
+        preguntados.append(nombre)
+        assert self.windowTitle() == "Activar plugin" and self.boton_ok.text() == "Activar" and self.boton_cancelar.isDefault()
+        return QDialog.Accepted if respuestas.get(nombre) else QDialog.Rejected
+    monkeypatch.setattr(DialogoInstalarPlugin, "exec", responder)
+    monkeypatch.setattr(DialogoPlugins, "_confirmar_sin_aislamiento", lambda self, nombres: True)
+    dlg = DialogoPlugins()
+    for n in respuestas:
+        dlg._items[n].setCheckState(Qt.Checked)
+    dlg._guardar()
+    dlg.close()
+    return preguntados
+
+
+@pytest.mark.parametrize("acepta", [False, True])
+def test_b2156_tildar_uno_sin_aprobar_pregunta_antes(app_plugins, monkeypatch, tmp_path, acepta):
+    ruta = _instaladas(monkeypatch, tmp_path, "prueba")("prueba")
+    assert _tildar_y_aceptar(monkeypatch, {"prueba": acepta}) == ["prueba"]
+    assert sdk.autorizados() == (("prueba",) if acepta else ())
+    r = sdk_aprobaciones.registro("prueba")
+    assert r == ({"sha256": sdk_aprobaciones.huella(ruta), "permisos": sdk_aprobaciones.declarados(ruta)} if acepta else None)
+
+
+def test_b2156_uno_si_y_otro_no(app_plugins, monkeypatch, tmp_path):
+    _instaladas(monkeypatch, tmp_path, "uno", "dos")
+    assert _tildar_y_aceptar(monkeypatch, {"uno": True, "dos": False}) == ["dos", "uno"]
+    assert sdk.autorizados() == ("uno",) and sdk_aprobaciones.registro("uno") and not sdk_aprobaciones.registro("dos")
+
+
+def test_b2156_el_ya_aprobado_no_pregunta_ni_gana_permisos(app_plugins, monkeypatch, tmp_path):
+    ruta = _instaladas(monkeypatch, tmp_path, "prueba")("prueba")
+    previa = sdk_aprobaciones.aprobar("prueba", ruta)
+    assert _tildar_y_aceptar(monkeypatch, {"prueba": False}) == []
+    assert sdk.autorizados() == ("prueba",) and sdk_aprobaciones.registro("prueba") == previa
+
+
+def test_b2156_si_la_rueda_cambia_mientras_pregunta_queda_apagado(app_plugins, monkeypatch, tmp_path):
+    ruta = _instaladas(monkeypatch, tmp_path, "prueba")("prueba")
+    monkeypatch.setattr(DialogoInstalarPlugin, "exec", lambda self: ruta.write_bytes(ruta.read_bytes() + b"x") and QDialog.Accepted)
+    monkeypatch.setattr(DialogoPlugins, "_confirmar_sin_aislamiento", lambda self, nombres: True)
+    dlg = DialogoPlugins()
+    dlg._items["prueba"].setCheckState(Qt.Checked)
+    dlg._guardar()
+    assert sdk.autorizados() == () and sdk_aprobaciones.registro("prueba") is None and dlg.result() != QDialog.Accepted

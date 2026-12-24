@@ -1072,14 +1072,50 @@ class DialogoPlugins(QDialog):
         return QMessageBox.question(self, "Sin aislamiento", f"{texto}\n¿Activar?", QMessageBox.Yes | QMessageBox.No,
                                     QMessageBox.No) == QMessageBox.Yes
 
+    def _preguntar_permisos(self):
+        """B-2156: cada plugin recién tildado sin aprobación vigente se pregunta como al instalarlo; al que se le dice que no
+        se destilda. Devuelve {id: (rueda, sha mostrado, permisos mostrados)} de los aceptados (todavía sin aprobar)."""
+        from .dialogo_instalar_plugin import DialogoInstalarPlugin     # perezoso: importa la galería, que importa este módulo
+        aceptados = {}
+        for nombre in sorted(n for n, i in self._items.items() if i.checkState() == Qt.Checked and n not in sdk.autorizados()):
+            ruta = sdk.carpeta_datos() / "plugins" / f"{nombre}.whl"
+            if not ruta.is_file():
+                continue                                                  # paquete de pip: no hay rueda que aprobar
+            try:
+                sha, permisos = sdk_aprobaciones.huella(ruta), sdk_aprobaciones.declarados(ruta)
+                previa = sdk_aprobaciones.registro(nombre)
+                if previa and previa["sha256"] == sha and set(permisos) <= set(previa["permisos"]):
+                    continue                                              # los de fábrica y los ya aprobados
+                pregunta = DialogoInstalarPlugin(nombre, [{"key": p, "text": sdk_permisos.PERMISOS[p]} for p in permisos], [], self, activar=True)
+                acepta = pregunta.exec() == QDialog.Accepted
+                pregunta.deleteLater()
+            except (OSError, ValueError, BadZipFile):
+                _LOG.exception("No se pudo leer qué toca %s", nombre)
+                _decir(self.estado, f"No se pudo leer «{nombre}»: queda apagado", True)
+                acepta = False
+            if acepta:
+                aceptados[nombre] = (ruta, sha, permisos)
+            else:
+                self._items[nombre].setCheckState(Qt.Unchecked)
+        return aceptados
+
     def _guardar(self):
         if self._hilo_diagnostico is not None:
             return
+        aceptados = self._preguntar_permisos()
         nombres = [n for n, item in self._items.items() if item.checkState() == Qt.Checked]
         if not self._confirmar_sin_aislamiento(nombres):
             return
         try:
             sdk.guardar_autorizados(nombres)
+            # después de guardar (que aprueba lo que haya): queda lo que se mostró, y si la rueda ya es otra, apagado y sin aprobar
+            if cambiados := [n for n, (ruta, sha, permisos) in aceptados.items() if sdk_aprobaciones.aprobar(n, ruta, permisos)["sha256"] != sha]:
+                for n in cambiados:
+                    sdk_aprobaciones.revocar(n)
+                    self._items[n].setCheckState(Qt.Unchecked)
+                sdk.guardar_autorizados([n for n in nombres if n not in cambiados])
+                _decir(self.estado, f"«{cambiados[0]}» cambió mientras preguntaba: probá de nuevo", True)
+                return
         except Exception:
             _LOG.exception("No se pudo guardar la selección de plugins")
             _decir(self.estado, "No se pudo guardar la selección", True)

@@ -117,7 +117,7 @@ Archivo › Plugins y se respeta (no se reinstalan; el id queda en `plugins_de_f
   se guarda en git.**
 - **Lista central:** `DE_FABRICA` en `clon/omnicad/sdk_fabrica.py`: id, versión exacta de su rueda (la de su `pyproject.toml`) y
   **tope de permisos** que se aprueba solo. Sumar un plugin de fábrica = su carpeta + esa entrada. Si la rueda declara más
-  que el tope, queda instalada pero sin activar ni aprobar (decide la persona en Archivo › Plugins). Al activarlo solo se
+  que el tope, queda instalada pero sin activar ni aprobar (decide la persona en Archivo › Plugins, que al tildarlo muestra sus permisos). Al activarlo solo se
   toca a ese id: no se aprueba a otros plugins. Una marca `plugins_de_fabrica.json` ilegible no cuenta como primer arranque.
 - **Desde el código:** al primer arranque se arma la rueda desde la fuente y se instala; **en el instalador y la app
   congelada:** `instalador/armar.py` arma las ruedas en `clon/omnicad/recursos/plugins_de_fabrica/` antes de congelar y no

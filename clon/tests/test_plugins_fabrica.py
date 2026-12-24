@@ -9,9 +9,14 @@ from tempfile import TemporaryDirectory
 
 import pytest
 
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QLabel
+
 from omnicad import sdk, sdk_aprobaciones, sdk_fabrica, sdk_paquetes
 from omnicad.api import llamar
 from omnicad.api.sesion import Sesion
+from omnicad.ui.dialogo_instalar_plugin import DialogoInstalarPlugin
+from omnicad.ui.dialogo_plugins import DialogoPlugins
 
 
 @pytest.fixture
@@ -281,3 +286,19 @@ def test_las_ruedas_pendientes_se_purgan_antes_de_instalar_la_de_fabrica(entorno
     monkeypatch.setattr(sdk, "entry_points", lambda **_: [])
     sdk._cargar_plugins(lambda *a, **k: None, {}, {})
     assert visto[:2] == ["purgar", "aprovisionar"]
+
+
+def test_b2156_solo_los_que_piden_archivos_preguntan(entorno, monkeypatch):
+    """Los que vienen aprobados se destildan y tildan sin pregunta; al de «archivos» se le pregunta y, si no, sigue apagado."""
+    QApplication.instance() or QApplication([])
+    sdk_fabrica.aprovisionar()
+    sdk.guardar_autorizados(())
+    preguntados = []
+    monkeypatch.setattr(DialogoInstalarPlugin, "exec", lambda self: preguntados.append(self.findChildren(QLabel)[0].text()) or 0)
+    monkeypatch.setattr(DialogoPlugins, "_confirmar_sin_aislamiento", lambda self, nombres: True)
+    dlg = DialogoPlugins()
+    for item in dlg._items.values():
+        item.setCheckState(Qt.Checked)
+    dlg._guardar()
+    assert sorted(p.split("»")[0].lstrip("«") for p in preguntados) == sorted(SIN_ACTIVAR)
+    assert set(sdk.autorizados()) == set(ACTIVOS) and not any(_aprobado(entorno, n) for n in SIN_ACTIVAR)
