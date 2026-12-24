@@ -600,6 +600,88 @@ def test_repetir_el_extruir_hecho_sobre_una_cara_curva(activar, tmp_path, monkey
     assert _volumen(otra) == pytest.approx(_volumen(sesion), abs=1e-6)
 
 
+@pytest.mark.parametrize("nombre,volumen", [("agujero", 5937.2), ("resalte", 6050.3)])
+def test_un_paso_guardado_antes_abre_igual(activar, tmp_path, monkeypatch, nombre, volumen):
+    """Archivos guardados con patrones_pro 1.15.1: repetir la herramienta del paso es solo de los pasos nuevos."""
+    from omnicad import api
+    from omnicad.timeline import operaciones
+
+    viejo = str(Path(__file__).parent / "datos" / f"b2254_{nombre}.omnicad")
+
+    def comprobar(sesion):
+        r = sesion.doc.resultados[-1]
+        assert _volumen(sesion) == pytest.approx(volumen, abs=0.1)
+        assert r.estado == "aviso" and "2 lugar(es) sin pieza" in r.mensaje, r.mensaje
+
+    sesion = api.Sesion()
+    _llamar(sesion, "open_document", path=viejo)
+    comprobar(sesion)
+    op = sesion.doc.operaciones[-1]
+    _llamar(sesion, "edit_feature", feature=op.id, params={"distancia": "20 mm"})      # editarlo no lo pasa a lo nuevo
+    comprobar(sesion)
+    ruta = str(tmp_path / "otra_vez.omnicad")
+    _llamar(sesion, "save_document", path=ruta)
+    otra = api.Sesion()
+    _llamar(otra, "open_document", path=ruta)
+    comprobar(otra)
+
+    with monkeypatch.context() as sin_plugin:        # abierto sin el plugin (congelado) y activado después
+        sin_plugin.delitem(operaciones.TIPOS_OPERACION, TIPO)
+        congelado = api.Sesion()
+        _llamar(congelado, "open_document", path=viejo)
+    congelado.doc.recargar_plugin("patrones_pro")
+    comprobar(congelado)
+
+
+def test_la_copia_del_paso_no_toca_una_pieza_distinta(activar):
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    a = _primitiva(sesion)
+    b = _primitiva(sesion, ancho="30 mm", x="15 mm")          # otra medida, justo donde caería la copia
+    _llamar(sesion, "create_hole", body=a, face=">Z", points=[[3.0, 3.0, 10.0]], diameter="4 mm", depth="5 mm")
+    op = sesion.doc.operaciones[-1]
+    _patron(sesion, objetos=[{"tipo": "operacion", "id": op.id, "nombre": op.nombre}], cantidad=2, distancia="20 mm")
+    assert geo.volumen(sesion.doc.estado_final.cuerpos[b].forma) == pytest.approx(3000)
+    assert "1 lugar(es) sin pieza" in sesion.doc.resultados[-1].mensaje
+
+
+@pytest.mark.parametrize("otra,cantidad,agujeros_b", [({"y": "100 mm"}, 3, 0), ({"x": "60 mm"}, 4, 1)])
+def test_una_pieza_igual_no_impide_repetir_en_la_propia(activar, otra, cantidad, agujeros_b):
+    """Otra barra igual, lejos o justo en el 4.º lugar: la propia recibe sus copias y la otra solo la que le toca."""
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    a = _primitiva(sesion, ancho="60 mm")
+    b = _primitiva(sesion, ancho="60 mm", **otra)
+    _llamar(sesion, "create_hole", body=a, face=">Z", points=[[10.0, 5.0, 10.0]], diameter="4 mm", depth="5 mm")
+    op = sesion.doc.operaciones[-1]
+    _patron(sesion, objetos=[{"tipo": "operacion", "id": op.id, "nombre": op.nombre}], cantidad=cantidad,
+            distancia="20 mm")
+    cuerpos, agujero = sesion.doc.estado_final.cuerpos, math.pi * 4 * 5
+    assert geo.volumen(cuerpos[a].forma) == pytest.approx(6000 - 3 * agujero, abs=0.01)
+    assert geo.volumen(cuerpos[b].forma) == pytest.approx(6000 - agujeros_b * agujero, abs=0.01)
+    assert sesion.doc.resultados[-1].estado == "ok" or "sin pieza" not in sesion.doc.resultados[-1].mensaje
+
+
+def test_piezas_iguales_en_circulo_sin_girar(activar):
+    """Cada pieza igual recibe el agujero en su mismo lugar, aunque el círculo no gire las copias."""
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    ids = [_primitiva(sesion, x=x, y=y) for x, y in (("20 mm", "-5 mm"), ("-5 mm", "20 mm"),
+                                                     ("-30 mm", "-5 mm"), ("-5 mm", "-30 mm"))]
+    _llamar(sesion, "create_hole", body=ids[0], face=">Z", points=[[23.0, -2.0, 10.0]], diameter="4 mm", depth="5 mm")
+    op = sesion.doc.operaciones[-1]
+    _patron(sesion, objetos=[{"tipo": "operacion", "id": op.id, "nombre": op.nombre}], patron="circular",
+            cantidad=4, angulo="360 deg", orientacion="identica", referencia={"tipo": "eje", "id": "Z"})
+    vols = [geo.volumen(sesion.doc.estado_final.cuerpos[i].forma) for i in ids]
+    assert vols == pytest.approx([1000 - math.pi * 4 * 5] * 4, abs=0.01)
+
+
 def _vertices_de(forma):
     return P._vertices(forma)
 
@@ -1500,6 +1582,27 @@ def test_ventana_tocar_el_extruir_de_una_cara_curva_en_el_historial_deja_aceptar
     _aceptar(ventana, panel)
     assert ventana.panel is None and len(ventana.doc.operaciones) == pasos + 1
     assert ventana.doc.resultados[-1].estado in ("ok", "aviso"), ventana.doc.resultados[-1].mensaje
+
+
+def test_ventana_editar_un_paso_guardado_antes_no_lo_cambia(ventana):
+    """Doble clic en el paso viejo, cambiar la cantidad y Aceptar: sigue con las reglas con que se guardó."""
+    from PySide6.QtWidgets import QApplication
+    from omnicad import api
+
+    ventana.abrir_ruta(str(Path(__file__).parent / "datos" / "b2254_agujero.omnicad"), preguntar=False)
+    QApplication.processEvents()
+    sesion = api.Sesion(ventana.doc)
+    paso = ventana.doc.operaciones[-1].id
+    ventana.editar_operacion(paso)
+    QApplication.processEvents()
+    panel = ventana.panel
+    w = panel.widgets["cantidad"]
+    w.setValue(4)
+    QApplication.processEvents()
+    _aceptar(ventana, panel)
+    assert ventana.panel is None and ventana.doc.operacion(paso).p["version_repetir"] == 1
+    assert _volumen(sesion) == pytest.approx(5937.2, abs=0.1)
+    assert "3 lugar(es) sin pieza" in ventana.doc.resultados[-1].mensaje, ventana.doc.resultados[-1].mensaje
 
 
 def test_ventana_lugar_sin_pieza_se_avisa(ventana, monkeypatch):

@@ -615,3 +615,18 @@ def test_b2254_simetria_repite_el_relieve_de_una_cara_curva(tmp_path, monkeypatc
     _ok(otra, "open_document", path=ruta)
     assert [r.estado for r in otra.doc.resultados] == [r.estado for r in s.doc.resultados]
     assert _volumen_de(otra) == pytest.approx(_volumen_de(s), abs=1e-6)
+
+
+def test_las_herramientas_de_los_pasos_no_se_pueden_tocar_al_leerlas(monkeypatch):
+    """Un plugin lee `estado.herramientas`: la copia de estado es superficial, así que adentro no hay listas."""
+    monkeypatch.setattr(documento, "_barata", lambda d: False)
+    s = api.Sesion()
+    _ok(s, "create_cylinder", radius=30, height=40)
+    cuerpo, = s.doc.estado_final.cuerpos
+    cara = _ok(s, "find_faces", selector="%CYLINDER")["faces"][0]["id"]
+    boceto = _ok(s, "create_sketch", plane=cara)["sketch"]["id"]
+    _ok(s, "draw_rectangle", sketch=boceto, center_x=0, center_y=0, width=6, height=6)
+    _ok(s, "extrude", sketch=boceto, distance=1, operation="join")                     # la anota el repujado
+    _ok(s, "create_hole", body=cuerpo, face=">Z", points=[[0, 0, 40]], diameter=4, depth=5)    # y `aplicar_resultado`
+    registros = [r for rs in s.doc.estado_final.herramientas.values() for r in rs]
+    assert len(registros) >= 2 and all(isinstance(r, tuple) and not isinstance(r[2], list) for r in registros), registros

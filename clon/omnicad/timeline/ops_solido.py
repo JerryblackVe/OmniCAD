@@ -471,7 +471,7 @@ class OpRepujado(_OpCrear):
         for c, forma in zip(cuerpos, nuevas, strict=True):
             c.forma = forma
         # como `aplicar_resultado`: el patrón y la simetría repiten la herramienta del paso (B-2254)
-        estado.herramientas[self.id] = tuple((h, operacion, [cuerpos[i].id], "solido") for i, h, operacion in usadas)
+        estado.herramientas[self.id] = tuple((h, operacion, (cuerpos[i].id,), "solido") for i, h, operacion in usadas)
         self._registrar_usados(list(por_cuerpo))
 
 
@@ -922,7 +922,8 @@ def _patronear_caras(op, estado, ctx, copias, trsfs, operacion, objetivo):
     forma = _sc().patronear_caras(tocados[0].forma, copias, trsfs, operacion)
     if forma is None:
         return None
-    estado.herramientas[op.id] = estado.herramientas.get(op.id, ()) + ((herramienta, operacion, objetivo, "solido"),)
+    anotado = tuple(objetivo) if isinstance(objetivo, list) else objetivo
+    estado.herramientas[op.id] = estado.herramientas.get(op.id, ()) + ((herramienta, operacion, anotado, "solido"),)
     if operacion == "cortar":
         return poner_resultado(estado, ctx, op.id, tocados[0], forma)
     tocados[0].forma = forma

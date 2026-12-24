@@ -510,7 +510,7 @@ CAPACIDADES = {
     "repetible_con_seleccion": "1.86", "asa_ancla_calculada": "1.87",
     "geo_muestrear_cara": "1.88", "geo_compuesto": "1.88",
     "tarjeta_viva": "1.89",
-    "herramientas_de_paso": "1.90",
+    "herramientas_de_paso": "1.90", "params_al_abrir": "1.90",
 }
 
 

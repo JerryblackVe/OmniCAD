@@ -17,6 +17,9 @@ La regla está en `pyproject.toml`: cada paquete nuevo lleva número nuevo
 (`plugin_patrones_pro__patron_v1`) **no cambia** con la versión del paquete;
 solo se crea un `patron_v2` si un parámetro ya guardado cambia de significado.
 
+- **1.16.1** — Un paso guardado antes de la 1.16.0 vuelve a dar lo mismo que daba (la herramienta se repite solo en los
+  pasos nuevos, `version_repetir`). La copia de un agujero o un corte no toca una pieza distinta, y tener otra pieza
+  igual en el diseño ya no impide repetirlo en la propia.
 - **1.16.0** — Repetir un paso que une o corta sin crear cuerpos (Extruir o Repujado sobre una cara curva, un agujero,
   un corte) cuando no hay otra pieza igual copia lo que ese paso hizo, sobre la misma pieza. Con piezas iguales, y en
   un chaflán o un empalme, sigue como antes. Una copia que no toca nada no se aplica («lugar sin pieza»). Pide SDK 1.90.

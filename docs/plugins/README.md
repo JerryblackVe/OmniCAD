@@ -715,6 +715,9 @@ Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, ext
 - Desde SDK 1.90 (capacidad `herramientas_de_paso`): `estado.herramientas.get(ent.cuerpo, ())` son las herramientas
   del paso elegido, `(forma, "unir" | "cortar" | "intersecar" | "nuevo", objetivo, tipo)`, para repetirlas; y
   `geo.se_tocan(a, b)` dice si dos formas se tocan.
+- Desde SDK 1.90 (capacidad `params_al_abrir`): cuando un parámetro nuevo cambia lo que calcula una operación, ponelo en
+  `PARAMS` con el valor de hoy y en `PARAMS_AL_ABRIR = {clave: valor de antes}`: los pasos ya guardados, que no traen la
+  clave, lo reciben al abrir y dan el mismo resultado que antes.
 - Desde SDK 1.73, `componente`/`componentes` y `boceto`/`bocetos` (capacidad `componentes_y_bocetos_en_seleccion`): al resolverlos
   con `resolver_seleccion`, un componente trae en `.forma` todos sus cuerpos y los de sus hijos (un compuesto) y un boceto entero
   trae `.plano` y `.boceto` (el boceto resuelto, con sus `perfiles`). Por MCP y CLI se manda la referencia completa; con un id de `find_*` no, porque no tiene.
