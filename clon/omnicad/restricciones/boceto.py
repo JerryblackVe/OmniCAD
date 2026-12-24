@@ -80,6 +80,10 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
     EJE_Y = -2
 
     def __init__(self):
+        # Acomodos al cambiar una cota (B-2049, B-2097, B-2098, B-2120, B-2121): la receta guarda el boceto como se dibujó
+        # y lo vuelve a resolver al abrir, así que uno guardado sin la marca se resuelve como antes. La recibe cuando se
+        # guardan sus coordenadas ya resueltas (`adoptar_resuelto`).
+        self.acomodo = True
         self.puntos = {}
         self.curvas = {}
         self.objetos = {}              # jerarquía vectorial; curvas originales + matrices, sin duplicar geometría
@@ -285,6 +289,8 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
              "curvas": [c.a_dict() for c in self.curvas.values()],
              "restricciones": [r.a_dict() for r in self.restricciones.values()],
              "cotas": [c.a_dict() for c in self.cotas.values()]}
+        if self.acomodo:
+            d["acomodo"] = 1        # una app anterior la ignora
         if self.proyecciones:
             d["proyecciones"] = copy.deepcopy(self.proyecciones)
         if self.patrones:
@@ -309,6 +315,7 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
     def desde_dict(cls, d):
         b = cls()
         b._siguiente = d.get("siguiente_id", 1)
+        b.acomodo = bool(d.get("acomodo"))
         b.partidas = dict(d.get("partidas", []))
         b.proyecciones = copy.deepcopy(d.get("proyecciones", []))
         for n, r in enumerate(b.proyecciones, 1):          # los proyectos viejos no numeraban sus proyecciones

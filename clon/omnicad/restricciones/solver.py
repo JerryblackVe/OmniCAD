@@ -2396,7 +2396,7 @@ def _acomodar_cotas(sis, ancla):
         # La cota de un vértice virtual a un punto (el tamaño de un chaflán) corre el corte: no estira ningún lado.
         virtuales = [sum(r.tipo == "coincidente" and r.entidades[0] == p and isinstance(sis.b.curvas.get(r.entidades[1]), Linea)
                          for r in sis._restricciones) > 1 for p in (viejo, nuevo)]
-        if virtuales[0] == virtuales[1]:
+        if sis.b.acomodo and virtuales[0] == virtuales[1]:
             (x1, y1), (x2, y2) = sis.b.coords(viejo), sis.b.coords(nuevo)
             sis.medidas.append((x2 - x1, y2 - y1, viejo))
         if nuevo not in sis.idx_p:
@@ -2409,6 +2409,8 @@ def _acomodar_cotas(sis, ancla):
             ancla[j] = ay + math.copysign(v, by - ay)
         elif d > TOLERANCIA:
             ancla[i], ancla[j] = ax + (bx - ax) * v / d, ay + (by - ay) * v / d
+        if not sis.b.acomodo:
+            continue
         cortes = _cortes(sis.b) if cortes is None else cortes
         if not any({viejo, nuevo} - {v} <= set(sis.b.curvas[k].extremos()) for k, v in cortes.items()):
             _correr_con_los_cortes(sis, ancla, previa, cortes)      # una medida del propio corte no: ese corre solo
@@ -2613,7 +2615,7 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
     paso = 1e-7 if con_rango else PASO_JACOBIANO_LM
     acercar = arrastrado is None and bool(sis.largos_angulo)     # B-786: pasada previa en cada corrida
     gira = arrastrado is None and any(abs(f(inicio)[0]) >= TOLERANCIA_ACEPTA_ARRASTRE for f in sis.giros)
-    corte = _solo_el_corte(sis, paso) if arrastrado is None else None
+    corte = _solo_el_corte(sis, paso) if arrastrado is None and sis.b.acomodo else None
     if sis.no_entra:                 # sin x: no se escribe nada y `_resolver` lo informa
         return None, 0.0, None, None
     if corte is not None:      # ya cumple todo sin tocar lo demás: ni giros ni lados que acomodar
