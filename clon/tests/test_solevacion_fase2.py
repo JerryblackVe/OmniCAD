@@ -90,7 +90,7 @@ def test_b1059_lazo_radial_cerrado_es_sano():
     assert completa and cantidad == 0
     solido = sc.solevar(secciones, cerrada=True)
     # un toro de R30 r5 pesa 14804
-    assert geo.es_valida(solido) and geo.volumen_exacto(solido) == pytest.approx(14373, rel=1e-3)   # B-1956: liso, 97 % del toro
+    assert geo.es_valida(solido) and geo.volumen_exacto(solido) == pytest.approx(12880.53, rel=1e-3)  # B-1956: como Fusion
 
 
 def test_b1059_un_cruce_real_sigue_marcado():

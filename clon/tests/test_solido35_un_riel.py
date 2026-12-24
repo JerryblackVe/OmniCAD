@@ -103,7 +103,7 @@ def test_b1967_la_lamina_sigue_el_mismo_codo():
     assert geo.area(cuerpo.forma) == pytest.approx(2 * math.pi * 10 * 40 * math.pi / 2, rel=0.005)
 
 
-@pytest.mark.parametrize("giro,avisa", [(90, True), (45, True), (20, False)])
+@pytest.mark.parametrize("giro,avisa", [(90, True), (44, True), (45, False), (20, False)])   # a 45° Fusion casi no angosta
 def test_b1964_un_riel_que_tuerce_la_seccion_avisa(giro, avisa):
     d = Pieza()
     a = d.boceto(_lados(CUADRADO))
