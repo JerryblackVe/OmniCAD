@@ -443,6 +443,7 @@ def _cambios_de_historia(ref):
 # ---------------------------------------------------------------- búsqueda
 _GEOM_LIBRE = ("bspline", "otra")
 _UMBRAL_POR_POSICION = 1.0      # distancia máxima para aceptar la subforma que ocupa la misma posición (ver `resolver`)
+_LEJOS = 0.45      # más allá, la gemela que señala el número de orden casi no puede ser la referida (ver `_por_entorno`)
 
 
 def _distancia(tipo, f, g, escala):
@@ -581,12 +582,13 @@ def resolver(forma, ref, umbral=0.35):
     caja, subs, firmas = _firmas(forma, tipo, "rel" in ref["firma"])
     escala = max(math.dist(caja[0], caja[1]), 1e-6) if caja else 1.0
     distancias = [_distancia(tipo, ref["firma"], g, escala) for g in firmas]
-    i = _por_firma(ref, subs, firmas, distancias, umbral)
+    i = de_firma = _por_firma(ref, subs, firmas, distancias, umbral)
     entorno = ref.get("entorno")
     if not _entorno_valido(entorno):
         entorno = None
     avisar = False      # True: avisa siempre; False: solo si la geometría la hace dudosa
-    seguro = reordenado = faltan = False
+    seguro = reordenado = faltan = girado = False
+    tope = 0            # hasta qué nivel coincide la vecindad más parecida
     movido, cortado, repartido = _cambios_de_historia(ref)
     # La geometría del cuerpo no cambió (a lo sumo el orden de sus caras) y la referida está en su lugar: es esa, sin
     # calcular el entorno ni avisar.
@@ -625,8 +627,11 @@ def resolver(forma, ref, umbral=0.35):
                 and (hondo[i] < tope or entorno[7][2][1] == 1)):
             return subs[i]
         if tope and not girado:
-            i, seguro, dudosa = _por_entorno(ref, firmas, distancias, i, hondo, cuerpo)
-            avisar = avisar or dudosa
+            i, seguro, dudosa = _por_entorno(ref, firmas, distancias, i, hondo, cuerpo, movido)
+            # Un patrón cambió de cantidad, hay más iguales que antes (y solo de primer nivel) y la elegida no está en la
+            # posición que tenía la referida: en su lugar pudo caer otra instancia.
+            avisar = avisar or dudosa or bool(repartido and tope == 1 and i != ref.get("indice")
+                                              and hondo.count(1) > entorno[7][0][1])
     if i is None:
         return None
     if faltan and not _quieta(ref, firmas[i]):      # y la elegida no está donde estaba: es otra o se movió
@@ -643,9 +648,19 @@ def resolver(forma, ref, umbral=0.35):
             # referida, o el cuerpo se giró.
             avisar = distancias[i] <= 1e-6 and _gemelas(firmas[i], firmas[j])
     # Con un corte nuevo, la elegida que no está donde estaba es dudosa si el corte pudo llevarse ese lugar.
-    avisar = avisar or movido or (cortado and not _quieta(ref, firmas[i], con_tamano=True)
-                                  and _fuera(forma, ref["firma"][_PUNTO_REPRESENTATIVO[tipo]]))
-    if avisar or not (seguro or (en_su_posicion and _quieta(ref, firmas[i], con_tamano=True))):
+    quitado = (cortado and not _quieta(ref, firmas[i], con_tamano=True)
+               and _fuera(forma, ref["firma"][_PUNTO_REPRESENTATIVO[tipo]]))
+    avisar = avisar or movido or quitado
+    # Nada señala a otra: la historia dice que no hubo giro, patrón con otra cantidad ni corte que se llevara el lugar,
+    # la vecindad coincide a dos niveles o más y no quedan menos iguales que antes, el número de orden apunta a la
+    # elegida, la firma también (salvo que su vecindad fuera única y lo siga siendo) y ninguna otra quedó justo en el
+    # lugar de la referida. Lo que cambió son medidas y avisar ahí es ruido. Sin historia no se sabe.
+    dudas = _DUDAS.get()
+    firme = (tope >= 2 and not (girado or movido or quitado or repartido or faltan) and bool(dudas and dudas[2])
+             and i == _del_orden(entorno, hondo)
+             and (i == de_firma or entorno[7][tope - 1][1] == 1 == hondo.count(tope))
+             and not any(k != i and _quieta(ref, g, con_tamano=True) for k, g in enumerate(firmas)))
+    if not firme and (avisar or not (seguro or (en_su_posicion and _quieta(ref, firmas[i], con_tamano=True)))):
         _anotar_si_es_dudosa(ref, i, distancias, avisar)
     return subs[i]
 
@@ -679,7 +694,15 @@ def _entorno_valido(e):
             and numeros(rigidas, 3) and len(rigidas) == 4)
 
 
-def _por_entorno(ref, firmas, distancias, i, hondo, cuerpo):
+def _del_orden(entorno, hondo):
+    """Índice que señala el número de orden entre las de vecindad más parecida, o None si ya no hay tantas."""
+    tope = max(hondo)
+    mejores = [k for k, n in enumerate(hondo) if n == tope]
+    m = entorno[7][tope - 1][0]
+    return mejores[m] if m < len(mejores) else None
+
+
+def _por_entorno(ref, firmas, distancias, i, hondo, cuerpo, movido):
     """(índice o None, seguro, avisar) entre las subformas cuya vecindad coincide hasta más lejos. `i` es la que daría
     la sola firma.
 
@@ -690,21 +713,28 @@ def _por_entorno(ref, firmas, distancias, i, hondo, cuerpo):
     entorno = ref["entorno"]
     tope = max(hondo)
     mejores = [k for k, n in enumerate(hondo) if n == tope]
-    m, cuantas = entorno[7][tope - 1]
-    orden = mejores[m] if m < len(mejores) else None
+    cuantas = entorno[7][tope - 1][1]
+    orden = _del_orden(entorno, hondo)
     falta = orden is None       # quedan menos iguales que su número de orden: puede no estar
     if len(mejores) == 1:
         k = mejores[0]
         if entorno[3] == cuerpo[0]:
             # Cambió cuál es el lado más largo: podría ser un giro, y entonces se mira si es dudosa.
             return k, entorno[4] == cuerpo[1], falta
-        return (i if i == k else None), False, falta
+        # La de la firma es exacta y sigue en su posición: la de la vecindad es otra. Vale la exacta, con aviso.
+        intacta = (i is not None and not movido and distancias[i] <= 1e-6 and ref.get("indice") == i
+                   and ref.get("de") == len(distancias))
+        return (i if i == k or intacta else None), False, falta or (intacta and i != k)
     if i not in mejores:
         return None, False, False      # la firma no la encuentra entre las iguales: se perdió
-    # El número de orden desempata entre gemelas (las instancias de un patrón). Si la que señala no tiene la misma
-    # forma que la de la firma, y esta se parece mucho más a la referida, comparten solo una vecindad pobre.
-    if orden is not None and not _gemelas(firmas[i], firmas[orden]) and distancias[i] < 0.5 * distancias[orden]:
-        return i, False, False
+    # El número de orden desempata entre gemelas (las instancias de un patrón). No vale si la de la firma se parece
+    # mucho más a la referida y la que señala es de otra forma (comparten solo una vecindad pobre), o quedó lejos sin que
+    # el cuerpo se girara (OpenCascade repartió las instancias en otro orden): ahí la de la firma, con aviso.
+    if orden is not None and distancias[i] < 0.5 * distancias[orden]:
+        if not _gemelas(firmas[i], firmas[orden]):
+            return i, False, False
+        if not movido and distancias[orden] > _LEJOS:
+            return i, False, True
     if orden is not None:
         if i == orden:
             # La cara o arista se movió (ni en su lugar ni en su lugar dentro de la caja) y hay otras iguales: el orden

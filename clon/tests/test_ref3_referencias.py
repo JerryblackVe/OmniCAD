@@ -399,3 +399,84 @@ def test_el_numero_de_orden_no_pasa_por_encima_de_una_arista_de_otra_forma():
     cuerpo, = s.doc.estado_en(s.doc.indice(chaflan.id)).cuerpos.values()
     elegida = refs.firma(refs.resolver(cuerpo.forma, chaflan.p["aristas"][0]))
     assert elegida["medio"][1] == pytest.approx(20) and elegida["largo"] > 90
+
+
+def _disco(radio, circulo):
+    """Disco con un agujero central y otros cuatro iguales en círculo, el primero en +x."""
+    forma = geo.cilindro(radio, 8, (0, 0, 0))
+    for k in range(4):       # con cos/sin como un patrón circular: esos 1e-15 cambian el orden de las caras
+        giro = math.pi * k / 2
+        forma = geo.booleano(forma, geo.cilindro(4, 60, (circulo * math.cos(giro), circulo * math.sin(giro), -10)), "cortar")
+    return geo.booleano(forma, geo.cilindro(8, 60, (0, 0, -10)), "cortar")
+
+
+@pytest.mark.parametrize("lejos", [refs._LEJOS, math.inf], ids=["regla", "sin_regla"])
+def test_el_numero_de_orden_no_manda_a_una_gemela_lejana(monkeypatch, lejos):
+    """Al agrandar el disco OpenCascade entrega las caras en otro orden y el número de orden señalaba el agujero de
+    enfrente."""
+    monkeypatch.setattr(refs, "_LEJOS", lejos)
+    antes, despues = _disco(40, 28), _disco(60, 45)
+    sub, avisos = _resolver_con(despues, refs.referencia("c", _borde_en(antes, 28, 0, 8), antes))
+    assert sub.IsSame(_borde_en(despues, 45 if lejos != math.inf else -45, 0, 8)) and avisos
+
+
+@pytest.mark.parametrize("con_historia", [True, False])
+def test_un_cambio_de_medidas_con_todo_de_acuerdo_no_avisa(con_historia):
+    """Agrandar la caja corre la arista de atrás: la vecindad, el número de orden y la firma señalan la misma y la
+    historia no trae nada raro. Sin historia no se sabe, y el aviso queda."""
+    def pieza(ancho, alto):
+        forma = geo.caja(80, ancho, alto, (-40, -ancho / 2, 0))
+        forma = geo.booleano(forma, geo.cilindro(4, 60, (22, 6, -10)), "cortar")
+        return geo.booleano(forma, geo.caja(20, 12, 10, (-10, -ancho / 2, alto - 6)), "cortar")
+
+    def arista(forma, y):
+        return next(a for a in refs.subformas(forma, "arista") if math.dist(refs.firma(a)["medio"], (0, y, 0)) < 1e-6)
+
+    antes, despues, avisos = pieza(50, 20), pieza(200, 200), []
+    ref = refs.referencia("c", arista(antes, 25), antes)
+    with refs.anotar_dudas(avisos, "p", (lambda cuerpo: {"giros": [], "cortes": [], "patrones": []}) if con_historia else None):
+        sub = refs.resolver(despues, ref)
+    assert sub.IsSame(arista(despues, 100)) and bool(avisos) is not con_historia
+
+
+def _documento(*pasos):
+    """Un documento armado por la API, más una función para seguir agregando pasos."""
+    s = Sesion()
+
+    def paso(nombre, **argumentos):
+        r = api.llamar(s, nombre, argumentos)
+        assert r["ok"], r
+        return s.doc.operaciones[-1].id if s.doc.operaciones else None
+
+    for nombre, argumentos in pasos:
+        paso(nombre, **argumentos)
+    return s, paso
+
+
+def test_al_cambiar_la_cantidad_la_instancia_que_cae_en_su_lugar_avisa():
+    """De 4 a 8 agujeros, en el lugar del segundo (a 90°) cae otro: se lo toma, pero con aviso."""
+    s, paso = _documento(("create_cylinder", dict(radius=40, height=8)))
+    hoyo = paso("create_cylinder", radius=4, height=60, x=28, y=0, z=-10, operation="cut")
+    patron = paso("circular_pattern", features=[hoyo], count=4)
+    paso("create_cylinder", radius=8, height=60, z=-10, operation="cut")
+    paso("create_box", length=20, width=10, height=60, x=0, y=40, z=-10, operation="cut")
+    cuerpo, = s.doc.estado_final.cuerpos.values()
+    paso("fillet", edges=f"{cuerpo.nombre}/E24", radius=1, tangent_chain=False)
+    paso("edit_feature", feature=patron, params={"n": 8})
+    assert "Revisá" in s.doc.resultados[-1].mensaje
+
+
+def test_la_cara_exacta_en_su_posicion_no_se_pierde_por_la_vecindad():
+    """Al acercar el taco al centro las caras vienen en otro orden y la vecindad señalaba otra: el agujero que no se
+    movió sigue siendo el del vaciado."""
+    s, paso = _documento(("create_parameter", dict(name="D", expression="20 mm")),
+                         ("create_box", dict(length=60, width=40, height=10, x=0, y=-20, anchor="corner")),
+                         ("create_box", dict(length=12, width=16, height=15, x="D", y=0, z=9, operation="join")),
+                         ("create_cylinder", dict(radius=4, height=60, x=48, y=0, z=-10, operation="cut")))
+    cuerpo, = s.doc.estado_final.cuerpos.values()
+    paso("mirror", bodies=[cuerpo.nombre], plane="YZ", combine=True)
+    paso("create_cylinder", radius=4, height=60, x=0, y=5, z=-10, operation="cut")
+    paso("create_box", length=20, width=10, height=60, x=60, y=20, z=-10, operation="cut")
+    paso("shell", body=cuerpo.nombre, faces=[f"{cuerpo.nombre}/F19"], thickness=1, tangent_chain=False)
+    paso("set_parameter", name="D", expression="10 mm")
+    assert s.doc.resultados[-1].estado != "error", s.doc.resultados[-1].mensaje
