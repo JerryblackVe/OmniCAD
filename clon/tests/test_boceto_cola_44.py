@@ -2,9 +2,10 @@
 import math
 import time
 
+import numpy as np
 import pytest
 
-from omnicad.restricciones import Boceto, resolver
+from omnicad.restricciones import Boceto, resolver, boceto_geometria as geometria
 from omnicad.restricciones.solver import dominio, evaluar_primitiva
 import test_boceto_cola_37b as cola
 from test_boceto_cola_37b import _seguir_con
@@ -141,6 +142,18 @@ def test_b2234_sin_la_simetria_deformar_la_original_no_mueve_la_ex_gemela(cuanta
     b.puntos[pid].x += 1.0
     assert resolver(b, arrastrado=pid).ok and resolver(b).ok
     assert max(map(math.dist, antes, muestras())) < 1e-6
+
+
+@pytest.mark.parametrize("m,cerrada", [(1, False), (3, False), (3, True), (16, False), (16, True)])
+def test_b2071_la_spline_chica_resuelta_en_denso_es_la_misma_curva(m, cerrada, monkeypatch):
+    Q = [(7.0 * i, 5.0 * math.sin(1.7 * i)) for i in range(m + 1)]
+    Q += [Q[0]] * cerrada
+    manijas = None if cerrada else {1: ((10.0, 3.0), (0.5, 0.1))}
+    densa = geometria._quintica_fusion(Q, cerrada, manijas)
+    monkeypatch.setattr(geometria, "_MAX_DENSA", 0)
+    dispersa = geometria._quintica_fusion(Q, cerrada, manijas)
+    assert densa[1:] == dispersa[1:]
+    assert np.abs(np.array(densa[0]) - np.array(dispersa[0])).max() < 1e-8
 
 
 def test_b2234_la_simetria_entre_dos_splines_tambien_corta_el_enlace():

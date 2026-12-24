@@ -261,6 +261,9 @@ _GAUSS_X, _GAUSS_W = np.polynomial.legendre.leggauss(6)     # exacta para |C^(k)
 _PESOS_ENERGIA = (0.0, 1.0, 0.03906249762079824, 0.008)     # C, C', C'', C''' (los de Fusion por defecto)
 
 
+_MAX_DENSA = 16     # segmentos: hasta acá la quíntica de ajuste se resuelve densa
+
+
 @functools.lru_cache(maxsize=64)
 def _energia_quintica(m):
     """(nudos, 2H) de la quíntica de ajuste con m segmentos: solo dependen de m (caché: arrastrar un punto no la rehace).
@@ -329,6 +332,18 @@ def _quintica_fusion(Q, cerrar, derivadas, sensible=False):
             fa += [fila] * (2 * p + 2)
             ca += [*range(p + 1), *range(n - p - 1, n)]
             va += [*_base_derivada(nudos, p, 0.0, p, orden), *(-x for x in _base_derivada(nudos, p, 1.0, n - 1, orden))]
+    if m <= _MAX_DENSA and not sensible:    # B-2071: armar las dispersas de una spline chica costaba 4× resolverla
+        A = np.zeros((len(B), n))
+        np.add.at(A, (fa, ca), va)
+        A *= (escala := abs(H2.data).max() / abs(A).max(axis=1, keepdims=True))
+        K = np.zeros((n + len(B),) * 2)
+        K[H2.row, H2.col], K[n:, :n], K[:n, n:] = H2.data, A, A.T
+        D = np.vstack([np.zeros((n, 2)), B * escala])
+        try:
+            Z = np.linalg.solve(K, D)
+        except np.linalg.LinAlgError:       # singular (puntos repetidos): mínimos cuadrados
+            Z = _resolver_lineal(K, D)
+        return list(map(tuple, Z[:n].tolist())), nudos, p
     A = sparse.csr_matrix((va, (fa, ca)), shape=(len(B), n))
     escala = abs(H2).max() / abs(A).max(axis=1).toarray()   # filas a la escala de H (h^-5): sin esto se pierde
     A, B = sparse.diags(escala[:, 0]) @ A, B * escala       # precisión en la punta con muchos puntos (1e-4 mm con 41)
