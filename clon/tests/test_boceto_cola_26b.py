@@ -6,7 +6,8 @@ import pytest
 import test_boceto_rep_pantalla as base
 import test_boceto_reparacion as rep
 from omnicad import api
-from omnicad.restricciones import objetos
+from omnicad.restricciones import Boceto, objetos
+from omnicad.timeline.operaciones import OpBoceto
 
 app_qt, ventana_del_modulo, ventana = base.app_qt, base.ventana_del_modulo, base.ventana      # las mismas fixtures
 
@@ -82,3 +83,44 @@ def test_b2031_el_objeto_con_formula_sigue_a_la_cota_con_el_boceto_abierto(venta
     assert _ancho(lz.b, oid) == pytest.approx(25, abs=1e-6)
     assert ventana.modo_boceto.terminar() is True
     assert _ancho(ventana.doc.estado_final.bocetos[op.id].boceto, oid) == pytest.approx(25, abs=1e-6)
+
+
+# ------------------------------------------------------------ B-2032: un círculo por la referencia de OTRO boceto
+def _con_referencia_en_otro_boceto(v, parametro):
+    """El boceto A de `_empezar` (d1 = 40) y uno B con «d8 = d1» y la referencia d9 sobre la misma línea."""
+    lz, _abajo, _costado, d1, _d2 = rep._empezar(v)
+    assert v.modo_boceto.terminar() is True
+    a = v.doc.operaciones[-1].id
+    b = Boceto()
+    linea = b.agregar_linea((0, 0), (40, 0))
+    for nombre, expresion, referencia in (("d8", "d1", False), ("d9", "0", True)):
+        b.cotas[b.agregar_cota("distancia", [linea], expresion, referencia=referencia)].nombre = nombre
+    v.doc.agregar(OpBoceto(v.doc.nuevo_id(), "B", plano="XY", boceto=b))
+    if parametro:
+        assert api.llamar(api.Sesion(v.doc), "create_parameter", {"name": "P", "expression": "d9"})["ok"]
+    v.editar_operacion(a)
+    return v.modo_boceto.lienzo, d1
+
+
+@pytest.mark.parametrize("texto", ["d9", "d9 / 2", "P"])
+def test_b2032_el_circulo_por_otro_boceto_deja_la_caja_en_rojo(ventana, texto):
+    lz, d1 = _con_referencia_en_otro_boceto(ventana, texto == "P")
+    boceto, pasos, dichos = lz.b.a_dict(), len(lz.historial), []
+    lz.mensaje.connect(dichos.append)
+    rep._editar(lz, d1, texto)
+    assert lz.entrada is not None and lz.entrada.campos[0].styleSheet()          # la caja sigue, en rojo
+    assert dichos[-1] == "Referencia circular con otro boceto."
+    assert lz.b.a_dict() == boceto and len(lz.historial) == pasos
+    lz.entrada.aceptado.emit(["50"])
+    assert lz.entrada is None and ventana.modo_boceto.terminar() is True
+
+
+def test_b2032_una_cota_nueva_puede_citar_esa_referencia(ventana):
+    from PySide6.QtCore import QPointF
+    lz, _d1 = _con_referencia_en_otro_boceto(ventana, False)
+    suelta = []
+    assert lz.aplicar_cambio(lambda: suelta.append(lz.b.agregar_linea((0, -30), (15, -30))), anclar=False)
+    antes = set(lz.b.cotas)
+    lz._abrir_cota("distancia", suelta, QPointF(500, 200))
+    lz.entrada.aceptado.emit(["d9"])                        # no mueve lo que mide d9: no hay círculo
+    assert lz.entrada is None and len(set(lz.b.cotas) - antes) == 1 and ventana.modo_boceto.terminar() is True

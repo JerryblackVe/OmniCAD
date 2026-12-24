@@ -135,6 +135,17 @@ class LienzoRestriccionesMixin:
                     raise ErrorExpresion(f"Referencia circular: {nombre} mide la figura que esta cota mueve.")
                 for otra in mandan:
                     pendientes |= nombres_usados(otra.expresion)
+        # B-2032: el círculo también puede pasar por la referencia de OTRO boceto; esa cuenta la tiene el documento (B-2033)
+        falta, antes = cota.id not in self.b.cotas, cota.expresion
+        self.b.cotas[cota.id], cota.expresion = cota, texto
+        try:
+            circular = self.cierra_circulo(self.b)
+        finally:
+            cota.expresion = antes
+            if falta:
+                del self.b.cotas[cota.id]
+        if circular and not (falta and self._sobraria(cota, texto)) and not self.cierra_circulo(self.b):
+            raise ErrorExpresion("Referencia circular con otro boceto.")
 
     def _cotas_que_mueven(self, referencia, nueva):
         """Las cotas que gobiernan lo que mide `referencia`: la misma cuenta que hace «Terminar boceto»
