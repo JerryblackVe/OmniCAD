@@ -1244,9 +1244,18 @@ def _recortar_esquina(forma, herramienta, convexa, operacion):
     if geo.solidos(forma):
         return _validar(geo.booleano(forma, herramienta, "cortar" if convexa else "unir"), operacion)
     costura = BRepBuilderAPI_Sewing(1e-4)
-    costura.Add(geo.booleano(forma, herramienta, "cortar"))
+    cortada = geo.booleano(forma, herramienta, "cortar")
+    costura.Add(cortada)
+
+    def toca(cuerpo, arista):
+        c = BRepAdaptor_Curve(arista)
+        return geo.punto_toca(cuerpo, tuple(_np(c.Value((c.FirstParameter() + c.LastParameter()) / 2))), 1e-6)
     for cara in geo.caras(herramienta):
-        if _plano_de_cara(cara) is None:
+        # Las apoyadas en la superficie (las franjas que se sacaron) no vuelven. Lo curvo entra; lo plano, si se apoya en
+        # dos bordes de lo que quedó: B-2154, el bisel del chaflán y la tapa donde la superficie sigue la cadena tangente
+        if geo.area(geo.booleano(cara, forma, "intersecar")) > geo.area(cara) / 2:
+            continue
+        if _plano_de_cara(cara) is None or sum(toca(cortada, a) for a in _aristas(cara)) >= 2:
             costura.Add(cara)
     costura.Perform()
     return _validar(costura.SewedShape(), operacion)

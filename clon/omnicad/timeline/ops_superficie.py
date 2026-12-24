@@ -611,7 +611,7 @@ class OpSupEmpalme(_OpSuperficie):
               "tipo_chaflan": "distancia_igual", "distancia2": "1 mm", "angulo": "45 deg", "voltear": False,
               "esquina_chaflan": "chaflan", "radio2": "1 mm", "continuidad": "g1", "caras_a": [], "caras_b": [],
               "regla": "todas", "redondeos": "ambos", "central": None, "laterales": [], "version_perfil": 2,
-              "version_tramos": 2}
+              "version_tramos": 2, "version_cadena": 2}
     EXPRESIONES = ("medida", "radio_fin", "setback", "distancia2", "angulo", "radio2")
     OPCIONES = {"tipo": ("empalme", "chaflan", "reglas", "completo"),
                 "tipo_radio": ("constante", "cuerda", "variable", "asimetrico"), "continuidad": ("g1", "g2"),
@@ -624,7 +624,8 @@ class OpSupEmpalme(_OpSuperficie):
     def migrar_receta(d):
         params = d.get("params", {})
         if isinstance(params, dict):
-            d = dict(d, params={"cadena_tangente": False, "version_perfil": 1, "version_tramos": 1, **params})
+            d = dict(d, params={"cadena_tangente": False, "version_perfil": 1, "version_tramos": 1,
+                                  "version_cadena": 1, **params})
         return d
 
     def _grupo(self, ctx, medida):
@@ -665,7 +666,8 @@ class OpSupEmpalme(_OpSuperficie):
         for cid, aristas in grupos.items():
             c = estado.cuerpo(cid)
             f = _sf().empalme_superficie if self.p["tipo"] == "empalme" else _sf().chaflan_superficie
-            c.forma = f(c.forma, aristas, medida, opciones, self.p["cadena_tangente"])
+            c.forma = f(c.forma, aristas, medida, opciones, self.p["cadena_tangente"],
+                        solo_elegidas=_version_de(self.p, "version_cadena") == 2)     # B-2154, como en el sólido
         for texto in dict.fromkeys(avisos):
             ctx.aviso(texto)
 
