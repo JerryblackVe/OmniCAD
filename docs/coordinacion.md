@@ -353,8 +353,9 @@ de OpenCode; las demás la enlazan.
   | Arreglo chico, UI, validaciones, tests, docs | Sonnet 5.6 | bajo o medio |
   | Feature normal, refactor, revisar un diff | Sonnet 5.6 | medio |
   | Solver, geometría OCC, núcleo y velocidad (`CLAUDE.md` › Protocolo de ahorro, punto 3) | Sonnet 5.6 | alto |
-  | Planificar, auditar y coordinar una sección | Sonnet 5.6 | alto |
-  | Lo más sensible: chat maestro (aprueba lo que entra a `main`), seguridad, arquitectura, o lo que Sonnet alto no resolvió | Opus 5.6 | alto |
+  | Planificar, auditar de rutina y coordinar una sección | Sonnet 5.6 | alto |
+  | Duda puntual de una sesión Sonnet: subagente `ayudante-opus` (`CLAUDE.md` › Protocolo de ahorro, punto 3) | Opus 5.6 | medio |
+  | Lo más sensible: chat maestro (aprueba lo que entra a `main`), auditoría que decide una versión, seguridad, arquitectura, o lo que Sonnet alto no resolvió | Opus 5.6 | alto |
   | Solo si Gerardo lo pide por nombre | Fable 5.2 | — |
 
 - **Fable no se usa salvo que Gerardo lo pida por nombre (2026-11-01): consume mucho.** Entre Sonnet y Opus decide el trabajo (`CLAUDE.md` › Protocolo de ahorro, punto 3).
