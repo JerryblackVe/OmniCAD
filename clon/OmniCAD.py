@@ -181,6 +181,7 @@ def main(argv=None):
         if not args.puente:                      # con el puente, la persona mira como el agente arma el modelo
             ventana.mostrar_inicio()             # B-1042: sin archivo se arranca en Inicio
         ventana.verificar_autoguardado_huerfano(solo_avisar=args.puente)    # con el puente, un diálogo modal lo bloquearía
+    ventana.avisar_plugins()      # después de elegir qué página se ve
     if sys.platform == "win32" and not sin_la_placa:
         sin_placa.vigilar(ventana)
     elif os.environ.pop(sin_placa.AVISO, None):

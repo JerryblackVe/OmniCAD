@@ -9,7 +9,7 @@ import os
 import sys
 import zipimport
 
-from . import sdk, sdk_aprobaciones, sdk_comandos_nativos, sdk_formatos_archivo, sdk_macros, sdk_paquetes, sdk_trabajos
+from . import sdk, sdk_aprobaciones, sdk_comandos_nativos, sdk_fabrica, sdk_formatos_archivo, sdk_macros, sdk_paquetes, sdk_trabajos
 from .api import catalogo_atajos, catalogo_cinta
 from .api.registro import _CATALOGO, herramienta
 from .nucleo import aislado
@@ -115,8 +115,9 @@ def actualizar_activo(nombre, ruta, en_uso=()):
     previa = sdk_aprobaciones.estado(nombre, destino)
     sdk_paquetes.instalar(ruta, destino.parent, sdk.GRUPO_ENTRADA, sdk._id_valido, sdk.plugins_instalados,
                           actualizar=nombre)
-    if previa["vigente"] and set(sdk_aprobaciones.declarados(destino)) <= set(previa["permisos"]):
-        sdk_aprobaciones.aprobar(nombre, destino, previa["permisos"])     # la persona la eligió y no pide más permisos
+    permitidos = {*previa["permisos"], *sdk_fabrica.aceptados(nombre, destino)}
+    if previa["vigente"] and set(sdk_aprobaciones.declarados(destino)) <= permitidos:
+        sdk_aprobaciones.aprobar(nombre, destino, permitidos)     # la persona la eligió y no pide más de lo que aceptó
     try:
         return recargar(nombre, en_uso)
     except BaseException:

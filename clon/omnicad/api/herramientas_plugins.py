@@ -89,7 +89,7 @@ def _preferencias(nombre):
 
 
 @herramienta("list_plugins", "avanzado", "Lista los plugins instalados o autorizados: si cargaron, el motivo si no "
-             "cargaron, si viene de fábrica (`factory`), su versión, descripción e ícono propio (`icon`: formato y tamaño, null = genérico; también sin cargar), los plugins que necesita (`requires`) y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los "
+             "cargaron, si viene de fábrica (`factory`; `factory_update_needs`: los permisos de más por los que su versión nueva no se puso sola), su versión, descripción e ícono propio (`icon`: formato y tamaño, null = genérico; también sin cargar), los plugins que necesita (`requires`) y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los "
              "plugins nativos (.omplugin) con sus tareas, permisos, licencias y si la persona los autorizó.")
 def list_plugins(sesion):
     """Sin parámetros."""
@@ -108,6 +108,7 @@ def list_plugins(sesion):
         plugins.append({
             "id": nombre, "installed": instalados.get(nombre, 0), "authorized": nombre in autorizados,
             "factory": sdk_fabrica.instalada_es_de_fabrica(nombre),
+            "factory_update_needs": sdk_fabrica.pide_permisos(nombre),     # P-571: versión nueva sin poner
             "signature": _firma_instalada(nombre),
             "loaded": plugin is not None, "error": sdk.ERRORES_CARGA.get(nombre),
             "description": plugin.descripcion if plugin else paquete.get("descripcion", ""),

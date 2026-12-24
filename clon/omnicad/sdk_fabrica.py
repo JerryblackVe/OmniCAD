@@ -5,6 +5,9 @@ guarda en git: el armado del instalador la hace (`armar_ruedas`, desde `instalad
 al correr desde el código, si no hay rueda armada, se arma sola desde la fuente. En el primer arranque se instala y se
 autoriza como si la persona lo hubiera hecho; después es un plugin más: se actualiza, desactiva o elimina desde
 Archivo › Plugins y la decisión se respeta (no se vuelve a instalar: el id queda anotado en `plugins_de_fabrica.json`).
+
+P-571: una app nueva reemplaza al arrancar la rueda que puso la fábrica (nunca una que la persona cambió o quitó) y sin
+sumar permisos a los que ya tenía aprobados; si la nueva pide más, sigue la anterior y la persona decide.
 """
 import hashlib
 import json
@@ -30,14 +33,29 @@ IDS_DE_FABRICA = tuple(DE_FABRICA)
 CARPETA_RUEDAS = RECURSOS / "plugins_de_fabrica"            # ruedas armadas (instalador); no van a git
 CARPETA_FUENTES = RECURSOS.parents[2] / "plugins_de_fabrica"    # fuentes en el repo (al correr desde el código)
 MARCA = "plugins_de_fabrica.json"
+PUESTOS = "plugins_de_fabrica_puestos.json"      # P-571: id → sha256 de lo que puso la fábrica (dos mientras reemplaza)
+# Ruedas de fábrica de antes de anotarlo en PUESTOS (solo compilaciones de desarrollo: ninguna versión publicada las trajo).
+ANTERIORES = {
+    "patrones_pro": ("3a7e9042a3f229b153e9dea27970866dd8e9de90c53a8661d475aad904ff2f75",
+                     "b86e415bc9a2703d5c64ac15b0685c80679651ef75f0642a27c65d672098d262",
+                     "2ded4098519a422243c58f37ccb24f636d0f3d88b6c29e972401aba516454aca"),
+    "anotaciones": ("2d08248288d633588db9455d904e02799cbebd9b5b59cc72fe42e3eb7fc2cec6",
+                    "c3a23496e94e4f29b359b9e600caf3559f8f54949bf37d895f94ca5d776e1221",
+                    "c1ea1e5c5369843d29676db89719e09dfe0f90896e33cac074dd6683f8ccb927",
+                    "748ce4adda3c30c11a3a9f1a7f61053e0006fb0a85c401bbc54799d911dc475e",
+                    "2b3a2b07356d83f9d1381a2836171542da3e3cbeca98184d0db9dd6cc2c2b344",
+                    "0e91a095ee5bc4795528a3968645ad9cbf0aaab4c50ffa8b38dad45dac3d478c"),
+}
+PENDIENTES = {}      # id → permisos que la versión nueva pide de más: no se puso sola
 
 
 _HASHES = {}      # (ruta, mtime, tamaño) -> sha256: la cinta pregunta seguido y la rueda no cambia
 
 
 def instalada_es_de_fabrica(nombre):
-    """B-1332 (N1): True si `nombre` es un plugin de fábrica Y lo instalado es su rueda (el hash de `DE_FABRICA`): una rueda
-    ajena con el mismo id, o una que la persona actualizó, no figura como de fábrica ni ocupa su botón grande."""
+    """B-1332 (N1): True si `nombre` es un plugin de fábrica Y lo instalado es una rueda que puso la fábrica (la de
+    `DE_FABRICA` o, P-571, la anterior que sigue puesta): una ajena con el mismo id, o una que la persona actualizó, no
+    figura como de fábrica ni ocupa su botón grande."""
     if nombre not in DE_FABRICA:
         return False
     from . import sdk
@@ -49,7 +67,88 @@ def instalada_es_de_fabrica(nombre):
             _HASHES[clave] = hashlib.sha256(ruta.read_bytes()).hexdigest()
     except OSError:
         return False
-    return _HASHES[clave] == DE_FABRICA[nombre]["sha256"]
+    return _HASHES[clave] == DE_FABRICA[nombre]["sha256"] or _HASHES[clave] in _de_fabrica(nombre)
+
+
+def _puestos():
+    from . import sdk
+    try:
+        datos = json.loads((sdk.carpeta_datos() / PUESTOS).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return datos if isinstance(datos, dict) else {}
+
+
+def _de_fabrica(nombre):
+    """Los sha256 que la fábrica pudo dejar instalados: los anotados o, sin anotación, los de antes de anotar."""
+    anotados = _puestos().get(nombre)
+    return anotados if isinstance(anotados, list) else ANTERIORES.get(nombre, ())
+
+
+def _anotar(nombre, *hashes):
+    from . import sdk
+    datos = _puestos()
+    if datos.get(nombre) != list(hashes):
+        datos[nombre] = list(hashes)
+        sdk._escribir_json(sdk.carpeta_datos() / PUESTOS, datos)
+
+
+def _actualizar(nombre):
+    """P-571: pone la rueda de esta app sobre la que dejó una anterior. Se puede cortar en cualquier punto: el reemplazo
+    es atómico, los dos hashes quedan anotados antes y el arranque siguiente renueva la aprobación que faltó."""
+    from . import sdk, sdk_aprobaciones, sdk_firmas_whl
+    if sdk.plugins_instalados().get(nombre) != 1:
+        return                                          # quitado (o duplicado a mano): no se toca
+    destino = sdk.carpeta_datos() / "plugins" / f"{nombre}.whl"
+    if not destino.is_file():
+        return
+    instalada, nueva = sdk_aprobaciones.huella(destino), DE_FABRICA[nombre]["sha256"]
+    de_fabrica = _de_fabrica(nombre)
+    if instalada != nueva and instalada not in de_fabrica:
+        return                                          # la cambió la persona
+    registro = sdk_aprobaciones.registro(nombre)
+    aprobado = registro if registro and registro.get("sha256") in (instalada, *de_fabrica) else None
+    if instalada != nueva:
+        with TemporaryDirectory() as temporal:
+            rueda = _rueda(nombre, Path(temporal))
+            if rueda is None:
+                return
+            permitidos = set(aprobado["permisos"] if aprobado else DE_FABRICA[nombre]["permisos"])
+            if de_mas := set(sdk_aprobaciones.declarados(rueda)) - (permitidos & set(DE_FABRICA[nombre]["permisos"])):
+                PENDIENTES[nombre] = sorted(de_mas)
+                return
+            _anotar(nombre, instalada, nueva)
+            sdk_paquetes.instalar(rueda, destino.parent, sdk.GRUPO_ENTRADA, sdk._id_valido, sdk.plugins_instalados,
+                                  actualizar=nombre)
+    elif aprobado and aprobado["sha256"] != nueva:      # corte entre reemplazar y aprobar: la firma también pudo faltar
+        sdk_firmas_whl.copiar_firma(destino, sdk_firmas_whl.leer_firma(
+            sdk_firmas_whl.ruta_firma(CARPETA_RUEDAS / nombre_rueda(nombre))))
+    if aprobado and aprobado["sha256"] != nueva:
+        sdk_aprobaciones.aprobar(nombre, destino, aprobado["permisos"])
+    _anotar(nombre, nueva)
+
+
+def pide_permisos(nombre):
+    """Los permisos de más de la versión de fábrica que sigue sin ponerse; None si no hay (o ya se puso)."""
+    from . import sdk, sdk_aprobaciones
+    destino = sdk.carpeta_datos() / "plugins" / f"{nombre}.whl"
+    if nombre not in PENDIENTES or not instalada_es_de_fabrica(nombre) \
+            or sdk_aprobaciones.huella(destino) == DE_FABRICA[nombre]["sha256"]:
+        return None
+    return PENDIENTES[nombre]
+
+
+def aceptados(nombre, puesta):
+    """Los permisos de más que la persona acepta al poner con «Actualizar…» la versión pendiente (ya se los nombraron)."""
+    from . import sdk_aprobaciones
+    if nombre in PENDIENTES and sdk_aprobaciones.huella(puesta) == DE_FABRICA[nombre]["sha256"]:
+        return PENDIENTES[nombre]
+    return []
+
+
+def rueda_pendiente(nombre, temporal):
+    """La rueda de esta app que `nombre` todavía no tiene porque pide más permisos (para «Actualizar…»), o None."""
+    return _rueda(nombre, Path(temporal)) if pide_permisos(nombre) else None
 
 
 def es_de_fabrica(tipo):
@@ -147,6 +246,7 @@ def _poner(nombre):
             return False
         sdk_aprobaciones.aprobar(nombre, destino, permisos)
         sdk._escribir_json(sdk.carpeta_datos() / "plugins.json", sorted({*sdk.autorizados(), nombre}))
+        _anotar(nombre, DE_FABRICA[nombre]["sha256"])
     except Exception:
         sdk_paquetes.borrar_o_diferir(destino)      # el próximo arranque lo reintenta limpio
         sdk_aprobaciones.revocar(nombre)
@@ -155,8 +255,8 @@ def _poner(nombre):
 
 
 def aprovisionar():
-    """Primer arranque: instala y activa los plugins de fábrica que todavía no se anotaron. Nunca lanza (el arranque no
-    depende de esto); con `OMNICAD_PLUGINS` (lista fijada a mano) u `OMNICAD_SIN_FABRICA` no hace nada. Devuelve los ids puestos."""
+    """Primer arranque: instala y activa los plugins de fábrica que todavía no se anotaron; los ya anotados los pone al
+    día (P-571). Nunca lanza (el arranque no depende de esto); con `OMNICAD_PLUGINS` (lista fijada a mano) u `OMNICAD_SIN_FABRICA` no hace nada. Devuelve los ids puestos."""
     if "OMNICAD_PLUGINS" in os.environ or "OMNICAD_SIN_FABRICA" in os.environ:
         return []
     from . import sdk
@@ -167,8 +267,13 @@ def aprovisionar():
         return []
     anotados = len(hechos)
     puestos = []
+    PENDIENTES.clear()
     for nombre in IDS_DE_FABRICA:
         if nombre in hechos:
+            try:
+                _actualizar(nombre)
+            except Exception:
+                _LOG.exception("No se pudo actualizar el plugin de fábrica %s", nombre)
             continue
         try:
             if nombre not in sdk.plugins_instalados() and _poner(nombre):     # ya instalado a mano: se respeta, solo se anota

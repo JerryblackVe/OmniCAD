@@ -122,7 +122,11 @@ Archivo › Plugins y se respeta (no se reinstalan; el id queda en `plugins_de_f
 - **Desde el código:** al primer arranque se arma la rueda desde la fuente y se instala; **en el instalador y la app
   congelada:** `instalador/armar.py` arma las ruedas en `clon/omnicad/recursos/plugins_de_fabrica/` antes de congelar y no
   empaqueta sin ellas.
-- **Actualizar:** se instala una sola vez; las versiones nuevas llegan por `Actualizar` en Archivo › Plugins, que pisa la de fábrica como a cualquier plugin (primero hay que desactivarlo).
+- **Actualizar (P-571):** una OmniCAD nueva reemplaza al arrancar la rueda que puso la fábrica (su sha256 queda en
+  `plugins_de_fabrica_puestos.json`) y conserva los permisos aprobados y si estaba activado. No toca uno que la persona
+  cambió o quitó. Si la versión nueva pide más permisos, sigue la anterior, se avisa al abrir y la persona la pone con
+  `Actualizar…` en Archivo › Plugins (ofrece la que trae la app, sin elegir archivo). Al subir la versión de un plugin de
+  fábrica alcanza con cambiar `DE_FABRICA`.
 - **Ver cuáles son:** `list_plugins` marca `factory: true`. `OMNICAD_PLUGINS` (lista fijada a mano) u `OMNICAD_SIN_FABRICA` los apagan.
 
 ## La carpeta de un plugin

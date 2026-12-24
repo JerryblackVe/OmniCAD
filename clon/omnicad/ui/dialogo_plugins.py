@@ -15,8 +15,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QF
                                QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit,
                                QPushButton, QSpinBox, QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
 
-from .. import (NOMBRE_APP, sdk, sdk_aislamiento_nativo, sdk_descarga, sdk_diagnostico_nativo, sdk_firmas_whl, sdk_gestor_nativo,
-                sdk_aprobaciones, sdk_paquetes, sdk_permisos, sdk_proceso, sdk_recarga)
+from .. import (NOMBRE_APP, sdk, sdk_aislamiento_nativo, sdk_descarga, sdk_diagnostico_nativo, sdk_fabrica, sdk_firmas_whl,
+                sdk_gestor_nativo, sdk_aprobaciones, sdk_paquetes, sdk_permisos, sdk_proceso, sdk_recarga)
 from . import iconos, temas
 from .formulario import ANCHO_ETIQUETA, NumeroDecimal, Seccion, recordar_en_experto
 
@@ -869,9 +869,19 @@ class DialogoPlugins(QDialog):
         activo = self._rueda_activa(nombre)
         if nombre not in self._editables and nombre not in self._nativos and not activo:
             return
-        ruta = self._elegir_paquete("Actualizar plugin")
+        if not sdk_fabrica.pide_permisos(nombre):
+            return self._reemplazar(nombre, activo, None)
+        with tempfile.TemporaryDirectory() as temporal:
+            self._reemplazar(nombre, activo, sdk_fabrica.rueda_pendiente(nombre, temporal))
+
+    def _reemplazar(self, nombre, activo, de_fabrica):
+        """Con `de_fabrica` (P-571: la versión de esta app pide más permisos) no se elige archivo: la persona dice que sí."""
+        ruta = de_fabrica or self._elegir_paquete("Actualizar plugin")
         pregunta = ("¿Usar el código nuevo? Solo si confiás en quien lo hizo." if activo
                     else "¿Reemplazar? No se puede deshacer.")
+        if de_fabrica:
+            pide = ", ".join(sdk_fabrica.pide_permisos(nombre))
+            pregunta = f"¿Poner la versión que trae OmniCAD? Pide además: {pide}."
         if not ruta or QMessageBox.question(self, "Actualizar plugin", pregunta,
                                              QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
