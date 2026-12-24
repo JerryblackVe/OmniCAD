@@ -3,7 +3,8 @@ de Onshape), con color y grosor a elección, y tres modos de dibujo (P-580): lib
 la última profundidad), en un plano XY/XZ/YZ desplazado en mm (el rayo se cruza con ese plano) y en una cara (al
 presionar se toma la cara que toca el rayo, con su `normal` del SDK 1.85, y todo el trazo se proyecta en el plano de
 esa cara). Los trazos se guardan dentro del archivo del diseño con `plugin.datos` y vuelven al reabrirlo (SDK 1.81:
-ejemplo 24_anotar, del que esto parte)."""
+ejemplo 24_anotar, del que esto parte). La tarjeta es «viva» (SDK 1.89, P-603): queda abierta mientras se dibuja,
+cada cambio vale al momento y «Cerrar» (o Esc) deja de anotar sin borrar nada."""
 import json
 import logging
 import math
@@ -13,13 +14,11 @@ from weakref import WeakKeyDictionary
 from omnicad import sdk, sdk_vista
 
 _LOG = logging.getLogger(__name__)
-plugin = sdk.Plugin(2, sdk_minimo="1.85", descripcion="Pincel, resaltador, flecha y texto sobre la vista.")
+plugin = sdk.Plugin(2, sdk_minimo="1.89", descripcion="Pincel, resaltador, flecha y texto sobre la vista.")
 HERRAMIENTAS = {"pincel": "Pincel", "resaltador": "Resaltador", "flecha": "Flecha", "texto": "Texto"}
-OPCIONES_HERRAMIENTA = {**HERRAMIENTAS, "ninguna": "Salir"}
 EJES_PLANO = {"xy": 2, "xz": 1, "yz": 0}     # modo de plano -> índice de su eje normal (x=0, y=1, z=2)
-MODOS = {"libre": "Libre", "cara": "En una cara", **{m: f"En el plano {m.upper()}" for m in EJES_PLANO}}
-BOTONES_MODO = {"libre": "Libre", "cara": "Cara", **{m: m.upper() for m in EJES_PLANO}}
-QUITAR = {"nada": "Nada", "deshacer": "Deshacer", "borrar": "Borrar"}
+MODOS = {"libre": "Libre", "cara": "En una cara", "xy": "En el piso", "xz": "De frente", "yz": "De costado"}
+BOTONES_MODO = {"libre": "Libre", "cara": "Cara", "xy": "Piso", "xz": "Frente", "yz": "Lado"}
 MUESTRAS = ["#E53935", "#FFD60A", "#30D158", "#0A84FF", "#FFFFFF"]
 RECORDADOS = ("herramienta", "dibujar_en", "color", "grosor")     # la tarjeta vuelve a abrir como se dejó
 LADO_VACIO = 50.0        # medio lado del plano dibujado cuando el diseño no tiene cuerpos
@@ -240,17 +239,6 @@ def _pintar(doc, vivo=None):
     plugin.mostrar(doc, "modo", (sdk.Rotulo((12, -28), modo, pantalla=True),) if modo else (), fija=True)
 
 
-def _quitar_ultimo(doc, nota):
-    """Quita el último trazo (primero el archivo: si falla, la memoria sigue igual que él). Devuelve 1 o 0."""
-    if not nota.hechos:
-        return 0
-    quitado = nota.hechos[-1]
-    _guardar(doc, nota, nota.hechos[:-1])
-    nota.hechos.pop()
-    nota.puntos -= _puntos_de(quitado)
-    return 1
-
-
 def _borrar_todos(doc, nota):
     """Borra todos los trazos (primero el archivo). Devuelve cuántos eran."""
     quitadas = len(nota.hechos)
@@ -260,7 +248,7 @@ def _borrar_todos(doc, nota):
 
 
 for _clave, _etiqueta, _defecto, _tipo, _opciones in (
-        ("herramienta", "Herramienta", "pincel", "lista", list(OPCIONES_HERRAMIENTA)),
+        ("herramienta", "Herramienta", "pincel", "lista", list(HERRAMIENTAS)),
         ("dibujar_en", "Dibujar en", "libre", "lista", list(MODOS)),
         ("color", "Color", "#E53935", None, None),
         ("grosor", "Grosor", 3, None, None)):
@@ -268,49 +256,55 @@ for _clave, _etiqueta, _defecto, _tipo, _opciones in (
                        ayuda="Lo último que elegiste en «Anotar».")
 
 
-def _previa(valores, estado):
-    """Con la tarjeta abierta se ve el plano elegido (antes de aceptar)."""
-    nota = _Nota(herramienta="pincel", dibujar_en=valores["dibujar_en"],
-                 desplazamiento=float(valores["desplazamiento"]), caja=_caja_de(estado))
-    return list(_dibujo_plano(nota))
+def _aviso_texto(texto):
+    """El motivo por el que ese texto no se puede escribir en la vista, o None si sirve."""
+    if not texto:
+        return "Escribí el texto"
+    return "El texto admite hasta 60 letras" if len(texto) > 60 else None
+
+
+def _apagar(doc):
+    """Deja de anotar (el mouse vuelve a ser de OmniCAD); los trazos quedan."""
+    nota = _de(doc)
+    nota.herramienta, nota.trazo, nota.cara = None, [], None
+    _pintar(doc)
 
 
 # un solo botón en la cinta; 5 campos a la vista (Texto y Desplazamiento aparecen cuando hacen falta)
 @plugin.accion("anotar", "Anotar", [
-    ("herramienta", "Herramienta", "opciones", {"opciones": OPCIONES_HERRAMIENTA, "por_fila": 3, "etiqueta_arriba": True, "inicial_de": "herramienta",
+    ("herramienta", "Herramienta", "opciones", {"opciones": HERRAMIENTAS, "por_fila": 2, "etiqueta_arriba": True, "inicial_de": "herramienta",
         "ayuda": "Pincel y resaltador se dibujan arrastrando; la flecha, de un punto a otro; el texto, con un clic."}),
     ("dibujar_en", "Dibujar en", "opciones", {"opciones": BOTONES_MODO, "por_fila": 5, "etiqueta_arriba": True, "inicial_de": "dibujar_en",
         "ayuda": "Libre: sobre la pieza bajo el mouse. En una cara: en el plano de la cara que tocás (si es curva, "
-                 "el plano que la roza en ese punto). En un plano: en el plano que se ve en la vista."}),
+                 "el plano que la roza en ese punto). Piso, Frente y Lado: en los planos XY, XZ e YZ, que se ven en la vista."}),
     ("texto", "Texto", "texto", {"visible_si": {"herramienta": "texto"}, "a_la_vista": True,
         "ayuda": "Lo que se escribe al hacer clic (hasta 60 letras)."}),
     ("color", "Color", "color", {"ayuda": "El color del trazo.", "muestras": MUESTRAS, "inicial_de": "color"}),
     ("grosor", "Grosor", "entero", {"minimo": 1, "maximo": 40, "inicial_de": "grosor",
-        "visible_si": {"herramienta": ["pincel", "resaltador", "flecha", "ninguna"]},
+        "visible_si": {"herramienta": ["pincel", "resaltador", "flecha"]},
         "ayuda": "Ancho del pincel, la flecha y el resaltador (x6)."}),
-    ("quitar", "Quitar trazos", "opciones", {"opciones": QUITAR, "por_fila": 3,
-        "ayuda": "Al aceptar: quita el último trazo o borra todos."}),
     ("desplazamiento", "Separación (mm)", "entero", {"minimo": -1000000, "maximo": 1000000,
         "visible_si": {"dibujar_en": list(EJES_PLANO)},
         "ayuda": "Cuánto se corre el plano a lo largo de su eje normal (0 = el plano del origen)."}),
     ("letra", "Tamaño de letra", "entero", {"minimo": 8, "maximo": 96, "visible_si": {"herramienta": "texto"},
         "ayuda": "Alto de la letra en píxeles de la herramienta Texto."}),
-], icono="texto", vista=_previa,
-    ayuda="Elegí la herramienta, dónde dibujar, el color y el grosor; después se dibuja con el mouse sobre la vista. "
+], icono="texto", viva=True, botones=(("deshacer", "Deshacer"), ("borrar", "Borrar")),
+    ayuda="Dibujá con el mouse sobre la vista: herramienta, color y grosor cambian al momento. "
           "Los trazos quedan guardados en el archivo.",
     valores={"herramienta": "pincel", "dibujar_en": "libre", "texto": "Nota", "color": "#E53935", "grosor": 3,
-             "desplazamiento": 0, "quitar": "nada", "letra": 21})
+             "desplazamiento": 0, "letra": 21})
 def anotar(sesion, valores):
-    """La tarjeta y el registro ya validaron los campos y completan los que no se ven con su valor de fábrica; acá
-    solo se normaliza el texto y se aplica «Quitar trazos» (primero el archivo)."""
+    """Corre al abrir la tarjeta, con cada cambio y con «Borrar»: deja el mouse listo para dibujar con lo elegido.
+    «Deshacer» lo atiende la app (no llega acá). La tarjeta y el registro ya validaron los campos."""
+    texto = str(valores["texto"]).strip()
     nota = _de(sesion.doc)
+    nota.herramienta, nota.texto = valores["herramienta"], texto
     quitados = 0
-    if valores["quitar"] == "deshacer":
-        quitados = _quitar_ultimo(sesion.doc, nota)
-    elif valores["quitar"] == "borrar":
-        quitados = _borrar_todos(sesion.doc, nota)
-    nota.herramienta = None if valores["herramienta"] == "ninguna" else valores["herramienta"]
-    nota.texto = str(valores["texto"]).strip()[:60] or "Nota"
+    if valores["boton"] == "borrar":
+        if nota.hechos:
+            quitados = _borrar_todos(sesion.doc, nota)
+    elif nota.herramienta == "texto" and _aviso_texto(texto):
+        raise ValueError(_aviso_texto(texto))      # con ese texto el clic tampoco escribe (ver `al_puntero`)
     nota.color = valores["color"]
     nota.grosor = int(valores["grosor"])
     nota.letra = int(valores["letra"])
@@ -319,9 +313,8 @@ def anotar(sesion, valores):
     nota.desplazamiento = float(valores["desplazamiento"])
     nota.trazo, nota.cara = [], None
     try:
-        plugin.guardar_preferencias({k: valores[k] for k in RECORDADOS      # ni «Salir» ni el grosor que no se vio
-                                     if not (k == "herramienta" and valores[k] == "ninguna")
-                                     and not (k == "grosor" and valores["herramienta"] == "texto")})
+        plugin.guardar_preferencias({k: valores[k] for k in RECORDADOS      # el grosor que no se vio no se recuerda
+                                     if not (k == "grosor" and valores["herramienta"] == "texto")})
     except Exception:      # archivo de preferencias ilegible o lleno: se anota igual, solo no se recuerda
         _LOG.exception("Anotaciones: no se pudo recordar lo elegido")
     _pintar(sesion.doc)
@@ -334,16 +327,12 @@ def al_abrir(doc, detalle):
     _pintar(doc)      # _de ya leyó los trazos guardados en el archivo
 
 
-@plugin.evento("tarjeta_abierta")
-def al_abrir_tarjeta(doc, detalle):
-    if detalle.get("comando") == "plugin_anotaciones__anotar":
-        plugin.mostrar(doc, "plano", (), fija=True)      # queda solo la previa del plano que se está eligiendo
-
-
+@plugin.evento("tarjeta_aceptada")
 @plugin.evento("tarjeta_cancelada")
-def al_cancelar_tarjeta(doc, detalle):
+def al_cerrar_tarjeta(doc, detalle):
+    """«Cerrar», Esc u otro comando."""
     if detalle.get("comando") == "plugin_anotaciones__anotar":
-        _pintar(doc)
+        _apagar(doc)
 
 
 @plugin.evento("cambio_deshecho")
@@ -354,6 +343,17 @@ def al_deshacer(doc, detalle):
     _pintar(doc)
 
 
+@plugin.evento("tecla")
+def al_tecla(doc, detalle):
+    """Si se anota sin tarjeta (un agente llamó a la acción), Esc deja de anotar; con la tarjeta, Esc la cierra. A mitad
+    de un trazo, el primero lo cancela OmniCAD."""
+    if not (detalle["tecla"] == "Esc" and _de(doc).herramienta and detalle["donde"] == "vista"
+            and not detalle.get("tarjeta")):
+        return False
+    _apagar(doc)
+    return True
+
+
 @plugin.evento("puntero")
 def al_puntero(doc, detalle):
     """True: el gesto es de la anotación y OmniCAD no orbita ni elige."""
@@ -362,6 +362,10 @@ def al_puntero(doc, detalle):
         if not (nota.herramienta and "rayo" in detalle and detalle["boton"] == "izquierdo" and detalle["donde"] == "vista"):
             return False
         nota.cara = None
+        if nota.herramienta == "texto" and _aviso_texto(nota.texto):
+            nota.trazo = []
+            _pintar(doc, sdk.Rotulo((12, -52), _aviso_texto(nota.texto), pantalla=True))
+            return True
         if nota.dibujar_en == "cara":
             toque = sdk.rayo_contra_cuerpos(doc, detalle["rayo"])
             if toque is None or not toque.get("normal"):
