@@ -2366,6 +2366,7 @@ def _acomodar_cotas(sis, ancla):
     nuevo ya corrido a la medida y el más viejo en su lugar: el mínimo movimiento parte de ahí (antes repartía el cambio y
     un rectángulo crecía a los dos lados). Si el más nuevo no es incógnita (fijo o copia de un patrón), queda el reparto
     de siempre. En orden de creación, así una cadena de cotas cambiadas se acomoda entera."""
+    cortes = None
     for c in sorted(sis._cotas, key=lambda c: c.id):
         v, tipos = sis.valores.get(c.id), [sis.b.tipo_de(e) for e in c.entidades]
         if c.tipo not in ("distancia", "distancia_h", "distancia_v") or v is None or tipos not in (["linea"], ["punto", "punto"]):
@@ -2388,18 +2389,40 @@ def _acomodar_cotas(sis, ancla):
         if nuevo not in sis.idx_p:
             continue
         i, j = sis.idx_p[nuevo]
+        previa = ancla.copy()
         if c.tipo == "distancia_h":
             ancla[i] = ax + math.copysign(v, bx - ax)
         elif c.tipo == "distancia_v":
             ancla[j] = ay + math.copysign(v, by - ay)
         elif d > TOLERANCIA:
             ancla[i], ancla[j] = ax + (bx - ax) * v / d, ay + (by - ay) * v / d
+        cortes = _cortes(sis.b) if cortes is None else cortes
+        if not any({viejo, nuevo} - {v} <= set(sis.b.curvas[k].extremos()) for k, v in cortes.items()):
+            _correr_con_los_cortes(sis, ancla, previa, cortes)      # una medida del propio corte no: ese corre solo
+
+
+def _correr_con_los_cortes(sis, ancla, previa, cortes):
+    """B-2098: si lo que corrió una cota toca un chaflán o un empalme, el corte entero va con él (y con el corte, el
+    lado que comparte coordenada): el ancho de un rectángulo con la esquina cortada deja quieto el lado opuesto. Solo en
+    un corte entre lados horizontales o verticales: con lados inclinados, llevarse el corte los giraba más."""
+    hecho = set(np.flatnonzero(ancla != previa))
+    derechas = {p for r in sis.b.restricciones.values() if r.tipo in ("horizontal", "vertical") and len(r.entidades) == 1
+                and isinstance(sis.b.curvas.get(r.entidades[0]), Linea) for p in sis.b.curvas[r.entidades[0]].puntos()}
+    grupos = [{sis.idx_p[p][eje] for p in [*sis.b.curvas[k].puntos(), v] if p in sis.idx_p}
+              for k, v in cortes.items() if set(sis.b.curvas[k].extremos()) <= derechas
+              for eje in (0, 1)]                                   # las incógnitas x (o y) de cada corte
+    while grupo := next((g for g in grupos if g & hecho), None):
+        grupos.remove(grupo)
+        base = next(iter(grupo & hecho))
+        for u in grupo - hecho:
+            ancla[u] += ancla[base] - previa[base]
+        hecho |= grupo
 
 
 def _cortes(b):
-    """{chaflán o arco de empalme: su vértice virtual (None en el arco)}. Un chaflán une las puntas cercanas de dos líneas
-    que se cruzan en un punto «coincidente» con las dos; un empalme es un arco tangente a las curvas de sus dos puntas (los
-    de una ranura de arco no: son medias circunferencias o tocan una)."""
+    """{chaflán o arco de empalme: su vértice virtual (None en un empalme que no lo tiene)}. Un chaflán une las puntas
+    cercanas de dos líneas que se cruzan en un punto «coincidente» con las dos; un empalme es un arco tangente a las curvas
+    de sus dos puntas (los de una ranura de arco no: son medias circunferencias o tocan una)."""
     sobre, tangentes = {}, {}
     for r in b.restricciones.values():
         if r.tipo == "coincidente" and isinstance(b.curvas.get(r.entidades[-1]), Linea):
@@ -2414,6 +2437,8 @@ def _cortes(b):
     cortes = {k: None for k, c in b.curvas.items() if isinstance(c, Arco) and not media(k) and all(
         any(t in b.curvas and p in (b.curvas[t].extremos() or ()) and not media(t) for t in tangentes.get(k, ()))
         for p in c.extremos())}
+    for k in cortes:      # el vértice virtual de un empalme: el punto sobre sus dos líneas tangentes
+        cortes[k] = next((v for v, ls in sobre.items() if len(ls) > 1 and set(ls) <= tangentes[k]), None)
     lineas = [(k, set(c.puntos())) for k, c in b.curvas.items() if isinstance(c, Linea)]
     for v, ls in sobre.items():
         if v in b.puntos and len(ls) > 1:

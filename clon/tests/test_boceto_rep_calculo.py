@@ -2073,3 +2073,65 @@ def test_b2097_por_la_api(herramienta, argumentos):
             if p not in moviles:
                 assert math.dist(donde, boceto().coords(p)) < 1e-6, (valor, p)
     assert all(math.dist(donde, boceto().coords(p)) < 1e-6 for p, donde in antes.items())
+
+
+@pytest.mark.parametrize("como", ["antes", "lado", "lado_de_arriba", "puntos"])
+@pytest.mark.parametrize("esquina", range(4))
+@pytest.mark.parametrize("operacion", ["empalme", "chaflan"])
+def test_b2098_el_ancho_del_rectangulo_cortado_deja_quieto_un_lado(operacion, esquina, como):
+    b = Boceto()
+    ls = b.agregar_rectangulo((0, 0), (40, 20))
+    if como == "antes":
+        cota = b.agregar_cota("distancia", [ls[0]], "40")
+    getattr(b, operacion)(ls[esquina], ls[(esquina + 1) % 4], 3)
+    if como in ("lado", "lado_de_arriba"):
+        linea = ls[0] if como == "lado" else ls[2]
+        cota = b.agregar_cota("distancia", [linea], repr(b.medir_cota("distancia", [linea])))
+    elif como == "puntos":
+        puntas = b.curvas[ls[0]].puntos()
+        cota = b.agregar_cota("distancia_h", puntas, repr(b.medir_cota("distancia_h", puntas)))
+    _resolver_cotas(b)
+
+    def lados():        # x de los dos lados verticales
+        return [b.coords(b.curvas[ls[i]].p1)[0] for i in (3, 1)]
+    for nuevo in (-10, 0):
+        antes = lados()
+        valor = float(b.cotas[cota].expresion)
+        b.cotas[cota].expresion = repr(valor - 10 if nuevo else valor + 10)
+        _resolver_cotas(b)
+        corridos = sorted(abs(x - a) for x, a in zip(lados(), antes, strict=True))
+        assert corridos == pytest.approx([0, 10], abs=1e-6)
+    assert lados() == pytest.approx([0, 40], abs=1e-6)
+
+
+@pytest.mark.parametrize("operacion", ["empalme", "chaflan"])
+@pytest.mark.parametrize("linea,largo", [(0, 40), (1, 20)])
+def test_b2098_con_las_cuatro_esquinas_cortadas_queda_quieto_un_lado(operacion, linea, largo):
+    b = Boceto()
+    ls = b.agregar_rectangulo((0, 0), (40, 20))
+    for e in range(4):
+        getattr(b, operacion)(ls[e], ls[(e + 1) % 4], 3)
+    cota = b.agregar_cota("distancia", [ls[linea]], str(largo - 6))     # ancho (0) o alto (1)
+    _resolver_cotas(b)
+    lados = [ls[3], ls[1]] if linea == 0 else [ls[0], ls[2]]
+
+    def donde():
+        return [b.coords(b.curvas[lado].p1)[linea] for lado in lados]
+    antes = donde()
+    b.cotas[cota].expresion = str(largo - 11)
+    _resolver_cotas(b)
+    assert sorted(abs(x - a) for x, a in zip(donde(), antes, strict=True)) == pytest.approx([0, 5], abs=1e-6)
+
+
+def test_b2098_con_lados_inclinados_el_corte_no_se_arrastra():
+    b = Boceto()
+    ids = [b.agregar_punto(*p) for p in ((0, 0), (40, 0), (30, 20), (8, 20))]
+    ls = [b.agregar_linea(ids[i], ids[(i + 1) % 4]) for i in range(4)]
+    b.empalme(ls[0], ls[1], 3)
+    sis = solver._Sistema(b, {})
+    ancla = sis.x0.copy()
+    ancla[sis.idx_p[ids[0]][0]] += 6           # como si una cota hubiera corrido esta punta...
+    ancla[sis.idx_p[b.curvas[ls[0]].p2][0]] += 6      # ...y la del corte
+    movida = ancla.copy()
+    solver._correr_con_los_cortes(sis, ancla, sis.x0, solver._cortes(b))
+    assert list(ancla) == list(movida)
