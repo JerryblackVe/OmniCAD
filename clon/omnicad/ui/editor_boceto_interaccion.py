@@ -1413,6 +1413,37 @@ class LienzoInteraccionMixin:
 
     def _dibujar_cuadros(self, q, cuadros):
         """Los puntos del boceto: (x, y, borde, relleno)."""
+        try:
+            self._estampar_cuadros(q, cuadros)
+        except Exception:               # vía rápida: si falla, de a uno (sin avisar)
+            self._trazar_cuadros(q, cuadros)
+
+    def _estampar_cuadros(self, q, cuadros):
+        """H55: cada punto es un sello (una imagen por par de colores y octavo de píxel) estampado en su lugar: con AA, trazar
+        dos cuadrados por punto costaba un tercio del rearmado."""
+        dpr = q.device().devicePixelRatioF()
+        halo = color_lienzo("halo").rgba()
+        sellos = self.__dict__.setdefault("_sellos", {})
+        if len(sellos) > 4000:          # muchos temas o escalas en la misma sesión
+            sellos.clear()
+        lado = math.ceil(10 * dpr) + 1
+        for x, y, borde, relleno in cuadros:
+            ix, fx = divmod(round((x - 5) * dpr * 8), 8)        # esquina del sello, en octavos de píxel de pantalla
+            iy, fy = divmod(round((y - 5) * dpr * 8), 8)
+            clave = (borde, relleno, fx, fy, dpr, halo)
+            sello = sellos.get(clave)
+            if sello is None:
+                sello = sellos[clave] = QPixmap(lado, lado)
+                sello.setDevicePixelRatio(dpr)
+                sello.fill(Qt.transparent)
+                k = QPainter(sello)
+                k.setRenderHint(QPainter.Antialiasing)
+                k.translate(fx / 8 / dpr, fy / 8 / dpr)
+                self._trazar_cuadros(k, [(5, 5, borde, relleno)])
+                k.end()
+            q.drawPixmap(QPointF(ix / dpr, iy / dpr), sello)
+
+    def _trazar_cuadros(self, q, cuadros):
         halo = color_lienzo("halo")
         halo.setAlpha(255)      # halo oscuro: el punto se ve sobre fondo oscuro y sobre una cara clara
         halo, plumas = QBrush(halo), {}                       # una pluma por color, no dos colores nuevos por punto
