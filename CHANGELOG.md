@@ -207,6 +207,10 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Plugins en Linux:** un plugin aislado ya puede leer y guardar el archivo que elegís en su tarjeta.
+- **Plugins, tus archivos:** un plugin ya no puede hacer que otro lea un archivo que no elegiste para ese otro.
+- **Probar plugins:** `omnicad plugin-test` y un agente aceptan rutas relativas.
+- **Licencias:** la app instalada ya trae las licencias de NumPy, SciPy y Pillow.
 - **Plugins (Windows):** cargan bien desde el primer arranque.
 - **Documentos recuperados:** al abrir el programa la ventana ya no queda a medio pintar detrás del aviso.
 - **Avisos al abrir:** el aviso «Revisá» de un paso vuelve al abrir el proyecto.
