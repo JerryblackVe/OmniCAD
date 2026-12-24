@@ -55,6 +55,14 @@ def _viejo(tmp_path, monkeypatch=None, cache=False):
     if cache:
         monkeypatch.setattr(modulo_documento, "_SEGUNDOS_CACHE", 0)
     proyecto.guardar(doc, ruta, incluir_cache=cache)
+    with zipfile.ZipFile(ruta) as z:          # la versión anterior no anotaba los avisos en el manifiesto (B-2075)
+        partes = {n: z.read(n) for n in z.namelist()}
+    manifiesto = json.loads(partes["manifiesto.json"])
+    manifiesto.pop("dudas", None)
+    partes["manifiesto.json"] = json.dumps(manifiesto).encode()
+    with zipfile.ZipFile(ruta, "w") as z:
+        for nombre, datos in partes.items():
+            z.writestr(nombre, datos)
     return ruta
 
 
