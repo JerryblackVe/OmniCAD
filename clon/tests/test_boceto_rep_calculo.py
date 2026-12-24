@@ -2966,3 +2966,36 @@ def test_b2191_con_el_circulo_fijo_avisa_sin_reventar(circunscrito):
     medido = b.medir_cota("distancia", entidades)
     cota = b.agregar_cota("distancia", entidades, repr(medido * 1.5))
     assert not resolver(b, {cota: medido * 1.5}).ok
+
+
+# ------------------------------------------------------------ Lote 39: mover SIN girar al otro lado del origen
+@pytest.mark.parametrize("dx,dy", [(-200, 0), (0, -200), (-200, -200), (-15, 0)])
+def test_mover_al_otro_lado_del_origen_no_devuelve_la_figura(dx, dy):
+    """Gemelo de B-2187: la cota contra el origen conserva su valor, del lado en que quedó la figura."""
+    b = Boceto()
+    a, z = b.agregar_punto(10, 5), b.agregar_punto(30, 9)
+    linea = b.agregar_linea(a, z)
+    b.asegurar_referencias([b.ORIGEN])
+    b.agregar_cota("distancia_h", [b.ORIGEN, a], "10")
+    b.agregar_cota("distancia_v", [b.ORIGEN, a], "5")
+    b.transformar([linea], dx=dx, dy=dy)
+    _resolver_cotas(b)
+    x, y = (-10 if 10 + dx < 0 else 10), (-5 if 5 + dy < 0 else 5)
+    assert b.coords(a) == pytest.approx((x, y), abs=1e-6)          # del otro lado, a la distancia de la cota
+    assert b.coords(z) == pytest.approx((30 + dx, 9 + dy), abs=1e-6)  # la punta libre queda donde se la dejó
+
+
+@pytest.mark.parametrize("dx,izq,der", [(-20, 10, 50), (-200, -10, -50)])
+def test_mover_con_dos_cotas_al_origen_no_estira_la_figura(dx, izq, der):
+    """Si solo una de las dos caras acotadas cruza el origen, la figura queda donde estaba (voltear una la estiraba)."""
+    b = Boceto()
+    b.asegurar_referencias([b.ORIGEN])
+    ps = [b.agregar_punto(*q) for q in ((10, 5), (50, 5), (50, 9), (10, 9))]
+    ls = [b.agregar_linea(ps[i], ps[(i + 1) % 4]) for i in range(4)]
+    for i, linea in enumerate(ls):
+        b.agregar_restriccion("horizontal" if i % 2 == 0 else "vertical", [linea])
+    b.agregar_cota("distancia_h", [b.ORIGEN, ps[0]], "10")
+    b.agregar_cota("distancia_h", [b.ORIGEN, ps[1]], "50")
+    b.transformar(ls, dx=dx)
+    _resolver_cotas(b)
+    assert (b.coords(ps[0])[0], b.coords(ps[1])[0]) == pytest.approx((izq, der), abs=1e-6)

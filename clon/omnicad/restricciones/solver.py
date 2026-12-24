@@ -1136,9 +1136,38 @@ class _Sistema:
             return (P - hit[1] - lados * dist * hit[2]).ravel()
         if ix is not None:      # P-185: cada fila lee su punto (más la madre y la distancia); ver `_patron`
             f.propias = [self.idx_p[p] for p in pids for _xy in range(2)]
+            if SENSIBILIDAD_SPLINES and len(set(lados.ravel())) == 1:
+                f.exacta = self._exacta_atados((madre, pids, ts, float(lados[0, 0]), distancia), jd)
         self.terminos.append(f)
         for pid, tg, lado in atados:
             self._c_desfase(madre, pid, None, tg, lado, distancia, jd)
+
+    def _exacta_atados(self, directa, jd):
+        """B-1530: derivada de «punto de la copia − su lugar» por la derivada de la copia (`solver_desfase._Copia`), sin
+        rearmar la madre una vez por columna suya (200 con 100 puntos). Devuelve la función que da (columnas, bloque)."""
+        hecha = []
+
+        def exacta(x):
+            from .solver_desfase import _Copia
+            if not hecha:
+                try:
+                    copia = _Copia(self, directa)
+                except ValueError:      # madre sin derivada exacta: por diferencias
+                    copia = None
+                if copia is not None and any(p in self.deriva for p in copia.madre):
+                    copia = None
+                hecha.append(copia)
+            if (copia := hecha[0]) is None:
+                return None
+            if jd is not None:          # la distancia es incógnita: su columna sigue por diferencias
+                copia.d = x[jd]
+            # fusionadas (`_fusionar`), varias coordenadas son una incógnita: sus columnas se suman
+            columnas, donde = np.unique(np.concatenate([copia.xm, copia.iq]), return_inverse=True)
+            sueltas = np.hstack([-copia.derivada(x)[:, copia.libre], np.eye(len(copia.iq))])
+            bloque = np.zeros((len(columnas), len(sueltas)))
+            np.add.at(bloque, donde, sueltas.T)
+            return columnas, bloque.T
+        return exacta
 
     def _contacto_punto(self, pid, cid):
         """Punto sobre una curva libre (spline o cónica): un parámetro auxiliar t y P(t) = punto."""
@@ -1757,8 +1786,14 @@ def _jacobiano(sis, x, h=1e-7):
             except Exception:        # vía rápida: ese término va entero por diferencias (el camino normal)
                 pass
     patron, inicio, lee, f0 = _patron(sis, x)
-    for t, (cols, bloque) in exactas.items():     # solo las columnas que nada más lee: esas ya no se perturban
-        cols, solas = np.array(cols), lee[:, cols].sum(axis=0) == 1
+    # solo las columnas que todos los que las leen dan exactas: esas ya no se perturban
+    dan = np.zeros(lee.shape[1], int)
+    for t, (cols, _bloque) in exactas.items():
+        dan[cols] += lee[t, cols]
+    exacta_entera = dan == lee.sum(axis=0)
+    for t, (cols, bloque) in exactas.items():
+        cols = np.array(cols)
+        solas = exacta_entera[cols] & lee[t, cols]
         exactas[t] = cols, bloque = cols[solas], bloque[:, solas]
         patron[inicio[t]:inicio[t] + len(bloque), cols] = False
         lee[t, cols] = False

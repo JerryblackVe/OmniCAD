@@ -794,3 +794,40 @@ def test_move_sketch_point_sobre_un_desfase_de_un_desfase_llega_y_deja_quieta_la
     r = ok("move_sketch_point", sketch="S", point=ids[8], x=x + 1.8, y=y + 2.4)
     assert r["reached"], r["point"]
     assert all(math.dist(punto(p), q) < 1e-3 for k, (p, q) in enumerate(zip(ids, antes, strict=True)) if k != 8)
+
+
+@pytest.mark.parametrize("que", ["solo", "tangente", "fusionados"])
+def test_b1530_el_sistema_entero_deriva_el_desfase_sin_rearmar_la_madre_por_columna(que):
+    """Con una tangente en la copia (o algo clavado) va el sistema entero: la derivada de «punto de la copia en su lugar»
+    sale de la derivada de la copia. Antes evaluaba ese término una vez por columna de la madre (cientos)."""
+    b = Boceto()
+    madre = b.agregar_spline([(i * 2.0, 10 * math.sin(i * 0.15)) for i in range(40)])
+    b.desfase(madre, 3)
+    copia = next(i for i in b.curvas if i != madre)
+    valores = {max(b.cotas): 3.0}
+    if que == "fusionados":                              # dos puntos de la madre comparten la incognita de su altura
+        b.agregar_restriccion("horizontal", list(b.curvas[madre].pts[10:12]))
+    if que == "tangente":
+        y = max(b.coords(p)[1] for p in b.curvas[copia].pts[:20])
+        b.agregar_restriccion("tangente", [b.agregar_linea((12.0, y + 0.3), (30.0, y + 0.2)), copia])
+    assert resolver(b, valores).ok
+    (grupo,) = S._grupos(b)
+    sis = S._Sistema(b, valores, grupo, fusionar=que == "fusionados")
+    madre_x = [i for p in b.curvas[madre].pts for i in sis.idx_p.get(p, ())]
+    assert (len(set(madre_x)) < len(madre_x)) == (que == "fusionados")
+    k, atados = next((k, f) for k, f in enumerate(sis.terminos) if "_desfase_atados" in f.__qualname__)
+    llamadas = []
+
+    def contar(x):
+        llamadas.append(1)
+        return atados(x)
+    contar.__dict__.update(atados.__dict__)
+    sis.terminos[k] = contar
+    x = sis.x0
+    jacobiano = S._jacobiano(sis, x)
+    assert len(llamadas) <= 12, len(llamadas)
+    del contar.exacta                                    # la de siempre, moviendo columna por columna
+    sis._coloreo = (None, None)
+    por_diferencias = S._jacobiano(sis, x)
+    assert len(llamadas) > 40
+    assert np.abs(jacobiano - por_diferencias).max() < 2e-3     # la spline tiene quiebres: adelante y atras ya difieren

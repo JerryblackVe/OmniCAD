@@ -107,7 +107,7 @@ class _Transformar:
         from . import objetos
         ids = objetos.normalizar_seleccion(self, ids)
         objetos_ids = [i for i in ids if i in self.objetos]
-        medidas = self._medidas_orientadas() if angulo % 360 and not copiar else []
+        medidas = [] if copiar else self._medidas_orientadas()
         if objetos_ids:
             if copiar:
                 objetos_ids = objetos.duplicar(self, objetos_ids, 0, 0)
@@ -140,8 +140,13 @@ class _Transformar:
                         r.tipo, r.datos = girada
                     else:
                         del tabla[k]
-        # B-2187: contra algo que no gira (el origen) la cota conserva su valor, del lado en que quedó la figura
-        self._voltear_invertidas([(k, v) for k, v in medidas if not set(k.entidades) <= afectados])
+        # B-2187: contra algo que no se movió (el origen) la cota conserva su valor, del lado en que quedó la figura
+        externas = [(k, v) for k, v in medidas if not set(k.entidades) <= afectados]
+        if not angulo % 360:     # al trasladar, si en un eje unas cruzan y otras no, voltear estiraba la figura
+            quedan = {k.tipo for k, v in externas
+                      if not k.referencia and abs(self._medido(k) - v) > 1e-9 and v * self._medido(k) > 0}
+            externas = [(k, v) for k, v in externas if k.tipo not in quedan]
+        self._voltear_invertidas(externas)
         return objetos_ids + list(ids)
 
     def _medido(self, k):
