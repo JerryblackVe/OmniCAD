@@ -68,3 +68,72 @@ def test_b1911_la_tarjeta_nace_sin_tapar_lo_elegido_ni_sus_asas(mediana, herrami
 def test_b1911_si_no_tapa_nada_queda_junto_a_la_paleta(ancha):
     _lz, panel = _transformar(ancha, "mover", lambda c: c, lejos=3)
     assert 0 < ancha.area.paleta.x() - panel.geometry().right() <= 12
+
+
+# ------------------------------------------------------------ B-1678: con un valor escrito, clic en otra curva
+def _dos_lineas(b):
+    b.agregar_linea((-20, 0), (20, 0))
+    b.agregar_linea((-20, -15), (25, -25))
+
+
+def _medidas(lz):
+    return sorted(round(lz.b.medir(c), 3) for c in lz.b.cotas.values())
+
+
+def _acotando(v, preparar=_dos_lineas):
+    """Cota de la línea de arriba puesta y con su caja abierta."""
+    lz = base._boceto(v, "cota", preparar)
+    base._clic(lz, 8, 0)
+    base._clic(lz, 0, 10)
+    assert lz.entrada is not None and not lz.b.cotas
+    return lz
+
+
+def test_b1678_el_clic_en_otra_linea_crea_la_cota_con_lo_escrito_y_sigue_con_esa(ventana):
+    lz = _acotando(ventana)
+    base._escribir(lz, "30")
+    base._clic(lz, 2.5, -20)
+    assert _medidas(lz) == [30]
+    assert lz.herramienta == "cota" and [lz.b.tipo_de(i) for i in lz.picks] == ["linea"]   # el clic eligió la otra
+
+
+def test_b1678_la_otra_linea_se_elige_aunque_la_cota_la_mueva(ventana):
+    lz = _acotando(ventana, lambda b: b.agregar_rectangulo((-20, -15), (20, 0)))
+    base._escribir(lz, "60")
+    base._clic(lz, 20, -8)                                    # el lado derecho, que la cota corre a otro lugar
+    assert _medidas(lz) == [60] and len(lz.picks) == 1
+
+
+def test_b1678_el_clic_en_un_circulo_abre_su_cota(ventana):
+    lz = _acotando(ventana, lambda b: (b.agregar_linea((-20, 0), (20, 0)), b.agregar_circulo((0, -20), 6)))
+    base._escribir(lz, "30")
+    base._clic(lz, 6, -20)
+    assert _medidas(lz) == [30] and lz.entrada is not None and lz.entrada.campos[0].text() == "12"
+
+
+@pytest.mark.parametrize("texto", ["-5", "abc"])
+def test_b1678_un_valor_que_no_sirve_deja_la_caja_en_rojo(ventana, texto):
+    lz = _acotando(ventana)
+    base._escribir(lz, texto)
+    base._clic(lz, 2.5, -20)
+    assert not lz.b.cotas and lz.entrada.campos[0].text() == texto and lz.entrada.campos[0].styleSheet()
+
+
+@pytest.mark.parametrize("herramienta", ["cota", "seleccionar"])
+def test_b1678_editando_una_cota_el_clic_en_otra_linea_guarda_lo_escrito(ventana, herramienta):
+    lz = _acotando(ventana)
+    base._escribir(lz, "30")
+    base._enter(lz)
+    lz.set_herramienta(herramienta)
+    lz.grab()
+    (cid,) = lz.b.cotas
+    lz.editar_cota(cid, lz._zonas_cotas[cid].center())
+    base._escribir(lz, "35")
+    base._clic(lz, 2.5, -20)
+    assert _medidas(lz) == [35] and lz.entrada is None
+
+
+def test_b1678_sin_escribir_el_clic_en_otra_linea_no_crea_nada(ventana):
+    lz = _acotando(ventana)
+    base._clic(lz, 2.5, -20)
+    assert not lz.b.cotas

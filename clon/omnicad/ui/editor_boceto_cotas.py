@@ -141,6 +141,16 @@ class LienzoCotasMixin:
         herramienta = self.herramienta if self._cota_editada is None else ""     # editando una cota no es su caja
         if self._cota_abierta is not None and self.entidad_en(pos) in (None, *self._cota_abierta[1]):
             self._mover_cota_abierta(pos, escrito)         # B-439 y H22: el clic ubica la cota ahí
+        elif (escrito and (self._cota_abierta is not None or self._cota_editada is not None)
+              and (otra := self.entidad_en(pos)) is not None):
+            self.entrada.aceptado.emit([t.strip() for t in textos])     # B-1678: la cota queda con lo escrito
+            if self.entrada is not None:
+                return True                                # el valor no sirve: la caja sigue, en rojo
+            if self.herramienta != "cota":
+                return False
+            self.picks, self._esperando_ubicacion = [], False
+            self._clic_cota(pos, otra)                     # y el clic sigue con esa, aunque la cota la haya corrido
+            return True
         elif escrito and herramienta.startswith(("empalme", "chaflan")):
             if not self._otra_esquina(pos):
                 return True                                # en vacío o en la misma esquina: la caja sigue
@@ -1231,8 +1241,9 @@ class LienzoCotasMixin:
         self.b.ubicar_cota(previa, self.a_mm(self._pos_cursor))
         return previa
 
-    def _clic_cota(self, pos):
-        ent = self.entidad_en(pos)
+    def _clic_cota(self, pos, ent=None):
+        if ent is None:
+            ent = self.entidad_en(pos)
         if not self.picks:
             if ent is None:
                 return
