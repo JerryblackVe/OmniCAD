@@ -936,10 +936,21 @@ class _Sistema:
 
     def _distancia_spline(self, e, tipos, v):
         """Punto a spline (BOC-3): parámetro auxiliar t del pie, |P − S(t)| = v y P − S(t) perpendicular a la curva.
-        shortcut: si el pie más cercano es un extremo, el solver lo busca en la prolongación de la curva; recortarlo
-        al dominio si hace falta."""
+        Pasada la punta de una abierta, la distancia al extremo (con la perpendicular se medía a la prolongación).
+        shortcut: se decide con el dibujo de partida; un punto que pasa la punta recién al resolver sigue como antes."""
         p, k = e if tipos[0] == "punto" else e[::-1]
-        j = self._parametro(mas_cercano(self.prim(self.x0, k), self.P(self.x0, p))[0])
+        prim, a, c, T = self.prim(self.x0, k), self.P(self.x0, p), self.b.curvas[k], self.terminos
+        t = mas_cercano(prim, a)[0]
+        if self.b.acomodo >= 3 and not c.cerrada:
+            (t0, t1, _), (q, d) = dominio(prim), evaluar_primitiva(prim, t, 1)
+            alza = ((a[0] - q[0]) * d[0] + (a[1] - q[1]) * d[1]) / (math.hypot(*d) or 1e-12)    # a lo largo de la curva
+            fin = 0 if t <= t0 + 1e-6 and alza < -TOLERANCIA else 1 if t >= t1 - 1e-6 and alza > TOLERANCIA else None
+            if fin is not None:
+                punta = c.extremos()[fin]
+                T.append(lambda x, p=p, q=punta: [math.dist(self.P(x, p), self.P(x, q)) - v])
+                self._c(_DIST, self._op(p) + self._op(punta), (v,))
+                return
+        j = self._parametro(t)
 
         def f(x):
             q, d = evaluar_primitiva(self.prim(x, k), x[j], 1)
@@ -1135,8 +1146,14 @@ class _Sistema:
             # H16: entre radios iguales la tangencia interior es poner uno encima del otro: se separan hasta tocarse por fuera.
             # Cuentan los radios que van a quedar (los de las cotas): si no, al acotarlos iguales quedaban encimados.
             fin1, fin2 = self._radio_pedido(c1, r1), self._radio_pedido(c2, r2)
-            iguales = math.isclose(fin1, fin2, rel_tol=1e-3) or any(
-                r.tipo == "igual" and set(r.entidades) == {c1, c2} for r in self._restricciones)
+            igual = any(r.tipo == "igual" and set(r.entidades) == {c1, c2} for r in self._restricciones)
+            iguales = math.isclose(fin1, fin2, rel_tol=1e-3) or igual
+            if (self.b.acomodo >= 3 and (igual or abs(fin1 - fin2) <= 1e-5)
+                    and _concentricos(self.b, self._restricciones, c1, c2)):
+                # con el mismo centro solo se tocan si son el mismo círculo: d = r1 + r2 los llevaba a radio 0
+                T.append(lambda x, c1=c1, c2=c2: [self.R(x, c1) - self.R(x, c2)])
+                self._radios_iguales(e)
+                return
             if d0 < TOLERANCIA:    # con los centros juntos la distancia no tiene dirección: se corre uno un pelo
                 libre = next((p for p in (self.b.curvas[c2].centro, self.b.curvas[c1].centro) if p in self.idx_p), None)
                 if libre is not None:
@@ -2017,6 +2034,14 @@ def _sin_imposibles(b, valores, g):
     return g, aviso
 
 
+def _concentricos(b, restricciones, c1, c2):
+    """¿Los círculos o arcos `c1` y `c2` tienen el mismo centro, por cómo se hicieron o por una restricción?"""
+    a, c = b.curvas[c1], b.curvas[c2]
+    return a.centro == c.centro or any(
+        r.tipo == "concentrica" and set(r.entidades) == {c1, c2}
+        or r.tipo == "coincidente" and set(r.entidades) == {a.centro, c.centro} for r in restricciones)
+
+
 def _tangencias_imposibles(b, valores, g):
     """B-1670: ids de las tangencias entre dos círculos o arcos con el mismo centro cuyos radios no pueden quedar
     iguales: solo se «cumplían» cambiando un radio sin avisar."""
@@ -2024,7 +2049,7 @@ def _tangencias_imposibles(b, valores, g):
         return {frozenset(r.entidades): r.id for r in g["restricciones"] if r.tipo == tipo and len(r.entidades) == 2}
     if b.acomodo < 3 or not (tangentes := pares("tangente")):
         return set()
-    concentricas, iguales, unidos = pares("concentrica"), pares("igual"), pares("coincidente")
+    iguales = pares("igual")
     radios = {k.entidades[0]: valores[k.id] / (2 if k.tipo == "diametro" else 1)
               for k in g["cotas"] if k.tipo in ("radio", "diametro") and k.id in valores}
     malas = set()
@@ -2033,7 +2058,7 @@ def _tangencias_imposibles(b, valores, g):
         if par in iguales or len(curvas) != 2 or any(getattr(c, "tipo", "") not in CIRCULARES for c in curvas):
             continue
         a, c = curvas
-        if not (par in concentricas or a.centro == c.centro or frozenset((a.centro, c.centro)) in unidos):
+        if not _concentricos(b, g["restricciones"], a.id, c.id):
             continue
         if abs(radios.get(a.id, b.radio(a.id)) - radios.get(c.id, b.radio(c.id))) > 1e-5:
             malas.add(rid)

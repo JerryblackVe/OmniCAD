@@ -2677,3 +2677,34 @@ def test_b2149_arrastrar_en_la_ventana_una_copia_que_suma_puntos_no_revienta():
     assert nuevos and nuevos <= set(lz._acompanan_a(pid))
     lz._terminar_arrastre()
     assert lz.resultado.ok
+
+
+@pytest.mark.parametrize("centro", [(30, 0), (0, 0), (3, 1)])
+@pytest.mark.parametrize("primera, segunda", [("tangente", "concentrica"), ("concentrica", "tangente")])
+def test_concentrica_y_tangente_con_radios_iguales_no_los_lleva_a_cero(primera, segunda, centro):
+    b = Boceto()
+    a, c = b.agregar_circulo((0, 0), 8), b.agregar_circulo(centro, 8)
+    for tipo in (primera, segunda):
+        b.agregar_restriccion(tipo, [a, c])
+        r = resolver(b)
+    assert r.ok, r.mensaje
+    assert [b.radio(a), b.radio(c)] == pytest.approx([8, 8], abs=1e-4)
+    b.curvas[a].radio = 11                                   # arrastrar el radio: el otro lo sigue
+    r = resolver(b, {}, a, r)
+    assert r.ok and b.radio(c) == pytest.approx(b.radio(a), abs=0.01) and b.radio(a) > 8
+    o = b.curvas[a].centro
+    b.puntos[o].x += 5
+    assert resolver(b, {}, o, r).ok
+    assert math.dist(b.coords(o), b.coords(b.curvas[c].centro)) < 1e-3 and b.radio(a) == pytest.approx(b.radio(c), abs=0.01)
+
+
+@pytest.mark.parametrize("punto", [(-20, -10), (55, -6)])
+def test_una_cota_de_punto_a_spline_pasada_la_punta_mide_hasta_la_punta(punto):
+    """La cota se cumplía contra la prolongación de la curva: decía «ok» y medía hasta 1,5 mm distinto."""
+    b = Boceto()
+    s = b.agregar_spline([(0, 0), (10, 8), (20, 4), (30, 9), (40, 0)])
+    p = b.agregar_punto(*punto)
+    d = b.medir_cota("distancia", [p, s])
+    cota = b.agregar_cota("distancia", [p, s], str(d))
+    assert resolver(b, {cota: d + 3}).ok
+    assert b.medir(b.cotas[cota]) == pytest.approx(d + 3, abs=1e-4)
