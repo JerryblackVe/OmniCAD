@@ -318,7 +318,8 @@ class OpSupSolevacion(_OpSuperficie):
             raise con_nombre_de_perfil(e, p["secciones"], estado) from None
         for texto in [*(avisos or ()), *notas]:
             ctx.aviso(texto)
-        _exigir_sin_autointersecciones(ctx, forma, "La lámina", "reordená los perfiles.", superficie=True)
+        _exigir_sin_autointersecciones(ctx, forma, "La lámina", "reordená los perfiles.", superficie=True,
+                                       avisar=version < self.PARAMS["version_solevacion"])
         self._nuevo(estado, ctx, forma)
 
 
