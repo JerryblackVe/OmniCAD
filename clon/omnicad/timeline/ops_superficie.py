@@ -255,7 +255,7 @@ class OpSupSolevacion(_OpSuperficie):
     TIPO, ETIQUETA, ICONO = "sup_solevacion", "Solevación de superficie", "⌓"
     PARAMS = {"secciones": [], "cerrada": False, "reglada": False, "carriles": [], "linea_central": [],
               "condicion_inicio": None, "condicion_fin": None, "condiciones_medias": {}, "fusionar_tangentes": False,
-              "cadena": False, "condicion_exacta": False, "version_angulo": 2, "version_tope": 2, "version_solevacion": 3,
+              "cadena": False, "condicion_exacta": False, "version_angulo": 2, "version_tope": 2, "version_solevacion": 5,
               "operacion": "nuevo"}
     OPCIONES = {"operacion": {"nuevo": "Cuerpo nuevo", "componente_nuevo": "Componente nuevo"}}
     REFS = ("secciones", "carriles", "linea_central")
@@ -304,7 +304,7 @@ class OpSupSolevacion(_OpSuperficie):
             if not any(a.IsSame(x) for otro in rieles for x in otro for a in riel):     # otro tramo de una cadena ya elegida
                 rieles.append(riel)
         central = _curvas(p["linea_central"], estado, "la línea central")[1] if p["linea_central"] else None
-        version = _version_de(p, "version_solevacion", 3)
+        version = _version_de(p, "version_solevacion", 5)
         avisos, notas = [] if version == 1 else None, []
         try:
             forma = _sf().solevar_superficie(

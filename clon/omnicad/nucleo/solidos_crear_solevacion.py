@@ -764,7 +764,7 @@ NO_APLICADO = "paso de una versión anterior"
 
 def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido=True, reglada=False,
             condicion_inicio=None, condicion_fin=None, fusionar_tangentes=False, condiciones_medias=None,
-            condicion_exacta=False, avisos=None, version=4, notas=None):
+            condicion_exacta=False, avisos=None, version=5, notas=None):
     """Solevado (Loft) de Fusion [SLD-LOFT-SOLID].
 
     `condicion_inicio` / `condicion_fin` (End Conditions de la primera y la última sección): {"tipo": "libre"},
@@ -829,7 +829,7 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
     if carriles:
         forma = sfc._solevar_con_rieles(exteriores, [_alambre(c) for c in carriles], condicion_inicio, condicion_fin,
                                         condiciones_medias, bool(cerrada), exacta, solido=solido, derivas=derivas,
-                                        vieja=avisos is not None, notas=notas)       # B-2015: la receta vieja, con la forma de antes
+                                        vieja=avisos is not None, version=version, notas=notas)       # B-2015: la receta vieja, con la forma de antes
     elif linea_central is not None:
         if any(c and c.get("tipo") == "punto_tangente" for c in (condicion_inicio, condicion_fin)):
             raise geo.ErrorGeometria("Punto tangente: sin línea central.")  # las secciones de la cúpula se cruzarían
