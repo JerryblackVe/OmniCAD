@@ -207,6 +207,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Chaflán y empalme en bocetos:** cambiar el tamaño o el ancho ya no agranda, achica ni deforma la figura, y un tamaño que no entra en el lado avisa y deja el dibujo como estaba. Lo ya guardado se abre igual que antes.
 - **Plugins en Linux:** un plugin aislado ya puede leer y guardar el archivo que elegís en su tarjeta.
 - **Plugins, tus archivos:** un plugin ya no puede hacer que otro lea un archivo que no elegiste para ese otro.
 - **Probar plugins:** `omnicad plugin-test` y un agente aceptan rutas relativas.

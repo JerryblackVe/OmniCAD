@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-24 · BOCETO-24D (B-2049, B-2097, B-2098, B-2120).** Las pasadas nuevas corren solo en bocetos con `acomodo`; lo guardado se abre igual: portón 0 de 90. `test_boceto_viejo.py`, `test_boceto_rep_calculo.py`.
 - **2026-12-24 · SDK-REL (B-2109, B-2110, B-2116, B-2118, B-2119).** Archivo elegido en Linux confinado, licencias en la app congelada, rutas relativas y un plugin no le abre archivos a otro. `test_sdk_archivo_elegido.py`, `test_b2110_licencias.py`. Falta Windows.
 - **2026-12-24 · TANDA-24.** B-1991 borrado: ya no pasa, lo resolvió SOLIDO-29. BOCETO-24C quedó fuera (movía bocetos guardados hasta 6 mm al abrirlos); respaldo en `respaldo/tanda-24-con-24c`.
 - **2026-12-24 · TANDA-24, SDK-WIN2 y Cortar y unir.** B-2105: candado al dar el permiso (dos plugins lo reescribían a la vez); B-2096 Parcial. Cortar y unir 2.1.3 entra a `plugins_de_fabrica`, sin `DE_FABRICA`. `test_sdk_contenedor_windows.py`.
