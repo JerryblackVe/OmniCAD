@@ -569,14 +569,14 @@ class Documento:
 
         _refs_de(op, una)
 
-    def completar_referencias(self, desde=0, *nuevas):
+    def completar_referencias(self, desde=0, *nuevas, del_padre=False):
         """REF-3 (B-2022): antes de cambiar un diseño abierto, completa las referencias viejas de los pasos desde `desde`
         (los que se van a recalcular) y de las versiones `nuevas` de pasos, contra el cuerpo tal como se abrió; desde ahí
         se portan como nuevas. No al abrir (tardaría más) ni al ejecutar un paso. Va al archivo cuando la persona guarda."""
         from ..nucleo import aislado
 
-        # El proceso aparte no completa por su cuenta: solo lo que el padre ya completó (`aislado._documento`, `nuevas`)
-        if not (self._origen or self._completadas) or aislado.EN_HIJO and not nuevas:
+        # El proceso aparte no completa por su cuenta: solo para ponerse igual que el padre (`aislado._documento`)
+        if not (self._origen or self._completadas) or aislado.EN_HIJO and not del_padre:
             return
         for op in (*self.operaciones[desde:], *nuevas):
             estado = self._origen.pop(op.id, None)
