@@ -31,7 +31,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Reconocer funciones › revolución:** «Rehacer» ahora también vuelve boceto + revolución una pieza de revolución completa importada (con o sin agujero en el eje), y mantiene el cuerpo igual.
 - **Lienzo › Calibrar:** en el menú del lienzo (clic derecho en el navegador) podés marcar dos puntos de la imagen, escribir cuánto miden de verdad y la imagen se escala sola (si las medidas dejarían el lienzo absurdo, de menos de 0,001 mm o de más de 1 000 000 mm, avisa y no lo cambia). El menú trae también Editar, Reemplazar archivo de imagen, Cambiar nombre y Crear conjunto de selección, y el lienzo tiene la opción «Mostrar a través».
 - **Plugins de fábrica:** OmniCAD ya trae plugins instalados y activados desde el primer arranque, sin instalar nada; se actualizan, desactivan o eliminan desde Archivo › Plugins como cualquier otro, y lo que decidas se respeta.
-- **Anotaciones:** un plugin de fábrica para pintar sobre la vista 3D (pincel, resaltador semitransparente, flechas y textos, con color y grosor a elección), libre, sobre un plano a tu elección o pegado al plano de una cara de la pieza, desde un solo botón «Anotar» y con un rótulo que dice en qué modo estás anotando; los trazos quedan guardados en el archivo y vuelven al reabrirlo, y en la misma tarjeta se quita el último, se borran todos o se deja de anotar.
+- **Anotaciones:** un plugin de fábrica para pintar sobre la vista 3D (pincel, resaltador semitransparente, flechas y textos, con color y grosor a elección), libre, sobre un plano a tu elección o pegado al plano de una cara de la pieza, desde un solo botón «Anotar» y con un rótulo que dice en qué modo estás anotando; los trazos quedan guardados en el archivo y vuelven al reabrirlo, y la tarjeta queda abierta mientras dibujás: los cambios, «Borrar» y «Deshacer» se aplican al momento.
 - **Cortar y unir:** un plugin de fábrica (SÓLIDO › Modificar) que parte una pieza grande en dos y le pone conectores que se imprimen sin soportes; también une dos piezas que ya tenés.
 - **Plugins › íconos por fila del mosaico:** un plugin puede elegir cuántos íconos van en cada fila de un mosaico de miniaturas (de 2 a 12; antes siempre 6), así con muchas opciones no quedan íconos cortados.
 - **Plugins › malla pintada con un campo:** un plugin puede dibujar sobre el modelo una malla de triángulos coloreada según un valor por punto (tensiones, temperaturas), de azul a rojo, con una leyenda del rango abajo a la derecha de la vista; una malla de 100 000 triángulos se arma en unos 15 ms.
@@ -209,6 +209,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Plugins (Windows):** con OmniCAD instalado para todos los usuarios, los plugins aislados arrancan sin permisos de administrador; si uno no puede cargar una biblioteca al arrancar, se reintenta una vez y el mensaje dice cuándo pasa.
 - **Tarjetas de plugins:** el número que tecleás queda como lo escribiste y dice por qué no vale, Aceptar queda gris si falta algo, un rótulo largo ya no borra la vista previa y una expresión mal escrita se explica en claro.
 - **Actualizar plugins:** si la versión nueva pide más permisos, ahora los muestra y deja aceptarlos o no.
 - **Avisos al abrir el programa:** si algo falla (un plugin no carga), el aviso se ve en Inicio y no se apaga solo.
@@ -216,7 +217,6 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Abrir sin placa de video:** en máquinas virtuales, escritorio remoto o un Windows recién instalado abre bien a la primera.
 - **Solevación con un riel:** en un codo la sección ahora gira siguiendo el riel (antes la pieza salía un 14 % más chica), y avisa cuando el riel tuerce la sección y la angosta.
 - **Vaciado:** ya no entrega una pieza con bordes abiertos.
-- **Medir:** el volumen y el área ya no salen mal cuando una cara curva no se puede mallar entera.
 - **Referencias al editar:** al cambiar una medida, un patrón o un corte anterior, los empalmes, chaflanes, vaciados, agujeros y bocetos siguen en la misma cara o arista, o el paso avisa.
 - **Aviso «Revisá»:** si un paso pide que lo revises y está bien, abrirlo y aceptar quita el aviso.
 - **Chaflán y empalme en bocetos:** cambiar el tamaño o el ancho ya no agranda, achica ni deforma la figura, y un tamaño que no entra en el lado avisa y deja el dibujo como estaba. Lo ya guardado se abre igual que antes.
