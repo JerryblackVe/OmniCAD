@@ -766,7 +766,7 @@ NO_APLICADO = "paso de una versión anterior"
 @_sin_mover_la_pared
 def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido=True, reglada=False,
             condicion_inicio=None, condicion_fin=None, fusionar_tangentes=False, condiciones_medias=None,
-            condicion_exacta=False, avisos=None, version=6, notas=None):
+            condicion_exacta=False, avisos=None, version=6, notas=None, avisar_cruces=False):
     """Solevado (Loft) de Fusion [SLD-LOFT-SOLID].
 
     `condicion_inicio` / `condicion_fin` (End Conditions de la primera y la última sección): {"tipo": "libre"},
@@ -777,7 +777,8 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
     Dirección, Tangente y Suave de los extremos fijan la derivada de salida (`superficies._exacta_posible`); sin ella
     (recetas viejas) se aproximan con secciones auxiliares. `fusionar_tangentes` (Tangent Edges › Merge) une
     las caras que quedan tangentes entre sí. Con `avisos` (lista: solo recetas viejas), en vez de fallar o cambiar el
-    cuerpo de antes, no hace los agujeros que no se hacían, usa entera la línea central y anota el aviso.
+    cuerpo de antes, no hace los agujeros que no se hacían, usa entera la línea central y anota el aviso. `avisar_cruces`
+    (paso guardado antes, B-2204): con condición y sin guías, si se autointersecta va a `notas` en vez de fallar.
 
     secciones: caras (los agujeros se hacen siempre, también con guías y punta; todos los perfiles necesitan la misma
     cantidad), alambres/aristas, o un punto/vértice como primera o última sección. `cerrada` une la última sección con la primera. Con
@@ -927,7 +928,9 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
     # no llegó a contar): el paso deja su aviso de siempre en `ops_solido._exigir_sin_autointersecciones`.
     guiada = bool(carriles) or linea_central is not None
     if condiciones and solido and not guiada and rv._autointersecciones_seguras(forma, 0, 10)[0]:
-        raise geo.ErrorGeometria("Solevado: el sólido se autointersecta.")
+        if not avisar_cruces:
+            raise geo.ErrorGeometria("Solevado: el sólido se autointersecta.")
+        notas.append("La solevación se autointerseca.")     # el mismo texto que el control del paso, que no lo repite
     return forma
 
 
