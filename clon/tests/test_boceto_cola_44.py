@@ -1,5 +1,6 @@
 """Lote 44 de Boceto: filas de nivel 2 que quedaban abiertas."""
 import math
+import time
 
 import pytest
 
@@ -83,3 +84,16 @@ def test_b2227_el_menu_radial_dice_el_motivo_de_cada_gris(ventana):
             assert menu.toolTip() == ("" if item.activo else item.motivo), item.texto
     finally:
         menu.close()
+
+
+# ------------------------------------------------------------ B-2228: limpiar miles de líneas repetidas
+def test_b2228_limpiar_miles_de_lineas_repetidas_no_tarda_medio_minuto():
+    b = Boceto()
+    for i in range(4000):
+        k = i % 400
+        b.agregar_linea(b.agregar_punto(0, k), b.agregar_punto(10, k))
+    antes = time.process_time()
+    hecho = b.limpiar(0.01)
+    assert time.process_time() - antes < 5.0                       # borrando de a una eran ~12 s
+    assert hecho["duplicadas"] == 3600 and len(b.curvas) == len([c for c in b.curvas if c <= 0]) + 400
+    assert {p for c in b.curvas.values() for p in c.puntos()} >= {p for p in b.puntos if p > 0}   # sin puntos sueltos

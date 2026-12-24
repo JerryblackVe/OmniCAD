@@ -250,6 +250,8 @@ class _Transformar:
             def atada(k):       # algo propio: cota o restricción en la curva, o en una punta que es solo suya
                 return k in refs or any(p in refs and len(usos[p]) == 1 for p in self.curvas[k].puntos())
             vistas = {}     # (estilo, celda del centro) → [(forma, curva)]: las que quedan
+            # B-2228: las repetidas simples se borran juntas al final; de a una, `eliminar` recorre todo cada vez
+            sobran, manijas = [], [{m[0], m[1]} for s in self.curvas.values() if isinstance(s, Spline) for m in s.manijas]
             # las atadas van primero: no se borran ni cambian, pero sirven como la que queda
             for cid in sorted((k for k in self.curvas if solo is None or k in solo), key=lambda k: not atada(k)):
                 c = self.curvas[cid]
@@ -265,10 +267,19 @@ class _Transformar:
                 if igual is not None and not atada(cid):
                     if not atada(igual):
                         heredar(igual, cid)
-                    self.eliminar(cid)
+                    if isinstance(c, (Spline, Texto)) or (isinstance(c, Linea) and {c.p1, c.p2} in manijas):
+                        self.eliminar(cid)                      # arrastran manijas, gemelas o el marco
+                    else:
+                        sobran.append(cid)
                     salida["duplicadas"] += 1
                 else:
                     vistas.setdefault((estilo(c), x, y), []).append((formas[0], cid))
+            if sobran:
+                self.exigir_desbloqueadas(sobran, "borrarla")
+                sueltos = {p for k in sobran for p in self.curvas.pop(k).puntos()}
+                for p in sueltos - {p for k in self.curvas.values() for p in k.puntos()}:
+                    self.puntos.pop(p, None)
+                self._quitar_huerfanas()
         if huecos:
             todos = self._usos_de_puntos()
             usos = {}       # (punto, estilo) → curvas: la punta de una línea es suelta aunque una guía también llegue ahí
