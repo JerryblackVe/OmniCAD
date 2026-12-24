@@ -161,3 +161,42 @@ def test_b1974_los_mosaicos_no_se_cortan(ventana, pct):
     finally:
         ventana.prefs["interfaz/tamano_pct"] = antes
         ventana.aplicar_tema()
+
+
+def _editando(v, herramienta):
+    """Una cota de 30 ya puesta y su caja abierta con doble clic, como una persona."""
+    from PySide6.QtCore import Qt
+    lz = _acotando(v)
+    base._escribir(lz, "30")
+    base._enter(lz)
+    lz.set_herramienta(herramienta)
+    lz.grab()
+    (zona,) = lz._zonas_cotas.values()
+    q = zona.center().toPoint()
+    QTest.mouseClick(lz, Qt.LeftButton, Qt.NoModifier, q)
+    QTest.mouseDClick(lz, Qt.LeftButton, Qt.NoModifier, q)
+    assert lz.entrada is not None and lz._cota_editada in lz.b.cotas
+    return lz
+
+
+@pytest.mark.parametrize("herramienta", ["cota", "seleccionar"])
+def test_b1678_editando_una_cota_el_clic_en_vacio_guarda_lo_escrito(ventana, herramienta):
+    lz = _editando(ventana, herramienta)
+    base._escribir(lz, "35")
+    n = len(lz.historial)
+    base._clic(lz, 10, 25)
+    assert _medidas(lz) == [35] and lz.entrada is None and len(lz.historial) == n + 1      # un solo Deshacer
+
+
+def test_b1678_editando_un_valor_que_no_sirve_el_clic_en_vacio_deja_la_caja(ventana):
+    lz = _editando(ventana, "seleccionar")
+    base._escribir(lz, "-5")
+    base._clic(lz, 10, 25)
+    assert _medidas(lz) == [30] and lz.entrada.campos[0].styleSheet()
+
+
+def test_b1678_editando_sin_escribir_el_clic_en_vacio_solo_cierra(ventana):
+    lz = _editando(ventana, "seleccionar")
+    n = len(lz.historial)
+    base._clic(lz, 10, 25)
+    assert _medidas(lz) == [30] and lz.entrada is None and len(lz.historial) == n
