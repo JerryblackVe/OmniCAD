@@ -2,7 +2,7 @@
 
 Al estilo CadQuery. Sirven en `find_faces`, `find_edges`, `fillet`, `chamfer`, `shell`, `create_hole`,
 `draft`, `create_sketch`, `sketch_from_spec`, `measure_distance` y `measure_angle`. Se evalúan sobre UN cuerpo
-(`body`, o el único): con varios cuerpos, pasá `body`.
+(`body`, o el único): con varios cuerpos, pasá `body`. Los filtros por dirección no eligen costuras (la línea de un agujero).
 
 | Selector | Elige |
 |---|---|
@@ -14,8 +14,6 @@ Al estilo CadQuery. Sirven en `find_faces`, `find_edges`, `fillet`, `chamfer`, `
 | `%PLANE` `%CYLINDER` `%CONE` `%SPHERE` `%TORUS` | tipo de cara |
 | `%LINE` `%CIRCLE` `%ELLIPSE` `%BSPLINE` | tipo de arista |
 | `nearest:[x,y,z]` | la más cercana al punto (una sola) |
-
-Los filtros por dirección no eligen costuras (la línea de un agujero).
 
 Se combinan con `and`, `or`, `not` y paréntesis. Cada término se evalúa sobre todas y se combinan los
 resultados, con UNA excepción de encadenado (como CadQuery): en un `and`, las posiciones (`>Z`, `<Z[1]`) y
