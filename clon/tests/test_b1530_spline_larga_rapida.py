@@ -765,3 +765,32 @@ def test_los_polos_movidos_del_jacobiano_van_por_rust(monkeypatch):
     esperado = [G.evaluar_bspline(polos, nudos, p, None, t, 2) for t in (0.0, 0.31, 0.5, 1.0)]
     monkeypatch.setattr(G, "_de_boor", lambda *a: pytest.fail("evaluó en Python"))
     assert [G.evaluar_bspline(np.array(polos), tuple(nudos), p, None, t, 2) for t in (0.0, 0.31, 0.5, 1.0)] == esperado
+
+
+def test_move_sketch_point_sobre_un_desfase_de_un_desfase_llega_y_deja_quieta_la_original():
+    """B-1530: la API resolvía sin resultado previo (todo el sistema con las copias): desde 3 mm no convergía."""
+    s = api.Sesion()
+
+    def ok(nombre, **a):
+        r = api.llamar(s, nombre, a)
+        assert r["ok"], r
+        return r.get("result", {})
+
+    def curvas():
+        return {e["id"]: e for e in ok("get_sketch", sketch="S")["entities"]}
+
+    def punto(pid):
+        return next((p["x"], p["y"]) for p in ok("get_sketch", sketch="S")["points"] if p["id"] == pid)
+
+    ok("create_sketch", name="S", plane="XY")
+    ok("draw_spline", sketch="S", points=[[i * 2.0, 10 * math.sin(i * 0.15)] for i in range(12)])
+    madre = next(e for e in curvas().values() if e["type"] == "spline")
+    ok("offset_sketch_curves", sketch="S", entity=madre["id"], distance=3)
+    copia = next(e for e in curvas().values() if e["type"] == "spline" and e["id"] != madre["id"])
+    ok("offset_sketch_curves", sketch="S", entity=copia["id"], distance=2)
+    ids = madre["points"]
+    antes = [punto(p) for p in ids]
+    x, y = antes[8]
+    r = ok("move_sketch_point", sketch="S", point=ids[8], x=x + 1.8, y=y + 2.4)
+    assert r["reached"], r["point"]
+    assert all(math.dist(punto(p), q) < 1e-3 for k, (p, q) in enumerate(zip(ids, antes, strict=True)) if k != 8)
