@@ -502,6 +502,44 @@ def test_en_cara_cilindro_sigue_la_curva_y_gira_con_la_cara(activar):
     assert (caja[1][0] - caja[0][0], caja[1][1] - caja[0][1]) == pytest.approx((3, 6), abs=1e-6)
 
 
+def _separacion(a, b):
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    return BRepExtrema_DistShapeShape(a, b).Value()
+
+
+def test_en_cara_pared_extruida_abierta_no_pone_copias_en_el_aire(activar):
+    """B-2207: pasado el borde de una pared extruida abierta la hoja sigue derecho; la copia que caería ahí no se hace."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Plane
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+    from omnicad.nucleo import referencias as refs
+
+    sesion = api.Sesion()
+    a = [[0, 0], [20, 8], [40, 0], [60, 6]]
+    b = [[x, y + 5] for x, y in a]
+    for nombre, args in (("sketch_from_spec", {"plane": "XY", "entities": [
+            {"type": "spline", "points": a}, {"type": "spline", "points": b},
+            {"type": "line", "start": a[0], "end": b[0]}, {"type": "line", "start": a[-1], "end": b[-1]}]}),
+            ("extrude", {"profile": 0, "distance": 40})):
+        if nombre == "extrude":
+            args["sketch"] = sesion.doc.operaciones[-1].id
+        r = api.llamar(sesion, nombre, args)
+        assert r["ok"], r
+    pared, = sesion.doc.estado_final.cuerpos
+    forma = sesion.doc.estado_final.cuerpos[pared].forma
+    cara = min((c for c in refs.subformas(forma, "cara") if BRepAdaptor_Surface(c).GetType() != GeomAbs_Plane),
+               key=lambda c: _separacion(c, geo.caja(0.1, 0.1, 0.1, (19.95, 7.95, 19.95))))
+    taco = _primitiva(sesion, x="19 mm", y="7 mm", z="19 mm", ancho="2 mm", largo="2 mm", alto="2 mm")
+    for distancia in ("38 mm", "-38 mm"):          # a un lado queda dentro de la cara; al otro, pasado su borde
+        _patron(sesion, objetos=[taco], en="cara", referencia=refs.referencia(pared, cara, forma), cantidad=2,
+                distancia=distancia, orientacion="seguir", bordes="libre")
+        for copia in _cuerpos_del(sesion, sesion.doc.operaciones[-1].id):
+            assert _separacion(copia.forma, cara) < 0.5, (distancia, geo.caja_envolvente(copia.forma))
+    copias = [len(_cuerpos_del(sesion, op.id)) for op in sesion.doc.operaciones[-2:]]
+    assert sorted(copias) == [0, 1], copias
+
+
 def test_en_cara_esfera_y_forma_libre_dejan_las_copias_en_la_cara(activar):
     from omnicad import api
     from omnicad.nucleo import geometria as geo
