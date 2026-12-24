@@ -1280,6 +1280,64 @@ def _circulos_de(secs):
     return salida
 
 
+def _planos_inclinados(circulos):
+    return any(not circulos[0].Axis().Direction().IsParallel(q.Axis().Direction(), 1e-9) for q in circulos)
+
+
+def _con_tope_inclinado(armar, circulos, condiciones, notas):
+    """B-2062: el tope de peso de B-2034 entre planos inclinados. `armar(inicio, fin, notas)` da la forma con esas
+    condiciones. Ahí no hay un eje para medir: «volver para atrás» es pasarse del plano del primer o del último perfil.
+    Si con peso 1 también se pasa, la forma queda como se pidió."""
+    centros = [_np(q.Location()) for q in circulos]
+    planos = []
+    for i, j in ((0, 1), (-1, -2)):                                             # la normal, mirando hacia adentro
+        normal = _np(circulos[i].Axis().Direction())
+        planos.append((centros[i], normal if (centros[j] - centros[i]) @ normal > 0 else -normal))
+
+    def con(usado):
+        avisos = []
+        cond = [c if not c or c.get("tipo", "libre") == "libre" else
+                {**c, "peso": 1 + usado * (float(c.get("peso", 1)) - 1)} for c in condiciones]
+        return armar(*cond, avisos), avisos
+
+    def pasa(forma):
+        for cara in geo.caras(forma):
+            s = BRepAdaptor_Surface(cara)
+            if s.GetType() == GeomAbs_Plane:
+                continue
+            puntos = np.array([_np(s.Value(u, v)) for u in np.linspace(s.FirstUParameter(), s.LastUParameter(), 73)
+                               for v in np.linspace(s.FirstVParameter(), s.LastVParameter(), 73)])
+            if any(np.any((puntos - c) @ n < -_TOL_PASA) for c, n in planos):
+                return True
+        return False
+
+    def sin_pasarse(usado):
+        try:
+            forma, avisos = con(usado)
+        except geo.ErrorGeometria:                                              # con ese peso no sale: no sirve
+            return None
+        return None if pasa(forma) else (forma, avisos)
+
+    elegida, avisos = con(1.0)
+    con_peso = any(c and c.get("tipo", "libre") != "libre" and float(c.get("peso", 1)) != 1 for c in condiciones)
+    if con_peso and pasa(elegida) and (bien := sin_pasarse(0.0)):
+        bueno, malo = 0.0, 1.0
+        for _ in range(10):                                                     # el peso, con error de 1/1024
+            medio = (bueno + malo) / 2
+            if prueba := sin_pasarse(medio):
+                bien, bueno = prueba, medio
+            else:
+                malo = medio
+        elegida, avisos = bien
+        _avisar_peso(avisos, condiciones, bueno)
+    if notas is not None:
+        notas.extend(x for x in avisos if x not in notas)
+    return elegida
+
+
+_TOL_PASA = 0.01     # mm: cuánto puede asomar la pared del plano de un perfil sin contar como que se pasó (B-2062)
+
+
 def _con_tapas(pared, secs):
     """El sólido que cierran la pared y las tapas planas del primer y el último perfil, o None."""
     tapas = [BRepBuilderAPI_MakeFace(secs[i][1], True).Face() for i in (0, -1)]
@@ -1525,7 +1583,7 @@ def _derivadas(q, auxiliares, sentido, peso):
 
 
 def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrada=False, exacta=False, *, solido=False,
-                        derivas=None, arrastre=None, con_esquinas=True, vieja=False, version=3, notas=None):
+                        derivas=None, arrastre=None, con_esquinas=True, vieja=False, version=3, notas=None, tope=True):
     """Rails de la solevación [SFC-REF-LOFT-DLG]: cualquier cantidad de rieles, que tocan cada perfil y terminan en el
     primero y el último (o más allá). OCC admite uno solo y con perfiles lisos, así que se arman secciones intermedias:
     cada una es la interpolación de los perfiles más un corrimiento que la lleva hasta los rieles, repartido entre ellos
@@ -1561,6 +1619,12 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
 
     from . import solidos_crear as sc
     vieja = vieja or version < 2      # el sólido sin rieles no la pasa
+    if (tope and exacta and version >= 6 and not (rieles or cerrada or vieja or medias or derivas is not None or arrastre is not None)
+            and (circulos := _circulos_de(secs)) is not None and _planos_inclinados(circulos)):
+        def armar(a, b, avisos):
+            return _solevar_con_rieles(secs, rieles, a, b, medias, cerrada, exacta, solido=solido, version=version,
+                                       notas=avisos, tope=False)
+        return _con_tope_inclinado(armar, circulos, (inicio, fin), notas)
     if all(t == "vertice" for t, _f in secs):
         raise geo.ErrorGeometria("Con rieles falta un perfil que sea curva.")
     anillo = BRep_Tool.IsClosed_s(next(f for t, f in secs if t == "alambre"))
@@ -1752,7 +1816,8 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
             # B-1077: el anillo entra por acá (su agujero va aparte) y lleva la misma pared que el círculo solo
             eje = _np(circulos[0].Axis().Direction())
             if (n == 2 and dirigida and all(not c or c.get("tipo", "libre") in ("libre", "direccion") for c in (inicio, fin))
-                    and np.linalg.norm(np.cross(_np(circulos[1].Location()) - _np(circulos[0].Location()), eje)) <= _TOL):
+                    and np.linalg.norm(np.cross(_np(circulos[1].Location()) - _np(circulos[0].Location()), eje)) <= _TOL
+                    and not _planos_inclinados(circulos)):
                 if version >= 6:
                     if (forma := _solevar_coaxial(secs, inicio, fin, None, solido, True, version, notas)) is not None:
                         return forma
