@@ -1,5 +1,5 @@
 ## Registro
-- **2026-12-24 · Traspaso Ventana y archivos.** TANDA-27 = ac556aae (+ esta nota): B-2263, B-2218 y B-2254 adentro. Faltan B-2219 (cadena_limpia con geo._cara_copiada), B-2267, B-2268, quizá 1 commit de B-2254. Sin suite completa hasta tenerlos; después `python3 ~/coordinador/v219/docs_tanda27.py` y test_seguimiento.
+- **2026-12-24 · Traspaso Ventana y archivos.** TANDA-27 = 34751b5e (+ esta nota): B-2263, B-2218, B-2254 y B-2268 adentro. Faltan B-2219 (cadena_limpia con geo._cara_copiada), B-2267, fila B-2269 (datos de Sólido), quizá 1 commit de B-2254. Sin suite hasta el OK del maestro; después `python3 ~/coordinador/v219/docs_tanda27.py` y test_seguimiento.
 - **2026-12-24 · Tanda 26, cierre.** P-609 y B-2201 con mouse 8/8 en Windows, abanico de 40 mm ±0,05 %; B-2202 cerrado. B-2207: Patrones sin copias en el aire (`test_en_cara_pared_extruida_abierta_no_pone_copias_en_el_aire`).
 - **2026-12-24 · Tanda 26.** `item/TANDA-26`: mezcla SOLEV-26, B-2205, B-1982, P-609, BOCETO lotes 35, 37 y 39A y NIVELES. Docs: filas cerradas y B-2237 a B-2253 y B-2255.
 - **2026-12-24 · Solevación.** B-2062, B-1451, B-1964 (Parcial), B-2014, B-2139, B-1077, B-2162, B-2202. version_solevacion 6. Pruebas `test_b1964_*`, `test_b1077_*`, `test_b2162_*`, `test_b2202_*`.
