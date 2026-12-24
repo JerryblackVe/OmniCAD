@@ -280,6 +280,8 @@ class _Sistema:
         self.largos_angulo = []     # B-786: (línea, largo inicial) de las cotas de ángulo
         self.giros = []              # H6: el residuo de cada cota de ángulo, para saber si hay que girar
         self.medidas = []            # B-2049: la dirección de cada cota de distancia que cambió (`_acomodar_cotas`)
+        self.tumbadas = []           # B-2189: el punto quieto de cada cota que se cumple girando su lado, no estirándolo
+        self.tumbar = True           # False si girando no se cumplía: se rehace el ancla como siempre
         self.no_entra = False        # B-2120: se cambió un chaflán o empalme y no entra en su lado (`_solo_el_corte`)
         self.planos = []             # H37: (término, residuo) de las cotas de ángulo de 0° o 180° (`_jacobiano_rango`)
         self._extra = []
@@ -2708,6 +2710,9 @@ def _acomodar_cotas(sis, ancla):
             marco, centro, lado = _rectangulo_central(sis.b, {viejo, nuevo}, cortes)
             if nuevo == centro:
                 viejo, nuevo, (ax, ay), (bx, by) = nuevo, viejo, (bx, by), (ax, ay)
+            if sis.tumbar and c.tipo != "distancia" and _lado_de_canto(sis, {viejo, nuevo}, d, v):
+                sis.tumbadas.append(centro if marco else viejo)
+                continue
         # La cota de un vértice virtual a un punto (el tamaño de un chaflán) corre el corte: no estira ningún lado.
         virtuales = [sum(r.tipo == "coincidente" and r.entidades[0] == p and isinstance(sis.b.curvas.get(r.entidades[1]), Linea)
                          for r in sis._restricciones) > 1 for p in (viejo, nuevo)]
@@ -2747,6 +2752,20 @@ def _es_punta_que_no_llegaba(b, v, otro):
             (ax, ay), (bx, by), (vx, vy) = b.coords(otro), b.coords(cerca), b.coords(v)
             return (vx - bx) * (bx - ax) + (vy - by) * (by - ay) > 0 and any(
                 cerca in (b.curvas[k].extremos() or ()) for k in _cortes(b))
+    return False
+
+
+def _lado_de_canto(sis, puntas, medido, v):
+    """B-2189: ¿`puntas` son las de un lado sujeto derecho (paralela, perpendicular o colineal) que la cota horizontal o
+    vertical ve casi de canto (desde 83°)? Estirarlo sin girarlo (B-2049) lo alargaba 8 mm o más por cada mm pedido
+    (40 → 97 mm a 89°). Solo si `v` entra en su largo actual."""
+    for r in sis._restricciones:
+        if r.tipo in ("paralela", "perpendicular", "colineal"):
+            for e in r.entidades:
+                linea = sis.b.curvas.get(e)
+                if isinstance(linea, Linea) and set(linea.puntos()) == puntas:
+                    largo = math.dist(*(sis.b.coords(p) for p in puntas))
+                    return medido < largo / 8 and v < largo
     return False
 
 
@@ -3050,6 +3069,18 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
         return None, 0.0, None, None
     if corte is not None:      # ya cumple todo sin tocar lo demás: ni giros ni lados que acomodar
         inicio, ancla, gira, acercar = corte, corte.copy(), False, False
+    if sis.tumbadas and arrastrado is None and corte is None:      # B-2189: girar el lado, con su punto quieto
+        quedan = pesos.copy()
+        viejos = [j for p in sis.tumbadas for j in sis.idx_p.get(p, ())]
+        quedan[viejos] = _PESO_MENOR_CAMBIO
+        prueba = _acercar_conservando_largos(sis, inicio, quedan, ancla, paso)
+        if np.max(np.abs(prueba[viejos] - ancla[viejos]), initial=0.0) >= TOLERANCIA:   # no podía quedarse (algo fijo)
+            prueba = _acercar_conservando_largos(sis, prueba, pesos, prueba, paso)
+        if np.max(np.abs(sis.residuos(prueba))) < TOLERANCIA_ACEPTA_ARRASTRE:
+            inicio, ancla, gira, acercar = prueba, prueba.copy(), False, False
+        else:                                                      # no puede girar: se estira, como siempre
+            sis.tumbar, sis.tumbadas, sis.medidas = False, [], []
+            pesos, ancla, inicio = _pesos_y_ancla(sis, arrastrado, menor_cambio, referencia)
     if gira:
         # H6: cambió un ángulo: se gira conservando los largos y la corrida exacta se ancla ahí. Anclada en el dibujo
         # viejo, la regularización acortaba la línea girada para quedar más cerca de él (30 mm → 7 mm a 150°). Si con esos
@@ -3058,7 +3089,7 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
         if np.max(np.abs(sis.residuos(inicio))) < TOLERANCIA_ACEPTA_ARRASTRE:
             ancla, acercar = inicio.copy(), False     # ya girado y cumplido: repetir la pasada solo cuesta tiempo
     # B-2049. Si además cambió un ángulo, manda H6: conservar las direcciones de antes le discutía el giro.
-    if arrastrado is None and corte is None and not gira and sis.medidas and n <= TOPE_LADOS and (lados := _Lados(sis)).terminos:
+    if arrastrado is None and corte is None and not gira and not sis.tumbadas and sis.medidas and n <= TOPE_LADOS and (lados := _Lados(sis)).terminos:
         libres = pesos.copy()      # el original de un desfase no se queda: la medida que cambió es justamente suya
         for cid in sis.originales:
             ij = [j for pid in sis.b.curvas[cid].puntos() for j in sis.idx_p.get(pid, ())]

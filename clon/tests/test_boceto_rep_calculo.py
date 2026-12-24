@@ -2873,3 +2873,65 @@ def test_b2187_girar_180_con_cotas_al_origen_deja_la_figura_girada():
     _resolver_cotas(b)
     assert b.coords(a) == pytest.approx((-10, -5), abs=1e-6)
     assert b.coords(z) == pytest.approx((-30, -9), abs=1e-6)
+
+
+# ------------------------------------------------------------ B-2189: un lado casi de canto a la cota gira, no se estira
+@pytest.mark.parametrize("grados,tipo", [(84, "distancia_h"), (89, "distancia_h"), (96, "distancia_h"),
+                                         (1, "distancia_v"), (-6, "distancia_v")])
+@pytest.mark.parametrize("cambio", [1.0, -0.05])
+def test_b2189_un_lado_de_canto_gira_en_vez_de_estirarse(grados, tipo, cambio):
+    b, ls = _rect3p(grados)
+    puntas, eje = b.curvas[ls[0]].puntos(), 0 if tipo == "distancia_h" else 1
+    medido = abs(_vector(b, ls[0])[eje])
+    cota = b.agregar_cota(tipo, puntas, repr(medido))
+    _resolver_cotas(b)
+    donde = b.coords(min(puntas))
+    b.cotas[cota].expresion = repr(medido + cambio)
+    _resolver_cotas(b)
+    assert abs(_vector(b, ls[0])[eje]) == pytest.approx(medido + cambio, abs=1e-6)
+    assert [math.hypot(*_vector(b, k)) for k in ls] == pytest.approx([40, 20, 40, 20], abs=1e-6)
+    assert b.coords(min(puntas)) == pytest.approx(donde, abs=1e-3)
+
+
+@pytest.mark.parametrize("sujeto,largo", [("esquina_opuesta", 40), ("angulo", 97.299)])
+def test_b2189_si_no_puede_girar_no_mueve_el_alto(sujeto, largo):
+    b, ls = _rect3p(89)
+    if sujeto == "angulo":                  # no puede girar: se estira, como antes
+        b.asegurar_referencias([b.EJE_X])
+        b.agregar_cota("angulo", [b.EJE_X, ls[0]], "89")
+    else:
+        b.agregar_restriccion("fijo", [b.curvas[ls[2]].p1])
+    medido = abs(_vector(b, ls[0])[0])
+    cota = b.agregar_cota("distancia_h", b.curvas[ls[0]].puntos(), repr(medido))
+    _resolver_cotas(b)
+    b.cotas[cota].expresion = repr(medido + 1)
+    _resolver_cotas(b)
+    assert abs(_vector(b, ls[0])[0]) == pytest.approx(medido + 1, abs=1e-6)
+    assert math.hypot(*_vector(b, ls[0])) == pytest.approx(largo, abs=1e-3)
+    assert math.hypot(*_vector(b, ls[1])) == pytest.approx(20, abs=1e-6)
+
+
+@pytest.mark.parametrize("cambio", [7.0, -0.5])
+def test_b2189_en_un_rectangulo_de_centro_gira_sobre_el_centro(cambio):
+    b, ls = _rect3p(89)
+    diagonal = b.agregar_linea(b.curvas[ls[0]].p1, b.curvas[ls[2]].p1, True)
+    centro = b.agregar_punto(*np.mean([b.coords(b.curvas[k].p1) for k in ls], axis=0))
+    b.agregar_restriccion("punto_medio", [centro, diagonal])
+    medido, donde = abs(_vector(b, ls[0])[0]), b.coords(centro)
+    cota = b.agregar_cota("distancia_h", b.curvas[ls[0]].puntos(), repr(medido))
+    _resolver_cotas(b)
+    b.cotas[cota].expresion = repr(medido + cambio)
+    _resolver_cotas(b)
+    assert abs(_vector(b, ls[0])[0]) == pytest.approx(medido + cambio, abs=1e-6)
+    assert [math.hypot(*_vector(b, k)) for k in ls] == pytest.approx([40, 20, 40, 20], abs=1e-6)
+    assert b.coords(centro) == pytest.approx(donde, abs=1e-3)
+
+
+def test_b2189_un_boceto_guardado_sigue_como_antes():
+    b, ls = _rect3p(89)
+    b.acomodo = 2
+    cota = b.agregar_cota("distancia_h", b.curvas[ls[0]].puntos(), repr(abs(_vector(b, ls[0])[0])))
+    _resolver_cotas(b)
+    b.cotas[cota].expresion = repr(float(b.cotas[cota].expresion) + 1)
+    _resolver_cotas(b)
+    assert math.hypot(*_vector(b, ls[0])) > 90
