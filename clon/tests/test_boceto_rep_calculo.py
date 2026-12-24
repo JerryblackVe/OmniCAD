@@ -2771,3 +2771,25 @@ def test_b1530_soltar_con_la_tangente_en_la_copia_no_resuelve_el_sistema_entero(
     monkeypatch.setattr(solver, "_afinar_parte", lambda *a, **k: pytest.fail("resolvió el sistema entero"))
     assert r.ok and resolver(b, valores).ok
     assert np.abs(np.array([b.coords(p) for p in b.curvas[m].pts]) - antes).max() < 1e-3
+
+
+@pytest.mark.parametrize("otra, cerrada, orden", [("linea", False, 1), ("linea", False, -1), ("circulo", False, 1),
+                                                  ("linea", True, 1)])
+def test_b1530_la_derivada_de_la_tangencia_a_una_spline_va_por_los_polos(monkeypatch, otra, cerrada, orden):
+    """Por diferencias finitas cada jacobiano reevaluaba la spline una vez por coordenada (0,6 s por evento de arrastre)."""
+    b = Boceto()
+    puntos = ([(30 * math.cos(i / 40 * math.tau), 20 * math.sin(i / 40 * math.tau)) for i in range(40)] if cerrada
+              else [(i * 2.0, 10 * math.sin(i * 0.15)) for i in range(40)])
+    m = b.agregar_spline(puntos, cerrada=cerrada)
+    cima = max(b.coords(p)[1] for p in b.curvas[m].pts[:20])
+    x = 0.0 if cerrada else 21.0
+    e = (b.agregar_linea((x - 9, cima + 0.3), (x + 9, cima + 0.2)) if otra == "linea"
+         else b.agregar_circulo((x, cima + 5.3), 5))
+    b.agregar_restriccion("tangente", [e, m][::orden])
+    sis = solver._Sistema(b, {}, solver._grupos(b)[0])
+    llamadas, movida = [], solver._Sistema._spline_movida
+    monkeypatch.setattr(solver._Sistema, "_spline_movida", lambda *a: llamadas.append(1) or movida(*a))
+    exacta = solver._jacobiano(sis, sis.x0)
+    assert len(llamadas) < 8
+    monkeypatch.setattr(solver, "SENSIBILIDAD_SPLINES", False)
+    assert np.abs(exacta - solver._jacobiano(sis, sis.x0)).max() < 1e-3

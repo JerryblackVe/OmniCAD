@@ -35,7 +35,7 @@ from .boceto import (CIRCULARES, ELIPTICAS, Arco, ArcoElipse, Circulo, Elipse, E
                      primitivas_entidad,
                      puntos_primitiva, signos_cuadrante)
 from .boceto_entidades import NOMBRES_ENTIDAD, TIPOS_COTA, TIPOS_RESTRICCION
-from .boceto_geometria import MAX_PUNTOS_SENSIBILIDAD, sensibilidad_spline
+from .boceto_geometria import MAX_PUNTOS_SENSIBILIDAD, _bases_varias, sensibilidad_spline
 
 TOLERANCIA = 1e-6
 TOLERANCIA_ACEPTA_ARRASTRE = 1e-3  # mm: un movimiento del ratón se da por bueno con este residuo (soltar vuelve a exigir TOLERANCIA)
@@ -550,11 +550,7 @@ class _Sistema:
                 return hecha[1]
             base = self._base_movida.get(c.id)
             if base is None or not np.array_equal(base[0], x0):      # por valor: MINPACK puede reusar el buffer de x
-                base_clave = ("sensibilidad", self._clave_spline(x0, c))
-                sens = self._cache.get(base_clave)
-                if sens is None:
-                    polos, nudos, p, dP = sensibilidad_spline([self.P(x0, q) for q in c.pts], c.cerrada)
-                    sens = self._guardar(base_clave, (np.array(polos), tuple(nudos), p, dP.reshape(-1, 2 * len(polos))))
+                sens = self._sensibilidad(x0, c)
                 idx = [(i, 2 * k + coord) for i, kc in mapa.items() for k, coord in kc]
                 base = self._base_movida[c.id] = (x0.copy(), sens, np.array([i for i, _ in idx]), np.array([f for _, f in idx]))
             _, sens, xi, fila = base
@@ -566,6 +562,51 @@ class _Sistema:
             return prim
         except Exception:   # vía rápida: si falla, se reinterpola la spline (el camino normal)
             return None
+
+    def _sensibilidad(self, x, c):
+        """(polos, nudos, grado, d polos / d puntos) de la quíntica `c` en x."""
+        clave = ("sensibilidad", self._clave_spline(x, c))
+        sens = self._cache.get(clave)
+        if sens is None:
+            polos, nudos, p, dP = sensibilidad_spline([self.P(x, q) for q in c.pts], c.cerrada)
+            sens = self._guardar(clave, (np.array(polos), tuple(nudos), p, dP.reshape(-1, 2 * len(polos))))
+        return sens
+
+    def _exacta_contacto(self, x, ids, js):
+        """B-1530: derivada del contacto general [Ca − Cb, u_a × u_b] respecto de los puntos de sus splines de ajuste, por
+        los polos (`sensibilidad_spline`) en vez de mover punto por punto (200 evaluaciones por jacobiano con 100).
+        (columnas, bloque 3 × columnas) o None; lo que no está en `columnas` sigue por diferencias."""
+        curvas = [self.b.curvas[k] for k in ids]
+        mapas = [self._quinticas().get(c.id) if SENSIBILIDAD_SPLINES and isinstance(c, Spline)
+                 and len(c.pts) <= MAX_PUNTOS_SENSIBILIDAD else None for c in curvas]
+        if not any(mapas) or any(p in self.deriva for c in curvas for p in c.puntos()):
+            return None
+        leen = [{i for p in c.puntos() for i in self.idx_p.get(p, ())} | {self.idx_r.get(c.id)} for c in curvas]
+        curva = []
+        for k, j in zip(ids, js, strict=True):
+            prim = self.prim(x, k)
+            C, D = evaluar_primitiva(prim, _en_tramo(prim, x[j]), 1)
+            n = math.hypot(*D) or 1e-12
+            curva.append((_en_tramo(prim, x[j]), np.array(D) / n, n))
+        columnas, bloques = [], []
+        for s, mapa in enumerate(mapas):
+            propias = [i for i in mapa or () if i not in leen[1 - s] and i not in js]
+            if not propias:
+                continue
+            polos, nudos, p, dP = self._sensibilidad(x, curvas[s])
+            t, u, n = curva[s]
+            k, base = _bases_varias(nudos, p, np.array([t]), 0)
+            base1 = _bases_varias(nudos, p, np.array([t]), 1)[1]
+            otra, signo = curva[1 - s][1], 1.0 if s == 0 else -1.0
+            w = signo * np.array([otra[1], -otra[0]])
+            v = (w - u * (u @ w)) / n * _ESCALA_TANGENTE
+            G = np.zeros((3, 2 * (p + 1)))
+            G[0, 0::2] = G[1, 1::2] = signo * base[0]
+            G[2, 0::2], G[2, 1::2] = base1[0] * v[0], base1[0] * v[1]
+            cerca = (2 * np.arange(k[0] - p, k[0] + 1)[:, None] + (0, 1)).ravel()    # los polos que pesan en t
+            columnas += propias
+            bloques.append(G @ np.array([sum(dP[2 * q + e, cerca] for q, e in mapa[i]) for i in propias]).T)
+        return (columnas, np.hstack(bloques)) if columnas else None
 
     def prim(self, x, cid):
         c = self.b.curvas[cid]
@@ -1279,6 +1320,7 @@ class _Sistema:
             Ca, Da = evaluar_primitiva(pa, _en_tramo(pa, x[ja]), 1)
             Cb, Db = evaluar_primitiva(pb, _en_tramo(pb, x[jb]), 1)
             return [Ca[0] - Cb[0], Ca[1] - Cb[1], _cruz(_unitario(Da), _unitario(Db)) * _ESCALA_TANGENTE]
+        f.exacta = lambda x, ids=(e[0], e[1]), js=(ja, jb): self._exacta_contacto(x, ids, js)
         T.append(f)
         ca, cb = self._ocurva(e[0]), self._ocurva(e[1])
         if ca is not None and cb is not None:
@@ -1675,7 +1717,20 @@ def _jacobiano(sis, x, h=1e-7):
             hj = pasos[j]
             if not a <= x[j] + hj <= z:
                 pasos[j] = -hj if a <= x[j] - hj <= z else (z - x[j] if z - x[j] >= x[j] - a else a - x[j])
+    exactas = {}                     # {término: (columnas, bloque)} derivadas sin diferencias finitas
+    for t, f in enumerate(sis.terminos):
+        if (exacta := getattr(f, "exacta", None)) is not None:
+            try:
+                if (hallada := exacta(x)) is not None:
+                    exactas[t] = hallada
+            except Exception:        # vía rápida: ese término va entero por diferencias (el camino normal)
+                pass
     patron, inicio, lee, f0 = _patron(sis, x)
+    for t, (cols, bloque) in exactas.items():     # solo las columnas que nada más lee: esas ya no se perturban
+        cols, solas = np.array(cols), lee[:, cols].sum(axis=0) == 1
+        exactas[t] = cols, bloque = cols[solas], bloque[:, solas]
+        patron[inicio[t]:inicio[t] + len(bloque), cols] = False
+        lee[t, cols] = False
     J = np.zeros(patron.shape)
     clave = (patron.shape, patron.tobytes())
     if getattr(sis, "_coloreo", (None,))[0] != clave:     # P-184: el patrón casi nunca cambia entre iteraciones
@@ -1683,6 +1738,10 @@ def _jacobiano(sis, x, h=1e-7):
     movible = hasattr(sis, "_movida")
     try:
         for cols in sis._coloreo[1]:
+            if exactas:     # una columna sin filas va en cualquier color, y perturbada ensuciaría a las demás
+                cols = np.asarray(cols)[lee[:, cols].any(axis=0)]
+                if not len(cols):
+                    continue
             xp = x.copy()
             paso = h if pasos is None else pasos[cols]
             xp[cols] += paso
@@ -1696,6 +1755,8 @@ def _jacobiano(sis, x, h=1e-7):
     finally:
         if movible:
             sis._movida = None
+    for t, (cols, bloque) in exactas.items():
+        J[inicio[t]:inicio[t] + len(bloque), cols] = bloque
     return J
 
 
