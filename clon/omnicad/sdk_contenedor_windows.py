@@ -37,6 +37,8 @@ _ID_PLUGIN = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
 CAPACIDAD_PYTHON = "registryRead"
 CAPACIDAD_RED = "internetClient"                      # P-521: solo si la persona aprobó la red de un plugin .whl
 _LEER_EJECUTAR, _MODIFICAR = 0x1200A9, 0x1301BF      # FILE_GENERIC_READ|EXECUTE ; READ|WRITE|EXECUTE|DELETE
+_TODOS_LOS_RESTRINGIDOS = "S-1-15-2-2"               # «todos los paquetes restringidos»: el grupo que un LPAC sí cuenta
+_SOLO_HEREDAR, _ACCESO_DENEGADO = 0x8, 5             # INHERIT_ONLY_ACE ; ERROR_ACCESS_DENIED
 _YA_EXISTE = 0x800700B7                               # HRESULT de «el perfil ya existe»
 _EXTENDIDO, _SUSPENDIDO, _ENTORNO_UNICODE, _SIN_VENTANA = 0x80000, 0x4, 0x400, 0x08000000
 _TOKEN_ES_APPCONTAINER, _TOKEN_CAPACIDADES, _TOKEN_SID_APPCONTAINER, _TOKEN_ATRIBUTOS = 29, 30, 31, 39
@@ -107,6 +109,7 @@ def _api():
     adv.GetAclInformation.argtypes = [V, V, D, ctypes.c_int]
     adv.GetAce.argtypes = [V, D, P(V)]
     adv.GetLengthSid.argtypes = [V]
+    adv.ConvertStringSidToSidW.argtypes = [w.LPCWSTR, P(V)]
     adv.FreeSid.argtypes = [V]
     ue.CreateAppContainerProfile.argtypes = [w.LPCWSTR, w.LPCWSTR, w.LPCWSTR, V, D, P(V)]
     ue.DeriveAppContainerSidFromAppContainerName.argtypes = [w.LPCWSTR, P(V)]
@@ -199,23 +202,36 @@ def _sujeto(a, plugin):
 _CONCEDIDOS = set()      # (ruta, permisos) ya puestos en esta sesión: no se vuelve a recorrer el paquete entero
 
 
-def _ya_concedido(a, dacl, permisos, plugin):
-    """¿El DACL ya trae una entrada de «permitir» para el perfil con estos permisos? Poner la misma entrada otra vez
-    recorre todo el árbol (el intérprete y el venv de un plugin .whl son decenas de segundos en cada arranque)."""
+def _ya_concedido(a, dacl, permisos, sid):
+    """¿El DACL ya trae una entrada de «permitir» para `sid` con estos permisos, que valga para esto mismo (no solo para
+    lo que hereda)? Poner la misma entrada del perfil otra vez recorre todo el árbol (el intérprete y el venv de un plugin .whl son decenas de segundos en cada arranque)."""
     if not dacl:
         return False
     cuenta = (a.w.DWORD * 3)()                                  # ACL_SIZE_INFORMATION: AceCount, bytes en uso, libres
     if not a.adv.GetAclInformation(dacl, cuenta, ctypes.sizeof(cuenta), 2):
         return False
-    perfil = ctypes.cast(sid_perfil(plugin), ctypes.c_void_p)
     for i in range(cuenta[0]):
         ace = ctypes.c_void_p()
         if not a.adv.GetAce(dacl, i, ctypes.byref(ace)):
             continue
         tipo, mascara = ctypes.c_ubyte.from_address(ace.value).value, ctypes.c_uint32.from_address(ace.value + 4).value
-        if tipo == 0 and mascara & permisos == permisos and a.adv.EqualSid(ace.value + 8, perfil):   # ACCESS_ALLOWED_ACE
+        banderas = ctypes.c_ubyte.from_address(ace.value + 1).value
+        if (tipo == 0 and not banderas & _SOLO_HEREDAR and mascara & permisos == permisos     # ACCESS_ALLOWED_ACE
+                and a.adv.EqualSid(ace.value + 8, sid)):
             return True
     return False
+
+
+def _abierto_a_los_restringidos(a, dacl, permisos):
+    """B-2141: ¿un LPAC ya puede con `permisos` sin tocar nada? Program Files se lo da a todos los paquetes restringidos
+    (S-1-15-2-1 no sirve: el LPAC lo dejó afuera)."""
+    sid = ctypes.c_void_p()
+    if not a.adv.ConvertStringSidToSidW(_TODOS_LOS_RESTRINGIDOS, ctypes.byref(sid)):
+        return False
+    try:
+        return _ya_concedido(a, dacl, permisos, sid)
+    finally:
+        a.k32.LocalFree(sid)
 
 
 @contextlib.contextmanager
@@ -238,8 +254,9 @@ def _de_a_uno(a):
 
 def _dar_permiso(ruta, permisos, plugin=None):
     """Suma al DACL de `ruta` una entrada solo para el SID del perfil, heredable a lo que contiene (el sistema la
-    propaga a los archivos que ya hay). Sin entradas para «todas las aplicaciones» ni para Todos. No se saltea por
-    los derechos efectivos: cuentan «Todos» y el AppContainer no los respeta (solo vale su propio SID)."""
+    propaga a los archivos que ya hay). No agrega entradas para «todas las aplicaciones» ni para Todos. No se saltea por
+    los derechos efectivos: cuentan «Todos» y el AppContainer no los respeta. B-2141: sin permiso para cambiar el DACL
+    (instalada para todos, sin administrador) alcanza con que la lectura ya esté dada a los paquetes restringidos."""
     a = _api()
     clave = (str(ruta), permisos, plugin)
     if clave in _CONCEDIDOS and Path(ruta).is_dir():    # un archivo (la rueda de un plugin) se reemplaza en el lugar: no se recuerda
@@ -249,13 +266,15 @@ def _dar_permiso(ruta, permisos, plugin=None):
         if a.adv.GetNamedSecurityInfoW(ruta, 1, 4, None, None, ctypes.byref(dacl), None, ctypes.byref(descriptor)):
             raise ErrorAislamiento("No se pudieron leer los permisos de la carpeta del motor")
         try:
-            if _ya_concedido(a, dacl, permisos, plugin):
+            if _ya_concedido(a, dacl, permisos, ctypes.cast(sid_perfil(plugin), ctypes.c_void_p)):
                 _CONCEDIDOS.add(clave)
                 return
             acceso = a.Acceso(permisos, 1, 3, _sujeto(a, plugin))   # GRANT_ACCESS, OBJECT_INHERIT|CONTAINER_INHERIT
             if a.adv.SetEntriesInAclW(1, ctypes.byref(acceso), dacl, ctypes.byref(nuevo)):
                 raise ErrorAislamiento("No se pudieron preparar los permisos de la carpeta del motor")
-            if a.adv.SetNamedSecurityInfoW(ruta, 1, 4, None, None, nuevo, None):
+            error = a.adv.SetNamedSecurityInfoW(ruta, 1, 4, None, None, nuevo, None)
+            if error and not (error == _ACCESO_DENEGADO and permisos == _LEER_EJECUTAR
+                              and _abierto_a_los_restringidos(a, dacl, permisos)):
                 raise ErrorAislamiento("No se pudieron conceder los permisos de la carpeta del motor")
             _CONCEDIDOS.add(clave)
         finally:

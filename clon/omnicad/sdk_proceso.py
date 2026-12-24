@@ -594,6 +594,22 @@ class Anfitrion:
                               "Archivo › Plugins.")
 
     def arrancar(self):
+        """B-2137: una DLL que Windows no inicializa dentro del aislamiento se reintenta una vez sin decir nada; si vuelve a
+        fallar es del lugar donde corre (sin escritorio falla siempre) y el error lo dice."""
+        try:
+            return self._arrancar_una_vez()
+        except ErrorPlugin as exc:
+            if self.caido == "cerrado" or "DLL load failed" not in str(exc):
+                raise
+            _LOG.warning("Plugin %s: Windows no inicializó una biblioteca; se reintenta", self.nombre, exc_info=True)
+        try:
+            return self._arrancar_una_vez()
+        except ErrorPlugin as exc:
+            if "DLL load failed" not in str(exc):
+                raise
+            raise ErrorPlugin(f"{exc} Pasa si OmniCAD corre sin escritorio (por ejemplo, por SSH).") from None
+
+    def _arrancar_una_vez(self):
         self._exigir_aprobacion()
         argv, cwd = _argv(self.ruta, self.nombre)
         self.cola = _ColaMedida()
