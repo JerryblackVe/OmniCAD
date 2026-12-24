@@ -21,6 +21,11 @@ from .boceto_geometria import MAX_PUNTOS_SENSIBILIDAD, sensibilidad_spline
 
 MAX_PASOS = 100            # con algo clavado a la copia converge lineal (falta la curvatura de la restricción en H)
 MAX_PASOS_ARRASTRE = 25    # tope por evento del ratón: con 150 puntos, más no entra en `bloqueo_ui_ms`
+# En un boceto grande el evento corta por tiempo apenas cumple; rearmar H (~0,3 s con 400 puntos) o rendirse y caer al
+# sistema entero (16–40 s) traba la ventana: retrocede con la H que tiene y sigue en el evento siguiente o al soltar
+INCOGNITAS_GRANDE = 600     # len(x): unos 170 puntos de madre
+PLAZO_ARRASTRE = 0.05       # s de vueltas por evento del ratón en un boceto grande
+VUELTAS_MINIMAS = 6         # con menos, la corrección de H (L-BFGS) no arranca y con el ratón quieto no converge nunca
 VUELTAS_CON_H_VIEJA = 10   # pasadas estas, la madre cambió demasiado: rearmar H sale más barato que seguir
 # Al soltar (B-1530), en tandas, como eventos seguidos con el ratón quieto: termina si converge, si en una ventana la mejor
 # forma se movió menos de 1e-3 mm, o en el tope.
@@ -158,13 +163,13 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
     donde se guarda H, con sus correcciones, entre los eventos de un arrastre y, si el evento cortó sin converger,
     `previo["sigue"](plazo)` para terminarlo al soltar."""
     sis = S._Sistema(boceto, valores, g, quieto=arrastrado, fijos=fijos, desfases="incognitas")
-    if (not sis.directas or sis.giros or sis.largos_angulo or sis._tramos_tangencia
-            or any(r.tipo == "concentrica" for r in sis._restricciones)):      # posprocesos del sistema entero
+    if (not sis.directas or any(r.tipo == "concentrica" for r in sis._restricciones)
+            or arrastrado is None and (sis.giros or sis.largos_angulo)):     # el ratón no usa los giros de la cota de ángulo
         return None
     pids_copia = {p for d in sis.directas for p in d[1]}
     curva = boceto.curvas.get(arrastrado)
-    if pids_copia.intersection(curva.puntos() if curva else [arrastrado]):
-        return None                       # arrastrar la copia deforma la madre: lo hace el sistema entero
+    if pids_copia.intersection(curva.puntos() if curva else []):
+        return None                       # arrastrar la curva entera de la copia: lo hace el sistema entero
     if arrastrado is not None and S._quietos(boceto, g, arrastrado):
         return None                       # B-707: hay una spline que se prefiere quieta
     if (orden := _en_orden(boceto, sis.directas)) is None:
@@ -173,6 +178,12 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
     try:
         copias = [_Copia(sis, d) for d in sis.directas]
     except ValueError:                    # una madre sin derivada exacta (elipse, manijas, demasiados puntos)
+        return None
+    # Un contacto acotado a su tramo (línea tangente) no sabe llevarlo: solo lo toma al soltar, con todo ya casi cumplido
+    # y cada copia donde la pide su madre (no mueve nada; por el sistema entero, con 100 puntos, eran 7 a 40 s)
+    if sis._tramos_tangencia and (arrastrado is not None or max(
+            np.abs(sis.residuos(sis.x0)).max(), *(np.abs(c.q(sis.x0) - sis.x0[c.iq]).max() for c in copias))
+            >= S.TOLERANCIA_ACEPTA_ARRASTRE):
         return None
     iq = np.concatenate([c.iq for c in copias])
     libre = np.ones(len(sis.x0), bool)
@@ -186,6 +197,10 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
     pos = np.cumsum(libre) - 1            # índice de x → índice de y
     pesos, ancla, inicio = S._pesos_y_ancla(sis, arrastrado, menor_cambio, referencia)
     w2 = (pesos / S._PESO_REGULARIZACION) ** 2
+    meta, cursor = [], np.zeros(0)
+    if arrastrado in pids_copia:    # B-2011: va al cursor como dos ecuaciones; con el peso del arrastre, Gauss-Newton diverge
+        meta = list(sis.idx_p[arrastrado])
+        cursor, w2[meta] = ancla[meta], sis.cuenta[meta]
 
     def completar(y):
         x = np.zeros(len(sis.x0))
@@ -205,6 +220,8 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
     def armar(x):
         from scipy.linalg import cho_factor
         H = np.diag(w2[libre])
+        if not np.any(w2[iq] > 1e-6):     # copias sueltas (B-2063): no tiran, H es la de la madre sola
+            return cho_factor(H)
         if encadenadas:     # dx/dy: la derivada de la hija pasa por la de su madre. shortcut: densa (len(x) × ny)
             E = np.zeros((len(libre), ny))
             E[libre] = np.eye(ny)
@@ -217,9 +234,14 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
                 continue        # la madre pesa como original (cambio de cota): Dqᵀ·Dq no llega a 1e-6 de su diagonal
             Dq = c.derivada(x)[:, c.libre]
             H[np.ix_(pos[c.xm], pos[c.xm])] += Dq.T @ (w2[c.iq, None] * Dq)
-        return cho_factor(H, overwrite_a=True)
+        try:
+            return cho_factor(H)
+        except np.linalg.LinAlgError:   # B-2149: en una cúspide de la copia Dq se dispara y el redondeo gana a diag(w²)
+            H[np.diag_indices_from(H)] *= 1 + 1e-10     # H solo guía el paso: el punto al que converge no cambia
+            return cho_factor(H, overwrite_a=True)
 
     arrastre = arrastrado is not None
+    grande = arrastre and len(sis.x0) >= INCOGNITAS_GRANDE
     paso_tol, cumple = (2e-5, S.TOLERANCIA_ACEPTA_ARRASTRE) if arrastre else (1e-5, S.TOLERANCIA)
     clave = (libre.tobytes(), tuple((tuple(c.madre), tuple(c.pids), c.d, c.lado) for c in copias), w2.tobytes())
     inversa = previo.get(clave) if previo is not None else None
@@ -228,7 +250,7 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
     def evaluar(y):
         x = completar(y)
         F = sis.residuos(x) if sis.terminos else np.zeros(0)
-        return x, F
+        return x, np.concatenate([F, x[meta] - cursor])
 
     def valor(x, F, rho):
         return 0.5 * float(np.sum(w2 * (x - ancla) ** 2)) + rho * float(np.abs(F).sum())
@@ -246,10 +268,11 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
             """Hasta `pasos` vueltas (o hasta `plazo`): True convergió, False quedó a medias, None no va a cumplir."""
             nonlocal y, x, F, inversa, vieja, antes, lam, errores, vueltas, mejor, marca
             for _ in range(pasos):
-                if plazo is not None and time.perf_counter() > plazo:
+                err = float(np.max(np.abs(F), initial=0.0))
+                if (plazo is not None and time.perf_counter() > plazo
+                        and (not grande or err < cumple and vueltas >= VUELTAS_MINIMAS)):
                     break
                 vueltas += 1
-                err = float(np.max(np.abs(F), initial=0.0))
                 if mejor is not None:           # el objetivo puede subir (la normal de la madre salta): se guarda la mejor
                     if vueltas % MAX_PASOS_ARRASTRE == 0:     # otro evento: sin correcciones viejas (daban pasos de metros)
                         antes, errores, vieja = None, [], True
@@ -263,7 +286,12 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
                 if not (arrastre or errores) and err < cumple and np.max(np.abs(x - sis.x0), initial=0.0) < cumple:
                     return True
                 g_y = por_la_copia((w2 * (x - ancla))[:, None])[:, 0]
-                A = por_la_copia(S._jacobiano(sis, x).T).T if len(F) else np.zeros((0, ny))
+                A = np.zeros((0, ny))
+                if len(F):
+                    filas = np.zeros((len(meta), len(x)))
+                    filas[range(len(meta)), meta] = 1.0
+                    J = np.vstack([S._jacobiano(sis, x), filas]) if sis.terminos else filas
+                    A = por_la_copia(J.T).T
                 if antes is not None:
                     inversa.corregir(y - antes[0], g_y + A.T @ lam - (antes[1] + antes[2].T @ lam))
                 delta = -inversa(g_y[:, None])[:, 0]
@@ -283,7 +311,7 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
                 if vieja and len(errores) > VUELTAS_CON_H_VIEJA:
                     inversa, vieja, antes, errores = _Inversa(armar(x)), False, None, []
                     continue
-                if len(errores) > 10 and err >= cumple and err > 0.5 * errores[-11]:
+                if not (grande or arrastre) and len(errores) > 10 and err >= cumple and err > 0.5 * errores[-11]:
                     return None                                # no va a cumplir (un conflicto): que lo diga el sistema entero
                 # búsqueda de línea: con la copia muy curvada el paso entero se pasa de largo
                 rho = 2.0 * float(np.max(np.abs(lam), initial=0.0)) + 1.0
@@ -295,14 +323,15 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
                     if valor(x, F, rho) <= actual * (1 + 1e-12) or paso * alfa < paso_tol:
                         y = nuevo
                         break
-                    if vieja:                                 # se descarta el paso y se rehace H donde estábamos
+                    if vieja and not (grande and mejor is None):   # se descarta el paso y se rehace H donde estábamos
                         x, F = evaluar(y)
                         inversa, vieja, antes = _Inversa(armar(x)), False, None
                         break
                     alfa /= 4
             return False
 
-        convergio = iterar(MAX_PASOS_ARRASTRE if arrastre else MAX_PASOS)
+        convergio = iterar(MAX_PASOS_ARRASTRE if arrastre else MAX_PASOS,
+                           time.perf_counter() + PLAZO_ARRASTRE if grande else None)
         # shortcut: en un tirón que cruza la copia la cola converge lineal y el sistema entero tarda segundos. El evento
         # escribe lo que llevó (cumple, y la búsqueda de línea no lo empeoró) y el siguiente, o soltar, sigue desde ahí.
         if convergio is None or not (convergio or arrastre and np.max(np.abs(F), initial=0.0) < cumple):

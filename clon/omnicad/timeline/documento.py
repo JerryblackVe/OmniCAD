@@ -39,6 +39,7 @@ from ..nucleo.perfiles import referencia
 from ..nucleo.solidos_crear_solevacion import NO_APLICADO
 from ..nucleo.superficies import DIRECCION_VIEJA
 from ..restricciones import ErrorBoceto
+from ..restricciones.boceto import exigir_no_diminuta
 from . import congelado
 from .entidades import (ErrorReferencia, cambiar_refs, completar, entorno_en_componente, es_de_texto,
                         problema_perfil, resolver as resolver_ref)
@@ -570,14 +571,14 @@ class Documento:
 
         _refs_de(op, una)
 
-    def completar_referencias(self, desde=0, *nuevas):
+    def completar_referencias(self, desde=0, *nuevas, del_padre=False):
         """REF-3 (B-2022): antes de cambiar un diseño abierto, completa las referencias viejas de los pasos desde `desde`
         (los que se van a recalcular) y de las versiones `nuevas` de pasos, contra el cuerpo tal como se abrió; desde ahí
         se portan como nuevas. No al abrir (tardaría más) ni al ejecutar un paso. Va al archivo cuando la persona guarda."""
         from ..nucleo import aislado
 
-        # El proceso aparte no completa por su cuenta: solo lo que el padre ya completó (`aislado._documento`, `nuevas`)
-        if not (self._origen or self._completadas) or aislado.EN_HIJO and not nuevas:
+        # El proceso aparte no completa por su cuenta: solo para ponerse igual que el padre (`aislado._documento`)
+        if not (self._origen or self._completadas) or aislado.EN_HIJO and not del_padre:
             return
         for op in (*self.operaciones[desde:], *nuevas):
             estado = self._origen.pop(op.id, None)
@@ -1596,6 +1597,20 @@ class Documento:
         self.recalcular(desde)
         self._avisar_parametros(antes)
 
+    def _exigir_cotas_pedidas(self, operaciones, tabla):
+        """B-2087: la tabla no deja una cota que diría «0», tampoco por un parámetro que ella cita (0, negativa o enorme
+        se aceptan y el recálculo avisa). Solo se miran las que cambian de valor: una ya guardada así no frena al resto."""
+        antes, nuevos = self.parametros.valores(), tabla.valores()      # una vez: por cota costaba el cuadrado
+        for op in operaciones:
+            if not isinstance(op, OpBoceto):
+                continue
+            for c in op.boceto.cotas.values():
+                if not c.referencia and c.nombre in antes and nuevos.get(c.nombre) != antes[c.nombre]:
+                    try:
+                        exigir_no_diminuta(c.tipo, tabla.evaluar(c.nombre))
+                    except ErrorBoceto as e:
+                        raise ErrorExpresion(str(e)) from e
+
     def aplicar_parametros(self, tabla):
         """Aplica la tabla (UserParameters de Fusion). En documentos grandes con OpenCascade calcula en un hijo
         y recibe su resultado completo: una caída nativa allí no cierra la aplicación ni se repite en el padre.
@@ -1604,6 +1619,7 @@ class Documento:
         perdido = next((p for p in self.parametros if p.op is not None and p.nombre not in tabla), None)
         operaciones = self._cotas_desde_parametros(tabla)
         tabla, _ = self._tabla_cotas(operaciones, parametros=tabla)
+        self._exigir_cotas_pedidas(operaciones, tabla)
         faltan = {n: pasos for n, pasos in self.parametros_usados().items() if n in self.parametros and n not in tabla}
         if faltan:
             detalle = "; ".join(f"«{n}» (lo usa {', '.join(sorted(p))})" for n, p in sorted(faltan.items()))

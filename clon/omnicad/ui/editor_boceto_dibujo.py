@@ -84,6 +84,21 @@ class _Ocupadas:
         return next(self.tocadas(caja), None) is not None
 
 
+def _esquivar(caja, paso, ocupadas, lienzo):
+    """Cuánto correr el texto `caja` para que no pise nada: de a `paso` hacia afuera. Si en su lugar se veía, no sale del
+    `lienzo` (B-2089): prueba también hacia adentro y, sin hueco, queda donde estaba."""
+    if not ocupadas.choca(caja):
+        return QPointF()
+    visible = lienzo.contains(caja.center())
+    for sentido in (1, -1) if visible else (1,):
+        for k in range(1, 21):
+            corre = paso * (sentido * k)
+            prueba = caja.translated(corre)
+            if (not visible or lienzo.contains(prueba)) and not ocupadas.choca(prueba):
+                return corre
+    return QPointF() if visible else paso * 20
+
+
 def _rotulo(caja, w, h, giro):
     """El fondo de un texto de cota como rectángulo girado: (centro x, y, medio ancho, medio alto, coseno, seno)."""
     a = math.radians(giro)
@@ -156,7 +171,7 @@ class LienzoDibujoMixin:
         internas = objetos.indice(self.b) if self.b.objetos else {}
         puntos_internos = {p for cid in internas for p in self.b.curvas[cid].puntos()}
         solo_auto, puntos_auto = self.b.ocultos_por_proyeccion_auto()    # no se dibujan (como Fusion)
-        puntos_auto = puntos_auto | self._vertices_virtuales_estrella()
+        puntos_auto = puntos_auto | self._vertices_virtuales_estrella() | self.b.polos_ocultos()
         quietas = determinadas | en_origen        # RS-X3: una vez (por curva era cuadrático con miles de curvas)
         capa = []                                 # lo que se dibuja de cada curva: ver `_dibujar_capa_curvas`
         oscuro, escala = self._oscuro(), self.px_por_mm()       # H55: una vez por cuadro, no por curva
@@ -182,7 +197,7 @@ class LienzoDibujoMixin:
                 color.setAlphaF(0.2)
             estilo = Qt.DashLine if c.construccion else Qt.DashDotLine if c.eje else Qt.SolidLine
             extra = None
-            if isinstance(c, Spline) and c.modo == "control" and not c.proyectada:
+            if isinstance(c, Spline) and c.modo == "control" and not (c.proyectada or c.cortada):
                 extra = ("marco", tuple(self.b.coords(q) for q in c.pts))
             elif isinstance(c, Conica) and c.id in self.seleccion:
                 extra = ("guias", self.b.coords(c.inicio), self.b.coords(c.vertice), self.b.coords(c.fin))
@@ -256,6 +271,7 @@ class LienzoDibujoMixin:
             p.setTransform(self.objetos.transformacion_texto(), True)
         self._rojo_previa = self.mapa is not None and self.caja_hoja is not None and self._previa_texto is None
         self._previa_fuera = False
+        self._nota_error = None
         try:
             self._dibujar_previa(p)
         finally:
@@ -265,6 +281,8 @@ class LienzoDibujoMixin:
             self.mensaje.emit("⚠ En rojo: pasa de media vuelta o se sale de la cara.")
         self._aviso_previa_fuera = self._previa_fuera
         self._dibujar_campos_vivos(p)
+        if self._nota_error is not None:
+            self._dibujar_nota_error(p, *self._nota_error)
         if self._ventana is not None:
             a, b = self._ventana
             relleno, borde = self.colores_ventana(a, b)
@@ -793,6 +811,7 @@ class LienzoDibujoMixin:
         Primero los que ubicó la persona: quedan donde los dejó y, si dos se pisan (con la vista alejada), el de la
         cota más nueva se aparta lo justo (B-1998; la posición guardada no cambia). Después los demás, por pasos."""
         puestas, cajas = (_Ocupadas(()), {}), {}
+        lienzo = QRectF(self.rect())
         for ubicado in (True, False):
             for c in cotas:
                 if c.id not in textos or ("texto" in c.datos or "ubic" in c.datos) is not ubicado:
@@ -817,11 +836,9 @@ class LienzoDibujoMixin:
                     paso = QPointF(afuera.x() * (w + 4), afuera.y() * (h + 2))
                     if math.hypot(paso.x(), paso.y()) < 1:
                         paso = QPointF(0, h + 2)
-                    for _ in range(20):
-                        if not ocupadas.choca(caja):
-                            break
-                        caja.translate(paso)
-                        fondo.translate(paso)
+                    corre = _esquivar(caja, paso, ocupadas, lienzo)
+                    caja.translate(corre)
+                    fondo.translate(corre)
                 ocupadas.agregar(caja)
                 if c.id >= 0:
                     zonas[c.id] = caja
@@ -969,6 +986,27 @@ class LienzoDibujoMixin:
             return []
         return [puntos_primitiva(prim) for prim in tmp.geometria(incluir_construccion=True)]
 
+    def _dibujar_nota_error(self, p, texto, punto):
+        """Un renglón «✖ motivo» junto al punto (mm), con los colores de la nota del Desfase: arriba de las cajas de valor
+        y, si ahí lo tapa un panel (el Navegador, con letra grande), abajo de ellas."""
+        texto = f"✖ {texto}"
+        medidas, q, zona, area = QFontMetricsF(p.font()), self.a_px(*punto), self._zona_util(), self.parentWidget()
+        w, h = medidas.horizontalAdvance(texto) + 12, medidas.height() + 8
+        x = max(zona.left() + 4, min(q.x() - w / 2, zona.right() - w - 4))
+        cajas = [c for _, c in self._cajas_vivas]
+        tapan = cajas + [QRectF(v.geometry().translated(-self.pos())) for v in getattr(area, "arriba_izq", ()) if v.isVisible()]
+        arriba = min([q.y(), *(c.top() for c in cajas)]) - h - 10
+        abajo = max([q.y(), *(c.bottom() for c in cajas)]) + 2 * h       # salteando la etiqueta de la inferencia
+        marcos = [QRectF(x, y, w, h) for y in (arriba, abajo)]
+        marco = next((m for m in marcos if m.top() >= zona.top() and not any(m.intersects(t) for t in tapan)), marcos[-1])
+        p.setPen(Qt.NoPen)
+        p.setBrush(color_lienzo("aviso_error_fondo"))
+        p.drawRoundedRect(marco, 4, 4)
+        p.setPen(color_lienzo("aviso_error_texto"))
+        p.drawText(marco, int(Qt.AlignCenter), texto)
+        p.setBrush(Qt.NoBrush)
+        return marco
+
     def _dibujar_previa(self, p):
         # con los valores escritos ya aplicados; P-591: en 3D el cursor y sus ayudas son los de la tríada, no estos
         h, cur = self.herramienta, None if self.en_3d() else self._cursor_efectivo()
@@ -1106,7 +1144,13 @@ class LienzoDibujoMixin:
                 tipo = h[len("ranura_"):]
                 n = 2 if h in ("ranura_centro", "ranura_total", "ranura_punto") else 3
                 ancho = 2 * self._ancho_ranura(h, self.clics[:n], cur)
-                polis = self._temporal(lambda t: t.agregar_ranura(tipo, pts[:n], max(ancho, 1e-3)))
+                motivo = self._motivo_ranura(tipo, pts[:n], ancho, cur)
+                if motivo:                                          # B-1676 (UX-9): en rojo y con el porqué al lado
+                    p.setPen(QPen(color_lienzo("conflicto"), 2.5))
+                    self._dibujar_polilinea(p, pts[:n] + [cur])
+                    self._nota_error = (motivo, cur)                # se escribe después de las cajas de valor
+                else:
+                    polis = self._temporal(lambda t: t.agregar_ranura(tipo, pts[:n], max(ancho, 1e-3)))
             elif h in SPLINES:
                 todos = pts + [cur]
                 if h == "spline_ajuste":

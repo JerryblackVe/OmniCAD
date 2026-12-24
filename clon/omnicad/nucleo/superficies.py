@@ -2633,7 +2633,8 @@ def primitiva_superficie(solido):
     return _juntar(cascarones)
 
 
-def _filetear_cantos(forma, aristas, valor, clase_api, sustantivo, parametro, grupo=None, cadena_tangente=False):
+def _filetear_cantos(forma, aristas, valor, clase_api, sustantivo, parametro, grupo=None, cadena_tangente=False,
+                     solo_elegidas=False):
     """Empalme (MakeFillet) o chaflán (MakeChamfer) de aristas: misma mecánica, cambia la clase OCC [SFC-FILLET-CHAMFER].
     SUP-28: con `grupo` (tipo de radio o de chaflán, esquina…) o `cadena_tangente`, pasados los chequeos de superficie lo
     hace el empalme o el chaflán del sólido, que ya tienen esas opciones (Fusion usa el mismo diálogo)."""
@@ -2650,14 +2651,17 @@ def _filetear_cantos(forma, aristas, valor, clase_api, sustantivo, parametro, gr
             geo.rechazar_radio_de_arco(TopoDS.Edge(e), float(valor))
             _rechazar_cara_justa(forma, TopoDS.Edge(e), float(valor))
         op.Add(float(valor), TopoDS.Edge(e))
-    if grupo is not None or cadena_tangente:
+    solo_elegidas = solo_elegidas and not cadena_tangente
+    if grupo is not None or cadena_tangente or solo_elegidas:
         from . import solidos_modificar as sm
         g = dict(grupo or {}, aristas=[TopoDS.Edge(e) for e in _formas(aristas)])
         if clase_api is BRepFilletAPI_MakeFillet:
-            return _simplificar(sm.empalme(forma, [dict({"radio": float(valor)}, **g)], cadena_tangente=cadena_tangente))
+            avisos = g.pop("avisos", None)
+            return _simplificar(sm.empalme(forma, [dict({"radio": float(valor)}, **g)], cadena_tangente=cadena_tangente,
+                                           avisos=avisos, solo_elegidas=solo_elegidas))
         esquina = g.pop("esquina", "chaflan")
         return _simplificar(sm.chaflan(forma, [dict({"distancia": float(valor)}, **g)],
-                                       cadena_tangente=cadena_tangente, esquina=esquina))
+                                       cadena_tangente=cadena_tangente, esquina=esquina, solo_elegidas=solo_elegidas))
     # OCC lanza Standard_Failure con mensajes poco útiles
     try:
         op.Build()
@@ -2668,19 +2672,21 @@ def _filetear_cantos(forma, aristas, valor, clase_api, sustantivo, parametro, gr
     return _simplificar(op.Shape())
 
 
-def empalme_superficie(forma, aristas, radio, grupo=None, cadena_tangente=False):
+def empalme_superficie(forma, aristas, radio, grupo=None, cadena_tangente=False, solo_elegidas=False):
     """Empalme (Fillet) de aristas compartidas por dos caras de un cuerpo de superficie [SFC-FILLET-CHAMFER].
     `grupo`: tipo de radio (constante, cuerda, variable con `radios`) y esquina, como un conjunto de
-    `solidos_modificar.empalme`; `cadena_tangente` suma las aristas tangentes."""
-    return _filetear_cantos(forma, aristas, radio, BRepFilletAPI_MakeFillet, "empalme", "radio", grupo, cadena_tangente)
+    `solidos_modificar.empalme`; `cadena_tangente` suma las aristas tangentes. `solo_elegidas`: con la cadena apagada,
+    solo lo elegido (B-2154; sin él OpenCascade se la lleva entera)."""
+    return _filetear_cantos(forma, aristas, radio, BRepFilletAPI_MakeFillet, "empalme", "radio", grupo, cadena_tangente,
+                            solo_elegidas)
 
 
-def chaflan_superficie(forma, aristas, distancia, grupo=None, cadena_tangente=False):
+def chaflan_superficie(forma, aristas, distancia, grupo=None, cadena_tangente=False, solo_elegidas=False):
     """Chaflán en aristas de un cuerpo de superficie [SFC-FILLET-CHAMFER]. `grupo`: tipo (distancia igual, dos
     distancias, distancia y ángulo), `distancia2`, `angulo`, `voltear` y `esquina` (chaflan, inglete, mezcla), como
-    `solidos_modificar.chaflan`; `cadena_tangente` suma las aristas tangentes."""
+    `solidos_modificar.chaflan`; `cadena_tangente` suma las aristas tangentes; `solo_elegidas`, como en el empalme."""
     return _filetear_cantos(forma, aristas, distancia, BRepFilletAPI_MakeChamfer, "chaflán", "distancia", grupo,
-                            cadena_tangente)
+                            cadena_tangente, solo_elegidas)
 
 
 # ---------------------------------------------------------------- modificar

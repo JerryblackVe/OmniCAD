@@ -11,6 +11,12 @@ from .boceto_geometria import distancia_primitiva, dominio, evaluar_primitiva, f
 _POR_CELDA = 5e5        # celdas de 2e-6 mm: dos puntos a menos de 1e-6 caen en la misma o en una vecina
 
 
+def _paralelas(p, q):
+    """¿Las primitivas de línea `p` y `q` tienen la misma dirección (o la contraria)?"""
+    (ax, ay), (bx, by) = ((c[3][0] - c[2][0], c[3][1] - c[2][1]) for c in (p, q))
+    return abs(ax * by - ay * bx) <= 1e-6 * math.hypot(ax, ay) * math.hypot(bx, by)
+
+
 class _Proyeccion:
     def _firma_proyectada(self, c):
         """Lo que identifica a una curva proyectada al compararla con otra (ver `agregar_proyeccion`)."""
@@ -228,23 +234,43 @@ class _Proyeccion:
 
     def revincular(self, pid, refs, primitivas, puntos, infinitas=None):
         """Re-vincular (Manage Lost Projections › Re-Link): la proyección pasa a seguir las referencias `refs`, cuya
-        proyección (`primitivas`, `puntos`) tiene que tener la misma forma que la que había (una silueta se rehace,
-        H-77). `infinitas`: las líneas de ejes o planos de la selección nueva (ver `derivar_proyeccion`); None = las
+        proyección (`primitivas`, `puntos`) tiene que tener la misma forma que la que había (una silueta o un perfil
+        giratorio se rehacen, H-77 y B-1914; devuelve cuántas restricciones y cotas se quitaron). `infinitas`: las líneas de ejes o planos de la selección nueva (ver `derivar_proyeccion`); None = las
         que tenía."""
         r = self._proyeccion(pid)
         antes = dict(r)
         if infinitas is not None:
             r["infinitas"] = dict(infinitas)
         r["refs"] = copy.deepcopy(refs)
-        if not self.reproyectar(r, primitivas, puntos):
-            if r["modo"] != "silueta":
-                r.clear()
-                r.update(antes)      # H103: las refs y las líneas infinitas de antes
-                raise ErrorBoceto("La proyección cambió: rompé el vínculo.")
-            self.rehacer_proyeccion(r, primitivas, puntos)        # H-77: una silueta se rehace con lo nuevo
+        if self.reproyectar(r, primitivas, puntos):
+            return 0
+        if r["modo"] not in ("silueta", "giro") or not (primitivas or puntos):      # sin nada nuevo no se rehace
+            r.clear()
+            r.update(antes)      # H103: las refs y las líneas infinitas de antes
+            raise ErrorBoceto("La proyección cambió: rompé el vínculo.")
+        return self.rehacer_proyeccion(r, primitivas, puntos)     # H-77: se rehace con lo nuevo
+
+    def cae_sobre(self, registro, primitivas) -> bool:
+        """¿Las curvas guardadas de `registro` y la proyección nueva se cubren una a la otra, a 2,5 veces su tolerancia?
+        (cada una puede apartarse 1,25 veces de la curva de verdad).
+        shortcut: cuadrático en las curvas; solo corre con un perfil guardado antes de B-1914 que ya no coincide."""
+        viejas = [self.primitivas(i)[0] for i in registro["ids"] if i in self.curvas]
+        nuevas = self.derivar_proyeccion(registro, primitivas)
+        tope = 2.5 * registro["tolerancia"]
+
+        def cubre(unas, otras):
+            for prim in unas:
+                t0, t1, _ = dominio(prim)
+                for k in range(9):
+                    q = evaluar_primitiva(prim, t0 + (t1 - t0) * k / 8)[0]
+                    if not any(distancia_primitiva(o, q) <= tope for o in otras):
+                        return False
+            return True
+
+        return bool(viejas and nuevas) and cubre(viejas, nuevas) and cubre(nuevas, viejas)
 
     def rehacer_proyeccion(self, registro, primitivas, puntos=()):
-        """H-77 (Fusion: la proyección de un cuerpo se regenera): la silueta cambió de cantidad o tipo de tramos, así que
+        """H-77 (Fusion: la proyección de un cuerpo se regenera): la silueta o el perfil giratorio cambió de cantidad o tipo de tramos, así que
         se rehace entera con `primitivas` en lugar de quedar perdida. Los tramos que no se movieron conservan su id (se
         reutilizan); una restricción o cota de un tramo que cambió pasa al tramo nuevo del mismo tipo que pasa por su
         punto medio. Devuelve cuántas restricciones y cotas se quitaron porque su tramo ya no está."""
@@ -252,7 +278,7 @@ class _Proyeccion:
         for i in (i for i in registro["ids"] if i in self.curvas):
             prim = self.primitivas(i)[0]
             t0, t1, _ = dominio(prim)
-            medios[i] = (self.curvas[i].tipo, evaluar_primitiva(prim, (t0 + t1) / 2)[0])
+            medios[i] = (self.curvas[i].tipo, evaluar_primitiva(prim, (t0 + t1) / 2)[0], prim)
         self.proyecciones.remove(registro)
         datos = {k: v for k, v in registro.items() if k not in ("id", "ids", "huecos", "construccion")}
         ids = self.agregar_proyeccion(primitivas, puntos, registro["construccion"], origen=datos)
@@ -262,10 +288,11 @@ class _Proyeccion:
             self.proyecciones.append(nuevo)
         nuevo["id"] = registro["id"]
         cambio = {}
-        for i, (tipo, centro) in medios.items():
-            if i not in ids:
+        for i, (tipo, centro, viejo) in medios.items():
+            if i not in ids:        # en una esquina pasan dos tramos por el medio viejo: la recta tiene que ser la misma
                 cambio[i] = next((j for j in ids if j in self.curvas and self.curvas[j].tipo == tipo
-                                  and distancia_primitiva(self.primitivas(j)[0], centro) < 1e-6), None)
+                                  and distancia_primitiva(self.primitivas(j)[0], centro) < 1e-6
+                                  and (tipo != "linea" or _paralelas(viejo, self.primitivas(j)[0]))), None)
         antes = len(self.restricciones) + len(self.cotas)
         for r in list(self.restricciones.values()) + list(self.cotas.values()):
             r.entidades = [cambio.get(e) or e for e in r.entidades]

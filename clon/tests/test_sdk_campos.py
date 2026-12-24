@@ -501,3 +501,67 @@ def test_un_archivo_nuevo_se_crea_vacio_y_uno_existente_no_se_pisa(monkeypatch, 
     assert contenedor.permitir_archivo(nuevo, True) is True
     assert contenedor.permitir_archivo(viejo, True) is False
     assert nuevo.read_bytes() == b"" and viejo.read_text(encoding="utf-8") == "datos"
+
+
+def test_b2148_cada_muestra_dice_su_color_y_la_blanca_tiene_borde(ventana):
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QToolButton
+
+    from omnicad.ui.comandos.plugins import _color
+
+    colores = ["#E53935", "#FFD60A", "#30D158", "#0A84FF", "#FFFFFF"]     # las de Anotaciones
+    fila = _color(SimpleNamespace(valores={"color": "#FFFFFF"}), "color", "Color", colores)
+    botones = fila.findChildren(QToolButton)
+    assert [b.toolTip() for b in botones] == ["Rojo", "Amarillo", "Verde", "Azul", "Blanco"]
+    imagen = botones[-1].icon().pixmap(16, 16).toImage()
+    assert imagen.pixelColor(0, 0) != imagen.pixelColor(imagen.width() // 2, imagen.height() // 2)
+    fila.deleteLater()
+
+
+def test_b2102_el_motivo_largo_del_plugin_queda_entero_en_el_tooltip(ventana, monkeypatch):
+    motivo = "No se pudo leer esa imagen porque el formato no sirve: usá PNG, JPG, BMP, GIF o WEBP."
+    plugin = sdk.Plugin(2)
+
+    def falla(_sesion, _valores):
+        raise ValueError(motivo)
+
+    plugin.accion("b2102", "Falla", [("alto", "Alto", "entero")], ayuda="Prueba.", valores={"alto": 1})(falla)
+    tipo, visual = next(iter(sdk._validar_acciones(plugin, "prueba", set()).items()))
+    monkeypatch.setitem(sdk.COMANDOS_VISUALES, tipo, visual)
+    panel = _abrir(ventana, monkeypatch, tipo)
+    panel.aceptar()
+    QApplication.processEvents()
+    assert motivo in panel.mensaje.toolTip() + panel.mensaje.text()
+    panel.cancelar()
+
+
+def test_b2113_la_guia_nombra_el_campo_activo_y_no_el_primero(ventana, monkeypatch):
+    plugin = sdk.Plugin(2)
+    plugin.accion("b2113", "Dos", [("base", "Pieza", "cuerpos"), ("otra", "Herramienta", "cuerpos")], ayuda="Prueba.",
+                  valores={"base": [], "otra": []})(lambda s, v: None)
+    tipo, visual = next(iter(sdk._validar_acciones(plugin, "prueba", set()).items()))
+    monkeypatch.setitem(sdk.COMANDOS_VISUALES, tipo, visual)
+    panel = _abrir(ventana, monkeypatch, tipo)
+    panel._calcular_previa_ahora()
+    assert "Pieza" in panel.mensaje.text(), panel.mensaje.text()
+    panel._activar(next(c for c in panel.campos if c.clave == "otra"))
+    panel._calcular_previa_ahora()
+    assert "Herramienta" in panel.mensaje.text() and "Pieza" not in panel.mensaje.text(), panel.mensaje.text()
+    panel.cancelar()
+
+
+def test_b2134_un_clic_en_una_cara_curva_dice_por_que_no_se_elige(ventana, monkeypatch):
+    from PySide6.QtCore import QPointF
+
+    plugin = sdk.Plugin(2)
+    plugin.accion("b2134", "Cara", [("base", "Cara", "caras_planas")], ayuda="Prueba.", valores={"base": []})(lambda s, v: None)
+    tipo, visual = next(iter(sdk._validar_acciones(plugin, "prueba", set()).items()))
+    monkeypatch.setitem(sdk.COMANDOS_VISUALES, tipo, visual)
+    panel = _abrir(ventana, monkeypatch, tipo)
+    panel._pos_clic = QPointF(5, 5)
+    # bajo el cursor hay una cara curva: el filtro «cara_plana» no la toma, «cara» sí
+    monkeypatch.setattr(panel.visor, "elegir_entidad", lambda pos, filtros=None, a_traves=False: {} if "cara" in filtros else None)
+    panel._clic_de_otro_rol()
+    assert "curva" in panel.mensaje.text() + panel.mensaje.toolTip(), panel.mensaje.text()
+    panel.cancelar()

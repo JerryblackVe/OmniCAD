@@ -16,7 +16,7 @@ from ..nucleo import curvas3d
 from ..nucleo import geometria as geo
 from ..restricciones import boceto3d as b3
 from ..restricciones import inferencia3d as inf3
-from ..restricciones.boceto import MEDIDA_MAXIMA, ErrorBoceto, aviso_tangencias_fuera
+from ..restricciones.boceto import MEDIDA_MAXIMA, ErrorBoceto, aviso_tangencias_fuera, validar_cota_pedida
 from ..timeline import entidades as ent
 from ..timeline.parametros import ANGULO, LONGITUD, ErrorExpresion, evaluar
 from . import selectores as sl
@@ -270,6 +270,10 @@ def add_dimension_3d(sesion, entities: list[int], value: Expr, sketch: str | Non
     if not (medida > 0 and (not angulo or medida < 180)):
         raise error("INVALID_DIMENSION", f"La cota tiene que medir más que 0{' y menos de 180°' if angulo else ' mm'} "
                     f"(dio {medida:g}).")
+    try:
+        validar_cota_pedida("angulo" if angulo else "distancia", medida)
+    except ErrorBoceto as e:
+        raise error("INVALID_DIMENSION", f"value: {e}") from e
 
     def crear(b):
         _existen(b, entities)
@@ -492,10 +496,26 @@ def _aristas(sesion, origen):
     return aristas
 
 
+def _exigir_anterior(sesion, sketch, refs):
+    """B-1922: el boceto solo puede seguir a lo que existe antes que él en el timeline (como project_to_sketch); si no,
+    la curva quedaría congelada en el mismo recálculo. Sus propias curvas no cuentan: se recalculan con él."""
+    op = boceto_activo(sesion, sketch, derivados=False)[0]        # un boceto suprimido dice eso, no esto
+    estado = sesion.doc.estado_en(sesion.doc.indice(op.id))
+    try:
+        for ref in refs:
+            if not (ref.get("tipo") == "curva_boceto" and ref.get("boceto") == op.id):
+                ent.resolver(ref, estado)
+    except (ent.ErrorReferencia, ent.ReferenciaMalFormada, geo.ErrorGeometria, KeyError) as e:
+        raise error("INVALID_ARGUMENTS", "Eso es de un cuerpo que se crea o cambia después del boceto en el timeline: "
+                    "el vínculo quedaría perdido. Elegí algo que exista antes del boceto.") from e
+
+
 def _agregar_curvas(sesion, sketch, origen, construction, vinculo=True):
     """Calcula las curvas del «origen» y las agrega al boceto; con `vinculo`, cada una guarda su índice en el
     resultado para seguir al modelo (sin él quedan congeladas)."""
     aristas = _aristas(sesion, origen)
+    if vinculo:
+        _exigir_anterior(sesion, sketch, [*origen["refs"], *origen.get("curves", [])])
 
     def crear(b):
         plano = boceto_activo(sesion, sketch, derivados=False)[1].plano
@@ -606,6 +626,8 @@ def include_3d_geometry(sesion, edges: list[str] | str | None = None, faces: lis
               (sl.vertice_cercano(sesion, _punto(p, "vertices"), body) for p in vertices or [])]
     if not refs and not puntos:
         raise error("INVALID_ARGUMENTS", "Elegí qué incluir: edges, faces o vertices.")
+    if puntos and link:
+        _exigir_anterior(sesion, sketch, [ref for _p, ref in puntos])
     r = _agregar_curvas(sesion, sketch, {"tool": "include_3d", "refs": refs}, construction, link) if refs else {}
     if puntos:
         def crear(b):

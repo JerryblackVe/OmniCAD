@@ -20,6 +20,7 @@ AYUDAS = {"escala": "Agranda o achica lo elegido desde un punto. 2 es el doble; 
 
 class PanelTransformar(PanelPatron):
     TIPO_INICIAL = "escala"
+    sin_tapar_siempre = True     # B-1911: sus asas van sobre lo elegido: tampoco en una ventana ancha nace encima
     MAS = {"escala": ("base_x", "base_y", "previa"),
            "mover": ("base", "base_x", "base_y", "destino", "previa")}     # «Crear copia» a la vista: es media orden
     FABRICA = {t: {**d, "previa": True} for t, d in DEFECTO.items()}

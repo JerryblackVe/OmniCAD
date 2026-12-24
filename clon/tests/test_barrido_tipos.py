@@ -19,7 +19,7 @@ def _base(sesion):
 def _params_heuristic(tipo, desc_result):
     params = dict(desc_result["example"]["args"]["params"])
     for p in desc_result["params"]:
-        if p.get("choices"):
+        if p.get("choices") or p["name"].startswith("version_"):     # las versiones de cálculo no las elige nadie
             continue
         nm = p["name"].lower()
         if "boceto" in nm:

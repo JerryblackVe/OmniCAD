@@ -247,14 +247,15 @@ class _Consultas:
     def _con_vertices_virtuales(self, ids, pts):
         """`pts` más los puntos sueltos (de ninguna curva) atados solo a lo elegido, como el vértice virtual de un
         chaflán o un empalme: si quedaran quietos, sus cotas tirarían de la figura al moverla o escalarla (B-232).
-        Dos sueltos pueden estar acotados entre sí, como las puntas de una ranura total (H71): viajan juntos."""
+        Dos sueltos pueden estar acotados entre sí, como las puntas de una ranura total (H71): viajan juntos.
+        El origen y lo proyectado están fijos: nunca viajan (B-1928)."""
         en_curvas = {p for c in self.curvas.values() for p in c.puntos()}
         elegidos = set(ids) | set(pts)
         otros = {}
         for t in (self.restricciones, self.cotas):
             for r in t.values():
                 for e in r.entidades:
-                    if e in self.puntos and e not in en_curvas and e not in elegidos:
+                    if e in self.puntos and not self.puntos[e].proyectado and e not in en_curvas and e not in elegidos:
                         otros.setdefault(e, set()).update(set(r.entidades) - {e})
         viajan = {p for p, ents in otros.items() if ents & elegidos}      # tocan algo elegido
         while fuera := {p for p in viajan if not otros[p] <= elegidos | viajan}:     # y nada que se quede quieto

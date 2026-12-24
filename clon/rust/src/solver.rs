@@ -46,6 +46,7 @@ const EDES: u8 = 30; // 3 filas: copia de una elipse desfasada (`_desfase_libre`
 const DESN: u8 = 31; // 2 filas: p − C(t) ± lado·distancia·normal de la madre (k[3] = 1: t incógnita; si no, t = k[4])
 const CONT: u8 = 32; // 3 filas: contacto general de dos curvas, Ca(ta) = Cb(tb) y tangentes paralelas (`_tangencia`)
 const PMA: u8 = 33; // 2 filas: q − punto medio del arco (centro, inicio, fin)
+const BORDE: u8 = 34; // s·(distancia al borde de un círculo o arco) − v (la cota en modo «tangente», `_distancia_circulo`)
 const MAX_OPS: usize = 12;
 const ESCALA_TANGENTE: f64 = 10.0; // `_ESCALA_TANGENTE`
 const ESCALA_CURVATURA: f64 = 100.0; // `_ESCALA_CURVATURA`
@@ -85,6 +86,7 @@ fn forma(tipo: u8) -> Option<(usize, usize, usize)> {
         DESN => (0, 6, 2), // operandos: la madre, t si k[3] = 1, p y la distancia
         CONT => (0, 6, 3),
         PMA => (8, 0, 2),
+        BORDE => (0, 5, 1), // operandos: el centro, el otro (punto, línea o centro) y sus radios
         _ => return None,
     })
 }
@@ -456,6 +458,19 @@ fn evaluar(tipo: u8, o: &[f64], k: &[f64], f: &mut [f64], cache: &mut Cache) {
             f[1] = ca[1] - cb[1];
             f[2] = (ua0 * ub1 - ua1 * ub0) * ESCALA_TANGENTE;
         }
+        BORDE => {
+            // k = [s, v, caso (0 punto, 1 línea, 2 círculo afuera, 3 círculo anidado), bandera R1, bandera R2]
+            let d = match k[2] {
+                0.0 => hypot(o[2] - o[0], o[3] - o[1]) - radio(k[3], &o[4..]),
+                1.0 => dist_signada(o[0], o[1], o[2], o[3], o[4], o[5]).abs() - radio(k[3], &o[6..]),
+                caso => {
+                    let d = hypot(o[0] - o[2], o[1] - o[3]);
+                    let (r1, r2) = (radio(k[3], &o[4..8]), radio(k[4], &o[8..]));
+                    if caso == 3.0 { (r1 - r2).abs() - d } else { d - r1 - r2 }
+                }
+            };
+            f[0] = k[0] * d - k[1];
+        }
         PMA => {
             // `evaluar_primitiva` del arco en `dominio / 2`, con las mismas cuentas
             let (cx, cy) = (o[2], o[3]);
@@ -694,6 +709,13 @@ impl CintaBoceto {
                 no = ops_curva(k).ok_or_else(|| mal("Desfase"))? + 3 + k[3] as usize;
             } else if tipo == CONT {
                 no = ops_curva(&k[..3]).zip(ops_curva(&k[3..])).map(|(a, b)| a + b + 2).ok_or_else(|| mal("Contacto"))?;
+            } else if tipo == BORDE {
+                no = match k[2] {
+                    0.0 => 8,
+                    1.0 => 10,
+                    2.0 | 3.0 => 12,
+                    _ => return Err(mal("Cota al borde")),
+                };
             } else if matches!(tipo, SEPV | SEP2) {
                 let lados: &[f64] = if tipo == SEPV { &k[2..] } else { &k[1..] };
                 no = 0;

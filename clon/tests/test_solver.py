@@ -118,7 +118,8 @@ def test_b582_concentrica_sobre_tangente_exterior_es_conflicto():
     assert resolver(b).ok
     b.agregar_restriccion("concentrica", [a, c])
     r = resolver(b)
-    assert not r.ok and "negativo" in r.mensaje
+    assert not r.ok and r.mensaje == "Concéntricas y tangentes: radios distintos."     # B-1670: antes del radio negativo
+    assert b.radio(a) == pytest.approx(10, abs=1e-4) and b.radio(c) == pytest.approx(8, abs=1e-4)
 
 
 def test_b582_por_mcp_se_rechaza_y_los_circulos_quedan_como_estaban():
