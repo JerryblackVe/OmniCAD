@@ -400,7 +400,8 @@ def eliminar_plugin(nombre):
 def _olvidar_aislamiento(nombre):
     """B-1319: un plugin nuevo con el mismo id no hereda la carpeta de trabajo ni el perfil de Windows del anterior."""
     shutil.rmtree(carpeta_datos() / "plugins_trabajo" / nombre, ignore_errors=True)
-    from . import sdk_contenedor_windows
+    from . import sdk_aislamiento_nativo, sdk_contenedor_windows
+    sdk_aislamiento_nativo.olvidar_archivos(nombre)
     sdk_contenedor_windows.borrar_perfil(nombre)
 
 
@@ -999,10 +1000,12 @@ def _permitir_archivo(ruta):
 
 
 def _contenedor():
-    """El módulo que abre archivos al plugin confinado, o None si no hay confinamiento (Linux, macOS, sin AppContainer)."""
-    if sys.platform != "win32":
+    """El módulo que abre archivos al plugin confinado, o None si no hay confinamiento (macOS, Windows sin AppContainer)."""
+    if sys.platform not in ("win32", "linux"):
         return None
     from . import sdk_aislamiento_nativo as aislamiento
+    if sys.platform == "linux":       # B-2109
+        return aislamiento
     if not aislamiento.usa_appcontainer():
         return None
     from . import sdk_contenedor_windows as contenedor
@@ -1026,7 +1029,9 @@ def _abrir_elegidos(campos, valores, plugin=None):
     carpeta; las carpetas no se abren. Un archivo nuevo para guardar se crea vacío: devuelve los que creó, para
     borrarlos si la acción falla."""
     creados = []
-    if (contenedor := _contenedor()) is None:
+    # B-2118: una ruta que pasa un plugin (a la acción de otro) no la eligió la persona para ese: no se le abre nada nuevo.
+    # shortcut: en Windows, un pedido así tampoco reabre uno que otro programa volvió a guardar (hay que elegirlo de nuevo).
+    if _DESDE_PLUGIN.get() or (contenedor := _contenedor()) is None:
         return creados
     for campo in campos:
         clave, _etiqueta, tipo, extras = partes_campo(campo)

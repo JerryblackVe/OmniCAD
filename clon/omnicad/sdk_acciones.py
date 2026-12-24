@@ -2,6 +2,7 @@
 
 Lo que hace una acción es UN paso de deshacer y, si una llamada falla, no queda nada a medias."""
 import os
+import sys
 from contextlib import suppress
 from copy import deepcopy
 
@@ -42,6 +43,7 @@ def llamar(sesion, nombre, args=None):
 def ejecutar(accion, sesion, valores):
     """Corre la función de la acción. Quien llama la envuelve en una transacción."""
     from .sdk import _abrir_elegidos
+    from .sdk_aislamiento_nativo import olvidar_archivos
     sesion.diferido = None
     creados = _abrir_elegidos(accion.campos, valores, getattr(accion, "plugin", None))       # B-1220: ya con todos los valores comprobados
     try:
@@ -51,6 +53,8 @@ def ejecutar(accion, sesion, valores):
             with suppress(OSError):
                 if os.path.getsize(ruta) == 0:
                     os.remove(ruta)
+                    if sys.platform == "linux":        # B-2109: en Windows el permiso se va con el archivo
+                        olvidar_archivos(accion.plugin, ruta)
         raise
     finally:
         if sesion.diferido is not None:        # aunque el plugin lo haya atrapado: sin esto quedaría a medias

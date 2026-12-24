@@ -563,6 +563,7 @@ class Anfitrion:
         self.recorridos = []                               # P-507: sesiones que abrió `recorrer_documentos` y siguen abiertas
         self.caido = None                                 # motivo si se detuvo
         self.tardia = None                                # B-1266: [id, clave, límite] del pedido que pasó TOPE_VISTA
+        self._montados = {}                               # B-2109: ruta → qué archivo (y modo) se le montó a ESTE proceso
         self.llegada = None                               # (clave, error, dibujo) de una vista que llegó tarde
         self.arranques = 0
         self._arranques_t = collections.deque(maxlen=TOPE_ARRANQUES_MINUTO)     # B-1326 (N1): cuándo arrancó las últimas veces
@@ -600,6 +601,7 @@ class Anfitrion:
         self._por_id.clear()
         self._n = 0
         self.caido = self.tardia = self.llegada = None
+        self._montados = {}
         self.identidad = codec.Identidad()                 # un proceso nuevo no recuerda nada
         self.proceso = self.trabajo.lanzar(argv, cwd, _entorno(), {
             "nombre": self.nombre, "ruta": self.ruta, "red": "red" in self.permisos, "programas": "programas" in self.permisos})
@@ -785,7 +787,34 @@ class Anfitrion:
         finally:
             self.cerrojo.release()
 
+    def _montar_elegidos(self, tope):
+        """B-2109: en Linux, lo que la persona eligió para este plugin se le monta antes de cada pedido; si otro programa
+        volvió a guardar el archivo (cambió de inodo), se monta el nuevo."""
+        if self.trabajo.confinamiento["backend"] != "linux-namespaces":
+            return
+        from . import sdk_aislamiento_nativo as aislamiento
+        nuevos = []
+        for ruta, escribir in aislamiento.archivos_elegidos(self.nombre).items():
+            try:
+                info = os.stat(ruta)
+            except OSError:
+                continue
+            firma = info.st_dev, info.st_ino, escribir
+            if self._montados.get(ruta) != firma:
+                self._montados[ruta] = firma
+                nuevos.append((ruta, escribir))
+        if nuevos:
+            try:
+                aislamiento.abrir_en_plugin(self.proceso.pid, nuevos)
+            except OSError:
+                _LOG.exception("Plugin %s: no se le pudo abrir el archivo elegido", self.nombre)
+                if tope > TOPE_VISTA:                      # se reintenta en el próximo pedido; no en cada redibujo
+                    for ruta, _escribir in nuevos:
+                        del self._montados[ruta]
+
     def _pedir(self, op, tope, **datos):
+        if op != "iniciar":                               # antes de «iniciar» el aislamiento todavía se está armando
+            self._montar_elegidos(tope)
         self._n += 1
         mio = self._n
         self._prof += 1

@@ -1754,6 +1754,8 @@ caso. `omnicad plugin-check <archivo.whl>` es la misma revisión de `check_plugi
   de su timeline (`args` son sus parámetros). `setup` (opcional) son herramientas de OmniCAD que corren antes.
 - `expect`: `ok` (por defecto true; con `error_kind`, false), `error_kind`, `result` (un subconjunto de lo que devuelve),
   `volume` (mm³) y `bbox` (tamaño en mm) del diseño al terminar, con `tolerance` relativa (por defecto 0,001).
+- **Rutas relativas** (campos «archivo» del plugin y herramientas de OmniCAD como `save_document`): son contra la carpeta
+  del archivo de casos, no contra la carpeta desde donde corrés el comando.
 - **`--strict`** falla si una herramienta, acción u operación del plugin no tiene ningún caso: para CI, así un plugin que
   crece no queda sin probar. Sin él, lo que falta se lista como «sin caso».
 - **Permisos:** se aprueba lo que el código declara; con `"permissions": ["lee"]` en el JSON se prueba con menos. «archivos»,
@@ -1822,7 +1824,7 @@ si la rueda nueva no pide permisos de más. `execute_code` nunca se abre a un pl
 propia rueda y una carpeta de trabajo suya (`plugins_trabajo/<id>` en la carpeta de datos; su `cwd`). Los permisos
 «red» y «programas» que apruebes abren justo eso y nada más; «archivos» sigue siendo lo que OmniCAD le deja hacer con tus
 archivos (exportar, importar), siempre a través de OmniCAD. Un plugin que lee o escribe tus archivos por su cuenta
-(`open(...)`) ya no puede: usá `sesion` o `sdk.llamar`. **Una excepción (B-1220, Windows):** el archivo que elegís vos en un campo «archivo» de la tarjeta de una acción (abrir, varios o guardar) sí lo puede leer o escribir el plugin, ese archivo y no su carpeta; si es nuevo, OmniCAD lo crea vacío antes y lo borra si la acción falla. Ese permiso no se retira: el archivo elegido queda abierto a los plugins aislados y a los motores nativos. Todavía no vale para carpetas, ni para un paso del timeline, ni en Linux. `omnicad call get_plugin_permissions plugin=<id>` muestra el
+(`open(...)`) ya no puede: usá `sesion` o `sdk.llamar`. **Una excepción (B-1220; en Linux, B-2109):** el archivo que elegís vos en un campo «archivo» de la tarjeta de una acción (abrir, varios o guardar) sí lo puede leer o escribir el plugin, ese archivo y no su carpeta; si es nuevo, OmniCAD lo crea vacío antes y lo borra si la acción falla. Ese permiso no se retira: queda abierto solo a ese plugin (en Windows, en los permisos del archivo; en Linux se anota y se le monta en su aislamiento, y pide el núcleo 5.12 o más nuevo). Una ruta que un plugin pasa a la acción de otro no le abre nada: tiene que elegirla la persona para ese. Todavía no vale para carpetas ni para un paso del timeline. `omnicad call get_plugin_permissions plugin=<id>` muestra el
 `confinement` real de ese proceso (`enforced` cerrado, `allowed` aprobado, `not_enforced` esta máquina no puede cerrarlo).
 Si Windows no puede crear el aislamiento, el plugin carga igual pero sin él y la tarjeta y esa herramienta lo dicen:
 nunca se afirma un confinamiento que no hay. Un hijo que no arranca dentro del aislamiento no se reintenta sin él: si Windows

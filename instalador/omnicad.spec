@@ -16,12 +16,14 @@ empaquetan esa carpeta.
 import sys
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
 
 REPO = Path(SPECPATH).resolve().parent
 CLON = REPO / "clon"
 sys.path.insert(0, str(CLON))
 from omnicad import RECURSOS, VERSION  # noqa: E402
+sys.path.insert(0, str(REPO / "instalador"))
+from armar import PAQUETES_CON_LICENCIA  # noqa: E402
 
 WINDOWS = sys.platform == "win32"
 ICONO = str(RECURSOS / ("omnicad.ico" if WINDOWS else "omnicad_256.png"))
@@ -32,6 +34,8 @@ DATOS = collect_data_files("omnicad", excludes=["**/*.pdb"]) + [  # el `.pdb` de
     (str(REPO / ".claude" / "skills" / "omnicad"), "skill_omnicad"),      # la copia `omnicad setup` (cmd_setup._origen_skill)
     (str(REPO / ".claude" / "skills" / "omnicad-plugins"), "skill_omnicad_plugins"),   # y la de plugins (cmd_setup._origen_skill_plugins)
 ]
+for paquete in PAQUETES_CON_LICENCIA:      # B-2110: el `.dist-info` entero, con sus licencias
+    DATOS += copy_metadata(paquete)
 # Nada de esto lo usa OmniCAD; vtkmodules viene con cadquery-ocp (OCP solo necesita algunas DLL, que PyInstaller sigue solo).
 EXCLUIR = ["tkinter", "vtkmodules", "vtk", "matplotlib", "IPython", "pytest", "ruff", "PyInstaller"]
 
