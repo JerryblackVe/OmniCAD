@@ -3123,6 +3123,8 @@ class VentanaPrincipal(QMainWindow):
         mods = QApplication.keyboardModifiers()
         # una letra de un texto elige el texto entero (sin los huecos), así pasa completo a Extruir o Repujado
         grupo = (self.visor.hits_texto(hit) if hit is not None and hit.get("tipo") == "perfil" else None) or [hit]
+        if hit is not None and hit.get("tipo") == "cuerpo" and getattr(self, "prioridad_seleccion", None) == "componente":
+            grupo = self._hits_cuerpos(self._expandir_componentes([hit["cuerpo"]]))      # el componente entero
         if mods & (Qt.ControlModifier | Qt.ShiftModifier):
             refs = [h["ref"] for h in grupo]
             if any(h["ref"] == hit["ref"] for h in self.seleccion):
