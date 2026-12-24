@@ -57,6 +57,10 @@ from .editor_boceto_comun import (
 )
 
 
+def _largo(mm):
+    return f"{formato.numero(formato.longitud(mm))} {formato.sufijo()}"
+
+
 class LienzoCrearMixin:
     def set_herramienta(self, h):
         self.confirmar_texto_pendiente()          # cambiar de herramienta no pierde el texto escrito
@@ -389,7 +393,7 @@ class LienzoCrearMixin:
             if not any(k.entidades == [ci] for k in self.b.cotas.values()):   # B-496: Interior y Salto valen al rehacer
                 self.b.curvas[ci].radio = interior
             elif abs(self.b.radio(ci) - interior) > 1e-6:                    # BOC-84: con cota propia manda la cota, y se dice
-                self.mensaje.emit(f"⚠ Manda la cota del interior: {formato.numero(self.b.radio(ci))} mm.")
+                self.mensaje.emit(f"⚠ Manda la cota del interior: {_largo(self.b.radio(ci))}.")
             interior = self.b.radio(ci)
         giro = math.atan2(punta[1] - centro[1], punta[0] - centro[0])
         antes = set(self.b.puntos)
@@ -398,8 +402,7 @@ class LienzoCrearMixin:
         pedidos = (o["redondeo_puntas"], o["redondeo_valles"])
         rp, rv = redondeos_estrella(r, interior, puntas, *pedidos)
         if (rp, rv) != pedidos:                  # B-496: achicados, así el redondeo no se come puntas
-            self.mensaje.emit(f"⚠ Redondeo ajustado: puntas {formato.numero(rp)} mm, "
-                              f"valles {formato.numero(rv)} mm.")
+            self.mensaje.emit(f"⚠ Redondeo ajustado: puntas {_largo(rp)}, valles {_largo(rv)}.")
         arcos = redondear_estrella(self.b, ls, rp, rv)
         # sin círculos guía no hay centro ni radio que conservar: no se rehace
         self._ultima_figura = None if ce is None else {"h": "estrella", "lineas": ls, "circulos": [ce, ci],

@@ -1,7 +1,9 @@
 """Lote 28B de la cola de Boceto (carril Pantalla): B-2088, B-2089, B-2090 y B-1688."""
+import pytest
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
 from PySide6.QtGui import QMouseEvent
-from PySide6.QtWidgets import QApplication, QToolTip
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QDoubleSpinBox, QToolTip
 
 import test_boceto_rep_pantalla as rep
 from test_boceto_rep_pantalla import _boceto, _procesar
@@ -58,3 +60,44 @@ def test_b2090_cada_cota_sin_nombre_muestra_su_propio_nombre(ventana, monkeypatc
     assert lz._nombre_libre(lz.b.cotas[ids[1]]) == "d2"
     lz.b.cotas[ids[1]].nombre = "d2"                  # al citar la segunda se le queda el nombre que mostraba
     assert lz._nombre_libre(lz.b.cotas[ids[0]]) == "d1"
+
+
+def _teclear(caja, texto):
+    caja.setFocus()
+    caja.selectAll()
+    QTest.keyClicks(caja, texto)
+    QTest.keyClick(caja, Qt.Key_Return)
+
+
+def test_b1688_en_pulgadas_las_cajas_del_boceto_muestran_y_leen_pulgadas(ventana):
+    ventana.elegir_unidad("longitud", "in")
+    lz = _boceto(ventana, "estrella")
+    m = ventana.modo_boceto
+    redondeo = m.tarjeta.findChild(QDoubleSpinBox, "redondeo_puntas")
+    assert redondeo.suffix() == " in"
+    _teclear(redondeo, "0.125")
+    assert lz.opciones["redondeo_puntas"] == pytest.approx(3.175) and redondeo.text() == "0.125 in"
+    _teclear(redondeo, "0,1*2")                       # la expresión: los números pelados, en pulgadas
+    assert lz.opciones["redondeo_puntas"] == pytest.approx(5.08)
+    _teclear(redondeo, "5 mm")
+    assert lz.opciones["redondeo_puntas"] == pytest.approx(5.0)
+    assert m.tarjeta.findChild(QDoubleSpinBox, "interior_estrella").suffix() == " %"
+
+    lz.set_herramienta("texto")
+    altura = m.caracter.altura
+    assert altura.text() == "0.19685 in"              # 5 mm
+    QTest.keyClick(altura, Qt.Key_Return)             # sin tocar: sigue en 5 mm, no en lo redondeado
+    assert altura.value() == 5.0
+    _teclear(altura, "1")
+    assert lz.opciones["altura_texto"] == pytest.approx(25.4)
+
+    lz.set_herramienta("seleccionar")
+    m.paleta.checks["boceto3d"].setChecked(True)
+    assert m.paleta.altura3d.suffix() == " in" and "(in)" in m.paleta.puntos3d.toolTip()
+    m.paleta.puntos3d.setText("0, 0, 0; 1, 0, 1")
+    m.paleta.dibujar3d.emit("linea", "libre", m.paleta.puntos3d.text(), "")
+    assert sorted(m.boceto.geo3d["puntos"].values()) == [pytest.approx((0, 0, 0)), pytest.approx((25.4, 0, 25.4))]
+
+    ventana.elegir_unidad("longitud", "mm")           # con el boceto abierto, las cajas ya armadas cambian
+    assert (altura.text(), m.paleta.altura3d.suffix()) == ("25.40 mm", " mm")
+    assert "(mm)" in m.paleta.puntos3d.toolTip() and m.paleta.largo3d.placeholderText() == "mm, con signo"
