@@ -226,7 +226,11 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
                 continue        # la madre pesa como original (cambio de cota): Dqᵀ·Dq no llega a 1e-6 de su diagonal
             Dq = c.derivada(x)[:, c.libre]
             H[np.ix_(pos[c.xm], pos[c.xm])] += Dq.T @ (w2[c.iq, None] * Dq)
-        return cho_factor(H, overwrite_a=True)
+        try:
+            return cho_factor(H)
+        except np.linalg.LinAlgError:   # B-2149: en una cúspide de la copia Dq se dispara y el redondeo gana a diag(w²)
+            H[np.diag_indices_from(H)] *= 1 + 1e-10     # H solo guía el paso: el punto al que converge no cambia
+            return cho_factor(H, overwrite_a=True)
 
     arrastre = arrastrado is not None
     grande = arrastre and len(sis.x0) >= INCOGNITAS_GRANDE

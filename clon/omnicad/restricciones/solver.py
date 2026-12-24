@@ -830,6 +830,12 @@ class _Sistema:
                 escala0 = (math.dist(a0, b0) + math.dist(c0, d0)) / 2 or 1.0
                 self.largos_angulo += [(e[0], math.dist(a0, b0)), (e[1], math.dist(c0, d0))]
 
+                if b.acomodo >= 3:      # casi lo mismo que la restricción del par: las líneas se encogían para cumplirlo
+                    encima = {r.tipo for r in self._restricciones if set(r.entidades) == set(e)}
+                    if encima & {"paralela", "colineal"} and abs(math.sin(math.radians(v))) < 2e-4:
+                        continue        # la Paralela ya lo dice (B-1919): su ecuación no se suma
+                    if "perpendicular" in encima and abs(math.cos(math.radians(v))) < 2e-4:
+                        v = 90.0
                 def f(x, l1=e[0], l2=e[1], v=math.radians(v), s=signos_cuadrante(c.datos.get("cuadrante")),
                       escala=escala0, lado=None):
                     (a, bb), (cc, d) = self.L(x, l1), self.L(x, l2)
@@ -1822,6 +1828,52 @@ def _salir_del_paralelismo(b, fijos_p):
             continue
         (mx, my), (qx, qy) = b.coords(mover), b.coords(ancla)
         b.puntos[mover].x, b.puntos[mover].y = qx - (my - qy), qy + (mx - qx)
+    if b.acomodo < 3:
+        return
+    # B-1918: lo mismo con Horizontal sobre una línea exactamente vertical (o al revés) que además lleva cota de ángulo:
+    # se gira en vez de achicarla a cero. Sin la cota sigue siendo un conflicto, como en Fusion.
+    medidas = {i for c in b.cotas.values() if c.tipo == "angulo" for i in c.entidades}
+    for r in b.restricciones.values():
+        if r.tipo not in ("horizontal", "vertical") or len(r.entidades) != 1 or r.entidades[0] not in medidas:
+            continue
+        linea = b.curvas.get(r.entidades[0])
+        if getattr(linea, "tipo", "") != "linea":
+            continue
+        mover, ancla = (linea.p2, linea.p1) if linea.p2 not in fijos_p else (linea.p1, linea.p2)
+        (mx, my), (qx, qy) = b.coords(mover), b.coords(ancla)
+        dx, dy = mx - qx, my - qy
+        if mover in fijos_p or abs(dx if r.tipo == "horizontal" else dy) > 1e-9 * math.hypot(dx, dy):
+            continue
+        b.puntos[mover].x, b.puntos[mover].y = qx - dy, qy + dx
+
+
+def _invertir_para_el_angulo(b, valores, fijos_p):
+    """B-1671: contra una línea fija, una horizontal o vertical solo cumple algunos ángulos recorrida al revés, y el
+    solver no puede pasarla por el largo cero: se invierte antes de resolver."""
+    if b.acomodo < 3:
+        return
+    derechas = {r.entidades[0]: r.tipo for r in b.restricciones.values()
+                if r.tipo in ("horizontal", "vertical") and len(r.entidades) == 1}
+    for c in b.cotas.values():
+        if c.tipo != "angulo" or c.id not in valores or len(c.entidades) != 2:
+            continue
+        lineas = [b.curvas.get(i) for i in c.entidades]
+        if any(getattr(l, "tipo", "") != "linea" for l in lineas):
+            continue
+        for linea, fija in (lineas, lineas[::-1]):
+            mover, ancla = (linea.p2, linea.p1) if linea.p2 not in fijos_p else (linea.p1, linea.p2)
+            if linea.id not in derechas or mover in fijos_p or not {fija.p1, fija.p2} <= fijos_p:
+                continue
+            k = 0 if derechas[linea.id] == "horizontal" else 1      # la coordenada que la línea recorre
+            v = [list(np.subtract(b.coords(l.p2), b.coords(l.p1))) for l in lineas]
+            v[lineas.index(linea)][1 - k] = 0.0                     # como va a quedar
+            u, w = (np.multiply(s, d) for s, d in zip(signos_cuadrante(c.datos.get("cuadrante")), v, strict=True))
+            hoy = math.atan2(abs(u[0] * w[1] - u[1] * w[0]), float(u @ w))
+            pedido = math.radians(valores[c.id])
+            if abs(hoy - pedido) > 1e-4 and abs(math.pi - hoy - pedido) < 1e-4:
+                p = list(b.coords(mover))
+                p[k] = 2 * b.coords(ancla)[k] - p[k]
+                b.puntos[mover].x, b.puntos[mover].y = p
 
 
 def foto(boceto):
@@ -1912,6 +1964,41 @@ def _cuelga(b, g, movidos, copias):
             or any(c.id not in copias and movidos.intersection(c.puntos()) for c in g["curvas"]))
 
 
+def _tangencias_imposibles(b, valores, g):
+    """B-1670: ids de las tangencias entre dos círculos o arcos con el mismo centro cuyos radios no pueden quedar
+    iguales: solo se «cumplían» cambiando un radio sin avisar."""
+    def pares(tipo):
+        return {frozenset(r.entidades): r.id for r in g["restricciones"] if r.tipo == tipo and len(r.entidades) == 2}
+    if b.acomodo < 3 or not (tangentes := pares("tangente")):
+        return set()
+    concentricas, iguales, unidos = pares("concentrica"), pares("igual"), pares("coincidente")
+    radios = {k.entidades[0]: valores[k.id] / (2 if k.tipo == "diametro" else 1)
+              for k in g["cotas"] if k.tipo in ("radio", "diametro") and k.id in valores}
+    malas = set()
+    for par, rid in tangentes.items():
+        curvas = [b.curvas.get(i) for i in par]
+        if par in iguales or len(curvas) != 2 or any(getattr(c, "tipo", "") not in CIRCULARES for c in curvas):
+            continue
+        a, c = curvas
+        if not (par in concentricas or a.centro == c.centro or frozenset((a.centro, c.centro)) in unidos):
+            continue
+        if abs(radios.get(a.id, b.radio(a.id)) - radios.get(c.id, b.radio(c.id))) > 1e-5:
+            malas.add(rid)
+    return malas
+
+
+def _angulos_imposibles(b, valores, g):
+    """Ids de las paralelas, colineales y perpendiculares sobre un par de líneas cuya cota de ángulo pide otra cosa: solo
+    se «cumplían» encogiendo las dos líneas casi a cero."""
+    if b.acomodo < 3:
+        return set()
+    cotas = {frozenset(c.entidades): math.radians(valores[c.id]) for c in g["cotas"]
+             if c.tipo == "angulo" and c.id in valores}
+    return {r.id for r in g["restricciones"]
+            if r.tipo in ("paralela", "colineal", "perpendicular") and (v := cotas.get(frozenset(r.entidades))) is not None
+            and abs(math.cos(v) if r.tipo == "perpendicular" else math.sin(v)) >= 2e-4}
+
+
 def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referencia, grupos, quieta=None, tangentes=()):
     valores = valores_cotas or {}
     if previo is not None and arrastrado is not None:
@@ -1919,11 +2006,13 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
     fijos = _fijos(boceto)
     antes = foto(boceto) if boceto.cotas else None      # B-2120: si un corte no entra, no queda corrida ninguna parte
     _salir_del_paralelismo(boceto, fijos[0])
+    _invertir_para_el_angulo(boceto, valores, fijos[0])
     sueltos_p, sueltos_r = _sueltas(boceto, grupos, fijos)
     libres_p, libres_r = set(sueltos_p), set(sueltos_r)
     gdl, err_max, inconsistente, invertidas = 2 * len(sueltos_p) + len(sueltos_r), 0.0, False, []
     hechos = getattr(previo, "por_grupo", None) or {}
     por_grupo = {}
+    imposible = ""
     for g in grupos:
         firma = _firma_segura(boceto, g, valores, fijos) if hechos else None
         if firma in hechos:          # REN-03: la parte no cambió desde que se resolvió: su resultado sigue valiendo
@@ -1932,6 +2021,11 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
             libres_p |= lp
             libres_r |= lr
             continue
+        for buscar, aviso in ((_tangencias_imposibles, "Concéntricas y tangentes: radios distintos."),
+                              (_angulos_imposibles, "El ángulo contradice a la restricción.")):
+            if malas := buscar(boceto, valores, g):     # se resuelve sin ellas: la geometría no se deforma para cumplir
+                g = {**g, "restricciones": [r for r in g["restricciones"] if r.id not in malas]}
+                imposible = aviso
         if quieta is not None and arrastrado is None and _en_parte(boceto, g, quieta):
             _cumplir_con_quieta(boceto, valores, g, fijos, quieta)
         for ents in tangentes if arrastrado is None else ():
@@ -1961,6 +2055,8 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
             if firma is not None:
                 por_grupo[firma] = (len(sis.x0) - rango, err, frozenset(lp), frozenset(lr))
     determinadas = _determinadas(boceto, libres_p, libres_r)
+    if imposible:
+        return ResultadoSolver("inconsistente", gdl, 0.0, imposible, determinadas)
     if inconsistente:
         return ResultadoSolver("inconsistente", gdl, err_max, "Revisá las últimas restricciones o cotas.", determinadas)
     if invertidas:

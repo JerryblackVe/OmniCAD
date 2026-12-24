@@ -1022,6 +1022,8 @@ def info_boceto(sesion, op):
     def estado_entidad(ident):
         if ident in fijos or ident in fijas:
             return "fixed"
+        if br is not None and not br.solver.ok:
+            return "conflict"           # B-1920: con un conflicto no se sabe qué queda libre
         return "determined" if ident in determinadas else "free"
 
     resultado = next((r for o, r in zip(sesion.doc.operaciones, sesion.doc.resultados, strict=False) if o.id == op.id),
@@ -1895,7 +1897,7 @@ def map_to_face(sesion, points: list[list[float]], sketch: str | None = None, di
              "solver), puntos, restricciones, cotas con su valor, perfiles (índice, área mm², centroide, caja "
              "[min/max en coordenadas del boceto] y curvas del borde) y estado del solver en la clave `status` "
              "(fully_constrained, under_constrained, over_constrained) con los grados de libertad en `dof`. Cada punto "
-             "y curva trae state: free, determined o fixed. conflicts lista los ids de restricciones/cotas cuya "
+             "y curva trae state: free, determined o fixed (conflict si el boceto está en conflicto). conflicts lista los ids de restricciones/cotas cuya "
              "retirada individual resuelve el conflicto (vacía sin conflicto o si hacen falta varias retiradas). "
              "origin=0 y axes={x:-1,y:-2} son ids reservados citables en add_constraint/add_dimension; las referencias "
              "se materializan como construcción fija al citarlas y no forman perfiles. dimensions incluye name (dN), "

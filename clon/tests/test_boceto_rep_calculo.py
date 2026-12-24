@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import numpy as np
 import pytest
+import test_b1530_spline_larga_rapida as cadena
 import test_boceto_rep_pantalla as rep
 
 from omnicad import api, nativo
@@ -2477,3 +2478,144 @@ def test_b1919_una_paralela_sobre_un_angulo_casi_plano_no_quita_otro_grado(angul
     b.agregar_restriccion("paralela", [l1, l2])
     r = resolver(b, {cota: angulo})
     assert antes.ok and r.ok and (antes.gdl, r.gdl) == (7, 7)
+
+
+def test_b2149_soltar_un_desfase_de_un_desfase_no_revienta_con_la_matriz_mal_condicionada():
+    """En una cúspide de la copia Dq se dispara y H dejaba de ser definida positiva por redondeo (LinAlgError)."""
+    b, madre, _copias, valores = cadena._cadena()     # la madre ya modificada por un paso anterior
+    r = resolver(b, valores)
+    referencia, pid = solver.foto(b), b.curvas[madre].pts[8]
+    x, y = b.coords(pid)
+    for i in (1, 2):
+        b.puntos[pid].x, b.puntos[pid].y = x + 3.6 * i, y + 4.8 * i
+        r = resolver(b, valores, arrastrado=pid, previo=r, referencia=referencia)
+    while not r.hess_desfase["sigue"](math.inf):
+        pass
+    assert all(math.isfinite(v) for p in b.puntos for v in b.coords(p))
+
+
+@pytest.mark.parametrize("tipo, direccion", [("horizontal", (0, 20)), ("horizontal", (0, -20)),
+                                             ("vertical", (20, 0)), ("vertical", (-20, 0))])
+def test_b1918_horizontal_o_vertical_con_cota_de_angulo_gira_la_linea_en_vez_de_colapsarla(tipo, direccion):
+    for semilla, angulo in [(s, a) for s in range(20) for a in (0.0, 180.0)]:
+        azar = random.Random(semilla)
+        b = Boceto()
+        v = b.agregar_linea((3, 7), (3 + direccion[0], 7 + direccion[1]))
+        o = b.agregar_linea(*[(azar.uniform(-50, 50), azar.uniform(-50, 50)) for _ in range(2)])
+        cota = b.agregar_cota("angulo", [v, o], "90")
+        assert resolver(b, {cota: angulo}).ok
+        b.agregar_restriccion(tipo, [v])
+        r = resolver(b, {cota: angulo})
+        assert r.ok, (semilla, angulo, r.mensaje)
+        assert math.dist(*b._extremos_linea(v)) == pytest.approx(20, abs=1), (semilla, angulo)
+
+
+@pytest.mark.parametrize("fija", [(30, 7), (-30, 7), (30, -7)])
+def test_b1671_contra_una_fija_la_horizontal_se_recorre_al_reves_si_el_angulo_lo_pide(fija):
+    b = Boceto()
+    f, h = b.agregar_linea((0, 0), fija), b.agregar_linea((5, 20), (25, 20))
+    b.agregar_restriccion("fijo", [f])
+    b.agregar_restriccion("horizontal", [h])
+    cota = b.agregar_cota("angulo", [f, h], "90")
+    angulo = math.degrees(math.atan2(abs(fija[1]), fija[0]))
+    valores = {cota: 180 - angulo}      # el suplemento del que se ve con la línea dibujada hacia +x
+    r = resolver(b, valores)
+    (p, q) = b._extremos_linea(h)
+    assert r.ok, r.mensaje
+    assert q[0] - p[0] == pytest.approx(-20, abs=1e-4) and q[1] == pytest.approx(p[1], abs=1e-6)
+
+
+@pytest.mark.parametrize("orden", [("concentrica", "tangente"), ("tangente", "concentrica")])
+def test_b1670_concentrica_y_tangente_con_radios_distintos_avisa_sin_cambiar_los_radios(orden):
+    b = Boceto()
+    a, c = b.agregar_circulo((0, 0), 12), b.agregar_circulo((30, 0), 5)
+    for tipo in orden:
+        b.agregar_restriccion(tipo, [a, c])
+        r = resolver(b)
+    assert not r.ok and r.mensaje == "Concéntricas y tangentes: radios distintos."
+    assert (b.radio(a), b.radio(c)) == (pytest.approx(12, abs=1e-4), pytest.approx(5, abs=1e-4))
+    assert math.dist(b.coords(b.curvas[a].centro), b.coords(b.curvas[c].centro)) < 1e-4      # lo demás sí se cumple
+
+
+@pytest.mark.parametrize("centro", [(30, 0), (3, 1)])
+@pytest.mark.parametrize("primera, segunda", [("tangente", "concentrica"), ("concentrica", "tangente")])
+def test_b1670_tampoco_por_el_paso_previo_de_la_ventana(primera, segunda, centro):
+    b = Boceto()
+    a, c = b.agregar_circulo((0, 0), 12), b.agregar_circulo(centro, 5)
+    b.agregar_restriccion(primera, [a, c])
+    resolver(b)
+    b.agregar_restriccion(segunda, [a, c])
+    r = resolver(b, quieta=a)        # como al agregarla desde la ventana (B-657)
+    assert not r.ok
+    assert [b.radio(a), b.radio(c)] == pytest.approx([12, 5], abs=1e-4)
+
+
+def test_b1670_con_radios_iguales_no_se_saca_la_tangencia():
+    b = Boceto()
+    a, c = b.agregar_circulo((0, 0), 12), b.agregar_circulo((30, 0), 5)
+    tangente = b.agregar_restriccion("tangente", [a, c])
+    b.agregar_restriccion("concentrica", [a, c])
+    cotas = [b.agregar_cota("radio", [i], "8") for i in (a, c)]
+    parte = {"restricciones": list(b.restricciones.values()), "cotas": list(b.cotas.values())}
+    assert solver._tangencias_imposibles(b, {}, parte) == {tangente}
+    assert solver._tangencias_imposibles(b, dict.fromkeys(cotas, 8.0), parte) == set()
+
+
+@pytest.mark.parametrize("tipo, angulo, bien", [("paralela", 0.1, False), ("paralela", 179.9, False),
+                                                ("perpendicular", 89.0, False), ("colineal", 30.0, False),
+                                                ("paralela", 0.001, True), ("paralela", 179.999, True),
+                                                ("perpendicular", 89.999, True)])
+def test_un_angulo_y_una_restriccion_sobre_el_mismo_par_no_encogen_las_lineas(tipo, angulo, bien):
+    b = Boceto()
+    l1, l2 = b.agregar_linea((0, 0), (60, 20)), b.agregar_linea((5, 30), (-20, 45))
+    cota = b.agregar_cota("angulo", [l1, l2], "90")
+    valores = {cota: angulo}
+    assert resolver(b, valores).ok
+    largos = [math.dist(*b._extremos_linea(i)) for i in (l1, l2)]
+    b.agregar_restriccion(tipo, [l1, l2])
+    r = resolver(b, valores)
+    assert r.ok is bien, r.mensaje
+    assert bien or r.mensaje == "El ángulo contradice a la restricción."
+    assert [math.dist(*b._extremos_linea(i)) for i in (l1, l2)] == pytest.approx(largos, rel=0.05)
+
+
+def test_b1920_con_un_conflicto_get_sketch_no_marca_las_entidades_como_libres():
+    s = api.Sesion()
+    api.llamar(s, "create_sketch", {"name": "S"})
+    b = Boceto()
+    linea = b.agregar_linea((1, 1), (11, 1))
+    b.agregar_restriccion("horizontal", [linea])
+    b.agregar_cota("distancia", [linea], "10")
+    b.agregar_cota("distancia", [linea], "20")
+    s.doc.agregar(OpBoceto(s.doc.nuevo_id(), "En conflicto", boceto=b))
+    info = api.llamar(s, "get_sketch", {"sketch": "En conflicto"})["result"]
+    assert info["status"] == "over_constrained"
+    assert {e["state"] for e in [*info["entities"], *info["points"]]} == {"conflict"}
+
+
+@pytest.mark.parametrize("vieja, nueva", [(((0, 0, 0), (10, 0, 0)), ((0, 5, 0), (10, 5, 0))),
+                                          (((0, 0, 0), (10, 0, 0)), ((10, 5, 0), (0, 5, 0))),
+                                          (((0, 0, 0), (0, 0, 10)), ((5, 0, 0), (5, 0, 8)))],
+                         ids=["paralelas", "antiparalelas", "paralelas al eje z"])
+def test_b2051_la_cota_de_angulo_3d_entre_paralelas_se_puede_cambiar(vieja, nueva):
+    for grados in (30, 90, 170):
+        b = Boceto()
+        a, n = boceto3d.agregar_linea(b, *vieja), boceto3d.agregar_linea(b, *nueva)
+        antes, largo = _puntos3d(b, a), _largo3d(b, n)
+        cota = boceto3d.agregar_cota(b, [a, n], "90", tipo="angulo")
+        assert boceto3d.resolver(b, {cota: grados}).ok
+        assert np.abs(_puntos3d(b, a) - antes).max() < 1e-6 and _largo3d(b, n) == pytest.approx(largo, abs=1e-6)
+        assert _angulo3d(b, a, n) == pytest.approx(grados, abs=1e-4)
+
+
+@pytest.mark.parametrize("cerrada, copias", [(False, 2), (True, 4)])
+def test_b1679_el_desfase_sigue_las_uniones_por_coincidente(cerrada, copias):
+    b = Boceto()
+    vertices = [(0, 0), (40, 0), (40, 30), (0, 30)]
+    lados = list(zip(vertices, vertices[1:] + vertices[:1], strict=True))[:4 if cerrada else 2]
+    ids = [b.agregar_linea(p, q) for p, q in lados]         # puntos separados, unidos solo por la restricción
+    for i, j in zip(ids, ids[1:] + (ids[:1] if cerrada else []), strict=False):
+        b.agregar_restriccion("coincidente", [b.curvas[i].p2, b.curvas[j].p1])
+    nuevas = b.desfase(ids[0], 3)
+    assert len(nuevas) == copias and resolver(b, {k: 3.0 for k in b.cotas}).ok
+    assert b._extremos_linea(nuevas[0])[1] == pytest.approx(b._extremos_linea(nuevas[1])[0])     # la esquina cierra
