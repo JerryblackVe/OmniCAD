@@ -73,6 +73,13 @@ from .boceto_transformar import _Transformar
 
 
 # ---------------------------------------------------------------- boceto
+# Marca «acomodo» de un boceto guardado: hasta qué tanda de acomodos del solver usa (sin clave = 0, ninguno). La receta
+# guarda el boceto como se dibujó y lo vuelve a resolver al abrir: cada tanda publicada que cambie posiciones sube la
+# marca (una vez por tanda, no por fila) y su cambio corre con `b.acomodo >= ese número`.
+# 1 = tanda 24 (B-2049, B-2097, B-2098, B-2120). 2 = B-2121.
+ACOMODO = 2
+
+
 class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfase, _Transformar,
              _Patrones, _Splines):
     ORIGEN = 0
@@ -80,10 +87,7 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
     EJE_Y = -2
 
     def __init__(self):
-        # Acomodos al cambiar una cota (B-2049, B-2097, B-2098, B-2120, B-2121): la receta guarda el boceto como se dibujó
-        # y lo vuelve a resolver al abrir, así que uno guardado sin la marca se resuelve como antes. La recibe cuando se
-        # guardan sus coordenadas ya resueltas (`adoptar_resuelto`).
-        self.acomodo = True
+        self.acomodo = ACOMODO      # uno guardado con menos la recibe al guardar sus coordenadas resueltas (`adoptar_resuelto`)
         self.puntos = {}
         self.curvas = {}
         self.objetos = {}              # jerarquía vectorial; curvas originales + matrices, sin duplicar geometría
@@ -319,7 +323,7 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
              "restricciones": [r.a_dict() for r in self.restricciones.values()],
              "cotas": [c.a_dict() for c in self.cotas.values()]}
         if self.acomodo:
-            d["acomodo"] = 1        # una app anterior la ignora
+            d["acomodo"] = self.acomodo        # una app anterior la ignora
         cajas = [[c.id, list(c.caja_de)] for c in self.curvas.values() if getattr(c, "caja_de", None)]
         if cajas:
             d["cajas"] = cajas      # B-2047; aparte de la curva: una app anterior no abre una curva con datos de más
@@ -347,7 +351,8 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
     def desde_dict(cls, d):
         b = cls()
         b._siguiente = d.get("siguiente_id", 1)
-        b.acomodo = bool(d.get("acomodo"))
+        marca = d.get("acomodo")
+        b.acomodo = marca if isinstance(marca, int) else int(bool(marca))
         b.partidas = dict(d.get("partidas", []))
         b.proyecciones = copy.deepcopy(d.get("proyecciones", []))
         for n, r in enumerate(b.proyecciones, 1):          # los proyectos viejos no numeraban sus proyecciones

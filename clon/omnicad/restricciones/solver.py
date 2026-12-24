@@ -2380,7 +2380,7 @@ def _acomodar_cotas(sis, ancla):
     cortes = None
     for c in sorted(sis._cotas, key=lambda c: c.id):
         v, tipos = sis.valores.get(c.id), [sis.b.tipo_de(e) for e in c.entidades]
-        if c.tipo == "distancia" and tipos == ["linea", "linea"] and sis.b.acomodo:
+        if c.tipo == "distancia" and tipos == ["linea", "linea"] and sis.b.acomodo >= 2:     # tanda 25 (B-2121)
             if v is not None and abs(sis.b.medir(c) - v) >= TOLERANCIA_ACEPTA_ARRASTRE:
                 cortes = _cortes(sis.b) if cortes is None else cortes
                 _correr_un_lado(sis, ancla, *c.entidades, v, cortes)

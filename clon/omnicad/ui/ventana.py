@@ -4278,8 +4278,9 @@ class VentanaPrincipal(QMainWindow):
                                         "activalo o corregí su plano de referencia para editarlo.")
                 return
             from ..api.herramientas_boceto import actualizar_alturas_texto, adoptar_resuelto
+            from ..restricciones.boceto import ACOMODO
             boceto = op.rehacer_en(op.boceto.copia())     # con las siluetas rehechas (H-77)
-            if not boceto.acomodo:          # guardado sin los acomodos nuevos: arranca de lo que se ve, así no se mueve
+            if boceto.acomodo < ACOMODO:    # guardado sin los acomodos nuevos: arranca de lo que se ve, así no se mueve
                 adoptar_resuelto(boceto, br)
             actualizar_alturas_texto(boceto, br)
             # La receta guarda fórmulas; el editor arranca en las matrices ya evaluadas que muestra el visor.

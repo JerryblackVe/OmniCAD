@@ -1,6 +1,8 @@
 """Un archivo guardado antes de los acomodos al cambiar una cota (B-2047, B-2049, B-2097, B-2098, B-2120, B-2121) se abre y se
 recalcula igual que antes. `datos/boceto_viejo/` se hizo con main 1a64a1ca: cada archivo tiene un parámetro que cambió
-después de dibujar, así que la receta guarda el dibujo viejo y lo resuelve al abrir; `como_abria.json`, lo que daba main."""
+después de dibujar, así que la receta guarda el dibujo viejo y lo resuelve al abrir; `como_abria.json`, lo que daba main.
+`tanda24/` se hizo con la tanda 24 (5884d24b, marca 1): cada `.json` es lo que daba al abrir y con el parámetro al 130 %
+y al 80 %."""
 import copy
 import json
 import math
@@ -11,6 +13,7 @@ import pytest
 import test_boceto_rep_pantalla as rep
 
 from omnicad import api
+from omnicad.restricciones.boceto import ACOMODO
 
 app_qt, ventana_del_modulo, ventana = rep.app_qt, rep.ventana_del_modulo, rep.ventana      # las mismas fixtures
 
@@ -44,7 +47,7 @@ def _lejos(s, caso):
 
 def _marcar(s, nombre):
     nueva = copy.deepcopy(_op(s, nombre))
-    nueva.boceto.acomodo = True
+    nueva.boceto.acomodo = ACOMODO
     s.doc.reemplazar(nueva.id, nueva)
 
 
@@ -142,3 +145,18 @@ def test_cada_figura_vieja_abre_y_sigue_a_su_parametro_como_antes(figura, tmp_pa
             assert r["ok"], r
         hoy = _foto(s)
         assert hoy == {k: pytest.approx(v, abs=1e-4) for k, v in esperado.items()}, i
+
+
+@pytest.mark.parametrize("ruta", sorted((DATOS / "tanda24").glob("*.omnicad")), ids=lambda r: r.stem)
+def test_un_archivo_de_la_tanda_24_no_se_mueve(ruta):
+    s = api.Sesion()
+    _pedir(s, "open_document", path=str(ruta))
+    fotos = json.loads(Path(f"{ruta}.json").read_text(encoding="utf-8"))
+    for valor, foto in zip((None, 52, 32), fotos, strict=True):
+        if valor:
+            _pedir(s, "set_parameter", name="a", expression=valor)
+        b = s.doc.estado_final.bocetos[_op(s, "S").id].boceto
+        assert b.acomodo == 1
+        for clave, v in foto.items():
+            ahora = b.coords(int(clave[1:])) if clave[0] == "p" else [b.curvas[int(clave[1:])].radio]
+            assert math.dist(ahora, v) < 1e-4, (valor, clave)

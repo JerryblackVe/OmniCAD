@@ -28,7 +28,7 @@ from ..nucleo import geometria as geo
 from ..nucleo import perfiles as perfiles_mod
 from ..restricciones import (TIPOS_AUTO, Boceto, ErrorBoceto, auto_restringir, resolver,
                              sugerir_auto_restricciones)
-from ..restricciones.boceto import (MEDIDA_MAXIMA, MEDIDA_MINIMA, ArcoElipse, Circulo, Elipse, Texto,
+from ..restricciones.boceto import (ACOMODO, MEDIDA_MAXIMA, MEDIDA_MINIMA, ArcoElipse, Circulo, Elipse, Texto,
                                     agregar_arco_tangente, agregar_circulo_puntos, agregar_estrella, agregar_linea_medio, agregar_poligono,
                                     agregar_rectangulo_3p, agregar_rectangulo_centro,
                                     aviso_radio_empalme, aviso_tangencias_fuera, expresion_sin_signo, _medidas_marco, centro_arco_tangente,
@@ -677,11 +677,11 @@ def _sincronizar_con_solver(sesion, op, b):
 
 
 def adoptar_resuelto(b, br):
-    """Las coordenadas y radios de `br` (el boceto resuelto del paso) pasan a `b`, y `b` queda con `acomodo`: lo que se
-    edite desde acá usa los acomodos nuevos sin que nada se mueva. En conflicto no se toca."""
+    """Las coordenadas y radios de `br` (el boceto resuelto del paso) pasan a `b`, y `b` queda con la marca `ACOMODO`: lo
+    que se edite desde acá usa los acomodos nuevos sin que nada se mueva. En conflicto no se toca."""
     if not br.solver.ok:
         return
-    b.acomodo = True
+    b.acomodo = max(b.acomodo, ACOMODO)
     r = br.boceto
     for pid, p in b.puntos.items():
         q = r.puntos.get(pid)
