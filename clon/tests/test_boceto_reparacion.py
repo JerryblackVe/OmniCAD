@@ -771,8 +771,10 @@ def test_h7_esquina_empalmada_en_una_copia_la_sigue_sin_perder_restricciones():
     (arco,) = set(b.curvas) - antes_curvas
     antes = len(b.restricciones)
     _resuelto(b)
-    assert b.editar_patron(reg["id"], distancia1=35) == [] and len(b.avisos_patron) == 1    # el arco ya no comparte punta
+    assert b.editar_patron(reg["id"], distancia1=35) == [] and b.avisos_patron == []    # B-1666: el arco viaja con la copia
     assert {copia_h, copia_v, arco} <= set(b.curvas) and len(b.restricciones) == antes
+    for c in (copia_h, copia_v):
+        assert set(b.curvas[c].extremos()) & set(b.curvas[arco].extremos())
     _resuelto(b)
 
 
