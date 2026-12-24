@@ -1939,11 +1939,13 @@ def _muestrear(punto, f, l, muestras, tolerancia):
     return [(float(x), float(y)) for x, y in salida]
 
 
-def proyectar_giro_forma(forma, plano, eje, tolerancia=0.1, invertir=False, muestras=64):
+def proyectar_giro_forma(forma, plano, eje, tolerancia=0.1, invertir=False, muestras=64, margen=1.25):
     """Perfil giratorio (Fusion: Project/Include > Spun Profile): gira la forma alrededor de `eje` (punto, dirección) y
     deja su perfil sobre el plano del boceto. Cada punto va a (h, r): h a lo largo del eje y r su distancia a él, sobre la
     proyección del eje en el plano (r hacia +u del boceto, o +v si el eje corre a lo largo de u; al lado contrario con `invertir`). Las aristas se muestrean y se
     simplifican a segmentos que quedan a `tolerancia` mm de la curva. Devuelve (primitivas, puntos sueltos (u, v)).
+    `margen`: cuántas veces la tolerancia se deja pasar antes de partir más fino. Las proyecciones nuevas pasan 1.0
+    (B-1914) y lo guardan; el 1,25 por defecto es el de las ya guardadas, para que abran con los mismos tramos.
     shortcut: gira todas las aristas, sin sacar las que quedan dentro del cuerpo (no es solo el contorno exterior)."""
     p0, d = np.asarray(eje[0], float), np.asarray(eje[1], float)
     d = d / (np.linalg.norm(d) or 1.0)
@@ -1972,11 +1974,9 @@ def proyectar_giro_forma(forma, plano, eje, tolerancia=0.1, invertir=False, mues
         base = [punto(t) for t in ts]
         pts = _simplificar(base, tolerancia)
         # H107: con muestras fijas un arco grande no cumplía (se mira en las muestras y a 1/4, 1/2 y 3/4 de cada dos).
-        # shortcut: hasta 25 % de más se deja como estaba: son los mismos tramos de antes y un proyecto guardado no pierde
-        # el vínculo, porque al recalcular solo se rehacen las siluetas. Si el perfil giratorio se rehiciera, va sin margen.
         tope = max(tolerancia, 1e-4)
         entre = [punto(a + (b - a) * k) for a, b in zip(ts, ts[1:], strict=False) for k in (0.25, 0.5, 0.75)]
-        if _se_aparta(base + entre, pts) > 1.25 * tope:
+        if _se_aparta(base + entre, pts) > margen * tope:
             pts = _simplificar(_muestrear(punto, f, l, muestras, tope / 2), tope / 2)
         prims += [("linea", None, a, b) for a, b in zip(pts, pts[1:], strict=False) if math.dist(a, b) > 1e-9]
     prims += _frentes_en_el_eje(forma, p0, d, a_uv)

@@ -1889,15 +1889,19 @@ class ModoBoceto(QObject):
 
     def _gris_en_3d(self):
         """P-588: con Boceto 3D, en gris con su motivo las herramientas que ahí no existen. Siguen activas las que actúan
-        en el acto sobre lo 2D: «Proyectar eje» y una restricción a la que lo elegido le alcance."""
+        en el acto sobre lo 2D: «Proyectar eje», una restricción a la que lo elegido le alcance y un comando de plugin
+        sin puntos con algo elegido."""
         from .triada3d import EN_3D
         if not self.activo:
             return
         en_3d = self.interaccion3d is not None and self.interaccion3d.activo
-        for clave, _texto, h, _atajo, _ico in ACCIONES_BOCETO:
+        herramientas = [(clave, h) for clave, _texto, h, _atajo, _ico in ACCIONES_BOCETO]
+        herramientas += [(f"sk_{h}", h) for h in sdk.BOCETOS if f"sk_{h}" in self.acciones]   # B-2055: plugins
+        for clave, h in herramientas:
             a = self.acciones[clave]
             if (en_3d and h not in EN_3D and h != "proyectar_eje"
-                    and not (h in RESTRICCIONES_HERRAMIENTA and self.lienzo.entidades_para(h))):
+                    and not (h in RESTRICCIONES_HERRAMIENTA and self.lienzo.entidades_para(h))
+                    and not (h in sdk.BOCETOS and sdk.BOCETOS[h].puntos == 0 and self.lienzo.seleccion)):
                 self._grises.setdefault(clave, a.toolTip())
                 a.setToolTip(f"<b>{a.property('titulo')}</b><br>{deshabilitado.EN_BOCETO_3D}")
                 a.setEnabled(False)

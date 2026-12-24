@@ -3412,7 +3412,7 @@ def project_spun_profile(sesion, axis: str | dict, edges: list[str] | str | None
     op, br = boceto_activo(sesion, sketch, derivados=False)
     ref_eje = _eje_de_giro(sesion, axis, body)
     entidad_eje = ent.resolver(ref_eje, sesion.doc.estado_final)
-    giro = {"eje": ent.como_eje(entidad_eje), "tolerancia": tolerance, "invertir": flip}
+    giro = {"eje": ent.como_eje(entidad_eje), "tolerancia": tolerance, "invertir": flip, "margen": 1.0}
     try:
         prims, puntos, refs, _inf = _proyectar_seleccion(sesion, br.plano, "giro", edges, faces, bodies, vertices,
                                                          None, body, giro)
@@ -3422,7 +3422,7 @@ def project_spun_profile(sesion, axis: str | dict, edges: list[str] | str | None
         raise error("INVALID_ARGUMENTS", "Elegí qué girar: edges, faces, vertices o bodies.")
     if not prims and not puntos:
         raise error("INVALID_GEOMETRY", "Eso no deja ningún perfil sobre el plano del boceto.")
-    origen = {"modo": "giro", "refs": refs, "eje": ref_eje, "tolerancia": tolerance, "invertir": flip}
+    origen = {"modo": "giro", "refs": refs, "eje": ref_eje, "tolerancia": tolerance, "invertir": flip, "margen": 1.0}
     if outer_contour and prims:
         origen["contorno"] = _eje_en_plano(br.plano, giro["eje"])
     tandas = [(prims, puntos, construction, link, origen)]
@@ -3472,7 +3472,7 @@ def break_projection_link(sesion, projection: int, sketch: str | None = None):
 @herramienta("manage_lost_projections", "boceto",
              "Administra las proyecciones perdidas de un boceto (Fusion: Manage Lost Projections): las que ya no "
              "coinciden con el modelo (get_sketch › projections las marca con lost). relink las vuelve a vincular a otra selección (misma forma "
-             "que la original: edges, faces, bodies, vertices o references); break les rompe el vínculo y delete borra "
+             "que la original, salvo siluetas y perfiles giratorios, que se rehacen: edges, faces, bodies, vertices o references); break les rompe el vínculo y delete borra "
              "su geometría. Con break y delete, sin projection actúa sobre todas las perdidas (Break Link All / "
              "Delete All).", modifica=True)
 def manage_lost_projections(sesion, action: Literal["relink", "break", "delete"], projection: int | None = None, edges: list[str] | str | None = None,
@@ -3505,12 +3505,16 @@ def manage_lost_projections(sesion, action: Literal["relink", "break", "delete"]
         giro = None
         if modo == "giro":      # el perfil giratorio conserva su eje, tolerancia y sentido
             giro = {"eje": ent.como_eje(ent.resolver(reg["eje"], sesion.doc.estado_final)),
-                    "tolerancia": reg["tolerancia"], "invertir": reg["invertir"]}
+                    "tolerancia": reg["tolerancia"], "invertir": reg["invertir"], "margen": reg.get("margen", 1.25)}
         prims, puntos, refs, infinitas = _proyectar_seleccion(sesion, br.plano, modo, edges, faces, bodies, vertices,
                                                               references, body, giro)
         if not refs:
             raise error("INVALID_ARGUMENTS", "Elegí a qué re-vincular: edges, faces, vertices, bodies o references.")
-        return _dibujar(sesion, sketch, lambda b: b.revincular(projection, refs, prims, puntos, infinitas))
+        quitadas = []
+        r = _dibujar(sesion, sketch, lambda b: quitadas.append(b.revincular(projection, refs, prims, puntos, infinitas)))
+        if quitadas[0]:
+            sesion.avisar(f"Cotas o restricciones quitadas: {quitadas[0]}.")
+        return r
     ids = _proyecciones_a_tratar(op, projection)
     if not ids:
         raise error("INVALID_ARGUMENTS", "El boceto no tiene proyecciones perdidas.")
