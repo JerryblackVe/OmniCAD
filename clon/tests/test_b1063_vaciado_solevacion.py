@@ -74,7 +74,7 @@ def test_la_holgura_que_el_kernel_no_puede_no_habla_de_vaciar(monkeypatch):
         def falla(*_a, error=error):
             raise error
         monkeypatch.setattr(sm, "_desfase_cuerpo", falla)
-        with pytest.raises(geo.ErrorGeometria, match="holgura") as e:
+        with pytest.raises(geo.ErrorGeometria, match="(?i)holgura") as e:
             sm.agrandar_con_holgura(BRepBuilderAPI_NurbsConvert(geo.caja(10, 10, 10), True).Shape(), 1.0)
         assert "vaci" not in str(e.value) and "\n" not in str(e.value)
 

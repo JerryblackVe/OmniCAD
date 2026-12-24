@@ -1049,7 +1049,7 @@ class _Trabajador:
             ahora = time.monotonic()
             if frio and (self.carpeta / "despierto").exists():
                 frio, inicio = False, ahora         # B-1697: el arranque del proceso no es parte del tope
-            if not frio and ahora - inicio > tope:    # mientras arranca decide `perdido`
+            if ahora - inicio > (tope + ARRANQUE_HIJO if frio else tope):   # B-160: el que nunca despierta también se corta
                 self.cerrar()
                 raise TiempoAgotado(f"pasó de {tope:.3g} s y se cortó".replace(".", ","))
             if ahora - mirado >= 0.1 and self.perdido():       # cada décima: mira hasta tres archivos
