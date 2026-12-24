@@ -214,6 +214,8 @@ def resolver(boceto, valores, g, arrastrado, menor_cambio, fijos, referencia=Non
     def armar(x):
         from scipy.linalg import cho_factor
         H = np.diag(w2[libre])
+        if not np.any(w2[iq] > 1e-6):     # copias sueltas (B-2063): no tiran, H es la de la madre sola
+            return cho_factor(H)
         if encadenadas:     # dx/dy: la derivada de la hija pasa por la de su madre. shortcut: densa (len(x) × ny)
             E = np.zeros((len(libre), ny))
             E[libre] = np.eye(ny)

@@ -15,9 +15,17 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from omnicad.nucleo import geometria as g  # noqa: E402
 from omnicad.restricciones import Boceto  # noqa: E402
+from omnicad.restricciones import solver as S  # noqa: E402
 from omnicad.restricciones import solver_desfase as SD  # noqa: E402
 from omnicad.timeline.parametros import TablaParametros  # noqa: E402
 from omnicad.ui.editor_boceto import Lienzo  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _copia_que_tira(monkeypatch):
+    """Las tandas quedan cuando la copia tira de su madre y el evento corta. La suelta ya no tira (B-2063): acá se la
+    trata como sujeta para seguir probando el mecanismo (lo usan las sujetas de bocetos grandes)."""
+    monkeypatch.setattr(S, "_copias_sueltas", lambda *a: [])
 
 
 def _arrastrado(n=40, soltar=True, tiron=8.0):

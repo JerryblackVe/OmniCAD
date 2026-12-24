@@ -47,6 +47,7 @@ _PESO_REGULARIZACION = 1e-8  # No sesgar las restricciones de cadenas largas dur
 _PESO_MENOR_CAMBIO = 1e-4
 _PESO_ARRASTRE = 1.0
 _PESO_ORIGINAL = 1e-3  # Una curva desfasada se queda quieta: al cambiar la cota se mueve la copia, como en Fusion.
+_PESO_COPIA_SUELTA = 1e-4     # B-2063: casi nada (no 0: sin peso el sistema entero queda sin su ancla)
 _PESO_RADIO = 1e3      # B-585: el radio pesa más que una coordenada: cambiarlo mueve todo el círculo.
 _ESCALA_TANGENTE = 10.0      # mm: convierte el seno del ángulo en un residuo comparable a una distancia
 _ESCALA_CURVATURA = 100.0    # mm²
@@ -168,6 +169,31 @@ def _desfases_de(boceto, valores, restricciones, cotas, fijos_p):
         ts = np.array([par[str(p)] for p in copia.pts], dtype=float)
         hallados.append((r, suyas[0], (madre, copia.pts, ts, lado, valores[suyas[0].id]), sola))
     return hallados
+
+
+def _copias_sueltas(boceto, valores, arrastrado):
+    """B-2149/B-2063: [(restricción, puntos)] de las copias de desfase de spline que pueden seguir a su madre al arrastrar:
+    nada propio las sujeta (cota, restricción, punto fijo, arco pegado o el ratón), ni a las copias hechas sobre ellas."""
+    rs = list(boceto.restricciones.values())
+    if not any(r.tipo == "desfase" for r in rs):
+        return []
+    ks = [k for k in boceto.cotas.values() if not k.referencia]
+    sueltas = {r.entidades[1]: (r, k, directa[1]) for r, k, directa, _sola in _desfases_de(boceto, valores, rs, ks, _fijos(boceto)[0])}
+    while True:
+        propias = {id(o) for r, k, _pids in sueltas.values() for o in (r, k)}
+        sujetas = []
+        for cid, (_r, _k, pids) in sueltas.items():
+            suyos = {cid, *pids}
+            pegadas = [c for c in boceto.curvas.values() if c.id != cid and suyos.intersection(c.puntos())]
+            suyos.update(c.id for c in pegadas)
+            if (arrastrado in suyos or any(isinstance(c, (Arco, ArcoElipse)) for c in pegadas)
+                    or any(suyos.intersection(o.entidades) and not (id(o) in propias and cid in o.entidades)
+                           for o in (*rs, *ks))):
+                sujetas.append(cid)
+        if not sujetas:
+            return [(r, pids) for r, _k, pids in sueltas.values()]
+        for cid in sujetas:
+            del sueltas[cid]
 
 
 class _Sistema:
@@ -1926,6 +1952,12 @@ def resolver(boceto, valores_cotas=None, arrastrado=None, previo=None, menor_cam
         r = _seguir_guias(boceto, valores_cotas or {}, r, grupos, quietos, arrastrado, previo, referencia)
     if imposible:
         r.estado, r.mensaje = "inconsistente", imposible
+    if previo is not None and arrastrado is not None and r.ok:     # lo que soltar rehacía se rehace ya
+        parte = next((g["p"] for g in grupos if arrastrado in g["p"] or arrastrado in g["r"]), set())
+        if sueltas := [s for s, pids in _copias_sueltas(boceto, valores_cotas or {}, arrastrado) if pids[0] in parte]:
+            from .boceto_desfase import refinar_desfases
+            if refinar_desfases(boceto, sueltas) and r.buena:
+                r.buena = foto(boceto)          # H71: la foto a la que vuelve la ranura, con los puntos de ahora
     r.grupos = len(grupos)           # REN-01: el registro de uso anota cuántas partes independientes se resolvieron
     if pedido is not None:
         diario.anotar(pedido, r, time.perf_counter() - t0)
@@ -2719,6 +2751,10 @@ def _pesos_y_ancla(sis, arrastrado, menor_cambio, referencia):
             v = next((r for r in referencia[1].get(cid, ()) if r is not None), None)      # radio (o el menor)
             if v is not None:
                 ancla[j] = v
+    if arrastrado is not None:      # la copia suelta sigue a su madre y no tira de ella: como si no hubiera copia
+        for _r, pids in _copias_sueltas(sis.b, sis.valores, arrastrado):
+            ij = [j for p in pids for j in sis.idx_p.get(p, ())]
+            pesos[ij] = base[ij] * _PESO_COPIA_SUELTA
     return pesos, ancla, inicio
 
 

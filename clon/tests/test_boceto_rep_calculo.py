@@ -2480,8 +2480,9 @@ def test_b1919_una_paralela_sobre_un_angulo_casi_plano_no_quita_otro_grado(angul
     assert antes.ok and r.ok and (antes.gdl, r.gdl) == (7, 7)
 
 
-def test_b2149_soltar_un_desfase_de_un_desfase_no_revienta_con_la_matriz_mal_condicionada():
+def test_b2149_soltar_un_desfase_de_un_desfase_no_revienta_con_la_matriz_mal_condicionada(monkeypatch):
     """En una cúspide de la copia Dq se dispara y H dejaba de ser definida positiva por redondeo (LinAlgError)."""
+    monkeypatch.setattr(solver, "_copias_sueltas", lambda *a: [])     # como una copia sujeta: la que tira de su madre
     b, madre, _copias, valores = cadena._cadena()     # la madre ya modificada por un paso anterior
     r = resolver(b, valores)
     referencia, pid = solver.foto(b), b.curvas[madre].pts[8]
@@ -2649,3 +2650,30 @@ def test_b1670_con_el_boceto_ya_en_conflicto_arrastrar_tampoco_deforma(caso):
         r = resolver(b, valores, arrastrado, r)
         assert (r.ok, r.mensaje) == (False, aviso)
         assert medir() == pytest.approx(antes, abs=0.01)
+
+
+def test_b2149_arrastrar_en_la_ventana_una_copia_que_suma_puntos_no_revienta():
+    """La ventana prueba el arrastre en una copia del boceto: ahí la copia del desfase se rehace con puntos que el boceto
+    todavía no tiene (KeyError). Y los que suma en el arrastre tampoco enganchan el cursor (H59)."""
+    from PySide6.QtCore import QPointF
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad.timeline.parametros import TablaParametros
+    from omnicad.ui.editor_boceto import Lienzo
+
+    QApplication.instance() or QApplication([])
+    b, madre, _copias, _valores = cadena._cadena()
+    lz = Lienzo(b, TablaParametros().evaluar, plano=geo.Plano("XY"))
+    assert lz.resolver().ok
+    pid = b.curvas[madre].pts[8]
+    x, y = b.coords(pid)
+    inicio = set(b.puntos)
+    lz._empezar_arrastre(pid, QPointF(0, 0))
+    for i in range(1, 9):
+        lz._acompanan_a(pid)
+        lz._mover_punto(pid, (x + 0.9 * i, y + 1.2 * i))
+        lz._movio = True
+    nuevos = set(b.puntos) - inicio
+    assert nuevos and nuevos <= set(lz._acompanan_a(pid))
+    lz._terminar_arrastre()
+    assert lz.resultado.ok
