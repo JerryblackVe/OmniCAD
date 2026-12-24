@@ -148,7 +148,7 @@ def plano_o_cara(sesion, plane, body=None):
 
 
 def cara_curva(sesion, plane, body=None, punto=None):
-    """Boceto sobre una cara cilíndrica o cónica (P-76): (marco de su hoja, id efímero, referencia persistente, ancla [u, v])
+    """Boceto sobre una cara cilíndrica, cónica o de extrusión (P-76, P-609): (marco de su hoja, id efímero, referencia persistente, ancla [u, v])
     o None si `plane` no es una cara de esas. `punto` (x, y, z) es dónde se tocó la cara; sin él, el centro de la cara."""
     from ..nucleo import envolver
     try:
@@ -164,7 +164,7 @@ def cara_curva(sesion, plane, body=None, punto=None):
         ancla = envolver.ancla_de_cara(elem.sub, punto) if punto is not None else envolver.ancla_central(elem.sub)
         marco = envolver.hoja_de_cara(elem.sub, ancla).plano_hoja().marco()
     except geo.ErrorGeometria as e:
-        raise error("UNSUPPORTED_ELEMENT", str(e), "Un boceto sobre una cara curva sirve en cilindros y conos.") from e
+        raise error("UNSUPPORTED_ELEMENT", str(e), "Un boceto sobre una cara curva sirve en cilindros, conos y extrusiones de una curva.") from e
     return marco, sl.emitir_id(sesion, cuerpo, elem), sl.referencia(cuerpo, elem), ancla
 
 
@@ -1252,7 +1252,8 @@ def _info_envuelto(sesion, br):
     e = br.envuelto
     cara = ent.resolver(e["cara"], sesion.doc.estado_final)
     mapa = envolver.hoja_de_cara(cara.forma, e["ancla"])
-    return {"kind": mapa.tipo, "anchor_uv": [round(c, 6) for c in e["ancla"]], "limits": {"x": round(mapa.limite_x, 6)}}
+    limites = {"x": round(mapa.limite_x, 6), "x_range": [round(v, 6) for v in mapa.rango_x]}
+    return {"kind": mapa.tipo, "anchor_uv": [round(c, 6) for c in e["ancla"]], "limits": limites}
 
 
 def _proyectar_aristas_de_cara(sesion, op, ref_cara):
@@ -1870,21 +1871,21 @@ TOPE_PUNTOS_MAPA = 100_000
 
 
 @herramienta("map_to_face", "boceto",
-             "Lleva puntos entre la hoja plana de un boceto sobre una cara curva (cilindro o cono) y la cara 3D, sin deformar "
+             "Lleva puntos entre la hoja plana de un boceto sobre una cara curva (cilindro, cono o extrusión) y la cara 3D, sin deformar "
              "las medidas (arco = distancia en la hoja). direction=to_face: puntos [x, y] del boceto (mm) → [x, y, z] en la "
-             "cara; to_sheet: puntos [x, y, z] de la cara → [x, y] de la hoja. Los puntos de la hoja más allá de `wrapped.limits.x` "
-             "(media vuelta del ancla) no vuelven al mismo lugar: se avisa. No cambia el documento.")
+             "cara; to_sheet: puntos [x, y, z] de la cara → [x, y] de la hoja. Los puntos de la hoja fuera de `wrapped.limits.x_range` "
+             "(media vuelta del ancla, o los bordes de una extrusión abierta) no vuelven al mismo lugar: se avisa. No cambia el documento.")
 def map_to_face(sesion, points: list[list[float]], sketch: str | None = None, direction: Literal["to_face", "to_sheet"] = "to_face"):
     """
     points: lista de puntos: [x, y] (to_face) o [x, y, z] (to_sheet), en mm.
-    sketch: id o nombre de un boceto creado sobre una cara curva (create_sketch con una cara cilíndrica o cónica); vacío = el último.
+    sketch: id o nombre de un boceto creado sobre una cara curva (create_sketch con una cara curva); vacío = el último.
     direction: to_face (hoja → cara 3D) o to_sheet (cara 3D → hoja).
     """
     from ..nucleo import envolver
     op, br = boceto_activo(sesion, sketch, derivados=False)
     if not br.envuelto:
         raise error("UNSUPPORTED_ELEMENT", "El boceto no está sobre una cara curva.",
-                    "create_sketch con plane = una cara cilíndrica o cónica crea uno.")
+                    "create_sketch con plane = una cara cilíndrica, cónica o de extrusión crea uno.")
     cara = ent.resolver(br.envuelto["cara"], sesion.doc.estado_final)
     mapa = envolver.hoja_de_cara(cara.forma, br.envuelto["ancla"])
     ancho = 2 if direction == "to_face" else 3
@@ -1900,9 +1901,13 @@ def map_to_face(sesion, points: list[list[float]], sketch: str | None = None, di
         raise error("INVALID_ARGUMENTS", f"Cada punto lleva {ancho} números.")
     if not np.isfinite(pts).all():
         raise error("INVALID_ARGUMENTS", "Los puntos tienen que ser números finitos.")
-    fuera = int((np.abs(pts[:, 0] if ancho == 2 else mapa.a_hoja(pts)[:, 0]) > mapa.limite_x).sum())
+    desde, hasta = mapa.rango_x
+    xs = pts[:, 0] if ancho == 2 else mapa.a_hoja(pts)[:, 0]
+    fuera = int(((xs < desde) | (xs > hasta)).sum())
     if fuera:
-        sesion.avisar(f"{fuera} punto(s) pasan de media vuelta de la cara ({mapa.limite_x:.1f} mm): no vuelven al mismo lugar.")
+        donde = (f"fuera de la cara (x de {desde:.1f} a {hasta:.1f} mm)" if mapa.tipo == "extrusion"
+                 else f"pasan de media vuelta de la cara ({mapa.limite_x:.1f} mm)")
+        sesion.avisar(f"{fuera} punto(s) {donde}: no vuelven al mismo lugar.")
     salida = mapa.a_cara(pts) if direction == "to_face" else mapa.a_hoja(pts)
     return {"sketch": _paso(op), "points": [[round(float(c), 6) for c in p] for p in salida]}
 

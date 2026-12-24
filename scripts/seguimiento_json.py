@@ -40,10 +40,10 @@ def pendientes():
             if not linea.startswith("|"):
                 continue
             c = [x.strip() for x in linea.strip().strip("|").split("|")]
-            if len(c) < 7 or c[0] == "ID" or set(c[0]) <= set("-: "):
+            if len(c) < 8 or c[0] == "ID" or set(c[0]) <= set("-: "):
                 continue
-            filas.append({"id": c[0], "tipo": tipo, "area": tema(seccion), "seccion": seccion, "que": limpiar(c[1]),
-                          "estado": c[2], "dificultad": c[3], "queda": limpiar(c[4])[:400], "verificado": c[6]})
+            filas.append({"id": c[0], "tipo": tipo, "area": tema(seccion), "seccion": seccion, "nivel": c[1], "que": limpiar(c[2]),
+                          "estado": c[3], "dificultad": c[4], "queda": limpiar(c[5])[:400], "verificado": c[7]})
     return filas
 
 

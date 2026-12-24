@@ -23,6 +23,7 @@ import math
 import re
 
 import numpy as np
+from OCP.TopAbs import TopAbs_REVERSED
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, Qt, QTimer
 from PySide6.QtGui import QKeyEvent, QPolygonF
 from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QLineEdit, QMenu, QSpinBox, QToolTip, QWidget
@@ -2766,6 +2767,21 @@ def base_perfiles(seleccion, estado):
 
 
 _PUNTOS_BORDE = {}       # P-99: id(forma) → (forma, puntos); el perfil es el mismo objeto mientras no cambie el estado
+
+
+def base_sobre_cara(br, centro, estado):
+    """B-2161: (punto, normal hacia afuera del sólido) del centro de un perfil dibujado en la hoja de una cara curva, ya
+    puesto sobre esa cara. `centro`: el del perfil en la hoja. None si la cara ya no está."""
+    cara = entidad(br.envuelto["cara"], estado)
+    if br.mapa is None or cara is None or cara.forma is None:
+        return None
+    hoja = br.mapa.plano_hoja()
+    x, y = float((centro - hoja.origen) @ hoja.u), float((centro - hoja.origen) @ hoja.v)
+    h = 1e-4
+    punto, x0, x1, y0, y1 = br.mapa.a_cara([[x, y], [x - h, y], [x + h, y], [x, y - h], [x, y + h]])
+    n = unitario(np.cross(x1 - x0, y1 - y0))     # cilindro y cono: hacia afuera del eje; extrusión: ya sale del material
+    en_agujero = br.mapa.tipo != "extrusion" and cara.forma.Orientation() == TopAbs_REVERSED
+    return punto, -n if en_agujero else n        # en un agujero, hacia el eje
 
 
 def punto_borde(formas, centro, direccion):

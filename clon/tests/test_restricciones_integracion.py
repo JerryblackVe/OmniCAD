@@ -99,7 +99,7 @@ def test_s13_simetria_eje_primero_orienta_sin_cambiar_boceto(lienzo, preseleccio
             _clic(lz, xy)
     assert not lz.b.restricciones
     assert lz.b.a_dict() == antes
-    assert "elegí los dos elementos y después el eje" in lz.mensajes[-1], lz.mensajes
+    assert "Simetría: dos elementos y después el eje." in lz.mensajes[-1], lz.mensajes
 
 
 @pytest.mark.parametrize("invertir", [False, True])

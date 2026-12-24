@@ -393,7 +393,7 @@ class LienzoBaseMixin:
             self.b.evaluar_patrones(self.evaluar)
             valores = self.valores_cotas()
         except (ErrorExpresion, ErrorBoceto) as e:
-            self.mensaje.emit(f"Hay una cota o patrón con expresión inválida: {e}")
+            self.mensaje.emit(f"Expresión inválida en cota o patrón: {e}")
             valores = {}
         if _objetos.expresiones(self.b):      # B-2031: un objeto vectorial con fórmula sigue a la cota que se edita
             try:
@@ -795,7 +795,7 @@ class LienzoBaseMixin:
             self.resolver()
             self.update()
             sys.excepthook(*sys.exc_info())     # queda en los informes de error, como cualquier otro
-            self.mensaje.emit("Error inesperado: el boceto quedó como estaba.")
+            self.mensaje.emit("Error inesperado: boceto sin cambios.")
             return False
         if (self._enganche and set(self.b.curvas) - antes and len(self.historial) > 1
                 and self.historial[-2] is self._enganche[1] and self._enganche[2] & {c[0] for c in self.clics}):
@@ -1211,7 +1211,7 @@ class LienzoBaseMixin:
         i = self.perfil_en(pos)
         if i is None:
             if self._perfiles_fallaron:              # H115: que el clic no quede mudo
-                self.mensaje.emit("No se pudieron calcular los perfiles del boceto.")
+                self.mensaje.emit("No se pudieron calcular los perfiles.")
             return
         if i in self.perfiles_sel:            # con Ctrl o Mayús, un segundo clic lo quita
             self.perfiles_sel.remove(i)

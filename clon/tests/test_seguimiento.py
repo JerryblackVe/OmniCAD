@@ -15,17 +15,18 @@ CARPETA = REPO / "docs" / "seguimiento"
 LISTAS = ("bugs.md", "faltantes.md", "mejoras.md", "despues.md")
 SEPARADOR = re.compile(r"(?<!\\)\|")      # una barra vertical escapada (\|) no separa celdas
 ESTADOS = {"Abierto", "Parcial", "Bloqueado", "Sin verificar"}
+NIVELES = {"1", "2", "3"}
 DIFICULTADES = {"Baja", "Media", "Alta", "Muy alta"}
 
 
 def _filas(nombre):
-    """Filas de las tablas de seguimiento (7 celdas, si no falla), sin encabezado ni separador."""
+    """Filas de las tablas de seguimiento (8 celdas, si no falla), sin encabezado ni separador."""
     filas = []
     for n, linea in enumerate((CARPETA / nombre).read_text(encoding="utf-8").splitlines(), 1):
         if not linea.startswith("| "):
             continue
         celdas = [c.strip().replace("\\|", "|") for c in SEPARADOR.split(linea.strip().strip("|"))]   # H-51: \| es texto
-        assert len(celdas) == 7, f"{nombre}:{n}: la fila de la tabla tiene {len(celdas)} celdas, no 7 (¿barra vertical sin escapar?)"
+        assert len(celdas) == 8, f"{nombre}:{n}: la fila de la tabla tiene {len(celdas)} celdas, no 8 (¿barra vertical sin escapar?)"
         if celdas[0] == "ID" or set(celdas[0]) <= {"-", ":"}:
             continue
         filas.append((f"{nombre}:{n}", *celdas))
@@ -44,7 +45,7 @@ def test_sin_marcas_de_conflicto():
 
 def test_hay_filas_en_cada_archivo():
     for nombre in LISTAS:
-        assert _filas(nombre), f"{nombre} no tiene ninguna fila de 7 columnas"
+        assert _filas(nombre), f"{nombre} no tiene ninguna fila de 8 columnas"
 
 
 def test_ids_unicos():
@@ -54,10 +55,11 @@ def test_ids_unicos():
         vistos[ident] = donde
 
 
-@pytest.mark.parametrize("donde, ident, que, estado, dificultad, queda, evidencia, fecha", TODAS)
-def test_fila_valida(donde, ident, que, estado, dificultad, queda, evidencia, fecha):
+@pytest.mark.parametrize("donde, ident, nivel, que, estado, dificultad, queda, evidencia, fecha", TODAS)
+def test_fila_valida(donde, ident, nivel, que, estado, dificultad, queda, evidencia, fecha):
     assert estado in ESTADOS, (f"{donde}: estado «{estado}» no vale; usar {sorted(ESTADOS)}. "
                                "Lo resuelto se borra de la lista (docs/seguimiento/README.md).")
+    assert nivel in NIVELES, f"{donde}: nivel «{nivel}» no vale; usar 1, 2 o 3 (docs/seguimiento/README.md)"
     assert dificultad in DIFICULTADES, f"{donde}: dificultad «{dificultad}» no vale"
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", fecha), f"{donde}: «Verificado» tiene que ser una fecha AAAA-MM-DD"
     for ruta in re.findall(r"tests/[\w/]+\.py", evidencia):

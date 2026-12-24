@@ -708,6 +708,25 @@ class LienzoCotasMixin:
                 texto = f"{medida:.10g}"           # B-1907: sin redondear a los decimales que se muestran
         self.b.agregar_cota("angulo", [linea, Boceto.EJE_X], texto, datos)
 
+    def _angulo_contra_previa(self, previa, linea, bloqueos):
+        """B-2181: el ángulo escrito al seguir una línea vale con cualquier signo y más allá de 180°. La cota mide de 0 a
+        180 (210 y -150 son 150); 0 y 180 quedan como Colineal."""
+        texto, valor = bloqueos["angulo"]
+        desvio = valor % 360.0
+        desvio = min(desvio, 360.0 - desvio)       # entre la línea nueva y la anterior, vistas desde la unión
+        if desvio < 1e-9 or 180.0 - desvio < 1e-9:
+            self.b.agregar_restriccion("colineal", [previa, linea])
+            return
+        if _es_numero(texto) or not -180.0 < valor < 360.0:
+            texto = f"{desvio:.10g}"
+        elif valor < 0:
+            texto = expresion_sin_signo(texto, valor, lambda t: self.evaluar(t, ANGULO))
+        elif valor > 180.0:
+            texto = f"360 - ({texto})"
+        if self.b.curvas[previa].p2 == self.b.curvas[linea].p1:     # la cota mide el desvío entre las direcciones
+            texto = f"{180 - desvio:.10g}" if _es_numero(texto) else f"180 - ({texto})"
+        self.b.agregar_cota("angulo", [previa, linea], texto)
+
     def _arista_escrita(self, lineas, grados):
         """La arista del polígono que se escribió: la paralela al ángulo más cerca del primer clic (None si no hay)."""
         dx, dy = math.cos(math.radians(grados)), math.sin(math.radians(grados))
@@ -758,10 +777,7 @@ class LienzoCotasMixin:
                 cota("distancia", [lid], texto["largo"])
             if "angulo" in texto:
                 if previa in self.b.curvas:
-                    ln, t = self.b.curvas[previa], texto["angulo"]
-                    if ln.p2 == self.b.curvas[lid].p1:     # la cota mide el desvío entre las direcciones
-                        t = f"{180 - bloqueos['angulo'][1]:.10g}" if _es_numero(t) else f"180 - ({t})"
-                    cota("angulo", [previa, lid], t)
+                    self._angulo_contra_previa(previa, lid, bloqueos)
                 else:
                     self._angulo_contra_x(lid, bloqueos)
         elif h in ("rectangulo", "rectangulo_centro", "rectangulo_3p") and len(lineas) >= 2:
@@ -1267,7 +1283,7 @@ class LienzoCotasMixin:
         if t1 == "punto" and t2 == "punto":
             self.picks = [primero, ent]
             self._esperando_ubicacion = True
-            self.mensaje.emit("Clic ubica: arriba es horizontal y al lado, vertical.")
+            self.mensaje.emit("Clic: arriba horizontal, al lado vertical.")
         elif {t1, t2} == {"punto", "linea"}:
             ents = [primero, ent] if t1 == "punto" else [ent, primero]
             self._abrir_cota("distancia", ents, pos)
@@ -1278,7 +1294,7 @@ class LienzoCotasMixin:
             else:                            # Fusion: el ángulo sigue al cursor hasta el clic que elige el cuadrante
                 self.picks = [primero, ent]
                 self._esperando_ubicacion = True
-                self.mensaje.emit("Clic ubica la cota: mide el ángulo del lado del cursor.")
+                self.mensaje.emit("Clic ubica: mide el ángulo del cursor.")
         elif {t1, t2} & {"circulo", "arco"} or {t1, t2} == {"punto", "spline"}:
             self._abrir_cota("distancia", [primero, ent], pos)    # al centro; el menú de la cota pasa a tangente
         else:

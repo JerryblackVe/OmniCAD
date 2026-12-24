@@ -30,6 +30,7 @@ import numpy as np
 from ..nucleo import curvas3d
 from ..nucleo import geometria as geo
 from .boceto import MEDIDA_MAXIMA, ErrorBoceto, puntos_primitiva
+from .boceto_entidades import largo_de_aviso
 
 EJES = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, 0.0, 1.0)}
 TIPOS_RESTRICCION = ("coincidente", "eje", "paralela", "perpendicular", "tangente", "igual", "punto_medio", "fijo",
@@ -56,7 +57,7 @@ def _xyz(p):
     if not all(math.isfinite(v) for v in (x, y, z)):
         raise ErrorBoceto(f"Coordenadas finitas: llegó {p!r}.")
     if any(abs(v) > MEDIDA_MAXIMA for v in (x, y, z)):     # B-702: el mismo tope que las cotas, 1 km
-        raise ErrorBoceto(f"Máximo {MEDIDA_MAXIMA:,.0f} mm de coordenada.".replace(",", "."))
+        raise ErrorBoceto(f"Máximo {largo_de_aviso(MEDIDA_MAXIMA, f'{MEDIDA_MAXIMA:,.0f}')} de coordenada.".replace(",", "."))
     return [x, y, z]
 
 

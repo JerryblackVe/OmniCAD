@@ -118,6 +118,12 @@ boceto, el solver y las cotas siguen siendo los mismos, y la hoja plana de F2 qu
   plana (≤ 0,001 mm), `tests/test_fluidez.py` verde, prueba como usuario y captura de Windows mirada (regla 20).
 - **Riesgo:** velocidad del boceto (prioridad 1); el tamaño del cambio en el editor no está medido.
 
+### P-609 · Extrusión de una curva (24/12)
+`MapaExtrusion`: `x` = largo de arco de la sección perpendicular (spline C2 por largo, a ≤ 2e-7 mm de la real), `y` = altura.
+Boceto, Extruir y Repujado como en cilindro y cono; también la BSpline reglada de un STEP o una booleana. Abierta: el dibujo
+se recorta en los bordes; cerrada: da la vuelta. Profundidad ≥ radio de curvatura del lado que cierra: error. Doble
+curvatura: fuera. Pruebas: `tests/test_p609_cara_extrusion.py`.
+
 ## Casos borde
 
 | Caso | Qué se hace |

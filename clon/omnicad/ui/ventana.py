@@ -428,6 +428,8 @@ class VentanaPrincipal(QMainWindow):
         self.navegador.accion.connect(self._accion_navegador)
         self.navegador.renombrado.connect(self._renombrar_desde_navegador)
         self.visor.plano_elegido.connect(self._plano_elegido)
+        self.visor.cara_no_admitida.connect(
+            lambda: self.area.mostrar_aviso("En esta cara curva todavía no se puede dibujar"))
         self.area.selector_plano.elegido.connect(self._plano_por_nombre)
         self.visor.eleccion_cancelada.connect(self._esc_eleccion)
         self.visor.eleccion_cancelada.connect(lambda: setattr(self, "_herramienta_pendiente", None))

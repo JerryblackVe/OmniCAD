@@ -165,7 +165,7 @@ modo en vivo y la lista de herramientas). Plan y estado: [docs/plan_mcp_cli.md](
 **Pendientes: una sola fuente de verdad.** Todo lo que falta resolver vive en `docs/seguimiento/` (`bugs.md`,
 `faltantes.md`, `mejoras.md`, `despues.md`; método en su `README.md`). Las listas tienen SOLO lo pendiente. Reglas:
 - Antes de decir qué está hecho o qué falta, se comprueba en el código y los tests: el log y la memoria envejecen.
-- Bug, faltante o mejora nueva: fila nueva en su lista con el siguiente ID libre.
+- Bug, faltante o mejora nueva: fila nueva en su lista con el siguiente ID libre y su nivel de prioridad (`docs/seguimiento/README.md`, «Columnas»).
 - **Al resolverse, la fila se borra** al integrar el arreglo (la rama del ítem no toca estos archivos: `docs/brief.md`, punto 8) (también su ficha de «Detalle» y su ID en
   las tablas del `README.md` de seguimiento), y el Registro de `PROJECT_LOG.md` anota el ID y la prueba que lo cubre.
   `tests/test_seguimiento.py` falla si queda una fila con estado de cerrado o si una evidencia nombra un test que

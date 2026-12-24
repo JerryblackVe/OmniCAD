@@ -729,7 +729,7 @@ def _transformar(prim, f, escala, espejo):
         giro = math.degrees(math.atan2(q[1] - p[1], q[0] - p[0]))
         if espejo and q[0] - p[0] < -1e-9:        # espejado no se puede escribir: que al menos no quede cabeza abajo
             giro += 180.0
-        return _texto(p, prim[2] * math.dist(p, r), prim[3], giro)
+        return _texto(p, prim[2] * math.dist(p, r), prim[3], giro, *prim[5:])
     if t in ("circulo", "arco"):
         if escala is None:   # escala no uniforme: se aproxima con polilínea
             c, r = prim[1], prim[2]
@@ -751,10 +751,41 @@ def _transformar(prim, f, escala, espejo):
     return prim
 
 
-def _texto(p, altura, texto, giro):
-    """('texto', p, alto, texto), con el giro en grados como quinto elemento solo si está girado."""
+def _texto(p, altura, texto, giro, alineacion="izq", ancla_v="base"):
+    """('texto', p, alto, texto), con el giro en grados como quinto elemento solo si está girado. Si `p` no es la
+    izquierda de la línea base, van además la alineación (izq / centro / der) y el anclaje vertical de `Texto`."""
     giro = round(giro % 360.0, 9) % 360.0
+    if (alineacion, ancla_v) != ("izq", "base"):
+        return ("texto", p, altura, texto, giro, alineacion, ancla_v)
     return ("texto", p, altura, texto) + ((giro,) if giro else ())
+
+
+def _bajar_a_la_base(p, giro, alto):
+    """El punto `alto` mm más abajo en los ejes del texto: del borde de arriba (o del medio) a la línea base."""
+    a = math.radians(giro)
+    return (p[0] + alto * math.sin(a), p[1] - alto * math.cos(a))
+
+
+def _texto_justificado(tipo, datos):
+    """TEXT y ATTRIB: con justificación (72 horizontal; 73 o 74 vertical) el punto es el 11/21 (B-1694). En DXF el
+    alto es el de la mayúscula: «arriba» y «medio» bajan la línea base esa medida, o la mitad."""
+    h, v = int(_f(datos, 72, 0)), int(_f(datos, 73 if tipo == "TEXT" else 74, 0))
+    alto, giro = _f(datos, 40, 2.5), _f(datos, 50)
+    p, alineacion, ancla = (_f(datos, 10), _f(datos, 20)), "izq", "base"
+    if (h or v) and any(c == 11 for c, _ in datos):
+        q = (_f(datos, 11), _f(datos, 21))
+        if h in (3, 5):     # «Aligned» y «Fit»: de 10 a 11; arranca en 10 (no se estira hasta 11)
+            if q != p:
+                giro = math.degrees(math.atan2(q[1] - p[1], q[0] - p[0]))
+        else:
+            p, alineacion = q, {1: "centro", 2: "der", 4: "centro"}.get(h, "izq")
+            if h == 4 or v == 2:
+                p = _bajar_a_la_base(p, giro, alto / 2)
+            elif v == 3:
+                p = _bajar_a_la_base(p, giro, alto)
+            elif v == 1:
+                ancla = "abajo"
+    return _texto(p, alto, _texto_dxf(_s(datos, 1)), giro, alineacion, ancla)
 
 
 def _repeticiones(datos, codigo):
@@ -857,16 +888,19 @@ def _hoja(tipo, datos, extra):
         s = _spline(datos)
         return [s] if s else None
     if tipo in ("TEXT", "ATTRIB"):
-        alin = int(_f(datos, 72, 0)) or int(_f(datos, 73 if tipo == "TEXT" else 74, 0))
-        alineado = alin and any(c == 11 for c, _ in datos)      # con justificación vale el punto 11/21
-        p = (_f(datos, 11), _f(datos, 21)) if alineado else (_f(datos, 10), _f(datos, 20))
-        return [_ocs(_texto(p, _f(datos, 40, 2.5), _texto_dxf(_s(datos, 1)), _f(datos, 50)), datos)]
+        return [_ocs(_texto_justificado(tipo, datos), datos)]
     if tipo == "MTEXT":
         cuerpo = "".join(v for c, v in datos if c == 3) + _s(datos, 1)
         giro = _f(datos, 50)                                  # el eje X (11/21), si viene, manda sobre el ángulo
         if any(c == 11 for c, _ in datos):
             giro = math.degrees(math.atan2(_f(datos, 21), _f(datos, 11)))
-        return [_texto((_f(datos, 10), _f(datos, 20)), _f(datos, 40, 2.5), _texto_mtext(cuerpo), giro)]
+        p, alto = (_f(datos, 10), _f(datos, 20)), _f(datos, 40, 2.5)
+        anclaje = int(_f(datos, 71, 0))       # 1-9: de arriba a la izquierda a abajo a la derecha (B-1694)
+        fila, columna = divmod(anclaje - 1, 3) if 1 <= anclaje <= 9 else (None, 0)
+        if fila == 0:                         # arriba: la primera línea base queda un alto de mayúscula más abajo
+            p = _bajar_a_la_base(p, giro, alto)
+        return [_texto(p, alto, _texto_mtext(cuerpo), giro, ("izq", "centro", "der")[columna],
+                       {1: "medio", 2: "abajo"}.get(fila, "base"))]
     if tipo in ("SOLID", "TRACE", "3DFACE"):
         p = [(_f(datos, 10 + k), _f(datos, 20 + k)) for k in range(4)]
         orden = p if tipo == "3DFACE" else [p[0], p[1], p[3], p[2]]   # SOLID se recorre 1-2-4-3
