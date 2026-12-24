@@ -1754,6 +1754,8 @@ caso. `omnicad plugin-check <archivo.whl>` es la misma revisión de `check_plugi
   de su timeline (`args` son sus parámetros). `setup` (opcional) son herramientas de OmniCAD que corren antes.
 - `expect`: `ok` (por defecto true; con `error_kind`, false), `error_kind`, `result` (un subconjunto de lo que devuelve),
   `volume` (mm³) y `bbox` (tamaño en mm) del diseño al terminar, con `tolerance` relativa (por defecto 0,001).
+- **Rutas relativas** (campos «archivo» del plugin y herramientas de OmniCAD como `save_document`): son contra la carpeta
+  del archivo de casos, no contra la carpeta desde donde corrés el comando.
 - **`--strict`** falla si una herramienta, acción u operación del plugin no tiene ningún caso: para CI, así un plugin que
   crece no queda sin probar. Sin él, lo que falta se lista como «sin caso».
 - **Permisos:** se aprueba lo que el código declara; con `"permissions": ["lee"]` en el JSON se prueba con menos. «archivos»,

@@ -128,3 +128,48 @@ def test_las_capacidades_dicen_que_ofrece_esta_omnicad_y_un_nombre_nuevo_da_fals
     assert r["ok"] and r["result"] == {"sdk_version": sdk.VERSION_SDK, "capabilities": todas}
     # cada capacidad nace en una versión que existe y no pasa de la actual
     assert all(sdk._version(v) <= sdk._version(sdk.VERSION_SDK) for v in sdk.CAPACIDADES.values())
+
+
+CON_ARCHIVOS = '''from pathlib import Path
+
+from omnicad import sdk
+
+plugin = sdk.Plugin(2, sdk_minimo="1.12", descripcion="Lee y escribe lo elegido.")
+
+
+@plugin.accion("copiar", "Copiar", [
+    ("origen", "Origen", "archivo"),
+    ("mas", "Más", "archivo", {"modo": "varios"}),
+    ("destino", "Destino", "archivo", {"modo": "guardar"}),
+    ("nota", "Nota", "texto"),
+], ayuda="Copia archivos.", valores={"origen": "", "mas": [], "destino": "", "nota": ""})
+def copiar(sesion, valores):
+    """Junta el origen y los demás en el destino y devuelve el texto y la nota tal cual."""
+    texto = "".join(Path(r).read_text(encoding="utf-8") for r in [valores["origen"], *valores["mas"]])
+    Path(valores["destino"]).write_text(texto, encoding="utf-8")
+    return {"texto": texto, "nota": valores["nota"]}
+'''
+
+
+def test_las_rutas_relativas_de_casos_json_son_contra_su_carpeta(tmp_path, monkeypatch):
+    """B-2116: en los campos «archivo» de una acción (también en «setup») y en las herramientas de la app; un texto que no
+    es un archivo queda como está. La carpeta desde donde se corre no cuenta."""
+    carpeta = tmp_path / "mis casos"
+    (carpeta / "datos").mkdir(parents=True)
+    for nombre, texto in (("a.txt", "uno "), ("b.txt", "dos")):
+        (carpeta / "datos" / nombre).write_text(texto, encoding="utf-8")
+    valores = {"origen": "datos/a.txt", "mas": ["datos/b.txt"], "destino": "datos/../salida.txt", "nota": "datos/a.txt"}
+    casos = _casos(carpeta, [
+        {"name": "guarda el diseño al lado", "setup": [{"call": "save_document", "args": {"path": "diseno.omnicad"}}],
+         "tool": "copiar", "args": {"values": valores},
+         "expect": {"result": {"result": {"texto": "uno dos", "nota": "datos/a.txt"}}}},
+        {"name": "en el setup", "setup": [{"call": "plugin_dos__copiar", "args": {"values": {**valores, "destino": "otra.txt"}}}],
+         "tool": "copiar", "args": {"values": {**valores, "origen": "otra.txt"}},
+         "expect": {"result": {"result": {"texto": "uno dosdos"}}}},
+    ], permissions=["cambia"])
+    monkeypatch.chdir(tmp_path)
+    aqui = Path.cwd()
+    informe = sdk_probador.probar(_plugin(tmp_path, CON_ARCHIVOS), casos.relative_to(tmp_path))
+    assert informe["ok"], [c["problems"] for c in informe["cases"]]
+    assert (carpeta / "salida.txt").read_text(encoding="utf-8") == "uno dosdos"
+    assert (carpeta / "diseno.omnicad").is_file() and Path.cwd() == aqui
