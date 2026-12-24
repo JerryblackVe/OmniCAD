@@ -124,3 +124,37 @@ def test_imposible_desde_el_primer_evento_no_guarda_un_deshacer_vacio(monkeypatc
     lz._terminar_arrastre()
     assert lz.b.a_dict() == antes
     assert len(lz.historial) == pasos and len(lz.pila_rehacer) == 1
+
+
+@pytest.mark.parametrize("dx,dy,sigue", [(2, 0, True), (9, 0, False), (20, 20, False), (22, 22, False)])
+def test_ranura_de_arco_el_arrastre_no_la_colapsa_ni_la_da_vuelta(dx, dy, sigue):
+    """B-2262: pasado el medio ancho igual al radio del eje el evento se rechaza; soltar no puede quedar en conflicto."""
+    b = Boceto()
+    b.agregar_ranura("arco_centro", [(40, 0), (50, 0), (40, 10)], 3)
+    lz = _lienzo(b)
+    eje = next(c for c in lz.b.curvas.values() if c.construccion)
+    afuera = next(c for c in lz.b.curvas.values() if c.tipo == "arco" and c.centro == eje.centro and not c.construccion)
+    punta = afuera.inicio                               # la esquina de afuera, en (51,5; 0)
+    x, y = lz.b.coords(punta)
+    lz._empezar_arrastre(punta, QPointF(0, 0))
+    for i in range(1, 9):
+        lz._mover_punto(punta, (x + dx * i / 8, y + dy * i / 8))
+        lz._movio = True
+    lz._terminar_arrastre()
+    assert lz.resolver().ok
+    radio = lz.b.radio(eje.id)
+    assert radio >= abs(lz.b.radio(afuera.id) - radio) - 1e-3      # medio ancho ≤ radio del eje: no está dada vuelta
+    if sigue:
+        assert math.dist(lz.b.coords(punta), (x + dx, y + dy)) < 1e-3     # lo que se puede sigue al cursor
+
+
+def test_un_tramo_microscopico_que_ya_estaba_no_frena_el_arrastre():
+    b = Boceto()
+    b.agregar_linea((0.0, 0.0), (0.0005, 0.0))
+    otra = b.agregar_linea((10.0, 0.0), (20.0, 0.0))
+    b.agregar_restriccion("horizontal", [otra])
+    lz = _lienzo(b)
+    pid = lz.b.curvas[otra].p2
+    lz._empezar_arrastre(pid, QPointF(0, 0))
+    lz._mover_punto(pid, (25.0, 3.0))
+    assert lz.resultado.ok and math.dist(lz.b.coords(pid), (25.0, 3.0)) < 1e-3
