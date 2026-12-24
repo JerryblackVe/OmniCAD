@@ -200,3 +200,31 @@ def test_b1678_editando_sin_escribir_el_clic_en_vacio_solo_cierra(ventana):
     n = len(lz.historial)
     base._clic(lz, 10, 25)
     assert _medidas(lz) == [30] and lz.entrada is None and len(lz.historial) == n
+
+
+# ------------------------------------------------------------ B-1677: no se reproduce; los seis intentos quedan de guardia
+def _tres_rectas(b):
+    for a, z in (((-30, 0), (30, 0)), ((-30, 0), (-30, 40)), ((-30, 40), (30, 40))):
+        b.agregar_linea(b.agregar_punto(*a), b.agregar_punto(*z))
+
+
+@pytest.mark.parametrize(("donde", "como"), [((10, 25), "clic"), ((0, 40), "clic"), ((10, 0), "clic"),
+                                             ((10, 25), "doble"), ((15, 15), "sin_mover"), ((-10, 20), "corregido")],
+                         ids=["vacio", "tercera_linea", "linea_ya_elegida", "doble_clic", "sin_mover_el_mouse",
+                              "radio_corregido"])
+def test_b1677_un_clic_respeta_el_radio_escrito(ventana, donde, como):
+    from PySide6.QtCore import Qt
+    lz = base._boceto(ventana, "circulo_2t", _tres_rectas)
+    base._clic(lz, 0, 0)
+    base._clic(lz, -30, 20)
+    QTest.keyClicks(lz, "7")                                  # tecleado sobre el lienzo
+    if como == "corregido":
+        QTest.keyClicks(lz.entrada.campos[0], "5")
+        QTest.keyClick(lz.entrada.campos[0], Qt.Key_Backspace)
+    if como != "sin_mover":
+        base._mover(lz, donde)
+    base._clic(lz, *donde)
+    if como == "doble":
+        QTest.mouseDClick(lz, Qt.LeftButton, Qt.NoModifier, base._px(lz, *donde))
+    (c,) = [c for c in lz.b.curvas.values() if c.tipo == "circulo" and c.id > 0]
+    assert lz.b.radio(c.id) == pytest.approx(7, abs=1e-6) and lz.entrada is None
