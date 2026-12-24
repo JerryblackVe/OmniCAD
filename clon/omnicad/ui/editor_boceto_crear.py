@@ -6,6 +6,7 @@ from . import boceto_plugins
 from .editor_boceto_comun import (
     ANGULO,
     AYUDA_RESTRICCION,
+    Boceto,
     COMANDO_PROYECCION,
     CURVA_TEXTO,
     EJES_ORIGEN,
@@ -543,6 +544,20 @@ class LienzoCrearMixin:
         L = math.dist(a, b) or 1e-9
         return abs((b[0] - a[0]) * (cur[1] - a[1]) - (b[1] - a[1]) * (cur[0] - a[0])) / L
 
+    _ancho_rechazado = None      # el último clic de ancho de una ranura que no se pudo crear
+
+    def _motivo_ranura(self, tipo, puntos, ancho, cur):
+        """B-1676: por qué no se puede crear la ranura de la vista previa ("" si se puede). Sin ancho solo se marca si la
+        mano ya salió del último punto o si ese clic se rechazó: recién puesto el punto no hay nada mal todavía."""
+        sobre_el_punto = math.dist(cur, self.clics[len(puntos) - 1][1]) < 1e-9 and cur != self._ancho_rechazado
+        try:
+            Boceto().agregar_ranura(tipo, puntos, max(ancho, 1e-3) if sobre_el_punto else ancho)
+        except ErrorBoceto as e:
+            return str(e)
+        except (ValueError, ZeroDivisionError, IndexError):     # como `_temporal`: la vista previa no rompe el pintado
+            pass
+        return ""
+
     def _crear_ranura(self, h, c, cur):
         tipo = {"ranura_centro": "centro", "ranura_total": "total", "ranura_punto": "punto",
                 "ranura_arco_3p": "arco_3p", "ranura_arco_centro": "arco_centro"}[h]
@@ -721,7 +736,7 @@ class LienzoCrearMixin:
             if self._crear_ranura(h, c, c[-1][1]):
                 self.clics = []
             else:
-                c.pop()                 # B-1022: ancho 0 u otro error: avisa y sigue en el paso del ancho
+                self._ancho_rechazado = c.pop()[1]      # B-1022: ancho 0 u otro error: avisa y sigue en el paso del ancho
         elif h in SPLINES and len(c) >= 2:
             if h == "spline_ajuste" and len(c) >= 4 and math.dist(c[-1][1], c[0][1]) < 1e-9:
                 self._terminar_spline(cerrar=True)
