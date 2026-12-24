@@ -174,7 +174,7 @@ def test_b2115_una_pieza_abierta_es_error_y_lo_guardado_solo_avisa():
     sm._control_bordes(entera, abierta, False, avisos)
     assert avisos == ["El vaciado dejó la pieza abierta: revisala."]
     assert OpVaciado.migrar_receta({"params": {}})["params"]["version_vaciado"] == 1
-    assert OpVaciado("v").p["version_vaciado"] == 2
+    assert OpVaciado("v").p["version_vaciado"] == 3
 
 
 @pytest.mark.parametrize("version,es_error", [(1, False), (2, True)])
