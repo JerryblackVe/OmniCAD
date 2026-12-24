@@ -253,3 +253,35 @@ def test_32c_la_cota_del_centro_de_un_circulo_tangente_al_lado_opuesto_deja_quie
     assert [b.coords(p)[1] for p in b.curvas[abajo].puntos()] == pytest.approx([0, 0], abs=1e-6)
     assert [b.coords(p)[1] for p in b.curvas[arriba].puntos()] == pytest.approx([35, 35], abs=1e-6)
     assert b.coords(centro) == pytest.approx((20, 8), abs=1e-6)
+
+
+@pytest.mark.parametrize("delta", [10, -6])
+@pytest.mark.parametrize("medida", ["ancho", "alto", "ancho_arriba", "alto_izq", "entre_h", "entre_v", "centro_abajo",
+                                    "centro_derecha", "medio_diagonal"])
+@pytest.mark.parametrize("corte,esquinas", [(None, ()), ("chaflan", (0,)), ("chaflan", (2,)), ("empalme", (0, 1, 2, 3))],
+                         ids=["sin", "ch0", "ch2", "emp4"])
+@pytest.mark.parametrize("grados", [30, 45])
+def test_32c_en_un_rectangulo_de_centro_inclinado_el_centro_y_el_otro_largo_quedan(grados, corte, esquinas, medida, delta):
+    b, ls = _rect("tres", grados)
+    puntas = [b.curvas[linea].p1 for linea in ls]
+    diagonal = b.agregar_linea(puntas[0], puntas[2], True)
+    b.agregar_linea(puntas[1], puntas[3], True)
+    centro = b.agregar_punto(*((p + q) / 2 for p, q in zip(b.coords(puntas[0]), b.coords(puntas[2]), strict=True)))
+    b.agregar_restriccion("punto_medio", [centro, diagonal])
+    for e in esquinas:
+        getattr(b, corte)(ls[e], ls[(e + 1) % 4], 3)
+    entidades = {"ancho": [ls[0]], "alto": [ls[1]], "ancho_arriba": [ls[2]], "alto_izq": [ls[3]],
+                 "entre_h": [ls[1], ls[3]], "entre_v": [ls[0], ls[2]], "centro_abajo": [centro, ls[0]],
+                 "centro_derecha": [centro, ls[1]], "medio_diagonal": [centro, puntas[0]]}[medida]
+    if any(e not in b.puntos and e not in b.curvas for e in entidades):
+        pytest.skip("el corte se llevó esa punta")
+    cota = _cota(b, "distancia", entidades)
+    assert resolver(b, {i: b.medir(c) for i, c in b.cotas.items()}).ok
+    largos = lambda: (b.medir_cota("distancia", [ls[1], ls[3]]), b.medir_cota("distancia", [ls[0], ls[2]]))  # noqa: E731
+    donde, (ancho, alto) = b.coords(centro), largos()
+    _cambiar(b, cota, delta)
+    assert b.coords(centro) == pytest.approx(donde, abs=1e-5)
+    if medida in ("ancho", "ancho_arriba", "entre_h", "centro_derecha"):
+        assert largos()[1] == pytest.approx(alto, abs=1e-5)
+    elif medida != "medio_diagonal":
+        assert largos()[0] == pytest.approx(ancho, abs=1e-5)
