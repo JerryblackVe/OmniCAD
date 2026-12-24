@@ -6,7 +6,9 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton
 from test_sdk_campos import _abrir, _poner, ventana  # noqa: F401 (ventana es el fixture)
 
-from omnicad import api, sdk, sdk_acciones
+from omnicad import api, sdk, sdk_acciones, sdk_anfitrion, sdk_aprobaciones, sdk_proceso
+from omnicad.api import registro
+from omnicad.timeline import operaciones
 
 TIPO = "plugin_p603__anotar"
 BOTONES = (("deshacer", "Deshacer"), ("borrar", "Borrar"))
@@ -140,3 +142,91 @@ def test_por_mcp_y_cli(anotar):
 def test_declaracion_invalida(extras):
     with pytest.raises(ValueError):
         sdk.Plugin(2).accion("x", "X", ayuda="x", **extras)
+
+
+# B-2145: el mismo recorrido con el plugin instalado, que corre aislado en su proceso (como todos los instalados)
+CODIGO = '''from omnicad.sdk import Plugin
+
+plugin = Plugin(2, descripcion="Tarjeta viva.")
+
+
+@plugin.accion("anotar", "Anotar", [("color", "Color", "texto")], valores={"color": ""}, icono="caja", ayuda="Prueba.",
+               viva=True, botones=(("deshacer", "Deshacer"), ("borrar", "Borrar")))
+def anotar(sesion, v):
+    trazos = plugin.datos(sesion).get("trazos", [])
+    if v["boton"] == "borrar":
+        plugin.guardar_datos(sesion, {"trazos": []})
+    elif v["color"] and trazos:
+        plugin.guardar_datos(sesion, {"trazos": [*trazos[:-1], v["color"]]})
+'''
+PYPROJECT = ('[project]\nname = "omnicad-plugin-p603"\nversion = "1.0.0"\n\n[project.entry-points."omnicad.plugins"]\n'
+             'p603 = "omnicad_plugin_p603:plugin"\n\n[build-system]\nrequires = ["setuptools>=61"]\n'
+             'build-backend = "setuptools.build_meta"\n')
+
+
+@pytest.fixture
+def aislado(monkeypatch, tmp_path):
+    monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path / "datos")
+    monkeypatch.setattr(sdk, "entry_points", lambda **_: [])
+    for nombre, valor in (("COMANDOS_VISUALES", {}), ("UBICACIONES", {}), ("SIGUIENTES", {}), ("CARGADOS", {}),
+                          ("ERRORES_CARGA", {}), ("_MANEJADORES", {e: [] for e in sdk.EVENTOS})):
+        monkeypatch.setattr(sdk, nombre, valor)
+    monkeypatch.delenv("OMNICAD_PLUGINS", raising=False)
+    fuente = tmp_path / "fuente"
+    fuente.mkdir()
+    (fuente / "pyproject.toml").write_text(PYPROJECT, encoding="utf-8")
+    (fuente / "omnicad_plugin_p603.py").write_text(CODIGO, encoding="utf-8")
+    paquete = api.llamar(api.Sesion(), "pack_plugin", {"folder": str(fuente), "output": str(tmp_path / "dist")})
+    assert paquete["ok"], paquete
+    sdk.instalar_plugin(paquete["result"]["path"])
+    sdk.guardar_autorizados(["p603"])
+    sdk_aprobaciones.aprobar("p603", tmp_path / "datos" / "plugins" / "p603.whl", ("lee", "cambia", "datos"))
+    sdk._cargar_plugins(registro.herramienta, registro._CATALOGO, operaciones)
+    try:
+        assert sdk.ERRORES_CARGA == {} and getattr(sdk.CARGADOS["p603"], "_anfitrion", None) is not None
+        yield
+    finally:
+        for cargado in sdk.CARGADOS.values():
+            cargado._anfitrion.cerrar()
+        for clave in [c for c in registro._CATALOGO if c.startswith("plugin_p603__")]:
+            del registro._CATALOGO[clave]
+
+
+def test_la_tarjeta_viva_de_un_plugin_aislado(ventana, monkeypatch, aislado):  # noqa: F811
+    doc = ventana.doc
+    _trazo(doc, "de antes")
+    panel = _abrir(ventana, monkeypatch, TIPO)
+    _esperar(600)
+    deshacer, borrar = (panel.findChild(QPushButton, f"boton_viva_{c}") for c, _ in BOTONES)
+    assert panel.boton_ok.text() == "Cerrar" and panel.boton_cancelar.isHidden()
+    _trazo(doc)
+    _poner(panel, "color", "rojo")
+    _esperar(1500)
+    assert ventana.panel is panel and _trazos(doc) == ["de antes", "rojo"]
+    borrar.click()
+    _esperar(600)
+    assert _trazos(doc) == []
+    deshacer.click()                                        # trae lo borrado; otro, quita el color
+    _esperar(600)
+    assert _trazos(doc) == ["de antes", "rojo"]
+    deshacer.click()
+    _esperar(600)
+    assert _trazos(doc) == ["de antes", "negro"]
+    panel.boton_ok.click()
+    _esperar(600)
+    assert ventana.panel is None and _trazos(doc) == ["de antes", "negro"]
+
+
+def test_lo_que_declara_un_plugin_viaja_completo_al_anfitrion():
+    """B-2145: un atributo nuevo de `Plugin` que falte en alguna de las dos listas se pierde en un plugin aislado."""
+    propios = {"_operaciones", "descripcion", "id", "sdk_minimo", "version", "version_api"}   # viajan aparte o no viajan
+    declarado = set(vars(sdk.Plugin(2))) - propios
+    assert declarado == set(sdk_anfitrion._ATRIBUTOS) == set(sdk_proceso.ATRIBUTOS_PLUGIN)
+
+
+def test_los_botones_que_manda_un_plugin_aislado_se_revisan():
+    plugin = sdk.Plugin(2)
+    plugin.accion("x", "X", ayuda="x", viva=True)(lambda sesion, v: None)
+    plugin._vivas["x"] = (("a", 1),)                       # lo que la declaración no deja, mandado por el hijo
+    with pytest.raises(ValueError, match="botones"):
+        sdk._validar_acciones(plugin, "p603", set())
