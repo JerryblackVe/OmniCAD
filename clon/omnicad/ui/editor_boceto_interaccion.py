@@ -1324,6 +1324,7 @@ class LienzoInteraccionMixin:
         guías; cada punto con su lugar y sus colores; la cámara y el tamaño), así que cualquier cambio de geometría,
         selección, conflictos, tema o capas visibles cambia algún elemento y rearma la imagen (el hover no: H55, va encima)."""
         dpr = self.devicePixelRatioF()
+        self._plumas = {}       # B-1906: las de `_trazar_curva`, de este cuadro (tema y colores pueden cambiar entre uno y otro)
         fuera = self._tramos_fuera()
         if self._arrastre is not None and fuera is None:
             try:
@@ -1406,8 +1407,12 @@ class LienzoInteraccionMixin:
         tema oscuro) se pierde sobre una cara clara del perfil; el halo lo deja ver en ambos fondos."""
         de_px = self._poli_px if isinstance(self.b.curvas.get(cid), Texto) else self._poli_rala    # las letras, enteras
         pxs = [px for px in map(de_px, polis) if px]
-        for color, w in ((color_lienzo("halo"), ancho + 2), (QColor.fromRgba(rgba), ancho)):
-            q.setPen(QPen(color, w, estilo))
+        plumas = self._plumas.get((rgba, ancho, estilo))
+        if plumas is None:          # B-1906: dos plumas nuevas por curva costaban más que armar la lista de curvas
+            plumas = self._plumas[rgba, ancho, estilo] = (QPen(color_lienzo("halo"), ancho + 2, estilo),
+                                                          QPen(QColor.fromRgba(rgba), ancho, estilo))
+        for pluma in plumas:
+            q.setPen(pluma)
             for px in pxs:
                 q.drawPolyline(px)
 
