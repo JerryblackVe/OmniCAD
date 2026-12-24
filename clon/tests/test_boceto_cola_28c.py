@@ -1,10 +1,15 @@
 """Lote 28C del carril Reparar: B-1915, B-1928, B-1665 y B-1684."""
 
+import math
+
 import numpy as np
+import pytest
 import test_boceto_rep_pantalla as rep
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from omnicad import api
+from omnicad.nucleo import geometria as geo
+from omnicad.restricciones import Boceto
 from omnicad.ui import dialogos_boceto
 
 app_qt, ventana_del_modulo, ventana = rep.app_qt, rep.ventana_del_modulo, rep.ventana      # las mismas fixtures
@@ -73,3 +78,46 @@ def test_b1915_revincular_un_eje_a_una_arista_recta_no_la_alarga_como_al_eje(ven
     a, b = lz.b.curvas[registro["ids"][0]].puntos()
     assert abs(float(np.linalg.norm(np.subtract(lz.b.coords(a), lz.b.coords(b)))) - 30) < 1e-6
     assert not registro.get("infinitas")
+
+
+# ------------------------------------------------------------ B-1928: el origen no se mueve con lo que está acotado a él
+def _circulos_acotados_al_origen():
+    b = Boceto()
+    b.asegurar_referencias([b.ORIGEN])
+    ids = [b.agregar_circulo((20, 0), 3), b.agregar_circulo((0, 20), 3)]
+    for c in ids:
+        b.agregar_cota("distancia", [b.ORIGEN, b.curvas[c].centro], 20)
+    return b, ids
+
+
+@pytest.mark.parametrize("accion", [
+    lambda b, ids: b.transformar(ids, dx=5, dy=7), lambda b, ids: b.transformar(ids, angulo=30, centro=(20, 0)),
+    lambda b, ids: b.escalar(ids, (20, 0), 2.0), lambda b, ids: b.transformar(ids, dx=50, copiar=True)],
+    ids=["mover", "girar", "escalar", "copiar"])
+def test_b1928_el_origen_no_viaja_con_los_circulos_acotados_a_el(accion):
+    b, ids = _circulos_acotados_al_origen()
+    accion(b, ids)
+    assert b.coords(b.ORIGEN) == (0.0, 0.0)
+    assert all(any(p in c.puntos() for c in b.curvas.values()) for p in b.puntos if p != b.ORIGEN), "punto suelto de más"
+
+
+def test_b1928_arrastrar_el_marco_en_la_ventana_no_corre_el_origen(ventana):
+    v = ventana
+    b, ids = _circulos_acotados_al_origen()
+    v._iniciar_boceto(b, geo.Plano("XY"), {"op": None, "plano": "XY", "marco": None})
+    QTest.qWait(300)
+    lz = v.modo_boceto.lienzo
+    lz.resolver()
+    lz.seleccion = list(ids)
+    q = lz._manijas_marco(lz._caja_marco())["mover"]
+    desde = lz.a_mm(q)
+    hasta = (desde[0] + 8, desde[1] + 6)
+    QTest.mousePress(lz, Qt.LeftButton, Qt.NoModifier, q.toPoint())
+    rep._mover(lz, hasta)
+    rep._soltar(lz, hasta)
+    QTest.qWait(100)
+    assert lz.b.coords(lz.b.ORIGEN) == (0.0, 0.0)
+    for c in ids:
+        x, y = lz.b.coords(lz.b.curvas[c].centro)
+        assert abs(math.hypot(x, y) - 20) < 1e-6                 # la cota sigue midiendo desde el origen
+    assert lz.b.coords(lz.b.curvas[ids[0]].centro) != (20.0, 0.0)          # y el arrastre algo movió
