@@ -726,3 +726,42 @@ def test_un_tiron_con_un_punto_de_la_copia_clavado_no_cae_al_sistema_entero(monk
         assert r.ok and "no" not in r.hess_desfase
         assert math.dist(b.coords(q), b.coords(clavo)) < S.TOLERANCIA_ACEPTA_ARRASTRE
     assert math.dist(b.coords(pid), (x, y + 6)) < 1e-3
+
+
+@pytest.mark.parametrize("cadena", [False, True])
+def test_arrastrar_con_una_tangencia_no_resuelve_las_copias_que_nada_usa(monkeypatch, cadena):
+    """B-1530: con una tangente en la madre el directo no sirve y cada evento resolvía la copia como incógnita (~1 s). La
+    que nada usa queda fuera del sistema y se calcula al final. Boceto ya modificado por la tangente."""
+    b, madre, cota = _boceto(40)
+    copia = next(i for i in b.curvas if i != madre)
+    valores = {cota: 3.0}
+    if cadena:
+        b.acomodo = 2
+        b.desfase(copia, 2)
+        valores[max(b.cotas)] = 2.0
+    cima = max(b.coords(q)[1] for q in b.curvas[madre].pts[:20])
+    linea = b.agregar_linea((12.0, cima + 0.3), (30.0, cima + 0.2))
+    b.agregar_restriccion("tangente", [linea, madre])
+    assert resolver(b, valores).ok
+    r, ref = resolver(b, valores), foto(b)
+    monkeypatch.setattr(S, "_resolver_sub", lambda *a, **k: pytest.fail("se resolvió con las copias de incógnitas"))
+    pid = b.curvas[madre].pts[12]
+    x, y = b.coords(pid)
+    for i in range(1, 5):
+        b.puntos[pid].x, b.puntos[pid].y = x, y + i
+        r = resolver(b, valores, arrastrado=pid, previo=r, referencia=ref)
+        assert r.ok
+        for directa in _directas(b, valores):      # cada copia es el desfase de su madre como quedó
+            copias = np.array([b.coords(q) for q in directa[1]])
+            assert np.abs(copias - _desfasada(b, valores, directa)).max() < 1e-3
+    assert math.dist(b.coords(pid), (x, y + 4)) < 1e-2
+
+
+def test_los_polos_movidos_del_jacobiano_van_por_rust(monkeypatch):
+    """B-1530: llegan como array, Rust pide tuplas y cada evaluación caía al de Boor en Python sobre todos los polos."""
+    if G.nativo.disponible() is None:
+        pytest.skip("sin el módulo Rust")
+    polos, nudos, p = G.interpolar_spline([(i, math.sin(i)) for i in range(30)], 5)
+    esperado = [G.evaluar_bspline(polos, nudos, p, None, t, 2) for t in (0.0, 0.31, 0.5, 1.0)]
+    monkeypatch.setattr(G, "_de_boor", lambda *a: pytest.fail("evaluó en Python"))
+    assert [G.evaluar_bspline(np.array(polos), tuple(nudos), p, None, t, 2) for t in (0.0, 0.31, 0.5, 1.0)] == esperado

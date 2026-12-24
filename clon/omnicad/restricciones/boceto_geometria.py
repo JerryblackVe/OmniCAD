@@ -57,6 +57,9 @@ def evaluar_bspline(polos, nudos, grado, pesos, t, derivadas=0):
     rs = nativo.disponible()
     if rs is not None and derivadas <= 2:
         try:
+            if isinstance(polos, np.ndarray) and not pesos:     # los polos movidos del jacobiano: Rust pide tuplas, y en t solo
+                k = _tramo(nudos, grado, len(polos) - 1, t)     # pesan los grado + 1 de su tramo (B-1530: caía al
+                polos, nudos = list(map(tuple, polos[k - grado:k + 1].tolist())), nudos[k - grado:k + grado + 2]   # Python
             return rs.bspline_evaluar(polos, nudos, grado, pesos, t, derivadas)
         except (TypeError, ValueError, AttributeError):
             pass
@@ -258,7 +261,7 @@ _GAUSS_X, _GAUSS_W = np.polynomial.legendre.leggauss(6)     # exacta para |C^(k)
 _PESOS_ENERGIA = (0.0, 1.0, 0.03906249762079824, 0.008)     # C, C', C'', C''' (los de Fusion por defecto)
 
 
-@functools.lru_cache(maxsize=256)   # el arrastre de un desfase pide decenas de tamaños (~0,3 MB cada uno)
+@functools.lru_cache(maxsize=64)
 def _energia_quintica(m):
     """(nudos, 2H) de la quíntica de ajuste con m segmentos: solo dependen de m (caché: arrastrar un punto no la rehace).
     H es la matriz de Σ w_k ∫ N_a^(k) N_b^(k), exacta con Gauss de 6 puntos por tramo."""

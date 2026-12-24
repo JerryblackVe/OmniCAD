@@ -2481,20 +2481,36 @@ def _resolver_arrastre(boceto, valores, grupos, arrastrado, previo, referencia=N
 
 
 def _arrastrar_desfase(boceto, valores, g, arrastrado, referencia, hess):
-    """B-1530: el error de un evento de arrastre en una parte con un desfase de spline sin resolver su copia
-    (`solver_desfase`); None si no hay ninguno o no se puede: rige el camino de siempre, y en el resto de ese arrastre
-    (`hess` pasa de un evento al siguiente) no se vuelve a intentar."""
+    """B-1530: el error de un evento de arrastre en una parte con un desfase de spline sin resolver su copia; None si no
+    hay ninguno o no se puede: rige el camino de siempre. Primero `solver_desfase`; lo que rechaza o no converge (en el
+    resto de ese arrastre no se vuelve a intentar: `hess` pasa de un evento al siguiente), si nada usa la copia (una
+    tangencia en la madre), es el sistema sin ella y la copia calculada al final."""
+    antes = None
     try:
-        if "no" in hess or not any(r.tipo == "desfase" for r in g["restricciones"]):
+        if not any(r.tipo == "desfase" for r in g["restricciones"]):
             return None             # sin recorrer el boceto en cada evento de cualquier otro arrastre
         fijos = _fijos(boceto)
-        from . import solver_desfase
-        salida = solver_desfase.resolver(boceto, valores, g, arrastrado, False, fijos, referencia, hess)
-        if salida is not None:
-            return salida[2]
-        hess["no"] = True
-        return None
-    except Exception:   # vía rápida: cae sola al camino normal (no escribió nada)
+        if "no" not in hess:
+            from . import solver_desfase
+            salida = solver_desfase.resolver(boceto, valores, g, arrastrado, False, fijos, referencia, hess)
+            if salida is not None:
+                return salida[2]
+            hess["no"] = True
+        sueltas = {e for h in _desfases_de(boceto, valores, g["restricciones"], g["cotas"], fijos[0]) if h[3]
+                   for e in (h[0].entidades[1], *h[2][1])}
+        if not sueltas or arrastrado in sueltas or _quietos(boceto, g, arrastrado):
+            return None
+        sis = _Sistema(boceto, valores, g, fusionar=True, quieto=arrastrado, derivar=True, fijos=fijos,
+                       desfases="calculadas")
+        x, err, _J, _rango = _resolver_grupo(sis, arrastrado, con_rango=False, referencia=referencia)
+        if x is None or err >= TOLERANCIA_ACEPTA_ARRASTRE or not np.isfinite(list(sis.copias(x).values())).all():
+            return None
+        antes = _foto(boceto, g)
+        sis.escribir(x)
+        return err
+    except Exception:   # vía rápida: cae sola al camino normal
+        if antes is not None:
+            _volver(boceto, antes)
         return None
 
 
