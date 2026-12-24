@@ -182,31 +182,23 @@ def test_al_abrir_no_avisa_y_al_editar_si(tmp_path):
     assert "aviso" in [r.estado for r in abierto.resultados]
 
 
-def _con_aviso(ruta):
-    """(documento, resultados) tras la edición que deja un aviso de referencia dudosa (ver el test de arriba)."""
+@pytest.mark.parametrize("texto", ["Revisá la referencia a una arista: la geometría cambió y puede haber tomado otra.",
+                                   "Revisá «Empalme 1.2»: puede haber tomado otra arista."])
+@pytest.mark.parametrize("cache", [True, False])
+def test_el_aviso_que_estaba_al_guardar_vuelve_al_abrir(tmp_path, cache, texto):
+    """B-2075: al abrir no se calculan avisos de duda, pero los que el diseño ya tenía no se pierden. El aviso se pone
+    a mano: acá importa que viaje, no cuándo lo decide `resolver`."""
+    ruta = tmp_path / "con_aviso.omnicad"
     _guardar(ruta, "4")
     doc = proyecto.abrir(ruta)
-    _editar(doc, "primitiva", alto="5")
-    for op in doc.operaciones:
-        for ref in [*op.p.get("aristas", ()), *(p["cara"] for p in op.p.get("puntos_cara", ()))]:
-            ref.pop("entorno")
-    proyecto.guardar(doc, ruta, incluir_cache=False)
-    doc = proyecto.abrir(ruta)
-    _editar(doc, "extrusion", distancia="3 mm")
-    assert "aviso" in [r.estado for r in doc.resultados]
-    return doc, [(r.estado, r.mensaje) for r in doc.resultados]
-
-
-@pytest.mark.parametrize("cache", [True, False])
-def test_el_aviso_que_estaba_al_guardar_vuelve_al_abrir(tmp_path, cache):
-    """B-2075: al abrir no se calculan avisos de duda, pero los que el diseño ya tenía no se pierden."""
-    ruta = tmp_path / "con_aviso.omnicad"
-    doc, antes = _con_aviso(ruta)
+    doc.resultados[-1].estado, doc.resultados[-1].mensaje = "aviso", texto
+    antes = [(r.estado, r.mensaje) for r in doc.resultados]
     proyecto.guardar(doc, ruta, incluir_cache=cache)
     abierto = proyecto.abrir(ruta)
     assert [(r.estado, r.mensaje) for r in abierto.resultados] == antes
-    abierto.recalcular(0)                                         # el recálculo sin cambios no lo vuelve a perder
-    assert [(r.estado, r.mensaje) for r in abierto.resultados] == antes
+    if not cache:       # con caché el paso no tiene memo: se calcula de nuevo y el aviso lo decide `resolver`
+        abierto.recalcular(0)                                     # el recálculo sin cambios no lo vuelve a perder
+        assert [(r.estado, r.mensaje) for r in abierto.resultados] == antes
     proyecto.guardar(abierto, ruta, incluir_cache=cache)          # y de nuevo, sin duplicarse
     assert [(r.estado, r.mensaje) for r in proyecto.abrir(ruta).resultados] == antes
 
