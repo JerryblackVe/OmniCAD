@@ -720,6 +720,8 @@ def create_hole(sesion, diameter: Expr | None = None, face: str | None = None, p
     doc = sesion.doc
     op = OpAgujero(doc.nuevo_id(), nombre_nuevo(doc, "Agujero", OpAgujero),
                    objetivos=list(dict.fromkeys([cuerpo.id, *extras])), invertir=bool(flip), **ubicacion, **comunes)
+    from ..timeline.operaciones import Contexto
+    op.exigir_dentro(doc.estado_en(doc.marcador), Contexto(doc.parametros.valores()))
     res = _agregar(sesion, op, combina=True)
     res.update(holes=cantidad, face=sl.emitir_id(sesion, cuerpo, elem))
     if hole_tap != "simple":

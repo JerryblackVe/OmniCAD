@@ -12,7 +12,7 @@ from ...timeline.ops_solido import (OpAgujero, OpBarrido, OpBobina, OpLabio, OpN
 from ...timeline import entidades as ent
 from ...timeline.ops_solido import TIPOS_REPETIBLES, punto_a_la_pose_actual
 from ...timeline.ops_calibracion import OpCalibracionHolguras
-from ...timeline.operaciones import angulo_desmoldeo_plastico, espesor_plastico, radio_nominal_plastico
+from ...timeline.operaciones import ErrorOperacion, angulo_desmoldeo_plastico, espesor_plastico, radio_nominal_plastico
 from ...timeline.parametros import ANGULO, ESCALAR
 from ..esquema_agujero import EsquemaAgujero
 from ..comando import (_ComboSinRueda, Alternar, Botones, Casilla, Comando, Entero, ErrorComando, Expresion, Info, ListaSeleccion, LONGITUD, Opciones, OpcionesVivas, Personalizado,
@@ -889,7 +889,7 @@ class Agujero(Comando):
             texto += f" · broca para roscar {datos['broca']:g} mm"
         return texto
 
-    def construir(self, v, ctx):
+    def construir(self, v, ctx, validar=True):
         posicion = v.get("posicion") or "punto"
         posiciones, puntos_cara, ref_cara, ref_aristas = [], [], None, []
         if posicion == "boceto":
@@ -920,9 +920,17 @@ class Agujero(Comando):
                                      "ref_distancia1", "ref_distancia2") if k in v}
         params["rosca"], params["holgura_3d"] = self._rosca_del_paso(v), _holgura_3d(v, ctx)
         params["otra_pieza"] = v.get("otra_pieza") or "impresa"
-        return self.crear_op(OpAgujero, v, ctx, posiciones=posiciones, puntos_cara=puntos_cara, objetivos=objetivos(v),
+        op = self.crear_op(OpAgujero, v, ctx, posiciones=posiciones, puntos_cara=puntos_cara, objetivos=objetivos(v),
                              designacion=designacion, clase_rosca=clase, hasta=hasta, ref_cara=ref_cara,
                              ref_aristas=ref_aristas, **params)
+        if validar and ctx.op is None:          # B-1396; al editar, el paso avisa y saltea el punto (B-2159)
+            try:
+                op.exigir_dentro(ctx.estado, ctx)
+            except ErrorOperacion as e:
+                raise ErrorComando(str(e)) from e
+            except Exception:  # noqa: BLE001 — cualquier otra falla la dice la vista previa; acá rompería el panel
+                pass
+        return op
 
     def manipuladores(self, ctx, v):
         """Flecha de profundidad en el primer agujero: sale del fondo y apunta hacia el material."""
@@ -931,7 +939,7 @@ class Agujero(Comando):
         if not v.get({"punto": "colocacion", "boceto": "puntos_boceto", "referencias": "ref_cara"}[posicion]):
             return []
         try:
-            cols = self.construir(v, ctx)._colocaciones(ctx.estado, ctx)
+            cols = self.construir(v, ctx, validar=False)._colocaciones(ctx.estado, ctx)
         except Exception:  # noqa: BLE001 — sin colocación válida no hay flecha ni asas
             return []
         asas = []
@@ -1007,7 +1015,7 @@ class Agujero(Comando):
         """Como Fusion, el agujero se ve en ROJO mientras el diálogo está abierto (lo que se va a quitar). La rosca
         modelada se dibuja con su agujero liso (sin el surco: es lo lento)."""
         from .. import manipuladores as mp
-        return mp.herramientas_rojas(op.herramientas(ctx.estado, ctx, rapido=True))
+        return mp.herramientas_rojas(op.herramientas(ctx.estado, ctx, rapido=True, omitidos=[]))
 
     def desde_op(self, op, ctx):
         p = op.p
