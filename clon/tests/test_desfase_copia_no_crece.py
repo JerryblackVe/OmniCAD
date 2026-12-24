@@ -13,6 +13,8 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from omnicad.nucleo import geometria as g  # noqa: E402
 from omnicad.restricciones import Boceto  # noqa: E402
+from omnicad.timeline.documento import Documento  # noqa: E402
+from omnicad.timeline.operaciones import OpBoceto  # noqa: E402
 from omnicad.timeline.parametros import TablaParametros  # noqa: E402
 from omnicad.ui.editor_boceto import Lienzo  # noqa: E402
 
@@ -68,8 +70,8 @@ def test_copia_plegada_y_atada_que_no_se_rehace_avisa_cuanto_se_aleja(pasos):
     assert "mm mm" not in r.aviso and " mm " in r.aviso
 
 
-def test_el_aviso_no_se_repite_en_cada_resolucion():
-    """La ventana lo dice cuando aparece o cambia, no en cada resolución."""
+def test_el_aviso_no_se_repite_y_sale_al_recalcular_el_timeline():
+    """La ventana lo dice cuando aparece o cambia, no en cada resolución; el paso del timeline lo lleva como aviso."""
     QApplication.instance() or QApplication([])
     b = Boceto()
     madre = b.agregar_spline([(i * 2.0, 10 * math.sin(i * 0.15)) for i in range(40)])
@@ -91,3 +93,7 @@ def test_el_aviso_no_se_repite_en_cada_resolucion():
     lz.resolver()
     lz.resolver()
     assert len([m for m in mensajes if "Desfase aproximado" in m]) == 1
+    doc = Documento()
+    doc.agregar(OpBoceto(doc.nuevo_id(), boceto=lz.b))
+    doc.recalcular()
+    assert any("Desfase aproximado" in r.mensaje for r in doc.resultados if r.estado == "aviso")
