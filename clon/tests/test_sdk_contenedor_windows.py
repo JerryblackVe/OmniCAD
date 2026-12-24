@@ -450,3 +450,40 @@ def test_las_uniones_de_la_carpeta_de_trabajo_no_cambian_los_permisos_del_destin
     contenedor.preparar(paquete, entero)
     assert permisos(trabajo / "sub") != sub                             # el permiso sí se propagó por la carpeta
     assert [permisos(d) for d in destinos] == antes
+
+
+def test_dos_plugins_que_arrancan_a_la_vez_no_se_pisan_el_permiso(tmp_path, monkeypatch):
+    """B-2105: leer y reescribir el DACL de la carpeta que comparten va de a uno; antes se perdía el permiso de uno."""
+    import threading
+    import time
+
+    from omnicad import sdk_contenedor_windows as c
+
+    a, plugins = c._api(), ("carrera_uno", "carrera_dos")
+    original = c._ya_concedido
+
+    def lento(*args):
+        r = original(*args)
+        time.sleep(0.3)         # los dos hilos llegan a leer antes de que alguno escriba
+        return r
+
+    def tiene(plugin):
+        dacl, descriptor = ctypes.c_void_p(), ctypes.c_void_p()
+        assert not a.adv.GetNamedSecurityInfoW(str(tmp_path), 1, 4, None, None, ctypes.byref(dacl), None,
+                                               ctypes.byref(descriptor))
+        try:
+            return original(a, dacl, c._LEER_EJECUTAR, plugin)
+        finally:
+            a.k32.LocalFree(descriptor)
+
+    try:
+        monkeypatch.setattr(c, "_ya_concedido", lento)
+        hilos = [threading.Thread(target=c._dar_permiso, args=(tmp_path, c._LEER_EJECUTAR, p)) for p in plugins]
+        for h in hilos:
+            h.start()
+        for h in hilos:
+            h.join()
+        assert [tiene(p) for p in plugins] == [True, True]
+    finally:
+        for p in plugins:
+            c.borrar_perfil(p)

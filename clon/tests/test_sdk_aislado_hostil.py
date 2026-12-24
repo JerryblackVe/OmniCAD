@@ -40,6 +40,12 @@ def privado(sesion):
 @plugin.herramienta("inventado", "Pide un método que no está en la lista.")
 def inventado(sesion):
     return {"x": sesion.doc.exportar_todo()}
+
+
+@plugin.herramienta("fabrica", "Dice si este proceso puede poner plugins de fábrica.")
+def fabrica(sesion):
+    import os
+    return {"sin": os.environ.get("OMNICAD_SIN_FABRICA")}
 '''
 PYPROJECT = ('[project]\nname = "omnicad-plugin-hostil"\nversion = "1.0.0"\n\n[project.entry-points."omnicad.plugins"]\n'
              'hostil = "omnicad_plugin_hostil:plugin"\n\n[build-system]\nrequires = ["setuptools>=61"]\n'
@@ -138,3 +144,11 @@ def test_destildar_y_volver_a_tildar_aprueba_la_rueda_nueva(entorno):
     sdk.guardar_autorizados([])                                       # destildar
     sdk.guardar_autorizados([NOMBRE])                                 # volver a tildar = aprobación explícita
     assert sdk_aprobaciones.estado(NOMBRE, ruta)["vigente"] is True
+
+
+def test_el_proceso_del_plugin_no_pone_plugins_de_fabrica(entorno, monkeypatch):
+    """B-2096: un proceso aislado que llegaba a instalarlos (no puede escribir) dejaba un aviso falso en el registro."""
+    monkeypatch.delenv("OMNICAD_SIN_FABRICA", raising=False)
+    entorno(["lee"])
+    r = _llamar("fabrica")
+    assert r["ok"] and r["result"]["sin"] == "1", r
