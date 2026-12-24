@@ -97,4 +97,4 @@ def test_receta_vieja_se_sigue_llevando_el_lazo():
 def test_variable_sin_cadena_dice_por_que():
     doc = _prisma_redondeado()
     r = _empalmar(doc, _aristas(doc, _arriba("linea"))[:1], tipo_radio="variable", cadena_tangente=False)
-    assert r.estado == "error" and "cadena tangente" in r.mensaje
+    assert r.estado == "error" and r.mensaje == "Sin cadena: solo radio fijo o de cuerda."

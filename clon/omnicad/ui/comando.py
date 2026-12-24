@@ -2909,8 +2909,7 @@ class PanelComando(QFrame):
         """Estado del panel. `tipo`: instruccion (falta elegir algo), invalido (valor mal escrito), aviso, calculando o error;
         sin `tipo`, `aviso=True` es un aviso y lo demás un error. El símbolo acompaña al color."""
         tipo = tipo or ("aviso" if aviso else "error")
-        activo = self.activa
-        if (tipo == "instruccion" and texto.startswith(("Elegí: ", "Elegí al menos")) and isinstance(activo, Seleccion) and activo.minimo
+        if (tipo == "instruccion" and texto.startswith(("Elegí: ", "Elegí al menos")) and isinstance(activo := self.activa, Seleccion) and activo.minimo
                 and self._visible(activo) and _cuantos(self.valores.get(activo.clave)) < activo.minimo
                 # si es el primero que falta, el mensaje ya habla de él y dice más («Elegí: una cara»)
                 and activo is not next((c for c in self.campos if isinstance(c, Seleccion) and not c.oculta and self._visible(c)
