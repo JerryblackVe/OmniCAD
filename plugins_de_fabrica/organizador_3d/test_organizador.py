@@ -117,6 +117,10 @@ assert org.al_original(fichas, {"repetir": ["b"]})["repetir"] == ["a"]          
 # Con lo que el plugin anotó en el archivo manda el registro, no el nombre: una pieza renombrada a mano no es copia.
 assert org.copias_anteriores(fichas, {}) == {}
 assert org.copias_anteriores(fichas, {"b": "a", "z": "a"}) == {"b": "a"}                    # lo borrado se ignora
+renombradas = [fichas[0], {**fichas[1], "name": "Mia"}]        # el plugin la anotó, pero la persona la renombró
+assert org.copias_anteriores(renombradas, {"b": "a"}) == {}
+assert org.piezas_elegidas(renombradas, None, {"b": "a"}) == (["a", "b"], [])        # no se rehace (ni se borra)
+assert org.copias_anteriores([{**fichas[0], "name": "Mia"}, fichas[1]], {"b": "a"}) == {"b": "a"}   # renombrar el original no la suelta
 assert org.piezas_elegidas(fichas, None, {}) == (["a", "b"], [])
 assert org.piezas_elegidas(fichas, None, {"b": "a"}) == (["a"], ["b"])
 # «Piezas que van más veces»: solo las elegidas cambian de cantidad.

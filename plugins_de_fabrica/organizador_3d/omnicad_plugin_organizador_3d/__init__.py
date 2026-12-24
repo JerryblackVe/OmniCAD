@@ -458,16 +458,16 @@ MARCA_COPIA = re.compile(r"(.+) · copia \d+")
 def copias_anteriores(cuerpos, registro=None):
     """{id de copia: id de su original} entre las fichas `cuerpos` (id, name, type y, si vino, volume).
     Con `registro` (lo que este plugin anotó en el archivo: {id de copia: id de su original}) es copia de este plugin
-    solo lo que está anotado y todavía existe junto a su original: así, correrlo de nuevo reacomoda en vez de duplicar,
+    solo lo que está anotado, todavía existe junto a su original y sigue llamándose «X · copia N»: así, correrlo de nuevo reacomoda en vez de duplicar,
     y una pieza que la persona copió o renombró a mano («X · copia 2») nunca se borra.
     Sin `registro` (archivos de 0.5.0 o antes, y el renglón «Resultado» de la tarjeta, que no puede leer el archivo)
     se la reconoce por nombre «X · copia N», tipo y volumen de una pieza «X».
     shortcut: ese reconocimiento por nombre solo cuenta el renglón y los archivos viejos; una pieza renombrada a mano
     así se cuenta como copia en el renglón (al aceptar no se borra). Se acaba cuando el SDK deje leer los datos
     del archivo desde un campo calculado."""
-    existentes = {c["id"] for c in cuerpos}
-    if registro is not None:
-        return {c: o for c, o in registro.items() if c in existentes and o in existentes}
+    por_id = {c["id"]: c for c in cuerpos}
+    if registro is not None:       # una copia renombrada a mano («Mia») ya es de la persona: no se rehace
+        return {c: o for c, o in registro.items() if c in por_id and o in por_id and MARCA_COPIA.fullmatch(por_id[c]["name"])}
     salida = {}
     for copia in cuerpos:
         marca = MARCA_COPIA.fullmatch(copia["name"])
