@@ -3,7 +3,7 @@ import math
 
 import pytest
 
-from omnicad.restricciones import resolver
+from omnicad.restricciones import Boceto, resolver
 import test_boceto_cola_37b as cola
 from test_boceto_cola_37b import _seguir_con
 
@@ -22,3 +22,28 @@ def test_b2250_el_angulo_por_parametro_vale_para_cualquier_valor(ventana, inicia
         assert r.ok, (grados, cota.expresion, r.mensaje)
         assert lz.b.medir_cota("angulo", cota.entidades) == pytest.approx(desvio, abs=1e-4) or \
             lz.b.medir_cota("angulo", cota.entidades) == pytest.approx(180 - desvio, abs=1e-4)
+
+
+# ------------------------------------------------------------ P-582: el empalme línea-arco conserva la cota de largo
+@pytest.mark.parametrize("juntas", ["punto_compartido", "coincidente"])
+def test_p582_el_empalme_entre_linea_y_arco_conserva_la_cota_de_largo(juntas):
+    b = Boceto()
+    lejos, esquina = b.agregar_punto(0, 0), b.agregar_punto(20, 0)
+    linea = b.agregar_linea(lejos, esquina)
+    inicio = esquina if juntas == "punto_compartido" else b.agregar_punto(20, 0)
+    arco = b.agregar_arco_centro((20, 10), inicio, b.agregar_punto(30, 10))
+    if inicio != esquina:
+        b.agregar_restriccion("coincidente", [esquina, inicio])
+    cota = b.agregar_cota("distancia", [linea], "20")
+    b.empalme(linea, arco, 3)
+    assert cota in b.cotas, "se borró la cota de largo"
+    for largo in (20.0, 25.0):
+        r = resolver(b, {k: (largo if k == cota else 3.0) for k in b.cotas})
+        assert r.ok, r.mensaje
+        assert b.medir_cota("distancia", b.cotas[cota].entidades) == pytest.approx(largo, abs=1e-4)
+        v = next(p for p in b.cotas[cota].entidades if p != lejos)
+        centro = b.coords(b.curvas[arco].centro)
+        assert math.dist(b.coords(v), centro) == pytest.approx(b.radio(arco), abs=1e-4)      # la esquina sigue en el arco
+        a, z = (b.coords(p) for p in b.curvas[linea].extremos())
+        cruz = (z[0] - a[0]) * (b.coords(v)[1] - a[1]) - (z[1] - a[1]) * (b.coords(v)[0] - a[0])
+        assert abs(cruz) / math.dist(a, z) < 1e-4                                            # y sobre la recta de la línea
