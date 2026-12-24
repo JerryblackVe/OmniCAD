@@ -420,6 +420,7 @@ def _vigilar_padre(padre=None):
 def principal(argv):
     global ORILLA
     _vigilar_padre(_pid_de_omnicad(argv))
+    os.environ["OMNICAD_SIN_FABRICA"] = "1"      # B-2096: acá adentro (y en lo que lance) nunca se ponen plugins de fábrica
     ruta, nombre = argv[0], argv[1]
     entrada, salida = os.fdopen(os.dup(0), "rb"), os.fdopen(os.dup(1), "wb")
     # B-1333: sin `os.devnull`: en Windows el AppContainer puede no dejar abrir NUL (lo decide el permiso del dispositivo)
