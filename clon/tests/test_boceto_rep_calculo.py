@@ -2755,7 +2755,7 @@ def test_b1530_soltar_con_la_tangente_en_la_copia_no_resuelve_el_sistema_entero(
     """La línea tangente a la copia del desfase mandaba a `solver_desfase` al sistema entero: 7 a 40 s con 100 puntos."""
     b = Boceto()
     m = b.agregar_spline([(i * 2.0, 10 * math.sin(i * 0.15)) for i in range(20)])
-    copia = b.desfase(m, 3)
+    b.desfase(m, 3)
     copia = next(i for i in b.curvas if i != m)
     valores = {max(b.cotas): 3.0}
     cima = max(b.coords(p)[1] for p in b.curvas[copia].pts)
@@ -2791,5 +2791,7 @@ def test_b1530_la_derivada_de_la_tangencia_a_una_spline_va_por_los_polos(monkeyp
     monkeypatch.setattr(solver._Sistema, "_spline_movida", lambda *a: llamadas.append(1) or movida(*a))
     exacta = solver._jacobiano(sis, sis.x0)
     assert len(llamadas) < 8
+    monkeypatch.setattr(solver._Sistema, "_exacta_contacto", lambda *a: 1 / 0)     # si falla, cae a diferencias
+    assert np.abs(exacta - solver._jacobiano(sis, sis.x0)).max() < 1e-3
     monkeypatch.setattr(solver, "SENSIBILIDAD_SPLINES", False)
     assert np.abs(exacta - solver._jacobiano(sis, sis.x0)).max() < 1e-3

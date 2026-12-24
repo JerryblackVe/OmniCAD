@@ -579,7 +579,9 @@ class _Sistema:
         curvas = [self.b.curvas[k] for k in ids]
         mapas = [self._quinticas().get(c.id) if SENSIBILIDAD_SPLINES and isinstance(c, Spline)
                  and len(c.pts) <= MAX_PUNTOS_SENSIBILIDAD else None for c in curvas]
-        if not any(mapas) or any(p in self.deriva for c in curvas for p in c.puntos()):
+        # fuera: un extremo derivado, o una gemela con manijas, que además lee los puntos de su original (B-2047)
+        if (not any(mapas) or any(p in self.deriva for c in curvas for p in c.puntos())
+                or any(getattr(c, "manijas", None) and c.caja_de for c in curvas)):
             return None
         leen = [{i for p in c.puntos() for i in self.idx_p.get(p, ())} | {self.idx_r.get(c.id)} for c in curvas]
         curva = []
