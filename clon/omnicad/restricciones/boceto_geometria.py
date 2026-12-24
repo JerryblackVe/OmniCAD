@@ -643,8 +643,8 @@ def _muestras(prim, pasos=96):
     return ts, _puntos_spline(prim, ts) or [evaluar_primitiva(prim, t)[0] for t in ts]
 
 
-def mas_cercano(prim, q):
-    """(t, distancia, punto) del punto de la primitiva más cercano a q."""
+def mas_cercano(prim, q, muestras=None):
+    """(t, distancia, punto) del punto de la primitiva más cercano a q. `muestras`: `_muestras(prim, 128)` ya hecho."""
     tipo = prim[0]
     if tipo == "linea":
         (x1, y1), (x2, y2) = prim[2], prim[3]
@@ -665,7 +665,7 @@ def mas_cercano(prim, q):
                 t = barr if math.dist(evaluar_primitiva(prim, barr)[0], q) < math.dist(evaluar_primitiva(prim, 0)[0], q) else 0.0
         p = evaluar_primitiva(prim, t)[0]
         return t, math.dist(p, q), p
-    ts, pts = _muestras(prim, 128)
+    ts, pts = muestras or _muestras(prim, 128)
     cerrada = tipo == "spline" and math.dist(pts[0], pts[-1]) < 1e-9
     r = _con_rust(prim, "bspline_mas_cercano", ts, float(q[0]), float(q[1]))
     # H5: en una spline cerrada el pie puede estar tras la costura, y ahí Rust (no periódico) no da la vuelta
@@ -702,6 +702,19 @@ def mas_cercano(prim, q):
         t = t0 + (t - t0) % (t1 - t0)
     p = evaluar_primitiva(prim, t)[0]
     return t, math.dist(p, q), p
+
+
+def el_mas_cercano(puntos, prim):
+    """El de `puntos` más cercano a la primitiva: lo mismo que probarlos todos con `mas_cercano`, sin repetir su muestreo
+    y sin afinar (NumPy) los que ni acercándose una muestra entera podrían ganar (P-600: elipses y curvas libres)."""
+    muestras = None
+    if prim[0] not in ("linea", "circulo", "arco"):
+        muestras = _muestras(prim, 128)
+        curva = np.asarray(muestras[1], dtype=float)
+        cerca = np.linalg.norm(np.asarray(puntos, dtype=float)[:, None] - curva, axis=2).min(axis=1)
+        tope = cerca.min() + np.linalg.norm(np.diff(curva, axis=0), axis=1).max()
+        puntos = [q for q, d in zip(puntos, cerca, strict=True) if d <= tope]
+    return min(puntos, key=lambda q: math.dist(q, mas_cercano(prim, q, muestras)[2]))
 
 
 def pie_normal(prim, q, pasos=96):

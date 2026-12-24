@@ -4,6 +4,7 @@ import math
 import pytest
 
 from omnicad.restricciones import Boceto, resolver
+from omnicad.restricciones.boceto import el_mas_cercano, mas_cercano, puntos_primitiva
 from omnicad.restricciones.boceto_crear import agregar_rectangulo_3p
 
 
@@ -81,3 +82,56 @@ def test_cota_hv_de_esquinas_de_un_rectangulo_de_centro_inclinado_no_corre_el_ce
     if abs(par[0] - par[1]) == 1:                               # entre vecinas: el otro lado no cambia
         largos = sorted(round(math.dist(b.coords(puntas[i]), b.coords(puntas[(i + 1) % 4])), 4) for i in (0, 1))
         assert min(abs(v - w) for v in largos for w in (20, 40)) < 1e-3, largos
+
+
+# ------------------------------------------------------- P-600: el contacto de una tangencia general, igual y más rápido
+def _curvas(desplazo, giro):
+    """(elipse, otra elipse, spline abierta, spline cerrada, círculo) como primitivas, la 2.ª en adelante corridas."""
+    b, (dx, dy) = Boceto(), desplazo
+    c, s = math.cos(giro), math.sin(giro)
+
+    def p(x, y):
+        return dx + x * c - y * s, dy + x * s + y * c
+
+    ids = [b.agregar_elipse((0, 0), (20, 0), 7, ejes=False), b.agregar_elipse(p(0, 0), p(14, 0), 5, ejes=False),
+           b.agregar_spline([p(-20, -5), p(0, 10), p(20, -5), p(40, 5)]),
+           b.agregar_spline([p(-10, 0), p(0, 12), p(10, 0), p(0, -6)], cerrada=True)]
+    return [b.primitivas(i)[0] for i in ids] + [("circulo", None, p(0, 0), 6.0)]
+
+
+@pytest.mark.parametrize("desplazo,giro", [((35, 4), 0.3), ((3, 2), 1.1), ((-18, 25), 2.0), ((0, 0), 0.0),
+                                           ((60, -40), -0.7), ((21, 0), math.pi / 2)])
+def test_el_punto_mas_cercano_podado_es_el_mismo_que_probandolos_todos(desplazo, giro):
+    curvas = _curvas(desplazo, giro)
+    for a in curvas:
+        puntos = puntos_primitiva(a, 96)
+        for b in curvas:
+            todos = min(puntos, key=lambda q: math.dist(q, mas_cercano(b, q)[2]))
+            assert el_mas_cercano(puntos, b) == todos, (a[0], b[0])
+
+
+def test_las_tangencias_generales_quedan_donde_quedaban(monkeypatch):
+    """Elipse–elipse, elipse–curva libre y curva cerrada: abrir y arrastrar dan exactamente lo de probar punto por punto."""
+    from omnicad.restricciones import solver
+
+    def correr():
+        b = Boceto()
+        e1 = b.agregar_elipse((20, 12), (40, 12), 10, ejes=False)
+        e2 = b.agregar_elipse((66, 12), (80, 12), 6, ejes=False)
+        b.agregar_restriccion("tangente", [e1, e2])
+        abierta = b.agregar_spline([(0, -40), (20, -25), (40, -35), (60, -20)])
+        b.agregar_restriccion("tangente", [abierta, b.agregar_elipse((30, -14), (40, -14), 6, ejes=False)])
+        cerrada = b.agregar_spline([(-60, 0), (-45, 14), (-30, 0), (-45, -12)], cerrada=True)
+        b.agregar_restriccion("tangente", [cerrada, b.agregar_elipse((-14, 0), (-4, 0), 6, ejes=False)])
+        fotos = [resolver(b).estado, _coords(b)]
+        punto = b.curvas[e2].centro
+        x, y = b.coords(punto)
+        b.puntos[punto].x, b.puntos[punto].y = x + 3, y - 2
+        fotos += [resolver(b, arrastrado=punto).estado, _coords(b)]
+        return fotos
+
+    nuevo = correr()
+    monkeypatch.setattr(solver, "el_mas_cercano",
+                        lambda puntos, prim: min(puntos, key=lambda q: math.dist(q, mas_cercano(prim, q)[2])))
+    assert nuevo == correr()
+    assert nuevo[0] == "ok"

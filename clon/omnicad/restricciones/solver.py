@@ -31,7 +31,8 @@ from .. import nativo
 from ..hilos_blas import un_hilo
 from . import auto_candidatos, diario
 from .boceto import (CIRCULARES, ELIPTICAS, Arco, ArcoElipse, Circulo, Elipse, ErrorBoceto, Linea, Spline,
-                     Cota, _numero, distancia_con_circulo, dominio, evaluar_primitiva, mas_cercano, primitivas_entidad,
+                     Cota, _numero, distancia_con_circulo, dominio, el_mas_cercano, evaluar_primitiva, mas_cercano,
+                     primitivas_entidad,
                      puntos_primitiva, signos_cuadrante)
 from .boceto_entidades import NOMBRES_ENTIDAD, TIPOS_COTA, TIPOS_RESTRICCION
 from .boceto_geometria import MAX_PUNTOS_SENSIBILIDAD, sensibilidad_spline
@@ -1237,7 +1238,7 @@ class _Sistema:
         # con tangentes paralelas.
         pa0, pb0 = self.prim(x0, e[0]), self.prim(x0, e[1])
         ma = puntos_primitiva(pa0, 96)
-        mejor = min(((math.dist(q, mas_cercano(pb0, q)[2]), q) for q in ma), key=lambda z: z[0])[1]
+        mejor = el_mas_cercano(ma, pb0)
         ta, tb = _contacto_exacto(pa0, pb0, mas_cercano(pa0, mejor)[0], mas_cercano(pb0, mejor)[0])
         ja, jb = self._parametro(ta), self._parametro(tb)
         for j, cid, prim in ((ja, e[0], pa0), (jb, e[1], pb0)):
@@ -2116,7 +2117,7 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
             return r
         inv = []
         if x is not None:
-            sis.escribir(x)   # también si es inconsistente: queda la mejor aproximación (el editor puede deshacer)
+            sis.escribir(x)   # aunque no cumpla: el arrastre la muestra; sin arrastre, abajo vuelve atrás (marca 3)
             inv = [cid for cid, i in sis.idx_r.items() if x[i] < 0]
             invertidas += inv
         if vuelve and (err >= TOLERANCIA or inv or aviso or _curvas_colapsadas(boceto, curvas=g["curvas"]) != chatas):
