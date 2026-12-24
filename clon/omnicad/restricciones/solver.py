@@ -2082,7 +2082,8 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
     if previo is not None and arrastrado is not None:
         return _resolver_arrastre(boceto, valores, grupos, arrastrado, previo, referencia)
     fijos = _fijos(boceto)
-    antes = foto(boceto) if boceto.cotas else None      # B-2120: si un corte no entra, no queda corrida ninguna parte
+    vuelve = arrastrado is None and boceto.acomodo >= 3     # sin solución, queda como estaba (no la «mejor aproximación»)
+    antes = foto(boceto) if boceto.cotas or vuelve else None    # B-2120: si un corte no entra, no queda corrida ninguna parte
     _salir_del_paralelismo(boceto, fijos[0])
     _invertir_para_el_angulo(boceto, valores, fijos[0])
     sueltos_p, sueltos_r = _sueltas(boceto, grupos, fijos)
@@ -2106,6 +2107,7 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
         for ents in tangentes if arrastrado is None else ():
             if _en_parte(boceto, g, ents[0]):
                 _cumplir_tangente(boceto, valores, g, fijos, ents)
+        chatas = _curvas_colapsadas(boceto, curvas=g["curvas"]) if vuelve else ""
         sis, x, err, J, rango = _resolver_parte(boceto, valores, g, arrastrado, menor_cambio, fijos)
         if getattr(sis, "no_entra", False):   # la via rapida de desfases devuelve un sistema de mentira
             _volver(boceto, antes)          # las partes ya resueltas habían escrito
@@ -2117,6 +2119,8 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
             sis.escribir(x)   # también si es inconsistente: queda la mejor aproximación (el editor puede deshacer)
             inv = [cid for cid, i in sis.idx_r.items() if x[i] < 0]
             invertidas += inv
+        if vuelve and (err >= TOLERANCIA or inv or aviso or _curvas_colapsadas(boceto, curvas=g["curvas"]) != chatas):
+            _volver(boceto, ({p: antes[0][p] for p in g["p"]}, {k: antes[1][k] for k in g["r"]}))
         gdl += len(sis.x0) - rango
         err_max = max(err_max, err)
         inconsistente = inconsistente or err >= TOLERANCIA
@@ -2146,6 +2150,8 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
         return ResultadoSolver("inconsistente", gdl, 0.0,
                                f"Para cumplirse, la geometría colapsa (largo o radio cero): {colapsadas}.")
     if grupos and _ranura_dada_vuelta(boceto):
+        if vuelve:
+            _volver(boceto, antes)
         return ResultadoSolver("inconsistente", gdl, 0.0, "Para cumplirse, la ranura se daría vuelta: el ancho tiene "
                                "que ser menor que el largo total.", determinadas)
     from .boceto_desfase import refinar_desfases
@@ -3284,9 +3290,9 @@ def _ranura_dada_vuelta(boceto):
     return False
 
 
-def _curvas_colapsadas(boceto, minimo=1e-6):
+def _curvas_colapsadas(boceto, minimo=1e-6, curvas=None):
     salida = []
-    for c in boceto.curvas.values():
+    for c in boceto.curvas.values() if curvas is None else curvas:
         if isinstance(c, Linea):
             if math.dist(boceto.coords(c.p1), boceto.coords(c.p2)) < minimo:
                 salida.append(f"línea {c.id}")
