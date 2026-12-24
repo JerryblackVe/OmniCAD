@@ -19,4 +19,4 @@ def test_b2173_las_piezas_sueltas_son_dos_cuerpos():
     pedir("shell", body="Cuerpo1", faces=[arriba], thickness=2)
     cuerpos = list(s.doc.estado_final.cuerpos.values())
     assert len(cuerpos) == 2 and all(len(geo.solidos(c.forma)) == 1 for c in cuerpos)
-    assert sum(geo.volumen_exacto(c.forma) for c in cuerpos) == pytest.approx(8178.5, rel=1e-4)     # Fusion 8.213,86: el plan B redondea el fondo (fila aparte)
+    assert sum(geo.volumen_exacto(c.forma) for c in cuerpos) == pytest.approx(8213.86, rel=1e-4)     # Fusion (B-2168: fondo vivo)
