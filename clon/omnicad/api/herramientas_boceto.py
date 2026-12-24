@@ -34,7 +34,7 @@ from ..restricciones.boceto import (ACOMODO, MEDIDA_MAXIMA, MEDIDA_MINIMA, ArcoE
                                     aviso_radio_empalme, aviso_tangencias_fuera, expresion_sin_signo, _medidas_marco, centro_arco_tangente,
                                     centro_poligono_arista, evaluar_primitiva, mas_cercano, peine_curvatura,
                                     proporcion_estrella, redondear_estrella, validar_lados_poligono, validar_cota_pedida)
-from ..restricciones.solver import (acomodar_segunda, acomodar_tangente, restricciones_en_conflicto, restricciones_redundantes,
+from ..restricciones.solver import (acomodar_segunda, acomodar_tangente, foto, restricciones_en_conflicto, restricciones_redundantes,
                                      restriccion_quita_grados)
 from ..timeline import entidades as ent
 from ..timeline.operaciones import OpBoceto, OpPlano, renombrar_en_boceto
@@ -673,15 +673,15 @@ def _sincronizar_con_solver(sesion, op, b):
     boceto ya resuelto). Si el boceto no está disponible o está en conflicto, queda la geometría guardada."""
     br = boceto_resuelto(sesion, op)
     if br is not None:
-        adoptar_resuelto(b, br)
+        adoptar_resuelto(b, br, sesion)
 
 
-def adoptar_resuelto(b, br):
+def adoptar_resuelto(b, br, sesion):
     """Las coordenadas y radios de `br` (el boceto resuelto del paso) pasan a `b`, y `b` queda con la marca `ACOMODO`: lo
-    que se edite desde acá usa los acomodos nuevos sin que nada se mueva. En conflicto no se toca."""
+    que se edite desde acá usa los acomodos nuevos. Si con ella algo se movería o pasaría a conflicto, se queda en la 2.
+    En conflicto no se toca. `sesion`: la sesión o la ventana (lo que tenga `.doc`)."""
     if not br.solver.ok:
         return
-    b.acomodo = max(b.acomodo, ACOMODO)
     r = br.boceto
     for pid, p in b.puntos.items():
         q = r.puntos.get(pid)
@@ -697,6 +697,21 @@ def adoptar_resuelto(b, br):
         q = r.cotas.get(kid)                # la copia ya volteada se volvería a voltear en cada edición
         if q is not None and "lado" in q.datos:
             k.datos["lado"] = q.datos["lado"]
+    if b.acomodo < ACOMODO:
+        b.acomodo = ACOMODO if _sigue_igual_con_la_marca_nueva(sesion, b) else max(b.acomodo, 2)
+
+
+def _sigue_igual_con_la_marca_nueva(sesion, b):
+    """Un dibujo viejo dado por bueno puede sostenerse en lo que la marca nueva ya no acepta (un ángulo de 1° con Paralela
+    achicaba las líneas; una cota pasada la punta se medía a la prolongación): se prueba en una copia antes de dársela.
+    shortcut: la marca es del boceto entero; el que se queda en la 2 tampoco tiene los arreglos nuevos en lo que se agregue."""
+    prueba = b.copia()
+    prueba.acomodo = ACOMODO
+    if not resolver(prueba, valores_cotas(sesion, prueba)).ok or set(prueba.puntos) != set(b.puntos):
+        return False
+    (puntos, radios), (antes, radios_antes) = foto(prueba), foto(b)
+    return (all(math.dist(puntos[p], antes[p]) < 0.01 for p in antes)
+            and all(abs(x - y) < 0.01 for c in radios for x, y in zip(radios[c], radios_antes[c], strict=True) if y is not None))
 
 
 def _marcar_centrales(b, anteriores):

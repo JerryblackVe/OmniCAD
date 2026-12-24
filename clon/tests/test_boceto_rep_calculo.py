@@ -2708,3 +2708,29 @@ def test_una_cota_de_punto_a_spline_pasada_la_punta_mide_hasta_la_punta(punto):
     cota = b.agregar_cota("distancia", [p, s], str(d))
     assert resolver(b, {cota: d + 3}).ok
     assert b.medir(b.cotas[cota]) == pytest.approx(d + 3, abs=1e-4)
+
+
+def test_b2149_un_ctrl_z_deshace_el_arrastre_entero_y_rehacer_lo_devuelve(ventana):
+    """La copia suma puntos en pleno arrastre: un solo Ctrl+Z devuelve el dibujo exacto de antes y Ctrl+Y el de después."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    lz = rep._boceto(ventana, preparar=lambda b: b.__dict__.update(cadena._cadena()[0].copia().__dict__))
+    lz.resolver()
+    madre = min(lz.b.curvas)
+    pid = lz.b.curvas[madre].pts[8]
+    x, y = lz.b.coords(pid)
+    antes, puntos = lz.b.a_dict(), len(lz.b.puntos)
+    QTest.mousePress(lz, Qt.LeftButton, Qt.NoModifier, rep._px(lz, x, y))
+    for i in range(1, 9):
+        rep._mover(lz, (x + 0.9 * i, y + 1.2 * i))
+    rep._soltar(lz, (x + 7.2, y + 9.6))
+    while lz._soltando is not None:
+        QApplication.processEvents()
+    despues = lz.b.a_dict()
+    assert math.dist(lz.b.coords(pid), (x, y)) > 5 and len(lz.b.puntos) > puntos
+    rep._tecla(lz, Qt.Key_Z, Qt.ControlModifier)
+    assert lz.b.a_dict() == antes
+    rep._tecla(lz, Qt.Key_Y, Qt.ControlModifier)
+    assert lz.b.a_dict() == despues
