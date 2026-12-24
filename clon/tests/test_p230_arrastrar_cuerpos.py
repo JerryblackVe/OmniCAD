@@ -1,6 +1,6 @@
 """P-230: arrastrar cuerpos del navegador a un grupo, entre grupos y de vuelta a «Cuerpos»."""
 import pytest
-from PySide6.QtCore import QMimeData, QPoint, QSettings, Qt
+from PySide6.QtCore import QMimeData, QPoint, QPointF, QSettings, Qt
 from PySide6.QtGui import QDragEnterEvent, QDragLeaveEvent, QDragMoveEvent, QDropEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QTreeWidget
@@ -71,8 +71,8 @@ def arrastrar(v, desde, hasta, soltar=True):
     destino = punto(v, hasta) if isinstance(hasta, str) else hasta
     datos = QMimeData()
     args = (Qt.CopyAction, datos, Qt.LeftButton, Qt.NoModifier)
-    QApplication.sendEvent(vp, QDragEnterEvent(destino, *args))
-    mover = QDragMoveEvent(destino, *args)
+    QApplication.sendEvent(vp, QDragEnterEvent(QPointF(destino), *args))
+    mover = QDragMoveEvent(QPointF(destino), *args)
     mover.ignore()
     QApplication.sendEvent(vp, mover)
     acepta = mover.isAccepted()
@@ -172,6 +172,6 @@ def test_un_arrastre_cancelado_no_deja_nada_pendiente(v, monkeypatch):
     QTest.mousePress(arbol.viewport(), Qt.LeftButton, Qt.NoModifier, punto(v, a))
     arbol.startDrag(Qt.CopyAction)
     destino, datos = punto(v, "grupo:1"), QMimeData()
-    mover = QDragMoveEvent(destino, Qt.CopyAction, datos, Qt.LeftButton, Qt.NoModifier)
+    mover = QDragMoveEvent(QPointF(destino), Qt.CopyAction, datos, Qt.LeftButton, Qt.NoModifier)
     QApplication.sendEvent(arbol.viewport(), mover)
     assert not mover.isAccepted() and arbol.destino is None
