@@ -57,3 +57,10 @@ def test_b2163_si_el_respaldo_falla_queda_como_estaba_y_nombra_el_empalme(monkey
     r = api.llamar(s, "shell", {"body": "Cuerpo1", "faces": ">Z", "thickness": 2})
     assert not r["ok"] and "empalme de 2 mm" in r["mensaje"] and "respaldo roto" not in r["mensaje"], r
     assert geo.volumen_exacto(_forma(s)) == pytest.approx(antes, rel=1e-9)
+
+
+@pytest.mark.parametrize("espesor,caras,volumen", [(1.9, ">Z", 6764.72), (1.9, [], 8566.74), (2.1, ">Z", 7398.17),
+                                                   (2.1, [], 9337.82)])
+def test_b2163_apenas_por_debajo_y_por_encima_del_radio(espesor, caras, volumen):
+    """Los vecinos del caso que fallaba (verticales r2): ya salían y siguen en la medida de Fusion."""
+    assert _vaciar(_caja(2, "|Z"), caras, espesor) == pytest.approx(volumen, rel=1e-4)
