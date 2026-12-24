@@ -703,3 +703,26 @@ def test_la_matriz_de_energia_vectorizada_da_los_mismos_bits_que_tramo_por_tramo
                 L += G._PESOS_ENERGIA[orden] * jac * np.outer(base, base)
         esperada[s:s + 6, s:s + 6] += L
     assert H2.toarray().tobytes() == (2 * esperada).tobytes()
+
+
+def test_un_tiron_con_un_punto_de_la_copia_clavado_no_cae_al_sistema_entero(monkeypatch):
+    """B-1530: en el 4.º evento el directo avanza lento y la guarda de conflicto lo abandonaba: el resto del arrastre iba
+    por el sistema entero (1,5 a 3,6 s por evento). Boceto ya modificado: la copia tiene un punto pegado a uno fijo."""
+    b, madre, cota = _boceto(150)
+    copia = next(i for i in b.curvas if i != madre)
+    q = b.curvas[copia].pts[len(b.curvas[copia].pts) // 2]
+    clavo = b.agregar_punto(*b.coords(q))
+    b.agregar_restriccion("fijo", [clavo])
+    b.agregar_restriccion("coincidente", [q, clavo])
+    valores = {cota: 3.0}
+    assert resolver(b, valores).ok
+    r, ref = resolver(b, valores), foto(b)
+    monkeypatch.setattr(S, "_resolver_grupo", lambda *a, **k: pytest.fail("se resolvió el sistema entero"))
+    pid = b.curvas[madre].pts[81]
+    x, y = b.coords(pid)
+    for i in range(1, 7):
+        b.puntos[pid].x, b.puntos[pid].y = x, y + i
+        r = resolver(b, valores, arrastrado=pid, previo=r, referencia=ref)
+        assert r.ok and "no" not in r.hess_desfase
+        assert math.dist(b.coords(q), b.coords(clavo)) < S.TOLERANCIA_ACEPTA_ARRASTRE
+    assert math.dist(b.coords(pid), (x, y + 6)) < 1e-3
