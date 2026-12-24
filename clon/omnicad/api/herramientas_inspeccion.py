@@ -622,7 +622,8 @@ def _buscar(sesion, tipo, body, selector):
 _SELECTOR = ("Selector estilo CadQuery: >Z <Z (centro más alto/bajo), |Z (aristas paralelas al eje; caras con la "
              "normal paralela), #Z (perpendicular), +Z -Z (normal de caras planas), |Z~3 #Z~3 (lo mismo con 3° de "
              "tolerancia, para lo apenas inclinado, p. ej. tras un desmoldeo), %PLANE %CYLINDER %CIRCLE %LINE "
-             "(tipo), nearest:[x,y,z], combinables con and, or, not y paréntesis (get_guide topic=selectores). ")
+             "(tipo), nearest:[x,y,z], combinables con and, or, not y paréntesis; los filtros por dirección dejan afuera "
+             "las costuras (get_guide topic=selectores). ")
 _EFIMERO = ("Cada elemento trae un id corto (p. ej. 'Cuerpo1/F3') VÁLIDO HASTA EL PRÓXIMO CAMBIO DEL DOCUMENTO "
             "(un id viejo da STALE_ID); fillet, chamfer, shell, create_hole y create_sketch lo aceptan, o aceptan el "
             "selector directamente. Sin coincidencias da NO_MATCH. ")

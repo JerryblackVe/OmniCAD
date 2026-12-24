@@ -10,7 +10,8 @@ SINTAXIS (se evalúa sobre las caras o las aristas de UN cuerpo; "centro" = cent
                     >Z[1] es el segundo nivel más alto, >Z[-1] el más bajo.
     <X  <Y  <Z      las de centro más bajo (<Z[1]: el segundo nivel más bajo).
     |X  |Y  |Z      aristas paralelas al eje (una circunferencia es paralela si su plano contiene el eje); caras planas con la NORMAL paralela al eje (como CadQuery:
-                    |Z en una caja = tapa y base).
+                    |Z en una caja = tapa y base). Los filtros por dirección (| # + - y su `not`) dejan afuera las
+                    COSTURAS (la línea donde una cara se cierra sobre sí misma, p. ej. la de un agujero): no son un borde.
     #X  #Y  #Z      lo perpendicular: aristas perpendiculares al eje (circunferencias con el eje por normal); caras planas con la normal
                     perpendicular al eje (#Z en una caja = las 4 laterales).
     +X  -X  +Y ...  caras planas cuya normal apunta en ese sentido. En aristas +Z y -Z valen como |Z (una
@@ -82,6 +83,7 @@ class Elemento:
             # círculo (%CIRCLE no la elige: no se puede empalmar) y la numeración de OCC la pone en lugares distintos
             self.geom = "OTHER"
         self.normal = self.direccion = self.eje = None
+        self.costura = False    # la pone `listar`
         if tipo == "cara":
             self.centro = np.array(firma["centro"], float)
             if "normal" in firma:
@@ -115,6 +117,10 @@ def listar(forma, tipo):
         return list(guardado[2])
     f = refs.firma_cara if tipo == "cara" else refs.firma_arista
     elementos = [Elemento(tipo, i, s, f(s)) for i, s in enumerate(refs.subformas(forma, tipo), 1)]
+    if tipo == "arista":
+        costuras = consultas.costuras(forma)
+        for e in elementos:
+            e.costura = costuras.Contains(e.sub)
     try:
         _LISTAS[clave] = (weakref.ref(forma, lambda _r, c=clave: _LISTAS.pop(c, None)), forma.Located(forma.Location()),
                           elementos)
@@ -349,10 +355,17 @@ def _eval(nodo, elementos, tipo, texto):
     return _atomo(nodo, elementos, tipo, texto)
 
 
+def _mira_la_direccion(nodo):
+    return nodo[0] == "dir" or any(_mira_la_direccion(n) for n in nodo[1:] if isinstance(n, tuple))
+
+
 def evaluar(texto, elementos, tipo, nombre_cuerpo=""):
     """Elementos (en su orden) que elige el selector. INVALID_SELECTOR si no se entiende; NO_MATCH si es válido
     pero no elige nada."""
-    elegidos = sorted(_eval(compilar(texto), elementos, tipo, texto))
+    arbol = compilar(texto)
+    elegidos = sorted(_eval(arbol, elementos, tipo, texto))
+    if _mira_la_direccion(arbol):       # B-2069: una costura tampoco es «lo que no es paralelo»
+        elegidos = [i for i in elegidos if not elementos[i].costura]
     if not elegidos:
         donde = f" de «{nombre_cuerpo}»" if nombre_cuerpo else ""
         raise error("NO_MATCH", f"El selector «{texto}» no eligió ninguna {NOMBRE_TIPO[tipo]}{donde}: el cuerpo tiene "
