@@ -116,3 +116,28 @@ def test_con_lugar_de_sobra_los_grupos_dicen_su_nombre_entero(cinta):
         if completo and t.text() != completo:
             falta = t.fontMetrics().horizontalAdvance(completo) - t.fontMetrics().horizontalAdvance(t.text())
             assert falta + 8 > libre, (t.text(), completo, libre)
+
+
+def _vistas(pagina):
+    return [b.defaultAction().property("clave") for b in _botones(pagina) if not b.isHidden()]
+
+
+@pytest.mark.parametrize("modo", ["simple", "experto"])
+def test_a_1366_boceto_deja_linea_circulo_rectangulo_y_terminar(cinta, modo):
+    cinta.personalizar(cinta._personal, simple=modo == "simple")
+    vistas = _vistas(_pagina(cinta, "BOCETO", 1366))
+    assert {"sk_linea", "sk_circulo", "sk_rectangulo", "sk_terminar"} <= set(vistas), vistas
+
+
+@pytest.mark.parametrize("modo", ["simple", "experto"])
+@pytest.mark.parametrize("pestana", ["SÓLIDO", "SUPERFICIE", "PLÁSTICO"])
+def test_a_1366_crear_boceto_queda_a_la_vista(cinta, modo, pestana):
+    cinta.personalizar(cinta._personal, simple=modo == "simple")
+    assert "boceto" in _vistas(_pagina(cinta, pestana, 1366))
+
+
+def test_un_boton_con_nombre_ejecuta_su_herramienta_aunque_quede_solo(cinta):
+    for nombre in PESTANAS:
+        pagina = _pagina(cinta, nombre, 1366)
+        assert not [b.text() for b in _botones(pagina) if not b.isHidden() and b.property("colapsado")
+                    and b.toolButtonStyle() != Qt.ToolButtonIconOnly], nombre

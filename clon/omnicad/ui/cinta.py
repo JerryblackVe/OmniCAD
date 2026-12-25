@@ -962,28 +962,45 @@ class Cinta(QWidget):
                 primero = b.parentWidget()
                 break
         exentos = {g: _anclados(g) for g in grupos}
+        # B-2316: las secciones de apoyo son las que comparten las pestañas; ceden antes que las propias
+        compartidas = {g[0] for g in COMPARTIDOS}
+        apoyo = {g for g in grupos if (_seccion(g) or "/").split("/", 1)[1] in compartidas}
+
         def orden_de_salida():
-            """De a un botón, del grupo más ancho (a igual ancho, el de más a la derecha); los anclados, al final."""
-            zona = {}
+            """(orden, cuántos son de apoyo, cuántos sobran). Salen de a uno: apoyo; las propias hasta quedar en 3; las
+            propias por debajo de 3 (el primer grupo, el último); «Crear boceto»; los anclados. En cada tanda, del grupo
+            más ancho (a igual ancho, el de más a la derecha)."""
+            zona, quedan = {}, {}
             for g in grupos:
                 bs = g.findChildren(QToolButton, "boton_cinta")
                 zona[g] = sum(b.width() for b in bs) + g.layout().spacing() * (len(bs) - 1)
-            salida = []
-            for respetar_anclados in (True, False):
-                cola = {g: [b for b in _ocultables(g, exentos[g] if respetar_anclados else set()) if b not in salida]
-                        for g in grupos}
-                while any(cola.values()):
-                    g = max((g for g in reversed(grupos) if cola[g]), key=lambda g: (zona[g], g is not primero))
+                quedan[g] = len(bs)
+            boceto = {b for g in grupos for b in g.findChildren(QToolButton, "boton_cinta")
+                      if b.defaultAction().property("clave") == "boceto"}
+            propias = [g for g in grupos if g not in apoyo]
+            salida, marcas = [], []
+            for de, exentos_de, piso, primero_al_final in (
+                    (apoyo, lambda g: exentos[g] | boceto, 1, False), (propias, lambda g: exentos[g] | boceto, 3, False),
+                    (propias, lambda g: exentos[g] | boceto, 1, True), (grupos, lambda g: exentos[g], 1, True),
+                    (grupos, lambda g: set(), 1, True)):
+                cola = {g: [b for b in _ocultables(g, exentos_de(g)) if b not in salida] for g in grupos if g in de}
+                while candidatos := [g for g in reversed(grupos) if cola.get(g) and quedan[g] > piso]:
+                    g = max(candidatos, key=lambda g: (primero_al_final and g is not primero, zona[g], g is not primero))
                     b = cola[g].pop(0)
                     zona[g] -= b.width() + g.layout().spacing()
+                    quedan[g] -= 1
                     salida.append(b)
-            return salida
+                marcas.append(len(salida))
+            return salida, marcas[0], marcas[1]
 
-        def compactar(con_texto, con_piso, al_minimo=False):
-            """Saca los menos botones con los que entra (`al_minimo`: todos los que se pueden): sacar uno nunca ensancha,
-            así que se busca el corte partiendo al medio (unas 5 medidas en vez de una por botón)."""
+        def compactar(con_texto, con_piso, desde=None, hasta=None):
+            """Saca los menos botones con los que entra, entre los tramos `desde` y `hasta` del orden de salida ("apoyo",
+            "sobra" o todo): sacar uno nunca ensancha, así que se busca el corte partiendo al medio (unas 5 medidas en vez
+            de una por botón)."""
             preparar(con_texto, con_piso, mostrar=False)     # qué se ve lo pone `sacar`: mostrar y esconder todo es lo caro
-            orden = orden_de_salida()
+            orden, de_apoyo, de_sobra = orden_de_salida()
+            tramo = {"apoyo": de_apoyo, "sobra": de_sobra}
+            desde, hasta = tramo.get(desde, 0), tramo.get(hasta, len(orden))
             fijos = [b for g in grupos for b in g.findChildren(QToolButton, "boton_cinta") if b not in orden]
             for b in fijos:
                 b.setVisible(True)
@@ -993,10 +1010,9 @@ class Cinta(QWidget):
                     b.setVisible(i >= n)
                 return entra()
 
-            entran = sacar(len(orden))
-            if not entran or al_minimo:
-                return entran
-            menos, mas = 0, len(orden)
+            if not sacar(hasta):
+                return False
+            menos, mas = desde, hasta
             while menos < mas:
                 medio = (menos + mas) // 2
                 menos, mas = (menos, medio) if sacar(medio) else (medio + 1, mas)
@@ -1036,19 +1052,22 @@ class Cinta(QWidget):
                     x.setMaximumWidth(tope)
 
         def botones_con_nombre():
-            """B-2316: cuántos botones entran se decide con el nombre entero de cada grupo. Si ni el mínimo entra, nombre
-            corto y tarjetas apretadas, sin reponer botones: así achicar la ventana nunca hace reaparecer uno."""
-            if compactar(True, True):
-                cerrar(True)
-                return True
-            for x in titulos:
-                x.setText(CORTOS.get(x.property("titulo_completo"), x.property("titulo_completo")))
-            for apretado in (False, True):
+            """B-2316: primero ceden los botones de las secciones de apoyo y lo que las propias tienen de más de 3; si ni
+            así entra, las tarjetas acortan su nombre y se aprietan, y recién después las propias bajan de 3. Cada paso
+            saca lo mismo que el anterior o más: así achicar la ventana nunca hace reaparecer un botón."""
+            for hasta in ("apoyo", "sobra"):
+                if compactar(True, True, hasta=hasta):
+                    cerrar(True)
+                    return True
+            # primero con las propias en 3; recién después, ya apretado, bajan (y por último el título puede quedar en «▾»)
+            for apretado, hasta, pisos in ((False, "sobra", (True,)), (True, "sobra", (True,)), (True, None, (True, False))):
                 self._apretar(pagina, grupos, titulos, apretado)
-                for x in titulos if apretado else ():   # Qt le suma ~13 px al título: apretado, mide lo que su nombre
-                    x.setMaximumWidth(x.fontMetrics().horizontalAdvance(x.text()) + 4)
-                for con_piso in (True, False):      # el piso suma unos px por grupo: sin él puede entrar el mínimo
-                    if compactar(True, con_piso, al_minimo=True):
+                for x in titulos:
+                    x.setText(CORTOS.get(x.property("titulo_completo"), x.property("titulo_completo")))
+                    # Qt le suma ~13 px al título: apretado, mide lo que su nombre
+                    x.setMaximumWidth(x.fontMetrics().horizontalAdvance(x.text()) + 4 if apretado else 16777215)
+                for con_piso in pisos:      # el piso suma unos px por grupo: sin él puede entrar el mínimo
+                    if compactar(True, con_piso, "sobra", hasta):
                         nombres_enteros()
                         cerrar(con_piso)
                         return True
@@ -1073,7 +1092,9 @@ class Cinta(QWidget):
         for grupo in grupos:        # B-1201: un grupo que quedó en un solo botón lo usa para abrir su lista
             bs = grupo.findChildren(QToolButton, "boton_cinta")
             vis = [b for b in bs if not b.isHidden()]
-            if len(bs) > 1 and len(vis) == 1 and grupo.objectName() != "zona_reorg":
+            # con nombre, el botón hace lo que dice; la lista se abre desde el título «▾»
+            if (len(bs) > 1 and len(vis) == 1 and grupo.objectName() != "zona_reorg"
+                    and vis[0].toolButtonStyle() == Qt.ToolButtonIconOnly):
                 vis[0].setProperty("colapsado", True)
 
     @staticmethod
