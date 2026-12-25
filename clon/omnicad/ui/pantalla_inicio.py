@@ -412,7 +412,7 @@ class PantallaInicio(QWidget):
         for clave, texto, ayuda in (
                 ("preferencias", "Preferencias", "Abrir las preferencias de la aplicación"),
                 ("atajos", "Atajos de teclado", "Ver y cambiar los atajos de teclado"),
-                ("plugins", "Plugins…", "Gestionar los plugins instalados"),
+                ("plugins", "Administrar plugins…", "Gestionar los plugins instalados"),
                 ("acerca", "Acerca de OmniCAD", "Información de la aplicación")):
             b = QToolButton(text=texto, objectName="inicio_secundario", toolTip=ayuda,
                             accessibleName=texto.rstrip("…"))

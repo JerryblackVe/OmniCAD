@@ -821,7 +821,7 @@ class VentanaPrincipal(QMainWindow):
             A(f"filtro_{clave}", texto, lambda activo, c=clave: self._filtro_seleccion(c, activo), None, ayuda,
               None, True)
         A("preferencias", "Preferencias…", self.preferencias, None, "Preferencias de OmniCAD", "engranaje")
-        A("plugins", "Plugins…", self.gestionar_plugins, None, "Instalá o activá plugins de confianza.", "plugins")
+        A("plugins", "Administrar plugins…", self.gestionar_plugins, None, "Instalá o activá plugins de confianza.", "plugins")
         A("asistente", "Asistente IA", self.mostrar_asistente, "Ctrl+Shift+A",
           "Panel de chat con IA: explica, muestra, guía o hace el modelo con vos. Proveedor y modelo en "
           "Preferencias › Asistente IA.", "asistente", True)
@@ -4327,7 +4327,7 @@ class VentanaPrincipal(QMainWindow):
             return
         op = self.doc.operacion(op_id)
         if isinstance(op, OpCongelada):          # P-404
-            QMessageBox.information(self, NOMBRE_APP, f"No se edita: falta el plugin «{op.plugin}» (Archivo › Plugins…).")
+            QMessageBox.information(self, NOMBRE_APP, f"No se edita: falta el plugin «{op.plugin}» (Archivo › Administrar plugins…).")
             return
         if isinstance(op, OpQuitada):            # B-1740
             QMessageBox.information(self, NOMBRE_APP, f"No se edita: {op.motivo} ya no está en OmniCAD.")

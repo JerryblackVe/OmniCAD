@@ -110,3 +110,10 @@ def test_el_clic_en_el_boton_despliega_la_lista(ventana, monkeypatch):
                  if b.defaultAction().property("clave") == "menu_plugins")
     boton.click()
     assert len(abiertas) == 1
+
+
+def test_el_boton_de_complementos_se_llama_como_en_la_lista(ventana):
+    boton = next(b for b in ventana.cinta.findChildren(QToolButton)
+                 if b.defaultAction() is ventana.acciones["plugins"])
+    assert ventana.acciones["plugins"].text() == "Administrar plugins…"
+    assert boton.text().split() == ["Administrar", "plugins"]
