@@ -166,7 +166,7 @@ def _menu(v, seccion):
 def _botones(v):
     """Las claves de los botones grandes de la pestaña SÓLIDO."""
     return {b.defaultAction().property("clave")
-            for b in v.cinta.pila.widget(0).findChildren(QToolButton, "boton_cinta")}
+            for b in v.cinta.pila.widget(0).findChildren(QToolButton, "boton_cinta")} - {"menu_plugins"}   # no se oculta
 
 
 def _elegir_perfil(v):

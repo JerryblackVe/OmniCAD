@@ -418,6 +418,9 @@ class PantallaInicio(QWidget):
                             accessibleName=texto.rstrip("…"))
             b.setAutoRaise(True)
             b.clicked.connect(lambda _=False, c=clave: self.secundario.emit(c))
+            if clave == "plugins":
+                b.setIcon(icono("plugins"))
+                b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
             fila.addWidget(b)
             self.botones_secundario[clave] = b
         return fila

@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog
 from ..nucleo import analisis as an
 from ..nucleo import geometria as geo
 from . import formato
+from .iconos import icono
 
 CARPETA_SCRIPTS = Path.home() / "OmniCAD" / "Scripts"
 PLANTILLA_SCRIPT = '''# -*- coding: utf-8 -*-
@@ -270,6 +271,7 @@ class DialogoScripts(QDialog):
         botones["Abrir carpeta"].clicked.connect(lambda: self._abrir(self.carpeta))
         botones["Actualizar"].clicked.connect(self.cargar)
         botones["Plugins…"].clicked.connect(ventana.gestionar_plugins)
+        botones["Plugins…"].setIcon(icono("plugins"))
         self.lista.itemDoubleClicked.connect(lambda *_: self.ejecutar())
         lay = QVBoxLayout(self)
         lay.addWidget(QLabel(f"Scripts en {self.carpeta} (reciben «app» y «doc»):"))

@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QLayou
 
 from .. import NOMBRE_APP, VERSION, deshabilitado, sdk_fabrica
 from ..api import cinta_personal as cp
+from . import menu_plugins
 from .cinta_items import SEP, _i
 from .iconos import icono
 
@@ -577,7 +578,9 @@ class Cinta(QWidget):
 
     # ------------------------------------------------------------ construcción
     def _accion(self, ref):
-        """`ref` es una clave de acción real o (texto, ícono) para un comando no disponible."""
+        """`ref` es una clave de acción real, una acción ya armada o (texto, ícono) para un comando no disponible."""
+        if isinstance(ref, QAction):
+            return ref
         if isinstance(ref, str):
             return self.acciones[ref]
         texto, ico = ref
@@ -700,8 +703,29 @@ class Cinta(QWidget):
 
     def _asistente(self, h):
         """Botón grande del Asistente IA (abre y cierra su panel), siempre a la derecha del grupo SELECCIONAR; la
-        pestaña que no lo tiene (ADMINISTRAR) lo lleva al final."""
+        pestaña que no lo tiene (ADMINISTRAR) lo lleva al final. Al lado, «Plugins ▾» (P-614)."""
         h.addWidget(self._grupo(None, ["asistente"], []))
+        h.addWidget(self._plugins())
+
+    def _plugins(self):
+        """La tarjeta «Plugins ▾»: su lista se arma al abrirla (ui/menu_plugins.py)."""
+        accion = QAction(icono("plugins"), "Plugins ▾", self)
+        accion.setProperty("clave", "menu_plugins")
+        accion.setToolTip("<b>Plugins ▾</b><br>Tus plugins instalados: abrí sus herramientas desde acá.")
+        tarjeta = self._grupo(None, [accion], [])
+        tarjeta.setProperty("destacado", False)         # el destacado es solo del Asistente
+        boton = tarjeta.findChild(QToolButton, "boton_cinta")
+        menu = QMenu(boton)
+        accion.triggered.connect(lambda _=False: menu.popup(boton.mapToGlobal(QPoint(0, boton.height()))))
+        menu.aboutToShow.connect(lambda: self.llenar_plugins(menu))
+        return tarjeta
+
+    def llenar_plugins(self, menu):
+        """Rehace la lista de «Plugins ▾» según la pestaña a la vista."""
+        def tareas(nombre):     # un plugin nativo abre sus tareas, igual que «Correr tarea…» de su gestor
+            from .dialogo_tarea_nativa import DialogoTareaNativa
+            DialogoTareaNativa(nombre, self.window().doc, self.window()).exec()
+        menu_plugins.llenar(menu, self.acciones, self.pestana_actual() == "BOCETO", tareas)
 
     def anclar(self, pestana, titulo, clave, lugar=None):
         """Suelta `clave` como botón grande del grupo, en `lugar` (P-187, como «Pin to toolbar» de Fusion; sin lugar,
@@ -1087,8 +1111,10 @@ class Cinta(QWidget):
                 self._apretar(pagina, grupos, titulos, True)
                 # B-1416: el nombre entero ensancha el grupo aunque después se lea la palabra corta: último intento con ellas
                 if not con_nombres() and not con_nombres(cortos=True):
-                    self._apretar(pagina, grupos, titulos, False)
-                    con_nombres()           # también quita el tope de ancho
+                    pagina.layout().setSpacing(0)       # P-614: las tarjetas se tocan antes que perder los nombres
+                    if not con_nombres(cortos=True):
+                        self._apretar(pagina, grupos, titulos, False)
+                        con_nombres()           # también quita el tope de ancho
         for grupo in grupos:        # B-1201: un grupo que quedó en un solo botón lo usa para abrir su lista
             bs = grupo.findChildren(QToolButton, "boton_cinta")
             vis = [b for b in bs if not b.isHidden()]
