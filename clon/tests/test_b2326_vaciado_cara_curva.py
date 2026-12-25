@@ -59,3 +59,48 @@ def test_b2326_muesca_chica_en_una_pieza_grande():
     cuarto = math.pi * 25 / 4
     assert geo.volumen_exacto(hueca) == pytest.approx(
         24e6 - (25 - cuarto) * 200 - (399 * 299 + cuarto - 4.5 ** 2) * 199, abs=0.1)
+
+
+@pytest.mark.parametrize("t", [2, 3])
+def test_b2326_empalme_conservado_mas_chico_que_la_pared(t):
+    """Tapa con empalme de 1 mm y un canto de radio 5 que se quita: la lámina del empalme no se puede engrosar más que su
+    radio. El hueco es la caja interior más el cuarto de disco del canto y, sobre la altura `20 - t`, el aro que queda
+    fuera de la tapa plana hasta el labio (z = 19)."""
+    s = api.Sesion()
+    _ok(s, "create_box", length=40, width=30, height=20, anchor="corner")
+    _ok(s, "fillet", edges=[_ok(s, "find_edges", body="Cuerpo1", selector="|Z")["edges"][0]["id"]], radius=5)
+    _ok(s, "fillet", edges=[e["id"] for e in _ok(s, "find_edges", body="Cuerpo1", selector=">Z")["edges"]], radius=1)
+    antes = geo.volumen_exacto(s.cuerpo("Cuerpo1").forma)
+    curva = max(_ok(s, "find_faces", body="Cuerpo1", selector="%CYLINDER")["faces"], key=lambda c: c["area"])["id"]
+    _ok(s, "shell", body="Cuerpo1", faces=[curva], thickness=t, direction="inside", tangent_chain=False)
+    cuarto = math.pi * 25 / 4
+    hueco = ((40 - 2 * t) * (30 - 2 * t) + cuarto - (5 - t) ** 2) * (20 - 2 * t) + math.pi * 9 / 4 * (t - 1)
+    assert geo.volumen_exacto(s.cuerpo("Cuerpo1").forma) == pytest.approx(antes - hueco, rel=1e-6)
+
+
+def test_b2326_chaflan_de_canto_redondo_no_queda_sin_pared():
+    """El núcleo engrosa al revés la cara cónica del chaflán: sin mirar el lado, faltaba pared ahí y daba 8362,15. El
+    valor se comprobó aparte, punto por punto."""
+    s = api.Sesion()
+    _ok(s, "create_box", length=40, width=30, height=20, anchor="corner")
+    _ok(s, "fillet", edges=[_ok(s, "find_edges", body="Cuerpo1", selector="|Z")["edges"][0]["id"]], radius=8)
+    _ok(s, "chamfer", edges=[e["id"] for e in _ok(s, "find_edges", body="Cuerpo1", selector=">Z")["edges"]], distance=1)
+    curva = _ok(s, "find_faces", body="Cuerpo1", selector="%CYLINDER")["faces"][0]["id"]
+    _ok(s, "shell", body="Cuerpo1", faces=[curva], thickness=2, direction="inside", tangent_chain=False)
+    assert geo.volumen_exacto(s.cuerpo("Cuerpo1").forma) == pytest.approx(8449.79, abs=0.05)
+
+
+def test_b2326_borde_de_agujero_que_el_nucleo_no_corta():
+    """Media caña con un agujero, quitando el agujero: el núcleo no descontaba el fondo de la capa (superficies que
+    coinciden) sin avisar. Queda la pieza menos el segmento de radio 18 desde x = 2, sin el agujero, en 8 de alto."""
+    s = api.Sesion()
+    _ok(s, "sketch_from_spec", plane="XY", name="S", entities=[
+        {"type": "arc", "start": [0, -20], "mid": [20, 0], "end": [0, 20]},
+        {"type": "line", "start": [0, 20], "end": [0, -20]}])
+    _ok(s, "extrude", sketch="S", distance=12)
+    _ok(s, "create_cylinder", radius=2, height=30, x=8, z=-5, operation="cut")
+    forma = s.cuerpo("Cuerpo1").forma
+    agujero = min((c for c in geo.caras(forma) if BRepAdaptor_Surface(c).GetType() == GeomAbs_Cylinder), key=geo.area)
+    hueca = solidos_modificar._cascara_con_labio(forma, [agujero], -2, GeomAbs_Intersection)
+    hueco = (324 * math.acos(2 / 18) - 2 * math.sqrt(320) - 4 * math.pi) * 8
+    assert geo.volumen_exacto(hueca) == pytest.approx(math.pi * 196 * 12 - hueco, rel=1e-6)

@@ -1943,13 +1943,46 @@ def _quitar(forma, sobrantes):
     return functools.reduce(lambda r, s: geo.booleano(r, s, "cortar"), sobrantes, forma)
 
 
-def _come_pared(forma, resultado, conservadas, espesor):
-    """B-2326: ¿a `resultado`, el vaciado hacia adentro de `forma`, le falta pared en alguna de las caras `conservadas`?
-    La lámina que se busca es un 1 % más fina, para no medir el ruido de la superficie del hueco; la tolerancia va en mm³
-    y no en proporción, porque en una pieza grande la muesca no pesa nada en el total."""
+def _pared_de(cara, espesor):
+    """La lámina de pared de `cara`, `espesor` (< 0) hacia adentro y sin pasar de su radio si sobresale: en un empalme más
+    chico que la pared, engrosar de más cruza el eje y da un sólido plegado o ninguno (lo que queda más allá del eje ya es
+    pared de las caras vecinas). Se comprueba de qué lado quedó: el núcleo a veces engrosa al revés (el chaflán cónico
+    de un canto redondo)."""
+    from .consejos_diseno import _puntos_cara
+    fondo = max(espesor, -0.999 * _radio_saliente(cara))
+    p, n = _puntos_cara(cara)[0]
+    adentro = BRepBuilderAPI_MakeVertex(gp_Pnt(*(p + n * (fondo / 2)))).Vertex()
+    for lado in (fondo, -fondo):
+        pared = _lamina(cara, lado)
+        if geo.se_tocan(adentro, pared, 1e-5):
+            return pared
+    raise geo.ErrorGeometria("Vaciado: no se pudo medir una pared.")
+
+
+def _come_pared(forma, resultado, testigos):
+    """B-2326: ¿a `resultado`, el vaciado hacia adentro de `forma`, le falta algo de los `testigos` (las láminas de pared de
+    las caras que se conservan)? La tolerancia va en mm³ y no en proporción, porque en una pieza grande la muesca no pesa
+    nada en el total."""
     sacado = geo.booleano(forma, resultado, "cortar")
-    return any(geo.volumen_exacto(geo.booleano(_lamina(c, 0.99 * espesor), sacado, "intersecar")) > 1e-3
-               for c in conservadas)
+    return any(geo.volumen_exacto(geo.booleano(t, sacado, "intersecar")) > 1e-3 for t in testigos)
+
+
+def _recortar_capas(base, capas, paredes):
+    """`base` menos lo que las `capas` tienen fuera de las `paredes`."""
+    return _quitar(base, [_quitar(capa, paredes) for capa in capas])
+
+
+def _devolver_paredes(base, capas, paredes):
+    """Lo mismo al revés: `base` menos las `capas`, más lo de cada pared que se había ido. Hace falta porque con
+    superficies que coinciden (el borde de un agujero) el núcleo a veces no corta nada y no avisa."""
+    resultado = _quitar(base, capas)
+    for capa in capas:
+        quitado = geo.booleano(base, capa, "intersecar")
+        for pared in paredes:
+            vuelve = geo.booleano(quitado, pared, "intersecar")
+            if geo.volumen_exacto(vuelve) > 1e-9:
+                resultado = geo.booleano(resultado, vuelve, "unir")
+    return resultado
 
 
 def _cascara_con_labio(forma, caras, espesor, union):
@@ -1958,7 +1991,7 @@ def _cascara_con_labio(forma, caras, espesor, union):
     quitada siguiendo sus normales, así que el labio cierra con una cara de `espesor`. None si no se pudo.
     B-2172: hacia adentro (`espesor` < 0) es el cuerpo menos su desfase y menos lo que está bajo la cara quitada.
     B-2326: con un filo vivo en la boca, «lo que está bajo» se come las paredes vecinas; ahí se le descuentan las láminas
-    de las caras que se conservan y, si igual falta pared, None."""
+    de las caras que se conservan (de una de dos maneras) y, si igual falta pared, None."""
     try:
         if espesor > 0:
             exterior = _desfase_afuera(forma, espesor, union)
@@ -1978,11 +2011,20 @@ def _cascara_con_labio(forma, caras, espesor, union):
             return None
         if espesor < 0:
             conservadas = [c for c in geo.caras(forma) if not _contiene(caras, c)]
-            if _come_pared(forma, resultado, conservadas, espesor):
-                paredes = [_lamina(c, espesor) for c in conservadas]
-                resultado = _unificar(_quitar(base, [_quitar(tapa, paredes) for tapa in tapas]))
-                if not sana(resultado) or _come_pared(forma, resultado, conservadas, espesor):
-                    return None
+            # los testigos, un 1 % más finos que la pared: así no se mide el ruido de la superficie del hueco
+            testigos = [_pared_de(c, 0.99 * espesor) for c in conservadas]
+            if _come_pared(forma, resultado, testigos):
+                paredes = [_pared_de(c, espesor) for c in conservadas]
+                for armar in (_recortar_capas, _devolver_paredes):
+                    try:
+                        resultado = _unificar(armar(base, tapas, paredes))
+                        if sana(resultado) and not _come_pared(forma, resultado, testigos):
+                            return resultado
+                    except geo.ErrorRecursos:
+                        raise
+                    except Exception:  # noqa: BLE001 — se prueba la otra manera
+                        continue
+                return None
         return resultado
     except geo.ErrorRecursos:
         raise
