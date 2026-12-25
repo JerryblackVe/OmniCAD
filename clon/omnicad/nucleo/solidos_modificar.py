@@ -2819,6 +2819,7 @@ def _armar_laminas(forma, quitadas, ti):
                 return None
         entrantes = [arista for arista, _medio, normales in rincones if normales is not None]
         rellenos = [_cuna(a, ti, forma) for a in entrantes] + _cubos(forma, entrantes, ti)
+        rellenos += _junto_a_la_boca(forma, quedan, ti)
         partes += [geo.booleano(r, forma, "intersecar") for r in rellenos]
         resultado = _validar(_unificar(geo.unir_todos(partes)), "Vaciado")
         if not _ahuecado(forma, resultado, 0.0, not quitadas) or any(_juzgar(forma, quitadas, ti, resultado, True)):
@@ -2873,12 +2874,36 @@ def _cubos(forma, entrantes, ti):
     return cubos
 
 
-def _cuna(arista, ti, forma):
+def _junto_a_la_boca(forma, quedan, ti):
+    """B-2303: donde una cara que queda llega a una quitada por una arista saliente y abierta (normales a menos de 90°)
+    la franja termina antes que el desfase agudo: el triángulo que la lleva hasta la quitada. En las entrantes Fusion no
+    rellena (medido: jabonera_bano)."""
+    analisis = _analisis(forma, 1.0)
+    mapa = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+    rellenos = []
+    for arista in _aristas(forma):
+        arista = TopoDS.Edge(arista)
+        lados = [TopoDS.Face(c) for c in _padres(mapa, arista)]
+        if len(lados) != 2 or BRep_Tool.Degenerated_s(arista) or _contiene(quedan, lados[0]) == _contiene(quedan, lados[1]):
+            continue
+        if ChFiDS_Convex not in _tipos_arista(analisis, arista):
+            continue
+        if not _contiene(quedan, lados[0]):
+            lados.reverse()
+        t = BRepAdaptor_Curve(arista).FirstParameter()
+        coseno = float(_normal_en_arista(arista, lados[0], t) @ _normal_en_arista(arista, lados[1], t))
+        if 0.05 < coseno < 0.95:
+            rellenos.append(_cuna(arista, ti, forma, lados, saliente=True))
+    return rellenos
+
+
+def _cuna(arista, ti, forma, lados=None, saliente=False):
     """El rincón que dos franjas dejan vacío en una arista entrante: un rombo de lado `ti` llevado a lo largo de ella
-    (recta: extrusión; círculo: revolución). Otra curva, o caras que giran a lo largo de la arista: error."""
+    (recta: extrusión; círculo: revolución). Otra curva, o caras que giran a lo largo de la arista: error.
+    `lados` y `saliente`: el triángulo de `_junto_a_la_boca`, con la cara que queda primero."""
     curva = BRepAdaptor_Curve(arista)
     a, b = curva.FirstParameter(), curva.LastParameter()
-    lados = [TopoDS.Face(c) for c in _padres(_ancestros(forma, TopAbs_EDGE, TopAbs_FACE), arista)]
+    lados = lados or [TopoDS.Face(c) for c in _padres(_ancestros(forma, TopAbs_EDGE, TopAbs_FACE), arista)]
     n1, n2 = (_normal_en_arista(arista, c, a) for c in lados)
     otra1, otra2 = (_normal_en_arista(arista, c, (a + b) / 2) for c in lados)
     coseno = float(n1 @ n2)
@@ -2886,7 +2911,10 @@ def _cuna(arista, ti, forma):
         raise geo.ErrorGeometria("Arista demasiado cerrada.")
     inicio = curva.Value(a)
     p = np.array([inicio.X(), inicio.Y(), inicio.Z()])
-    seccion = _cuadrilatero(p, p - ti * n1, p - ti * (n1 + n2) / (1.0 + coseno), p - ti * n2)
+    if saliente:        # hasta donde la paralela a n1 (la que queda) toca la prolongación de n2 (la quitada)
+        seccion = _cuadrilatero(p, p - ti * n1, p - ti * (n1 - coseno * n2) / (1.0 - coseno * coseno))
+    else:
+        seccion = _cuadrilatero(p, p - ti * n1, p - ti * (n1 + n2) / (1.0 + coseno), p - ti * n2)
     tipo = curva.GetType()
     if tipo == GeomAbs_Line and np.allclose(n1, otra1, atol=1e-6) and np.allclose(n2, otra2, atol=1e-6):
         fin = curva.Value(b)
@@ -3205,7 +3233,7 @@ def _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido, comparar=Fals
     partido). None si no hay nada de eso o no se puede medir; nunca da error: con `resultado` None rige el camino de
     siempre. `comparar`: el camino de siempre salió bien; solo interesa si hay algo que él puede hacer mal.
     `agujeros_tambien` False: los agujeros ya se sabe que los hizo bien."""
-    empalme, quitadas, salientes, avisos = None, [], [], []
+    empalme, quitadas, salientes, avisos, puntas = None, [], [], [], []
     try:
         agujeros, puentes = _agujeros_y_puentes(forma, ti) if agujeros_tambien else ([], [])
         # con «redondeado» lo de siempre ya da la distancia justa: a comparar van solo los agujeros y puentes
@@ -3228,6 +3256,11 @@ def _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido, comparar=Fals
         if comparar and not (sobran or agujeros or puentes):
             return None
         if sobran:
+            # B-2297: la tapa de un saliente que desaparece no abre nada (como Fusion: el hueco no sube al perno)
+            mapa = _ancestros(simple, TopAbs_EDGE, TopAbs_FACE)
+            puntas = [c for c in abiertas if _contiene(sobran, c) and all(
+                _contiene(sobran, v) for a in _unicos(c, TopAbs_EDGE) for v in _padres(mapa, a))]
+            abiertas = [c for c in abiertas if not _contiene(puntas, c)]
             if any(_contiene(sobran, c) for c in abiertas):
                 return None
             hecho = _suprimir(simple, sobran, abiertas)
@@ -3255,7 +3288,8 @@ def _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido, comparar=Fals
         if llena is forma:
             return None
         # la cadena tangente del cuerpo original entra en lo suprimido: acá no se la sigue
-        cortada = tangente and any(_contiene(quitadas + salientes, c) for c in caras_en_cadena(forma, elegidas))
+        cortada = tangente and any(_contiene(quitadas + salientes, c) and not _contiene(puntas, c)
+                                   for c in caras_en_cadena(forma, elegidas))
         if cortada and comparar:
             return None             # lo de siempre pudo abrir la cadena entera: no hay qué comparar
         try:
@@ -3317,22 +3351,24 @@ def _sospechosos(forma, quitadas, quedan, ti, resultado, concavas):
     piel = _triangulos_caras(quedan)
     if not len(piel):
         return []
-    normal = np.cross(piel[:, 1] - piel[:, 0], piel[:, 2] - piel[:, 0])
-    doble = np.linalg.norm(normal, axis=1)
-    piel, normal, doble = piel[doble > 1e-12], normal[doble > 1e-12], doble[doble > 1e-12]
-    azar = np.random.default_rng(0)     # fijo: la misma pieza da siempre lo mismo
-    celda = float(doble.sum()) / 2 / min(4000, max(1000, 200 * len(piel) ** 0.5))
-    cuantos = np.ceil(doble / 2 / celda).astype(int)        # al menos uno por triángulo: no queda cara sin mirar
-    de = np.repeat(np.arange(len(piel)), cuantos)
-    u, v = azar.random((2, len(de)))
-    pasados = u + v > 1
-    u[pasados], v[pasados] = 1 - u[pasados], 1 - v[pasados]
-    solo = cuantos[de] == 1
-    u[solo] = v[solo] = 1 / 3
-    t = piel[de]
-    base = t[:, 0] + u[:, None] * (t[:, 1] - t[:, 0]) + v[:, None] * (t[:, 2] - t[:, 0])
-    hacia = normal[de] / doble[de, None]
-    puntos = np.concatenate([base - hacia * ti * hondo for hondo in (1.1, 2.0)])
+
+    def sobre(tris, muestras=None):
+        """Puntos repartidos sobre la malla `tris` (al menos uno por triángulo) y la normal hacia afuera de cada uno."""
+        normal = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+        doble = np.linalg.norm(normal, axis=1)
+        tris, normal, doble = tris[doble > 1e-12], normal[doble > 1e-12], doble[doble > 1e-12]
+        azar = np.random.default_rng(0)     # fijo: la misma pieza da siempre lo mismo
+        celda = float(doble.sum()) / 2 / (muestras or min(4000, max(1000, 200 * len(tris) ** 0.5)))
+        cuantos = np.ceil(doble / 2 / celda).astype(int)        # al menos uno por triángulo: no queda cara sin mirar
+        de = np.repeat(np.arange(len(tris)), cuantos)
+        u, v = azar.random((2, len(de)))
+        pasados = u + v > 1
+        u[pasados], v[pasados] = 1 - u[pasados], 1 - v[pasados]
+        solo = cuantos[de] == 1
+        u[solo] = v[solo] = 1 / 3
+        t = tris[de]
+        base = t[:, 0] + u[:, None] * (t[:, 1] - t[:, 0]) + v[:, None] * (t[:, 2] - t[:, 0])
+        return base, normal[de] / doble[de, None]
 
     def medir(tris, p, hasta):
         """Distancia de cada punto a la malla `tris` (de los que están a `hasta` o menos, alcanza con saber eso)."""
@@ -3348,6 +3384,20 @@ def _sospechosos(forma, quitadas, quedan, ti, resultado, concavas):
         return (choque >= 0) & (n[choque] @ rayo > 0)
 
     nuevas = _triangulos_caras(geo.caras(resultado))
+    # B-2296: la boca que no se abrió. Lo de una cara quitada a más del espesor de toda pared tiene que quedar abierto;
+    # si más de la mitad sigue tapado, está casi maciza (una piel suelta en un borde no llega). Si ya sacó más que una
+    # capa de `ti` sobre lo quitado no lo está y no se mira: en una caja común es el caso, y ahorra la medición
+    sacado = geo.volumen_exacto(forma) - geo.volumen_exacto(resultado)
+    if quitadas and sacado < ti * sum(map(geo.area, quitadas)):
+        base, hacia = sobre(_triangulos_caras(list(quitadas)), 300)      # para una fracción alcanza
+        abrir = base - hacia * 0.01
+        lejos = medir(piel, abrir, 1.05 * ti)
+        abrir = abrir[np.argsort(-lejos)][:np.count_nonzero(lejos > 1.05 * ti)]
+        tapada = abrir[adentro(nuevas, abrir)] if len(abrir) else abrir
+        if len(tapada) > 0.5 * len(abrir):
+            return tapada[:TOPE_SOSPECHOSOS]
+    base, hacia = sobre(piel)
+    puntos = np.concatenate([base - hacia * ti * hondo for hondo in (1.1, 2.0)])
     puntos = puntos[adentro(nuevas, puntos)]       # primero el resultado: es el que más descarta
     if len(puntos):
         puntos = puntos[adentro(np.concatenate([piel, _triangulos_caras(list(quitadas))]), puntos)]
