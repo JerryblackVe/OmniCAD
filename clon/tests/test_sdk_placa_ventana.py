@@ -257,7 +257,7 @@ def test_complementos_abre_plugins_desde_cinta_y_secuencias(ventana, monkeypatch
         pagina = v.cinta.pila.currentWidget()
         boton = next(b for b in pagina.findChildren(QToolButton, "boton_cinta")
                      if b.defaultAction() is v.acciones["plugins"])
-        assert boton.isVisible() and boton.isEnabled() and not boton.icon().isNull() and "Plugins" in boton.toolTip()
+        assert boton.isVisible() and boton.isEnabled() and not boton.icon().isNull() and "Administrar plugins" in boton.toolTip()
         grupo = next(b for b in pagina.findChildren(QToolButton, "titulo_grupo")
                      if b.property("seccion_cinta") == "UTILIDADES/COMPLEMENTOS")
         assert grupo.menu().actions()[0] is v.acciones[TIPO]
@@ -266,7 +266,7 @@ def test_complementos_abre_plugins_desde_cinta_y_secuencias(ventana, monkeypatch
 
     dialogo = DialogoScripts(v, tmp_path / "scripts")
     dialogo.show()
-    boton = next(b for b in dialogo.findChildren(QAbstractButton) if b.text() == "Plugins…")
+    boton = next(b for b in dialogo.findChildren(QAbstractButton) if b.text() == "Administrar plugins…")
     assert boton.isVisible() and boton.isEnabled()
     QTest.mouseClick(boton, Qt.LeftButton)
     dialogo.close()

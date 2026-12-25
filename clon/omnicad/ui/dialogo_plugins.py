@@ -346,6 +346,7 @@ class DialogoPlugins(QDialog):
     def __init__(self, parent=None, marcar=None):
         super().__init__(parent)
         self.setWindowTitle("Plugins")
+        self.setWindowIcon(iconos.icono("plugins"))
         self.setObjectName("dlg_plugins")
         self.ensurePolished()     # con la letra del tema: que un error de 60 letras entre en un renglón (UX-9, UX-17)
         self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 84)

@@ -155,7 +155,7 @@ CATALOGO = {
     'plano_ruta': ('Plano en ruta', ''),
     'plano_tangente': ('Plano tangente', ''),
     'plano_tres_puntos': ('Plano a través de tres puntos', ''),
-    'plugins': ('Plugins…', ''),
+    'plugins': ('Administrar plugins…', ''),
     'posicion_inicial': ('Editar posición inicial', ''),
     'preferencias': ('Preferencias…', ''),
     'prioridad_arista': ('Prioridad de arista', ''),

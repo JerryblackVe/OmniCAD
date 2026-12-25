@@ -2353,12 +2353,28 @@ def _macro_grabar(p):
 
 
 def _plugins(p):
-    """Enchufe de dos patas: un complemento se conecta a la app."""
-    p.setPen(QPen(AZUL_BORDE, 2, Qt.SolidLine, Qt.RoundCap))
-    p.drawLine(QPointF(16, 24), QPointF(16, 30))
-    q = _caja_c(p, 14, 14, 8)
-    for x in (3, 9):
-        _caja_en(p, q, x, 5, 8, 2.5, 4, 6, METAL, BORDE_METAL)
+    """P-614: enchufe con su cable (el SVG que eligió Gerardo, dibujado en una grilla de 64×64)."""
+    p.save()
+    p.scale(0.5, 0.5)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#8cc4f5"))
+    for x in (21, 36):
+        p.drawRoundedRect(QRectF(x, 5, 7, 17), 3, 3)
+    cuerpo = QPainterPath(QPointF(14, 20))
+    cuerpo.lineTo(50, 20)
+    cuerpo.lineTo(50, 30)
+    cuerpo.cubicTo(50, 40, 43, 46, 35, 47)
+    cuerpo.lineTo(35, 50)
+    cuerpo.lineTo(29, 50)
+    cuerpo.lineTo(29, 47)
+    cuerpo.cubicTo(21, 46, 14, 40, 14, 30)
+    cuerpo.closeSubpath()
+    p.setBrush(QColor("#4a90d9"))
+    p.drawPath(cuerpo)
+    cable = QPainterPath(QPointF(32, 49))
+    cable.cubicTo(32, 62, 44, 62, 50, 56)
+    p.strokePath(cable, QPen(QColor("#22c58b"), 5, Qt.SolidLine, Qt.RoundCap))
+    p.restore()
 
 
 # ================================================================ PASOS SIN COMANDO PROPIO

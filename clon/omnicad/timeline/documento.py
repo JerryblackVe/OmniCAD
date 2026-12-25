@@ -920,7 +920,7 @@ class Documento:
     def aviso_congelados(self):
         """El aviso de apertura si hay pasos de plugins que no están, o ""."""
         faltan = [i for i, _v in self.plugins_faltantes()]
-        return (f"⚠ Falta el plugin {', '.join(faltan)}: pasos congelados (Archivo › Plugins…)"
+        return (f"⚠ Falta el plugin {', '.join(faltan)}: pasos congelados (Archivo › Administrar plugins…)"
                 if faltan else "")
 
     def aviso_quitados(self):

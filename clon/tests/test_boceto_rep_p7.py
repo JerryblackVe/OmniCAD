@@ -69,13 +69,21 @@ def test_h64_en_ventana_chica_cada_grupo_de_la_cinta_dice_su_nombre_entero(chica
 
 
 def test_h64_a_100_por_ciento_la_cinta_no_se_aprieta_ni_despues_de_volver_de_150(chica):
-    pagina = None
-    for pct in (100, 150, 100):
-        _letra(chica, pct)
+    """B-2316: a 1024 los botones llevan nombre aunque para eso haga falta quitar aire; con la ventana ancha no, y al
+    volver de 150 % queda igual que antes."""
+    def estado():
         pagina = _pagina(chica, "BOCETO")
-        apretada = any(t.property("apretado") for t in _titulos(pagina))
-        assert apretada == (pct == 150), pct
-        assert pagina.layout().spacing() == (2 if pct == 150 else ESPACIO_GRUPOS), pct
+        return any(t.property("apretado") for t in _titulos(pagina)), pagina.layout().spacing()
+
+    _letra(chica, 100)
+    antes = estado()
+    _letra(chica, 150)
+    assert estado() == (True, 2)
+    _letra(chica, 100)
+    assert estado() == antes
+    chica.resize(1900, 900)
+    _procesar()
+    assert estado() == (False, ESPACIO_GRUPOS)
 
 
 # ------------------------------------------------------------ H62

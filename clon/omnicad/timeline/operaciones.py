@@ -2237,7 +2237,7 @@ class OpCongelada(Operacion):
         from ..sdk import PENDIENTES_CARGA
         if self.plugin in PENDIENTES_CARGA:      # B-2155: no falta, se está preparando; el paso vuelve solo
             return f"se está preparando el plugin «{self.plugin}»: el paso se recalcula solo"
-        return f"falta el plugin «{self.plugin}». Activalo en Archivo › Plugins…"
+        return f"falta el plugin «{self.plugin}». Activalo en Archivo › Administrar plugins…"
 
     def calcular(self, estado, ctx):
         self.ejecutar(estado, ctx)
