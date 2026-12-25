@@ -191,17 +191,22 @@ def generar(semilla, indice):
     return base_nombre, base, herr
 
 
+def volumen(forma):
+    # Gauss-Kronrod: la integral por defecto de `volumen_exacto` erraba en uniones buenas (B-2305)
+    return geo._volumen_gk(forma)
+
+
 def medir(base, h, ligero=False):
     """Unión base ∪ h y sus chequeos. Devuelve (resultado, lista de fallos). `ligero`: solo lo barato (válida, sin
     aristas nuevas, volumen dentro de lo posible, no vacía); sin las cuentas con común y corte ni el conteo por puntos."""
     fallos = []
     if not (geo.es_valida(base) and geo.es_valida(h)):
         return base, ["entrada_invalida"]
-    vb, vh = geo.volumen_exacto(base), geo.volumen_exacto(h)
+    vb, vh = volumen(base), volumen(h)
     u = geo.booleano(base, h, "unir")
     if geo.esta_vacia(u):
         return u, ["G:vacia"]
-    vu = geo.volumen_exacto(u)
+    vu = volumen(u)
     if ligero:
         tol_r = 1e-6 * (vb + vh) + 1e-3 * min(vb, vh)
         if not geo.es_valida(u):
@@ -214,9 +219,9 @@ def medir(base, h, ligero=False):
             fallos.append("N:no_estanca")
         return u, fallos
     comun = geo.booleano(base, h, "intersecar")
-    vc = geo.volumen_exacto(comun) if not geo.esta_vacia(comun) else 0.0
+    vc = volumen(comun) if not geo.esta_vacia(comun) else 0.0
     resto = geo.booleano(h, base, "cortar")
-    vr = geo.volumen_exacto(resto) if not geo.esta_vacia(resto) else 0.0
+    vr = volumen(resto) if not geo.esta_vacia(resto) else 0.0
     tol = max(vb, 1.0) * REL
     if not geo.es_valida(u):
         fallos.append("G:invalida")
@@ -268,7 +273,7 @@ def correr_caso(semilla, indice, ligero=False):
             w = base
             for *_, h in reversed(herr):
                 w = geo.booleano(w, h, "unir")
-            vu, vw = geo.volumen_exacto(u), geo.volumen_exacto(w)
+            vu, vw = volumen(u), volumen(w)
             if abs(vu - vw) > max(vu, 1.0) * REL * 10:
                 fallos.append(f"G:orden(vu={vu:.9g} vw={vw:.9g})")
             if not (geo.es_valida(w) and rv.es_estanca(w)):
