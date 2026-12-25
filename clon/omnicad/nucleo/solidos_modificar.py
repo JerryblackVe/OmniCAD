@@ -15,6 +15,7 @@ Límites del kernel (no los tiene OpenCascade, no se emulan):
   con `_mezclar` (el inglete con las aristas entre chaflanes redondeadas).
 - Desmoldeo: solo caras planas, cilíndricas o cónicas (BRepOffsetAPI_DraftAngle); sin "Parting Line".
 """
+import functools
 import math
 import os
 import tempfile
@@ -1928,30 +1929,61 @@ def _boca_suave(forma, caras):
     return bool(caras)
 
 
+def _lamina(cara, espesor):
+    """`cara` engrosada `espesor` mm según su normal (negativo: hacia adentro), con el volumen al derecho."""
+    from OCP.BRepOffsetAPI import BRepOffsetAPI_MakeThickSolid
+    gruesa = BRepOffsetAPI_MakeThickSolid()
+    gruesa.MakeThickSolidBySimple(cara, espesor)
+    solido = gruesa.Shape()
+    return solido.Reversed() if geo.volumen_exacto(solido) < 0 else solido
+
+
+def _quitar(forma, sobrantes):
+    """`forma` menos cada uno de `sobrantes`, de a uno."""
+    return functools.reduce(lambda r, s: geo.booleano(r, s, "cortar"), sobrantes, forma)
+
+
+def _come_pared(forma, resultado, conservadas, espesor):
+    """B-2326: ¿a `resultado`, el vaciado hacia adentro de `forma`, le falta pared en alguna de las caras `conservadas`?
+    La lámina que se busca es un 1 % más fina, para no medir el ruido de la superficie del hueco; la tolerancia va en mm³
+    y no en proporción, porque en una pieza grande la muesca no pesa nada en el total."""
+    sacado = geo.booleano(forma, resultado, "cortar")
+    return any(geo.volumen_exacto(geo.booleano(_lamina(c, 0.99 * espesor), sacado, "intersecar")) > 1e-3
+               for c in conservadas)
+
+
 def _cascara_con_labio(forma, caras, espesor, union):
     """B-2170 y B-2171: hacia afuera con la boca suave. El kernel cortaba la pared en el plano de la cara quitada (el
     labio quedaba en punta) o fallaba (media esfera). Es el desfase menos el cuerpo y menos lo que está sobre cada cara
     quitada siguiendo sus normales, así que el labio cierra con una cara de `espesor`. None si no se pudo.
-    B-2172: hacia adentro (`espesor` < 0) es el cuerpo menos su desfase y menos lo que está bajo la cara quitada."""
-    from OCP.BRepOffsetAPI import BRepOffsetAPI_MakeThickSolid
+    B-2172: hacia adentro (`espesor` < 0) es el cuerpo menos su desfase y menos lo que está bajo la cara quitada.
+    B-2326: con un filo vivo en la boca, «lo que está bajo» se come las paredes vecinas; ahí se le descuentan las láminas
+    de las caras que se conservan y, si igual falta pared, None."""
     try:
         if espesor > 0:
             exterior = _desfase_afuera(forma, espesor, union)
-            resultado = geo.booleano(exterior, forma, "cortar")
+            base = geo.booleano(exterior, forma, "cortar")
             tope = geo.volumen_exacto(exterior) - geo.volumen_exacto(forma)
         else:
-            resultado = geo.booleano(forma, _desfase_cuerpo(forma, espesor, union), "cortar")
+            base = geo.booleano(forma, _desfase_cuerpo(forma, espesor, union), "cortar")
             tope = geo.volumen_exacto(forma)
-        for cara in caras:
-            sobre = BRepOffsetAPI_MakeThickSolid()
-            sobre.MakeThickSolidBySimple(cara, espesor * 1.5)
-            tapa = sobre.Shape()
-            if geo.volumen_exacto(tapa) < 0:
-                tapa = tapa.Reversed()
-            resultado = geo.booleano(resultado, tapa, "cortar")
-        if (len(geo.solidos(resultado)) == len(geo.solidos(forma)) and geo.es_valida(resultado)
-                and 0 < geo.volumen_exacto(resultado) <= tope * (1 + 1e-6)):
-            return resultado
+
+        def sana(r):
+            return (len(geo.solidos(r)) == len(geo.solidos(forma)) and geo.es_valida(r)
+                    and 0 < geo.volumen_exacto(r) <= tope * (1 + 1e-6))
+
+        tapas = [_lamina(cara, espesor * 1.5) for cara in caras]
+        resultado = _quitar(base, tapas)
+        if not sana(resultado):
+            return None
+        if espesor < 0:
+            conservadas = [c for c in geo.caras(forma) if not _contiene(caras, c)]
+            if _come_pared(forma, resultado, conservadas, espesor):
+                paredes = [_lamina(c, espesor) for c in conservadas]
+                resultado = _unificar(_quitar(base, [_quitar(tapa, paredes) for tapa in tapas]))
+                if not sana(resultado) or _come_pared(forma, resultado, conservadas, espesor):
+                    return None
+        return resultado
     except geo.ErrorRecursos:
         raise
     except Exception:  # noqa: BLE001 — vía aparte: si falla, sigue el camino de siempre
