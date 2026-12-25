@@ -1159,12 +1159,34 @@ def _cara_reducida(cara, aristas_viejas):
     return reducida
 
 
-def _problema_booleana(objetivo, herramienta, operacion, resultado, volumenes, caras_intactas=(), revision_aristas=()):
+def _volumen_gk(forma):
+    """Volumen por Gauss-Kronrod: el que vale cuando la integral por defecto está en duda (B-2305)."""
+    def medir():
+        p = GProp_GProps()
+        BRepGProp.VolumePropertiesGK_s(forma, p, 1e-6)
+        return p.Mass()
+    return _recordada((forma, "gk", None), medir)
+
+
+def _problema_booleana(objetivo, herramienta, operacion, resultado, volumenes, caras_intactas=(), revision_aristas=(),
+                       medir=None, remedir=False):
     """None si el resultado de la booleana es creíble; si no, (gravedad, texto, exceso, escala). Gravedad 2: volumen
     imposible (el kernel perdió material o inventó; `exceso` es cuánto se pasa del rango, `escala` el volumen total de
     las entradas); 1: sólido inválido o aristas libres / no manifold que las entradas no tenían (`exceso` pesa cuántos).
     `volumenes`: lo que devolvió `_volumenes_entrada` (o None). Solo se verifica entre sólidos: una cara o una
-    superficie como herramienta (extrusión «hasta objeto», recortes) da resultados sin volumen y con bordes libres."""
+    superficie como herramienta (extrusión «hasta objeto», recortes) da resultados sin volumen y con bordes libres.
+    `remedir`: antes de dar un volumen por imposible, medir de nuevo con Gauss-Kronrod (B-2305: en un cuerpo de
+    94.000 mm³ la integral por defecto daba 23 de más y desmentía un corte bueno)."""
+    if remedir:
+        medida = objetivo, herramienta, operacion, resultado
+        problema = _problema_booleana(*medida, volumenes, caras_intactas, revision_aristas)
+        if problema is None or problema[0] < 2 or volumenes is None:
+            return problema
+        try:
+            exactos = tuple(abs(_volumen_gk(f)) for f in (objetivo, herramienta))
+            return _problema_booleana(*medida, exactos, caras_intactas, revision_aristas, medir=_volumen_gk)
+        except Exception:  # noqa: BLE001 — sin la segunda medida vale la primera
+            return problema
     if not (solidos(objetivo) and solidos(herramienta)):
         return None
     if resultado is None or resultado.IsNull() or esta_vacia(resultado):
@@ -1185,7 +1207,8 @@ def _problema_booleana(objetivo, herramienta, operacion, resultado, volumenes, c
     try:
         if volumenes is not None:
             vb, vh = volumenes
-            vr = abs(_integral(resultado, BRepGProp.VolumeProperties_s))
+            medir = medir or (lambda f: _integral(f, BRepGProp.VolumeProperties_s))
+            vr = abs(medir(resultado))
             chica, grande = (objetivo, herramienta) if vb <= vh else (herramienta, objetivo)
             # Misma tolerancia que el oráculo del fuzz: una integración B-spline que se pasa no es «casi correcta»
             tol = 1e-6 * (vb + vh) + _TOPE_VOLUMEN_BOOLEANA * min(vb, vh)
@@ -1202,8 +1225,7 @@ def _problema_booleana(objetivo, herramienta, operacion, resultado, volumenes, c
             # (suma exacta). El rango no ve ninguno de los dos: el común los desmiente.
             if vr > maximo - tol and (operacion == "cortar" or operacion == "unir" and len(solidos(resultado)) > 1):
                 try:
-                    comun = abs(_integral(_booleana(objetivo, herramienta, "intersecar", paralelo=False),
-                                          BRepGProp.VolumeProperties_s))
+                    comun = abs(medir(_booleana(objetivo, herramienta, "intersecar", paralelo=False)))
                 except Exception:  # noqa: BLE001 — sin medir el común no se puede afirmar nada
                     comun = 0.0
                 # El común puede devolver la chica entera aunque casi ni se toquen (B-125): las muestras lo desmienten
@@ -1504,8 +1526,10 @@ def _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos, **
         # B-2056: la pasada en paralelo a veces falla en el kernel con lo mismo que en serie sale (b341, en Windows)
         resultado, intactas = _booleana(objetivo, herramienta, operacion, con_historial=True, revision_aristas=revision,
                                         **{**modo, "paralelo": False})
+    # B-2305: se vuelve a medir solo la primera pasada; los reintentos quedan como estaban (B-144: con la segunda
+    # medida aceptarían uno que después la integral por defecto mide mal)
     problema = _problema_booleana(objetivo, herramienta, operacion, resultado, volumenes, intactas,
-                                 revision_aristas=revision)
+                                 revision_aristas=revision, remedir=True)
     if problema is None:
         return resultado
     mejor, peor_problema = resultado, problema
