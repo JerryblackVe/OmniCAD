@@ -238,7 +238,8 @@ def test_el_aviso_de_un_archivo_sin_la_marca_sale_de_su_cache_de_pasos(tmp_path,
     assert (otra.estado, otra.mensaje) == ("ok", "")
 
 
-@pytest.mark.parametrize("pasos", [b"{", b"7", b'{"pasos": [{"op": [], "mensaje": 3}]}', b"[" * 100000])
+@pytest.mark.parametrize("pasos", [b"{", b"7", b'{"pasos": [{"op": [], "mensaje": 3}]}', b"[" * 100000],
+                         ids=["cortada", "numero", "tipos", "anidada"])   # Windows no admite un nombre de 100.000 letras
 def test_una_cache_de_pasos_rota_no_impide_abrir(tmp_path, pasos):
     ruta = tmp_path / "rota.omnicad"
     _guardar(ruta, "4")
