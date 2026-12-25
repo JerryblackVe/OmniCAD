@@ -1528,7 +1528,8 @@ def _demasiado_grueso(forma, espesor, hueco=False):
 # B-2166/B-2168: el vaciado en curso pide la esquina de AFUERA viva (afilado, version_vaciado 3); y, si no salió, si quedó
 # redondeada (para avisar). Van por contexto: los lee lo que está 5 llamadas más abajo.
 _VIVA = ContextVar("vaciado_viva", default=False)
-_NUEVO = ContextVar("vaciado_nuevo", default=False)     # version_vaciado 3 (B-2170: el labio)
+# True: version_vaciado 3 (B-2170: el labio); False: paso guardado; None: fuera de `vaciado` o en otro proceso
+_NUEVO = ContextVar("vaciado_nuevo", default=None)
 _REDONDEADO = ContextVar("vaciado_redondeado", default=None)
 
 
@@ -2728,8 +2729,12 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
             placa = _por_niveles(forma, elegidas, ti, te, union, tangente, solo_si_desaparece=True)
             if placa:
                 return placa
-        return _vaciar_controlado(forma, elegidas, ti, te, union, tangente, avisos, rapido, abierta_es_error,
-                                  por_niveles=placa is False)
+        resultado = _vaciar_controlado(forma, elegidas, ti, te, union, tangente, avisos, rapido, abierta_es_error,
+                                       por_niveles=placa is False)
+        # B-2330: lo que la 0.4.0 dio por bueno abre igual, aunque salga roto
+        if not _NUEVO.get() and avisos is not None and _tolerancia_rota(forma, resultado, ti + te):
+            avisos.append("Puede fallar al cortar o unir: editá el paso.")
+        return resultado
     except geo.ErrorRecursos:
         raise
     except geo.ErrorGeometria as e:
@@ -3785,10 +3790,15 @@ def _tolerancia_maxima(forma):
     return max(medida.Tolerance(forma, 1, tipo) for tipo in (TopAbs_VERTEX, TopAbs_EDGE))
 
 
+def _tolerancia_rota(forma, resultado, pared):
+    return _tolerancia_maxima(resultado) > max(TOPE_TOLERANCIA * pared, _tolerancia_maxima(forma))  # la de la entrada no
+
+
 def _control_final(forma, resultado, ti, te, cerrado):
-    """Por acá pasa todo lo que devuelve `vaciado`, venga del camino que venga: nunca ok con una pieza mala."""
-    if (not _ahuecado(forma, resultado, te, cerrado)     # lo que ya traía la entrada no es culpa del vaciado
-            or _tolerancia_maxima(resultado) > max(TOPE_TOLERANCIA * (ti + te), _tolerancia_maxima(forma))):
+    """Por acá pasa todo lo que devuelve `vaciado`, venga del camino que venga: nunca ok con una pieza mala. Un paso
+    guardado no rechaza por tolerancia (B-2330): abre como abría y `vaciado` avisa."""
+    if (not _ahuecado(forma, resultado, te, cerrado)
+            or _NUEVO.get() is not False and _tolerancia_rota(forma, resultado, ti + te)):
         raise geo.ErrorGeometria("⚠ El vaciado salió mal: probá otro espesor")
 
 

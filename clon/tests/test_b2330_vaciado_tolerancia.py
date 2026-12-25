@@ -5,7 +5,7 @@ from OCP.ShapeAnalysis import ShapeAnalysis_ShapeTolerance
 from OCP.ShapeFix import ShapeFix_ShapeTolerance
 from OCP.TopAbs import TopAbs_EDGE
 
-from omnicad import api
+from omnicad import api, nativo
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import solidos_modificar as sm
 
@@ -55,6 +55,21 @@ def test_b2330_si_no_queda_camino_sano_es_error_y_la_pieza_queda():
     r = api.llamar(s, "shell", {"body": "Cuerpo1", "faces": ["Cuerpo1/F1"], "thickness": 1, "tangent_chain": False})
     assert not r["ok"] and "\n" not in r["mensaje"] and "vaciado" in r["mensaje"]
     assert geo.volumen_exacto(s.cuerpo("Cuerpo1").forma) == pytest.approx(antes, rel=1e-9)
+
+
+# Volumen que daba la 0.4.0 (con aristas de 99 mm de tolerancia)
+@pytest.mark.skipif(nativo.disponible() is None, reason="sin Rust la 0.4.0 ya fallaba con esta pieza")
+@pytest.mark.parametrize("version", [1, 2])
+@pytest.mark.parametrize("abierto, volumen", [(True, 2977.85), (False, 4494.27)])
+def test_b2330_lo_guardado_abre_como_en_la_040_y_avisa(version, abierto, volumen):
+    s = _gota()
+    caras = [f["id"] for f in _ok(s, "find_faces", body="Cuerpo1", selector=">Z")["faces"]] if abierto else []
+    _ok(s, "shell", body="Cuerpo1", faces=caras, thickness=1)
+    s.doc.operaciones[-1].p["version_vaciado"] = version
+    r = api.llamar(s, "recompute_all", {})
+    assert r["ok"], r
+    assert geo.volumen_exacto(s.cuerpo("Cuerpo1").forma) == pytest.approx(volumen, rel=1e-4)
+    assert s.doc.resultados[-1].mensaje == "Puede fallar al cortar o unir: editá el paso."
 
 
 def test_b2330_la_tolerancia_que_ya_traia_la_entrada_no_es_culpa_del_vaciado():
