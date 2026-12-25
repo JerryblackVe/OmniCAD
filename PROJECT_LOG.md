@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-25 · B-2296, B-2297, B-2303 (Vaciado).** Casi macizo, punta de perno fino y pared fina en la boca. `test_b2296_vaciado_casi_macizo`, `test_b2303_vaciado_pared_en_la_boca`. Altas B-2305 y B-2306.
 - **2026-12-25 · Traspaso Ventana y archivos.** TANDA-27 = 945884f4 (+ esta nota): B-2219 y 124f6adf adentro, documentos aplicados. 275 archivos afectados 0 rojos, ruff y humo Linux OK. Falta Windows (VM 2223, chat maestro) y llevar a `main`. B-2296 y B-2297 van aparte.
 - **2026-12-25 · B-2219 y B-2218 (Vaciado).** Placas por niveles y cara por cara, como Fusion (padel 47 124,42). `test_b2219_vaciado_placa`, `test_b2219_vaciado_cara_por_cara`, `test_b2218…`. Altas B-2296 a B-2302.
 - **2026-12-24 · Tanda 27.** `item/TANDA-27`: mezcla B-1982, B-1956, B-2205 y REF-4C. B-1333 y B-1419 cerradas sin código nuevo (2 vueltas de 113 verdes en Windows; arregló 987a9eb6). Altas B-2208 a B-2212, B-2217, B-2218 y B-2219 (cerradas), B-2220, B-2254, B-2256 a B-2261, B-2264 y B-2280 a B-2290. B-2263 y B-2218 entran arregladas.

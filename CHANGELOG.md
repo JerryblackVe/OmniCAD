@@ -215,7 +215,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
-- **Vaciado:** ya no dice que salió bien cuando deja un lado sin vaciar.
+- **Vaciado:** ya no dice que salió bien cuando deja un lado sin vaciar o la pieza casi maciza; quitar la punta de un perno o nervio fino ya no deja el hueco mal calculado, y junto a biseles en la boca no quedan tiras de pared más finas que la pedida.
 - **Vaciado:** piezas con agujeros abocardados, rincones entrantes, una cadena tangente larga o un mango redondeado ahora se vacían como en Fusion.
 - **Vaciado de placas con relieve:** ahora sale en segundos donde antes daba error o quedaba casi maciza.
 - **Cortar y unir:** en una ventana chica ya se ven el ancho y la profundidad sin bajar.
