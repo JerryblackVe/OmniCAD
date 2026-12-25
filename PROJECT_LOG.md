@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-25 · Vista 3D (`export_viewer`, MCP y CLI).** El documento a un `.html` 3D sin internet: `io_archivos/visor_html.py`, `api/herramientas_visor_html.py`, `tests/test_visor_html.py`. Medido contra 3D Builds: 1,4 min y 7.469 tokens escritos contra 2,53 min y 14.205. Altas B-2328 y B-2329.
 - **2026-12-25 · 0.5.0, suites de 9e79a2b7.** Linux 1 rojo (juez de B-39, corregido con B-2315). Windows: lo demás era reloj, verde al repetirlo solo o en la PC, menos b341 (B-2084) y b462 en la VM (B-2322). `test_sdk_lanzador_instalado` se saltea en Windows. Altas B-2317 a B-2325; B-2022 pasa a nivel 2.
 - **2026-12-25 · Versión 0.5.0 (preparada, sin publicar).** `VERSION`, CHANGELOG ([0.5.0] con «Lo principal» y 10 faltantes) y README es/en; rama `item/VERSION-050`. `notas_version.py 0.5.0`: menos de 125.000.
 - **2026-12-25 · B-2305 (booleanas).** Antes de rechazar por volumen se mide de nuevo con Gauss-Kronrod (`geo._volumen_gk`). `test_b2305_booleana_volumen_gk`. No era regresión (igual en 0.4.0). Queda Inspeccionar. Altas B-2313 y B-2314.

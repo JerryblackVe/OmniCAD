@@ -25,6 +25,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Patrón cambió:** el de la cinta lo reemplaza Patrones PRO; los diseños viejos abren igual y se siguen editando.
 
 ### Agregado
+- **Vista 3D para mostrar:** un asistente puede guardar la pieza como una página que se abre sin internet, para girarla y ver sus medidas.
 - **Extruir sobre caras curvas:** al extruir un dibujo hecho sobre una cara curva, arrastrar hacia afuera agrega y hacia adentro corta, con vista previa. Se elige «Curvo» (sigue la cara) o «Recto» (frente plano y lados paralelos).
 - **Plugins, tarjetas que quedan abiertas:** aplican cada cambio al momento, con sus botones y un «Cerrar».
 - **Limpiar geometría:** botón en Boceto › MODIFICAR: borra curvas repetidas, cierra huecos de hasta 0,01 mm y une líneas alineadas; un Ctrl+Z lo deshace. Además ya no deforma curvas hechas de muchos tramos y respeta la tolerancia pedida. Las líneas centrales y de construcción ya no borran ni se funden con las normales, tampoco al limpiar desde un agente (antes por ahí borraba de más).
