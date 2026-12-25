@@ -2819,6 +2819,7 @@ def _armar_laminas(forma, quitadas, ti):
                 return None
         entrantes = [arista for arista, _medio, normales in rincones if normales is not None]
         rellenos = [_cuna(a, ti, forma) for a in entrantes] + _cubos(forma, entrantes, ti)
+        rellenos += _junto_a_la_boca(forma, quedan, ti)
         partes += [geo.booleano(r, forma, "intersecar") for r in rellenos]
         resultado = _validar(_unificar(geo.unir_todos(partes)), "Vaciado")
         if not _ahuecado(forma, resultado, 0.0, not quitadas) or any(_juzgar(forma, quitadas, ti, resultado, True)):
@@ -2873,12 +2874,36 @@ def _cubos(forma, entrantes, ti):
     return cubos
 
 
-def _cuna(arista, ti, forma):
+def _junto_a_la_boca(forma, quedan, ti):
+    """B-2303: donde una cara que queda llega a una quitada por una arista saliente y abierta (normales a menos de 90°)
+    la franja termina antes que el desfase agudo: el triángulo que la lleva hasta la quitada. En las entrantes Fusion no
+    rellena (medido: jabonera_bano)."""
+    analisis = _analisis(forma, 1.0)
+    mapa = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+    rellenos = []
+    for arista in _aristas(forma):
+        arista = TopoDS.Edge(arista)
+        lados = [TopoDS.Face(c) for c in _padres(mapa, arista)]
+        if len(lados) != 2 or BRep_Tool.Degenerated_s(arista) or _contiene(quedan, lados[0]) == _contiene(quedan, lados[1]):
+            continue
+        if ChFiDS_Convex not in _tipos_arista(analisis, arista):
+            continue
+        if not _contiene(quedan, lados[0]):
+            lados.reverse()
+        t = BRepAdaptor_Curve(arista).FirstParameter()
+        coseno = float(_normal_en_arista(arista, lados[0], t) @ _normal_en_arista(arista, lados[1], t))
+        if 0.05 < coseno < 0.95:
+            rellenos.append(_cuna(arista, ti, forma, lados, saliente=True))
+    return rellenos
+
+
+def _cuna(arista, ti, forma, lados=None, saliente=False):
     """El rincón que dos franjas dejan vacío en una arista entrante: un rombo de lado `ti` llevado a lo largo de ella
-    (recta: extrusión; círculo: revolución). Otra curva, o caras que giran a lo largo de la arista: error."""
+    (recta: extrusión; círculo: revolución). Otra curva, o caras que giran a lo largo de la arista: error.
+    `lados` y `saliente`: el triángulo de `_junto_a_la_boca`, con la cara que queda primero."""
     curva = BRepAdaptor_Curve(arista)
     a, b = curva.FirstParameter(), curva.LastParameter()
-    lados = [TopoDS.Face(c) for c in _padres(_ancestros(forma, TopAbs_EDGE, TopAbs_FACE), arista)]
+    lados = lados or [TopoDS.Face(c) for c in _padres(_ancestros(forma, TopAbs_EDGE, TopAbs_FACE), arista)]
     n1, n2 = (_normal_en_arista(arista, c, a) for c in lados)
     otra1, otra2 = (_normal_en_arista(arista, c, (a + b) / 2) for c in lados)
     coseno = float(n1 @ n2)
@@ -2886,7 +2911,10 @@ def _cuna(arista, ti, forma):
         raise geo.ErrorGeometria("Arista demasiado cerrada.")
     inicio = curva.Value(a)
     p = np.array([inicio.X(), inicio.Y(), inicio.Z()])
-    seccion = _cuadrilatero(p, p - ti * n1, p - ti * (n1 + n2) / (1.0 + coseno), p - ti * n2)
+    if saliente:        # hasta donde la paralela a n1 (la que queda) toca la prolongación de n2 (la quitada)
+        seccion = _cuadrilatero(p, p - ti * n1, p - ti * (n1 - coseno * n2) / (1.0 - coseno * coseno))
+    else:
+        seccion = _cuadrilatero(p, p - ti * n1, p - ti * (n1 + n2) / (1.0 + coseno), p - ti * n2)
     tipo = curva.GetType()
     if tipo == GeomAbs_Line and np.allclose(n1, otra1, atol=1e-6) and np.allclose(n2, otra2, atol=1e-6):
         fin = curva.Value(b)
