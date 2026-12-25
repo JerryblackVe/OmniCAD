@@ -63,6 +63,7 @@ def _iniciar_opencascade():
     global BRepBndLib, BRepBuilderAPI_Copy, BRepBuilderAPI_GTransform, BRepBuilderAPI_NurbsConvert
     global BRepBuilderAPI_Transform, BRepCheck_Analyzer, BinTools, BinTools_FormatVersion
     global BRepClass3d_SolidClassifier, BRepExtrema_DistShapeShape, BRepGProp, BRepMesh_IncrementalMesh
+    global BRepGProp_Domain, BRepGProp_Face, BRepGProp_Vinert, BRepGProp_VinertGK
     global BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakePrism, BRepPrimAPI_MakeRevol
     global BRepPrimAPI_MakeSphere, BRepPrimAPI_MakeTorus, BRepTools, BRepTools_WireExplorer, BRep_Builder, BRep_Tool, Bnd_Box
     global GCPnts_TangentialDeflection, GProp_GProps, GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane
@@ -85,7 +86,8 @@ def _iniciar_opencascade():
     from OCP.BRepCheck import BRepCheck_Analyzer
     from OCP.BRepClass3d import BRepClass3d_SolidClassifier
     from OCP.BRepExtrema import BRepExtrema_DistShapeShape
-    from OCP.BRepGProp import BRepGProp
+    from OCP.BRepGProp import (BRepGProp, BRepGProp_Domain, BRepGProp_Face, BRepGProp_Vinert,
+                               BRepGProp_VinertGK)
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
     from OCP.BRepPrimAPI import (BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakePrism,
                                  BRepPrimAPI_MakeRevol, BRepPrimAPI_MakeSphere, BRepPrimAPI_MakeTorus)
@@ -1160,11 +1162,43 @@ def _cara_reducida(cara, aristas_viejas):
 
 
 def _volumen_gk(forma):
-    """Volumen por Gauss-Kronrod: el que vale cuando la integral por defecto está en duda (B-2305)."""
+    """Volumen por Gauss-Kronrod: el que vale cuando la integral por defecto está en duda (B-2305). Es la cuenta de
+    `VolumePropertiesGK` cara por cara (mismo punto de referencia: el promedio de los vértices), porque a ella una cara
+    plana que pasa por ese punto la deja sin terminar: aporta cero y le pide error relativo a ese cero (B-2318: 5 min, o
+    más, hasta en una escalera de dos peldaños). La cara que no aporta queda con la integral de siempre. OpenCascade no
+    deja fijar el tope de subdivisiones (trae 1000 por tramo): si se agota sin llegar, lanza y rige la primera medida."""
     def medir():
-        p = GProp_GProps()
-        BRepGProp.VolumePropertiesGK_s(forma, p, 1e-6)
-        return p.Mass()
+        vertices = [BRep_Tool.Pnt_s(TopoDS.Vertex(v)).XYZ() for v in _explorar(forma, TopAbs_VERTEX)]
+        suma = gp_XYZ()
+        for v in vertices:
+            suma.Add(v)
+        referencia = gp_Pnt(suma / max(len(vertices), 1))
+
+        def integrar(cara, integral, *tolerancia):
+            integral.SetLocation(referencia)
+            dominio = (BRepGProp_Domain(cara),) if cara.NbChildren() else ()     # sin contornos: la superficie entera
+            return integral.Perform(BRepGProp_Face(cara), *dominio, *tolerancia)
+
+        aportes = []
+        for cara in caras(forma):
+            # las que saltea `VolumePropertiesGK`: internas, externas y sin superficie
+            if cara.Orientation() not in (TopAbs_FORWARD, TopAbs_REVERSED) or BRep_Tool.Surface_s(cara) is None:
+                continue
+            gauss = BRepGProp_Vinert()
+            integrar(cara, gauss)
+            aportes.append((cara, gauss.Mass()))
+        nada = 1e-9 * sum(abs(v) for _, v in aportes)       # solo el ruido de redondeo de un cero
+        volumen = duda = 0.0
+        for cara, aporte in aportes:
+            if abs(aporte) > nada:
+                gk = BRepGProp_VinertGK()
+                error = integrar(cara, gk, 1e-6)        # el error absoluto estimado; negativo si falló
+                aporte = gk.Mass()
+                duda += error if error >= 0 else math.inf
+            volumen += aporte
+        if not duda <= 1e-5 * abs(volumen):
+            raise ValueError("Gauss-Kronrod no llegó a la precisión pedida")
+        return volumen
     return _recordada((forma, "gk", None), medir)
 
 
@@ -1182,11 +1216,21 @@ def _problema_booleana(objetivo, herramienta, operacion, resultado, volumenes, c
         problema = _problema_booleana(*medida, volumenes, caras_intactas, revision_aristas)
         if problema is None or problema[0] < 2 or volumenes is None:
             return problema
+        fallos = []
+
+        def medir_gk(f):
+            try:
+                return _volumen_gk(f)
+            except Exception:
+                fallos.append(f)        # adentro se toma como «no se pudo medir» y aceptaría sin haber medido
+                raise
+
         try:
-            exactos = tuple(abs(_volumen_gk(f)) for f in (objetivo, herramienta))
-            return _problema_booleana(*medida, exactos, caras_intactas, revision_aristas, medir=_volumen_gk)
+            exactos = tuple(abs(medir_gk(f)) for f in (objetivo, herramienta))
+            segundo = _problema_booleana(*medida, exactos, caras_intactas, revision_aristas, medir=medir_gk)
         except Exception:  # noqa: BLE001 — sin la segunda medida vale la primera
             return problema
+        return problema if fallos else segundo
     if not (solidos(objetivo) and solidos(herramienta)):
         return None
     if resultado is None or resultado.IsNull() or esta_vacia(resultado):
