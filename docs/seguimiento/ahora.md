@@ -4,7 +4,6 @@ La única cola de trabajo. Lo que no está acá no se toma. Ordena este archivo.
 Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJECT_LOG.md`. Quién toma qué: [secciones.md](secciones.md).
 
 **Nivel 1 · Para la versión nueva (Gerardo, 24/12: la versión espera a Solevación y Vaciado; «Solo los 14», más B-2161) faltan:**
-- Inspeccionar: B-2305 (volumen mal medido; Velocidad comprueba si es regresión).
 - Ventana, en Windows: B-2137 (10 arranques limpios con el instalador).
 - B-1085, B-2022, el instalador y la vuelta del Auditor (de lo nuevo entra solo lo grave: dice bien y la pieza está mal, o falla una pieza común con las opciones de fábrica).
 - VERSION, instalador final, portón y humo.
@@ -14,7 +13,7 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 | Sesión | Nivel | Ítem | Qué |
 |---|---|---|---|
 | Sólido | 2 | B-549 |  |
-| Velocidad | 1 | B-2305 | Después B-1976, B-2304 y B-2306 |
+| Velocidad | 2 | B-1976 | Después B-2305 (resto), B-2304, B-2306, B-2313 y B-2314 |
 | Ventana | 1 | B-2137 | 10 arranques limpios con el instalador final |
 | Auditor | 1 | Vaciado | Auditoría propia |
 
@@ -23,7 +22,7 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 | Sesión | Ítems |
 |---|---|
 | Sólido | **Nivel 2:** B-549, B-548, B-2151, B-2152 |
-| Velocidad | **Nivel 1:** B-2305. **Nivel 2:** B-1976, B-2304, B-2306 |
+| Velocidad | **Nivel 2:** B-1976, B-2304, B-2305 (resto), B-2306, B-2313, B-2314 |
 | Ventana | **Nivel 2:** B-2150, B-2102, B-2108, B-2134, B-2158 |
 | Boceto | **Nivel 2:** B-2249, B-2250 y los demás de bocetos |
 

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-25 · B-2305 (booleanas).** Antes de rechazar por volumen se mide de nuevo con Gauss-Kronrod (`geo._volumen_gk`). `test_b2305_booleana_volumen_gk`. No era regresión (igual en 0.4.0). Queda Inspeccionar. Altas B-2313 y B-2314.
 - **2026-12-25 · B-2296, B-2297, B-2303 (Vaciado).** Casi macizo, punta de perno fino y pared fina en la boca. `test_b2296_vaciado_casi_macizo`, `test_b2303_vaciado_pared_en_la_boca`. Altas B-2305 y B-2306.
 - **2026-12-25 · Traspaso Ventana y archivos.** TANDA-27 = 945884f4 (+ esta nota): B-2219 y 124f6adf adentro, documentos aplicados. 275 archivos afectados 0 rojos, ruff y humo Linux OK. Falta Windows (VM 2223, chat maestro) y llevar a `main`. B-2296 y B-2297 van aparte.
 - **2026-12-25 · B-2219 y B-2218 (Vaciado).** Placas por niveles y cara por cara, como Fusion (padel 47 124,42). `test_b2219_vaciado_placa`, `test_b2219_vaciado_cara_por_cara`, `test_b2218…`. Altas B-2296 a B-2302.
