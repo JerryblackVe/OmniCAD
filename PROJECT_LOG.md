@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-25 · 0.5.0, suites de 9e79a2b7.** Linux 1 rojo (juez de B-39, corregido con B-2315). Windows: lo demás era reloj, verde al repetirlo solo o en la PC, menos b341 (B-2084) y b462 en la VM (B-2322). `test_sdk_lanzador_instalado` se saltea en Windows. Altas B-2317 a B-2325; B-2022 pasa a nivel 2.
 - **2026-12-25 · Versión 0.5.0 (preparada, sin publicar).** `VERSION`, CHANGELOG ([0.5.0] con «Lo principal» y 10 faltantes) y README es/en; rama `item/VERSION-050`. `notas_version.py 0.5.0`: menos de 125.000.
 - **2026-12-25 · B-2305 (booleanas).** Antes de rechazar por volumen se mide de nuevo con Gauss-Kronrod (`geo._volumen_gk`). `test_b2305_booleana_volumen_gk`. No era regresión (igual en 0.4.0). Queda Inspeccionar. Altas B-2313 y B-2314.
 - **2026-12-25 · B-2296, B-2297, B-2303 (Vaciado).** Casi macizo, punta de perno fino y pared fina en la boca. `test_b2296_vaciado_casi_macizo`, `test_b2303_vaciado_pared_en_la_boca`. Altas B-2305 y B-2306.
