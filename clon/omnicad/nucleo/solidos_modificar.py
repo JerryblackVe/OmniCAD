@@ -35,9 +35,11 @@ def _iniciar_opencascade():
     global BRepFilletAPI_MakeFillet, BRepGProp_Face, BRepIntCurveSurface_Inter, BRepLib
     global BRepOffsetAPI_DraftAngle, BRepOffsetAPI_MakeOffsetShape, BRepOffsetAPI_MakeThickSolid
     global BRepOffset_Analyse, BRepOffset_MakeOffset, BRepOffset_Skin, BRepPrimAPI_MakePrism, BRepTools
+    global BRep_Builder, TopoDS_Shell, TopoDS_Solid
     global BRep_Tool, ChFiDS_Concave, ChFiDS_Convex, ChFiDS_Tangential, Geom2dAPI_PointsToBSpline
     global GeomAPI_ProjectPointOnSurf, GeomAbs_Arc, GeomAbs_C2, GeomAbs_Cone, GeomAbs_Cylinder
     global GeomAbs_BSplineSurface, GeomAbs_BezierSurface
+    global GeomAbs_SurfaceOfExtrusion
     global GeomAbs_Circle, GeomAbs_Intersection, GeomAbs_Line, GeomAbs_Plane, GeomAbs_Sphere, GeomAbs_Torus
     global IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher
     global IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher, List_TopoDS_Shape, ShapeFix_Face, ShapeFix_Shape
@@ -47,7 +49,7 @@ def _iniciar_opencascade():
     global TopAbs_WIRE, TopAbs_IN, TopAbs_ON, BRepClass3d_SolidClassifier, BRepExtrema_IsInFace
     global TopoDS, TopoDS_Edge, TopoDS_Face, TopoDS_Shape, gp_Ax3, gp_Cylinder, gp_Dir, gp_GTrsf, gp_Lin
     global gp_Mat, gp_Pln, gp_Pnt, gp_Pnt2d, gp_Trsf, gp_Vec, gp_XYZ
-    from OCP.BRep import BRep_Tool
+    from OCP.BRep import BRep_Builder, BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d, BRepAdaptor_Surface
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Defeaturing, BRepAlgoAPI_Section, BRepAlgoAPI_Splitter
     from OCP.BRepBuilderAPI import (BRepBuilderAPI_Copy, BRepBuilderAPI_GTransform, BRepBuilderAPI_MakeEdge,
@@ -69,7 +71,7 @@ def _iniciar_opencascade():
     from OCP.GeomAbs import (GeomAbs_Arc, GeomAbs_BezierSurface, GeomAbs_BSplineSurface, GeomAbs_C1, GeomAbs_C2,
                              GeomAbs_Circle, GeomAbs_Cone,
                              GeomAbs_Cylinder, GeomAbs_Intersection, GeomAbs_Line, GeomAbs_Plane, GeomAbs_Sphere,
-                             GeomAbs_Torus)
+                             GeomAbs_SurfaceOfExtrusion, GeomAbs_Torus)
     from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
     from OCP.OCP.collections import (Array1_gp_Pnt2d, IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher,
                                      IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher, List_TopoDS_Shape)
@@ -81,7 +83,7 @@ def _iniciar_opencascade():
     from OCP.BRepClass3d import BRepClass3d_SolidClassifier
     from OCP.BRepExtrema import BRepExtrema_IsInFace
     from OCP.TopExp import TopExp, TopExp_Explorer
-    from OCP.TopoDS import TopoDS, TopoDS_Edge, TopoDS_Face, TopoDS_Shape
+    from OCP.TopoDS import TopoDS, TopoDS_Edge, TopoDS_Face, TopoDS_Shape, TopoDS_Shell, TopoDS_Solid
     from OCP.gp import (gp_Ax3, gp_Cylinder, gp_Dir, gp_GTrsf, gp_Lin, gp_Mat, gp_Pln, gp_Pnt, gp_Pnt2d, gp_Trsf,
                         gp_Vec, gp_XYZ)
 
@@ -1718,6 +1720,35 @@ def _tapa_curva_del_hueco(cavidad, cara, espesor):
     return tapas if len(tapas) == 1 else []
 
 
+_TOPE_ORDENES = 4       # shortcut: órdenes de caras que prueba el plan B; una cavidad de cientos de caras falla igual
+
+
+def _en_orden_fijo(forma, paso):
+    """B-2315: `forma` con las caras de cada cáscara en un orden que sale de su geometría, corrido `paso` lugares. El
+    desfase del núcleo las devuelve en un orden que cambia con las direcciones de memoria y las booleanas que siguen dan
+    distinto según él: con el mismo óvalo salía el vaciado, la pieza sin abrir o 2 mil mm³ de menos."""
+    def clave(cara):
+        return (BRepAdaptor_Surface(cara).GetType() == GeomAbs_Plane, -round(geo.area(cara), 4),
+                *np.round(np.ravel(geo.caja_envolvente(cara)), 4))
+
+    armar = BRep_Builder()
+    solidos = []
+    for solido in geo.solidos(forma):
+        nuevo = TopoDS_Solid()
+        armar.MakeSolid(nuevo)
+        for cascara in _unicos(solido, TopAbs_SHELL):
+            caras = sorted(geo.caras(cascara), key=clave)
+            corte = paso % len(caras)
+            orden = TopoDS_Shell()
+            armar.MakeShell(orden)
+            for cara in caras[corte:] + caras[:corte]:
+                armar.Add(orden, cara)
+            orden.Closed(True)
+            armar.Add(nuevo, orden)
+        solidos.append(nuevo)
+    return solidos[0] if len(solidos) == 1 else geo.compuesto(solidos)
+
+
 def _cascara_por_desfase(forma, caras, espesor):
     """Plan B de `_cascara` hacia adentro (`espesor` > 0) cuando MakeThickSolid no puede, p. ej. con caras B-spline de una
     solevación (T-04 de la prueba de tortura): se desfasa el cuerpo ENTERO hacia adentro con unión redondeada (la que el
@@ -1730,7 +1761,23 @@ def _cascara_por_desfase(forma, caras, espesor):
         if not caras or (curva and (len(caras) != 1 or not isinstance(BRep_Tool.Surface_s(caras[0]), Geom_BSplineSurface))):
             return None
         cavidad = _desfase_cuerpo(forma, -espesor, GeomAbs_Arc)
+        ordenes = min(len(geo.caras(cavidad)), _TOPE_ORDENES)
+    except geo.ErrorRecursos:
+        raise
+    except Exception:  # noqa: BLE001 — cualquier fallo del plan B deja el error original del kernel, que es el que se informa
+        return None
+    for paso in range(ordenes):     # B-2315: la misma pieza recorre siempre los mismos órdenes
+        resultado = _cortar_desfase(forma, caras, planos, curva, _en_orden_fijo(cavidad, paso), espesor)
+        if resultado is not None:
+            return resultado
+    return None
+
+
+def _cortar_desfase(forma, caras, planos, curva, cavidad, espesor):
+    """`forma` menos la `cavidad` de `_cascara_por_desfase` y un prisma por cada boca; None si no sale creíble."""
+    try:
         herramientas = [cavidad]
+        prismas = 0.0       # volumen de los prismas
         for cara, plano in zip(caras, planos, strict=True):
             tapas = (_tapa_curva_del_hueco(cavidad, cara, espesor) if curva else _tapa_del_hueco(cavidad, plano, espesor))
             if not tapas:
@@ -1749,12 +1796,14 @@ def _cascara_por_desfase(forma, caras, espesor):
                               or any(geo.se_tocan(prisma, c) for c in geo.caras(forma) if not c.IsSame(cara))):
                     return None
                 herramientas.append(prisma)
+                prismas += geo.volumen_exacto(prisma)
     except geo.ErrorRecursos:
         raise
     except Exception:  # noqa: BLE001 — cualquier fallo del plan B deja el error original del kernel, que es el que se informa
         return None
     antes = geo.volumen_exacto(forma)
     tope = antes - geo.volumen_exacto(cavidad) + 1e-4 * antes     # el hueco entero: los prismas solo sacan más
+    piso = antes - geo.volumen_exacto(cavidad) - prismas - 1e-4 * antes     # y no se puede sacar más que todo eso
     # B-1014: la unión de las herramientas a veces deja el cuerpo casi entero, válido y sin aviso; entonces, de a una
     # (y de a una a veces da aristas no manifold donde la unión anda: B-855)
     for juntas in (True, False):
@@ -1766,11 +1815,13 @@ def _cascara_por_desfase(forma, caras, espesor):
                 for herramienta in herramientas:
                     resultado = geo.booleano(resultado, herramienta, "cortar")
             if curva and (len(geo.solidos(resultado)) != 1 or len(_unicos(resultado, TopAbs_SHELL)) != 1
-                          or not geo.es_valida(resultado) or _cara_sigue_puesta(resultado, caras[0], espesor)):
+                          or not geo.es_valida(resultado)):
+                continue
+            if any(_cara_sigue_puesta(resultado, c, espesor) for c in caras):
                 continue
         except Exception:  # noqa: BLE001 — se prueba la otra forma; si ninguna sirve, rige el error del kernel
             continue
-        if geo.volumen_exacto(resultado) <= tope and not _resultado_imposible(forma, resultado, -espesor):
+        if piso <= geo.volumen_exacto(resultado) <= tope and not _resultado_imposible(forma, resultado, -espesor):
             return resultado
     return None
 
@@ -2594,6 +2645,9 @@ def _vaciar_controlado(forma, elegidas, ti, te, union, tangente, avisos, rapido,
                                        juicio)
         if ti:
             _control_hueco(forma, elegidas, ti, union, resultado, avisos, juicio)
+            quitadas = caras_en_cadena(forma, elegidas) if tangente else elegidas
+            if _NUEVO.get() and _ranura(forma, resultado, quitadas):     # lo guardado con la versión 2 no la tenía
+                raise geo.ErrorGeometria("⚠ El vaciado salió mal: probá otro espesor")
     except geo.ErrorRecursos:
         raise
     except Exception as e:  # noqa: BLE001 — también los crudos (linces cerrado: Standard_ConstructionError, V1==V2)
@@ -2639,11 +2693,15 @@ def _armar_niveles(forma, quitadas, ti, solo_si_desaparece=False):
         return None
 
 
+_SIN_CADENA = "Sin Cadena tangente: tomaba casi todo."
+
+
 def _vaciar_como_salga(forma, elegidas, ti, te, union, tangente, avisos, rapido, abierta_es_error, juicio):
     """El camino de siempre con sus controles y, hacia adentro, el de `_sin_lo_fino`: cuando el de siempre falla
     (B-2163, B-2164) o, en un paso nuevo y «afilado», cuando deja hueco un saliente que tenía que quedar macizo
     (B-2165, B-2174; lo ya guardado queda como estaba, con aviso)."""
-    marca = len(avisos) if avisos is not None else 0
+    avisos = [] if avisos is None else avisos      # B-2315: hace falta saber si la Cadena tangente se aplicó
+    marca = len(avisos)
     try:
         resultado = _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos, rapido, juicio)
         _control_final(forma, resultado, te, not elegidas)
@@ -2660,13 +2718,12 @@ def _vaciar_como_salga(forma, elegidas, ti, te, union, tangente, avisos, rapido,
             if fino.empalme and not _demasiado_grueso(forma, ti, hueco=not elegidas):
                 raise geo.ErrorGeometria(f"Vaciado: falla por el empalme de {fino.empalme:g} mm.") from error
             raise
-        if avisos is not None:
-            avisos[marca:] = fino.avisos
+        avisos[marca:] = fino.avisos
         return fino.resultado
     if not ti or juicio:        # `juicio` ya puesto: salió cara por cara con la cadena (B-2219), que ya lo juzgó
         return resultado
     if not _NUEVO.get():        # lo guardado queda como está: alcanza con avisar, sin pagar el otro camino
-        if avisos is not None and union == GeomAbs_Intersection and _hay_saliente_fino(forma, ti):
+        if union == GeomAbs_Intersection and _hay_saliente_fino(forma, ti):
             avisos.append("Saliente fino mal vaciado: editá el paso.")
         return resultado
     # con muchos agujeros o caras libres, otro vaciado cuesta segundos: se comparan solo si el control acusa al resultado
@@ -2674,7 +2731,8 @@ def _vaciar_como_salga(forma, elegidas, ti, te, union, tangente, avisos, rapido,
     if geo.es_forma_libre(forma) or sum(len(_unicos(c, TopAbs_WIRE)) - 1 for c in geo.caras(forma)) > TOPE_COMPARAR:
         juicio.extend(_juzgar(forma, elegidas, ti, resultado, union == GeomAbs_Intersection))
         agujeros = any(juicio)
-    fino = _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido, comparar=True, agujeros_tambien=agujeros)
+    fino = _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido, comparar=True, agujeros_tambien=agujeros,
+                        sin_cadena=_SIN_CADENA in avisos[marca:])
     if fino is None:
         return resultado
     if fino.resultado is None:
@@ -2686,8 +2744,7 @@ def _vaciar_como_salga(forma, elegidas, ti, te, union, tangente, avisos, rapido,
             or _juzgar(forma, elegidas, ti, fino.resultado, False)[0]):
         return resultado
     juicio.clear()
-    if avisos is not None:
-        avisos[marca:] = fino.avisos
+    avisos[marca:] = fino.avisos
     return fino.resultado
 
 
@@ -2736,7 +2793,7 @@ def _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos, rapid
     # B-536/B-1755: con empalmes, la cadena de una tapa se lleva el cuerpo (9 de 10 caras) y no queda qué vaciar
     resultado = _vaciar_elegidas(limpia, elegidas_limpias, ti, te, union, avisos, rapido)
     if avisos is not None:
-        avisos.append("Sin Cadena tangente: tomaba casi todo.")
+        avisos.append(_SIN_CADENA)
     return resultado
 
 
@@ -3091,6 +3148,55 @@ def _suprimir(forma, quitar, seguir):
     return simple, [TopoDS.Face(n) for c in seguir for n in (list(sacar.Modified(c)) or [c])]
 
 
+def _derecha(cara, n):
+    """¿La pared `cara` sube derecha en la dirección `n`? Plano, cilindro o extrusión."""
+    superficie = BRepAdaptor_Surface(cara)
+    tipo = superficie.GetType()
+    if tipo == GeomAbs_Plane:
+        return abs(float(_punto_normal(cara)[1] @ n)) < 1e-6
+    if tipo == GeomAbs_Cylinder:
+        eje = superficie.Cylinder().Axis().Direction()
+    elif tipo == GeomAbs_SurfaceOfExtrusion:
+        eje = superficie.Direction()
+    else:
+        return False
+    return abs(float(_np(eje) @ n)) > 1 - 1e-9
+
+
+def _esquina_viva(forma, quitar, seguir):
+    """B-2315: lo de `_suprimir` para el empalme que el núcleo no sabe quitar (el borde de una tapa de contorno spline:
+    contesta que terminó y la cara sigue). Solo en una extrusión (un fondo plano, paredes derechas, una tapa de un
+    contorno y `quitar` entre ellas): la esquina viva es el fondo extruido hasta la tapa. Si no lo es, None."""
+    if len(geo.solidos(forma)) != 1:
+        return None
+    resto = [c for c in geo.caras(forma) if not _contiene(quitar, c)]
+    planas = [(c, *_punto_normal(c)) for c in resto if BRepAdaptor_Surface(c).GetType() == GeomAbs_Plane]
+    for tapa, arriba, n in planas:
+        fondos = [(c, p) for c, p, m in planas if float(m @ n) < -1 + 1e-9]
+        if (len(_unicos(tapa, TopAbs_WIRE)) == 1 and len(fondos) == 1
+                and geo.area(fondos[0][0]) > geo.area(tapa)     # la tapa empalmada es la más chica de las dos
+                and all(c.IsSame(tapa) or c.IsSame(fondos[0][0]) or _derecha(c, n) for c in resto)):
+            break
+    else:
+        return None
+    alto = float((np.asarray(arriba) - np.asarray(fondos[0][1])) @ n)
+    viva = BRepPrimAPI_MakePrism(fondos[0][0], gp_Vec(*(n * alto))).Shape()
+    if alto <= 0 or not geo.es_valida(viva) or geo._volumen_gk(viva) <= geo._volumen_gk(forma):
+        return None
+    abiertas = []
+    for cara in seguir:     # las de `seguir`, por su plano: la extrusión las rehace
+        if BRepAdaptor_Surface(cara).GetType() != GeomAbs_Plane:
+            return None
+        p, m = _punto_normal(cara)
+        iguales = [c for c in geo.caras(viva) if BRepAdaptor_Surface(c).GetType() == GeomAbs_Plane
+                   and float(_punto_normal(c)[1] @ m) > 1 - 1e-9
+                   and abs(float((np.asarray(_punto_normal(c)[0]) - np.asarray(p)) @ m)) < 1e-6]
+        if len(iguales) != 1:
+            return None
+        abiertas.append(iguales[0])
+    return viva, abiertas
+
+
 class _Fino(NamedTuple):
     resultado: object           # None: había algo fino y no salió
     empalme: float | None       # radio del empalme suprimido
@@ -3225,15 +3331,17 @@ def _bajo_las_islas(caras, abiertas, ti):
     return placas
 
 
-def _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido, comparar=False, agujeros_tambien=True):
+def _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido, comparar=False, agujeros_tambien=True,
+                 sin_cadena=False):
     """El hueco hacia adentro por partes, con booleanas, cuando el kernel falla o miente sobre el cuerpo entero:
     B-2163/2164/2165/2174, un empalme de radio que no pasa del espesor, y un saliente o un puente de dos espesores o menos
     desaparecen (como Fusion: esquina interior viva, techo plano); B-2168/2169, los agujeros se tapan, se vacía el cuerpo
     tapado y se le saca cada agujero agrandado en el espesor (esquina viva en su fondo y los dos lados de un hueco
     partido). None si no hay nada de eso o no se puede medir; nunca da error: con `resultado` None rige el camino de
     siempre. `comparar`: el camino de siempre salió bien; solo interesa si hay algo que él puede hacer mal.
-    `agujeros_tambien` False: los agujeros ya se sabe que los hizo bien."""
-    empalme, quitadas, salientes, avisos, puntas = None, [], [], [], []
+    `agujeros_tambien` False: los agujeros ya se sabe que los hizo bien. `sin_cadena`: el de siempre no aplicó la Cadena
+    tangente, así que se compara aunque lo suprimido entre en ella (B-2315)."""
+    empalme, quitadas, salientes, avisos, puntas, cosida = None, [], [], [], [], False
     try:
         agujeros, puentes = _agujeros_y_puentes(forma, ti) if agujeros_tambien else ([], [])
         # con «redondeado» lo de siempre ya da la distancia justa: a comparar van solo los agujeros y puentes
@@ -3248,12 +3356,14 @@ def _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido, comparar=Fals
                 return None             # se pide abrir justo un empalme: no es este camino
             hecho = _suprimir(simple, quitadas, abiertas)
             if hecho is None:
+                hecho, cosida = _esquina_viva(simple, quitadas, abiertas), True
+            if hecho is None:
                 return _Fino(None, empalme, salientes, avisos)
             simple, abiertas = hecho
         sobran = _salientes_finos(simple, _analisis(simple, 1.0), ti) if afinar else []
         if sobran:
             salientes = [c for c in geo.caras(forma) if _contiene(sobran, c)]
-        if comparar and not (sobran or agujeros or puentes):
+        if comparar and not (sobran or agujeros or puentes or cosida):
             return None
         if sobran:
             # B-2297: la tapa de un saliente que desaparece no abre nada (como Fusion: el hueco no sube al perno)
@@ -3290,7 +3400,7 @@ def _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido, comparar=Fals
         # la cadena tangente del cuerpo original entra en lo suprimido: acá no se la sigue
         cortada = tangente and any(_contiene(quitadas + salientes, c) and not _contiene(puntas, c)
                                    for c in caras_en_cadena(forma, elegidas))
-        if cortada and comparar:
+        if cortada and comparar and not sin_cadena:
             return None             # lo de siempre pudo abrir la cadena entera: no hay qué comparar
         try:
             hueco = _hueco_de(llena, abiertas_llena, ti, union, tangente, avisos, rapido)
@@ -3302,8 +3412,11 @@ def _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido, comparar=Fals
         paredes = [c for c in geo.caras(simple) if not _contiene(abiertas, c)]
         resultado = geo.booleano(forma, hueco, "cortar")
         antes, vacio = geo.volumen_exacto(forma), geo.volumen_exacto(hueco)
+
+        def descuadra(volumen):     # B-2315: la integral por defecto erra hasta 2 mm³ en un empalme sobre spline
+            return abs(volumen(forma) - volumen(resultado) - volumen(hueco)) > 1e-6 * antes
         # Control: el hueco está entero dentro de la pieza y ninguna pared quedó más fina que lo pedido.
-        if (vacio <= 0 or abs(antes - geo.volumen_exacto(resultado) - vacio) > 1e-6 * antes
+        if (vacio <= 0 or (descuadra(geo.volumen_exacto) and descuadra(geo._volumen_gk))
                 or _distancia(hueco, geo.compuesto(paredes)) < ti - 1e-4
                 or len(geo.solidos(resultado)) < len(geo.solidos(forma))
                 # el fondo de un agujero abierto por su boca puede quedar suelto del resto, como en Fusion
@@ -3316,7 +3429,7 @@ def _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido, comparar=Fals
         _control_final(forma, resultado, te, not elegidas)
         _control_bordes(forma, resultado, True, avisos)
         if cortada:
-            avisos.append("Sin Cadena tangente: tomaba casi todo.")
+            avisos.append(_SIN_CADENA)
     except Exception:  # noqa: BLE001 — vía aparte: si falla, rige el camino de siempre
         return _Fino(None, empalme, salientes, avisos) if empalme or salientes else None
     return _Fino(resultado, empalme, salientes, avisos)
@@ -3503,6 +3616,48 @@ def _control_hueco(forma, quitadas, ti, union, resultado, avisos, juicio=()):
         avisos.append("Quedó un lado macizo: editá el paso.")
     elif redondeado:
         avisos.append("Adentro quedó redondeado." if _NUEVO.get() else "Adentro redondeado: editá el paso.")
+
+
+def _ranura(forma, resultado, quitadas):
+    """B-2315: ¿la pared quedó en cero en un filo? En el medio de una arista con quiebre entre dos caras curvas que se
+    conservan, el resultado no puede tener una cara que no sea ninguna de esas dos. El núcleo deja esa cuña en la punta
+    de un contorno de dos splines, con el volumen bien y el sólido «válido»."""
+    mapa = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+    filos = []
+    for arista in _unicos(forma, TopAbs_EDGE):
+        arista = TopoDS.Edge(arista)
+        caras = [TopoDS.Face(c) for c in _padres(mapa, arista)]
+        if (len(caras) != 2 or BRep_Tool.Degenerated_s(arista)
+                or any(_contiene(quitadas, c) or BRepAdaptor_Surface(c).GetType() == GeomAbs_Plane for c in caras)):
+            continue
+        t = sum(BRep_Tool.Range_s(arista)) / 2
+        try:
+            a, b = (_normal_en_arista(arista, c, t) for c in caras)
+        except Exception:  # noqa: BLE001 — arista sin curva en su cara: un control no inventa una falla
+            continue
+        if float(a @ b) < 1 - 1e-4:     # quiebre de casi 1° o más
+            filos.append((arista, [BRep_Tool.Surface_s(c) for c in caras]))
+    if not filos:
+        return False
+    mapa = _ancestros(resultado, TopAbs_EDGE, TopAbs_FACE)
+    aristas = [e for e in map(TopoDS.Edge, _unicos(resultado, TopAbs_EDGE)) if not BRep_Tool.Degenerated_s(e)]
+    cajas = np.array([geo.caja_envolvente(e) for e in aristas])     # (n, 2, 3): se descartan todas juntas
+    for arista, superficies in filos:
+        curva = BRepAdaptor_Curve(arista)
+        medio = curva.Value((curva.FirstParameter() + curva.LastParameter()) / 2)
+        punto, vertice = _np(medio), BRepBuilderAPI_MakeVertex(medio).Vertex()
+        for i in np.flatnonzero(((punto >= cajas[:, 0] - 1e-4) & (punto <= cajas[:, 1] + 1e-4)).all(axis=1)):
+            e = aristas[i]
+            if not geo.se_tocan(vertice, e, 1e-5):
+                continue
+            for vecina in _padres(mapa, e):
+                q = gp_Pnt(*map(float, _punto_normal(TopoDS.Face(vecina))[0]))
+                try:
+                    if all(GeomAPI_ProjectPointOnSurf(q, sup).LowerDistance() > 1e-3 for sup in superficies):
+                        return True
+                except Exception:  # noqa: BLE001 — sin proyección (un polo): un control no inventa una falla
+                    continue
+    return False
 
 
 def _control_final(forma, resultado, te, cerrado):
