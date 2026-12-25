@@ -43,7 +43,7 @@ def _enlazar(origen, destino, banderas, archivo=False):
     _montar(None, destino, banderas=_BIND | _REMOUNT | banderas)
 
 
-_RESERVADAS = ("/", "/proc", "/dev", "/paquete", "/trabajo")
+_RESERVADAS = ("/", "/proc", "/dev", "/paquete", "/trabajo", "/sys")
 
 
 def _rutas_lectura(texto):
@@ -61,8 +61,11 @@ def _rutas_lectura(texto):
 
 
 def _raiz(paquete, trabajo, lectura=()):
-    raiz = trabajo / ".aislamiento"
-    raiz.mkdir(mode=0o700)
+    # B-2295: la raíz no va en la carpeta de trabajo (la comparten los arranques del mismo plugin y el plugin la escribe): el
+    # tmpfs se monta sobre `/sys`, de root y nunca origen de un montaje; solo cambia en este espacio de montajes.
+    if os.path.lexists(trabajo / ".aislamiento"):       # lo que el plugin deje ahí se sigue rechazando (B-1631)
+        raise OSError(errno.EEXIST, "«.aislamiento» ocupada")
+    raiz = Path("/sys")
     _montar(None, "/", banderas=_REC | _PRIVATE)
     _montar("tmpfs", raiz, "tmpfs", _NOSUID | _NODEV, "size=16m,mode=755")
     # Solo ABI de bibliotecas del sistema Debian/Ubuntu x86-64; no /usr, /etc ni /home.

@@ -119,7 +119,7 @@ def envolver_python(trabajo, argv, lecturas, pythonpath):
     trabajo = Path(trabajo).resolve(strict=True)
     vacio = trabajo.parent / ".vacio"                  # el lanzador monta siempre /paquete: acá, una carpeta vacía
     vacio.mkdir(exist_ok=True)
-    try:                                                # la carpeta de trabajo se reutiliza: el lanzador exige su raíz vacía
+    try:                                                # el lanzador rechaza una `.aislamiento`: se quita la vacía que haya
         (trabajo / ".aislamiento").rmdir()
     except OSError:
         pass
