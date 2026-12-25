@@ -1774,11 +1774,42 @@ def _cascara_por_desfase(forma, caras, espesor):
     return None
 
 
+def _cavidad_cosida(cavidad, bocas, largo):
+    """B-2327: la cavidad con cada boca (tapa, normal) estirada `largo` mm hacia afuera en UN solo sólido: sin la tapa y
+    con los costados y la punta del prisma apoyado en ella, que comparten aristas. Así no hay unión de herramientas, que a
+    veces no sale (el prisma que arranca adentro cruza casi al ras la pared del hueco). None si no sale un sólido válido
+    (p. ej. la cavidad de varias cáscaras): se sigue por la unión."""
+    try:
+        if len(_unicos(cavidad, TopAbs_SHELL)) != 1:
+            return None
+        armar = BRep_Builder()
+        cascara, solido = TopoDS_Shell(), TopoDS_Solid()
+        armar.MakeShell(cascara)
+        tapas = [tapa for tapa, _ in bocas]
+        for cara in geo.caras(cavidad):
+            if not _contiene(tapas, cara):
+                armar.Add(cascara, cara)
+        for tapa, n in bocas:
+            prisma = BRepPrimAPI_MakePrism(tapa, gp_Vec(*(n * largo)))
+            base = prisma.FirstShape()
+            for cara in geo.caras(prisma.Shape()):
+                if not cara.IsSame(base):
+                    armar.Add(cascara, cara)
+        cascara.Closed(True)
+        armar.MakeSolid(solido)
+        armar.Add(solido, cascara)
+        BRepLib.OrientClosedSolid_s(solido)
+        return solido if geo.es_valida(solido) else None
+    except Exception:  # noqa: BLE001 — vía aparte: si falla, rige la unión de siempre
+        return None
+
+
 def _cortar_desfase(forma, caras, planos, curva, cavidad, espesor):
-    """`forma` menos la `cavidad` de `_cascara_por_desfase` y un prisma por cada boca; None si no sale creíble."""
+    """`forma` menos la `cavidad` de `_cascara_por_desfase` estirada por cada boca; None si no sale creíble."""
     try:
         herramientas = [cavidad]
         prismas = 0.0       # volumen de los prismas
+        bocas = []          # (tapa del hueco, normal hacia afuera)
         for cara, plano in zip(caras, planos, strict=True):
             tapas = (_tapa_curva_del_hueco(cavidad, cara, espesor) if curva else _tapa_del_hueco(cavidad, plano, espesor))
             if not tapas:
@@ -1798,6 +1829,9 @@ def _cortar_desfase(forma, caras, planos, curva, cavidad, espesor):
                     return None
                 herramientas.append(prisma)
                 prismas += geo.volumen_exacto(prisma)
+                bocas.append((tapa, n))
+        # B-2327: solo en un paso nuevo (lo guardado conserva sus caras) y con boca plana, lo medido en Windows
+        cosida = _cavidad_cosida(cavidad, bocas, espesor * 1.5) if _NUEVO.get() and not curva else None
     except geo.ErrorRecursos:
         raise
     except Exception:  # noqa: BLE001 — cualquier fallo del plan B deja el error original del kernel, que es el que se informa
@@ -1805,16 +1839,19 @@ def _cortar_desfase(forma, caras, planos, curva, cavidad, espesor):
     antes = geo.volumen_exacto(forma)
     tope = antes - geo.volumen_exacto(cavidad) + 1e-4 * antes     # el hueco entero: los prismas solo sacan más
     piso = antes - geo.volumen_exacto(cavidad) - prismas - 1e-4 * antes     # y no se puede sacar más que todo eso
-    # B-1014: la unión de las herramientas a veces deja el cuerpo casi entero, válido y sin aviso; entonces, de a una
-    # (y de a una a veces da aristas no manifold donde la unión anda: B-855)
-    for juntas in (True, False):
+    # B-2327: primero la cosida (un solo corte); si no, la unión de las herramientas. B-1014: la unión a veces deja el
+    # cuerpo casi entero, válido y sin aviso; entonces, de a una (y de a una a veces da aristas no manifold donde la unión
+    # anda: B-855)
+    for modo in ("cosida", "juntas", "sueltas"):
+        if modo == "cosida" and cosida is None:
+            continue
         try:
-            if juntas:
-                resultado = geo.booleano(forma, geo.unir_todos(herramientas), "cortar")
-            else:
-                resultado = forma
-                for herramienta in herramientas:
-                    resultado = geo.booleano(resultado, herramienta, "cortar")
+            resultado = forma
+            for herramienta in ([cosida] if modo == "cosida" else
+                                [geo.unir_todos(herramientas)] if modo == "juntas" else herramientas):
+                resultado = geo.booleano(resultado, herramienta, "cortar")
+            if modo == "cosida" and not geo.es_valida(resultado):
+                continue
             if curva and (len(geo.solidos(resultado)) != 1 or len(_unicos(resultado, TopAbs_SHELL)) != 1
                           or not geo.es_valida(resultado)):
                 continue
@@ -2239,7 +2276,17 @@ def _sin_pared_fina(forma, caras, espesor, union, plan_b):
     """B-2205: el plan B barre en recto la tapa del hueco y en una solevación la pared podía quedar más fina que lo pedido
     (0,9 mm en vez de 1 con rieles; hasta 0,01 en otras), con «ok». En un paso nuevo se prueba la unión redondeada del
     kernel (hacia adentro da la misma pared). Donde no puede, y en lo ya guardado, sale el plan B con aviso: convertirlo en
-    error dejaría sin vaciar piezas que hoy se vacían."""
+    error dejaría sin vaciar piezas que hoy se vacían.
+
+    B-2327: se prueba antes de medir: aunque la pared mida bien, el recto deja material de más en la boca de una pared
+    inclinada (y hasta un lado macizo). Antes se llegaba acá porque el solape del prisma la afinaba."""
+    if _NUEVO.get() and union != GeomAbs_Arc and geo.es_forma_libre(forma):
+        try:
+            return _cascara_sana(forma, caras, espesor, GeomAbs_Arc)
+        except geo.ErrorRecursos:
+            raise
+        except geo.ErrorGeometria:
+            pass
     try:
         # la pared es la distancia de lo sacado a las caras que se conservan: vale con cualquier forma de boca
         sacado = geo.booleano(forma, plan_b, "cortar")
@@ -2250,13 +2297,6 @@ def _sin_pared_fina(forma, caras, espesor, union, plan_b):
         raise
     except Exception:  # noqa: BLE001 — si no se puede medir, el resultado de siempre
         return plan_b
-    if _NUEVO.get() and union != GeomAbs_Arc and geo.es_forma_libre(forma):
-        try:
-            return _cascara_sana(forma, caras, espesor, GeomAbs_Arc)
-        except geo.ErrorRecursos:
-            raise
-        except geo.ErrorGeometria:
-            pass
     if (notas := _REDONDEADO.get()) is not None:
         notas.append("fina")
     return plan_b
