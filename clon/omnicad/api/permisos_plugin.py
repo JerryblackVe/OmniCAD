@@ -92,7 +92,7 @@ CAMBIA = frozenset("""
 ARCHIVOS = frozenset("""
     add_font_folder create_plastic_rule create_volumetric_lattice decal_view define_material
     delete_material delete_plastic_rule edit_appearance edit_canvas export export_animation_video
-    export_drawing export_hidden_line_svg export_mesh export_parameters export_sketch
+    export_drawing export_hidden_line_svg export_mesh export_parameters export_sketch export_viewer
     get_bill_of_materials get_import_report import_parameters insert_canvas insert_derive insert_dxf insert_file
     insert_svg inspect_f3d inspect_svg manage_appearance render_image run_graph save_document set_decal
     trace_image

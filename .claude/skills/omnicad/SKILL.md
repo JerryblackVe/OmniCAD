@@ -47,6 +47,10 @@ Reglas que evitan rehacer trabajo:
 - Si te equivocás en un paso que sí se aplicó: `undo` (y `redo`).
 - Para la receta completa del documento: `get_recipe` y `apply_recipe`.
 
+## Vista previa 3D para el usuario
+
+Al final del `execute_code` que arma la pieza: `llamar("export_viewer", {"path": "<carpeta>/<pieza>_visor.html", "overwrite": True})` (un `.html` sin internet, para girarla; la malla no pasa por la conversación). Abrilo si tenés navegador y sacá UNA captura (vale por `get_viewport_image`); si no, pasá la ruta. Comparala con lo pedido. Tras un `set_parameter`, llamala de nuevo.
+
 ## Selectores de caras y aristas (estilo CadQuery)
 
 Valen en `find_faces`, `find_edges`, `fillet`, `chamfer`, `shell`, `create_hole`, `draft`, `create_sketch`,

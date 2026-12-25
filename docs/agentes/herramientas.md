@@ -5,14 +5,14 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-511 herramientas en 16 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+512 herramientas en 16 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
 
 | Grupo | Herramientas | Para qué |
 |---|---|---|
-| [documento](#grupo-documento) | 72 | Archivo, escena, timeline y deshacer. |
+| [documento](#grupo-documento) | 73 | Archivo, escena, timeline y deshacer. |
 | [parametros](#grupo-parametros) | 7 | Medidas con nombre que gobiernan el modelo. |
 | [boceto](#grupo-boceto) | 76 | Bocetos 2D: geometría, restricciones y cotas. |
 | [vectores](#grupo-vectores) | 38 | Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas. |
@@ -107,6 +107,7 @@ Archivo, escena, timeline y deshacer.
 | [`get_profile_sketches`](#get_profile_sketches) | no | Bocetos que usa un paso del timeline (perfiles de una extrusión o revolución, ruta de un barrido…), en orden: lo mismo que abre «Editar boceto de perfil» en el timeline. |
 | [`manage_feature_groups`](#manage_feature_groups) | sí | Carpetas del timeline (Fusion: Organize features into groups). action=create junta dos o más pasos (steps, con name opcional); rename le cambia el nombre a una carpeta (group, name); ungroup borra la carpeta y deja sus pasos sueltos, en el mismo orden (Edit Group › Expand); list las muestra todas. |
 | [`duplicate_feature`](#duplicate_feature) | sí | Copia un paso del timeline (el Ctrl+C y Ctrl+V del timeline): mismo tipo y mismos parámetros, con id nuevo y nombre «X (1)», en el puesto donde el timeline inserta un paso nuevo (el marcador). |
+| [`export_viewer`](#export_viewer) | no | Vista previa 3D para el usuario: escribe UN .html sin internet con los cuerpos visibles (girar, acercar, mover, 6 vistas y medidas en mm) y devuelve la ruta y las medidas, nunca la malla. |
 
 ### `export_mesh`
 
@@ -876,6 +877,19 @@ Copia un paso del timeline (el Ctrl+C y Ctrl+V del timeline): mismo tipo y mismo
 - Parámetros:
   - `feature` (texto; obligatorio): id o nombre del paso a copiar.
 - CLI: `omnicad call duplicate_feature --doc pieza.omnicad feature=…`
+
+### `export_viewer`
+
+Vista previa 3D para el usuario: escribe UN .html sin internet con los cuerpos visibles (girar, acercar, mover, 6 vistas y medidas en mm) y devuelve la ruta y las medidas, nunca la malla. No hace falta exportar antes. Tras cambiar una medida, llamala de nuevo con overwrite=true.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `path` (texto; obligatorio): archivo .html a escribir.
+  - `bodies` (lista de texto o null; opcional, por defecto `null`): ids o nombres de los cuerpos (también los ocultos); vacío = los visibles.
+  - `overwrite` (true/false; opcional, por defecto `false`): true para reemplazar el archivo si ya existe.
+  - `create_folders` (true/false; opcional, por defecto `true`): true (por defecto) crea las carpetas de la ruta que no existen; false = FILE_NOT_FOUND.
+  - `include_hidden` (true/false; opcional, por defecto `false`): con bodies vacío, true muestra también los cuerpos ocultos en el navegador.
+- CLI: `omnicad call export_viewer --doc pieza.omnicad path=…`
 
 ## Grupo parametros
 
