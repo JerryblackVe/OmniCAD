@@ -306,6 +306,11 @@ Cada fila salió de comparar la pestaña SÓLIDO (y PLÁSTICO, CONSTRUIR, INSPEC
 | B-2304 | 2 | Sólido › Vaciado, cara más grande: portacarrete_min da 56.684,67 (Fusion 56.382,15), 0,5 % más | Abierto | Media | Igualar a Fusion | Chat maestro, tanda 27 | 2026-12-25 |
 | B-2305 | 1 | Inspeccionar › Volumen: `geo.volumen_exacto` mide mal el sólido de padel (58.274,03 contra 58.393,84). Sospecha sin comprobar: por eso fallan Agujero1 y Extrusión2 de su receta | Abierto | Media | Medir bien; Velocidad comprueba si es regresión | Chat maestro, tanda 27 | 2026-12-25 |
 | B-2306 | 2 | Sólido › Vaciado, 1 mm: 6 puntos a 0,905 mm en jabonera_bano y 8 a 0,71 mm en padel, con el volumen igual a Fusion (sin comprobar si Fusion los tiene) | Abierto | Media | Comparar con Fusion y dar la pared pedida | Chat maestro, tanda 27 | 2026-12-25 |
+| B-2307 | 2 | Sólido › Vaciado: 3 mm en pared de 5 tarda ~15 s y da un error de 3 renglones; queda en pantalla la previa vieja de 1 mm | Abierto | Media | Error de 1 renglón («3 mm no entra: bajá el espesor»), pronto y sin previa vieja | Chat maestro, tanda 27 (Windows) | 2026-12-25 |
+| B-2308 | 3 | Sólido › Solevación de un codo (2 círculos perpendiculares, sin riel): «La pared se angosta mucho: girá menos.» sale dos veces y el consejo no sirve (`solidos_crear_solevacion.py:878`, `superficies.py:2239`) | Abierto | Media | Un solo aviso, con un consejo que sirva | Chat maestro, tanda 27 (Windows) | 2026-12-25 |
+| B-2309 | 2 | Bocetos › Crear boceto: elegir XY/XZ/YZ en el Navegador solo resalta la fila, no entra al boceto (el botón «Superior (XY)» sí); `_seleccion_desde_navegador` (`ventana.py:3060`) no mira `_eleccion`. Ya estaba en main | Abierto | Media | Elegir el plano en el Navegador entra al boceto | Chat maestro, tanda 27 (Windows) | 2026-12-25 |
+| B-2310 | 3 | Plugins › Patrones PRO figura como «operacion» (sin nombre ni acento) en Objetos y en la barra de estado | Abierto | Media | Que figure con su nombre | Chat maestro, tanda 27 (Windows) | 2026-12-25 |
+| B-2311 | 3 | Cinta: «CREAR ▾» y «MODIFICAR ▾» quedan resaltados después de usar el menú | Abierto | Media | Que se apague el resaltado | Chat maestro, tanda 27 (Windows) | 2026-12-25 |
 
 ## Ensamblar (auditoría contra Fusion, 2026-10-25)
 
