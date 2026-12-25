@@ -174,6 +174,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
 
 ### Cambiado
+- **Cinta con nombres:** los botones muestran su nombre aunque la ventana no sea muy ancha; lo que no entra pasa al menú ▾ de su sección, sin perder ninguna herramienta (solo quedan íconos sueltos con letra muy grande en ventanas chicas).
 - **Vaciado, piezas sueltas:** si quedan, cada una es un cuerpo aparte.
 - **Solevación:** con «Dirección» entre dos círculos la pared sale como en Fusion. Lo guardado no cambia hasta que se edita.
 - **Bocetos más rápidos:** un boceto con cientos de curvas y cotas se redibuja antes, y una spline con desfase y una tangente o un punto fijo se arrastra con menos demora.

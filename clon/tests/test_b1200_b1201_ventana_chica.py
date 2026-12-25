@@ -122,7 +122,8 @@ def test_b1200b_ningun_titulo_de_grupo_sale_partido_al_medio(ventana):
 
 def _titulo_bien(t):
     completo = t.property("titulo_completo")
-    entra = lambda texto: t.fontMetrics().horizontalAdvance(texto) + 14 <= t.width()  # noqa: E731
+    aire = 4 if t.property("apretado") else 14      # el relleno del título según el tema (B-2316: aprieta por los botones)
+    entra = lambda texto: t.fontMetrics().horizontalAdvance(texto) + aire <= t.width()  # noqa: E731
     assert t.text() in (completo, CORTOS.get(completo), "▾"), t.text()
     if t.text() == "▾":
         assert not entra(completo) and not (completo in CORTOS and entra(CORTOS[completo])), completo

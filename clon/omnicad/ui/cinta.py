@@ -52,6 +52,11 @@ def accion_secundaria(owner, acciones, no_disponibles, ref):
     return a
 
 
+def _claves(items):
+    """Las claves de comando que ofrece el menú de un grupo, con las de sus submenús."""
+    return {c for it in items if it != SEP for c in (_claves(it[2]) if it[0] == "sub" else (it[2],))}
+
+
 def _segun_sus_acciones(sub):
     """Un submenú sin nada activo adentro queda en gris."""
     sub.setEnabled(any(a.isEnabled() for a in sub.actions() if not a.isSeparator()))
@@ -620,6 +625,9 @@ class Cinta(QWidget):
                 propias += [_i(d.ETIQUETA, f"sk_{t}") for t, d in BOCETOS.items() if f"sk_{t}" in self.acciones]
             if propias:
                 items = [*items, SEP, *propias]
+            # B-2316: un botón fijado desde otra sección que no entre en la cinta tiene que seguir en el menú de esta
+            if faltan := [c for c in rapidos if isinstance(c, str) and c not in _claves(items)]:
+                items = [*items, SEP, *(_i(self.acciones[c].property("titulo") or c, c) for c in faltan)]
             salida.append((titulo, rapidos, items))
         return [(t, [c for c in r if c not in self._ocultas], self._sin_ocultas(i)) for t, r, i in salida]
 
@@ -868,8 +876,9 @@ class Cinta(QWidget):
             b.ajustar()
 
     def ajustar_textos(self):
-        """Con la pestaña visible, elige el modo más completo que entra en el ancho de la cinta: botones con texto
-        bajo el ícono; si no, solo ícono; si tampoco, un botón por grupo y el resto en el menú de su título.
+        """Con la pestaña visible, deja en la cinta lo que entra a lo ancho. B-2316: los botones llevan su nombre; lo que
+        no entra va al menú del título de SU grupo, de a uno y del grupo más ancho. Solo ícono es el último recurso,
+        cuando ni un botón con nombre por grupo entra junto a los nombres de los grupos (H64: letra grande a 1024).
         B-495: el ancho de cada modo se mide en cada ajuste sumando los grupos (el `sizeHint` de la página queda
         en caché y no cambia con el estilo de los botones, y el mínimo de un grupo ya compactado falseaba la medida)."""
         pagina = self.pila.currentWidget()
@@ -903,20 +912,21 @@ class Cinta(QWidget):
             completo = t.property("titulo_completo")
             return min(t.fontMetrics().horizontalAdvance(x) for x in (completo, CORTOS.get(completo, completo)))
 
-        def preparar(con_texto, con_piso=False):
+        def preparar(con_texto, con_piso=False, mostrar=True):
             for grupo in grupos:
                 grupo.setMinimumWidth(piso_titulo(grupo) if con_piso else 0)
                 for b in grupo.findChildren(QToolButton, "boton_cinta"):
                     self._estilo_boton(b, con_texto)
                     b.setProperty("colapsado", False)
-                    b.show()
-            return ancho_pagina()
+                    if mostrar:
+                        b.show()
+            return ancho_pagina() if mostrar else 0
 
         disponible = self.pila.width()
-        if preparar(True) <= disponible or preparar(False) <= disponible:
+        if preparar(True) <= disponible:
             self._titulos_enteros(pagina, titulos)
             return
-        # Ni solo con íconos entra: se compacta de a UN botón por vez (el último del grupo más ancho),
+        # No entra todo: se compacta de a UN botón por vez (el último del grupo más ancho),
         # hasta que entre; antes se ocultaba el grupo entero menos su primer botón y a 1600 px
         # RESTRICCIONES caía de 13 botones a 1 de golpe, también los anclados por la persona.
         # B-495b: aquí se mide con el layout real (`totalSizeHint`), porque con la suma sola los botones se superponían.
@@ -934,14 +944,11 @@ class Cinta(QWidget):
             return {b for b in grupo.findChildren(QToolButton, "boton_cinta")
                     if b.defaultAction() is not None and b.defaultAction().property("clave") in personal}
 
-        def _ultimo_ocultable(grupo, exentos):
+        def _ocultables(grupo, exentos):
+            """Los botones que se pueden sacar, en orden de salida. Nunca el primero: queda como acceso al menú."""
             if grupo.objectName() == "zona_reorg":
-                return None     # P-421: el grupo que se reorganiza muestra todos sus botones
-            botones = grupo.findChildren(QToolButton, "boton_cinta")
-            for b in reversed(botones):     # nunca el primero del grupo: queda como acceso al menú
-                if b.isVisible() and b is not botones[0] and b not in exentos:
-                    return b
-            return None
+                return []     # P-421: el grupo que se reorganiza muestra todos sus botones
+            return [b for b in grupo.findChildren(QToolButton, "boton_cinta")[:0:-1] if b not in exentos]
 
         # La zona del primer grupo (Crear) se compacta la última: es la zona del primer botón visible
         # del primer widget del layout, sea o no un stretch el primer ítem.
@@ -955,26 +962,49 @@ class Cinta(QWidget):
                 primero = b.parentWidget()
                 break
         exentos = {g: _anclados(g) for g in grupos}
-        def compactar(con_piso):
-            preparar(False, con_piso)
-            for respetar_anclados in (True, False):     # al final, si aun no entra, caen también los anclados
-                while not entra():
-                    mejor = None
-                    for g in grupos:
-                        b = _ultimo_ocultable(g, exentos[g] if respetar_anclados else set())
-                        if b is None:
-                            continue
-                        orden = (g.sizeHint().width(), g is not primero)
-                        if mejor is None or orden >= mejor[0]:     # a igual ancho, cede el de más a la derecha
-                            mejor = (orden, b)
-                    if mejor is None:
-                        break
-                    mejor[1].setVisible(False)
-            return entra()
+        def orden_de_salida():
+            """De a un botón, del grupo más ancho (a igual ancho, el de más a la derecha); los anclados, al final."""
+            zona = {}
+            for g in grupos:
+                bs = g.findChildren(QToolButton, "boton_cinta")
+                zona[g] = sum(b.width() for b in bs) + g.layout().spacing() * (len(bs) - 1)
+            salida = []
+            for respetar_anclados in (True, False):
+                cola = {g: [b for b in _ocultables(g, exentos[g] if respetar_anclados else set()) if b not in salida]
+                        for g in grupos}
+                while any(cola.values()):
+                    g = max((g for g in reversed(grupos) if cola[g]), key=lambda g: (zona[g], g is not primero))
+                    b = cola[g].pop(0)
+                    zona[g] -= b.width() + g.layout().spacing()
+                    salida.append(b)
+            return salida
+
+        def compactar(con_texto, con_piso, al_minimo=False):
+            """Saca los menos botones con los que entra (`al_minimo`: todos los que se pueden): sacar uno nunca ensancha,
+            así que se busca el corte partiendo al medio (unas 5 medidas en vez de una por botón)."""
+            preparar(con_texto, con_piso, mostrar=False)     # qué se ve lo pone `sacar`: mostrar y esconder todo es lo caro
+            orden = orden_de_salida()
+            fijos = [b for g in grupos for b in g.findChildren(QToolButton, "boton_cinta") if b not in orden]
+            for b in fijos:
+                b.setVisible(True)
+
+            def sacar(n):
+                for i, b in enumerate(orden):
+                    b.setVisible(i >= n)
+                return entra()
+
+            entran = sacar(len(orden))
+            if not entran or al_minimo:
+                return entran
+            menos, mas = 0, len(orden)
+            while menos < mas:
+                medio = (menos + mas) // 2
+                menos, mas = (menos, medio) if sacar(medio) else (medio + 1, mas)
+            return sacar(mas)
 
         def cerrar(con_piso):
             for grupo in grupos:        # ni así: el título puede quedar más angosto que su ícono
-                grupo.setMinimumWidth(max(grupo.layout().itemAt(0).minimumSize().width() + 4,
+                grupo.setMinimumWidth(max(grupo.layout().itemAt(0).minimumSize().width(),      # sin aire: desbordaba (B-2316)
                                           piso_titulo(grupo) if con_piso else 0))
             self._titulos_enteros(pagina, titulos)
             return all(x.text() != "▾" for x in titulos)
@@ -986,19 +1016,60 @@ class Cinta(QWidget):
                 x.setText(texto)
                 # Qt le suma ~13 px de aire al título: en el último intento el grupo mide lo que mide su nombre
                 x.setMaximumWidth(x.fontMetrics().horizontalAdvance(texto) + 4 if cortos else 16777215)
-            con_piso = compactar(True)
+            con_piso = compactar(False, True)
             if not con_piso:
-                compactar(False)
+                compactar(False, False)
             return cerrar(con_piso)
 
-        # H64: con letra grande se suelta el aire entre tarjetas y el relleno del título antes que los nombres (los botones
-        # no cambian); si ni así entran todos, queda como siempre. Con ventanas donde seguro no entran, ni se prueba.
-        if not con_nombres() and sum(max(ancho_nombre(t) + 8, ANCHO_SOLO_ICONO + 4) + 2 for t in titulos) <= disponible:
-            self._apretar(pagina, grupos, titulos, True)
-            # B-1416: el nombre entero ensancha el grupo aunque después se lea la palabra corta: último intento con ellas
-            if not con_nombres() and not con_nombres(cortos=True):
-                self._apretar(pagina, grupos, titulos, False)
-                con_nombres()           # también quita el tope de ancho
+        def nombres_enteros():
+            """Con los botones ya decididos, el nombre entero del grupo donde la fila todavía tiene lugar."""
+            for x in titulos:
+                corto, tope = x.text(), x.maximumWidth()
+                x.setText(x.property("titulo_completo"))
+                if x.property("apretado"):
+                    x.setMaximumWidth(x.fontMetrics().horizontalAdvance(x.text()) + 4)
+                else:
+                    x.setMaximumWidth(16777215)
+                self._invalidar(pagina)     # `entra` cuenta de más (sirve para botones): acá, el ancho del layout
+                if pagina.layout().totalSizeHint().width() + HOLGURA_CINTA > disponible:
+                    x.setText(corto)
+                    x.setMaximumWidth(tope)
+
+        def botones_con_nombre():
+            """B-2316: cuántos botones entran se decide con el nombre entero de cada grupo. Si ni el mínimo entra, nombre
+            corto y tarjetas apretadas, sin reponer botones: así achicar la ventana nunca hace reaparecer uno."""
+            if compactar(True, True):
+                cerrar(True)
+                return True
+            for x in titulos:
+                x.setText(CORTOS.get(x.property("titulo_completo"), x.property("titulo_completo")))
+            for apretado in (False, True):
+                self._apretar(pagina, grupos, titulos, apretado)
+                for x in titulos if apretado else ():   # Qt le suma ~13 px al título: apretado, mide lo que su nombre
+                    x.setMaximumWidth(x.fontMetrics().horizontalAdvance(x.text()) + 4)
+                for con_piso in (True, False):      # el piso suma unos px por grupo: sin él puede entrar el mínimo
+                    if compactar(True, con_piso, al_minimo=True):
+                        nombres_enteros()
+                        cerrar(con_piso)
+                        return True
+            self._apretar(pagina, grupos, titulos, False)
+            return False
+
+        if not botones_con_nombre():
+            # Ni un botón con nombre por grupo: solo ícono.
+            for x in titulos:
+                x.setMaximumWidth(16777215)
+                x.setText(x.property("titulo_completo"))
+            if preparar(False) <= disponible:
+                self._titulos_enteros(pagina, titulos)
+            # H64: con letra grande se suelta el aire entre tarjetas y el relleno del título antes que los nombres (los
+            # botones no cambian); si ni así entran todos, queda como siempre. Donde seguro no entran, ni se prueba.
+            elif not con_nombres() and sum(max(ancho_nombre(t) + 8, ANCHO_SOLO_ICONO + 4) + 2 for t in titulos) <= disponible:
+                self._apretar(pagina, grupos, titulos, True)
+                # B-1416: el nombre entero ensancha el grupo aunque después se lea la palabra corta: último intento con ellas
+                if not con_nombres() and not con_nombres(cortos=True):
+                    self._apretar(pagina, grupos, titulos, False)
+                    con_nombres()           # también quita el tope de ancho
         for grupo in grupos:        # B-1201: un grupo que quedó en un solo botón lo usa para abrir su lista
             bs = grupo.findChildren(QToolButton, "boton_cinta")
             vis = [b for b in bs if not b.isHidden()]
@@ -1032,6 +1103,7 @@ class Cinta(QWidget):
                         break
             else:
                 x.setText("▾")
+            x.setMaximumWidth(ancho)    # B-2316: el nombre no ensancha la tarjeta ya medida (recortaba un botón)
 
     @staticmethod
     def _invalidar(pagina):
