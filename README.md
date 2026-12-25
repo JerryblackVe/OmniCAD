@@ -63,9 +63,9 @@ omnicad setup --cliente todos --aplicar  # conecta Claude Code, OpenCode y Cline
 
 Detalle: [docs/agentes/](docs/agentes/README.md).
 
-## Novedades de la 0.4.0
+## Novedades de la 0.5.0
 
-Pantalla de Inicio y pestañas, Voronoi 3D y orgánico, plugins, modo simple y una app mucho más rápida con piezas grandes.
+Vaciado y Solevación mucho más confiables, bocetos sobre caras curvas, Mover/copiar renovado, plugins más capaces con varios ya incluidos y un aspecto nuevo.
 Todo el detalle está en el [CHANGELOG](CHANGELOG.md) y en la [página de la versión](https://github.com/JerryblackVe/OmniCAD/releases/latest).
 
 ## Descargar (sin programar)

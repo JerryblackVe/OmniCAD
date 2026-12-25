@@ -66,9 +66,9 @@ omnicad setup --cliente todos --aplicar  # connects Claude Code, OpenCode and Cl
 
 Details: [docs/agentes/](docs/agentes/README.md) (Spanish).
 
-## What's new in 0.4.0
+## What's new in 0.5.0
 
-A Home screen and tabs, 3D and organic Voronoi, plugins, a simple mode and a much faster app with big parts.
+Much more reliable Shell and Loft, sketching on curved faces, a rebuilt Move/Copy, more powerful plugins with several included, and a new look.
 Full detail in the [CHANGELOG](CHANGELOG.md) (Spanish) and on the [release page](https://github.com/JerryblackVe/OmniCAD/releases/latest).
 
 ## Download (no coding needed)

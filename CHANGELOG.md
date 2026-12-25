@@ -8,6 +8,22 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ## [No publicada]
 
+## [0.5.0] — 2026-12-25
+
+### Lo principal
+- **Vaciado mucho más confiable:** salen muchas piezas que antes daban error y se corrigieron casos en que daba por buena una pieza casi maciza o mal vaciada.
+- **Solevación como en Fusion:** con rieles, cerrada, con línea central y con dirección, y avisa cuando la pared queda muy fina.
+- **Dibujar sobre caras curvas:** bocetos, Extruir, relieve y grabado sobre cilindros, conos y paredes curvas.
+- **Mover/copiar renovado:** flechas con enganche, punto de giro, teclado, guías y regla en vivo.
+- **Plugins mucho más capaces:** tarjetas, asas y dibujos propios; cada uno corre aislado y solo puede lo que aprobaste.
+- **Herramientas nuevas incluidas:** Patrones PRO, Cortar y unir, Anotaciones, Celosía, y Trazador y Organizador, que vienen prendidos de fábrica.
+- **Para quien recién empieza:** el modo simple muestra dibujos, nombres de todos los días y una frase de qué hace cada cosa.
+- **Cara nueva:** pantalla de Inicio renovada, tema Graphite Emerald y toda la apariencia en un solo lugar.
+- **Más rápido:** bocetos grandes, Unir, abrir archivos y los análisis de Inspeccionar.
+- **Intercambio con otros programas:** DXF y SVG conservan arcos y elipses; STEP y .f3d conservan los componentes.
+- **Ojo si venís de la 0.4.0:** se quitaron la chapa metálica y los espacios vacíos (Diseño generativo, Fabricación, Electrónica).
+- **Patrón cambió:** el de la cinta lo reemplaza Patrones PRO; los diseños viejos abren igual y se siguen editando.
+
 ### Agregado
 - **Extruir sobre caras curvas:** al extruir un dibujo hecho sobre una cara curva, arrastrar hacia afuera agrega y hacia adentro corta, con vista previa. Se elige «Curvo» (sigue la cara) o «Recto» (frente plano y lados paralelos).
 - **Plugins, tarjetas que quedan abiertas:** aplican cada cambio al momento, con sus botones y un «Cerrar».
@@ -69,7 +85,6 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins › lo que había antes del paso:** un plugin que reacciona al mouse o al teclado con una tarjeta abierta puede mirar el modelo tal como estaba antes del paso que se edita, así lo que mide no se corre porque el paso ya cambió el diseño.
 - **Plugins › componentes y bocetos enteros:** un campo de plugin puede pedir un componente (se elige en el navegador) o un boceto entero (en el navegador o tocando su paso en el timeline), además de cuerpos, caras y demás.
 - **Plugins › probar la previa sin ventana:** un asistente de IA que prueba un plugin con `send_plugin_input` recibe también los dibujos que la vista previa del plugin mostraría con los valores de la tarjeta (o el error de esa vista).
-- **Plugins › guía:** la guía de plugins explica lo que ya existía y no se veía (copias con el mismo aspecto que el original, patrón sobre una ruta y cómo proyectar sobre una cara curva).
 - **Plugins › geometría:** un plugin puede unir, cortar o intersecar dos formas, pedir la caja que envuelve una pieza y agrandar o achicar un perfil con un margen (los agujeros hacen lo contrario), solevar entre secciones, convertir un texto en letras para extruir, girar o mover una forma con una matriz pedir el largo, un punto y la tangente a lo largo de una ruta de aristas y partir un sólido con una cara, sin armar esas cuentas por su cuenta.
 - **Plugins › campos ocultos:** un plugin puede guardar datos propios en su tarjeta sin mostrarlos (celdas, una nota), y un asa propia puede cargar, además de medidas, un texto o las celdas elegidas.
 - **Plugins › trabajos largos:** un plugin puede lanzar un cálculo largo sin trabar la ventana: abajo, junto al timeline, se ve cómo avanza con un botón «Cancelar», y al terminar avisa si salió bien, falló o se canceló.
@@ -194,7 +209,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Mover/copiar:** el original se ve con una caja punteada fina y una sola guía por eje; la tríada toma el color de Preferencias › Asas.
 - **Mover componentes:** con los contactos prendidos, el aviso de choque aparece mientras arrastrás, no solo al soltar.
 - **Mover/copiar:** las teclas que mueven la pieza con la tarjeta abierta (flechas y RePág/AvPág) se pueden cambiar en Preferencias › Atajos.
-- **Tema › Identidad (nuevo, por defecto):** verde azulado de marca (#007F78) sobre fondo oscuro (#20262E), con derivados claros de la misma paleta para que todo se lea (los textos dejan de salir azules). Los temas anteriores quedan intactos y se pueden seguir eligiendo en Preferencias › General.
+- **Tema › Identidad (nuevo):** verde azulado de marca (#007F78) sobre fondo oscuro (#20262E), con derivados claros de la misma paleta para que todo se lea (los textos dejan de salir azules). Los temas anteriores quedan intactos y se pueden seguir eligiendo en Preferencias › General.
 - **Tarjetas de comando:** las esquinas ahora son redondeadas (radio mediano), los campos y botones llevan el mismo radio con más aire y anillo de foco en el color de acento, la cabecera muestra el ícono en una insignia suave, en todas las tarjetas flotantes (comandos, herramienta de boceto, patrón, simetría y render). El Navegador también va como tarjeta flotante redondeada, y campos, botones, grupos y listas llevan radio en toda la interfaz; los botones de solo texto (diálogos, preferencias y el selector de plano) llevan la misma cara con borde y fondo en toda la app.
 - **Preferencia › General:** el árbol de páginas y el contenido van como tarjetas flotantes redondeadas, el buscador queda inset y los botones en una banda de pie separada. General conserva solo los ajustes de cada día; lo técnico (ViewCube, agentes IA) vive en su subpágina Avanzado, las casillas se ven encendidas de un vistazo y Aplicar y Cancelar llevan la misma caja que en las tarjetas.
 - **Cinta:** la barra flota con marco redondeado sobre la ventana, cada grupo es su propia tarjeta separada (sin línea divisoria), la pestaña activa va en píldora y el Asistente IA queda destacado a la derecha. Los menús de grupo abren como tarjeta flotante en dos columnas por secciones, divididas entre sí, sin scroll, conservando el ⋮ de anclar (también al recorrerlo con el teclado) y el arrastre a un grupo; los grupos se acomodan a la izquierda en una fila predecible, juntos y en orden, y el fondo de cada grupo va translúcido al 40 % sobre la barra. Si la ventana no alcanza para todo, los botones se ocultan de a uno desde el final de cada grupo (respetando los anclados) en vez de grupos enteros. Los íconos llevan contorno más marcado para leerse a tamaño chico.
@@ -215,6 +230,16 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Bocetos:** editar un boceto guardado antes ya no lo deja en conflicto ni le corre puntos.
+- **Bocetos:** después de empalmar o biselar líneas que no se tocaban, cambiar la medida de una sigue alargándola o acortándola.
+- **Bocetos:** el ángulo escrito al dibujar una línea se respeta con todos sus decimales.
+- **Bocetos:** la medida de un punto a la punta de una curva libre ahora mide hasta la punta.
+- **Bocetos:** los textos y objetos vectoriales con fórmula cambian apenas editás la cota, sin terminar el boceto.
+- **Bocetos:** Ctrl+Mayús+Z ahora rehace dentro del boceto.
+- **Bocetos, boceto vacío:** pide elegir una herramienta en vez de decir «Totalmente restringido».
+- **Cubo de orientación:** su menú suma «Ajustar la vista» y las zonas para hacer clic son más grandes.
+- **Splines recortadas:** «Restringir automáticamente» y la cuenta de lo que falta fijar ya no toman puntos que no se ven.
+- **Agentes (MCP y CLI):** mover un punto de una curva con desfase encadenado ya no corre la curva original.
 - **Combinar, Extruir y Agujero:** algunos cortes buenos se rechazaban con «da un imposible» y ahora salen.
 - **Vaciado:** ya no dice que salió bien cuando deja un lado sin vaciar o la pieza casi maciza; quitar la punta de un perno o nervio fino ya no deja el hueco mal calculado, y junto a biseles en la boca no quedan tiras de pared más finas que la pedida.
 - **Vaciado:** piezas con agujeros abocardados, rincones entrantes, una cadena tangente larga o un mango redondeado ahora se vacían como en Fusion.
@@ -239,7 +264,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Desfase en el boceto:** arrastrar una curva con desfase es mucho más fluido, sus otros puntos se quedan quietos, la forma no salta al soltar, avisa si la copia se cruza y sigue todo el contorno unido con Coincidente.
 - **Bocetos, restricciones en conflicto:** concéntrica, tangente, paralela y cotas de ángulo que chocan avisan sin aplastar círculos ni líneas; el dibujo queda como estaba.
 - **Cotas:** la medida escrita queda puesta al hacer clic afuera, cambiar el ancho o el alto deja quieto un lado, cada cota muestra su nombre y ninguna queda por debajo de 0,001 mm ni fuera de la pantalla.
-- **Boceto en documentos en pulgadas:** las cajas, tarjetas y avisos principales muestran y leen pulgadas.
+- **Boceto en pulgadas:** en documentos en pulgadas, las cotas, las cajas de medida, las tarjetas y los avisos (cotas, desfase, redondeo, espiral, texto) muestran y leen pulgadas.
 - **Espejar, girar, mover y patrones en el boceto:** ya no se deshacen las cotas ni se corren el origen, el centro, los empalmes de las copias o la figura original.
 - **Spline:** recortarla o partirla ya no la llena de puntos, y con simetría o patrón las manijas quedan iguales a la original.
 - **Boceto 3D:** se puede cambiar el ángulo entre líneas paralelas; no admite radios imposibles ni cosas creadas después; lo que ahí no sirve se ve en gris.
@@ -303,7 +328,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Vaciado:** ya no dice que salió bien cuando la pieza queda maciza o mala (avisa y la deja como estaba), y un vaciado de malla guardado antes sin hueco vuelve a abrir con aviso. Tampoco deja la pieza partida en dos al vaciar sobre una Solevación «Suave» con peso alto.
 - **Mover/copiar de punto a punto:** tocar una cara o una arista toma un punto (vértice, medio, centro o centro de un hueco), que se ve marcado antes del clic.
 - **Boceto, números y figuras:** escribir un número con una figura a medias ya no la cancela, y una medida demasiado chica avisa «Muy chica» en vez de crear una figura de 0 mm.
-- **Boceto, cotas:** la medida de referencia del alto sirve para fijar el ancho del mismo rectángulo, y la cota de ángulo aparece junto a su línea. Lo que cierra un círculo con una medida de referencia avisa en el momento, no al terminar el boceto.
+- **Boceto, cotas:** la cota de ángulo aparece junto a su línea, y lo que cierra un círculo con una medida de referencia avisa en el momento, no al terminar el boceto.
 - **Boceto 3D, ángulos:** al cambiar el ángulo entre dos líneas gira solo la más nueva y ninguna cambia de largo.
 - **Boceto, tarjetas:** la de objetos vectoriales ya no queda en pantalla al terminar ni corta botones con letra grande, y la del texto no tapa el dibujo en ventana chica.
 - **Editar cotas:** un empalme o un agujero hecho después ya no salta a otra arista o cara sin avisar; en diseños guardados antes, el paso avisa si pudo haber tomado otra.
@@ -371,7 +396,6 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Espejar:** el desfase de una spline queda del lado correcto.
 - **Boceto por API (agentes):** girar, borrar cotas, dibujar y ubicar cotas parten de lo que se ve; una pieza acotada ya no se deforma.
 - **Cara de desfase:** al achicar un contorno que llega casi en ángulo recto a una pared fija (letras en relieve, por ejemplo) ya no queda una cara finita de más, sin espesor.
-- **Boceto en pulgadas:** las cotas y las cajas de medida muestran y leen pulgadas. También los avisos (cotas, desfase, redondeo, espiral, texto).
 - **Arco de punto central:** un barrido negativo va para el otro lado y queda como cota; un barrido 0 se rechaza.
 - **Fijar:** lo que se fijó en grupo se suelta de a uno.
 - **Arrastrar puntos:** el punto sigue al mouse sin tirones.
@@ -389,7 +413,6 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Texto:** al cambiar un texto ya extruido (o usado por otro comando), la pieza sigue al texto nuevo; si no puede saber qué letras seguir, avisa.
 - **Boceto:** si no se puede guardar al terminar, el editor sigue abierto con todo y dice por qué.
 - **Cotas ligadas:** borrar o renombrar una cota que otras usan ya no rompe el boceto; al reabrirlo se mueven en el momento.
-- **Avisos:** con la letra grande ya no salen cortados.
 - **Engrosar una cara suelta o una solevación ancha:** una sola cara de una superficie lisa (solevación de un círculo a una ranura) ya no falla con «probá menos», y Engrosar de la solevación círculo → rectángulo 245 × 65 da el sólido en vez de «sólido inválido». Engrosar la cadena del filete de una rosca y unirla al eje anda.
 - **Desfasar y Engrosar superficies:** revisan su resultado sin la medida lenta de área; el desfase «agudo» de una solevación círculo → rectángulo 245 × 65 tarda 12,1 → 4,0 s y Engrosar de una lámina reglada 1,3 → 0,4 s (Linux, ya en caliente); el resultado es el mismo. Engrosar la solevación círculo → rectángulo revisa los cruces en 1,9 → 1,1 s y tarda 2,4 → 1,9 s (Linux). Desfase «agudo» y Engrosar simétrico de esa solevación, que tardaban y fallaban con «se cruza sola», ahora dan el resultado: hacia adentro 13,2 → 4,6 s y simétrico 18,8 → 6,9 s con la app recién abierta (Linux); un desfase que de verdad se pliega se rechaza en 1 s en vez de 112 s.
 - **Barrido › mensajes claros:** cuando un barrido no sale, dice por qué (Paralela que deja el perfil de canto, esquina casi plana) en vez de «sólido inválido»; `edit_feature` acepta los mismos nombres que `sweep`; «Rail» pasó a «Carril».
@@ -443,7 +466,6 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Parámetros:** el nombre de un parámetro puede tener hasta 100 letras; uno más largo da un aviso claro en vez de quedar guardado.
 - **Caja de herramientas (tecla S, modo simple):** los nombres largos, como «Redondear un borde», se parten en dos renglones en vez de verse cortados. Suma Superficie, Construir e Inspeccionar al panel «¿Qué querés hacer?» (Hacer una lámina, Pegar láminas, Medir distancias…), con su frase en la tarjeta.
 - **Preferencias › Cinta:** las herramientas que no tienen ícono (Abrir, Acerca de…) ya no quedan con el texto corrido a la izquierda del resto de la lista.
-- **Tarjetas:** con una selección obligatoria sin elegir o un valor que el paso rechaza (por ejemplo Ancho 0), el botón Aceptar queda gris y se enciende al corregirlo.
 - **Centro de masa y volumen:** una pieza vaciada hacia los dos lados (por ejemplo una solevación con la tapa abierta) ya no da el volumen 0,4 % corto ni el centro de masa corrido más de medio milímetro.
 - **Bocetos › Perfil giratorio:** elegir un eje del origen con «Arista recta o eje» ya no cierra el programa con un error.
 - **Bocetos › restricción repetida:** el aviso es corto y se lee entero en la barra de estado.
@@ -464,8 +486,6 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Bocetos › Elipse y Rectángulo de 3 puntos:** si el tercer clic cae sobre el eje (ancho 0), avisa y queda esperando otro clic; antes tiraba los dos clics ya marcados.
 - **Vaciado hacia adentro:** un perno con una ranura en la cabeza ya se vacía hacia adentro (hueco cerrado o sin la base), con cualquier espesor; antes daba error. Un vaciado de 3 mm de una caja empalmada y unida que fallaba ahora sale bien. Con «Agudo», el fondo de los agujeros ciegos queda con la esquina viva, y una pieza con agujeros que parten el hueco queda vaciada de los dos lados. Ya se puede quitar una sola cara redondeada, y si la pieza ya está hueca el mensaje lo dice. Vuelve a salir sin tapa y base en cajas con todas las aristas redondeadas.
 - **Plugins › cortes sin cuerpo elegido:** un plugin ya puede tomar como objeto un paso Extruir › Cortar (o Unir) hecho con el cuerpo automático, por ejemplo para repetirlo en patrón; antes decía que el paso no había dejado cuerpos.
-- **Plugins › paquetes de pip:** `get_plugin_permissions` dice que un plugin instalado con pip corre dentro de OmniCAD, sin proceso aparte ni permisos, y la guía lo avisa.
-- **Plugins › documentación:** el plan, los avisos y la ayuda del SDK ya no dicen que un plugin `.whl` corre sin aislar ni que su aprobación nunca se renueva.
 - **Plugins › lo que declara un plugin aislado:** OmniCAD solo acepta las bases de operación y los atributos de plugin conocidos; un plugin que declara otra cosa no carga (antes podía hacer importar cualquier módulo de OmniCAD).
 - **Plugins › mensajes raros:** un plugin que manda un mensaje ilegible o un error mal formado ya no rompe con un error interno: se lo detiene y la tarjeta dice que el plugin falló.
 - **Plugins › mallas de campo:** `show_field_mesh` ya no deja acumular mallas sin límite: hasta 20 capas por diseño y hasta el triple de vértices que de triángulos permitidos.
@@ -476,7 +496,6 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins › mensajes sin pedir:** un plugin aislado que habla solo o escribe sin parar en su salida de errores ya no hace crecer la memoria de OmniCAD: se descarta lo que sobra y se detiene al que no para.
 - **Plugins › plugin que no para:** un plugin aislado que manda pedidos sin parar ya no puede dejar colgado a OmniCAD: la llamada vence en su plazo y se detiene al plugin.
 - **Plugins › aislamiento en Windows:** cada plugin Python corre aislado en su propio perfil, así un plugin ya no puede leer ni reescribir la carpeta de trabajo de otro.
-- **Verificación desde el MCP:** `run_checks` solo acepta rutas dentro de `tests/` y unas pocas opciones de pytest; antes cualquier opción (`-p`, `-c`…) podía hacer correr código de otra carpeta.
 - **Plugins › herramientas de la app:** un plugin aislado ya no puede pisar archivos tuyos, cerrar otras pestañas ni tocar los datos de otro plugin con solo el permiso de mirar; cada herramienta de OmniCAD está en una lista permitida para plugins y las nuevas quedan negadas hasta clasificarlas.
 - **Preferencias › Restablecer todo:** ahora es un borrador: ves el cambio, pero solo vale al Aplicar o Aceptar; Cancelar devuelve todo como estaba.
 - **Modo simple › «Más opciones»:** las tarjetas (p. ej. Patrón rectangular) siempre se abren con «Más opciones» cerrado; solo el modo experto recuerda si lo dejaste abierto.
@@ -518,7 +537,6 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Mover/copiar:** «Punto a punto», «Punto a posición» y «Rotar» sin datos ya no muestran un error rojo: piden el punto o el eje y Aceptar queda gris, como en Fusion.
 - **Mover/copiar (velocidad):** al arrastrar, el cuerpo se ve moverse al instante: su malla ya hecha se mueve en lugar de volver a calcularse (esfera: 63 ms → 0,5 ms por cuadro, medido).
 - **Tarjetas:** los mensajes de error llevan un solo ícono, ya no «✖ ⚠» juntos.
-- **Ensamblar:** una pieza unida a un componente lo sigue siempre al mover ese componente con otra unión, sin importar cuál unión se creó primero.
 - **Plugins:** al elegir un plugin, sus botones (Actualizar, Eliminar…) aparecen en su lugar de inmediato, ya no se ven un instante encima del texto de arriba.
 - **Uniones:** en el Navegador una unión se renombra con clic derecho › «Renombrar…», F2 o doble clic.
 - **Borrar un componente activo:** el aviso nombra el cuerpo como lo ves en el Navegador, no el paso interno.
