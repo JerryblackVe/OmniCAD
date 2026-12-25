@@ -217,7 +217,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ### Corregido
 - **Vaciado:** ya no dice que salió bien cuando deja un lado sin vaciar.
 - **Vaciado:** piezas con agujeros abocardados, rincones entrantes, una cadena tangente larga o un mango redondeado ahora se vacían como en Fusion.
-- **Vaciado de placas con relieve:** ahora sale en segundos, con la misma medida que Fusion, donde antes daba error o quedaba casi maciza.
+- **Vaciado de placas con relieve:** ahora sale en segundos donde antes daba error o quedaba casi maciza.
 - **Cortar y unir:** en una ventana chica ya se ven el ancho y la profundidad sin bajar.
 - **Extrusión delgada:** una pared más gruesa que la curva ahora sale recortada; si no se puede, lo dice en un renglón.
 - **Bocetos:** al terminar una spline con doble clic ya no queda un punto de más encimado al último, que impedía extruirla como pared delgada.
