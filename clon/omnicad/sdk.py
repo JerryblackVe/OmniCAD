@@ -805,7 +805,7 @@ def _comprobar_dependencia(nombre, minima):
     if nombre not in CARGADOS:
         motivo = ERRORES_CARGA.get(nombre)
         raise ValueError(f"Necesita el plugin «{nombre}»" + (f", que no cargó: {motivo}" if motivo else
-                                                           ": instalalo y activalo en Archivo › Plugins"))
+                                                           ": instalalo y activalo en Archivo › Administrar plugins"))
     version = CARGADOS[nombre].version
     if minima is not None and (version is None or _es_mas_vieja(version, minima)):
         raise ValueError(f"Necesita el plugin «{nombre}» {minima} o más nuevo; tiene {version or 'una versión sin leer'}")
@@ -1701,7 +1701,7 @@ class Plugin:
         return guardar_preferencias(self._id_cargado(), valores)
 
     def preferencia(self, clave, etiqueta, defecto, *, ayuda="", tipo=None, opciones=None):
-        """Declara una opción persistente (bool, int, float o str) que se edita en Archivo › Plugins › Preferencias
+        """Declara una opción persistente (bool, int, float o str) que se edita en Archivo › Administrar plugins › Preferencias
         y con `set_plugin_settings`. SDK 1.54, `tipo` (el valor por defecto es siempre un `str`): «secreto» (clave o
         token: se escribe tapado y nunca se muestra en la API; el plugin lo lee igual con `preferencias`), «lista»
         (una de `opciones`, hasta 50 textos; el valor por defecto es una de ellas) o «carpeta» (una carpeta que exista;

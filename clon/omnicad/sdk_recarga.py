@@ -57,7 +57,7 @@ def recargar(nombre, en_uso=()):
     """Vuelve a cargar el plugin activado `nombre`. `en_uso`: tipos de operación de los diseños abiertos; si la versión
     nueva ya no trae uno de los suyos, no se cambia nada. Devuelve {"id", "tools", "operations"}."""
     if nombre not in (*sdk.autorizados(), sdk_macros.ID) and nombre not in sdk_comandos_nativos.activos():
-        raise ValueError(f"El plugin {nombre!r} no está activado (Archivo › Plugins)")
+        raise ValueError(f"El plugin {nombre!r} no está activado (Archivo › Administrar plugins)")
     prefijo = f"plugin_{nombre}__"
     coincidencias = [(punto, ruta) for punto, ruta in sdk._entradas() if punto.name == nombre]
     raices = {punto.module.split(".", 1)[0] for punto, _ruta in coincidencias} - {"omnicad"}

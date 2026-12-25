@@ -462,7 +462,7 @@ $ omnicad plugin-plot normalizada.csv --x-column 0 --y-column 1 --json
 
 ### plugin-task
 
-Corre la tarea de un plugin nativo autorizado (Archivo › Plugins) sobre una copia de los cuerpos, muestra el avance y
+Corre la tarea de un plugin nativo autorizado (Archivo › Administrar plugins) sobre una copia de los cuerpos, muestra el avance y
 espera el resultado. Requiere que `plugin-isolation` indique que el aislamiento está disponible.
 
 ```

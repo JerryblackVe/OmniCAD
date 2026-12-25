@@ -4,7 +4,7 @@ from test_sdk_campos import ventana  # noqa: F401 (es el fixture)
 
 def test_en_inicio_queda_y_pasa_al_diseno(ventana):  # noqa: F811
     ventana.mostrar_inicio()
-    ventana.aviso_flotante("No cargó «roto»: ver Archivo › Plugins", detalle="roto: falta algo")
+    ventana.aviso_flotante("No cargó «roto»: ver Archivo › Administrar plugins", detalle="roto: falta algo")
     ventana.aviso_flotante("Tu placa de video no mostraba la ventana.")
     aviso = ventana._aviso_inicio
     assert aviso.isVisible() and not aviso._t.isActive() and not ventana.area.toast.isVisible()

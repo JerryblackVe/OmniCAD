@@ -37,7 +37,7 @@ Si te ayuda, una donación me ayuda a seguir.
 - **Archivos:** proyecto `.omnicad` abierto; exporta STL, OBJ, 3MF, PLY, STEP, IGES y BREP; importa STEP, DXF, SVG y `.f3d` de Fusion.
 - **Inspección:** volumen, masa, distancias, interferencias, desmoldeo, cebra, curvatura, sección y centro de masa.
 - **Asistente IA:** un chat que diseña la pieza, con API o con tu Claude Code, Codex u OpenCode (los detecta solo).
-- **Plugins:** instalá, activá o borrá plugins (`.whl`) en Archivo › Plugins ([docs/plugins](docs/plugins/README.md)).
+- **Plugins:** instalá, activá o borrá plugins (`.whl`) en Archivo › Administrar plugins ([docs/plugins](docs/plugins/README.md)).
 - **Interfaz:** pantalla de Inicio, pestañas de documento, 9 temas y temas propios, modo simple y experto.
 - **Kernel:** [OpenCascade](https://dev.opencascade.org/) (B-rep), el mismo tipo de núcleo que usan los CAD comerciales.
 

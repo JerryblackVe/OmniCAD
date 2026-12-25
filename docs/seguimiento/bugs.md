@@ -325,6 +325,8 @@ Cada fila salió de comparar la pestaña SÓLIDO (y PLÁSTICO, CONSTRUIR, INSPEC
 | B-2328 | 2 | Doc de agentes › `omnicad tools --markdown` en una PC con plugins o macros propios los mete en `docs/agentes/herramientas.md`; hoy hay que correrlo con `OMNICAD_SIN_FABRICA=1` y `OMNICAD_PLUGINS=,` | Abierto | Baja | Que la doc generada nunca incluya plugins ni macros de la PC | Chat maestro, vista 3D | 2026-12-25 |
 | B-2329 | 2 | Agentes › `render_image` muestra franjas verticales en caras curvas; visto una vez, sin confirmar la causa | Abierto | Media | Confirmar y, si es real, sombreado liso | Sesión de la vista 3D | 2026-12-25 |
 | B-2332 | 3 | Tarjetas de plugins › un error largo sale cortado («…o el mar…» en «Relleno de cara»): no se puede leer entero | Abierto | Baja | Que el mensaje entre en su renglón o se lea entero, en cualquier tarjeta de plugin | Capturas de Gerardo: `evidencias/relleno_cara_demo/captura_error_1.png` y `captura_error_2.png` (PC); sin reproducir | 2026-12-25 |
+| B-2333 | 2 | Vaciado hacia adentro quitando una cara curva tangente a las vecinas (ranura estadio, caja con cantos redondos de 5, 14 o 15 mm): queda algo de material de más junto a la boca | Abierto | Media | Que no sobre material, o medirlo en Fusion y mostrar que es igual | Auditor: 26 de 228 casos, 1 a 4 puntos macizos de más; sale del kernel, igual antes y después de B-2326; sin comparar con Fusion | 2026-12-25 |
+| B-2334 | 3 | Vaciado de un archivo de la 0.4.0 («todo junto», cerrado, 1 mm): el volumen salta entre 16.197,07 y 16.195,36 mm³ al reabrirlo | Abierto | Baja | Que dé siempre lo mismo | Auditor, igual en 9e79a2b7 y 3d48c252; archivo x_step_todo_junto+cerrado1.0c | 2026-12-25 |
 
 ## Ensamblar (auditoría contra Fusion, 2026-10-25)
 

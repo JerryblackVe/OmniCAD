@@ -1380,7 +1380,7 @@ class VentanaPrincipal(QMainWindow):
         return botones.get(caja.clickedButton())
 
     def recargar_plugin(self, nombre, ruta=None, aceptados=()):
-        """P-407 (ver `recarga_plugins`): lo usan Archivo › Plugins y, para agentes, la herramienta reload_plugin."""
+        """P-407 (ver `recarga_plugins`): lo usan Archivo › Administrar plugins y, para agentes, la herramienta reload_plugin."""
         from . import recarga_plugins
         return recarga_plugins.recargar(self, nombre, ruta, aceptados)
 
@@ -1615,11 +1615,11 @@ class VentanaPrincipal(QMainWindow):
         def nombres(ids):
             return f"«{ids[0]}»" if len(ids) == 1 else f"{len(ids)} plugins"
         if fallos := sorted(sdk.ERRORES_CARGA):
-            texto = f"No cargó {nombres(fallos)}: ver Archivo › Plugins"
+            texto = f"No cargó {nombres(fallos)}: ver Archivo › Administrar plugins"
             detalle = "\n".join(f"{n}: {sdk.ERRORES_CARGA[n]}" for n in fallos)
         elif nuevos := [n for n in sorted(sdk_fabrica.PENDIENTES) if sdk_fabrica.pide_permisos(n)]:
             texto = f"Actualizar {nombres(nuevos)} pide tu permiso"
-            detalle = "Archivo › Plugins › Actualizar… (si está activo, destildalo y reiniciá)."
+            detalle = "Archivo › Administrar plugins › Actualizar… (si está activo, destildalo y reiniciá)."
         else:
             return
         self.aviso_flotante(texto[:60], detalle=detalle)

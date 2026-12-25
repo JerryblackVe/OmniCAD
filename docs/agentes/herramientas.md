@@ -6561,7 +6561,7 @@ Cualquier operación, receta, código y guía.
 | [`get_plugin_data`](#get_plugin_data) | no | Lee lo que un plugin guardó dentro del archivo, en el documento o en un cuerpo, y el número de formato de esos datos (`version`; 1 si el archivo no trae número). |
 | [`set_plugin_data`](#set_plugin_data) | sí | Guarda datos de un plugin dentro del archivo, en el documento o en un cuerpo: reemplaza los que había y {} los borra. |
 | [`migrate_plugin_data`](#migrate_plugin_data) | sí | Pasa los datos que un plugin cargado guardó en el archivo al formato actual del plugin (sus @migrar_datos encadenadas), en un solo paso de deshacer. |
-| [`check_plugin_package`](#check_plugin_package) | no | Revisa un paquete de plugin (.whl o .omplugin) sin importar ni ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Plugins lo rechazaría. |
+| [`check_plugin_package`](#check_plugin_package) | no | Revisa un paquete de plugin (.whl o .omplugin) sin importar ni ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Administrar plugins lo rechazaría. |
 | [`test_plugin`](#test_plugin) | no | Prueba un plugin .whl (o su carpeta) con casos de un archivo JSON: entrada, resultado esperado, volumen o caja envolvente. |
 | [`get_plugin_capabilities`](#get_plugin_capabilities) | no | Qué ofrece esta OmniCAD a los plugins: la versión del SDK y cada capacidad opcional (paneles vivos, trabajos largos, macros…) con true o false. |
 | [`list_plugin_showcase`](#list_plugin_showcase) | no | La vitrina de plugins: los oficiales de ejemplo (con el enlace de su release cuando ya está publicada), el tema de GitHub «omnicad-plugin» donde se encuentran los de la comunidad y los pasos para publicar uno propio. |
@@ -6570,7 +6570,7 @@ Cualquier operación, receta, código y guía.
 | [`sign_plugin`](#sign_plugin) | no | Firma un paquete .whl: escribe «<paquete>.whl.sig» al lado, con la firma de su sha256. |
 | [`verify_plugin_signature`](#verify_plugin_signature) | no | Dice si un paquete .whl está firmado y si la firma cierra: sin firma (unsigned), de un firmante de confianza (trusted), de uno desconocido (untrusted) o rota (invalid). |
 | [`list_plugin_signers`](#list_plugin_signers) | no | Lista los firmantes de confianza de esta PC: de quién se acepta la firma de un plugin como «de confianza». No cambia qué plugins corren ni sus permisos. |
-| [`trust_plugin_signer`](#trust_plugin_signer) | no | NO suma nada: confiar en un firmante lo decide la persona en Preferencias › Firmantes de confianza (o Archivo › Plugins › Firmantes…), no un agente. list_plugin_signers muestra la lista. |
+| [`trust_plugin_signer`](#trust_plugin_signer) | no | NO suma nada: confiar en un firmante lo decide la persona en Preferencias › Firmantes de confianza (o Archivo › Administrar plugins › Firmantes…), no un agente. list_plugin_signers muestra la lista. |
 | [`untrust_plugin_signer`](#untrust_plugin_signer) | no | NO quita nada: sacar a un firmante de la lista lo decide la persona en Preferencias › Firmantes de confianza. list_plugin_signers muestra la lista. |
 | [`pack_plugin`](#pack_plugin) | no | Arma el paquete .whl instalable de un plugin desde su carpeta con pyproject.toml, sin pip ni red, y lo valida como al instalarlo. |
 | [`reload_plugin`](#reload_plugin) | sí | Vuelve a cargar un plugin ya activado (.whl, o .omplugin con tarjeta) sin cerrar OmniCAD, para probar un cambio de su código, y recalcula sus pasos. |
@@ -6728,7 +6728,7 @@ Lista los plugins instalados o autorizados: si cargaron, el motivo si no cargaro
 
 ### `design_plugins`
 
-Los plugins que usa el diseño abierto con la versión con que se guardó, y cuáles faltan (sus pasos quedan congelados): `state` es active, error (no cargó), off (instalado, sin activar) o missing. Solo informa: instalar y activar un .whl lo decide la persona en Archivo › Plugins.
+Los plugins que usa el diseño abierto con la versión con que se guardó, y cuáles faltan (sus pasos quedan congelados): `state` es active, error (no cargó), off (instalado, sin activar) o missing. Solo informa: instalar y activar un .whl lo decide la persona en Archivo › Administrar plugins.
 
 - Modifica el documento: no.
 - Parámetros: ninguno.
@@ -6879,7 +6879,7 @@ Pasa los datos que un plugin cargado guardó en el archivo al formato actual del
 
 ### `check_plugin_package`
 
-Revisa un paquete de plugin (.whl o .omplugin) sin importar ni ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Plugins lo rechazaría. En un .whl, `touches` dice qué toca (lee, cambia el diseño, archivos, internet, otros programas): sale de leer su código, no es un límite. Devuelve `sha256` del archivo: `install_native_plugin` y `update_native_plugin` lo exigen, así se instala justo lo que se revisó.
+Revisa un paquete de plugin (.whl o .omplugin) sin importar ni ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Administrar plugins lo rechazaría. En un .whl, `touches` dice qué toca (lee, cambia el diseño, archivos, internet, otros programas): sale de leer su código, no es un límite. Devuelve `sha256` del archivo: `install_native_plugin` y `update_native_plugin` lo exigen, así se instala justo lo que se revisó.
 
 - Modifica el documento: no.
 - Parámetros:
@@ -6915,7 +6915,7 @@ La vitrina de plugins: los oficiales de ejemplo (con el enlace de su release cua
 
 ### `download_plugin`
 
-Baja un plugin (.whl o .omplugin) de una release de GitHub a una carpeta temporal y lo revisa sin ejecutarlo, como `check_plugin_package`. Solo https y solo github.com, con tope de tamaño. NO lo instala ni lo activa: la persona lo instala en Archivo › Plugins (con su diálogo de permisos y firma) o con `install_native_plugin` y el `sha256` que devuelve acá.
+Baja un plugin (.whl o .omplugin) de una release de GitHub a una carpeta temporal y lo revisa sin ejecutarlo, como `check_plugin_package`. Solo https y solo github.com, con tope de tamaño. NO lo instala ni lo activa: la persona lo instala en Archivo › Administrar plugins (con su diálogo de permisos y firma) o con `install_native_plugin` y el `sha256` que devuelve acá.
 
 - Modifica el documento: no.
 - Parámetros:
@@ -6961,7 +6961,7 @@ Lista los firmantes de confianza de esta PC: de quién se acepta la firma de un 
 
 ### `trust_plugin_signer`
 
-NO suma nada: confiar en un firmante lo decide la persona en Preferencias › Firmantes de confianza (o Archivo › Plugins › Firmantes…), no un agente. list_plugin_signers muestra la lista.
+NO suma nada: confiar en un firmante lo decide la persona en Preferencias › Firmantes de confianza (o Archivo › Administrar plugins › Firmantes…), no un agente. list_plugin_signers muestra la lista.
 
 - Modifica el documento: no.
 - Parámetros:
@@ -7008,7 +7008,7 @@ Corre los temporizadores de los plugins (@plugin.temporizador) que ya les toca, 
 
 ### `install_native_plugin`
 
-Instala un plugin nativo .omplugin (motores de Windows o Linux fuera de proceso) sin ejecutarlo. Hace falta el `sha256` que dio `check_plugin_package` (o `download_plugin`) sobre ese mismo archivo: si el archivo cambió, no instala nada. Queda inactivo hasta que la persona lo autorice en Archivo › Plugins.
+Instala un plugin nativo .omplugin (motores de Windows o Linux fuera de proceso) sin ejecutarlo. Hace falta el `sha256` que dio `check_plugin_package` (o `download_plugin`) sobre ese mismo archivo: si el archivo cambió, no instala nada. Queda inactivo hasta que la persona lo autorice en Archivo › Administrar plugins.
 
 - Modifica el documento: no.
 - Parámetros:

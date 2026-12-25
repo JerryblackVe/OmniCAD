@@ -4,7 +4,7 @@ Carpeta `<datos>/plugins_nativos/`:
 - `<id>/<sha16>/`: contenido extraído y verificado una sola vez por versión.
 - `<id>/registro.json`: la versión vigente (SHA-256, manifiesto, tamaño y fecha de cada archivo). Es la fuente de verdad.
 - `<id>/config.json`: valores del usuario; sobreviven a las actualizaciones.
-- `concesiones.json`: autorizaciones locales {id: identidad}. Solo las escribe la ventana (Archivo › Plugins); ninguna
+- `concesiones.json`: autorizaciones locales {id: identidad}. Solo las escribe la ventana (Archivo › Administrar plugins); ninguna
   herramienta del catálogo llama a `conceder`, y `OMNICAD_PLUGINS` no las toca (eso es solo para `.whl`).
 """
 import hashlib
@@ -230,7 +230,7 @@ def _preparar(copia, datos, sha, actualizar, esperado=None):
 
 
 def instalar(ruta, sha256=None):
-    """Instala sin autorizar: queda inactivo hasta que la persona lo autorice en Archivo › Plugins. Con `sha256`
+    """Instala sin autorizar: queda inactivo hasta que la persona lo autorice en Archivo › Administrar plugins. Con `sha256`
     (P-518), solo si el paquete es exactamente el que se revisó."""
     from . import sdk
     return almacen.guardar(ruta, carpeta(), sdk._id_valido, lambda: set(sdk.plugins_instalados()),

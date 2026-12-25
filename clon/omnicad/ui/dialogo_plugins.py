@@ -1163,7 +1163,7 @@ class DialogoPluginFaltante(QDialog):
                 return
             try:
                 if Path(ruta).suffix.lower() == ".omplugin":
-                    raise ValueError("los .omplugin se instalan en Archivo › Plugins")
+                    raise ValueError("los .omplugin se instalan en Archivo › Administrar plugins")
                 if instalar_rueda(self, ruta, self.nombre, self.version) is None:
                     return
             except Exception as exc:

@@ -1,6 +1,6 @@
 """P-579: los firmantes de confianza de los plugins (firma de .whl, P-516): ver, agregar y quitar.
 
-La misma lista sirve de página de Preferencias y de ventana suelta desde Archivo › Plugins. Agregar o quitar
+La misma lista sirve de página de Preferencias y de ventana suelta desde Archivo › Administrar plugins. Agregar o quitar
 se guarda en el acto (no espera a Aceptar): es una lista de esta PC, no una preferencia de la interfaz."""
 import re
 
@@ -132,7 +132,7 @@ class PaginaFirmantes(QWidget):
 
 
 class DialogoFirmantes(QDialog):
-    """La lista suelta, desde Archivo › Plugins."""
+    """La lista suelta, desde Archivo › Administrar plugins."""
 
     def __init__(self, parent=None):
         super().__init__(parent)

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-25 · B-2316 y P-614 (cinta).** Nombres a la vista, lo que no entra va al ▾ de su sección; enchufe y botón «Plugins ▾» en todas las pestañas; el menú se llama «Administrar plugins…». `test_b2316_cinta_nombres`, `test_p614_boton_plugins`. Mirada en Windows a 1366, 1920 y 2560; aprobada por Gerardo. Altas B-2333, B-2334, P-616.
 - **2026-12-25 · Vista 3D (`export_viewer`, MCP y CLI).** El documento a un `.html` 3D sin internet: `io_archivos/visor_html.py`, `api/herramientas_visor_html.py`, `tests/test_visor_html.py`. Medido contra 3D Builds: 1,4 min y 7.469 tokens escritos contra 2,53 min y 14.205. Altas B-2328 y B-2329.
 - **2026-12-25 · 0.5.0, suites de 9e79a2b7.** Linux 1 rojo (juez de B-39, corregido con B-2315). Windows: lo demás era reloj, verde al repetirlo solo o en la PC, menos b341 (B-2084) y b462 en la VM (B-2322). `test_sdk_lanzador_instalado` se saltea en Windows. Altas B-2317 a B-2325; B-2022 pasa a nivel 2.
 - **2026-12-25 · Versión 0.5.0 (preparada, sin publicar).** `VERSION`, CHANGELOG ([0.5.0] con «Lo principal» y 10 faltantes) y README es/en; rama `item/VERSION-050`. `notas_version.py 0.5.0`: menos de 125.000.

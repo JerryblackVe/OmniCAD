@@ -21,7 +21,7 @@ DLL de Windows (`KERNEL32`, `ntdll`). En Linux usa la `libc` del sistema (glibc)
 
 ## Instalar y probar
 
-En OmniCAD: Archivo › Plugins › Instalar plugin…, elegí el `.omplugin` y autorizalo. La tarea «Escalar malla»
+En OmniCAD: Archivo › Administrar plugins › Instalar plugin…, elegí el `.omplugin` y autorizalo. La tarea «Escalar malla»
 recibe una copia de la malla y su `escala` (0,01 a 100).
 
 A mano, sin OmniCAD: `target/release/motor entrada.stl salida.stl 2` (`motor.exe` en Windows; desde una carpeta con
@@ -70,7 +70,7 @@ Para conservar solo las tareas anteriores, empaquetar(formato=3).
 
 El formato 5 declara una autoprueba: carga la biblioteca local, comprueba la
 versión y escala [1,2,3] por 2. El resultado esperado es [2,4,6].
-Después de autorizar el plugin se comprueba desde Archivo › Plugins o
+Después de autorizar el plugin se comprueba desde Archivo › Administrar plugins o
 `omnicad plugin-diagnose motor_nativo --engine motor`.
 Para generar sin autoprueba, empaquetar(formato=4).
 
