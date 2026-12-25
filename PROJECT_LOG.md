@@ -1,4 +1,9 @@
 ## Registro
+- **2026-12-25 · B-2219 y B-2218 (Vaciado).** Placas por niveles y cara por cara, como Fusion (padel 47 124,42). `test_b2219_vaciado_placa`, `test_b2219_vaciado_cara_por_cara`, `test_b2218…`. Altas B-2296 a B-2302.
+- **2026-12-24 · Tanda 27.** `item/TANDA-27`: mezcla B-1982, B-1956, B-2205 y REF-4C. B-1333 y B-1419 cerradas sin código nuevo (2 vueltas de 113 verdes en Windows; arregló 987a9eb6). Altas B-2208 a B-2212, B-2217, B-2218 y B-2219 (cerradas), B-2220, B-2254, B-2256 a B-2261, B-2264 y B-2280 a B-2290. B-2263 y B-2218 entran arregladas.
+- **2026-12-24 · B-2263.** El reintento sin cadena perdía la orientación de la base (`geo._cara_copiada`); B-2169 confirma el punto corrido. `test_b2170…::test_b2263`, `test_b2169…`.
+- **2026-12-24 · Vaciado, tanda 27.** B-2243, B-2168, B-2169, B-2172, B-2173 y B-2175: agujero fino tapado, fondo vivo, dos lados huecos, piezas sueltas aparte. `test_b2243…`, `test_b2169…`, `test_b2173…`, `test_vaciado_control`.
+- **2026-12-24 · Solevación y referencias, tanda 27.** B-1956, B-1959, B-1964 y B-478 (cintura) como Fusion; REF-4C devuelve los avisos al abrir. `test_b1956…`, `test_solido25…`, `test_b478…`, `test_ref1…`.
 - **2026-12-25 · Traspaso Ventana y archivos.** TANDA-27 = a996dadc + nota. Suite Linux en 038a7165: 2 rojos, tokens (arreglado) y ren04 (B-2255). Faltan B-2219 (al OK del maestro) y 124f6adf; re-correr patrones_pro y fábrica, Windows, humo y `~/coordinador/v219/docs_tanda27.py` (antes, cerrar ahí B-2219).
 - **2026-12-24 · Tanda 26, cierre.** P-609 y B-2201 con mouse 8/8 en Windows, abanico de 40 mm ±0,05 %; B-2202 cerrado. B-2207: Patrones sin copias en el aire (`test_en_cara_pared_extruida_abierta_no_pone_copias_en_el_aire`).
 - **2026-12-24 · Tanda 26.** `item/TANDA-26`: mezcla SOLEV-26, B-2205, B-1982, P-609, BOCETO lotes 35, 37 y 39A y NIVELES. Docs: filas cerradas y B-2237 a B-2253 y B-2255.

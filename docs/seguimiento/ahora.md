@@ -4,9 +4,8 @@ La única cola de trabajo. Lo que no está acá no se toma. Ordena este archivo.
 Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJECT_LOG.md`. Quién toma qué: [secciones.md](secciones.md).
 
 **Nivel 1 · Para la versión nueva (Gerardo, 24/12: la versión espera a Solevación y Vaciado; «Solo los 14», más B-2161) faltan:**
-- Sólido: B-1956 y B-1959. Velocidad: B-2243 (agujero que no se tapa hacia afuera, sin aviso).
-- Ventana, en Windows: B-1333, B-1419 y B-2137 (10 arranques limpios con el instalador).
-- Ya hechos, esperan la tanda 27: B-1964 (resto), B-478, B-2169 y B-2168 (hacia adentro).
+- Sólido: B-2296 y B-2297 (Vaciado; los hace Velocidad en `item/B-2296`).
+- Ventana, en Windows: B-2137 (10 arranques limpios con el instalador).
 - B-1085, B-2022, el instalador y la vuelta del Auditor (de lo nuevo entra solo lo grave: dice bien y la pieza está mal, o falla una pieza común con las opciones de fábrica).
 - VERSION, instalador final, portón y humo.
 
@@ -14,8 +13,8 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 
 | Sesión | Nivel | Ítem | Qué |
 |---|---|---|---|
-| Sólido | 1 | B-1956 | Después B-1959 |
-| Velocidad | 1 | B-2243 | Después B-1976 |
+| Sólido | 2 | B-549 |  |
+| Velocidad | 1 | B-2296 | Después B-2297 y B-1976 |
 | Ventana | 1 | B-2137 | 10 arranques limpios con el instalador final |
 | Auditor | 1 | Vaciado | Auditoría propia |
 
@@ -23,14 +22,14 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 
 | Sesión | Ítems |
 |---|---|
-| Sólido | **Nivel 1:** B-1956 → B-1959. **Nivel 2:** B-549, B-548, B-2151, B-2152 y P-607 |
-| Velocidad | **Nivel 1:** B-2243. **Nivel 2:** B-1976 |
-| Ventana | **Nivel 1:** B-1333 y B-1419. **Nivel 2:** B-2150, B-2102, B-2108, B-2114, B-2123, B-2134, B-2158 |
+| Sólido | **Nivel 2:** B-549, B-548, B-2151, B-2152 |
+| Velocidad | **Nivel 1:** B-2296 → B-2297. **Nivel 2:** B-1976 |
+| Ventana | **Nivel 2:** B-2150, B-2102, B-2108, B-2134, B-2158 |
 | Boceto | **Nivel 2:** B-2249, B-2250 y los demás de bocetos |
 
 ## Esperan integrar
 
-`item/TANDA-26` (a `main`); después la tanda 27. Falta ver en Windows lo último: B-2155 a B-2157 con el instalador y la ventana (lista nocturna).
+`item/TANDA-27` (incluye la 26), a `main`. Falta ver en Windows lo último: B-2155 a B-2157 con el instalador y la ventana (lista nocturna).
 
 ## Esperan algo
 

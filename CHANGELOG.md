@@ -9,7 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
-- **Extruir sobre caras curvas:** al extruir un dibujo hecho sobre una cara curva, arrastrar hacia afuera agrega y hacia adentro corta, con vista previa.
+- **Extruir sobre caras curvas:** al extruir un dibujo hecho sobre una cara curva, arrastrar hacia afuera agrega y hacia adentro corta, con vista previa. Se elige «Curvo» (sigue la cara) o «Recto» (frente plano y lados paralelos).
 - **Plugins, tarjetas que quedan abiertas:** aplican cada cambio al momento, con sus botones y un «Cerrar».
 - **Limpiar geometría:** botón en Boceto › MODIFICAR: borra curvas repetidas, cierra huecos de hasta 0,01 mm y une líneas alineadas; un Ctrl+Z lo deshace. Además ya no deforma curvas hechas de muchos tramos y respeta la tolerancia pedida. Las líneas centrales y de construcción ya no borran ni se funden con las normales, tampoco al limpiar desde un agente (antes por ahí borraba de más).
 - **Guardar un componente como malla:** clic derecho en un componente › Guardar como malla guarda solo sus cuerpos.
@@ -159,6 +159,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
 
 ### Cambiado
+- **Vaciado, piezas sueltas:** si quedan, cada una es un cuerpo aparte.
 - **Solevación:** con «Dirección» entre dos círculos la pared sale como en Fusion. Lo guardado no cambia hasta que se edita.
 - **Bocetos más rápidos:** un boceto con cientos de curvas y cotas se redibuja antes, y una spline con desfase y una tangente o un punto fijo se arrastra con menos demora.
 - **Plugins incluidos:** al actualizar OmniCAD se actualizan solos, sin tocar los que cambiaste o quitaste; si piden un permiso nuevo, te lo preguntan.
@@ -214,9 +215,16 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Vaciado:** ya no dice que salió bien cuando deja un lado sin vaciar.
+- **Vaciado:** piezas con agujeros abocardados, rincones entrantes, una cadena tangente larga o un mango redondeado ahora se vacían como en Fusion.
+- **Vaciado de placas con relieve:** ahora sale en segundos, con la misma medida que Fusion, donde antes daba error o quedaba casi maciza.
+- **Cortar y unir:** en una ventana chica ya se ven el ancho y la profundidad sin bajar.
+- **Extrusión delgada:** una pared más gruesa que la curva ahora sale recortada; si no se puede, lo dice en un renglón.
+- **Bocetos:** al terminar una spline con doble clic ya no queda un punto de más encimado al último, que impedía extruirla como pared delgada.
+- **Patrones y Simetría:** ya repiten un relieve o un grabado hecho sobre una cara curva; con Patrones, también un agujero o un corte sobre la misma pieza.
 - **Patrones:** en una pared curva abierta ya no quedan copias en el aire pasado el borde.
 - **Solevación, diseños guardados:** uno de la 0.4.0 con «Dirección» vuelve a abrir con la misma pieza y lo avisa; si al abrirlo en otra computadora la pared se cruza, avisa en vez de fallar.
-- **Vaciado hacia afuera:** las piezas con esquinas que no son de 90° quedan con esquinas vivas, con el borde empalmado la pared cierra el labio, y ya salen cúpulas, casquetes, cuñas y conos.
+- **Vaciado hacia afuera:** las piezas con esquinas que no son de 90° quedan con esquinas vivas, con el borde empalmado la pared cierra el labio, y ya salen cúpulas, casquetes, cuñas y conos. Un agujero más chico que la pared ahora se tapa en vez de quedar más angosto.
 - **Vaciado y empalmes:** ya sale cuando la pared mide lo mismo que un empalme o más; la esquina de adentro queda viva.
 - **Vaciado de partes finas:** un perno, nervio o taco más fino que dos paredes queda macizo y el techo de adentro sale plano.
 - **Vaciado de solevaciones:** salen huecas las de elipses que giran, las de condición de dirección (en segundos en vez de cortarse a los 90 s) y las de un solo riel unidas a otra pieza (hacia adentro); con rieles la pared queda del espesor pedido.
@@ -264,9 +272,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Avisos al abrir el programa:** si algo falla (un plugin no carga), el aviso se ve en Inicio y no se apaga solo.
 - **Guardar:** el diálogo abre en Documentos o en la carpeta del último proyecto.
 - **Abrir sin placa de video:** en máquinas virtuales, escritorio remoto o un Windows recién instalado abre bien a la primera.
-- **Solevación con un riel:** en un codo la sección ahora gira siguiendo el riel (antes la pieza salía un 14 % más chica), y avisa cuando el riel tuerce la sección y la angosta. Si el riel hace girar la sección la pieza ya no se angosta de más, y con dos o más rieles la sección gira con el codo.
+- **Solevación con un riel:** en un codo la sección ahora gira siguiendo el riel (antes la pieza salía un 14 % más chica), y avisa cuando el riel tuerce la sección y la angosta. Si el riel hace girar la sección la pieza ya no se angosta de más, y con dos o más rieles la sección gira con el codo. Entre 45 y 135 grados las esquinas salen como en Fusion, los agujeros giran con la pieza y los giros de más de 90 grados ya no fallan. Tres perfiles con el del medio más angosto sobre una línea central curva ya se crean.
 - **Vaciado:** ya no entrega una pieza con bordes abiertos.
-- **Referencias al editar:** al cambiar una medida, un patrón o un corte anterior, los empalmes, chaflanes, vaciados, agujeros y bocetos siguen en la misma cara o arista, o el paso avisa.
+- **Referencias al editar:** al cambiar una medida, un patrón o un corte anterior, los empalmes, chaflanes, vaciados, agujeros y bocetos siguen en la misma cara o arista, o el paso avisa. Un diseño guardado con la versión anterior conserva el aviso «Revisá» al abrirlo.
 - **Aviso «Revisá»:** si un paso pide que lo revises y está bien, abrirlo y aceptar quita el aviso.
 - **Chaflán y empalme en bocetos:** cambiar el tamaño o el ancho ya no agranda, achica ni deforma la figura, y un tamaño que no entra en el lado avisa y deja el dibujo como estaba. Lo ya guardado se abre igual que antes.
 - **Plugins en Linux:** un plugin aislado ya puede leer y guardar el archivo que elegís en su tarjeta.
@@ -303,9 +311,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Navegador y objetos vectoriales:** con la letra agrandada el Navegador se ensancha y no corta los nombres; la fila elegida ya no deja un bloque de color suelto y el panel de vectores muestra su ícono.
 - **Restricción de componentes:** los límites vacíos ya no aparecen marcados como error.
 - **Solevación con raíles:** las esquinas y los lados rectos de los perfiles ya no se redondean, y con varios raíles el volumen queda a menos de 1 % de lo esperado en las piezas medidas. El Empalme y el Vaciado vuelven a andar sobre esas piezas.
-- **Solevación cerrada:** el anillo queda liso, sin quiebre en el primer perfil.
+- **Solevación cerrada:** el anillo queda liso, sin quiebre en el primer perfil. El ancho y el camino entre un perfil y el siguiente salen como en Fusion.
 - **Solevación, diseños guardados antes:** los que tienen raíles o son cerrados vuelven a abrir con la misma forma. Uno guardado antes avisa si algo se calcula distinto, y una línea central que rompe la pared de un tubo da error en vez de dejarlo abierto.
-- **Solevación:** una línea central muy curva ya da la pieza; «Aristas tangentes › Fusionar» deja una sola cara en perfiles como la ranura; si los raíles angostan la pieza más que un agujero, o «Tramos rectos» no se puede usar con raíl o línea central, lo avisa. Al reordenar o quitar perfiles, la condición de cada uno se va con él, y los errores dicen qué campo o qué perfil corregir. Un perfil con esquinas sobre una línea así ya no sale retorcido. Con perfiles que giran mucho la pared ya no sale abollada.
+- **Solevación:** una línea central muy curva ya da la pieza; «Aristas tangentes › Fusionar» deja una sola cara en perfiles como la ranura; si los raíles angostan la pieza más que un agujero, o «Tramos rectos» no se puede usar con raíl o línea central, lo avisa. Al reordenar o quitar perfiles, la condición de cada uno se va con él, y los errores dicen qué campo o qué perfil corregir. Un perfil con esquinas sobre una línea así ya no sale retorcido. Con perfiles que giran mucho la pared ya no sale abollada. «Fusionar» también une formas de distinta proporción y con rieles, y la pieza se puede vaciar; si unirlas deformaría la pared, queda como «Mantener».
 - **Análisis de isocurvas:** una isocurva ya no se dibuja por encima de un agujero chico.
 - **Vaciado de malla:** si el espesor no deja hueco, lo dice y deja la pieza como estaba, en vez de entregar una malla rota.
 - **DXF y SVG:** OmniCAD avisa si una curva cambia al exportar a DXF o si un adjunto no entra entero.
@@ -453,7 +461,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Bocetos › tangente a un lado prolongado:** un círculo que ya es tangente a la prolongación de las líneas de un polígono (por ejemplo, afuera de un cuadrado) se resuelve sin cambios; antes decía «la geometría colapsa» y dejaba todo en un punto.
 - **Área y centro de una cara plana con borde curvo:** una tapa plana cuyo borde es una curva libre de muchos tramos (por ejemplo la tapa de una solevación) ya no da un área ni un centro errados (podía dar un área negativa).
 - **Bocetos › Elipse y Rectángulo de 3 puntos:** si el tercer clic cae sobre el eje (ancho 0), avisa y queda esperando otro clic; antes tiraba los dos clics ya marcados.
-- **Vaciado hacia adentro:** un perno con una ranura en la cabeza ya se vacía hacia adentro (hueco cerrado o sin la base), con cualquier espesor; antes daba error. Un vaciado de 3 mm de una caja empalmada y unida que fallaba ahora sale bien.
+- **Vaciado hacia adentro:** un perno con una ranura en la cabeza ya se vacía hacia adentro (hueco cerrado o sin la base), con cualquier espesor; antes daba error. Un vaciado de 3 mm de una caja empalmada y unida que fallaba ahora sale bien. Con «Agudo», el fondo de los agujeros ciegos queda con la esquina viva, y una pieza con agujeros que parten el hueco queda vaciada de los dos lados. Ya se puede quitar una sola cara redondeada, y si la pieza ya está hueca el mensaje lo dice. Vuelve a salir sin tapa y base en cajas con todas las aristas redondeadas.
 - **Plugins › cortes sin cuerpo elegido:** un plugin ya puede tomar como objeto un paso Extruir › Cortar (o Unir) hecho con el cuerpo automático, por ejemplo para repetirlo en patrón; antes decía que el paso no había dejado cuerpos.
 - **Plugins › paquetes de pip:** `get_plugin_permissions` dice que un plugin instalado con pip corre dentro de OmniCAD, sin proceso aparte ni permisos, y la guía lo avisa.
 - **Plugins › documentación:** el plan, los avisos y la ayuda del SDK ya no dicen que un plugin `.whl` corre sin aislar ni que su aprobación nunca se renueva.
