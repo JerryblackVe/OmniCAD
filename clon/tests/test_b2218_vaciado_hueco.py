@@ -28,3 +28,13 @@ def test_un_tramo_macizo_se_ve_en_cualquier_cara():
     mal = geo.booleano(bien, geo.booleano(forma, geo.caja(8, 20, 20, (x - 4, 0, 0)), "intersecar"), "unir")
     assert geo.volumen_exacto(mal) > geo.volumen_exacto(bien) + 100
     assert sm._juzgar(forma, abajo, 1.0, mal, True)[0]
+
+
+def test_en_el_hueco_cerrado_un_bloque_macizo_de_mas_se_acusa():
+    forma = _escalera()
+    bien = sm.vaciado(forma, [], espesor_interior=1.0)
+    assert sm._juzgar(forma, [], 1.0, bien, True) == (False, False)
+    bloque = geo.booleano(geo.booleano(forma, bien, "cortar"), geo.caja(40, 20, 20, (100, 0, 0)), "intersecar")
+    mal = geo.booleano(bien, bloque, "unir")
+    assert geo.volumen_exacto(mal) > geo.volumen_exacto(bien) + 1000
+    assert sm._juzgar(forma, [], 1.0, mal, True)[0]

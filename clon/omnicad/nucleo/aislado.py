@@ -192,9 +192,15 @@ def _vaciado_de_cuerpo(forma, indices, ti, te, redondeada, salida, liviano=False
     return solidos_modificar._vaciado_aparte(forma, indices, ti, te, redondeada, salida, liviano, viva, nuevo)
 
 
+def _respaldo_de_cuerpo(forma, camino, indices, ti, extra, salida):
+    from . import solidos_modificar
+    return solidos_modificar._respaldo_aparte(forma, camino, indices, ti, extra, salida)
+
+
 _TAREAS = {"autointersecciones": _autointersecciones, "proyeccion_exacta": _proyeccion_exacta,
            "silueta_exacta": _silueta_exacta, "empalme_de_siempre": _empalme_de_siempre,
-           "desfase_de_cuerpo": _desfase_de_cuerpo, "vaciado_de_cuerpo": _vaciado_de_cuerpo}
+           "desfase_de_cuerpo": _desfase_de_cuerpo, "vaciado_de_cuerpo": _vaciado_de_cuerpo,
+           "respaldo_de_cuerpo": _respaldo_de_cuerpo}
 
 
 def _documento(receta, cache=None):
