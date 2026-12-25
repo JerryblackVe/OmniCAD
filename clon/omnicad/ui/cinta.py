@@ -991,7 +991,8 @@ class Cinta(QWidget):
         apoyo = {g for g in grupos if (_seccion(g) or "/").split("/", 1)[1] in compartidas}
 
         def orden_de_salida():
-            """(orden, cuántos son de apoyo, cuántos sobran). Salen de a uno: apoyo; las propias hasta quedar en 3; las
+            """(orden, cuántos son de apoyo, cuántos sobran). Salen de a uno: los de plugins (ya están en «Plugins ▾»);
+            apoyo; las propias hasta quedar en 3; las
             propias por debajo de 3 (el primer grupo, el último); «Crear boceto»; los anclados. En cada tanda, del grupo
             más ancho (a igual ancho, el de más a la derecha)."""
             zona, quedan = {}, {}
@@ -1002,9 +1003,11 @@ class Cinta(QWidget):
             boceto = {b for g in grupos for b in g.findChildren(QToolButton, "boton_cinta")
                       if b.defaultAction().property("clave") == "boceto"}
             propias = [g for g in grupos if g not in apoyo]
+            propios = {b for g in grupos for b in g.findChildren(QToolButton, "boton_cinta")
+                       if not str(b.defaultAction().property("clave")).startswith(("plugin_", "sk_plugin_"))}
             salida, marcas = [], []
             for de, exentos_de, piso, primero_al_final in (
-                    (apoyo, lambda g: exentos[g] | boceto, 1, False), (propias, lambda g: exentos[g] | boceto, 3, False),
+                    (grupos, lambda g: exentos[g] | propios, 1, False), (apoyo, lambda g: exentos[g] | boceto, 1, False), (propias, lambda g: exentos[g] | boceto, 3, False),
                     (propias, lambda g: exentos[g] | boceto, 1, True), (grupos, lambda g: exentos[g], 1, True),
                     (grupos, lambda g: set(), 1, True)):
                 cola = {g: [b for b in _ocultables(g, exentos_de(g)) if b not in salida] for g in grupos if g in de}
@@ -1015,7 +1018,7 @@ class Cinta(QWidget):
                     quedan[g] -= 1
                     salida.append(b)
                 marcas.append(len(salida))
-            return salida, marcas[0], marcas[1]
+            return salida, marcas[1], marcas[2]
 
         def compactar(con_texto, con_piso, desde=None, hasta=None):
             """Saca los menos botones con los que entra, entre los tramos `desde` y `hasta` del orden de salida ("apoyo",

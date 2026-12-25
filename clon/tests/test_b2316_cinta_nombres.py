@@ -3,8 +3,10 @@
 para cuando ni un botón con nombre por sección entra."""
 import pytest
 from PySide6.QtCore import QSettings, Qt
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QToolButton, QWidget
 
+from omnicad import sdk, sdk_fabrica
 from omnicad.ejemplo import crear_documento_ejemplo
 from omnicad.ui.preferencias import Preferencias
 from omnicad.ui.ventana import VentanaPrincipal
@@ -141,3 +143,22 @@ def test_un_boton_con_nombre_ejecuta_su_herramienta_aunque_quede_solo(cinta):
         pagina = _pagina(cinta, nombre, 1366)
         assert not [b.text() for b in _botones(pagina) if not b.isHidden() and b.property("colapsado")
                     and b.toolButtonStyle() != Qt.ToolButtonIconOnly], nombre
+
+
+def test_a_1366_los_botones_de_plugins_ceden_antes_que_los_de_la_seccion(cinta, monkeypatch):
+    claves = ["plugin_x__cortar_y_unir", "plugin_x__unir_dos_piezas"]
+    v = cinta.window()
+    monkeypatch.setattr(sdk, "UBICACIONES", {c: ("SÓLIDO/MODIFICAR", ()) for c in claves})
+    monkeypatch.setattr(sdk_fabrica, "es_de_fabrica", lambda c: c in claves)
+    for c in claves:
+        a = QAction(c.split("__")[1].replace("_", " ").capitalize(), v)
+        a.setProperty("clave", c)
+        a.setProperty("titulo", a.text())
+        monkeypatch.setitem(v.acciones, c, a)
+    cinta.personalizar(cinta._personal, simple=True, todas=True)
+    try:
+        vistas = _vistas(_pagina(cinta, "SÓLIDO", 1366))
+        assert {"empalme_3d", "mover_copiar"} <= set(vistas), vistas     # lo propio del modo simple
+    finally:
+        monkeypatch.undo()
+        cinta.personalizar(cinta._personal, todas=True)

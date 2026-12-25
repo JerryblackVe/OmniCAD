@@ -55,13 +55,13 @@ def test_el_boton_esta_en_todas_las_pestanas_al_lado_del_asistente(ventana, anch
 @pytest.fixture
 def instalados(ventana, monkeypatch):
     """Cuatro plugins de mentira: uno con una herramienta, uno con dos, uno apagado y uno solo de boceto."""
-    ids = ["apagado", "dibuja", "dos", "uno"]
+    ids = ["apagado", "dibuja", "dos", "uno_solo"]
     monkeypatch.setattr(sdk, "detalles_plugins", lambda: {n: {"icono": None} for n in ids})
-    monkeypatch.setattr(sdk, "autorizados", lambda: ("dibuja", "dos", "uno"))
+    monkeypatch.setattr(sdk, "autorizados", lambda: ("dibuja", "dos", "uno_solo"))
     monkeypatch.setattr(sdk_gestor_nativo, "instalados", lambda: {})
     monkeypatch.setattr(sdk, "CARGADOS", {})
     corridas = []
-    claves = ["plugin_uno__a", "plugin_dos__a", "plugin_dos__b", "plugin_apagado__a", "sk_plugin_dibuja__a"]
+    claves = ["plugin_uno_solo__a", "plugin_dos__a", "plugin_dos__b", "plugin_apagado__a", "sk_plugin_dibuja__a"]
     for clave in claves:
         a = QAction(clave, ventana)
         a.triggered.connect(lambda _=False, c=clave: corridas.append(c))
@@ -78,17 +78,17 @@ def _lista(ventana, pestana):
 
 def test_la_lista_abre_la_herramienta_y_lo_que_no_va_queda_en_gris_con_su_motivo(ventana, instalados):
     menu, filas = _lista(ventana, "SÓLIDO")
-    assert list(filas) == ["apagado\tApagado", "dibuja\tDentro de un boceto", "dos", "uno", "Administrar plugins…"]
-    assert not filas["apagado\tApagado"].isEnabled() and not filas["dibuja\tDentro de un boceto"].isEnabled()
-    assert [a.text() for a in filas["dos"].menu().actions()] == ["plugin_dos__a", "plugin_dos__b"]
-    filas["uno"].trigger()
-    assert instalados == ["plugin_uno__a"]
+    assert list(filas) == ["Apagado\tApagado", "Dibuja\tDentro de un boceto", "Dos", "Uno solo", "Administrar plugins…"]
+    assert not filas["Apagado\tApagado"].isEnabled() and not filas["Dibuja\tDentro de un boceto"].isEnabled()
+    assert [a.text() for a in filas["Dos"].menu().actions()] == ["plugin_dos__a", "plugin_dos__b"]
+    filas["Uno solo"].trigger()
+    assert instalados == ["plugin_uno_solo__a"]
     assert menu.actions()[-2].isSeparator()
 
 
 def test_en_el_boceto_van_las_de_boceto(ventana, instalados):
     _menu, filas = _lista(ventana, "BOCETO")
-    assert filas["dibuja"].isEnabled() and not filas["uno\tFuera del boceto"].isEnabled()
+    assert filas["Dibuja"].isEnabled() and not filas["Uno solo\tFuera del boceto"].isEnabled()
 
 
 def test_sin_plugins_solo_queda_administrar(ventana, monkeypatch):

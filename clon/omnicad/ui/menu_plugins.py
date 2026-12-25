@@ -67,20 +67,21 @@ def llenar(menu, acciones, en_boceto, abrir_nativo):
         aca, alla = _herramientas(nombre, acciones, en_boceto)
         aca = [a for a in aca if a.isEnabled()]
         motivo = _motivo(nombre, nativos, activos, aca, alla, en_boceto)
+        legible = nombre.replace("_", " ").capitalize()
         if motivo is None and len(aca) > 1:
-            sub = menu.addMenu(dibujo, nombre)
+            sub = menu.addMenu(dibujo, legible)
             sub.setToolTipsVisible(True)
             sub.addActions(aca)
             continue
-        a = QAction(dibujo, nombre if motivo is None else f"{nombre}\t{motivo}", menu)
+        a = QAction(dibujo, legible if motivo is None else f"{legible}\t{motivo}", menu)
         if motivo is not None:
             a.setEnabled(False)
-            a.setToolTip(f"<b>{nombre}</b><br>No disponible: {motivo.lower()}")
+            a.setToolTip(f"<b>{legible}</b><br>No disponible: {motivo.lower()}")
         elif aca:
             a.setToolTip(aca[0].toolTip())
             a.triggered.connect(lambda _=False, h=aca[0]: h.trigger())
         else:
-            a.setToolTip(f"<b>{nombre}</b><br>Abre sus tareas")
+            a.setToolTip(f"<b>{legible}</b><br>Abre sus tareas")
             a.triggered.connect(lambda _=False, n=nombre: abrir_nativo(n))
         menu.addAction(a)
     if not menu.isEmpty():
