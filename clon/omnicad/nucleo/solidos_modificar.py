@@ -45,7 +45,7 @@ def _iniciar_opencascade():
     global IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher
     global IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher, List_TopoDS_Shape, ShapeFix_Face, ShapeFix_Shape
     global GeomAbs_C1, ShapeCustom, ShapeCustom_RestrictionParameters
-    global ShapeFix_ShapeTolerance, ShapeFix_Solid
+    global ShapeAnalysis_ShapeTolerance, ShapeFix_ShapeTolerance, ShapeFix_Solid
     global ShapeUpgrade_UnifySameDomain, TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID, TopAbs_VERTEX, TopExp, TopExp_Explorer
     global TopAbs_WIRE, TopAbs_IN, TopAbs_ON, BRepClass3d_SolidClassifier, BRepExtrema_IsInFace
     global TopoDS, TopoDS_Edge, TopoDS_Face, TopoDS_Shape, gp_Ax3, gp_Cylinder, gp_Dir, gp_GTrsf, gp_Lin
@@ -76,6 +76,7 @@ def _iniciar_opencascade():
     from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
     from OCP.OCP.collections import (Array1_gp_Pnt2d, IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher,
                                      IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher, List_TopoDS_Shape)
+    from OCP.ShapeAnalysis import ShapeAnalysis_ShapeTolerance
     from OCP.ShapeCustom import ShapeCustom, ShapeCustom_RestrictionParameters
     from OCP.ShapeFix import ShapeFix_Face, ShapeFix_Shape, ShapeFix_ShapeTolerance, ShapeFix_Solid
     from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
@@ -2717,7 +2718,7 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
         from . import vaciado_resorte                # B-2167: un resorte se vacía aparte, sin el desfase del kernel
         if (resorte := vaciado_resorte.vaciar(forma, elegidas, ti, te)) is None:
             raise geo.ErrorGeometria("Rosca modelada: no se puede vaciar.")
-        _control_final(forma, resorte, te, not elegidas)
+        _control_final(forma, resorte, ti, te, not elegidas)
         return resorte
     antes = _VIVA.set(bool(esquina_viva) and union == GeomAbs_Intersection), _NUEVO.set(bool(esquina_viva))
     try:
@@ -2792,7 +2793,7 @@ def _armar_niveles(forma, quitadas, ti, solo_si_desaparece=False):
         if not hecho:
             return hecho
         hecho = _validar(_unificar(hecho), "Vaciado")
-        _control_final(forma, hecho, 0.0, not quitadas)
+        _control_final(forma, hecho, ti, 0.0, not quitadas)
         _control_bordes(forma, hecho, True, None)
         if len(geo.solidos(hecho)) != len(geo.solidos(forma)):
             return None             # el centro de una letra cerrada quedaría suelto
@@ -2818,7 +2819,7 @@ def _vaciar_como_salga(forma, elegidas, ti, te, union, tangente, avisos, rapido,
     marca = len(avisos)
     try:
         resultado = _vaciar_segun_cadena(forma, elegidas, ti, te, union, tangente, avisos, rapido, juicio)
-        _control_final(forma, resultado, te, not elegidas)
+        _control_final(forma, resultado, ti, te, not elegidas)
         _control_bordes(forma, resultado, abierta_es_error, avisos)
     except geo.ErrorRecursos:
         raise
@@ -3540,7 +3541,7 @@ def _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido, comparar=Fals
             afuera = _vaciar_segun_cadena(forma, elegidas, 0.0, te, union, tangente, avisos, rapido)
             resultado = _unificar(geo.unir_todos([resultado, afuera]))
         resultado = _validar(resultado, "Vaciado")
-        _control_final(forma, resultado, te, not elegidas)
+        _control_final(forma, resultado, ti, te, not elegidas)
         _control_bordes(forma, resultado, True, avisos)
         if cortada:
             avisos.append(_SIN_CADENA)
@@ -3774,9 +3775,20 @@ def _ranura(forma, resultado, quitadas):
     return False
 
 
-def _control_final(forma, resultado, te, cerrado):
+# B-2330: tope de la tolerancia de aristas y vértices de lo vaciado, en paredes pedidas. Pasado, el sólido pasa por
+# «válido» pero no se puede cortar ni unir (medido: los sanos llegan a 0,21 de la pared; los rotos, 95 a 101 mm).
+TOPE_TOLERANCIA = 1.0
+
+
+def _tolerancia_maxima(forma):
+    medida = ShapeAnalysis_ShapeTolerance()
+    return max(medida.Tolerance(forma, 1, tipo) for tipo in (TopAbs_VERTEX, TopAbs_EDGE))
+
+
+def _control_final(forma, resultado, ti, te, cerrado):
     """Por acá pasa todo lo que devuelve `vaciado`, venga del camino que venga: nunca ok con una pieza mala."""
-    if not _ahuecado(forma, resultado, te, cerrado):
+    if (not _ahuecado(forma, resultado, te, cerrado)     # lo que ya traía la entrada no es culpa del vaciado
+            or _tolerancia_maxima(resultado) > max(TOPE_TOLERANCIA * (ti + te), _tolerancia_maxima(forma))):
         raise geo.ErrorGeometria("⚠ El vaciado salió mal: probá otro espesor")
 
 
