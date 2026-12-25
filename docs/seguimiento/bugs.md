@@ -324,7 +324,7 @@ Cada fila salió de comparar la pestaña SÓLIDO (y PLÁSTICO, CONSTRUIR, INSPEC
 | B-2325 | 3 | Vaciado › el padel chico sin empalme queda con la pared interior en arcos (~0,007 mm de la curva) | Abierto | Media | Pared interior lisa | Velocidad, B-2315 | 2026-12-25 |
 | B-2328 | 2 | Doc de agentes › `omnicad tools --markdown` en una PC con plugins o macros propios los mete en `docs/agentes/herramientas.md`; hoy hay que correrlo con `OMNICAD_SIN_FABRICA=1` y `OMNICAD_PLUGINS=,` | Abierto | Baja | Que la doc generada nunca incluya plugins ni macros de la PC | Chat maestro, vista 3D | 2026-12-25 |
 | B-2329 | 2 | Agentes › `render_image` muestra franjas verticales en caras curvas; visto una vez, sin confirmar la causa | Abierto | Media | Confirmar y, si es real, sombreado liso | Sesión de la vista 3D | 2026-12-25 |
-| B-2332 | 3 | Tarjetas de plugins › un error largo sale cortado («…o el mar…» en «Relleno de cara»): no se puede leer entero | Abierto | Baja | Que el mensaje entre en su renglón o se lea entero, en cualquier tarjeta de plugin | Captura de Gerardo, 2026-12-25; sin reproducir | 2026-12-25 |
+| B-2332 | 3 | Tarjetas de plugins › un error largo sale cortado («…o el mar…» en «Relleno de cara»): no se puede leer entero | Abierto | Baja | Que el mensaje entre en su renglón o se lea entero, en cualquier tarjeta de plugin | Capturas de Gerardo: `evidencias/relleno_cara_demo/captura_error_1.png` y `captura_error_2.png` (PC); sin reproducir | 2026-12-25 |
 
 ## Ensamblar (auditoría contra Fusion, 2026-10-25)
 
