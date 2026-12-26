@@ -1756,7 +1756,7 @@ def _en_orden_fijo(forma, paso):
     return solidos[0] if len(solidos) == 1 else geo.compuesto(solidos)
 
 
-def _cascara_por_desfase(forma, caras, espesor):
+def _cascara_por_desfase(forma, caras, espesor, solapado=True):
     """Plan B de `_cascara` hacia adentro (`espesor` > 0) cuando MakeThickSolid no puede, p. ej. con caras B-spline de una
     solevación (T-04 de la prueba de tortura): se desfasa el cuerpo ENTERO hacia adentro con unión redondeada (la que el
     kernel sostiene en superficies libres), se le suma un prisma que sale por la abertura y se resta del cuerpo."""
@@ -1774,7 +1774,7 @@ def _cascara_por_desfase(forma, caras, espesor):
     except Exception:  # noqa: BLE001 — cualquier fallo del plan B deja el error original del kernel, que es el que se informa
         return None
     for paso in range(ordenes):     # B-2315: la misma pieza recorre siempre los mismos órdenes
-        resultado = _cortar_desfase(forma, caras, planos, curva, _en_orden_fijo(cavidad, paso), espesor)
+        resultado = _cortar_desfase(forma, caras, planos, curva, _en_orden_fijo(cavidad, paso), espesor, solapado)
         if resultado is not None:
             return resultado
     return None
@@ -1810,7 +1810,7 @@ def _cavidad_cosida(cavidad, bocas, largo):
         return None
 
 
-def _cortar_desfase(forma, caras, planos, curva, cavidad, espesor):
+def _cortar_desfase(forma, caras, planos, curva, cavidad, espesor, solapado=True):
     """`forma` menos la `cavidad` de `_cascara_por_desfase` estirada por cada boca; None si no sale creíble."""
     try:
         herramientas = [cavidad]
@@ -1826,7 +1826,7 @@ def _cortar_desfase(forma, caras, planos, curva, cavidad, espesor):
             # shortcut: una sola abertura B-spline que se pueda barrer en línea recta; si no alcanza, hace falta
             # extender e intersectar las superficies vecinas en vez de barrer la tapa interior.
             n = _punto_normal(tapas[0])[1] if curva else np.asarray(plano.normal, float)
-            solape = min(0.05, espesor * 0.05)
+            solape = min(0.05, espesor * 0.05) if solapado else 0.0
             recorrido = espesor * (3 if curva else 1.5) + solape
             for tapa in tapas:
                 prisma = BRepPrimAPI_MakePrism(geo.trasladar(tapa, tuple(-solape * n)), gp_Vec(*(n * recorrido))).Shape()
@@ -1856,7 +1856,7 @@ def _cortar_desfase(forma, caras, planos, curva, cavidad, espesor):
             for herramienta in ([cosida] if modo == "cosida" else
                                 [geo.unir_todos(herramientas)] if modo == "juntas" else herramientas):
                 resultado = geo.booleano(resultado, herramienta, "cortar")
-            if modo == "cosida" and not geo.es_valida(resultado):
+            if (modo == "cosida" or not solapado) and not geo.es_valida(resultado):
                 continue
             if curva and (len(geo.solidos(resultado)) != 1 or len(_unicos(resultado, TopAbs_SHELL)) != 1
                           or not geo.es_valida(resultado)):
@@ -2281,6 +2281,11 @@ def _cascara(forma, caras, espesor, union):
             # B-2171 (casquetes) y B-2172 (un empalme): se quita una cara curva; la vía del labio sirve aunque la boca no
             # sea tangente
             alternativo = _cascara_con_labio(forma, caras, espesor, union)
+        # B-2327: en Windows la unión del prisma solapado no sale, según la corrida; apoyado en la tapa, sí. Va último
+        # para no cambiar lo que ya sale por otro camino, y no es «otro camino»: es el plan B de la 0.4.0, igual de hueco
+        if alternativo is None and espesor < 0 and not isinstance(e, geo.ErrorRecursos):
+            if (alternativo := _cascara_por_desfase(forma, caras, -espesor, solapado=False)) is not None:
+                alternativo = de_siempre = _sin_pared_fina(forma, caras, espesor, alternativo)
         if alternativo is not None:
             if alternativo is not de_siempre and (notas := _REDONDEADO.get()) is not None:
                 notas.append("otro camino")
