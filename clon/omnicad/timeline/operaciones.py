@@ -323,9 +323,23 @@ class EstadoModelo:
                 lecturas[nombre] = TODAS
         return lecturas
 
-    def nuevo_cuerpo(self, op_id, forma, tipo="solido", nombre=None, k=None, **atributos):
+    def nuevo_cuerpo(self, op_id, forma, tipo="solido", nombre=None, k=None, copia_de=None, movimiento=None,
+                     **atributos):
         """`k`: desde qué número buscar el id libre; lo pasa quien crea muchos seguidos (el número del último + 1) para
-        no contar en cada uno los cuerpos del paso (B-425: 5000 copias tardaban 2 s solo en contar)."""
+        no contar en cada uno los cuerpos del paso (B-425: 5000 copias tardaban 2 s solo en contar).
+        `copia_de`: id del cuerpo del que este es copia (aspecto, material y calcomanías lo siguen); `movimiento`:
+        matriz 4×4 que llevó al original hasta la copia, si se movió (B-2385: la usan los plugins)."""
+        if copia_de is not None:
+            heredado = atributos_copia(self.cuerpo(copia_de))
+            del heredado["componente"]       # el cuerpo de un plugin sigue yendo al componente activo
+            atributos = heredado | atributos
+        if movimiento is not None:
+            try:
+                movimiento = np.array(movimiento, float).reshape(4, 4)
+            except (TypeError, ValueError):
+                movimiento = None
+            if movimiento is None or not np.isfinite(movimiento).all() or abs(np.linalg.det(movimiento)) < 1e-9:
+                raise ErrorOperacion("El movimiento de la copia: una matriz 4×4 de números que no aplaste la pieza.")
         self.contador_cuerpos += 1
         # Solo cuentan los cuerpos de este mismo paso (sin anotar que se leyeron todos: así un paso que crea un cuerpo
         # no depende de los cuerpos ajenos y la memoria del documento puede reusarlo).
@@ -338,6 +352,8 @@ class EstadoModelo:
         if self.componente_activo in self.componentes:
             atributos.setdefault("componente", self.componente_activo)
         self.cuerpos[cid] = Cuerpo(cid, nombre or f"Cuerpo{self.contador_cuerpos}", forma, op_id, tipo, **atributos)
+        if movimiento is not None:
+            anotar_movimiento(self, self.cuerpos[cid], movimiento)
         return cid
 
     def nombre_de_copia(self, nombre):
@@ -2288,10 +2304,15 @@ class OpCongelada(Operacion):
             for m in foto.get("cuerpos", ()):
                 if not all(isinstance(m[k], str) for k in ("id", "nombre", "op_id", "tipo", "componente")):
                     raise TypeError("texto")
-                previo = estado.cuerpos.get(m["id"])     # la foto no guarda la pose (B-2368): sigue la que traía
+                previo = estado.cuerpos.get(m["id"])     # foto sin pose (B-2368): sigue la que traía
+                pose = previo.pose if previo else None
+                if m.get("pose") is not None:            # archivo ajeno: 16 números finitos
+                    pose = np.array(m["pose"], float).reshape(16)
+                    if not np.isfinite(pose).all():
+                        raise ValueError("pose")
+                    pose = tuple(pose.tolist())
                 estado.cuerpos[m["id"]] = Cuerpo(m["id"], m["nombre"], self._forma(m), m["op_id"], m["tipo"],
-                                                 m["apariencia"], m["material"], m["componente"], m["origen"],
-                                                 previo.pose if previo else None)
+                                                 m["apariencia"], m["material"], m["componente"], m["origen"], pose)
             estado.contador_cuerpos += int(foto.get("contador", 0))
             anotadas = tuple((self._forma(h), h["operacion"], tuple(o) if isinstance(o := h["objetivo"], list) else o, h["tipo"])
                              for h in foto.get("herramientas", ()))
