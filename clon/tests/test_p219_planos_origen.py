@@ -29,9 +29,20 @@ def lados(visor):
 
 @pytest.mark.parametrize("factor", [4, 0.25])
 def test_origen_no_cambia_con_zoom(visor, factor):
+    estado = EstadoModelo()
+    estado.nuevo_cuerpo("caja", geo.caja(80, 40, 20))
+    visor.set_modelo(estado)
     antes = lados(visor)
     visor.distancia *= factor
     assert lados(visor) == antes
+
+
+@pytest.mark.parametrize("factor", [4, 0.25])
+def test_b2396_sin_nada_dibujado_miden_lo_mismo_en_pantalla(visor, factor):
+    en_pantalla = lambda: lados(visor)["XY"][0] * visor.px_por_mm()
+    assert en_pantalla() == pytest.approx(140)
+    visor.distancia *= factor
+    assert en_pantalla() == pytest.approx(140)
 
 
 @pytest.mark.parametrize("ancho, esperado", [(0.1, 10), (80, 32)])
@@ -83,6 +94,9 @@ def test_preferencia_graficos_cambia_ambos_planos(visor, tmp_path, monkeypatch):
 
 
 def test_clic_dentro_del_cuadro_elige_xy_y_fuera_no(visor):
+    estado = EstadoModelo()
+    estado.nuevo_cuerpo("punto", geo.caja(0.1, 0.1, 0.1))     # con algo dibujado el cuadro mide 10 mm (B-2396)
+    visor.set_modelo(estado)
     visor.set_modo("elegir_plano")
     elegidos = []
     visor.plano_elegido.connect(lambda hit: elegidos.append(hit["ref"]))

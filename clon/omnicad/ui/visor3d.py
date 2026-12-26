@@ -276,6 +276,7 @@ def _color_plano():
 
 # B-775: Fusion acerca 1,111× (= 1/0,9) por muesca, fijo y sin aceleración (E11, mouse real: 3 muescas → 1,37×, 10 → 2,87×).
 ZOOM_MUESCA = 1 / 0.9
+PX_PLANO_VACIO = 140     # B-2396: lado en pantalla de los planos de origen en un diseño vacío
 # El zoom arrastrando no cambia: 0,88 cada 30 px, expresado en muescas de ZOOM_MUESCA.
 PX_ZOOM_ARRASTRE = 30 * math.log(ZOOM_MUESCA) / math.log(1 / 0.88)
 
@@ -1688,10 +1689,14 @@ class Visor3D(QOpenGLWidget):
 
     # ------------------------------------------------------------ elegir planos y caras
     def _lado_planos(self):
-        """Lado predeterminado en mm: proporción de origen de B-762 con el mínimo de B-931."""
+        """Lado predeterminado en mm: proporción de origen de B-762 con el mínimo de B-931. Sin nada dibujado no hay
+        con qué comparar: miden lo mismo en pantalla con cualquier zoom, para poder clicarlos (B-2396)."""
         caja = self._caja_escena()
-        ancho = 0.0 if caja is None else float(np.max(caja[1] - caja[0]))
-        return max(10.0, 0.4 * ancho) * {"chico": 0.75, "normal": 1.0, "grande": 1.5}.get(
+        if caja is None:
+            lado = PX_PLANO_VACIO / self.px_por_mm()
+        else:
+            lado = max(10.0, 0.4 * float(np.max(caja[1] - caja[0])))
+        return lado * {"chico": 0.75, "normal": 1.0, "grande": 1.5}.get(
             self.config.tamano_planos, 1.0)
 
     def _tam_planos(self):
