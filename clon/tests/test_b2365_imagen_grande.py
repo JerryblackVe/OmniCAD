@@ -78,12 +78,16 @@ def test_b2365_elegir_una_imagen_grande_no_frena_la_ventana(clave, grande, tmp_p
             p.cancelar()
             _girar(app, 1)
         assert peor < UMBRALES["bloqueo_ui_ms"]
-        assert v.visor.config.lienzos and not v.visor._preparando
-        assert len(v.visor._texturas) == 1 and None not in v.visor._texturas.values()    # la imagen quedó en el visor
+        assert v.visor.config.lienzos
+        gl = v.visor.isValid()      # sin OpenGL (offscreen, la suite de Windows) el visor no pinta: no hay textura
+        if gl:
+            assert not v.visor._preparando
+            assert len(v.visor._texturas) == 1 and None not in v.visor._texturas.values()    # la imagen quedó en el visor
         assert p.comando._b64 == base64.b64encode(grande.read_bytes()).decode()   # sin perder calidad
-        v.visor._texturas.clear()
-        v.visor.grabFramebuffer()       # una captura apenas cargada sale con la imagen
-        assert len(v.visor._texturas) == 1 and None not in v.visor._texturas.values()
+        if gl:
+            v.visor._texturas.clear()
+            v.visor.grabFramebuffer()       # una captura apenas cargada sale con la imagen
+            assert len(v.visor._texturas) == 1 and None not in v.visor._texturas.values()
     finally:
         v.doc.modificado = False
         v.close()

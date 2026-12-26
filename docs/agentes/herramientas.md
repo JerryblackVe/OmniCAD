@@ -455,6 +455,7 @@ Crea o edita una calcomanía sobre una cara, con tamaño, proporción, caras tan
   - `flip_v` (true/false; opcional, por defecto `null`): volteo vertical de imagen.
   - `scale` (número o expresión; opcional, por defecto `null`): factor uniforme positivo sobre anchura y altura; 1 conserva el tamaño (también con keep_aspect=false).
   - `name` (texto; opcional, por defecto `null`): nombre en el navegador (carpeta Calcomanías); omitido al crear toma el de la imagen, como Fusion.
+  - `cover` (true/false; opcional, por defecto `null`): true cubre toda la cara, centrada y sin deformar, con el giro pedido (y scale vuelve a 1); no admite width, height, x ni y.
 - CLI: `omnicad call set_decal --doc pieza.omnicad`
 
 ### `decal_view`

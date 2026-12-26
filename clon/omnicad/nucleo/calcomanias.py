@@ -77,6 +77,26 @@ def superficie(cara, cuerpo=None, encadenar=False, centrada=True):
             "tamano": tamano, "caras": len(caras)}
 
 
+def texto_mm(valor, decimales=2):
+    """Medida calculada por la app, corta para leer: «376 mm», no «375.999999999 mm»."""
+    return f"{valor:.{decimales}f}".rstrip("0").rstrip(".") + " mm"
+
+
+def cubrir(coordenadas, proporcion, angulo=0):
+    """(ancho, dx, dy) de la imagen más chica, de proporción alto/ancho y girada `angulo` grados, que tapa todas las
+    coordenadas de la cara, centrada. El ancho se redondea hacia arriba (al mm desde 100, a la décima desde 10, si no a
+    la centésima): se lee corto y nunca queda un borde sin tapar."""
+    a = math.radians(angulo)
+    c, s = math.cos(a), math.sin(a)
+    giro = np.array([[c, -s], [s, c]])
+    propias = np.asarray(coordenadas) @ giro                  # la cara vista desde los ejes de la imagen
+    minimo, maximo = propias.min(axis=0), propias.max(axis=0)
+    ancho = max(maximo[0] - minimo[0], (maximo[1] - minimo[1]) / proporcion)
+    dx, dy = (minimo + maximo) / 2 @ giro.T
+    paso = 1 if ancho >= 100 else 10 if ancho >= 10 else 100          # partes por mm
+    return math.ceil(ancho * paso - 1e-6) / paso, round(float(dx), 4) + 0.0, round(float(dy), 4) + 0.0
+
+
 def textura(coordenadas, ancho, alto, dx=0, dy=0, angulo=0, voltear_h=False, voltear_v=False):
     """Transformación inversa de Calcomanía: coordenadas de cara en mm → UV de imagen."""
     valores = np.asarray([ancho, alto, dx, dy, angulo], float)
