@@ -147,13 +147,79 @@ def _puntos(puntos, cam, alto, color, tamano):
     return cinta(np.stack([p - mitad, p + mitad], axis=1), cam, alto, color, grosor=tamano)
 
 
+# ---------------------------------------------------------------- rayado de las caras de un corte
+PASO_RAYADO_PX = 10.0      # una raya cada 10 px en pantalla, con la pieza y el zoom que sean (B-2346)
+MAX_RAYAS = 4000           # shortcut: con un zoom extremo (casi todo fuera de pantalla) las rayas se abren; subir si se nota
+
+
+def paso_rayado(tris, plano, cam, alto):
+    """Separación en mm, sobre `plano`, con la que las rayas de `rayado_diagonal` se ven a `PASO_RAYADO_PX` píxeles en
+    una imagen de `alto` px tomada con `cam`, inclinado el corte o no (en perspectiva, medida en el centro de la tapa).
+    None si la tapa se ve de canto."""
+    R, d, ojo, escala, orto = _geometria_camara(cam, alto)
+    centro = R @ (np.asarray(tris, float).reshape(-1, 3).mean(0) - ojo)
+    prof = d if orto else max(-float(centro[2]), 0.01 * d)
+    filas = R[:2] if orto else R[:2] + np.outer(centro[:2] / prof, R[2])
+    m = filas @ np.column_stack([plano.u, plano.v])          # plano → pantalla, sin la escala
+    det = abs(float(m[0, 0] * m[1, 1] - m[0, 1] * m[1, 0]))
+    if det < 1e-3:
+        return None
+    return PASO_RAYADO_PX * escala * prof * math.hypot(m[1, 1] - m[1, 0], m[0, 0] - m[0, 1]) / math.sqrt(2) / det
+
+
+def bordes_rayado(tris, plano):
+    """El contorno de la tapa `tris` (Tx3x3, sobre `plano`) como aristas (B x 2 x 2) en coordenadas (s, t), con s a lo
+    largo de la diagonal: sobran las que comparten dos triángulos. No depende del zoom: se calcula una vez."""
+    tris = np.asarray(tris, float).reshape(-1, 3, 3)
+    u, v = (tris - plano.origen) @ plano.u, (tris - plano.origen) @ plano.v
+    st = np.stack([u + v, v - u], axis=-1) / math.sqrt(2)
+    a, b = st.reshape(-1, 2), st[:, [1, 2, 0]].reshape(-1, 2)
+    al_reves = (a[:, 0] > b[:, 0]) | ((a[:, 0] == b[:, 0]) & (a[:, 1] > b[:, 1]))
+    clave = np.where(al_reves[:, None], np.hstack([b, a]), np.hstack([a, b]))
+    orden = np.lexsort(clave.T)
+    clave = clave[orden]
+    primeras = np.flatnonzero(np.r_[True, (clave[1:] != clave[:-1]).any(1)]) if len(clave) else np.zeros(0, int)
+    quedan = orden[primeras[np.diff(np.r_[primeras, len(clave)]) % 2 == 1]]
+    return np.stack([a[quedan], b[quedan]], axis=1)
+
+
+def rayado_diagonal(tris, plano, paso, bordes=None):
+    """Rayado a 45° de las caras del corte (Mostrar rayado de Fusion): segmentos 3D (2N x 3) de las rayas paralelas,
+    separadas `paso` mm y recortadas contra la tapa `tris` (o su contorno `bordes`, de `bordes_rayado`). `paso` None:
+    ninguna."""
+    bordes = bordes_rayado(tris, plano) if bordes is None else bordes
+    if paso is None or not len(bordes):
+        return np.zeros((0, 3))
+    sa, ta, sb, tb = bordes[:, 0, 0], bordes[:, 0, 1], bordes[:, 1, 0], bordes[:, 1, 1]
+    paso = max(paso, float(np.ptp(bordes[..., 0])) / MAX_RAYAS, float(np.ptp(bordes[..., 1])) / MAX_RAYAS)
+    # una raya de más a cada lado: dividir redondea y un vértice justo en una raya la perdía; decide `cruza`, exacto
+    primera = np.ceil(np.minimum(sa, sb) / paso).astype(np.int64) - 1
+    cuantas = np.floor(np.maximum(sa, sb) / paso).astype(np.int64) - primera + 2
+    arista = np.repeat(np.arange(len(bordes)), cuantas)       # solo los pares (arista, raya) que se tocan
+    raya = primera[arista] + np.arange(len(arista)) - np.repeat(np.cumsum(cuantas) - cuantas, cuantas)
+    cruza = (sa[arista] <= raya * paso) != (sb[arista] <= raya * paso)       # medio abierto: un par de cruces por tramo
+    arista, raya = arista[cruza], raya[cruza]
+    if not len(arista):
+        return np.zeros((0, 3))
+    nivel = raya * paso
+    t = ta[arista] + (nivel - sa[arista]) / (sb[arista] - sa[arista]) * (tb[arista] - ta[arista])
+    orden = np.lexsort((t, raya))                            # par-impar: cada dos cruces de una raya, un tramo adentro
+    tt, ss = t[orden].reshape(-1, 2), nivel[orden].reshape(-1, 2)
+    u, v = (ss - tt) / math.sqrt(2), (ss + tt) / math.sqrt(2)
+    seg = plano.origen + u[..., None] * plano.u + v[..., None] * plano.v           # (rayas, 2 puntos, 3)
+    return seg[np.linalg.norm(seg[:, 1] - seg[:, 0], axis=1) > 1e-9].reshape(-1, 3)   # sin las que apenas tocan un vértice
+
+
 def capas_a_objetos(capas, cam, alto):
-    """Capas del visor [("tris", Nx3, color, alfa) | ("lineas", 2Nx3, color, ancho) | ("puntos", Nx3, color, tamaño)]
-    → objetos de `renderizar`, todos sin iluminación (la tapa de una sección sale del color pedido)."""
+    """Capas del visor [("tris", Nx3, color, alfa) | ("lineas", 2Nx3, color, ancho) | ("puntos", Nx3, color, tamaño) |
+    ("rayado", Nx3 triángulos de una tapa, color, plano)] → objetos de `renderizar`, todos sin iluminación (la tapa de una sección sale del color pedido)."""
     salida = []
     for tipo, puntos, color, extra in capas:
         color = tuple(color) if color is not None else (0.85, 0.30, 0.25)
         puntos = np.asarray(puntos, float).reshape(-1, 3)
+        if tipo == "rayado":
+            puntos = rayado_diagonal(puntos, extra, paso_rayado(puntos, extra, cam, alto) if len(puntos) else None)
+            tipo, extra = "lineas", 1.0
         if not len(puntos):
             continue
         if tipo == "tris":

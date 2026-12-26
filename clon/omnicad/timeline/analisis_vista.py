@@ -63,36 +63,6 @@ def _con_cache(clave, funcion, forma):
 
 
 COLOR_SECCION = (0.85, 0.30, 0.25)     # la tapa del corte hasta ahora: el color por defecto de «Personalizado»
-LINEAS_RAYADO = 40                      # rayas a lo largo del corte; el paso se adapta a su tamaño
-
-
-def rayado_diagonal(tris, plano):
-    """Rayado a 45° de las caras del corte (Mostrar rayado de Fusion): segmentos 3D (2N x 3) de las rayas paralelas
-    recortadas contra los triángulos `tris` (Tx3x3, sobre `plano`)."""
-    tris = np.asarray(tris, float).reshape(-1, 3, 3)
-    uv = np.stack([(tris - plano.origen) @ plano.u, (tris - plano.origen) @ plano.v], axis=-1)
-    s = (uv[..., 0] + uv[..., 1]) / np.sqrt(2)          # a lo largo de la diagonal (las rayas son s = constante)
-    t = (uv[..., 1] - uv[..., 0]) / np.sqrt(2)
-    paso = max(float(s.max() - s.min()), float(t.max() - t.min()), 1e-6) / LINEAS_RAYADO
-    niveles = np.arange(np.ceil(s.min() / paso), np.floor(s.max() / paso) + 1) * paso
-    if not len(niveles):
-        return np.zeros((0, 3))
-    pts, hay = [], []
-    for a, b in ((0, 1), (1, 2), (2, 0)):
-        sa, sb = s[:, a, None], s[:, b, None]
-        cruza = (sa <= niveles) != (sb <= niveles)               # medio abierto: 0 o 2 cruces por triángulo y raya
-        with np.errstate(divide="ignore", invalid="ignore"):
-            f = (niveles - sa) / (sb - sa)
-            pts.append(t[:, a, None] + f * (t[:, b, None] - t[:, a, None]))   # f = inf/nan donde no cruza: se descarta con «hay»
-        hay.append(cruza)
-    pts, hay = np.stack(pts, 1), np.stack(hay, 1)                  # (N, 3 aristas, K)
-    n, k = np.nonzero(hay.sum(1) == 2)
-    primeras = np.argsort(~hay[n, :, k], axis=1, kind="stable")[:, :2]
-    tt = pts[n[:, None], primeras, k[:, None]]
-    ss = niveles[k][:, None] * np.ones((1, 2))
-    u, v = (ss - tt) / np.sqrt(2), (ss + tt) / np.sqrt(2)
-    seg = plano.origen + u[..., None] * plano.u + v[..., None] * plano.v           # (rayas, 2 puntos, 3)
-    return seg[np.linalg.norm(seg[:, 1] - seg[:, 0], axis=1) > 1e-9].reshape(-1, 3)   # sin las que apenas tocan un vértice
 
 
 def _color_seccion(params, cuerpo, propiedades):
@@ -229,6 +199,9 @@ def calcular(tipo, params, estado, propiedades=None):
                 salida["mallas"][cid] = (np.asarray(v, np.float32).reshape(-1, 3), np.asarray(n, np.float32).reshape(-1, 3), None)
         return salida
     if tipo == "seccion":
+        elegidos = params.get("cuerpos")
+        if elegidos and not any(c in estado.cuerpos for c in elegidos):       # no cortar callado
+            raise ent.ErrorReferencia("Se borraron todos los cuerpos elegidos de la sección.")
         plano = plano_de_seccion(params, estado)
         salida["cortes"].append((plano.normal, plano.origen))
         salida["cortes_de"].append(set(params["cuerpos"]) if params.get("cuerpos") else None)
@@ -240,7 +213,7 @@ def calcular(tipo, params, estado, propiedades=None):
             if len(tris):
                 salida["capas"].append(("tris", tris, _color_seccion(params, estado.cuerpos[cid], propiedades), 0.85))
                 if params.get("rayado"):
-                    salida["capas"].append(("lineas", rayado_diagonal(tris, plano), (0.15, 0.15, 0.15), 1.0))
+                    salida["capas"].append(("rayado", tris, (0.15, 0.15, 0.15), plano))   # las rayas, al dibujar
             salida["capas"].append(("lineas", _segmentos(datos["polilineas"]), (0.15, 0.15, 0.15), 2.0))
             salida["capas_de"] += [cid] * (len(salida["capas"]) - len(salida["capas_de"]))
         return salida
@@ -304,7 +277,7 @@ def _recortar_capas(capas, cortes, holgura=1e-3):
     salida = []
     cortes = [(n, np.asarray(p, float) + np.asarray(n, float) * holgura) for n, p in cortes]
     for tipo, puntos, color, extra in capas:
-        recortar = recortar_triangulos if tipo == "tris" else recortar_segmentos
+        recortar = recortar_triangulos if tipo in ("tris", "rayado") else recortar_segmentos
         puntos = np.asarray(recortar(puntos, cortes), np.float32).reshape(-1, 3)    # el visor cuenta len() vértices
         if len(puntos):
             salida.append((tipo, puntos, color, extra))

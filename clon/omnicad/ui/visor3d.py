@@ -41,6 +41,7 @@ from ..nucleo import aislado
 from ..nucleo import geometria as geo
 from ..nucleo import referencias as refs
 from ..nucleo.malla import caja_columnas
+from ..nucleo.render_estilos import bordes_rayado, paso_rayado, rayado_diagonal
 from ..nucleo.render_cpu import ACERO, COLOR_MALLA, COLOR_SUPERFICIE, ENTORNOS, es_malla  # noqa: F401 — se re-exportan
 from ..nucleo.render_cpu import (DEFLEXION_MAX, DEFLEXION_MIN, FACTOR_DETALLE_AUTO,  # noqa: F401 — se re-exportan
                                 deflexion_automatica)
@@ -798,6 +799,7 @@ class Visor3D(QOpenGLWidget):
         self.texto_entero = False          # con un campo de perfiles activo: una letra resalta y elige todo su texto
         self._hover_ent = None             # entidad bajo el cursor con el filtro activo
         self._sobre_avisado = None         # lo último que se avisó por `entidad_sobre` (sobrevive al reinicio de `_hover_ent`)
+        self._rayados = {}                 # id de los triángulos de una tapa → (paso, rayas, contorno, triángulos)
         self._capas = {}                   # nombre → [primitivas a dibujar encima: ("tris"|"lineas"|"puntos", …)]
         self._nombres_planos = EtiquetasPlanos(self)
         self._regla_escala = ReglaEscala(self)      # P-476
@@ -1938,7 +1940,10 @@ class Visor3D(QOpenGLWidget):
 
     def set_capa(self, nombre, primitivas):
         """Capas de dibujo encima del modelo: [("tris", Nx3, color, alfa) | ("lineas", segmentos Nx3, color,
-        ancho) | ("puntos", Nx3, color, tamaño)]. Lista vacía o None borra la capa."""
+        ancho) | ("puntos", Nx3, color, tamaño) | ("rayado", triángulos de una tapa, color, plano)]. Lista vacía o None
+        borra la capa."""
+        if nombre == "analisis":
+            self._rayados = {}
         if primitivas:
             self._capas[nombre] = list(primitivas)
         else:
@@ -2630,6 +2635,20 @@ class Visor3D(QOpenGLWidget):
             ref, p = {"tipo": "forzado", "modo": "en_arista", "base": a["ref"], "fraccion": f}, cs.punto_en_ruta(a["forma"], f)
         return _hit("forzado", ref, [("puntos", np.asarray(p, float).reshape(1, 3), None, 9)], float((p - o) @ d), p)
 
+    def _rayado(self, tris, plano):
+        """Las rayas de la tapa `tris` para la cámara de ahora (B-2346): al mover el zoom se rehacen solo ellas, no el
+        corte. Se guardan mientras la separación no cambie un 1 %."""
+        cam = {"R": self.R, "objetivo": self.objetivo, "distancia": self.distancia, "fov": self.fov,
+               "ortografica": self.ortografica}
+        paso = paso_rayado(tris, plano, cam, max(self.height(), 1))
+        paso = paso and 2 ** (round(math.log2(paso) * 64) / 64)
+        guardado = self._rayados.get(id(tris))
+        if guardado is None or guardado[0] != paso:
+            bordes = bordes_rayado(tris, plano) if guardado is None else guardado[2]
+            seg = np.asarray(rayado_diagonal(tris, plano, paso, bordes), np.float32)
+            guardado = self._rayados[id(tris)] = (paso, seg, bordes, tris)      # `tris`: que su id no se recicle
+        return guardado[1]
+
     def _dibujar_primitivas(self, prims, color_defecto, alfa_defecto=None, opacidad=1.0):
         """`opacidad` (P-149) multiplica el alfa de todo; un color de 4 valores (r, g, b, a) lleva el suyo propio."""
         for prim in prims:
@@ -2638,6 +2657,8 @@ class Visor3D(QOpenGLWidget):
                 continue
             tipo, datos, color, extra = prim[0], prim[1], prim[2] or color_defecto, prim[3]
             alfa = opacidad * (color[3] if len(color) > 3 else 1.0)
+            if tipo == "rayado":
+                tipo, datos, extra = "lineas", self._rayado(datos, extra), 1.0
             if tipo == "silueta":
                 datos, tipo = self._silueta(datos), "lineas"
             if tipo == "tris" and self.resalte_contorno:

@@ -266,7 +266,7 @@ def render_image(sesion, width: int = 1280, height: int = 720,
         raise error("NOTHING_TO_RENDER", "Los cuerpos elegidos no tienen caras para renderizar.")
     z_suelo = min(float(o["v"][:, 2].min()) for o in objetos)
     # El Análisis de sección visible corta la escena con el mismo plano que el visor y dibuja su tapa.
-    objetos, _cortes, _aplicados = _con_analisis(sesion, objetos, cam, alto_muestra, None, tipos=("seccion",))
+    objetos, _cortes, _aplicados = _con_analisis(sesion, objetos, cam, height, None, tipos=("seccion",))
     if not objetos:
         raise error("NOTHING_TO_RENDER", "El corte de la sección dejó la escena vacía.")
     ids = {c.id for c in cuerpos}

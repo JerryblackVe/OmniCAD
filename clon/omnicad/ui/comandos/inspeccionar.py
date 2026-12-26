@@ -1080,6 +1080,9 @@ class Seccion(_Analisis):
             return
         if not v.get("plano"):
             raise ErrorComando("Elegí: Plano de corte")        # UX-7: Aceptar gris con el motivo
+        elegidos = [h["ref"]["cuerpo"] for h in v.get("cuerpos") or []]
+        if elegidos and not any(c in ctx.estado.cuerpos for c in elegidos):
+            raise ErrorComando("Se borraron los cuerpos elegidos: elegí otros.")
         try:
             datos = self.datos_previa(v, ctx)
         except ent.ErrorReferencia:         # B-2345: sin códigos internos y Aceptar gris hasta elegir otra
