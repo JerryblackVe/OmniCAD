@@ -11,7 +11,7 @@ from ...timeline.ops_insertar import OpLienzo
 from ...timeline.parametros import ANGULO, ESCALAR
 from ..comando import (Casilla, Comando, Deslizador, Entero, ErrorArchivo, ErrorComando, Expresion, Opciones,
                        Personalizado, Porcentaje, Seleccion, Texto, exigir)
-from ..visor3d import IMAGEN_GRANDE
+from ..visor3d import AVISO_IMAGEN, IMAGEN_GRANDE
 from . import registrar
 
 
@@ -199,14 +199,16 @@ class VectorizarImagen(_InsertarArchivo2D):
 
 
 def _proporcion_sin_decodificar(datos):
-    """Alto / ancho leyendo la cabecera: decodificar una imagen grande frena la ventana (B-2365). `verify` revisa la
-    integridad de un PNG sin decodificarlo. None si Pillow no puede: decide Qt."""
+    """(alto / ancho, píxeles) leyendo la cabecera: decodificar una imagen grande frena la ventana (B-2365). `verify`
+    revisa la integridad de un PNG sin decodificarlo. None si Pillow no puede: decide Qt."""
     from PIL import Image
     try:
         with Image.open(io.BytesIO(datos)) as img:
             ancho, alto = img.size
             img.verify()
-        return alto / ancho
+        return alto / ancho, ancho * alto
+    except Image.DecompressionBombError:
+        raise ErrorComando("La imagen tiene demasiados píxeles.") from None
     except Exception:
         return None
 
@@ -283,8 +285,10 @@ class Lienzo(Comando):
         if Path(ruta).stat().st_size > 32 * 1024 * 1024:
             raise ErrorComando("La imagen supera 32 MB.")
         datos = Path(ruta).read_bytes()
-        prop = _proporcion_sin_decodificar(datos) if len(datos) > IMAGEN_GRANDE else None
-        if prop is None:
+        cabecera = _proporcion_sin_decodificar(datos)
+        if cabecera and (len(datos) > IMAGEN_GRANDE or cabecera[1] > 4_000_000):
+            prop = cabecera[0]
+        else:
             img = QImage.fromData(datos)
             if img.isNull():
                 raise ErrorComando("No se pudo leer la imagen (PNG, JPG o BMP).")
@@ -344,6 +348,9 @@ class Lienzo(Comando):
                 self._b64, self._prop = ctx.op.p["imagen"], ctx.op.p["proporcion"]
             else:
                 raise ErrorComando("Elegí la imagen.")
+        panel = getattr(self, "_panel", None)
+        if panel is not None and panel.visor.imagen_fallida(self._b64):
+            raise ErrorComando(AVISO_IMAGEN)        # B-2381: sin poder verla no se acepta
         ctx.evaluar(v["ancho"])
         escala = v["escala"]
         if v.get("calibrar"):           # Fusion «Calibrar»: el tamaño crece o se achica hasta que A y B midan lo real
