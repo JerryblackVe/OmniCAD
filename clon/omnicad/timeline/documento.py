@@ -248,13 +248,14 @@ def _refs_de(op, f):
 
 def _barata(d):
     """FL-5: el paso (en forma de receta) no necesita el ensayo aparte: una primitiva como cuerpo nuevo, mover cuerpos
-    enteros (solo una matriz, sin booleanas: 25 ms en la ventana contra 185 ms ida y vuelta en motor_impreso), un paso
+    enteros (solo una matriz, sin booleanas: 25 ms en la ventana contra 185 ms ida y vuelta en motor_impreso), un Lienzo o
+    Calcomanía (B-2365: solo una imagen; aparte, la cara quedaba en blanco varios segundos), un paso
     Componente (P-444: solo reasigna cuerpos y arma matrices; con 150 pasos cada uno iba aparte, ~90 ms) o un paso
     suprimido."""
     p = d.get("params") if isinstance(d, dict) else None
     return isinstance(d, dict) and (d.get("suprimida") is True or isinstance(p, dict) and (
         d.get("tipo") == "primitiva" and p.get("operacion") == "nuevo"
-        or d.get("tipo") == "componente"
+        or d.get("tipo") in ("componente", "lienzo")
         or d.get("tipo") == "mover" and bool(p.get("cuerpos"))
         and not any(p.get(k) for k in ("componentes", "caras", "bocetos", "curvas_boceto"))))
 
@@ -962,7 +963,7 @@ class Documento:
         cambio = {"tipo": "reemplazar", "indice": i, "operacion": nueva.a_dict()}
         # P-444: sin booleanas en lo que se recalcula (todo barato, `_barata`) no hay caída nativa que aislar: fijar un
         # componente tras 150 pasos esperaba 1,5-3,5 s al proceso aparte para unos milisegundos de matrices.
-        barato = not aparte and nueva.TIPO == "componente" and self._solo_primitivas(desde)    # solo Componente: B-48 pide ensayo para editar el resto
+        barato = not aparte and nueva.TIPO in ("componente", "lienzo") and self._solo_primitivas(desde)    # B-48: el resto se ensaya
         calculo = (None if barato and not self._tarda_por_si([nueva])
                    else self._prevuelo_cambio(cambio, aparte=aparte or self._tarda_por_si([nueva])))
         self._guardar_para_deshacer()
@@ -1862,6 +1863,17 @@ class Documento:
 
     # ------------------------------------------------------------ cálculo
     def previsualizar(self, op, indice=None, en_vivo=False, aproximada=False):
+        """Ver `_previsualizar`. B-2366: lo recién elegido anota su historia como al Aceptar (`_sellar_historia`), o la
+        previa de una cara de un cuerpo girado avisaba «puede haber tomado otra». `op` queda como llegó."""
+        original = op.p
+        if not isinstance(op, OpBoceto):    # sellar cambia solo `op.p`, por una copia
+            self._sellar_historia(op, self.marcador if indice is None else indice)
+        try:
+            return self._previsualizar(op, indice, en_vivo, aproximada)
+        finally:
+            op.p = original
+
+    def _previsualizar(self, op, indice, en_vivo, aproximada):
         """Ejecuta `op` sobre una COPIA del estado en `indice` (por defecto, el marcador) sin tocar el
         documento: es la vista previa de los diálogos de comando. Devuelve (estado, avisos); los errores
         de la operación se propagan para que el diálogo los muestre. `en_vivo`: una previa que se repite (arrastrar
@@ -1887,7 +1899,7 @@ class Documento:
                   "indice": indice if posicion is None else posicion, "operacion": op.a_dict()}
         if posicion is not None and posicion != indice:
             cambio["indice_previa"] = indice
-        calculo = None if en_vivo or aproximada else self._prevuelo_cambio(cambio, previa=True)
+        calculo = None if en_vivo or aproximada or op.TIPO == "lienzo" else self._prevuelo_cambio(cambio, previa=True)
         if calculo is not None:
             previa = calculo["previa"]
             if previa is None:
@@ -1908,7 +1920,8 @@ class Documento:
             valores = tabla.valores()
         except ErrorExpresion:
             valores = {}
-        receta, m = (None if aproximada else _receta(op)), self._previa
+        # la imagen de un Lienzo o Calcomanía pasada a texto en cada actualización pesaba más que rehacer el paso (B-2365)
+        receta, m = (None if aproximada or op.TIPO == "lienzo" else _receta(op)), self._previa
         # La misma previa otra vez (el temporizador del diálogo con los mismos valores): no se vuelve a calcular.
         if (m is not None and receta is not None and op.MEMORIZABLE and m["receta"] == receta and m["entrada"] is entrada
                 and all(valores.get(n, _FALTA) == v for n, v in m["valores"].items())):
