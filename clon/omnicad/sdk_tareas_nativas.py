@@ -99,7 +99,7 @@ def aplicar(doc, plugin, resultado, nombre):
         raise PermissionError(f"El plugin {plugin} no pide permiso para cambiar el documento: el resultado se puede "
                               "ver o exportar, no aplicar")
     if not gestor.concedido(plugin):
-        raise PermissionError(f"El plugin {plugin} no está autorizado: autorizalo en Archivo › Plugins")
+        raise PermissionError(f"El plugin {plugin} no está autorizado: autorizalo en Archivo › Administrar plugins")
     op_id = doc.nuevo_id()
     if isinstance(resultado, ml.Malla):
         op = OpInsertarMalla(op_id, nombre, archivo=nombre, datos=resultado.a_dict())

@@ -118,7 +118,7 @@ def test_la_tarjeta_no_instala_si_dice_que_no_o_es_otro_plugin(app_faltante, mon
     propio = DialogoPluginFaltante([("prueba", None)])
     _elegir(monkeypatch, tmp_path / "x.omplugin")
     propio.boton_ok.click()
-    assert propio.instalado is None and "Archivo › Plugins" in propio.estado.toolTip()
+    assert propio.instalado is None and "Archivo › Administrar plugins" in propio.estado.toolTip()
 
 
 def test_si_ya_esta_instalado_ofrece_activar_y_plugins_lo_deja_tildado_sin_autorizar(app_faltante, tmp_path):

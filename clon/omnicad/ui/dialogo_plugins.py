@@ -346,6 +346,7 @@ class DialogoPlugins(QDialog):
     def __init__(self, parent=None, marcar=None):
         super().__init__(parent)
         self.setWindowTitle("Plugins")
+        self.setWindowIcon(iconos.icono("plugins"))
         self.setObjectName("dlg_plugins")
         self.ensurePolished()     # con la letra del tema: que un error de 60 letras entre en un renglón (UX-9, UX-17)
         self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 84)
@@ -1162,7 +1163,7 @@ class DialogoPluginFaltante(QDialog):
                 return
             try:
                 if Path(ruta).suffix.lower() == ".omplugin":
-                    raise ValueError("los .omplugin se instalan en Archivo › Plugins")
+                    raise ValueError("los .omplugin se instalan en Archivo › Administrar plugins")
                 if instalar_rueda(self, ruta, self.nombre, self.version) is None:
                     return
             except Exception as exc:

@@ -11,7 +11,7 @@ en falla, `error_kind` y `pistas`.
 
 ## Lo que vos NO podés hacer (es de la persona, a propósito)
 
-- **Autorizar** un plugin nativo y **instalar o activar** un `.whl`: solo en OmniCAD, Archivo › Plugins. Pedíselo en
+- **Autorizar** un plugin nativo y **instalar o activar** un `.whl`: solo en OmniCAD, Archivo › Administrar plugins. Pedíselo en
   una línea; no hay herramienta ni forma de saltearlo, ni la busques.
 - Tocar `~/.claude`, claves privadas del publicador o paquetes que no armaste vos.
 - Correr un motor sin aislamiento: en Linux, si falta, la tarea no arranca y lo dice. En Windows, si la máquina no puede aplicarlo, corre solo con el Job Object y el aviso «Sin aislamiento de red ni de archivos en Windows». Nunca hay modo sin topes.
@@ -90,7 +90,7 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
 3. `pack_plugin(folder="/ruta/mi_plugin")` arma el `.whl` sin red; `check_plugin_package(path="...whl")` lo revisa sin
    ejecutarlo. `test_plugin(path="...whl", cases="casos.json", strict=true)` lo prueba con casos declarativos (entrada,
    resultado, volumen, caja) sin tocar los plugins instalados; `get_plugin_capabilities()` dice lo que ofrece esta OmniCAD, `list_plugin_showcase()` la vitrina (oficiales y tema de GitHub `omnicad-plugin`) y `sdk.ofrece("capacidad")` deja que el plugin se degrade. Firma opcional del `.whl` (P-516): `create_plugin_signing_key`, `sign_plugin`, `verify_plugin_signature`, `list_plugin_signers`; `trust_plugin_signer` y `untrust_plugin_signer` no hacen nada desde un agente (`USER_ACTION_REQUIRED`): en quién confía esta PC lo decide la persona en Preferencias › Firmantes de confianza.
-4. Pedile a la persona: Archivo › Plugins › Instalar plugin…, marcarlo y Aceptar (si ya estaba activado:
+4. Pedile a la persona: Archivo › Administrar plugins › Instalar plugin…, marcarlo y Aceptar (si ya estaba activado:
    Actualizar…). No hace falta reiniciar: `reload_plugin(plugin="<ID>")` lo carga en tu sesión.
 5. `list_plugins()`: `loaded` tiene que ser `true` y sin `error`. Probá cada herramienta con un resultado numérico.
 
@@ -105,7 +105,7 @@ incluido, 9 dependencias científicas. Elegí el más bajo que alcance. Platafor
 1. Compilá el motor y armá el paquete con el `empaquetar.py` del ejemplo (formato 6 en adelante lleva `--clave` y
    `--publicador`; la clave privada nunca va dentro del paquete).
 2. `check_plugin_package(path="mi.omplugin")`: ID, tareas, avisos y `sha256`, sin ejecutar nada.
-3. `install_native_plugin(path="mi.omplugin", sha256="<el del paso 2>")`: si el archivo cambió no instala. Queda **inactivo**. Pedile a la persona Archivo › Plugins › Autorizar
+3. `install_native_plugin(path="mi.omplugin", sha256="<el del paso 2>")`: si el archivo cambió no instala. Queda **inactivo**. Pedile a la persona Archivo › Administrar plugins › Autorizar
    (muestra permisos, licencias y la huella de la firma; `get_plugin_permissions(plugin="mi")` los lista). Si está en una release de GitHub, `download_plugin(url="https://github.com/dueño/repo/releases/download/v1/mi.omplugin")`
    lo baja a una carpeta temporal y lo revisa como el paso 2; no lo instala (solo https y solo github.com).
 4. `get_native_isolation_status()` dice si este equipo puede aislar motores y `get_plugin_isolation_status()`, plugins .whl. `diagnose_native_plugin(plugin="mi")`

@@ -64,9 +64,9 @@ están en `docs/seguimiento/bugs.md`. Este archivo es la especificación: no lle
   - la acción «plugins» (`clon/omnicad/ui/ventana.py:710`).
   Captura de cómo se ve hoy: `evidencias/reportes_pc/2026-12-03_p240c/` (01, 02, 09 y 10).
 - **Arreglo:**
-  1. En el grupo COMPLEMENTOS de la cinta, un botón «Plugins…» con la clave `plugins` (ícono en `ui/iconos_extra.py`
+  1. En el grupo COMPLEMENTOS de la cinta, un botón «Administrar plugins…» con la clave `plugins` (ícono en `ui/iconos_extra.py`
      y tooltip con su nombre).
-  2. En la ventana «Secuencias de comandos y complementos», un botón «Plugins…» que abre el gestor.
+  2. En la ventana «Secuencias de comandos y complementos», un botón «Administrar plugins…» que abre el gestor.
   3. El comando de un plugin recién instalado queda arriba de su menú, no último en una lista de ~19.
 - **Tests:** el botón de la cinta existe, está habilitado y abre el gestor; el botón de la ventana también. Si sumás
   una clave, regenerá `scripts/claves_comandos.py`.

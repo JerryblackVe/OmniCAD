@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """P-516 · Herramienta de solo lectura sobre los plugins .whl que corren en su propio proceso.
 
-Aprobar no es una herramienta: lo que un plugin puede hacer lo decide la persona en Archivo › Plugins (el botón «Aprobar…» de la
+Aprobar no es una herramienta: lo que un plugin puede hacer lo decide la persona en Archivo › Administrar plugins (el botón «Aprobar…» de la
 tarjeta de un plugin cuya rueda cambió lo aprueba de nuevo). Acá solo se mira qué está aprobado y qué le pasó al proceso."""
 from .. import sdk, sdk_aprobaciones, sdk_proceso
 from .errores import error

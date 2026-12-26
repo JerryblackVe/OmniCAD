@@ -4,7 +4,7 @@ La fuente de cada uno vive en `plugins_de_fabrica/<id>/` (un plugin normal con s
 guarda en git: el armado del instalador la hace (`armar_ruedas`, desde `instalador/armar.py`) en `recursos/plugins_de_fabrica/`;
 al correr desde el código, si no hay rueda armada, se arma sola desde la fuente. En el primer arranque se instala y se
 autoriza como si la persona lo hubiera hecho; después es un plugin más: se actualiza, desactiva o elimina desde
-Archivo › Plugins y la decisión se respeta (no se vuelve a instalar: el id queda anotado en `plugins_de_fabrica.json`).
+Archivo › Administrar plugins y la decisión se respeta (no se vuelve a instalar: el id queda anotado en `plugins_de_fabrica.json`).
 
 P-571: una app nueva reemplaza al arrancar la rueda que puso la fábrica (nunca una que la persona cambió o quitó) y sin
 sumar permisos a los que ya tenía aprobados; si la nueva pide más, sigue la anterior y la persona decide.
@@ -24,7 +24,7 @@ _LOG = logging.getLogger(__name__)
 # La lista central: sumar un plugin de fábrica es agregar acá su id, la versión exacta de su rueda (la misma de su
 # `pyproject.toml`: un test lo comprueba), el sha256 de esa rueda (B-1330: es reproducible; un test lo recalcula y dice el
 # nuevo cuando cambia la fuente) y el TOPE de permisos que se aprueba solo; su carpeta va en `plugins_de_fabrica/`.
-# Si la rueda declara más que el tope queda instalada sin activar ni aprobar: la persona decide desde Archivo › Plugins.
+# Si la rueda declara más que el tope queda instalada sin activar ni aprobar: la persona decide desde Archivo › Administrar plugins.
 DE_FABRICA = {"patrones_pro": {"version": "1.16.1", "permisos": ("lee", "cambia", "eventos"),
                                "sha256": "d48dad621d02e267b907e14c9b8bc80f4759ab1e5b7afd15f47acf81e5875299"},
               "anotaciones": {"version": "1.0.6", "permisos": ("lee", "cambia", "datos", "eventos"),

@@ -150,7 +150,7 @@ def test_solo_puede_usar_lo_que_declaro(instalar, tmp_path):
 def test_activar_uno_no_activa_al_otro(instalar, tmp_path):
     instalar(_par(tmp_path), autorizar=["ausa"])
     assert list(sdk.CARGADOS) == []
-    assert sdk.ERRORES_CARGA["ausa"] == "Necesita el plugin «zbase»: instalalo y activalo en Archivo › Plugins"
+    assert sdk.ERRORES_CARGA["ausa"] == "Necesita el plugin «zbase»: instalalo y activalo en Archivo › Administrar plugins"
     assert "plugin_ausa__cuadruple" not in registro._CATALOGO and "plugin_ausa__armar" not in registro._CATALOGO
 
 

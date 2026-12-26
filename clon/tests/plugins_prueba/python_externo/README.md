@@ -23,7 +23,7 @@ La versión indicada debe coincidir EXACTAMENTE con la del runtime.
     omnicad call check_plugin_package path=python_externo.omplugin --json
     omnicad call install_native_plugin path=python_externo.omplugin sha256=<el de check_plugin_package> --json
 
-Autorizar manualmente en Archivo › Plugins. Luego:
+Autorizar manualmente en Archivo › Administrar plugins. Luego:
 
     omnicad plugin-python python_externo --json
     omnicad call diagnose_native_plugin plugin=python_externo --json
@@ -54,7 +54,7 @@ el lector de formato 9 acepta hasta 16 GiB extraídos con compresión acotada.
     omnicad call check_plugin_package path=ciencia_externa.omplugin --json
     omnicad call install_native_plugin path=ciencia_externa.omplugin sha256=<el de check_plugin_package> --json
 
-Autorizar manualmente en Archivo › Plugins, y luego:
+Autorizar manualmente en Archivo › Administrar plugins, y luego:
 
     omnicad plugin-dependencies ciencia_externa --json
     omnicad call diagnose_native_plugin plugin=ciencia_externa --json

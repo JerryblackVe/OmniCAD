@@ -68,10 +68,17 @@ def _clic(boton):
 
 def test_b1201_el_boton_de_un_grupo_colapsado_abre_su_lista(ventana, monkeypatch):
     v = ventana
+    app = QApplication.instance()
+    fuente, grande = app.font(), app.font()
+    grande.setPointSizeF(fuente.pointSizeF() * 1.5)     # B-2316: solo en ícono (no entra ni un botón con nombre)
+    app.setFont(grande)
+    v.resize(760, 640)
+    for _ in range(5):
+        QApplication.processEvents()
     v.cinta.ajustar_textos()
     pagina = v.cinta.pila.currentWidget()
     colapsados = [b for b in pagina.findChildren(QToolButton, "boton_cinta") if b.property("colapsado") and not b.isHidden()]
-    assert colapsados, "a 1000 px de ancho algún grupo queda en un solo botón"
+    assert colapsados, "a 760 px con letra 150 % algún grupo queda en un solo botón"
     abiertos = []
     monkeypatch.setattr(_PanelMenuGrupo, "mostrar", lambda self, boton: abiertos.append(boton))
     ejecutadas = []
@@ -79,6 +86,7 @@ def test_b1201_el_boton_de_un_grupo_colapsado_abre_su_lista(ventana, monkeypatch
     boton.defaultAction().triggered.connect(lambda *_: ejecutadas.append(1))
     _clic(boton)
     assert len(abiertos) == 1 and not ejecutadas
+    app.setFont(fuente)
 
 
 def test_b1201_un_boton_solo_o_con_la_cinta_ancha_ejecuta_su_herramienta(ventana):
@@ -122,7 +130,8 @@ def test_b1200b_ningun_titulo_de_grupo_sale_partido_al_medio(ventana):
 
 def _titulo_bien(t):
     completo = t.property("titulo_completo")
-    entra = lambda texto: t.fontMetrics().horizontalAdvance(texto) + 14 <= t.width()  # noqa: E731
+    aire = 4 if t.property("apretado") else 14      # el relleno del título según el tema (B-2316: aprieta por los botones)
+    entra = lambda texto: t.fontMetrics().horizontalAdvance(texto) + aire <= t.width()  # noqa: E731
     assert t.text() in (completo, CORTOS.get(completo), "▾"), t.text()
     if t.text() == "▾":
         assert not entra(completo) and not (completo in CORTOS and entra(CORTOS[completo])), completo

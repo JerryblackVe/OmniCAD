@@ -3,6 +3,8 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 import omnicad
 import OmniCAD
 from omnicad import sdk_aislamiento_nativo as aislamiento
@@ -25,6 +27,7 @@ def test_desde_el_codigo_corre_el_py_aislado():
     assert aislamiento._comando_lanzador()[1:3] == ["-I", "-S"]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="el sondeo del aislamiento es de Linux")
 def test_el_sondeo_de_la_app_instalada_no_usa_dash_c(monkeypatch, tmp_path):
     """B-1328: la app congelada no entiende `-c`: el sondeo siempre fallaba y el plugin corría sin confinar."""
     from omnicad import sdk, sdk_proceso

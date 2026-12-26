@@ -92,7 +92,7 @@ def cargar_pendientes(v):
             sdk.ERRORES_CARGA[nombre] = motivo
             for clave in grises.get(nombre, ()):
                 if accion := v.acciones.get(clave):
-                    accion.setToolTip("No disponible: el plugin no cargó (Archivo › Plugins)")
+                    accion.setToolTip("No disponible: el plugin no cargó (Archivo › Administrar plugins)")
         if not sdk.PENDIENTES_CARGA:
             reloj.stop()
             v.avisar_plugins()

@@ -821,7 +821,7 @@ class VentanaPrincipal(QMainWindow):
             A(f"filtro_{clave}", texto, lambda activo, c=clave: self._filtro_seleccion(c, activo), None, ayuda,
               None, True)
         A("preferencias", "Preferencias…", self.preferencias, None, "Preferencias de OmniCAD", "engranaje")
-        A("plugins", "Plugins…", self.gestionar_plugins, None, "Instalá o activá plugins de confianza.", "plugins")
+        A("plugins", "Administrar plugins…", self.gestionar_plugins, None, "Instalá o activá plugins de confianza.", "plugins")
         A("asistente", "Asistente IA", self.mostrar_asistente, "Ctrl+Shift+A",
           "Panel de chat con IA: explica, muestra, guía o hace el modelo con vos. Proveedor y modelo en "
           "Preferencias › Asistente IA.", "asistente", True)
@@ -1380,7 +1380,7 @@ class VentanaPrincipal(QMainWindow):
         return botones.get(caja.clickedButton())
 
     def recargar_plugin(self, nombre, ruta=None, aceptados=()):
-        """P-407 (ver `recarga_plugins`): lo usan Archivo › Plugins y, para agentes, la herramienta reload_plugin."""
+        """P-407 (ver `recarga_plugins`): lo usan Archivo › Administrar plugins y, para agentes, la herramienta reload_plugin."""
         from . import recarga_plugins
         return recarga_plugins.recargar(self, nombre, ruta, aceptados)
 
@@ -1615,11 +1615,11 @@ class VentanaPrincipal(QMainWindow):
         def nombres(ids):
             return f"«{ids[0]}»" if len(ids) == 1 else f"{len(ids)} plugins"
         if fallos := sorted(sdk.ERRORES_CARGA):
-            texto = f"No cargó {nombres(fallos)}: ver Archivo › Plugins"
+            texto = f"No cargó {nombres(fallos)}: ver Archivo › Administrar plugins"
             detalle = "\n".join(f"{n}: {sdk.ERRORES_CARGA[n]}" for n in fallos)
         elif nuevos := [n for n in sorted(sdk_fabrica.PENDIENTES) if sdk_fabrica.pide_permisos(n)]:
             texto = f"Actualizar {nombres(nuevos)} pide tu permiso"
-            detalle = "Archivo › Plugins › Actualizar… (si está activo, destildalo y reiniciá)."
+            detalle = "Archivo › Administrar plugins › Actualizar… (si está activo, destildalo y reiniciá)."
         else:
             return
         self.aviso_flotante(texto[:60], detalle=detalle)
@@ -4327,7 +4327,7 @@ class VentanaPrincipal(QMainWindow):
             return
         op = self.doc.operacion(op_id)
         if isinstance(op, OpCongelada):          # P-404
-            QMessageBox.information(self, NOMBRE_APP, f"No se edita: falta el plugin «{op.plugin}» (Archivo › Plugins…).")
+            QMessageBox.information(self, NOMBRE_APP, f"No se edita: falta el plugin «{op.plugin}» (Archivo › Administrar plugins…).")
             return
         if isinstance(op, OpQuitada):            # B-1740
             QMessageBox.information(self, NOMBRE_APP, f"No se edita: {op.motivo} ya no está en OmniCAD.")

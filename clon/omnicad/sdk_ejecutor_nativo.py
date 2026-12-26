@@ -595,7 +595,7 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
         # Los formatos firmados con firma inválida no pueden correr.
         if registro["manifest"].get("format") in (6, 7):
             firmas.exigir_firma(registro["manifest"])
-        raise PermissionError(f"El plugin {nombre} no está autorizado: autorizalo en Archivo › Plugins")
+        raise PermissionError(f"El plugin {nombre} no está autorizado: autorizalo en Archivo › Administrar plugins")
     sha_inicial = registro["sha256"]
     if sha_esperado is not None and sha_inicial != sha_esperado:
         raise ValueError("Cambió la versión instalada")

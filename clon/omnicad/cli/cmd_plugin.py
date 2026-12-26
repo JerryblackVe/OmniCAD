@@ -344,7 +344,7 @@ def registrar(sub, comun):
     repetir.set_defaults(func=repetir_trabajo)
     p = sub.add_parser(
         "plugin-task", parents=[comun], help="corre una tarea de un plugin nativo y espera el resultado",
-        description="Corre la tarea de un plugin nativo autorizado (Archivo › Plugins) sobre una copia de los cuerpos "
+        description="Corre la tarea de un plugin nativo autorizado (Archivo › Administrar plugins) sobre una copia de los cuerpos "
                     "elegidos, muestra el avance y, al terminar, describe el resultado, lo exporta (--export) y/o lo "
                     "aplica como un paso del timeline (--apply, guarda el --doc salvo --no-save). Ctrl+C cancela. "
                     "`omnicad call list_plugin_tasks` lista las tareas y sus argumentos.",

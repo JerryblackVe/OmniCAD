@@ -25,7 +25,7 @@ Desde esta carpeta:
 python empaquetar.py rust motor_torsion.omplugin
 ```
 
-En OmniCAD: **Archivo › Plugins** › instalar `motor_torsion.omplugin` y autorizarlo. Después instalá la tarjeta
+En OmniCAD: **Archivo › Administrar plugins** › instalar `motor_torsion.omplugin` y autorizarlo. Después instalá la tarjeta
 (empaquetá la carpeta `tarjeta/` como en los demás ejemplos). Dibujá un rectángulo, terminá el boceto y usá
 **SÓLIDO › CREAR › Extrusión torcida**.
 

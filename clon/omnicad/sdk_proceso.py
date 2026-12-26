@@ -593,7 +593,7 @@ class Anfitrion:
             raise ErrorPlugin(str(exc)) from None
         if not self.permisos <= vigentes:
             raise ErrorPlugin(f"El plugin «{self.nombre}» tiene permisos que ya no están aprobados: revisalos en "
-                              "Archivo › Plugins.")
+                              "Archivo › Administrar plugins.")
 
     def arrancar(self):
         """B-2137: una DLL que Windows no inicializa dentro del aislamiento se reintenta una vez sin decir nada; si vuelve a
@@ -634,7 +634,7 @@ class Anfitrion:
                 from . import sdk_manifiestos
                 sdk_manifiestos.borrar(self.nombre)
                 raise ManifiestoViejo(f"El plugin «{self.nombre}» cambió desde que OmniCAD lo cargó: recargalo desde "
-                                      "Archivo › Plugins")
+                                      "Archivo › Administrar plugins")
         except BaseException:
             cerrado = self.caido == "cerrado"
             self.detener("no arrancó")      # mata al hijo igual (puede haberse lanzado después del cierre)
@@ -776,14 +776,14 @@ class Anfitrion:
             if not self.vivo():
                 if self.obsoleto:
                     raise ManifiestoViejo(f"El plugin «{self.nombre}» cambió desde que OmniCAD lo cargó: recargalo "
-                                          "desde Archivo › Plugins")
+                                          "desde Archivo › Administrar plugins")
                 if self.arranques_seguidos >= 4:
                     raise ErrorPlugin(f"El plugin «{self.nombre}» se detuvo ({self.caido or 'terminó'}) y ya se "
-                                      "reinició varias veces; recargalo desde Archivo › Plugins")
+                                      "reinició varias veces; recargalo desde Archivo › Administrar plugins")
                 ahora = time.monotonic()
                 if len(self._arranques_t) == TOPE_ARRANQUES_MINUTO and ahora - self._arranques_t[0] < 60:
                     raise ErrorPlugin(f"El plugin «{self.nombre}» ya arrancó {TOPE_ARRANQUES_MINUTO} veces en el último "
-                                      "minuto; esperá un rato o recargalo desde Archivo › Plugins")
+                                      "minuto; esperá un rato o recargalo desde Archivo › Administrar plugins")
                 self._arranques_t.append(ahora)
                 self.arrancar()
         except BaseException:
@@ -982,7 +982,7 @@ class Anfitrion:
         if permiso not in self.permisos:
             self.denegados.append(que)
             raise PermisoDenegado(f"El plugin «{self.nombre}» no tiene el permiso «{permiso}» (pidió {que}). "
-                                  "Aprobalo en Archivo › Plugins.")
+                                  "Aprobalo en Archivo › Administrar plugins.")
 
     def _atender(self, m):
         try:
@@ -1384,7 +1384,7 @@ def exigir_declaraciones(plugin, permisos):
     faltan = [p for p, usa in pide.items() if usa and p not in permisos]
     if faltan:
         raise PermisoDenegado("El plugin declara cosas que su aprobación no cubre (permiso «" + "», «".join(faltan)
-                              + "»): revisalo y aprobalo de nuevo en Archivo › Plugins.")
+                              + "»): revisalo y aprobalo de nuevo en Archivo › Administrar plugins.")
 
 
 def _cargar(nombre, ruta, permisos, prefs, manifiesto, tope=None):

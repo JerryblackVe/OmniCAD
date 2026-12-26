@@ -1,7 +1,7 @@
 """B-495: con la ventana grande la cinta no entra en modo compacto ni corta rótulos."""
 
 import pytest
-from PySide6.QtCore import QSettings, QSize
+from PySide6.QtCore import Qt, QSettings, QSize
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QToolButton
 
@@ -46,7 +46,11 @@ def test_crear_conserva_todos_sus_iconos_y_ningun_rotulo_se_corta(ventana, ancho
     crear = next(b.parentWidget() for b in botones if b.parentWidget().parentWidget().findChild(QToolButton, "titulo_grupo")
                  .text().startswith("CREAR"))      # el botón cuelga de la zona de botones del grupo (P-187); el título, del grupo
     hijos = crear.findChildren(QToolButton, "boton_cinta")
-    assert hijos and all(b.isVisible() for b in hijos), (ancho, pestana)
+    if pestana == "BOCETO":     # B-2316: con nombres no entran los 33; lo que sobra va al menú de su grupo
+        assert sum(b.isVisible() for b in hijos) >= 2, ancho
+        assert all(b.toolButtonStyle() == Qt.ToolButtonTextUnderIcon for b in botones if b.isVisible()), ancho
+    else:
+        assert hijos and all(b.isVisible() for b in hijos), (ancho, pestana)
     for b in botones:
         if b.isVisible():
             assert "…" not in b.text()
@@ -56,9 +60,9 @@ def test_crear_conserva_todos_sus_iconos_y_ningun_rotulo_se_corta(ventana, ancho
             assert t.width() >= ancho_texto, (t.text(), t.width(), ancho_texto)
 
 
-def test_la_pestana_boceto_no_compacta_a_1920(ventana):
+def test_la_pestana_boceto_no_compacta_con_sitio_de_sobra(ventana):
     v = ventana
-    v.resize(1920, 900)
+    v.resize(3400, 900)     # B-2316: con nombres, los 33 botones piden ~2800 px
     QTest.qWait(30)
     botones = _botones(v, "BOCETO")
     assert all(b.isVisible() for b in botones)

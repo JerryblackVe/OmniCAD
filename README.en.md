@@ -40,7 +40,7 @@ If it is useful to you, a donation helps keep it going.
 - **Files:** open `.omnicad` format; exports STL, OBJ, 3MF, PLY, STEP, IGES and BREP; imports STEP, DXF, SVG and Fusion `.f3d`.
 - **Inspection:** volume, mass, distances, interference, draft, zebra, curvature, section and center of mass.
 - **AI assistant:** a chat that designs the part, with an API key or your Claude Code, Codex or OpenCode (found automatically).
-- **Plugins:** install, enable or remove plugins (`.whl`) from File › Plugins ([docs/plugins](docs/plugins/README.md)).
+- **Plugins:** install, enable or remove plugins (`.whl`) from File › Manage plugins ([docs/plugins](docs/plugins/README.md)).
 - **Interface:** Home screen, document tabs, 9 themes plus your own, simple and expert modes.
 - **Kernel:** [OpenCascade](https://dev.opencascade.org/) (B-rep), the same kind of kernel commercial CAD tools use.
 

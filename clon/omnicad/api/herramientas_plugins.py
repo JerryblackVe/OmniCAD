@@ -134,7 +134,7 @@ def list_plugins(sesion):
 
 @herramienta("design_plugins", "avanzado", "Los plugins que usa el diseño abierto con la versión con que se guardó, y "
              "cuáles faltan (sus pasos quedan congelados): `state` es active, error (no cargó), off (instalado, sin "
-             "activar) o missing. Solo informa: instalar y activar un .whl lo decide la persona en Archivo › Plugins.")
+             "activar) o missing. Solo informa: instalar y activar un .whl lo decide la persona en Archivo › Administrar plugins.")
 def design_plugins(sesion):
     """Sin parámetros."""
     doc, instalados = sesion.doc, sdk.plugins_instalados()
@@ -510,7 +510,7 @@ def migrate_plugin_data(sesion, plugin: str = ""):
 
 
 @herramienta("check_plugin_package", "avanzado", "Revisa un paquete de plugin (.whl o .omplugin) sin importar ni "
-             "ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Plugins lo rechazaría. "
+             "ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Administrar plugins lo rechazaría. "
              "En un .whl, `touches` dice qué toca (lee, cambia el diseño, archivos, internet, otros programas): "
              "sale de leer su código, no es un límite. Devuelve `sha256` del archivo: `install_native_plugin` y "
              "`update_native_plugin` lo exigen, así se instala justo lo que se revisó.")
@@ -584,7 +584,7 @@ def list_plugin_showcase(sesion):
 
 @herramienta("download_plugin", "avanzado", "Baja un plugin (.whl o .omplugin) de una release de GitHub a una carpeta temporal y "
              "lo revisa sin ejecutarlo, como `check_plugin_package`. Solo https y solo github.com, con tope de tamaño. "
-             "NO lo instala ni lo activa: la persona lo instala en Archivo › Plugins (con su diálogo de permisos y firma) o "
+             "NO lo instala ni lo activa: la persona lo instala en Archivo › Administrar plugins (con su diálogo de permisos y firma) o "
              "con `install_native_plugin` y el `sha256` que devuelve acá.")
 def download_plugin(sesion, url: str):
     """url: enlace https://github.com/<dueño>/<repo>/releases/download/<etiqueta>/<archivo>.whl (o .omplugin)."""
@@ -593,7 +593,7 @@ def download_plugin(sesion, url: str):
     except sdk_descarga.ErrorDescarga as exc:
         raise error("DOWNLOAD_FAILED", str(exc)) from None
     return {"path": str(ruta), **check_plugin_package(sesion, str(ruta)),
-            "next": "La persona lo instala en Archivo › Plugins; no se instaló ni se activó"}
+            "next": "La persona lo instala en Archivo › Administrar plugins; no se instaló ni se activó"}
 
 
 def _firma_instalada(nombre):
@@ -655,7 +655,7 @@ def list_plugin_signers(sesion):
 
 
 @herramienta("trust_plugin_signer", "avanzado", "NO suma nada: confiar en un firmante lo decide la persona en Preferencias › "
-             "Firmantes de confianza (o Archivo › Plugins › Firmantes…), no un agente. list_plugin_signers muestra la lista.")
+             "Firmantes de confianza (o Archivo › Administrar plugins › Firmantes…), no un agente. list_plugin_signers muestra la lista.")
 def trust_plugin_signer(sesion, public_key: str, name: str):
     """
     public_key: la clave pública del firmante (64 letras hexadecimales).
@@ -686,7 +686,7 @@ def pack_plugin(sesion, folder: str, output: str | None = None):
     except (ValueError, OSError) as exc:
         raise error("INVALID_PLUGIN_PACKAGE", str(exc) or type(exc).__name__) from None
     punto = sdk_paquetes.inspeccionar(ruta, sdk.GRUPO_ENTRADA, sdk._id_valido)
-    return {"path": str(ruta), "id": punto.name, "next": "Archivo › Plugins › Instalar plugin y marcarlo (si ya estaba activado: Actualizar)"}
+    return {"path": str(ruta), "id": punto.name, "next": "Archivo › Administrar plugins › Instalar plugin y marcarlo (si ya estaba activado: Actualizar)"}
 
 
 @herramienta("reload_plugin", "avanzado", "Vuelve a cargar un plugin ya activado (.whl, o .omplugin con tarjeta) sin cerrar OmniCAD, para probar un "
@@ -718,12 +718,12 @@ def fire_plugin_timers(sesion, force: bool = False):
 @herramienta("install_native_plugin", "avanzado", "Instala un plugin nativo .omplugin (motores de Windows o Linux "
              "fuera de proceso) sin ejecutarlo. Hace falta el `sha256` que dio `check_plugin_package` (o `download_plugin`) "
              "sobre ese mismo archivo: si el archivo cambió, no instala nada. Queda inactivo hasta que la persona lo "
-             "autorice en Archivo › Plugins.")
+             "autorice en Archivo › Administrar plugins.")
 def install_native_plugin(sesion, path: str, sha256: str):
     """path: ruta del archivo .omplugin.
     sha256: hash que devolvió check_plugin_package sobre este archivo (64 caracteres hexadecimales)."""
     resultado = _nativo(sdk_gestor_nativo.instalar, path, _sha256(sha256))
-    return {**resultado, "granted": False, "next": "La persona lo autoriza en Archivo › Plugins"}
+    return {**resultado, "granted": False, "next": "La persona lo autoriza en Archivo › Administrar plugins"}
 
 
 @herramienta("update_native_plugin", "avanzado", "Reemplaza la versión de un plugin nativo instalado, con el `sha256` "
@@ -734,7 +734,7 @@ def update_native_plugin(sesion, plugin: str, path: str, sha256: str):
     path: ruta del .omplugin nuevo, con el mismo ID.
     sha256: hash que devolvió check_plugin_package sobre el archivo nuevo (64 caracteres hexadecimales)."""
     resultado = _nativo(sdk_gestor_nativo.actualizar, plugin, path, _sha256(sha256))
-    return {**resultado, "granted": False, "next": "La persona lo autoriza en Archivo › Plugins"}
+    return {**resultado, "granted": False, "next": "La persona lo autoriza en Archivo › Administrar plugins"}
 
 
 @herramienta("uninstall_native_plugin", "avanzado", "Quita un plugin nativo: borra su paquete, sus archivos y su "

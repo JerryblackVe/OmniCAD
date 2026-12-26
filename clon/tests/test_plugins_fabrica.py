@@ -168,7 +168,7 @@ def test_si_no_se_puede_activar_no_queda_instalado_a_medias(entorno, monkeypatch
 
 
 def test_una_rueda_que_declara_mas_que_el_tope_no_se_activa_ni_se_aprueba(entorno, monkeypatch, caplog):
-    """S1: el tope de permisos va en la lista central; lo que pase de ahí lo decide la persona desde Archivo › Plugins."""
+    """S1: el tope de permisos va en la lista central; lo que pase de ahí lo decide la persona desde Archivo › Administrar plugins."""
     nombre = sdk_fabrica.IDS_DE_FABRICA[0]
     fuente = entorno / "fuente" / nombre
     shutil.copytree(sdk_fabrica.CARPETA_FUENTES / nombre, fuente, ignore=shutil.ignore_patterns("tests", "__pycache__"))

@@ -25,7 +25,7 @@ OFICIALES = (
 PUBLICAR = (
     f"Poné el tema «{TEMA}» a tu repositorio de GitHub: así aparece en {URL_TEMA}.",
     "Armá el paquete con pack_plugin y subilo a una Release del repositorio (.whl, o .omplugin si es nativo).",
-    "Quien lo quiera lo baja con download_plugin (o pegando el enlace en Archivo › Plugins) y lo instala él mismo.",
+    "Quien lo quiera lo baja con download_plugin (o pegando el enlace en Archivo › Administrar plugins) y lo instala él mismo.",
 )
 
 

@@ -19,7 +19,7 @@ SDK **1.89** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 | Usar la revisión de impresión, el render o el estudio de movimiento de la app | `sdk.llamar` | Ver «Motores de la app» |
 | Reaccionar cuando se guarda, se abre o cambia el diseño | `@plugin.evento` | — |
 | Abrir, insertar o exportar otro formato de archivo | `plugin.formato` | Archivo › Abrir y Exportar, MCP y CLI |
-| Opciones que la persona cambia y se recuerdan | `plugin.preferencia` | Archivo › Plugins › Preferencias, MCP y CLI |
+| Opciones que la persona cambia y se recuerdan | `plugin.preferencia` | Archivo › Administrar plugins › Preferencias, MCP y CLI |
 | Saber desde dónde se mira y orientar la vista | `sdk.llamar` con las herramientas de cámara | La vista 3D |
 
 **Límites honestos:** un plugin es código Python con los permisos de OmniCAD (no hay caja de seguridad), no
@@ -46,7 +46,7 @@ def suavizar(malla):
    omnicad call pack_plugin folder=/ruta/a/mi_plugin
    ```
    Deja `dist/omnicad_plugin_<...>-py3-none-any.whl` dentro de la carpeta.
-4. En OmniCAD: **Archivo › Plugins › Instalar plugin…**, elegí el `.whl`, mirá qué va a poder tocar (leído de su código: es lo que dice, no un límite), instalá, marcá el plugin y **Aceptar**. Lo mismo sale con `check_plugin_package` (`touches`).
+4. En OmniCAD: **Archivo › Administrar plugins › Instalar plugin…**, elegí el `.whl`, mirá qué va a poder tocar (leído de su código: es lo que dice, no un límite), instalá, marcá el plugin y **Aceptar**. Lo mismo sale con `check_plugin_package` (`touches`).
 5. Los comandos ya están en UTILIDADES › COMPLEMENTOS, sin reiniciar. Comprobá que cargó:
    ```bash
    omnicad call list_plugins
@@ -94,7 +94,7 @@ Viven en `clon/tests/plugins_prueba/` (son material de las pruebas, ya no hay ca
 oficiales de ejemplo (la lista vive solo en `clon/omnicad/sdk_vitrina.py`; un test la compara con sus carpetas de arriba), el tema de GitHub y los pasos para publicar uno propio.
 - **Encontrar los de la comunidad:** https://github.com/topics/omnicad-plugin. Quien publica un plugin le pone el tema
   `omnicad-plugin` a su repositorio y sube el `.whl` (o `.omplugin`) a una Release.
-- **Conseguirlo:** `download_plugin(url=…)` o pegar el enlace en Archivo › Plugins; lo instala la persona, con sus permisos.
+- **Conseguirlo:** `download_plugin(url=…)` o pegar el enlace en Archivo › Administrar plugins; lo instala la persona, con sus permisos.
 - **Plugins oficiales con release:** cada uno trae su `url` en la vitrina cuando se publica su Release (hoy es `null`:
   los ejemplos se empaquetan desde el código con `pack_plugin`). Encaje y engranajes se suman cuando existan.
 ## Firmar un plugin (P-516, opcional)
@@ -105,19 +105,19 @@ Sin firma se instala como siempre.
 2. `sign_plugin(path=<paquete>.whl, key=…/firma.pem, publisher="Tu nombre")` escribe el `.sig`. Pasalo junto al `.whl`.
 3. Quien instala ve en `list_plugins` › `signature.state`: `trusted` (su clave está en `list_plugin_signers`; se suma en la pantalla de firmantes), `untrusted` (válida, firmante desconocido), `unsigned` o `invalid`. Una firma `invalid` (el `.whl`
    cambió después de firmarse, o el `.sig` está roto) **frena la instalación**. `verify_plugin_signature` lo comprueba sin instalar.
-Una persona lo ve sin herramientas: la tarjeta de cada plugin dice «Firma: …» en Archivo › Plugins y la lista de firmantes
-(agregar con nombre y clave pública, quitar) está en Archivo › Plugins › «Firmantes…» y en Preferencias › «Firmantes de confianza».
+Una persona lo ve sin herramientas: la tarjeta de cada plugin dice «Firma: …» en Archivo › Administrar plugins y la lista de firmantes
+(agregar con nombre y clave pública, quitar) está en Archivo › Administrar plugins › «Firmantes…» y en Preferencias › «Firmantes de confianza».
 Confiar en un firmante nuevo lo decide la persona en esa pantalla: `trust_plugin_signer` y `untrust_plugin_signer` de un agente responden `USER_ACTION_REQUIRED` y no tocan la lista.
 Los plugins de fábrica se firman «OmniCAD» al armar el instalador si está `OMNICAD_CLAVE_FIRMA_FABRICA` (un `.pem` que no vive en el repo).
 ## Plugins de fábrica (P-570)
 Hay plugins que **vienen con OmniCAD**, ya instalados y activados desde el primer arranque (la lista es `DE_FABRICA`;
 `patrones_pro` es además el reemplazo de la herramienta «Patrón»). Son plugins normales: la persona los actualiza, desactiva o elimina desde
-Archivo › Plugins y se respeta (no se reinstalan; el id queda en `plugins_de_fabrica.json`, en la carpeta de datos).
+Archivo › Administrar plugins y se respeta (no se reinstalan; el id queda en `plugins_de_fabrica.json`, en la carpeta de datos).
 - **Fuente:** `plugins_de_fabrica/<id>/` en el repo (carpeta de plugin como cualquier otra, con su licencia). **La rueda no
   se guarda en git.**
 - **Lista central:** `DE_FABRICA` en `clon/omnicad/sdk_fabrica.py`: id, versión exacta de su rueda (la de su `pyproject.toml`) y
   **tope de permisos** que se aprueba solo. Sumar un plugin de fábrica = su carpeta + esa entrada. Si la rueda declara más
-  que el tope, queda instalada pero sin activar ni aprobar (decide la persona en Archivo › Plugins, que al tildarlo muestra sus permisos). Al activarlo solo se
+  que el tope, queda instalada pero sin activar ni aprobar (decide la persona en Archivo › Administrar plugins, que al tildarlo muestra sus permisos). Al activarlo solo se
   toca a ese id: no se aprueba a otros plugins. Una marca `plugins_de_fabrica.json` ilegible no cuenta como primer arranque.
 - **Desde el código:** al primer arranque se arma la rueda desde la fuente y se instala; **en el instalador y la app
   congelada:** `instalador/armar.py` arma las ruedas en `clon/omnicad/recursos/plugins_de_fabrica/` antes de congelar y no
@@ -125,7 +125,7 @@ Archivo › Plugins y se respeta (no se reinstalan; el id queda en `plugins_de_f
 - **Actualizar (P-571):** una OmniCAD nueva reemplaza al arrancar la rueda que puso la fábrica (su sha256 queda en
   `plugins_de_fabrica_puestos.json`) y conserva los permisos aprobados y si estaba activado. No toca uno que la persona
   cambió o quitó. Si la versión nueva pide más permisos, sigue la anterior, se avisa al abrir y la persona la pone con
-  `Actualizar…` en Archivo › Plugins (ofrece la que trae la app, sin elegir archivo). Al subir la versión de un plugin de
+  `Actualizar…` en Archivo › Administrar plugins (ofrece la que trae la app, sin elegir archivo). Al subir la versión de un plugin de
   fábrica alcanza con cambiar `DE_FABRICA`.
 - **Ver cuáles son:** `list_plugins` marca `factory: true`. `OMNICAD_PLUGINS` (lista fijada a mano) u `OMNICAD_SIN_FABRICA` los apagan.
 
@@ -161,7 +161,7 @@ física.
 
 ### Ícono propio
 
-Cada plugin puede traer su ícono para la tarjeta de **Archivo › Plugins**. Si no trae uno (o no es válido), la tarjeta
+Cada plugin puede traer su ícono para la tarjeta de **Archivo › Administrar plugins**. Si no trae uno (o no es válido), la tarjeta
 usa el ícono genérico: un ícono roto nunca impide que el plugin cargue.
 
 - **Plugin Python (`.whl`):** poné un archivo `icono.png` o `icono.svg` dentro de la carpeta `omnicad_plugin_<ID>/` (el
@@ -191,7 +191,7 @@ plugin = Plugin(2, sdk_minimo="1.8", descripcion="Qué hace, en una línea.")
   OmniCAD instalada es más vieja, el plugin no carga y `list_plugins` dice «El plugin necesita el SDK 1.1». La
   excepción es un `from omnicad.sdk import …` de algo que esa versión no tiene: Python falla antes y el motivo
   que se ve es «cannot import name…».
-- `descripcion`: se ve en Archivo › Plugins y en `list_plugins`.
+- `descripcion`: se ve en Archivo › Administrar plugins y en `list_plugins`.
 - La variable debe llamarse como dice el punto de entrada (`:plugin`).
 
 ## Qué puede importar un plugin
@@ -488,8 +488,8 @@ def doble_volumen(sesion):
   acción; si falla, no queda nada), pero solo con lo declarado. Va en herramientas, acciones y paneles, no en `ejecutar`
   de una operación ni en eventos.
 - **Se comprueba al cargar.** El otro plugin tiene que estar instalado y activo, ser de la versión mínima o más nueva y
-  tener esas herramientas. Si no, **tu plugin no carga** y `list_plugins` (y Archivo › Plugins) dice en un renglón qué
-  falta: «Necesita el plugin «medidas»: instalalo y activalo en Archivo › Plugins». Los plugins que se necesitan entre
+  tener esas herramientas. Si no, **tu plugin no carga** y `list_plugins` (y Archivo › Administrar plugins) dice en un renglón qué
+  falta: «Necesita el plugin «medidas»: instalalo y activalo en Archivo › Administrar plugins». Los plugins que se necesitan entre
   sí en círculo no cargan.
 - **Orden.** OmniCAD carga primero lo que otro necesita, aunque su ID venga después en el alfabeto. Se vuelve a
   comprobar en cada llamada: si el otro plugin se recarga con una versión vieja o falla al recargar, la llamada falla
@@ -511,7 +511,7 @@ qué versión. Por eso conviene **subir la versión de tu plugin en cada cambio 
   ofrece **Instalar…** (la persona elige el `.whl` en su computadora, y OmniCAD lo revisa sin importarlo, rechaza uno de
   otro plugin, avisa si la versión es distinta y pide confirmar) o **Activar…** (si ya está instalado, abre Plugins con
   él tildado). **Nunca descarga, instala ni activa solo**: instalar y activar siguen siendo dos decisiones de la
-  persona (modelo de confianza de más arriba). Un `.omplugin` se instala en Archivo › Plugins.
+  persona (modelo de confianza de más arriba). Un `.omplugin` se instala en Archivo › Administrar plugins.
 - Al activarlo, los pasos congelados vuelven a ser los del plugin y se recalculan, sin volver a abrir el archivo.
 - Para agentes: `design_plugins` lista los plugins del diseño abierto con su versión guardada y su estado (`active`,
   `error`, `off` instalado sin activar, `missing`), y `missing` los que dejaron pasos congelados. Solo informa.
@@ -1472,7 +1472,7 @@ def al_guardar(doc, ruta):
 | `boceto_cerrado` (SDK 1.14) | Al terminar o cancelar el boceto | `{"boceto", "resultado": "aceptado" o "cancelado"}` |
 | `puntero` (SDK 1.22) | Con cada gesto del mouse en la vista y en el boceto | Ver «Puntero y teclado» |
 | `tecla` (SDK 1.22) | Al apretar una tecla con el foco en la vista o en el boceto | Ver «Puntero y teclado» |
-| `arranque` (SDK 1.48) | Cuando el plugin termina de cargarse: al abrir OmniCAD, al activarlo en Archivo › Plugins o al recargarlo. Todavía puede no haber diseño | `None` (y `doc` también es `None`) |
+| `arranque` (SDK 1.48) | Cuando el plugin termina de cargarse: al abrir OmniCAD, al activarlo en Archivo › Administrar plugins o al recargarlo. Todavía puede no haber diseño | `None` (y `doc` también es `None`) |
 | `antes_de_guardar` (SDK 1.48) | Justo antes de escribir el archivo (el autoguardado no avisa). Para anotar o avisar antes de que el archivo se escriba | Ruta que se va a escribir |
 | `exportado` (SDK 1.48) | Después de exportar cuerpos a un archivo (Exportar, Guardar como malla y la herramienta `export`) | `{"ruta", "formato" (la extensión), "cuerpos" (ids)}` |
 | `recalculo_terminado` (SDK 1.48) | Cada vez que el diseño termina de recalcularse (con cada cambio, también al abrir y al deshacer) | `{"pasos", "errores"}`: cuántos pasos hay y cuántos fallaron |
@@ -1645,7 +1645,7 @@ valor = plugin.preferencias["decimales"]     # lo guardado o el valor por defect
 
 - Tipos: `bool`, `int`, `float` o `str` (el del valor por defecto), y desde el SDK 1.54 también secreto, lista y carpeta (abajo). Se guardan en `plugins_preferencias.json` de la
   carpeta de datos de OmniCAD.
-- La persona las cambia en **Archivo › Plugins › (elegir el plugin) › Preferencias…**; un agente con
+- La persona las cambia en **Archivo › Administrar plugins › (elegir el plugin) › Preferencias…**; un agente con
   `get_plugin_settings` y `set_plugin_settings`.
 - Úsalas en herramientas, paneles y eventos, **no** en `ejecutar` de una operación (rompería el recálculo).
 
@@ -1748,7 +1748,7 @@ Ejemplo: [`formato_de_datos`](../../clon/tests/plugins_prueba/formato_de_datos) 
 No hace falta cerrar OmniCAD para ver un cambio (SDK 1.13). La recarga vuelve a leer el código del plugin, cambia sus
 comandos, menús y botones y recalcula sus pasos en todas las pestañas.
 
-- **Con el `.whl` instalado:** armalo otra vez y en Archivo › Plugins elegí el plugin › **Actualizar…**. Queda
+- **Con el `.whl` instalado:** armalo otra vez y en Archivo › Administrar plugins elegí el plugin › **Actualizar…**. Queda
   activado y corriendo.
 - **Más rápido, sin empaquetar:** instalá tu carpeta en el entorno de OmniCAD con `pip install -e /ruta/a/mi_plugin`
   (⚠ un plugin que llega por pip corre dentro de OmniCAD, sin proceso aparte, sin hash ni permisos: solo de gente de confianza; el `.whl` sí corre aislado)
@@ -1840,11 +1840,11 @@ segundo corta la cadena. Sin ciclos: un comando no puede llevarse a sí mismo de
 ## Cada plugin .whl corre en su propio proceso (P-516, API 2)
 
 Un plugin `.whl` ya no corre dentro de OmniCAD: arranca en un proceso aparte (Python normal, con prioridad baja, tope de
-memoria, CPU y procesos, y muere cuando se cierra OmniCAD). Si se cae o se cuelga, OmniCAD sigue y lo relanza (hasta tres veces seguidas sin que responda bien; después hay que recargarlo en Archivo › Plugins).
+memoria, CPU y procesos, y muere cuando se cierra OmniCAD). Si se cae o se cuelga, OmniCAD sigue y lo relanza (hasta tres veces seguidas sin que responda bien; después hay que recargarlo en Archivo › Administrar plugins).
 Para el plugin todo se ve igual: `sesion`, `estado` y `ctx` son referencias, no los objetos vivos, y las herramientas,
 operaciones, paneles y asas siguen siendo las mismas. Solo cambia `Plugin(2, …)` (la API pasó de 1 a 2).
 
-**Qué puede hacer** lo decide la persona al tildar el plugin en Archivo › Plugins: se aprueban los permisos que su código
+**Qué puede hacer** lo decide la persona al tildar el plugin en Archivo › Administrar plugins: se aprueban los permisos que su código
 declara (`lee`, `cambia`, `datos`, `eventos`, `archivos`; `sdk.llamar(...)` cuenta como `cambia`). La aprobación queda atada
 al hash de la rueda: si la rueda cambia (actualizar con más permisos, reemplazarla a mano) deja de valer y el plugin no
 carga hasta que la persona lo apruebe de nuevo con el botón «Aprobar…» de su tarjeta. «Actualizar…» desde la ventana mantiene la aprobación solo
@@ -1890,7 +1890,7 @@ eliminar una rueda `.whl` son decisiones de la persona: no hay herramientas MCP 
 Los plugins nativos `.omplugin` (motores de Windows o Linux que corren fuera de OmniCAD, P-268) se instalan, actualizan y
 quitan en la misma ventana o con `install_native_plugin`, `update_native_plugin` y `uninstall_native_plugin`. Ninguna
 herramienta los autoriza: quedan inactivos hasta que la persona revisa sus permisos, licencias y límites y los autoriza
-en Archivo › Plugins. Cada versión nueva pide autorizar de nuevo; la configuración se conserva. Instalar y actualizar por
+en Archivo › Administrar plugins. Cada versión nueva pide autorizar de nuevo; la configuración se conserva. Instalar y actualizar por
 herramienta exigen el `sha256` que devuelve `check_plugin_package` (o `download_plugin`) sobre ese mismo archivo: se compara
 con la copia que se guarda, así que si el archivo cambió entre revisarlo e instalarlo (`PACKAGE_CHANGED`) no se instala nada.
 
@@ -1981,7 +1981,7 @@ La tarea del motor declara un puerto de entrada `pedido` (json, `"source": "file
 ### Un solo paquete: la tarjeta en el manifiesto (SDK 1.30)
 
 Sin escribir Python: el `.omplugin` trae su tarjeta y sus asas como datos, en la clave `commands` del manifiesto, y
-OmniCAD arma la operación. Se instala y se autoriza **una sola vez** (Archivo › Plugins), sin `.whl`; la tarjeta
+OmniCAD arma la operación. Se instala y se autoriza **una sola vez** (Archivo › Administrar plugins), sin `.whl`; la tarjeta
 aparece en el acto y en cada arranque. Rige el mismo formato de manifiesto de siempre (3 o mayor, por el pedido json):
 `commands` es una clave opcional más, y el paquete pide el permiso `aplicar_resultados`.
 
@@ -2129,11 +2129,11 @@ La aceptación integrada en WSL y Windows está en los informes de P-271 y P-290
 Sin `aplicar_resultados` el resultado se puede ver y exportar, pero no entra al documento.
 
 **Dónde se corre una tarea.** La misma tarea, con su estado, avance, Cancelar y resultado, desde cuatro lugares. Ninguno
-puede autorizar un plugin: eso lo hace solo la persona en Archivo › Plugins › Autorizar.
+puede autorizar un plugin: eso lo hace solo la persona en Archivo › Administrar plugins › Autorizar.
 
 | Desde | Cómo |
 |---|---|
-| La ventana | Archivo › Plugins, elegí el plugin y **Correr tarea…**: tarea, cuerpos y valores (5 a la vista, el resto en «Más opciones»), barra de avance, Cancelar, y al terminar **Aplicar** o **Exportar…** |
+| La ventana | Archivo › Administrar plugins, elegí el plugin y **Correr tarea…**: tarea, cuerpos y valores (5 a la vista, el resto en «Más opciones»), barra de avance, Cancelar, y al terminar **Aplicar** o **Exportar…** |
 | MCP y Asistente | `list_plugin_tasks`, `start_plugin_task`, `get_plugin_task` (estado y avance), `cancel_plugin_task`, `get_plugin_task_result` (`apply` y/o `export_path`) |
 | CLI | `omnicad plugin-task <plugin> <tarea> [clave=valor…] --doc pieza.omnicad --bodies c1 --apply` espera mostrando el avance; Ctrl+C cancela. `start_plugin_task` no sirve en `call` ni `batch`: el motor se corta cuando termina el proceso |
 
@@ -2498,7 +2498,7 @@ nombres únicos, mensajes de un renglón, booleanos reales):
 ```
 
 Instalar o actualizar verifica inventario y hashes, pero nunca ejecuta código.
-Al autorizar el plugin en Archivo › Plugins, se ejecutan las autopruebas
+Al autorizar el plugin en Archivo › Administrar plugins, se ejecutan las autopruebas
 declaradas. Diagnosticar permite repetirlas o revisar solo los archivos
 si no se autorizó. Una prueba fallida no revoca ni concede permisos, no
 modifica el documento y no demuestra que el motor sea seguro o correcto en
@@ -2630,7 +2630,7 @@ Del SDK y del anfitrión (si el plugin tiene tarjeta, panel, evento o archivo de
 - **Un `deslizador` sin `decimales` solo acepta `int`.** Escribir `120.0` en la tarjeta falla («Valor inválido»): convertí los `float` enteros a `int` antes de escribir.
 - **Los `deslizador` no van en `EXPRESIONES`**; las medidas con unidad van en `longitud`.
 - **`detalle["tarjeta"]` solo llega en los eventos `puntero` y `tecla`**, no en `tarjeta_cambiada`. Si escribir en la tarjeta falla, el error queda guardado y no se reintenta.
-- **Cambiar el archivo de un plugin aprobado lo desactiva** hasta aprobarlo de nuevo en Archivo › Plugins › Aprobar…; cada versión nueva pide aprobación. No pises el archivo instalado con la app abierta.
+- **Cambiar el archivo de un plugin aprobado lo desactiva** hasta aprobarlo de nuevo en Archivo › Administrar plugins › Aprobar…; cada versión nueva pide aprobación. No pises el archivo instalado con la app abierta.
 - **`sdk_minimo` no se ve si el import falla antes**: un anfitrión viejo rompe al importar un nombre que todavía no existe. Envolvé esos imports en `try/except` con un mensaje claro que diga qué versión hace falta.
 
 De diseño (para cualquier tipo de plugin):
@@ -2665,7 +2665,7 @@ De diseño (para cualquier tipo de plugin):
 
 Seguí esta guía en orden: copiá el ejemplo más parecido de `clon/tests/plugins_prueba/`, cambiá el ID en los tres lugares
 (`pyproject.toml`, nombre del módulo y prefijo de `TIPO`), escribí el código, armá el paquete con `pack_plugin` y
-pedile a la persona que lo instale y lo active en Archivo › Plugins (vos no podés). Después verificá con
+pedile a la persona que lo instale y lo active en Archivo › Administrar plugins (vos no podés). Después verificá con
 `reload_plugin` y `list_plugins` y probá cada herramienta u operación con un resultado numérico. No pongas `__` en los nombres, no
 importes Qt y no cambies un `TIPO` ya publicado.
 
@@ -2716,7 +2716,7 @@ autorizado es la comprobación dinámica.
   check_plugin_package, list_plugins, list_plugin_tasks y diagnose_native_plugin
   muestran los metadatos cuando corresponde.
 - CLI: omnicad plugin-python ID --json; ejecutar con plugin-task como siempre.
-- UI: Archivo › Plugins › Autorizar y Correr tarea muestran el Python incluido.
+- UI: Archivo › Administrar plugins › Autorizar y Correr tarea muestran el Python incluido.
 
 [Ejemplo offline](../../clon/tests/plugins_prueba/python_externo/README.md): empaquetar
 un CPython preparado, calcular 7² = 49, y leer el JSON con plugin-task.

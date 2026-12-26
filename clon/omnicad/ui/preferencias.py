@@ -554,7 +554,7 @@ PAGINAS = [
         ("unidades/ocultar_ceros", "Ocultar ceros finales", "check", None),
     ]),
     ("firmantes", None, "Firmantes de confianza", "Quién firma los plugins en los que confiás: sus plugins se muestran "
-     "«de confianza» en Archivo › Plugins. Agregá solo claves que te dio su autor por otro canal", [
+     "«de confianza» en Archivo › Administrar plugins. Agregá solo claves que te dio su autor por otro canal", [
         (None, "Firmantes de confianza", "firmantes", None),
     ]),
     ("impresion", None, "Impresión 3D", "Agranda los agujeros y achica los tornillos para que encajen al imprimir. "
