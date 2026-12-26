@@ -342,6 +342,10 @@ Cada fila salió de comparar la pestaña SÓLIDO (y PLÁSTICO, CONSTRUIR, INSPEC
 | B-2374 | 2 | Boceto › un desfase plegado con una tangente en la copia queda a 3 mm (avisa) | Abierto | Baja | Que quede exacto | Commit 827a9b13 | 2026-12-26 |
 | B-2375 | 3 | Boceto › en ventana chica la tarjeta de Patrón sigue en 360 px (sin medir si tapa) | Sin verificar | Baja | Igual que Mover y Escala | `ui/panel_patron.py`; commit c10008b3 | 2026-12-26 |
 | B-2376 | 3 | Boceto 3D › Cota: no hay vista previa mientras se teclea, la ayuda habla de la cota 2D y el rótulo tapa la punta de líneas cortas | Abierto | Baja | Previa, ayuda propia y rótulo corrido | `auditoria_boceto/capturas/50-ux/LISTA_UX.md` (servidor) | 2026-12-26 |
+| B-2377 | 2 | Insertar › Calcomanía: al agrandar con el asa, «Anchura» y «Altura» siguen con el valor viejo (la escala va aparte) | Abierto | Media | Que las medidas digan el tamaño que se ve; se hace junto con P-623 | Auditor, `evidencias/auditor/calcomania_2026-12-26/` (PC) | 2026-12-26 |
+| B-2378 | 2 | Insertar › Lienzo: en un diseño vacío pide «Elegí el plano o la cara» y no muestra ningún plano | Abierto | Media | Mostrar los tres planos, como Crear boceto (`SelectorPlano`) | `ui/superposiciones.py:849`; Auditor, `evidencias/auditor/calcomania_2026-12-26/` (PC) | 2026-12-26 |
+| B-2379 | 3 | Boceto › menú radial: «Repetir Mover/copiar» anda y, al lado, «Mover/copiar» sale en gris con «Terminá el boceto primero» | Abierto | Baja | Que «Mover/copiar» abra el Mover del boceto | `ui/ventana.py:3206` (B-2227) | 2026-12-26 |
+| B-2380 | 1 | Boceto 3D › Cota de ángulo: en dos líneas seguidas mide el ángulo de afuera; se escribe 60 y la esquina queda en 120° | Abierto | Alta | Medir desde la punta común; las cotas de ángulo guardadas no cambian (marca en las nuevas) | `ui/triada3d.py:146`, `restricciones/boceto3d.py:760`; guion `~/coordinador/v050/boceto/prop3d.py` (servidor) | 2026-12-26 |
 
 ## Ensamblar (auditoría contra Fusion, 2026-10-25)
 
