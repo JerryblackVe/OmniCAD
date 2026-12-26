@@ -148,7 +148,7 @@ def _puntos(puntos, cam, alto, color, tamano):
 
 
 # ---------------------------------------------------------------- rayado de las caras de un corte
-PASO_RAYADO_PX = 10.0      # una raya cada 10 px en pantalla, con la pieza y el zoom que sean (B-2346)
+PASO_RAYADO_PX = 6.0       # una raya cada 6 px en pantalla (la imagen que aprobó Gerardo, B-2346)
 MAX_RAYAS = 4000           # shortcut: con un zoom extremo (casi todo fuera de pantalla) las rayas se abren; subir si se nota
 
 

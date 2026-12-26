@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""B-2346: el rayado del corte se ve como una raya cada 10 px en pantalla (con cualquier zoom, cámara y corte inclinado),
+"""B-2346: el rayado del corte se ve como una raya cada 6 px en pantalla (con cualquier zoom, cámara y corte inclinado),
 el zoom no recalcula el corte, y si se borraron todos los cuerpos elegidos la sección avisa en vez de no cortar."""
 import numpy as np
 import pytest
@@ -55,7 +55,7 @@ def test_las_rayas_quedan_a_10_px_en_pantalla(orto, distancia, giro):
     saltos = np.diff(niveles)
     saltos = saltos[saltos > 1]                             # las dos mitades de una raya comparten nivel
     medio = len(saltos) // 2
-    assert saltos[max(medio - 1, 0):medio + 2] == pytest.approx(10.0, abs=1.0)
+    assert saltos[max(medio - 1, 0):medio + 2] == pytest.approx(6.0, abs=0.6)
 
 
 def test_de_canto_no_se_dibujan_rayas_y_con_zoom_extremo_hay_tope():
