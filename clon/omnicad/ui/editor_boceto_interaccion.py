@@ -44,8 +44,10 @@ from .editor_boceto_comun import (
     _distancia_a_raya,
     _segmento_en_rect,
     cambiar_radio,
+    cambiar_radio_mayor,
     color_lienzo,
     dominio,
+    eje_elipse,
     evaluar_primitiva,
     formato,
     fraccion_en_camino,
@@ -55,6 +57,7 @@ from .editor_boceto_comun import (
     temas,
     texto_valor,
 )
+from ..restricciones.boceto import ArcoElipse, Elipse, puntos_de_elipse
 from ..restricciones.solver import _grupos, _volver, foto
 from .visor3d import ZOOM_MUESCA
 
@@ -506,12 +509,12 @@ class LienzoInteraccionMixin:
                 self._instantanea()
                 self.mensaje.emit("Arrastrá el texto para deslizarlo por la curva.")
                 return
-            if not isinstance(c, (Linea, Circulo, Arco, Texto)) or c.proyectada:
+            if not isinstance(c, (Linea, Circulo, Arco, Texto, Elipse, ArcoElipse)) or c.proyectada:
                 return
             if set(c.puntos()) <= fijos or self._determinada(ent):
                 self.mensaje.emit("Esa curva está fija: no se puede arrastrar.")
                 return
-            self._arrastre = ("curva", ent, self._modo_arrastre(ent))
+            self._arrastre = ("curva", ent, self._modo_arrastre(ent, self.a_mm(pos)))
             self._ultimo = self.a_mm(pos)
         elif ent in self.b.cotas:
             # solo mueve la cota (línea, arco o texto): el valor no cambia. Agarrada de la línea y no del texto, el
@@ -528,14 +531,30 @@ class LienzoInteraccionMixin:
     def _cambiar_radio(self, b, cid, radio):
         return cambiar_radio(b, cid, radio)
 
-    def _modo_arrastre(self, cid):
-        """"radio" si arrastrar la curva puede cambiar el radio (está libre); si no, "mover"."""
+    def _en_elipse(self, c, cur):
+        """(x, y) de `cur` en los ejes mayor y menor de la elipse `c`."""
+        (cx, cy), (ux, uy), _a = eje_elipse(self.b, c)
+        dx, dy = cur[0] - cx, cur[1] - cy
+        return dx * ux + dy * uy, dy * ux - dx * uy
+
+    def _modo_arrastre(self, cid, cur=None):
+        """"radio" si arrastrar la curva puede cambiar el radio (está libre); si no, "mover". En una elipse, "radio" es el
+        eje menor y agarrada en `cur` cerca de las puntas del eje largo, "mayor"."""
         c = self.b.curvas[cid]
         if isinstance(c, (Linea, Texto)):
             return "mover"
         copia = self.b.copia()
-        r0 = copia.radio(cid)
-        ref = self._cambiar_radio(copia, cid, r0 * 1.25 + 1.0)
+        elipse = isinstance(c, (Elipse, ArcoElipse))
+        cambiar, medir = self._cambiar_radio, lambda b: b.radio(cid)
+        modo = "radio"
+        if elipse and cur is not None:
+            x, y = self._en_elipse(c, cur)
+            if abs(x) * c.radio_menor > 2 * abs(y) * eje_elipse(self.b, c)[2]:
+                modo, cambiar, medir = "mayor", cambiar_radio_mayor, lambda b: eje_elipse(b, b.curvas[cid])[2]
+        r0 = medir(copia)
+        ref = cambiar(copia, cid, r0 * 1.25 + 1.0)
+        if ref is None and elipse:
+            ref = cid                          # el solver sostiene el eje menor, como en `_mover_curva`
         try:
             # REN-03b: como el arrastre (`_mover_curva`): con el resultado anterior se resuelve solo la parte de la curva
             # (las demás reusan el suyo); si eso no cumple, el boceto entero desde el radio probado
@@ -545,7 +564,7 @@ class LienzoInteraccionMixin:
                 resolver(copia, valores, ref)
         except (ErrorBoceto, ErrorExpresion, ValueError, ZeroDivisionError):
             return "mover"
-        return "radio" if abs(copia.radio(cid) - r0) > 1e-4 else "mover"
+        return modo if abs(medir(copia) - r0) > 1e-4 else "mover"
 
     def _deslizar_texto(self, cid, cur):
         """Mueve un texto en curva a lo largo de su camino: conserva el punto del texto que se agarró."""
@@ -568,9 +587,24 @@ class LienzoInteraccionMixin:
             return
         c = self.b.curvas[cid]
         fijos = self.b.puntos_fijos()
+        if modo == "mayor":
+            x, y = self._en_elipse(c, cur)       # la curva pasa por el cursor (cerca de la punta, casi el semieje)
+            a = abs(x) / math.sqrt(1 - min((y / c.radio_menor) ** 2, 0.75))
+            cambiar_radio_mayor(self.b, cid, max(a, 1e-3))
+            self._ultimo = cur
+            self.resolver(arrastrado=c.mayor, rapido=True)
+            return
         if modo == "radio":
-            cx, cy = self.b.coords(c.centro)
-            ref = self._cambiar_radio(self.b, cid, max(math.hypot(cur[0] - cx, cur[1] - cy), 1e-3))
+            sostener = None
+            if isinstance(c, (Elipse, ArcoElipse)):
+                x, y = self._en_elipse(c, cur)
+                radio = abs(y) / math.sqrt(1 - min((x / max(eje_elipse(self.b, c)[2], 1e-9)) ** 2, 0.9))
+                sostener = cid
+            else:
+                radio = math.dist(cur, self.b.coords(c.centro))
+            ref = self._cambiar_radio(self.b, cid, max(radio, 1e-3))
+            if ref is None:
+                ref = sostener
             self._ultimo = cur
             if self.resultado is not None:
                 # REN-02: solo la parte del círculo, como al arrastrar un punto (antes, el boceto entero en cada evento:
@@ -583,7 +617,8 @@ class LienzoInteraccionMixin:
             return
         else:
             dx, dy = cur[0] - self._ultimo[0], cur[1] - self._ultimo[1]
-            libres = [pid for pid in c.puntos() if pid not in fijos]
+            propios = puntos_de_elipse(self.b, c) if isinstance(c, (Elipse, ArcoElipse)) else c.puntos()
+            libres = [pid for pid in propios if pid not in fijos]
             for pid in libres:
                 p = self.b.puntos[pid]
                 p.x, p.y = p.x + dx, p.y + dy
@@ -628,8 +663,8 @@ class LienzoInteraccionMixin:
         p.x, p.y = cur
         fijos = self.b.puntos_fijos()
         for c in self.b.curvas.values():
-            if isinstance(c, Arco) and c.centro == pid:
-                for q in (c.inicio, c.fin):
+            if isinstance(c, (Arco, Elipse, ArcoElipse)) and c.centro == pid:
+                for q in c.puntos() if isinstance(c, Arco) else puntos_de_elipse(self.b, c):
                     if q not in fijos and q != pid:
                         self.b.puntos[q].x += dx
                         self.b.puntos[q].y += dy

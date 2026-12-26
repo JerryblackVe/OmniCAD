@@ -1,10 +1,51 @@
 """Boceto 2D: esquinas."""
 import math
 
-from .boceto_entidades import CIRCULARES, Circulo, ErrorBoceto, _es_numero, Linea, _numero
+from .boceto_entidades import CIRCULARES, Circulo, ErrorBoceto, _es_numero, Linea, _numero, Spline
 from .boceto_geometria import (
-    _cruces_circulos, _cruces_recta_circulo, evaluar_primitiva, mas_cercano, recta_interseccion,
+    _cruces_circulos, _cruces_recta_circulo, _muestras, dominio, evaluar_primitiva, mas_cercano, recta_interseccion,
 )
+
+
+def _coseno(a, b):
+    return (a[0] * b[0] + a[1] * b[1]) / ((math.hypot(*a) * math.hypot(*b)) or 1e-12)
+
+
+def _centros_con_spline(spline, otra, r, muestras=200):
+    """Centros del empalme de radio `r` cuando una curva es una spline: sobre sus dos desfasadas, donde la distancia a
+    la otra curva también es `r` (no hay fórmula: muestreo y bisección)."""
+    def centro(t, s):
+        p, d = evaluar_primitiva(spline, t, 1)
+        n = math.hypot(*d) or 1e-12
+        return (p[0] - s * r * d[1] / n, p[1] + s * r * d[0] / n)
+
+    def falta(F):
+        if otra[0] == "linea":
+            a, b = otra[2], otra[3]
+            return abs((F[0] - a[0]) * (b[1] - a[1]) - (F[1] - a[1]) * (b[0] - a[0])) / math.dist(a, b) - r
+        if otra[0] in CIRCULARES:
+            return abs(math.dist(F, otra[2]) - otra[3]) - r
+        return mas_cercano(otra, F, muestras_otra)[1] - r
+
+    muestras_otra = _muestras(otra, 128) if otra[0] == "spline" else None
+    t0, t1, _ = dominio(spline)
+    ts = [t0 + (t1 - t0) * i / muestras for i in range(muestras + 1)]
+    salida = []
+    for s in (1, -1):
+        valores = [falta(centro(t, s)) for t in ts]
+        for i in range(muestras):
+            if (valores[i] <= 0) == (valores[i + 1] <= 0):
+                continue
+            a, b, fa = ts[i], ts[i + 1], valores[i]
+            for _ in range(50):
+                m = (a + b) / 2
+                fm = falta(centro(m, s))
+                if (fm <= 0) == (fa <= 0):
+                    a, fa = m, fm
+                else:
+                    b = m
+            salida.append(centro((a + b) / 2, s))
+    return salida
 
 
 class _Esquinas:
@@ -18,7 +59,7 @@ class _Esquinas:
             raise ErrorBoceto("El vértice debe unir exactamente dos curvas.")
         if any(self.curvas[k].tipo not in tipos for k in curvas):
             raise ErrorBoceto("El vértice debe unir dos líneas." if tipos == ("linea",) else
-                              "El vértice debe unir dos curvas de tipo línea o arco circular.")
+                              "El vértice debe unir dos curvas de tipo línea, arco circular o spline.")
         for k in curvas:
             self._curva_modificable(k)
             if len(set(self.curvas[k].extremos())) != 2:
@@ -206,7 +247,7 @@ class _Esquinas:
         return F, *pts, abs(distancia) / 2
 
     def _empalme_general(self, c1, c2, r, pick1, pick2, vertice=None):
-        """Empalme con arcos o círculos: el centro sale de cruzar las curvas desfasadas en r."""
+        """Empalme con arcos, círculos o splines: el centro sale de cruzar las curvas desfasadas en r."""
         def portadoras(cid):
             prim = self.primitivas(cid)[0]
             if prim[0] == "linea":
@@ -218,10 +259,16 @@ class _Esquinas:
             if prim[0] in CIRCULARES:
                 c, R = prim[2], prim[3]
                 return prim, [("circ", c, R + r)] + ([("circ", c, abs(R - r))] if abs(R - r) > 1e-9 else [])
-            raise ErrorBoceto("Empalme: líneas, arcos y círculos.")
+            if prim[0] == "spline":
+                if self.curvas[cid].extremos() is None:
+                    raise ErrorBoceto("Empalme: la spline cerrada no tiene punta.")
+                return prim, []
+            raise ErrorBoceto("Empalme: líneas, arcos, círculos y splines.")
         p1, o1 = portadoras(c1)
         p2, o2 = portadoras(c2)
         candidatos = []
+        if "spline" in (p1[0], p2[0]):
+            candidatos = _centros_con_spline(*((p1, p2) if p1[0] == "spline" else (p2, p1)), r)
         for g1 in o1:
             for g2 in o2:
                 if g1[0] == "recta" and g2[0] == "recta":
@@ -242,12 +289,20 @@ class _Esquinas:
                     L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2
                     t = ((F[0] - a[0]) * (b[0] - a[0]) + (F[1] - a[1]) * (b[1] - a[1])) / L2
                     pies.append(((a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])), t, prim))
+                elif prim[0] == "spline":
+                    t = mas_cercano(prim, F)[0]
+                    pies.append((tuple(evaluar_primitiva(prim, t)[0]), t, prim))
                 else:
                     c, R = prim[2], prim[3]
                     dd = math.dist(F, c) or 1e-12
                     q = (c[0] + (F[0] - c[0]) * R / dd, c[1] + (F[1] - c[1]) * R / dd)
                     pies.append((q, mas_cercano(prim, q)[0], prim))
             if any(math.dist(evaluar_primitiva(prim, t)[0], q) > 1e-6 for q, t, prim in pies if prim[0] == "arco"):
+                continue
+            # el pie en una spline tiene que estar a r (el círculo no la corta en otro lado) y ser tangente
+            if any(abs(math.dist(F, q) - r) > 1e-6 or
+                   abs(_coseno(evaluar_primitiva(prim, t, 1)[1], (F[0] - q[0], F[1] - q[1]))) > 1e-5
+                   for q, t, prim in pies if prim[0] == "spline"):
                 continue
             ref1 = pick1 or pies[0][0]
             ref2 = pick2 or pies[1][0]
@@ -283,17 +338,29 @@ class _Esquinas:
                 if avance <= 1e-9 or (otro in unidos and reemplazo not in unidos
                                       and avance > math.dist(o, v) ** 2 * (1 + 1e-9)):
                     raise ErrorBoceto("El radio es muy grande para esas curvas.")
+            if isinstance(c, Spline):
+                t0, t1, _ = dominio(prim)
+                if abs(t - (t0 if reemplazo == fin else t1)) < 1e-6 * (t1 - t0):
+                    raise ErrorBoceto("El radio es muy grande para esas curvas.")
             cortes.append((cid, q, reemplazo))
         # P-582: como entre dos líneas, una línea acotada sigue midiendo desde la esquina, que queda sobre las dos curvas
-        esquinas = {cid: v for cid, _q, v in cortes if v in unidos and isinstance(self.curvas[cid], Linea)
+        # (en una spline recortada no: ahí la esquina ya no existe)
+        con_spline = any(isinstance(self.curvas[k], Spline) for k in (c1, c2))
+        esquinas = {cid: v for cid, _q, v in cortes if v in unidos and not con_spline and isinstance(self.curvas[cid], Linea)
                     and any(k.entidades == [cid] and k.tipo.startswith("distancia") for k in self.cotas.values())}
         puntos_t, viejos = [], []
-        for cid, q, reemplazo in cortes:
+        for (cid, q, reemplazo), (_q, t, prim) in zip(cortes, pies, strict=True):
             pid = self.agregar_punto(*q)
             puntos_t.append(pid)
             c = self.curvas[cid]
             if reemplazo is None:
                 self.agregar_restriccion("coincidente", [pid, cid])
+                continue
+            if isinstance(c, Spline):
+                corte, al_inicio = (t, q, None), reemplazo == c.extremos()[0]
+                self._tramo(cid, prim, corte if al_inicio else None, None if al_inicio else corte, False, [], viejos)
+                self._soltar_desfase(cid)
+                self._repartir_sobre(cid, [cid], prim)
                 continue
             largo = c.extremos() if cid in esquinas else None
             for a in ("p1", "p2", "inicio", "fin"):
