@@ -21,6 +21,7 @@ import struct
 import time
 import weakref
 from collections import ChainMap
+from contextvars import ContextVar
 from functools import lru_cache, wraps
 
 import numpy as np
@@ -1514,6 +1515,21 @@ def _gastado(desde):
     return min(time.monotonic() - desde[0], time.process_time() - desde[1])
 
 
+_SIN_TOPE = ContextVar("booleanas_sin_tope", default=False)
+
+
+@contextlib.contextmanager
+def sin_tope_de_reintentos(si=True):
+    """B-2393: adentro, las booleanas prueban TODOS sus reintentos, en su orden, tarden lo que tarden: lo que sale no
+    depende de lo rápida que esté la PC. `si` falso: queda el tope. Solo para lo que corre aparte con su propio tope (el
+    Vaciado de un cuerpo libre, TOPE_VACIADO): en el proceso de la ventana congelaría."""
+    antes = _SIN_TOPE.set(si)
+    try:
+        yield
+    finally:
+        _SIN_TOPE.reset(antes)
+
+
 def _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos, **modo):
     """Corre el kernel y verifica el resultado; si no es creíble, reintenta (ver `booleano`) hasta `_TOPE_REINTENTOS_S`
     o el doble de la primera pasada. `modo`: va a cada pasada."""
@@ -1536,6 +1552,8 @@ def _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos, **
     duracion = _gastado(inicio)
     solo_compartidas = problema[0] == 1 and problema[1].startswith("0 aristas libres") and "inválido" not in problema[1]
     tope = 0 if solo_compartidas and duracion > _PASADA_LENTA_S else duracion + max(_TOPE_REINTENTOS_S, 2 * duracion)
+    if _SIN_TOPE.get():
+        tope = math.inf
     for intento in _REINTENTOS_BOOLEANA:
         if _gastado(inicio) > tope:
             break                   # B-567: el kernel insiste en fallar; el error llega en segundos, no en 30-45

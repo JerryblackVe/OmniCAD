@@ -1773,10 +1773,12 @@ def _cascara_por_desfase(forma, caras, espesor, solapado=True):
         raise
     except Exception:  # noqa: BLE001 — cualquier fallo del plan B deja el error original del kernel, que es el que se informa
         return None
-    for paso in range(ordenes):     # B-2315: la misma pieza recorre siempre los mismos órdenes
-        resultado = _cortar_desfase(forma, caras, planos, curva, _en_orden_fijo(cavidad, paso), espesor, solapado)
-        if resultado is not None:
-            return resultado
+    # B-2393: cortados por tiempo, con la PC cargada el plan B no salía. Solo formas libres (van aparte): un prisma, en la ventana
+    with geo.sin_tope_de_reintentos(geo.es_forma_libre(forma)):
+        for paso in range(ordenes):     # B-2315: la misma pieza recorre siempre los mismos órdenes
+            resultado = _cortar_desfase(forma, caras, planos, curva, _en_orden_fijo(cavidad, paso), espesor, solapado)
+            if resultado is not None:
+                return resultado
     return None
 
 
@@ -2693,23 +2695,18 @@ def _desfase_una_vez(forma, distancia, union):
     return _en_el_origen(forma, lambda f, _caras: _desfase_en_su_lugar(f, distancia, union))
 
 
-_TOPE_LUGARES = 10.0      # s; pasados, no se prueba otro lugar (con formas lentas pasaría el tope del desfase)
-
-
 def _desfase_por_lugares(forma, distancia):
     """B-2338: el desfase redondeado hacia adentro de un cuerpo libre. El modo Skin da siempre lo mismo para un lugar
     dado, pero sale o no según dónde está el cuerpo; el respaldo con `Intersection` sale o no según las direcciones de
     memoria (el mismo embudo, 6 veces de 20). Antes que él: Skin donde está y sobre copias con el centro, la tapa, la base
-    o la esquina en el origen. None si en ninguno: sigue el camino de `_desfase_en_su_lugar`."""
-    inicio = time.monotonic()
+    o la esquina en el origen. None si en ninguno: sigue el camino de `_desfase_en_su_lugar`. Se prueban siempre los cinco
+    (B-2393: un corte por tiempo, con la PC cargada, cambiaba cuál salía); el proceso aparte tiene su tope (TOPE_DESFASE)."""
     caja = geo.caja_envolvente(forma)
     if caja is None:
         return None
     (x0, y0, z0), (x1, y1, z1) = caja
     cx, cy, cz = (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2
     for lugar in (None, (-cx, -cy, -cz), (-cx, -cy, -z1), (-cx, -cy, -z0), (-x0, -y0, -z0)):
-        if lugar is not None and time.monotonic() - inicio > _TOPE_LUGARES:
-            break
         try:
             movida, ida = forma, gp_Trsf()
             if lugar is not None:
