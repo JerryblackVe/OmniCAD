@@ -830,6 +830,13 @@ def previa_visual(receta, operacion, indice, deflexion, angular, formas=False, g
                 tris_corte = tris
         except Exception:  # noqa: BLE001 — el dibujo extra no invalida la previa exacta
             pass
+    calcomanias = None
+    if any(d.get("calcomania") for d in estado.lienzos.values()):
+        # B-2382: a la ventana no llegan la pose de los cuerpos ni las matrices de componente: las calcomanías se ubican
+        # acá, como al Aceptar. La imagen y la forma no viajan (la ventana ya las tiene).
+        from .ops_insertar import calcomanias_vigentes
+        calcomanias = [(k, {c: x for c, x in d.items() if c not in ("imagen", "forma", "ancla")}
+                        if d.get("calcomania") else {}) for k, d in calcomanias_vigentes(doc, estado)]
     # FL-1: lo que costaría en la ventana (kernel y malla), sin rehacer el documento. FL-1b: mallar un barrido tarda 0,4 s
     ms_malla = (time.perf_counter() - fin_kernel) * 1000
     ms = ms_kernel + ms_malla       # con el kernel reusado (REN-13), lo que costó al calcularlo
@@ -837,7 +844,8 @@ def previa_visual(receta, operacion, indice, deflexion, angular, formas=False, g
     etapas = {"t_ini": t_ini, "t_fin": time.time(), "recalculo_ms": (inicio - t_perf) * 1000,
               "kernel_ms": (fin_kernel - inicio) * 1000, "malla_ms": ms_malla}
     return _codificar({"mallas": mallas, "nuevos": nuevos, "avisos": list(avisos), "cuerpos": list(estado.cuerpos),
-                       "formas": enviar, "ms": ms, "tris_corte": tris_corte, "etapas": etapas, "gruesas": gruesas},
+                       "formas": enviar, "ms": ms, "tris_corte": tris_corte, "etapas": etapas, "gruesas": gruesas,
+                       "calcomanias": calcomanias},
                       transporte=False)
 
 
@@ -867,6 +875,7 @@ def leer_previa_visual(salida, entrada):
         c.forma = formas[cid] if cid in formas else Malla(v, np.arange(len(v)).reshape(-1, 3))
         preparadas[cid] = v, n, seg
     estado._mallas_previa = preparadas
+    estado._calcomanias_previa = datos.get("calcomanias")
     estado._origen_previa = entrada
     estado._ms_previa = datos.get("ms", math.inf)
     estado._tris_corte = datos.get("tris_corte")
