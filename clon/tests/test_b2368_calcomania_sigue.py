@@ -2,6 +2,7 @@
 agranda la cara no la vuelve a centrar. Lo guardado con la 0.4.0 (sin «version_calcomania») sigue como estaba."""
 import numpy as np
 import pytest
+from scipy.spatial import cKDTree
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
 from PIL import Image
 
@@ -67,9 +68,8 @@ def sigue_al_cuerpo(antes, despues, m, t):
     """Cada vértice de la imagen movida está donde quedó el suyo y muestra el mismo punto de la imagen."""
     v0, v1 = antes["malla"]["vertices"] @ m.T + t, despues["malla"]["vertices"]
     assert len(v0) == len(v1)
-    distancia = np.linalg.norm(v1[:, None] - v0[None], axis=2)
-    cerca = distancia.argmin(axis=1)
-    assert distancia.min(axis=1).max() < 1e-3
+    distancia, cerca = cKDTree(v0).query(v1)
+    assert distancia.max() < 1e-3
     # lejos de la costura del cilindro de radio 20 (±62,8 mm, atrás de la imagen): ahí un triángulo vale por cualquier lado
     fuera = np.abs(despues["malla"]["coordenadas"][:, 0]) < 55
     assert fuera.any()
