@@ -330,6 +330,7 @@ class Comando:
     VIVA = False             # P-603: la tarjeta aplica cada cambio al momento y solo se cierra («Cerrar»); ver `confirmar`
     PREVIA = True            # mostrar la vista previa del resultado
     PREVIA_SOBRE = ()        # claves de campos de selección que muestran la previa al pasar el cursor (Preview On Hover)
+    OFRECE_PLANOS = False    # B-2378: sin cuerpos, su campo de plano muestra los planos de origen
     TEXTO_ACEPTAR = "Aceptar"
     ERROR_APAGA_ACEPTAR = True    # P-566, B-1522: si la previa da error con estos valores, Aceptar queda gris (falla igual al aceptar)
     ERROR_EN_UN_RENGLON = False   # UX-9: el error del panel se acorta a 1 renglón y el texto entero queda en el tooltip
@@ -2337,6 +2338,21 @@ class PanelComando(QFrame):
             return True
         return super().eventFilter(obj, e)
 
+    def _ofrecer_planos(self, activo=True):
+        """B-2378: sin cuerpos ni plano elegido no hay nada que tocar: se ofrecen los planos de origen como en Crear
+        boceto (dibujados aunque estén ocultos, y con su botón por nombre). Con cuerpos no: taparían las caras (B-626)."""
+        pide = (activo and self.comando.OFRECE_PLANOS and self.ctx.op is None and not self.ctx.estado.cuerpos
+                and not self.valores.get("plano"))
+        if pide == self.visor.pide_plano:
+            return
+        self.visor.pide_plano = pide
+        area = getattr(self.ctx.ventana, "area", None)
+        if area is not None:
+            area.mostrar_selector_plano(pide)
+        if pide and self.visor._caja_escena() is None:      # sin nada que mirar, la cámara vuelve al origen (P-468)
+            self.visor.encuadrar()
+        self.visor.update()
+
     def _clic_de_otro_rol(self):
         """P-138: un clic que el campo activo no acepta (el visor no eligió nada) va al primer campo de selección que
         sigue, obligatorio, vacío y a la vista, que sí lo acepta: el eje de Revolución, la ruta del Barrido, el plano de
@@ -2380,6 +2396,7 @@ class PanelComando(QFrame):
                     prims.extend(h.get("dibujo") or [])
         prims.extend(self.comando.resaltes_extra(self))
         self.visor.set_capa("seleccion", prims)
+        self._ofrecer_planos()
         self._pintar_filas()
         self._informar_medidas()
 
@@ -3104,6 +3121,7 @@ class PanelComando(QFrame):
 
     def _cerrar(self):
         self.cerrando = True
+        self._ofrecer_planos(False)
         self._t_previa.stop()
         self._cancelar_previa_hijo()
         self._prisma_previa = None

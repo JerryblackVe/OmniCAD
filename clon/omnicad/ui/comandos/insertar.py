@@ -226,6 +226,7 @@ class Lienzo(Comando):
     AYUDA = "Pone una imagen de referencia sobre un plano o una cara (para dibujar encima)."
     EXTENSIONES = ("png", "jpg", "jpeg", "bmp")
     CALCOMANIA = False
+    OFRECE_PLANOS = True
     ESCALA_AL_ACEPTAR = True    # la tarjeta rehace la operación con `aceptando` al pulsar Aceptar (ver `Panel.aceptar`)
     aceptando = False
 
@@ -424,6 +425,7 @@ class Calcomania(Lienzo):
     CLAVE, TITULO, ICONO = "calcomania", "Calcomanía", "calcomania"
     AYUDA = "Pega una imagen sobre una cara plana o curva, con tamaño, giro, opacidad y volteos."
     CALCOMANIA = True
+    OFRECE_PLANOS = False       # va sobre una cara
     VARIANTE = ("calcomania", True)
 
     def campos(self, ctx):

@@ -841,6 +841,7 @@ class Visor3D(QOpenGLWidget):
         self.forzar_orto = False           # vistas fijas de "Vistas múltiples" (superior, frontal, derecha)
         self.fov = 40.0
         self.modo = None   # None | orbita | encuadre | zoom | ventana | mirar | elegir_plano
+        self.pide_plano = False   # B-2378: una tarjeta ofrece los planos de origen (diseño sin cuerpos)
         self._tecla_nav = None              # F2/F3/F4 mantenida: el preset de ratón «Inventor» navega con el izquierdo
         self._mallas = []                  # [dict(v, n, seg, indice, id, color, tipo)] de los cuerpos visibles
         self.caras_pintadas = []           # [(id de cuerpo, v, n, color)]: caras con aspecto propio, sobre su cuerpo
@@ -1701,7 +1702,7 @@ class Visor3D(QOpenGLWidget):
         """True solo al pedir un plano de boceto (Crear boceto / redefinir su plano). En Fusion los planos de
         origen son una opción más entre caras planas y planos de trabajo: no se agrandan ni tapan la pieza al
         abrir un comando cuyo campo solo acepta un plano entre otras referencias (B-626)."""
-        return self.modo == "elegir_plano"
+        return self.modo == "elegir_plano" or self.pide_plano
 
     def plano_visible(self, ref):
         cfg, vis = self.config, self.config.visibilidad
