@@ -19,7 +19,7 @@ import numpy as np
 from ..nucleo import geometria as geo
 from ..nucleo import referencias as refs
 from . import entidades as ent
-from .operaciones import (ANGULO, ErrorOperacion, Operacion, ParametroMalFormado, _deps_objetivo, _migrador,
+from .operaciones import (ANGULO, ErrorOperacion, Operacion, ParametroMalFormado, _deps_objetivo, _migrador, anotar_movimiento,
                           _resolver, _version_de, avisar_componentes_vacios, datos_componente, registrar_operacion)
 
 TIPOS_UNION = {"rigida": "Rígida", "revolucion": "Revolución", "deslizante": "Corredera", "cilindrica": "Cilíndrica",
@@ -395,7 +395,8 @@ def _componente_de(estado, e):
     return estado.cuerpo(e.cuerpo).componente or ""
 
 
-def _mover_cuerpo(c, m):
+def _mover_cuerpo(estado, c, m):
+    anotar_movimiento(estado, c, m)
     if getattr(c, "tipo", "solido") == "malla":
         nueva = c.forma.copia()
         nueva.vertices = (np.c_[nueva.vertices, np.ones(len(nueva.vertices))] @ m.T)[:, :3]
@@ -410,7 +411,7 @@ def _mover_cuerpo(c, m):
 def _mover_componentes(estado, comps, m):
     for c in estado.cuerpos.values():
         if (c.componente or "") in comps:
-            _mover_cuerpo(c, m)
+            _mover_cuerpo(estado, c, m)
     for k in comps:
         if k in estado.componentes:
             actual = np.asarray(estado.componentes[k].get("matriz", np.identity(4).tolist()), float)
@@ -522,12 +523,12 @@ def _matriz_de_cuerpos(estado, cuerpos, nombre, ctx, pose=None):
                       "al reasignarlos.")
         for c, m in zip(elegidos, matrices, strict=True):
             if not np.allclose(m, pose, atol=1e-9):
-                _mover_cuerpo(c, pose @ np.linalg.inv(m))
+                _mover_cuerpo(estado, c, pose @ np.linalg.inv(m))
         return pose
     if all(np.allclose(m, comun, atol=1e-9) for m in matrices):
         return comun
     for c, m in zip(elegidos, matrices, strict=True):
-        _mover_cuerpo(c, np.linalg.inv(m))
+        _mover_cuerpo(estado, c, np.linalg.inv(m))
     ctx.aviso(f"Los cuerpos de «{nombre}» venían movidos por uniones distintas: vuelven a donde se modelaron para "
               "conservar su posición relativa.")
     return np.identity(4)
@@ -582,7 +583,7 @@ class OpComponente(Operacion):
             delta = _matriz_de(estado, padre) @ np.linalg.inv(np.asarray(self.p["pose_padre"], float))
             if not np.allclose(delta, np.identity(4), atol=1e-9):
                 for cid in self.p["cuerpos"]:
-                    _mover_cuerpo(estado.cuerpo(cid), delta)
+                    _mover_cuerpo(estado, estado.cuerpo(cid), delta)
                 matriz = delta @ matriz
             base = matriz        # B-353: lo que sigue al padre es heredado, no el movimiento de otra unión
         estado.componentes[self.id] = datos_componente(self.nombre, padre, self.p["fijo"], matriz.tolist(), base.tolist())

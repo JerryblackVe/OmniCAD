@@ -81,6 +81,7 @@ def set_decal(sesion, image: str | None = None, face: str | None = None, body: s
         except (OSError, ValueError, Image.DecompressionBombError):
             raise error("INVALID_ARGUMENTS", "La imagen está dañada o no es compatible.") from None
         params.update(archivo=ruta.name, imagen=base64.b64encode(datos).decode("ascii"), proporcion=proporcion)
+    params["version_calcomania"] = OpLienzo.PARAMS["version_calcomania"]     # editar pasa a las reglas de hoy, como el panel
     if not params["imagen"]:
         raise error("INVALID_ARGUMENTS", "Elegí la imagen de la calcomanía.")
     if face is not None:
