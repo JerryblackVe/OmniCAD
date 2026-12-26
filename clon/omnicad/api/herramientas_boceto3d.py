@@ -251,7 +251,8 @@ def add_constraint_3d(sesion, type: Literal["coincident", "axis", "parallel", "p
 
 @herramienta("add_dimension_3d", "boceto",
              "Boceto 3D: cota en el espacio. type=distance: el largo de una línea (un id) o la distancia entre dos "
-             "puntos 3D, en mm. type=angle: el ángulo entre dos líneas 3D, en grados (0 < ángulo < 180). value: número "
+             "puntos 3D, en mm. type=angle: el ángulo entre dos líneas 3D, en grados (0 < ángulo < 180); si comparten una "
+             "punta, el de la esquina que se ve desde ella, se hayan dibujado en el sentido que sea. value: número "
              "o expresión con parámetros (sigue al parámetro al recalcular).", modifica=True)
 def add_dimension_3d(sesion, entities: list[int], value: Expr, sketch: str | None = None,
                      type: Literal["distance", "angle"] = "distance"):
