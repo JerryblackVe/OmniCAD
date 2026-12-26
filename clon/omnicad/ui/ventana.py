@@ -2056,7 +2056,11 @@ class VentanaPrincipal(QMainWindow):
         excluir = (activo.id,) if activo is not None else ()
         ocultos = frozenset(self._ocultos_efectivos(estado))
         excluir += self.vectores.sincronizar(estado, ocultos)
-        vigentes = calcomanias_vigentes(self.doc, estado)      # cada calcomanía con su cuerpo (copias incluidas)
+        sin_imagen = []
+        vigentes = calcomanias_vigentes(self.doc, estado, sin_imagen)  # cada calcomanía con su cuerpo (copias incluidas)
+        if sin_imagen and sin_imagen != getattr(self, "_aviso_sin_imagen", None):
+            self.aviso_flotante(sin_imagen[0])                  # B-2391: una vez, no en cada refresco
+        self._aviso_sin_imagen = sin_imagen
         c.lienzos = [(ident, datos) for ident, datos in vigentes if self.vis["todo"]
                      and ident.split("@")[0] not in self.ocultos
                      and (not datos.get("calcomania") or (self.vis["calcomanias"] and datos["cuerpo"] not in ocultos))]

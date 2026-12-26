@@ -2881,11 +2881,14 @@ class Visor3D(QOpenGLWidget):
             malla = datos.get("malla")
             if malla is not None:
                 GL.glDepthMask(GL.GL_FALSE)
-                GL.glBegin(GL.GL_TRIANGLES)
-                for t, p in zip(malla["uv"], malla["vertices"], strict=True):
-                    GL.glTexCoord2f(*map(float, t))
-                    GL.glVertex3f(*map(float, p))
-                GL.glEnd()
+                # B-2391: en arreglos; vértice por vértice, 100 copias sobre una cara curva congelaban cada cuadro
+                GL.glEnableClientState(GL.GL_VERTEX_ARRAY)
+                GL.glEnableClientState(GL.GL_TEXTURE_COORD_ARRAY)
+                self._apuntar(malla["vertices"])
+                GL.glTexCoordPointer(2, GL.GL_FLOAT, 0, np.asarray(malla["uv"], np.float32))
+                GL.glDrawArrays(GL.GL_TRIANGLES, 0, len(malla["vertices"]))
+                GL.glDisableClientState(GL.GL_TEXTURE_COORD_ARRAY)
+                GL.glDisableClientState(GL.GL_VERTEX_ARRAY)
                 GL.glDepthMask(GL.GL_TRUE)
                 continue
             if not datos.get("calcomania"):
