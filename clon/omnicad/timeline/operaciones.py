@@ -1352,6 +1352,8 @@ class OpBoceto(Operacion):
         res = _SOLVER_PREVIO[self.id] = resolver(boceto, valores, previo=_SOLVER_PREVIO.get(self.id))
         if not res.ok:
             ctx.aviso(res.descripcion())
+        elif res.aviso:                     # «ok» con algo aproximado: también al recalcular, no solo en la ventana
+            ctx.aviso(res.aviso)
         perfiles = detectar_boceto(boceto, plano)
         br = BocetoResuelto(self.id, self.nombre, boceto, plano, perfiles, res)
         if self.p.get("ancla") and self.p["plano"] == "cara":
