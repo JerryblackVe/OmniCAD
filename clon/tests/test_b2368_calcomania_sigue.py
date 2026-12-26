@@ -184,10 +184,52 @@ def test_escalar_lleva_la_imagen_sin_perderla(imagen):
     s, ident = caja(imagen)
     antes = donde_cae(vista(s, ident)).T @ (0.5, 0.5, 1)
     llamar(s, "scale_body", bodies=[cuerpo(s)], factor=2)
-    # el punto de la cara donde estaba anclada se va con la escala (z 20 → 40); la imagen conserva su tamaño
-    assert np.allclose(donde_cae(vista(s, ident)).T @ (0.5, 0.5, 1), antes + (0, 0, 20), atol=1e-6)
+    # el centro de la imagen se va con la escala desde el origen; los tamaños los mira el test que sigue
+    assert np.allclose(donde_cae(vista(s, ident)).T @ (0.5, 0.5, 1), antes * 2, atol=0.03)
     llamar(s, "scale_body", bodies=[cuerpo(s)], scale_type="non_uniform", factor_y=2)
     vista(s, ident)      # sin un marco que conservar, se vuelve a poner sobre la cara como antes: no desaparece
+
+
+@pytest.mark.parametrize("factor", [2, 0.5])
+def test_b2383_la_imagen_crece_y_se_achica_con_la_pieza(imagen, factor):
+    s, ident = caja(imagen)
+    antes = vista(s, ident)
+    llamar(s, "scale_body", bodies=[cuerpo(s)], factor=factor)      # desde el origen
+    despues = vista(s, ident)
+    for clave in ("ancho", "alto", "dx", "dy"):
+        assert despues[clave] == pytest.approx(antes[clave] * factor), clave
+    assert np.allclose(donde_cae(despues), donde_cae(antes) * factor, atol=0.03)      # el despegue de la cara no escala
+    llamar(s, "move_body", body=[cuerpo(s)], translate=[30, 0, 0], rotate=[0, 0, 90])      # y mover después
+    movida = vista(s, ident)
+    assert movida["ancho"] == pytest.approx(antes["ancho"] * factor)
+    m, t = giro(rz=90, centro=(0, 0, 10 * factor), mas=(30, 0, 0))
+    assert np.allclose(donde_cae(movida), donde_cae(despues) @ m.T + [[0, 0, 0], [0, 0, 0], t], atol=1e-6)
+
+
+@pytest.mark.parametrize("factor", [2, 0.5])
+def test_b2383_en_un_cilindro(imagen, factor):
+    s = api.Sesion()
+    llamar(s, "create_cylinder", radius=20, height=40)
+    llamar(s, "set_decal", image=imagen, face="%CYLINDER", width=20, x=3, y=2)
+    ident = s.doc.operaciones[-1].id
+    antes = vista(s, ident)
+    llamar(s, "scale_body", bodies=[cuerpo(s)], factor=factor)
+    despues = vista(s, ident)
+    assert despues["ancho"] == pytest.approx(20 * factor)
+    for extremo in (np.min, np.max):
+        np.testing.assert_allclose(extremo(despues["malla"]["vertices"], 0),
+                                   extremo(antes["malla"]["vertices"], 0) * factor, atol=0.1)
+
+
+def test_b2383_escala_despareja_y_0_4_0_conservan_sus_mm(imagen):
+    s, ident = caja(imagen)
+    llamar(s, "scale_body", bodies=[cuerpo(s)], scale_type="non_uniform", factor_y=2)
+    assert vista(s, ident)["ancho"] == pytest.approx(12)
+    s, ident = caja(imagen)
+    s.doc.operacion(ident).p["version_calcomania"] = 1      # como la trae la migración de un archivo viejo
+    s.doc.recalcular()
+    llamar(s, "scale_body", bodies=[cuerpo(s)], factor=2)
+    assert vista(s, ident)["ancho"] == pytest.approx(12)
 
 
 def test_un_archivo_de_la_0_4_0_abre_igual(imagen):
