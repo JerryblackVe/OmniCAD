@@ -245,7 +245,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Calcomanía:** al mover, girar, copiar o repetir una pieza, la vista previa muestra la imagen donde va a quedar.
 - **Calcomanía:** las copias de Patrones PRO y las dos mitades de Cortar y unir llevan la imagen, el color y el material de la pieza (la imagen, hasta en 1000 copias; si alguna queda sin ella, un aviso dice cuántas); en un diseño guardado, sus copias pasan a verse así.
 - **Calcomanía y Lienzo:** elegir una imagen grande, o enorme, ya no traba la ventana ni da error; si no se puede mostrar, lo dice y no deja aceptar.
-- **Vaciado:** en Windows, el de algunas solevaciones ya no da error según la corrida.
+- **Vaciado:** en Windows, el de algunas solevaciones ya no da error según la corrida ni con la PC ocupada.
 - **Bocetos, avisos:** una cota con 0, negativa o enorme dice el motivo al lado de la caja; el menú radial dice por qué una opción está en gris; la copia de un desfase que no queda exacta lo avisa.
 - **Bocetos, arrastrar y borrar:** un arrastre imposible ya no deja el dibujo en conflicto ni da vuelta una ranura de arco, y al borrar una simetría la otra mitad queda quieta.
 - **Bocetos, cotas:** el empalme entre línea y arco conserva la cota de largo, y un ángulo escrito con un parámetro sigue valiendo cuando el parámetro cambia.
