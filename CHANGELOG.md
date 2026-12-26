@@ -243,6 +243,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Calcomanía:** la imagen se ve en la cara mientras se coloca, sin esperas al aceptar ni avisos falsos, y el tamaño sigue al mouse.
 - **Calcomanía:** la imagen gira, se mueve y cambia de tamaño con la pieza, y no se corre al cortar o agrandar la cara; lo guardado antes queda igual.
 - **Calcomanía:** al mover, girar, copiar o repetir una pieza, la vista previa muestra la imagen donde va a quedar.
+- **Calcomanía:** las copias de Patrones PRO y las dos mitades de Cortar y unir llevan la imagen, el color y el material de la pieza; en un diseño guardado, sus copias pasan a verse así.
 - **Calcomanía y Lienzo:** elegir una imagen grande, o enorme, ya no traba la ventana ni da error; si no se puede mostrar, lo dice y no deja aceptar.
 - **Vaciado:** en Windows, el de algunas solevaciones ya no da error según la corrida.
 - **Bocetos, avisos:** una cota con 0, negativa o enorme dice el motivo al lado de la caja; el menú radial dice por qué una opción está en gris; la copia de un desfase que no queda exacta lo avisa.
