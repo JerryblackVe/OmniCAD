@@ -53,6 +53,7 @@ def test_una_copia_cambiada_o_reflejada_se_vuelve_a_poner_sobre_su_cara(imagen, 
 def test_pasado_el_tope_avisa_en_un_renglon(imagen, monkeypatch):
     s, _ident = caja(imagen)
     patron(s, 6)
+    monkeypatch.setattr(ops_insertar, "MIN_COPIAS", 0)
     monkeypatch.setattr(ops_insertar, "MAX_COPIAS", 3)
     ahora, avisos = vigentes(s)
     assert len(ahora) == 4 and avisos == ["2 copias sin calcomanía."]
@@ -71,6 +72,60 @@ def test_el_tope_de_recalculadas_no_cambia_de_un_refresco_al_otro(imagen, monkey
     s, _ident = caja(imagen)
     patron(s, 4)
     llamar(s, "mirror", bodies=list(s.doc.estado_final.cuerpos), plane="YZ")      # 4 reflejos: se recalculan
+    monkeypatch.setattr(ops_insertar, "MIN_COPIAS", 0)
     monkeypatch.setattr(ops_insertar, "MAX_RECALCULADAS", 2)
     primero, segundo = vigentes(s), vigentes(s)
     assert sorted(primero[0]) == sorted(segundo[0]) and primero[1] == segundo[1] == ["2 copias sin calcomanía."]
+
+
+def archivo_viejo(imagen, calcomanias=3):
+    """Como lo deja un diseño de la 0.4.0: sin «version_calcomania» 2 no hay ancla y ningún cuerpo anota su pose."""
+    s, _ident = caja(imagen)
+    cid = next(iter(s.doc.estado_final.cuerpos))
+    for i in range(1, calcomanias):
+        llamar(s, "set_decal", image=imagen, face=">Z", body=cid, width=6, x=-10 + 5 * i)
+    for op in s.doc.operaciones:
+        if "version_calcomania" in op.p:
+            op.p["version_calcomania"] = 1
+    s.doc.recalcular()
+    assert not any("ancla" in d for d in s.doc.estado_final.lienzos.values())
+    return s
+
+
+def lista(s):
+    avisos = []
+    return dict(calcomanias_vigentes(s.doc, s.doc.estado_final, avisos)), avisos
+
+
+def test_un_archivo_viejo_lleva_todas_las_copias_donde_antes(imagen, monkeypatch):
+    s = archivo_viejo(imagen)
+    patron(s, 20)
+    hechos = recalculos(monkeypatch)
+    movidas, avisos = lista(s)
+    assert len(movidas) == 60 and not avisos and not hechos
+    ops_insertar._VIGENTES.clear()
+    monkeypatch.setattr(ops_insertar, "_movida", lambda *a: None)          # como antes: cada copia sobre su cara
+    monkeypatch.setattr(ops_insertar, "MIN_COPIAS", 24)
+    antes, _avisos = lista(s)
+    assert sorted(antes) == sorted(movidas)
+    for k, d in antes.items():
+        assert np.allclose(donde_cae(movidas[k]), donde_cae(d), atol=1e-4), k
+
+
+def test_cada_calcomania_lleva_como_minimo_24_copias(imagen, monkeypatch):
+    s = archivo_viejo(imagen)
+    patron(s, 31)
+    monkeypatch.setattr(ops_insertar, "_movida", lambda *a: None)          # todas se recalculan: solo el piso y el tope
+    monkeypatch.setattr(ops_insertar, "MAX_RECALCULADAS", 0)
+    ahora, avisos = lista(s)
+    assert len(ahora) == 3 * 25 and avisos == ["6 copias sin calcomanía."]      # copias, no una por calcomanía
+    monkeypatch.setattr(ops_insertar, "MIN_COPIAS", 29)
+    assert lista(s)[1] == ["1 copia sin calcomanía."]
+
+
+def test_un_archivo_viejo_con_copias_giradas_las_pone_sobre_su_cara(imagen, monkeypatch):
+    s = archivo_viejo(imagen, calcomanias=1)
+    llamar(s, "circular_pattern", bodies=[next(iter(s.doc.estado_final.cuerpos))], count=4, axis="X")
+    hechos = recalculos(monkeypatch)
+    ahora, _avisos = lista(s)
+    assert len(ahora) == 4 and len(set(hechos)) >= 3
