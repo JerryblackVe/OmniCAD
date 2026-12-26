@@ -18,6 +18,7 @@ import numpy as np
 from ..nucleo import analisis as an
 from ..nucleo import comparar_malla as cm
 from ..nucleo import geometria as geo
+from ..nucleo.render_estilos import recortar_segmentos, recortar_triangulos
 from ..nucleo.render_estilos import segmentos_de_polilineas as _segmentos
 from . import entidades as ent
 
@@ -261,12 +262,26 @@ def calcular(tipo, params, estado, propiedades=None):
     return salida
 
 
+def _recortar_capas(capas, cortes, holgura=1e-3):
+    """Las capas de una sección sin lo que cae del lado cortado por `cortes` [(normal, punto)] de las otras (B-2341).
+    `holgura` en mm: lo que está justo sobre otro corte (dos secciones en el mismo plano) se queda."""
+    salida = []
+    cortes = [(n, np.asarray(p, float) + np.asarray(n, float) * holgura) for n, p in cortes]
+    for tipo, puntos, color, extra in capas:
+        recortar = recortar_triangulos if tipo == "tris" else recortar_segmentos
+        puntos = np.asarray(recortar(puntos, cortes), np.float32).reshape(-1, 3)    # el visor cuenta len() vértices
+        if len(puntos):
+            salida.append((tipo, puntos, color, extra))
+    return salida
+
+
 def combinar(resultados):
     """Junta varios análisis visibles en una sola descripción para el visor."""
     total = {"mallas": {}, "colores": None, "capas": [], "cortes": [], "solo": None}
-    for r in resultados:
+    for i, r in enumerate(resultados):
         total["mallas"].update(r["mallas"])
-        total["capas"].extend(r["capas"])
+        otros = [c for j, q in enumerate(resultados) if j != i for c in q["cortes"]] if r["cortes"] else []
+        total["capas"].extend(_recortar_capas(r["capas"], otros) if otros else r["capas"])
         total["cortes"].extend(r["cortes"])
         total["colores"] = r["colores"] or total["colores"]
         total["solo"] = r["solo"] or total["solo"]
