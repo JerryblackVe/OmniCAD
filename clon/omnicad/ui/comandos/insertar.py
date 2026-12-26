@@ -3,11 +3,14 @@
 import io
 from pathlib import Path
 
+from PySide6.QtWidgets import QPushButton
+
+from ...nucleo.calcomanias import cubrir, superficie, texto_mm
 from ...timeline.operaciones import ErrorOperacion, OpBoceto
 from ...timeline.ops_insertar import OpLienzo
 from ...timeline.parametros import ANGULO, ESCALAR
 from ..comando import (Casilla, Comando, Deslizador, Entero, ErrorArchivo, ErrorComando, Expresion, Opciones,
-                       Porcentaje, Seleccion, Texto, exigir)
+                       Personalizado, Porcentaje, Seleccion, Texto, exigir)
 from ..visor3d import IMAGEN_GRANDE
 from . import registrar
 
@@ -325,7 +328,7 @@ class Lienzo(Comando):
         self._sincronizando = True
         try:
             p.set_valor("alto" if clave == "ancho" else "ancho",
-                        f"{valor * self._prop if clave == 'ancho' else valor / self._prop:.12g} mm")
+                        texto_mm(valor * self._prop) if clave == "ancho" else texto_mm(valor / self._prop, 4))
         finally:
             self._sincronizando = False
 
@@ -370,7 +373,7 @@ class Lienzo(Comando):
     def desde_op(self, op, ctx):
         from ..comando import hit_desde_ref
         self._b64, self._prop = op.p["imagen"], op.p["proporcion"]
-        alto = f"{ctx.evaluar(op.p['ancho']) * self._prop:.12g} mm" if op.p["mantener_proporcion"] else op.p["alto"]
+        alto = texto_mm(ctx.evaluar(op.p['ancho']) * self._prop) if op.p["mantener_proporcion"] else op.p["alto"]
         return dict(op.p, plano=[hit_desde_ref(op.p["plano"], ctx.estado)] if op.p.get("plano") else [], archivo="",
                     alto=alto)
 
@@ -422,6 +425,7 @@ class Calcomania(Lienzo):
                 Porcentaje("opacidad", "Opacidad", grupo="Imagen"),
                 Expresion("ancho", "Anchura", "0 mm", grupo="Tamaño"),
                 Expresion("alto", "Altura", "0 mm", grupo="Tamaño"),
+                Personalizado("cubrir", "", self._boton_cubrir, grupo="Tamaño", es_accion=True),
                 Casilla("mantener_proporcion", "Mantener proporción", True, avanzado=True),
                 Expresion("dx", "Distancia X", "0 mm", avanzado=True),
                 Expresion("dy", "Distancia Y", "0 mm", avanzado=True),
@@ -439,8 +443,42 @@ class Calcomania(Lienzo):
     def ajustar_hit(self, campo, hit, ctx, visor):
         return dict(hit, dibujo=[])
 
+    def _boton_cubrir(self, panel):
+        boton = QPushButton("Cubrir toda la cara")
+        boton.setToolTip("La imagen tapa toda la cara, centrada y sin deformarse.")
+        boton.clicked.connect(lambda: self._cubrir(panel))
+        return boton
+
+    def _cubrir(self, panel):
+        """Calcula tamaño y posición para tapar la cara con el giro puesto; la escala vuelve a 1."""
+        from ...timeline import entidades
+        v, ctx = panel.valores, panel.ctx
+        try:
+            ruta = (v.get("archivo") or "").strip()
+            if ruta and getattr(self, "_ruta", None) != ruta:
+                self._cargar(ruta)              # sin previa todavía
+            if not v.get("plano") or not getattr(self, "_prop", None):
+                raise ErrorComando("Elegí la imagen y la cara.")
+            e = entidades.resolver(v["plano"][0]["ref"], ctx.estado)
+            cuerpo = ctx.estado.cuerpos.get(e.cuerpo)
+            malla = superficie(e.forma, cuerpo.forma if cuerpo else None, v["encadenar"],
+                               ctx.op.p.get("centrada", False) if ctx.op else True)
+            ancho, dx, dy = cubrir(malla["coordenadas"], self._prop, ctx.evaluar(v["angulo"], ANGULO))
+        except ValueError as error:
+            panel._mostrar(str(error), tipo="invalido")
+            return
+        panel.set_valores({"escala": "1.00", "ancho": texto_mm(ancho), "alto": texto_mm(ancho * self._prop),
+                           "dx": texto_mm(dx, 4), "dy": texto_mm(dy, 4)})
+
+    def manipuladores(self, ctx, v):
+        from .. import manipuladores as mp
+        asas = super().manipuladores(ctx, v)
+        for asa in asas:
+            if isinstance(asa, mp.EscalaCalcomania):
+                asa.en_medidas = True     # B-2377: agrandar con el asa cambia Anchura y Altura, no el factor
+        return asas
+
     def construir(self, v, ctx):
-        from ...nucleo.calcomanias import superficie
         from ...timeline import entidades
         op = super().construir(v, ctx)
         e = entidades.resolver(op.p["plano"], ctx.estado)
@@ -448,9 +486,10 @@ class Calcomania(Lienzo):
         ancho = ctx.evaluar(v["ancho"])
         if ancho == 0:
             ancho = min(malla["tamano"][0], malla["tamano"][1] / self._prop) * 0.9
+            op.p["ancho"] = texto_mm(ancho)      # lo escrito por el usuario queda como está; lo calculado, corto
             if getattr(self, "_panel", None) is not None:
-                self._panel.set_valor("ancho", f"{ancho:.12g} mm")
-        op.p.update(ancho=f"{ancho:.12g} mm", alto=v["alto"], encadenar=v["encadenar"],
+                self._panel.set_valor("ancho", op.p["ancho"])
+        op.p.update( alto=v["alto"], encadenar=v["encadenar"],
                     escala=v["escala"],
                     mantener_proporcion=v["mantener_proporcion"], voltear_v=v["voltear_v"],
                     usar_opacidad=v.get("usar_opacidad", True),
@@ -458,7 +497,6 @@ class Calcomania(Lienzo):
         return op
 
     def plano_gizmo(self, v, ctx):
-        from ...nucleo.calcomanias import superficie
         from ...timeline import entidades
         e = entidades.resolver(v["plano"][0]["ref"], ctx.estado)
         return superficie(e.forma, centrada=ctx.op.p.get("centrada", False) if ctx.op else True)["plano"]
