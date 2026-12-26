@@ -34,12 +34,12 @@ def test_b2331_lo_guardado_que_sale_por_el_respaldo_avisa_y_el_paso_nuevo_no(tmp
     _ok(s, "shell", body="Cuerpo1", faces=[], thickness=1)
     nuevo = geo.volumen_exacto(s.cuerpo("Cuerpo1").forma)
     assert s.doc.resultados[-1].mensaje == "" and nuevo < entera / 2
-    assert _paso(s, version) == sm._MAS_HUECO
+    assert _paso(s, version) == sm._VACIADO_CAMBIO
     assert geo.volumen_exacto(s.cuerpo("Cuerpo1").forma) == pytest.approx(nuevo, rel=1e-6)   # solo se agrega el aviso
     archivo = str(tmp_path / "viejo.omnicad")
     _ok(s, "save_document", path=archivo)
     avisos = _ok(api.Sesion(), "open_document", path=archivo)["avisos"]
-    assert any(sm._MAS_HUECO in a for a in avisos), avisos       # la API lo dice igual que la ventana
+    assert any(sm._VACIADO_CAMBIO in a for a in avisos), avisos       # la API lo dice igual que la ventana
 
 
 @pytest.mark.parametrize("version,aviso", [(1, True), (2, True), (4, False)])
@@ -50,7 +50,7 @@ def test_b2331_el_reintento_redondeado_tambien_avisa(monkeypatch, version, aviso
     assert _paso(s, version) == ""                               # por el camino de siempre no avisa nada
     original, veces = sm._ahuecado, []
     monkeypatch.setattr(sm, "_ahuecado", lambda *a: veces.append(a) is None and len(veces) > 1 and original(*a))
-    assert _paso(s, version) == (sm._MAS_HUECO if aviso else "")
+    assert _paso(s, version) == (sm._VACIADO_CAMBIO if aviso else "")
 
 
 @pytest.mark.parametrize("camino", ["otra pared", "resorte"])
@@ -71,4 +71,4 @@ def test_b2331_los_otros_caminos_nuevos_avisan_solo_en_lo_guardado(monkeypatch, 
         monkeypatch.setattr(sm, "_cascara_por_partes", lambda *a: hueca)
     avisos = []
     sm.vaciado(caja, tapa, espesor_interior=2.0, esquina_viva=nuevo, avisos=avisos)
-    assert avisos == ([] if nuevo else [sm._MAS_HUECO])
+    assert avisos == ([] if nuevo else [sm._VACIADO_CAMBIO])

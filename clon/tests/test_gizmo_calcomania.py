@@ -178,7 +178,9 @@ def test_codo_escala_uniforme_y_caja_editable(panel, proporcion):
     m = control(p, "ancho")
     caja = p.manipuladores.cajas["escala"]
     assert caja.text() == "1.00"
-    arrastrar(p, "ancho", m.origen + (punto_control(p, "ancho") - m.origen) * 1.5)
+    asa = punto_control(p, "ancho")                       # B-2370: el mouse se mueve lo que se mueve la esquina
+    lejos = float(np.linalg.norm(asa - m.origen))
+    arrastrar(p, "ancho", m.origen + (asa - m.origen) * (1 + 0.5 * np.hypot(ancho, alto) / 2 / lejos))
     d = estado_previo(p)
     assert (d["ancho"], d["alto"]) == pytest.approx((ancho * 1.5, alto * 1.5), abs=0.01)
     assert p.manipuladores.valor("escala") == pytest.approx(1.5, abs=0.001)

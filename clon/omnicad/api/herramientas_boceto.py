@@ -1045,7 +1045,7 @@ def info_boceto(sesion, op):
                      None)
     info = {"id": op.id, "name": op.nombre, "plane": op.p.get("plano"), "available": br is not None,
             "plane_frame": _info_plano(br.plano) if br is not None else None,
-            **({"wrapped": _info_envuelto(sesion, br)} if br is not None and br.envuelto else {}),
+            **({"wrapped": _info_envuelto(br)} if br is not None and br.envuelto else {}),
             "status": estado, "dof": gdl, "origin": b.ORIGEN, "axes": {"x": b.EJE_X, "y": b.EJE_Y},
             "conflicts": restricciones_en_conflicto(op.boceto, valores_cotas(sesion, op.boceto))
             if estado == "over_constrained" else [],
@@ -1238,7 +1238,7 @@ def create_sketch(sesion, plane: str = "XY", name: str | None = None, body: str 
     info = {"sketch": _paso(op), "plane": ref, "plane_frame": _info_plano(br.plano) if br is not None else None,
             "profiles": 0}
     if ancla:
-        info["wrapped"] = _info_envuelto(sesion, br)
+        info["wrapped"] = _info_envuelto(br)
     if cara:
         info["face"] = cara
     if project_edges:
@@ -1246,14 +1246,11 @@ def create_sketch(sesion, plane: str = "XY", name: str | None = None, body: str 
     return info
 
 
-def _info_envuelto(sesion, br):
+def _info_envuelto(br):
     """Lo que dice get_sketch de un boceto sobre una cara curva: su cara, su ancla y hasta dónde llega la hoja (mm)."""
-    from ..nucleo import envolver
-    e = br.envuelto
-    cara = ent.resolver(e["cara"], sesion.doc.estado_final)
-    mapa = envolver.hoja_de_cara(cara.forma, e["ancla"])
+    mapa = br.mapa      # el de la cara en el paso del boceto: un paso posterior puede dejarla irreconocible (B-2249)
     limites = {"x": round(mapa.limite_x, 6), "x_range": [round(v, 6) for v in mapa.rango_x]}
-    return {"kind": mapa.tipo, "anchor_uv": [round(c, 6) for c in e["ancla"]], "limits": limites}
+    return {"kind": mapa.tipo, "anchor_uv": [round(c, 6) for c in br.envuelto["ancla"]], "limits": limites}
 
 
 def _proyectar_aristas_de_cara(sesion, op, ref_cara):
@@ -1881,13 +1878,11 @@ def map_to_face(sesion, points: list[list[float]], sketch: str | None = None, di
     sketch: id o nombre de un boceto creado sobre una cara curva (create_sketch con una cara curva); vacío = el último.
     direction: to_face (hoja → cara 3D) o to_sheet (cara 3D → hoja).
     """
-    from ..nucleo import envolver
     op, br = boceto_activo(sesion, sketch, derivados=False)
     if not br.envuelto:
         raise error("UNSUPPORTED_ELEMENT", "El boceto no está sobre una cara curva.",
                     "create_sketch con plane = una cara cilíndrica, cónica o de extrusión crea uno.")
-    cara = ent.resolver(br.envuelto["cara"], sesion.doc.estado_final)
-    mapa = envolver.hoja_de_cara(cara.forma, br.envuelto["ancla"])
+    mapa = br.mapa
     ancho = 2 if direction == "to_face" else 3
     if len(points) > TOPE_PUNTOS_MAPA:      # barato y primero: una lista de millones de filas no se convierte entera para rechazarla
         raise error("INVALID_ARGUMENTS", f"Como mucho {TOPE_PUNTOS_MAPA} puntos por llamada.", "Mandalos en tandas.")
@@ -2607,8 +2602,8 @@ def _exigir_seleccion_esquina(vertice, primera, segunda, nombres):
 
 
 @herramienta("sketch_fillet", "boceto",
-             "Empalme de boceto (Fusion: Empalme en el boceto): redondea la esquina entre dos curvas (líneas, arcos o "
-             "círculos) con un arco tangente; recorta las curvas, agrega las tangencias y la cota de radio. radius "
+             "Empalme de boceto (Fusion: Empalme en el boceto): redondea la esquina entre dos curvas (líneas, arcos, "
+             "círculos o splines abiertas) con un arco tangente; recorta las curvas, agrega las tangencias y la cota de radio. radius "
              "puede ser una expresión con parámetros (queda en la cota). Con point1/point2 se elige qué parte de cada "
              "curva se conserva; sin ellos, la parte más larga. Admite vertex en lugar de las curvas.", modifica=True)
 def sketch_fillet(sesion, radius: Expr, entity1: int | None = None, entity2: int | None = None,
@@ -2631,9 +2626,9 @@ def sketch_fillet(sesion, radius: Expr, entity1: int | None = None, entity2: int
     def empalmar(b):
         a, c, xy1, xy2 = entity1, entity2, p1, p2
         if vertex is not None:
-            (a, c), (xy1, xy2) = b._esquina_por_vertice(vertex, ("linea", "arco"))
+            (a, c), (xy1, xy2) = b._esquina_por_vertice(vertex, ("linea", "arco", "spline"))
         for k, que in ((a, "entity1"), (c, "entity2")):
-            _curva(b, k, ("linea", "arco", "circulo"), que)
+            _curva(b, k, ("linea", "arco", "circulo", "spline"), que)
         if a == c:
             raise ErrorBoceto("Elegí dos curvas distintas.")
         arco = b.empalme(a, c, valor, xy1, xy2, expresion, vertice=vertex)
@@ -3592,7 +3587,8 @@ def set_line_type(sesion, entities: list[int], line_type: Literal["normal", "con
              "(la geometría no cambia). `mode` cambia una distancia con un círculo o arco entre center y tangent: la "
              "expresión queda y la geometría se mueve para cumplirla. `near` [x, y] cambia qué ángulo mide una cota "
              "de ángulo (el del cuadrante que contiene el punto): igual que mode, la expresión queda. "
-             "Para borrar una cota o una restricción: delete_sketch_entities con su id.",
+             "Para borrar una cota o una restricción: delete_sketch_entities con su id. En una cota del Boceto 3D "
+             "(dimensions_3d de get_sketch) solo se cambia `value`; se borra con delete_sketch_entities_3d.",
              modifica=True)
 def edit_dimension(sesion, dimension: int, value: Expr | None = None, sketch: str | None = None,
                    offset: float | None = None, text_offset: float | None = None, reference: bool | None = None,
@@ -3600,7 +3596,7 @@ def edit_dimension(sesion, dimension: int, value: Expr | None = None, sketch: st
                    mode: Literal["center", "tangent"] | None = None, near: list[float] | None = None,
                    position: list[float] | None = None, name: str | None = None):
     """
-    dimension: id de la cota (get_sketch la lista en dimensions).
+    dimension: id de la cota (get_sketch la lista en dimensions o dimensions_3d).
     name: renombra el parámetro de la cota (como tipear «ANCHO=20» en su caja de la ventana); tiene que estar libre y las expresiones que lo citaban (cotas, parámetros y otros pasos) pasan al nombre nuevo; vacío = no cambia.
     value: valor nuevo: número (mm; grados en una cota de ángulo) o expresión con parámetros ("ancho / 2"); vacío = no cambia el valor. En una cota de desfase, un negativo pasa la copia al otro lado, como en Fusion.
     sketch: id o nombre del boceto; vacío = el último boceto del timeline.
@@ -3616,6 +3612,11 @@ def edit_dimension(sesion, dimension: int, value: Expr | None = None, sketch: st
         raise error("INVALID_ARGUMENTS",
                     "Falta qué cambiar: value, name, offset, text_offset, reference, type, mode, near o position.")
     op, br = boceto_activo(sesion, sketch, derivados=False)
+    if isinstance(dimension, int) and dimension in (op.boceto.geo3d or {}).get("cotas", {}):
+        if value is None or any(v is not None for v in (offset, text_offset, reference, type, mode, near, position, name)):
+            raise error("INVALID_ARGUMENTS", "En una cota 3D solo se cambia value.")
+        from .herramientas_boceto3d import cambiar_cota_3d
+        return cambiar_cota_3d(sesion, op.id, dimension, value)
     nueva = op.copia()
     k = nueva.boceto.cotas.get(dimension) if isinstance(dimension, int) and not isinstance(dimension, bool) else None
     if k is None:

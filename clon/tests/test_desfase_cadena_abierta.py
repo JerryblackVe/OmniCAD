@@ -274,10 +274,11 @@ def test_b857_el_segundo_desfase_sobre_el_logo_ya_desfasado_no_cae_al_kernel(mon
     assert 2 <= len(cadena) < 20                    # las 11 paredes, no 175 arcos
     atajo, original = [], sm._desfase_por_contorno
     monkeypatch.setattr(sm, "_desfase_por_contorno", lambda *a, **k: atajo.append(r := original(*a, **k)) or r)
-    t0 = time.perf_counter()
+    t0 = time.process_time()
     r2 = sm.desfasar_caras(r1, cadena, 0.5)
+    cpu = time.process_time() - t0
     assert atajo and atajo[-1] is not None          # anduvo por el atajo, no por el kernel
     assert geo.es_valida(r2) and len(geo.solidos(r2)) == 1 and len(geo.caras(r2)) < 100
     assert geo.volumen_exacto(r2, 1e-9) > geo.volumen_exacto(r1, 1e-9)     # +0,5 hacia afuera engorda
     assert geo.volumen_exacto(r2, 1e-9) == pytest.approx(3869.861995, rel=1e-4)
-    assert time.perf_counter() - t0 < 5.0           # generoso: 1,2–2,5 s quieta, 2,9 s en la VPS cargada; el kernel, ~12 s
+    assert cpu < 15.0        # CPU y no reloj: medido 8,3–10 s; el reloj iba de 2 s (12 núcleos) a 8,3 s (1 núcleo)

@@ -102,9 +102,8 @@ class ResultadoSolver:
     def descripcion(self):
         if not self.ok:
             return f"Restricciones en conflicto (error {largo_de_aviso(self.residuo_max, f'{self.residuo_max:.3g}')}). {self.mensaje}".strip()
-        if self.gdl == 0:
-            return "Totalmente restringido."
-        return f"Sub-restringido: quedan {self.gdl} grados de libertad."
+        estado = "Totalmente restringido." if self.gdl == 0 else f"Sub-restringido: quedan {self.gdl} grados de libertad."
+        return f"{self.aviso} {estado}".strip()
 
 
 def _signo(v):
@@ -2314,6 +2313,9 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
     from .boceto_desfase import refinar_desfases
     refinar_desfases(boceto)    # B-711: rehace la copia de un desfase de spline que se alejó (ya queda exacta y atada)
     r = ResultadoSolver("ok", gdl, err_max, determinadas=determinadas)
+    if arrastrado is None and (lejos := getattr(boceto, "desfase_aprox", 0.0)):
+        r.aviso = (f"Desfase aproximado: hasta {largo_de_aviso(lejos, f'{lejos:.2g}')} de la curva real. "
+                   "Sacá lo atado a la copia para que quede exacta.")
     r.por_grupo = por_grupo     # solo de un resultado bien: uno en conflicto se vuelve a resolver entero
     if any(v.datos.get("punta") for v in boceto.restricciones.values()):
         r.buena = foto(boceto)  # H71: adonde vuelve un arrastre que daría vuelta la ranura
@@ -2594,6 +2596,7 @@ def _resolver_arrastre(boceto, valores, grupos, arrastrado, previo, referencia=N
     que tiene que moverse entera), se vuelve atrás y se resuelve la parte entera, y los demás movimientos de ese arrastre
     ya van directo a la parte entera (`sin_ventana`, que pasa de un resultado al siguiente). Soltar resuelve todo (sin
     `previo`). `arrastrado` también puede ser un círculo cuyo radio se arrastra (REN-02): sin ventana."""
+    chatas = _curvas_colapsadas(boceto, TOLERANCIA_ACEPTA_ARRASTRE)     # las que ya estaban (un DXF trae mínimas)
     err, sin_ventana, usada_parte_entera = 0.0, getattr(previo, "sin_ventana", False), False
     hess = getattr(previo, "hess_desfase", {})     # B-1530: la matriz de `solver_desfase` sirve entre eventos
     hess.pop("sigue", None)                        # lo que faltaba del evento anterior ya no vale
@@ -2626,7 +2629,11 @@ def _resolver_arrastre(boceto, valores, grupos, arrastrado, previo, referencia=N
                     break
                 _volver(boceto, antes)
             break
-    if err >= TOLERANCIA_ACEPTA_ARRASTRE:
+    # B-2262: soltar rechaza una curva colapsada; el evento también, o el arrastre llega ahí con «ok»
+    chata = _curvas_colapsadas(boceto, TOLERANCIA_ACEPTA_ARRASTRE) != chatas or (
+        referencia is not None and _ranuras_de_arco_dadas_vuelta(boceto, boceto.coords)
+        - _ranuras_de_arco_dadas_vuelta(boceto, lambda p: referencia[0].get(p) or boceto.coords(p)))
+    if err >= TOLERANCIA_ACEPTA_ARRASTRE or chata:
         r = ResultadoSolver("inconsistente", previo.gdl, err, "Revisá las últimas restricciones o cotas.",
                             previo.determinadas)
     else:
@@ -3520,6 +3527,28 @@ def _ranura_dada_vuelta(boceto):
             if (t[0] - c[0]) * (o[0] - c[0]) + (t[1] - c[1]) * (o[1] - c[1]) > -1e-4 * boceto.radio(k):     # centros a menos de 0,1 µm: ya es un círculo
                 return True
     return False
+
+
+def _ranuras_de_arco_dadas_vuelta(b, coords):
+    """B-2262: las tapas (ids) de las ranuras de arco con medio ancho mayor que el radio del eje: la punta de la tapa
+    pasó al otro lado del centro. Se reconocen por sus dos tapas iguales con los centros en las puntas del eje."""
+    ejes = {frozenset((c.inicio, c.fin)): c.centro for c in b.curvas.values() if isinstance(c, Arco) and c.construccion}
+    salida = set()
+    for r in b.restricciones.values() if ejes else ():
+        tapas = [b.curvas.get(i) for i in r.entidades] if r.tipo == "igual" else []
+        if len(tapas) != 2 or not all(isinstance(k, Arco) for k in tapas):
+            continue
+        centro = ejes.get(frozenset(k.centro for k in tapas))
+        if centro is None:
+            continue
+        o = coords(centro)
+        for k in tapas:
+            m = coords(k.centro)
+            for p in (k.inicio, k.fin):
+                q = coords(p)
+                if (q[0] - o[0]) * (m[0] - o[0]) + (q[1] - o[1]) * (m[1] - o[1]) < 0:
+                    salida.add(k.id)
+    return salida
 
 
 def _curvas_colapsadas(boceto, minimo=1e-6):

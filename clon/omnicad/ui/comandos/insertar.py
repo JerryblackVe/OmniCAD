@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
 """INSERTAR: archivos DXF y SVG como bocetos sobre un plano o una cara (Fusion: SLD-INS-DXF, SLD-INS-SVG)."""
+import io
 from pathlib import Path
-
 
 from ...timeline.operaciones import ErrorOperacion, OpBoceto
 from ...timeline.ops_insertar import OpLienzo
 from ...timeline.parametros import ANGULO, ESCALAR
 from ..comando import (Casilla, Comando, Deslizador, Entero, ErrorArchivo, ErrorComando, Expresion, Opciones,
                        Porcentaje, Seleccion, Texto, exigir)
+from ..visor3d import IMAGEN_GRANDE
 from . import registrar
 
 
@@ -194,6 +195,19 @@ class VectorizarImagen(_InsertarArchivo2D):
                 "voltear_h": bool(v.get("voltear_h")), "voltear_v": bool(v.get("voltear_v"))}
 
 
+def _proporcion_sin_decodificar(datos):
+    """Alto / ancho leyendo la cabecera: decodificar una imagen grande frena la ventana (B-2365). `verify` revisa la
+    integridad de un PNG sin decodificarlo. None si Pillow no puede: decide Qt."""
+    from PIL import Image
+    try:
+        with Image.open(io.BytesIO(datos)) as img:
+            ancho, alto = img.size
+            img.verify()
+        return alto / ancho
+    except Exception:
+        return None
+
+
 def _calibrando(v):
     return bool(v.get("calibrar"))
 
@@ -256,6 +270,36 @@ class Lienzo(Comando):
         for clave, valor in nuevos.items():
             p.set_valor(clave, valor)
 
+    def _cargar(self, ruta):
+        """Lee la imagen y la deja lista para guardar en el paso (tal cual está en el disco)."""
+        import base64
+
+        from PySide6.QtGui import QImage
+        if not Path(ruta).is_file():
+            raise ErrorComando("No encuentro la imagen.")
+        if Path(ruta).stat().st_size > 32 * 1024 * 1024:
+            raise ErrorComando("La imagen supera 32 MB.")
+        datos = Path(ruta).read_bytes()
+        prop = _proporcion_sin_decodificar(datos) if len(datos) > IMAGEN_GRANDE else None
+        if prop is None:
+            img = QImage.fromData(datos)
+            if img.isNull():
+                raise ErrorComando("No se pudo leer la imagen (PNG, JPG o BMP).")
+            prop = img.height() / img.width()
+        self._ruta, self._b64, self._prop = ruta, base64.b64encode(datos).decode("ascii"), prop
+
+    def _precargar(self, texto):
+        """Al elegir el archivo, antes de la previa: leer y previsualizar de un tirón frenaba la ventana (B-2365)."""
+        ruta = texto.strip()
+        if ruta and getattr(self, "_ruta", None) != ruta and Path(ruta).is_file():
+            anterior = getattr(self, "_prop", None)
+            try:
+                self._cargar(ruta)
+            except (ErrorComando, OSError):
+                return          # el error lo muestra `construir`
+            if self._prop != anterior:
+                self._proporcion("ancho")
+
     def preparar_panel(self, panel):
         """Ancho y altura se corrigen entre sí mientras se mantiene la relación de aspecto."""
         self._panel = panel
@@ -263,6 +307,7 @@ class Lienzo(Comando):
         if panel.ctx.op is not None:
             panel.widgets["archivo"].setPlaceholderText(panel.ctx.op.p["archivo"])
             panel.widgets["archivo"].setToolTip("Imagen embebida; escribí una ruta para reemplazarla.")
+        panel.widgets["archivo"].textChanged.connect(self._precargar)
         for clave in ("ancho", "alto"):
             panel.widgets[clave].textChanged.connect(lambda _t, k=clave: self._proporcion(k))
         panel.widgets["mantener_proporcion"].toggled.connect(lambda activa: self._proporcion("ancho") if activa else None)
@@ -285,24 +330,12 @@ class Lienzo(Comando):
             self._sincronizando = False
 
     def construir(self, v, ctx):
-        import base64
-
-        from PySide6.QtGui import QImage
-
         from ...timeline.ops_insertar import OpLienzo
         hit = exigir(v, "plano", "Elegí el plano o la cara.")[0]
         proporcion_anterior = getattr(self, "_prop", None)
         ruta = (v.get("archivo") or "").strip()
         if ruta and getattr(self, "_ruta", None) != ruta:
-            if not Path(ruta).is_file():
-                raise ErrorComando("No encuentro la imagen.")
-            if Path(ruta).stat().st_size > 32 * 1024 * 1024:
-                raise ErrorComando("La imagen supera 32 MB.")
-            datos = Path(ruta).read_bytes()
-            img = QImage.fromData(datos)
-            if img.isNull():
-                raise ErrorComando("No se pudo leer la imagen (PNG, JPG o BMP).")
-            self._ruta, self._b64, self._prop = ruta, base64.b64encode(datos).decode("ascii"), img.height() / img.width()
+            self._cargar(ruta)
         if not getattr(self, "_b64", None):
             if ctx.op is not None:
                 self._b64, self._prop = ctx.op.p["imagen"], ctx.op.p["proporcion"]

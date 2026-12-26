@@ -12,6 +12,7 @@ from PySide6.QtGui import QMouseEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QLineEdit, QToolButton, QWidget  # noqa: E402
 
 from omnicad.ui import formulario as F  # noqa: E402
+from omnicad.ui.comando import ANCHO_TARJETA_CHICA, ANCHO_VENTANA_CHICA  # noqa: E402
 from omnicad.ui.modo_boceto import PanelCaracter  # noqa: E402
 from omnicad.ui.panel_patron import PanelPatron  # noqa: E402
 from omnicad.ui.panel_simetria import PanelSimetria  # noqa: E402
@@ -73,6 +74,7 @@ def test_arrastrar_la_cabecera_mueve_el_panel_y_el_doble_clic_lo_devuelve(app_qt
 
 def test_el_ancho_sale_de_la_tabla_comun(app_qt):
     area = _Area()
+    area.resize(ANCHO_VENTANA_CHICA, 600)
     p = _paneles(area)
     p["simetria"].ajustar()
     p["patron"].ajustar()
@@ -80,6 +82,9 @@ def test_el_ancho_sale_de_la_tabla_comun(app_qt):
     assert p["simetria"].width() == F.ANCHOS["simple"]
     assert p["patron"].width() == p["transformar"].width() == F.ANCHOS["normal"]
     assert p["caracter"].width() >= PanelCaracter.ANCHO
+    area.resize(ANCHO_VENTANA_CHICA - 1, 600)             # B-2186: en ventana chica Escala/Mover se angosta
+    p["transformar"].ajustar()
+    assert p["transformar"].width() == ANCHO_TARJETA_CHICA
 
 
 def test_la_cruz_cancela_y_no_toma_el_foco(app_qt):
