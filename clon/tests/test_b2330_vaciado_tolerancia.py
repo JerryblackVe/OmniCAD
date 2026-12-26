@@ -76,7 +76,7 @@ def test_b2330_lo_guardado_abre_como_en_la_040_y_avisa(version, abierto, volumen
 
 @pytest.mark.parametrize("roto", [True, False])
 def test_b2330_la_redondeada_rota_al_azar_no_hace_fallar_el_paso(monkeypatch, roto):
-    """En un barrido empalmado el intento redondeado de `_sin_pared_fina` salía roto algunas veces y el paso daba error."""
+    """En un barrido empalmado el intento redondeado de `_cascara` salía roto algunas veces y el paso daba error."""
     caja = geo.caja(20, 20, 20)
     tapa = [geo.caras(caja)[0]]
     plan_b = sm.vaciado(caja, tapa, espesor_interior=1.0)
@@ -84,11 +84,17 @@ def test_b2330_la_redondeada_rota_al_azar_no_hace_fallar_el_paso(monkeypatch, ro
     if roto:
         redondo = BRepBuilderAPI_Copy(redondo).Shape()      # copia: comparte vértices con la caja
         ShapeFix_ShapeTolerance().LimitTolerance(redondo, 1.05, 1.05)
-    monkeypatch.setattr(sm, "_cascara_sana", lambda *a: redondo)
+
+    def kernel(forma, caras, espesor, union):
+        if union == GeomAbs_Intersection:       # el afilado no sale: sigue el redondeado
+            raise geo.ErrorGeometria("no salió")
+        return redondo
+    monkeypatch.setattr(sm, "_cascara_sana", kernel)
+    monkeypatch.setattr(sm, "_cascara_por_desfase", lambda *a: plan_b)
     monkeypatch.setattr(geo, "es_forma_libre", lambda forma: True)
     antes = sm._NUEVO.set(True)
     try:
-        sale = sm._sin_pared_fina(caja, tapa, -1.0, GeomAbs_Intersection, plan_b)
+        sale = sm._cascara(caja, tapa, -1.0, GeomAbs_Intersection)
     finally:
         sm._NUEVO.reset(antes)
     assert sale is (plan_b if roto else redondo)
