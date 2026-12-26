@@ -344,6 +344,7 @@ Cada fila salió de comparar la pestaña SÓLIDO (y PLÁSTICO, CONSTRUIR, INSPEC
 | B-2376 | 3 | Boceto 3D › Cota: no hay vista previa mientras se teclea, la ayuda habla de la cota 2D y el rótulo tapa la punta de líneas cortas | Abierto | Baja | Previa, ayuda propia y rótulo corrido | `auditoria_boceto/capturas/50-ux/LISTA_UX.md` (servidor) | 2026-12-26 |
 | B-2377 | 2 | Insertar › Calcomanía: al agrandar con el asa, «Anchura» y «Altura» siguen con el valor viejo (la escala va aparte) | Abierto | Media | Que las medidas digan el tamaño que se ve; se hace junto con P-623 | Auditor, `evidencias/auditor/calcomania_2026-12-26/` (PC) | 2026-12-26 |
 | B-2378 | 2 | Insertar › Lienzo: en un diseño vacío pide «Elegí el plano o la cara» y no muestra ningún plano | Abierto | Media | Mostrar los tres planos, como Crear boceto (`SelectorPlano`) | `ui/superposiciones.py:849`; Auditor, `evidencias/auditor/calcomania_2026-12-26/` (PC) | 2026-12-26 |
+| B-2379 | 3 | Boceto › menú radial: «Repetir Mover/copiar» anda y, al lado, «Mover/copiar» sale en gris con «Terminá el boceto primero» | Abierto | Baja | Que «Mover/copiar» abra el Mover del boceto | `ui/ventana.py:3206` (B-2227) | 2026-12-26 |
 
 ## Ensamblar (auditoría contra Fusion, 2026-10-25)
 
