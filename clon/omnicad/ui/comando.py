@@ -162,8 +162,9 @@ class Seleccion(Campo):
     destino = None    # SDK 1.86: función(hit) de una fila de un «repetible»; lo tocado va ahí y no a `valores`
 
     def __init__(self, clave, etiqueta, filtros, minimo=1, maximo=1, texto_boton="", oculta=False, sin_resalte=False,
-                 filtros_si=None, desvio=None, **kw):
+                 filtros_si=None, desvio=None, solo_contorno=False, **kw):
         super().__init__(clave, etiqueta, [], **kw)
+        self.solo_contorno = solo_contorno   # B-2395: lo elegido se marca sin relleno (taparía la imagen)
         self.filtros, self.minimo, self.maximo, self.texto_boton = set(filtros), minimo, maximo, texto_boton
         self.oculta, self.sin_resalte, self.filtros_si, self.desvio = oculta, sin_resalte, filtros_si, desvio
 
@@ -2393,7 +2394,12 @@ class PanelComando(QFrame):
         for c in self.campos:
             if isinstance(c, Seleccion) and self._visible(c) and not c.sin_resalte:
                 for h in self.valores.get(c.clave) or []:
-                    prims.extend(h.get("dibujo") or [])
+                    dibujo = h.get("dibujo") or []
+                    if c.solo_contorno:
+                        from .visor3d import contorno_de_triangulos
+                        dibujo = [("lineas", contorno_de_triangulos(p[1]), None, 2) if p[0] == "tris" else p
+                                  for p in dibujo]
+                    prims.extend(dibujo)
         prims.extend(self.comando.resaltes_extra(self))
         self.visor.set_capa("seleccion", prims)
         self._ofrecer_planos()

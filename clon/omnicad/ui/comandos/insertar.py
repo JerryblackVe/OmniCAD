@@ -232,7 +232,7 @@ class Lienzo(Comando):
 
     def campos(self, ctx):
         return [Expresion("distancia_real", "Medida real", "100 mm", grupo="Calibrar", visible_si=_calibrando),
-                Seleccion("plano", "Plano o cara", {"plano", "cara_plana"}, grupo="Imagen"),
+                Seleccion("plano", "Plano o cara", {"plano", "cara_plana"}, grupo="Imagen", solo_contorno=True),
                 Texto("archivo", "Imagen", "", grupo="Imagen"),
                 Entero("opacidad", "Opacidad (%)", 50, 0, 100, grupo="Imagen"),
                 Expresion("ancho", "Ancho real", "100 mm", grupo="Tamaño"),

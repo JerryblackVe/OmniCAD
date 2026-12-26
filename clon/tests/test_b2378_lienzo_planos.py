@@ -92,3 +92,17 @@ def test_b2378_crear_boceto_sigue_eligiendo(ventana):
     _boton(v, "Superior").click()
     assert v.modo_boceto.activo
     v.modo_boceto.terminar()
+
+
+def test_b2395_del_plano_elegido_solo_el_contorno(ventana, tmp_path):
+    v = ventana
+    png = tmp_path / "i.png"
+    img = QImage(40, 20, QImage.Format_RGB32)
+    img.fill(QColor("red"))
+    img.save(str(png))
+    p = v.ejecutar_comando(CATALOGO["lienzo"]())
+    _boton(v, "Frontal").click()
+    p.widgets["archivo"].setText(str(png))
+    p._calcular_previa_ahora()
+    assert [prim[0] for prim in v.visor._capas["seleccion"]] == ["lineas"]     # nada que tape la imagen
+    p.cancelar()
