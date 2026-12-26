@@ -2284,7 +2284,10 @@ def _sin_pared_fina(forma, caras, espesor, union, plan_b):
     inclinada (y hasta un lado macizo). Antes se llegaba acá porque el solape del prisma la afinaba."""
     if _NUEVO.get() and union != GeomAbs_Arc and geo.es_forma_libre(forma):
         try:
-            return _cascara_sana(forma, caras, espesor, GeomAbs_Arc)
+            redondo = _cascara_sana(forma, caras, espesor, GeomAbs_Arc)
+            # B-2330: el núcleo, al azar, lo entrega roto (1,05 mm en una pared de 1): ahí vale el recto
+            if not _tolerancia_rota(forma, redondo, abs(espesor)):
+                return redondo
         except geo.ErrorRecursos:
             raise
         except geo.ErrorGeometria:

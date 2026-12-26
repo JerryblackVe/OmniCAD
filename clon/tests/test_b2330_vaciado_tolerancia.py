@@ -1,6 +1,8 @@
 """B-2330: el Vaciado de la gota de dos splines contestaba ok con aristas de 99 mm de tolerancia: el sólido pasaba por
 válido pero no se podía cortar ni unir."""
 import pytest
+from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+from OCP.GeomAbs import GeomAbs_Intersection
 from OCP.ShapeAnalysis import ShapeAnalysis_ShapeTolerance
 from OCP.ShapeFix import ShapeFix_ShapeTolerance
 from OCP.TopAbs import TopAbs_EDGE
@@ -70,6 +72,26 @@ def test_b2330_lo_guardado_abre_como_en_la_040_y_avisa(version, abierto, volumen
     assert r["ok"], r
     assert geo.volumen_exacto(s.cuerpo("Cuerpo1").forma) == pytest.approx(volumen, rel=1e-4)
     assert s.doc.resultados[-1].mensaje == "Puede fallar al cortar o unir: editá el paso."
+
+
+@pytest.mark.parametrize("roto", [True, False])
+def test_b2330_la_redondeada_rota_al_azar_no_hace_fallar_el_paso(monkeypatch, roto):
+    """En un barrido empalmado el intento redondeado de `_sin_pared_fina` salía roto algunas veces y el paso daba error."""
+    caja = geo.caja(20, 20, 20)
+    tapa = [geo.caras(caja)[0]]
+    plan_b = sm.vaciado(caja, tapa, espesor_interior=1.0)
+    redondo = sm.vaciado(caja, tapa, espesor_interior=1.0)
+    if roto:
+        redondo = BRepBuilderAPI_Copy(redondo).Shape()      # copia: comparte vértices con la caja
+        ShapeFix_ShapeTolerance().LimitTolerance(redondo, 1.05, 1.05)
+    monkeypatch.setattr(sm, "_cascara_sana", lambda *a: redondo)
+    monkeypatch.setattr(geo, "es_forma_libre", lambda forma: True)
+    antes = sm._NUEVO.set(True)
+    try:
+        sale = sm._sin_pared_fina(caja, tapa, -1.0, GeomAbs_Intersection, plan_b)
+    finally:
+        sm._NUEVO.reset(antes)
+    assert sale is (plan_b if roto else redondo)
 
 
 def test_b2330_la_tolerancia_que_ya_traia_la_entrada_no_es_culpa_del_vaciado():
