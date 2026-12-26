@@ -284,6 +284,9 @@ class _Esquinas:
                                       and avance > math.dist(o, v) ** 2 * (1 + 1e-9)):
                     raise ErrorBoceto("El radio es muy grande para esas curvas.")
             cortes.append((cid, q, reemplazo))
+        # P-582: como entre dos líneas, una línea acotada sigue midiendo desde la esquina, que queda sobre las dos curvas
+        esquinas = {cid: v for cid, _q, v in cortes if v in unidos and isinstance(self.curvas[cid], Linea)
+                    and any(k.entidades == [cid] and k.tipo.startswith("distancia") for k in self.cotas.values())}
         puntos_t, viejos = [], []
         for cid, q, reemplazo in cortes:
             pid = self.agregar_punto(*q)
@@ -292,11 +295,16 @@ class _Esquinas:
             if reemplazo is None:
                 self.agregar_restriccion("coincidente", [pid, cid])
                 continue
+            largo = c.extremos() if cid in esquinas else None
             for a in ("p1", "p2", "inicio", "fin"):
                 if getattr(c, a, None) == reemplazo:
                     setattr(c, a, pid)
             viejos.append(reemplazo)
-            self._sin_cotas_de_largo(cid)
+            self._sin_cotas_de_largo(cid, largo)
+        viejos = [v for v in viejos if v not in esquinas.values()]
+        for cid, v in esquinas.items():
+            for otra in (cid, c2 if cid == c1 else c1):
+                self.agregar_restriccion("coincidente", [v, otra])
         self._soltar_puntos_viejos(viejos)
         self._depurar(viejos)
         return F, puntos_t[0], puntos_t[1]

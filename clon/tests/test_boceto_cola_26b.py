@@ -5,6 +5,7 @@ import pytest
 
 import test_boceto_rep_pantalla as base
 import test_boceto_reparacion as rep
+from _calculo_aparte import esperar_barra
 from omnicad import api
 from omnicad.restricciones import Boceto, objetos
 from omnicad.timeline.operaciones import OpBoceto
@@ -12,14 +13,26 @@ from omnicad.timeline.operaciones import OpBoceto
 app_qt, ventana_del_modulo, ventana = base.app_qt, base.ventana_del_modulo, base.ventana      # las mismas fixtures
 
 
+def _terminar(v):
+    """Terminar el boceto y esperar el recálculo: con la máquina cargada va en otro proceso (B-2237)."""
+    listo = v.modo_boceto.terminar()
+    esperar_barra(v)
+    return listo is True
+
+
+def _abrir(v, op_id):
+    v.editar_operacion(op_id)
+    esperar_barra(v)
+
+
 def _reabrir(v, parametros=()):
     """El boceto de `_empezar` (d1 = 40, d2 = d1/2) terminado, con esos parámetros de usuario, y reabierto."""
     lz, _abajo, _costado, d1, _d2 = rep._empezar(v)
-    assert v.modo_boceto.terminar() is True
+    assert _terminar(v)
     for nombre, expresion in parametros:
         assert api.llamar(api.Sesion(v.doc), "create_parameter", {"name": nombre, "expression": expresion})["ok"]
     (op,) = [o for o in v.doc.operaciones if o.TIPO == "boceto"]
-    v.editar_operacion(op.id)
+    _abrir(v, op.id)
     return v.modo_boceto.lienzo, d1, op
 
 
@@ -37,15 +50,15 @@ def test_b2031_el_texto_sigue_a_la_cota_con_el_boceto_abierto(ventana, parametro
     lz, d1, op = _reabrir(ventana, parametros)
     lz.aplicar_cambio(lambda: lz.b.agregar_texto((0, 30), texto, 5.0), anclar=False)
     (tid,) = [i for i, c in lz.b.curvas.items() if c.tipo == "texto"]
-    assert ventana.modo_boceto.terminar() is True
-    ventana.editar_operacion(op.id)
+    assert _terminar(ventana)
+    _abrir(ventana, op.id)
     lz = ventana.modo_boceto.lienzo
     antes = _dibujo(lz, tid)
     rep._editar(lz, d1, "1111")
     abierto = _dibujo(lz, tid)
     assert abierto != antes
-    assert ventana.modo_boceto.terminar() is True
-    ventana.editar_operacion(op.id)
+    assert _terminar(ventana)
+    _abrir(ventana, op.id)
     assert _dibujo(ventana.modo_boceto.lienzo, tid) == abierto          # lo mismo que sale al terminar
 
 
@@ -53,8 +66,8 @@ def test_b2031_una_formula_que_deja_de_dar_no_corta_el_dibujo(ventana):
     lz, d1, _op = _reabrir(ventana)
     lz.aplicar_cambio(lambda: lz.b.agregar_texto((0, 30), "L {100 mm * 1 mm / (d1 - 25 mm)}", 5.0), anclar=False)
     (tid,) = [i for i, c in lz.b.curvas.items() if c.tipo == "texto"]
-    assert ventana.modo_boceto.terminar() is True
-    ventana.editar_operacion(ventana.doc.operaciones[-1].id)
+    assert _terminar(ventana)
+    _abrir(ventana, ventana.doc.operaciones[-1].id)
     lz = ventana.modo_boceto.lienzo
     rep._editar(lz, d1, "25")                                # división por cero
     assert _dibujo(lz, tid)
@@ -81,7 +94,7 @@ def test_b2031_el_objeto_con_formula_sigue_a_la_cota_con_el_boceto_abierto(venta
     assert _ancho(lz.b, oid) == pytest.approx(40, abs=1e-6)
     rep._editar(lz, d1, "25")
     assert _ancho(lz.b, oid) == pytest.approx(25, abs=1e-6)
-    assert ventana.modo_boceto.terminar() is True
+    assert _terminar(ventana)
     assert _ancho(ventana.doc.estado_final.bocetos[op.id].boceto, oid) == pytest.approx(25, abs=1e-6)
 
 
@@ -89,7 +102,7 @@ def test_b2031_el_objeto_con_formula_sigue_a_la_cota_con_el_boceto_abierto(venta
 def _con_referencia_en_otro_boceto(v, parametro):
     """El boceto A de `_empezar` (d1 = 40) y uno B con «d8 = d1» y la referencia d9 sobre la misma línea."""
     lz, _abajo, _costado, d1, _d2 = rep._empezar(v)
-    assert v.modo_boceto.terminar() is True
+    assert _terminar(v)
     a = v.doc.operaciones[-1].id
     b = Boceto()
     linea = b.agregar_linea((0, 0), (40, 0))
@@ -98,7 +111,7 @@ def _con_referencia_en_otro_boceto(v, parametro):
     v.doc.agregar(OpBoceto(v.doc.nuevo_id(), "B", plano="XY", boceto=b))
     if parametro:
         assert api.llamar(api.Sesion(v.doc), "create_parameter", {"name": "P", "expression": "d9"})["ok"]
-    v.editar_operacion(a)
+    _abrir(v, a)
     return v.modo_boceto.lienzo, d1
 
 
@@ -112,7 +125,7 @@ def test_b2032_el_circulo_por_otro_boceto_deja_la_caja_en_rojo(ventana, texto):
     assert dichos[-1] == "Referencia circular con otro boceto."
     assert lz.b.a_dict() == boceto and len(lz.historial) == pasos
     lz.entrada.aceptado.emit(["50"])
-    assert lz.entrada is None and ventana.modo_boceto.terminar() is True
+    assert lz.entrada is None and _terminar(ventana)
 
 
 def test_b2032_una_cota_nueva_puede_citar_esa_referencia(ventana):
@@ -123,7 +136,7 @@ def test_b2032_una_cota_nueva_puede_citar_esa_referencia(ventana):
     antes = set(lz.b.cotas)
     lz._abrir_cota("distancia", suelta, QPointF(500, 200))
     lz.entrada.aceptado.emit(["d9"])                        # no mueve lo que mide d9: no hay círculo
-    assert lz.entrada is None and len(set(lz.b.cotas) - antes) == 1 and ventana.modo_boceto.terminar() is True
+    assert lz.entrada is None and len(set(lz.b.cotas) - antes) == 1 and _terminar(ventana)
 
 
 # ------------------------------------------------------------ B-2087: el mínimo de 0,001 mm, igual en la API y la caja

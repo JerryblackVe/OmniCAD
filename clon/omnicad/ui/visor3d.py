@@ -1693,6 +1693,18 @@ class Visor3D(QOpenGLWidget):
                 salida.append((ref, ref if origen else nombres[ref], pl, rect))
         return salida
 
+    def _plano_por_su_nombre(self, q, mvp, o, d):
+        """B-934: el nombre se pinta encima de las piezas: clicarlo elige su plano aunque esté entero adentro de una.
+        (ref, plano, rectángulo) del nombre bajo `q` (píxeles), o None; con dos encimados gana el más cercano."""
+        fm = self._nombres_planos.fontMetrics()
+        for ref, nombre, pl, (u0, v0, u1, v1) in sorted(self._planos_con_nombre(),
+                                                       key=lambda f: float((f[2].a_3d(*f[3][2:]) - o) @ d)):
+            s, ok = self._a_pantalla(pl.a_3d(u1, v1), mvp)
+            x, y = round(s[0][0]) + 4, round(s[0][1]) - 4               # donde lo escribe EtiquetasPlanos
+            if ok[0] and 0 <= q[0] - x <= fm.horizontalAdvance(nombre) and -fm.ascent() <= q[1] - y <= fm.descent():
+                return ref, pl, (u0, v0, u1, v1)
+        return None
+
     def _plano_secundario(self, plano):
         """En edición cuenta la coincidencia geométrica, no la identidad del marco del boceto."""
         activo = self.plano_boceto
@@ -1815,6 +1827,10 @@ class Visor3D(QOpenGLWidget):
         plana además "cara_ref", su referencia persistente (el boceto sobre la cara la sigue con ella)."""
         o, d = self.rayo(pos)
         mejor_t, mejor = np.inf, None
+        if planos and self.eligiendo_planos():                 # P-224: el nombre del plano también lo elige
+            con_nombre = self._plano_por_su_nombre(np.array([pos.x(), pos.y()], float), self.matriz_mvp(), o, d)
+            if con_nombre is not None:
+                return {"ref": con_nombre[0], "plano": con_nombre[1], "marco": None, "tris": None}
         if planos:
             # P-468: al pedir un plano, la zona de clic crece ~12 px a cada lado (solo el acierto; el dibujo no cambia)
             mar = 12.0 / self.px_por_mm() if self.eligiendo_planos() else 0.0
@@ -2470,19 +2486,15 @@ class Visor3D(QOpenGLWidget):
         planos = []
         if "plano" in filtros:
             # B-934: el nombre se pinta encima de las piezas: clicarlo elige su plano aunque esté entero adentro de una
-            fm = self._nombres_planos.fontMetrics()
-            # con dos nombres encimados gana el más cercano
-            for ref, nombre, pl, (u0, v0, u1, v1) in sorted(self._planos_con_nombre(),
-                                                           key=lambda f: float((f[2].a_3d(*f[3][2:]) - o) @ d)):
+            con_nombre = self._plano_por_su_nombre(q, mvp, o, d)
+            if con_nombre is not None:
+                ref, pl, (u0, v0, u1, v1) = con_nombre
+                e = [pl.a_3d(u, v) for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
+                tris = np.array([e[0], e[1], e[2], e[0], e[2], e[3]])
+                borde = np.array([e[0], e[1], e[1], e[2], e[2], e[3], e[3], e[0]])    # "lineas": se ve a través
                 p = pl.a_3d(u1, v1)
-                s, ok = self._a_pantalla(p, mvp)
-                x, y = round(s[0][0]) + 4, round(s[0][1]) - 4               # donde lo escribe EtiquetasPlanos
-                if ok[0] and 0 <= q[0] - x <= fm.horizontalAdvance(nombre) and -fm.ascent() <= q[1] - y <= fm.descent():
-                    e = [pl.a_3d(u, v) for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
-                    tris = np.array([e[0], e[1], e[2], e[0], e[2], e[3]])
-                    borde = np.array([e[0], e[1], e[1], e[2], e[2], e[3], e[3], e[0]])    # "lineas": se ve a través
-                    return _hit("plano", {"tipo": "plano", "id": ref}, [("tris", tris, None, 0.40), ("lineas", borde, None, 2)],
-                                float((p - o) @ d), p, plano=pl)
+                return _hit("plano", {"tipo": "plano", "id": ref}, [("tris", tris, None, 0.40), ("lineas", borde, None, 2)],
+                            float((p - o) @ d), p, plano=pl)
             todos = self.eligiendo_planos()
             # B-445: con una cara de cuerpo bajo el cursor gana la cara; el plano solo con su borde o su etiqueta
             cara_gana = cara_hit is not None and bool(filtros & {"cara", "cara_plana"}) and not a_traves and not todos   # B-762: al pedir plano, el plano gana
