@@ -349,6 +349,9 @@ Cada fila salió de comparar la pestaña SÓLIDO (y PLÁSTICO, CONSTRUIR, INSPEC
 | B-2361 | 3 | Análisis de sección › con 5 o más a la vista la ventana corta con 4 planos y el quinto sí recorta las tapas de las otras | Abierto | Baja | Que todas usen los mismos planos; junto con B-2348 | Sólido, en B-2342 | 2026-12-26 |
 | B-2362 | 2 | Vaciado «Afilado» de una esfera r18 con agujero pasante r6 quitando la cara de afuera (0,5 y 1 mm): error, y el mensaje no dice que con «Redondeado» sale | Abierto | Media | Que salga (1.370,4 mm³ con 1 mm) o que el mensaje lo sugiera | Auditor, vuelta final: antes un tubo corto (1.238) dado por bueno; la 0.4.0 tampoco lo hacía. Guion `esfhueca.py` en `evidencias/auditor/vaciado/` (servidor) | 2026-12-26 |
 | B-2363 | 2 | Vaciado de una «gota espejo» (contorno spline) quitando la pared curva, o hacia los dos lados con 2 mm: error | Abierto | Media | Que salga | Auditor, vuelta final: antes daba «ok» con la pieza rota; la 0.4.0 también daba error. Guion `gotacara.py` en `evidencias/auditor/vaciado/` (servidor) | 2026-12-26 |
+| B-2364 | 1 | Insertar › Calcomanía: con la tarjeta abierta la imagen no se ve en la cara; se mueve, escala y gira a ciegas (al crear y al editar) | Abierto | Alta | Que se vea desde que se elige y siga al mouse | Video de Gerardo, `evidencias/auditor/calcomania_2026-12-26/` (PC) | 2026-12-26 |
+| B-2365 | 1 | Insertar › Calcomanía: después de Aceptar la cara queda en blanco varios segundos, con «Calculando en un proceso aparte» | Abierto | Alta | Que la imagen no desaparezca | Video de Gerardo, `evidencias/auditor/calcomania_2026-12-26/` (PC) | 2026-12-26 |
+| B-2366 | 1 | Insertar › Calcomanía: una recién puesta avisa «Revisa: puede haber tomado otra cara» | Abierto | Media | Sin aviso falso | Video de Gerardo, `evidencias/auditor/calcomania_2026-12-26/` (PC) | 2026-12-26 |
 
 ## Ensamblar (auditoría contra Fusion, 2026-10-25)
 
