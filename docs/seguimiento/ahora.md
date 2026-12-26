@@ -6,7 +6,7 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 **Nivel 1 · Para la versión nueva (Gerardo, 24/12: la versión espera a Solevación y Vaciado; «Solo los 14», más B-2161) faltan:**
 - Ventana, en Windows: B-2137 (10 arranques limpios con el instalador).
 - B-1085, B-2022, el instalador y la vuelta del Auditor (de lo nuevo entra solo lo grave: dice bien y la pieza está mal, o falla una pieza común con las opciones de fábrica).
-- Calcomanía y Lienzo: B-2364, B-2365, B-2366, P-623 y lo que halle el Auditor (Gerardo, 26/12: «no puede salir la versión 0.5 si esto no funciona 100%»).
+- Calcomanía (Lienzo no frena: Gerardo, 26/12, «si me equivoque es calcomania»): B-2364, B-2365, B-2366, P-623 y lo que halle el Auditor («no puede salir la versión 0.5 si esto no funciona 100%»).
 - VERSION, instalador final, portón y humo.
 
 ## Ahora (metas de Fusion: `~/coordinador/decisiones_14.md`, en el servidor)
