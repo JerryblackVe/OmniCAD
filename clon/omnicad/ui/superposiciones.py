@@ -3,7 +3,7 @@
 Elementos que flotan sobre el lienzo 3D, como en Fusion 360:
   - ViewCube (arriba a la derecha): cubo que gira con la cámara; clic en una cara = vista estándar,
     arrastrar = órbita, casita = vista inicial (isométrica). Ejes X rojo, Y verde, Z azul.
-  - Barra de navegación (abajo al centro) con los menús de visualización, rejilla y ventanas gráficas.
+  - Barra de navegación (abajo a la derecha) con los menús de visualización, rejilla y ventanas gráficas.
   - AreaVisor: contenedor que apila el visor OpenGL, la capa del boceto y estas superposiciones.
 Todo está dibujado con QPainter; QOpenGLWidget admite widgets hijos transparentes encima.
 """
@@ -502,7 +502,7 @@ class ViewCube(QWidget):
 
 class BarraNavegacion(QFrame):
     """
-    Barra de navegación y visualización (abajo al centro), con los menús de Fusion:
+    Barra de navegación y visualización (abajo a la derecha), con los menús de Fusion:
     Órbita ▾ (libre / restringida), Mirar a, Encuadre, Zoom, Ventana de zoom ▾ (ventana / ajustar),
     Configuración de visualización ▾ (estilo visual, entorno, valor predefinido de gráficos, efectos,
     visibilidad del objeto, cámara, desfase de plano de suelo, pantalla completa), Rejilla y
@@ -871,7 +871,7 @@ class AreaVisor(QWidget):
     """
     Lienzo 3D con widgets flotantes encima (posicionados en resizeEvent): navegador arriba a la
     izquierda, ViewCube arriba a la derecha, paleta de boceto debajo del ViewCube, barra de
-    navegación abajo al centro y, en el modo boceto, la capa de dibujo sobre el visor.
+    navegación abajo a la derecha y, en el modo boceto, la capa de dibujo sobre el visor.
     Con "Vistas múltiples" muestra 4 vistas (superior, frontal, derecha y la principal).
     """
 
@@ -979,7 +979,7 @@ class AreaVisor(QWidget):
             self._paleta_plegada = False
             self.paleta.plegar_por_ventana(False)
 
-    def _paleta_sin_tapar_cubo(self, g, y):
+    def _paleta_sin_tapar_cubo(self, g, piso, y):
         """B-779: si la paleta con sus opciones no cabe bajo el ViewCube, las opciones se pliegan solas (quedan su cabecera,
         el estado y Terminar boceto) en vez de subir y tapar el cubo; al haber lugar se despliegan. Lo que plegó la persona no se toca."""
         p = self.paleta
@@ -987,16 +987,16 @@ class AreaVisor(QWidget):
             return
         if not p.opciones.isHidden():
             alto = p.height()
-            no_cabe = y + alto > g.bottom() - 8
+            no_cabe = y + alto > piso - 8
             if no_cabe and not self._paleta_plegada_cubo and p.plegar_por_ventana(True):   # si la persona las abre a mano, quedan abiertas
                 self._alto_paleta_abierta, self._paleta_plegada_cubo = alto, True
-                p.ajustar(g.height() - 12)
+                p.ajustar(piso - g.top() - 12)
             elif not no_cabe:
                 self._paleta_plegada_cubo = False
-        elif self._paleta_plegada_cubo and y + self._alto_paleta_abierta <= g.bottom() - 8:
+        elif self._paleta_plegada_cubo and y + self._alto_paleta_abierta <= piso - 8:
             self._paleta_plegada_cubo = False
             p.plegar_por_ventana(False)
-            p.ajustar(g.height() - 12)
+            p.ajustar(piso - g.top() - 12)
 
     def _reacomodar(self):
         try:
@@ -1219,7 +1219,12 @@ class AreaVisor(QWidget):
             self.barra_posicion.move(x, y)
             self.barra_posicion.raise_()
         y = self.viewcube.y() + self.viewcube.height() + 10
+        if self.barra is not None:              # B-2340: los botones de vista van abajo a la derecha, pegados al borde
+            self.barra.adjustSize()
+            self.barra.move(w - self.barra.width() - 2, h - self.barra.height() - 2)
+            self.barra.raise_()
         abajo = h - (self.barra.height() + 8 if self.barra is not None and self.barra.isVisible() else 0) - 8
+        piso = min(g.bottom(), abajo + 4)       # la columna derecha no baja sobre los botones de vista
         fija = self._posicion_fija_panel(g)
         if fija is not None:                  # lo movió la persona: queda ahí, sin salirse de la vista ni bajo la barra (el pie siempre entra)
             if hasattr(self.panel, "ajustar_alto"):
@@ -1229,15 +1234,15 @@ class AreaVisor(QWidget):
             self.panel.raise_()
         elif self.panel is not None and self.panel.isVisible() and self.paleta is None:
             if hasattr(self.panel, "ajustar_alto"):
-                if g.bottom() - y - 8 < ALTO_UTIL_PANEL:         # ventana baja: el panel sube y tapa el ViewCube (si no, queda un cuerpo de pocas filas)
+                if piso - y - 8 < ALTO_UTIL_PANEL:         # ventana baja: el panel sube y tapa el ViewCube (si no, queda un cuerpo de pocas filas)
                     y = g.top() + 8
-                self.panel.ajustar_alto(g.bottom() - y - 8)      # B-105: los paneles de comando tienen barra
-            if y + self.panel.height() > g.bottom() - 8:         # F3: en una ventana baja, sube para que el pie se vea
-                y = max(g.top() + 4, g.bottom() - self.panel.height() - 8)
+                self.panel.ajustar_alto(piso - y - 8)      # B-105: los paneles de comando tienen barra
+            if y + self.panel.height() > piso - 8:         # F3: en una ventana baja, sube para que el pie se vea
+                y = max(g.top() + 4, piso - self.panel.height() - 8)
             if getattr(self.panel, "_y_fijo", None) is not None:           # B-444: cambió de pestaña: la barra no se mueve
-                y = max(g.top() + 4, min(self.panel._y_fijo, g.bottom() - 100))
-                self.panel.ajustar_alto(g.bottom() - y - 8)      # una página más alta se desplaza: no sube el panel ni la barra
-                y = max(g.top() + 4, min(y, g.bottom() - self.panel.height() - 8))
+                y = max(g.top() + 4, min(self.panel._y_fijo, piso - 100))
+                self.panel.ajustar_alto(piso - y - 8)      # una página más alta se desplaza: no sube el panel ni la barra
+                y = max(g.top() + 4, min(y, piso - self.panel.height() - 8))
             elif getattr(self.panel, "pie_y", None) is not None and self.panel._tam_padre == self.size():
                 y = max(g.top() + 4, self.panel.pie_y - self.panel.height())      # B-421: el pie (Aceptar, Cancelar) no se mueve
             elif getattr(self.panel, "pie_y", None) is not None:
@@ -1247,11 +1252,11 @@ class AreaVisor(QWidget):
             self.panel.raise_()
             y += self.panel.height() + 8
         if self.paleta is not None:
-            self.paleta.ajustar(g.height() - 12)
-            self._paleta_sin_tapar_cubo(g, y)
+            self.paleta.ajustar(piso - g.top() - 12)
+            self._paleta_sin_tapar_cubo(g, piso, y)
             # en una ventana baja sube y tapa el ViewCube: Terminar boceto siempre tiene que verse
             self.paleta.move(g.right() - self.paleta.width() - 10,
-                             max(g.top() + 4, min(y, g.bottom() - self.paleta.height() - 8)))
+                             max(g.top() + 4, min(y, piso - self.paleta.height() - 8)))
             self.paleta.raise_()
             if self.panel is not None and self.panel.isVisible():
                 izquierda = max(g.left() + 4, self.paleta.x() - self.panel.width() - 8)
@@ -1289,10 +1294,6 @@ class AreaVisor(QWidget):
                     lateral.move(x, ly)
                     lateral.raise_()
             self._hacer_lugar(g, abajo)
-        if self.barra is not None:
-            self.barra.adjustSize()
-            self.barra.move((w - self.barra.width()) // 2, h - self.barra.height() - 8)
-            self.barra.raise_()
         panel_objetos = getattr(self, "panel_objetos", None)
         if panel_objetos is not None and panel_objetos.isVisible() and self.panel is None and self.paleta is None:
             y_objetos = self.viewcube.geometry().bottom() + 8
