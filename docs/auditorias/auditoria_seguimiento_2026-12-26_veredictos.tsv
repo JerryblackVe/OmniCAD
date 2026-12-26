@@ -1,0 +1,780 @@
+ID	lista	nivel	veredicto	gravedad	evidencia	nota
+B-1753	bugs	2	Vigente	B	el campo de distancia no está integrado; sin test de cuerno/estrella/esferas en clon/tests	Espera OK de Gerardo; re-probar los casos tras B-2219 (cara por cara).
+B-1754	bugs	2	No se pudo comprobar	A	3b0cacaea; nucleo/solidos_modificar.py:2324 TOPE_VACIADO=90; tests/test_b1754_vaciado_ondulado.py	Arreglo en main, falta probar si congela la ventana.
+B-1755	bugs	2	Resuelta (en main)	B	nucleo/solidos_modificar.py:2736-2740 (7e251b996); tests/test_b1755_vaciado_cadena_casi_todo.py::test_b1755_la_cadena_que_se_lleva_el_cuerpo_no_se_aplica	Quita solo lo elegido y avisa «Sin Cadena tangente»
+B-1803	bugs	2	Resuelta (en main)	C	nucleo/celosias.py:222 _desde_el_origen (ac7d3d7f3); tests/test_celosias.py::test_b1803_mover_la_pieza_no_cambia_la_celosia	Mover la pieza ya no cambia Voronoi orgánica ni celosía
+B-1804	bugs	2	Resuelta (en main)	C	9d9f05ac9 (403→76 s) + test_sol24_reconocer_funciones.py::test_b1804_*; 3b81b23fa la cerró; la fila no está en HEAD	Fila reaparecida sin commitear en bugs.md:15; siguen 76 s contra 18 s de la Voronoi
+B-1752	bugs	3	Vigente	D	sdk_aislamiento_nativo.py:276-287: estado «corriendo» a los 15 s devuelve False y _estado lo cachea	Tratar el tiempo agotado como _SinRespuesta, con test.
+B-1640	bugs	2	Vigente	C	ui/comandos/desviacion.py:105-106 y :137-140 ponen «Elegí el cuerpo y la referencia» mientras calcula	Vaciar el renglón durante el cálculo
+B-1530	bugs	2	Vigente	C	fila: tangente en copia de 100 puntos ~1,8 s/evento, 400 puntos >100 ms; sin commit posterior	Falta llegar a las metas y la copia clavada/tirón.
+B-1882	bugs	3	Vigente	B*	fila puesta por eca2dec76 (verificada 2026-12-22); sin commit posterior; `clon/tests/test_asistente_agente_local.py` (Oracle, también sin el arreglo de B-1057)	control mecánico
+B-1416	bugs	3	Vigente	C	fila: a 800-900 px con letra 150 % y 800×520 a 120 % quedan grupos en «▾»	Falta ancho chico y mirar en la PC.
+B-1585	bugs	3	Vigente	D	sdk_proceso.py:213-214 purelib sin resolver; scripts/suite_noche.sh:11 usa .venv/bin/python (enlace en SUITE)	Causa probable (venv enlazado) sin arreglar; leer la nocturna.
+B-1630	bugs	3	Vigente	C	sdk_aislamiento_nativo.py:21 textos con «AppContainer»; aviso en ui/dialogo_plugins.py:283	Falta quitar jerga, probar FAT/disco lleno y prueba del novato.
+B-1730	bugs	3	Vigente	B*	fila puesta por 2a7150523 (verificada 2026-12-22); sin commit posterior; `sdk_aislamiento_nativo.py` › `_probar_linux`; `ui/dialogo_plugins.py` › `_listar`	control mecánico
+B-1750	bugs	3	Vigente	D	sdk_proceso.py:193 solo frena si _corre es True; sdk_aislamiento_nativo.py:298-303 da False por tiempo o memoria	Distinguir «no se pudo probar» y no soltar, con test.
+B-1388	bugs	2	Vigente	C	93a0caeb5 cerró 15 tarjetas; plugins_de_fabrica/patrones_pro (_CAMPOS, «paso» Patrón/Segundo patrón) no cambió por esto	Queda patrones_pro__patron_v1 con 6 (la barra de pasos cuenta como campo).
+B-1385	bugs	2	Vigente	C	tests/test_b1385_mas_opciones.py; VENT-20 913ae383f dejó pendientes	Agujero (12 campos) y eje_escalonado (9)
+B-1374	bugs	3	No se pudo comprobar	C	tests/test_b1374_tema_hilo_ocupado.py (commit 51f11cd97)	Arreglo en main, falta medir en la sesión real de Gerardo con sus plugins.
+B-1378	bugs	3	Vigente	B*	fila puesta por f55c3b13e (verificada 2026-12-19); sin commit posterior; `tests/test_nombres_simples.py::test_la_caja_s_da_a_cada_nombre_la_celda_entera_para_dos_renglones`	control mecánico
+B-1360	bugs	3	Vigente	B*	fila puesta por f7cc7d183 (verificada 2026-12-19); sin commit posterior; `evidencias/reportes_pc/2026-12-19_E11/01c_vista_superior_triada_Y_arriba.jpg` y `01d_triada_zoom_Y_tapada_por_casita.jpg` (Windows, 100 %, 	control mecánico
+B-1347	bugs	3	Vigente	D	sdk_motor.py:86-88 y :175 no exigen requiere ni mismo autor para MOTOR ajeno	Falta decisión de Gerardo sobre la regla.
+B-1310	bugs	3	Vigente	D	sdk_proceso.py:1331-1332: solo veda nombres que la base tiene y no están en SOBREESCRIBIBLES	Un nombre nuevo («boceto») entra y rompe guardar; falta lista cerrada y test.
+B-1334	bugs	3	No se pudo comprobar	B	5edfa6453 (B-2105) en main: mutex al escribir el DACL; causa probable de este choque	Arreglo en main, falta probar 2 .whl nuevos en Windows y app instalada.
+B-1335	bugs	3	Resuelta (en main)	C	4e154cc9e; sdk_proceso.py:639-642 no pisa «cerrado»; tests/test_e01_cerrar_durante_el_arranque.py	E01 describe justo este traceback; borrar la fila.
+B-1291	bugs	2	Vigente	C*	fila puesta por eb7ba2e82 (verificada 2026-12-17); sin commit posterior; `ui/comandos/crear.py:1387` (`_info_dir2`); `evidencias/B-1257/windows_patron_grilla.png`	control mecánico
+B-1270	bugs	3	Vigente	D	grep -c '^## Registro' PROJECT_LOG.md = 6; 789 líneas de Registro repetidas	Correr scripts/podar_registro.py y dejar una sola sección
+B-1254	bugs	3	Vigente	B*	fila puesta por bfd408acb (verificada 2026-12-16); sin commit posterior; `organizador_3d` 0.3.0	control mecánico
+B-1256	bugs	3	Vigente	C*	fila puesta por bfd408acb (verificada 2026-12-16); sin commit posterior; Plugin «Patrones PRO» 1.13.0: captura de la app real, campo Objetos	control mecánico
+B-1258	bugs	3	Vigente	B*	fila puesta por bfd408acb (verificada 2026-12-16); sin commit posterior; `sdk_proceso.py:420`, `arrancar`	control mecánico
+B-1318	bugs	3	Vigente	D	sdk_contenedor_windows.py:322-328 preparar solo concede; no hay REVOKE_ACCESS ni retiro del SID compartido	Retirar el permiso heredado, con prueba icacls.
+B-1319	bugs	3	Vigente	D	sdk_contenedor_windows.py:286-293 permitir_archivo «no se retira»; borrar_perfil :309-310 «pendiente»	Falta anotar/revocar rutas y medir el primer arranque en Windows.
+B-1321	bugs	3	Vigente	B*	fila puesta por da2aa99f0 (verificada 2026-12-18); sin commit posterior; `sdk_proceso.py` (`recoger`, `_recibir_tardia`); `docs/auditorias/sdk_revision_fable_B1304-1307_2026-12-18.md` (N5)	control mecánico
+B-1326	bugs	3	Vigente	D	api/permisos_plugin.py:111 get_preferences sigue vedada; N3 sin medir	N7 decisión de producto; N3 medir en Windows.
+B-1327	bugs	3	No se pudo comprobar	C	sdk_anfitrion.py:395 _vigilar_padre con PID de OmniCAD (4219bb653); tests/test_b1327_padre_muerto.py	Arreglo en main, falta probar en Windows; causa del Job Object sin investigar.
+B-1331	bugs	3	Vigente	B*	fila puesta por 7ec12f5b1 (verificada 2026-12-18); sin commit posterior; `api/cinta_personal.py` (`OCULTOS_DE_FABRICA`), `ui/cinta_datos.py`, `ui/cinta.py`	control mecánico
+B-1333	bugs	1	Resuelta (en main)	D	987a9eb6a; sdk_anfitrion.py:423; tests/test_b1333_proceso_del_plugin.py; PROJECT_LOG.md:28 «cerradas» (113 verdes Windows)	Fila sobrante en bugs.md:45; borrarla.
+B-1243	bugs	3	Ya no válida	D	Duplica B-1270 (mismo PROJECT_LOG repetido; B-1270 pide además una sola sección)	Duplicado de B-1270; hoy hay 789 líneas repetidas
+B-1244	bugs	3	Vigente	B*	fila puesta por dce9e4dc5 (verificada 2026-12-16); sin commit posterior; `tests/test_sdk_personalizar.py`	control mecánico
+B-1183	bugs	3	Vigente	C	deshabilitado.py:20-21 relieve y corte en gris; sin bump/relieve en render_cpu.py, render.py, visor3d.py	Falta dibujar relieve y corte en render y visor.
+B-1129	bugs	3	Vigente	B*	fila puesta por dba1a93d8 (verificada 2026-12-11); sin commit posterior; `clon/tests/test_b1015_vaciado_arista_mixta.py`; [corrida final](https://github.com/JerryblackVe/OmniCAD/actions/runs/48783827531)	control mecánico
+B-1127	bugs	3	Vigente	B*	fila puesta por 6b499b90d (verificada 2026-12-11); sin commit posterior; `clon/tests/test_ci_tests.py`	control mecánico
+B-1126	bugs	3	Vigente	B*	fila puesta por 75ee545ad (verificada 2026-12-11); sin commit posterior; `clon/tests/test_tipografia_ui.py`, `clon/tests/test_prep_opc_circulos_construccion_estrella.py`; [corrida 22.04](https://github.com/Jerrybl	control mecánico
+B-1111	bugs	3	Vigente	B*	fila puesta por fd0499bfa (verificada 2026-12-11); sin commit posterior; Leído en el código (P-428)	control mecánico
+B-1115	bugs	3	Vigente	C*	fila puesta por 0400f1ffa (verificada 2026-12-11); sin commit posterior; `ui/ventana.py` (menú radial); visto al hacer P-430	control mecánico
+B-1045	bugs	2	No se pudo comprobar	C	VEL-9/25/28 en main; tests/test_b1045_aceptar_no_remalla.py; fila «se borra si Windows lo confirma»	Falta medir la paleta en la PC (última traba 372 ms, meta 250).
+B-967	bugs	3	Vigente	B*	fila puesta por 5a15bfb06 (verificada 2026-12-03); sin commit posterior; `evidencias/reportes_pc/2026-12-03_b609/` (informe.md)	control mecánico
+B-961	bugs	3	Resuelta (en main)	D	tests/test_p230_arrastrar_cuerpos.py:71-81,174 usa QPointF (commit f5218e9fd)	Fila a borrar.
+B-972	bugs	2	Vigente	C	fila: Aceptar ~2,1 s sintético (meta ≤1 s); VEL-10 no lo cambió	Falta bajar las uniones OCC y medir «paleta lucia» en la PC.
+B-916	bugs	3	No se pudo comprobar	C	tests/test_aspecto_panel.py::test_b916_pintar_caja_reemplaza_dos_colores_de_cara_en_previa_y_al_aceptar	Arreglo en main, falta cronometrar la prueba del novato.
+B-738	bugs	2	Vigente	C	tests/test_b738_manija_giro.py:26 xfail estricto «excede el 2,5 %»	Ley del largo de manija sin hallar.
+B-757	bugs	2	No se pudo comprobar	C	tests/test_manipuladores.py:161 test_b757_*	arreglo/lectura en main, falta abrir Extruir con mouse en Windows
+B-773	bugs	3	Vigente	B*	fila puesta por c9f6887e3 (verificada 2026-12-23); sin commit posterior; Video de Gerardo 20/11 17:07 (barra de herramientas): `~/coordinador/casos/video_1707/resumen.md`, hallazgo 6	control mecánico
+B-774	bugs	3	No se pudo comprobar	C	ui/arranque.py:26-27 setEffectEnabled(Fade/AnimateMenu, False) (435e9add1)	Arreglo en main, falta ver en Windows que no parpadee.
+B-678	bugs	2	No se pudo comprobar	A	dataset ~/datos/fusion_gallery no está en el servidor (nota de la fila)	Falta correr los 7 casos con el dataset de la PC
+B-680	bugs	3	No se pudo comprobar	D	tests/test_b39_fuzz.py:30-39 incluye los 7 casos; suites posteriores no los listan como rojos	Falta correr test_b39_fuzz para confirmar verde
+B-647	bugs	2	No se pudo comprobar	A	Cuelgue visto 1 de 2 veces en Windows; sin commit que lo nombre	Reproducir Cancelar de Engrosar en Windows
+B-872	bugs	2	Vigente	B	tests/test_b558_union_libre_pierde_pieza.py:50 sigue aceptando el error «unir da un imposible»	Que la unión de la cavidad B-spline salga.
+B-873	bugs	3	No se pudo comprobar	D	3d24c2bc8 parcial (tests/conftest.py:91-99 cierra popup y suelta botones)	Falta correr los dos archivos juntos en Linux.
+B-619	bugs	2	No se pudo comprobar	B	70dcf2456 y 40df3d67e en main; tests/test_boceto_cola_25c.py	Arreglo en main, falta probar con mouse real en Windows.
+B-621	bugs	2	No se pudo comprobar	C	tests/test_b621_dividir_cuerpo_parpadeo.py; no se reproduce en Linux	Falta repetir con la pieza del video en Windows.
+B-389	bugs	3	No se pudo comprobar	D	fila: 22/12 lote 1 en la PC se cerró sin mensaje; sin arreglo específico	Falta una tanda larga en Windows
+B-188	bugs	2	No se pudo comprobar	B	nucleo/geometria.py punto_dentro; tests/test_perfiles_interior.py	Falta la receta exacta (boceto/SVG + movimientos) para reproducir.
+P-12c	bugs	3	Vigente	D	scripts/novedades.py sigue con respaldo archive.org; sin fuente al día	Herramienta de desarrollo
+B-296	bugs	2	No se pudo comprobar	C	nucleo/solidos_crear.py › rosca; sin captura ni rosca exacta	Falta captura o el caso exacto
+B-323	bugs	3	No se pudo comprobar	C	commit 3615bb9f1: reintento en serie de BRepCheck	Falta reproducir con el cuerpo de Gerardo.
+B-324	bugs	2	No se pudo comprobar	B	no hay caso conservado; no se puede decidir por código	Falta el .omnicad original
+B-327	bugs	3	No se pudo comprobar	D	solo se sabe corriendo la suite completa en Linux	Falta correr el cierre completo y clasificar rojos
+B-335	bugs	2	Vigente	C	1f617f2d9 «B-335 (parcial, 2)»; tests/test_b335_apertura_sin_trabas.py; quedan 0,26-0,42 s (umbral 0,25)	Volver a medir tras VEL-7; trabas menores al abrir STEP pesado.
+B-337	bugs	2	Vigente	C	7a76e6b22, 853c5932e, fb60ea5c4 dicen «B-337 (Parcial)»; meta -30 % sin cumplir (mediana -7 %)	Ya no bloquea; sigue lento importar STEP grande.
+B-405	bugs	2	No se pudo comprobar	B	tests/test_p136_distancia_cero_por_defecto.py::test_b405_plano_de_desfase_acepta_cero_y_negativos_como_fusion	Arreglo en main, falta probar otros desfases en Fusion.
+B-363	bugs	2	Vigente	A	a714ed815 «B-363 (parte)»: abre geometría, sin ocurrencias ASM 231	Piezas mal ubicadas/volumen 3,79 M vs 4,55 M mm3 sin avisar; necesita el .f3d (PC).
+B-999	bugs	3	Vigente	C	ui/temas_qss.py:253 placeholder-text-color solo en #inicio_buscar; no hay regla global	Regla global y test
+B-1687	bugs	3	Vigente	B*	fila puesta por 326c22f2c (verificada 2026-12-22); sin commit posterior; `clon/tests/test_boceto_fase9_desfase.py`, `test_desfase_cadena_abierta.py`, `test_p552_dibujo_directo.py`	control mecánico
+B-1900	bugs	2	Vigente	C*	fila puesta por 326c22f2c (verificada 2026-12-22); sin commit posterior; Capturas de P3 en Oracle (Xvfb), igual antes y después; sin ver en Windows	control mecánico
+B-1903	bugs	3	No se pudo comprobar	D	295902df (rama BOCETO-41) dice que la tanda de 36 archivos corre junta sin caerse	Falta repetir el lote sobre main
+B-1906	bugs	2	Vigente	B*	fila puesta por fb8720665 (verificada 2026-12-24); sin commit posterior; D1; `tests/test_boceto_rep_d1.py`, `tests/test_boceto_rep_pantalla.py`; `clon/tests/test_b1906_sellos.py`	control mecánico
+B-1919	bugs	2	Resuelta (en main)	C	restricciones/solver.py:851-854 (50a8e27e0); tests/test_boceto_rep_calculo.py::test_b1919_una_paralela_sobre_un_angulo_casi_plano_no_quita_otro_grado	Conteo de libertad corregido a 0,001° y 179,999°
+B-1924	bugs	3	Arreglada, sin integrar	D	ccf11a84 (item/BOCETO-41) tests/test_boceto_b1924.py; no está en main	Integrar (trae además 2 líneas en ui/ventana.py).
+B-1925	bugs	3	Vigente	B*	fila puesta por 12b211094 (verificada 2026-12-22); sin commit posterior; `tests/test_proyeccion_seccion.py::test_h77_la_silueta_que_cambia_de_tramos_se_rehace_y_conserva_lo_que_encuentra`	control mecánico
+B-1926	bugs	3	Vigente	B*	fila puesta por 12b211094 (verificada 2026-12-22); sin commit posterior; `tests/test_boceto_rep_pantalla.py::test_h53_la_isoparametrica_pone_a_la_vista_el_campo_que_cuenta`	control mecánico
+B-1927	bugs	3	Vigente	B*	fila puesta por a53116edc (verificada 2026-12-23); sin commit posterior; `tests/test_ren04_previa_sin_reinicio.py::test_abrir_el_panel_y_aceptar_no_esperan`	control mecánico
+B-1930	bugs	3	Vigente	B*	fila puesta por c7f95b962 (verificada 2026-12-22); sin commit posterior; P6: las 5 pruebas pasaron y cayó al cerrar; 3 de 3 en verde en main y en la rama	control mecánico
+B-1969	bugs	2	Vigente	C	nucleo/revision.py:470 atajo EN_HIJO antes del corte EN_PREVIA (:478)	Poner el corte de previa antes del atajo
+B-1970	bugs	3	Vigente	B*	fila puesta por 3fa2aecb2 (verificada 2026-12-22); sin commit posterior; SOLIDO-16 (Oracle)	control mecánico
+B-1973	bugs	3	Vigente	B*	fila puesta por 84b30cdad (verificada 2026-12-22); sin commit posterior; D2	control mecánico
+B-1975	bugs	3	Vigente	B*	fila puesta por 38514fba5 (verificada 2026-12-23); sin commit posterior; VENT-1 y VENT-7	control mecánico
+B-1977	bugs	2	Vigente	C*	fila puesta por 38514fba5 (verificada 2026-12-23); sin commit posterior; VENT-4 (captura en Linux)	control mecánico
+B-1978	bugs	3	Vigente	B*	fila puesta por 38514fba5 (verificada 2026-12-23); sin commit posterior; VENT-7	control mecánico
+B-1980	bugs	3	Vigente	C	ui/navegador.py:867 y api/herramientas_ensamble.py:498 siguen «Color del componente de ciclo»	Cambiar texto del menú y la descripción de la herramienta.
+B-1983	bugs	2	Vigente	B*	fila puesta por f5fb23bb5 (verificada 2026-12-23); sin commit posterior; Informe de SOLIDO-19, tanda 18	control mecánico
+B-1986	bugs	3	Vigente	B*	fila puesta por f5fb23bb5 (verificada 2026-12-23); sin commit posterior; Informe de VENT-15, tanda 18	control mecánico
+B-1987	bugs	3	Vigente	A	git grep campo_medida: ui/vista_plugins.py y ui/sdk_tarjeta.py no lo usan	Revisión pendiente; el error no está reproducido.
+B-1990	bugs	3	Resuelta (en main)	B	api/herramientas_avanzado.py:582 completa todas las version_* del paso nuevo (4270e26d3)	Sin test propio de run_operation
+B-1994	bugs	2	Vigente	B*	fila puesta por c9f6887e3 (verificada 2026-12-23); sin commit posterior; Informe de SOLIDO-26	control mecánico
+B-1995	bugs	2	Vigente	C	ui/ventana.py:2126-2138 aplicar_analisis llama analisis_vista.calcular en el hilo de la ventana	Sin medir tras editar; B-515 midió 247-391 ms al abrir análisis en 231 caras.
+B-1999	bugs	3	Vigente	B*	fila puesta por 64d44392a (verificada 2026-12-23); sin commit posterior; Suite de la tanda 19, Oracle; `clon/tests/test_ren04_previa_sin_reinicio.py`	control mecánico
+B-292	bugs	3	No se pudo comprobar	D	tests/test_b292_hijo_un_hilo_blas.py (commit 4cedfbe91)	Arreglo en main, falta repetir la tanda larga en Windows.
+B-399	bugs	3	Vigente	B*	fila puesta por f5fb23bb5 (verificada 2026-12-23); sin commit posterior; `evidencias/b399_2026-11-13/omnicad_120px_vs_fusion.png`	control mecánico
+B-398	bugs	3	No se pudo comprobar	C	commit 1908ffb41; tests/test_b398_centro_giro.py	Arreglo en main, falta que Gerardo lo apruebe en la ventana.
+B-429	bugs	2	No se pudo comprobar	C	arreglo en main: ui/ventana.py:3774; tests/test_b429_deshacer_con_panel.py	Arreglo en main, falta confirmar en Fusion (E11)
+B-447	bugs	2	No se pudo comprobar	C	af9e15111 en main; tests/test_b447_reglada_negativa.py	Falta comparar con Fusion el caso que se cruza
+B-467	bugs	2	No se pudo comprobar	B	Fila: entra la cadena en main; falta E11 con una sola arista lisa en Fusion	Probar en Fusion; si la acepta, se reabre
+B-473	bugs	2	No se pudo comprobar	C	tests/test_b473_sin_restos_al_aceptar.py; no se reproduce en Linux	Falta mouse real en Windows
+B-475	bugs	2	No se pudo comprobar	C	4a35992e5; tests/test_vel23_esquinas_redondeadas.py en main	arreglo en main, falta medir los tiempos en Windows
+B-476	bugs	2	Vigente	C	sin mensaje de empalme que nombre la rosca (git grep rosca en solidos_modificar.py/ops_modificar.py)	Falta mensaje que nombre la rosca y unidad en el asa
+B-477	bugs	2	Vigente	C	nucleo/solidos_crear_barrido.py:32 TORSION_MAXIMA=3600; :324 fracción 0 a 1	Distancia >1, torsión >3600 y tiempos sin resolver
+B-478	bugs	1	Vigente	A	Fila Parcial; 5d24ba284 deja peso 1000, perfiles abiertos y mensajes	Guías curvas <0,5 %, peso 1000, perfiles abiertos en Sólido y mensajes de error
+B-481	bugs	2	Vigente	B	parte de spline solo en rama BOCETO-50 (51aab849); main boceto_esquinas.py:220 «líneas, arcos y círculos»	Empalme con spline sin integrar; resto de la fila (Escala Enter, Interferencia, uniones) sin cierre
+B-486	bugs	2	No se pudo comprobar	C	tests/test_b486_casos.py; falta saber en Fusion qué perfil/lado da error	Probar en Fusion la pared 20 hacia afuera
+B-980	bugs	2	Vigente	B*	fila puesta por 194e23566 (verificada 2026-12-04); sin commit posterior; `lote_221734` corrida 3 (op1.c65, c74-c78, c86) y `lote_220727` en Windows; `tests/test_b337_mallas_repartidas.py::test_b979_una_malla_vacia	control mecánico
+B-511	bugs	3	Vigente	C	558bad67f solo Extruir y Reglada; sin commit posterior para revolve/offset; STALE_ID sigue (api/errores.py:154)	Falta create_surface_revolve, offset_surface, 41 parámetros sin re-revisar e ids caducos
+B-1620	bugs	2	No se pudo comprobar	C	0ec7f322d en main; tests/test_b1620_nervio_grosor_de_mas.py	Aviso en main; falta medir en Fusion la forma
+B-1621	bugs	2	Vigente	C	timeline/ops_solido.py:759 sigue avisando en cada recálculo	Falta decidir con Fusion y avisar una vez o sacar el aviso
+B-1622	bugs	2	No se pudo comprobar	A	Sin medida de Fusion para M10×1,5 6g (la fila lo dice)	Medir volumen en Fusion y ajustar la tabla 6g
+B-1623	bugs	2	No se pudo comprobar	B	Comportamiento por regla de mano derecha; falta el sentido de Fusion	Revolucionar en Fusion un perfil XY 90° sobre Y y comparar
+B-1624	bugs	2	Vigente	C	api/herramientas_modificar.py:623 drill_tip: bool = False	Falta decidir si la API pasa a punta 118° (la tarjeta ya la trae)
+B-1625	bugs	2	No se pudo comprobar	A	No reproduce en ruta recta; falta el caso de la ronda 28/29 (solo PC)	Hace falta la receta exacta del caso con ruta curva o hélice
+B-515	bugs	2	Vigente	C	85ec13eb6, f41f8c46b, 2bb31ed81 (parciales); tests/test_b515_isocurvas.py	Falta bajar de 250 ms; VEL-27 (236->138 ms Linux) sin medir en Windows.
+B-987	bugs	3	Vigente	D	nucleo/aislado.py:977 crea omnicad_trabajador_; sin limpieza de viejas al arrancar (git grep)	Falta ver salidas que dejan carpetas y borrar las viejas
+B-548	bugs	2	No se pudo comprobar	B	d625813f6 en main; tests/test_b548_clic_en_rotulo.py	Arreglo en main, falta mouse real en Windows al 100 %
+B-549	bugs	2	No se pudo comprobar	B	6b8da075d en main; tests/test_b549_cuerpo_oculto.py	Falso «No tocó» no reproducido; falta repetir en Windows con capturas
+B-555	bugs	2	Vigente	C	bb6167849 solo arregla el foco con Tab; fila Parcial	Faltan clic círculo/perfil, centro de SCU y z-fighting
+B-556	bugs	3	No se pudo comprobar	C	96ea7a1ef test a 1024×700	arreglo en main, falta mirar en la ventana real si compacta de más
+B-530	bugs	2	No se pudo comprobar	C	test_rosca_diametros_tabla.py fija 3/4 UNC; falta elegir en Fusion	Medir en Fusion qué tamaño Automático elige en cilindro Ø20 y Ø9,8
+B-594	bugs	2	Vigente	B	cd722f95a (parcial, 5,2 s); tests/test_b594_unir_tornillo_tuerca.py; aviso de 22 aristas sigue	Sigue el aviso de 22 aristas compartidas.
+B-1560	bugs	2	Vigente	C	fila: exacta 6,03 s en Windows 22/12 (meta <2 s); sin commit posterior	La booleana de OCC con B-spline sigue lenta.
+B-797	bugs	2	Ya no válida	C	cb7b05d2: boceto_modificar_cortes.py sola 54/54, peor clic 115 ms (antes 1412); era carga de la VPS	No se reproduce; borrar la fila.
+B-988	bugs	3	Vigente	B*	fila puesta por 3117e4988 (verificada 2026-12-04); sin commit posterior; `scripts/bench_fluidez.py:621`; estrés de B-908 (3 de 3 caídas)	control mecánico
+B-910	bugs	3	No se pudo comprobar	A	sin commit con B-910; repro en evidencias/caza_2026-11-29/ (PC)	Falta correr repro.py sobre main.
+B-927	bugs	3	No se pudo comprobar	D	tests/test_proyeccion_seccion.py::test_h77_...; commit 6fcb0fd24	Falta confirmar CI de Instaladores y la causa de la falla suelta de b167.
+B-928	bugs	3	Vigente	B*	fila puesta por 38514fba5 (verificada 2026-12-23); sin commit posterior; `tests/test_b928_tema_rapido.py`; el registro de uso se retira mientras se aplica el tema (ChatGPT d0473a92): sin ventana 0,50 → 0,33 s. F11	control mecánico
+B-935	bugs	3	Vigente	B*	fila puesta por e2a54160f (verificada 2026-12-03); sin commit posterior; informe de B-934 (VPS, 2026-12-03)	control mecánico
+B-940	bugs	3	Vigente	B*	fila puesta por 4f4885e1f (verificada 2026-12-03); sin commit posterior; tanda `~/coordinador/b335_importadores.txt` (VPS, `main` 7925a1ca, 3/12: 3 rojos de 1937); solos, 31 OK	control mecánico
+B-943	bugs	3	Vigente	B*	fila puesta por 4f4885e1f (verificada 2026-12-03); sin commit posterior; integración de P-227 en la PC, 2026-12-03: 1 rojo y después 28 OK ×3; en `main` 6 OK	control mecánico
+B-944	bugs	3	Vigente	B*	fila puesta por 1f617f2d9 (verificada 2026-12-03); sin commit posterior; integración de B-335 en la PC, 2026-12-03: 1 rojo de 39 y después 2 OK ×3	control mecánico
+B-945	bugs	3	Vigente	B*	fila puesta por 2a5373f98 (verificada 2026-12-03); sin commit posterior; informe de P-226 (VPS, 2026-12-03): desvío mediano 50° → 9° con la malla propia	control mecánico
+B-948	bugs	3	No se pudo comprobar	C	commit 58a5ba9e8: el gris es de la captura con grab(), sin cambios de código	Falta mirar la pantalla de Windows en tema claro.
+B-957	bugs	3	Vigente	B*	fila puesta por 060c1a1f9 (verificada 2026-12-03); sin commit posterior; hallado al cerrar B-609 (VPS, 2026-12-03)	control mecánico
+B-1781	bugs	2	Vigente	C	c9bf2548c parcial (tests/test_b1781_banda_liviana.py); quedan ~4 s de intersección	Acelerar la intersección de caras desfasadas.
+B-1028	bugs	2	Vigente	C*	fila puesta por 974bc71be (verificada 2026-12-04); sin commit posterior; hallado en B-598c (VPS, 2026-12-04)	control mecánico
+B-1018	bugs	3	Vigente	B*	fila puesta por 974bc71be (verificada 2026-12-04); sin commit posterior; hallado en B-598c (VPS, 2026-12-04)	control mecánico
+B-1026	bugs	3	No se pudo comprobar	C	bugs.md B-1026: en la VPS sin barra; solo se ve en Windows 800x520	Falta mirar el Panel Carácter en Windows.
+B-1044	bugs	3	Vigente	B*	fila puesta por bdac1ecf7 (verificada 2026-12-04); sin commit posterior; `omnicad/ui/modo_boceto.py` (`self.filtro.setFixedWidth(88)`); medido: caja 63 px, texto 70 px	control mecánico
+B-1020	bugs	3	Resuelta (en main)	D	75771db3c: activateWindow en tests/test_dialogo_parametros.py:393,414, test_caja_herramientas.py, test_animacion.py:523	Los 6 tests activan la ventana (commit posterior a la fila)
+B-1021	bugs	3	Resuelta (en main)	D	75771db3c: clon/tests/test_b423_textos_ventana_chica.py:141-162 mide la silueta sobre grab() (test_iconos_enteros_...)	Fila a borrar; no corrí el test, B-2236 anota 6/6 verdes del archivo el 24/12
+B-1023	bugs	3	Vigente	B*	fila puesta por 75771db3c (verificada 2026-12-04); sin commit posterior; `test_b423_textos_ventana_chica.py`	control mecánico
+B-1610	bugs	2	Vigente	C	b8463878e en main; medido en Windows: primer Deshacer 562 ms (meta 250)	Falta bajar el primer Deshacer
+B-1043	bugs	2	No se pudo comprobar	C	a5bb46a68 en main: io_archivos/abrir_externo.py oculta bocetos; tests/test_f3d_bocetos.py	Arreglo en main, falta abrir ABANICO REDONDO.f3d en Windows.
+B-1072	bugs	2	No se pudo comprobar	A	e900d2aa6; tests/test_b1072_revision_no_espera_a_la_previa.py	Arreglo en main, falta repetir con mouse real los pasos 1-6.
+B-1204	bugs	3	Vigente	B*	fila puesta por f5fb23bb5 (verificada 2026-12-23); sin commit posterior; `tina` de `tests/test_solevacion_lisa.py` (`_circulo(30, 0)` → `_ranura(85.34)`); hallado en B-1184; también fija la cifra `tests/test_fl3c_	control mecánico
+B-1262	bugs	3	Vigente	B*	fila puesta por a8012b6a3 (verificada 2026-12-17); sin commit posterior; Servidor, 17/12: 75 pasan, 2 salteados en esos 6 archivos	control mecánico
+B-1085	bugs	1	Vigente	B*	fila puesta por dee080190 (verificada 2026-12-10); sin commit posterior; `clon/omnicad/asistente/proveedores/agente_local.py` (`_mcp`)	control mecánico
+B-1086	bugs	3	Vigente	B*	fila puesta por 4b2586727 (verificada 2026-12-10); sin commit posterior; `clon/omnicad/asistente/herramientas.py`	control mecánico
+B-1096	bugs	3	Vigente	B*	fila puesta por b67e10164 (verificada 2026-12-10); sin commit posterior; `clon/tests/test_sdk_optimizacion_nativa.py`	control mecánico
+B-1108	bugs	3	Vigente	C	ui/superposiciones.py:1235-1240 la tarjeta sube (g.top()+8 o g.bottom()-alto) y tapa el ViewCube	Que arranque debajo del cubo aun con letra 150 % o tarjeta alta
+B-1107	bugs	3	Vigente	B*	fila puesta por b6e137918 (verificada 2026-12-10); sin commit posterior; `clon/tests/test_fl21_relleno_al_entrar.py`	control mecánico
+B-1113	bugs	3	Vigente	B*	fila puesta por 8b562e027 (verificada 2026-12-11); sin commit posterior; `clon/tests/test_fl3c_puente_aparte.py`	control mecánico
+B-1182	bugs	3	Vigente	B*	fila puesta por c5db64f0c (verificada 2026-12-12); sin commit posterior; `clon/tests/test_b366_eliminar_varios.py` (Windows 12/12)	control mecánico
+B-1218	bugs	3	Vigente	B*	fila puesta por 13633ca73 (verificada 2026-12-13); sin commit posterior; 3 corridas juntas de `tests/test_sdk_*.py` (1708 OK, una con `gc.collect()` tras cada prueba) sin ningún `ResourceWarning`; si reaparece, co	control mecánico
+B-1222	bugs	3	Vigente	B	sdk.py:1120 «modo != carpeta»: las carpetas no se abren al plugin; 23757709 sin integrar (Parcial)	Abrir la carpeta elegida y probar en Windows y Linux.
+B-1223	bugs	3	Vigente	B	timeline/operaciones.py:864-866 solo avisa; no abre el archivo al plugin. Arreglo parcial en 23757709 (item/SDK-1223)	La rama está Parcial (falta Windows) y no pasó revisiones de seguridad.
+B-1224	bugs	3	Vigente	B	23757709 (item/SDK-1223) no está en main; la fila dice que no pasó 3 revisiones de seguridad	Diseño nuevo pendiente.
+B-1660	bugs	3	Vigente	B*	fila puesta por dce9e4dc5 (verificada 2026-12-22); sin commit posterior; `tests/test_todo_paralelo.py`, `scripts/turno.py` · `_esperar_lugar`; 3/6 fallos en 0f9b4f66	control mecánico
+B-1742	bugs	3	Vigente	B*	fila puesta por 7ab39ce71 (verificada 2026-12-22); sin commit posterior; `clon/omnicad/ui/avisos.py` › `mostrar`; `evidencias/reportes_pc/2026-12-22_tanda7/capturas/b594_594_unido.png`	control mecánico
+B-1743	bugs	2	Vigente	B*	fila puesta por c7ec03cb9 (verificada 2026-12-22); sin commit posterior; `clon/omnicad/ui/comandos/crear.py`; `clon/omnicad/ui/comandos/superficie.py`	control mecánico
+B-1744	bugs	3	Vigente	B*	fila puesta por c7ec03cb9 (verificada 2026-12-22); sin commit posterior; `clon/tests/test_fl9_precalentar.py`	control mecánico
+B-1746	bugs	3	Vigente	C	ui/dialogo_plugins.py:297: corta por letras (len(texto) < 58, texto[:56]…)	Recortar por ancho medido.
+B-1669	bugs	2	Vigente	B*	fila puesta por 7ab39ce71 (verificada 2026-12-22); sin commit posterior; `clon/omnicad/restricciones/solver.py`	control mecánico
+B-1673	bugs	3	Vigente	B*	fila puesta por 92b55e883 (verificada 2026-12-22); sin commit posterior; `clon/tests/test_boceto_fase4.py`, `clon/tests/test_b1404_b1405.py`; corrida de la tanda 8 en el servidor: 10479 bien, 2 mal	control mecánico
+B-1860	bugs	3	Vigente	B*	fila puesta por 5fd5876b2 (verificada 2026-12-22); sin commit posterior; `clon/tests/test_b341_engrosar_filete.py`; `clon/tests/test_b1014_vaciado_solevacion_ancha.py`	control mecánico
+B-1862	bugs	3	Vigente	B*	fila puesta por 9d87fd4fb (verificada 2026-12-22); sin commit posterior; Lectura del código al cerrar B-1880; no probado	control mecánico
+B-1864	bugs	2	Vigente	B	git grep polos_con_tangente: no está en restricciones/boceto_primitivas.py	Pasarlo a las primitivas del boceto.
+B-1831	bugs	3	Vigente	B*	fila puesta por 7ab39ce71 (verificada 2026-12-22); sin commit posterior; `scripts/seguimiento_json.py` › `c = [... .split("\|")]`	control mecánico
+B-2012	bugs	2	Vigente	C	Sin commit posterior a VEL-25 sobre calentar (git log -S calentar)	Diagnosticar por qué no llega calentar con el proyecto
+B-2022	bugs	2	No se pudo comprobar	A	REF-4C e63a887a5 en main; tests/test_ref1_referencias.py, test_ref3_referencias.py	Arreglo en main; falta que el Auditor vuelva a medir (16.603 casos) y girar + reordenar topología
+B-2023	bugs	3	Vigente	B*	fila puesta por 8a438364a (verificada 2026-12-23); sin commit posterior; `clon/tests/test_ren04_previa_sin_reinicio.py`	control mecánico
+B-2029	bugs	2	Vigente	C	ui/comandos/crear.py:265 si entra otro perfil retorna sin mover la condición «fin» (leído, sin reproducir)	La condición final debe quedar en su perfil
+B-2030	bugs	2	No se pudo comprobar	A	Sin código ni test del caso; falta medida de Fusion	Medir en Fusion el espesor con línea central inclinada
+B-2042	bugs	2	Vigente	B*	fila puesta por 5fd5876b2 (verificada 2026-12-23); sin commit posterior; SOLIDO-31	control mecánico
+B-2043	bugs	2	Vigente	A*	fila puesta por 5fd5876b2 (verificada 2026-12-23); sin commit posterior; SOLIDO-31	control mecánico
+B-2044	bugs	3	No se pudo comprobar	D	tests/test_b1015_*.py y test_b173_solevacion_plegada.py existen; b1015 bajo carga ya está en B-1673	Falta correr test_b173[orden0] y b1015 en el servidor
+B-2045	bugs	2	No se pudo comprobar	A	Visto solo calculando la curva; sin test	Armar la pieza y ver si la curva vuelve atrás
+B-2046	bugs	2	Vigente	C*	fila puesta por 5fd5876b2 (verificada 2026-12-23); sin commit posterior; MODIFICAR-9	control mecánico
+B-2048	bugs	3	Vigente	B*	fila puesta por 5fd5876b2 (verificada 2026-12-23); sin commit posterior; B-2005 (`api/herramientas_boceto.py`)	control mecánico
+B-2061	bugs	3	No se pudo comprobar	B	5edfa6453 (B-2105) en main: DACL de a uno con mutex de Windows	Arreglo probable en main, falta correr dos OmniCAD/dos tandas en Windows.
+B-2064	bugs	2	Vigente	B*	fila puesta por 3a2caa625 (verificada 2026-12-23); sin commit posterior; SOLIDO-32	control mecánico
+B-2065	bugs	3	No se pudo comprobar	B	17433db83 (B-2141) en main: _abierto_a_los_restringidos; probado en VM sin elevar	Arreglo en main, falta probar con el instalador «para todos».
+B-2066	bugs	3	Vigente	C	987a9eb6a solo quitó os.devnull del anfitrión (sdk_anfitrion.py:423); nada lo suple al plugin	Probar y dar salida a subprocess.DEVNULL.
+B-2067	bugs	2	Resuelta (en main)	C	nucleo/superficies.py:1624 vieja = vieja or version < 2 (ffd4af03a) cubre el reintento de :1968 que pasa version	Sin version_solevacion la receta es version 1: el reintento usa el reparto viejo
+B-2068	bugs	3	Vigente	C	api/herramientas_timeline.py:14 transaccion=False y :30 devuelve sin avisos	move_feature no informa que el paso quedó avisado
+B-2071	bugs	2	Vigente	C	d1191b20 (item/BOCETO-44, _MAX_DENSA) sin integrar y Parcial: 0,86 s en Oracle, meta 0,25	Integrar la mejora parcial y medir en la PC.
+B-2074	bugs	2	Vigente	A*	fila puesta por a28eb341f (verificada 2026-12-23); sin commit posterior; Auditor sobre 009c6870	control mecánico
+B-2076	bugs	2	No se pudo comprobar	B	hay mensajes claros en solidos_crear_agujeros.py:247 y :268; no se conserva el caso del error crudo	Falta repetir el caso del Auditor
+B-2077	bugs	3	No se pudo comprobar	C	0c5e91414 en main; tests/test_b2077_dialogo_con_ventana_pintada.py	Arreglo en main, falta verlo en Windows
+B-2082	bugs	3	Vigente	B	nucleo/intercambio.py:645-653 brep_a_texto sigue en texto VERSION_1 (operaciones.py:2157)	Medir la pérdida de precisión y pasar a binario; pérdida aún sin medir.
+B-2083	bugs	2	Vigente	A	nucleo/intercambio.py:656-662 forma_de_texto lee BREP sin guarda ni aislamiento; sin commit del ID	Validar/aislar la lectura de BREP de texto dañado, avisar y abrir el resto
+B-2084	bugs	3	Vigente	B*	fila puesta por 873a2442c (verificada 2026-12-23); sin commit posterior; Informe de DET-1 (tanda 23); `clon/tests/test_b341_engrosar_filete.py`	control mecánico
+B-2086	bugs	2	Vigente	C*	fila puesta por d958c0966 (verificada 2026-12-23); sin commit posterior; SOLIDO-33	control mecánico
+B-2096	bugs	3	Vigente	C*	fila puesta por 9822b29cc (verificada 2026-12-24); sin commit posterior; Probador	control mecánico
+B-2102	bugs	2	No se pudo comprobar	C	tests/test_sdk_campos.py::test_b2102_el_motivo_largo_del_plugin_queda_entero_en_el_tooltip (3e05dda3a)	Arreglo en main, falta probar con el plugin Trazador.
+B-2106	bugs	3	Vigente	B*	fila puesta por 37cbcd914 (verificada 2026-12-24); sin commit posterior; informe P-571	control mecánico
+B-2108	bugs	2	No se pudo comprobar	C	tests/test_recuperados.py::test_b2108_la_carpeta_se_ve_entera (acc33f0c4)	Arreglo en main, falta mirar el diálogo en Windows.
+B-2112	bugs	2	Vigente	A*	fila puesta por 37cbcd914 (verificada 2026-12-24); sin commit posterior; BOCETO BUGS VPS; evidencias/boceto_reparacion/caida_b468/T17_primera_caida.log	control mecánico
+B-2124	bugs	2	Vigente	A*	fila puesta por 37cbcd914 (verificada 2026-12-24); sin commit posterior; `clon/tests/test_solido33_solevacion.py`	control mecánico
+B-2129	bugs	2	Vigente	B*	fila puesta por 9822b29cc (verificada 2026-12-24); sin commit posterior; SOLIDO-34	control mecánico
+B-2130	bugs	3	Vigente	B*	fila puesta por 9822b29cc (verificada 2026-12-24); sin commit posterior; SOLIDO-34	control mecánico
+B-2140	bugs	3	Vigente	B*	fila puesta por 8f4a101b7 (verificada 2026-12-24); sin commit posterior; SOLIDO-35; `clon/tests/test_b48_prevuelo.py`	control mecánico
+B-2138	bugs	2	Arreglada, sin integrar	C	524b5a32 + 6d519e3c (item/BOCETO-44); main no tiene ANCHO_MOTIVO ni el motivo junto a la caja	Integrar; falta mirarlo en Windows.
+B-1976	bugs	2	Arreglada, sin integrar	A	item/B-1976 b4c3f01d (cierre verificado); main revirtió en 69ad9dfac y no tiene _faltan_partes	Integrar item/B-1976
+B-2150	bugs	2	No se pudo comprobar	D	78c4f6750 solo mejora el assert (tests/test_sdk_tareas_nativas.py); 30/30 verdes	Intermitente sin reproducir: no se sabe si es la app o la prueba.
+B-2151	bugs	2	Vigente	B	nucleo/referencias.py:664 «girado = avisar = … and …» sin cambios	Medir la hipótesis y corregir.
+B-2152	bugs	2	Vigente	B	sin commit de arreglo (ramas ni main desde el 24/12 en nucleo/referencias.py)	Sigue perdiendo referencia buena en los mínimos B y C.
+B-2137	bugs	1	No se pudo comprobar	B	640291d4d en main: sdk_anfitrion.py _apartar_canales con SetStdHandle; tests/test_b2137_canales_estandar.py	Arreglo en main, falta probar 10 arranques limpios de la app instalada.
+B-2158	bugs	2	Vigente	B*	fila puesta por dce9e4dc5 (verificada 2026-12-24); sin commit posterior; Commit 77d79164	control mecánico
+B-2134	bugs	2	No se pudo comprobar	C	b73358b6c en main (ui/comando.py); tests/test_sdk_campos.py:554 test_b2134_…	Arreglo en main, falta probar el clic real en el visor.
+B-2160	bugs	2	Vigente	C	sin commits del ID ni en timeline/entidades.py desde 24/12	Revisar los 7 casos (datos en el servidor)
+B-2203	bugs	2	Vigente	B	ningún commit ni test nombra B-2203 (git log --all); no re-corrido	Vaciado hacia afuera/ambos lados de caja + solevación de 1 riel
+B-2204	bugs	2	Arreglada, sin integrar	B	rama oracle/item/B-2204 c0fe9834; main solidos_crear_solevacion.py:930 sigue dando error	Diseño guardado avisa en vez de fallar
+B-2236	bugs	3	No se pudo comprobar	D	intermitente; tests/test_b423_textos_ventana_chica.py	Falta reproducir con el servidor cargado
+B-2221	bugs	2	Vigente	C	ui/comando.py:483 resalta con ent.resolver (un tramo); el paso usa resolver_todas(tramos=)	Resaltar los dos tramos en la tarjeta
+B-2222	bugs	3	No se pudo comprobar	C	plugins_de_fabrica/anotaciones/...py:287 «Dibujar en» con por_fila=3; sin cambios posteriores	Falta medir en ventana con letra 150 %
+B-2223	bugs	2	Vigente	C*	fila puesta por f2905f41c (verificada 2026-12-24); sin commit posterior; Integrador de la tanda 25	control mecánico
+B-2226	bugs	2	Vigente	C*	fila puesta por f2905f41c (verificada 2026-12-24); sin commit posterior; Lotes 27 y 28 de Boceto (cuerpos de commit, tanda 25)	control mecánico
+B-2227	bugs	2	Arreglada, sin integrar	C	rama oracle/item/BOCETO-44 d1db8d23; ui/menu_radial.py en main sin motivo (git grep)	Globo con el motivo en el menú radial; sin probar en Windows
+B-2228	bugs	2	Arreglada, sin integrar	C	rama oracle/item/BOCETO-44 2d586c4e; main boceto_transformar.py:268 borra de a una	10.000 líneas: 30 s a 1,2 s (medido en la rama)
+B-2233	bugs	2	No se pudo comprobar	C	sin commit posterior; solo se ve en la ventana	Falta medir a 1024x700 la tarjeta Mover/Escala
+B-2234	bugs	2	Arreglada, sin integrar	A	rama oracle/item/BOCETO-44 30da16ad; main no tiene _cortar_caja (git grep)	Quitar Simetría corta el enlace; en main la ex gemela se mueve sin aviso
+B-2237	bugs	3	Arreglada, sin integrar	D	06feefdf: esperar_barra en test_boceto_cola_26b; en main el test no lo usa	Integrar.
+B-2238	bugs	2	Vigente	C*	fila puesta por fb8720665 (verificada 2026-12-24); sin commit posterior; Tanda 26 (B-2062), Linux	control mecánico
+B-2239	bugs	2	Vigente	B*	fila puesta por fb8720665 (verificada 2026-12-24); sin commit posterior; Tanda 26 (B-1964)	control mecánico
+B-2240	bugs	2	No se pudo comprobar	A	Falta medida de Fusion (12258 contra 12566 mm³)	Medir en Fusion
+B-2241	bugs	2	Vigente	C*	fila puesta por fb8720665 (verificada 2026-12-24); sin commit posterior; Tanda 26 (B-1077), Linux	control mecánico
+B-2244	bugs	2	Vigente	B*	fila puesta por fb8720665 (verificada 2026-12-24); sin commit posterior; Tanda 26 (B-2165)	control mecánico
+B-2245	bugs	2	Vigente	C	nucleo/aislado.py:216+365-367: trabajador nuevo calcula en _documento y de nuevo con recalcular(0)	Causa probable (sin medir): «Calcular todo» calcula dos veces
+B-2246	bugs	2	Vigente	A	git grep envuelto|mapa|caja_hoja en timeline/congelado.py: nada (operaciones.py:148-150 sí los tiene)	Probar y guardar esos datos.
+B-2247	bugs	2	Vigente	C	git log --all --grep=B-2247 sin arreglo; solo docs/seguimiento/bugs.md:260	Arrastre de la madre deja el boceto en conflicto
+B-2248	bugs	3	No se pudo comprobar	C	Solo ocurre en la VM de Windows	Perfilar en la VM por qué la revisión de cruces pasa 120 s
+B-2249	bugs	2	Arreglada, sin integrar	B	rama oracle/item/BOCETO-41 295902df; main herramientas_boceto.py:1878+ usa estado_final	map_to_face y get_sketch usan el mapa del paso
+B-2250	bugs	2	Arreglada, sin integrar	B	rama oracle/item/BOCETO-44 fb9b85d3; main editor_boceto_cotas.py:724-727 arma «360 - (a)»	Con parámetro queda acos(cos()); sin probar en Windows
+B-2251	bugs	2	Vigente	A*	fila puesta por 4adb56fd8 (verificada 2026-12-24); sin commit posterior; Chat maestro, tanda 26	control mecánico
+B-2252	bugs	2	Vigente	A*	fila puesta por 4adb56fd8 (verificada 2026-12-24); sin commit posterior; Chat maestro, tanda 26	control mecánico
+B-2253	bugs	2	Vigente	B	4adb56fd8 la alta como pendiente; sin commit ni test posterior	Pared = espesor ±1 % en círculo→rectángulo y B-1014 (hoy solo avisa)
+B-2255	bugs	3	Vigente	D	tests/test_ren04_previa_sin_reinicio.py:379-380 sigue exigiendo previa en curso a los 100 ms	Test intermitente.
+B-2270	bugs	2	Vigente	B*	fila puesta por  (verificada 2026-12-24); sin commit posterior; Captura de Gerardo del 24/12, comparada con la galería de github.com/trentster/lattice-generator	control mecánico
+B-2208	bugs	2	No se pudo comprobar	A	Cuerpo de a74c58d60: ley medida solo con 4 perfiles	Medir en Fusion 3 y 6 perfiles, desiguales y con rieles
+B-2209	bugs	2	Vigente	A*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Cuerpos de commit, tanda 27	control mecánico
+B-2210	bugs	2	Vigente	B*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Cuerpos de commit, tanda 27	control mecánico
+B-2211	bugs	2	Vigente	C*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Cuerpos de commit, tanda 27	control mecánico
+B-2212	bugs	2	Vigente	B*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Cuerpos de commit, tanda 27	control mecánico
+B-2217	bugs	2	Vigente	A*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Chat maestro, tanda 27	control mecánico
+B-2220	bugs	2	Vigente	C*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Chat maestro, tanda 27	control mecánico
+B-2280	bugs	2	Vigente	A*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Cuerpos de commit, tanda 27	control mecánico
+B-2281	bugs	2	Vigente	A*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Cuerpos de commit, tanda 27	control mecánico
+B-2282	bugs	2	Vigente	B*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Cuerpos de commit, tanda 27	control mecánico
+B-2283	bugs	2	Vigente	B*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Cuerpos de commit, tanda 27	control mecánico
+B-2284	bugs	2	Vigente	B*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Cuerpos de commit, tanda 27	control mecánico
+B-2285	bugs	2	Vigente	C*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Cuerpos de commit, tanda 27	control mecánico
+B-2286	bugs	2	Vigente	A*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Cuerpos de commit, tanda 27	control mecánico
+B-2287	bugs	2	Vigente	B*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Cuerpos de commit, tanda 27	control mecánico
+B-2288	bugs	2	Vigente	A*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Cuerpos de commit, tanda 27	control mecánico
+B-2289	bugs	2	No se pudo comprobar	A	Falta medida de Fusion con 2+ rieles que giran	Medir en Fusion
+B-2256	bugs	2	Vigente	B*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Prueba con mouse en Windows (chat maestro, tanda 27)	control mecánico
+B-2257	bugs	2	Vigente	B*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Prueba con mouse en Windows (chat maestro, tanda 27)	control mecánico
+B-2258	bugs	3	Vigente	B*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Prueba con mouse en Windows (chat maestro, tanda 27)	control mecánico
+B-2259	bugs	3	Vigente	C*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Prueba con mouse en Windows (chat maestro, tanda 27)	control mecánico
+B-2260	bugs	3	Vigente	B*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Prueba con mouse en Windows (chat maestro, tanda 27)	control mecánico
+B-2261	bugs	3	Vigente	B*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Prueba con mouse en Windows (chat maestro, tanda 27)	control mecánico
+B-2264	bugs	2	Vigente	A*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Revisión de B-2254, tanda 27	control mecánico
+B-2290	bugs	2	Vigente	A	nucleo/solidos_modificar.py:2263 TopoDS.Face(movida.ModifiedShape(c)) sin orientación (_en_el_origen); igual en item/V050	Usar geo._cara_copiada
+B-2265	bugs	2	No se pudo comprobar	B	patrones_pro.py:1432 avisa «lugar(es) sin pieza»; el caso nunca se probó	Probar resalte/corte en piezas que cambiarían de medida
+B-2266	bugs	2	Vigente	B*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Chat maestro, tanda 27	control mecánico
+B-2291	bugs	3	Vigente	B*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Tanda 27	control mecánico
+B-2292	bugs	3	Vigente	C*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Tanda 27	control mecánico
+B-2293	bugs	3	Vigente	C	ui/editor_boceto_crear.py:676-681 solo ignora r < 1e-9	Un clic a 1 px sigue creando un círculo diminuto
+B-2269	bugs	2	Vigente	B*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Commit 7b1a9b6c	control mecánico
+B-2294	bugs	2	Vigente	A	Commit 124f6adf lo deja como límite declarado: bloque liso pasa por pieza escalonada	Comparar también las caras con chaflán o empalme
+B-2295	bugs	2	Arreglada, sin integrar	A	1f6bdb46 (item/B-2295) + tests/test_b2295…; main sigue en sdk_aislamiento_linux.py:64-65 (mkdir de .aislamiento)	Arreglo completo en rama; integrar.
+B-2298	bugs	2	Vigente	B*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Chat maestro, tanda 27	control mecánico
+B-2299	bugs	2	No se pudo comprobar	B	34ff6ddc: falta medida de Fusion	Medir en Fusion con la cadena de una sola cara
+B-2300	bugs	2	Vigente	C*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Commit 34ff6ddc, tanda 27	control mecánico
+B-2301	bugs	2	Vigente	A*	fila puesta por 945884f4b (verificada 2026-12-24); sin commit posterior; Commit 34ff6ddc, tanda 27	control mecánico
+B-2302	bugs	2	No se pudo comprobar	C	Sin cambios medidos; hay que cronometrar sin carga	Medir Vaciado de padel en ventana y API y bajarlo
+B-2304	bugs	2	Vigente	A	688136a97: falta portacarrete_min 56684,67 contra 56382,15; sin commit posterior en main	Igualar a Fusion en la cara más grande
+B-2305	bugs	2	Vigente	A	nucleo/analisis.py:290 usa geo.volumen; _volumen_gk (geometria.py:1162) solo sirve a booleanas	Inspeccionar › Volumen debe dar lo de Gauss-Kronrod
+B-2306	bugs	2	Vigente	A	768823b50 la alta; sin arreglo en main	Pared de 0,71-0,905 mm por 1 mm; comparar con Fusion y corregir
+B-2307	bugs	2	Vigente	C*	fila puesta por 27687eec3 (verificada 2026-12-25); sin commit posterior; Chat maestro, tanda 27 (Windows)	control mecánico
+B-2308	bugs	3	Vigente	B*	fila puesta por 27687eec3 (verificada 2026-12-25); sin commit posterior; Chat maestro, tanda 27 (Windows)	control mecánico
+B-2309	bugs	2	Vigente	B*	fila puesta por 27687eec3 (verificada 2026-12-25); sin commit posterior; Chat maestro, tanda 27 (Windows)	control mecánico
+B-2310	bugs	3	Vigente	B*	fila puesta por 27687eec3 (verificada 2026-12-25); sin commit posterior; Chat maestro, tanda 27 (Windows)	control mecánico
+B-2311	bugs	3	Vigente	B*	fila puesta por 27687eec3 (verificada 2026-12-25); sin commit posterior; Chat maestro, tanda 27 (Windows)	control mecánico
+B-2313	bugs	2	Vigente	A*	fila puesta por 9e79a2b75 (verificada 2026-12-25); sin commit posterior; Velocidad, B-2305	control mecánico
+B-2314	bugs	2	Vigente	A*	fila puesta por 9e79a2b75 (verificada 2026-12-25); sin commit posterior; Velocidad, B-2305	control mecánico
+B-2317	bugs	3	Vigente	B*	fila puesta por dfbc605a0 (verificada 2026-12-25); sin commit posterior; Chat maestro	control mecánico
+B-2318	bugs	2	Arreglada, sin integrar	A	rama oracle/item/B-2318 8578b51e; main geometria.py:1166 VolumePropertiesGK 1e-6 cara entera	Sin tope explícito (la API no deja): cara por cara, 269 s a 10 s; ba5568d6 es WIP
+B-2319	bugs	2	Vigente	A	Sin commit ni rama que la nombre (git log --all --grep)	Avisar o dar error cuando la pared queda fina o falta
+B-2320	bugs	3	Vigente	B*	fila puesta por dfbc605a0 (verificada 2026-12-25); sin commit posterior; Auditor, 25/12	control mecánico
+B-2321	bugs	3	Vigente	B*	fila puesta por dfbc605a0 (verificada 2026-12-25); sin commit posterior; Auditor, 25/12	control mecánico
+B-2322	bugs	2	Vigente	B*	fila puesta por dfbc605a0 (verificada 2026-12-25); sin commit posterior; `clon/tests/test_b462_autointerseccion_es_error.py`; forma guardada en `~/coordinador/v050/b462_win.brep` (server)	control mecánico
+B-2323	bugs	2	Vigente	B*	fila puesta por dfbc605a0 (verificada 2026-12-25); sin commit posterior; Velocidad, B-2315	control mecánico
+B-2324	bugs	2	Vigente	B*	fila puesta por dfbc605a0 (verificada 2026-12-25); sin commit posterior; Velocidad, B-2315	control mecánico
+B-2325	bugs	3	Vigente	B*	fila puesta por dfbc605a0 (verificada 2026-12-25); sin commit posterior; Velocidad, B-2315	control mecánico
+B-2328	bugs	2	Vigente	B*	fila puesta por c23a1a90c (verificada 2026-12-25); sin commit posterior; Chat maestro, vista 3D	control mecánico
+B-2329	bugs	2	Vigente	B*	fila puesta por c23a1a90c (verificada 2026-12-25); sin commit posterior; Sesión de la vista 3D	control mecánico
+B-2332	bugs	3	Vigente	C	61584e86 (item/V050) solo toca seguimiento; sin commit de arreglo en main	Que el error de cualquier tarjeta se lea entero.
+B-2334	bugs	3	Vigente	B*	fila puesta por aa7a81341 (verificada 2026-12-25); sin commit posterior; Auditor, igual en 9e79a2b7 y 3d48c252; archivo x_step_todo_junto+cerrado1.0c	control mecánico
+B-2335	bugs	2	Vigente	A	sin commit que lo arregle en ninguna rama (git log --all)	Columna de material sobrante sin aviso en Vaciado de flor
+B-2336	bugs	2	Vigente	A	sin commit que lo arregle en ninguna rama (git log --all)	Cortar junto a la costura dice ok y no saca nada
+B-2337	bugs	2	Arreglada, sin integrar	A	item/V050 df2b1c6a (no está en main)	Incluye caja r5; falta confirmar el caso [3] en la VM de Windows
+P-567	mejoras	3	Vigente	C	cortar_unir/__init__.py:236 previa solo marca conectores; conectores.py:103-116 agujeros sin chaflán de entrada	Falta previa separada con colores y chaflán de entrada.
+P-569	mejoras	3	Vigente	C*	fila puesta por 61856676a (verificada 2026-12-18); sin commit posterior; `evidencias/P-568/1_defecto_6_ventana.png`	control mecánico
+P-593	mejoras	3	No se pudo comprobar	B	omnicad/sdk_fabrica.py:28-37: cortar_unir 2.1.4, trace_pro 1.4.4, organizador_3d 0.5.7, anotaciones 1.0.6	Ya de fábrica; según la fila solo falta B-2137 (probar app instalada).
+P-594	mejoras	3	Vigente	B*	fila puesta por 873a2442c (verificada 2026-12-23); sin commit posterior; Sin código FEM; F19 en `despues.md`	control mecánico
+P-596	mejoras	3	Vigente	C*	fila puesta por 92b55e883 (verificada 2026-12-23); sin commit posterior; `plugins_de_fabrica/patrones_pro/omnicad_plugin_patrones_pro.py` (`_CAMPOS`); leído en el código, sin probar	control mecánico
+P-598	mejoras	3	Vigente	B*	fila puesta por 92b55e883 (verificada 2026-12-23); sin commit posterior; Pedido de Gerardo por el Organizador; sin código	control mecánico
+P-616	mejoras	3	Vigente	B*	fila puesta por aa7a81341 (verificada 2026-12-25); sin commit posterior; `ui/menu_plugins.py` (`legible`); visto en Windows al integrar P-614	control mecánico
+P-615	mejoras	3	Vigente	B*	fila puesta por 0cef1f0b9 (verificada 2026-12-25); sin commit posterior; Pedido de Gerardo, vía Organizador	control mecánico
+P-599	mejoras	3	Vigente	B*	fila puesta por 37cbcd914 (verificada 2026-12-24); sin commit posterior; Ventana / plugins	control mecánico
+P-601	mejoras	3	Vigente	B*	fila puesta por 9822b29cc (verificada 2026-12-24); sin commit posterior; filas de la tanda 24	control mecánico
+P-602	mejoras	3	Vigente	B*	fila puesta por 9822b29cc (verificada 2026-12-24); sin commit posterior; mouse_organizador.md O2	control mecánico
+P-604	mejoras	3	Vigente	C	sin commits en timeline/entidades.py ni nucleo/referencias.py desde 24/12	Menos avisos y más aciertos con el cuerpo girado
+P-605	mejoras	3	Vigente	B*	fila puesta por 8f4a101b7 (verificada 2026-12-24); sin commit posterior; SIN-PLACA	control mecánico
+P-606	mejoras	3	Vigente	C	mejoras.md P-606: «Para después»; sin aviso al abrir implementado	Aviso en segundo plano de referencia dudosa; postergado.
+P-608	mejoras	3	Vigente	C	plugins_de_fabrica/trace_pro/…/__init__.py:43 y :351-352: casilla «Reemplazar» además del aviso de Windows	Dejar un solo aviso.
+P-610	mejoras	3	Vigente	D	tests/conftest.py:35-43 mkdtemp sin borrado (grep rmtree|atexit: nada)	Cada corrida deja carpetas en la temporal.
+P-611	mejoras	3	Vigente	C	ui/render.py:334 _FBO sin min(4, GL_MAX_SAMPLES) (grep GL_MAX_SAMPLES: nada)	Sin probar; atado al gris de B-2144.
+P-580	mejoras	3	Vigente	C	anotaciones.py:296 separación «entero»; sdk.py:1813 «Quitar dibujos» no avisa al plugin; fb8f4b41 no suma eso	Falta aviso al plugin, separación decimal y lista UX.
+P-581	mejoras	2	Vigente	B*	fila puesta por 901170394 (verificada 2026-12-22); sin commit posterior; `clon/omnicad/nucleo/solidos_modificar.py` › `_sin_booleana`, última línea	control mecánico
+P-550	mejoras	2	Vigente	C*	fila puesta por 32ef4f961 (verificada 2026-12-17); sin commit posterior; conteo y capturas de B-1242; P-473 (commit 90b82219)	control mecánico
+P-553	mejoras	2	Vigente	C*	fila puesta por 32ef4f961 (verificada 2026-12-17); sin commit posterior; `claro150.png` de B-1242	control mecánico
+P-549	mejoras	2	Vigente	B*	fila puesta por fa1d98ae0 (verificada 2026-12-17); sin commit posterior; `geometria._partida_en_nudos`; `repro_centro.omnicad` (brazo), 6 → 502 caras	control mecánico
+P-543	mejoras	3	Vigente	C	git grep 'se estiran' en ui/: no existe el aviso «Las medidas se estiran»	Falta aviso de esfera/forma libre en el boceto y F0.2/F1 del plan.
+P-555	mejoras	2	Vigente	B*	fila puesta por 500a3bc54 (verificada 2026-12-17); sin commit posterior; `ui/manipuladores.py` (ubicación de cajas, B-1257); `evidencias/B-1257/windows_patron_grilla.png`	control mecánico
+P-554	mejoras	3	Vigente	B*	fila puesta por d66e37a61 (verificada 2026-12-17); sin commit posterior; `api/__init__.py:28` → `sdk._cargar_plugins`; medido en la PC: `sdk_anfitrion` ~1,8 GB comprometidos por plugin y por chat	control mecánico
+P-516	mejoras	3	Vigente	D	fila: falta clave de fábrica y confinar red/programas en macOS; sin código posterior	Decisión de Gerardo, Mac y PC con instalador.
+P-521	mejoras	3	Vigente	B*	fila puesta por 56b419c6a (verificada 2026-12-13); sin commit posterior; `docs/plugins/README.md`; `api/herramientas_plugins_aislados.py`; `tests/test_p521_confinamiento.py`	control mecánico
+P-496	mejoras	3	Vigente	C	Fila Parcial (95bc664fb, f55c3b13e); sin commit posterior que cubra el resto	Faltan herramientas fuera de la cinta por defecto y plugins (P-534)
+P-497	mejoras	3	Vigente	C	faltantes/mejoras P-497: 8 íconos de resultado hechos (19/12); faltan 24 y los de plugins	Faltan íconos de Superficie, Construir, Inspeccionar y resto del Sólido.
+P-534	mejoras	3	Vigente	C*	fila puesta por e531ff21f (verificada 2026-12-13); sin commit posterior; Pregunta de Gerardo en el chat maestro 13/12; `ui/comandos/plugins.py`	control mecánico
+P-491	mejoras	3	Vigente	C	ui/comandos/modificar.py:1420-1425 Alinear muestra 5 campos (Desde, A, Voltear, Girar, Otros cuerpos)	Cumple el máximo de 5, no los 3 que pide la fila
+P-482	mejoras	3	Vigente	B*	fila puesta por 149e7a015 (verificada 2026-12-12); sin commit posterior; Ayuda `Adjust texture mapping` y `Textures`; `edit_appearance` sin parámetro de imagen de color; sin `Texture Map` en la cinta (P-399, 12/12	control mecánico
+P-483	mejoras	3	Vigente	B*	fila puesta por 149e7a015 (verificada 2026-12-12); sin commit posterior; `get_animation_frame` t=0/1,5/3,5 con vista «front», caja y cilindro: la caja toca el borde izquierdo y el cilindro sube fuera de la imagen 	control mecánico
+P-484	mejoras	3	Vigente	B*	fila puesta por 149e7a015 (verificada 2026-12-12); sin commit posterior; `start=-1` guardó 0 y `duration=-2` guardó 0, `avisos: []` (P-399, 12/12)	control mecánico
+P-485	mejoras	3	Vigente	B*	fila puesta por 149e7a015 (verificada 2026-12-12); sin commit posterior; `list_appearances` library: 64; solo 6 con patrón (madera) (P-399, 12/12)	control mecánico
+P-398	mejoras	3	Vigente	C*	fila puesta por 1687a4c76 (verificada 2026-12-10); sin commit posterior; Captura de P-391 a 150 % (Windows); es el control común de selección de `ui/formulario.py`	control mecánico
+P-399	mejoras	3	Vigente	B*	fila puesta por 149e7a015 (verificada 2026-12-10); sin commit posterior; Pedido de Gerardo (10/12); [visión](../vision.md); informe en `docs/auditorias/render_animacion_2026-12-12.md`	control mecánico
+P-268	mejoras	2	No se pudo comprobar	D	scripts/verificar_sdk_empaquetado.py 16/16 (fila, 18/12); SDK en main	Solo falta la prueba en una VM limpia real.
+P-250	mejoras	3	Vigente	B*	fila puesta por f53261df3 (verificada 2026-12-03); sin commit posterior; `clon/omnicad/ui/pagina_cinta.py`, `api/cinta_personal.py` › `SIMPLE`	control mecánico
+P-251	mejoras	3	Vigente	B*	fila puesta por 5d5d0cf79 (verificada 2026-12-03); sin commit posterior; `scripts/caza/generador.py`; `scripts/caza/cazar.py` (`repetir_firma`)	control mecánico
+P-252	mejoras	3	Vigente	B*	fila puesta por 5d5d0cf79 (verificada 2026-12-03); sin commit posterior; `scripts/turno.py`	control mecánico
+P-266	mejoras	2	Vigente	C*	fila puesta por 22603f7e4 (verificada 2026-12-05); sin commit posterior; `docs/plan_navegador_tipos.md`; `tests/test_p266_tipos_cuerpo.py`; `tests/test_p23_navegador.py`; `tests/test_iconos_tema_vivo.py`; `tests/t	control mecánico
+P-265	mejoras	3	Vigente	D	docs/protocolo_ux.md:22 dice 60; tests/test_p158_mensajes_cortos.py LIMITE = 45	Unificar el número.
+P-253	mejoras	2	Vigente	C*	fila puesta por 95de8e52d (verificada 2026-12-04); sin commit posterior; `test_p253_trabajador_abre_a_la_vez.py`; banco de B-973	control mecánico
+P-212	mejoras	3	No se pudo comprobar	C	tests/test_aspecto_panel.py, tests/test_aspectos_api.py	Función en main, falta cronometrar novato (< 60 s).
+P-213	mejoras	3	No se pudo comprobar	C	ui/comandos/aspecto.py:86-113 toma cara antes que píxel; tests/test_aspecto_panel.py:807	Falta correr en Qt nativo de Windows los tests del gotero y cronometrar novato.
+P-211	mejoras	3	No se pudo comprobar	C	tests/test_aspecto_panel.py, test_aspectos_api.py; implementado en main	Falta cronometrar al novato y arrastre/transparencia en el visor real.
+P-206	mejoras	3	Vigente	D	sin informe ni filas de la auditoría (grep P-206 en docs/ y PROJECT_LOG.md)	Auditoría de referencias por nombre sin hacer
+P-208	mejoras	2	Vigente	B	io_archivos/f3d_historial.py:11: el sólido entra como forma final; solo bocetos se reconstruyen	Falta medir y mapear el historial completo.
+P-209	mejoras	2	No se pudo comprobar	C	E8 20/11; solo se ve en la ventana	Falta probar el panel de Extruir sin boceto (puntos 4, 6, 11, 12, 14)
+P-200	mejoras	3	Vigente	C	fila «Sin programar»; estilo de íconos sin decidir	Gerardo elige el estilo cuando se toque la UI.
+P-201	mejoras	2	No se pudo comprobar	C	omnicad/hilos_blas.py:23,39; tests/test_hilos_blas.py	Arreglo en main, falta probar y medir en Windows
+P-182	mejoras	2	No se pudo comprobar	C	P-182 (27405830f, 18fa2eb5f, 251b72d80) en main; 33 ms en xvfb	Arreglo en main, falta medir el arrastre en Windows.
+P-180	mejoras	3	Vigente	C	grep «Reparar una copia|reparar_copia» en clon/omnicad: nada	Botón, lista de arreglos seguros, MCP/CLI y test
+P-61	mejoras	3	No se pudo comprobar	D	scripts/prueba_ui/arnes.py:125-155 ventana transparente sin foco y setActiveWindow solo en Qt	Arreglo en main, falta medir foco y destellos en Windows
+P-40	mejoras	2	Resuelta (en main)	C	ui/comandos/solido.py:182 Distancia «0 mm» (483f570ab, P-136); tests/test_p136_distancia_cero_por_defecto.py	Fila vieja para borrar
+P-35	mejoras	2	Resuelta (en main)	C	nucleo/geometria.py:1891 _recordada y :1990: volumen recordado por forma; tests/test_b578_rosca_rapida.py	El volumen se calcula una vez por forma
+P-36	mejoras	3	Resuelta (en main)	D	nucleo/geometria.py:1057 y 1080 _cara_reducida (REN-15, 14c480786); tests/test_ren15_validacion_parcial.py	Fila vieja para borrar
+P-33	mejoras	3	Vigente	D	.github/workflows/pruebas.yml corre solo a mano o en ramas pruebas/**, no en push a main	Pendiente del OK de Gerardo
+P-258	mejoras	3	Vigente	B*	fila puesta por 280fe3703 (verificada 2026-12-04); sin commit posterior; instalador/armar.py; clon/tests/test_p258_instalador_con_rust.py	control mecánico
+P-10b-j	mejoras	2	Ya no válida	C	duplica RS-P3 (misma meta: repintado completo del boceto < 5 ms; ambas citan PROJECT_LOG.md:341)	Dejar RS-P3
+P-22c	mejoras	2	Vigente	C	sin test ni mención de esferas anidadas / banda de tangencia (grep en clon/ y docs/)	Casos límite sin tratar
+P-10b-e	mejoras	3	Vigente	D	rust/src/malla.rs:55 solo unir_vertices (soldado, P-239); reducir, half-edge y E/S en Python	Falta reducir, half-edge y E/S en Rust.
+P-10b-g	mejoras	3	Vigente	C	nucleo/malla.py:1950 TRIANGULOS_MAXIMOS_REMALLADO = 100_000; sin remallado en rust/src	Remallar en Rust y subir tope.
+P-9j	mejoras	3	No se pudo comprobar	C	auditoría visual de pantallas; el código no alcanza	Falta mirar estados vacíos, errores e identidad en pantalla
+P-22d	mejoras	3	Vigente	D	nucleo/solidos_crear_agujeros.py:26-34 tabla ISO 273; test_solidos_crear.py:719 solo comprueba M8	Sin registro de la verificación contra la norma
+P-10b-c	mejoras	3	Vigente	C	previa ya va al hijo (ui/comando.py:2779); documento.py:612-616 json.dumps de deshacer en la ventana	Serializar deshacer fuera de la ventana
+P-10b-h	mejoras	3	Ya no válida	C	Duplica CPP-F1 (mismo pool de trabajador para teselado y HLR)	Seguir en CPP-F1
+P-10f	mejoras	3	Ya no válida	D	Fila paraguas: «implementar R1-R13 según las filas RS-»; duplica RS-* y P-10b-e	Seguir en las filas RS-
+P-11k	mejoras	2	No se pudo comprobar	C	Requiere importar el .f3z en Fusion (puede crear diseños en la nube)	Comparar en Fusion y probar las mallas convertidas
+P-31-lic	mejoras	3	Ya no válida	D	La propia fila: regla de proceso, no tarea; no comprobable en código	Si se quiere, va a AGENTS.md, no a la cola
+P-157	mejoras	3	Vigente	C	ui/preferencias.py:445-570 sin páginas Dibujo/Renderizar/Material; 99d6f1116 parcial	Árbol como Fusion, muestras y revisar 1024×700
+P-158	mejoras	3	Vigente	C	test_p158_mensajes_cortos.py TOPES en 0, pero 44 largos fuera de la lista (sdk_compuesto, envolver, celosias)	Quedan archivos no listados, «?» con detalle y tope rojo en el asa.
+H-98	mejoras	2	Vigente	D	wrap=True en api/herramientas_solido_extra.py:239 y doc al día; ningún test del valor por defecto	Solo falta la prueba de API sobre un cilindro
+H-5	mejoras	2	Vigente	C	mejoras.md H-5: decisión sin tomar; Insertar componente no se deshabilita en «Diseño de piezas»	Decisión de Gerardo pendiente (ver P-196).
+H-37	mejoras	3	Vigente	D	tests/test_barrido_tipos.py:317 PENDIENTES no vacío (razón genérica al final)	Cubrir los tipos restantes y dar razón por tipo
+P-133	mejoras	3	Vigente	C	ui/comandos/crear.py:679 BibliotecaRoscas: diálogo con tabla y filtro, sin favoritos, árbol ni dibujo	Rehacer la biblioteca
+P-134	mejoras	2	Vigente	C	Combo Tamaño sin combobox-popup:0 (solo temas_qss.py:180 lista_corta); Aceptar gris ya (comando.py:2503)	Queda contener la lista Tamaño en el panel
+P-135	mejoras	2	No se pudo comprobar	C	f8e24d119 en main	arreglo en main, falta el OK de Gerardo sobre la captura contra Fusion
+P-139	mejoras	2	No se pudo comprobar	C	anillos en main: 3ae4cb77c, 625e32fa7, 1bc6080db; tests/test_manipuladores.py	Arreglo en main, falta OK de Gerardo mirando la pantalla
+P-143	mejoras	2	No se pudo comprobar	C	2c86fb4f1 y 1fced32ab en main	arreglo en main, falta OK de Gerardo y ver en Fusion el marcador
+P-154	mejoras	2	Vigente	C	ui/editor_boceto_crear.py:478-486 rehacer_figura solo rehace _ultima_figura	No reconoce polígonos ya terminados
+P-150	mejoras	2	Vigente	C	ui/visor3d.py ~2650: «lineas» se dibuja sin DEPTH_TEST	Decidir si afinar y dar profundidad a las aristas sin previa
+H-120	mejoras	3	Vigente	C	nucleo/malla.py:2546 a_brep; grep MakeShapeOnMesh en nucleo = 0	Volver a sólido facetado sigue lento (meta 3 s)
+FU-3	mejoras	2	No se pudo comprobar	C	ui/editor_boceto_cotas.py; parcial af222954a	Falta ver en Fusion qué cota deja el barrido del arco central
+FU-10	mejoras	3	Vigente	C	io_archivos/f3d_nativo.py:25 «Un .f3z … se lee el diseño principal»	Falta resolver diseños referenciados.
+F4	mejoras	2	Vigente	B	ui/comando.py:484 la referencia perdida solo queda sin resalte; grep «reelegir» sin resultados	Reelegir la referencia perdida desde el panel del paso
+F12	mejoras	3	Vigente	C	edit_sketch_spline ya tiene insert_point y set_degree (herramientas_boceto.py:2840); sin unir/convertir (git grep)	Faltan unir curvas y convertir a B-spline; grado solo 3 o 5
+PL3	mejoras	2	Vigente	C	ui/ventana.py:254 solo Espacio sin modificadores; :4173 solo boceto sobre cara	Faltan Mayús+Espacio y primitivas/Mover en ese plano
+PL1	mejoras	2	Vigente	C	ui/cinta_datos.py:108,134-141 Alinear, Coser, Extender e Invertir siguen como botones propios	Solo Desfase es contextual
+B8	mejoras	3	Vigente	C	ui/comandos/modificar.py:1071-1076 ejes del componente/principales; grep «cursor 3D» sin resultados	Falta orientación de vista y cursor 3D
+RH13	mejoras	3	Vigente	C	solo cebra/peine (inspeccionar.py:1079,1170); grep G0/G1/G2 y normales visibles sin análisis	Continuidad por borde, desviación curvas, normales
+RH18	mejoras	3	Vigente	C	sin contorno por cortes paralelos ni Pull (git grep en api/ y ui/)	Faltan Contour y Pull como curvas de boceto
+RH12	mejoras	3	Vigente	C	imanes solo en la tríada de Mover (manipuladores.py:1443); sin gumball al elegir ni barra de imanes	Manipulador contextual y barra de imanes
+P-76	mejoras	2	Vigente	B	git grep «se estiran»: no hay interfaz F4 (boceto sobre esfera/forma libre)	Falta F4 y captura de Windows al 100 %.
+P-552	mejoras	2	Vigente	C	tests/test_p552_dibujo_directo.py; fila: sin oclusión, sin enganche al modelo, cono sin probar	F5 parcial.
+BOC-80	mejoras	2	No se pudo comprobar	C	restricciones/inferencia3d.py; tests/test_inferencia3d.py	Falta comparar en Fusion real
+BOC-49	mejoras	3	No se pudo comprobar	C	dad6c3d35 en main; tests/test_boc49_indice_incremental.py; inferencia.py sin Rust	Falta medir el costo restante en uso real
+PAT-1	mejoras	3	No se pudo comprobar	B	tests/test_patrones_solidos_semantica.py	Falta medir en Fusion Extensión simétrica con n par y patrón en ruta.
+UI-2	mejoras	3	No se pudo comprobar	C	scripts/prueba_ui/paneles_temas.py no cubre el escalado real de Windows	Falta probar 125/150 % de Windows y cambio de monitor
+UI-6	mejoras	3	Vigente	D	docs/auditorias/ui_paneles_2026-10-31.md; no hay matriz por comando	Matriz de opciones agrupadas contra Fusion
+P-132	mejoras	3	No se pudo comprobar	C	ui/formulario.py:158-163 inclinación y rumbo en el nombre de la cara (855f5f8e4)	Arreglo en main, falta ver el ancho real en pantalla.
+MCP-HAL3	mejoras	3	Vigente	C	Limpiar geometría ya está (cinta_boceto.py:44); «boceto_svg» solo en el manejador ventana.py:3436, sin ítem de menú	Falta «Guardar como SVG» en el menú del boceto
+SC20	mejoras	2	Resuelta (en main)	C	proyecto.py:310-375 caché de mallas con tope y hash; :741 vista provisional; test_b914_cache_apertura.py:221, test_ren16_*	Hecho (B-914 y REN-16); colores y cuerpos de malla en la vista provisional son P-221.
+P-11n	mejoras	3	Vigente	C	rust/src sin lector SAB ni escena (solo zstd.rs para .f3d)	Lector SAB y escena en Rust; meta BINCHA <= 6 s.
+P-11o	mejoras	3	Vigente	C	mejoras.md P-11o; nucleo/acis_occ.py sin reparación por partes de mallas grandes	Condicional: solo si Gerardo muestra el caso.
+P-96	mejoras	3	Vigente	C	io_archivos/svg.py:304-406 filtra <=1 %; sin aviso ni opción de importación	Faltan aviso, opción y comparar con Fusion.
+FL-3	mejoras	2	Vigente	C	ui/ventana.py:2219-2224 _caras_pintadas resuelve y malla en la ventana al cambiar la forma	Editar/deshacer con caras pintadas; verlo en Windows
+FL-3c	mejoras	2	Vigente	C	mejoras.md FL-3c y a3d7c81b7 (Parcial): quedan bloqueos en la ventana	1.ª edición 2-3× más lenta, 0,3 s en ventana; ver en Windows
+FL-5	mejoras	2	Vigente	C	mejoras.md FL-5: falta prevuelo incremental; timeline/documento.py:649-694 recalcula receta	Prevuelo incremental, a_dict/firma y primera respuesta.
+FL-14	mejoras	3	Vigente	C	api/sesion.py:132,150 render de miniatura sincrónico en cada guardar (ventana usa captura_png, ventana.py:4717)	Queda para guardado por API/MCP y el prevuelo al abrir.
+P-159	mejoras	3	Vigente	C	git grep ExprEntero en omnicad/api: nada	Faltan los 19 enteros a ExprEntero; revisar el resto de floats
+P-163	mejoras	2	Vigente	C	nucleo/geometria.py:1238 _union_libre_perdida sigue en toda unión	Optimización opcional de rosca modelada, sin retomar
+P-165	mejoras	3	No se pudo comprobar	C	ui/mas_comando.py:241 «Cambiar las teclas…»; pagina_atajos.py:41; tests/test_sdk_placa_ventana.py:188 teclea en la caja	Arreglo en main, falta mirar que «Restaurar» quede visible.
+P-167	mejoras	3	Vigente	D	sin tabla de la barra de navegación en docs/auditorias/	Auditoría botón por botón sin hacer
+P-170	mejoras	2	Vigente	C	Bloqueado por OpenCascade (cadena tangente siempre se propaga); la selección por cara no se integró	Depende de cortar la cadena en el núcleo
+P-168	mejoras	2	No se pudo comprobar	C	docs/auditorias/auditoria_patrones_2026-11-16.md	Falta la parte con mouse real
+P-218	mejoras	3	No se pudo comprobar	C	tests/test_p218_entornos.py (commit 0be802130)	Falta mirar cada entorno de luz en Windows.
+P-219	mejoras	2	Vigente	B*	fila puesta por e2a54160f (verificada 2026-12-01); sin commit posterior; `tests/test_p219_planos_origen.py`, `tests/test_b593_plano_desfase_mide_cuerpos.py`	control mecánico
+P-221	mejoras	3	Vigente	C	io_archivos/proyecto.py:732 `shortcut:` sin nombre, color ni mallas	Vista provisional sin colores, nombres ni cuerpos de malla.
+P-222	mejoras	3	Vigente	B*	fila puesta por 70bfa268d (verificada 2026-12-03); sin commit posterior; informe de B-914 (VPS, 2026-12-03)	control mecánico
+P-224	mejoras	2	Arreglada, sin integrar	C	rama oracle/item/BOCETO-44 8967e1a1; en main no existe _plano_por_su_nombre (git grep)	Clic en el nombre del plano elige el plano; sin probar en Windows
+P-228	mejoras	3	Vigente	C*	fila puesta por 7925a1ca1 (verificada 2026-12-03); sin commit posterior; informe de B-335 (VPS, 2026-12-03)	control mecánico
+P-229	mejoras	3	Vigente	B*	fila puesta por 7925a1ca1 (verificada 2026-12-03); sin commit posterior; corrida en Windows y en la VPS (`main` e2a54160), 2026-12-03; `reapertura_toma_las_mallas` (línea 215) falló 1 vez en una tanda de 281 en Wi	control mecánico
+P-232	mejoras	2	No se pudo comprobar	C	geometria.py:3322 _leer_en_bloque; render_cpu.py:649; tests/test_p232_malla_suave_rapida.py (commit 940034bd1)	Arreglo en main, falta medir en PC con scripts/medir_mallas.py (meta <= 1 s).
+P-232b	mejoras	2	Vigente	C*	fila puesta por 7920d37df (verificada 2026-12-04); sin commit posterior; `tests/test_p232b_mallar_juntos.py`	control mecánico
+P-584	mejoras	2	Arreglada, sin integrar	C	rama oracle/item/BOCETO-33B 954682c2; main no tiene ui/boceto_placa.py	Ganancia sin medir en PC con placa; si no gana se descarta
+P-585	mejoras	2	Vigente	C*	fila puesta por 84b30cdad (verificada 2026-12-22); sin commit posterior; L3	control mecánico
+P-586	mejoras	2	Vigente	C	ui/ventana.py:3895,4577,4597 precargan solo self.visor; las extras no (superposiciones.py:1020)	Pasar las mallas precargadas a las vistas extra.
+P-587	mejoras	2	Vigente	C	nucleo/geometria.py:3130-3136 teselar_por_cara lee de a un nodo (:3313); _leer_en_bloque solo VEL-11	Usar _leer_en_bloque en elegir y en análisis
+P-590	mejoras	2	Vigente	C*	fila puesta por 62d9d6ca2 (verificada 2026-12-23); sin commit posterior; REF-1	control mecánico
+P-234	mejoras	3	Vigente	B*	fila puesta por 2a5373f98 (verificada 2026-12-03); sin commit posterior; informe de P-226 (VPS, 2026-12-03)	control mecánico
+P-235	mejoras	3	Vigente	B*	fila puesta por 7ac965660 (verificada 2026-12-03); sin commit posterior; informe de B-939 (VPS, 2026-12-03)	control mecánico
+P-236	mejoras	3	Vigente	B*	fila puesta por a89b24c81 (verificada 2026-12-03); sin commit posterior; informe de P-225 (`ponytail-review`, VPS, 2026-12-03)	control mecánico
+P-237	mejoras	3	Vigente	B*	fila puesta por b1a86ea82 (verificada 2026-12-03); sin commit posterior; informe de P-230 (`ponytail-review`, VPS, 2026-12-03)	control mecánico
+P-238	mejoras	3	Vigente	B*	fila puesta por b1a86ea82 (verificada 2026-12-03); sin commit posterior; informe de P-225 (`ponytail-review`, VPS, 2026-12-03)	control mecánico
+P-241	mejoras	3	Vigente	B*	fila puesta por fad53687d (verificada 2026-12-03); sin commit posterior; informe de P-239 (VPS, 2026-12-03)	control mecánico
+P-242	mejoras	3	Vigente	B*	fila puesta por fad53687d (verificada 2026-12-03); sin commit posterior; informe de P-239 (`ponytail-review`, VPS, 2026-12-03)	control mecánico
+P-245	mejoras	2	No se pudo comprobar	C	Es una medición; timeline/calculo_aislado.py mallas_en	Medir en Windows la 1.ª previa tras reabrir el Brazo
+P-264	mejoras	3	Vigente	C	ui/visor3d.py:360-365: las mallas usan una normal por triángulo	Normales suaves por vértice sin tocar aristas vivas
+P-582	mejoras	2	Arreglada, sin integrar	B	rama oracle/item/BOCETO-44 fe82dbc8; main boceto_esquinas.py _empalme_general llama _sin_cotas_de_largo	Conserva la cota de largo en empalme línea-arco
+P-613	mejoras	2	Vigente	B	plugins_de_fabrica/ no tiene «Lámparas y rejillas»; PROJECT_LOG.md:7 «Falta construirlo»	Construir por fases según docs/plan_plugin_lamparas.md.
+FL-9	mejoras	3	Vigente	C	mejoras.md FL-9 (29/11): quedan 0,2-0,4 s; probado y sin trabajo más que adelantar	Conviene decidir si se cierra: ya no hay vía clara.
+FL-10	mejoras	3	Vigente	C	geometria.py:3140 teselar_por_cara sin _leer_en_bloque (solo render_cpu.py:649 lo usa)	Falta bloque en teselar_por_cara y confirmar congelamientos F11 en Windows.
+FL-8	mejoras	3	Vigente	C	fila: 1.ª vista de Apariencia ≈150 ms (meta <100) y repetir F11 en Windows	Faltan ~50 ms y la medida con datos de Gerardo.
+FL-19	mejoras	2	Vigente	C	restricciones/solver.py:2323 _firma sigue armando texto (~2 ms posibles de ahorro)	La fila dice «sin ganancia segura»: candidata a cerrar.
+FL-23	mejoras	2	No se pudo comprobar	C	scripts/bench_fluidez.py escenario j; última medida 78,5 ms con PC cargada	Falta medir sin carga; si >33 ms, dibujar en el mismo widget GL.
+RS-R13	mejoras	3	Vigente	C	io_archivos/vectorizar.py:53 _rdp en Python; rust/src sin RDP/DXF/SVG	Ganancia chica
+RS-R3	mejoras	3	Vigente	C	rust/src/bvh.rs:5 sin SAH; comparar_malla.py:94 punto más cercano en NumPy	Integrar usos restantes; SAH y multihilo si hacen falta
+RS-P3	mejoras	3	Vigente	C	954682c2 (24/12) mide ~20 ms de rearmado del lienzo, meta < 5 ms	No se llegó a la meta de repintado
+RS-X2	mejoras	3	Vigente	C	grep «volumen» en io_archivos/proyecto.py: nada (no se guarda); meta ≤1,5 s sin medir	Guardar volumen, cajas baratas y medir
+RS-X3	mejoras	3	Vigente	C	954682c2 (24/12): rearmado ~20 ms, «la meta de 8 ms no se alcanza»; scripts/medir_paint_boceto.py	Meta 8 ms con 400 curvas sin alcanzar
+RS-X5	mejoras	3	No se pudo comprobar	C	nucleo/render_cpu.py:579 _TOPE_BYTES_CARAS = 32 MB (no 256)	Falta medir set_modelo con 500 mil triángulos (<= 50 ms) y probar 256 MB.
+RS-X7	mejoras	3	No se pudo comprobar	C	meta de tiempo; FL-3c anota motor_impreso lento, sin medición nueva	Falta medir motor_impreso paso 73 y gatoRL en la PC
+RS-X6	mejoras	3	No se pudo comprobar	C	ui/visor3d.py:1062-1074 reusa mallas caras por huella (B-1610); tests/test_trabajador_persistente.py:254	Falta medir si tras Esc todavía se vuelve a mallar.
+CPP-P17	mejoras	3	Vigente	D	hecho en geometria.py:1331 y fijaciones.py:631; geometria.py:2713 (_adentro) aún arma uno por punto	Solo queda _adentro (poco peso)
+CPP-C5	mejoras	3	Ya no válida	D	mejoras.md:303 solo dice «Ver CPP-P17» (fila 302, Parcial)	Duplica CPP-P17
+CPP-P18	mejoras	3	Vigente	C	grep cKDTree en nucleo/superficies.py y solidos_crear*.py = 0	Encadenado de aristas sigue O(n²)
+CPP-P20	mejoras	3	Vigente	C	ui/render.py:430 caché de mallas propia; BRepMesh por cuerpo en nucleo/geometria.py	Un BRepMesh por lote y caché compartida entre visores
+CPP-C1	mejoras	3	Vigente	D	sin código C++; solo lectura en bloque Python (geometria.py:3322)	Extracción C++ con id de cara sin hacer.
+CPP-C2	mejoras	3	Vigente	C	nucleo/analisis.py:564 _props_nodos evalúa nodo por nodo en Python	Evaluación de superficies por lote sin empezar
+CPP-P23	mejoras	3	Vigente	C	nucleo/dibujo.py:364 elige por es_forma_libre solo el proceso aparte; lo no libre va por HLR exacto	Elegir HLR rápido para superficies que no son libres
+CPP-C3	mejoras	3	Vigente	C	solo ayudantes de mallado al importar STEP (calculo_aislado.py:503); sin pool general	Pool por cuerpos o vistas; se solapa con CPP-F1
+CPP-C4	mejoras	3	Vigente	C	Las booleanas ya van en el cálculo en segundo plano; analisis.seccion (analisis.py:1459) no se cancela	Falta cancelar la sección y confirmar la booleana
+CPP-F1	mejoras	3	Vigente	C	calculo_aislado.py:503 pool solo para STEP; nucleo/dibujo.py:366 HLR de a una vista	Pool de teselado/HLR y Cancelar en vistas
+CPP-P21	mejoras	3	Vigente	C	nucleo/analisis.py:1468-1477 seccion() hace Section y además booleano; api/herramientas_analisis.py:344 la usa	La vista ya usa seccion_visual (B-307); queda el doble cálculo por API
+AUD-6	mejoras	2	Vigente	C	nucleo/analisis.py:1013 _es_concava recorre las aristas de la cara por cada arista	Indexar orientación por cara y mapa por empalme; 2000 agujeros < 1 s
+T-21	mejoras	2	Vigente	C	nucleo/revision.py:462 solo recuerda el tope agotado; la primera vez se espera igual	Evitar el tope inicial por cada rosca distinta
+T-22	mejoras	3	Vigente	C	api/registro.py:312-318 arma «no es {esperado}» con el esquema crudo	Traducir el tipo esperado a palabras.
+T-23	mejoras	2	Vigente	A	api/herramientas_boceto.py:1145 create_construction_plane acepta name sin validar XY/XZ/YZ/O	Rechazar o avisar: se usa el plano de origen sin aviso
+NOV-tip-1	mejoras	3	No se pudo comprobar	C	títulos compactados: test_b1200_b1201_ventana_chica.py:146 (letra 150); B-1375 botón espacio	Arreglo en main, falta medir ancho mínimo a 150 %
+B-2312	faltantes	2	Arreglada, sin integrar	B	05c2a4337 / 18f5dca96 (item/B-2269, en la PC); main no tiene el plugin ni sdk.FlechaVista	PROJECT_LOG: 40/40 verdes; falta integrar e impresión real.
+ASM-19	faltantes	2	Resuelta (en main)	B	ui/ventana.py:713,3624 y cinta_datos.py:54-57 contactos activables; tests/test_h119_contactos.py (8ebae1a24)	H-119 hizo «Activar contactos» (lo único que quedaba); contactos en Estudio de movimiento siguen en SC6.
+ASM-24	faltantes	3	Vigente	C*	fila puesta por 10a6c72a2 (verificada 2026-12-13); sin commit posterior; `tests/test_asm18_nuevo_componente.py`; docs/brechas_ensamblar.md § ASM-18	control mecánico
+P-436	faltantes	3	Vigente	B*	fila puesta por bc0957f44 (verificada 2026-12-11); sin commit posterior; pedido «Smart Gizmo» de Gerardo (fuera del repo)	control mecánico
+P-256	faltantes	3	Vigente	C	ui/visor3d.py:3749-3750 captura_png = grabFramebuffer (ventana.py:4717), con rejilla y ejes	Miniatura limpia y prueba del novato (UX-19)
+P-196	faltantes	3	Vigente	C	git grep 'Qué desea' en clon/omnicad: nada	Diálogo de documento nuevo sin programar.
+P-205	faltantes	2	Ya no válida	C	evidencias/reportes_pc/2026-11-20_incrementos/resumen.md:7: Fusion NO salta al arrastrar puntos; 41e6fc30f «P-205 cerrado»	Fila sobrante; borrarla (centro de círculo sin probar).
+P-198	faltantes	3	Vigente	C	ui/superposiciones.py:709-710 sombra de objeto y oclusión en gris; :719-720 ejes/puntos de usuario	La barra existe; falta la comparación y lo que está en gris
+P-199	faltantes	3	Vigente	C	ui/panel_datos.py:1-6 solo recientes con miniatura, nombre y fecha	Faltan ficha, historial de versiones, hitos y rejilla/lista
+P-22a	faltantes	3	Vigente	C	grep modo seguro|arranques fallidos|safe_mode: nada	Contador de arranques fallidos y modo seguro
+P-23c3	faltantes	3	Vigente	C	timeline/documento.py:319-325 grupos planos (solo «pasos»); grep anidad|subgrupo: nada	Grupos anidados
+P-25f	faltantes	2	Vigente	C	git grep 'fastener_stack|Pila de fijadores' en clon/omnicad: nada	No existe el análisis de pila de fijadores.
+P-25h	faltantes	3	Vigente	C	git grep 'Arrastre de componentes|arrastre_componentes' en clon/omnicad: nada	Falta la casilla en SELECCIONAR.
+P-11g	faltantes	3	Vigente	C	io_archivos/f3d_nativo.py:25 «Qué NO trae … los nombres de los cuerpos»	Faltan nombres de cuerpos del .f3d.
+P-23c2	faltantes	3	Vigente	B	ui/acciones_navegador.py:216-217 Copiar y Cortar en gris	Falta portapapeles paramétrico
+P-25e	faltantes	2	Vigente	C	Restricción de componentes ya está (cinta_datos.py:42, tipo Tangente); «Relación de tangente» no existe (git grep)	Falta solo la Relación de tangente
+P-25e2	faltantes	3	Vigente	C	cinta ya activa (ui/ventana.py:713-718, H-119 8ebae1a24); acciones_navegador.py:202,263 siguen en gris	Solo queda activar las 2 entradas del menú del navegador
+P-11h	faltantes	3	Vigente	C	io_archivos/f3d_historial.py:8-11 operaciones no se traducen	Descifrar operaciones y referencias.
+P-11m	faltantes	2	Vigente	C	io_archivos/f3d_bocetos.py:9-10 declara que no salen	Trazos abiertos, construcción, cotas, restricciones y nombres de bocetos .f3d
+P-11i	faltantes	3	Vigente	C	io_archivos/f3d_nativo.py:24 y :434 leen solo el diseño principal del .f3z	No se decodifica la disposición de los diseños externos
+P-12h	faltantes	2	Vigente	C	solo draw_spiral 2D (herramientas_boceto_extra.py:17); sin hélice 3D de boceto (git grep)	Falta hélice 3D como trayectoria (Bobina sólida sí existe)
+P-262	faltantes	3	Vigente	B*	fila puesta por 691634dc3 (verificada 2026-12-04); sin commit posterior; tests/test_voronoi_organico.py	control mecánico
+P-27-6	faltantes	3	Vigente	C	grep cone|wedge|pyramid|capsule|pirámide en primitivas y api: nada	Cono, pirámide, cuña y cápsula
+P-612	faltantes	2	Vigente	C	nucleo/superficies.py:868 «La cara no se prolonga para «Suave»»	Solevación Suave contra cono sigue dando error
+H-105	faltantes	2	Vigente	C	ui/comandos/superficie.py:53-58 y timeline/ops_superficie.py: lado 2 solo con distancia	Confirmar en Fusion Al objeto/Todo por lado y construir
+H-83	faltantes	2	Vigente	B	api/herramientas_solido.py:35 Operacion sin new_component (revolve, sweep)	Falta Revolución, Barrido y superficie extruida
+H-84	faltantes	2	No se pudo comprobar	C	tests/test_h84_cadena_tangente.py	Falta confirmar en Fusion la conicidad de curvas abiertas
+H-121	faltantes	2	Vigente	B*	fila puesta por dce9e4dc5 (verificada 2026-12-07); sin commit posterior; `clon/omnicad/nucleo/solidos_crear_solevacion.py`; `clon/omnicad/api/herramientas_solido.py`; `clon/omnicad/ui/comandos/asas_extra.py`; `clo	control mecánico
+H-122	faltantes	2	Vigente	B*	fila puesta por 9902638a3 (verificada 2026-12-07); sin commit posterior; `clon/tests/test_h91_solevacion_condiciones.py`; `clon/omnicad/nucleo/superficies.py`	control mecánico
+H-19	faltantes	2	Ya no válida	C	tests/test_b71_cadena.py::test_b71_biela_manivela acciona la manivela y la corredera sigue (lazo cerrado)	Biela-manivela sale con lazo cerrado; vínculo no lineal no hace falta.
+H-4	faltantes	2	Vigente	C	faltantes.md H-4: catálogo local sin definir; tests/test_duplicar_con_uniones.py cubre solo parte	Falta catálogo local y ampliar duplicado, asociación y destinos.
+H-76	faltantes	3	Vigente	C	nucleo/intercambio.py:72-113 STEP sin XCAFDoc_ColorTool al escribir; OBJ con color por cuerpo (exportar.py:124)	STEP sale sin colores; faltan colores de caras y confirmar en Fusion.
+H-114	faltantes	2	Vigente	C	git grep rosca en ui/visor3d*.py sin dibujo cosmético; comando.py:2740 solo modelada	Falta dibujar surcos con Modelado sin tildar
+BOC-85	faltantes	2	Arreglada, sin integrar	B	cb7b05d2 (item/BOCETO-50) + tests/test_boceto_50_elipse.py; no está en main	Integrar; falta probar en ventana real.
+BOC-86	faltantes	2	Arreglada, sin integrar	B	782eb986 + 398e7980 (item/BOCETO-50): cotas 3D en ui/triada3d.py; no está en main	Integrar; falta Windows y prueba del novato.
+SUP-14	faltantes	2	Vigente	C	nucleo/superficies.py:2257 parche: continuidad por arista, sin peso	Peso G1/G2 por arista
+SUP-17	faltantes	2	Vigente	C	api/herramientas_superficie.py:459 edge_alignment="align"; UI superficie.py:421 primera opción «alinear»	Free Edges por defecto sin tocar recetas viejas
+SUP-32	faltantes	2	Vigente	C	nucleo/superficies.py:2431 reglada() sin cara de esquina redondeada	Falta la esquina redondeada sin inglete
+SOL-8	faltantes	2	Vigente	C	nucleo/solidos_crear_barrido.py:371-415 barrer_cuerpo une copias (shortcut)	Barrido exacto de cuerpo
+SOL-22	faltantes	3	Vigente	C	ui/comandos/modificar.py:519 formas de celda sin Octeto ni Panal; grep Restablecer: nada	OctetoTruss, Panal, paneles, asas y Restablecer
+SOL-24	faltantes	3	Vigente	C	api/herramientas_reconocer.py:182 simetrías, patrones y revoluciones parciales solo se informan	Falta rehacerlos y ampliar reconocimiento.
+SUP-27	faltantes	2	Vigente	C	ui/cinta_datos.py:124-143 SUPERFICIE + COMPARTIDOS	Faltan Derivar, Patrón, Llenado, Chaflán, Quitar, Material, Administrar, Lista; Simetría ya está
+SUP-30	faltantes	2	Vigente	C	ui/comandos/superficie.py:277 «Agrupar aristas» sigue encendido (spec: apagado)	Quedan valores por defecto y paneles de material/aspecto
+ASM-17	faltantes	2	Vigente	B	timeline/ops_ensamblar.py:1571-1572 «cono, toro o círculo piden plano»	Ampliar Tangente y animar/editar límites.
+CF-6	faltantes	3	Vigente	C	grep «Qué desea|qué querés diseñar» en clon/omnicad: nada	Diálogo de tipo, unidades y plantilla al crear
+ASM-16	faltantes	2	Vigente	B	ui/visor3d.py:2250 elegir_entidad ignora `transformaciones` (solo cuerpo_bajo_cursor :1790 las usa)	Elegir en el visor con posición sin capturar.
+FU-14	faltantes	2	Vigente	C	ui/acciones_navegador.py:289 «Cambiar al modelado directo» en gris	Falta modo sin historial
+FU-8	faltantes	3	Vigente	C	io_archivos/f3d_historial.py:1-12 solo informa cobertura; no traduce operaciones	Historial del .f3d sigue sin traducirse.
+F6	faltantes	3	Vigente	C	git grep -i 'rebanar|cortes paralelos' en clon/omnicad: nada	No existe Rebanar (N cortes paralelos).
+F2	faltantes	3	Vigente	C	ui/comandos/revision.py:115-153 sin lista con clic ni mapa de espesor	Se solapa con B2
+F8	faltantes	3	Vigente	C	api/herramientas_ensamble.py:1182 create_motion_link solo ratio; sin tipos cremallera/tornillo/correa	Faltan tipos propios con relación automática.
+F21	faltantes	3	Vigente	C	grep xor/fragmento/incrustar en clon/omnicad: nada	Solo si Gerardo lo pide
+PL8	faltantes	3	Vigente	C	timeline/ops_solido.py:1128,1166 copias ligeras solo de cuerpos	Instancias de curvas de boceto y de operaciones
+B12	faltantes	3	Vigente	C	grep esparcir/scatter en clon y patrones_pro = 0	Copias sobre superficie con densidad y semilla
+B10	faltantes	3	Vigente	C	api/herramientas_boceto3d.py:573 project_to_surface solo proyecta curvas; grep shrinkwrap = 0	Falta ajustar mallas y puntos (cercano/eje/normal)
+B2	faltantes	3	Vigente	C	ui/comandos/revision.py:115-153 informe en texto (Info) y puntos/líneas; sin lista con clic ni mapa	Lista con clic por problema y mapa de color
+B7	faltantes	3	Vigente	C	git grep 'barra de imanes|BarraImanes' en clon/omnicad: nada (tríada ya engancha, 5682cc41b)	Falta la barra de imanes (perpendicular, varios a la vez).
+RH1	faltantes	3	Vigente	C	grep mezcla de superficies en clon y plugins = 0	Mezcla G0-G3 sin empezar
+RH2	faltantes	3	Vigente	C	grep igualar/match_surface = 0	Match de superficie o curva sin empezar
+RH4	faltantes	3	Vigente	C	nucleo/envolver.py solo desenrolla caras para bocetos; grep unroll/squish = 0	Falta aplanar con mapa de distorsión y exportar DXF
+RH5	faltantes	3	Vigente	B	move_faces (herramientas_solido_extra.py:693) y offset_faces ya mueven y desfasan caras	Falta editar el agujero como tal (copiar, Ø, profundidad) y mover aristas
+RH7	faltantes	3	Vigente	C	grep deformar/OpDeformar/jaula: no hay operación	Operación Deformar completa
+RH6	faltantes	3	Vigente	C	ui/cinta_datos.py:66-68 solo por nombre, tamaño y límite	Duplicados, chicos, malos, no manifold, planos, color/material
+RH8	faltantes	3	Vigente	C	grep cortina/red de curvas/por puntos en superficie = 0	Red, entre curvas, extrusión a punto, cortina, por puntos
+RH9	faltantes	3	Vigente	C	sin mover CV de caras ni reconstruir/caída suave (grep SetPole/control_points en api/ y ui/)	Edición por puntos de control de curvas 3D y caras incompleta
+SC6	faltantes	3	Vigente	C	contactos andan en drive_joint/arrastre (H-119); ui/estudio_movimiento.py no los usa (grep 'contact': nada)	Solo falta contactos en Estudio de movimiento; el botón ya no está gris.
+SC8	faltantes	3	Vigente	C	api/herramientas_ensamble.py:1182 solo ratio; no existe leva (grep 'leva' en ensamblar: nada)	Falta leva; tornillo sale a mano con vínculo en la misma unión.
+SC3	faltantes	3	Vigente	B	grep BRepTools_History/Generated: no se usa para nombrar en timeline/entidades.py	Nombres persistentes por historia del kernel
+SC1	faltantes	3	Vigente	D	grep run_reference_tests|esperado.json en clon y scripts: nada	Suite de piezas con valores analíticos
+SC5	faltantes	3	Vigente	C	timeline/documento.py:1170-1173 columnas solo «parametro» y «suprimir»	Material y aspecto por cuerpo
+CPP-F2	faltantes	3	Vigente	D	sin CMakeLists ni pybind11 en clon/	Bloqueado: falta permiso para cabeceras OCCT
+P-479	despues	3	Vigente	C	grep jaula/deformación libre/ffd en nucleo/ y api/: sin motor de deformación	Falta el motor y exponerlo en el SDK
+P-480	despues	3	Vigente	C	grep pincel/brush/sculpt en nucleo/ y api/: sin resultados	Falta el pincel de malla local
+P-481	despues	3	Vigente	C	clon/omnicad/nucleo/analisis.py es análisis visual; sin mallado FEM ni solver (grep calculix/gmsh vacío)	Falta motor FEA propio
+P-190	despues	3	Vigente	C	clon/omnicad/ui/guardar_malla.py:42-45 ya tilda los visibles (B-942); :88 setDecimals(9) sigue	Queda solo mostrar la desviación con 1 decimal
+P-576	despues	3	Vigente	C	clon/omnicad/ui/acciones_navegador.py:232 no_disponible «Seleccionable/no seleccionable»; :506 el visor no elige lienzos	Falta elegir el lienzo en el visor, casilla y menú
+P-577	despues	3	Vigente	C	clon/omnicad/ui/render.py:1964 «las imágenes de referencia no se renderizan»	Falta pintar el lienzo en el render y su casilla
+B-414	despues	3	No se pudo comprobar	C	clon/omnicad/ui/registro_uso.py:276-280 muestra «El registro de uso está pausado» 10 s (código del 05/11, anterior al reporte)	Aviso en main; falta ver en Windows por qué E11 no lo vio
+B-415	despues	3	No se pudo comprobar	C	Sin código que arranque minimizado identificado; solo se vio lanzando desde la shell de E11	Falta probar en Windows lanzando desde una shell
+P-155	despues	3	No se pudo comprobar	A	clon/omnicad/nucleo/aislado.py:recoger() da TareaAislada si el trabajador cae; sin prueba de disco lleno ni test	Falta reproducir con disco lleno (rosca) y ver que no quede «Calculando…»
+B-240	despues	3	No se pudo comprobar	B	Fila sin causa hallada; docs/auditoria_renderizar.md es la única evidencia, el código no alcanza para decidir	Falta reproducir en Windows: RENDERIZAR con controles invertidos y visor negro
+P-1c	despues	3	No se pudo comprobar	C	clon/omnicad/ui/__init__.py:8-22 fuerza xcb si hay DISPLAY; Wayland nativo sin probar	Arreglo en main (xcb); falta probar en Linux con Wayland nativo
+B-378	despues	3	Vigente	C	scripts/caza/conocidos.json:3 sigue como «colgado» (create_volumetric_lattice); corpus b378_reticula_lenta.json	Retícula volumétrica lenta con valores por defecto, sin estimación previa
+B-482	despues	3	Vigente	C	nucleo/solidos_crear_plastico.py:23-41 y solidos_crear_nervios.py:180-182 sin tope de altura ni de grosor; sin commits de arreglo	Falta avisar Saliente h1000/D100 y Nervio 100, signo del desmoldeo y nombre de la regla
+P-8c	despues	3	Vigente	C	grep primer arranque/bienvenida en omnicad/: solo tiempos de plugins	Falta el asistente de primer arranque.
+P-9f	despues	3	Vigente	C	ui/temas.py:143 temas = colores; la fuente va en Preferencias (pagina_apariencia.py:29); sin imagen de fondo	Falta fondo con imagen y tipografía ligada al tema.
+P-12e	despues	3	Vigente	D	.github/workflows: solo instaladores.yml y pruebas.yml; sin página web	Falta la web y su Action
+P-25d	despues	3	Vigente	C	clon/omnicad/deshabilitado.py:34 «Administrar materiales» (P-25d)	Faltan Organizar y Administrar materiales
+P-27-13	despues	3	Resuelta (en main)	B	plugins_de_fabrica/organizador_3d (placas); clon/omnicad/ui/ventana.py:4814-4819 abre en slicer; tests/test_guardar_malla.py:255	Acomodo en la cama y abrir en el laminador ya están
+P-27-14	despues	3	Vigente	C	grep qrcode/realidad aumentada: solo exportar GLB	Falta el QR/AR
+P-27-15	despues	3	Vigente	C	Duplica B6 (MP4 y cámara en ruta) y KS8 (giratoria 360°)	Una sola tarea con B6: se borran juntas
+P-28b	despues	3	Vigente	C	clon/omnicad/ui/comandos/engranaje.py sin galería ni imágenes	Falta la galería
+P-29-1	despues	3	Vigente	B	grep impresora/boquilla/encogimiento en clon/omnicad: sin perfil (solo calibracion.py, holguras)	Falta perfil de impresora y material, con aviso «no entra» y encogimiento.
+P-29-4	despues	3	Vigente	C	plugins_de_fabrica/cortar_unir/.../conectores.py:113 _iman (solo como conector); núcleo sin bolsillos	Faltan bolsillos para insertos, tuercas y rodamientos.
+P-29-5	despues	3	Vigente	B	grep gota/teardrop/compensación de agujero en omnicad/: 0 resultados	Falta gota, puentes y compensación en Agujero.
+P-2a	despues	3	Vigente	C	único QTranslator: ui/captura.py:51 (botones de Qt); sin .ts/.qm en clon/	Falta traducir la interfaz y elegir idioma.
+P-2b	despues	3	Vigente	C	grep «--lang» en omnicad/: 0 resultados; api/errores.py solo español	Falta inglés en mensajes, CLI y MCP.
+P-27-1	despues	3	Vigente	C	plugins_de_fabrica/cortar_unir/omnicad_plugin_cortar_unir/motor.py:37-48: 10 uniones (milano, encastre, bayoneta)	Queda solo cubo, octágono y puzzle
+P-27-2	despues	3	Vigente	C	grep molde/colada/venteo: solo desmoldeo	Falta todo
+P-27-3	despues	3	Vigente	C	grep canales internos/autoportante: vacío	Falta todo
+P-27-4	despues	3	Vigente	C	grep jarrón/maceta: vacío (organizador_3d es acomodo de placas, no generador)	Falta todo
+P-27-5	despues	3	Vigente	C	Sin generador de rótula/bisagra/pasador (solo uniones de ensamble, herramientas_ensamble.py)	Falta todo
+P-27-7	despues	3	Vigente	C	api/herramientas_dividir.py:48-54 split_body solo plano, cara o cuerpo	Falta cortar por curva cerrada
+P-27-8	despues	3	Vigente	C	clon/omnicad/nucleo/envolver.py mapea boceto/repujado sobre cara curva; no curva un cuerpo 3D	Perfiles 2D sí (Repujado); falta curvar un cuerpo/insignia 3D
+P-27-9	despues	3	Vigente	C	grep relieve desde imagen/litofanía: vacío	Falta todo
+P-27-10	despues	3	Vigente	C	clon/omnicad/nucleo/calcomanias.py:1 pone imagen en una cara; sin textura repetida ni geométrica	Falta textura que cubra caras
+P-27-11	despues	3	Vigente	C	clon/omnicad/nucleo/malla.py:823-833 ya exporta 3MF con color por cuerpo (m:colorgroup); sin pintar ni separar	Faltan pintar regiones y separar por color
+P-27-16	despues	3	Vigente	C	clon/omnicad/io_archivos/gltf.py solo exporta; abrir_externo.py:40 sin .glb ni textura	Falta importar con color de textura
+P-28c	despues	3	Vigente	C	clon/omnicad/nucleo/engranajes.py:364-422: solo recto/helicoidal y su par	Faltan las variantes
+P-28h	despues	3	Vigente	C	clon/omnicad/nucleo/engranajes.py:422 cremallera(...) sin hélice	Solo cremallera recta
+P-29-2	despues	3	Vigente	B	grep filamento/peso_estimado/orientación recomendada en omnicad/: 0 resultados	Falta orientar la pieza y estimar filamento, peso y tiempo.
+P-29-3	despues	3	Vigente	C	grep create_enclosure/organizer/lid en api/: nada; plugins_de_fabrica sin caja paramétrica	Box Builder PRO existe como rueda fuera del repo; el núcleo solo tiene create_box.
+P-3a	despues	3	Vigente	C	grep import bpy/add-on de Blender en omnicad/: 0 resultados	Falta el add-on; se solapa con PL10 (conviene unir las filas).
+P-4c	despues	3	Vigente	C	nucleo/render_cpu.py:13 «No es un trazador de rayos»	Falta el motor 3.
+P-25i	despues	3	Vigente	C	clon/omnicad/deshabilitado.py:32-33 Crear forma y placa de circuito grises	Siguen grises (la placa quizá sobre tras quitar ELECTRÓNICA)
+P-25j	despues	3	Vigente	C	Sin módulo de subdivisión/T-splines en nucleo/	Todo falta (ojo: solo OpenCascade)
+P-27-12	despues	3	Vigente	C	clon/omnicad/nucleo/revision.py:960-1026 solo detecta voladizos; no genera soportes	Falta generar soportes
+P-28d	despues	3	Vigente	C	clon/omnicad/nucleo/engranajes.py sin cónicos	Falta todo
+P-28e	despues	3	Vigente	C	clon/omnicad/nucleo/engranajes.py sin sin fin ni corona	Falta todo
+P-28f	despues	3	Vigente	C	clon/omnicad/nucleo/engranajes.py sin planetarios	Falta todo
+P-28g	despues	3	Vigente	C	clon/omnicad/nucleo/engranajes.py sin especiales	Falta todo
+P-28i	despues	3	Vigente	C	clon/omnicad/nucleo/engranajes.py sin Ginebra/trinquete/escape	Falta todo
+P-26d	despues	3	Vigente	D	instalador/ tiene windows y linux, no macos	Bloqueado: cuenta Apple Developer
+P-25g2	despues	3	Vigente	C	grep mcmaster/traceparts: vacío	Bloqueado: servicios en línea
+MP1	despues	3	Vigente	C	SDK de plugins da panel, pestaña y compartir (sdk.py:345); crear el mini programa desde la app no existe	Falta crear desde la app y GH7
+RI-2	despues	3	Vigente	C	api/herramientas_reconstruir.py:367 «Superficies libres y roscas no se recuperan»	Faltan cortes oblicuos, revolución+prisma, esquinas esféricas y moleteados.
+RI-3	despues	3	Vigente	B	grep reconstruir_malla/Reconstruir sólido en omnicad/ui: 0; solo API	Falta el comando en MALLA.
+RI-4	despues	3	Vigente	C	docs/plan_reconstruir_solido.md; api/herramientas_reconstruir.py sin parámetros con nombre ni patrones	Falta resultado paramétrico.
+RI-5	despues	3	Vigente	C	grep reconstru en omnicad/asistente: 0 resultados	Falta la IA en la reconstrucción.
+RI-6	despues	3	Vigente	C	api/herramientas_reconstruir.py:389 rechaza superficie libre	Falta superficies libres.
+ESC-1	despues	3	Vigente	D	docs/plan_escaneo_celular.md § Fases; prueba física sin hacer, sin código de escaneo	Bloqueado: prueba real con celular
+ESC-2	despues	3	Vigente	C	grep escanear/fotogrametr en clon/omnicad: sin comando Escanear pieza	Falta importar escaneo con fondo y escala
+ESC-3	despues	3	Vigente	C	grep marcadores/aruco: sin resultados	Falta la hoja con marcadores
+ESC-4	despues	3	Vigente	C	Sin código de video a cuadros (grep escaneo)	Falta elegir cuadros nítidos
+ESC-5	despues	3	Vigente	C	Sin motor local de video a malla (grep fotogrametr)	Falta el motor
+ESC-6	despues	3	Vigente	C	Sin guía de captura por IA (grep escaneo)	Falta la guía
+ESC-7	despues	3	Vigente	C	Sin servidor de red local ni QR (grep qrcode vacío)	Bloqueado: exige aprobar servidor en la red
+ANI-1	despues	3	Vigente	C	clon/omnicad/ui/animacion.py sin navegador ni comentarios (grep vacío); docs/brechas_animacion.md:25	Falta Navegador y Comentarios en ANIMACIÓN
+ANI-2	despues	3	Vigente	C	clon/omnicad/ui/animacion.py:801 («Explosión manual»,) sin comando, gris	Falta explosión manual y barra de explosión
+ANI-3	despues	3	Vigente	C	clon/omnicad/ui/animacion.py:802 («Aspecto»,) y («Mostrar trayectorias»,) grises	Faltan aspecto y trayectorias en el guion
+ANI-5	despues	3	Vigente	D	scripts/prueba_ui/asas.py:610 solo prueba Transformar; no hay guion completo con publicación	Falta la pieza de ANIMACIÓN con publicar
+MAL-2	despues	3	Vigente	C	clon/omnicad/deshabilitado.py:36-38 Edición directa, Alinear y Extruir textura; ui/cinta_datos.py:165,168	Tres botones en gris sin comando
+CFG-1	despues	3	Vigente	C	clon/omnicad/deshabilitado.py:35 «Crear reglas de configuración» (CFG-1); ui/cinta_datos.py:15	Faltan las reglas de configuración
+CF-1	despues	3	Vigente	C	clon/omnicad/ui/dibujo.py:1455 solo DialogoHoja/DialogoVista; sin diálogo Crear dibujo completo	Falta el diálogo completo
+CF-2	despues	3	Vigente	C	clon/omnicad/ui/dibujo.py:1381 DialogoVista: estilo, escala, tangentes y marcas; faltan calidad, vistas guardadas, referencias	Panel Vista de dibujo incompleto
+CF-3	despues	3	Vigente	C	clon/omnicad/ui/dibujo.py:475 «Cota en cadena» y «Corte de cota» grises; sin cota automática ni ordenar	Menú COTAS incompleto
+CF-4	despues	3	Vigente	C	clon/omnicad/ui/dibujo.py ítems grises «Extensión de arista», «Renumerar» y otros sin comando	Notas, tablas y símbolos incompletos
+CF-5	despues	3	Vigente	C	clon/omnicad/ui/dibujo.py:479 «Exportar DWG» y «Exportar CSV» grises	Faltan DWG/CSV y resto de hojas/cinta
+CF-9	despues	3	Vigente	C	clon/omnicad/ui/ventana.py:4980-4999 Insertar malla solo pide archivo y unidades; sin Suavizar contorno ni Puente	Faltan Suavizar, Puente y colocación al insertar
+CF-10	despues	3	Vigente	C	clon/omnicad/nucleo/analisis.py:139 definir_material solo nombre, densidad y color	Faltan explorador, propiedades térmicas/mecánicas y bibliotecas
+CF-13	despues	3	Ya no válida	C	Modelado automatizado es diseño generativo: Gerardo quitó ese espacio (idea 17, 4616c1373); sin código	Descartable por el recorte a impresión 3D (criterio inferido, confirmar)
+CF-14	despues	3	Ya no válida	C	Idea 17 (ideas_gerardo.md:30): ELECTRÓNICA quitada en P-556 (4616c1373); ui/cinta_datos.py:196	Descartada por Gerardo el 17/12
+PLA-1	despues	3	Vigente	C	timeline/ops_solido.py:1997 OpGrampa: hay tipos, ángulo e invertir; sin radio de base ni modos de selección/giro	La grampa ya está en la cinta (ui/cinta_datos.py:149); faltan radio de base, selección Manual y giros.
+PLA-3	despues	3	Vigente	C	timeline/ops_solido.py:1852 OpSaliente sin lado 2, fijador, escariado ni nervios	Falta todo lo de «Queda».
+PLA-4	despues	3	Vigente	C	api/herramientas_solido_extra.py:289: ya hay lip_and_groove; sin cadena tangente, guía de cara ni avanzado	Labio y acanalado hecho; faltan las tres opciones de «Queda».
+PLA-5	despues	3	Vigente	C	ui/comandos/plastico.py AdministrarReglasPlastico: solo crear y borrar (hay reglas de fábrica)	Faltan árbol, editar, copiar, selección en lienzo y quitar en navegador.
+PLA-7	despues	3	Vigente	C	grep expandir/dirección perpendicular en ui/comandos/plastico.py (PatronGeometrico): 0	Faltan esas opciones y probar caras curvas en Fusion.
+PLA-8	despues	3	Vigente	C	ui/comandos/crear.py:1843: 4 formas, 6 orientaciones y origen; sin modo de desfase, redondeo ni cotas vivas	Faltan tipos fijos, desfases, redondeo y cotas en vivo.
+PLA-9	despues	3	Vigente	C	despues.md Parcial; último trabajo ca87869b7 (3/11) dejó la fila abierta; cinta_datos.py:109	Faltan componentes, asas, selección, caras vecinas y chaflanes contiguos.
+PLA-10	despues	3	Vigente	C	grep buscar/favoritos/imperial en ui/comandos/fijacion.py: 0; nucleo/fijaciones.py:58 solo métrico	Falta búsqueda, imperial, árbol, favoritos y filtros.
+PLA-11	despues	3	Vigente	C	grep «Convertir en operaci»/DM en ui/panel_timeline.py: 0 resultados	Falta comprobar en Fusion y construirlo.
+PLA-12	despues	3	Vigente	B	api/herramientas_malla.py:492 convert_mesh method solo faceted/prismatic	Falta método Orgánico, Paramétrica/Base, resolución y preprocesar agujeros.
+PLA-13	despues	3	Vigente	C	grep \bpmi\b en omnicad/: 0 resultados	Falta PMI.
+EXT-1	despues	3	Vigente	C	grep anidaci/nesting en omnicad/: 0 resultados	Falta decidir alcance y programar.
+EXT-2	despues	3	Vigente	C	grep pandeo/análisis modal en omnicad/: 0 resultados	Sin simulación avanzada; la versión sale sin FEM.
+EXT-3	despues	3	Vigente	C	grep generativo en ui/cinta.py: sin comando	Falta decidir alcance.
+EXT-4	despues	3	Vigente	D	sin código PLM/nube en omnicad/	Sigue pendiente decidir si se hace.
+FU-12	despues	3	Ya no válida	C	Duplica F19 (simulación), F20 (CAM, descartado) y P-25j (Forma)	Fila repetida
+F15	despues	3	Vigente	C	grep xlsx/openpyxl en clon/omnicad: vacío	Faltan XLSX y familias de piezas
+F13	despues	3	Vigente	C	grep «lista de cortes»/inglete de perfiles: solo ingletes de chaflán	Falta estructura de perfiles
+F1	despues	3	Vigente	C	clon/omnicad/nucleo/engranajes.py:53-54 ISO 606 ya verificado (10/10); grep polea/correa vacío	Queda solo la polea dentada
+F9	despues	3	Vigente	C	clon/omnicad/ui/dibujo.py «Vista de rotura» y «Cota en cadena» grises; sin soldadura ni acabado	Todo lo pedido sigue faltando
+F23	despues	3	Vigente	C	grep «curva sobre malla»: sin resultados	Falta curva sobre malla
+F22	despues	3	Vigente	C	clon/omnicad/io_archivos/abrir_externo.py:40 PLY solo como malla; sin nube de puntos ni .scad	Faltan nube de puntos y .scad
+F19	despues	3	Vigente	C	grep calculix/gmsh: vacío; SIMULACIÓN sin contenido (cinta_datos.py:196)	Bloqueado: FEM
+F20	despues	3	Ya no válida	C	FABRICACIÓN quitada de la cinta por Gerardo (P-556, 4616c1373; ideas_gerardo.md:30)	CAM descartado por el recorte a impresión 3D
+PL10	despues	3	Vigente	C	grep Blender/bpy en omnicad/: sin puente; cinta sin «Enviar a Blender»	Falta add-on, botón y refresco en vivo.
+PL12	despues	3	Ya no válida	C	despues.md: SC11 pide lo mismo (SpaceMouse) y con más detalle	Duplica SC11; dejar una sola fila.
+B6	despues	3	Vigente	C	grep mp4/ffmpeg en clon/omnicad: vacío (animación solo gif/png)	Faltan MP4, cámara en ruta y suavizado editable
+B11	despues	3	Vigente	C	clon/omnicad/nucleo/celosias.py rellena sólidos con campos; nada convierte aristas del modelo en varillas	Falta varillas desde aristas con nudos redondeados
+B1	despues	3	Vigente	C	grep «cycles» en clon/omnicad: sin resultados	Falta el render con Cycles externo
+B5	despues	3	Vigente	B	clon/omnicad/sdk.py:345 instalar_plugin, :2153 operaciones; ui/dialogo_plugins.py:241 «Activar»; clon/tests/test_sdk_paquetes.py:204	Una sola tarea con GH12: se borran juntas
+B13	despues	3	Vigente	C	grep displace/relieve por textura en nucleo/api/timeline: sin resultados; aspecto.relieve deshabilitado.py:20	Falta desplazar caras por textura
+B18	despues	3	Vigente	C	grep unwrap/mapeo UV en nucleo/api/timeline: solo np.unwrap de ángulos	Falta mapeo UV y proyecciones
+B4	despues	3	Vigente	C	clon/omnicad/io_archivos/vectorizar.py:134-135 un contorno con una sola esquina no se parte	Queda la punta única; la previa la daría la vista previa normal del comando (no mirada en pantalla)
+B3	despues	3	Vigente	C	clon/omnicad/io_archivos/gltf.py:17 «FBX y USD no se escriben»	Faltan FBX y USD
+B15	despues	3	Vigente	C	clon/omnicad/grafo/: sin nodos de campos, atributos, instancias ni zonas (solo «repetir» de listas)	Todo lo pedido sigue faltando
+B16	despues	3	Vigente	C	grep modo edición de malla: sin comandos de inset/bisel/cuchillo	Bloqueado: solo si Gerardo lo pide
+B17	despues	3	Vigente	C	grep pybullet/mujoco/cuerpo rígido: vacío; SIMULACIÓN sigue en cinta_datos.py:196 sin contenido	Falta motor de física (dependencia, pedir permiso)
+RH10	despues	3	Vigente	C	grep heightfield/mapa de altura en omnicad/: 0	Falta relieve desde imagen.
+RH15	despues	3	Vigente	C	grep orientar sobre/matriz sobre superficie en omnicad/: 0	Falta colocar y repartir sobre superficies.
+RH11	despues	3	Vigente	C	grep shrinkwrap/envolver malla en omnicad/: 0	Falta ShrinkWrap.
+RH21	despues	3	Vigente	C	grep mapeo UV/editor UV en omnicad/: 0	Falta UV y texturas.
+RH3	despues	3	Vigente	C	grep rhino3dm/.3dm en omnicad/: 0	Falta permiso de paquete y lector/escritor.
+RH22	despues	3	Vigente	C	grep nube de puntos/point cloud en omnicad/: 0	Depende de F22.
+RH19	despues	3	Vigente	C	grep SubD en omnicad/: 0	Falta decidir alcance.
+RH20	despues	3	Vigente	C	grep quad remesh/cuadrangula en omnicad/: 0	Falta decidir.
+NOV-brechas_rhino-1	despues	3	Vigente	D	sin código Notilus; fila sin clasificar	Solo clasificar: complemento naval, se puede descartar.
+NOV-brechas_rhino-2	despues	3	Vigente	D	sin código Notilus; fila sin clasificar	Solo clasificar: complemento naval, se puede descartar.
+NOV-brechas_rhino-3	despues	3	Vigente	D	sin código Notilus; fila sin clasificar	Solo clasificar: tuberías/HVAC, se puede descartar.
+GH7	despues	3	Vigente	C	docs/grafo.md:209; sin comando de grafo en ui/comandos/	Falta publicar grafo como comando
+GH11	despues	3	Vigente	C	api/herramientas_barrido.py:72 solo barre; herramientas_plugins.py:1069 optimiza tareas nativas, no el diseño	Falta ANALIZAR › Optimizar con objetivo
+GH4	despues	3	Vigente	C	docs/grafo.md:4 y 209 «El lienzo de nodos (GH4) todavía no existe»	Falta el lienzo
+GH9	despues	3	Vigente	C	docs/grafo.md:209 pendiente; sin clústeres en grafo/	Depende de GH4
+GH10	despues	3	Vigente	C	clon/omnicad/grafo/nodos_basicos.py:287 solo «repetir» lista; sin zonas ni campos	Faltan bucles y campos
+GH12	despues	3	Vigente	C	grep «nodo» en sdk.py/sdk_motor.py: el SDK no registra nodos del grafo	El gestor de plugins ya existe (B5); falta que aporten nodos
+GH3	despues	3	Vigente	C	grafo/nodos_*.py: sin solevación, revolución, barrido, división de curva, matrices ni lista de valores	Faltan esos nodos
+GH6	despues	3	Vigente	C	docs/grafo.md:209 pendiente; sin nodo de script en grafo/	Falta nodo Python con editor
+KS2	despues	3	Vigente	C	clon/omnicad/nucleo/render_cpu.py:197 ENTORNOS = degradados; sin lector .hdr	Faltan HDRI, giro y biblioteca propia
+KS7	despues	3	Vigente	C	clon/omnicad/ui/render.py sin apertura, enfoque ni DOF (u_desenfoque es del reflejo del suelo)	Faltan cámaras con DOF
+KS9	despues	3	Vigente	C	clon/omnicad/ui/render.py sin cola ni lotes (grep vacío)	Falta la cola de render
+KS10	despues	3	Vigente	C	clon/omnicad/ui/render.py sin variantes ni combinaciones (grep vacío)	Falta unir configuraciones con render
+KS-S3	despues	3	Vigente	C	Sin comando «Enviar a KeyShot» (grep)	Falta
+KS-S2	despues	3	Vigente	C	io_archivos/visor_html.py sin variantes ni configuraciones (grep vacío)	Falta el configurador web
+KS12	despues	3	Vigente	C	clon/omnicad/nucleo/render_cpu.py rasteriza; solo «emisivo» plano, sin área/IES/foco	Falta (pide trazado de rayos)
+KS13	despues	3	Vigente	C	grep cycles/embree/pathtrac: vacío	Falta (pide trazado de rayos)
+KS14	despues	3	Vigente	C	clon/omnicad/nucleo/render_cpu.py rasterizador de una pasada, sin progresivo	Falta
+KS5	despues	3	Vigente	C	clon/omnicad/ui/comandos/aspecto.py:134 suelta en la vista y hay gotero; ui/navegador.py no acepta MIME_ASPECTO	Queda solo soltar muestras en el navegador (favoritos y gotero ya están)
+KS8	despues	3	Vigente	C	grep giratoria/turntable en api/ui/nucleo: vacío	Falta la giratoria en un clic
+KS-S1	despues	3	Vigente	C	clon/omnicad/io_archivos/gltf.py:17 USD no se escribe (GLB sí)	Falta USD
+KS15	despues	3	Vigente	C	Sin código de AI Shots; docs/referencia/brechas_keyshot.md:72	Bloqueado por decisión de Gerardo
+VR1	despues	3	Vigente	C	nucleo/render_cpu.py:912 n_luces fijas, sin acumulado por luz	Falta mezcla de luces.
+VR2	despues	3	Vigente	C	grep bloom/viñeta/postproceso en omnicad/: 0	Falta postproceso no destructivo.
+VR6	despues	3	Vigente	C	render_cpu.py:197 ENTORNOS son degradados; grep sol físico/niebla: 0	Falta sol y cielo físicos.
+VR7	despues	3	Vigente	C	grep región en ui/render.py y render_cpu.py: 0	Faltan regiones de render.
+VR8	despues	3	Vigente	C	grep toon/dibujo animado en omnicad/: 0	Falta material Toon.
+VR9	despues	3	Vigente	C	grep reparto aleatorio/scatter de copias en omnicad/: 0 (solo gráficos del SDK)	Falta dispersión sobre superficie.
+VR3	despues	3	Vigente	C	grep pases/render element en nucleo/render_cpu.py: 0	Faltan pases y máscaras.
+VR5	despues	3	Vigente	C	grep clipper/tapa de corte en ui/render.py: 0	Falta corte en el render.
+VR12	despues	3	Vigente	C	grep oidn/denois en omnicad/: 0	Depende del trazador de rayos.
+VR11	despues	3	Vigente	C	nucleo/render_cpu.py:13 no traza rayos; grep cycles: 0	Falta iluminación global y demás.
+VR4	despues	3	Vigente	C	grep obturador/profundidad de campo/balance de blancos en render_cpu.py: 0	Faltan ISO, obturador, f, auto-exposición, WB y DOF.
+PAQ-H5	despues	3	Vigente	D	La propia fila dice que es la misma tarea que B5/GH12; el SDK (sdk.py) reemplazó la carpeta complementos/	Una sola tarea con GH12: se borran juntas
+IA-2	despues	3	Vigente	C	clon/omnicad/asistente/proveedores/anthropic.py y openai_compat.py: grep stream/thinking/reasoning vacío	Faltan streaming SSE y razonamiento de Claude
+SC14	despues	3	Vigente	C	grep FCStd en omnicad/: 0	Falta importar FreeCAD.
+SC15	despues	3	Vigente	C	grep urdf en omnicad/: 0	Falta exportar URDF.
+SC2	despues	3	Ya no válida	D	scripts/caza/generador.py (piezas semilla), cazar.py:218 reducir (minimizador), jueces.py:119 juez_numeros (volumen)	Lo cubre la caza (ba1c38fae); solo cambia que la CLI no se llama «omnicad fuzz».
+SC11	despues	3	Vigente	C	grep spacemouse/3dconnexion/hidapi en omnicad/: 0	Falta soporte de ratón 3D.
+SC17	despues	3	Vigente	C	sin evaluación en GPU; mallado con BRepMesh (nucleo/malla.py)	Falta medir y decidir.
+SC7	despues	3	Vigente	C	grep velocidad/aceleración/rastro en api/herramientas_ensamble.py y ensamblar: sin gráficos	Faltan gráficos y rastro de un punto.
+SC16	despues	3	Vigente	D	sin mutmut en clon/pyproject.toml ni requirements	Espera permiso para instalar.
+CL1	despues	3	Vigente	D	grep expected_revision en clon/omnicad: vacío	Falta control de revisión para agentes externos
+P-171	despues	3	Vigente	C	clon/omnicad/ui/preferencias.py:454-460 ya hay 7 esquemas de ratón (anteriores a la fila); no se elige botón por acción	Queda la asignación botón por acción
+P-172	despues	3	Ya no válida	C	CNC/láser es Fabricación, espacio que Gerardo quitó después (idea 17, P-556 4616c1373)	Descartada por el recorte a impresión 3D (criterio inferido, confirmar)
+P-174	despues	3	Vigente	C	clon/omnicad/nucleo/dibujo.py:683 ya pone flechas por fuera en cota chica; el texto sigue al centro y la línea no crece	Falta acomodar texto y extender la línea
+P-175	despues	3	Vigente	C	clon/omnicad/ui/dibujo.py: sin ⌀/□ en clic derecho ni estilos de cota; nucleo/dibujo.py:1680 prefijo solo diámetro	Todo falta
+P-176	despues	3	Vigente	C	grep «logo» en ui/dibujo.py y nucleo/dibujo.py: vacío	Falta logo en el cajetín
+P-177	despues	3	Vigente	C	grep cursor en cruz/barras flotantes en ui/: vacío	Todo falta
+CL3	despues	3	Vigente	C	grep tutorial: solo comentarios; no hay tutoriales reproducibles	Todo falta
+FL-2	despues	3	Vigente	C	tests/test_fl2_previa_barata.py; despues.md: previa a 231-249 ms, meta 50 ms sin lograr (121d07a1e)	Bajar más obliga a sacar la espera de REN-04, que es a propósito.
+FL-27	despues	3	Vigente	C	io_archivos/proyecto.py:94-96 _huella mezcla VERSION	Cambiar de versión recalcula todo (22-45 s).
+FL-25	despues	3	Vigente	C	despues.md: reemplaza el documento entero (808719889 parcial); ganancia <=1,1 s de 46	Falta reemplazar solo lo que difiera.
+P-12b	despues	3	Vigente	D	schtasks /Query «OmniCAD novedades» en la PC: no existe; scripts/novedades.py:17 solo docstring	Falta registrar la tarea.
+P-26a	despues	3	Vigente	D	.github/workflows/pruebas.yml:37 matriz solo windows y ubuntu	Falta job macOS.
+P-8d	despues	3	Vigente	D	instalador/linux/ solo AppImage (armar_appimage.sh)	Sin .deb ni Flatpak.
+P-12d	despues	3	Vigente	D	docs/novedades/ solo 2026-10.md	El proceso mensual no se corrió.
+P-26b	despues	3	Vigente	C	ui/render.py:129-271 shaders #version 120	Falta OpenGL 4.1 core.
+P-26c	despues	3	Vigente	D	solo clon/omnicad/_rs.cp312-win_amd64.pyd; sin macOS en CI ni instalador	Falta compilar arm64 y x86_64 de macOS.
+P-2c	despues	3	Vigente	D	solo README.en.md; sin docs/*.en.md	Falta traducir docs/.
+P-5b	despues	3	Vigente	C	despues.md Parcial; sin cambios registrados contra brechas_blender.md	Faltan vista previa de trazos, esquinas y texto avanzado.
+P-6d	despues	3	Vigente	C	timeline/ops_ensamblar.py:25 TIPOS_UNION sin leva ni tornillo; contactos ya (herramientas_contactos.py:54)	Faltan leva/tornillo y gráficos de movimiento.
+P-4a	despues	3	Vigente	C	despues.md Parcial; las filas VR*/KS* de este lote siguen sin código	Falta completar la revisión del render.
+P-8b	despues	3	No se pudo comprobar	C	PROJECT_LOG.md:730 y :453: solo PC limpia simulada, «falta VM real»	Falta instalar la Release en una VM limpia.
+P-30-dec	despues	3	Vigente	D	docs/seguimiento/README.md:57 paquetes rhino3dm, mutmut, hidapi siguen pendientes de permiso	Decisión de Gerardo.
+P-1b	despues	3	No se pudo comprobar	C	despues.md: solo WSL2 y CI; no hay PC Linux nativa	Falta probar atajos y diálogos en Linux nativo con GPU.
+H-75	despues	3	No se pudo comprobar	C	ui/visor3d.py:3264-3285 luces por entorno (LUZ_ENTORNO), sin ajuste específico para negros; sin commit con el ID	Falta mirar cuerpos y letras negras en el visor y comparar con Fusion.
+F14	despues	3	Vigente	B	nucleo/fijaciones.py:50 FAMILIAS sin rodamientos, pasadores ni insertos	Faltan las tres familias.
+PL13	despues	3	Vigente	C	grep .hdr/hdri en omnicad/: 0; render_cpu.py:197 entornos degradados	Faltan HDRI integrados.
+B19	despues	3	Vigente	C	io_archivos/gltf.py:46 normales con pliegue; api export_mesh sin suavizado por ángulo ni ponderadas	Falta la opción al exportar.
+B9	despues	3	Vigente	C	nucleo/malla.py: solo disolver_degenerados (:2656); grep hacer plano/simetrizar: 0	Faltan disolver por ángulo, hacer plano y simetrizar.
+RH14	despues	3	Vigente	C	grep cota de longitud de curva/área/volumen, estilos y plantillas en nucleo/dibujo.py: 0	Falta todo.
+RH16	despues	3	Vigente	C	grep modo de pantalla por cuerpo/fantasma en ui/visor3d.py y ventana.py: 0	Faltan modos por objeto y disposición de ventana (selecciones con nombre ya hay).
+RH17	despues	3	Vigente	C	timeline/ops_derivacion.py:1-10 derivación vinculada que relee al recalcular; sin bloques vinculados ni aviso de cambio	Cubierto en parte por Insertar derivación; faltan instancias y «actualizar si cambió».
+KS3	despues	3	Vigente	C	nucleo/aspectos.py:9-11 el render no usa translucidez, emisividad, relieve ni resalte; deshabilitado.py:20-21	Falta aplicarlos y agregar IOR, subsuperficie y mapas.
+KS11	despues	3	Vigente	C	ui/render.py:1540 FILTRO_PNG único formato; grep .exr/.psd: 0	Faltan EXR/TIFF/PSD y pases.
+VR13	despues	3	Vigente	C	ui/render.py:2203-2210 QProgressDialog con processEvents; sin multiproceso ni pausa	Faltan varios procesos, pausa y no bloquear.
+PAQ-K	despues	3	Vigente	D	PROJECT_LOG sin registro de prueba con OpenCode, solo CLI y modo en vivo	Falta correr esas tres pruebas con agentes.
+SC19	despues	3	Vigente	C	ui/registro_uso.py:338-412 borrador editable, captura y «Abrir issue en GitHub» (3a1e2b78a); tests/test_reportar_problema.py:21	Releída: falta el borrador desde el error; el diálogo pide «Registro de uso», apagado
+CL2	despues	3	Vigente	D	api/registro.py:435 devuelve solo ok, result, avisos	Falta applied/moved/revisión.
+CL4	despues	3	Vigente	C	api/herramientas_inspeccion.py:635-649 find_faces/find_edges solo selectores CadQuery	Faltan selectores por intención y aviso de ambigüedad.
+CL5	despues	3	Vigente	D	api/herramientas_registro_uso.py:169 da eventos op_ejecutada/error; sin contexto de restricciones ni kernel	El registro de operaciones existe; falta el contexto.
+CL8	despues	3	Vigente	C	api/herramientas_documento.py:439 get_import_report: formatos de plugin; STEP/IGES/malla/DXF sin informe	Falta el informe en esos cuatro.
+TXT-7	despues	3	Vigente	C	docs/plan_texto_vectores.md:43: SVG de 5000 nodos 2,5 s; sin medición posterior	Falta bajar a <1 s.
+TXT-8	despues	3	Vigente	C	despues.md:694 (4/11): quedan >5000 curvas, deshacer en grupos y Unir perfiles; sin cambio registrado	Sin editor de nodos (decidido).
+RS-R8	despues	3	Vigente	C	rust/src/malla.rs:55 unir_vertices ya en Rust (P-239, fad53687d); normales suaves no	Parcial: soldado hecho; faltan normales suaves y el resto del dedupe.
+RS-R10	despues	3	Vigente	C	clon/rust/src sin lectura/escritura de mallas en texto	Sin empezar.
+RS-R12	despues	3	Vigente	C	rust/src/lib.rs:201-220 sin función de aristas ocultas	Sin empezar.
+RS-R2	despues	3	Vigente	C	rust/src/malla.rs solo unir_vertices; sin QEM	Falta QEM en Rust.
+RS-R6	despues	3	Vigente	C	rust/src sin remallado	Falta remallado isótropo.
+RS-R7	despues	3	Vigente	C	rust/src sin half-edge	Base de R2 y R6.
+AUD-1	despues	3	Vigente	D	grep pytest-cov en pyproject, requirements y workflows: 0	Falta medir cobertura.
+AUD-2	despues	3	Vigente	D	ls clon/: sin lockfile, solo requirements*.txt	Falta generar el lock.
+AUD-3	despues	3	Vigente	D	grep mypy/pyright en pyproject, requirements y workflows: 0	Falta verificador de tipos.
+AUD-5	despues	3	Vigente	D	ast hoy: svg.py:318 _recorrer ~88, entidades.py:302 ~66, registro.py:198 ~42	Sigue la complejidad alta.
+AUD-7	despues	3	Vigente	D	api/herramientas_vectores.py:250 add_text 38 parámetros y :344 edit_text 40	Falta agrupar opciones.
+AUD-8	despues	3	Vigente	C	README.md:80 «el instalador no está firmado»; sin signtool en instalador/windows	Falta certificado (gasto de Gerardo).
+AUD-11	despues	3	Ya no válida	D	.github/workflows/pruebas.yml:38-42,81: la humo corre en Linux; en Windows no hay OpenGL (d0196a311)	La condición «si corre estable en windows-latest» no se cumple; la humo ya está en CI (Pruebas, a mano).
+AUD-4	despues	3	Vigente	D	conteo hoy: 57 .py de clon/omnicad >1000 líneas (solidos_modificar 5591, ventana 5055)	Creció desde 20; partir de a poco.
+AUD-9	despues	3	Vigente	D	docs/auditorias/prueba_nocturna_2026-10-31.md:441 pip-audit sin correr por permiso	Falta correr pip-audit.
+AUD-10	despues	3	Ya no válida	D	despues.md: P-8b pide lo mismo (.exe en PC limpia)	Duplica P-8b.
+T-18	despues	3	Resuelta (en main)	C	nucleo/dibujo.py:366 HLR -> aislado.py:876-884 trabajador persistente (P-125); tests/test_hallazgos_tortura.py:119	Lo que pedía «Queda» está hecho; borrar la fila.
