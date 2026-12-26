@@ -2239,10 +2239,20 @@ def _cascara(forma, caras, espesor, union):
     try:
         return _cascara_sana(forma, caras, espesor, union)
     except geo.ErrorGeometria as e:
+        # B-2327: en un paso nuevo, hacia adentro, la unión redondeada del kernel da la misma pared y va antes que el plan B:
+        # el recto deja material de más en la boca de una pared inclinada. B-2338: y sin depender de que salga, porque su
+        # desfase del cuerpo entero sale o no según las direcciones de memoria (el mismo embudo, 6 veces de 20)
+        if espesor < 0 and _NUEVO.get() and union != GeomAbs_Arc and geo.es_forma_libre(forma):
+            try:
+                return _cascara_sana(forma, caras, espesor, GeomAbs_Arc)
+            except geo.ErrorRecursos:
+                raise
+            except geo.ErrorGeometria:
+                pass
         alternativo = (_cascara_por_desfase(forma, caras, -espesor) if espesor < 0
                        else _cascara_exterior_por_desfase(forma, caras, espesor, union == GeomAbs_Intersection))
         if espesor < 0 and alternativo is not None:
-            alternativo = _sin_pared_fina(forma, caras, espesor, union, alternativo)
+            alternativo = _sin_pared_fina(forma, caras, espesor, alternativo)
         if alternativo is None and espesor < 0 and not isinstance(e, geo.ErrorRecursos):
             alternativo = _cascara_por_partes(forma, caras, espesor, union)
         if (alternativo is None and not isinstance(e, geo.ErrorRecursos)
@@ -2273,21 +2283,10 @@ def _cascara_sana(forma, caras, espesor, union):
     return resultado
 
 
-def _sin_pared_fina(forma, caras, espesor, union, plan_b):
+def _sin_pared_fina(forma, caras, espesor, plan_b):
     """B-2205: el plan B barre en recto la tapa del hueco y en una solevación la pared podía quedar más fina que lo pedido
-    (0,9 mm en vez de 1 con rieles; hasta 0,01 en otras), con «ok». En un paso nuevo se prueba la unión redondeada del
-    kernel (hacia adentro da la misma pared). Donde no puede, y en lo ya guardado, sale el plan B con aviso: convertirlo en
-    error dejaría sin vaciar piezas que hoy se vacían.
-
-    B-2327: se prueba antes de medir: aunque la pared mida bien, el recto deja material de más en la boca de una pared
-    inclinada (y hasta un lado macizo). Antes se llegaba acá porque el solape del prisma la afinaba."""
-    if _NUEVO.get() and union != GeomAbs_Arc and geo.es_forma_libre(forma):
-        try:
-            return _cascara_sana(forma, caras, espesor, GeomAbs_Arc)
-        except geo.ErrorRecursos:
-            raise
-        except geo.ErrorGeometria:
-            pass
+    (0,9 mm en vez de 1 con rieles; hasta 0,01 en otras), con «ok». Se llega acá cuando el kernel no puede (y en lo ya
+    guardado): sale el plan B con aviso, porque convertirlo en error dejaría sin vaciar piezas que hoy se vacían."""
     try:
         # la pared es la distancia de lo sacado a las caras que se conservan: vale con cualquier forma de boca
         sacado = geo.booleano(forma, plan_b, "cortar")
@@ -2624,7 +2623,42 @@ def _exigir_radio(forma, quitadas, ti, te):
 
 
 def _desfase_una_vez(forma, distancia, union):
+    if (distancia < 0 and union == GeomAbs_Arc and geo.es_forma_libre(forma)
+            and (hueco := _desfase_por_lugares(forma, distancia)) is not None):
+        return hueco
     return _en_el_origen(forma, lambda f, _caras: _desfase_en_su_lugar(f, distancia, union))
+
+
+_TOPE_LUGARES = 10.0      # s; pasados, no se prueba otro lugar (con formas lentas pasaría el tope del desfase)
+
+
+def _desfase_por_lugares(forma, distancia):
+    """B-2338: el desfase redondeado hacia adentro de un cuerpo libre. El modo Skin da siempre lo mismo para un lugar
+    dado, pero sale o no según dónde está el cuerpo; el respaldo con `Intersection` sale o no según las direcciones de
+    memoria (el mismo embudo, 6 veces de 20). Antes que él: Skin donde está y sobre copias con el centro, la tapa, la base
+    o la esquina en el origen. None si en ninguno: sigue el camino de `_desfase_en_su_lugar`."""
+    inicio = time.monotonic()
+    caja = geo.caja_envolvente(forma)
+    if caja is None:
+        return None
+    (x0, y0, z0), (x1, y1, z1) = caja
+    cx, cy, cz = (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2
+    for lugar in (None, (-cx, -cy, -cz), (-cx, -cy, -z1), (-cx, -cy, -z0), (-x0, -y0, -z0)):
+        if lugar is not None and time.monotonic() - inicio > _TOPE_LUGARES:
+            break
+        try:
+            movida, ida = forma, gp_Trsf()
+            if lugar is not None:
+                ida.SetTranslation(gp_Vec(*lugar))
+                movida = BRepBuilderAPI_Transform(forma, ida, True).Shape()
+            hueco = _desfase_intento(movida, distancia, GeomAbs_Arc, False)
+            if geo.es_valida(hueco):
+                return hueco if lugar is None else BRepBuilderAPI_Transform(hueco, ida.Inverted(), True).Shape()
+        except geo.ErrorRecursos:
+            raise
+        except Exception:  # noqa: BLE001 — vía aparte: si falla en todos, rige el camino de siempre y su error
+            continue
+    return None
 
 
 def _desfase_en_su_lugar(forma, distancia, union):
