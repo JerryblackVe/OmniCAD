@@ -1268,15 +1268,15 @@ class AreaVisor(QWidget):
             self.panel.raise_()
         elif self.panel is not None and self.panel.isVisible() and self.paleta is None:
             if hasattr(self.panel, "ajustar_alto"):
-                if piso - y - 8 < ALTO_UTIL_PANEL:         # ventana baja: el panel sube y tapa el ViewCube (si no, queda un cuerpo de pocas filas)
+                if g.bottom() - y - 8 < ALTO_UTIL_PANEL:         # ventana baja: el panel sube y tapa el ViewCube (si no, queda un cuerpo de pocas filas)
                     y = g.top() + 8
-                self.panel.ajustar_alto(piso - y - 8)      # B-105: los paneles de comando tienen barra
-            if y + self.panel.height() > piso - 8:         # F3: en una ventana baja, sube para que el pie se vea
-                y = max(g.top() + 4, piso - self.panel.height() - 8)
+                self.panel.ajustar_alto(g.bottom() - y - 8)      # B-105: los paneles de comando tienen barra
+            if y + self.panel.height() > g.bottom() - 8:         # F3: en una ventana baja, sube para que el pie se vea
+                y = max(g.top() + 4, g.bottom() - self.panel.height() - 8)
             if getattr(self.panel, "_y_fijo", None) is not None:           # B-444: cambió de pestaña: la barra no se mueve
-                y = max(g.top() + 4, min(self.panel._y_fijo, piso - 100))
-                self.panel.ajustar_alto(piso - y - 8)      # una página más alta se desplaza: no sube el panel ni la barra
-                y = max(g.top() + 4, min(y, piso - self.panel.height() - 8))
+                y = max(g.top() + 4, min(self.panel._y_fijo, g.bottom() - 100))
+                self.panel.ajustar_alto(g.bottom() - y - 8)      # una página más alta se desplaza: no sube el panel ni la barra
+                y = max(g.top() + 4, min(y, g.bottom() - self.panel.height() - 8))
             elif getattr(self.panel, "pie_y", None) is not None and self.panel._tam_padre == self.size():
                 y = max(g.top() + 4, self.panel.pie_y - self.panel.height())      # B-421: el pie (Aceptar, Cancelar) no se mueve
             elif getattr(self.panel, "pie_y", None) is not None:
@@ -1285,6 +1285,9 @@ class AreaVisor(QWidget):
             self.panel.move(self._x_panel_sin_tapar(g, y), y)
             self.panel.raise_()
             y += self.panel.height() + 8
+        if (self.barra is not None and self.paleta is None and self.panel is not None and self.panel.isVisible()
+                and self.barra.geometry().intersects(self.panel.geometry())):
+            self.barra.move(max(8, self.panel.x() - self.barra.width() - 8), self.barra.y())   # B-2340: la tarjeta no pierde alto
         if self.paleta is not None:
             self.paleta.ajustar(piso - g.top() - 12)
             self._paleta_sin_tapar_cubo(g, piso, y)

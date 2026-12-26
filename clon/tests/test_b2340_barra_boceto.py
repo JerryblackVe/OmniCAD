@@ -208,3 +208,21 @@ def test_b2340_grupo_restricciones_personalizado_no_rompe_lo_demas(ventana, tmp_
     assert r["ok"], r
     cambiadas = {f["section"] for f in r["result"]["sections"] if f["changed"]}
     assert cambiadas == set(nuevos)
+
+
+def test_b2340_una_tarjeta_alta_corre_los_botones_de_vista_sin_quitarle_alto(ventana):
+    from omnicad.ui.comandos import CATALOGO
+    ventana.modo_boceto.cancelar()
+    ventana.resize(1366, 768)
+    QTest.qWait(50)
+    area = ventana.area
+    esquina = area.barra.geometry()
+    assert area.width() - esquina.right() <= 3                      # sin tarjeta: en la esquina
+    ventana.ejecutar_comando(CATALOGO["eje_escalonado"]())
+    QTest.qWait(300)
+    tarjeta, barra = ventana.panel.geometry(), area.barra.geometry()
+    assert not barra.intersects(tarjeta) and barra.right() < tarjeta.left()
+    assert tarjeta.bottom() > barra.top()                           # la tarjeta llega más abajo que el borde de la barra
+    ventana.panel.cancelar()
+    QTest.qWait(100)
+    assert area.barra.geometry() == esquina

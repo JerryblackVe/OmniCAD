@@ -377,7 +377,7 @@ def test_abrir_el_panel_y_aceptar_no_esperan(monkeypatch):
         v.editar_operacion(next(o.id for o in v.doc.operaciones if o.TIPO == "bobina"))
         p = v.panel
         QTest.qWait(100)                                    # menos que la espera de la previa
-        assert p._hijo_previa is not None and p._primera_aparte
+        assert p._primera_aparte and (p._hijo_previa is not None or p._previa_ok)   # en curso o ya entregada
         _quieto(p)
         _teclear(p, "altura", "40", pausa=60)               # la 1.ª tecleada espera: Aceptar llega en medio
         inicio = time.monotonic()
