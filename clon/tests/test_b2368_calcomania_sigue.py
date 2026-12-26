@@ -2,12 +2,15 @@
 agranda la cara no la vuelve a centrar. Lo guardado con la 0.4.0 (sin «version_calcomania») sigue como estaba."""
 import numpy as np
 import pytest
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
 from PIL import Image
 
 from omnicad import api
 from omnicad.nucleo import aislado
 from omnicad.nucleo import geometria as geo
+from omnicad.nucleo.intercambio import brep_a_texto
 from omnicad.timeline.documento import Documento
+from omnicad.timeline.operaciones import Contexto, EstadoModelo, OpCongelada
 from omnicad.timeline.ops_insertar import calcomanias_vigentes
 
 
@@ -277,3 +280,15 @@ def test_simetria_de_un_cilindro_lleva_la_imagen_reflejada_y_legible(imagen):
         # legible: el punto (u, v) de la copia está en el reflejo del punto (1 − u, v) del original
         esperado = (punto(antes, (1 - u, v)) + (60, 0, 0)) * (-1, 1, 1)
         assert np.linalg.norm(punto(copia, uv) - esperado) < 2.5      # la malla del cilindro pasa cada ~1,5 mm
+
+
+def test_paso_de_plugin_congelado_no_pierde_la_pose_del_cuerpo():
+    """Sin el plugin, la foto repone el cuerpo: la pose anotada sigue, o la calcomanía volvería a su lugar viejo."""
+    estado = EstadoModelo()
+    cid = estado.nuevo_cuerpo("p1", BRepPrimAPI_MakeBox(10, 10, 10).Shape(), "solido")
+    c = estado.cuerpos[cid]
+    c.pose = tuple(float(v) for v in np.identity(4).ravel())
+    m = {"id": cid, "nombre": c.nombre, "op_id": c.op_id, "tipo": c.tipo, "componente": c.componente,
+         "apariencia": c.apariencia, "material": c.material, "origen": [], "brep": brep_a_texto(c.forma)}
+    OpCongelada({"id": "p2", "tipo": "plugin_x__paso", "congelado": {"cuerpos": [m]}}).ejecutar(estado, Contexto({}))
+    assert estado.cuerpos[cid].pose == c.pose

@@ -2288,8 +2288,10 @@ class OpCongelada(Operacion):
             for m in foto.get("cuerpos", ()):
                 if not all(isinstance(m[k], str) for k in ("id", "nombre", "op_id", "tipo", "componente")):
                     raise TypeError("texto")
+                previo = estado.cuerpos.get(m["id"])     # la foto no guarda la pose (B-2368): sigue la que traía
                 estado.cuerpos[m["id"]] = Cuerpo(m["id"], m["nombre"], self._forma(m), m["op_id"], m["tipo"],
-                                                 m["apariencia"], m["material"], m["componente"], m["origen"])
+                                                 m["apariencia"], m["material"], m["componente"], m["origen"],
+                                                 previo.pose if previo else None)
             estado.contador_cuerpos += int(foto.get("contador", 0))
             anotadas = tuple((self._forma(h), h["operacion"], tuple(o) if isinstance(o := h["objetivo"], list) else o, h["tipo"])
                              for h in foto.get("herramientas", ()))
