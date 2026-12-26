@@ -135,6 +135,6 @@ def test_un_plugin_que_inunda_y_no_lee_su_entrada_se_corta(tmp_path, monkeypatch
         assert time.monotonic() - inicio < 25
         assert isinstance(resultado[0], ErrorPlugin) and "se detuvo" in str(resultado[0])
         assert a.caido and "no leyó" in a.caido
-        assert a.proceso.poll() is not None, "el plugin siguió vivo"
+        a.proceso.wait(5)                  # TimeoutExpired si siguió vivo; recién cortado, poll() todavía da None
     finally:
         a.proceso.kill()
