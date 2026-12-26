@@ -183,13 +183,15 @@ def test_codo_escala_uniforme_y_caja_editable(panel, proporcion):
     arrastrar(p, "ancho", m.origen + (asa - m.origen) * (1 + 0.5 * np.hypot(ancho, alto) / 2 / lejos))
     d = estado_previo(p)
     assert (d["ancho"], d["alto"]) == pytest.approx((ancho * 1.5, alto * 1.5), abs=0.01)
-    assert p.manipuladores.valor("escala") == pytest.approx(1.5, abs=0.001)
-    assert caja.text() == "1.50"
+    # B-2377: el asa escribe las medidas que se ven; el factor queda en 1
+    assert p.manipuladores.valor("ancho") == pytest.approx(ancho * 1.5, abs=0.01)
+    assert p.manipuladores.valor("escala") == 1 and caja.text() == "1.00"
+    ancho, alto = d["ancho"], d["alto"]
     caja.setText("2.00")
     caja.gestor.aplicar_caja(caja)      # B-468: Enter ahora también acepta el comando; acá solo se aplica el valor
     p._calcular_previa()
     assert p.valores["escala"] == p.widgets["escala"].text() == "2.00"
-    assert estado_previo(p)["alto"] == pytest.approx(alto * 2)
+    assert estado_previo(p)["alto"] == pytest.approx(alto * 2, abs=0.01)
     caja.setText("0")
     assert not p.manipuladores.aplicar_caja(caja)
     assert p.valores["escala"] == "2.00"

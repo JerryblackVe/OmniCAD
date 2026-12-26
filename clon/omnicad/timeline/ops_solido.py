@@ -16,7 +16,7 @@ from ..nucleo import geometria as geo
 from . import entidades as ent
 from .operaciones import (ANGULO, OPERACIONES_CUERPO, ErrorOperacion, Operacion, ParametroMalFormado, _deps_objetivo,
                           angulo_desmoldeo_plastico, espesor_plastico, radio_nominal_plastico,
-                          _migrador, _resolver, _resolver_todas, _version_de, aplicar_resultado, atributos_copia,
+                          _migrador, _resolver, _resolver_todas, _version_de, anotar_movimiento, aplicar_resultado, atributos_copia,
                           en_componente_nuevo, poner_resultado, registrar_operacion)
 from .parametros import ESCALAR, ErrorExpresion
 
@@ -1140,8 +1140,9 @@ def copiar_cuerpos(op, estado, trsfs, ctx):
         if op.p["combinar"]:
             c.forma = geo.unir_todos([c.forma] + copias)
         else:
-            for forma in copias:
+            for forma, t in zip(copias, trsfs, strict=True):
                 nuevo = estado.nuevo_cuerpo(op.id, forma, c.tipo, nombre=nombrar(c.nombre), k=k, **atributos_copia(c))
+                anotar_movimiento(estado, estado.cuerpos[nuevo], _sc().a_matriz(t))
                 k = int(nuevo.rsplit(".c", 1)[1]) + 1
 
 
@@ -1521,7 +1522,8 @@ class OpSimetria(_OpCrear):
                 if _coincide(c.forma, reflejo):
                     ctx.aviso(f"La copia de «{c.nombre}» coincide con el cuerpo original: queda superpuesta. "
                               "Elegí otro plano de simetría o activá «Unir al original».")
-                estado.nuevo_cuerpo(self.id, reflejo, c.tipo, nombre=estado.nombre_de_copia(c.nombre), **atributos_copia(c))
+                cid = estado.nuevo_cuerpo(self.id, reflejo, c.tipo, nombre=estado.nombre_de_copia(c.nombre), **atributos_copia(c))
+                anotar_movimiento(estado, estado.cuerpos[cid], _sc().a_matriz(_sc().transformacion_simetria(plano)))
 
 
 class OpPatronGeometrico(_OpCrear):

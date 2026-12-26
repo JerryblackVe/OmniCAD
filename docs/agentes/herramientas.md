@@ -455,6 +455,7 @@ Crea o edita una calcomanía sobre una cara, con tamaño, proporción, caras tan
   - `flip_v` (true/false; opcional, por defecto `null`): volteo vertical de imagen.
   - `scale` (número o expresión; opcional, por defecto `null`): factor uniforme positivo sobre anchura y altura; 1 conserva el tamaño (también con keep_aspect=false).
   - `name` (texto; opcional, por defecto `null`): nombre en el navegador (carpeta Calcomanías); omitido al crear toma el de la imagen, como Fusion.
+  - `cover` (true/false; opcional, por defecto `null`): true cubre toda la cara, centrada y sin deformar, con el giro pedido (y scale vuelve a 1); no admite width, height, x ni y.
 - CLI: `omnicad call set_decal --doc pieza.omnicad`
 
 ### `decal_view`
@@ -1046,7 +1047,7 @@ Bocetos 2D: geometría, restricciones y cotas.
 | [`draw_spline_3d`](#draw_spline_3d) | sí | Boceto 3D: spline de ajuste en el espacio que pasa por points (Fusion: 3D Sketch › Spline), en coordenadas del boceto (x, y sobre el plano, z sobre la normal). |
 | [`draw_point_3d`](#draw_point_3d) | sí | Boceto 3D: punto suelto en el espacio (Fusion: 3D Sketch › Punto), en coordenadas del boceto. |
 | [`add_constraint_3d`](#add_constraint_3d) | sí | Boceto 3D: restricción entre entidades 3D (ids de get_sketch). type: coincident (punto–punto o punto sobre una curva: línea, arco, círculo, elipse, cónica o spline), axis (la Horizontal/Vertical de Fusion en 3D: alinea una línea con el eje axis), parallel, perpendicular, equal y collinear (dos líneas), tangent (dos curvas, menos dos líneas: se tocan y comparten dirección, así que una línea queda en el plano del arco, círculo o elipse; los extremos no hace falta que coincidan, salvo línea-spline y spline-spline, que tienen que compartir uno; entre dos splines deja continuidad G1), midpoint (punto + línea), concentric (dos arcos, círculos o elipses: mismo centro) y fix (fija los puntos de las entidades). |
-| [`add_dimension_3d`](#add_dimension_3d) | sí | Boceto 3D: cota en el espacio. type=distance: el largo de una línea (un id) o la distancia entre dos puntos 3D, en mm. type=angle: el ángulo entre dos líneas 3D, en grados (0 < ángulo < 180). value: número o expresión con parámetros (sigue al parámetro al recalcular). |
+| [`add_dimension_3d`](#add_dimension_3d) | sí | Boceto 3D: cota en el espacio. type=distance: el largo de una línea (un id) o la distancia entre dos puntos 3D, en mm. type=angle: el ángulo entre dos líneas 3D, en grados (0 < ángulo < 180); si comparten una punta, el de la esquina que se ve desde ella, se hayan dibujado en el sentido que sea. value: número o expresión con parámetros (sigue al parámetro al recalcular). |
 | [`delete_sketch_entities_3d`](#delete_sketch_entities_3d) | sí | Boceto 3D: borra entidades, restricciones o cotas 3D por id. |
 | [`draw_arc_3d`](#draw_arc_3d) | sí | Boceto 3D: arco de 3 puntos en el espacio (Fusion: 3D Sketch › Arco): va de start a end pasando por through, en coordenadas del boceto. |
 | [`draw_circle_3d`](#draw_circle_3d) | sí | Boceto 3D: círculo de centro y radio en el plano perpendicular a normal (Fusion: 3D Sketch › Círculo; normal = la del plano de la tríada), en coordenadas del boceto. |
@@ -1896,7 +1897,7 @@ Boceto 3D: restricción entre entidades 3D (ids de get_sketch). type: coincident
 
 ### `add_dimension_3d`
 
-Boceto 3D: cota en el espacio. type=distance: el largo de una línea (un id) o la distancia entre dos puntos 3D, en mm. type=angle: el ángulo entre dos líneas 3D, en grados (0 < ángulo < 180). value: número o expresión con parámetros (sigue al parámetro al recalcular).
+Boceto 3D: cota en el espacio. type=distance: el largo de una línea (un id) o la distancia entre dos puntos 3D, en mm. type=angle: el ángulo entre dos líneas 3D, en grados (0 < ángulo < 180); si comparten una punta, el de la esquina que se ve desde ella, se hayan dibujado en el sentido que sea. value: número o expresión con parámetros (sigue al parámetro al recalcular).
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:

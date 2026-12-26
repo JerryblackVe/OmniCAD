@@ -145,16 +145,17 @@ EN_3D = {"linea": "linea", "spline_ajuste": "spline", "punto": "punto", "selecci
 A_2D = {en_3d: en_2d for en_2d, en_3d in EN_3D.items()}
 
 
-def _medir(boceto, entidades, angulo):
-    """(punto donde va el rótulo, medida actual) de una cota 3D, en coordenadas del boceto: mm o grados."""
+def _medir(boceto, entidades, angulo, cota=None):
+    """(punto donde va el rótulo, medida actual) de una cota 3D, en coordenadas del boceto: mm o grados. `cota`: la
+    guardada; sin ella, lo que mediría una nueva."""
     g = b3.datos(boceto)
     tramos = [np.array([g["puntos"][p] for p in (g["curvas"][e]["puntos"] if e in g["curvas"] else (e,))], float)
               for e in entidades]
     ancla = np.mean([t.mean(axis=0) for t in tramos], axis=0)
     if angulo:
-        u, v = (t[-1] - t[0] for t in tramos)
-        coseno = u @ v / ((np.linalg.norm(u) * np.linalg.norm(v)) or 1e-12)
-        return ancla, math.degrees(math.acos(float(np.clip(coseno, -1, 1))))
+        reves = b3.al_reves(g, *entidades) if cota is None else cota.get("al_reves", False)
+        P = {p: np.array(x, float) for p, x in g["puntos"].items()}
+        return ancla, math.degrees(b3.medir_angulo(g, P, *entidades, reves))
     puntos = np.concatenate(tramos)
     return ancla, float(np.linalg.norm(puntos[-1] - puntos[0]))
 
@@ -164,7 +165,7 @@ def rotulos_cotas(boceto, plano):
     salida = []
     for cota in b3.datos(boceto)["cotas"].values():
         angulo = cota.get("tipo") == "angulo"
-        ancla, medida = _medir(boceto, cota["entidades"], angulo)
+        ancla, medida = _medir(boceto, cota["entidades"], angulo, cota)
         texto = f"{formato.numero(medida)}°" if angulo else f"{formato.numero(formato.longitud(medida))} {formato.sufijo()}"
         salida.append((b3.a_mundo(plano, ancla), texto))
     return salida

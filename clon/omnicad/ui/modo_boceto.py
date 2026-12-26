@@ -2313,8 +2313,10 @@ class ModoBoceto(QObject):
         self.v.visor.set_capa("boceto3d", [("lineas", _segmentos(boceto3d.polilineas(self.boceto, self.plano)),
                                             (0.2, 0.55, 1.0), 2.5),
                                            ("puntos", np.array(puntos, np.float32), (0.2, 0.55, 1.0), 6)])
+        from .cotas3d import DibujoCotas3D
         from .triada3d import rotulos_cotas
-        self.v.visor.set_etiquetas("cotas3d", rotulos_cotas(self.boceto, self.plano))
+        if rotulos := rotulos_cotas(self.boceto, self.plano):
+            self.v.visor.set_etiquetas("cotas3d", rotulos, DibujoCotas3D(self.v.visor, self.boceto, self.plano))
 
     # ------------------------------------------------------------ boceto sobre una cara curva (P-76 F2)
     def _armar_envuelto(self):

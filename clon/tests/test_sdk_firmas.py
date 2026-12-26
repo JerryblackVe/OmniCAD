@@ -122,7 +122,8 @@ EVENTOS = ("documento_abierto", "documento_guardado", "paso_agregado", "paso_edi
 # Lo que OmniCAD le pasa al código de un plugin y la guía enseña a usar.
 FIRMAS_DE_OBJETOS = {
     (operaciones.EstadoModelo, "nuevo_cuerpo"):
-        "(self, op_id, forma, tipo='solido', nombre=None, k=None, **atributos)",
+        "(self, op_id, forma, tipo='solido', nombre=None, k=None, copia_de=None, movimiento=None, "
+        "**atributos)",
     (operaciones.Contexto, "evaluar"): "(self, expr, tipo='longitud')",
     (api.Sesion, "cuerpo"): "(self, ref)",
     (api.Sesion, "paso"): "(self, ref)",

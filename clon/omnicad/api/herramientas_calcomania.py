@@ -7,6 +7,7 @@ from typing import Literal
 from PIL import Image
 
 from ..timeline.ops_insertar import OpLienzo
+from ..timeline.parametros import ANGULO
 from .errores import error
 from .registro import Expr, herramienta
 from .herramientas_modificar import _refs
@@ -42,7 +43,7 @@ def set_decal(sesion, image: str | None = None, face: str | None = None, body: s
               opacity: int | None = None, use_opacity: bool | None = None,
               x: Expr | None = None, y: Expr | None = None, angle: Expr | None = None,
               flip_h: bool | None = None, flip_v: bool | None = None, scale: Expr | None = None,
-              name: str | None = None):
+              name: str | None = None, cover: bool | None = None):
     """
     image: ruta de imagen PNG/JPEG/BMP/TIFF; omitida al editar conserva la embebida.
     face: selector o id de UNA cara; omitida al editar conserva su referencia.
@@ -60,6 +61,8 @@ def set_decal(sesion, image: str | None = None, face: str | None = None, body: s
     flip_h: volteo horizontal de imagen.
     flip_v: volteo vertical de imagen.
     scale: factor uniforme positivo sobre anchura y altura; 1 conserva el tamaño (también con keep_aspect=false).
+    cover: true cubre toda la cara, centrada y sin deformar, con el giro pedido (y scale vuelve a 1); no admite
+        width, height, x ni y.
     name: nombre en el navegador (carpeta Calcomanías); omitido al crear toma el de la imagen, como Fusion.
     """
     anterior = sesion.paso(feature) if feature else None
@@ -81,6 +84,7 @@ def set_decal(sesion, image: str | None = None, face: str | None = None, body: s
         except (OSError, ValueError, Image.DecompressionBombError):
             raise error("INVALID_ARGUMENTS", "La imagen está dañada o no es compatible.") from None
         params.update(archivo=ruta.name, imagen=base64.b64encode(datos).decode("ascii"), proporcion=proporcion)
+    params["version_calcomania"] = OpLienzo.PARAMS["version_calcomania"]     # editar pasa a las reglas de hoy, como el panel
     if not params["imagen"]:
         raise error("INVALID_ARGUMENTS", "Elegí la imagen de la calcomanía.")
     if face is not None:
@@ -98,7 +102,20 @@ def set_decal(sesion, image: str | None = None, face: str | None = None, body: s
             params[clave] = texto_expr(valor) if clave in OpLienzo.EXPRESIONES else valor
     if opacity is not None and not 0 <= opacity <= 100:
         raise error("INVALID_ARGUMENTS", "La opacidad debe estar entre 0 y 100.")
-    if width is None and height is None and anterior is None:
+    if cover:
+        if any(valor is not None for valor in (width, height, x, y, scale)):
+            raise error("INVALID_ARGUMENTS", "cover ya calcula tamaño y posición: no lleva width, height, x, y ni scale.")
+        from ..timeline import entidades
+        from ..nucleo.calcomanias import cubrir, superficie, texto_mm
+        estado = sesion.doc.estado_final
+        e = entidades.resolver(params["plano"], estado)
+        cuerpo = estado.cuerpos.get(e.cuerpo)
+        malla = superficie(e.forma, cuerpo.forma if cuerpo else None, params["encadenar"], params["centrada"])
+        giro = sesion.doc.parametros.evaluar(params["angulo"], ANGULO)
+        ancho, dx, dy = cubrir(malla["coordenadas"], params["proporcion"], giro)
+        params.update(ancho=texto_mm(ancho), alto=texto_mm(ancho * params["proporcion"]),
+                      dx=texto_mm(dx, 4), dy=texto_mm(dy, 4), escala="1")
+    elif width is None and height is None and anterior is None:
         from ..timeline import entidades
         from ..nucleo.calcomanias import superficie
         e = entidades.resolver(params["plano"], sesion.doc.estado_final)

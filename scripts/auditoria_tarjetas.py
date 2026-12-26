@@ -30,7 +30,7 @@ def medir(panel):
     'mensaje': str, 'codigos': [...]}."""
     from omnicad.ui.comando import Info, Seleccion, _cuantos
     visibles = [c for c in panel.campos if not isinstance(c, Info) and not getattr(c, "oculta", False)
-                and panel._a_la_vista(c)]
+                and not getattr(c, "es_accion", False) and panel._a_la_vista(c)]
     sin_datos = []
     if panel.boton_ok.isEnabled() and panel.comando.TEXTO_ACEPTAR != "Cerrar":     # «Cerrar» no necesita datos
         sin_datos = [c.clave for c in visibles if isinstance(c, Seleccion) and c.minimo >= 1

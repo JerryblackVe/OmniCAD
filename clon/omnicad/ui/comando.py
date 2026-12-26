@@ -272,11 +272,12 @@ class Porcentaje(Entero):
 
 class Personalizado(Campo):
     """Campo con un widget propio: `crear(panel)` devuelve el widget y es quien avisa los cambios con
-    `panel._cambiar(clave, valor)`. `ancho_completo` lo extiende sobre las dos columnas (sin etiqueta)."""
+    `panel._cambiar(clave, valor)`. `ancho_completo` lo extiende sobre las dos columnas (sin etiqueta).
+    `es_accion`: un botón que actúa sobre otros campos; no es un campo más que llenar (tope de UX-5)."""
 
-    def __init__(self, clave, etiqueta, crear, defecto=None, ancho_completo=False, **kw):
+    def __init__(self, clave, etiqueta, crear, defecto=None, ancho_completo=False, es_accion=False, **kw):
         super().__init__(clave, etiqueta, defecto, **kw)
-        self.crear, self.ancho_completo = crear, ancho_completo
+        self.crear, self.ancho_completo, self.es_accion = crear, ancho_completo, es_accion
 
 
 def _resumen(texto):
