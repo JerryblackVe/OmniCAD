@@ -11,7 +11,6 @@ import logging
 import math
 
 import numpy as np
-from OCP.BRep import BRep_Tool
 
 from ..nucleo import geometria as geo
 from ..nucleo import intercambio
@@ -195,7 +194,7 @@ def _guardar(clave, d, forma, nuevo):
 
 def _marca(forma):
     """(cantidad de caras, vértices): con eso se sabe si una forma es otra movida."""
-    puntos = [BRep_Tool.Pnt_s(v).Coord() for v in refs.subformas(forma, "vertice")]
+    puntos = [refs.punto_de_vertice(v) for v in refs.subformas(forma, "vertice")]
     return len(refs.subformas(forma, "cara")), np.array(puntos, float).reshape(-1, 3)
 
 
