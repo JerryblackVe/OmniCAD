@@ -78,6 +78,14 @@ def recortar(objetos, cortes):
     return salida
 
 
+def recortar_triangulos(triangulos, cortes):
+    """Triángulos (Tx3x3) sin la parte que cae del lado de la normal de cada corte (como `recortar`)."""
+    a = np.asarray(triangulos, float).reshape(-1, 3, 3)
+    for normal, punto in cortes:
+        a = _recortar_atributos(a, np.asarray(normal, float), np.asarray(punto, float))
+    return a
+
+
 def recortar_segmentos(segmentos, cortes):
     """Pares de puntos (2N x 3) sin la parte que cae del lado de la normal de cada corte (como `recortar`)."""
     s = np.asarray(segmentos, float).reshape(-1, 2, 3)

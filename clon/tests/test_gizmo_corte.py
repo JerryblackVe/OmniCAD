@@ -67,7 +67,8 @@ def test_arco_de_la_triada_gira_el_plano(app_qt, ventana, clave):  # noqa: F811
     _arrastrar(p.visor, *xy)
     assert gm.valor("angulo") == pytest.approx(40, abs=2)
     p.set_valor("desfase" if clave == "seccion" else "distancia", "10 mm")             # la tríada sigue al plano desplazado
-    assert _triada(gm).centro == pytest.approx([0, 0, 10])
+    # la sección nace en el centro de la pieza (B-2343); la de malla, en el origen de su plano
+    assert _triada(gm).centro == pytest.approx([10, 10, 10] if clave == "seccion" else [0, 0, 10])
     p.cancelar()
 
 

@@ -1741,6 +1741,11 @@ class Visor3D(QOpenGLWidget):
             return None
         return rayo_triangulos(o, d, self._datos_pick(cid)[1])
 
+    def _capas_en_orden(self):
+        """Las capas en el orden en que se pintan: las tapas de los análisis van primero, porque son traslúcidas y
+        pintadas después apagaban la flecha y el giro de la sección (B-2343)."""
+        return sorted(self._capas.items(), key=lambda capa: capa[0] != "analisis")
+
     def _planos_corte(self):
         """[(normal, punto)] que recortan los cuerpos al dibujarlos: el «Corte» del boceto y el análisis de sección.
         Queda lo de detrás del plano, normal·(x - punto) <= 0."""
@@ -3335,7 +3340,7 @@ class Visor3D(QOpenGLWidget):
             self._triangulos_planos(self._hover[1], estilo_asas.rgb("resaltado"), 0.45 * estilo_asas.opacidad("resaltado"))
         self._construccion_usuario()
         GL.glEnableClientState(GL.GL_VERTEX_ARRAY)
-        for nombre, prims in self._capas.items():
+        for nombre, prims in self._capas_en_orden():
             if nombre == "seleccion":
                 self._dibujar_primitivas(prims, estilo_asas.rgb("seleccion"), opacidad=estilo_asas.opacidad("seleccion"))
             else:
