@@ -436,6 +436,7 @@ class VentanaPrincipal(QMainWindow):
         self.visor.entidad_elegida.connect(self._clic_en_vista)
         self.visor.clic_vacio.connect(lambda: self._seleccionar([]) if self.panel is None else None)
         self.visor.menu_contextual.connect(self._menu_vista)
+        self.visor.aviso.connect(self._al_fallar_imagen)
         self.visor.gesto_radial.connect(self._gesto_radial)
         self.visor.seleccion_otra.connect(self._seleccion_otra)
         self._menu_radial = None
@@ -1571,6 +1572,12 @@ class VentanaPrincipal(QMainWindow):
         """Guarda lo que se soltó en la cinta (P-187): solo las secciones que difieren de fábrica."""
         self.prefs["cinta/personal"] = cinta_personal.a_texto(cinta_personal.diferencias(cinta_personal.efectivas(personal)))
         self._instalar_filtros_cinta()
+
+    def _al_fallar_imagen(self, texto):
+        """El visor no pudo dibujar una imagen: se dice abajo, y la tarjeta abierta se rehace (ver `Lienzo.construir`)."""
+        self.mensaje(texto)
+        if self.panel is not None:
+            self.panel._programar()
 
     def mensaje(self, texto, ms=5000):
         """Aviso temporal en la barra del timeline (Fusion no tiene barra de estado)."""
@@ -3131,6 +3138,8 @@ class VentanaPrincipal(QMainWindow):
         mods = QApplication.keyboardModifiers()
         # una letra de un texto elige el texto entero (sin los huecos), así pasa completo a Extruir o Repujado
         grupo = (self.visor.hits_texto(hit) if hit is not None and hit.get("tipo") == "perfil" else None) or [hit]
+        if hit is not None and hit.get("tipo") == "cuerpo" and getattr(self, "prioridad_seleccion", None) == "componente":
+            grupo = self._hits_cuerpos(self._expandir_componentes([hit["cuerpo"]]))      # el componente entero
         if mods & (Qt.ControlModifier | Qt.ShiftModifier):
             refs = [h["ref"] for h in grupo]
             if any(h["ref"] == hit["ref"] for h in self.seleccion):
@@ -3200,7 +3209,9 @@ class VentanaPrincipal(QMainWindow):
 
         def de_accion(clave):
             a = acc[clave]
-            return I(a.text().split("\t")[0], a.trigger, a.icon(), a.isEnabled())
+            motivo = {"deshacer": "No hay nada para deshacer", "rehacer": "No hay nada para rehacer"}.get(
+                clave, "Terminá el boceto primero" if self.modo_boceto.activo else "")      # B-2227
+            return I(a.text().split("\t")[0], a.trigger, a.icon(), a.isEnabled(), motivo=motivo)
 
         ultimo = self._ultimo_comando
         if self.modo_boceto.activo:
@@ -3208,10 +3219,12 @@ class VentanaPrincipal(QMainWindow):
             h = self.modo_boceto.lienzo.ultima_herramienta
             accion = self.modo_boceto.acciones.get(f"sk_{h}")
             repetir = I(f"Repetir {HERRAMIENTAS.get(h, (h,))[0]}" if h else "Repetir", self.repetir_ultimo if h else None,
-                        accion.icon() if accion else None, h is not None and (accion is None or accion.isEnabled()))
+                        accion.icon() if accion else None, h is not None and (accion is None or accion.isEnabled()),
+                        motivo=accion.toolTip() if accion is not None else "Todavía no hay nada que repetir")
         else:
             repetir = I(f"Repetir {ultimo.TITULO}" if ultimo else "Repetir", (lambda: self.ejecutar_comando(ultimo()))
-                        if ultimo else None, icono(ultimo.ICONO) if ultimo else None, ultimo is not None)
+                        if ultimo else None, icono(ultimo.ICONO) if ultimo else None, ultimo is not None,
+                        motivo="Todavía no hay nada que repetir")
         items = [repetir, de_accion("pulsar_tirar"), de_accion("rehacer"), de_accion("agujero"),
                  I("Boceto", None, icono("boceto"), True, sub=self._items_radial_boceto()), de_accion("mover_copiar"),
                  de_accion("deshacer"), I("Suprimir", self._tecla_suprimir, icono("suprimir"))]
@@ -3222,7 +3235,7 @@ class VentanaPrincipal(QMainWindow):
             items[6] = I("Cancelar", panel.cancelar, icono("cancelar"))
             clase = type(panel.comando)          # B-468: como Fusion, «Repetir <comando>»: acepta este y abre otro igual
             items[0] = I(f"Repetir {clase.TITULO}", lambda: panel.aceptar() or (self.panel is None and self.ejecutar_comando(clase())),
-                         icono(clase.ICONO), panel.boton_ok.isEnabled())
+                         icono(clase.ICONO), panel.boton_ok.isEnabled(), motivo="Completá la tarjeta primero")
         elif self.modo_boceto.activo and self.modo_boceto.lienzo.herramienta != "seleccionar":
             lienzo = self.modo_boceto.lienzo
             items[2] = I("Aceptar", lienzo.aceptar_herramienta, icono("terminar"))
@@ -3237,9 +3250,11 @@ class VentanaPrincipal(QMainWindow):
 
         def herramienta(clave):     # en el boceto, en gris como en la cinta; fuera, pide el plano y queda activa
             a = mb.acciones[clave]
-            return I(a.text().split("\t")[0], lambda: self._herramienta_boceto(clave), a.icon(), a.isEnabled() or not mb.activo)
+            return I(a.text().split("\t")[0], lambda: self._herramienta_boceto(clave), a.icon(), a.isEnabled() or not mb.activo,
+                     motivo=a.toolTip())
 
-        return [I("Terminar boceto", mb.terminar, icono("terminar"), mb.activo), herramienta("sk_rectangulo"),
+        return [I("Terminar boceto", mb.terminar, icono("terminar"), mb.activo, motivo="No hay un boceto abierto"),
+                herramienta("sk_rectangulo"),
                 herramienta("sk_spline_ajuste"), herramienta("sk_proyectar"), herramienta("sk_linea"),
                 herramienta("sk_desfase"), herramienta("sk_cota"), herramienta("sk_circulo")]
 
@@ -3278,8 +3293,9 @@ class VentanaPrincipal(QMainWindow):
         if "apoyar" in CATALOGO and self.doc.estado_final.cuerpos:   # con lo elegido, o con todo si no hay nada
             filas.append((CATALOGO["apoyar"].TITULO, lambda c=CATALOGO["apoyar"]: self._apoyar_en_plano(c)))
         if self.modo_boceto.activo:                     # B-739: la manija de una spline, a un clic del botón derecho
+            manija = self.modo_boceto.acciones["sk_manija"]
             filas.append(("Manija de spline", lambda: self._herramienta_boceto("sk_manija"), "",
-                          self.modo_boceto.acciones["sk_manija"].isEnabled()))
+                          manija.isEnabled(), manija.toolTip()))
         if self.seleccion:
             filas.append(("Borrar la selección", lambda: self._seleccionar([])))
         if filas:

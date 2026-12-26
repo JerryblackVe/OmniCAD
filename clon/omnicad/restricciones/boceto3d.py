@@ -14,7 +14,7 @@ Coordenadas del boceto (mm): x, y sobre el plano y z a lo largo de su normal; en
     circulo [centro] + "radio", "normal" · elipse [centro] + "eje_mayor" (vector), "radio_menor", "normal" ·
     conica [inicio, vértice, fin] + "rho" · texto [origen] + "texto", "altura", "fuente", "u", "v" (ejes del texto);
     "origen" (opcional) anota de qué selección salió una curva de Intersection Curve / Project To Surface,
-  restricciones {id: {"tipo", "entidades", "eje"?}}, cotas {id: {"entidades", "expresion", "tipo"?: "angulo"}}.
+  restricciones {id: {"tipo", "entidades", "eje"?}}, cotas {id: {"entidades", "expresion", "tipo"?: "angulo", "al_reves"?: true}} (`medir_angulo`).
 Las herramientas de Fusion en 3D son Línea, Arco, Spline, Rectángulo, Círculo, Elipse, Punto, Texto y Cónica; las
 restricciones, Horizontal/Vertical (acá «eje»), Coincidente, Tangente, Igual, Paralela, Perpendicular, Fijo, Punto medio,
 Concéntrica y Colineal. Cotas: distancia 3D entre dos puntos, largo de una línea y ángulo entre dos líneas. El solver es
@@ -294,9 +294,32 @@ def aplicar_uniones(b, uniones, punto, linea, valores):
     return n
 
 
+def punta_comun(g, a, c):
+    """(índice en `a`, índice en `c`: 0 o -1) de la punta que comparten las líneas (el mismo punto o dos coincidentes), o
+    None."""
+    pa, pc = g["curvas"][a]["puntos"], g["curvas"][c]["puntos"]
+    unidos = [set(r["entidades"]) for r in g["restricciones"].values() if r["tipo"] == "coincidente"]
+    return next(((i, j) for i in (0, -1) for j in (0, -1) if pa[i] == pc[j] or {pa[i], pc[j]} in unidos), None)
+
+
+def al_reves(g, a, c):
+    """B-2380: ¿de la punta común de las líneas `a` y `c` una sale y la otra llega, según se dibujaron? Entonces la
+    esquina que se ve es el suplemento del ángulo entre sus sentidos. Sin punta común, False."""
+    comun = punta_comun(g, a, c)
+    return comun is not None and comun[0] != comun[1]
+
+
+def medir_angulo(g, P, a, c, reves):
+    """El ángulo (radianes) de la cota entre las líneas `a` y `c`: la única medida, para el solver y la ventana. `reves`:
+    la marca "al_reves" de la cota (`al_reves` al crearla); una guardada sin ella mide entre los sentidos, como siempre."""
+    u, w = (d / max(np.linalg.norm(d), 1e-12) for d in
+            (P[g["curvas"][k]["puntos"][-1]] - P[g["curvas"][k]["puntos"][0]] for k in (a, c)))
+    return math.atan2(np.linalg.norm(_cruz(u, w)), float(u @ (-w if reves else w)))
+
+
 def agregar_cota(b, entidades, expresion, tipo="distancia"):
     """Cota 3D: distancia entre dos puntos o largo de una línea (`tipo` distancia), o ángulo entre dos líneas
-    (`tipo` angulo, en grados). `expresion`: texto (puede usar parámetros)."""
+    (`tipo` angulo, en grados: la esquina que se ve desde la punta común). `expresion`: texto (puede usar parámetros)."""
     entidades = list(entidades)
     tipos = [tipo_de(b, e) for e in entidades]
     if tipo == "angulo":
@@ -306,7 +329,8 @@ def agregar_cota(b, entidades, expresion, tipo="distancia"):
         raise ErrorBoceto("La cota 3D mide largo o distancia.")
     kid = b._nuevo_id()
     datos(b)["cotas"][kid] = {"entidades": entidades, "expresion": str(expresion),
-                              **({"tipo": "angulo"} if tipo == "angulo" else {})}
+                              **({"tipo": "angulo"} if tipo == "angulo" else {}),
+                              **({"al_reves": True} if tipo == "angulo" and al_reves(datos(b), *entidades) else {})}
     return kid
 
 
@@ -758,8 +782,8 @@ def _ecuaciones(b, valores, aux):
     for k, cota in g["cotas"].items():
         e, v = cota["entidades"], float(valores[k])
         if cota.get("tipo") == "angulo":
-            fs.append(lambda P, a=e[0], c=e[1], v=math.radians(v): [math.atan2(
-                np.linalg.norm(_cruz(u(d(P, a)), u(d(P, c)))), float(u(d(P, a)) @ u(d(P, c)))) - v])
+            fs.append(lambda P, a=e[0], c=e[1], v=math.radians(v), r=cota.get("al_reves", False):
+                      [medir_angulo(g, P, a, c, r) - v])
             fs[-1].giro = (e[0], e[1])
             continue
         a, c = (ext(e[0])[0], ext(e[0])[1]) if len(e) == 1 else e

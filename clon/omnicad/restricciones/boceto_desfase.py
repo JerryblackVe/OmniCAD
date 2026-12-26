@@ -120,8 +120,9 @@ def refinar_desfases(b, restricciones=None):
     curva desfasada exacta (la cota cambió y los puntos siguen siendo los de la distancia con que se creó) se rehace
     con los puntos de esa distancia, como Fusion (`postSolveOnOffsetChanges`). Las puntas y los primeros puntos
     conservan su id; no se rehace si otra cosa usa un punto del medio. Devuelve si cambió alguna copia.
-    `restricciones`: solo esas (las del arrastre)."""
-    cambio, copias = False, []
+    `restricciones`: solo esas (las del arrastre). Sin ellas deja en `b.desfase_aprox` cuántos mm se aleja la copia
+    que no se rehízo (0 = exacta), para que el resultado lo diga."""
+    cambio, copias, peor = False, [], 0.0
     for r in list(b.restricciones.values()) if restricciones is None else restricciones:
         par = r.datos.get("parametros")
         c = b.curvas.get(r.entidades[1]) if r.tipo == "desfase" and par and len(r.entidades) == 2 else None
@@ -136,8 +137,18 @@ def refinar_desfases(b, restricciones=None):
             sd = _distancia(b, c, prim, ts)
         Q = np.array([b.coords(p) for p in c.pts])
         ext = np.append(ts, dominio(prim)[1]) if c.cerrada else ts
-        if np.any(np.diff(ext) <= 0) or not np.any(_error_desfase(prim, Q, ext, c.cerrada, sd) > TOL_DESFASE):
+        if np.any(np.diff(ext) <= 0):
             continue
+        error = _error_desfase(prim, Q, ext, c.cerrada, sd)
+        if not np.any(error > TOL_DESFASE):
+            continue
+        # Con algo más atado a la copia (tangente, punto encima) y la madre plegada (radio menor que la distancia), no se
+        # rehace: la exacta tiene picos y rulos, y sobre la copia nueva el solver ya no hallaba la tangente (conflicto)
+        if any(c.id in x.entidades and x.tipo != "desfase" for x in (*b.restricciones.values(), *b.cotas.values())):
+            C, N = _normales(prim, np.linspace(*dominio(prim)[:2], 500))
+            if np.any(np.sum(np.diff(C + sd * N, axis=0) * np.diff(C, axis=0), axis=1) < 0):
+                peor = max(peor, float(np.max(error)))
+                continue
         ts, nuevos = _puntos_desfase(prim, sd, c.cerrada)
         fin = [] if c.cerrada else c.pts[-1:]
         medio = c.pts[1:len(c.pts) - len(fin)]
@@ -145,6 +156,7 @@ def refinar_desfases(b, restricciones=None):
         usados = {e for x in (*b.restricciones.values(), *b.cotas.values()) for e in x.entidades}
         usados |= {p for k, otra in b.curvas.items() if k != c.id for p in otra.puntos()}
         if usados & set(medio):
+            peor = max(peor, float(np.max(error)))
             continue
         ids = c.pts[:1] + medio[:quedan] + [b.agregar_punto(0.0, 0.0) for _ in range(quedan - len(medio))] + fin
         for pid in medio[quedan:]:
@@ -155,6 +167,8 @@ def refinar_desfases(b, restricciones=None):
         # nuevo, no `par.clear()`: las fotos de Deshacer comparten el anterior (Rehacer no hallaba la copia y colgaba)
         r.datos["parametros"] = {str(p): float(t) for p, t in zip(ids, ts, strict=True)}
         cambio = True
+    if restricciones is None:
+        b.desfase_aprox = peor
     return cambio
 
 

@@ -1,6 +1,7 @@
 import copy
 import math
 from functools import lru_cache
+from html import escape
 import re
 import threading
 import time
@@ -24,7 +25,7 @@ from ..restricciones.inferencia import Indice, TIPOS_INFERENCIA, inferencias, pr
 from ..restricciones.boceto import (Arco, Circulo, Conica, Cota, Linea, Spline, Texto, agregar_linea_medio, agregar_rectangulo_3p,
                                     aviso_radio_empalme, aviso_tangencias_fuera,
                                     agregar_arco_tangente, agregar_circulo_puntos, agregar_estrella, agregar_poligono,
-                                    agregar_rectangulo_centro, cambiar_radio, centro_arco_tangente,
+                                    agregar_rectangulo_centro, cambiar_radio, cambiar_radio_mayor, eje_elipse, centro_arco_tangente,
                                     centro_poligono_arista, circunferencia_3_puntos, dominio,
                                     evaluar_primitiva, expresion_sin_signo, fraccion_en_camino, lado_natural, mas_cercano, paradas_cursor,
                                     primitivas_entidad, proporcion_estrella, puntos_espiral, puntos_primitiva,
@@ -272,7 +273,7 @@ LADO_SIMBOLO = 22      # px: el cuadrito de cada restricción. A 18 px el glifo 
 # Relaciones entre dos curvas: el símbolo aparece junto a cada una (Fusion), no solo junto a la primera
 RELACION_ENTRE_DOS = ("paralela", "perpendicular", "igual", "colineal", "tangente", "concentrica", "curvatura")
 # Herramientas que piden curvas (clic sobre la geometría): cuántas y de qué tipos.
-PICKS = {"circulo_2t": (2, ("linea",)), "circulo_3t": (3, ("linea",)), "empalme": (2, ("linea", "arco", "circulo")),
+PICKS = {"circulo_2t": (2, ("linea",)), "circulo_3t": (3, ("linea",)), "empalme": (2, ("linea", "arco", "circulo", "spline")),
          "chaflan": (2, ("linea",)), "chaflan_dist_angulo": (2, ("linea",)), "chaflan_dos_dist": (2, ("linea",)),
          "curva_fusion": (2, None), "desfase": (1, None), "recortar": (1, None), "alargar": (1, None),
          "partir": (1, None), "desglosar_texto": (1, ("texto",)), "manija": (1, ("spline",)),
@@ -578,6 +579,9 @@ PEDIR_DISTANCIA = "Escribí la distancia: positiva (hacia el asa) o negativa (al
 PISTA_DESFASE = "Arrastrá el asa o escribí el valor · Enter acepta · Esc cancela"
 
 
+ANCHO_MOTIVO = 280      # px: los motivos corrientes entran enteros; uno largo estiraba la barra a lo ancho del lienzo
+
+
 class EntradaValor(QFrame):
     """Entrada en pantalla (1 o más campos) para cotas y valores dinámicos; Tab cambia de campo."""
     aceptado = Signal(list)
@@ -610,6 +614,13 @@ class EntradaValor(QFrame):
                 autocompletar(c, parent.nombres_parametros)
         if tecleado:
             self.iniciales = [c.text() for c in self.campos]
+        self.error = QLabel()                   # B-2138 (UX-9): el motivo, al lado de la caja que quedó en rojo
+        self.error.setTextFormat(Qt.PlainText)  # trae lo tecleado: «<b>» se lee, no se interpreta
+        self.error.setStyleSheet(f"color: {temas.color('error')};")
+        self.error.hide()
+        lay.addWidget(self.error)
+        for c in self.campos:
+            c.textEdited.connect(self.error.hide)
         self.adjustSize()
 
     def hacer_movible(self):
@@ -724,8 +735,14 @@ class EntradaValor(QFrame):
                 return True
         return super().eventFilter(obj, e)
 
-    def marcar_error(self, i=0, malo=True):
+    def marcar_error(self, i=0, malo=True, motivo=""):
         self.campos[i].setStyleSheet(f"background: {temas.color('campo_error')};" if malo else "")
+        motivo = " ".join(motivo.lstrip("⚠ ").split())
+        self.error.ensurePolished()              # la letra del estilo, antes de medir dónde cortar
+        self.error.setText(self.error.fontMetrics().elidedText(f"⚠ {motivo}", Qt.ElideRight, ANCHO_MOTIVO))
+        self.error.setToolTip(f"<qt>{escape(motivo)}</qt>")
+        self.error.setVisible(bool(malo and motivo))
+        self._remedir()
 
 
 
@@ -838,6 +855,8 @@ __all__ = [
     "agregar_poligono",
     "agregar_rectangulo_centro",
     "cambiar_radio",
+    "cambiar_radio_mayor",
+    "eje_elipse",
     "centro_arco_tangente",
     "centro_poligono_arista",
     "circunferencia_3_puntos",

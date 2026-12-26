@@ -19,7 +19,9 @@ reflejo en el suelo, anti-aliasing), visibilidad del origen y de los planos de c
 rejilla del diseño o del boceto activo, sombreado azul de perfiles y "Corte" por el plano del boceto.
 Eje Z hacia arriba (como la opción "Z hacia arriba" de Fusion; práctico para impresión 3D).
 """
+import base64
 import ctypes
+import io
 import json
 import math
 import os
@@ -28,6 +30,7 @@ import threading
 import time
 import weakref
 from contextvars import ContextVar
+from functools import partial
 
 import numpy as np
 from OpenGL import GL
@@ -45,6 +48,61 @@ from ..nucleo.render_cpu import ACERO, COLOR_MALLA, COLOR_SUPERFICIE, ENTORNOS, 
 from ..nucleo.render_cpu import (DEFLEXION_MAX, DEFLEXION_MIN, FACTOR_DETALLE_AUTO,  # noqa: F401 — se re-exportan
                                 deflexion_automatica)
 from . import colores_boceto, estilo_asas, formato, temas
+
+
+# bytes desde los que decodificar en el hilo de la ventana puede notarse (B-2365): una foto de 24 Mpx entra en 1 MB
+IMAGEN_GRANDE = 512 << 10
+
+
+LADO_TEXTURA = 4096          # lado máximo de la textura de una imagen (64 MB); la imagen guardada no cambia (B-2381)
+_PIXELES_AL_VUELO = 4_000_000     # desde acá se decodifica en otro hilo aunque pese poco (un PNG liso enorme)
+AVISO_IMAGEN = "No se puede mostrar una imagen: muy grande o dañada."
+
+
+def _medidas(imagen_b64):
+    """(ancho, alto) leyendo solo la cabecera; None si no entra en el primer tramo o Pillow no la abre, y () si pasa el
+    tope de píxeles de Pillow (178 millones): decodificarla pediría gigas de memoria."""
+    from PIL import Image
+    try:
+        with Image.open(io.BytesIO(base64.b64decode(imagen_b64[:1 << 18]))) as img:
+            return img.size
+    except Image.DecompressionBombError:
+        return ()
+    except Exception:
+        return None
+
+
+def _pixeles_textura(imagen_b64, lado=LADO_TEXTURA):
+    """(ancho, alto, RGBA con la fila de abajo primero), de lado `lado` como mucho, con Pillow, que suelta el GIL (Qt
+    no): apto para otro hilo."""
+    from PIL import Image
+    paso = 4 << 20      # por partes: `b64decode` no suelta el GIL (múltiplo de 4, cada parte se decodifica sola)
+    datos = b"".join(base64.b64decode(imagen_b64[i:i + paso]) for i in range(0, len(imagen_b64), paso))
+    with Image.open(io.BytesIO(datos)) as img:
+        escala = min(1.0, lado / max(img.size))
+        destino = (max(1, round(img.width * escala)), max(1, round(img.height * escala)))
+        if escala < 1:
+            img.draft(img.mode, destino)        # JPG: no decodifica los píxeles que se van a tirar
+        if img.mode.startswith("I"):            # 16 bits
+            img = img.convert("I").point(lambda i: i * (1 / 256)).convert("L")
+        elif img.mode not in ("L", "RGB", "RGBA"):
+            img = img.convert("RGB" if img.mode == "CMYK" else "RGBA")
+        if img.size != destino:                 # se achica antes de sumar el canal alfa: menos memoria
+            img = img.resize(destino, Image.Resampling.BILINEAR, reducing_gap=2.0)
+        img = img.convert("RGBA").transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+        return img.width, img.height, img.tobytes()
+
+
+def _pixeles_qt(imagen_b64, lado):
+    """Como `_pixeles_textura`, con Qt, en el hilo de la ventana; None si no la puede leer (Qt corta en 256 MB)."""
+    from PySide6.QtGui import QImage
+    img = QImage.fromData(base64.b64decode(imagen_b64))
+    if img.isNull():
+        return None
+    if max(img.width(), img.height()) > lado:
+        img = img.scaled(lado, lado, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    img = img.convertToFormat(QImage.Format_RGBA8888).mirrored(False, True)
+    return img.width(), img.height(), bytes(img.constBits())[: img.width() * img.height() * 4]
 
 
 class BandaSeleccion(QWidget):
@@ -639,7 +697,7 @@ def perfiles_a_pintar(perfiles, boceto, avisar=None):
         return []
 
 
-_ENVUELTOS = weakref.WeakKeyDictionary()      # perfil → su relleno puesto sobre la cara curva (se rehace con cada cálculo)
+_ENVUELTOS = weakref.WeakKeyDictionary()      # perfil → (mapa, su relleno puesto sobre esa cara curva)
 
 
 def _sobre_la_cara(tris, perfil, br):
@@ -648,10 +706,13 @@ def _sobre_la_cara(tris, perfil, br):
     mapa = getattr(br, "mapa", None)
     if mapa is None:
         return tris
-    if perfil not in _ENVUELTOS:
+    previo = _ENVUELTOS.get(perfil)
+    # El mismo perfil llega con otra cara (`detectar` los cachea; `copy.copy(br)` los comparte): vale solo para su mapa
+    if previo is None or previo[0] is not mapa:
         from ..nucleo.envolver import envolver_triangulos
-        _ENVUELTOS[perfil] = envolver_triangulos(tris, mapa, caja=getattr(br, "caja_hoja", None)).astype(np.float32)
-    return _ENVUELTOS[perfil]
+        envuelto = envolver_triangulos(tris, mapa, caja=getattr(br, "caja_hoja", None)).astype(np.float32)
+        previo = _ENVUELTOS[perfil] = mapa, envuelto
+    return previo[1]
 
 
 def tris_perfil_terminado(boceto_resuelto, tope=300):
@@ -748,6 +809,7 @@ temas.observar_lienzo(_refrescar_lienzo)
 
 class Visor3D(QOpenGLWidget):
     camara_cambiada = Signal()
+    aviso = Signal(str)                 # algo que no se pudo dibujar: 1 renglón para la barra de abajo
     modo_cambiado = Signal(object)
     plano_elegido = Signal(object)      # {"ref", "plano", "marco", "cara_ref"} al elegir un plano o una cara
     cara_no_admitida = Signal()         # B-2201: clic en una cara curva sobre la que no se puede dibujar
@@ -816,6 +878,9 @@ class Visor3D(QOpenGLWidget):
         self.arrastre = None               # lo pone la ventana: arrastrar componentes (ui/arrastre_componente.py)
         self._arrastrando = False
         self._texturas = {}                # clave de imagen → id de textura OpenGL (lienzos)
+        self._preparando = {}              # clave de imagen grande → (hilo, [píxeles]) que la decodifica aparte
+        self._lado_textura = None          # lado máximo de textura que se usa; se le pregunta a la placa una vez
+        self.capturando = False            # sacando una foto: las imágenes grandes se esperan
         self._presion = None               # posición del botón izquierdo al presionar (para detectar clic)
         self._lazo = None                  # puntos de la selección de forma libre mientras se arrastra
         self._bocetos = np.zeros((0, 3), np.float32)
@@ -871,6 +936,7 @@ class Visor3D(QOpenGLWidget):
         self._t_fin_nav.timeout.connect(self._fin_navegacion)
         self._t_limite = QTimer(self, singleShot=True)
         self._t_limite.timeout.connect(super().update)
+        self._dibujos = {}                 # nombre → widget con las rayas de esos rótulos (cotas del Boceto 3D)
         self._etiquetas = {}               # nombre → [(punto 3D, QLabel)]: valores de las cotas guía de Medir
         self.camara_cambiada.connect(self._ubicar_etiquetas)
         self._fijar_direccion(*VISTAS["iso"])
@@ -1690,6 +1756,18 @@ class Visor3D(QOpenGLWidget):
                 salida.append((ref, ref if origen else nombres[ref], pl, rect))
         return salida
 
+    def _plano_por_su_nombre(self, q, mvp, o, d):
+        """B-934: el nombre se pinta encima de las piezas: clicarlo elige su plano aunque esté entero adentro de una.
+        (ref, plano, rectángulo) del nombre bajo `q` (píxeles), o None; con dos encimados gana el más cercano."""
+        fm = self._nombres_planos.fontMetrics()
+        for ref, nombre, pl, (u0, v0, u1, v1) in sorted(self._planos_con_nombre(),
+                                                       key=lambda f: float((f[2].a_3d(*f[3][2:]) - o) @ d)):
+            s, ok = self._a_pantalla(pl.a_3d(u1, v1), mvp)
+            x, y = round(s[0][0]) + 4, round(s[0][1]) - 4               # donde lo escribe EtiquetasPlanos
+            if ok[0] and 0 <= q[0] - x <= fm.horizontalAdvance(nombre) and -fm.ascent() <= q[1] - y <= fm.descent():
+                return ref, pl, (u0, v0, u1, v1)
+        return None
+
     def _plano_secundario(self, plano):
         """En edición cuenta la coincidencia geométrica, no la identidad del marco del boceto."""
         activo = self.plano_boceto
@@ -1812,6 +1890,10 @@ class Visor3D(QOpenGLWidget):
         plana además "cara_ref", su referencia persistente (el boceto sobre la cara la sigue con ella)."""
         o, d = self.rayo(pos)
         mejor_t, mejor = np.inf, None
+        if planos and self.eligiendo_planos():                 # P-224: el nombre del plano también lo elige
+            con_nombre = self._plano_por_su_nombre(np.array([pos.x(), pos.y()], float), self.matriz_mvp(), o, d)
+            if con_nombre is not None:
+                return {"ref": con_nombre[0], "plano": con_nombre[1], "marco": None, "tris": None}
         if planos:
             # P-468: al pedir un plano, la zona de clic crece ~12 px a cada lado (solo el acierto; el dibujo no cambia)
             mar = 12.0 / self.px_por_mm() if self.eligiendo_planos() else 0.0
@@ -1972,11 +2054,16 @@ class Visor3D(QOpenGLWidget):
         _tris, aristas, centros = guardado
         return silueta_de_triangulos(aristas, centros, self.R[2] if self.ortografica else self.ojo() - centros)
 
-    def set_etiquetas(self, nombre, etiquetas):
+    def set_etiquetas(self, nombre, etiquetas, dibujo=None):
         """Textos anclados a puntos 3D encima del modelo (el valor de una cota guía de Medir): [(punto, texto)].
         Siguen al punto al mover la cámara; lista vacía o None las borra. Cada una puede traer un tercer valor, un QSS
         que se suma al del tema (letra y fondo de un rótulo de plugin, SDK 1.81). Van en un QLabel hijo del visor, como las
-        cajas de valor de los manipuladores, porque el dibujo OpenGL del visor no tiene texto."""
+        cajas de valor de los manipuladores, porque el dibujo OpenGL del visor no tiene texto. `dibujo` (P-624): el widget
+        que pinta las rayas de estos rótulos y dice dónde va cada uno (`centro(i, ancho, alto)`)."""
+        if viejo := self._dibujos.pop(nombre, None):
+            viejo.hide()
+            viejo.setParent(None)
+            viejo.deleteLater()
         for _p, etiqueta in self._etiquetas.pop(nombre, []):
             etiqueta.hide()
             etiqueta.setParent(None)              # deja de ser hija ya mismo (no espera al bucle de eventos)
@@ -1984,12 +2071,15 @@ class Visor3D(QOpenGLWidget):
         if etiquetas:
             from PySide6.QtWidgets import QLabel
             lista = []
-            for punto, texto, *extra in etiquetas:
+            if dibujo is not None:
+                self._dibujos[nombre] = dibujo
+            for i, (punto, texto, *extra) in enumerate(etiquetas):
                 etiqueta = QLabel(str(texto), self, objectName="etiqueta_cota")
                 etiqueta.setAttribute(Qt.WA_TransparentForMouseEvents)
                 etiqueta.setProperty("qss_extra", extra[0] if extra else "")
                 etiqueta.setStyleSheet(qss_etiqueta() + etiqueta.property("qss_extra"))
                 etiqueta.adjustSize()
+                etiqueta.lugar = partial(dibujo.centro, i) if dibujo is not None else None
                 lista.append((np.asarray(punto, float).reshape(3), etiqueta))
             self._etiquetas[nombre] = lista
         self._ubicar_etiquetas()
@@ -2016,12 +2106,17 @@ class Visor3D(QOpenGLWidget):
             return
         s, ok = self.puntos_pantalla(np.array([p for p, _e in filas], float))
         w, h = self.width(), self.height()
+        for dibujo in self._dibujos.values():
+            dibujo.cuadro()         # una vez por cuadro, para todos sus rótulos
         puestas = []
         for (_p, e), (x, y), visible in zip(filas, np.asarray(s, float), np.asarray(ok, bool), strict=True):
+            e.adjustSize()      # el tamaño de la letra puede haber cambiado con la capa puesta (P-395)
+            if e.lugar is not None:     # P-624: centrado junto a su raya (abajo se resta medio alto y la separación)
+                if visible := (c := e.lugar(e.width(), e.height())) is not None:
+                    x, y = c.x(), c.y() + e.height() / 2 + 8
             if not visible or not (-20 <= x <= w + 20 and -20 <= y <= h + 20):
                 e.hide()
                 continue
-            e.adjustSize()      # el tamaño de la letra puede haber cambiado con la capa puesta (P-395)
             sitio = QRect(int(min(max(2, x - e.width() / 2), max(2, w - e.width() - 2))),
                           int(min(max(2, y - e.height() - 8), max(2, h - e.height() - 2))), e.width(), e.height())
             paso = -1
@@ -2467,19 +2562,15 @@ class Visor3D(QOpenGLWidget):
         planos = []
         if "plano" in filtros:
             # B-934: el nombre se pinta encima de las piezas: clicarlo elige su plano aunque esté entero adentro de una
-            fm = self._nombres_planos.fontMetrics()
-            # con dos nombres encimados gana el más cercano
-            for ref, nombre, pl, (u0, v0, u1, v1) in sorted(self._planos_con_nombre(),
-                                                           key=lambda f: float((f[2].a_3d(*f[3][2:]) - o) @ d)):
+            con_nombre = self._plano_por_su_nombre(q, mvp, o, d)
+            if con_nombre is not None:
+                ref, pl, (u0, v0, u1, v1) = con_nombre
+                e = [pl.a_3d(u, v) for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
+                tris = np.array([e[0], e[1], e[2], e[0], e[2], e[3]])
+                borde = np.array([e[0], e[1], e[1], e[2], e[2], e[3], e[3], e[0]])    # "lineas": se ve a través
                 p = pl.a_3d(u1, v1)
-                s, ok = self._a_pantalla(p, mvp)
-                x, y = round(s[0][0]) + 4, round(s[0][1]) - 4               # donde lo escribe EtiquetasPlanos
-                if ok[0] and 0 <= q[0] - x <= fm.horizontalAdvance(nombre) and -fm.ascent() <= q[1] - y <= fm.descent():
-                    e = [pl.a_3d(u, v) for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
-                    tris = np.array([e[0], e[1], e[2], e[0], e[2], e[3]])
-                    borde = np.array([e[0], e[1], e[1], e[2], e[2], e[3], e[3], e[0]])    # "lineas": se ve a través
-                    return _hit("plano", {"tipo": "plano", "id": ref}, [("tris", tris, None, 0.40), ("lineas", borde, None, 2)],
-                                float((p - o) @ d), p, plano=pl)
+                return _hit("plano", {"tipo": "plano", "id": ref}, [("tris", tris, None, 0.40), ("lineas", borde, None, 2)],
+                            float((p - o) @ d), p, plano=pl)
             todos = self.eligiendo_planos()
             # B-445: con una cara de cuerpo bajo el cursor gana la cara; el plano solo con su borde o su etiqueta
             cara_gana = cara_hit is not None and bool(filtros & {"cara", "cara_plana"}) and not a_traves and not todos   # B-762: al pedir plano, el plano gana
@@ -2705,14 +2796,36 @@ class Visor3D(QOpenGLWidget):
     def _textura(self, imagen_b64):
         clave = (len(imagen_b64), hash(imagen_b64))
         if clave not in self._texturas:
-            import base64
+            if self._lado_textura is None:
+                self._lado_textura = min(LADO_TEXTURA, int(GL.glGetIntegerv(GL.GL_MAX_TEXTURE_SIZE)))
+            lado, pixeles = self._lado_textura, None
+            medidas = _medidas(imagen_b64)
+            total = medidas[0] * medidas[1] if medidas else 0
+            grande = medidas != () and (len(imagen_b64) > IMAGEN_GRANDE * 4 // 3 or total > _PIXELES_AL_VUELO)
+            if grande:
+                if clave not in self._preparando:
+                    self._preparar_textura(clave, imagen_b64, lado)
+                hilo, salida = self._preparando[clave]
+                if hilo.is_alive() and not self.capturando:
+                    return None         # se dibuja cuando esté lista
+                hilo.join()             # una captura sale con la imagen
+                del self._preparando[clave]
+                pixeles = salida[0] if salida else None
+            if pixeles is None and medidas != () and total <= 10 * _PIXELES_AL_VUELO:      # chica, o Pillow no pudo: el camino de Qt
+                pixeles = _pixeles_qt(imagen_b64, lado)
+            self._texturas[clave] = None if pixeles is None else self._subir_textura(*pixeles)
+            if self._texturas[clave] is None:       # no se reintenta en cada redibujo; el aviso, fuera del pintado
+                QTimer.singleShot(0, self, lambda: self.aviso.emit(AVISO_IMAGEN))
+        return self._texturas[clave]
 
-            from PySide6.QtGui import QImage
-            img = QImage.fromData(base64.b64decode(imagen_b64))
-            if img.isNull():
-                self._texturas[clave] = None
-                return None
-            img = img.convertToFormat(QImage.Format_RGBA8888).mirrored(False, True)
+    def imagen_fallida(self, imagen_b64):
+        """True si ya se intentó dibujar esta imagen y no se pudo."""
+        return self._texturas.get((len(imagen_b64), hash(imagen_b64)), 0) is None
+
+    def _subir_textura(self, ancho, alto, datos):
+        """La textura OpenGL ya cargada, o None si la placa no la admite."""
+        tex = None
+        try:
             tex = int(GL.glGenTextures(1))
             GL.glBindTexture(GL.GL_TEXTURE_2D, tex)
             GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_LINEAR)
@@ -2720,11 +2833,40 @@ class Visor3D(QOpenGLWidget):
             GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_S, GL.GL_CLAMP_TO_BORDER)
             GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_T, GL.GL_CLAMP_TO_BORDER)
             GL.glTexParameterfv(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_BORDER_COLOR, [0, 0, 0, 0])
-            datos = bytes(img.constBits())[: img.width() * img.height() * 4]
-            GL.glTexImage2D(GL.GL_TEXTURE_2D, 0, GL.GL_RGBA, img.width(), img.height(), 0, GL.GL_RGBA,
+            GL.glTexImage2D(GL.GL_TEXTURE_2D, 0, GL.GL_RGBA, ancho, alto, 0, GL.GL_RGBA,
                             GL.GL_UNSIGNED_BYTE, datos)
-            self._texturas[clave] = tex
-        return self._texturas[clave]
+        except (GL.GLError, MemoryError):
+            if tex is not None:
+                GL.glDeleteTextures([tex])
+            return None
+        return tex
+
+    def _preparar_textura(self, clave, imagen_b64, lado):
+        salida = []
+
+        def preparar():
+            try:
+                salida.append(_pixeles_textura(imagen_b64, lado))
+            except Exception:       # vía rápida: si falla, `_textura` sigue con Qt
+                pass
+
+        def esperar():
+            if hilo.is_alive():
+                QTimer.singleShot(30, self, esperar)
+            else:
+                self.update()
+
+        hilo = threading.Thread(target=preparar, daemon=True)
+        self._preparando[clave] = (hilo, salida)
+        hilo.start()
+        QTimer.singleShot(30, self, esperar)
+
+    def grabFramebuffer(self):
+        self.capturando = True
+        try:
+            return super().grabFramebuffer()
+        finally:
+            self.capturando = False
 
     def _dibujar_lienzos(self):
         GL.glDisableClientState(GL.GL_VERTEX_ARRAY)

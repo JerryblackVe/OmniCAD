@@ -1,13 +1,17 @@
 # -*- coding: utf-8 -*-
 """INSERTAR: archivos DXF y SVG como bocetos sobre un plano o una cara (Fusion: SLD-INS-DXF, SLD-INS-SVG)."""
+import io
 from pathlib import Path
 
+from PySide6.QtWidgets import QPushButton
 
+from ...nucleo.calcomanias import cubrir, superficie, texto_mm
 from ...timeline.operaciones import ErrorOperacion, OpBoceto
 from ...timeline.ops_insertar import OpLienzo
 from ...timeline.parametros import ANGULO, ESCALAR
 from ..comando import (Casilla, Comando, Deslizador, Entero, ErrorArchivo, ErrorComando, Expresion, Opciones,
-                       Porcentaje, Seleccion, Texto, exigir)
+                       Personalizado, Porcentaje, Seleccion, Texto, exigir)
+from ..visor3d import AVISO_IMAGEN, IMAGEN_GRANDE
 from . import registrar
 
 
@@ -194,6 +198,21 @@ class VectorizarImagen(_InsertarArchivo2D):
                 "voltear_h": bool(v.get("voltear_h")), "voltear_v": bool(v.get("voltear_v"))}
 
 
+def _proporcion_sin_decodificar(datos):
+    """(alto / ancho, píxeles) leyendo la cabecera: decodificar una imagen grande frena la ventana (B-2365). `verify`
+    revisa la integridad de un PNG sin decodificarlo. None si Pillow no puede: decide Qt."""
+    from PIL import Image
+    try:
+        with Image.open(io.BytesIO(datos)) as img:
+            ancho, alto = img.size
+            img.verify()
+        return alto / ancho, ancho * alto
+    except Image.DecompressionBombError:
+        raise ErrorComando("La imagen tiene demasiados píxeles.") from None
+    except Exception:
+        return None
+
+
 def _calibrando(v):
     return bool(v.get("calibrar"))
 
@@ -256,6 +275,38 @@ class Lienzo(Comando):
         for clave, valor in nuevos.items():
             p.set_valor(clave, valor)
 
+    def _cargar(self, ruta):
+        """Lee la imagen y la deja lista para guardar en el paso (tal cual está en el disco)."""
+        import base64
+
+        from PySide6.QtGui import QImage
+        if not Path(ruta).is_file():
+            raise ErrorComando("No encuentro la imagen.")
+        if Path(ruta).stat().st_size > 32 * 1024 * 1024:
+            raise ErrorComando("La imagen supera 32 MB.")
+        datos = Path(ruta).read_bytes()
+        cabecera = _proporcion_sin_decodificar(datos)
+        if cabecera and (len(datos) > IMAGEN_GRANDE or cabecera[1] > 4_000_000):
+            prop = cabecera[0]
+        else:
+            img = QImage.fromData(datos)
+            if img.isNull():
+                raise ErrorComando("No se pudo leer la imagen (PNG, JPG o BMP).")
+            prop = img.height() / img.width()
+        self._ruta, self._b64, self._prop = ruta, base64.b64encode(datos).decode("ascii"), prop
+
+    def _precargar(self, texto):
+        """Al elegir el archivo, antes de la previa: leer y previsualizar de un tirón frenaba la ventana (B-2365)."""
+        ruta = texto.strip()
+        if ruta and getattr(self, "_ruta", None) != ruta and Path(ruta).is_file():
+            anterior = getattr(self, "_prop", None)
+            try:
+                self._cargar(ruta)
+            except (ErrorComando, OSError):
+                return          # el error lo muestra `construir`
+            if self._prop != anterior:
+                self._proporcion("ancho")
+
     def preparar_panel(self, panel):
         """Ancho y altura se corrigen entre sí mientras se mantiene la relación de aspecto."""
         self._panel = panel
@@ -263,6 +314,7 @@ class Lienzo(Comando):
         if panel.ctx.op is not None:
             panel.widgets["archivo"].setPlaceholderText(panel.ctx.op.p["archivo"])
             panel.widgets["archivo"].setToolTip("Imagen embebida; escribí una ruta para reemplazarla.")
+        panel.widgets["archivo"].textChanged.connect(self._precargar)
         for clave in ("ancho", "alto"):
             panel.widgets[clave].textChanged.connect(lambda _t, k=clave: self._proporcion(k))
         panel.widgets["mantener_proporcion"].toggled.connect(lambda activa: self._proporcion("ancho") if activa else None)
@@ -280,34 +332,25 @@ class Lienzo(Comando):
         self._sincronizando = True
         try:
             p.set_valor("alto" if clave == "ancho" else "ancho",
-                        f"{valor * self._prop if clave == 'ancho' else valor / self._prop:.12g} mm")
+                        texto_mm(valor * self._prop) if clave == "ancho" else texto_mm(valor / self._prop, 4))
         finally:
             self._sincronizando = False
 
     def construir(self, v, ctx):
-        import base64
-
-        from PySide6.QtGui import QImage
-
         from ...timeline.ops_insertar import OpLienzo
         hit = exigir(v, "plano", "Elegí el plano o la cara.")[0]
         proporcion_anterior = getattr(self, "_prop", None)
         ruta = (v.get("archivo") or "").strip()
         if ruta and getattr(self, "_ruta", None) != ruta:
-            if not Path(ruta).is_file():
-                raise ErrorComando("No encuentro la imagen.")
-            if Path(ruta).stat().st_size > 32 * 1024 * 1024:
-                raise ErrorComando("La imagen supera 32 MB.")
-            datos = Path(ruta).read_bytes()
-            img = QImage.fromData(datos)
-            if img.isNull():
-                raise ErrorComando("No se pudo leer la imagen (PNG, JPG o BMP).")
-            self._ruta, self._b64, self._prop = ruta, base64.b64encode(datos).decode("ascii"), img.height() / img.width()
+            self._cargar(ruta)
         if not getattr(self, "_b64", None):
             if ctx.op is not None:
                 self._b64, self._prop = ctx.op.p["imagen"], ctx.op.p["proporcion"]
             else:
                 raise ErrorComando("Elegí la imagen.")
+        panel = getattr(self, "_panel", None)
+        if panel is not None and panel.visor.imagen_fallida(self._b64):
+            raise ErrorComando(AVISO_IMAGEN)        # B-2381: sin poder verla no se acepta
         ctx.evaluar(v["ancho"])
         escala = v["escala"]
         if v.get("calibrar"):           # Fusion «Calibrar»: el tamaño crece o se achica hasta que A y B midan lo real
@@ -337,7 +380,7 @@ class Lienzo(Comando):
     def desde_op(self, op, ctx):
         from ..comando import hit_desde_ref
         self._b64, self._prop = op.p["imagen"], op.p["proporcion"]
-        alto = f"{ctx.evaluar(op.p['ancho']) * self._prop:.12g} mm" if op.p["mantener_proporcion"] else op.p["alto"]
+        alto = texto_mm(ctx.evaluar(op.p['ancho']) * self._prop) if op.p["mantener_proporcion"] else op.p["alto"]
         return dict(op.p, plano=[hit_desde_ref(op.p["plano"], ctx.estado)] if op.p.get("plano") else [], archivo="",
                     alto=alto)
 
@@ -389,6 +432,7 @@ class Calcomania(Lienzo):
                 Porcentaje("opacidad", "Opacidad", grupo="Imagen"),
                 Expresion("ancho", "Anchura", "0 mm", grupo="Tamaño"),
                 Expresion("alto", "Altura", "0 mm", grupo="Tamaño"),
+                Personalizado("cubrir", "", self._boton_cubrir, grupo="Tamaño", es_accion=True),
                 Casilla("mantener_proporcion", "Mantener proporción", True, avanzado=True),
                 Expresion("dx", "Distancia X", "0 mm", avanzado=True),
                 Expresion("dy", "Distancia Y", "0 mm", avanzado=True),
@@ -406,8 +450,42 @@ class Calcomania(Lienzo):
     def ajustar_hit(self, campo, hit, ctx, visor):
         return dict(hit, dibujo=[])
 
+    def _boton_cubrir(self, panel):
+        boton = QPushButton("Cubrir toda la cara")
+        boton.setToolTip("La imagen tapa toda la cara, centrada y sin deformarse.")
+        boton.clicked.connect(lambda: self._cubrir(panel))
+        return boton
+
+    def _cubrir(self, panel):
+        """Calcula tamaño y posición para tapar la cara con el giro puesto; la escala vuelve a 1."""
+        from ...timeline import entidades
+        v, ctx = panel.valores, panel.ctx
+        try:
+            ruta = (v.get("archivo") or "").strip()
+            if ruta and getattr(self, "_ruta", None) != ruta:
+                self._cargar(ruta)              # sin previa todavía
+            if not v.get("plano") or not getattr(self, "_prop", None):
+                raise ErrorComando("Elegí la imagen y la cara.")
+            e = entidades.resolver(v["plano"][0]["ref"], ctx.estado)
+            cuerpo = ctx.estado.cuerpos.get(e.cuerpo)
+            malla = superficie(e.forma, cuerpo.forma if cuerpo else None, v["encadenar"],
+                               ctx.op.p.get("centrada", False) if ctx.op else True)
+            ancho, dx, dy = cubrir(malla["coordenadas"], self._prop, ctx.evaluar(v["angulo"], ANGULO))
+        except ValueError as error:
+            panel._mostrar(str(error), tipo="invalido")
+            return
+        panel.set_valores({"escala": "1.00", "ancho": texto_mm(ancho), "alto": texto_mm(ancho * self._prop),
+                           "dx": texto_mm(dx, 4), "dy": texto_mm(dy, 4)})
+
+    def manipuladores(self, ctx, v):
+        from .. import manipuladores as mp
+        asas = super().manipuladores(ctx, v)
+        for asa in asas:
+            if isinstance(asa, mp.EscalaCalcomania):
+                asa.en_medidas = True     # B-2377: agrandar con el asa cambia Anchura y Altura, no el factor
+        return asas
+
     def construir(self, v, ctx):
-        from ...nucleo.calcomanias import superficie
         from ...timeline import entidades
         op = super().construir(v, ctx)
         e = entidades.resolver(op.p["plano"], ctx.estado)
@@ -415,9 +493,10 @@ class Calcomania(Lienzo):
         ancho = ctx.evaluar(v["ancho"])
         if ancho == 0:
             ancho = min(malla["tamano"][0], malla["tamano"][1] / self._prop) * 0.9
+            op.p["ancho"] = texto_mm(ancho)      # lo escrito por el usuario queda como está; lo calculado, corto
             if getattr(self, "_panel", None) is not None:
-                self._panel.set_valor("ancho", f"{ancho:.12g} mm")
-        op.p.update(ancho=f"{ancho:.12g} mm", alto=v["alto"], encadenar=v["encadenar"],
+                self._panel.set_valor("ancho", op.p["ancho"])
+        op.p.update( alto=v["alto"], encadenar=v["encadenar"],
                     escala=v["escala"],
                     mantener_proporcion=v["mantener_proporcion"], voltear_v=v["voltear_v"],
                     usar_opacidad=v.get("usar_opacidad", True),
@@ -425,7 +504,6 @@ class Calcomania(Lienzo):
         return op
 
     def plano_gizmo(self, v, ctx):
-        from ...nucleo.calcomanias import superficie
         from ...timeline import entidades
         e = entidades.resolver(v["plano"][0]["ref"], ctx.estado)
         return superficie(e.forma, centrada=ctx.op.p.get("centrada", False) if ctx.op else True)["plano"]

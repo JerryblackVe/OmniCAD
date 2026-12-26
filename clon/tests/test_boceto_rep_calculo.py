@@ -1084,7 +1084,11 @@ def test_h129_la_api_informa_lo_que_se_quita_al_empalmar_o_cortar(comando):
             entities=[b.curvas[linea["id"]].p1, min(b.curvas[arco].extremos(), key=lambda p: b.coords(p)[1])])
         _c5(s, "add_dimension", sketch="S", type="horizontal", entities=[linea["id"]], value=40)
         r = _c5(s, comando, entity1=linea["id"], entity2=arco, radius=3)["result"]
-        assert r["dimensions_deleted"]
+        # P-582: el empalme con un arco ya no borra la cota de largo (como entre dos lineas)
+        assert not r.get("dimensions_deleted")
+        despues = _c5_resuelto(s)
+        (cota,) = [c for c in despues.cotas.values() if c.tipo == "distancia_h"]
+        assert despues.medir_cota(cota.tipo, cota.entidades) == pytest.approx(40, abs=1e-6)
     else:
         ids = [_c5(s, "draw_line", start_x=x0, start_y=y0, end_x=x1, end_y=y1)["result"]["entities"][0]["id"]
                for x0, y0, x1, y1 in ((1, 1, 41, 1), (1, 11, 41, 11), (21, -4, 21, 6))]
@@ -1633,7 +1637,8 @@ def test_b1979_una_cadena_conserva_los_largos(grados):
     antes = [_largo3d(b, k) for k in lineas]
     assert boceto3d.resolver(b, {cota: grados}).ok
     assert [_largo3d(b, k) for k in lineas] == pytest.approx(antes, abs=1e-5)
-    assert _angulo3d(b, *lineas[:2]) == pytest.approx(grados, abs=1e-4)
+    # B-2380: seguidas, la cota mide la esquina; `_angulo3d` mide entre los sentidos de dibujo, que es su suplemento
+    assert _angulo3d(b, *lineas[:2]) == pytest.approx(180 - grados, abs=1e-4)
 
 
 def test_b1979_con_la_nueva_atada_gira_la_vieja_sin_estirarse():

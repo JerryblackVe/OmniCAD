@@ -49,7 +49,7 @@ from .editor_boceto_comun import (
     warnings,
 )
 from ..restricciones.boceto import validar_cota_pedida
-from ..timeline.parametros import acotar
+from ..timeline.parametros import acotar, nombres_usados
 
 
 def QMenu(*args, **kwargs):
@@ -69,16 +69,24 @@ class LienzoCotasMixin:
         self.entrada = EntradaValor(etiquetas, textos, self, medidas, tecleado)
 
         def aceptar(valores):
+            dicho = []                                  # B-2138: lo que se avisa al aplicar va también junto a la caja
+            self.mensaje.connect(dicho.append)
             try:
                 ok = al_aceptar(valores)
             except (ErrorExpresion, ValueError, ErrorBoceto) as e:
                 self.mensaje.emit(str(e))
-                self.entrada.marcar_error(getattr(e, "caja", 0))        # H66: la caja que está mal
+                self.entrada.marcar_error(getattr(e, "caja", 0), motivo=str(e))      # H66: la caja que está mal
                 return
+            finally:
+                self.mensaje.disconnect(dicho.append)
+            motivo = dicho[-1] if dicho else ""
             if ok is not False:
                 self._cerrar_entrada()
             elif not any(c.styleSheet() for c in self.entrada.campos):
-                self.entrada.marcar_error()                             # H65: rechazado al aplicar: rojo y mensaje juntos
+                self.entrada.marcar_error(motivo=motivo)                # H65: rechazado al aplicar: rojo y mensaje juntos
+            else:
+                i = next(i for i, c in enumerate(self.entrada.campos) if c.styleSheet())
+                self.entrada.marcar_error(i, motivo=motivo)
         self.entrada.aceptado.connect(aceptar)
         self.entrada.cancelado.connect(self._cancelar_entrada)
         if asas is not None:
@@ -717,7 +725,9 @@ class LienzoCotasMixin:
         if desvio < 1e-9 or 180.0 - desvio < 1e-9:
             self.b.agregar_restriccion("colineal", [previa, linea])
             return
-        if _es_numero(texto) or not -180.0 < valor < 360.0:
+        if nombres_usados(texto):       # B-2250: el parámetro puede pasar a cualquier valor y la cota solo acepta 0 a 180
+            texto = f"acos(cos({texto}))"
+        elif _es_numero(texto) or not -180.0 < valor < 360.0:
             texto = f"{desvio:.10g}"
         elif valor < 0:
             texto = expresion_sin_signo(texto, valor, lambda t: self.evaluar(t, ANGULO))

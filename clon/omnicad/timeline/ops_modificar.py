@@ -11,7 +11,7 @@ from ..nucleo import geometria as geo
 from . import entidades as ent
 from ..restricciones.boceto import aviso_quitadas
 from .parametros import LONGITUD, SIN_DIMENSION, acotar, evaluar
-from .operaciones import (ANGULO, Boceto, BocetoResuelto, ErrorBoceto, ErrorOperacion, Operacion, ParametroMalFormado, _deps_objetivo, _resolver,
+from .operaciones import (ANGULO, Boceto, BocetoResuelto, ErrorBoceto, ErrorOperacion, Operacion, ParametroMalFormado, _deps_objetivo, _resolver, anotar_movimiento,
                           _resolver_todas, _migrador, _version_de, atributos_copia, detectar_boceto, espesor_plastico, poner_resultado,
                           registrar_operacion, resolver)
 
@@ -318,10 +318,12 @@ class OpMover(Operacion):
                 nueva = geo.transformar(c.forma, m)
                 _anotar_movido(nueva, c.forma, m)      # P-452: el visor mueve la malla ya hecha en vez de teselar
             if self.p.get("copiar"):
-                estado.nuevo_cuerpo(self.id, nueva, c.tipo, nombre=estado.nombre_de_copia(c.nombre),
-                                    **atributos_copia(c))
+                cid = estado.nuevo_cuerpo(self.id, nueva, c.tipo, nombre=estado.nombre_de_copia(c.nombre),
+                                          **atributos_copia(c))
+                anotar_movimiento(estado, estado.cuerpos[cid], m)
             else:
                 c.forma = nueva
+                anotar_movimiento(estado, c, m)
 
 
 class OpApoyar(Operacion):
@@ -383,6 +385,7 @@ class OpApoyar(Operacion):
             else:
                 nueva = geo.transformar(c.forma, m)
             c.forma = nueva
+            anotar_movimiento(estado, c, m)
 
 
 class OpQuitar(Operacion):
@@ -654,13 +657,17 @@ class OpEscala(Operacion):
             _bocetos_transformados(self, estado, p["bocetos"], m, False, f)
         for cid in p["cuerpos"]:
             c = estado.cuerpo(cid)
+            factores = [E("factor")] * 3 if p["tipo"] == "uniforme" else [E("fx"), E("fy"), E("fz")]
+            escala = np.diag([*factores, 1.0])
+            escala[:3, 3] = (1 - np.array(factores)) * punto
             if p["tipo"] == "uniforme":
-                c.forma = sm.escalar(c.forma, punto, factor=E("factor"))
+                c.forma = sm.escalar(c.forma, punto, factor=factores[0])
             else:
-                c.forma = sm.escalar(c.forma, punto, factores=(E("fx"), E("fy"), E("fz")))
+                c.forma = sm.escalar(c.forma, punto, factores=tuple(factores))
                 if _version_de(p, "version_escala") == 2:   # B-2041: lo plano sigue plano; lo recto, recto
                     from ..nucleo.solidos_crear_solevacion import _canonizar
                     c.forma = _canonizar(c.forma)
+            anotar_movimiento(estado, c, escala)
             caja = geo.caja_envolvente(c.forma)
             if caja is not None:                    # el mismo tope de 1 km que mover, crear y extruir
                 acotar(float(np.abs(caja).max()), LONGITUD)
@@ -906,10 +913,12 @@ class OpAlinear(Operacion):
             c = estado.cuerpo(cid)
             nueva = geo.transformar(c.forma, m)
             if p["copiar"]:
-                estado.nuevo_cuerpo(self.id, nueva, c.tipo, nombre=estado.nombre_de_copia(c.nombre),
-                                    **atributos_copia(c))
+                cid = estado.nuevo_cuerpo(self.id, nueva, c.tipo, nombre=estado.nombre_de_copia(c.nombre),
+                                          **atributos_copia(c))
+                anotar_movimiento(estado, estado.cuerpos[cid], m)
             else:
                 c.forma = nueva
+                anotar_movimiento(estado, c, m)
 
 
 class OpQuitarEmpalmes(Operacion):

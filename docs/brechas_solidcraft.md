@@ -58,7 +58,7 @@ app: es lo que ellos documentan.
 |---|---|---|
 | SC18 | **Barrido de parámetros** (`inspect.parameter_sweep`): variar un parámetro en un rango y medir volumen, masa o interferencia en cada valor. | No existe (faltantes SC18). |
 | SC19 | **Borrador de reporte desde un error:** un error o la Ayuda abren un issue editable con el contexto y una captura opcional; abrir GitHub no lo envía. | No existe (mejoras SC19). |
-| SC20 | **Imagen provisional al abrir**, desde una caché de mallas, mientras se recalcula; la caché nunca reemplaza el diseño. | No existe: la caché guarda solo pasos (mejoras SC20). |
+| SC20 | **Imagen provisional al abrir**, desde una caché de mallas, mientras se recalcula; la caché nunca reemplaza el diseño. | Hecho: caché de mallas y vista provisional al abrir (`tests/test_b914_cache_apertura.py`). |
 
 Lo que tenemos y ellos no figuran: DIBUJO con vistas, cotas y globos (ellos, en una rama), ANIMACIÓN con storyboards,
 cámara y video, el espacio MALLA completo (reparar, reducir, remallar, suavizar; ellos solo convierten e insertan),

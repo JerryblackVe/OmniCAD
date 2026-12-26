@@ -251,7 +251,8 @@ def add_constraint_3d(sesion, type: Literal["coincident", "axis", "parallel", "p
 
 @herramienta("add_dimension_3d", "boceto",
              "Boceto 3D: cota en el espacio. type=distance: el largo de una línea (un id) o la distancia entre dos "
-             "puntos 3D, en mm. type=angle: el ángulo entre dos líneas 3D, en grados (0 < ángulo < 180). value: número "
+             "puntos 3D, en mm. type=angle: el ángulo entre dos líneas 3D, en grados (0 < ángulo < 180); si comparten una "
+             "punta, el de la esquina que se ve desde ella, se hayan dibujado en el sentido que sea. value: número "
              "o expresión con parámetros (sigue al parámetro al recalcular).", modifica=True)
 def add_dimension_3d(sesion, entities: list[int], value: Expr, sketch: str | None = None,
                      type: Literal["distance", "angle"] = "distance"):
@@ -279,6 +280,25 @@ def add_dimension_3d(sesion, entities: list[int], value: Expr, sketch: str | Non
         _existen(b, entities)
         return b3.agregar_cota(b, entities, expresion, "angulo" if angulo else "distancia")
     kid, op, br = _editar(sesion, sketch, crear, "INVALID_DIMENSION")
+    return _informe(sesion, op, br, dimension=kid)
+
+
+def cambiar_cota_3d(sesion, sketch, kid, value):
+    """`edit_dimension` sobre una cota 3D: cambia su expresión (mm, o grados en una de ángulo) y resuelve."""
+    expresion = texto_expr(value)
+
+    def cambiar(b):
+        cota = b3.datos(b)["cotas"][kid]
+        angulo = cota.get("tipo") == "angulo"
+        try:
+            medida = evaluar(expresion, ANGULO if angulo else LONGITUD, sesion.doc.parametros.valores())
+            validar_cota_pedida("angulo" if angulo else "distancia", medida)
+        except ErrorExpresion as e:
+            raise error("INVALID_EXPRESSION", f"value: {e}") from e
+        if angulo and not 0 < medida < 180:
+            raise error("INVALID_DIMENSION", f"El ángulo va entre 0 y 180 grados (dio {medida:g}).")
+        cota["expresion"] = expresion
+    _, op, br = _editar(sesion, sketch, cambiar, "INVALID_DIMENSION")
     return _informe(sesion, op, br, dimension=kid)
 
 

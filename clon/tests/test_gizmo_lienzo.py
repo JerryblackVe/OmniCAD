@@ -115,7 +115,9 @@ def test_escala_por_codo_y_por_caja_con_y_sin_proporcion(panel):
     caja = g.cajas["escala"]
     assert caja.text() == "1.00"
     m = control(panel, "ancho")
-    arrastrar(panel, "ancho", m.origen + (punto_control(panel, "ancho") - m.origen) * 1.5)
+    asa = punto_control(panel, "ancho")                   # B-2370: el mouse se mueve lo que se mueve la esquina
+    lejos = float(np.linalg.norm(asa - m.origen))
+    arrastrar(panel, "ancho", m.origen + (asa - m.origen) * (1 + 0.5 * np.hypot(base["ancho"], base["alto"]) / 2 / lejos))
     d = previo(panel)
     assert (d["ancho"], d["alto"]) == pytest.approx((base["ancho"] * 1.5, base["alto"] * 1.5), abs=0.02)
     assert caja.text() == "1.50"

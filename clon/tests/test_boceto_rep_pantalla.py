@@ -1821,7 +1821,7 @@ def test_b2002_seleccionar_y_esc_dejan_de_dibujar_y_supr_borra(ventana, como):
     assert not _curvas3d(m)
 
 
-@pytest.mark.parametrize("accion", ["sk_rectangulo_3p", "sk_linea_medio", "sk_cota", "sk_recortar",
+@pytest.mark.parametrize("accion", ["sk_rectangulo_3p", "sk_linea_medio", "sk_alargar", "sk_recortar",
                                     "sk_r_horizontal_vertical"])
 def test_b2002_lo_que_no_esta_en_3d_queda_en_gris_y_no_cambia_lo_que_dibuja(sin_avisos_pegados, accion):
     avisos = []
@@ -1949,6 +1949,11 @@ def test_b2002_cada_herramienta_dibuja_lo_suyo_o_esta_en_gris(sin_avisos_pegados
     m.acciones[clave].trigger()
     if h == "proyectar_eje":                            # actúa en el acto: no es una herramienta que quede en la mano
         assert m.lienzo.herramienta == "linea"
+        return
+    if h == "cota":                                     # BOC-86: acota lo que hay, no dibuja
+        assert m.paleta.h3d.currentData() == "cota" and m.acciones[clave].isChecked()
+        _clic3d(m, it, *_LEJOS[0])
+        assert m.boceto.a_dict() == antes and it.picks == []
         return
     if h in EN_3D:
         en_3d = EN_3D[h]

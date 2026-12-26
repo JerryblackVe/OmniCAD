@@ -1756,7 +1756,7 @@ def _en_orden_fijo(forma, paso):
     return solidos[0] if len(solidos) == 1 else geo.compuesto(solidos)
 
 
-def _cascara_por_desfase(forma, caras, espesor):
+def _cascara_por_desfase(forma, caras, espesor, solapado=True):
     """Plan B de `_cascara` hacia adentro (`espesor` > 0) cuando MakeThickSolid no puede, p. ej. con caras B-spline de una
     solevación (T-04 de la prueba de tortura): se desfasa el cuerpo ENTERO hacia adentro con unión redondeada (la que el
     kernel sostiene en superficies libres), se le suma un prisma que sale por la abertura y se resta del cuerpo."""
@@ -1774,7 +1774,7 @@ def _cascara_por_desfase(forma, caras, espesor):
     except Exception:  # noqa: BLE001 — cualquier fallo del plan B deja el error original del kernel, que es el que se informa
         return None
     for paso in range(ordenes):     # B-2315: la misma pieza recorre siempre los mismos órdenes
-        resultado = _cortar_desfase(forma, caras, planos, curva, _en_orden_fijo(cavidad, paso), espesor)
+        resultado = _cortar_desfase(forma, caras, planos, curva, _en_orden_fijo(cavidad, paso), espesor, solapado)
         if resultado is not None:
             return resultado
     return None
@@ -1810,7 +1810,7 @@ def _cavidad_cosida(cavidad, bocas, largo):
         return None
 
 
-def _cortar_desfase(forma, caras, planos, curva, cavidad, espesor):
+def _cortar_desfase(forma, caras, planos, curva, cavidad, espesor, solapado=True):
     """`forma` menos la `cavidad` de `_cascara_por_desfase` estirada por cada boca; None si no sale creíble."""
     try:
         herramientas = [cavidad]
@@ -1826,7 +1826,7 @@ def _cortar_desfase(forma, caras, planos, curva, cavidad, espesor):
             # shortcut: una sola abertura B-spline que se pueda barrer en línea recta; si no alcanza, hace falta
             # extender e intersectar las superficies vecinas en vez de barrer la tapa interior.
             n = _punto_normal(tapas[0])[1] if curva else np.asarray(plano.normal, float)
-            solape = min(0.05, espesor * 0.05)
+            solape = min(0.05, espesor * 0.05) if solapado else 0.0
             recorrido = espesor * (3 if curva else 1.5) + solape
             for tapa in tapas:
                 prisma = BRepPrimAPI_MakePrism(geo.trasladar(tapa, tuple(-solape * n)), gp_Vec(*(n * recorrido))).Shape()
@@ -1856,7 +1856,7 @@ def _cortar_desfase(forma, caras, planos, curva, cavidad, espesor):
             for herramienta in ([cosida] if modo == "cosida" else
                                 [geo.unir_todos(herramientas)] if modo == "juntas" else herramientas):
                 resultado = geo.booleano(resultado, herramienta, "cortar")
-            if modo == "cosida" and not geo.es_valida(resultado):
+            if (modo == "cosida" or not solapado) and not geo.es_valida(resultado):
                 continue
             if curva and (len(geo.solidos(resultado)) != 1 or len(_unicos(resultado, TopAbs_SHELL)) != 1
                           or not geo.es_valida(resultado)):
@@ -2281,6 +2281,11 @@ def _cascara(forma, caras, espesor, union):
             # B-2171 (casquetes) y B-2172 (un empalme): se quita una cara curva; la vía del labio sirve aunque la boca no
             # sea tangente
             alternativo = _cascara_con_labio(forma, caras, espesor, union)
+        # B-2327: en Windows la unión del prisma solapado no sale, según la corrida; apoyado en la tapa, sí. Va último
+        # para no cambiar lo que ya sale por otro camino, y no es «otro camino»: es el plan B de la 0.4.0, igual de hueco
+        if alternativo is None and espesor < 0 and not isinstance(e, geo.ErrorRecursos):
+            if (alternativo := _cascara_por_desfase(forma, caras, -espesor, solapado=False)) is not None:
+                alternativo = de_siempre = _sin_pared_fina(forma, caras, espesor, alternativo)
         if alternativo is not None:
             if alternativo is not de_siempre and (notas := _REDONDEADO.get()) is not None:
                 notas.append("otro camino")
@@ -2813,7 +2818,7 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
             raise geo.ErrorGeometria("Rosca modelada: no se puede vaciar.")
         _control_final(forma, resorte, ti, te, not elegidas)
         if not esquina_viva and avisos is not None:      # B-2331: antes un resorte no se vaciaba
-            avisos.append(_MAS_HUECO)
+            avisos.append(_VACIADO_CAMBIO)
         return resorte
     antes = _VIVA.set(bool(esquina_viva) and union == GeomAbs_Intersection), _NUEVO.set(bool(esquina_viva))
     abstenidas = []
@@ -2866,13 +2871,13 @@ def _del_nucleo(e):
     return isinstance(e, geo.ErrorGeometria) or type(e).__module__.startswith("OCP")
 
 
-_MAS_HUECO = "Este Vaciado ahora queda más hueco que antes: revisalo."
+_VACIADO_CAMBIO = "Este Vaciado cambió: revisalo."
 
 
-def _avisar_mas_hueco(avisos):
+def _avisar_cambio(avisos):
     """B-2331: un paso guardado que sale por un camino que su versión no tenía ya no es la misma pieza: se dice."""
-    if not _NUEVO.get() and avisos is not None and _MAS_HUECO not in avisos:
-        avisos.append(_MAS_HUECO)
+    if not _NUEVO.get() and avisos is not None and _VACIADO_CAMBIO not in avisos:
+        avisos.append(_VACIADO_CAMBIO)
 
 
 def _vaciar_controlado(forma, elegidas, ti, te, union, tangente, avisos, rapido, abierta_es_error, por_niveles):
@@ -2897,7 +2902,7 @@ def _vaciar_controlado(forma, elegidas, ti, te, union, tangente, avisos, rapido,
             raise
         if avisos is not None:
             del avisos[marca:]
-        _avisar_mas_hueco(avisos)
+        _avisar_cambio(avisos)
     return resultado
 
 
@@ -2959,7 +2964,7 @@ def _vaciar_como_salga(forma, elegidas, ti, te, union, tangente, avisos, rapido,
                 raise geo.ErrorGeometria(f"Vaciado: falla por el empalme de {fino.empalme:g} mm.") from error
             raise
         avisos[marca:] = fino.avisos
-        _avisar_mas_hueco(avisos)
+        _avisar_cambio(avisos)
         return fino.resultado
     if not ti or juicio:        # `juicio` ya puesto: salió cara por cara con la cadena (B-2219), que ya lo juzgó
         return resultado
@@ -4028,7 +4033,7 @@ def _vaciar(forma, caras, ti, te, union, avisos):
     finally:
         _REDONDEADO.reset(antes)
     if "otro camino" in notas:
-        _avisar_mas_hueco(avisos)
+        _avisar_cambio(avisos)
     if avisos is not None:
         if "labio" in notas:
             avisos.append("Labio en punta: editá el paso para cerrarlo.")
@@ -4067,12 +4072,12 @@ def _vaciar_en_si(forma, caras, ti, te, union, avisos):
             resultado = geo.booleano(exterior, interior, "cortar")
             if _ahuecado(forma, resultado, te, True):
                 if u != union:
-                    _avisar_mas_hueco(avisos)
+                    _avisar_cambio(avisos)
                 break
         if not te and geo.es_forma_libre(forma) and not _ahuecado(forma, resultado, te, True):
             if (tramos := _hueco_por_tramos(forma, ti)) is not None:
                 resultado = tramos
-                _avisar_mas_hueco(avisos)
+                _avisar_cambio(avisos)
     resultado = _validar(resultado, "Vaciado")
     _exigir_pared_sin_cruces(forma, resultado, avisos)
     return resultado
