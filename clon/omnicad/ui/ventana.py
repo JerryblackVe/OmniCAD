@@ -436,6 +436,7 @@ class VentanaPrincipal(QMainWindow):
         self.visor.entidad_elegida.connect(self._clic_en_vista)
         self.visor.clic_vacio.connect(lambda: self._seleccionar([]) if self.panel is None else None)
         self.visor.menu_contextual.connect(self._menu_vista)
+        self.visor.aviso.connect(self._al_fallar_imagen)
         self.visor.gesto_radial.connect(self._gesto_radial)
         self.visor.seleccion_otra.connect(self._seleccion_otra)
         self._menu_radial = None
@@ -1571,6 +1572,12 @@ class VentanaPrincipal(QMainWindow):
         """Guarda lo que se soltó en la cinta (P-187): solo las secciones que difieren de fábrica."""
         self.prefs["cinta/personal"] = cinta_personal.a_texto(cinta_personal.diferencias(cinta_personal.efectivas(personal)))
         self._instalar_filtros_cinta()
+
+    def _al_fallar_imagen(self, texto):
+        """El visor no pudo dibujar una imagen: se dice abajo, y la tarjeta abierta se rehace (ver `Lienzo.construir`)."""
+        self.mensaje(texto)
+        if self.panel is not None:
+            self.panel._programar()
 
     def mensaje(self, texto, ms=5000):
         """Aviso temporal en la barra del timeline (Fusion no tiene barra de estado)."""

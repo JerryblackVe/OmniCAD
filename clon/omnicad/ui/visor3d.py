@@ -54,16 +54,55 @@ from . import colores_boceto, estilo_asas, formato, temas
 IMAGEN_GRANDE = 512 << 10
 
 
-def _pixeles_textura(imagen_b64):
-    """(ancho, alto, RGBA con la fila de abajo primero) con Pillow, que suelta el GIL (Qt no): apto para otro hilo."""
+LADO_TEXTURA = 4096          # lado máximo de la textura de una imagen (64 MB); la imagen guardada no cambia (B-2381)
+_PIXELES_AL_VUELO = 4_000_000     # desde acá se decodifica en otro hilo aunque pese poco (un PNG liso enorme)
+AVISO_IMAGEN = "No se puede mostrar una imagen: muy grande o dañada."
+
+
+def _medidas(imagen_b64):
+    """(ancho, alto) leyendo solo la cabecera; None si no entra en el primer tramo o Pillow no la abre, y () si pasa el
+    tope de píxeles de Pillow (178 millones): decodificarla pediría gigas de memoria."""
+    from PIL import Image
+    try:
+        with Image.open(io.BytesIO(base64.b64decode(imagen_b64[:1 << 18]))) as img:
+            return img.size
+    except Image.DecompressionBombError:
+        return ()
+    except Exception:
+        return None
+
+
+def _pixeles_textura(imagen_b64, lado=LADO_TEXTURA):
+    """(ancho, alto, RGBA con la fila de abajo primero), de lado `lado` como mucho, con Pillow, que suelta el GIL (Qt
+    no): apto para otro hilo."""
     from PIL import Image
     paso = 4 << 20      # por partes: `b64decode` no suelta el GIL (múltiplo de 4, cada parte se decodifica sola)
     datos = b"".join(base64.b64decode(imagen_b64[i:i + paso]) for i in range(0, len(imagen_b64), paso))
     with Image.open(io.BytesIO(datos)) as img:
-        if img.mode not in ("1", "L", "LA", "P", "RGB", "RGBA"):     # 16 bits o CMYK: Qt los convierte mejor
-            return None
+        escala = min(1.0, lado / max(img.size))
+        destino = (max(1, round(img.width * escala)), max(1, round(img.height * escala)))
+        if escala < 1:
+            img.draft(img.mode, destino)        # JPG: no decodifica los píxeles que se van a tirar
+        if img.mode.startswith("I"):            # 16 bits
+            img = img.convert("I").point(lambda i: i * (1 / 256)).convert("L")
+        elif img.mode not in ("L", "RGB", "RGBA"):
+            img = img.convert("RGB" if img.mode == "CMYK" else "RGBA")
+        if img.size != destino:                 # se achica antes de sumar el canal alfa: menos memoria
+            img = img.resize(destino, Image.Resampling.BILINEAR, reducing_gap=2.0)
         img = img.convert("RGBA").transpose(Image.Transpose.FLIP_TOP_BOTTOM)
         return img.width, img.height, img.tobytes()
+
+
+def _pixeles_qt(imagen_b64, lado):
+    """Como `_pixeles_textura`, con Qt, en el hilo de la ventana; None si no la puede leer (Qt corta en 256 MB)."""
+    from PySide6.QtGui import QImage
+    img = QImage.fromData(base64.b64decode(imagen_b64))
+    if img.isNull():
+        return None
+    if max(img.width(), img.height()) > lado:
+        img = img.scaled(lado, lado, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    img = img.convertToFormat(QImage.Format_RGBA8888).mirrored(False, True)
+    return img.width(), img.height(), bytes(img.constBits())[: img.width() * img.height() * 4]
 
 
 class BandaSeleccion(QWidget):
@@ -770,6 +809,7 @@ temas.observar_lienzo(_refrescar_lienzo)
 
 class Visor3D(QOpenGLWidget):
     camara_cambiada = Signal()
+    aviso = Signal(str)                 # algo que no se pudo dibujar: 1 renglón para la barra de abajo
     modo_cambiado = Signal(object)
     plano_elegido = Signal(object)      # {"ref", "plano", "marco", "cara_ref"} al elegir un plano o una cara
     cara_no_admitida = Signal()         # B-2201: clic en una cara curva sobre la que no se puede dibujar
@@ -839,6 +879,7 @@ class Visor3D(QOpenGLWidget):
         self._arrastrando = False
         self._texturas = {}                # clave de imagen → id de textura OpenGL (lienzos)
         self._preparando = {}              # clave de imagen grande → (hilo, [píxeles]) que la decodifica aparte
+        self._lado_textura = None          # lado máximo de textura que se usa; se le pregunta a la placa una vez
         self.capturando = False            # sacando una foto: las imágenes grandes se esperan
         self._presion = None               # posición del botón izquierdo al presionar (para detectar clic)
         self._lazo = None                  # puntos de la selección de forma libre mientras se arrastra
@@ -2755,25 +2796,36 @@ class Visor3D(QOpenGLWidget):
     def _textura(self, imagen_b64):
         clave = (len(imagen_b64), hash(imagen_b64))
         if clave not in self._texturas:
-            pixeles = None
-            if len(imagen_b64) > IMAGEN_GRANDE * 4 // 3:
+            if self._lado_textura is None:
+                self._lado_textura = min(LADO_TEXTURA, int(GL.glGetIntegerv(GL.GL_MAX_TEXTURE_SIZE)))
+            lado, pixeles = self._lado_textura, None
+            medidas = _medidas(imagen_b64)
+            total = medidas[0] * medidas[1] if medidas else 0
+            grande = medidas != () and (len(imagen_b64) > IMAGEN_GRANDE * 4 // 3 or total > _PIXELES_AL_VUELO)
+            if grande:
                 if clave not in self._preparando:
-                    self._preparar_textura(clave, imagen_b64)
+                    self._preparar_textura(clave, imagen_b64, lado)
                 hilo, salida = self._preparando[clave]
                 if hilo.is_alive() and not self.capturando:
                     return None         # se dibuja cuando esté lista
                 hilo.join()             # una captura sale con la imagen
                 del self._preparando[clave]
                 pixeles = salida[0] if salida else None
-            if pixeles is None:         # chica, o Pillow no pudo: el camino de Qt
-                from PySide6.QtGui import QImage
-                img = QImage.fromData(base64.b64decode(imagen_b64))
-                if img.isNull():
-                    self._texturas[clave] = None
-                    return None
-                img = img.convertToFormat(QImage.Format_RGBA8888).mirrored(False, True)
-                pixeles = img.width(), img.height(), bytes(img.constBits())[: img.width() * img.height() * 4]
-            ancho, alto, datos = pixeles
+            if pixeles is None and medidas != () and total <= 10 * _PIXELES_AL_VUELO:      # chica, o Pillow no pudo: el camino de Qt
+                pixeles = _pixeles_qt(imagen_b64, lado)
+            self._texturas[clave] = None if pixeles is None else self._subir_textura(*pixeles)
+            if self._texturas[clave] is None:       # no se reintenta en cada redibujo; el aviso, fuera del pintado
+                QTimer.singleShot(0, self, lambda: self.aviso.emit(AVISO_IMAGEN))
+        return self._texturas[clave]
+
+    def imagen_fallida(self, imagen_b64):
+        """True si ya se intentó dibujar esta imagen y no se pudo."""
+        return self._texturas.get((len(imagen_b64), hash(imagen_b64)), 0) is None
+
+    def _subir_textura(self, ancho, alto, datos):
+        """La textura OpenGL ya cargada, o None si la placa no la admite."""
+        tex = None
+        try:
             tex = int(GL.glGenTextures(1))
             GL.glBindTexture(GL.GL_TEXTURE_2D, tex)
             GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_LINEAR)
@@ -2783,15 +2835,18 @@ class Visor3D(QOpenGLWidget):
             GL.glTexParameterfv(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_BORDER_COLOR, [0, 0, 0, 0])
             GL.glTexImage2D(GL.GL_TEXTURE_2D, 0, GL.GL_RGBA, ancho, alto, 0, GL.GL_RGBA,
                             GL.GL_UNSIGNED_BYTE, datos)
-            self._texturas[clave] = tex
-        return self._texturas[clave]
+        except (GL.GLError, MemoryError):
+            if tex is not None:
+                GL.glDeleteTextures([tex])
+            return None
+        return tex
 
-    def _preparar_textura(self, clave, imagen_b64):
+    def _preparar_textura(self, clave, imagen_b64, lado):
         salida = []
 
         def preparar():
             try:
-                salida.append(_pixeles_textura(imagen_b64))
+                salida.append(_pixeles_textura(imagen_b64, lado))
             except Exception:       # vía rápida: si falla, `_textura` sigue con Qt
                 pass
 

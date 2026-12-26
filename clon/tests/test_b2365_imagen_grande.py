@@ -106,7 +106,7 @@ def test_b2365_pixeles_aparte_iguales_a_los_de_qt(tmp_path):
         ancho, alto, rgba = visor3d._pixeles_textura(base64.b64encode(datos).decode())
         qt = QImage.fromData(datos).convertToFormat(QImage.Format_RGBA8888).mirrored(False, True)
         assert (ancho, alto) == (7, 5) and rgba == bytes(qt.constBits())[: 7 * 5 * 4]
-        assert _proporcion_sin_decodificar(datos) == pytest.approx(5 / 7)
+        assert _proporcion_sin_decodificar(datos) == (pytest.approx(5 / 7), 35)
 
 
 def test_b2365_una_imagen_rota_la_decide_qt(tmp_path):
