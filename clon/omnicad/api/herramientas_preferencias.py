@@ -46,6 +46,8 @@ _OPCIONES = {
     "boceto/tamano_cotas_pct": (0, [0, *range(70, 201, 5)]),
     "boceto/grosor_lineas_pct": (100, list(range(50, 301, 5))),
     "boceto/grosor_cotas_pct": (100, list(range(50, 301, 5))),
+    "boceto/barra_abierta": (True, [False, True]),
+    "boceto/barra_tamano": ("mediana", ["chica", "mediana", "grande"]),
     "boceto/inferencias": (True, [False, True]),
     "boceto/restricciones_auto": (True, [False, True]),
     "boceto/sensibilidad_px": (8, list(range(3, 21))),

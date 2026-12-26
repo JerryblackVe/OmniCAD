@@ -68,20 +68,21 @@ def test_la_pestana_boceto_no_compacta_con_sitio_de_sobra(ventana):
     assert all(b.isVisible() for b in botones)
 
 
-def test_a_1600_restricciones_no_cae_entero_por_la_compactacion(ventana):
+def test_a_1600_crear_no_cae_entero_por_la_compactacion(ventana):
     """Pedido del usuario: los botones que deben estar en la cinta no desaparecen de golpe. A 1600 px
     el modo solo-ícono no entra completo y la compactación es de a un botón por vez (antes RESTRICCIONES
-    caía de 13 a 1 porque se ocultaba el grupo entero menos el primero)."""
+    caía de 13 a 1 porque se ocultaba el grupo entero menos el primero). B-2340: RESTRICCIONES se fue a la barra
+    de abajo; el grupo grande es CREAR."""
     v = ventana
     v.resize(1600, 900)
     QTest.qWait(30)
     botones = _botones(v, "BOCETO")
     zona = next(b.parentWidget() for b in botones
                 if b.parentWidget().parentWidget().findChild(QToolButton, "titulo_grupo")
-                .text().startswith("RESTRICCIONES"))
+                .text().startswith("CREAR"))
     hijos = zona.findChildren(QToolButton, "boton_cinta")
     visibles = [b for b in hijos if b.isVisible()]
-    assert len(hijos) == 13 and 1 < len(visibles) < len(hijos)
+    assert len(hijos) == 10 and 1 < len(visibles) < len(hijos)
 
 
 def test_en_800x520_sigue_el_compacto(ventana):

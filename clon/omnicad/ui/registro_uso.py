@@ -59,6 +59,7 @@ class RegistroVentana(QObject):
         self.reloj.timeout.connect(self._latido)
         self.indicador = QLabel("● REG", objectName="indicador_registro_uso")
         self.indicador.setToolTip("Registro local de uso activo. No se envía nada.")
+        self.indicador.setContentsMargins(4, 0, 6, 0)            # B-2340: en la franja no queda pegado a «Reportar»
         self.indicador.setParent(ventana)
         self.indicador.hide()
         nombre = "Reportar problema y sugerencia"
@@ -128,14 +129,30 @@ class RegistroVentana(QObject):
                 self._detener()
         return estado
 
-    def _iniciar(self):
+    def _ubicar(self):
+        """B-2340: REG y «Reportar» van al final de la franja del Historial; con el Historial escondido pasan a la barra
+        de estado, para que se siga viendo que el registro está activo."""
         v = self.ventana
-        self._barra = v.statusBar()
-        self._barra.addPermanentWidget(self.indicador)
-        self._barra.addPermanentWidget(self.boton)
-        self._barra.show()
+        franja = getattr(v, "timeline", None)
+        escondido = franja is None or (franja.isHidden() and franja.testAttribute(Qt.WA_WState_ExplicitShowHide))
+        if escondido:
+            self._barra = v.statusBar()
+            self._barra.addPermanentWidget(self.indicador)
+            self._barra.addPermanentWidget(self.boton)
+        else:
+            if self._barra is not None:
+                self._barra.removeWidget(self.indicador)
+                self._barra.removeWidget(self.boton)
+                self._barra = None
+            for w in (self.indicador, self.boton):
+                franja.layout().addWidget(w, 0, Qt.AlignVCenter)
+        v.statusBar().setVisible(escondido)
         self.indicador.show()
         self.boton.show()
+
+    def _iniciar(self):
+        v = self.ventana
+        self._ubicar()
         self._anterior_excepcion = sys.excepthook
         sys.excepthook = self._excepcion
         self._anterior_qt = qInstallMessageHandler(self._mensaje_qt)
@@ -226,6 +243,8 @@ class RegistroVentana(QObject):
         if r is None:
             return False
         tipo = evento.type()
+        if tipo in (QEvent.ShowToParent, QEvent.HideToParent) and obj is getattr(self.ventana, "timeline", None):
+            self._ubicar()
         if tipo == QEvent.Shortcut and isinstance(obj, QAction):
             clave = _nombre_accion(obj) or "sin_clave"
             self._ultima_accion, self._t_accion = clave, time.perf_counter()

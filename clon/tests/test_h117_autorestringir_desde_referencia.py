@@ -58,8 +58,9 @@ def _modo_con_lienzo(lz):
 
 
 def test_el_menu_restricciones_tiene_desde_referencia_al_lado_de_automaticas():
-    grupo = next(g for g in GRUPOS_BOCETO if g[0] == "RESTRICCIONES")
-    claves = [m[2] if isinstance(m, tuple) else m for m in grupo[2]]
+    modificar = next(g for g in GRUPOS_BOCETO if g[0] == "MODIFICAR")
+    menu = next(i[2] for i in modificar[2] if i[0] == "sub" and i[1] == "Restricciones")
+    claves = [m[2] if isinstance(m, tuple) else m for m in menu]
     assert claves[claves.index("sk_autorestringir") + 1] == "sk_autorestringir_referencia"
 
 

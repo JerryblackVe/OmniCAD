@@ -278,11 +278,11 @@ def test_el_dialogo_avisa_del_conflicto_y_bloquea_aceptar(v):
     dlg.deleteLater()
 
 
-def test_p187_las_herramientas_del_boceto_tienen_mas_y_la_cinta_muestra_las_de_fusion(v):
-    from omnicad.ui.cinta_boceto import GRUPOS_BOCETO
+def test_p187_las_herramientas_del_boceto_tienen_mas_y_la_barra_muestra_las_de_fusion(v):
+    from omnicad.ui.barra_boceto import RESTRICCIONES
     assert v._filtro_mas.clave(v.acciones["sk_linea"]) == "sk_linea"
     assert v._filtro_mas.clave(v.acciones["sk_autorestringir"]) == "sk_autorestringir"
-    restr = next(g for g in GRUPOS_BOCETO if g[0] == "RESTRICCIONES")[1]
+    restr = [c for c, _ in RESTRICCIONES]          # B-2340: de la cinta pasaron a la barra de abajo
     assert restr[0] == "sk_autorestringir" and len(restr) == 13 and "sk_r_poligono" not in restr
     v._filtro_mas.cambiar_tecla("sk_linea", "Ctrl+Alt+L")
     assert v.acciones["sk_linea"].shortcut().toString() == "Ctrl+Alt+L"
@@ -297,12 +297,12 @@ def test_p187_soltar_una_herramienta_en_un_grupo_de_boceto_la_ancla_y_se_guarda(
     zona = next(z for z in v.cinta.findChildren(_ZonaSoltar)
                 if any(b.defaultAction() is v.acciones["sk_empalme"] for b in z.findChildren(QToolButton)))
     mime = QMimeData()
-    mime.setData(MIME_COMANDO, b"sk_chaflan")
+    mime.setData(MIME_COMANDO, b"sk_manija")                 # una que no venga ya en la barra
     zona.dropEvent(QDropEvent(QPointF(zona.width() - 1, 3), Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier))
-    assert cp.leer(v.prefs["cinta/personal"])["BOCETO/MODIFICAR"][-1] == "sk_chaflan"
+    assert cp.leer(v.prefs["cinta/personal"])["BOCETO/MODIFICAR"][-1] == "sk_manija"
     avisos = []
     v.cinta.aviso.connect(avisos.append)
-    v.cinta.anclar("BOCETO", "MODIFICAR", "sk_chaflan")                 # ya está
+    v.cinta.anclar("BOCETO", "MODIFICAR", "sk_manija")                  # ya está
     assert avisos == ["Ya está en la barra."]
 
 

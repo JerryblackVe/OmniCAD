@@ -52,7 +52,7 @@ def test_con_algo_atado_a_la_spline_cortada_la_cuenta_la_hace_el_solver(ventana)
     assert "maneras" in paleta.estado.text() or paleta.estado.text().startswith("⚠")
 
 
-def test_un_aviso_largo_usa_el_lugar_vacio_de_la_lista_y_uno_corto_vuelve_a_la_mitad(ventana):
+def test_un_aviso_largo_usa_el_lugar_vacio_de_la_lista_y_uno_corto_se_lo_devuelve(ventana):
     rep._boceto(ventana, "seleccionar")
     QTest.qWait(100)
     barra, largo = ventana.timeline, "Hacia adentro · El desfase se cruza: probá menos distancia."
@@ -60,7 +60,7 @@ def test_un_aviso_largo_usa_el_lugar_vacio_de_la_lista_y_uno_corto_vuelve_a_la_m
     assert barra.estado.text() == largo
     ventana.mensaje("Elegí dos líneas.")
     QTest.qWait(20)
-    assert abs(barra.estado.width() - barra.lista.width()) <= 2
+    assert barra.lista.width() > 3 * barra.estado.width()         # B-2340: los pasos usan todo el lugar libre
 
 
 def test_el_desfase_que_se_cruza_dice_primero_el_aviso(ventana, monkeypatch):

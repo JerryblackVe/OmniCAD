@@ -166,6 +166,10 @@ def test_h62_terminar_y_restringir_y_el_filtro_de_proyectar():
 @pytest.mark.parametrize("ancho", ["0.5", "10", "30"])
 def test_h71_la_cota_del_largo_total_nace_pasando_el_borde(ventana, ancho):
     lz = l1._ranura_total_escrita(ventana, ancho=ancho)
+    barra = ventana.area.barra_boceto          # B-2340: el número esquiva lo flotante; acá se mide sin nada encima
+    barra.hide()
+    barra.solapa.hide()
+    lz.grab()
     (largo,) = l1._cotas(lz, "distancia")
     eje, radio = lz.a_px(0, 0).y(), float(ancho) / 2 * lz.px_por_mm()
     (a, b), *_auxiliares = lz._trazos_cotas[largo.id]               # la línea de medida
