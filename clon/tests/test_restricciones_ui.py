@@ -278,15 +278,19 @@ def test_cada_tipo_de_restriccion_tiene_un_simbolo_que_se_dibuja():
                                                                   "curvatura", "poligono"))) == 14       # ningún par repetido
 
 
+def _menu_restricciones():
+    """B-2340: el menú vive en MODIFICAR › Restricciones; las 13 de uso diario, en la barra de abajo."""
+    modificar = next(g for g in GRUPOS_BOCETO if g[0] == "MODIFICAR")
+    return next(i[2] for i in modificar[2] if i[0] == "sub" and i[1] == "Restricciones")
+
+
 def test_el_menu_restricciones_tiene_las_13_y_el_poligono_aparte():
-    grupo = next(g for g in GRUPOS_BOCETO if g[0] == "RESTRICCIONES")
-    menu = grupo[2]
+    menu = _menu_restricciones()
     claves = [m[2] if isinstance(m, tuple) else m for m in menu]
     herramientas = [f"sk_{h}" for h in editor_boceto.RESTRICCIONES_HERRAMIENTA]
     visibles = [c for c in claves if c in herramientas]
     assert sorted(visibles) == sorted(herramientas)                # las 13, ninguna repetida
-    assert claves[claves.index("sk_r_curvatura") + 1] == "-"                       # un separador entre las 12 y la propia
-    assert claves[claves.index("sk_r_poligono") - 1] == "-"
+    assert claves[claves.index("sk_r_curvatura") + 1] == "sk_r_poligono"      # las 12 y después la propia
     assert claves[-1] == "sk_autorestringir_referencia"        # H-117: al lado de «Restringir automáticamente»
     assert claves[-2] == "sk_autorestringir"
     assert editor_boceto.NOMBRES_RESTRICCION["r_poligono"] == "Polígono regular"

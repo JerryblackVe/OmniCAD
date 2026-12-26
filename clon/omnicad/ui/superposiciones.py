@@ -871,7 +871,7 @@ class AreaVisor(QWidget):
     """
     Lienzo 3D con widgets flotantes encima (posicionados en resizeEvent): navegador arriba a la
     izquierda, ViewCube arriba a la derecha, paleta de boceto debajo del ViewCube, barra de
-    navegación abajo a la derecha y, en el modo boceto, la capa de dibujo sobre el visor.
+    navegación abajo a la derecha y, en el modo boceto, la capa de dibujo sobre el visor y la barra de Boceto abajo al centro.
     Con "Vistas múltiples" muestra 4 vistas (superior, frontal, derecha y la principal).
     """
 
@@ -883,6 +883,7 @@ class AreaVisor(QWidget):
         self.abajo_izq = []               # panel COMENTARIOS (abajo a la izquierda, sobre el timeline)
         self.viewcube = ViewCube(visor, self)
         self.barra = None
+        self.barra_boceto = None          # B-2340 (ui/barra_boceto.py): la pone el modo boceto
         self.tira = None                  # comandos sugeridos según lo elegido (ui/sugerencias.py), sobre la barra
         self.barras = None                # P-430: barras de botones de los plugins (ui/panel_plugins.py)
         self.capa = None
@@ -997,6 +998,39 @@ class AreaVisor(QWidget):
             self._paleta_plegada_cubo = False
             p.plegar_por_ventana(False)
             p.ajustar(piso - g.top() - 12)
+
+    def _ubicar_barra_boceto(self, g):
+        """B-2340: la barra de Boceto abajo al centro, sin pisar Comentarios, la paleta ni los botones de vista.
+        Devuelve hasta dónde (y) pueden llegar las tarjetas que quedan arriba de ella."""
+        b = self.barra_boceto
+        izq = 8
+        for wid in self.abajo_izq:
+            if not wid.isHidden():
+                izq = max(izq, wid.geometry().right() + 8)
+        der = g.right() - 6
+        for wid in (self.barra, self.paleta):
+            if wid is not None and not wid.isHidden():
+                der = min(der, wid.x() - 8)
+        fondo = self.height() - 2
+        tam = b.acomodar(der - izq)
+        if tam.width() > der - izq:              # ventana chica o letra grande: sube encima de Comentarios y los botones
+            fondo = min([fondo] + [w.y() - 4 for w in (*self.abajo_izq, self.barra) if w is not None and not w.isHidden()])
+            izq = 8
+            der = g.right() - 6
+            if self.paleta is not None and not self.paleta.isHidden():
+                der = min(der, self.paleta.x() - 8)
+            tam = b.acomodar(der - izq)
+        x = max(izq, min((self.width() - tam.width()) // 2, der - tam.width()))
+        y = fondo - tam.height()
+        b.setVisible(b.abierta)
+        b.move(x, y)
+        b.raise_()
+        b.rotular_solapa()
+        sy = (y - b.solapa.height() + 1) if b.abierta else fondo - b.solapa.height()
+        b.solapa.move(x + (tam.width() - b.solapa.width()) // 2, sy)
+        b.solapa.show()
+        b.solapa.raise_()
+        return b.solapa.y() - 8
 
     def _reacomodar(self):
         try:
@@ -1258,6 +1292,9 @@ class AreaVisor(QWidget):
             self.paleta.move(g.right() - self.paleta.width() - 10,
                              max(g.top() + 4, min(y, piso - self.paleta.height() - 8)))
             self.paleta.raise_()
+        if self.barra_boceto is not None:
+            abajo = min(abajo, self._ubicar_barra_boceto(g))   # las tarjetas de la izquierda de la paleta van arriba de ella
+        if self.paleta is not None:
             if self.panel is not None and self.panel.isVisible():
                 izquierda = max(g.left() + 4, self.paleta.x() - self.panel.width() - 8)
                 if fija is None:
@@ -1303,6 +1340,8 @@ class AreaVisor(QWidget):
             panel_objetos.move(g.right() - panel_objetos.width() - 8, y_objetos)
             panel_objetos.raise_()
         abajo = h - (self.barra.height() + 8 if self.barra is not None and self.barra.isVisible() else 0) - 8
+        if self.barra_boceto is not None:
+            abajo = min(abajo, self.barra_boceto.solapa.y() - 8)
         if self.tira is not None and self.tira.isVisible():
             self.tira.adjustSize()
             self.tira.move((w - self.tira.width()) // 2, abajo - self.tira.height())
@@ -1323,8 +1362,12 @@ class AreaVisor(QWidget):
             # en el boceto va al lado de la paleta: encima taparía Terminar boceto
             derecha = g.right() if self.paleta is None else self.paleta.x() - 2
             self.toast.move(max(g.left() + 4, derecha - self.toast.width() - 8), g.bottom() - self.toast.height() - 10)
-            if self.barra is not None and self.barra.isVisible() and self.barra.geometry().intersects(self.toast.geometry()):
-                self.toast.move(self.toast.x(), self.barra.y() - self.toast.height() - 6)       # B-1661: sobre la barra
+            debajo = [self.barra] if self.barra is not None else []
+            if self.barra_boceto is not None:
+                debajo += [self.barra_boceto, self.barra_boceto.solapa]
+            for b in debajo:
+                if not b.isHidden() and b.geometry().intersects(self.toast.geometry()):
+                    self.toast.move(self.toast.x(), b.y() - self.toast.height() - 6)       # B-1661: sobre la barra
             tarjetas = [w for w in (self.panel, *self.laterales) if w is not None and w.isVisible()]
             for p in sorted(tarjetas, key=lambda w: w.x(), reverse=True):
                 if p.geometry().intersects(self.toast.geometry()):

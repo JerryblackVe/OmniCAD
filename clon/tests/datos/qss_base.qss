@@ -114,6 +114,18 @@ QTabBar#pestanas_docs::tab:disabled { color: #68737e; }
 #barra_navegacion QToolButton { padding: 2px; }
 #separador_barra { background: #353e48; }
 
+#barra_boceto { background: #171b21; border: 1px solid #353e48; border-radius: 12px; }
+#barra_boceto QToolButton { background: transparent; color: #e7ebf0; border: 1px solid transparent;
+                            border-radius: 6px; padding: 1px 3px; }
+#barra_boceto QToolButton[tamano="chica"] { font-size: 8pt; }
+#barra_boceto QToolButton[tamano="grande"] { font-size: 11pt; }
+#barra_boceto QToolButton:hover { background: #3a4350; border-color: #46515d; }
+#barra_boceto QToolButton:focus { border-color: #46515d; }
+#barra_boceto QToolButton:checked { background: #173c34; border-color: #10b981; }
+#barra_boceto QToolButton:disabled { color: #aab4c0; }
+#solapa_boceto { background: #171b21; color: #e7ebf0; border: 1px solid #10b981; border-radius: 6px; padding: 1px 12px; }
+#solapa_boceto:hover, #solapa_boceto:focus { background: #3a4350; }
+
 #barra_timeline QListWidget { background: transparent; border: 0; }
 #barra_timeline QListWidget::item { border-radius: 2px; }
 #barra_timeline QListWidget::item:selected { background: #173c34; }

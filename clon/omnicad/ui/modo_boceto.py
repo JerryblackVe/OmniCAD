@@ -38,6 +38,7 @@ from .editor_boceto_comun import gdl_a_la_vista, maneras
 from .editor_boceto import (AYUDA_RESTRICCION, DETALLE_RESTRICCION, CAPA_PROYECCION, COMANDO_PROYECCION, HERRAMIENTAS, NOMBRES_RESTRICCION,
                             RESTRICCIONES_HERRAMIENTA, Lienzo, ajustes_inferencia)
 from . import boceto_plugins, navegador_boceto
+from .barra_boceto import BarraBoceto
 from ..timeline.entidades import aviso_contorno_fuera
 from ..timeline.parametros import ESCALAR, LONGITUD, ErrorExpresion
 from .formulario import alto_justo, armar_ayuda, armar_cabecera, NumeroDecimal, Seccion, recordar_en_experto
@@ -1606,6 +1607,8 @@ class ModoBoceto(QObject):
         self.paleta.calcular.connect(self._calcular_boceto)
         self.paleta.resaltar.connect(lambda i: self.lienzo.resaltar([i]))
         self.paleta.borrar_sub.connect(self._borrar_subrestringida)
+        area.barra_boceto = BarraBoceto(self.acciones, TIPOS_POR_FAMILIA, v.prefs, area)     # B-2340
+        self.lienzo.seleccion_cambiada.connect(self._contexto_barra)
         self.tarjeta = TarjetaHerramienta(area)
         self.tarjeta.prefs = v.prefs
         self.tarjeta.lienzo = self.lienzo     # opciones de la herramienta activa; en Proyectar, también su selección
@@ -1902,6 +1905,9 @@ class ModoBoceto(QObject):
             self._relleno = None
         self.lienzo._cerrar_entrada()
         self.v.area.set_capa_boceto(None, None)
+        if self.v.area.barra_boceto is not None:
+            self.v.area.barra_boceto.quitar()
+            self.v.area.barra_boceto = None
         for w in getattr(self, "_plegados_fijos", []):
             w.plegar_por_ventana(False)
         self._plegados_fijos = []
@@ -2024,6 +2030,7 @@ class ModoBoceto(QObject):
         for k, a in self.acciones.items():
             if a.isCheckable():
                 a.setChecked(k == clave)
+        self._contexto_barra(reubicar=False)          # `_cambio` reubica al final
         if self.paleta is not None:
             self._mostrar_tarjeta(h)
             self._mostrar_caracter(h == "texto")
@@ -2035,6 +2042,13 @@ class ModoBoceto(QObject):
                     panel.setVisible(visible)
             self._sincronizar_3d(h)
             self._cambio()                  # B-2088: el renglón de estado depende de la herramienta; reubica
+
+    def _contexto_barra(self, reubicar=True):
+        """La barra de abajo sigue lo que se toca: variantes de la herramienta en la mano o las 13 restricciones."""
+        area = self.v.area
+        if (area.barra_boceto is not None and area.barra_boceto.poner(self.lienzo.herramienta, bool(self.lienzo.seleccion))
+                and reubicar):
+            area.reubicar()
 
     def _sincronizar_3d(self, h):
         """La paleta del Boceto 3D muestra la herramienta del boceto; las tarjetas 2D no valen en 3D."""

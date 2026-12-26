@@ -56,6 +56,7 @@ DEFECTOS = {
     "boceto/grosor_lineas_pct": 100,          # 50 a 300: grosor de las líneas del boceto (100 = siempre)
     "boceto/grosor_cotas_pct": 100,           # 50 a 300: grosor de la línea de medida (100 = siempre)
     # Ayudas de dibujo del boceto (ui/editor_boceto.py › AJUSTES_INFERENCIA); lo mismo en api/herramientas_preferencias.py
+    "boceto/barra_abierta": True, "boceto/barra_tamano": "mediana",
     "boceto/inferencias": True, "boceto/restricciones_auto": True, "boceto/sensibilidad_px": 8,
     "boceto/guias_inferencia": True, "boceto/indicadores_inferencia": True, "boceto/etiquetas_inferencia": True,
     "boceto/inf_medio": True, "boceto/inf_interseccion": True, "boceto/inf_tangente": True,
@@ -510,6 +511,9 @@ PAGINAS = [
     ("planos", "apariencia", "Planos y dibujos", "Colores que ves al preparar una hoja", visual.filas("planos")),
     ("boceto", None, "Ayudas de boceto", "Ayudas al dibujar: guías de alineación, capturas y restricciones automáticas. "
      "Ctrl mantenido las apaga un momento; Espacio alterna entre ayudas; Flecha arriba bloquea la guía activa", [
+        ("boceto/barra_tamano", "Barra de Boceto: tamaño", "combo",
+         [("chica", "Chica"), ("mediana", "Mediana"), ("grande", "Grande")]),
+        ("boceto/barra_abierta", "Barra de Boceto a la vista", "check", None),
         ("boceto/inferencias", "Ayudas de dibujo (inferencias)", "check", None),
         ("boceto/restricciones_auto", "Dejar restricciones al confirmar (coincidente, horizontal, tangente…)",
          "check", None),

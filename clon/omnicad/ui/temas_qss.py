@@ -134,6 +134,18 @@ QTabBar#pestanas_docs::tab:disabled { color: $texto_inactivo; }
 #barra_navegacion QToolButton { padding: 2px; }
 #separador_barra { background: $borde; }
 
+#barra_boceto { background: $fondo; border: 1px solid $borde; border-radius: ${radio_grande}px; }
+#barra_boceto QToolButton { background: transparent; color: $texto; border: 1px solid transparent;
+                            border-radius: 6px; padding: 1px 3px; }
+#barra_boceto QToolButton[tamano="chica"] { font-size: $fs8; }
+#barra_boceto QToolButton[tamano="grande"] { font-size: $fs11; }
+#barra_boceto QToolButton:hover { background: $hover; border-color: $hover_borde; }
+#barra_boceto QToolButton:focus { border-color: $hover_borde; }
+#barra_boceto QToolButton:checked { background: $seleccion; border-color: $ok; }
+#barra_boceto QToolButton:disabled { color: $texto_tenue; }
+#solapa_boceto { background: $fondo; color: $texto; border: 1px solid $ok; border-radius: 6px; padding: 1px 12px; }
+#solapa_boceto:hover, #solapa_boceto:focus { background: $hover; }
+
 #barra_timeline QListWidget { background: transparent; border: 0; }
 #barra_timeline QListWidget::item { border-radius: 2px; }
 #barra_timeline QListWidget::item:selected { background: $seleccion; }

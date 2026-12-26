@@ -21,6 +21,7 @@ from .catalogo_cinta import SECCIONES
 # circular» (el de Superficie › Crear) también.
 OCULTOS_DE_FABRICA = frozenset({"patron_rectangular_3d", "patron_circular_3d", "patron_ruta", "patron_puntos",
                                 "multitransformar"})
+MAXIMO_BOCETO = 14
 MAXIMO = 8          # botones grandes por sección: con más, la cinta no entra en una pantalla de 1024 px
 
 # Comandos sugeridos según lo elegido (PL5), por contexto y en orden de prioridad. «cara_plana» además de «cara».
@@ -37,10 +38,10 @@ NO_OCULTABLES = ("sk_terminar", "sk_terminar_auto")          # sin ellas no se s
 
 
 # UX-16, modo simple: cada sección deja un botón grande (el de uso más común, el primero de fábrica) salvo estas; así una
-# pestaña lleva 12 como mucho. El resto sigue en el menú de cada grupo. shortcut: BOCETO conserva crear, modificar y
-# restricciones enteros (P-187, a la vista como en Fusion).
+# pestaña lleva 12 como mucho. El resto sigue en el menú de cada grupo. shortcut: BOCETO conserva crear y modificar enteros
+# (P-187, a la vista como en Fusion; las restricciones van en la barra de abajo, B-2340).
 SIMPLE = {
-    **{s: SECCIONES[s] for s in ("BOCETO/CREAR", "BOCETO/MODIFICAR", "BOCETO/RESTRICCIONES")},
+    **{s: SECCIONES[s] for s in ("BOCETO/CREAR", "BOCETO/MODIFICAR")},
     "SÓLIDO/CREAR": ["extruir", "revolucion", "agujero", "boceto"],
     "SÓLIDO/MODIFICAR": ["empalme_3d", "mover_copiar"],
     "SUPERFICIE/CREAR": ["boceto", "sup_extruir", "sup_revolucion", "parche"],
@@ -60,8 +61,10 @@ def de_modo(seccion, simple):
 
 
 def maximo(seccion):
-    """Botones grandes que admite la sección: MAXIMO, o los de fábrica si son más (RESTRICCIONES del boceto, P-187)."""
-    return max(MAXIMO, len(SECCIONES.get(seccion, ())))
+    """Botones grandes que admite la sección: MAXIMO, o los de fábrica si son más (P-187). BOCETO tiene dos grupos
+    anchos (B-2340): lleva MAXIMO_BOCETO, así a los de fábrica se les puede anclar más."""
+    tope = MAXIMO_BOCETO if seccion.startswith("BOCETO/") else MAXIMO
+    return max(tope, len(SECCIONES.get(seccion, ())))
 
 
 def leer(texto):

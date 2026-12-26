@@ -120,6 +120,9 @@ class _MenuGrupo(QMenu):
         self.setGeometry(x, origen.y() - alto if arriba else origen.y(), self.width(), alto)
 
 
+FIJOS_AL_COMPACTAR = ("boceto", "sk_circulo", "sk_rectangulo", "sk_cota", "sk_simetria")   # B-2316, B-2340: ceden al final
+
+
 def grupo_secundario(owner, acciones, no_disponibles, titulo, rapidos, items):
     """Grupo de cinta secundaria (CintaDibujo y CintaEspacio): botones rápidos con ícono solo y menú «Título ▾»."""
     w = QWidget()
@@ -1001,7 +1004,7 @@ class Cinta(QWidget):
                 zona[g] = sum(b.width() for b in bs) + g.layout().spacing() * (len(bs) - 1)
                 quedan[g] = len(bs)
             boceto = {b for g in grupos for b in g.findChildren(QToolButton, "boton_cinta")
-                      if b.defaultAction().property("clave") == "boceto"}
+                      if b.defaultAction().property("clave") in FIJOS_AL_COMPACTAR}
             propias = [g for g in grupos if g not in apoyo]
             propios = {b for g in grupos for b in g.findChildren(QToolButton, "boton_cinta")
                        if not str(b.defaultAction().property("clave")).startswith(("plugin_", "sk_plugin_"))}
