@@ -28,6 +28,7 @@ import threading
 import time
 import weakref
 from contextvars import ContextVar
+from functools import partial
 
 import numpy as np
 from OpenGL import GL
@@ -874,6 +875,7 @@ class Visor3D(QOpenGLWidget):
         self._t_fin_nav.timeout.connect(self._fin_navegacion)
         self._t_limite = QTimer(self, singleShot=True)
         self._t_limite.timeout.connect(super().update)
+        self._dibujos = {}                 # nombre → widget con las rayas de esos rótulos (cotas del Boceto 3D)
         self._etiquetas = {}               # nombre → [(punto 3D, QLabel)]: valores de las cotas guía de Medir
         self.camara_cambiada.connect(self._ubicar_etiquetas)
         self._fijar_direccion(*VISTAS["iso"])
@@ -1991,11 +1993,16 @@ class Visor3D(QOpenGLWidget):
         _tris, aristas, centros = guardado
         return silueta_de_triangulos(aristas, centros, self.R[2] if self.ortografica else self.ojo() - centros)
 
-    def set_etiquetas(self, nombre, etiquetas):
+    def set_etiquetas(self, nombre, etiquetas, dibujo=None):
         """Textos anclados a puntos 3D encima del modelo (el valor de una cota guía de Medir): [(punto, texto)].
         Siguen al punto al mover la cámara; lista vacía o None las borra. Cada una puede traer un tercer valor, un QSS
         que se suma al del tema (letra y fondo de un rótulo de plugin, SDK 1.81). Van en un QLabel hijo del visor, como las
-        cajas de valor de los manipuladores, porque el dibujo OpenGL del visor no tiene texto."""
+        cajas de valor de los manipuladores, porque el dibujo OpenGL del visor no tiene texto. `dibujo` (P-624): el widget
+        que pinta las rayas de estos rótulos y dice dónde va cada uno (`centro(i, ancho, alto)`)."""
+        if viejo := self._dibujos.pop(nombre, None):
+            viejo.hide()
+            viejo.setParent(None)
+            viejo.deleteLater()
         for _p, etiqueta in self._etiquetas.pop(nombre, []):
             etiqueta.hide()
             etiqueta.setParent(None)              # deja de ser hija ya mismo (no espera al bucle de eventos)
@@ -2003,12 +2010,15 @@ class Visor3D(QOpenGLWidget):
         if etiquetas:
             from PySide6.QtWidgets import QLabel
             lista = []
-            for punto, texto, *extra in etiquetas:
+            if dibujo is not None:
+                self._dibujos[nombre] = dibujo
+            for i, (punto, texto, *extra) in enumerate(etiquetas):
                 etiqueta = QLabel(str(texto), self, objectName="etiqueta_cota")
                 etiqueta.setAttribute(Qt.WA_TransparentForMouseEvents)
                 etiqueta.setProperty("qss_extra", extra[0] if extra else "")
                 etiqueta.setStyleSheet(qss_etiqueta() + etiqueta.property("qss_extra"))
                 etiqueta.adjustSize()
+                etiqueta.lugar = partial(dibujo.centro, i) if dibujo is not None else None
                 lista.append((np.asarray(punto, float).reshape(3), etiqueta))
             self._etiquetas[nombre] = lista
         self._ubicar_etiquetas()
@@ -2035,12 +2045,17 @@ class Visor3D(QOpenGLWidget):
             return
         s, ok = self.puntos_pantalla(np.array([p for p, _e in filas], float))
         w, h = self.width(), self.height()
+        for dibujo in self._dibujos.values():
+            dibujo.cuadro()         # una vez por cuadro, para todos sus rótulos
         puestas = []
         for (_p, e), (x, y), visible in zip(filas, np.asarray(s, float), np.asarray(ok, bool), strict=True):
+            e.adjustSize()      # el tamaño de la letra puede haber cambiado con la capa puesta (P-395)
+            if e.lugar is not None:     # P-624: centrado junto a su raya (abajo se resta medio alto y la separación)
+                if visible := (c := e.lugar(e.width(), e.height())) is not None:
+                    x, y = c.x(), c.y() + e.height() / 2 + 8
             if not visible or not (-20 <= x <= w + 20 and -20 <= y <= h + 20):
                 e.hide()
                 continue
-            e.adjustSize()      # el tamaño de la letra puede haber cambiado con la capa puesta (P-395)
             sitio = QRect(int(min(max(2, x - e.width() / 2), max(2, w - e.width() - 2))),
                           int(min(max(2, y - e.height() - 8), max(2, h - e.height() - 2))), e.width(), e.height())
             paso = -1
