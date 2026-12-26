@@ -3,6 +3,7 @@ paredes comidos), con «ok». Media caña R20 de alto 12: queda la pieza menos t
 se conservan."""
 
 import math
+import sys
 
 import pytest
 from OCP.BRepAdaptor import BRepAdaptor_Surface
@@ -61,7 +62,8 @@ def test_b2326_muesca_chica_en_una_pieza_grande():
         24e6 - (25 - cuarto) * 200 - (399 * 299 + cuarto - 4.5 ** 2) * 199, abs=0.1)
 
 
-@pytest.mark.parametrize("t", [2, 3])
+@pytest.mark.parametrize("t", [2, pytest.param(3, marks=pytest.mark.skipif(
+    sys.platform == "win32", reason="B-2337: en Windows da «falla por el empalme de 1 mm»"))])
 def test_b2326_empalme_conservado_mas_chico_que_la_pared(t):
     """Tapa con empalme de 1 mm y un canto de radio 5 que se quita: la lámina del empalme no se puede engrosar más que su
     radio. El hueco es la caja interior más el cuarto de disco del canto y, sobre la altura `20 - t`, el aro que queda

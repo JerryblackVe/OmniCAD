@@ -59,6 +59,20 @@ def test_lo_guardado_antes_no_cose(monkeypatch):
     assert geo.es_valida(resultado) and geo.volumen_exacto(resultado) == pytest.approx(61654, rel=1e-4)
 
 
+def test_si_la_union_solapada_no_sale_el_prisma_va_apoyado(monkeypatch):
+    """En Windows el corte con el prisma solapado sale o no según la corrida, y un diseño guardado quedaba en error. Acá
+    se fuerza: último recurso, sin solape, con las mismas 15 caras y el mismo aviso que el solapado."""
+    forma = _solevacion_ancha()
+    real = sm._cortar_desfase
+    monkeypatch.setattr(sm, "_cortar_desfase", lambda *a: None if a[-1] else real(*a))
+    monkeypatch.setattr(sm, "_cascara_por_partes", lambda *a: None)
+    avisos = []
+    resultado = sm.vaciado(forma, [_base(forma)], espesor_interior=1.0, abierta_es_error=False, rapido=False,
+                           esquina_viva=False, placas_primero=False, avisos=avisos)
+    assert geo.es_valida(resultado) and geo.volumen_exacto(resultado) == pytest.approx(61654, rel=1e-4)
+    assert len(geo.caras(resultado)) == 15 and avisos == ["Quedó pared más fina que la pedida."], avisos
+
+
 def test_sin_el_solape_sigue_saliendo_la_pared_exacta():
     """Sin la tira del solape la pared del plan B mide bien y se quedaba con él: al quitar la tapa de este embudo dejaba un
     lado macizo y daba error, donde antes salía (por el núcleo redondeado)."""

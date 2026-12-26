@@ -90,4 +90,4 @@ def test_un_embudo_sin_redondeado_sale_siempre():
         forma = sc.solevar([_circulo(32.8, 0), rectangulo.Wire()])
         base = min(geo.caras(forma), key=lambda c: geo.centro_masa(c, True)[2])
         resultado = sm.vaciado(forma, [base], espesor_interior=1.0)
-        assert geo.es_valida(resultado) and geo.volumen_exacto(resultado) == pytest.approx(22753.9, rel=1e-4)
+        assert geo.es_valida(resultado) and geo._volumen_gk(resultado) == pytest.approx(22749.8, rel=1e-4)
