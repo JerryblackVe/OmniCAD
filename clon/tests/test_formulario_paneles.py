@@ -43,7 +43,7 @@ def test_describir_ref_dice_tipo_rasgo_y_a_que_pertenece():
     assert F.describir_ref(linea, c) == "Arista recta 30 mm · Caja1"
     assert F.describir_ref({"tipo": "eje", "id": "Z"}, c) == "Eje Z"
     assert F.describir_ref({"tipo": "plano", "id": "op3"}, c) == "Plano PlanoMedio"
-    assert F.describir_ref({"tipo": "cuerpo", "cuerpo": "op9.c1"}, c) == "op9.c1 (ya no existe)"
+    assert F.describir_ref({"tipo": "cuerpo", "cuerpo": "op9.c1"}, c) == "falta el cuerpo"
 
 
 def test_p132_caras_inclinadas_se_distinguen_y_no_exceden_45():

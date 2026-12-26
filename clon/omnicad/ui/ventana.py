@@ -361,6 +361,7 @@ class VentanaPrincipal(QMainWindow):
         self._perfil_aplicado = None        # «interfaz/perfil» que ya está en las preferencias
         self._eleccion = None               # "boceto" | "plano": qué se está eligiendo en la vista
         self.prefs_colores_componente = False   # INSPECCIONAR › Mostrar colores de componente (Mayús+N)
+        self._analisis_perdidos = set()         # análisis que ya avisaron que perdieron su referencia (B-2345)
         self.prefs_grupos_caras = False         # INSPECCIONAR › Mostrar grupos de caras de malla (Mayús+F)
         self.panel = None                   # diálogo de comando abierto (PanelComando)
         self._guardar_al_terminar = False   # P-259: Ctrl+S mientras se calcula aparte
@@ -2136,7 +2137,7 @@ class VentanaPrincipal(QMainWindow):
         from . import analisis_vista
         estado = self._estado_visible() if estado is None else estado
         propiedades = self.propiedades_analisis(estado)
-        resultados, centros = [], []
+        resultados, centros, perdidos = [], [], set()
         for nombre, a in self.doc.analisis.items():
             if not a.get("visible", True):
                 continue
@@ -2146,6 +2147,11 @@ class VentanaPrincipal(QMainWindow):
                     centros.append((nombre, np.asarray(resultados[-1]["capas"][0][1][0], float)))
             except Exception as e:  # noqa: BLE001 — un análisis cuya referencia se perdió no rompe la vista
                 log.warning("Análisis %s: %s", nombre, e)
+                if isinstance(e, ent.ErrorReferencia):      # B-2345: antes desaparecía sin decir nada; se avisa una vez
+                    perdidos.add((id(self.doc), nombre))
+                    if (id(self.doc), nombre) not in self._analisis_perdidos:
+                        self.aviso_flotante(f"«{nombre}» no se ve: falta lo que usaba. Editalo.")
+        self._analisis_perdidos = perdidos
         datos = analisis_vista.combinar(resultados)
         if self.prefs_grupos_caras:
             datos["mallas"].update({c.id: colores_grupos_malla(c.forma) for c in estado.cuerpos.values() if c.tipo == "malla"})
