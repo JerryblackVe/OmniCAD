@@ -314,10 +314,10 @@ def manage_analysis(sesion, action: Literal["list", "add", "edit", "remove", "sh
 
 
 # ---------------------------------------------------------------- lo medido
-def _cuerpos_de(sesion, bodies):
-    todos = [c for c in sesion.doc.estado_final.cuerpos.values() if getattr(c, "tipo", "solido") != "malla"]
-    elegidos = [sesion.cuerpo(b) for b in bodies] if bodies else todos
-    elegidos = [c for c in elegidos if getattr(c, "tipo", "solido") != "malla"]
+def _cuerpos_de(sesion, bodies, mallas=False):
+    elegidos = [sesion.cuerpo(b) for b in bodies] if bodies else list(sesion.doc.estado_final.cuerpos.values())
+    if not mallas:                                          # solo la sección mide mallas (B-2342)
+        elegidos = [c for c in elegidos if getattr(c, "tipo", "solido") != "malla"]
     if not elegidos:
         raise error("NOTHING_TO_MEASURE", "No hay cuerpos con geometría exacta para analizar.",
                     "Las mallas no se analizan: convertilas con convert_mesh.")
@@ -427,7 +427,7 @@ def analyze_geometry(sesion, type: Literal["section", "curvature", "draft", "acc
             raise error("NOTHING_TO_MEASURE", "No hay cuerpos sólidos para calcular el centro de masa.")
         return {"type": type, "center_of_mass": [round(float(x), 6) for x in punto], "mass_g": round(float(masa), 6)}
     por_cuerpo = []
-    for c in _cuerpos_de(sesion, bodies):
+    for c in _cuerpos_de(sesion, bodies, mallas=type == "section"):
         try:
             por_cuerpo.append({"body": c.id, "name": sesion.nombre_cuerpo(c), **_medida(sesion, type, p, c)})
         except ErrorAPI:
@@ -450,7 +450,7 @@ def section_view(sesion, plane: str | dict, offset: float = 0, flip: bool = Fals
     offset: desfase del plano en mm sobre su normal.
     angle: giro del plano en grados (entre −360 y 360) alrededor de su eje u, después del desfase.
     flip: true conserva el lado de la normal en vez del lado de atrás.
-    bodies: cuerpos a cortar (id o nombre); vacío = todos los sólidos.
+    bodies: cuerpos a cortar (id o nombre); vacío = todos (sólidos, superficies y mallas).
     name: nombre del análisis; vacío = automático (Sección1…).
     show: false deja el análisis creado pero oculto.
     body: cuerpo donde se evalúa el selector de plane; vacío = el único cuerpo.
@@ -458,7 +458,7 @@ def section_view(sesion, plane: str | dict, offset: float = 0, flip: bool = Fals
     custom_color: con section_color=custom, el color de la tapa como «#RRGGBB»; vacío = el rojo de siempre.
     hatch: true dibuja el rayado diagonal sobre las caras del corte.
     """
-    cuerpos = _cuerpos_de(sesion, bodies)
+    cuerpos = _cuerpos_de(sesion, bodies, mallas=True)
     p = _parametros(sesion, "section", {k: v for k, v in dict(plane=plane, offset=offset, angle=angle, flip=flip,
                                                               bodies=bodies, body=body, section_color=section_color,
                                                               custom_color=custom_color, hatch=hatch).items() if v is not None})

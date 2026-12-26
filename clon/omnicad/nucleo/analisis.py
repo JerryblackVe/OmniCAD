@@ -13,6 +13,7 @@ casilla "Alta calidad"), `deflexion` y `angular` (los de `geo.teselar_por_cara`)
 Curvaturas con signo de "material": positivas en zonas convexas, negativas en cóncavas (1/mm).
 """
 import math
+import weakref
 
 import numpy as np
 
@@ -1460,8 +1461,15 @@ def seccion(forma, plano):
     """Inspeccionar > Análisis de sección: el corte de la forma por `plano` (geo.Plano).
 
     {"polilineas": [Kx3] del contorno (BRepAlgoAPI_Section), "largo" del contorno, "cara": caras de corte
-    (forma OCC, para sombrear con rayado), "area", "triangulos": Tx3x3 de la cara de corte}.
+    (forma OCC, para sombrear con rayado), "area", "triangulos": Tx3x3 de la cara de corte}. De una malla (nucleo.malla)
+    no hay cara exacta ("cara": None): todo sale de su corte (B-2342).
     """
+    from .malla import Malla
+    if isinstance(forma, Malla):
+        datos = seccion_visual(forma, plano)
+        t = np.asarray(datos["triangulos"], float)
+        return {**datos, "cara": None, "area": float(np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1).sum()) / 2,
+                "largo": float(sum(np.linalg.norm(np.diff(p, axis=0), axis=1).sum() for p in datos["polilineas"]))}
     # Ejes del gp_Pln = ejes u, v del plano: así los parámetros de la lámina coinciden con plano.a_uv.
     pln = gp_Pln(gp_Ax3(gp_Pnt(*map(float, plano.origen)), gp_Dir(*map(float, plano.normal)),
                         gp_Dir(*map(float, plano.u))))
@@ -1481,18 +1489,29 @@ def seccion(forma, plano):
             "triangulos": np.concatenate(tris).astype(np.float32) if tris else np.zeros((0, 3, 3), np.float32)}
 
 
+_SOLDADAS = weakref.WeakKeyDictionary()     # malla → la misma con los vértices unidos: con 1 M de triángulos, 0,2 s
+
+
 def seccion_visual(forma, plano):
     """La sección para DIBUJAR (visor y render): {"polilineas", "triangulos"} como `seccion`, pero cortando la malla de
     visualización. B-307: el corte exacto de un filete de rosca M8 tarda 12–32 s en `BRepAlgoAPI_Section`; la malla,
-    0,3 s, con el área a 0,2 %. Las medidas exactas (área, largo) siguen saliendo de `seccion`."""
+    0,3 s, con el área a 0,2 %. Las medidas exactas (área, largo) siguen saliendo de `seccion`.
+    Un cuerpo de malla (nucleo.malla.Malla) se corta con sus propios triángulos (B-2342)."""
     from . import malla as ml, malla_seccion as ms
-    v, _n = geo.teselar(forma)
     vacia = {"polilineas": [], "triangulos": np.zeros((0, 3, 3), np.float32)}
-    if not len(v):
-        return vacia
-    unicos, indice = np.unique(np.round(v.astype(float), 6), axis=0, return_inverse=True)   # caras vecinas comparten aristas
+    if isinstance(forma, ml.Malla):
+        malla = _SOLDADAS.get(forma)
+        if malla is None:       # un OBJ o PLY puede repetir cada vértice: sin unirlos el corte sale abierto, sin tapa
+            malla = _SOLDADAS[forma] = ml.Malla.desde_triangulos(forma.triangulos())
+        forma = malla
+    else:
+        v, _n = geo.teselar(forma)
+        if not len(v):
+            return vacia
+        unicos, indice = np.unique(np.round(v.astype(float), 6), axis=0, return_inverse=True)   # caras vecinas comparten aristas
+        forma = ml.Malla(unicos, indice.reshape(-1, 3))
     try:
-        lazos = ms.seccion(ml.Malla(unicos, indice.reshape(-1, 3)), plano)
+        lazos = ms.seccion(forma, plano)
     except geo.ErrorGeometria:          # el plano no corta el cuerpo
         return vacia
     a3 = lambda P: plano.origen + P[:, :1] * plano.u + P[:, 1:] * plano.v     # noqa: E731 — (u, v) → 3D
