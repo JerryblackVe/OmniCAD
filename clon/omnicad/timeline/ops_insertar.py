@@ -187,6 +187,10 @@ def calcomanias_vigentes(doc, estado):
     cambió de lugar o de forma después del paso, se vuelve a poner sobre su cara (la referencia persistente la
     encuentra); y las copias del cuerpo (patrón, simetría, mover › copiar) llevan la suya (`id@copia`) cuando su
     cara se encuentra en la copia."""
+    hechas = getattr(estado, "_calcomanias_previa", None)
+    if hechas is not None:      # B-2382: previa del proceso aparte, ya ubicadas allá (`calculo_aislado.previa_visual`)
+        # con el documento cambiado y la tarjeta abierta (agente en vivo) puede venir una que este estado no tiene
+        return [(k, dict(d, **cambios)) for k, cambios in hechas if (d := estado.lienzos.get(k.split("@")[0]))]
     salida = []
     for ident, d in list(estado.lienzos.items()):
         cuerpo = estado.cuerpos.get(d.get("cuerpo")) if d.get("calcomania") else None
