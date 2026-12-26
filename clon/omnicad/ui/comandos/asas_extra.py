@@ -112,8 +112,9 @@ def _asas_corte(clave_valor):
         if e is None:
             return []
         try:
-            plano = ent.como_plano(e)
-            centro = np.asarray(plano.origen, float)      # el análisis gira el plano alrededor de su origen (`Plano.girado`)
+            # el Análisis de sección nace en la pieza (B-2343); los comandos de malla, en el origen de su plano
+            plano = self.plano_base(v, ctx) if hasattr(self, "plano_base") else ent.como_plano(e)
+            centro = np.asarray(plano.origen, float)      # el plano gira alrededor de su origen (`Plano.girado`)
         except Exception:  # noqa: BLE001
             return []
         n, u = np.asarray(plano.normal, float), np.asarray(plano.u, float)

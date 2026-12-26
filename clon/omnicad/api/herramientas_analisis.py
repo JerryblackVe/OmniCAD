@@ -17,7 +17,6 @@ import numpy as np
 from ..nucleo import analisis as an
 from ..nucleo import render_cpu as rc
 from ..nucleo import render_estilos as re
-from ..timeline import entidades as ent
 from .errores import ErrorAPI, error
 from .herramientas_construccion import _referencia
 from .herramientas_modificar import _refs
@@ -104,6 +103,8 @@ def _parametros(sesion, tipo, dado):
             p["color"] = _rgb_hex(dado["custom_color"])
         if dado.get("hatch"):
             p["rayado"] = True
+        from ..timeline.analisis_vista import pivote_seccion    # dónde gira «angle» (B-2343), como en la ventana
+        p["pivote"] = [float(x) for x in pivote_seccion(p, sesion.doc.estado_final, sesion.doc.propiedades)]
     elif tipo == "zebra":
         orientacion = dado.get("orientation", "horizontal")
         if orientacion not in ("horizontal", "vertical"):
@@ -340,8 +341,8 @@ def _medida(sesion, tipo, p, cuerpo):
     forma = cuerpo.forma
     estado = sesion.doc.estado_final
     if tipo == "section":
-        plano = ent.como_plano(ent.resolver(p["plano"], estado)).desplazado(p["desfase_mm"]).girado(p.get("angulo", 0.0))
-        datos = an.seccion(forma, plano)
+        from ..timeline.analisis_vista import plano_de_seccion
+        datos = an.seccion(forma, plano_de_seccion(p, estado))
         puntos = [q for linea in datos["polilineas"] for q in linea]
         caja = ({"min": np.min(puntos, 0).round(6).tolist(), "max": np.max(puntos, 0).round(6).tolist()}
                 if puntos else None)
@@ -448,7 +449,7 @@ def section_view(sesion, plane: str | dict, offset: float = 0, flip: bool = Fals
     """
     plane: XY, XZ, YZ, un plano de construcción (id o nombre) o una cara plana (selector).
     offset: desfase del plano en mm sobre su normal.
-    angle: giro del plano en grados (entre −360 y 360) alrededor de su eje u, después del desfase.
+    angle: giro del plano en grados (entre −360 y 360) alrededor de su eje u, que pasa por el centro de la cara (con un plano, por el de lo que corta), después del desfase.
     flip: true conserva el lado de la normal en vez del lado de atrás.
     bodies: cuerpos a cortar (id o nombre); vacío = todos (sólidos, superficies y mallas).
     name: nombre del análisis; vacío = automático (Sección1…).

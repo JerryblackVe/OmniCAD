@@ -18,6 +18,8 @@ import numpy as np
 from ..nucleo import analisis as an
 from ..nucleo import comparar_malla as cm
 from ..nucleo import geometria as geo
+from ..nucleo import malla as ml
+from ..nucleo.consultas import centroide
 from ..nucleo.render_estilos import recortar_segmentos, recortar_triangulos
 from ..nucleo.render_estilos import segmentos_de_polilineas as _segmentos
 from . import entidades as ent
@@ -160,6 +162,40 @@ def _desviacion(params, cuerpos, estado, salida):
     return salida
 
 
+def pivote_seccion(params, estado, propiedades=None):
+    """Punto del plano elegido donde nace la tríada de una sección y alrededor del que gira (B-2343): el centro de la
+    cara; con un plano (XY, de construcción), el «pivote» guardado o, al crearla, el centro de lo que corta."""
+    e = ent.resolver(params["plano"], estado)
+    plano = ent.como_plano(e)
+    if e.tipo == "cara" and e.forma is not None:
+        p = centroide(e.forma)
+    elif params.get("pivote") is not None:
+        p = params["pivote"]
+    else:
+        cajas = [(f.vertices.min(0), f.vertices.max(0)) if isinstance(f, ml.Malla) else geo.caja_envolvente(f)
+                 for f in _cuerpos(params, estado, propiedades, mallas=True).values()
+                 if not isinstance(f, ml.Malla) or len(f.vertices)]
+        cajas = [c for c in cajas if c is not None]
+        p = (np.min([c[0] for c in cajas], 0) + np.max([c[1] for c in cajas], 0)) / 2 if cajas else plano.origen
+    p = np.asarray(p, float)
+    return p - plano.normal * float((p - plano.origen) @ plano.normal)
+
+
+def plano_base(params, estado):
+    """El plano elegido de una sección, con el origen en su pivote. Las guardadas sin «pivote» (antes de B-2343) siguen
+    girando en el origen del plano: no cambian solas."""
+    plano = ent.como_plano(ent.resolver(params["plano"], estado))
+    if "pivote" not in params:
+        return plano
+    return geo.Plano.desde_marco(pivote_seccion(params, estado), plano.normal, plano.u)
+
+
+def plano_de_seccion(params, estado):
+    """El plano que corta: `plano_base` con desfase, giro e «Invertir»."""
+    plano = plano_base(params, estado).desplazado(float(params.get("desfase_mm", 0.0))).girado(float(params.get("angulo", 0.0)))
+    return geo.Plano.desde_marco(plano.origen, -plano.normal, plano.u) if params.get("invertir") else plano
+
+
 def calcular(tipo, params, estado, propiedades=None):
     """`propiedades`: `Documento.propiedades`, para el color por componente de la sección y la densidad del centro de masa."""
     salida = {"mallas": {}, "colores": None, "capas": [], "cortes": [], "solo": None}
@@ -193,12 +229,7 @@ def calcular(tipo, params, estado, propiedades=None):
                 salida["mallas"][cid] = (np.asarray(v, np.float32).reshape(-1, 3), np.asarray(n, np.float32).reshape(-1, 3), None)
         return salida
     if tipo == "seccion":
-        e = ent.resolver(params["plano"], estado)
-        plano = ent.como_plano(e)
-        d = float(params.get("desfase_mm", 0.0))
-        plano = plano.desplazado(d).girado(float(params.get("angulo", 0.0)))
-        if params.get("invertir"):
-            plano = geo.Plano.desde_marco(plano.origen, -plano.normal, plano.u)
+        plano = plano_de_seccion(params, estado)
         salida["cortes"].append((plano.normal, plano.origen))
         for cid, forma in cuerpos.items():
             datos = _con_cache(("seccion", id(forma), tuple(plano.origen), tuple(plano.normal)),

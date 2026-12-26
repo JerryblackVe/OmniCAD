@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QColo
 from ...nucleo import analisis as an
 from ...nucleo import geometria as geo
 from ...timeline import entidades as ent
-from ...timeline.analisis_vista import COLOR_SECCION, _segmentos, centro_de_masa
+from ...timeline.analisis_vista import COLOR_SECCION, _segmentos, centro_de_masa, pivote_seccion, plano_base
 from ...timeline.parametros import ANGULO, ErrorExpresion, TEXTO, unidad_de
 from .. import analisis_vista, basura, formato
 from ..formulario import armar_cabecera
@@ -1046,11 +1046,29 @@ class Seccion(_Analisis):
     def params(self, v, ctx):
         if not v.get("plano"):
             raise ErrorComando("Seleccioná el plano de corte.")
-        return {"plano": ref1(v, "plano"), "desfase_mm": ctx.evaluar(v["desfase"]),
-                "angulo": ctx.evaluar(v["angulo"], ANGULO), "invertir": bool(v["invertir"]),
-                "cuerpos": [h["ref"]["cuerpo"] for h in v.get("cuerpos") or []],
-                "color_modo": v["color_modo"], "color": [float(x) for x in v.get("color") or COLOR_SECCION],
-                "rayado": bool(v["rayado"])}
+        p = {"plano": ref1(v, "plano"), "desfase_mm": ctx.evaluar(v["desfase"]),
+             "angulo": ctx.evaluar(v["angulo"], ANGULO), "invertir": bool(v["invertir"]),
+             "cuerpos": [h["ref"]["cuerpo"] for h in v.get("cuerpos") or []],
+             "color_modo": v["color_modo"], "color": [float(x) for x in v.get("color") or COLOR_SECCION],
+             "rayado": bool(v["rayado"])}
+        return {**p, **self._pivote(p, ctx)}
+
+    def _pivote(self, p, ctx):
+        """{"pivote": [x, y, z]} con el que se guarda la sección (B-2343); {} al editar una girada de antes, que así no
+        se mueve."""
+        viejo = ctx.doc.analisis[self.editando]["params"] if self.editando else {}
+        if viejo.get("plano") == p["plano"]:
+            if "pivote" in viejo:
+                return {"pivote": viejo["pivote"]}
+            if viejo.get("angulo"):
+                return {}
+        propiedades = ctx.ventana.propiedades_analisis(ctx.estado) if ctx.ventana else ctx.doc.propiedades
+        return {"pivote": [float(x) for x in pivote_seccion(p, ctx.estado, propiedades)]}
+
+    def plano_base(self, v, ctx):
+        """Donde nace la tríada: el plano elegido con el origen en su pivote."""
+        p = {"plano": ref1(v, "plano"), "cuerpos": [h["ref"]["cuerpo"] for h in v.get("cuerpos") or []]}
+        return plano_base({**p, **self._pivote(p, ctx)}, ctx.estado)
 
     def desde_params(self, p, ctx):
         return {**super().desde_params(p, ctx), "plano": hits([p["plano"]], ctx.estado), "desfase": f"{p.get('desfase_mm', 0.0)} mm",

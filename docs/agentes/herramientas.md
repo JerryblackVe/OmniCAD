@@ -5628,7 +5628,7 @@ Análisis de sección: corta con un plano (XY, XZ, YZ, un plano de construcción
   - `name` (texto; opcional, por defecto `null`): nombre del análisis; vacío = automático (Sección1…).
   - `show` (true/false; opcional, por defecto `true`): false deja el análisis creado pero oculto.
   - `body` (texto; opcional, por defecto `null`): cuerpo donde se evalúa el selector de plane; vacío = el único cuerpo.
-  - `angle` (número; opcional, por defecto `0`): giro del plano en grados (entre −360 y 360) alrededor de su eje u, después del desfase.
+  - `angle` (número; opcional, por defecto `0`): giro del plano en grados (entre −360 y 360) alrededor de su eje u, que pasa por el centro de la cara (con un plano, por el de lo que corta), después del desfase.
   - `section_color` ("component" | "custom"; opcional, por defecto `"custom"`): component (la tapa toma el color de cada cuerpo) o custom (un solo color para todo el corte).
   - `custom_color` (texto; opcional, por defecto `null`): con section_color=custom, el color de la tapa como «#RRGGBB»; vacío = el rojo de siempre.
   - `hatch` (true/false; opcional, por defecto `false`): true dibuja el rayado diagonal sobre las caras del corte.

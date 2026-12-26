@@ -1020,7 +1020,7 @@ def test_seccion_usa_la_triada_y_ninguna_caja_tapa_nada_en_4_vistas(app_qt):
     gestor = panel.manipuladores
     assert [m.ident for m in gestor.manips] == ["triada"]             # ya no una flecha y un arco sueltos
     triada = gestor.manips[0]
-    assert triada.centro == pytest.approx(triada.ejes[2] * 3)
+    assert triada.centro == pytest.approx(np.array([10, 0, 10]) + triada.ejes[2] * 3)     # en la pieza (B-2343)
     n_cajas = 0
     for nombre, poner in _vistas(visor, triada.ejes[2]).items():
         poner()
@@ -1112,7 +1112,8 @@ def test_las_cajas_de_dos_lados_con_desfase_no_se_pisan(app_qt):
 
 
 def test_la_triada_de_seccion_esta_en_el_pivote_real_de_giro(app_qt):
-    """Con una cara elegida, el centro de la tríada es el origen del plano (el pivote de `Plano.girado`), no el centroide."""
+    """Con una cara elegida, la tríada está donde gira el plano: en el centro de la cara (B-2343)."""
+    from omnicad.timeline import analisis_vista as av
     from omnicad.timeline import entidades as ent
     from omnicad.ui.comandos import CATALOGO
     doc = _doc_caja()
@@ -1120,8 +1121,10 @@ def test_la_triada_de_seccion_esta_en_el_pivote_real_de_giro(app_qt):
     panel, _visor, _ = _panel(CATALOGO["seccion"](), doc, {"plano": [cara], "desfase": "2 mm", "angulo": "0 deg"})
     plano = ent.como_plano(_manip_de(panel))
     triada = panel.manipuladores.manips[0]
-    assert triada.centro == pytest.approx(np.asarray(plano.origen) + np.asarray(plano.normal) * 2)
+    assert triada.centro == pytest.approx(np.array([10, 10, 20]) + np.asarray(plano.normal) * 2)
     assert triada.ejes[0] == pytest.approx(plano.u)             # el arco gira alrededor de u, como `girado`
+    girado = av.plano_de_seccion(panel.comando.params(panel.valores | {"angulo": "30 deg"}, panel.ctx), panel.ctx.estado)
+    assert girado.origen == pytest.approx(triada.centro)        # y el plano gira justo ahí
     panel.cancelar()
 
 
