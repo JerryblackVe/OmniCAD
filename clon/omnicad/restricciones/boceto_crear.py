@@ -4,7 +4,7 @@ import math
 import numpy as np
 
 from .boceto_entidades import (
-    _antihorario_por, Arco, Circulo, circunferencia_3_puntos, Conica, distancia_punto_recta, Elipse, ErrorBoceto,
+    _antihorario_por, Arco, ArcoElipse, Circulo, circunferencia_3_puntos, Conica, distancia_punto_recta, Elipse, ErrorBoceto,
     Linea, MEDIDA_MAXIMA, _numero, largo_de_aviso, Punto, Spline, Texto, validar_texto_boceto, validar_valor_cota,
 )
 from .boceto_geometria import _barrido
@@ -259,10 +259,56 @@ def centro_poligono_arista(a, z, lado, lados):
     return mx + nx * apotema, my + ny * apotema
 
 
+def eje_elipse(b, c):
+    """(centro, unitario del eje mayor, semieje mayor) de una elipse o un arco de elipse."""
+    (cx, cy), (mx, my) = b.coords(c.centro), b.coords(c.mayor)
+    a = math.hypot(mx - cx, my - cy)
+    return (cx, cy), ((mx - cx) / a, (my - cy) / a) if a else (1.0, 0.0), a
+
+
+def puntos_de_elipse(b, c):
+    """Los puntos de una elipse y los de sus ejes de construcción: moverla es moverlos juntos."""
+    ids = set(c.puntos())
+    for r in b.restricciones.values():
+        if r.tipo == "punto_medio" and r.entidades[0] == c.centro and r.entidades[-1] in b.curvas:
+            ids.update(b.curvas[r.entidades[-1]].puntos())
+    return ids
+
+
+def cambiar_radio_mayor(b, cid, radio):
+    """El semieje mayor de una elipse sin mover su centro (arrastrar la curva por las puntas del eje largo); la otra
+    punta del eje de construcción acompaña. Devuelve el punto mayor, o None si está fijo."""
+    c = b.curvas[cid]
+    fijos = b.puntos_fijos()
+    if c.mayor in fijos:
+        return None
+    (cx, cy), (ux, uy), _a = eje_elipse(b, c)
+    p = b.puntos[c.mayor]
+    p.x, p.y = cx + ux * radio, cy + uy * radio
+    for r in b.restricciones.values():
+        eje = b.curvas.get(r.entidades[-1]) if r.tipo == "punto_medio" and r.entidades[0] == c.centro else None
+        if eje is not None and c.mayor in eje.puntos():
+            for q in eje.puntos():
+                if q != c.mayor and q not in fijos:
+                    b.puntos[q].x, b.puntos[q].y = cx - ux * radio, cy - uy * radio
+    return c.mayor
+
+
 def cambiar_radio(b, cid, radio):
     """Cambia el radio de un círculo o un arco SIN cota (lo que hace arrastrarlo en el editor): el círculo guarda el
-    radio nuevo; en un arco, sus extremos libres se corren sobre el radio nuevo. Devuelve el punto movido (o None)."""
+    radio nuevo; en un arco, sus extremos libres se corren sobre el radio nuevo. En una elipse es el semieje menor.
+    Devuelve el punto movido (o None)."""
     c = b.curvas[cid]
+    if isinstance(c, (Elipse, ArcoElipse)):
+        if isinstance(c, ArcoElipse):          # sus puntas van con el eje menor
+            (cx, cy), (ux, uy), _a = eje_elipse(b, c)
+            for pid in (c.inicio, c.fin):
+                if pid not in b.puntos_fijos():
+                    p = b.puntos[pid]
+                    d = ((p.y - cy) * ux - (p.x - cx) * uy) * (radio / c.radio_menor - 1.0)
+                    p.x, p.y = p.x - d * uy, p.y + d * ux
+        c.radio_menor = radio
+        return None
     if isinstance(c, Circulo):
         c.radio = radio
         return None

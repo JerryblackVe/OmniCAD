@@ -1071,13 +1071,18 @@ class EscalaCalcomania(AsaRadial):
         p = plano_rayo(*g.rayo(pos), self.origen, normal)
         if p is None or np.linalg.norm(p - self.origen) < 1e-9:
             return None
-        return {"radio": float(np.linalg.norm(p - self.origen)), "v0": g.valor("escala"), "normal": normal}
+        v0 = g.valor("escala")
+        # B-2370: lo que se mueve el mouse es lo que se mueve la esquina (media diagonal); sin medidas, lo que mide el asa
+        media = v0 * math.hypot(g.valor("ancho"), g.valor("alto")) / 2
+        radio = float(np.linalg.norm(p - self.origen))
+        return {"radio": radio, "v0": v0, "normal": normal, "media": media or radio}
 
     def mover(self, g, estado, pos):
         p = plano_rayo(*g.rayo(pos), self.origen, estado["normal"])
         if p is None:
             return {}
-        return {"escala": max(0.001, estado["v0"] * float(np.linalg.norm(p - self.origen)) / estado["radio"])}
+        factor = 1 + (float(np.linalg.norm(p - self.origen)) - estado["radio"]) / estado["media"]
+        return {"escala": max(0.001, estado["v0"] * factor)}
 
     def cajas(self, g, arrastre):
         return [("escala", self.puntos(g)[1])]

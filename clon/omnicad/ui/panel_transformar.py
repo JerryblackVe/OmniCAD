@@ -7,6 +7,7 @@ Es el panel del patrón (`ui/panel_patron.py`) con otras filas: mismos botones, 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QCheckBox
 
+from .comando import ANCHO_TARJETA_CHICA, ANCHO_VENTANA_CHICA
 from .formulario import poner_estado
 from .iconos import icono
 from .panel_patron import PanelPatron, estilo_mal
@@ -57,6 +58,14 @@ class PanelTransformar(PanelPatron):
         self.casilla_previa.toggled.connect(self.previa)
         self.casilla_previa.setFocusPolicy(Qt.NoFocus)
         self._fila("previa", "Vista previa", self.casilla_previa, self.casilla_previa.toolTip(), E + M)
+
+    def ajustar(self):
+        """B-2186: en una ventana chica mide lo que la tarjeta de Mover 3D (B-1200) y no tapa el dibujo."""
+        chica = self.parentWidget() is not None and self.window().width() < ANCHO_VENTANA_CHICA
+        self.ANCHO = ANCHO_TARJETA_CHICA if chica else PanelPatron.ANCHO
+        for texto in (self.guia, self.mensaje):
+            texto.setMaximumWidth(self.ANCHO - 44)       # el renglón de estado sigue el ancho de la tarjeta
+        super().ajustar()
 
     def plegado(self, clave):
         """La fila `clave` está bajo «Más opciones» y la sección está cerrada."""

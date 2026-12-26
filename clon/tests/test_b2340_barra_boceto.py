@@ -226,3 +226,12 @@ def test_b2340_una_tarjeta_alta_corre_los_botones_de_vista_sin_quitarle_alto(ven
     ventana.panel.cancelar()
     QTest.qWait(100)
     assert area.barra.geometry() == esquina
+
+
+@pytest.mark.parametrize("clave", ["claro", "graphite_emerald"])
+def test_b2340_la_solapa_y_el_boton_marcado_usan_el_acento_del_tema(clave):
+    from omnicad.ui import temas
+    tema = temas.resolver(clave)[0]
+    acento, qss = tema["colores"]["acento"], temas.generar_qss(tema["colores"])
+    for regla in ("#solapa_boceto {", "#barra_boceto QToolButton:checked {"):
+        assert acento in qss.split(regla)[1].split("}")[0]

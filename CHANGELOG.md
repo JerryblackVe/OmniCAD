@@ -8,7 +8,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ## [No publicada]
 
-## [0.5.0] — 2026-12-25
+## [0.5.0] — 2026-12-26
 
 ### Lo principal
 - **Vaciado mucho más confiable:** salen muchas piezas que antes daban error y se corrigieron casos en que daba por buena una pieza casi maciza o mal vaciada.
@@ -25,6 +25,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Patrón cambió:** el de la cinta lo reemplaza Patrones PRO; los diseños viejos abren igual y se siguen editando.
 
 ### Agregado
+- **Boceto 3D:** las cotas se ponen, cambian y borran con el mouse y el teclado.
+- **Bocetos:** las elipses y sus arcos se arrastran con el mouse para moverlas y cambiar sus ejes, y el empalme también redondea esquinas con curvas suaves (splines).
 - **Plugins a un clic:** un botón «Plugins ▾» al lado del Asistente IA, en todas las pestañas, lista tus plugins y abre sus herramientas; los que no se pueden usar dicen por qué. Ícono nuevo de enchufe.
 - **Vista 3D para mostrar:** un asistente puede guardar la pieza como una página que se abre sin internet, para girarla y ver sus medidas.
 - **Extruir sobre caras curvas:** al extruir un dibujo hecho sobre una cara curva, arrastrar hacia afuera agrega y hacia adentro corta, con vista previa. Se elige «Curvo» (sigue la cara) o «Recto» (frente plano y lados paralelos).
@@ -174,6 +176,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Celosía:** un solo botón en Sólido › Crear llena cualquier cuerpo con 8 patrones (Voronoi, Voronoi orgánico, Gyroid, Schwarz P, Diamond, Spinodoid, Delaunay y Honeycomb), con piel exterior opcional y lista para imprimir.
 - **Plugins:** un solo archivo `.omplugin` puede traer también su tarjeta y sus flechas, escritas como datos en el manifiesto: se instala y se autoriza una vez, y la herramienta aparece sola en la cinta, sin escribir Python.
 - **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
+- **Barra de Boceto:** las restricciones están abajo al centro, con su nombre; al elegir rectángulo, círculo, arco y otras muestra sus variantes. Se puede esconder y cambiar de tamaño.
 
 ### Cambiado
 - **Cinta con nombres:** los botones muestran su nombre aunque la ventana no sea muy ancha; lo que no entra pasa al menú ▾ de su sección, sin perder ninguna herramienta (solo quedan íconos sueltos con letra muy grande en ventanas chicas).
@@ -231,8 +234,19 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Voronoi orgánico:** más rápido, con celdas de tamaños distintos y pared mínima garantizada para imprimir.
 - **Voronoi 3D:** sale en una sola pieza, y Unir y Cortar con otros cuerpos andan.
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
+- **Cinta del boceto:** Crear y Modificar muestran más herramientas con nombre.
+- **Botones de vista:** órbita, encuadre, zoom y las opciones de pantalla están siempre abajo a la derecha.
+- **Barra de abajo:** una sola franja en lugar de dos; los avisos largos se leen enteros.
 
 ### Corregido
+- **Bocetos, avisos:** una cota con 0, negativa o enorme dice el motivo al lado de la caja; el menú radial dice por qué una opción está en gris; la copia de un desfase que no queda exacta lo avisa.
+- **Bocetos, arrastrar y borrar:** un arrastre imposible ya no deja el dibujo en conflicto ni da vuelta una ranura de arco, y al borrar una simetría la otra mitad queda quieta.
+- **Bocetos, cotas:** el empalme entre línea y arco conserva la cota de largo, y un ángulo escrito con un parámetro sigue valiendo cuando el parámetro cambia.
+- **Bocetos, elegir plano:** al crear un boceto, un clic en el nombre de un plano lo elige.
+- **Bocetos, limpiar:** un dibujo con 10.000 líneas repetidas se limpia en 1,2 s (antes ~30 s).
+- **Bocetos sobre caras curvas:** el relleno del dibujo sigue a la pieza al cambiar sus medidas, y después de una extrusión grande un agente puede seguir leyéndolo.
+- **Plugins:** lo que un plugin dibujó sobre una cara curva sigue envuelto y sigue los cambios de la pieza al abrir el proyecto sin el plugin.
+- **Selección:** con Prioridad de componente, un clic elige el componente entero.
 - **Bocetos:** editar un boceto guardado antes ya no lo deja en conflicto ni le corre puntos.
 - **Bocetos:** después de empalmar o biselar líneas que no se tocaban, cambiar la medida de una sigue alargándola o acortándola.
 - **Bocetos:** el ángulo escrito al dibujar una línea se respeta con todos sus decimales.
@@ -581,6 +595,14 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Boceto en ventana chica:** las tarjetas y los avisos ya no tapan lo que hay que elegir; los avisos entran en un renglón.
 - **Boceto, datos y vista:** un punto base mal escrito se marca y no mueve nada; la rejilla muestra pulgadas; las cotas en conflicto se leen en el tema claro; pasar el mouse por bocetos grandes responde más rápido.
 - **Boceto, escalar y proyectar:** escalar un boceto entero escala también los puntos sueltos; el perfil giratorio de piezas grandes sale con la tolerancia pedida; un texto vuelve cuando su letra se puede leer; pasar un boceto de una cara curva a una plana ya no lo deja en error.
+- **Vaciado de contornos curvos:** una pieza con los bordes redondeados se vacía siempre igual y con el espesor pedido en todos lados, también junto a la boca.
+- **Vaciado, caras curvas:** al quitar una cara curva de costado la pieza ya no sale recortada (sin parte del piso, el techo o las paredes).
+- **Vaciado de embudos:** una solevación de círculo a rectángulo se vacía siempre con el mismo resultado, también en Windows, donde antes daba error.
+- **Vaciado:** ya no entrega piezas que después no se pueden cortar ni unir: las arma bien o avisa que no puede. Un barrido con los bordes empalmados ya no falla al azar.
+- **Vaciado, diseños guardados:** abren como antes; si la pieza puede fallar al cortar o unir, o ahora queda más hueca, lo avisa para que la revises.
+- **Análisis de sección:** con dos o más cortes a la vista ya no quedan tapas flotando donde no hay pieza.
+- **Análisis de sección:** corta también las mallas (STL, OBJ, 3MF) con su tapa, en vez de decir que el plano no las toca o mostrar un error.
+- **Análisis de sección:** la flecha y el giro aparecen sobre la pieza aunque esté lejos del origen.
 
 ## [0.4.0] — 2026-12-04
 

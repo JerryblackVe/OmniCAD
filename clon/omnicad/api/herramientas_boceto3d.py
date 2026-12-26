@@ -282,6 +282,25 @@ def add_dimension_3d(sesion, entities: list[int], value: Expr, sketch: str | Non
     return _informe(sesion, op, br, dimension=kid)
 
 
+def cambiar_cota_3d(sesion, sketch, kid, value):
+    """`edit_dimension` sobre una cota 3D: cambia su expresión (mm, o grados en una de ángulo) y resuelve."""
+    expresion = texto_expr(value)
+
+    def cambiar(b):
+        cota = b3.datos(b)["cotas"][kid]
+        angulo = cota.get("tipo") == "angulo"
+        try:
+            medida = evaluar(expresion, ANGULO if angulo else LONGITUD, sesion.doc.parametros.valores())
+            validar_cota_pedida("angulo" if angulo else "distancia", medida)
+        except ErrorExpresion as e:
+            raise error("INVALID_EXPRESSION", f"value: {e}") from e
+        if angulo and not 0 < medida < 180:
+            raise error("INVALID_DIMENSION", f"El ángulo va entre 0 y 180 grados (dio {medida:g}).")
+        cota["expresion"] = expresion
+    _, op, br = _editar(sesion, sketch, cambiar, "INVALID_DIMENSION")
+    return _informe(sesion, op, br, dimension=kid)
+
+
 @herramienta("delete_sketch_entities_3d", "boceto",
              "Boceto 3D: borra entidades, restricciones o cotas 3D por id. Con una curva se borran sus restricciones y "
              "cotas y los puntos que ninguna otra curva usa; con un punto, las curvas que pasan por él.", modifica=True)

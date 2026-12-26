@@ -1,7 +1,7 @@
 # Después
 
 Abierto 13 · Parcial 6 · Bloqueado 3.
-Total 136: Abierto 92 · Parcial 20 · Bloqueado 20 · Sin verificar 4 (2026-11-13: lote de E11, B-414, B-415 y P-155; 2026-11-13: creado por el cambio 3 de la reorganización).
+Total 216: Abierto 140 · Parcial 46 · Bloqueado 27 · Sin verificar 3 (2026-12-26, recontado: se borraron 36 filas resueltas o sin vigencia, con el OK de Gerardo; 2026-11-13: lote de E11, B-414, B-415 y P-155; 2026-11-13: creado por el cambio 3 de la reorganización).
 Prioridad 2, **congelada** (Gerardo, 2026-11-13): render, animación, simulación, malla, plástico, dibujo, asistente de IA, escaneo, extensiones y parecidos. No se toma ningún ítem de acá salvo que Gerardo lo descongele o lo pida por nombre. Las ideas nuevas de prioridad 2 entran directo, con ID y sin sesión. Excepción: un bug que cierra la app o rompe algo de prioridad 1 va a `bugs.md`.
 
 Mismas columnas que las otras listas ([README](README.md)); no ordena nada: la cola es [ahora.md](ahora.md). Al resolverse, la fila se borra.
@@ -38,7 +38,6 @@ Abierto 40 · Bloqueado 2.
 | P-9f | 3 | Temas con tipografía propia y fondo con imagen en el visor | Abierto | Media | Los temas solo definen colores; la fuente está fija en el QSS y no hay imagen de fondo. | omnicad/ui/temas.py:208 (font-family fija «Segoe UI») | 2026-10-20 |
 | P-12e | 3 | Página web del proyecto y GitHub Actions que la actualice con cada versión | Abierto | Media | No existe la página; comparte las Actions por versión con el pendiente 8. | .github/workflows/instaladores.yml (solo instaladores) | 2026-10-20 |
 | P-25d | 3 | d) SÓLIDO > MODIFICAR: Organizar y Administrar materiales | Abierto | Media | Organizar no existe; Administrar materiales sigue grisado. Simplificar pasó a PLA-9. | omnicad/ui/cinta.py:114 (_i sin clave) | 2026-11-01 |
-| P-27-13 | 3 | Disposición en la cama y abrir directo en el slicer | Abierto | Media | Sin programar. | grep en omnicad/ nucleo/api/timeline: sin función equivalente | 2026-10-20 |
 | P-27-14 | 3 | Vista en realidad aumentada con código QR | Abierto | Media | Sin programar. | grep en omnicad/ nucleo/api/timeline: sin función equivalente | 2026-10-20 |
 | P-27-15 | 3 | Video de presentación: giro 360° y recorrido de cámara en MP4 | Abierto | Media | Sin programar. | omnicad/api/herramientas_animacion.py:487 (solo gif/png); sin turntable | 2026-10-20 |
 | P-28b | 3 | Galería con imágenes de referencia y explicación corta por tipo, con vista en vivo | Abierto | Media | Hay un diálogo de engranaje pero sin galería de tipos ni explicaciones. | omnicad/ui/comandos/engranaje.py | 2026-10-20 |
@@ -141,8 +140,6 @@ Abierto 7 · Parcial 2 · Bloqueado 2. Especificación: mirar las capturas de su
 | CF-5 | 3 | DIBUJO: navegador, hojas, cinta y exportar | Abierto | Media | Completar hojas, cinta, DWG/CSV, vistas, boceto y patrón de centros. | ui/dibujo.py; capturas `DIBUJO/Navegador_de_dibujo`, `Exportar_dibujo` | 2026-11-02 |
 | CF-9 | 3 | MALLA: Suavizar contorno, Puente e Insertar malla completo | Abierto | Media | Crear Suavizar/Puente y completar la colocación de Insertar malla. | grep sin resultados en api/ y ui/comandos/; capturas `MALLA/` e `INSERTAR/Insertar_malla` | 2026-11-02 |
 | CF-10 | 3 | MATERIALES: Explorador de materiales y propiedades | Abierto | Media | Propiedades térmicas y mecánicas, favoritos, materiales nuevos y bibliotecas personales. P-25d cubre solo Administrar. | capturas `MATERIALES/` | 2026-11-02 |
-| CF-13 | 3 | SÓLIDO: Modelado automatizado | Bloqueado | Muy alta | Genera alternativas entre geometrías a conectar y a evitar; emparentado con EXT-3 (diseño generativo). Espera el alcance. | sin herramienta; capturas `SOLIDO/Modelado_automatizado` | 2026-11-02 |
-| CF-14 | 3 | ELECTRÓNICA: esquemas, placas y biblioteca de componentes | Bloqueado | Muy alta | Diseño de electrónica 2D y 3D, biblioteca de componentes y leyenda de taladro. P-25i solo nombra la placa. Espera el alcance. | sin código; capturas `ELECTRONICA/` | 2026-11-02 |
 
 ## Faltantes › Plástico y extensiones contra capturas de Fusion (2026-11-01)
 
@@ -174,7 +171,6 @@ Bloqueado 1.
 
 | ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|---|
-| FU-12 | 3 | Simulación, Fabricación y Forma (T-Splines) | Bloqueado | Muy alta | Decidir dependencias (CalculiX, Gmsh) y alcance antes de empezar | ui/cinta.py:244 (espacios grisados); sin código FEM, CAM ni T-Splines (grep) | 2026-10-20 |
 
 ## Faltantes › FreeCAD
 
@@ -189,7 +185,6 @@ Abierto 2 · Parcial 3 · Bloqueado 3.
 | F23 | 3 | Curva sobre malla y relleno con continuidad G2 | Parcial | Alta | Curva sobre malla | timeline/ops_superficie.py:104-117 OpParche G0/G1/G2; nucleo/superficies.py:472; tests/test_superficies.py:138 (parche G1 con soporte) | 2026-10-20 |
 | F22 | 3 | Nube de puntos e importar .scad | Bloqueado | Media | Importar PLY/XYZ como nube de puntos; .scad pide OpenSCAD instalado (decisión del usuario) | io_archivos/abrir_externo.py solo importa PLY como malla; sin código de nube de puntos ni OpenSCAD | 2026-10-20 |
 | F19 | 3 | Simulación estática FEM (CalculiX + Gmsh) | Bloqueado | Muy alta | Decidir las dependencias externas y construir la simulación estática | sin código FEM (grep); ui/cinta.py:244 espacio SIMULACIÓN grisado | 2026-10-20 |
-| F20 | 3 | Fabricación CAM (contorno, bolsillo, taladrado, G-code) | Bloqueado | Muy alta | Decidir el alcance de un proyecto aparte y construir el CAM | sin código CAM ni G-code (grep); ui/cinta.py:244 espacio FABRICACIÓN grisado | 2026-10-20 |
 
 ## Faltantes › Plasticity
 
@@ -198,7 +193,6 @@ Abierto 1 · Bloqueado 1.
 | ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|---|
 | PL10 | 3 | Puente en vivo con Blender | Abierto | Alta | Add-on de Blender, botón «Enviar a Blender» y refresco al cambiar un parámetro | sin código de Blender (grep); ui/puente.py es el puente de agentes MCP, no transmite mallas a Blender | 2026-10-20 |
-| PL12 | 3 | Soporte de SpaceMouse (3Dconnexion) | Bloqueado | Media | Requiere el dispositivo 3Dconnexion para probar y su biblioteca de entrada | sin código SpaceMouse ni 3Dconnexion (grep) | 2026-10-20 |
 
 ## Faltantes › Blender
 
@@ -313,11 +307,10 @@ Abierto 6 · Parcial 1 · Bloqueado 1.
 |---|---|---|---|---|---|---|---|
 | SC14 | 3 | Importar .FCStd de FreeCAD | Abierto | Media | Leer el ZIP y los .brp con BRepTools.Read, con topes de seguridad. | grep FCStd sin resultados | 2026-10-20 |
 | SC15 | 3 | Exportar URDF desde un ensamble con uniones | Abierto | Media | Eslabones, masa, inercia y juntas con límites. | grep urdf sin resultados en clon/omnicad | 2026-10-20 |
-| SC2 | 3 | Robustez con semilla: generador de diseños y minimizador | Abierto | Alta | Generador aleatorio, chequeo de volumen, CLI omnicad fuzz. | grep fuzz sin resultados; solo tortura manual (tests/test_hallazgos_tortura.py) | 2026-10-20 |
 | SC11 | 3 | Ratón 3D (SpaceMouse) con preferencias por eje | Abierto | Alta | Leer HID (hidapi pide permiso o ctypes) y mapear desplazar, zoom, giro. | grep spacemouse/hidapi sin resultados | 2026-10-20 |
 | SC17 | 3 | Mallado estanco y rápido, con evaluación en GPU | Abierto | Alta | Medir primero; si es cuello de botella, pasar a Rust. | nucleo/malla.py:952 (BRepMesh de OpenCascade) | 2026-10-20 |
 | SC7 | 3 | Análisis del estudio de movimiento: gráficos, rastro, choques | Parcial | Media | Faltan gráficos de valor, velocidad y aceleración y el rastro de un punto. | omnicad/api/herramientas_ensamble.py:703-714; tests/test_api_ensamble.py:230 | 2026-10-20 |
-| SC16 | 3 | Pruebas de mutación (mutmut) juzgadas por SC1 y SC2 | Bloqueado | Media | Espera permiso para instalar mutmut y que existan SC1 y SC2. | sin mutmut en pyproject.toml | 2026-10-20 |
+| SC16 | 3 | Pruebas de mutación (mutmut) juzgadas por SC1 y la caza | Bloqueado | Media | Espera permiso para instalar mutmut y que exista SC1 (los diseños con semilla ya los hace `scripts/caza/`). | sin mutmut en pyproject.toml | 2026-10-20 |
 
 ## Faltantes › Otros CAD libres
 
@@ -327,7 +320,6 @@ Abierto 7 · Parcial 1.
 |---|---|---|---|---|---|---|---|
 | CL1 | 3 | Cambio de agente con vista previa y control de revisión | Parcial | Media | Agregar expected_revision para agentes externos del puente en vivo. | omnicad/ui/asistente.py (_Tarjeta); tests/test_asistente_ui.py | 2026-10-25 |
 | P-171 | 3 | Mouse configurable: elegir qué botón orbita, desplaza y hace zoom (como MitCAD y Fusion › Preferencias › Navegación) | Abierto | Media | Preferencia de navegación por botón, que lean el visor y el boceto; después del 30/11 | Comparación con MitCAD aprobada por Gerardo vía el chat maestro (16/11) | 2026-11-16 |
-| P-172 | 3 | Pestaña CNC y láser (trayectorias de corte y grabado, como MitCAD) | Abierto | Alta | Definir alcance contra Fusion › Fabricar; después del 30/11 | Comparación con MitCAD aprobada por Gerardo vía el chat maestro (16/11) | 2026-11-16 |
 | P-174 | 3 | Dibujo › cotas que acomodan solas flechas y texto (adentro o afuera según el lugar), texto pegado a su línea y la línea que crece hasta cubrirlo, según ISO (como IngeCAD) | Abierto | Media | Leer fusion_docs › Drawing dimensions; después del 30/11 | Video de Rafael 3D (SolidCraft, IngeCAD, CadCraft, Open CAD Studio), aprobado por Gerardo vía el chat maestro (16/11) | 2026-11-16 |
 | P-175 | 3 | Dibujo › símbolos ⌀ y □ desde el clic derecho del texto de la cota, y estilos de cota con previa en vivo (hoy ⌀ sale solo en las cotas de diámetro) | Abierto | Media | Después del 30/11 | Video de Rafael 3D (SolidCraft, IngeCAD, CadCraft, Open CAD Studio), aprobado por Gerardo vía el chat maestro (16/11) | 2026-11-16 |
 | P-176 | 3 | Dibujo › logo en el cajetín (las hojas A4–A0 y los campos de texto del cajetín ya existen: `ui/dibujo.py` › «Hoja y cajetín») | Abierto | Baja | Después del 30/11 | Video de Rafael 3D (SolidCraft, IngeCAD, CadCraft, Open CAD Studio), aprobado por Gerardo vía el chat maestro (16/11) | 2026-11-16 |
@@ -478,10 +470,8 @@ Abierto 8 · Sin verificar 2.
 | AUD-5 | 3 | Seis funciones con complejidad mayor a 20 | Abierto | Media | Reemplazar los if/elif por tablas tipo→función en las funciones señaladas. | registro._convertir; svg._recorrer (conteos completos en ficha) | 2026-10-20 |
 | AUD-7 | 3 | add_text/edit_text con 33 y 34 parámetros | Abierto | Media | Agrupar las opciones de texto en un dict de opciones documentado. | api/herramientas_vectores.py:185 (conteo por ast: add_text 33, edit_text 34) | 2026-10-20 |
 | AUD-8 | 3 | Instalador de Windows sin firma de código | Abierto | Media | Comprar certificado y firmar el .exe; hoy solo se documenta el aviso de SmartScreen. | README.md:74 (aviso «Windows protegió su PC») | 2026-10-20 |
-| AUD-11 | 3 | La CI corre ruff y pytest pero no la prueba de humo | Abierto | Media | Agregar paso de humo offscreen al job test, si corre estable en windows-latest. | .github/workflows/instaladores.yml: job test con escaneo de secretos, ruff y pytest; sin --prueba-humo | 2026-10-20 |
 | AUD-4 | 3 | Archivos gigantes: 20 módulos pasan las 1000 líneas | Abierto | Alta | Partir de a poco al tocar cada uno (editor_boceto, solidos_crear, boceto, malla, ventana). | wc -l sobre clon/omnicad: 20 archivos >1000 líneas; editor_boceto.py 3800 líneas | 2026-10-20 |
 | AUD-9 | 3 | Dependencias sin escaneo de CVE (pip-audit nunca corrido) | Sin verificar | Baja | Correr pip-audit una vez cuando el usuario autorice instalarlo. | Sin rastro de pip-audit en .github ni en PROJECT_LOG | 2026-10-20 |
-| AUD-10 | 3 | El .exe publicado sin probar en una máquina limpia sin Python | Sin verificar | Media | Instalar la Release en una VM limpia y abrir un proyecto. | uar-loop-2026-10-14.md:28 lo deja «pendiente de usuario» | 2026-10-20 |
 
 ## Mejoras › Prueba de tortura
 
@@ -489,7 +479,6 @@ Parcial 1.
 
 | ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|---|
-| T-18 | 3 | Render y respuestas grandes lentas en la API | Parcial | Media | Pasar HLR a un proceso persistente. | tests/test_hallazgos_tortura.py::test_t18_get_scene_info_y_open_document_tienen_modo_resumido | 2026-10-20 |
 
 ## Mejoras › Tipografía de la interfaz (2026-10-28)
 
@@ -706,10 +695,4 @@ Abierto 3.
 ### AUD-5 · Seis funciones con complejidad mayor a 20
 
 - **Historia (movida de la fila, 2026-11-13):** **Qué:** Seis funciones con complejidad mayor a 20 **Queda:** Reemplazar los if/elif por tablas tipo→función en las funciones señaladas. **Evidencia:** Conteo propio por ast (aprox.): registro._convertir 40, svg._recorrer 46, solver.auto_restringir 39, entidades.resolver 29, boceto_desde_primitivas 33, fuentes._tabla_kern 24
-
-### T-18 · Render y respuestas grandes lentas en la API
-
-- **Historia (movida de la fila, 2026-11-13):** **Qué:** Render y respuestas grandes lentas en la API **Queda:** HLR en un proceso persistente: medido y diferido **Evidencia:** tests/test_hallazgos_tortura.py::test_t18_get_scene_info_y_open_document_tienen_modo_resumido
-
-
 

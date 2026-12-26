@@ -85,7 +85,7 @@ def _radial(v):
 def test_el_menu_radial_pone_en_gris_lo_mismo_que_la_cinta_en_boceto_3d(ventana):
     rep._boceto3d(ventana, "linea")
     items, filas = _radial(ventana)
-    assert [t for t, activo in items.items() if not activo] == ["Proyectar", "Desfase", "Cota de boceto"]
+    assert [t for t, activo in items.items() if not activo] == ["Proyectar", "Desfase"]
     assert filas["Manija de spline"] is False
     ventana.modo_boceto.paleta.checks["boceto3d"].setChecked(False)         # sin Boceto 3D vuelven todas
     items, filas = _radial(ventana)

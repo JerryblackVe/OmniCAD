@@ -53,7 +53,8 @@ TIPOS_PESADOS, CARAS_PESADAS = ("vaciado", "empalme", "chaflan", "primitiva", "p
 PREVIA_EN_VENTANA_MS = 30
 # Planos, ejes y puntos de construcción: cuentas de geometría, sin booleanas ni mallas. Su previa siempre va en la ventana
 # (instantánea); el proceso aparte rehacía el documento entero para mostrar un plano (B-759: «Calculando…» eterno).
-TIPOS_LIVIANOS = ("plano", "eje", "punto")
+# Lienzo y Calcomanía tampoco, y además la previa aparte solo trae mallas de cuerpos: la imagen no se veía (B-2364).
+TIPOS_LIVIANOS = ("plano", "eje", "punto", "lienzo")
 PREVIA_APARTE = os.environ.get("OMNICAD_PREVIA_EN_VENTANA") != "1"
 ANCHO_VENTANA_CHICA, ANCHO_TARJETA_CHICA = 1100, 300     # B-1200: bajo ese ancho de ventana, la tarjeta de Mover mide 300 px
 # Comandos cuya sección «Más opciones» quedó abierta (se recuerda mientras dure la sesión: no hace falta reabrirla cada vez).
@@ -64,7 +65,9 @@ _A_MEDIO_TECLEAR = re.compile(r"\s*[-+]?\.?\s*")
 
 def _firma_previa(op):
     """Lo que decide cuánto cuesta la previa de `op`, salvo los valores tecleados (FL-1)."""
-    return op.TIPO, repr({k: v for k, v in op.p.items() if k not in op.EXPRESIONES})
+    # una imagen embebida (31 MB) por su hash: `repr` la copiaba en cada actualización (B-2365)
+    return op.TIPO, repr({k: hash(v) if isinstance(v, str) and len(v) > 4096 else v
+                          for k, v in op.p.items() if k not in op.EXPRESIONES})
 
 
 def _magnitud_previa(ctx, op):
