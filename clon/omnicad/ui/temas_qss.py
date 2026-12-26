@@ -147,9 +147,12 @@ QTabBar#pestanas_docs::tab:disabled { color: $texto_inactivo; }
 #solapa_boceto:hover, #solapa_boceto:focus { background: $hover; }
 
 #barra_timeline QListWidget { background: transparent; border: 0; }
+#barra_timeline QListWidget QScrollBar:horizontal { height: 4px; }
+#barra_timeline QListWidget QScrollBar::handle:horizontal { margin: 0; border-radius: 2px; }
 #barra_timeline QListWidget::item { border-radius: 2px; }
 #barra_timeline QListWidget::item:selected { background: $seleccion; }
 #estado_timeline { color: $texto_tenue; }
+#aviso_franja { background: $fondo; color: $texto; border: 1px solid $borde; border-radius: 6px; padding: 0 8px; }
 #selector_unidades { color: $texto; background: $entrada; border: 1px solid $borde; padding: 2px 8px; border-radius: 4px; }
 #selector_unidades:hover { background: $hover; border-color: $hover_borde; }
 

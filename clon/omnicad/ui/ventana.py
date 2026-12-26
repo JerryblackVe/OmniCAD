@@ -29,7 +29,7 @@ from shiboken6 import isValid
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QCursor, QGuiApplication, QIcon, QInputEvent, QKeySequence, QPixmap
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QDialog, QFileDialog, QHBoxLayout, QInputDialog, QMainWindow, QMenu,
-                               QMessageBox, QSizePolicy, QStackedWidget, QToolButton, QTreeWidget, QVBoxLayout, QWidget)
+                               QMessageBox, QStackedWidget, QToolButton, QTreeWidget, QVBoxLayout, QWidget)
 
 from .. import (NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk, sdk_comandos_nativos, sdk_fabrica, sdk_formatos_archivo,
                 sdk_interfaz, sdk_vista)
@@ -452,10 +452,11 @@ class VentanaPrincipal(QMainWindow):
 
         self.timeline = PanelTimeline()
         self.timeline.filas_plugins = self._filas_plugins
-        self.timeline.estado.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        self.timeline.layout().setStretchFactor(self.timeline.estado, 1)
         self.timeline.estado.setAlignment(Qt.AlignRight | Qt.AlignVCenter)   # el texto abraza el borde junto al engranaje
         self.timeline.estado.installEventFilter(self)
+        # B-2340: sin segunda franja. Lo que Qt o un plugin mande a la barra de estado sale en la del Historial.
+        self.statusBar().hide()
+        self.statusBar().messageChanged.connect(lambda t: t and self.mensaje(t, 7000))
         self.timeline.editar.connect(self.editar_operacion)
         self.timeline.tocado.connect(lambda i: self.panel is not None and self.panel.comando.al_tocar_paso(self.panel, i))
         self.timeline.renombrar.connect(self._renombrar)
@@ -1573,8 +1574,8 @@ class VentanaPrincipal(QMainWindow):
 
     def mensaje(self, texto, ms=5000):
         """Aviso temporal en la barra del timeline (Fusion no tiene barra de estado)."""
+        self._t_mensaje.start(ms)          # antes: con el reloj andando, `_mostrar_estado` sabe que es un aviso
         self._mostrar_estado(texto)
-        self._t_mensaje.start(ms)
 
     def mensaje_suave(self, texto, ms=5000):
         """Como `mensaje`, pero sin pisar otro que todavía se ve (avisos que nadie pidió)."""
@@ -1646,6 +1647,13 @@ class VentanaPrincipal(QMainWindow):
         if medidas.horizontalAdvance(texto) > ancho and texto == self._texto_estado:
             texto = texto.replace("cuerpo(s)", "cuerpo" if len(self.doc.estado_final.cuerpos) == 1 else "cuerpos")
             texto = texto.replace("paso(s)", "paso" if len(self.doc.operaciones) == 1 else "pasos")
+        entero = etiqueta.toolTip()
+        # B-2340: un aviso que no entra sale entero en la franja; abajo queda el resumen, no el aviso cortado
+        aviso = (self._t_mensaje.isActive() and entero != self._texto_estado
+                 and medidas.horizontalAdvance(texto) > ancho)
+        self.timeline.avisar_en_franja(entero if aviso else "")
+        if aviso:
+            texto = self._texto_estado
         etiqueta.setText(medidas.elidedText(texto, Qt.ElideRight, ancho))
 
     def _foco_en_boton(self, _antes, ahora):

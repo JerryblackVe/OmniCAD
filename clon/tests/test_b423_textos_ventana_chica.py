@@ -95,8 +95,9 @@ def test_mensaje_largo_conserva_el_comienzo_y_el_tooltip(ventana):
     ventana.mensaje(mensaje)
     estado = ventana.timeline.estado
     assert estado.toolTip() == mensaje
-    assert estado.text().endswith("…")
-    assert mensaje.startswith(estado.text()[:-1])
+    franja = ventana.timeline.franja          # B-2340: lo que no entra en el resumen sale en la franja, desde el comienzo
+    assert franja.isVisible() and franja.toolTip() == mensaje
+    assert mensaje.startswith(franja.text().rstrip("…"))
 
 
 def test_pestana_contextual_tambien_conserva_cuatro_letras(ventana):

@@ -138,6 +138,21 @@ class _Lista(QListWidget):
             self.soltado.emit(item.data(Qt.UserRole), fila)
 
 
+class _Estado(QLabel):
+    """El resumen de la derecha: pide su ancho entero, hasta `tope` (lo que la lista de pasos tiene libre)."""
+    tope = 560
+
+    def sizeHint(self):
+        s = super().sizeHint()
+        s.setWidth(min(self.fontMetrics().horizontalAdvance(self.toolTip()) + 16, self.tope))
+        return s
+
+    def minimumSizeHint(self):
+        s = super().minimumSizeHint()
+        s.setWidth(0)
+        return s
+
+
 class PanelTimeline(QWidget):
     editar = Signal(str)
     renombrar = Signal(str)
@@ -213,7 +228,7 @@ class PanelTimeline(QWidget):
             b.clicked.connect(funcion)
             lay.addWidget(b, 0, Qt.AlignVCenter)
         lay.addSpacing(8)
-        lay.addWidget(self.lista, 1)   # mitad y mitad con el estado: los avisos entran sin «…»
+        lay.addWidget(self.lista, 1)   # B-2340: los pasos usan todo el lugar libre
         lay.addSpacing(8)              # B-2101: sin aire, los pasos parecían pasar por debajo de «Unidades»
         # «Unidades: mm, g ▾» (docs/diseno/): el menú lo arma la ventana, que tiene las preferencias.
         self.unidades = QToolButton(objectName="selector_unidades", text="Unidades: mm, g  ▾")
@@ -233,9 +248,8 @@ class PanelTimeline(QWidget):
         fila.addWidget(self.barra_espera)
         fila.addWidget(self.cancelar_espera)
         lay.addWidget(self.espera, 0, Qt.AlignVCenter)
-        self.estado = QLabel(objectName="estado_timeline")
+        self.estado = _Estado(objectName="estado_timeline")
         self.estado.setContentsMargins(0, 0, 8, 0)     # con `padding` en la hoja, el recorte no lo restaba y comía una letra
-        self._acomodando = False
         self.estado.installEventFilter(self)
         lay.addWidget(self.estado, 0, Qt.AlignVCenter)
         # Engranaje de la derecha (Opciones del timeline de Fusion).
@@ -247,42 +261,47 @@ class PanelTimeline(QWidget):
         self.engranaje.setToolTip("<b>Opciones del timeline</b>")
         self._armar_menu_engranaje()
         lay.addWidget(self.engranaje, 0, Qt.AlignVCenter)
+        # B-2340: un aviso que no entra en el resumen sale entero encima de la zona libre de los pasos, y después se va.
+        self.franja = QLabel(self, objectName="aviso_franja")
+        self.franja.hide()
 
     def eventFilter(self, objeto, evento):
-        if objeto is self.estado and evento.type() == QEvent.ToolTipChange:     # el globo lleva el aviso nuevo entero
+        if objeto is self.estado and evento.type() == QEvent.ToolTipChange:     # el globo lleva el texto nuevo entero
             self._lugar_al_aviso()
         return super().eventFilter(objeto, evento)
 
     def _lugar_al_aviso(self):
-        """El aviso y la lista de pasos van mitad y mitad; si no entra en la suya, usa lo que la lista tiene vacío."""
-        if self._acomodando:                    # mover el ancho vuelve a pasar por acá (el aviso se recorta de nuevo)
-            return
-        self._acomodando = True
-        try:
-            self._repartir()
-        finally:
-            self._acomodando = False
-
-    def _repartir(self):
-        lay = self.layout()
-        margenes = lay.contentsMargins()
-        # Lo de los dos = la barra menos lo demás (sus anchos de ahora mienten a mitad de un redimensionado).
-        total = self.width() - margenes.left() - margenes.right()
-        for cosa in (lay.itemAt(i) for i in range(lay.count())):
-            w = cosa.widget()
-            if w not in (self.lista, self.estado) and not (w is not None and w.isHidden()):
-                total -= cosa.geometry().width()
+        """El resumen crece sobre lo que la lista de pasos tiene vacío (como mucho un cuarto de la barra si está llena)."""
         fin = max((self.lista.visualItemRect(self.lista.item(i)).right() for i in range(self.lista.count())), default=0)
-        usado = total if self.lista.horizontalScrollBar().maximum() else 8 + fin
-        pide = self.estado.fontMetrics().horizontalAdvance(self.estado.toolTip()) + 16     # con los 8 de margen
-        ancho = min(pide, total - usado)
-        partes = (ancho, max(total - ancho, 1)) if ancho > total // 2 else (1, 1)
-        dos = self.estado, self.lista
-        if partes != tuple(lay.stretch(lay.indexOf(w)) for w in dos):
-            for w, parte in zip(dos, partes, strict=True):
-                lay.setStretchFactor(w, parte)
-            lay.activate()                      # la ventana recorta el texto con el ancho de ahora
-            lay.update()                        # si esto corrió a mitad de un redimensionado, se reacomoda después
+        libre = self.lista.width() + self.estado.width() - 8 - fin
+        self.estado.tope = min(560, max(libre, self.width() // 4))
+        self.estado.updateGeometry()
+        self.layout().activate()
+
+    def avisar_en_franja(self, texto):
+        """Muestra `texto` entero sobre los pasos (pegado a Unidades); si no entra, hasta el borde, y solo en una ventana
+        angosta tapa también «Historial». "" la saca."""
+        f = self.franja
+        if not texto:
+            f.hide()
+            return
+        ancho = f.fontMetrics().horizontalAdvance(texto) + 20
+        izquierda, derecha = self.lista.x(), self.unidades.x() - 8
+        if ancho > derecha - izquierda:
+            derecha = self.width() - 8
+        if ancho > derecha - izquierda:
+            izquierda = 8
+        ancho = min(ancho, derecha - izquierda)
+        f.setText(f.fontMetrics().elidedText(texto, Qt.ElideRight, ancho - 18))
+        f.setToolTip(texto)
+        f.setGeometry(derecha - ancho, 3, ancho, self.height() - 6)
+        f.show()
+        f.raise_()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if not self.franja.isHidden():
+            self.avisar_en_franja(self.franja.toolTip())
 
     def _armar_menu_engranaje(self):
         menu = QMenu(self.engranaje)
