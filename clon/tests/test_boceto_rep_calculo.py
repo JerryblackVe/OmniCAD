@@ -1637,7 +1637,8 @@ def test_b1979_una_cadena_conserva_los_largos(grados):
     antes = [_largo3d(b, k) for k in lineas]
     assert boceto3d.resolver(b, {cota: grados}).ok
     assert [_largo3d(b, k) for k in lineas] == pytest.approx(antes, abs=1e-5)
-    assert _angulo3d(b, *lineas[:2]) == pytest.approx(grados, abs=1e-4)
+    # B-2380: seguidas, la cota mide la esquina; `_angulo3d` mide entre los sentidos de dibujo, que es su suplemento
+    assert _angulo3d(b, *lineas[:2]) == pytest.approx(180 - grados, abs=1e-4)
 
 
 def test_b1979_con_la_nueva_atada_gira_la_vieja_sin_estirarse():
