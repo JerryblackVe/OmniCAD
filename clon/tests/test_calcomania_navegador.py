@@ -310,6 +310,7 @@ def test_abrir_un_proyecto_con_calcomania_la_muestra_en_el_navegador(v, tmp_path
 
 def test_un_patron_enorme_no_calcula_cientos_de_calcomanias(tmp_path, monkeypatch):
     from omnicad.timeline import ops_insertar
+    monkeypatch.setattr(ops_insertar, "MIN_COPIAS", 0)
     monkeypatch.setattr(ops_insertar, "MAX_COPIAS", 1)
     s, deco = _escena(tmp_path)
     assert api.llamar(s, "rectangular_pattern", {"bodies": ["op1.c1"], "x_count": 3, "x_spacing": 150})["ok"]

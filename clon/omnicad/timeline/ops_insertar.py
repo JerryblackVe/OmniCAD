@@ -161,6 +161,7 @@ def factor_de_calibracion(medida, real, lado=None):
 _VIGENTES = {}      # (id del dato del paso, id de la forma del cuerpo) → (dato, forma, dato recalculado o None)
 # B-2391: topes por refresco para no congelar la ventana (medido en el servidor: mover lo ya calculado, ~0,2 ms por copia;
 # volver a poner la imagen sobre la cara de una copia distinta, 2 a 4 ms)
+MIN_COPIAS = 24             # las primeras de cada calcomanía la llevan siempre, como antes de B-2391
 MAX_COPIAS = 1000           # las que dan los patrones (el tope de Patrones PRO)
 MAX_RECALCULADAS = 40       # de ellas, las que no son el original movido tal cual (espejo, copia recortada, hecha antes de pegarla)
 
@@ -213,8 +214,16 @@ def _movida(base, original, copia, marca):
     if not (np.allclose(a.T @ a, np.identity(3), rtol=0, atol=1e-6) and np.linalg.det(a) > 0):      # espejo o escala
         return None
     caras, puntos = _marca(copia.forma)
+    if caras != marca[0] or puntos.shape != marca[1].shape:
+        return None
+    if original.pose is None and copia.pose is None:
+        # lo pegado hasta la 0.4.0 no anota la pose: solo vale un corrimiento puro, y con vértices alineados (cilindro,
+        # esfera) no se distingue de un giro; girada o en duda se vuelve a poner sobre su cara, como antes
+        if len(puntos) < 3 or np.linalg.matrix_rank(marca[1] - marca[1][0], tol=1e-5) < 2:
+            return None
+        t = puntos[0] - marca[1][0]
     # shortcut: caras y vértices; una copia cambiada sin moverlos (solo la curva de una cara) se vería como el original
-    if caras != marca[0] or puntos.shape != marca[1].shape or not np.allclose(puntos, marca[1] @ a.T + t, atol=1e-5):
+    if not np.allclose(puntos, marca[1] @ a.T + t, rtol=0, atol=1e-5):
         return None
     malla, plano = base["malla"], base["plano"]
     movido = geo.Plano.desde_marco(a @ plano.origen + t, a @ plano.normal, a @ plano.u)
@@ -234,7 +243,7 @@ def calcomanias_vigentes(doc, estado, avisos=None):
     if hechas is not None:      # B-2382: previa del proceso aparte, ya ubicadas allá (`calculo_aislado.previa_visual`)
         # con el documento cambiado y la tarjeta abierta (agente en vivo) puede venir una que este estado no tiene
         return [(k, dict(d, **cambios)) for k, cambios in hechas if (d := estado.lienzos.get(k.split("@")[0]))]
-    salida, llevan, recalculadas, sin = [], 0, 0, 0
+    salida, llevan, recalculadas, sin = [], 0, 0, set()     # sin: ids de las copias que quedaron sin alguna imagen
     for ident, d in list(estado.lienzos.items()):
         cuerpo = estado.cuerpos.get(d.get("cuerpo")) if d.get("calcomania") else None
         if cuerpo is None:
@@ -250,14 +259,14 @@ def calcomanias_vigentes(doc, estado, avisos=None):
             salida.append((ident, base))
         copias = [c for c in estado.cuerpos.values() if op is not None and d["cuerpo"] in getattr(c, "origen", ())]
         marca = _marca(cuerpo.forma) if copias else None
-        for copia in copias:
-            if llevan >= MAX_COPIAS:
-                sin += 1
+        for n, copia in enumerate(copias):
+            if n >= MIN_COPIAS and llevan >= MAX_COPIAS:
+                sin.add(copia.id)
                 continue
             nuevo = _movida(base, cuerpo, copia, marca)
             if nuevo is None:
-                if recalculadas >= MAX_RECALCULADAS:
-                    sin += 1
+                if n >= MIN_COPIAS and recalculadas >= MAX_RECALCULADAS:
+                    sin.add(copia.id)
                     continue
                 recalculadas += 1
                 ref = dict(op.p["plano"], cuerpo=copia.id)
@@ -267,7 +276,7 @@ def calcomanias_vigentes(doc, estado, avisos=None):
                 llevan += 1
                 salida.append((f"{ident}@{copia.id}", nuevo))
     if sin and avisos is not None:
-        avisos.append(f"{sin} copias sin calcomanía.")
+        avisos.append("1 copia sin calcomanía." if len(sin) == 1 else f"{len(sin)} copias sin calcomanía.")
     return salida
 
 
