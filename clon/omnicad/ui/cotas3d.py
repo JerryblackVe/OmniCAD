@@ -14,7 +14,7 @@ from . import temas
 from .editor_boceto_comun import color_lienzo
 from .editor_boceto_dibujo import LienzoDibujoMixin
 
-SEPARACION, ESCALON = 30, 22     # px: de la línea medida a su línea de cota, y entre cotas que medirían encima
+SEPARACION, ESCALON = 45, 22     # px: de la línea medida a su línea de cota, y entre cotas que medirían encima
 RADIO_MINIMO = 26                # px: del arco del ángulo
 DE_COSTADO = 0.45                # si en pantalla la separación casi no sale de la línea, la cota se corre al costado
 _PASOS = 24
@@ -62,7 +62,7 @@ def _marca_largo(g, P, vecinas, entidades, centro, mm_px, vista, escalon):
         n = costado if float(costado @ n) >= 0 else -costado
     corre = n * (SEPARACION + ESCALON * escalon) * mm_px
     return {"auxiliares": [(a, a + corre), (b, b + corre)], "linea": [a + corre, b + corre],
-            "ancla": (a + b) / 2 + corre, "desde": (a + b) / 2, "normal": (normal, u)}
+            "ancla": (a + b) / 2 + corre, "desde": (a + b) / 2 + corre, "normal": (normal, u)}
 
 
 def _piernas(g, P, a, c):
@@ -120,7 +120,8 @@ def _marca_angulo(g, P, cota, mm_px, escalon):
 def marcas(boceto, mm_px, vista=None):
     """[{"auxiliares": [(p, q)], "linea": [p, …], "ancla": p, "desde": p} | None] de las cotas 3D, en el orden de
     `datos(boceto)["cotas"]` y en coordenadas del boceto. `mm_px`: mm por píxel; `vista`: hacia dónde mira la cámara. La
-    raya de cota lleva una flecha en cada punta, y el número va sobre «ancla», del lado contrario a «desde»."""
+    raya de cota lleva una flecha en cada punta. El número va centrado en «ancla» si «desde» es ese mismo punto (los
+    largos); si no, pegado a «ancla» del lado contrario a «desde» (el arco del ángulo)."""
     g = b3.datos(boceto)
     P = {p: np.array(x, float) for p, x in g["puntos"].items()}
     centro = sum(P.values()) / len(P) if P else None
@@ -198,7 +199,8 @@ class DibujoCotas3D(QWidget):
         return self._cuadro
 
     def centro(self, i, ancho, alto):
-        """El centro del rótulo `ancho`×`alto` de la cota `i`: pegado a su raya, del lado de afuera. None si no se ve.
+        """El centro del rótulo `ancho`×`alto` de la cota `i`: sobre su línea (largo) o por fuera de su arco (ángulo). None
+        si no se ve.
         Usa el último `cuadro()` (el visor lo pide una vez antes de ubicar los rótulos)."""
         cuadro = self._cuadro if self._cuadro is not None else self.cuadro()
         if i >= len(cuadro) or cuadro[i] is None:
@@ -206,7 +208,9 @@ class DibujoCotas3D(QWidget):
         _aux, _raya, ancla, desde = cuadro[i]
         d = ancla - desde
         largo = math.hypot(d.x(), d.y())
-        fuera = d / largo if largo > 1e-6 else QPointF(0, -1)
+        if largo <= 1e-6:
+            return ancla
+        fuera = d / largo
         return ancla + fuera * ((abs(fuera.x()) * ancho + abs(fuera.y()) * alto) / 2 + 3)
 
     def paintEvent(self, _e):

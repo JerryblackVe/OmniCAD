@@ -25,9 +25,9 @@ def test_p624_el_largo_va_del_lado_de_afuera_de_la_esquina():
     b, a, _c = _codo()
     b3.agregar_cota(b, [a], "40")
     m, = marcas(b, 0.5)
-    # la otra línea sale hacia +Y: la cota va hacia −Y, a 30 px (15 mm), de punta a punta
-    assert np.allclose(m["linea"], [(40, -15, 0), (0, -15, 0)])
-    assert np.allclose(m["auxiliares"][0], [(40, 0, 0), (40, -15, 0)])
+    # la otra línea sale hacia +Y: la cota va hacia −Y, a 45 px (22,5 mm), de punta a punta
+    assert np.allclose(m["linea"], [(40, -22.5, 0), (0, -22.5, 0)])
+    assert np.allclose(m["auxiliares"][0], [(40, 0, 0), (40, -22.5, 0)])
 
 
 @pytest.mark.parametrize("invertida", [False, True])
@@ -90,7 +90,11 @@ def test_p624_en_la_ventana_el_numero_sigue_su_raya_y_se_toca(boceto3d):
         for i, (_punto, etiqueta) in enumerate(vis._etiquetas["cotas3d"]):
             _aux, _raya, ancla, _desde = cuadro[i]
             centro = etiqueta.geometry().center()
-            assert math.hypot(centro.x() - ancla.x(), centro.y() - ancla.y()) < etiqueta.width() + 2 * etiqueta.height()
+            lejos = math.hypot(centro.x() - ancla.x(), centro.y() - ancla.y())
+            if i < 2:       # los largos, centrados sobre su línea en cualquier dirección y al girar
+                assert lejos <= 3      # redondeo a píxeles enteros del rótulo
+            else:           # el ángulo, por fuera del arco sin taparlo
+                assert etiqueta.height() / 2 < lejos < etiqueta.width() + etiqueta.height()
     kid = list(b3.datos(m.boceto)["cotas"])[2]
     assert m.interaccion3d._cota_en(vis._etiquetas["cotas3d"][2][1].geometry().center().toPointF()) == kid
     vis.set_etiquetas("cotas3d", [])
