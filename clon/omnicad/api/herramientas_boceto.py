@@ -1045,7 +1045,7 @@ def info_boceto(sesion, op):
                      None)
     info = {"id": op.id, "name": op.nombre, "plane": op.p.get("plano"), "available": br is not None,
             "plane_frame": _info_plano(br.plano) if br is not None else None,
-            **({"wrapped": _info_envuelto(sesion, br)} if br is not None and br.envuelto else {}),
+            **({"wrapped": _info_envuelto(br)} if br is not None and br.envuelto else {}),
             "status": estado, "dof": gdl, "origin": b.ORIGEN, "axes": {"x": b.EJE_X, "y": b.EJE_Y},
             "conflicts": restricciones_en_conflicto(op.boceto, valores_cotas(sesion, op.boceto))
             if estado == "over_constrained" else [],
@@ -1238,7 +1238,7 @@ def create_sketch(sesion, plane: str = "XY", name: str | None = None, body: str 
     info = {"sketch": _paso(op), "plane": ref, "plane_frame": _info_plano(br.plano) if br is not None else None,
             "profiles": 0}
     if ancla:
-        info["wrapped"] = _info_envuelto(sesion, br)
+        info["wrapped"] = _info_envuelto(br)
     if cara:
         info["face"] = cara
     if project_edges:
@@ -1246,14 +1246,11 @@ def create_sketch(sesion, plane: str = "XY", name: str | None = None, body: str 
     return info
 
 
-def _info_envuelto(sesion, br):
+def _info_envuelto(br):
     """Lo que dice get_sketch de un boceto sobre una cara curva: su cara, su ancla y hasta dónde llega la hoja (mm)."""
-    from ..nucleo import envolver
-    e = br.envuelto
-    cara = ent.resolver(e["cara"], sesion.doc.estado_final)
-    mapa = envolver.hoja_de_cara(cara.forma, e["ancla"])
+    mapa = br.mapa      # el de la cara en el paso del boceto: un paso posterior puede dejarla irreconocible (B-2249)
     limites = {"x": round(mapa.limite_x, 6), "x_range": [round(v, 6) for v in mapa.rango_x]}
-    return {"kind": mapa.tipo, "anchor_uv": [round(c, 6) for c in e["ancla"]], "limits": limites}
+    return {"kind": mapa.tipo, "anchor_uv": [round(c, 6) for c in br.envuelto["ancla"]], "limits": limites}
 
 
 def _proyectar_aristas_de_cara(sesion, op, ref_cara):
@@ -1881,13 +1878,11 @@ def map_to_face(sesion, points: list[list[float]], sketch: str | None = None, di
     sketch: id o nombre de un boceto creado sobre una cara curva (create_sketch con una cara curva); vacío = el último.
     direction: to_face (hoja → cara 3D) o to_sheet (cara 3D → hoja).
     """
-    from ..nucleo import envolver
     op, br = boceto_activo(sesion, sketch, derivados=False)
     if not br.envuelto:
         raise error("UNSUPPORTED_ELEMENT", "El boceto no está sobre una cara curva.",
                     "create_sketch con plane = una cara cilíndrica, cónica o de extrusión crea uno.")
-    cara = ent.resolver(br.envuelto["cara"], sesion.doc.estado_final)
-    mapa = envolver.hoja_de_cara(cara.forma, br.envuelto["ancla"])
+    mapa = br.mapa
     ancho = 2 if direction == "to_face" else 3
     if len(points) > TOPE_PUNTOS_MAPA:      # barato y primero: una lista de millones de filas no se convierte entera para rechazarla
         raise error("INVALID_ARGUMENTS", f"Como mucho {TOPE_PUNTOS_MAPA} puntos por llamada.", "Mandalos en tandas.")

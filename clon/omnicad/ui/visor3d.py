@@ -639,7 +639,7 @@ def perfiles_a_pintar(perfiles, boceto, avisar=None):
         return []
 
 
-_ENVUELTOS = weakref.WeakKeyDictionary()      # perfil → su relleno puesto sobre la cara curva (se rehace con cada cálculo)
+_ENVUELTOS = weakref.WeakKeyDictionary()      # perfil → (mapa, su relleno puesto sobre esa cara curva)
 
 
 def _sobre_la_cara(tris, perfil, br):
@@ -648,10 +648,13 @@ def _sobre_la_cara(tris, perfil, br):
     mapa = getattr(br, "mapa", None)
     if mapa is None:
         return tris
-    if perfil not in _ENVUELTOS:
+    previo = _ENVUELTOS.get(perfil)
+    # El mismo perfil llega con otra cara (`detectar` los cachea; `copy.copy(br)` los comparte): vale solo para su mapa
+    if previo is None or previo[0] is not mapa:
         from ..nucleo.envolver import envolver_triangulos
-        _ENVUELTOS[perfil] = envolver_triangulos(tris, mapa, caja=getattr(br, "caja_hoja", None)).astype(np.float32)
-    return _ENVUELTOS[perfil]
+        envuelto = envolver_triangulos(tris, mapa, caja=getattr(br, "caja_hoja", None)).astype(np.float32)
+        previo = _ENVUELTOS[perfil] = mapa, envuelto
+    return previo[1]
 
 
 def tris_perfil_terminado(boceto_resuelto, tope=300):
