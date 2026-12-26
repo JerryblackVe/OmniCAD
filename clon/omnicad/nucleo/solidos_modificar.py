@@ -1531,6 +1531,8 @@ _VIVA = ContextVar("vaciado_viva", default=False)
 # True: version_vaciado 3 (B-2170: el labio); False: paso guardado; None: fuera de `vaciado` o en otro proceso
 _NUEVO = ContextVar("vaciado_nuevo", default=None)
 _REDONDEADO = ContextVar("vaciado_redondeado", default=None)
+# B-2337: en la primera pasada de `vaciado`, lista donde `_cascara_con_labio` anota que no cortó las láminas en el radio
+_SIN_RECORTE = ContextVar("vaciado_sin_recorte", default=None)
 
 
 def _anotar_redondeo(forma, exterior):
@@ -1982,19 +1984,25 @@ def _quitar(forma, sobrantes):
     return functools.reduce(lambda r, s: geo.booleano(r, s, "cortar"), sobrantes, forma)
 
 
-def _pared_de(cara, espesor):
+def _pared_de(cara, espesor, recortar=True):
     """La lámina de pared de `cara`, `espesor` (< 0) hacia adentro y sin pasar de su radio si sobresale: en un empalme más
     chico que la pared, engrosar de más cruza el eje y da un sólido plegado o ninguno (lo que queda más allá del eje ya es
     pared de las caras vecinas). Se comprueba de qué lado quedó: el núcleo a veces engrosa al revés (el chaflán cónico
-    de un canto redondo)."""
+    de un canto redondo). `recortar=False`: entera aunque pase del radio; si salió plegada y no se sabe de qué lado, vale
+    la primera."""
     from .consejos_diseno import _puntos_cara
-    fondo = max(espesor, -0.999 * _radio_saliente(cara))
+    corto = max(espesor, -0.999 * _radio_saliente(cara))
+    fondo = corto if recortar else espesor
     p, n = _puntos_cara(cara)[0]
-    adentro = BRepBuilderAPI_MakeVertex(gp_Pnt(*(p + n * (fondo / 2)))).Vertex()
+    adentro = BRepBuilderAPI_MakeVertex(gp_Pnt(*(p + n * (corto / 2)))).Vertex()
+    primera = None
     for lado in (fondo, -fondo):
         pared = _lamina(cara, lado)
         if geo.se_tocan(adentro, pared, 1e-5):
             return pared
+        primera = primera or pared
+    if fondo != corto:
+        return primera
     raise geo.ErrorGeometria("Vaciado: no se pudo medir una pared.")
 
 
@@ -2050,11 +2058,17 @@ def _cascara_con_labio(forma, caras, espesor, union):
             return None
         if espesor < 0:
             conservadas = [c for c in geo.caras(forma) if not _contiene(caras, c)]
+            # B-2337: cortar las láminas en el radio deja sin pared lo de al lado de la cara quitada; en la primera
+            # pasada van enteras y sin `_devolver_paredes`, así siguen los otros caminos
+            abstenidas = _SIN_RECORTE.get()
+            entera = abstenidas is not None and any(_radio_saliente(c) < -espesor for c in conservadas)
+            if entera:
+                abstenidas.append(True)
             # los testigos, un 1 % más finos que la pared: así no se mide el ruido de la superficie del hueco
-            testigos = [_pared_de(c, 0.99 * espesor) for c in conservadas]
+            testigos = [_pared_de(c, 0.99 * espesor, not entera) for c in conservadas]
             if _come_pared(forma, resultado, testigos):
-                paredes = [_pared_de(c, espesor) for c in conservadas]
-                for armar in (_recortar_capas, _devolver_paredes):
+                paredes = [_pared_de(c, espesor, not entera) for c in conservadas]
+                for armar in (_recortar_capas,) if entera else (_recortar_capas, _devolver_paredes):
                     try:
                         resultado = _unificar(armar(base, tapas, paredes))
                         if sana(resultado) and not _come_pared(forma, resultado, testigos):
@@ -2730,15 +2744,30 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
             avisos.append(_MAS_HUECO)
         return resorte
     antes = _VIVA.set(bool(esquina_viva) and union == GeomAbs_Intersection), _NUEVO.set(bool(esquina_viva))
+    abstenidas = []
+    antes_recorte = _SIN_RECORTE.set(abstenidas)
     try:
+        copia = BRepBuilderAPI_Copy(forma)      # B-2337: la primera pasada deja tolerancias cambiadas en el cuerpo
         # B-2219: con muchas caras el núcleo tarda minutos (una placa de 616: 207 s) en rendirse
         placa = False       # False: sin intentar; None: intentado y no sale
         if placas_primero and len(geo.caras(forma)) > CARAS_PLACA_PRIMERO:
             placa = _por_niveles(forma, elegidas, ti, te, union, tangente, solo_si_desaparece=True)
             if placa:
                 return placa
-        resultado = _vaciar_controlado(forma, elegidas, ti, te, union, tangente, avisos, rapido, abierta_es_error,
-                                       por_niveles=placa is False)
+        marca = len(avisos) if avisos is not None else 0
+        try:
+            resultado = _vaciar_controlado(forma, elegidas, ti, te, union, tangente, avisos, rapido, abierta_es_error,
+                                           por_niveles=placa is False)
+        except geo.ErrorRecursos:
+            raise
+        except Exception as e:  # noqa: BLE001 — también los crudos del núcleo
+            if not abstenidas or not _del_nucleo(e):
+                raise
+            _SIN_RECORTE.set(None)
+            if avisos is not None:
+                del avisos[marca:]
+            resultado = _vaciar_controlado(copia.Shape(), [geo._cara_copiada(copia, c) for c in elegidas], ti, te, union,
+                                           tangente, avisos, rapido, abierta_es_error, por_niveles=placa is False)
         # B-2330: lo que la 0.4.0 dio por bueno abre igual, aunque salga roto
         if not _NUEVO.get() and avisos is not None and _tolerancia_rota(forma, resultado, ti + te):
             avisos.append("Puede fallar al cortar o unir: editá el paso.")
@@ -2752,6 +2781,7 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
     finally:
         _VIVA.reset(antes[0])
         _NUEVO.reset(antes[1])
+        _SIN_RECORTE.reset(antes_recorte)
 
 
 def _ya_hueca(forma):

@@ -104,3 +104,36 @@ def test_b2326_borde_de_agujero_que_el_nucleo_no_corta():
     hueca = solidos_modificar._cascara_con_labio(forma, [agujero], -2, GeomAbs_Intersection)
     hueco = (324 * math.acos(2 / 18) - 2 * math.sqrt(320) - 4 * math.pi) * 8
     assert geo.volumen_exacto(hueca) == pytest.approx(math.pi * 196 * 12 - hueco, rel=1e-6)
+
+
+def test_b2337_ranura_con_empalme_chico_no_pierde_la_tapa_junto_a_la_boca():
+    """Ranura de 30 + 2 × R10, alto 12, empalme 0,5 arriba, sin un extremo redondo, pared 2: la boca no afina la tapa
+    (daba 5039,5). El hueco es, en 8 de alto, el medio disco R8 del otro extremo, el tramo recto y lo que entra en el
+    extremo quitado."""
+    s = api.Sesion()
+    _ok(s, "sketch_from_spec", plane="XY", name="S", entities=[
+        {"type": "arc", "start": [15, -10], "mid": [25, 0], "end": [15, 10]},
+        {"type": "line", "start": [15, 10], "end": [-15, 10]},
+        {"type": "arc", "start": [-15, 10], "mid": [-25, 0], "end": [-15, -10]},
+        {"type": "line", "start": [-15, -10], "end": [15, -10]}])
+    _ok(s, "extrude", sketch="S", distance=12)
+    _ok(s, "fillet", edges=[e["id"] for e in _ok(s, "find_edges", body="Cuerpo1", selector=">Z")["edges"]], radius=0.5)
+    antes = geo.volumen_exacto(s.cuerpo("Cuerpo1").forma)
+    punta = max(_ok(s, "find_faces", body="Cuerpo1", selector="%CYLINDER")["faces"],
+                key=lambda c: (c["area"] > 40, c["center"][0]))["id"]
+    _ok(s, "shell", body="Cuerpo1", faces=[punta], thickness=2, direction="inside", tangent_chain=False)
+    hueco = (32 * math.pi + 480 + 48 + 100 * math.asin(0.8)) * 8
+    assert geo.volumen_exacto(s.cuerpo("Cuerpo1").forma) == pytest.approx(antes - hueco, rel=1e-6)
+
+
+def test_b2337_caja_con_empalme_de_medio_milimetro_se_vacia():
+    """Daba «queda un lado sin vaciar». El hueco es la caja interior menos lo que su esquina asoma del canto quitado."""
+    s = api.Sesion()
+    _ok(s, "create_box", length=40, width=30, height=20, anchor="corner")
+    _ok(s, "fillet", edges=[_ok(s, "find_edges", body="Cuerpo1", selector="|Z")["edges"][0]["id"]], radius=5)
+    _ok(s, "fillet", edges=[e["id"] for e in _ok(s, "find_edges", body="Cuerpo1", selector=">Z")["edges"]], radius=0.5)
+    antes = geo.volumen_exacto(s.cuerpo("Cuerpo1").forma)
+    curva = max(_ok(s, "find_faces", body="Cuerpo1", selector="%CYLINDER")["faces"], key=lambda c: c["area"])["id"]
+    _ok(s, "shell", body="Cuerpo1", faces=[curva], thickness=1, direction="inside", tangent_chain=False)
+    asoma = 4 - 12.5 * (math.asin(0.8) - math.asin(0.6))
+    assert geo.volumen_exacto(s.cuerpo("Cuerpo1").forma) == pytest.approx(antes - (38 * 28 - asoma) * 18, rel=1e-6)
