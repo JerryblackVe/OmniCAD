@@ -31,8 +31,9 @@ class OpLienzo(Operacion):
               "dy": "0 mm", "angulo": "0 deg", "opacidad": 50, "calcomania": False, "voltear": False,
               "alto": "100 mm", "mantener_proporcion": True, "voltear_v": False, "encadenar": False,
               "usar_opacidad": True, "centrada": False, "escala": "1", "a_traves": False,
-              # B-2368 y B-2369. 2: la calcomanía queda donde se puso y se mueve con el cuerpo. 1: cada cambio posterior
-              # la vuelve a poner sobre la cara con los ejes del mundo (lo guardado hasta la 0.4.0 sigue igual).
+              # B-2368, B-2369 y B-2383. 2: la calcomanía queda donde se puso, se mueve con el cuerpo y crece con él si se
+              # escala parejo. 1: cada cambio posterior la vuelve a poner sobre la cara con los ejes del mundo (lo guardado
+              # hasta la 0.4.0 sigue igual).
               "version_calcomania": 2}
     EXPRESIONES = ("ancho", "alto", "dx", "dy", "angulo", "escala")
     migrar_receta = _migrador("version_calcomania")
@@ -47,8 +48,9 @@ class OpLienzo(Operacion):
             raise ErrorOperacion("Elegí el plano o la cara del lienzo.")
         ancla = getattr(ctx, "ancla", None)      # (plano, pose) de cuando se pegó: lo pone `_recalculada`
         puesta = self._donde_quedo(estado, ancla) if ancla else None
+        factor = 1.0      # B-2383: lo que creció la pieza desde que se pegó (escala pareja): la imagen crece igual
         if puesta:
-            cara, cuerpo, ancla, espejada = puesta
+            cara, cuerpo, ancla, espejada, factor = puesta
         else:
             entidad = _resolver(self.p["plano"], estado)
             cara, ancla, espejada = entidad.forma, None, False
@@ -70,13 +72,14 @@ class OpLienzo(Operacion):
         escala = ctx.evaluar(self.p["escala"], ESCALAR)
         if escala <= 0:
             raise ErrorOperacion("El factor de escala debe ser positivo.")
-        ancho, alto = ancho * escala, alto * escala
-        dx, angulo = ctx.evaluar(self.p["dx"]), ctx.evaluar(self.p["angulo"], ANGULO)
+        ancho, alto = ancho * escala * factor, alto * escala * factor
+        dx, angulo = ctx.evaluar(self.p["dx"]) * factor, ctx.evaluar(self.p["angulo"], ANGULO)
+        dy = ctx.evaluar(self.p["dy"]) * factor
         if espejada:        # en el lugar reflejado, pero legible: la imagen no sale al revés
             dx, angulo = -dx, -angulo
         estado.lienzos[self.id] = {"nombre": self.nombre, "plano": plano, "ancho": ancho,
                                    "alto": alto, "malla": malla,
-                                   "dx": dx, "dy": ctx.evaluar(self.p["dy"]), "angulo": angulo,
+                                   "dx": dx, "dy": dy, "angulo": angulo,
                                    "opacidad": (max(0, min(100, int(self.p["opacidad"]))) / 100.0
                                                 if self.p["usar_opacidad"] else 1.0),
                                    "calcomania": bool(self.p["calcomania"]), "voltear": bool(self.p["voltear"]),
@@ -96,7 +99,7 @@ class OpLienzo(Operacion):
                 d["ancla"] = (plano, cuerpo.pose)
 
     def _donde_quedo(self, estado, ancla):
-        """(cara, cuerpo, plano, espejada) de la calcomanía que se pegó en `ancla` = (plano, pose): deshace lo que se movió
+        """(cara, cuerpo, plano, espejada, factor de escala) de la calcomanía que se pegó en `ancla` = (plano, pose): deshace lo que se movió
         el cuerpo desde entonces, busca la cara donde estaba al pegarla (con el cuerpo girado, la referencia tomaba la que
         quedó en su lugar) y lleva el plano con el movimiento. None si no hay un movimiento que conserve la forma (una
         escala despareja): la calcomanía se vuelve a poner sobre la cara como la 1."""
@@ -125,7 +128,7 @@ class OpLienzo(Operacion):
         espejada = np.linalg.det(a) < 0
         u, normal = a @ plano.u * (-1 if espejada else 1), a @ plano.normal
         movido = geo.Plano.desde_marco(a @ plano.origen + t, normal / np.linalg.norm(normal), u / np.linalg.norm(u))
-        return refs.subformas(cuerpo.forma, "cara")[i], cuerpo, movido, espejada
+        return refs.subformas(cuerpo.forma, "cara")[i], cuerpo, movido, espejada, float(np.sqrt(g[0, 0]))
 
 
 LADO_MIN_LIENZO, LADO_MAX_LIENZO = 0.001, 1_000_000.0      # mm: el lado mayor de un lienzo calibrado queda en este rango
