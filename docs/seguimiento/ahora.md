@@ -15,7 +15,7 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 |---|---|---|---|
 | Sólido | 1 | B-2368 | Calcomanía: después B-2369 |
 | Velocidad | 2 | B-1976 | Después B-2305 (resto), B-2304, B-2306, B-2313 y B-2314 |
-| Ventana | 1 | B-2364 | Calcomanía: después B-2365, B-2366, B-2370, P-623 y B-2137 |
+| Ventana | 1 | B-2364 | Calcomanía: después B-2365, B-2366, B-2370, P-623, B-2381 y B-2137 |
 | Auditor | 1 | Vaciado | Auditoría propia |
 
 ## Sigue (en orden, por sesión)
