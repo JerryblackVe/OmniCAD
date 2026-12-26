@@ -25,7 +25,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Patrón cambió:** el de la cinta lo reemplaza Patrones PRO; los diseños viejos abren igual y se siguen editando.
 
 ### Agregado
-- **Boceto 3D:** las cotas se ponen, cambian y borran con el mouse y el teclado.
+- **Boceto 3D:** las cotas se ponen, cambian y borran con el mouse y el teclado, y la de ángulo mide la esquina que se ve.
+- **Calcomanía:** con «Cubrir toda la cara» la imagen tapa la cara entera con un clic; al agrandar con el asa se ven las medidas nuevas.
 - **Bocetos:** las elipses y sus arcos se arrastran con el mouse para moverlas y cambiar sus ejes, y el empalme también redondea esquinas con curvas suaves (splines).
 - **Plugins a un clic:** un botón «Plugins ▾» al lado del Asistente IA, en todas las pestañas, lista tus plugins y abre sus herramientas; los que no se pueden usar dicen por qué. Ícono nuevo de enchufe.
 - **Vista 3D para mostrar:** un asistente puede guardar la pieza como una página que se abre sin internet, para girarla y ver sus medidas.
@@ -239,6 +240,10 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Barra de abajo:** una sola franja en lugar de dos; los avisos largos se leen enteros.
 
 ### Corregido
+- **Calcomanía:** la imagen se ve en la cara mientras se coloca, sin esperas al aceptar ni avisos falsos, y el tamaño sigue al mouse.
+- **Calcomanía:** la imagen gira y se mueve con la pieza y no se corre al cortar o agrandar la cara; lo guardado antes queda igual.
+- **Calcomanía y Lienzo:** elegir una imagen grande ya no traba la ventana.
+- **Vaciado:** en Windows, el de algunas solevaciones ya no da error según la corrida.
 - **Bocetos, avisos:** una cota con 0, negativa o enorme dice el motivo al lado de la caja; el menú radial dice por qué una opción está en gris; la copia de un desfase que no queda exacta lo avisa.
 - **Bocetos, arrastrar y borrar:** un arrastre imposible ya no deja el dibujo en conflicto ni da vuelta una ranura de arco, y al borrar una simetría la otra mitad queda quieta.
 - **Bocetos, cotas:** el empalme entre línea y arco conserva la cota de largo, y un ángulo escrito con un parámetro sigue valiendo cuando el parámetro cambia.
