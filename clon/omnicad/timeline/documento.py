@@ -946,10 +946,13 @@ class Documento:
                    and NO_APLICADO in self.resultados[i].mensaje)
                   or (anterior.p.get("version_solevacion") != nueva.p.get("version_solevacion")
                       and DIRECCION_VIEJA in self.resultados[i].mensaje))
-        # SOLIDO-35: con rieles las reglas de hoy pueden dar otra forma (B-1967, B-1964, B-2139); sin editar no cambia
-        renueva = (anterior.p.get("version_solevacion") in (1, 2, 3, 4, 5)
+        # SOLIDO-35: con rieles, o con línea central y perfiles intermedios (B-2286, B-2287), las reglas de hoy pueden
+        # dar otra forma (B-1967, B-1964, B-2139); sin editar no cambia
+        antes_de = anterior.p.get("version_solevacion")
+        renueva = (antes_de in (1, 2, 3, 4, 5, 6)
                    and nueva.p.get("version_solevacion") == nueva.PARAMS.get("version_solevacion")      # la de hoy
-                   and bool(nueva.p.get("carriles")))
+                   and bool((nueva.p.get("carriles") and antes_de < 6)
+                            or (nueva.p.get("linea_central") and len(nueva.p.get("secciones") or ()) > 2)))
         if isinstance(anterior, OpBoceto) and isinstance(nueva, OpBoceto):      # H13: el editor ya lo hace; esto cubre la API
             valores = self.parametros.valores()
             fijar_cotas_borradas(nueva.boceto, {k.nombre: (valores[k.nombre], "deg" if k.tipo == "angulo" else "mm")

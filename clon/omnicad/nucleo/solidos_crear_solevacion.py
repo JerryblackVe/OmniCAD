@@ -1305,6 +1305,13 @@ def _secciones_giradas(espina, perfiles, por_tramo=16, cintura=None):
         area_en = CubicSpline(largo, areas, bc_type="natural")
         if area_en(np.linspace(0.0, largo[-1], 101)).min() < 0.5 * min(areas):
             return None             # muy desparejo: la spline estrangula la pieza; queda lo de siempre
+        lados = np.sqrt(areas)
+        for i, salto in enumerate(np.diff(lados)):
+            if abs(salto) < 1e-6 * lados[i]:
+                return None         # dos vecinos iguales: no hay mezcla que siga la ley (p. ej. un agujero parejo)
+            partes = (np.sqrt(area_en(np.linspace(largo[i], largo[i + 1], 33))) - lados[i]) / salto
+            if np.abs(partes - 0.5).max() > 1.0:
+                return None         # vecinos casi iguales: la mezcla se saldría de los dos perfiles
 
     def seccion(tramo, parte, lugar):
         if ley is not None:     # la distancia se cuenta desde el perfil del medio
