@@ -79,6 +79,7 @@ def _capturar(salida, ejemplo, ruta_proyecto, ancho, alto, tema=None):
         QTest.qWait(ESPERA_DIBUJO_MS)
         ventana.visor.encuadrar()
         QTest.qWait(ESPERA_ENCUADRE_MS)
+        ventana.visor.capturando = True     # `grab` de la ventana no pasa por `grabFramebuffer` del visor
         imagen = ventana.grab().toImage()
         if imagen.size() != QSize(ancho, alto):   # si la pantalla no alcanza, se escala al tamaño pedido
             imagen = imagen.scaled(ancho, alto, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)

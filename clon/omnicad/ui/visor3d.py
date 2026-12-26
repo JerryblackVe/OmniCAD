@@ -19,7 +19,9 @@ reflejo en el suelo, anti-aliasing), visibilidad del origen y de los planos de c
 rejilla del diseño o del boceto activo, sombreado azul de perfiles y "Corte" por el plano del boceto.
 Eje Z hacia arriba (como la opción "Z hacia arriba" de Fusion; práctico para impresión 3D).
 """
+import base64
 import ctypes
+import io
 import json
 import math
 import os
@@ -45,6 +47,22 @@ from ..nucleo.render_cpu import ACERO, COLOR_MALLA, COLOR_SUPERFICIE, ENTORNOS, 
 from ..nucleo.render_cpu import (DEFLEXION_MAX, DEFLEXION_MIN, FACTOR_DETALLE_AUTO,  # noqa: F401 — se re-exportan
                                 deflexion_automatica)
 from . import colores_boceto, estilo_asas, formato, temas
+
+
+# bytes desde los que decodificar en el hilo de la ventana puede notarse (B-2365): una foto de 24 Mpx entra en 1 MB
+IMAGEN_GRANDE = 512 << 10
+
+
+def _pixeles_textura(imagen_b64):
+    """(ancho, alto, RGBA con la fila de abajo primero) con Pillow, que suelta el GIL (Qt no): apto para otro hilo."""
+    from PIL import Image
+    paso = 4 << 20      # por partes: `b64decode` no suelta el GIL (múltiplo de 4, cada parte se decodifica sola)
+    datos = b"".join(base64.b64decode(imagen_b64[i:i + paso]) for i in range(0, len(imagen_b64), paso))
+    with Image.open(io.BytesIO(datos)) as img:
+        if img.mode not in ("1", "L", "LA", "P", "RGB", "RGBA"):     # 16 bits o CMYK: Qt los convierte mejor
+            return None
+        img = img.convert("RGBA").transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+        return img.width, img.height, img.tobytes()
 
 
 class BandaSeleccion(QWidget):
@@ -819,6 +837,8 @@ class Visor3D(QOpenGLWidget):
         self.arrastre = None               # lo pone la ventana: arrastrar componentes (ui/arrastre_componente.py)
         self._arrastrando = False
         self._texturas = {}                # clave de imagen → id de textura OpenGL (lienzos)
+        self._preparando = {}              # clave de imagen grande → (hilo, [píxeles]) que la decodifica aparte
+        self.capturando = False            # sacando una foto: las imágenes grandes se esperan
         self._presion = None               # posición del botón izquierdo al presionar (para detectar clic)
         self._lazo = None                  # puntos de la selección de forma libre mientras se arrastra
         self._bocetos = np.zeros((0, 3), np.float32)
@@ -2720,14 +2740,25 @@ class Visor3D(QOpenGLWidget):
     def _textura(self, imagen_b64):
         clave = (len(imagen_b64), hash(imagen_b64))
         if clave not in self._texturas:
-            import base64
-
-            from PySide6.QtGui import QImage
-            img = QImage.fromData(base64.b64decode(imagen_b64))
-            if img.isNull():
-                self._texturas[clave] = None
-                return None
-            img = img.convertToFormat(QImage.Format_RGBA8888).mirrored(False, True)
+            pixeles = None
+            if len(imagen_b64) > IMAGEN_GRANDE * 4 // 3:
+                if clave not in self._preparando:
+                    self._preparar_textura(clave, imagen_b64)
+                hilo, salida = self._preparando[clave]
+                if hilo.is_alive() and not self.capturando:
+                    return None         # se dibuja cuando esté lista
+                hilo.join()             # una captura sale con la imagen
+                del self._preparando[clave]
+                pixeles = salida[0] if salida else None
+            if pixeles is None:         # chica, o Pillow no pudo: el camino de Qt
+                from PySide6.QtGui import QImage
+                img = QImage.fromData(base64.b64decode(imagen_b64))
+                if img.isNull():
+                    self._texturas[clave] = None
+                    return None
+                img = img.convertToFormat(QImage.Format_RGBA8888).mirrored(False, True)
+                pixeles = img.width(), img.height(), bytes(img.constBits())[: img.width() * img.height() * 4]
+            ancho, alto, datos = pixeles
             tex = int(GL.glGenTextures(1))
             GL.glBindTexture(GL.GL_TEXTURE_2D, tex)
             GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_LINEAR)
@@ -2735,11 +2766,37 @@ class Visor3D(QOpenGLWidget):
             GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_S, GL.GL_CLAMP_TO_BORDER)
             GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_T, GL.GL_CLAMP_TO_BORDER)
             GL.glTexParameterfv(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_BORDER_COLOR, [0, 0, 0, 0])
-            datos = bytes(img.constBits())[: img.width() * img.height() * 4]
-            GL.glTexImage2D(GL.GL_TEXTURE_2D, 0, GL.GL_RGBA, img.width(), img.height(), 0, GL.GL_RGBA,
+            GL.glTexImage2D(GL.GL_TEXTURE_2D, 0, GL.GL_RGBA, ancho, alto, 0, GL.GL_RGBA,
                             GL.GL_UNSIGNED_BYTE, datos)
             self._texturas[clave] = tex
         return self._texturas[clave]
+
+    def _preparar_textura(self, clave, imagen_b64):
+        salida = []
+
+        def preparar():
+            try:
+                salida.append(_pixeles_textura(imagen_b64))
+            except Exception:       # vía rápida: si falla, `_textura` sigue con Qt
+                pass
+
+        def esperar():
+            if hilo.is_alive():
+                QTimer.singleShot(30, self, esperar)
+            else:
+                self.update()
+
+        hilo = threading.Thread(target=preparar, daemon=True)
+        self._preparando[clave] = (hilo, salida)
+        hilo.start()
+        QTimer.singleShot(30, self, esperar)
+
+    def grabFramebuffer(self):
+        self.capturando = True
+        try:
+            return super().grabFramebuffer()
+        finally:
+            self.capturando = False
 
     def _dibujar_lienzos(self):
         GL.glDisableClientState(GL.GL_VERTEX_ARRAY)
