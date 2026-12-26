@@ -8,7 +8,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ## [No publicada]
 
-## [0.5.0] — 2026-12-25
+## [0.5.0] — 2026-12-26
 
 ### Lo principal
 - **Vaciado mucho más confiable:** salen muchas piezas que antes daban error y se corrigieron casos en que daba por buena una pieza casi maciza o mal vaciada.
@@ -174,6 +174,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Celosía:** un solo botón en Sólido › Crear llena cualquier cuerpo con 8 patrones (Voronoi, Voronoi orgánico, Gyroid, Schwarz P, Diamond, Spinodoid, Delaunay y Honeycomb), con piel exterior opcional y lista para imprimir.
 - **Plugins:** un solo archivo `.omplugin` puede traer también su tarjeta y sus flechas, escritas como datos en el manifiesto: se instala y se autoriza una vez, y la herramienta aparece sola en la cinta, sin escribir Python.
 - **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
+- **Barra de Boceto:** las restricciones están abajo al centro, con su nombre; al elegir rectángulo, círculo, arco y otras muestra sus variantes. Se puede esconder y cambiar de tamaño.
 
 ### Cambiado
 - **Cinta con nombres:** los botones muestran su nombre aunque la ventana no sea muy ancha; lo que no entra pasa al menú ▾ de su sección, sin perder ninguna herramienta (solo quedan íconos sueltos con letra muy grande en ventanas chicas).
@@ -231,6 +232,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Voronoi orgánico:** más rápido, con celdas de tamaños distintos y pared mínima garantizada para imprimir.
 - **Voronoi 3D:** sale en una sola pieza, y Unir y Cortar con otros cuerpos andan.
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
+- **Cinta del boceto:** Crear y Modificar muestran más herramientas con nombre.
+- **Botones de vista:** órbita, encuadre, zoom y las opciones de pantalla están siempre abajo a la derecha.
+- **Barra de abajo:** una sola franja en lugar de dos; los avisos largos se leen enteros.
 
 ### Corregido
 - **Bocetos:** editar un boceto guardado antes ya no lo deja en conflicto ni le corre puntos.
@@ -581,6 +585,14 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Boceto en ventana chica:** las tarjetas y los avisos ya no tapan lo que hay que elegir; los avisos entran en un renglón.
 - **Boceto, datos y vista:** un punto base mal escrito se marca y no mueve nada; la rejilla muestra pulgadas; las cotas en conflicto se leen en el tema claro; pasar el mouse por bocetos grandes responde más rápido.
 - **Boceto, escalar y proyectar:** escalar un boceto entero escala también los puntos sueltos; el perfil giratorio de piezas grandes sale con la tolerancia pedida; un texto vuelve cuando su letra se puede leer; pasar un boceto de una cara curva a una plana ya no lo deja en error.
+- **Vaciado de contornos curvos:** una pieza con los bordes redondeados se vacía siempre igual y con el espesor pedido en todos lados, también junto a la boca.
+- **Vaciado, caras curvas:** al quitar una cara curva de costado la pieza ya no sale recortada (sin parte del piso, el techo o las paredes).
+- **Vaciado de embudos:** una solevación de círculo a rectángulo se vacía siempre con el mismo resultado, también en Windows, donde antes daba error.
+- **Vaciado:** ya no entrega piezas que después no se pueden cortar ni unir: las arma bien o avisa que no puede. Un barrido con los bordes empalmados ya no falla al azar.
+- **Vaciado, diseños guardados:** abren como antes; si la pieza puede fallar al cortar o unir, o ahora queda más hueca, lo avisa para que la revises.
+- **Análisis de sección:** con dos o más cortes a la vista ya no quedan tapas flotando donde no hay pieza.
+- **Análisis de sección:** corta también las mallas (STL, OBJ, 3MF) con su tapa, en vez de decir que el plano no las toca o mostrar un error.
+- **Análisis de sección:** la flecha y el giro aparecen sobre la pieza aunque esté lejos del origen.
 
 ## [0.4.0] — 2026-12-04
 
