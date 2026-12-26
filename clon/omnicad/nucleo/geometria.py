@@ -1196,7 +1196,8 @@ def _volumen_gk(forma):
                 aporte = gk.Mass()
                 duda += error if error >= 0 else math.inf
             volumen += aporte
-        if not duda <= 1e-5 * abs(volumen):
+        # medido en los 2.634 juicios de B-2305: un sólido válido llega a 7e-6 y uno roto a 2e-4; agotado ronda el 100 %
+        if not duda <= _TOPE_VOLUMEN_BOOLEANA * abs(volumen):
             raise ValueError("Gauss-Kronrod no llegó a la precisión pedida")
         return volumen
     return _recordada((forma, "gk", None), medir)
