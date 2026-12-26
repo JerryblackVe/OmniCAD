@@ -37,6 +37,7 @@ def _iniciar_opencascade():
     global BRepOffsetAPI_DraftAngle, BRepOffsetAPI_MakeOffsetShape, BRepOffsetAPI_MakeThickSolid
     global BRepOffset_Analyse, BRepOffset_MakeOffset, BRepOffset_Skin, BRepPrimAPI_MakePrism, BRepTools
     global BRep_Builder, TopoDS_Shell, TopoDS_Solid
+    global BOPAlgo_MakerVolume
     global BRep_Tool, ChFiDS_Concave, ChFiDS_Convex, ChFiDS_Tangential, Geom2dAPI_PointsToBSpline
     global GeomAPI_ProjectPointOnSurf, GeomAbs_Arc, GeomAbs_C2, GeomAbs_Cone, GeomAbs_Cylinder
     global GeomAbs_BSplineSurface, GeomAbs_BezierSurface
@@ -50,6 +51,7 @@ def _iniciar_opencascade():
     global TopAbs_WIRE, TopAbs_IN, TopAbs_ON, BRepClass3d_SolidClassifier, BRepExtrema_IsInFace
     global TopoDS, TopoDS_Edge, TopoDS_Face, TopoDS_Shape, gp_Ax3, gp_Cylinder, gp_Dir, gp_GTrsf, gp_Lin
     global gp_Mat, gp_Pln, gp_Pnt, gp_Pnt2d, gp_Trsf, gp_Vec, gp_XYZ
+    from OCP.BOPAlgo import BOPAlgo_MakerVolume
     from OCP.BRep import BRep_Builder, BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d, BRepAdaptor_Surface
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Defeaturing, BRepAlgoAPI_Section, BRepAlgoAPI_Splitter
@@ -2312,15 +2314,51 @@ def _sin_pared_fina(forma, caras, espesor, plan_b):
         # la pared es la distancia de lo sacado a las caras que se conservan: vale con cualquier forma de boca
         sacado = geo.booleano(forma, plan_b, "cortar")
         piel = geo.compuesto([c for c in geo.caras(forma) if not _contiene(caras, c)])
-        if BRepExtrema_DistShapeShape(sacado, piel).Value() >= 0.99 * abs(espesor):
+        minima = BRepExtrema_DistShapeShape(sacado, piel).Value()
+        if minima >= 0.99 * abs(espesor):
             return plan_b
     except geo.ErrorRecursos:
         raise
     except Exception:  # noqa: BLE001 — si no se puede medir, el resultado de siempre
         return plan_b
+    # B-2352: paso nuevo y «Redondeado» del usuario (no la unión de acá: por partes se pide redondeada también en «Afilado»)
+    if (_NUEVO.get() and not _VIVA.get() and all(_plano_de_cara(c) is not None for c in caras)
+            and any(_radio_saliente(c) < -espesor + 1e-6 for c in geo.caras(forma) if not _contiene(caras, c))):
+        if (sano := _cascara_sin_rizos(forma, caras, -espesor)) is not None:
+            return sano
+        if minima < 0.5 * abs(espesor):     # pared rota; apenas fina sigue como estaba, con su aviso
+            raise geo.ErrorGeometria("Vaciado: el espesor no cabe.")
     if (notas := _REDONDEADO.get()) is not None:
         notas.append("fina")
     return plan_b
+
+
+def _cascara_sin_rizos(forma, caras, grosor):
+    """B-2352: con un empalme de radio menor que la pared el desfase del núcleo se cruza a sí mismo (el costado sigue de
+    largo y la tapa llega hasta el empalme), `BRepCheck` lo da por válido y el plan B dejaba 0,02 mm de pared junto a la
+    boca. Se desfasa el cuerpo con las bocas prolongadas y, de los recintos que cierran esas caras, se quitan solo los que
+    quedan a `grosor` de las que se conservan. None si no sale así."""
+    try:
+        bocas = [(c, np.asarray(_plano_de_cara(c).normal, float)) for c in caras]
+        hueco = _desfase_cuerpo(_cavidad_cosida(forma, bocas, 1.5 * grosor), -grosor, GeomAbs_Arc)
+        recintos = BOPAlgo_MakerVolume()
+        for cara in geo.caras(hueco):
+            recintos.AddArgument(cara)
+        recintos.Perform()
+        piel = geo.compuesto([c for c in geo.caras(forma) if not _contiene(caras, c)])
+        buenos = [v for v in geo.solidos(recintos.Shape())
+                  if BRepExtrema_DistShapeShape(geo.compuesto(geo.caras(v)), piel).Value() >= 0.99 * grosor]
+        if buenos:
+            resultado = geo.booleano(forma, geo.compuesto(buenos), "cortar")
+            sacado = geo.booleano(forma, resultado, "cortar")
+            if (geo.es_valida(resultado) and len(geo.solidos(resultado)) == len(geo.solidos(forma))
+                    and BRepExtrema_DistShapeShape(sacado, piel).Value() >= 0.99 * grosor):
+                return resultado
+    except geo.ErrorRecursos:
+        raise
+    except Exception:  # noqa: BLE001 — también los crudos del núcleo
+        pass
+    return None
 
 
 def _cascara_del_kernel(forma, caras, espesor, union):
