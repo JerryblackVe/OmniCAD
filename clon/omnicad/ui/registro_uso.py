@@ -59,6 +59,7 @@ class RegistroVentana(QObject):
         self.reloj.timeout.connect(self._latido)
         self.indicador = QLabel("● REG", objectName="indicador_registro_uso")
         self.indicador.setToolTip("Registro local de uso activo. No se envía nada.")
+        self.indicador.setContentsMargins(4, 0, 6, 0)            # B-2340: en la franja no queda pegado a «Reportar»
         self.indicador.setParent(ventana)
         self.indicador.hide()
         nombre = "Reportar problema y sugerencia"

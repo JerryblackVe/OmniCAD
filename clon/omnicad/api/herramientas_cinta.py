@@ -130,7 +130,7 @@ def get_ribbon(sesion, tab: str | None = None):
 def set_ribbon_section(sesion, section: str, tools: list[str]):
     """
     section: «PESTAÑA/GRUPO» devuelto por get_ribbon, p. ej. 'SÓLIDO/CREAR'.
-    tools: claves de comando (list_shortcuts las lista), en el orden en que se ven; como mucho 8 y sin repetir; [] deja la sección sin botones.
+    tools: claves de comando (list_shortcuts las lista), en el orden en que se ven; como mucho 8 (14 en BOCETO) y sin repetir; [] deja la sección sin botones.
     """
     _seccion(section)
     motivo = cp.validar(section, tools)

@@ -515,7 +515,7 @@ Elige los botones grandes de una sección de la cinta y su orden (Preferencias �
 - Modifica el documento: sí, pero no entra en deshacer.
 - Parámetros:
   - `section` (texto; obligatorio): «PESTAÑA/GRUPO» devuelto por get_ribbon, p. ej. 'SÓLIDO/CREAR'.
-  - `tools` (lista de texto; obligatorio): claves de comando (list_shortcuts las lista), en el orden en que se ven; como mucho 8 y sin repetir; [] deja la sección sin botones.
+  - `tools` (lista de texto; obligatorio): claves de comando (list_shortcuts las lista), en el orden en que se ven; como mucho 8 (14 en BOCETO) y sin repetir; [] deja la sección sin botones.
 - CLI: `omnicad call set_ribbon_section --doc pieza.omnicad section=… tools=…`
 
 ### `reset_ribbon`

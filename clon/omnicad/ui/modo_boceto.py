@@ -1608,6 +1608,7 @@ class ModoBoceto(QObject):
         self.paleta.resaltar.connect(lambda i: self.lienzo.resaltar([i]))
         self.paleta.borrar_sub.connect(self._borrar_subrestringida)
         area.barra_boceto = BarraBoceto(self.acciones, TIPOS_POR_FAMILIA, v.prefs, area)     # B-2340
+        self._sobrante = None                   # lo elegido antes de tomar la herramienta (barra de abajo)
         self.lienzo.seleccion_cambiada.connect(self._contexto_barra)
         self.tarjeta = TarjetaHerramienta(area)
         self.tarjeta.prefs = v.prefs
@@ -2030,7 +2031,7 @@ class ModoBoceto(QObject):
         for k, a in self.acciones.items():
             if a.isCheckable():
                 a.setChecked(k == clave)
-        self._contexto_barra(reubicar=False)          # `_cambio` reubica al final
+        self._contexto_barra(reubicar=False, tomada=True)   # `_cambio` reubica al final
         if self.paleta is not None:
             self._mostrar_tarjeta(h)
             self._mostrar_caracter(h == "texto")
@@ -2043,11 +2044,18 @@ class ModoBoceto(QObject):
             self._sincronizar_3d(h)
             self._cambio()                  # B-2088: el renglón de estado depende de la herramienta; reubica
 
-    def _contexto_barra(self, reubicar=True):
-        """La barra de abajo sigue lo que se toca: variantes de la herramienta en la mano o las 13 restricciones."""
+    def _contexto_barra(self, reubicar=True, tomada=False):
+        """La barra de abajo sigue lo que se toca: variantes de la herramienta en la mano o las 13 restricciones.
+        `tomada`: se acaba de tomar una herramienta; lo que ya estaba elegido no cuenta mientras no cambie (cada
+        repintado vuelve a avisar la misma selección)."""
         area = self.v.area
-        if (area.barra_boceto is not None and area.barra_boceto.poner(self.lienzo.herramienta, bool(self.lienzo.seleccion))
-                and reubicar):
+        elegido = list(self.lienzo.seleccion)
+        if tomada:
+            self._sobrante = elegido
+        elif elegido != self._sobrante:
+            self._sobrante = None
+        if (area.barra_boceto is not None and area.barra_boceto.poner(
+                self.lienzo.herramienta, bool(elegido) and elegido != self._sobrante) and reubicar):
             area.reubicar()
 
     def _sincronizar_3d(self, h):

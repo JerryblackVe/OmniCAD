@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """B-2340: barra de Boceto abajo al centro, botones de vista abajo a la derecha y una sola franja (Historial + estado)."""
+import json
+
 import pytest
 
 pytest.importorskip("PySide6")
@@ -8,6 +10,7 @@ from PySide6.QtCore import QPoint, QRect, QSettings, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
+from omnicad.api import cinta_personal  # noqa: E402
 from omnicad.api.registro import llamar  # noqa: E402
 from omnicad.api.sesion import Sesion  # noqa: E402
 from omnicad.nucleo import geometria as g  # noqa: E402
@@ -71,6 +74,16 @@ def test_b2340_algo_elegido_muestra_las_13(ventana):
     lz.seleccion = [linea]
     lz.seleccion_cambiada.emit()
     assert len(ventana.area.barra_boceto.botones) == 13
+
+
+def test_b2340_tomar_una_herramienta_con_algo_elegido_muestra_sus_variantes(ventana):
+    m = ventana.modo_boceto
+    lz = m.lienzo
+    lz.seleccion = [lz.b.agregar_linea((0, 0), (10, 5))]
+    lz.seleccion_cambiada.emit()
+    m.acciones["sk_rectangulo"].trigger()
+    lz.seleccion_cambiada.emit()          # el repintado vuelve a avisar lo mismo
+    assert ventana.area.barra_boceto.solapa.text() == "Rectángulo ▼"
 
 
 def test_b2340_esconder_se_recuerda_y_solo_queda_la_solapa(ventana):
@@ -170,3 +183,28 @@ def test_b2340_registro_de_uso_en_la_franja_y_con_el_historial_escondido(ventana
         assert r.boton.parentWidget() is v.timeline and v.statusBar().isHidden()
     finally:
         v.registro_uso.configurar(False)
+
+
+def test_b2340_grupo_restricciones_personalizado_no_rompe_lo_demas(ventana, tmp_path, monkeypatch):
+    """Una preferencia guardada antes de B-2340: el grupo que ya no existe se ignora sin error y los otros quedan."""
+    viejo = {"BOCETO/RESTRICCIONES": ["sk_r_paralela", "sk_r_tangente"], "BOCETO/CREAR": ["sk_spline_ajuste", "sk_linea"],
+             "SÓLIDO/CREAR": ["boceto", "extruir"], "SÓLIDO/FAVORITAS": ["medir"]}
+    nuevos = {s: c for s, c in viejo.items() if s != "BOCETO/RESTRICCIONES"}
+    assert cinta_personal.leer(json.dumps(viejo)) == nuevos
+    avisos = []
+    ventana.statusBar().messageChanged.connect(avisos.append)
+    ventana.prefs["interfaz/modo"] = "experto"
+    ventana.prefs["cinta/personal"] = json.dumps(viejo)
+    ventana.aplicar_preferencias()
+    QTest.qWait(1)
+    assert [a for a in avisos if a.startswith("⚠")] == []
+    assert ventana.cinta._personal == nuevos
+    ini = str(tmp_path / "a.ini")                        # lo mismo desde un agente (MCP/CLI)
+    monkeypatch.setenv("OMNICAD_AJUSTES_INI", ini)
+    ajustes = QSettings(ini, QSettings.IniFormat)
+    ajustes.setValue("cinta/personal", json.dumps(viejo))
+    ajustes.sync()
+    r = llamar(Sesion(), "get_ribbon", {})
+    assert r["ok"], r
+    cambiadas = {f["section"] for f in r["result"]["sections"] if f["changed"]}
+    assert cambiadas == set(nuevos)
