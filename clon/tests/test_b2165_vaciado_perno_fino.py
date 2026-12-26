@@ -66,7 +66,8 @@ def test_b2165_nunca_ok_con_el_perno_hueco(monkeypatch):
 
 
 def test_b2165_un_saliente_ancho_con_empalmes_chicos_no_es_un_perno():
-    """El radio chico de sus esquinas no lo vuelve fino: un paso guardado no avisa nada."""
+    """El radio chico de sus esquinas no lo vuelve fino: un paso guardado no avisa de saliente fino. Con esa versión la
+    pieza fallaba («el espesor no cabe»), así que ahora sí dice que queda más hueca (B-2331)."""
     s = api.Sesion()
     _ok(s, "create_box", length=40, width=30, height=20, anchor="corner")
     _ok(s, "create_box", length=10, width=10, height=10, anchor="corner", x=15, y=10, z=20, operation="join")
@@ -75,7 +76,7 @@ def test_b2165_un_saliente_ancho_con_empalmes_chicos_no_es_un_perno():
     volumen = geo.volumen_exacto(_forma(s))
     s.doc.operaciones[-1].p["version_vaciado"] = 2
     _ok(s, "recompute_all")
-    assert not s.doc.resultados[-1].mensaje
+    assert s.doc.resultados[-1].mensaje == sm._MAS_HUECO
     assert geo.volumen_exacto(_forma(s)) == pytest.approx(volumen, rel=1e-9)
 
 
