@@ -19,7 +19,10 @@ def info_calcomanias(sesion):
     existe en este punto del timeline)."""
     from ..timeline.ops_insertar import calcomanias_vigentes
     doc = sesion.doc
-    vigentes = dict(calcomanias_vigentes(doc, doc.estado_final))
+    sin_imagen = []
+    vigentes = dict(calcomanias_vigentes(doc, doc.estado_final, sin_imagen))
+    for texto in sin_imagen:
+        sesion.avisar(texto)
     salida = []
     for op in doc.operaciones:
         if not isinstance(op, OpLienzo) or not op.p["calcomania"]:

@@ -11,6 +11,7 @@ import logging
 import math
 
 import numpy as np
+from OCP.BRep import BRep_Tool
 
 from ..nucleo import geometria as geo
 from ..nucleo import intercambio
@@ -158,7 +159,10 @@ def factor_de_calibracion(medida, real, lado=None):
 
 
 _VIGENTES = {}      # (id del dato del paso, id de la forma del cuerpo) → (dato, forma, dato recalculado o None)
-MAX_COPIAS = 24     # shortcut: un patrón de cientos de copias recalcularía cientos de caras en cada cambio; llevan la calcomanía las primeras
+# B-2391: topes por refresco para no congelar la ventana (medido en el servidor: mover lo ya calculado, ~0,2 ms por copia;
+# volver a poner la imagen sobre la cara de una copia distinta, 2 a 4 ms)
+MAX_COPIAS = 1000           # las que dan los patrones (el tope de Patrones PRO)
+MAX_RECALCULADAS = 40       # de ellas, las que no son el original movido tal cual (espejo, copia recortada, hecha antes de pegarla)
 
 
 def _recalculada(doc, estado, ident, d, cuerpo, op):
@@ -178,23 +182,59 @@ def _recalculada(doc, estado, ident, d, cuerpo, op):
         except Exception as e:  # noqa: BLE001 — una calcomanía que no se pudo volver a poner no tumba el refresco
             log.info("La calcomanía %s no se encuentra sobre %s: %s", ident, cuerpo.id, e)
             nuevo = None
-        if len(_VIGENTES) > 64:
-            _VIGENTES.clear()
-        _VIGENTES[clave] = (d, cuerpo.forma, nuevo)      # retiene `d` y la forma: su id no se recicla mientras esté
+        _guardar(clave, d, cuerpo.forma, nuevo)
     return _VIGENTES[clave][2]
 
 
-def calcomanias_vigentes(doc, estado):
+def _guardar(clave, d, forma, nuevo):
+    if len(_VIGENTES) > 2 * MAX_COPIAS:      # que entre un refresco entero: si no, cada uno recalcula todo
+        _VIGENTES.clear()
+    _VIGENTES[clave] = (d, forma, nuevo)     # retiene `d` y la forma: su id no se recicla mientras estén
+
+
+def _marca(forma):
+    """(cantidad de caras, vértices): con eso se sabe si una forma es otra movida."""
+    puntos = [BRep_Tool.Pnt_s(v).Coord() for v in refs.subformas(forma, "vertice")]
+    return len(refs.subformas(forma, "cara")), np.array(puntos, float).reshape(-1, 3)
+
+
+def _movida(base, original, copia, marca):
+    """La calcomanía de `original` (`base`, ya ubicada) llevada a `copia`, o None si la copia no es el original movido tal
+    cual: entonces hay que volver a ponerla sobre su cara. `marca`: la `_marca` de la forma del original."""
+    if not base or base.get("malla") is None:
+        return None
+    clave = ("movida", id(base), id(copia.forma))      # aparte de `_recalculada`: si no, sus copias dejan de contar para el tope
+    if clave in _VIGENTES:
+        return _VIGENTES[clave][2]
+    antes = np.identity(4) if original.pose is None else np.reshape(original.pose, (4, 4))
+    ahora = np.identity(4) if copia.pose is None else np.reshape(copia.pose, (4, 4))
+    m = ahora @ np.linalg.inv(antes)
+    a, t = m[:3, :3], m[:3, 3]
+    if not (np.allclose(a.T @ a, np.identity(3), rtol=0, atol=1e-6) and np.linalg.det(a) > 0):      # espejo o escala
+        return None
+    caras, puntos = _marca(copia.forma)
+    # shortcut: caras y vértices; una copia cambiada sin moverlos (solo la curva de una cara) se vería como el original
+    if caras != marca[0] or puntos.shape != marca[1].shape or not np.allclose(puntos, marca[1] @ a.T + t, atol=1e-5):
+        return None
+    malla, plano = base["malla"], base["plano"]
+    movido = geo.Plano.desde_marco(a @ plano.origen + t, a @ plano.normal, a @ plano.u)
+    nuevo = dict(base, cuerpo=copia.id, forma=copia.forma, plano=movido,
+                 malla=dict(malla, plano=movido, vertices=malla["vertices"] @ a.T + t, normales=malla["normales"] @ a.T))
+    _guardar(clave, base, copia.forma, nuevo)
+    return nuevo
+
+
+def calcomanias_vigentes(doc, estado, avisos=None):
     """[(id, datos)] de lo que se dibuja de INSERTAR › Lienzo / Calcomanía con `estado`. Los lienzos, tal cual. Cada
     calcomanía va con su cuerpo, como la de Fusion: si el cuerpo ya no existe (borrado, unido a otro) se va con él; si
     cambió de lugar o de forma después del paso, se vuelve a poner sobre su cara (la referencia persistente la
     encuentra); y las copias del cuerpo (patrón, simetría, mover › copiar) llevan la suya (`id@copia`) cuando su
-    cara se encuentra en la copia."""
+    cara se encuentra en la copia. En `avisos` (una lista) queda un renglón si, por los topes, alguna quedó sin ella."""
     hechas = getattr(estado, "_calcomanias_previa", None)
     if hechas is not None:      # B-2382: previa del proceso aparte, ya ubicadas allá (`calculo_aislado.previa_visual`)
         # con el documento cambiado y la tarjeta abierta (agente en vivo) puede venir una que este estado no tiene
         return [(k, dict(d, **cambios)) for k, cambios in hechas if (d := estado.lienzos.get(k.split("@")[0]))]
-    salida = []
+    salida, llevan, recalculadas, sin = [], 0, 0, 0
     for ident, d in list(estado.lienzos.items()):
         cuerpo = estado.cuerpos.get(d.get("cuerpo")) if d.get("calcomania") else None
         if cuerpo is None:
@@ -205,19 +245,29 @@ def calcomanias_vigentes(doc, estado):
             op = doc.operacion(ident)
         except Exception:  # noqa: BLE001 — vista previa de un paso que todavía no está en el documento
             op = None
-        if op is None or cuerpo.forma is d.get("forma"):
-            salida.append((ident, d))
-        else:
-            nuevo = _recalculada(doc, estado, ident, d, cuerpo, op)
-            if nuevo is not None:
-                salida.append((ident, nuevo))
+        base = d if op is None or cuerpo.forma is d.get("forma") else _recalculada(doc, estado, ident, d, cuerpo, op)
+        if base is not None:
+            salida.append((ident, base))
         copias = [c for c in estado.cuerpos.values() if op is not None and d["cuerpo"] in getattr(c, "origen", ())]
-        for copia in copias[:MAX_COPIAS]:
-            ref = dict(op.p["plano"], cuerpo=copia.id)
-            otra = OpLienzo(ident, op.nombre, False, **dict(op.p, plano=ref))
-            nuevo = _recalculada(doc, estado, ident, d, copia, otra)
+        marca = _marca(cuerpo.forma) if copias else None
+        for copia in copias:
+            if llevan >= MAX_COPIAS:
+                sin += 1
+                continue
+            nuevo = _movida(base, cuerpo, copia, marca)
+            if nuevo is None:
+                if recalculadas >= MAX_RECALCULADAS:
+                    sin += 1
+                    continue
+                recalculadas += 1
+                ref = dict(op.p["plano"], cuerpo=copia.id)
+                otra = OpLienzo(ident, op.nombre, False, **dict(op.p, plano=ref))
+                nuevo = _recalculada(doc, estado, ident, d, copia, otra)
             if nuevo is not None:
+                llevan += 1
                 salida.append((f"{ident}@{copia.id}", nuevo))
+    if sin and avisos is not None:
+        avisos.append(f"{sin} copias sin calcomanía.")
     return salida
 
 
