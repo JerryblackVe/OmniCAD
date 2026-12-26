@@ -8,7 +8,7 @@ de Fusion). `calcular` lo convierte en lo que el visor sabe dibujar:
   - "mallas": id de cuerpo → (vértices, normales, colores) que reemplazan su sombreado;
   - "colores": función (normales, dirección de vista) → colores, para los que dependen de la cámara;
   - "capas": primitivas extra (líneas, triángulos, puntos);
-  - "cortes": planos de recorte [(normal, punto)].
+  - "cortes": planos de recorte [(normal, punto)], y "cortes_de": qué cuerpos recorta cada uno (None = todos).
 Los resultados se guardan en caché por forma: recalcular un mapa de colores tarda hasta medio segundo.
 También arma las cotas guía de Medir (`cota_guia`, `cota_diametro`): líneas con flechas y la etiqueta del valor.
 """
@@ -76,5 +76,5 @@ def aplicar(visor, datos):
     visor.mallas_analisis = datos["mallas"]
     visor.funcion_colores, visor.ids_colores = datos["colores"], datos.get("solo")
     visor._cache_dinamico = {}
-    visor.cortes = datos["cortes"]
+    visor.cortes, visor.cortes_de = datos["cortes"], datos.get("cortes_de", [])
     visor.set_capa("analisis", datos["capas"])

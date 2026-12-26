@@ -10,7 +10,7 @@ de Fusion). Las opciones del panel de Fusion se guardan solo si se usan: un aná
   - "mallas": id de cuerpo → (vértices, normales, colores) que reemplazan su sombreado;
   - "colores": función (normales, dirección de vista) → colores, para los que dependen de la cámara;
   - "capas": primitivas extra (líneas, triángulos, puntos);
-  - "cortes": planos de recorte [(normal, punto)].
+  - "cortes": planos de recorte [(normal, punto)], y "cortes_de": qué cuerpos recorta cada uno (None = todos).
 Los resultados se guardan en caché por forma: recalcular un mapa de colores tarda hasta medio segundo.
 """
 import numpy as np
@@ -198,7 +198,7 @@ def plano_de_seccion(params, estado):
 
 def calcular(tipo, params, estado, propiedades=None):
     """`propiedades`: `Documento.propiedades`, para el color por componente de la sección y la densidad del centro de masa."""
-    salida = {"mallas": {}, "colores": None, "capas": [], "cortes": [], "solo": None}
+    salida = {"mallas": {}, "colores": None, "capas": [], "cortes": [], "cortes_de": [], "solo": None}
     if tipo == "centro_masa":
         punto, _masa = centro_de_masa(params, estado, propiedades)
         salida["capas"] = glifo_centro(punto) if punto is not None else []
@@ -231,6 +231,8 @@ def calcular(tipo, params, estado, propiedades=None):
     if tipo == "seccion":
         plano = plano_de_seccion(params, estado)
         salida["cortes"].append((plano.normal, plano.origen))
+        salida["cortes_de"].append(set(params["cuerpos"]) if params.get("cuerpos") else None)
+        salida["capas_de"] = []                     # el cuerpo de cada capa, para `combinar`
         for cid, forma in cuerpos.items():
             datos = _con_cache(("seccion", id(forma), tuple(plano.origen), tuple(plano.normal)),
                                lambda f=forma: an.seccion_visual(f, plano), forma)
@@ -240,6 +242,7 @@ def calcular(tipo, params, estado, propiedades=None):
                 if params.get("rayado"):
                     salida["capas"].append(("lineas", rayado_diagonal(tris, plano), (0.15, 0.15, 0.15), 1.0))
             salida["capas"].append(("lineas", _segmentos(datos["polilineas"]), (0.15, 0.15, 0.15), 2.0))
+            salida["capas_de"] += [cid] * (len(salida["capas"]) - len(salida["capas_de"]))
         return salida
     for cid, forma in cuerpos.items():
         if tipo == "desmoldeo":
@@ -308,14 +311,26 @@ def _recortar_capas(capas, cortes, holgura=1e-3):
     return salida
 
 
+def cortes_de_cuerpo(cortes, cortes_de, cid):
+    """Los `cortes` [(normal, punto)] que recortan al cuerpo `cid`: una sección con cuerpos elegidos corta solo esos
+    (B-2344). `cortes_de`: por cada corte, sus cuerpos o None (todos)."""
+    return [c for i, c in enumerate(cortes) if i >= len(cortes_de) or cortes_de[i] is None or cid in cortes_de[i]]
+
+
 def combinar(resultados):
     """Junta varios análisis visibles en una sola descripción para el visor."""
-    total = {"mallas": {}, "colores": None, "capas": [], "cortes": [], "solo": None}
+    total = {"mallas": {}, "colores": None, "capas": [], "cortes": [], "cortes_de": [], "solo": None}
     for i, r in enumerate(resultados):
         total["mallas"].update(r["mallas"])
-        otros = [c for j, q in enumerate(resultados) if j != i for c in q["cortes"]] if r["cortes"] else []
-        total["capas"].extend(_recortar_capas(r["capas"], otros) if otros else r["capas"])
+        otros = [q for j, q in enumerate(resultados) if j != i and q["cortes"]] if r["cortes"] else []
+        if otros:                       # cada tapa la recortan los otros cortes que alcanzan a su cuerpo
+            cortes, de = ([x for q in otros for x in q[k]] for k in ("cortes", "cortes_de"))
+            for capa, cid in zip(r["capas"], r["capas_de"], strict=True):
+                total["capas"].extend(_recortar_capas([capa], cortes_de_cuerpo(cortes, de, cid)))
+        else:
+            total["capas"].extend(r["capas"])
         total["cortes"].extend(r["cortes"])
+        total["cortes_de"].extend(r["cortes_de"])
         total["colores"] = r["colores"] or total["colores"]
         total["solo"] = r["solo"] or total["solo"]
     return total

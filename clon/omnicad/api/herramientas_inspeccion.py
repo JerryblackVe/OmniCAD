@@ -98,7 +98,8 @@ def _con_analisis(sesion, objetos, cam, alto, analisis, tipos=None):
     """Los objetos con los análisis dibujados como los dibuja la ventana: mallas de colores que reemplazan a un cuerpo,
     colores que dependen de la cámara (cebra, mapa de entorno), recorte por planos y capas (tapas, líneas).
     `analisis`: nombres, [] ninguno, None = los visibles del documento. `tipos`: si se indica, solo se usan los análisis
-    de esos tipos (el render final usa solo las secciones). Devuelve (objetos, cortes, nombres)."""
+    de esos tipos (el render final usa solo las secciones). Devuelve (objetos, cortes_de, nombres), con `cortes_de(id de
+    cuerpo)` los planos [(normal, punto)] que lo recortan."""
     from ..timeline import analisis_vista as av
     doc = sesion.doc
     explicitos = analisis is not None
@@ -120,7 +121,7 @@ def _con_analisis(sesion, objetos, cam, alto, analisis, tipos=None):
                 raise error("OPERATION_FAILED", f"No se pudo calcular el análisis «{n}»: {e}") from e
             sesion.avisar(f"Análisis «{n}» omitido: {e}")
     if not resultados:
-        return objetos, [], []
+        return objetos, lambda _cid: [], []
     datos = av.combinar(resultados)
     R = np.asarray(cam["R"], float)
     ojo = None if cam.get("ortografica") else np.asarray(cam["objetivo"], float) + R[2] * float(cam["distancia"])
@@ -137,10 +138,12 @@ def _con_analisis(sesion, objetos, cam, alto, analisis, tipos=None):
             if c is None:                                       # cebra en «Calidad alta»: malla fina con los mismos colores
                 c = np.asarray(datos["colores"](np.asarray(n, float), R[2], puntos=v, ojo=ojo), float)
             salida.append(dict(base, v=v, n=n, colores=c, acabado={}))
-    cortes = datos["cortes"]
-    if cortes:
-        salida = rs.recortar(salida, cortes)
-    return salida + rs.capas_a_objetos(datos["capas"], cam, alto), cortes, aplicados
+    def cortes_de(cid):
+        return av.cortes_de_cuerpo(datos["cortes"], datos["cortes_de"], cid)
+
+    if datos["cortes"]:
+        salida = [r for o in salida for r in rs.recortar([o], cortes_de(o.get("cuerpo")))]
+    return salida + rs.capas_a_objetos(datos["capas"], cam, alto), cortes_de, aplicados
 
 
 def _con_grupos_malla(objetos, cuerpos):
@@ -255,7 +258,7 @@ def get_viewport_image(sesion, view: str | None = None,
         raise error("NOTHING_TO_RENDER", "Los cuerpos elegidos no tienen caras para dibujar.")
     if mesh_face_groups:
         objetos = _con_grupos_malla(objetos, cuerpos)
-    objetos, cortes, aplicados = _con_analisis(sesion, objetos, cam, height, analysis)
+    objetos, cortes_de, aplicados = _con_analisis(sesion, objetos, cam, height, analysis)
     if not objetos:
         raise error("NOTHING_TO_RENDER", "Los cortes de los análisis dejaron la escena vacía.")
     z_suelo = min(float(o["v"][:, 2].min()) for o in objetos)
@@ -274,9 +277,9 @@ def get_viewport_image(sesion, view: str | None = None,
         rgba = _sin_congelar(sesion, lambda: rc.renderizar(objetos, cam, escena, w, h, supermuestreo=1, cielo=cielo,
                                                            **opciones))
     else:
-        aristas = rs.segmentos_de_polilineas([p for c in cuerpos if not _es_malla(c)
-                                              for p in geo.polilineas_aristas(c.forma)])
-        segmentos = rs.recortar_segmentos(aristas, cortes) if cortes else aristas
+        segmentos = np.concatenate([np.zeros((0, 3))] + [
+            rs.recortar_segmentos(rs.segmentos_de_polilineas(geo.polilineas_aristas(c.forma)), cortes_de(c.id))
+            for c in cuerpos if not _es_malla(c)])
         rgba = _sin_congelar(sesion, lambda: rs.aplicar_estilo(estilo, objetos, segmentos, cam, escena, w, h,
                                                                cielo=cielo, **opciones))
     from PIL import Image                            # Pillow: ya lo usa render_cpu.guardar_png
