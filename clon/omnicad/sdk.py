@@ -37,7 +37,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, MallaDeCa
                         rayo_contra_cuerpos, silueta, simplificar_trazo)
 
 VERSION_API = 2
-VERSION_SDK = "1.90"
+VERSION_SDK = "1.91"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -511,6 +511,7 @@ CAPACIDADES = {
     "geo_muestrear_cara": "1.88", "geo_compuesto": "1.88",
     "tarjeta_viva": "1.89",
     "herramientas_de_paso": "1.90", "params_al_abrir": "1.90",
+    "copias_con_origen": "1.91",
 }
 
 

@@ -144,9 +144,10 @@ def _foto_congelado(antes, despues, op_id, forma_a_dict):
         previo = antes.cuerpos.get(cid)
         if previo is not None and _mismo_valor(c, previo):
             continue
-        if type(c) is not Cuerpo or set(vars(c)) != {"id", "forma", "origen", *_CAMPOS_CUERPO}:
+        if type(c) is not Cuerpo or set(vars(c)) - {"pose"} != {"id", "forma", "origen", *_CAMPOS_CUERPO}:
             return None
         cuerpos.append({k: getattr(c, k) for k in _CAMPOS_CUERPO}
+                       | ({"pose": list(c.pose)} if c.pose is not None else {})      # B-2385: la calcomanía de la copia
                        | {"id": cid, "origen": list(c.origen)} | forma_a_dict(c.forma))
     quitados = [cid for cid in antes.cuerpos if cid not in despues.cuerpos]
     foto = {"cuerpos": cuerpos, "quitados": quitados,

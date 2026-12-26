@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.89** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.91** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -277,18 +277,20 @@ está usado, sigue con el siguiente libre). Sin `k` cuenta los cuerpos del paso 
 pasá `k=i + 1`: la copia `i` se llama siempre igual (`op5.c1`, `op5.c2`…) aunque cambie la cantidad, y los pasos que la
 citan por id siguen apuntando a ella. Además B-425 midió que no contar cada vez ahorra tiempo (5000 copias tardaban 2 s solo en contar).
 
-**Copias que se ven como el original.** Una copia no hereda el aspecto sola: pasale al crearla lo que el original tiene
-(`nuevo_cuerpo` acepta `apariencia`, `material`, `componente` y `origen`, todos opcionales). `origen=(original.id, *original.origen)`
-anota de qué cuerpo sale; con eso el color, el material y el acabado que la persona le puso al original después también
-llegan a la copia, como en la simetría o el patrón de OmniCAD:
+**Copias que se ven como el original (SDK 1.91, capacidad `copias_con_origen`).** Un cuerpo nuevo no sabe de cuál sale:
+decíselo con `nuevo_cuerpo(..., copia_de=original.id)` y, si la copia quedó en otro lugar, con `movimiento`, la matriz
+4×4 (filas, mm) que llevó al original hasta ahí. Así el color, el material, el acabado y la calcomanía del original
+llegan a la copia, como en la simetría o el patrón de OmniCAD. `movimiento` se omite si el cuerpo no se movió (un
+pedazo de un corte). Sin `copia_de` el cuerpo es uno nuevo cualquiera, y `apariencia`, `material`, `componente` y
+`origen` se siguen aceptando. El plugin que lo use declara `sdk_minimo="1.91"`.
 
 ```python
 def ejecutar(self, estado, ctx):
     original = estado.cuerpos[self.p["cuerpo"]]
     for i in range(int(self.p["cantidad"])):
-        estado.nuevo_cuerpo(self.id, geo.trasladar(original.forma, (30 * (i + 1), 0, 0)), k=i + 1,
-                            apariencia=original.apariencia, material=original.material,
-                            componente=original.componente, origen=(original.id, *original.origen))
+        dx = 30 * (i + 1)
+        estado.nuevo_cuerpo(self.id, geo.trasladar(original.forma, (dx, 0, 0)), k=i + 1, copia_de=original.id,
+                            movimiento=[[1, 0, 0, dx], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])
 ```
 
 **Repetir sobre una ruta sin programarlo.** El paso `patron` de una `Compuesta` ya sabe repartir copias en una ruta
