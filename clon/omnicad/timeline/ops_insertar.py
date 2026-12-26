@@ -10,9 +10,14 @@ También Importar IGES (Archivo › Abrir de un .iges/.igs): como Importar STEP,
 import logging
 import math
 
+import numpy as np
+
+from ..nucleo import geometria as geo
 from ..nucleo import intercambio
+from ..nucleo import referencias as refs
 from . import entidades as ent
-from .operaciones import ANGULO, Contexto, ErrorOperacion, Operacion, _resolver, aplicar_resultado, registrar_operacion
+from .operaciones import (ANGULO, Contexto, ErrorOperacion, Operacion, _migrador, _resolver, _version_de, aplicar_resultado,
+                          registrar_operacion)
 from .parametros import ESCALAR
 
 log = logging.getLogger(__name__)
@@ -25,8 +30,12 @@ class OpLienzo(Operacion):
     PARAMS = {"plano": None, "archivo": "", "imagen": "", "proporcion": 1.0, "ancho": "100 mm", "dx": "0 mm",
               "dy": "0 mm", "angulo": "0 deg", "opacidad": 50, "calcomania": False, "voltear": False,
               "alto": "100 mm", "mantener_proporcion": True, "voltear_v": False, "encadenar": False,
-              "usar_opacidad": True, "centrada": False, "escala": "1", "a_traves": False}
+              "usar_opacidad": True, "centrada": False, "escala": "1", "a_traves": False,
+              # B-2368 y B-2369. 2: la calcomanía queda donde se puso y se mueve con el cuerpo. 1: cada cambio posterior
+              # la vuelve a poner sobre la cara con los ejes del mundo (lo guardado hasta la 0.4.0 sigue igual).
+              "version_calcomania": 2}
     EXPRESIONES = ("ancho", "alto", "dx", "dy", "angulo", "escala")
+    migrar_receta = _migrador("version_calcomania")
 
     def dependencias(self):
         return ent.dependencias_de(self.p["plano"]) - {self.id}
@@ -36,12 +45,18 @@ class OpLienzo(Operacion):
             raise ErrorOperacion("El lienzo no tiene imagen.")
         if not self.p["plano"]:
             raise ErrorOperacion("Elegí el plano o la cara del lienzo.")
-        entidad = _resolver(self.p["plano"], estado)
+        ancla = getattr(ctx, "ancla", None)      # (plano, pose) de cuando se pegó: lo pone `_recalculada`
+        puesta = self._donde_quedo(estado, ancla) if ancla else None
+        if puesta:
+            cara, cuerpo, ancla, espejada = puesta
+        else:
+            entidad = _resolver(self.p["plano"], estado)
+            cara, ancla, espejada = entidad.forma, None, False
+            cuerpo = estado.cuerpos.get(entidad.cuerpo) if self.p["calcomania"] else None
         malla = None
-        cuerpo = estado.cuerpos.get(entidad.cuerpo) if self.p["calcomania"] else None
-        if self.p["calcomania"] and entidad.forma is not None:
+        if self.p["calcomania"] and cara is not None:
             from ..nucleo.calcomanias import superficie
-            malla = superficie(entidad.forma, cuerpo.forma if cuerpo else None, self.p["encadenar"], self.p["centrada"])
+            malla = superficie(cara, cuerpo.forma if cuerpo else None, self.p["encadenar"], self.p["centrada"], ancla)
             plano = malla["plano"]
         else:
             plano = ent.como_plano(entidad)
@@ -56,10 +71,12 @@ class OpLienzo(Operacion):
         if escala <= 0:
             raise ErrorOperacion("El factor de escala debe ser positivo.")
         ancho, alto = ancho * escala, alto * escala
+        dx, angulo = ctx.evaluar(self.p["dx"]), ctx.evaluar(self.p["angulo"], ANGULO)
+        if espejada:        # en el lugar reflejado, pero legible: la imagen no sale al revés
+            dx, angulo = -dx, -angulo
         estado.lienzos[self.id] = {"nombre": self.nombre, "plano": plano, "ancho": ancho,
                                    "alto": alto, "malla": malla,
-                                   "dx": ctx.evaluar(self.p["dx"]), "dy": ctx.evaluar(self.p["dy"]),
-                                   "angulo": ctx.evaluar(self.p["angulo"], ANGULO),
+                                   "dx": dx, "dy": ctx.evaluar(self.p["dy"]), "angulo": angulo,
                                    "opacidad": (max(0, min(100, int(self.p["opacidad"]))) / 100.0
                                                 if self.p["usar_opacidad"] else 1.0),
                                    "calcomania": bool(self.p["calcomania"]), "voltear": bool(self.p["voltear"]),
@@ -75,6 +92,40 @@ class OpLienzo(Operacion):
             d = estado.lienzos[self.id]
             malla["uv"] = textura(malla["coordenadas"], ancho, alto, d["dx"], d["dy"], d["angulo"],
                                   d["voltear"], d["voltear_v"])
+            if cuerpo is not None and _version_de(self.p, "version_calcomania") == 2:
+                d["ancla"] = (plano, cuerpo.pose)
+
+    def _donde_quedo(self, estado, ancla):
+        """(cara, cuerpo, plano, espejada) de la calcomanía que se pegó en `ancla` = (plano, pose): deshace lo que se movió
+        el cuerpo desde entonces, busca la cara donde estaba al pegarla (con el cuerpo girado, la referencia tomaba la que
+        quedó en su lugar) y lleva el plano con el movimiento. None si no hay un movimiento que conserve la forma (una
+        escala despareja): la calcomanía se vuelve a poner sobre la cara como la 1."""
+        from ..nucleo import solidos_crear
+        plano, pose = ancla
+        cuerpo = estado.cuerpos.get(self.p["plano"].get("cuerpo"))
+        if cuerpo is None:
+            return None
+        antes = np.identity(4) if pose is None else np.reshape(pose, (4, 4))
+        ahora = np.identity(4) if cuerpo.pose is None else np.reshape(cuerpo.pose, (4, 4))
+        m = ahora @ np.linalg.inv(antes)
+        a, t = m[:3, :3], m[:3, 3]
+        g = a.T @ a
+        if not np.allclose(g, g[0, 0] * np.eye(3), rtol=1e-6, atol=1e-9):
+            return None
+        quieto = cuerpo.forma
+        if not np.allclose(m, np.identity(4), rtol=0, atol=1e-9):
+            quieto = solidos_crear.instanciar(cuerpo.forma, np.linalg.inv(m))     # misma geometría, otro lugar
+        antiguo = estado.copia()
+        antiguo.cuerpos[cuerpo.id].forma = quieto
+        componente = antiguo.componentes.get(cuerpo.componente)
+        if componente and componente.get("matriz") is not None:
+            componente["matriz"] = (np.linalg.inv(m) @ np.asarray(componente["matriz"], float)).tolist()
+        sub = _resolver(self.p["plano"], antiguo).forma
+        i = next(k for k, s in enumerate(refs.subformas(quieto, "cara")) if s.IsSame(sub))
+        espejada = np.linalg.det(a) < 0
+        u, normal = a @ plano.u * (-1 if espejada else 1), a @ plano.normal
+        movido = geo.Plano.desde_marco(a @ plano.origen + t, normal / np.linalg.norm(normal), u / np.linalg.norm(u))
+        return refs.subformas(cuerpo.forma, "cara")[i], cuerpo, movido, espejada
 
 
 LADO_MIN_LIENZO, LADO_MAX_LIENZO = 0.001, 1_000_000.0      # mm: el lado mayor de un lienzo calibrado queda en este rango
@@ -114,7 +165,12 @@ def _recalculada(doc, estado, ident, d, cuerpo, op):
     if clave not in _VIGENTES:
         try:
             trabajo = estado.copia()
-            op.ejecutar(trabajo, Contexto(doc.parametros.valores()))
+            ctx = Contexto(doc.parametros.valores())
+            anteriores = {o.id for o in doc.operaciones[:doc.indice(ident)]}
+            # una copia hecha antes de pegarla no tiene de dónde seguirla: se pone sobre su cara, como al pegarla
+            if cuerpo.id == d["cuerpo"] or cuerpo.op_id not in anteriores:
+                ctx.ancla = d.get("ancla")
+            op.ejecutar(trabajo, ctx)
             nuevo = trabajo.lienzos[ident]
         except Exception as e:  # noqa: BLE001 — una calcomanía que no se pudo volver a poner no tumba el refresco
             log.info("La calcomanía %s no se encuentra sobre %s: %s", ident, cuerpo.id, e)

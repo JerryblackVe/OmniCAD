@@ -111,25 +111,39 @@ class Cuerpo:
     `apariencia` (color RGB 0..1) y `material` (nombre de la biblioteca) los fijan las operaciones
     Aspecto y Material físico; `componente` agrupa cuerpos (ENSAMBLAR › Nuevo componente)."""
 
+    # B-2368: matriz 4×4 (16 números) de lo que se movió el cuerpo desde que hay una calcomanía pegada; None: no se movió.
+    # Solo memoria, y solo existe en el cuerpo movido: la caché del proyecto no guarda ese paso y al abrir se recalcula.
+    pose = None
+
     def __init__(self, id, nombre, forma, op_id, tipo="solido", apariencia=None, material=None, componente="",
-                 origen=()):
+                 origen=(), pose=None):
         self.id, self.nombre, self.forma, self.op_id = id, nombre, forma, op_id
         self.tipo, self.apariencia, self.material, self.componente = tipo, apariencia, material, componente
         self.origen = tuple(origen)     # ids de los cuerpos de los que es copia, el más cercano primero (solo memoria)
+        if pose is not None:
+            self.pose = pose
 
     def copia(self):
         return Cuerpo(self.id, self.nombre, self.forma, self.op_id, self.tipo, self.apariencia, self.material,
-                      self.componente, self.origen)
+                      self.componente, self.origen, self.pose)
 
 
 HEREDABLES = ("apariencia", "acabado", "material")     # propiedades que una copia toma de su original
+
+
+def anotar_movimiento(estado, cuerpo, m):
+    """Suma a `cuerpo.pose` la matriz 4×4 `m` con la que un paso lo movió, reflejó o escaló, para que la calcomanía pegada
+    antes se mueva igual. Sin calcomanía en `estado` no anota nada."""
+    if any("ancla" in d for d in estado.lienzos.values()):
+        antes = np.identity(4) if cuerpo.pose is None else np.reshape(cuerpo.pose, (4, 4))
+        cuerpo.pose = tuple((np.asarray(m, float) @ antes).ravel().tolist())
 
 
 def atributos_copia(c):
     """Atributos para `EstadoModelo.nuevo_cuerpo` de una copia de `c` (simetría, patrón, mover › copiar…):
     hereda aspecto, material y componente, y recuerda de qué cuerpo sale."""
     return {"apariencia": c.apariencia, "material": c.material, "componente": c.componente,
-            "origen": (c.id,) + tuple(getattr(c, "origen", ()))}
+            "origen": (c.id,) + tuple(getattr(c, "origen", ())), "pose": getattr(c, "pose", None)}
 
 
 def propiedades_cuerpo(propiedades, cuerpo):
@@ -725,7 +739,8 @@ def _migrador(*claves):
 
 
 # Versiones que no se conservan al editar ni al crear por `run_operation`: el paso pasa a las reglas de hoy (B-1464, SOLIDO-23)
-VERSIONES_QUE_SE_RENUEVAN = ("version_tope", "version_solevacion", "version_vaciado", "version_escala", "version_perfil")
+VERSIONES_QUE_SE_RENUEVAN = ("version_tope", "version_solevacion", "version_vaciado", "version_escala", "version_perfil",
+                               "version_calcomania")
 
 
 def _version_de(p, clave, ultima=2):
@@ -926,7 +941,7 @@ class Operacion:
         self._usados = self._usados | (_dep_componente(self.activo) - {self.id})
         if ctx.delta_activo is not None and nuevos and not ctx.herramienta_movida:   # si no, la herramienta ya vino movida
             for cid in nuevos:
-                _mover_cuerpo(estado.cuerpo(cid), ctx.delta_activo)
+                _mover_cuerpo(estado, estado.cuerpo(cid), ctx.delta_activo)
 
     def copia(self):
         return operacion_desde_dict(self.a_dict())
