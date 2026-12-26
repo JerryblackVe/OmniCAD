@@ -294,13 +294,19 @@ def aplicar_uniones(b, uniones, punto, linea, valores):
     return n
 
 
-def al_reves(g, a, c):
-    """B-2380: ¿de la punta común de las líneas `a` y `c` (el mismo punto o dos coincidentes) una sale y la otra llega,
-    según se dibujaron? Entonces la esquina que se ve es el suplemento del ángulo entre sus sentidos. Sin punta común,
-    False."""
+def punta_comun(g, a, c):
+    """(índice en `a`, índice en `c`: 0 o -1) de la punta que comparten las líneas (el mismo punto o dos coincidentes), o
+    None."""
     pa, pc = g["curvas"][a]["puntos"], g["curvas"][c]["puntos"]
     unidos = [set(r["entidades"]) for r in g["restricciones"].values() if r["tipo"] == "coincidente"]
-    return next((i != j for i in (0, -1) for j in (0, -1) if pa[i] == pc[j] or {pa[i], pc[j]} in unidos), False)
+    return next(((i, j) for i in (0, -1) for j in (0, -1) if pa[i] == pc[j] or {pa[i], pc[j]} in unidos), None)
+
+
+def al_reves(g, a, c):
+    """B-2380: ¿de la punta común de las líneas `a` y `c` una sale y la otra llega, según se dibujaron? Entonces la
+    esquina que se ve es el suplemento del ángulo entre sus sentidos. Sin punta común, False."""
+    comun = punta_comun(g, a, c)
+    return comun is not None and comun[0] != comun[1]
 
 
 def medir_angulo(g, P, a, c, reves):

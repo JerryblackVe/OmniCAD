@@ -519,7 +519,8 @@ class LienzoDibujoMixin:
                 p.drawText(q + QPointF(10, 18 + 18 * k), texto)
         p.restore()
 
-    def _flecha(self, p, punta, desde):
+    @staticmethod
+    def _flecha(p, punta, desde):
         ang = math.atan2(punta.y() - desde.y(), punta.x() - desde.x())
         p.drawPolygon(QPolygonF([punta, punta - QPointF(math.cos(ang - 0.35) * 7, math.sin(ang - 0.35) * 7),
                                  punta - QPointF(math.cos(ang + 0.35) * 7, math.sin(ang + 0.35) * 7)]))
