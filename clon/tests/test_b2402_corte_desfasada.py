@@ -1,7 +1,10 @@
 """B-2402: cortar un cuerpo vaciado de contorno spline sacaba material de más (o media pared) sin avisar: el kernel
 interseca mal la cara desfasada de la pared interior. Se hace además con esa cara como B-spline; vale el resultado de
 siempre si coincide (un empalme posterior sigue entrando) y si no, el de la B-spline."""
+import gzip
+import io
 import math
+from pathlib import Path
 
 import pytest
 from OCP.BRep import BRep_Builder
@@ -13,6 +16,7 @@ from OCP.BRepBuilderAPI import (
     BRepBuilderAPI_MakeWire,
 )
 from OCP.BRepCheck import BRepCheck_Analyzer
+from OCP.BRepGProp import BRepGProp
 from OCP.gp import gp_Pnt
 
 from omnicad import api
@@ -168,3 +172,106 @@ def test_un_vertice_apenas_fuera_de_tolerancia_se_holga(hueco, sana):
     assert not BRepCheck_Analyzer(cara).IsValid()
     assert BRepCheck_Analyzer(geo._holgar_lazos(cara)).IsValid() is sana
     assert not BRepCheck_Analyzer(cara).IsValid()       # la entrada no se toca
+
+
+def varilla(x, y, z, radio, largo):
+    return geo.cilindro(radio, largo, (x, y, z - largo / 2), (0, 0, 1))
+
+
+# Un boceto de 8 círculos y Extruir: con una sola grilla para toda la herramienta (400 mm) daba por bueno que faltaran
+# 4 de 8 agujeros de radio 1,5, o 1 de 8 de radio 4.
+@pytest.mark.parametrize("radio, largo", [(1.5, 400), (4, 400), (1.5, 12)])
+def test_varios_agujeros_en_una_operacion_no_se_pierde_ninguno(radio, largo):
+    placa = geo.caja(200, 150, 10)
+    z = geo.centro_masa(placa)[2]
+    x0, y0, _ = geo.caja_envolvente(placa)[0]
+    varillas = [varilla(x0 + x, y0 + y, z, radio, largo) for x in (20, 70, 130, 180) for y in (20, 130)]
+    todas = geo.compuesto(varillas)
+    assert not geo._rayos_desmienten(placa, todas, "cortar", geo.booleano(placa, todas, "cortar"))
+    for faltan in (1, 4):
+        sin = geo.booleano(placa, geo.compuesto(varillas[faltan:]), "cortar")
+        assert geo._rayos_desmienten(placa, todas, "cortar", sin), faltan
+
+
+def test_unir_mira_lo_que_la_herramienta_saca_de_costado():
+    pieza = geo.caja(10, 10, 10)
+    x, y, z = geo.centro_masa(pieza)
+    vara = varilla(x + 6, y, z, 2, 40)                         # su largo es Z; sobresale por X
+    assert geo._rayos_desmienten(pieza, vara, "unir", geo.booleano(pieza, geo.cilindro(2, 10, (x + 3, y, z - 5)), "unir"))
+    assert not geo._rayos_desmienten(pieza, vara, "unir", geo.booleano(pieza, vara, "unir"))
+
+
+def test_una_herramienta_de_solidos_pisados_se_lee_como_su_union():
+    pieza = geo.caja(20, 10, 10)
+    x, y, z = geo.centro_masa(pieza)
+    dos = [varilla(x - 1, y, z, 3, 30), varilla(x + 1, y, z, 3, 30)]
+    bueno = geo.booleano(geo.booleano(pieza, dos[0], "cortar"), dos[1], "cortar")
+    assert not geo._rayos_desmienten(pieza, geo.compuesto(dos), "cortar", bueno)
+
+
+def test_cuatro_circulos_de_un_boceto_sobre_un_ovalo_vaciado():
+    ovalo = [[20 * math.cos(math.pi + k * math.pi / 5), 12 * math.sin(math.pi + k * math.pi / 5)] for k in range(10)]
+    volumen = {}
+    for operacion in ("cut", "intersect"):
+        s = vaciado(ovalo)
+        volumen["antes"] = sum(geo._volumen_gk(geo._sin_desfasadas(c.forma)) for c in s.doc.estado_final.cuerpos.values())
+        llamar(s, "create_sketch", plane="YZ")
+        for y in (-7.5, -2.5, 2.5, 7.5):
+            llamar(s, "draw_circle", center_x=y, center_y=5.03, radius=1.2)
+        llamar(s, "extrude", sketch=s.doc.operaciones[-1].id, profile="all", distance=80, direction="symmetric",
+               operation=operacion)
+        volumen[operacion] = sum(geo._volumen_gk(geo._sin_desfasadas(c.forma)) for c in s.doc.estado_final.cuerpos.values())
+    assert volumen["cut"] + volumen["intersect"] == pytest.approx(volumen["antes"], abs=0.05)
+    assert volumen["intersect"] > 30      # los cuatro cruzan las dos paredes de 1 mm
+
+
+# La primera booleana deja la pared como B-spline; la segunda ya no veía desfasadas y sacaba 401 mm³ en vez de 14, «válida»
+# y sin aviso. La forma es la que dejó el primer corte del caso del Auditor (trébol; Combinar con dos cilindros).
+def test_un_segundo_corte_sobre_la_pared_ya_convertida_tambien_se_comprueba():
+    from OCP.BRepTools import BRepTools
+    from OCP.TopoDS import TopoDS_Shape
+
+    forma = TopoDS_Shape()
+    with gzip.open(Path(__file__).parent / "datos" / "b2402_pared_convertida.brep.gz") as archivo:
+        BRepTools.Read_s(forma, io.BytesIO(archivo.read()), BRep_Builder())
+    assert not geo._tiene_cara_desfasada(forma) and len(geo.caras(forma)) == 7
+    assert geo._tiene_pared_convertida(forma)                      # la marca sobrevive a la booleana y al BREP
+    antes = geo._volumen_gk(forma)
+    corte = geo.booleano(forma, geo.cilindro(1.5, 92, (-46, 0.14, 5.03), (1, 0, 0)), "cortar")
+    assert geo.es_valida(corte) and len(geo.caras(corte)) == 9
+    assert antes - geo._volumen_gk(corte) == pytest.approx(14.15, abs=0.1)
+
+
+def volumen_malla(forma):
+    return geo._por_malla(forma, BRepGProp.VolumeProperties_s, geo._CONTROL_RELATIVO, True, 0.2).Mass()
+
+
+# B-2413: cortes de a uno sobre el vaciado ya cortado. El segundo agregaba material sin aviso y la app informaba la mitad
+# del volumen (o negativo). Los dos órdenes: la falla dependía de cuál iba primero.
+@pytest.mark.parametrize("orden", [1, -1], ids=["directo", "inverso"])
+def test_cortes_sucesivos_quitan_cada_uno_su_agujero_y_el_volumen_es_el_de_la_pieza(orden):
+    angulos = [2 * math.pi * k / 16 for k in range(16)]
+    trebol = [[round((30 + 6 * math.cos(3 * a)) * math.cos(a), 3), round((30 + 6 * math.cos(3 * a)) * math.sin(a), 3)]
+              for a in angulos]
+    s = vaciado(trebol)
+    antes = volumen_malla(cuerpo(s).forma)
+    for y in (0.14, -4, 4.5, 9)[::orden]:
+        llamar(s, "create_sketch", plane="YZ")
+        llamar(s, "draw_circle", center_x=y, center_y=5.03, radius=1.5)
+        llamar(s, "extrude", sketch=s.doc.operaciones[-1].id, distance=90, direction="symmetric", operation="cut")
+        forma = cuerpo(s).forma
+        queda = volumen_malla(forma)
+        assert 9 < antes - queda < 20, (y, antes, queda)          # dos paredes de 1 mm y radio 1,5
+        assert geo.volumen(forma) == pytest.approx(queda, rel=0.01), y
+        antes = queda
+
+
+# B-2413: en este trozo de un Intersecar sobre el engranaje vaciado, la integral (la fina y la común) daba -6,15e14 mm³.
+def test_un_volumen_que_no_entra_en_la_caja_no_se_informa():
+    from OCP.BRepTools import BRepTools
+    from OCP.TopoDS import TopoDS_Shape
+
+    forma = TopoDS_Shape()
+    with gzip.open(Path(__file__).parent / "datos" / "b2413_volumen_imposible.brep.gz") as archivo:
+        BRepTools.Read_s(forma, io.BytesIO(archivo.read()), BRep_Builder())
+    assert geo.volumen(forma) == pytest.approx(29.5, abs=0.3)
