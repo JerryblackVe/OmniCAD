@@ -989,20 +989,19 @@ def _adentro_por_malla(malla, puntos):
     return veredictos
 
 
-def _parte_afuera(chica, grande, cuantas=_MUESTRAS_AFUERA, al_menos=1, rayo=False):
+def _parte_afuera(chica, grande, cuantas=_MUESTRAS_AFUERA, al_menos=1):
     """Qué parte de `chica` queda afuera de `grande` (0 a 1), contando puntos: el kernel no sirve para decidirlo (con un
     contacto casi tangente el común de dos toros devolvía un toro entero). None si no se puede saber. `cuantas` sube
     la precisión (y el costo: ~0,03 s con 500, ~0,25 s con 4000 en piezas chicas). `al_menos`: si se juntan menos
     muestras que las pedidas, None: con menos puntos el margen de error sale mal (una herramienta rala, como un anillo,
     deja la caja casi vacía) y el margen desmentiría un corte bueno.
-    `rayo`: clasificar con `_ClasificadorRayo` (miles de puntos junto a caras B-spline: de 9 s a 1 s).
     shortcut: si la caja de `chica` entra en la de un `grande` de más de _MAX_CARAS_REVISADAS caras da None sin muestrear
     (7 ms por punto en una placa de 3000 agujeros), subir si aparece una pieza perdida en un hueco de un cuerpo grande."""
     if len(caras(grande)) > _MAX_CARAS_REVISADAS:
         cg, cc = _caja_occ(grande, 1e-5, holgada=True), _caja_occ(chica, 1e-5, holgada=True)
         if cg is None or cc is None or _caja_adentro(cc, cg):
             return None
-    clasificadores = [(_ClasificadorRayo if rayo else _clasificador)(s) for s in solidos(grande)]
+    clasificadores = [_clasificador(s) for s in solidos(grande)]
     muestras = list(_muestras_adentro(chica, cuantas, 20 * cuantas))
     if len(muestras) < al_menos:
         return None
@@ -1597,73 +1596,95 @@ def _mismo_resultado(antes, buena, entradas):
     return abs(va - vb) <= _TOPE_VOLUMEN_BOOLEANA * min(vols) + 1e-6 * sum(vols)
 
 
-def _imposible_por_malla(objetivo, herramienta, operacion, resultado, por_puntos=False):
-    """True si la malla del resultado da un volumen que la operación no puede dar (un corte que agrega material). B-2402:
-    con caras desfasadas `_volumenes_entrada` no mide, y el kernel llega a devolver caras mal recortadas que pasan
-    BRepCheck. La deflexión sigue al tamaño: a 0,01 mm fijos, una solevación grande de splines tardaría minutos.
-    shortcut: margen del 1 %; solo atrapa el disparate, no una diferencia chica.
-    `por_puntos`: además, lo que la operación cambia tiene que coincidir con la parte de la herramienta que los puntos
-    ven dentro del objetivo (tres desvíos del muestreo más un 5 %); sin muestras, no se da por bueno."""
+_RAYOS_LADO = 24         # rayos por lado sobre la herramienta (la mitad, sobre toda la pieza)
+_HOLGURA_RAYO = 0.05     # mm de material por rayo: la de los vértices que holga `_holgar_lazos`
+
+
+def _rayos_desmienten(objetivo, herramienta, operacion, resultado):
+    """True si sobre una grilla de rayos el material de `resultado` no es el que dan `objetivo` y `herramienta`. B-2402: el
+    volumen no alcanza (la B-spline y la de siempre daban la misma MITAD de un común, sin aviso). Las tres formas se miden
+    sobre las mismas líneas, así que no hay ruido de muestreo ni de malla: difiere solo lo que difiere la geometría. Los
+    rayos van a lo largo de la herramienta, una grilla fina donde ella está y otra rala sobre toda la pieza.
+    Margen: `_HOLGURA_RAYO` por rayo; de los que cruzan el común pueden fallar 2 de cada 100 (rozan un borde), y del
+    resto, 2 en total: ahí no tiene que haber cambiado nada. Si no se puede medir, no se da por bueno."""
+    from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
+    from OCP.gp import gp_Lin
+
     if not (solidos(objetivo) and solidos(herramienta)):
         return False
 
-    caja = _caja_occ(objetivo, 0.0, holgada=True)
-    deflexion = max(0.01, 5e-4 * caja.CornerMin().Distance(caja.CornerMax()))
-
-    def medir(forma):
-        def calcular():
-            try:
-                propiedades = _por_malla(forma, BRepGProp.VolumeProperties_s, deflexion, False)
-            except Exception:  # noqa: BLE001 — errores crudos del núcleo sobre un resultado roto
-                return math.inf
-            return math.inf if propiedades is None else abs(propiedades.Mass())      # una cara sin malla
-        return 0.0 if esta_vacia(forma) else _recordada((forma, "malla", deflexion), calcular)
-
-    va, vb = medir(objetivo), medir(herramienta)
-    if math.inf in (va, vb):
-        return False                    # sin medir las entradas no hay con qué comparar
-    vr = medir(resultado)
-    minimo, maximo = {"unir": (max(va, vb), va + vb), "cortar": (va - vb, va), "intersecar": (0.0, min(va, vb))}[operacion]
-    margen = 0.01 * max(va, vb)
-    if not minimo - margen <= vr <= maximo + margen:
-        return True
-    # Quitar 0 entra en el rango: un corte o un común que no cambia nada se comprueba con puntos (el reintento que no
-    # sacaba nada en el engranaje vaciado). Solo en el caso sospechoso: muestrear cuesta.
-    cambio = {"unir": vr - va, "cortar": va - vr, "intersecar": vr}[operacion]
-    sospechoso = operacion != "unir" and (cambio <= 1e-3 * min(va, vb)
-                                          or operacion == "cortar" and len(caras(resultado)) == len(caras(objetivo)))
-    if not (por_puntos or sospechoso):
-        return False
     try:
-        afuera = _parte_afuera(herramienta, objetivo, _MUESTRAS_COMUN[por_puntos], _MUESTRAS_AFUERA, rayo=True)
-    except Exception:  # noqa: BLE001 — sin muestras no se afirma nada
-        afuera = None
-    if afuera is None:
-        return por_puntos
-    esperado = (afuera if operacion == "unir" else 1 - afuera) * vb
-    if por_puntos:
-        # La diferencia de dos mallas tiene varios mm³ de ruido en una pieza grande (26 por 18,8): Gauss-Kronrod sobre la
-        # forma ya en B-spline. A 1e-2: 5 s en un engranaje vaciado (20 s a 1e-3) y yerra 0,13 mm³ en 64.
-        def exacta(forma):
-            def calcular():
-                propiedades = GProp_GProps()
-                BRepGProp.VolumePropertiesGK_s(_sin_desfasadas(forma), propiedades, 1e-2)
-                return abs(propiedades.Mass())
-            return 0.0 if esta_vacia(forma) else _recordada((forma, "gk", 1e-2), calcular)
-        vr, va = exacta(resultado), exacta(objetivo)
-        cambio = {"unir": vr - va, "cortar": va - vr, "intersecar": vr}[operacion]
-        desvio = math.sqrt(esperado * max(vb - esperado, 0.0) / _MUESTRAS_COMUN[1])
-        return abs(cambio - esperado) > 3 * desvio + 0.05 * esperado + 1e-3 * min(va, vb)
-    return afuera < 0.995 and cambio < esperado / 4
+        def lector(forma):
+            if esta_vacia(forma):
+                return lambda linea: []
+            rayo = IntCurvesFace_ShapeIntersector()
+            rayo.Load(forma, 1e-7)
+
+            def tramos(linea):
+                rayo.Perform(linea, -1e9, 1e9)
+                w = sorted(rayo.WParameter(i) for i in range(1, rayo.NbPnt() + 1))
+                return None if len(w) % 2 else list(zip(w[::2], w[1::2], strict=True))    # impar: rozó un borde, no se sabe
+            return tramos
+
+        a, b, r = lector(objetivo), lector(herramienta), lector(resultado)
+        cajas = [_caja_occ(f, 0.0, holgada=True) for f in (herramienta, objetivo)]
+        (h0, h1), (o0, o1) = [(c.CornerMin().Coord(), c.CornerMax().Coord()) for c in cajas]
+        eje = max(range(3), key=lambda k: h1[k] - h0[k])
+        u, v = (k for k in range(3) if k != eje)
+        direccion = gp_Dir(*(1.0 if k == eje else 0.0 for k in range(3)))
+        donde = [(max(h0[k], o0[k]), min(h1[k], o1[k])) for k in range(3)]
+        grillas = [(_RAYOS_LADO, donde[u], donde[v]), (_RAYOS_LADO // 2, (o0[u], o1[u]), (o0[v], o1[v]))]
+        def comparar(punto):
+            """(largo del común, ¿difiere el resultado?) sobre el rayo por `punto`; None si no se puede saber."""
+            linea = gp_Lin(gp_Pnt(*punto), direccion)
+            en_a, en_b, en_r = a(linea), b(linea), r(linea)
+            if en_a is None or en_b is None or en_r is None:
+                return None
+            comun = sum(max(0.0, min(q, t) - max(p, s)) for p, q in en_a for s, t in en_b)
+            largo_a, largo_b, largo_r = (sum(q - p for p, q in tramos) for tramos in (en_a, en_b, en_r))
+            esperado = {"unir": largo_a + largo_b - comun, "cortar": largo_a - comun, "intersecar": comun}[operacion]
+            return comun, abs(largo_r - esperado) > _HOLGURA_RAYO
+
+        def en_el_borde(punto):
+            """Corrido `_HOLGURA_RAYO` a un lado ya coincide: rozó un borde (los recortes yerran micras)."""
+            for k in (u, v):
+                for paso in (-_HOLGURA_RAYO, _HOLGURA_RAYO):
+                    medida = comparar([x + paso if i == k else x for i, x in enumerate(punto)])
+                    if medida is not None and not medida[1]:
+                        return True
+            return False
+
+        total = medidos = tocan = malos = fuera = 0
+        for lado, (u0, u1), (v0, v1) in grillas:
+            if u1 <= u0 or v1 <= v0:
+                continue
+            total += lado * lado
+            for i in range(lado):
+                for j in range(lado):
+                    punto = [o0[eje]] * 3
+                    punto[u] = u0 + (u1 - u0) * (i + 0.37) / lado      # corrido: sin caer justo en caras ni aristas
+                    punto[v] = v0 + (v1 - v0) * (j + 0.61) / lado
+                    medida = comparar(punto)
+                    if medida is None:
+                        continue
+                    comun, difiere = medida
+                    medidos += 1
+                    tocan += comun > _HOLGURA_RAYO
+                    if difiere and not en_el_borde(punto):
+                        malos += comun > _HOLGURA_RAYO
+                        fuera += comun <= _HOLGURA_RAYO
+        return medidos < total / 2 or fuera > 2 or malos > max(2, 0.02 * tocan)
+    except Exception:  # noqa: BLE001 — errores crudos del núcleo sobre un resultado roto
+        return True
 
 
 def _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos, **modo):
     """`_reintentar_booleana`, y con caras desfasadas además su contraprueba. B-2402: contra la pared desfasada de una
     spline el kernel cortaba material de más, o media pared, sin avisar, y los controles no lo veían; pasada a B-spline
-    la interseca bien, pero no siempre (engranaje vaciado: ahí la buena era la de siempre). Primero la B-spline: si
-    coincide con la de siempre vale esta (geometría intacta: un empalme que hoy entra sigue entrando; sobre la B-spline,
-    no); si no coincide, los puntos tienen que confirmarla. Después, pasadas sueltas confirmadas por puntos (la de
-    siempre, la herramienta en NURBS, la tolerancia difusa) y recién al final los reintentos; si nada da, el error."""
+    la interseca bien, pero no siempre (engranaje vaciado: ahí la buena era la de siempre). Ninguna se acepta sin los
+    rayos (`_rayos_desmienten`). Primero la B-spline; si coincide con la de siempre vale esta (geometría intacta: un
+    empalme que hoy entra sigue entrando; sobre la B-spline, no). Después, pasadas sueltas (la de siempre, la
+    herramienta en NURBS, la tolerancia difusa) y recién al final los reintentos; si nada da, el error."""
     convertidas = objetivo, herramienta        # con `volumenes` son analíticas: ni se miran las caras
     if volumenes is None and not _SIN_CONTRAPRUEBA.get():
         convertidas = _sin_desfasadas(objetivo), _sin_desfasadas(herramienta)
@@ -1680,12 +1701,17 @@ def _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos, **
                 hecha.append(None)
         return hecha[0]
 
+    pellizcadas = []
+
     def pasada(entradas, **extra):
         r = _booleana(*entradas, operacion, **modo, **extra)
-        return r if _problema_booleana(objetivo, herramienta, operacion, r, None) is None else None
+        problema = _problema_booleana(objetivo, herramienta, operacion, r, None)
+        if problema and problema[0] == 1 and problema[1].startswith("0 aristas libres") and "inválido" not in problema[1]:
+            pellizcadas.append(r)
+        return r if problema is None else None
 
-    def mal(r, **kw):
-        return r is None or _imposible_por_malla(*convertidas, operacion, r, **kw)
+    def mal(r):
+        return r is None or _rayos_desmienten(*convertidas, operacion, r)
 
     caminos = (
         lambda: pasada(convertidas),
@@ -1703,17 +1729,21 @@ def _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos, **
             continue
         if mal(candidata):
             continue
-        if i == 0 and not mal(siempre()) and _mismo_resultado(siempre(), candidata, convertidas):
+        buena = candidata
+        if i == 0 and siempre() is not None and _mismo_resultado(siempre(), candidata, convertidas) and not mal(siempre()):
             buena = siempre()                      # dos maneras distintas dan lo mismo
-        elif not mal(candidata, por_puntos=True):
-            buena = candidata
-        else:
-            continue
         if not (operacion == "intersecar" and esta_vacia(buena)):
             break                   # un común vacío solo vale si ningún otro camino encuentra algo
     if buena is None:
-        raise ErrorGeometria(f"{operacion} contra la pared de spline no da un resultado creíble. {CONSEJO_CONTACTO}")
-    if avisos is not None and hecha and buena is hecha[0]:
+        # Estanco, solo con aristas compartidas: sale como siempre, con su aviso (B-126). Antes un reintento que no sacaba
+        # nada tapaba este y el corte terminaba en error.
+        buena = next((r for r in pellizcadas if not mal(r)), None)
+        if buena is None:
+            raise ErrorGeometria(f"{operacion} contra la pared de spline no da un resultado creíble. {CONSEJO_CONTACTO}")
+        if avisos is not None:
+            avisos.append(f"quedaron {_aristas_defectuosas(buena)[1]} aristas compartidas por más de dos caras (posible "
+                          f"contacto tangente o en cuña); {REVISAR}")
+    elif avisos is not None and hecha and buena is hecha[0]:
         avisos.extend(de_siempre)
     return buena
 

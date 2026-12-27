@@ -120,18 +120,41 @@ def test_una_conversion_que_sale_rota_no_se_usa(monkeypatch):
 
 
 def test_un_resultado_que_no_quita_lo_que_debe_no_pasa():
-    """Quitar 0 entra en el rango de un corte, y una diferencia chica también: se comprueba con puntos."""
+    """Quitar 0 o la mitad entra en el rango de volumen: lo desmienten los rayos."""
     caja = geo.caja(10, 10, 10)
     x, y, z = geo.centro_masa(caja)
 
     def agujero(radio, corrido=0.0):
         return geo.cilindro(radio, 30, (x - 15, y + corrido, z), (1, 0, 0))
 
-    bueno, chico = geo.booleano(caja, agujero(2), "cortar"), geo.booleano(caja, agujero(1), "cortar")
-    assert geo._imposible_por_malla(caja, agujero(2), "cortar", caja)           # no sacó nada y se cruzan
-    assert not geo._imposible_por_malla(caja, agujero(2, 40), "cortar", caja)   # no se cruzan
-    assert geo._imposible_por_malla(caja, agujero(2), "cortar", chico, por_puntos=True)
-    assert not geo._imposible_por_malla(caja, agujero(2), "cortar", bueno, por_puntos=True)
+    corte = {r: geo.booleano(caja, agujero(r), "cortar") for r in (2, 1.4)}      # el de 1,4 saca la mitad
+    assert geo._rayos_desmienten(caja, agujero(2), "cortar", caja)
+    assert not geo._rayos_desmienten(caja, agujero(2, 40), "cortar", caja)       # no se cruzan
+    assert geo._rayos_desmienten(caja, agujero(2), "cortar", corte[1.4])
+    assert not geo._rayos_desmienten(caja, agujero(2), "cortar", corte[2])
+    comun = geo.booleano(caja, agujero(1.4), "intersecar")
+    assert geo._rayos_desmienten(caja, agujero(2), "intersecar", comun)
+
+
+@pytest.mark.parametrize("y", [-1.4])
+def test_un_comun_por_la_mitad_no_pasa_callado(y):
+    """Trébol vaciado cerrado: la B-spline y la de siempre daban los mismos 7,09 mm³ de 14,25, sin aviso."""
+    angulos = [2 * math.pi * k / 16 for k in range(16)]
+    trebol = [[round((30 + 6 * math.cos(3 * a)) * math.cos(a), 3), round((30 + 6 * math.cos(3 * a)) * math.sin(a), 3)]
+              for a in angulos]
+    s = api.Sesion()
+    llamar(s, "create_sketch", plane="XY")
+    llamar(s, "draw_spline", points=trebol, closed=True)
+    llamar(s, "extrude", sketch=s.doc.operaciones[-1].id, distance=10)
+    llamar(s, "shell", body=cuerpo(s).nombre, faces=[], thickness=1)
+    r = api.llamar(s, "create_sketch", {"plane": "YZ"})
+    assert r["ok"], r
+    llamar(s, "draw_circle", center_x=y, center_y=5.03, radius=1.5)
+    r = api.llamar(s, "extrude", {"sketch": s.doc.operaciones[-1].id, "distance": 80, "direction": "symmetric",
+                                  "operation": "intersect"})
+    if r["ok"]:      # o sale bien (los dos trozos) o avisa con un error
+        trozos = [c.forma for c in s.doc.estado_final.cuerpos.values()]
+        assert sum(geo._volumen_gk(geo._sin_desfasadas(f)) for f in trozos) == pytest.approx(14.25, abs=0.2)
 
 
 @pytest.mark.parametrize("hueco, sana", [(0.02, True), (1.0, False)])
