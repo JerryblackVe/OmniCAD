@@ -1756,6 +1756,7 @@ def _en_orden_fijo(forma, paso):
     return solidos[0] if len(solidos) == 1 else geo.compuesto(solidos)
 
 
+@geo.sin_contraprueba()
 def _cascara_por_desfase(forma, caras, espesor, solapado=True):
     """Plan B de `_cascara` hacia adentro (`espesor` > 0) cuando MakeThickSolid no puede, p. ej. con caras B-spline de una
     solevación (T-04 de la prueba de tortura): se desfasa el cuerpo ENTERO hacia adentro con unión redondeada (la que el
@@ -2628,6 +2629,7 @@ def _vaciado_acotado(forma, caras, ti, te, union, avisos, liviano=False):
         return intercambio.leer_brep_binario(salida)
 
 
+@geo.sin_contraprueba()
 def _vaciado_aparte(forma, indices, ti, te, redondeada, salida, liviano=False, viva=False, nuevo=False):
     """Lo que corre el proceso aparte de `_vaciado_acotado`: deja el cuerpo vaciado en `salida` (BREP) y devuelve sus avisos
     y el texto de su error (None si salió)."""
@@ -2781,6 +2783,7 @@ def _desfase_intento(forma, distancia, union, interseccion):
     return desfasado
 
 
+@geo.sin_contraprueba()
 def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, direccion="interior",
             tangente=True, tipo="afilado", avisos=None, abierta_es_error=True, rapido=False, esquina_viva=True,
             placas_primero=True):
@@ -4614,6 +4617,8 @@ def _booleana_pegada(forma, prisma, operacion, pegar=True):
     arista. B-986: el extremo de una cadena que llega a una pared fija casi a 90° cae a ~5e-7 mm de ella y, sin
     tolerancia difusa (la de `_sin_booleana`), quedaba una aleta de espesor cero."""
     try:
+        if geo._tiene_cara_desfasada(forma):     # B-2402: la contraprueba la hace `booleano`
+            raise geo.ErrorGeometria("caras desfasadas")
         r, intactas = geo._booleana(forma, prisma, operacion, pegar=pegar, fuzzy=1e-5, con_historial=True)
         if geo._problema_booleana(forma, prisma, operacion, r, geo._volumenes_entrada(forma, prisma), intactas) is None:
             return r
