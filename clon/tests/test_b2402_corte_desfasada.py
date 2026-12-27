@@ -17,7 +17,9 @@ from OCP.BRepBuilderAPI import (
 )
 from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepGProp import BRepGProp
+from OCP.BRepTools import BRepTools
 from OCP.gp import gp_Pnt
+from OCP.TopoDS import TopoDS_Shape
 
 from omnicad import api
 from omnicad.nucleo import geometria as geo
@@ -33,6 +35,13 @@ MEDIO = [[30, 0], [29.842, 3.057], [29.37, 6.085], [28.589, 9.056], [27.511, 11.
          [-18, 0]]
 GRANDE = MEDIO + [[x, -y] for x, y in MEDIO[-2:0:-1]]
 CHICO = [[-20, 0], [-16, 11], [-4, 12], [2, 6], [10, 9], [19, 7], [18, -8], [4, -12], [-14, -11]]
+
+
+def brep_de_prueba(nombre):
+    forma = TopoDS_Shape()
+    with gzip.open(Path(__file__).parent / "datos" / f"{nombre}.brep.gz") as archivo:
+        BRepTools.Read_s(forma, io.BytesIO(archivo.read()), BRep_Builder())
+    return forma
 
 
 def llamar(s, nombre, **args):
@@ -228,12 +237,7 @@ def test_cuatro_circulos_de_un_boceto_sobre_un_ovalo_vaciado():
 # La primera booleana deja la pared como B-spline; la segunda ya no veía desfasadas y sacaba 401 mm³ en vez de 14, «válida»
 # y sin aviso. La forma es la que dejó el primer corte del caso del Auditor (trébol; Combinar con dos cilindros).
 def test_un_segundo_corte_sobre_la_pared_ya_convertida_tambien_se_comprueba():
-    from OCP.BRepTools import BRepTools
-    from OCP.TopoDS import TopoDS_Shape
-
-    forma = TopoDS_Shape()
-    with gzip.open(Path(__file__).parent / "datos" / "b2402_pared_convertida.brep.gz") as archivo:
-        BRepTools.Read_s(forma, io.BytesIO(archivo.read()), BRep_Builder())
+    forma = brep_de_prueba("b2402_pared_convertida")
     assert not geo._tiene_cara_desfasada(forma) and len(geo.caras(forma)) == 7
     assert geo._tiene_pared_convertida(forma)                      # la marca sobrevive a la booleana y al BREP
     antes = geo._volumen_gk(forma)
@@ -254,6 +258,7 @@ def test_cortes_sucesivos_quitan_cada_uno_su_agujero_y_el_volumen_es_el_de_la_pi
     trebol = [[round((30 + 6 * math.cos(3 * a)) * math.cos(a), 3), round((30 + 6 * math.cos(3 * a)) * math.sin(a), 3)]
               for a in angulos]
     s = vaciado(trebol)
+    assert geo.volumen(cuerpo(s).forma) == pytest.approx(4696.3, rel=0.001)    # exacto: A + 9·L − 9·π de la spline
     antes = volumen_malla(cuerpo(s).forma)
     for y in (0.14, -4, 4.5, 9)[::orden]:
         llamar(s, "create_sketch", plane="YZ")
@@ -268,10 +273,48 @@ def test_cortes_sucesivos_quitan_cada_uno_su_agujero_y_el_volumen_es_el_de_la_pi
 
 # B-2413: en este trozo de un Intersecar sobre el engranaje vaciado, la integral (la fina y la común) daba -6,15e14 mm³.
 def test_un_volumen_que_no_entra_en_la_caja_no_se_informa():
-    from OCP.BRepTools import BRepTools
-    from OCP.TopoDS import TopoDS_Shape
-
-    forma = TopoDS_Shape()
-    with gzip.open(Path(__file__).parent / "datos" / "b2413_volumen_imposible.brep.gz") as archivo:
-        BRepTools.Read_s(forma, io.BytesIO(archivo.read()), BRep_Builder())
+    forma = brep_de_prueba("b2413_volumen_imposible")
     assert geo.volumen(forma) == pytest.approx(29.5, abs=0.3)
+
+
+# B-2413: `volumen` erraba callado. En la flor con la pared ya convertida la integral fina daba 4450 por 4656; en el trébol,
+# la malla de 0,01 mm sobre caras desfasadas, 4678 por 4666. Los valores buenos son de mallas de 0,005 a 0,002 mm y de GK.
+@pytest.mark.parametrize("nombre, bueno", [("flor_convertida", 4656.5), ("trebol_desfasada", 4665.5)])
+def test_el_volumen_de_un_vaciado_cortado_coincide_con_una_malla_fina(nombre, bueno):
+    assert geo.volumen(brep_de_prueba(f"b2413_{nombre}")) == pytest.approx(bueno, rel=0.001)
+
+
+def test_si_la_malla_de_media_deflexion_no_sale_vale_la_de_siempre(monkeypatch):
+    por_malla = geo._por_malla
+    monkeypatch.setattr(geo, "_por_malla", lambda forma, funcion, deflexion, relativa, *a:
+                        None if not relativa and deflexion < geo._DEFLEXION_MINIMA else por_malla(forma, funcion, deflexion, relativa, *a))
+    assert geo.volumen(brep_de_prueba("b2413_trebol_desfasada")) == pytest.approx(4678, abs=1)
+
+
+# Afinar la malla de una solevación vaciada tardaba de 3 a 9 veces más y ya erraba menos de 0,05 %: solo paredes regladas.
+def test_solo_la_pared_recta_en_una_direccion_se_afina():
+    s = api.Sesion()
+    for z, radio in ((0, 20), (30, 12), (60, 20)):
+        llamar(s, "create_construction_plane", plane="XY", offset=z, name=f"P{z}")
+        llamar(s, "create_sketch", plane=f"P{z}", name=f"S{z}")
+        llamar(s, "draw_spline", points=[[radio * math.cos(a), 0.6 * radio * math.sin(a)] for a in (0, 1.3, 2.5, 3.8, 5)],
+               closed=True)
+    llamar(s, "loft", sketches=["S0", "S30", "S60"])
+    assert not geo._pared_reglada(cuerpo(s).forma)
+    assert geo._pared_reglada(brep_de_prueba("b2413_trebol_desfasada"))
+
+
+def test_en_una_pieza_grande_se_malla_una_sola_vez_en_mm(monkeypatch):
+    s = vaciado([[8 * x, 8 * y] for x, y in GRANDE])
+    deflexiones = []
+    por_malla = geo._por_malla
+
+    def anotar(forma, funcion, deflexion, relativa, *a):
+        if not relativa:
+            deflexiones.append(deflexion)
+        return por_malla(forma, funcion, deflexion, relativa, *a)
+
+    monkeypatch.setattr(geo, "_por_malla", anotar)
+    forma = BRepBuilderAPI_Copy(cuerpo(s).forma).Shape()         # copia: la del vaciado ya está medida y recordada
+    geo.volumen(forma)
+    assert deflexiones == [pytest.approx(math.dist(*geo.caja_envolvente(forma)) * geo._DEFLEXION_FINA)]

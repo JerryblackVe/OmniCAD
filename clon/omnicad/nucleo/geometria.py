@@ -2117,6 +2117,7 @@ _DEFLEXION_FINA = 6e-5            # malla fina: de la diagonal de la caja (~0,02
 _DEFLEXION_MINIMA = 0.01          # mm: menos hace fallar el mallado de algunas B-spline (queda una cara sin malla)
 _ERROR_GROSERO = 0.05             # diferencia relativa a partir de la cual la integración exacta se descarta
 _ERROR_SIN_PARTIR = 0.005         # lo mismo si una cara pasa el tope de partir en nudos: ahí erra de 1 a 3 % (B-1204)
+_ERROR_DE_CONTROL = 0.01          # lo que la malla de media deflexión puede apartarse de la de control sin estar rota
 _EPS_VOLUMEN = 1e-8               # error relativo de la integración adaptativa del volumen de una forma libre (B-129)
 _CARAS_FINAS = 300                # caras de la forma hasta las que se integra fino (cada una cuesta de 0,4 a unos 10 ms)
 # Polos de una cara B-spline hasta los que la integración adaptativa es rápida y confiable. Medido en las piezas de
@@ -2148,6 +2149,21 @@ def _apta_para_integral_fina(forma, polos_reglados=0):
         bs = sup.BSpline()
         polos = bs.NbUPoles() * bs.NbVPoles()
         if polos > _POLOS_FINOS and (min(bs.NbUPoles(), bs.NbVPoles()) != 2 or polos > polos_reglados):
+            return False
+    return True
+
+
+def _pared_reglada(forma):
+    """True si toda cara libre es recta en una dirección: la de un contorno extruido, desfasada o pasada a B-spline."""
+    from OCP.GeomAbs import GeomAbs_BSplineSurface, GeomAbs_OffsetSurface
+    for c in caras(forma):
+        sup = BRepAdaptor_Surface(c)
+        if sup.GetType() == GeomAbs_OffsetSurface:
+            sup = sup.BasisSurface()
+        if sup.GetType() == GeomAbs_BSplineSurface:
+            if 1 not in (sup.UDegree(), sup.VDegree()):
+                return False
+        elif sup.GetType() not in _ANALITICAS or sup.GetType() == GeomAbs_SurfaceOfRevolution:     # un jarrón no es recto
             return False
     return True
 
@@ -2315,7 +2331,10 @@ def _medir(forma, funcion):
     exacta = _partida_en_nudos(forma)
     if not es_forma_libre(forma):
         return _gprop_integral(exacta, funcion)
-    if funcion is BRepGProp.VolumeProperties_s:
+    volumetrico = funcion is BRepGProp.VolumeProperties_s
+    # B-2413: en la pared que una booleana pasó a B-spline erran la integral fina (−4 a +4 %) y la común: vale la malla.
+    convertida = volumetrico and _tiene_pared_convertida(forma)
+    if volumetrico and not convertida:
         # B-129: la lente de dos esferas erraba hasta 0,5 mm³. Sin malla de control: los errores groseros que ella
         # atrapa son de caras libres grandes. shortcut: regladas, solo hasta 1700 polos y 300 caras; medir antes de
         # ampliar a superficies más complejas (B-386: 1e-6 corrige el 2 % de la rosca; la solevación libre grande
@@ -2342,11 +2361,25 @@ def _medir(forma, funcion):
     control = _por_malla(forma, funcion, _CONTROL_RELATIVO * 10 if muchos else _CONTROL_RELATIVO, True, 0.5 if muchos else 0.2)
     # R3-B03: el desfase de una cara libre (vaciado hacia afuera de una solevación) la integra mal sin avisar (0,4 % del
     # volumen y 0,7 mm de centro, bajo el 5 % de abajo) y partirla en nudos no la toca (tiene 1 tramo): vale la malla fina.
-    desfasada = _tiene_cara_desfasada(forma)
+    desfasada = convertida or _tiene_cara_desfasada(forma)
     if control is None or (not desfasada and abs(exacto.Mass() - control.Mass()) <= tope * abs(control.Mass())):
         return exacto
     caja = caja_envolvente(forma)
-    fino = _por_malla(forma, funcion, max(_DEFLEXION_MINIMA, math.dist(*caja) * _DEFLEXION_FINA if caja else 0), False)
+    deflexion = max(_DEFLEXION_MINIMA, math.dist(*caja) * _DEFLEXION_FINA if caja else 0)
+    chica = deflexion <= _DEFLEXION_MINIMA      # hasta ~170 mm de diagonal
+    if desfasada and volumetrico and chica and _pared_reglada(forma) and not medida_lenta(forma):
+        # B-2413: en la pared vaciada de un contorno extruido, la cara desfasada se malla mal (hasta 0,33 % de volumen a
+        # 0,01 mm) y una B-spline converge: pasada a B-spline y mallada a la mitad queda a 0,1 % o menos. Si no sale (cara
+        # sin malla), vale la de siempre. shortcut: solo paredes regladas de piezas chicas; en una solevación ya erraba
+        # menos de 0,05 % y afinarla costaba de 3 a 9 veces más, y en una pared de 400 mm costaba 16 s más sin cambiar nada.
+        try:
+            lisa = _sin_desfasadas(forma)
+        except Exception:  # noqa: BLE001 — Standard_Failure de OCP: se malla la forma como está
+            lisa = forma
+        medio = _por_malla(lisa, funcion, deflexion / 2, False)
+        if medio is not None and abs(medio.Mass() - control.Mass()) <= _ERROR_DE_CONTROL * abs(control.Mass()):
+            return medio
+    fino = _por_malla(forma, funcion, deflexion, False)
     return fino if fino is not None else control
 
 
