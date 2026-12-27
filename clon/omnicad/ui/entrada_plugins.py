@@ -27,6 +27,7 @@ class EntradaPlugins(QObject):
         self._arrastro = False
         self._tragar = False        # gesto cancelado: lo que falta hasta soltar no es de nadie
         self._tecla = None          # (tecla, reclamada) ya repartida en ShortcutOverride
+        self._cola = None           # B-2415: (widget, detalles) del clic que espera al cálculo de la tarjeta
 
     def _tarjeta(self):
         """SDK 1.42: la tarjeta de plugin que está abierta, para que un evento la escriba; None si no hay una."""
@@ -82,6 +83,8 @@ class EntradaPlugins(QObject):
             return True                     # otro botón en medio del gesto: ni a OmniCAD ni al plugin
         self._tragar = False
         self._desde, self._arrastro, self._boton = pos, False, boton
+        if boton == Qt.LeftButton and not self._aplicar_tecleado(w, e):
+            return True
         if self.entrada.puntero(doc, self._detalle(w, e, "presionar", boton)):
             w.setFocus(Qt.MouseFocusReason)     # para que Esc le llegue a este mismo filtro
             if t == QEvent.MouseButtonDblClick:
@@ -91,6 +94,46 @@ class EntradaPlugins(QObject):
             self._tragar = True
             return True
         return False
+
+    def _aplicar_tecleado(self, w, e):
+        """B-2415: el clic no se adelanta a lo recién tecleado en una tarjeta viva. False si ese cálculo pasó a segundo
+        plano: el gesto se guarda y llega al plugin cuando termina."""
+        self._cola = None           # una espera cancelada no deja el clic viejo
+        panel = getattr(self.v, "panel", None)
+        if panel is None or not panel.comando.VIVA:
+            return True
+        detalle = self._detalle(w, e, "presionar", Qt.LeftButton)
+        if panel.comando.confirmar(panel, self._repartir_cola):
+            return True
+        self._cola = (w, [detalle])   # shortcut: el clic queda tomado aunque después ningún plugin lo quiera
+        return False
+
+    def guardar_en_espera(self, e):
+        """El filtro de la espera pregunta antes de tragarse un evento: True si es el resto del clic guardado."""
+        if self._cola is None or self._cola[1][-1]["tipo"] == "soltar":
+            return False
+        t = e.type()
+        if t == QEvent.MouseMove and e.buttons() & Qt.LeftButton:
+            tipo, mas = "arrastrar", {}
+        elif t == QEvent.MouseButtonRelease and e.button() == Qt.LeftButton:
+            tipo, mas = "soltar", {}
+        else:
+            return False
+        w, cola = self._cola
+        pos = w.mapFromGlobal(e.globalPosition())       # llega primero a la QWindow: sus coordenadas no son las de `w`
+        if (pos - self._desde).manhattanLength() >= QApplication.startDragDistance():
+            self._arrastro = True
+        if tipo == "soltar":
+            mas["clic"] = not self._arrastro
+        cola.append(self._detalle(w, e, tipo, Qt.LeftButton, pos, **mas))
+        return True
+
+    def _repartir_cola(self):
+        cola, self._cola = self._cola, None
+        if cola:
+            cola[0].setFocus(Qt.MouseFocusReason)       # como el clic directo: que Esc le llegue a este filtro
+            for detalle in cola[1]:
+                self.entrada.puntero(self.v.doc, detalle)
 
     def _teclado(self, w, e, t):
         if t == QEvent.KeyRelease:
@@ -121,8 +164,8 @@ class EntradaPlugins(QObject):
         if self.entrada.cancelar(self.v.doc):
             self._tragar = True
 
-    def _detalle(self, w, e, tipo, boton, **mas):
-        pos = e.position()
+    def _detalle(self, w, e, tipo, boton, pos=None, **mas):
+        pos = e.position() if pos is None else pos
         boceto = _donde(w) == "boceto"
         visor = w.visor if boceto else w
         d = {"tipo": tipo, "donde": _donde(w), "boton": _BOTONES.get(boton),
