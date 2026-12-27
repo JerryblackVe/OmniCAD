@@ -240,6 +240,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Barra de abajo:** una sola franja en lugar de dos; los avisos largos se leen enteros.
 
 ### Corregido
+- **Plugins › tarjetas que quedan abiertas:** si escribís un texto o un número y hacés clic enseguida en el dibujo, ya sale lo recién escrito (antes salía lo anterior, por ejemplo en Anotaciones › Texto).
 - **Asistente IA:** con OpenCode 2 vuelve a poder usar las herramientas de OmniCAD (antes no le llegaba ninguna y no podía hacer nada).
 - **Exportar malla:** una pieza maciza ya no sale con huecos sin avisar (STL, 3MF, OBJ y glTF): se vuelve a mallar hasta que cierre y, si no se puede, se guarda igual y avisa cuál quedó abierta.
 - **Vaciado:** al vaciar un contorno de spline ya no quedan escaloncitos de micrones en las paredes, que hacían salir la pieza con huecos al exportarla.

@@ -176,6 +176,8 @@ class _FiltroEspera(QObject):
         if not isinstance(evento, QInputEvent):
             return False
         t, ventana, visor = evento.type(), self.ventana, self.ventana.visor
+        if ventana.entrada_plugins.guardar_en_espera(evento):
+            return True
         if t in (QEvent.Wheel, QEvent.MouseButtonPress, QEvent.MouseButtonDblClick):
             if ventana.childAt(ventana.mapFromGlobal(evento.globalPosition().toPoint())) is visor and (t == QEvent.Wheel or (
                     evento.button() != Qt.LeftButton or visor.modo in (None, "orbita", "encuadre", "zoom"))
