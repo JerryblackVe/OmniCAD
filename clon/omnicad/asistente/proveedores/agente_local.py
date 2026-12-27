@@ -1,7 +1,9 @@
 """Modo suscripción (IA-6): lanza el Claude Code, Codex u OpenCode que la persona ya instaló y logueó.
 
 El agente externo se conecta a la ventana abierta con `omnicad-mcp --modo vivo` (puente en vivo: el servidor MCP lee
-`puente.json`, así que ningún token pasa por la línea de comandos ni por los archivos temporales). Este módulo traduce
+`puente.json`, así que ningún token pasa por la línea de comandos ni por los archivos temporales). A OpenCode ≥ 2.3,
+que espera solo 2 s al servidor y sigue sin herramientas, se le da uno ya prendido por HTTP (`servidor_http`, B-2405).
+Este módulo traduce
 la salida JSON de cada CLI a los mismos eventos que el modo API (texto, herramienta, imagen, uso, error). Sin Qt.
 OmniCAD nunca ve, pide ni guarda las credenciales de la suscripción: el login lo hace cada CLI con su propio flujo.
 
@@ -21,6 +23,7 @@ import glob
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -51,6 +54,7 @@ def _mcp(documento=None):
     return [programa, *args, *(["--modo", "vivo"] if documento is None else
                                ["--doc", documento, "--guardar-cambios"])]
 ESPERA_HERRAMIENTA = 300   # s: la persona puede tardar en apretar Aplicar en la tarjeta de plan
+ESPERA_SERVIDOR = 60       # s: lo más que se espera a que escuche el omnicad-mcp por HTTP
 NO_LOGUEADO = re.compile(r"log ?in|logged|authenticat|unauthori[sz]ed|\b401\b|api key|credential", re.I)
 SIN_CUPO = re.compile(r"capacity|rate.?limit|usage.?limit|quota|too many requests|\b429\b|overloaded", re.I)
 # Windows sin memoria: el CLI no arranca (CreateProcess) o node no puede reservar (B-1053, 5/12)
@@ -203,6 +207,74 @@ def matar(proceso):
             pass
 
 
+_servidor = None                  # (clave, proceso, config) del omnicad-mcp por HTTP ya prendido
+_candado = threading.Lock()
+
+
+def apagar_servidor():
+    """Cierra el omnicad-mcp por HTTP, si hay uno. Al cerrar o caerse la app se apaga solo (--atado)."""
+    global _servidor
+    with _candado:
+        if _servidor is not None:
+            _apagar(_servidor[1])
+            _servidor = None
+
+
+def _apagar(proceso):
+    try:
+        proceso.stdin.close()
+        proceso.wait(5)
+    except (OSError, subprocess.TimeoutExpired):
+        matar(proceso)
+        proceso.wait()
+    proceso.stdout.close()      # ya terminó: el hilo que lo vaciaba llegó al final
+
+
+def servidor_http(orden, entorno, cwd, cancelado=None):
+    """Config MCP «remote» de un omnicad-mcp ya escuchando en 127.0.0.1 con `orden`; el mismo mientras no cambien
+    `orden`, `entorno` ni el catálogo de la app (un plugin instalado o actualizado no está en el servidor viejo)
+    (B-2405). None si no arranca: el pedido sigue por stdio, sin error a la vista.
+    El token (uno por arranque) viaja por su entrada estándar: ni argumentos, ni archivo, ni registro."""
+    global _servidor
+    clave = (tuple(orden), tuple(sorted(entorno.items())), json.dumps(api.catalogo(), sort_keys=True, default=str))
+    with _candado:
+        if _servidor is not None:
+            if _servidor[0] == clave and _servidor[1].poll() is None:
+                return _servidor[2]
+            _apagar(_servidor[1])
+            _servidor = None
+        token = secrets.token_urlsafe(32)
+        try:
+            proceso = subprocess.Popen([*orden, "--http", "--atado"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                       stderr=subprocess.DEVNULL, cwd=cwd, env={**os.environ, **entorno}, **LANZAR)
+        except OSError:
+            return None
+        lineas = []
+
+        def leer():                      # la primera línea es el puerto; lo demás se vacía para que no se trabe
+            for linea in proceso.stdout:
+                lineas[:1] = lineas[:1] or [linea]
+
+        lector = threading.Thread(target=leer, daemon=True)
+        lector.start()
+        try:
+            proceso.stdin.write((token + "\n").encode("ascii"))
+            proceso.stdin.flush()
+            limite = time.monotonic() + ESPERA_SERVIDOR
+            while not lineas and lector.is_alive() and time.monotonic() < limite:
+                if cancelado is not None and cancelado():
+                    break
+                time.sleep(0.05)
+            puerto = int(lineas[0])
+        except (OSError, ValueError, IndexError):
+            _apagar(proceso)
+            return None
+        config = {"type": "remote", "url": f"http://127.0.0.1:{puerto}/mcp",
+                  "headers": {"Authorization": f"Bearer {token}"}, "oauth": False}
+        _servidor = (clave, proceso, config)
+        return config
+
+
 def _respuesta(contenido, es_error):
     """Resultado de una herramienta MCP (texto con el JSON de `api.llamar` e imágenes) → (respuesta, imágenes)."""
     bloques = [{"type": "text", "text": contenido}] if isinstance(contenido, str) else (contenido or [])
@@ -259,7 +331,7 @@ class AgenteLocal:
         return salida.splitlines()[0][:80] if r.returncode == 0 and salida else None
 
     # ------------------------------------------------------------ cómo se lanza cada CLI
-    def argumentos(self, modo, carpeta, sistema, archivos=()):
+    def argumentos(self, modo, carpeta, sistema, archivos=(), cancelado=None):
         """Línea de comandos (lista, sin shell) y variables de entorno extra. `sistema` ya está en `carpeta`;
         `archivos`: (ruta, tipo del bloque) de los adjuntos copiados ahí."""
         # El servidor MCP expone SOLO las del CLI (--tools): los tres CLI ven la misma lista, sin listas por CLI ni el
@@ -288,15 +360,18 @@ class AgenteLocal:
         if self.tipo == "opencode":
             with open(sistema, encoding="utf-8") as f:
                 prompt = f.read()
-            config = {"mcp": {"omnicad": {"type": "local", "command": mcp, "enabled": True, "environment": entorno,
-                                          "timeout": ESPERA_HERRAMIENTA * 1000}},
+            standalone = opencode_standalone(self.ruta)
+            # B-2405: OpenCode 2 no espera al servidor por stdio; 1.x sí y queda como estaba
+            servidor = servidor_http(mcp, entorno, os.path.dirname(carpeta), cancelado) if standalone else None
+            servidor = servidor or {"type": "local", "command": mcp, "environment": entorno}
+            config = {"mcp": {"omnicad": {**servidor, "enabled": True, "timeout": ESPERA_HERRAMIENTA * 1000}},
                       # «*» primero: en OpenCode gana la última regla que coincide
                       "agent": {"omnicad": {"mode": "primary", "prompt": prompt,
                                             "permission": {"*": "deny", "omnicad_*": "allow"},
                                             # solo las de OmniCAD en el contexto: los MCP del usuario no gastan tokens
                                             "tools": {"*": False, "omnicad_*": True}}}}
             argv = [self.ruta, "run", "--format", "json", "--agent", "omnicad", "--title", "OmniCAD"]
-            argv += ["--standalone"] if opencode_standalone(self.ruta) else []    # B-1048: la config en línea
+            argv += ["--standalone"] if standalone else []                        # B-1048: la config en línea
             argv += ["-m", self.modelo] if self.modelo else []
             argv += ["--variant", self.variante] if self.variante else []
             argv += ["-s", self.sesion] if self.sesion else []
@@ -462,7 +537,7 @@ class AgenteLocal:
             if self.tipo == "claude_code" and adjuntos:
                 texto = json.dumps({"type": "user", "message": {"role": "user", "content": [
                     {"type": "text", "text": texto}, *map(_bloque, adjuntos)]}}) + "\n"
-            argv, extra = self.argumentos(modo, carpeta, ruta_sistema, archivos)
+            argv, extra = self.argumentos(modo, carpeta, ruta_sistema, archivos, cancelado)
             try:
                 # cwd en una carpeta propia: el agente no lee ni toca archivos de donde se abrió OmniCAD
                 self.proceso = proceso = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -507,6 +582,8 @@ class AgenteLocal:
             proceso.wait()
             escritor.join(5)
             lector.join(5)
+        if self.documento is not None:
+            apagar_servidor()      # tiene el documento en memoria: no sirve para el pedido siguiente
         if cancelado is not None and cancelado():
             resultado["motivo"] = "cancelado"
         elif estado["error"] or proceso.returncode != 0:

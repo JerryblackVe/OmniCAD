@@ -6,15 +6,22 @@ escribe en `mcp_http.json` (carpeta de datos del usuario; la variable OMNICAD_PU
 como a `puente.json`). Todo pedido HTTP tiene que llevar el header `Authorization: Bearer <token>` o
 recibe 401: sin eso, cualquier proceso local podría llamar a `execute_code`. Por stdio no hace falta
 token: quien controla la entrada estándar ya controla el proceso.
+
+`--http --atado` es la variante del Asistente (B-2405): quien lo lanza le pasa el token por la primera línea de la
+entrada estándar (ni argumentos ni archivo), el servidor elige un puerto libre, lo escribe en la salida estándar y
+se apaga cuando esa entrada se cierra (también si el que lo lanzó se cae).
 """
 import argparse
 import json
 import os
 import secrets
+import socket
 import sys
+import threading
 
 from .. import VERSION, api
 from ..api import protocolo_puente as proto
+from ..io_archivos import proyecto
 from .servidor import GRUPOS_CONOCIDOS, GRUPOS_POR_DEFECTO, MODOS, crear_servidor
 
 HOST = "127.0.0.1"          # fijo a propósito: el servidor HTTP nunca escucha en otra interfaz
@@ -53,12 +60,36 @@ class ExigirBearer:
         await self.app(scope, receive, send)
 
 
-def correr_http(servidor, puerto, token, nivel_log):
+def correr_http(servidor, puerto, token, nivel_log, sockets=None):
     """Sirve por HTTP con el token exigido: lo mismo que `run("streamable-http")` del SDK (uvicorn sobre
     `streamable_http_app()`), pero con el app envuelto en `ExigirBearer`."""
     import uvicorn                          # import tardío como en el SDK: el modo stdio no lo necesita
     app = ExigirBearer(servidor.streamable_http_app(), token)
-    uvicorn.Server(uvicorn.Config(app, host=HOST, port=puerto, log_level=nivel_log.lower())).run()
+    uvicorn.Server(uvicorn.Config(app, host=HOST, port=puerto, log_level=nivel_log.lower())).run(sockets)
+
+
+def _correr_atado(servidor, puerto, nivel_log):
+    """`--atado`: ver el docstring del módulo."""
+    token = sys.stdin.readline().strip()
+    if len(token) < 32:
+        _log("omnicad-mcp: --atado espera un token de al menos 32 caracteres en la entrada estándar")
+        return 2
+    import uvicorn                                  # antes del hilo que queda leyendo stdin (Windows: B-2405)
+    assert uvicorn
+    escucha = socket.socket()
+    escucha.bind((HOST, puerto))                    # 0 = el que dé el sistema: sin carrera por el puerto
+    escucha.listen()
+    print(escucha.getsockname()[1], flush=True)     # recién ahora: ya se puede conectar
+
+    def atadura():
+        while sys.stdin.buffer.read(1024):
+            pass
+        proyecto.esperar_autoguardado()
+        os._exit(0)                                 # el que lo lanzó cerró la entrada o se cayó
+
+    threading.Thread(target=atadura, daemon=True).start()
+    correr_http(servidor, puerto, token, nivel_log, [escucha])
+    return 0
 
 
 def _parser():
@@ -80,6 +111,9 @@ def _parser():
                    f"(exige token: se genera uno por arranque y queda en {NOMBRE_INFO_HTTP}, "
                    "en la carpeta de datos)")
     p.add_argument("--port", type=int, help=f"puerto del modo --http (por defecto {PUERTO_POR_DEFECTO})")
+    p.add_argument("--atado", action="store_true", help="con --http: el token llega por la primera línea de la entrada "
+                   "estándar, el puerto (libre si no hay --port) sale por la salida estándar y el servidor se apaga al "
+                   "cerrarse la entrada; lo usa el Asistente")
     p.add_argument("--log-level", default="WARNING", choices=["DEBUG", "INFO", "WARNING", "ERROR"],
                    help="nivel de log (siempre a stderr)")
     p.add_argument("--version", action="version", version=f"omnicad-mcp {VERSION}")
@@ -97,6 +131,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.port is not None and not args.http:
         parser.error("--port solo tiene sentido con --http")
+    if args.atado and not args.http:
+        parser.error("--atado solo tiene sentido con --http")
     if args.port is not None and not 1 <= args.port <= 65535:
         parser.error("--port tiene que estar entre 1 y 65535")
     modo = args.modo
@@ -131,6 +167,8 @@ def main(argv=None):
                               meta=args.meta_tools)
     servidor.guardar_en = args.doc if args.guardar_cambios else None
     try:
+        if args.atado:
+            return _correr_atado(servidor, args.port or 0, args.log_level)
         if args.http:
             puerto = args.port or PUERTO_POR_DEFECTO
             token = secrets.token_urlsafe(32)
