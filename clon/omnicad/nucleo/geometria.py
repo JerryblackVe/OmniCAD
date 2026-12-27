@@ -3432,6 +3432,16 @@ def teselar_aparte(forma, deflexion=0.05, angular=0.3):
     return teselar(BRepBuilderAPI_Copy(forma, False, False).Shape(), deflexion, angular)
 
 
+def copia_sin_malla(forma):
+    """Copia de la forma sin su triangulación: para mallarla de nuevo con otra calidad sin tocar la del documento."""
+    return BRepBuilderAPI_Copy(forma, True, False).Shape()
+
+
+def es_solida(forma):
+    """True si la forma tiene sólidos y ninguna cara suelta: su malla tiene que cerrar."""
+    return bool(solidos(forma)) and not TopExp_Explorer(forma, TopAbs_FACE, TopAbs_SOLID).More()
+
+
 def triangulos_indexados(forma, deflexion=0.05, angular=0.3):
     """Vértices únicos + índices (para OBJ/STL) a partir del teselado."""
     v, _ = teselar(forma, deflexion, angular)

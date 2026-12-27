@@ -241,6 +241,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Corregido
 - **Asistente IA:** con OpenCode 2 vuelve a poder usar las herramientas de OmniCAD (antes no le llegaba ninguna y no podía hacer nada).
+- **Exportar malla:** una pieza maciza ya no sale con huecos sin avisar (STL, 3MF, OBJ y glTF): se vuelve a mallar hasta que cierre y, si no se puede, se guarda igual y avisa cuál quedó abierta.
+- **Vaciado:** al vaciar un contorno de spline ya no quedan escaloncitos de micrones en las paredes, que hacían salir la pieza con huecos al exportarla.
 - **Calcomanía:** la imagen se ve en la cara mientras se coloca, sin esperas al aceptar ni avisos falsos, y el tamaño sigue al mouse.
 - **Calcomanía:** la imagen gira, se mueve y cambia de tamaño con la pieza, y no se corre al cortar o agrandar la cara; lo guardado antes queda igual.
 - **Calcomanía:** al mover, girar, copiar o repetir una pieza, la vista previa muestra la imagen donde va a quedar.

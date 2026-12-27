@@ -664,8 +664,11 @@ def _exportar_a(sesion, cuerpos, ruta, options=None):
             sesion.avisar(f"{len(omitidas)} cuerpo(s) de malla no se pueden guardar en .{formato} "
                           f"(solo B-rep): {', '.join(sesion.nombre_cuerpo(c) for c in omitidas)} quedaron afuera; "
                           "convertilos antes con convert_mesh si los querés.")
+    avisos = []
     n = exportar(cuerpos, ruta, propiedades=sesion.doc.propiedades, componentes=sesion.doc.estado_final.componentes,
-                 opciones=options)
+                 opciones=options, avisos=avisos)
+    for aviso in avisos:
+        sesion.avisar(aviso + ".")
     sdk.emitir("exportado", sesion.doc, {"ruta": str(ruta.resolve()), "formato": ruta.suffix.lower().lstrip("."),
                                          "cuerpos": [c.id for c in cuerpos]})
     resultado = {"path": str(ruta.resolve()), "format": ruta.suffix.lower().lstrip("."),
