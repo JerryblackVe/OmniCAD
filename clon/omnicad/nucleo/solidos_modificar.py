@@ -2830,7 +2830,7 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
         if placas_primero and len(geo.caras(forma)) > CARAS_PLACA_PRIMERO:
             placa = _por_niveles(forma, elegidas, ti, te, union, tangente, solo_si_desaparece=True)
             if placa:
-                return placa
+                return geo.marcar_vaciado(forma, placa)
         marca = len(avisos) if avisos is not None else 0
         try:
             resultado = _vaciar_controlado(forma, elegidas, ti, te, union, tangente, avisos, rapido, abierta_es_error,
@@ -2848,7 +2848,7 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
         # B-2330: lo que la 0.4.0 dio por bueno abre igual, aunque salga roto
         if not _NUEVO.get() and avisos is not None and _tolerancia_rota(forma, resultado, ti + te):
             avisos.append("Puede fallar al cortar o unir: editá el paso.")
-        return resultado
+        return geo.marcar_vaciado(forma, resultado)                    # B-2425
     except geo.ErrorRecursos:
         raise
     except geo.ErrorGeometria as e:

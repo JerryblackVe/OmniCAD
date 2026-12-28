@@ -590,6 +590,65 @@ def _tiene_pared_convertida(*formas):
     return any(abs(BRep_Tool.Tolerance_s(c) - _MARCA_PARED) < 1e-13 for f in formas for c in caras(f))
 
 
+# B-2425: la pared que crea un Vaciado de un cuerpo con caras no analíticas lleva otra marca: contra ella el kernel dejó
+# media pared sin cortar y callado aun sin desfasadas (padel: el interior son cilindros y planos). Aparte de
+# `_MARCA_PARED`, que además cambia cómo se mide el volumen.
+_MARCA_VACIADO = 1.0007291e-7
+
+
+def marcar_vaciado(forma, resultado):
+    """Marca las caras nuevas de `resultado`, el Vaciado de `forma`, para que las booleanas las contraprueben."""
+    analiticas = (GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone, GeomAbs_Sphere, GeomAbs_Torus)
+    if all(BRepAdaptor_Surface(c).GetType() in analiticas for c in caras(forma)):
+        return resultado
+    viejas = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    TopExp.MapShapes_s(forma, TopAbs_FACE, viejas)
+    for cara in caras(resultado):       # las que comparte con la entrada no se tocan (B-39)
+        if BRep_Tool.Tolerance_s(cara) <= _MARCA_VACIADO and not viejas.Contains(cara):
+            BRep_Builder().UpdateFace(cara, _MARCA_VACIADO)
+    return resultado
+
+
+def _hay_que_contraprobar(*formas):
+    """¿Alguna trae una pared convertida a B-spline o la de un Vaciado marcado?"""
+    return any(min(abs(t - _MARCA_PARED), abs(t - _MARCA_VACIADO)) < 1e-13
+               for f in formas for c in caras(f) for t in (BRep_Tool.Tolerance_s(c),))
+
+
+def _girar_costura(herramienta, grados):
+    """`herramienta` con cada sólido de cilindros y conos coaxiales (un agujero) girado sobre su eje: el mismo sólido
+    con la costura en otro lado, o None si ninguno es así. B-2425: con la costura hacia un lado el kernel dejaba media
+    pared sin cortar."""
+    piezas, giradas = solidos(herramienta), 0
+    for i, solido in enumerate(piezas):
+        eje, planos = None, []
+        for cara in caras(solido):
+            sup = BRepAdaptor_Surface(cara)
+            tipo = sup.GetType()
+            if tipo == GeomAbs_Plane:
+                planos.append(sup.Plane().Axis())
+                continue
+            if tipo == GeomAbs_Cylinder:
+                propio = sup.Cylinder().Axis()
+            elif tipo == GeomAbs_Cone:
+                propio = sup.Cone().Axis()
+            else:
+                break
+            if eje is None:
+                eje = propio
+            elif not eje.IsCoaxial(propio, 1e-7, 1e-6) and not eje.IsCoaxial(propio.Reversed(), 1e-7, 1e-6):
+                break
+        else:
+            if eje is not None and all(eje.IsParallel(n, 1e-7) for n in planos):
+                giro = gp_Trsf()
+                giro.SetRotation(eje, math.radians(grados))
+                piezas[i] = BRepBuilderAPI_Transform(solido, giro, True).Shape()
+                giradas += 1
+    if not giradas:
+        return None
+    return piezas[0] if len(piezas) == 1 else compuesto(piezas)
+
+
 _HOLGURA_LAZO = 0.05    # mm
 
 
@@ -1693,9 +1752,11 @@ def _rayos_desmienten(objetivo, herramienta, operacion, resultado):
             """(largo del común, ¿difiere el resultado?) sobre el rayo por `punto`; None si no se puede saber."""
             linea = gp_Lin(gp_Pnt(*punto), gp_Dir(*(1.0 if k == eje else 0.0 for k in range(3))))
             en_a, en_b, en_r = a(linea), b(linea), r(linea)
-            if en_a is None or en_b is None or en_r is None:
+            if en_a is None or en_b is None:
                 return None
             comun = sum(max(0.0, min(q, t) - max(p, s)) for p, q in en_a for s, t in en_b)
+            if en_r is None:     # B-2425: las entradas se leen y el resultado no: puede estar roto, no solo rozado
+                return comun, True
             largo_a, largo_b, largo_r = (sum(q - p for p, q in tramos) for tramos in (en_a, en_b, en_r))
             esperado = {"unir": largo_a + largo_b - comun, "cortar": largo_a - comun, "intersecar": comun}[operacion]
             return comun, abs(largo_r - esperado) > _HOLGURA_RAYO
@@ -1711,6 +1772,7 @@ def _rayos_desmienten(objetivo, herramienta, operacion, resultado):
 
         def desmiente(grupo):
             total = medidos = tocan = malos = fuera = 0
+            perdidos = max(2, 0.02 * sum(g[0] ** 2 for g in grupo))      # con más malos que esto ya no puede pasar
             for lado, eje, u, v, (u0, u1), (v0, v1) in grupo:
                 if u1 <= u0 or v1 <= v0:
                     continue
@@ -1729,6 +1791,8 @@ def _rayos_desmienten(objetivo, herramienta, operacion, resultado):
                         if difiere and not en_el_borde(punto, eje):
                             malos += comun > _HOLGURA_RAYO
                             fuera += comun <= _HOLGURA_RAYO
+                            if fuera > 2 or malos > perdidos:
+                                return True
             return medidos < total / 2 or fuera > 2 or malos > max(2, 0.02 * tocan)
 
         return any(desmiente(g) for g in grupos)
@@ -1745,14 +1809,15 @@ def _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos, **
     empalme que hoy entra sigue entrando; sobre la B-spline, no). Después, pasadas sueltas (la de siempre, la
     herramienta en NURBS, la tolerancia difusa) y recién al final los reintentos; si nada da, el error.
     Sobre una pared ya pasada a B-spline por una booleana anterior (marcada, `_MARCA_PARED`) la segunda salía mal y
-    callada: ahí vale la de siempre solo si los rayos no la desmienten."""
+    callada, y lo mismo contra la de un Vaciado de contorno libre (`_MARCA_VACIADO`, B-2425): ahí vale la de siempre
+    solo si los rayos no la desmienten; si no, se gira la costura de la herramienta (`_girar_costura`)."""
     convertidas = objetivo, herramienta        # con `volumenes` son analíticas: ni se miran las caras
     if volumenes is None and not _SIN_CONTRAPRUEBA.get():
         convertidas = _sin_desfasadas(objetivo), _sin_desfasadas(herramienta)
     de_siempre, hecha = [], []
     if convertidas[0] is objetivo and convertidas[1] is herramienta:
         resultado = _reintentar_booleana(objetivo, herramienta, operacion, volumenes, de_siempre, **modo)
-        if not (volumenes is None and not _SIN_CONTRAPRUEBA.get() and _tiene_pared_convertida(objetivo, herramienta)
+        if not (not _SIN_CONTRAPRUEBA.get() and _hay_que_contraprobar(objetivo, herramienta)
                 and _rayos_desmienten(objetivo, herramienta, operacion, resultado)):
             if avisos is not None:
                 avisos.extend(de_siempre)
@@ -1777,17 +1842,31 @@ def _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos, **
             pellizcadas.append(r)
         return r if problema is None else None
 
+    def girada(entradas, grados):
+        otra = _girar_costura(entradas[1], grados)
+        return None if otra is None else pasada((entradas[0], otra))
+
     def mal(r):
         return r is None or _rayos_desmienten(*convertidas, operacion, r)
 
     caminos = (
         lambda: pasada(convertidas),
         lambda: pasada((objetivo, herramienta)),
+        lambda: girada((objetivo, herramienta), 100),     # B-2425: la misma herramienta con la costura en otro lado
+        lambda: girada(convertidas, 100),
+        lambda: girada((objetivo, herramienta), 200),
         lambda: pasada((objetivo, herramienta), nurbs=True),
         lambda: pasada(convertidas, nurbs=True),
         lambda: pasada(convertidas, fuzzy=1e-4),     # la única que se malla entera en un agujero del engranaje
         siempre,
     )
+    if hecha:       # no había nada que convertir y los rayos ya desmintieron la de siempre: no se repite esa pasada
+        caminos = (
+            lambda: girada(convertidas, 100),
+            lambda: girada(convertidas, 200),
+            lambda: pasada(convertidas, nurbs=True),
+            lambda: pasada(convertidas, fuzzy=1e-4),
+        )
     buena = None
     for i, camino in enumerate(caminos):
         try:
