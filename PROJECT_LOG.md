@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-28 · Traspaso Auditor_rosca (cerrado).** Rosca auditada en d6a9106d, sin código: 13 fallas = B-2437 a B-2448 y B-530. Detalle: `~/coordinador/auditor_rosca/informe.md`. Falta: Windows, Fusion en agujeros (B-2437) y que Gerardo decida nivel 1.
 - **2026-12-28 · B-2286/B-2287.** Solevación con línea central recta: área por spline natural, 7.539,8 contra 7.543,67 mm³ de Fusion; tres círculos iguales ya no se autointersecan. `test_b2286_linea_central_recta.py`.
 - **2026-12-28 · B-2318.** La segunda medida de las booleanas va cara por cara y si no converge rechaza: 269 s → 10 s. `test_b2318_segunda_medida_sin_fin.py`.
 - **2026-12-28 · B-2204.** Solevado guardado con condición y sin guías: la autointersección avisa. `test_b2202_guardado_que_se_cruza.py`.
