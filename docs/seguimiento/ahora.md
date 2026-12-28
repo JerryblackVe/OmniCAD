@@ -4,19 +4,16 @@ La única cola de trabajo. Lo que no está acá no se toma. Ordena este archivo.
 Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJECT_LOG.md`. Quién toma qué: [secciones.md](secciones.md).
 
 **Nivel 1 · Para la versión nueva (Gerardo, 24/12: la versión espera a Solevación y Vaciado; «Solo los 14», más B-2161) faltan:**
-- Ventana, en Windows: B-2137 (10 arranques limpios con el instalador).
-- B-1085, B-2022, el instalador y la vuelta del Auditor (de lo nuevo entra solo lo grave: dice bien y la pieza está mal, o falla una pieza común con las opciones de fábrica).
-- Calcomanía (Lienzo no frena: Gerardo, 26/12, «si me equivoque es calcomania»): B-2364 a B-2366, B-2368 a B-2370, P-623 y lo que halle el Auditor («no puede salir la versión 0.5 si esto no funciona 100%»).
-- VERSION, instalador final, portón y humo.
+- B-1085 (ver el Asistente en la app instalada) y publicar, con el «sí» de Gerardo.
 
 ## Ahora (metas de Fusion: `~/coordinador/decisiones_14.md`, en el servidor)
 
 | Sesión | Nivel | Ítem | Qué |
 |---|---|---|---|
-| Sólido | 1 | B-2382 | Calcomanía: después B-2383 y B-2385 |
-| Velocidad | 2 | B-1976 | Después B-2305 (resto), B-2304, B-2306, B-2313 y B-2314 |
-| Ventana | 1 | B-2364 | Calcomanía: después B-2365, B-2366, B-2370, P-623, B-2381 y B-2137 |
-| Auditor | 1 | Vaciado | Auditoría propia |
+| Sólido | 2 | B-2286 | Después B-2287 y B-2346 (falta Windows) |
+| Velocidad | 2 | B-2355 | Después P-625 |
+| Ventana | 2 | B-2371 | Pantalla de Lienzo: espera el OK de Gerardo; con B-2378, B-2395 y B-2396 |
+| Auditor | 1 | Vaciado | Último barrido de la 0.5.0 |
 
 ## Sigue (en orden, por sesión)
 
@@ -29,7 +26,7 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 
 ## Esperan integrar
 
-`item/TANDA-27` (incluye la 26), a `main`. Falta ver en Windows lo último: B-2155 a B-2157 con el instalador y la ventana (lista nocturna).
+`item/V050` (la 0.5.0), a `main`: después, la tanda 28 (lista en `~/coordinador/decisiones_14.md`).
 
 ## Esperan algo
 
