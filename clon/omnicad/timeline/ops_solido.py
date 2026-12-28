@@ -75,7 +75,8 @@ def _exigir_sin_autointersecciones(ctx, forma, que, causa, antes=None, *, superf
             return
         n -= n_antes
     if n > 0 and avisar:
-        ctx.aviso(f"{que} se autointerseca.")
+        if (texto := f"{que} se autointerseca.") not in ctx.avisos:     # B-2204: el kernel puede haberlo anotado ya
+            ctx.aviso(texto)
     elif n > 0:
         raise ErrorOperacion(f"⚠ {que} se autointerseca ({n}): {causa}")
 
@@ -336,6 +337,7 @@ class OpSolevacion(_OpCrear):
         central = _aristas(self.p["linea_central"], estado)[1] if self.p["linea_central"] else None
         version = _version_de(self.p, "version_solevacion", self.PARAMS["version_solevacion"])
         avisos, notas = [] if version == 1 else None, []       # avisos None: lo que no se puede, es error
+        guardado = version < self.PARAMS["version_solevacion"]   # B-2202: sus autointersecciones avisan
         try:
             forma = _sc().solevar(secciones, avisos=avisos, version=version, notas=notas, carriles=[c[0] if len(c) == 1 else c for c in carriles], linea_central=central,
                                   cerrada=self.p["cerrada"], reglada=self.p["reglada"],
@@ -344,7 +346,7 @@ class OpSolevacion(_OpCrear):
                                   condiciones_medias={int(k): self._condicion(None, ctx, estado, cond)
                                                       for k, cond in (self.p.get("condiciones_medias") or {}).items()},
                                   fusionar_tangentes=bool(self.p.get("fusionar_tangentes")),
-                                  condicion_exacta=bool(self.p.get("condicion_exacta")))
+                                  condicion_exacta=bool(self.p.get("condicion_exacta")), avisar_cruces=guardado)
         except geo.ErrorGeometria as e:
             raise con_nombre_de_perfil(e, self.p["secciones"], estado) from None
         for texto in [*(avisos or ()), *notas]:
@@ -355,7 +357,7 @@ class OpSolevacion(_OpCrear):
             ctx, forma, "La solevación",
             "la superficie se pisa entre los perfiles. Probá perfiles menos girados entre sí, una línea central más "
             "abierta o, si es cerrada, perfiles que no obliguen a volver cruzando el cuerpo.",
-            avisar=version < self.PARAMS["version_solevacion"])
+            avisar=guardado)
         self._aplicar(estado, ctx, forma)
 
 

@@ -5,6 +5,7 @@ from test_solido23_solevacion_receta_vieja import _circulos, _curva, _ok, _perfi
 
 from omnicad.api import llamar
 from omnicad.api.sesion import Sesion
+from omnicad.nucleo import revision
 from omnicad.timeline import ops_solido
 from omnicad.timeline.documento import Documento
 
@@ -26,3 +27,21 @@ def test_b2202_con_autointersecciones_lo_guardado_avisa_y_lo_nuevo_falla(monkeyp
     assert not nuevo["ok"] and "se autointerseca (1)" in nuevo["mensaje"], nuevo
     monkeypatch.undo()
     _ok(sesion, "run_operation", type=tipo, params=params)
+
+
+def test_b2204_con_condicion_y_sin_guias_lo_guardado_avisa_y_lo_nuevo_falla(monkeypatch):
+    """B-2204: `solevar` tiene su propio control cuando hay condición y no hay guías."""
+    sesion = Sesion()
+    params = {"secciones": [_perfil(sesion, _circulos(sesion, z, r)) for z, r in ((0, 10), (40, 6))],
+              "condicion_inicio": {"tipo": "direccion", "angulo": "0 deg", "peso": "1"}}
+    receta = sesion.doc.a_dict()
+    receta["operaciones"].append({"tipo": "solevacion", "id": "guardado", "nombre": "Guardada",
+                                  "params": {**params, "version_angulo": ops_solido.OpSolevacion.PARAMS["version_angulo"],
+                                             "version_tope": 2, "version_solevacion": 5}})
+    receta["marcador"] = len(receta["operaciones"])
+    monkeypatch.setattr(revision, "_autointersecciones_seguras", lambda *a, **k: (1, [{"mensaje": "cara"}], True))
+    resultado = Documento.desde_dict(receta).resultados[-1]
+    assert resultado.estado == "aviso" and resultado.mensaje.count("se autointerseca.") == 1, resultado.mensaje
+    assert _volumen(Documento.desde_dict(receta)) > 0
+    nuevo = llamar(sesion, "run_operation", {"type": "solevacion", "params": params})
+    assert not nuevo["ok"] and "se autointersecta." in nuevo["mensaje"], nuevo
