@@ -10,9 +10,8 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 
 | Sesión | Nivel | Ítem | Qué |
 |---|---|---|---|
-| Sólido | 2 | B-2346 | En `item/B-2344`; falta Windows |
-| Velocidad | 2 | B-2355 | Después P-625 |
-| Ventana | 2 | B-2371 | Pantalla de Lienzo: espera el OK de Gerardo; con B-2378, B-2395 y B-2396 |
+| Rosca | 2 | B-2438 | En `item/B-2438`: espera el OK de Gerardo a la imagen |
+| Maestro | 2 | `item/V051` | Probar la tanda junta; medir P-584 en la PC |
 | Auditor | 2 | Vaciado | Auditar lo de la tanda 28 cuando esté junto |
 
 ## Sigue (en orden, por sesión)
@@ -20,7 +19,7 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 | Sesión | Ítems |
 |---|---|
 | Sólido | **Nivel 2:** B-549, B-548, B-2151, B-2152 |
-| Velocidad | **Nivel 2:** B-1976, B-2304, B-2305 (resto), B-2306, B-2313, B-2314 |
+| Velocidad | **Nivel 2:** B-1976, P-625, B-2304, B-2305 (resto), B-2306, B-2313, B-2314 |
 | Ventana | **Nivel 2:** B-2150, B-2102, B-2108, B-2134, B-2158 |
 | Boceto | **Nivel 2:** B-2249, B-2250 y los demás de bocetos |
 

@@ -13,6 +13,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Solevación:** un diseño guardado con condición de borde ya no falla por «se autointersecta»: avisa.
 - **Booleanas:** un cortar, unir o intersecar imposible ya no puede tardar minutos en avisarlo.
 - **Plugins (Linux):** con varios OmniCAD abiertos a la vez, los pasos de plugin ya no fallan ni se pierden.
+- **Vaciado:** con esquinas «Afilado», ahora avisa cuando un empalme deja la pared más fina que la pedida junto a la boca.
+- **Análisis de sección:** si elegís cuerpos, se corta solo esos; si borrás lo que usaba, avisa y pide otro; el rayado se ve igual de separado en todas las piezas y con cualquier zoom.
+- **Lienzo:** en un diseño vacío se muestran los tres planos, grandes y fáciles de elegir, y el color del plano ya no tapa la imagen.
 
 ## [0.5.0] — 2026-12-28
 

@@ -861,7 +861,7 @@ class SelectorPlano(QWidget):
         for ref, texto in self.NOMBRES:
             # Con la cara del secundario: el QSS global solo redondea el QPushButton y sobre el visor se leía como texto suelto.
             b = QPushButton(texto, objectName="boton_secundario")
-            b.setToolTip(f"Plano {ref}: dibujar sobre el plano {texto.split()[0].lower()}")
+            b.setToolTip(f"Plano {ref}: elegir el plano {texto.split()[0].lower()}")
             b.setFocusPolicy(Qt.NoFocus)           # el foco queda en el visor: Esc sigue cancelando
             b.clicked.connect(lambda _=False, r=ref: self.elegido.emit(r))
             fila.addWidget(b)

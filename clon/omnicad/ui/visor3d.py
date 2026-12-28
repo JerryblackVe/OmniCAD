@@ -278,6 +278,7 @@ def _color_plano():
 
 # B-775: Fusion acerca 1,111× (= 1/0,9) por muesca, fijo y sin aceleración (E11, mouse real: 3 muescas → 1,37×, 10 → 2,87×).
 ZOOM_MUESCA = 1 / 0.9
+PX_PLANO_VACIO = 140     # B-2396: lado en pantalla de los planos de origen en un diseño vacío
 # El zoom arrastrando no cambia: 0,88 cada 30 px, expresado en muescas de ZOOM_MUESCA.
 PX_ZOOM_ARRASTRE = 30 * math.log(ZOOM_MUESCA) / math.log(1 / 0.88)
 
@@ -843,6 +844,7 @@ class Visor3D(QOpenGLWidget):
         self.forzar_orto = False           # vistas fijas de "Vistas múltiples" (superior, frontal, derecha)
         self.fov = 40.0
         self.modo = None   # None | orbita | encuadre | zoom | ventana | mirar | elegir_plano
+        self.pide_plano = False   # B-2378: una tarjeta ofrece los planos de origen (diseño sin cuerpos)
         self._tecla_nav = None              # F2/F3/F4 mantenida: el preset de ratón «Inventor» navega con el izquierdo
         self._mallas = []                  # [dict(v, n, seg, indice, id, color, tipo)] de los cuerpos visibles
         self.caras_pintadas = []           # [(id de cuerpo, v, n, color)]: caras con aspecto propio, sobre su cuerpo
@@ -1692,10 +1694,14 @@ class Visor3D(QOpenGLWidget):
 
     # ------------------------------------------------------------ elegir planos y caras
     def _lado_planos(self):
-        """Lado predeterminado en mm: proporción de origen de B-762 con el mínimo de B-931."""
+        """Lado predeterminado en mm: proporción de origen de B-762 con el mínimo de B-931. Sin nada dibujado no hay
+        con qué comparar: miden lo mismo en pantalla con cualquier zoom, para poder clicarlos (B-2396)."""
         caja = self._caja_escena()
-        ancho = 0.0 if caja is None else float(np.max(caja[1] - caja[0]))
-        return max(10.0, 0.4 * ancho) * {"chico": 0.75, "normal": 1.0, "grande": 1.5}.get(
+        if caja is None:
+            lado = PX_PLANO_VACIO / self.px_por_mm()
+        else:
+            lado = max(10.0, 0.4 * float(np.max(caja[1] - caja[0])))
+        return lado * {"chico": 0.75, "normal": 1.0, "grande": 1.5}.get(
             self.config.tamano_planos, 1.0)
 
     def _tam_planos(self):
@@ -1706,7 +1712,7 @@ class Visor3D(QOpenGLWidget):
         """True solo al pedir un plano de boceto (Crear boceto / redefinir su plano). En Fusion los planos de
         origen son una opción más entre caras planas y planos de trabajo: no se agrandan ni tapan la pieza al
         abrir un comando cuyo campo solo acepta un plano entre otras referencias (B-626)."""
-        return self.modo == "elegir_plano"
+        return self.modo == "elegir_plano" or self.pide_plano
 
     def plano_visible(self, ref):
         cfg, vis = self.config, self.config.visibilidad
