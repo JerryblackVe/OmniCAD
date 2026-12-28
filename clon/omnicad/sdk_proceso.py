@@ -248,8 +248,8 @@ def _arranque_linux(argv, confinar):
             previo = _SONDEOS_LINUX[clave]
     if previo is not True:
         raise SinAislamiento(f"el intérprete no arranca dentro del aislamiento ({previo[1]})")
-    # `envolver_python` quita la `.aislamiento` vacía que dejó el arranque anterior (B-1294). Si sigue ahí es que algo
-    # la ocupó (un plugin que quiere que el lanzador falle): se rechaza el arranque, nunca se suelta el aislamiento (B-1631).
+    # `envolver_python` quita una `.aislamiento` vacía (B-1294). Si sigue ahí es que algo la ocupó (un plugin que quiere
+    # que el lanzador falle): se rechaza el arranque, nunca se suelta el aislamiento (B-1631).
     envuelto = _envolver(trabajo, comando, [str(p) for p in lecturas], pythonpath)
     try:
         os.lstat(trabajo / ".aislamiento")          # no `lexists`: sin permiso sobre la carpeta diría «no existe» (chmod 0)
