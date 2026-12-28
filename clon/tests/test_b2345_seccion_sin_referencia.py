@@ -40,6 +40,31 @@ def _con_plano(s):
     return {"tipo": "plano", "id": op}, op
 
 
+def test_retroceder_el_historial_no_avisa(tmp_path):
+    """Antes del paso de la referencia la sección no se ve, pero no falta nada: sin aviso, ni al retroceder ni al volver."""
+    app = QApplication.instance() or QApplication([])
+    s = api.Sesion()
+    _llamar(s, "create_box", length=10, width=10, height=10)
+    ref, _paso = _con_cara(s)
+    s.doc.agregar_analisis("seccion", {"plano": ref, "desfase_mm": -5.0, "rayado": True}, "Corte")
+    v = VentanaPrincipal(s.doc, prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
+    v.show()
+    avisos = []
+    v.aviso_flotante = lambda texto, *a, **k: avisos.append(texto)
+    try:
+        for marcador, cortes in ((1, 0), (2, 1)):
+            v.doc.mover_marcador(marcador)
+            app.processEvents()
+            v.aplicar_analisis()
+            assert len(v.visor.cortes) == cortes
+        assert not [a for a in avisos if "Corte" in a]
+    finally:
+        v.doc.modificado = False
+        v.close()
+        v.deleteLater()
+        app.processEvents()
+
+
 @pytest.mark.parametrize("armar", [_con_cara, _con_plano])
 def test_borrar_la_referencia_avisa_y_la_tarjeta_no_deja_aceptar(armar, tmp_path):
     app = QApplication.instance() or QApplication([])

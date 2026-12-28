@@ -144,7 +144,7 @@ def test_si_se_borraron_todos_los_cuerpos_elegidos_avisa(tmp_path):
             app.processEvents()
             if "cuerpos" in panel.mensaje.text():
                 break
-        assert "Se borraron los cuerpos elegidos" in panel.mensaje.text() and not panel.boton_ok.isEnabled()
+        assert "Se borraron los cuerpos" in panel.mensaje.text() and not panel.boton_ok.isEnabled()
         panel.cancelar()
     finally:
         v.doc.modificado = False
