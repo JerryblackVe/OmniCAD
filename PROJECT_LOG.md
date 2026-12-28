@@ -1,4 +1,11 @@
 ## Registro
+- **2026-12-28 · Versión 0.5.0 · Calcomanía.** B-2364 a B-2366, B-2368 a B-2370, B-2377, P-623: se ve al elegirla, sigue al mouse y a la cara, medidas al día y botón «Cubrir toda la cara». `test_b2364…`, `test_b2365…`, `test_b2368…`, `test_p623…`; visto en Windows.
+- **2026-12-28 · Versión 0.5.0 · Calcomanía en copias.** B-2381 (imagen enorme), B-2382 (previa), B-2383 (escala), B-2385 (plugins), B-2391 (más de 24 copias). `test_b2381…`, `test_b2382…`, `test_b2385…`, `test_b2391…`.
+- **2026-12-28 · Versión 0.5.0 · Boceto 3D.** B-2380: el ángulo se mide desde la punta común; P-624: arco, líneas y flechas de las cotas. `test_b2380_angulo_esquina_3d`, `test_p624_dibujo_cotas3d`; imagen aprobada por Gerardo.
+- **2026-12-28 · Versión 0.5.0 · Cortes en un vaciado.** B-2402, B-2413, B-2425: cortes bien o con error claro, también girados y en serie. `test_b2402_corte_desfasada`, `test_b2425_corte_costura`. Auditor: 102/102, 52/52 y 2420 cortes en 962cc5db.
+- **2026-12-28 · Versión 0.5.0 · Vaciado y STL.** B-2393: mismo resultado en Windows y Linux, sin depender del reloj (`test_b1063_vaciado_solevacion`). B-2411: STL cerrado o aviso «quedó con huecos en la malla». `test_b2411_stl_cerrado`, `test_b2411_vaciado_sin_escalones`.
+- **2026-12-28 · Versión 0.5.0 · Asistente y plugins.** B-2405: con OpenCode 1 y 2 le llegan sus herramientas (`test_asistente_agente_local`). B-2415: el clic usa lo escrito (`test_b2415_clic_sin_espera`). B-2137: arranques limpios con el instalador (`test_b2137…`).
+- **2026-12-28 · Versión 0.5.0 · Pruebas.** B-2084: `test_b341_engrosar_filete` ya no depende de la carga. Candidata 71957abe: 8 de 8 piezas reales; los 4 plugins de fábrica se probaron en Windows sobre una candidata anterior.
 - **2026-12-26 · Boceto 24/12 en la 0.5.0 (OK de Gerardo).** BOCETO-39A, 41, 43, 44 y 50: cerradas B-2138, B-2234, B-2237, B-2228, B-2227, B-2250, B-2249, B-2262, B-1903, B-1924, B-1900, P-582, P-224, BOC-85, BOC-86. `test_boceto_cola_44`, `test_boceto_50_*`, `test_boceto_41_pared`, `test_boceto_b1924`, `test_arrastre_sin_romper`.
 - **2026-12-26 · Empalme de línea acotada con spline.** Al juntar P-582 con el empalme de splines quedaba torcido (radio 2,61 en vez de 3); corregido en `boceto_esquinas.py`, prueba en `test_boceto_50_empalme_spline`. Altas B-2372 a B-2376.
 - **2026-12-26 · Limpieza del seguimiento (OK de Gerardo).** Resueltas: B-961, B-1020, B-1021, B-1333, B-1335, B-1755, B-1803, B-1804, B-1919, B-1990, B-2067 (estas dos sin test propio), P-35, P-36, P-40, SC20, ASM-19, P-27-13, T-18. Evidencia por ID: `docs/auditorias/auditoria_seguimiento_2026-12-26_veredictos.tsv`.
@@ -3228,6 +3235,16 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-28] Un control más estricto se prueba también contra lo que ANTES salía bien, en X, Y y Z, girado y con cortes en serie: puede volver error uno bueno. · Evidencia: 717cf665, guitarra de 1 mm, B-2425.
+- [2026-12-28] Comparar entradas y resultado con la misma clase de cara: el lector de rayos pierde cruces sobre la pared desfasada. · Evidencia: `_rayos_desmienten`, 962cc5db.
+- [2026-12-28] Que dos vías del kernel den lo mismo no prueba que esté bien: comprobar contra las entradas y contra la malla fina (5 % de tolerancia tapó errores de 4 %). · Evidencia: B-2413, trébol.
+- [2026-12-28] Un tope por reloj en una booleana hace que el resultado dependa de la carga de la PC. · Evidencia: B-2393, Windows contra Linux.
+- [2026-12-28] Auditar Vaciado incluye exportar a STL y contar bordes abiertos, no solo volumen y `es_valida`. · Evidencia: B-2411.
+- [2026-12-28] Antes de sumar un atributo a `Cuerpo`, mirar `documento._cambios_de_cuerpos`: uno de más apaga la caché de apertura. · Evidencia: B-2385.
+- [2026-12-28] Una rama que le llega directo a Gerardo no se usa para mezclar: se prueba antes en otra. · Evidencia: `item/V050-PRUEBA`, 27/12.
+- [2026-12-28] Las suites largas se lanzan después de la muestra de regresiones del Auditor. · Evidencia: 717cf665, corrida cortada el 28/12.
+- [2026-12-28] La VM 2222 no tiene git: `test_tests_afectados` y `test_vps` dan rojo ahí; los plugins aislados se prueban con escritorio (`winvm.sh ventana`), por SSH `_ctypes` da 1114. · Evidencia: win_0d8d/, 36 rojos.
+- [2026-12-28] Matar procesos solo por el PID anotado al lanzar, nunca por patrón. · Evidencia: 28/12, `pgrep -f`.
 - [2026-12-23] Al cambiar cómo se arma una forma, corré recetas viejas en main y en la rama: sacar el camino de reserva dejó triángulo→hexágono con riel sin cuerpo. · Evidencia: `test_solido23` › `test_receta_vieja_con_un_riel_…`.
 - [2026-12-22] `img.constBits()` no retiene la `QImage`: guardarla en una variable antes de `np.frombuffer`, nunca sobre un temporal. · Evidencia: `tests/test_b1932_icono_imagen_viva.py`.
 - [2026-12-22] En `ui/`, un hilo que capture la ventana, el documento o un panel se arma con `basura.hilo`, no con `threading.Thread`; incluye callbacks entregados a hilos de otros módulos. · Evidencia: `tests/test_b1591_hilos_sin_widget.py`.
