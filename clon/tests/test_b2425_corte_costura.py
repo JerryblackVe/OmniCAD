@@ -79,6 +79,19 @@ def test_una_astilla_que_los_rayos_salteaban_por_impar_no_sale_callada():
     assert queda(corte, 1, 5.03, -8.8) < 0.05
 
 
+@pytest.mark.lento
+def test_un_corte_bueno_no_se_desmiente_por_cruces_que_el_lector_pierde_en_la_desfasada():
+    """Guitarra vaciada 1 mm, sin girar: sobre la pared desfasada (cortada o no) el lector de rayos pierde cruces lejos del
+    agujero; se comparaba contra la pieza convertida y un corte limpio salía «no da un resultado creíble»."""
+    forma = TopoDS_Shape()
+    with gzip.open(Path(__file__).parent / "datos" / "b2425_guitarra_pared.brep.gz") as archivo:
+        BRepTools.Read_s(forma, io.BytesIO(archivo.read()), BRep_Builder())
+    eje = gp_Ax2(gp_Pnt(-14.37, -60, 5.03), gp_Dir(0, 1, 0))
+    corte = geo.booleano(forma, BRepPrimAPI_MakeCylinder(eje, 1.5, 120).Shape(), "cortar")
+    assert geo.es_valida(corte)
+    assert queda(geo._sin_desfasadas(corte), 1, -14.37, 5.03) < 0.05
+
+
 def test_girar_la_costura_no_cambia_la_herramienta_y_solo_gira_las_de_revolucion():
     cilindro = geo.cilindro(2, 10, (1, 2, 3), (1, 1, 0))
     girado = geo._girar_costura(cilindro, 100)

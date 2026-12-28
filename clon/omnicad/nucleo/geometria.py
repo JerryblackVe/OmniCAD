@@ -1735,7 +1735,9 @@ def _rayos_desmienten(objetivo, herramienta, operacion, resultado):
         # shortcut: el costo crece con los sólidos (50 agujeros en un vaciado de spline suman 20 s); si molesta, _RAYOS_MINIMO
         partes = solidos(herramienta)
         b = lector(herramienta) if len(partes) == 1 else unidos([lector(p) for p in partes])
-        a, r = lector(objetivo), lector(resultado)
+        # B-2425: el resultado, con la misma clase de cara que las entradas convertidas: sobre la desfasada el lector pierde
+        # cruces (también sobre la pieza sin tocar) y un corte bueno salía desmentido.
+        a, r = lector(objetivo), lector(_sin_desfasadas(resultado))
         o, h = extremos(objetivo), extremos(herramienta)
         # La rala de la pieza y, si la herramienta sobresale de costado, otra sobre las dos juntas (en Unir, lo que saca hacia
         # ahí). Aparte y no en lugar de la primera: una herramienta enorme la dejaría sin rayos sobre la pieza.
