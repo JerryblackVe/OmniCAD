@@ -8,7 +8,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ## [No publicada]
 
-## [0.5.0] — 2026-12-26
+## [0.5.0] — 2026-12-28
 
 ### Lo principal
 - **Vaciado mucho más confiable:** salen muchas piezas que antes daban error y se corrigieron casos en que daba por buena una pieza casi maciza o mal vaciada.

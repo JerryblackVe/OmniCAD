@@ -18,7 +18,7 @@ jobs:
     # Corre ruff y pytest (AGENTS.md › Cómo verificar) antes de armar o publicar nada.
     # En 6 máquinas: en una sola, la memoria crece hasta matar al runner a la hora de tests (v0.2.0, dos veces).
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -69,7 +69,9 @@ jobs:
       - name: Dependencias
         run: |
           python -m venv clon/.venv
-          clon/.venv/Scripts/python.exe -m pip install -r clon/requirements.txt -r clon/requirements-dev.txt
+          clon/.venv/Scripts/python.exe -m pip install -r clon/requirements.txt -r clon/requirements-dev.txt -r instalador/requisitos.txt
+          # Con Rust, como el instalador que se publica (P-258).
+          clon/.venv/Scripts/python.exe -c "import sys; sys.path.insert(0, 'instalador'); import armar; armar.compilar_rust()"
       - name: Ruff
         run: .venv/Scripts/python.exe -m ruff check .
         working-directory: clon    # el criterio vive en clon/pyproject.toml › [tool.ruff.lint]
