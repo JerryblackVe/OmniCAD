@@ -72,7 +72,7 @@ def test_aceptar_despues_de_cambiar_algo_usa_las_reglas_de_hoy(ventana):
     v.editar_operacion(_solevacion(v.doc).id)
     v.panel.set_valor("cadena", True)                 # estaba en False
     _aceptar(v)
-    assert _solevacion(v.doc).p["version_solevacion"] == 6
+    assert _solevacion(v.doc).p["version_solevacion"] == 7
     assert geo.volumen(_cuerpo(v.doc)) != pytest.approx(volumen, rel=1e-3)
 
 

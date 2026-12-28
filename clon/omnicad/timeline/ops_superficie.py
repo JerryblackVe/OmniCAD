@@ -255,7 +255,7 @@ class OpSupSolevacion(_OpSuperficie):
     TIPO, ETIQUETA, ICONO = "sup_solevacion", "Solevación de superficie", "⌓"
     PARAMS = {"secciones": [], "cerrada": False, "reglada": False, "carriles": [], "linea_central": [],
               "condicion_inicio": None, "condicion_fin": None, "condiciones_medias": {}, "fusionar_tangentes": False,
-              "cadena": False, "condicion_exacta": False, "version_angulo": 2, "version_tope": 2, "version_solevacion": 6,
+              "cadena": False, "condicion_exacta": False, "version_angulo": 2, "version_tope": 2, "version_solevacion": 7,
               "operacion": "nuevo"}
     OPCIONES = {"operacion": {"nuevo": "Cuerpo nuevo", "componente_nuevo": "Componente nuevo"}}
     REFS = ("secciones", "carriles", "linea_central")

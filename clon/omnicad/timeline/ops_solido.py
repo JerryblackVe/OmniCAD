@@ -287,7 +287,7 @@ class OpSolevacion(_OpCrear):
     PARAMS = {"secciones": [], "carriles": [], "linea_central": [], "cerrada": False, "reglada": False,
               "operacion": "nuevo", "objetivos": [], "condicion_inicio": None, "condicion_fin": None,
               "fusionar_tangentes": False, "condiciones_medias": {}, "cadena": False, "version_angulo": 2,
-              "condicion_exacta": False, "version_tope": 2, "version_solevacion": 6}      # H-91: las recetas viejas siguen con secciones auxiliares
+              "condicion_exacta": False, "version_tope": 2, "version_solevacion": 7}      # H-91: las recetas viejas siguen con secciones auxiliares
     OPCIONES = {"operacion": {**OPERACIONES_CUERPO, "componente_nuevo": "Componente nuevo"}}
     REFS = ("secciones", "carriles", "linea_central")
     # P-147d: el ángulo de despegue, desde la normal

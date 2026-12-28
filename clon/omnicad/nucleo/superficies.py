@@ -2222,7 +2222,7 @@ def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), li
         from . import solidos_crear as sc
         secs = _con_condiciones(secs, condicion_inicio, condicion_fin, condiciones_medias) if condiciones else secs
         forma = sc.solevar([x[1] for x in secs], linea_central=_alambre_unico(linea_central, "La línea central"), solido=False,
-                           avisos=avisos)
+                           avisos=avisos, version=max(version, 6))     # antes no la pasaba: lo guardado iba con la 6
     elif condiciones and (cupula := _cupula(secs, condicion_inicio, condicion_fin, False)) is not None:
         forma = cupula
     else:
