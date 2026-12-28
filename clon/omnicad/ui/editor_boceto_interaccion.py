@@ -8,7 +8,7 @@ from functools import partial, wraps
 import numpy as np
 from PySide6.QtGui import QBrush
 
-from . import boceto_plugins
+from . import boceto_placa, boceto_plugins
 from .editor_boceto_comun import (
     Arco,
     Circulo,
@@ -1400,17 +1400,31 @@ class LienzoInteraccionMixin:
         clave = (self._firma_camara(), self.width(), self.height(), dpr, tuple(capa), tuple(cuadros), self.caja_hoja,
                  None if fuera is None else fuera[0].tobytes())
         if clave != self._capa_clave:
-            img, q = self._imagen_capa()
+            img, q = self._imagen_curvas(capa, fuera)
+            self._dibujar_cuadros(q, cuadros)
+            q.end()
+            self._capa_clave, self._capa_img = clave, img
+        p.drawPixmap(0, 0, self._capa_img)
+
+    def _imagen_curvas(self, capa, fuera):
+        """(imagen con las curvas, pintor sobre ella). P-584: las traza la placa de video; si no puede, como siempre."""
+        def trazar(q):
             self._trazar_capa(q, capa)
             if fuera is not None:        # B-1377: lo que sale de la cara va en rojo, encima del color de la curva
                 (ax, ay), (bx, by) = self._uv_px(fuera[0]), self._uv_px(fuera[1])
                 q.setPen(QPen(color_lienzo("conflicto"), 3.5))
                 for t in zip(ax.tolist(), ay.tolist(), bx.tolist(), by.tolist(), strict=True):
                     q.drawLine(QPointF(t[0], t[1]), QPointF(t[2], t[3]))
-            self._dibujar_cuadros(q, cuadros)
-            q.end()
-            self._capa_clave, self._capa_img = clave, img
-        p.drawPixmap(0, 0, self._capa_img)
+        dpr = self.devicePixelRatioF()
+        hecha = boceto_placa.imagen(max(1, round(self.width() * dpr)), max(1, round(self.height() * dpr)), dpr, trazar)
+        if hecha is None:
+            img, q = self._imagen_capa()
+            trazar(q)
+            return img, q
+        img = QPixmap.fromImage(hecha)
+        q = QPainter(img)
+        q.setRenderHint(QPainter.Antialiasing)
+        return img, q
 
     def _imagen_capa(self):
         """(imagen transparente del tamaño del lienzo en píxeles de pantalla, pintor sobre ella)."""
