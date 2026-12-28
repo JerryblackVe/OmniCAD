@@ -122,6 +122,14 @@ jobs:
           clon/.venv/bin/python -m pip install -r clon/requirements.txt -r instalador/requisitos.txt
       - name: Armar el AppImage
         run: clon/.venv/bin/python instalador/armar.py
+      - name: Los plugins de fábrica cargan en el AppImage (B-2430)
+        # Los tests corren desde el código; el aislamiento de plugins de la app armada solo se prueba acá.
+        run: |
+          app=(instalador/dist/*.AppImage)
+          HOME="$(mktemp -d)" "${app[0]}" --appimage-extract-and-run cli tools > herramientas.txt 2> errores.txt
+          cat errores.txt
+          if grep -q "No se pudo cargar" errores.txt; then exit 1; fi
+          grep -q "plugin_organizador_3d__" herramientas.txt
       - uses: actions/upload-artifact@v4
         with:
           name: linux

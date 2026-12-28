@@ -17,6 +17,8 @@ SOLO_EN_LA_PC = (
     "test_el_resultado_que_se_autointerseca_es_un_error_y_no_un_cuerpo[solevacion_linea_central_en_s",          # B-2322
     "tests/test_b1063_vaciado_solevacion.py::"
     "test_el_vaciado_con_cara_quitada_que_el_kernel_no_termina_se_corta_igual",
+    "tests/test_desfase_cadena_abierta.py::"
+    "test_b857_el_segundo_desfase_sobre_el_logo_ya_desfasado_no_cae_al_kernel",        # 15,2 s de CPU con tope de 15
     "tests/test_todo_paralelo.py::test_paralelo_corre_dos_a_la_vez_y_arranca_por_la_mas_larga",
 )
 
