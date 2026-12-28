@@ -3,8 +3,8 @@
 La única cola de trabajo. Lo que no está acá no se toma. Ordena este archivo. Cada ítem lleva su nivel de prioridad ([README.md](README.md) › «Columnas»): primero todo lo de nivel 1.
 Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJECT_LOG.md`. Quién toma qué: [secciones.md](secciones.md).
 
-**Nivel 1 · Para la versión nueva (Gerardo, 24/12: la versión espera a Solevación y Vaciado; «Solo los 14», más B-2161) faltan:**
-- Nada por arreglar: solo publicar la 0.5.0, con el «sí» de Gerardo.
+**La 0.5.0 se publicó el 28/12.** La siguiente sale cuando haya condiciones (CLAUDE.md › «Versiones cortas y seguidas»):
+- Tanda 28: lo ya hecho en ramas (lista en `~/coordinador/decisiones_14.md`), y lo de nivel 2 de abajo.
 
 ## Ahora (metas de Fusion: `~/coordinador/decisiones_14.md`, en el servidor)
 
@@ -13,7 +13,7 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 | Sólido | 2 | B-2286 | Después B-2287 y B-2346 (falta Windows) |
 | Velocidad | 2 | B-2355 | Después P-625 |
 | Ventana | 2 | B-2371 | Pantalla de Lienzo: espera el OK de Gerardo; con B-2378, B-2395 y B-2396 |
-| Auditor | 1 | Vaciado | Último barrido de la 0.5.0 |
+| Auditor | 2 | Vaciado | Auditar lo de la tanda 28 cuando esté junto |
 
 ## Sigue (en orden, por sesión)
 
@@ -26,7 +26,7 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 
 ## Esperan integrar
 
-`item/V050` (la 0.5.0), a `main`: después, la tanda 28 (lista en `~/coordinador/decisiones_14.md`).
+La tanda 28 (lista en `~/coordinador/decisiones_14.md`).
 
 ## Esperan algo
 
