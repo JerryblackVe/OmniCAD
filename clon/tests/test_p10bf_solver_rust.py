@@ -473,15 +473,15 @@ def desfases_madre():
     return b, v, b.curvas[s5].pts[1]
 
 
-@pytest.mark.parametrize("armar, tolerancia", [(splines_cerradas, 1e-6), (splines_manijas, 1e-6),
-                                               (tangencias_generales, 1e-6), (desfases_madre, 1e-5)],
+@pytest.mark.parametrize("armar", [splines_cerradas, splines_manijas, tangencias_generales, desfases_madre],
                          ids=["cerradas", "manijas", "tangencias", "desfases"])
-def test_rsr4_en_la_cinta_igual_que_python(armar, tolerancia, monkeypatch):
+def test_rsr4_en_la_cinta_igual_que_python(armar, monkeypatch):
     """RS-R4: splines cerradas o con manijas, tangencias de contacto general y desfases con madre spline o arco de
     elipse van por la cinta y, arrastrando un boceto ya resuelto, dan lo mismo que Python (con tolerancia: Rust
     interpola las splines por su cuenta, como en `test_spline_en_la_cinta`). El desfase de una spline deja libre el
     parámetro de cada punto desfasado: el arrastre se corre ~4e-6 mm por esa holgura, con la solución de Rust
-    cumpliendo las ecuaciones de Python."""
+    cumpliendo las ecuaciones de Python. La comparación es a 10 × `TOLERANCIA` (la del solver): dos soluciones
+    buenas ya difieren en ese orden y cambia con el procesador («cerradas»: 0,3e-6 a 1,5e-6 mm)."""
     salidas, residuos = [], []
     for con in (True, False):
         _con_rust(con, monkeypatch, "splines")
@@ -501,7 +501,7 @@ def test_rsr4_en_la_cinta_igual_que_python(armar, tolerancia, monkeypatch):
         sistemas = [S._Sistema(b, v, g, fusionar=True) for g in S._grupos(b) if g["p"]]
         residuos.append(max(np.abs(sis.residuos(sis.x0)).max() for sis in sistemas))
         monkeypatch.undo()
-    assert max(math.dist(salidas[0][k], salidas[1][k]) for k in salidas[1]) < tolerancia
+    assert max(math.dist(salidas[0][k], salidas[1][k]) for k in salidas[1]) < 10 * S.TOLERANCIA
     assert residuos[0] <= 10 * residuos[1] + 1e-9      # la solución de Rust cumple las ecuaciones de Python
 
 

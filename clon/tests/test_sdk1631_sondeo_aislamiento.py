@@ -4,6 +4,7 @@ en cada proceso, caché del sondeo sin candado, lanzador sin errno ni etapa). Lo
 import errno
 import subprocess
 import sys
+import sysconfig
 import threading
 from pathlib import Path
 from types import SimpleNamespace
@@ -172,6 +173,20 @@ def test_el_lanzador_real_con_la_raiz_ocupada_informa_etapa_y_errno(datos):
     r = subprocess.run(orden, capture_output=True, timeout=30)
     assert r.returncode == 125
     assert "No disponible: aislamiento Linux (raíz, errno 17 EEXIST)" in r.stderr.decode()
+
+
+@solo_linux
+def test_adentro_se_puede_leer_un_atributo_del_ejecutable_como_hace_la_app_instalada(datos):
+    """B-2430: la app instalada (PyInstaller) consulta `security.capability` de su ejecutable al arrancar; el filtro se lo
+    negaba y en el AppImage no cargaba ningún plugin. Que falte el atributo está bien; que no se deje preguntar, no."""
+    trabajo, _ = _plugin(datos, "x")
+    python = str(Path(sys.executable).resolve())
+    codigo = ("import errno, os, sys\ntry: os.getxattr(sys.executable, 'security.capability')\n"
+              "except OSError as e: print(errno.errorcode[e.errno])")
+    rutas = [python, sysconfig.get_paths()["stdlib"], str(datos / "p.whl")]
+    r = subprocess.run(aislamiento.envolver_python(trabajo, [python, "-c", codigo], rutas, []),
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0 and r.stdout.strip() in ("", "ENODATA", "EOPNOTSUPP"), r.stdout + r.stderr
 
 
 def test_borrar_un_perfil_no_deja_que_un_arranque_reciba_su_sid_viejo(monkeypatch):

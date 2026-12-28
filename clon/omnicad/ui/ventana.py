@@ -176,6 +176,8 @@ class _FiltroEspera(QObject):
         if not isinstance(evento, QInputEvent):
             return False
         t, ventana, visor = evento.type(), self.ventana, self.ventana.visor
+        if ventana.entrada_plugins.guardar_en_espera(evento):
+            return True
         if t in (QEvent.Wheel, QEvent.MouseButtonPress, QEvent.MouseButtonDblClick):
             if ventana.childAt(ventana.mapFromGlobal(evento.globalPosition().toPoint())) is visor and (t == QEvent.Wheel or (
                     evento.button() != Qt.LeftButton or visor.modo in (None, "orbita", "encuadre", "zoom"))
@@ -4871,12 +4873,13 @@ class VentanaPrincipal(QMainWindow):
         # `exportar_malla` trabaja sobre una copia de cada cuerpo (como el recuento del diálogo, B-882).
         self._guardando_malla = True
         self.mensaje("Guardando la malla…", 120000)
-        contexto = (rutas, utilidad, ruta, [c.id for c in cuerpos], formato)
+        avisos = []
+        contexto = (rutas, utilidad, ruta, [c.id for c in cuerpos], formato, avisos)
         emitir = self._malla_guardada.emit      # B-1591: el hilo no guarda `self`
 
         def guardar():
             try:
-                n, error = ex.exportar_malla(cuerpos, ruta, **opciones), None
+                n, error = ex.exportar_malla(cuerpos, ruta, avisos=avisos, **opciones), None
             except Exception as e:      # cualquier falla (también MemoryError): si no, `_guardando_malla` quedaría trabado
                 n, error = 0, e
             try:
@@ -4888,16 +4891,19 @@ class VentanaPrincipal(QMainWindow):
     def _al_guardar_malla(self, contexto, n, error):
         """Fin de Guardar como malla, ya en el hilo de la ventana (lo emite `_malla_guardada`)."""
         self._guardando_malla = False
-        rutas, utilidad, ruta, ids, formato = contexto
+        rutas, utilidad, ruta, ids, formato, avisos = contexto
+        huecos = "".join(f"⚠ {a}. " for a in avisos)     # B-2411: primero, para que no se corte
         try:
             if error is not None:
                 raise error
             sdk.emitir("exportado", self.doc, {"ruta": str(Path(ruta).resolve()), "formato": formato, "cuerpos": ids})
             if utilidad:
                 ex.abrir_en_utilidad(ex.resolver_utilidad(utilidad), rutas)
-                self.mensaje(f"{len(rutas)} archivo(s), {n} triángulos → abiertos en {Path(utilidad).stem}", 6000)
+                self.mensaje(f"{huecos}{len(rutas)} archivo(s), {n} triángulos → abiertos en {Path(utilidad).stem}",
+                             12000 if huecos else 6000)
                 return
-            self.mensaje(f"Guardados {len(rutas)} archivo(s), {n} triángulos → {ruta}", 6000)
+            self.mensaje(f"{huecos}Guardados {len(rutas)} archivo(s), {n} triángulos → {ruta}",
+                         12000 if huecos else 6000)
         except Exception as e:
             QMessageBox.critical(self, "No se pudo guardar la malla", str(e))
 
@@ -4935,8 +4941,9 @@ class VentanaPrincipal(QMainWindow):
             if dialogo.exec() != QDialog.Accepted:
                 return
             opciones = dialogo.valores()
+        avisos = []
         try:
-            n = ex.exportar(cuerpos, ruta, self.doc.propiedades, self.doc.estado_final.componentes, opciones)
+            n = ex.exportar(cuerpos, ruta, self.doc.propiedades, self.doc.estado_final.componentes, opciones, avisos)
             sdk.emitir("exportado", self.doc, {"ruta": str(Path(ruta).resolve()), "formato": sufijo,
                                                "cuerpos": [c.id for c in cuerpos]})
             extra = f" ({n} triángulos)" if isinstance(n, int) else ""
@@ -4944,7 +4951,9 @@ class VentanaPrincipal(QMainWindow):
                         if sufijo in ("step", "stp", "iges", "igs", "brep", "brp") else [])
             aviso = (f"; {len(omitidas)} de malla quedaron afuera (los formatos B-rep no las guardan: "
                      "convertilas antes)") if omitidas else ""
-            self.mensaje(f"Exportado {len(cuerpos)} cuerpo(s) a {ruta}{extra}{aviso}{afuera}", 6000)
+            huecos = "".join(f"⚠ {a}. " for a in avisos)
+            self.mensaje(f"{huecos}Exportado {len(cuerpos)} cuerpo(s) a {ruta}{extra}{aviso}{afuera}",
+                         12000 if huecos else 6000)
         except (ex.ErrorExportacion, RuntimeError, OSError) as e:
             QMessageBox.critical(self, "No se pudo exportar", str(e))
 

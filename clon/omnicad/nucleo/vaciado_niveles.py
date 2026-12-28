@@ -69,6 +69,13 @@ def _region(caras):
     return m3.CrossSection(contornos, m3.FillRule.EvenOdd) if contornos else m3.CrossSection()
 
 
+def _misma(a, b):
+    """Dos regiones que solo difieren en lo que yerran sus polígonos: la diferencia desaparece al achicarla."""
+    if a.is_empty() or b.is_empty():
+        return False
+    return all(d.offset(-2 * FLECHA, m3.JoinType.Miter, 20.0, 0).is_empty() for d in (a - b, b - a))
+
+
 def _circulo(a, b, c):
     """(centro, radio) del círculo por tres puntos; None si están casi en línea."""
     ab, ac = b - a, c - a
@@ -253,11 +260,22 @@ def vaciar(forma, quitadas, ti, solo_si_desaparece=False):
         else:
             tramos.append([a, b, mira])
 
-    huecos = []
+    trozos = []                             # [desde, hasta, región, cuántas capas la formaron]
     for a, b, mira in tramos:
         comun = capas[mira[0]][2]
         for k in mira[1:]:
             comun = comun ^ capas[k][2]
+        # B-2411: la boca y el corte son el mismo contorno muestreado distinto; dos prismas casi iguales dejaban
+        # escalones de micrones que el mallador no podía triangular. Se levanta uno solo, con la región de menos cruces.
+        if trozos and math.isclose(trozos[-1][1], a, abs_tol=1e-6) and _misma(trozos[-1][2], comun):
+            trozos[-1][1] = b
+            if len(mira) < trozos[-1][3]:
+                trozos[-1][2:] = comun, len(mira)
+        else:
+            trozos.append([a, b, comun, len(mira)])
+
+    huecos = []
+    for a, b, comun, _n in trozos:
         if comun.is_empty():
             continue
         if (abajo or fin < 0) and a - zs[0] < 1e-6:     # la boca se atraviesa: sin caras pegadas en el corte

@@ -339,7 +339,7 @@ class EstadoModelo:
             except (TypeError, ValueError):
                 movimiento = None
             if movimiento is None or not np.isfinite(movimiento).all() or abs(np.linalg.det(movimiento)) < 1e-9:
-                raise ErrorOperacion("El movimiento de la copia: una matriz 4×4 de números que no aplaste la pieza.")
+                raise ErrorOperacion("Movimiento inválido: va una matriz 4×4.")
         self.contador_cuerpos += 1
         # Solo cuentan los cuerpos de este mismo paso (sin anotar que se leyeron todos: así un paso que crea un cuerpo
         # no depende de los cuerpos ajenos y la memoria del documento puede reusarlo).

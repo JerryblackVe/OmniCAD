@@ -9,7 +9,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from omnicad import api
-from omnicad.nucleo import geometria as geo, referencias as refs
+from omnicad.nucleo import aislado, geometria as geo, referencias as refs
 from omnicad.nucleo.solidos_modificar import caras_en_cadena
 from omnicad.nucleo.superficies import engrosar_superficie
 from omnicad.timeline.ops_superficie import OpEngrosar, OpSupDesfase
@@ -68,7 +68,7 @@ def _previa_del_filete(ventana, cadena, operacion=None):
     inicio = time.perf_counter()
     p._calcular_previa()
     assert time.perf_counter() - inicio < 2 and p._hijo_previa is not None      # antes: 17 s en la ventana
-    fin = time.perf_counter() + 120
+    fin = time.perf_counter() + 240
     while p._hijo_previa is not None and time.perf_counter() < fin:
         QTest.qWait(50)
     assert p._hijo_previa is None and p._previa_ok, (p.mensaje.text(), p.mensaje.toolTip())
@@ -79,9 +79,11 @@ def test_engrosar_el_filete_no_congela_la_ventana(ventana):
     _previa_del_filete(ventana, False)
 
 
-def test_engrosar_la_cadena_del_filete_va_aparte_y_avisa(ventana):
+def test_engrosar_la_cadena_del_filete_va_aparte_y_avisa(ventana, monkeypatch):
     """B-630: con «Selección de cadena» (el valor del panel) la previa no espera el análisis de autointersecciones."""
     # B-866: «unir» la cadena engrosada con el eje (lo que dice el panel) también anda; antes se evitaba con «nuevo»
+    # B-2084 y B-2400: en Windows la unión tarda ~48 s y la previa se corta a los 30; acá se mira el aviso, no el tope
+    monkeypatch.setattr(aislado, "TOPE_PREVIA", 240)
     p = _previa_del_filete(ventana, True, "unir")
     assert "Se comprueba al aceptar" in p.mensaje.text()
 

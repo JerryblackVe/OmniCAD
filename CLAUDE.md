@@ -116,6 +116,14 @@ Se aplican antes que cualquier otra regla, en el coordinador, E1–E11, OpenCode
 - `git add` explícito, archivo por archivo (nunca `privado/`, `analisis/`, `evidencias/`, `docs/fusion_docs/`,
   `PROJECT_CONTEXT.md` ni `.agents/`). Mensaje con qué se hizo y los IDs.
 - **El `push` sigue siendo solo con el pedido de Gerardo.** Las sesiones de ejecución no commitean.
+## Regla: versiones cortas y seguidas (Gerardo, 2026-12-28)
+- Versiones chicas, **cada 1 o 2 semanas**; no se espera a juntar un montón. A la versión en curso no se le suman cosas
+  nuevas: entran en la siguiente. Una falla grave sale sola, en una versión de arreglo.
+- **Hay condiciones para publicar** cuando no queda nada que frene (bloqueantes o lo básico roto), las pruebas
+  completas están en verde en Linux y Windows y el instalador está probado.
+- **Apenas se cumplen, se le recuerda a Gerardo que publique**, y en cada reporte de estado mientras no publique
+  (chat maestro, coordinador y Organizador). Publicar sigue pidiendo su «sí».
+
 
 ## Regla estricta: bugs, faltantes y mejoras en un solo lugar
 - Método completo en AGENTS.md › «Registrar el trabajo» (`docs/seguimiento/`, la fila se borra al resolverse).
@@ -173,6 +181,12 @@ Se aplican antes que cualquier otra regla, en el coordinador, E1–E11, OpenCode
   integra y se verifica lo mínimo (git, `merge-tree`, `scripts/tests_afectados.py --correr`).
 - Todo lo que falta probar vive en **`docs/auditorias/prueba_nocturna_2026-10-31.md`**. Cada tarea nueva de Gerardo
   la actualiza en el mismo turno.
+- **Ninguna prueba larga a ciegas (Gerardo, 2026-12-28: «no puede estar colgada»):** toda corrida larga lleva tope por
+  lote y escribe su avance (lote X de N, con la hora). Quien la lanzó lo mira; si pasa **20 minutos sin avanzar**, la
+  corta y la relanza sin esperar a que pregunten. No se le dice a Gerardo que está colgada sin haber mirado el avance.
+- **Orden para probar una versión (Gerardo, 2026-12-28)**, solo con la candidata que ya no cambia: 1) Linux completa, a
+  toda máquina; lo rojo se arregla antes de seguir; 2) Windows completa, a toda máquina, nunca junto con la de Linux;
+  3) las que miden tiempo, solas y con la máquina libre; 4) instalador.
 - **Cierre nocturno (Gerardo, 2026-11-17)**: `scripts/suite_noche.sh` (hoy a mano / en la PC): la suite completa y
   después la humo, más `tests/test_reglas_coherentes.py` (va en la suite).
   Resultado en `~/coordinador/suite_noche/ultima.txt`: el coordinador lo mira a la mañana; lo rojo va a

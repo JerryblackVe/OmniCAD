@@ -8,7 +8,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ## [No publicada]
 
-## [0.5.0] — 2026-12-26
+## [0.5.0] — 2026-12-28
 
 ### Lo principal
 - **Vaciado mucho más confiable:** salen muchas piezas que antes daban error y se corrigieron casos en que daba por buena una pieza casi maciza o mal vaciada.
@@ -240,12 +240,17 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Barra de abajo:** una sola franja en lugar de dos; los avisos largos se leen enteros.
 
 ### Corregido
+- **Plugins › tarjetas que quedan abiertas:** si escribís un texto o un número y hacés clic enseguida en el dibujo, ya sale lo recién escrito (antes salía lo anterior, por ejemplo en Anotaciones › Texto).
+- **Asistente IA:** con OpenCode 2 vuelve a poder usar las herramientas de OmniCAD (antes no le llegaba ninguna y no podía hacer nada).
+- **Exportar malla:** una pieza maciza ya no sale con huecos sin avisar (STL, 3MF, OBJ y glTF): se vuelve a mallar hasta que cierre y, si no se puede, se guarda igual y avisa cuál quedó abierta.
+- **Vaciado:** al vaciar un contorno de spline ya no quedan escaloncitos de micrones en las paredes, que hacían salir la pieza con huecos al exportarla.
+- **Vaciado, cortes después:** cortar varias veces o hacer varios agujeros en una pieza vaciada de contorno curvo ya no agrega ni deja material sin avisar, tampoco si la pieza está girada, y el volumen que muestra la app es el de la pieza.
 - **Calcomanía:** la imagen se ve en la cara mientras se coloca, sin esperas al aceptar ni avisos falsos, y el tamaño sigue al mouse.
 - **Calcomanía:** la imagen gira, se mueve y cambia de tamaño con la pieza, y no se corre al cortar o agrandar la cara; lo guardado antes queda igual.
 - **Calcomanía:** al mover, girar, copiar o repetir una pieza, la vista previa muestra la imagen donde va a quedar.
 - **Calcomanía:** las copias de Patrones PRO y las dos mitades de Cortar y unir llevan la imagen, el color y el material de la pieza (la imagen, hasta en 1000 copias; si alguna queda sin ella, un aviso dice cuántas); en un diseño guardado, sus copias pasan a verse así.
 - **Calcomanía y Lienzo:** elegir una imagen grande, o enorme, ya no traba la ventana ni da error; si no se puede mostrar, lo dice y no deja aceptar.
-- **Vaciado:** en Windows, el de algunas solevaciones ya no da error según la corrida.
+- **Vaciado:** en Windows, el de algunas solevaciones ya no da error según la corrida ni con la PC ocupada.
 - **Bocetos, avisos:** una cota con 0, negativa o enorme dice el motivo al lado de la caja; el menú radial dice por qué una opción está en gris; la copia de un desfase que no queda exacta lo avisa.
 - **Bocetos, arrastrar y borrar:** un arrastre imposible ya no deja el dibujo en conflicto ni da vuelta una ranura de arco, y al borrar una simetría la otra mitad queda quieta.
 - **Bocetos, cotas:** el empalme entre línea y arco conserva la cota de largo, y un ángulo escrito con un parámetro sigue valiendo cuando el parámetro cambia.

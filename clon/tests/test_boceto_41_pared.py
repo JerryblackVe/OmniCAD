@@ -15,7 +15,7 @@ def test_rectangulo_de_ancho_cero_fuera_de_la_pieza_avisa_y_no_se_crea(abrir):  
     QTest.qWait(30)
     v.crear_boceto()
     QTest.qWait(30)
-    QTest.mouseClick(v.visor, Qt.LeftButton, Qt.NoModifier, QPoint(298, v.visor.height() // 2))
+    QTest.mouseClick(v.visor, Qt.LeftButton, Qt.NoModifier, QPoint(310, v.visor.height() // 2))    # la pared empieza en 294 (Linux) o 300 (Windows)
     lz = v.modo_boceto.lienzo
     assert v.modo_boceto.activo and lz.mapa is not None
     lz.ajustar_grilla = False
