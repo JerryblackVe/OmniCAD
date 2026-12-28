@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-28 · Versión 0.5.0 · Plugins en Linux.** B-2430: en el AppImage no cargaba ningún plugin de fábrica (el filtro del aislamiento negaba `getxattr`). `test_sdk1631_sondeo_aislamiento.py` y control nuevo del AppImage en GitHub.
 - **2026-12-28 · Versión 0.5.0 · Calcomanía.** B-2364 a B-2366, B-2368 a B-2370, B-2377, P-623: se ve al elegirla, sigue al mouse y a la cara, medidas al día y botón «Cubrir toda la cara». `test_b2364…`, `test_b2365…`, `test_b2368…`, `test_p623…`; visto en Windows.
 - **2026-12-28 · Versión 0.5.0 · Calcomanía en copias.** B-2381 (imagen enorme), B-2382 (previa), B-2383 (escala), B-2385 (plugins), B-2391 (más de 24 copias). `test_b2381…`, `test_b2382…`, `test_b2385…`, `test_b2391…`.
 - **2026-12-28 · Versión 0.5.0 · Boceto 3D.** B-2380: el ángulo se mide desde la punta común; P-624: arco, líneas y flechas de las cotas. `test_b2380_angulo_esquina_3d`, `test_p624_dibujo_cotas3d`; imagen aprobada por Gerardo.
