@@ -8,6 +8,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ## [No publicada]
 
+### Corregido
+- **Lienzo:** en un diseño vacío se muestran los tres planos para elegir dónde poner la imagen.
+
 ## [0.5.0] — 2026-12-28
 
 ### Lo principal
