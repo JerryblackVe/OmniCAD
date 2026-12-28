@@ -76,3 +76,11 @@ def test_b2286_la_superficie_sigue_al_solido_y_lo_guardado_no_cambia(version):
     lamina = sf.solevar_superficie(perfiles, linea_central=espina, version=version)
     solido = sc.solevar(perfiles, linea_central=espina, version=max(version, 6))
     assert geo.area(lamina) == pytest.approx(geo.area(solido) - 2 * math.pi * 100, rel=1e-4)
+
+
+def test_b2286_vecinos_casi_iguales_sigue_por_el_camino_de_siempre():
+    """Con r10-r6-r6,001 la ley del área se saldría de los dos perfiles del segundo tramo."""
+    perfiles = [_circulo(r, z) for r, z in zip((10, 6, 6.001), (0, 20, 40), strict=True)]
+    espina = _linea((0, 0, 0), (0, 0, 40))
+    nueva, vieja = (sc.solevar(perfiles, linea_central=espina, version=v) for v in (7, 6))
+    assert geo.volumen(nueva) == pytest.approx(geo.volumen(vieja), rel=1e-6)

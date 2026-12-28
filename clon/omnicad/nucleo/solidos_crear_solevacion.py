@@ -1352,6 +1352,7 @@ def _por_linea_central(espina, perfiles, solido, vieja=False, cintura=None, revi
                 if not (revisar and len(perfiles) > 2 and not cintura and rv._autointersecciones_seguras(forma, 0, 10)[0]):
                     return forma
                 # B-2287: con perfiles intermedios la mezcla puede cruzarse donde el barrido del kernel no
+                # shortcut: la previa no cuenta cruces (B-644) y puede mostrar la mezcla cruzada; Aceptar usa el barrido
                 otra = _por_linea_central(espina, perfiles, solido, vieja=True)
                 return forma if rv._autointersecciones_seguras(otra, 0, 10)[0] else otra
         except _Retorcida:
