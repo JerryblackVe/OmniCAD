@@ -8,6 +8,12 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ## [No publicada]
 
+### Corregido
+- **Solevación:** con línea central recta, el estrechamiento sale como en Fusion, y tres perfiles iguales se crean sin «se autointerseca».
+- **Solevación:** un diseño guardado con condición de borde ya no falla por «se autointersecta»: avisa.
+- **Booleanas:** un cortar, unir o intersecar imposible ya no puede tardar minutos en avisarlo.
+- **Plugins (Linux):** con varios OmniCAD abiertos a la vez, los pasos de plugin ya no fallan ni se pierden.
+
 ## [0.5.0] — 2026-12-28
 
 ### Lo principal

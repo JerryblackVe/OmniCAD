@@ -10,7 +10,7 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 
 | Sesión | Nivel | Ítem | Qué |
 |---|---|---|---|
-| Sólido | 2 | B-2286 | Después B-2287 y B-2346 (falta Windows) |
+| Sólido | 2 | B-2346 | En `item/B-2344`; falta Windows |
 | Velocidad | 2 | B-2355 | Después P-625 |
 | Ventana | 2 | B-2371 | Pantalla de Lienzo: espera el OK de Gerardo; con B-2378, B-2395 y B-2396 |
 | Auditor | 2 | Vaciado | Auditar lo de la tanda 28 cuando esté junto |

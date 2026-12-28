@@ -1,4 +1,9 @@
 ## Registro
+- **2026-12-28 · B-2286/B-2287.** Solevación con línea central recta: área por spline natural, 7.539,8 contra 7.543,67 mm³ de Fusion; tres círculos iguales ya no se autointersecan. `test_b2286_linea_central_recta.py`.
+- **2026-12-28 · B-2318.** La segunda medida de las booleanas va cara por cara y si no converge rechaza: 269 s → 10 s. `test_b2318_segunda_medida_sin_fin.py`.
+- **2026-12-28 · B-2204.** Solevado guardado con condición y sin guías: la autointersección avisa. `test_b2202_guardado_que_se_cruza.py`.
+- **2026-12-28 · B-2295.** Raíz del aislamiento Linux fuera de la carpeta del plugin. `test_b2295_arranques_a_la_vez.py`.
+- **2026-12-28 · Tanda de la versión siguiente.** `item/V051` = main + B-2286/2287, B-2204, B-2295, B-2318 y P-584 (falta medir en la PC). B-1976 choca con B-2413: lo rehace Velocidad.
 - **2026-12-28 · 0.5.0 publicada.** Etiqueta `v0.5.0` (f9b651ba), GitHub todo verde. Bajados y abiertos los dos instaladores publicados: plugins de fábrica cargan. P-258 cerrado: GitHub compila Rust y va en el `.exe` y el AppImage (`test_p258_instalador_con_rust.py`).
 - **2026-12-28 · Publicar 0.5.0.** Ensayo de GitHub: 2 rojos de la máquina, no de la app. `test_rsr4_en_la_cinta_igual_que_python` compara a 10 × `TOLERANCIA` (varía con el procesador, medido con `OPENBLAS_CORETYPE`); la de tiempo b857 va a `SOLO_EN_LA_PC`. 64 pruebas OK, ruff limpio.
 - **2026-12-28 · Versión 0.5.0 · Plugins en Linux.** B-2430: en el AppImage no cargaba ningún plugin de fábrica (el filtro del aislamiento negaba `getxattr`). `test_sdk1631_sondeo_aislamiento.py` y control nuevo del AppImage en GitHub.
