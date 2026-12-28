@@ -226,6 +226,7 @@ class LienzoBaseMixin:
             self.escala = min(self.width() / (ancho * 1.4), self.height() / (alto * 1.4))
         self.update()
 
+    _aviso_dicho = ""           # el último «ok, pero…» del solver que ya se mostró
     _soltando = None            # B-1530: [seguir | None, boceto como quedó] mientras se acomoda lo soltado
 
     def _cortar_tandas(self):
@@ -423,6 +424,10 @@ class LienzoBaseMixin:
             self._redundantes = None if self.resultado.ok else []     # F5: ídem para lo que sobra (solo si resolvió)
             self.cambio.emit()
             self._notificar_seleccion()
+            if self.resultado.ok:      # «ok» con algo aproximado: que se vea, pero no otra vez en cada edición
+                if self.resultado.aviso and self.resultado.aviso != self._aviso_dicho:
+                    self.mensaje.emit(self.resultado.aviso)
+                self._aviso_dicho = self.resultado.aviso
         if rapido:
             self._repintar_movido()
         else:

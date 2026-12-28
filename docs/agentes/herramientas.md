@@ -455,6 +455,7 @@ Crea o edita una calcomanía sobre una cara, con tamaño, proporción, caras tan
   - `flip_v` (true/false; opcional, por defecto `null`): volteo vertical de imagen.
   - `scale` (número o expresión; opcional, por defecto `null`): factor uniforme positivo sobre anchura y altura; 1 conserva el tamaño (también con keep_aspect=false).
   - `name` (texto; opcional, por defecto `null`): nombre en el navegador (carpeta Calcomanías); omitido al crear toma el de la imagen, como Fusion.
+  - `cover` (true/false; opcional, por defecto `null`): true cubre toda la cara, centrada y sin deformar, con el giro pedido (y scale vuelve a 1); no admite width, height, x ni y.
 - CLI: `omnicad call set_decal --doc pieza.omnicad`
 
 ### `decal_view`
@@ -1017,7 +1018,7 @@ Bocetos 2D: geometría, restricciones y cotas.
 | [`draw_conic`](#draw_conic) | sí | Dibuja una curva cónica (Fusion: Curva cónica) entre dos extremos, con el vértice (donde se cruzan las tangentes de los extremos) y Rho: 0.5 = parábola, menos = elipse, más = hipérbola. |
 | [`draw_tangent_circle`](#draw_tangent_circle) | sí | Dibuja un círculo tangente a 2 o 3 líneas del boceto (Fusion: Círculo de 2 / 3 tangentes) y le agrega las restricciones de tangencia. |
 | [`draw_blend_curve`](#draw_blend_curve) | sí | Une dos curvas abiertas o aristas con una spline tangente (G1) o de curvatura continua (G2) (Fusion: Curva de fusión). |
-| [`sketch_fillet`](#sketch_fillet) | sí | Empalme de boceto (Fusion: Empalme en el boceto): redondea la esquina entre dos curvas (líneas, arcos o círculos) con un arco tangente; recorta las curvas, agrega las tangencias y la cota de radio. radius puede ser una expresión con parámetros (queda en la cota). |
+| [`sketch_fillet`](#sketch_fillet) | sí | Empalme de boceto (Fusion: Empalme en el boceto): redondea la esquina entre dos curvas (líneas, arcos, círculos o splines abiertas) con un arco tangente; recorta las curvas, agrega las tangencias y la cota de radio. radius puede ser una expresión con parámetros (queda en la cota). |
 | [`sketch_chamfer`](#sketch_chamfer) | sí | Chaflán de boceto (Fusion: Chaflán en el boceto) entre dos líneas: de distancias iguales (distance), de dos distancias (distance y distance2) o de distancia y ángulo (distance y angle). |
 | [`trim_sketch_curve`](#trim_sketch_curve) | sí | Recortar, alargar o partir una curva del boceto (Fusion: Recortar / Alargar / Partir). (x, y) es el lugar del clic, sobre la curva o cerca: trim quita el tramo de la curva que contiene ese punto, hasta los cruces más cercanos (si no cruza nada, borra la curva entera); extend lleva el extremo más cercano de una línea, un arco o una spline abierta hasta la próxima curva; break la parte en los cruces más cercanos (el punto, a menos de 0,0005 mm de la curva). |
 | [`offset_sketch_curves`](#offset_sketch_curves) | sí | Desfase de boceto (Fusion: Desfase): copia paralela de la CADENA de líneas y arcos unida a entity (o de un círculo), con las esquinas resueltas, la restricción de desfase y su cota (paramétrico: si la cadena cambia, el desfase la sigue; si se borra la cota, la relación queda y la distancia se libera, también en splines y elipses). |
@@ -1046,7 +1047,7 @@ Bocetos 2D: geometría, restricciones y cotas.
 | [`draw_spline_3d`](#draw_spline_3d) | sí | Boceto 3D: spline de ajuste en el espacio que pasa por points (Fusion: 3D Sketch › Spline), en coordenadas del boceto (x, y sobre el plano, z sobre la normal). |
 | [`draw_point_3d`](#draw_point_3d) | sí | Boceto 3D: punto suelto en el espacio (Fusion: 3D Sketch › Punto), en coordenadas del boceto. |
 | [`add_constraint_3d`](#add_constraint_3d) | sí | Boceto 3D: restricción entre entidades 3D (ids de get_sketch). type: coincident (punto–punto o punto sobre una curva: línea, arco, círculo, elipse, cónica o spline), axis (la Horizontal/Vertical de Fusion en 3D: alinea una línea con el eje axis), parallel, perpendicular, equal y collinear (dos líneas), tangent (dos curvas, menos dos líneas: se tocan y comparten dirección, así que una línea queda en el plano del arco, círculo o elipse; los extremos no hace falta que coincidan, salvo línea-spline y spline-spline, que tienen que compartir uno; entre dos splines deja continuidad G1), midpoint (punto + línea), concentric (dos arcos, círculos o elipses: mismo centro) y fix (fija los puntos de las entidades). |
-| [`add_dimension_3d`](#add_dimension_3d) | sí | Boceto 3D: cota en el espacio. type=distance: el largo de una línea (un id) o la distancia entre dos puntos 3D, en mm. type=angle: el ángulo entre dos líneas 3D, en grados (0 < ángulo < 180). value: número o expresión con parámetros (sigue al parámetro al recalcular). |
+| [`add_dimension_3d`](#add_dimension_3d) | sí | Boceto 3D: cota en el espacio. type=distance: el largo de una línea (un id) o la distancia entre dos puntos 3D, en mm. type=angle: el ángulo entre dos líneas 3D, en grados (0 < ángulo < 180); si comparten una punta, el de la esquina que se ve desde ella, se hayan dibujado en el sentido que sea. value: número o expresión con parámetros (sigue al parámetro al recalcular). |
 | [`delete_sketch_entities_3d`](#delete_sketch_entities_3d) | sí | Boceto 3D: borra entidades, restricciones o cotas 3D por id. |
 | [`draw_arc_3d`](#draw_arc_3d) | sí | Boceto 3D: arco de 3 puntos en el espacio (Fusion: 3D Sketch › Arco): va de start a end pasando por through, en coordenadas del boceto. |
 | [`draw_circle_3d`](#draw_circle_3d) | sí | Boceto 3D: círculo de centro y radio en el plano perpendicular a normal (Fusion: 3D Sketch › Círculo; normal = la del plano de la tríada), en coordenadas del boceto. |
@@ -1437,7 +1438,7 @@ Une dos curvas abiertas o aristas con una spline tangente (G1) o de curvatura co
 
 ### `sketch_fillet`
 
-Empalme de boceto (Fusion: Empalme en el boceto): redondea la esquina entre dos curvas (líneas, arcos o círculos) con un arco tangente; recorta las curvas, agrega las tangencias y la cota de radio. radius puede ser una expresión con parámetros (queda en la cota). Con point1/point2 se elige qué parte de cada curva se conserva; sin ellos, la parte más larga. Admite vertex en lugar de las curvas.
+Empalme de boceto (Fusion: Empalme en el boceto): redondea la esquina entre dos curvas (líneas, arcos, círculos o splines abiertas) con un arco tangente; recorta las curvas, agrega las tangencias y la cota de radio. radius puede ser una expresión con parámetros (queda en la cota). Con point1/point2 se elige qué parte de cada curva se conserva; sin ellos, la parte más larga. Admite vertex en lugar de las curvas.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
@@ -1709,11 +1710,11 @@ Cambia el tipo de línea de curvas del boceto (Fusion: Construcción / Línea ce
 
 ### `edit_dimension`
 
-Cambia el valor de una cota que ya existe (Fusion: doble clic en la cota): número o expresión con parámetros. La geometría se mueve para cumplirla. Si choca con las otras restricciones y cotas, falla y el boceto queda como estaba. Con `offset` y `text_offset` mueve la línea de cota y su texto sin cambiar el valor (cotas lineales); `position` [x, y] la mueve como el arrastre con el ratón, en cualquier cota. Mantiene sincronizado el parámetro dN; rechaza dependencias circulares. reference alterna driving/driven. Al pasar a referencia se pierde la expresión y se mide la geometría; su valor no es editable. Si volver a driving sobre-restringiría, sigue de referencia con aviso y el documento queda como estaba. `type` alterna radius ↔ diameter conservando el valor equivalente (la geometría no cambia). `mode` cambia una distancia con un círculo o arco entre center y tangent: la expresión queda y la geometría se mueve para cumplirla. `near` [x, y] cambia qué ángulo mide una cota de ángulo (el del cuadrante que contiene el punto): igual que mode, la expresión queda. Para borrar una cota o una restricción: delete_sketch_entities con su id.
+Cambia el valor de una cota que ya existe (Fusion: doble clic en la cota): número o expresión con parámetros. La geometría se mueve para cumplirla. Si choca con las otras restricciones y cotas, falla y el boceto queda como estaba. Con `offset` y `text_offset` mueve la línea de cota y su texto sin cambiar el valor (cotas lineales); `position` [x, y] la mueve como el arrastre con el ratón, en cualquier cota. Mantiene sincronizado el parámetro dN; rechaza dependencias circulares. reference alterna driving/driven. Al pasar a referencia se pierde la expresión y se mide la geometría; su valor no es editable. Si volver a driving sobre-restringiría, sigue de referencia con aviso y el documento queda como estaba. `type` alterna radius ↔ diameter conservando el valor equivalente (la geometría no cambia). `mode` cambia una distancia con un círculo o arco entre center y tangent: la expresión queda y la geometría se mueve para cumplirla. `near` [x, y] cambia qué ángulo mide una cota de ángulo (el del cuadrante que contiene el punto): igual que mode, la expresión queda. Para borrar una cota o una restricción: delete_sketch_entities con su id. En una cota del Boceto 3D (dimensions_3d de get_sketch) solo se cambia `value`; se borra con delete_sketch_entities_3d.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
-  - `dimension` (entero; obligatorio): id de la cota (get_sketch la lista en dimensions).
+  - `dimension` (entero; obligatorio): id de la cota (get_sketch la lista en dimensions o dimensions_3d).
   - `value` (número o expresión; opcional, por defecto `null`): valor nuevo: número (mm; grados en una cota de ángulo) o expresión con parámetros ("ancho / 2"); vacío = no cambia el valor. En una cota de desfase, un negativo pasa la copia al otro lado, como en Fusion.
   - `sketch` (texto; opcional, por defecto `null`): id o nombre del boceto; vacío = el último boceto del timeline.
   - `offset` (número; opcional, por defecto `null`): mm que se separa la línea de cota de la medida (con signo); vacío = no cambia.
@@ -1896,7 +1897,7 @@ Boceto 3D: restricción entre entidades 3D (ids de get_sketch). type: coincident
 
 ### `add_dimension_3d`
 
-Boceto 3D: cota en el espacio. type=distance: el largo de una línea (un id) o la distancia entre dos puntos 3D, en mm. type=angle: el ángulo entre dos líneas 3D, en grados (0 < ángulo < 180). value: número o expresión con parámetros (sigue al parámetro al recalcular).
+Boceto 3D: cota en el espacio. type=distance: el largo de una línea (un id) o la distancia entre dos puntos 3D, en mm. type=angle: el ángulo entre dos líneas 3D, en grados (0 < ángulo < 180); si comparten una punta, el de la esquina que se ve desde ella, se hayan dibujado en el sentido que sea. value: número o expresión con parámetros (sigue al parámetro al recalcular).
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
@@ -2124,11 +2125,11 @@ Dibuja la espiral plana del editor como spline cúbica de ajuste abierta. El rad
 
 ### `set_circle_radius`
 
-Cambia el radio de un círculo o arco libre, sin cota (lo que hace arrastrarlo en el editor): el círculo toma el radio nuevo y en un arco se corren sus extremos libres. Si tiene una cota de radio o diámetro, o las demás restricciones lo impiden, falla (para eso, edit_dimension).
+Cambia el radio de un círculo o arco libre, sin cota (lo que hace arrastrarlo en el editor): el círculo toma el radio nuevo y en un arco se corren sus extremos libres. En una elipse o arco de elipse cambia el radio menor (el mayor: move_sketch_point sobre el punto del eje mayor). Si tiene una cota de radio o diámetro, o las demás restricciones lo impiden, falla (para eso, edit_dimension).
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
-  - `curve` (entero; obligatorio): id del círculo o arco (get_sketch).
+  - `curve` (entero; obligatorio): id del círculo, arco o elipse (get_sketch).
   - `radius` (número; obligatorio): radio nuevo en mm, entre 0,000001 y 1.000.000 (1 km).
   - `sketch` (texto; opcional, por defecto `null`): id o nombre del boceto; vacío = el último boceto del timeline.
 - CLI: `omnicad call set_circle_radius --doc pieza.omnicad curve=… radius=…`

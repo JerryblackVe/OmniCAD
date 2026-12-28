@@ -8,6 +8,7 @@ el esquema de `codex exec --json` de su documentación (Codex no está instalado
 """
 import asyncio
 import io
+import http.client
 import json
 import os
 import sys
@@ -24,6 +25,7 @@ from omnicad.asistente.herramientas import Herramientas  # noqa: E402
 from omnicad.asistente.proveedores import agente_local  # noqa: E402
 from omnicad.asistente.proveedores.agente_local import AgenteLocal  # noqa: E402
 _STANDALONE = agente_local.opencode_standalone     # la real: el fixture `lanzar` la tapa
+_SERVIDOR_HTTP = agente_local.servidor_http        # idem
 from omnicad.asistente.proveedores.base import ErrorProveedor  # noqa: E402
 # importado acá: importarlo por primera vez desde el hilo del pedido se colgó (2026-10-25, causa sin investigar)
 from omnicad.servidor_mcp.puente_cliente import ClientePuente  # noqa: E402
@@ -110,6 +112,7 @@ def lanzar(monkeypatch, tmp_path):
     """Parchea which (CLI «instalado») y Popen; devuelve la lista de lanzamientos: (argv, kwargs, proceso)."""
     monkeypatch.setattr(agente_local.shutil, "which", lambda nombre: f"C:/bin/{nombre}.cmd")
     monkeypatch.setattr(agente_local, "opencode_standalone", lambda ruta: False)   # sin preguntarle al CLI (B-1048)
+    monkeypatch.setattr(agente_local, "servidor_http", lambda *a: None)             # sin prender el de verdad (B-2405)
     puente = tmp_path / "puente"
     puente.mkdir()
     (puente / "puente.json").write_text(json.dumps({"port": 27191, "token": TOKEN}), encoding="utf-8")
@@ -665,3 +668,64 @@ def test_mcp_de_la_app_instalada(monkeypatch):
     assert Path(orden[0]).stem == "omnicad-mcp" and orden[1:] == ["--modo", "vivo"]
     monkeypatch.setenv("APPIMAGE", "/x/OmniCAD.AppImage")
     assert agente_local._mcp("a.omnicad") == ["/x/OmniCAD.AppImage", "mcp", "--doc", "a.omnicad", "--guardar-cambios"]
+
+
+# ---------------------------------------------------------------- B-2405: omnicad-mcp por HTTP ya prendido
+def _estado(config, cabeceras):
+    """Código HTTP de un GET a /mcp del servidor de `config`."""
+    puerto = int(config["url"].rsplit(":", 1)[1].split("/")[0])
+    conexion = http.client.HTTPConnection("127.0.0.1", puerto, timeout=10)
+    try:
+        conexion.request("GET", "/mcp", headers={"Accept": "application/json", **cabeceras})
+        return conexion.getresponse().status
+    finally:
+        conexion.close()
+
+
+def test_servidor_http_exige_token_se_reusa_y_se_apaga(tmp_path, monkeypatch):
+    agente_local.apagar_servidor()
+    monkeypatch.delenv("OMNICAD_PUENTE_DIR", raising=False)
+    orden = [sys.executable, "-m", "omnicad.servidor_mcp", "--modo", "sin_ventana"]
+    # el servidor arranca en otra carpeta: que importe el omnicad de estas pruebas
+    entorno = {"OMNICAD_PUENTE_DIR": str(tmp_path), "PYTHONPATH": str(Path(agente_local.__file__).parents[3])}
+    try:
+        config = _SERVIDOR_HTTP(orden, entorno, str(tmp_path))
+        assert config["type"] == "remote" and config["url"].startswith("http://127.0.0.1:")
+        token = config["headers"]["Authorization"].removeprefix("Bearer ")
+        proceso = agente_local._servidor[1]
+        assert token not in " ".join(proceso.args) and not list(tmp_path.glob("**/mcp_http.json"))
+        assert _estado(config, {}) == 401 and _estado(config, {"Authorization": "Bearer otro"}) == 401
+        assert _estado(config, config["headers"]) != 401
+        assert _SERVIDOR_HTTP(orden, entorno, str(tmp_path)) == config and agente_local._servidor[1] is proceso
+        otro = _SERVIDOR_HTTP([*orden, "--tools", "create_box"], entorno, str(tmp_path))     # otro modo: otro servidor
+        assert otro["headers"] != config["headers"] and proceso.poll() is not None
+        proceso = agente_local._servidor[1]
+        catalogo = agente_local.api.catalogo()                  # un plugin nuevo: el servidor viejo no lo tiene
+        monkeypatch.setattr(agente_local.api, "catalogo", lambda *a: [*catalogo, {"nombre": "plugin_x__y"}])
+        _SERVIDOR_HTTP([*orden, "--tools", "create_box"], entorno, str(tmp_path))
+        assert agente_local._servidor[1] is not proceso and proceso.poll() is not None
+        proceso = agente_local._servidor[1]
+        proceso.stdin.close()                                   # así queda si la app se cae
+        assert proceso.wait(20) == 0
+    finally:
+        agente_local.apagar_servidor()
+    assert agente_local._servidor is None
+
+
+def test_un_servidor_http_que_no_arranca_devuelve_none(tmp_path):
+    roto = [sys.executable, "-c", "raise SystemExit(3)"]
+    assert _SERVIDOR_HTTP(roto, {}, str(tmp_path)) is None and agente_local._servidor is None
+    assert _SERVIDOR_HTTP([str(tmp_path / "no_esta")], {}, str(tmp_path)) is None
+
+
+def test_opencode_2_va_por_http_y_si_no_arranca_por_stdio(lanzar, monkeypatch):
+    monkeypatch.setattr(agente_local, "opencode_standalone", lambda ruta: True)
+    correr(AgenteLocal("opencode"), lanzar, ProcesoFalso(OPENCODE))
+    mcp = json.loads(lanzar[-1]["kw"]["env"]["OPENCODE_CONFIG_CONTENT"])["mcp"]["omnicad"]
+    assert mcp["type"] == "local" and "--http" not in mcp["command"]
+    remoto = {"type": "remote", "url": "http://127.0.0.1:1/mcp", "headers": {"Authorization": "Bearer x"}, "oauth": False}
+    monkeypatch.setattr(agente_local, "servidor_http", lambda *a: remoto)
+    correr(AgenteLocal("opencode"), lanzar, ProcesoFalso(OPENCODE))
+    mcp = json.loads(lanzar[-1]["kw"]["env"]["OPENCODE_CONFIG_CONTENT"])["mcp"]["omnicad"]
+    assert mcp == {**remoto, "enabled": True, "timeout": agente_local.ESPERA_HERRAMIENTA * 1000}
+    assert "Bearer" not in json.dumps(lanzar[-1]["argv"])

@@ -62,6 +62,7 @@ def test_las_demas_tareas_siguen_esperando_su_turno(previa_larga, monkeypatch):
 def test_revisar_un_cuerpo_ya_modificado_con_la_previa_en_curso_cae_al_hijo(previa_larga, monkeypatch):
     """Vía rápida sobre un cuerpo YA modificado por un paso anterior (solevación cerrada → normal invertida): el resultado es
     el mismo que sin la previa en curso, y no pasa del tope."""
+    previa_larga.limite = time.monotonic() + 60       # armar la solevación en una máquina cargada pasa de los 5 s
     s = api.Sesion()
     api.llamar(s, "create_construction_plane", {"offset": 10, "name": "P2"})
     api.llamar(s, "create_construction_plane", {"offset": 20, "name": "P3"})

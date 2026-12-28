@@ -41,10 +41,12 @@ def lleva_solo_visibles(extension):
     return extension in EXTENSIONES_MALLA or f".{extension}" in sdk_formatos_archivo.etiquetas("exportar")
 
 
-def _exportar_de_plugin(formato, cuerpos, ruta, propiedades, opciones=None):
+def _exportar_de_plugin(formato, cuerpos, ruta, propiedades, opciones=None, avisos=None):
     lista = _cuerpos(cuerpos)
+    avisos = [] if avisos is None else avisos
     datos = [sdk_formatos_archivo.CuerpoExportado(nombre, color, None if _es_malla(c.forma) else c.forma,
-                                                  partial(_indexados, c.forma))
+                                                  partial(_indexados, c.forma,
+                                                          con_huecos=partial(avisos.append, aviso_huecos(nombre))))
              for c, nombre, color in zip(lista, *_nombres_y_colores(lista, propiedades), strict=True)]
     try:
         sdk_formatos_archivo.escribir(formato, datos, ruta, opciones)
@@ -69,11 +71,77 @@ def cuerpos_de_malla(cuerpos):
     return [c for c in _cuerpos(cuerpos) if _es_malla(c.forma)]
 
 
-def _indexados(forma, deflexion):
-    """(vértices, índices) de un cuerpo B-rep (teselado) o de malla (tal cual)."""
+# B-2411: (× desvío, × ángulo) a probar cuando la malla de un sólido no cierra. El desvío en mm nunca es más grueso
+# que el pedido; el ángulo sí se abre (×2, ×4), que es lo que suele destrabar al mallador.
+REINTENTOS_MALLA = ((1, 2), (1, 4), (0.5, 2), (0.25, 2), (0.7, 1))
+
+
+def _indices_de_sopa(v):
+    """Índices de triángulos sueltos (3 filas por triángulo), uniendo los puntos a 0,0001 mm."""
+    q = np.round(np.asarray(v, float) * 1e4).astype(np.int64)
+    orden = np.lexsort(q.T)
+    ids = np.empty(len(q), np.int64)
+    ids[orden] = np.r_[0, np.cumsum(np.any(q[orden][1:] != q[orden][:-1], axis=1))]
+    return ids.reshape(-1, 3)
+
+
+def _balanceada(caras, n):
+    """Cada arista se recorre las mismas veces en los dos sentidos (sin contar triángulos degenerados)."""
+    c = caras[(caras[:, 0] != caras[:, 1]) & (caras[:, 1] != caras[:, 2]) & (caras[:, 2] != caras[:, 0])]
+    a, b = c.ravel().astype(np.int64), c[:, [1, 2, 0]].ravel().astype(np.int64)
+    return bool(len(c)) and np.array_equal(np.sort(a * n + b), np.sort(b * n + a))
+
+
+def _cierra(v, caras):
+    """La malla no tiene bordes abiertos. `caras` None = `v` son triángulos sueltos."""
+    from ..nucleo import malla
+    caras = _indices_de_sopa(v) if caras is None else np.asarray(caras)
+    if _balanceada(caras, len(v)):
+        return True
+    m = malla._soldar(malla.Malla(v, caras), 1e-4)      # dos puntos casi iguales a los lados de un redondeo
+    return _balanceada(m.caras, len(m.vertices))
+
+
+def estanca(forma, mallar, desvio, angulo):
+    """(resultado, cerró). `mallar(forma, desvio, angulo)` devuelve (resultado, vértices, caras o None). Si la malla
+    de un sólido no cierra, prueba `REINTENTOS_MALLA` sobre copias y se queda con la primera que cierra y encierra el
+    volumen del sólido (1 %, o área × desvío). Si ninguna, devuelve la primera con cerró = False. No toca `forma`
+    más de lo que la toca mallarla."""
+    from ..nucleo import malla
+    primero, v, c = mallar(forma, desvio, angulo)
+    if _cierra(v, c) or not geo.es_solida(forma):       # una superficie suelta tiene bordes abiertos y está bien
+        return primero, True
+    volumen = geo.volumen_exacto(forma)     # `volumen` yerra más de 1 % en algunas paredes de spline
+    for kd, ka in REINTENTOS_MALLA:
+        try:
+            otro, v, c = mallar(geo.copia_sin_malla(forma), desvio * kd, angulo * ka)
+        except Exception:  # noqa: BLE001 — un reintento que falla no puede romper lo que antes exportaba
+            continue
+        if _cierra(v, c):
+            m = malla.Malla(v, _indices_de_sopa(v) if c is None else c)
+            if abs(m.volumen() - volumen) <= max(0.01 * volumen, m.area() * desvio * kd):
+                return otro, True
+    return primero, False
+
+
+def aviso_huecos(nombre):
+    return f"La pieza “{nombre}” quedó con huecos en la malla"
+
+
+def _indexados(forma, deflexion, con_huecos=None):
+    """(vértices, índices) de un cuerpo B-rep (teselado) o de malla (tal cual). `con_huecos()`: se llama si el
+    cuerpo es un sólido y ninguna malla cerró."""
     if _es_malla(forma):
         return np.asarray(forma.vertices, float), np.asarray(forma.caras, int)
-    return geo.triangulos_indexados(forma, deflexion)
+
+    def mallar(f, d, a):
+        v, i = geo.triangulos_indexados(f, d, a)
+        return (v, i), v, i
+
+    res, cerro = estanca(forma, mallar, deflexion, 0.3)
+    if not cerro and con_huecos:
+        con_huecos()
+    return res
 
 
 def _unir_mallas(mallas):
@@ -98,32 +166,38 @@ def _nombres_y_colores(cuerpos, propiedades):
             [color_y_acabado(c, p)[0] for c, p in zip(cuerpos, props, strict=True)])
 
 
-def _mallas_por_cuerpo(cuerpos, deflexion):
+def _mallas_por_cuerpo(cuerpos, deflexion, propiedades=None, avisos=None):
     """(cuerpos, mallas) de los cuerpos que tienen triángulos."""
     from ..nucleo.malla import Malla
-    con, mallas = [], []
+    con, mallas, huecos = [], [], []
     for c in _cuerpos(cuerpos):
-        v, i = _indexados(c.forma, deflexion)
+        v, i = _indexados(c.forma, deflexion, partial(huecos.append, c))
         if len(i):
             con.append(c)
             mallas.append(Malla(v, i))
     if not mallas:
         raise ErrorExportacion("La malla quedó vacía.")
+    _avisar_huecos(huecos, propiedades, avisos)
     return con, mallas
 
 
-def exportar_stl(cuerpos, ruta, deflexion=0.02, binario=True, propiedades=None):
+def _avisar_huecos(huecos, propiedades, avisos):
+    if huecos and avisos is not None:
+        avisos.extend(map(aviso_huecos, _nombres_y_colores(huecos, propiedades)[0]))
+
+
+def exportar_stl(cuerpos, ruta, deflexion=0.02, binario=True, propiedades=None, avisos=None):
     """STL de todos los cuerpos, con sus nombres (`malla.escribir_stl`). deflexion = desvío máximo de la malla
-    respecto del sólido (mm)."""
+    respecto del sólido (mm). `avisos`: lista donde se anota cada sólido cuya malla quedó con huecos."""
     from ..nucleo import malla
-    con, mallas = _mallas_por_cuerpo(cuerpos, deflexion)
+    con, mallas = _mallas_por_cuerpo(cuerpos, deflexion, propiedades, avisos)
     return malla.escribir_stl(mallas, ruta, binario=binario, nombres=_nombres_y_colores(con, propiedades)[0])
 
 
-def exportar_obj(cuerpos, ruta, deflexion=0.02, propiedades=None):
+def exportar_obj(cuerpos, ruta, deflexion=0.02, propiedades=None, avisos=None):
     """OBJ con un objeto por cuerpo, con su nombre y su color (`.mtl` al lado)."""
     from ..nucleo import malla
-    con, mallas = _mallas_por_cuerpo(cuerpos, deflexion)
+    con, mallas = _mallas_por_cuerpo(cuerpos, deflexion, propiedades, avisos)
     nombres, colores = _nombres_y_colores(con, propiedades)
     return malla.escribir_obj(mallas, ruta, nombres=nombres, colores=colores)
 
@@ -164,8 +238,9 @@ def exportar_brep(cuerpos, ruta):
 
 
 def preparar_mallas(cuerpos, *, refinamiento="personalizado", desviacion=0.02, angulo=ANGULO_MALLA,
-                    longitud_maxima=0.0, relacion_aspecto=0.0):
-    """Mallas por cuerpo para Guardar como malla y su recuento; nunca modifica la geometría del documento."""
+                    longitud_maxima=0.0, relacion_aspecto=0.0, huecos=None):
+    """Mallas por cuerpo para Guardar como malla y su recuento; nunca modifica la geometría del documento.
+    `huecos`: lista donde se anotan los cuerpos sólidos cuya malla no se pudo cerrar."""
     from ..nucleo import malla
     if refinamiento not in ("bajo", "medio", "alto", "personalizado"):
         raise ErrorExportacion(f"Refinamiento desconocido: {refinamiento}")
@@ -181,11 +256,33 @@ def preparar_mallas(cuerpos, *, refinamiento="personalizado", desviacion=0.02, a
             m = malla.refinar_triangulos(c.forma, longitud_maxima=opciones["longitud_maxima"],
                                          relacion_aspecto=opciones["relacion_aspecto"])
         else:
-            m = malla.desde_brep(c.forma, **opciones)
+            m, cerro = _desde_brep_estanca(c.forma, opciones)
+            if not cerro and huecos is not None:
+                huecos.append(c)
         if not len(m.caras):
             raise ErrorExportacion("La malla quedó vacía.")
         resultado.append(m)
     return resultado
+
+
+def _desde_brep_estanca(forma, opciones):
+    """`malla.desde_brep` con las mismas opciones; si la de un sólido no cierra, ver `estanca`."""
+    from ..nucleo import malla
+    pedida = malla.desde_brep(forma, **opciones)
+    if _cierra(pedida.vertices, pedida.caras):
+        return pedida, True
+    caja = geo.caja_envolvente(forma)
+    frac, angulo = malla._REFINAMIENTO.get(opciones["refinamiento"], malla._REFINAMIENTO["medio"])
+    desvio, angulo = opciones.get("desviacion"), opciones.get("angulo") or angulo      # como `desde_brep`
+    if desvio is None:
+        desvio = frac * float(np.linalg.norm(np.subtract(caja[1], caja[0])))
+
+    def mallar(f, d, a):
+        m = pedida if f is forma else malla.desde_brep(f, **{**opciones, "refinamiento": "personalizado",
+                                                             "desviacion": d, "angulo": a})
+        return m, m.vertices, m.caras
+
+    return estanca(forma, mallar, float(desvio), float(angulo))
 
 
 def rutas_malla(cuerpos, ruta, *, formato=None, estructura="un_archivo"):
@@ -207,7 +304,7 @@ def rutas_malla(cuerpos, ruta, *, formato=None, estructura="un_archivo"):
 
 def exportar_malla(cuerpos, ruta, deflexion=0.02, *, formato=None, unidades="mm", estructura="un_archivo",
                    refinamiento="personalizado", desviacion=None, angulo=ANGULO_MALLA,
-                   longitud_maxima=0.0, relacion_aspecto=0.0, sobrescribir=True, propiedades=None):
+                   longitud_maxima=0.0, relacion_aspecto=0.0, sobrescribir=True, propiedades=None, avisos=None):
     """Guardar como malla: 3MF, STL binario/ASCII u OBJ; conserva PLY para los llamadores anteriores.
     Devuelve los triángulos escritos; unidades mm/cm/m/in/ft. 0 desactiva arista/aspecto.
     Por defecto conserva 0,02 mm, 0,3 radianes y un archivo; 3MF y OBJ llevan un objeto por cuerpo con su nombre y
@@ -222,9 +319,11 @@ def exportar_malla(cuerpos, ruta, deflexion=0.02, *, formato=None, unidades="mm"
             raise ErrorExportacion(f"El destino es una carpeta: {destino}")
         if destino.exists() and not sobrescribir:
             raise FileExistsError(f"Ya existe el archivo: {destino}")
+    huecos = []
     mallas = preparar_mallas(lista, refinamiento=refinamiento,
                             desviacion=deflexion if desviacion is None else desviacion, angulo=angulo,
-                            longitud_maxima=longitud_maxima, relacion_aspecto=relacion_aspecto)
+                            longitud_maxima=longitud_maxima, relacion_aspecto=relacion_aspecto, huecos=huecos)
+    _avisar_huecos(huecos, propiedades, avisos)
     datos = list(zip(mallas, *_nombres_y_colores(lista, propiedades), strict=True))
     lotes = [[d] for d in datos] if estructura == "uno_por_cuerpo" else [datos]
     for destino, lote in zip(rutas, lotes, strict=True):
@@ -292,23 +391,24 @@ def abrir_en_utilidad(ejecutable, rutas):
         raise ErrorExportacion(f"No se pudo abrir {Path(ejecutable).name}: {e}") from e
 
 
-def exportar_gltf(cuerpos, ruta, propiedades=None):
+def exportar_gltf(cuerpos, ruta, propiedades=None, avisos=None):
     """glTF 2.0 (.glb binario o .gltf con el búfer embebido), con el color y el acabado de cada cuerpo."""
     from .gltf import escribir_gltf
-    return escribir_gltf(_cuerpos(cuerpos), ruta, propiedades=propiedades)
+    return escribir_gltf(_cuerpos(cuerpos), ruta, propiedades=propiedades, avisos=avisos)
 
 
 from ..registro_uso.ganchos import archivo as _registrar_archivo
 
 
 @_registrar_archivo("exportar")
-def exportar(cuerpos, ruta, propiedades=None, componentes=None, opciones=None):
+def exportar(cuerpos, ruta, propiedades=None, componentes=None, opciones=None, avisos=None):
     """Elige el formato por la extensión del archivo. `propiedades` (las del documento: aspecto, acabado, opacidad y
     nombre de cada cuerpo) las usan las mallas: glTF (materiales), 3MF y OBJ (nombre y color) y STL (nombre).
     `componentes` (los del documento) los usa STEP: el árbol de componentes y los nombres de los cuerpos.
-    `opciones` (P-511): las que declara un formato de plugin (`opciones_exportar`); los demás formatos no tienen."""
+    `opciones` (P-511): las que declara un formato de plugin (`opciones_exportar`); los demás formatos no tienen.
+    `avisos`: lista donde las mallas anotan cada sólido que quedó con huecos (B-2411)."""
     if formato := sdk_formatos_archivo.de(ruta, "exportar"):
-        return _exportar_de_plugin(formato, cuerpos, ruta, propiedades, opciones)
+        return _exportar_de_plugin(formato, cuerpos, ruta, propiedades, opciones, avisos)
     if opciones:
         raise ErrorExportacion("Formato no soportado con opciones: solo los formatos de plugin que las declaran las tienen.")
     ext = Path(ruta).suffix.lower().lstrip(".")
@@ -316,11 +416,11 @@ def exportar(cuerpos, ruta, propiedades=None, componentes=None, opciones=None):
     funciones = {"stl": exportar_stl, "obj": exportar_obj, "step": exportar_step, "3mf": exportar_malla,
                  "ply": exportar_malla, "iges": exportar_iges, "brep": exportar_brep}
     if ext in ("glb", "gltf"):
-        return exportar_gltf(cuerpos, ruta, propiedades)
+        return exportar_gltf(cuerpos, ruta, propiedades, avisos)
     if ext not in funciones:
         raise ErrorExportacion(f"Formato no soportado: .{ext} (usá {', '.join('.' + f for f in formatos())})")
     if ext in ("stl", "obj", "3mf", "ply"):
-        return funciones[ext](cuerpos, ruta, propiedades=propiedades)
+        return funciones[ext](cuerpos, ruta, propiedades=propiedades, avisos=avisos)
     if ext == "step" and componentes is not None:
         return exportar_step(cuerpos, ruta, componentes)
     return funciones[ext](cuerpos, ruta)

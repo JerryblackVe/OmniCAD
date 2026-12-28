@@ -3,7 +3,7 @@ import numpy as np
 
 from ..nucleo import geometria as geo
 from . import entidades as ent
-from .operaciones import ErrorOperacion, Operacion, _deps_objetivo, _resolver, registrar_operacion
+from .operaciones import ErrorOperacion, Operacion, _deps_objetivo, _resolver, anotar_movimiento, registrar_operacion
 from .ops_modificar import OpApoyar, _matriz_traslacion
 
 EJES_DISENO = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, 0.0, 1.0)}
@@ -78,6 +78,7 @@ class OpDistribuir(Operacion):
             else:
                 nueva = geo.transformar(c.forma, m)
             c.forma = nueva
+            anotar_movimiento(estado, c, m)
 
 
 registrar_operacion(OpDistribuir)

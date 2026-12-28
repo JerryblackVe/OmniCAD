@@ -21,6 +21,7 @@ import struct
 import time
 import weakref
 from collections import ChainMap
+from contextvars import ContextVar
 from functools import lru_cache, wraps
 
 import numpy as np
@@ -560,14 +561,123 @@ def _segmentar_tubo_cerrado(forma):
     return forma
 
 
+def _sin_desfasadas(forma):
+    """`forma` con sus caras desfasadas (la pared de un Vaciado, Desfasar cara o Engrosar de una spline) pasadas a
+    B-spline, o la misma forma si no tiene (B-2402, ver `_booleana_verificada`)."""
+    if not _tiene_cara_desfasada(forma):
+        return forma
+    from OCP.ShapeCustom import ShapeCustom
+    convertida = ShapeCustom.ConvertToBSpline_s(forma, False, False, True, False)    # solo las desfasadas
+    # A veces queda una arista de rango infinito (lo que cose un MakerVolume) y el núcleo revienta con ella. BRepCheck no
+    # sirve de filtro: marca inválidas conversiones que las booleanas intersecan bien.
+    rota = any(max(map(abs, BRep_Tool.Range_s(TopoDS.Edge(a)))) > 1e50 for a in _aristas_unicas(convertida))
+    if rota:
+        return forma
+    from OCP.GeomAbs import GeomAbs_OffsetSurface
+    for antes, despues in zip(caras(forma), caras(convertida), strict=True):
+        if BRepAdaptor_Surface(antes).GetType() == GeomAbs_OffsetSurface:
+            BRep_Builder().UpdateFace(despues, _MARCA_PARED)
+    return convertida
+
+
+# Tolerancia de cara que marca la pared ya convertida: la heredan los trozos de las booleanas y la guarda el BREP, así la
+# booleana siguiente se sabe sobre una pared de esas y no sobre cualquier B-spline (en una rosca los rayos erran).
+# shortcut: Escalar cambia la tolerancia y borra la marca; si molesta, marcar también el resultado de Escalar.
+_MARCA_PARED = 1.0007193e-7
+
+
+def _tiene_pared_convertida(*formas):
+    return any(abs(BRep_Tool.Tolerance_s(c) - _MARCA_PARED) < 1e-13 for f in formas for c in caras(f))
+
+
+# B-2425: la pared que crea un Vaciado de un cuerpo con caras no analíticas lleva otra marca: contra ella el kernel dejó
+# media pared sin cortar y callado aun sin desfasadas (padel: el interior son cilindros y planos). Aparte de
+# `_MARCA_PARED`, que además cambia cómo se mide el volumen.
+_MARCA_VACIADO = 1.0007291e-7
+
+
+def marcar_vaciado(forma, resultado):
+    """Marca las caras nuevas de `resultado`, el Vaciado de `forma`, para que las booleanas las contraprueben."""
+    analiticas = (GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone, GeomAbs_Sphere, GeomAbs_Torus)
+    if all(BRepAdaptor_Surface(c).GetType() in analiticas for c in caras(forma)):
+        return resultado
+    viejas = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    TopExp.MapShapes_s(forma, TopAbs_FACE, viejas)
+    for cara in caras(resultado):       # las que comparte con la entrada no se tocan (B-39)
+        if BRep_Tool.Tolerance_s(cara) <= _MARCA_VACIADO and not viejas.Contains(cara):
+            BRep_Builder().UpdateFace(cara, _MARCA_VACIADO)
+    return resultado
+
+
+def _hay_que_contraprobar(*formas):
+    """¿Alguna trae una pared convertida a B-spline o la de un Vaciado marcado?"""
+    return any(min(abs(t - _MARCA_PARED), abs(t - _MARCA_VACIADO)) < 1e-13
+               for f in formas for c in caras(f) for t in (BRep_Tool.Tolerance_s(c),))
+
+
+def _girar_costura(herramienta, grados):
+    """`herramienta` con cada sólido de cilindros y conos coaxiales (un agujero) girado sobre su eje: el mismo sólido
+    con la costura en otro lado, o None si ninguno es así. B-2425: con la costura hacia un lado el kernel dejaba media
+    pared sin cortar."""
+    piezas, giradas = solidos(herramienta), 0
+    for i, solido in enumerate(piezas):
+        eje, planos = None, []
+        for cara in caras(solido):
+            sup = BRepAdaptor_Surface(cara)
+            tipo = sup.GetType()
+            if tipo == GeomAbs_Plane:
+                planos.append(sup.Plane().Axis())
+                continue
+            if tipo == GeomAbs_Cylinder:
+                propio = sup.Cylinder().Axis()
+            elif tipo == GeomAbs_Cone:
+                propio = sup.Cone().Axis()
+            else:
+                break
+            if eje is None:
+                eje = propio
+            elif not eje.IsCoaxial(propio, 1e-7, 1e-6) and not eje.IsCoaxial(propio.Reversed(), 1e-7, 1e-6):
+                break
+        else:
+            if eje is not None and all(eje.IsParallel(n, 1e-7) for n in planos):
+                giro = gp_Trsf()
+                giro.SetRotation(eje, math.radians(grados))
+                piezas[i] = BRepBuilderAPI_Transform(solido, giro, True).Shape()
+                giradas += 1
+    if not giradas:
+        return None
+    return piezas[0] if len(piezas) == 1 else compuesto(piezas)
+
+
+_HOLGURA_LAZO = 0.05    # mm
+
+
+def _holgar_lazos(resultado):
+    """B-2402: la pared desfasada de un Vaciado puede cruzarse consigo misma en un lazo de centésimas (engranaje, junto
+    a la raíz del diente; BRepCheck no lo ve en la entrada). Al cortar ahí, el contorno queda con un salto en el plano de
+    la cara y un sólido bueno sale «inválido». Holga los vértices de esas caras; si con eso no queda válido del todo,
+    devuelve `resultado` tal cual."""
+    if resultado.IsNull() or BRepCheck_Analyzer(resultado).IsValid():
+        return resultado
+    copia = BRepBuilderAPI_Copy(resultado).Shape()      # los vértices pueden ser los de las entradas (B-39)
+    revision = BRepCheck_Analyzer(copia)
+    for cara in caras(copia):
+        if not revision.IsValid(cara):
+            for vertice in _subformas_unicas(cara, TopAbs_VERTEX):
+                BRep_Builder().UpdateVertex(TopoDS.Vertex(vertice), _HOLGURA_LAZO)      # solo agranda
+    return copia if BRepCheck_Analyzer(copia).IsValid() else resultado
+
+
 def _booleana(objetivo, herramienta, operacion, *, paralelo=True, fuzzy=0.0, invertir=False, nurbs=False, sanar=False,
-              pegar=False, obb=False, con_historial=False, varias=False, unificar=True, revision_aristas=None):
+              pegar=False, obb=False, con_historial=False, varias=False, unificar=True, revision_aristas=None,
+              holgar=False):
     """Una pasada del kernel (BOP). `invertir` cambia objetivo y herramienta (solo 'unir' e 'intersecar', que son
     simétricas); `fuzzy` es la tolerancia difusa en mm; `paralelo=False` corre en un solo hilo; `nurbs` pasa la
     herramienta a B-spline (misma forma, otro algoritmo de intersección: el de toro contra cilindro falla); `sanar`
     repara el resultado con ShapeFix (sólidos inválidos que el kernel devuelve sin quejarse); `pegar` activa el modo
     pegado (GlueShift: las caras que solo se tocan no se recomputan); `obb` usa la caja envolvente orientada para
     descartar intersecciones.
+    `holgar`: ver `_holgar_lazos`.
     `con_historial`: devuelve también las copias de caras de las entradas que no cambiaron, para su revisión.
     `varias`: cada sólido de `herramienta` entra como herramienta propia (un compuesto de sólidos que se tocan no
     sirve de argumento). `unificar=False` deja las caras partidas como las da el kernel (B-537: juntarlas invalidaba
@@ -610,6 +720,8 @@ def _booleana(objetivo, herramienta, operacion, *, paralelo=True, fuzzy=0.0, inv
     elif unificar:
         resultado = unificar_caras(resultado)
     resultado = _quitar_cables_colgados(resultado, revision_aristas)
+    if holgar:
+        resultado = _holgar_lazos(resultado)
     return (resultado, intactas) if con_historial else resultado
 
 
@@ -1514,7 +1626,277 @@ def _gastado(desde):
     return min(time.monotonic() - desde[0], time.process_time() - desde[1])
 
 
+_SIN_TOPE = ContextVar("booleanas_sin_tope", default=False)
+
+
+@contextlib.contextmanager
+def sin_tope_de_reintentos(si=True):
+    """B-2393: adentro, las booleanas prueban TODOS sus reintentos, en su orden, tarden lo que tarden: lo que sale no
+    depende de lo rápida que esté la PC. `si` falso: queda el tope. Solo para lo que corre aparte con su propio tope (el
+    Vaciado de un cuerpo libre, TOPE_VACIADO): en el proceso de la ventana congelaría."""
+    antes = _SIN_TOPE.set(si)
+    try:
+        yield
+    finally:
+        _SIN_TOPE.reset(antes)
+
+
+_SIN_CONTRAPRUEBA = ContextVar("booleanas_sin_contraprueba", default=False)
+
+
+@contextlib.contextmanager
+def sin_contraprueba():
+    """B-2402: adentro, las booleanas no contraprueban las caras desfasadas. Para el Vaciado, que mide su propia pared:
+    con la contraprueba cambiaba lo que sale (y lo guardado) y pagaba dos pasadas."""
+    antes = _SIN_CONTRAPRUEBA.set(True)
+    try:
+        yield
+    finally:
+        _SIN_CONTRAPRUEBA.reset(antes)
+
+
+def _mismo_resultado(antes, buena, entradas):
+    """True si dos resultados de la misma booleana, uno con caras desfasadas y otro ya con B-spline, son el mismo:
+    igual cantidad de caras, aristas y vértices, e igual volumen. Los dos se miden como B-spline: la integral por
+    defecto erra distinto sobre una cara desfasada, y la de Gauss-Kronrod tarda ahí de 3 a 11 s. `entradas` (ya
+    convertidas) dan la escala; con una superficie entre ellas no hay volumen que comparar: False."""
+    if not all(solidos(f) for f in entradas):
+        return False
+    antes = _sin_desfasadas(antes)
+    if any(sum(1 for _ in _subformas_unicas(antes, t)) != sum(1 for _ in _subformas_unicas(buena, t))
+           for t in (TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX)):
+        return False
+    va, vb, *vols = (0.0 if esta_vacia(f) else abs(_integral(f, BRepGProp.VolumeProperties_s))
+                     for f in (antes, buena, *entradas))
+    return abs(va - vb) <= _TOPE_VOLUMEN_BOOLEANA * min(vols) + 1e-6 * sum(vols)
+
+
+_RAYOS_LADO = 24         # rayos por lado sobre la herramienta (la mitad, sobre toda la pieza)
+_RAYOS_MINIMO = 5        # por lado y por sólido cuando la herramienta trae varios: un cilindro recibe ~20
+_HOLGURA_RAYO = 0.05     # mm de material por rayo: la de los vértices que holga `_holgar_lazos`
+
+
+def _rayos_desmienten(objetivo, herramienta, operacion, resultado):
+    """True si sobre una grilla de rayos el material de `resultado` no es el que dan `objetivo` y `herramienta`. B-2402: el
+    volumen no alcanza (la B-spline y la de siempre daban la misma MITAD de un común, sin aviso). Las tres formas se miden
+    sobre las mismas líneas, así que no hay ruido de muestreo ni de malla: difiere solo lo que difiere la geometría. Los
+    rayos van a lo largo de la herramienta, una grilla fina donde ella está y otra rala sobre toda la pieza (otra más si la
+    herramienta sobresale de costado). Con varios sólidos (un boceto de varios círculos) cada uno lleva su grilla fina, a su
+    largo y con su cuenta: en una sola para todos, un agujero entero de menos caía dentro del margen.
+    Margen: `_HOLGURA_RAYO` por rayo; de los que cruzan el común pueden fallar 2 de cada 100 (rozan un borde), y del
+    resto, 2 por cuenta: ahí no tiene que haber cambiado nada. Si no se puede medir, no se da por bueno."""
+    from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
+    from OCP.gp import gp_Lin
+
+    if not (solidos(objetivo) and solidos(herramienta)):
+        return False
+
+    try:
+        def lector(forma):
+            if esta_vacia(forma):
+                return lambda linea: []
+            rayo = IntCurvesFace_ShapeIntersector()
+            rayo.Load(forma, 1e-7)
+
+            def tramos(linea):
+                rayo.Perform(linea, -1e9, 1e9)
+                w = sorted(rayo.WParameter(i) for i in range(1, rayo.NbPnt() + 1))
+                return None if len(w) % 2 else list(zip(w[::2], w[1::2], strict=True))    # impar: rozó un borde, no se sabe
+            return tramos
+
+        def unidos(lectores):
+            """Varios sólidos se leen de a uno y se juntan: pisados, la paridad del conjunto miente."""
+            def tramos(linea):
+                partidos = [en(linea) for en in lectores]
+                if any(x is None for x in partidos):
+                    return None
+                juntos = []
+                for p, q in sorted(tramo for x in partidos for tramo in x):
+                    if juntos and p <= juntos[-1][1]:
+                        juntos[-1] = (juntos[-1][0], max(q, juntos[-1][1]))
+                    else:
+                        juntos.append((p, q))
+                return juntos
+            return tramos
+
+        def extremos(forma):
+            caja = _caja_occ(forma, 0.0, holgada=True)
+            return caja.CornerMin().Coord(), caja.CornerMax().Coord()
+
+        def grilla(lado, largo, caja):
+            """`lado`×`lado` rayos que recorren `caja` a lo largo del lado más largo de la caja `largo`."""
+            eje = max(range(3), key=lambda k: largo[1][k] - largo[0][k])
+            u, v = (k for k in range(3) if k != eje)
+            return lado, eje, u, v, (caja[0][u], caja[1][u]), (caja[0][v], caja[1][v])
+
+        def cruce(c, d):
+            return tuple(map(max, c[0], d[0])), tuple(map(min, c[1], d[1]))
+
+        # shortcut: el costo crece con los sólidos (50 agujeros en un vaciado de spline suman 20 s); si molesta, _RAYOS_MINIMO
+        partes = solidos(herramienta)
+        b = lector(herramienta) if len(partes) == 1 else unidos([lector(p) for p in partes])
+        # B-2425: el resultado, con la misma clase de cara que las entradas convertidas: sobre la desfasada el lector pierde
+        # cruces (también sobre la pieza sin tocar) y un corte bueno salía desmentido.
+        a, r = lector(objetivo), lector(_sin_desfasadas(resultado))
+        o, h = extremos(objetivo), extremos(herramienta)
+        # La rala de la pieza y, si la herramienta sobresale de costado, otra sobre las dos juntas (en Unir, lo que saca hacia
+        # ahí). Aparte y no en lugar de la primera: una herramienta enorme la dejaría sin rayos sobre la pieza.
+        rala = grilla(_RAYOS_LADO // 2, h, o)
+        ambas = grilla(_RAYOS_LADO // 2, h, (tuple(map(min, o[0], h[0])), tuple(map(max, o[1], h[1]))))
+        ralas = [rala] if ambas == rala else [rala, ambas]
+        if len(partes) == 1:
+            grupos = [[grilla(_RAYOS_LADO, h, cruce(h, o)), *ralas]]                 # cada grupo, su cuenta
+        else:
+            lado = max(_RAYOS_MINIMO, int(_RAYOS_LADO / len(partes) ** 0.5))
+            grupos = [ralas, *([grilla(lado, c, cruce(c, o))] for c in map(extremos, partes))]
+
+        def comparar(punto, eje):
+            """(largo del común, ¿difiere el resultado?) sobre el rayo por `punto`; None si no se puede saber."""
+            linea = gp_Lin(gp_Pnt(*punto), gp_Dir(*(1.0 if k == eje else 0.0 for k in range(3))))
+            en_a, en_b, en_r = a(linea), b(linea), r(linea)
+            if en_a is None or en_b is None:
+                return None
+            comun = sum(max(0.0, min(q, t) - max(p, s)) for p, q in en_a for s, t in en_b)
+            if en_r is None:     # B-2425: las entradas se leen y el resultado no: puede estar roto, no solo rozado
+                return comun, True
+            largo_a, largo_b, largo_r = (sum(q - p for p, q in tramos) for tramos in (en_a, en_b, en_r))
+            esperado = {"unir": largo_a + largo_b - comun, "cortar": largo_a - comun, "intersecar": comun}[operacion]
+            return comun, abs(largo_r - esperado) > _HOLGURA_RAYO
+
+        def en_el_borde(punto, eje):
+            """Corrido `_HOLGURA_RAYO` a un lado ya coincide: rozó un borde (los recortes yerran micras)."""
+            for k in (i for i in range(3) if i != eje):
+                for paso in (-_HOLGURA_RAYO, _HOLGURA_RAYO):
+                    medida = comparar([x + paso if i == k else x for i, x in enumerate(punto)], eje)
+                    if medida is not None and not medida[1]:
+                        return True
+            return False
+
+        def desmiente(grupo):
+            total = medidos = tocan = malos = fuera = 0
+            perdidos = max(2, 0.02 * sum(g[0] ** 2 for g in grupo))      # con más malos que esto ya no puede pasar
+            for lado, eje, u, v, (u0, u1), (v0, v1) in grupo:
+                if u1 <= u0 or v1 <= v0:
+                    continue
+                total += lado * lado
+                for i in range(lado):
+                    for j in range(lado):
+                        punto = [o[0][eje]] * 3
+                        punto[u] = u0 + (u1 - u0) * (i + 0.37) / lado      # corrido: sin caer justo en caras ni aristas
+                        punto[v] = v0 + (v1 - v0) * (j + 0.61) / lado
+                        medida = comparar(punto, eje)
+                        if medida is None:
+                            continue
+                        comun, difiere = medida
+                        medidos += 1
+                        tocan += comun > _HOLGURA_RAYO
+                        if difiere and not en_el_borde(punto, eje):
+                            malos += comun > _HOLGURA_RAYO
+                            fuera += comun <= _HOLGURA_RAYO
+                            if fuera > 2 or malos > perdidos:
+                                return True
+            return medidos < total / 2 or fuera > 2 or malos > max(2, 0.02 * tocan)
+
+        return any(desmiente(g) for g in grupos)
+    except Exception:  # noqa: BLE001 — errores crudos del núcleo sobre un resultado roto
+        return True
+
+
 def _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos, **modo):
+    """`_reintentar_booleana`, y con caras desfasadas (o ya convertidas) además su contraprueba. B-2402:
+    contra la pared desfasada de una
+    spline el kernel cortaba material de más, o media pared, sin avisar, y los controles no lo veían; pasada a B-spline
+    la interseca bien, pero no siempre (engranaje vaciado: ahí la buena era la de siempre). Ninguna se acepta sin los
+    rayos (`_rayos_desmienten`). Primero la B-spline; si coincide con la de siempre vale esta (geometría intacta: un
+    empalme que hoy entra sigue entrando; sobre la B-spline, no). Después, pasadas sueltas (la de siempre, la
+    herramienta en NURBS, la tolerancia difusa) y recién al final los reintentos; si nada da, el error.
+    Sobre una pared ya pasada a B-spline por una booleana anterior (marcada, `_MARCA_PARED`) la segunda salía mal y
+    callada, y lo mismo contra la de un Vaciado de contorno libre (`_MARCA_VACIADO`, B-2425): ahí vale la de siempre
+    solo si los rayos no la desmienten; si no, se gira la costura de la herramienta (`_girar_costura`)."""
+    convertidas = objetivo, herramienta        # con `volumenes` son analíticas: ni se miran las caras
+    if volumenes is None and not _SIN_CONTRAPRUEBA.get():
+        convertidas = _sin_desfasadas(objetivo), _sin_desfasadas(herramienta)
+    de_siempre, hecha = [], []
+    if convertidas[0] is objetivo and convertidas[1] is herramienta:
+        resultado = _reintentar_booleana(objetivo, herramienta, operacion, volumenes, de_siempre, **modo)
+        if not (not _SIN_CONTRAPRUEBA.get() and _hay_que_contraprobar(objetivo, herramienta)
+                and _rayos_desmienten(objetivo, herramienta, operacion, resultado)):
+            if avisos is not None:
+                avisos.extend(de_siempre)
+            return resultado
+        hecha.append(None)          # desmentida: los otros caminos
+    modo["holgar"] = True
+
+    def siempre():
+        if not hecha:
+            try:
+                hecha.append(_reintentar_booleana(objetivo, herramienta, operacion, volumenes, de_siempre, **modo))
+            except ErrorGeometria:
+                hecha.append(None)
+        return hecha[0]
+
+    pellizcadas = []
+
+    def pasada(entradas, **extra):
+        r = _booleana(*entradas, operacion, **modo, **extra)
+        problema = _problema_booleana(objetivo, herramienta, operacion, r, None)
+        if problema and problema[0] == 1 and problema[1].startswith("0 aristas libres") and "inválido" not in problema[1]:
+            pellizcadas.append(r)
+        return r if problema is None else None
+
+    def girada(entradas, grados):
+        otra = _girar_costura(entradas[1], grados)
+        return None if otra is None else pasada((entradas[0], otra))
+
+    def mal(r):
+        return r is None or _rayos_desmienten(*convertidas, operacion, r)
+
+    caminos = (
+        lambda: pasada(convertidas),
+        lambda: pasada((objetivo, herramienta)),
+        lambda: girada((objetivo, herramienta), 100),     # B-2425: la misma herramienta con la costura en otro lado
+        lambda: girada(convertidas, 100),
+        lambda: girada((objetivo, herramienta), 200),
+        lambda: pasada((objetivo, herramienta), nurbs=True),
+        lambda: pasada(convertidas, nurbs=True),
+        lambda: pasada(convertidas, fuzzy=1e-4),     # la única que se malla entera en un agujero del engranaje
+        siempre,
+    )
+    if hecha:       # no había nada que convertir y los rayos ya desmintieron la de siempre: no se repite esa pasada
+        caminos = (
+            lambda: girada(convertidas, 100),
+            lambda: girada(convertidas, 200),
+            lambda: pasada(convertidas, nurbs=True),
+            lambda: pasada(convertidas, fuzzy=1e-4),
+        )
+    buena = None
+    for i, camino in enumerate(caminos):
+        try:
+            candidata = camino()
+        except ErrorGeometria:
+            continue
+        if mal(candidata):
+            continue
+        buena = candidata
+        if i == 0 and siempre() is not None and _mismo_resultado(siempre(), candidata, convertidas) and not mal(siempre()):
+            buena = siempre()                      # dos maneras distintas dan lo mismo
+        if not (operacion == "intersecar" and esta_vacia(buena)):
+            break                   # un común vacío solo vale si ningún otro camino encuentra algo
+    if buena is None:
+        # Estanco, solo con aristas compartidas: sale como siempre, con su aviso (B-126). Antes un reintento que no sacaba
+        # nada tapaba este y el corte terminaba en error.
+        buena = next((r for r in pellizcadas if not mal(r)), None)
+        if buena is None:
+            raise ErrorGeometria(f"{operacion} no da un resultado creíble. {CONSEJO_CONTACTO}")
+        if avisos is not None:
+            avisos.append(f"quedaron {_aristas_defectuosas(buena)[1]} aristas compartidas por más de dos caras (posible "
+                          f"contacto tangente o en cuña); {REVISAR}")
+    elif avisos is not None and hecha and buena is hecha[0]:
+        avisos.extend(de_siempre)
+    return buena
+
+
+def _reintentar_booleana(objetivo, herramienta, operacion, volumenes, avisos, **modo):
     """Corre el kernel y verifica el resultado; si no es creíble, reintenta (ver `booleano`) hasta `_TOPE_REINTENTOS_S`
     o el doble de la primera pasada. `modo`: va a cada pasada."""
     inicio = _reloj()
@@ -1536,6 +1918,8 @@ def _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos, **
     duracion = _gastado(inicio)
     solo_compartidas = problema[0] == 1 and problema[1].startswith("0 aristas libres") and "inválido" not in problema[1]
     tope = 0 if solo_compartidas and duracion > _PASADA_LENTA_S else duracion + max(_TOPE_REINTENTOS_S, 2 * duracion)
+    if _SIN_TOPE.get():
+        tope = math.inf
     for intento in _REINTENTOS_BOOLEANA:
         if _gastado(inicio) > tope:
             break                   # B-567: el kernel insiste en fallar; el error llega en segundos, no en 30-45
@@ -1814,6 +2198,7 @@ _DEFLEXION_FINA = 6e-5            # malla fina: de la diagonal de la caja (~0,02
 _DEFLEXION_MINIMA = 0.01          # mm: menos hace fallar el mallado de algunas B-spline (queda una cara sin malla)
 _ERROR_GROSERO = 0.05             # diferencia relativa a partir de la cual la integración exacta se descarta
 _ERROR_SIN_PARTIR = 0.005         # lo mismo si una cara pasa el tope de partir en nudos: ahí erra de 1 a 3 % (B-1204)
+_ERROR_DE_CONTROL = 0.01          # lo que la malla de media deflexión puede apartarse de la de control sin estar rota
 _EPS_VOLUMEN = 1e-8               # error relativo de la integración adaptativa del volumen de una forma libre (B-129)
 _CARAS_FINAS = 300                # caras de la forma hasta las que se integra fino (cada una cuesta de 0,4 a unos 10 ms)
 # Polos de una cara B-spline hasta los que la integración adaptativa es rápida y confiable. Medido en las piezas de
@@ -1847,6 +2232,18 @@ def _apta_para_integral_fina(forma, polos_reglados=0):
         if polos > _POLOS_FINOS and (min(bs.NbUPoles(), bs.NbVPoles()) != 2 or polos > polos_reglados):
             return False
     return True
+
+
+def _contorno_extruido(forma):
+    """True si la forma sale de extruir una curva libre (le queda esa cara, o su desfasada): su Vaciado, con o sin empalme."""
+    from OCP.GeomAbs import GeomAbs_OffsetSurface
+    for c in caras(forma):
+        sup = BRepAdaptor_Surface(c)
+        if sup.GetType() == GeomAbs_OffsetSurface:
+            sup = sup.BasisSurface()
+        if sup.GetType() == GeomAbs_SurfaceOfExtrusion:
+            return True
+    return False
 
 
 def _por_malla(forma, funcion, deflexion, relativa, angulo=0.2):
@@ -1990,6 +2387,18 @@ def _gprop_propiedades(forma, funcion):
     return _recordada((forma, funcion, "medir"), lambda: _medir(forma, funcion))
 
 
+def _volumen_creible(forma, exacta, volumen):
+    """¿Sirve la integración fina? B-2413: en la pared reglada recortada de un vaciado daba -176 por 4668, y en otra
+    -6,15e14 por 29 (la común también). Vale si coincide con la común y entra en la caja; si no, decide la malla."""
+    basto = _gprop_integral(exacta, BRepGProp.VolumeProperties_s).Mass()
+    caja = _caja_occ(forma, 0, holgada=True)        # la barata: es cota superior y la exacta cuesta 4 ms por cara
+    if (caja and abs(volumen) <= math.prod(b - a for a, b in zip(caja.CornerMin().Coord(), caja.CornerMax().Coord(), strict=True))
+            and abs(volumen - basto) <= _ERROR_GROSERO * abs(basto)):
+        return True
+    control = _por_malla(forma, BRepGProp.VolumeProperties_s, _CONTROL_RELATIVO, True, 0.2)
+    return control is None or abs(volumen - control.Mass()) <= _ERROR_GROSERO * abs(control.Mass())
+
+
 def _medir(forma, funcion):
     """Volumen o área. La integración de OpenCascade es exacta y rápida con caras analíticas y con la mayoría de las
     libres (barridos, recubrimientos, bobinas), pero en superficies libres muy recortadas puede errar mucho: el fuelle
@@ -2000,14 +2409,20 @@ def _medir(forma, funcion):
     exacta = _partida_en_nudos(forma)
     if not es_forma_libre(forma):
         return _gprop_integral(exacta, funcion)
-    if funcion is BRepGProp.VolumeProperties_s and _apta_para_integral_fina(forma):
+    volumetrico = funcion is BRepGProp.VolumeProperties_s
+    # B-2413: en la pared que una booleana pasó a B-spline erran la integral fina (−4 a +4 %) y la común: vale la malla.
+    convertida = volumetrico and _tiene_pared_convertida(forma)
+    if volumetrico and not convertida:
         # B-129: la lente de dos esferas erraba hasta 0,5 mm³. Sin malla de control: los errores groseros que ella
-        # atrapa son de caras libres grandes, y acá no hay ninguna.
-        return _gprop_integral(exacta, funcion, _EPS_VOLUMEN)
-    if funcion is BRepGProp.VolumeProperties_s and _apta_para_integral_fina(forma, _POLOS_REGLADOS):
-        # shortcut: solo regladas de hasta 1700 polos y 300 caras; medir antes de ampliar a superficies más complejas.
-        # B-386: 1e-6 corrige el 2 % de la rosca sin la malla; la solevación libre grande conserva su control (B-129).
-        return _gprop_integral(exacta, funcion, 1e-6)
+        # atrapa son de caras libres grandes. shortcut: regladas, solo hasta 1700 polos y 300 caras; medir antes de
+        # ampliar a superficies más complejas (B-386: 1e-6 corrige el 2 % de la rosca; la solevación libre grande
+        # conserva su control).
+        eps = (_EPS_VOLUMEN if _apta_para_integral_fina(forma)
+               else 1e-6 if _apta_para_integral_fina(forma, _POLOS_REGLADOS) else None)
+        if eps is not None:
+            fino = _gprop_integral(exacta, funcion, eps)
+            if _volumen_creible(forma, exacta, fino.Mass()):
+                return fino
     exacto = _gprop_integral(exacta, funcion)
     if medida_lenta(forma):
         # Ni la malla de control (relativa) malla entera esa cara (vaciado de 60 mm de alto: 38 787 por 17 250 mm³) ni
@@ -2024,11 +2439,25 @@ def _medir(forma, funcion):
     control = _por_malla(forma, funcion, _CONTROL_RELATIVO * 10 if muchos else _CONTROL_RELATIVO, True, 0.5 if muchos else 0.2)
     # R3-B03: el desfase de una cara libre (vaciado hacia afuera de una solevación) la integra mal sin avisar (0,4 % del
     # volumen y 0,7 mm de centro, bajo el 5 % de abajo) y partirla en nudos no la toca (tiene 1 tramo): vale la malla fina.
-    desfasada = _tiene_cara_desfasada(forma)
+    desfasada = convertida or _tiene_cara_desfasada(forma)
     if control is None or (not desfasada and abs(exacto.Mass() - control.Mass()) <= tope * abs(control.Mass())):
         return exacto
     caja = caja_envolvente(forma)
-    fino = _por_malla(forma, funcion, max(_DEFLEXION_MINIMA, math.dist(*caja) * _DEFLEXION_FINA if caja else 0), False)
+    deflexion = max(_DEFLEXION_MINIMA, math.dist(*caja) * _DEFLEXION_FINA if caja else 0)
+    chica = deflexion <= _DEFLEXION_MINIMA      # hasta ~170 mm de diagonal
+    if desfasada and volumetrico and chica and _contorno_extruido(forma) and not medida_lenta(forma):
+        # B-2413: en el vaciado de un contorno extruido, la cara desfasada se malla mal (hasta 0,33 % de volumen a
+        # 0,01 mm) y una B-spline converge: pasada a B-spline y mallada a la mitad queda a 0,1 % o menos. Si no sale (cara
+        # sin malla), vale la de siempre. shortcut: solo contornos extruidos en piezas chicas; en una solevación ya erraba
+        # menos de 0,05 % y afinarla costaba de 3 a 9 veces más, y en una pared de 400 mm costaba 16 s más sin cambiar nada.
+        try:
+            lisa = _sin_desfasadas(forma)
+        except Exception:  # noqa: BLE001 — Standard_Failure de OCP: se malla la forma como está
+            lisa = forma
+        medio = _por_malla(lisa, funcion, deflexion / 2, False)
+        if medio is not None and abs(medio.Mass() - control.Mass()) <= _ERROR_DE_CONTROL * abs(control.Mass()):
+            return medio
+    fino = _por_malla(forma, funcion, deflexion, False)
     return fino if fino is not None else control
 
 
@@ -3412,6 +3841,16 @@ def teselar_aparte(forma, deflexion=0.05, angular=0.3):
     queda intacta. Para los niveles de detalle a la distancia del visor (malla más gruesa para piezas que se ven
     chicas) sin pisar la malla que usan el dibujo de cerca y la elección de caras."""
     return teselar(BRepBuilderAPI_Copy(forma, False, False).Shape(), deflexion, angular)
+
+
+def copia_sin_malla(forma):
+    """Copia de la forma sin su triangulación: para mallarla de nuevo con otra calidad sin tocar la del documento."""
+    return BRepBuilderAPI_Copy(forma, True, False).Shape()
+
+
+def es_solida(forma):
+    """True si la forma tiene sólidos y ninguna cara suelta: su malla tiene que cerrar."""
+    return bool(solidos(forma)) and not TopExp_Explorer(forma, TopAbs_FACE, TopAbs_SOLID).More()
 
 
 def triangulos_indexados(forma, deflexion=0.05, angular=0.3):

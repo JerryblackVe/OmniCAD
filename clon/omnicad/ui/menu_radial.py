@@ -23,10 +23,11 @@ ALTO_FILA = 22
 
 
 class ItemRadial:
-    """Un comando del menú: texto, función, ícono (QIcon), habilitado y, opcional, un segundo nivel."""
+    """Un comando del menú: texto, función, ícono (QIcon), habilitado, opcional un segundo nivel y, en gris, por qué."""
 
-    def __init__(self, texto, funcion=None, icono=None, activo=True, sub=None):
+    def __init__(self, texto, funcion=None, icono=None, activo=True, sub=None, motivo=""):
         self.texto, self.funcion, self.icono, self.activo, self.sub = texto, funcion, icono, activo, sub
+        self.motivo = motivo
 
 
 def sector(dx, dy):
@@ -38,8 +39,9 @@ def sector(dx, dy):
 class _Fila(QWidget):
     """Fila de la lista de contexto (texto a la izquierda, atajo a la derecha)."""
 
-    def __init__(self, texto, funcion, atajo="", activo=True, menu=None):
+    def __init__(self, texto, funcion, atajo="", activo=True, menu=None, motivo=""):
         super().__init__()
+        self.setToolTip("" if activo else motivo)
         self.texto, self.funcion, self.atajo, self.activo, self.menu = texto, funcion, atajo, activo, menu
         self.setFixedHeight(ALTO_FILA)
         self.setMouseTracking(True)
@@ -100,7 +102,8 @@ class MenuRadial(QWidget):
                 texto, funcion, *resto = f
                 atajo = resto[0] if resto else ""
                 activo = resto[1] if len(resto) > 1 else True
-                lay.addWidget(_Fila(texto, funcion, atajo, activo, self))
+                motivo = resto[2] if len(resto) > 2 else ""
+                lay.addWidget(_Fila(texto, funcion, atajo, activo, self, motivo))
             self.lista.setFixedWidth(ANCHO_LISTA)
             self.lista.adjustSize()
             self.lista.move(int(self.centro.x() - ANCHO_LISTA / 2), alto)
@@ -167,6 +170,8 @@ class MenuRadial(QWidget):
             self.niveles.append(self._ocho(self.items[nuevo].sub))
             nuevo = None
         self.activo = nuevo
+        item = None if nuevo is None else self.items[nuevo]
+        self.setToolTip(item.motivo if item is not None and not item.activo else "")   # B-2227: el gris dice por qué
         self.update()
 
     def mousePressEvent(self, e):

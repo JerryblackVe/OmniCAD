@@ -76,7 +76,7 @@ def test_b2165_un_saliente_ancho_con_empalmes_chicos_no_es_un_perno():
     volumen = geo.volumen_exacto(_forma(s))
     s.doc.operaciones[-1].p["version_vaciado"] = 2
     _ok(s, "recompute_all")
-    assert s.doc.resultados[-1].mensaje == sm._MAS_HUECO
+    assert s.doc.resultados[-1].mensaje == sm._VACIADO_CAMBIO
     assert geo.volumen_exacto(_forma(s)) == pytest.approx(volumen, rel=1e-9)
 
 

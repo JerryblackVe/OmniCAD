@@ -18,7 +18,7 @@ jobs:
     # Corre ruff y pytest (AGENTS.md › Cómo verificar) antes de armar o publicar nada.
     # En 6 máquinas: en una sola, la memoria crece hasta matar al runner a la hora de tests (v0.2.0, dos veces).
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -69,7 +69,9 @@ jobs:
       - name: Dependencias
         run: |
           python -m venv clon/.venv
-          clon/.venv/Scripts/python.exe -m pip install -r clon/requirements.txt -r clon/requirements-dev.txt
+          clon/.venv/Scripts/python.exe -m pip install -r clon/requirements.txt -r clon/requirements-dev.txt -r instalador/requisitos.txt
+          # Con Rust, como el instalador que se publica (P-258).
+          clon/.venv/Scripts/python.exe -c "import sys; sys.path.insert(0, 'instalador'); import armar; armar.compilar_rust()"
       - name: Ruff
         run: .venv/Scripts/python.exe -m ruff check .
         working-directory: clon    # el criterio vive en clon/pyproject.toml › [tool.ruff.lint]
@@ -120,6 +122,14 @@ jobs:
           clon/.venv/bin/python -m pip install -r clon/requirements.txt -r instalador/requisitos.txt
       - name: Armar el AppImage
         run: clon/.venv/bin/python instalador/armar.py
+      - name: Los plugins de fábrica cargan en el AppImage (B-2430)
+        # Los tests corren desde el código; el aislamiento de plugins de la app armada solo se prueba acá.
+        run: |
+          app=(instalador/dist/*.AppImage)
+          HOME="$(mktemp -d)" "${app[0]}" --appimage-extract-and-run cli tools > herramientas.txt 2> errores.txt
+          cat errores.txt
+          if grep -q "No se pudo cargar" errores.txt; then exit 1; fi
+          grep -q "plugin_organizador_3d__" herramientas.txt
       - uses: actions/upload-artifact@v4
         with:
           name: linux

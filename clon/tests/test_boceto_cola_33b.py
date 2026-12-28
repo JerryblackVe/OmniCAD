@@ -1,11 +1,14 @@
 """Lote 33B del carril Pantalla."""
 
+import pytest
 import test_boceto_rep_pantalla as rep
+from PySide6.QtCore import QPointF, QRectF
 from test_boceto_cola_32b import _con_spline_cortada
 from omnicad.restricciones import Boceto, auto_restringir, sugerir_auto_restricciones
 from omnicad.ui.dialogo_autorestringir import DialogoAutoRestringir
 from omnicad.ui.editor_boceto_comun import gdl_a_la_vista, maneras
 from omnicad.ui.navegador import estado_boceto
+from omnicad.ui.panel_transformar import PanelTransformar
 
 app_qt, ventana_del_modulo, ventana = rep.app_qt, rep.ventana_del_modulo, rep.ventana      # las mismas fixtures
 
@@ -123,3 +126,25 @@ def test_con_el_boceto_vacio_la_tarjeta_no_pliega_la_paleta(ventana):
     lz.set_herramienta("linea")
     rep._procesar()
     assert not ventana.modo_boceto.paleta.cuerpo.isHidden()
+
+
+# ------------------------------------------------------------ B-2186: Mover y Escala en ventana chica
+@pytest.mark.parametrize("herramienta", ["mover", "escala"])
+def test_a_1024_la_tarjeta_de_mover_y_escala_no_tapa_el_dibujo(ventana, herramienta):
+    ventana.resize(1024, 700)
+    lz = rep._boceto(ventana, "seleccionar", _placa)
+    rep._procesar()
+    lz.encuadrar()
+    rep._procesar()
+    lz.set_herramienta(herramienta)
+    ventana.modo_boceto._cambio()
+    rep._procesar()
+    tarjeta = next(t for t in ventana.findChildren(PanelTransformar) if t.isVisible())
+    puntos = [p + QPointF(lz.pos()) for p in lz.puntos_a_no_tapar()]
+    xs, ys = [p.x() for p in puntos], [p.y() for p in puntos]
+    dibujo = QRectF(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
+    assert not QRectF(tarjeta.geometry()).intersects(dibujo)
+    ventana.resize(1600, 700)                            # al agrandar vuelve a su ancho de siempre
+    rep._procesar()
+    assert tarjeta.width() == 360
+

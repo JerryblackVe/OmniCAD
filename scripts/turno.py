@@ -9,7 +9,8 @@ Uso (desde `clon/`):
 
 Opciones (antes de `--`):
     --plazo SEG     tiempo máximo del comando; al vencer se mata con todos sus hijos (por defecto 900).
-    --lugares N     cuántos comandos a la vez (por defecto 1, o la variable OMNICAD_TURNOS).
+    --lugares N     cuántos comandos a la vez, sin tope (máquina dedicada). Por defecto 1, o la variable
+                    OMNICAD_TURNOS con tope de un lugar cada 3 hilos.
 
 El candado vive en la carpeta temporal del sistema, así lo comparten todas las copias del repo. Los pedidos entran
 por orden de llegada (un número por pedido en esa misma carpeta). Con el turno
@@ -96,7 +97,9 @@ else:
 
 
 def _leer_opciones(args):
-    plazo, lugares = 900.0, int(os.environ.get("OMNICAD_TURNOS", "1"))
+    # Tope: un lugar cada 3 hilos (4 en el servidor). OpenCascade usa todos los hilos en cada corrida; con 6 lugares
+    # la carga pasó de 30 en 12 hilos y los tests con tope de tiempo fallaban de mentira (2026-12-23).
+    plazo, lugares = 900.0, min(int(os.environ.get("OMNICAD_TURNOS", "1")), (os.cpu_count() or 3) // 3)
     if "--" not in args:
         sys.exit("uso: turno.py [--plazo SEG] [--lugares N] -- comando ...")
     i = args.index("--")
@@ -113,9 +116,7 @@ def _leer_opciones(args):
         sys.exit("falta el comando después de --")
     if os.path.isfile(comando[0]):              # Windows no encuentra rutas relativas con «/» (.venv/Scripts/…)
         comando[0] = os.path.abspath(comando[0])
-    # Tope: un lugar cada 3 hilos (4 en el servidor). OpenCascade usa todos los hilos en cada corrida; con 6 lugares
-    # la carga pasó de 30 en 12 hilos y los tests con tope de tiempo fallaban de mentira (2026-12-23).
-    return plazo, max(1, min(lugares, (os.cpu_count() or 3) // 3)), comando
+    return plazo, max(1, lugares), comando
 
 
 def _memoria_libre_mb():
@@ -230,7 +231,10 @@ def main(args):
             return proc.wait(timeout=plazo)
         except subprocess.TimeoutExpired:
             _matar(proc)
-            proc.wait()
+            try:
+                proc.wait(60)
+            except subprocess.TimeoutExpired:      # un proceso que no muere no deja la fila parada para siempre
+                print(f"[turno] el proceso {proc.pid} no murió: suelto el lugar igual", file=sys.stderr)
             print(f"[turno] el comando pasó el plazo de {plazo:.0f} s y se cortó", file=sys.stderr)
             return 124
     finally:

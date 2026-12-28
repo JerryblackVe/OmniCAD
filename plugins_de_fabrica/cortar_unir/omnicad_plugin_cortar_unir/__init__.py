@@ -11,7 +11,7 @@ from omnicad.sdk import ErrorOperacion, Operacion, aplicar_resultado
 
 from . import conectores, motor
 
-plugin = sdk.Plugin(2, sdk_minimo="1.80", descripcion="Parte una pieza grande en dos y le pone conectores que se "
+plugin = sdk.Plugin(2, sdk_minimo="1.91", descripcion="Parte una pieza grande en dos y le pone conectores que se "
                                                      "imprimen sin soportes (tarugos, imanes, colas de milano, bayoneta y más).")
 
 HOLGURA_FABRICA = 0.1        # mm por lado cuando la persona no calibró su impresora (plan §4)
@@ -139,7 +139,7 @@ class CortarUnir(Operacion):
             aplicar_resultado(estado, ctx, self.id, res.cortar_A, "cortar", objetivo=pid)
         # el plugin corre en otro proceso: los nombres se dan al crear el cuerpo, no después
         usados = {c.nombre for _k, c in estado.cuerpos.items()}
-        estado.nuevo_cuerpo(self.id, res.B, nombre=_nombre_libre(usados, f"{pieza.nombre} (parte B)"))
+        estado.nuevo_cuerpo(self.id, res.B, nombre=_nombre_libre(usados, f"{pieza.nombre} (parte B)"), copia_de=pid)
         _sueltas(estado, self.id, res, usados)
         for aviso in res.avisos:
             ctx.aviso(aviso)

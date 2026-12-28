@@ -74,14 +74,28 @@ def _geometria(v, n):
     return np.ascontiguousarray(unicas[:, :3]), np.ascontiguousarray(unicas[:, 3:]), tris
 
 
-def _partes(cuerpo, props, deflexion):
+def _partes(cuerpo, props, deflexion, huecos=None):
     """[(malla, props)] de un cuerpo: él mismo y, aparte, cada cara con aspecto propio (Aspecto › Caras) con el suyo."""
     from ..nucleo import referencias as refs
     from ..timeline.aspectos_doc import caras_propias
     caras = [(f, p) for r, p in caras_propias(props) if (f := refs.resolver(cuerpo.forma, r)) is not None]
-    if not caras:
+    elegidas = [f for f, _p in caras]
+
+    def mallar(f, d, a):        # el primer intento, el de siempre; los de B-2411, sobre una copia propia
+        if f is not cuerpo.forma:
+            v, n, aparte = rc.malla_suave_aparte(cuerpo.forma, elegidas, d, a, independiente=True)
+        elif elegidas:
+            v, n, aparte = rc.malla_suave_aparte(f, elegidas, d)
+        else:
+            (v, n), aparte = rc.malla_suave(f, d), []
+        return (v, n, aparte), np.concatenate([v, *(x for x, _n in aparte)]), None
+
+    if rc.es_malla(cuerpo.forma):
         return [(rc.malla_suave(cuerpo.forma, deflexion), props)]
-    v, n, aparte = rc.malla_suave_aparte(cuerpo.forma, [f for f, _p in caras], deflexion)
+    from .exportar import estanca
+    (v, n, aparte), cerro = estanca(cuerpo.forma, mallar, deflexion, 0.25)
+    if not cerro and huecos is not None:
+        huecos.append(cuerpo)
     return [((v, n), props)] + [(m, dict(props, apariencia=p["apariencia"], acabado=p.get("acabado")))
                                 for m, (_f, p) in zip(aparte, caras, strict=True)]
 
@@ -121,10 +135,11 @@ def _agregar_vista(buffer, vistas, datos, target):
     return len(vistas) - 1
 
 
-def armar_gltf(cuerpos, *, propiedades=None, deflexion=0.02, nombre=NOMBRE_APP):
+def armar_gltf(cuerpos, *, propiedades=None, deflexion=0.02, nombre=NOMBRE_APP, avisos=None):
     """(json, búfer binario, triángulos) de un glTF 2.0 con los cuerpos (sólidos, superficies o mallas).
     `propiedades`: las del documento (`Documento.propiedades`) para el aspecto, el acabado, la opacidad y el nombre
-    visible de cada cuerpo. deflexion: desvío máximo del teselado de los B-rep (mm)."""
+    visible de cada cuerpo. deflexion: desvío máximo del teselado de los B-rep (mm). `avisos`: lista donde se anota
+    cada sólido cuya malla quedó con huecos."""
     cuerpos = list(cuerpos)
     if not cuerpos:
         raise ErrorExportacion("No hay cuerpos para exportar.")
@@ -133,7 +148,8 @@ def armar_gltf(cuerpos, *, propiedades=None, deflexion=0.02, nombre=NOMBRE_APP):
     for c in cuerpos:
         props = _props(c, propiedades)
         primitivas = []
-        for malla, props_parte in _partes(c, props, deflexion):     # una primitiva por material (B-201: caras pintadas)
+        huecos = []
+        for malla, props_parte in _partes(c, props, deflexion, huecos):     # una primitiva por material (B-201: caras pintadas)
             geo_c = _geometria(*malla)
             if geo_c is None:
                 continue
@@ -159,6 +175,9 @@ def armar_gltf(cuerpos, *, propiedades=None, deflexion=0.02, nombre=NOMBRE_APP):
             total += len(tris)
         if primitivas:
             nombre_c = str(props.get("nombre") or getattr(c, "nombre", "") or getattr(c, "id", "Cuerpo"))
+            if huecos and avisos is not None:
+                from .exportar import aviso_huecos
+                avisos.append(aviso_huecos(nombre_c))
             mallas.append({"name": nombre_c, "primitives": primitivas})
             nodos.append({"name": nombre_c, "mesh": len(mallas) - 1})
     if not total:
@@ -193,12 +212,12 @@ def a_glb(datos, buffer):
     return struct.pack("<III", MAGICO_GLB, 2, 12 + len(cuerpo)) + cuerpo
 
 
-def escribir_gltf(cuerpos, ruta, *, propiedades=None, deflexion=0.02, nombre=None):
+def escribir_gltf(cuerpos, ruta, *, propiedades=None, deflexion=0.02, nombre=None, avisos=None):
     """Archivo › Exportar › glTF: .glb (binario) o .gltf (JSON con el búfer en base64), según la extensión.
     Devuelve la cantidad de triángulos."""
     ruta = Path(ruta)
     datos, buffer, total = armar_gltf(cuerpos, propiedades=propiedades, deflexion=deflexion,
-                                      nombre=nombre or ruta.stem or NOMBRE_APP)
+                                      nombre=nombre or ruta.stem or NOMBRE_APP, avisos=avisos)
     if ruta.suffix.lower() == ".glb":
         ruta.write_bytes(a_glb(datos, buffer))
     else:

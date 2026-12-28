@@ -35,6 +35,7 @@ from .boceto_cortes import _Cortes
 from .boceto_crear import (
     agregar_arco_tangente, agregar_circulo_puntos, agregar_estrella, agregar_linea_medio, agregar_poligono,
     agregar_rectangulo_3p, agregar_rectangulo_centro, _agrupar_estrella, aviso_radio_empalme, cambiar_radio,
+    cambiar_radio_mayor, eje_elipse, puntos_de_elipse,
     centro_arco_tangente, centro_poligono_arista, _Crear, proporcion_estrella, puntos_espiral, redondear_estrella,
     redondeos_estrella, validar_lados_poligono, validar_puntas_estrella, vertices_estrella, vertices_poligono,
     VUELTAS_MAX_ESPIRAL,
@@ -181,7 +182,10 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
             raise ErrorBoceto("El origen y los ejes no se pueden borrar.")
         self.exigir_desbloqueadas([id], "borrarla")
         if id in self.restricciones:
-            del self.restricciones[id]
+            r = self.restricciones.pop(id)
+            if r.tipo == "simetrica":
+                self._cortar_caja({p for e in r.entidades[:2]      # entre puntos o entre dos curvas
+                                   for p in (self.curvas[e].puntos() if e in self.curvas else (e,))})
             return
         if id in self.cotas:
             borrada = self.cotas.pop(id)
@@ -246,6 +250,19 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
         for s in gemelas:
             self._estirar_manijas(s, razon)
             s.caja_de = [] if s is raiz else list(raiz.pts)
+
+    def _cortar_caja(self, soltados):
+        """B-2234: sin su Simetría la gemela ya no es la misma figura: deja de medir la caja de la original, sin cambiar
+        de forma, y se sueltan las puntas que la Simetría ataba (si no, la atadura la volvía a deformar)."""
+        for s in self.curvas.values():
+            if not (isinstance(s, Spline) and s.caja_de and soltados & set(s.pts) and soltados & set(s.caja_de)):
+                continue
+            self._estirar_manijas(s, razon_caja(s, [self.coords(p) for p in s.pts], self.coords))
+            s.caja_de = []
+            puntas = {m[1] for m in s.manijas}
+            for k, v in list(self.restricciones.items()):
+                if v.tipo == "simetrica" and puntas & set(v.entidades[:2]):
+                    del self.restricciones[k]
 
     def _estirar_manijas(self, s, razon):
         for pid, punta, _k in s.manijas:

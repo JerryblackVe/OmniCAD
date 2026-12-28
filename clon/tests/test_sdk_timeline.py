@@ -6,15 +6,18 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from omnicad import api, sdk
 from omnicad.nucleo import geometria as geo
+from omnicad.nucleo import referencias
 from omnicad.timeline import operaciones
 from omnicad.timeline.parametros import TablaParametros
 
 TIPO = "plugin_prueba_timeline__caja_v1"
 TIPO_CORTE = "plugin_prueba_timeline__corte_v1"
+TIPO_HOJA = "plugin_prueba_timeline__hoja_v1"
 TIPO_MARCO = "plugin_prueba_timeline__marco_v1"
 CODIGO = '''from omnicad.sdk import Plugin
 import numpy as np
@@ -48,6 +51,26 @@ class Corte(Operacion):
 
     def ejecutar(self, estado, ctx):
         aplicar_resultado(estado, ctx, self.id, geo.caja(5, 5, 40, (0, 0, -20)), "cortar", objetivo=self.p["cuerpo"])
+
+@plugin.operacion
+class Hoja(Operacion):
+    """Un cilindro, un boceto de 6×6 sobre su cara curva y, con `cambio`, una booleana que cambia esa cara."""
+    TIPO = "plugin_prueba_timeline__hoja_v1"
+    ETIQUETA = "Hoja de prueba"
+    PARAMS = {"cambio": "", "cuerpo": ""}
+
+    def ejecutar(self, estado, ctx):
+        from omnicad.nucleo import envolver, referencias
+        from omnicad.timeline.operaciones import OpBoceto
+        cuerpo = estado.cuerpos[self.p["cuerpo"] or estado.nuevo_cuerpo(self.id, geo.cilindro(10, 30))]
+        cara = max(geo.caras(cuerpo.forma), key=geo.area)
+        boceto = Boceto()
+        boceto.agregar_rectangulo((-3, -3), (3, 3))
+        OpBoceto(self.id, self.nombre, plano="cara", cara=referencias.referencia(cuerpo.id, cara, cuerpo.forma),
+                 ancla=envolver.ancla_de_cara(cara, (10, 0, 15)), boceto=boceto).ejecutar(estado, ctx)
+        if self.p["cambio"]:
+            forma = geo.cilindro(12, 30) if self.p["cambio"] == "unir" else geo.caja(6, 6, 30, (-3, -3, 0))
+            aplicar_resultado(estado, ctx, self.id, forma, self.p["cambio"], objetivo=cuerpo.id)
 
 @plugin.operacion
 class Marco(Operacion):
@@ -91,6 +114,7 @@ def plugin_timeline(monkeypatch, tmp_path):
         operaciones.TIPOS_OPERACION.pop(TIPO, None)
         operaciones.TIPOS_OPERACION.pop(TIPO_CORTE, None)
         operaciones.TIPOS_OPERACION.pop(TIPO_MARCO, None)
+        operaciones.TIPOS_OPERACION.pop(TIPO_HOJA, None)
         sys.modules.pop("omnicad_prueba_timeline", None)
 
 
@@ -173,7 +197,7 @@ def test_cache_guardada_no_reutiliza_codigo_anterior(plugin_timeline, monkeypatc
 
 def _sin_plugin():
     """Como si el plugin no estuviera activo: saca sus operaciones y las devuelve para volver a registrarlas."""
-    return {tipo: operaciones.TIPOS_OPERACION.pop(tipo) for tipo in (TIPO, TIPO_CORTE, TIPO_MARCO)}
+    return {tipo: operaciones.TIPOS_OPERACION.pop(tipo) for tipo in (TIPO, TIPO_CORTE, TIPO_MARCO, TIPO_HOJA)}
 
 
 def _forma(doc):
@@ -353,3 +377,117 @@ def test_sin_plugin_se_ven_tambien_planos_bocetos_y_componentes(plugin_timeline,
     assert roto.resultados[0].estado == "error" and "dañada" in roto.resultados[0].mensaje
     datos["operaciones"][0]["congelado"]["otros"] = {"componentes": {"poner": {}, "previos": ["no_esta"]}}
     assert "Falta algo" in Documento.desde_dict(datos).resultados[0].mensaje
+
+
+def test_sin_plugin_un_boceto_en_cara_curva_conserva_su_hoja(plugin_timeline):
+    """Lo que el plugin dibujó sobre la cara curva sigue envuelto: extruirlo sin el plugin da el mismo volumen."""
+    from omnicad.io_archivos import proyecto
+
+    sesion = api.Sesion()
+    paso = _llamar(sesion, "run_operation", type=TIPO_HOJA)["id"]
+    br = sesion.doc.estado_final.bocetos[paso]
+    perfil = operaciones.OpExtrusion.referencia_perfil(br.perfiles[0])
+    sesion.doc.agregar(operaciones.OpExtrusion(sesion.doc.nuevo_id(), "E", boceto=paso, perfiles=[perfil], distancia="2 mm",
+                                               operacion="unir"))
+    assert [r.estado for r in sesion.doc.resultados] == ["ok", "ok"], sesion.doc.resultados[-1].mensaje
+    ruta = plugin_timeline / "a.omnicad"
+    _llamar(sesion, "save_document", path=str(ruta))
+    antes = sesion.doc.estado_final
+    volumen = sum(geo.volumen(c.forma) for c in antes.cuerpos.values())
+    _sin_plugin()
+    doc = proyecto.abrir(ruta)
+    br, original = doc.estado_final.bocetos[paso], antes.bocetos[paso]
+    assert br.envuelto == original.envuelto and br.caja_hoja == original.caja_hoja
+    assert np.allclose(br.mapa.a_cara([3.0, 3.0]), original.mapa.a_cara([3.0, 3.0]), rtol=0, atol=1e-9)
+    assert sum(geo.volumen(c.forma) for c in doc.estado_final.cuerpos.values()) == pytest.approx(volumen, abs=1e-6)
+
+
+@pytest.mark.parametrize("cambio", ["intersecar", "unir"])
+def test_sin_plugin_la_hoja_no_depende_de_la_cara_que_el_mismo_paso_cambio(plugin_timeline, cambio):
+    """`intersecar` hace desaparecer la cara dibujada y `unir` deja otra curva (r 12) en su lugar: sin el plugin quedan
+    el cuerpo, el boceto y la hoja sobre la cara de r 10."""
+    from omnicad.io_archivos import proyecto
+
+    sesion = api.Sesion()
+    paso = _llamar(sesion, "run_operation", type=TIPO_HOJA, params={"cambio": cambio})["id"]
+    antes = sesion.doc.estado_final
+    ruta = plugin_timeline / "a.omnicad"
+    _llamar(sesion, "save_document", path=str(ruta))
+    _sin_plugin()
+    doc = proyecto.abrir(ruta)
+    resultado = doc.resultados[0]
+    assert resultado.estado != "error", resultado.mensaje
+    br, original = doc.estado_final.bocetos[paso], antes.bocetos[paso]
+    assert br.caja_hoja == pytest.approx(original.caja_hoja, abs=1e-9)
+    assert np.allclose(br.mapa.a_cara([3.0, 3.0]), original.mapa.a_cara([3.0, 3.0]), rtol=0, atol=1e-9)
+    assert np.hypot(*br.mapa.a_cara([3.0, 3.0])[:2]) == pytest.approx(10)
+    _volumen(sesion, sum(geo.volumen(c.forma) for c in doc.estado_final.cuerpos.values()))
+
+
+def _radio_de_la_hoja(doc, paso):
+    return np.hypot(*doc.estado_final.bocetos[paso].mapa.a_cara([3.0, 3.0])[:2])
+
+
+def _radio_del_relleno(doc, paso):
+    from omnicad.ui.visor3d import tris_perfil_terminado
+    t = np.concatenate([np.ravel(x) for x in tris_perfil_terminado(doc.estado_final.bocetos[paso])]).reshape(-1, 3)
+    return np.hypot(t[:, 0], t[:, 1]).max()
+
+
+def test_sin_plugin_la_hoja_sigue_al_cuerpo_que_el_paso_no_toco(plugin_timeline, monkeypatch):
+    """El paso solo dibuja sobre un cilindro anterior: editarlo mueve la hoja; si la cara ya no está, queda la guardada
+    y se avisa."""
+    sesion = api.Sesion()
+    cilindro = operaciones.OpPrimitiva(sesion.doc.nuevo_id(), "c", forma="cilindro", radio="10 mm", alto="30 mm")
+    sesion.doc.agregar(cilindro)
+    cuerpo = next(iter(sesion.doc.estado_final.cuerpos))
+    paso = _llamar(sesion, "run_operation", type=TIPO_HOJA, params={"cuerpo": cuerpo})["id"]
+    ruta = plugin_timeline / "a.omnicad"
+    _llamar(sesion, "save_document", path=str(ruta))
+    _sin_plugin()
+    _llamar(sesion, "open_document", path=str(ruta))
+    for medida, radio in (("15 mm", 15), ("10 mm", 10)):
+        _llamar(sesion, "edit_feature", feature=cilindro.id, params={"radio": medida})
+        assert _radio_de_la_hoja(sesion.doc, paso) == pytest.approx(radio)
+        assert _radio_del_relleno(sesion.doc, paso) == pytest.approx(radio * 1.02, rel=1e-3)   # va un 2 % sobre la cara
+        assert "cara" not in sesion.doc.resultados[1].mensaje.split("Congelado")[0]
+    with monkeypatch.context() as m:                      # una cara tomada con duda avisa, como con el plugin activo
+        real = operaciones.ent.resolver
+
+        def con_duda(ref, estado):
+            referencias._anotar_si_es_dudosa(ref, 0, [1.0, 1.0], True)
+            return real(ref, estado)
+
+        m.setattr(operaciones.ent, "resolver", con_duda)
+        _llamar(sesion, "edit_feature", feature=cilindro.id, params={"radio": "12 mm"})
+        assert "puede haber tomado" in sesion.doc.resultados[1].mensaje, sesion.doc.resultados[1].mensaje
+    _llamar(sesion, "edit_feature", feature=cilindro.id, params={"forma": "caja"})
+    resultado = sesion.doc.resultados[1]
+    assert resultado.estado == "aviso" and "no se encontró su cara curva" in resultado.mensaje, resultado.mensaje
+    assert _radio_de_la_hoja(sesion.doc, paso) == pytest.approx(10)
+
+
+@pytest.mark.parametrize("dano", ["corrupta", "ausente"])
+def test_sin_plugin_una_hoja_que_no_se_puede_rehacer_avisa_y_no_tira_el_paso(plugin_timeline, dano):
+    """Cara guardada corrupta, o foto sin ella (puntas anteriores de la rama): quedan cuerpo y boceto, con aviso."""
+    from omnicad.io_archivos import proyecto
+
+    sesion = api.Sesion()
+    paso = _llamar(sesion, "run_operation", type=TIPO_HOJA)["id"]
+    volumen = sum(geo.volumen(c.forma) for c in sesion.doc.estado_final.cuerpos.values())
+    ruta = plugin_timeline / "a.omnicad"
+    _llamar(sesion, "save_document", path=str(ruta))
+    _sin_plugin()
+    doc = proyecto.abrir(ruta)
+    datos = doc.a_dict()
+    boceto = datos["operaciones"][0]["congelado"]["otros"]["bocetos"]["poner"][paso]["~boceto"]
+    if dano == "corrupta":
+        boceto["cara"]["~forma"]["brep"] = "basura"
+    else:
+        del boceto["cara"]
+    doc = type(doc).desde_dict(datos)
+    resultado = doc.resultados[0]
+    assert resultado.estado == "aviso", resultado.mensaje
+    assert "quedó plano" in resultado.mensaje and "\n" not in resultado.mensaje, resultado.mensaje
+    assert doc.estado_final.bocetos[paso].mapa is None
+    assert sum(geo.volumen(c.forma) for c in doc.estado_final.cuerpos.values()) == pytest.approx(volumen)

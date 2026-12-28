@@ -304,6 +304,35 @@ def test_b1377_la_previa_del_circulo_con_el_mouse_va_en_rojo_fuera_de_la_cara_y_
     v.modo_boceto.cancelar()
 
 
+def test_el_relleno_sigue_a_la_cara_aunque_la_hoja_quede_en_el_mismo_plano():
+    """El cilindro crece sin mover la generatriz tocada: la hoja no se mueve, `detectar` devuelve los mismos perfiles y el
+    relleno no puede salir de la caché hecha para el radio anterior."""
+    from omnicad.ui.visor3d import tris_perfil_terminado
+
+    s = api.Sesion()
+
+    def ok(herramienta, **argumentos):
+        r = api.llamar(s, herramienta, argumentos)
+        assert r["ok"], r
+        return r["result"]
+
+    ok("create_cylinder", radius=10, height=60)
+    cilindro = s.doc.operaciones[-1].id
+    cara = ok("find_faces", selector="%CYLINDER")["faces"][0]["id"]
+    boceto = ok("create_sketch", plane=cara, face_point=[10, 0, 30])["sketch"]["id"]
+    ok("draw_rectangle", sketch=boceto, center_x=0, center_y=0, width=6, height=6)
+
+    def radio(eje_x):
+        t = np.concatenate([np.ravel(x) for x in tris_perfil_terminado(s.doc.estado_final.bocetos[boceto])]).reshape(-1, 3)
+        return np.hypot(t[:, 0] - eje_x, t[:, 1]).max()
+
+    antes = s.doc.estado_final.bocetos[boceto]
+    assert radio(0) == pytest.approx(10.2, rel=1e-3)
+    ok("edit_feature", feature=cilindro, params={"radio": "15 mm", "x": "-5"})
+    assert s.doc.estado_final.bocetos[boceto].perfiles[0] is antes.perfiles[0]      # el caso: mismo perfil, otra cara
+    assert radio(-5) == pytest.approx(15.3, rel=1e-3)
+
+
 def test_b1423_el_relleno_del_boceto_va_sobre_la_cara_y_no_flota_fuera_de_la_pieza(ventana):
     """El relleno en vivo era plano en la hoja tangente: un círculo de r=40 dejaba un disco detrás del cilindro y un texto que
     se sale, letras flotando. Ahora se pone sobre la cara (R=10 + 0,2) y lo que cae fuera de la cara no se pinta."""

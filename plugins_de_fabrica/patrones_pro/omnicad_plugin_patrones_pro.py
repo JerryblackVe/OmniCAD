@@ -15,7 +15,7 @@ from weakref import WeakKeyDictionary
 from omnicad import sdk
 from omnicad.sdk import ErrorOperacion, Operacion, geo
 
-plugin = sdk.Plugin(2, sdk_minimo="1.90",
+plugin = sdk.Plugin(2, sdk_minimo="1.91",
                     descripcion="Repite piezas en filas, círculo o por una trayectoria.")
 
 TOPE_COPIAS = 1000          # posiciones máximas por patrón (aviso claro al pasar)
@@ -753,6 +753,24 @@ def _centro_transformado(centro, transformacion, forma_idx=0):
     return _add(_rotar_punto(centro, desde, eje, grados), delta)
 
 
+def _matriz_4x4(transformacion, forma_idx=0):
+    """La transformación de una posición como matriz 4×4 (a dónde van el origen y los tres ejes): lo que OmniCAD pide
+    para que la calcomanía del original siga a la copia."""
+    o = _centro_transformado(CERO, transformacion, forma_idx)
+    ejes = [_sub(_centro_transformado(e, transformacion, forma_idx), o) for e in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]
+    return [[*(e[i] for e in ejes), o[i]] for i in range(3)] + [[0, 0, 0, 1]]
+
+
+def _cuerpo_copiado(ent, estado):
+    """El id del cuerpo del que salen las copias de `ent`, o None si no es un cuerpo entero (una cara, un plano…)."""
+    if ent.tipo == "cuerpo":
+        return ent.cuerpo
+    if ent.tipo == "operacion":
+        suyos = [c.id for c in estado.cuerpos.values() if c.op_id == ent.cuerpo]
+        return suyos[0] if len(suyos) == 1 else None
+    return None
+
+
 def _aplicar(forma, transformacion, forma_idx=0):
     clase, datos = transformacion
     if clase == "vec":
@@ -1161,7 +1179,8 @@ def _calcular(num, estado):
         unicas.append((pid, transformacion))
         if es_original:
             original = pid
-    return {"entidades": entidades, "formas": formas, "posiciones": unicas, "centros": centros,
+    return {"origenes": [_cuerpo_copiado(e, estado) for e in entidades],
+            "entidades": entidades, "formas": formas, "posiciones": unicas, "centros": centros,
             "original": original, "duplicadas": duplicadas, "plano": plano, "cara_forma": cara_forma,
             "mapa_cara": mapa_cara, "fuera_de_cara": fuera_de_cara,
             "direcciones": direcciones, "ruta": ruta, "centro0": centro0,
@@ -1425,7 +1444,9 @@ class PatronPro(Operacion):
                 if not geo.es_valida(copia):
                     raise ErrorOperacion(f"La copia «{pid}» quedó con geometría inválida.")
                 contadores[idx] = contadores.get(idx, 0) + 1
-                nuevas.append((copia, tipo, f"{nombre} {contadores[idx]}"[:80]))
+                origen = calc["origenes"][idx]
+                de = {"copia_de": origen, "movimiento": _matriz_4x4(transformacion, idx)} if origen else {}
+                nuevas.append((copia, tipo, f"{nombre} {contadores[idx]}"[:80], de))
         if fuera:
             ctx.aviso(f"{fuera} copia(s) fuera de la cara: no se crearon.")
         if sin_objeto:
@@ -1436,15 +1457,16 @@ class PatronPro(Operacion):
         if tocan:
             ctx.aviso(f"{tocan}{'+' if recortado else ''} par(es) de copias se tocan.")
 
-        if p["unir"] and nuevas and all(t == "solido" for _f, t, _n in nuevas) and not previa:
-            unida = geo.unir_todos([f for f, _t, _n in nuevas]) if len(nuevas) > 1 else nuevas[0][0]
+        if p["unir"] and nuevas and all(t == "solido" for _f, t, _n, _de in nuevas) and not previa:
+            unida = geo.unir_todos([f for f, _t, _n, _de in nuevas]) if len(nuevas) > 1 else nuevas[0][0]
             if not geo.es_valida(unida):
                 raise ErrorOperacion("Al unir las copias quedó geometría inválida.")
-            estado.nuevo_cuerpo(self.id, unida, "solido", nombre=nuevas[0][2], k=1)
+            de = nuevas[0][3] if len(nuevas) == 1 else {}       # varias unidas: ya no es copia de una sola
+            estado.nuevo_cuerpo(self.id, unida, "solido", nombre=nuevas[0][2], k=1, **de)
             return
         k = 1
-        for forma_nueva, tipo, nombre in nuevas:
-            estado.nuevo_cuerpo(self.id, forma_nueva, tipo, nombre=nombre, k=k)
+        for forma_nueva, tipo, nombre, de in nuevas:
+            estado.nuevo_cuerpo(self.id, forma_nueva, tipo, nombre=nombre, k=k, **de)
             k += 1
 
 

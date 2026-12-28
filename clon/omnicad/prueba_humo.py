@@ -440,8 +440,12 @@ def _gizmo_calcomania(v, r, carpeta):
             and np.allclose(m.asa(g), esperado), "Calcomanía: caja permanente de grados gira imagen y manija a 45")
     m = manip("ancho")
     _, asa = m.puntos(g)
-    tirar(asa, m.origen + (asa - m.origen) * 1.5)
-    r.check(abs(g.valor("escala") - 1.5) < 0.03, "Calcomanía: codo azul escala uniformemente a 1.50")
+    medidas = np.array([g.valor("ancho"), g.valor("alto")])
+    media = np.linalg.norm(medidas) / 2         # B-2370: la esquina se mueve lo mismo que el mouse
+    afuera = asa - m.origen
+    tirar(asa, asa + afuera / np.linalg.norm(afuera) * media / 2)
+    r.check(np.allclose([g.valor("ancho"), g.valor("alto")], medidas * 1.5, rtol=0.03) and g.valor("escala") == 1,
+            "Calcomanía: codo azul agranda Anchura y Altura 1,50 veces, con el factor en 1")
     caja = g.cajas["escala"]
     caja.setText("2.00")
     g.aplicar_caja(caja)

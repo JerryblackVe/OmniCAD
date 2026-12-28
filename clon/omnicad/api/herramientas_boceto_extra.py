@@ -3,7 +3,7 @@ import math
 
 from ..restricciones import ErrorBoceto
 from ..restricciones.boceto import (
-    MEDIDA_MAXIMA, MEDIDA_MINIMA, VUELTAS_MAX_ESPIRAL, Arco, Circulo, cambiar_radio, mas_cercano, puntos_espiral,
+    MEDIDA_MAXIMA, MEDIDA_MINIMA, VUELTAS_MAX_ESPIRAL, Arco, ArcoElipse, Circulo, Elipse, cambiar_radio, mas_cercano, puntos_espiral,
 )
 from .errores import error
 from .herramientas_boceto import (
@@ -60,13 +60,14 @@ def _editar_curva(sesion, sketch, curve, point, partir):
 
 
 @herramienta("set_circle_radius", "boceto", "Cambia el radio de un círculo o arco libre, sin cota (lo que hace arrastrarlo "
-             "en el editor): el círculo toma el radio nuevo y en un arco se corren sus extremos libres. Si tiene una "
-             "cota de radio o diámetro, o las demás restricciones lo impiden, falla (para eso, edit_dimension).",
+             "en el editor): el círculo toma el radio nuevo y en un arco se corren sus extremos libres. En una elipse o "
+             "arco de elipse cambia el radio menor (el mayor: move_sketch_point sobre el punto del eje mayor). Si tiene "
+             "una cota de radio o diámetro, o las demás restricciones lo impiden, falla (para eso, edit_dimension).",
              modifica=True)
 def set_circle_radius(sesion, curve: int, radius: float, sketch: str | None = None):
     """
     sketch: id o nombre del boceto; vacío = el último boceto del timeline.
-    curve: id del círculo o arco (get_sketch).
+    curve: id del círculo, arco o elipse (get_sketch).
     radius: radio nuevo en mm, entre 0,000001 y 1.000.000 (1 km).
     """
     _exigir_finitos(locals())
@@ -77,8 +78,8 @@ def set_circle_radius(sesion, curve: int, radius: float, sketch: str | None = No
 
     def modificar(b):
         c = _curva(b, curve)
-        if not isinstance(c, (Circulo, Arco)):
-            raise ErrorBoceto(f"La curva {curve} no es un círculo ni un arco.")
+        if not isinstance(c, (Circulo, Arco, Elipse, ArcoElipse)):
+            raise ErrorBoceto(f"Curva {curve}: no es círculo, arco ni elipse.")
         if c.proyectada:
             raise ErrorBoceto("La geometría proyectada no se puede cambiar.")
         if any(k.tipo in ("radio", "diametro") and curve in k.entidades for k in b.cotas.values()):
@@ -88,6 +89,9 @@ def set_circle_radius(sesion, curve: int, radius: float, sketch: str | None = No
 
     informe = _dibujar(sesion, op.id, modificar)
     _exigir_sin_conflicto(sesion, op, previo.solver.ok, "El nuevo radio")
+    c = sesion.doc.estado_final.bocetos[op.id].boceto.curvas[curve]
+    if isinstance(c, (Elipse, ArcoElipse)) and abs(c.radio_menor - radius) > 1e-3:    # una cota del eje lo devolvió
+        raise error("INVALID_GEOMETRY", f"Curva {curve}: radio con cota.")
     return informe
 
 
