@@ -1113,13 +1113,30 @@ class Rosca(Comando):
     def _info(self, v, ctx):
         designacion = _designacion(v, "tipo_rosca", automatico=True)
         fam = v.get("tipo_rosca") or "iso_metrica"
-        if not designacion:
-            return "Tamaño automático: el de la lista más cercano al diámetro de la cara."
-        datos = _sc().datos_rosca(designacion)
-        texto = _texto_rosca_basica(datos)
+        auto = ""
+        if designacion:
+            datos, interna = _sc().datos_rosca(designacion), _interna_de(v, ctx)
+        else:
+            try:     # B-2438: la misma cuenta que `OpRosca.ejecutar`, cara por cara
+                todas = (ctx.op.p if ctx.op is not None else OpRosca.PARAMS).get("version_tamano") == 2
+                infos = [_sc().analizar_rosca(ctx.estado.cuerpo(e.cuerpo).forma, e.forma, familia=fam, todas=todas)
+                         for e in (_ent_resuelta(h, ctx) for h in v.get("caras") or [])]
+            except Exception:  # noqa: BLE001 — una cara que no sirve: el error lo dice la previa
+                infos = []
+            if not infos:
+                return "Tamaño automático: el de la lista más cercano al diámetro de la cara."
+            nombres = {i["datos"]["designacion"]: None for i in infos}
+            auto = "Automático: " + ", ".join(d.split(" ", 1)[1] if fam in _sc().tablas_rosca.FAMILIAS else d
+                                              for d in nombres)
+            if len(nombres) > 1:
+                return auto
+            auto += " · "
+            datos, internas = infos[0]["datos"], {i["interna"] for i in infos}
+            interna = internas.pop() if len(internas) == 1 else None
+        texto = auto + _texto_rosca_basica(datos)
         if datos["conica"]:
             return texto + " · sobre una cara cilíndrica va cosmética"
-        return texto + " · " + _texto_limites(fam, datos, _clase(v, "tipo_rosca"), _interna_de(v, ctx))
+        return texto + " · " + _texto_limites(fam, datos, _clase(v, "tipo_rosca"), interna)
 
     def construir(self, v, ctx):
         exigir(v, "caras", "Seleccioná las caras cilíndricas.")
