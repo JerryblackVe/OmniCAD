@@ -130,7 +130,7 @@ def _nombre_op(ctx, op_id):
 
 def _nombre_cuerpo(ctx, cid):
     c = ctx.estado.cuerpos.get(cid)
-    return c.nombre if c is not None else f"{cid} (ya no existe)"
+    return c.nombre if c is not None else "falta el cuerpo"
 
 
 def _eje_cartesiano(v):
@@ -170,7 +170,12 @@ def describir_ref(ref, ctx):
         return f"Vértice · {cuerpo}"
     if t == "plano":
         i = ref.get("id")
-        return f"Plano {i}" if i in ("XY", "XZ", "YZ") else f"Plano {_nombre_op(ctx, i)}"
+        if i in ("XY", "XZ", "YZ"):
+            return f"Plano {i}"
+        nombre = _nombre_op(ctx, i)
+        if nombre == str(i) and i not in getattr(ctx.estado, "planos", ()):     # borrado: sin código interno (B-2345)
+            nombre = "que falta"
+        return f"Plano {nombre}"
     if t == "eje":
         i = ref.get("id")
         return f"Eje {i}" if i in ("X", "Y", "Z") else f"Eje {_nombre_op(ctx, i)}"

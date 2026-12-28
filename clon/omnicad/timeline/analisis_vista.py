@@ -10,7 +10,7 @@ de Fusion). Las opciones del panel de Fusion se guardan solo si se usan: un aná
   - "mallas": id de cuerpo → (vértices, normales, colores) que reemplazan su sombreado;
   - "colores": función (normales, dirección de vista) → colores, para los que dependen de la cámara;
   - "capas": primitivas extra (líneas, triángulos, puntos);
-  - "cortes": planos de recorte [(normal, punto)].
+  - "cortes": planos de recorte [(normal, punto)], y "cortes_de": qué cuerpos recorta cada uno (None = todos).
 Los resultados se guardan en caché por forma: recalcular un mapa de colores tarda hasta medio segundo.
 """
 import numpy as np
@@ -63,36 +63,6 @@ def _con_cache(clave, funcion, forma):
 
 
 COLOR_SECCION = (0.85, 0.30, 0.25)     # la tapa del corte hasta ahora: el color por defecto de «Personalizado»
-LINEAS_RAYADO = 40                      # rayas a lo largo del corte; el paso se adapta a su tamaño
-
-
-def rayado_diagonal(tris, plano):
-    """Rayado a 45° de las caras del corte (Mostrar rayado de Fusion): segmentos 3D (2N x 3) de las rayas paralelas
-    recortadas contra los triángulos `tris` (Tx3x3, sobre `plano`)."""
-    tris = np.asarray(tris, float).reshape(-1, 3, 3)
-    uv = np.stack([(tris - plano.origen) @ plano.u, (tris - plano.origen) @ plano.v], axis=-1)
-    s = (uv[..., 0] + uv[..., 1]) / np.sqrt(2)          # a lo largo de la diagonal (las rayas son s = constante)
-    t = (uv[..., 1] - uv[..., 0]) / np.sqrt(2)
-    paso = max(float(s.max() - s.min()), float(t.max() - t.min()), 1e-6) / LINEAS_RAYADO
-    niveles = np.arange(np.ceil(s.min() / paso), np.floor(s.max() / paso) + 1) * paso
-    if not len(niveles):
-        return np.zeros((0, 3))
-    pts, hay = [], []
-    for a, b in ((0, 1), (1, 2), (2, 0)):
-        sa, sb = s[:, a, None], s[:, b, None]
-        cruza = (sa <= niveles) != (sb <= niveles)               # medio abierto: 0 o 2 cruces por triángulo y raya
-        with np.errstate(divide="ignore", invalid="ignore"):
-            f = (niveles - sa) / (sb - sa)
-            pts.append(t[:, a, None] + f * (t[:, b, None] - t[:, a, None]))   # f = inf/nan donde no cruza: se descarta con «hay»
-        hay.append(cruza)
-    pts, hay = np.stack(pts, 1), np.stack(hay, 1)                  # (N, 3 aristas, K)
-    n, k = np.nonzero(hay.sum(1) == 2)
-    primeras = np.argsort(~hay[n, :, k], axis=1, kind="stable")[:, :2]
-    tt = pts[n[:, None], primeras, k[:, None]]
-    ss = niveles[k][:, None] * np.ones((1, 2))
-    u, v = (ss - tt) / np.sqrt(2), (ss + tt) / np.sqrt(2)
-    seg = plano.origen + u[..., None] * plano.u + v[..., None] * plano.v           # (rayas, 2 puntos, 3)
-    return seg[np.linalg.norm(seg[:, 1] - seg[:, 0], axis=1) > 1e-9].reshape(-1, 3)   # sin las que apenas tocan un vértice
 
 
 def _color_seccion(params, cuerpo, propiedades):
@@ -198,7 +168,7 @@ def plano_de_seccion(params, estado):
 
 def calcular(tipo, params, estado, propiedades=None):
     """`propiedades`: `Documento.propiedades`, para el color por componente de la sección y la densidad del centro de masa."""
-    salida = {"mallas": {}, "colores": None, "capas": [], "cortes": [], "solo": None}
+    salida = {"mallas": {}, "colores": None, "capas": [], "cortes": [], "cortes_de": [], "solo": None}
     if tipo == "centro_masa":
         punto, _masa = centro_de_masa(params, estado, propiedades)
         salida["capas"] = glifo_centro(punto) if punto is not None else []
@@ -229,8 +199,13 @@ def calcular(tipo, params, estado, propiedades=None):
                 salida["mallas"][cid] = (np.asarray(v, np.float32).reshape(-1, 3), np.asarray(n, np.float32).reshape(-1, 3), None)
         return salida
     if tipo == "seccion":
+        elegidos = params.get("cuerpos")
+        if elegidos and not any(c in estado.cuerpos for c in elegidos):       # no cortar callado
+            raise ent.ErrorReferencia("Se borraron todos los cuerpos elegidos de la sección.")
         plano = plano_de_seccion(params, estado)
         salida["cortes"].append((plano.normal, plano.origen))
+        salida["cortes_de"].append(set(params["cuerpos"]) if params.get("cuerpos") else None)
+        salida["capas_de"] = []                     # el cuerpo de cada capa, para `combinar`
         for cid, forma in cuerpos.items():
             datos = _con_cache(("seccion", id(forma), tuple(plano.origen), tuple(plano.normal)),
                                lambda f=forma: an.seccion_visual(f, plano), forma)
@@ -238,8 +213,9 @@ def calcular(tipo, params, estado, propiedades=None):
             if len(tris):
                 salida["capas"].append(("tris", tris, _color_seccion(params, estado.cuerpos[cid], propiedades), 0.85))
                 if params.get("rayado"):
-                    salida["capas"].append(("lineas", rayado_diagonal(tris, plano), (0.15, 0.15, 0.15), 1.0))
+                    salida["capas"].append(("rayado", tris, (0.15, 0.15, 0.15), plano))   # las rayas, al dibujar
             salida["capas"].append(("lineas", _segmentos(datos["polilineas"]), (0.15, 0.15, 0.15), 2.0))
+            salida["capas_de"] += [cid] * (len(salida["capas"]) - len(salida["capas_de"]))
         return salida
     for cid, forma in cuerpos.items():
         if tipo == "desmoldeo":
@@ -301,21 +277,33 @@ def _recortar_capas(capas, cortes, holgura=1e-3):
     salida = []
     cortes = [(n, np.asarray(p, float) + np.asarray(n, float) * holgura) for n, p in cortes]
     for tipo, puntos, color, extra in capas:
-        recortar = recortar_triangulos if tipo == "tris" else recortar_segmentos
+        recortar = recortar_triangulos if tipo in ("tris", "rayado") else recortar_segmentos
         puntos = np.asarray(recortar(puntos, cortes), np.float32).reshape(-1, 3)    # el visor cuenta len() vértices
         if len(puntos):
             salida.append((tipo, puntos, color, extra))
     return salida
 
 
+def cortes_de_cuerpo(cortes, cortes_de, cid):
+    """Los `cortes` [(normal, punto)] que recortan al cuerpo `cid`: una sección con cuerpos elegidos corta solo esos
+    (B-2344). `cortes_de`: por cada corte, sus cuerpos o None (todos)."""
+    return [c for i, c in enumerate(cortes) if i >= len(cortes_de) or cortes_de[i] is None or cid in cortes_de[i]]
+
+
 def combinar(resultados):
     """Junta varios análisis visibles en una sola descripción para el visor."""
-    total = {"mallas": {}, "colores": None, "capas": [], "cortes": [], "solo": None}
+    total = {"mallas": {}, "colores": None, "capas": [], "cortes": [], "cortes_de": [], "solo": None}
     for i, r in enumerate(resultados):
         total["mallas"].update(r["mallas"])
-        otros = [c for j, q in enumerate(resultados) if j != i for c in q["cortes"]] if r["cortes"] else []
-        total["capas"].extend(_recortar_capas(r["capas"], otros) if otros else r["capas"])
+        otros = [q for j, q in enumerate(resultados) if j != i and q["cortes"]] if r["cortes"] else []
+        if otros:                       # cada tapa la recortan los otros cortes que alcanzan a su cuerpo
+            cortes, de = ([x for q in otros for x in q[k]] for k in ("cortes", "cortes_de"))
+            for capa, cid in zip(r["capas"], r["capas_de"], strict=True):
+                total["capas"].extend(_recortar_capas([capa], cortes_de_cuerpo(cortes, de, cid)))
+        else:
+            total["capas"].extend(r["capas"])
         total["cortes"].extend(r["cortes"])
+        total["cortes_de"].extend(r["cortes_de"])
         total["colores"] = r["colores"] or total["colores"]
         total["solo"] = r["solo"] or total["solo"]
     return total
