@@ -1756,6 +1756,7 @@ def _en_orden_fijo(forma, paso):
     return solidos[0] if len(solidos) == 1 else geo.compuesto(solidos)
 
 
+@geo.sin_contraprueba()
 def _cascara_por_desfase(forma, caras, espesor, solapado=True):
     """Plan B de `_cascara` hacia adentro (`espesor` > 0) cuando MakeThickSolid no puede, p. ej. con caras B-spline de una
     solevación (T-04 de la prueba de tortura): se desfasa el cuerpo ENTERO hacia adentro con unión redondeada (la que el
@@ -1773,10 +1774,12 @@ def _cascara_por_desfase(forma, caras, espesor, solapado=True):
         raise
     except Exception:  # noqa: BLE001 — cualquier fallo del plan B deja el error original del kernel, que es el que se informa
         return None
-    for paso in range(ordenes):     # B-2315: la misma pieza recorre siempre los mismos órdenes
-        resultado = _cortar_desfase(forma, caras, planos, curva, _en_orden_fijo(cavidad, paso), espesor, solapado)
-        if resultado is not None:
-            return resultado
+    # B-2393: cortados por tiempo, con la PC cargada el plan B no salía. Solo formas libres (van aparte): un prisma, en la ventana
+    with geo.sin_tope_de_reintentos(geo.es_forma_libre(forma)):
+        for paso in range(ordenes):     # B-2315: la misma pieza recorre siempre los mismos órdenes
+            resultado = _cortar_desfase(forma, caras, planos, curva, _en_orden_fijo(cavidad, paso), espesor, solapado)
+            if resultado is not None:
+                return resultado
     return None
 
 
@@ -2626,6 +2629,7 @@ def _vaciado_acotado(forma, caras, ti, te, union, avisos, liviano=False):
         return intercambio.leer_brep_binario(salida)
 
 
+@geo.sin_contraprueba()
 def _vaciado_aparte(forma, indices, ti, te, redondeada, salida, liviano=False, viva=False, nuevo=False):
     """Lo que corre el proceso aparte de `_vaciado_acotado`: deja el cuerpo vaciado en `salida` (BREP) y devuelve sus avisos
     y el texto de su error (None si salió)."""
@@ -2693,23 +2697,18 @@ def _desfase_una_vez(forma, distancia, union):
     return _en_el_origen(forma, lambda f, _caras: _desfase_en_su_lugar(f, distancia, union))
 
 
-_TOPE_LUGARES = 10.0      # s; pasados, no se prueba otro lugar (con formas lentas pasaría el tope del desfase)
-
-
 def _desfase_por_lugares(forma, distancia):
     """B-2338: el desfase redondeado hacia adentro de un cuerpo libre. El modo Skin da siempre lo mismo para un lugar
     dado, pero sale o no según dónde está el cuerpo; el respaldo con `Intersection` sale o no según las direcciones de
     memoria (el mismo embudo, 6 veces de 20). Antes que él: Skin donde está y sobre copias con el centro, la tapa, la base
-    o la esquina en el origen. None si en ninguno: sigue el camino de `_desfase_en_su_lugar`."""
-    inicio = time.monotonic()
+    o la esquina en el origen. None si en ninguno: sigue el camino de `_desfase_en_su_lugar`. Se prueban siempre los cinco
+    (B-2393: un corte por tiempo, con la PC cargada, cambiaba cuál salía); el proceso aparte tiene su tope (TOPE_DESFASE)."""
     caja = geo.caja_envolvente(forma)
     if caja is None:
         return None
     (x0, y0, z0), (x1, y1, z1) = caja
     cx, cy, cz = (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2
     for lugar in (None, (-cx, -cy, -cz), (-cx, -cy, -z1), (-cx, -cy, -z0), (-x0, -y0, -z0)):
-        if lugar is not None and time.monotonic() - inicio > _TOPE_LUGARES:
-            break
         try:
             movida, ida = forma, gp_Trsf()
             if lugar is not None:
@@ -2784,6 +2783,7 @@ def _desfase_intento(forma, distancia, union, interseccion):
     return desfasado
 
 
+@geo.sin_contraprueba()
 def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, direccion="interior",
             tangente=True, tipo="afilado", avisos=None, abierta_es_error=True, rapido=False, esquina_viva=True,
             placas_primero=True):
@@ -2830,7 +2830,7 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
         if placas_primero and len(geo.caras(forma)) > CARAS_PLACA_PRIMERO:
             placa = _por_niveles(forma, elegidas, ti, te, union, tangente, solo_si_desaparece=True)
             if placa:
-                return placa
+                return geo.marcar_vaciado(forma, placa)
         marca = len(avisos) if avisos is not None else 0
         try:
             resultado = _vaciar_controlado(forma, elegidas, ti, te, union, tangente, avisos, rapido, abierta_es_error,
@@ -2848,7 +2848,7 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
         # B-2330: lo que la 0.4.0 dio por bueno abre igual, aunque salga roto
         if not _NUEVO.get() and avisos is not None and _tolerancia_rota(forma, resultado, ti + te):
             avisos.append("Puede fallar al cortar o unir: editá el paso.")
-        return resultado
+        return geo.marcar_vaciado(forma, resultado)                    # B-2425
     except geo.ErrorRecursos:
         raise
     except geo.ErrorGeometria as e:
@@ -4624,6 +4624,8 @@ def _booleana_pegada(forma, prisma, operacion, pegar=True):
     arista. B-986: el extremo de una cadena que llega a una pared fija casi a 90° cae a ~5e-7 mm de ella y, sin
     tolerancia difusa (la de `_sin_booleana`), quedaba una aleta de espesor cero."""
     try:
+        if geo._tiene_cara_desfasada(forma):     # B-2402: la contraprueba la hace `booleano`
+            raise geo.ErrorGeometria("caras desfasadas")
         r, intactas = geo._booleana(forma, prisma, operacion, pegar=pegar, fuzzy=1e-5, con_historial=True)
         if geo._problema_booleana(forma, prisma, operacion, r, geo._volumenes_entrada(forma, prisma), intactas) is None:
             return r

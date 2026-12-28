@@ -79,16 +79,19 @@ def export_mesh(sesion, path: str, bodies: list[str] | None = None,
     nuevas = crear_carpeta(ruta.parent) if create_folders else []
     if not ruta.parent.is_dir():
         raise error("FILE_NOT_FOUND", f"No existe la carpeta: {ruta.parent}")
+    avisos = []
     try:
         n = ex.exportar_malla(cuerpos, ruta, formato=format, unidades=units, estructura=structure,
                               refinamiento=refinement, desviacion=surface_deviation, angulo=normal_deviation,
                               longitud_maxima=maximum_edge_length, relacion_aspecto=aspect_ratio,
-                              sobrescribir=overwrite, propiedades=sesion.doc.propiedades)
+                              sobrescribir=overwrite, propiedades=sesion.doc.propiedades, avisos=avisos)
     except BaseException:
         borrar_carpetas(nuevas)
         raise
     if nuevas:
         sesion.avisar(f"Se creó la carpeta {ruta.parent}.")
+    for aviso in avisos:
+        sesion.avisar(aviso + ".")
     abierto = None
     if purpose == "print_utility":
         if ejecutable is None:

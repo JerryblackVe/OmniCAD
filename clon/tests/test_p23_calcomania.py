@@ -191,8 +191,12 @@ def test_visor_dibuja_opacidad_y_uv_decal(decal, ventana, monkeypatch):
     monkeypatch.setattr(visor3d, "GL", gl)
     monkeypatch.setattr(ventana.visor, "_textura", lambda _: 1)
     ventana.visor.config.lienzos = [(ident, s.doc.estado_final.lienzos[ident])]
+    apuntados = []
+    monkeypatch.setattr(ventana.visor, "_apuntar", apuntados.append)      # sin subir búferes falsos a la placa
     ventana.visor._dibujar_lienzos()
     gl.glColor4f.assert_called_with(1, 1, 1, 0.25)
-    assert gl.glVertex3f.call_count == len(s.doc.estado_final.lienzos[ident]["malla"]["vertices"])
-    assert gl.glTexCoord2f.call_count == gl.glVertex3f.call_count
+    malla = s.doc.estado_final.lienzos[ident]["malla"]
+    assert len(apuntados) == 1 and apuntados[0] is malla["vertices"]
+    assert len(gl.glTexCoordPointer.call_args.args[3]) == len(malla["vertices"])      # B-2391: en arreglos
+    gl.glDrawArrays.assert_called_once_with(gl.GL_TRIANGLES, 0, len(malla["vertices"]))
     ventana.visor.config.lienzos = []
