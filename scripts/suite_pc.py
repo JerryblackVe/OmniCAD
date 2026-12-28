@@ -32,7 +32,7 @@ def armar_lotes(archivos, n, solos=SOLOS):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--lote", type=int, default=20, help="archivos de test por proceso")
-    ap.add_argument("--juntos", type=int, default=1, help="lotes a la vez (en la PC, 1; en la VM de Windows, 2)")
+    ap.add_argument("--juntos", type=int, default=1, help="lotes a la vez (en la PC, 1; en la VM de Windows, 4)")
     args = ap.parse_args()
     archivos = sorted(p.as_posix() for p in (CLON / "tests").glob("test_*.py"))
     archivos = [str(Path(a).relative_to(CLON.as_posix())) for a in archivos]

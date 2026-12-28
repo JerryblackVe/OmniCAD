@@ -2,12 +2,13 @@
 # Windows 11 de prueba dentro del servidor de Oracle (QEMU/KVM). Se corre EN el servidor.
 # Uso: winvm.sh instalar | arrancar | apagar | estado | foto [png] | ssh [cmd] | codigo [rev] | preparar | ventana <cmd> | suite [rev]
 # Todo vive en ~/winvm (fuera del repo). Puertos solo en 127.0.0.1: SSH 2222 (WINVM_SSH), pantalla VNC 5901
-# (WINVM_VNC=1 es 5900+1). Segunda VM: WINVM_DIR=~/winvm-mouse WINVM_SSH=2223 WINVM_VNC=2.
+# (WINVM_VNC=1 es 5900+1). Segunda VM: WINVM_DIR=~/winvm-mouse WINVM_SSH=2223 WINVM_VNC=2
+# WINVM_NUCLEOS=4 WINVM_MEMORIA=10G (las dos juntas entran justo en los 12 hilos del servidor).
 set -euo pipefail
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 DIR="${WINVM_DIR:-$HOME/winvm}"
-NUCLEOS="${WINVM_NUCLEOS:-4}"
-MEMORIA="${WINVM_MEMORIA:-10G}"
+NUCLEOS="${WINVM_NUCLEOS:-8}"
+MEMORIA="${WINVM_MEMORIA:-16G}"
 PUERTO="${WINVM_SSH:-2222}"
 VNC="${WINVM_VNC:-1}"
 
