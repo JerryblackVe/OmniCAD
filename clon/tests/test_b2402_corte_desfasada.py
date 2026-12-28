@@ -279,7 +279,7 @@ def test_un_volumen_que_no_entra_en_la_caja_no_se_informa():
 
 # B-2413: `volumen` erraba callado. En la flor con la pared ya convertida la integral fina daba 4450 por 4656; en el trébol,
 # la malla de 0,01 mm sobre caras desfasadas, 4678 por 4666. Los valores buenos son de mallas de 0,005 a 0,002 mm y de GK.
-@pytest.mark.parametrize("nombre, bueno", [("flor_convertida", 4656.5), ("trebol_desfasada", 4665.5)])
+@pytest.mark.parametrize("nombre, bueno", [("flor_convertida", 4656.5), ("trebol_desfasada", 4665.5), ("trebol_empalme", 4653.5)])
 def test_el_volumen_de_un_vaciado_cortado_coincide_con_una_malla_fina(nombre, bueno):
     assert geo.volumen(brep_de_prueba(f"b2413_{nombre}")) == pytest.approx(bueno, rel=0.001)
 
@@ -291,8 +291,8 @@ def test_si_la_malla_de_media_deflexion_no_sale_vale_la_de_siempre(monkeypatch):
     assert geo.volumen(brep_de_prueba("b2413_trebol_desfasada")) == pytest.approx(4678, abs=1)
 
 
-# Afinar la malla de una solevación vaciada tardaba de 3 a 9 veces más y ya erraba menos de 0,05 %: solo paredes regladas.
-def test_solo_la_pared_recta_en_una_direccion_se_afina():
+# Afinar la malla de una solevación vaciada tardaba de 3 a 9 veces más y ya erraba menos de 0,05 %: solo contornos extruidos.
+def test_solo_un_contorno_extruido_se_afina():
     s = api.Sesion()
     for z, radio in ((0, 20), (30, 12), (60, 20)):
         llamar(s, "create_construction_plane", plane="XY", offset=z, name=f"P{z}")
@@ -300,8 +300,8 @@ def test_solo_la_pared_recta_en_una_direccion_se_afina():
         llamar(s, "draw_spline", points=[[radio * math.cos(a), 0.6 * radio * math.sin(a)] for a in (0, 1.3, 2.5, 3.8, 5)],
                closed=True)
     llamar(s, "loft", sketches=["S0", "S30", "S60"])
-    assert not geo._pared_reglada(cuerpo(s).forma)
-    assert geo._pared_reglada(brep_de_prueba("b2413_trebol_desfasada"))
+    assert not geo._contorno_extruido(cuerpo(s).forma)
+    assert geo._contorno_extruido(brep_de_prueba("b2413_trebol_desfasada"))
 
 
 def test_en_una_pieza_grande_se_malla_una_sola_vez_en_mm(monkeypatch):

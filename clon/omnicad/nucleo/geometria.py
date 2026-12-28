@@ -2153,19 +2153,16 @@ def _apta_para_integral_fina(forma, polos_reglados=0):
     return True
 
 
-def _pared_reglada(forma):
-    """True si toda cara libre es recta en una dirección: la de un contorno extruido, desfasada o pasada a B-spline."""
-    from OCP.GeomAbs import GeomAbs_BSplineSurface, GeomAbs_OffsetSurface
+def _contorno_extruido(forma):
+    """True si la forma sale de extruir una curva libre (le queda esa cara, o su desfasada): su Vaciado, con o sin empalme."""
+    from OCP.GeomAbs import GeomAbs_OffsetSurface
     for c in caras(forma):
         sup = BRepAdaptor_Surface(c)
         if sup.GetType() == GeomAbs_OffsetSurface:
             sup = sup.BasisSurface()
-        if sup.GetType() == GeomAbs_BSplineSurface:
-            if 1 not in (sup.UDegree(), sup.VDegree()):
-                return False
-        elif sup.GetType() not in _ANALITICAS or sup.GetType() == GeomAbs_SurfaceOfRevolution:     # un jarrón no es recto
-            return False
-    return True
+        if sup.GetType() == GeomAbs_SurfaceOfExtrusion:
+            return True
+    return False
 
 
 def _por_malla(forma, funcion, deflexion, relativa, angulo=0.2):
@@ -2367,10 +2364,10 @@ def _medir(forma, funcion):
     caja = caja_envolvente(forma)
     deflexion = max(_DEFLEXION_MINIMA, math.dist(*caja) * _DEFLEXION_FINA if caja else 0)
     chica = deflexion <= _DEFLEXION_MINIMA      # hasta ~170 mm de diagonal
-    if desfasada and volumetrico and chica and _pared_reglada(forma) and not medida_lenta(forma):
-        # B-2413: en la pared vaciada de un contorno extruido, la cara desfasada se malla mal (hasta 0,33 % de volumen a
+    if desfasada and volumetrico and chica and _contorno_extruido(forma) and not medida_lenta(forma):
+        # B-2413: en el vaciado de un contorno extruido, la cara desfasada se malla mal (hasta 0,33 % de volumen a
         # 0,01 mm) y una B-spline converge: pasada a B-spline y mallada a la mitad queda a 0,1 % o menos. Si no sale (cara
-        # sin malla), vale la de siempre. shortcut: solo paredes regladas de piezas chicas; en una solevación ya erraba
+        # sin malla), vale la de siempre. shortcut: solo contornos extruidos en piezas chicas; en una solevación ya erraba
         # menos de 0,05 % y afinarla costaba de 3 a 9 veces más, y en una pared de 400 mm costaba 16 s más sin cambiar nada.
         try:
             lisa = _sin_desfasadas(forma)
