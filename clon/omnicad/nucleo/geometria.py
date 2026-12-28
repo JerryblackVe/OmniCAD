@@ -1806,7 +1806,7 @@ def _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos, **
         # nada tapaba este y el corte terminaba en error.
         buena = next((r for r in pellizcadas if not mal(r)), None)
         if buena is None:
-            raise ErrorGeometria(f"{operacion} contra la pared de spline no da un resultado creíble. {CONSEJO_CONTACTO}")
+            raise ErrorGeometria(f"{operacion} no da un resultado creíble. {CONSEJO_CONTACTO}")
         if avisos is not None:
             avisos.append(f"quedaron {_aristas_defectuosas(buena)[1]} aristas compartidas por más de dos caras (posible "
                           f"contacto tangente o en cuña); {REVISAR}")
