@@ -12,7 +12,7 @@ from ..restricciones.solver import ResultadoSolver
 
 # Atributos de `EstadoModelo` que se guardan además de los cuerpos: diccionarios, salvo los grupos rígidos (lista).
 ATRIBUTOS = ("bocetos", "planos", "ejes", "puntos", "medidas", "componentes", "uniones", "grupos_rigidos", "vinculos",
-             "lienzos", "recortes")
+             "lienzos", "recortes", "roscas")
 
 
 def empacar(v, forma_a_dict):

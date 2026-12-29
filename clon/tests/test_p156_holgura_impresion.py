@@ -58,7 +58,7 @@ def test_p156_la_linea_del_panel_lleva_el_valor_y_la_casilla_decide():
     s = api.Sesion()
     ctx = ContextoComando(s.doc)
     campo = crear._campo_holgura(ctx, lambda v: True)
-    assert campo[0].etiqueta == "Holgura de impresión: 0,2 mm por lado"
+    assert (campo[0].etiqueta, campo[1].defecto) == ("Holgura de impresión", "0,2 mm")
     assert crear._holgura_3d({"impresion": True}, ctx) == "0.2 mm"
     assert crear._holgura_3d({"impresion": False}, ctx) == "0 mm"
 
@@ -70,7 +70,7 @@ def test_p156_al_editar_conserva_la_holgura_del_paso():
     op = s.doc.operaciones[-1]
     ctx = ContextoComando(s.doc, op=op)
     assert crear.Rosca().desde_op(op, ctx)["impresion"] is True
-    assert crear._campo_holgura(ctx, lambda v: True)[0].etiqueta == "Holgura de impresión: 0,35 mm por lado"
+    assert crear._campo_holgura(ctx, lambda v: True)[1].defecto == "0,35 mm"
     assert crear._holgura_3d({"impresion": True}, ctx) == "0.35"     # la expresión del paso, tal cual
 
 
@@ -82,7 +82,7 @@ def test_p156_con_la_otra_pieza_impresa_cada_una_se_lleva_la_mitad(prefs):
     op = s.doc.operaciones[-1]
     assert (op.p["holgura_3d"], op.p["otra_pieza"]) == ("0.15 mm", "impresa")
     ctx = ContextoComando(s.doc, op=op)       # al editar, la línea muestra el valor general, no la mitad
-    assert crear._campo_holgura(ctx, lambda v: True)[0].etiqueta == "Holgura de impresión: 0,3 mm por lado"
+    assert crear._campo_holgura(ctx, lambda v: True)[1].defecto == "0,3 mm"
     assert crear._holgura_3d({"impresion": True, "otra_pieza": "metalica"}, ctx) == "0.3 mm"
 
 

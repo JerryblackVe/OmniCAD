@@ -602,11 +602,12 @@ def _candidatas_auto(familia, todas=False):
     return [datos_rosca(k) for k in (filas if todas else [k for k in filas if k not in _SUMADAS] or filas)]
 
 
-def analizar_rosca(cuerpo, cara=None, *, designacion=None, familia=None, interna=None, todas=False):
+def analizar_rosca(cuerpo, cara=None, *, designacion=None, familia=None, interna=None, version=1):
     """Lo que la Rosca de Fusion deduce de la cara antes de cortar: {"cara", "datos" (datos_rosca: el tamaño
     elegido o el automático de `familia` según el diámetro de la cara), "interna", "radio", "origen", "eje",
     "zmin", "zmax" (tramo axial de la cara)}. `cara=None`: la cilíndrica que mejor calza con la designación (o
-    la de mayor área). `todas`: ver `_candidatas_auto`."""
+    la de mayor área). `version` del automático (`version_tamano` de la receta): 2 mira todas las filas
+    (`_candidatas_auto`); 3, además, en un agujero elige entre las roscas que recibiría un eje."""
     if cara is None:
         candidatas = _caras_cilindricas(cuerpo)
         if not candidatas:
@@ -636,9 +637,26 @@ def analizar_rosca(cuerpo, cara=None, *, designacion=None, familia=None, interna
     else:
         clave_diam = "diametro_menor" if es_interna else "diametro"
         preferida = {"iso_metrica": "ISO métrica gruesa", "unificada": "Unificada UNC"}.get(familia or "iso_metrica")
-        datos = min(_candidatas_auto(familia, todas),
-                    key=lambda dt: (round(abs(2 * radio - dt[clave_diam]), 6), dt["norma"] != preferida,
-                                    dt["designacion"] in _SUMADAS))     # empate (Ø16 interior): la fila de siempre
+        filas = _candidatas_auto(familia, version >= 2)
+
+        def cercania(dt):
+            return (round(abs(2 * radio - dt[clave_diam]), 6), dt["norma"] != preferida,
+                    dt["designacion"] in _SUMADAS)     # empate (Ø16 interior): la fila de siempre
+
+        datos = min(filas, key=cercania)
+        if es_interna and version >= 3:
+            # B-2437: el agujero toma la rosca que recibiría un eje (la de paso normal de cada Ø) si su taladro está
+            # a medio paso o menos, aunque el agujero sea justo el de una fina (Ø18 = M20x2): así enroscan
+            normales, paso = {}, 0.0
+            for dt in sorted(filas, key=lambda dt: (dt["norma"] != preferida, dt["designacion"] in _SUMADAS)):
+                normales.setdefault(dt["diametro"], dt)
+            cerca = []
+            for _d, dt in sorted(normales.items()):
+                if dt["paso"] >= 0.7 * paso:      # fuera los Ø que solo vienen en paso fino (M38x1,5 entre M36 y M39)
+                    paso = max(paso, dt["paso"])
+                    if abs(2 * radio - dt["diametro_menor"]) <= dt["paso"] / 2:
+                        cerca.append(dt)
+            datos = min(cerca, key=cercania, default=datos)
     zmin, zmax = _tramo_axial(cara, o, z)
     return {"cara": cara, "datos": datos, "interna": es_interna, "radio": radio, "origen": o, "eje": z,
             "zmin": zmin, "zmax": zmax}
@@ -684,6 +702,101 @@ def caras_sobre_cilindro(cuerpo, cara, tol=1e-6):
         if a >= zmin - tol and b <= zmax + tol and not es_fondo(c, cil):
             salida.append(c)
     return salida
+
+
+def registro_sombra(cuerpo_id, origen, eje, radio, z0, z1, paso, mano, interna):
+    """H-114: una rosca cosmética como datos sueltos (JSON): el cilindro (eje, radio), el tramo z0..z1 sobre el eje, el
+    paso y la mano. La geometría no cambia: el visor pinta con esto las caras que queden sobre ese cilindro."""
+    return {"cuerpo": cuerpo_id, "o": [float(x) for x in origen], "z": [float(x) for x in eje], "r": float(radio),
+            "z0": float(z0), "z1": float(z1), "paso": float(paso), "mano": mano, "interna": bool(interna)}
+
+
+def mover_sombra(reg, m, cuerpo_id):
+    """El registro `reg` movido, reflejado o escalado (matriz 4×4) junto con su cuerpo."""
+    m = np.asarray(m, float)
+    lineal = m[:3, :3]
+    det = float(np.linalg.det(lineal))
+    k = abs(det) ** (1 / 3)
+    eje = lineal @ np.asarray(reg["z"], float)
+    mano = reg["mano"] if det > 0 else {"derecha": "izquierda", "izquierda": "derecha"}[reg["mano"]]
+    return registro_sombra(cuerpo_id, lineal @ np.asarray(reg["o"], float) + m[:3, 3], eje / np.linalg.norm(eje),
+                           reg["r"] * k, reg["z0"] * k, reg["z1"] * k, reg["paso"] * k, mano, reg["interna"])
+
+
+def mismo_cilindro(a, b, tol=1e-4):
+    """¿Dos registros de sombra pisan la misma cara? (mismo eje y radio, tramos que se cruzan)."""
+    z, d = np.asarray(b["z"]), np.asarray(a["o"]) - np.asarray(b["o"])
+    sentido = float(np.asarray(a["z"]) @ z)
+    if a["interna"] != b["interna"] or abs(a["r"] - b["r"]) > tol or abs(abs(sentido) - 1) > 1e-6 \
+            or np.linalg.norm(d - z * float(d @ z)) > tol:
+        return False
+    lo, hi = sorted(float(d @ z) + sentido * a[k] for k in ("z0", "z1"))
+    return lo < b["z1"] - tol and hi > b["z0"] + tol
+
+
+def sombra_rosca(forma, registros, deflexion, angular):
+    """H-114: (puntos, fase) de los triángulos de las caras de `forma` que van sobre algún registro, recortados a su tramo.
+    `fase` (una por punto) es la coordenada a lo largo de la hélice: 1 = un paso. None si no hay nada que pintar."""
+    from . import render_cpu as rc
+    if not registros:
+        return None
+    r, o0, z0, lo, hi = (np.array([reg[k] for reg in registros]) for k in ("r", "o", "z", "z0", "z1"))
+    eligen = []                                        # (cara, registro)
+    for cara in _caras_cilindricas(forma):
+        sup = BRepAdaptor_Surface(cara)
+        eje = sup.Cylinder().Axis()
+        o, z = _xyz(eje.Location()), _xyz(eje.Direction())
+        d, sentido = o - o0, z0 @ z                    # contra todos los registros de una (un patrón trae cientos)
+        k = np.flatnonzero((np.abs(sup.Cylinder().Radius() - r) <= 1e-4) & (np.abs(np.abs(sentido) - 1) <= 1e-6)
+                           & (np.linalg.norm(d - z0 * np.sum(d * z0, 1)[:, None], axis=1) <= 1e-4))
+        if not len(k):
+            continue
+        tramo, alto = _tramo_axial(cara, o, z), np.sum(d[k] * z0[k], 1)
+        a, b = np.sort(alto[:, None] + sentido[k][:, None] * np.array(tramo), axis=1).T
+        for i in k[(a < hi[k] - 1e-6) & (b > lo[k] + 1e-6)][:1]:
+            eligen.append((cara, registros[i]))
+    puntos, fases = [], []
+    for cara, reg in eligen:
+        v, n = rc.malla_suave(cara, deflexion, angular)      # solo esa cara, con la triangulación que ya tiene
+        if not len(v):
+            continue
+        o, z = np.asarray(reg["o"]), np.asarray(reg["z"])
+        v = np.asarray(v, float)
+        d = v - o
+        h = d @ z
+        radial = d - np.outer(h, z)
+        if (float(np.sum(np.asarray(n, float) * radial)) < 0) != reg["interna"]:   # el perno no pinta su tuerca
+            continue
+        x = np.cross(z, (1.0, 0.0, 0.0) if abs(z[0]) < 0.9 else (0.0, 1.0, 0.0))
+        x /= np.linalg.norm(x)
+        giro = np.arctan2(radial @ np.cross(z, x), radial @ x).reshape(-1, 3)
+        giro -= 2 * np.pi * np.round((giro - giro[:, :1]) / (2 * np.pi))     # sin salto en la costura
+        h3 = h.reshape(-1, 3)
+        fase = h3 / reg["paso"] - giro / (2 * np.pi) * (1 if reg["mano"] == "derecha" else -1)
+        fase -= np.floor(fase[:, :1])
+        v3 = v.reshape(-1, 3, 3)
+        dentro = (h3 >= reg["z0"] - 1e-6) & (h3 <= reg["z1"] + 1e-6)
+        enteros = dentro.all(1)
+        puntos.append(v3[enteros].reshape(-1, 3))
+        fases.append(fase[enteros].ravel())
+        for i in np.flatnonzero(~enteros):          # los que cruzan z0 o z1 se cortan ahí
+            poli = [np.array((*v3[i, k], fase[i, k], h3[i, k])) for k in range(3)]
+            for limite, signo in ((reg["z0"], 1.0), (reg["z1"], -1.0)):
+                nuevo = []
+                for a, b in zip(poli, poli[1:] + poli[:1], strict=True):
+                    da, db = signo * (a[4] - limite), signo * (b[4] - limite)
+                    if da >= 0:
+                        nuevo.append(a)
+                    if da * db < 0:
+                        nuevo.append(a + (b - a) * (da / (da - db)))
+                poli = nuevo
+            for k in range(1, len(poli) - 1):
+                tri = np.array((poli[0], poli[k], poli[k + 1]))
+                puntos.append(tri[:, :3])
+                fases.append(tri[:, 3])
+    if not puntos:
+        return None
+    return np.concatenate(puntos).astype(np.float32), np.concatenate(fases).astype(np.float32)
 
 
 def _es_cilindro_completo(cuerpo, o, z):
@@ -733,7 +846,7 @@ def rosca(cuerpo, cara=None, *, designacion=None, longitud=None, desfase=0.0, mo
     flancos al centro de la tolerancia de la clase (ISO 965-1 / ASME B1.1) y `holgura` (mm, radial) los corre
     más, para imprimir en 3D. El perfil es el de la familia: 60° (M, UN), 55° (G), 30° (Tr) o 29° (ACME); las
     cónicas (R, NPT) solo van cosméticas. `tabla`: ver `_perfil_clase`. Devuelve el cuerpo roscado."""
-    info = analizar_rosca(cuerpo, cara, designacion=designacion, familia=familia, interna=interna, todas=True)  # B-520
+    info = analizar_rosca(cuerpo, cara, designacion=designacion, familia=familia, interna=interna, version=3)  # B-520
     datos, o, z, radio = info["datos"], info["origen"], info["eje"], info["radio"]
     zmin, zmax = info["zmin"], info["zmax"]
     largo = (zmax - zmin - desfase) if longitud is None else float(longitud)

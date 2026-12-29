@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """Comandos de SÓLIDO › CREAR con diálogo al estilo Fusion (Extruir y Revolución están en solido.py)."""
+import re
+
 import numpy as np
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QPushButton, QSizePolicy, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout,
                                QWidget)
@@ -13,7 +15,7 @@ from ...timeline import entidades as ent
 from ...timeline.ops_solido import TIPOS_REPETIBLES, punto_a_la_pose_actual
 from ...timeline.ops_calibracion import OpCalibracionHolguras
 from ...timeline.operaciones import ErrorOperacion, angulo_desmoldeo_plastico, espesor_plastico, radio_nominal_plastico
-from ...timeline.parametros import ANGULO, ESCALAR
+from ...timeline.parametros import ANGULO, ESCALAR, ErrorExpresion
 from ..esquema_agujero import EsquemaAgujero
 from ..comando import (_ComboSinRueda, Alternar, Botones, Casilla, Comando, Entero, ErrorComando, Expresion, Info, ListaSeleccion, LONGITUD, Opciones, OpcionesVivas, Personalizado,
                        Seleccion, Texto, exigir, hit_desde_ref, hits, hits_cuerpos as _hits_cuerpos, ref1, refs)
@@ -541,24 +543,86 @@ def _holgura_general(ctx, clave="holgura_3d"):
     return DEFECTOS["impresion/holgura_mm"]
 
 
+_NUMERO = re.compile(r"[\d.,\s]+(mm|cm|m|in)?")       # un número suelto; lo demás es una expresión y se guarda como tal
+
+
+def _mm(valor):
+    return f"{valor:g}".replace(".", ",")
+
+
+def _exigir_holgura(valor):
+    if not 0 < valor <= 5:
+        raise ErrorExpresion("La holgura va de más de 0 hasta 5 mm.")
+
+
+def _holgura_escrita(ctx, clave="holgura_3d"):
+    """B-2458: el texto con que abre el campo «Holgura»: el valor general (lo de las dos piezas juntas), de Preferencias
+    o, al editar, el del paso."""
+    paso = _holgura_paso(ctx, clave)
+    if paso is None or _NUMERO.fullmatch(paso):
+        return f"{_mm(_holgura_general(ctx, clave))} mm"
+    if _factor(ctx.op.p) == 1:
+        return paso
+    mitad = re.fullmatch(r"\((.*)\) / 2", paso)
+    return mitad[1] if mitad else f"({paso}) * 2"
+
+
+def _nota_holgura(v, ctx):
+    """B-2458: cuánto recibe de verdad cada pieza (con la otra impresa se reparten la mitad cada una, P-156)."""
+    try:
+        total = ctx.evaluar(v.get("holgura_mm"))
+        _exigir_holgura(total)
+    except Exception:  # noqa: BLE001 — el error ya lo dice el campo
+        return ""
+    esta = _mm(total * _factor(v))
+    return f"{esta} mm en esta pieza" + (f" y {esta} en la otra" if _factor(v) < 1 else "")
+
+
 def _campo_holgura(ctx, visible_si, clave="holgura_3d", casilla="impresion", texto="Holgura de impresión",
                    ayuda="Agranda el agujero o achica el tornillo para que rosque al imprimir."):
-    """P-156: una sola línea con el valor de Preferencias y una casilla, como pidió Gerardo."""
-    mm = f"{_holgura_general(ctx, clave):g}".replace(".", ",")
-    return [Casilla(casilla, f"{texto}: {mm} mm por lado", visible_si=visible_si, ayuda=ayuda),
-            Opciones("otra_pieza", "La otra pieza es", {k: t for k, (t, _) in OTRA_PIEZA.items()}, defecto="impresa",
-                     visible_si=lambda v: visible_si(v) and bool(v.get(casilla)),
-                     ayuda="Impresa: cada pieza se lleva la mitad de la holgura. Metálica: toda va a la pieza impresa.")]
+    """P-156: casilla y «La otra pieza es». En Rosca y Agujero (B-2458) además el número se escribe; el molde
+    (`clave` propia) sigue con el valor de Preferencias en la casilla."""
+    escribible = clave == "holgura_3d"
+    tildada = lambda v: visible_si(v) and bool(v.get(casilla))  # noqa: E731
+    otra = Opciones("otra_pieza", "La otra pieza es", {k: t for k, (t, _) in OTRA_PIEZA.items()}, defecto="impresa",
+                    visible_si=tildada, avanzado=escribible,
+                    ayuda="Impresa: cada pieza se lleva la mitad de la holgura. Metálica: toda va a la pieza impresa.")
+    if not escribible:
+        mm = _mm(_holgura_general(ctx, clave))
+        return [Casilla(casilla, f"{texto}: {mm} mm por lado", visible_si=visible_si, ayuda=ayuda), otra]
+    return [Casilla(casilla, texto, visible_si=visible_si, ayuda=ayuda),
+            Expresion("holgura_mm", "Holgura", _holgura_escrita(ctx, clave), visible_si=tildada, validar=_exigir_holgura,
+                      ayuda="Juego por lado, en mm. Si la otra pieza también se imprime, se reparte entre las dos."),
+            Info("nota_holgura", "", _nota_holgura, visible_si=tildada), otra]
 
 
-def _holgura_3d(v, ctx, clave="holgura_3d", casilla="impresion"):
-    """La holgura del paso: la del paso editado (conserva su expresión), la de Preferencias o 0."""
+def _ver_holgura(panel, clave):
+    """B-2458: el número y su nota quedan abajo de todo: al tildar y al escribir, la tarjeta baja sola hasta ellos."""
+    if clave in ("impresion", "holgura_mm") and panel.valores.get("impresion"):
+        QTimer.singleShot(50, panel, lambda: panel.desplazador.ensureWidgetVisible(panel.widgets["nota_holgura"], 0, 4))
+
+
+def _holgura_3d(v, ctx, clave="holgura_3d", casilla="impresion", a_la_vista=True):
+    """La holgura del paso: la escrita (o la de Preferencias) repartida según la otra pieza, la del paso editado sin
+    cambios (conserva su expresión) o 0."""
     if not v.get(casilla):
         return "0 mm"
+    escrito = v.get("holgura_mm") if clave == "holgura_3d" else None
     paso = _holgura_paso(ctx, clave)
-    if paso and _factor(ctx.op.p) == _factor(v):      # sin cambios: conserva la expresión del paso
+    if paso and _factor(ctx.op.p) == _factor(v) and escrito in (None, _holgura_escrita(ctx, clave)):
         return paso
-    return f"{_holgura_general(ctx, clave) * _factor(v):g} mm"
+    if escrito is None:
+        return f"{_holgura_general(ctx, clave) * _factor(v):g} mm"
+    try:
+        total = ctx.evaluar(escrito)
+        _exigir_holgura(total)
+    except ErrorExpresion:
+        if a_la_vista:
+            raise
+        return paso or "0 mm"       # el campo no se ve (rosca sin «Modelado»): no puede frenar la tarjeta
+    if _NUMERO.fullmatch(escrito):
+        return f"{total * _factor(v):g} mm"
+    return escrito if _factor(v) == 1 else f"({escrito}) / 2"
 
 
 _CLASES = {"iso_metrica": {"auto": "Automática (6H agujero / 6g eje)", "": "Sin clase (perfil básico)",
@@ -917,7 +981,8 @@ class Agujero(Comando):
                                      "diam_abocardado", "prof_abocardado", "diam_avellanado", "angulo_avellanado",
                                      "invertir", "mano", "ajuste", "desfase_hasta",
                                      "ref_distancia1", "ref_distancia2") if k in v}
-        params["rosca"], params["holgura_3d"] = self._rosca_del_paso(v), _holgura_3d(v, ctx)
+        params["rosca"] = self._rosca_del_paso(v)
+        params["holgura_3d"] = _holgura_3d(v, ctx, a_la_vista=params["rosca"] == "modelada")
         params["otra_pieza"] = v.get("otra_pieza") or "impresa"
         op = self.crear_op(OpAgujero, v, ctx, posiciones=posiciones, puntos_cara=puntos_cara, objetivos=objetivos(v),
                              designacion=designacion, clase_rosca=clase, hasta=hasta, ref_cara=ref_cara,
@@ -930,6 +995,9 @@ class Agujero(Comando):
             except Exception:  # noqa: BLE001 — cualquier otra falla la dice la vista previa; acá rompería el panel
                 pass
         return op
+
+    def al_cambiar(self, panel, clave):
+        _ver_holgura(panel, clave)
 
     def manipuladores(self, ctx, v):
         """Flecha de profundidad en el primer agujero: sale del fondo y apunta hacia el material."""
@@ -1041,7 +1109,7 @@ class Agujero(Comando):
         v["ref_arista1"], v["ref_arista2"] = _h1(aristas[0], ctx.estado), _h1(aristas[1], ctx.estado)
         v["hasta"] = _h1(p.get("hasta"), ctx.estado)
         rosca = p.get("rosca")
-        v["impresion"] = _holgura_paso(ctx) is not None
+        v["impresion"], v["holgura_mm"] = _holgura_paso(ctx) is not None, _holgura_escrita(ctx)
         if rosca == "modelada":
             v.update(rosca="cosmetica", rosca_modelada=True)
         if rosca == "holgura":
@@ -1078,6 +1146,9 @@ class Rosca(Comando):
                 Casilla("invertir", "Invertir", avanzado=True),
                 *_campo_holgura(ctx, modelada)]
 
+    def al_cambiar(self, panel, clave):
+        _ver_holgura(panel, clave)
+
     def oculta_seleccion(self, valores):
         return bool(valores.get("modelada"))      # B-297: la cara elegida no tiñe la rosca modelada
 
@@ -1113,13 +1184,30 @@ class Rosca(Comando):
     def _info(self, v, ctx):
         designacion = _designacion(v, "tipo_rosca", automatico=True)
         fam = v.get("tipo_rosca") or "iso_metrica"
-        if not designacion:
-            return "Tamaño automático: el de la lista más cercano al diámetro de la cara."
-        datos = _sc().datos_rosca(designacion)
-        texto = _texto_rosca_basica(datos)
+        auto = ""
+        if designacion:
+            datos, interna = _sc().datos_rosca(designacion), _interna_de(v, ctx)
+        else:
+            try:     # B-2438: la misma cuenta que `OpRosca.ejecutar`, cara por cara
+                version = (ctx.op.p if ctx.op is not None else OpRosca.PARAMS).get("version_tamano")
+                infos = [_sc().analizar_rosca(ctx.estado.cuerpo(e.cuerpo).forma, e.forma, familia=fam, version=version)
+                         for e in (_ent_resuelta(h, ctx) for h in v.get("caras") or [])]
+            except Exception:  # noqa: BLE001 — una cara que no sirve: el error lo dice la previa
+                infos = []
+            if not infos:
+                return "Tamaño automático: el de la lista más cercano al diámetro de la cara."
+            nombres = {i["datos"]["designacion"]: None for i in infos}
+            auto = "Automático: " + ", ".join(d.split(" ", 1)[1] if fam in _sc().tablas_rosca.FAMILIAS else d
+                                              for d in nombres)
+            if len(nombres) > 1:
+                return auto
+            auto += " · "
+            datos, internas = infos[0]["datos"], {i["interna"] for i in infos}
+            interna = internas.pop() if len(internas) == 1 else None
+        texto = auto + _texto_rosca_basica(datos)
         if datos["conica"]:
             return texto + " · sobre una cara cilíndrica va cosmética"
-        return texto + " · " + _texto_limites(fam, datos, _clase(v, "tipo_rosca"), _interna_de(v, ctx))
+        return texto + " · " + _texto_limites(fam, datos, _clase(v, "tipo_rosca"), interna)
 
     def construir(self, v, ctx):
         exigir(v, "caras", "Seleccioná las caras cilíndricas.")
@@ -1128,12 +1216,13 @@ class Rosca(Comando):
             Rosca._recuerdo = {k: x for k, x in v.items() if k == "tipo_rosca" or k.startswith(("tam_", "des_",
                                                                                                     "clase_"))}
         return self.crear_op(OpRosca, v, ctx, caras=refs(v, "caras"), designacion=_designacion(v, "tipo_rosca", True),
-                             familia=fam, clase_rosca=_clase(v, "tipo_rosca"), holgura_3d=_holgura_3d(v, ctx), otra_pieza=v.get("otra_pieza") or "impresa",
+                             familia=fam, clase_rosca=_clase(v, "tipo_rosca"), holgura_3d=_holgura_3d(v, ctx, a_la_vista=bool(v.get("modelada"))), otra_pieza=v.get("otra_pieza") or "impresa",
                              **{k: v[k] for k in ("largo_completo", "longitud", "desfase", "modelada", "mano",
                                                   "invertir")})
 
     def desde_op(self, op, ctx):
-        v = dict(op.p, caras=hits(op.p["caras"], ctx.estado), impresion=_holgura_paso(ctx) is not None)
+        v = dict(op.p, caras=hits(op.p["caras"], ctx.estado), impresion=_holgura_paso(ctx) is not None,
+                 holgura_mm=_holgura_escrita(ctx))
         fam = op.p.get("familia") or "iso_metrica"
         if op.p.get("designacion"):
             v.update(_valores_rosca(op.p["designacion"], "tipo_rosca", op.p.get("clase_rosca") or ""))

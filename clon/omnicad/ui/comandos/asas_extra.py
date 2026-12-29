@@ -398,10 +398,25 @@ def _radio_con_clase(fam, designacion, clase, interna):
     return (a + b) / 4 if a is not None and b is not None else d["diametro"] / 2
 
 
+def _bocas(ctx, hit, info):
+    """B-2453: los extremos (centro sobre el eje) de la cara donde puede ir la flecha del Tamaño: en un agujero, los
+    abiertos (su boca; el fondo de uno ciego no)."""
+    puntos = [info["origen"] + info["eje"] * z for z in (info["zmin"], info["zmax"])]
+    if not info["interna"]:
+        return puntos
+    cuerpo = _mp().entidad(hit, ctx.estado).cuerpo
+    solidos = [geo._clasificador(s) for s in geo.solidos(ctx.estado.cuerpos[cuerpo].forma)]
+    costado = _mp().perpendiculares(info["eje"])[0] * info["radio"] * 0.95
+    afuera = [p for p, sentido in zip(puntos, (-1, 1), strict=True)
+              if not geo.punto_adentro(solidos, p + costado + info["eje"] * sentido * 0.01)]
+    return afuera or puntos
+
+
 def _asas_rosca(self, ctx, v):
     """Como Fusion: con «Longitud completa», el asa de Tamaño (sin caja: B-424); en modo parcial, solo Desfase y
     Longitud sobre la pared (B-497: el Tamaño suelto con su radio «8,895» confundía; se elige en el panel)."""
     from ...nucleo.solidos_crear import analizar_rosca
+    from ...timeline.ops_solido import OpRosca
     mp = _mp()
     forma = _forma_de(ctx, v["caras"][0]) if v.get("caras") else None
     if forma is None:
@@ -413,10 +428,17 @@ def _asas_rosca(self, ctx, v):
     desfase, largo = (evaluar_o_cero(ctx, v.get(k)) for k in ("desfase", "longitud"))
     if v.get("largo_completo"):
         fam = v.get("tipo_rosca") or "iso_metrica"
-        tamano = mp.AsaTamanoRosca(fam, inicio, info["eje"], info["radio"],
-                                   lambda des: _radio_con_clase(fam, des, v.get("clase_" + fam), info["interna"]))
-        tamano.caja = False  # el radio del tamaño no es la longitud de la cara (B-424)
-        return [tamano]
+        version = (ctx.op.p if ctx.op is not None else OpRosca.PARAMS).get("version_tamano")
+        try:            # la misma cuenta que la tarjeta (B-2438): lo que elige «Automático» para esta cara
+            auto = analizar_rosca(None, forma, familia=fam, version=version)["datos"]["tamano"]
+        except geo.ErrorGeometria:          # cónica o externa en un agujero: sin automático
+            auto = None
+        cara = (ctx.estado, repr(v["caras"][0]["ref"]))     # arrastrando, las asas se rearman en cada paso
+        if getattr(self, "_bocas_de", (None, None))[0] != cara:
+            self._bocas_de = cara, _bocas(ctx, v["caras"][0], info)
+        return [mp.AsaTamanoRosca(fam, self._bocas_de[1], info["eje"], info["radio"],
+                                  lambda des: _radio_con_clase(fam, des, v.get("clase_" + fam), info["interna"]),
+                                  auto)]
     return [mp.FlechaCilindro("desfase", inicio, sentido, radio, minimo=0.0, maximo=max(0.0, alto - largo), estricto=False),
             mp.FlechaCilindro("longitud", inicio + sentido * desfase, sentido, radio, giro=25.0, minimo=0.0,
                               maximo=alto - desfase)]

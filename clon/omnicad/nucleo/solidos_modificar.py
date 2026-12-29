@@ -95,6 +95,7 @@ def _iniciar_opencascade():
 _iniciar_opencascade()
 
 from . import geometria as geo
+from . import holgura_rosca
 
 TOL = 1e-6
 
@@ -2459,18 +2460,48 @@ def _desfase_cuerpo(forma, distancia, union):
         raise
 
 
-def agrandar_con_holgura(forma, holgura):
+def agrandar_con_holgura(forma, holgura, rosca_primero=True):
     """P-156: el cuerpo agrandado `holgura` mm por lado (Combinar › Cortar con «Dejar holgura»: el molde queda con juego
     parejo para la pieza impresa). B-609: cada sólido por separado; un prisma recto, por su perfil (aristas de las tapas
-    vivas); el resto, con el desfase 3D del kernel (aristas redondeadas)."""
+    vivas); el resto, con el desfase 3D del kernel (aristas redondeadas). B-2439: un sólido con rosca modelada, con la
+    rosca rehecha por fórmula (`holgura_rosca`; aristas vivas en la rosca); `rosca_primero=False` (recetas guardadas)
+    solo la usa si el camino de siempre falla."""
     try:
-        agrandados = [_prisma_agrandado(s, float(holgura)) or _desfase_cuerpo(s, float(holgura), GeomAbs_Arc)
-                      for s in geo.solidos(forma)]
+        agrandados = [_agrandar_solido(s, float(holgura), rosca_primero) for s in geo.solidos(forma)]
+    except holgura_rosca.HolguraEnRosca:
+        raise
     except geo.ErrorRecursos as e:      # el motivo del corte, sin hablar de «vaciar» (error de tarjeta: 45 letras)
         raise geo.ErrorRecursos(f"Holgura de {float(holgura):g} mm: {str(e).rsplit(': ', 1)[-1]}") from e
     except geo.ErrorGeometria as e:     # los avisos del desfase hablan de «vaciar»: acá es la holgura
         raise geo.ErrorGeometria(f"No se pudo dejar {float(holgura):g} mm de holgura.") from e
     return agrandados[0] if len(agrandados) == 1 else geo.compuesto(agrandados)
+
+
+def _agrandar_liso(solido, holgura):
+    return _prisma_agrandado(solido, holgura) or _desfase_cuerpo(solido, holgura, GeomAbs_Arc)
+
+
+def _agrandar_solido(solido, holgura, rosca_primero):
+    if not rosca_primero:
+        try:
+            return _agrandar_liso(solido, holgura)
+        except geo.ErrorGeometria as normal:
+            try:
+                resultado = holgura_rosca.agrandar_roscado(solido, holgura, _agrandar_liso)
+            except holgura_rosca.SinVia:
+                raise normal from None
+            if resultado is None:
+                raise
+            return resultado
+    try:
+        resultado = holgura_rosca.agrandar_roscado(solido, holgura, _agrandar_liso)
+    except holgura_rosca.SinVia as e:
+        if not e.es_rosca:
+            return _agrandar_liso(solido, holgura)
+        # sin probar el desfase del kernel: sobre una hélice tarda 26–60 s y falla, y con tope el resultado dependería
+        # de la máquina
+        raise holgura_rosca.HolguraEnRosca() from e
+    return _agrandar_liso(solido, holgura) if resultado is None else resultado
 
 
 def _en_el_origen(forma, kernel, caras=()):

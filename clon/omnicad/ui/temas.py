@@ -357,6 +357,10 @@ RAMPA_CAMPO = ((0.0, "#2c4fd8"), (0.25, "#18b0e0"), (0.5, "#36c74a"), (0.75, "#f
 ASA_BOCETO, ASA_BOCETO_ACTIVA = "#289acb", "#0b6fb0"
 
 
+# H-114: flancos oscuro y claro de la sombra de una rosca cosmética; van translúcidos sobre el color de la pieza.
+ROSCA_SOMBRA = ("#000000", "#ffffff")
+
+
 @lru_cache(maxsize=64)
 def rgb_f(color):
     """'#rrggbb' → (r, g, b) en 0..1 (lo que usa el visor OpenGL)."""

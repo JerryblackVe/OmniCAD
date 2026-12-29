@@ -133,7 +133,13 @@ HEREDABLES = ("apariencia", "acabado", "material")     # propiedades que una cop
 
 def anotar_movimiento(estado, cuerpo, m):
     """Suma a `cuerpo.pose` la matriz 4×4 `m` con la que un paso lo movió, reflejó o escaló, para que la calcomanía pegada
-    antes se mueva igual. Sin calcomanía en `estado` no anota nada."""
+    antes se mueva igual. Sin calcomanía en `estado` no anota nada. También lleva las sombras de rosca (H-114)."""
+    if estado.roscas:
+        from ..nucleo.solidos_crear_roscas import mover_sombra
+        de = next((o for o in (cuerpo.id, *cuerpo.origen) if any(r["cuerpo"] == o for r in estado.roscas.values())), None)
+        for clave, r in list(estado.roscas.items()):
+            if r["cuerpo"] == de:      # el cuerpo movido cambia su registro; una copia suma el suyo
+                estado.roscas[clave if de == cuerpo.id else f"{clave}>{cuerpo.id}"] = mover_sombra(r, m, cuerpo.id)
     if any("ancla" in d for d in estado.lienzos.values()):
         antes = np.identity(4) if cuerpo.pose is None else np.reshape(cuerpo.pose, (4, 4))
         cuerpo.pose = tuple((np.asarray(m, float) @ antes).ravel().tolist())
@@ -254,7 +260,8 @@ class _DictLeido(dict):
     __hash__ = None
 
 
-DICTS_ESTADO = ("cuerpos", "bocetos", "planos", "ejes", "puntos", "medidas", "componentes", "uniones", "lienzos", "herramientas")
+DICTS_ESTADO = ("cuerpos", "bocetos", "planos", "ejes", "puntos", "medidas", "componentes", "uniones", "lienzos", "herramientas",
+                "roscas")
 
 
 class EstadoModelo:
@@ -276,6 +283,8 @@ class EstadoModelo:
         # id de paso → ((herramienta, operación, objetivo, tipo), …) que aplicó con `aplicar_resultado`: el patrón de
         # operaciones (OpPatron con objeto="operaciones") repite esa herramienta transformada.
         self.herramientas = {}
+        # H-114: clave → rosca cosmética (`nucleo.solidos_crear_roscas.registro_sombra`): el visor la pinta sobre la cara
+        self.roscas = {}
         # id de cuerpo → forma que tenía antes del último Recortar (Destrimar recupera sus límites; SUP-5)
         self.recortes = {}
         # unión 2 → unión 1 de cada vínculo de movimiento vigente (ASM-2: una sola por unión y sin ciclos)
@@ -299,6 +308,7 @@ class EstadoModelo:
         e.grupos_rigidos = [list(g) for g in self.grupos_rigidos]
         e.lienzos = dict(self.lienzos)
         e.herramientas = dict(self.herramientas)
+        e.roscas = dict(self.roscas)       # los registros no se modifican: se reemplazan
         e.recortes = dict(self.recortes)
         e.vinculos = dict(self.vinculos)
         e.restricciones = dict(self.restricciones)
@@ -380,6 +390,13 @@ class EstadoModelo:
             usados.add(candidato)
             return candidato
         return nombrar
+
+    def pasar_roscas(self, absorbidos, principal):
+        """H-114: las sombras de rosca de los cuerpos que una unión absorbió siguen al que queda (para moverlas con él)."""
+        if self.roscas:
+            for clave, r in list(self.roscas.items()):
+                if r["cuerpo"] in absorbidos:
+                    self.roscas[clave] = dict(r, cuerpo=principal)
 
     def cuerpo(self, cid):
         cid = id_cuerpo(cid)
@@ -694,6 +711,7 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
         absorbidos = {c.componente for c in objetivos[1:]} - {principal.componente, ""}
         for c in objetivos[1:]:
             del estado.cuerpos[c.id]
+        estado.pasar_roscas({c.id for c in objetivos[1:]}, principal.id)
         avisar_componentes_vacios(estado, ctx, absorbidos)
         # B-972b: la pasada (`_unir_de_una`) ya lo exigió (0,08 s en «paleta lucia»)
         if de_a_uno and (len(geo.solidos(resultado)) > len(geo.solidos(herramienta)) or not rv.es_estanca(resultado)):
@@ -2041,7 +2059,9 @@ class OpCombinar(Operacion):
     """Equivalente a CombineFeature: cuerpo objetivo + herramientas + operación + mantener herramientas."""
     TIPO, ETIQUETA, ICONO = "combinar", "Combinar", "⊕"
     PARAMS = {"objetivo": "", "herramientas": [], "operacion": "unir", "mantener": False, "holgura": "0 mm",
-              "otra_pieza": "metalica"}
+              "otra_pieza": "metalica", "version_holgura": 2}
+    # B-2439: una receta guardada antes conserva el desfase de siempre; la rosca por fórmula entra solo si aquel falla
+    migrar_receta = _migrador("version_holgura")
     EXPRESIONES = ("holgura",)          # P-156: Cortar con «Dejar holgura» agranda la herramienta antes de cortar
     # «otra_pieza» solo le dice al panel de qué valor general salió `holgura` (P-156: «Impresa» se lleva la mitad)
     OPCIONES = {"operacion": OPERACIONES_COMBINAR}
@@ -2086,7 +2106,10 @@ class OpCombinar(Operacion):
         if holgura > 0:     # P-156: la herramienta que se conserva no cambia; se corta con su copia agrandada
             from ..nucleo import solidos_modificar as sm
             try:
-                formas = {k: sm.agrandar_con_holgura(f, holgura) for k, f in formas.items()}
+                primero = _version_de(self.p, "version_holgura") == 2
+                formas = {k: sm.agrandar_con_holgura(f, holgura, primero) for k, f in formas.items()}
+            except sm.holgura_rosca.HolguraEnRosca as e:
+                raise ErrorOperacion(str(e)) from e
             except geo.ErrorGeometria as e:
                 # B-609: el número de la casilla (con «Impresa» el paso guarda la mitad), con coma y en 1 renglón
                 casilla = holgura * (2 if self.p.get("otra_pieza") == "impresa" else 1)

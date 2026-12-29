@@ -721,6 +721,23 @@ class OpAgujero(_OpCrear):
             estado.herramientas[self.id] = estado.herramientas[self.id][:-1]
         self._registrar_usados(afectados)
         sc.exigir_agujero_sin_pellizco(ant, desp)
+        if p["rosca"] == "cosmetica":
+            self._anotar_sombra(estado, [h for i, h in enumerate(herramientas) if i not in omitidos], afectados,
+                                ctx.evaluar(p["diametro"]) / 2)
+
+    def _anotar_sombra(self, estado, herramientas, afectados, radio):
+        """H-114: el taladro de cada agujero con rosca cosmética, para pintarle la sombra."""
+        from ..nucleo import solidos_crear_roscas as ros
+        paso = _sc().datos_rosca(self.p["designacion"])["paso"]
+        for i, herramienta in enumerate(herramientas):
+            for cara in ros._caras_cilindricas(herramienta):
+                if abs(ros._radio_cilindro(cara) - radio) > 1e-6:
+                    continue          # el abocardado no se rosca
+                info = _sc().analizar_rosca(herramienta, cara, designacion=self.p["designacion"], interna=True)
+                for cid in afectados:
+                    estado.roscas[f"{self.id}:{i}:{cid}"] = ros.registro_sombra(
+                        cid, info["origen"], info["eje"], radio, info["zmin"], info["zmax"], paso,
+                        self.p.get("mano") or "derecha", True)
 
 
 class OpRosca(_OpCrear):
@@ -732,12 +749,12 @@ class OpRosca(_OpCrear):
     PARAMS = {"caras": [], "designacion": "", "largo_completo": True, "longitud": "10 mm", "desfase": "0 mm",
               "modelada": True, "mano": "derecha", "invertir": False,
               "familia": "iso_metrica", "clase_rosca": "", "holgura_3d": "0 mm", "otra_pieza": "metalica",   # nuevas: «familia» y siguientes
-              "version_rosca": 2, "version_tamano": 2}
+              "version_rosca": 2, "version_tamano": 3}
     EXPRESIONES = ("longitud", "desfase", "holgura_3d")
     OPCIONES = {"mano": ("derecha", "izquierda"), "familia": FAMILIAS_ROSCA}
     REFS = ("caras",)
     # B-122: las clases de tabla modelan sus Ø; B-497: el tamaño automático elige entre todas las filas de Fusion.
-    # Una receta vieja, ninguna de las dos.
+    # B-2437: en un agujero, la de paso normal. Una receta vieja conserva lo que elegía.
     migrar_receta = _migrador("version_rosca", "version_tamano")
 
     def ejecutar(self, estado, ctx):
@@ -747,11 +764,11 @@ class OpRosca(_OpCrear):
         p, sc = self.p, _sc()
         holgura = ctx.evaluar(p.get("holgura_3d") or "0 mm")
         self.roscas = []                     # lo que quedó en cada cara (designación y clase): para informar
-        for e in ents:
+        for i, e in enumerate(ents):
             cuerpo = estado.cuerpo(e.cuerpo)
             info = sc.analizar_rosca(cuerpo.forma, e.forma, designacion=p["designacion"] or None,
                                      familia=p.get("familia") or None,
-                                     todas=_version_de(p, "version_tamano") == 2)
+                                     version=_version_de(p, "version_tamano", ultima=3))
             datos, modelada = info["datos"], p["modelada"]
             # P-153: un agujero se compara con el Ø menor (el del taladro); un eje, con el nominal
             diametro_cara, propio = 2 * info["radio"], datos["diametro_menor" if info["interna"] else "diametro"]
@@ -773,6 +790,17 @@ class OpRosca(_OpCrear):
                                     tabla=_version_de(p, "version_rosca") == 2)
             self.roscas.append({"cuerpo": cuerpo.id, "designacion": datos["designacion"], "clase": clase,
                                 "interna": info["interna"], "modelada": modelada})
+            # H-114: la sombra de la rosca cosmética (y la que hubiera en esa cara se reemplaza)
+            from ..nucleo import solidos_crear_roscas as ros
+            largo = info["zmax"] - info["zmin"] - ctx.evaluar(p["desfase"]) if p["largo_completo"] else ctx.evaluar(p["longitud"])
+            desfase = ctx.evaluar(p["desfase"])
+            z0 = info["zmax"] - desfase - largo if p["invertir"] else info["zmin"] + desfase
+            sombra = ros.registro_sombra(cuerpo.id, info["origen"], info["eje"], info["radio"], z0, z0 + largo,
+                                         datos["paso"], p["mano"], info["interna"])
+            for clave in [k for k, r in estado.roscas.items() if ros.mismo_cilindro(r, sombra)]:
+                del estado.roscas[clave]
+            if not modelada:
+                estado.roscas[f"{self.id}:{i}"] = sombra
 
 
 class OpBobina(_OpCrear):

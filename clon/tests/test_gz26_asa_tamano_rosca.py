@@ -81,13 +81,13 @@ def test_asa_tamano_con_y_sin_longitud_completa(perno, completa):
         return
     assert [m.clave for m in gestor.manips] == ["tam_iso_metrica"]
     asa = _asa(panel)
-    assert isinstance(asa, mp.AsaRadial)
-    assert np.linalg.norm(asa.puntos(gestor)[0] - asa.origen) == pytest.approx(10)       # tamaño automático: el radio de la cara
+    assert isinstance(asa, mp.FlechaPuntero)                        # B-2453: la flecha azul
+    assert np.linalg.norm(asa.puntos(gestor)[1] - asa.origen) == pytest.approx(9.895, abs=1e-3)   # B-2454: en Automático, el radio del tamaño elegido (M20)
     panel.set_valor("tam_iso_metrica", "M20")
-    assert asa.puntos(gestor)[0][2] == pytest.approx(0)
-    assert np.linalg.norm(asa.puntos(gestor)[0] - asa.origen) == pytest.approx(9.895, abs=1e-3)   # como Fusion: 6g, no el nominal
+    assert asa.puntos(gestor)[1][2] == pytest.approx(20)      # B-2453: en el borde de arriba
+    assert np.linalg.norm(asa.puntos(gestor)[1] - asa.origen) == pytest.approx(9.895, abs=1e-3)   # como Fusion: 6g, no el nominal
     panel.set_valor("tam_iso_metrica", "M24")
-    assert np.linalg.norm(_asa(panel).puntos(gestor)[0] - asa.origen) == pytest.approx(11.882, abs=1e-3)
+    assert np.linalg.norm(_asa(panel).puntos(gestor)[1] - asa.origen) == pytest.approx(11.882, abs=1e-3)
     assert not gestor.cajas
     _previa_sana(panel)
 
@@ -97,7 +97,7 @@ def test_arrastre_real_del_radio_cambia_tamano_y_conserva_previa(perno):
     panel.set_valor("largo_completo", True)
     panel.set_valor("tam_iso_metrica", "M20")
     gestor, asa = panel.manipuladores, _asa(panel)
-    desde = asa.puntos(gestor)[0]
+    desde = asa.puntos(gestor)[1]
     puntos, visibles = gestor.pantalla([desde, desde + asa.direccion * 4])
     assert visibles.all()
 
@@ -117,7 +117,7 @@ def test_arrastre_real_del_radio_cambia_tamano_y_conserva_previa(perno):
     diametro = sc.datos_rosca(sc.designaciones_rosca("iso_metrica", tamano)[0])["diametro"]
     assert tamano == "M28" and diametro > 20
     assert panel.widgets["tam_iso_metrica"].currentData() == tamano
-    assert np.linalg.norm(_asa(panel).puntos(gestor)[0] - asa.origen) == pytest.approx(asa.radios[tamano])
+    assert np.linalg.norm(_asa(panel).puntos(gestor)[1] - asa.origen) == pytest.approx(asa.radios[tamano])
     _previa_sana(panel)
     panel.set_valor("modelada", True)
     forma = _previa_sana(panel)
@@ -147,7 +147,7 @@ def test_h113_arrastrar_actualiza_designacion_y_cilindro_en_el_visor(perno):
 
     anterior = esperar_previa()
     gestor, asa = panel.manipuladores, _asa(panel)
-    desde = asa.puntos(gestor)[0]
+    desde = asa.puntos(gestor)[1]
     puntos, visibles = gestor.pantalla([desde, desde + asa.direccion * 4])
     assert visibles.all()
     QTest.mousePress(ventana.visor, Qt.LeftButton, pos=QPointF(*puntos[0]).toPoint())
