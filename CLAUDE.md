@@ -124,6 +124,12 @@ Se aplican antes que cualquier otra regla, en el coordinador, E1–E11, OpenCode
 - **Apenas se cumplen, se le recuerda a Gerardo que publique**, y en cada reporte de estado mientras no publique
   (chat maestro, coordinador y Organizador). Publicar sigue pidiendo su «sí».
 
+## Regla: una pregunta no frena el trabajo (Gerardo, 2026-12-29)
+- Esperar una respuesta de Gerardo (o un permiso) no frena lo demás: la pregunta queda abierta y se sigue con todo lo
+  que no dependa de ella. Ningún turno termina si queda trabajo que se pueda hacer.
+- El chat maestro tiene un vigilante que lo despierta cuando quedó quieto:
+  [docs/coordinacion.md](docs/coordinacion.md) › «Vigilante del maestro».
+
 
 ## Regla estricta: bugs, faltantes y mejoras en un solo lugar
 - Método completo en AGENTS.md › «Registrar el trabajo» (`docs/seguimiento/`, la fila se borra al resolverse).

@@ -271,6 +271,10 @@ de OpenCode; las demás la enlazan.
   la de las sesiones y la corre el coordinador al integrar. La revisión del diff (y `ponytail-review`) es solo del
   coordinador: a main entra solo lo que él revisó.
 - **Vigilancia en la PC (Gerardo, 2026-11-23: «debes siempre vigilar todo OpenCode, no importa qué modelo use»)**: toda corrida de OpenCode que lance una sesión de Claude (sin vigía de crontab) lleva SIEMPRE su vigía: `powershell -File scripts/vigia_opencode_local.ps1` (Monitor; avisa si una corrida pasa 8 min sin escribir o si termina). Corrida quieta → se corta y se relanza con otro modelo; se re-arma al vencer. **Cupo de Go (Gerardo, 2026-11-23):** Go se agota por ventanas de 5 h; si una corrida de `opencode-go/*` termina por «usage limit», el vigía la relanza solo con `nvidia/kimi-k3.1-pro` y anota «Go agotado 5 h» (vuelve a servir pasadas las 5 h); si Kimi también corta, avisa y decide el coordinador. Vale para cualquier modelo (Kimi, GLM, DeepSeek…).
+- **Vigilante del maestro (Gerardo, 2026-12-29: «¿cómo hacemos para que no vuelva a pasar?» → «Sí, las dos»)**: el chat
+  maestro crea con `CronCreate` una tarea cada 30 minutos y la recrea en cada sesión nueva y cuando vence. En cada vuelta:
+  si quedó quieto y hay algo en `ahora.md` o en la versión en curso que no dependa de una respuesta, lo hace; si no hay
+  nada, contesta en 1 línea y no gasta más. Al 90 % del cupo semanal se apaga (lo avisa el Organizador).
 - **Vigilancia**: el coordinador y el chat maestro, cada 2 h, comprueban que haya corridas activas
   (`ls ~/coordinador/opencode_cola/corriendo`, que ve OpenCode y CodeBuddy) y que la reserva no baje de 8; si baja, la
   rellenan. El aviso «reserva con menos de 8» de `avisos.txt` se atiende en esa misma vuelta, llenando la reserva
