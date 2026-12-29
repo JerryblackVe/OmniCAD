@@ -501,6 +501,31 @@ def _hay_helice(o, z, caras):
     return False
 
 
+def aristas_de_filete(forma):
+    """B-2468: (aristas, caras) de las roscas modeladas, en mapas de OCC: las caras del filete y las aristas que quedan
+    adentro (hélices y uniones entre ellas). Las que tocan otra cara (las de las tapas) no entran."""
+    filete = geo.IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    roscas = [g for g in _roscas(forma) if _hay_helice(*g)]
+    caras = geo.IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()      # flancos y los cilindros que los tocan
+    if not roscas:
+        return filete, caras
+    vecinas = geo.IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher()      # arista → sus caras
+    TopExp.MapShapesAndAncestors_s(forma, TopAbs_EDGE, TopAbs_FACE, vecinas)
+
+    def al_lado(cara):
+        return [TopoDS.Face(f) for a in geo._explorar(cara, TopAbs_EDGE) for f in geo.lista_occ(vecinas.FindFromKey(a))]
+    for o, z, tramo in roscas:
+        for cara in tramo:
+            caras.Add(cara)
+            for otra in al_lado(cara):
+                if _radio_coaxial(otra, {"o": o, "z": z}):
+                    caras.Add(otra)
+    for i in range(1, vecinas.Size() + 1):
+        if all(caras.Contains(f) for f in geo.lista_occ(vecinas.FindFromIndex(i))):
+            filete.Add(vecinas.FindKey(i))
+    return filete, caras
+
+
 def parte_de_rosca(solido, caras):
     """True si `caras` toma parte de una rosca modelada y no toda: al desfasarlas se mueve entera (B-2461)."""
     try:
