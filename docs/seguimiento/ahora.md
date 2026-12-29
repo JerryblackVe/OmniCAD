@@ -12,7 +12,6 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 |---|---|---|---|
 | Rosca | 1 | B-2437, B-2439 | Pasos que enrosquen; «Dejar holgura» sobre una rosca |
 | Rosca | 2 | B-2453, B-2454, B-2456 a B-2458 | Flecha de tamaño, desfases y holgura escrita; después B-2461, B-2459 y B-2460 |
-| Maestro | 1 | B-2438, H-114 | En `item/V051`: mirarlas en Windows |
 | Maestro | 2 | `item/V051` | Probar la tanda junta; medir P-584 en la PC |
 | Auditor | 2 | Vaciado | Auditar lo de la tanda 28 cuando esté junto |
 
