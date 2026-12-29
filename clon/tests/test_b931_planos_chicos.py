@@ -24,12 +24,11 @@ def visor():
     app.processEvents()
 
 
-@pytest.mark.parametrize("ancho", [None, 0.1, 80])
+@pytest.mark.parametrize("ancho", [0.1, 80])     # sin nada dibujado rige la pantalla (B-2396, test_p219)
 def test_tamano_predeterminado_sigue_la_caja_y_no_el_zoom(visor, ancho):
-    if ancho is not None:
-        estado = EstadoModelo()
-        estado.nuevo_cuerpo("caja", geo.caja(ancho, ancho / 2, ancho / 4, origen=(100, 0, 0)))
-        visor.set_modelo(estado)
+    estado = EstadoModelo()
+    estado.nuevo_cuerpo("caja", geo.caja(ancho, ancho / 2, ancho / 4, origen=(100, 0, 0)))
+    visor.set_modelo(estado)
 
     def rect():
         return dict((ref, limites) for ref, _, limites in visor.planos_elegibles())["op1"]
@@ -39,8 +38,8 @@ def test_tamano_predeterminado_sigue_la_caja_y_no_el_zoom(visor, ancho):
     assert rect() == limites
     u0, v0, u1, v1 = limites
     assert u1 - u0 == pytest.approx(v1 - v0)
-    assert u1 - u0 == pytest.approx(max(10, 0.4 * (ancho or 0)))  # P-219: misma proporción que el origen
-    assert (u1 + u0) / 2 == pytest.approx(0 if ancho is None else 100 + ancho / 2)
+    assert u1 - u0 == pytest.approx(max(10, 0.4 * ancho))  # P-219: misma proporción que el origen
+    assert (u1 + u0) / 2 == pytest.approx(100 + ancho / 2)
 
 
 def test_se_respetan_los_limites_explicitos_y_el_modo_extendido(visor):
@@ -72,6 +71,9 @@ def test_boceto_atenua_los_otros_planos_y_sus_nombres(visor, monkeypatch):
 
 
 def test_clic_elige_el_plano_dentro_del_cuadro_y_no_fuera(visor):
+    estado = EstadoModelo()
+    estado.nuevo_cuerpo("punto", geo.caja(0.1, 0.1, 0.1))     # con algo dibujado el cuadro mide 10 mm (B-2396)
+    visor.set_modelo(estado)
     visor.set_modo("elegir_plano")
     elegidos = []
     visor.plano_elegido.connect(lambda hit: elegidos.append(hit["ref"]))

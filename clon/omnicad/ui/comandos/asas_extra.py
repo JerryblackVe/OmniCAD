@@ -428,9 +428,9 @@ def _asas_rosca(self, ctx, v):
     desfase, largo = (evaluar_o_cero(ctx, v.get(k)) for k in ("desfase", "longitud"))
     if v.get("largo_completo"):
         fam = v.get("tipo_rosca") or "iso_metrica"
-        todas = (ctx.op.p if ctx.op is not None else OpRosca.PARAMS).get("version_tamano") == 2
+        version = (ctx.op.p if ctx.op is not None else OpRosca.PARAMS).get("version_tamano")
         try:            # la misma cuenta que la tarjeta (B-2438): lo que elige «Automático» para esta cara
-            auto = analizar_rosca(None, forma, familia=fam, todas=todas)["datos"]["tamano"]
+            auto = analizar_rosca(None, forma, familia=fam, version=version)["datos"]["tamano"]
         except geo.ErrorGeometria:          # cónica o externa en un agujero: sin automático
             auto = None
         cara = (ctx.estado, repr(v["caras"][0]["ref"]))     # arrastrando, las asas se rearman en cada paso

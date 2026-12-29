@@ -1,4 +1,11 @@
 ## Registro
+- **2026-12-29 · B-2437.** Rosca automática en agujeros: la de paso normal, igual que el eje (`version_tamano` 3; lo guardado no cambia). Pares 18/20 a 90/96 sin interferencia; 134 archivos sin rojos. `test_b2437_rosca_agujero_y_eje.py`.
+- **2026-12-29 · B-2458.** Campo «Holgura» en Rosca y Agujero, con lo que recibe cada pieza; aprobado por Gerardo y visto en Windows a 100 %. `test_b2458_holgura_escrita.py`.
+- **2026-12-29 · H-114 y B-2438.** Sombra de la rosca sin «Modelado» y tamaño de «Automático» a la vista; aprobadas por Gerardo y vistas en Windows a 100 %. `test_h114_sombra_rosca.py`, `test_b2438_rosca_tamano_visible.py`. Suite de Linux sobre 5f61094d (antes de sumarlas): 1130 archivos sin rojos. Altas B-2452 a B-2464.
+- **2026-12-28 · B-2344 a B-2346.** Análisis de sección: corta solo lo elegido, avisa si se borra lo que usaba y raya cada 6 px. `test_b2344_seccion_solo_elegidos.py`, `test_b2345_seccion_sin_referencia.py`, `test_b2346_rayado_pantalla.py`.
+- **2026-12-28 · B-2355.** El Vaciado «Afilado» avisa «Quedó pared más fina que la pedida.» junto a un empalme quitado (1,2 de 2 mm); la geometría no cambia. `test_b2355_vaciado_afilado_aviso.py`.
+- **2026-12-28 · B-2371/2378/2395/2396.** Lienzo: tres planos en un diseño vacío, a 140 px, y la imagen limpia. `test_b2378_lienzo_planos.py`, `test_p219_planos_origen.py`; visto en Windows.
+- **2026-12-28 · Traspaso Auditor_rosca (cerrado).** Rosca auditada en d6a9106d, sin código: 13 fallas = B-2437 a B-2448 y B-530. Detalle: `~/coordinador/auditor_rosca/informe.md`. Falta: Windows, Fusion en agujeros (B-2437) y que Gerardo decida nivel 1.
 - **2026-12-28 · B-2286/B-2287.** Solevación con línea central recta: área por spline natural, 7.539,8 contra 7.543,67 mm³ de Fusion; tres círculos iguales ya no se autointersecan. `test_b2286_linea_central_recta.py`.
 - **2026-12-28 · B-2318.** La segunda medida de las booleanas va cara por cara y si no converge rechaza: 269 s → 10 s. `test_b2318_segunda_medida_sin_fin.py`.
 - **2026-12-28 · B-2204.** Solevado guardado con condición y sin guías: la autointersección avisa. `test_b2202_guardado_que_se_cruza.py`.

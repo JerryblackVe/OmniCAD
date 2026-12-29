@@ -33,7 +33,7 @@ def test_la_tapa_de_una_caja_agujereada_tiene_el_area_y_el_hueco():
     _llamar(s, "create_cylinder", height=20, radius=5, operation="cut", target="Caja")
     datos = _seccion(s, "XY", 10)
     assert _area_tapa(datos) == pytest.approx(40 * 40 - math.pi * 25, rel=2e-3)
-    assert sum(t[0] == "lineas" for t in datos["capas"]) == 2          # contorno y rayado
+    assert [t[0] for t in datos["capas"]].count("lineas") == 1 and [t[0] for t in datos["capas"]].count("rayado") == 1   # contorno y rayado
 
 
 def test_la_seccion_de_una_rosca_modelada_sale_en_menos_de_tres_segundos():

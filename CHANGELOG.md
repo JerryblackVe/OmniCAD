@@ -8,11 +8,19 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ## [No publicada]
 
+### Agregado
+- **Rosca:** sin «Modelado», la pieza muestra la sombra de la rosca, en la previa y al aceptar; y con «Automático» la tarjeta dice qué tamaño eligió.
+- **Rosca y Agujero:** la holgura de impresión se escribe en la tarjeta (hasta 5 mm) y dice cuánto recibe cada pieza.
+
 ### Corregido
+- **Rosca:** con «Automático», un agujero y un eje que van juntos reciben la misma rosca y enroscan.
 - **Solevación:** con línea central recta, el estrechamiento sale como en Fusion, y tres perfiles iguales se crean sin «se autointerseca».
 - **Solevación:** un diseño guardado con condición de borde ya no falla por «se autointersecta»: avisa.
 - **Booleanas:** un cortar, unir o intersecar imposible ya no puede tardar minutos en avisarlo.
 - **Plugins (Linux):** con varios OmniCAD abiertos a la vez, los pasos de plugin ya no fallan ni se pierden.
+- **Vaciado:** con esquinas «Afilado», ahora avisa cuando un empalme deja la pared más fina que la pedida junto a la boca.
+- **Análisis de sección:** si elegís cuerpos, se corta solo esos; si borrás lo que usaba, avisa y pide otro; el rayado se ve igual de separado en todas las piezas y con cualquier zoom.
+- **Lienzo:** en un diseño vacío se muestran los tres planos, grandes y fáciles de elegir, y el color del plano ya no tapa la imagen.
 
 ## [0.5.0] — 2026-12-28
 

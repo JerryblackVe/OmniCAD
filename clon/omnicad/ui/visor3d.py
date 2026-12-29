@@ -45,9 +45,11 @@ from ..nucleo import aislado
 from ..nucleo import geometria as geo
 from ..nucleo import referencias as refs
 from ..nucleo.malla import caja_columnas
+from ..nucleo.render_estilos import bordes_rayado, paso_rayado, rayado_diagonal
 from ..nucleo.render_cpu import ACERO, COLOR_MALLA, COLOR_SUPERFICIE, ENTORNOS, es_malla  # noqa: F401 — se re-exportan
 from ..nucleo.render_cpu import (DEFLEXION_MAX, DEFLEXION_MIN, FACTOR_DETALLE_AUTO,  # noqa: F401 — se re-exportan
                                 deflexion_automatica)
+from ..timeline.analisis_vista import cortes_de_cuerpo
 from . import colores_boceto, estilo_asas, formato, temas
 
 log = logging.getLogger("omnicad")
@@ -279,6 +281,7 @@ def _color_plano():
 
 # B-775: Fusion acerca 1,111× (= 1/0,9) por muesca, fijo y sin aceleración (E11, mouse real: 3 muescas → 1,37×, 10 → 2,87×).
 ZOOM_MUESCA = 1 / 0.9
+PX_PLANO_VACIO = 140     # B-2396: lado en pantalla de los planos de origen en un diseño vacío
 # El zoom arrastrando no cambia: 0,88 cada 30 px, expresado en muescas de ZOOM_MUESCA.
 PX_ZOOM_ARRASTRE = 30 * math.log(ZOOM_MUESCA) / math.log(1 / 0.88)
 
@@ -844,6 +847,7 @@ class Visor3D(QOpenGLWidget):
         self.forzar_orto = False           # vistas fijas de "Vistas múltiples" (superior, frontal, derecha)
         self.fov = 40.0
         self.modo = None   # None | orbita | encuadre | zoom | ventana | mirar | elegir_plano
+        self.pide_plano = False   # B-2378: una tarjeta ofrece los planos de origen (diseño sin cuerpos)
         self._tecla_nav = None              # F2/F3/F4 mantenida: el preset de ratón «Inventor» navega con el izquierdo
         self._mallas = []                  # [dict(v, n, seg, indice, id, color, tipo)] de los cuerpos visibles
         self._sombras_rosca = {}          # H-114: id de cuerpo → (forma, registros, (puntos, fase) o None)
@@ -864,6 +868,7 @@ class Visor3D(QOpenGLWidget):
         self.texto_entero = False          # con un campo de perfiles activo: una letra resalta y elige todo su texto
         self._hover_ent = None             # entidad bajo el cursor con el filtro activo
         self._sobre_avisado = None         # lo último que se avisó por `entidad_sobre` (sobrevive al reinicio de `_hover_ent`)
+        self._rayados = {}                 # id de los triángulos de una tapa → (paso, rayas, contorno, triángulos)
         self._capas = {}                   # nombre → [primitivas a dibujar encima: ("tris"|"lineas"|"puntos", …)]
         self._nombres_planos = EtiquetasPlanos(self)
         self._regla_escala = ReglaEscala(self)      # P-476
@@ -879,6 +884,8 @@ class Visor3D(QOpenGLWidget):
         self.ids_colores = None            # cuerpos que pinta `funcion_colores` (None = todos)
         self._cache_dinamico = {}
         self.cortes = []                   # [(normal, punto)]: planos de recorte del análisis de sección
+        self.cortes_de = []                # por cada uno, los cuerpos que recorta (None = todos, B-2344)
+        self._recorte_gl = []              # lo mismo por plano de recorte de OpenGL, solo mientras se dibujan los cuerpos
         self.transformaciones = {}         # id_cuerpo → matriz 4x4 solo de dibujo (animar uniones)
         self.arrastre = None               # lo pone la ventana: arrastrar componentes (ui/arrastre_componente.py)
         self._arrastrando = False
@@ -1773,10 +1780,14 @@ class Visor3D(QOpenGLWidget):
 
     # ------------------------------------------------------------ elegir planos y caras
     def _lado_planos(self):
-        """Lado predeterminado en mm: proporción de origen de B-762 con el mínimo de B-931."""
+        """Lado predeterminado en mm: proporción de origen de B-762 con el mínimo de B-931. Sin nada dibujado no hay
+        con qué comparar: miden lo mismo en pantalla con cualquier zoom, para poder clicarlos (B-2396)."""
         caja = self._caja_escena()
-        ancho = 0.0 if caja is None else float(np.max(caja[1] - caja[0]))
-        return max(10.0, 0.4 * ancho) * {"chico": 0.75, "normal": 1.0, "grande": 1.5}.get(
+        if caja is None:
+            lado = PX_PLANO_VACIO / self.px_por_mm()
+        else:
+            lado = max(10.0, 0.4 * float(np.max(caja[1] - caja[0])))
+        return lado * {"chico": 0.75, "normal": 1.0, "grande": 1.5}.get(
             self.config.tamano_planos, 1.0)
 
     def _tam_planos(self):
@@ -1787,7 +1798,7 @@ class Visor3D(QOpenGLWidget):
         """True solo al pedir un plano de boceto (Crear boceto / redefinir su plano). En Fusion los planos de
         origen son una opción más entre caras planas y planos de trabajo: no se agrandan ni tapan la pieza al
         abrir un comando cuyo campo solo acepta un plano entre otras referencias (B-626)."""
-        return self.modo == "elegir_plano"
+        return self.modo == "elegir_plano" or self.pide_plano
 
     def plano_visible(self, ref):
         cfg, vis = self.config, self.config.visibilidad
@@ -1910,13 +1921,20 @@ class Visor3D(QOpenGLWidget):
         pintadas después apagaban la flecha y el giro de la sección (B-2343)."""
         return sorted(self._capas.items(), key=lambda capa: capa[0] != "analisis")
 
-    def _planos_corte(self):
+    def _planos_corte(self, cid=None):
         """[(normal, punto)] que recortan los cuerpos al dibujarlos: el «Corte» del boceto y el análisis de sección.
-        Queda lo de detrás del plano, normal·(x - punto) <= 0."""
-        planos = list(self.cortes[:4])
+        Queda lo de detrás del plano, normal·(x - punto) <= 0. Con `cid`, solo los que alcanzan a ese cuerpo."""
+        planos = self.cortes[:4]
+        planos = list(planos) if cid is None else cortes_de_cuerpo(planos, self.cortes_de, cid)
         if self.plano_boceto is not None and self.opciones_boceto.get("corte"):
             planos.insert(0, (self.plano_boceto.normal, self.plano_boceto.origen))
         return [(np.asarray(n, float), np.asarray(o, float)) for n, o in planos]
+
+    def _recortar_gl(self, cid):
+        """Antes de dibujar el cuerpo `cid`: apaga los planos de recorte que no lo alcanzan y prende los que sí."""
+        for i, de in enumerate(self._recorte_gl):
+            if de is not None:
+                (GL.glEnable if cid in de else GL.glDisable)(GL.GL_CLIP_PLANE0 + i)
 
     def _primer_rayo_cuerpo(self, cid, o, d, limite=math.inf):
         """(t, índice del triángulo) del primero que corta el rayo en el cuerpo, o None si no entra en su caja antes
@@ -1958,9 +1976,10 @@ class Visor3D(QOpenGLWidget):
     def cuerpo_bajo_cursor(self, pos):
         """(id de cuerpo, punto 3D) del primero bajo el cursor tal como se dibuja, con `transformaciones`; o None."""
         o, d = self.rayo(pos)
-        cortes, tol = self._planos_corte(), max(self.distancia * 3e-3, 1e-3)
+        tol = max(self.distancia * 3e-3, 1e-3)
         mejor_t, mejor = math.inf, None
         for cid in self._formas:
+            cortes = self._planos_corte(cid)
             m = self.transformaciones.get(cid)
             inv = None if m is None else np.linalg.inv(m)
             # los planos de corte son del mundo: al espacio del cuerpo para mirar su rayo (B-576)
@@ -1994,9 +2013,9 @@ class Visor3D(QOpenGLWidget):
         # B-762: al pedir un plano, el apuntado gana a las caras planas. B-2201: no a una cara curva que lo tape.
         apuntado, plana = mejor if self.eligiendo_planos() else None, False
         if caras:
-            cortes, tol = self._planos_corte(), max(self.distancia * 3e-3, 1e-3)
+            tol = max(self.distancia * 3e-3, 1e-3)
             for cid in self._formas:
-                choque = self._choque_dibujado(cid, o, d, mejor_t, cortes, tol)
+                choque = self._choque_dibujado(cid, o, d, mejor_t, self._planos_corte(cid), tol)
                 if choque is None:
                     continue
                 t, i = choque
@@ -2095,7 +2114,10 @@ class Visor3D(QOpenGLWidget):
 
     def set_capa(self, nombre, primitivas):
         """Capas de dibujo encima del modelo: [("tris", Nx3, color, alfa) | ("lineas", segmentos Nx3, color,
-        ancho) | ("puntos", Nx3, color, tamaño)]. Lista vacía o None borra la capa."""
+        ancho) | ("puntos", Nx3, color, tamaño) | ("rayado", triángulos de una tapa, color, plano)]. Lista vacía o None
+        borra la capa."""
+        if nombre == "analisis":
+            self._rayados = {}
         if primitivas:
             self._capas[nombre] = list(primitivas)
         else:
@@ -2448,11 +2470,11 @@ class Visor3D(QOpenGLWidget):
         tol_t = max(self.distancia * 3e-3, 1e-3)
 
         # B-569: lo que el corte no dibuja no tapa ni se elige; el rayo se mira solo en el tramo que queda dibujado
-        cortes = self._planos_corte()
-        recortado = lambda p: any(float(n @ (np.asarray(p) - p0)) > tol_t for n, p0 in cortes)  # noqa: E731
+        def recortado(p, cid):
+            return any(float(n @ (np.asarray(p) - p0)) > tol_t for n, p0 in self._planos_corte(cid))
 
         def choque_cuerpo(cid, o, d, limite):
-            return self._choque_dibujado(cid, o, d, limite, cortes, tol_t)
+            return self._choque_dibujado(cid, o, d, limite, self._planos_corte(cid), tol_t)
 
         # 1) cara más cercana (oculta lo que esté detrás)
         t_cara, cara_hit = math.inf, None
@@ -2503,7 +2525,7 @@ class Visor3D(QOpenGLWidget):
                 s, ok = self._a_pantalla(pts, mvp)
                 dist = np.where(ok, np.linalg.norm(s - q, axis=1), np.inf)
                 i = int(np.argmin(dist))
-                if dist[i] < mejor[0] and not recortado(pts[i]) and a_la_vista(pts[i]):
+                if dist[i] < mejor[0] and not recortado(pts[i], cid) and a_la_vista(pts[i]):
                     v = vertices[i]
                     mejor = (dist[i], _hit("vertice", self._referencia(cid, v), [("puntos", pts[i:i + 1], None, 9)],
                                           float((pts[i] - o) @ d), pts[i], cuerpo=cid, forma=v))
@@ -2553,7 +2575,7 @@ class Visor3D(QOpenGLWidget):
                             break
                         arista, poli = aristas[quien[j]], polis[quien[j]]
                         dist, p = self._dist_polilinea(q, poli, mvp, (o, d))
-                        if dist >= mejor[0] or p is None or not visible(p) or recortado(p):
+                        if dist >= mejor[0] or p is None or not visible(p) or recortado(p, cid):
                             continue
                         f = refs.firma_arista(arista)
                         if not ({"arista"} & filtros or ("arista_lineal" in filtros or "eje" in filtros)
@@ -2796,6 +2818,20 @@ class Visor3D(QOpenGLWidget):
             ref, p = {"tipo": "forzado", "modo": "en_arista", "base": a["ref"], "fraccion": f}, cs.punto_en_ruta(a["forma"], f)
         return _hit("forzado", ref, [("puntos", np.asarray(p, float).reshape(1, 3), None, 9)], float((p - o) @ d), p)
 
+    def _rayado(self, tris, plano):
+        """Las rayas de la tapa `tris` para la cámara de ahora (B-2346): al mover el zoom se rehacen solo ellas, no el
+        corte. Se guardan mientras la separación no cambie un 1 %."""
+        cam = {"R": self.R, "objetivo": self.objetivo, "distancia": self.distancia, "fov": self.fov,
+               "ortografica": self.ortografica}
+        paso = paso_rayado(tris, plano, cam, max(self.height(), 1))
+        paso = paso and 2 ** (round(math.log2(paso) * 64) / 64)
+        guardado = self._rayados.get(id(tris))
+        if guardado is None or guardado[0] != paso:
+            bordes = bordes_rayado(tris, plano) if guardado is None else guardado[2]
+            seg = np.asarray(rayado_diagonal(tris, plano, paso, bordes), np.float32)
+            guardado = self._rayados[id(tris)] = (paso, seg, bordes, tris)      # `tris`: que su id no se recicle
+        return guardado[1]
+
     def _dibujar_primitivas(self, prims, color_defecto, alfa_defecto=None, opacidad=1.0):
         """`opacidad` (P-149) multiplica el alfa de todo; un color de 4 valores (r, g, b, a) lleva el suyo propio."""
         for prim in prims:
@@ -2804,6 +2840,8 @@ class Visor3D(QOpenGLWidget):
                 continue
             tipo, datos, color, extra = prim[0], prim[1], prim[2] or color_defecto, prim[3]
             alfa = opacidad * (color[3] if len(color) > 3 else 1.0)
+            if tipo == "rayado":
+                tipo, datos, extra = "lineas", self._rayado(datos, extra), 1.0
             if tipo == "silueta":
                 datos, tipo = self._silueta(datos), "lineas"
             if tipo == "tris" and self.resalte_contorno:
@@ -3244,6 +3282,7 @@ class Visor3D(QOpenGLWidget):
             op = self.opacidad.get(m["id"], 1.0) * alfa
             if not len(v) or (op < 0.999 and alfa >= 0.999) != transparentes:
                 continue
+            self._recortar_gl(m["id"])
             colores = self._colores_vertice.get(m["id"])
             dinamico = self.funcion_colores is not None and (self.ids_colores is None or m["id"] in self.ids_colores)
             if m["id"] in self.mallas_analisis:
@@ -3345,6 +3384,7 @@ class Visor3D(QOpenGLWidget):
             op = self._alfa_caras_aspecto.get(id(v), self.opacidad.get(cid, 1.0))
             if not len(v) or op <= 0.001 or (op < 0.999) != transparentes:
                 continue
+            self._recortar_gl(cid)
             material = self._material_caras_gl.get(id(v))
             self._usar_material(material)
             GL.glColor4f(*(material[0] if material else color), op)
@@ -3367,6 +3407,7 @@ class Visor3D(QOpenGLWidget):
         for m in self._mallas:
             seg = m["seg"]
             if len(seg) and self.opacidad.get(m["id"], 1.0) > 0.05:
+                self._recortar_gl(m["id"])
                 t = self.transformaciones.get(m["id"])
                 if t is not None:
                     GL.glPushMatrix()
@@ -3542,10 +3583,14 @@ class Visor3D(QOpenGLWidget):
             _grilla_en_dibujo.reset(estilo)
         self._origen_y_planos()
 
-        for i, (n, o) in enumerate(self._planos_corte()):
+        planos = self._planos_corte()
+        for i, (n, o) in enumerate(planos):
             GL.glClipPlane(GL.GL_CLIP_PLANE0 + i, (-float(n[0]), -float(n[1]), -float(n[2]), float(n @ o)))
             GL.glEnable(GL.GL_CLIP_PLANE0 + i)
+        de = [self.cortes_de[i] if i < len(self.cortes_de) else None for i in range(len(self.cortes[:4]))]
+        self._recorte_gl = [None] * (len(planos) - len(de)) + de       # el «Corte» del boceto va primero y corta todo
         self._cuerpos()
+        self._recorte_gl = []
         for i in range(5):
             GL.glDisable(GL.GL_CLIP_PLANE0 + i)
         if self.eligiendo_planos():

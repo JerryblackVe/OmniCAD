@@ -66,9 +66,9 @@ def test_lo_que_dice_la_tarjeta_es_lo_que_se_crea_y_al_editar(ventana, cuerpo, r
 def test_varias_caras_de_distinto_diametro_y_cambio_de_tipo(ventana):
     v = ventana
     q = v.ejecutar_comando(CATALOGO["rosca"]())
-    q.set_valor("caras", [_cara(v, "eje", 10), _cara(v, "tubo", 9)])
+    q.set_valor("caras", [_cara(v, "eje", 10), _cara(v, "tubo", 15)])     # el agujero Ø18 da la misma del eje (B-2437)
     dicho = _detalle(q)
-    assert dicho.startswith("Automático: M20x2.5, M")
+    assert dicho.startswith("Automático: M20x2.5, M30x3.5")
     q.set_valor("tipo_rosca", "trapezoidal")
     assert _detalle(q).startswith("Automático: Tr")
 

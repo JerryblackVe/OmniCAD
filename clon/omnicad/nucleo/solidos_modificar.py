@@ -2872,6 +2872,7 @@ def _del_nucleo(e):
 
 
 _VACIADO_CAMBIO = "Este Vaciado cambió: revisalo."
+_FINA = "Quedó pared más fina que la pedida."
 
 
 def _avisar_cambio(avisos):
@@ -3674,6 +3675,12 @@ def _sin_lo_fino(forma, elegidas, ti, te, union, tangente, rapido, comparar=Fals
         resultado = _validar(resultado, "Vaciado")
         _control_final(forma, resultado, ti, te, not elegidas)
         _control_bordes(forma, resultado, True, avisos)
+        # B-2355: el hueco del filo vivo sigue derecho hasta la boca: junto a un empalme quitado queda espesor − radio
+        if empalme and _NUEVO.get():
+            abre = caras_en_cadena(forma, elegidas) if tangente and not cortada else elegidas
+            piel = geo.compuesto([c for c in geo.caras(forma) if not _contiene(abre, c)])
+            if _distancia(hueco, piel) < 0.99 * ti and _FINA not in avisos:
+                avisos.append(_FINA)
         if cortada:
             avisos.append(_SIN_CADENA)
     except Exception:  # noqa: BLE001 — vía aparte: si falla, rige el camino de siempre
@@ -4038,7 +4045,7 @@ def _vaciar(forma, caras, ti, te, union, avisos):
         if "labio" in notas:
             avisos.append("Labio en punta: editá el paso para cerrarlo.")
         if "fina" in notas:
-            avisos.append("Quedó pared más fina que la pedida.")
+            avisos.append(_FINA)
         if "hueco" in notas:
             avisos.append("Agujero sin tapar: editá el paso.")
         if True in notas and union == GeomAbs_Intersection:
