@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-29 · Portada del README.** Arriba, la ventana real con el brazo R3 moviéndose (`docs/img/portada_brazo.gif`) y botón de descarga; en ejemplos, dron con hélices girando (`dron_helices.gif`); sale el motor; Ko-fi baja. README.md y README.en.md. `tests_afectados --correr`: 2 grupos, 0 fallidos.
 - **2026-12-28 · 0.5.0 publicada.** Etiqueta `v0.5.0` (f9b651ba), GitHub todo verde. Bajados y abiertos los dos instaladores publicados: plugins de fábrica cargan. P-258 cerrado: GitHub compila Rust y va en el `.exe` y el AppImage (`test_p258_instalador_con_rust.py`).
 - **2026-12-28 · Publicar 0.5.0.** Ensayo de GitHub: 2 rojos de la máquina, no de la app. `test_rsr4_en_la_cinta_igual_que_python` compara a 10 × `TOLERANCIA` (varía con el procesador, medido con `OPENBLAS_CORETYPE`); la de tiempo b857 va a `SOLO_EN_LA_PC`. 64 pruebas OK, ruff limpio.
 - **2026-12-28 · Versión 0.5.0 · Plugins en Linux.** B-2430: en el AppImage no cargaba ningún plugin de fábrica (el filtro del aislamiento negaba `getxattr`). `test_sdk1631_sondeo_aislamiento.py` y control nuevo del AppImage en GitHub.
