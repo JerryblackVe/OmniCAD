@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-29 · B-2453/B-2454.** Flecha de tamaño en Rosca, como la de Fusion; tocarla deja «Automático». Aprobada por Gerardo, falta Windows. `test_b2453_flecha_tamano_rosca.py`.
 - **2026-12-29 · B-2437.** Rosca automática en agujeros: la de paso normal, igual que el eje (`version_tamano` 3; lo guardado no cambia). Pares 18/20 a 90/96 sin interferencia; 134 archivos sin rojos. `test_b2437_rosca_agujero_y_eje.py`.
 - **2026-12-29 · B-2458.** Campo «Holgura» en Rosca y Agujero, con lo que recibe cada pieza; aprobado por Gerardo y visto en Windows a 100 %. `test_b2458_holgura_escrita.py`.
 - **2026-12-29 · H-114 y B-2438.** Sombra de la rosca sin «Modelado» y tamaño de «Automático» a la vista; aprobadas por Gerardo y vistas en Windows a 100 %. `test_h114_sombra_rosca.py`, `test_b2438_rosca_tamano_visible.py`. Suite de Linux sobre 5f61094d (antes de sumarlas): 1130 archivos sin rojos. Altas B-2452 a B-2464.
