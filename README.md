@@ -1,28 +1,30 @@
+<div align="center">
+
 # OmniCAD
+
+**CAD 3D paramétrico, libre y gratis, pensado para la impresión 3D**
+
+Diseñás con un historial de pasos que se recalcula solo, armás tus propias herramientas con plugins<br>
+y, si querés, un agente de IA lo maneja por vos.
+
+**[⬇ Descargar para Windows o Linux](https://github.com/JerryblackVe/OmniCAD/releases/latest)** · [English version](README.en.md) · Licencia [GPL-3.0](LICENSE)
+
+![La ventana de OmniCAD con un brazo robótico de 6 ejes moviéndose](docs/img/portada_brazo.gif)
+
+<sub>Brazo robótico de 6 ejes hecho en OmniCAD: 351 cuerpos y 902 pasos. Se mueve por sus uniones, en la ventana real del programa.</sub>
+
+</div>
 
 > **OmniCAD sigue en desarrollo activo.** Está inspirado en Fusion 360, pero con sus características propias: no es una copia, es un programa propio, escrito desde cero en Python.
 
-**CAD 3D paramétrico, libre y abierto, hecho en Python y pensado para la impresión 3D.** Diseñás con un historial de
+Diseñás con un historial de
 pasos (timeline) que se recalcula solo cuando cambiás una medida, como en los CAD profesionales. **Lo más importante:
 vos creás tus propias herramientas con plugins**: OmniCAD trae la base y cada uno arma el resto. Y además lo pueden
 manejar **agentes de IA** (Claude Code, OpenCode, Cursor, Codex…) por MCP o por línea de comandos.
 
 > **Idioma:** por ahora la aplicación está solo en español (no hay otras traducciones).
 
-<div align="center">
-
-## ☕ Si OmniCAD te sirve, apoyalo
-
-**OmniCAD es libre y gratis.** Lo hace una sola persona, en su tiempo.<br>
-Si te ayuda, una donación me ayuda a seguir.
-
-<a href="https://ko-fi.com/jerryblackve"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Apoyame en Ko-fi"></a>
-
-</div>
-
-[English version](README.en.md) · Licencia [GPL-3.0](LICENSE) · Estado: **alfa** (probado en Windows y en Ubuntu 24.04 sobre WSL2)
-
-![OmniCAD](docs/img/omnicad.png)
+Estado: **alfa** (probado en Windows y en Ubuntu 24.04 sobre WSL2)
 
 ## Qué tiene
 
@@ -43,14 +45,22 @@ Si te ayuda, una donación me ayuda a seguir.
 
 ## Ejemplos de lo que se hizo
 
-Un **motor turbofán 1:1** (3,86 m) diseñado por un agente de IA en la app abierta: 86 cuerpos y 174 pasos paramétricos.
+Un **brazo robótico de 6 ejes** (el de la animación de arriba): 351 cuerpos, 902 pasos y 23 uniones; los cuatro dedos de la pinza siguen a un solo pistón.
 
-![Motor turbofán 1:1, vista de frente](docs/img/motor_reaccion_frente.png)
-![Motor turbofán 1:1, vista trasera](docs/img/motor_reaccion_atras.png)
+Un **dron de 76 mm** listo para imprimir: 31 cuerpos, 81 pasos (con las uniones que hacen girar las hélices) y un parámetro `holgura` que ajusta todos los encastres.
 
-Un **dron de 76 mm** listo para imprimir: 31 cuerpos, 73 pasos y un parámetro `holgura` que ajusta todos los encastres.
+![La ventana de OmniCAD con un dron de 76 mm y sus cuatro hélices girando](docs/img/dron_helices.gif)
 
-![Dron A1 de 76 mm, vista isométrica](docs/img/dron_a1_iso.png)
+<div align="center">
+
+## ☕ Si OmniCAD te sirve, apoyalo
+
+**OmniCAD es libre y gratis.** Lo hace una sola persona, en su tiempo.<br>
+Si te ayuda, una donación me ayuda a seguir.
+
+<a href="https://ko-fi.com/jerryblackve"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Apoyame en Ko-fi"></a>
+
+</div>
 
 ## Para agentes de IA
 
