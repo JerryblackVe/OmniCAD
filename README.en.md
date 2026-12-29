@@ -1,28 +1,30 @@
+<div align="center">
+
 # OmniCAD
+
+**Free and open parametric 3D CAD, built for 3D printing**
+
+You design with a history of steps that recomputes itself, build your own tools with plugins<br>
+and, if you want, let an AI agent drive it for you.
+
+**[⬇ Download for Windows or Linux](https://github.com/JerryblackVe/OmniCAD/releases/latest)** · [Versión en español](README.md) · License [GPL-3.0](LICENSE)
+
+![The OmniCAD window with a 6-axis robot arm in motion](docs/img/portada_brazo.gif)
+
+<sub>A 6-axis robot arm made in OmniCAD: 351 bodies and 902 steps. It moves through its joints, in the real program window.</sub>
+
+</div>
 
 > **OmniCAD is in active development.** It is inspired by Fusion 360, but with its own features: it is not a copy, it is its own program, written from scratch in Python.
 
-**Free and open parametric 3D CAD, written in Python and built for 3D printing.** You design with a history of steps
+You design with a history of steps
 (timeline) that recomputes itself when you change a dimension, like professional CAD tools. **Most important: you create
 your own tools with plugins**: OmniCAD ships the base and everyone builds the rest. And **AI agents** (Claude Code,
 OpenCode, Cursor, Codex…) can drive it through MCP or the command line.
 
 > **Language:** the application is currently available in Spanish only (there are no other translations yet). This page is in English for reference only.
 
-<div align="center">
-
-## ☕ If OmniCAD helps you, support it
-
-**OmniCAD is free and open.** It is built by one person, in their spare time.<br>
-If it is useful to you, a donation helps keep it going.
-
-<a href="https://ko-fi.com/jerryblackve"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a>
-
-</div>
-
-[Versión en español](README.md) · License [GPL-3.0](LICENSE) · Status: **alpha** (tested on Windows and on Ubuntu 24.04 under WSL2)
-
-![OmniCAD](docs/img/omnicad.png)
+Status: **alpha** (tested on Windows and on Ubuntu 24.04 under WSL2)
 
 > The program and most of the documentation are in **Spanish** today. Full English support (UI, messages, tools and
 > docs) is on the roadmap. Contributions in English are welcome.
@@ -46,14 +48,22 @@ If it is useful to you, a donation helps keep it going.
 
 ## Examples of what has been built
 
-A **1:1 turbofan engine** (3.86 m) designed by an AI agent in the open app: 86 bodies and 174 parametric steps.
+A **6-axis robot arm** (the one in the animation above): 351 bodies, 902 steps and 23 joints; the four gripper fingers follow a single piston.
 
-![1:1 turbofan engine, front view](docs/img/motor_reaccion_frente.png)
-![1:1 turbofan engine, rear view](docs/img/motor_reaccion_atras.png)
+A **76 mm drone** ready to 3D print: 31 bodies, 81 steps (with the joints that spin the propellers) and one `holgura` (clearance) parameter that sets every fit.
 
-A **76 mm drone** ready to 3D print: 31 bodies, 73 steps and one `holgura` (clearance) parameter that sets every fit.
+![The OmniCAD window with a 76 mm drone and its four propellers spinning](docs/img/dron_helices.gif)
 
-![A1 76 mm drone, isometric view](docs/img/dron_a1_iso.png)
+<div align="center">
+
+## ☕ If OmniCAD helps you, support it
+
+**OmniCAD is free and open.** It is built by one person, in their spare time.<br>
+If it is useful to you, a donation helps keep it going.
+
+<a href="https://ko-fi.com/jerryblackve"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a>
+
+</div>
 
 ## For AI agents
 
