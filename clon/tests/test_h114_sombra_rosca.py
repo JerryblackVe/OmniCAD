@@ -139,7 +139,8 @@ def test_la_ventana_la_dibuja_en_la_previa_y_despues_de_aceptar(tmp_path):
         punto = v.visor.proyectar((7.07, -7.07, 15))       # la cara roscada se sigue eligiendo con el mouse
         assert v.visor.elegir_entidad(punto, {"cara"})["ref"]["firma"]["geom"] == "cilindro"
         v.visor.grabFramebuffer()
-        assert v.visor._tex_rosca
+        if v.visor.isValid():       # sin OpenGL (offscreen, la suite de Windows) el visor no pinta: no hay textura
+            assert v.visor._tex_rosca
         v.ocultos.add(next(iter(v.doc.estado_final.cuerpos)))
         v._refrescar_visibilidad()
         assert not v.visor._sombras_rosca
