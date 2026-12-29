@@ -16,6 +16,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Desfasar roscas:** con Cara de desfase o Pulsar/tirar podés darle holgura a una rosca modelada (por ejemplo −0,5 mm): se rehace entera, con la medida exacta, en pocos segundos.
 
 ### Corregido
+- **Rosca:** la holgura de impresión llega también a la punta del filete de la tuerca, y si la rosca cambia la medida de tu pieza la tarjeta te dice de cuánto a cuánto.
+- **Pulsar/tirar y Desfase:** el clic sobre el filete de una rosca elige la cara y no el borde: ya se puede desfasar con el mouse.
 - **Rosca:** con «Automático», un agujero y un eje que van juntos reciben la misma rosca y enroscan.
 - **Combinar:** Cortar con «Dejar holgura» funciona sobre roscas modeladas: antes fallaba después de un minuto, ahora sale en unos 3 segundos y con la medida exacta.
 - **Desfasar y Engrosar:** Desfasar y Pulsar/tirar ya no borran una rosca corta ni rellenan una ranura, y Engrosar ya no devuelve la pieza maciza sin avisar.
