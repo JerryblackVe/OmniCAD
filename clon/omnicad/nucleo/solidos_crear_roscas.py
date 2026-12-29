@@ -904,7 +904,8 @@ def rosca(cuerpo, cara=None, *, designacion=None, longitud=None, desfase=0.0, mo
         final = 2 * radio if perfil["cresta"] is None else (max if info["interna"] else min)(2 * radio, perfil["cresta"])
         desde, hasta = (datos["diametro_menor"], taladro) if info["interna"] else (min(D, final + 2 * float(holgura)), D)
         if abs(final - cara_d) > 0.05 and not desde - 0.05 <= cara_d <= hasta + 0.05:
-            avisos.append("La rosca cambia tu Ø: aflojá con Holgura")
+            antes, queda = (f"{x:.2f}".rstrip("0").rstrip(".").replace(".", ",") for x in (cara_d, final))
+            avisos.append(f"Pasa de {antes} a {queda} mm. ¿Floja? Usá Holgura")
 
     if mano in ("derecha", "izquierda"):
         directa = _rosca_directa(cuerpo, o, z, z0, largo, radio, datos, perfil, (zmin, zmax) if tabla else None,

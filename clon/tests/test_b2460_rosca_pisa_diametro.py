@@ -3,11 +3,11 @@ import pytest
 
 from omnicad import api
 
-AVISO = "La rosca cambia tu Ø: aflojá con Holgura"
+AVISO = "mm. ¿Floja? Usá Holgura"
 
 
 def _avisos(diametro, agujero=False, holgura=0.0, modelada=True):
-    """Si roscar M20 un eje (o un agujero) de `diametro` avisa que pisa el Ø."""
+    """El aviso de que roscar M20 un eje (o un agujero) de `diametro` pisa el Ø, o ""."""
     s = api.Sesion()
 
     def ll(nombre, args):
@@ -21,7 +21,7 @@ def _avisos(diametro, agujero=False, holgura=0.0, modelada=True):
                            "points": [[0, 0, 10]]})
     r = ll("create_thread", {"faces": f"nearest:[{diametro / 2},0,5]", "thread": "M20", "body": "p",
                              "modeled": modelada, "print_clearance": holgura})
-    return any(AVISO in a for a in r.get("avisos", []))
+    return next((a for a in r.get("avisos", []) if AVISO in a), "")
 
 
 @pytest.mark.parametrize("diametro, agujero", [(19.6, False), (20.4, False), (19.2, False),
@@ -38,6 +38,10 @@ def test_avisa_si_la_rosca_cambia_un_diametro_desfasado(diametro, agujero):
     (17.5, True, 0.1)])                         # broca de roscar: solo se suma la holgura
 def test_no_avisa_si_no_hay_nada_que_perder(diametro, agujero, holgura):
     assert not _avisos(diametro, agujero, holgura)
+
+
+def test_el_aviso_dice_las_dos_medidas():
+    assert "Pasa de 19,6 a 19,79 mm. ¿Floja? Usá Holgura" in _avisos(19.6)
 
 
 def test_la_cosmetica_no_cambia_el_diametro_y_no_avisa():
