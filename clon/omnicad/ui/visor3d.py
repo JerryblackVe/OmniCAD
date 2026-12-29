@@ -43,6 +43,7 @@ from PySide6.QtWidgets import QApplication, QToolTip, QWidget
 from .. import nativo
 from ..nucleo import aislado
 from ..nucleo import geometria as geo
+from ..nucleo import holgura_rosca
 from ..nucleo import referencias as refs
 from ..nucleo.malla import caja_columnas
 from ..nucleo.render_estilos import bordes_rayado, paso_rayado, rayado_diagonal
@@ -372,7 +373,7 @@ def rayo_triangulos(origen, direccion, tris):
 
 # Claves de `_pick` hechas con el id de la forma de un cuerpo: ("bvh", id), ("caja", id), ("caja_tris", id), ("mapa", id, tipo).
 # Sobreviven a `set_modelo` mientras el cuerpo siga vivo (REN-07: antes solo sobrevivían las claves que eran un id suelto).
-_PICK_DE_FORMA = ("bvh", "caja", "caja_tris", "mapa")
+_PICK_DE_FORMA = ("bvh", "caja", "caja_tris", "filete", "mapa")
 
 
 def _forma_de_clave(clave):
@@ -2311,6 +2312,16 @@ class Visor3D(QOpenGLWidget):
         return (np.concatenate(puntos), np.concatenate(a_idx), np.concatenate(b_idx), np.array(ini_seg),
                 np.array(ini_pt), quien)
 
+    def _aristas_de_filete(self, cid):
+        forma = self._formas[cid]
+        clave = ("filete", id(forma))
+        if clave not in self._pick:
+            try:
+                self._pick[clave] = None if es_malla(forma) else holgura_rosca.aristas_de_filete(forma)
+            except Exception:  # noqa: BLE001 — si no se puede saber, se elige como siempre
+                self._pick[clave] = None
+        return self._pick[clave]
+
     def _paquete_aristas(self, cid):
         clave = id(self._formas[cid])
         if clave not in self._pick_paquete:
@@ -2569,11 +2580,19 @@ class Visor3D(QOpenGLWidget):
                         continue
                     aristas, polis, _, _ = self._datos_aristas(cid)
                     dists, quien = self._distancias_paquete(self._paquete_aristas(cid), q, mvp)
+                    # B-2468: donde también valen caras, sobre una rosca gana la cara y no la hélice de al lado
+                    filete, tope = None, math.inf
+                    if "cara" in filtros and cara_hit is not None and cara_hit[0] == cid:
+                        roscas = self._aristas_de_filete(cid)
+                        if roscas and roscas[1].Contains(cara_hit[1]):    # desde la rosca, el borde pide puntería
+                            filete, tope = roscas[0], TOL_PX_ARISTA / 4
                     # solo las que quedan a menos de la tolerancia, de la más cerca a la más lejos
                     for j in np.argsort(dists):
                         if dists[j] >= mejor[0]:
                             break
                         arista, poli = aristas[quien[j]], polis[quien[j]]
+                        if dists[j] >= tope or filete is not None and filete.Contains(arista):
+                            continue
                         dist, p = self._dist_polilinea(q, poli, mvp, (o, d))
                         if dist >= mejor[0] or p is None or not visible(p) or recortado(p, cid):
                             continue
