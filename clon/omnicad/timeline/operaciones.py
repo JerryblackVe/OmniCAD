@@ -2059,7 +2059,9 @@ class OpCombinar(Operacion):
     """Equivalente a CombineFeature: cuerpo objetivo + herramientas + operación + mantener herramientas."""
     TIPO, ETIQUETA, ICONO = "combinar", "Combinar", "⊕"
     PARAMS = {"objetivo": "", "herramientas": [], "operacion": "unir", "mantener": False, "holgura": "0 mm",
-              "otra_pieza": "metalica"}
+              "otra_pieza": "metalica", "version_holgura": 2}
+    # B-2439: una receta guardada antes conserva el desfase de siempre; la rosca por fórmula entra solo si aquel falla
+    migrar_receta = _migrador("version_holgura")
     EXPRESIONES = ("holgura",)          # P-156: Cortar con «Dejar holgura» agranda la herramienta antes de cortar
     # «otra_pieza» solo le dice al panel de qué valor general salió `holgura` (P-156: «Impresa» se lleva la mitad)
     OPCIONES = {"operacion": OPERACIONES_COMBINAR}
@@ -2104,7 +2106,10 @@ class OpCombinar(Operacion):
         if holgura > 0:     # P-156: la herramienta que se conserva no cambia; se corta con su copia agrandada
             from ..nucleo import solidos_modificar as sm
             try:
-                formas = {k: sm.agrandar_con_holgura(f, holgura) for k, f in formas.items()}
+                primero = _version_de(self.p, "version_holgura") == 2
+                formas = {k: sm.agrandar_con_holgura(f, holgura, primero) for k, f in formas.items()}
+            except sm.holgura_rosca.HolguraEnRosca as e:
+                raise ErrorOperacion(str(e)) from e
             except geo.ErrorGeometria as e:
                 # B-609: el número de la casilla (con «Impresa» el paso guarda la mitad), con coma y en 1 renglón
                 casilla = holgura * (2 if self.p.get("otra_pieza") == "impresa" else 1)
