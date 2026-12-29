@@ -23,6 +23,7 @@ import base64
 import ctypes
 import io
 import json
+import logging
 import math
 import os
 import tempfile
@@ -48,6 +49,8 @@ from ..nucleo.render_cpu import ACERO, COLOR_MALLA, COLOR_SUPERFICIE, ENTORNOS, 
 from ..nucleo.render_cpu import (DEFLEXION_MAX, DEFLEXION_MIN, FACTOR_DETALLE_AUTO,  # noqa: F401 — se re-exportan
                                 deflexion_automatica)
 from . import colores_boceto, estilo_asas, formato, temas
+
+log = logging.getLogger("omnicad")
 
 
 # bytes desde los que decodificar en el hilo de la ventana puede notarse (B-2365): una foto de 24 Mpx entra en 1 MB
@@ -843,6 +846,8 @@ class Visor3D(QOpenGLWidget):
         self.modo = None   # None | orbita | encuadre | zoom | ventana | mirar | elegir_plano
         self._tecla_nav = None              # F2/F3/F4 mantenida: el preset de ratón «Inventor» navega con el izquierdo
         self._mallas = []                  # [dict(v, n, seg, indice, id, color, tipo)] de los cuerpos visibles
+        self._sombras_rosca = {}          # H-114: id de cuerpo → (forma, registros, (puntos, fase) o None)
+        self._tex_rosca = None
         self.caras_pintadas = []           # [(id de cuerpo, v, n, color)]: caras con aspecto propio, sobre su cuerpo
         self._alfa_caras_aspecto = {}
         self._mallas_partidas_aspecto = {}
@@ -1067,6 +1072,7 @@ class Visor3D(QOpenGLWidget):
             self._t_refinar_previa.start()
         self._limpiar_malla = False
         self._hover_ent = None
+        self._armar_sombras_rosca(estado, ocultos)
         if not reusar_bocetos:
             polis, rellenos, constr = [], [], []
             for br in bocetos:
@@ -1083,6 +1089,85 @@ class Visor3D(QOpenGLWidget):
                                      else np.zeros((0, 3), np.float32))
             self._bocetos_de, self._ver_bocetos = bocetos, ver
         self.update()
+
+    def _armar_sombras_rosca(self, estado, ocultos):
+        """H-114: por cada cuerpo visible con rosca cosmética, los triángulos de su sombra (se reusan si no cambió nada)."""
+        nuevas = {}
+        if registros := tuple(getattr(estado, "roscas", {}).values()):
+            from ..nucleo.solidos_crear_roscas import sombra_rosca
+            for c in estado.cuerpos.values():
+                if c.id in ocultos or es_malla(c.forma):
+                    continue
+                anterior = self._sombras_rosca.get(c.id)
+                if anterior is not None and anterior[0] is c.forma and anterior[1] == registros:
+                    nuevas[c.id] = anterior
+                    continue
+                try:
+                    datos = sombra_rosca(c.forma, registros, self._deflexion(c.forma), self.config.angular)
+                except Exception:  # noqa: BLE001 — es solo un dibujo: si falla, la cara se ve lisa
+                    log.debug("Sin sombra de rosca en %s", c.id, exc_info=True)
+                    datos = None
+                nuevas[c.id] = (c.forma, registros, datos)
+        self._sombras_rosca = nuevas
+
+    def _textura_rosca(self):
+        """Un paso de rosca como textura 1D (flanco oscuro y flanco claro), con todos sus mipmaps: de lejos o con paso
+        fino se promedia a un velo parejo en vez de parpadear."""
+        if self._tex_rosca is None:
+            onda = np.sin(2 * np.pi * (np.arange(64) + 0.5) / 64)
+            oscuro, claro = (np.array(temas.rgb_f(c)) for c in temas.ROSCA_SOMBRA)
+            pix = np.where((onda < 0)[:, None], np.append(oscuro, 0.0), np.append(claro, 0.0))
+            pix[:, 3] = np.abs(onda) * np.where(onda < 0, 0.36, 0.26)
+            self._tex_rosca = int(GL.glGenTextures(1))
+            GL.glBindTexture(GL.GL_TEXTURE_1D, self._tex_rosca)
+            GL.glPixelStorei(GL.GL_UNPACK_ALIGNMENT, 1)
+            nivel = 0
+            while True:
+                GL.glTexImage1D(GL.GL_TEXTURE_1D, nivel, GL.GL_RGBA, len(pix), 0, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE,
+                                (pix * 255).round().astype(np.uint8))
+                if len(pix) == 1:
+                    break
+                pix, nivel = (pix[0::2] + pix[1::2]) / 2, nivel + 1
+            GL.glTexParameteri(GL.GL_TEXTURE_1D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_LINEAR_MIPMAP_LINEAR)
+            GL.glTexParameteri(GL.GL_TEXTURE_1D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_LINEAR)
+            GL.glTexParameteri(GL.GL_TEXTURE_1D, GL.GL_TEXTURE_WRAP_S, GL.GL_REPEAT)
+        return self._tex_rosca
+
+    def _dibujar_sombras_rosca(self):
+        """H-114: la sombra va encima de la propia cara (con profundidad: lo de adelante la tapa). No se elige."""
+        dibujar = [(cid, d[2], self.opacidad.get(cid, 1.0)) for cid, d in self._sombras_rosca.items() if d[2] is not None]
+        if not dibujar:
+            return
+        luz = GL.glIsEnabled(GL.GL_LIGHTING)
+        try:
+            GL.glDisable(GL.GL_LIGHTING)
+            GL.glBindTexture(GL.GL_TEXTURE_1D, self._textura_rosca())
+            GL.glTexEnvi(GL.GL_TEXTURE_ENV, GL.GL_TEXTURE_ENV_MODE, GL.GL_MODULATE)
+            GL.glEnable(GL.GL_TEXTURE_1D)
+            GL.glEnableClientState(GL.GL_TEXTURE_COORD_ARRAY)
+            GL.glEnable(GL.GL_POLYGON_OFFSET_FILL)
+            GL.glPolygonOffset(-2.0, -2.0)
+            GL.glDepthMask(GL.GL_FALSE)
+            for cid, (puntos, fase), op in dibujar:
+                GL.glColor4f(1.0, 1.0, 1.0, op)
+                t = self.transformaciones.get(cid)
+                if t is not None:
+                    GL.glPushMatrix()
+                    GL.glMultMatrixf(np.asarray(t, float).T.astype(np.float32))
+                GL.glTexCoordPointer(1, GL.GL_FLOAT, 0, fase)
+                GL.glVertexPointer(3, GL.GL_FLOAT, 0, puntos)
+                GL.glDrawArrays(GL.GL_TRIANGLES, 0, len(puntos))
+                if t is not None:
+                    GL.glPopMatrix()
+        except Exception:  # noqa: BLE001 — es solo un dibujo (B-453): un controlador que no pueda deja la cara lisa
+            log.debug("Sin sombra de rosca", exc_info=True)
+        finally:
+            GL.glDepthMask(GL.GL_TRUE)
+            GL.glDisableClientState(GL.GL_TEXTURE_COORD_ARRAY)
+            GL.glDisable(GL.GL_TEXTURE_1D)
+            GL.glDisable(GL.GL_POLYGON_OFFSET_FILL)
+            if luz:
+                GL.glEnable(GL.GL_LIGHTING)
 
     def set_colores_aspecto(self, colores):
         """Solo cambia los colores, sin reconstruir la escena ni su selección."""
@@ -1280,7 +1365,8 @@ class Visor3D(QOpenGLWidget):
         calculada; si no, la fina, y ese nivel queda pendiente para después del cuadro."""
         nivel = int(self._niveles[i]) if i < len(self._niveles) else 0
         forma = m.get("forma")
-        if not nivel or forma is None or m["id"] in self.transformaciones:
+        # H-114: con sombra de rosca, la malla fina (la gruesa no coincide con la sombra)
+        if not nivel or forma is None or m["id"] in self.transformaciones or self._sombras_rosca.get(m["id"], (None,) * 3)[2] is not None:
             return m["v"], m["n"]
         clave = (id(forma), nivel)
         if clave not in self._lod:
@@ -2941,6 +3027,7 @@ class Visor3D(QOpenGLWidget):
     def initializeGL(self):
         # Contexto nuevo (también al cambiar de ventana): los búferes y texturas del anterior ya no existen.
         self._buffers, self._texturas = {}, {}
+        self._tex_rosca = None
         self._entorno_metal_gl = None
         self._reflejo_gl = None
         self._material_gl = None
@@ -3307,6 +3394,8 @@ class Visor3D(QOpenGLWidget):
                 self._dibujar_caras_pintadas(transparentes=True)
             self._apagar_reflejo()
             GL.glColorMask(GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE)
+            if con_color:
+                self._dibujar_sombras_rosca()
             GL.glDisable(GL.GL_LIGHTING)
             GL.glDisable(GL.GL_POLYGON_OFFSET_FILL)
         claro = not con_color and oscuro
