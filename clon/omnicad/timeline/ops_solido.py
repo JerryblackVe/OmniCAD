@@ -749,7 +749,7 @@ class OpRosca(_OpCrear):
     PARAMS = {"caras": [], "designacion": "", "largo_completo": True, "longitud": "10 mm", "desfase": "0 mm",
               "modelada": True, "mano": "derecha", "invertir": False,
               "familia": "iso_metrica", "clase_rosca": "", "holgura_3d": "0 mm", "otra_pieza": "metalica",   # nuevas: «familia» y siguientes
-              "version_rosca": 2, "version_tamano": 3}
+              "version_rosca": 3, "version_tamano": 3}
     EXPRESIONES = ("longitud", "desfase", "holgura_3d")
     OPCIONES = {"mano": ("derecha", "izquierda"), "familia": FAMILIAS_ROSCA}
     REFS = ("caras",)
@@ -772,7 +772,8 @@ class OpRosca(_OpCrear):
             datos, modelada = info["datos"], p["modelada"]
             # P-153: un agujero se compara con el Ø menor (el del taladro); un eje, con el nominal
             diametro_cara, propio = 2 * info["radio"], datos["diametro_menor" if info["interna"] else "diametro"]
-            if abs(propio - diametro_cara) > 0.05 * diametro_cara:
+            otro_tamano = abs(propio - diametro_cara) > 0.05 * diametro_cara
+            if otro_tamano:
                 origen, nominal = (f"{d:.4g}".replace(".", ",") for d in (diametro_cara, propio))
                 ctx.aviso(f"{datos['designacion']} va en una cara de Ø{nominal} mm y esta mide Ø{origen}"
                           + (": la rosca modelada cambia el Ø de la cara." if modelada else "."))
@@ -783,11 +784,16 @@ class OpRosca(_OpCrear):
                                                  p.get("clase_rosca") or "", info["interna"])
             if aviso and modelada:
                 ctx.aviso(aviso)
+            avisos = []
             cuerpo.forma = sc.rosca(cuerpo.forma, e.forma, designacion=datos["designacion"],
                                     longitud=None if p["largo_completo"] else ctx.evaluar(p["longitud"]),
                                     desfase=ctx.evaluar(p["desfase"]), modelada=modelada, mano=p["mano"],
                                     invertir=p["invertir"], clase=clase, holgura=holgura,
-                                    tabla=_version_de(p, "version_rosca") == 2)
+                                    tabla=_version_de(p, "version_rosca", ultima=3) >= 2,
+                                    cresta_holgura=_version_de(p, "version_rosca", ultima=3) == 3,   # B-2459
+                                    avisos=avisos)
+            if avisos and not otro_tamano:      # el aviso de arriba ya lo dice
+                ctx.aviso(avisos[0])
             self.roscas.append({"cuerpo": cuerpo.id, "designacion": datos["designacion"], "clase": clase,
                                 "interna": info["interna"], "modelada": modelada})
             # H-114: la sombra de la rosca cosmética (y la que hubiera en esa cara se reemplaza)

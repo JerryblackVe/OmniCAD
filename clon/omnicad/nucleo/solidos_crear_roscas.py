@@ -838,7 +838,8 @@ def _cilindro_liso(cuerpo, o, z, z0, largo):
 
 
 def rosca(cuerpo, cara=None, *, designacion=None, longitud=None, desfase=0.0, modelada=True, mano="derecha",
-          interna=None, invertir=False, familia=None, clase="", holgura=0.0, tabla=True):
+          interna=None, invertir=False, familia=None, clase="", holgura=0.0, tabla=True,
+          cresta_holgura=False, avisos=None):
     """Rosca (Thread) de Fusion [GUID-7BD8CD24…, GUID-C37E8172…] sobre una cara cilíndrica del cuerpo.
 
     `cara=None`: la cara cilíndrica que mejor calza con la designación (o la de mayor área).
@@ -848,7 +849,9 @@ def rosca(cuerpo, cara=None, *, designacion=None, longitud=None, desfase=0.0, mo
     rosca cosmética (la geometría no cambia). `clase` ("6g", "6H", "2A", "auto"…; "" = perfil básico) corre los
     flancos al centro de la tolerancia de la clase (ISO 965-1 / ASME B1.1) y `holgura` (mm, radial) los corre
     más, para imprimir en 3D. El perfil es el de la familia: 60° (M, UN), 55° (G), 30° (Tr) o 29° (ACME); las
-    cónicas (R, NPT) solo van cosméticas. `tabla`: ver `_perfil_clase`. Devuelve el cuerpo roscado."""
+    cónicas (R, NPT) solo van cosméticas. `tabla`: ver `_perfil_clase`. `cresta_holgura` (B-2459): la cresta
+    también se lleva la holgura. `avisos` (lista, B-2460): suma el aviso si la rosca pisa un Ø hecho a propósito.
+    Devuelve el cuerpo roscado."""
     info = analizar_rosca(cuerpo, cara, designacion=designacion, familia=familia, interna=interna, version=3)  # B-520
     datos, o, z, radio = info["datos"], info["origen"], info["eje"], info["radio"]
     zmin, zmax = info["zmin"], info["zmax"]
@@ -878,6 +881,7 @@ def rosca(cuerpo, cara=None, *, designacion=None, longitud=None, desfase=0.0, mo
     # B-248/B-251/B-367, como Fusion: el tamaño pone el Ø de toda la cara, aunque la rosca sea parcial. Un eje más fino
     # que el Ø mayor (o un agujero más ancho que el del taladro) se rellena; el anillo se mete un poco en el material.
     D, meter = datos["diametro"], 0.1 * datos["paso"]
+    cara_d = 2 * radio
     taladro = diametro_taladro_rosca(datos["designacion"], clase, holgura) if tabla and info["interna"] else None
     if tabla and (2 * radio > taladro + tol if info["interna"] else 2 * radio < D - tol):
         if info["interna"]:      # hasta el Ø menor con la clase, como el taladro del Agujero (6H: D1 + TD1/2)
@@ -888,6 +892,20 @@ def rosca(cuerpo, cara=None, *, designacion=None, longitud=None, desfase=0.0, mo
         anillo = geo.booleano(geo.cilindro(r_b, zmax - zmin, base=base, eje=tuple(z)),
                               geo.cilindro(r_a, zmax - zmin, base=base, eje=tuple(z)), "cortar")
         cuerpo = geo.booleano(cuerpo, anillo, "unir")
+    if cresta_holgura and tabla and perfil["cresta"] is None and float(holgura) > 0:
+        # B-2459: sin Ø de cresta propio (agujero 6H, eje básico), un cilindro justo se quedaba sin la holgura.
+        # La tuerca queda en lo que quedaría sin holgura más la holgura (nunca más que el taladro)
+        objetivo = min(2 * radio + 2 * float(holgura), taladro) if info["interna"] else D - 2 * float(holgura)
+        if (2 * radio < objetivo - tol) if info["interna"] else (2 * radio > objetivo + tol):
+            perfil["cresta"] = objetivo
+    if avisos is not None and tabla:
+        # B-2460: la rosca cambia un Ø que no es el de modelar (eje: de la cresta de la clase al nominal;
+        # agujero: de D1 al del taladro)
+        final = 2 * radio if perfil["cresta"] is None else (max if info["interna"] else min)(2 * radio, perfil["cresta"])
+        desde, hasta = (datos["diametro_menor"], taladro) if info["interna"] else (min(D, final + 2 * float(holgura)), D)
+        if abs(final - cara_d) > 0.05 and not desde - 0.05 <= cara_d <= hasta + 0.05:
+            antes, queda = (f"{x:.2f}".rstrip("0").rstrip(".").replace(".", ",") for x in (cara_d, final))
+            avisos.append(f"Pasa de {antes} a {queda} mm. ¿Floja? Usá Holgura")
 
     if mano in ("derecha", "izquierda"):
         directa = _rosca_directa(cuerpo, o, z, z0, largo, radio, datos, perfil, (zmin, zmax) if tabla else None,
