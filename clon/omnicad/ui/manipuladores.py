@@ -311,6 +311,10 @@ class Manipulador:
         """[(clave, punto 3D)] de las cajas de valor a mostrar."""
         return []
 
+    def etiqueta(self, g):
+        """(texto, punto 3D) del rótulo que va sobre la línea del asa, o None."""
+        return None
+
 
 class Trazo:
     """Segundo punto de un dibujo (diámetro del cilindro, esquina opuesta del prisma): sigue al mouse sobre el plano hasta el
@@ -465,40 +469,6 @@ class AsaRadialEje(AsaRadial):
         return super()._geom(g)
 
 
-class AsaTamanoRosca(AsaRadialEje):
-    """Radio de Rosca: salta entre los tamaños de la familia, como Thread de Fusion."""
-
-    def __init__(self, familia, origen, eje, radio_auto, radio_de=None):
-        """`radio_de(designacion)` = radio que se muestra de ese tamaño (sin él, el diámetro mayor nominal / 2)."""
-        from ..nucleo import solidos_crear as sc
-        super().__init__(f"tam_{familia}", origen, eje)
-        self.radio_auto = radio_auto
-        radio_de = radio_de or (lambda des: sc.datos_rosca(des)["diametro"] / 2)
-        self.radios = {tam: radio_de(sc.designaciones_rosca(familia, tam)[0]) for tam in sc.tamanos_rosca(familia)}
-
-    def _radio(self, g):
-        return self.radios.get(g.panel.valores.get(self.clave), self.radio_auto)
-
-    def _geom(self, g):
-        self._al_costado(g)
-        base = self.origen + self.direccion * self._radio(g)
-        return base, self.direccion, g.escala(base)
-
-    def empezar(self, g, pos, sub):
-        self._geom(g)
-        estado = super().empezar(g, pos, sub)
-        if estado is not None:
-            estado["v0"] = self._radio(g)
-        return estado
-
-    def _tamano_cercano(self, radio):
-        return {self.clave: min(self.radios, key=lambda tam: abs(self.radios[tam] - radio))}
-
-    def mover(self, g, estado, pos):
-        nuevos = super().mover(g, estado, pos)
-        return self._tamano_cercano(nuevos[self.clave]) if nuevos else {}
-
-
 class FlechaPuntero(Flecha):
     """Asa del radio del empalme y del chaflán como la de Fusion (P-143): una flecha azul chata con forma de puntero,
     de cara a la cámara, que con la punta señala el punto del empalme sobre la cara del extremo y apunta hacia donde
@@ -543,6 +513,76 @@ class FlechaPuntero(Flecha):
 
     def cajas(self, g, arrastre):
         return [(self.clave, self.puntos(g)[0])] if self.caja else []      # la caja junto a la cola
+
+
+class AsaTamanoRosca(FlechaPuntero):
+    """Tamaño de Rosca como Thread de Fusion (B-2453): la flecha azul en el borde de la boca de la cara, apuntando
+    hacia afuera, una línea desde el centro con el tamaño escrito y, al pasar o arrastrar, la guía punteada del
+    recorrido. Salta entre los tamaños de la familia."""
+    TAMANO = 22.0
+    GUIA_PX = 90.0                     # cuánto sigue la guía punteada más allá de la flecha
+    inclinable = False
+
+    def __init__(self, familia, bocas, eje, radio_auto, radio_de=None, tam_auto=None):
+        """`bocas`: centros de los extremos de la cara donde puede ir la flecha (se usa el que se ve arriba).
+        `radio_de(designacion)` = radio de ese tamaño (sin él, el diámetro mayor nominal / 2). `tam_auto`: el tamaño
+        que elige «Automático» para esta cara."""
+        from ..nucleo import solidos_crear as sc
+        super().__init__(f"tam_{familia}", bocas[0], perpendiculares(eje)[0], caja=False)
+        self.bocas, self.eje = [np.asarray(b, float) for b in bocas], unitario(eje)
+        self.radio_auto, self.tam_auto = radio_auto, tam_auto
+        radio_de = radio_de or (lambda des: sc.datos_rosca(des)["diametro"] / 2)
+        self.radios = {tam: radio_de(sc.designaciones_rosca(familia, tam)[0]) for tam in sc.tamanos_rosca(familia)}
+
+    def _tam(self, g):
+        """El tamaño que se ve: el elegido o, en «Automático», el que sale para la cara."""
+        tam = g.panel.valores.get(self.clave)
+        return tam if tam in self.radios else self.tam_auto
+
+    def _radio(self, g):
+        return self.radios.get(self._tam(g), self.radio_auto)
+
+    def _geom(self, g):
+        hacia = np.asarray(g.visor.R[2], float) + np.asarray(g.visor.R[1], float) * 1e-3     # de frente: la de arriba
+        self.origen = max(self.bocas, key=lambda p: float(p @ hacia))
+        AsaRadialEje._al_costado(self, g)
+        base = self.origen + self.direccion * self._radio(g)
+        return base, self.direccion, self.esc(g, base)
+
+    def dibujar(self, g, activo):
+        base, x, _y, t = self._ejes(g)
+        prims = [("lineas", np.array([self.origen, base + x * t * 0.85]), CONTORNO, 1.5)]
+        if activo is not None:          # la guía del recorrido, punteada en azul y blanco como la de Fusion
+            k = g.escala(base)
+            s = np.arange(0.0, self._radio(g) + self.GUIA_PX * k, 6.0 * k)
+            puntos = self.origen + self.direccion * s[:len(s) // 2 * 2, None]
+            for desde, color in ((0, self.color), (1, (1.0, 1.0, 1.0))):
+                tramo = puntos[desde:]
+                prims.append(("lineas", tramo[:len(tramo) // 2 * 2], color, 2.0))
+        return prims + super().dibujar(g, activo)
+
+    def etiqueta(self, g):
+        tam, base = self._tam(g), self._geom(g)[0]        # `_geom` primero: elige el centro (`origen`)
+        return None if tam is None else (tam, (self.origen + base) / 2)
+
+    def empezar(self, g, pos, sub):
+        self._geom(g)
+        estado = super().empezar(g, pos, sub)
+        if estado is not None:
+            estado.update(v0=self._radio(g), tam0=self._tam(g), antes=g.panel.valores.get(self.clave),
+                          des=g.panel.valores.get("des_tipo_rosca"))
+        return estado
+
+    def mover(self, g, estado, pos):
+        nuevos = super().mover(g, estado, pos)
+        if not nuevos:
+            return {}
+        radio = nuevos[self.clave]
+        tam = min(self.radios, key=lambda t: abs(self.radios[t] - radio))
+        # B-2454: en el tamaño de partida no cambia nada: sigue «Automático» (o la designación que había)
+        if tam == estado["tam0"] or abs(self.radios[tam] - estado["v0"]) < 1e-9:
+            return {self.clave: estado["antes"]} | ({"des_tipo_rosca": estado["des"]} if estado["des"] else {})
+        return {self.clave: tam}
 
 
 class FlechaCilindro(Flecha):
@@ -891,7 +931,7 @@ class AnilloAngulo(Angulo):
         return []
 
 
-_SIN_CONTORNO = {AnilloAngulo.AZUL, AnilloAngulo.AZUL_EN_OSCURO, AnilloAngulo.AZUL_ASA, AnilloAngulo.BORDE_ASA,
+_SIN_CONTORNO = {CONTORNO, AnilloAngulo.AZUL, AnilloAngulo.AZUL_EN_OSCURO, AnilloAngulo.AZUL_ASA, AnilloAngulo.BORDE_ASA,
                  AnilloAngulo.HALO_ASA, AnilloAngulo.FANTASMA}
 
 
@@ -1977,6 +2017,7 @@ class GestorManipuladores(QObject):
         self._sano = None               # B-345: valores del asa agarrada con la última previa sana
         self._freno = {}                # B-345: clave → (valor sano, sentido) que el asa no pasa en este arrastre
         self._saltos = None             # P-456: etiqueta «Salto 5 mm · 15°» junto a la tríada
+        self._tamano = None             # B-2453: el rótulo de `Manipulador.etiqueta`
         self._aviso_tope = ""          # B-364: por qué frenó el asa, se muestra mientras sigue agarrada
         self._midiendo = None           # P-144: {"clave", "hits"} mientras el «⋮» › Medir espera dos clics
         self.visor.installEventFilter(self)
@@ -2080,6 +2121,34 @@ class GestorManipuladores(QObject):
         self.visor.set_capa(CAPA, (contornos + prims) or None)
         self.sincronizar_cajas()
         self._etiqueta_saltos()
+        self._etiqueta_asa()
+
+    def _rotulo(self, rotulo, nombre, texto):
+        """El rótulo chico sobre el visor (se crea la primera vez), con los colores de las cajas de valor."""
+        if rotulo is None:
+            rotulo = QLabel(self.visor)
+            rotulo.setObjectName(nombre)
+            rotulo.setAttribute(Qt.WA_TransparentForMouseEvents)
+        estilo = (f"QLabel#{nombre} {{ background: {colores_boceto.hex('caja_fondo')}; "
+                  f"color: {colores_boceto.hex('caja_texto')}; border: 1px solid {colores_boceto.hex('caja_borde')}; "
+                  "padding: 1px 4px; }")
+        if rotulo.styleSheet() != estilo:
+            rotulo.setStyleSheet(estilo)
+        rotulo.setText(texto)
+        rotulo.adjustSize()
+        return rotulo
+
+    def _etiqueta_asa(self):
+        """B-2453: el rótulo del asa que lo pide (el tamaño de Rosca), arriba de su línea."""
+        dato = next((d for m in self.manips if (d := m.etiqueta(self)) is not None), None)
+        q = None if dato is None else self.visor.proyectar(dato[1])
+        if q is None:
+            if self._tamano is not None:
+                self._tamano.hide()
+            return
+        self._tamano = self._rotulo(self._tamano, "etiqueta_asa", dato[0])
+        self._tamano.move(round(q.x() - self._tamano.width() / 2), round(q.y()) - self._tamano.height() - 6)
+        self._tamano.show()
 
     def _etiqueta_saltos(self):
         """P-456: con el desplazamiento incremental prendido, «Salto 5 mm · 15°» chico debajo de la tríada (Fusion lo
@@ -2091,19 +2160,9 @@ class GestorManipuladores(QObject):
                 self._saltos.hide()
             return
         lineal, angular = cfg.incrementos
-        if self._saltos is None:
-            self._saltos = QLabel(self.visor)
-            self._saltos.setObjectName("etiqueta_saltos")
-            self._saltos.setAttribute(Qt.WA_TransparentForMouseEvents)
-        estilo = (f"QLabel#etiqueta_saltos {{ background: {colores_boceto.hex('caja_fondo')}; "
-                  f"color: {colores_boceto.hex('caja_texto')}; border: 1px solid {colores_boceto.hex('caja_borde')}; "
-                  "padding: 1px 4px; }")
-        if self._saltos.styleSheet() != estilo:
-            self._saltos.setStyleSheet(estilo)
-        self._saltos.setText(f"Salto {lineal:g} mm · {angular:g}°")
+        self._saltos = self._rotulo(self._saltos, "etiqueta_saltos", f"Salto {lineal:g} mm · {angular:g}°")
         self._saltos.setToolTip("Desplazamiento incremental: cada paso del asa salta esta distancia y este ángulo. "
                                 "Se cambia en Rejilla y forzados › Definir incrementos.")
-        self._saltos.adjustSize()
         q = self.visor.proyectar(tri.centro)
         if q is None:
             self._saltos.hide()
@@ -2124,8 +2183,9 @@ class GestorManipuladores(QObject):
             self.redibujar()
             return
         self.visor.set_capa(CAPA, None)
-        if self._saltos is not None:
-            self._saltos.hide()
+        for rotulo in (self._saltos, self._tamano):
+            if rotulo is not None:
+                rotulo.hide()
         for caja in self.cajas.values():
             caja.hide()
 
@@ -2147,9 +2207,10 @@ class GestorManipuladores(QObject):
             self._quitar_caja(caja)
         self.cajas = {}
         self.manips = []
-        if self._saltos is not None:
-            self._saltos.deleteLater()
-            self._saltos = None
+        for rotulo in (self._saltos, self._tamano):
+            if rotulo is not None:
+                self._quitar_caja(rotulo)
+        self._saltos = self._tamano = None
 
     @staticmethod
     def _quitar_caja(caja):

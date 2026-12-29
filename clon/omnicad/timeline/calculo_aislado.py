@@ -845,7 +845,7 @@ def previa_visual(receta, operacion, indice, deflexion, angular, formas=False, g
               "kernel_ms": (fin_kernel - inicio) * 1000, "malla_ms": ms_malla}
     return _codificar({"mallas": mallas, "nuevos": nuevos, "avisos": list(avisos), "cuerpos": list(estado.cuerpos),
                        "formas": enviar, "ms": ms, "tris_corte": tris_corte, "etapas": etapas, "gruesas": gruesas,
-                       "calcomanias": calcomanias},
+                       "calcomanias": calcomanias, "roscas": estado.roscas},
                       transporte=False)
 
 
@@ -869,6 +869,7 @@ def leer_previa_visual(salida, entrada):
     for cid, (nombre, op_id, tipo, apariencia, material, componente, origen) in datos["nuevos"].items():
         estado.cuerpos[cid] = Cuerpo(cid, nombre, None, op_id, tipo, apariencia, material, componente, origen)
     estado.cuerpos = {cid: estado.cuerpos[cid] for cid in datos["cuerpos"]}
+    estado.roscas = datos.get("roscas", {})
     preparadas, formas = {}, datos.get("formas") or {}
     for cid, (v, n, seg) in datos["mallas"].items():
         c = estado.cuerpos[cid]

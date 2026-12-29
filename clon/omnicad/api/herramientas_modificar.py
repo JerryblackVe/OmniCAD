@@ -864,7 +864,7 @@ def create_thread(sesion, faces: Elementos, thread: str | None = None, family: F
                   other_part: Literal["printed", "metal"] = "printed", body: str | None = None):
     """
     faces: caras cilíndricas a roscar: selector ("%CYLINDER"), id de find_faces ("Cuerpo1/F3") o lista.
-    thread: designación de la rosca ("M10", "M10x1.25", "1/4-20 UNC", "Tr20x4", "G1/2"…); vacío = automática según la cara.
+    thread: designación de la rosca ("M10", "M10x1.25", "1/4-20 UNC", "Tr20x4", "G1/2"…); vacío = automática según la cara (la de paso normal: un agujero y un eje que van juntos reciben la misma).
     family: tipo de rosca para el tamaño automático; thread_info lista los 24 tipos.
     thread_class: clase de tolerancia: "6g", "6H", "2A", "2B"…, "auto" (la de Fusion) o "" (perfil básico). Los demás tipos traen las clases de las tablas de Fusion (A y B en las tuberías, 2G/3G/4G en ACME, 7e/7H en trapezoidal, h14 en las autorroscantes…): thread_info lista las de cada tamaño.
     modeled: true corta el filete real (para imprimir en 3D o exportar a STL, pasá modeled=true); false (por defecto, como Fusion) = rosca cosmética (la geometría no cambia).
