@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-29 · B-2461.** Desfasar una rosca la rehace por fórmula; pieza real a ±0,5 mm, medida exacta. Renglón gris en la tarjeta, sin advertencia al aceptar. 291 archivos sin rojos. `test_b2461_desfase_rosca.py`.
 - **2026-12-29 · B-2456/B-2457.** Desfasar controla que no se borre una rosca ni cambie de más el volumen; Engrosar rechaza el macizo. Lo guardado abre igual y avisa (`version_desfase`, `version_engrosar` 2). 276 archivos sin rojos. `test_b2456_desfase_rosca_corta.py`, `test_b2457_engrosar_no_macizo.py`.
 - **2026-12-29 · B-2439.** «Dejar holgura» rehace la rosca por fórmula (`nucleo/holgura_rosca.py`, `version_holgura` 2): pieza real a 0,2 y 0,5 mm exacta en 3 s (antes fallaba a 66 s). 215 archivos sin rojos. `test_b2439_holgura_rosca.py`.
 - **2026-12-29 · B-2453/B-2454.** Flecha de tamaño en Rosca, como la de Fusion; tocarla deja «Automático». Aprobada por Gerardo y vista en Windows a 100 %. `test_b2453_flecha_tamano_rosca.py`.

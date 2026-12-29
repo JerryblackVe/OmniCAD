@@ -3478,7 +3478,7 @@ Reemplaza uno o varios cuerpos por UNA forma simple que los envuelve: box, cylin
 
 ### `offset_faces`
 
-Mueve caras de un cuerpo a lo largo de su normal (la mitad «cara» del comando Desfase; «Cara de desfase» de Fusion): distance > 0 agrega material, < 0 lo quita. Con tangent=true la cadena de caras tangentes se mueve junta. Se elige con un selector estilo CadQuery (p. ej. '>Z'; get_guide topic=selectores), con ids de find_faces (p. ej. 'Cuerpo1/F6', válidos hasta el próximo cambio del documento) o con una lista de ambos. Guarda referencias persistentes: sobrevive a un cambio de parámetros del modelo. Si el desfase no se puede calcular, falla con OPERATION_FAILED y el documento queda igual.
+Mueve caras de un cuerpo a lo largo de su normal (la mitad «cara» del comando Desfase; «Cara de desfase» de Fusion): distance > 0 agrega material, < 0 lo quita. Con tangent=true la cadena de caras tangentes se mueve junta. Con una cara de una rosca modelada se rehace la rosca entera con flancos, fondo y cresta corridos distance (una holgura de impresión: negativa afina el eje y agranda el agujero). Se elige con un selector estilo CadQuery (p. ej. '>Z'; get_guide topic=selectores), con ids de find_faces (p. ej. 'Cuerpo1/F6', válidos hasta el próximo cambio del documento) o con una lista de ambos. Guarda referencias persistentes: sobrevive a un cambio de parámetros del modelo. Si el desfase no se puede calcular, falla con OPERATION_FAILED y el documento queda igual.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:

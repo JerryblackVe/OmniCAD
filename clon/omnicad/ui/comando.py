@@ -289,9 +289,10 @@ def _resumen(texto):
 class Info(Campo):
     """Texto de solo lectura calculado con `funcion(valores, ctx) -> str` (resultados de medir…)."""
 
-    def __init__(self, clave, etiqueta, funcion, compacta=False, **kw):
+    def __init__(self, clave, etiqueta, funcion, compacta=False, tenue=False, **kw):
         super().__init__(clave, etiqueta, None, **kw)
         self.funcion = funcion
+        self.tenue = tenue              # nota en gris (no es un aviso)
         self.compacta = compacta        # P-146: en el panel solo el primer tramo (antes de « · »); el resto va al tooltip
         self.ancho_completo = not etiqueta          # sin etiqueta el texto ocupa las dos columnas
 
@@ -1661,6 +1662,8 @@ class PanelComando(QFrame):
             w = QLabel(wordWrap=True)
             w.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
             w.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            if campo.tenue:
+                w.setProperty("rol", "tenue")
             return w
         raise TypeError(campo)
 

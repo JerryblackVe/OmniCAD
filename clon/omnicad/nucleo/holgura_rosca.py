@@ -9,11 +9,12 @@ import numpy as np
 from OCP.BOPAlgo import BOPAlgo_GlueShift
 from OCP.BRep import BRep_Tool
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
-from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex, BRepBuilderAPI_Transform
 from OCP.BRepClass3d import BRepClass3d_SolidClassifier
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
-from OCP.GeomAbs import GeomAbs_BSplineSurface, GeomAbs_Cylinder
+from OCP.GeomAbs import GeomAbs_BSplineSurface, GeomAbs_Cylinder, GeomAbs_Plane
+from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
 from OCP.gp import gp_Ax2, gp_Ax3, gp_Dir, gp_Lin, gp_Pnt, gp_Trsf
 from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_IN, TopAbs_OUT, TopAbs_VERTEX
@@ -21,6 +22,7 @@ from OCP.TopExp import TopExp
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS
 
+from . import consultas
 from . import geometria as geo
 from . import solidos_crear as sc
 from .solidos_crear_roscas import List_TopoDS_Shape
@@ -37,6 +39,15 @@ class SinVia(Exception):
     """El atajo no aplica o no pasó el control. `es_rosca`: se reconoció una rosca helicoidal."""
 
     es_rosca = False
+    mensaje = "⚠ La rosca no admite ese desfase"      # el que ve la persona en Desfase de cara (≤ 45 letras)
+
+
+class Limite(SinVia):
+    """Un límite de la geometría: el mensaje dice qué hacer."""
+
+    def __init__(self, motivo, mensaje):
+        super().__init__(motivo)
+        self.mensaje = mensaje
 
 
 def _v(p):
@@ -121,7 +132,8 @@ def _medir(solido, o, z, caras):
         for a, b in uno:
             if dos:
                 c = min(dos, key=lambda h: abs(h[0] - a))
-                if abs((c[1] - c[0]) - (b - a)) < 1e-4:
+                # cerca de una punta falta el par y el más cercano es el de otra vuelta: no cuenta
+                if abs(c[0] - a) < (b - a) / 2 and abs((c[1] - c[0]) - (b - a)) < 1e-4:
                     pasos.append((c[0] - a) * math.tau / giro)
     if len(pasos) < 3:
         raise SinVia("sin paso medible")
@@ -129,17 +141,18 @@ def _medir(solido, o, z, caras):
     paso, mano = abs(avance), 1.0 if avance > 0 else -1.0
     if paso < 0.05 or np.ptp(pasos) > 1e-3 * paso:
         raise SinVia("paso irregular")
-    anchos, fases = [], []
+    # la fase se corre con el error del paso medido, que crece con el largo (una tuerca con caras: 1,6·10⁻⁴ en 20 mm)
+    anchos, fases, tolerancia = [], [], 1e-4 + 1e-5 * (zb - za)
     for r in (r1, r2):
         medidos = [(b - a, (a + b) / 2 - mano * paso * angulo / math.tau) for angulo in angulos for a, b in huecos(r, angulo)]
         if not medidos:
             raise SinVia("sin un surco entero para medir")
         ancho, fase = medidos[0]
-        if any(abs(w - ancho) > 1e-4 or abs(math.remainder(f - fase, paso)) > 1e-4 for w, f in medidos):
+        if any(abs(w - ancho) > 1e-4 or abs(math.remainder(f - fase, paso)) > tolerancia for w, f in medidos):
             raise SinVia("surco irregular o de varias entradas")
         anchos.append(ancho)
         fases.append(fase)
-    if abs(math.remainder(fases[1] - fases[0], paso)) > 1e-4:
+    if abs(math.remainder(fases[1] - fases[0], paso)) > tolerancia:
         raise SinVia("perfil asimétrico")
     # los vértices de las caras B-spline yerran ~5·10⁻⁵: el anillo tiene que coincidir con el cilindro exacto
     for r in _radios_coaxiales(solido, o, z):
@@ -218,10 +231,10 @@ def _pieza_roscada(m, desde, largo, cresta, r_in, w_in, r_out, w_out, hueco, tue
     raise SinVia("no se pudo armar el tramo roscado")
 
 
-def _rehacer(cuerpo, liso, m, h):
-    """El tramo roscado de `cuerpo` (el liso ya agrandado) cambiado por la pieza roscada armada cara por cara
-    (`_varilla_roscada`, sin booleanas entre hélices): el surco corrido `h` hacia adentro de sí mismo, en su fase."""
-    paso, interna, o, z = m["paso"], m["interna"], m["o"], m["z"]
+def _perfil(m, h):
+    """(fondo, cresta, ancho(r)) del surco corrido `h` hacia adentro de sí mismo (h > 0 agrega material, h < 0 lo saca).
+    Si los flancos se cruzan antes del fondo o de la cresta, el filete termina en punta ahí."""
+    paso, interna = m["paso"], m["interna"]
     hacia = -1.0 if interna else 1.0                         # del fondo del surco hacia la cresta, el signo en radio
     fondo = (m["rb"] if interna else m["ra"]) + hacia * h
     cresta = (m["ra"] if interna else m["rb"]) + hacia * h
@@ -230,22 +243,67 @@ def _rehacer(cuerpo, liso, m, h):
         return _ancho(r, m) - 2 * h * math.sqrt(1 + m["pendiente"] ** 2 / 4 + (paso / (math.tau * r)) ** 2)
 
     fino = 0.002 * paso
-    if ancho(fondo) < fino:                                   # el surco termina en V antes de llegar al fondo
-        fondo += (fino - ancho(fondo)) / m["pendiente"]
-    if (cresta - fondo) * hacia < 0.05 * paso or not fino < ancho(cresta) < 0.99 * paso:
-        raise SinVia("holgura demasiado grande para la rosca")
-    desde, hasta = (alto + fuera * (h if _extremo(liso, m, alto, fuera) else -h)
+    for _ in range(3):        # el ancho no es del todo lineal en r (la inclinación): se ajusta un par de veces
+        if ancho(fondo) < fino:
+            fondo += (fino - ancho(fondo)) / m["pendiente"]
+        if ancho(cresta) > paso - fino:
+            cresta += (paso - fino - ancho(cresta)) / m["pendiente"]
+    if (cresta - fondo) * hacia < 0.05 * paso or not fino / 2 < ancho(cresta) < paso:
+        raise Limite("el desfase consume el filete", "⚠ Desfase grande para la rosca: probá menos")
+    return fondo, cresta, ancho
+
+
+def _exigir_pared(solido, m, d):
+    """Desfase: la rosca corrida `d` no puede atravesar la pared (la de una tuerca o la de un eje hueco)."""
+    interna, o, z = m["interna"], m["o"], m["z"]
+    fondo = _perfil(m, d)[0]
+    if interna:       # la cara recta (cilindro coaxial o cara plana paralela al eje) más cercana por fuera, en su tramo
+        pared = math.inf
+        for cara in geo.caras(solido):
+            radio, sup = _radio_coaxial(cara, m), BRepAdaptor_Surface(cara)
+            if radio is None and sup.GetType() == GeomAbs_Plane:
+                plano = sup.Plane()
+                n = _v(plano.Axis().Direction())
+                radio = abs(float((_v(plano.Location()) - o) @ n)) if abs(float(n @ z)) < 1e-9 else None
+            if radio is not None and radio > m["rb"] + 0.05:
+                alturas = [float((_v(BRep_Tool.Pnt_s(TopoDS.Vertex(v))) - o) @ z) for v in geo._explorar(cara, TopAbs_VERTEX)]
+                if min(alturas) < m["zb"] - 1e-3 and max(alturas) > m["za"] + 1e-3:
+                    pared = min(pared, radio)
+        queda, maximo = pared - fondo, pared - m["rb"]
+    else:
+        pared = max((r for r in _radios_coaxiales(solido, o, z) if r < m["ra"] - 1e-3), default=0.0)
+        queda, maximo = fondo - pared, m["ra"] - pared
+    if pared and queda < 0.02:
+        maximo = math.floor((maximo - 0.02) * 10) / 10
+        raise Limite("la rosca atraviesa la pared", f"⚠ Pared fina: usá hasta {maximo:g} mm".replace(".", ","))
+
+
+def _rehacer(cuerpo, liso, m, h, puntas=True):
+    """El tramo roscado de `cuerpo` (el liso ya agrandado) cambiado por la pieza roscada armada cara por cara
+    (`_varilla_roscada`, sin booleanas entre hélices): el surco corrido `h` hacia adentro de sí mismo, en su fase.
+    `puntas`: las puntas de la rosca también se corren (todo el cuerpo se agrandó)."""
+    paso, interna, o, z = m["paso"], m["interna"], m["o"], m["z"]
+    fondo, cresta, ancho = _perfil(m, h)
+    desde, hasta = ((alto + fuera * (h if _extremo(liso, m, alto, fuera) else -h)) if puntas else alto
                     for alto, fuera in ((m["za"], -1.0), (m["zb"], 1.0)))
     largo, base = hasta - desde, o + z * desde
     r_in, r_out = sorted((fondo, cresta))
-    fuera = r_out + paso / 2 if interna else cresta         # el tramo que se cambia
-    cilindro = geo.cilindro(fuera, largo, base=tuple(base), eje=tuple(z))
-    vacio = geo.booleano(cilindro, cuerpo, "cortar")
-    hueco, sobra = 0.0, 0.0 if geo.esta_vacia(vacio) else geo.volumen_exacto(vacio)
-    if interna:
-        sobra -= math.pi * cresta ** 2 * largo      # el agujero mismo
-    redondeo = 4 * cresta * h ** 2                  # la arista redondeada de cada extremo
-    if abs(sobra) > redondeo:       # lo único que puede faltar es un hueco coaxial (un eje hueco)
+    # la arista redondeada de cada extremo (sin correr las puntas, solo el ruido numérico)
+    redondeo = 4 * cresta * h ** 2 if puntas else 1e-6 * geo.volumen_exacto(cuerpo, _EPS)
+    # el tramo que se cambia: en un agujero llega medio paso adentro de la pared; si es más fina (o tiene caras o un
+    # chaflán más cerca), menos
+    anchos = (paso / 2, paso / 10, paso / 100) if interna else (0.0,)
+    pared = min((r for r in _radios_coaxiales(cuerpo, o, z) if r > r_out + 1e-3), default=math.inf) if interna else 0.0
+    for margen in anchos:
+        fuera = min(r_out + margen, (r_out + pared) / 2) if interna else cresta
+        cilindro = geo.cilindro(fuera, largo, base=tuple(base), eje=tuple(z))
+        vacio = geo.booleano(cilindro, cuerpo, "cortar")
+        hueco, sobra = 0.0, 0.0 if geo.esta_vacia(vacio) else geo.volumen_exacto(vacio)
+        if interna:
+            sobra -= math.pi * cresta ** 2 * largo      # el agujero mismo
+        if abs(sobra) <= redondeo:
+            break
+    else:       # lo único que puede faltar es un hueco coaxial (un eje hueco)
         radios = [] if interna else [r for r in _radios_coaxiales(cuerpo, o, z) if r < r_in - 1e-3]
         hueco = next((r for r in radios if abs(sobra - math.pi * r ** 2 * largo) <= 2 * redondeo), 0.0)
         if not hueco:
@@ -303,6 +361,32 @@ def _control(resultado, solido, h, medidas_rosca):
         raise SinVia(f"control: separación {minimo:.3f}–{max(medidas, default=0):.3f}")
 
 
+def _alisar(solido, medidas):
+    """El sólido sin las roscas: cada surco rellenado. `SinVia` si en el tramo hay algo más que la rosca."""
+    liso, volumen = solido, geo.volumen_exacto(solido)
+    for m in medidas:
+        # primero se saca el tramo entero (se lleva las caras helicoidales) y después se rellena con un anillo liso:
+        # unir directo sobre la hélice dejaba sólidos inválidos. `meter` se mete en el material; `sobra`, en el aire
+        meter, sobra = 0.02 * m["paso"], 0.05 * m["paso"]
+        r_menor, r_mayor = (m["ra"], m["rb"] + meter) if m["interna"] else (m["ra"] - meter, m["rb"])
+        desde, hasta = (m[k] + f * sobra if _extremo(liso, m, m[k], f) else m[k]     # en una punta abierta, de más
+                        for k, f in (("za", -1.0), ("zb", 1.0)))
+        saca = (r_menor - sobra, r_mayor) if m["interna"] else (r_menor, r_mayor + sobra)
+        liso = geo.booleano(liso, _anillo(m["o"], m["z"], *saca, desde, hasta - desde), "cortar")
+        liso = geo.booleano(liso, _anillo(m["o"], m["z"], r_menor, r_mayor, m["za"], m["zb"] - m["za"]), "unir")
+        # lo rellenado tiene que ser exactamente el surco: si hay ranuras o agujeros en la rosca, sobra
+        surco = sc._volumen_surco(m["ra"], m["rb"], m["ra"], _ancho(m["ra"], m), m["rb"], _ancho(m["rb"], m),
+                                  m["zb"] - m["za"], m["paso"])
+        antes, volumen = volumen, geo.volumen_exacto(liso)
+        if abs(volumen - antes - surco) > 2e-3 * surco:
+            raise Limite("hay algo más que la rosca en su tramo", "⚠ Rosca cortada: desfasá antes de cortarla")
+    liso = geo.unificar_caras(liso)
+    solidos = geo.solidos(liso)
+    if len(solidos) != 1:
+        raise SinVia("el cuerpo sin rosca quedó en partes")
+    return solidos[0]
+
+
 def agrandar_roscado(solido, h, agrandar_liso):
     """El sólido roscado agrandado `h` mm por lado. `agrandar_liso(cuerpo, h)` agranda el cuerpo sin la rosca.
     None si no tiene caras de rosca; `SinVia` si las tiene y el atajo no se pudo hacer con la medida comprobada."""
@@ -312,30 +396,10 @@ def agrandar_roscado(solido, h, agrandar_liso):
         if not grupos:
             return None
         medidas += [_medir(solido, o, z, caras) for o, z, caras in grupos]
-        liso, volumen = solido, geo.volumen_exacto(solido)
+        liso = _alisar(solido, medidas)
+        resultado = agrandar_liso(liso, h)
         for m in medidas:
-            # primero se saca el tramo entero (se lleva las caras helicoidales) y después se rellena con un anillo liso:
-            # unir directo sobre la hélice dejaba sólidos inválidos. `meter` se mete en el material; `sobra`, en el aire
-            meter, sobra = 0.02 * m["paso"], 0.05 * m["paso"]
-            r_menor, r_mayor = (m["ra"], m["rb"] + meter) if m["interna"] else (m["ra"] - meter, m["rb"])
-            desde, hasta = (m[k] + f * sobra if _extremo(liso, m, m[k], f) else m[k]     # en una punta abierta, de más
-                            for k, f in (("za", -1.0), ("zb", 1.0)))
-            saca = (r_menor - sobra, r_mayor) if m["interna"] else (r_menor, r_mayor + sobra)
-            liso = geo.booleano(liso, _anillo(m["o"], m["z"], *saca, desde, hasta - desde), "cortar")
-            liso = geo.booleano(liso, _anillo(m["o"], m["z"], r_menor, r_mayor, m["za"], m["zb"] - m["za"]), "unir")
-            # lo rellenado tiene que ser exactamente el surco: si hay ranuras o agujeros en la rosca, sobra
-            surco = sc._volumen_surco(m["ra"], m["rb"], m["ra"], _ancho(m["ra"], m), m["rb"], _ancho(m["rb"], m),
-                                      m["zb"] - m["za"], m["paso"])
-            antes, volumen = volumen, geo.volumen_exacto(liso)
-            if abs(volumen - antes - surco) > 2e-3 * surco:
-                raise SinVia("hay algo más que la rosca en su tramo")
-        liso = geo.unificar_caras(liso)
-        solidos = geo.solidos(liso)
-        if len(solidos) != 1:
-            raise SinVia("el cuerpo sin rosca quedó en partes")
-        resultado = agrandar_liso(solidos[0], h)
-        for m in medidas:
-            resultado = _rehacer(resultado, solidos[0], m, h)
+            resultado = _rehacer(resultado, liso, m, h)
         if len(geo.solidos(resultado)) != 1 or not geo.es_valida(resultado):
             raise SinVia("resultado inválido")
         _control(resultado, solido, h, medidas)
@@ -343,6 +407,174 @@ def agrandar_roscado(solido, h, agrandar_liso):
         e.es_rosca = bool(medidas)      # sin un helicoide medido no se sabe si es una rosca: va el desfase de siempre
         raise
     except Exception as e:  # noqa: BLE001 — el atajo nunca muestra su error: va el camino de siempre
+        falla = SinVia(f"{type(e).__name__}: {e}")
+        falla.es_rosca = bool(medidas)
+        raise falla from e
+    return resultado
+
+
+def _es_de_rosca(cara, caras, m):
+    """True si `cara` es un flanco de la rosca, o el cilindro de su fondo o cresta."""
+    if any(cara.IsSame(c) for c in caras):
+        return True
+    sup = BRepAdaptor_Surface(cara)
+    if sup.GetType() != GeomAbs_Cylinder:
+        return False
+    radio = _radio_coaxial(cara, m)
+    if radio is None or min(abs(radio - m["ra"]), abs(radio - m["rb"])) > 1e-3:
+        return False
+    aristas = [a for c in caras for a in geo._explorar(c, TopAbs_EDGE)]
+    return any(a.IsSame(b) for b in geo._explorar(cara, TopAbs_EDGE) for a in aristas)
+
+
+def _normal_en(cara, p):
+    """La normal hacia afuera de `cara` en el punto más cercano a `p`."""
+    proy = GeomAPI_ProjectPointOnSurf(gp_Pnt(*map(float, p)), BRep_Tool.Surface_s(cara))
+    return sc._normal_orientada(cara, *proy.LowerDistanceParameters())[1]
+
+
+def _la_misma_cara(cara, liso, normal_de):
+    """La cara de `liso` que sigue a `cara` (misma superficie, pasando por uno de sus puntos), o None."""
+    tipo = BRepAdaptor_Surface(cara).GetType()
+    p = normal_de(cara)[0]
+    if not consultas.punto_en_cara(cara, p, 1e-6):     # el centro de una corona cae en su hueco
+        tris = geo.teselar_por_cara(cara)[0][1]
+        areas = np.linalg.norm(np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]), axis=1)
+        proy = GeomAPI_ProjectPointOnSurf(gp_Pnt(*map(float, tris[areas.argmax()].mean(0))), BRep_Tool.Surface_s(cara))
+        p = _v(proy.NearestPoint())
+    punto = BRepBuilderAPI_MakeVertex(gp_Pnt(*map(float, p))).Vertex()
+    for otra in geo.caras(liso):
+        if BRepAdaptor_Surface(otra).GetType() != tipo:
+            continue
+        d = BRepExtrema_DistShapeShape(punto, otra)
+        if d.IsDone() and d.Value() < 1e-5 and float(np.dot(_normal_en(cara, p), _normal_en(otra, p))) > 0.99:
+            return otra
+    return None
+
+
+def _radio_coaxial(cara, m):
+    """El radio de `cara` si es un cilindro sobre el eje de la rosca `m`; si no, None."""
+    sup = BRepAdaptor_Surface(cara)
+    if sup.GetType() != GeomAbs_Cylinder:
+        return None
+    eje = sup.Cylinder().Axis()
+    if (np.linalg.norm(np.cross(_v(eje.Direction()), m["z"])) > 1e-9
+            or np.linalg.norm(np.cross(_v(eje.Location()) - m["o"], m["z"])) > 1e-6):
+        return None
+    return sup.Cylinder().Radius()
+
+
+def _ajustar_cresta(cuerpo, liso, m, cresta, posibles):
+    """El cilindro del tramo roscado de `cuerpo` llevado al radio de la cresta que se va a rehacer. Hoy puede estar en
+    cualquiera de los radios `posibles`: sacar lo que ya no está o agregar lo que ya está no cambia nada."""
+    meter, sobra = 0.02 * m["paso"], 0.05 * m["paso"]
+    for lejos in (min(posibles), max(posibles)):
+        if abs(lejos - cresta) < 1e-9:
+            continue
+        saca = (lejos > cresta) != m["interna"]
+        desde, hasta = (m[k] + f * sobra if saca and _extremo(liso, m, m[k], f) else m[k]
+                        for k, f in (("za", -1.0), ("zb", 1.0)))
+        if saca and m["interna"]:
+            herramienta = geo.cilindro(cresta, hasta - desde, base=tuple(m["o"] + m["z"] * desde), eje=tuple(m["z"]))
+        else:
+            r_menor, r_mayor = (cresta, lejos + meter) if lejos > cresta else (lejos - meter, cresta)
+            herramienta = _anillo(m["o"], m["z"], r_menor, r_mayor, desde, hasta - desde)
+        cuerpo = geo.booleano(cuerpo, herramienta, "cortar" if saca else "unir")
+    return cuerpo
+
+
+def _hay_helice(o, z, caras):
+    """True si algún borde de `caras` es una hélice sobre el eje: es una rosca aunque no se pueda medir (partida por
+    ranuras), y ahí el desfase del kernel tarda 20 s para fallar."""
+    for arista in (TopoDS.Edge(a) for c in caras for a in geo._explorar(c, TopAbs_EDGE)):
+        curva = BRepAdaptor_Curve(arista)
+        p = np.array([_v(curva.Value(t)) - o for t in np.linspace(curva.FirstParameter(), curva.LastParameter(), 9)])
+        alto = p @ z
+        radial = p - np.outer(alto, z)
+        radios = np.linalg.norm(radial, axis=1)
+        if np.ptp(radios) > 1e-3 or np.ptp(alto) < 1e-2:
+            continue
+        x = radial[0] / radios[0]
+        giro = np.unwrap(np.arctan2(radial @ np.cross(z, x), radial @ x))
+        if np.ptp(giro) > 0.1 and np.abs(np.polyval(np.polyfit(giro, alto, 1), giro) - alto).max() < 1e-3:
+            return True
+    return False
+
+
+def parte_de_rosca(solido, caras):
+    """True si `caras` toma parte de una rosca modelada y no toda: al desfasarlas se mueve entera (B-2461)."""
+    try:
+        todas = geo.caras(solido)
+        for o, z, tramo in _roscas(solido):
+            eje = {"o": o, "z": z}     # medir lanza rayos contra todo el sólido: solo si lo elegido puede ser de esta rosca
+            if not any(_radio_coaxial(c, eje) or any(c.IsSame(f) for f in tramo) for c in caras):
+                continue
+            m = _medir(solido, o, z, tramo)
+            elegidas = sum(_es_de_rosca(c, tramo, m) for c in caras)
+            if elegidas and elegidas < sum(_es_de_rosca(c, tramo, m) for c in todas):
+                return True
+    except Exception:  # noqa: BLE001 — es un dato de la tarjeta: lo que no se puede medir lo informa el desfase
+        pass
+    return False
+
+
+def desfasar_roscado(solido, caras, d, normal_de, desfasar_liso):
+    """B-2461: Desfase de cara sobre un sólido con rosca modelada. Las roscas con alguna cara elegida se rehacen con
+    flancos, fondo y cresta corridos `d` en su normal (`_rehacer`); las demás caras elegidas se desfasan sobre el cuerpo
+    sin rosca (`desfasar_liso(liso, caras)`). Devuelve el resultado o None si no hay rosca que medir. `SinVia` si la hay y no sale."""
+    medidas, grupos, ajeno = [], [], False
+    try:
+        grupos = _roscas(solido)
+        if not grupos:
+            return None
+        medidas += [_medir(solido, o, z, tramo) for o, z, tramo in grupos]
+        de_rosca = [[c for c in caras if _es_de_rosca(c, tramo, m)]
+                    for (_, _, tramo), m in zip(grupos, medidas, strict=True)]
+        for m, elegidas in zip(medidas, de_rosca, strict=True):
+            if elegidas:
+                _exigir_pared(solido, m, d)
+        liso = _alisar(solido, medidas)
+        otras, puntas = [], [dict(m) for m in medidas]
+        for cara in caras:
+            if any(cara.IsSame(c) for elegidas in de_rosca for c in elegidas):
+                continue
+            nueva = _la_misma_cara(cara, liso, normal_de)
+            plana = BRepAdaptor_Surface(cara).GetType() == GeomAbs_Plane
+            p, n = normal_de(cara)
+            en_punta = False
+            for i, m in enumerate(medidas):       # la punta de la rosca sigue a la tapa que se mueve
+                alto, sentido = float((np.asarray(p, float) - m["o"]) @ m["z"]), float(np.dot(n, m["z"]))
+                for k in ("za", "zb"):
+                    if plana and abs(abs(sentido) - 1) < 1e-9 and abs(alto - m[k]) < 1e-4:
+                        en_punta = True
+                        if nueva is not None:
+                            puntas[i][k] = m[k] + d * sentido
+                        else:                     # la pared donde termina el surco: es de la rosca
+                            de_rosca[i].append(cara)
+            if nueva is not None:
+                otras.append(nueva)
+            elif not en_punta:
+                raise SinVia("una cara elegida no está en el cuerpo sin rosca")
+        ajeno = True                     # sus errores ya traen su mensaje
+        resultado = desfasar_liso(liso, otras) if otras else liso
+        ajeno = False
+        for (_, _, tramo), m, final, elegidas in zip(grupos, medidas, puntas, de_rosca, strict=True):
+            h = d if elegidas else 0.0
+            # un cuello liso del mismo diámetro que la cresta es, sin la rosca, la misma cara: al desfasarlo se llevó
+            # también el tramo roscado
+            vieja = m["ra"] if m["interna"] else m["rb"]
+            if h or any(abs((_radio_coaxial(c, m) or 0.0) - vieja) < 1e-3 for c in otras):
+                resultado = _ajustar_cresta(resultado, liso, final, _perfil(final, h)[1],
+                                            (vieja, vieja - d if m["interna"] else vieja + d))
+            resultado = _rehacer(resultado, liso, final, h, puntas=False)
+        if len(geo.solidos(resultado)) != 1 or not geo.es_valida(resultado):
+            raise SinVia("resultado inválido")
+    except SinVia as e:
+        e.es_rosca = bool(medidas) or any(_hay_helice(*g) for g in grupos)
+        raise
+    except Exception as e:  # noqa: BLE001 — el atajo nunca muestra su error: va el camino de siempre
+        if ajeno and isinstance(e, geo.ErrorGeometria):
+            raise
         falla = SinVia(f"{type(e).__name__}: {e}")
         falla.es_rosca = bool(medidas)
         raise falla from e
