@@ -501,11 +501,27 @@ def _hay_helice(o, z, caras):
     return False
 
 
+def parte_de_rosca(solido, caras):
+    """True si `caras` toma parte de una rosca modelada y no toda: al desfasarlas se mueve entera (B-2461)."""
+    try:
+        todas = geo.caras(solido)
+        for o, z, tramo in _roscas(solido):
+            eje = {"o": o, "z": z}     # medir lanza rayos contra todo el sólido: solo si lo elegido puede ser de esta rosca
+            if not any(_radio_coaxial(c, eje) or any(c.IsSame(f) for f in tramo) for c in caras):
+                continue
+            m = _medir(solido, o, z, tramo)
+            elegidas = sum(_es_de_rosca(c, tramo, m) for c in caras)
+            if elegidas and elegidas < sum(_es_de_rosca(c, tramo, m) for c in todas):
+                return True
+    except Exception:  # noqa: BLE001 — es un dato de la tarjeta: lo que no se puede medir lo informa el desfase
+        pass
+    return False
+
+
 def desfasar_roscado(solido, caras, d, normal_de, desfasar_liso):
     """B-2461: Desfase de cara sobre un sólido con rosca modelada. Las roscas con alguna cara elegida se rehacen con
     flancos, fondo y cresta corridos `d` en su normal (`_rehacer`); las demás caras elegidas se desfasan sobre el cuerpo
-    sin rosca (`desfasar_liso(liso, caras)`). Devuelve (resultado, parcial: se eligió solo parte de una rosca) o None si
-    no hay rosca que medir. `SinVia` si la hay y no sale."""
+    sin rosca (`desfasar_liso(liso, caras)`). Devuelve el resultado o None si no hay rosca que medir. `SinVia` si la hay y no sale."""
     medidas, grupos, ajeno = [], [], False
     try:
         grupos = _roscas(solido)
@@ -541,11 +557,9 @@ def desfasar_roscado(solido, caras, d, normal_de, desfasar_liso):
                 raise SinVia("una cara elegida no está en el cuerpo sin rosca")
         ajeno = True                     # sus errores ya traen su mensaje
         resultado = desfasar_liso(liso, otras) if otras else liso
-        ajeno, parcial = False, False
+        ajeno = False
         for (_, _, tramo), m, final, elegidas in zip(grupos, medidas, puntas, de_rosca, strict=True):
             h = d if elegidas else 0.0
-            if h:
-                parcial = parcial or len(elegidas) < sum(_es_de_rosca(c, tramo, m) for c in geo.caras(solido))
             # un cuello liso del mismo diámetro que la cresta es, sin la rosca, la misma cara: al desfasarlo se llevó
             # también el tramo roscado
             vieja = m["ra"] if m["interna"] else m["rb"]
@@ -564,4 +578,4 @@ def desfasar_roscado(solido, caras, d, normal_de, desfasar_liso):
         falla = SinVia(f"{type(e).__name__}: {e}")
         falla.es_rosca = bool(medidas)
         raise falla from e
-    return resultado, parcial
+    return resultado

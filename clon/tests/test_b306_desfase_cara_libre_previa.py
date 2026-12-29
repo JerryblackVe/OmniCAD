@@ -15,7 +15,7 @@ from omnicad import api
 from omnicad.nucleo import geometria as geo, referencias as refs
 from omnicad.timeline.ops_modificar import OpDesfaseCara
 from omnicad.ui.comando import PanelComando, hit_desde_ref
-from omnicad.ui.comandos.modificar import CaraDesfase
+from omnicad.ui.comandos.modificar import CaraDesfase, PulsarTirar
 from omnicad.ui.preferencias import Preferencias
 from omnicad.ui.ventana import VentanaPrincipal
 
@@ -137,3 +137,29 @@ def test_en_un_cuerpo_con_rosca_la_cara_plana_y_la_curva_salen_rapido():
     assert geo.volumen_exacto(ancha) - antes == pytest.approx(math.pi * (10.1 ** 2 - 100) * 10, rel=1e-3)
     assert geo.volumen_exacto(sm.desfasar_caras(forma, [base], 0.5)) == pytest.approx(antes + math.pi * 100 * 0.5, rel=1e-4)
     assert time.perf_counter() - inicio < 10
+
+
+@pytest.mark.parametrize("comando,campo", [(CaraDesfase, "caras"), (PulsarTirar, "objetos")])
+def test_parte_de_una_rosca_lo_dice_en_gris_y_no_deja_advertencia(ventana, comando, campo):
+    """B-2461: un renglón gris en la tarjeta (también al editar) y, después de Aceptar, nada."""
+    eje, caja = _cuerpo(ventana, "Eje"), _cuerpo(ventana, "Caja")
+
+    def abrir(cuerpo, cara, p=None):
+        p = p or ventana.ejecutar_comando(comando())
+        p.set_valor(campo, [hit_desde_ref({"tipo": "cara", "cuerpo": cuerpo.id, "firma": refs.firma_cara(cara)},
+                                          p.ctx.estado)])
+        return p
+
+    p = abrir(caja, geo.caras(caja.forma)[0])
+    assert "toda_rosca" in p._pendientes                     # cara común: ni el renglón ni su hueco
+    abrir(eje, next(c for c in geo.caras(eje.forma) if refs.cara_libre(c)), p)
+    nota = p.widgets["toda_rosca"]
+    assert nota.isVisibleTo(p) and nota.text() == "Se desfasa toda la rosca" and nota.property("rol") == "tenue"
+    p.set_valor("distancia", "-0.2 mm")
+    p.aceptar()
+    esperar_barra(ventana)
+    assert ventana.panel is None
+    paso = ventana.doc.operaciones[-1]
+    assert ventana.doc.resultados[-1].estado == "ok" and not ventana.doc.resultados[-1].mensaje
+    ventana.editar_operacion(paso.id)
+    assert ventana.panel.widgets["toda_rosca"].isVisibleTo(ventana.panel)

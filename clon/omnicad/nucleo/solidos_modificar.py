@@ -5493,6 +5493,14 @@ def desfasar_caras(forma, caras, distancia, *, tangente=True, avisos=None, estri
     return resultado
 
 
+def se_desfasa_toda_la_rosca(forma, caras):
+    """True si desfasar `caras` mueve una rosca modelada entera habiendo elegido solo parte (renglón de la tarjeta)."""
+    if all(_plano_de_cara(c) is not None for c in caras):
+        return False
+    return any(holgura_rosca.parte_de_rosca(s, caras) for s in geo.solidos(forma)
+               if all(_contiene(geo.caras(s), c) for c in caras))
+
+
 def _desfase_roscado(forma, caras, dist, *, tangente, avisos, estricto):
     """B-2461: el desfase de caras de un sólido con rosca modelada (`holgura_rosca.desfasar_roscado`). None si no aplica
     (sin rosca, o solo tapas planas: eso sale como siempre)."""
@@ -5506,16 +5514,13 @@ def _desfase_roscado(forma, caras, dist, *, tangente, avisos, estricto):
     def liso(cuerpo, otras):
         return desfasar_caras(cuerpo, otras, dist, tangente=tangente, avisos=avisos, estricto=estricto)
     try:
-        hecho = holgura_rosca.desfasar_roscado(elegido[0], caras, dist, _punto_normal, liso)
+        resultado = holgura_rosca.desfasar_roscado(elegido[0], caras, dist, _punto_normal, liso)
     except holgura_rosca.SinVia as e:
         if not e.es_rosca:
             return None
         raise geo.ErrorGeometria(e.mensaje) from e
-    if hecho is None:
+    if resultado is None:
         return None
-    resultado, parcial = hecho
-    if parcial and avisos is not None:      # correr un solo flanco no es una holgura
-        avisos.append("⚠ Se desfasó toda la rosca")
     resto = [s for s in solidos if not s.IsSame(elegido[0])]
     return geo.compuesto([resultado, *resto]) if resto else resultado
 

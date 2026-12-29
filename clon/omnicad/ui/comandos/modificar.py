@@ -8,7 +8,7 @@ from ...nucleo.analisis import TABLA_MATERIALES as MATERIALES
 from ...nucleo import solidos_modificar as sm
 from ...timeline import enganche
 from ...timeline.operaciones import OPERACIONES_COMBINAR, OpCombinar, espesor_plastico
-from ...timeline.ops_modificar import (TIPOS_MOVIMIENTO, OpAlinear, OpApoyar, OpBorrarCaras, OpChaflan, OpDesfaseAristas,
+from ...timeline.ops_modificar import (TIPOS_MOVIMIENTO, _por_cuerpo, OpAlinear, OpApoyar, OpBorrarCaras, OpChaflan, OpDesfaseAristas,
                                        OpDesfaseCara, OpEliminarOperaciones,
                                        OpQuitar, OpQuitarEmpalmes,
                                        OpDesmoldeo, OpDivisionSilueta, OpDividirCara, OpDividirCuerpo, OpEmpalme,
@@ -628,6 +628,28 @@ class Escala(Comando):
                     entidades=_hits_cuerpos(op.p["cuerpos"], ctx.estado) + _hits_bocetos(op.p.get("bocetos"), ctx.estado))
 
 
+def _nota_toda_la_rosca(ctx, clave):
+    """B-2461: renglón gris cuando se eligió parte de una rosca modelada. Se recuerda por selección: mirar la rosca mide
+    el sólido y no se repite en cada tecla."""
+    vistas = {}
+
+    def texto(v, _ctx=None):
+        elegidas = [h["ref"] for h in v.get(clave) or [] if h["ref"].get("tipo") == "cara"]
+        if not elegidas:
+            return ""
+        llave = repr(elegidas)
+        if llave not in vistas:
+            try:
+                toda = any(sm.se_desfasa_toda_la_rosca(ctx.estado.cuerpo(cid).forma, caras)
+                           for cid, caras in _por_cuerpo(elegidas, ctx.estado, "caras").items())
+            except Exception:  # noqa: BLE001 — una referencia rota la informa la vista previa
+                toda = False
+            vistas[llave] = "Se desfasa toda la rosca" if toda else ""
+        return vistas[llave]
+
+    return Info("toda_rosca", "", texto, tenue=True, visible_si=lambda v: bool(texto(v)))
+
+
 class CaraDesfase(Comando):
     CLAVE, TITULO, ICONO, ATAJO = "desfase_cara", "Cara de desfase", "desfase_cara", "Shift+D"
     AYUDA = "Mueve caras del cuerpo a lo largo de su normal (agrega o quita material)."
@@ -636,7 +658,7 @@ class CaraDesfase(Comando):
 
     def campos(self, ctx):
         return [Seleccion("caras", "Caras", {"cara"}, maximo=None), Expresion("distancia", "Distancia", "0 mm"),
-                Casilla("tangente", "Cadena tangente", True)]
+                Casilla("tangente", "Cadena tangente", True), _nota_toda_la_rosca(ctx, "caras")]
 
     def construir(self, v, ctx):
         exigir(v, "caras", "Seleccioná las caras.")
@@ -666,7 +688,8 @@ class PulsarTirar(Comando):
         etiqueta = lambda v: {frozenset({"cara"}): "Distancia", frozenset({"arista"}): "Radio"}.get(  # noqa: E731
             frozenset(_tipos_elegidos(v)), "Distancia / radio")
         return [Seleccion("objetos", "Cara o arista", {"cara", "arista"}, maximo=None),
-                Expresion("distancia", "Distancia / radio", "0 mm", etiqueta_si=etiqueta)]
+                Expresion("distancia", "Distancia / radio", "0 mm", etiqueta_si=etiqueta),
+                _nota_toda_la_rosca(ctx, "objetos")]
 
     def preparar_panel(self, panel):
         from .. import manipuladores as mp
@@ -748,7 +771,7 @@ class Desfase(Comando):
                 Casilla("tangente", "Cadena tangente", True, visible_si=_con_caras),
                 Casilla("simetrico", "Simétrico", False, visible_si=_con_aristas),
                 Opciones("esquinas", "Esquinas", {"redondas": "Redondas", "vivas": "Vivas"}, visible_si=_con_aristas),
-                Info("modo", "Qué hace", self._modo)]
+                Info("modo", "Qué hace", self._modo), _nota_toda_la_rosca(ctx, "objetos")]
 
     @staticmethod
     def _modo(v, ctx):

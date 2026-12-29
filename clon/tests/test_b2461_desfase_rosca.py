@@ -103,8 +103,9 @@ def test_la_rosca_sale_corrida_en_su_normal(armar, elegir, d, monkeypatch):
     avisos = []
     resultado = sm.desfasar_caras(pieza, elegir(pieza), d, avisos=avisos)
     _comprobar(pieza, resultado, d)
-    todo = len(elegir(pieza)) == len(geo.caras(pieza))    # sin elegir toda la rosca, avisa que se movió entera
-    assert avisos == ([] if todo else ["⚠ Se desfasó toda la rosca"])
+    todo = len(elegir(pieza)) == len(geo.caras(pieza))
+    assert avisos == []                                   # mover la rosca entera no es una advertencia
+    assert sm.se_desfasa_toda_la_rosca(pieza, elegir(pieza)) == (not todo)     # lo dice la tarjeta, en gris
     if todo:                                              # las tapas también se corrieron
         assert geo.caja_envolvente(resultado)[1][2] == pytest.approx(20 + d, abs=1e-3)
 
