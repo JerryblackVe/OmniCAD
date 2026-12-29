@@ -1,5 +1,7 @@
 ## Registro
-- **2026-12-29 · B-2453/B-2454.** Flecha de tamaño en Rosca, como la de Fusion; tocarla deja «Automático». Aprobada por Gerardo, falta Windows. `test_b2453_flecha_tamano_rosca.py`.
+- **2026-12-29 · B-2456/B-2457.** Desfasar controla que no se borre una rosca ni cambie de más el volumen; Engrosar rechaza el macizo. Lo guardado abre igual y avisa (`version_desfase`, `version_engrosar` 2). 276 archivos sin rojos. `test_b2456_desfase_rosca_corta.py`, `test_b2457_engrosar_no_macizo.py`.
+- **2026-12-29 · B-2439.** «Dejar holgura» rehace la rosca por fórmula (`nucleo/holgura_rosca.py`, `version_holgura` 2): pieza real a 0,2 y 0,5 mm exacta en 3 s (antes fallaba a 66 s). 215 archivos sin rojos. `test_b2439_holgura_rosca.py`.
+- **2026-12-29 · B-2453/B-2454.** Flecha de tamaño en Rosca, como la de Fusion; tocarla deja «Automático». Aprobada por Gerardo y vista en Windows a 100 %. `test_b2453_flecha_tamano_rosca.py`.
 - **2026-12-29 · B-2437.** Rosca automática en agujeros: la de paso normal, igual que el eje (`version_tamano` 3; lo guardado no cambia). Pares 18/20 a 90/96 sin interferencia; 134 archivos sin rojos. `test_b2437_rosca_agujero_y_eje.py`.
 - **2026-12-29 · B-2458.** Campo «Holgura» en Rosca y Agujero, con lo que recibe cada pieza; aprobado por Gerardo y visto en Windows a 100 %. `test_b2458_holgura_escrita.py`.
 - **2026-12-29 · H-114 y B-2438.** Sombra de la rosca sin «Modelado» y tamaño de «Automático» a la vista; aprobadas por Gerardo y vistas en Windows a 100 %. `test_h114_sombra_rosca.py`, `test_b2438_rosca_tamano_visible.py`. Suite de Linux sobre 5f61094d (antes de sumarlas): 1130 archivos sin rojos. Altas B-2452 a B-2464.
@@ -12,6 +14,7 @@
 - **2026-12-28 · B-2204.** Solevado guardado con condición y sin guías: la autointersección avisa. `test_b2202_guardado_que_se_cruza.py`.
 - **2026-12-28 · B-2295.** Raíz del aislamiento Linux fuera de la carpeta del plugin. `test_b2295_arranques_a_la_vez.py`.
 - **2026-12-28 · Tanda de la versión siguiente.** `item/V051` = main + B-2286/2287, B-2204, B-2295, B-2318 y P-584 (falta medir en la PC). B-1976 choca con B-2413: lo rehace Velocidad.
+- **2026-12-29 · Portada del README.** Arriba, la ventana real con el brazo R3 moviéndose (`docs/img/portada_brazo.gif`) y botón de descarga; en ejemplos, dron con hélices girando (`dron_helices.gif`); sale el motor; Ko-fi baja. README.md y README.en.md. `tests_afectados --correr`: 2 grupos, 0 fallidos.
 - **2026-12-28 · 0.5.0 publicada.** Etiqueta `v0.5.0` (f9b651ba), GitHub todo verde. Bajados y abiertos los dos instaladores publicados: plugins de fábrica cargan. P-258 cerrado: GitHub compila Rust y va en el `.exe` y el AppImage (`test_p258_instalador_con_rust.py`).
 - **2026-12-28 · Publicar 0.5.0.** Ensayo de GitHub: 2 rojos de la máquina, no de la app. `test_rsr4_en_la_cinta_igual_que_python` compara a 10 × `TOLERANCIA` (varía con el procesador, medido con `OPENBLAS_CORETYPE`); la de tiempo b857 va a `SOLO_EN_LA_PC`. 64 pruebas OK, ruff limpio.
 - **2026-12-28 · Versión 0.5.0 · Plugins en Linux.** B-2430: en el AppImage no cargaba ningún plugin de fábrica (el filtro del aislamiento negaba `getxattr`). `test_sdk1631_sondeo_aislamiento.py` y control nuevo del AppImage en GitHub.

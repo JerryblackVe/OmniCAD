@@ -15,6 +15,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Corregido
 - **Rosca:** con «Automático», un agujero y un eje que van juntos reciben la misma rosca y enroscan.
+- **Combinar:** Cortar con «Dejar holgura» funciona sobre roscas modeladas: antes fallaba después de un minuto, ahora sale en unos 3 segundos y con la medida exacta.
+- **Desfasar y Engrosar:** Desfasar y Pulsar/tirar ya no borran una rosca corta ni rellenan una ranura, y Engrosar ya no devuelve la pieza maciza sin avisar.
 - **Solevación:** con línea central recta, el estrechamiento sale como en Fusion, y tres perfiles iguales se crean sin «se autointerseca».
 - **Solevación:** un diseño guardado con condición de borde ya no falla por «se autointersecta»: avisa.
 - **Booleanas:** un cortar, unir o intersecar imposible ya no puede tardar minutos en avisarlo.
