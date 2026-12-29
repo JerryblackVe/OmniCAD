@@ -3352,13 +3352,14 @@ def _volumen_de_pared(base, resultado, espesor):
             and all(abs(geo.volumen_exacto(c)) > 1e-6 * pared for c in geo.solidos(resultado)))
 
 
-def engrosar_superficie(forma, espesor, *, simetrica=False, tipo="agudo", diferir_libres=False):
+def engrosar_superficie(forma, espesor, *, simetrica=False, tipo="agudo", diferir_libres=False, avisos=None):
     """Engrosar [GUID-471827A2-EDAE-411B-A1F5-C87B54615D53]: sólido a partir de una superficie.
 
     Espesor positivo crece hacia la normal, negativo hacia el otro lado. `simetrica`: mitad del
     espesor para cada lado. `tipo`: "agudo" (Sharp Thicken) o "redondeado" (Rounded Thicken).
     `diferir_libres` (solo la vista previa): en una forma libre (B-spline) no espera el análisis de autointersecciones;
-    lo hace Aceptar, que no lo difiere."""
+    lo hace Aceptar, que no lo difiere.
+    `avisos` (un paso guardado): lista donde avisar en vez de rechazar el sólido macizo de B-2457."""
     if abs(espesor) < 1e-9:
         raise geo.ErrorGeometria("El espesor no puede ser cero.")
     geo.exigir_longitud(espesor, "El espesor")
@@ -3368,7 +3369,7 @@ def engrosar_superficie(forma, espesor, *, simetrica=False, tipo="agudo", diferi
     if simetrica and tipo == "redondeado":
         # Desfasar −t/2 con juntas en arco y engrosar t después invierte esos arcos y OCC no da un sólido: se
         # engrosa cada mitad por su lado (esquina de afuera redondeada con radio t/2) y se unen.
-        mitades = [engrosar_superficie(forma, s * abs(espesor) / 2, tipo=tipo, diferir_libres=diferir_libres)
+        mitades = [engrosar_superficie(forma, s * abs(espesor) / 2, tipo=tipo, diferir_libres=diferir_libres, avisos=avisos)
                    for s in (1, -1)]
         return _simplificar(geo.booleano(mitades[0], mitades[1], "unir"))
     base = _simplificar(forma)
@@ -3459,6 +3460,13 @@ def engrosar_superficie(forma, espesor, *, simetrica=False, tipo="agudo", diferi
         # El kernel puede producir un sólido inválido si el espesor supera el radio de curvatura.
         if not aceptable(resultado):
             raise geo.ErrorGeometria(f"Espesor {abs(espesor):g} mm: probá menos.")
+    # B-2457: con todas las caras de una pieza roscada el kernel rellenaba el hueco, «ok». El volumen de una pared es
+    # espesor × su área / 2 (tiene dos lados); con 0,75 de margen. El eje macizo daba 11 y la tuerca tapada, 5,7.
+    tope = 0.75 * abs(espesor) * geo.area(resultado)
+    if geo.volumen_exacto(resultado) > tope and geo.volumen(resultado) > tope:     # el exacto erra en B-spline (B-1204)
+        if avisos is None:
+            raise geo.ErrorGeometria("⚠ Sale macizo: elegí menos caras")
+        avisos.append("⚠ El engrosado sale macizo: revisalo")
     from . import revision                  # local: revision carga medio núcleo
     # B-394: tres caras de una caja abierta (borde + dos paredes) daban «ok» con 6 autointersecciones en las esquinas.
     # B-853: con 5 s el análisis de la banda (B-633) no llegaba ni con el trabajador caliente (6–10 s): el veredicto

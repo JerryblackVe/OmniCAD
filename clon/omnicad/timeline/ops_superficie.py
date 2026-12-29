@@ -569,7 +569,8 @@ class OpEngrosar(_OpSuperficie):
     suma a cada cara de un cuerpo las que le siguen tangentes."""
     TIPO, ETIQUETA, ICONO = "engrosar", "Engrosar", "▤"
     PARAMS = {"caras": [], "espesor": "", "direccion": "un_lado", "tipo": "agudo", "operacion": "nuevo",
-              "objetivos": [], "cadena": False}
+              "objetivos": [], "cadena": False, "version_engrosar": 2}
+    migrar_receta = _migrador("version_engrosar")     # B-2457: un paso guardado abre igual, con aviso
     EXPRESIONES = ("espesor",)
     OPCIONES = {"direccion": ("un_lado", "simetrica"), "tipo": ("agudo", "redondeado"),
                 "operacion": OPERACIONES_CUERPO}
@@ -588,9 +589,12 @@ class OpEngrosar(_OpSuperficie):
         # usa Thicken).
         espesor = str(self.p["espesor"] or "").strip() or espesor_plastico(
             estado, [e.cuerpo for e in ents if e.cuerpo], "2 mm")
+        avisos = None if _version_de(self.p, "version_engrosar") == 2 else []
         forma = _sf().engrosar_superficie(base, ctx.evaluar(espesor),
                                           simetrica=self.p["direccion"] == "simetrica", tipo=self.p["tipo"],
-                                          diferir_libres=not ctx.revisar_autointersecciones)
+                                          diferir_libres=not ctx.revisar_autointersecciones, avisos=avisos)
+        for texto in dict.fromkeys(avisos or ()):
+            ctx.aviso(texto)
         if not ctx.revisar_autointersecciones:
             ctx.revisiones = None           # REN-14: la previa difiere el análisis por dentro (B-630): Aceptar recalcula
             if geo.es_forma_libre(forma):

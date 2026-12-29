@@ -4485,8 +4485,8 @@ def _desfase_kernel(forma, caras, dist):
         return None, False
 
 
-def _es_filete(cara, n=400):
-    """True si la cara es de forma libre y da más de 1,5 vueltas netas por su iso más enroscada: el filete de una rosca
+def _es_filete(cara, n=400, minimo=1.5):
+    """True si la cara es de forma libre y da más de `minimo` vueltas netas por su iso más enroscada: el filete de una rosca
     modelada (M8 de 20 mm: 16 vueltas; M28 de 3 mm: 1,8). Una solevación da menos de 1. B-356: el giro va con signo
     (alrededor de la binormal media), así una onda, que dobla para un lado y para el otro, no suma vueltas."""
     from OCP.GeomAbs import GeomAbs_SurfaceOfExtrusion
@@ -4508,7 +4508,7 @@ def _es_filete(cara, n=400):
             continue
         neto = np.arctan2(giros @ (eje / np.linalg.norm(eje)), (d[1:] * d[:-1]).sum(1)).sum()
         vueltas = max(vueltas, abs(neto) / (2 * math.pi))
-    return vueltas > 1.5
+    return vueltas > minimo
 
 
 def _consumido(bisel, cara, dist):
@@ -5402,8 +5402,54 @@ def exigir_distancia_desfase(forma, caras, distancia):
                 raise geo.ErrorGeometria(f"Distancia {distancia:g} mm: atraviesa el cuerpo.")
 
 
+def _borra_rosca(forma, resultado):
+    """True si el desfase se llevó un filete. B-2456: una rosca de 1,3 vueltas no llega a las 1,5 de `_es_filete`, el kernel
+    la borraba entera y acortaba la pieza, «ok». Con el largo mínimo (un paso) un filete da 1,3; una solevación, menos de 1."""
+    from . import referencias as refs
+
+    def libres(f):
+        return [c for c in geo.caras(f) if refs.cara_libre(c)]
+    antes, despues = libres(forma), libres(resultado)
+    if len(despues) >= len(antes):          # sin caras libres de menos no se muestrea nada
+        return False
+    filetes = sum(_es_filete(c, minimo=1.2) for c in antes)
+    return bool(filetes) and sum(_es_filete(c, minimo=1.2) for c in despues) < filetes
+
+
+def _cambia_de_mas(forma, resultado, caras, dist):
+    """True si un desfase chico (hasta un cuarto del ancho de la cara) cambió el volumen más de 3 veces área × distancia
+    (B-2456). El área suma la cadena tangente y lo que creció la pieza (una barra fina que engorda)."""
+    if not geo.solidos(forma):
+        return False
+    cambio = abs(geo.volumen_exacto(resultado) - geo.volumen_exacto(forma))
+    if cambio <= 3 * abs(dist) * sum(map(geo.area, caras)):
+        return False
+    if any(abs(dist) * geo.longitud(c) > 0.5 * geo.area(c) for c in caras):
+        return False
+    area = sum(map(geo.area, caras_en_cadena(forma, caras, coplanares=False)))
+    cambio = abs(geo.volumen(resultado) - geo.volumen(forma))     # el exacto erra 5 % en una solevación: se confirma
+    return cambio > 3 * abs(dist) * (area + max(0.0, geo.area(resultado) - geo.area(forma)))
+
+
 @geo.sin_perder_validez
-def desfasar_caras(forma, caras, distancia, *, tangente=True, avisos=None):
+def desfasar_caras(forma, caras, distancia, *, tangente=True, avisos=None, estricto=True):
+    """Offset Face / Press Pull (`_desfasar`) con el control del resultado (B-2456). `estricto=False` (un paso guardado
+    antes): lo que hoy se rechaza abre igual, con aviso."""
+    resultado = _desfasar(forma, caras, distancia, tangente=tangente, avisos=avisos, estricto=estricto)
+    if _borra_rosca(forma, resultado):
+        error, aviso = "Una rosca no se desfasa: editala › Holgura.", "⚠ El desfase borra la rosca: revisala"
+    elif _cambia_de_mas(forma, resultado, caras, float(distancia)):
+        error, aviso = "⚠ El desfase rompe la pieza: probá menos", "⚠ El desfase cambió mucho la pieza: revisá"
+    else:
+        return resultado
+    if estricto:
+        raise geo.ErrorGeometria(error)
+    if avisos is not None:
+        avisos.append(aviso)
+    return resultado
+
+
+def _desfasar(forma, caras, distancia, *, tangente, avisos, estricto):
     """Offset Face / Press Pull sobre caras: mueve las caras a lo largo de su normal (positivo = hacia
     afuera, agrega material) y extiende las vecinas. tangente: arrastra las caras tangentes; una cara plana
     con empalmes en el borde se traslada con ellos, como Fusion (B-434)."""
@@ -5431,7 +5477,7 @@ def desfasar_caras(forma, caras, distancia, *, tangente=True, avisos=None):
     if tangente and len(todas) > len(caras) and any(_plano_de_cara(c) is None for c in caras):
         paredes = _paredes(todas, caras)
         if len(paredes) < len(todas) and (rehecho := _desfase_con_empalmes_de_base(forma, paredes, caras, dist,
-                                                                                    avisos)) is not None:
+                                                                                    avisos, estricto)) is not None:
             return rehecho
     if not con_filete and (rapido := _cilindro_directo(forma, todas, dist)) is not None:
         return rapido
@@ -5444,8 +5490,9 @@ def desfasar_caras(forma, caras, distancia, *, tangente=True, avisos=None):
         cadena = caras_en_cadena(forma, todas, coplanares=False)
         curvas = [c for c in cadena if _contiene(todas, c) or _plano_de_cara(c) is None]
         if len(curvas) > len(todas):
-            rehecho = _desfase_con_empalmes_de_base(forma, _paredes(cadena, todas), todas, dist, avisos)
-            return rehecho if rehecho is not None else desfasar_caras(forma, curvas, dist, tangente=False, avisos=avisos)
+            rehecho = _desfase_con_empalmes_de_base(forma, _paredes(cadena, todas), todas, dist, avisos, estricto)
+            return rehecho if rehecho is not None else desfasar_caras(forma, curvas, dist, tangente=False, avisos=avisos,
+                                                                      estricto=estricto)
     resultado, dada_vuelta = None, False
     # B-280: con la otra mitad de una cara partida al lado, el kernel corre las dos; la extrusión deja el escalón
     if not con_filete and not _vecina_coplanar_suelta(forma, todas):
@@ -5458,6 +5505,10 @@ def desfasar_caras(forma, caras, distancia, *, tangente=True, avisos=None):
             resultado, dada_vuelta = _desfase_kernel(*partida, dist)
             if resultado is not None:
                 resultado = _juntar_curvas(resultado)
+    # B-2456: con la cara partida por una ranura, el kernel la rellenaba y subía la tapa entera, «ok»; la extrusión, no
+    if estricto and resultado is not None and all(_plano_de_cara(c) is not None for c in todas) \
+            and _cambia_de_mas(forma, resultado, caras, dist):
+        resultado, dada_vuelta = None, False
     if dada_vuelta:
         raise geo.ErrorGeometria(f"Desfase de {abs(dist):g} mm: da vuelta la cara.")
     if resultado is None:
@@ -5485,7 +5536,7 @@ def _paredes(cadena, elegidas):
     return [c for c in cadena if _contiene(elegidas, c) or not quieta(c)]
 
 
-def _desfase_con_empalmes_de_base(forma, curvas, elegidas, dist, avisos):
+def _desfase_con_empalmes_de_base(forma, curvas, elegidas, dist, avisos, estricto):
     """B-997: el kernel iguala el desfase de las caras tangentes, así que con la pared de un perno y el empalme de su base
     bajaba también la tapa de la placa. Como el traslado de B-434, el empalme conserva su radio y la placa queda: se quita
     el empalme, se desfasan las demás `curvas` y se vuelve a empalmar el borde nuevo. None si ninguna vecina agregada a las
@@ -5525,7 +5576,7 @@ def _desfase_con_empalmes_de_base(forma, curvas, elegidas, dist, avisos):
         raise geo.ErrorGeometria("⚠ El empalme de la base no se rehace")
     quedan = [c for c in curvas if not any(c.IsSame(e) for e, _r, _p in empalmes)]
     nuevas = [TopoDS.Face(x) for c in quedan for x in (geo.lista_occ(df.Modified(c)) or [c])]
-    movido = desfasar_caras(df.Shape(), nuevas, dist, tangente=False, avisos=avisos)
+    movido = desfasar_caras(df.Shape(), nuevas, dist, tangente=False, avisos=avisos, estricto=estricto)
     superficies = [BRep_Tool.Surface_s(c) for c in nuevas]
 
     def borde_nuevo(arista, planos):
