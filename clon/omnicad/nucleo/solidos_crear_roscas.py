@@ -602,11 +602,12 @@ def _candidatas_auto(familia, todas=False):
     return [datos_rosca(k) for k in (filas if todas else [k for k in filas if k not in _SUMADAS] or filas)]
 
 
-def analizar_rosca(cuerpo, cara=None, *, designacion=None, familia=None, interna=None, todas=False):
+def analizar_rosca(cuerpo, cara=None, *, designacion=None, familia=None, interna=None, version=1):
     """Lo que la Rosca de Fusion deduce de la cara antes de cortar: {"cara", "datos" (datos_rosca: el tamaño
     elegido o el automático de `familia` según el diámetro de la cara), "interna", "radio", "origen", "eje",
     "zmin", "zmax" (tramo axial de la cara)}. `cara=None`: la cilíndrica que mejor calza con la designación (o
-    la de mayor área). `todas`: ver `_candidatas_auto`."""
+    la de mayor área). `version` del automático (`version_tamano` de la receta): 2 mira todas las filas
+    (`_candidatas_auto`); 3, además, en un agujero elige entre las roscas que recibiría un eje."""
     if cara is None:
         candidatas = _caras_cilindricas(cuerpo)
         if not candidatas:
@@ -636,9 +637,26 @@ def analizar_rosca(cuerpo, cara=None, *, designacion=None, familia=None, interna
     else:
         clave_diam = "diametro_menor" if es_interna else "diametro"
         preferida = {"iso_metrica": "ISO métrica gruesa", "unificada": "Unificada UNC"}.get(familia or "iso_metrica")
-        datos = min(_candidatas_auto(familia, todas),
-                    key=lambda dt: (round(abs(2 * radio - dt[clave_diam]), 6), dt["norma"] != preferida,
-                                    dt["designacion"] in _SUMADAS))     # empate (Ø16 interior): la fila de siempre
+        filas = _candidatas_auto(familia, version >= 2)
+
+        def cercania(dt):
+            return (round(abs(2 * radio - dt[clave_diam]), 6), dt["norma"] != preferida,
+                    dt["designacion"] in _SUMADAS)     # empate (Ø16 interior): la fila de siempre
+
+        datos = min(filas, key=cercania)
+        if es_interna and version >= 3:
+            # B-2437: el agujero toma la rosca que recibiría un eje (la de paso normal de cada Ø) si su taladro está
+            # a medio paso o menos, aunque el agujero sea justo el de una fina (Ø18 = M20x2): así enroscan
+            normales, paso = {}, 0.0
+            for dt in sorted(filas, key=lambda dt: (dt["norma"] != preferida, dt["designacion"] in _SUMADAS)):
+                normales.setdefault(dt["diametro"], dt)
+            cerca = []
+            for _d, dt in sorted(normales.items()):
+                if dt["paso"] >= 0.7 * paso:      # fuera los Ø que solo vienen en paso fino (M38x1,5 entre M36 y M39)
+                    paso = max(paso, dt["paso"])
+                    if abs(2 * radio - dt["diametro_menor"]) <= dt["paso"] / 2:
+                        cerca.append(dt)
+            datos = min(cerca, key=cercania, default=datos)
     zmin, zmax = _tramo_axial(cara, o, z)
     return {"cara": cara, "datos": datos, "interna": es_interna, "radio": radio, "origen": o, "eje": z,
             "zmin": zmin, "zmax": zmax}
@@ -828,7 +846,7 @@ def rosca(cuerpo, cara=None, *, designacion=None, longitud=None, desfase=0.0, mo
     flancos al centro de la tolerancia de la clase (ISO 965-1 / ASME B1.1) y `holgura` (mm, radial) los corre
     más, para imprimir en 3D. El perfil es el de la familia: 60° (M, UN), 55° (G), 30° (Tr) o 29° (ACME); las
     cónicas (R, NPT) solo van cosméticas. `tabla`: ver `_perfil_clase`. Devuelve el cuerpo roscado."""
-    info = analizar_rosca(cuerpo, cara, designacion=designacion, familia=familia, interna=interna, todas=True)  # B-520
+    info = analizar_rosca(cuerpo, cara, designacion=designacion, familia=familia, interna=interna, version=3)  # B-520
     datos, o, z, radio = info["datos"], info["origen"], info["eje"], info["radio"]
     zmin, zmax = info["zmin"], info["zmax"]
     largo = (zmax - zmin - desfase) if longitud is None else float(longitud)
