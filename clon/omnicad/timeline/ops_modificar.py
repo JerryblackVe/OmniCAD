@@ -678,8 +678,10 @@ class OpEscala(Operacion):
 class OpDesfaseCara(Operacion):
     """Cara de desfase / Pulsar-tirar de Fusion [SLD-OFFSET-FACES]: mueve caras a lo largo de su normal."""
     TIPO, ETIQUETA, ICONO = "desfase_cara", "Desfase de cara", "⇱"
-    PARAMS = {"caras": [], "distancia": "1 mm", "tangente": True, "origen": ""}   # origen "pulsar_tirar": lo creó ese comando
+    PARAMS = {"caras": [], "distancia": "1 mm", "tangente": True, "origen": "",   # origen "pulsar_tirar": lo creó ese comando
+              "version_desfase": 2}
     EXPRESIONES = ("distancia",)
+    migrar_receta = _migrador("version_desfase")     # B-2456: un paso guardado abre igual, con aviso
 
     def dependencias(self):
         return _deps_refs(self.p["caras"]) - {self.id}
@@ -689,7 +691,8 @@ class OpDesfaseCara(Operacion):
             c = estado.cuerpo(cid)
             avisos = []                  # B-855: si el conteo no llegó, aviso de 1 renglón (la compuerta no rechaza)
             c.forma = _sm().desfasar_caras(c.forma, caras, ctx.evaluar(self.p["distancia"]),
-                                           tangente=self.p["tangente"], avisos=avisos)
+                                           tangente=self.p["tangente"], avisos=avisos,
+                                           estricto=_version_de(self.p, "version_desfase") == 2)
             for texto in avisos:
                 ctx.aviso(texto)
 

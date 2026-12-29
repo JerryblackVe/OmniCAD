@@ -783,7 +783,7 @@ def _migrador(*claves):
 
 # Versiones que no se conservan al editar ni al crear por `run_operation`: el paso pasa a las reglas de hoy (B-1464, SOLIDO-23)
 VERSIONES_QUE_SE_RENUEVAN = ("version_tope", "version_solevacion", "version_vaciado", "version_escala", "version_perfil",
-                               "version_calcomania")
+                             "version_calcomania", "version_desfase", "version_engrosar")
 
 
 def _version_de(p, clave, ultima=2):
