@@ -12,7 +12,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Lo principal
 - **Vaciado mucho más confiable:** salen muchas piezas que antes daban error y se corrigieron casos en que daba por buena una pieza casi maciza o mal vaciada.
-- **Solevación como en Fusion:** con rieles, cerrada, con línea central y con dirección, y avisa cuando la pared queda muy fina.
+- **Solevación más completa:** con rieles, cerrada, con línea central y con dirección, y avisa cuando la pared queda muy fina.
 - **Dibujar sobre caras curvas:** bocetos, Extruir, relieve y grabado sobre cilindros, conos y paredes curvas.
 - **Mover/copiar renovado:** flechas con enganche, punto de giro, teclado, guías y regla en vivo.
 - **Plugins mucho más capaces:** tarjetas, asas y dibujos propios; cada uno corre aislado y solo puede lo que aprobaste.
@@ -34,7 +34,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins, tarjetas que quedan abiertas:** aplican cada cambio al momento, con sus botones y un «Cerrar».
 - **Limpiar geometría:** botón en Boceto › MODIFICAR: borra curvas repetidas, cierra huecos de hasta 0,01 mm y une líneas alineadas; un Ctrl+Z lo deshace. Además ya no deforma curvas hechas de muchos tramos y respeta la tolerancia pedida. Las líneas centrales y de construcción ya no borran ni se funden con las normales, tampoco al limpiar desde un agente (antes por ahí borraba de más).
 - **Guardar un componente como malla:** clic derecho en un componente › Guardar como malla guarda solo sus cuerpos.
-- **Extruir superficie › A objeto:** ahora se elige «Solo la cara», «Extender caras» (el plano de la cara) o «Encadenar caras» (la cara y las que la rodean), como en Fusion.
+- **Extruir superficie › A objeto:** ahora se elige «Solo la cara», «Extender caras» (el plano de la cara) o «Encadenar caras» (la cara y las que la rodean).
 - **Plugins › leer una cara libre y cortar con muchas piezas a la vez:** una herramienta hecha con plugin puede preguntarle a cualquier cara (también curva o libre) el punto más cercano, hacia dónde mira y si cae dentro de ella, y juntar muchas piezas para cortar o unir con UNA sola operación.
 - **Plugins › asa en un punto calculado:** el asa de una herramienta hecha con plugin puede salir de un punto que la herramienta calcula con lo que hay en la tarjeta (por ejemplo el hueco entre dos copias o el borde de una cara), y lo sigue cuando se cambian los valores.
 - **Plugins › filas con una arista o un eje cada una:** en la tarjeta de un plugin, cada fila de un campo repetible puede pedir una arista, un eje, una cara o un punto elegido en la vista (se toca el botón de la fila y se elige; queda resaltado); y al renombrar un parámetro, las medidas escritas dentro de esas filas se actualizan solas.
@@ -118,7 +118,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Mover/copiar con el teclado:** con la tarjeta abierta, las flechas mueven la pieza (←→ X, ↑↓ Y, RePág/AvPág Z; 1 mm por toque, Mayús ×10, Alt ÷10) y con Ctrl giran de a 1°.
 - **Mover/copiar:** con el desplazamiento incremental prendido, junto a la tríada se ve «Salto 5 mm · 15°» (con su ayuda al pasar el mouse).
 - **Apoyar en el plano:** ahora podés elegir el plano o la cara plana donde apoyar el cuerpo; sin elegir, apoya en el piso.
-- **Mover/copiar:** «Alinear a» (un plano o una cara plana) alinea la tríada y las distancias y ángulos con sus ejes, como en Fusion.
+- **Mover/copiar:** «Alinear a» (un plano o una cara plana) alinea la tríada y las distancias y ángulos con sus ejes.
 - **Mover/copiar:** el punto de giro de «Definir punto de giro» se arrastra con el mouse y se engancha a esquinas, puntos medios y centros de cara.
 - **Mover/copiar:** al soltar una flecha o un anillo, un renglón avisa si lo movido choca con otro cuerpo; durante el arrastre no calcula nada.
 - **Mover/copiar:** Ctrl+Z dentro de la tarjeta deshace el último arrastre de una flecha o anillo, sin tocar el deshacer del documento.
@@ -182,7 +182,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ### Cambiado
 - **Cinta con nombres:** los botones muestran su nombre aunque la ventana no sea muy ancha; lo que no entra pasa al menú ▾ de su sección, sin perder ninguna herramienta (solo quedan íconos sueltos con letra muy grande en ventanas chicas).
 - **Vaciado, piezas sueltas:** si quedan, cada una es un cuerpo aparte.
-- **Solevación:** con «Dirección» entre dos círculos la pared sale como en Fusion. Lo guardado no cambia hasta que se edita.
+- **Solevación:** con «Dirección» entre dos círculos la pared sale bien. Lo guardado no cambia hasta que se edita.
 - **Bocetos más rápidos:** un boceto con cientos de curvas y cotas se redibuja antes, y una spline con desfase y una tangente o un punto fijo se arrastra con menos demora.
 - **Plugins incluidos:** al actualizar OmniCAD se actualizan solos, sin tocar los que cambiaste o quitaste; si piden un permiso nuevo, te lo preguntan.
 - **Plugins que no cargan:** OmniCAD avisa al abrir cuál fue.
@@ -229,7 +229,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins nativos:** instalar un plugin ya no guarda una segunda copia del paquete en disco (hasta 8 GiB de más); las copias de instalaciones anteriores se borran al abrir OmniCAD.
 - **Un solo motor 3D:** Preferencias ya no tiene la sección «Geometría»; OmniCAD usa solo OpenCascade, y los diseños guardados con el otro motor abren normal.
 - **Plugins:** un archivo que usa un plugin que no tenés activo ahora abre igual y se ve como lo guardaste; ese paso queda congelado y vuelve a calcularse al activar el plugin.
-- **Solevación:** una solevación cerrada (por ejemplo cuatro círculos en anillo) ya no se rechaza por un cruce falso; si el kernel no puede solevar, el aviso dice qué probar; el Ángulo de despegue ya no tiene signo, como en Fusion (−30° da lo mismo que 30°): antes un ángulo negativo iba hacia adentro y los archivos que lo tengan ahora abren con la solevación hacia afuera; su anillo va de 0° a 90°. La vista previa de un codo entre dos planos que se cruzan baja de ~85 a ~47 ms (Windows). Muchos perfiles que van girando más de 90° en total ya dan la pieza; «Tangente» y «Suave» contra un cilindro ya no dejan caras diminutas al unir y la pieza se puede vaciar.
+- **Solevación:** una solevación cerrada (por ejemplo cuatro círculos en anillo) ya no se rechaza por un cruce falso; si el kernel no puede solevar, el aviso dice qué probar; el Ángulo de despegue ya no tiene signo (−30° da lo mismo que 30°): antes un ángulo negativo iba hacia adentro y los archivos que lo tengan ahora abren con la solevación hacia afuera; su anillo va de 0° a 90°. La vista previa de un codo entre dos planos que se cruzan baja de ~85 a ~47 ms (Windows). Muchos perfiles que van girando más de 90° en total ya dan la pieza; «Tangente» y «Suave» contra un cilindro ya no dejan caras diminutas al unir y la pieza se puede vaciar.
 - **Engrosar superficies:** la solevación de círculo a rectángulo de la prueba baja de 9,9 a 2,6 s (Windows) sin perder la comprobación de cruces.
 - **Navegador y tarjetas:** íconos distintos para sólidos, superficies y mallas; el Navegador indica si la superficie está abierta o cerrada y cuántos triángulos tiene la malla.
 - **Voronoi orgánico:** más rápido, con celdas de tamaños distintos y pared mínima garantizada para imprimir.
@@ -271,7 +271,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Agentes (MCP y CLI):** mover un punto de una curva con desfase encadenado ya no corre la curva original.
 - **Combinar, Extruir y Agujero:** algunos cortes buenos se rechazaban con «da un imposible» y ahora salen.
 - **Vaciado:** ya no dice que salió bien cuando deja un lado sin vaciar o la pieza casi maciza; quitar la punta de un perno o nervio fino ya no deja el hueco mal calculado, y junto a biseles en la boca no quedan tiras de pared más finas que la pedida.
-- **Vaciado:** piezas con agujeros abocardados, rincones entrantes, una cadena tangente larga o un mango redondeado ahora se vacían como en Fusion.
+- **Vaciado:** piezas con agujeros abocardados, rincones entrantes, una cadena tangente larga o un mango redondeado ahora se vacían.
 - **Vaciado de placas con relieve:** ahora sale en segundos donde antes daba error o quedaba casi maciza.
 - **Cortar y unir:** en una ventana chica ya se ven el ancho y la profundidad sin bajar.
 - **Extrusión delgada:** una pared más gruesa que la curva ahora sale recortada; si no se puede, lo dice en un renglón.
@@ -327,7 +327,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Avisos al abrir el programa:** si algo falla (un plugin no carga), el aviso se ve en Inicio y no se apaga solo.
 - **Guardar:** el diálogo abre en Documentos o en la carpeta del último proyecto.
 - **Abrir sin placa de video:** en máquinas virtuales, escritorio remoto o un Windows recién instalado abre bien a la primera.
-- **Solevación con un riel:** en un codo la sección ahora gira siguiendo el riel (antes la pieza salía un 14 % más chica), y avisa cuando el riel tuerce la sección y la angosta. Si el riel hace girar la sección la pieza ya no se angosta de más, y con dos o más rieles la sección gira con el codo. Entre 45 y 135 grados las esquinas salen como en Fusion, los agujeros giran con la pieza y los giros de más de 90 grados ya no fallan. Tres perfiles con el del medio más angosto sobre una línea central curva ya se crean.
+- **Solevación con un riel:** en un codo la sección ahora gira siguiendo el riel (antes la pieza salía un 14 % más chica), y avisa cuando el riel tuerce la sección y la angosta. Si el riel hace girar la sección la pieza ya no se angosta de más, y con dos o más rieles la sección gira con el codo. Entre 45 y 135 grados las esquinas salen bien, los agujeros giran con la pieza y los giros de más de 90 grados ya no fallan. Tres perfiles con el del medio más angosto sobre una línea central curva ya se crean.
 - **Vaciado:** ya no entrega una pieza con bordes abiertos.
 - **Referencias al editar:** al cambiar una medida, un patrón o un corte anterior, los empalmes, chaflanes, vaciados, agujeros y bocetos siguen en la misma cara o arista, o el paso avisa. Un diseño guardado con la versión anterior conserva el aviso «Revisá» al abrirlo.
 - **Aviso «Revisá»:** si un paso pide que lo revises y está bien, abrirlo y aceptar quita el aviso.
@@ -366,7 +366,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Navegador y objetos vectoriales:** con la letra agrandada el Navegador se ensancha y no corta los nombres; la fila elegida ya no deja un bloque de color suelto y el panel de vectores muestra su ícono.
 - **Restricción de componentes:** los límites vacíos ya no aparecen marcados como error.
 - **Solevación con raíles:** las esquinas y los lados rectos de los perfiles ya no se redondean, y con varios raíles el volumen queda a menos de 1 % de lo esperado en las piezas medidas. El Empalme y el Vaciado vuelven a andar sobre esas piezas.
-- **Solevación cerrada:** el anillo queda liso, sin quiebre en el primer perfil. El ancho y el camino entre un perfil y el siguiente salen como en Fusion.
+- **Solevación cerrada:** el anillo queda liso, sin quiebre en el primer perfil. El ancho y el camino entre un perfil y el siguiente salen bien.
 - **Solevación, diseños guardados antes:** los que tienen raíles o son cerrados vuelven a abrir con la misma forma. Uno guardado antes avisa si algo se calcula distinto, y una línea central que rompe la pared de un tubo da error en vez de dejarlo abierto.
 - **Solevación:** una línea central muy curva ya da la pieza; «Aristas tangentes › Fusionar» deja una sola cara en perfiles como la ranura; si los raíles angostan la pieza más que un agujero, o «Tramos rectos» no se puede usar con raíl o línea central, lo avisa. Al reordenar o quitar perfiles, la condición de cada uno se va con él, y los errores dicen qué campo o qué perfil corregir. Un perfil con esquinas sobre una línea así ya no sale retorcido. Con perfiles que giran mucho la pared ya no sale abollada. «Fusionar» también une formas de distinta proporción y con rieles, y la pieza se puede vaciar; si unirlas deformaría la pared, queda como «Mantener».
 - **Análisis de isocurvas:** una isocurva ya no se dibuja por encima de un agujero chico.
@@ -507,7 +507,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Bocetos › figuras con un último clic inválido:** Arco de 3 puntos, Círculo de 3 puntos, Estrella, Línea desde el punto medio, Rectángulo (2 esquinas y desde el centro) y Polígono (inscrito, circunscrito y por arista) avisan del error y conservan los clics ya marcados; antes había que empezar la figura de nuevo.
 - **Mover/copiar › Girar con eje:** al arrastrar el asa, el cartel del visor muestra el mismo ángulo que la tarjeta (antes quedaba en «90 deg»).
 - **Barra de estado:** con dos o más componentes elegidos dice «2 Componentes», no «2 Componente».
-- **Mover/copiar › vista superior:** la flecha Y de la tríada apunta hacia +Y (hacia arriba de la pantalla), como en Fusion.
+- **Mover/copiar › vista superior:** la flecha Y de la tríada apunta hacia +Y (hacia arriba de la pantalla).
 - **Engrosar redondeado:** engrosar todas las caras de un perno con ranura da el mismo cuerpo esté donde esté; lejos del origen devolvía el perno tal cual más un cuerpo vacío, o fallaba. Engrosar con esquinas agudas todas las caras de un cuerpo cerrado ahora explica por qué no se puede y sugiere el tipo redondeado.
 - **Bocetos › área de un contorno de spline largo:** el área de un perfil cuyo borde es una spline con muchos puntos (por ejemplo un contorno trazado de una imagen) ya no sale menor que la real.
 - **Bocetos › tangente a un lado prolongado:** un círculo que ya es tangente a la prolongación de las líneas de un polígono (por ejemplo, afuera de un cuadrado) se resuelve sin cambios; antes decía «la geometría colapsa» y dejaba todo en un punto.
@@ -533,8 +533,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Combinar con una superficie:** cortar, unir o intersecar un sólido con una cara o una superficie ahora avisa en una línea que no tiene volumen y manda a Dividir cuerpo; antes daba «falló en el kernel» y, al intersecar, dejaba el sólido vacío sin avisar.
 - **Mover/copiar › Componentes:** la tarjeta pide «Elegir componente», muestra su nombre y se puede elegir tocándolo en el navegador.
 - **Preferencias:** aceptar sin editar ya no borra tus atajos ni tu cinta, «Exportar» e «Importar espacio de trabajo» vuelven a pedir el archivo, y en Atajos buscar ya no deja editar un comando oculto, «Volver al de fábrica» no falla sin fila elegida y un choque de teclas se explica igual en Aplicar y Aceptar.
-- **Mover/copiar › Girar con eje:** al girar alrededor de un eje, la pieza muestra una sola manija sobre un círculo punteado con marcas cada 90° y el cartel con los grados, como Fusion.
-- **Mover/copiar › tríada según la vista:** mirando de frente a un eje (vista superior, frontal o lateral) la tríada deja solo los otros dos ejes, el plano entre ellos y un arco de giro, como Fusion; en la vista inclinada sigue completa.
+- **Mover/copiar › Girar con eje:** al girar alrededor de un eje, la pieza muestra una sola manija sobre un círculo punteado con marcas cada 90° y el cartel con los grados.
+- **Mover/copiar › tríada según la vista:** mirando de frente a un eje (vista superior, frontal o lateral) la tríada deja solo los otros dos ejes, el plano entre ellos y un arco de giro; en la vista inclinada sigue completa.
 - **Mover/copiar › enganche:** al arrastrar la tríada libre, un anillo azul marca el punto de otro cuerpo al que se engancha.
 - **Plugins con dibujo lento:** si la vista previa de un plugin tarda, el plugin ya no se detiene: la tarjeta sigue abierta y el dibujo aparece cuando está listo.
 - **Cajas de valor de las asas:** en un patrón o con la previa de un plugin van al lugar libre más cercano, sin tapar la pieza ni sus copias, aunque la vista esté muy cerca. Si no queda ningún lugar libre, quedan junto a su asa.
@@ -557,13 +557,13 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Guardar:** un diseño con un paso de plugin que no puede leer su archivo (no lo elegiste en esta PC) conserva la foto buena del paso en vez de reemplazarla por el error.
 - **Derivación:** un diseño que trae una derivación a un archivo que no elegiste en esta PC no lo lee (tampoco de la red) hasta que lo elijas; antes lo abría sin avisar.
 - **Componentes desde el menú:** «Crear componentes a partir de cuerpos» ahora crea un componente por cada cuerpo elegido (antes juntaba todos en uno), en un solo paso de deshacer.
-- **Abrir un .f3d:** un ensamble de Fusion se abre con sus componentes (cada pieza en el suyo, con su nombre y sus copias), no como cuerpos sueltos.
-- **Exportar STEP:** el archivo lleva los componentes (también anidados) y el nombre de cada cuerpo, como Fusion; al abrirlo de nuevo quedan igual.
+- **Abrir un .f3d:** un ensamble se abre con sus componentes (cada pieza en el suyo, con su nombre y sus copias), no como cuerpos sueltos.
+- **Exportar STEP:** el archivo lleva los componentes (también anidados) y el nombre de cada cuerpo; al abrirlo de nuevo quedan igual.
 - **Navegador:** un componente anclado ahora muestra «(anclado)» en su fila, igual que «(fijo)».
 - **Componentes:** crear un componente por cada cuerpo con 150 cuerpos tarda unos 4 s en vez de 24 s, y fijar un componente tarda 0,3 s en vez de 1,5 s (Windows, mismo diseño de prueba).
 - **Navegador:** con un tema oscuro y un fondo de visor claro (o al revés), los íconos de las carpetas y del engranaje se ven de nuevo.
 - **Ensamblar:** una pieza unida a un componente lo sigue siempre al mover ese componente con otra unión, sin importar cuál unión se creó primero. Un corte o una unión sobre cuerpos de un componente también lo sigue al accionar una unión. «Fijar / liberar» también funciona con componentes que no creó «Nuevo componente» (extrusiones, copias, STEP).
-- **Mover/copiar:** «Punto a punto», «Punto a posición» y «Rotar» sin datos ya no muestran un error rojo: piden el punto o el eje y Aceptar queda gris, como en Fusion.
+- **Mover/copiar:** «Punto a punto», «Punto a posición» y «Rotar» sin datos ya no muestran un error rojo: piden el punto o el eje y Aceptar queda gris.
 - **Mover/copiar (velocidad):** al arrastrar, el cuerpo se ve moverse al instante: su malla ya hecha se mueve en lugar de volver a calcularse (esfera: 63 ms → 0,5 ms por cuadro, medido).
 - **Tarjetas:** los mensajes de error llevan un solo ícono, ya no «✖ ⚠» juntos.
 - **Plugins:** al elegir un plugin, sus botones (Actualizar, Eliminar…) aparecen en su lugar de inmediato, ya no se ven un instante encima del texto de arriba.
@@ -591,8 +591,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Vaciado:** ya podés abrir una cara lateral curva al vaciar hacia adentro una solevación de círculo a rectángulo. En una solevación de secciones desfasadas, un espesor que el motor no puede calcular ya no deja la app esperando 15 minutos: avisa en 1 renglón «No se pudo vaciar» a los pocos segundos, también cuando se quita una cara. En superficies onduladas ya no se queda calculando sin fin; si la pared no entra, lo dice. En piezas con aristas redondeadas ya podés ahuecar la tapa sin apagar «Cadena tangente»; avisa que no la aplicó.
 - **Engrosar:** si no se puede comprobar el resultado, Aceptar deja el documento como estaba y muestra el error en el panel.
 - **Solevación:** con «Selección de cadena» el carril y las curvas de boceto suman todos sus tramos tangentes, la solevación cerrada acepta un carril en lazo (un toro) y la vista previa ya no deja elegir sus propias aristas como carril.
-- **Solevación:** los perfiles circulares coaxiales conservan el ángulo al cambiar el peso de despegue, y Superficie rechaza las láminas cuando detecta paredes que se cruzan. Con «Dirección» o un peso en perfiles con esquinas (cuadrado, rectángulo, triángulo) el sólido y la superficie salen iguales que en Fusion (mismo volumen y área), y en el perfil final la pared llega desde adentro como en Fusion.
-- **Bocetos:** la Línea y las demás herramientas se enganchan a cualquier punto del modelo (centros y puntos de otros bocetos, vértices, medios y centros de aristas, origen y construcción) y se resalta con su nombre; en Boceto 3D el punto queda ligado y sigue al modelo, y sin Boceto 3D se proyecta solo, como en Fusion. La polilínea sirve de línea central de una solevación. Un solo Deshacer borra la figura y los puntos que proyectó.
+- **Solevación:** los perfiles circulares coaxiales conservan el ángulo al cambiar el peso de despegue, y Superficie rechaza las láminas cuando detecta paredes que se cruzan. Con «Dirección» o un peso en perfiles con esquinas (cuadrado, rectángulo, triángulo) el sólido y la superficie salen con el volumen y el área correctos, y en el perfil final la pared llega desde adentro.
+- **Bocetos:** la Línea y las demás herramientas se enganchan a cualquier punto del modelo (centros y puntos de otros bocetos, vértices, medios y centros de aristas, origen y construcción) y se resalta con su nombre; en Boceto 3D el punto queda ligado y sigue al modelo, y sin Boceto 3D se proyecta solo. La polilínea sirve de línea central de una solevación. Un solo Deshacer borra la figura y los puntos que proyectó.
 - **Plugins:** botón «Plugins…» en Utilidades › Complementos y en Secuencias de comandos; el selector recuerda la carpeta (o abre en Descargas), la confirmación se entiende en 1 renglón y avisa si el plugin hace lento el arranque.
 - **Asistente IA:** con OpenCode y Claude Code el segundo mensaje de un chat ya no falla con «Location not found».
 - **Asistente IA:** si el modelo elegido no anda con tu cuenta (Codex con ChatGPT), te dice que elijas otro de la lista.
@@ -636,14 +636,14 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Texto:** el panel Carácter sigue el tamaño de letra y el marco del texto se puede acotar.
 - **Navegador:** arrastrá cuerpos a grupos, renombrá varios a la vez y elegí un plano tapado por la pieza clicando su nombre.
 - **Exportar:** cada cuerpo sale con su nombre y su color, y lo oculto no se exporta.
-- **Más ordenado:** planos de construcción chicos como Fusion, grilla que sigue la vista y fondo del visor a elección.
+- **Más ordenado:** planos de construcción chicos, grilla que sigue la vista y fondo del visor a elección.
 - **Para agentes:** 458 herramientas MCP/CLI, y leer la escena de una pieza grande tarda 0,01 s (antes 7,4 s).
 
 ### Corregido
 - **Asistente IA:** con OpenCode 2.3 o más nuevo ya no falla con «Agent not found: "omnicad"».
 - **Sólido:** Cara de desfase, Empalme hasta la punta, Unir y Roscas dan el mismo resultado en la previa y al Aceptar.
 - **Sólido:** Vaciado, Pulsar/tirar y Desfase de superficie andan en un perno con ranura, y Cortar con holgura ya no falla según dónde está la pieza.
-- **Archivos .f3d de Fusion:** se abren con sus componentes y los bocetos ligados a su bloque, sin cuerpos sueltos.
+- **Archivos .f3d:** se abren con sus componentes y los bocetos ligados a su bloque, sin cuerpos sueltos.
 - **Arreglos:** menos congelamientos al cambiar el tema, Convertir malla sin triángulos rotos, Limpiar malla avisa en vez de agotar la memoria y menos errores al editar plugins.
 
 ## [0.3.1] — 2026-11-30
@@ -657,12 +657,12 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Agregado
 - **Ensamblar**: la restricción de componentes muestra su vista previa al pasar el cursor sobre la cara, el eje o el plano, antes de elegir, y avisa los conflictos con las uniones.
-- **Campos a la vista**: Barrido (conicidad y torsión), Nervio, Red, Desmoldeo y Empalme muestran en el diálogo opciones que antes estaban escondidas en «Más opciones», en el orden de Fusion.
+- **Campos a la vista**: Barrido (conicidad y torsión), Nervio, Red, Desmoldeo y Empalme muestran en el diálogo opciones que antes estaban escondidas en «Más opciones».
 - **Preferencias › «Asas y superposiciones»**: color, tamaño y opacidad de lo que se dibuja sobre el visor (asas, flechas
   y superposiciones), también por MCP/CLI.
-- **Anillo de ángulo como el de Fusion** para el ángulo de Extruir, la torsión del Barrido, el giro de la Revolución y el
+- **Anillo de ángulo** para el ángulo de Extruir, la torsión del Barrido, el giro de la Revolución y el
   ángulo de despegue de la Solevación (anillo de 360° con marcas cada 90° y caja de valor al pasar el ratón).
-- **Asas nuevas y más parecidas a Fusion**: flecha del Peso de despegue en cada perfil de la Solevación, asa-puntero azul
+- **Asas nuevas y más claras**: flecha del Peso de despegue en cada perfil de la Solevación, asa-puntero azul
   para el radio del Empalme, asas para los desfases y el giro del Repujado, y flechas del manipulador ámbar con contorno
   oscuro que salen hacia afuera de la cara. La caja de valor de las asas tiene el «⋮» de parámetros y los sugiere al
   teclear.
@@ -681,12 +681,12 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
   toros, aristas y «Todas las caras»), con tabla de filas, nombre y desfase por fila, límites de desfase y «Usar desfase
   como apoyo».
 - **Construir**: `get_scene_info` informa planos, ejes, puntos y SCU; la curva de fusión toma aristas del modelo.
-- **Rosca**: tolerancias con las tablas de Fusion (incluidas las métricas poco comunes), tamaño inicial con tabla para
-  ANSI, GB y GOST, y previa que deja en azul la cara elegida y las crestas, con la hélice como en Fusion.
+- **Rosca**: tolerancias con tablas completas (incluidas las métricas poco comunes), tamaño inicial con tabla para
+  ANSI, GB y GOST, y previa que deja en azul la cara elegida y las crestas, con la hélice.
 - **Linux**: la app y las pruebas andan en Linux (tipografías sustitutas para Arial y Times New Roman, cierre completo
   con `xvfb-run`).
 - **Importar**: un STEP o IGES se lee en un proceso aparte; un archivo alterado da un error claro en vez de cerrar la
-  app, y cada ocurrencia «Nombre:N» de un STEP de Fusion es un componente.
+  app, y cada ocurrencia «Nombre:N» de un STEP es un componente.
 - **Caza automática de errores**, con temas nuevos como «pieza real», y `probar_todo` para correr todas las pruebas
   automáticas con un solo comando.
 - MCP/CLI: 421 herramientas en 17 grupos (eran 386).
@@ -702,13 +702,13 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
   un comando redibuja el visor una sola vez.
 - **Ventana más fluida**: abrir un STEP pesado deja de congelarla (de 616 s a 91 s en una impresora completa); las
   previas de Engrosar, Desfase de superficie y desfase de caras con rosca modelada van a un proceso aparte.
-- Extruir con el perfil dibujado sobre la cara de un cuerpo arranca en «Unir», como Fusion; el tamaño de la Rosca pone
+- Extruir con el perfil dibujado sobre la cara de un cuerpo arranca en «Unir»; el tamaño de la Rosca pone
   el diámetro de toda la cara, también fuera del tramo roscado.
 - Las asas de Empalme, Chaflán, Vaciado, Engrosar, Pulsar/tirar, Desfases, Inclinación y Extruir frenan en el límite de
   la pieza y avisan dónde y por qué.
 - Con el boceto abierto, el panel del comando va a la izquierda de la paleta y no tapa el Aceptar.
 - Los deslizadores de Isocurva y Curvatura en peine topan en 20 y aceptan decimales tecleados.
-- Los textos que ve el usuario (errores, ayudas y sugerencias) ya no nombran a Fusion.
+- Los textos que ve el usuario (errores, ayudas y sugerencias) ya no nombran a otros programas.
 - Los análisis de INSPECCIONAR no cortan, rayan ni pintan cuerpos ocultos.
 
 ### Corregido
@@ -717,7 +717,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Rosca**: el agujero con rosca modelada ACME (por ejemplo 1/2-10) ya no falla con «tangente a una pared».
 - **Boceto**: arrastrar un punto totalmente restringido ya no deforma el perfil; el desfase de splines, elipses y
   ranuras queda totalmente restringido; Escala, Mover, Copiar/Pegar y Recortar ya no rompen un perfil con chaflán ni
-  dejan restricciones sueltas; las cotas de ángulo y de distancia entre líneas no paralelas se rechazan como en Fusion;
+  dejan restricciones sueltas; las cotas de ángulo y de distancia entre líneas no paralelas se rechazan;
   Supr borra el resto cuando el recuadro toma el origen.
 - **Sólido**: Vaciado con un espesor que cruza la pared, Barrido con una conicidad que hace crecer el perfil, un agujero
   que vacía el cuerpo y empalmes o chaflanes que rellenan la cavidad dan un error claro en vez de un resultado malo o un
@@ -729,7 +729,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
   desmoldeo con ángulo negativo inclina la pared ya recortada.
 - **Ensamblar**: las uniones en arista circular y las de inicio/fin de una arista recta siguen al cuerpo al girar el
   padre; el componente hijo y el agujero creados después de una unión la siguen al accionarla.
-- **Rosca**: sobre un eje más fino que el núcleo o una cara más gruesa que la rosca se comporta como Fusion; la clase sin
+- **Rosca**: sobre un eje más fino que el núcleo o una cara más gruesa que la rosca se comporta bien; la clase sin
   tabla modela el diámetro mayor en el centro de la tolerancia; un tamaño extremo o una holgura negativa dan un mensaje
   claro.
 - **Construir**: un plano en ángulo no salta al girar la arista, un SCU con X paralelo a Z y un punto entre aristas que
@@ -744,8 +744,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
   revoluciones, agujeros, empalmes, chaflanes y patrones en una pieza con historial. Trae un banco de 30 piezas con
   respuesta conocida, `compare_to_mesh` y un Mapa de desviación (INSPECCIONAR) para ver dónde la pieza difiere de la
   malla.
-- **Parámetros** con lector propio de expresiones (sin `eval`), 35 familias de unidades, funciones y constantes como
-  Fusion, parámetros del modelo y de usuario, y diálogo nuevo; renombrar un parámetro actualiza pasos, cotas, textos y
+- **Parámetros** con lector propio de expresiones (sin `eval`), 35 familias de unidades, funciones y constantes, parámetros del modelo y de usuario, y diálogo nuevo; renombrar un parámetro actualiza pasos, cotas, textos y
   configuraciones.
 - **CONSTRUIR** completo: planos, ejes y puntos con todos sus modos en un panel común, con el panel de información
   compartido.
@@ -754,7 +753,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
   entorno y centro de masa. Incluye **Sustainability Insights** (huella de carbono con materiales propios) y grupos de
   caras.
 - **Texto sobre una curva** y su extrusión: cada letra y cada curva forman sus perfiles aparte, con espaciado y altura
-  por fuente como Fusion (`Text_height` queda como parámetro).
+  por fuente (`Text_height` queda como parámetro).
 - **Boceto**: ayudas de dibujo («sketch inteligente»: alineaciones, intersecciones, paralela y colineal, alternar y
   bloquear), paneles de Simetría, Desfase con signo y vista previa viva, Escala, Mover/copiar y patrones circular y
   rectangular; restricciones auditadas y tangente con arcos en 2D y 3D; «Atenuar el resto» en proyecciones perdidas.
@@ -782,14 +781,14 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ### Cambiado
 - Las booleanas (Unir, Cortar, Intersecar) comprueban cuánto comparten las piezas y avisan o fallan en vez de dar un
   resultado malo en silencio; el volumen de formas libres finas (una lente de dos esferas) se integra con más precisión.
-- El texto nuevo mide su altura como la «A» de su fuente, como Fusion.
+- El texto nuevo mide su altura como la «A» de su fuente.
 - Un error de geometría llega entero al panel («No se pudo calcular la vista previa: …») y no se corta a 200 caracteres.
 - Cancelar una vista previa pesada ya no mata el proceso de cálculo: la respuesta se descarta y la siguiente espera su
   turno.
 
 ### Corregido
 - Escribir un ángulo enorme en un comando con asa de giro ya no traba la ventana.
-- Cortes, roscas, patrones, normales y curvas medidos contra Fusion real (B-118, B-122, B-151, BOC-50, BOC-76, PAT-1 y
+- Cortes, roscas, patrones, normales y curvas medidos contra valores de referencia (B-118, B-122, B-151, BOC-50, BOC-76, PAT-1 y
   SUP-23, entre otros); un cuerpo que pasa a otro componente ya no se mueve dos veces con la unión (B-108).
 - Texto en curva: una letra tocada por otra curva sigue siendo letra y las cintas diminutas que sobran ya no se
   extruyen (B-132 a B-137).
@@ -809,8 +808,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
   vuelta atrás, «esto» = lo que tenés seleccionado, vistas «Antes» y «Después», instrucciones propias (generales y por
   proyecto), acceso a todas las herramientas sin gastar contexto, modelos y esfuerzo automáticos en Preferencias,
   tres puntos animados mientras piensa y respuestas a «¿cómo se hace…?» con la ayuda local (`search_help`).
-- **Boceto** (fases 0 a 9 del plan, como Fusion): rehacer propio, Suprimir y Voltear; AutoConstrain completo con su
-  diálogo (conflictos visibles en rojo, F5 «Qué choca»); cotas como Fusion (driven, nombres, entre curvas, modo
+- **Boceto** (fases 0 a 9 del plan): rehacer propio, Suprimir y Voltear; AutoConstrain completo con su
+  diálogo (conflictos visibles en rojo, F5 «Qué choca»); cotas (driven, nombres, entre curvas, modo
   centro/tangente, cuadrante del ángulo, menú previo con clic derecho, todas arrastrables); dibujar con precisión,
   modificar, patrones y proyección asociativa; splines con manijas y peine de curvatura; sección de malla y Boceto 3D;
   inferencia de tangentes, perpendiculares y horizontales en más herramientas; clic derecho para salir de la herramienta.
@@ -820,10 +819,10 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
   retícula volumétrica (gyroid, Schwarz P/D), reconocer funciones, buscar componentes similares, conjuntos de selección,
   preajustes de comandos, Consejos de diseño y primitivas sobre cualquier plano o cara.
 - **OmniKernel** como segundo motor geométrico, elegible en Preferencias.
-- Insertar derivación asociativa (`insert_derive`), Guardar como malla como Fusion (`export_mesh`), menús del
-  navegador como Fusion (componente raíz y opciones del cuerpo), opacidad, aislar, Aspecto y material desde el menú
+- Insertar derivación asociativa (`insert_derive`), Guardar como malla (`export_mesh`), menús del
+  navegador (componente raíz y opciones del cuerpo), opacidad, aislar, Aspecto y material desde el menú
   del cuerpo; ola ANIMACIÓN del MCP/CLI.
-- Tubería, Bobina (tipo Espiral) y Repujado como Fusion (cadena tangente, alineación, invertir normal).
+- Tubería, Bobina (tipo Espiral) y Repujado (cadena tangente, alineación, invertir normal).
 - Rendimiento: detección de perfiles en Rust (un boceto con 200 «W»: 3,9 s → 0,3 s), render CPU que tesela según los
   píxeles (80 álabes: 17,9 s → 2,7 s), unión de cuerpos que mide por cajas y caras (booleanas de 3-8 s → ~10 ms),
   solver de bocetos más rápido, memoria por paso y autoguardado en hilo.
@@ -861,7 +860,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
   «En este diseño» y editor de materiales, en Diseño y en RENDERIZAR; la veta de la madera se ve y corre a lo largo
   de cada pieza.
 - **Calcomanías**: sobre caras curvas (cilindro desarrollado por arco, caras tangentes), panel completo y gizmo de
-  seis controles como Fusion; atadas a su cuerpo (se mueven, se ocultan y se suprimen con él), con carpeta propia en
+  seis controles; atadas a su cuerpo (se mueven, se ocultan y se suprimen con él), con carpeta propia en
   el navegador y herramientas MCP/CLI (`set_decal`, `decal_view`); ahora también se dibujan en RENDERIZAR.
 - Roscas y tolerancias: familias de rosca, clases ISO 965 / ASME B1.1, ajustes ISO 286 y Agujero con holgura,
   cónico, Hasta y Referencias.
@@ -872,9 +871,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - Desfase de caras, aristas y curvas de boceto, Quitar empalmes, reordenar pasos (`move_feature`), repujado en varias
   caras, Apoyar en el plano y exportar líneas ocultas a SVG.
 - Texto: panel Carácter (kerning, inclinación, escalas, versalitas, subrayado/tachado) y editor de texto con cursor.
-- Navegador: selección sincronizada con la vista, menús contextuales de grupo, boceto y calcomanía como Fusion,
+- Navegador: selección sincronizada con la vista, menús contextuales de grupo, boceto y calcomanía,
   buscador por nombre; tira de comandos sugeridos, globo de ayuda con imagen, menú «Más» y buscador en Preferencias.
-- Abrir `.f3d` de Fusion con cada componente en su lugar y las copias como instancias.
+- Abrir `.f3d` con cada componente en su lugar y las copias como instancias.
 - Guardado y recuperación: pregunta «¿Guardar los cambios?» al cerrar, crear o abrir; autoguardado que se borra al
   guardar bien; diálogo «Documentos recuperados»; informes de error por sesión.
 - MCP/CLI: boceto completo, ensamble, chapa y materiales; 190 herramientas en 13 grupos (eran 80 en 8 grupos).
@@ -910,7 +909,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - Aviso de cotas por parámetro.
 
 ### Cambiado
-- El patrón plano de chapa pasa a su propio modo, como en Fusion.
+- El patrón plano de chapa pasa a su propio modo.
 - README con cómo descargar los instaladores y listas de brechas de otros programas.
 
 ## [0.1.0] — 2026-10-09
