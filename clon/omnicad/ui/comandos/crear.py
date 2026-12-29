@@ -680,7 +680,7 @@ def _lista_designaciones(v, clave_tipo, automatico):
         d: d.split(" ", 1)[1] if fam in sc.tablas_rosca.FAMILIAS else d for d in des}
 
 
-def _campos_rosca(clave_tipo, familias, visible, defectos, automatico=False, clases=True, grupo=None, seccion=None, tipos=None, clase_avanzada=False):
+def _campos_rosca(clave_tipo, familias, visible, defectos, automatico=False, clases=True, grupo=None, seccion=None, tipos=None, finos_avanzados=False):
     """Tipo, Tamaño (uno por familia), Designación (lista viva) y Clase (si la familia tiene). `defectos`: valores
     iniciales (lo recordado); `automatico`: el tamaño puede ser «Automático» (según la cara); `tipos(v)`: lista viva de tipos."""
     sc = _sc()
@@ -696,11 +696,11 @@ def _campos_rosca(clave_tipo, familias, visible, defectos, automatico=False, cla
         tamanos.append(Opciones(f"tam_{fam}", "Tamaño", opciones, defecto=defecto, visible_si=de_fam, grupo=grupo, seccion=seccion))
         if clases and fam in _CLASES:
             clase_por_fam.append(Opciones(f"clase_{fam}", "Clase", _CLASES[fam], defecto=defectos.get(f"clase_{fam}", "auto"),
-                                          grupo=grupo, seccion=seccion, avanzado=clase_avanzada, visible_si=lambda v, fam=fam, de_fam=de_fam: de_fam(v) and
+                                          grupo=grupo, seccion=seccion, avanzado=finos_avanzados, visible_si=lambda v, fam=fam, de_fam=de_fam: de_fam(v) and
                                           clases(v) if callable(clases) else de_fam(v)))
     des = OpcionesVivas(f"des_{clave_tipo}", "Designación", lambda v: _lista_designaciones(v, clave_tipo, automatico),
                         defectos.get(f"des_{clave_tipo}") or ("auto" if automatico else ""), visible_si=visible, grupo=grupo,
-                        seccion=seccion)
+                        seccion=seccion, avanzado=finos_avanzados)    # Rosca (UX-5): «Modelado» y su holgura ocupan su lugar
     return [*campos, *tamanos, des, *clase_por_fam]
 
 
@@ -1133,12 +1133,12 @@ class Rosca(Comando):
         modelada = lambda v: bool(v.get("modelada"))  # noqa: E731
         recuerdo = dict(Rosca._recuerdo)
         return [Seleccion("caras", "Caras", {"cara"}, maximo=None),
-                Casilla("modelada", "Modelado"),
+                Casilla("modelada", "Modelado", True),  # nace tildada (pedido de Gerardo); la API sigue cosmética
                 Casilla("largo_completo", "Longitud completa", True, avanzado=True),
                 Expresion("desfase", "Desfase", "0 mm", visible_si=lambda v: not v.get("largo_completo"), avanzado=True),
                 Expresion("longitud", "Longitud", "10 mm", visible_si=lambda v: not v.get("largo_completo"), avanzado=True),
                 Personalizado("biblioteca", "Biblioteca", self._fila_biblioteca, avanzado=True),
-                *_campos_rosca("tipo_rosca", _familias(), lambda v: True, recuerdo, automatico=True, clase_avanzada=True,
+                *_campos_rosca("tipo_rosca", _familias(), lambda v: True, recuerdo, automatico=True, finos_avanzados=True,
                                tipos=lambda v: _tipos_rosca(v, ctx)),
                 Info("info_rosca", "Detalle de rosca", self._info, compacta=True),
                 Opciones("mano", "Dirección", {"derecha": "Mano derecha", "izquierda": "Mano izquierda"}, avanzado=True),
@@ -1148,6 +1148,14 @@ class Rosca(Comando):
 
     def al_cambiar(self, panel, clave):
         _ver_holgura(panel, clave)
+
+    def texto_error(self, texto, valores):
+        if valores.get("modelada"):
+            if "vueltas" in texto:
+                return "Rosca muy larga: destildá «Modelado»."
+            if "rosca cosmética" in texto:       # el kernel no pudo: la cosmética no corta nada
+                return "No se pudo modelar: destildá «Modelado»."
+        return texto
 
     def oculta_seleccion(self, valores):
         return bool(valores.get("modelada"))      # B-297: la cara elegida no tiñe la rosca modelada

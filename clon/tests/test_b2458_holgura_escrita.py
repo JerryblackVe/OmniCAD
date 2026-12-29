@@ -53,7 +53,7 @@ def _abrir(v, clave):
     h = hits(_refs(v.sesion_de_prueba, filtro, "cara", cuerpo)[0], v.doc.estado_final)[0]
     if clave == "rosca":
         q.set_valor("caras", [h])
-        q.widgets["modelada"].click()
+        assert q.valores["modelada"]          # la tarjeta nueva ya la trae
     else:
         h["punto"] = (60, 0, 12)
         q.set_valor("colocacion", [h])

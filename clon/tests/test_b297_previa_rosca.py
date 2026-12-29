@@ -39,6 +39,8 @@ def test_b297_previa_modelada_muestra_material_y_restaura_seleccion(tmp_path):
         original = v.doc.estado_final.cuerpos[cid].forma
         panel = v.ejecutar_comando(CATALOGO["rosca"]())
         QTest.qWait(200)
+        casilla = panel.widgets["modelada"]      # nace tildada: se destilda para empezar por la cosmética
+        QTest.mouseClick(casilla, Qt.LeftButton, pos=QPoint(8, casilla.height() // 2))
         cara = next(c for c in refs.subformas(original, "cara") if refs.firma_cara(c).get("geom") == "cilindro")
         firma = refs.firma_cara(cara)
         punto = v.visor.proyectar(np.array(firma.get("centro", firma.get("medio"))))
@@ -49,7 +51,6 @@ def test_b297_previa_modelada_muestra_material_y_restaura_seleccion(tmp_path):
         _esperar_previa(panel)
         assert not panel._previa_pesada(panel.ultima_op)     # la cosmética no corta nada: sigue en la ventana
 
-        casilla = panel.widgets["modelada"]
         QTest.mouseClick(casilla, Qt.LeftButton, pos=QPoint(8, casilla.height() // 2))
         assert panel.valores["modelada"]
         # P-78: cortar la hélice congelaba la ventana (M20×100: 25 s); su previa sale del proceso aparte

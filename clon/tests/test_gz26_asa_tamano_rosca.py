@@ -2,7 +2,7 @@
 muestra Desfase y Longitud, B-497)."""
 import numpy as np
 import pytest
-from PySide6.QtCore import QEvent, QPoint, QPointF, QSettings, Qt
+from PySide6.QtCore import QEvent, QPointF, QSettings, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -129,9 +129,7 @@ def test_h113_arrastrar_actualiza_designacion_y_cilindro_en_el_visor(perno):
     ventana, panel = perno
     panel.set_valor("tam_iso_metrica", "M20")
     panel.set_valor("des_tipo_rosca", "M20x2.5")
-    casilla = panel.widgets["modelada"]
-    QTest.mouseClick(casilla, Qt.LeftButton, pos=QPoint(8, casilla.height() // 2))
-    assert panel.valores["modelada"]
+    assert panel.valores["modelada"]          # la tarjeta nueva ya la trae tildada
 
     def esperar_previa():
         for _ in range(1500):
