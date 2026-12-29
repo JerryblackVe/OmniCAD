@@ -126,6 +126,7 @@ def test_la_ventana_la_dibuja_en_la_previa_y_despues_de_aceptar(tmp_path):
     try:
         v.show()
         panel = v.ejecutar_comando(CATALOGO["rosca"]())
+        panel.set_valor("modelada", False)     # nace tildada: la sombra es de la cosmética
         refs, _ = _refs(s, "%CYLINDER", "cara", "eje")
         panel.set_valor("caras", list(hits(refs, v.doc.estado_final)))
         QTest.qWait(400)

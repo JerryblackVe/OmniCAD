@@ -466,6 +466,10 @@ class Comando:
         Se calcula junto con la vista previa del modelo (no en cada movimiento del ratón)."""
         return None
 
+    def texto_error(self, texto, valores):
+        """El error del cálculo dicho con los controles de esta tarjeta (p. ej. «destildá «Modelado»»)."""
+        return texto
+
     def oculta_seleccion(self, valores):
         """True si, con estos valores, la vista previa reemplaza lo elegido (p. ej. la rosca modelada) y el resalte de
         la selección taparía su material: el panel lo quita mientras dure la previa."""
@@ -2958,6 +2962,8 @@ class PanelComando(QFrame):
         """Estado del panel. `tipo`: instruccion (falta elegir algo), invalido (valor mal escrito), aviso, calculando o error;
         sin `tipo`, `aviso=True` es un aviso y lo demás un error. El símbolo acompaña al color."""
         tipo = tipo or ("aviso" if aviso else "error")
+        if tipo == "error":
+            texto = self.comando.texto_error(texto, self.valores)
         if (tipo == "instruccion" and texto.startswith(("Elegí: ", "Elegí al menos")) and isinstance(activo := self.activa, Seleccion) and activo.minimo
                 and self._visible(activo) and _cuantos(self.valores.get(activo.clave)) < activo.minimo
                 # si es el primero que falta, el mensaje ya habla de él y dice más («Elegí: una cara»)

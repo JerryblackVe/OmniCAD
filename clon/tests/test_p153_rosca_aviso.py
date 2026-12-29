@@ -68,6 +68,7 @@ def test_panel_avisa_al_elegir_m60_con_el_teclado():
     panel = PanelComando(Rosca(), ContextoComando(sesion.doc), visor, {"caras": [hit]})
     try:
         panel.show()
+        panel.set_valor("modelada", False)     # nace tildada: acá se mira el aviso de la cosmética
         combo = panel.widgets["tam_iso_metrica"]
         combo.setFocus()
         QTest.keyClicks(combo, "M60")

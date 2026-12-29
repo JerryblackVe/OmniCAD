@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Rosca:** la rosca nueva nace con «Modelado» tildado, lista para imprimir, y las varillas largas y finas (M3 hasta 150 mm) ahora se modelan.
 - **Rosca:** sin «Modelado», la pieza muestra la sombra de la rosca, en la previa y al aceptar; y con «Automático» la tarjeta dice qué tamaño eligió.
 - **Rosca y Agujero:** la holgura de impresión se escribe en la tarjeta (hasta 5 mm) y dice cuánto recibe cada pieza.
 - **Rosca:** una flecha en el borde estira el tamaño hacia afuera o hacia adentro, con el tamaño escrito al lado; tocarla sin moverla ya no cambia la rosca.

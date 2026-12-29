@@ -497,7 +497,10 @@ def _barrer_surco(diametro, paso, largo, interna, mano, radio_cara, z, x, r_in, 
     base = o + z * (z_ini + (0.0 if interna else paso / 2))
     perfil = _poligono([base + x * r_in - z * w_in / 2, base + x * r_out - z * w_out / 2,
                         base + x * r_out + z * w_out / 2, base + x * r_in + z * w_in / 2])
-    barrido = _barrido_helicoidal(perfil, _helice(base, z, x, (r_in + r_out) / 2, paso, largo + 2 * paso, mano))
+    try:
+        barrido = _barrido_helicoidal(perfil, _helice(base, z, x, (r_in + r_out) / 2, paso, largo + 2 * paso, mano))
+    except geo.ErrorGeometria as e:     # Rosca y Agujero: decir qué hacer, no que falló el barrido
+        raise geo.ErrorGeometria("⚠ Probá otro tamaño o la rosca cosmética.") from e
     trapecio = (r_in, w_in, r_out, w_out, largo, paso)
     if verificar:     # B-461: un barrido incompleto (B-371) se descarta antes de recortarlo (M2×30: ~3 s perdidos)
         _exigir_volumen(barrido, _volumen_surco(r_in, r_out, *trapecio[:4], largo + 2 * paso, paso))
@@ -859,7 +862,7 @@ def rosca(cuerpo, cara=None, *, designacion=None, longitud=None, desfase=0.0, mo
     paso = datos["paso"]
     vueltas = largo / paso
     if vueltas > 300:     # mismo límite que fijaciones._filete
-        raise geo.ErrorGeometria(f"⚠ {vueltas:g} vueltas: mucho para rosca modelada.")
+        raise geo.ErrorGeometria(f"⚠ {vueltas:g} vueltas: usá la rosca cosmética.")
     if paso > largo + 1e-6:
         raise geo.ErrorGeometria(f"Paso {paso:g} mm > largo roscado {largo:g} mm.")
     perfil = _perfil_clase(datos, clase, info["interna"], holgura, tabla)
@@ -1001,7 +1004,7 @@ def _cortar_helicoidal(cuerpo, herramienta, origen, eje, *, giros=_GIROS_CORTE, 
             hecho = geo.unificar_caras(hecho)   # B-461: junta las caras que partió `_en_tramos`
             if geo.es_valida(hecho) and 0.2 * surco < base - geo.volumen_exacto(hecho, _EPS_ROSCA) <= 1.01 * surco:
                 return hecho
-    raise geo.ErrorGeometria("⚠ El kernel no pudo cortar la rosca.")
+    raise geo.ErrorGeometria("⚠ Probá otro tamaño o la rosca cosmética.")
 
 
 def _rosca_directa(cuerpo, o, z, z0, largo, radio, datos, perfil, tramo_torno, interna=False, mano="derecha"):
@@ -1012,7 +1015,8 @@ def _rosca_directa(cuerpo, o, z, z0, largo, radio, datos, perfil, tramo_torno, i
     corte de siempre."""
     from OCP.BOPAlgo import BOPAlgo_GlueShift
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
-    if largo / datos["paso"] > 100:     # tamaño extremo (M0.3 en 10 mm: 125 vueltas): el corte da su mensaje (B-299)
+    # más de 100 vueltas (M3×60, M3×150) solo acá salen; en un paso no imprimible (M0.3) sigue el mensaje de B-299
+    if largo / datos["paso"] > (300 if datos["paso"] >= 0.25 else 100):
         return None
     try:
         paso = datos["paso"]

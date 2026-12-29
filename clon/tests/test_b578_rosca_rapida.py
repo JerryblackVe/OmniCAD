@@ -80,12 +80,12 @@ def test_b578_adentro_sigue_viendo_lo_contenido_y_saltea_lo_lejano():
     assert not geo._adentro(grande, geo.caja(2, 2, 2, origen=(50, 0, 0)), 1e-6)
 
 
-def test_b578_la_rosca_sale_cosmetica_por_defecto_como_en_fusion():
-    """Fusion: «Select Modeled to show the thread as fully modeled» (Thread, paso 8): sin marcarla, es cosmética."""
+def test_b578_la_tarjeta_rosca_nace_modelada_y_el_agujero_cosmetico():
+    """En Fusion las dos nacen cosméticas; en Rosca, Gerardo pidió «Modelado» tildado (OmniCAD es para imprimir)."""
     from omnicad.ui.comando import ContextoComando
     ctx = ContextoComando(api.Sesion().doc)
 
     def defecto(comando, clave):
         return next(c.defecto for c in comando.campos(ctx) if c.clave == clave)
-    assert defecto(Rosca(), "modelada") is False
+    assert defecto(Rosca(), "modelada") is True
     assert defecto(Agujero(), "rosca_modelada") is False

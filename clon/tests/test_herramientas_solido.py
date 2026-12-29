@@ -159,7 +159,7 @@ def _doc(lado=20):
 
 
 @pytest.mark.parametrize("clave, campo, valor", [
-    ("barrido", "cadena", True), ("rosca", "modelada", False), ("revolucion", "proyectar_eje", True),
+    ("barrido", "cadena", True), ("rosca", "modelada", True), ("revolucion", "proyectar_eje", True),
     ("division_silueta", "operacion", "vaciado"), ("red", "extender", True), ("engrosar", "cadena", True),
     ("dividir_cara", "cadena", True), ("desmoldeo", "cadena_tangente", True), ("reemplazar_cara", "cadena_tangente", False),
 ])

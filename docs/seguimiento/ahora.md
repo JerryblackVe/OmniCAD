@@ -10,6 +10,7 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 
 | Sesión | Nivel | Ítem | Qué |
 |---|---|---|---|
+| Rosca | 1 | B-2468 | El clic en el filete elige la cara, para desfasar con el mouse |
 | Rosca | 2 | B-2459, B-2460 | Holgura en la cresta de la tuerca; desfase previo que la rosca borra |
 | Maestro | 2 | `item/V051` | Probar la tanda junta; medir P-584 en la PC |
 | Auditor | 2 | Vaciado | Auditar lo de la tanda 28 cuando esté junto |
