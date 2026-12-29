@@ -24,7 +24,7 @@ def test_b497_una_receta_vieja_conserva_su_tamano_automatico():
     datos = _rosca_automatica(9.3).doc.a_dict()
     del datos["operaciones"][-1]["params"]["version_tamano"]
     viejo = Documento.desde_dict(datos)
-    assert viejo.operaciones[-1].p["version_tamano"] == 1 and viejo.operaciones[-1].p["version_rosca"] == 2
+    assert viejo.operaciones[-1].p["version_tamano"] == 1 and viejo.operaciones[-1].p["version_rosca"] == 3
     viejo.estado_final                                      # recalcula
     assert viejo.operaciones[-1].roscas[0]["designacion"] == "M10x1.5"
 
