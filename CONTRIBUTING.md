@@ -39,7 +39,7 @@ un par de minutos y usa bastante memoria: no corras dos a la vez.
 
 ## Reglas
 
-- **No se copia código, textos ni recursos de programas propietarios** (Fusion 360, Rhino, Grasshopper, etc.). Sí se
+- **No se copia código, textos ni recursos de programas propietarios**. Sí se
   pueden replicar sus *funciones*: qué opciones tiene un comando y qué resultado da, escrito desde cero.
 - **Código GPL de otros proyectos** (por ejemplo Blender, que es GPL-2.0 o posterior) se puede incorporar porque
   OmniCAD es GPL-3.0 o posterior, siempre citando el origen y respetando su aviso de copyright.
