@@ -10,6 +10,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Agregado
 - **Rosca:** sin «Modelado», la pieza muestra la sombra de la rosca, en la previa y al aceptar; y con «Automático» la tarjeta dice qué tamaño eligió.
+- **Rosca y Agujero:** la holgura de impresión se escribe en la tarjeta (hasta 5 mm) y dice cuánto recibe cada pieza.
 
 ### Corregido
 - **Solevación:** con línea central recta, el estrechamiento sale como en Fusion, y tres perfiles iguales se crean sin «se autointerseca».

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-29 · B-2458.** Campo «Holgura» en Rosca y Agujero, con lo que recibe cada pieza; aprobado por Gerardo, falta Windows. `test_b2458_holgura_escrita.py`.
 - **2026-12-29 · H-114 y B-2438.** Sombra de la rosca sin «Modelado» y tamaño de «Automático» a la vista; aprobadas por Gerardo y vistas en Windows a 100 %. `test_h114_sombra_rosca.py`, `test_b2438_rosca_tamano_visible.py`. Suite de Linux sobre 5f61094d (antes de sumarlas): 1130 archivos sin rojos. Altas B-2452 a B-2464.
 - **2026-12-28 · B-2344 a B-2346.** Análisis de sección: corta solo lo elegido, avisa si se borra lo que usaba y raya cada 6 px. `test_b2344_seccion_solo_elegidos.py`, `test_b2345_seccion_sin_referencia.py`, `test_b2346_rayado_pantalla.py`.
 - **2026-12-28 · B-2355.** El Vaciado «Afilado» avisa «Quedó pared más fina que la pedida.» junto a un empalme quitado (1,2 de 2 mm); la geometría no cambia. `test_b2355_vaciado_afilado_aviso.py`.
