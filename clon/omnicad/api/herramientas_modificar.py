@@ -412,7 +412,9 @@ def replace_with_primitive(sesion, bodies: list[str], shape: Literal["box", "cyl
 @herramienta("offset_faces", "solido",
              "Mueve caras de un cuerpo a lo largo de su normal (la mitad «cara» del comando Desfase; «Cara de desfase» "
              "de Fusion): distance > 0 agrega material, < 0 lo quita. Con tangent=true la cadena de caras tangentes se "
-             "mueve junta. " + _ELEGIR.format(ej=">Z", que="faces", id="Cuerpo1/F6") + _PERSISTENTE +
+             "mueve junta. Con una cara de una rosca modelada se rehace la rosca entera con flancos, fondo y cresta "
+             "corridos distance (una holgura de impresión: negativa afina el eje y agranda el agujero). "
+             + _ELEGIR.format(ej=">Z", que="faces", id="Cuerpo1/F6") + _PERSISTENTE +
              "Si el desfase no se puede calcular, falla con OPERATION_FAILED y el documento queda igual.",
              modifica=True)
 def offset_faces(sesion, faces: Elementos, distance: Expr, tangent: bool = True, body: str | None = None):

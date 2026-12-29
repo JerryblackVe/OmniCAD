@@ -97,14 +97,14 @@ def test_aceptar_con_la_previa_aparte_calcula_el_paso_aparte(ventana, monkeypatc
     assert geo.volumen_exacto(_cuerpo(ventana, "Caja").forma) == pytest.approx(antes + 40 * 40 * 2)
 
 
-def test_el_filete_de_una_rosca_se_rechaza_al_instante(ventana):
-    """El kernel tardaba 89 s (1 mm) y 150 s (0,2 mm) en el filete de una M8 y fallaba: ahora el error es inmediato."""
+def test_el_filete_de_una_rosca_se_rehace_al_instante(ventana):
+    """El kernel tardaba 89 s (1 mm) y 150 s (0,2 mm) en el filete de una M8 y fallaba: ahora la rosca se rehace (B-2461)."""
     from omnicad.nucleo import solidos_modificar as sm
     eje = _cuerpo(ventana, "Eje")
     filete = next(c for c in geo.caras(eje.forma) if refs.cara_libre(c))
     inicio = time.perf_counter()
-    with pytest.raises(geo.ErrorGeometria, match="Una rosca no se desfasa"):
-        sm.desfasar_caras(eje.forma, [filete], 0.2)
+    nueva = sm.desfasar_caras(eje.forma, [filete], 0.2)
+    assert geo.es_valida(nueva) and geo.volumen_exacto(nueva) > geo.volumen_exacto(eje.forma)
     assert time.perf_counter() - inicio < 5
 
 
@@ -119,8 +119,9 @@ def test_vaciar_un_cuerpo_con_rosca_falla_al_instante(ventana):
     assert time.perf_counter() - inicio < 5
 
 
-def test_en_un_cuerpo_con_rosca_la_cara_plana_sale_rapido_y_la_curva_falla_ya():
-    """El kernel tardaba 93–95 s con cualquier cara de un cuerpo roscado: la plana salía recién después por la extrusión."""
+def test_en_un_cuerpo_con_rosca_la_cara_plana_y_la_curva_salen_rapido():
+    """El kernel tardaba 93–95 s con cualquier cara de un cuerpo roscado: la plana salía recién después por la extrusión. B-2461: la curva lisa
+    (la base) se desfasa sobre el cuerpo sin rosca."""
     from omnicad.nucleo import solidos_modificar as sm
     s = api.Sesion()
     _llamar(s, "create_cylinder", height=10, radius=10, name="Base")
@@ -131,8 +132,8 @@ def test_en_un_cuerpo_con_rosca_la_cara_plana_sale_rapido_y_la_curva_falla_ya():
     cil = next(c for c in geo.caras(forma) if refs.firma_cara(c)["geom"] == "cilindro" and refs.firma_cara(c)["area"] > 600)
     base = min((c for c in geo.caras(forma) if refs.firma_cara(c)["geom"] == "plano"), key=lambda c: refs.firma_cara(c)["centro"][2])
     inicio = time.perf_counter()
-    with pytest.raises(geo.ErrorGeometria, match="Una rosca no se desfasa"):
-        sm.desfasar_caras(forma, [cil], 0.1)
     antes = geo.volumen_exacto(forma)
+    ancha = sm.desfasar_caras(forma, [cil], 0.1)
+    assert geo.volumen_exacto(ancha) - antes == pytest.approx(math.pi * (10.1 ** 2 - 100) * 10, rel=1e-3)
     assert geo.volumen_exacto(sm.desfasar_caras(forma, [base], 0.5)) == pytest.approx(antes + math.pi * 100 * 0.5, rel=1e-4)
     assert time.perf_counter() - inicio < 10

@@ -16,14 +16,16 @@ def _rosca_corta():
     return s, flanco, geo.volumen(s.cuerpo("p").forma)
 
 
-def test_rosca_corta_se_rechaza_y_un_paso_guardado_abre_con_aviso():
+def test_rosca_corta_se_desfasa_entera_y_un_paso_guardado_abre_con_aviso():
     s, flanco, v0 = _rosca_corta()
+    forma = s.cuerpo("p").forma
     r = api.llamar(s, "offset_faces", {"faces": [flanco], "distance": -0.2, "body": "p"})
-    assert not r["ok"] and "Una rosca no se desfasa" in r["mensaje"], r
-    assert geo.volumen(s.cuerpo("p").forma) == pytest.approx(v0)
+    assert r["ok"], r                                  # B-2461: la rosca se rehace; antes la borraba
+    nueva = s.cuerpo("p").forma
+    assert geo.es_valida(nueva) and v0 - 100 < geo.volumen(nueva) < v0
+    assert geo.caja_envolvente(nueva)[1][2] == pytest.approx(20)
 
     # un paso guardado antes del control: mismo resultado que entonces (la pieza acortada), pero avisando
-    forma = s.cuerpo("p").forma
     cara = next(f for f in geo.caras(forma) if refs.cara_libre(f))
     avisos = []
     viejo = sm.desfasar_caras(forma, [cara], -0.2, estricto=False, avisos=avisos)
