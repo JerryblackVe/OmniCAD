@@ -15,7 +15,7 @@ and, if you want, let an AI agent drive it for you.
 
 </div>
 
-> **OmniCAD is in active development.** It is inspired by Fusion 360, but with its own features: it is not a copy, it is its own program, written from scratch in Python.
+> **OmniCAD is in active development.** It is its own program, written from scratch in Python.
 
 You design with a history of steps
 (timeline) that recomputes itself when you change a dimension, like professional CAD tools. **Most important: you create
@@ -39,7 +39,7 @@ Status: **alpha** (tested on Windows and on Ubuntu 24.04 under WSL2)
 - **Surfaces and meshes:** patch, trim, stitch, thicken; repair and remesh meshes.
 - **Basic assemblies:** components, joints, rigid groups and fasteners.
 - **Rebuild solid:** turns an STL, OBJ or 3MF into a part with history, without AI.
-- **Files:** open `.omnicad` format; exports STL, OBJ, 3MF, PLY, STEP, IGES and BREP; imports STEP, DXF, SVG and Fusion `.f3d`.
+- **Files:** open `.omnicad` format; exports STL, OBJ, 3MF, PLY, STEP, IGES and BREP; imports STEP, DXF, SVG and `.f3d`.
 - **Inspection:** volume, mass, distances, interference, draft, zebra, curvature, section and center of mass.
 - **AI assistant:** a chat that designs the part, with an API key or your Claude Code, Codex or OpenCode (found automatically).
 - **Plugins:** install, enable or remove plugins (`.whl`) from File › Manage plugins ([docs/plugins](docs/plugins/README.md)).
@@ -132,16 +132,14 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) (archit
 - **Phone scanning:** film a part and rebuild it in OmniCAD.
 - **Rendering, assemblies and plastics:** materials and lights, animation and motion, snap fits and fasteners.
 - **FORM workspace** (T-spline surfaces): the biggest missing piece.
-- **Fusion 360:** missing context menus and opening `.f3d` with its history.
+- **Compatibility:** missing context menus and opening `.f3d` with its history.
 - **Performance:** more Rust and C++ for meshes and big sketches.
 
 Known bugs, improvements and missing features, checked against the code: [docs/seguimiento/](docs/seguimiento/README.md) (Spanish).
 
 ## Disclaimer and license
 
-OmniCAD is an independent project: it takes the **workflow** of Fusion 360, Blender and Rhino as a reference, but it
-**contains no code, text or assets** from them and is not affiliated with their companies. Fusion 360 is a trademark of
-Autodesk, Inc.; Rhinoceros and Grasshopper, of Robert McNeel & Associates.
+OmniCAD is an independent project, not affiliated with the companies behind other CAD programs.
 
 License [GNU GPL v3.0 or later](LICENSE): you can use, study, change and share it; a modified version you distribute
 must stay free.

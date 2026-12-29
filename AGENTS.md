@@ -180,7 +180,8 @@ versión (`scripts/notas_version.py`) y el README solo enlaza. Nada de eso se es
 - **Cuándo:** en el mismo commit que el cambio, en «No publicada», bajo `### Agregado`, `### Cambiado` o
   `### Corregido`. Si el tema ya tiene línea, se amplía esa línea en vez de sumar otra.
 - **Cómo:** una línea `- **Tema:** qué puede hacer ahora el usuario.` En sus palabras, sin IDs, sin nombres de
-  funciones ni de archivos. Cifras solo medidas, antes → después, con «(Windows)» si se midió ahí.
+  funciones ni de archivos. No se nombran otros programas de CAD ni sus empresas
+  (tampoco en el README, la página ni las Releases). Cifras solo medidas, antes → después, con «(Windows)» si se midió ahí.
 - **Al publicar:** la lista de `instalador/README.md` › «Publicar una versión».
 
 **Hoja de ruta pública:** el README (sección «Contribuir y hoja de ruta», y su par en `README.en.md`) resume por tema lo que
