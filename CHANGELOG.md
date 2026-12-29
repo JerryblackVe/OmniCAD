@@ -8,6 +8,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ## [No publicada]
 
+### Agregado
+- **Rosca:** sin «Modelado», la pieza muestra la sombra de la rosca, en la previa y al aceptar; y con «Automático» la tarjeta dice qué tamaño eligió.
+
 ### Corregido
 - **Solevación:** con línea central recta, el estrechamiento sale como en Fusion, y tres perfiles iguales se crean sin «se autointerseca».
 - **Solevación:** un diseño guardado con condición de borde ya no falla por «se autointersecta»: avisa.
