@@ -1189,8 +1189,8 @@ class Rosca(Comando):
             datos, interna = _sc().datos_rosca(designacion), _interna_de(v, ctx)
         else:
             try:     # B-2438: la misma cuenta que `OpRosca.ejecutar`, cara por cara
-                todas = (ctx.op.p if ctx.op is not None else OpRosca.PARAMS).get("version_tamano") == 2
-                infos = [_sc().analizar_rosca(ctx.estado.cuerpo(e.cuerpo).forma, e.forma, familia=fam, todas=todas)
+                version = (ctx.op.p if ctx.op is not None else OpRosca.PARAMS).get("version_tamano")
+                infos = [_sc().analizar_rosca(ctx.estado.cuerpo(e.cuerpo).forma, e.forma, familia=fam, version=version)
                          for e in (_ent_resuelta(h, ctx) for h in v.get("caras") or [])]
             except Exception:  # noqa: BLE001 — una cara que no sirve: el error lo dice la previa
                 infos = []

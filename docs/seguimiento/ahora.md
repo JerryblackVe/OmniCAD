@@ -10,7 +10,7 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 
 | Sesión | Nivel | Ítem | Qué |
 |---|---|---|---|
-| Rosca | 1 | B-2437, B-2439 | Pasos que enrosquen; «Dejar holgura» sobre una rosca |
+| Rosca | 1 | B-2439 | «Dejar holgura» sobre una rosca |
 | Rosca | 2 | B-2453, B-2454, B-2456, B-2457 | Flecha de tamaño y desfases; después B-2461, B-2459 y B-2460 |
 | Maestro | 2 | `item/V051` | Probar la tanda junta; medir P-584 en la PC |
 | Auditor | 2 | Vaciado | Auditar lo de la tanda 28 cuando esté junto |

@@ -3548,7 +3548,7 @@ Rosca sobre caras cilíndricas (ejes o agujeros: se detecta solo), como el coman
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
   - `faces` (texto o lista de texto; obligatorio): caras cilíndricas a roscar: selector ("%CYLINDER"), id de find_faces ("Cuerpo1/F3") o lista.
-  - `thread` (texto; opcional, por defecto `null`): designación de la rosca ("M10", "M10x1.25", "1/4-20 UNC", "Tr20x4", "G1/2"…); vacío = automática según la cara.
+  - `thread` (texto; opcional, por defecto `null`): designación de la rosca ("M10", "M10x1.25", "1/4-20 UNC", "Tr20x4", "G1/2"…); vacío = automática según la cara (la de paso normal: un agujero y un eje que van juntos reciben la misma).
   - `family` ("iso_metric" | "unified" | "trapezoidal" | "acme" | "bsp_parallel" | "bsp_taper" | "npt" | "ansi_metric" | "gb_metric" | "gost_self_tapping" | "din_wood" | "inch_tapping" | "inch_tapping_plastics" | "metric_tapping_plastics" | "din_pipe" | "gb_pipe" | "iso_pipe" | "jis_pipe" | "metric_forming" | "afbma" | "din_taper" | "iso_taper" | "jis_taper" | "npt_pvc"; opcional, por defecto `"iso_metric"`): tipo de rosca para el tamaño automático; thread_info lista los 24 tipos.
   - `thread_class` (texto; opcional, por defecto `"auto"`): clase de tolerancia: "6g", "6H", "2A", "2B"…, "auto" (la de Fusion) o "" (perfil básico). Los demás tipos traen las clases de las tablas de Fusion (A y B en las tuberías, 2G/3G/4G en ACME, 7e/7H en trapezoidal, h14 en las autorroscantes…): thread_info lista las de cada tamaño.
   - `modeled` (true/false; opcional, por defecto `false`): true corta el filete real (para imprimir en 3D o exportar a STL, pasá modeled=true); false (por defecto, como Fusion) = rosca cosmética (la geometría no cambia).

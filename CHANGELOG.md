@@ -13,6 +13,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Rosca y Agujero:** la holgura de impresión se escribe en la tarjeta (hasta 5 mm) y dice cuánto recibe cada pieza.
 
 ### Corregido
+- **Rosca:** con «Automático», un agujero y un eje que van juntos reciben la misma rosca y enroscan.
 - **Solevación:** con línea central recta, el estrechamiento sale como en Fusion, y tres perfiles iguales se crean sin «se autointerseca».
 - **Solevación:** un diseño guardado con condición de borde ya no falla por «se autointersecta»: avisa.
 - **Booleanas:** un cortar, unir o intersecar imposible ya no puede tardar minutos en avisarlo.
