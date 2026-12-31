@@ -198,3 +198,9 @@ def test_sin_datos_de_uso_igual_se_cuenta_y_en_esta_pc_es_gratis(monkeypatch):
     gratis = openai_compat.ProveedorOpenAI("x", base_url="http://localhost:11434/v1", gratis=True).responder("", [], [])
     assert gratis.uso["costo_usd"] == 0
     assert precios.es_de_esta_pc("http://127.0.0.1:1234/v1") and not precios.es_de_esta_pc("http://192.168.0.5/v1")
+
+
+def test_la_conexion_cortada_se_dice_en_castellano():
+    from omnicad.asistente.mensajes import en_criollo
+    texto = "OpenCode: The socket connection was closed unexpectedly. For more information, pass `verbose: true` to fetch()"
+    assert en_criollo(texto, "OpenCode", "opencode").startswith("Se cortó la conexión")

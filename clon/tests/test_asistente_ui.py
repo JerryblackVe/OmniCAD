@@ -123,7 +123,7 @@ def test_pedido_crea_una_caja_y_muestra_la_linea_de_herramienta(panel, ventana):
     assert [o.TIPO for o in ventana.doc.operaciones] == ["primitiva"]
     assert lineas_herramienta(panel) == ["✓ create_box → op1"]
     assert panel.b_enviar.text() == "Enviar" and panel.campo.toPlainText() == ""
-    assert "250 tokens de entrada (80 de caché" in panel.pie.text() and "0,0030 USD" in panel.pie.text()   # IA-11
+    assert "250 tokens de entrada (80 de caché" in panel.pie.toolTip() and "0,0030 USD" in panel.pie.text()   # IA-11
     assert ventana.windowTitle().startswith("*") or ventana.doc.modificado
 
 

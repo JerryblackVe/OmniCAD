@@ -141,9 +141,9 @@ QTabBar#pestanas_docs::tab:disabled { color: $texto_inactivo; }
 #panel_datos QListWidget::item:selected { background: $seleccion; border-color: $seleccion_borde; }
 #panel_datos #miniatura { background: $entrada; }
 
-#barra_asistente { background: $panel_cabecera; border-bottom: 1px solid $borde; }
+#barra_asistente { background: $panel_cabecera; border-bottom: 1px solid $borde; border-top-left-radius: ${radio_grande}px; border-top-right-radius: ${radio_grande}px; }
 #barra_asistente QToolButton { padding: 3px 6px; }
-#cuerpo_asistente { background: $panel; border: 1px solid $borde; }
+#cuerpo_asistente { background: $panel; border: 1px solid $borde; border-bottom-left-radius: ${radio_grande}px; border-bottom-right-radius: ${radio_grande}px; }
 #cuerpo_asistente QScrollArea, #cuerpo_asistente QScrollArea > QWidget > QWidget { background: transparent; }
 #ia_asistente { border-bottom: 1px solid $borde; padding-bottom: 6px; }
 #cuerpo_asistente QComboBox { border: 1px solid $borde; border-radius: ${radio_mediano}px; background: $entrada; padding: 3px 8px; }
@@ -167,7 +167,7 @@ QTabBar#pestanas_docs::tab:disabled { color: $texto_inactivo; }
 #arbol_navegador { background: transparent; border: 0; border-bottom-left-radius: ${radio_grande}px;
                     border-bottom-right-radius: ${radio_grande}px; }
 
-#barra_navegacion { background: $fondo; border: 1px solid $borde; }
+#barra_navegacion { background: $fondo; border: 1px solid $borde; border-radius: ${radio_grande}px; }
 #barra_navegacion QToolButton { padding: 2px; }
 #separador_barra { background: $borde; }
 
@@ -287,12 +287,12 @@ QComboBox[lista_corta="true"] { combobox-popup: 0; }
 #pestanas_cmd::tab { padding: 3px 10px; }
 #pestanas_cmd::tab:selected { font-weight: 600; border-bottom: 2px solid $acento; }
 
-#panel_comentarios { background: $flotante; border: 1px solid $borde; }
+#panel_comentarios { background: $flotante; border: 1px solid $borde; border-radius: ${radio_mediano}px; }
 #panel_comentarios QLabel { color: $texto_tenue; font-size: $px10; letter-spacing: 0.5px; }
 #panel_comentarios QToolButton { border: none; color: $texto_tenue; font-size: $px13; padding: 0 4px; }
 #panel_comentarios QListWidget { border: none; border-top: 1px solid $borde_suave; font-size: $px11; }
 
-#paleta_boceto { background: $fondo; border: 1px solid $borde; }
+#paleta_boceto { background: $fondo; border: 1px solid $borde; border-radius: ${radio_grande}px; }
 #paleta_boceto QLabel { font-size: $fs9; }
 #entrada_valor { background: $entrada; border: 1px solid $acento; border-radius: 2px; }
 #entrada_valor QLineEdit { border: 0; padding: 1px 3px; min-width: 70px; }

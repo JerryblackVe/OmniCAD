@@ -988,7 +988,7 @@ def pedido():
     A.reg(AR, "modo Hacer: la caja aparece en la ventana y la línea de la herramienta",
           len(v.doc.operaciones) == n + 1 and lineas(p)[-1:] == [f"✓ create_box → {v.doc.operaciones[-1].id}"],
           f"pasos={len(v.doc.operaciones) - n} lineas={lineas(p)}")
-    A.reg(AR, "pie con tokens y USD", "120 tokens de entrada" in p.pie.text() and "0,0012 USD" in p.pie.text(),
+    A.reg(AR, "pie con tokens y USD", "120 tokens de entrada" in p.pie.toolTip() and "0,0012 USD" in p.pie.text(),
           p.pie.text())
     linea = p.lista.findChildren(QToolButton, "herramienta_asistente")[-1]
     QTest.mouseClick(linea, Qt.LeftButton)

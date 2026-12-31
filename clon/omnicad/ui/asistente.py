@@ -43,7 +43,7 @@ import threading
 import weakref
 
 from PySide6.QtCore import QBuffer, QEventLoop, QIODevice, QObject, QPoint, QRect, QSize, Qt, QTimer, Signal, Slot
-from PySide6.QtGui import QGuiApplication, QImage, QPainter, QPixmap
+from PySide6.QtGui import QGuiApplication, QImage, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import (QBoxLayout, QComboBox, QDialog, QDockWidget, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QListWidget, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
                                QSizePolicy, QStyle, QToolButton, QVBoxLayout, QWidget)
@@ -173,11 +173,14 @@ class _Miniatura(QWidget):
 
     def paintEvent(self, _e):
         p = QPainter(self)
-        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        p.setRenderHints(QPainter.SmoothPixmapTransform | QPainter.Antialiasing)
+        borde = QPainterPath()
+        borde.addRoundedRect(self.rect(), temas.RADIO_MEDIANO, temas.RADIO_MEDIANO)
+        p.setClipPath(borde)
         p.drawPixmap(self.rect(), self.pm)
         if self.hasFocus():
             p.setPen(self.palette().highlight().color())
-            p.drawRect(self.rect().adjusted(0, 0, -1, -1))
+            p.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), temas.RADIO_MEDIANO, temas.RADIO_MEDIANO)
 
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton:
@@ -595,6 +598,7 @@ class PanelAsistente(QDockWidget):
     def __init__(self, ventana):
         super().__init__("Asistente", ventana)
         self.setObjectName("panel_asistente")
+        self.setAttribute(Qt.WA_TranslucentBackground)      # P-650: las esquinas redondeadas de la ventana suelta
         self.setAllowedAreas(Qt.LeftDockWidgetArea | Qt.RightDockWidgetArea)
         self.ventana = ventana
         self.puente = PuenteAgentes(ventana)          # sin iniciar(): no abre el puerto TCP
@@ -998,9 +1002,10 @@ class PanelAsistente(QDockWidget):
         if u is None or not (u["entrada"] or u["salida"]):
             self.pie.clear()
             return
-        costo = "costo no informado" if u["costo_usd"] is None else _usd(u["costo_usd"])
+        costo = "costo no informado" if u["costo_usd"] is None else _usd(u["costo_usd"]) if u["costo_usd"] else "gratis"
         cache = f" ({u['cache']} de caché, ~10 % del costo)" if u.get("cache") else ""      # IA-11
-        self.pie.setText(f"Último pedido: {u['entrada']} tokens de entrada{cache} · {u['salida']} de salida · {costo}")
+        self.pie.setText(f"Último pedido: {costo}")
+        self.pie.setToolTip(f"{u['entrada']} tokens de entrada{cache} · {u['salida']} de salida")
 
     # ------------------------------------------------------------ eventos del hilo de trabajo (llegan en cola)
     @Slot(str, object)

@@ -11,6 +11,8 @@ MODELO_NO_VA = re.compile(r"model.{0,60}(not supported|not found|does not exist)
 VIEJO = re.compile(r"unknown option|unrecognized (option|argument)|unexpected argument", re.I)
 SIN_SESION = re.compile(r"not logged in|run /login|please log ?in|\b401\b|unauthori[sz]ed|authentication_error", re.I)
 NADIE_ESCUCHA = re.compile(r"10061|connection refused|econnrefused|errno 111|actively refused", re.I)
+CORTADA = re.compile(r"(connection|socket)( was)? (closed|reset|aborted)|econnreset|socket hang up|fetch failed|"
+                     r"1005[34]\b|remote end closed", re.I)
 SIN_RED = re.compile(r"getaddrinfo|name or service not known|name resolution|network is unreachable|1005[01]\b|"
                      r"11001|certificate_verify|enotfound", re.I)
 
@@ -34,6 +36,8 @@ def en_criollo(texto, nombre="", comando=""):
         return "No me pude conectar. Si es Ollama o LM Studio, abrilo y probá de nuevo."
     if SIN_RED.search(texto):
         return "No hay conexión a internet (o la dirección está mal)."
+    if CORTADA.search(texto):
+        return "Se cortó la conexión con la IA. Mirá si llegó a hacer algo y probá de nuevo."
     if SIN_SESION.search(texto):
         return pedir_sesion(nombre, comando) if nombre else "La clave no sirve. Tocá «Cambiar» y pegala de nuevo."
     return None

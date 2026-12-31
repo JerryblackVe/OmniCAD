@@ -121,9 +121,9 @@ QTabBar#pestanas_docs::tab:disabled { color: #68737e; }
 #panel_datos QListWidget::item:selected { background: #173c34; border-color: #10b981; }
 #panel_datos #miniatura { background: #303740; }
 
-#barra_asistente { background: #171b21; border-bottom: 1px solid #353e48; }
+#barra_asistente { background: #171b21; border-bottom: 1px solid #353e48; border-top-left-radius: 12px; border-top-right-radius: 12px; }
 #barra_asistente QToolButton { padding: 3px 6px; }
-#cuerpo_asistente { background: #222830; border: 1px solid #353e48; }
+#cuerpo_asistente { background: #222830; border: 1px solid #353e48; border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
 #cuerpo_asistente QScrollArea, #cuerpo_asistente QScrollArea > QWidget > QWidget { background: transparent; }
 #ia_asistente { border-bottom: 1px solid #353e48; padding-bottom: 6px; }
 #cuerpo_asistente QComboBox { border: 1px solid #353e48; border-radius: 8px; background: #303740; padding: 3px 8px; }
@@ -147,7 +147,7 @@ QTabBar#pestanas_docs::tab:disabled { color: #68737e; }
 #arbol_navegador { background: transparent; border: 0; border-bottom-left-radius: 12px;
                     border-bottom-right-radius: 12px; }
 
-#barra_navegacion { background: #171b21; border: 1px solid #353e48; }
+#barra_navegacion { background: #171b21; border: 1px solid #353e48; border-radius: 12px; }
 #barra_navegacion QToolButton { padding: 2px; }
 #separador_barra { background: #353e48; }
 
@@ -267,12 +267,12 @@ QComboBox[lista_corta="true"] { combobox-popup: 0; }
 #pestanas_cmd::tab { padding: 3px 10px; }
 #pestanas_cmd::tab:selected { font-weight: 600; border-bottom: 2px solid #10b981; }
 
-#panel_comentarios { background: #222830; border: 1px solid #353e48; }
+#panel_comentarios { background: #222830; border: 1px solid #353e48; border-radius: 8px; }
 #panel_comentarios QLabel { color: #aab4c0; font-size: 10px; letter-spacing: 0.5px; }
 #panel_comentarios QToolButton { border: none; color: #aab4c0; font-size: 13px; padding: 0 4px; }
 #panel_comentarios QListWidget { border: none; border-top: 1px solid #2a323d; font-size: 11px; }
 
-#paleta_boceto { background: #171b21; border: 1px solid #353e48; }
+#paleta_boceto { background: #171b21; border: 1px solid #353e48; border-radius: 12px; }
 #paleta_boceto QLabel { font-size: 9pt; }
 #entrada_valor { background: #303740; border: 1px solid #10b981; border-radius: 2px; }
 #entrada_valor QLineEdit { border: 0; padding: 1px 3px; min-width: 70px; }

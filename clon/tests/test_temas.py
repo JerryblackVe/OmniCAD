@@ -471,3 +471,13 @@ def test_aplicar_a_app_repone_las_mascaras_de_las_tarjetas(qapp):
     w.resize(240, 220)                                 # el filtro quedó puesto otra vez
     qapp.processEvents()
     assert w.mask().boundingRect().width() > 200
+
+
+def test_toda_tarjeta_tiene_las_esquinas_redondeadas():
+    """UX-2 (Gerardo, 2026-12-31: «las tarjetas siempre con las esquinas redondeadas»). Una tarjeta nueva se suma acá."""
+    base = (Path(__file__).parent / "datos" / "qss_base.qss").read_text(encoding="utf-8")
+    for nombre in ("navegador", "panel_comando", "panel_flotante", "paleta_boceto", "panel_comentarios", "barra_boceto",
+                   "barra_vista", "tarjeta_vista", "menu_cubo", "tarjeta_cubo", "barra_asistente", "cuerpo_asistente",
+                   "tarjeta_ia", "tira_sugerencias"):
+        regla = re.search(rf"#{nombre}(?:, #\w+)? \{{([^}}]*)\}}", base)
+        assert regla and re.search(r"radius: [1-9]", regla[1]), nombre
