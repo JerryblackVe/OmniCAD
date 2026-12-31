@@ -588,9 +588,7 @@ class ControlMoverFacil(QObject):
         fila.setContentsMargins(6, 5, 5, 5)
         fila.setSpacing(4)
         self.nombre_medida = QLabel(objectName="nombre_medida")
-        self.nombre_medida.setFixedWidth(self.nombre_medida.fontMetrics().horizontalAdvance("Inclinar") + 12)
         self.caja_medida = QLineEdit(toolTip="Medida: escribí un número y apretá Enter")
-        self.caja_medida.setFixedWidth(84)
         self.caja_medida.setAccessibleName("Medida")
         self.caja_medida.installEventFilter(self)
         fila.addWidget(self.nombre_medida)
@@ -796,6 +794,10 @@ class ControlMoverFacil(QObject):
     def _ubicar_widgets(self, dibujo):
         nombre, texto = self.valor_medida()
         self.nombre_medida.setText(nombre)
+        # el ancho sale de la letra puesta (crece al 150 %) y no cambia con el nombre: la barra no se estira y encoge
+        for w, ejemplo, margen in ((self.nombre_medida, "Inclinar", 12), (self.caja_medida, "1000,00 mm", 16)):
+            w.ensurePolished()
+            w.setFixedWidth(w.fontMetrics().horizontalAdvance(ejemplo) + margen)
         if not self.caja_medida.hasFocus():
             self.caja_medida.setText(texto)
             self.caja_medida.setStyleSheet("")
