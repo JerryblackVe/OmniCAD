@@ -822,6 +822,14 @@ class OpUnion(Operacion):
             p["origen1"], p["origen2"], p.get("origen1b"), p.get("origen2b"), p.get("ref_eje_giro"),
             p.get("ref_eje_desliz"), p.get("ref_eje_cabeceo"), p.get("ref_eje_guinada"))) - {self.id}
 
+    def expresiones(self):
+        """Suma los límites y reposos (`limites_dof`), que no son claves de `EXPRESIONES`."""
+        dofs = self.p.get("limites_dof")
+        dofs = [d for d in dofs.values() if isinstance(d, dict)] if isinstance(dofs, dict) else []
+        textos = [self.p.get("minimo"), self.p.get("maximo"),
+                  *(d.get(k) for d in dofs for k in ("minimo", "maximo", "reposo"))]
+        return super().expresiones() + [t for t in textos if isinstance(t, str) and t.strip()]
+
     def limites(self, ctx, clave):
         """(mínimo, máximo) de un movimiento en grados o mm, con «invertir» ya aplicado; None = sin límite."""
         mn, mx, _reposo, invertir = limites_expr(self.p, clave)
