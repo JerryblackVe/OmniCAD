@@ -763,8 +763,10 @@ def test_en_cara_curva_dentro_libre_y_errores(activar):
     assert _cuerpos_del(sesion, op_dentro) == []
     _patron(sesion, bordes="libre", **dict(comun, cantidad=1, distancia="0 mm"))
     assert len(_cuerpos_del(sesion, sesion.doc.operaciones[-1].id)) == 2
-    # pasar de media vuelta (π·R = 62,8 mm) no vuelve al mismo lugar: x = 70 se descarta y quedan 6 copias nuevas
+    # pasar de media vuelta (π·R = 62,8 mm) sigue por el otro lado (B-2549): x = 70 también se crea; un paso de antes, no
     _patron(sesion, bordes="libre", **dict(comun, cantidad=8, cantidad2=1, distancia2="5 mm"))
+    assert len(_cuerpos_del(sesion, sesion.doc.operaciones[-1].id)) == 7
+    _patron(sesion, bordes="libre", version_repetir=2, **dict(comun, cantidad=8, cantidad2=1, distancia2="5 mm"))
     assert len(_cuerpos_del(sesion, sesion.doc.operaciones[-1].id)) == 6
     assert "recortar" in _falla(sesion, "run_operation", type=TIPO, params=dict(comun, bordes="recortar"))["mensaje"].lower()
     assert "rectangular" in _falla(sesion, "run_operation", type=TIPO, params=dict(comun, patron="circular"))["mensaje"]
@@ -1941,3 +1943,22 @@ def test_repetir_un_chaflan_o_un_empalme_en_la_misma_pieza(activar, tmp_path, ti
     assert _volumen(otra) == pytest.approx(4000 - 4 * uno)
     _llamar(sesion, "edit_feature", feature=sesion.doc.operaciones[-1].id, params={"version_repetir": 2})
     assert _volumen(sesion) == pytest.approx(4000 - uno)
+
+
+def test_en_cara_cilindrica_la_fila_da_la_vuelta_entera(activar):
+    """B-2549: pasada la media vuelta las copias se daban por «fuera de la cara» (salían 5 de 11). Un paso guardado
+    antes (version_repetir 2) sigue dando lo mismo."""
+    from omnicad import api
+
+    sesion = api.Sesion()
+    cil = _primitiva(sesion, forma="cilindro", radio="20 mm", alto="20 mm")
+    taco = _primitiva(sesion, x="19 mm", y="-3 mm", z="5 mm", ancho="3 mm", largo="6 mm", alto="3 mm")
+    paso = f"{2 * math.pi * 20 / 12} mm"
+    r = _patron(sesion, objetos=[taco], referencia=_cara_curva(sesion, cil, "cilindro"), en="auto", cantidad=12,
+                distancia=paso, orientacion="seguir")
+    assert r["status"] == "ok", r["message"]
+    op = sesion.doc.operaciones[-1].id
+    angulos = sorted(round(math.degrees(math.atan2(y, x)) % 360) for x, y, _z in _centros(sesion, op))
+    assert angulos == list(range(30, 360, 30))
+    _llamar(sesion, "edit_feature", feature=op, params={"version_repetir": 2})
+    assert len(_cuerpos_del(sesion, op)) == 5

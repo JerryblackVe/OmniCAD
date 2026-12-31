@@ -292,7 +292,7 @@ def _vertices(forma):
 
 
 # ------------------------------------------------------------------ «En cara» sobre una cara curva (P-543 F4)
-def _marco_en(mapa, x, y, h=1e-3):
+def _marco_en(mapa, x, y, h=1e-3, vuelta=None):
     """(punto, (ex, ey, n)) de la cara en el lugar (x, y) de la hoja del mapa: ex y ey siguen la hoja, n sale de la cara.
     None si ese lugar no cae en la cara (el mapa da NaN)."""
     if mapa.tipo == "extrusion" and not mapa.cerrada:       # pasado el borde la hoja sigue derecho, en el aire (B-2207)
@@ -302,8 +302,11 @@ def _marco_en(mapa, x, y, h=1e-3):
     cerca = mapa.a_cara([(x, y), (x + h, y), (x - h, y), (x, y + h), (x, y - h)])
     if not all(math.isfinite(c) for p in cerca for c in p):
         return None
-    vuelta = mapa.a_hoja(cerca[0])        # un lugar que no vuelve a donde estaba (más de media vuelta, el otro lado del vértice) no es único
-    if abs(vuelta[0] - x) > 1e-6 * max(1.0, abs(x), abs(y)) or abs(vuelta[1] - y) > 1e-6 * max(1.0, abs(x), abs(y)):
+    otra = mapa.a_hoja(cerca[0])        # un lugar que no vuelve a donde estaba (más de media vuelta, el otro lado del vértice) no es único
+    ancho = otra[0] - x
+    if vuelta:                          # justo a media vuelta el mismo lugar puede volver por el otro lado
+        ancho -= vuelta * round(ancho / vuelta)
+    if abs(ancho) > 1e-6 * max(1.0, abs(x), abs(y)) or abs(otra[1] - y) > 1e-6 * max(1.0, abs(x), abs(y)):
         return None
     ex = _unit(_sub(tuple(cerca[1]), tuple(cerca[2])))
     ey0 = _unit(_sub(tuple(cerca[3]), tuple(cerca[4])))
@@ -315,12 +318,15 @@ def _marco_en(mapa, x, y, h=1e-3):
     return tuple(float(c) for c in cerca[0]), (ex, _cross(n, ex), n)
 
 
-def _transformacion_en_cara(mapa, marco0, x, y, seguir):
+def _transformacion_en_cara(mapa, marco0, x, y, seguir, vuelta=None):
     """La transformación de una copia que va del lugar (0, 0) de la hoja al (x, y): se traslada, y con `seguir` se gira
-    lo que la cara gira entre los dos lugares. None si (x, y) cae fuera de la cara."""
+    lo que la cara gira entre los dos lugares. None si (x, y) cae fuera de la cara. `vuelta`: el perímetro de una cara que
+    cierra sobre sí misma; pasada la media vuelta el lugar se busca por el otro lado (B-2549)."""
+    if vuelta:
+        x -= vuelta * round(x / vuelta)
     if abs(x) < 1e-12 and abs(y) < 1e-12:
         return ("vec", CERO)
-    marco = _marco_en(mapa, x, y)
+    marco = _marco_en(mapa, x, y, vuelta=vuelta)
     if marco is None:
         return None
     if not seguir:
@@ -1033,6 +1039,10 @@ def _calcular(num, estado):
             if marco0 is None:
                 raise ErrorOperacion("La pieza queda fuera de la cara: acercala o elegí otra cara.", campo="referencia")
             base = [tuple(map(float, marco0[1][0])), tuple(map(float, marco0[1][1])), tuple(map(float, marco0[1][2])), None]
+            vuelta = None                                     # cilindro o extrusión cerrada: la hoja se repite a lo ancho
+            if num.get("version_repetir") not in (1, 2) and (
+                    mapa_cara.tipo == "cilindro" or mapa_cara.tipo == "extrusion" and mapa_cara.cerrada):
+                vuelta = mapa_cara.rango_x[1] - mapa_cara.rango_x[0]
         elif plano is not None or plano_ref is not None:
             ejes = plano if plano is not None else plano_ref
             base = [tuple(map(float, ejes.u)), tuple(map(float, ejes.v)), tuple(map(float, ejes.normal)), None]
@@ -1064,7 +1074,8 @@ def _calcular(num, estado):
         for idx in combos:
             pid = "r_" + "_".join(str(i) for i in idx)
             if mapa_cara is not None:                    # la grilla es de la hoja: cada copia va al lugar de la cara y se gira con ella
-                t = _transformacion_en_cara(mapa_cara, marco0, listas[0][idx[0]], listas[1][idx[1]], num["orientacion"] == "seguir")
+                t = _transformacion_en_cara(mapa_cara, marco0, listas[0][idx[0]], listas[1][idx[1]],
+                                            num["orientacion"] == "seguir", vuelta)
                 if t is None:
                     fuera_de_cara += 1
                 else:
@@ -1302,7 +1313,7 @@ class PatronPro(Operacion):
         "referencia_b": None, "trayectoria_ref_b": [], "modo_b": "espaciado", "completo_b": True,
         "simetrico_b": False, "invertir_b": False, "inicio_b": "0 mm", "orientacion_b": "seguir",
         # 2: un paso que no crea cuerpos se repite con su herramienta si no hay una pieza igual en el lugar
-        # 3: lo mismo un chaflán o empalme, con lo que le quitó o agregó a la pieza
+        # 3: lo mismo un chaflán o empalme, con lo que le quitó o agregó a la pieza, y en un cilindro la fila da la vuelta
         "version_repetir": 3,
     }
     PARAMS_AL_ABRIR = {"version_repetir": 1}       # SDK 1.90: un paso guardado sin la clave se calcula como antes
