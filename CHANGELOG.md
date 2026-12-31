@@ -11,12 +11,14 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ### Agregado
 - **Agentes de IA:** `omnicad setup` instala una ayuda para modelos chicos o gratis, con un control que dice PASS o FAIL antes de dar la pieza por lista.
 - **Visor 3D:** la página que se exporta muestra el color de cada pieza, corta para ver adentro, separa las piezas, anima cómo se arman y avisa qué revisar antes de imprimir. Al tocar un punto, lo copia para pedirle un cambio a tu IA.
+- **Control final de la pieza:** los agentes de IA pueden revisar de una vez pasos, cuerpos, choques, medidas, paredes, cama y malla, sin cambiar el diseño.
 
 ### Cambiado
 - **Textos:** al crear un boceto el cartel dice «Elegí un plano o una cara».
 - **Abrir diseños de una versión anterior:** se abren enseguida tal como se guardaron; OmniCAD avisa y los recalcula cuando los editás o con «Calcular todo».
 
 ### Corregido
+- **Parámetros en uso:** los radios por grupo de un empalme ya cuentan como uso: no se puede borrar el parámetro y, al renombrarlo, el empalme se actualiza.
 - **Linux:** OmniCAD vuelve a abrir en las distribuciones más nuevas; antes el AppImage se cerraba al arrancar.
 - **Chaflán:** ya sale en los bordes de piezas extruidas con curvas y arcos donde antes decía «distancia muy grande» con cualquier medida.
 - **Empalme:** ya redondea bordes que terminan contra una pared dejando una cara finísima, donde antes decía que el radio no entraba.

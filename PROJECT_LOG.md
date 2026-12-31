@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-31 · P-636.** `verify_design` (MCP y CLI, sobre una copia); `check_geometry` y `recompute_all` avisan si un cuerpo quedó partido; borrar y renombrar ven los parámetros anidados. Unir o cortar sin tocar no reprodujo. `test_verificar_diseno.py`. Alta P-643.
 - **2026-12-31 · Traspaso Auditor (Render, cerrado).** Render auditado en c21381bf7, sin código: 11 fallas (B-2520 a B-2530; nivel 2: B-2520 y B-2521) y 12 mejoras o faltantes (P-660 a P-671). Informe: `docs/auditorias/render_2026-12-31.md`. Falta: teclado real en Windows (B-2522).
 - **2026-12-31 · B-2470.** Abrir lo de otra versión usa lo guardado; el primer cambio recalcula todo antes. Brazo 191,5 → 10,2 s (servidor). `test_b2470_abrir_otra_version.py`. Altas P-640 a P-642.
 - **2026-12-31 · B-2474, B-2478.** Chaflán: respaldo con las caras planas como B-spline; empalme: los contactos dentro de la tolerancia no son cruces. `test_b2474_chaflan_contorno_con_arco.py`, `test_b2478_empalme_termina_en_astilla.py`. Altas B-2485 a B-2487.

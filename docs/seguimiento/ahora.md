@@ -4,7 +4,7 @@ La única cola de trabajo. Lo que no está acá no se toma. Ordena este archivo.
 Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJECT_LOG.md`. Quién toma qué: [secciones.md](secciones.md).
 
 **La 0.5.1 se publicó el 31/12** (etiqueta `v0.5.1`; faltan probar los instaladores que arma GitHub). La siguiente sale cuando haya condiciones (CLAUDE.md › «Versiones cortas y seguidas»):
-- **0.5.2** (rama `item/V052`): falta P-636; después las pruebas completas en Linux y Windows.
+- **0.5.2** (rama `item/V052`): todo integrado; faltan las pruebas completas en Linux y Windows, los tiempos y el instalador.
 - Tanda 28: lo ya hecho en ramas (lista en `~/coordinador/decisiones_14.md`), y lo de nivel 2 de abajo.
 
 ## Ahora (metas de Fusion: `~/coordinador/decisiones_14.md`, en el servidor)
