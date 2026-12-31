@@ -19,6 +19,9 @@ from omnicad.ui.preferencias import Preferencias
 from omnicad.ui.ventana import VentanaPrincipal
 
 BASE, PIEZA = "op1.c1", "op2.c1"
+from omnicad.ui.comandos import comando_para
+from omnicad.timeline.ops_modificar import OpMover
+from omnicad.ui.mover_facil import numero
 
 
 @pytest.fixture
@@ -632,3 +635,92 @@ def test_la_barra_no_salta_entre_clics(abrir):
         hacer()
         QApplication.processEvents()
         assert c.barra.pos() == antes
+
+
+def _barra(c):
+    QApplication.processEvents()
+    return c.nombre_medida.text(), c.caja_medida.text()
+
+
+def _escribir_en_tarjeta(p, clave, texto):
+    campo = p.widgets[clave]
+    campo.setFocus()
+    campo.selectAll()
+    for letra in texto:
+        QTest.keyClicks(campo, letra)
+        p._calcular_previa()           # como cuando vence la espera entre tecla y tecla
+    QApplication.processEvents()
+
+
+def test_la_barra_dice_lo_mismo_que_la_tarjeta(abrir):
+    _v, p, c = abrir()
+    c.elegir(PIEZA)
+    c.girar(90, 2)
+    c.girar(45, 2)
+    assert _barra(c) == ("Giro", "135°") and p.widgets["giro"].text() == "135 deg"
+    _escribir_en_tarjeta(p, "giro", "45")
+    assert _barra(c) == ("Giro", "45°")
+    QTest.mouseClick(c.caja_medida, Qt.LeftButton, pos=c.caja_medida.rect().center())     # con el foco en la medida
+    c.girar(30, 0)                                                                        # cambia de eje
+    nombre, texto = _barra(c)
+    assert nombre == "Inclinar" and texto.rstrip("°") == p.widgets["rx"].text().split()[0]
+    _escribir_en_tarjeta(p, "rx", "0")
+    assert _barra(c) == ("Inclinar", "0°")
+    c.elegir(BASE)
+    assert _barra(c) == ("Corrido", "0 mm")
+
+
+def test_el_giro_escrito_gira_desde_el_punto_de_giro(abrir):
+    v, p, c = abrir()
+    c.elegir(PIEZA)
+    esquina = mf.caja(c.pieza, c.pos)[1].copy()
+    c.poner_pivote(esquina)
+    c.apoyar()
+    for texto in ("90", "180"):
+        _escribir_en_tarjeta(p, "giro", texto)
+        assert np.allclose(c.centro_giro(), esquina, atol=0.02), texto
+    mn, mx = mf.caja(c.pieza, c.pos)
+    assert np.allclose(mx[:2] - mn[:2], 20, atol=0.02) and np.allclose(mn[:2], esquina[:2], atol=0.02)
+    assert p.widgets["dx"].text() == f"{numero(c.pos[0])} mm" and p.widgets["dy"].text() == f"{numero(c.pos[1])} mm"
+    p.aceptar()
+    mn2, mx2 = geo.caja_envolvente(v.doc.estado_final.cuerpos[PIEZA].forma)
+    assert np.allclose(mn2, mn, atol=0.02) and np.allclose(mx2, mx, atol=0.02)
+
+
+def test_doble_clic_en_el_historial_abre_mover_facil(abrir):
+    v, p, c = abrir()
+    c.elegir(PIEZA)
+    c.escribir(np.array([-10.0, 25, 0, 0, 0, 90]))
+    p._calcular_previa()
+    p.aceptar()
+    QApplication.processEvents()
+    op = v.doc.operaciones[-1]
+    pasos, antes = len(v.doc.operaciones), geo.caja_envolvente(v.doc.estado_final.cuerpos[PIEZA].forma)
+    assert op.nombre == "Mover fácil1" and comando_para(op).CLAVE == "mover_facil"
+
+    v.editar_operacion(op.id)
+    QApplication.processEvents()
+    p = v.panel
+    c = p.comando.control
+    assert c.pieza.id == PIEZA and np.allclose(c.pos, (-10, 25, 0, 0, 0, 90))
+    p.aceptar()                                                  # sin tocar nada queda igual
+    assert len(v.doc.operaciones) == pasos and v.doc.operaciones[-1].p == op.p
+
+    v.editar_operacion(op.id)
+    QApplication.processEvents()
+    p = v.panel
+    _escribir_en_tarjeta(p, "dx", "30")
+    p.aceptar()
+    QApplication.processEvents()
+    mn, _mx = geo.caja_envolvente(v.doc.estado_final.cuerpos[PIEZA].forma)
+    assert len(v.doc.operaciones) == pasos and v.doc.operaciones[-1].id == op.id
+    assert np.isclose(mn[0], antes[0][0] + 40, atol=1e-4) and np.isclose(mn[1], antes[0][1], atol=1e-4)
+
+
+def test_un_mover_comun_o_cambiado_lo_edita_mover_copiar(abrir):
+    v, _p, _c = abrir()
+    base = {"cuerpos": [PIEZA], "dx": "5 mm"}
+    assert comando_para(OpMover("a", "Mover1", **base)).CLAVE != "mover_facil"
+    assert comando_para(OpMover("b", "Mover fácil1", **base)).CLAVE == "mover_facil"
+    for cambio in ({"dx": "ancho * 2"}, {"pivote_xyz": [0, 0, 0]}, {"cuerpos": [PIEZA, BASE]}):
+        assert comando_para(OpMover("c", "Mover fácil1", **(base | cambio))).CLAVE != "mover_facil", cambio

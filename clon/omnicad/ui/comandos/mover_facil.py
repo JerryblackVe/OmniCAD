@@ -4,6 +4,8 @@ MODIFICAR › Mover fácil: tocar una pieza y arrastrarla. Convive con Mover/cop
 Guarda los mismos pasos de siempre («Mover» y «Combinar»), así el archivo abre en versiones sin este comando.
 Lo que se ve y se arrastra está en `ui/mover_facil.py`.
 """
+import re
+
 import numpy as np
 
 from ...nucleo import geometria as geo
@@ -43,7 +45,25 @@ class MoverFacil(Comando):
                           ayuda="Cuánto se volcó hacia la derecha.")]
 
     def preparar_panel(self, panel):
-        self.control = ControlMoverFacil(panel, self._elegida)
+        op = panel.ctx.op
+        self.control = ControlMoverFacil(panel, op.p["cuerpos"][0] if op else self._elegida)
+        if op:
+            self.control.editar(op)
+
+    @staticmethod
+    def puede_editar(op):
+        """¿El paso es de Mover fácil y sigue como lo dejó? Se reconoce por el nombre (el archivo no cambia). Si después
+        se le puso en Mover/copiar otra pieza, otro tipo, un pivote o una fórmula, lo edita Mover/copiar."""
+        p = op.p
+        return (op.nombre.startswith(MoverFacil.TITULO) and p["tipo"] == "libre" and len(p["cuerpos"]) == 1
+                and not any(p[k] for k in ("componentes", "caras", "bocetos", "curvas_boceto", "pivote", "pivote_xyz",
+                                           "marco", "marco_pieza", "ejes_pieza"))
+                and all(re.fullmatch(rf"-?[\d.]+ {'mm' if k[0] == 'd' else 'deg'}", p[k])
+                        for k in ("dx", "dy", "dz", "rx", "ry", "rz")))
+
+    def nombre_nuevo(self, ctx):
+        usados = {o.nombre for o in ctx.doc.operaciones}
+        return next(n for i in range(1, len(usados) + 2) if (n := f"{self.TITULO}{i}") not in usados)
 
     def puntos_a_no_tapar(self, ctx, v):
         c = self.control
@@ -76,7 +96,15 @@ class MoverFacil(Comando):
         pos = self._leer(v)
         if not np.allclose(pos, c.pos, atol=0.01):      # lo cambiaron escribiendo en la tarjeta
             c.avisar_metida(pos)
-            if not np.allclose(pos[:2], c.pos[:2], atol=0.01):   # la medida sigue lo último que se cambió
+            c.caja_medida.setModified(False)
+            eje = c.giro_cambiado(pos)
+            if eje is not None:                         # la medida sigue lo último que se cambió
+                c.modo, c.eje_giro = "giro", eje
+                if c.pivote is not None:                # al girar sobre el punto de giro el centro se corre
+                    medidas = {"dx": f"{numero(pos[0])} mm", "dy": f"{numero(pos[1])} mm",
+                                 "altura": f"{numero(c.altura(pos))} mm"}
+                    c.panel.set_valores(medidas)
+            elif not np.allclose(pos[:2], c.pos[:2], atol=0.01):
                 c.modo = "plano"
                 if np.linalg.norm(pos[:2]) > 1e-6:
                     c.direccion = pos[:2] / np.linalg.norm(pos[:2])
@@ -100,11 +128,18 @@ class MoverFacil(Comando):
                 raise ErrorComando(res.mensaje)
 
         c.pos = pos
-        if c.copiar or c.movida():
+        if ctx.op is not None or c.copiar or c.movida():
             # con 6 decimales: una cara apoyada sigue apoyada al reabrir
             medidas = {k: f"{numero(x, 6)} mm" for k, x in zip(("dx", "dy", "dz"), pos[:3], strict=True)}
             giros = {k: f"{numero(x, 6)} deg" for k, x in zip(("rx", "ry", "rz"), pos[3:], strict=True)}
-            agregar(self.crear_op(OpMover, v, ctx, tipo="libre", cuerpos=[ident], copiar=c.copiar, **medidas, **giros))
+            op = self.crear_op(OpMover, v, ctx, tipo="libre", cuerpos=[ident], copiar=c.copiar, **medidas, **giros)
+            if ctx.op is None:
+                agregar(op)
+            elif v != getattr(ctx, "al_abrir", None):      # Aceptar sin tocar nada deja el paso como estaba
+                ctx.doc.reemplazar(ctx.op.id, op, confirmar=True)
+                res = ctx.doc.resultados[ctx.doc.indice(ctx.op.id)]
+                if res.estado == "error":
+                    raise ErrorComando(res.mensaje)
         if unir:
             nuevas = [i for i in ctx.doc.estado_en(ctx.doc.marcador).cuerpos if i not in antes]
             usados = {o.nombre for o in ctx.doc.operaciones}

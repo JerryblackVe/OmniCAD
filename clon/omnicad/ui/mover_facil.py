@@ -134,6 +134,8 @@ class ControlMoverFacil(QObject):
         self.pivote = None                     # punto de giro en coordenadas de la pieza; None = su centro
         self.juntando = self.previa = None     # el paso de «Juntar» y la posición que muestra antes del segundo clic
         self.union = None                      # (punto, eje, clase) de lo último que se juntó
+        self._ancla = None                     # (punto de giro, pose que dio) del último giro escrito
+        self.fija = None                       # al editar un paso, su pieza
         self.resalte = None                    # el rasgo que se va a tocar
         self._rasgos, self._indices = {}, {}
         self.direccion = np.array([1.0, 0.0])  # hacia dónde se corrió por última vez (la medida escrita va para ahí)
@@ -187,11 +189,23 @@ class ControlMoverFacil(QObject):
         r = [self.preparar(i) for i in self.piezas if i != self.pieza.id]
         return [*r, self.pieza] if self.copiar else r
 
+    def editar(self, op):
+        """Doble clic en el historial: la pieza de ese paso, donde el paso la había dejado. No se cambia de pieza."""
+        self.fija = op.p["cuerpos"][0]          # aunque esté oculta: el paso no pasa a ser de otra pieza
+        if self.pieza is None:
+            return
+        pos = np.array([self.ctx.evaluar(op.p[k]) for k in ("dx", "dy", "dz")]
+                       + [self.ctx.evaluar(op.p[k], ANGULO) % 360 for k in ("rx", "ry", "rz")], float)
+        self.copiar = bool(op.p["copiar"])
+        self.boton_copiar.setChecked(self.copiar)
+        self.boton_copiar.setEnabled(False)
+        self.escribir(pos)
+
     def elegir(self, ident):
         self.pieza = self.preparar(ident)
         self.pos, self.direccion, self.modo = np.zeros(6), np.array([1.0, 0.0]), "plano"
         self.eje_giro, self.angulo, self.fuerte = 2, 0.0, None
-        self.pivote = self.union = self.lugar_barra = None
+        self.pivote = self.union = self.lugar_barra = self._ancla = None
         self.salir_de_juntar()
         self.copiar, self._corrido_copia, self.cartel, self.guias = False, None, "", []
         self.boton_copiar.setChecked(False)
@@ -219,6 +233,7 @@ class ControlMoverFacil(QObject):
     # ------------------------------------------------------------ valores ↔ tarjeta
     def escribir(self, pos):
         """Pone la posición en los campos de la tarjeta y redibuja."""
+        self.caja_medida.setModified(False)
         self.pos = np.array(pos, float)
         self.pos[3:] %= 360
         if self.pieza is None:
@@ -240,7 +255,28 @@ class ControlMoverFacil(QObject):
             raise ValueError("La altura no puede ser negativa: quedaría debajo de la cama.")
         pos = np.array([dx, dy, 0.0, rx % 360, ry % 360, rz % 360])
         pos[2] = altura - self.altura(pos)
+        if self.pivote is not None and self.giro_cambiado(pos) is not None:
+            return self.con_giro(pos)
         return pos
+
+    def giro_cambiado(self, pos):
+        """El eje cuyo giro difiere del actual, o None."""
+        dif = np.abs((pos[3:] - self.pos[3:] + 180) % 360 - 180)
+        return int(np.argmax(dif)) if dif.max() > 0.006 else None
+
+    def con_giro(self, pos):
+        """La pose actual con los giros de `pos`, sin que se mueva el punto de giro; si atraviesa la cama, subida."""
+        if self._ancla is not None and np.allclose(self._ancla[1], self.pos, atol=1e-6):
+            punto = self._ancla[0]     # «1», «18», «180»: cada tecla parte del mismo punto, aunque antes hubo que subirla
+        else:
+            punto = self.centro_giro()
+        meta = np.concatenate([self.pos[:3], pos[3:] % 360])
+        local = self.pieza.centro if self.pivote is None else self.pivote
+        m = mf.matriz(self.pieza, meta)
+        meta[:3] += punto - (m[:3, :3] @ local + m[:3, 3])
+        meta[2] += max(self.piso() - self.altura(meta), 0.0)
+        self._ancla = (punto, meta.copy())
+        return meta
 
     def completar(self):
         """Al salir de un campo, lo escrito queda con su unidad («20» → «20 mm»). Si está mal, no se toca."""
@@ -319,6 +355,7 @@ class ControlMoverFacil(QObject):
             self.angulo = 0.0
         self.modo, self.eje_giro = "giro", eje
         punto, u = union[:2] if union else (self.centro_giro(), EJES[eje])
+        self.eje_giro = int(np.argmax(np.abs(u)))       # sobre una unión, la barra muestra el eje que de verdad gira
         meta = mf.girar_sobre(self.pieza, self.pos, punto, u, grados)
         subida = self.piso() - self.altura(meta)
         if subida > 1e-6:
@@ -371,6 +408,8 @@ class ControlMoverFacil(QObject):
 
     def para_unir(self):
         """(id de la pieza que toca, "") o (None, motivo)."""
+        if self.fija is not None:
+            return None, "estás editando un paso"
         if self.pieza is None:
             return None, "tocá una pieza primero"
         solido = lambda i: getattr(self.estado.cuerpos[i], "tipo", "solido") == "solido"  # noqa: E731
@@ -611,7 +650,7 @@ class ControlMoverFacil(QObject):
 
     def valor_medida(self):
         if self.modo == "giro":
-            return NOMBRE_GIRO[self.eje_giro], f"{numero((self.angulo + 180) % 360 - 180, 1)}°"
+            return NOMBRE_GIRO[self.eje_giro], f"{numero(180 - (180 - self.pos[3 + self.eje_giro]) % 360)}°"
         if self.modo == "altura":
             return "Altura", f"{numero(self.altura(self.pos), 2)} mm"
         return "Corrido", f"{numero(math.hypot(*self.pos[:2]), 2)} mm"
@@ -639,7 +678,13 @@ class ControlMoverFacil(QObject):
             return False
         self.caja_medida.setStyleSheet("")
         if self.modo == "giro":          # un número escrito se respeta; se avisa si queda metida
-            return self.girar((x - self.angulo + 180) % 360 - 180, frenar=False)
+            meta = self.pos.copy()
+            meta[3 + self.eje_giro] = x % 360
+            meta = self.con_giro(meta)
+            self.avisar_metida(meta)
+            self.union = None
+            self.escribir(meta)
+            return True
         self.avisar_metida(meta)
         self.escribir(meta)
         return True
@@ -798,8 +843,11 @@ class ControlMoverFacil(QObject):
         for w, ejemplo, margen in ((self.nombre_medida, "Inclinar", 12), (self.caja_medida, "1000,00 mm", 16)):
             w.ensurePolished()
             w.setFixedWidth(w.fontMetrics().horizontalAdvance(ejemplo) + margen)
-        if not self.caja_medida.hasFocus():
-            self.caja_medida.setText(texto)
+        if not (self.caja_medida.hasFocus() and self.caja_medida.isModified()):      # lo a medio escribir se respeta
+            if texto != self.caja_medida.text():
+                self.caja_medida.setText(texto)
+                if self.caja_medida.hasFocus():       # lo que se escriba reemplaza el número, no se le pega atrás
+                    self.caja_medida.selectAll()
             self.caja_medida.setStyleSheet("")
         self.boton_vuelta.setEnabled(self.union is not None)
         self.boton_vuelta.setToolTip("Dar vuelta sobre la unión" if self.union is not None
@@ -892,6 +940,10 @@ class ControlMoverFacil(QObject):
         if tipo == "pieza" and (self.pieza is None or golpe[0] != self.pieza.id):
             if self.pendiente():
                 self.cartel = "Apretá Enter (o Esc) antes de mover otra pieza"
+                self.refrescar()
+                return True
+            if self.fija is not None:
+                self.cartel = "Estás editando un paso: es para esta pieza"
                 self.refrescar()
                 return True
             self.elegir(golpe[0])
@@ -1019,6 +1071,7 @@ class ControlMoverFacil(QObject):
             if t == QEvent.KeyPress:           # un número tecleado sobre el dibujo va a la medida, no se pierde
                 self.caja_medida.setFocus(Qt.ShortcutFocusReason)
                 self.caja_medida.setText(e.text())
+                self.caja_medida.setModified(True)
                 self.caja_medida.deselect()
                 QTimer.singleShot(0, self.caja_medida.deselect)
             e.accept()

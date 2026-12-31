@@ -44,6 +44,8 @@ def comando_para(op):
     clase = construir.POR_TIPO_CONSTRUCCION.get((op.TIPO, op.p.get("tipo", "desfase")))
     if clase is not None:
         return clase
+    if op.TIPO == "mover" and mover_facil.MoverFacil.puede_editar(op):
+        return mover_facil.MoverFacil
     for c in CATALOGO.values():
         variante = getattr(c, "VARIANTE", None)
         if c.CLASE_OP is not None and c.CLASE_OP.TIPO == op.TIPO and variante and op.p.get(variante[0]) == variante[1]:
