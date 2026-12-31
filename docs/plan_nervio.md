@@ -7,7 +7,7 @@ especificación: no lleva estados; el estado vive en `docs/seguimiento/`.
 ## 0. Antes de empezar (obligatorio)
 
 1. Invocá con la herramienta Skill las skills de [docs/brief.md](brief.md), punto 1: al empezar `plan-then-do`,
-   `tool-calling-guard`, `fable-method` y `ponytail`; antes de cerrar cada fase, `ponytail-review`.
+   `tool-calling-guard`, `ponytail`; antes de cerrar cada fase, `ponytail-review`.
 2. Leé `AGENTS.md` (recetas A, B y C), [docs/protocolo_ux.md](protocolo_ux.md) y la ayuda de Fusion (regla 6), que es
    la fuente de verdad:
    - `docs/fusion_docs/contenido/fusion-model/rib-reference-74df3f99244.md` y `create-a-rib-b1cf2b2623b.md`;

@@ -12,7 +12,6 @@ Sistema avanzado de organización, agrupación y manipulación de objetos en Boc
 0. INSTRUCCIONES OBLIGATORIAS
 Antes de comenzar, invocá mediante la herramienta Skill:
 
-* `/fable-method`
 * `/ponytail`
 * `plan-then-do`
 * `tool-calling-guard`

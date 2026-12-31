@@ -66,7 +66,7 @@ La meta es alcanzar la mayor paridad funcional verificable posible con Fusion 36
 Antes de comenzar:
 
 1. Leer completamente `AGENTS.md`, `CLAUDE.md`, `CLAUDE.local.md` y `PROJECT_CONTEXT.md`.
-2. Invocar las skills `fable-method` y `ponytail` mediante la herramienta Skill.
+2. Invocar las skills `ponytail` mediante la herramienta Skill.
 3. Utilizar `plan-then-do`, `tool-calling-guard` y `verify-before-commit`.
 4. Utilizar `ponytail-audit` para auditorías técnicas.
 5. Utilizar `omnicad-test` para verificar el funcionamiento real en la interfaz.
@@ -1218,7 +1218,7 @@ No alcanza con mejorar superficialmente el diálogo. Debés revisar y optimizar 
 Antes de tocar código:
 
 1. Leer `AGENTS.md`, `CLAUDE.md`, `CLAUDE.local.md` y `PROJECT_CONTEXT.md`.
-2. Invocar mediante la herramienta Skill `fable-method` y `ponytail`, junto con `plan-then-do`, `tool-calling-guard` y `verify-before-commit`.
+2. Invocar mediante la herramienta Skill `ponytail`, junto con `plan-then-do`, `tool-calling-guard` y `verify-before-commit`.
 3. Usar `omnicad-test` para las pruebas de interfaz.
 4. Invocar `ponytail-review` antes del cierre, incluyendo su resultado real.
 5. Consultar la documentación oficial descargada de Fusion en `docs/fusion_docs/`, utilizando `scripts/fusion_docs.py buscar` y `ver`.

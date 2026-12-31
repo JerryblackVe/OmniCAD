@@ -15,8 +15,7 @@ CARPETAS = ["", "reserva", "corriendo", "hechos", "hechos/integrados", "descarta
 BOCETO = {"CREAR", "MODIFICAR", "RESTRICCIONES", "SELECCIONAR", "TERMINAR BOCETO", "CONFIGURAR", "INSPECCIONAR", "INSERTAR"}      # grupos de la cinta propios del boceto
 GRANDE = 600      # fila más larga que esto: PREP (repro + test rojo) y no FIX
 
-REGLAS = """/fable-method
-/ponytail
+REGLAS = """/ponytail
 {que}
 Worktree {wt} (cwd: clon/; Python {py}). NO commit, NO git add. Lee AGENTS.md; copiá Fusion: buscá antes con scripts/fusion_docs.py buscar <palabras> y leé docs/fusion_docs.
 Hallazgo fuera de tu ítem: fila nueva en docs/seguimiento/ con el siguiente ID libre (mirá todos los worktrees); no lo arregles.

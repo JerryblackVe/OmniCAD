@@ -118,7 +118,7 @@ Entregado el 2026-11-02. Modelo sugerido: Opus 5, esfuerzo alto. Un solo agente,
 
 ```text
 ARRIBA DE TODO, ANTES DE TOCAR NADA
-Invocá con la herramienta Skill fable-method y ponytail. Usá plan-then-do, tool-calling-guard, verify-before-commit y omnicad-test.
+Invocá con la herramienta Skill ponytail. Usá plan-then-do, tool-calling-guard, verify-before-commit y omnicad-test.
 Antes de cerrar, invocá ponytail-review y pegá en el informe su salida completa, escrita por vos.
 
 OBJETIVO

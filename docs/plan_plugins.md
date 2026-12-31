@@ -6,7 +6,7 @@ están en `docs/seguimiento/bugs.md`. Este archivo es la especificación: no lle
 ## 0. Antes de empezar (obligatorio)
 
 1. Invocá con la herramienta Skill las skills de [docs/brief.md](brief.md), punto 1: al empezar `plan-then-do`,
-   `tool-calling-guard`, `fable-method` y `ponytail`; antes de cerrar, `ponytail-review`.
+   `tool-calling-guard`, `ponytail`; antes de cerrar, `ponytail-review`.
 2. Leé `AGENTS.md` (recetas B y C), [docs/protocolo_ux.md](protocolo_ux.md) y [docs/plugins/README.md](plugins/README.md).
 3. Un bug a la vez, en este orden, y cada uno cerrado con su test antes de pasar al siguiente: B-1012 → B-968 →
    B-938 → B-956 → B-954.

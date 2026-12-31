@@ -6,7 +6,7 @@ Pedido de Gerardo (5/12), con 2 videos. Para OpenCode, con un modelo gratis. La 
 ## 0. Antes de empezar (obligatorio)
 
 1. Invocá con la herramienta Skill las skills de [docs/brief.md](brief.md), punto 1: al empezar `plan-then-do`,
-   `tool-calling-guard`, `fable-method` y `ponytail`; antes de cerrar, `ponytail-review`.
+   `tool-calling-guard`, `ponytail`; antes de cerrar, `ponytail-review`.
 2. Leé `AGENTS.md` y [docs/protocolo_ux.md](protocolo_ux.md). Antes de arreglar, leé la ayuda de Fusion (regla 6):
    `scripts/fusion_docs.py buscar "3D sketch"`, `"Line"` y `"Loft centerline"`.
 3. Los archivos que vas a mirar:

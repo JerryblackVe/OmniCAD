@@ -139,7 +139,7 @@ Pila de fijadores (Fastener Stack Analysis) no aparece en las capturas y queda f
 Entregado el 2026-11-01. Modelo sugerido: Opus 5, esfuerzo alto. Antes de usarlo, revisar que los IDs y las rutas sigan vigentes.
 
 ```text
-ANTES DE TODO, invocá con la herramienta Skill: fable-method y ponytail al empezar; plan-then-do, tool-calling-guard, verify-before-commit y omnicad-test durante el trabajo; ponytail-review antes de cerrar. Pegá la salida real de ponytail-review en el informe.
+ANTES DE TODO, invocá con la herramienta Skill: ponytail al empezar; plan-then-do, tool-calling-guard, verify-before-commit y omnicad-test durante el trabajo; ponytail-review antes de cerrar. Pegá la salida real de ponytail-review en el informe.
 
 OBJETIVO
 Dejar INSPECCIONAR de OmniCAD igual a Fusion 360 y funcionando completo, resolviendo INS-1 a INS-8 y la parte de P-25f que corresponde a Sustainability Insights y grupos de caras de malla.
