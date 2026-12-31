@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-31 · Auditoría del Asistente IA.** Sin código, base 6ed106488: panel, programas de IA en PC limpia (Linux y VM Windows), sin cuentas ni claves. Filas B-2535 a B-2546 y P-675 a P-680. `docs/auditorias/asistente_2026-12-31.md`. Falta el OK de Gerardo a la muestra.
 - **2026-12-31 · P-644 Calibrar lienzo (0.5.3).** Dos clics, marca de 17 px con centro libre, línea con medida, lupa y «Línea recta (Mayús)» por los ejes de la imagen (`ui/calibrar.py`); `calibrate_canvas(straight)`. `test_p179_lienzo_calibrar_ui.py`; 216 pytest OK al integrar. Falta verlo en Windows.
 - **2026-12-31 · Limpieza de bugs.md.** 361 filas de nivel 2 y 3: salen 5 arregladas (B-2246, B-2247, B-2336, B-2442, B-1182; pruebas repetidas por el maestro) y 4 repetidas (B-2433 → B-2463; B-1999, B-2023, B-2255 → B-1927). `docs/auditorias/limpieza_filas_2026-12-31.md`.
 - **2026-12-31 · 0.5.1 publicada.** Windows: 3 de 3 instalaciones limpias. Linux: el AppImage de la Release se cambió por el reparado (B-2484) con el OK de Gerardo.
