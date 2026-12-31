@@ -4199,7 +4199,7 @@ class VentanaPrincipal(QMainWindow):
                 self.visor.set_modo(None)
 
     def crear_boceto(self):
-        self._elegir_plano("boceto", "Seleccione un plano o una cara   (Esc: cancelar)")
+        self._elegir_plano("boceto", "Elegí un plano o una cara   (Esc: cancelar)")
 
     def _boceto_nuevo(self, plano, cara, ancla=None):
         """Boceto vacío. Sobre una cara arranca con sus aristas proyectadas y asociadas a ella (Fusion: Auto Project
