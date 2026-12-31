@@ -894,22 +894,29 @@ class Documento:
                 comp = antes.componentes[comp].get("padre")
             return ""
 
-        if op.p.get("pose") or all(h[1] == "nuevo" for h in estado.herramientas.get(op.id, ())):     # B-178
+        combina = op.TIPO == "combinar"      # B-2501: sin herramienta anotada
+        if op.p.get("pose") or not combina and all(     # B-178
+                h[1] == "nuevo" for h in estado.herramientas.get(op.id, ())):
             return {}
         # por volumen, no solo por identidad: calculado en el proceso aparte, todas las formas vuelven nuevas
         tocados = [c for k, c in antes.cuerpos.items() if c.tipo == "solido" and (k not in estado.cuerpos or (
             estado.cuerpos[k].forma is not c.forma and not _mismo_volumen(c.forma, estado.cuerpos[k].forma, 1e-9)))]
+        herramientas = []       # Combinar: cuerpos de verdad; los consumidos no cuentan como lo que el paso cambia
+        if combina:
+            herramientas = [antes.cuerpo(h) for h in op.p["herramientas"]]
+            tocados = [c for c in tocados if c.id not in {h.id for h in herramientas}]
+        nombres = ", ".join(c.nombre for c in tocados)
+        aviso = {"aviso": f"«{nombres}»: queda fijo en el espacio; al accionar las uniones la pieza cambia."}
         llevan = {lleva(c.componente) for c in tocados}
+        mueven = {lleva(h.componente) for h in herramientas} - {""}
         if not any(llevan):
-            return {}
-        if len(llevan) > 1 and op.pose_activo is not None and lleva(op.activo) in llevan - {""}:
+            return aviso if tocados and mueven else {}
+        if not combina and len(llevan) > 1 and op.pose_activo is not None and lleva(op.activo) in llevan - {""}:
             return {}                   # B-1150: activó una de las dos a propósito y el paso sigue a esa, como antes
         comp = next(iter(llevan))
         sin_correr = copy.copy(op)      # sus dependencias propias, sin lo que sumó al calcularse
         sin_correr._usados = set()
         sin_correr.p = dict(op.p, objetivo="", objetivos=[])
-        nombres = ", ".join(c.nombre for c in tocados)
-        aviso = {"aviso": f"«{nombres}»: queda fijo en el espacio; al accionar las uniones la pieza cambia."}
         if len(llevan) == 1:
             suyos = {k for k in antes.componentes if lleva(k) == comp}
 
@@ -923,8 +930,12 @@ class Documento:
                     MOVIMIENTOS[u["tipo"]][0] for u in antes.uniones.values() if comp in u["componentes"])
                 return {} if all(self._nace_de(o, antes, suyos) or (recto and ya_va(o))
                                  for o in self.operaciones[:self.indice(op.id)] if o.id in pasos) else aviso
-            if self._nace_de(sin_correr, antes, suyos):
+            if self._nace_de(sin_correr, antes, suyos) or (herramientas and all(
+                    lleva(h.componente) == comp for h in herramientas)):
                 return {}
+            # la herramienta que se conserva y la copia que se une a la pieza se separarían: no se duplica en silencio
+            if mueven - {comp} or (combina and op.p["mantener"] and op.p["operacion"] == "unir"):
+                return aviso
             # un boceto suyo que se corre solo (marco propio en el componente activo) o algo nacido de otra pieza móvil
             otros = {k for k in antes.componentes if lleva(k)} - suyos
             sueltos = any(isinstance(o, OpBoceto) and o.pose_activo is not None and o.p.get("marco")
