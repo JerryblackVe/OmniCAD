@@ -1328,6 +1328,8 @@ class VentanaPrincipal(QMainWindow):
         self.acciones["asistente"].setChecked(visible)
         self.asistente.setVisible(visible)
         if visible:
+            if self.asistente.isFloating():          # es otra ventana: sin esto el foco no llega al campo
+                self.asistente.activateWindow()
             self.asistente.campo.setFocus()
 
     def ofrecer_plugins(self, doc):

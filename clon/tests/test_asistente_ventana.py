@@ -245,3 +245,25 @@ def test_los_plugins_y_el_registro_de_uso_no_ven_la_clave(abrir, tmp_path, monke
     p.ventana.close()
     assert textos_escritos(tmp_path / "registro"), "el registro de uso tenía que estar prendido"
     assert all(CLAVE.encode() not in datos for datos in textos_escritos(tmp_path).values())
+
+
+def test_el_atajo_cierra_la_ventana_suelta_y_la_vuelve_a_abrir_con_el_foco_en_el_campo(abrir):
+    p = abrir()
+    assert p.isFloating()
+    for visible in (False, True):
+        QTest.keyClick(p.campo if not visible else p.ventana, Qt.Key_A, Qt.ControlModifier | Qt.ShiftModifier)
+        QTest.qWait(50)
+        assert p.isVisible() is visible
+    assert p.focusWidget() is p.campo              # la ventana suelta tiene su propio foco
+
+
+def test_la_tarjeta_de_plan_entra_en_el_panel_angosto(abrir):
+    from PySide6.QtWidgets import QBoxLayout
+
+    from omnicad.ui.asistente import _Tarjeta
+    p = abrir(ventana_suelta=False)
+    t = p._agregar(_Tarjeta("Plan", [], lambda si: None))
+    for ancho, direccion in ((300, QBoxLayout.LeftToRight), (120, QBoxLayout.TopToBottom)):
+        t.setFixedWidth(ancho)
+        QTest.qWait(30)
+        assert t.botones.direction() == direccion

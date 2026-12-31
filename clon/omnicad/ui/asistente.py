@@ -44,7 +44,7 @@ import weakref
 
 from PySide6.QtCore import QBuffer, QEventLoop, QIODevice, QObject, QRect, QSize, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication, QImage, QPainter, QPixmap
-from PySide6.QtWidgets import (QComboBox, QDialog, QDockWidget, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QBoxLayout, QComboBox, QDialog, QDockWidget, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QListWidget, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
                                QSizePolicy, QStyle, QToolButton, QVBoxLayout, QWidget)
 
@@ -280,13 +280,19 @@ class _Tarjeta(QFrame):
         self.b_cancelar = QPushButton("Cancelar", toolTip="No hace nada de la lista (Esc).")
         self.b_aplicar.clicked.connect(lambda: self.responder(True))
         self.b_cancelar.clicked.connect(lambda: self.responder(False))
-        botones = QHBoxLayout()
+        self.botones = botones = QBoxLayout(QBoxLayout.LeftToRight)
+        self.setMinimumWidth(90)        # en el panel angosto los botones pasan a estar uno sobre otro
         botones.addStretch(1)
         botones.addWidget(self.b_cancelar)
         botones.addWidget(self.b_aplicar)
         for w in (cab, lista, self.estado):
             v.addWidget(w)
         v.addLayout(botones)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        juntos = self.b_cancelar.sizeHint().width() + self.b_aplicar.sizeHint().width() + 24
+        self.botones.setDirection(QBoxLayout.LeftToRight if self.width() >= juntos else QBoxLayout.TopToBottom)
 
     def keyPressEvent(self, e):
         if e.key() == Qt.Key_Escape and self.pendiente:
@@ -622,7 +628,7 @@ class PanelAsistente(QDockWidget):
 
         cuerpo = QWidget(objectName="cuerpo_asistente")
         cuerpo.setAttribute(Qt.WA_StyledBackground, True)
-        cuerpo.setMinimumWidth(180)     # las filas se reacomodan al achicar; sin esto su mínimo trababa el ancho
+        cuerpo.setMinimumWidth(150)     # las filas se reacomodan al achicar; sin esto su mínimo trababa el ancho
         lay = QVBoxLayout(cuerpo)
         lay.setContentsMargins(8, 8, 8, 8)
         lay.setSpacing(6)
@@ -729,7 +735,7 @@ class PanelAsistente(QDockWidget):
         self.permisos.setToolTip("Permisos: cuándo pregunta antes de cambiar el documento.")
         for combo in (self.modo, self.permisos):
             combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-            combo.setMinimumContentsLength(5)   # un texto largo no ensancha el panel de 190 px
+            combo.setMinimumContentsLength(5)   # un texto largo no ensancha el panel angosto
         self.permisos.currentIndexChanged.connect(self._elegir_permisos)
         self.b_enviar = QPushButton("Enviar", objectName="boton_primario")
         self.b_enviar.clicked.connect(self._enviar_o_cancelar)
@@ -739,7 +745,7 @@ class PanelAsistente(QDockWidget):
         lay.addLayout(self.abajo)
         self._acomodar_abajo()
         self.setWidget(cuerpo)
-        self.setMinimumWidth(190)       # con 821 px de visor (lo mínimo de la ventana) entra en 1024 de ancho
+        self.setMinimumWidth(160)       # entra al costado aun con la ventana en su mínimo (800 × 520, B-2545)
         self.topLevelChanged.connect(self._cambio_flota)
         QGuiApplication.instance().screenRemoved.connect(self._pantalla_quitada)
         self._saludo = self._agregar_texto(SALUDO)
@@ -802,6 +808,7 @@ class PanelAsistente(QDockWidget):
             self.setAllowedAreas(Qt.LeftDockWidgetArea | Qt.RightDockWidgetArea)
             self.setFloating(False)
             self.ventana.resizeDocks([self], [PEGADO_ANCHO], Qt.Horizontal)
+            self.ventana.activateWindow()       # el foco vuelve con el panel a la ventana
         self._cambio_flota(suelta)
 
     def _cambio_flota(self, suelta):
