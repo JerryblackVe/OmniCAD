@@ -212,6 +212,7 @@ Brechas de programas que se usan solo de inspiración, hoy en `docs/referencia/`
 | [auditorias/construir_2026-11-01.md](auditorias/construir_2026-11-01.md) | Las 20 herramientas de CONSTRUIR en la ventana, antes y después, contra las capturas de Fusion |
 | [auditorias/rendimiento_2026-11-26.md](auditorias/rendimiento_2026-11-26.md) | Auditoría de rendimiento medida en la PC (uso real, bancos, boceto, previa, mallado, booleanas, abrir) y plan P0/P1/P2 con ítems REN-01 a REN-27; continúa a `plan_fluidez.md` |
 | [auditorias/render_2026-12-31.md](auditorias/render_2026-12-31.md) | Auditoría del espacio Render (ventana, API y CLI, con mouse en Windows): 11 fallas y 12 mejoras o faltantes, con su prueba |
+| [auditorias/barra_vista_2026-12-31.md](auditorias/barra_vista_2026-12-31.md) | Auditoría de la barra de vista: qué hace cada botón y opción, tabla dejar / juntar / sacar y la muestra «antes y después» ([barra_vista_2026-12-31_muestra.html](auditorias/barra_vista_2026-12-31_muestra.html)) |
 | [auditorias/prueba_nocturna_2026-10-31.md](auditorias/prueba_nocturna_2026-10-31.md) | Todo lo que falta probar sobre el código final y en qué orden correrlo de noche (se borra a medida que queda verde). Script: `scripts/cierre_completo.sh` |
 | [novedades/](novedades/) | Novedades mensuales de Fusion, Blender y Rhino. **Generado**: `scripts/novedades.py` |
 | [diseno/](diseno/), [img/](img/) | Imágenes de referencia y del README |

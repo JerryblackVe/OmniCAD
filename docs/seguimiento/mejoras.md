@@ -6,10 +6,13 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 ## Pendientes generales
 
-Abierto 53 · Parcial 24 · Sin verificar 3 · Bloqueado 0.
+Abierto 56 · Parcial 24 · Sin verificar 3 · Bloqueado 0.
 
 | ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|---|
+| P-672 | 3 | Barra de vista simplificada: 7 botones con nombre (Girar, Mover, Zoom, Ver todo, Aspecto, Rejilla, Más) e íconos de 28 px; de 61 opciones a 31, sin las 8 en gris | Abierto | Media | OK de Gerardo sobre la muestra `docs/auditorias/barra_vista_2026-12-31_muestra.html`; después, programarla | pedido de Gerardo del 31/12; `docs/auditorias/barra_vista_2026-12-31.md` | 2026-12-31 |
+| P-673 | 3 | Barra de vista › pista al activar un modo («Arrastrá para girar · Esc para salir»); «Mirar a» avisa si el clic cae en el vacío; Mayús+1 alterna entre una y cuatro vistas | Abierto | Baja | Hacerlo junto con P-672 | `ui/superposiciones.py:776`, `:771`; `docs/auditorias/barra_vista_2026-12-31.md` | 2026-12-31 |
+| P-674 | 3 | Barra de vista › los botones no tienen tecla ni figuran en Preferencias › Atajos (UX-12, UX-14) | Abierto | Baja | Registrar los modos como acciones con atajo editable | `ui/superposiciones.py:530`; `docs/auditorias/barra_vista_2026-12-31.md` | 2026-12-31 |
 | P-660 | 3 | Render › la cinta muestra «Calcomanía: No disponible en OmniCAD 0.5.1» aunque existe en Diseño y en la API | Abierto | Baja | Enlazar el comando de Diseño o cambiar el motivo | `ui/render.py:1818`; `ui/cinta_datos.py:41`; `docs/auditorias/render_2026-12-31.md` | 2026-12-31 |
 | P-661 | 3 | Render › Configuración de escena para todos: entorno solo con doble clic, Esc no cierra, sin ayuda al pasar el mouse, 12 controles a la vista y la rueda cambia valores sin tocarlos | Abierto | Media | Adaptar a `docs/protocolo_ux.md` (UX-5, UX-12); proponer en imagen | `ui/render.py:1398-1529`; `docs/auditorias/render_2026-12-31.md` | 2026-12-31 |
 | P-662 | 3 | Render › el diálogo Renderizar no recuerda tamaño, calidad, motor ni carpeta; «Capturar imagen» casi lo repite; usa palabras técnicas | Abierto | Media | Recordar lo último; unir o diferenciar los dos; palabras simples (UX-1) | `ui/render.py:1543-1684`; `docs/auditorias/render_2026-12-31.md` | 2026-12-31 |
