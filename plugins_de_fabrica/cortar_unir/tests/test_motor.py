@@ -4,9 +4,10 @@ import math
 
 import numpy as np
 import pytest
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeWire
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
-from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
-from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakePrism
+from OCP.gp import gp_Ax2, gp_Dir, gp_Elips, gp_Pnt, gp_Vec
 
 W, D, G = 12.0, 8.0, 0.10                     # ancho, profundidad y holgura por lado de la mayoría de los casos
 ANALITICOS = ("llave_suelta", "riel")                      # volumen calculado a mano
@@ -415,7 +416,7 @@ def test_encastre_deja_ceder_a_los_dedos_lo_que_sobresale_el_gancho(m):
 
 def test_conector_propio_con_hueco_no_pisa_las_partes(m):
     """Un tubo (con hueco interior) y una L: el bolsillo no se come al conector."""
-    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Elips, gp_Pnt, gp_Vec
     ax = gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1))
     tubo = m._cortar(BRepPrimAPI_MakeCylinder(ax, 10.0, 20.0).Shape(), BRepPrimAPI_MakeCylinder(ax, 6.0, 20.0).Shape())
     ele = m._unir(_caja(m, 0, 0, 0, 20, 8, 20), _caja(m, 0, 0, 0, 8, 20, 20))
@@ -478,3 +479,19 @@ def test_los_textos_de_las_previas_entran_en_60_letras(m):
 def test_la_lengueta_de_fabrica_entra_en_una_seccion_de_40_por_20(m):
     r = m.dividir(torre(80.0, 40.0, 20.0), (40, 20, 10), (1, 0, 0), "lengueta", 8.0, 8.0, G)
     assert len(r.centros) == 2 and r.unir_A is not None, r.avisos            # antes: «Sección muy chica» sin previa
+
+
+@pytest.mark.parametrize("forma", ["cilindro", "tubo", "elipse"])
+def test_seccion_redonda_admite_separacion_y_puntos_sobre_el_eje(m, forma):
+    """B-2557: el vértice donde cierra la curva no puede dar vuelta el «adentro / afuera»."""
+    eje = gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1))
+    pieza = BRepPrimAPI_MakeCylinder(eje, 40, 60).Shape()
+    if forma == "tubo":
+        pieza = m._cortar(pieza, BRepPrimAPI_MakeCylinder(eje, 10, 60).Shape())
+    elif forma == "elipse":
+        cara = BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(gp_Elips(eje, 40, 30)).Edge()).Wire()).Face()
+        pieza = BRepPrimAPI_MakePrism(cara, gp_Vec(0, 0, 60)).Shape()
+    corte = (pieza, (0, 0, 30), (0, 0, 1), "clavija_suelta", 8, 8, G)
+    assert sorted(round(float(c[0])) for c in m.dividir(*corte, 2, distancia=40).centros) == [-20, 20]
+    assert len(m.dividir(*corte, 2, puntos=[(-20, 0, 30), (20, 0, 30)]).centros) == 2
+

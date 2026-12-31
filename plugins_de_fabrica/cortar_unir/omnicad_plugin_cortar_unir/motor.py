@@ -254,7 +254,8 @@ def _dentro_y_distancia(segs, pu, pv):
     dentro = np.zeros(pu.shape, bool)
     dist = np.full(pu.shape, np.inf)
     for x1, y1, x2, y2 in segs:
-        cruza = (y1 > pv) != (y2 > pv)
+        # B-2557: donde cierra un círculo los extremos difieren en 1e-14 y un punto a esa altura contaba dos cruces
+        cruza = (round(y1, 7) > pv) != (round(y2, 7) > pv)
         if abs(y2 - y1) > 1e-12:
             dentro ^= cruza & (pu < x1 + (pv - y1) * (x2 - x1) / (y2 - y1))
         dx, dy = x2 - x1, y2 - y1
