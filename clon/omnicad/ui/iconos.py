@@ -1169,38 +1169,6 @@ def _mirar_a(p):
     _flecha(p, 4, 28, 13, 18, GRIS_OSCURO, 2.0, 4.5)
 
 
-def _orbita_libre(p):
-    p.setPen(QPen(GRIS_OSCURO, 1.6))
-    p.setBrush(Qt.NoBrush)
-    p.drawEllipse(QRectF(4, 13.5, 24, 12))
-    p.setPen(Qt.NoPen)
-    p.setBrush(AZUL_FRENTE)
-    p.drawEllipse(QPointF(16, 19.5), 4.5, 4.5)
-    _flecha(p, 22, 24.7, 15, 25.5, GRIS_OSCURO, 1.6, 4)
-    _arco_con_punta(p, 16, 18.5, 13, 20, 160, GRIS_OSCURO, 1.6, 4)  # giro libre en cualquier dirección
-    _arco_con_punta(p, 16, 18.5, 13, 160, 20, GRIS_OSCURO, 1.6, 4)
-
-
-def _orbita_restringida(p):
-    _trazo(p, GRIS_OSCURO, 1.4)
-    _linea(p, 16, 3, 16, 29)  # eje vertical al que queda restringido el giro
-    p.setPen(QPen(GRIS_OSCURO, 1.6))
-    p.drawEllipse(QRectF(3, 11, 26, 10))
-    p.setPen(Qt.NoPen)
-    p.setBrush(AZUL_FRENTE)
-    p.drawEllipse(QPointF(16, 16), 4.5, 4.5)
-    _flecha(p, 23, 20.2, 16, 21, GRIS_OSCURO, 1.6, 4)
-
-
-def _ventana_zoom(p):
-    _punteado(p, QRectF(3, 4, 21, 18), GRIS_OSCURO, 1.2)
-    p.setPen(QPen(GRIS_OSCURO, 1.8))
-    p.setBrush(QColor("#ffffff"))
-    p.drawEllipse(QPointF(20.5, 18.5), 5.5, 5.5)
-    p.setPen(QPen(GRIS_OSCURO, 3.0, Qt.SolidLine, Qt.RoundCap))
-    _linea(p, 24.6, 22.6, 28.5, 26.5)
-
-
 def _vistas_multiples(p):
     p.setPen(QPen(GRIS_OSCURO, 1.4))
     for i in range(2):
@@ -1225,7 +1193,206 @@ def _plano_desfase(p):
     _flecha(p, 17, 12.8, 17, 19, GRIS_OSCURO, 1.4, 3.5)  # separación entre los dos planos
 
 
+# ---------------------------------------------------------------- P-672: barra de vista (muestra aprobada, grilla de 28)
+def _linea_vista(p, color, ancho=2.0, punteada=False):
+    lapiz = QPen(color, ancho, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+    if punteada:
+        lapiz.setDashPattern([1.5, 1.5])
+    p.setPen(lapiz)
+    p.setBrush(Qt.NoBrush)
+
+
+def _tiras(p, *tiras):
+    for puntos in tiras:
+        p.drawPolyline(QPolygonF([QPointF(x, y) for x, y in puntos]))
+
+
+def _de_vista(lado):
+    """Envuelve un dibujo pensado en una grilla de `lado` unidades: trazo del texto del tema y acento de la marca."""
+    def envolver(funcion):
+        def dibujar(p):
+            p.save()
+            p.scale(32 / lado, 32 / lado)
+            funcion(p, QColor(temas.color("texto")), QColor(temas.color("acento")))
+            p.restore()
+        return dibujar
+    return envolver
+
+
+@_de_vista(28)
+def _v_girar(p, texto, acento):
+    _linea_vista(p, texto)
+    _tiras(p, ((14, 9), (18.5, 11.5), (18.5, 16.5), (14, 19), (9.5, 16.5), (9.5, 11.5), (14, 9)), ((14, 14), (14, 19)),
+           ((9.5, 11.5), (14, 14), (18.5, 11.5)))
+    _linea_vista(p, acento)
+    circulo = QRectF(4.2, 4.2, 19.6, 19.6)
+    p.drawArc(circulo, 194 * 16, 158 * 16)
+    p.drawArc(circulo, 12 * 16, 134 * 16)
+    _tiras(p, ((6.2, 4.6), (6.2, 8.6), (10.2, 8.6)), ((21.6, 19), (21.6, 15), (17.7, 15)))
+
+
+@_de_vista(28)
+def _v_mover(p, texto, _acento):
+    _linea_vista(p, texto)
+    _tiras(p, ((14, 3.5), (14, 24.5)), ((3.5, 14), (24.5, 14)), ((10.5, 7), (14, 3.5), (17.5, 7)),
+           ((10.5, 21), (14, 24.5), (17.5, 21)), ((7, 10.5), (3.5, 14), (7, 17.5)), ((21, 10.5), (24.5, 14), (21, 17.5)))
+
+
+@_de_vista(28)
+def _v_zoom(p, texto, acento):
+    _linea_vista(p, texto)
+    p.drawEllipse(QPointF(12, 12), 7.5, 7.5)
+    _tiras(p, ((17.6, 17.6), (24, 24)))
+    _linea_vista(p, acento)
+    _tiras(p, ((12, 8.5), (12, 15.5)), ((8.5, 12), (15.5, 12)))
+
+
+@_de_vista(28)
+def _v_ver_todo(p, texto, acento):
+    _linea_vista(p, texto)
+    _tiras(p, ((4, 9), (4, 4), (9, 4)), ((19, 4), (24, 4), (24, 9)), ((24, 19), (24, 24), (19, 24)),
+           ((9, 24), (4, 24), (4, 19)))
+    _linea_vista(p, acento)
+    _tiras(p, ((14, 8.5), (19, 11.3), (19, 16.7), (14, 19.5), (9, 16.7), (9, 11.3), (14, 8.5)),
+           ((9, 11.3), (14, 14), (19, 11.3)), ((14, 14), (14, 19.5)))
+
+
+@_de_vista(28)
+def _v_aspecto(p, texto, acento):
+    p.setPen(Qt.NoPen)
+    p.setBrush(acento)
+    p.drawPolygon(QPolygonF([QPointF(x, y) for x, y in ((14, 14), (23, 9), (23, 19), (14, 24))]))
+    _linea_vista(p, texto)
+    _tiras(p, ((14, 4), (23, 9), (23, 19), (14, 24), (5, 19), (5, 9), (14, 4)), ((5, 9), (14, 14), (23, 9)),
+           ((14, 14), (14, 24)))
+
+
+@_de_vista(28)
+def _v_rejilla(p, texto, _acento):
+    _linea_vista(p, texto)
+    p.drawRoundedRect(QRectF(4, 4, 20, 20), 2.5, 2.5)
+    _tiras(p, ((10.7, 4), (10.7, 24)), ((17.3, 4), (17.3, 24)), ((4, 10.7), (24, 10.7)), ((4, 17.3), (24, 17.3)))
+
+
+@_de_vista(28)
+def _v_mas(p, texto, _acento):
+    _linea_vista(p, texto)
+    for x in (6, 14, 22):
+        p.drawEllipse(QPointF(x, 14), 1.6, 1.6)
+
+
+@_de_vista(20)
+def _vm_mirar(p, texto, _acento):
+    _linea_vista(p, texto, 1.6)
+    p.drawRoundedRect(QRectF(5, 5, 10, 10), 1, 1)
+    _tiras(p, ((2, 10), (3.5, 10)), ((16.5, 10), (18, 10)), ((10, 2), (10, 3.5)), ((10, 16.5), (10, 18)))
+
+
+@_de_vista(20)
+def _vm_zona(p, texto, _acento):
+    _linea_vista(p, texto, 1.6, punteada=True)
+    p.drawRoundedRect(QRectF(2.5, 2.5, 9, 8), 1, 1)
+    _linea_vista(p, texto, 1.6)
+    p.drawEllipse(QPointF(12.5, 12.5), 3.5, 3.5)
+    _tiras(p, ((15, 15), (18, 18)))
+
+
+@_de_vista(20)
+def _vm_cuatro(p, texto, _acento):
+    _linea_vista(p, texto, 1.6)
+    for x in (2.5, 11):
+        for y in (2.5, 11):
+            p.drawRoundedRect(QRectF(x, y, 6.5, 6.5), 1, 1)
+
+
+@_de_vista(20)
+def _vm_pieza(p, texto, _acento):
+    _linea_vista(p, texto, 1.6)
+    _tiras(p, ((10, 4), (15, 6.8), (15, 12.4), (10, 15.2), (5, 12.4), (5, 6.8), (10, 4)))
+
+
+@_de_vista(20)
+def _vm_pantalla(p, texto, _acento):
+    _linea_vista(p, texto, 1.6)
+    _tiras(p, ((3, 7), (3, 3), (7, 3)), ((13, 3), (17, 3), (17, 7)), ((17, 13), (17, 17), (13, 17)),
+           ((7, 17), (3, 17), (3, 13)))
+
+
+@_de_vista(20)
+def _vm_ojo(p, texto, _acento):
+    _linea_vista(p, texto, 1.6)
+    ojo = QPainterPath(QPointF(2, 10))
+    ojo.cubicTo(5, 3.4, 15, 3.4, 18, 10)
+    ojo.cubicTo(15, 16.6, 5, 16.6, 2, 10)
+    p.drawPath(ojo)
+    p.drawEllipse(QPointF(10, 10), 2, 2)
+
+
+@_de_vista(20)
+def _vm_estilos(p, texto, _acento):
+    _linea_vista(p, texto, 1.6, punteada=True)
+    _tiras(p, ((10, 3), (16, 6.4), (16, 13.6), (10, 17), (4, 13.6), (4, 6.4), (10, 3)))
+
+
+_CUBO_FICHA = ((22, 2), (37, 10), (37, 26), (22, 34), (7, 26), (7, 10), (22, 2))
+
+
+def _ficha(p, relleno, bordes, texto):
+    """Los dibujos de «Cómo se ve la pieza» (44 × 36, centrado en la grilla de 44)."""
+    p.translate(0, 4)
+    if relleno:
+        p.setPen(Qt.NoPen)
+        for color, puntos in (("#9aa3ad", _CUBO_FICHA), ("#c9d0d7", ((22, 2), (37, 10), (22, 18), (7, 10))),
+                              ("#7d8a9e", ((22, 18), (37, 10), (37, 26), (22, 34)))):
+            p.setBrush(QColor(color))
+            p.drawPolygon(QPolygonF([QPointF(x, y) for x, y in puntos]))
+    if bordes:
+        _linea_vista(p, QColor("#08182e") if relleno else texto, 1.8)
+        _tiras(p, _CUBO_FICHA, ((7, 10), (22, 18), (37, 10)), ((22, 18), (22, 34)))
+    if not relleno:
+        _linea_vista(p, texto, 1.4, punteada=True)
+        _tiras(p, ((22, 2), (22, 18)), ((7, 26), (22, 18), (37, 26)))
+
+
+@_de_vista(44)
+def _vf_solida(p, texto, _acento):
+    _ficha(p, True, False, texto)
+
+
+@_de_vista(44)
+def _vf_bordes(p, texto, _acento):
+    _ficha(p, True, True, texto)
+
+
+@_de_vista(44)
+def _vf_transparente(p, texto, _acento):
+    _ficha(p, False, True, texto)
+
+
+def _punto_luz(color):
+    def dibujar(p):
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(color))
+        p.drawEllipse(QRectF(2, 2, 28, 28))
+    return dibujar
+
+
+def _luz_brillos(p):
+    brillo = QRadialGradient(QPointF(11, 11), 20)
+    for donde, color in ((0.0, "#ffffff"), (0.3, "#ffffff"), (0.7, "#8e97a1")):
+        brillo.setColorAt(donde, QColor(color))
+    p.setPen(Qt.NoPen)
+    p.setBrush(brillo)
+    p.drawEllipse(QRectF(2, 2, 28, 28))
+
+
 DIBUJOS = {
+    "vista_girar": _v_girar, "vista_mover": _v_mover, "vista_zoom": _v_zoom, "vista_ver_todo": _v_ver_todo,
+    "vista_aspecto": _v_aspecto, "vista_rejilla": _v_rejilla, "vista_mas": _v_mas, "vm_mirar": _vm_mirar,
+    "vm_zona": _vm_zona, "vm_cuatro": _vm_cuatro, "vm_pieza": _vm_pieza, "vm_pantalla": _vm_pantalla, "vm_ojo": _vm_ojo,
+    "vm_estilos": _vm_estilos, "vf_solida": _vf_solida, "vf_bordes": _vf_bordes, "vf_transparente": _vf_transparente,
+    "luz_normal": _punto_luz("#9aa3ad"), "luz_suave": _punto_luz("#d9dde2"), "luz_calida": _punto_luz("#e0b48a"),
+    "luz_fria": _punto_luz("#8fb2dc"), "luz_brillos": _luz_brillos,
     "boceto": _boceto, "boceto_bloqueado": _boceto_bloqueado, "boceto_conflicto": _boceto_conflicto, "extruir": _extruir, "revolucion": _revolucion, "caja": _caja_ico,
     "cilindro": _cilindro_ico, "esfera": _esfera, "toroide": _toroide, "combinar": _combinar,
     "parametros": _parametros, "calcular": _calcular, "importar": _importar, "exportar": _exportar,
@@ -1260,8 +1427,7 @@ DIBUJOS = {
     "r_simetria": _r_simetria, "r_curvatura": _r_curvatura, "r_poligono": _r_poligono,
     "r_autorestringir": _r_autorestringir,
     # otros
-    "terminar": _terminar, "mirar_a": _mirar_a, "orbita_libre": _orbita_libre,
-    "orbita_restringida": _orbita_restringida, "ventana_zoom": _ventana_zoom,
+    "terminar": _terminar, "mirar_a": _mirar_a,
     "vistas_multiples": _vistas_multiples, "pantalla_completa": _pantalla_completa,
     "plano_desfase": _plano_desfase,
 }

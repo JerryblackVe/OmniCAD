@@ -463,6 +463,9 @@ LADO_CUADRO_OPACIDAD = 4
 # Radios y espaciado de las tarjetas (UX-2) y medidas de la pantalla de Inicio (P-256).
 RADIO_CHICO, RADIO_MEDIANO, RADIO_GRANDE = 4, 8, 12
 ESPACIO_1, ESPACIO_2, ESPACIO_3, ESPACIO_4 = 4, 8, 12, 16
+# P-672: la barra de vista y sus tarjetas (medidas de la muestra aprobada).
+LADO_ICONO_BARRA_VISTA, ANCHO_BOTON_VISTA, MARGEN_BARRA_VISTA = 28, 74, 5
+LADO_ICONO_FILA_VISTA, LADO_FICHA_VISTA, LADO_PUNTO_LUZ, ANCHO_TARJETA_VISTA = 20, 44, 16, 330
 
 
 def estilo_miniatura(c):

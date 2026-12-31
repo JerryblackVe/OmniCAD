@@ -132,7 +132,7 @@ def manage_named_views(sesion, action: Literal["list", "save", "apply", "rename"
 
 
 @herramienta("set_grid", "inspeccion", "Guarda mostrar rejilla, forzar a la rejilla, cuatro vistas y el Desplazamiento "
-             "incremental de las asas con sus incrementos (Rejilla y forzados › Definir incrementos). "
+             "incremental de las asas con sus incrementos (Rejilla › Mover las flechas de a saltos). "
              "La imagen dibuja la rejilla del suelo cuando está visible.", modifica=True)
 def set_grid(sesion, show: bool | None = None, snap: bool | None = None, four_views: bool | None = None,
              incremental_move: bool | None = None, linear_increment: float | None = None,

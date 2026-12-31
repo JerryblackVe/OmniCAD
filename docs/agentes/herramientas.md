@@ -5516,7 +5516,7 @@ Ver y medir el resultado.
 | [`find_similar_components`](#find_similar_components) | no | Busca componentes con geometría parecida (INSPECCIONAR › Buscar componentes similares). |
 | [`set_view`](#set_view) | sí | Guarda la cámara del visor: vista, órbita, proyección, zoom y objetivo. |
 | [`manage_named_views`](#manage_named_views) | sí | Lista, guarda, aplica, renombra o elimina vistas con nombre compatibles con el navegador de la ventana. |
-| [`set_grid`](#set_grid) | sí | Guarda mostrar rejilla, forzar a la rejilla, cuatro vistas y el Desplazamiento incremental de las asas con sus incrementos (Rejilla y forzados › Definir incrementos). |
+| [`set_grid`](#set_grid) | sí | Guarda mostrar rejilla, forzar a la rejilla, cuatro vistas y el Desplazamiento incremental de las asas con sus incrementos (Rejilla › Mover las flechas de a saltos). |
 | [`set_clean_inspection`](#set_clean_inspection) | no | Inspección limpia de la ventana en vivo: oculta la rejilla y los paneles (datos, navegador, cinta, timeline, comentarios) y deja la selección vacía para ver solo la pieza. |
 | [`set_home_view`](#set_home_view) | sí | Fija o restablece la vista Inicio del ViewCube (la casita) o la vista de una de sus caras: «Establecer la vista actual como Inicio / como Frontal» y «Restablecer» de su menú. |
 | [`get_camera`](#get_camera) | no | Lee la cámara del visor: orientación R (filas: derecha, arriba, hacia el ojo), objetivo, distancia, fov, proyección y posición del ojo. |
@@ -5950,7 +5950,7 @@ Lista, guarda, aplica, renombra o elimina vistas con nombre compatibles con el n
 
 ### `set_grid`
 
-Guarda mostrar rejilla, forzar a la rejilla, cuatro vistas y el Desplazamiento incremental de las asas con sus incrementos (Rejilla y forzados › Definir incrementos). La imagen dibuja la rejilla del suelo cuando está visible.
+Guarda mostrar rejilla, forzar a la rejilla, cuatro vistas y el Desplazamiento incremental de las asas con sus incrementos (Rejilla › Mover las flechas de a saltos). La imagen dibuja la rejilla del suelo cuando está visible.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:

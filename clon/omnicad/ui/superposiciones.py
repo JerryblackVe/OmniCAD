@@ -3,15 +3,15 @@
 Elementos que flotan sobre el lienzo 3D, como en Fusion 360:
   - ViewCube (arriba a la derecha): cubo que gira con la cámara; clic en una cara = vista estándar,
     arrastrar = órbita, casita = vista inicial (isométrica). Ejes X rojo, Y verde, Z azul.
-  - Barra de navegación (abajo a la derecha) con los menús de visualización, rejilla y ventanas gráficas.
+  - La barra de vista (abajo a la derecha) es ui/barra_vista.py.
   - AreaVisor: contenedor que apila el visor OpenGL, la capa del boceto y estas superposiciones.
 Todo está dibujado con QPainter; QOpenGLWidget admite widgets hijos transparentes encima.
 """
 import numpy as np
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import (QAction, QActionGroup, QColor, QFontMetricsF, QKeySequence, QLinearGradient, QPainter, QPainterPath,
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import (QActionGroup, QColor, QFontMetricsF, QLinearGradient, QPainter, QPainterPath,
                            QPen, QPolygonF, QRadialGradient, QTransform)
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QToolButton, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QWidget
 
 from . import colores_boceto, estilo_asas, temas
 from .iconos import icono
@@ -500,303 +500,6 @@ class ViewCube(QWidget):
         self.update()
 
 
-class BarraNavegacion(QFrame):
-    """
-    Barra de navegación y visualización (abajo a la derecha), con los menús de Fusion:
-    Órbita ▾ (libre / restringida), Mirar a, Encuadre, Zoom, Ventana de zoom ▾ (ventana / ajustar),
-    Configuración de visualización ▾ (estilo visual, entorno, valor predefinido de gráficos, efectos,
-    visibilidad del objeto, cámara, desfase de plano de suelo, pantalla completa), Rejilla y
-    forzados ▾ y Ventanas gráficas ▾. Lo que el clon no tiene aparece grisado.
-    `ctl` es la ventana: guarda las preferencias y aplica los cambios a todas las vistas.
-    """
-
-    def __init__(self, visor, ctl, parent=None):
-        super().__init__(parent)
-        self.setObjectName("barra_navegacion")
-        self.visor, self.ctl = visor, ctl
-        self.menus = {}
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(4, 1, 4, 1)
-        lay.setSpacing(1)
-        self.grupo_modos = QActionGroup(self)
-        self.grupo_modos.setExclusionPolicy(QActionGroup.ExclusionPolicy.ExclusiveOptional)
-        self.modos = {}
-        for modo, nombre, ico, ayuda in (
-                ("orbita", "Órbita", "orbita_libre", "Gira la vista con el botón izquierdo (Esc para salir)."),
-                ("mirar", "Mirar a", "mirar_a", "Hacé clic en una cara plana o un plano para mirarlo de frente."),
-                ("encuadre", "Encuadre", "encuadre", "Desplaza la vista con el botón izquierdo."),
-                ("zoom", "Zoom", "zoom", "Acerca o aleja arrastrando con el botón izquierdo."),
-                ("ventana", "Ventana de zoom", "ventana_zoom", "Dibujá un rectángulo: lo que encierra llena la vista.")):
-            a = QAction(icono(ico), nombre, self, checkable=True)
-            a.setToolTip(f"<b>{nombre}</b><br>{ayuda}")
-            a.toggled.connect(lambda activo, m=modo: self._modo(m, activo))
-            self.grupo_modos.addAction(a)
-            self.modos[modo] = a
-
-        menu = self._menu("orbita")
-        g = QActionGroup(self)
-        self.tipos_orbita = {}
-        for clave, texto in (("libre", "Órbita libre"), ("restringida", "Órbita restringida")):
-            a = menu.addAction(icono(f"orbita_{clave}"), texto)
-            a.setCheckable(True)
-            a.triggered.connect(lambda _=False, c=clave: self._tipo_orbita(c))
-            g.addAction(a)
-            self.tipos_orbita[clave] = a
-        menu.aboutToShow.connect(lambda: self.tipos_orbita[ctl.valor_vista("tipo_orbita")].setChecked(True))
-        lay.addWidget(self._boton(self.modos["orbita"], menu))
-        lay.addWidget(self._boton(self.modos["mirar"]))
-        lay.addWidget(self._boton(self.modos["encuadre"]))
-        lay.addWidget(self._boton(self.modos["zoom"]))
-        menu = self._menu("ventana")
-        menu.addAction(self.modos["ventana"])
-        menu.addAction(ctl.acciones["ajustar"])
-        lay.addWidget(self._boton(self.modos["ventana"], menu))
-        lay.addWidget(self._separador())
-        lay.addWidget(self._boton_menu("visualizacion", "Configuración de visualización", self._menu_visualizacion()))
-        lay.addWidget(self._boton_menu("rejilla", "Rejilla y forzados", self._menu_rejilla()))
-        lay.addWidget(self._boton_menu("vistas_multiples", "Ventanas gráficas", self._menu_ventanas()))
-        visor.modo_cambiado.connect(self._sincronizar_modo)
-
-    # ------------------------------------------------------------ armado
-    def _menu(self, clave):
-        m = QMenu(self)
-        m.setToolTipsVisible(True)
-        self.menus[clave] = m
-        return m
-
-    def _separador(self):
-        s = QFrame(objectName="separador_barra")
-        s.setFixedSize(1, 18)
-        return s
-
-    def _boton(self, accion, menu=None):
-        b = QToolButton()
-        b.setDefaultAction(accion)
-        b.setIconSize(QSize(20, 20))
-        if menu is not None:
-            b.setMenu(menu)
-            b.setPopupMode(QToolButton.MenuButtonPopup)
-            b.setStyleSheet("QToolButton::menu-button { width: 10px; border: 0; }"
-                            "QToolButton::menu-arrow { width: 7px; }")
-        return b
-
-    def _boton_menu(self, ico, ayuda, menu):
-        b = QToolButton()
-        b.setIcon(icono(ico))
-        b.setIconSize(QSize(20, 20))
-        b.setText(" ▾")
-        b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-        b.setToolTip(f"<b>{ayuda}</b>")
-        b.setPopupMode(QToolButton.InstantPopup)
-        b.setMenu(menu)
-        # Sin esto el botón queda más angosto que icono + «▾» + flecha del menú (medido: 48 px para
-        # 51 necesarios): la flecha se corta (auditoría P9, 2026-10-16).
-        b.setMinimumWidth(b.sizeHint().width())
-        return b
-
-    def _opcion(self, menu, texto, clave, valor=None, atajo=None, grupo=None, activa=True, ayuda=None):
-        """Ítem que lee y escribe una opción de vista (`clave`). Con `valor` es de opción única."""
-        a = menu.addAction(texto)
-        a.setCheckable(True)
-        a.setEnabled(activa)
-        if not activa:
-            a.setToolTip("No disponible en OmniCAD.")
-        elif ayuda:
-            a.setToolTip(f"<b>{texto.split(chr(9))[0]}</b><br>{ayuda}")
-        if atajo:
-            a.setShortcut(QKeySequence(atajo))
-            a.setText(f"{texto}\t{atajo.replace('Ctrl', 'Control').replace('Shift', 'Mayúsculas')}")
-            self.ctl.addAction(a)
-        if grupo is not None:
-            grupo.addAction(a)
-        if valor is None:
-            a.triggered.connect(lambda marcado, c=clave: self.ctl.cambiar_vista(c, marcado))
-        else:
-            a.triggered.connect(lambda _=False, c=clave, v=valor: self.ctl.cambiar_vista(c, v))
-        menu.aboutToShow.connect(lambda a=a, c=clave, v=valor: a.setChecked(
-            self.ctl.valor_vista(c) == v if v is not None else bool(self.ctl.valor_vista(c))))
-        return a
-
-    def _rellenar_estilos_plugin(self):
-        """SDK 1.60: los estilos visuales que declaran los plugins van al final del menú; se rearman al abrirlo porque un
-        plugin puede cargarse o quitarse con la ventana abierta."""
-        from .. import sdk
-        for a in self._estilos_plugin:
-            self._sub_estilos.removeAction(a)
-            a.deleteLater()
-        self._estilos_plugin = []
-        if not sdk.ESTILOS_VISUALES:
-            return
-        from ..nucleo.render_estilos import ESTILOS as ESTILOS_API
-        actual = ((self.ctl.doc.espacios.get("visor") or {}).get("estilo") or {}).get("plugin")
-        self._estilos_plugin.append(self._sub_estilos.addSeparator())
-        for clave, e in sdk.ESTILOS_VISUALES.items():
-            a = self._sub_estilos.addAction(e["titulo"])
-            a.setCheckable(True)
-            p = e["params"]       # si la persona eligió después otro estilo o entorno a mano, ya no está en uso
-            a.setChecked(clave == actual and ESTILOS_API.get(p.get("style"), self.ctl.valor_vista("estilo_visual"))
-                         == self.ctl.valor_vista("estilo_visual")
-                         and p.get("environment", self.ctl.valor_vista("entorno")) == self.ctl.valor_vista("entorno"))
-            a.setToolTip(f"<b>{e['titulo']}</b><br>Estilo del plugin {e['plugin']}. Se guarda con el archivo.")
-            a.triggered.connect(lambda _=False, c=clave: self.ctl.estilo_de_plugin(c))
-            self._estilos_plugin.append(a)
-
-    def _titulo(self, menu, texto):
-        a = menu.addAction(texto)
-        a.setEnabled(False)
-
-    def _menu_visualizacion(self):
-        from .visor3d import ENTORNOS, ESTILOS
-        m = self._menu("visualizacion")
-        AYUDA_ESTILO = {"sombreado": "Superficies pintadas, con la luz del entorno.",
-                        "sombreado_ocultas": "Superficies pintadas y las aristas tapadas en punteado.",
-                        "sombreado_aristas": "Superficies pintadas y solo las aristas que se ven.",
-                        "alambrico": "Solo las aristas del modelo, sin superficies.",
-                        "alambrico_ocultas": "Solo aristas, con las tapadas en punteado.",
-                        "alambrico_visibles": "Solo las aristas que se ven, sin superficies."}
-        sub = m.addMenu("Estilo visual")
-        g = QActionGroup(self)
-        self.estilos = {}
-        for i, (clave, texto) in enumerate(ESTILOS.items()):
-            self.estilos[clave] = self._opcion(sub, texto, "estilo_visual", clave, f"Ctrl+{i + 4}", g,
-                                               ayuda=AYUDA_ESTILO.get(clave))
-        self._sub_estilos, self._estilos_plugin = sub, []
-        sub.aboutToShow.connect(self._rellenar_estilos_plugin)
-        sub = m.addMenu("Entorno")
-        g = QActionGroup(self)
-        self._opcion(sub, ENTORNOS["tema"][0], "entorno", "tema", grupo=g,
-                     ayuda="Usa la luz predeterminada del visor.")
-        sub.addSeparator()
-        self._titulo(sub, "Entornos de temas")
-        for clave in ("fotomaton", "rubicon", "cielo_oscuro"):
-            self._opcion(sub, "   " + ENTORNOS[clave][0], "entorno", clave, grupo=g,
-                         ayuda="Cambia la luz del modelo sin cambiar el fondo.")
-        sub.addSeparator()
-        self._titulo(sub, "Iluminación")
-        for clave, ayuda in (
-                ("luz_suave", "Luz pareja, con sombras suaves."),
-                ("luz_calida", "Luz con tonos dorados."),
-                ("luz_fria", "Luz con tonos azulados."),
-                ("brillos_marcados", "Realza los brillos para ver empalmes y uniones."),
-                ("estudio_neutro", "Luz y reflejos grises para ver el color de la pieza."),
-                ("campo", "Luz de cielo abierto con rebote verdoso del suelo."),
-                ("plaza", "Luz de día con rebote cálido del pavimento.")):
-            self._opcion(sub, "   " + ENTORNOS[clave][0], "entorno", clave, grupo=g, ayuda=ayuda)
-        sub.addSeparator()
-        self._titulo(sub, "Entornos heredados")
-        for clave in ("infinito", "habitacion_gris", "azul_tranquilidad"):
-            self._opcion(sub, "   " + ENTORNOS[clave][0], "entorno", clave, grupo=g,
-                         ayuda="Cambia la luz del modelo sin cambiar el fondo.")
-        sub = m.addMenu("Valor predefinido de gráficos")
-        g = QActionGroup(self)
-        for clave, texto, ayuda in (
-                ("rendimiento", "Rendimiento", "Lo más rápido: menos efectos, para modelos grandes."),
-                ("equilibrado", "Equilibrado", "Buen punto medio entre velocidad y calidad."),
-                ("calidad", "Calidad", "Todos los efectos, al costo de cuadros por segundo."),
-                ("personalizar", "Personalizar", "Elegir a mano cada efecto (menú Efectos).")):
-            self._opcion(sub, texto, "preset", clave, grupo=g, ayuda=ayuda)
-        sub = m.addMenu("Efectos")
-        indicador = sub.addAction("Valor predefinido de gráficos")
-        indicador.setCheckable(True)
-        indicador.setEnabled(False)
-        sub.aboutToShow.connect(lambda: (indicador.setChecked(True), indicador.setText(
-            f"Valor predefinido de gráficos: {self.ctl.valor_vista('preset')}")))
-        sub.addSeparator()
-        for clave, texto, activa, ayuda in (
-                ("suelo", "Plano del suelo", True, "Dibujar el plano que apoya al modelo."),
-                ("sombra_suelo", "Sombra en el suelo", True, "La sombra del modelo sobre el plano del suelo."),
-                ("reflejo", "Reflejo en el suelo", True, "Reflejar el modelo en el plano del suelo."),
-                ("sombra_objeto", "Sombra de objeto", False, ""),
-                ("oclusion", "Oclusión ambiental", False, ""),
-                ("aa", "Anti-aliasing", True, "Suaviza las aristas diagonales de la vista.")):
-            self._opcion(sub, texto, f"efecto:{clave}", activa=activa, ayuda=ayuda)
-        sub = m.addMenu("Visibilidad del objeto")
-        self._opcion(sub, "Todas las operaciones de trabajo", "visibilidad:todas",
-                     ayuda="Mostrar todo, apagado o no en el navegador.")
-        sub.addSeparator()
-        for clave, texto, activa in (
-                ("planos_origen", "Planos de origen", True), ("ejes_origen", "Ejes de origen", True),
-                ("punto_origen", "Puntos de origen", True), ("planos_usuario", "Planos de trabajo de usuario", True),
-                ("ejes_usuario", "Ejes de trabajo de usuario", False), ("puntos_usuario", "Puntos de trabajo de usuario", False),
-                ("nombres_planos_construccion", "Nombres de planos de construcción", True),
-                ("nombres_planos_origen", "Nombres de planos de origen", True),
-                ("bocetos", "Bocetos", True), ("scu", "Sistemas de coordenadas del usuario", False),
-                ("origenes_union", "Orígenes de unión", False), ("ejes_union", "Ejes de origen de unión", False),
-                ("uniones", "Uniones", False)):
-            self._opcion(sub, texto, f"visibilidad:{clave}", activa=activa,
-                         ayuda="Mostrar este tipo de elemento aunque esté apagado en el navegador.")
-        sub = m.addMenu("Cámara")
-        g = QActionGroup(self)
-        self.camaras = {}
-        for clave, texto, ayuda in (("ortografica", "Ortográfica",
-                                     "Sin perspectiva: lo lejano no se achica (dibujos técnicos)."),
-                                    ("perspectiva", "Perspectiva", "Como el ojo: lo lejano se ve más chico."),
-                                    ("persp_orto_caras", "Perspectiva con caras ortográficas",
-                                     "Perspectiva general con las caras frontales sin deformación.")):
-            self.camaras[clave] = self._opcion(sub, texto, "camara", clave, grupo=g, ayuda=ayuda)
-        self._opcion(m, "Desfase de plano de suelo", "desfase_suelo",
-                     ayuda="Sube o baja el plano del suelo (el valor de Preferencias › Visualización).")
-        m.addAction(self.ctl.acciones["inspeccion_limpia"])
-        m.addSeparator()
-        a = m.addAction(icono("pantalla_completa"), "Activar pantalla completa\tControl+Mayúsculas+F")
-        a.setToolTip("<b>Activar pantalla completa</b><br>La ventana ocupa toda la pantalla (mismo atajo para salir).")
-        a.setShortcut(QKeySequence("Ctrl+Shift+F"))
-        a.triggered.connect(self.ctl.pantalla_completa)
-        self.ctl.addAction(a)
-        return m
-
-    def _menu_rejilla(self):
-        m = self._menu("rejilla")
-        self._opcion(m, "Rejilla de esbozo", "rejilla", ayuda="Mostrar la rejilla de la vista.")
-        self._opcion(m, "Bloqueo de rejilla de esbozo", "rejilla_bloqueada",
-                     ayuda="Fija el tamaño de los cuadros: deja de cambiar con el zoom.")
-        self._opcion(m, "Forzar objetos a rejilla", "forzar_rejilla",
-                     ayuda="Los clics y puntos se pegan a los pasos de la rejilla.")
-        a = m.addAction(icono("rejilla"), "Parámetros de rejilla")
-        a.setToolTip("<b>Parámetros de rejilla</b><br>Paso y estilo de la rejilla (igual que Preferencias).")
-        a.triggered.connect(self.ctl.parametros_rejilla)
-        m.addSeparator()
-        self._opcion(m, "Desplazamiento incremental", "incremental",
-                     ayuda="Al arrastrar las flechas y anillos de un comando, avanzan a saltos fijos.")
-        a = m.addAction("Definir incrementos")
-        a.setToolTip("<b>Definir incrementos</b><br>Cuánto salta cada paso: distancia y ángulo.")
-        a.triggered.connect(self.ctl.definir_incrementos)
-        return m
-
-    def _menu_ventanas(self):
-        m = self._menu("ventanas")
-        g = QActionGroup(self)
-        self._opcion(m, "Vista única", "vistas_multiples", False, grupo=g,
-                     ayuda="Una sola vista del modelo.")
-        self._opcion(m, "Vistas múltiples", "vistas_multiples", True, "Shift+1", g,
-                     ayuda="Cuatro vistas a la vez: frente, arriba, derecha e isométrica.")
-        return m
-
-    # ------------------------------------------------------------ modos de navegación
-    def _modo(self, modo, activo):
-        if modo == "mirar" and activo and self.ctl.mirar_a():
-            self.modos["mirar"].setChecked(False)      # en un boceto, "Mirar a" mira el plano directamente
-            return
-        if activo:
-            self.visor.set_modo(modo)
-        elif self.visor.modo == modo:
-            self.visor.set_modo(None)
-
-    def _tipo_orbita(self, clave):
-        self.ctl.cambiar_vista("tipo_orbita", clave)
-        self.modos["orbita"].setIcon(icono(f"orbita_{clave}"))
-        self.modos["orbita"].setChecked(True)
-
-    def _sincronizar_modo(self, modo):
-        for clave, a in self.modos.items():
-            if a.isChecked() != (clave == modo):
-                a.setChecked(clave == modo)
-
-    def set_estilo(self, clave):
-        if clave in self.estilos:
-            self.estilos[clave].setChecked(True)
-
-
 ALTO_CHICO, ANCHO_CHICO = 440, 700    # B-666/B-672: visor más chico que esto: navegador y opciones de la paleta plegados
 ALTO_UTIL_PANEL = 330        # alto mínimo que se le quiere dar a un panel de comando debajo del ViewCube
 ANCHO_SIN_TAPAR = 1100       # H52: bajo este ancho de vista, las tarjetas del boceto buscan el lado que no tapa el dibujo
@@ -916,6 +619,50 @@ class AreaVisor(QWidget):
     def set_barra(self, barra):
         self.barra = barra
         barra.setParent(self)
+        barra.cartel.setParent(self)
+
+    def _pie_barra(self):
+        """Lo que ocupan, desde abajo, la barra de vista y su cartel."""
+        b = self.barra
+        if b is None or b.isHidden():
+            return 0
+        return b.height() + (b.cartel.height() + 4 if not b.cartel.isHidden() else 0) + 8
+
+    def _barra_entra(self, g):
+        """¿La barra con nombres entra sin pisar Comentarios, la barra de Boceto, una tarjeta ni salirse de su vista?"""
+        ancho = self.barra.width()
+        izq = 8 + max((w.geometry().right() for w in self.abajo_izq if not w.isHidden()), default=0)
+        x = self.width() - ancho - 2
+        if ancho > g.width() - 4 or self.height() < ALTO_CHICO or x < izq:
+            return False
+        if self.panel is not None and self.paleta is None and self.panel.isVisible() and x - self.panel.width() - 18 < izq:
+            return False
+        b = self.barra_boceto
+        if b is None or not b.abierta:
+            return True
+        der = x - 8
+        if self.paleta is not None and not self.paleta.isHidden():
+            der = min(der, g.right() - self.paleta.width() - 18)
+        entera = b.acomodar(self.width()).height()       # B-2340: la de Boceto conserva el tamaño que eligió la persona
+        tam = b.acomodar(der - izq)
+        return tam.width() <= der - izq and tam.height() == entera
+
+    def _ubicar_barra_vista(self, g):
+        for compacta in (False, True):
+            self.barra.compactar(compacta)
+            self.barra.adjustSize()
+            if compacta or self._barra_entra(g):
+                break
+        self.barra.move(self.width() - self.barra.width() - 2, self.height() - self.barra.height() - 2)
+        self.barra.raise_()
+
+    def _ubicar_cartel(self):
+        b = self.barra
+        b.cartel.setVisible(b.modo_activo is not None and not b.isHidden())
+        if not b.cartel.isHidden():
+            b.cartel.adjustSize()
+            b.cartel.move(max(0, b.x() + b.width() - b.cartel.width()), b.y() - b.cartel.height() - 4)
+            b.cartel.raise_()
 
     def set_tira(self, tira):
         self.tira = tira
@@ -1008,13 +755,15 @@ class AreaVisor(QWidget):
             if not wid.isHidden():
                 izq = max(izq, wid.geometry().right() + 8)
         der = g.right() - 6
-        for wid in (self.barra, self.paleta):
+        for wid in (self.barra, getattr(self.barra, "cartel", None), self.paleta):
             if wid is not None and not wid.isHidden():
                 der = min(der, wid.x() - 8)
         fondo = self.height() - 2
         tam = b.acomodar(der - izq)
         if tam.width() > der - izq:              # ventana chica o letra grande: sube encima de Comentarios y los botones
-            fondo = min([fondo] + [w.y() - 4 for w in (*self.abajo_izq, self.barra) if w is not None and not w.isHidden()])
+            cartel = getattr(self.barra, "cartel", None)
+            fondo = min([fondo] + [w.y() - 4 for w in (*self.abajo_izq, self.barra, cartel)
+                                   if w is not None and not w.isHidden()])
             izq = 8
             der = g.right() - 6
             if self.paleta is not None and not self.paleta.isHidden():
@@ -1254,10 +1003,9 @@ class AreaVisor(QWidget):
             self.barra_posicion.raise_()
         y = self.viewcube.y() + self.viewcube.height() + 10
         if self.barra is not None:              # B-2340: los botones de vista van abajo a la derecha, pegados al borde
-            self.barra.adjustSize()
-            self.barra.move(w - self.barra.width() - 2, h - self.barra.height() - 2)
-            self.barra.raise_()
-        abajo = h - (self.barra.height() + 8 if self.barra is not None and self.barra.isVisible() else 0) - 8
+            self._ubicar_barra_vista(g)
+            self._ubicar_cartel()
+        abajo = h - self._pie_barra() - 8
         piso = min(g.bottom(), abajo + 4)       # la columna derecha no baja sobre los botones de vista
         fija = self._posicion_fija_panel(g)
         if fija is not None:                  # lo movió la persona: queda ahí, sin salirse de la vista ni bajo la barra (el pie siempre entra)
@@ -1288,6 +1036,7 @@ class AreaVisor(QWidget):
         if (self.barra is not None and self.paleta is None and self.panel is not None and self.panel.isVisible()
                 and self.barra.geometry().intersects(self.panel.geometry())):
             self.barra.move(max(8, self.panel.x() - self.barra.width() - 8), self.barra.y())   # B-2340: la tarjeta no pierde alto
+            self._ubicar_cartel()
         if self.paleta is not None:
             self.paleta.ajustar(piso - g.top() - 12)
             self._paleta_sin_tapar_cubo(g, piso, y)
@@ -1342,7 +1091,7 @@ class AreaVisor(QWidget):
             panel_objetos.ajustar_alto(abajo - y_objetos)
             panel_objetos.move(g.right() - panel_objetos.width() - 8, y_objetos)
             panel_objetos.raise_()
-        abajo = h - (self.barra.height() + 8 if self.barra is not None and self.barra.isVisible() else 0) - 8
+        abajo = h - self._pie_barra() - 8
         if self.barra_boceto is not None:
             abajo = min(abajo, self.barra_boceto.solapa.y() - 8)
         if self.tira is not None and self.tira.isVisible():
@@ -1365,7 +1114,7 @@ class AreaVisor(QWidget):
             # en el boceto va al lado de la paleta: encima taparía Terminar boceto
             derecha = g.right() if self.paleta is None else self.paleta.x() - 2
             self.toast.move(max(g.left() + 4, derecha - self.toast.width() - 8), g.bottom() - self.toast.height() - 10)
-            debajo = [self.barra] if self.barra is not None else []
+            debajo = [self.barra, self.barra.cartel] if self.barra is not None else []
             if self.barra_boceto is not None:
                 debajo += [self.barra_boceto, self.barra_boceto.solapa]
             for b in debajo:

@@ -2162,7 +2162,7 @@ class GestorManipuladores(QObject):
         lineal, angular = cfg.incrementos
         self._saltos = self._rotulo(self._saltos, "etiqueta_saltos", f"Salto {lineal:g} mm · {angular:g}°")
         self._saltos.setToolTip("Desplazamiento incremental: cada paso del asa salta esta distancia y este ángulo. "
-                                "Se cambia en Rejilla y forzados › Definir incrementos.")
+                                "Se cambia en Rejilla › Mover las flechas de a saltos.")
         q = self.visor.proyectar(tri.centro)
         if q is None:
             self._saltos.hide()

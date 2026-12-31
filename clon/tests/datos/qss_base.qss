@@ -114,6 +114,37 @@ QTabBar#pestanas_docs::tab:disabled { color: #68737e; }
 #barra_navegacion QToolButton { padding: 2px; }
 #separador_barra { background: #353e48; }
 
+/* P-672: barra de vista, sus tres tarjetas y el cartel de la herramienta activa (muestra aprobada). */
+#barra_vista { background: #222830; border: 1px solid #353e48; border-radius: 12px; }
+#barra_vista QToolButton { background: transparent; color: #e7ebf0; border: 1px solid transparent;
+                           border-radius: 8px; padding: 5px 1px 3px 1px; font-size: 13px; }
+#barra_vista QToolButton:hover { background: #3a4350; border-color: #46515d; }
+#barra_vista QToolButton:checked { background: #173c34; border-color: #10b981; }
+#barra_vista QToolButton::menu-indicator { image: none; width: 0; }
+#separador_vista { background: #353e48; border: 0; min-width: 1px; max-width: 1px; }
+#cartel_vista { background: #222830; border: 1px solid #353e48; border-radius: 12px; }
+#cartel_vista QLabel { font-size: 14px; }
+#cartel_vista #tecla_cartel { background: #303740; border-radius: 4px; padding: 1px 6px; }
+QMenu#menu_vista { background: transparent; border: 0; padding: 0; }
+#tarjeta_vista { background: #222830; border: 1px solid #353e48; border-radius: 12px; }
+#tarjeta_vista QLabel, #tarjeta_vista QCheckBox { background: transparent; }
+#titulo_vista { font-weight: 600; font-size: 14px; }
+#subtitulo_vista { color: #aab4c0; font-weight: 600; margin-top: 4px; }
+#pista_fila { color: #aab4c0; }
+#tarjeta_vista #fila_vista QLabel, #tarjeta_vista QCheckBox { font-size: 14px; }
+#tarjeta_vista QCheckBox { padding: 4px 2px; spacing: 10px; }
+#tarjeta_vista #ficha_vista, #tarjeta_vista #chip_vista, #tarjeta_vista #valor_vista { background: #303740; color: #e7ebf0; border: 2px solid transparent; }
+#tarjeta_vista #ficha_vista { border-radius: 8px; padding: 6px 4px 4px 4px; }
+#tarjeta_vista #chip_vista { border-radius: 12px; padding: 2px 10px; min-height: 20px; }
+#tarjeta_vista #valor_vista { border-radius: 8px; padding: 2px 10px; }
+#tarjeta_vista #ficha_vista:hover, #tarjeta_vista #chip_vista:hover, #tarjeta_vista #valor_vista:hover { background: #3a4350; }
+#tarjeta_vista #ficha_vista:checked, #tarjeta_vista #chip_vista:checked { border-color: #10b981; }
+#tarjeta_vista #valor_vista::menu-indicator { image: none; width: 0; }
+#fila_vista { background: transparent; border: 1px solid transparent; border-radius: 8px;
+              padding: 0; text-align: left; }
+#fila_vista:hover, #fila_vista:focus { background: #3a4350; border-color: #46515d; }
+#fila_vista:checked { background: #173c34; border-color: #10b981; }
+
 #barra_boceto { background: #171b21; border: 1px solid #353e48; border-radius: 12px; }
 #barra_boceto QToolButton { background: transparent; color: #e7ebf0; border: 1px solid transparent;
                             border-radius: 6px; padding: 1px 3px; }
