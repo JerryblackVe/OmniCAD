@@ -1357,7 +1357,41 @@ def empalme_reglas(forma, caras_a, caras_b=None, *, radio, tipo="todas", redonde
     if not elegidas:
         raise geo.ErrorGeometria("La regla no encontró aristas para empalmar.")
     grupo = {"aristas": elegidas, "tipo": "constante", "radio": radio, "por_centro": por_centro}
-    return empalme(forma, [grupo], cadena_tangente=False, avisos=avisos)
+    try:
+        return empalme(forma, [grupo], cadena_tangente=False, avisos=avisos)
+    except geo.ErrorGeometria as error:
+        # B-2481: se saltean las aristas que solas no entran y se dice cuáles; sin `avisos` nadie se enteraría.
+        # shortcut: con más de 64 aristas no se prueba una por una (un empalme por arista); si hace falta, por mitades.
+        cortes = geo.ErrorRecursos, _NoEntraEnLaPunta      # tiempo o memoria: ningún plan B se los traga (B-2056)
+        if isinstance(error, cortes) or avisos is None or not 1 < len(elegidas) <= 64:
+            raise
+        entran, fuera = [], []
+        for e in elegidas:
+            try:
+                empalme(forma, [dict(grupo, aristas=[e])], cadena_tangente=False)
+                entran.append(e)
+            except cortes:
+                raise
+            except geo.ErrorGeometria:
+                fuera.append(e)
+        if not entran or not fuera:
+            raise
+        propios = []
+        try:
+            resultado = empalme(forma, [dict(grupo, aristas=entran)], cadena_tangente=False, avisos=propios)
+        except geo.ErrorGeometria:
+            raise error from None
+        donde = "; ".join(_medio_de_arista(e) for e in fuera[:3]) + ("…" if len(fuera) > 3 else "")
+        cuantas = "1 arista" if len(fuera) == 1 else f"{len(fuera)} aristas"
+        avisos.extend(propios + [f"⚠ Empalme por regla: el radio no entra en {cuantas} (en {donde}): sin redondear"])
+        return resultado
+
+
+def _medio_de_arista(arista):
+    """«x 15, y 10, z 10»: el punto medio de una arista, para nombrarla en un aviso."""
+    c = BRepAdaptor_Curve(arista)
+    p = _np(c.Value((c.FirstParameter() + c.LastParameter()) / 2))
+    return ", ".join(f"{eje} {round(float(v), 2) + 0:g}" for eje, v in zip("xyz", p, strict=True))
 
 
 # ---------------------------------------------------------------- chaflán
