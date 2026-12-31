@@ -6,7 +6,7 @@ SIN_CUPO = re.compile(r"capacity|rate.?limit|usage.?limit|quota|too many request
 SIN_MEMORIA = re.compile(r"memory allocation|out of memory|not enough memory|no puede ejecutar el programa|"
                          r"memoria insuficiente|insufficient (system )?resources", re.I)
 # p. ej. Codex: «The 'x' model is not supported when using Codex with a ChatGPT account»; Ollama: «model 'x' not found»
-MODELO_NO_VA = re.compile(r"model.{0,60}(not supported|not found|does not exist)|model_not_found|unknown model|"
+MODELO_NO_VA = re.compile(r"model.{0,60}(not supported|not found|does not exist)|model_?not_?found|unknown model|"
                           r"not_found_error.{0,40}model|invalid model|issue with the selected model", re.I)
 # P-655: OpenCode atiende sus modelos gratis solo si el pedido sale de OpenCode tal como viene; con el agente de OmniCAD
 # contesta esto aunque la persona no haya gastado nada

@@ -40,6 +40,7 @@ import os
 import shutil
 import tempfile
 import threading
+import time
 import weakref
 
 from PySide6.QtCore import QBuffer, QEventLoop, QIODevice, QObject, QPoint, QRect, QSize, Qt, QTimer, Signal, Slot
@@ -1197,6 +1198,7 @@ class PanelAsistente(QDockWidget):
                          f"{herramientas.modo} del Asistente.",
                          "Explicale a la persona qué harías y que cambie a modo Guiar o Hacer.").a_dict()
         self.pensando.frase = frase(nombre)
+        t.args[0].ultimo = time.monotonic()          # la IA contesta: pidió una herramienta (P-655)
         pendientes = herramientas.a_aprobar([PedidoHerramienta("", nombre, args if isinstance(args, dict) else {})])
         if not pendientes:
             return None
@@ -1212,12 +1214,14 @@ class PanelAsistente(QDockWidget):
         t = self.trabajo
         t._decidido.clear()
         t._aprobado = False
+        t.args[0].ultimo = float("inf")              # espera a la persona, no a la IA
         self._evento("aprobar", pedidos)
         self._espera = espera = QEventLoop(self)
         reloj = QTimer(self, interval=50)
         reloj.timeout.connect(lambda: (t._decidido.is_set() or t.cancelado() or t.listo) and espera.quit())
         reloj.start()
         espera.exec()
+        t.args[0].ultimo = time.monotonic()
         reloj.stop()
         reloj.deleteLater()
         self._espera = None

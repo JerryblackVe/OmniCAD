@@ -68,6 +68,8 @@ def _mcp(documento=None):
     return [programa, *args, *(["--modo", "vivo"] if documento is None else
                                ["--doc", documento, "--guardar-cambios"])]
 ESPERA_HERRAMIENTA = 300   # s: la persona puede tardar en apretar Aplicar en la tarjeta de plan
+AVISO_CALLADO = 60         # s sin señales de la IA: se avisa que sigue sin contestar (P-655)
+TOPE_CALLADO = 300         # s sin ninguna respuesta desde que se mandó: se corta con el motivo
 ESPERA_SERVIDOR = 60       # s: lo más que se espera a que escuche el omnicad-mcp por HTTP
 NO_LOGUEADO = re.compile(r"log ?in|logged|authenticat|unauthori[sz]ed|\b401\b|api key|credential", re.I)
 CLAUDE_MINIMO = (2, 1, 259)      # --permission-prompts (https://code.claude.com/docs/en/headless)
@@ -353,6 +355,8 @@ class AgenteLocal:
     tope_usd = 0.0     # gasto máximo del pedido (B-2537); 0 = sin tope
     de_pago = True     # lo dice estado_sesion antes de lanzar
     prueba = False     # «Probar conexión»: el mismo pedido, sin las herramientas de OmniCAD
+    tope_callado = TOPE_CALLADO
+    ultimo = 0.0       # última señal de la IA (monotonic); el panel la mueve con cada herramienta y la frena en la tarjeta
     documento = None   # sin ventana (assistant_ask): el .omnicad sobre el que trabaja, en vez de la app abierta
 
     def __init__(self, tipo, ruta="", modelo="", variante=""):
@@ -377,7 +381,7 @@ class AgenteLocal:
     def probar(self, espera=90):
         """Un pedido de verdad, mínimo (Preferencias › Probar conexión): (anduvo, lo que contestó o el error). P-655:
         encontrar el programa no dice nada de si el modelo elegido atiende."""
-        self.prueba, limite = True, time.monotonic() + espera
+        self.prueba, self.tope_callado, limite = True, espera, time.monotonic() + espera + 30
         dicho = {"texto": "", "error": ""}
 
         def al_evento(tipo, datos):
@@ -387,7 +391,7 @@ class AgenteLocal:
         r = self.correr("Respondé solo OK.", "Respondé solo OK.", "explicar", al_evento,
                         lambda: time.monotonic() > limite)
         if r["motivo"] == "cancelado":
-            return False, f"{self.nombre} no respondió en {espera} s."
+            return False, f"{self.nombre} no terminó de contestar en {espera + 30} s."
         if r["motivo"] == "fin" and dicho["texto"].strip():
             return True, dicho["texto"].strip()
         return False, dicho["error"] or SIN_RESPUESTA
@@ -585,7 +589,7 @@ class AgenteLocal:
         if self.tipo == "codex" and self.de_pago and self.tope_usd > 0:     # B-2537: nunca a ciegas
             raise ErrorProveedor("Codex con clave de API no avisa cuánto gasta y no puedo cortar en el tope. Entrá "
                                  "con tu cuenta de ChatGPT o poné el tope en 0 en Preferencias › Asistente IA.")
-        cortado = threading.Event()
+        cortado, mudo = threading.Event(), threading.Event()
 
         def emitir(tipo, datos):
             if tipo == "error":
@@ -593,7 +597,7 @@ class AgenteLocal:
                     return
                 estado["errores"].add(datos)
             if tipo in ("texto", "herramienta", "imagen", "error"):
-                estado["dijo"] = True
+                estado["dijo"], self.ultimo = True, time.monotonic()
             if tipo == "uso":
                 for k in ("entrada", "salida", "cache"):
                     resultado["uso"][k] += datos.get(k) or 0
@@ -647,12 +651,25 @@ class AgenteLocal:
                 l.decode("utf-8", "replace").rstrip() for l in proceso.stderr), daemon=True)
             lector.start()
 
+            self.ultimo = inicio = time.monotonic()
+
             def vigilar():
+                avisado = None          # el silencio que ya se avisó
                 while proceso.poll() is None:
                     if cancelado is not None and cancelado():
                         cortado.set()
                         matar(proceso)
                         return
+                    ultimo = self.ultimo
+                    callado = time.monotonic() - ultimo
+                    if ultimo == inicio and callado > self.tope_callado:     # nunca contestó
+                        mudo.set()
+                        matar(proceso)
+                        return
+                    if callado > AVISO_CALLADO and avisado != ultimo:
+                        avisado = ultimo
+                        emitir("aviso", f"{self.nombre} todavía no contesta. Podés esperar, o cancelar y elegir otro "
+                                        "modelo.")
                     time.sleep(0.1)
 
             threading.Thread(target=vigilar, daemon=True).start()
@@ -690,6 +707,11 @@ class AgenteLocal:
             resultado["motivo"] = "cancelado"
         elif estado["tope"]:
             resultado["motivo"] = "tope_gasto"
+        elif mudo.is_set():
+            detalle = " ".join(errores)[-500:]
+            emitir("error", f"{self.nombre} no contestó en {self.tope_callado} s" +
+                   (f": {detalle}" if detalle else ". Elegí otro modelo y probá de nuevo."))
+            resultado["motivo"] = "error"
         elif estado["error"] or proceso.returncode != 0:
             if not estado["error"]:
                 detalle = " ".join(errores)[-500:] or f"código de salida {proceso.returncode}"

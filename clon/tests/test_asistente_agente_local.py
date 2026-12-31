@@ -767,3 +767,37 @@ def test_probar_hace_un_pedido_de_verdad_sin_herramientas(lanzar, tipo, modelo):
 def test_probar_dice_lo_que_contesto(lanzar):
     lanzar.respuestas.append(ProcesoFalso([{"type": "text", "part": {"type": "text", "text": "OK"}}]))
     assert AgenteLocal("opencode", modelo="openai/x").probar() == (True, "OK")
+
+
+class ProcesoMudo(ProcesoFalso):
+    """No escribe nada hasta que lo matan."""
+
+    def __init__(self, soltar, stderr=b""):
+        super().__init__([], returncode=-9, stderr=stderr, colgado=True)
+        self.muerto = soltar
+
+
+@pytest.mark.parametrize("stderr, dice", [(b"", "no contest\u00f3 en"), (b"Transport: ECONNRESET\n", "ECONNRESET")])
+def test_la_ia_que_no_contesta_avisa_y_se_corta_con_el_motivo(lanzar, monkeypatch, stderr, dice):
+    """P-655: con un modelo de nvidia el pedido quedaba 180 s sin decir nada."""
+    soltar = threading.Event()
+    monkeypatch.setattr(agente_local, "matar", lambda p: soltar.set())
+    monkeypatch.setattr(agente_local, "AVISO_CALLADO", 0.1)
+    agente = AgenteLocal("opencode", modelo="nvidia/x")
+    agente.tope_callado = 0.5
+    r, eventos = correr(agente, lanzar, ProcesoMudo(soltar, stderr))
+    assert [t for t, _ in eventos] == ["aviso", "error"] and r["motivo"] == "error"
+    assert "todavía no contesta" in eventos[0][1] and dice in eventos[1][1]
+
+
+def test_esperar_a_la_persona_no_corta_ni_avisa(lanzar, monkeypatch):
+    """La tarjeta Aplicar abierta (el panel pone `ultimo` en infinito) no es silencio de la IA."""
+    soltar = threading.Event()
+    monkeypatch.setattr(agente_local, "matar", lambda p: soltar.set())
+    monkeypatch.setattr(agente_local, "AVISO_CALLADO", 0.1)
+    agente = AgenteLocal("opencode", modelo="nvidia/x")
+    agente.tope_callado = 0.4
+    threading.Timer(0.05, lambda: setattr(agente, "ultimo", float("inf"))).start()
+    threading.Timer(1.0, soltar.set).start()
+    _, eventos = correr(agente, lanzar, ProcesoMudo(soltar))
+    assert not any("contest" in str(d) for _, d in eventos)
