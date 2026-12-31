@@ -8,7 +8,7 @@
  },
  "cortar_unir": {
   "plugin_cortar_unir__cortar_unir_v1": {
-   "ayuda": "Parte una pieza en dos y le pone conectores que se imprimen sin soportes.",
+   "ayuda": "Parte una pieza en dos y le pone conectores: sin soportes si imprimís con el corte arriba.",
    "contextos": [
     "cuerpo"
    ],

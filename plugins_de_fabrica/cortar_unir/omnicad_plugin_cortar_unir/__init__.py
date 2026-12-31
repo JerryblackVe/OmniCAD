@@ -12,7 +12,7 @@ from omnicad.sdk import ErrorOperacion, Operacion, aplicar_resultado
 from . import conectores, motor
 
 plugin = sdk.Plugin(2, sdk_minimo="1.91", descripcion="Parte una pieza grande en dos y le pone conectores que se "
-                                                     "imprimen sin soportes (tarugos, imanes, colas de milano, bayoneta y más).")
+                                                     "imprimen sin soportes con el corte hacia arriba (tarugos, imanes, colas de milano y más).")
 
 HOLGURA_FABRICA = 0.1        # mm por lado cuando la persona no calibró su impresora (plan §4)
 _SALIENTE = ("clavija_integral", "lengueta", "bayoneta", "encastre", "riel")     # los que tienen lado «macho»: se pueden intercambiar
@@ -233,7 +233,16 @@ def vista(valores, estado):
     hecho = _resultado(estado, valores)
     if hecho is None:
         return (sdk.Rotulo((320, 16), "Elegí el plano o la línea de corte", color="guia", pantalla=True),)
-    return _dibujo(valores, *hecho)
+    return _dibujo(valores, *hecho, ya_cortada=_ya_cortada(estado, valores))
+
+
+def _ya_cortada(estado, valores):
+    """B-2561: la pieza ya pasó por un corte (se conoce por el nombre de sus partes): alguna queda con dos caras de corte."""
+    try:
+        nombre = _pieza(estado, valores.get("pieza") or "")[1].nombre
+    except ErrorOperacion:
+        return False
+    return "(parte B)" in nombre or any(c.nombre.startswith(f"{nombre} (parte B)") for _k, c in estado.cuerpos.items())
 
 
 def vista_unir(valores, estado):
@@ -263,14 +272,21 @@ def _rotulo(y, texto, color):
     return sdk.Rotulo((320, y), texto if len(texto) <= 60 else texto[:59] + "…", color=color, pantalla=True)
 
 
-def _dibujo(valores, res, medidas, error):
+def _dibujo(valores, res, medidas, error, ya_cortada=False):
     if error:
         return (_rotulo(16, error, "error"),)
     sin_soporte = valores["tipo"] != "propio" or not any("soporte" in a for a in res.avisos)    # dividir ya rechazó los demás
+    # B-2561: «sin soportes» depende de cómo se apoya cada parte en la cama, y una sola cara puede mirar arriba
+    if not sin_soporte:
+        estado, color = "No disponible: necesitaría soporte", "error"
+    elif ya_cortada:
+        estado, color = "La parte con 2 cortes pide soporte en una de esas caras", "aviso"
+    else:
+        cara = "el corte" if medidas else "la unión"
+        estado, color = f"✓ Sin soportes si imprimís cada parte con {cara} arriba", "ok"
     dibujos = [sdk.Marcas([tuple(c) for c in res.centros], tamano=9, color="acento"),
                *([sdk.Rotulo((320, 34), "Pieza: %.1f × %.1f × %.1f mm" % medidas, color="guia", pantalla=True)] if medidas else []),
-               sdk.Rotulo((320, 16), "✓ Las uniones no piden soportes" if sin_soporte
-                          else "No disponible: necesitaría soporte", color="ok" if sin_soporte else "error", pantalla=True)]
+               _rotulo(16, estado, color)]
     conectores = [f for f in (res.unir_A, *(f for _n, f in res.sueltas)) if f is not None]
     dibujos += [sdk.silueta(f, ancho=3, color="aviso") for f in conectores]       # su contorno se ve aunque quede dentro de la pieza
     dibujos += [_rotulo(52 + 18 * k, aviso, "aviso") for k, aviso in enumerate(res.avisos)]
@@ -329,7 +345,7 @@ _CAMPOS_CORTAR = [
     ("posicion", "Posición del corte", "longitud", {"visible_si": _con_plano, "asa": sdk.Flecha("corte"),
                                                     "ayuda": "Corre el plano a lo largo de su normal."}),
 ]
-plugin.comando(CortarUnir, _CAMPOS_CORTAR, icono=_icono("paso"), ayuda="Parte una pieza en dos y le pone conectores que se imprimen sin soportes.",
+plugin.comando(CortarUnir, _CAMPOS_CORTAR, icono=_icono("paso"), ayuda="Parte una pieza en dos y le pone conectores: sin soportes si imprimís con el corte arriba.",
     pestana="SÓLIDO", grupo="MODIFICAR", contexto=("cuerpo",), vista=vista)
 
 # mismos campos de unión y colocación que «Cortar y unir», con las dos piezas en lugar de la pieza y el corte
@@ -365,7 +381,7 @@ _NOMBRES = ("clavija_suelta = tarugo suelto, clavija_integral = perno fijo, iman
 
 
 @plugin.herramienta("split_and_connect", "Parte una pieza con un plano o una línea de boceto y le pone conectores que "
-                    f"se imprimen sin soportes ({_NOMBRES}). Es un solo paso del timeline.", modifica=True)
+                    f"se imprimen sin soportes con el corte hacia arriba ({_NOMBRES}). Es un solo paso del timeline.", modifica=True)
 def split_and_connect(sesion, cut: dict | str, piece: str = "", joint_type: _TIPO = "clavija_suelta",
                       width: Expr = "8 mm", depth: Expr = "8 mm", clearance: Expr | None = None,
                       position: Expr = "0 mm", count: int = 2, points: list | None = None, connector: str = "",
@@ -392,7 +408,7 @@ def split_and_connect(sesion, cut: dict | str, piece: str = "", joint_type: _TIP
     return sdk.llamar(sesion, "run_operation", {"type": CortarUnir.TIPO, "params": params})
 
 
-@plugin.herramienta("connect_bodies", "Pone conectores que se imprimen sin soportes entre dos cuerpos que se tocan en "
+@plugin.herramienta("connect_bodies", "Pone conectores que se imprimen sin soportes (con la unión hacia arriba) entre dos cuerpos que se tocan en "
                     f"una cara plana ({_NOMBRES}). Es un solo paso del timeline.", modifica=True)
 def connect_bodies(sesion, piece_a: str, piece_b: str, joint_type: _TIPO = "clavija_suelta", width: Expr = "8 mm",
                    depth: Expr = "8 mm", clearance: Expr | None = None, count: int = 2, points: list | None = None,

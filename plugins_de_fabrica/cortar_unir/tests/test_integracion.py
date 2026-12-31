@@ -1,5 +1,6 @@
 """El plugin empaquetado, instalado y usado como lo haría una persona o un agente (MCP y CLI): una pieza real, un corte,
 conectores con su holgura y el deshacer en un solo paso."""
+import importlib.util
 import os
 import sys
 from pathlib import Path
@@ -304,6 +305,27 @@ def test_la_tarjeta_nueva_pone_lo_justo_a_la_vista(activo):
     assert ver({"tipo": "clavija_suelta", "cantidad": 3}) and not ver({"tipo": "clavija_suelta", "cantidad": 1})
     assert not ver({"tipo": "riel", "cantidad": 3})
     assert extras["cantidad"]["visible_si"]({"tipo": "propio"})
+
+
+def test_la_previa_dice_la_condicion_de_sin_soportes():
+    """B-2561: el renglón dice cómo apoyar las partes, y avisa cuando una queda con dos caras de corte."""
+    carpeta = CARPETA / "omnicad_plugin_cortar_unir"
+    spec = importlib.util.spec_from_file_location("cu_tarjeta", carpeta / "__init__.py",
+                                                  submodule_search_locations=[str(carpeta)])
+    modulo = sys.modules["cu_tarjeta"] = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    vista = modulo.vista
+    s = api.Sesion()
+    _caja(s)
+    valores = {"pieza": "", "corte": {"tipo": "plano", "id": "YZ"}, "tipo": "clavija_suelta", "ancho": 8.0, "profundidad": 6.0, "holgura": 0.1,
+               "cantidad": 2, "puntos": [], "conector": "", "invertir": False, "distancia": 0.0, "posicion": 0.0}
+    textos = [getattr(d, "texto", "") for d in vista(valores, s.doc.estado_final.copia())]
+    assert "✓ Sin soportes si imprimís cada parte con el corte arriba" in textos, textos
+    s.doc.agregar(modulo.CortarUnir("c1", corte=valores["corte"]))
+    pieza = next(c.id for c in s.doc.estado_final.cuerpos.values() if "Tarugo" not in c.nombre)
+    textos = [getattr(d, "texto", "") for d in vista({**valores, "pieza": pieza, "position": -20.0, "posicion": -20.0},
+                                                     s.doc.estado_final.copia())]
+    assert "La parte con 2 cortes pide soporte en una de esas caras" in textos, textos
 
 
 def test_unir_dos_piezas_en_un_solo_paso(activo):
