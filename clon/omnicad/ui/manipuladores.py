@@ -2011,7 +2011,7 @@ class GestorManipuladores(QObject):
         self._redibujo_pendiente = False
         self._decimales = 2
         self._cursor = None
-        self._pila_arrastres = []
+        self._pila_arrastres, self._pila_rehacer = [], []
         self.trazo = None               # `Trazo` en curso
         self._tragar_soltar = False
         self._sano = None               # B-345: valores del asa agarrada con la última previa sana
@@ -2575,7 +2575,8 @@ class GestorManipuladores(QObject):
             return False
         o, r = self.rayo(pos)
         self._decimales = self._decimales_en(o + r * float(getattr(self.visor, "distancia", 100.0)))
-        self._arrastre = {"m": m, "sub": sub, "estado": estado, "claves": set(), "antes": dict(self.panel.valores)}
+        self._arrastre = {"m": m, "sub": sub, "estado": estado, "claves": set(), "antes": dict(self.panel.valores),
+                          "otros": False}           # B-2465: el asa escribió algo que no es un número
         self._sano = None if not getattr(self.panel, "_previa_ok", False) else {}
         self._freno = {}
         self._aviso_tope = ""
@@ -2592,6 +2593,7 @@ class GestorManipuladores(QObject):
             log.debug("arrastre de manipulador", exc_info=True)
             return
         self._a_incrementos(a["m"], nuevos)
+        a["otros"] = a.get("otros") or any(not isinstance(v, (int, float)) or isinstance(v, bool) for v in nuevos.values())
         for k, (sano, sentido) in self._freno.items():
             if isinstance(nuevos.get(k), (int, float)) and (nuevos[k] - sano) * sentido > 0:
                 nuevos[k] = sano
@@ -2670,8 +2672,11 @@ class GestorManipuladores(QObject):
             return
         a, self._arrastre = self._arrastre, None
         antes = {k: a["antes"].get(k) for k in a["claves"]}
+        if a.get("otros"):      # con un texto (el tamaño de Rosca) la tarjeta cambia otros campos sola: van todos, en su orden
+            antes = {k: v for k, v in a["antes"].items() if k in antes or str(v) != str(self.panel.valores.get(k))}
         if any(str(antes[k]) != str(self.panel.valores.get(k)) for k in antes):
             self._pila_arrastres.append(antes)       # P-461: Ctrl+Z dentro de la tarjeta lo deshace
+            self._pila_rehacer.clear()
         self.panel._choque_pendiente = True        # P-460: el aviso va con la previa exacta de lo soltado
         self.actualizar()          # B-360: rearma las asas con los topes del valor nuevo (el de la conicidad usa la distancia)
         self.enfocar_caja()                       # B-1203: tras soltar la flecha el teclado queda en la caja: Enter acepta
@@ -2680,13 +2685,22 @@ class GestorManipuladores(QObject):
         else:
             self.panel.avisar_choque()
 
-    def deshacer_arrastre(self):
-        """P-461: devuelve los campos al valor que tenían antes del último arrastre. False si no hay ninguno."""
-        if not self._pila_arrastres:
+    def puede_deshacer(self, rehacer=False):
+        return bool(self._pila_rehacer if rehacer else self._pila_arrastres)
+
+    def deshacer_arrastre(self, rehacer=False):
+        """P-461: devuelve los campos al valor que tenían antes del último arrastre (`rehacer`: lo repone, B-2465).
+        False si no hay ninguno."""
+        if not self.puede_deshacer(rehacer):
             return False
+        de, a = self._pila_arrastres, self._pila_rehacer
+        if rehacer:
+            de, a = a, de
+        valores = de.pop()
+        a.append({k: self.panel.valores.get(k) for k in valores})
         self._escribiendo = True
         try:
-            for k, v in self._pila_arrastres.pop().items():
+            for k, v in valores.items():
                 self.panel.set_valor(k, v)
         finally:
             self._escribiendo = False

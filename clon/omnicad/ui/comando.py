@@ -679,6 +679,12 @@ class _ComboSinRueda(QComboBox):
     def wheelEvent(self, e):
         e.ignore()
 
+    def keyPressEvent(self, e):
+        if e.modifiers() & Qt.ControlModifier and e.key() in (Qt.Key_Z, Qt.Key_Y):   # B-2465: Ctrl+Z / Ctrl+Y no son para buscar en la lista: suben a la tarjeta
+            e.ignore()
+        else:
+            super().keyPressEvent(e)
+
 
 class _FilaBotones(QWidget):
     """La fila de `Botones`. Habla como el QComboBox que reemplaza (`findData`, `setCurrentIndex`, `currentData`,
@@ -2332,16 +2338,30 @@ class PanelComando(QFrame):
         self.comando.al_elegir(self, campo.clave)
         self._programar()
 
+    def _tecla_deshacer(self, e):
+        """P-461 y B-2465: Ctrl+Z y Rehacer deshacen y reponen el último arrastre de un asa; el atajo global no los gana
+        mientras haya uno. True si la tecla era para la tarjeta."""
+        if e.type() not in (QEvent.KeyPress, QEvent.ShortcutOverride) or not self.isVisible() or not self.manipuladores:
+            return False
+        rehacer = e.matches(QKeySequence.Redo) or (e.key() == Qt.Key_Y and e.modifiers() == Qt.ControlModifier)
+        if not (rehacer or e.matches(QKeySequence.Undo)) or not self.manipuladores.puede_deshacer(rehacer):
+            return False
+        if e.type() == QEvent.ShortcutOverride:
+            e.accept()
+        else:
+            self.manipuladores.deshacer_arrastre(rehacer)
+        return True
+
+    def event(self, e):
+        if self._tecla_deshacer(e):          # con el foco en un campo de la tarjeta que no usa la tecla
+            return True
+        return super().event(e)
+
     def eventFilter(self, obj, e):
         if obj is self.visor and e.type() == QEvent.MouseButtonRelease:
             self._pos_clic = e.position()
-        if (obj is self.visor and e.type() in (QEvent.KeyPress, QEvent.ShortcutOverride) and self.isVisible()
-                and e.matches(QKeySequence.Undo) and getattr(self.manipuladores, "_pila_arrastres", None)):
-            if e.type() == QEvent.ShortcutOverride:      # P-461: el Ctrl+Z global no lo gana mientras haya un arrastre por deshacer
-                e.accept()
-                return False
-            self.manipuladores.deshacer_arrastre()
-            return True
+        if obj is self.visor and self._tecla_deshacer(e):
+            return e.type() == QEvent.KeyPress
         if (obj is self.visor and e.type() == QEvent.KeyPress and e.key() in (Qt.Key_Return, Qt.Key_Enter)
                 and self.isVisible()):
             if self.boton_ok.isEnabled():               # B-541: Enter con el foco en la vista acepta, como Fusion
