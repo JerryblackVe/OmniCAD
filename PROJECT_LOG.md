@@ -1,4 +1,6 @@
 ## Registro
+- **2026-12-31 · Limpieza de bugs.md.** 361 filas de nivel 2 y 3: salen 5 arregladas (B-2246, B-2247, B-2336, B-2442, B-1182; pruebas repetidas por el maestro) y 4 repetidas (B-2433 → B-2463; B-1999, B-2023, B-2255 → B-1927). `docs/auditorias/limpieza_filas_2026-12-31.md`.
+- **2026-12-31 · 0.5.1 publicada.** Windows: 3 de 3 instalaciones limpias. Linux: el AppImage de la Release se cambió por el reparado (B-2484) con el OK de Gerardo.
 - **2026-12-31 · Traspaso Auditor (barra de vista, cerrado).** Sin código, base 658ab9c44: tabla dejar/juntar/sacar y muestra HTML (8 botones y 61 opciones → 7 y 31). Filas B-2531 a B-2534 y P-672 a P-674. Falta el OK de Gerardo a la muestra (P-672).
 - **2026-12-31 · P-636.** `verify_design` (MCP y CLI, sobre una copia); `check_geometry` y `recompute_all` avisan si un cuerpo quedó partido; borrar y renombrar ven los parámetros anidados. Unir o cortar sin tocar no reprodujo. `test_verificar_diseno.py`. Alta P-643.
 - **2026-12-31 · Traspaso Auditor (Render, cerrado).** Render auditado en c21381bf7, sin código: 11 fallas (B-2520 a B-2530; nivel 2: B-2520 y B-2521) y 12 mejoras o faltantes (P-660 a P-671). Informe: `docs/auditorias/render_2026-12-31.md`. Falta: teclado real en Windows (B-2522).
