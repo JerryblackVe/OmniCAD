@@ -43,3 +43,14 @@ def test_no_corta_otra_parte_del_cuerpo():
     base = geo.booleano(geo.caja(100, 60, 40), geo.trasladar(geo.caja(100, 100, 10), (0, -40, -10)), "unir")
     with pytest.raises(geo.ErrorGeometria, match="El radio no entra"):
         _empalmar(55, base)
+
+
+@pytest.mark.parametrize("r", [30.1, 35, 39.99])
+def test_arista_vertical_con_radio_mayor_que_una_cara_es_el_empalme_exacto(r):
+    """B-2585: caja 40 × 30 × 20. La caja «se acorta» porque el cilindro, tangente a la cara de 40, lo recorta la cara de
+    enfrente a la de 30, que desaparece: es el desborde de B-460, no una pieza deformada."""
+    caja = geo.caja(40, 30, 20)
+    forma = sm.empalme(caja, [{"aristas": [_arista(caja, (0, 0, 10))], "tipo": "constante", "radio": r}])
+    quitado = quad(lambda y: r - math.sqrt(r * r - (r - y) ** 2), 0, 30, limit=200)[0]
+    assert geo.es_valida(forma)
+    assert geo.volumen(forma) == pytest.approx((40 * 30 - quitado) * 20, rel=1e-6)
