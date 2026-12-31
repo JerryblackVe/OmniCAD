@@ -29,8 +29,8 @@ DE_FABRICA = {"patrones_pro": {"version": "1.16.3", "permisos": ("lee", "cambia"
                                "sha256": "ae6791996f52cb41c1871237f619c4f2e36bc6429c8a520fa80210d05312cce7"},
               "anotaciones": {"version": "1.0.6", "permisos": ("lee", "cambia", "datos", "eventos"),
                               "sha256": "7d35b1524e1f8f0b546d8e9a5c7a6f6ef4367d9e7b26a41b3b173168c6af8a6f"},
-              "cortar_unir": {"version": "2.1.5", "permisos": ("lee", "cambia"),
-                              "sha256": "f01ab8cf6f1259dff7e7696983b937a2776df8d94731b7e2daf53df304b15875"},
+              "cortar_unir": {"version": "2.1.6", "permisos": ("lee", "cambia"),
+                              "sha256": "369c67996e285022f37ba2aa0ed54295b35ad92b6b090994ca8881d30f84d5c5"},
               # «archivos» en Trazador y Organizador: lo aprobó Gerardo el 2026-12-24 (vienen prendidos)
               "trace_pro": {"version": "1.4.4", "permisos": ("lee", "cambia", "archivos"),
                             "sha256": "18e500ff27e7e41bb55161ef4cd711075bd71112671fab6db3f5adc0f634c50f"},
