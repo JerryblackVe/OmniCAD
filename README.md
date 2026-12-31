@@ -73,9 +73,9 @@ omnicad setup --cliente todos --aplicar  # conecta Claude Code, OpenCode y Cline
 
 Detalle: [docs/agentes/](docs/agentes/README.md).
 
-## Novedades de la 0.5.1
+## Novedades de la 0.5.2
 
-Roscas listas para imprimir, con holgura a medida y una flecha para estirarlas; Desfasar, Combinar y Solevación más confiables.
+Una página 3D que muestra cómo se arma la pieza y qué revisar antes de imprimir; los diseños viejos abren enseguida; Chaflán y Empalme fallan menos.
 Todo el detalle está en el [CHANGELOG](CHANGELOG.md) y en la [página de la versión](https://github.com/JerryblackVe/OmniCAD/releases/latest).
 
 ## Descargar (sin programar)

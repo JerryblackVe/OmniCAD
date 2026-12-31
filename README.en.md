@@ -76,9 +76,9 @@ omnicad setup --cliente todos --aplicar  # connects Claude Code, OpenCode and Cl
 
 Details: [docs/agentes/](docs/agentes/README.md) (Spanish).
 
-## What's new in 0.5.1
+## What's new in 0.5.2
 
-Print-ready threads with adjustable clearance and an arrow to stretch them; more reliable Offset, Combine and Loft.
+A 3D page that shows how the part goes together and what to check before printing; older designs open right away; Chamfer and Fillet fail less often.
 Full detail in the [CHANGELOG](CHANGELOG.md) (Spanish) and on the [release page](https://github.com/JerryblackVe/OmniCAD/releases/latest).
 
 ## Download (no coding needed)
