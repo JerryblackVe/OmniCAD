@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-31 · P-628.** `scripts/registrar_uso_video.py`: anota en un JSONL local clics, arrastres, rueda, teclas y comandos solo con OmniCAD al frente; probado con mouse real en la VM 2223 (con el Bloc de notas no anota). `test_registrar_uso_video.py`. Sin probar: la PC de Gerardo, varios monitores, escala ≠ 100 %.
 - **2026-12-31 · Visor 3D (P-629 a P-634).** `export_viewer` como la muestra del 30/12: color, punto copiable, corte, explotada, armado e impresión calculados (`nucleo/revision.py`). `test_visor_html.py`, `test_simular_impresion.py`. Altas P-638, P-639, B-2483.
 - **2026-12-31 · B-2475, B-2479.** `malla.sanear_exportada`: STL, OBJ, 3MF y PLY sin triángulos de área cero; 15 cuerpos de las dos lámparas releídos, 0 abiertos. `test_b2475_stl_sin_degenerados.py`.
 - **2026-12-31 · B-2471, B-2472, B-2473, B-2476.** Ángulo cambiado ≠ cuerpo girado (`nucleo/referencias.py`), corte sin material avisa, carteles de vos, marco de texto derecho (OK visual de Gerardo). `test_b2471_*`, `test_b2472_*`, `test_b2473_*`, `test_b2476_*`. Alta P-637.
