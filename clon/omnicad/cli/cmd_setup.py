@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Subcomando `setup`: conecta OmniCAD a Claude Code, OpenCode y Cline CLI (registra el MCP y copia las skills
-`omnicad` y `omnicad-plugins`) y instala en Fusion 360 el complemento OmniCADPuente (para abrir .f3d/.f3z desde OmniCAD).
+`omnicad`, `omnicad-plugins` y `omnicad-lazy`) y instala en Fusion 360 el complemento OmniCADPuente (para abrir .f3d/.f3z desde OmniCAD).
 
 SEGURO POR DEFECTO: sin `--aplicar` solo muestra el plan y no escribe nada. Con `--aplicar`:
   - cada archivo de configuración que se modifica se respalda antes (`archivo.bak`; si ya hay uno, `.bak-FECHA`);
@@ -31,7 +31,7 @@ from pathlib import Path
 from . import util
 
 NOMBRE = "omnicad"                      # nombre del servidor MCP y de la skill
-NOMBRE_PLUGINS = "omnicad-plugins"      # segunda skill: cómo hacer un plugin (P-285)
+HERMANAS = ("omnicad-plugins", "omnicad-lazy")      # van con `omnicad`: hacer plugins (P-285) y control para modelos flojos (P-635)
 ARGS_MCP = ["-m", "omnicad.servidor_mcp"]
 ESQUEMA_OPENCODE = "https://opencode.ai/config.json"
 TIMEOUT_OPENCODE_MS = 30000             # el arranque en frío puede pasar los 5 s por defecto de OpenCode
@@ -159,28 +159,29 @@ def _origen_skill(ns):
                          "En el repo está en .claude/skills/omnicad/."])
 
 
-def _origen_skill_plugins(ns, origen):
-    """La skill de plugins viaja junto a `omnicad`: carpeta hermana de `--skill-origen`, `skill_omnicad_plugins` en la
-    app instalada o `.claude/skills/omnicad-plugins` del repo. Con `--skill-origen` sin hermana no se copia (None)."""
+def _origen_hermana(ns, origen, nombre):
+    """Cada skill hermana viaja junto a `omnicad`: carpeta hermana de `--skill-origen`, `skill_omnicad_…` en la app
+    instalada o `.claude/skills/omnicad-…` del repo. Con `--skill-origen` sin hermana no se copia (None)."""
     if ns.skill_origen:
-        c = origen.parent / NOMBRE_PLUGINS
+        c = origen.parent / nombre
         return c if (c / "SKILL.md").is_file() else None
     if getattr(sys, "frozen", False):
-        c = Path(sys._MEIPASS) / "skill_omnicad_plugins"
+        c = Path(sys._MEIPASS) / f"skill_{nombre.replace('-', '_')}"
     else:
-        c = Path(__file__).resolve().parents[3] / ".claude" / "skills" / NOMBRE_PLUGINS
+        c = Path(__file__).resolve().parents[3] / ".claude" / "skills" / nombre
     if not (c / "SKILL.md").is_file():
-        raise util.UsoError(f"No encuentro la skill de plugins (SKILL.md) en {c}.",
-                            ["En el repo está en .claude/skills/omnicad-plugins/."])
+        raise util.UsoError(f"No encuentro la skill {nombre} (SKILL.md) en {c}.",
+                            [f"En el repo está en .claude/skills/{nombre}/."])
     return c
 
 
 def _acciones_skill(ns, cliente, origen, carpeta):
-    """Copia `omnicad` y `omnicad-plugins` en la carpeta de skills del cliente."""
+    """Copia `omnicad` y sus hermanas en la carpeta de skills del cliente."""
     acciones = [_accion_skill(cliente, origen, carpeta / NOMBRE)]
-    plugins = _origen_skill_plugins(ns, origen)
-    if plugins:
-        acciones.append(_accion_skill(cliente, plugins, carpeta / NOMBRE_PLUGINS))
+    for nombre in HERMANAS:
+        hermana = _origen_hermana(ns, origen, nombre)
+        if hermana:
+            acciones.append(_accion_skill(cliente, hermana, carpeta / nombre))
     return acciones
 
 
@@ -531,7 +532,7 @@ def setup(ns):
 EPILOGO = """\
 dónde escribe (carpeta del usuario; --inicio la reemplaza):
   Claude Code  MCP    claude mcp add --scope user  (queda en ~/.claude.json)
-               skill  ~/.claude/skills/omnicad/ y omnicad-plugins/
+               skill  ~/.claude/skills/omnicad/, omnicad-plugins/ y omnicad-lazy/
   OpenCode     MCP    ~/.config/opencode/opencode.jsonc (o opencode.json), clave "mcp"
                skill  ~/.config/opencode/skills/omnicad/ (solo con --cliente opencode; con «todos» usa la de
                       ~/.claude/skills, que OpenCode también lee)
@@ -567,6 +568,6 @@ def registrar(sub, comun):
     p.add_argument("--sin-cli", action="store_true",
                    help="no usar el ejecutable `claude`: editar ~/.claude.json a mano (con copia .bak)")
     p.add_argument("--skill-origen", metavar="DIR",
-                   help="carpeta de la skill `omnicad` a copiar (por defecto .claude/skills/omnicad del repo); la de "
-                        "plugins se copia si está al lado (carpeta omnicad-plugins)")
+                   help="carpeta de la skill `omnicad` a copiar (por defecto .claude/skills/omnicad del repo); "
+                        "omnicad-plugins y omnicad-lazy se copian si están al lado")
     p.set_defaults(func=setup)

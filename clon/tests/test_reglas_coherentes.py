@@ -11,7 +11,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[2]
 DOCS = ["CLAUDE.md", "AGENTS.md", "docs/coordinacion.md", "docs/brief.md", ".claude/hooks/inicio.sh",
         ".claude/skills/omnicad/SKILL.md", ".claude/skills/omnicad-test/SKILL.md",
-        ".claude/skills/omnicad-plugins/SKILL.md"]
+        ".claude/skills/omnicad-plugins/SKILL.md", ".claude/skills/omnicad-lazy/SKILL.md"]
 # La memoria de la máquina (si existe) también tiene que coincidir: solo enlaza, nunca trae otro número.
 MEMORIA = sorted((Path.home() / ".claude/projects/-home-mosos-OmniCAD/memory").glob("*.md"))
 

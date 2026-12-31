@@ -7,7 +7,7 @@ description: "Diseñar, modelar o modificar piezas 3D con OmniCAD, el CAD param�
 
 OmniCAD guarda el diseño como una receta (parámetros + pasos del timeline) que se recalcula entera
 cada vez que algo cambia. Unidades: milímetros y grados. Cada herramienta que modifica es UN paso de
-deshacer y es atómica: si falla, el documento queda igual (no hace falta deshacer).
+deshacer y es atómica: si falla, el documento queda igual (no hace falta deshacer). **¿Modelo chico o gratis (DeepSeek, GLM, Kimi…)?** Cargá también la skill `omnicad-lazy`: su `control.py` da PASS o FAIL.
 
 ## Qué usar: el MCP, y si no está, la CLI
 
