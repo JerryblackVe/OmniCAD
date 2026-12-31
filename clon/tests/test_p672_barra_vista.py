@@ -362,3 +362,29 @@ def test_b2533_las_luces_de_preferencias_se_ven_distintas(ventana):
         fotos[clave] = px[cy - 40:cy + 40, cx - 40:cx + 40, :3].astype(int)          # solo la pieza
     iguales = [(a, b) for a, b in combinations(fotos, 2) if np.abs(fotos[a] - fotos[b]).mean() <= 4]          # 4 niveles no se notan (informe)
     assert not iguales
+
+
+# ---------------------------------------------------------------- P-648: replegar
+def test_p648_la_solapa_repliega_y_despliega_la_barra_y_se_recuerda(ventana):
+    b, area = ventana.barra_nav, ventana.area
+    antes = b.height()
+    try:
+        QTest.mouseClick(b.solapa, Qt.LeftButton)
+        assert ventana.prefs["vista/barra_abierta"] is False
+        assert b.isVisible() and b.solapa.isVisible() and not b.botonera.isVisible()
+        assert b.height() < antes / 2 and "▲" in b.solapa.text()
+        assert b.geometry().right() >= area.width() - 4 and b.geometry().bottom() >= area.height() - 4
+        ventana.acciones["girar_vista"].setChecked(True)            # replegada, la tecla y su cartel siguen andando
+        assert ventana.visor.modo == "orbita" and b.cartel.isVisible() and not b.cartel.geometry().intersects(b.geometry())
+        ventana.visor.set_modo(None)
+        QTest.mouseClick(b.solapa, Qt.LeftButton)
+        assert ventana.prefs["vista/barra_abierta"] is True and b.botonera.isVisible() and b.height() == antes
+    finally:
+        ventana.prefs["vista/barra_abierta"] = True
+        area.reubicar()
+
+
+def test_p648_a_los_costados_de_la_solapa_el_clic_llega_al_dibujo(ventana):
+    b = ventana.barra_nav
+    costado = b.mapTo(ventana.area, b.rect().topLeft()) + QPoint(6, 4)
+    assert ventana.area.childAt(costado) is not b and not b.isAncestorOf(ventana.area.childAt(costado))

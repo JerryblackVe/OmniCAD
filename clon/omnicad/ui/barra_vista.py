@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 """
 P-672: la barra de vista (abajo a la derecha): Girar, Mover, Zoom, Ver todo, Aspecto, Rejilla y Más, con su nombre
-debajo, tres tarjetas de opciones y el cartel de la herramienta activa. Muestra aprobada:
+debajo, tres tarjetas de opciones y el cartel de la herramienta activa. La solapa «Vista» de arriba la repliega. Muestra aprobada:
 docs/auditorias/barra_vista_2026-12-31_muestra.html. `AreaVisor` (superposiciones.py) la ubica y decide cuándo va sin nombres.
 """
 from PySide6.QtCore import QPoint, QSize, Qt
-from PySide6.QtGui import QAction, QActionGroup, QKeySequence
+from PySide6.QtGui import QAction, QActionGroup, QKeySequence, QRegion
 from PySide6.QtWidgets import (QCheckBox, QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QSizePolicy, QToolButton,
-                               QVBoxLayout, QWidgetAction)
+                               QVBoxLayout, QWidget, QWidgetAction)
 
 from . import temas
 from .iconos import icono
@@ -111,7 +111,7 @@ class CartelModo(QFrame):
         self.hide()
 
 
-class BarraNavegacion(QFrame):
+class BarraNavegacion(QWidget):
     """
     La barra de vista. `ctl` es la ventana: guarda las preferencias y aplica los cambios a todas las vistas.
     `menus` tiene las tarjetas ("visualizacion" = Aspecto, "rejilla", "mas"); cada opción es una QAction.
@@ -119,14 +119,23 @@ class BarraNavegacion(QFrame):
 
     def __init__(self, visor, ctl, parent=None):
         super().__init__(parent)
-        self.setObjectName("barra_vista")
         self.visor, self.ctl = visor, ctl
+        columna = QVBoxLayout(self)
+        columna.setContentsMargins(0, 0, 0, 0)
+        columna.setSpacing(0)
+        self.solapa = QToolButton(objectName="solapa_boceto")       # P-648: la misma que la de la barra de Boceto
+        self.solapa.setFocusPolicy(Qt.TabFocus)
+        self.solapa.setMinimumWidth(170)        # el ancho de la otra: fácil de tocar
+        self.solapa.clicked.connect(self.alternar)
+        columna.addWidget(self.solapa, 0, Qt.AlignHCenter)
+        self.botonera = QFrame(objectName="barra_vista")
+        columna.addWidget(self.botonera)
         self.menus = {}
         self.modo_activo = None
         self.cartel = CartelModo()
         self._propagando = False
         self._botones = []
-        lay = QHBoxLayout(self)
+        lay = QHBoxLayout(self.botonera)
         m = temas.MARGEN_BARRA_VISTA
         lay.setContentsMargins(m, m, m, m)
         lay.setSpacing(2)
@@ -167,6 +176,30 @@ class BarraNavegacion(QFrame):
         visor.mirar_sin_cara.connect(self._sin_cara)
         visor.modo_cambiado.connect(lambda modo, v=visor: self._sincronizar_modo(v, modo))
 
+        self.reflejar()
+
+    # ------------------------------------------------------------ replegar
+    @property
+    def abierta(self):
+        return bool(self.ctl.prefs["vista/barra_abierta"])
+
+    def alternar(self):
+        self.ctl.prefs["vista/barra_abierta"] = not self.abierta
+        self.ctl.area.reubicar()
+
+    def reflejar(self):
+        """Abierta o replegada según la preferencia; `AreaVisor` la llama antes de ubicarla."""
+        self.botonera.setVisible(self.abierta)
+        self.solapa.setText(f"Vista {'▼' if self.abierta else '▲'}")
+        self.solapa.setToolTip(f"<b>Vista</b><br>{'Esconder' if self.abierta else 'Mostrar'} la barra.")
+        self.layout().activate()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.layout().activate()
+        zona = QRegion(self.solapa.geometry())              # a los costados de la solapa el clic llega al dibujo
+        self.setMask(zona.united(QRegion(self.botonera.geometry())) if self.abierta else zona)
+
     # ------------------------------------------------------------ armado
     def _boton(self):
         b = QToolButton()
@@ -184,6 +217,7 @@ class BarraNavegacion(QFrame):
         for b in self._botones:
             b.setToolButtonStyle(estilo)
             b.setMinimumWidth(0 if compacta else temas.ANCHO_BOTON_VISTA)
+        self.botonera.layout().activate()
         self.layout().activate()
 
     def _menu_tarjeta(self, clave, titulo, armar):
@@ -437,7 +471,7 @@ class BarraNavegacion(QFrame):
 
     def abrir(self, clave):
         """La tecla de Aspecto, Rejilla o Más: abre su tarjeta arriba del botón."""
-        menu, boton = self.menus[clave], self._de_tarjeta[clave]
+        menu, boton = self.menus[clave], self._de_tarjeta[clave] if self.abierta else self.solapa
         menu.popup(boton.mapToGlobal(QPoint(0, -menu.sizeHint().height())))
 
     def cuatro_vistas(self, marcada):

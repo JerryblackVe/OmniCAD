@@ -649,6 +649,7 @@ class AreaVisor(QWidget):
         return tam.width() <= der - izq and tam.height() == entera
 
     def _ubicar_barra_vista(self, g):
+        self.barra.reflejar()
         for compacta in (False, True):
             self.barra.compactar(compacta)
             self.barra.adjustSize()
