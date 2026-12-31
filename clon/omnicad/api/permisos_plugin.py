@@ -25,7 +25,7 @@ LEE = frozenset("""
     get_animation_frame get_assembly get_browser_state get_camera get_contact_sets get_cursor_ray get_drawing
     get_drawing_geometry get_drawing_image get_entity_origin get_face_grid get_guide get_mesh_info get_parameter_units
     get_parameters get_physical_properties get_plugin_capabilities get_plugin_job get_plugin_overlays
-    get_profile_sketches get_properties get_recipe get_render_scene get_scene_info get_selection
+    get_profile_sketches get_properties get_recipe get_render_scene get_scene_info get_selection get_separated_image
     get_sketch get_sketch_organization get_spline_curvature get_storyboard get_timeline get_vector_objects
     get_vector_regions get_viewport_image infer_sketch_snap infer_sketch_snap_3d inspect_stitch list_appearances
     list_examples list_fonts list_graph_nodes list_icon_packs list_materials list_operation_types list_plastic_rules
