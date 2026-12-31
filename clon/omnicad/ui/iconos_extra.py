@@ -915,6 +915,12 @@ def _mover_copiar(p):
     _flecha(p, 12.5, 27.7, 16, 26.8, GRIS_OSCURO, 1.8, 4.2)
 
 
+def _mover_facil(p):
+    _caja(p, 8, 8, 8, 16, 17, 1.0)
+    for x0, y0, x1, y1 in ((16, 9, 16, 2.5), (16, 25, 16, 30), (8, 17, 2.5, 17), (24, 17, 29.5, 17)):
+        _flecha(p, x0, y0, x1, y1, VERDE, 2.0, 4.6)
+
+
 def _alinear(p):
     p.setPen(QPen(AZUL_BORDE, TRAZO))
     p.setBrush(AZUL_FRENTE)
@@ -2589,7 +2595,7 @@ DIBUJOS_EXTRA = {
     "chaflan_3d": _chaflan_3d, "vaciado": _vaciado, "desmoldeo": _desmoldeo,
     "escala_3d": _escala_3d, "desfase_cara": _desfase_cara, "reemplazar_cara": _reemplazar_cara,
     "dividir_cara": _dividir_cara, "dividir_cuerpo": _dividir_cuerpo, "division_silueta": _division_silueta,
-    "mover_copiar": _mover_copiar, "alinear": _alinear, "suprimir": _suprimir, "quitar": _quitar,
+    "mover_copiar": _mover_copiar, "mover_facil": _mover_facil, "alinear": _alinear, "suprimir": _suprimir, "quitar": _quitar,
     "quitar_empalmes": _quitar_empalmes, "eliminar_operaciones": _eliminar_operaciones,
     "eliminar_caras": _eliminar_caras,
     "material_fisico": _material_fisico, "aspecto": _aspecto, "administrar_materiales": _administrar_materiales,

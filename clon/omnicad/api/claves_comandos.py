@@ -85,6 +85,7 @@ CLAVES = frozenset({
     "material_fisico",
     "medir",
     "mover_copiar",
+    "mover_facil",
     "multitransformar",
     "nervio",
     "nuevo_componente",

@@ -98,14 +98,14 @@ _FIN_CREAR = [
 SOLIDO = [
     ("CREAR", ["extruir", "revolucion", "agujero", "boceto"],
      _COMIENZO_CREAR + [_i("Celosía", "celosia")] + _FIN_CREAR),
-    ("MODIFICAR", ["empalme_3d", "vaciado", "combinar", "dividir_cuerpo", "mover_copiar"], [
+    ("MODIFICAR", ["empalme_3d", "vaciado", "combinar", "dividir_cuerpo", "mover_copiar", "mover_facil"], [
         _i("Pulsar/Tirar", "pulsar_tirar"), _i("Empalme", "empalme_3d"), _i("Chaflán", "chaflan_3d"),
         _i("Quitar empalmes", "quitar_empalmes"), SEP,
         _i("Vaciado", "vaciado"), _i("Desmoldeo", "desmoldeo"), _i("Escala", "escala_3d"), _i("Combinar", "combinar"),
         _i("Desfase", "desfase"), _i("Reemplazar cara", "reemplazar_cara"), _i("Editar cara", "editar_cara"), _i("Dividir cara", "dividir_cara"),
         _i("Dividir cuerpo", "dividir_cuerpo"), _i("División de silueta", "division_silueta"),
         _i("Entramado volumétrico", "reticula_volumetrica"), SEP,
-        _i("Mover/copiar", "mover_copiar"), _i("Alinear", "alinear"), _i("Apoyar en el plano", "apoyar"), _i("Repartir", "repartir"), _i("Suprimir", "suprimir"), _i("Quitar", "quitar"),
+        _i("Mover/copiar", "mover_copiar"), _i("Mover fácil", "mover_facil"), _i("Alinear", "alinear"), _i("Apoyar en el plano", "apoyar"), _i("Repartir", "repartir"), _i("Suprimir", "suprimir"), _i("Quitar", "quitar"),
         SEP, _sub("Simplificar", [_i("Eliminar caras", "eliminar_caras"), _i("Eliminar operaciones", "eliminar_operaciones"),
                                   _i("Reemplazar con primitivas", "reemplazar_primitivas")]), SEP,
         _i("Material físico", "material_fisico"), _i("Aspecto", "aspecto"), _i("Administrar materiales", ico="administrar_materiales"), SEP,
@@ -138,7 +138,7 @@ SUPERFICIE = [
         _i("Escala", "escala_3d"), _i("Engrosar", "engrosar"), SEP,
         _i("Cara de desfase", "desfase_cara"), _i("Reemplazar cara", "reemplazar_cara"),
         _i("Dividir cara", "dividir_cara"), _i("Dividir cuerpo", "dividir_cuerpo"), SEP,
-        _i("Mover/copiar", "mover_copiar"), _i("Alinear", "alinear"), _i("Apoyar en el plano", "apoyar"), _i("Repartir", "repartir"), _i("Suprimir", "suprimir"), SEP,
+        _i("Mover/copiar", "mover_copiar"), _i("Mover fácil", "mover_facil"), _i("Alinear", "alinear"), _i("Apoyar en el plano", "apoyar"), _i("Repartir", "repartir"), _i("Suprimir", "suprimir"), SEP,
         _i("Aspecto", "aspecto"), _i("Cambiar parámetros", "parametros"), _i("Calcular todo", "calcular")]),
 ] + COMPARTIDOS
 PLASTICO = [

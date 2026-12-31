@@ -4,7 +4,7 @@
 SECCIONES = {
     'SÓLIDO/FAVORITAS': [],
     'SÓLIDO/CREAR': ['extruir', 'revolucion', 'agujero', 'boceto'],
-    'SÓLIDO/MODIFICAR': ['empalme_3d', 'vaciado', 'combinar', 'dividir_cuerpo', 'mover_copiar'],
+    'SÓLIDO/MODIFICAR': ['empalme_3d', 'vaciado', 'combinar', 'dividir_cuerpo', 'mover_copiar', 'mover_facil'],
     'SÓLIDO/CONFIGURAR': ['configurar'],
     'SÓLIDO/CONSTRUIR': ['plano_desfase'],
     'SÓLIDO/INSPECCIONAR': ['medir', 'seccion'],
