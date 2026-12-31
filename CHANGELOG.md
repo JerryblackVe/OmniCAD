@@ -8,6 +8,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ## [No publicada]
 
+## [0.5.1] — 2026-12-31
+
 ### Agregado
 - **Rosca:** la rosca nueva nace con «Modelado» tildado, lista para imprimir, y las varillas largas y finas (M3 hasta 150 mm) ahora se modelan.
 - **Rosca:** sin «Modelado», la pieza muestra la sombra de la rosca, en la previa y al aceptar; y con «Automático» la tarjeta dice qué tamaño eligió.

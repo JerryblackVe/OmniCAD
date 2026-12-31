@@ -76,9 +76,9 @@ omnicad setup --cliente todos --aplicar  # connects Claude Code, OpenCode and Cl
 
 Details: [docs/agentes/](docs/agentes/README.md) (Spanish).
 
-## What's new in 0.5.0
+## What's new in 0.5.1
 
-Much more reliable Shell and Loft, sketching on curved faces, a rebuilt Move/Copy, more powerful plugins with several included, and a new look.
+Print-ready threads with adjustable clearance and an arrow to stretch them; more reliable Offset, Combine and Loft.
 Full detail in the [CHANGELOG](CHANGELOG.md) (Spanish) and on the [release page](https://github.com/JerryblackVe/OmniCAD/releases/latest).
 
 ## Download (no coding needed)
