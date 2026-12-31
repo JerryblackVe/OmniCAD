@@ -4,7 +4,7 @@
 - `add_text` NO acepta expresiones en `x`, `y`. Con `frame: true` el texto puede quedar AL REVÉS al cambiar un parámetro: no lo uses.
 - `align: "center"` sin marco no centra.
 - Hacé un boceto por texto, en XZ: `add_text` con `x: 0, y: 0, anchor: "baseline", align: "center", height: "numero_alto"`.
-- `extrude` `relieve` (en XZ, distancia positiva sale hacia el frente, -Y).
+- `extrude` con `profile: "text"` y `distance: "relieve"` (parámetro; en XZ, distancia positiva sale hacia el frente, -Y).
 - Ubicalo con `move_body` y `translate` en expresiones: `["X - k*numero_alto", "Y", "Z - kz*numero_alto"]`.
 - `k` y `kz` = centro de la caja del texto dividido por el alto (medilo una vez con `get_scene_info`) y guardalo como parámetro.
   Medidos con Bahnschrift bold: k de "12" 0.591, "3" 0.355, "6" 0.361, "9" 0.361; kz 0.5.
@@ -33,4 +33,18 @@
 - Un adorno en relieve sobre una cara: imprimilo acostado, con cambio de filamento por altura.
 
 ## Parámetros sin unidad
-`create_parameter("k", "0.5")` se guarda como 0.5 mm. Funciona como factor; revisá el valor del derivado con `get_parameters`.
+Un factor va con `kind: "scalar"`: `create_parameter(name="k", expression="0.5", kind="scalar")`.
+Sin eso queda en mm y `k*alto` falla (da mm²).
+
+## Pieza fundida o carcasa (bastidor, soporte, cuerpo de herramienta)
+1. Un boceto con la silueta lateral completa (líneas y arcos) → `extrude` `symmetric` con el ancho.
+2. Rebajes: `offset_sketch_curves` del mismo contorno → `extrude` `cut` poco profundo de cada lado.
+3. Salientes (orejas, bocas): cilindros que se meten 0,2 mm o más en el cuerpo. Apenas tocando = "cuerpo partido".
+4. Empalme, y al final los agujeros.
+
+## Trampas de herramientas
+- Arco: dalo por 3 puntos `{start, mid, end}`; con centro + barrido suele quedar el perfil abierto.
+- `create_coil`: el paso (alto / vueltas) tiene que ser mayor que el alambre. Menos alto = menos vueltas.
+- `edit_feature` en una bobina: `centro_xyz` solo acepta números.
+- `execute_code`: sin `return` al final; usá `print`.
+- Roscas en pulgadas: `thread_info` da las medidas; el tornillo se modela a mano.

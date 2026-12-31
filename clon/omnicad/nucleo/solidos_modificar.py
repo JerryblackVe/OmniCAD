@@ -1081,8 +1081,21 @@ def _empalme_sin_puntas(forma, grupos, cadena_tangente, puntas):
     return resultado
 
 
+def _rechazar_arista_compartida(forma, grupos, cadena_tangente, que):
+    """Una arista de más de dos caras (dos sólidos unidos que solo se tocan por ella) hace caer el proceso dentro del
+    kernel (violación de memoria, sin excepción que atrapar): se rechaza antes."""
+    mapa = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+    malas = [mapa.FindKey(i) for i in range(1, mapa.Size() + 1) if mapa.FindFromIndex(i).Size() > 2]
+    malas = [e for e in malas if len(_padres(mapa, e)) > 2]
+    if malas and any(_contiene(malas, e) for g in grupos
+                     for e in _ampliar_tangentes(forma, g.get("aristas") or [], cadena_tangente)):
+        raise geo.ErrorGeometria(f"{que}: una arista elegida la comparten dos partes que solo se tocan ahí. "
+                                 "Sacala de la selección o solapá las partes.")
+
+
 def empalme(forma, grupos, **kw):
     """Empalme (ver `_empalme`); B-1404: ningún camino (vía de punta, perfil, aparte) devuelve un sólido de volumen ≤ 0."""
+    _rechazar_arista_compartida(forma, grupos or [], kw.get("cadena_tangente", True), "Empalme")
     resultado = _empalme(forma, grupos, **kw)
     if geo.solidos(resultado) and geo.volumen_exacto(resultado) <= 0:
         raise geo.ErrorGeometria("Empalme: el radio no entra.")
@@ -1612,6 +1625,7 @@ def chaflan(forma, grupos, *, cadena_tangente=True, esquina="chaflan", avisos=No
         raise geo.ErrorGeometria(f"⚠ Tipo de esquina desconocido: {esquina}")
     if not grupos:
         raise geo.ErrorGeometria("Elegí al menos una arista para el chaflán.")
+    _rechazar_arista_compartida(forma, grupos, cadena_tangente, "Chaflán")
     if solo_elegidas and not cadena_tangente:
         sueltas, resto = _separar_sueltas(forma, grupos)
         if sueltas:

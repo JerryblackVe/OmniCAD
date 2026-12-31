@@ -494,7 +494,8 @@ def get_animation_frame(sesion, storyboard: str | int | None = None, time: float
 # ---------------------------------------------------------------- MCP-10: publicar video
 @herramienta("export_animation_video", "animacion", "Publica la animación como GIF animado o secuencia de imágenes "
             "PNG, renderizando cada cuadro con el renderizador por software (como PUBLICAR de ANIMACIÓN, sin abrir "
-            "la ventana).")
+            "la ventana). Tarda según cuadros, tamaño y cuerpos: puede pasar el tiempo de espera del cliente MCP sin "
+            "dejar archivo; en ese caso bajá fps, width y height.")
 def export_animation_video(sesion, path: str, storyboard: str | int | None = None,
                            all_storyboards: bool = False, format: Literal["gif", "png"] = "gif",
                            width: int = 640, height: int = 360, fps: int = 15):

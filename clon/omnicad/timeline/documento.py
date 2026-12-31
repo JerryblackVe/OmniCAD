@@ -830,6 +830,12 @@ class Documento:
             if cuerpo is not None and cuerpo.componente in suyos:
                 op.pose_activo = pose
             return
+        if not self._nace_de(op, estado, suyos):
+            op.pose_activo = pose
+
+    def _nace_de(self, op, estado, suyos):
+        """True si `op` nace de geometría de los componentes `suyos` (un boceto en una cara suya, una copia…): ya se mueve
+        con ellos."""
         creadores = {c.op_id for c in estado.cuerpos.values() if c.componente in suyos}
         pasos = {o.id: o for o in self.operaciones}
         vistos = set()
@@ -841,10 +847,32 @@ class Documento:
                 continue
             vistos.add(k)
             if k in creadores:
-                return
+                return True
             if k in pasos and not isinstance(pasos[k], OpComponente):    # sus cuerpos no son una referencia
                 faltan += pasos[k].dependencias()
-        op.pose_activo = pose
+        return False
+
+    def aviso_paso_fijo(self, op):
+        """El aviso si `op` recién creado corta o une, con una herramienta puesta en el espacio, un cuerpo de un componente
+        que una unión mueve: al accionarla el cuerpo se va y la herramienta queda donde estaba. None si no pasa."""
+        i = self.indice(op.id)
+        estado = self.estado_en(i + 1)
+        movidos = {c for u in estado.uniones.values() for c in u["componentes"]}
+        if (not movidos or op.pose_activo is not None or op.p.get("pose")        # siguen al componente (B-1150, B-178)
+                or all(h[1] == "nuevo" for h in estado.herramientas.get(op.id, ()))):
+            return None
+        antes = self.estado_en(i)
+        sin_correr = copy.copy(op)        # sus dependencias propias, sin lo que sumó al calcularse
+        sin_correr._usados = set()
+        sin_correr.p = dict(op.p, objetivo="", objetivos=[])
+        nombres = [c.nombre for k, c in antes.cuerpos.items() if c.componente in movidos
+                   and (k not in estado.cuerpos or estado.cuerpos[k].forma is not c.forma)
+                   and not self._nace_de(sin_correr, antes, {c.componente})]
+        if not nombres:
+            return None
+        return (f"{op.nombre} ({op.id}): «{', '.join(nombres)}» se mueve con una unión y este paso queda fijo en el "
+                "espacio: al accionarla cambia lo que corta o une. Activá antes el componente (activate_component) o "
+                "llevá el paso antes de crear los componentes (move_feature).")
 
     def actualizar_calculo(self):
         """B-2470: antes de un cambio, si lo que se ve lo calculó otra versión, se rehace todo con la de ahora: nunca se
