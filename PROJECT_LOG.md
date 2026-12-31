@@ -1,4 +1,7 @@
 ## Registro
+- **2026-12-31 · 0.5.6, Empalme.** B-2481: por regla, saltea y nombra la arista donde el radio no entra (`test_b2481_empalme_regla_saltea_arista.py`). B-2491: no recuenta cruces, 4,63 → 2,46 s (`test_b2491_empalme_no_recuenta_cruces.py`).
+- **2026-12-31 · 0.5.6, Patrones PRO 1.17.0.** B-2547, B-2576, B-2575, B-2550 y B-2549 (casos con esos nombres en `test_patrones_pro.py`); alto de las listas (`test_lista_seleccion_alto.py`).
+- **2026-12-31 · P-731 (Parcial).** Aviso de versión nueva: `actualizaciones.py`, `ui/aviso_version.py`, `check_for_update` (`test_p731_aviso_version.py`). Falta Windows real.
 - **2026-12-31 · B-2574 (0.5.5).** Si la vista previa falla al arrastrar un entero, el freno (B-345) escribía 6.0 en la tarjeta; `Panel.set_valor` guarda ahora el entero que se ve. `test_b2574_arrastrar_la_flecha_de_cantidad_deja_un_entero`.
 - **2026-12-31 · Prueba omnicad-test: plugins con mouse real en Windows.** VM 2223, 59e0f4372, perfil limpio. Andan B-2568, B-2548 y B-2556; siguen B-2547 y B-2576; B-2572 a Sin verificar; altas B-2493 a B-2495. Capturas en ~/coordinador/plugins/windows/.
 - **2026-12-31 · B-2556 (0.5.5).** Cortar y unir 2.1.6: con la parte A partida en varios cuerpos, los conectores iban solo al primero; ahora cada pedazo recibe los que lo tocan (`motor.lo_que_toca`). U y peine de 3 patas en las pruebas del plugin (198 OK).

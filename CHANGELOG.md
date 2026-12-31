@@ -8,6 +8,16 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ## [No publicada]
 
+### Agregado
+- **Aviso de versión nueva:** OmniCAD avisa abajo a la izquierda cuando hay una versión nueva; en Windows la baja, la comprueba y la instala cuando vos quieras. Se apaga en Preferencias.
+
+### Cambiado
+- **Listas de las tarjetas:** ocupan solo los renglones que necesitan.
+
+### Corregido
+- **Empalme por regla:** si el radio no entra en una arista, redondea las demás y dice dónde quedó sin redondear. Un caso difícil que tardaba 4,6 s baja a 2,5 s.
+- **Patrones PRO:** tocar una copia la apaga o la prende; un clic elige la pieza entera; la curva de Trayectoria está a la vista; repite chaflanes y empalmes en la misma pieza; alrededor de un cilindro da la vuelta entera.
+
 ## [0.5.5] — 2026-12-31
 
 ### Agregado

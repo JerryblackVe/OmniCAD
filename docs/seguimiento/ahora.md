@@ -13,8 +13,7 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 
 | Sesión | Nivel | Ítem | Qué |
 |---|---|---|---|
-| Empalme | 2 | B-2481, B-2486, B-2485, B-2482, B-2491 | Uno por vez, para la 0.5.6 |
-| Patrones PRO | 2 | B-2547, B-2576, B-2575, B-2550, B-2549 | Uno por vez, para la 0.5.6 |
+| Empalme | 2 | B-2486, B-2482, B-2485 | Uno por vez, para la 0.5.6 |
 | Mover fácil | 2 | P-705, P-706, B-2582 a B-2584 | Rama `item/MOVER-FACIL`; no entra hasta el sí de Gerardo |
 | Auditor | 2 | Empalme, Vaciado, Combinar, Dividir cuerpo | Auditoría con esfuerzo y tiempos |
 
@@ -22,7 +21,7 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 
 | Sesión | Ítems |
 |---|---|
-| 0.5.6, en este orden | P-731 (aviso de versión nueva, aprobado); **Nivel 1 y 2** que salgan de la auditoría de Modificar; B-2469, B-2483, B-2480; B-2569, B-2578 (Organizador 3D); B-2557, B-2558, B-2561 (Cortar y unir); B-2564 (Trazador); P-658 (espera el OK) |
+| 0.5.6, en este orden | P-731 (falta Windows); **Nivel 1 y 2** que salgan de la auditoría de Modificar; B-2469, B-2483, B-2480; B-2569, B-2578 (Organizador 3D); B-2557, B-2558, B-2561 (Cortar y unir); B-2564 (Trazador); P-658 (espera el OK) |
 | 0.5.7 | **Nivel 3** de las auditorías del 31/12: B-2493 a B-2495, B-2551 a B-2581 (plugins), B-2522 a B-2530 (Render), B-2466, B-2467, B-2488, B-2489 |
 | Sólido | **Nivel 2:** B-549, B-548, B-2151, B-2152 |
 | Velocidad | **Nivel 2:** B-1976, P-625, B-2304, B-2305 (resto), B-2306, B-2313, B-2314 |
