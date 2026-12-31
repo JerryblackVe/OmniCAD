@@ -722,7 +722,7 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
                 ctx.aviso(f"{principal.nombre}: {texto}")
         return [principal.id]
 
-    afectados = []
+    afectados, quito = [], False
     for c in objetivos:
         if not lista and not _toca(c, herramienta):
             continue
@@ -734,6 +734,8 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
             ctx.aviso(f"La herramienta no toca a {c.nombre}: no le cortó nada.")
         for texto in avisos:
             ctx.aviso(f"{c.nombre}: {texto}")
+        if operacion == "cortar" and not quito:     # B-2472; tolerancia fina: un agujerito en una placa grande sí corta
+            quito = not _mismo_volumen(c.forma, nueva, 1e-9)
         if geo.esta_vacia(nueva) and operacion == "intersecar":      # T-22: igual que Combinar, nada se borra
             raise ErrorOperacion(f"El resultado quedó vacío: no toca a {c.nombre}.")
         if geo.esta_vacia(nueva):
@@ -745,13 +747,15 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
             afectados += poner_resultado(estado, ctx, op_id, c, nueva)
     if not afectados:
         ctx.aviso("La herramienta no toca ningún cuerpo: no cambió nada.")
+    elif operacion == "cortar" and not quito and not lista:      # con `lista`, cada cuerpo ya avisa lo suyo
+        ctx.aviso("El corte no quitó material: revisá hacia qué lado va.")
     return afectados
 
 
-def _mismo_volumen(a, b):
+def _mismo_volumen(a, b, relativo=1e-6):
     """True si la integral exacta (barata) no ve cambio de volumen entre `a` y `b`: un corte que no tocó."""
     va = geo.volumen_exacto(a)
-    return abs(va - geo.volumen_exacto(b)) <= max(abs(va), 1.0) * 1e-6
+    return abs(va - geo.volumen_exacto(b)) <= max(abs(va), 1.0) * relativo
 
 
 def _dependencia_de_cuerpo(cid):
