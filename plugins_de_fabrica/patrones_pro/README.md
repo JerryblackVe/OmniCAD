@@ -17,6 +17,7 @@ La regla está en `pyproject.toml`: cada paquete nuevo lleva número nuevo
 (`plugin_patrones_pro__patron_v1`) **no cambia** con la versión del paquete;
 solo se crea un `patron_v2` si un parámetro ya guardado cambia de significado.
 
+- **1.16.3** — «En cara» con Bordes «Dentro» ya no descarta las copias en caras laterales, inclinadas o lejos del origen.
 - **1.16.2** — Las copias llevan la calcomanía del original y se ven como él (color y material). Pide SDK 1.91.
 - **1.16.1** — Un paso guardado antes de la 1.16.0 vuelve a dar lo mismo que daba (la herramienta se repite solo en los
   pasos nuevos, `version_repetir`). La copia de un agujero o un corte no toca una pieza distinta, y tener otra pieza
