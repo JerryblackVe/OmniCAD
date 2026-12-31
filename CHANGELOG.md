@@ -12,10 +12,13 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Aviso de versión nueva:** OmniCAD avisa abajo a la izquierda cuando hay una versión nueva; en Windows la baja, la comprueba y la instala cuando vos quieras. Se apaga en Preferencias.
 
 ### Cambiado
+- **Cortar y unir:** dice cómo apoyar cada parte para imprimirla sin soportes.
 - **Listas de las tarjetas:** ocupan solo los renglones que necesitan.
 - **Agentes de IA:** las tareas largas, como exportar un video, tienen hasta 10 minutos en OpenCode; el control para modelos chicos también mira que la pieza se parezca a lo pedido y que las uniones se muevan.
 
 ### Corregido
+- **Empalme por regla en bordes curvos:** si el radio no entra, lo dice en pocos segundos en vez de cortar el cálculo.
+- **Cortar y unir:** en piezas redondas andan la separación entre centros y los puntos en el medio; la pared de 1,2 mm alrededor de los conectores se cumple también en piezas inclinadas y curvas.
 - **Acomodar para imprimir:** ya no falla con «Entre piezas» grande ni con muchas piezas distintas.
 - **Deshacer:** un Aceptar que crea muchas copias se deshace con un solo Ctrl+Z y deja justo las que anunció.
 - **Empalme por regla:** si el radio no entra en una arista, redondea las demás y dice dónde quedó sin redondear. Un caso difícil que tardaba 4,6 s baja a 2,5 s.
