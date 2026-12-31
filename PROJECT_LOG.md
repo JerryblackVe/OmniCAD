@@ -1,4 +1,7 @@
 ## Registro
+- **2026-12-31 · B-2470.** Abrir lo de otra versión usa lo guardado; el primer cambio recalcula todo antes. Brazo 191,5 → 10,2 s (servidor). `test_b2470_abrir_otra_version.py`. Altas P-640 a P-642.
+- **2026-12-31 · B-2474, B-2478.** Chaflán: respaldo con las caras planas como B-spline; empalme: los contactos dentro de la tolerancia no son cruces. `test_b2474_chaflan_contorno_con_arco.py`, `test_b2478_empalme_termina_en_astilla.py`. Altas B-2485 a B-2487.
+- **2026-12-31 · B-2484.** El AppImage publicado (0.5.0 y 0.5.1) se cerraba en Ubuntu 24.04 por la `libstdc++` de 22.04: ya no se incluye (`armar_appimage.sh`) y la CI corre la humo en 24.04 antes de publicar.
 - **2026-12-31 · P-628.** `scripts/registrar_uso_video.py`: anota en un JSONL local clics, arrastres, rueda, teclas y comandos solo con OmniCAD al frente; probado con mouse real en la VM 2223 (con el Bloc de notas no anota). `test_registrar_uso_video.py`. Sin probar: la PC de Gerardo, varios monitores, escala ≠ 100 %.
 - **2026-12-31 · Visor 3D (P-629 a P-634).** `export_viewer` como la muestra del 30/12: color, punto copiable, corte, explotada, armado e impresión calculados (`nucleo/revision.py`). `test_visor_html.py`, `test_simular_impresion.py`. Altas P-638, P-639, B-2483.
 - **2026-12-31 · B-2475, B-2479.** `malla.sanear_exportada`: STL, OBJ, 3MF y PLY sin triángulos de área cero; 15 cuerpos de las dos lámparas releídos, 0 abiertos. `test_b2475_stl_sin_degenerados.py`.

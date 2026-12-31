@@ -14,8 +14,12 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Cambiado
 - **Textos:** al crear un boceto el cartel dice «Elegí un plano o una cara».
+- **Abrir diseños de una versión anterior:** se abren enseguida tal como se guardaron; OmniCAD avisa y los recalcula cuando los editás o con «Calcular todo».
 
 ### Corregido
+- **Linux:** OmniCAD vuelve a abrir en las distribuciones más nuevas; antes el AppImage se cerraba al arrancar.
+- **Chaflán:** ya sale en los bordes de piezas extruidas con curvas y arcos donde antes decía «distancia muy grande» con cualquier medida.
+- **Empalme:** ya redondea bordes que terminan contra una pared dejando una cara finísima, donde antes decía que el radio no entraba.
 - **Exportar para imprimir:** las piezas con bordes redondeados salen cerradas y sin triángulos vacíos, para que el laminador no las marque como abiertas.
 - **Texto con marco:** al cambiar parámetros las letras quedan derechas y con el alto pedido.
 - **Cortar:** si el corte no quita material porque va hacia afuera de la pieza, el paso lo avisa.

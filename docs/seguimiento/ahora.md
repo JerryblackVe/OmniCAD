@@ -4,14 +4,13 @@ La única cola de trabajo. Lo que no está acá no se toma. Ordena este archivo.
 Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJECT_LOG.md`. Quién toma qué: [secciones.md](secciones.md).
 
 **La 0.5.1 se publicó el 31/12** (etiqueta `v0.5.1`; faltan probar los instaladores que arma GitHub). La siguiente sale cuando haya condiciones (CLAUDE.md › «Versiones cortas y seguidas»):
-- **0.5.2** (rama `item/V052`): faltan B-2470, B-2474, B-2478 (nivel 1) y P-636; después las pruebas completas en Linux y Windows.
+- **0.5.2** (rama `item/V052`): falta P-636; después las pruebas completas en Linux y Windows.
 - Tanda 28: lo ya hecho en ramas (lista en `~/coordinador/decisiones_14.md`), y lo de nivel 2 de abajo.
 
 ## Ahora (metas de Fusion: `~/coordinador/decisiones_14.md`, en el servidor)
 
 | Sesión | Nivel | Ítem | Qué |
 |---|---|---|---|
-| Velocidad | 1 | B-2470 | Abrir un diseño de otra versión al instante, con lo guardado |
 | Rosca | 2 | B-2469, B-2465 | Decir para qué tornillo es la rosca de un agujero; Ctrl+Z en la tarjeta |
 | Auditor | 2 | Vaciado | Auditar lo de la tanda 28 cuando esté junto |
 
