@@ -3,8 +3,9 @@
 Geometría de «Mover fácil» (MODIFICAR › Mover fácil): los imanes y el freno al tocar, sobre las mallas que ya dibuja el
 visor. Sin Qt y sin OpenCascade: se corre en cada movimiento del mouse.
 
-La posición de la pieza movida es (dx, dy, dz, giro): gira `giro` grados alrededor del eje vertical que pasa por su centro
-y después se corre.
+La posición de la pieza movida es (dx, dy, dz, rx, ry, rz): gira alrededor de su centro primero en X, después en Y y
+después en Z (grados) y se corre. Es lo mismo que guarda un paso «Mover» libre, así que cualquier giro y corrimiento
+entra ahí, se haya hecho con el punto de giro donde sea.
 """
 import math
 from itertools import product
@@ -39,21 +40,46 @@ class Pieza:
         self.tris, self.tmin, self.tmax = tris, tris.min(1), tris.max(1)
 
 
+def rotacion(eje, grados):
+    """3×3 del giro de `grados` alrededor de la dirección `eje`."""
+    x, y, z = np.asarray(eje, float) / (np.linalg.norm(eje) or 1.0)
+    a = math.radians(grados)
+    k = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+    return np.identity(3) + math.sin(a) * k + (1 - math.cos(a)) * (k @ k)
+
+
 def matriz(pieza, pos):
-    """4×4 de la posición `pos`: la misma que arma «Mover» con giro en Z alrededor del centro y después el corrimiento."""
-    dx, dy, dz, giro = pos
-    a = math.radians(giro)
-    c, s = math.cos(a), math.sin(a)
+    """4×4 de la posición `pos`."""
+    r = rotacion((0, 0, 1), pos[5]) @ rotacion((0, 1, 0), pos[4]) @ rotacion((1, 0, 0), pos[3])
     m = np.identity(4)
-    m[:2, :2] = [[c, -s], [s, c]]
-    m[:3, 3] = pieza.centro - m[:3, :3] @ pieza.centro + (dx, dy, dz)
+    m[:3, :3] = r
+    m[:3, 3] = pieza.centro - r @ pieza.centro + pos[:3]
     return m
 
 
+def posicion(pieza, m):
+    """La posición (dx, dy, dz, rx, ry, rz) que arma la matriz rígida `m`."""
+    r = m[:3, :3]
+    if abs(r[2, 0]) < 1 - 1e-9:
+        giros = (math.atan2(r[2, 1], r[2, 2]), math.asin(-r[2, 0]), math.atan2(r[1, 0], r[0, 0]))
+    else:                        # inclinada justo 90° en Y: los otros dos giros son el mismo, va todo a Z
+        giros = (0.0, -math.copysign(math.pi / 2, r[2, 0]), math.atan2(-r[0, 1], r[1, 1]))
+    d = r @ pieza.centro + m[:3, 3] - pieza.centro
+    return np.array([*d, *(round(math.degrees(g), 6) % 360 for g in giros)])
+
+
+def girar_sobre(pieza, pos, punto, eje, grados):
+    """La posición que queda al girar la pieza puesta en `pos` alrededor del eje (`punto`, `eje`)."""
+    g = np.identity(4)
+    g[:3, :3] = rotacion(eje, grados)
+    g[:3, 3] = np.asarray(punto, float) - g[:3, :3] @ punto
+    return posicion(pieza, g @ matriz(pieza, pos))
+
+
 def caja(pieza, pos):
-    """(mínimo, máximo) de la pieza puesta en `pos`. En giros de a 90° sale de la caja exacta."""
+    """(mínimo, máximo) de la pieza puesta en `pos`. Si los giros dejan los lados derechos, sale de la caja exacta."""
     m = matriz(pieza, pos)
-    if abs(pos[3] / 90 - round(pos[3] / 90)) < 1e-9:
+    if np.all((np.abs(m[:3, :3]) < 1e-9) | (np.abs(np.abs(m[:3, :3]) - 1) < 1e-9)):
         p = np.array([m[:3, :3] @ pieza.mn, m[:3, :3] @ pieza.mx]) + m[:3, 3]
     else:
         p = pieza.v @ m[:3, :3].T + m[:3, 3]
@@ -146,29 +172,81 @@ def se_tocan(a, pos, b):
     return bool(np.all(comun >= -CERCA) and np.sum(comun > CERCA) >= 2 and chocan(a, pos, b, -CERCA))
 
 
-def frenar(desde, hasta, libre, precision=0.001):
-    """Lleva la posición de `desde` (libre) hacia `hasta` sin atravesar: primero derecho y, lo que no se pueda, eje por
-    eje (así la pieza se desliza contra la pared en vez de quedarse pegada). `libre(pos)` dice si ahí no choca."""
+def _paso(a, mn, mx, b):
+    """Cada cuánto mirar en el camino para que ninguna pared se saltee."""
+    return float(np.clip(0.5 * min((mx - mn).min(), (b.mx - b.mn).min()), 0.25, 5.0))
+
+
+def avance(a, desde, hasta, otras, holgura=HOLGURA, precision=0.001):
+    """Hasta dónde se puede llevar `a` en línea recta de `desde` a `hasta` (mismos giros) sin meterse en ninguna de
+    `otras`: (fracción del camino de 0 a 1, la pieza que frena o None). Mira todo el camino, no solo el final."""
     desde, hasta = np.asarray(desde, float), np.asarray(hasta, float)
-    if libre(hasta):
-        return hasta
-    r = desde
+    v = hasta[:3] - desde[:3]
+    largo = float(np.linalg.norm(v))
+    if largo < 1e-12:
+        return 1.0, None
+    mn, mx = caja(a, desde)
+    tope, frena = 1.0, None
+    for b in otras:
+        t0, t1 = 0.0, tope                       # el tramo en que las dos cajas se cruzan: fuera de ahí no hay nada
+        for eje in range(3):
+            lo, hi = b.mn[eje] - mx[eje], b.mx[eje] - mn[eje]
+            if abs(v[eje]) < 1e-12:
+                if lo >= 0 or hi <= 0:
+                    t1 = -1.0
+            else:
+                x, y = sorted((lo / v[eje], hi / v[eje]))
+                t0, t1 = max(t0, x), min(t1, y)
+        if t1 < t0:
+            continue
+        n = min(400, int(math.ceil((t1 - t0) * largo / _paso(a, mn, mx, b))) + 1)
+        libre = t0 if t0 > 0 else 0.0
+        for t in np.linspace(t0, t1, n + 1):
+            if not chocan(a, desde + (hasta - desde) * t, b, holgura):
+                libre = float(t)
+                continue
+            malo = float(t)
+            while (malo - libre) * largo > precision:
+                medio = (libre + malo) / 2
+                libre, malo = (libre, medio) if chocan(a, desde + (hasta - desde) * medio, b, holgura) else (medio, malo)
+            tope, frena = libre, b
+            break
+    return tope, frena
+
+
+def giro_libre(a, pos, punto, eje, grados, otras):
+    """La primera pieza contra la que chocaría al girar `grados` sobre (`punto`, `eje`), mirando el recorrido, o None."""
+    mn, mx = caja(a, pos)
+    radio = float(np.linalg.norm(np.maximum(np.abs(mx - punto), np.abs(mn - punto))))
+    for b in otras:
+        cerca = np.maximum(0, np.maximum(b.mn - punto, punto - b.mx))
+        if np.linalg.norm(cerca) > radio:        # nunca llega hasta ahí
+            continue
+        n = min(120, max(1, int(math.ceil(math.radians(abs(grados)) * radio / _paso(a, mn, mx, b)))))
+        for k in range(1, n + 1):
+            if chocan(a, girar_sobre(a, pos, punto, eje, grados * k / n), b):
+                return b
+    return None
+
+
+def frenar(a, desde, hasta, otras, precision=0.001):
+    """Lleva la posición de `desde` (libre) hacia `hasta` sin atravesar: primero derecho y, lo que no se pueda, eje por
+    eje (así la pieza se desliza contra la pared en vez de quedarse pegada). Devuelve (posición, pieza que frenó o None)."""
+    r, hasta = np.asarray(desde, float), np.asarray(hasta, float)
+    frena = None
     for ejes in ((0, 1, 2), (0,), (1,), (2,)):
         meta = r.copy()
         meta[list(ejes)] = hasta[list(ejes)]
-        largo = float(np.linalg.norm(meta - r))
-        if largo < precision:
-            continue
-        if libre(meta):
-            r = meta
-            continue
-        a, b = 0.0, 1.0
-        while (b - a) * largo > precision:
-            medio = (a + b) / 2
-            a, b = (medio, b) if libre(r + (meta - r) * medio) else (a, medio)
-        r = r + (meta - r) * a
-    redondo = np.round(r, 2)          # el contacto de piezas con medidas redondas queda en el número justo
-    return redondo if libre(redondo) else r
+        t, b = avance(a, r, meta, otras, precision=precision)
+        r = r + (meta - r) * t
+        frena = frena or b
+        if t == 1.0 and len(ejes) == 3:
+            return hasta, None
+    redondo = r.copy()
+    redondo[:3] = np.round(r[:3], 2)          # el contacto de piezas con medidas redondas queda en el número justo
+    if not any(chocan(a, redondo, b) for b in otras):
+        r = redondo
+    return r, (frena if np.linalg.norm(r[:3] - hasta[:3]) > 1e-3 else None)
 
 
 def imanes(mn, mx, otras, umbral, ejes=(0, 1)):

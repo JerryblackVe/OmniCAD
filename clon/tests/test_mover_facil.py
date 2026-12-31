@@ -9,8 +9,9 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from omnicad import api
-from omnicad.nucleo import geometria as geo
+from omnicad.io_archivos import proyecto
 from omnicad.nucleo import consultas
+from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import mover_facil as mf
 from omnicad.ui.comandos import CATALOGO, POR_TIPO
 from omnicad.ui.preferencias import Preferencias
@@ -72,7 +73,7 @@ def _arrastrar(v, desde, hasta, mods=Qt.NoModifier):
 def _arrastrar_pieza(v, c, dx, dy, mods=Qt.NoModifier):
     """Agarra la pieza elegida (o la Pieza) por su centro de arriba y la lleva (dx, dy) milímetros."""
     pieza = c.pieza or c.preparar(PIEZA)
-    mn, mx = mf.caja(pieza, c.pos if c.pieza else np.zeros(4))
+    mn, mx = mf.caja(pieza, c.pos if c.pieza else np.zeros(6))
     a = np.array([(mn[0] + mx[0]) / 2 + 3.0, (mn[1] + mx[1]) / 2 + 3.0, mx[2]])
     _arrastrar(v, v.visor.proyectar(a), v.visor.proyectar(a + (dx, dy, 0)), mods)
 
@@ -91,7 +92,7 @@ def test_arrastrar_la_pieza_entera_sin_recalcular_y_un_solo_deshacer(abrir):
     v, p, c = abrir()
     pasos = len(v.doc.operaciones)
     _arrastrar_pieza(v, c, 10, 25)
-    assert c.pieza.id == PIEZA and np.allclose(c.pos, [10, 25, 0, 0])
+    assert c.pieza.id == PIEZA and np.allclose(c.pos, [10, 25, 0, 0, 0, 0])
     assert (p.valores["dx"], p.valores["dy"], p.valores["altura"]) == ("10 mm", "25 mm", "0 mm")
     assert len(v.doc.operaciones) == pasos                       # nada se recalculó: solo el dibujo
     assert np.allclose(v.visor.transformaciones[PIEZA][:3, 3], [10, 25, 0])
@@ -138,17 +139,17 @@ def test_el_punto_verde_gira_de_a_15_y_con_mayus_libre(abrir):
     v, p, c = abrir()
     _arrastrar_pieza(v, c, 0, 40)
     for mods, esperado in ((Qt.NoModifier, 45), (Qt.ShiftModifier, 40)):
-        c.escribir([0, 40, 0, 0])
+        c.escribir([0, 40, 0, 0, 0, 0])
         centro = np.array([80.0, 40.0, 0.0])
-        desde = c.asas[2]
+        desde = c.asas["aros"][2][1]
         radio = np.linalg.norm((v.visor.rayo(desde)[0] - centro)[:2])
         a = np.radians(-90 + 40)
         hasta = v.visor.proyectar(centro + radio * np.array([np.cos(a), np.sin(a), 0]))
         _arrastrar(v, desde, hasta, mods)
-        assert c.pos[3] == pytest.approx(esperado, abs=0.6 if mods else 0)
+        assert c.pos[5] == pytest.approx(esperado, abs=0.6 if mods else 0)
     assert p.valores["giro"].endswith(" deg")
     _boton(c, c.boton_girar)
-    assert c.pos[3] == pytest.approx(130, abs=0.6)
+    assert c.pos[5] == pytest.approx(130, abs=0.6)
 
 
 def test_no_gira_si_no_hay_lugar(abrir):
@@ -156,9 +157,9 @@ def test_no_gira_si_no_hay_lugar(abrir):
     c.elegir(PIEZA)
     _boton(c, c.boton_girar)                            # girada ocuparía x de 5 a 45: se metería
     assert np.allclose(c.pos, 0) and c.cartel.startswith("No hay lugar para girar")
-    c.escribir([15, 0, 0, 0])
+    c.escribir([20, 0, 0, 0, 0, 0])
     _boton(c, c.boton_girar)
-    assert c.pos[3] == 90
+    assert c.pos[5] == 90
 
 
 def test_la_medida_se_escribe_con_valores_raros(abrir):
@@ -170,13 +171,14 @@ def test_la_medida_se_escribe_con_valores_raros(abrir):
         QTest.keyClick(c.caja_medida, Qt.Key_Return)
         QApplication.processEvents()
         assert v.panel is p, "Enter en la medida no cierra la tarjeta"
-        return np.round(c.pos, 3).tolist()
-    assert escribir("20") == [0, 20, 0, 0]
-    assert escribir("1 cm") == [0, 10, 0, 0]
-    assert escribir("0") == [0, 0, 0, 0]
-    assert escribir("-5") == [0, -5, 0, 0]
-    assert escribir("12,5 mm") in ([0, 12.5, 0, 0], [0, -5, 0, 0])
-    antes = np.round(c.pos, 3).tolist()
+        assert np.allclose(c.pos[3:], 0)
+        return np.round(c.pos[:3], 3).tolist()
+    assert escribir("20") == [0, 20, 0]
+    assert escribir("1 cm") == [0, 10, 0]
+    assert escribir("0") == [0, 0, 0]
+    assert escribir("-5") == [0, -5, 0]
+    assert escribir("12,5 mm") in ([0, 12.5, 0], [0, -5, 0])
+    antes = np.round(c.pos[:3], 3).tolist()
     for malo, motivo in (("", "Escribí un número"), ("hola", "Escribí un número"), ("1e9", "demasiado grande")):
         assert escribir(malo) == antes and motivo in c.cartel, malo
     c.subir(3)
@@ -202,7 +204,7 @@ def test_escribir_en_la_tarjeta_mueve_la_pieza(abrir):
     for campo, texto in (("dx", "10+5"), ("dy", "-1 cm"), ("altura", "7"), ("giro", "90")):
         p.widgets[campo].setText(texto)
     p._calcular_previa()
-    assert np.allclose(c.pos, [15, -10, 7, 90]) and p.boton_ok.isEnabled()
+    assert np.allclose(c.pos, [15, -10, 7, 0, 0, 90]) and p.boton_ok.isEnabled()
 
 
 def test_flecha_y_ctrl_flechas_suben_y_bajan(abrir):
@@ -214,7 +216,7 @@ def test_flecha_y_ctrl_flechas_suben_y_bajan(abrir):
     for _ in range(3):
         QTest.keyClick(v.visor, Qt.Key_Down, Qt.ControlModifier)
     assert c.pos[2] == 0                                          # no atraviesa la cama
-    base, punta = c.asas[0], c.asas[1]
+    base, punta = c.asas["flecha"]
     medio = (base + punta) / 2
     _arrastrar(v, medio, medio + QPointF(0, -20 * v.visor.px_por_mm()))
     assert c.pos[2] == pytest.approx(20) and p.valores["altura"] == "20 mm"
@@ -223,19 +225,19 @@ def test_flecha_y_ctrl_flechas_suben_y_bajan(abrir):
 def test_apoyar_baja_a_la_cama_o_sobre_lo_que_haya(abrir):
     v, _p, c = abrir(z=30)
     c.elegir(PIEZA)
-    assert c.altura0() == 30
+    assert c.piso() == 0 and c.altura(c.pos) == 30
     _boton(c, c.boton_apoyar)
     assert c.pos[2] == -30 and c.cartel == "Apoyada en la cama"
-    c.escribir([-80, 0, 0, 0])
+    c.escribir([-80, 0, 0, 0, 0, 0])
     _boton(c, c.boton_apoyar)
-    assert c.altura0() + c.pos[2] == 10 and c.cartel == "Quedó apoyada sobre Cuerpo1"
+    assert c.altura(c.pos) == 10 and c.cartel == "Quedó apoyada sobre Cuerpo1"
 
 
 def test_copiar_deja_la_original_y_es_un_solo_paso(abrir):
     v, p, c = abrir()
     c.elegir(PIEZA)
     _boton(c, c.boton_copiar)
-    assert c.copiar and np.allclose(c.pos, [25, 0, 0, 0])
+    assert c.copiar and np.allclose(c.pos, [25, 0, 0, 0, 0, 0])
     _arrastrar_pieza(v, c, 0, 30)
     p.aceptar()
     cuerpos = list(v.doc.estado_final.cuerpos)
@@ -284,7 +286,7 @@ def test_vista_casi_rasante_no_sale_disparada(abrir):
     for elevacion in (0.0, 0.5, 3.0, 12.0):
         v.visor.vista("frente", encuadrar=False)
         v.visor.elevacion = elevacion
-        c.escribir(np.zeros(4))
+        c.escribir(np.zeros(6))
         a = v.visor.proyectar((80, 0, 7))
         _arrastrar(v, a, a + QPointF(60, -40))
         assert c.pieza.id == PIEZA
@@ -305,7 +307,7 @@ def test_mover_copiar_sigue_igual_y_el_paso_se_edita_con_el(abrir):
 def test_el_giro_guardado_es_el_que_se_vio(abrir):
     v, p, c = abrir(length=30, width=10)
     c.elegir(PIEZA)
-    c.escribir([5, 40, 2, 30])
+    c.escribir([5, 40, 2, 0, 0, 30])
     visto = mf.caja(c.pieza, c.pos)
     p.aceptar()
     assert np.allclose(_caja(v, PIEZA), np.round(visto, 3), atol=2e-3)
@@ -322,16 +324,16 @@ def _cubo(ident, x0, y0, z0, lado=10.0):
 def test_chocan_distingue_tocar_de_meterse():
     a, b = _cubo("a", 0, 0, 0), _cubo("b", 20, 0, 0)
     for dx, choca in ((0, False), (10, False), (10.02, True), (15, True), (20, True), (30, False), (31, False)):
-        assert mf.chocan(a, (dx, 0, 0, 0), b) is choca, dx
-    assert mf.chocan(_cubo("chico", 22, 2, 2, 3), (0, 0, 0, 0), b)          # entera adentro
-    assert mf.se_tocan(a, (10, 0, 0, 0), b)
-    assert not mf.se_tocan(a, (10, 10, 0, 0), b)                            # solo una arista
+        assert mf.chocan(a, (dx, 0, 0, 0, 0, 0), b) is choca, dx
+    assert mf.chocan(_cubo("chico", 22, 2, 2, 3), (0, 0, 0, 0, 0, 0), b)          # entera adentro
+    assert mf.se_tocan(a, (10, 0, 0, 0, 0, 0), b)
+    assert not mf.se_tocan(a, (10, 10, 0, 0, 0, 0), b)                            # solo una arista
 
 
 def test_frenar_desliza_contra_la_pared():
     a, b = _cubo("a", 0, 0, 0), _cubo("b", 20, 0, 0)
-    libre = lambda p: not mf.chocan(a, p, b)  # noqa: E731
-    assert np.allclose(mf.frenar(np.zeros(4), np.array([14.0, 3, 0, 0]), libre), [10, 3, 0, 0])
+    pos, frena = mf.frenar(a, np.zeros(6), np.array([14.0, 3, 0, 0, 0, 0]), [b])
+    assert np.allclose(pos, [10, 3, 0, 0, 0, 0]) and frena is b
 
 
 def test_imanes_elige_la_cara_mas_cercana():
@@ -344,7 +346,7 @@ def test_una_malla_pesada_choca_como_su_caja(monkeypatch):
     monkeypatch.setattr(mf, "TOPE_TRIANGULOS", 4)
     b = _cubo("b", 20, 0, 0)
     assert b.es_caja and len(b.t) == 12
-    assert mf.chocan(_cubo("a", 0, 0, 0), (15, 0, 0, 0), b) and not mf.chocan(_cubo("a", 0, 0, 0), (10, 0, 0, 0), b)
+    assert mf.chocan(_cubo("a", 0, 0, 0), (15, 0, 0, 0, 0, 0), b) and not mf.chocan(_cubo("a", 0, 0, 0), (10, 0, 0, 0, 0, 0), b)
 
 
 def test_escribir_en_la_tarjeta_avisa_si_queda_metida(abrir):
@@ -363,3 +365,57 @@ def test_unir_con_una_malla_pesada_mira_la_forma_de_verdad(abrir, monkeypatch):
     antes = len(v.doc.operaciones)
     _boton(c, c.boton_unir)
     assert c.cartel == "No se pueden unir: no llegan a tocarse" and len(v.doc.operaciones) == antes
+
+
+def test_el_freno_mira_todo_el_camino_y_no_solo_el_final():
+    a = _cubo("a", 0, 0, 0)                                              # 10×10×10
+    pared = mf.Pieza("p", "p", _cubo("x", 0, 0, 0).tris.reshape(-1, 3) * (0.05, 3, 3) + (30, -10, -10))     # 0,5 de ancho
+    pos, frena = mf.frenar(a, np.zeros(6), np.array([200.0, 0, 0, 0, 0, 0]), [pared])
+    assert frena is pared and np.allclose(pos, [20, 0, 0, 0, 0, 0])      # del otro lado había lugar: no salta
+
+
+def test_el_freno_mira_el_recorrido_del_giro():
+    base = _cubo("a", 0, 0, 0).tris.reshape(-1, 3)
+    barra = mf.Pieza("a", "a", base * (4, 0.2, 1) + (-20, -1, 0))        # 40×2×10 centrada en el origen
+    poste = mf.Pieza("p", "poste", base * 0.2 + (9, 9, 0))               # 2×2×2 a 45°: a los 90° ya no está
+    assert mf.giro_libre(barra, np.zeros(6), np.array([0.0, 0, 5]), (0, 0, 1), 90, [poste]) is poste
+    assert mf.giro_libre(barra, np.zeros(6), np.array([0.0, 0, 5]), (0, 0, 1), -20, [poste]) is None
+
+
+@pytest.mark.parametrize("pos", [(1, 2, 3, 30, 40, 50), (0, 0, 0, 90, 0, 0), (5, 0, 0, 0, 90, 0), (0, 0, 0, 10, 270, 20),
+                                 (-4, 7, 1, 180, 45, 315)])
+def test_la_posicion_y_la_matriz_van_y_vuelven(pos):
+    a = _cubo("a", 3, 4, 5)
+    m = mf.matriz(a, pos)
+    assert np.allclose(mf.matriz(a, mf.posicion(a, m)), m, atol=1e-6)
+
+
+@pytest.mark.parametrize("eje", [0, 1, 2])
+def test_girar_en_cada_eje_guarda_y_reabre_igual(abrir, tmp_path, eje):
+    v, p, c = abrir(z=30)
+    c.elegir(PIEZA)
+    assert c.girar(90, eje) and c.pos[3 + eje] == 90
+    vista = mf.caja(c.pieza, c.pos)
+    p.aceptar()
+    cuerpo = v.doc.estado_en(v.doc.marcador).cuerpos[PIEZA]
+    assert np.allclose(geo.caja_envolvente(cuerpo.forma), vista, atol=1e-4)
+    ruta = tmp_path / "g.omnicad"
+    proyecto.guardar(v.doc, ruta)
+    otro = proyecto.abrir(ruta)
+    assert np.allclose(geo.caja_envolvente(otro.estado_en(otro.marcador).cuerpos[PIEZA].forma), vista, atol=1e-4)
+
+
+def test_girar_sobre_la_cama_no_la_atraviesa(abrir):
+    _v, _p, c = abrir()                                  # 20×20×15 apoyada
+    c.elegir(PIEZA)
+    assert c.girar(45, 0) and c.altura(c.pos) == pytest.approx(0, abs=1e-6)
+    assert c.cartel == "La subí para que no atraviese la cama"
+    assert c.valor_medida() == ("Inclinar", "45°")
+    assert c.escribir_medida("90") and c.pos[3] == pytest.approx(90)
+
+
+def test_arrastrar_no_salta_una_pieza(abrir):
+    v, _p, c = abrir()                                   # la base va de x −20 a 20; la pieza de 70 a 90
+    c.elegir(PIEZA)
+    _arrastrar_pieza(v, c, -150, 0)
+    assert c.pos[0] == -50                               # frena contra la base, no aparece del otro lado

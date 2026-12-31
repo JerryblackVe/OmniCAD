@@ -17,8 +17,8 @@ from . import registrar
 
 class MoverFacil(Comando):
     CLAVE, TITULO, ICONO = "mover_facil", "Mover fácil", "mover_facil"
-    AYUDA = ("Tocá una pieza y arrastrala. La flecha (o Ctrl+↑/↓) la sube y la baja; el punto verde la gira de a 15° "
-             "(con Mayús, libre). De a 1 mm; se pega sola a las otras y frena al tocarlas. Con Alt, de a 0,1 y sin imán.")
+    AYUDA = ("Tocá una pieza y arrastrala. La flecha (o Ctrl+↑/↓) la sube y la baja; los puntos de colores la giran de "
+             "a 15° (con Mayús, libre). De a 1 mm; se pega sola a las otras y frena. Con Alt, de a 0,1 y sin imán.")
     SIN_OP = True            # no recalcula mientras se arrastra: la vista se mueve sola y el paso se crea al aceptar
     ERROR_EN_UN_RENGLON = True
     TARJETA_SIN_TAPAR = True
@@ -36,7 +36,11 @@ class MoverFacil(Comando):
         return [Expresion("dx", "Corrido a la derecha", "0 mm", ayuda="Cuánto se corrió desde donde estaba."),
                 Expresion("dy", "Corrido hacia atrás", "0 mm", ayuda="Cuánto se corrió desde donde estaba."),
                 Expresion("altura", "Altura sobre la cama", "0 mm", ayuda="De la cama a lo más bajo de la pieza."),
-                Expresion("giro", "Giro", "0 deg", ANGULO, ayuda="Giro sobre la cama, alrededor de su centro.")]
+                Expresion("giro", "Giro", "0 deg", ANGULO, ayuda="Giro sobre la cama."),
+                Expresion("rx", "Inclinada hacia adelante", "0 deg", ANGULO, avanzado=True,
+                          ayuda="Cuánto se volcó hacia quien mira."),
+                Expresion("ry", "Inclinada a la derecha", "0 deg", ANGULO, avanzado=True,
+                          ayuda="Cuánto se volcó hacia la derecha.")]
 
     def preparar_panel(self, panel):
         self.control = ControlMoverFacil(panel, self._elegida)
@@ -89,11 +93,12 @@ class MoverFacil(Comando):
             if res.estado == "error":
                 raise ErrorComando(res.mensaje)
 
-        if c.copiar or any(abs(x) > 1e-6 for x in pos):
-            dx, dy, dz, giro = pos
-            agregar(self.crear_op(OpMover, v, ctx, tipo="libre", cuerpos=[ident], dx=f"{numero(dx)} mm",
-                                  dy=f"{numero(dy)} mm", dz=f"{numero(dz)} mm", rz=f"{numero(giro)} deg",
-                                  copiar=c.copiar))
+        c.pos = pos
+        if c.copiar or c.movida():
+            # con 6 decimales: una cara apoyada sigue apoyada al reabrir
+            medidas = {k: f"{numero(x, 6)} mm" for k, x in zip(("dx", "dy", "dz"), pos[:3], strict=True)}
+            giros = {k: f"{numero(x, 6)} deg" for k, x in zip(("rx", "ry", "rz"), pos[3:], strict=True)}
+            agregar(self.crear_op(OpMover, v, ctx, tipo="libre", cuerpos=[ident], copiar=c.copiar, **medidas, **giros))
         if unir:
             nuevas = [i for i in ctx.doc.estado_en(ctx.doc.marcador).cuerpos if i not in antes]
             usados = {o.nombre for o in ctx.doc.operaciones}
