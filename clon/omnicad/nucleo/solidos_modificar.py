@@ -1410,6 +1410,103 @@ def _sin_contorno(forma, aristas, que):
     return geo.ErrorGeometria("Las aristas elegidas no pertenecen al cuerpo.")
 
 
+def _planos_como_bspline(forma):
+    """(copia de `forma` con sus caras planas como B-spline, el modificador que traduce sus aristas y caras)."""
+    from OCP.BRepTools import BRepTools_Modifier
+    from OCP.ShapeCustom import ShapeCustom_ConvertToBSpline
+    conversion = ShapeCustom_ConvertToBSpline()
+    conversion.SetExtrusionMode(False)
+    conversion.SetRevolutionMode(False)
+    conversion.SetOffsetMode(False)
+    conversion.SetPlaneMode(True)
+    modificador = BRepTools_Modifier(forma)
+    modificador.Perform(conversion)
+    return modificador.ModifiedShape(forma), modificador
+
+
+def _reponer_planos(forma):
+    """Las caras B-spline que son planas vuelven a ser planos (para bocetar sobre ellas, medir y los comandos que
+    piden caras planas)."""
+    from OCP.Geom import Geom_Plane
+    from OCP.GeomLib import GeomLib_IsPlanarSurface
+    from OCP.TopLoc import TopLoc_Location
+    for cara in _unicos(forma, TopAbs_FACE):
+        cara = TopoDS.Face(cara)
+        if BRepAdaptor_Surface(cara).GetType() != GeomAbs_BSplineSurface:
+            continue
+        superficie = BRep_Tool.Surface_s(cara)
+        plana = GeomLib_IsPlanarSurface(superficie, 1e-7)
+        if not plana.IsPlanar():
+            continue
+        u0, u1, v0, v1 = superficie.Bounds()
+        p, du, dv = gp_Pnt(), gp_Vec(), gp_Vec()
+        superficie.D1((u0 + u1) / 2, (v0 + v1) / 2, p, du, dv)
+        normal = du.Crossed(dv)
+        if normal.Magnitude() < 1e-12:
+            continue
+        origen = plana.Plan().Location()
+        plano = Geom_Plane(gp_Pln(origen, gp_Dir(normal)))       # la misma normal: la cara no cambia de lado
+        BRep_Builder().UpdateFace(cara, plano, TopLoc_Location(), BRep_Tool.Tolerance_s(cara))
+
+
+def _chaflan_kernel(forma, cortes, factor=1.0):
+    """El chaflán del kernel sobre una copia de `forma` con las caras planas como B-spline, con las distancias de
+    `cortes` por `factor`. Devuelve el `BRepFilletAPI_MakeChamfer` ya construido."""
+    copia, modificador = _planos_como_bspline(forma)
+    mc = BRepFilletAPI_MakeChamfer(copia)
+    for metodo, args in cortes:
+        nuevos = []
+        for i, a in enumerate(args):
+            if not isinstance(a, float):
+                a = modificador.ModifiedShape(a)
+                a = TopoDS.Edge(a) if a.ShapeType() == TopAbs_EDGE else TopoDS.Face(a)
+            elif not (metodo == "AddDA" and i == 1):      # el ángulo no se achica
+                a *= factor
+            nuevos.append(a)
+        getattr(mc, metodo)(*nuevos)
+    try:
+        mc.Build()
+    except Exception:  # noqa: BLE001 — StdFail_NotDone
+        pass
+    return mc
+
+
+def _chaflan_sin_planos(forma, cortes):
+    """B-2474: con caras planas junto a otras extruidas o cilíndricas que no son tangentes, el kernel no termina el
+    chaflán aunque la distancia entre (un perfil de splines y un arco: ni 0,05 mm en el arco); con esas caras planas
+    como B-spline sí. Solo se usa cuando el camino normal falló. Devuelve None si tampoco así sale un resultado sano."""
+    try:
+        mc = _chaflan_kernel(forma, cortes)
+        if not mc.IsDone():
+            return None
+        resultado = mc.Shape()
+        _reponer_planos(resultado)
+        resultado = _validar(resultado, "Chaflán")
+        if len(geo.solidos(resultado)) != len(geo.solidos(forma)) or (
+                geo._aristas_defectuosas(resultado)[0] > geo._aristas_defectuosas(forma)[0]):
+            return None
+        # el volumen cambia, como mucho, lo de una sección de chaflán (con margen) a lo largo de las aristas
+        tope = sum(geo.longitud(args[-2] if len(args) > 2 else args[-1]) * (2 * max(
+            a for a in args if isinstance(a, float))) ** 2 for _, args in cortes)
+        antes = geo.volumen_exacto(forma, 1e-5)
+        if geo.solidos(forma) and abs(geo.volumen_exacto(resultado, 1e-5) - antes) > tope + 2e-3 * abs(antes):
+            return None
+    except Exception:  # noqa: BLE001 — respaldo: ante cualquier falla queda el error del camino normal
+        return None
+    return resultado
+
+
+def _por_que_no_chaflan(forma, cortes):
+    """El mensaje de un chaflán que el kernel no hizo: «muy grande» solo si con una distancia mucho más chica sí sale."""
+    for factor in (0.05, 0.005):
+        try:
+            if _chaflan_kernel(forma, cortes, factor).IsDone():
+                return "⚠ Chaflán: distancia muy grande. Achicala."
+        except Exception:  # noqa: BLE001 — sin diagnóstico, el mensaje que no le echa la culpa a nada
+            pass
+    return "⚠ Chaflán: no salió. Probá otra medida o menos aristas."
+
+
 def chaflan(forma, grupos, *, cadena_tangente=True, esquina="chaflan", avisos=None, solo_elegidas=False):
     """Chaflán (Chamfer) por conjuntos de selección.
 
@@ -1433,7 +1530,7 @@ def chaflan(forma, grupos, *, cadena_tangente=True, esquina="chaflan", avisos=No
     arista_caras = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
     estanco_antes = geo._aristas_defectuosas(forma)[0] == 0
     mc = BRepFilletAPI_MakeChamfer(forma)
-    elegidas = []
+    elegidas, cortes = [], []
     for grupo in grupos:
         tipo = grupo.get("tipo", "distancia_igual")
         d1 = float(grupo.get("distancia", 0))
@@ -1448,6 +1545,7 @@ def chaflan(forma, grupos, *, cadena_tangente=True, esquina="chaflan", avisos=No
             elegidas.append(e)
             if tipo == "distancia_igual":
                 mc.Add(d1, e)
+                cortes.append(("Add", (d1, e)))
                 continue
             vecinas = _padres(arista_caras, e)
             if len(vecinas) != 2:
@@ -1463,11 +1561,13 @@ def chaflan(forma, grupos, *, cadena_tangente=True, esquina="chaflan", avisos=No
                 if d2 <= 0:
                     raise geo.ErrorGeometria("⚠ La segunda distancia debe ser positiva")
                 mc.Add(d1, d2, e, cara)
+                cortes.append(("Add", (d1, d2, e, cara)))
             elif tipo == "distancia_angulo":
                 ang = float(grupo.get("angulo", 45.0))
                 if not 0 < ang < 90:
                     raise geo.ErrorGeometria("⚠ El ángulo del chaflán va de 0 a 90")
                 mc.AddDA(d1, math.radians(ang), e, cara)
+                cortes.append(("AddDA", (d1, math.radians(ang), e, cara)))
             else:
                 raise geo.ErrorGeometria(f"Tipo de chaflán desconocido: {tipo}")
     if mc.NbContours() == 0:
@@ -1476,9 +1576,12 @@ def chaflan(forma, grupos, *, cadena_tangente=True, esquina="chaflan", avisos=No
         mc.Build()
     except Exception:  # noqa: BLE001 — StdFail_NotDone
         pass
-    if not mc.IsDone():
-        raise geo.ErrorGeometria("⚠ Chaflán: distancia muy grande. Achicala.")
-    resultado = _validar(mc.Shape(), "Chaflán")
+    if mc.IsDone():
+        resultado = _validar(mc.Shape(), "Chaflán")
+    else:
+        resultado = _chaflan_sin_planos(forma, cortes)
+        if resultado is None:
+            raise geo.ErrorGeometria(_por_que_no_chaflan(forma, cortes))
     # B-162: un chaflán que abre un sólido estanco es un error, no un «ok».
     if estanco_antes and geo._aristas_defectuosas(resultado)[0] > 0:
         raise geo.ErrorGeometria("⚠ Esa distancia abrió el cuerpo: achicala")

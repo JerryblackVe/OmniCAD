@@ -260,7 +260,7 @@ No hace falta `geo` para esos comandos: una `Compuesta` los usa como pasos. Los 
   (como el ejemplo). Un índice fuera de rango falla con «este paso tiene N cuerpo(s)»; un plugin que quiera correr
   también en un SDK viejo mira antes `sdk.ofrece("cuerpo_por_orden")`.
 - Un chaflán que se come toda la altura de la pared no lo calcula el kernel (medido: caja de 10×10×2 mm, chaflán de
-  2 mm en la base, da «distancia muy grande»; con 1,9999 mm tampoco): hacé el cuerpo del doble de alto y cortá lo que
+  2 mm en la base, da «distancia muy grande»; con 1,9999 mm sí sale): hacé el cuerpo del doble de alto y cortá lo que
   sobra, como el ejemplo.
 
 ### Avisar sin fallar: `sesion.avisar`
