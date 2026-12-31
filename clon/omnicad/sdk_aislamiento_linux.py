@@ -201,7 +201,8 @@ def entorno_motor(comando, bibliotecas=(), pythonpath=None):
     if pythonpath is not None:                          # anfitrión de un plugin Python (P-521)
         _rutas_lectura(pythonpath)
         entorno.update(PYTHONPATH=pythonpath, PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8",
-                       OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
+                       OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1",
+                       MALLOC_ARENA_MAX="2")      # B-2569: cada hilo reservaba 64 MB del tope de memoria
     if bibliotecas:
         if (len(bibliotecas) > 16 or len(set(bibliotecas)) != len(bibliotecas)
                 or not all(re.fullmatch(r"/paquete/(engines|libraries)/[A-Za-z0-9_. /-]+", r)

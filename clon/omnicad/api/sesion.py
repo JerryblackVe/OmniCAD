@@ -242,8 +242,13 @@ class Sesion:
                     self.al_cambiar_espacios()
         except BaseException:
             if self.doc is doc and doc._deshacer != pila:
-                if not doc._volver_a_foto(foto, antes):      # B-331: sin recalcular todo de nuevo
-                    doc._cargar(json.loads(antes))
+                # B-2578: volver atrás nunca se difiere: un `CalculoDiferido` acá dejaba el cambio a medias y sin agrupar
+                diferir, doc.diferir_calculo = doc.diferir_calculo, False
+                try:
+                    if not doc._volver_a_foto(foto, antes):      # B-331: sin recalcular todo de nuevo
+                        doc._cargar(json.loads(antes))
+                finally:
+                    doc.diferir_calculo = diferir
                 doc._deshacer[:], doc._rehacer[:] = pila, pila_rehacer
                 doc.modificado = modificado
                 from .. import sdk

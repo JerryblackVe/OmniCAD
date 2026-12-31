@@ -111,6 +111,7 @@ def _tabla(tabla, objeto):
 def _entorno():
     env = {k: v for k, v in os.environ.items() if not any(s in k.upper() for s in _ENTORNO_SECRETO)}
     env.update(PYTHONUNBUFFERED="1", OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", PYTHONIOENCODING="utf-8")
+    env.setdefault("MALLOC_ARENA_MAX", "2")     # B-2569: en Linux cada hilo reserva 64 MB del tope de memoria
     env.pop("PYTHONSTARTUP", None)
     return env
 
