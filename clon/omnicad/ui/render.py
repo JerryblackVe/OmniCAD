@@ -1390,7 +1390,8 @@ class _Deslizador(QWidget):
 
     def set_valor(self, valor):
         self._bloqueo = True
-        self.caja.setValue(float(valor))
+        if self.caja.value() != float(valor):       # B-2522: reescribirlo mientras se teclea «1.5» dejaba 1.00
+            self.caja.setValue(float(valor))
         self.slider.setValue(int(round(float(valor) * self.k)))
         self._bloqueo = False
 
@@ -1861,6 +1862,7 @@ class VentanaRender(QMainWindow):
         self.seleccion = []                # ids de cuerpos elegidos en el lienzo
         self.caras_elegidas = []           # [(id de cuerpo, referencia de la cara, primitivas del resalte)]
         self.panel_aspecto = None
+        self._tramo_escena = None         # último cambio de escena de la persona: (campos, cuándo, su paso de deshacer)
         self._previa_aspecto = {}
         self._programado = self._pendiente = False
         self.lienzo = LienzoRender()
@@ -1891,7 +1893,7 @@ class VentanaRender(QMainWindow):
         lay.addWidget(self.galeria)
         self.setCentralWidget(central)
         self.panel_escena = PanelEscena()
-        self.panel_escena.escena_cambiada.connect(self.set_escena)
+        self.panel_escena.escena_cambiada.connect(self.cambiar_escena)
         self.panel_escena.cerrado.connect(lambda: self._panel_cerrado(self.panel_escena))
         self.panel_escena.hide()
         self.lienzo.set_filtro({"cuerpo"})
@@ -2135,6 +2137,21 @@ class VentanaRender(QMainWindow):
         panel.pie_y, panel._tam_padre = panel.y() + panel.height(), self.area.size()
         self.lienzo.setFocus()
 
+    def cambiar_escena(self, escena):
+        """La persona cambia la escena: es un paso de deshacer (B-2520). Arrastrar un deslizador o teclear un valor
+        cambia el mismo campo muchas veces seguidas: todo eso es un solo paso."""
+        campos = {k for k, v in escena.items() if self.lienzo.escena.get(k) != v}
+        if not campos:
+            return
+        pila, ahora, previo = self.doc._deshacer, time.monotonic(), self._tramo_escena
+        arrastra = any(s.isSliderDown() for s in self.panel_escena.findChildren(QSlider))
+        if not (previo and previo[0] == campos and (arrastra or ahora - previo[1] < 1.0)
+                and pila and pila[-1] is previo[2]):
+            self.doc.espacios["render"] = self.a_dict()      # al deshacer vuelve la escena de recién, no una más vieja
+            self.doc._guardar_para_deshacer()
+        self._tramo_escena = (campos, ahora, pila[-1])
+        self.set_escena(escena)
+
     def set_escena(self, escena):
         self.lienzo.set_escena(escena)
         if not self.panel_escena.isHidden():
@@ -2162,7 +2179,7 @@ class VentanaRender(QMainWindow):
             self.lienzo.supermuestreo = d.calidad.currentData()
             e = dict(self.lienzo.escena)
             e["oclusion"] = d.oclusion.isChecked()
-            self.set_escena(e)
+            self.cambiar_escena(e)
             self.panel_escena.set_escena(self.lienzo.escena)
 
     # ------------------------------------------------------------ renderizar
