@@ -100,8 +100,7 @@ def bobina(base_punto, eje, *, diametro, revoluciones=None, altura=None, paso=No
         raise geo.ErrorGeometria("⚠ Bajá el ángulo: la bobina llega al eje.")
     ancho = max(radiales) - min(radiales) if espiral else max(axiales) - min(axiales)
     if paso <= ancho + 1e-6:
-        raise geo.ErrorGeometria(f"⚠ El paso ({paso:g} mm) tiene que ser mayor que la sección "
-                                 f"({ancho:g} mm): se pisan.")
+        raise geo.ErrorGeometria(f"⚠ Paso {paso:g} mm: debe superar {ancho:g} mm.")
     # B-1401: una hélice de más de 20 m (altura 1e6 con 15°: radio de 268 m) mallaba minutos y colgaba la app al pedir el área.
     # shortcut: tope fijo sin medida en Fusion; 18 m de hélice tardan ~6 s en el área de la superficie.
     r_medio = r_c + (revoluciones * paso if espiral else altura * math.tan(math.radians(angulo))) / 2

@@ -1089,8 +1089,7 @@ def _rechazar_arista_compartida(forma, grupos, cadena_tangente, que):
     malas = [e for e in malas if len(_padres(mapa, e)) > 2]
     if malas and any(_contiene(malas, e) for g in grupos
                      for e in _ampliar_tangentes(forma, g.get("aristas") or [], cadena_tangente)):
-        raise geo.ErrorGeometria(f"{que}: una arista elegida la comparten dos partes que solo se tocan ahí. "
-                                 "Sacala de la selección o solapá las partes.")
+        raise geo.ErrorGeometria(f"{que}: dos partes solo se tocan ahí.")
 
 
 def empalme(forma, grupos, **kw):

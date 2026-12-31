@@ -831,8 +831,7 @@ class OpBobina(_OpCrear):
         try:        # centro_xyz: el clic sobre el plano
             clic = [float(v) for v in p.get("centro_xyz") or ()]
         except (TypeError, ValueError):
-            raise ErrorOperacion("centro_xyz admite solo números (mm), no expresiones: para que siga un parámetro usá "
-                                 "como centro (center) un punto de boceto acotado.") from None
+            raise ErrorOperacion("centro_xyz admite solo números, en mm.") from None
         centro = ent.como_punto(_resolver(p["centro"], estado)) if p["centro"] else clic or plano.origen
         datos = {"revoluciones": None, "altura": None, "paso": None}
         for k in self.DATOS[p["tipo"]]:
