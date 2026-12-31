@@ -127,7 +127,7 @@ class SeccionIA(QWidget):
             etiqueta.setBuddy(combo)
             g.addWidget(etiqueta, 0, col)
             g.addWidget(combo, 1, col)
-            g.setColumnStretch(col, 1)
+            g.setColumnStretch(col, 2 + col)          # los nombres de modelo son más largos
         piensa = QLabel("Cuánto piensa")
         temas.poner_rol(piensa, "tenue")
         self.piensa = piensa
@@ -272,7 +272,7 @@ class SeccionIA(QWidget):
         self.modelo.clear()
         self.modelo.addItem("El de siempre", "")
         for n in nombres:
-            self.modelo.addItem(n, n)
+            self.modelo.addItem(n.removeprefix("opencode/"), n)       # P-654: el prefijo repetido cortaba el nombre
         self.modelo.setCurrentIndex(max(self.modelo.findData(elegido), 0))
         fabrica = config.PROVEEDORES[self.proveedor][2]
         motivo = self._lista["motivo"] if self._pedido and self._pedido[0] == self.proveedor else ""

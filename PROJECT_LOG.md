@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-31 · P-654 (0.5.4).** Asistente: el desplegable «Modelo» es más ancho y no repite «opencode/», que cortaba el nombre. Prueba en `test_asistente_ventana.py`.
 - **2026-12-31 · P-653.** La flecha del corte de «Ver adentro» queda fija a la pieza al girar la vista (video de Gerardo); de frente se arrastra por la pantalla. Prueba en `test_p645_menu_vista.py`.
 - **2026-12-31 · P-652 (0.5.4).** La tarjeta de «Ver adentro», «Separar» y «Solo esto» se corre al costado si el Asistente suelto le queda encima. Prueba en `test_asistente_ventana.py`.
 - **2026-12-31 · P-650 (0.5.4).** Esquinas redondeadas en Asistente, paleta de boceto, Comentarios y miniaturas (pedido de Gerardo; UX-2), con prueba en `test_temas.py`. Conexión cortada en castellano; el pie dice solo el costo y los tokens van al globo.

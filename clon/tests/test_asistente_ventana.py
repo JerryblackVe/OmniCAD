@@ -331,3 +331,12 @@ def test_la_tarjeta_de_ver_adentro_no_queda_debajo_del_asistente(abrir):
     panel.move(sola.left(), sola.bottom() + 40)       # al sacarlo, la tarjeta vuelve a su lugar
     QTest.qWait(30)
     assert en_pantalla(m.tarjeta) == sola
+
+
+def test_el_nombre_del_modelo_va_sin_el_prefijo_repetido(abrir):
+    """P-654: «opencode/muse-ember-1…» salía cortado; lo que se guarda y se manda sigue siendo el nombre entero."""
+    s = abrir().seccion
+    s.prefs["asistente/proveedor"] = "opencode"
+    s.prefs["asistente/modelo"] = "opencode/muse-ember-1.0"
+    s._mostrar_modelos()
+    assert s.modelo.currentText() == "muse-ember-1.0" and s.modelo.currentData() == "opencode/muse-ember-1.0"
