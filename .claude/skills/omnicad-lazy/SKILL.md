@@ -82,6 +82,7 @@ Va junto con `omnicad` (herramientas y errores). Acá están las trampas y cómo
                    {"a": ["Base", "z"], "b": ["*", "z"], "esperado": 0.1},
                    {"a": ["Eje", "x"], "b": ["Base", "x"], "esperado": 0.25}],
   "movimientos": [{"union": "Corredera", "slide": -20, "cuerpo": "Eje", "eje": "z", "recorrido": -20}],
+  "transmisiones": [["Palanca", "Eje"]],
   "imprimible": true
 }
 ```
@@ -89,6 +90,9 @@ Va junto con `omnicad` (herramientas y errores). Acá están las trampas y cómo
 `vista_referencia` y `proporciones`. No es para imprimir (máquina de metal, maqueta): `imprimible: false`.
 `movimientos`: obligatorio si algo se mueve (uno por unión, en su extremo: `rotation` o `slide`, qué cuerpo se
 corre, en qué eje y cuánto). Sin uniones, borralo. `cuerpo` de un rasgo: un nombre; un patrón solo para copias iguales.
+`transmisiones`: obligatorio si hay vínculos de movimiento. Pares [el que empuja, el empujado] (correa: cada polea
+con la correa). Tienen que tocarse (0,5 mm) en reposo y en cada movimiento: un vínculo mueve piezas aunque haya
+aire entre ellas, y eso no es un mecanismo (C14). Sin vínculos, borralo.
 `prueba`: TODAS las medidas que el usuario podría cambiar. `pared_exceptuada` acepta `*`: solo para relieves a propósito, y decilo.
 
 3. Corré `scripts/control.py`, que está en la carpeta de esta skill (trabaja sobre una copia, no toca tu archivo):
@@ -101,11 +105,16 @@ En Windows, `py` en lugar de `python`. Si dice que no encuentra la CLI, poné su
 4. Hay un `FAIL`: arreglá la pieza y volvé a correr. Un FAIL no se explica: se arregla. **No cambies el control.json para que pase** (no saques parámetros de `prueba`, ni rasgos, ni proporciones; no agregues excepciones sin decirlo).
 5. Abrí los PNG que imprime `C10` (y `comparacion.png`) y compará con la referencia. El control NO ve: un 6 dado vuelta, un escalón, un bulto, un agujero a la vista, una muesca que se asoma. Eso lo mirás vos.
 
+6. **Mostrala en el visor 3D. Siempre, aunque no lo pidan**, con el control ya en verde:
+   `export_viewer` con `path` = `<carpeta de la pieza>/<pieza>_visor.html` (ruta absoluta) y `overwrite: true`,
+   y abrilo vos (Windows: `Start-Process "<ruta del html>"`). Si cambiás algo después, volvé a generarlo.
+
 ## 4. Reporte (formato fijo, corto)
 ```
 control.py: <línea RESULTADO pegada tal cual>
 diferencias: <las que quedan contra lo pedido> (o visual: NO VERIFICADO)
 voladizos: <cuerpo y mm², o 0>
+visor: <ruta del _visor.html, abierto sí/no>
 sin verificar: <medidas de piezas compradas, impresión real...>
 NO HECHO: <lo pedido que no hiciste y por qué, o nada>
 ```

@@ -29,3 +29,8 @@
 - Un cuerpo agregado después de crear el guion queda siempre visible: acción `type: "visibility", visible: false, duration: 0` en t=0.
 - Resorte que se comprime: varios resortes de distinta altura alternados con `visibility`.
 - `export_animation_video`: `fps: 8`, 480×360. Más de 15 cuerpos: `fps: 4`, 320×240. Comprobá que el archivo exista.
+
+## Palanca que empuja un vástago
+- El vástago tiene que ASOMAR donde pasa la palanca y tocarla. Nunca quede justo debajo del pivote: ahí la palanca no lo mueve.
+- Separá en horizontal el eje del vástago del pivote una distancia r (30 mm o más), del lado del mango.
+- Recorrido ≈ r × sen(ángulo de giro). Poné en el vínculo ese recorrido, medilo, y declarálo en `transmisiones`.

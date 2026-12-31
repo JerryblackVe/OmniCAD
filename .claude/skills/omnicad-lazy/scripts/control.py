@@ -18,6 +18,7 @@ control.json (todo opcional; si no se da, busca <pieza>.control.json al lado de 
      "movimientos": [{"union": "Giro", "rotation": 30, "cuerpo": "Piston", "eje": "z", "recorrido": 10, "tol": 1}]
                                                  C13, obligatorio si hay uniones: mueve la unión ("rotation" o "slide"),
                                                  mide cuánto se corre el centro del cuerpo y busca choques en esa posición
+     "transmisiones": [["Palanca", "Piston"]]     C14, obligatorio si hay vínculos: [empuja, empujada] se tocan
 
 Salida: una línea por control. Código 1 si hay algún FAIL. Copia en control_resultado.txt.
 """
@@ -74,7 +75,16 @@ def centro(nombre, eje):
             return caja["min"][i] + caja["size"][i] / 2
     raise RuntimeError("no existe el cuerpo " + nombre)
 
-salida["uniones"] = len(pedir("get_assembly").get("joints", []))
+def huecos():
+    return [pedir("measure_distance", {"a": a, "b": b})["distance"] for a, b in CFG.get("transmisiones", [])]
+
+ensamble = pedir("get_assembly")
+salida["uniones"] = len(ensamble.get("joints", []))
+salida["vinculos"] = len(ensamble.get("motion_links", []))
+try:
+    salida["huecos"] = huecos()
+except Exception as e:
+    salida["huecos"] = str(e)[:200]
 salida["movimientos"] = []
 for m in CFG.get("movimientos", []):
     paso = {"error": None}
@@ -86,6 +96,7 @@ for m in CFG.get("movimientos", []):
         pedir("drive_joint", dict(mover, joint=m["union"]))
         paso["recorrido"] = centro(m["cuerpo"], m["eje"]) - antes
         paso["choques"] = pedir("check_interference")["pairs"]
+        paso["huecos"] = huecos()
         pedir("drive_joint", dict({k: 0 for k in mover}, joint=m["union"]))
     except Exception as e:
         paso["error"] = str(e)[:200]
@@ -256,6 +267,19 @@ def main():
                            f"choques: {malos[:5] or 0}")
             mueve_ok = mueve_ok and ok
             ver("C13 movimiento", ok, f"{nombre}: {detalle}")
+
+        trans = cfg.get("transmisiones", [])
+        if d["vinculos"] and not trans:
+            ver("C14 transmisión", False, f"hay {d['vinculos']} vínculos y no hay «transmisiones»: un vínculo mueve "
+                "aunque nada se toque; declará [empuja, empujada]")
+        if isinstance(d["huecos"], str):
+            ver("C14 transmisión", False, d["huecos"])
+        else:
+            for i, (a, b) in enumerate(trans):
+                # en reposo y en cada extremo probado
+                h = [d["huecos"][i]] + [r["huecos"][i] for r in d["movimientos"] if "huecos" in r]
+                ver("C14 transmisión", max(h) <= 0.5,
+                    f"{a} → {b}: hueco en reposo y en cada movimiento {[round(x, 2) for x in h]} mm (máximo 0.5)")
 
         pasos_malos = d["base"]["malos"]
         if movs and mueve_ok:          # unión que se probó moviéndola: ese aviso no frena

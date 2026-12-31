@@ -141,3 +141,26 @@ def test_c13_las_uniones_hay_que_declararlas_y_moverlas(cli, tmp_path):
     assert "FAIL C13 movimiento" in _control(cli, ruta).stdout
     _cfg(ruta, {"movimientos": [{"union": "Corredera", "slide": -5, "cuerpo": "porta", "eje": "z", "recorrido": -5}]})
     assert "PASS C13 movimiento" in _control(cli, ruta).stdout
+
+
+@pytest.mark.parametrize("x,sale", [(10, "PASS"), (13, "FAIL")])      # pegada a la otra, o con 3 mm de aire
+def test_c14_un_vinculo_exige_que_las_piezas_se_toquen(cli, tmp_path, x, sale):
+    ruta = tmp_path / "mec.omnicad"
+    assert main(["new", str(ruta)]) == 0
+    union = {"component2": "C1", "joint_type": "slider", "slide_axis": "Z"}
+    for herramienta, args in (
+            ("create_box", {"length": 40, "width": 20, "height": 10, "name": "base"}),
+            ("create_box", {"length": 10, "width": 10, "height": 50, "z": 20, "name": "empuja"}),
+            ("create_box", {"length": 10, "width": 10, "height": 50, "x": x, "z": 20, "name": "sigue"}),
+            ("create_component", {"bodies": ["base"], "name": "C1", "grounded": True}),
+            ("create_component", {"bodies": ["empuja"], "name": "C2"}),
+            ("create_component", {"bodies": ["sigue"], "name": "C3"}),
+            ("create_as_built_joint", dict(union, origin=[5, 5, 20], name="A")),
+            ("create_as_built_joint", dict(union, origin=[x + 5, 5, 20], name="B")),
+            ("create_motion_link", {"joint1": "A", "joint2": "B", "ratio": 1})):
+        assert main(["call", herramienta, "--doc", str(ruta), "--args", json.dumps(args)]) == 0, herramienta
+    movimiento = {"movimientos": [{"union": "A", "slide": -5, "cuerpo": "sigue", "eje": "z", "recorrido": -5}]}
+    _cfg(ruta, movimiento)
+    assert "FAIL C14 transmisión" in _control(cli, ruta).stdout       # hay un vínculo y no se declaró
+    _cfg(ruta, dict(movimiento, transmisiones=[["empuja", "sigue"]]))
+    assert f"{sale} C14 transmisión" in _control(cli, ruta).stdout
