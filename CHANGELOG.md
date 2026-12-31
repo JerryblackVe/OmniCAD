@@ -9,6 +9,18 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Mirar la pieza sin tocarla:** al lado del cubo de vistas, «Ver adentro», «Separar» y «Solo esto».
+
+### Cambiado
+- **Calibrar lienzo:** un clic pone el primer punto y otro el segundo, con una marca fina, la medida sobre la línea y una lupa; con Mayús o «Línea recta» queda horizontal o vertical.
+- **Barra de vista:** siete botones con nombre (Girar, Mover, Zoom, Ver todo, Aspecto, Rejilla y Más), con menús más cortos. Un cartel dice cómo usar cada herramienta y cómo salir, las teclas se pueden cambiar, y con la solapa «Vista» se esconde o se muestra.
+
+### Corregido
+- **Mirar a:** el del clic derecho vuelve a andar, y las herramientas de vista funcionan en las cuatro vistas.
+
+## [0.5.2] — 2026-12-31
+
+### Agregado
 - **Agentes de IA:** `omnicad setup` instala una ayuda para modelos chicos o gratis, con un control que dice PASS o FAIL antes de dar la pieza por lista.
 - **Visor 3D:** la página que se exporta muestra el color de cada pieza, corta para ver adentro, separa las piezas, anima cómo se arman y avisa qué revisar antes de imprimir. Al tocar un punto, lo copia para pedirle un cambio a tu IA.
 - **Control final de la pieza:** los agentes de IA pueden revisar de una vez pasos, cuerpos, choques, medidas, paredes, cama y malla, sin cambiar el diseño.
