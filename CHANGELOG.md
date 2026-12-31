@@ -17,7 +17,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Corregido
 - **Empalme por regla:** si el radio no entra en una arista, redondea las demás y dice dónde quedó sin redondear. Un caso difícil que tardaba 4,6 s baja a 2,5 s.
-- **Ensambles:** un corte o una unión de cuerpos hecho después de una unión móvil acompaña a la pieza al moverla; antes le cambiaba la forma. Si no puede acompañar, el paso lo avisa.
+- **Ensambles:** Extruir, Combinar o Dividir una pieza que ya tiene una unión móvil acompaña a la pieza al moverla; antes le cambiaba la forma. Si no puede acompañar, el paso lo avisa.
 - **Empalme y chaflán:** elegir la arista donde dos partes apenas se tocan da un mensaje en vez de cerrar el programa.
 - **Patrones PRO:** tocar una copia la apaga o la prende; un clic elige la pieza entera; la curva de Trayectoria está a la vista; repite chaflanes y empalmes en la misma pieza; alrededor de un cilindro da la vuelta entera.
 

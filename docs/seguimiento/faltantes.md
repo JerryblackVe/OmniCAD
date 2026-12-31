@@ -45,7 +45,7 @@ Abierto 24 · Parcial 6 · Sin verificar 2.
 
 ## Hallazgos de pruebas de uso
 
-Abierto 5 · Parcial 5 · Sin verificar 1 (recontado con el cierre de H-117).
+Abierto 8 · Parcial 5 · Sin verificar 1 (recontado con las altas H-127, H-128 y MCP-91).
 
 | ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|---|
@@ -56,6 +56,9 @@ Abierto 5 · Parcial 5 · Sin verificar 1 (recontado con el cierre de H-117).
 | H-122 | 2 | Solevación con línea central y condiciones de borde como Fusion | Abierto | Alta | Medido en Fusion (cilindro r10 h30, línea central recta, Dirección 30°): peso 1 → 9738,70 mm³, peso 2 → 10072,45, peso 0,5 → 9579,07; r10→8 con 30°/−20° en los dos extremos → 7810,08; OmniCAD da ~+50 % (secciones auxiliares). Punto tangente con línea central: Fusion 3125,59 (peso 1) y 3875,19 (peso 2); OmniCAD da error. Fusion ignora la condición en la solevación cerrada (12880,53, igual que sin condición): OmniCAD da error claro. Siguen aproximados (venían de SUP-13): Dirección en un perfil del medio, perfiles que no se emparejan (rectángulo a círculo), cerrada con línea central y tramos rectos con guías. Meta ±0,5 %. | `clon/tests/test_h91_solevacion_condiciones.py`; `clon/omnicad/nucleo/superficies.py` | 2026-12-07 |
 | H-4 | 2 | Insertar: catálogo local y Duplicar con uniones | Parcial | Media | Definir piezas y medidas; ampliar duplicado, asociación y destinos (ver ficha). | tests/test_derivacion.py; tests/test_duplicar_con_uniones.py | 2026-10-31 |
 | H-76 | 3 | Exportar STEP y OBJ con colores de cuerpos y caras | Abierto | Media | Confirmar STEP en Fusion y exportar colores en ambos formatos. | clon/omnicad/nucleo/intercambio.py; clon/omnicad/io_archivos/exportar.py | 2026-11-05 |
+| H-127 | 2 | Dividir cuerpo: varias herramientas en un paso (la etiqueta dice «Herramientas de división» y toma una sola) | Abierto | Media | Aceptar varios planos, caras o cuerpos en la tarjeta y en `split_body` | `clon/omnicad/ui/comandos/modificar.py:874`; `docs/auditorias/modificar_2026-12-31.md` | 2026-12-31 |
+| H-128 | 2 | Dividir cuerpo: una línea o curva de boceto como herramienta | Abierto | Media | Aceptar curvas de boceto (se extienden en la normal del boceto) | `clon/omnicad/ui/comandos/modificar.py:874`; `docs/auditorias/modificar_2026-12-31.md` | 2026-12-31 |
+| MCP-91 | 2 | `shell` toma un solo cuerpo por llamada; la tarjeta Vaciado deja elegir varios en un paso | Abierto | Baja | Aceptar una lista de cuerpos | `clon/omnicad/api/herramientas_modificar.py:285`; `docs/auditorias/modificar_2026-12-31.md` | 2026-12-31 |
 
 ## Boceto (auditoría contra la ayuda de Fusion, 2026-10-23)
 
