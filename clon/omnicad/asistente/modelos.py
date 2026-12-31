@@ -23,7 +23,7 @@ import urllib.request
 from pathlib import Path
 
 from . import config
-from .proveedores.agente_local import AGENTES, SEGURO, correr_corto, ejecutable
+from .proveedores.agente_local import AGENTES, GRATIS_DE_OPENCODE, SEGURO, correr_corto, ejecutable
 
 # Alias y nombres: https://code.claude.com/docs/en/model-config y
 # https://platform.claude.com/docs/en/models/overview (2026-12-31)
@@ -155,12 +155,12 @@ def _api(proveedor, base_url):
 
 def modelos_disponibles(proveedor, ruta="", base_url="", refrescar=False):
     """{"modelos": [...], "fabrica": el que usa sin elegir ("" = el del CLI), "variantes": {modelo: [...]},
-    "motivo": "" o por qué la lista vino vacía}."""
+    "no_van": los que esa IA rechaza desde OmniCAD (P-655), "motivo": "" o por qué la lista vino vacía}."""
     clave = (proveedor, ruta or "", base_url or "")
     if not refrescar and clave in _memoria:
         return _memoria[clave]
     resultado = {"modelos": [], "fabrica": config.PROVEEDORES.get(proveedor, ("", "", ""))[2], "variantes": {},
-                 "motivo": ""}
+                 "no_van": [], "motivo": ""}
     try:
         if proveedor in AGENTES and ejecutable(proveedor, ruta) is None:   # ni la caché de Codex: no se puede usar
             raise RuntimeError(_no_instalado(proveedor, ruta))
@@ -168,7 +168,8 @@ def modelos_disponibles(proveedor, ruta="", base_url="", refrescar=False):
             resultado["modelos"], resultado["fabrica"], resultado["variantes"] = _claude()
         elif proveedor == "opencode":
             resultado["variantes"] = _opencode(ruta)
-            resultado["modelos"] = list(resultado["variantes"])
+            resultado["no_van"] = [m for m in resultado["variantes"] if GRATIS_DE_OPENCODE.match(m)]
+            resultado["modelos"] = [m for m in resultado["variantes"] if m not in resultado["no_van"]] + resultado["no_van"]
         elif proveedor == "codex":
             resultado["variantes"], resultado["fabrica"] = _codex(ruta)
             resultado["modelos"] = list(resultado["variantes"])

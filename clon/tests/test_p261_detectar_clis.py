@@ -354,7 +354,7 @@ def test_probar_conexion_no_ensancha_el_dialogo_con_la_ruta(app, tmp_path, monke
     rutas = {"claude_code": None, "codex": None, "opencode": "/muy/larga/" + "x" * 90 + "/opencode"}
     monkeypatch.delenv("OMNICAD_PROVEEDOR_DEFECTO", raising=False)
     monkeypatch.setattr(config.agente_local, "ejecutable", lambda t, *a, **k: rutas[t])
-    monkeypatch.setattr(config.agente_local.AgenteLocal, "version", lambda self: "falso 1.0")
+    monkeypatch.setattr(config.agente_local.AgenteLocal, "probar", lambda self: (True, "OK"))
     _, dlg = _dialogo(app, tmp_path, rutas, monkeypatch)
     dlg.probar_conexion()
     for _ in range(200):
@@ -362,6 +362,6 @@ def test_probar_conexion_no_ensancha_el_dialogo_con_la_ruta(app, tmp_path, monke
         if dlg.b_probar.isEnabled():
             break
         time.sleep(0.01)
-    assert dlg.resultado_conexion.text() == "✓ Encontrado: falso 1.0."
+    assert dlg.resultado_conexion.text() == "✓ Conectó: el modelo respondió «OK»."
     assert "x" * 90 in dlg.resultado_conexion.toolTip()
     dlg.deleteLater()

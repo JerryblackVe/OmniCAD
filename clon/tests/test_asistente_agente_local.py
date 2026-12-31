@@ -733,3 +733,37 @@ def test_opencode_2_va_por_http_y_si_no_arranca_por_stdio(lanzar, monkeypatch):
     mcp = json.loads(lanzar[-1]["kw"]["env"]["OPENCODE_CONFIG_CONTENT"])["mcp"]["omnicad"]
     assert mcp == {**remoto, "enabled": True, "timeout": agente_local.ESPERA_HERRAMIENTA * 1000}
     assert "Bearer" not in json.dumps(lanzar[-1]["argv"])
+
+
+# ---------------------------------------------------------------- P-655: OpenCode rechaza sus gratis desde OmniCAD
+LIMITE = "Free usage limit reached. Free models work in OpenCode, sign in or add an api key to continue."
+
+
+def test_opencode_gratis_ni_se_manda(lanzar):
+    with pytest.raises(ErrorProveedor, match="no deja usar este modelo gratis"):
+        AgenteLocal("opencode", modelo="opencode/deepseek-v4.1-flash-free").correr("hola", "S", "hacer")
+    assert not lanzar
+
+
+def test_opencode_limite_de_los_gratis_un_aviso_con_el_motivo_verdadero(lanzar):
+    """Lo que contestó en la PC de Gerardo: no es la sesión ni que se haya gastado el cupo."""
+    p = ProcesoFalso([{"type": "error", "error": {"data": {"message": LIMITE}}}], returncode=1)
+    r, eventos = correr(AgenteLocal("opencode"), lanzar, p)
+    assert r["motivo"] == "error" and [t for t, _ in eventos] == ["error", "aviso"]
+    assert "no deja usar este modelo gratis" in eventos[1][1]
+
+
+@pytest.mark.parametrize("tipo, modelo", [("opencode", "openai/x"), ("codex", "x"), ("claude_code", "sonnet")])
+def test_probar_hace_un_pedido_de_verdad_sin_herramientas(lanzar, tipo, modelo):
+    lanzar.respuestas.append(ProcesoFalso([], returncode=2, stderr=b"Error: socket hang up\n"))
+    anduvo, texto = AgenteLocal(tipo, modelo=modelo).probar()
+    assert not anduvo and "socket hang up" in texto
+    pedido = lanzar[0]
+    todo = " ".join(pedido["argv"]) + json.dumps(pedido["archivos"]) + pedido["kw"]["env"].get("OPENCODE_CONFIG_CONTENT", "")
+    assert modelo in todo and "--tools\", " not in todo and "omnicad.cli" not in todo and "mcp_servers." not in todo
+    assert all(b != "-c" for a, b in zip(pedido["argv"], pedido["argv"][1:], strict=False) if a == "-c")
+
+
+def test_probar_dice_lo_que_contesto(lanzar):
+    lanzar.respuestas.append(ProcesoFalso([{"type": "text", "part": {"type": "text", "text": "OK"}}]))
+    assert AgenteLocal("opencode", modelo="openai/x").probar() == (True, "OK")

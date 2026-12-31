@@ -340,3 +340,23 @@ def test_el_nombre_del_modelo_va_sin_el_prefijo_repetido(abrir):
     s.prefs["asistente/modelo"] = "opencode/muse-ember-1.0"
     s._mostrar_modelos()
     assert s.modelo.currentText() == "muse-ember-1.0" and s.modelo.currentData() == "opencode/muse-ember-1.0"
+
+
+def test_los_gratis_de_opencode_en_gris_y_el_error_una_sola_vez(abrir):
+    """P-655 (Gerardo: «hay que revisar bien la conexión con opencode»)."""
+    panel = abrir()
+    s = panel.seccion
+    s.prefs["asistente/proveedor"], s.prefs["asistente/modelo"] = "opencode", ""
+    s._pedido = ("opencode", "", "", "")
+    s._lista = {"modelos": ["openai/x", "opencode/beam-free"], "variantes": {}, "no_van": ["opencode/beam-free"], "motivo": ""}
+    s._mostrar_modelos()
+    modelo = s.modelo.model()
+    assert modelo.item(1).isEnabled() and not modelo.item(2).isEnabled()
+    assert "No disponible" in s.modelo.itemData(2, Qt.ToolTipRole)
+    dichos = []
+    panel._agregar_texto = lambda texto, rol="": dichos.append(texto) or QLabel()
+    panel._error_dicho = None
+    panel._decir_error("OpenCode: Free usage limit reached. Free models work in OpenCode", "OpenCode", "opencode")
+    panel._decir_error("Free usage limit reached", "OpenCode", "opencode")
+    panel._evento("aviso", "OpenCode no deja usar este modelo gratis desde OmniCAD.")
+    assert len(dichos) == 1 and "no deja usar este modelo gratis" in dichos[0]

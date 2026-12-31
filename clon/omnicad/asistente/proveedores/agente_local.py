@@ -38,7 +38,15 @@ from omnicad.cli.cmd_setup import ARGS_MCP, _comando_mcp
 
 from .. import precios
 from ..bucle import SIN_RESPUESTA
-from ..mensajes import MODELO_NO_VA, SIN_CUPO, SIN_MEMORIA, pedir_sesion
+from ..mensajes import (
+    AVISO_SOLO_OPENCODE,
+    MODELO_NO_VA,
+    SIN_CUPO,
+    SIN_MEMORIA,
+    SOLO_OPENCODE,
+    en_criollo,
+    pedir_sesion,
+)
 from .. import herramientas  # el módulo y no la clase: herramientas → api → config → acá (ciclo)
 from .anthropic import _bloque
 from .base import ErrorProveedor
@@ -50,6 +58,9 @@ AGENTES = {
     "opencode": ("OpenCode", "opencode", "omnicad_"),
 }
 SEGURO = re.compile(r"^[\w.:/@+-]*$")      # modelos, variantes e ids de sesión: nada que cmd.exe interprete
+GRATIS_DE_OPENCODE = re.compile(r"^opencode/.+-free$")      # P-655: los rechaza OpenCode (mensajes.SOLO_OPENCODE)
+
+
 def _mcp(documento=None):
     """Orden del servidor MCP: la ventana abierta o un documento. La de `omnicad setup`: la app instalada no tiene
     `python -m` (B-1085)."""
@@ -341,6 +352,7 @@ class AgenteLocal:
 
     tope_usd = 0.0     # gasto máximo del pedido (B-2537); 0 = sin tope
     de_pago = True     # lo dice estado_sesion antes de lanzar
+    prueba = False     # «Probar conexión»: el mismo pedido, sin las herramientas de OmniCAD
     documento = None   # sin ventana (assistant_ask): el .omnicad sobre el que trabaja, en vez de la app abierta
 
     def __init__(self, tipo, ruta="", modelo="", variante=""):
@@ -362,11 +374,23 @@ class AgenteLocal:
         self.proceso = None     # el CLI del pedido en curso (el panel lo mata al cancelar o cerrar la app)
         self.carpeta_puente = None   # la del puente.json que preparó el panel (None = la de siempre)
 
-    def version(self):
-        """`<cli> --version` (Preferencias › Probar conexión): confirma que está instalado; el login lo ve el pedido."""
-        r = correr_corto([self.ruta, "--version"], 60)
-        salida = (r.stdout or r.stderr).decode("utf-8", "replace").strip()
-        return salida.splitlines()[0][:80] if r.returncode == 0 and salida else None
+    def probar(self, espera=90):
+        """Un pedido de verdad, mínimo (Preferencias › Probar conexión): (anduvo, lo que contestó o el error). P-655:
+        encontrar el programa no dice nada de si el modelo elegido atiende."""
+        self.prueba, limite = True, time.monotonic() + espera
+        dicho = {"texto": "", "error": ""}
+
+        def al_evento(tipo, datos):
+            if tipo in dicho and not (tipo == "error" and dicho["error"]):
+                dicho[tipo] += datos
+
+        r = self.correr("Respondé solo OK.", "Respondé solo OK.", "explicar", al_evento,
+                        lambda: time.monotonic() > limite)
+        if r["motivo"] == "cancelado":
+            return False, f"{self.nombre} no respondió en {espera} s."
+        if r["motivo"] == "fin" and dicho["texto"].strip():
+            return True, dicho["texto"].strip()
+        return False, dicho["error"] or SIN_RESPUESTA
 
     # ------------------------------------------------------------ cómo se lanza cada CLI
     def argumentos(self, modo, carpeta, sistema, archivos=(), cancelado=None):
@@ -386,7 +410,7 @@ class AgenteLocal:
         if self.tipo == "claude_code":
             ruta_mcp = os.path.join(carpeta, "mcp.json")
             with open(ruta_mcp, "w", encoding="utf-8") as f:
-                json.dump({"mcpServers": {"omnicad": {"command": mcp[0], "args": mcp[1:], "env": entorno}}}, f)
+                json.dump({"mcpServers": {} if self.prueba else {"omnicad": {"command": mcp[0], "args": mcp[1:], "env": entorno}}}, f)
             argv = [self.ruta, "-p", "--output-format", "stream-json", "--verbose", "--mcp-config", ruta_mcp,
                     "--strict-mcp-config", "--tools", "", "--allowedTools", "mcp__omnicad",
                     "--permission-prompts", "none", "--append-system-prompt-file", sistema]
@@ -402,7 +426,8 @@ class AgenteLocal:
                 prompt = f.read()
             standalone = opencode_standalone(self.ruta)
             # B-2405: OpenCode 2 no espera al servidor por stdio; 1.x sí y queda como estaba
-            servidor = servidor_http(mcp, entorno, os.path.dirname(carpeta), cancelado) if standalone else None
+            servidor = (servidor_http(mcp, entorno, os.path.dirname(carpeta), cancelado)
+                        if standalone and not self.prueba else None)
             servidor = servidor or {"type": "local", "command": mcp, "environment": entorno}
             config = {"mcp": {"omnicad": {**servidor, "enabled": True, "timeout": ESPERA_HERRAMIENTA * 1000}},
                       # «*» primero: en OpenCode gana la última regla que coincide
@@ -410,6 +435,8 @@ class AgenteLocal:
                                             "permission": {"*": "deny", "omnicad_*": "allow"},
                                             # solo las de OmniCAD en el contexto: los MCP del usuario no gastan tokens
                                             "tools": {"*": False, "omnicad_*": True}}}}
+            if self.prueba:
+                config["mcp"] = {}
             ayuda = opencode_ayuda(self.ruta)
 
             def admite(opcion):      # B-2546: si la ayuda no nombra una opción (OpenCode 2), no se manda
@@ -436,6 +463,9 @@ class AgenteLocal:
                 # es la tarjeta Aplicar del panel (filtro del puente)
                 "-c", 'mcp_servers.omnicad.default_tools_approval_mode="approve"',
                 "-c", "mcp_servers.omnicad.required=true"]
+        if self.prueba:              # cada «mcp_servers…» va detrás de su «-c»
+            argv = [x for i, x in enumerate(argv)
+                    if not (x.startswith("mcp_servers.") or argv[i + 1:i + 2] and argv[i + 1].startswith("mcp_servers."))]
         argv += ["-m", self.modelo] if self.modelo else []
         argv += ["-c", f'model_reasoning_effort="{self.variante}"'] if self.variante else []   # SEGURO ya lo validó
         imagenes = [ruta for ruta, tipo in archivos if tipo == "imagen"]
@@ -547,6 +577,8 @@ class AgenteLocal:
         # «cache»: la parte de la entrada que el modelo relee de su caché (cuesta ~10 %; IA-11)
         resultado = {"motivo": "fin", "uso": {"entrada": 0, "salida": 0, "cache": 0, "costo_usd": None}}
         estado = {"pendientes": {}, "error": "", "errores": set(), "ayuda_cupo": False, "dijo": False, "tope": False}
+        if self.tipo == "opencode" and GRATIS_DE_OPENCODE.match(self.modelo):
+            raise ErrorProveedor(AVISO_SOLO_OPENCODE)
         problema, self.de_pago = estado_sesion(self.tipo, self.ruta)
         if problema:
             raise ErrorProveedor(problema)
@@ -569,7 +601,10 @@ class AgenteLocal:
                     resultado["uso"]["costo_usd"] = (resultado["uso"]["costo_usd"] or 0) + datos["costo_usd"]
             if al_evento is not None:
                 al_evento(tipo, datos)
-            if tipo == "error" and SIN_CUPO.search(datos) and not estado["ayuda_cupo"]:
+            if tipo == "error" and SOLO_OPENCODE.search(datos) and not estado["ayuda_cupo"]:
+                estado["ayuda_cupo"] = True
+                emitir("aviso", AVISO_SOLO_OPENCODE)
+            elif tipo == "error" and SIN_CUPO.search(datos) and not estado["ayuda_cupo"]:
                 estado["ayuda_cupo"] = True
                 emitir("aviso", "El modelo está saturado o sin cupo: elegí otro en «Modelo», arriba, o esperá unos "
                                 "minutos.")
@@ -659,8 +694,11 @@ class AgenteLocal:
             if not estado["error"]:
                 detalle = " ".join(errores)[-500:] or f"código de salida {proceso.returncode}"
                 emitir("error", f"{self.nombre} terminó con error: {detalle}")
-            if NO_LOGUEADO.search(" ".join(errores) + estado["error"]):
-                emitir("error", pedir_sesion(self.nombre, AGENTES[self.tipo][1]))
+            comando = AGENTES[self.tipo][1]
+            sesion = pedir_sesion(self.nombre, comando)
+            if (NO_LOGUEADO.search(" ".join(errores) + estado["error"])      # y no es otra cosa que ya se reconoce
+                    and en_criollo(estado["error"], self.nombre, comando) in (None, sesion)):
+                emitir("error", sesion)
             resultado["motivo"] = "error"
         elif not estado["dijo"]:                       # B-2536: que no quede mudo
             emitir("aviso", SIN_RESPUESTA)

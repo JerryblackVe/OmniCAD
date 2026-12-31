@@ -9,7 +9,6 @@ dependen de la nube o de licencias (Tokens, Red, Recopilación de datos…) no s
 """
 import functools
 import json
-import subprocess
 import sys
 import threading
 import unicodedata
@@ -28,6 +27,7 @@ from .. import NOMBRE_APP
 from .. import registro_uso
 from ..asistente import config as config_asistente
 from ..asistente import modelos
+from ..asistente.mensajes import en_criollo
 from ..asistente.proveedores.agente_local import AGENTES, SIN_MEMORIA, AgenteLocal, codex_de_la_store, ejecutable
 from ..api import espacio_trabajo as espacio
 from ..api.errores import ErrorAPI
@@ -1553,6 +1553,8 @@ class DialogoPreferencias(QDialog):
         c.lineEdit().setPlaceholderText(c.itemText(0))      # Codex: el de su config, que recién ahora se sabe
         for m in resultado["modelos"]:
             c.addItem(m, m)
+        from .asistente_partes import poner_en_gris
+        poner_en_gris(c, resultado.get("no_van") or [])
         c.setEditText(texto)
         c.blockSignals(False)
         n = len(resultado["modelos"])
@@ -1621,14 +1623,14 @@ class DialogoPreferencias(QDialog):
         emitir = self.conexion_probada.emit      # B-1591: el hilo no guarda `self`
 
         def probar():
-            if isinstance(proveedor, AgenteLocal):   # sin gastar cupo: que esté instalado (el login lo dice el pedido)
+            if isinstance(proveedor, AgenteLocal):   # P-655: un pedido de verdad, no solo que el programa esté
                 try:
-                    version = proveedor.version()
-                except (OSError, subprocess.SubprocessError) as e:
-                    version, error = None, e
-                else:
-                    error = "no respondió a --version"
-                emitir(f"✓ Encontrado: {version}." if version else f"✗ {proveedor.nombre} {error}.")
+                    anduvo, texto = proveedor.probar()
+                except Exception as e:  # noqa: BLE001 — ErrorProveedor o cualquier falla rara: se muestra igual
+                    anduvo, texto = False, str(e)
+                comando = AGENTES[proveedor.tipo][1]
+                emitir(f"✓ Conectó: el modelo respondió «{texto[:40]}»." if anduvo else
+                       f"✗ {en_criollo(texto, proveedor.nombre, comando) or texto[:200]}")
                 return
             try:
                 r = proveedor.responder("", [{"rol": "usuario", "contenido": [

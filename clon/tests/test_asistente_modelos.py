@@ -58,7 +58,8 @@ def cli(monkeypatch, tmp_path):
 def test_opencode_lista_modelos_y_variantes_sin_shell_y_con_timeout(cli):
     cli.salidas = {"models": OPENCODE}
     r = modelos.modelos_disponibles("opencode")
-    assert r["modelos"] == ["opencode/beam-free", "opencode/big-pickle", "openai/gpt-6.1-sol"]
+    assert r["modelos"] == ["opencode/big-pickle", "openai/gpt-6.1-sol", "opencode/beam-free"]
+    assert r["no_van"] == ["opencode/beam-free"]                      # P-655: van al final y en gris
     assert r["variantes"]["opencode/beam-free"] == ["low", "medium", "high"] and r["variantes"]["opencode/big-pickle"] == []
     assert r["fabrica"] == "" and r["motivo"] == ""
     argv, espera = cli.llamadas[0]

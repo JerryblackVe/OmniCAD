@@ -273,6 +273,7 @@ class SeccionIA(QWidget):
         self.modelo.addItem("El de siempre", "")
         for n in nombres:
             self.modelo.addItem(n.removeprefix("opencode/"), n)       # P-654: el prefijo repetido cortaba el nombre
+        poner_en_gris(self.modelo, self._lista.get("no_van") or [])
         self.modelo.setCurrentIndex(max(self.modelo.findData(elegido), 0))
         fabrica = config.PROVEEDORES[self.proveedor][2]
         motivo = self._lista["motivo"] if self._pedido and self._pedido[0] == self.proveedor else ""
@@ -376,6 +377,15 @@ class SeccionIA(QWidget):
     def showEvent(self, e):
         super().showEvent(e)
         self.mostrar()
+
+
+def poner_en_gris(combo, no_van):
+    """P-655: los modelos que esa IA rechaza desde OmniCAD se ven, pero no se pueden elegir."""
+    for m in no_van:
+        i = combo.findData(m)
+        if i >= 0:
+            combo.model().item(i).setEnabled(False)
+            combo.setItemData(i, "No disponible: OpenCode no lo deja usar desde OmniCAD.", Qt.ToolTipRole)
 
 
 class TarjetaFaltaIA(QFrame):

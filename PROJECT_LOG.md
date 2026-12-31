@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-31 · P-655 (0.5.4).** Asistente con OpenCode: sus modelos gratis rechazan pedidos de OmniCAD; quedan en gris, el error sale una vez con el motivo real y «Probar conexión» pide algo de verdad al modelo. Pruebas en `test_asistente_agente_local.py` y `test_asistente_ventana.py`.
 - **2026-12-31 · P-654 (0.5.4).** Asistente: el desplegable «Modelo» es más ancho y no repite «opencode/», que cortaba el nombre. Prueba en `test_asistente_ventana.py`.
 - **2026-12-31 · P-653.** La flecha del corte de «Ver adentro» queda fija a la pieza al girar la vista (video de Gerardo); de frente se arrastra por la pantalla. Prueba en `test_p645_menu_vista.py`.
 - **2026-12-31 · P-652 (0.5.4).** La tarjeta de «Ver adentro», «Separar» y «Solo esto» se corre al costado si el Asistente suelto le queda encima. Prueba en `test_asistente_ventana.py`.

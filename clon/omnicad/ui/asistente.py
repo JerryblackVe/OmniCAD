@@ -614,6 +614,7 @@ class PanelAsistente(QDockWidget):
         self.comparaciones = []         # antes y después de este chat, achicados, para el historial
         self._aviso_ocupado = False
         self._uso = None
+        self._error_dicho = None        # el error de este pedido que ya se explicó
         self._sesiones = {}             # modo suscripción: id del chat de cada CLI, para seguir la conversación
         self._puente_vivo = None        # el puente por donde entra el CLI durante el pedido
         self._puente_temporal = False   # lo encendió el pedido (Preferencias › General lo tenía apagado)
@@ -1046,7 +1047,8 @@ class PanelAsistente(QDockWidget):
             agente = self.trabajo.args[0] if self.trabajo else None
             self._decir_error(datos, *(AGENTES[agente.tipo][:2] if isinstance(agente, AgenteLocal) else ("", "")))
         elif tipo == "aviso":
-            self._agregar_texto(f"⚠ {datos}", "aviso")
+            if not self._error_dicho:        # P-655: el error ya salió en castellano y con qué hacer
+                self._agregar_texto(f"⚠ {datos}", "aviso")
         elif tipo == "uso":
             u = self._uso
             for k in ("entrada", "salida", "cache"):
@@ -1058,6 +1060,9 @@ class PanelAsistente(QDockWidget):
     def _decir_error(self, texto, nombre="", comando=""):
         """El error en castellano y con qué hacer; el original queda al pasar el mouse (B-2541)."""
         frase = mensajes.en_criollo(texto, nombre, comando)
+        if self._error_dicho and self._error_dicho in (frase, texto):
+            return                           # el mismo, dicho dos veces
+        self._error_dicho = frase
         etiqueta = self._agregar_texto(f"⚠ {frase or texto}", "error")
         if frase:
             etiqueta.setToolTip(texto)
@@ -1301,7 +1306,7 @@ class PanelAsistente(QDockWidget):
             self._agregar_texto(f"⚠ El pedido es muy largo ({len(texto)} caracteres; el máximo es {TOPE_PEDIDO}). "
                                 "No se mandó.", "error")
             return False
-        prefs = self.ventana.prefs
+        prefs, self._error_dicho = self.ventana.prefs, None
         try:
             proveedor = self.crear_proveedor(config_de(prefs))
         except ErrorProveedor as e:
