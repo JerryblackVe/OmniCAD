@@ -10,6 +10,10 @@ resaltarlo (Kx3: un punto, una polilínea o triángulos).
 from itertools import product
 
 import numpy as np
+from OCP.BRepTools import BRepTools
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_WIRE
+from OCP.TopExp import TopExp_Explorer
+from OCP.TopoDS import TopoDS
 
 from . import consultas
 from . import referencias as refs
@@ -43,6 +47,28 @@ def de_arista(arista, poli):
     return [rasgo("punto", f["medio"], None, "El medio de este borde")], None
 
 
+def centros_de_agujeros(caras):
+    """Centros de los círculos que son borde de un agujero: un contorno interior de una cara plana."""
+    centros = []
+    for cara in caras:
+        if refs.firma_cara(cara)["geom"] != "plano":
+            continue
+        afuera = BRepTools.OuterWire_s(cara)
+        hilos = TopExp_Explorer(cara, TopAbs_WIRE)
+        while hilos.More():
+            hilo = TopoDS.Wire(hilos.Current())
+            hilos.Next()
+            if hilo.IsSame(afuera):
+                continue
+            aristas = TopExp_Explorer(hilo, TopAbs_EDGE)
+            while aristas.More():
+                arista = TopoDS.Edge(aristas.Current())
+                aristas.Next()
+                if refs.firma_arista(arista)["geom"] == "circulo":
+                    centros.append(np.asarray(consultas.eje_de_curva_circular(arista)[0], float))
+    return centros
+
+
 def de_cara(cara, triangulos):
     """La cara como se la junta: plana, redonda (su eje) o, si es curva, su centro."""
     f = refs.firma_cara(cara)
@@ -73,7 +99,7 @@ def de_caja(mn, mx):
             n = np.zeros(3)
             n[eje] = signo
             caras.append(rasgo("plano", c.mean(0), n, "Esta cara", c[[0, 1, 3, 0, 3, 2]]))
-            puntos.append(rasgo("punto", c.mean(0), None, "El centro de esta cara"))
+            puntos.append(rasgo("punto", c.mean(0), n, "El centro de esta cara"))
     return puntos, lineas, caras
 
 
@@ -124,7 +150,7 @@ def juntar(a, b):
         raise ValueError(NO_SE_PUEDE[ca, cb])
     eje = b["d"] if cb != "punto" else a["d"] if ca != "punto" else Z
     primeras = [np.identity(4)]
-    if ca == "plano" and cb == "plano":
+    if cb == "plano" and (ca == "plano" or ca == "punto" and a["d"] is not None):    # el centro de una cara es esa cara
         primeras = [_entre(a["d"], -eje, pa)]
     elif ca == "linea" and cb == "linea":
         s = 1.0 if a["d"] @ eje >= 0 else -1.0
@@ -135,10 +161,8 @@ def juntar(a, b):
             acostada = _perpendicular(eje)
         primeras = [_entre(a["d"], acostada / np.linalg.norm(acostada), pa)]
     falta = pb - pa                                   # el giro deja fijo el punto de `a`
-    if cb == "plano":
-        traslados = [eje * float(falta @ eje)]
-        if ca == "plano":
-            traslados.append(falta)
+    if cb == "plano":                                 # una parte suelta va adonde se tocó; cara con cara se arrima
+        traslados = [eje * float(falta @ eje), falta] if ca == "plano" else [b["toque"] - pa if "toque" in b else eje * float(falta @ eje)]
     elif cb == "linea":
         traslados = [falta - eje * float(falta @ eje)]
         if ca == "linea":          # los medios juntos; si ahí no entra (un perno en su agujero), sin correrlo a lo largo
@@ -170,3 +194,29 @@ def dar_vuelta(union, clase, vertices):
         v = vertices @ m[:3, :3].T + m[:3, 3]
         m = _corrimiento(u * float(p @ u - (v @ u).min())) @ m
     return m
+
+
+def lugares(eje, propios, obstaculos, cara, tope=150):
+    """Corrimientos sobre el plano de normal `eje` para buscarle lugar libre a una pieza de vértices `propios`, del más
+    corto al más largo: pegada a cada `obstaculo` (sus vértices), al borde de la `cara` (sus vértices, o None si es la
+    cama) y en una grilla sobre ella. El centro de la pieza no sale de la cara."""
+    u = _perpendicular(eje)
+    base = np.array([u, np.cross(eje, u)])
+    mio = propios @ base.T
+    mn, mx = mio.min(0), mio.max(0)
+    centro = (mn + mx) / 2
+    opciones = [{0.0} for _ in range(2)]
+    cajas = [(q.min(0), q.max(0)) for q in (o @ base.T for o in obstaculos)]
+    for omn, omx in cajas:
+        for k in range(2):
+            opciones[k] |= {float(omn[k] - mx[k]), float(omx[k] - mn[k])}
+    lo, hi = np.full(2, -np.inf), np.full(2, np.inf)
+    if cara is not None:
+        en_cara = cara @ base.T
+        lo, hi = en_cara.min(0), en_cara.max(0)
+        for k in range(2):
+            opciones[k] |= {float(lo[k] - mn[k]), float(hi[k] - mx[k]),
+                            *(np.linspace(lo[k], hi[k], 7) - centro[k]).tolist()}
+    ejes = [[x for x in opciones[k] if lo[k] - 1e-6 <= centro[k] + x <= hi[k] + 1e-6] for k in range(2)]
+    pares = sorted(product(*ejes), key=lambda p: p[0] ** 2 + p[1] ** 2)[:tope]
+    return [np.array(p) @ base for p in pares if p != (0.0, 0.0)]

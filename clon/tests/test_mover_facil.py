@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
 """«Mover fácil»: arrastrar la pieza entera con imanes y freno, subir, girar, medir, Apoyar, Copiar, Unir y un solo
 deshacer, con mouse y teclado simulados sobre el visor (nunca el cursor real)."""
+import sys
+
 import numpy as np
 import pytest
-from PySide6.QtCore import QEvent, QPointF, QSettings, Qt
+from PySide6.QtCore import QEvent, QPointF, QRect, QSettings, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -646,6 +648,9 @@ def _escribir_en_tarjeta(p, clave, texto):
     campo = p.widgets[clave]
     campo.setFocus()
     campo.selectAll()
+    if not texto:                      # borrar el campo
+        campo.clear()
+        p._calcular_previa()
     for letra in texto:
         QTest.keyClicks(campo, letra)
         p._calcular_previa()           # como cuando vence la espera entre tecla y tecla
@@ -724,3 +729,125 @@ def test_un_mover_comun_o_cambiado_lo_edita_mover_copiar(abrir):
     assert comando_para(OpMover("b", "Mover fácil1", **base)).CLAVE == "mover_facil"
     for cambio in ({"dx": "ancho * 2"}, {"pivote_xyz": [0, 0, 0]}, {"cuerpos": [PIEZA, BASE]}):
         assert comando_para(OpMover("c", "Mover fácil1", **(base | cambio))).CLAVE != "mover_facil", cambio
+
+
+def _cara_arriba(c, donde):
+    """La cara de arriba de la base, tocada en `donde` (x, y)."""
+    cara = next(r for r in c.rasgos_de(BASE)[2] if r["clase"] == "plano" and r["d"][2] > 0.9)
+    return cara | {"toque": np.array([donde[0], donde[1], cara["p"][2]])}
+
+
+def _centro_del_costado(c):
+    return next(r for r in c.rasgos_de(PIEZA)[0] if r["texto"] == "El centro de esta cara" and r["d"][0] > 0.9)
+
+
+def _encima(alto=15, largo=20, ancho=20):
+    def poner(s):
+        assert api.llamar(s, "create_box", {"length": largo, "width": ancho, "height": alto, "z": 10, "name": "Otra"})["ok"]
+    return poner
+
+
+def test_juntar_va_adonde_se_toco(abrir):
+    _v, _p, c = abrir()
+    c.elegir(PIEZA)
+    for a in (_centro_del_costado(c), next(r for r in c.rasgos_de(PIEZA)[0] if r["texto"] == "Esta esquina"
+                                          and r["p"][2] < 1 and r["p"][0] > 80 and r["p"][1] > 0)):
+        pos, union, motivo = c.resultado_de_juntar(a, _cara_arriba(c, (8, 4)))
+        assert pos is not None, motivo
+        assert np.allclose(union[0], (8, 4, 10), atol=0.01), a["texto"]
+        assert np.isclose(mf.caja(c.pieza, pos)[0][2], 10, atol=0.01) and c.tocando(pos)
+
+
+def test_juntar_con_el_lugar_ocupado_busca_al_lado_sobre_la_misma_cara(abrir):
+    _v, _p, c = abrir(extra=_encima())
+    c.elegir(PIEZA)
+    pos, _union, motivo = c.resultado_de_juntar(_centro_del_costado(c), _cara_arriba(c, (0, 0)))
+    assert pos is not None, motivo
+    mn, mx = mf.caja(c.pieza, pos)
+    assert np.isclose(mn[2], 10, atol=0.01), "queda apoyada, no flotando"
+    assert not any(mf.chocan(c.pieza, pos, o) for o in c.otras()) and c.tocando(pos)
+    assert -20 <= (mn[0] + mx[0]) / 2 <= 20 and -15 <= (mn[1] + mx[1]) / 2 <= 15
+
+
+def test_juntar_sin_lugar_en_la_cara_no_mueve_y_lo_dice(abrir):
+    _v, _p, c = abrir(extra=_encima(largo=90, ancho=80))
+    c.elegir(PIEZA)
+    a, b = _centro_del_costado(c), _cara_arriba(c, (0, 0))
+    assert c.resultado_de_juntar(a, b) == (None, None, "No hay lugar libre en esa cara: no la moví")
+
+
+def _placa(s):
+    assert api.llamar(s, "create_cylinder", {"diameter": 8, "height": 30, "x": 80, "z": -5, "name": "broca"})["ok"]
+    assert api.llamar(s, "boolean_operation", {"target": PIEZA, "tools": ["broca"], "operation": "cut"})["ok"]
+
+
+def test_el_borde_de_una_pieza_con_agujero_son_sus_aristas(abrir, monkeypatch):
+    v, _p, c = abrir(extra=_placa)
+    capas = {}
+    monkeypatch.setattr(v.visor, "set_capa", lambda nombre, datos: capas.__setitem__(nombre, datos))
+    c.elegir(PIEZA)
+    dibujadas = np.asarray(capas["mover_facil_elegida"][0][1]).reshape(-1, 6)
+    propias = {tuple(np.round(s, 3)) for s in np.asarray(c._aristas[PIEZA], float).reshape(-1, 6)}
+    assert len(dibujadas) and all(tuple(np.round(s, 3)) in propias for s in dibujadas)
+
+
+def test_inclinar_apoyada_en_otra_sube_lo_justo(abrir):
+    _v, _p, c = abrir()
+    c.elegir(PIEZA)
+    c.escribir(np.array([-80.0, 0, 10, 0, 0, 0]))                  # parada sobre la base
+    assert c.girar(15, 0)
+    assert not any(mf.chocan(c.pieza, c.pos, o) for o in c.otras())
+    assert 10 - 0.01 <= c.altura(c.pos) <= 10.1 and np.isclose(c.altura(c.pos), round(c.altura(c.pos), 2)) and c.cartel == "La subí para que entre el giro"
+
+
+def _rect_pieza(v, c):
+    mn, mx = mf.caja(c.pieza, c.pos)
+    q = [v.visor.proyectar((x, y, z)) for x in (mn[0], mx[0]) for y in (mn[1], mx[1]) for z in (mn[2], mx[2])]
+    xs, ys = [p.x() for p in q], [p.y() for p in q]
+    return QRect(int(min(xs)), int(min(ys)), int(max(xs) - min(xs)), int(max(ys) - min(ys)))
+
+
+def test_la_barra_tiene_lugar_fijo_y_no_tapa_la_pieza(abrir):
+    v, _p, c = abrir()
+    lugares = []
+    for pieza in (PIEZA, BASE, PIEZA):
+        c.elegir(pieza)
+        lugares.append(c.barra.pos())
+        assert not c.barra.geometry().intersects(_rect_pieza(v, c))
+    assert lugares[0] == lugares[1] == lugares[2]
+    abajo = lugares[0].y()
+    c.elegir(PIEZA)
+    c.escribir(np.array([-45.0, -(abajo - v.visor.height() / 2) / v.visor.px_por_mm() - 10, 0, 0, 0, 0]))
+    assert c.barra.y() < abajo and not c.barra.geometry().intersects(_rect_pieza(v, c))
+
+
+def test_punto_de_giro_fuera_vuelve_y_en_un_agujero_va_a_su_centro(abrir):
+    v, _p, c = abrir(extra=_placa)
+    c.elegir(PIEZA)
+    c.poner_pivote((90, 10, 15))
+    antes = c.pivote.copy()
+    _arrastrar(v, v.visor.proyectar(c.centro_giro()), v.visor.proyectar((120, 40, 0)))
+    assert np.allclose(c.pivote, antes) and c.cartel.startswith("Va en una esquina")
+    _arrastrar(v, v.visor.proyectar(c.centro_giro()), v.visor.proyectar((82.5, 1.5, 15)))
+    assert c.cartel == "El centro del agujero" and np.allclose(c.centro_giro()[:2], (80, 0), atol=0.01)
+
+
+@pytest.mark.parametrize("escrito", ["", "0", "-5", "1e9", "hola"])
+def test_valores_raros_en_cada_campo(abrir, escrito, monkeypatch):
+    _v, p, c = abrir()
+    c.elegir(PIEZA)
+    fallas = []
+    monkeypatch.setattr(sys, "excepthook", lambda *e: fallas.append(e))
+    for clave in ("dx", "dy", "altura", "giro", "rx", "ry"):
+        _escribir_en_tarjeta(p, clave, escrito)
+        if escrito in ("", "hola", "1e9") or (escrito == "-5" and clave == "altura"):
+            assert p.mensaje.text() and not p.boton_ok.isEnabled(), clave
+        c.escribir(np.zeros(6))
+        p._calcular_previa()
+    for modo in ("plano", "altura", "giro"):
+        c.modo = modo
+        aplicado = c.escribir_medida(escrito)
+        assert aplicado == (escrito in ("0", "-5") and not (modo == "altura" and escrito == "-5")), modo
+        assert aplicado or c.cartel
+        c.escribir(np.zeros(6))
+    assert not fallas
