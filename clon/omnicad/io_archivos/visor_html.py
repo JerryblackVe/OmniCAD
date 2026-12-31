@@ -21,6 +21,7 @@ from .exportar import ErrorExportacion, _es_malla, _indexados
 from .gltf import _props
 
 CAMAS = (180, 220, 256, 300)
+_TOPE_ORDEN_S = 20.0     # s como máximo para calcular el orden de armado
 _AREA_FINA = 40.0       # mm² de pared fina a partir de los que se avisa
 _LOGO = Path(__file__).resolve().parents[1] / "recursos" / "omnicad.svg"
 
@@ -183,7 +184,7 @@ const TARJETA={
    <div class="fila"><input type="range" data-r="corte" min="0" max="100" value="${corte.pos*100}" aria-label="Dónde cortar"></div><small>En verde, lo que el corte abre.</small>`,
  Separar:()=>`<h2>Separar las piezas</h2><div class="fila">Juntas<input type="range" data-r="sep" min="0" max="100" value="${sep*100}" aria-label="Cuánto separar">Separadas</div>`,
  Armar:()=>{const q=PIEZAS[ORDEN[paso-1]];return`<h2>Cómo se arma</h2><div class="fila">${boton('◀ Atrás','menos')}${boton(andando?'Parar':'▶ Armar todo','play',0,'style="" data-p')}${boton('Siguiente ▶','mas')}</div>
-   <small>Paso ${paso} de ${ORDEN.length}: <b>${esc(q.n)}</b>${q.trabada?' (va enroscada, a presión o girando: no entra derecho)':''}<br>Orden calculado con movimientos rectos.</small><div class="fila">${boton('Guía con lista de lo que hace falta · más adelante','','',"disabled")}</div>`},
+   <small>Paso ${paso} de ${ORDEN.length}: <b>${esc(q.n)}</b>${q.trabada?' (revisala: puede ir enroscada, a presión o girando)':''}<br>Orden calculado con movimientos rectos.</small><div class="fila">${boton('Guía con lista de lo que hace falta · más adelante','','',"disabled")}</div>`},
  Imprimir:()=>{const q=PIEZAS[imp.pieza],m=puesta(q).medidas,entra=m[0]<=imp.cama&&m[1]<=imp.cama,o=q.imp[imp.giro]||{estado:'sin',titulo:'No se calculó',lineas:[]};
    return`<h2>¿Se puede imprimir?</h2>
    <div class="fila"><select data-s="pieza" aria-label="Pieza">${PIEZAS.map((x,i)=>`<option value="${i}" ${i===imp.pieza?'selected':''}>${esc(x.n)}</option>`).join('')}</select>
@@ -210,8 +211,8 @@ document.body.onclick=e=>{const b=e.target.closest('button');if(!b)return;
   else if(a==='cerrar')elegido=null;
   else if(a==='copiar'){elegido.texto=$('pedido').value;const s=mensaje();
     const listo=ok=>{$('hecho').textContent=ok?'Copiado: '+s:'Copialo a mano: '+s};
-    const viejo=()=>{const t=document.createElement('textarea');t.value=s;document.body.appendChild(t);t.select();let ok=false;try{ok=document.execCommand('copy')}catch(x){}t.remove();listo(ok)};
-    navigator.clipboard?navigator.clipboard.writeText(s).then(()=>listo(1),viejo):viejo();return}
+    const t=document.createElement('textarea');t.value=s;document.body.appendChild(t);t.select();let ok=false;try{ok=document.execCommand('copy')}catch(x){}t.remove();listo(ok);
+    if(!ok&&navigator.clipboard)navigator.clipboard.writeText(s).then(()=>listo(1),()=>{});return}
   pinta()};
 document.body.oninput=e=>{const r=e.target.dataset.r;if(!r){if(e.target.id==='pedido')elegido.texto=e.target.value;return}
   const v=e.target.value/100;
@@ -304,6 +305,18 @@ def _resultado(sim, finas, espesor, cerrado):
     return "ok", "Se imprime, con zonas rugosas" if rugosas else "Lista para imprimir sin soportes", lineas
 
 
+def _probar(dibujo, clave, fina, espesor, cerrado, hasta):
+    """La simulación de una pieza apoyada como dice `clave`, lista para la página."""
+    giro = np.array(rv.ORIENTACIONES[clave][1], float)
+    girada = dibujo["v"] @ giro.T
+    sim = rv.simular_impresion(girada, dibujo["i"], hasta=hasta) if cerrado else None
+    estado, titulo, lineas = _resultado(sim, fina, espesor, cerrado)
+    rojo = rv.triangulos_en_zonas(girada, dibujo["i"], sim) @ giro if sim else []
+    return {"estado": estado, "titulo": titulo, "lineas": lineas, "rojo": _sopa(rojo),
+            "medidas": [round(float(x), 1) for x in np.ptp(girada, axis=0)],
+            "cortada": bool(sim and not sim["completa"])}
+
+
 def _revisar_piezas(piezas, cuerpos, dibujos, espesor_minimo, tope_s):
     """Completa `imp`, `giros`, `mejor` y `fino` de cada pieza. Devuelve los nombres a revisar y si alcanzó el tiempo.
     Primero todas «como están» y en su mejor orientación; lo que sobre del tiempo va a las otras dos."""
@@ -314,7 +327,7 @@ def _revisar_piezas(piezas, cuerpos, dibujos, espesor_minimo, tope_s):
         if time.monotonic() < hasta:
             try:
                 informe = rv.revisar_impresion(c.forma, espesor_minimo=espesor_minimo, muestras=3000, max_problemas=0)
-            except geo.ErrorGeometria:
+            except Exception:  # noqa: BLE001 — una forma rara no puede impedir que se arme la página
                 pass
         puntos = informe["puntos_finos"] if informe else np.zeros((0, 3))
         # unas pocas muestras sueltas son filos o crestas de rosca, no una pared: hace falta un área que se note
@@ -326,7 +339,10 @@ def _revisar_piezas(piezas, cuerpos, dibujos, espesor_minimo, tope_s):
             chicos = rv.subdividir(d["v"][d["i"]], 2.0, 120_000)
             lejos = cKDTree(puntos).query(chicos.mean(1), distance_upper_bound=2.0)[0]
             pieza["fino"] = _sopa(chicos[np.isfinite(lejos)][:8000])
-        pieza["mejor"] = rv.mejor_orientacion(d["v"], d["i"]) if time.monotonic() < hasta else "parada"
+        try:
+            pieza["mejor"] = rv.mejor_orientacion(d["v"], d["i"]) if time.monotonic() < hasta else "parada"
+        except Exception:  # noqa: BLE001
+            pieza["mejor"] = "parada"
         pieza["giros"] = list(dict.fromkeys(["parada", "canto", "vuelta", pieza["mejor"]]))
     incompleto = False
     for tanda in (("parada",), ("mejor",), ("canto", "vuelta")):
@@ -340,14 +356,11 @@ def _revisar_piezas(piezas, cuerpos, dibujos, espesor_minimo, tope_s):
                                            "lineas": ["Se acabó el tiempo de cálculo."], "rojo": ""}
                     incompleto = True
                     continue
-                giro = np.array(rv.ORIENTACIONES[clave][1], float)
-                girada = d["v"] @ giro.T
-                sim = rv.simular_impresion(girada, d["i"], hasta=hasta) if cerrado else None
-                estado, titulo, lineas = _resultado(sim, fina, espesor, cerrado)
-                incompleto = incompleto or bool(sim and not sim["completa"])
-                rojo = rv.triangulos_en_zonas(girada, d["i"], sim) @ giro if sim else []
-                pieza["imp"][clave] = {"estado": estado, "titulo": titulo, "lineas": lineas, "rojo": _sopa(rojo),
-                                       "medidas": [round(float(x), 1) for x in np.ptp(girada, axis=0)]}
+                try:
+                    pieza["imp"][clave] = _probar(d, clave, fina, espesor, cerrado, hasta)
+                    incompleto = incompleto or pieza["imp"][clave].pop("cortada")
+                except Exception:  # noqa: BLE001 — se avisa en la página y sigue con las demás
+                    pieza["imp"][clave] = {"estado": "sin", "titulo": "No se pudo calcular", "lineas": [], "rojo": ""}
     a_revisar = []
     for pieza in piezas:
         actual, mejor = pieza["imp"]["parada"], pieza["imp"][pieza["mejor"]]
@@ -401,7 +414,7 @@ def escribir_visor(cuerpos, ruta, titulo, propiedades=None, *, simular=True, cam
     hi = np.max([d["caja"][1] for d in dibujos], axis=0)
     medidas = [round(float(x), 3) for x in hi - lo]
     orden, direcciones, trabadas = rv.orden_de_armado([(d["v"], d["i"]) for d in dibujos],
-                                                     hasta=time.monotonic() + tope_s)
+                                                     hasta=time.monotonic() + _TOPE_ORDEN_S)
     hueco = 0.12 * float(np.linalg.norm(hi - lo))
     for i, (pieza, corrida) in enumerate(zip(piezas, _separacion(dibujos, orden, direcciones, hueco), strict=True)):
         pieza["x"], pieza["trabada"] = [round(float(x), 2) for x in corrida], i in trabadas

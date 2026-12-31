@@ -1169,7 +1169,8 @@ def simular_impresion(vertices, caras, *, angulo_voladizo=45.0, hasta=None):
     tris = v[np.asarray(caras, int)]
     lo, hi = tris.reshape(-1, 3).min(0), tris.reshape(-1, 3).max(0)
     alto = float(hi[2] - lo[2])
-    p = float(np.clip(max(hi[:2] - lo[:2]) / 700, 0.12, 0.6))
+    ancho = float(max(hi[:2] - lo[:2]))
+    p = max(float(np.clip(ancho / 700, 0.12, 0.6)), ancho / 1600)         # piezas enormes: la grilla no crece más
     h = max(alto / _CAPAS_MAX, 4 * p, 0.4)
     origen = lo[:2] - 2 * p
     forma = tuple(int(x) for x in np.ceil((hi[:2] - lo[:2]) / p).astype(int)[::-1] + 4)

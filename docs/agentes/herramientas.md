@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-515 herramientas en 16 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+512 herramientas en 16 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -24,7 +24,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
-| [avanzado](#grupo-avanzado) | 75 | Cualquier operación, receta, código y guía. |
+| [avanzado](#grupo-avanzado) | 72 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 9 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
 | [dev](#grupo-dev) | 5 | Desarrollo del programa (en el MCP, solo con --dev; en la CLI, `omnicad dev`). |
@@ -6611,9 +6611,6 @@ Cualquier operación, receta, código y guía.
 | [`get_worst_freezes`](#get_worst_freezes) | no | Mayores bloqueos de ventana de todas las sesiones locales recientes, sobre bloqueo_ui_ms: duración, CPU, comando, acción, diálogo y culpable. |
 | [`mark_usage_event`](#mark_usage_event) | no | Agrega un marcador al registro local desde la IA. La etiqueta se guarda solo como slug corto (letras, números, punto, guion y guion bajo). |
 | [`build_usage_report`](#build_usage_report) | no | Arma un informe Markdown de una sesión del registro local en su carpeta: resumen, hallazgos, línea de tiempo y filas sugeridas. |
-| [`plugin_cortar_unir__split_and_connect`](#plugin_cortar_unir__split_and_connect) | sí | Parte una pieza con un plano o una línea de boceto y le pone conectores que se imprimen sin soportes (clavija_suelta = tarugo suelto, clavija_integral = perno fijo, iman = bolsillos para imanes, cruz = llave en cruz suelta, lengueta = lengüeta y ranura, llave_suelta = mariposa suelta, riel = riel de cola de milano, bayoneta, encastre = encastre con dedos, propio = un cuerpo tuyo como conector). |
-| [`plugin_cortar_unir__connect_bodies`](#plugin_cortar_unir__connect_bodies) | sí | Pone conectores que se imprimen sin soportes entre dos cuerpos que se tocan en una cara plana (clavija_suelta = tarugo suelto, clavija_integral = perno fijo, iman = bolsillos para imanes, cruz = llave en cruz suelta, lengueta = lengüeta y ranura, llave_suelta = mariposa suelta, riel = riel de cola de milano, bayoneta, encastre = encastre con dedos, propio = un cuerpo tuyo como conector). |
-| [`plugin_cortar_unir__check_joint_printability`](#plugin_cortar_unir__check_joint_printability) | no | Dice si un conector se imprime sin soportes: el ángulo de cada cara contra la vertical con la cara de corte hacia arriba, y el tope de 45°. |
 
 ### `list_operation_types`
 
@@ -7341,57 +7338,6 @@ Arma un informe Markdown de una sesión del registro local en su carpeta: resume
 - Parámetros:
   - `session` (texto; opcional, por defecto `null`): id de sesión; vacío = la última.
 - CLI: `omnicad call build_usage_report --doc pieza.omnicad`
-
-### `plugin_cortar_unir__split_and_connect`
-
-Parte una pieza con un plano o una línea de boceto y le pone conectores que se imprimen sin soportes (clavija_suelta = tarugo suelto, clavija_integral = perno fijo, iman = bolsillos para imanes, cruz = llave en cruz suelta, lengueta = lengüeta y ranura, llave_suelta = mariposa suelta, riel = riel de cola de milano, bayoneta, encastre = encastre con dedos, propio = un cuerpo tuyo como conector). Es un solo paso del timeline.
-
-- Modifica el documento: sí, es un paso de deshacer.
-- Parámetros:
-  - `cut` (objeto o texto; obligatorio): el corte: un plano ("XY", un plano de construcción) o una línea recta de boceto ({"sketch": "Boceto1", "curve": 3}, donde curve es el id de la línea dentro del boceto).
-  - `piece` (texto; opcional, por defecto `""`): id o nombre de la pieza; vacío = el único sólido del documento.
-  - `joint_type` ("clavija_suelta" | "clavija_integral" | "iman" | "cruz" | "lengueta" | "llave_suelta" | "riel" | "bayoneta" | "encastre" | "propio"; opcional, por defecto `"clavija_suelta"`): el tipo de unión (clavija_suelta, clavija_integral, iman, cruz, lengueta, llave_suelta, riel, bayoneta, encastre o propio).
-  - `width` (número o expresión; opcional, por defecto `"8 mm"`): diámetro del tarugo, el perno o el imán; ancho de la cola de milano o largo de la cruz, en mm.
-  - `depth` (número o expresión; opcional, por defecto `"8 mm"`): cuánto entra el conector en cada parte (del imán, su espesor), en mm.
-  - `clearance` (número o expresión; opcional, por defecto `null`): holgura por lado en mm; vacío = la calibrada en Preferencias, o 0,10 mm si no la calibraste.
-  - `position` (número o expresión; opcional, por defecto `"0 mm"`): cuánto se corre el plano a lo largo de su normal, en mm (con una línea de boceto, corre también el plano de esa línea).
-  - `count` (entero; opcional, por defecto `2`): cuántos conectores se ponen en la sección, de 1 a 12 (no vale para riel ni mariposa).
-  - `points` (lista; opcional, por defecto `null`): puntos elegidos (vértices o puntos de boceto) donde va cada conector; vacío = se reparten solos.
-  - `connector` (texto; opcional, por defecto `""`): con joint_type propio, id o nombre del cuerpo que se usa de conector.
-  - `swap` (true/false; opcional, por defecto `false`): pone el saliente en la otra parte.
-  - `spacing` (número o expresión; opcional, por defecto `"0 mm"`): distancia entre centros en mm; 0 = se reparten solos; con un valor quedan en fila a esa distancia.
-- CLI: `omnicad call plugin_cortar_unir__split_and_connect --doc pieza.omnicad cut=…`
-
-### `plugin_cortar_unir__connect_bodies`
-
-Pone conectores que se imprimen sin soportes entre dos cuerpos que se tocan en una cara plana (clavija_suelta = tarugo suelto, clavija_integral = perno fijo, iman = bolsillos para imanes, cruz = llave en cruz suelta, lengueta = lengüeta y ranura, llave_suelta = mariposa suelta, riel = riel de cola de milano, bayoneta, encastre = encastre con dedos, propio = un cuerpo tuyo como conector). Es un solo paso del timeline.
-
-- Modifica el documento: sí, es un paso de deshacer.
-- Parámetros:
-  - `piece_a` (texto; obligatorio): id o nombre del cuerpo que lleva el saliente.
-  - `piece_b` (texto; obligatorio): id o nombre del cuerpo que lo toca y lleva el hueco.
-  - `joint_type` ("clavija_suelta" | "clavija_integral" | "iman" | "cruz" | "lengueta" | "llave_suelta" | "riel" | "bayoneta" | "encastre" | "propio"; opcional, por defecto `"clavija_suelta"`): el tipo de unión (clavija_suelta, clavija_integral, iman, cruz, lengueta, llave_suelta, riel, bayoneta, encastre o propio).
-  - `width` (número o expresión; opcional, por defecto `"8 mm"`): diámetro del tarugo, el perno o el imán; ancho de la cola de milano o largo de la cruz, en mm.
-  - `depth` (número o expresión; opcional, por defecto `"8 mm"`): cuánto entra el conector en cada parte (del imán, su espesor), en mm.
-  - `clearance` (número o expresión; opcional, por defecto `null`): holgura por lado en mm; vacío = la calibrada en Preferencias, o 0,10 mm si no la calibraste.
-  - `count` (entero; opcional, por defecto `2`): cuántos conectores se ponen, de 1 a 12 (no vale para riel ni mariposa).
-  - `points` (lista; opcional, por defecto `null`): puntos elegidos (vértices o puntos de boceto) donde va cada conector; vacío = se reparten solos.
-  - `connector` (texto; opcional, por defecto `""`): con joint_type propio, id o nombre del cuerpo que se usa de conector.
-  - `swap` (true/false; opcional, por defecto `false`): pone el saliente en la pieza B.
-  - `spacing` (número o expresión; opcional, por defecto `"0 mm"`): distancia entre centros en mm; 0 = se reparten solos; con un valor quedan en fila a esa distancia.
-- CLI: `omnicad call plugin_cortar_unir__connect_bodies --doc pieza.omnicad piece_a=… piece_b=…`
-
-### `plugin_cortar_unir__check_joint_printability`
-
-Dice si un conector se imprime sin soportes: el ángulo de cada cara contra la vertical con la cara de corte hacia arriba, y el tope de 45°.
-
-- Modifica el documento: no.
-- Parámetros:
-  - `joint_type` ("clavija_suelta" | "clavija_integral" | "iman" | "cruz" | "lengueta" | "llave_suelta" | "riel" | "bayoneta" | "encastre"; obligatorio): el tipo de unión (clavija_suelta, clavija_integral, iman, cruz, lengueta, llave_suelta, riel, bayoneta o encastre).
-  - `width` (número; opcional, por defecto `8.0`): diámetro del tarugo, el perno o el imán; ancho de la cola de milano o largo de la cruz, en mm.
-  - `depth` (número; opcional, por defecto `8.0`): cuánto entra el conector en cada parte, en mm.
-  - `clearance` (número; opcional, por defecto `0.1`): holgura por lado en mm.
-- CLI: `omnicad call plugin_cortar_unir__check_joint_printability --doc pieza.omnicad joint_type=…`
 
 ## Grupo grafo
 
