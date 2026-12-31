@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Vista previa 3D para el usuario: el documento como una página .html autocontenida."""
+"""Vista previa 3D para el usuario: el documento como una página .html autocontenida.
+
+Decisión de Gerardo (2026-12-31): es solo para agentes (OpenCode, Claude Code…); no lleva botón en la ventana.
+"""
 from pathlib import Path
 
 from ..io_archivos.visor_html import escribir_visor
