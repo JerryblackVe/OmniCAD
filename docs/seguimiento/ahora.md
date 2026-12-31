@@ -5,6 +5,7 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 
 **La 0.5.1 se publicó el 31/12** (etiqueta `v0.5.1`; instaladores de Windows y Linux probados). La siguiente sale cuando haya condiciones (CLAUDE.md › «Versiones cortas y seguidas»):
 - **0.5.2** (rama `item/V052`): todo integrado; faltan las pruebas completas en Linux y Windows, los tiempos y el instalador.
+- **0.5.3** (rama `item/V053`): Calibrar lienzo (integrado), barra de vista P-672 con P-673, P-674 y B-2531 a B-2534, y menú al lado del cubo P-645.
 - Tanda 28: lo ya hecho en ramas (lista en `~/coordinador/decisiones_14.md`), y lo de nivel 2 de abajo.
 
 ## Ahora (metas de Fusion: `~/coordinador/decisiones_14.md`, en el servidor)
