@@ -341,6 +341,17 @@ def de_punta_a_punta(carpeta):
         assert len(boceto) == 1, boceto
         print(f"llenar, vuelta {vuelta}: {total} piezas en {time.perf_counter() - inicio:.1f} s")
 
+    # B-2569: el hueco más grande de la tarjeta y muchas piezas distintas, con el tope de memoria del plugin.
+    sesion = api.Sesion()
+    pedir(sesion, "create_box", length=20, width=20, height=5)
+    hecho = pedir(sesion, "plugin_organizador_3d__organizar", values={"impresora": "a1_mini", "cantidad": 2, "separacion": 50})
+    assert hecho.get("result", hecho)["pieces"] == 2, hecho
+    sesion = api.Sesion()
+    for k in range(100):
+        pedir(sesion, "create_box", length=8 + k * 7 % 33, width=8 + k * 11 % 31, height=3 + k % 17, x=k % 15 * 45, y=k // 15 * 45)
+    hecho = pedir(sesion, "plugin_organizador_3d__organizar", values={"impresora": "a1"})
+    assert hecho.get("result", hecho)["pieces"] == 100, hecho
+
 
 # UX-1: a la vista, 5 controles como mucho en cada modo (los 5 primeros campos, más los de a_la_vista).
 primeros = [c for c in org.CAMPOS if not c[3].get("a_la_vista")][:5]

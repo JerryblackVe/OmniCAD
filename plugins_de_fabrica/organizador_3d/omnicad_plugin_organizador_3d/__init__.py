@@ -90,6 +90,7 @@ PRECISION = 0.05
 TOLERANCIA = 0.12
 CELDA = 1.0                        # mm de la grilla de siluetas (en placas de más de 400 mm crece)
 ESPERA = 3.0                       # s: pasado esto no se prueban más formas de acomodar
+TOPE_ESPECTROS = 256 * 2**20       # bytes de siluetas transformadas que se guardan: el resto se recalcula (B-2569)
 NOMBRE_PLACAS = "Placa de impresión"
 # OrcaSlicer pone las placas en grilla, separadas un quinto del tamaño de la placa.
 PASO_PLACA = 1.2
@@ -211,19 +212,24 @@ def _siluetas(tri, res):
     return en
 
 
+def _ensanchar(celdas, r, hueco):
+    """`celdas` con `r` de borde y ocupada toda celda a menos de `hueco` celdas, medido entre bordes: un cuadrado de
+    3 × 3 y después la distancia al borde de eso. Dilatar con un disco de ese radio agotaba la memoria (B-2569)."""
+    from scipy import ndimage
+    tocan = ndimage.binary_dilation(np.pad(celdas, r), np.ones((3, 3), bool))
+    return np.rint(ndimage.distance_transform_edt(~tocan) ** 2) < hueco ** 2 - 1e-9
+
+
 def _colocar(siluetas, angulos, orden, regla, util, hueco, reservado, llenar, espectros, res, tapadas=0):
     """Una pasada: cada pieza de `orden` va a la primera placa donde entre, en el lugar y el giro que elige `regla`
     (0 abajo, 1 izquierda, 2 y 3 lo mismo por centro de peso). -> [(pieza, placa, fila, columna, ángulo)] o la pieza
     que no entra en ninguna placa."""
-    from scipy import fft, ndimage
+    from scipy import fft
     ancho, fondo = util
     W, H = int(ancho / res) + 1, int(fondo / res) + 1
     # Sin relleno para el desborde: solo se miran posiciones donde la pieza cabe entera.
     forma = fft.next_fast_len(H, True), fft.next_fast_len(W, True)
     r = int(ceil(hueco / res))
-    yy, xx = np.ogrid[-r:r + 1, -r:r + 1]
-    # Toda celda a menos de `hueco` (medido entre bordes de celda) queda ocupada.
-    disco = np.maximum(abs(xx) - 1, 0) ** 2 + np.maximum(abs(yy) - 1, 0) ** 2 < (hueco / res) ** 2 - 1e-9
     placas, puestos, lleno = [], [], set()
     for i in orden:
         clave = i, angulos[i]
@@ -233,6 +239,8 @@ def _colocar(siluetas, angulos, orden, regla, util, hueco, reservado, llenar, es
             for k, a in enumerate(sirven):
                 celdas = siluetas[i](a)[0]
                 pila[k, :celdas.shape[0], :celdas.shape[1]] = celdas
+            if sum(e.nbytes for _, e in espectros.values() if e is not None) > TOPE_ESPECTROS:
+                espectros.clear()
             espectros[clave] = sirven, np.conj(fft.rfft2(pila)) if sirven else None
         sirven, espectro = espectros[clave]
         for p in range(len(placas) + 1 + tapadas) if sirven else ():     # `tapadas`: placas con algo encima que pueden no recibirla
@@ -260,7 +268,7 @@ def _colocar(siluetas, angulos, orden, regla, util, hueco, reservado, llenar, es
                     mejor = nota[j], a, int(f[j]), int(c[j])
             if mejor:
                 _, a, f, c = mejor
-                grande = ndimage.binary_dilation(np.pad(siluetas[i](a)[0], r), disco) if r else siluetas[i](a)[0]
+                grande = _ensanchar(siluetas[i](a)[0], r, hueco / res) if r else siluetas[i](a)[0]
                 alto_g, ancho_g = grande.shape
                 placas[p][max(f - r, 0):f - r + alto_g, max(c - r, 0):c - r + ancho_g] |= \
                     grande[max(r - f, 0):H - f + r, max(r - c, 0):W - c + r]
@@ -744,6 +752,8 @@ def aplicar(sesion, valores):
         ajustes = proyecto_orca(valores) if ruta else None
     except (ValueError, KeyError) as e:
         raise error("INVALID_ARGUMENTS", str(e).splitlines()[0]) from None
+    except MemoryError:
+        raise error("INVALID_ARGUMENTS", "No alcanza la memoria: probá con menos piezas a la vez.") from None
 
     sobrescribir = False
     if ruta:
