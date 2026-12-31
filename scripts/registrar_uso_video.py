@@ -9,7 +9,9 @@ Se corta con Ctrl+C en esa consola. No se instala ni arranca solo.
 PRIVACIDAD: cada evento se anota SOLO si en ese momento la ventana del frente es de OmniCAD (proceso OmniCAD.exe,
 o python que corre OmniCAD.py; el título no cuenta) y, en el mouse, si además se apretó sobre una ventana de ese
 mismo proceso. Con otra ventana al frente no se guarda ni la tecla ni la posición. Lo que se teclee DENTRO de
-OmniCAD (campos, diálogos de archivo, claves en Preferencias) sí queda: no teclear claves mientras graba.
+OmniCAD (campos, diálogos de archivo, claves en Preferencias) sí queda: no teclear claves mientras graba. Un evento
+que le llega al script con más de 0,5 s de atraso se descarta (ya no se sabe en qué ventana cayó).
+Si OmniCAD corre como administrador, hay que correr el script igual (Windows no le pasa sus eventos a uno común).
 
 SINCRONÍA: al arrancar suena un pitido (lo toma el audio de escritorio de OBS) y ese es t=0; Ctrl+Shift+F9 con
 OmniCAD al frente suena de nuevo y anota una «marca». La primera línea trae la hora exacta del t=0.
@@ -42,6 +44,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "clon"))
 
 # ---------------------------------------------------------------- lógica pura (se prueba en Linux)
 
+ATRASO_MAXIMO = 0.5      # s; Windows deja de esperar a un gancho a los ~1 s
 _ORDEN_CLIC = {"izquierdo": "clic", "derecho": "clic_derecho", "medio": "clic_medio"}
 
 
@@ -282,7 +285,9 @@ def grabar(salida, n_monitor):
                 crudo = ()
             if crudo is None:
                 return
-            if crudo:
+            if isinstance(crudo, str):   # el gancho no imprime: una consola con texto seleccionado lo frenaría
+                print(f"\n{crudo}", flush=True)
+            elif crudo:
                 d = agrupador.evento(*crudo[0], **crudo[1])
                 if d:
                     escribir(d)
@@ -297,6 +302,7 @@ def grabar(salida, n_monitor):
                         d = agrupador.evento("comando", ts, frente, texto=nombre)
                         if d:
                             escribir(d)
+                            cuantos[0] += 1
 
     escribir(linea(0, "inicio", hora=datetime.fromtimestamp(t0).astimezone().isoformat(timespec="milliseconds"),
                    monitor=n_monitor, pantalla=pantalla, monitores=monitores))
@@ -311,11 +317,19 @@ def grabar(salida, n_monitor):
         return [n for n, vks in (("ctrl", (17,)), ("alt", (18,)), ("shift", (16,)), ("win", (91, 92)))
                 if any(u.GetAsyncKeyState(v) & 0x8000 for v in vks)]
 
+    def cuando(ms):
+        """Hora en que se generó el evento (`ms`: el reloj de la estructura del gancho) y si todavía vale. Si el
+        gancho llegó tarde, Windows ya pudo entregar la tecla y cambiar de ventana: no se puede saber dónde cayó."""
+        atraso = ((k.GetTickCount() - ms) & 0xFFFFFFFF) / 1000
+        if atraso > ATRASO_MAXIMO:
+            cola.put(f"Evento descartado: llegó {atraso:.1f} s tarde.")
+        return time.time() - atraso, atraso <= ATRASO_MAXIMO
+
     botones = {0x201: ("abajo", "izquierdo"), 0x202: ("arriba", "izquierdo"), 0x204: ("abajo", "derecho"),
                0x205: ("arriba", "derecho"), 0x207: ("abajo", "medio"), 0x208: ("arriba", "medio")}
 
     class MOUSE(ctypes.Structure):
-        _fields_ = [("pt", w.POINT), ("dato", w.DWORD)]
+        _fields_ = [("pt", w.POINT), ("dato", w.DWORD), ("flags", w.DWORD), ("ms", w.DWORD)]
 
     def raton(codigo, wp, lp):
         # El movimiento (0x200) no se mira: sale enseguida, el puntero no se frena.
@@ -323,17 +337,18 @@ def grabar(salida, n_monitor):
             try:
                 m = MOUSE.from_address(lp)
                 x, y = m.pt.x, m.pt.y
+                t, vale = cuando(m.ms)
                 if wp == 0x20A:
                     n = 1 if ctypes.c_short(m.dato >> 16).value > 0 else -1
-                    cola.put((("rueda", time.time(), al_frente(m.pt)), {"x": x, "y": y, "n": n,
-                                                                       "texto": "+".join(mods())}))
+                    cola.put((("rueda", t, vale and al_frente(m.pt)),
+                              {"x": x, "y": y, "n": n, "texto": "+".join(mods())}))
                 else:
                     tipo, boton = botones[wp]
-                    frente = al_frente(m.pt if tipo == "abajo" else None)
-                    cola.put(((tipo, time.time(), frente),
+                    frente = vale and al_frente(m.pt if tipo == "abajo" else None)
+                    cola.put(((tipo, t, frente),
                               {"x": x, "y": y, "boton": boton, "texto": "+".join(mods()) if frente else ""}))
             except Exception as e:                           # noqa: BLE001 — nunca romper el mouse de la PC
-                print(f"\nNo se anotó un evento: {e}")
+                cola.put(f"No se anotó un evento: {e}")
         return u.CallNextHookEx(None, codigo, wp, lp)
 
     apretadas = set()                                        # para no repetir una tecla sostenida
@@ -346,16 +361,17 @@ def grabar(salida, n_monitor):
                     apretadas.discard(vk)
                 elif vk not in apretadas and vk not in modificadoras:
                     apretadas.add(vk)
-                    if al_frente():
+                    t, vale = cuando(w.DWORD.from_address(lp + 12).value)
+                    if vale and al_frente():
                         nombre = especiales.get(vk) or chr(u.MapVirtualKeyW(vk, 2) & 0xFFFF).lower()
                         activos = mods()
                         if vk == 120 and {"ctrl", "shift"} <= set(activos):        # Ctrl+Shift+F9
                             pitar()
-                            cola.put((("marca", time.time(), True), {}))
+                            cola.put((("marca", t, True), {}))
                         elif nombre != "\0":
-                            cola.put((("tecla", time.time(), True), {"texto": "+".join([*activos, nombre])}))
+                            cola.put((("tecla", t, True), {"texto": "+".join([*activos, nombre])}))
             except Exception as e:                           # noqa: BLE001 — nunca romper el teclado de la PC
-                print(f"\nNo se anotó un evento: {e}")
+                cola.put(f"No se anotó un evento: {e}")
         return u.CallNextHookEx(None, codigo, wp, lp)
 
     ganchos, funciones = [], (PROC(raton), PROC(teclado))    # las referencias viven mientras dura el bucle
