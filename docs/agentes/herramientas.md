@@ -6645,7 +6645,7 @@ Explica un tipo de operación: parámetros con su valor por defecto, tipo, si ac
 
 ### `run_operation`
 
-Agrega al timeline cualquier operación por su tipo y sus parámetros nativos (claves en español, las de describe_operation). En los campos que guardan referencias acepta formas cortas y las traduce: ids de find_faces / find_edges ("Cuerpo1/F3"), selectores ("faces:>Z"), "XY", "Z", "O", planos/ejes/puntos de construcción y bocetos por id o nombre, {"sketch": …, "point" | "curve" | "profile": …}, {"body": …} y nombres de cuerpo en los campos de ids de cuerpo (describe_operation los lista). Lo que no reconoce llega igual al paso, que dice qué campo está mal. Una llamada = un paso de deshacer; si el paso falla, el documento queda intacto.
+Agrega al timeline cualquier operación por su tipo y sus parámetros nativos (claves en español, las de describe_operation). En los campos que guardan referencias acepta formas cortas y las traduce: ids de find_faces / find_edges ("Cuerpo1/F3"), selectores ("faces:>Z"), "XY", "Z", "O", planos/ejes/puntos de construcción y bocetos por id o nombre, {"sketch": …, "point" | "curve" | "profile": …}, {"body": …} y nombres de cuerpo en los campos de ids de cuerpo (describe_operation los lista). Lo que no reconoce llega igual al paso, que dice qué campo está mal. Una llamada = un paso de deshacer; si falla, nada cambia.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:

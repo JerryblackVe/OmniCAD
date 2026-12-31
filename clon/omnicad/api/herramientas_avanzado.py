@@ -553,7 +553,7 @@ def describe_operation(sesion, type: str):
              "\"XY\", \"Z\", \"O\", planos/ejes/puntos de construcción y bocetos por id o nombre, "
              "{\"sketch\": …, \"point\" | \"curve\" | \"profile\": …}, {\"body\": …} y nombres de cuerpo en los "
              "campos de ids de cuerpo (describe_operation los lista). Lo que no reconoce llega igual al paso, que dice "
-             "qué campo está mal. Una llamada = un paso de deshacer; si el paso falla, el documento queda intacto.",
+             "qué campo está mal. Una llamada = un paso de deshacer; si falla, nada cambia.",
              modifica=True)
 def run_operation(sesion, type: str, params: dict | None = None, name: str | None = None):
     """
