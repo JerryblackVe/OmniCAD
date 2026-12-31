@@ -134,7 +134,7 @@ DEFECTOS = {
     "vista/incremento_lineal": 5.0,         # mm (Fusion: 5,00 mm, P-207)
     "vista/incremento_angular": 5.0,        # grados (Fusion: 5,0°)
     "vista/desfase_suelo": False,
-    "vista/barra_ver_abierta": True,          # P-659: Ver adentro, Separar y Solo esto, desplegada o en su solapa
+    "vista/barra_explorar_abierta": True,          # P-659: Ver adentro, Separar y Solo esto, desplegada o en su solapa
     "vista/barra_abierta": True,              # P-648: la barra de vista, desplegada o replegada en su solapa
     "vista/vis_planos_origen": True,
     "vista/vis_ejes_origen": True,
@@ -555,7 +555,7 @@ PAGINAS = [
                                         "estudio_neutro", "campo", "plaza", "cielo_oscuro", "fotomaton")]),
         ("vista/desfase_suelo", "Poner el suelo debajo de la pieza", "check", None),
         ("vista/barra_abierta", "Barra de vista desplegada", "check", None),
-        ("vista/barra_ver_abierta", "Barra «Ver» desplegada (al lado del cubo)", "check", None),
+        ("vista/barra_explorar_abierta", "Barra «Explorar» desplegada (al lado del cubo)", "check", None),
         ("vista/efecto_aa", "Anti-aliasing", "check", None),
         *([("graficos/sin_placa", "Dibujar sin la placa de video (más lento; al volver a abrir)", "check", None)]
           if sys.platform == "win32" else []),

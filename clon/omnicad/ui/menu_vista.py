@@ -189,11 +189,11 @@ class MenuVista:
     # ------------------------------------------------------------ replegar (P-659)
     @property
     def abierta(self):
-        return bool(self.v.prefs["vista/barra_ver_abierta"])
+        return bool(self.v.prefs["vista/barra_explorar_abierta"])
 
     def alternar(self):
         """Replegada queda solo la solapa; la herramienta prendida y su tarjeta siguen."""
-        self.v.prefs["vista/barra_ver_abierta"] = not self.abierta
+        self.v.prefs["vista/barra_explorar_abierta"] = not self.abierta
         self.v.area.reubicar()
 
     # ------------------------------------------------------------ qué se puede
@@ -480,8 +480,8 @@ class MenuVista:
                 break
         self.barra.move(derecha - self.barra.width(), cubo.top() + 4)
         self.barra.raise_()
-        self.solapa.setText(f"Ver {'▲' if self.abierta else '▼'}")
-        self.solapa.setToolTip(f"<b>Ver</b><br>{'Esconder' if self.abierta else 'Mostrar'} la barra.")
+        self.solapa.setText(f"Explorar {'▲' if self.abierta else '▼'}")
+        self.solapa.setToolTip(f"<b>Explorar</b><br>{'Esconder' if self.abierta else 'Mostrar'} la barra.")
         self.solapa.resize(self.solapa.sizeHint().expandedTo(QSize(90, 0)))
         b = self.barra.geometry()
         if self.abierta:
