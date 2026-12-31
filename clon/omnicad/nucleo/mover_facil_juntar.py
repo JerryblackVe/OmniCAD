@@ -99,7 +99,7 @@ def de_caja(mn, mx):
             n = np.zeros(3)
             n[eje] = signo
             caras.append(rasgo("plano", c.mean(0), n, "Esta cara", c[[0, 1, 3, 0, 3, 2]]))
-            puntos.append(rasgo("punto", c.mean(0), n, "El centro de esta cara"))
+            puntos.append(rasgo("punto", c.mean(0), n, "El centro de esta cara") | {"cara": caras[-1]["dibujo"]})
     return puntos, lineas, caras
 
 
@@ -139,12 +139,20 @@ def _entre(a, b, sobre):
 NO_SE_PUEDE = {("plano", "linea"): "Una cara no va contra un borde: tocá otra cara, un punto o la cama"}
 
 
+def como_destino(b):
+    """El centro de una cara como destino es la cara, y además se centra en él."""
+    if b["clase"] != "punto" or b["d"] is None:
+        return b
+    return b | {"clase": "plano", "toque": b["p"], "centrar": True, "dibujo": b.get("cara", b["dibujo"])}
+
+
 def juntar(a, b):
     """Formas de llevar el rasgo `a` (de la pieza que se mueve) sobre `b` (el destino), de la preferida a la menos:
     (matrices 4×4 sobre lo que se ve ahora, eje de la unión). La unión queda donde va a parar `a["p"]`. Las siguientes
     giran sobre la unión, por si la
     primera queda metida en algo. Cara con cara se arrima derecho (sin centrar, que hundiría la pieza) y, si así no
     llegan a tocarse, va al centro de la cara. Lanza ValueError con el motivo si esas dos partes no se juntan."""
+    b = como_destino(b)
     ca, cb, pa, pb = a["clase"], b["clase"], a["p"], b["p"]
     if (ca, cb) in NO_SE_PUEDE:
         raise ValueError(NO_SE_PUEDE[ca, cb])
@@ -162,7 +170,10 @@ def juntar(a, b):
         primeras = [_entre(a["d"], acostada / np.linalg.norm(acostada), pa)]
     falta = pb - pa                                   # el giro deja fijo el punto de `a`
     if cb == "plano":                                 # una parte suelta va adonde se tocó; cara con cara se arrima
-        traslados = [eje * float(falta @ eje), falta] if ca == "plano" else [b["toque"] - pa if "toque" in b else eje * float(falta @ eje)]
+        if ca == "plano":
+            traslados = [falta] if b.get("centrar") else [eje * float(falta @ eje), falta]
+        else:
+            traslados = [b["toque"] - pa if "toque" in b else eje * float(falta @ eje)]
     elif cb == "linea":
         traslados = [falta - eje * float(falta @ eje)]
         if ca == "linea":          # los medios juntos; si ahí no entra (un perno en su agujero), sin correrlo a lo largo

@@ -427,17 +427,23 @@ class ControlMoverFacil(QObject):
             return
         self.copiar, self.cartel, self.guias, self.modo = si, "", [], "plano"
         self.boton_copiar.setChecked(si)
-        if si and not self.movida():      # la copia sale al lado, no encima de la original
-            ancho, fondo, _alto = self.pieza.mx - self.pieza.mn + 5
-            lados = [(ancho, 0), (-ancho, 0), (0, fondo), (0, -fondo)]
-            libre = next((p for p in (np.array([x, y, 0, 0.0, 0, 0]) for x, y in lados) if self.choca_con(p) is None),
-                         np.array([ancho, 0, 0, 0.0, 0, 0]))
-            self._corrido_copia = libre
+        if si and (not self.movida() or mf.chocan(self.pieza, self.pos, self.pieza, -mf.CERCA)):
+            # la copia sale al lado, a 5 mm: nunca encima de la original ni pegada
+            mn, mx = mf.caja(self.pieza, self.pos)
+            lados = [(0, self.pieza.mx[0] + 5 - mn[0]), (0, self.pieza.mn[0] - 5 - mx[0]),
+                     (1, self.pieza.mx[1] + 5 - mn[1]), (1, self.pieza.mn[1] - 5 - mx[1])]
+            metas = []
+            for eje, corre in lados:
+                meta = self.pos.copy()
+                meta[eje] += corre
+                metas.append(meta)
+            libre = next((p for p in metas if self.choca_con(p) is None), metas[0])
+            self._corrido_copia = (libre, self.pos.copy())
             self.cartel = "Copia hecha: arrastrala"
             self.escribir(libre)
             return
-        if not si and self._corrido_copia is not None and np.allclose(self.pos, self._corrido_copia):
-            self.escribir(np.zeros(6))
+        if not si and self._corrido_copia is not None and np.allclose(self.pos, self._corrido_copia[0]):
+            self.escribir(self._corrido_copia[1])
         self.refrescar()
 
     def para_unir(self):
@@ -506,7 +512,7 @@ class ControlMoverFacil(QObject):
                     lineas += [linea] if linea else []
                 caras, tris, indice = self.visor._datos_pick(ident)
                 planas = [mj.de_cara(c, tris[indice == i]) for i, c in enumerate(caras)]
-                puntos += [mj.rasgo("punto", c["p"], c["d"], "El centro de esta cara") for c in planas
+                puntos += [mj.rasgo("punto", c["p"], c["d"], "El centro de esta cara") | {"cara": c["dibujo"]} for c in planas
                            if c["clase"] == "plano"]
                 huecos = mj.centros_de_agujeros(caras)
                 for r in [*puntos, *lineas]:
@@ -541,7 +547,8 @@ class ControlMoverFacil(QObject):
             if m is None:
                 return r
             mover = lambda x: x @ m[:3, :3].T + m[:3, 3]  # noqa: E731
-            return r | {"p": mover(r["p"]), "d": None if r["d"] is None else m[:3, :3] @ r["d"], "dibujo": mover(r["dibujo"])}
+            r = r | {"p": mover(r["p"]), "d": None if r["d"] is None else m[:3, :3] @ r["d"], "dibujo": mover(r["dibujo"])}
+            return r | {"cara": mover(r["cara"])} if "cara" in r else r
 
         # la cara que tapa: lo que está detrás de ella no se puede tocar
         hondo, cara = math.inf, None
@@ -605,14 +612,15 @@ class ControlMoverFacil(QObject):
         return self.rasgo_bajo(pos, otras, cama=True)
 
     def resultado_de_juntar(self, a, b):
-        """(posición, unión, "") o (None, None, motivo)."""
+        """(posición, unión, aviso o "") o (None, None, motivo)."""
+        b = mj.como_destino(b)
         try:
             matrices, eje = mj.juntar(a, b)
         except ValueError as e:
             return None, None, str(e)
         base = mf.matriz(self.pieza, self.pos)
         holgura = 0.15 if a["redondo"] and b["redondo"] else mf.HOLGURA       # un perno en su agujero entra justo
-        otras, libre, choque, buenas = self.otras(), None, None, []
+        otras, libre, choque, buenas, bajas = self.otras(), None, None, [], []
         sobre_cara = b["clase"] == "plano" and b["texto"] != "La cama"
         for m in matrices:
             union = (m[:3, :3] @ a["p"] + m[:3, 3], eje, b["clase"])
@@ -620,6 +628,10 @@ class ControlMoverFacil(QObject):
             if b["clase"] == "plano":              # una esquina o un borde pueden dejar media pieza del otro lado: se saca
                 pos = self._afuera(pos, eje, float(b.get("toque", b["p"]) @ eje), otras, holgura)
             if self.altura(pos) < self.piso() - 1e-3:
+                if eje[2] > -0.5 and b["p"][2] >= -mf.CERCA:       # debajo de la cama no hay lugar; al costado, subida
+                    pos = pos.copy()
+                    pos[2] += self.piso() - self.altura(pos)
+                    bajas.append((pos, union))
                 continue
             buenas.append((pos, union))
             metida = next((o for o in otras if mf.chocan(self.pieza, pos, o, holgura)), None)
@@ -629,6 +641,11 @@ class ControlMoverFacil(QObject):
             if self.tocando(pos, otras) or b["texto"] == "La cama":
                 return pos, union, ""
             libre = (pos, union) if libre is None else libre
+        for pos, union in bajas:                    # ninguna entraba sin levantarla de la cama
+            if (not any(mf.chocan(self.pieza, pos, o, holgura) for o in otras)
+                    and (self.tocando(pos, otras) or b["texto"] == "La cama")):
+                return pos, union, ""
+        buenas += bajas
         if b["clase"] == "plano":                   # el lugar está ocupado: el libre más cercano sobre esa misma cara
             hallado = self._lugar_libre(buenas or [(mf.posicion(self.pieza, matrices[0] @ base), union)], eje, b, otras,
                                         holgura)
@@ -638,8 +655,29 @@ class ControlMoverFacil(QObject):
                 return None, None, "No hay lugar libre en esa cara: no la moví"
         if libre is not None:
             return *libre, ""
+        hallado = self._apartar(buenas, otras)
+        if hallado is not None:
+            return *hallado, "La corrí lo justo para que no se metan"
         return None, None, (f"No entra ahí: chocaría con {choque.nombre}" if choque is not None
                             else "Ahí quedaría debajo de la cama")
+
+    def _apartar(self, buenas, otras):
+        """Una esquina o un borde sin lado libre (la pieza quedaría metida): se corre derecho lo menos posible hasta
+        que no se meta. (posición, unión) o None."""
+        mejor, corto = None, math.inf
+        for pos, union in buenas[:4]:
+            mn, mx = mf.caja(self.pieza, pos)
+            for eje, signo in ((2, 1), (0, 1), (0, -1), (1, 1), (1, -1), (2, -1)):
+                pasos = {float(o.mx[eje] - mn[eje] if signo > 0 else mx[eje] - o.mn[eje]) for o in otras}
+                for t in sorted(p for p in pasos if 0 < p < corto):
+                    meta = pos.copy()
+                    meta[eje] += signo * t
+                    if self.altura(meta) >= self.piso() - 1e-3 and not any(mf.chocan(self.pieza, meta, o) for o in otras):
+                        corre = np.zeros(3)
+                        corre[eje] = signo * t
+                        mejor, corto = (meta, (union[0] + corre, union[1], union[2])), t
+                        break
+        return mejor
 
     def tocando(self, pos, otras=None):
         """¿Toca alguna pieza de verdad (medido sobre las mallas, a 0,05 mm)?"""
@@ -660,7 +698,13 @@ class ControlMoverFacil(QObject):
     def _lugar_libre(self, buenas, eje, b, otras, holgura):
         """(posición, unión) en el lugar libre más cercano donde toca, sin salirse de la cara; None si no hay."""
         cara = None if b["texto"] == "La cama" else b["dibujo"]
+        nivel = float(b.get("toque", b["p"]) @ eje)
         for pos, union in buenas[:4]:                   # la preferida y, si no, girada
+            pos = pos.copy()
+            pos[:3] += eje * (nivel - float((self._vertices(pos) @ eje).min()))       # apoyada en la cara
+            if (self.altura(pos) >= self.piso() - 1e-3 and self.tocando(pos, otras)       # ahí mismo, ya apoyada
+                    and not any(mf.chocan(self.pieza, pos, o, holgura) for o in otras)):
+                return pos, union
             for corre in mj.lugares(eje, self._vertices(pos), [o.v for o in otras], cara):
                 meta = pos.copy()
                 meta[:3] += corre
@@ -696,7 +740,7 @@ class ControlMoverFacil(QObject):
         self.salir_de_juntar()
         toca = self.tocando(meta) or (r["texto"] == "La cama" and abs(self.altura(meta)) < mf.CERCA)
         self.union, self.modo, self.angulo = union, "plano", 0.0
-        self.cartel = "¡Juntas!" if toca else "Quedaron alineadas, sin tocarse"
+        self.cartel = motivo or ("¡Juntas!" if toca else "Quedaron alineadas, sin tocarse")
         self.escribir(meta)
 
     def dar_vuelta(self):

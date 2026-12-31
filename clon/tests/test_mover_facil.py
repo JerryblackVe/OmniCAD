@@ -851,3 +851,82 @@ def test_valores_raros_en_cada_campo(abrir, escrito, monkeypatch):
         assert aplicado or c.cartel
         c.escribir(np.zeros(6))
     assert not fallas
+
+
+def _perforadas(s):
+    """La Base y la Pieza en el aire (así abajo también está libre), con un agujero de arriba abajo y otro de lado."""
+    def agujero(cuerpo, nombre, d, largo, x, y, z, acostado):
+        assert api.llamar(s, "create_cylinder", {"diameter": d, "height": largo, "name": nombre})["ok"]
+        if acostado:
+            assert api.llamar(s, "move_body", {"body": nombre, "rotate": [0, 90, 0]})["ok"]
+        assert api.llamar(s, "move_body", {"body": nombre, "translate": [x, y, z]})["ok"]
+        assert api.llamar(s, "boolean_operation", {"target": cuerpo, "tools": [nombre], "operation": "cut"})["ok"]
+    for cuerpo in (BASE, PIEZA):
+        assert api.llamar(s, "move_body", {"body": cuerpo, "translate": [0, 0, 40]})["ok"]
+    agujero(BASE, "v1", 6, 30, 10, 7, 35, False)
+    agujero(BASE, "h1", 4, 60, 0, -7, 15, True)
+    agujero(PIEZA, "v2", 6, 40, 85, 4, 30, False)
+    agujero(PIEZA, "h2", 4, 40, 80, -4, 27, True)
+
+
+def _partes(c, ident):
+    """{(lado, clase): rasgo} de una pieza: costado (+X), arriba y abajo."""
+    puntos, lineas, caras = c.rasgos_de(ident)
+    mn, mx = mf.caja(c.preparar(ident), np.zeros(6))
+    r = {}
+    for lado, eje, valor, sentido in (("costado", 0, mx[0], 1), ("arriba", 2, mx[2], 1), ("abajo", 2, mn[2], -1)):
+        en_lado = lambda x, eje=eje, valor=valor: np.all(np.abs(np.atleast_2d(x)[:, eje] - valor) < 1e-3)  # noqa: E731
+        r[lado, "punto"] = next(p for p in puntos if p["texto"] == "Esta esquina" and en_lado(p["p"]))
+        r[lado, "arista"] = next(x for x in lineas if x["texto"] == "Este borde" and en_lado(x["dibujo"]))
+        r[lado, "cara"] = next(x for x in caras if x["clase"] == "plano" and x["d"][eje] * sentido > 0.9)
+        r[lado, "centro de cara"] = next(p for p in puntos if p["texto"] == "El centro de esta cara"
+                                        and p["d"][eje] * sentido > 0.9)
+        r[lado, "agujero"] = next(p for p in puntos if p["texto"] == "El centro del agujero" and en_lado(p["p"]))
+    return r
+
+
+def test_juntar_todas_las_combinaciones_con_el_destino_libre(abrir):
+    _v, _p, c = abrir(extra=_perforadas)
+    c.elegir(PIEZA)
+    origenes, destinos = _partes(c, PIEZA), _partes(c, BASE)
+    cama = np.array([-90.0, 0, 0])
+    destinos["cama", "cama"] = mj.rasgo("plano", cama, (0, 0, 1), "La cama") | {"toque": cama}
+    fallas = []
+    for ka, a in origenes.items():
+        for kb, b in destinos.items():
+            pos, union, aviso = c.resultado_de_juntar(a, b)
+            if pos is None:
+                if not (ka[1] == "cara" and kb[1] == "arista"):            # eso no se junta, y lo dice
+                    fallas.append((ka, kb, aviso))
+                continue
+            if any(mf.chocan(c.pieza, pos, o, 0.15) for o in c.otras()) or c.altura(pos) < -0.01:
+                fallas.append((ka, kb, "quedó metida"))
+            elif "cara" in ka[1] and "cara" in kb[1]:                      # apoyada cara con cara
+                if not c.tocando(pos) and kb[0] != "cama":
+                    fallas.append((ka, kb, "no se tocan"))
+                elif kb[1] == "centro de cara" and not np.allclose(union[0], b["p"], atol=0.01):
+                    fallas.append((ka, kb, "no quedó centrada"))
+    assert not fallas, f"{len(fallas)}: {fallas[:20]}"
+
+
+def test_copiar_una_pieza_recien_corrida_no_la_deja_metida(abrir):
+    _v, _p, c = abrir()
+    c.elegir(PIEZA)
+    for corrida in ((0, 0), (4, 0), (-6, 3), (0, -20)):
+        c.poner_copia(False)
+        c.escribir(np.array([*corrida, 0, 0, 0, 0], float))
+        c.poner_copia(True)
+        assert not mf.chocan(c.pieza, c.pos, c.pieza, -mf.CERCA), corrida
+        c.poner_copia(False)
+        assert np.allclose(c.pos[:2], corrida), "al sacar «Copiar» vuelve adonde estaba"
+
+
+def test_centro_de_cara_a_centro_de_cara_apoya_y_centra_sobre_la_cama(abrir):
+    _v, _p, c = abrir()
+    c.elegir(PIEZA)
+    destino = next(r for r in c.rasgos_de(BASE)[0] if r["texto"] == "El centro de esta cara" and r["d"][2] > 0.9)
+    pos, union, aviso = c.resultado_de_juntar(_centro_del_costado(c), destino)
+    assert pos is not None and not aviso
+    assert np.allclose(union[0], (0, 0, 10), atol=0.01) and c.tocando(pos)
+    mn, mx = mf.caja(c.pieza, pos)
+    assert np.allclose((mn + mx)[:2] / 2, 0, atol=0.01) and np.isclose(mn[2], 10, atol=0.01)
