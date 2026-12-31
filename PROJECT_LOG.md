@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-31 · P-584 cerrada; 0.5.1 armada.** Boceto por la placa de video: en la PC 66,5–69,9 → 37,9–41,8 ms (400 curvas), imagen idéntica; con «sin la placa» no la toca (`test_p584_boceto_placa.py`). Pruebas de tiempo 36/36.
 - **2026-12-29 · B-2459, B-2460, B-2468.** Holgura en la cresta de la tuerca (`version_rosca` 3), aviso con las dos medidas y clic en el filete = cara. Linux 1557 archivos; Windows con mouse real 6 de 6. `test_b2459_holgura_cresta.py`, `test_b2460_rosca_pisa_diametro.py`, `test_b2468_cara_en_rosca.py`.
 - **2026-12-29 · Rosca.** «Modelado» tildado de entrada y Designación en Más opciones (OK de Gerardo); ejes de hasta 300 vueltas se modelan. 109 archivos ligados sin rojos. Prueba del novato (IA): altas B-2467 a B-2469, P-626 y P-627. `test_rosca_modelada_por_defecto.py`.
 - **2026-12-29 · B-2461.** Desfasar una rosca la rehace por fórmula; pieza real a ±0,5 mm, medida exacta. Renglón gris en la tarjeta, sin advertencia al aceptar. 291 archivos sin rojos. `test_b2461_desfase_rosca.py`.
