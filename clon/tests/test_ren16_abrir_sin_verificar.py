@@ -63,12 +63,14 @@ def _cerrar():
     aislado.cerrar_trabajador()
 
 
-def test_otra_version_con_geometria_cambiada_se_ve_y_abrir_termina_igual_que_recalcular(tmp_path, monkeypatch):
+def test_otra_version_con_geometria_cambiada_se_ve_abrir_la_respeta_y_calcular_la_actualiza(tmp_path, monkeypatch):
     ruta, original = _guardado(tmp_path, monkeypatch)
     previa = proyecto.abrir_sin_verificar(ruta)
     assert 60 * 20 * 10 in _volumenes(previa)               # se ve lo guardado, sin recalcular
     abierto = proyecto.abrir(ruta, aparte=True)
-    assert _volumenes(abierto) == _volumenes(original) and 30 * 20 * 10 in _volumenes(abierto)   # verificado
+    assert 60 * 20 * 10 in _volumenes(abierto) and abierto.calculado_con      # B-2470: lo guardado, marcado
+    abierto.actualizar_calculo()
+    assert _volumenes(abierto) == _volumenes(original) and 30 * 20 * 10 in _volumenes(abierto)
 
 
 @pytest.mark.parametrize("caso", ["misma_version", "receta_cambiada"])

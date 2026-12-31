@@ -16,9 +16,10 @@ la receta/historial (segmentos de diseño), la geometría cacheada (B-rep `.smb`
     └── miniatura.png        captura del visor (opcional)
 
 Al abrir, los pasos lentos se toman de la caché en vez de recalcularlos (un agujero roscado modelado tarda
-segundos); el resto se calcula desde `receta.json`. La caché vale solo si la huella coincide (la misma receta,
-byte a byte, y la misma versión de la app): si no, o si está dañada, se recalcula todo. Editar un paso recalcula
-como siempre. B-914: tras recalcular al abrir, se guarda la caché en el perfil local sin cambiar el proyecto.
+segundos); el resto se calcula desde `receta.json`. La caché vale solo si la huella dice que es de la misma receta,
+byte a byte: si no, o si está dañada, se recalcula todo. B-2470: si la calculó otra versión u otro código también se
+usa (como Fusion, se muestra lo guardado), el documento lo sabe (`Documento.calculado_con`) y el primer cambio que
+recalcule algo rehace TODO. B-914: tras recalcular al abrir, se guarda la caché en el perfil local sin cambiar el proyecto.
 La escritura es atómica (archivo temporal + reemplazo).
 """
 import datetime
@@ -113,6 +114,27 @@ def _huella_codigo():
     return h.hexdigest() if archivos else None
 
 
+def _calculo_de(z, receta, meta):
+    """(versión, huella del código) con que se calculó la caché `meta`, si es de esta misma receta; si no, None. Las
+    cachés de antes de B-2470 no dicen la versión: es la del manifiesto."""
+    version = meta.get("calculado_con")
+    if version is None:
+        version = json.loads(_leer_miembro(z, "manifiesto.json")).get("version_aplicacion")
+    # la versión es texto de un archivo ajeno que se muestra en el aviso: solo con forma de versión
+    if (isinstance(version, str) and re.fullmatch(r"[\w.+-]{1,40}", version)
+            and meta.get("huella") == _huella(receta, version)):
+        codigo = meta.get("codigo")
+        return version, codigo if isinstance(codigo, str) else None
+    return None
+
+
+def _sello_cache(doc, receta):
+    """Lo que dice de dónde salió la caché que se guarda: de esta versión, o de la que calculó lo que se está viendo
+    (B-2470: guardar sin recalcular no puede hacer pasar geometría vieja por actual)."""
+    version, codigo = doc.calculado_con or (VERSION, _huella_codigo())
+    return {"huella": _huella(receta, version), "codigo": codigo, "calculado_con": version}
+
+
 def _indexar_pasos(doc, formas, minimo=None):
     """Los pasos lentos de `doc` (`minimo`: el de `pasos_para_cache`) con sus formas indexadas en `formas` (que ya trae las
     finales, y crece con las propias de cada paso, sin repetir las que comparten): [{datos del paso, "formas": [posiciones
@@ -161,21 +183,24 @@ def _escribir_cache_teselados(z, doc, receta):
     pasos = [dict(datos, mallas=[m.a_dict() for m in formas])
              for datos, formas in doc.pasos_para_cache(solo_teselados=True)]
     if pasos:
-        z.writestr("cache/teselados.json", _json_bytes({"huella": _huella(receta), "codigo": _huella_codigo(), "pasos": pasos}))
+        z.writestr("cache/teselados.json", _json_bytes(_sello_cache(doc, receta) | {"pasos": pasos}))
 
 
 def _leer_cache_teselados(z, receta):
+    """({índice: (datos, mallas)}, (versión, código) si no son los de ahora)."""
     from ..nucleo.malla import Malla
     if "cache/teselados.json" not in z.namelist():
-        return {}
+        return {}, None
     try:
         meta = json.loads(_leer_miembro(z, "cache/teselados.json"))
-        if meta["huella"] != _huella(receta) or meta.get("codigo") != _huella_codigo():
-            return {}
-        return {int(p["indice"]): (p, [Malla.desde_dict(m) for m in p["mallas"]]) for p in meta["pasos"]}
+        de = _calculo_de(z, receta, meta)
+        if de is None:
+            return {}, None
+        pasos = {int(p["indice"]): (p, [Malla.desde_dict(m) for m in p["mallas"]]) for p in meta["pasos"]}
+        return pasos, None if de == (VERSION, _huella_codigo()) else de
     except (KeyError, IndexError, TypeError, ValueError, AttributeError, OSError, zlib.error,
             zipfile.BadZipFile, ErrorProyecto, geo.ErrorGeometria, RecursionError):
-        return {}
+        return {}, None
 
 
 def _escribir_cache(z, doc, receta, *, solo_pasos=False):
@@ -200,9 +225,9 @@ def _escribir_cache(z, doc, receta, *, solo_pasos=False):
             z.write(brep, "cache/cuerpos.brep")
         finally:
             os.remove(brep)
-    if pasos:
-        z.writestr("cache/pasos.json", json.dumps({"version": VERSION_CACHE, "huella": _huella(receta),
-                                                   "codigo": _huella_codigo(), "finales": finales, "pasos": pasos}, ensure_ascii=False))
+    if pasos or finales:      # B-2470: sin pasos lentos también: los finales sirven para saber si algo cambió al abrir
+        z.writestr("cache/pasos.json", json.dumps({"version": VERSION_CACHE} | _sello_cache(doc, receta)
+                                                  | {"finales": finales, "pasos": pasos}, ensure_ascii=False))
 
 
 def _partes_cache(z, local=False):
@@ -220,22 +245,45 @@ def _partes_cache(z, local=False):
 
 
 def _leer_cache(z, receta, local=False):
-    """{índice de paso: (datos, formas)} para `Documento.desde_dict`, o None si no hay caché de pasos, es de otra
-    receta o versión (huella distinta) o está dañada: entonces se recalcula todo, como en los proyectos viejos."""
-    teselados = _leer_cache_teselados(z, receta)
+    """(caché, otra, finales). Caché: {índice de paso: (datos, formas)} para `Documento.desde_dict`, o None si no hay, es
+    de otra receta o formato o está dañada: entonces se recalcula todo, como en los proyectos viejos. B-2470: `otra` es
+    (versión, código) si la calculó otra versión u otro código (vale igual, el documento queda marcado) y `finales`, en
+    ese caso, los cuerpos que se guardaron, para avisar si lo que se ve no es eso."""
+    teselados, otra = _leer_cache_teselados(z, receta)
+    solo_teselados = teselados or None, otra, ()
     if "cache/pasos.json" not in z.namelist():
-        return teselados or None
+        return solo_teselados
     try:
         meta = json.loads(_leer_miembro(z, "cache/pasos.json"))
-        if (meta.get("version") != VERSION_CACHE
-                or meta.get("huella") != _huella(receta) or meta.get("codigo") != _huella_codigo()):
-            log.info("La caché del proyecto no corresponde a esta receta o versión: se recalcula todo.")
-            return teselados or None
-        return _cache_de_partes(meta["pasos"], _partes_cache(z, local)) | teselados
+        de = _calculo_de(z, receta, meta) if meta.get("version") == VERSION_CACHE else None
+        if de is None:
+            log.info("La caché del proyecto no es de esta receta o formato: se recalcula todo.")
+            return solo_teselados
+        partes = _partes_cache(z, local)
+        cache = _cache_de_partes(meta["pasos"], partes) | teselados
+        if de != (VERSION, _huella_codigo()):
+            return cache or None, de, partes[:max(0, int(meta.get("finales", 0)))]
+        return cache or None, otra, ()
     except (KeyError, IndexError, TypeError, ValueError, AttributeError, OSError, zipfile.BadZipFile, zlib.error,
             NotImplementedError, geo.ErrorGeometria, RecursionError) as e:
         log.warning("La caché del proyecto está dañada (%s): se recalcula todo.", e)
-        return teselados or None
+        return solo_teselados
+
+
+def _piezas_distintas(doc, finales):
+    """B-2470: cuántos cuerpos de `doc` no son los que se guardaron (`finales`): un paso rápido no va en la caché, se
+    calcula con el código de ahora y puede dar otra cosa; se avisa en vez de cambiar callado."""
+    formas = [c.forma for c in doc.estado_final.cuerpos.values() if getattr(c, "tipo", "solido") != "malla"]
+    distintas = abs(len(formas) - len(finales))
+    for a, b in zip(formas, finales, strict=False):
+        if a.IsSame(b):       # salió de la caché: es la misma
+            continue
+        try:
+            igual = geo.misma_pieza(a, b)
+        except Exception:  # noqa: BLE001 — comparar es un aviso de más: nunca impide abrir
+            igual = False
+        distintas += not igual
+    return distintas
 
 
 def _ruta_cache_local(archivo):
@@ -260,7 +308,8 @@ def _leer_cache_local(ruta, receta):
             if os.fstat(archivo.fileno()).st_size <= TOPE_CACHE_LOCAL:
                 with zipfile.ZipFile(archivo) as z:
                     if _cache_local_cabe(z):
-                        return _leer_cache(z, receta, local=True)
+                        cache, otra, _ = _leer_cache(z, receta, local=True)
+                        return None if otra else cache
     except FileNotFoundError:
         pass
     except Exception:  # noqa: BLE001 — la caché local nunca debe impedir abrir el proyecto
@@ -455,6 +504,7 @@ def abrir(ruta, esperar=None, aparte=False, trabajador=False):
     ruta = Path(ruta)
     calculo, cache = None, None
     ruta_cache = None
+    otra, finales, distintas = None, (), 0      # B-2470: de qué versión es lo que se muestra, si no de esta
     try:
         with ruta.open("rb") as archivo, zipfile.ZipFile(archivo) as z:
             nombres = set(z.namelist())
@@ -475,12 +525,13 @@ def abrir(ruta, esperar=None, aparte=False, trabajador=False):
             aislable, pasos = not aislado.EN_HIJO, len(receta.get("operaciones", []))
             grande = aislable and pasos >= aislado.UMBRAL_PREVUELO_PARAMETROS
             if not grande:
-                cache = _leer_cache(z, texto_receta)
-            if cache is None and pasos:
+                cache, otra, finales = _leer_cache(z, texto_receta)
+            if (cache is None or otra) and pasos:
                 # B-914: uno grande también: su caché local la dejó el proceso aparte al abrirlo (ya pasó el ensayo)
                 ruta_cache = _ruta_cache_local(archivo)
                 if ruta_cache is not None:
-                    cache = _leer_cache_local(ruta_cache, texto_receta)
+                    if (de_local := _leer_cache_local(ruta_cache, texto_receta)) is not None:
+                        cache, otra, finales = de_local, None, ()     # calculada con este código: mejor que la del archivo
             local = grande and cache is not None
             if aislable and cache is None and (pasos >= aislado.UMBRAL_PREVUELO_PARAMETROS or aparte and pasos):
                 try:
@@ -488,6 +539,7 @@ def abrir(ruta, esperar=None, aparte=False, trabajador=False):
                     salida = aislado.correr_json("prevuelo_abrir", {"ruta": str(ruta.resolve())}, aislado.TOPE_PREVUELO_ABRIR,
                                         esperar)
                     calculo = _leer_calculo(salida)
+                    otra, distintas = salida.get("calculado_con"), salida.get("piezas_distintas", 0)
                 except (aislado.TareaAislada, ValueError, geo.ErrorGeometria) as e:
                     if pasos >= aislado.UMBRAL_PREVUELO_PARAMETROS:
                         raise ErrorProyecto(f"El proyecto es grande y el ensayo de apertura falló: {e}. No se abrió y OmniCAD "
@@ -501,7 +553,15 @@ def abrir(ruta, esperar=None, aparte=False, trabajador=False):
         aislado.precalentar(archivo=str(ruta.resolve()))
     try:
         with refs.sin_dudas():
-            doc = Documento.desde_dict(receta, cache, _calculo=calculo)
+            try:
+                doc = Documento.desde_dict(receta, cache, _calculo=calculo)
+            except Exception:
+                if not (otra and cache is not None):
+                    raise
+                # B-453: la vía rápida de otra versión falla: cae sola al camino de siempre
+                log.warning("No se pudo usar lo guardado por otra versión: se recalcula todo.", exc_info=True)
+                cache, otra, finales = None, None, ()
+                doc = Documento.desde_dict(receta)
     except ErrorOperacion as e:
         if "Tipo de operación desconocido" in str(e):
             raise ErrorProyecto(f"El proyecto tiene una operación que esta OmniCAD ({VERSION}) no conoce "
@@ -512,12 +572,16 @@ def abrir(ruta, esperar=None, aparte=False, trabajador=False):
         raise ErrorProyecto(f"La receta del proyecto está dañada o es incompatible: {e}") from None
     doc.nombre = manifiesto.get("nombre") or ruta.stem
     doc.ruta = str(ruta)
-    if ruta_cache is not None and cache is None and calculo is None and not doc.modificado:
+    if otra and not doc.avisos_apertura:      # con un paso repetido quitado, `desde_dict` recalculó todo
+        distintas = distintas or (_piezas_distintas(doc, finales) if finales else 0)
+        if cache is not None or calculo is not None or distintas:      # sin nada tomado y todo igual, no hay que avisar
+            doc.calculado_con, doc.piezas_distintas = tuple(otra), distintas
+    if ruta_cache is not None and cache is None and calculo is None and not doc.modificado and not doc.calculado_con:
         _guardar_cache_local(ruta_cache, doc, texto_receta)
     _reponer_dudas(doc, dudas)      # después: la caché local es de la receta, no de este archivo
     if local:
         doc._abierto_de_cache_local = True      # el trabajador lee la misma caché (`aislado.precalentar`)
-    if cache is not None and calculo is None:
+    if cache is not None and calculo is None and not doc.calculado_con:      # B-2470: lo viejo no se acuerda
         doc._abierto_de_cache = True            # B-1045: el trabajador no le mandó nada (`aislado.precalentar`)
     if aislado.MALLAR is not None:
         # y la ventana no malla: Brazo, 257 cuerpos en 6 s. B-914e: tampoco uno chico (paleta, 1,65 s en Windows)
@@ -702,15 +766,13 @@ def suprimir_copia(ruta):
 
 
 def _cache_guardada(z):
-    """(versión que guardó el proyecto, cache/pasos.json) si su caché es de esta misma receta y trae los cuerpos finales;
-    si no (de otra receta, vieja o dañada), ErrorProyecto."""
+    """(versión y código con que se calculó la caché, cache/pasos.json) si es de esta misma receta y trae los cuerpos
+    finales; si no (de otra receta, vieja o dañada), ErrorProyecto."""
     try:
-        vieja = _json(_leer_miembro(z, "manifiesto.json")).get("version_aplicacion")
         meta = json.loads(_leer_miembro(z, "cache/pasos.json"))
-        if (isinstance(vieja, str)
-                and meta.get("version") == VERSION_CACHE and isinstance(meta.get("finales"), int) and meta["finales"] > 0
-                and meta.get("huella") == _huella(_leer_miembro(z, "receta.json"), vieja)):
-            return vieja, meta
+        if meta.get("version") == VERSION_CACHE and isinstance(meta.get("finales"), int) and meta["finales"] > 0:
+            if de := _calculo_de(z, _leer_miembro(z, "receta.json"), meta):
+                return de, meta
     except (KeyError, TypeError, ValueError, AttributeError, OSError, zipfile.BadZipFile, zlib.error, NotImplementedError):
         pass
     raise ErrorProyecto("El proyecto no trae cuerpos guardados de esta receta.")
@@ -747,9 +809,9 @@ def abrir_sin_verificar(ruta, esperar=None):
     from ..nucleo import aislado
     try:
         with Path(ruta).open("rb") as archivo, zipfile.ZipFile(archivo) as z:
-            vieja, meta = _cache_guardada(z)
-            if (aislado.EN_HIJO
-                    or vieja == VERSION and meta.get("codigo") == _huella_codigo()):       # B-909: al día, sin previa
+            de, meta = _cache_guardada(z)
+            # B-909: al día, sin previa. Sin pasos lentos (solo cuerpos finales) `abrir` ya es corto: no vale otro proceso
+            if aislado.EN_HIJO or de == (VERSION, _huella_codigo()) or not meta.get("pasos"):
                 return None
             ruta_cache = _ruta_cache_local(archivo)
             if ruta_cache is not None and ruta_cache.is_file():

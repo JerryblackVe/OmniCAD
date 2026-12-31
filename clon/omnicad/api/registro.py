@@ -422,6 +422,8 @@ def llamar(sesion, nombre, args=None):
         desde = len(sesion.avisos)
         sesion._llamadas, fija = anidadas + 1, getattr(sesion, "_huella_fija", None)
         sesion._huella_fija = None if h.modifica else []      # FL-12: lo que no modifica calcula la huella una vez
+        doc = sesion.doc
+        de_otra = doc.calculado_con      # B-2470
         try:
             if h.transaccion:
                 with sesion.transaccion():
@@ -432,6 +434,8 @@ def llamar(sesion, nombre, args=None):
                 resultado = h.funcion(sesion, **kwargs)
         finally:
             sesion._llamadas, sesion._huella_fija = anidadas, fija
+        if de_otra and doc is sesion.doc and doc.calculado_con is None and nombre != "recompute_all":
+            sesion.avisar(f"El diseño venía calculado con OmniCAD {de_otra[0]}: se recalculó entero antes del cambio.")
         return {"ok": True, "result": _a_json(resultado), "avisos": list(dict.fromkeys(sesion.avisos[desde:]))}
     except CalculoDiferido:
         raise       # B-893: no es un error; la transacción ya volvió atrás y la ventana lo calcula aparte y repite

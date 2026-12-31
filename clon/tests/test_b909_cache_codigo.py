@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""B-909: un arreglo del código de geometría con la misma VERSION invalida la caché del proyecto (se recalcula), pero
-lo guardado se sigue viendo enseguida mientras se verifica (REN-16)."""
+"""B-909: un arreglo del código de geometría con la misma VERSION no pasa callado: desde B-2470 el proyecto abre con lo
+guardado, marcado y avisado, y «Calcular todo» (o el primer cambio) lo rehace con el código de ahora."""
 import pytest
 
 from omnicad.io_archivos import proyecto
@@ -14,7 +14,7 @@ def _cerrar():
     aislado.cerrar_trabajador()
 
 
-def test_mismo_codigo_usa_la_cache_y_codigo_distinto_recalcula(tmp_path, monkeypatch):
+def test_mismo_codigo_usa_la_cache_y_codigo_distinto_la_marca(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "datos"))
     ruta, original = _guardado(tmp_path, monkeypatch, version=proyecto.VERSION)     # la caché guarda una caja de 60
     assert proyecto._huella_codigo()                                                # desde el código hay .py que leer
@@ -23,7 +23,10 @@ def test_mismo_codigo_usa_la_cache_y_codigo_distinto_recalcula(tmp_path, monkeyp
 
     monkeypatch.setattr(proyecto, "_huella_codigo", lambda: "otro código")           # un arreglo del núcleo
     assert 60 * 20 * 10 in _volumenes(proyecto.abrir_sin_verificar(ruta))           # mientras no haya caché local
-    assert _volumenes(proyecto.abrir(ruta)) == _volumenes(original)                 # recalcula: la caja vuelve a 30
+    doc = proyecto.abrir(ruta)
+    assert 60 * 20 * 10 in _volumenes(doc) and "otra copia" in doc.aviso_otra_version()
+    doc.actualizar_calculo()
+    assert _volumenes(doc) == _volumenes(original)                                  # la caja vuelve a 30
 
 
 def test_sin_codigo_legible_vale_como_antes(tmp_path, monkeypatch):

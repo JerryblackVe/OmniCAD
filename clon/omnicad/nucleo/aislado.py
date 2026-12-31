@@ -223,15 +223,21 @@ def _documento(receta, cache=None):
                      if op.a_dict() != d]
         documento_vivo.completar_referencias(len(documento_vivo.operaciones), *distintos, del_padre=True)
         actual = documento_vivo.a_dict()
-    if actual != receta:
-        if dict(actual, contador=receta.get("contador")) == receta:
-            # FL-5c: la ventana pide el id del paso nuevo antes de mandar la receta; recargarla entera por el contador
-            # costaba ~0,3 ms por paso en cada pedido (300 pasos: 80 ms)
-            documento_vivo._contador = receta["contador"]
-        else:
-            documento_vivo._cargar(receta)
-    if not all(op.MEMORIZABLE for op in documento_vivo.operaciones):
-        documento_vivo.recalcular(0)
+    # B-2470: ponerse a la par de la ventana no rehace lo que abrió de otra versión (las vistas previas se arman sobre lo
+    # que se ve); lo rehacen los cambios de verdad (`Documento.actualizar_calculo`)
+    viejo, documento_vivo.calculado_con = documento_vivo.calculado_con, None
+    try:
+        if actual != receta:
+            if dict(actual, contador=receta.get("contador")) == receta:
+                # FL-5c: la ventana pide el id del paso nuevo antes de mandar la receta; recargarla entera por el contador
+                # costaba ~0,3 ms por paso en cada pedido (300 pasos: 80 ms)
+                documento_vivo._contador = receta["contador"]
+            else:
+                documento_vivo._cargar(receta)
+        if not all(op.MEMORIZABLE for op in documento_vivo.operaciones):
+            documento_vivo.recalcular(0)
+    finally:
+        documento_vivo.calculado_con = viejo
     return documento_vivo
 
 
@@ -314,7 +320,9 @@ def _prevuelo_abrir(ruta, mallar=None, sin_verificar=False):
         documento_vivo = doc
     # B-914: solo el trabajador guarda las que falten (en su rato libre); un hijo de una tarea no tiene ese rato
     mallas_en = proyecto.ruta_mallas_local(ruta, mallar) if mallar is not None and formas_enviadas is not None else None
-    return _empaquetar(doc, mallar=mallar, mallas_en=mallas_en)
+    # B-2470: la ventana tiene que saber si lo que recibe lo calculó otra versión
+    return dict(_empaquetar(doc, mallar=mallar, mallas_en=mallas_en), calculado_con=doc.calculado_con,
+                piezas_distintas=doc.piezas_distintas)
 
 
 def _ensayar_lectura(ruta, formato):
@@ -365,6 +373,7 @@ def _recalcular_documento(receta, sin_memoria=False, mallar=None):
         if sin_memoria and formas_enviadas is not None:
             doc.olvidar_memoria()
             doc.recalcular(0)
+        doc.actualizar_calculo()      # B-2470: un cambio pedido nunca devuelve lo que calculó otra versión
         return _empaquetar(doc, mallar=mallar)
     finally:
         calculo_aislado.soltar_ayudantes()
@@ -1174,7 +1183,7 @@ def _cache_para_trabajador(doc):
     borra: así arma la receta sin rehacerlos (una extrusión de texto tarda segundos; el trabajador frío los repetía).
     None si no hay nada que valga o algo falla: entonces arma todo, como antes.
     shortcut: si el trabajador muere antes de leerla, la carpeta queda en el temporal del sistema."""
-    if doc is None or not doc._prevuelo_corresponde():
+    if doc is None or getattr(doc, "calculado_con", None) or not doc._prevuelo_corresponde():      # B-2470: la caché vieja no se hereda
         return None
     carpeta = tempfile.mkdtemp(prefix="omnicad_cache_")
     try:
@@ -1232,7 +1241,9 @@ def precalentar(receta=None, doc=None, archivo=None):
     if armado:
         _trabajador.armo_abierto = False
     # B-914: abierto en la ventana de la caché local: el trabajador la lee él (escribirla acá retiene el GIL)
-    ruta = archivo or (str(Path(doc.ruta).resolve()) if not armado and getattr(doc, "_abierto_de_cache_local", False) else None)
+    # B-2470: uno de otra versión también: el trabajador lo abre de la misma caché en vez de rehacerlo entero de fondo
+    ruta = archivo or (str(Path(doc.ruta).resolve()) if not armado and doc is not None
+                       and (getattr(doc, "_abierto_de_cache_local", False) or getattr(doc, "calculado_con", None)) else None)
     cache = None if armado or ruta else _cache_para_trabajador(doc)
     try:
         calculo = CalculoPendiente("calentar", {"receta": receta, **({"cache": cache} if cache else {}),

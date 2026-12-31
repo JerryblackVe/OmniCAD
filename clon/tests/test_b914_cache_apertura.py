@@ -37,8 +37,13 @@ def pieza(tmp_path, monkeypatch):
     assert api.llamar(sesion, "set_parameter", {"name": "largo", "expression": "35"})["ok"]
     ruta = tmp_path / "pieza.omnicad"
     proyecto.guardar(sesion.doc, ruta)
-    _cambiar_miembro(ruta, "cache/pasos.json", lambda meta: meta.update(codigo="código anterior"))
+    _inservible(ruta)
     return ruta, tmp_path / "datos" / "OmniCAD" / "cache" / "apertura"
+
+
+def _inservible(ruta):
+    """La caché del proyecto no se puede usar (otro formato): se recalcula al abrir. Una de otra versión sí se usa (B-2470)."""
+    _cambiar_miembro(ruta, "cache/pasos.json", lambda meta: meta.update(version=0))
 
 
 def _volumen(doc):
@@ -284,6 +289,7 @@ def test_proyecto_grande_reabre_en_la_ventana_desde_la_cache_local(tmp_path, mon
     ruta, volumen = _pieza_de_otra_version(tmp_path, monkeypatch)
     monkeypatch.setattr(documento, "_SEGUNDOS_CACHE", 0)
     monkeypatch.setattr(aislado, "UMBRAL_PREVUELO_PARAMETROS", 1)
+    _inservible(ruta)
     mallar = (None, 0.5)
     with monkeypatch.context() as m:                     # la primera apertura, como en el proceso aparte
         m.setattr(aislado, "EN_HIJO", True)
