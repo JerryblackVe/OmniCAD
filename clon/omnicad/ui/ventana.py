@@ -39,6 +39,7 @@ from ..api import cinta_personal
 from ..api.nombres_simples import DESPUES, nombre_simple
 from . import navegador_boceto
 from . import vista_plugins
+from .aviso_version import AvisoVersion
 from .entrada_plugins import EntradaPlugins
 from .mas_comando import FiltroMas, _normal, leer_barra, leer_teclas
 from .panel_plugins import BarrasPlugins
@@ -551,6 +552,7 @@ class VentanaPrincipal(QMainWindow):
         self._puente_sesion = False         # encendido con --puente solo para esta sesión
         self._pref_puente = None            # valor de la preferencia la última vez que se aplicó
         self.asistente = None               # panel del Asistente IA (ui/asistente.py), se crea al abrirlo
+        self.aviso_version = AvisoVersion(self)     # P-731: la busca OmniCAD.py, no las pruebas
         self._vista_inicial()
         self.aplicar_preferencias()
         QTimer.singleShot(1000, self, lambda: threading.Thread(target=_precargar_scipy, daemon=True).start())
@@ -5156,6 +5158,7 @@ class VentanaPrincipal(QMainWindow):
     def closeEvent(self, e):
         if self._salir_de_boceto() and self._confirmar_cerrar_todo():
             proyecto.esperar_autoguardado()   # no cortar un ZIP a medio escribir (quedaría el temporal)
+            self.aviso_version.cerrando()     # P-731: ya se guardó o descartó: recién acá se abre el instalador
             if self.puente is not None:
                 self.puente.detener()         # cierra las conexiones y borra puente.json
             if self.asistente is not None:
