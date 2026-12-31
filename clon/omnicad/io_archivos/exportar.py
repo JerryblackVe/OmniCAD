@@ -141,7 +141,9 @@ def _indexados(forma, deflexion, con_huecos=None):
     res, cerro = estanca(forma, mallar, deflexion, 0.3)
     if not cerro and con_huecos:
         con_huecos()
-    return res
+    from ..nucleo import malla
+    limpia = malla.sanear_exportada(malla.Malla(*res))
+    return limpia.vertices, limpia.caras
 
 
 def _unir_mallas(mallas):
@@ -257,6 +259,7 @@ def preparar_mallas(cuerpos, *, refinamiento="personalizado", desviacion=0.02, a
                                          relacion_aspecto=opciones["relacion_aspecto"])
         else:
             m, cerro = _desde_brep_estanca(c.forma, opciones)
+            m = malla.sanear_exportada(m)
             if not cerro and huecos is not None:
                 huecos.append(c)
         if not len(m.caras):

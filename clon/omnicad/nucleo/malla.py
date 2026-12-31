@@ -1260,6 +1260,48 @@ def _soldar(m, tolerancia):
     return _compactar(v, c[ok], m.grupos[ok])
 
 
+def _quitar_pliegues(m):
+    """Saca los pares de caras con los mismos tres vértices y sentidos opuestos (una solapa sin volumen: deja una
+    arista compartida por cuatro caras). Cada par se anula arista por arista, así que no abre la malla."""
+    c = m.caras
+    # +1 o −1 según el sentido de la cara respecto del orden creciente de sus vértices
+    signo = np.sign(c[:, 1] - c[:, 0]) * np.sign(c[:, 2] - c[:, 0]) * np.sign(c[:, 2] - c[:, 1])
+    _, terna = np.unique(np.sort(c, axis=1), axis=0, return_inverse=True)
+    terna = terna.ravel()
+    sobra = np.bincount(terna, signo)[terna]         # lo que queda de cada terna después de anular pares
+    ok = sobra * signo > 0
+    orden = np.lexsort((~ok, terna))                 # de cada terna, |sobra| caras del sentido que gana
+    puesto = np.empty(len(c), np.int64)
+    puesto[orden] = np.arange(len(c)) - np.searchsorted(terna[orden], terna[orden])
+    ok &= puesto < np.abs(sobra)
+    return m if ok.all() else _compactar(m.vertices, c[ok], m.grupos[ok])
+
+
+def sanear_exportada(m):
+    """B-2475 / B-2479: la malla de un sólido, como la va a leer un laminador (vértices iguales en float32 = uno solo).
+    El mallador deja en los polos de las esferas de los empalmes triángulos con dos vértices en el mismo punto: otro
+    programa los ve como aristas abiertas o sobrantes. Quitar esos no abre nada (sus otras dos aristas se anulan entre
+    sí); el de tres vértices alineados se saca volteando su arista larga. Solo mueve vértices (0,0001 mm como mucho)
+    si sin eso la malla queda abierta."""
+    if not len(m.caras):
+        return m
+    v32 = m.vertices.astype(np.float32).astype(np.float64)
+    soldada = Malla.desde_triangulos(v32[m.caras])
+    unicos, c = soldada.vertices, soldada.caras
+    ok = (c[:, 0] != c[:, 1]) & (c[:, 1] != c[:, 2]) & (c[:, 0] != c[:, 2])
+    originales = np.empty_like(unicos)
+    originales[c.ravel()] = m.vertices[m.caras.ravel()]      # las coordenadas sin redondear (STL ASCII, 3MF, OBJ)
+    limpia = _compactar(originales, c[ok], m.grupos[ok])
+    if not limpia.es_cerrada():
+        limpia = _quitar_pliegues(limpia)
+        if not limpia.es_cerrada():  # `exportar._cierra` la da por buena soldando a 0,0001 mm: el archivo, igual
+            junta = _soldar(limpia, 1e-4)
+            limpia = junta if junta.es_cerrada() else limpia
+    redonda = Malla(limpia.vertices.astype(np.float32), limpia.caras, limpia.grupos)
+    corregida = _corregir_degenerados(redonda)
+    return limpia if corregida is redonda else corregida
+
+
 def _sin_degenerados(m):
     """Quita las caras con índices repetidos o área ~0."""
     c = m.caras
