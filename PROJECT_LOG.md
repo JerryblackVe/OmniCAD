@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-31 · Traspaso Auditor (Render, cerrado).** Render auditado en c21381bf7, sin código: 11 fallas (B-2520 a B-2530; nivel 2: B-2520 y B-2521) y 12 mejoras o faltantes (P-660 a P-671). Informe: `docs/auditorias/render_2026-12-31.md`. Falta: teclado real en Windows (B-2522).
 - **2026-12-29 · B-2459, B-2460, B-2468.** Holgura en la cresta de la tuerca (`version_rosca` 3), aviso con las dos medidas y clic en el filete = cara. Linux 1557 archivos; Windows con mouse real 6 de 6. `test_b2459_holgura_cresta.py`, `test_b2460_rosca_pisa_diametro.py`, `test_b2468_cara_en_rosca.py`.
 - **2026-12-29 · Rosca.** «Modelado» tildado de entrada y Designación en Más opciones (OK de Gerardo); ejes de hasta 300 vueltas se modelan. 109 archivos ligados sin rojos. Prueba del novato (IA): altas B-2467 a B-2469, P-626 y P-627. `test_rosca_modelada_por_defecto.py`.
 - **2026-12-29 · B-2461.** Desfasar una rosca la rehace por fórmula; pieza real a ±0,5 mm, medida exacta. Renglón gris en la tarjeta, sin advertencia al aceptar. 291 archivos sin rojos. `test_b2461_desfase_rosca.py`.
