@@ -183,13 +183,16 @@ def _fusionar_costuras(forma):
     return u.Shape()
 
 
-def _solo_roces(forma, cantidad):
+def _solo_roces(forma, cantidad, vistos=()):
     """B-2478: True si los `cantidad` cruces de `forma` son solo entre aristas y vértices y caen dentro de la tolerancia
     de un vértice. Un empalme que termina en una astilla de 0,00015 mm (dos caras casi coplanares) deja al kernel
-    contactos así: BOPAlgo los cuenta como cruces y ninguna cara atraviesa a otra."""
+    contactos así: BOPAlgo los cuenta como cruces y ninguna cara atraviesa a otra. `vistos`: los problemas que ya
+    devolvió otro conteo; si uno no es un roce no se vuelve a contar (B-2491: eran 2 s más)."""
     from . import revision                  # local: revision carga medio núcleo
-    n, problemas, completo = revision._autointersecciones_seguras(forma, cantidad, 5.0)
     roces = {f"Autointersección entre {a} y {b}." for a in ("arista", "vértice") for b in ("arista", "vértice")}
+    if any(p["mensaje"] not in roces for p in vistos):
+        return False
+    n, problemas, completo = revision._autointersecciones_seguras(forma, cantidad, 5.0)
     if not completo or len(problemas) != n or any(p["mensaje"] not in roces or p["punto"] is None for p in problemas):
         return False
     vertices = [(np.array(_np(BRep_Tool.Pnt_s(v))), min(BRep_Tool.Tolerance_s(v), TOPE_ROCE))
@@ -220,12 +223,13 @@ def _cruza_mas_que(entrada, resultado, avisos=None, roces=False):
         return False
     if not n:
         return False
+    cruces = problemas
     n_antes, problemas, completo = revision._autointersecciones_seguras(entrada, 1, 5.0)
     if not completo:
         if avisos is not None and problemas:
             avisos.append(problemas[0]["mensaje"])
         return False
-    return n > (n_antes or 0) and not (roces and _solo_roces(resultado, n))
+    return n > (n_antes or 0) and not (roces and _solo_roces(resultado, n, cruces))
 
 
 def _zona_cambiada(entrada, resultado):
