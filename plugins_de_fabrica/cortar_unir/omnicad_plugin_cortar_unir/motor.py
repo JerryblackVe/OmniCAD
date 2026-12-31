@@ -254,7 +254,8 @@ def _dentro_y_distancia(segs, pu, pv):
     dentro = np.zeros(pu.shape, bool)
     dist = np.full(pu.shape, np.inf)
     for x1, y1, x2, y2 in segs:
-        cruza = (y1 > pv) != (y2 > pv)
+        # B-2557: donde cierra un círculo los extremos difieren en 1e-14 y un punto a esa altura contaba dos cruces
+        cruza = (round(y1, 7) > pv) != (round(y2, 7) > pv)
         if abs(y2 - y1) > 1e-12:
             dentro ^= cruza & (pu < x1 + (pv - y1) * (x2 - x1) / (y2 - y1))
         dx, dy = x2 - x1, y2 - y1
@@ -506,6 +507,36 @@ def _cabe_con_fondo(herramienta, parte, hondo):
     return _cabe(herramienta, parte) and _cabe(mover(herramienta, _traslacion(hondo)), parte)   # sin unirlas: más rápido
 
 
+def _afuera(parte, fr):
+    """[(cara, caja)] de las caras de `parte` que no son la del corte: contra ellas se mide la pared."""
+    corte = caras_de_corte(parte, fr)
+    salida, e = [], TopExp_Explorer(parte, TopAbs_FACE)
+    while e.More():
+        cara = e.Current()
+        e.Next()
+        if not any(cara.IsSame(c) for c in corte):
+            b = Bnd_Box()
+            BRepBndLib.Add_s(cara, b)
+            salida.append((cara, b))
+    return salida
+
+
+def _pared(hueco, afuera):
+    """Distancia real del hueco a la cara de afuera más cercana (infinito si ninguna está a menos de PARED_MIN)."""
+    if hueco is None:
+        return math.inf
+    zona = Bnd_Box()
+    BRepBndLib.Add_s(hueco, zona)
+    zona.Enlarge(PARED_MIN)
+    minima = math.inf
+    for cara, b in afuera:
+        if not zona.IsOut(b):               # solo las caras cercanas: la distancia exacta es lo caro
+            d = BRepExtrema_DistShapeShape(hueco, cara)
+            if d.IsDone():
+                minima = min(minima, d.Value())
+    return minima
+
+
 def dividir(forma, punto, normal, tipo, ancho, prof, holgura, cantidad=2, puntos=(), conector=None, invertir=False,
              distancia=0.0):
     """Parte `forma` por el plano (punto, normal) y le pone conectores `tipo`. Devuelve un `Resultado`; si algo no entra
@@ -620,6 +651,31 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
     fr_riel = fr if np.ptp(todas_s[:, [0, 2]]) <= np.ptp(todas_s[:, [1, 3]]) else _girado(fr)   # una sola dirección de riel
     sobre = set()           # los puntos elegidos que caen sobre alguna parte de la sección
     elegidos = [((np.asarray(q, float) - fr[0]) @ fr[1], (np.asarray(q, float) - fr[0]) @ fr[2]) for q in puntos]
+    afuera_A, afuera_B = (_afuera(A0, fr), _afuera(B0, fr)) if pz is not None else (None, None)
+    hubo_fina = False
+
+    def probar(segs, lugares):
+        """(los que entran [(centro, herramientas)], cuántos se salen de la pieza, los de pared fina [(pared, x, y)])."""
+        puestos, salidos, finas = [], 0, []
+        for x, y in lugares:
+            ang = math.radians(_distancia_a_pared(segs, x, y)[1]) if pz.orientado else 0.0
+            u2 = fr[1] * math.cos(ang) + fr[2] * math.sin(ang)
+            centro = fr[0] + fr[1] * x + fr[2] * y
+            t = a_global((centro, u2, np.cross(fr[3], u2), fr[3]))
+            fuera = {k: None if f is None else mover(f, t) for k, f in
+                     (("unir_A", pz.unir_A), ("cortar_A", pz.cortar_A), ("cortar_B", pz.cortar_B), ("suelta", pz.suelta))}
+            if not (_cabe_con_fondo(fuera["cortar_A"], A0, -fr[3] * PARED_MIN)
+                    and _cabe_con_fondo(fuera["cortar_B"], B0, fr[3] * PARED_MIN)):
+                salidos += 1
+                continue
+            # B-2558: en una pared inclinada el margen medido sobre la sección no alcanza: se mide en el sólido
+            pared = min(_pared(fuera["cortar_A"], afuera_A), _pared(fuera["cortar_B"], afuera_B))
+            if pared < PARED_MIN - 1e-3:
+                finas.append((pared, x, y))
+                continue
+            puestos.append((centro, fuera))
+        return puestos, salidos, finas
+
     for cara in caras:
         segs = _segmentos(cara, fr)
         if len(segs) == 0:
@@ -628,51 +684,64 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
         if pz is not None:
             margen = max(ancho, pz.radio + PARED_MIN)               # del centro al borde: un diámetro, o la pared mínima
             separacion = max(2.5 * ancho, 2 * pz.radio + 2 * PARED_MIN) if cantidad <= 2 else 2 * pz.radio + 2 * PARED_MIN
-            if elegidos:
-                lugares = []
-                for k, (x, y) in enumerate(elegidos, 1):
-                    adentro, lejos = (a[0] for a in _dentro_y_distancia(segs, np.array([x]), np.array([y])))
-                    if not adentro:
-                        continue
-                    sobre.add(k)
-                    if lejos < pz.radio + PARED_MIN - 1e-6:
-                        avisos.append(f"El punto {k} queda a menos de {PARED_MIN:g} mm del borde: se omitió.")
-                    elif any(math.hypot(x - a, y - b) < 2 * pz.radio + PARED_MIN for a, b in lugares):
-                        avisos.append(f"El punto {k} toca a otro conector: se omitió.")
-                    else:
-                        lugares.append((x, y))
-            else:
-                centro_s = ((u0 + u1) / 2, (v0 + v1) / 2)
-                eje = 0 if (u1 - u0) >= (v1 - v0) else 1
-                if distancia > 0 and cantidad > 1:
-                    lugares = _fila(segs, centro_s, eje, cantidad, distancia, pz.radio + PARED_MIN) or None
+            automatico = not elegidos and not (distancia > 0 and cantidad > 1)
+            mejor, fina, m, piso = None, False, margen, pz.radio + PARED_MIN
+            for _intento in range(8):
+                if elegidos:
+                    lugares = []
+                    for k, (x, y) in enumerate(elegidos, 1):
+                        adentro, lejos = (a[0] for a in _dentro_y_distancia(segs, np.array([x]), np.array([y])))
+                        if not adentro:
+                            continue
+                        sobre.add(k)
+                        if lejos < pz.radio + PARED_MIN - 1e-6:
+                            avisos.append(f"El punto {k} queda a menos de {PARED_MIN:g} mm del borde: se omitió.")
+                        elif any(math.hypot(x - a, y - b) < 2 * pz.radio + PARED_MIN for a, b in lugares):
+                            avisos.append(f"El punto {k} toca a otro conector: se omitió.")
+                        else:
+                            lugares.append((x, y))
                 else:
-                    lugares = None
-                    if cantidad > 2:                    # tres o más: primero en fila pareja a lo largo de la sección
-                        paso = ((u1 - u0) if eje == 0 else (v1 - v0)) / cantidad
-                        fila = _fila(segs, centro_s, eje, cantidad, paso, margen) if paso >= separacion else []
-                        lugares = fila if len(fila) == cantidad else None
-                    lugares = lugares or _repartir(pu, pv, dentro, dist, margen, separacion, centro_s, cantidad)
+                    centro_s = ((u0 + u1) / 2, (v0 + v1) / 2)
+                    eje = 0 if (u1 - u0) >= (v1 - v0) else 1
+                    if distancia > 0 and cantidad > 1:
+                        lugares = _fila(segs, centro_s, eje, cantidad, distancia, pz.radio + PARED_MIN) or None
+                    else:
+                        lugares = None
+                        if cantidad > 2:                    # tres o más: primero en fila pareja a lo largo de la sección
+                            paso = ((u1 - u0) if eje == 0 else (v1 - v0)) / cantidad
+                            fila = _fila(segs, centro_s, eje, cantidad, paso, m) if paso >= separacion else []
+                            lugares = fila if len(fila) == cantidad else None
+                        lugares = lugares or _repartir(pu, pv, dentro, dist, m, separacion, centro_s, cantidad)
                 if lugares is None:
-                    avisos.append("Una parte de la sección es muy chica: sin unión.")
+                    break
+                intento = (lugares, *probar(segs, lugares))
+                if mejor is None or len(intento[1]) > len(mejor[1]):
+                    mejor = intento
+                finas = intento[3]
+                fina = fina or bool(finas)
+                if not fina or not automatico or len(intento[1]) == cantidad:
+                    break
+                if piso is not None and m > piso:       # pared fina: primero más cerca del borde (hueco interno en el medio)
+                    m, piso = piso, None
                     continue
-                if len(lugares) < cantidad:
-                    avisos.append(f"En una parte entraron solo {len(lugares)} de {cantidad}.")
+                if finas:                               # y después cada vez más adentro (pared inclinada)
+                    lejos = _dentro_y_distancia(segs, np.array([f[1] for f in finas]), np.array([f[2] for f in finas]))[1]
+                    m = max(m, float(lejos.max())) + max(1.5 * (PARED_MIN - min(f[0] for f in finas)), 1.0)
+                else:
+                    m += 2.0
+            if mejor is None:
+                avisos.append("Una parte de la sección es muy chica: sin unión.")
+                continue
+            lugares, puestos, salidos, finas = mejor
+            if not elegidos and len(lugares) < cantidad:
+                avisos.append(f"En una parte entraron solo {len(lugares)} de {cantidad}.")
+            avisos += ["Un conector se salía de la pared de la pieza: se omitió."] * salidos
+            avisos += ["Un conector dejaba menos de 1,2 mm de pared: se omitió."] * len(finas)
+            hubo_fina = hubo_fina or bool(finas)
             libres = max(MAX_CONECTORES - len(centros), 0)
-            if len(lugares) > libres:
+            if len(puestos) > libres:
                 avisos.append(f"Se pusieron {MAX_CONECTORES} conectores: es el máximo en total.")
-                lugares = lugares[:libres]
-            for x, y in lugares:
-                ang = math.radians(_distancia_a_pared(segs, x, y)[1]) if pz.orientado else 0.0
-                u2 = fr[1] * math.cos(ang) + fr[2] * math.sin(ang)
-                centro = fr[0] + fr[1] * x + fr[2] * y
-                t = a_global((centro, u2, np.cross(fr[3], u2), fr[3]))
-                fuera = {k: None if f is None else mover(f, t) for k, f in
-                         (("unir_A", pz.unir_A), ("cortar_A", pz.cortar_A), ("cortar_B", pz.cortar_B), ("suelta", pz.suelta))}
-                if not (_cabe_con_fondo(fuera["cortar_A"], A0, -fr[3] * PARED_MIN)
-                        and _cabe_con_fondo(fuera["cortar_B"], B0, fr[3] * PARED_MIN)):
-                    avisos.append("Un conector se salía de la pared de la pieza: se omitió.")
-                    continue
+            for centro, fuera in puestos[:libres]:
                 centros.append(centro)
                 for clave in ("unir_A", "cortar_A", "cortar_B"):
                     if fuera[clave] is not None:
@@ -720,6 +789,8 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
     if not centros:
         if elegidos and pz is not None and not sobre:
             raise ErrorMotor("Ningún punto elegido está sobre la sección de corte.")
+        if hubo_fina:
+            raise ErrorMotor("Quedaba menos de 1,2 mm de pared: achicá o elegí Puntos.")
         raise ErrorMotor("Sección muy chica: probá un ancho menor." if not avisos else "Sección muy chica: probá otra medida o posición.")
     if pz is not None:
         avisos.extend(pz.avisos)
