@@ -1,5 +1,5 @@
 ## Registro
-- **2026-12-31 · 0.5.6, corte tras una unión.** Aviso a los agentes cuando el paso queda fijo en el espacio (`test_corte_tras_union.py`); el arreglo de raíz es B-2497. Mensajes de la bobina con números (`test_bobina_centro_y_paso.py`).
+- **2026-12-31 · 0.5.6, corte tras una unión.** B-2497: un corte, unión o intersección nuevo acompaña a la pieza que mueve una unión, y si no puede avisa en el paso; los archivos de antes se calculan igual (`test_corte_tras_union.py`). Mensajes de la bobina con números (`test_bobina_centro_y_paso.py`).
 - **2026-12-31 · 0.5.6, Empalme y Chaflán.** Elegir la arista donde dos partes solo se tocan cerraba el programa; ahora se rechaza con mensaje (`test_empalme_arista_compartida.py`).
 - **2026-12-31 · 0.5.6, agentes.** `omnicad setup` da 10 min a OpenCode (sin probar con cliente real, B-2499); omnicad-lazy controla parecido y movimientos (`test_p635_control_lazy.py`).
 - **2026-12-31 · 0.5.6, Empalme.** B-2481: por regla, saltea y nombra la arista donde el radio no entra (`test_b2481_empalme_regla_saltea_arista.py`). B-2491: no recuenta cruces, 4,63 → 2,46 s (`test_b2491_empalme_no_recuenta_cruces.py`).
